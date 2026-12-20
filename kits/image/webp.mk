@@ -9,90 +9,34 @@
 
 import std.image
 
-/// DecodeWebp decodes a WebP image (VP8L lossless, VP8 lossy, or VP8X+ALPH) under limits.
+/// DecodeWebp returns a still image or the first displayed animation frame.
+/// Partial frames use a transparent RGBA8 canvas. A full opaque VP8 frame
+/// retains its RGB8 representation. Later animation frames stay unread.
 export DecodeWebp(a: &Arena, data: []u8, limits: Limits): image.Error!image.Image from a {
-    if data.Len() < 12 || !MatchesMagic(data[0..4], "RIFF") || !MatchesMagic(data[8..12], "WEBP") {
-        fail image.Invalid(why: image.Why.BadSignature)
+    file := try WebpFile.Open(data, limits)
+    if !file.animated {
+        return try DecodeWebpPayload(a, file.data, file.width, file.height, limits)
     }
-    riff_sz := try ReadU32LE(data, 4)
-    end := if Trunc[u32](data.Len()) - 8 < riff_sz { data.Len() } else { Cast[int](riff_sz) + 8 }
-    if end < 20 {
-        fail image.Invalid(why: image.Why.Truncated)
+    first := (try NextWebpFrame(
+        file.data,
+        0,
+        file.width,
+        file.height,
+    )) else fail image.Invalid(why: image.Why.BadImage)
+    if first.w == file.width && first.h == file.height {
+        return try DecodeWebpPayload(a, first.data, first.w, first.h, limits)
     }
-
-    var pos := 12
-    var has_vp8x := false
-    var vp8x_w := 0
-    var vp8x_h := 0
-    var alph_payload: []u8 = data[0..0]
-    var has_alph := false
-    var first_img: ?image.Image = none
-
-    for pos + 8 <= end {
-        tag := data[pos..pos + 4]
-        csz_u := try ReadU32LE(data, pos + 4)
-        pos += 8
-        csz := Cast[int](csz_u)
-        if csz < 0 || pos + csz > data.Len() {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
-        payload := data[pos..pos + csz]
-        pos += csz + (csz & 1)
-
-        if MatchesMagic(tag, "VP8X") {
-            if csz < 10 {
-                fail image.Invalid(why: image.Why.BadHeader)
-            }
-            vp8x_w = 1 + (Cast[int](payload[4]) | (Cast[int](payload[5]) << 8) | (Cast[int](payload[6]) << 16))
-            vp8x_h = 1 + (Cast[int](payload[7]) | (Cast[int](payload[8]) << 8) | (Cast[int](payload[9]) << 16))
-            _ = try CheckImageDims(vp8x_w, vp8x_h, 4, limits)
-            has_vp8x = true
-            continue
-        }
-        if MatchesMagic(tag, "ALPH") {
-            alph_payload = payload
-            has_alph = true
-            continue
-        }
-        if MatchesMagic(tag, "VP8L") {
-            img := try DecodeVp8lChunk(a, payload, limits)
-            first_img = some(img)
-            break
-        }
-        if MatchesMagic(tag, "VP8 ") {
-            img := try DecodeVp8Chunk(a, payload, limits)
-            first_img = some(img)
-            break
-        }
-        if MatchesMagic(tag, "ANMF") && csz >= 16 {
-            // Decode first animation frame bitstream if caller requests static decode.
-            sub := payload[16..]
-            if sub.Len() >= 8 {
-                if MatchesMagic(sub[0..4], "VP8L") {
-                    ssz := Cast[int](try ReadU32LE(sub, 4))
-                    if 8 + ssz <= sub.Len() {
-                        first_img = some(try DecodeVp8lChunk(a, sub[8..8 + ssz], limits))
-                        break
-                    }
-                } else if MatchesMagic(sub[0..4], "VP8 ") {
-                    ssz := Cast[int](try ReadU32LE(sub, 4))
-                    if 8 + ssz <= sub.Len() {
-                        first_img = some(try DecodeVp8Chunk(a, sub[8..8 + ssz], limits))
-                        break
-                    }
-                }
-            }
-        }
-    }
-
-    img := first_img else fail image.Invalid(why: image.Why.BadChunk)
-    if has_vp8x && (img.width != vp8x_w || img.height != vp8x_h) {
-        fail image.Invalid(why: image.Why.SizeMismatch)
-    }
-    if has_alph && img.pixels == image.Pixels.Rgb8 {
-        return try ApplyAlphPlane(a, img, alph_payload, limits)
-    }
-    return img
+    var tmp := try a.Sub()
+    defer tmp.Free()
+    pic := try DecodeWebpPayload(&tmp, first.data, first.w, first.h, limits)
+    canvas := try a.Slice[u8](file.width * file.height * 4)
+    DrawWebp(canvas, file.width, &first, pic, true, Zero[FrameRect]())
+    return image.Image(
+        width: file.width,
+        height: file.height,
+        pixels: image.Pixels.Rgba8,
+        data: canvas[..],
+    )
 }
 
 ApplyAlphPlane(
@@ -122,18 +66,8 @@ ApplyAlphPlane(
         alpha_plane = try tmp.Slice[u8](w * h)
         alpha_plane.CopyFrom(alph[1..1 + w * h])
     } else if comp == 1 {
-        // VP8L-compressed alpha omits the 5-byte VP8L signature/dimensions header;
-        // reconstruct it cleanly so full VP8L transforms (Predictor, etc.) run.
-        // Its RGBA8 image is w * h * 4 bytes, the same bound as the output's.
-        fake := try tmp.Slice[u8](alph.Len() + 4)
-        fake[0] = 0x2F
-        hdr := Trunc[u32](w - 1) | (Trunc[u32](h - 1) << 14)
-        fake[1] = Trunc[u8](hdr & 0xFF)
-        fake[2] = Trunc[u8]((hdr >> 8) & 0xFF)
-        fake[3] = Trunc[u8]((hdr >> 16) & 0xFF)
-        fake[4] = Trunc[u8]((hdr >> 24) & 0xFF)
-        (mut fake[5..]).CopyFrom(alph[1..])
-        al_img := try DecodeVp8lChunk(&tmp, fake[..], limits)
+        // The alpha plane uses the VP8L body without its dimension header.
+        al_img := try DecodeVp8lBody(&tmp, alph[1..], w, h, limits)
         alpha_plane = try tmp.Slice[u8](w * h)
         for i in 0..w * h {
             alpha_plane[i] = al_img.data[i * 4 + 1]
@@ -145,11 +79,17 @@ ApplyAlphPlane(
     // Apply ALPH spatial filter (0=none, 1=H, 2=V, 3=Gradient).
     if filt == 1 {
         for y in 0..h {
+            if y > 0 {
+                alpha_plane[y * w] +%= alpha_plane[(y - 1) * w]
+            }
             for x in 1..w {
                 alpha_plane[y * w + x] +%= alpha_plane[y * w + x - 1]
             }
         }
     } else if filt == 2 {
+        for x in 1..w {
+            alpha_plane[x] +%= alpha_plane[x - 1]
+        }
         for y in 1..h {
             for x in 0..w {
                 alpha_plane[y * w + x] +%= alpha_plane[(y - 1) * w + x]

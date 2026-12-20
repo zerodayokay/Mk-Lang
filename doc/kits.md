@@ -1,6 +1,6 @@
 # First-party kits
 
-Kits are first-party libraries maintained in the Mk repository. They ship with the toolchain in `kits/` beside `bin/`. Use them for streaming tar and ZIP archives, typed configuration, ECMA-262 regular expressions, HTTP application utilities, image decoding, Unicode internationalization, typed SQL projections, PostgreSQL, SQL Server, Redis, OS sandboxing, embedded SQLite and service telemetry.
+Kits are first-party libraries maintained in the Mk repository. They ship with the toolchain in `kits/` beside `bin/`. Use them for streaming tar and ZIP archives, typed configuration, ECMA-262 regular expressions, 3D geometry, HTTP application utilities, image decoding, Unicode internationalization, typed SQL projections, PostgreSQL, SQL Server, Redis, OS sandboxing, embedded SQLite and service telemetry.
 
 
 Keeping these libraries as kits rather than adding them to [the standard library](std/README.md) keeps `std` lean and stable while giving projects offline-ready, version-matched packages:
@@ -24,6 +24,7 @@ mk kits --json
 archive       kit             Streaming tar and ZIP creation, listing and extraction with explicit resource limits.
 config        kit             Typed settings from explicit defaults, TOML files, environment variables and command line arguments.
 ecmaregex     kit             Pure-Mk ECMA-262 backtracking bytecode regular expression engine over std.text.wtf8 (Wtf8) and []u16 code units.
+geometry      kit             Double-precision rays, cameras and intersections with single-precision transforms and GPU packing.
 httpkit       kit             HTTP content negotiation, conditional requests, cookies, resumable transfers and streaming multipart forms.
 image         kit             Memory-safe, zero-unsafe, bounded image decoders for Mk built on std.image.
 intl          kit             Pure-Mk, zero-C, zero-unsafe internationalization kit (ICU4X zero-copy architecture) backed by deterministic offline-compiled Unicode CLDR 47.0.0 + UCA 16.0.0 binary data (MKCLDR01).
@@ -161,8 +162,9 @@ See [Kit candidates](design/kit-candidates.md) for the application trials behind
 | [`archive`](../kits/archive/README.md) | Streaming tar and ZIP files, portable names and bounded extraction | Pure Mk | Hosted targets | `mk install --kit archive` |
 | [`config`](../kits/config/README.md) | Typed configuration, explicit source precedence, validation and bounded TOML input | Pure Mk | Hosted targets | `mk install --kit config` |
 | [`ecmaregex`](../kits/ecmaregex/README.md) | Full ECMA-262 RegExp engine (`d`/`g`/`i`/`m`/`s`/`u`/`v`/`y` flags, lookbehind, step budgets) over `Wtf8` and `[]u16` | Pure Mk, zero `unsafe` | All targets | `mk install --kit ecmaregex` |
+| [`geometry`](../kits/geometry/README.md) | Rays, cameras, transforms and GPU packing | Pure Mk | Hosted targets | `mk install --kit geometry` |
 | [`httpkit`](../kits/httpkit/README.md) | Encoding preferences, validators, cookies, ranges and streaming multipart forms | Pure Mk | Hosted targets | `mk install --kit httpkit` |
-| [`image`](../kits/image/README.md) | Memory- and frame-bounded JPEG, GIF (animated), and WebP decoders plus PNG delegation | Pure Mk, zero `unsafe` | All targets | `mk install --kit image` |
+| [`image`](../kits/image/README.md) | Borrowed GIF and WebP frames, bounded JPEG decoding and PNG delegation | Pure Mk, zero `unsafe` | All targets | `mk install --kit image` |
 | [`intl`](../kits/intl/README.md) | Zero-copy CLDR 47 + UCA 16.0.0 internationalization across 12 submodules and all 18 ECMA-402 calendars | Pure Mk, zero C, zero `unsafe` | All targets | `mk install --kit intl` |
 | [`mssql`](../kits/mssql/README.md) | SQL Server TDS 7.4/8.0 client: TDS-encapsulated & strict TLS, `sp_executesql`, `CallProc`, `Tx`/savepoints, `Pool`, Windows Named Pipes & SSPI | Pure Mk wire engine; Windows-only `src/plat/windows` `unsafe_modules` | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos` | `mk install --kit mssql` |
 | [`pg`](../kits/pg/README.md) | PostgreSQL v3.0 client: SCRAM-SHA-256, `SSLRequest` TLS, LRU prepared cache, binary codecs, pipelining, `Tx`, `COPY`, `LISTEN`/`NOTIFY`, `Pool` | Pure Mk, zero C, zero `unsafe` | All targets | `mk install --kit pg` |

@@ -1,6 +1,6 @@
 // Why: The path tracer itself.
 //
-// What: Frame, Setup, Job with Trace, Pixel and Render, and the band states
+// What: Setup, Job with Trace, Pixel and Render, and the band states
 // BandDone and BandCanceled.
 //
 // How: Camera rays through a thin lens, direct light from spherical area lights
@@ -11,6 +11,7 @@
 
 import std.math
 import std.time
+import geometry
 import src.geom
 import src.grid
 import src.sampler
@@ -19,42 +20,22 @@ import src.scene
 // Offsets a secondary ray's start so it does not hit its own surface.
 const Epsilon: f64 = 1e-7
 
-/// The camera's precomputed frame: where pixel (0, 0) is, the steps across a
-/// row and down a column on the focus plane, and the lens.
-export struct Frame {
-    eye: geom.Vec
-    corner: geom.Vec
-    across: geom.Vec
-    down: geom.Vec
-    lens_u: geom.Vec
-    lens_v: geom.Vec
-    lens_radius: f64
-}
-
-/// Builds the frame for the scene's camera and image size. O(1).
-export Setup(s: &scene.Scene): Frame {
+/// Builds one projection per render. A pinhole needs just a unit focus
+/// distance. O(1), no allocation.
+export Setup(s: &scene.Scene): ?geometry.Camera {
     c := s.camera
-    aspect := Cast[f64](s.width) / Cast[f64](s.height)
-    half_h := math.Tan(c.fov * math.Pi / 360.0)
-    half_w := aspect * half_h
-    w := c.eye.Sub(c.target).Unit()
-    u := c.up.Cross(w).Unit()
-    v := w.Cross(u)
     focus := if c.aperture > 0.0 { c.focus } else { 1.0 }
-    across := u.Scale(2.0 * half_w * focus)
-    down := v.Scale(-2.0 * half_h * focus)
-    corner := c.eye.Sub(w.Scale(focus)).Sub(across.Scale(0.5)).Sub(down.Scale(0.5))
-    return Frame(eye: c.eye, corner: corner, across: across.Scale(1.0 / Cast[f64](s.width)), down: down.Scale(1.0 / Cast[f64](s.height)), lens_u: u, lens_v: v, lens_radius: c.aperture / 2.0)
+    return geometry.Camera.New(c.eye, c.target, c.up, c.fov, s.width, s.height, focus)
 }
 
 /// What the tasks share: the scene, its triangle grid and the frame.
 export struct Job {
     export scene: &scene.Scene
     export grid: &grid.Grid
-    export frame: Frame
+    export frame: geometry.Camera
 }
 
-Job.Nearest(&self, r: &geom.Ray, tmax: f64): ?geom.Hit {
+Job.Nearest(&self, r: &geometry.Ray, tmax: f64): ?geom.Hit {
     var best: ?geom.Hit = none
     var far := tmax
     for sp in &self.scene.spheres {
@@ -77,7 +58,7 @@ Job.Nearest(&self, r: &geom.Ray, tmax: f64): ?geom.Hit {
 
 // The colour of a diffuse surface at the hit: its own, a checker's, or an
 // image's texel.
-Job.Albedo(&self, m: scene.Material, h: &geom.Hit): geom.Vec {
+Job.Albedo(&self, m: scene.Material, h: &geom.Hit): geometry.Vec3 {
     return match m {
         .Diffuse(color) { color }
         .Checker(a, b, scale) {
@@ -93,11 +74,11 @@ Job.Albedo(&self, m: scene.Material, h: &geom.Hit): geom.Vec {
 
 // Light reaching the hit straight from each light, through one shadow ray to
 // a random point of the light's sphere.
-Job.Direct(&self, h: &geom.Hit, smp: mut sampler.Sampler): geom.Vec {
-    var sum := geom.Splat(0.0)
+Job.Direct(&self, h: &geom.Hit, smp: mut sampler.Sampler): geometry.Vec3 {
+    var sum := geometry.Splat(0.0)
     for l in &self.scene.lights {
         d := smp.Sphere()
-        target := l.center.Add(geom.V(d.x, d.y, d.z).Scale(l.radius))
+        target := l.center.Add(geometry.V3(d.x, d.y, d.z).Scale(l.radius))
         to := target.Sub(h.point)
         dist := to.Len()
         if dist == 0.0 {
@@ -108,7 +89,7 @@ Job.Direct(&self, h: &geom.Hit, smp: mut sampler.Sampler): geom.Vec {
         if cos <= 0.0 {
             continue
         }
-        shadow := geom.Ray(origin: h.point.Add(h.normal.Scale(Epsilon)), dir: dir)
+        shadow := geometry.Ray(origin: h.point.Add(h.normal.Scale(Epsilon)), dir)
         if self.Nearest(&shadow, dist - Epsilon).IsSome() {
             continue
         }
@@ -119,20 +100,20 @@ Job.Direct(&self, h: &geom.Hit, smp: mut sampler.Sampler): geom.Vec {
 
 /// The light arriving along `r`, following at most `depth` bounces. O(depth
 /// times the cost of a nearest-hit query and one shadow ray per light).
-export Job.Trace(&self, r: geom.Ray, depth: int, smp: mut sampler.Sampler): geom.Vec {
-    h := self.Nearest(&r, math.Inf) else { return self.scene.background }
+export Job.Trace(&self, r: geometry.Ray, depth: int, smp: mut sampler.Sampler): geometry.Vec3 {
+    h := self.Nearest(&r, math.Inf) else return self.scene.background
     m := self.scene.materials[h.material]
     if depth <= 0 {
-        return geom.Splat(0.0)
+        return geometry.Splat(0.0)
     }
     match m {
         .Mirror(color, fuzz) {
             d := smp.Sphere()
-            dir := r.dir.Reflect(h.normal).Add(geom.V(d.x, d.y, d.z).Scale(fuzz)).Unit()
+            dir := r.dir.Reflect(h.normal).Add(geometry.V3(d.x, d.y, d.z).Scale(fuzz)).Unit()
             if dir.Dot(h.normal) <= 0.0 {
-                return geom.Splat(0.0)
+                return geometry.Splat(0.0)
             }
-            next := geom.Ray(origin: h.point.Add(h.normal.Scale(Epsilon)), dir: dir)
+            next := geometry.Ray(origin: h.point.Add(h.normal.Scale(Epsilon)), dir)
             return color.Mul(self.Trace(next, depth - 1, smp))
         }
         _ {
@@ -144,28 +125,30 @@ export Job.Trace(&self, r: geom.Ray, depth: int, smp: mut sampler.Sampler): geom
     // (Malley's method), whose density cancels the cosine and 1/pi.
     p := smp.Disk()
     z := math.Sqrt(math.Max(0.0, 1.0 - p.x * p.x - p.y * p.y))
-    dir := geom.Basis.Around(h.normal).World(geom.V(p.x, p.y, z))
-    bounce := geom.Ray(origin: h.point.Add(h.normal.Scale(Epsilon)), dir: dir)
+    dir := geometry.Basis.Around(h.normal).World(geometry.V3(p.x, p.y, z))
+    bounce := geometry.Ray(origin: h.point.Add(h.normal.Scale(Epsilon)), dir)
     indirect := self.Trace(bounce, depth - 1, smp)
     return albedo.Mul(direct.Add(indirect))
 }
 
 /// The averaged colour of pixel (x, y). O(samples times `Trace`).
-export Job.Pixel(&self, x: int, y: int): geom.Vec {
+export Job.Pixel(&self, x: int, y: int): geometry.Vec3 {
     s := self.scene
     f := &self.frame
-    var sum := geom.Splat(0.0)
+    var sum := geometry.Splat(0.0)
     for k in 0..s.samples {
         var smp := sampler.Sampler.ForPixel(s.seed, y * s.width + x, k)
         px := Cast[f64](x) + smp.Stratum()
         py := Cast[f64](y) + smp.Next()
-        target := f.corner.Add(f.across.Scale(px)).Add(f.down.Scale(py))
-        var origin := f.eye
-        if f.lens_radius > 0.0 {
+        var lx := 0.0
+        var ly := 0.0
+        if s.camera.aperture > 0.0 {
+            radius := s.camera.aperture / 2.0
             d := smp.Disk()
-            origin = origin.Add(f.lens_u.Scale(d.x * f.lens_radius)).Add(f.lens_v.Scale(d.y * f.lens_radius))
+            lx = d.x * radius
+            ly = d.y * radius
         }
-        r := geom.Ray(origin: origin, dir: target.Sub(origin).Unit())
+        r := f.RayAt(px, py, lx, ly)
         sum = sum.Add(self.Trace(r, s.depth, mut smp))
     }
     return sum.Scale(1.0 / Cast[f64](s.samples))
@@ -201,7 +184,14 @@ RenderBand(job: &Job, io: Io, y0: int, rows: mut []f64, state: mut []u8) {
 /// with one task per band of `band` rows, cancelled after `limit` when one is
 /// given. Returns false when the deadline stopped a band. O(pixels times
 /// `Pixel`); allocates one byte per band in `a`.
-export Job.Render(&self, a: &Arena, io: Io, pixels: mut []f64, band: int, limit: ?time.Duration): OutOfMemory!bool {
+export Job.Render(
+    &self,
+    a: &Arena,
+    io: Io,
+    pixels: mut []f64,
+    band: int,
+    limit: ?time.Duration,
+): OutOfMemory!bool {
     w := self.scene.width
     bands := (self.scene.height + band - 1) / band
     var states := try a.Slice[u8](bands)
@@ -212,7 +202,7 @@ export Job.Render(&self, a: &Arena, io: Io, pixels: mut []f64, band: int, limit:
             s.CancelAfter(d)
         }
         for rows in pixels.ChunksMut(w * 3 * band) {
-            state := flags.Next() else { break }
+            state := flags.Next() else break
             s.go RenderBand(self, io, y0, rows, state)
             y0 += band
         }

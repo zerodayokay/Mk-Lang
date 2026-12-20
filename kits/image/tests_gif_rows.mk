@@ -179,12 +179,20 @@ GrCheck(a: &Arena, cw: int, ch: int, frames: []GrFrame) {
     anim := DecodeGifAnimation(a, data, DefaultLimits).Must()
     Assert(anim.width == cw && anim.height == ch && anim.frames.Len() == frames.Len())
     size := cw * ch * 4
+    var reader := FrameReader.New(a, data, DefaultLimits).Must()
     for i in 0..anim.frames.Len() {
+        borrowed := reader.Next().Must().Must()
         fr := &anim.frames[i]
         Assert(fr.image.width == cw && fr.image.height == ch && fr.image.data.Len() == size)
         for j in 0..size {
             Assert(fr.image.data[j] == want[i * size + j])
+            Assert(borrowed.image.data[j] == want[i * size + j])
         }
+    }
+    Assert(reader.Next().Must().IsNone())
+    last := reader.Current().Must()
+    for j in 0..size {
+        Assert(last.image.data[j] == want[(frames.Len() - 1) * size + j])
     }
     first := DecodeGif(a, data, DefaultLimits).Must()
     for j in 0..size {

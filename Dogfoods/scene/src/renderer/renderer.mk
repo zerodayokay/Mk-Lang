@@ -13,7 +13,7 @@ import std.image
 import std.math
 import std.window
 import std.gpu
-import src.math3d
+import geometry.raster
 import src.obj
 import src.scenedoc
 import src.shaders
@@ -76,7 +76,7 @@ export struct ObjectXform {
     tz: f32
     rot_y: f32
     scale: f32
-    color: math3d.Vec4
+    color: raster.Vec4
 }
 
 /// Complete GPU state for rendering a Scene offscreen or into a window.
@@ -272,7 +272,12 @@ MipCountFor(w: int, h: int): int {
     return m
 }
 
-UploadMesh(a: &Arena, dev: mut gpu.Device, mesh: &obj.Mesh, label: str): gpu.Error|OutOfMemory!GpuMesh {
+UploadMesh(
+    a: &Arena,
+    dev: mut gpu.Device,
+    mesh: &obj.Mesh,
+    label: str,
+): gpu.Error|OutOfMemory!GpuMesh {
     vb_bytes := try obj.PackVertices(a, mesh)
     ib_bytes := try obj.PackIndices(a, mesh)
 
@@ -290,7 +295,7 @@ UploadMesh(a: &Arena, dev: mut gpu.Device, mesh: &obj.Mesh, label: str): gpu.Err
     onerr ib.Close(dev)
     try dev.WriteBuffer(&ib, 0, ib_bytes)
 
-    return GpuMesh(vb: vb, ib: ib, index_count: mesh.indices.Len())
+    return GpuMesh(vb, ib, index_count: mesh.indices.Len())
 }
 
 UploadTexture(
@@ -313,7 +318,11 @@ UploadTexture(
     onerr tex.Close(dev)
 
     region := gpu.TextureRegion(texture: &tex, mip: 0, layer: 0, x: 0, y: 0, aspect: gpu.Aspect.All)
-    try dev.WriteTexture(region, img.data, gpu.Extent(width: img.width, height: img.height, layers: 1))
+    try dev.WriteTexture(
+        region,
+        img.data,
+        gpu.Extent(width: img.width, height: img.height, layers: 1),
+    )
 
     full_view := try dev.NewView(&tex, gpu.DefaultViewDesc)
     onerr full_view.Close(dev)
@@ -328,10 +337,22 @@ UploadTexture(
         onerr mv.Close(dev)
         try mip_views.Push(alloc, mv)
     }
-    return GpuTexture(tex: tex, full_view: full_view, mip_views: mip_views, width: img.width, height: img.height, mips: mips)
+    return GpuTexture(
+        tex,
+        full_view,
+        mip_views,
+        width: img.width,
+        height: img.height,
+        mips,
+    )
 }
 
-WriteInstances(a: &Arena, dev: mut gpu.Device, buf: &gpu.Buffer, count: int): gpu.Error|OutOfMemory!void {
+WriteInstances(
+    a: &Arena,
+    dev: mut gpu.Device,
+    buf: &gpu.Buffer,
+    count: int,
+): gpu.Error|OutOfMemory!void {
     if count <= 0 {
         return
     }
@@ -353,8 +374,8 @@ WriteInstances(a: &Arena, dev: mut gpu.Device, buf: &gpu.Buffer, count: int): gp
         g := 0.35 + 0.55 * (Cast[f32](iz) / f_side)
         b := 0.85 - 0.5 * (Cast[f32](ix) / f_side)
         o := i * 32
-        math3d.PutVec4(bytes, o, math3d.V4(fx, fy, fz, scale))
-        math3d.PutVec4(bytes, o + 16, math3d.V4(r, g, b, 1.0))
+        raster.V4(fx, fy, fz, scale).Put(bytes, o).Must()
+        raster.V4(r, g, b, 1.0).Put(bytes, o + 16).Must()
     }
     try dev.WriteBuffer(buf, 0, bytes[..])
 }
@@ -464,25 +485,75 @@ BuildRenderer(
     }
 
     // Load and validate all shaders.
-    sh_shadow_vs := try dev.NewShader(shaders.CodeOf(shaders.ShadowVsSpv, shaders.ShadowVsDxil), gpu.Stage.Vertex, "VsMain", "shadow_vs")
+    sh_shadow_vs := try dev.NewShader(
+        shaders.CodeOf(shaders.ShadowVsSpv, shaders.ShadowVsDxil),
+        gpu.Stage.Vertex,
+        "VsMain",
+        "shadow_vs",
+    )
     onerr sh_shadow_vs.Close(mut dev)
-    sh_mip_vs := try dev.NewShader(shaders.CodeOf(shaders.MipVsSpv, shaders.MipVsDxil), gpu.Stage.Vertex, "VsMain", "mip_vs")
+    sh_mip_vs := try dev.NewShader(
+        shaders.CodeOf(shaders.MipVsSpv, shaders.MipVsDxil),
+        gpu.Stage.Vertex,
+        "VsMain",
+        "mip_vs",
+    )
     onerr sh_mip_vs.Close(mut dev)
-    sh_mip_ps := try dev.NewShader(shaders.CodeOf(shaders.MipPsSpv, shaders.MipPsDxil), gpu.Stage.Fragment, "PsMain", "mip_ps")
+    sh_mip_ps := try dev.NewShader(
+        shaders.CodeOf(shaders.MipPsSpv, shaders.MipPsDxil),
+        gpu.Stage.Fragment,
+        "PsMain",
+        "mip_ps",
+    )
     onerr sh_mip_ps.Close(mut dev)
-    sh_scene_vs := try dev.NewShader(shaders.CodeOf(shaders.SceneVsSpv, shaders.SceneVsDxil), gpu.Stage.Vertex, "VsMain", "scene_vs")
+    sh_scene_vs := try dev.NewShader(
+        shaders.CodeOf(shaders.SceneVsSpv, shaders.SceneVsDxil),
+        gpu.Stage.Vertex,
+        "VsMain",
+        "scene_vs",
+    )
     onerr sh_scene_vs.Close(mut dev)
-    sh_scene_ps := try dev.NewShader(shaders.CodeOf(shaders.ScenePsSpv, shaders.ScenePsDxil), gpu.Stage.Fragment, "PsMain", "scene_ps")
+    sh_scene_ps := try dev.NewShader(
+        shaders.CodeOf(shaders.ScenePsSpv, shaders.ScenePsDxil),
+        gpu.Stage.Fragment,
+        "PsMain",
+        "scene_ps",
+    )
     onerr sh_scene_ps.Close(mut dev)
-    sh_inst_vs := try dev.NewShader(shaders.CodeOf(shaders.InstancedVsSpv, shaders.InstancedVsDxil), gpu.Stage.Vertex, "VsMain", "inst_vs")
+    sh_inst_vs := try dev.NewShader(
+        shaders.CodeOf(shaders.InstancedVsSpv, shaders.InstancedVsDxil),
+        gpu.Stage.Vertex,
+        "VsMain",
+        "inst_vs",
+    )
     onerr sh_inst_vs.Close(mut dev)
-    sh_inst_ps := try dev.NewShader(shaders.CodeOf(shaders.InstancedPsSpv, shaders.InstancedPsDxil), gpu.Stage.Fragment, "PsMain", "inst_ps")
+    sh_inst_ps := try dev.NewShader(
+        shaders.CodeOf(shaders.InstancedPsSpv, shaders.InstancedPsDxil),
+        gpu.Stage.Fragment,
+        "PsMain",
+        "inst_ps",
+    )
     onerr sh_inst_ps.Close(mut dev)
-    sh_ov_vs := try dev.NewShader(shaders.CodeOf(shaders.OverlayVsSpv, shaders.OverlayVsDxil), gpu.Stage.Vertex, "VsMain", "ov_vs")
+    sh_ov_vs := try dev.NewShader(
+        shaders.CodeOf(shaders.OverlayVsSpv, shaders.OverlayVsDxil),
+        gpu.Stage.Vertex,
+        "VsMain",
+        "ov_vs",
+    )
     onerr sh_ov_vs.Close(mut dev)
-    sh_ov_ps := try dev.NewShader(shaders.CodeOf(shaders.OverlayPsSpv, shaders.OverlayPsDxil), gpu.Stage.Fragment, "PsMain", "ov_ps")
+    sh_ov_ps := try dev.NewShader(
+        shaders.CodeOf(shaders.OverlayPsSpv, shaders.OverlayPsDxil),
+        gpu.Stage.Fragment,
+        "PsMain",
+        "ov_ps",
+    )
     onerr sh_ov_ps.Close(mut dev)
-    sh_blur_cs := try dev.NewShader(shaders.CodeOf(shaders.BlurCsSpv, shaders.BlurCsDxil), gpu.Stage.Compute, "CsMain", "blur_cs")
+    sh_blur_cs := try dev.NewShader(
+        shaders.CodeOf(shaders.BlurCsSpv, shaders.BlurCsDxil),
+        gpu.Stage.Compute,
+        "CsMain",
+        "blur_cs",
+    )
     onerr sh_blur_cs.Close(mut dev)
 
     v_vert := gpu.Visibility(vertex: true, fragment: false, compute: false)
@@ -506,7 +577,11 @@ BuildRenderer(
         gpu.VertexAttribute(location: 1, format: gpu.VertexFormat.Float32x3, offset: 12),
         gpu.VertexAttribute(location: 2, format: gpu.VertexFormat.Float32x2, offset: 24),
     ]
-    mesh_vls := [gpu.VertexLayout(stride: 32, step: gpu.StepMode.Vertex, attributes: mesh_attrs[..])]
+    mesh_vls := [gpu.VertexLayout(
+        stride: 32,
+        step: gpu.StepMode.Vertex,
+        attributes: mesh_attrs[..],
+    )]
 
     var no_targets: [0]gpu.ColorTarget = []
     var pd_shadow := gpu.DefaultRenderPipeline
@@ -556,13 +631,25 @@ BuildRenderer(
     pd_scene.cull = gpu.Cull.Back
     pd_scene.depth = some(gpu.DepthOf(gpu.TextureFormat.Depth32Float, gpu.Compare.Less))
     pd_scene.label = "scene_pipe"
-    pipe_scene := try dev.NewRenderPipeline(io, &pl_scene, &sh_scene_vs, some(&sh_scene_ps), pd_scene)
+    pipe_scene := try dev.NewRenderPipeline(
+        io,
+        &pl_scene,
+        &sh_scene_vs,
+        some(&sh_scene_ps),
+        pd_scene,
+    )
     onerr pipe_scene.Close(mut dev)
 
     var pd_scene_msaa := pd_scene
     pd_scene_msaa.samples = 4
     pd_scene_msaa.label = "scene_msaa"
-    pipe_scene_msaa := try dev.NewRenderPipeline(io, &pl_scene, &sh_scene_vs, some(&sh_scene_ps), pd_scene_msaa)
+    pipe_scene_msaa := try dev.NewRenderPipeline(
+        io,
+        &pl_scene,
+        &sh_scene_vs,
+        some(&sh_scene_ps),
+        pd_scene_msaa,
+    )
     onerr pipe_scene_msaa.Close(mut dev)
 
     // Instanced pipeline (4,096 instances from storage buffer).
@@ -587,7 +674,13 @@ BuildRenderer(
     var pd_inst_msaa := pd_inst
     pd_inst_msaa.samples = 4
     pd_inst_msaa.label = "inst_msaa"
-    pipe_inst_msaa := try dev.NewRenderPipeline(io, &pl_inst, &sh_inst_vs, some(&sh_inst_ps), pd_inst_msaa)
+    pipe_inst_msaa := try dev.NewRenderPipeline(
+        io,
+        &pl_inst,
+        &sh_inst_vs,
+        some(&sh_inst_ps),
+        pd_inst_msaa,
+    )
     onerr pipe_inst_msaa.Close(mut dev)
 
     // Blended overlay pipeline.
@@ -658,7 +751,7 @@ BuildRenderer(
     onerr inst_buf.Close(mut dev)
     try WriteInstances(&ar, mut dev, &inst_buf, sc.instances)
 
-    pitch := math3d.AlignUp(sc.width * 4, 256)
+    pitch := ReadbackPitch(sc.width)
     blur_stride_u32 := pitch / 4
     blur_bytes := pitch * sc.height
     var bu := gpu.NoBufferUsage
@@ -809,68 +902,68 @@ BuildRenderer(
     ) := ts
 
     return SceneRenderer(
-        heap: heap,
-        dev: dev,
+        heap,
+        dev,
         sc: swap,
-        sh_shadow_vs: sh_shadow_vs,
-        sh_mip_vs: sh_mip_vs,
-        sh_mip_ps: sh_mip_ps,
-        sh_scene_vs: sh_scene_vs,
-        sh_scene_ps: sh_scene_ps,
-        sh_inst_vs: sh_inst_vs,
-        sh_inst_ps: sh_inst_ps,
-        sh_ov_vs: sh_ov_vs,
-        sh_ov_ps: sh_ov_ps,
-        sh_blur_cs: sh_blur_cs,
-        bgl_shadow: bgl_shadow,
-        pl_shadow: pl_shadow,
-        pipe_shadow: pipe_shadow,
-        bgl_mip: bgl_mip,
-        pl_mip: pl_mip,
-        pipe_mip: pipe_mip,
-        bgl_scene: bgl_scene,
-        pl_scene: pl_scene,
-        pipe_scene: pipe_scene,
-        pipe_scene_msaa: pipe_scene_msaa,
-        bgl_inst: bgl_inst,
-        pl_inst: pl_inst,
-        pipe_inst: pipe_inst,
-        pipe_inst_msaa: pipe_inst_msaa,
-        pl_ov: pl_ov,
-        pipe_ov: pipe_ov,
-        pipe_ov_msaa: pipe_ov_msaa,
-        bgl_blur: bgl_blur,
-        pl_blur: pl_blur,
-        pipe_blur: pipe_blur,
-        samp_linear: samp_linear,
-        samp_shadow: samp_shadow,
-        frame_ubo: frame_ubo,
-        draw_ubo: draw_ubo,
-        inst_buf: inst_buf,
-        blur_buf_a: blur_buf_a,
-        blur_buf_b: blur_buf_b,
-        shadow_tex: shadow_tex,
-        shadow_view: shadow_view,
-        color_tex: color_tex,
-        color_view: color_view,
-        msaa_tex: msaa_tex,
-        msaa_view: msaa_view,
-        depth_tex: depth_tex,
-        depth_view: depth_view,
-        msaa_depth_tex: msaa_depth_tex,
-        msaa_depth_view: msaa_depth_view,
-        bg_shadow: bg_shadow,
-        bg_inst: bg_inst,
-        bg_blur_h: bg_blur_h,
-        bg_blur_v: bg_blur_v,
-        scene_bgs: scene_bgs,
+        sh_shadow_vs,
+        sh_mip_vs,
+        sh_mip_ps,
+        sh_scene_vs,
+        sh_scene_ps,
+        sh_inst_vs,
+        sh_inst_ps,
+        sh_ov_vs,
+        sh_ov_ps,
+        sh_blur_cs,
+        bgl_shadow,
+        pl_shadow,
+        pipe_shadow,
+        bgl_mip,
+        pl_mip,
+        pipe_mip,
+        bgl_scene,
+        pl_scene,
+        pipe_scene,
+        pipe_scene_msaa,
+        bgl_inst,
+        pl_inst,
+        pipe_inst,
+        pipe_inst_msaa,
+        pl_ov,
+        pipe_ov,
+        pipe_ov_msaa,
+        bgl_blur,
+        pl_blur,
+        pipe_blur,
+        samp_linear,
+        samp_shadow,
+        frame_ubo,
+        draw_ubo,
+        inst_buf,
+        blur_buf_a,
+        blur_buf_b,
+        shadow_tex,
+        shadow_view,
+        color_tex,
+        color_view,
+        msaa_tex,
+        msaa_view,
+        depth_tex,
+        depth_view,
+        msaa_depth_tex,
+        msaa_depth_view,
+        bg_shadow,
+        bg_inst,
+        bg_blur_h,
+        bg_blur_v,
+        scene_bgs,
         meshes: gpu_meshes,
         textures: gpu_textures,
-        draw_items: draw_items,
-        objects_data: objects_data,
+        draw_items,
+        objects_data,
         width: sc.width,
         height: sc.height,
-        blur_stride_u32: blur_stride_u32,
+        blur_stride_u32,
         msaa: sc.msaa,
         shadows: sc.shadows,
         blur: sc.blur,

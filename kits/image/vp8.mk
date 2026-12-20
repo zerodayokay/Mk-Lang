@@ -24,7 +24,8 @@ NewVp8Bool(data: []u8): image.Error!Vp8Bool from data {
     }
     b0 := u32(data[0])
     b1 := if data.Len() > 1 { u32(data[1]) } else { 0 }
-    pos := if data.Len() > 1 { 2 } else { 1 }
+    // The second byte may already be the arithmetic coder's zero lookahead.
+    pos := 2
     return Vp8Bool(
         data,
         pos,
@@ -52,12 +53,20 @@ Vp8Bool.ReadBit(mut self, prob: u8): int {
         if self.bit_count == 0 {
             if self.pos < self.data.Len() {
                 self.value |= u32(self.data[self.pos])
-                self.pos += 1
             }
+            self.pos += 1
             self.bit_count = 8
         }
     }
     return bit
+}
+
+// The decoder looks ahead by one byte. Once that zero byte has also
+// been consumed, more arithmetic symbols would invent token data.
+Vp8Bool.Check(&self): image.Error!void {
+    if self.pos > self.data.Len() + 1 {
+        fail image.Invalid(why: image.Why.Truncated)
+    }
 }
 
 Vp8Bool.ReadBits(mut self, n: int): int {
@@ -127,6 +136,7 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
     // Segmentation header.
     use_seg := b0.ReadBit(128) != 0
     var seg_abs := false
+    var seg_filter: [4]int = Zero()
     var seg_q: [4]i32 = [0; 4]
     var seg_probs: [3]u8 = [255; 3]
     var update_mb_seg_map := false
@@ -140,9 +150,9 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
                     seg_q[i] = b0.ReadSigned(7)
                 }
             }
-            for _ in 0..4 {
+            for i in 0..4 {
                 if b0.ReadBit(128) != 0 {
-                    _ = b0.ReadSigned(6) // filter delta
+                    seg_filter[i] = int(b0.ReadSigned(6))
                 }
             }
         }
@@ -155,24 +165,7 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
         }
     }
 
-    // Loop filter header.
-    _ = b0.ReadBit(128) // filter_type
-    _ = b0.ReadBits(6)  // filter_level
-    _ = b0.ReadBits(3)  // sharpness
-    if b0.ReadBit(128) != 0 {
-        if b0.ReadBit(128) != 0 {
-            for _ in 0..4 {
-                if b0.ReadBit(128) != 0 {
-                    _ = b0.ReadSigned(6)
-                }
-            }
-            for _ in 0..4 {
-                if b0.ReadBit(128) != 0 {
-                    _ = b0.ReadSigned(6)
-                }
-            }
-        }
-    }
+    filter := ReadVp8Filter(mut b0)
 
     // Token partitions (RFC 6386 allows 1, 2, 4, or 8 partitions).
     part_log2 := b0.ReadBits(2)
@@ -249,22 +242,26 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
         prob_skip = Trunc[u8](b0.ReadBits(8))
     }
 
+    try b0.Check()
     mb_w := (w + 15) >> 4
     mb_h := (h + 15) >> 4
     yw := mb_w * 16
     yh := mb_h * 16
     cw := mb_w * 8
     ch := mb_h * 8
-    y_plane := try a.Slice[u8](yw * yh)
-    u_plane := try a.Slice[u8](cw * ch)
-    v_plane := try a.Slice[u8](cw * ch)
+    var scratch := try a.Sub()
+    defer scratch.Free()
+    controls := try scratch.Slice[u8](if filter.level == 0 { 0 } else { mb_w * mb_h })
+    y_plane := try scratch.Slice[u8](yw * yh)
+    u_plane := try scratch.Slice[u8](cw * ch)
+    v_plane := try scratch.Slice[u8](cw * ch)
 
     // Nonzero context tracking arrays (top row across MBs + left per MB).
-    top_nz_y := try a.Slice[u8](mb_w * 4)
-    top_nz_u := try a.Slice[u8](mb_w * 2)
-    top_nz_v := try a.Slice[u8](mb_w * 2)
-    top_nz_y2 := try a.Slice[u8](mb_w)
-    top_bmode := try a.Slice[u8](mb_w * 4)
+    top_nz_y := try scratch.Slice[u8](mb_w * 4)
+    top_nz_u := try scratch.Slice[u8](mb_w * 2)
+    top_nz_v := try scratch.Slice[u8](mb_w * 2)
+    top_nz_y2 := try scratch.Slice[u8](mb_w)
+    top_bmode := try scratch.Slice[u8](mb_w * 4)
 
     for my in 0..mb_h {
         var left_nz_y: [4]u8 = [0; 4]
@@ -316,12 +313,14 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
             }
 
             uv_mode := ReadUvMode(mut b0)
+            try b0.Check()
 
             var y2_dc: [16]i32 = [0; 16]
             var y_coeffs: [256]i32 = [0; 256]
             var u_coeffs: [64]i32 = [0; 64]
             var v_coeffs: [64]i32 = [0; 64]
 
+            var residual := false
             if !skip {
                 var td := part_dec[pidx]
                 if y_mode != 4 {
@@ -361,6 +360,7 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
                         if y_mode != 4 {
                             blk[0] = y2_dc[bi]
                         }
+                        if nz != 0 || blk[0] != 0 { residual = true }
                         top_nz_y[mx * 4 + bx] = nz
                         left_nz_y[by] = nz
                         bo := bi * 16
@@ -384,6 +384,7 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
                             dq.uv_ac,
                             mut blk,
                         )
+                        if nz != 0 { residual = true }
                         top_nz_u[mx * 2 + cx] = nz
                         left_nz_u[cy] = nz
                         bo := bi * 16
@@ -407,6 +408,7 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
                             dq.uv_ac,
                             mut blk,
                         )
+                        if nz != 0 { residual = true }
                         top_nz_v[mx * 2 + cx] = nz
                         left_nz_v[cy] = nz
                         bo := bi * 16
@@ -415,6 +417,7 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
                         }
                     }
                 }
+                try td.Check()
                 part_dec[pidx] = td
             } else {
                 if y_mode != 4 {
@@ -431,6 +434,15 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
                     top_nz_v[mx * 2 + k] = 0
                     left_nz_v[k] = 0
                 }
+            }
+
+            if filter.level != 0 {
+                controls[my * mb_w + mx] = filter.Control(
+                    seg_filter[seg],
+                    seg_abs,
+                    y_mode == 4,
+                    residual,
+                )
             }
 
             // Reconstruct Y macroblock (16x16 or 4x4 B_PRED).
@@ -485,24 +497,15 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
         }
     }
 
-    // BT.601 limited-range YUV420 -> RGB8 output.
-    out := try a.Slice[u8](out_bytes)
-    for y in 0..h {
-        yr := y * yw
-        cr := (y >> 1) * cw
-        dst := y * w * 3
-        for x in 0..w {
-            yy := Cast[int](y_plane[yr + x]) - 16
-            uu := Cast[int](u_plane[cr + (x >> 1)]) - 128
-            vv := Cast[int](v_plane[cr + (x >> 1)]) - 128
-            r := (298 * yy + 409 * vv + 128) >> 8
-            g := (298 * yy - 100 * uu - 208 * vv + 128) >> 8
-            b := (298 * yy + 516 * uu + 128) >> 8
-            out[dst + x * 3] = ClampByte(r)
-            out[dst + x * 3 + 1] = ClampByte(g)
-            out[dst + x * 3 + 2] = ClampByte(b)
+    if filter.level != 0 {
+        filter.Apply(y_plane, 16, mb_w, mb_h, controls[..])
+        if !filter.simple {
+            filter.Apply(u_plane, 8, mb_w, mb_h, controls[..])
+            filter.Apply(v_plane, 8, mb_w, mb_h, controls[..])
         }
     }
+    out := try a.Slice[u8](out_bytes)
+    Vp8Rgb(out, w, h, y_plane[..], u_plane[..], v_plane[..], yw)
     return image.Image(width: w, height: h, pixels: image.Pixels.Rgb8, data: out[..])
 }
 
@@ -510,16 +513,11 @@ ReadYMode(b: mut Vp8Bool): int {
     if b.ReadBit(Vp8YModeProbs[0]) == 0 {
         return 4 // B_PRED
     }
+    // In the 16 by 16 subtree the next bit selects a pair of modes.
     if b.ReadBit(Vp8YModeProbs[1]) == 0 {
-        return 0 // DC_PRED
+        return b.ReadBit(Vp8YModeProbs[2]) // DC or vertical
     }
-    if b.ReadBit(Vp8YModeProbs[2]) == 0 {
-        return 1 // V_PRED
-    }
-    if b.ReadBit(Vp8YModeProbs[3]) == 0 {
-        return 2 // H_PRED
-    }
-    return 3 // TM_PRED
+    return 2 + b.ReadBit(Vp8YModeProbs[3]) // horizontal or true motion
 }
 
 ReadUvMode(b: mut Vp8Bool): int {
@@ -652,22 +650,24 @@ Wht4x4(inp: &[16]i32, out: mut [16]i32) {
 
 // RFC 6386 Section 14.3 exact 4x4 IDCT added to plane[y0..y0+4][x0..x0+4].
 AddIdct4x4(inp: []i32, plane: mut []u8, stride: int, x0: int, y0: int) {
-    c1: i32 = 20091
-    c2: i32 = 35468
-    var t: [16]i32 = [0; 16]
+    // A quantized high-frequency coefficient can be 2114 * 284.
+    // Multiply in int before either shift, including the second pass.
+    c1: int = 20091
+    c2: int = 35468
+    var t: [16]int = [0; 16]
     for i in 0..4 {
-        a1 := inp[i] + inp[i + 8]
-        b1 := inp[i] - inp[i + 8]
-        t1 := (inp[i + 4] * c2) >> 16
-        t2 := inp[i + 12] + ((inp[i + 12] * c1) >> 16)
+        a1 := int(inp[i]) + int(inp[i + 8])
+        b1 := int(inp[i]) - int(inp[i + 8])
+        t1 := (int(inp[i + 4]) * c2) >> 16
+        t2 := int(inp[i + 12]) + ((int(inp[i + 12]) * c1) >> 16)
         c1v := t1 - t2
-        t3 := inp[i + 4] + ((inp[i + 4] * c1) >> 16)
-        t4 := (inp[i + 12] * c2) >> 16
+        t3 := int(inp[i + 4]) + ((int(inp[i + 4]) * c1) >> 16)
+        t4 := (int(inp[i + 12]) * c2) >> 16
         d1 := t3 + t4
-        t[i * 4 + 0] = a1 + d1
-        t[i * 4 + 3] = a1 - d1
-        t[i * 4 + 1] = b1 + c1v
-        t[i * 4 + 2] = b1 - c1v
+        t[i] = a1 + d1
+        t[i + 12] = a1 - d1
+        t[i + 4] = b1 + c1v
+        t[i + 8] = b1 - c1v
     }
     for i in 0..4 {
         a1 := t[i * 4 + 0] + t[i * 4 + 2]
@@ -679,8 +679,8 @@ AddIdct4x4(inp: []i32, plane: mut []u8, stride: int, x0: int, y0: int) {
         t4 := (t[i * 4 + 3] * c2) >> 16
         d1 := t3 + t4
         off := (y0 + i) * stride + x0
-        plane[off + 0] = ClampByte(Cast[int](plane[off + 0]) + Cast[int]((a1 + d1 + 4) >> 3))
-        plane[off + 3] = ClampByte(Cast[int](plane[off + 3]) + Cast[int]((a1 - d1 + 4) >> 3))
+        plane[off + 0] = ClampByte(Cast[int](plane[off + 0]) + ((a1 + d1 + 4) >> 3))
+        plane[off + 3] = ClampByte(Cast[int](plane[off + 3]) + ((a1 - d1 + 4) >> 3))
         plane[off + 1] = ClampByte(Cast[int](plane[off + 1]) + Cast[int]((b1 + c1v + 4) >> 3))
         plane[off + 2] = ClampByte(Cast[int](plane[off + 2]) + Cast[int]((b1 - c1v + 4) >> 3))
     }
@@ -775,11 +775,13 @@ PredictBlock4(plane: mut []u8, stride: int, x0: int, y0: int, rep_tr: bool, mode
         for i in 0..4 {
             top[i] = Cast[int](plane[(y0 - 1) * stride + x0 + i])
         }
-        for i in 4..8 {
-            if rep_tr || x0 + i >= stride {
-                top[i] = top[3]
-            } else {
-                top[i] = Cast[int](plane[(y0 - 1) * stride + x0 + i])
+        // The rightmost column of each macroblock shares the four
+        // pixels above the next macroblock, including on lower rows.
+        above := if rep_tr { y0 - (y0 % 16) } else { y0 }
+        if above != 0 {
+            for i in 4..8 {
+                col := if x0 + i < stride { x0 + i } else { stride - 1 }
+                top[i] = int(plane[(above - 1) * stride + col])
             }
         }
     }

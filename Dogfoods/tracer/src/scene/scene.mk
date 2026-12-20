@@ -6,16 +6,17 @@
 // How: Held in heap lists, so render tasks share it by `&`.
 
 import std.math
+import geometry
 import src.geom
 
 /// How a surface scatters light.
 export enum Material {
     /// Lambertian reflection of the colour
-    Diffuse(color: geom.Vec)
+    Diffuse(color: geometry.Vec3)
     /// Two colours alternating in cubes of the given size in texture space
-    Checker(a: geom.Vec, b: geom.Vec, scale: f64)
+    Checker(a: geometry.Vec3, b: geometry.Vec3, scale: f64)
     /// Mirror reflection tinted by the colour, blurred by `fuzz` from 0 to 1
-    Mirror(color: geom.Vec, fuzz: f64)
+    Mirror(color: geometry.Vec3, fuzz: f64)
     /// Lambertian reflection of an image texture's texel
     Image(texture: int)
 }
@@ -29,17 +30,17 @@ export struct Texture {
 
 /// A spherical area light: shadows soften with its radius.
 export struct Light {
-    export center: geom.Vec
+    export center: geometry.Vec3
     export radius: f64
-    export color: geom.Vec
+    export color: geometry.Vec3
 }
 
 /// A thin-lens camera. `aperture` is the lens diameter (0 for a pinhole) and
 /// `focus` the distance of the plane in focus.
 export struct Camera {
-    export eye: geom.Vec
-    export target: geom.Vec
-    export up: geom.Vec
+    export eye: geometry.Vec3
+    export target: geometry.Vec3
+    export up: geometry.Vec3
     export fov: f64
     export aperture: f64
     export focus: f64
@@ -53,7 +54,7 @@ export linear view struct Scene {
     export depth: int
     export seed: u64
     export grid_res: int
-    export background: geom.Vec
+    export background: geometry.Vec3
     export camera: Camera
     export materials: HeapList[Material]
     export textures: HeapList[Texture]
@@ -68,19 +69,46 @@ export linear view struct Scene {
 /// 4 samples, 4 bounces, a pinhole camera at the origin looking down +z.
 /// O(1); allocates nothing until something is added.
 export Scene.New(a: &Alloc): Scene from a {
-    camera := Camera(eye: geom.V(0.0, 0.0, 0.0), target: geom.V(0.0, 0.0, 1.0), up: geom.V(0.0, 1.0, 0.0), fov: 40.0, aperture: 0.0, focus: 1.0)
-    return Scene(width: 64, height: 48, samples: 4, depth: 4, seed: 1, grid_res: 0, background: geom.V(0.0, 0.0, 0.0), camera: camera, materials: HeapList[Material].New(a), textures: HeapList[Texture].New(a), texels: HeapList[f32].New(a), lights: HeapList[Light].New(a), spheres: HeapList[geom.Sphere].New(a), planes: HeapList[geom.Plane].New(a), tris: HeapList[geom.Tri].New(a))
+    camera := Camera(
+        eye: geometry.V3(0.0, 0.0, 0.0),
+        target: geometry.V3(0.0, 0.0, 1.0),
+        up: geometry.V3(0.0, 1.0, 0.0),
+        fov: 40.0,
+        aperture: 0.0,
+        focus: 1.0,
+    )
+    return Scene(
+        width: 64,
+        height: 48,
+        samples: 4,
+        depth: 4,
+        seed: 1,
+        grid_res: 0,
+        background: geometry.V3(0.0, 0.0, 0.0),
+        camera,
+        materials: HeapList[Material].New(a),
+        textures: HeapList[Texture].New(a),
+        texels: HeapList[f32].New(a),
+        lights: HeapList[Light].New(a),
+        spheres: HeapList[geom.Sphere].New(a),
+        planes: HeapList[geom.Plane].New(a),
+        tris: HeapList[geom.Tri].New(a),
+    )
 }
 
 /// The texel of texture `t` nearest to (u, v), with u and v wrapped into
 /// [0, 1). O(1).
-export Scene.Texel(&self, t: int, u: f64, v: f64): geom.Vec {
+export Scene.Texel(&self, t: int, u: f64, v: f64): geometry.Vec3 {
     tex := self.textures[t]
     x := Wrap(u, tex.width)
     // Row 0 is the top of the image, and v grows upward.
     y := tex.height - 1 - Wrap(v, tex.height)
     i := tex.offset + (y * tex.width + x) * 3
-    return geom.V(Cast[f64](self.texels[i]), Cast[f64](self.texels[i + 1]), Cast[f64](self.texels[i + 2]))
+    return geometry.V3(
+        Cast[f64](self.texels[i]),
+        Cast[f64](self.texels[i + 1]),
+        Cast[f64](self.texels[i + 2]),
+    )
 }
 
 // The index in [0, n) of the cell holding Fract(u) * n. A coordinate that

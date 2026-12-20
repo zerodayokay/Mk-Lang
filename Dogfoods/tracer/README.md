@@ -4,6 +4,8 @@ A ray tracer and a function plotter that write PPM images. It shows numeric Mk: 
 
 ## Running it
 
+A release compiler finds the [geometry Kit](../../kits/geometry/README.md) beside the toolchain. When using a compiler built from source, set `MK_KITS` to the absolute path of the checkout’s `kits/` directory.
+
 From the program's folder, `table` prints functions of `std.math` over their edge inputs:
 
 ```
@@ -73,7 +75,8 @@ Numbers, `x`, the constants `pi e ln2 sqrt2 inf nan`, `+ - * /`, `^` (power, rig
 
 - Every random number is a hash of the scene seed, the pixel and the sample index (SplitMix64's finalizer), so no state passes between pixels and an image has the same bytes on any number of carriers, on every target and in every profile.
 - The image is split into bands rendered by tasks; `--max-time` cancels the remaining bands through a scope deadline.
-- Mesh triangles sit in a hashed uniform grid walked with the Amanatides and Woo traversal, so a fine grid over a sparse mesh costs memory in proportion to the triangles.
+- `geometry` computes double-precision camera rays, hit distances and triangle weights. The sampler supplies pixel jitter and lens offsets. `src/geom` chooses the facing normal and maps the hit to texture coordinates and a material.
+- The grid clips to a closed box. A triangle on its exit face can still win, provided it is strictly closer than the caller's distance limit. Mesh triangles sit in a hashed uniform grid walked with the Amanatides and Woo traversal, so a fine grid over a sparse mesh costs memory in proportion to the triangles.
 - A plot expression compiles to nodes in post-order and evaluates in one pass with no recursion, in `f64` or `f32`.
 - With `--mem-limit` the scene and its grid live in a `mem.Fixed` buffer, so an oversized scene fails with exit 3 instead of taking the machine's memory.
 - Images are written beside the target, synced, then renamed over it, so a reader never sees half an image; under `--seed` the same write runs on a `std.sim` disk with crashes and faults.

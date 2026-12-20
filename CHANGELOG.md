@@ -4,6 +4,10 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+### Changed
+
+- Scene uses `geometry.raster` for the camera and GPU uniforms, supports vertical views and reports coincident camera endpoints as a scene error.
+
 ### Fixed
 
 - `intl.number` rounds wide decimal increments, selects the requested precision and groups arbitrarily long integer displays. `DecVal.ParseExact` distinguishes invalid syntax and out-of-range values while preserving the public 800-digit layout.
@@ -14,6 +18,9 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 - `kits/ecmaregex` adds `MatchesWtf8`, `MatchesUtf16` and a bounded `ExecAllWtf8Bounded` collector. Iteration reuses work storage across searches and copies each match into the caller’s arena. The optional Node comparison test reports completed comparisons and reasons for skipping inputs separately.
 ### Added
 
+- The `geometry` Kit supplies double-precision camera rays and surface queries. `geometry.raster` provides single-precision transforms, checked projection and inverse matrices and little-endian uniform packing.
+- Mk can verify `nosuspend noalloc` through floating-point bit conversions, square root, multiplication to 128 bits and leading or trailing zero counts.
+- The Image Kit's `FrameReader` lends one composited GIF or animated WebP display at a time. `Current` retains the final display and `Clone` copies a frame into caller storage.
 - Run `relay serve` with `--metrics` for Prometheus and JSON snapshots at `/metrics` and `/metrics.json`.
 - Install `telemetry` to declare bounded counters, gauges and fixed histograms. Capture readings into caller storage and write Prometheus text or JSON with sampled trace references.
 - Fetch accepts repeated `--form` and `--form-file` options. Its scripted origin can report multipart uploads in order.
@@ -55,6 +62,13 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Tracer keeps the near side of distant spheres, hits small triangles and includes mesh surfaces on a grid's exit face.
+- Tracer preserves the direction of finite nonzero vectors whose length overflows or rounds to a subnormal.
+- Scene reports the input line when a finite scene or OBJ value would overflow a GPU float.
+- Lossy WebP decoding corrects block prediction, inverse transforms, filtering and chroma interpolation. A truncated coefficient partition reports an error.
+- WebP lossless images with repeated rows use the correct copy distances. A narrow display can use a wider palette within the byte limit.
+- WebP decoding checks chunk lengths against their container, places partial first frames on the canvas and reconstructs both edges of filtered alpha planes.
+- The Image Kit's 16-bit and 32-bit byte readers report a truncated field at extreme offsets without overflowing the index.
 - Relay flushes its selected listening address to stdout before serving. A parent process can read the port through a pipe.
 - Notes starts embedded commands on the bound listener. `--addr 127.0.0.1:0` selects an available port and an early usage error keeps its exit code.
 - HTTP/2 client connections request `TCP_NODELAY` so a peer waiting for a window update can continue sending. HTTP/1.1 connections opened directly keep their previous settings.

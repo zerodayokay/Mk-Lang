@@ -9,11 +9,16 @@ on:
       - 'std/task/**'
       - 'std/sys/linux/**'
       - 'std/sys/macos/**'
+      - 'kits/geometry/**'
       - 'Dogfoods/scene/**'
       - 'Dogfoods/sketch/**'
 
 permissions:
   contents: read
+
+# The temporary compiler has no adjacent Kits directory.
+env:
+  MK_KITS: ${{ github.workspace }}/kits
 
 jobs:
   smoke-linux:

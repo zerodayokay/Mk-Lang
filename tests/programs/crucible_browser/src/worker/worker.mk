@@ -1,10 +1,13 @@
-// Confined content worker: hardens process via kits/sandbox, fetches Brotli JSON + images over H2C,
-// decompresses Brotli, decodes JPEG/GIF/WebP via kits/image, writes to TileShm, and dispatches Boxes across tasks.
+// Why: the compositor needs the final pixels and frame count for each asset.
+// What: ConfigureSandbox and RunWorkers for the browser integration program.
+// How: fetch the manifest and images over HTTP/2, read GIF displays in one
+// pass, then publish each tile and send its descriptor to the compositor.
 
 import image
 import sandbox
 import std.compress
 import std.http
+import pixels = std.image
 import std.runtime
 import std.url
 import src.model
@@ -33,15 +36,28 @@ export ConfigureSandbox(a: &Arena, io: Io): u64 {
     sig = model.FnvBytes(sig, bpf)
 
     // Landlock ruleset serialization check.
-    var ll := sandbox.NewLandlockRuleset(a, sandbox.LandlockFsReadOnly, sandbox.LandlockNetConnectTcp)
+    var ll := sandbox.NewLandlockRuleset(
+        a,
+        sandbox.LandlockFsReadOnly,
+        sandbox.LandlockNetConnectTcp,
+    )
     ll.AllowNetPort(443, sandbox.LandlockNetConnectTcp).Must()
-    lattr := sandbox.SerializeRulesetAttr(a, sandbox.LandlockFsReadOnly, sandbox.LandlockNetConnectTcp, 4).Must()
+    lattr := sandbox.SerializeRulesetAttr(
+        a,
+        sandbox.LandlockFsReadOnly,
+        sandbox.LandlockNetConnectTcp,
+        4,
+    ).Must()
     sig = model.FnvBytes(sig, lattr)
 
     // Live Windows Job, Restricted Token, and Process Mitigation policies.
     if Target.os == Os.Windows {
         sandbox.ApplyHardenedImageAndExtensionMitigations(io).Must()
-        sandbox.ApplyMitigationPolicy(io, sandbox.PolicyFontDisable, sandbox.FontDisableNonSystem).Must()
+        sandbox.ApplyMitigationPolicy(
+            io,
+            sandbox.PolicyFontDisable,
+            sandbox.FontDisableNonSystem,
+        ).Must()
         lim := sandbox.DefaultWorkerJobLimits()
         var job := sandbox.CreateJob(a, io, "", lim).Must()
         q := job.QueryLimits(a, io).Must()
@@ -70,7 +86,7 @@ FetchUrl(c: &http.Client, a: &Arena, io: Io, raw_url: str into a): http.Reply fr
 BuildPathUrl(a: &Arena, base_port: int, path: str): str from a {
     var t := Text.New(a)
     var w := t.Writer()
-    Print(mut w, "http://127.0.0.1:{p}{path}", (p: base_port, path: path)) else {}
+    Print(mut w, "http://127.0.0.1:{p}{path}", (p: base_port, path)) else {}
     return t.Done()
 }
 
@@ -95,51 +111,39 @@ DecodeTileTask(
         Panic("crucible_browser: worker asset fetch status != 200")
     }
 
-    var img_w := 0
-    var img_h := 0
-    var frames := 1
-    var kcode: u64 = 1
-    var pixels := rep.body[0..0]
-
+    var desc := TileDesc(asset_id: entry.id, slot, z_order, frames: 1, ..zero)
     if entry.kind == "jpeg" {
-        im := image.DecodeJpeg(&a, rep.body, image.DefaultLimits).Must()
-        img_w = im.width
-        img_h = im.height
-        pixels = im.data
-        kcode = 1
+        pic := image.DecodeJpeg(&a, rep.body, image.DefaultLimits).Must()
+        desc.kind_code = 1
+        StoreTile(&a, io, tile_shm, mut desc, &pic)
     } else if entry.kind == "gif" {
-        anim := image.DecodeGifAnimation(&a, rep.body, image.DefaultLimits).Must()
-        im := image.DecodeGif(&a, rep.body, image.DefaultLimits).Must()
-        img_w = im.width
-        img_h = im.height
-        frames = anim.frames.Len()
-        pixels = anim.frames[frames - 1].image.data
-        kcode = 2
+        // The compositor uses the final display and the number of frames.
+        // Read the compressed data once and keep just the working canvases.
+        var reader := image.FrameReader.New(&a, rep.body, image.DefaultLimits).Must()
+        desc.kind_code = 2
+        desc.frames = 0
+        for reader.Next().Must().IsSome() {
+            desc.frames += 1
+        }
+        last := reader.Current().Must()
+        StoreTile(&a, io, tile_shm, mut desc, &last.image)
     } else {
-        im := image.Decode(&a, rep.body, image.DefaultLimits).Must()
-        im2 := image.DecodeWebp(&a, rep.body, image.DefaultLimits).Must()
-        _ = im
-        img_w = im2.width
-        img_h = im2.height
-        pixels = im2.data
-        kcode = 3
+        pic := image.Decode(&a, rep.body, image.DefaultLimits).Must()
+        desc.kind_code = 3
+        StoreTile(&a, io, tile_shm, mut desc, &pic)
     }
 
-    tile_shm.WriteSealedTile(&a, io, slot, img_w, img_h, pixels).Must()
-    desc := TileDesc(
-        asset_id: entry.id,
-        slot: slot,
-        kind_code: kcode,
-        z_order: z_order,
-        width: img_w,
-        height: img_h,
-        frames: frames,
-        pixel_len: pixels.Len(),
-    )
     b := Box[TileDesc].New(h.Alloc(), desc).Must()
     ch.Send(io, b) else {
         Panic("crucible_browser: tile channel closed unexpectedly")
     }
+}
+
+StoreTile(a: &Arena, io: Io, tiles: &shm.TileShm, desc: mut TileDesc, pic: &pixels.Image) {
+    desc.width = pic.width
+    desc.height = pic.height
+    desc.pixel_len = pic.data.Len()
+    tiles.WriteSealedTile(a, io, desc.slot, pic.width, pic.height, pic.data).Must()
 }
 
 export RunWorkers(

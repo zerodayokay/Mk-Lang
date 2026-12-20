@@ -11,6 +11,7 @@
 // Eurographics 1987).
 
 import std.math
+import geometry
 import src.geom
 
 /// The requested resolution has more cells than the grid allows.
@@ -26,8 +27,8 @@ const MaxTableBits: u32 = 22
 /// Triangle indices bucketed by the hash of each cell a triangle's bounds
 /// overlap. Owns two heap lists.
 export linear view struct Grid {
-    lo: geom.Vec
-    cell: geom.Vec
+    lo: geometry.Vec3
+    cell: geometry.Vec3
     res: int
     mask: u64
     shift: int
@@ -54,12 +55,15 @@ export AutoResolution(n: int): int {
 }
 
 Grid.Hash(&self, ix: int, iy: int, iz: int): u64 {
-    h := Cast[u64](ix) *% 0x9E3779B185EBCA87 ^ math.RotateLeft64(Cast[u64](iy) *% 0xC2B2AE3D27D4EB4F, 21) ^ math.RotateLeft64(Cast[u64](iz) *% 0x165667B19E3779F9, 42)
+    h := Cast[u64](ix) *% 0x9E3779B185EBCA87 ^ math.RotateLeft64(
+        Cast[u64](iy) *% 0xC2B2AE3D27D4EB4F,
+        21,
+    ) ^ math.RotateLeft64(Cast[u64](iz) *% 0x165667B19E3779F9, 42)
     return (h ^ (h >> self.shift)) & self.mask
 }
 
-Grid.CellOf(&self, p: geom.Vec, axis: int): int {
-    k := math.Floor((p.Axis(axis) - self.lo.Axis(axis)) / self.cell.Axis(axis))
+Grid.CellOf(&self, p: geometry.Vec3, axis: int): int {
+    k := math.Floor((p.Axis(axis).Must() - self.lo.Axis(axis).Must()) / self.cell.Axis(axis).Must())
     if !(k > 0.0) {
         return 0
     }
@@ -72,30 +76,41 @@ Grid.CellOf(&self, p: geom.Vec, axis: int): int {
 /// 4 bytes per table slot and per overlapped cell in `a`.
 export Grid.Build(a: &Alloc, tris: []geom.Tri, res: int): Error!Grid from a {
     if res < 1 {
-        fail TooLarge(res: res)
+        fail TooLarge(res)
     }
-    cells := math.CheckedPow(Cast[i64](res), 3) else { fail TooLarge(res: res) }
+    cells := math.CheckedPow(Cast[i64](res), 3) else fail TooLarge(res)
     if cells > MaxCells {
-        fail TooLarge(res: res)
+        fail TooLarge(res)
     }
-    var lo := geom.Splat(math.Inf)
-    var hi := geom.Splat(-math.Inf)
+    var lo := geometry.Splat(math.Inf)
+    var hi := geometry.Splat(-math.Inf)
     for t in &tris {
         b := t.Bounds()
         lo = lo.Min(b.lo)
         hi = hi.Max(b.hi)
     }
     if tris.Len() == 0 {
-        lo = geom.Splat(0.0)
-        hi = geom.Splat(1.0)
+        lo = geometry.Splat(0.0)
+        hi = geometry.Splat(1.0)
     }
     // A flat mesh still gets cells of positive size on every axis.
-    extent := hi.Sub(lo).Max(geom.Splat(1e-6))
+    extent := hi.Sub(lo).Max(geometry.Splat(1e-6))
     // About four slots per triangle, so most buckets hold one cell's list.
     want := PowerOfTwoAtLeast(Cast[u64](tris.Len()) * 4 + 16)
     bits := Cast[u32](math.TrailingZeros64(want))
-    size := math.CheckedPowU64(2, if bits > MaxTableBits { MaxTableBits } else { bits }) else { fail TooLarge(res: res) }
-    var g := Grid(lo: lo, cell: extent.Scale(1.0 / Cast[f64](res)), res: res, mask: size - 1, shift: math.TrailingZeros64(size), starts: HeapList[i32].New(a), items: HeapList[i32].New(a))
+    size := math.CheckedPowU64(
+        2,
+        if bits > MaxTableBits { MaxTableBits } else { bits },
+    ) else fail TooLarge(res)
+    var g := Grid(
+        lo,
+        cell: extent.Scale(1.0 / Cast[f64](res)),
+        res,
+        mask: size - 1,
+        shift: math.TrailingZeros64(size),
+        starts: HeapList[i32].New(a),
+        items: HeapList[i32].New(a),
+    )
     onerr g.Free(a)
     slots := Cast[int](size)
     for _ in 0..slots + 1 {
@@ -145,55 +160,36 @@ export Grid.Entries(&self): int {
 
 /// The nearest triangle `r` hits in (tmin, tmax). O(cells walked + entries
 /// tested); allocates nothing.
-export Grid.Hit(&self, tris: []geom.Tri, r: &geom.Ray, tmin: f64, tmax: f64): ?geom.Hit {
-    // A direction of no length never leaves its cell.
-    if self.items.Len() == 0 || r.dir.Len() == 0.0 {
+export Grid.Hit(&self, tris: []geom.Tri, r: &geometry.Ray, tmin: f64, tmax: f64): ?geom.Hit {
+    if self.items.Len() == 0 {
         return none
     }
-    // Clip the ray to the grid's box, one slab per axis.
-    var t0 := tmin
-    var t1 := tmax
-    for axis in 0..3 {
-        o := r.origin.Axis(axis)
-        d := r.dir.Axis(axis)
-        lo := self.lo.Axis(axis)
-        hi := lo + self.cell.Axis(axis) * Cast[f64](self.res)
-        if d == 0.0 {
-            if o < lo || o > hi {
-                return none
-            }
-            continue
-        }
-        ta := (lo - o) / d
-        tb := (hi - o) / d
-        t0 = math.Max(t0, math.Min(ta, tb))
-        t1 = math.Min(t1, math.Max(ta, tb))
-        if t0 > t1 {
-            return none
-        }
-    }
-    entry := r.At(t0)
+    hi := self.lo.Add(self.cell.Scale(Cast[f64](self.res)))
+    interval := r.Box(self.lo, hi, tmin, tmax) else return none
+    entry := r.At(interval.enter)
     var cell: [3]int = [0; 3]
     var step: [3]int = [0; 3]
     var next: [3]f64 = [math.Inf; 3]
     var delta: [3]f64 = [math.Inf; 3]
     for axis in 0..3 {
         cell[axis] = self.CellOf(entry, axis)
-        d := r.dir.Axis(axis)
-        size := self.cell.Axis(axis)
-        edge := self.lo.Axis(axis) + Cast[f64](cell[axis]) * size
+        d := r.dir.Axis(axis).Must()
+        size := self.cell.Axis(axis).Must()
+        edge := self.lo.Axis(axis).Must() + Cast[f64](cell[axis]) * size
         if d > 0.0 {
             step[axis] = 1
-            next[axis] = (edge + size - r.origin.Axis(axis)) / d
+            next[axis] = (edge + size - r.origin.Axis(axis).Must()) / d
             delta[axis] = size / d
         } else if d < 0.0 {
             step[axis] = -1
-            next[axis] = (edge - r.origin.Axis(axis)) / d
+            next[axis] = (edge - r.origin.Axis(axis).Must()) / d
             delta[axis] = -size / d
         }
     }
     var best: ?geom.Hit = none
-    var best_t := t1
+    // The exit face belongs to the grid. Only the caller's bound and a
+    // previously found surface exclude an equal-distance triangle.
+    var best_t := tmax
     for {
         h := self.Hash(cell[0], cell[1], cell[2])
         for k in self.starts[h]..self.starts[h + 1] {
@@ -209,7 +205,7 @@ export Grid.Hit(&self, tris: []geom.Tri, r: &geom.Ray, tmin: f64, tmax: f64): ?g
             return best
         }
         cell[axis] += step[axis]
-        if cell[axis] < 0 || cell[axis] >= self.res || next[axis] > t1 {
+        if cell[axis] < 0 || cell[axis] >= self.res || next[axis] > interval.exit {
             return best
         }
         next[axis] += delta[axis]
@@ -233,9 +229,34 @@ test "PowerOfTwoAtLeast rounds up to a power of two" {
 test "Build refuses a resolution whose cube overflows" (sys: &System) {
     a := sys.heap.Alloc()
     tris := try sys.arena.Slice[geom.Tri](0)
-    g := Grid.Build(a, tris[..], 3_000_000) else {
-        return
-    }
+    g := Grid.Build(a, tris[..], 3_000_000) else return
     g.Free(a)
     Assert(false)
+}
+
+test "Geometry grid keeps a triangle on the exit face" (sys: &System) {
+    a := sys.heap.Alloc()
+    zero := geometry.Splat(0.0)
+    distant := geom.Tri(
+        a: geometry.V3(
+            -1.0,
+            -1.0,
+            2.0,
+        ), b: geometry.V3(1.0, -1.0, 2.0), c: geometry.V3(0.0, 1.0, 2.0),
+        ta: zero, tb: zero, tc: zero, material: 2,
+    )
+    nearby := geom.Tri(
+        a: geometry.V3(2.0, 0.0, 1.0), b: geometry.V3(3.0, 0.0, 1.0), c: geometry.V3(3.0, 1.0, 1.0),
+        ta: zero, tb: zero, tc: zero, material: 1,
+    )
+    tris := [nearby, distant]
+    r := geometry.Ray(origin: zero, dir: geometry.V3(0.0, 0.0, 1.0))
+    expected := distant.Hit(&r, 0.0, 3.0).Must()
+    for res in [1, 2, 8] {
+        g := try Grid.Build(a, tris[..], res)
+        defer g.Free(a)
+        hit := g.Hit(tris[..], &r, 0.0, 3.0).Must()
+        Assert(hit.t == expected.t && hit.material == expected.material)
+        Assert(g.Hit(tris[..], &r, 0.0, 2.0).IsNone())
+    }
 }

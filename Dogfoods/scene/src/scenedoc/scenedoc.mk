@@ -10,21 +10,21 @@
 import std.fs
 import std.image
 import std.math
-import src.math3d
+import geometry.raster
 import src.obj
 
 /// Camera settings for a scene.
 export struct Camera {
-    export eye: math3d.Vec3
-    export target: math3d.Vec3
+    export eye: raster.Vec3
+    export target: raster.Vec3
     export fov: f32
 }
 
 /// Directional light settings.
 export struct Light {
-    export dir: math3d.Vec3
-    export color: math3d.Vec3
-    export ambient: math3d.Vec3
+    export dir: raster.Vec3
+    export color: raster.Vec3
+    export ambient: raster.Vec3
 }
 
 /// A named decoded PNG texture asset.
@@ -49,7 +49,7 @@ export struct ObjectDesc {
     export tz: f32
     export rot_y: f32
     export scale: f32
-    export color: math3d.Vec4
+    export color: raster.Vec4
 }
 
 /// Complete parsed scene ready for the GPU renderer.
@@ -132,20 +132,25 @@ SplitLine(a: &Arena, line: str into a): OutOfMemory!List[str] from a, line {
     return out
 }
 
-ParseF(s: str, line_no: int): Error!f32 {
-    v := s.ParseFloat() else {
-        fail BadScene(line: line_no, msg: "expected number")
+/// Uses world up except at the poles, where the view needs another axis.
+/// Returns none when the view is not representable. O(1), no allocation.
+export View(eye: raster.Vec3, target: raster.Vec3): ?raster.Mat4 {
+    if view_mat := raster.LookAt(eye, target, raster.V3(0.0, 1.0, 0.0)) {
+        return some(view_mat)
     }
+    return raster.LookAt(eye, target, raster.V3(0.0, 0.0, 1.0))
+}
+
+ParseF(s: str, line_no: int): Error!f32 {
+    v := s.ParseFloat() else fail BadScene(line: line_no, msg: "expected number")
     if math.IsNan(v) || math.IsInf(v) {
         fail BadScene(line: line_no, msg: "non-finite number")
     }
-    return Cast[f32](v)
+    return raster.Narrow(v) else fail BadScene(line: line_no, msg: "number outside f32 range")
 }
 
 ParseI(s: str, line_no: int): Error!int {
-    v := s.ParseInt() else {
-        fail BadScene(line: line_no, msg: "expected integer")
-    }
+    v := s.ParseInt() else fail BadScene(line: line_no, msg: "expected integer")
     return int(v)
 }
 
@@ -165,7 +170,12 @@ ToRgba8(a: &Arena, img: image.Image): OutOfMemory!image.Image from a {
         .Rgba8 {
             dst := try a.Slice[u8](img.data.Len())
             dst.CopyFrom(img.data)
-            return image.Image(width: img.width, height: img.height, pixels: image.Pixels.Rgba8, data: dst[..])
+            return image.Image(
+                width: img.width,
+                height: img.height,
+                pixels: image.Pixels.Rgba8,
+                data: dst[..],
+            )
         }
         .Rgb8 {
             n := img.width * img.height
@@ -176,7 +186,12 @@ ToRgba8(a: &Arena, img: image.Image): OutOfMemory!image.Image from a {
                 dst[i * 4 + 2] = img.data[i * 3 + 2]
                 dst[i * 4 + 3] = 255
             }
-            return image.Image(width: img.width, height: img.height, pixels: image.Pixels.Rgba8, data: dst[..])
+            return image.Image(
+                width: img.width,
+                height: img.height,
+                pixels: image.Pixels.Rgba8,
+                data: dst[..],
+            )
         }
         .Gray8 {
             n := img.width * img.height
@@ -188,7 +203,12 @@ ToRgba8(a: &Arena, img: image.Image): OutOfMemory!image.Image from a {
                 dst[i * 4 + 2] = g
                 dst[i * 4 + 3] = 255
             }
-            return image.Image(width: img.width, height: img.height, pixels: image.Pixels.Rgba8, data: dst[..])
+            return image.Image(
+                width: img.width,
+                height: img.height,
+                pixels: image.Pixels.Rgba8,
+                data: dst[..],
+            )
         }
         _ { return img }
     }
@@ -206,9 +226,7 @@ MapFsErr(e: fs.Error | OutOfMemory): Error | OutOfMemory {
 /// Parses a scene file and loads all referenced OBJ meshes and PNG textures into a.
 /// Errors: Error (BadScene, ObjFail, ImageFail, FsFail), OutOfMemory. O(file + asset bytes).
 export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
-    src := fs.ReadText(a, io, path) else e {
-        fail MapFsErr(e)
-    }
+    src := fs.ReadText(a, io, path) else e fail MapFsErr(e)
     base_dir := DirName(path)
     var sc := Scene(
         width: 256,
@@ -222,8 +240,12 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
         blur: false,
         overlay: false,
         instances: 0,
-        camera: Camera(eye: math3d.V3(0.0, 2.0, 5.0), target: math3d.V3(0.0, 0.0, 0.0), fov: 50.0),
-        light: Light(dir: math3d.V3(-0.5, -1.0, -0.4), color: math3d.V3(1.0, 0.96, 0.9), ambient: math3d.V3(0.18, 0.2, 0.24)),
+        camera: Camera(eye: raster.V3(0.0, 2.0, 5.0), target: raster.V3(0.0, 0.0, 0.0), fov: 50.0),
+        light: Light(
+            dir: raster.V3(-0.5, -1.0, -0.4),
+            color: raster.V3(1.0, 0.96, 0.9),
+            ambient: raster.V3(0.18, 0.2, 0.24),
+        ),
         textures: List[TextureAsset].New(a),
         meshes: List[MeshAsset].New(a),
         objects: List[ObjectDesc].New(a),
@@ -278,10 +300,16 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
         } else if cmd.Eq(&"instances") {
             if toks.Len() != 2 { fail BadScene(line: line_no, msg: "instances requires count") }
             n := try ParseI(toks[1], line_no)
-            if n < 0 || n > 16384 { fail BadScene(line: line_no, msg: "instances out of range 0..16384") }
+            if n < 0 || n > 16384 { fail BadScene(
+                line: line_no,
+                msg: "instances out of range 0..16384",
+            ) }
             sc.instances = n
         } else if cmd.Eq(&"camera") {
-            if toks.Len() != 8 { fail BadScene(line: line_no, msg: "camera requires EX EY EZ TX TY TZ FOV") }
+            if toks.Len() != 8 { fail BadScene(
+                line: line_no,
+                msg: "camera requires EX EY EZ TX TY TZ FOV",
+            ) }
             ex := try ParseF(toks[1], line_no)
             ey := try ParseF(toks[2], line_no)
             ez := try ParseF(toks[3], line_no)
@@ -289,25 +317,38 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
             ty := try ParseF(toks[5], line_no)
             tz := try ParseF(toks[6], line_no)
             fov := try ParseF(toks[7], line_no)
-            if fov <= 1.0 || fov >= 179.0 { fail BadScene(line: line_no, msg: "fov out of range (1..179)") }
-            sc.camera = Camera(eye: math3d.V3(ex, ey, ez), target: math3d.V3(tx, ty, tz), fov: fov)
+            if fov <= 1.0 || fov >= 179.0 { fail BadScene(
+                line: line_no,
+                msg: "fov out of range (1..179)",
+            ) }
+            eye := raster.V3(ex, ey, ez)
+            target := raster.V3(tx, ty, tz)
+            if View(eye, target).IsNone() {
+                fail BadScene(line: line_no, msg: "invalid camera direction")
+            }
+            sc.camera = Camera(eye, target, fov)
         } else if cmd.Eq(&"light") {
-            if toks.Len() != 7 { fail BadScene(line: line_no, msg: "light requires DX DY DZ R G B") }
+            if toks.Len() != 7 { fail BadScene(
+                line: line_no,
+                msg: "light requires DX DY DZ R G B",
+            ) }
             dx := try ParseF(toks[1], line_no)
             dy := try ParseF(toks[2], line_no)
             dz := try ParseF(toks[3], line_no)
             r := try ParseF(toks[4], line_no)
             g := try ParseF(toks[5], line_no)
             b := try ParseF(toks[6], line_no)
-            sc.light = Light(dir: math3d.V3(dx, dy, dz), color: math3d.V3(r, g, b), ambient: sc.light.ambient)
+            sc.light = Light(
+                dir: raster.V3(dx, dy, dz),
+                color: raster.V3(r, g, b),
+                ambient: sc.light.ambient,
+            )
         } else if cmd.Eq(&"texture") {
             if toks.Len() != 3 { fail BadScene(line: line_no, msg: "texture requires NAME PATH") }
             tname := try a.Fmt("{s}", (s: toks[1]))
             rel_tex := try a.Fmt("{s}", (s: toks[2]))
             full := try JoinPath(a, base_dir, rel_tex)
-            png_bytes := fs.ReadBytes(&sub, io, full) else e {
-                fail MapFsErr(e)
-            }
+            png_bytes := fs.ReadBytes(&sub, io, full) else e fail MapFsErr(e)
             decoded := image.DecodePng(a, png_bytes, image.DefaultDecodeLimits) else e {
                 fail ImageFail(line: line_no, err: e)
             }
@@ -318,18 +359,22 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
             mname := try a.Fmt("{s}", (s: toks[1]))
             rel_mesh := try a.Fmt("{s}", (s: toks[2]))
             full := try JoinPath(a, base_dir, rel_mesh)
-            obj_src := fs.ReadText(&sub, io, full) else e {
-                fail MapFsErr(e)
-            }
+            obj_src := fs.ReadText(&sub, io, full) else e fail MapFsErr(e)
             parsed := obj.ParseObj(a, obj_src) else e {
                 match e {
-                    obj.BadObj(line: ol, msg: omsg) { fail ObjFail(line: line_no, err: obj.BadObj(line: ol, msg: omsg)) }
+                    obj.BadObj(
+                        line: ol,
+                        msg: omsg,
+                    ) { fail ObjFail(line: line_no, err: obj.BadObj(line: ol, msg: omsg)) }
                     _ { fail OutOfMemory }
                 }
             }
             try sc.meshes.Push(MeshAsset(name: mname, mesh: parsed))
         } else if cmd.Eq(&"object") {
-            if toks.Len() != 12 { fail BadScene(line: line_no, msg: "object requires NAME MESH TEX X Y Z ROT SCALE R G B") }
+            if toks.Len() != 12 { fail BadScene(
+                line: line_no,
+                msg: "object requires NAME MESH TEX X Y Z ROT SCALE R G B",
+            ) }
             oname := try a.Fmt("{s}", (s: toks[1]))
             var m_idx := -1
             for i in 0..sc.meshes.Len() {
@@ -361,7 +406,7 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
                 tex_idx: t_idx,
                 tx: ox, ty: oy, tz: oz,
                 rot_y: rot, scale: scl,
-                color: math3d.V4(cr, cg, cb, 1.0),
+                color: raster.V4(cr, cg, cb, 1.0),
             ))
         } else {
             fail BadScene(line: line_no, msg: "unknown directive")
@@ -374,4 +419,28 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
         fail BadScene(line: line_no, msg: "instances require at least one mesh")
     }
     return sc
+}
+
+test "Geometry scene rejects finite doubles outside the f32 range" {
+    _ = ParseF("1e80", 4) else e {
+        match e {
+            BadScene(line, msg: _) { Assert(line == 4) }
+            _ { Assert(false) }
+        }
+        return
+    }
+    Assert(false)
+}
+
+test "Geometry vertical views keep a complete frame at both poles" {
+    target := raster.V3(0.0, 0.0, 0.0)
+    Assert(View(target, target).IsNone())
+    for y in [f32(-4.0), f32(4.0)] {
+        eye := raster.V3(0.0, y, 0.0)
+        camera := View(eye, target).Must()
+        p := camera.Point(target).Must()
+        Assert(p.x == 0.0 && p.y == 0.0 && p.z == -4.0)
+        Assert(camera.Inverse().Must().Point(p).Must().y == 0.0)
+        Assert(camera.Direction(raster.V3(0.0, 0.0, 1.0)).y == 1.0)
+    }
 }

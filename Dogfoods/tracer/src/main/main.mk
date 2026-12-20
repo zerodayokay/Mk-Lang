@@ -84,12 +84,18 @@ export Main(sys: &System): WriteError!int {
             return ExitUsage
         }
         _ {
-            try sys.PrintErr("tracer: unknown command {c}\nrun tracer --help for usage\n", (c: o.command))
+            try sys.PrintErr(
+                "tracer: unknown command {c}\nrun tracer --help for usage\n",
+                (c: o.command),
+            )
             return ExitUsage
         }
     }
     if o.positional.Len() != want {
-        try sys.PrintErr("tracer: {c} takes {want} arguments\nrun tracer --help for usage\n", (c: o.command, want))
+        try sys.PrintErr(
+            "tracer: {c} takes {want} arguments\nrun tracer --help for usage\n",
+            (c: o.command, want),
+        )
         return ExitUsage
     }
     return match o.command {
@@ -115,7 +121,18 @@ Finish(sys: &System, o: &Options, width: int, height: int, pixels: []f64): Write
     // Gcd reduces the size to its aspect ratio, as 64x48 is 4:3.
     g := math.Gcd(Cast[u64](width), Cast[u64](height))
     var err := sys.Stderr()
-    try Print(mut err, "{width}x{height} ({aw}:{ah}), {n} bytes, fnv1a {sum:016x}\n", (width, height, aw: Cast[u64](width) / g, ah: Cast[u64](height) / g, n: file.Len(), sum: ppm.Checksum(file)))
+    try Print(
+        mut err,
+        "{width}x{height} ({aw}:{ah}), {n} bytes, fnv1a {sum:016x}\n",
+        (
+            width,
+            height,
+            aw: Cast[u64](width) / g,
+            ah: Cast[u64](height) / g,
+            n: file.Len(),
+            sum: ppm.Checksum(file),
+        ),
+    )
     if seed := o.seed {
         Simulate(sys.arena, seed, o.fault, path, file) else e {
             try sys.PrintErr("tracer: {path}: {e} on the simulated disk\n", (path, e))
@@ -155,7 +172,10 @@ RenderIn(sys: &System, a: &Alloc, o: &Options, limit: int): WriteError!int {
     loader.Load(a, sys.arena, sys.io, o.positional[0], mut s) else e {
         match e {
             OutOfMemory {
-                try sys.PrintErr("tracer: {f}: out of memory (--mem-limit {limit})\n", (f: loader.file, limit))
+                try sys.PrintErr(
+                    "tracer: {f}: out of memory (--mem-limit {limit})\n",
+                    (f: loader.file, limit),
+                )
                 return ExitMemory
             }
             _ {
@@ -185,8 +205,22 @@ RenderIn(sys: &System, a: &Alloc, o: &Options, limit: int): WriteError!int {
         return ExitInput
     }
     defer g.Free(a)
-    try sys.PrintErr("{sp} spheres, {pl} planes, {tr} triangles, grid {res}^3 with {en} entries, {l} lights\n", (sp: s.spheres.Len(), pl: s.planes.Len(), tr: s.tris.Len(), res, en: g.Entries(), l: s.lights.Len()))
-    job := render.Job(scene: &s, grid: &g, frame: render.Setup(&s))
+    try sys.PrintErr(
+        "{sp} spheres, {pl} planes, {tr} triangles, grid {res}^3 with {en} entries, {l} lights\n",
+        (
+            sp: s.spheres.Len(),
+            pl: s.planes.Len(),
+            tr: s.tris.Len(),
+            res,
+            en: g.Entries(),
+            l: s.lights.Len(),
+        ),
+    )
+    frame := render.Setup(&s) else {
+        try sys.PrintErr("tracer: camera outside representable range\n")
+        return ExitInput
+    }
+    job := render.Job(scene: &s, grid: &g, frame)
     pixels := sys.arena.Slice[f64](s.width * s.height * 3) else {
         try sys.PrintErr("tracer: out of memory\n")
         return ExitMemory
@@ -219,7 +253,15 @@ PlotCommand(sys: &System, o: &Options): WriteError!int {
     }
     width := o.width else { 256 }
     height := o.height else { 160 }
-    opts := plot.Options(width: width, height: height, from: o.from, to: o.to, low: o.low, high: o.high, single: o.single)
+    opts := plot.Options(
+        width,
+        height,
+        from: o.from,
+        to: o.to,
+        low: o.low,
+        high: o.high,
+        single: o.single,
+    )
     pixels := sys.arena.Slice[f64](width * height * 3) else {
         try sys.PrintErr("tracer: out of memory\n")
         return ExitMemory
@@ -237,7 +279,19 @@ PlotCommand(sys: &System, o: &Options): WriteError!int {
         }
     }
     kind := if o.single { "f32" } else { "f64" }
-    try sys.PrintErr("y = {src} in {kind} over [{from}, {to}]: y in [{lo}, {hi}], grid step {st}, {m} samples not finite\n", (src, kind, from: o.from, to: o.to, lo: sum.low, hi: sum.high, st: sum.step, m: sum.missing))
+    try sys.PrintErr(
+        "y = {src} in {kind} over [{from}, {to}]: y in [{lo}, {hi}], grid step {st}, {m} samples not finite\n",
+        (
+            src,
+            kind,
+            from: o.from,
+            to: o.to,
+            lo: sum.low,
+            hi: sum.high,
+            st: sum.step,
+            m: sum.missing,
+        ),
+    )
     return try Finish(sys, o, width, height, pixels[..])
 }
 

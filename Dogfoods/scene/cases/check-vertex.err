@@ -1,0 +1,1 @@
+scene: $CASES/scenes/bad-vertex.scene: line 1: obj line 2: float outside f32 range

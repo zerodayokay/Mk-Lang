@@ -3,11 +3,12 @@
 // big/little-endian integers without unsafe pointer casts.
 //
 // What: Limits, DefaultLimits, LimitsFromStd, PngLimitsOf, CheckImageDims,
-// and safe slice byte readers.
+// and checked byte readers backed by std.binary.
 //
 // How: checked 64-bit integer arithmetic prior to arena allocation, returning
 // std.image.TooLarge or Invalid(Why.Truncated) cleanly.
 
+import std.binary
 import std.image
 
 /// DefaultMaxFrames caps animated GIF decoding when using DefaultLimits.
@@ -90,26 +91,20 @@ export ClampByte(x: int): u8 {
 
 /// ReadU16BE reads an unsigned 16-bit big-endian integer from data at off.
 export ReadU16BE(data: []u8, off: int): image.Error!int {
-    if off < 0 || off + 2 > data.Len() {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
-    return (int(data[off]) << 8) | int(data[off + 1])
+    v := binary.Big.U16(data, off) else fail image.Invalid(why: image.Why.Truncated)
+    return int(v)
 }
 
 /// ReadU16LE reads an unsigned 16-bit little-endian integer from data at off.
 export ReadU16LE(data: []u8, off: int): image.Error!int {
-    if off < 0 || off + 2 > data.Len() {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
-    return int(data[off]) | (int(data[off + 1]) << 8)
+    v := binary.Little.U16(data, off) else fail image.Invalid(why: image.Why.Truncated)
+    return int(v)
 }
 
 /// ReadU32LE reads an unsigned 32-bit little-endian integer into u32 at off.
 export ReadU32LE(data: []u8, off: int): image.Error!u32 {
-    if off < 0 || off + 4 > data.Len() {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
-    return u32(data[off]) | (u32(data[off + 1]) << 8) | (u32(data[off + 2]) << 16) | (u32(data[off + 3]) << 24)
+    v := binary.Little.U32(data, off) else fail image.Invalid(why: image.Why.Truncated)
+    return v
 }
 
 /// MatchesMagic checks whether data starts with magic bytes.
