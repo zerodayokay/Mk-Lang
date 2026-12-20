@@ -54,6 +54,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Changed
 
+- Slice.TopK sorts the whole slice when the requested prefix covers at least half of it. Slice.Sort uses the cyclic partition for records up to 24 bytes on samples without an increasing trend. Equal elements can change order.
 - Map lookups skip duplicate control bytes in the smallest table. Entry checks the first slot directly when the table fits in one group.
 - Orderbook computes ranks directly from the fill history, accumulates dense price ranges in a bounded histogram and writes bar results into their final positions. Sparse prices still use the comparison sort.
 - Scene uses `geometry.raster` for the camera and GPU uniforms, supports vertical views and reports coincident camera endpoints as a scene error.

@@ -27,7 +27,7 @@
   ],
   "no_counts": "The libraries use different algorithms. The positional checksum covers every selected volume and price, including the tie at the cutoff.",
   "notes": [
-    "Mk uses Slice.TopK, a heap for small prefixes and Slice.Sort for more than half the table. Rust uses select_nth_unstable_by and sort_unstable_by on the prefix.",
+    "Mk uses Slice.TopK, a heap for small prefixes and Slice.Sort for at least half the table. Rust uses select_nth_unstable_by and sort_unstable_by on the prefix.",
     "These rows isolate ranking a flat table. They exclude the orderbook tree walk and its bounded candidate buffer."
   ]
 }

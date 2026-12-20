@@ -87,7 +87,9 @@ export Slice[T].TopK(mut self, k: int, const less: fn(&T, &T): bool): int {
     }
     s := self.ItemsMut()
     n := s.Len()
-    if k > n / 2 {
+    // At least half the slice is wanted. Sorting it once avoids draining
+    // a heap that large. Subtract to avoid doubling k, which can exceed n.
+    if k >= n - k {
         s.Sort(less)
         return if k < n { k } else { n }
     }

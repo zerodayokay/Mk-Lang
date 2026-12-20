@@ -226,3 +226,50 @@ test "selection runs at compile time and handles zero-size elements" {
     Assert(xs.SelectNth(20, fn(x: &ThUnit, y: &ThUnit): bool { return false }))
     Assert(xs.TopK(4, fn(x: &ThUnit, y: &ThUnit): bool { return false }) == 4)
 }
+
+// Three-word rows cross both the insertion and partition thresholds.
+// The order breaks ties by id, so every rank has one exact answer.
+struct SelectionRow {
+    price: int
+    id: int
+    count: int
+}
+
+RowBefore(x: &SelectionRow, y: &SelectionRow): bool {
+    if x.count != y.count { return x.count > y.count }
+    if x.price != y.price { return x.price < y.price }
+    return x.id < y.id
+}
+
+test "selection preserves three-word rows at the heap and insertion cutoffs" {
+    Assert(SizeOf[SelectionRow]() == 24)
+    for n in [6, 12, 13, 23, 24, 25, 49, 50, 99] {
+        var input := [SelectionRow(price: -1, id: -1, count: -1); 101]
+        var sorted := input
+        for i in 0..n {
+            row := SelectionRow(price: (i * 17) % 5, id: i, count: (i * 7) % 3)
+            input[i + 1] = row
+            var j := i
+            for j > 0 && RowBefore(&row, &sorted[j - 1]) {
+                sorted[j] = sorted[j - 1]
+                j -= 1
+            }
+            sorted[j] = row
+        }
+        for k in [n / 2 - 1, n / 2, n / 2 + 1, n - 1, n, 0x7fff_ffff_ffff_ffff] {
+            var buf := input
+            xs := mut buf[1..n + 1]
+            take := xs.TopK(k, RowBefore)
+            Assert(take == if k < n { k } else { n })
+            var seen := [false; 99]
+            for i, row in xs {
+                Assert(row.id >= 0 && row.id < n && !seen[row.id])
+                seen[row.id] = true
+                original := input[row.id + 1]
+                Assert(row.price == original.price && row.count == original.count)
+                Assert(i >= take || row.id == sorted[i].id)
+            }
+            Assert(buf[0].id == -1 && buf[n + 1].id == -1)
+        }
+    }
+}

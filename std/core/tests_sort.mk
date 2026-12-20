@@ -165,7 +165,7 @@ impl TsElem for TsB9 {
     }
 }
 
-// 16 bytes, over PdqLomutoBytes: block partitions; sentinels have ids -1 to -8.
+// 16 bytes, within PdqLomutoBytes. Sentinels have ids -1 to -8.
 struct TsP16 {
     k: int
     id: int
