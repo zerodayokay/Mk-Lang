@@ -1,2 +1,2 @@
-panic: demo panic at src/demo/demo.mk:92:9
+panic: demo panic at src/demo/demo.mk:104:9
 WARN crash: exited with code 101

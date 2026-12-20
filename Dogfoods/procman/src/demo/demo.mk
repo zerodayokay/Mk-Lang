@@ -20,6 +20,8 @@ export const Programs: []str = [
     "ignore-signals MS      ignore Ctrl-C and termination for MS milliseconds",
     "count FILE GOAL        add one to the count in FILE; exit 1 until it reaches GOAL",
     "env-count PREFIX       count inherited names with a case-sensitive prefix",
+    "handoff MODE FILE      give a worker an open file (direct, count or Linux socket)",
+    "receive MODE           inspect handles supplied at spawn",
     "binary                 write bytes that are not UTF-8",
     "panic                  panic",
 ]
@@ -83,6 +85,16 @@ export Run(sys: &System, args: []str): WriteError!int {
         }
         try sys.Print("{count} inherited\n", (count))
         return 0
+    }
+    if name == "handoff" || name == "receive" {
+        giving := name == "handoff"
+        if rest.Len() != (if giving { 2 } else { 1 }) { return try Usage(sys, name) }
+        mode := rest[0]
+        if mode != "count" && mode != "direct" && mode != "socket" { return try Usage(sys, name) }
+        return (if giving { Handoff(sys, mode, rest[1]) } else { Receive(sys, mode) }) else {
+            try sys.PrintErr("demo: could not transfer the input\n")
+            return 1
+        }
     }
     if name == "binary" {
         try proc.StdStream.Stdout.Write(sys.io, b"\xff\xfe binary\n")

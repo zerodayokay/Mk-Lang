@@ -70,12 +70,9 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 - `Secure.Of[T: Share](c: core.ErasedCall): Secure from c` (both): the constructor of a connector that negotiates nothing; its argument is the erased call std.core builds, so a program names it only when it writes a TLS stack of its own, and std.tls's connectors are made by `Secure.OfAlpn`. Covered instead: the test connectors of std/http (tests_secure.mk, tests_limits.mk, tests_proxy.mk) and std/websocket (tests_sweep.mk), and std/std-net_secure_test.go, which also checks that a mismatched call panics.
 - `Secure.OfAlpn[T: Share](c: core.TypedCall[fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str): net.Error!Conn from h, conn], n: core.TypedCall[fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): net.Error!(conn: Conn, chosen: int) from h, conn]): Secure from c, n` (reference): the constructor a TLS library calls to hand its connector to `std.http` and `std.websocket`; its arguments are typed calls std.core builds, so a program names it only when it writes a TLS stack of its own, and the dogfoods take `tls.Connector`, as a program that wants https does. Covered instead: its execution, which `cover` finds in fetch's https and wss cases, and std/std-net_secure_test.go, which also checks that a call of the wrong type is E0301.
 - `Secure.Negotiate(&self, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): net.Error!(conn: Conn, chosen: int) from h, conn` (reference): Fetch and Chat exercise HTTP/2 over TLS through std.http. Covered instead: std/tls/tests_negotiate.mk, std/std-tls_negotiate_test.go (against Go's crypto/tls in both roles) and std/std-net_secure_test.go.
-- `Stream.SendHandles(&self, io: Io, data: []u8, handles: []Pass): net.Error!void` (both): no dogfood calls it. Covered instead: std/net/tests_unix.mk's SendHandles and RecvHandles blocks.
-- `Stream.RecvHandles(&self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapList[Passed]): net.Error!int` (both): no dogfood calls it. Covered instead: std/net/tests_unix.mk's SendHandles and RecvHandles blocks.
-- `Passed.Close(self)` (both): no dogfood calls it. Covered instead: std/net/tests_unix.mk's RecvHandles blocks and std/proc/tests_handles.mk.
-- `Passed.Adopt(p: rt.Passed): Passed` (both): no dogfood calls it. Covered instead: std/net/tests_unix.mk's RecvHandles blocks and std/proc/tests_handles.mk's Inherited blocks.
-- `enum Pass {` (both): no dogfood calls it. Covered instead: std/net/tests_unix.mk's SendHandles blocks.
-- `enum Passed {` (both): no dogfood calls it. Covered instead: std/net/tests_unix.mk and std/proc/tests_handles.mk.
+- `Stream.SendHandles(&self, io: Io, data: []u8, handles: []Pass): net.Error!void` (requires x86_64-linux): Unix streams pass descriptors on Linux. Windows uses named pipes for local handle transfer. Covered instead: procman's handoff-socket and wordlab's Windows pipe cases.
+- `Stream.RecvHandles(&self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapList[Passed]): net.Error!int` (requires x86_64-linux): Only Linux can receive descriptors over a Unix stream. Covered instead: procman's handoff-socket and wordlab's Windows pipe cases.
+- `Passed.Adopt(p: rt.Passed): Passed` (reference): The runtime supplies the owned record to Inherited and RecvHandles. Application code takes the returned linear value. Covered instead: procman's handoff-direct and handoff-socket exercise the adoption paths.
 
 - `Datagram.Connect(&self, io: Io, to: Addr): net.Error!void` (reference): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
 - `Datagram.LocalAddr(&self): Addr` (both): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
@@ -114,18 +111,7 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 
 ## std.fs
 
-- `File.Adopt(p: rt.Passed): File` (both): no dogfood calls it. Covered instead: std/net/tests_unix.mk's RecvHandles blocks and std/proc/tests_handles.mk's Inherited blocks, which reach it through net.Passed.Adopt.
-
-## std.proc
-
-- `proc.Inherited(a: &Alloc, io: Io, into: mut HeapList[net.Passed]): proc.Error!int` (both): no dogfood calls it. Covered instead: the Command.handles and proc.Inherited tests in std/proc/tests_handles.mk.
-- `enum Pass {` (both): no dogfood calls it. Covered instead: the Command.handles and proc.Inherited tests in std/proc/tests_handles.mk.
-
-## std.hash
-
-- `Sip13State.New(key: HashKey): Sip13State` (both): no dogfood calls it. Covered instead: std/std-defects_sip13state_test.go, which reads Sum after every piece against hash.Sip13 and the Go model.
-- `Sip13State.Bytes(mut self, data: []u8)` (both): no dogfood calls it. Covered instead: std/std-defects_sip13state_test.go's split cases.
-- `Sip13State.Sum(self): u64` (both): no dogfood calls it. Covered instead: std/std-defects_sip13state_test.go's split cases and Rust's DefaultHasher vectors.
+- `File.Adopt(p: rt.Passed): File` (reference): The runtime record is converted to a file by net.Passed.Adopt before an application receives it. Covered instead: procman's handoff-direct reads that file on both systems.
 
 ## std.http
 
