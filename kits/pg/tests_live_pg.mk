@@ -10,6 +10,7 @@
 // end-to-end verification and prints measured throughput/latency metrics.
 
 import std.atomic
+import std.decimal
 import std.time
 import std.uuid
 
@@ -303,4 +304,72 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
         "PG-Live ({ver}): seq1k={seq_us}us ({seq_qps} q/s) | pipe1k={pipe_us}us ({pipe_qps} q/s) | copy10k={copy_us}us ({copy_rps} rows/s) | pool8x50={pool_us}us ({pool_qps} q/s)\n",
         (ver, seq_us, seq_qps, pipe_us, pipe_qps, copy_us, copy_rps, pool_us, pool_qps),
     ) else {}
+}
+
+test "PG-Live-Rows bounded reports, exact amounts and statement eviction" (sys: &System) {
+    url := sys.Env("MK_PG_URL") else return
+    a := sys.arena
+    io := sys.io
+    var cfg := ParseUrl(a, url).Must()
+    cfg.limits.max_prepared = 2
+    var c := Connect(sys.heap, a, io, &cfg).Must()
+    defer c.Close(io)
+    ver := a.Dup(c.ServerParam("server_version") else { "unknown" }).Must()
+    _ = c.ExecSimple(a, io, "SET DateStyle TO ISO").Must()
+    day := time.CivilDate.New(2024, 2, 29).Must()
+    amount := decimal.New(-12450, 4).Must()
+    params := [Param.CivilDate(day).Must(), Param.Decimal(a, amount).Must()]
+    sql := "SELECT i, $1::date, $2::numeric, NULL::text FROM generate_series(1, 4096) AS i"
+    var batch := Arena.New(sys.heap).Must()
+    defer batch.Free()
+    for pass in 0..2 {
+        var stream := c.Stream(a, io, sql, &params).Must()
+        Assert(stream.Cols().Len() == 4 && stream.Cols()[0].format == Trunc[i16](pass))
+        var count := 0
+        for {
+            rows := stream.NextBatch(&batch, io, 40, 2048).Must()
+            if rows.Len() == 0 {
+                break
+            }
+            Assert(rows.Bytes() <= 2048 && rows.Len() <= 40)
+            for i in 0..rows.Len() {
+                r := rows.Row(i)
+                count += 1
+                Assert(r.I32(0).Must() == Trunc[i32](count))
+                Assert(r.CivilDate(1).Must().Days() == day.Days())
+                got := r.Decimal(&batch, 2).Must()
+                Assert(got.Coefficient() == amount.Coefficient() && got.Scale() == amount.Scale())
+                Assert(r.IsNull(3))
+            }
+            batch.Reset()
+        }
+        stream.Close(io).Must()
+        Assert(count == 4096)
+    }
+    var early := c.Stream(a, io, sql, &params).Must()
+    first := early.Next(&batch, io).Must() else { Panic("missing generated row") }
+    copy := first.Copy(a).Must()
+    batch.Reset()
+    early.Close(io).Must()
+    Assert(copy.I32(0).Must() == 1 && copy.IsNull(3))
+    match c.QueryOne(a, io, sql, &params) {
+        ok(_) { Assert(false) }
+        err(e) {
+            match e {
+                TooManyRows {}
+                _ { Assert(false) }
+            }
+        }
+    }
+    for q in ["SELECT DATE '4714-11-24 BC'", "SELECT DATE '5874897-12-31'"] {
+        row := c.QueryOne(a, io, q, &NoParams).Must()
+        other := c.QueryOne(a, io, q, &NoParams).Must()
+        Assert(row.CivilDate(0).Must().Days() == other.CivilDate(0).Must().Days())
+    }
+    Assert(c.StmtCacheStats().evictions == 1)
+    c.ClearStmtCache()
+    statements := c.QueryOne(a, io, "SELECT count(*) FROM pg_prepared_statements", &NoParams).Must()
+    Assert(statements.I64(0).Must() == 1)
+    c.Ping(io).Must()
+    sys.Print("PostgreSQL {ver}, 8192 report rows checked, cache closes confirmed\n", (ver)).Must()
 }

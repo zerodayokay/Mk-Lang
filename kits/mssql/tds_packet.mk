@@ -145,11 +145,20 @@ DecodeUtf16LE(a: &Arena, raw: []u8): Error!str from a {
     if (raw.Len() & 1) != 0 {
         fail Protocol(detail: "odd byte count in UTF-16LE string")
     }
+    n := raw.Len() / 2
+    // The length of a column name is a single byte of UTF-16 units.
+    if n <= 255 {
+        var local: [255]u16 = [0; 255]
+        return try DecodeUnits(a, raw, mut local[..n])
+    }
     var scratch := try a.Sub()
     defer scratch.Free()
-    n := raw.Len() / 2
     units := try scratch.Slice[u16](n)
-    for i in 0..n {
+    return try DecodeUnits(a, raw, units)
+}
+
+DecodeUnits(a: &Arena, raw: []u8, units: mut []u16): Error!str from a {
+    for i in 0..units.Len() {
         units[i] = GetU16LE(raw, i * 2)
     }
     return text.FromUtf16(a, units[..]) else e {
@@ -191,6 +200,23 @@ WriteTdsMessage(
     packet_size: int,
     payload: []u8,
 ): Error!void {
+    var started := false
+    try WriteTracked(a, conn, io, pkt_type, extra_status, packet_size, payload, mut started)
+}
+
+// A packet allocation can fail before the transport sees any data. Once
+// WriteAll starts, only a complete response permits reuse.
+WriteTracked(
+    a: &Arena,
+    conn: &net.Conn,
+    io: Io,
+    pkt_type: u8,
+    extra_status: u8,
+    packet_size: int,
+    payload: []u8,
+    started: mut bool,
+): Error!void {
+    *started = false
     var ps := packet_size
     if ps < 512 {
         ps = 512
@@ -198,19 +224,34 @@ WriteTdsMessage(
     if ps > TdsMaxPacketHard {
         ps = TdsMaxPacketHard
     }
-    max_body := ps - TdsHeaderSize
-
     if payload.Len() == 0 {
         var hdr: [8]u8 = [pkt_type, StatusEom | extra_status, 0, 8, 0, 0, 1, 0]
+        *started = true
         try conn.WriteAll(io, &hdr)
         return
     }
-
-    var stack_pkt: [4096]u8 = [0; 4096]
+    if ps <= 4096 {
+        var pkt: [4096]u8 = [0; 4096]
+        *started = true
+        try SendPackets(conn, io, pkt_type, extra_status, payload, mut pkt[..ps])
+        return
+    }
     var scratch := try a.Sub()
     defer scratch.Free()
-    var heap_pkt := try scratch.Slice[u8](if ps > 4096 { ps } else { 0 })
+    pkt := try scratch.BytesUninit(ps)
+    *started = true
+    try SendPackets(conn, io, pkt_type, extra_status, payload, pkt)
+}
 
+SendPackets(
+    conn: &net.Conn,
+    io: Io,
+    pkt_type: u8,
+    extra_status: u8,
+    payload: []u8,
+    pkt: mut []u8,
+): Error!void {
+    max_body := pkt.Len() - TdsHeaderSize
     var off := 0
     var pkt_id: u8 = 1
     var first := true
@@ -225,27 +266,15 @@ WriteTdsMessage(
         }
         total_len := TdsHeaderSize + chunk
 
-        if ps <= 4096 {
-            stack_pkt[0] = pkt_type
-            stack_pkt[1] = status
-            PutU16BE(mut stack_pkt, 2, Trunc[u16](total_len))
-            stack_pkt[4] = 0
-            stack_pkt[5] = 0
-            stack_pkt[6] = pkt_id
-            stack_pkt[7] = 0
-            (mut stack_pkt[TdsHeaderSize..total_len]).CopyFrom(payload[off..off + chunk])
-            try conn.WriteAll(io, stack_pkt[0..total_len])
-        } else {
-            heap_pkt[0] = pkt_type
-            heap_pkt[1] = status
-            PutU16BE(mut heap_pkt[..], 2, Trunc[u16](total_len))
-            heap_pkt[4] = 0
-            heap_pkt[5] = 0
-            heap_pkt[6] = pkt_id
-            heap_pkt[7] = 0
-            (mut heap_pkt[TdsHeaderSize..total_len]).CopyFrom(payload[off..off + chunk])
-            try conn.WriteAll(io, heap_pkt[0..total_len])
-        }
+        pkt[0] = pkt_type
+        pkt[1] = status
+        PutU16BE(pkt, 2, Trunc[u16](total_len))
+        pkt[4] = 0
+        pkt[5] = 0
+        pkt[6] = pkt_id
+        pkt[7] = 0
+        (mut pkt[TdsHeaderSize..total_len]).CopyFrom(payload[off..off + chunk])
+        try conn.WriteAll(io, pkt[..total_len])
         off += chunk
         pkt_id = pkt_id +% 1
     }
@@ -304,13 +333,16 @@ ReadTdsMessageTracked(
     }
     for (status & StatusEom) == 0 {
         try ReadExactTracked(conn, io, mut hdr, partial)
+        if hdr[0] != pkt_type {
+            fail Protocol(detail: "changed packet type within TDS response")
+        }
         status = hdr[1]
         plen := int(GetU16BE(&hdr, 2))
         if plen < TdsHeaderSize || plen > lim.max_packet_bytes {
             fail Protocol(detail: "continuation TDS packet length out of bounds")
         }
         body_len := plen - TdsHeaderSize
-        if acc.Len() + body_len > lim.max_message_bytes {
+        if body_len > lim.max_message_bytes - acc.Len() {
             fail Protocol(detail: "reassembled TDS message exceeds max_message_bytes")
         }
         if body_len > 0 {

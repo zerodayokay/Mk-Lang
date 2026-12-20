@@ -18,7 +18,7 @@ DateTestColumn(tds_type: u8, data: []u8): Column {
 }
 
 RefusesDateBytes(a: &Arena, tds_type: u8, data: []u8): bool {
-    var r := TokReader(data, pos: 0)
+    var r := TokReader(data, pos: 0, feed: none)
     col := DateTestColumn(tds_type, data)
     _ = DecodeColValue(mut r, a, &col, DefaultLimits) else e {
         return match e {
@@ -95,7 +95,7 @@ CheckRpcDate(a: &Arena, p: &Param, want: []u8) {
 }
 
 ReadDateValue(a: &Arena, tds_type: u8, data: []u8): Value from a {
-    var r := TokReader(data, pos: 0)
+    var r := TokReader(data, pos: 0, feed: none)
     col := DateTestColumn(tds_type, data)
     value := DecodeColValue(mut r, a, &col, DefaultLimits).Must()
     Assert(r.Rem() == 0)

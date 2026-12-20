@@ -527,3 +527,65 @@ test "LIVE throughput and latency benchmark (10k sequential, 10k pipelined, 8k p
         (pool_ops, pool_us),
     )
 }
+
+test "LIVE bounded replies preserve command order, errors and reuse on RESP2 and RESP3" (sys: &System) {
+    url := sys.Env("MK_REDIS_URL") else return
+    for protocol in [Protocol.Resp2, Protocol.Resp3] {
+        var cfg := try ParseUrl(sys.arena, url)
+        cfg.protocol = protocol
+        var c := try Connect(sys.heap, sys.arena, sys.io, &cfg)
+        defer c.Close(sys.io)
+        Assert(c.Protocol() == protocol)
+        var a := try Arena.New(sys.heap)
+        defer a.Free()
+        var requests := c.Pipeline()
+        onerr requests.Discard()
+        bad := ["GET"]
+        for i in 0..256 {
+            msg := sys.arena.Fmt("row {i}", (i)).Must()
+            args := ["ECHO", msg]
+            try requests.CmdStr(&args)
+            if i % 16 == 0 {
+                try requests.CmdStr(&bad)
+            }
+        }
+        Assert(requests.Len() == 272)
+        var replies := try requests.Flush(sys.io, 32768)
+        onerr replies.Discard()
+        for i in 0..256 {
+            value := try replies.Next(&a, sys.io) else { Panic("missing echo") }
+            Assert(try value.AsStr() == a.Fmt("row {i}", (i)).Must())
+            if i % 16 == 0 {
+                err := try replies.Next(&a, sys.io) else { Panic("missing error") }
+                match err {
+                    .ServerErr(kind, ..) { Assert(kind == "ERR") }
+                    _ { Assert(false) }
+                }
+            }
+            a.Reset()
+        }
+        Assert(replies.Remaining() == 0)
+        try replies.Close(sys.io)
+        try c.Ping(sys.io)
+        var again := c.Pipeline()
+        onerr again.Discard()
+        try again.Ping()
+        try again.Ping()
+        exact := try again.ExecBounded(&a, sys.io, 14)
+        Assert(exact.Len() == 2 && try exact[1].AsStr() == "PONG")
+        var early := c.Pipeline()
+        onerr early.Discard()
+        try early.Ping()
+        try early.CmdStr(&bad)
+        try early.Ping()
+        var tail := try early.Flush(sys.io, 512)
+        onerr tail.Discard()
+        Assert(try (try tail.Next(&a, sys.io)).Must().AsStr() == "PONG")
+        try tail.Close(sys.io)
+        try c.Ping(sys.io)
+    }
+    sys.Print(
+        "RESP2 and RESP3 each verified 272 ordered replies, 14-byte exact fit and early close\n",
+        (),
+    ).Must()
+}

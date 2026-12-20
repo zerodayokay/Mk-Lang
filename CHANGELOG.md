@@ -6,6 +6,9 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- SQL Server queries and stored procedures can stream rows, result boundaries, notices and output parameters under a byte limit. Copy a row to keep it, or finish a partial response to reuse the connection.
+- Redis pipelines can report queued bytes, limit the complete reply sequence with ExecBounded or read one reply at a time with Flush. Command errors remain values in order.
+- PostgreSQL queries can stream rows or byte-limited batches and copy selected rows into another arena. New date and decimal adapters preserve the calendar day and scale. QueryOne and QueryOpt retain at most one row.
 - `std.cli` can generate parsers, help and Bash completions from one option table. Use `gen cli.Options` for commands, aliases, repeated values, constraints and explicit environment defaults. The file manager now uses this parser and accepts `--options` and `--completions`.
 - `Semaphore.AcquirePermit` and `TryAcquirePermit` return a linear `sync.Permit` on success. Releasing it returns the acquired weight once.
 - `fs.StageAtomic` streams into a temporary file in the destination directory. Commit distinguishes failure before publication from a directory sync failure after rename. Orderbook uses it for CSV and JSON output.
@@ -30,6 +33,11 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- PostgreSQL and Redis keep their existing command error sets. Only batch row reads and bounded Redis pipelines add limit errors.
+- The SQL Server driver keeps a pending pool reset if packet allocation fails before a write. It rejects changes of packet type, data after the final result and failure flags without a server error.
+- SQL Server result sets no longer inherit a previous statement’s count. The driver rejects out-of-range totals, rows without descriptors and large values with inconsistent chunk lengths.
+- Redis readers account for delimiters at the largest byte limits. A failed encoding restores the previous request prefix. Skipped pushes release scratch immediately and a small prefetched suffix no longer pins an oversized buffer.
+- The PostgreSQL client now rejects inconsistent row widths, invalid calendar dates, incomplete timestamp offsets and numeric groups that lose digits at the declared scale. A large message limit no longer overflows when growing the receive buffer.
 - Ready tasks can run even when their carrier stays busy and all peers keep yielding through the global queue. Scheduler rotation offers one waiting task at a time to those peers.
 - Tests infer errors from `try scope` and each checked copy of a `fields` loop. A `try scope` inside `defer` or `onerr` now reports E0806 before lowering.
 - A test can pass a function literal that uses `try` or `fail` without causing an internal compiler error. The test and each callback keep their own error sets.

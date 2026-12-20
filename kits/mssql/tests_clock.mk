@@ -81,7 +81,7 @@ CheckClockBytes(
         wire[1 + i] = Trunc[u8](x)
         x >>= 8
     }
-    var r := TokReader(data: wire[..1 + width + trailer], pos: 0)
+    var r := TokReader(data: wire[..1 + width + trailer], pos: 0, feed: none)
     col := Column(name: "", tds_type: tid, scale, ..zero)
     got := DecodeColValue(mut r, a, &col, DefaultLimits) else e {
         Assert(!valid)

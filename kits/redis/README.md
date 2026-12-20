@@ -79,7 +79,7 @@ cfg := try redis.ParseUrl(&arena, "rediss://alice:p%40ss@redis.example.com:6380/
 
 ### Pipelining
 
-Queue arbitrarily many commands into the client's reusable send buffer with zero syscalls, then flush once and decode all replies in a single buffered pass:
+Queue commands into the client's reusable send buffer, then flush once and decode replies in order. `Exec` retains the complete result in the supplied arena.
 
 ```mk
 var pipe := client.Pipeline()
@@ -91,6 +91,44 @@ try pipe.Get("requests:total")
 replies := try pipe.Exec(&arena, sys.io)
 total := try replies[100].AsStr()
 ```
+
+#### Limit replies and reuse scratch
+
+Use `ExecBounded(a, io, max_bytes)` for a small batch with a known reply ceiling. It returns the same slice as `Exec`. For a long batch, use `Flush` and reset scratch storage after processing each value. Give this example a caller-bounded slice of keys and a dedicated scratch arena.
+
+```mk
+import redis
+
+export CountHits(client: mut redis.Client, scratch: mut Arena, io: Io, keys: []str): redis.ReplyError!int {
+    var pipe := client.Pipeline()
+    onerr pipe.Discard()
+    for key in keys {
+        try pipe.Get(key)
+    }
+    var replies := try pipe.Flush(io, 1048576)
+    onerr replies.Discard()
+    var hits := 0
+    for value := try replies.Next(&scratch, io) {
+        try value.Check()
+        if !value.IsNull() {
+            hits += 1
+        }
+        scratch.Reset()
+    }
+    try replies.Close(io)
+    return hits
+}
+```
+
+`ExecBounded`, `Flush`, `Replies.Next` and `Replies.Close` use the `redis.ReplyError` set, which adds `ReplyLimit` to `redis.Error`. A single oversized frame still gives `FrameTooLarge`.
+
+The allowance counts RESP bytes consumed across the batch. This includes CRLF, bulk payloads, nested values, attributes and skipped pushes. Prefetched bytes for a later command do not count. Individual `Limits` still apply. A negative allowance or fewer than three bytes per command fails with `ReplyLimit` before sending. If the replies exceed the allowance after sending, the client stays dirty. A canceled read, malformed reply or failed allocation during decoding also leaves it dirty. Pool release discards it. Commands may already have run, so check application state before repeating a write.
+
+`Replies.Next` returns `none` after the last command. A Redis null is a value. Server errors also arrive as values, and the typed getters or `Check` report their error kind. `Remaining()` reports the number of outstanding replies in constant time. `Close(io)` reads any remaining replies one at a time under the same limit. It skips command errors. If you need every outcome, call `Next` for each command. A failed close leaves the loan with you. End it with `Discard()`, which performs no I/O. In the example, an early error discards the unread part of the batch.
+
+The byte ceiling bounds wire data. Decoded values need extra space for descriptors, container growth and the arena's chunks. `ExecBounded` also allocates one result slot per command before sending. `Next` uses space proportional to the current decoded result and temporary storage for interleaved messages. The caller must release or reset its result arena, including after failure.
+
+For requests, use `Pipeline.Len()` and `Bytes()` to track the count and encoded length in constant time. Limit individual arguments too. Queueing and the public encoders take linear time in the encoded bytes. A failed append preserves the old length and contents, though capacity can increase. After a flush the client shrinks idle buffers larger than 256 KiB while preserving any unread suffix. The pool retires a client that still exceeds this threshold.
 
 ### Optimistic transactions (`WATCH` / `MULTI` / `EXEC`)
 
@@ -161,9 +199,9 @@ _ = try lease.Client().Incr(sys.io, "hits")
 | **Keys & Hashes** | `Del`, `Unlink`, `Exists`, `Expire`, `PExpire`, `Ttl`, `PTtl`, `KeyType`, `Rename`, `Scan`, `ScanOpts`, `ScanPage`, `HGet`, `HGetBytes`, `HSet`, `HSetPairs`, `HDel`, `HGetAll`, `HMGet`, `HExists`, `HIncrBy`, `HLen`, `HScan`, `HScanPage` |
 | **Lists, Sets & ZSets** | `LPush`, `RPush`, `LPop`, `RPop`, `LRange`, `LLen`, `BLPop`, `BRPop`, `SAdd`, `SRem`, `SMembers`, `SIsMember`, `SCard`, `SScan`, `ZAdd`, `ZAddOpts`, `ZRem`, `ZRange`, `ZRangeWithScores`, `ZScore`, `ZRank`, `ZCard`, `ZIncrBy`, `ZScan`, `ZMember` |
 | **Streams & Lua** | `XAdd`, `XAddOpts`, `XRange`, `XRead`, `XReadOpts`, `XLen`, `XGroupCreate`, `XReadGroup`, `XAck`, `StreamEntry`, `StreamResult`, `StreamPos`, `ScriptSha1`, `Eval`, `EvalSha`, `ScriptLoad`, `EvalOrLoad` |
-| **Pipeline, Tx & Pub/Sub** | `Pipeline` (`Client.Pipeline`, `Cmd`, `Get`, `Set`, `Incr`, ..., `Exec`, `Discard`), `Tx` (`Watch`, `Unwatch`, `Multi`, `Exec`, `Discard`, `DiscardOrIgnore`), `PubSub` (`IntoPubSub`, `ConnectPubSub`, `ConnectPubSubUrl`, `Subscribe`, `PSubscribe`, `SSubscribe`, `Unsubscribe`, `PUnsubscribe`, `SUnsubscribe`, `Ping`, `NextEvent`, `PubSubEvent`), `Publish`, `PublishBytes`, `SPublish` |
+| **Pipeline, Tx & Pub/Sub** | `Pipeline` (`Client.Pipeline`, `Cmd`, `Get`, `Set`, `Incr`, ..., `Len`, `Bytes`, `Exec`, `ExecBounded`, `Flush`, `Discard`), `Replies` (`Remaining`, `Next`, `Close`, `Discard`), `Tx` (`Watch`, `Unwatch`, `Multi`, `Exec`, `Discard`, `DiscardOrIgnore`), `PubSub` (`IntoPubSub`, `ConnectPubSub`, `ConnectPubSubUrl`, `Subscribe`, `PSubscribe`, `SSubscribe`, `Unsubscribe`, `PUnsubscribe`, `SUnsubscribe`, `Ping`, `NextEvent`, `PubSubEvent`), `Publish`, `PublishBytes`, `SPublish` |
 | **Pooling** | `Pool`, `PooledConn`, `PoolStats`, `OpenPool`, `OpenPoolUrl`, `Pool.{New,Acquire,TryAcquire,Stats,Close}`, `PooledConn.{Client,Release,Discard}` |
-| **Errors & Helpers** | `Error`, `RedisError`, `ErrorText`, `ServerError`, `WrongType`, `NoAuth`, `BusyGroup`, `NoScript`, `ProtocolError`, `FrameTooLarge`, `NestingTooDeep`, `UnexpectedReply`, `DirtyConn`, `PoolClosed`, `PoolExhausted`, `InvalidUrl`, `ErrorKind`, `ErrorMessage`, `IsWrongType`, `IsNoAuth`, `IsNoScript`, `IsBusyGroup`, `IsTransient` |
+| **Errors & Helpers** | `Error`, `RedisError`, `ReplyError`, `ReplyLimit`, `ErrorText`, `ServerError`, `WrongType`, `NoAuth`, `BusyGroup`, `NoScript`, `ProtocolError`, `FrameTooLarge`, `NestingTooDeep`, `UnexpectedReply`, `DirtyConn`, `PoolClosed`, `PoolExhausted`, `InvalidUrl`, `ErrorKind`, `ErrorMessage`, `IsWrongType`, `IsNoAuth`, `IsNoScript`, `IsBusyGroup`, `IsTransient` |
 
 ## Testing
 
@@ -176,6 +214,8 @@ mk test kits/redis
 ```
 
 ### Live Redis integration tests & benchmarks
+
+With `MK_REDIS_URL` set, run `mk test --strict --show-output --run "LIVE bounded" kits/redis` to check ordered success and error replies, an exact byte limit, early close and connection reuse under both protocols. Without the variable this test returns early.
 
 Point `MK_REDIS_URL` (and optionally `MK_REDIS_ACL_URL` for password/ACL testing) at running Redis 7+ instances:
 

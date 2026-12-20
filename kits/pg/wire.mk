@@ -430,7 +430,10 @@ Wire.EnsureRx(mut self, a: &Alloc, io: Io, tr: &PgTransport, need: int): Error!v
         self.rx_end = avail
     }
     if self.rx_buf.Len() < need {
-        max_cap := self.max_message_bytes + 5
+        // The signed wire length includes four length bytes. Apply its
+        // ceiling before adding the header even for a MaxInt user limit.
+        max_body := if self.max_message_bytes > 0x7fff_fffb { 0x7fff_fffb } else { self.max_message_bytes }
+        max_cap := max_body + 5
         var new_cap := self.rx_buf.Len()
         if new_cap < WireDefaultBufCap {
             new_cap = WireDefaultBufCap

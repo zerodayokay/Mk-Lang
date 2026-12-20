@@ -11,7 +11,7 @@ test "decimal MONEY decodes high words first and preserves all four places" (sys
     col := Column(name: "amount", tds_type: TdsMoney, ..zero)
     min: [8]u8 = [0, 0, 0, 128, 0, 0, 0, 0]
     max: [8]u8 = [255, 255, 255, 127, 255, 255, 255, 255]
-    var r := TokReader(data: &min, pos: 0)
+    var r := TokReader(data: &min, pos: 0, feed: none)
     v := try DecodeColValue(mut r, sys.arena, &col, DefaultLimits)
     match v {
         .Decimal(v: s) {
@@ -22,7 +22,7 @@ test "decimal MONEY decodes high words first and preserves all four places" (sys
         _ { Assert(false) }
     }
     Assert(r.Rem() == 0)
-    var p := TokReader(data: &max, pos: 0)
+    var p := TokReader(data: &max, pos: 0, feed: none)
     match try DecodeColValue(mut p, sys.arena, &col, DefaultLimits) {
         .Decimal(v: s) { Assert(s == "922337203685477.5807") }
         _ { Assert(false) }
