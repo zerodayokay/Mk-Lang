@@ -162,6 +162,9 @@ export Main(sys: &System): int {
         sys.Print("wordlab move word|typed SLAB DELTA FIRST CURSOR END\n") else return 4
         sys.Print("wordlab sum try|thread|foreign|pool|channel|inline FIRST STEP COUNT\n") else return 4
         sys.Print("wordlab run 8|16|32|64 local|region|shared|file|mirror SCRIPT\n") else return 4
+        if Target.os == Os.Windows {
+            sys.Print("Windows also accepts pipe and push for storage\n") else return 4
+        }
         sys.Print("at N, set V, swap V, add V, sub V, and V, or V, xor V, cas V NEW, copy N, fill V\n") else return 4
         return 0
     }

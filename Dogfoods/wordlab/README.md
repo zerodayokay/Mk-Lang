@@ -30,8 +30,9 @@ The observed sum adds the original word returned by swap, arithmetic, bit operat
 | `local` | An aligned array and a separate eight-byte atomic mailbox. |
 | `region` | A page between uncommitted neighbors. Freeze it for readback and decommit it afterwards. |
 | `shared` | A copy made through a volatile view of the same page. |
-| `mirror` | An independently owned view of the same object. Linux also checks the seal and header via the descriptor and reads a file-backed view. Windows uses a duplicate of the local section handle. |
-| `file` | A page in a newly created temporary directory. An ordinary file read checks the hardware counter sample, monotonic stamp, producer, record and zero padding after unmapping. The file and directory are removed. |
+| `mirror` | An independently owned view of the same object. Linux checks the publisher’s thread ID through a private eventfd, verifies a single read clears readiness, checks the descriptor seal and header and reads a file-backed view. Windows uses a duplicate of the local section handle. |
+| `pipe`, `push` | On Windows, request a page from a second endpoint in this process. Check both process IDs before transferring the section. The owner-restricted `push` receiver opts in to receiving a duplicate directly. Both modes close the private pipe before reading the registers through the new view. |
+| `file` | A page in a newly created temporary directory. An ordinary file read checks the hardware counter sample, monotonic stamp, producer, record and zero padding after unmapping. The reader verifies the relative link `latest` before following it. Where Windows refuses link creation it checks that the path is absent and reads the original file. All three entries are removed when present. |
 
 ## Compare workers
 
@@ -102,6 +103,8 @@ struct TargetInfo {
 enum Os {
 
 // std.fs
+fs.Symlink(io: Io, target: str, link: str): fs.Error!void
+fs.ReadLink(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 fs.Remove(io: Io, p: str): fs.Error!void
 fs.ReadBytes(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory![]u8 from a
 File.Abandon(self)
@@ -109,6 +112,19 @@ fs.MakeDir(io: Io, p: str): fs.Error!void
 fs.TempDir(a: &Arena, io: Io): fs.Error|OutOfMemory!str from a
 
 // std.net
+net.ListenWinPipe(io: Io, name: str): net.Error!WinPipeListener
+net.ListenWinPipeWith(io: Io, name: str, sddl: str): net.Error!WinPipeListener
+WinPipeListener.Accept(mut self, io: Io): net.Error!WinPipe
+WinPipeListener.Close(self)
+net.DialWinPipe(io: Io, name: str): net.Error!WinPipe
+WinPipe.PeerPid(&self): u32
+WinPipe.Read(mut self, io: Io, buf: mut []u8): net.Error!int
+WinPipe.WriteAll(&self, io: Io, data: []u8): net.Error!void
+WinPipe.SendHandles(&self, io: Io, data: []u8, handles: []uint): net.Error!void
+WinPipe.PushHandles(&self, io: Io, data: []u8, handles: []uint): net.Error!void
+WinPipe.TrustPushedHandles(mut self)
+WinPipe.RecvHandles(mut self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapList[uint]): net.Error!int
+WinPipe.Close(self)
 net.WinCurrentPid(): net.Error!u32
 net.DuplicateHandle(handle: uint, target_pid: u32): net.Error!uint
 
@@ -203,6 +219,10 @@ SharedBytes.Fill64(&self, dst_off: int, v: u64, count: int)
 mem.AsBytes[T](p: &T): []u8 from p
 
 // std.runtime
+error Unsupported
+error OsError(code: i64)
+type Error = Unsupported
+runtime.Ready(io: Io, fd: uint, events: u32): Canceled|runtime.Error!u32
 runtime.Processors(): int
 runtime.Carriers(): int
 runtime.MonotonicNanos(): u64
@@ -311,6 +331,9 @@ struct PageInfo {
 enum Prot {
 
 // std.linux
+linux.Syscall(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): (r: uint, errno: int)
+linux.Syscall0(nr: uint): (r: uint, errno: int)
+linux.Syscall5(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint): (r: uint, errno: int)
 linux.Syscall1(nr: uint, a0: uint): (r: uint, errno: int)
 linux.Syscall2(nr: uint, a0: uint, a1: uint): (r: uint, errno: int)
 linux.Syscall3(nr: uint, a0: uint, a1: uint, a2: uint): (r: uint, errno: int)

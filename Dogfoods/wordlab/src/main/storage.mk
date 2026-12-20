@@ -45,6 +45,13 @@ TransferLast(data: &atomic.SharedBytes, bits: int, bank: &Bank): Disagree!void {
 }
 
 Replay(sys: &System, backend: str, bits: int, q: &sync.SpinQueue[Step]): Problem!Bank {
+    if backend == "mirror" || backend == "pipe" || backend == "push" {
+        var region := try vm.SharedRegion.New(vm.PageSize())
+        defer region.Release()
+        bank := try Shared(&region, bits, q)
+        try Mirror(sys, backend, &region, bits, &bank)
+        return bank
+    }
     match backend {
         "local" {
             var storage := Zero[Local]()
@@ -64,13 +71,6 @@ Replay(sys: &System, backend: str, bits: int, q: &sync.SpinQueue[Step]): Problem
             var a := try Arena.New(sys.heap)
             defer a.Free()
             host.Checkpoint(&a, sys.io, &record) else fail Unavailable
-            return bank
-        }
-        "mirror" {
-            var region := try vm.SharedRegion.New(vm.PageSize())
-            defer region.Release()
-            bank := try Shared(&region, bits, q)
-            try Mirror(&region, bits, &bank)
             return bank
         }
         "shared" {
@@ -149,8 +149,8 @@ ReadBack(region: &vm.SharedRegion, bits: int, bank: &Bank): Disagree!void {
     try bank.Check(&data, bits)
 }
 
-Mirror(region: &vm.SharedRegion, bits: int, bank: &Bank): Problem!void {
-    var reader := try plat.Mirror(region)
+Mirror(sys: &System, backend: str, region: &vm.SharedRegion, bits: int, bank: &Bank): Problem!void {
+    var reader := try plat.Mirror(sys, backend, region)
     defer reader.Release()
     try ReadBack(&reader, bits, bank)
     if Target.os != Os.Macos {

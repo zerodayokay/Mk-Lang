@@ -2,7 +2,8 @@
 // What: persist a copy of the record to a temporary page, close its
 // mapping and compare an ordinary file read with the original record.
 // How: create a fresh directory exclusively. The CLI never supplies the
-// output name. Delete only the file and the empty directory we created.
+// output name. Follow a verified relative link where available and remove
+// only entries in the new directory.
 
 import std.fs
 import std.vm
@@ -45,7 +46,7 @@ export Checkpoint(a: &Arena, io: Io, record: []u8): SnapshotError!void {
         fail SnapshotError
     }
     Save(io, path, prefix, record) else fail SnapshotError
-    bytes := fs.ReadBytes(a, io, path) else fail SnapshotError
+    bytes := try ReadLatest(a, io, fresh, path)
     if bytes.Len() != vm.PageSize() {
         fail SnapshotError
     }
@@ -70,4 +71,34 @@ Save(io: Io, path: str, prefix: []u8, record: []u8): vm.Error!void {
         image.View().CopyOut(0, prefix)
         image.View().CopyOut(prefix.Len(), record)
     }
+}
+
+// Publish a stable name for the completed page. Where links require an
+// unavailable privilege, read the private file by its original name.
+ReadLatest(a: &Arena, io: Io, dir: str, path: str): SnapshotError![]u8 from a {
+    latest := a.Fmt("{dir}/latest", (dir)) else fail SnapshotError
+    fs.Symlink(io, "bank", latest) else e {
+        match e {
+            fs.Unsupported {
+                // Never follow an existing entry after a failed publish.
+                if Target.os != Os.Windows { fail SnapshotError }
+                _ = fs.ReadLink(a, io, latest) else why {
+                    match why {
+                        fs.NotFound { return fs.ReadBytes(a, io, path) else fail SnapshotError }
+                        _ { fail SnapshotError }
+                    }
+                }
+                fail SnapshotError
+            }
+            _ { fail SnapshotError }
+        }
+    }
+    onerr fs.Remove(io.NoCancel(), latest) else {}
+    target := fs.ReadLink(a, io, latest) else fail SnapshotError
+    if target != "bank" {
+        fail SnapshotError
+    }
+    data := fs.ReadBytes(a, io, latest) else fail SnapshotError
+    fs.Remove(io.NoCancel(), latest) else fail SnapshotError
+    return data
 }

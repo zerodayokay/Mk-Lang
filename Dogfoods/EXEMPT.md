@@ -130,6 +130,19 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 - `MuxServer.Of[T: Share](c: core.ErasedCall): MuxServer from c` (reference): std.http and std.quic construct and drive the multiplexed endpoints. Covered instead: the client and server loopback in std/quic/tests_conn.mk and std/quic/tests_sim_endpoint.mk.
 - `net.WinCurrentPid(): net.Error!u32` (requires x86_64-windows): A section handle can be duplicated only on Windows. Covered instead: `wordlab/mirror-16` maps the duplicate in the same process and verifies the entire bank.
 - `net.DuplicateHandle(handle: uint, target_pid: u32): net.Error!uint` (requires x86_64-windows): A section handle can be duplicated only on Windows. Covered instead: `wordlab/mirror-16` maps the duplicate in the same process and verifies the entire bank.
+- `net.ListenWinPipe(io: Io, name: str): net.Error!WinPipeListener` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/pipe-32` opens a single-use listener for a register page.
+- `net.ListenWinPipeWith(io: Io, name: str, sddl: str): net.Error!WinPipeListener` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/push-64` opens the owner-restricted listener for the publisher.
+- `WinPipeListener.Accept(mut self, io: Io): net.Error!WinPipe` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/pipe-32` accepts a local register reader.
+- `WinPipeListener.Close(self)` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/pipe-32` closes its listener before reading the bank.
+- `net.DialWinPipe(io: Io, name: str): net.Error!WinPipe` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/pipe-32` connects a second local endpoint.
+- `WinPipe.PeerPid(&self): u32` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/pipe-32` checks both peers against its own process ID.
+- `WinPipe.Read(mut self, io: Io, buf: mut []u8): net.Error!int` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/pipe-32` checks the one-byte request before sending a page.
+- `WinPipe.WriteAll(&self, io: Io, data: []u8): net.Error!void` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/pipe-32` writes the page request to its local publisher.
+- `WinPipe.SendHandles(&self, io: Io, data: []u8, handles: []uint): net.Error!void` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/pipe-32` sends a section for the reader to claim.
+- `WinPipe.PushHandles(&self, io: Io, data: []u8, handles: []uint): net.Error!void` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/push-64` delivers a duplicate of the section.
+- `WinPipe.TrustPushedHandles(mut self)` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/push-64` opts in after checking both process IDs.
+- `WinPipe.RecvHandles(mut self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapList[uint]): net.Error!int` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/pipe-32` receives and adopts exactly one section.
+- `WinPipe.Close(self)` (requires x86_64-windows): Named pipes use the Windows implementation. Covered instead: `wordlab/pipe-32` closes both endpoints before checking the independent view.
 
 ## std.fs
 
@@ -217,3 +230,11 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 - `linux.Syscall2(nr: uint, a0: uint, a1: uint): (r: uint, errno: int)` (requires x86_64-linux): `std.linux` is importable only on Linux. Covered instead: `wordlab/mirror-64` checks the memory file’s shrink seal before the readback comparison.
 - `linux.Syscall3(nr: uint, a0: uint, a1: uint, a2: uint): (r: uint, errno: int)` (requires x86_64-linux): `std.linux` is importable only on Linux. Covered instead: `wordlab/mirror-64` duplicates the memory file descriptor before the readback comparison.
 - `linux.Syscall4(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint): (r: uint, errno: int)` (requires x86_64-linux): `std.linux` is importable only on Linux. Covered instead: `wordlab/mirror-64` reads the header without advancing the file offset before the readback comparison.
+- `linux.Syscall(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): (r: uint, errno: int)` (requires x86_64-linux): `std.linux` is importable only on Linux. Covered instead: `wordlab/mirror-64` consumes the publishing thread ID from its nonblocking eventfd.
+- `linux.Syscall0(nr: uint): (r: uint, errno: int)` (requires x86_64-linux): `std.linux` is importable only on Linux. Covered instead: `wordlab/mirror-64` identifies the publishing thread before waiting.
+- `linux.Syscall1(nr: uint, a0: uint): (r: uint, errno: int)` (requires x86_64-linux): `std.linux` is importable only on Linux. Covered instead: `wordlab/mirror-64` releases the eventfd after checking the notification.
+- `linux.Syscall5(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint): (r: uint, errno: int)` (requires x86_64-linux): `std.linux` is importable only on Linux. Covered instead: `wordlab/mirror-64` uses a zero-timeout poll to check that no notification remains.
+
+## std.runtime
+
+- `runtime.Ready(io: Io, fd: uint, events: u32): Canceled|runtime.Error!u32` (requires x86_64-linux): The Windows runtime does not wait on POSIX descriptors. Covered instead: `wordlab/mirror-64` waits for the completed page and checks the untouched notification payload.
