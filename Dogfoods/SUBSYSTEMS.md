@@ -1,6 +1,6 @@
 # Standard library workloads
 
-The 25 packages under `Dogfoods/` exercise the library through public APIs. Pick a subsystem to run a group of applications. The same application can appear in several groups. The runner selects it once.
+The 26 packages under `Dogfoods/` exercise the library through public APIs. Pick a subsystem to run a group of applications. The same application can appear in several groups. The runner selects it once.
 
 ```sh
 go run ./tools/dogfood list -chunk storage,scheduling
@@ -14,7 +14,7 @@ Each directory under `std/` belongs to one group, including its children. The `c
 
 | Chunk | Library directories | Programs | What to check |
 | --- | --- | --- | --- |
-| `memory` | `core`, `mem`, `raw`, `coll` | `lox`, `orderbook`, `imgproc`, `recovery` | Stale handles, bounded order queues, cyclic lists and suspended callbacks across forced collection. |
+| `memory` | `core`, `mem`, `raw`, `coll` | `depot`, `lox`, `orderbook`, `imgproc`, `recovery` | Warehouse reconciliation, stale handles, bounded order queues, cyclic lists and suspended callbacks across forced collection. |
 | `numbers` | `big`, `decimal`, `math`, `simd` | `bigcalc`, `imgproc`, `tracer`, `orderbook`, `ledger` | Exact bit limits, checked price scales, decimal output and image comparisons across odd widths. |
 | `text` | `ascii`, `text`, `encoding`, `regex` | `textkit`, `mgrep`, `ledgercheck` | Short reads, broken UTF-8, normalized keys and regular expressions. |
 | `formats` | `binary`, `csv`, `json`, `compress` | `ledgercheck`, `orderbook`, `pack`, `notes`, `kvd`, `ledger` | WAL and snapshot fields, CSV quote and length errors across refills, skipped JSON keys and compressed streams. |

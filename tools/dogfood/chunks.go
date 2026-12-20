@@ -18,7 +18,7 @@ type subsystem struct {
 }
 
 var subsystems = []subsystem{
-	{"memory", "core mem raw coll", "lox orderbook imgproc recovery"},
+	{"memory", "core mem raw coll", "depot lox orderbook imgproc recovery"},
 	{"numbers", "big decimal math simd", "bigcalc imgproc tracer orderbook ledger"},
 	{"text", "ascii text encoding regex", "textkit mgrep ledgercheck"},
 	{"formats", "binary csv json compress", "ledgercheck orderbook pack notes kvd ledger"},

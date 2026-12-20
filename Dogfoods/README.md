@@ -1,6 +1,6 @@
 # Dogfoods
 
-Twenty-five complete programs written in Mk include command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
+Twenty-six complete programs written in Mk include command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
 
 [Pick a standard library subsystem](SUBSYSTEMS.md) to see which programs exercise it and how to run them together.
 
@@ -11,6 +11,7 @@ Twenty-five complete programs written in Mk include command-line tools, servers,
 | [`bigcalc`](bigcalc) | Arbitrary-precision RPN calculator, plus certificate, key, signature and encryption tools | `std.big`, `std.crypto`, `std.x509`; an arena per input line that is kept only when the whole line succeeds |
 | [`chat`](chat) | Multi-room chat server with a line protocol and a WebSocket front end | Tasks and channels, `std.http` and `std.websocket`, reference-counted broadcast frames, slow-client back-pressure, cancellation |
 | [`cron`](cron) | Scheduler daemon with time zones | `std.time` zones and DST, process groups and timeouts in `std.proc`, an advisory lock, a simulated clock |
+| [`depot`](depot) | Compare warehouse scans and schedule picking, loading and restocking | Ordered indexes, set operations, bounded queues, generational handles and immutable manifests |
 | [`edgecache`](edgecache) | Offline HTTP cache, capture and certificate inspector | Request framing, conditional responses, invalidation and fixed-time certificate checks |
 | [`fetch`](fetch) | HTTP/1.1, HTTP/2, HTTP/3 and WebSocket client | `std.http`, `std.quic`, `std.tls`, `std.websocket`, parallel transfers, Alt-Svc and fallback |
 | [`relay`](relay) | Loopback reverse proxy and load generator | HTTP/1.1, HTTP/2, HTTP/3, bounded forwarding, cancellation and simulated UDP loss |
