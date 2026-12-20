@@ -2071,6 +2071,8 @@ Find(key: str): NoSuchKey!int {
 
 Fix: carry what the caller cannot recompute, such as an index, and let the caller format the key it passed in; a literal such as `NoSuchKey(key: "config")` is accepted.
 
+**A library's process heap.** [`runtime.LibraryHeap()`](std/runtime.md#calls-from-c) borrows a `Heap` in static storage, just as `sys.heap` does in an executable. The result borrows nothing from the export's stack and can be passed to a worker. The reference does not extend the runtime's lifetime. Owners still have to free their allocations, finish scoped tasks and join threads before the host stops the library.
+
 **Global memory reached through a call.** A function may return a reference to global memory that takes stores, such as a global `Mutex`. Its caller must not store a loan on a local through it, so the result holds the static pseudo-loan:
 
 ```mk

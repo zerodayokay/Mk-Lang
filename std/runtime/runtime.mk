@@ -293,7 +293,7 @@ export Waker.Wake(&self) {
 /// steals work and is never stolen from. Use it for code that needs one OS
 /// thread, such as a library bound to the thread that started it. Every
 /// task spawned from a scope opened from this Io runs there, and so do
-/// their tasks. The carrier and its thread live until the process exits.
+/// their tasks. It runs until the library stops or the process exits.
 /// The carrier fires its tasks' sleeps; the shared carriers collect their
 /// I/O completions. The Io's own operations run as io's do, on the
 /// calling task.
@@ -303,7 +303,7 @@ export Waker.Wake(&self) {
 /// Sim runs one task at a time already. A wrapping Io over a dedicated one,
 /// such as std.sim's Recorder, is not dedicated: its scopes spawn on the
 /// shared carriers. On Windows the carrier's thread handle stays open
-/// until exit, so a handle-leak check around the call counts it.
+/// until library stop or exit, so a handle check around the call counts it.
 ///
 /// Panics (code 8) when all 256 carrier records are in use, or when the
 /// OS refuses the thread. Past the free records above the carrier count,
@@ -323,7 +323,8 @@ export linear struct Joined {
 /// gets a full Io pinned to that carrier, as Dedicated's is, on a task
 /// with a 16 MiB stack, as Main has. The carrier ends once f and every task
 /// spawned on it have ended. f runs outside io's scopes: a cancel of the
-/// caller's scope does not reach it, only Join.
+/// caller's scope does not reach it, only Join. A library cannot stop
+/// until Join succeeds, even if the worker has already returned.
 ///
 /// With a Sim's or another non-native Io, f runs on the calling task, with
 /// io, before Thread returns, as Blocking's f does; so it does with a
