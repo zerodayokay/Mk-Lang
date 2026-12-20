@@ -135,18 +135,27 @@ test "repeated book saves release each output buffer before the next" (sys: &Sys
     defer s.Free()
     tagged := try TaggedOpening(sys.arena)
     counted := mem.Counting.New(sys.heap.Alloc())
-    requests := mem.Failing.New(counted.Alloc(), -1)
-    var a := try Arena.NewIn(requests.Alloc())
+    var a := try Arena.NewIn(counted.Alloc())
     onerr a.Free()
     base := counted.Bytes()
+    initial := counted.Totals()
     try SaveSample(s.Io(), &a, "book.csv", &tagged)
     one := counted.Peak()
+    first := counted.Totals()
     for _ in 1..64 {
         try SaveSample(s.Io(), &a, "book.csv", &tagged)
     }
+    final := counted.Totals()
+    Assert(final.granted_bytes - initial.granted_bytes == 64 * (first.granted_bytes - initial.granted_bytes))
     try sys.Print(
         "64 book saves, base {base}, first peak {one}, peak {peak}, live {live}, requests {n}\n",
-        (base, one, peak: counted.Peak(), live: counted.Bytes(), n: requests.Requests()),
+        (
+            base,
+            one,
+            peak: counted.Peak(),
+            live: counted.Bytes(),
+            n: final.alloc_requests + final.grow_requests,
+        ),
     )
     Assert(counted.Peak() == one && counted.Bytes() == base)
     a.Free()

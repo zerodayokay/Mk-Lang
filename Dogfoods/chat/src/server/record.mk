@@ -23,7 +23,7 @@ struct Recorder {
 
 /// A recorder over `inner`, reporting as connection `id` to `sink`.
 Recorder.Of(inner: net.Conn, id: int, sink: log.Sink): Recorder from inner, sink {
-    return Recorder(inner: inner, id: id, sink: sink)
+    return Recorder(inner, id, sink)
 }
 
 impl net.Transport for Recorder {
@@ -75,7 +75,11 @@ Note(sink: &log.Sink, io: Io, id: int, dir: str, data: []u8) {
     // Escape writes printable ASCII only, so the text is valid UTF-8
     text := str.From(buf[..n]).Must()
     if shown < data.Len() {
-        sink.Info(io, "conn {id} {dir} {text} (+{more} bytes)", (id, dir, text, more: data.Len() - shown)) else {}
+        sink.Info(
+            io,
+            "conn {id} {dir} {text} (+{more} bytes)",
+            (id, dir, text, more: data.Len() - shown),
+        ) else {}
         return
     }
     sink.Info(io, "conn {id} {dir} {text}", (id, dir, text)) else {}

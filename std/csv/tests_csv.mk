@@ -15,6 +15,7 @@ import std.fs
 import std.net
 import std.raw
 import std.sim
+import std.text
 
 // Digest reads every record of text through a buf of size bytes and
 // returns them as `field|field;` per record, then `.` at the end, `Q l c`
@@ -176,6 +177,50 @@ test "Records refills mid-record without changing a record" (sys: &System) {
     for size <= 160 {
         Assert(Digest(a, text.Str(), size, &DefaultOptions, 0) == want.Str())
         size += 7
+    }
+}
+
+// A one-byte read can end on either side of an escape, a CR LF, a
+// delimiter or a byte of a multibyte field.
+view struct CsvFeed {
+    bytes: []u8
+    step: int
+    pos: int
+}
+
+CsvFill(src: mut CsvFeed, io: Io, dst: mut []u8): ReadError!int {
+    _ = io
+    var n := src.bytes.Len() - src.pos
+    if n > src.step { n = src.step }
+    if n > dst.Len() { n = dst.Len() }
+    (mut dst[..n]).CopyFrom(src.bytes[src.pos..src.pos + n])
+    src.pos += n
+    return n
+}
+
+test "Records finds custom stops in single bytes and across a mask boundary" (sys: &System) {
+    var opts := DefaultOptions
+    opts.delimiter = 0x3B
+    opts.quote_byte = 0x27
+    prefix := "12345678901234567890123456789012345678901234567890123456789012"
+    data := "12345678901234567890123456789012345678901234567890123456789012;'a''b\n松';\r\nx;'y';z\nbad'field"
+    for step in [1, 2, 3, 63, 64, 65, 256] {
+        var src := CsvFeed(bytes: data.AsBytes(), step, pos: 0)
+        var buf: [256]u8 = Zero()
+        var store: [256]u8 = Zero()
+        port := text.Source[CsvFeed].New(CsvFill)
+        var r := port.Reader(sys.io, mut src, mut buf[..])
+        var rs := Records.New(mut r, mut store[..], &opts)
+        first := rs.Next().Must().Must()
+        Assert(first.Len() == 3 && first.Field(0).Must() == prefix)
+        Assert(first.Field(1).Must() == "a'b\n松" && first.Field(2).Must() == "")
+        second := rs.Next().Must().Must()
+        Assert(second.Len() == 3 && second.Field(1).Must() == "y" && second.Field(2).Must() == "z")
+        match rs.Next() {
+            err(Quote(line, column)) { Assert(line == 4 && column == 4) }
+            _ { Assert(false) }
+        }
+        Assert(Sticky(mut rs))
     }
 }
 

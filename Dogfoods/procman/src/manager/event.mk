@@ -44,7 +44,18 @@ export linear struct Event {
 
 /// An event with no output.
 export Event.New(a: &Alloc, proc: int, phase: Phase, run: int): Event {
-    return Event(proc: proc, phase: phase, run: run, code: 0, delay_ms: 0, attempt: 0, failure: none, dir_failure: none, stdout: HeapText.New(a), stderr: HeapText.New(a))
+    return Event(
+        proc,
+        phase,
+        run,
+        code: 0,
+        delay_ms: 0,
+        attempt: 0,
+        failure: none,
+        dir_failure: none,
+        stdout: HeapText.New(a),
+        stderr: HeapText.New(a),
+    )
 }
 
 impl Free for Event {

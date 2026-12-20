@@ -20,7 +20,8 @@ export struct Config {
     export max_value: int
     /// Changes logged since the last compaction that start the next one.
     export compact_after: int
-    /// A request slower than this is logged, in microseconds.
+    /// A request slower than this is logged, in microseconds. Negative
+    /// disables elapsed warnings for scripted transcripts.
     export slow_micros: i64
     /// Connections served at once; more are told so and closed.
     export max_clients: int
@@ -40,7 +41,22 @@ export struct Config {
 
 /// The settings `kvd serve` starts with when no flag changes them.
 export Config.Default(): Config {
-    return Config(max_key: 256, max_value: 65536, compact_after: 1000, slow_micros: 250_000, max_clients: 1000, idle_millis: 0, request_millis: 0, admin: false, admin_only: false)
+    return Config(
+        max_key: 256,
+        max_value: 65536,
+        compact_after: 1000,
+        slow_micros: 250_000,
+        max_clients: 1000,
+        idle_millis: 0,
+        request_millis: 0,
+        admin: false,
+        admin_only: false,
+    )
+}
+
+/// Whether a request lasting micros should produce a Slow event.
+export Config.LogSlow(&self, micros: i64): bool {
+    return self.slow_micros >= 0 && micros > self.slow_micros
 }
 
 /// What happened, sent by any task to the one that writes the log.
@@ -108,7 +124,12 @@ export linear mut view struct State {
 
 /// Puts a recovered store and its open log behind their locks. Allocates
 /// the event channel, room for `clients` connections' events and more.
-export State.New(a: &Alloc, s: store.Store, w: wal.Wal, clients: int): OutOfMemory!State from a, s, w {
+export State.New(
+    a: &Alloc,
+    s: store.Store,
+    w: wal.Wal,
+    clients: int,
+): OutOfMemory!State from a, s, w {
     events := try Chan[Event].New(a, 4 * clients + 256)
     return State(
         store: sync.RwLock.New(s),
@@ -168,7 +189,25 @@ export struct Remains {
 /// Takes the state apart once every task has ended. Every connection has
 /// left the client table by then, so it is freed empty.
 export State.Finish(self, a: &Alloc): Remains from self {
-    State(store, wal, sessions, events, down, wake: _, halt: _, changed: _, last: _, open: _, accepted: _, commands: _, changes: _, failures: _, busy_nanos: _, pending: _, stopping: _) := self
+    State(
+        store,
+        wal,
+        sessions,
+        events,
+        down,
+        wake: _,
+        halt: _,
+        changed: _,
+        last: _,
+        open: _,
+        accepted: _,
+        commands: _,
+        changes: _,
+        failures: _,
+        busy_nanos: _,
+        pending: _,
+        stopping: _,
+    ) := self
     sessions.Into().FreeEmpty(a)
     events.Free(a)
     return Remains(store: store.Into(), wal: wal.Into(), crashed: down.Load() != 0)

@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs2 = map[string]surfaceDoc{
+	"ListenOptions":                        {Module: "std.net", Lines: []string{"struct ListenOptions"}},
 	"Listener.Accept":                      {Module: "std.net", Lines: []string{"Listener.Accept(&self, io: Io): net.Error!Stream"}},
 	"Listener.Addr":                        {Module: "std.net", Lines: []string{"Listener.Addr(&self): Addr"}},
 	"Listener.Close":                       {Module: "std.net", Lines: []string{"Listener.Close(self)"}},
@@ -518,6 +519,8 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"SmallList.Remove":                     {Module: "std.coll", Lines: []string{"SmallList[T, N].Remove(mut self, i: int): T"}},
 	"SmallList.Set":                        {Module: "std.coll", Lines: []string{"SmallList[T, N].Set(mut self, i: int, x: T into self)"}},
 	"SmallListIter.Next":                   {Module: "std.coll", Lines: []string{"SmallListIter[T].Next(mut self): ?&T from self.xs"}},
+	"Source.New":                           {Module: "std.text", Lines: []string{"Source[S].New(fill: fn(mut S, Io, mut []u8): ReadError!int): Source[S]"}},
+	"Source.Reader":                        {Module: "std.text", Lines: []string{"Source[S].Reader(&self, io: Io, s: mut S, buf: mut []u8): Reader from self, s, buf"}},
 	"Spin.Into":                            {Module: "std.atomic", Lines: []string{"Spin[T].Into(self): T"}},
 	"Spin.Lock":                            {Module: "std.atomic", Lines: []string{"Spin[T].Lock(&self): SpinGuard[T]"}},
 	"Spin.New":                             {Module: "std.atomic", Lines: []string{"Spin[T].New(x: T): Spin[T]"}},
@@ -901,7 +904,4 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"atomic.SharedBytes.CompareExchange16": {Module: "std.atomic", Lines: []string{"SharedBytes.CompareExchange16(&self, off: int, expected: u16, replacement: u16): (ok: bool, value: u16)"}},
 	"atomic.SharedBytes.CompareExchange32": {Module: "std.atomic", Lines: []string{"SharedBytes.CompareExchange32(&self, off: int, expected: u32, replacement: u32): (ok: bool, value: u32)"}},
 	"atomic.SharedBytes.CompareExchange64": {Module: "std.atomic", Lines: []string{"SharedBytes.CompareExchange64(&self, off: int, expected: u64, replacement: u64): (ok: bool, value: u64)"}},
-	"atomic.SharedBytes.CompareExchange8":  {Module: "std.atomic", Lines: []string{"SharedBytes.CompareExchange8(&self, off: int, expected: u8, replacement: u8): (ok: bool, value: u8)"}},
-	"atomic.SharedBytes.Copy16":            {Module: "std.atomic", Lines: []string{"SharedBytes.Copy16(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)"}},
-	"atomic.SharedBytes.Copy32":            {Module: "std.atomic", Lines: []string{"SharedBytes.Copy32(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)"}},
 }

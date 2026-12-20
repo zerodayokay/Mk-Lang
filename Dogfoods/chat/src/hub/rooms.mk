@@ -170,9 +170,7 @@ export Rooms.SetTopic(mut self, i: int, topic: str) {
 export Rooms.Leave(mut self, slot: int): int {
     var left := 0
     for i in 0..self.used {
-        self.Part(i, slot) else {
-            continue
-        }
+        self.Part(i, slot) else continue
         left += 1
     }
     self.nicks[slot] = proto.Name.Of("")

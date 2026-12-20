@@ -97,10 +97,11 @@ type row struct {
 	// The app table's fields (app.go; README "Applications"). loadRow refuses
 	// every one of them on the other tables.
 	//
+	// A Mk-only application can name one first-party Kit (kind "kit").
 	// Kinds gives each language with a source its cell kind: "std" (the
 	// language's standard library only), "eco" (pinned libraries, named in
 	// Libs) or "hand" (the program writes a facility itself, described in
-	// Hand). An Mk cell is always "std".
+	// Hand). An Mk cell with a peer is always "std".
 	Kinds map[string]string `json:"kinds,omitempty"`
 	Libs  map[string][]lib  `json:"libs,omitempty"`
 	Hand  map[string]string `json:"hand,omitempty"`

@@ -9,11 +9,10 @@
 package std
 
 // TestStdDefects_SortElementSizes checks Slice.Sort against its Go model
-// (mkSortModel) for 32-byte and 40-byte elements (both over PdqLomutoBytes,
-// taking PdqPartitionBlock / PdqPartitionEqual), on random keys with many ties
-// and with few, at dev and release, comparing the number of less calls and the
-// permutation exactly; TestSortSmallElementsMatchModel does the same for
-// elements of 1 to 8 bytes (at most PdqLomutoBytes, PdqSmall's path).
+// for 24-byte records at the Lomuto limit and 32- and 40-byte records
+// on block partitions. At dev and release, compare the number of less
+// calls and the permutation of random keys exactly, with many ties and
+// with few. TestSortSmallElementsMatchModel covers 1 to 8 bytes.
 
 import (
 	"fmt"
@@ -27,58 +26,35 @@ import (
 	"testing"
 )
 
-const sortSizesProgram = `struct R4 {
-    k: int
-    id: int
-    a: int
-    b: int
-}
-
-struct R5 {
-    k: int
-    id: int
-    a: int
-    b: int
-    c: int
-}
-
-Key(s: mut u64, m: u64): int {
+const sortSizesKey = `Key(s: mut u64, m: u64): int {
     *s = *s *% 6364136223846793005 +% 1442695040888963407
     return Cast[int]((*s >> 33) % m)
 }
+`
 
-Run4(out: mut Writer, a: &Arena, n: int, m: u64): OutOfMemory|WriteError!void {
-    var xs := try a.Slice[R4](n)
-    var s: u64 = 7
-    for i in 0..n {
-        xs[i] = R4(k: Key(mut s, m), id: i, a: 0, b: 0)
-    }
-    c := Cell[int].New(0)
-    xs.Sort(fn(p: &R4, q: &R4): bool {
-        c.Store(c.Load() + 1)
-        return p.k < q.k
-    })
-    var h: u64 = 14695981039346656037
-    for i in 0..n {
-        h = (h ^ Cast[u64](xs[i].id)) *% 1099511628211
-    }
-    cmps := c.Load()
-    try Print(out, "{cmps} {h}\n", (cmps, h))
+// PAD is a count of additional words and distinguishes the three runs.
+const sortSizesRun = `struct RPAD {
+    k: int
+    id: int
+    pad: [PAD]int
 }
 
-Run5(out: mut Writer, a: &Arena, n: int, m: u64): OutOfMemory|WriteError!void {
-    var xs := try a.Slice[R5](n)
+RunPAD(out: mut Writer, a: &Arena, n: int, m: u64): OutOfMemory|WriteError!void {
+    var xs := try a.Slice[RPAD](n)
     var s: u64 = 7
     for i in 0..n {
-        xs[i] = R5(k: Key(mut s, m), id: i, a: 0, b: 0, c: 0)
+        xs[i] = RPAD(k: Key(mut s, m), id: i, pad: [i; PAD])
     }
     c := Cell[int].New(0)
-    xs.Sort(fn(p: &R5, q: &R5): bool {
+    xs.Sort(fn(p: &RPAD, q: &RPAD): bool {
         c.Store(c.Load() + 1)
         return p.k < q.k
     })
     var h: u64 = 14695981039346656037
     for i in 0..n {
+        for v in xs[i].pad {
+            Assert(v == xs[i].id)
+        }
         h = (h ^ Cast[u64](xs[i].id)) *% 1099511628211
     }
     cmps := c.Load()
@@ -107,16 +83,17 @@ func sortSizesWant(n int, m uint64, elemBytes int) string {
 
 func TestStdDefects_SortElementSizes(t *testing.T) {
 	t.Parallel()
-	var calls, want strings.Builder
-	for _, n := range []int{13, 50, 300, 5000} {
-		for _, m := range []uint64{3, 1000000} {
-			fmt.Fprintf(&calls, "    try Run4(mut out, sys.arena, %d, %d)\n", n, m)
-			want.WriteString(sortSizesWant(n, m, 32))
-			fmt.Fprintf(&calls, "    try Run5(mut out, sys.arena, %d, %d)\n", n, m)
-			want.WriteString(sortSizesWant(n, m, 40))
+	var runs, calls, want strings.Builder
+	for _, pad := range []int{1, 2, 3} {
+		runs.WriteString(strings.ReplaceAll(sortSizesRun, "PAD", strconv.Itoa(pad)))
+		for _, n := range []int{12, 13, 23, 24, 25, 50, 300, 5000} {
+			for _, m := range []uint64{3, 1000000} {
+				fmt.Fprintf(&calls, "    try Run%d(mut out, sys.arena, %d, %d)\n", pad, n, m)
+				want.WriteString(sortSizesWant(n, m, 8*(pad+2)))
+			}
 		}
 	}
-	src := sortSizesProgram + "\nexport Main(sys: &System): OutOfMemory|WriteError!void {\n    var out := sys.Stdout()\n" +
+	src := sortSizesKey + runs.String() + "\nexport Main(sys: &System): OutOfMemory|WriteError!void {\n    var out := sys.Stdout()\n" +
 		calls.String() + "}\n"
 	for _, flags := range [][]string{nil, {"--release"}} {
 		diffLines(t, collRun(t, src, flags...), want.String())
@@ -166,8 +143,8 @@ func sortedSwaps(n, k int) []int {
 }
 
 // TestNearlySortedWithinGo: sorted input with 10, 100 and 1,000
-// random swaps at n = 1,000,000, for an element on the Lomuto path (8 bytes,
-// u64; 16, str) and on Hoare's (40). When it also took increasing ranges, the
+// random swaps at n = 1,000,000, for elements on the Lomuto path (8, 16 and
+// 24 bytes) and on Hoare's (40). When it also took increasing ranges, the
 // Lomuto path made 1.66, 2.96 and 2.13 times Go's comparisons on these
 // inputs (counted with the model under that rule): its rotation of the part
 // not less than the pivot defeated the partial insertion sort.
@@ -175,7 +152,7 @@ func TestNearlySortedWithinGo(t *testing.T) {
 	t.Parallel()
 	for _, k := range []int{10, 100, 1000} {
 		keys := sortedSwaps(1000000, k)
-		for _, eb := range []int{8, 16, 40} {
+		for _, eb := range []int{8, 16, 24, 40} {
 			if r := sortCountRatio(t, keys, eb); r > sortWithinGo {
 				t.Errorf("sorted with %d swaps, %d-byte elements: %.2f times Go's comparisons, above %.2f", k, eb, r, sortWithinGo)
 			}
@@ -345,7 +322,7 @@ func sortSmallWant() string {
 // elements (PdqSmall's networks, the held-value insertion, the spread pivot
 // and both Lomuto partitions) makes the model's calls of less and leaves its
 // permutation, exactly, at dev and release: the counts and permutations the
-// 16-, 32- and 40-byte tests pin, on the small-element path.
+// 16-, 24-, 32- and 40-byte tests pin, on the small-element path.
 func TestSortSmallElementsMatchModel(t *testing.T) {
 	t.Parallel()
 	want := sortSmallWant()
@@ -424,14 +401,14 @@ func TestSortNetworksZeroOne(t *testing.T) {
 }
 
 // TestSortCountsWithinGo: every pattern of sortCases at n = 1,000
-// and 20,000, for 8-, 16- and 40-byte elements, costs at most sortWithinGo
+// and 20,000, for 8-, 16-, 24- and 40-byte elements, costs at most sortWithinGo
 // times Go's sort.Slice in calls of less. TestStdColl_SortAdversarialMatchesGo
 // proves Mk's count equal to the model's, so this bounds Mk's against Go's.
 func TestSortCountsWithinGo(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{1000, 20000} {
 		for _, c := range sortCases(n) {
-			for _, eb := range []int{8, 16, 40} {
+			for _, eb := range []int{8, 16, 24, 40} {
 				if r := sortCountRatio(t, c.keys, eb); r > sortWithinGo {
 					t.Errorf("%s, n = %d, %d-byte elements: %.2f times Go's comparisons, above %.2f", c.name, n, eb, r, sortWithinGo)
 				}

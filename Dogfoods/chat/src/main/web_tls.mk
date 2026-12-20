@@ -11,7 +11,12 @@ import std.x509
 
 error BadWebIdentity
 
-WebIdentity(a: &Arena into a, io: Io, chain: str, key: str): fs.Error|x509.Error|encoding.Error|crypto.Error|BadWebIdentity![]tls.Identity from a {
+WebIdentity(
+    a: &Arena into a,
+    io: Io,
+    chain: str,
+    key: str,
+): fs.Error|x509.Error|encoding.Error|crypto.Error|BadWebIdentity![]tls.Identity from a {
     certs := try x509.ParsePem(a, try fs.ReadText(a, io, chain))
     if certs.Len() == 0 {
         fail BadWebIdentity

@@ -191,8 +191,16 @@ Counters(w: mut Writer): WriteError!void {
     conns := st.Connections()
     st.Renumber()
     after := st.Connections()
-    try Print(w, "stats ids={id1},{id2} conns={conns} renumbered={after} frames={t.frames} bytes={t.bytes} reset={reset.frames}\n", (id1, id2, conns, after, t, reset))
-    try Print(w, "stats toggles={on},{off} drain={first},{again} flags={flags} peak={p1},{p2},{p3}\n", (on, off, first, again, flags, p1, p2, p3))
+    try Print(
+        w,
+        "stats ids={id1},{id2} conns={conns} renumbered={after} frames={t.frames} bytes={t.bytes} reset={reset.frames}\n",
+        (id1, id2, conns, after, t, reset),
+    )
+    try Print(
+        w,
+        "stats toggles={on},{off} drain={first},{again} flags={flags} peak={p1},{p2},{p3}\n",
+        (on, off, first, again, flags, p1, p2, p3),
+    )
     final := st.Into()
     try Print(w, "stats final frames={final.frames}\n", (final))
 }

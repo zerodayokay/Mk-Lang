@@ -12,8 +12,9 @@
 // - an element of 1 to 8 bytes sorts a range of up to PdqSmallMax by the
 //   sort13 or sort9 network and an insertion sort of the rest (PdqSmall),
 //   whose compare-and-swaps feed no branch, and a whole slice that short
-//   skips a network its sorted prefix already spans; any other element
-//   takes Go's insertion sort below 13;
+//   skips a network its sorted prefix already spans. Elements of 9 to 24
+//   bytes take insertion sort up to PdqMediumMax. Other sizes without
+//   networks keep Go's insertion limit of 12.
 // - for an element of 1 to 8 bytes, a range of 64 or more whose ninther
 //   sample read neither increasing nor decreasing takes median3_rec's
 //   pseudo-median of spread samples as its pivot (PdqMed3Rec), which
@@ -66,6 +67,10 @@
 import std.raw
 
 const PdqMaxInsertion = 12
+// Finish short runs of two- and three-word rows by insertion. Extending
+// the run to 30 exceeds TestSortCountsWithinGo's comparison bound on
+// repeated keys.
+const PdqMediumMax = 24
 // PdqSmallMax is the longest range PdqSmall sorts. ipnsort's network sort
 // takes up to 32 by merging two sorted halves through scratch, which Mk
 // cannot give a generic T (no uninitialized storage). Without the merge, the
@@ -83,9 +88,9 @@ const PdqShortestShifting = 50
 const PdqMedRecLen = 64
 // PdqLomutoBytes is the largest element the single-sided Lomuto partition
 // moves: two moves per element where BlockQuicksort's cyclic block
-// partition moves only misplaced elements; elements larger than 8 bytes
-// (and increasing ranges) take PdqPartitionBlock.
-const PdqLomutoBytes = 8
+// partition moves only misplaced elements. Beyond three words, or on
+// increasing ranges, use the edge scan and block partition.
+const PdqLomutoBytes = 24
 // PdqBlock is the block width of PdqPartitionBlock's offset buffers.
 const PdqBlock = 64
 
@@ -765,6 +770,7 @@ Pdq[T](s: mut []T, a0: int, b0: int, limit0: int, const less: fn(&T, &T): bool) 
     var limit := limit0
     var balanced := true
     var partitioned := true
+    medium := SizeOf[T]() > 8 && SizeOf[T]() <= PdqLomutoBytes
     for {
         length := b - a
         if PdqSmallFast[T]() {
@@ -772,7 +778,7 @@ Pdq[T](s: mut []T, a0: int, b0: int, limit0: int, const less: fn(&T, &T): bool) 
                 PdqSmall(s, a, b, 1, less)
                 return
             }
-        } else if length <= PdqMaxInsertion {
+        } else if length <= PdqMaxInsertion || (medium && length <= PdqMediumMax) {
             PdqInsertion(s, a, b, less)
             return
         }

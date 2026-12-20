@@ -96,15 +96,16 @@ type BuildReport struct {
 
 // CaseReport is one case's result.
 type CaseReport struct {
-	Name    string        `json:"name"`
-	Status  string        `json:"status"` // pass, fail, skip, checked (an ELF checked without QEMU), or known (a tolerated known mismatch)
-	Reason  string        `json:"reason,omitempty"`
-	Seconds float64       `json:"wall_seconds"`
-	Seeds   int           `json:"seeds,omitempty"`
-	Diffs   []string      `json:"diffs,omitempty"`
-	Command string        `json:"command,omitempty"`
-	spec    *Spec         // the case resolved for the run's target and profile
-	obs     []observation // what each of its runs (one per seed) did, for the cross-mode comparison
+	Name     string        `json:"name"`
+	Status   string        `json:"status"` // pass, fail, skip, checked (an ELF checked without QEMU), or known (a tolerated known mismatch)
+	Reason   string        `json:"reason,omitempty"`
+	Seconds  float64       `json:"wall_seconds"`
+	Seeds    int           `json:"seeds,omitempty"`
+	Diffs    []string      `json:"diffs,omitempty"`
+	Command  string        `json:"command,omitempty"`
+	Profiled bool          `json:"profiled,omitempty"` // cover read a profile from this case
+	spec     *Spec         // the case resolved for the run's target and profile
+	obs      []observation // what each of its runs (one per seed) did, for the cross-mode comparison
 }
 
 // Bench is the timed case of one run, a rough clock for gross

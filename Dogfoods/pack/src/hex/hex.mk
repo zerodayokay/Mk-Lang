@@ -61,7 +61,7 @@ Digit(text: str, pos: int): BadHex!u8 {
     if c >= b'a' && c <= b'f' {
         return c - b'a' + 10
     }
-    fail BadHex(pos: pos)
+    fail BadHex(pos)
 }
 
 test "Decode reads what Hex writes" (sys: &System) {

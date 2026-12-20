@@ -80,15 +80,11 @@ Untar(c: &Ctx, o: &UntarOptions): Error!void {
         fail c.Usage("untar", "--window-limit must be 0 or more")
     }
     if dest := o.dest {
-        fs.MakeDirAll(c.io, dest) else e {
-            fail c.Fail(dest, e)
-        }
+        fs.MakeDirAll(c.io, dest) else e fail c.Fail(dest, e)
     }
     var scratch := try c.arena.Sub()
     defer scratch.Free()
-    var f := fs.Open(c.io, path) else e {
-        fail c.Fail(path, e)
-    }
+    var f := fs.Open(c.io, path) else e fail c.Fail(path, e)
     onerr f.Abandon()
     var head: [4]u8 = [0; 4]
     got := try ReadAt(c, &f, path, 0, mut head[..])
@@ -107,9 +103,7 @@ Untar(c: &Ctx, o: &UntarOptions): Error!void {
                 fail Decoded(c, path, e, none, limit)
             }
             for {
-                n := fr.Read(buf) else {
-                    fail c.Fail(path, ReadError)
-                }
+                n := fr.Read(buf) else fail c.Fail(path, ReadError)
                 if n == 0 {
                     break
                 }
@@ -123,9 +117,7 @@ Untar(c: &Ctx, o: &UntarOptions): Error!void {
                 fail Decoded(c, path, e, d.Cause(), limit)
             }
             for {
-                n := d.Read(mut fr, buf) else e {
-                    fail Ended(c, path, e, limit)
-                }
+                n := d.Read(mut fr, buf) else e fail Ended(c, path, e, limit)
                 if n == 0 {
                     break
                 }
@@ -139,9 +131,7 @@ Untar(c: &Ctx, o: &UntarOptions): Error!void {
                 fail Decoded(c, path, e, d.Cause(), limit)
             }
             for {
-                n := d.Read(mut fr, buf) else e {
-                    fail Ended(c, path, e, limit)
-                }
+                n := d.Read(mut fr, buf) else e fail Ended(c, path, e, limit)
                 if n == 0 {
                     break
                 }
@@ -151,11 +141,12 @@ Untar(c: &Ctx, o: &UntarOptions): Error!void {
     }
     try Settle(c, &walked.made, o.dest)
     counts := walked.counts
-    f.Close(c.io) else e {
-        fail c.Fail(path, e)
-    }
+    f.Close(c.io) else e fail c.Fail(path, e)
     verb := if o.dest.IsSome() { "extracted" } else { "holds" }
-    try c.sys.Print("pack: {path} ({framing}) {verb} {f} files, {d} directories, {b} bytes", (path, framing, verb, f: counts.files, d: counts.dirs, b: counts.bytes))
+    try c.sys.Print(
+        "pack: {path} ({framing}) {verb} {f} files, {d} directories, {b} bytes",
+        (path, framing, verb, f: counts.files, d: counts.dirs, b: counts.bytes),
+    )
     if counts.skipped > 0 {
         try c.sys.Print(", skipped {s} links and special files", (s: counts.skipped))
     }
@@ -169,7 +160,10 @@ type WalkError = Error | ReadError
 /// Reports a zstd frame whose window is over the limit.
 WindowTooLarge(c: &Ctx, path: str, limit: int): Failed {
     window := if limit > 0 { limit } else { DefaultWindow }
-    c.Say("pack: {path}: a zstd frame needs a window over {window} bytes; raise --window-limit to read it\n", (path, window))
+    c.Say(
+        "pack: {path}: a zstd frame needs a window over {window} bytes; raise --window-limit to read it\n",
+        (path, window),
+    )
     return Failed(code: ExitBad)
 }
 
@@ -178,7 +172,7 @@ Ended(c: &Ctx, path: str, e: compress.Error | ReadError, limit: int): Failed | O
     return match e {
         compress.TooLarge { WindowTooLarge(c, path, limit) }
         OutOfMemory { OutOfMemory }
-        compress.Corrupt(offset) { c.Fail(path, compress.Corrupt(offset: offset)) }
+        compress.Corrupt(offset) { c.Fail(path, compress.Corrupt(offset)) }
         compress.Truncated { c.Fail(path, compress.Truncated) }
         ReadError { c.Fail(path, ReadError) }
         _ {
@@ -198,7 +192,7 @@ Decoded(c: &Ctx, path: str, e: WalkError, cause: ?compress.Error, limit: int): E
     }
     return match e {
         ReadError { c.Fail(path, ReadError) }
-        Failed(code) { Failed(code: code) }
+        Failed(code) { Failed(code) }
         OutOfMemory { OutOfMemory }
         WriteError { WriteError }
     }
@@ -220,9 +214,7 @@ Walk(c: &Ctx, a: &Arena, path: str, r: mut Reader, dest: ?str): WalkError!Walked
     var made := List[Made].New(a)
     buf := try a.Slice[u8](65536)
     for {
-        e: tar.Entry = try Next(c, a, path, mut w, r) else {
-            break
-        }
+        e: tar.Entry = try Next(c, a, path, mut w, r) else break
         match e.kind {
             .File {
                 counts.files += 1
@@ -241,9 +233,7 @@ Walk(c: &Ctx, a: &Arena, path: str, r: mut Reader, dest: ?str): WalkError!Walked
         }
         full := try a.Fmt("{to}/{p}", (to, p: e.path))
         if e.kind == tar.Kind.Dir {
-            fs.MakeDirAll(c.io, full) else err {
-                fail c.Fail(full, err)
-            }
+            fs.MakeDirAll(c.io, full) else err fail c.Fail(full, err)
             try made.Push(Made(path: full, mode: e.mode, modified: e.modified))
             continue
         }
@@ -251,16 +241,14 @@ Walk(c: &Ctx, a: &Arena, path: str, r: mut Reader, dest: ?str): WalkError!Walked
         try Restore(c, full, e.mode, e.modified)
         try Shown(c, full, e.path)
     }
-    return Walked(counts: counts, made: made)
+    return Walked(counts, made)
 }
 
 /// Sets the time and mode of each directory made, the deepest first, so
 /// setting a directory's time is the last change made inside its parent,
 /// then prints each as the file system now has it.
 Settle(c: &Ctx, made: &List[Made], dest: ?str): Error!void {
-    to := dest else {
-        return
-    }
+    to := dest else return
     for i in 0..made.Len() {
         d := &made[made.Len() - 1 - i]
         try Restore(c, d.path, d.mode, d.modified)
@@ -295,33 +283,33 @@ Show(c: &Ctx, e: &tar.Entry): WriteError!void {
 }
 
 /// Writes the data of file entry `e` to `full`, made new or truncated.
-WriteEntry(c: &Ctx, path: str, full: str, e: &tar.Entry, w: mut tar.Walker, r: mut Reader, buf: mut []u8): WalkError!void {
+WriteEntry(
+    c: &Ctx,
+    path: str,
+    full: str,
+    e: &tar.Entry,
+    w: mut tar.Walker,
+    r: mut Reader,
+    buf: mut []u8,
+): WalkError!void {
     if parent := Parent(full) {
-        fs.MakeDirAll(c.io, parent) else err {
-            fail c.Fail(parent, err)
-        }
+        fs.MakeDirAll(c.io, parent) else err fail c.Fail(parent, err)
     }
-    var f := fs.Create(c.io, full) else err {
-        fail c.Fail(full, err)
-    }
+    var f := fs.Create(c.io, full) else err fail c.Fail(full, err)
     onerr Discard(c.io, f, full)
     var left := e.size
     for left > 0 {
         n := w.Read(r, buf) else err {
             failure: WalkError = match err {
                 ReadError { ReadError }
-                tar.Cut(offset) { c.Fail(path, tar.Cut(offset: offset)) }
+                tar.Cut(offset) { c.Fail(path, tar.Cut(offset)) }
             }
             fail failure
         }
-        f.WriteAll(c.io, buf[..n]) else err {
-            fail c.Fail(full, err)
-        }
+        f.WriteAll(c.io, buf[..n]) else err fail c.Fail(full, err)
         left -= i64(n)
     }
-    f.Close(c.io) else err {
-        fail c.Fail(full, err)
-    }
+    f.Close(c.io) else err fail c.Fail(full, err)
 }
 
 /// The directory part of `p`, when it has one.
@@ -341,26 +329,23 @@ Parent(p: str): ?str from p {
 Restore(c: &Ctx, full: str, mode: u32, modified: i64): Failed!void {
     // the set-user-id, set-group-id and sticky bits are not restored: an
     // archive from elsewhere must not make a program that runs as its owner
-    fs.SetPermissions(c.io, full, fs.Permissions(mode: mode & 0o777)) else e {
-        fail c.Fail(full, e)
-    }
-    fs.SetModified(c.io, full, time.FromUnix(modified, 0)) else e {
-        fail c.Fail(full, e)
-    }
+    fs.SetPermissions(c.io, full, fs.Permissions(mode: mode & 0o777)) else e fail c.Fail(full, e)
+    fs.SetModified(c.io, full, time.FromUnix(modified, 0)) else e fail c.Fail(full, e)
 }
 
 /// Prints what the file system now says of an extracted entry: its kind,
 /// permission bits and modification time, read back with `fs.Stat`. On
 /// Windows only the owner's write bit is kept, so the bits differ there.
 Shown(c: &Ctx, full: str, rel: str): Error!void {
-    info := fs.Stat(c.io, full) else e {
-        fail c.Fail(full, e)
-    }
+    info := fs.Stat(c.io, full) else e fail c.Fail(full, e)
     letters := tar.Letters(info.permissions.mode & 0o777)
     perm := str.From(letters[..]) else { "?????????" }
     kind := if info.kind == fs.Kind.Dir { "d" } else { "f" }
     size := if info.kind == fs.Kind.Dir { 0 } else { info.size }
-    try c.sys.Print("x {kind} {perm} {size:>10}  {t}  {rel}\n", (kind, perm, size, t: info.modified, rel))
+    try c.sys.Print(
+        "x {kind} {perm} {size:>10}  {t}  {rel}\n",
+        (kind, perm, size, t: info.modified, rel),
+    )
 }
 
 test "Detect tells the framings apart by their first bytes" {

@@ -1,0 +1,26 @@
+{
+  "name": "mapentry",
+  "table": "idiomatic",
+  "std": ["std.core.Map.Entry", "std.core.MapEntry.Value", "std.core.MapEntry.Insert"],
+  "algorithm": "Intern event IDs in a growing map. On first sight compute a token and store it. On later visits reuse the stored token. Fold all visits in order and add the final key count.",
+  "overflow": "wraps",
+  "sources": {
+    "mk": "mk",
+    "mk-keyed": "mkkeyed",
+    "rust": "mapentry.rs",
+    "zig": "mapentry.zig",
+    "go": "testdata/mapentry.go",
+    "cs": "mapentry.cs"
+  },
+  "skip": {
+    "c": "C has no standard hash map.",
+    "mk-wrap": "The generator and sum already use wrapping operators."
+  },
+  "variants": [
+    {"name": "hot", "args": ["8", "512", "110000", "17"], "quick": ["8", "512", "2", "17"], "checksum": "11463784260191538560", "quick_checksum": "15546830640734454288"},
+    {"name": "mixed", "args": ["4096", "2", "20480", "17"], "quick": ["4096", "2", "2", "17"], "checksum": "7202976241532145254", "quick_checksum": "11128064298179081696"},
+    {"name": "distinct", "args": ["524288", "1", "112", "17"], "quick": ["524288", "1", "2", "17"], "checksum": "16581041120414394414", "quick_checksum": "7319953533473332230"}
+  ],
+  "no_counts": "The libraries use different table layouts and probe sequences. The number of distinct keys and visits per key is fixed. The checksum includes the token returned on every visit.",
+  "notes": ["Mk uses an arena per round. Map.New uses a fast fixed hash. Map.NewKeyed uses SipHash-1-3 with a key obtained once per process. Rust uses RandomState. Go seeds each map. Zig and C# use their fixed default hashes.", "The hot set has eight IDs visited 512 times each. The mixed set gets two passes. The large set sees only misses. Construction, growth and teardown are included."]
+}

@@ -53,7 +53,7 @@ export Generate(io: Io): Canceled!Secret {
     sign := try crypto.Ed25519.Keypair(io)
     var box: [32]u8 = [0; 32]
     try crypto.Random(io, mut box[..])
-    return Secret(sign: sign, box: box)
+    return Secret(sign, box)
 }
 
 /// The secret key that `seed` always gives, for tests and reproducible
@@ -64,7 +64,7 @@ export FromSeed(seed: &[32]u8): Secret {
     wide := hash.Sha512(seed[..])
     var box: [32]u8 = [0; 32]
     box.CopyFrom(wide[32..64])
-    return Secret(sign: sign, box: box)
+    return Secret(sign, box)
 }
 
 /// The X25519 base point, u = 9 (RFC 7748 section 4.1).
@@ -89,7 +89,7 @@ export Secret.Wipe(mut self) {
 export Secret.Public(&self): Public {
     var sign: [32]u8 = [0; 32]
     sign.CopyFrom(self.sign[32..64])
-    return Public(sign: sign, box: BoxPublic(&self.box))
+    return Public(sign, box: BoxPublic(&self.box))
 }
 
 /// The first eight bytes of the SHA-256 of the signing key, which names a
@@ -173,7 +173,7 @@ export LoadSecret(a: &Arena, io: Io, path: str): Error!Secret {
 export LoadPublic(a: &Arena, io: Io, path: str): Error!Public {
     text := try fs.ReadText(a, io, path)
     (sign, box) := try Parse(text.AsBytes(), "pack-public-key")
-    return Public(sign: sign, box: box)
+    return Public(sign, box)
 }
 
 /// The longest key file read; a version 1 secret file is 156 bytes.
@@ -215,9 +215,7 @@ Load(io: Io, path: str, kind: str): Error!(sign: [32]u8, box: [32]u8) {
 /// Parses the text of a key file. Fails with `BadKeyFile` at the first
 /// line that is not as the module comment says.
 Parse(bytes: []u8, kind: str): BadKeyFile!(sign: [32]u8, box: [32]u8) {
-    text := str.From(bytes) else {
-        fail BadKeyFile(line: 1)
-    }
+    text := str.From(bytes) else fail BadKeyFile(line: 1)
     var sign: [32]u8 = [0; 32]
     var box: [32]u8 = [0; 32]
     var version := 0
@@ -260,17 +258,13 @@ KeyLine(line: str, prefix: str, version: int, out: mut [32]u8): bool {
     }
     digits := line[prefix.Len()..]
     if version == 1 {
-        hex.Decode(digits, mut out[..]) else {
-            return false
-        }
+        hex.Decode(digits, mut out[..]) else return false
         return true
     }
     if digits.Len() != encoding.Base64Len(32, encoding.Base64) {
         return false
     }
-    n := encoding.Base64DecodeTo(mut out[..], digits, encoding.Base64) else {
-        return false
-    }
+    n := encoding.Base64DecodeTo(mut out[..], digits, encoding.Base64) else return false
     return n == 32
 }
 

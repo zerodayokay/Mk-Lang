@@ -305,8 +305,8 @@ func TestUnrunBinIsNotInline(t *testing.T) {
 	for line, want := range map[string]string{
 		"str.Trim(self): str":                     "covered (executed)",
 		"hash.Crc32(data: []u8): u32":             "gap: referenced, not executed by any case",
-		"math.Min[T: Ord + Plain](a: T, b: T): T": "gap: referenced, not executed by any case",
-		strLenSignature:                           "covered (referenced; no instrumented body: compiled inline)",
+		"math.Min[T: Ord + Plain](a: T, b: T): T": "gap: referenced only by tests or generated code",
+		strLenSignature:                           "covered by reference (no instrumented body found)",
 	} {
 		if got := coverRow(t, cov, line); got != want {
 			t.Errorf("%s: %q, want %q\n%s", line, got, want, log)

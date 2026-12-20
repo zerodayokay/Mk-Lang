@@ -4,20 +4,33 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
-### Changed
-
-- Scene uses `geometry.raster` for the camera and GPU uniforms, supports vertical views and reports coincident camera endpoints as a scene error.
-
-### Fixed
-
-- `intl.number` rounds wide decimal increments, selects the requested precision and groups arbitrarily long integer displays. `DecVal.ParseExact` distinguishes invalid syntax and out-of-range values while preserving the public 800-digit layout.
-
 ### Added
 
+- The Dogfood coverage JSON has a `lookup` label for finding public methods and Kit items. `Dogfoods/CHECKS.md` links selected operations to tests, workloads and consumers.
+- `tools/bench` checks repeated map keys and fragmented CSV imports at three sizes each. The price-ranking rows now run more repetitions at their full size.
+- `tools/bench resources` compares the release programs from two saved resource runs under the machine lock, with paired intervals and output checks for every repetition.
+- `tools/stdprofile resources` checks deterministic allocation and work limits against verified outputs. `history` compares compatible runs and symbol counts. `sample` records Linux user-space CPU profiles for the same inputs.
+- `std.mem.Counting.Totals()` reports allocation attempts, growing resize attempts and cumulative bytes granted. Growth adds only the extra bytes. The counters saturate independently of live and peak usage.
+- The JSON from `mk query uses` now lists Kit references in `kit_uses`, with their canonical item keys and source sites. Its text and the standard library `uses` array keep their existing format.
 - `intl.collator` adds arena-backed sort keys for repeated comparisons. Keys check the provider version, data profile, locale and effective options before comparing. Numeric collation now orders runs beyond 250 digits by magnitude.
 - `kits/ecmaregex` adds `MatchesWtf8`, `MatchesUtf16` and a bounded `ExecAllWtf8Bounded` collector. Iteration reuses work storage across searches and copies each match into the caller’s arena. The optional Node comparison test reports completed comparisons and reasons for skipping inputs separately.
-### Added
-
+- `std.cli` can generate parsers, help and Bash completions from one option table. Use `gen cli.Options` for commands, aliases, repeated values, constraints and explicit environment defaults. The file manager now uses this parser and accepts `--options` and `--completions`.
+- `Semaphore.AcquirePermit` and `TryAcquirePermit` return a linear `sync.Permit` on success. Releasing it returns the acquired weight once.
+- `fs.StageAtomic` streams into a temporary file in the destination directory. Commit distinguishes failure before publication from a directory sync failure after rename. Orderbook uses it for CSV and JSON output.
+- `Encoding.StrictDecoder` validates a stream in caller buffers, reports absolute error offsets and accepts retries after a short destination. Textkit uses it for `convert --strict`.
+- The priority queues can drop cancelled work in one pass with `PriorityQueue.Sweep` and `HeapPriorityQueue.SweepWith`. The orderbook uses this to bound obsolete stop orders, and Raft now stores just the two current deadlines.
+- `coll.FixedRing[T, N]` holds a FIFO in an initialized array. `TryPush` returns excess input and `Overwrite` returns the displaced value. Chat and the freestanding kernel use the two policies for history and serial input.
+- `std.coll` can find the next set bit in a bitset or a borrowed slice of words. Both bitsets support in-place difference. `HeapBitset` also exposes capacity and fallible reservation. Chat now visits the occupied slots of a room in ascending order.
+- `Slice.Partition`, `Slice.SelectNth` and `Slice.TopK` rearrange elements in place. Orderbook uses them to separate buy and sell fills and report its busiest price levels.
+- `coll.IndexMap` and `HeapIndexMap` support keyed construction, capacity reservation and entry lookups. Callers can probe with a borrowed key and copy it only on a miss. Iteration keeps insertion order.
+- `std.ascii` classifies letters and digits, reads hexadecimal digits and compares byte slices with ASCII case folding. The five operations also work at compile time.
+- `std.decimal` stores an exact signed coefficient with a scale of 0 through 18. It checks parsing, rounding, arithmetic and rescaling. Orderbook prices and the SQL Server money codec now use it.
+- `std.time.CivilDate` checks Gregorian dates and day arithmetic independently of time zones and instants.
+- `std.uuid` supports grouped and compact UUIDs, network-order bytes and caller-buffer formatting. PostgreSQL and SQL Server retain their existing APIs and wire formats.
+- `tools/stdprofile` compares function entry counts in Mk profiles, reports added or removed symbols and changed counter layouts and checks a per-symbol growth budget.
+- `std.binary` reads and writes signed and unsigned integers at unaligned offsets in either byte order. A borrowed cursor and a caller-buffer writer leave their position unchanged on bounds errors.
+- `Set.Len` and `Set.Iter` expose the member count and borrowed members. Both B-tree maps add endpoints, `Ensure` and immutable and mutable ranges with open or closed bounds.
+- `Reader.ReadBounded` reads short streams without reserving the limit and returns `none` on excess. Textkit uses it for whole input.
 - The `geometry` Kit supplies double-precision camera rays and surface queries. `geometry.raster` provides single-precision transforms, checked projection and inverse matrices and little-endian uniform packing.
 - Mk can verify `nosuspend noalloc` through floating-point bit conversions, square root, multiplication to 128 bits and leading or trailing zero counts.
 - The Image Kit's `FrameReader` lends one composited GIF or animated WebP display at a time. `Current` retains the final display and `Clone` copies a frame into caller storage.
@@ -38,30 +51,45 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 - SQL Server queries and stored procedures can stream rows, result boundaries, notices and output parameters under a byte limit. Copy a row to keep it, or finish a partial response to reuse the connection.
 - Redis pipelines can report queued bytes, limit the complete reply sequence with ExecBounded or read one reply at a time with Flush. Command errors remain values in order.
 - PostgreSQL queries can stream rows or byte-limited batches and copy selected rows into another arena. New date and decimal adapters preserve the calendar day and scale. QueryOne and QueryOpt retain at most one row.
-- `std.cli` can generate parsers, help and Bash completions from one option table. Use `gen cli.Options` for commands, aliases, repeated values, constraints and explicit environment defaults. The file manager now uses this parser and accepts `--options` and `--completions`.
-- `Semaphore.AcquirePermit` and `TryAcquirePermit` return a linear `sync.Permit` on success. Releasing it returns the acquired weight once.
-- `fs.StageAtomic` streams into a temporary file in the destination directory. Commit distinguishes failure before publication from a directory sync failure after rename. Orderbook uses it for CSV and JSON output.
-- `Encoding.StrictDecoder` validates a stream in caller buffers, reports absolute error offsets and accepts retries after a short destination. Textkit uses it for `convert --strict`.
-- The priority queues can drop cancelled work in one pass with `PriorityQueue.Sweep` and `HeapPriorityQueue.SweepWith`. The orderbook uses this to bound obsolete stop orders, and Raft now stores just the two current deadlines.
-- `coll.FixedRing[T, N]` holds a FIFO in an initialized array. `TryPush` returns excess input and `Overwrite` returns the displaced value. Chat and the freestanding kernel use the two policies for history and serial input.
-- `std.coll` can find the next set bit in a bitset or a borrowed slice of words. Both bitsets support in-place difference. `HeapBitset` also exposes capacity and fallible reservation. Chat now visits the occupied slots of a room in ascending order.
-- `Slice.Partition`, `Slice.SelectNth` and `Slice.TopK` rearrange elements in place. Orderbook uses them to separate buy and sell fills and report its busiest price levels.
-- `coll.IndexMap` and `HeapIndexMap` support keyed construction, capacity reservation and entry lookups. Callers can probe with a borrowed key and copy it only on a miss. Iteration keeps insertion order.
-- `std.ascii` classifies letters and digits, reads hexadecimal digits and compares byte slices with ASCII case folding. The five operations also work at compile time.
-- `std.decimal` stores an exact signed coefficient with a scale of 0 through 18. It checks parsing, rounding, arithmetic and rescaling. Orderbook prices and the SQL Server money codec now use it.
-- `std.time.CivilDate` checks Gregorian dates and day arithmetic independently of time zones and instants.
-- `std.uuid` supports grouped and compact UUIDs, network-order bytes and caller-buffer formatting. PostgreSQL and SQL Server retain their existing APIs and wire formats.
-- `tools/stdprofile` compares function entry counts in Mk profiles, reports added or removed symbols and changed counter layouts and checks a per-symbol growth budget.
-- `std.binary` reads and writes signed and unsigned integers at unaligned offsets in either byte order. A borrowed cursor and a caller-buffer writer leave their position unchanged on bounds errors.
-- `Set.Len` and `Set.Iter` expose the member count and borrowed members. Both B-tree maps add endpoints, `Ensure` and immutable and mutable ranges with open or closed bounds.
-- `Reader.ReadBounded` reads short streams without reserving the limit and returns `none` on excess. Textkit uses it for whole input.
 
 ### Changed
 
+- Slice.TopK sorts the whole slice when the requested prefix covers at least half of it. Slice.Sort uses the cyclic partition for records up to 24 bytes on samples without an increasing trend. Equal elements can change order.
+- Map lookups skip duplicate control bytes in the smallest table. Entry checks the first slot directly when the table fits in one group.
 - Orderbook computes ranks directly from the fill history, accumulates dense price ranges in a bounded histogram and writes bar results into their final positions. Sparse prices still use the comparison sort.
+- Scene uses `geometry.raster` for the camera and GPU uniforms, supports vertical views and reports coincident camera endpoints as a scene error.
 
 ### Fixed
 
+- `tools/bench` discovers all rows when Cron, Pack and Tracer use their first-party Kits. These three rows compare only Mk builds. Editing a named Kit invalidates the program.
+- `intl.collator` keeps U+0000 after shorter contractions and tailored rules. It uses the selected provider’s ASCII starters and verifies direct hits in the dense part of the singles table.
+- Dogfood coverage distinguishes the two `Writer.Bytes` methods and follows the declared aliases of core types, including `std.text.Source`. The reference now lists both `Source` methods.
+- `tools/dogfood cover` keeps single-target and incomplete runs out of the full report. Only passing cases supply execution evidence. The JSON links declarations and Kit items to applications, source sites, targets and cases.
+- When two different types print alike, expression error E0301 shows their defining modules in both the message and its structured facts. For example, `geometry.Vec3` and `geometry.raster.Vec3` now have distinct names.
+- Reject kvd duration flags outside the range of the microsecond or nanosecond clock before opening files or connecting.
+- The kvd demo keeps slow-request warnings for verbose output so a busy host does not change its default transcript. The running server keeps its original warning threshold.
+- `intl.number` rounds wide decimal increments, selects the requested precision and groups arbitrarily long integer displays. `DecVal.ParseExact` distinguishes invalid syntax and out-of-range values while preserving the public 800-digit layout.
+- Ready tasks can run even when their carrier stays busy and all peers keep yielding through the global queue. Scheduler rotation offers one waiting task at a time to those peers.
+- Tests infer errors from `try scope` and each checked copy of a `fields` loop. A `try scope` inside `defer` or `onerr` now reports E0806 before lowering.
+- A test can pass a function literal that uses `try` or `fail` without causing an internal compiler error. The test and each callback keep their own error sets.
+- `fs.WriteAtomic` uses a distinct temporary name even when a Windows short name matches the old temporary naming pattern. The staged writer also respects the recorded filesystem’s path rules.
+- Textkit accepts the largest integer as a whole-input byte limit without overflowing when it checks for excess input.
+- Textkit `uniq` releases buffers for each file even after a read error. Global mode keeps counts and first spellings in one keyed, ordered map.
+- Parallel mgrep limits the number of pending files and pages of output, propagates cancellation and separates the next line after a worker stops partway through a report.
+- Textkit scans each input fragment once and keeps one key per group in global uniq. Failed growth no longer leaves a missing group for the next file.
+- mgrep accepts exactly 64 MiB on standard input and reports `InputTooLarge` on the first excess byte.
+- Chat finishes a claimed history batch on shutdown even if a concurrent history query was reading it. A query releases the history lock before writing to the client.
+- E0701 suggests `Replace` for an unreleasable value in `HeapBTree` and `HeapMap` only when the key can be released. For a linear key it explains how to supply `Free`.
+- `http.Dispatch` now returns status 400 for incomplete percent escapes in a route parameter when the caller builds the request directly.
+- A typed failure or `try` in a `noalloc` function no longer loses its allocation guarantee to the runtime’s error trace. The compiler checks the trace hooks and their lazy slot lookup.
+- SQL Server rejects timestamps whose clock fields exceed a day or whose wire length disagrees with the declared type or precision. Invalid parameters fail before the driver sends a request.
+- Cron resolves skipped dates at the transition and omits unrepresentable instants. SQL Server rejects out-of-range dates and invalid local clock fields and offsets.
+- Library hovers omit reference table cells and keep the visible text of Markdown links.
+- The standard library reference and editor hovers include the missing public declarations, effects and constraints for arena checkpoints, atomic byte access and runtime roots.
+- `kits/pg` rejects hyphens in place of UUID digits. Malformed input returns `Protocol` from `ParseUuid` and `TypeMismatch` from `Row.Uuid`.
+- `tools/gate` discovers `testing.FuzzSys` and local `std.testing` fuzz targets, selects the host’s std modules with their saved inputs and checks the number of callbacks.
+- The kvd snapshot reader rejects invalid indexes and oversized offsets before conversion, and reads signed timestamps before the Unix epoch.
+- Orderbook includes the last representable price in book and volume bands. Notes statistics retain each distinct tag once.
 - Tracer keeps the near side of distant spheres, hits small triangles and includes mesh surfaces on a grid's exit face.
 - Tracer preserves the direction of finite nonzero vectors whose length overflows or rounds to a subnormal.
 - Scene reports the input line when a finite scene or OBJ value would overflow a GPU float.
@@ -85,27 +113,6 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 - SQL Server result sets no longer inherit a previous statement’s count. The driver rejects out-of-range totals, rows without descriptors and large values with inconsistent chunk lengths.
 - Redis readers account for delimiters at the largest byte limits. A failed encoding restores the previous request prefix. Skipped pushes release scratch immediately and a small prefetched suffix no longer pins an oversized buffer.
 - The PostgreSQL client now rejects inconsistent row widths, invalid calendar dates, incomplete timestamp offsets and numeric groups that lose digits at the declared scale. A large message limit no longer overflows when growing the receive buffer.
-- Ready tasks can run even when their carrier stays busy and all peers keep yielding through the global queue. Scheduler rotation offers one waiting task at a time to those peers.
-- Tests infer errors from `try scope` and each checked copy of a `fields` loop. A `try scope` inside `defer` or `onerr` now reports E0806 before lowering.
-- A test can pass a function literal that uses `try` or `fail` without causing an internal compiler error. The test and each callback keep their own error sets.
-- `fs.WriteAtomic` uses a distinct temporary name even when a Windows short name matches the old temporary naming pattern. The staged writer also respects the recorded filesystem’s path rules.
-- Textkit accepts the largest integer as a whole-input byte limit without overflowing when it checks for excess input.
-- Textkit `uniq` releases buffers for each file even after a read error. Global mode keeps counts and first spellings in one keyed, ordered map.
-- Parallel mgrep limits the number of pending files and pages of output, propagates cancellation and separates the next line after a worker stops partway through a report.
-- Textkit scans each input fragment once and keeps one key per group in global uniq. Failed growth no longer leaves a missing group for the next file.
-- mgrep accepts exactly 64 MiB on standard input and reports `InputTooLarge` on the first excess byte.
-- Chat finishes a claimed history batch on shutdown even if a concurrent history query was reading it. A query releases the history lock before writing to the client.
-- E0701 suggests `Replace` for an unreleasable value in `HeapBTree` and `HeapMap` only when the key can be released. For a linear key it explains how to supply `Free`.
-- `http.Dispatch` now returns status 400 for incomplete percent escapes in a route parameter when the caller builds the request directly.
-- A typed failure or `try` in a `noalloc` function no longer loses its allocation guarantee to the runtime’s error trace. The compiler checks the trace hooks and their lazy slot lookup.
-- SQL Server rejects timestamps whose clock fields exceed a day or whose wire length disagrees with the declared type or precision. Invalid parameters fail before the driver sends a request.
-- Cron resolves skipped dates at the transition and omits unrepresentable instants. SQL Server rejects out-of-range dates and invalid local clock fields and offsets.
-- Library hovers omit reference table cells and keep the visible text of Markdown links.
-- The standard library reference and editor hovers include the missing public declarations, effects and constraints for arena checkpoints, atomic byte access and runtime roots.
-- `kits/pg` rejects hyphens in place of UUID digits. Malformed input returns `Protocol` from `ParseUuid` and `TypeMismatch` from `Row.Uuid`.
-- `tools/gate` discovers `testing.FuzzSys` and local `std.testing` fuzz targets, selects the host’s std modules with their saved inputs and checks the number of callbacks.
-- The kvd snapshot reader rejects invalid indexes and oversized offsets before conversion, and reads signed timestamps before the Unix epoch.
-- Orderbook includes the last representable price in book and volume bands. Notes statistics retain each distinct tag once.
 
 ## 0.14.1 (2026-12-18)
 

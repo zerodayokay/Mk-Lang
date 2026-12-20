@@ -254,6 +254,16 @@ func timeoutText(d time.Duration) string {
 	return d.String()
 }
 
+// MatchesExit checks an explicit exit expectation against the child and
+// the driver's verdict. A matching ExpectPanic turns exit 101 into a pass.
+// A failed expectation can have the very status the caller asked for.
+func (tc TestCase) MatchesExit(status int) bool {
+	if status < 0 || tc.Status != status || tc.Detail != "" {
+		return false
+	}
+	return tc.Result == resultOf(status) || status == 101 && tc.Result == "pass"
+}
+
 // resultOf maps a child's exit status to a result (0 pass, 1 an error
 // return, 101 a panic, 102 a leak).
 func resultOf(status int) string {

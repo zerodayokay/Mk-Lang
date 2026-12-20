@@ -624,3 +624,32 @@ func TestSigProvidedFormat(t *testing.T) {
 		t.Errorf("sig NotFound.Format: %v %q", a.Found, a.Answer)
 	}
 }
+
+func TestQueryUsesKit(t *testing.T) {
+	t.Parallel()
+	kits := writeTree(t, map[string]string{
+		"units/pkg.mk":   "const Package = pkg.Package(name: \"units\")\n",
+		"units/units.mk": "export Answer(): int { return 41 }\n",
+	})
+	root := writeTree(t, map[string]string{
+		"app/pkg.mk":      "const Package = pkg.Package(name: \"demo\", deps: [pkg.Dep(name: \"meter\", kit: \"units\"), pkg.Dep(name: \"neighbor\", path: \"../local\")])\n",
+		"app/src/main.mk": "import meter\nimport neighbor\nexport Read(): int {\n    return meter.Answer() + neighbor.Answer()\n}\n",
+		"local/pkg.mk":    "const Package = pkg.Package(name: \"local\")\n",
+		"local/main.mk":   "export Answer(): int { return 1 }\n",
+	})
+	s, err := NewSession(Config{Root: filepath.Join(root, "app"), StdDir: fakeStd(t), KitsDir: kits, Offline: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, r, err := s.Query("uses", nil)
+	if err != nil || a == nil || len(r.Report.Diags) > 0 {
+		t.Fatalf("%v\n%s", err, diagLines(r))
+	}
+	if len(a.KitUses) != 1 || a.Uses == nil || len(*a.Uses) != 0 || len(a.Answer) != 1 || a.Answer[0] != "the package references no std item" {
+		t.Fatalf("unexpected references %s", a.JSON())
+	}
+	u := a.KitUses[0]
+	if u.Kit != "units" || u.Item != s.depRoot["meter"].cid+".Answer" || len(u.Sites) != 1 || !strings.HasPrefix(u.Sites[0], "src/main.mk:4:") || !strings.Contains(string(a.JSON()), `"kit_uses":[{"kit":"units","item":`) {
+		t.Fatalf("Kit references %s", a.JSON())
+	}
+}

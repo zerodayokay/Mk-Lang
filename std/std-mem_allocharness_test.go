@@ -137,8 +137,16 @@ export RunFixed(w: mut Writer, buf: mut []u8, ops: []int): WriteError!void {
     }
 }
 
+ShowCounts(w: mut Writer, c: &mem.Counting, prefix: str): WriteError!void {
+    n := c.Totals()
+    try Print(w, "{prefix} b={b} l={l} p={p} a={a} r={r} g={g}\n", (
+        prefix, b: c.Bytes(), l: c.Live(), p: c.Peak(),
+        a: n.alloc_requests, r: n.grow_requests, g: n.granted_bytes,
+    ))
+}
+
 // RunCounting runs the same ops through a Counting over inner (reset is a
-// no-op line) and prints the result and the three counts after each op.
+// no-op line) and prints live and lifetime counts after each op.
 export RunCounting(w: mut Writer, inner: &Alloc, ops: []int): WriteError!void {
     c := mem.Counting.New(inner)
     var blks: [512]Blk = [Blk(p: raw.Null[u8](), size: 0, align: 1); 512]
@@ -188,14 +196,14 @@ export RunCounting(w: mut Writer, inner: &Alloc, ops: []int): WriteError!void {
             }
             i += 2
         }
-        try Print(w, " b={b} l={l} p={p}\n", (b: c.Bytes(), l: c.Live(), p: c.Peak()))
+        try ShowCounts(w, &c, "")
     }
     // Give back what is still live, so the test heap reports no leak.
     for n > 0 {
         n -= 1
         core.FreeBytes(c.Alloc(), blks[n].p, blks[n].size, blks[n].align)
     }
-    try Print(w, "end b={b} l={l} p={p}\n", (b: c.Bytes(), l: c.Live(), p: c.Peak()))
+    try ShowCounts(w, &c, "end")
 }
 
 // SameOwner reports whether two calls of Alloc on one value, and two calls
@@ -629,7 +637,7 @@ func countingExpect(t *testing.T, ops []int, got string, fixed *fixedModel, null
 	t.Helper()
 	lines := strings.Split(got, "\n")
 	var b strings.Builder
-	var bytes, live, peak int
+	var bytes, live, peak, allocations, growths, granted int
 	var blks []memBlk
 	line := 0
 	result := func() string {
@@ -644,6 +652,7 @@ func countingExpect(t *testing.T, ops []int, got string, fixed *fixedModel, null
 			b.WriteString("z")
 			i++
 		case 0:
+			allocations++
 			sz, al := ops[i+1], ops[i+2]
 			ok := strings.HasPrefix(result(), "a ok")
 			off := 0
@@ -656,6 +665,7 @@ func countingExpect(t *testing.T, ops []int, got string, fixed *fixedModel, null
 			if ok {
 				b.WriteString("a ok")
 				bytes += sz
+				granted += sz
 				live++
 				if len(blks) < 512 {
 					blks = append(blks, memBlk{off, sz, al, -1})
@@ -669,6 +679,10 @@ func countingExpect(t *testing.T, ops []int, got string, fixed *fixedModel, null
 				b.WriteString("r -")
 			} else {
 				j := ops[i+1] % len(blks)
+				delta := ops[i+2] - blks[j].size
+				if delta > 0 {
+					growths++
+				}
 				ok := strings.HasPrefix(result(), "r true")
 				switch {
 				case null:
@@ -677,7 +691,8 @@ func countingExpect(t *testing.T, ops []int, got string, fixed *fixedModel, null
 					ok = fixed.resize(blks[j].off, blks[j].size, ops[i+2])
 				}
 				if ok {
-					bytes += ops[i+2] - blks[j].size
+					bytes += delta
+					granted += max(delta, 0)
 					blks[j].size = ops[i+2]
 				}
 				fmt.Fprintf(&b, "r %t", ok)
@@ -701,9 +716,9 @@ func countingExpect(t *testing.T, ops []int, got string, fixed *fixedModel, null
 			i += 2
 		}
 		peak = max(peak, bytes)
-		fmt.Fprintf(&b, " b=%d l=%d p=%d\n", bytes, live, peak)
+		fmt.Fprintf(&b, " b=%d l=%d p=%d a=%d r=%d g=%d\n", bytes, live, peak, allocations, growths, granted)
 	}
-	fmt.Fprintf(&b, "end b=0 l=0 p=%d\n", peak)
+	fmt.Fprintf(&b, "end b=0 l=0 p=%d a=%d r=%d g=%d\n", peak, allocations, growths, granted)
 	return b.String()
 }
 

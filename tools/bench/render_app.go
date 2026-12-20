@@ -144,6 +144,9 @@ func renderAppRow(w *strings.Builder, res *results, r rowInfo) {
 			bin = ", bin `" + pk.Bin + "`"
 		}
 		state := ""
+		if pk.Kit != "" {
+			bin += ", with `kits/" + pk.Kit + "` (revision covers both directories)"
+		}
 		if pk.Dirty {
 			state = ", with uncommitted changes in it"
 		}

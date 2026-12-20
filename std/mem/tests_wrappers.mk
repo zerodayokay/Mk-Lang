@@ -503,3 +503,47 @@ test "Fallback: random requests across the buffer and the heap keep every block'
     // went to the heap stayed there.
     Assert(bad == 0 && c.Live() == 0 && c.Bytes() == 0 && c.Peak() > 0)
 }
+
+test "Counting separates attempted requests from granted bytes" {
+    var buf: [64]u8 = Zero()
+    f := Fixed.New(mut buf[..])
+    probe := Failing.New(f.Alloc(), -1)
+    c := Counting.New(probe.Alloc())
+    a := c.Alloc()
+    start := c.Totals()
+    Assert(start.alloc_requests == 0 && start.grow_requests == 0 && start.granted_bytes == 0)
+    p := core.AllocBytes(a, 16, 1)
+    Assert(!raw.IsNull(p))
+    Assert(core.ResizeBytes(a, p, 16, 24, 1))
+    Assert(core.ResizeBytes(a, p, 24, 24, 1))
+    Assert(core.ResizeBytes(a, p, 24, 4, 1))
+    Assert(c.Bytes() == 4 && c.Live() == 1 && c.Peak() == 24)
+    snapshot := c.Totals()
+    Assert(!core.ResizeBytes(a, p, 4, 65, 1))
+    Assert(raw.IsNull(core.AllocBytes(a, 65, 1)))
+    Assert(core.ResizeBytes(a, p, 4, 16, 1))
+    core.FreeBytes(a, p, 16, 1)
+    done := c.Totals()
+    Assert(snapshot.alloc_requests == 1 && snapshot.grow_requests == 1 && snapshot.granted_bytes == 24)
+    Assert(done.alloc_requests == 2 && done.grow_requests == 3 && done.granted_bytes == 36)
+    Assert(probe.Requests() == done.alloc_requests + done.grow_requests)
+    Assert(c.Live() == 0 && c.Bytes() == 0 && c.Peak() == 24)
+}
+
+test "Counting saturates lifetime totals without changing the allocation" {
+    last := 9223372036854775807
+    var buf: [16]u8 = Zero()
+    f := Fixed.New(mut buf[..])
+    c := Counting.New(f.Alloc())
+    c.nalloc.Store(last)
+    c.ngrow.Store(last - 1)
+    c.granted.Store(last - 4)
+    a := c.Alloc()
+    p := core.AllocBytes(a, 4, 1)
+    Assert(!raw.IsNull(p) && core.ResizeBytes(a, p, 4, 8, 1))
+    Assert(!core.ResizeBytes(a, p, 8, 17, 1))
+    core.FreeBytes(a, p, 8, 1)
+    done := c.Totals()
+    Assert(done.alloc_requests == last && done.grow_requests == last && done.granted_bytes == last)
+    Assert(c.Live() == 0 && c.Bytes() == 0 && c.Peak() == 8)
+}

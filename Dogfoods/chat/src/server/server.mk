@@ -49,9 +49,7 @@ export Endings.New(): Endings {
 export Serve(l: &net.Listener, io: Io, hb: &hub.Hub, ends: &Endings) *hb into hb {
     scope s := io.ScopeWith(Limits(tasks: hb.cfg.max_clients, stack: StackSize.Default)) {
         for {
-            hb.admit.Acquire(io, 1) else {
-                break
-            }
+            hb.admit.Acquire(io, 1) else break
             conn := Accept(l, io, hb, ends) else e {
                 hb.admit.Release(1)
                 match e {
@@ -81,14 +79,17 @@ export Serve(l: &net.Listener, io: Io, hb: &hub.Hub, ends: &Endings) *hb into hb
 /// Accepts one connection. With `record`, the connection is wrapped in a
 /// `Recorder` whose box is reserved before the wait, so a connection is never
 /// accepted and then lost for want of memory.
-Accept(l: &net.Listener, io: Io, hb: &hub.Hub, ends: &Endings): net.Error!net.Conn from hb *hb into hb {
+Accept(
+    l: &net.Listener,
+    io: Io,
+    hb: &hub.Hub,
+    ends: &Endings,
+): net.Error!net.Conn from hb *hb into hb {
     if !hb.cfg.record {
         stream := try l.Accept(io)
         return stream.Conn()
     }
-    slot := net.ReserveConn[Recorder](hb.heap) else {
-        fail OutOfMemory
-    }
+    slot := net.ReserveConn[Recorder](hb.heap) else fail OutOfMemory
     stream := l.Accept(io) else e {
         slot.Free(hb.heap.Alloc())
         fail e
@@ -109,7 +110,17 @@ Opened(sink: &log.Sink, io: Io, id: int, peer: net.Addr, local: net.Addr) {
     sink.Info(
         io,
         "conn {id} accepted from {a}.{b}.{c}.{d} on {e}.{f}.{g}.{h}",
-        (id, a: peer.ip[0], b: peer.ip[1], c: peer.ip[2], d: peer.ip[3], e: local.ip[0], f: local.ip[1], g: local.ip[2], h: local.ip[3]),
+        (
+            id,
+            a: peer.ip[0],
+            b: peer.ip[1],
+            c: peer.ip[2],
+            d: peer.ip[3],
+            e: local.ip[0],
+            f: local.ip[1],
+            g: local.ip[2],
+            h: local.ip[3],
+        ),
     ) else {}
 }
 
@@ -124,7 +135,11 @@ Arrived(sink: &log.Sink, io: Io, id: int, peer: ?net.Addr) {
         sink.Info(io, "client {id} connected over IPv6", (id)) else {}
         return
     }
-    sink.Info(io, "client {id} connected from {a}.{b}.{c}.{d}", (id, a: p.ip[0], b: p.ip[1], c: p.ip[2], d: p.ip[3])) else {}
+    sink.Info(
+        io,
+        "client {id} connected from {a}.{b}.{c}.{d}",
+        (id, a: p.ip[0], b: p.ip[1], c: p.ip[2], d: p.ip[3]),
+    ) else {}
 }
 
 /// One connection: its session and its kicker under one scope, whose first
@@ -244,9 +259,7 @@ export Refill(io: Io, hb: &hub.Hub) {
         return
     }
     for {
-        io.Sleep(time.Millis(i64(hb.cfg.refill_ms))) else {
-            return
-        }
+        io.Sleep(time.Millis(i64(hb.cfg.refill_ms))) else return
         for s in &hb.slots {
             n := s.used.Swap(0, atomic.AcqRel)
             if n > 0 {
@@ -260,18 +273,17 @@ export Refill(io: Io, hb: &hub.Hub) {
 /// gives them and the web requests up to five seconds to go, then cancels
 /// `root`.
 export Stopper(root: &Scope, io: Io, hb: &hub.Hub) *hb into hb {
-    hb.stop.Wait(io) else {
-        return
-    }
+    hb.stop.Wait(io) else return
     if hb.stats.BeginDrain() {
-        _ = hb.NoticeAll(io, proto.Frame.Of(proto.Kind.Closing, "NOTICE server shutting down")) else {}
+        _ = hb.NoticeAll(
+            io,
+            proto.Frame.Of(proto.Kind.Closing, "NOTICE server shutting down"),
+        ) else {}
         for _ in 0..500 {
             if hb.stats.online.Load(atomic.Acquire) == 0 && hb.stats.web.Load(atomic.Acquire) == 0 {
                 break
             }
-            io.Sleep(time.Millis(10)) else {
-                break
-            }
+            io.Sleep(time.Millis(10)) else break
         }
     }
     hb.history.wake.NotifyAll()
@@ -280,8 +292,6 @@ export Stopper(root: &Scope, io: Io, hb: &hub.Hub) *hb into hb {
 
 /// Begins shutdown on Ctrl-C.
 export OnSignal(io: Io, hb: &hub.Hub) {
-    proc.WaitSignal(io, proc.Signal.Interrupt) else {
-        return
-    }
+    proc.WaitSignal(io, proc.Signal.Interrupt) else return
     hb.stop.NotifyOne()
 }

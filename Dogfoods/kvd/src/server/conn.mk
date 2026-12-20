@@ -47,7 +47,14 @@ struct Buffers {
 
 /// Serves one client until it leaves, then closes its stream. Runs as a
 /// task; reports to the log task through `st`.
-export Serve(st: &State, heap: &Heap into st, cfg: sync.Shared[Config], conn: net.Stream, id: u64, io: Io) {
+export Serve(
+    st: &State,
+    heap: &Heap into st,
+    cfg: sync.Shared[Config],
+    conn: net.Stream,
+    id: u64,
+    io: Io,
+) {
     defer conn.Close()
     defer cfg.Free(heap)
     a := heap.Alloc()
@@ -65,7 +72,10 @@ export Serve(st: &State, heap: &Heap into st, cfg: sync.Shared[Config], conn: ne
     if !Register(st, a, io, id) {
         return
     }
-    st.Report(io, if cfg.Ref().admin { Event.AdminConnected(id: id) } else { Event.Connected(id: id) })
+    st.Report(
+        io,
+        if cfg.Ref().admin { Event.AdminConnected(id: id) } else { Event.Connected(id: id) },
+    )
     var bufs := Box.New(a, Buffers(input: [0; 4096], output: [0; 4096])) else {
         Unregister(st, a, io, id)
         return
@@ -118,7 +128,16 @@ Unregister(st: &State, a: &Alloc, io: Io, id: u64) {
 /// Reads and answers lines until the client leaves; returns how many
 /// commands it ran. Each request's scratch memory is a sub-arena of
 /// `arena`, reset after it.
-Loop(c: &Conn, st: &State, a: &Alloc into st, arena: &Arena, conn: &net.Stream, input: mut []u8, output: mut []u8, line: mut []u8): int {
+Loop(
+    c: &Conn,
+    st: &State,
+    a: &Alloc into st,
+    arena: &Arena,
+    conn: &net.Stream,
+    input: mut []u8,
+    output: mut []u8,
+    line: mut []u8,
+): int {
     var scratch := arena.Sub() else {
         return 0
     }
@@ -210,7 +229,14 @@ Goodbye(c: &Conn, st: &State, conn: &net.Stream): bool {
 }
 
 /// Answers one line, timing it.
-Answer(c: &Conn, st: &State, a: &Alloc into st, arena: &Arena, w: mut Writer, bytes: []u8): Canceled|OutOfMemory|WriteError!Next {
+Answer(
+    c: &Conn,
+    st: &State,
+    a: &Alloc into st,
+    arena: &Arena,
+    w: mut Writer,
+    bytes: []u8,
+): Canceled|OutOfMemory|WriteError!Next {
     start := time.Now(c.io)
     _ = st.commands.Add(1)
     CountCommand(c, st)
@@ -227,7 +253,7 @@ Answer(c: &Conn, st: &State, a: &Alloc into st, arena: &Arena, w: mut Writer, by
     took := time.Now(c.io).Since(start).Nanos()
     _ = st.busy_nanos.Add(took)
     micros := took / 1000
-    if micros > c.cfg.slow_micros {
+    if c.cfg.LogSlow(micros) {
         st.Report(c.io, Event.Slow(id: c.id, micros: micros))
     }
     return next
@@ -237,7 +263,14 @@ Answer(c: &Conn, st: &State, a: &Alloc into st, arena: &Arena, w: mut Writer, by
 /// limit is answered `-ERR TimedOut`, and the connection goes on. A change
 /// is not cut off once it holds the log, so the log and the store agree,
 /// nor is a compaction, which a cut would leave half done.
-Within(c: &Conn, st: &State, a: &Alloc into st, arena: &Arena, w: mut Writer, req: &proto.Request): Canceled|OutOfMemory|WriteError!Next {
+Within(
+    c: &Conn,
+    st: &State,
+    a: &Alloc into st,
+    arena: &Arena,
+    w: mut Writer,
+    req: &proto.Request,
+): Canceled|OutOfMemory|WriteError!Next {
     if c.cfg.request_millis == 0 || req.Writes() || req.Compacts() {
         return try Dispatch(c, st, a, arena, w, req)
     }
@@ -272,7 +305,14 @@ CountCommand(c: &Conn, st: &State) {
 }
 
 /// Runs one parsed request and writes its reply.
-Dispatch(c: &Conn, st: &State, a: &Alloc into st, arena: &Arena, w: mut Writer, req: &proto.Request): Canceled|OutOfMemory|WriteError!Next {
+Dispatch(
+    c: &Conn,
+    st: &State,
+    a: &Alloc into st,
+    arena: &Arena,
+    w: mut Writer,
+    req: &proto.Request,
+): Canceled|OutOfMemory|WriteError!Next {
     if req.Writes() {
         try Change(c, st, a, arena, w, req)
         return Next.More

@@ -16,9 +16,7 @@ import src.server
 export Admit(io: Io, f: &Front, hb: &hub.Hub, ends: &server.Endings) *hb into hb {
     scope s := io.ScopeWith(Limits(tasks: hb.cfg.max_clients, stack: StackSize.Default)) {
         for {
-            arrival := f.arrivals.Recv(io) else {
-                break
-            }
+            arrival := f.arrivals.Recv(io) else break
             b := &f.bridges[arrival.bridge]
             hb.admit.Acquire(io, 1) else {
                 Refuse(b, hb, io)
@@ -61,7 +59,14 @@ export Serve(sys: &System, addr: str, o: &http.ServerOptions, f: &Front, failed:
 
 /// Serves an already-bound listener `srv` (reported as `addr`) until the scope
 /// is cancelled; a failure to serve is logged and kept in `failed`.
-export ServeListener(io: Io, srv: &http.Server, addr: str, o: &http.ServerOptions, f: &Front, failed: mut ?http.Error) {
+export ServeListener(
+    io: Io,
+    srv: &http.Server,
+    addr: str,
+    o: &http.ServerOptions,
+    f: &Front,
+    failed: mut ?http.Error,
+) {
     srv.Serve(o, f, Handle) else e {
         RecordStop(io, addr, e, f, failed)
     }

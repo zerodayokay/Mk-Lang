@@ -39,18 +39,12 @@ LocalOrigin(origin: str): bool {
 /// client had typed them. Fails with `Canceled`.
 Begin(c: &Front, io: Io, k: int, peer: ?net.Addr, room: str, nick: ?str): Canceled!void {
     b := &c.bridges[k]
-    c.arrivals.Send(io, Arrival(bridge: k, peer: peer)) else {
-        fail Canceled
-    }
+    c.arrivals.Send(io, Arrival(bridge: k, peer)) else fail Canceled
     if n := nick {
-        b.up.Send(io, Command("NICK ", n)) else {
-            fail Canceled
-        }
+        b.up.Send(io, Command("NICK ", n)) else fail Canceled
     }
     if room.Len() > 0 {
-        b.up.Send(io, Command("JOIN ", room)) else {
-            fail Canceled
-        }
+        b.up.Send(io, Command("JOIN ", room)) else fail Canceled
     }
 }
 
@@ -77,9 +71,7 @@ Finish(b: &Bridge, io: Io, ended: bool) {
         s.CancelAfter(time.Seconds(5))
         b.up.Send(calm, Packet.End()) else {}
         for {
-            p := b.down.Recv(calm) else {
-                break
-            }
+            p := b.down.Recv(calm) else break
             if p.done {
                 break
             }
@@ -97,7 +89,15 @@ Unclaim(b: &Bridge) {
 /// Takes the connection over as a WebSocket and pumps its messages to and
 /// from a session until either side ends. Answers 503 when every bridge is
 /// in use. The handshake refuses a foreign origin with 403.
-Socket(c: &Front, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link, room: str, nick: ?str): http.Error!void {
+Socket(
+    c: &Front,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+    room: str,
+    nick: ?str,
+): http.Error!void {
     k := c.Claim(io) else {
         res.Status(503)
         try res.Body(b"too many web clients\n")
@@ -137,7 +137,12 @@ Socket(c: &Front, io: Io, req: &http.Request, res: mut http.Response, link: &htt
 
 /// The handshake, in one place: `websocket.Accept` with the front end's
 /// origin rule and subprotocols.
-Accept(c: &Front, io: Io, req: &http.Request, t: http.Taken): websocket.Error!websocket.Conn from c, t {
+Accept(
+    c: &Front,
+    io: Io,
+    req: &http.Request,
+    t: http.Taken,
+): websocket.Error!websocket.Conn from c, t {
     return try websocket.Accept(c.heap, io, req, t, Protocols[..], LocalOrigin)
 }
 
@@ -146,16 +151,12 @@ Accept(c: &Front, io: Io, req: &http.Request, t: http.Taken): websocket.Error!we
 /// session ended.
 Downstream(ws: &websocket.Conn, io: Io, b: &Bridge): bool {
     for {
-        p := b.down.Recv(io) else {
-            return false
-        }
+        p := b.down.Recv(io) else return false
         if p.done {
             return true
         }
         line := p.frame.Bytes()
-        ws.Send(io, websocket.Kind.Text, line[..line.Len() - 1]) else {
-            return false
-        }
+        ws.Send(io, websocket.Kind.Text, line[..line.Len() - 1]) else return false
     }
 }
 
@@ -163,9 +164,7 @@ Downstream(ws: &websocket.Conn, io: Io, b: &Bridge): bool {
 /// until the client closes or fails, and then tells the session.
 Upstream(ws: &websocket.Conn, h: &Heap, io: Io, b: &Bridge) {
     for {
-        var a := Arena.New(h) else {
-            break
-        }
+        var a := Arena.New(h) else break
         m := ws.Recv(&a, io) else {
             a.Free()
             break
@@ -175,9 +174,7 @@ Upstream(ws: &websocket.Conn, h: &Heap, io: Io, b: &Bridge) {
         }
         f := proto.Frame.Of(proto.Kind.Line, text.Trim())
         a.Free()
-        b.up.Send(io, Packet.Line(f)) else {
-            return
-        }
+        b.up.Send(io, Packet.Line(f)) else return
     }
     b.up.Send(io, Packet.End()) else {}
 }
@@ -186,7 +183,16 @@ Upstream(ws: &websocket.Conn, h: &Heap, io: Io, b: &Bridge) {
 /// room under `nick` (or `events-K`, K the bridge), and each line it is sent
 /// that is not a reply becomes one `data:` event, until `count` events (0
 /// for no limit), the client leaves, or the server shuts down.
-Events(c: &Front, a: &Arena, io: Io, res: mut http.Response, link: &http.Link, room: str, nick: ?str, count: int): http.Error!void {
+Events(
+    c: &Front,
+    a: &Arena,
+    io: Io,
+    res: mut http.Response,
+    link: &http.Link,
+    room: str,
+    nick: ?str,
+    count: int,
+): http.Error!void {
     k := c.Claim(io) else {
         res.Status(503)
         try res.Body(b"too many web clients\n")
@@ -264,7 +270,7 @@ Events(c: &Front, a: &Arena, io: Io, res: mut http.Response, link: &http.Link, r
 PumpH2(io: Io, res: mut http.Response, link: &http.Link, b: &Bridge, count: int): http.Error!bool {
     var sent := 0
     for count == 0 || sent < count {
-        p := b.down.Recv(io) else { return false }
+        p := b.down.Recv(io) else return false
         if p.done {
             return true
         }
@@ -292,9 +298,7 @@ Pump(conn: &net.Conn, io: Io, b: &Bridge, count: int): net.Error!bool {
     var sent := 0
     var ended := false
     for count == 0 || sent < count {
-        p := b.down.Recv(io) else {
-            break
-        }
+        p := b.down.Recv(io) else break
         if p.done {
             ended = true
             break

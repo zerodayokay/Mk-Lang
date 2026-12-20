@@ -862,8 +862,9 @@ func answerQueryWith(qx *queryIndex, q string, args []string, partial, suggestio
 	case "modules":
 		lines = qx.modules()
 	case "uses":
-		us, ls := qx.s.stdUses()
+		us, kits, ls := qx.s.packageUses()
 		a.Uses = &us
+		a.KitUses = kits
 		a.Answer = ls
 		return a
 	case "perimeter":

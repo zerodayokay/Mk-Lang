@@ -12,7 +12,7 @@ import std.url
 
 ReadEvents(h: &Heap, io: Io, client: &http.Client, addr: str, path: str, pipe: proc.PipeWriter) {
     defer pipe.Close()
-    var a := Arena.New(h) else { return }
+    var a := Arena.New(h) else return
     defer a.Free()
     var buf: [4096]u8 = [0; 4096]
     var w := pipe.Writer(io, mut buf[..])
@@ -22,7 +22,14 @@ ReadEvents(h: &Heap, io: Io, client: &http.Client, addr: str, path: str, pipe: p
     }
 }
 
-StreamEvents(a: &Arena, io: Io, client: &http.Client, addr: str, path: str, w: mut Writer): http.Error|url.Error!void {
+StreamEvents(
+    a: &Arena,
+    io: Io,
+    client: &http.Client,
+    addr: str,
+    path: str,
+    w: mut Writer,
+): http.Error|url.Error!void {
     u := try url.Parse(a, try a.Fmt("https://{addr}{path}", (addr, path)), none)
     var x := try OpenEvents(a, io, client, &u)
     onerr x.Abandon()
@@ -48,7 +55,12 @@ StreamEvents(a: &Arena, io: Io, client: &http.Client, addr: str, path: str, w: m
 }
 
 // The replay task can be scheduled before the server binds its socket.
-OpenEvents(a: &Arena, io: Io, client: &http.Client, u: &url.Url): http.Error!http.Exchange from a, client {
+OpenEvents(
+    a: &Arena,
+    io: Io,
+    client: &http.Client,
+    u: &url.Url,
+): http.Error!http.Exchange from a, client {
     headers: [0]http.Header = []
     req := http.ClientRequest(method: "GET", url: u, headers: headers[..], body: b"")
     scope attempt := io.Scope() {

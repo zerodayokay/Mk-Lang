@@ -125,6 +125,22 @@ PGO is off in every column, outside the labelled PGO table below. Mk would read 
 
 Each results directory `results/<date>/` holds `results.json` (the facts, every build command, every cell's raw times and summary) and `raw/<row>/<column>.<sweep>.json` (hyperfine's own export). Every table records the commit, the mk binary's SHA-256, the CPU, the OS, the power scheme, Defender's real-time state, the affinity, the toolchain versions, and the compilers and test binaries already running when it started. `RESULTS.md` is rendered from one date's `results.json`; a section that date did not measure (codegen, Linux, compile speed and its Linux run, the real-program compile table, the build-time table, http) is carried from the newest earlier date that has it, under that date's name and with a line saying it was carried, never merged into the date's rows.
 
+## Timing Mk library workloads
+
+The `resources` command compares whole Mk programs built by [stdprofile](../../tools/stdprofile/README.md#check-resources-without-a-clock). It has no cross-language columns or published performance bar. The existing application and standard-library tables keep their dependency and comparison rules. Use this command when the workload needs a Kit or a deterministic resource measurement alongside a time.
+
+Use the same workload sources for both [resource runs](../../tools/stdprofile/README.md#compare-saved-runs). Keep their release executables, `report.json` and `release.txt`. Run on a quiet machine with an idle SMT sibling. Build the runner first so a live `go run` process cannot appear among competing tools. The following example uses the two directories from the resource guide.
+
+```powershell
+go build -o "$work\bench.exe" ./tools/bench
+& "$work\bench.exe" resources -base "$work\before" -head "$work\after" -out "$work\change" -repeat 256 -pairs 15 collation matches
+& "$work\bench.exe" resources -base "$work\after" -head "$work\after" -out "$work\reuse" -repeat 512 -pairs 15 collation=keys append=reserved
+```
+
+Each positional argument names a workload. A pair with `=` compares two implementations of the same input. Only the two pairs above are defined. The command verifies release binary and output digests, flags, target CPU, workload source identity, item counts and checksums before timing. It rechecks every output line after each process exits. It takes the shared machine lock and pins one CPU (`-affinity 0x4` by default). On Linux set the same affinity from outside with `taskset`.
+
+Every observation includes start, input preparation, the requested number of repetitions, counters, formatting and exit. Each program gets three warmups. At least ten measured pairs run in alternating order. The estimate is the median of the paired head/base times. The 95% percentile interval uses the existing paired bootstrap. A result below one favors the head. Check the interval, relative standard deviations and machine facts in `timings.json` alongside `timings.md`. A competing process the runner detects invalidates the timing and gives a nonzero exit. The run never updates the published tables.
+
 ## Check budgets
 
 Mk sets two run-time budgets on the same-algorithm table: bounds checks at most 3 percent median, overflow checks at most 5 percent median. Their prices come from Mk against itself, never from another language:
@@ -219,6 +235,14 @@ Binary trees and `sortints` are `same` rows only, and `hashmap`, `wordfreq` (whi
 - **Concurrency rows.** `spawn`, `chan` and `http` are about concurrency, so they are not pinned to one CPU: `bench.json` `concurrency` gives the affinity mask every program of the row inherits (`tools/bench` sets its own affinity to it for that row's cells), the thread count (`GOMAXPROCS` and `MK_CARRIERS`, set in the program's environment) and each language's model, which `RESULTS.md` prints beside each cell ("tasks", "goroutines", "OS threads"). Only languages whose std has the facility have a cell: `spawn` has Mk tasks and goroutines (C, Rust and Zig have OS threads only, and 1 M of them cannot be created on Windows); `chan` has Mk, Go and Rust's `mpsc` over two OS threads, labelled threads.
 - **Inputs.** Text, logs, JSON and gzip files come from `tools/bench gen` kinds `words`, `log`, `json` and `gzip` (`tools/bench/gen.go`), the rest from splitmix64 inside the programs. The `app` table's kinds (`tree`, `jsonl`, `mixed`, `zlib`) are in "Applications".
 
+For workloads with more than one input shape, [mapentry](idiomatic/mapentry) changes the hit rate while interning event IDs, [csvread](idiomatic/csvread) limits the bytes returned per read and [topk](idiomatic/topk) changes the requested prefix of a price table. Each quick input retains the distribution and reduces the number of repetitions. To check their outputs without publishing results, run the following from the repository root.
+
+```sh
+go run ./tools/bench verify mapentry-hot mapentry-mixed mapentry-distinct
+go run ./tools/bench verify csvread-tiny csvread-short csvread-large
+go run ./tools/bench verify topk-tiny topk-book topk-deep topk-wide
+```
+
 - **The http row** is a server, so it has its own spec (`idiomatic/http/http.json`) and measurement, `tools/bench http [-full] [-publish]`: Mk `std.http.Serve` (tasks, `MK_CARRIERS=8`), Go `net/http` and Zig `std.http.Server` under tools/bench's load generator, 1,000 keep-alive connections, 5 s warm-up and 30 s measured, the server on CPUs 0 to 7 and the generator on 8 to 15, req/s, p50 and p99, every response checked; C and Rust "no std HTTP" (its README). Results go to `results/<date>/http/` and their own section of RESULTS.md.
 
 Rows: `wordfreq`, `hashmap`, `sort`, `sortstable`, `sortstr`, [`topk`](idiomatic/topk/README.md), `closuresort`, `fmt`, `json`, `regex`, `gzip`, `spawn`, `chan`, and `http`; and the std rows `search`, `listpush`, `mapiter`, `strops-find`, `strops-split`, `strops-replace` (its Mk cell on `str.Replace`), `bufwrite`, `alloc-small`, `arena-reset`, `casemap`, `mutex`, `timers` and `json-small`. The idiomatic rows under `tests/bench-lanes/` (hashes, maps and collections) use the same table name and are read the same way.
@@ -254,7 +278,8 @@ app/<row>/
 
 - **The task is the contract.** The row's README states the command line, the input files (from `tools/bench gen`, byte-identical for every language), every step of the work and the output. Same work is judged by identical input and the checksum, never by matching code shape. The counting builds do not apply, and an app row has no `counts`.
 - **Every cell has a kind**, from `kinds` in bench.json, printed beside the cell:
-  - `std`: the language's standard library only. Mk's cell is always `std`, so its package, and each variant's, has no `c_sources`, `c_imports`, `asm_sources` or `links`, and no `deps`: a dependency's own `c_sources`, unsafe modules and vector code apply to it and link into the program (doc/reference.md), out of reach of the checks below. A Rust crate whose `Cargo.lock` holds any package but itself is not `std`, and neither is a C cell given a `vendor` library: tools/bench refuses either labelled `std`.
+  - `std` uses only the language's standard library. Every cross-language comparison requires this kind for Mk. The Mk package and its variants must leave `c_sources`, `c_imports`, `asm_sources`, `links` and `deps` empty. A dependency could link additional code outside the measured package. A Rust crate with another package in `Cargo.lock` and a C program with a vendored library also fail the `std` check.
+  - `kit` compares Mk compilers on a single Dogfood with one first-party Kit. The row declares `package.kit` and the application names that Kit directly, optionally under an alias. Both manifests must be literal. The Kit declares only its name and Mk version. The runner refuses variants, vendors and additional languages. It builds against the checkout's `kits/` directory and includes the named Kit in source checks, cache invalidation and revision reporting. This row has no cross-language ratio.
   - `eco`: named libraries pinned to an exact version, listed in `libs`, each with its name, its version, the language it is written in, and what is inside it that the program's own source may not use (unsafe code, SIMD, C, assembly), or `none`. For example Rust `flate2 1.1.1` (Rust; inside: `miniz_oxide`, pure Rust), C `zlib 1.3.1`.
   - `hand`: the program writes a facility itself, and `hand` says what and its line count ("a CSV splitter, 40 lines").
   - A structure that the row's README makes part of the task, which every cell must therefore build, is not a facility and is counted as `hand` in no cell: `app/orderbook`'s slot pool with generations and its bitset of live arrival numbers.

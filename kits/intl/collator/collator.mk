@@ -58,6 +58,29 @@ export CollatorOptions.Default(): CollatorOptions {
 export plain view struct Collator {
     prov: &blob.Provider
     settings: Settings
+    starts: [2]u64
+}
+
+// The contraction table is sorted by scalar sequence. Only its initial
+// rows can begin with ASCII. Build a two-word filter from the selected
+// provider once, so ordinary text skips searches for impossible pairs.
+ContractionStarts(p: &blob.Provider): [2]u64 {
+    var bits: [2]u64 = Zero()
+    if p.uca.Len() < 20 { return bits }
+    off := blob.SubOff(p.uca, 1)
+    count := blob.TableCount(p.uca, off, 20)
+    for i in 0..count {
+        first := int(blob.U32(p.uca, off + 4 + 20 * i))
+        if first >= 128 { break }
+        bits[first / 64] |= u64(1) << (first % 64)
+    }
+    return bits
+}
+
+Collator.MayContract(&self, cp: u32): bool {
+    if cp >= 128 { return true }
+    i := int(cp)
+    return self.starts[i / 64] & (u64(1) << (i % 64)) != 0
 }
 
 // Searches UCA subtable 3 (tailorings) for `key`, returning (flags, rule_off, rule_cnt).
@@ -94,7 +117,10 @@ FindTailoring(p: &blob.Provider, key: []u8): ?(flags: u8, rule_off: int, rule_cn
     return none
 }
 
-/// Constructs a `Collator` for resolved locale `res` and `opts`.
+/// Constructs a `Collator` for resolved locale `res` and `opts`. The
+/// returned value borrows p. In addition to locale resolution, this
+/// reads the leading ASCII rows of p's sorted contraction table once.
+/// The two-word filter lives in the collator.
 export Collator.New(
     a: &Arena,
     p: &blob.Provider,
@@ -171,6 +197,7 @@ export Collator.New(
     }
     return Collator(
         prov: p,
+        starts: ContractionStarts(p),
         settings: Settings(
             version: p.version_hash,
             minimal: p.is_minimal,
@@ -261,75 +288,85 @@ LookupTailorRule(p: &blob.Provider, rule_off: int, rule_cnt: int, cp0: u32, cp1:
     return none
 }
 
-// Binary-searches DUCET contractions for `(cp0, cp1, cp2)`.
-LookupContract(
-    p: &blob.Provider,
-    cp0: u32,
-    cp1: u32,
-    cp2: u32,
-): ?(ce_off: int, ce_cnt: int, flags: u8) {
-    if p.uca.Len() < 20 {
-        return none
-    }
+// Width is the number of input scalars in the table entry. A zero
+// third slot marks a pair even when the next input scalar is U+0000.
+struct Mapping {
+    ce_off: int
+    ce_cnt: int
+    flags: u8
+    width: int
+}
+
+Mapping.At(uca: []u8, off: int, width: int): Mapping {
+    return Mapping(
+        ce_off: int(blob.U32(uca, off)),
+        ce_cnt: int(blob.U8(uca, off + 4)),
+        flags: blob.U8(uca, off + 5),
+        width,
+    )
+}
+
+LookupContract(p: &blob.Provider, cp0: u32, cp1: u32, cp2: u32): ?Mapping {
+    if p.uca.Len() < 20 { return none }
     coff := blob.SubOff(p.uca, 1)
     cnt := blob.TableCount(p.uca, coff, 20)
-    if cnt == 0 {
-        return none
-    }
+    if cnt == 0 { return none }
     base := coff + 4
-    var lo := 0
-    var hi := cnt
-    for lo < hi {
-        mid := lo + (hi - lo) / 2
-        eoff := base + mid * 20
-        a0 := blob.U32(p.uca, eoff)
-        a1 := blob.U32(p.uca, eoff + 4)
-        a2 := blob.U32(p.uca, eoff + 8)
-        if a0 == cp0 && a1 == cp1 && a2 == cp2 {
-            return some((
-                ce_off: int(blob.U32(p.uca, eoff + 12)),
-                ce_cnt: int(blob.U8(p.uca, eoff + 16)),
-                flags: blob.U8(p.uca, eoff + 17),
-            ))
+    // No two-scalar rule can match if the first search never saw
+    // this prefix. On a shared prefix try the short key as well. A
+    // search for a third scalar may have jumped over that shorter row.
+    for suffix in [cp2, Cast[u32](0)] {
+        var prefix := false
+        var lo := 0
+        var hi := cnt
+        for lo < hi {
+            mid := lo + (hi - lo) / 2
+            eoff := base + mid * 20
+            a0 := blob.U32(p.uca, eoff)
+            if a0 != cp0 {
+                if a0 < cp0 { lo = mid + 1 } else { hi = mid }
+                continue
+            }
+            a1 := blob.U32(p.uca, eoff + 4)
+            if a1 != cp1 {
+                if a1 < cp1 { lo = mid + 1 } else { hi = mid }
+                continue
+            }
+            prefix = true
+            a2 := blob.U32(p.uca, eoff + 8)
+            if a2 == suffix {
+                width := if a2 == 0 { 2 } else { 3 }
+                return some(Mapping.At(p.uca, eoff + 12, width))
+            }
+            if a2 < suffix { lo = mid + 1 } else { hi = mid }
         }
-        if a0 < cp0 || (a0 == cp0 && (a1 < cp1 || (a1 == cp1 && a2 < cp2))) {
-            lo = mid + 1
-        } else {
-            hi = mid
-        }
+        if !prefix || suffix == 0 { break }
     }
     return none
 }
 
-// Binary-searches DUCET singles for `cp`.
-LookupSingle(p: &blob.Provider, cp: u32): ?(ce_off: int, ce_cnt: int, flags: u8) {
-    if p.uca.Len() < 20 {
-        return none
-    }
+// The start of each bundled singles table is dense. Verify the key
+// before using its code point as an index. Sparse, filtered and custom
+// providers use the ordinary binary search whenever that check fails.
+LookupSingle(p: &blob.Provider, cp: u32): ?Mapping {
+    if p.uca.Len() < 20 { return none }
     soff := blob.SubOff(p.uca, 0)
     cnt := blob.TableCount(p.uca, soff, 12)
-    if cnt == 0 {
-        return none
-    }
     base := soff + 4
+    if int(cp) < cnt {
+        entry := base + int(cp) * 12
+        if blob.U32(p.uca, entry) == cp {
+            return some(Mapping.At(p.uca, entry + 4, 1))
+        }
+    }
     var lo := 0
     var hi := cnt
     for lo < hi {
         mid := lo + (hi - lo) / 2
         eoff := base + mid * 12
         a0 := blob.U32(p.uca, eoff)
-        if a0 == cp {
-            return some((
-                ce_off: int(blob.U32(p.uca, eoff + 4)),
-                ce_cnt: int(blob.U8(p.uca, eoff + 8)),
-                flags: blob.U8(p.uca, eoff + 9),
-            ))
-        }
-        if a0 < cp {
-            lo = mid + 1
-        } else {
-            hi = mid
-        }
+        if a0 == cp { return some(Mapping.At(p.uca, eoff + 4, 1)) }
+        if a0 < cp { lo = mid + 1 } else { hi = mid }
     }
     return none
 }
@@ -398,7 +435,8 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
 
         // 2. Active CLDR locale tailoring overrides (2-cp then 1-cp).
         if self.settings.tailor_cnt > 0 {
-            if i + 1 < n {
+            // Zero in the second slot denotes a one-scalar rule.
+            if i + 1 < n && cps[i + 1] != 0 {
                 if ce := LookupTailorRule(
                     self.prov,
                     self.settings.tailor_off,
@@ -424,49 +462,17 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
             }
         }
 
-        // 3. DUCET contractions (3-cp then 2-cp).
-        var matched_con := false
-        if i + 2 < n {
-            if c3 := LookupContract(self.prov, cp0, cps[i + 1], cps[i + 2]) {
-                if !(self.settings.ignore_punctuation && (c3.flags & 1) != 0) {
-                    for k in 0..c3.ce_cnt {
-                        coff := ces_base + (c3.ce_off + k) * 6
-                        try out.Push(ColElem(
-                            p: blob.U16(self.prov.uca, coff),
-                            s: blob.U16(self.prov.uca, coff + 2),
-                            t: blob.U16(self.prov.uca, coff + 4),
-                        ))
-                    }
-                }
-                i += 3
-                matched_con = true
-            }
+        // 3. Prefer a DUCET triple to a pair, then a single.
+        var hit: ?Mapping = none
+        if i + 1 < n && self.MayContract(cp0) {
+            last := if i + 2 < n { cps[i + 2] } else { Cast[u32](0) }
+            hit = LookupContract(self.prov, cp0, cps[i + 1], last)
         }
-        if matched_con {
-            continue
-        }
-        if i + 1 < n {
-            if c2 := LookupContract(self.prov, cp0, cps[i + 1], 0) {
-                if !(self.settings.ignore_punctuation && (c2.flags & 1) != 0) {
-                    for k in 0..c2.ce_cnt {
-                        coff := ces_base + (c2.ce_off + k) * 6
-                        try out.Push(ColElem(
-                            p: blob.U16(self.prov.uca, coff),
-                            s: blob.U16(self.prov.uca, coff + 2),
-                            t: blob.U16(self.prov.uca, coff + 4),
-                        ))
-                    }
-                }
-                i += 2
-                continue
-            }
-        }
-
-        // 4. DUCET single codepoint.
-        if sg := LookupSingle(self.prov, cp0) {
-            if !(self.settings.ignore_punctuation && (sg.flags & 1) != 0) {
-                for k in 0..sg.ce_cnt {
-                    coff := ces_base + (sg.ce_off + k) * 6
+        if hit.IsNone() { hit = LookupSingle(self.prov, cp0) }
+        if entry := hit {
+            if !(self.settings.ignore_punctuation && (entry.flags & 1) != 0) {
+                for k in 0..entry.ce_cnt {
+                    coff := ces_base + (entry.ce_off + k) * 6
                     try out.Push(ColElem(
                         p: blob.U16(self.prov.uca, coff),
                         s: blob.U16(self.prov.uca, coff + 2),
@@ -474,11 +480,11 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
                     ))
                 }
             }
-            i += 1
+            i += entry.width
             continue
         }
 
-        // 5. UCA implicit weights (CJK Unified/Ext, unassigned).
+        // 4. UCA implicit weights (CJK Unified/Ext, unassigned).
         try PushImplicitCEs(mut out, cp0)
         i += 1
     }

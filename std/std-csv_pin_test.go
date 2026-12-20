@@ -134,12 +134,14 @@ func csvPinLines(name string, size int, got []string) []string {
 }
 
 // TestSTDCSV_RecordsPinned holds csv.Records' outcomes to
-// std/csv/testdata/records.pinned, which a reader without the written-out
-// per-field work of Bare (the index entry, Stop's mask test, Close) printed.
+// std/csv/testdata/records.pinned. Its original reference predates the
+// field limit check in 7b78ccc04. That change only replaced Quote with
+// TooLarge when the field had already exceeded its limit. The explicit
+// cases below guard that priority even when regenerating the digests.
 // The oracle tests (std-csv_diff_test.go) accept a Quote or a TooLarge where
 // a limit is tight, and a small buffer's outcome up to any TooLarge; this
 // test holds every outcome, the lines and columns of its errors included, to
-// exactly what that reader printed. Its inputs aim at those steps: fields of
+// the reference. Its inputs exercise Bare, Stop and Close with fields of
 // 0 to 130 bytes ending at every offset of the 64-byte stop mask, records of
 // exactly the index's slots and one more at each buffer size, fields longer
 // than each buffer, a byte that is not UTF-8 (or a lead that is cut) at
@@ -173,6 +175,17 @@ func TestSTDCSV_RecordsPinned(t *testing.T) {
 				flags = []string{"--release"}
 			}
 			exe := csvBuild(t, csvDriver, flags...)
+			// The quote starts a syntax error at the limit. Beyond it,
+			// or when a doubled quote adds a fourth byte, the limit wins.
+			edge := []string{"abc\"", "abcd\"", "\"abc\"\"", "abc\r\n"}
+			expected := []string{"Q 1 4\n", "L 1\n", "L 1\n", "R 1 1\n3:abc\nEND\n"}
+			for _, size := range csvPinSizes {
+				for i, got := range csvRun(t, exe, edge, size, csvOpts{',', '"', 3, 5}) {
+					if got != expected[i] {
+						t.Fatalf("buffer %d, input %q: got %q, want %q", size, edge[i], got, expected[i])
+					}
+				}
+			}
 			var lines []string
 			for _, po := range csvPinOpts {
 				for _, size := range csvPinSizes {

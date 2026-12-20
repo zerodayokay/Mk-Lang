@@ -23,9 +23,7 @@ export ReadLine(r: mut Reader, buf: mut []u8): ReadError!?str from buf {
     if end > 0 && buf[end - 1] == b'\r' {
         end -= 1
     }
-    s := str.From(buf[..end]) else {
-        return some("(not UTF-8)")
-    }
+    s := str.From(buf[..end]) else return some("(not UTF-8)")
     return some(s)
 }
 
@@ -58,12 +56,8 @@ Unhex(hex: str, buf: mut []u8): ?int {
         return none
     }
     for i in 0..n {
-        hi := HexDigit(hex.Byte(2 * i)) else {
-            return none
-        }
-        lo := HexDigit(hex.Byte(2 * i + 1)) else {
-            return none
-        }
+        hi := HexDigit(hex.Byte(2 * i)) else return none
+        lo := HexDigit(hex.Byte(2 * i + 1)) else return none
         buf[i] = hi << 4 | lo
     }
     return some(n)

@@ -155,6 +155,13 @@ length and value, ignoring leading zeros. Keep the input indices as
 tie-breakers for equivalent spellings. Rebuild keys when changing data
 or configuration. There is no persistent key format.
 
+A collator keeps two words marking ASCII characters that can start a
+contraction. Construction reads the leading ASCII rows in the selected
+provider's sorted contraction table. A single character in the dense
+prefix uses a checked index. Other characters use binary search. A pair
+can still match when a longer sequence with the same prefix fails. An
+actual U+0000 following a shorter match gets its own weight lookup.
+
 ## Decimal input and rounding
 
 Use `number.DecVal.ParseExact` for finite decimal text that must survive

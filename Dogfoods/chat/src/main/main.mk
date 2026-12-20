@@ -142,31 +142,27 @@ Bounded(sys: &System, v: ?int, d: int, lo: int, hi: int, flag: str): WriteError!
 
 /// The settings from the options, or `none` after reporting a bad one.
 Settings(sys: &System, o: &Options): WriteError!?hub.Config {
-    max := try Bounded(sys, o.max_clients, 64, 1, hub.MaxClients, "max-clients") else {
-        return none
-    }
-    queue := try Bounded(sys, o.queue, 64, 1, 4096, "queue") else {
-        return none
-    }
-    burst := try Bounded(sys, o.burst, 20, 0, 1_000_000, "burst") else {
-        return none
-    }
-    refill := try Bounded(sys, o.refill_ms, 1000, 1, 3_600_000, "refill-ms") else {
-        return none
-    }
-    memory := try Bounded(sys, o.client_memory, 4096, 64, 1 << 20, "client-memory") else {
-        return none
-    }
-    bots := try Bounded(sys, o.bots, 2, 0, 2, "bots") else {
-        return none
-    }
-    idle := try Bounded(sys, o.idle_ms, 0, 0, 3_600_000, "idle-ms") else {
-        return none
-    }
+    max := try Bounded(sys, o.max_clients, 64, 1, hub.MaxClients, "max-clients") else return none
+    queue := try Bounded(sys, o.queue, 64, 1, 4096, "queue") else return none
+    burst := try Bounded(sys, o.burst, 20, 0, 1_000_000, "burst") else return none
+    refill := try Bounded(sys, o.refill_ms, 1000, 1, 3_600_000, "refill-ms") else return none
+    memory := try Bounded(sys, o.client_memory, 4096, 64, 1 << 20, "client-memory") else return none
+    bots := try Bounded(sys, o.bots, 2, 0, 2, "bots") else return none
+    idle := try Bounded(sys, o.idle_ms, 0, 0, 3_600_000, "idle-ms") else return none
     token := o.token else { "" }
     if token.Len() > 0 && !proto.ValidNick(token) {
         try sys.PrintErr("chat: --token must be 1 to 24 letters, digits, - or _\n")
         return none
     }
-    return some(hub.Config(max_clients: max, queue: queue, burst: burst, refill_ms: refill, client_memory: memory, token: proto.Name.Of(token), bots: bots, idle_ms: idle, record: o.record))
+    return some(hub.Config(
+        max_clients: max,
+        queue,
+        burst,
+        refill_ms: refill,
+        client_memory: memory,
+        token: proto.Name.Of(token),
+        bots,
+        idle_ms: idle,
+        record: o.record,
+    ))
 }

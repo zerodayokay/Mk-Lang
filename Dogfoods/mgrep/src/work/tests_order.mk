@@ -237,12 +237,13 @@ test "ordered output releases every refused window allocation and retries" (sys:
     tune := Tuning(threads: 2, max_open: 1, ..zero)
     cfg := search.Config(..zero)
     c := mem.Counting.New(sys.heap.Alloc())
-    probe := mem.Failing.New(c.Alloc(), -1)
-    want := try Capture(a, probe.Alloc(), sys.heap, io, files[..], &m, &cfg, &tune)
+    want := try Capture(a, c.Alloc(), sys.heap, io, files[..], &m, &cfg, &tune)
     Assert(want.totals.matched_files == files.Len() && want.body.Len() == 74)
-    Assert(c.Live() == 0 && c.Bytes() == 0 && probe.Requests() > 1)
+    totals := c.Totals()
+    requests := totals.alloc_requests + totals.grow_requests
+    Assert(c.Live() == 0 && c.Bytes() == 0 && requests > 1)
     peak := c.Peak()
-    for at in 0..probe.Requests() {
+    for at in 0..requests {
         for persistent in [false, true] {
             f := if persistent { mem.Failing.NewFrom(
                 c.Alloc(),
@@ -265,7 +266,7 @@ test "ordered output releases every refused window allocation and retries" (sys:
     }
     try sys.Print(
         "window requests {n}, peak {peak}, live {live}\n",
-        (n: probe.Requests(), peak, live: c.Live()),
+        (n: requests, peak, live: c.Live()),
     )
 }
 

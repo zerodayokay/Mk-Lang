@@ -82,6 +82,11 @@ func stamp(r *row, c column, cmd buildCmd) (string, error) {
 	if err := walk(filepath.Join(r.Dir, r.Sources[c.Lang]), isMkLang(c.Lang)); err != nil {
 		return "", err
 	}
+	if isMkLang(c.Lang) && r.Package != nil && r.Package.kitDir != "" {
+		if err := walk(r.Package.kitDir, true); err != nil {
+			return "", fmt.Errorf("Kit %s: %w", r.Package.Kit, err)
+		}
+	}
 	files = append(files, vendorFiles(r, c.Lang)...)
 	files = append(files, cmd.Inputs...)
 	if c.Lang == "rust" && r.Crates != "" && cargoDir(r) != "" {

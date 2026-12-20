@@ -136,6 +136,11 @@ func appRowViolationsLabelled(r *row, unsafeModules []string) []string {
 	for _, lang := range slices.Sorted(maps.Keys(r.Sources)) {
 		src := filepath.Join(r.Dir, r.Sources[lang])
 		files, err := appProgramFiles(src, lang)
+		if err == nil && isMkLang(lang) && r.Package != nil && r.Package.kitDir != "" {
+			var extra []string
+			extra, err = appProgramFiles(r.Package.kitDir, lang)
+			files = append(files, extra...)
+		}
 		if err != nil {
 			out = append(out, fmt.Sprintf("%s: %v", lang, err))
 			continue

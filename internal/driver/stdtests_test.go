@@ -78,24 +78,42 @@ func TestStdRuntimeTests(t *testing.T) {
 // Native runs stay exact; std/rt_term_test.go reads the shell's 128+n.
 func judgeStdTest(t *testing.T, tc TestCase, viaRunner bool) {
 	t.Helper()
-	if tc.Status == 0 {
+	if tc.MatchesExit(0) {
 		// A block that prints "skip: <reason>" first and ends with status 0
 		// skips by design on this target (as internal/stdtest's stdSkipped).
 		first, _, _ := strings.Cut(strings.TrimLeft(tc.Output, "\r\n"), "\n")
-		if reason, ok := strings.CutPrefix(strings.TrimRight(first, "\r"), "skip: "); ok {
+		if reason, ok := strings.CutPrefix(strings.TrimRight(first, "\r"), "skip: "); ok && strings.TrimSpace(reason) != "" {
 			t.Logf("%s %q: skipped: %s", tc.Module, tc.Name, reason)
 			return
 		}
 	}
-	code, text := 0, ""
-	if m := stdExpect.FindStringSubmatch(tc.Name); m != nil {
-		code, _ = strconv.Atoi(m[1])
-		text = m[2]
+	m := stdExpect.FindStringSubmatch(tc.Name)
+	if m == nil {
+		if tc.Result != "pass" {
+			t.Errorf("%s %q: %s, status %d, want pass: %s\n%s", tc.Module, tc.Name, tc.Result, tc.Status, tc.Detail, tc.Output)
+		}
+		return
 	}
+	code, err := strconv.Atoi(m[1])
 	if viaRunner && code > 128 && code < 128+65 && tc.Status == code-128 {
 		code = tc.Status
 	}
-	if tc.Status != code || !strings.Contains(tc.Output, text) {
-		t.Errorf("%s %q: %s, status %d, want %d with %q in the output\n%s", tc.Module, tc.Name, tc.Result, tc.Status, code, text, tc.Output)
+	if err != nil || !tc.MatchesExit(code) || !strings.Contains(tc.Output, m[2]) {
+		t.Errorf("%s %q: %s, status %d, want %s with %q in the output: %s\n%s", tc.Module, tc.Name, tc.Result, tc.Status, m[1], m[2], tc.Detail, tc.Output)
+	}
+}
+
+func TestStdRuntimeExitTags(t *testing.T) {
+	for _, tc := range []TestCase{
+		{Name: "expected panic", Result: "pass", Status: 101},
+		{Name: "explicit exit [exit 7: end]", Result: "fail", Status: 7, Output: "end"},
+		{Name: "signal [exit 143: ]", Result: "fail", Status: 143},
+	} {
+		judgeStdTest(t, tc, false)
+	}
+	tc := TestCase{Name: "signal [exit 143: ]", Result: "fail", Status: 15}
+	judgeStdTest(t, tc, true)
+	if tc.MatchesExit(143) {
+		t.Error("a native status 15 matched 143")
 	}
 }

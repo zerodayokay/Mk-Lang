@@ -61,7 +61,13 @@ export struct Hub {
 /// A hub for `cfg`, with `motd` as the first message of the day, reporting
 /// to `sink`. Fails with `OutOfMemory` when the slots cannot be made.
 /// O(max_clients); allocates every slot's queues.
-export Hub.New(h: &Heap, io: Io, cfg: Config, motd: str, sink: log.Sink): OutOfMemory!Hub from h, sink {
+export Hub.New(
+    h: &Heap,
+    io: Io,
+    cfg: Config,
+    motd: str,
+    sink: log.Sink,
+): OutOfMemory!Hub from h, sink {
     a := h.Alloc()
     var slots := HeapList[Slot].New(a)
     onerr slots.FreeEach(a, fn(s: Slot) {
@@ -82,10 +88,10 @@ export Hub.New(h: &Heap, io: Io, cfg: Config, motd: str, sink: log.Sink): OutOfM
     }
     m := try sync.Shared[proto.Frame].New(h, proto.Frame.Of(proto.Kind.Line, motd))
     return Hub(
-        cfg: cfg,
+        cfg,
         heap: h,
-        slots: slots,
-        free: free,
+        slots,
+        free,
         admit: sync.Semaphore.New(cfg.max_clients),
         rooms: sync.Once[sync.RwLock[Rooms]].New(),
         motd: Mutex.New(m),

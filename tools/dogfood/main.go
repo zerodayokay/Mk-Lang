@@ -103,7 +103,7 @@ type harness struct {
 	known     *knownList
 	knownPath string
 	// partial names a run that does not stand for the whole folder (-only,
-	// or a cover that leaves out its default target): its report and coverage
+	// or a cover that leaves out a hosted target): its report and coverage
 	// file go under <work>/dogfood/only, named by it.
 	partial string
 	out     io.Writer
@@ -189,7 +189,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&h.work, "work", machinelock.WorkRoot(), "directory for mk, the builds, the case directories and the reports: $"+machinelock.WorkEnv+", else mk-work in the user's cache directory, as tools/gate's")
 	fs.StringVar(&h.mk, "mk", "", "the mk executable (default: built from ./cmd/mk into <work>/dogfood)")
 	fs.StringVar(&h.jsonOut, "json", "", "report file (default <work>/dogfood-last.json, cover: <work>/dogfood-cover.json)")
-	target := fs.String("target", "", "comma-separated targets (run default: "+strings.Join(allTargets, ",")+"; cover default: "+strings.Join(coverTargets(), ",")+", without which it writes under <work>/dogfood/only; a function line must run on every hosted target given)")
+	target := fs.String("target", "", "comma-separated targets (run default: "+strings.Join(allTargets, ",")+"; cover default: "+strings.Join(coverTargets(), ",")+", partial covers write under <work>/dogfood/only; a function line must run on every hosted target given)")
 	modes := fs.String("modes", "", "comma-separated modes: llvm-dev, native-dev (mk build --backend=native, hosted targets only) and llvm-release (run only; default all three; cover builds llvm-release)")
 	profile := fs.String("profile", "", "comma-separated profiles, the LLVM modes' spelling: dev is -modes llvm-dev, release -modes llvm-release (run only)")
 	fs.StringVar(&h.knownPath, "known", "", "the known cross-mode mismatches (run only; default tools/dogfood/"+knownFile+" when -dir is the repository's Dogfoods, else none)")
@@ -241,16 +241,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return h.runCommand("run", dogs)
 	default:
-		cov := *coverage
-		switch {
-		case cov != "":
-		case h.partial != "":
-			// Dogfoods/COVERAGE.md is the whole folder's on both hosted
-			// targets; an -only cover, or one on fewer targets,
-			// writes beside its report.
-			cov = filepath.Join(h.work, "dogfood", "only", h.partial+"-COVERAGE.md")
-		default:
-			cov = filepath.Join(h.dir, "COVERAGE.md")
+		cov, err := h.coveragePath(*coverage)
+		if err != nil {
+			fmt.Fprintln(stderr, "dogfood cover:", err)
+			return 2
 		}
 		ex := *exempt
 		if ex == "" {
@@ -270,13 +264,13 @@ func usage(w io.Writer) {
 
 // partialName names a run that does not stand for the whole folder, or
 // is "" for one that does: the -only names, and for a cover without one
-// of its default targets, the targets it ran on.
+// of the two hosted targets, the targets it ran on.
 func partialName(cmd string, only, targets []string) string {
 	p := strings.Join(only, ",")
 	if cmd != "cover" {
 		return p
 	}
-	for _, t := range coverTargets() {
+	for _, t := range []string{targetWindows, targetLinux} {
 		if !contains(targets, t) {
 			if p != "" {
 				p += "-"
@@ -608,7 +602,7 @@ func (h *harness) finish() int {
 			}
 		}
 	}
-	if c := h.rep.Coverage; c != nil && (c.Gaps > 0 || len(c.ExemptErrors) > 0 || len(c.RefErrors) > 0) {
+	if c := h.rep.Coverage; c != nil && (c.Gaps > 0 || c.Incomplete != "" || len(c.ExemptErrors) > 0 || len(c.RefErrors) > 0) {
 		h.rep.OK = false
 	}
 	if err := h.writeJSON(h.jsonOut, h.rep); err != nil {

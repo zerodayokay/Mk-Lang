@@ -35,9 +35,7 @@ export type ParseError = Unknown | Usage | BadName
 
 /// The first word of `s` and the rest with its leading spaces removed.
 Cut(s: str): (head: str, rest: str) from s {
-    i := s.Find(" ") else {
-        return (head: s, rest: "")
-    }
+    i := s.Find(" ") else return (head: s, rest: "")
     var j := i
     for j < s.Len() && s.Byte(j) == b' ' {
         j += 1
@@ -73,7 +71,7 @@ export Parse(line: str): ParseError!Command from line {
             if text.Len() == 0 {
                 fail Usage(code: 412)
             }
-            return Command.Say(room: try RoomArg(room), text: text)
+            return Command.Say(room: try RoomArg(room), text)
         }
         "WHO" {
             return Command.Who(room: try RoomArg(rest))
@@ -83,13 +81,11 @@ export Parse(line: str): ParseError!Command from line {
         }
         "TOPIC" {
             (head: room, rest: text) := Cut(rest)
-            return Command.Topic(room: try RoomArg(room), text: text)
+            return Command.Topic(room: try RoomArg(room), text)
         }
         "HISTORY" {
             (head: room, rest: count) := Cut(rest)
-            n := count.ParseInt() else {
-                fail Usage(code: 461)
-            }
+            n := count.ParseInt() else fail Usage(code: 461)
             if n < 1 || n > 100 {
                 fail Usage(code: 461)
             }

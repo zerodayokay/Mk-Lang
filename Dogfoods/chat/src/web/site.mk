@@ -40,7 +40,7 @@ export Front.New(h: &Heap, hb: &hub.Hub, n: int): OutOfMemory!Front from h, hb {
         }
     }
     arrivals := try Chan[Arrival].New(a, n)
-    return Front(heap: h, hb: hb, bridges: bridges, arrivals: arrivals)
+    return Front(heap: h, hb, bridges, arrivals)
 }
 
 /// Frees the bridges, after every web client and session has ended.
@@ -86,16 +86,14 @@ RouteOf(a: &Arena, path: str): OutOfMemory!Route from a {
         return Route.Missing
     }
     rest := path["/rooms/".Len()..]
-    slash := rest.Find("/") else {
-        return Route.Missing
-    }
+    slash := rest.Find("/") else return Route.Missing
     room := try a.Fmt("#{name}", (name: rest[..slash]))
     if !proto.ValidRoom(room) {
         return Route.Missing
     }
     return match rest[slash + 1..] {
-        "ws" { Route.Socket(room: room) }
-        "events" { Route.Events(room: room) }
+        "ws" { Route.Socket(room) }
+        "events" { Route.Events(room) }
         _ { Route.Missing }
     }
 }
@@ -114,7 +112,14 @@ Param(a: &Arena, query: str, name: str): OutOfMemory!?str from a {
 /// Serves one request of the web front end: the room list, a WebSocket
 /// session or a room's event stream. Fails only when the response cannot be
 /// built or sent.
-export Handle(c: &Front, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link): http.Error!void {
+export Handle(
+    c: &Front,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+): http.Error!void {
     if req.method != "GET" {
         res.Status(405)
         try res.Header("Allow", "GET")
@@ -156,12 +161,8 @@ export Handle(c: &Front, a: &Arena, io: Io, req: &http.Request, res: mut http.Re
 
 /// Answers the room list: a line per room, `#name members=N topic=T`.
 Rooms(c: &Front, a: &Arena, io: Io, res: mut http.Response): http.Error!void {
-    table := c.hb.Table(io) else {
-        fail Canceled
-    }
-    g := table.LockRead(io) else {
-        fail Canceled
-    }
+    table := c.hb.Table(io) else fail Canceled
+    g := table.LockRead(io) else fail Canceled
     defer g.Unlock()
     rooms := g.Ref()
     try res.Header("Content-Type", "text/plain; charset=utf-8")

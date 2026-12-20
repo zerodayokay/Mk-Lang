@@ -8,12 +8,6 @@
 
 const Package = pkg.Package(
     name: "pack",
-    bins: [pkg.Bin(name: "pack", root: "src/main", link_script: "", cpu: "", subsystem: "console")],
+    bins: [pkg.Bin(name: "pack", root: "src/main", subsystem: "console")],
     deps: [pkg.Dep(name: "archives", kit: "archive")],
-    c_sources: [],
-    c_imports: [],
-    asm_sources: [],
-    targets: [],
-    unsafe_modules: [],
-    links: [],
 )

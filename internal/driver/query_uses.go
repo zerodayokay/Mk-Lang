@@ -1,10 +1,10 @@
 // Why: two answers need the package's source-level use sites rather than
-// its MIR: `mk query uses` (every std item the package references, read by
+// its MIR: `mk query uses` (std and Kit items the package references, read by
 // tools/dogfood cover) and `mk query callers F` for a std F, since lowering
 // expands some calls (Print's among them) into a runner or into
 // straight-line calls the call graph hides.
 //
-// What: UseEntry, Session.pkgUseSites and stdUses, useCallers, stdAliasFolds,
+// What: UseEntry, KitUseEntry, pkgUseSites, packageUses, useCallers, stdAliasFolds,
 // primMethods and holeFormats (the Format impls a print hole reaches).
 //
 // How: reads resolve's side tables for every name resolve binds (types in
@@ -26,7 +26,7 @@ import (
 	"mk/internal/types"
 )
 
-// UseEntry is one std item of mk query uses: its key as the profile spells
+// UseEntry is one item of mk query uses: its key as the profile spells
 // a symbol without "mk." and without an instance hash (std.fs.Rename,
 // std.fs.File:Close, std.core.str:Trim,
 // std.core#impl(std.core.Slice[$0] for std.core.List):ItemsMut), and its sites,
@@ -34,6 +34,14 @@ import (
 type UseEntry struct {
 	Item  string   `json:"item"`
 	Sites []string `json:"sites"`
+}
+
+// KitUseEntry pairs a direct reference with its Kit directory. Keep the
+// canonical item key to join it with the same instance in a profile, even
+// when a caller imports the Kit under another name.
+type KitUseEntry struct {
+	Kit string `json:"kit"`
+	UseEntry
 }
 
 // useSite is one resolved use in a package module: the item, the unit
@@ -252,20 +260,54 @@ func isStdKey(k string) bool {
 	return k == "std" || strings.HasPrefix(k, "std.") || strings.HasPrefix(k, "std#")
 }
 
-// stdUses is mk query uses: every std item the package references, by key,
-// each with its sites; also the answer's text lines, one per item.
-func (s *Session) stdUses() ([]UseEntry, []string) {
+// packageUses keeps the original std listing and text answer. The JSON
+// also groups references to items from resolved Kit packages. A local
+// package or a path dependency with a similar name is not a Kit.
+func (s *Session) packageUses() ([]UseEntry, []KitUseEntry, []string) {
+	kits := map[string]string{}
+	for _, dep := range s.deps {
+		if name, ok := strings.CutPrefix(dep.key, "kit:"); ok {
+			kits[dep.cid] = name
+		}
+	}
 	byItem := map[types.ItemID][]source.Span{}
+	kitItems := map[types.ItemID][]source.Span{}
 	fold := s.stdAliasFolds()
 	for _, u := range s.pkgUseSites() {
-		if isStdKey(s.w.items.Get(u.item).Key.String()) {
-			id := u.item
+		id := u.item
+		key := s.w.items.Get(id).Key.String()
+		if isStdKey(key) {
 			if a, ok := fold[id]; ok {
 				id = a
 			}
 			byItem[id] = append(byItem[id], u.sp)
+		} else if kits[keyRoot(key)] != "" {
+			kitItems[id] = append(kitItems[id], u.sp)
 		}
 	}
+	out := s.useEntries(byItem)
+	var extra []KitUseEntry
+	for _, e := range s.useEntries(kitItems) {
+		extra = append(extra, KitUseEntry{Kit: kits[keyRoot(e.Item)], UseEntry: e})
+	}
+	lines := make([]string, 0, len(out))
+	for _, e := range out {
+		lines = append(lines, e.Item+"  "+strings.Join(e.Sites, ", "))
+	}
+	if len(lines) == 0 {
+		lines = []string{"the package references no std item"}
+	}
+	return out, extra, lines
+}
+
+func keyRoot(key string) string {
+	if i := strings.IndexAny(key, ".#"); i >= 0 {
+		return key[:i]
+	}
+	return key
+}
+
+func (s *Session) useEntries(byItem map[types.ItemID][]source.Span) []UseEntry {
 	out := []UseEntry{}
 	for id, sps := range byItem {
 		var sites []source.Position
@@ -285,14 +327,7 @@ func (s *Session) stdUses() ([]UseEntry, []string) {
 		out = append(out, e)
 	}
 	slices.SortFunc(out, func(a, b UseEntry) int { return cmp.Compare(a.Item, b.Item) })
-	lines := make([]string, 0, len(out))
-	for _, e := range out {
-		lines = append(lines, e.Item+"  "+strings.Join(e.Sites, ", "))
-	}
-	if len(lines) == 0 {
-		lines = []string{"the package references no std item"}
-	}
-	return out, lines
+	return out
 }
 
 // stdAliasFolds maps a std-internal declaration that a std alias

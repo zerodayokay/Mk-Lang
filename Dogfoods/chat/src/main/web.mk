@@ -21,11 +21,9 @@ linear view struct WebBind {
 /// `http.Server.Listen` and reads `Server.Port()` instead of binding, closing,
 /// and rebinding; explicit addresses stay unbound for `http.ServeWith`.
 BindWeb(sys: &System, wanted: ?str): http.Error!WebBind from sys, wanted {
-    addr := wanted else {
-        return WebBind(srv: none, addr: "")
-    }
+    addr := wanted else return WebBind(srv: none, addr: "")
     if !addr.EndsWith(":0") {
-        return WebBind(srv: none, addr: addr)
+        return WebBind(srv: none, addr)
     }
     srv := try http.Server.Listen(sys, addr)
     port := srv.Port()
@@ -39,8 +37,6 @@ BindWeb(sys: &System, wanted: ?str): http.Error!WebBind from sys, wanted {
 
 /// Closes an optional bound HTTP server when present.
 CloseWeb(srv: ?http.Server) {
-    s := srv else {
-        return
-    }
+    s := srv else return
     s.Close()
 }

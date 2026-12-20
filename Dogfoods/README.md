@@ -76,7 +76,7 @@ go run ./tools/dogfood run                    # every program, every target and 
 go run ./tools/dogfood run -only bigcalc      # one program (or a comma-separated list)
 go run ./tools/dogfood list -chunk network,storage
 go run ./tools/dogfood list                   # each program, its size and the library lines it lists
-go run ./tools/dogfood cover                  # writes COVERAGE.md
+go run ./tools/dogfood cover                  # host-only report under the work directory
 ```
 
 `run` also takes `-target` (`x86_64-windows`, `x86_64-linux`, `x86_64-freestanding`) and `-profile` (`dev`, `release`). The Linux cases run through WSL on a Windows host, and the kernel's cases boot it in QEMU (without QEMU, the kernel's ELF file is only checked).
@@ -87,6 +87,59 @@ when its executable lives in a separate work directory. For `run -changed`,
 the harness follows literal `kit` names in `pkg.mk`, including dependencies
 between Kits. A change to those files or their standard library imports
 selects the programs that depend on them.
+
+## Library coverage
+
+[COVERAGE.md](COVERAGE.md) records application use of the declarations in
+[the reference](../doc/reference.md#18-library-surface). To refresh it from
+a Windows checkout with LLVM, Go, PowerShell 7 and WSL, run the following
+from the repository root. The harness takes the WSL lock for the Linux
+cases. Keep the work directory outside the checkout.
+
+```powershell
+$env:MK_LINUX = "1"
+$work = Join-Path $env:LOCALAPPDATA "mk-work\library-cover"
+go run -p 1 ./tools/dogfood cover -target x86_64-windows,x86_64-linux -work $work
+```
+
+A default run covers the host alone. It writes under `dogfood/only` in
+the work directory, as do selections with `-only` or `-chunk`. To give the
+Markdown and JSON reports their own names use `-coverage` and `-json`.
+Only a run of the whole folder on both hosted targets can replace its
+`COVERAGE.md`. A build, case, exemption or source query failure leaves
+the last full table in place and writes an incomplete report under
+`dogfood/only`. Gaps are part of a complete report. They make `cover`
+exit 1, so check both `coverage.incomplete` and the individual verdicts.
+An invalid invocation or a failure to write the report exits 2.
+
+The full JSON report is `dogfood-cover.json` in the work directory. Read
+`coverage.evidence` alongside `dogfoods[].runs[].cases`.
+
+| Field | Evidence |
+|---|---|
+| `sources` | Each application's resolved `mk query uses --json` sites. The query uses the host configuration for hosted programs and the freestanding target for the kernel. Kit keys keep their resolved package identities. |
+| `targets` | Selected cases, outcomes, passing cases with readable profiles and distinct function declarations observed per target. Several seeds of a case count once. |
+| `operations` | One row per reference declaration and one per referenced Kit item, with source, test and generated users, counter presence, execution targets and every passing case with a positive entry count. |
+
+An item can be referenced only in tests. A function may run through another
+operation without a direct application reference. A passing case may have
+no readable profile. These observations stay distinct. An uninstrumented
+body can qualify by reference only when a program names it in linked code
+and the harness read a counter table for every binary on each selected
+target. A table collected with `--help` establishes counter presence only.
+[EXEMPT.md](EXEMPT.md) explains exceptions including freestanding execution.
+
+The individual profiles from a run are scratch files. The harness writes
+merged profiles of passing cases to `dogfood/prof` under the work directory.
+Use [stdprofile](../tools/stdprofile/README.md) to compare entries for
+matching workloads. A positive counter shows that execution reached a
+function. A case verifies its own published outputs. Neither observation
+proves every branch, ownership rule or error path of that function.
+
+[Follow an operation](CHECKS.md) from a public method to a test, fuzz
+registration, example, workload or consumer. The `lookup` field on
+executable declarations and Kit items helps find those rows in the JSON.
+Use the full `id` to distinguish resolutions and signatures.
 
 ## Cases
 

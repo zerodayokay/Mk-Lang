@@ -8,7 +8,13 @@
 // globbing, pipes or redirection: procman runs the program itself.
 
 // `cmd` starts at column `col0` of line `n`; columns in errors count from 1.
-Words(a: &Arena, cmd: str, col0: int, n: int, const lookup: fn(str, mut Text): OutOfMemory!bool): Error![]str from a {
+Words(
+    a: &Arena,
+    cmd: str,
+    col0: int,
+    n: int,
+    const lookup: fn(str, mut Text): OutOfMemory!bool,
+): Error![]str from a {
     var out := List[str].New(a)
     var word := Text.New(a)
     var in_word := false
@@ -77,7 +83,14 @@ Words(a: &Arena, cmd: str, col0: int, n: int, const lookup: fn(str, mut Text): O
 
 // Expands the `$` at `cmd[i]` into `word`: `$$` is a dollar, `$NAME` and
 // `${NAME}` the variable's value. Returns the index after what it read.
-Expand(word: mut Text, cmd: str, i: int, col0: int, n: int, const lookup: fn(str, mut Text): OutOfMemory!bool): Error!int {
+Expand(
+    word: mut Text,
+    cmd: str,
+    i: int,
+    col0: int,
+    n: int,
+    const lookup: fn(str, mut Text): OutOfMemory!bool,
+): Error!int {
     if i + 1 < cmd.Len() && cmd.Byte(i + 1) == b'$' {
         try word.Push("$")
         return i + 2

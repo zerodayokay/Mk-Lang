@@ -330,7 +330,6 @@ func TestVerdicts(t *testing.T) {
 	exec(c, "mk.std.core.str:Find", targetWindows, 1)
 	for _, text := range []string{"str.Trim(self): str", "hash.Crc32(data: []u8): u32", strLenSignature, "struct System {", "str.Find(self, sub: str): ?int"} {
 		line(c, text).Refs = []string{"d"}
-		line(c, text).CodeRefs = []string{"d"}
 	}
 	line(c, "str.Has(self, sub: str): bool").GenRefs = []string{"d"}
 	line(c, "free.Heap(): &Heap").Exempt = &Exemption{Kind: "execution"}
@@ -341,7 +340,7 @@ func TestVerdicts(t *testing.T) {
 	for text, want := range map[string]string{
 		"str.Trim(self): str":                     "covered (executed)",
 		"hash.Crc32(data: []u8): u32":             "gap: referenced, not executed by any case",
-		strLenSignature:                           "covered (referenced; no instrumented body: compiled inline)",
+		strLenSignature:                           "covered by reference (no instrumented body found)",
 		"struct System {":                         "covered (referenced)",
 		"free.Heap(): &Heap":                      "exempt (execution)",
 		"str.Find(self, sub: str): ?int":          "gap: not executed on x86_64-linux",
@@ -357,7 +356,7 @@ func TestVerdicts(t *testing.T) {
 	if sum.Lines != len(items) || sum.Covered != 3 || sum.Exempt != 1 || sum.Gaps != len(items)-4 {
 		t.Errorf("summary %+v", sum)
 	}
-	// Without mk query uses, execution stands for a reference.
+	// Execution alone cannot show that a program names an operation.
 	c2 := newCoverage(items)
 	c2.hosted = []string{targetWindows}
 	exec(c2, "mk.std.core.str:Byte", targetWindows, 1)
@@ -365,7 +364,7 @@ func TestVerdicts(t *testing.T) {
 	if v := line(c2, strLenSignature).Verdict; !strings.Contains(v, "references are unknown") {
 		t.Errorf("without references: %q", v)
 	}
-	if v := line(c2, "str.Byte(self, i: int): u8").Verdict; v != "covered (executed)" {
+	if v := line(c2, "str.Byte(self, i: int): u8").Verdict; !strings.Contains(v, "references are unknown") {
 		t.Errorf("without references, executed: %q", v)
 	}
 }
@@ -593,7 +592,7 @@ func TestFreestandingDetection(t *testing.T) {
 	}
 }
 
-// TestPartialName: a cover without its default target, or any -only
+// TestPartialName: a cover missing either hosted target, or any -only
 // run, writes beside its report and never replaces Dogfoods/COVERAGE.md.
 func TestPartialName(t *testing.T) {
 	t.Parallel()
@@ -608,11 +607,12 @@ func TestPartialName(t *testing.T) {
 		targets []string
 		want    string
 	}{
-		{"cover", nil, coverTargets(), ""},
+		{"cover", nil, coverTargets(), def},
 		{"cover", nil, []string{targetWindows, targetLinux}, ""},
 		{"cover", nil, []string{other}, other},
 		{"cover", []string{"a", "b"}, []string{other}, "a,b-" + other},
-		{"cover", []string{"a"}, coverTargets(), "a"},
+		{"cover", []string{"a"}, coverTargets(), "a-" + def},
+		{"cover", []string{"a"}, []string{targetLinux, targetWindows}, "a"},
 		{"run", nil, []string{other}, ""},
 		{"run", []string{"a"}, allTargets, "a"},
 	} {
@@ -699,7 +699,6 @@ func TestHardwareBoundCoverage(t *testing.T) {
 	c.hosted = []string{targetWindows, targetLinux}
 	for _, lc := range c.lines {
 		lc.Refs = []string{"d"}
-		lc.CodeRefs = []string{"d"}
 		lc.Present = true
 		lc.Exec = []string{"d/case (windows)"}
 		lc.ExecOn = []string{targetWindows}

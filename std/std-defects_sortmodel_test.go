@@ -12,7 +12,7 @@ package std
 // licence, the Go Authors) with lessSwap made generic, plus what the Mk sort
 // takes from Rust's ipnsort (core::slice::sort::unstable and shared) and
 // Edelkamp & Weiß's BlockQuicksort: the branch-free cyclic Lomuto partition
-// for an element of at most PdqLomutoBytes (8) bytes (when the pivot sample
+// for an element of at most PdqLomutoBytes (24) bytes (when the pivot sample
 // did not read increasing, plus the equal partition), branchless cyclic block
 // partitioning (64-element offset buffers) for larger elements, increasing
 // non-already-partitioned ranges, and large-element equal partitions; and, for
@@ -32,12 +32,14 @@ import (
 )
 
 // mkSortSlice is the data the model sorts: s ordered by less; lomuto when
-// the Mk element is at most 8 bytes, small when it is 1 to 8.
+// the Mk element is at most 24 bytes, small for networks on 1 to 8 bytes,
+// medium for the longer insertion leaves on 9 to 24 bytes.
 type mkSortSlice[T any] struct {
 	s      []T
 	less   func(a, b *T) bool
 	lomuto bool
 	small  bool
+	medium bool
 }
 
 func (d mkSortSlice[T]) Less(i, j int) bool { return d.less(&d.s[i], &d.s[j]) }
@@ -46,7 +48,12 @@ func (d mkSortSlice[T]) Swap(i, j int)      { d.s[i], d.s[j] = d.s[j], d.s[i] }
 // mkSortModel sorts s as Mk's Slice.Sort does for an element of elemBytes
 // bytes.
 func mkSortModel[T any](s []T, elemBytes int, less func(a, b *T) bool) {
-	d := mkSortSlice[T]{s: s, less: less, lomuto: elemBytes <= 8, small: elemBytes > 0 && elemBytes <= 8}
+	d := mkSortSlice[T]{
+		s: s, less: less,
+		lomuto: elemBytes <= 24,
+		small:  elemBytes > 0 && elemBytes <= 8,
+		medium: elemBytes > 8 && elemBytes <= 24,
+	}
 	if d.small && len(s) <= mkSmallMax {
 		// Mk's Slice.Sort: a whole short slice goes to PdqSmall with the
 		// length of its sorted prefix.
@@ -288,7 +295,7 @@ func mkPdqsort[T any](data mkSortSlice[T], a, b, limit int) {
 				mkSmall(data, a, b, 1)
 				return
 			}
-		} else if length <= maxInsertion {
+		} else if length <= maxInsertion || (data.medium && length <= 24) {
 			mkInsertionSort(data, a, b)
 			return
 		}
@@ -363,7 +370,7 @@ func mkPdqsort[T any](data mkSortSlice[T], a, b, limit int) {
 // Moves elements in data[a:b] around, so that data[i]<p and data[j]>=p for i<newpivot and j>newpivot.
 // On return, data[newpivot] = p
 //
-// The Mk sort takes the Lomuto partition for elements up to PdqLomutoBytes (8)
+// The Mk sort takes the Lomuto partition for elements up to PdqLomutoBytes (24)
 // when the pivot sample did not read increasing; increasing ranges and larger
 // elements scan the outer prefix/suffix (detecting already-partitioned ranges)
 // and partition the interior branchlessly with mkPartitionBlock.

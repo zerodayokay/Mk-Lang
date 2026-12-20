@@ -70,7 +70,14 @@ Wire.Hangup(self, io: Io) {
 /// line, and what other clients were sent meanwhile shows when they next
 /// act, so the transcript is the same in every run. Fails with `BadScript`
 /// at the first malformed line.
-export Replay(h: &Heap, io: Io, addr: str, web: &WebTarget, script: str, out: mut Writer): ScriptError!void {
+export Replay(
+    h: &Heap,
+    io: Io,
+    addr: str,
+    web: &WebTarget,
+    script: str,
+    out: mut Writer,
+): ScriptError!void {
     var arena := try Arena.New(h)
     defer arena.Free()
     var limits := http.DefaultClientLimits
@@ -93,9 +100,7 @@ export Replay(h: &Heap, io: Io, addr: str, web: &WebTarget, script: str, out: mu
             if line.Len() == 0 || line.StartsWith("#") {
                 continue
             }
-            at := line.Find(": ") else {
-                fail BadScript(line: n)
-            }
+            at := line.Find(": ") else fail BadScript(line: n)
             name := line[..at]
             cmd := line[at + 2..].Trim()
             if !proto.ValidNick(name) || cmd.Len() == 0 {
@@ -125,11 +130,15 @@ export Replay(h: &Heap, io: Io, addr: str, web: &WebTarget, script: str, out: mu
                         continue
                     }
                     events.go ReadEvents(h, io, &web_client, web.addr, cmd[8..].Trim(), w)
-                    Wire.Events(r: r)
+                    Wire.Events(r)
                 } else { Connect(h, &arena, io, addr, web, cmd) else e {
                     match e {
                         NoWeb {
-                            try Print(out, "{name}! connect failed: no web front end; start it with --web\n", (name))
+                            try Print(
+                                out,
+                                "{name}! connect failed: no web front end; start it with --web\n",
+                                (name),
+                            )
                         }
                         _ {
                             try Print(out, "{name}! connect failed: {e}\n", (name, e))
@@ -137,7 +146,7 @@ export Replay(h: &Heap, io: Io, addr: str, web: &WebTarget, script: str, out: mu
                     }
                     continue
                 } }
-                sc := Scripted(name: proto.Name.Of(name), wire: wire, lb: proto.LineBuf.New())
+                sc := Scripted(name: proto.Name.Of(name), wire, lb: proto.LineBuf.New())
                 clients.Push(a, sc) else {
                     Scripted(wire: lost, ..) := sc
                     lost.Hangup(io)
@@ -196,9 +205,7 @@ export Replay(h: &Heap, io: Io, addr: str, web: &WebTarget, script: str, out: mu
                 _ {
                     var bytes: [520]u8 = [0; 520]
                     len := if cmd.StartsWith("!hex ") {
-                        m := Unhex(cmd[5..], mut bytes[..512]) else {
-                            fail BadScript(line: n)
-                        }
+                        m := Unhex(cmd[5..], mut bytes[..512]) else fail BadScript(line: n)
                         bytes[m] = b'\n'
                         m + 1
                     } else {
@@ -217,9 +224,7 @@ export Replay(h: &Heap, io: Io, addr: str, web: &WebTarget, script: str, out: mu
         for i in 0..clients.Len() {
             name := clients[i].name
             try Print(out, "{n}> QUIT\n", (n: name.Str()))
-            Transmit(io, &clients[i].wire, b"QUIT\n") else {
-                continue
-            }
+            Transmit(io, &clients[i].wire, b"QUIT\n") else continue
             try Upto(h, io, mut clients[i], out)
         }
     }
@@ -234,7 +239,14 @@ type ConnectError = websocket.Error | url.Error | NoWeb
 /// Connects a new client the way its first command says: `!ws PATH [ORIGIN]`
 /// opens a WebSocket to the web front end, `!events PATH` asks it for an
 /// event stream over plain HTTP, and anything else is a chat connection.
-Connect(h: &Heap, a: &Arena into a, io: Io, addr: str, web: &WebTarget, cmd: str): ConnectError!Wire from h {
+Connect(
+    h: &Heap,
+    a: &Arena into a,
+    io: Io,
+    addr: str,
+    web: &WebTarget,
+    cmd: str,
+): ConnectError!Wire from h {
     if !cmd.StartsWith("!ws ") && !cmd.StartsWith("!events ") {
         return Wire.Tcp(s: try net.Dial(io, addr))
     }
@@ -248,7 +260,7 @@ Connect(h: &Heap, a: &Arena into a, io: Io, addr: str, web: &WebTarget, cmd: str
             s.Close()
             fail net.Reset
         }
-        return Wire.Tcp(s: s)
+        return Wire.Tcp(s)
     }
     args := cmd[4..].Trim()
     var path := args
@@ -275,9 +287,7 @@ Connect(h: &Heap, a: &Arena into a, io: Io, addr: str, web: &WebTarget, cmd: str
             c := websocket.Dial(h, a, io, &u, &o) else e {
                 match e {
                     net.Refused {
-                        io.Sleep(wait) else {
-                            fail e
-                        }
+                        io.Sleep(wait) else fail e
                         wait = time.Nanos(wait.Nanos() * 2)
                         continue
                     }
@@ -286,7 +296,7 @@ Connect(h: &Heap, a: &Arena into a, io: Io, addr: str, web: &WebTarget, cmd: str
                     }
                 }
             }
-            return Wire.Ws(c: c)
+            return Wire.Ws(c)
         }
     }
 }
@@ -304,9 +314,7 @@ Dial(io: Io, web: str): net.Error!net.Stream {
                 }
                 match e {
                     net.Refused {
-                        io.Sleep(wait) else {
-                            fail time.TimedOut
-                        }
+                        io.Sleep(wait) else fail time.TimedOut
                         wait = time.Nanos(wait.Nanos() * 2)
                         continue
                     }
@@ -337,7 +345,16 @@ Transmit(io: Io, w: &Wire, data: []u8): websocket.Error|WriteError!void {
 
 /// Sends one request for `path` to the web front end and prints the status
 /// and the body's lines. The client keeps the connection for the next GET.
-Get(a: &Arena into a, io: Io, client: &http.Client, web: &WebTarget, name: str, method: str, path: str, out: mut Writer): ScriptError!void {
+Get(
+    a: &Arena into a,
+    io: Io,
+    client: &http.Client,
+    web: &WebTarget,
+    name: str,
+    method: str,
+    path: str,
+    out: mut Writer,
+): ScriptError!void {
     try Print(out, "{name}> {method} {path}\n", (name, method, path))
     if web.addr.Len() == 0 {
         try Print(out, "{name}! GET failed: no web front end; start it with --web\n", (name))
@@ -350,7 +367,7 @@ Get(a: &Arena into a, io: Io, client: &http.Client, web: &WebTarget, name: str, 
         return
     }
     blank := [http.Header(name: "", value: "")]
-    req := http.ClientRequest(method: method, url: &u, headers: blank[..0], body: b"")
+    req := http.ClientRequest(method, url: &u, headers: blank[..0], body: b"")
     reply := client.Fetch(a, io, &req) else e {
         try Print(out, "{name}! GET failed: {e}\n", (name, e))
         return
@@ -454,9 +471,7 @@ Next(h: &Heap, io: Io, c: mut Scripted): websocket.Error|proc.Error!?str from c 
     for {
         match c.lb.Next() {
             .Line(len) {
-                text := c.lb.Line(len) else {
-                    return some("(not UTF-8)")
-                }
+                text := c.lb.Line(len) else return some("(not UTF-8)")
                 return some(text)
             }
             .Overlong {
@@ -506,9 +521,7 @@ Fill(h: &Heap, io: Io, w: &Wire, buf: mut []u8): websocket.Error|proc.Error!int 
 
 /// Whether `data` is UTF-8, so a WebSocket sends it as text.
 IsText(data: []u8): bool {
-    _ = str.From(data) else {
-        return false
-    }
+    _ = str.From(data) else return false
     return true
 }
 
@@ -539,12 +552,12 @@ test "Asked counts the commands a WebSocket URL runs" {
 Request(s: &net.Stream, io: Io, path: str, host: str): bool {
     var buf: [600]u8 = [0; 600]
     var w := s.Writer(io, mut buf[..])
-    Print(mut w, "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n", (path, host)) else {
-        return false
-    }
-    w.Flush() else {
-        return false
-    }
+    Print(
+        mut w,
+        "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n",
+        (path, host),
+    ) else return false
+    w.Flush() else return false
     return true
 }
 

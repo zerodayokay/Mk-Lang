@@ -229,12 +229,13 @@ func TestEndToEnd(t *testing.T) {
 			t.Errorf("row %q is not executed: %s", row, l[:strings.IndexByte(l, '\n')])
 		}
 	}
-	// math.Max has a body only in client, which no case runs, and
-	// math.Min is called only from a test block: neither is "compiled
-	// inline".
-	for _, line := range []string{"math.Max[T: Ord + Plain](a: T, b: T): T", "math.Min[T: Ord + Plain](a: T, b: T): T"} {
-		if got := coverRow(t, string(b), line); got != "gap: referenced, not executed by any case" {
-			t.Errorf("%s: %q", line, got)
+	// No case starts client, and only a test calls math.Min.
+	for line, verdict := range map[string]string{
+		"math.Max[T: Ord + Plain](a: T, b: T): T": "gap: referenced, not executed by any case",
+		"math.Min[T: Ord + Plain](a: T, b: T): T": "gap: referenced only by tests or generated code",
+	} {
+		if got := coverRow(t, string(b), line); got != verdict {
+			t.Errorf("%s: %q, want %q", line, got, verdict)
 		}
 	}
 }

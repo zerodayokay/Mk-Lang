@@ -250,8 +250,8 @@ func TestM9ElementInsideLoop(t *testing.T) {
 	})
 }
 
-// TestM4WidenErrors checks the source before the cast can hide an error
-// from the enclosing return type. A try scope once lost a member this way.
+// TestM4WidenErrors checks that the destination keeps every source error.
+// A set stays a set. A result stays a result with the same success type.
 func TestM4WidenErrors(t *testing.T) {
 	f := newFixture()
 	other := f.items.AddItem(&types.Item{
