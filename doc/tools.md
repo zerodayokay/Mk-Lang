@@ -602,7 +602,9 @@ Without `--json`, the listing is a header line, then one line per site: `kind  f
 
 ### 5.2 Depth-bounded recursion
 
-`stack F` gives a bound in calls: the deepest chain of direct calls from `F`. A recursion has no such bound by itself, so `stack` names it and stops, unless a depth parameter bounds it. Divide and conquer (a Karatsuba product, a recursive division, a parser's nesting) then states its bound like this:
+The bound from `stack F` counts frames in the deepest chain of calls from `F`. The query follows calls through a `const fn` parameter when it can trace all its arguments to named functions or literals, even through other `const fn` parameters. For example, a caller of `Slice.Sort` with a known comparator includes that comparator in its bound. If several callers pass different comparators, the query considers each possible callee. This can overestimate the bound. A function value supplied at run time or an unknown argument to `F` still prevents a bound if called.
+
+A recursion also prevents a bound unless a depth parameter limits it. A divide-and-conquer algorithm can state that limit in its signature.
 
 ```mk
 // verdict: ok
@@ -631,7 +633,7 @@ export Total(xs: []i64): i64 {
 - Every call inside the recursion passes the caller's depth, either as it is or less a positive constant: `depth`, `depth - 1`, or a local bound once to one of these. `-` traps below zero, so the depth never wraps; `-%` does not count.
 - The calls that pass the depth unchanged form no cycle, so every cycle lowers it.
 
-Such a recursion of n functions counts as at most (max + 1) n frames, max being 255 for `u8` and 65,535 for `u16`, whatever depth its callers pass, and `stack` lists each one as `depth-bounded recursion`. A recursion that breaks the rule is reported as before, with the cycle that prevents a bound. A walk that stops at 20,000 functions gives no bound either. Frames are counted, not bytes: a frame's size is known only after code generation.
+Such a recursion of n functions counts as at most (max + 1) n frames, max being 255 for `u8` and 65,535 for `u16`, whatever depth its callers pass, and `stack` lists each one as `depth-bounded recursion`. A recursion that breaks the rule is reported as before, with the cycle that prevents a bound. A walk that reaches the limit of 20,000 functions or exceeds 20,000 callback bindings, forwards or expanded calls gives no bound either. Frames are counted, not bytes: a frame's size is known only after code generation.
 
 ### 5.3 Member-wide signatures
 

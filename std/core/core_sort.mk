@@ -17,7 +17,7 @@
 //   networks keep Go's insertion limit of 12.
 // - for an element of 1 to 8 bytes, a range of 64 or more whose ninther
 //   sample read neither increasing nor decreasing takes median3_rec's
-//   pseudo-median of spread samples as its pivot (PdqMed3Rec), which
+//   pseudo-median of spread samples as its pivot (PdqMedSpread), which
 //   periodic inputs do not fool;
 // - an element of at most PdqLomutoBytes is partitioned by the branch-free
 //   cyclic Lomuto partition (partition_lomuto_branchless_cyclic), whose
@@ -83,9 +83,9 @@ const PdqShortestNinther = 50
 const PdqMaxSwaps = 12
 const PdqMaxSteps = 5
 const PdqShortestShifting = 50
-// PdqMedRecLen is the shortest range PdqMed3Rec picks the pivot of
+// PdqSpreadMin is the shortest range PdqMedSpread picks the pivot of
 // (ipnsort's PSEUDO_MEDIAN_REC_THRESHOLD).
-const PdqMedRecLen = 64
+const PdqSpreadMin = 64
 // PdqLomutoBytes is the largest element the single-sided Lomuto partition
 // moves: two moves per element where BlockQuicksort's cyclic block
 // partition moves only misplaced elements. Beyond three words, or on
@@ -98,8 +98,8 @@ const PdqBlock = 64
 /// O(n log n) in the worst case, and the same result on every run; it
 /// allocates nothing. A less that needs context is a function literal that
 /// reads it, so no sort or search takes a separate context argument. The
-/// algorithm is a
-/// pattern-defeating quicksort.
+/// algorithm is a pattern-defeating quicksort. Both partitioning and pivot
+/// selection use fixed work arrays and make no recursive calls.
 export Slice[T].Sort(mut self, const less: fn(&T, &T): bool) {
     s := self.ItemsMut()
     n := s.Len()
@@ -353,37 +353,74 @@ PdqMed3[T](s: mut []T, a: int, b: int, c: int, const less: fn(&T, &T): bool): in
     return a
 }
 
-// PdqMed3Rec is the pseudo-median of 3^k samples of the blocks of n
-// elements at a, b and c: ipnsort's median3_rec, which recurses into three
-// blocks of n / 8 of each block while n >= 8, except that the sub-blocks are
-// centred at 1/8, 1/2 and 7/8 of their block where ipnsort starts them at 0,
-// 1/2 and 7/8, so a range and its mirror image are sampled alike (with
-// ipnsort's offsets the model counts 1.28 times Go's comparisons for 8-byte
-// organ-pipe keys at n = 20,000, over TestSortCountsWithinGo's bound: both
-// outer blocks fall on the smallest keys). Each sub-block ends by
-// 6 * (n / 8) + (n / 8) / 2 + n / 8 <= n within its block, so every index is
-// in the range the first call's blocks lie in, and s[a] and its kin are
-// checked reads.
-PdqMed3Rec[T](s: mut []T, a: int, b: int, c: int, n: int, const less: fn(&T, &T): bool): int {
-    var x := a
-    var y := b
-    var z := c
-    if n >= 8 {
-        n8 := n / 8
-        h := n8 / 2
-        x = PdqMed3Rec(s, a + h, a + n8 * 3 + h, a + n8 * 6 + h, n8, less)
-        y = PdqMed3Rec(s, b + h, b + n8 * 3 + h, b + n8 * 6 + h, n8, less)
-        z = PdqMed3Rec(s, c + h, c + n8 * 3 + h, c + n8 * 6 + h, n8, less)
-    }
+// The sample tree visits three blocks of one eighth of each parent.
+// first is the left child's start, width one child's length. x and y
+// hold completed child medians, or -1 until the corresponding visit.
+struct PdqSample {
+    first: int
+    width: int
+    x: int
+    y: int
+}
+
+// PdqNine takes the bottom two levels together for 64 <= length < 512.
+// The offsets are the same nested eighths as in PdqMedSpread. No sample
+// frame is needed for these levels, the common small pivots.
+PdqNine[T](s: mut []T, a: int, length: int, const less: fn(&T, &T): bool): int {
+    width := length / 8
+    eighth := width / 8
+    i := a + width / 2 + eighth / 2
+    j := i + 3 * width
+    k := j + 3 * width
+    step := 3 * eighth
+    x := PdqMed3(s, i, i + step, i + 2 * step, less)
+    y := PdqMed3(s, j, j + step, j + 2 * step, less)
+    z := PdqMed3(s, k, k + step, k + 2 * step, less)
     return PdqMed3(s, x, y, z, less)
 }
 
-// PdqMedSpread is PdqMed3Rec's pivot for s[a..a + length], length >= 8:
-// the three blocks of length / 8 centred at 1/8, 1/2 and 7/8 of the range.
+// PdqMedSpread walks ipnsort's median3_rec tree in postorder. Samples
+// are centred at 1/8, 1/2 and 7/8 so mirror inputs sample alike. With
+// w = n / 8, even the last block ends at w / 2 + 6*w + w <= n.
+// Each descent divides n by eight. A signed 64-bit length is below
+// 8^21, so fewer than 21 pending nodes reach the bottom two levels.
 PdqMedSpread[T](s: mut []T, a: int, length: int, const less: fn(&T, &T): bool): int {
-    n8 := length / 8
-    h := n8 / 2
-    return PdqMed3Rec(s, a + h, a + n8 * 3 + h, a + n8 * 6 + h, n8, less)
+    if length < 512 {
+        return PdqNine(s, a, length, less)
+    }
+    var pending := Zero[[21]PdqSample]()
+    var depth := 0
+    var base := a
+    var n := length
+    for {
+        for n >= 512 {
+            n /= 8
+            base += n / 2
+            pending[depth] = PdqSample(first: base, width: n, x: -1, y: -1)
+            depth += 1
+        }
+        var index := PdqNine(s, base, n, less)
+        for {
+            if depth == 0 {
+                return index
+            }
+            i := depth - 1
+            parent := pending[i]
+            n = parent.width
+            if parent.x < 0 {
+                pending[i].x = index
+                base = parent.first + 3 * n
+                break
+            }
+            if parent.y < 0 {
+                pending[i].y = index
+                base = parent.first + 6 * n
+                break
+            }
+            index = PdqMed3(s, parent.x, parent.y, index, less)
+            depth -= 1
+        }
+    }
 }
 
 PdqSiftDown[T](s: mut []T, lo: int, hi: int, first: int, const less: fn(&T, &T): bool) {
@@ -764,7 +801,22 @@ PdqPartitionEqual[T](s: mut []T, a: int, b: int, pivot: int, const less: fn(&T, 
     return PdqPartitionBlock(s, a, a + 1, b, true, less)
 }
 
+// The larger child resumes with the parent's partition hints and budget.
+// The smaller child starts with both hints set, just like a fresh call.
+// Its length is at most (length - 1) / 2. Even the largest signed 64-bit
+// slice therefore needs fewer than 64 suspended ranges. The budget starts
+// at BitLen(n) <= 63 and never increases along a path.
+struct PdqRange {
+    a: int
+    b: int
+    limit: u8
+    balanced: bool
+    partitioned: bool
+}
+
 Pdq[T](s: mut []T, a0: int, b0: int, limit0: int, const less: fn(&T, &T): bool) {
+    var pending := Zero[[64]PdqRange]()
+    var depth := 0
     var a := a0
     var b := b0
     var limit := limit0
@@ -772,77 +824,101 @@ Pdq[T](s: mut []T, a0: int, b0: int, limit0: int, const less: fn(&T, &T): bool) 
     var partitioned := true
     medium := SizeOf[T]() > 8 && SizeOf[T]() <= PdqLomutoBytes
     for {
-        length := b - a
-        if PdqSmallFast[T]() {
-            if length <= PdqSmallMax {
-                PdqSmall(s, a, b, 1, less)
-                return
+        for {
+            length := b - a
+            if PdqSmallFast[T]() {
+                if length <= PdqSmallMax {
+                    PdqSmall(s, a, b, 1, less)
+                    break
+                }
+            } else if length <= PdqMaxInsertion || (medium && length <= PdqMediumMax) {
+                PdqInsertion(s, a, b, less)
+                break
             }
-        } else if length <= PdqMaxInsertion || (medium && length <= PdqMediumMax) {
-            PdqInsertion(s, a, b, less)
-            return
-        }
-        if limit == 0 {
-            PdqHeapSort(s, a, b, less)
-            return
-        }
-        if !balanced {
-            PdqBreakPatterns(s, a, b)
-            limit -= 1
-        }
-        var hint := 0
-        var pivot := PdqPivot(s, a, b, mut hint, less)
-        if hint == 2 {
-            PdqReverse(s, a, b)
-            pivot = (b - 1) - (pivot - a)
-            hint = 1
-        } else if hint == 0 && PdqSmallFast[T]() && length >= PdqMedRecLen {
-            // The ninther samples adjacent triples, which a periodic input
-            // (a sawtooth) can make all alike. Only for an element of 1 to 8
-            // bytes, the class with the cheap compares and the timed gain:
-            // on k reversed blocks or k descending runs (k from 2 to 10) the
-            // spread pivot cost a 40-byte element 1.26 to 1.56 times Go's
-            // calls of less, where the ninther's matches Go's exactly (the
-            // review's probe), and 16- and 40-byte shapes timed no slower
-            // without it (tp/sweep6, writer's probe). A sample that read increasing
-            // keeps the ninther's pivot, which the partial insertion sort
-            // and Hoare's partition on nearly sorted input rely on (taking
-            // the spread pivot there too, the model counts 1.38 times Go's
-            // comparisons for sorted input with 10 swaps at n = 1,000,000,
-            // over TestNearlySortedWithinGo's bound).
-            pivot = PdqMedSpread(s, a, length, less)
-        }
-        if balanced && partitioned && hint == 1 {
-            if PdqPartialInsertion(s, a, b, less) {
-                return
+            if limit == 0 {
+                PdqHeapSort(s, a, b, less)
+                break
             }
-        }
-        if a > 0 && !less(&s[a - 1], &s[pivot]) {
-            // No element of s[a..b] is less than s[a - 1], which is not
-            // less than the pivot: the elements not greater than the pivot
-            // are its equals, and the next range starts after them.
-            if SizeOf[T]() <= PdqLomutoBytes {
-                a = PdqPartitionLomuto(s, a, b, pivot, true, less) + 1
+            if !balanced {
+                PdqBreakPatterns(s, a, b)
+                limit -= 1
+            }
+            var hint := 0
+            var pivot := PdqPivot(s, a, b, mut hint, less)
+            if hint == 2 {
+                PdqReverse(s, a, b)
+                pivot = (b - 1) - (pivot - a)
+                hint = 1
+            } else if hint == 0 && PdqSmallFast[T]() && length >= PdqSpreadMin {
+                // The ninther samples adjacent triples, which a periodic input
+                // (a sawtooth) can make all alike. Only for an element of 1 to 8
+                // bytes, the class with the cheap compares and the timed gain:
+                // on k reversed blocks or k descending runs (k from 2 to 10) the
+                // spread pivot cost a 40-byte element 1.26 to 1.56 times Go's
+                // calls of less, where the ninther's matches Go's exactly (the
+                // review's probe), and 16- and 40-byte shapes timed no slower
+                // without it (tp/sweep6, writer's probe). A sample that read increasing
+                // keeps the ninther's pivot, which the partial insertion sort
+                // and Hoare's partition on nearly sorted input rely on (taking
+                // the spread pivot there too, the model counts 1.38 times Go's
+                // comparisons for sorted input with 10 swaps at n = 1,000,000,
+                // over TestNearlySortedWithinGo's bound).
+                pivot = PdqMedSpread(s, a, length, less)
+            }
+            if balanced && partitioned && hint == 1 {
+                if PdqPartialInsertion(s, a, b, less) {
+                    break
+                }
+            }
+            if a > 0 && !less(&s[a - 1], &s[pivot]) {
+                // No element of s[a..b] is less than s[a - 1], which is not
+                // less than the pivot: the elements not greater than the pivot
+                // are its equals, and the next range starts after them.
+                if SizeOf[T]() <= PdqLomutoBytes {
+                    a = PdqPartitionLomuto(s, a, b, pivot, true, less) + 1
+                } else {
+                    a = PdqPartitionEqual(s, a, b, pivot, less)
+                }
+                continue
+            }
+            var already := false
+            mid := PdqPartition(s, a, b, pivot, hint == 1, mut already, less)
+            left := mid - a
+            right := b - mid
+            threshold := length / 8
+            if left < right {
+                pending[depth] = PdqRange(
+                    a: mid + 1,
+                    b,
+                    limit: Trunc[u8](limit),
+                    balanced: left >= threshold,
+                    partitioned: already,
+                )
+                b = mid
             } else {
-                a = PdqPartitionEqual(s, a, b, pivot, less)
+                pending[depth] = PdqRange(
+                    a,
+                    b: mid,
+                    limit: Trunc[u8](limit),
+                    balanced: right >= threshold,
+                    partitioned: already,
+                )
+                a = mid + 1
             }
-            continue
+            depth += 1
+            balanced = true
+            partitioned = true
         }
-        var already := false
-        mid := PdqPartition(s, a, b, pivot, hint == 1, mut already, less)
-        partitioned = already
-        left := mid - a
-        right := b - mid
-        threshold := length / 8
-        if left < right {
-            balanced = left >= threshold
-            Pdq(s, a, mid, limit, less)
-            a = mid + 1
-        } else {
-            balanced = right >= threshold
-            Pdq(s, mid + 1, b, limit, less)
-            b = mid
+        if depth == 0 {
+            return
         }
+        depth -= 1
+        next := pending[depth]
+        a = next.a
+        b = next.b
+        limit = int(next.limit)
+        balanced = next.balanced
+        partitioned = next.partitioned
     }
 }
 

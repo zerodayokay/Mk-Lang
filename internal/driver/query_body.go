@@ -11,7 +11,8 @@
 // lazybody.go), so a warm query costs one process start and no lowering. The
 // call graph follows direct calls (mir.CallDirect); a call through a fn value
 // or an interface method in a generic body is counted as not followed, never
-// guessed. Each answer says what it covers.
+// guessed. The stack query also follows proven const fn parameters
+// (query_stack.go). Each answer says what it covers.
 
 package driver
 
@@ -33,8 +34,9 @@ type callSite struct {
 	indirect bool          // a fn value or an interface method
 	at       string        // path:line
 	line     uint32
-	args     mir.Range // the call's arguments in the caller's body
-	hasArgs  bool      // args is set: a call terminator of the body
+	args     mir.Range    // the call's arguments in the caller's body
+	hasArgs  bool         // args is set: a call terminator of the body
+	value    *mir.Operand // CallValue's operand for the stack query
 }
 
 // bodyOf is id's lowered body, nil when it has none (bodiless, poisoned or
@@ -71,7 +73,7 @@ func (qx *queryIndex) callsOf(id types.ItemID) []callSite {
 	}
 	var out []callSite
 	if b := qx.bodyOf(id); b != nil {
-		for _, bl := range b.Blocks {
+		for bi, bl := range b.Blocks {
 			t := bl.Term
 			if t.Kind != mir.TermCall && t.Kind != mir.TermTailCall {
 				continue // a tail call is a call site too
@@ -105,7 +107,7 @@ func (qx *queryIndex) callsOf(id types.ItemID) []callSite {
 				if ft.Kind == types.KFn {
 					mask = ft.Fn.Effects
 				}
-				out = append(out, callSite{callee: types.NoItem, indirect: true, at: at, line: line, promises: mask})
+				out = append(out, callSite{callee: types.NoItem, indirect: true, at: at, line: line, promises: mask, value: &b.Blocks[bi].Term.Callee.Value})
 			}
 		}
 	}
@@ -505,6 +507,13 @@ func (qx *queryIndex) stack(e qEntry) []string {
 		return []string{e.name + " is not a function"}
 	}
 	r, _ := qx.walk(e.id, nil)
+	if !r.cut && slices.ContainsFunc(r.indirect, func(c callSite) bool { return c.value != nil }) {
+		qx = qx.stackGraph(e.id)
+		if qx == nil {
+			return []string{"no static bound: the walk stopped at " + itoaQ(maxReach) + " functions or callback edges"}
+		}
+		r, _ = qx.walk(e.id, nil)
+	}
 	if r.cut {
 		// The functions past the cut may recurse or go deeper.
 		return []string{"no static bound: the walk stopped at " + itoaQ(maxReach) + " functions"}
