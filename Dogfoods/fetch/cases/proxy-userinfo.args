@@ -1,0 +1,7 @@
+--origin
+$CASES/data/site.origin
+--max-time
+4
+--proxy
+http://user@{origin}
+https://{tls}/hello

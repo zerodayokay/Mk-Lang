@@ -7,7 +7,8 @@
 // What: TestVm_200CodeRegions10kEditsAndUnwind,
 // TestVm_200CodeRegions10kEditsAndUnwindLinux,
 // TestVm_SharedRegionTwoProcRaceAndLinuxSeal,
-// TestVm_SharedRegionTwoProcLinux, and TestVm_SharedRegionNegativeBorrows.
+// TestVm_SharedRegionTwoProcLinux, TestVm_SharedRegionSafeView and
+// TestVm_SharedRegionNegativeBorrows.
 //
 // How: builds self-contained packages under missStd/copyStd and runs native
 // dev and --release binaries on Windows and WSL Linux (under MK_LINUX=1).
@@ -720,6 +721,36 @@ func TestVm_SharedRegionTwoProcLinux(t *testing.T) {
 	}
 }
 
+// Anonymous mappings and their bounded copy operations are safe. Check
+// them in a package with no module authorized to write an unsafe block.
+func TestVm_SharedRegionSafeView(t *testing.T) {
+	root, stdDir := missStd(t)
+	pkg := strings.Replace(auditVmPkg, `unsafe_modules: ["app"]`, "unsafe_modules: []", 1)
+	if err := os.WriteFile(filepath.Join(root, "pkg.mk"), []byte(pkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const src = `import std.vm
+
+export Main(sys: &System): vm.Error!void {
+    region := try vm.SharedRegion.New(vm.PageSize())
+    defer region.Release()
+    window := region.View()
+    var buf: [4]u8 = [0; 4]
+    window.CopyIn(0, mut buf[..])
+    window.CopyOut(4, buf[..])
+}
+`
+	if err := os.WriteFile(filepath.Join(root, "app", "main.mk"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, st := mkCmd(t, root, stdDir, "check", "."); st != 0 {
+		t.Fatalf("shared view: status %d\n%s", st, out)
+	}
+}
+
 func TestVm_SharedRegionNegativeBorrows(t *testing.T) {
 	root, stdDir := missStd(t)
 	if err := os.WriteFile(filepath.Join(root, "pkg.mk"), []byte(auditVmPkg), 0o644); err != nil {
@@ -762,13 +793,11 @@ export Main(sys: &System) { _ = sys }
 			want: "E",
 		},
 		{
-			name: "volatile_slice_used_outside_unsafe",
+			name: "handle_adoption_needs_unsafe",
 			src: `import std.vm
 
-BadCall(v: vm.VolatileSlice): int {
-    var buf: [4]u8 = [0; 4]
-    v.CopyIn(0, mut buf[..])
-    return 4
+Adopt(handle: uint): vm.Error!vm.SharedRegion {
+    return vm.SharedRegion.FromHandle(handle)
 }
 
 export Main(sys: &System) { _ = sys }

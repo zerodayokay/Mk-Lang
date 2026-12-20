@@ -1,0 +1,1 @@
+fetch: --negotiate cannot be combined with --handshake or WebSocket

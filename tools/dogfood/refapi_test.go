@@ -117,3 +117,19 @@ func TestFuncOfItem(t *testing.T) {
 		}
 	}
 }
+
+// A modifier cannot become the lookup name for a public type. In
+// particular, both plain view structs in std.net must remain distinct.
+func TestBlockNameModifiers(t *testing.T) {
+	t.Parallel()
+	for header, want := range map[string]string{
+		"plain view struct MuxDialer {":            "MuxDialer",
+		"plain view struct MuxServer {":            "MuxServer",
+		"linear mut view struct WordRootScope {":   "WordRootScope",
+		"export align(16) struct Slot[T: Plain] {": "Slot",
+	} {
+		if got := blockName(header); got != want {
+			t.Errorf("blockName(%q) = %q, want %q", header, got, want)
+		}
+	}
+}

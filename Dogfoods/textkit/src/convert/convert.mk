@@ -10,13 +10,13 @@ import src.input
 /// `textkit convert`: converts text between the encodings of the WHATWG
 /// Encoding Standard, in the manner of iconv.
 struct ConvertOptions {
-    /// The input's encoding, by any label of the Encoding Standard (default utf-8)
+    /// The input's encoding, a supported WHATWG label, utf-32le or utf-32be (default utf-8)
     export from: ?str
-    /// The output's encoding, by any label of the Encoding Standard (default utf-8)
+    /// The output's encoding, a supported WHATWG label, utf-32le or utf-32be (default utf-8)
     export to: ?str
     /// Stop at the first malformed byte instead of writing U+FFFD; reads each input whole
     export strict: bool
-    /// Write the output bytes as raw, hex or base64 (default raw)
+    /// Write the output bytes as raw, hex, base64 or percent (default raw)
     export dump: ?str
     /// Print the encoding each line of the input names, instead of converting
     export labels: bool
@@ -42,7 +42,7 @@ struct ConvertState {
 
 /// Runs `textkit convert` with `args`. Returns the exit status.
 export Convert(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str): int {
-    synopsis := "convert [--from label] [--to label] [--strict] [--dump raw|hex|base64] [--labels] [--buffer n] [--limit bytes] [file...]"
+    synopsis := "convert [--from label] [--to label] [--strict] [--dump raw|hex|base64|percent] [--labels] [--buffer n] [--limit bytes] [file...]"
     if input.WantsHelp(args) {
         return input.Help(s, synopsis, ConvertOptions.Usage)
     }
@@ -90,7 +90,7 @@ export Convert(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []s
     kind := ParseDump(opts.dump else { "raw" }) else {
         Print(
             mut s.err,
-            "textkit convert: --dump must be raw, hex or base64, not {d}\n",
+            "textkit convert: --dump must be raw, hex, base64 or percent, not {d}\n",
             (d: opts.dump else { "" }),
         ) else {}
         return input.Usage

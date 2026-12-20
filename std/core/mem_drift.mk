@@ -560,11 +560,11 @@ DriftMergeUp[T](x: *T, nx: int, y: *T, ny: int, dst: *T, const less: fn(&T, &T):
 }
 
 // DriftPivot is the quicksort's pivot in s[a..b], b - a > DriftSmall:
-// median3 of samples at 0, 4/8 and 7/8 below PdqMedRecLen, PdqMed3Rec's
-// pseudo-median above it.
+// median3 of samples at 0, 4/8 and 7/8 below PdqSpreadMin, then the
+// pseudo-median from PdqMedSpread.
 DriftPivot[T](s: mut []T, a: int, b: int, const less: fn(&T, &T): bool): int {
     len := b - a
-    if len < PdqMedRecLen {
+    if len < PdqSpreadMin {
         n8 := len / 8
         return PdqMed3(s, a, a + n8 * 4, a + n8 * 7, less)
     }

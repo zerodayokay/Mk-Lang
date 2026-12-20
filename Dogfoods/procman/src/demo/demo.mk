@@ -19,6 +19,9 @@ export const Programs: []str = [
     "sleep MS               wait MS milliseconds, then exit 0",
     "ignore-signals MS      ignore Ctrl-C and termination for MS milliseconds",
     "count FILE GOAL        add one to the count in FILE; exit 1 until it reaches GOAL",
+    "env-count PREFIX       count inherited names with a case-sensitive prefix",
+    "handoff MODE FILE      give a worker an open file (direct, count or Linux socket)",
+    "receive MODE           inspect handles supplied at spawn",
     "binary                 write bytes that are not UTF-8",
     "panic                  panic",
 ]
@@ -46,7 +49,7 @@ export Run(sys: &System, args: []str): WriteError!int {
     if name == "exit" && rest.Len() >= 1 {
         code := Number(rest[0]) else return try Usage(sys, name)
         if rest.Len() >= 2 {
-            try sys.PrintErr("{m}\n", (m: rest[1]))
+            proc.StdStream.Stderr.Line(sys.io, rest[1]) else fail WriteError
         }
         return Trunc[int](code)
     }
@@ -69,9 +72,32 @@ export Run(sys: &System, args: []str): WriteError!int {
         goal := Number(rest[1]) else return try Usage(sys, name)
         return try Count(sys, rest[0], goal)
     }
+    if name == "env-count" && rest.Len() == 1 {
+        entries := sys.EnvEntries(sys.arena) else {
+            try sys.PrintErr("demo: out of memory\n")
+            return 1
+        }
+        var count := 0
+        for entry in entries {
+            if entry.key.StartsWith(rest[0]) {
+                count += 1
+            }
+        }
+        try sys.Print("{count} inherited\n", (count))
+        return 0
+    }
+    if name == "handoff" || name == "receive" {
+        giving := name == "handoff"
+        if rest.Len() != (if giving { 2 } else { 1 }) { return try Usage(sys, name) }
+        mode := rest[0]
+        if mode != "count" && mode != "direct" && mode != "socket" { return try Usage(sys, name) }
+        return (if giving { Handoff(sys, mode, rest[1]) } else { Receive(sys, mode) }) else {
+            try sys.PrintErr("demo: could not transfer the input\n")
+            return 1
+        }
+    }
     if name == "binary" {
-        var out := sys.Stdout()
-        try out.Bytes(b"\xff\xfe binary\n")
+        try proc.StdStream.Stdout.Write(sys.io, b"\xff\xfe binary\n")
         return 0
     }
     if name == "panic" {

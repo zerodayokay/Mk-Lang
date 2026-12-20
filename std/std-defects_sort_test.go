@@ -246,6 +246,10 @@ Run(out: mut Writer, a: &Arena, b: int, n: int, pat: int, m: u64): OutOfMemory|W
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     var out := sys.Stdout()
+    // At each power of eight another pending sample level is needed.
+    for n in [511, 512, 513, 4095, 4096, 4097, 32767, 32768, 32769, 262144] {
+        try Run(mut out, sys.arena, 8, n, 0, 1000000)
+    }
     for b in [8, 4, 2, 1] {
         wide: u64 = if b == 8 { 1000000 } else if b == 4 { 65536 } else { 251 }
         for n in 0..5001 {
@@ -298,6 +302,9 @@ func sortSmallWant() string {
 			h = (h ^ x) * 1099511628211
 		}
 		fmt.Fprintf(&w, "%d %d %d %d %d %d\n", b, n, pat, m, cmps, h)
+	}
+	for _, n := range []int{511, 512, 513, 4095, 4096, 4097, 32767, 32768, 32769, 262144} {
+		run(8, n, 0, 1000000)
 	}
 	for _, b := range []int{8, 4, 2, 1} {
 		wide := map[int]uint64{8: 1000000, 4: 65536}[b]

@@ -131,8 +131,8 @@ func mkSmall[T any](data mkSortSlice[T], a, b, k0 int) {
 	mkInsertFrom(data, a, k, b)
 }
 
-// mkMed3, mkMed3Rec and mkMedSpread are core_sort.mk's PdqMed3, PdqMed3Rec
-// and PdqMedSpread: ipnsort's median3 and median3_rec (shared/pivot.rs),
+// mkMed3, mkMed3Rec and mkMedSpread model core_sort.mk's iterative
+// PdqMedSpread with recursive median3 and median3_rec (shared/pivot.rs),
 // with each block's three sub-blocks centred at 1/8, 1/2 and 7/8 of it
 // (ipnsort starts them at 0, 1/2 and 7/8).
 func mkMed3[T any](data mkSortSlice[T], a, b, c int) int {

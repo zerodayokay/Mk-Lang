@@ -1,0 +1,5 @@
+ship 0 x1
+ship 4095 x1
+wait 2 x2
+wait 64 x1
+fulfilled 2 waiting 3 excess 3

@@ -4,6 +4,7 @@
 // How: the version resource is read through version.dll, which is not among
 // the ten DLLs mk searches by itself, so pkg.mk names it in `links`.
 
+import std.dl
 import std.raw
 
 /// Why the system cannot answer.
@@ -71,8 +72,12 @@ Word(b: []u8, at: int): u32 {
 
 /// The file version of `path` as four numbers, major first, read from the
 /// fixed part of its version resource. Fails with `NoVersion` when the file
-/// is missing, unreadable or has no resource.
-export FileVersion(a: &Arena, path: str): NotHere|NoVersion|OutOfMemory![4]int {
+/// is missing, unreadable or has no resource, and with `NotHere` when the
+/// two optional version.dll functions are unavailable.
+export FileVersion(a: &Arena, io: Io, path: str): NotHere|NoVersion|OutOfMemory![4]int {
+    if !dl.Present(io, GetFileVersionInfoSizeW) || !dl.Present(io, GetFileVersionInfoW) {
+        fail NotHere
+    }
     name := try Wide(a, path)
     var handle: u32 = 0
     var size: u32 = 0

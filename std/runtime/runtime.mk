@@ -4,7 +4,7 @@
 //
 // What: Processors, Carriers, StackBounds, StackRemaining, ExternalStack,
 // EnterExternalStack, WithExternalStack, RootScope, Root, StackSize.Bytes,
-// Blocking, Waker, PanicInfo, Dedicated, Thread and Joined. AddFaultFilter
+// Blocking, Waker, PanicInfo, Dedicated, Thread, TryThread and Joined. AddFaultFilter
 // is in fault.mk, ForeignIo in foreign.mk, Cycles in cycles.mk and
 // WriteDump in dump.mk.
 //
@@ -293,7 +293,7 @@ export Waker.Wake(&self) {
 /// steals work and is never stolen from. Use it for code that needs one OS
 /// thread, such as a library bound to the thread that started it. Every
 /// task spawned from a scope opened from this Io runs there, and so do
-/// their tasks. The carrier and its thread live until the process exits.
+/// their tasks. It runs until the library stops or the process exits.
 /// The carrier fires its tasks' sleeps; the shared carriers collect their
 /// I/O completions. The Io's own operations run as io's do, on the
 /// calling task.
@@ -303,7 +303,7 @@ export Waker.Wake(&self) {
 /// Sim runs one task at a time already. A wrapping Io over a dedicated one,
 /// such as std.sim's Recorder, is not dedicated: its scopes spawn on the
 /// shared carriers. On Windows the carrier's thread handle stays open
-/// until exit, so a handle-leak check around the call counts it.
+/// until library stop or exit, so a handle check around the call counts it.
 ///
 /// Panics (code 8) when all 256 carrier records are in use, or when the
 /// OS refuses the thread. Past the free records above the carrier count,
@@ -323,7 +323,8 @@ export linear struct Joined {
 /// gets a full Io pinned to that carrier, as Dedicated's is, on a task
 /// with a 16 MiB stack, as Main has. The carrier ends once f and every task
 /// spawned on it have ended. f runs outside io's scopes: a cancel of the
-/// caller's scope does not reach it, only Join.
+/// caller's scope does not reach it, only Join. A library cannot stop
+/// until Join succeeds, even if the worker has already returned.
 ///
 /// With a Sim's or another non-native Io, f runs on the calling task, with
 /// io, before Thread returns, as Blocking's f does; so it does with a
@@ -339,6 +340,25 @@ export Thread(io: Io, f: fn(Io)): Joined {
         return Joined(i: -1)
     }
     return Joined(i: task.PinThread(f))
+}
+
+/// No carrier record, task slot or OS thread was available for TryThread.
+export error ThreadUnavailable
+
+/// Starts a worker with the same pinning, cancellation and join rules as
+/// Thread. On native Io it tries once for a task slot. If a carrier record,
+/// slot or OS thread is unavailable, fails with ThreadUnavailable. In that
+/// case f did not run and there is nothing to join. On a non-native Io it
+/// runs f inline and returns a handle that must still be joined.
+/// O(1) system calls. A native worker takes a 16 MiB task slot and reserves
+/// an 8 MiB system stack.
+export TryThread(io: Io, f: fn(Io)): ThreadUnavailable!Joined {
+    if !core.IsNative(io) {
+        f(io)
+        return Joined(i: -1)
+    }
+    i := task.TryPinThread(f) else fail ThreadUnavailable
+    return Joined(i)
 }
 
 /// Waits until the Thread's carrier has ended, then joins its thread and

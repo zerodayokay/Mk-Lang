@@ -226,8 +226,9 @@ func TestQuery_StackDepthBounded(t *testing.T) {
 		"depth-bounded recursion Fib -> Fib: depth (u8) falls around every cycle, at most 256 frame(s)")
 	answerHas(t, queryOne(t, dir, "stack", "J"), "bounded: no indirect call in the 3 function(s) J reaches",
 		"deepest direct chain: 257 frame(s)", "depth-bounded recursion Walker.Walk -> Walker.Walk", "depth-bounded recursion Loop -> Loop")
-	// Hook's f() is a call through its const parameter, not followed.
-	answerHas(t, queryOne(t, dir, "stack", "K"), "deepest direct chain: 257 frame(s)",
+	// The innermost Hook can still call Noop through its const parameter.
+	answerHas(t, queryOne(t, dir, "stack", "K"), "bounded: no indirect call in the 4 function(s) K reaches",
+		"deepest direct chain: 258 frame(s): K -> Hook (depth-bounded, 256 frames) -> Noop",
 		"depth-bounded recursion Pass -> Pass: depth (u8)", "depth-bounded recursion Hook -> Hook: depth (u8)")
 	answerHas(t, queryOne(t, dir, "stack", "B"), "deepest direct chain: 131073 frame(s)", "(u16) falls around every cycle, at most 131072 frame(s)")
 	for _, f := range []struct{ fn, rec string }{

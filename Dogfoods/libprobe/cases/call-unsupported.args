@@ -1,3 +1,0 @@
-call
-libc.so.6
-getpid

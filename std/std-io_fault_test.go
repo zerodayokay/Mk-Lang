@@ -107,7 +107,7 @@ export ArenaTaken(a: &Arena): int {
             total += (*c).size
             c = (*c).prev
         }
-        return total - ((*h).size - (*h).used) - HdrRoom()
+        return total - (int((*h).size) - (*h).used) - HdrRoom()
     }
 }
 

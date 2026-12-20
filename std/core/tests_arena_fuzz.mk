@@ -312,7 +312,7 @@ TaFzRoom(a: &Arena, align: int): int {
     unsafe "a's header is live" {
         h := a.hdr
         if align <= ChunkAlign {
-            return (*h).size - AlignUp((*h).used, align)
+            return int((*h).size) - AlignUp((*h).used, align)
         }
         c := (*h).chunks
         if !IsAlignedCur(c) || align > (1 << ChunkShift(c)) {
@@ -428,7 +428,7 @@ TaFzOp(sp: *TaFzState, a: &Arena, owner: int, isroot: bool) {
             var room := 0
             if al <= ChunkAlign {
                 h := a.hdr
-                room = (*h).size - (*h).used
+                room = int((*h).size) - (*h).used
             } else {
                 ac := raw.PtrCast[Chunk, AlignedChunk]((*a.hdr).chunks)
                 room = ((*ac).size & SizeMask()) - (*ac).used

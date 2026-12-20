@@ -1,0 +1,22 @@
+# A canceled stroke must repaint the canvas. Only contact 8 can finish the next stroke.
+canvas 64 64
+touch begin 7 28 0
+touch move 7 28 60
+touch cancel 7 28 60
+expect strokes 0 undone 0
+touch begin 8 8 8
+touch begin 9 56 8
+touch move 9 8 56
+touch end 9 8 56
+touch move 8 56 56
+touch end 8 56 56
+expect strokes 1 undone 0
+key type
+text paper
+copy
+key backspace
+paste
+key escape
+expect caption papepaper
+print
+close

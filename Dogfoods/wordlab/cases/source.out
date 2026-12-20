@@ -1,0 +1,17 @@
+// Unsigned register instructions
+// 8 registers. Read all registers in index order.
+export const OpAt = 0
+export const OpSet = 1
+export const OpSwap = 2
+export const OpAdd = 3
+export const OpSub = 4
+export const OpAnd = 5
+export const OpOr = 6
+export const OpXor = 7
+export const OpCas = 8
+export const OpCopy = 9
+export const OpFill = 10
+// Examples
+// set 17 add 3
+// fill 12 at 2 sub 5 copy 0
+// set 255 cas 255 0

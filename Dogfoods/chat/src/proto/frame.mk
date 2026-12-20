@@ -1,12 +1,15 @@
 // Why: Lines to clients and names in the room table must fit fixed buffers.
 //
-// What: MaxLine, MaxName, Kind, Frame and Name.
+// What: MaxLine, MaxFrame, MaxName, Kind, Frame and Name.
 //
 // How: A Frame holds its bytes inline and is cut on a UTF-8 boundary when full;
 // Name is a fixed-size nick or room name compared by value.
 
 /// The longest line a client may send, without its newline.
 export const MaxLine: int = 400
+
+/// The transport accepts a little more so the line parser can report 414.
+export const MaxFrame: int = 512
 
 /// The longest nick and room name, in bytes.
 export const MaxName: int = 24
@@ -25,12 +28,12 @@ export enum Kind {
 export struct Frame {
     export kind: Kind
     len: int
-    data: [512]u8
+    data: [MaxFrame]u8
 }
 
 /// An empty frame of `kind`. O(1); allocates nothing.
 export Frame.Empty(kind: Kind): Frame {
-    return Frame(kind, len: 0, data: [0; 512])
+    return Frame(kind, len: 0, data: [0; MaxFrame])
 }
 
 /// A frame holding `s` and a newline. O(n); allocates nothing.
@@ -44,7 +47,7 @@ export Frame.Of(kind: Kind, s: str): Frame {
 /// Appends as much of `s` as fits, keeping room for a final newline and
 /// cutting only between scalars. O(n); allocates nothing.
 export Frame.Push(mut self, s: str) {
-    var room := 511 - self.len
+    var room := MaxFrame - 1 - self.len
     if s == "\n" {
         room += 1
     }

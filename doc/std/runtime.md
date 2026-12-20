@@ -40,7 +40,7 @@ import std.runtime
 | Run a C call that blocks its thread | `Blocking`, or `BlockingStop` with `Stop.Stopped` |
 | Wait on a raw fd's poller readiness (Linux/macOS) | `Ready`, `ReadyRead`, `ReadyWrite` |
 | Wake a task from any thread | `Waker`: `New`, `Wait`, `Wake` |
-| Run code on one OS thread | `Dedicated`, or `Thread` and `Joined.Join` |
+| Run code on one OS thread | `Dedicated`, `Thread`, `TryThread` and `Joined.Join` |
 | Get the current task's `Io` from C-called code | `TaskIo` |
 | See hardware faults first | `AddFaultFilter`, `RemoveFaultFilter`, `FaultContext`, `FaultAction`, `FaultKind`, `FilterId` (unsafe) |
 | Write a crash dump | `WriteDump` |
@@ -106,20 +106,64 @@ A `Waker` is a wake that one task waits for and any thread may give, a foreign t
 
 Some C libraries must always be called from the thread that set them up.
 
-- `Dedicated(io)` returns an `Io` whose tasks, and their tasks, run on one carrier thread of their own. That carrier never takes work from other carriers and is never robbed of its own, and it lives until the process exits. A `NoCancel` copy of a dedicated `Io` is dedicated too.
+- `Dedicated(io)` returns an `Io` whose tasks, and their tasks, run on one carrier thread of their own. That carrier never takes work from other carriers and is never robbed of its own, and it lives until the library stops or the process exits. A `NoCancel` copy of a dedicated `Io` is dedicated too.
 - `Thread(io, f)` starts a new carrier and runs `f` on it with a full `Io` pinned to it, outside `io`'s scopes: cancelling the caller's scope does not reach `f`. The result, `Joined`, is linear: `Joined.Join(io)` waits for the carrier to end. `Join` can be cancelled, as any wait on an `Io` can, so it never blocks a carrier past a deadline; on `Canceled` the `Joined` is still yours, to join again.
-- With a `Sim`'s or another non-native `Io`, `Dedicated` returns the `Io` as it is, and `Thread` runs `f` on the calling task before it returns.
-- Both panic with code 8 when all 256 carrier records are in use or the OS refuses a thread. So does a spawn through the `Io` of a `Thread` that has ended.
+- Use `TryThread(io, f)` when you can do the work synchronously or reject it. On native I/O it tries once for a free task slot. If the runtime cannot obtain the carrier record, slot or OS thread, it returns `ThreadUnavailable`. The worker has never run, so the caller still owns the pending work and has no handle to join. After success, join the returned `Joined` even if the worker has already finished.
+- With a `Sim`'s or another non-native `Io`, `Dedicated` returns the `Io` as it is. Both `Thread` and `TryThread` run `f` on the calling task before returning a handle.
+- `Dedicated` and `Thread` panic with code 8 when all 256 carrier records are in use or the OS refuses a thread. `Thread` waits for a free task slot on a task. A spawn through the pinned `Io` of an ended worker panics with code 8 for either start API. A failure inside a worker follows the usual panic rules.
+
+A worker that can also run on the caller's thread can fall back synchronously. If the work requires a fresh OS thread, propagate `ThreadUnavailable` instead. An embedder can hold the successful handle between exports and join it before stopping the library.
+
+```mk
+// verdict: ok
+import std.runtime
+
+RunOrJoin(io: Io, work: fn(Io)) {
+    worker := runtime.TryThread(io, work) else {
+        work(io)
+        return
+    }
+    for {
+        worker.Join(io.NoCancel()) else { continue }
+        return
+    }
+}
+```
 
 ## Calls from C
 
 C may call an `export extern` function off a task: from a foreign thread, or from a carrier thread outside a task. The function then runs as a new task of its runtime while the calling thread waits. So it may wait, sleep and do I/O, in an executable as in a library; `TaskIo` gives it the task's `Io`. Called on a carrier's system stack, inside a task's own `extern` call, it is a direct call, and a suspension in it is panic 16. Before the runtime starts there is no task to run it on: a `"static-crt"` archive's constructors and TLS callbacks must not call it ([linking libraries](../reference.md#linking-libraries)).
 
-A library ([packages](../packages.md#15-libraries)) has its own runtime, and only C ABI values cross its boundary.
+A [hosted library](../packages.md#15-libraries) starts on the first ordinary export or an earlier `<name>_mk_start(options)`. Each call from a foreign host thread gets a task on the shared carriers. The host thread waits for its own result. Calls from different threads can overlap. The runtime does not serialize exports or bind them to the first carrier.
 
-- The runtime starts on the library's first call, or earlier through `<name>_mk_start(options)`.
-- It stops through `<name>_mk_stop()`. A call made during the stop waits for its end. After the stop a call is panic 16 ([packages](../packages.md#15-libraries)).
-- The library's heap and stack regions stay reserved until the process ends.
+An export can pass the process heap to scoped work without an `unsafe` block. Both tasks can also call `LibraryHeap()` themselves. The following export releases the buffer before its scope ends.
+
+```mk
+// verdict: ok
+import std.runtime
+
+Fill(heap: &Heap, status: mut i32) {
+    alloc := heap.Alloc()
+    var xs := HeapList[int].New(alloc)
+    defer xs.Free(alloc)
+    xs.Push(alloc, 42) else { return }
+    *status = 0
+}
+
+export extern WarmUp(): i32 {
+    io := runtime.TaskIo() else { return 1 }
+    heap := runtime.LibraryHeap() else { return 1 }
+    var status: i32 = 2
+    scope work := io.Scope() {
+        work.go Fill(heap, mut status)
+    }
+    return status
+}
+```
+
+A spinning task or a synchronous foreign call occupies one carrier. With another shared carrier available, independent exports, spawned tasks and channel wakeups can still run. There is no preemption guarantee when all carriers are occupied. Tasks on the same `Dedicated` thread still take turns. Call `YieldIfNeeded(io)` in long loops and use [`Blocking`](#blocking-foreign-calls) for a foreign wait, particularly with one carrier. The pool function itself runs off-task. A callback with live C frames on a carrier's system stack must return before that carrier can suspend.
+
+Finish all scopes and join every `Thread`, including one held between calls. `<name>_mk_stop()` returns 1 while a call or join handle is outstanding. The host can finish that work and retry. A successful stop joins the shared and dedicated carriers and ends the pool. Calls arriving during stop wait for its outcome. After a successful stop an ordinary export still raises panic 16 before its body runs. The heap and stack regions stay reserved until process exit.
 
 ## Fault filters
 
@@ -707,7 +751,7 @@ An Io whose tasks run on one carrier thread of their own, which never
 steals work and is never stolen from. Use it for code that needs one OS
 thread, such as a library bound to the thread that started it. Every
 task spawned from a scope opened from this Io runs there, and so do
-their tasks. The carrier and its thread live until the process exits.
+their tasks. It runs until the library stops or the process exits.
 The carrier fires its tasks' sleeps; the shared carriers collect their
 I/O completions. The Io's own operations run as io's do, on the
 calling task.
@@ -717,7 +761,7 @@ is kept. A Sim's or another non-native Io is returned as it is, since a
 Sim runs one task at a time already. A wrapping Io over a dedicated one,
 such as std.sim's Recorder, is not dedicated: its scopes spawn on the
 shared carriers. On Windows the carrier's thread handle stays open
-until exit, so a handle-leak check around the call counts it.
+until library stop or exit, so a handle check around the call counts it.
 
 Panics (code 8) when all 256 carrier records are in use, or when the
 OS refuses the thread. Past the free records above the carrier count,
@@ -746,7 +790,7 @@ O(1) expected; allocates nothing.
 export open type Error = Unsupported | OsError
 ```
 
-Every way a std.runtime operation fails.
+Target and OS failures shared by WriteDump and Ready.
 
 ### `ExternalStack`
 
@@ -1206,6 +1250,20 @@ a failed Chan.Send leaves the value with the sender, to Join again, for
 instance from a NoCancel Io. Off a task it is panic 16. O(1) besides
 the wait; allocates nothing.
 
+### `LibraryHeap`
+
+```
+export LibraryHeap(): ?&Heap
+```
+
+Borrows the process heap on a running library task, including a task
+spawned by an export. Returns none before start, after stop, off a task
+and in an executable. Asking never starts the runtime.
+
+The heap is static, as Main's sys.heap is. The borrow keeps no task or
+runtime alive. Finish scoped work and join every Thread before stopping
+the library. O(1) and allocation-free.
+
 ### `Likely`
 
 ```
@@ -1541,7 +1599,8 @@ Runs f on a new carrier of its own, whose thread runs nothing else. f
 gets a full Io pinned to that carrier, as Dedicated's is, on a task
 with a 16 MiB stack, as Main has. The carrier ends once f and every task
 spawned on it have ended. f runs outside io's scopes: a cancel of the
-caller's scope does not reach it, only Join.
+caller's scope does not reach it, only Join. A library cannot stop
+until Join succeeds, even if the worker has already returned.
 
 With a Sim's or another non-native Io, f runs on the calling task, with
 io, before Thread returns, as Blocking's f does; so it does with a
@@ -1559,6 +1618,30 @@ export ThreadId(): u64
 ```
 
 Returns the calling OS thread's identifier. O(1); allocates nothing.
+
+### `ThreadUnavailable`
+
+```
+export error ThreadUnavailable
+```
+
+No carrier record, task slot or OS thread was available for TryThread.
+
+### `TryThread`
+
+```
+export TryThread(io: Io, f: fn(Io)): ThreadUnavailable!Joined
+```
+
+- Errors: ThreadUnavailable
+
+Starts a worker with the same pinning, cancellation and join rules as
+Thread. On native Io it tries once for a task slot. If a carrier record,
+slot or OS thread is unavailable, fails with ThreadUnavailable. In that
+case f did not run and there is nothing to join. On a non-native Io it
+runs f inline and returns a handle that must still be joined.
+O(1) system calls. A native worker takes a 16 MiB task slot and reserves
+an 8 MiB system stack.
 
 ### `Unlikely`
 

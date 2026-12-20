@@ -12,6 +12,7 @@ import std.fs
 import std.http
 import std.log
 import std.proc
+import std.time
 import src.client
 import src.store
 import src.web
@@ -28,7 +29,7 @@ Serve(sys: &System, opts: &Options, level: log.Level): WriteError!int {
     addr := opts.addr else { DefaultAddr }
     var failed: ?http.Error = none
     scope s := sys.io.Scope() {
-        s.go Watch(&s, sys.io)
+        s.go Watch(&s, sys.io, &db)
         web.Serve(sys, addr, opts.limit else { DefaultLimit }, &app) else e {
             failed = some(e)
         }
@@ -43,9 +44,35 @@ Serve(sys: &System, opts: &Options, level: log.Level): WriteError!int {
 }
 
 // Cancels the server's scope on Ctrl-C.
-Watch(s: &Scope, io: Io) {
+Watch(s: &Scope, io: Io, db: &sqlite.Db) {
     proc.WaitSignal(io, proc.Signal.Interrupt) else return
+    Stop(s, db)
+}
+
+// Scope cancellation stops new work. A native SQLite step already in
+// progress runs on a blocking worker and needs its own stop signal.
+// Both calls are safe when the client has already received its last reply.
+Stop(s: &Scope, db: &sqlite.Db) {
     s.Cancel()
+    db.Interrupt()
+}
+
+// Own shutdown here so the client never needs a database handle.
+Drive(
+    s: &Scope,
+    db: &sqlite.Db,
+    heap: &Heap,
+    io: Io,
+    session: mut client.Session,
+    script: [][]str,
+    plan: ?client.Plan,
+) {
+    defer Stop(s, db)
+    if p := plan {
+        client.Load(heap, io, session, p)
+        return
+    }
+    client.Script(heap, io, session, script)
 }
 
 // replay: raw requests on standard input, responses on standard output.
@@ -163,7 +190,7 @@ RunClient(
     settings.body_bytes = opts.limit else { DefaultLimit }
     var failed: ?http.Error = none
     scope s := sys.io.Scope() {
-        s.go client.Drive(&s, sys.heap, sys.io, mut session, script, plan)
+        s.go Drive(&s, &db, sys.heap, sys.io, mut session, script, plan)
         server.Serve(&settings, &app, Embedded) else e {
             failed = some(e)
         }
@@ -221,6 +248,9 @@ NewApp(
     level: log.Level,
 ): WriteError!?web.App from db, sys {
     al := sys.heap.Alloc()
+    if ms := opts.sqlms {
+        db.SetTimeLimit(time.Millis(Cast[i64](ms)))
+    }
     path := opts.log else {
         return some(web.App(
             store: store.Store.Of(db),

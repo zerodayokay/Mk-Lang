@@ -272,7 +272,7 @@ func lockWord(locked bool) string {
 }
 
 // buildRun builds every bin of d for rr's target and mode (with
-// --pgo-gen when pgo), recording the builds; false when one failed.
+// --debug --pgo-gen when pgo), recording the builds; false when one failed.
 func (h *harness) buildRun(d *Dogfood, rr *RunReport, pgo bool) bool {
 	rr.exes = map[string]string{}
 	rr.digest = h.digest(d)
@@ -299,7 +299,10 @@ func (h *harness) buildRun(d *Dogfood, rr *RunReport, pgo bool) bool {
 		args := []string{"build", "--target", rr.Target, "--bin", bin, "-o", exe}
 		args = append(args, rr.buildFlags()...)
 		if pgo {
-			args = append(args, "--pgo-gen")
+			// Keep leaf calls until codegen inserts counters. Without debug
+			// info the MIR inliner can erase a call and leave the emitted
+			// leaf with a zero count. LLVM still optimizes this release.
+			args = append(args, "--debug", "--pgo-gen")
 		}
 		args = append(args, d.Dir)
 		br := &BuildReport{Bin: bin, Command: "mk " + strings.Join(args, " ")}

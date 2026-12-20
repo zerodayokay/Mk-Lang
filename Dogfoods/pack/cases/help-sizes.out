@@ -1,0 +1,6 @@
+usage: pack sizes [options]
+
+Options:
+  --cap <int>  Maximum bytes to keep per flushed stream (default 131072)
+Arguments:
+  <inputs>...  One input file, at most 65536 bytes

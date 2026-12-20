@@ -29,7 +29,14 @@ Window options: `--backend auto|d3d12|vulkan`, `--warp` (the software adapter), 
 
 `draw` uses Vulkan and GLFW on Linux and macOS. On macOS the Vulkan driver is MoltenVK. `script` injects native messages on Windows. `check-script` runs the same document and input logic on every target. [Platform requirements](../../doc/std/gpu.md#requirements)
 
-Keys in a window: 1 to 8 pick a colour, B and V make the brush larger and smaller, U undoes, R redoes, C clears, and Enter starts typing the caption (Enter or Esc ends it, Backspace deletes). The caption shows in the title bar.
+Keys in a window: 1 to 8 pick a colour, B and V make the brush larger and smaller, U undoes, R redoes, C clears, and Enter starts typing the caption (Enter or Esc ends it, Backspace deletes). The caption shows in the title bar. In `draw` while typing, Ctrl+C copies
+the caption and Ctrl+V appends the first line of the clipboard. Pasting
+skips control characters and respects the 256-byte UTF-8 caption limit.
+The IME candidate rectangle follows the display's DPI when typing starts.
+
+A single touch draws a stroke. Other contacts cannot move that stroke.
+An end event includes the final contact position. A cancel or loss of
+focus drops the open stroke and repaints the canvas.
 
 Exit codes: 0 done; 1 a failed step, a bad script or file, or a GPU failure; 2 a usage error.
 
@@ -40,6 +47,8 @@ One step per line; `#` starts a comment. The first step is `canvas W H` (16 to 2
 | Step | Does |
 |---|---|
 | `color R G B`, `brush R` | Set the brush directly |
+| `touch PHASE ID X Y` | Use `begin`, `move`, `end` or `cancel` and a contact number from 0 through 65535 |
+| `copy`, `paste` | Copy the caption or append the saved text from this script's private buffer |
 | `move X Y`, `down`, `up` | Move the pointer to canvas pixel (X, Y); press or release the left button there |
 | `key undo\|redo\|clear\|bigger\|smaller\|type\|escape\|backspace\|1`..`8` | Press and release a key |
 | `text TEXT` | Type TEXT, one character at a time |
@@ -53,7 +62,27 @@ One step per line; `#` starts a comment. The first step is `canvas W H` (16 to 2
 | `print` | Print the counts, the picture's SHA-256 and the caption, after checking the picture painted step by step equals a fresh paint |
 | `close` | Request the window's close; the run ends |
 
-In a window, each step posts its messages and then waits, up to 5 seconds, for the event the window reports for it, so pointer motion is never coalesced. After a resize or a fullscreen change the run waits for a marker message, so every size change has reached the program before the next point is mapped.
+For native mouse and keyboard steps the script waits up to five seconds for
+the corresponding event. A marker after resize or fullscreen changes
+keeps coordinate mapping in sync. The script sends touch events directly
+to the document on both paths. It never needs a touch screen.
+
+A script never accesses the desktop clipboard. `check-script` keeps the
+copied text locally. The windowed runner passes simulated I/O to the
+clipboard calls and handles `Unsupported` with the same local buffer. Only
+a shortcut in interactive `draw` requests the native clipboard.
+
+On Windows, try the following from this directory.
+
+```sh
+mk run -- script cases/scripts/contact.script --discard --warp
+```
+
+`--discard` records a preview, drops the unsubmitted commands and image,
+then checks that the swapchain reports `Outdated`. The viewer opens a new
+device on the same hidden window. The script cancels one contact, finishes
+a diagonal stroke with another, and copies and pastes a caption. The
+expected hash matches the mouse drawing in `close.script`.
 
 ### Files
 
@@ -86,7 +115,20 @@ The strokes are saved in order, `clear` included, so a reloaded file can be undo
 The standard-library lines this program uses, as `doc/reference.md` lists them; `go run ./tools/dogfood cover` reads this block.
 
 ```
+Slice[T].CopyFrom(mut self, src: []T) *src into self
+Arena.New(h: &Heap): OutOfMemory!Arena
+Arena.Alloc(&self): &Alloc
+Arena.Free(self) ends self
+Io.Scope(self): Scope
+Scope.CancelAfter(&self, d: time.Duration)
+Scope.Expired(&self): bool
 // std.window
+Window.SetImeRect(&self, x: int, y: int, width: int, height: int): Error!void
+Window.GetClipboard(&self, a: &Alloc, io: Io): Error!str from a
+Window.SetClipboard(&self, io: Io, text: str): Error!void
+Window.MonitorInfo(&self, io: Io): Error!MonitorInfo
+enum TouchPhase {
+struct MonitorInfo {
 window.Open(io: Io, o: WindowOptions): Error!Window
 Window.Close(self)
 Window.Poll(mut self): ?Event from self
@@ -104,6 +146,7 @@ Surface.Close(self)
 InputState.IsButtonDown(&self, b: Button): bool
 
 // std.gpu
+Device.SwapchainInfo(&self, sc: &Swapchain): SwapchainInfo
 gpu.Open(heap: &Heap, io: Io, o: DeviceOptions): Error!Device from heap
 gpu.CheckShader(code: ShaderCode, stage: Stage, entry: str): Error!void
 gpu.ColorOf(format: TextureFormat): ColorTarget
@@ -147,4 +190,12 @@ TextureView.Close(self, dev: mut Device)
 
 // std.image
 image.EncodePng(a: &Arena, img: Image): Error![]u8 from a
+
+// std.mem
+mem.Zeroed[T](): T
+
+// std.sim
+Sim.New(a: &Arena, seed: u64): OutOfMemory!Sim from a
+Sim.Io(&self): Io
+Sim.Free(self)
 ```

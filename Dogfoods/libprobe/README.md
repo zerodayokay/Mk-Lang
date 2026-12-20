@@ -51,11 +51,11 @@ Exit status: 0 done, 1 a library, symbol or version is missing, 2 a bad command 
 - `open`, `scan`, `check` and `call` go through `std.dl`: open under a search, look up symbols, call one through its address, close or detach. `src/probe` is one of two `unsafe` modules.
 - `exports` reads the PE export table from the file's bytes alone, checking every offset against the file before it reads it, so it answers on any system.
 - `src/plat` is chosen per target in `pkg.mk`, so the Linux build names no Windows function.
-- `version` reads the version resource through `version.dll`, which is not among the DLLs mk searches by itself, so `pkg.mk` names it in `links`.
+- `version` checks both lazy imports from `version.dll` before reading a resource. Other commands can run without that DLL.
 
 ## Limits
 
-- On Linux, `std.dl` loads nothing outside system-libc mode, so `open`, `scan`, `check` and `call` answer `unsupported` with status 3, and so do `version` and `exports --system`; `exports` of a PE file works as on Windows.
+- The x86_64 Linux binary requires glibc. A system lookup uses the dynamic loader's search order, including `LD_LIBRARY_PATH`. The `application` search resolves relative to the binary. `version` and `exports --system` remain Windows-only.
 - `exports` reads PE images only (no ELF), at most 65,536 functions, names of at most 512 bytes.
 - `call` knows two function shapes.
 - `version` prints the four numbers of the fixed file version. For system files Windows reports a compatibility version (6.2 rather than 10.0), because mk's executables declare OS version 6.0 in their header.
@@ -63,7 +63,7 @@ Exit status: 0 done, 1 a library, symbol or version is missing, 2 a bad command 
 
 ## Tests
 
-The cases in `cases/` cover each command and its failures (a missing library or symbol, a bad requirements file, a truncated or foreign PE file), `exports` on a 1 KiB PE image with a forwarder and an ordinal-only export, and the `unsupported` answers on Linux. Run them with `go run ./tools/dogfood run -only libprobe` from the repository root.
+The cases in `cases/` cover each command and its failures (a missing library or symbol, a bad requirements file, a truncated or foreign PE file), `exports` on a 1 KiB PE image with a forwarder and an ordinal-only export, and the Linux loader against libc and libm, including a missing symbol and a kept library. Run them with `go run ./tools/dogfood run -only libprobe` from the repository root.
 
 ## Section 18 lines
 
@@ -80,6 +80,7 @@ error Os(code: i64)
 type Error = NotFound | Invalid | InitFailed | BadName | Unsupported | Os
 dl.Open(io: Io, name: str, search: Search): dl.Error!Library
 Library.Symbol(&self, name: str): ?*u8
+dl.Present[F](io: Io, f: F): bool
 Library.Close(self, io: Io)
 Library.Detach(self)
 enum Search {

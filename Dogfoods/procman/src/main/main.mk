@@ -108,9 +108,11 @@ LoadProcfile(
     logs: mut Logs,
 ): WriteError!?List[procfile.Entry] from sys {
     text := ReadProcfile(sys, cfg) else return none
+    // A relative argv[0] may stop naming procman in the child directory.
+    executable := proc.Executable(sys.arena, sys.io) else { sys.args[0] }
     entries := procfile.Parse(sys.arena, text, fn(name: str, out: mut Text): OutOfMemory!bool {
         if name == "PROCMAN" {
-            try out.Push(sys.args[0])
+            try out.Push(executable)
             return true
         }
         value := sys.Env(name) else return false

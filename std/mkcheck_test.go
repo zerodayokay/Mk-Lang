@@ -311,7 +311,7 @@ const arenaInFrame = `import std.raw
 FrameHeader(heap: &Heap, chunk: mut []u8): ArenaHdr {
     unsafe "fixture" {
         return ArenaHdr(src: raw.Of(heap.Alloc()), own: Alloc(ctx: raw.Null[u8](), table: &ArenaTable),
-            base: raw.DataMut(chunk), used: 0, size: chunk.Len(), chunks: raw.Null[Chunk](), next: 4096)
+            base: raw.DataMut(chunk), used: 0, size: Cast[u32](chunk.Len()), next: 4096, chunks: raw.Null[Chunk](), generation: 0)
     }
 }
 

@@ -4,13 +4,14 @@
 //
 // What: the library runtime (MkLibStart, MkLibStop, StartLibrary,
 // StopLibrary), the export thunk's test FromCNeeded, RunFromC and its
-// semaphore pool (TakeSem, GiveSem), and CurrentIo.
+// semaphore pool (TakeSem, GiveSem), CurrentIo and LibraryHeap.
 //
 // How: a library's runtime starts on the first call from C, or earlier through
 // its <name>_mk_start (MkLibStart): the process steps of Start except the
 // arguments, then carrier 0 on a thread of its own (the host keeps its
-// threads), whose loop the other carriers join on demand as in an
-// executable. A call from C off a task (codegen's export thunk, exports.go:
+// threads). An explicit count starts the whole group before admission.
+// With the processor default extra carriers start on demand. A call from C
+// off a task (codegen's export thunk, exports.go:
 // FromCNeeded, then RunFromC) runs the function as a new task of the
 // runtime while the calling thread waits on a semaphore, so the function
 // may wait, sleep and do I/O; on a task, or on a carrier's system stack
@@ -32,8 +33,8 @@ const LibRunning: u32 = 2
 const LibStopping: u32 = 3
 const LibStopped: u32 = 4
 
-// LibWords: the state; the calls from C in flight (RunFromC); the options
-// the runtime started with; carrier 0's thread (ThreadStartJoin's value);
+// LibWords: the state, calls from C in flight and unjoined Thread handles,
+// start options, carrier 0's thread (ThreadStartJoin's value),
 // the semaphore pool's lock, records and free stack.
 struct LibWords {
     state: raw.Atomic[u32]
@@ -41,6 +42,7 @@ struct LibWords {
     carriers: raw.Atomic[u32]
     stack: raw.Atomic[u64]
     c0: raw.Atomic[u64]
+    ready: raw.Atomic[u32]
     semlock: raw.Atomic[u32]
     sems: raw.Atomic[u64]
     nfree: raw.Atomic[u32]
@@ -67,8 +69,9 @@ struct SemRecs {
 /// when it was started already with other options; 2 after a stop (a
 /// restart is cut). Safe from any thread: one caller starts it, the others
 /// wait for it, and a caller that finds a stop in progress waits for its
-/// end (a refused stop leaves the runtime running). O(1) system calls
-/// besides the start's mappings.
+/// end (a refused stop leaves the runtime running). A positive value of
+/// carriers or MK_CARRIERS starts the threads up front, capped at 256.
+/// O(carriers) system calls besides the start's mappings.
 export extern MkLibStart(carriers: u32, stack_reserve: u64): i32 {
     for {
         // Edge: the state's stores (here, MkLibStop, Start) publish every
@@ -100,10 +103,10 @@ export extern MkLibStart(carriers: u32, stack_reserve: u64): i32 {
 }
 
 /// MkLibStop is <name>_mk_stop's body: legal when no call into the library
-/// is running. It ends every carrier's loop and joins its thread, ends the
-/// pool's threads, and removes the fault handler; 0, or 1 when a call is
-/// running (nothing stops). A stop before any start does nothing and
-/// answers 0, and the runtime may still start; a second stop answers 0.
+/// is running and all Thread handles have been joined. It ends and joins
+/// the shared and Dedicated carriers, ends the pool's threads and removes
+/// the fault handler. Returns 1 while busy, otherwise 0. A stop before
+/// any start leaves the runtime free to start. A second stop answers 0.
 /// After a stop a call is panic 16 and a restart is cut; a call that
 /// arrives during a stop waits for its end, so a refused stop panics
 /// nothing. O(carriers) system calls; frees nothing of the
@@ -119,7 +122,8 @@ export extern MkLibStop(): i32 {
         return 1
     }
     // Edge: a thunk raises calls before it reads the state (FromCNeeded),
-    // so a call either sees LibStopping (panic 16) or is counted here.
+    // so a call either waits for this stop or is counted here. PinThread
+    // extends that count through each Thread handle's matching PinJoin.
     if Lib.calls.Load() != 0 {
         // Edge: the revert releases the calls waiting in FromCNeeded.
         Lib.state.Store(LibRunning)
@@ -139,8 +143,8 @@ const MinStackReserve: u64 = 256 * 1024
 
 // StartLibrary is Start for a library: Start's steps through the process
 // streams and the native Io, without the arguments, on the calling (host)
-// thread, then carrier 0's thread, which runs TaskInit and the scheduler loop; it returns once the
-// TaskState page is published.
+// thread, then carrier 0's thread. It returns once TaskInit has finished
+// and every requested carrier's join handle has been recorded.
 StartLibrary(carriers: u32, stack_reserve: u64) {
     rt.GiveFuncTable()
     rt.LinkYieldHook()
@@ -191,7 +195,7 @@ StartLibrary(carriers: u32, stack_reserve: u64) {
     // boot.sp is the environment's start stack: TaskInit reads MK_CARRIERS
     // and the test settings from it, as an executable's from its own.
     var boot := Boot(sp: env, backend, lo: 0, hi: 0, want: int(carriers), lib: true)
-    unsafe "boot lives in this frame until carrier 0 published the TaskState page, after its last read" {
+    unsafe "boot lives in this frame until carrier 0 signals ready, after its last read" {
         r := sys.ThreadStartJoin(LibCarrier0, raw.PtrCast[Boot, u8](raw.Of(&boot)), stack)
         if r.err != core.SysErr.None {
             rt.Fatal("cannot start the scheduler's thread")
@@ -199,8 +203,8 @@ StartLibrary(carriers: u32, stack_reserve: u64) {
         // Edge: read only by the stop, after the state's Store(LibRunning).
         Lib.c0.Store(Trunc[u64](r.value))
     }
-    // Edge: TaskInit's Store of the page, after its last read of boot.
-    for Sched.state.Load() == 0 {
+    // Edge: LibCarrier0's Store after TaskInit and the carrier starts.
+    for Lib.ready.Load() == 0 {
         sys.ThreadYield()
     }
 }
@@ -225,10 +229,23 @@ CarrierStackBytes(): int {
 // carrier 0 stack is this thread's, and whose lib flag is set before the
 // page is published), then the loop, until the stop.
 LibCarrier0(p: *u8) {
-    unsafe "p is StartLibrary's Boot, alive until the page is published" {
-        TaskInit(raw.PtrCast[u8, Boot](p))
+    unsafe "p is StartLibrary's Boot, alive until ready is published" {
+        boot := raw.PtrCast[u8, Boot](p)
+        TaskInit(boot)
+        rt.BindCarrierThread(0)
+        if (*boot).want > 0 || EnvInt((*boot).sp, "MK_CARRIERS") > 0 {
+            st := TS()
+            // Edge: TaskInit published want. No task may enter until
+            // LibRunning, so this is the only starter. Transfer one
+            // spinner count per new carrier, just as WakeOne does.
+            for _ in 1..int((*st).want.Load()) {
+                _ = (*st).nspinning.Add(1)
+                StartCarrier()
+            }
+        }
     }
-    rt.BindCarrierThread(0)
+    // Edge: publish all the above to StartLibrary before it admits calls.
+    Lib.ready.Store(1)
     Run(C0())
     CarrierEnd(C0())
 }
@@ -263,6 +280,7 @@ StopLibrary() {
         }
         // Edge: StartLibrary's store, before the state's Store(LibRunning).
         sys.ThreadJoin(Trunc[i64](Lib.c0.Load()))
+        StopDedicated(st)
         // The pool's threads: one post each, then their ends.
         rt.Lock(&(*st).plock)
         m := (*st).pthreads
@@ -275,6 +293,27 @@ StopLibrary() {
     }
     MonitorStop()
     sys.FaultUnhook()
+}
+
+// StopDedicated ends library-owned pinned loops. No export or Thread handle
+// remains that could claim a pin or start another task. Post even if the
+// carrier has not entered SemWait yet. That way a carrier between PinFind's
+// last check and its sleep cannot sleep through the stop.
+StopDedicated(st: *TaskState) {
+    unsafe "the published pin records live through every carrier join" {
+        if raw.IsNull((*st).pins) {
+            return
+        }
+        for i in 1..MaxCarriers {
+            d := raw.Offset((*st).pins, i)
+            // Edge: the final calls decrement follows each pin's creation.
+            if (*d).kind.Load() == PinKindDedicated {
+                sys.SemPost(&(*d).sem, 1)
+                sys.ThreadJoin((*d).thread)
+                PinRelease(CarrierAt(i))
+            }
+        }
+    }
 }
 
 /// FromCNeeded is the export thunk's test (codegen exports.go): true
@@ -482,4 +521,27 @@ export CurrentIo(): ?Io {
     unsafe "the running task's own record" {
         return some((*t).io)
     }
+}
+
+/// LibraryHeap returns the process heap on a running library task, else
+/// none. The scheduler page and heap both live until process exit. O(1).
+export LibraryHeap(): ?&Heap {
+    st := TS()
+    if raw.IsNull(st) {
+        return none
+    }
+    unsafe "TaskInit publishes this page once, and never frees it" {
+        // Edge: LibRunning publishes start. StopLibrary commits to shutdown
+        // by setting stopping only after the last call and join.
+        return HeapForLibrary(Lib.state.Load(), (*st).lib, (*st).stopping.Load() != 0)
+    }
+}
+
+// A stop may have closed admission while it checks the call count. A task
+// already inside the library makes that stop fail and keeps its heap.
+HeapForLibrary(state: u32, library: bool, stopping: bool): ?&Heap {
+    if !library || stopping || (state != LibRunning && state != LibStopping) || raw.IsNull(Current()) {
+        return none
+    }
+    return some(rt.ProcessHeap())
 }

@@ -1,0 +1,3 @@
+wait 2 x1
+wait 1 x1
+fulfilled 0 waiting 2 excess 2

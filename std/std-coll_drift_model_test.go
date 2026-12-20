@@ -27,7 +27,7 @@ const (
 	driftSqrtRun   = 64
 	driftFullBytes = 8000000
 	driftStackB    = 4096
-	driftMedRecLen = 64 // core_sort.mk's PdqMedRecLen
+	driftMedRecLen = 64 // core_sort.mk's PdqSpreadMin
 	driftSmallScr  = 48 // DriftSmallScratch
 )
 
@@ -301,7 +301,7 @@ func (m *blkModel[T]) quick(a, b, limit, anc int) {
 	}
 }
 
-// med3 is PdqMed3, med3Rec PdqMed3Rec.
+// med3 models PdqMed3. med3Rec checks the sample order of PdqMedSpread.
 func (m *blkModel[T]) med3(a, b, c int) int {
 	x := m.lt(a, b)
 	y := m.lt(a, c)

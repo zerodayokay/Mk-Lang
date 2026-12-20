@@ -119,7 +119,12 @@ OsArea(op: *Op): *u8 {
 /// the timer's page, kept until exit.
 export PollInit(force_epoll: bool): u32 {
     unsafe "a kernel32 call that passes no memory, only values and handles" {
-        p := CreateIoCompletionPort(InvalidHandle, 0, 0, 0)
+        // PollWake also wakes idle scheduler threads. With the OS default
+        // (processor count), a carrier that took a wake and then kept
+        // running Mk or C could fill the last slot. The port would hold
+        // later wakes even with a carrier asleep in Dequeue. Let every
+        // carrier run (std.task.MaxCarriers includes stand-ins).
+        p := CreateIoCompletionPort(InvalidHandle, 0, 0, 256)
         if p == 0 {
             return 0
         }

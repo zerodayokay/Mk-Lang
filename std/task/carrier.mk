@@ -241,7 +241,7 @@ export KeptHandles(): int {
 // holds one count of nspinning for it (WakeOne's compare-and-swap) and
 // hands it over. When every carrier is started already, or the OS refuses
 // the thread, the count is given back and want is lowered so no later wake
-// tries again.
+// tries again. An explicit library request has no smaller fallback.
 StartCarrier() {
     st := TS()
     unsafe "the TaskState page Start mapped, which lives until exit" {
@@ -274,6 +274,12 @@ StartCarrier() {
             (*st).cthr[int(i)] = Trunc[u64](r.value)
         }
         if r.err != core.SysErr.None {
+            // A configured library count is a start contract. Refusing a
+            // later, on-demand thread still follows the executable policy.
+            // Edge: LibCarrier0 stores ready before admitting calls.
+            if (*st).lib && Lib.ready.Load() == 0 {
+                rt.Fatal("cannot start a requested library carrier")
+            }
             // Edge: want is lowered before the counts are given back, so a
             // waker that reads the lowered counts also reads the new want.
             // Under pinlock and only downward: a PinClaim between this
@@ -411,7 +417,7 @@ CarrierStack(c: *Carrier) {
 //   refuses later spawns), stores done and wakes it (core.IoWakeWord, so a
 //   Sim's Join is woken too), and its thread returns. Join waits on done,
 //   then joins the thread on the blocking pool and frees the record. A
-//   Dedicated carrier never ends.
+//   Dedicated carrier ends only at library stop or process exit.
 
 /// PinRec is a pinned carrier's state beside its Carrier record (PinOf).
 export struct PinRec {
@@ -437,7 +443,8 @@ export struct PinRec {
     // thread, so it is an atomic.
     kind: raw.Atomic[u32]
     era: raw.Atomic[u32]
-    // thread is sys.ThreadStartJoin's value for a Thread's carrier.
+    // thread is sys.ThreadStartJoin's value for a Thread or for a
+    // Dedicated carrier owned by a library.
     thread: i64
 }
 
@@ -468,7 +475,12 @@ PinClaim(kind: u32): *Carrier {
         if raw.IsNull((*st).pins) {
             bytes := (MaxCarriers * SizeOf[PinRec]() + 65535) / 65536 * 65536
             p := sys.Reserve(bytes, 65536)
-            if raw.IsNull(p) || !sys.Commit(p, bytes) {
+            if raw.IsNull(p) {
+                rt.Unlock(&(*st).pinlock)
+                return raw.Null[Carrier]()
+            }
+            if !sys.Commit(p, bytes) {
+                sys.Release(p, bytes)
                 rt.Unlock(&(*st).pinlock)
                 return raw.Null[Carrier]()
             }
@@ -741,7 +753,7 @@ PinTake(c: *Carrier, d: *PinRec): *Task {
 // its timers, its inbox and the oldest task of its deque first (as the
 // shared fairness step), then runnext, the deque, the inbox and its
 // timers, else its sleep. Null when a Thread's carrier has no task left
-// and has closed.
+// and has closed, or a library is stopping its Dedicated carriers.
 PinFind(c: *Carrier, d: *PinRec): *Task {
     for {
         var due := false
@@ -794,10 +806,10 @@ PinFind(c: *Carrier, d: *PinRec): *Task {
             // Edge: the close (header): only this thread lowers live, and a
             // spawn's Cas from a nonzero count, or from 0 before this Cas,
             // keeps the carrier open.
-            if (*d).kind.Load() == PinKindThread && (*d).live.Load() == 0 && (*d).live.Cas(
-                0,
-                PinClosed,
-            ) {
+            // Edge: StopLibrary closes admission before publishing stopping.
+            // A Dedicated carrier can still be finishing its last AfterFree.
+            if ((*d).kind.Load() == PinKindThread || (*TS()).stopping.Load() != 0) &&
+                (*d).live.Load() == 0 && (*d).live.Cas(0, PinClosed) {
                 return raw.Null[Task]()
             }
         }
@@ -868,7 +880,7 @@ PinAfter(c: *Carrier, d: *PinRec) {
 }
 
 // PinRun is a pinned carrier's loop on its system stack (Run's body with
-// PinFind and PinAfter); it returns once a Thread's carrier has closed.
+// PinFind and PinAfter). It returns once the carrier has closed.
 PinRun(c: *Carrier) {
     d := PinOf(c)
     for {
@@ -910,6 +922,12 @@ PinMain(p: *u8) {
         rt.AbandonCarrier(int((*c).index))
         rt.UnbindCarrierThread(int((*c).index))
         d := PinOf(c)
+        // Edge: PinClaim sets kind before the thread starts. A library
+        // joins a Dedicated thread directly, without a waiting task.
+        if (*d).kind.Load() == PinKindDedicated {
+            rt.ClearSysStack(int((*c).index))
+            return
+        }
         // Edge: seq_cst; Join's wait compares the word with 0 under the
         // bucket lock (or the Sim's), and the wake follows this store.
         (*d).done.Store(1)
@@ -918,7 +936,7 @@ PinMain(p: *u8) {
 }
 
 /// PinDedicated is runtime.Dedicated: io pinned to a new carrier of its
-/// own, whose thread lives until the process exits. A Sim's or another
+/// own, whose thread lives until library stop or exit. A Sim's or another
 /// non-native Io is returned as it is; io's mask, if any, is kept. Panics
 /// (code 8) when no carrier record is left, or when the OS refuses the
 /// thread.
@@ -934,11 +952,14 @@ export PinDedicated(io: Io): Io {
     }
     var ok := false
     unsafe "c is the claimed record, made ready for its thread" {
-        ok = sys.ThreadStart(
-            PinMain,
-            raw.PtrCast[Carrier, u8](c),
-            SystemStackSize,
-        ).err == core.SysErr.None
+        arg := raw.PtrCast[Carrier, u8](c)
+        if (*TS()).lib {
+            r := sys.ThreadStartJoin(PinMain, arg, SystemStackSize)
+            ok = r.err == core.SysErr.None
+            (*PinOf(c)).thread = r.value
+        } else {
+            ok = sys.ThreadStart(PinMain, arg, SystemStackSize).err == core.SysErr.None
+        }
     }
     if !ok {
         PinRelease(c)
@@ -969,21 +990,43 @@ PinRootEntry(p: *u8) {
 /// Large slot, waiting for one on a task as a spawn does, and reserves an
 /// 8 MiB system stack.
 export PinThread(f: fn(Io)): int {
+    i := PinThreadWith(f, true, SystemStackSize) else e {
+        raw.Fail(8, e.reason)
+    }
+    return i
+}
+
+/// Starts a Thread without waiting for a free task slot. Returns none on
+/// resource refusal. The caller owns one join only on success. Same stack
+/// reservations and system call bounds as PinThread.
+export TryPinThread(f: fn(Io)): ?int {
+    i := PinThreadWith(f, false, SystemStackSize) else return none
+    return some(i)
+}
+
+// Keep the specific diagnostic for PinThread, which panics on refusal.
+error PinRefused(reason: str)
+
+// A waiting start uses the spawn protocol on a task. TryPinThread and
+// off-task calls try one slot. A refused start has no owner to join it,
+// so give both resources back before reporting the failure.
+PinThreadWith(f: fn(Io), wait: bool, stack: int): PinRefused!int {
     c := PinClaim(PinKindThread)
     if raw.IsNull(c) {
-        raw.Fail(8, "runtime.Thread: no carrier record is left")
+        fail PinRefused(reason: "runtime.Thread: no carrier record is left")
     }
     need := TopBytes + FrameReserve
     var h := raw.Null[rt.SlotHeader]()
-    if raw.IsNull(Current()) {
+    if !wait || raw.IsNull(Current()) {
         h = rt.TakeSlot(rt.ClassLarge)
         if !raw.IsNull(h) && !rt.GrowTop(h, need) {
             rt.FreeSlot(h)
+            SlotFreed(Here(), rt.ClassLarge)
             h = raw.Null[rt.SlotHeader]()
         }
         if raw.IsNull(h) {
             PinRelease(c)
-            raw.Fail(8, "runtime.Thread: no task slot is free")
+            fail PinRefused(reason: "runtime.Thread: no task slot is free")
         }
     } else {
         h = NewSlot(rt.ClassLarge, need)
@@ -1006,16 +1049,21 @@ export PinThread(f: fn(Io)): int {
         _ = (*d).live.Add(1)
         (*t).state.Store(TaskRunnable)
         (*c).runnext.Store(AddrOf(t))
-        r := sys.ThreadStartJoin(PinMain, raw.PtrCast[Carrier, u8](c), SystemStackSize)
+        r := sys.ThreadStartJoin(PinMain, raw.PtrCast[Carrier, u8](c), stack)
         if r.err != core.SysErr.None {
             // Edge: none; no thread ever read the record.
             (*c).runnext.Store(0)
             rt.FreeSlot(h)
             SlotFreed(Here(), rt.ClassLarge)
             PinRelease(c)
-            raw.Fail(8, "runtime.Thread: the OS refused the carrier's thread")
+            fail PinRefused(reason: "runtime.Thread: the OS refused the carrier's thread")
         }
         (*d).thread = r.value
+        if (*TS()).lib {
+            // Edge: the creating export or parent worker is counted until
+            // after this Add. Keep stop busy across exports until PinJoin.
+            _ = Lib.calls.Add(1)
+        }
         return int((*c).index)
     }
 }
@@ -1077,4 +1125,11 @@ PinJoinWith(i: int, job: fn(*sys.Op)) {
         }
     }
     PinRelease(c)
+    unsafe "the immutable library flag on the published TaskState page" {
+        if (*TS()).lib {
+            // Edge: after joining and giving the record back, paired with
+            // PinThread's Add and observed by MkLibStop's zero check.
+            _ = Lib.calls.Add(0xFFFF_FFFF)
+        }
+    }
 }

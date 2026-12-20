@@ -1,0 +1,4 @@
+paragraph 0..7 base=0
+  line 0..7 columns=5 mandatory=false
+    run 0..3 first=0 level=0 mirrors=0
+    run 3..7 first=1 level=1 mirrors=0

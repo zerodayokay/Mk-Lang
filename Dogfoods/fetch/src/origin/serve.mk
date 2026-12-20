@@ -433,18 +433,8 @@ export Mask(a: &Arena, s: str, addrs: &Addrs): OutOfMemory!str from a {
 // Swap is s with every `from` replaced by `to`; an empty `from` changes
 // nothing.
 Swap(a: &Arena, s: str, from: str, to: str): OutOfMemory!str from a {
-    if from.Len() == 0 || !s.Has(from) {
-        return try a.Dup(s)
-    }
-    var t := Text.New(a)
-    var rest := s
-    for i := rest.Find(from) {
-        try t.Push(rest[..i])
-        try t.Push(to)
-        rest = rest[i + from.Len()..]
-    }
-    try t.Push(rest)
-    return t.Done()
+    if from.Len() == 0 { return try a.Dup(s) }
+    return try s.Replace(a, from, to)
 }
 
 Min(x: i64, y: i64): i64 {

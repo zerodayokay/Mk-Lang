@@ -7,6 +7,7 @@ a host file. Build with `mk build -o recovery Dogfoods/recovery`.
 | Command | Check |
 | --- | --- |
 | `recovery apply 0:1:50 1:2:5` | Transfer 50 credits from account 0 to 1, then 5 from 1 to 2. Restart, audit and print balances. |
+| `recovery follow 0:1:50 1:2:5` | Follow journal notifications on the simulated disk. Replay every complete frame after the last known sequence, then check both ledgers. |
 | `recovery workers 17 1024` | Eight producers fill the journal. Check each sequence, all balances and the atomic submission count through a bounded queue. |
 | `recovery cancel` | Interrupt a lock, a queue receiver and a semaphore wait at one virtual deadline. Verify each resource remains reusable. |
 | `recovery faults` | Inject filesystem failures and check which state survives restart. Check that a failed replacement leaves no temporary names. |
@@ -56,6 +57,12 @@ Scope.Cancel(&self)
 Scope.CancelAfter(&self, d: time.Duration)
 Scope.Expired(&self): bool
 // std.fs. File and Error below are fs.File and fs.Error
+fs.Watch(a: &Arena, io: Io, path: str, opts: WatchOptions): fs.Error!Watcher
+Watcher.Next(mut self, a: &Arena, io: Io): fs.Error|OutOfMemory!WatchEvent from a
+Watcher.Close(self, io: Io)
+struct WatchOptions {
+enum WatchKind {
+struct WatchEvent {
 fs.WriteAtomic(a: &Arena, io: Io, path: str, data: []u8): fs.Error|OutOfMemory!void
 fs.Open(io: Io, p: str): fs.Error!File
 File.ReadAt(&self, io: Io, pos: i64, buf: mut []u8): fs.Error!int

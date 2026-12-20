@@ -40,15 +40,19 @@ export linear mut view struct Arena {
 // in turn. own.ctx is the header's own address, so Arena.Alloc() is
 // stable. The current chunk's free bytes are base[used..size]; base is
 // aligned to ChunkAlign. chunks is the newest chunk; next is the size of
-// the next ordinary chunk.
+// the next ordinary chunk. Both sizes fit in 32 bits. Only ordinary
+// chunks become current, at most MaxChunk bytes. Larger requests get a
+// separate Chunk whose size stays an int. This leaves room for the mark
+// generation without changing the 64-byte header or first bump offset.
 struct ArenaHdr {
     src: *Alloc
     own: Alloc
     base: *u8
     used: int
-    size: int
+    size: u32
+    next: u32
     chunks: *Chunk
-    next: int
+    generation: u64
 }
 
 // A chunk's record, then its bytes. size is the whole allocation, record
@@ -104,7 +108,7 @@ const ChunkAlign = 8
 // the type's alignment: what it makes becomes static data aligned to the
 // type only (SliceAligned's rule), so a line would buy nothing there. An
 // implementation property, not a public fact.
-const LineBit = 1099511627776
+const LineBit = 1 << 24
 const LineAlign = 64
 const LineSkew = 16
 const LargeSlice = 4096
@@ -181,7 +185,7 @@ ArenaResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
         }
         if old <= (*h).used && raw.Same(raw.Offset(p, old), raw.Offset((*h).base, (*h).used)) {
             start := (*h).used - old
-            if new > (*h).size - start {
+            if new > int((*h).size) - start {
                 return false
             }
             (*h).used = start + new
@@ -322,10 +326,10 @@ AlignUp(n: int, align: int): int {
 // IsLine reports whether h's arena puts large slices on a line (LineBit,
 // set by Arena.New natively and kept by Sub); ChunkSrc is the alignment its
 // chunks are asked and given back at. The bit sits far above any chunk
-// size (MaxChunk), and only BumpSlow reads next, through NextOf.
+// size (MaxChunk) and BumpSlow masks it off before growing the chunk.
 IsLine(h: *ArenaHdr): bool {
     unsafe "h is a live arena header" {
-        return ((*h).next & LineBit) != 0
+        return (int((*h).next) & LineBit) != 0
     }
 }
 
@@ -359,7 +363,7 @@ Bump(h: *ArenaHdr, size: int, align: int): *u8 {
     }
     unsafe "h is a live arena header" {
         off := AlignUp((*h).used, align)
-        if size <= (*h).size -% off {
+        if size <= int((*h).size) -% off {
             (*h).used = off +% size
             return raw.Offset((*h).base, off)
         }
@@ -380,7 +384,7 @@ Bump(h: *ArenaHdr, size: int, align: int): *u8 {
 BumpLine(h: *ArenaHdr, size: int): *u8 {
     unsafe "h is a live arena header" {
         off := AlignUp((*h).used +% LineSkew, LineAlign) -% LineSkew
-        if size <= (*h).size -% off {
+        if size <= int((*h).size) -% off {
             (*h).used = off +% size
             return raw.Offset((*h).base, off)
         }
@@ -413,8 +417,8 @@ BumpSlow(h: *ArenaHdr, size: int, line: bool): *u8 {
         if line {
             room = LineAlign
         }
-        next := (*h).next & ~LineBit
-        flag := (*h).next & LineBit
+        next := int((*h).next) & ~LineBit
+        flag := int((*h).next) & LineBit
         if size > next / 2 || size > next - room {
             if size > MaxBytes - room {
                 return raw.Null[u8]()
@@ -431,7 +435,7 @@ BumpSlow(h: *ArenaHdr, size: int, line: bool): *u8 {
                 n = n * 2
             }
             n = n | flag
-            (*h).next = n
+            (*h).next = Cast[u32](n)
             return raw.Offset(raw.PtrCast[Chunk, u8](c), room)
         }
         c := NewChunk(h, next)
@@ -439,7 +443,7 @@ BumpSlow(h: *ArenaHdr, size: int, line: bool): *u8 {
             return raw.Null[u8]()
         }
         if next < MaxChunk {
-            (*h).next = (next * 2) | flag
+            (*h).next = Cast[u32]((next * 2) | flag)
         }
         UseChunk(h, c)
         var off := 0
@@ -630,7 +634,7 @@ UseChunk(h: *ArenaHdr, c: *Chunk) {
         room := if raw.IsNull((*c).prev) { HdrRoom() } else { SizeOf[Chunk]() }
         (*h).base = raw.Offset(raw.PtrCast[Chunk, u8](c), room)
         (*h).used = 0
-        (*h).size = (*c).size - room
+        (*h).size = Cast[u32]((*c).size - room)
     }
 }
 
@@ -702,11 +706,16 @@ NewArena(a: &Alloc, line: bool): OutOfMemory!Arena from a {
         q := raw.Offset(p, SizeOf[Chunk]())
         hdr := raw.PtrCast[u8, ArenaHdr](q)
         room := HdrRoom()
-        raw.Write(hdr, ArenaHdr(src: raw.Of(a), own: Alloc(ctx: q, table: &ArenaTable),
-            base: raw.Offset(
-                p,
-                room,
-            ), used: 0, size: FirstChunk - room, chunks: c, next: (FirstChunk * 2) | flag))
+        raw.Write(hdr, ArenaHdr(
+            src: raw.Of(a),
+            own: Alloc(ctx: q, table: &ArenaTable),
+            base: raw.Offset(p, room),
+            used: 0,
+            size: Cast[u32](FirstChunk - room),
+            next: Cast[u32]((FirstChunk * 2) | flag),
+            chunks: c,
+            generation: 0,
+        ))
         return Arena(hdr)
     }
 }
@@ -864,8 +873,8 @@ export Arena.Alloc(&self): &Alloc {
     }
 }
 
-/// Ends every loan of the arena and makes its memory free for reuse: the
-/// values it held are gone, and the compiler rejects a later use of them.
+/// Ends every loan of the arena and invalidates all marks. Its memory
+/// is free for reuse and the compiler rejects a later use of its values.
 /// O(chunks); returns memory to the chunk source and allocates nothing.
 ///
 /// It keeps the first chunk, the current chunk and the current aligned
@@ -878,6 +887,7 @@ export Arena.Alloc(&self): &Alloc {
 export Arena.Reset(mut self) ends self {
     h := self.hdr
     unsafe "hdr is this arena's live header; nothing borrows the arena now" {
+        (*h).generation += 1
         top := (*h).chunks
         if !raw.IsNull(top) && raw.IsNull((*top).prev) && ChunkShift(top) == 0 {
             (*h).used = 0
@@ -929,10 +939,10 @@ export Arena.Reset(mut self) ends self {
     }
 }
 
-/// Ends every loan of the arena, as Reset does, and returns every chunk
-/// but the first to the chunk source: the arena holds FirstChunk (4 KiB)
-/// again and grows from there as a new arena does. O(chunks); allocates
-/// nothing.
+/// Ends every loan of the arena and invalidates all marks. Returns every
+/// chunk but the first to the chunk source. The arena holds FirstChunk
+/// (4 KiB) again and grows from there as a new arena does. O(chunks).
+/// Allocates nothing.
 ///
 /// Reset suits a loop, whose next turn wants the same chunks back; Trim
 /// suits an arena going idle, such as a server's per-request arena when its
@@ -941,6 +951,7 @@ export Arena.Reset(mut self) ends self {
 export Arena.Trim(mut self) ends self {
     h := self.hdr
     unsafe "hdr is this arena's live header; nothing borrows the arena now" {
+        (*h).generation += 1
         a := &*(*h).src
         var first := raw.Null[Chunk]()
         var c := (*h).chunks
@@ -964,7 +975,7 @@ export Arena.Trim(mut self) ends self {
         }
         UseChunk(h, first)
         (*h).chunks = first
-        (*h).next = (FirstChunk * 2) | ((*h).next & LineBit)
+        (*h).next = Cast[u32]((FirstChunk * 2) | (int((*h).next) & LineBit))
     }
 }
 

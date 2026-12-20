@@ -111,7 +111,7 @@ Socket(
         return
     }
     peer := t.conn.PeerAddr()
-    ws := Accept(c, io, req, t) else e {
+    ws := Accept(c, io, req, t, room) else e {
         t.Abandon()
         Unclaim(b)
         c.hb.log.Warn(io, "web handshake refused: {e}", (e)) else {}
@@ -135,15 +135,22 @@ Socket(
     }
 }
 
-/// The handshake, in one place: `websocket.Accept` with the front end's
-/// origin rule and subprotocols.
+/// Direct room sessions carry one bounded chat command per message.
+/// Apply the room's frame limit before allocating any frame payload.
 Accept(
     c: &Front,
     io: Io,
     req: &http.Request,
     t: http.Taken,
+    room: str,
 ): websocket.Error!websocket.Conn from c, t {
-    return try websocket.Accept(c.heap, io, req, t, Protocols[..], LocalOrigin)
+    if room.Len() == 0 {
+        return try websocket.Accept(c.heap, io, req, t, Protocols[..], LocalOrigin)
+    }
+    var opts := websocket.DefaultOptions
+    opts.frame_bytes = proto.MaxFrame
+    opts.message_bytes = proto.MaxFrame
+    return try websocket.AcceptWith(c.heap, io, req, t, Protocols[..], opts, LocalOrigin)
 }
 
 /// Sends the session's lines to the client, one text message each, until

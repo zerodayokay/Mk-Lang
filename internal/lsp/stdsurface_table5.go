@@ -4,6 +4,10 @@
 package lsp
 
 var surfaceDocs5 = map[string]surfaceDoc{
+	"time.NoDatabase":                {Module: "std.time", Lines: []string{"error NoDatabase"}},
+	"time.NotFound":                  {Module: "std.time", Lines: []string{"error NotFound"}},
+	"time.Now":                       {Module: "std.time", Lines: []string{"time.Now(io: Io): Instant"}},
+	"time.OutOfRange":                {Module: "std.time", Lines: []string{"error OutOfRange"}},
 	"time.ParseDuration":             {Module: "std.time", Lines: []string{"time.ParseDuration(s: str): ParseError!Duration"}},
 	"time.ParseHttpDate":             {Module: "std.time", Lines: []string{"time.ParseHttpDate(s: str): ParseError!Time"}},
 	"time.ParseRfc3339":              {Module: "std.time", Lines: []string{"time.ParseRfc3339(s: str): ParseError!Time"}},

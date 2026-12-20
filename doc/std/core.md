@@ -1579,7 +1579,8 @@ export Arena.Mark(&self): ArenaMark
 ```
 
 Captures the arena's current allocation position for a later LIFO Rewind.
-O(1) in typical use; allocates nothing.
+Reset and Trim invalidate the mark even if the same memory is reused.
+O(1) in typical use. Allocates nothing.
 
 ### `Arena.New`
 
@@ -1656,8 +1657,8 @@ export Arena.Reset(mut self) ends self
 
 - Flows: Ends every borrow of self.
 
-Ends every loan of the arena and makes its memory free for reuse: the
-values it held are gone, and the compiler rejects a later use of them.
+Ends every loan of the arena and invalidates all marks. Its memory
+is free for reuse and the compiler rejects a later use of its values.
 O(chunks); returns memory to the chunk source and allocates nothing.
 
 It keeps the first chunk, the current chunk and the current aligned
@@ -1678,9 +1679,9 @@ export Arena.Rewind(mut self, mark: ArenaMark) ends self
 
 Ends every loan of the arena and rewinds its bump position back to mark,
 returning all chunks allocated after mark to the chunk source. Marks must
-be rewound in LIFO order and not after Reset or Trim; passing a mark from
-another arena or a stale mark panics (code 8). O(chunks allocated since mark);
-allocates nothing.
+be rewound in LIFO order before Reset or Trim. A mark from another arena
+or a stale mark panics (code 8). O(chunks allocated since mark).
+Allocates nothing.
 
 ### `Arena.Slice`
 
@@ -1744,10 +1745,10 @@ export Arena.Trim(mut self) ends self
 
 - Flows: Ends every borrow of self.
 
-Ends every loan of the arena, as Reset does, and returns every chunk
-but the first to the chunk source: the arena holds FirstChunk (4 KiB)
-again and grows from there as a new arena does. O(chunks); allocates
-nothing.
+Ends every loan of the arena and invalidates all marks. Returns every
+chunk but the first to the chunk source. The arena holds FirstChunk
+(4 KiB) again and grows from there as a new arena does. O(chunks).
+Allocates nothing.
 
 Reset suits a loop, whose next turn wants the same chunks back; Trim
 suits an arena going idle, such as a server's per-request arena when its
@@ -4801,8 +4802,8 @@ Sorts the elements by less, in place; equal elements may change order.
 O(n log n) in the worst case, and the same result on every run; it
 allocates nothing. A less that needs context is a function literal that
 reads it, so no sort or search takes a separate context argument. The
-algorithm is a
-pattern-defeating quicksort.
+algorithm is a pattern-defeating quicksort. Both partitioning and pivot
+selection use fixed work arrays and make no recursive calls.
 
 ### `Slice.SortStable`
 

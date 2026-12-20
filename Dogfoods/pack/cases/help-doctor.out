@@ -1,0 +1,4 @@
+usage: pack doctor [options]
+
+Options:
+  --only <str>  Select aes, tags, ed25519, p384, rsa or streams (default all)

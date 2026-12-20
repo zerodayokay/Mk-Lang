@@ -415,7 +415,9 @@ const Package = pkg.Package(
 
 **The header.** `mk build` writes `<name>.h` beside every library. It holds an include guard, includes of `<stdint.h>`, `<stddef.h>` and `<stdbool.h>`, `extern "C"` under `__cplusplus`, one declaration per export, and (when `runtime` is `""`) the options struct `<Name>MkOptions { carriers: u32, stack_reserve: u64 }` and the two entries.
 
-- `<name>_mk_start` returns 0, 1 or 2. A library cannot start again after `<name>_mk_stop`.
+- `<name>_mk_start` returns 0 on success, 1 for incompatible options on a running library and 2 after a successful stop. Null options or two zeros accept an already running library. Choose the options before the first ordinary export, which otherwise starts the runtime with defaults.
+- A positive `carriers` takes precedence over `MK_CARRIERS`. Either positive setting starts the requested shared threads before admission, up to 256. The runtime reports a fatal start error if the OS refuses one. With neither set, the processor count sets the limit and extra threads start on demand. `stack_reserve` is bytes per shared carrier, with an 8 MiB default, a 256 KiB minimum and the default for values above 1 GiB.
+- `<name>_mk_stop` returns 1 while busy, including when a handle from `runtime.Thread` or `runtime.TryThread` remains unjoined. It returns 0 when stopped or never started. Restart after a successful stop and unloading are unsupported. See [calls from C](std/runtime.md#calls-from-c) for the heap, task and callback rules.
 - On Windows, an exported variable is declared `__declspec(dllimport)`.
 - On ELF, an exported variable is protected, so a host must reach it through the GOT: compile the host with `-fPIC`, or clang's `-fPIE`. ld.lld refuses a host that would take a copy relocation (`-fno-pic -no-pie`, or `-fdirect-access-external-data`). Another linker may accept one and give the host a copy the library never sees. A `.so`'s header says so.
 

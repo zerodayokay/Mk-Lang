@@ -12,6 +12,7 @@
 
 import std.fs
 import std.gpu
+import std.sim
 import std.time
 import std.window
 import src.app
@@ -118,28 +119,31 @@ Settle(sys: &System into ap, win: mut window.Window, s: &window.Surface, ap: mut
 // Drain feeds every queued event to the App until want arrives, or, for
 // Nothing, until the queue is empty.
 Drain(sys: &System into ap, win: mut window.Window, ap: mut app.App, px: mut []u8, want: Want, line: int): Fail!void {
-    start := time.Now(sys.io)
-    for {
-        if ev := win.Poll() {
-            try Feed(sys, ap, px, ev.kind)
-            match want {
-                .Nothing {}
-                _ {
-                    if Matches(&want, &ev.kind) {
-                        return
-                    }
-                }
+    match want {
+        .Nothing {
+            for ev := win.Poll() {
+                try Feed(sys, ap, px, ev.kind)
             }
-            continue
+            return
         }
-        match want {
-            .Nothing { return }
-            _ {}
+        _ {}
+    }
+    // Bound the whole search, including unrelated events. Wait takes no
+    // event. This task is the sole reader, so Next consumes the queued
+    // event and its borrowed text before the next iteration.
+    scope deadline := sys.io.Scope() {
+        deadline.CancelAfter(time.Millis(WaitMillis))
+        for {
+            win.Wait(sys.io) else {
+                fail StepFailed(line: line, msg: "the window did not report the event in time")
+            }
+            if deadline.Expired() {
+                fail StepFailed(line: line, msg: "the window did not report the event in time")
+            }
+            ev := win.Next(sys.io) else { fail StepFailed(line: line, msg: "event canceled") }
+            try Feed(sys, ap, px, ev.kind)
+            if Matches(&want, &ev.kind) { return }
         }
-        if time.Now(sys.io).Since(start).Nanos() > WaitMillis * 1000000 {
-            fail StepFailed(line: line, msg: "the window did not report the event in time")
-        }
-        sys.io.Sleep(time.Millis(1)) else { fail StepFailed(line: line, msg: "canceled") }
     }
 }
 
@@ -318,6 +322,15 @@ OpenSession(sys: &System, width: int, height: int, o: WinOpts): ?Session {
         return none
     }
     vo := screen.ViewOptions(backend: o.backend, software: o.software, debug: o.debug, mode: o.mode)
+    if o.discard {
+        ok := screen.Discard(sys.heap, sys.io, &win, vo) else { false }
+        if !ok {
+            _ = sys.PrintErr("sketch: cannot discard the preview frame\n") else {}
+            surf.Close()
+            win.Close()
+            return none
+        }
+    }
     v := screen.NewViewer(sys.heap, sys.io, &win, width, height, vo) else e {
         msg := match GpuFailed(sys, 0, e) {
             StepFailed(line: _, msg) { msg }
@@ -378,9 +391,21 @@ RunWindowed(sys: &System, ses: mut Session, sc: &script.Script): Fail!int {
     _ = try Show(sys, ses, mut ap, px[..], true, mut resizes, 0)
     var last := (x: 0, y: 0)
     var caption_len := 0
+    var clip := Clipboard.New()
+    var world := try sim.Sim.New(sys.arena, 1)
+    defer world.Free()
     for i in 0..sc.steps.Len() {
         st := &sc.steps[i]
         var changed := false
+        if action := ScriptEdit(st) {
+            if !try clip.Apply(sys.heap, world.Io(), &ses.win, mut ap.doc, action) {
+                fail StepFailed(line: st.line, msg: "private clipboard unavailable")
+            }
+            caption_len = ap.doc.caption.Len()
+            try CaptionTitle(&ses.win, &ap.doc, st.line)
+            continue
+        }
+        typing := ap.typing
         done := try Common(sys, mut ap, px, st)
         if done {
             changed = ap.Sync(px)
@@ -406,10 +431,10 @@ RunWindowed(sys: &System, ses: mut Session, sc: &script.Script): Fail!int {
         if ap.closing {
             break
         }
+        if ap.typing && !typing { Anchor(&ses.win, sys.io) }
         if ap.doc.caption.Len() != caption_len {
             caption_len = ap.doc.caption.Len()
-            title := try sys.arena.Fmt("sketch - {c}", (c: ap.doc.CaptionText()))
-            ses.win.SetTitle(title) else { fail StepFailed(line: st.line, msg: "SetTitle failed") }
+            try CaptionTitle(&ses.win, &ap.doc, st.line)
         }
         shown := try Show(sys, ses, mut ap, px[..], changed, mut resizes, st.line)
         match st.kind {
@@ -472,14 +497,29 @@ Interact(sys: &System into ap, ses: mut Session, ap: mut app.App, file: str): Fa
     _ = ap.Sync(px)
     _ = try Show(sys, ses, ap, px[..], true, mut resizes, 0)
     ses.win.SetCursor(window.Cursor.Crosshair) else {}
+    var clip := Clipboard.New()
+    try CaptionTitle(&ses.win, &ap.doc, 0)
     for !ap.closing {
-        ev := ses.win.Next(sys.io) else { break }
-        try Feed(sys, ap, px, ev.kind)
+        ses.win.Wait(sys.io) else { break }
+        for ev := ses.win.Poll() {
+            before := ap.doc.caption.Len()
+            typing := ap.typing
+            action := Shortcut(&ev.kind)
+            try Feed(sys, ap, px, ev.kind)
+            if ap.closing { break }
+            if ap.typing && !typing { Anchor(&ses.win, sys.io) }
+            if ap.typing {
+                if edit := action {
+                    if !try clip.Apply(sys.heap, sys.io, &ses.win, mut ap.doc, edit) {
+                        sys.PrintErr("sketch: clipboard busy or unavailable\n") else {}
+                    }
+                }
+            }
+            if ap.doc.caption.Len() != before { try CaptionTitle(&ses.win, &ap.doc, 0) }
+        }
         // Draw once the queue is empty, so a burst of motion is one frame.
-        try Drain(sys, mut ses.win, ap, px, Want.Nothing, 0)
-        shown := try Show(sys, ses, ap, px[..], true, mut resizes, 0)
-        if shown == screen.Shown.Hidden {
-            ses.win.Wait(sys.io) else { break }
+        if !ap.closing {
+            _ = try Show(sys, ses, ap, px[..], true, mut resizes, 0)
         }
     }
     if file.Len() > 0 {

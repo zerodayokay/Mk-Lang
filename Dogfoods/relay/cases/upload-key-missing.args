@@ -1,0 +1,6 @@
+upload
+retry
+$CASES/../../pack/cases/data/tar/noise.bin
+0
+9
+$CASES/absent

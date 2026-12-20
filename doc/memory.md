@@ -2071,6 +2071,8 @@ Find(key: str): NoSuchKey!int {
 
 Fix: carry what the caller cannot recompute, such as an index, and let the caller format the key it passed in; a literal such as `NoSuchKey(key: "config")` is accepted.
 
+**A library's process heap.** [`runtime.LibraryHeap()`](std/runtime.md#calls-from-c) borrows a `Heap` in static storage, just as `sys.heap` does in an executable. The result borrows nothing from the export's stack and can be passed to a worker. The reference does not extend the runtime's lifetime. Owners still have to free their allocations, finish scoped tasks and join threads before the host stops the library.
+
 **Global memory reached through a call.** A function may return a reference to global memory that takes stores, such as a global `Mutex`. Its caller must not store a loan on a local through it, so the result holds the static pseudo-loan:
 
 ```mk
@@ -2387,6 +2389,8 @@ Arena.Reset(mut self) ends self
 - At the call, a loan on `self` whose every live holder is `self` itself does not conflict.
 - Afterwards `self` holds only what the call itself stored into it, through `x into self` or `*q into self`. On an error edge nothing is ended.
 - A primitive that uses `ends` must be in a module permitted `unsafe`. Any other function may declare `ends p` if it calls an `ends` function on `p` on every path, so a reset can be wrapped, and `p` is not a `var` parameter, which an assignment could point at another value before that call (E1102). The same holds where the compiler infers that a call ends `p` from a body without the clause.
+
+An `ArenaMark` saves a position without borrowing the arena. Rewind marks on the same live arena, newest first. `Arena.Rewind` ends every loan of the arena even when it keeps earlier allocations. `Reset` and `Trim` each advance the arena's generation. Rewinding a mark from an earlier generation panics with code 8 even if new allocations reached the same position. The generation fits in the existing header and mark, so the first chunk has the same usable space.
 
 ```mk
 // verdict: ok

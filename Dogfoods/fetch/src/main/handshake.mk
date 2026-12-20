@@ -87,10 +87,15 @@ Checks(sys: &System, io: Io, o: &Options, cfg: &tls.Config, link: str, addrs: &o
         if d := o.max_time {
             s.CancelAfter(d)
         }
-        line := Handshake(sys, a, io, cfg, expanded, link) else e {
+        line := (if o.negotiate {
+            Negotiate(sys, a, io, cfg, expanded, link)
+        } else {
+            Handshake(sys, a, io, cfg, expanded, link)
+        }) else e {
             failed := if s.Expired() { 28 } else { CheckCode(e) }
             why := match e {
-                NotHttps { "--handshake needs an https URL" }
+                NotHttps { if o.negotiate { "--negotiate needs an https URL" } else { "--handshake needs an https URL" } }
+                net.SecureFailed(why) { a.Fmt("{why}", (why)) else { "TLS negotiation failed" } }
                 NoReply { "no HTTP reply" }
                 _ { if failed == 28 { "timed out" } else { a.Fmt("{e}", (e)) else { "failed" } } }
             }
@@ -112,9 +117,60 @@ CheckCode(e: CheckError): int {
     return match e {
         NotHttps | url.BadUrl | url.BadHost | url.IdnaUnsupported { 3 }
         net.Refused | net.Unreachable { 7 }
+        net.SecureFailed(why) { Secure2(why) }
         x509.UnknownAuthority | x509.Expired | x509.NameMismatch | x509.BadSignature | x509.BadUsage { 60 }
         tls.Alert | tls.Protocol | tls.Unsupported { 35 }
         time.TimedOut { 28 }
         _ { 1 }
     }
+}
+
+// Negotiate offers the requested application protocols and closes before
+// sending a request. A server may pick a protocol other than HTTP/1.1.
+Negotiate(
+    sys: &System,
+    a: &Arena,
+    io: Io,
+    cfg: &tls.Config,
+    link: str into a,
+    shown: str,
+): CheckError!str from a {
+    u := try url.Parse(a, link, none)
+    if u.Scheme() != "https" { fail NotHttps }
+    host := u.Hostname()
+    port := u.Port() else { 443 }
+    var settings := *cfg
+    // Reuse the process pool across all URLs. Simulated stores belong
+    // only to their Io and cannot be retained by the process.
+    if settings.roots.IsNone() {
+        pool := x509.SystemPool(sys.heap, io) else e {
+            match e {
+                x509.Unsupported { return try Offered(sys, a, io, cfg, host, port, shown) }
+                _ { fail e }
+            }
+        }
+        settings.roots = some(pool)
+    }
+    return try Offered(sys, a, io, &settings, host, port, shown)
+}
+
+Offered(
+    sys: &System,
+    a: &Arena,
+    io: Io,
+    cfg: &tls.Config,
+    host: str,
+    port: u16,
+    shown: str,
+): CheckError!str from a {
+    secure := tls.Connector(cfg)
+    stream := try net.Dial(io, try a.Fmt("{host}:{port}", (host, port)))
+    plain := stream.Conn()
+    (conn, chosen) := secure.Negotiate(sys.heap, io, plain, host, cfg.alpn) else e {
+        plain.Abandon()
+        fail e
+    }
+    conn.Close(io) else { conn.Abandon() }
+    name := if chosen == -1 { "none" } else { cfg.alpn[chosen] }
+    return try a.Fmt("{shown}: ALPN {name}\n", (shown, name))
 }
