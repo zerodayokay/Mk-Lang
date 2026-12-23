@@ -220,7 +220,9 @@ func TestDriverEmitsOnlyItsCodes(t *testing.T) {
 	// E0213: cross-target pkg.Select API parity (alltargets.go).
 	// E0214 to E0216: dependency rules (deps_internal.go, deps_grants.go,
 	// manifest_min.go).
-	allowed := []string{"E0000", "E0001", "E0101", "E0202", "E0205", "E0206", "E0213", "E0214", "E0215", "E0216", "E0608", "E0610", "E0611", "E0904", "E1102"}
+	// E1301: concrete GPU types and invocation-private state after specialization.
+	// E1306: DXC and shader artifact failures (gpu_compile.go).
+	allowed := []string{"E0000", "E0001", "E0101", "E0202", "E0205", "E0206", "E0213", "E0214", "E0215", "E0216", "E0608", "E0610", "E0611", "E0904", "E1102", "E1301", "E1306"}
 	files, _ := filepath.Glob("*.go")
 	// A comparison (`d.Code == diag.E0305`: a fix attached to another
 	// package's diagnostic) constructs nothing, and neither does an applied
