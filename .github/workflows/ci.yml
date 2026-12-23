@@ -57,7 +57,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-retry-0151
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   # Only a pull request's runs are cancelled: every commit on main keeps a
   # complete run.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -145,15 +145,6 @@ jobs:
                   for part in parts
                   for runner_os in oses
               ]
-
-          # Only the Linux driver shard aborted. Retain the other results from
-          # run 51434221613 and the separate Windows sandbox retries. This
-          # exception applies only to the 0.15.1 tag, never to main or nightlies.
-          if mode == "full" and os.environ["GITHUB_REF"] == "refs/tags/v0.15.1":
-              rerun = {("ubuntu-24.04", "driver-6")}
-              entries = [job for job in entries if (job["os"], job["part"]) in rerun]
-              assert len(entries) == len(rerun)
-              print("Resuming Linux driver-6. See run 51434221613 and separate sandboxwindows retries for coverage.")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"mode={mode}\n")

@@ -157,7 +157,7 @@ jobs:
     needs: preflight
     uses: ./.github/workflows/bundle.yml
     with:
-      os: macos-26
+      os: macos-15
       version: ${{ needs.preflight.outputs.version }}
 
   # The VS Code extension, in a job of its own: npm's packages never run
