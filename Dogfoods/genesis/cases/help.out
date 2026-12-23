@@ -1,0 +1,4 @@
+genesis live [vulkan|d3d12]
+genesis still OUTPUT.png WIDTH PHASE [vulkan|d3d12]
+genesis stream - WIDTH FRAMES [vulkan|d3d12]
+WIDTH is 160..4096. PHASE is 0..1000. FRAMES is 2..7200.

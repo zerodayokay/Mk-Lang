@@ -1,6 +1,6 @@
 # Dogfoods
 
-Twenty-eight complete programs written in Mk include command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
+Twenty-nine complete programs written in Mk include command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
 
 [Pick a standard library subsystem](SUBSYSTEMS.md) to see which programs exercise it and how to run them together.
 
@@ -16,6 +16,7 @@ Twenty-eight complete programs written in Mk include command-line tools, servers
 | [`fetch`](fetch) | HTTP/1.1, HTTP/2, HTTP/3 and WebSocket client | `std.http`, `std.quic`, `std.tls`, `std.websocket`, parallel transfers, Alt-Svc and fallback |
 | [`relay`](relay) | Loopback reverse proxy and load generator | HTTP/1.1, HTTP/2, HTTP/3, bounded forwarding, cancellation and simulated UDP loss |
 | [`fm`](fm) | Two-pane terminal file manager and pager | `std.term` raw mode, mouse and bracketed paste, a shell on a pseudo-terminal, grapheme-aware wrapping |
+| [`genesis`](genesis) | A procedural planet in a live viewer or a sequence of movie frames | A compute shader and a fragment shader share the same pixel function |
 | [`imgproc`](imgproc) | Image pipeline over PNM files | SIMD kernels at 128, 256 and 512 bits chosen at run time, parallel tiles, byte-identical output on every path |
 | [`kernel`](kernel) | Freestanding x86-64 kernel booted in QEMU | `x86_64-freestanding`, PVH boot without an assembly file, naked interrupt stubs, `std.mmio`, a frame allocator |
 | [`kvd`](kvd) | Key-value server and client with a write-ahead log | Crash-safe files, memory-mapped snapshots, `std.sim` fault injection and replay, a Unix-socket admin channel |

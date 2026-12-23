@@ -3212,7 +3212,7 @@ Fields:
 - `float32_filterable: bool`
 - `sampler_anisotropy: bool`
 - `ray_query: bool`: Acceleration structures, and ray queries on them in compute shaders.
-  Available on supporting Vulkan and Direct3D 12 (DXR Tier 1.1) hardware. WARP reports it missing.
+  Requires Vulkan ray queries or Direct3D 12 with DXR Tier 1.1.
 - `float32_inf_nan: bool`: Infinities, NaN and the sign of zero keep their meaning in 32-bit
   arithmetic, in shaders whose SPIR-V declares the execution mode
   SignedZeroInfNanPreserve for 32 bits. Without it a driver may take
@@ -5068,6 +5068,8 @@ export gpu ReverseBits(x: u32): u32
 ```
 export gpu Round(x: f32): f32
 ```
+
+Nearest integer with halfway cases rounded away from zero.
 
 ### `RoundEven`
 

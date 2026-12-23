@@ -28,7 +28,7 @@ var subsystems = []subsystem{
 	{"scheduling", "atomic sync task rt runtime sim time", "recovery raft cron chat wordlab"},
 	{"system", "proc term cli log", "procman fm cron mgrep"},
 	{"platform", "sys lc linux libc dl vm free mmio", "libprobe kernel procman wordlab"},
-	{"graphics", "gpu window image", "scene sketch imgproc"},
+	{"graphics", "gpu window image", "scene sketch imgproc genesis"},
 	{"generation", "build target pkg codegen derive dyn testing", "lox notes orderbook mgrep scene"},
 }
 
