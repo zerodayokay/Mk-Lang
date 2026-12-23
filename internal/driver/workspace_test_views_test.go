@@ -8,16 +8,28 @@ package driver
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 
+	"mk/internal/childproc"
 	"mk/internal/source"
 )
 
 func TestWorkspaceMemberJobs_TestReadsBeforeLaterViewChange(t *testing.T) {
 	tools := needTools(t)
+	// The first process group installs a signal handler for the life of the
+	// test binary. Start it outside synctest so no bubble owns its channels,
+	// even when this test is the first one in its shard to run a group.
+	probe, err := childproc.StartGroup(exec.Command(tools.Clang, "--version"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := probe.Wait(); err != nil {
+		t.Fatal(err)
+	}
 	target := HostTarget()
 	t.Setenv("LIB", "")
 	t.Chdir(t.TempDir())
