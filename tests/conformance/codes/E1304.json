@@ -1,0 +1,1 @@
+{"phase":"types","diagnostics":[{"code":"E1304","name":"gpu-recursion","phase":"types","root":1,"at":{"file":"E1304.mk","line":2,"col":5,"end_line":2,"end_col":9},"message":"GPU function `Fact` is recursive; recursion is not supported on GPU","facts":{},"fixes":[],"alternatives":[],"explain":"mk explain E1304"}],"omitted":0}

@@ -324,6 +324,10 @@ func everyNode() *File {
 			Body: blk(&MatchStmt{Base: b.base(), Scrutinees: []Expr{x(), x()}, Arms: []*Arm{
 				{Base: b.base(), Pats: []Pattern{&WildcardPattern{Base: b.base()}, &WildcardPattern{Base: b.base()}}, Guard: x(), Body: blk()},
 			}})},
+		&FuncDecl{Base: b.base(),
+			Shader: &ShaderSpec{Base: b.base(), Stage: ShaderCompute, Workgroup: [3]Expr{x(), x(), x()}},
+			Sig:    &Signature{Base: b.base(), Name: &FuncName{Base: b.base(), Name: id(source.SymMain)}},
+			Body:   blk()},
 	)
 	f.NodeCount = uint32(b.next)
 	return f

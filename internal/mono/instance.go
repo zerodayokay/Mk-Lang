@@ -114,6 +114,9 @@ type builder struct {
 	fi         freeItems
 	releases   bool
 	freeFolded bool
+	// constBoolFolded: a bool const generic, When.IsPresent, or GPU/shader
+	// constant bool condition may enable dead-branch pruning.
+	constBoolFolded bool
 }
 
 func newBuilder(env Env, item types.ItemID, gb *mir.Body, args []types.GenericArg, opt Options) *builder {
@@ -298,8 +301,11 @@ func (bl *builder) build() *mir.Body {
 	if folded {
 		prune(b)
 	}
-	for (bl.tasksFolded || bl.freeFolded) && foldConstBools(b) {
-		prune(b) // `rt.UsesTasks() && x` joins (tasks.go), and HasFree
+	if bl.sig != nil && (bl.sig.IsGPU() || bl.sig.IsShader()) {
+		bl.constBoolFolded = true
+	}
+	for (bl.tasksFolded || bl.freeFolded || bl.constBoolFolded) && foldConstBools(b) {
+		prune(b) // `rt.UsesTasks() && x` joins (tasks.go), HasFree, and const bool / gpu.When branches
 	}
 	if bl.releases {
 		// Release (release.go): on live blocks only, so a Release that a
@@ -441,6 +447,9 @@ func (bl *builder) rvalue(rv *mir.Rvalue) {
 		// A const parameter used as a value becomes an immediate.
 		if rv.Len.Kind != types.CAValue {
 			ice("RvConstArg of a %v const argument after substitution", rv.Len.Kind)
+		}
+		if rv.Type == types.Bool {
+			bl.constBoolFolded = true
 		}
 		*rv = mir.Rvalue{Kind: mir.RvUse, A: bl.constOperand(rv.Type, rv.Len.Value)}
 	}

@@ -57,6 +57,7 @@ test "Hidden window opens, applies setters, resizes and closes cleanly" (sys: &S
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: false,
+        focus: false,
         events: 128,
         sealed: 0,
     )
@@ -96,6 +97,70 @@ test "Hidden window opens, applies setters, resizes and closes cleanly" (sys: &S
     try w.SetFullscreen(Fullscreen.Borderless)
     try w.SetFullscreen(Fullscreen.Windowed)
     try w.Show(false)
+}
+
+IsShown(hwnd: uint): bool {
+    if Target.os != core.Os.Windows {
+        return false
+    }
+    unsafe "IsWindowVisible only looks the handle up" {
+        return windows.IsWindowVisible(raw.FromAddr[windows.HwndStruct](hwnd)) != 0
+    }
+}
+
+IsForeground(hwnd: uint): bool {
+    if Target.os != core.Os.Windows {
+        return false
+    }
+    unsafe "the handle is only compared" {
+        return raw.Addr(windows.GetForegroundWindow()) == hwnd
+    }
+}
+
+// Waits until the window is shown or hidden, at most 2 s.
+WaitShown(io: Io, hwnd: uint, shown: bool) {
+    for _ in 0..200 {
+        if IsShown(hwnd) == shown {
+            return
+        }
+        io.Sleep(time.Millis(10)) else return
+    }
+    Assert(false)
+}
+
+test "A window opened and shown without the focus is visible and never in the foreground" (sys: &System) {
+    if Target.os != core.Os.Windows {
+        return
+    }
+    var o := DefaultWindowOptions
+    o.title = "mk-w2-no-focus"
+    o.width = 64
+    o.height = 64
+    o.focus = false
+    var w := try Open(sys.io, o)
+    defer WaitWindowsFreed(sys.io)
+    defer w.Close()
+    surf := try w.Surface()
+    defer surf.Close()
+    hwnd := match surf.Native() {
+        Native.Win32(hwnd: h, hinstance: _) { h }
+        _ { 0 }
+    }
+    for round in 0..2 {
+        WaitShown(sys.io, hwnd, true)
+        Assert(!IsForeground(hwnd))
+        if round == 0 {
+            try w.Show(false)
+            WaitShown(sys.io, hwnd, false)
+            try w.Show(true)
+        }
+    }
+    for ev := w.Poll() {
+        match ev.kind {
+            EventKind.Focus(on) { Assert(!on) }
+            _ {}
+        }
+    }
 }
 
 test "Default size scales 1280x720 and Surface keeps HWND alive past Window.Close" (sys: &System) {
@@ -141,6 +206,7 @@ test "Default size scales 1280x720 and Surface keeps HWND alive past Window.Clos
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: false,
+        focus: false,
         events: 64,
         sealed: 0,
     )) else e {
@@ -175,6 +241,7 @@ TryOpenCanceled(io: Io): bool {
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: false,
+        focus: false,
         events: 64,
         sealed: 0,
     )
@@ -210,6 +277,7 @@ test "Window and Surface are Send across tasks and Open cancellation is safe" (s
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: false,
+        focus: false,
         events: 64,
         sealed: 0,
     ))
@@ -242,6 +310,7 @@ test "MonitorInfo reports DPI, scale, refresh Hz and resolution" (sys: &System) 
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: false,
+        focus: false,
         events: 64,
         sealed: 0,
     ))

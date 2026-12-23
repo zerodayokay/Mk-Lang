@@ -2,15 +2,18 @@
 // or violate its DecodeLimits.
 // What: FuzzStdImage_DecodePng (listed in tools/gate/safety.go).
 // How: runs a long-lived release-built Mk oracle over stdin/stdout framing
-// ([4-byte LE length][bytes] -> 1-line verdict), seeded with valid PNGs and
-// edge cases; skips if LLVM is absent.
+// ([4-byte LE length][bytes] -> 1-line verdict), seeded with a PNG of every
+// form and edge cases. Each input goes in as it is and once more with its
+// rows compressed and its checksums set; skips if LLVM is absent.
 
 package std
 
 import (
 	"bufio"
 	"bytes"
+	"compress/zlib"
 	"encoding/binary"
+	"hash/crc32"
 	goimg "image"
 	"image/color"
 	"image/png"
@@ -109,6 +112,16 @@ func (o *imgOracle) ensureExe(t testing.TB) string {
 
 func (o *imgOracle) check(t testing.TB, data []byte) {
 	t.Helper()
+	switch got := o.verdict(t, data); got {
+	case "ok", "invalid", "unsupported", "toolarge", "oom":
+	default:
+		t.Fatalf("unexpected oracle verdict %q", got)
+	}
+}
+
+// verdict is the word that the oracle prints for data.
+func (o *imgOracle) verdict(t testing.TB, data []byte) string {
+	t.Helper()
 	if len(data) > 1048576 {
 		data = data[:1048576]
 	}
@@ -147,11 +160,7 @@ func (o *imgOracle) check(t testing.TB, data []byte) {
 		o.reset()
 		t.Fatalf("oracle crashed or exited (%v) on %d bytes", err, len(data))
 	}
-	switch strings.TrimSpace(line) {
-	case "ok", "invalid", "unsupported", "toolarge", "oom":
-	default:
-		t.Fatalf("unexpected oracle verdict %q", line)
-	}
+	return strings.TrimSpace(line)
 }
 
 func (o *imgOracle) reset() {
@@ -186,13 +195,135 @@ func seedPng(t testing.TB, rgba bool) []byte {
 	return buf.Bytes()
 }
 
-// FuzzStdImage_DecodePng checks DecodePng never panics or hangs on arbitrary bytes.
+// pngSignature starts every PNG.
+const pngSignature = "\x89PNG\r\n\x1a\n"
+
+// openPng is a 5 by 3 PNG of one form whose IDAT holds the filtered rows as
+// they are, not compressed, and whose checksums are 0. sealPng makes a file
+// of it. In between, a changed byte reaches the decoder's rows, palette and
+// header instead of failing at a checksum.
+func openPng(depth, colorType, interlace byte) []byte {
+	const width, height = 5, 3
+	channels := map[byte]int{0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[colorType]
+	var rows []byte
+	addRows := func(w, h int) {
+		if w == 0 {
+			return
+		}
+		for y := 0; y < h; y++ {
+			rows = append(rows, byte((len(rows)+y)%5)) // filters of every kind
+			for i := 0; i < (w*channels*int(depth)+7)/8; i++ {
+				rows = append(rows, byte(len(rows)*37))
+			}
+		}
+	}
+	if interlace == 0 {
+		addRows(width, height)
+	} else {
+		for _, p := range [7][4]int{{0, 0, 8, 8}, {4, 0, 8, 8}, {0, 4, 4, 8}, {2, 0, 4, 4}, {0, 2, 2, 4}, {1, 0, 2, 2}, {0, 1, 1, 2}} {
+			addRows((width-p[0]+p[2]-1)/p[2], (height-p[1]+p[3]-1)/p[3])
+		}
+	}
+	out := []byte(pngSignature)
+	chunk := func(kind string, data []byte) {
+		out = binary.BigEndian.AppendUint32(out, uint32(len(data)))
+		out = append(append(out, kind...), data...)
+		out = append(out, 0, 0, 0, 0)
+	}
+	chunk("IHDR", []byte{0, 0, 0, width, 0, 0, 0, height, depth, colorType, 0, 0, interlace})
+	switch colorType {
+	case 0:
+		chunk("tRNS", []byte{0, 1})
+	case 2:
+		chunk("tRNS", []byte{0, 1, 0, 2, 0, 3})
+	case 3:
+		colors := make([]byte, 3<<depth)
+		for i := range colors {
+			colors[i] = byte(i * 11)
+		}
+		chunk("PLTE", colors)
+		chunk("tRNS", []byte{0, 128})
+	}
+	chunk("IDAT", rows)
+	chunk("IEND", nil)
+	return out
+}
+
+// sealPng compresses what every IDAT holds and sets every checksum. Bytes
+// that are not chunks stay as they are.
+func sealPng(open []byte) []byte {
+	if len(open) < len(pngSignature) {
+		return open
+	}
+	out := append([]byte(nil), open[:len(pngSignature)]...)
+	rest := open[len(pngSignature):]
+	for len(rest) >= 12 {
+		size := binary.BigEndian.Uint32(rest)
+		if uint64(size) > uint64(len(rest)-12) {
+			break
+		}
+		kind, data := rest[4:8], rest[8:8+size]
+		if string(kind) == "IDAT" {
+			var packed bytes.Buffer
+			w := zlib.NewWriter(&packed)
+			_, _ = w.Write(data)
+			_ = w.Close()
+			data = packed.Bytes()
+		}
+		out = binary.BigEndian.AppendUint32(out, uint32(len(data)))
+		start := len(out)
+		out = append(append(out, kind...), data...)
+		out = binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(out[start:]))
+		rest = rest[12+size:]
+	}
+	return append(out, rest...)
+}
+
+// pngForms has the open form of each depth, color type and interlace method
+// that the format allows.
+func pngForms() [][]byte {
+	var forms [][]byte
+	for _, f := range []struct {
+		colorType byte
+		depths    []byte
+	}{{0, []byte{1, 2, 4, 8, 16}}, {2, []byte{8, 16}}, {3, []byte{1, 2, 4, 8}}, {4, []byte{8, 16}}, {6, []byte{8, 16}}} {
+		for _, depth := range f.depths {
+			forms = append(forms, openPng(depth, f.colorType, 0), openPng(depth, f.colorType, 1))
+		}
+	}
+	return forms
+}
+
+// TestStdImage_FuzzSeedsDecode checks that the seeds are files which both Go
+// and DecodePng read, so that the fuzz target starts behind the checksums.
+func TestStdImage_FuzzSeedsDecode(t *testing.T) {
+	defer imgFuzzOracle.reset()
+	for _, form := range pngForms() {
+		file := sealPng(form)
+		if _, err := png.Decode(bytes.NewReader(file)); err != nil {
+			t.Fatalf("Go refuses the seed with header % x: %v", form[16:29], err)
+		}
+		if got := imgFuzzOracle.verdict(t, file); got != "ok" {
+			t.Fatalf("DecodePng says %q to the seed with header % x", got, form[16:29])
+		}
+	}
+}
+
+// FuzzStdImage_DecodePng checks DecodePng never panics or hangs on arbitrary
+// bytes, nor on the same bytes with their checksums set and rows compressed.
 func FuzzStdImage_DecodePng(f *testing.F) {
+	// Go ends a fuzz process that spends a minute on one input, and on a busy
+	// machine the build of the oracle takes longer, so it comes first.
+	imgFuzzOracle.ensureExe(f)
 	f.Add([]byte{})
 	f.Add([]byte{137, 80, 78, 71, 13, 10, 26, 10})
 	f.Add(seedPng(f, false))
 	f.Add(seedPng(f, true))
+	for _, form := range pngForms() {
+		f.Add(form)
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		imgFuzzOracle.check(t, data)
+		imgFuzzOracle.check(t, sealPng(data))
 	})
 }

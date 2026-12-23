@@ -64,6 +64,7 @@ MakeRgba8GuarTable(triples: mut [132]u32, guar: mut [44]FormatRowCaps) {
         multisample: false,
         resolve: false,
         depth_stencil: false,
+        storage: false,
     )
 }
 
@@ -84,6 +85,10 @@ OpenTestDxDevice(heap: &Heap, io: Io): (dev: Device, is_sw: bool) {
         req_depth_clip: true,
         req_f32_filter: true,
         req_aniso: true,
+        req_ray_query: false,
+        req_f32_inf_nan: false,
+        req_shared_buffers: false,
+        ..zero
     )
     (dev, info, ..) := Open(heap, io, opts, &triples, &guar).Must()
     if sw {
@@ -244,30 +249,21 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
 
     buf_src := dev.CreateBuffer(&BufferSpec(
         size: 256,
-        uniform: false,
-        uniform_dynamic: false,
         storage: true,
-        map_read: false,
-        map_write: false,
         label: "src",
+        ..zero
     )).Must()
     buf_dst := dev.CreateBuffer(&BufferSpec(
         size: 256,
-        uniform: false,
-        uniform_dynamic: false,
         storage: true,
-        map_read: false,
-        map_write: false,
         label: "dst",
+        ..zero
     )).Must()
     buf_rb := dev.CreateBuffer(&BufferSpec(
         size: 256,
-        uniform: false,
-        uniform_dynamic: false,
-        storage: false,
         map_read: true,
-        map_write: false,
         label: "rb",
+        ..zero
     )).Must()
 
     var init_src := try ar.Slice[u8](256)
@@ -369,29 +365,20 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
     cb_buf := dev.CreateBuffer(&BufferSpec(
         size: 512,
         uniform: true,
-        uniform_dynamic: false,
-        storage: false,
-        map_read: false,
-        map_write: false,
         label: "cb",
+        ..zero
     )).Must()
     cb_dst := dev.CreateBuffer(&BufferSpec(
         size: 256,
-        uniform: false,
-        uniform_dynamic: false,
         storage: true,
-        map_read: false,
-        map_write: false,
         label: "cb_dst",
+        ..zero
     )).Must()
     cb_rb := dev.CreateBuffer(&BufferSpec(
         size: 256,
-        uniform: false,
-        uniform_dynamic: false,
-        storage: false,
         map_read: true,
-        map_write: false,
         label: "cb_rb",
+        ..zero
     )).Must()
 
     var cb_init := try ar.Slice[u8](512)

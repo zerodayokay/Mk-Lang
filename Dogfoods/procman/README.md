@@ -2,7 +2,7 @@
 
 A process manager and task runner in the manner of foreman. It reads a Procfile, starts every process in it, shows their output, restarts them under a policy with an exponential back-off, and stops them all when one marked `main` ends, when a signal comes or when `--stop-after` runs out. It shows `std.proc`, tasks that report over a channel, atomics, crash-safe files, and a pool of worker processes under `proc.Supervise`.
 
-Use `procman backends` to check which [sandbox Kit](../../kits/sandbox) interfaces are available in this build. It lists `job`, `token`, `mitigation`, `landlock`, `seccomp` and `seatbelt`. For example, `procman backends job` tests for the Windows job API. The command makes no OS policy probe. A worker must request and check its own policy. Neither `start` nor `run` applies one automatically.
+Use `procman backends` to check which [sandbox Kit](../../kits/sandbox) interfaces are available in this build. It lists `job`, `token`, `mitigation`, `landlock`, `seccomp`, `seatbelt` and `appcontainer`. For example, `procman backends job` tests for the Windows job API. The command makes no OS policy probe. A worker must request and check its own policy. Neither `start` nor `run` applies one automatically.
 
 ## Running it
 

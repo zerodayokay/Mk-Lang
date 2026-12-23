@@ -1199,7 +1199,7 @@ exact product does not fit T. O(1); allocates nothing.
 ### `MulWide`
 
 ```
-export MulWide(a: u64, b: u64): (hi: u64, lo: u64)
+export nosuspend noalloc MulWide(a: u64, b: u64): (hi: u64, lo: u64)
 ```
 
 The full 128-bit product of a and b, as its high and low halves. O(1);

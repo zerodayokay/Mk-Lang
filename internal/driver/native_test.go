@@ -538,7 +538,7 @@ func TestCorpusUnitRunPanic(t *testing.T) {
 	}
 }
 
-// TestCorpusUnitRunTimeout: a unit whose Main never returns is killed after
+// TestCorpusUnitRunTimeout: a unit whose Main runs for minutes is killed after
 // the 10 s timeout, so it cannot hang the corpus.
 func TestCorpusUnitRunTimeout(t *testing.T) {
 	if testing.Short() {
@@ -546,7 +546,7 @@ func TestCorpusUnitRunTimeout(t *testing.T) {
 	}
 	c := unitSession(t)
 	start := time.Now()
-	out := unitOutcome(t, c, "loop#1", "export Main(sys: &System) {\n    var n := 0\n    for {\n        n = n ^ 1\n    }\n}\n", UnitRun)
+	out := unitOutcome(t, c, "loop#1", "export Main(sys: &System) {\n    var n := 0\n    for n < 300_000_000_000 {\n        n = n +% 1\n    }\n}\n", UnitRun)
 	if !out.Ran || !out.TimedOut || out.RunStatus != -1 {
 		t.Errorf("Ran %v TimedOut %v RunStatus %d; want a run killed at the timeout", out.Ran, out.TimedOut, out.RunStatus)
 	}

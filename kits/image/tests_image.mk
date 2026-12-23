@@ -149,7 +149,13 @@ test "auto-detect Decode handles JPEG GIF WebP and rejects garbage" (sys: &Syste
 
 test "dimension byte frame bounds and malformed inputs fail cleanly" (sys: &System) {
     a := sys.arena
-    small_w := Limits(max_width: 8, max_height: 8, max_bytes: 1024 * 1024, max_frames: 64)
+    small_w := Limits(
+        max_width: 8,
+        max_height: 8,
+        max_bytes: 1024 * 1024,
+        max_frames: 64,
+        max_block_visits: 0,
+    )
     var jpg_large := false
     _ = DecodeJpeg(a, &VecBaselineJpeg, small_w) else err {
         jpg_large = IsErrTooLarge(err)
@@ -162,7 +168,13 @@ test "dimension byte frame bounds and malformed inputs fail cleanly" (sys: &Syst
     }
     Assert(vp8_large)
 
-    tiny_mem := Limits(max_width: 1000, max_height: 1000, max_bytes: 16, max_frames: 64)
+    tiny_mem := Limits(
+        max_width: 1000,
+        max_height: 1000,
+        max_bytes: 16,
+        max_frames: 64,
+        max_block_visits: 0,
+    )
     var gif_mem := false
     _ = DecodeGif(a, &VecAnimGif, tiny_mem) else err {
         gif_mem = IsErrTooLarge(err)
@@ -175,7 +187,13 @@ test "dimension byte frame bounds and malformed inputs fail cleanly" (sys: &Syst
     }
     Assert(webp_mem)
 
-    two_frames := Limits(max_width: 1000, max_height: 1000, max_bytes: 1024 * 1024, max_frames: 2)
+    two_frames := Limits(
+        max_width: 1000,
+        max_height: 1000,
+        max_bytes: 1024 * 1024,
+        max_frames: 2,
+        max_block_visits: 0,
+    )
     var gif_frames := false
     _ = DecodeGifAnimation(a, &VecAnimGif, two_frames) else err {
         gif_frames = IsErrTooLarge(err)

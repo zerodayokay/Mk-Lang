@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 // http2ServeWithProg serves ServeWith with options from its arguments:
@@ -329,7 +331,7 @@ func TestStdHttp_ServeWithEphemeralAddr(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := childproc.Start(cmd); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

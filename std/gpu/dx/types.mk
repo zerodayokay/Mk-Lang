@@ -25,6 +25,19 @@ export enum ErrKind {
     MissingDepthClip
     MissingF32Filter
     MissingAniso
+    MissingRayQuery
+    MissingF32InfNan
+    MissingSharedBuffers
+    MissingShaderF16
+    MissingStorage16Bit
+    MissingSubgroupBasic
+    MissingSubgroupVote
+    MissingSubgroupArithmetic
+    MissingSubgroupBallot
+    MissingSubgroupShuffle
+    MissingSubgroupShuffleRelative
+    MissingSubgroupClustered
+    MissingSubgroupQuad
     MissingDebugLayer
     DeviceLostHung
     DeviceLostReset
@@ -76,6 +89,7 @@ const DxgiPresentAllowTearingFlag: windows.Uint = 512
 
 const DxgiFormatR16Uint: dxgi.DxgiFormat = 57
 const DxgiFormatR32Uint: dxgi.DxgiFormat = 42
+const DxgiFormatR32g32b32Float: dxgi.DxgiFormat = 6
 
 const DefaultZeroBufBytes: int = 4194304   // 4 MiB
 const BufferHeapBlockBytes: u64 = 67108864 // 64 MiB
@@ -89,6 +103,14 @@ export struct AdapterInfo {
     export device: u32
     export is_software: bool
     export max_texture_size: int
+    export max_texture_size_3d: int
+    export max_buffer_size: int
+    export wave_ops: bool
+    export wave_min: int
+    export wave_max: int
+    export shader_f16: bool
+    export ray_query: bool
+    export versions: AdapterVersions
 }
 
 /// Options passed from std.gpu.Open to dx.Open.
@@ -104,6 +126,35 @@ export struct OpenOptions {
     export req_depth_clip: bool
     export req_f32_filter: bool
     export req_aniso: bool
+    export req_ray_query: bool
+    export req_f32_inf_nan: bool
+    export req_shared_buffers: bool
+    export req_shader_f16: bool
+    export req_storage_16bit: bool
+    export req_subgroup_basic: bool
+    export req_subgroup_vote: bool
+    export req_subgroup_arithmetic: bool
+    export req_subgroup_ballot: bool
+    export req_subgroup_shuffle: bool
+    export req_subgroup_shuffle_relative: bool
+    export req_subgroup_clustered: bool
+    export req_subgroup_quad: bool
+}
+
+// This backend does not support shared buffers yet, and D3D12 has no query
+// for IEEE infinities and NaN preservation.
+RefuseAbsentFeatures(o: &OpenOptions): Error!void {
+    if o.req_f32_inf_nan {
+        fail DxFail(kind: ErrKind.MissingF32InfNan, code: 0, call: CallCreateDevice, at: -1)
+    }
+    if o.req_shared_buffers {
+        fail DxFail(
+            kind: ErrKind.MissingSharedBuffers,
+            code: 0,
+            call: CallCreateDevice,
+            at: -1,
+        )
+    }
 }
 
 /// Format capability flags queried from CheckFeatureSupport(FORMAT_SUPPORT).
@@ -115,6 +166,7 @@ export struct FormatRowCaps {
     export multisample: bool
     export resolve: bool
     export depth_stencil: bool
+    export storage: bool
 }
 
 /// Stored debug message indices into Device.msg_bytes.
@@ -140,7 +192,32 @@ export struct BufferSpec {
     export storage: bool
     export map_read: bool
     export map_write: bool
+    export accel_input: bool
+    export accel_scratch: bool
+    export accel_store: bool
     export label: str
+}
+
+/// Vertex and triangle counts for one bottom-level geometry prebuild query.
+export struct GeometryCounts {
+    export vertices: int
+    export triangles: int
+}
+
+/// Acceleration structure shape passed to Device.AccelSizes.
+export struct AccelDesc {
+    export top: bool
+    export fast_trace: bool
+    export updatable: bool
+    export geometries: []GeometryCounts
+    export instances: int
+}
+
+/// Driver-reported sizes in bytes for an acceleration structure and its scratch.
+export struct AccelSizes {
+    export result: u64
+    export build_scratch: u64
+    export update_scratch: u64
 }
 
 /// Texture creation parameters.
@@ -149,11 +226,13 @@ export struct TextureSpec {
     export dxgi_rtv_dsv: u32
     export width: int
     export height: int
+    export depth: int
     export layers: int
     export mips: int
     export samples: int
     export sampled: bool
     export render_target: bool
+    export storage: bool
     export is_depth: bool
     export copy_src: bool
     export copy_dst: bool
@@ -176,6 +255,7 @@ export struct ViewSpec {
     export mip_count: int
     export first_layer: int
     export layer_count: int
+    export depth: int
     export samples: int
     export render_target: bool
     export sampled: bool
@@ -204,7 +284,7 @@ export struct LayoutEntrySpec {
     export vis_vertex: bool
     export vis_fragment: bool
     export vis_compute: bool
-    export kind: u8 // 0=uniform, 1=storage, 2=texture, 3=sampler
+    export kind: u8 // 0=uniform, 1=storage, 2=texture, 3=sampler, 4=storage_tex, 5=top_level
     export dynamic: bool
     export read_only: bool
 }
@@ -219,7 +299,7 @@ export struct PipeLayoutSpec {
 /// Bind group item specification.
 export struct BindEntrySpec {
     export binding: int
-    export kind: u8 // 0=buf_cbv, 1=buf_srv, 2=buf_uav, 3=tex_srv, 4=sampler, 5=dyn_cbv
+    export kind: u8 // 0=buf_cbv, 1=buf_srv, 2=buf_uav, 3=tex_srv, 4=sampler, 5=dyn_cbv, 6=tex_uav, 7=top_level
     export res_nh: u64
     export offset: int
     export size: int
@@ -386,6 +466,16 @@ struct SamplerCacheEntry {
     ref_count: u32
 }
 
+// Bytes of live buffers and textures.
+struct UsedBytes {
+    // Inside buf_heaps.
+    placed: u64
+    // With memory of their own on the adapter.
+    local: u64
+    // In upload and readback heaps.
+    shared: u64
+}
+
 struct PlacedHeap {
     heap: *d3d12.ID3D12Heap
     size: u64
@@ -404,11 +494,19 @@ struct UploadChunk {
 struct StagingBuf {
     res: *d3d12.ID3D12Resource
     cpu_ptr: *u8
+    gpu_va: u64
     size: u64
     class_idx: int
     serial: u64
     in_use: bool
+    from_encoder: bool
 }
+
+// Room in the lists that take an entry when every one so far belongs to an
+// unfinished submission. How many are unfinished depends on how fast the
+// device is, and the heap a program takes should not. Nothing bounds the
+// number, so the lists still grow past it.
+const ReservedInFlight: int = 16
 
 struct CmdAllocRec {
     alloc: *d3d12.ID3D12CommandAllocator
@@ -421,6 +519,7 @@ struct PendingZero {
     size: u64
     mips: u8
     layers: u16
+    depth: u16
     planes: u8
     width: int
     height: int
@@ -442,6 +541,7 @@ struct PendingUploadCopy {
     subresource: u32
     dst_x: u32
     dst_y: u32
+    dst_z: u32
     width: u32
     height: u32
     row_pitch: u32
@@ -455,10 +555,18 @@ struct DxBuffer {
     mapped: *u8
     alloc_size: u64
     user_size: u64
+    // What it takes of the driver's memory.
+    held: u64
     heap_idx: i32
     heap_off: u64
     is_upload: bool
     is_readback: bool
+}
+
+struct DxAccel {
+    buf_nh: u64
+    gpu_va: u64
+    top: bool
 }
 
 struct DxTexture {
@@ -467,6 +575,7 @@ struct DxTexture {
     dxgi_rtv_dsv: u32
     width: int
     height: int
+    depth: int
     layers: int
     mips: int
     samples: int
@@ -475,6 +584,7 @@ struct DxTexture {
     block_h: int
     planes: int
     is_depth: bool
+    held: u64
 }
 
 struct DxView {
@@ -487,6 +597,7 @@ struct DxView {
     mip_count: int
     first_layer: int
     layer_count: int
+    depth: int
     samples: int
     is_depth: bool
     has_rtv: bool
@@ -521,6 +632,9 @@ struct DxRootSig {
     imm_words: u32
     group_count: int
     groups: [4]GroupRootSlots
+    nw_sig: *d3d12.ID3D12RootSignature
+    nw_param: u32
+    nw_cmd_sig: *d3d12.ID3D12CommandSignature
 }
 
 struct DxShader {
@@ -531,6 +645,7 @@ struct DxPipeline {
     pso: *d3d12.ID3D12PipelineState
     root_sig: *DxRootSig
     is_compute: bool
+    uses_num_workgroups: bool
     topology: d3d12.D3d12PrimitiveTopology
 }
 
@@ -573,19 +688,21 @@ export linear view struct Device {
     heap: &Heap
     factory: *dxgi.IdxgiFactory6
     dev: *d3d12.ID3D12Device
+    dev5: *d3d12.ID3D12Device5
     queue: *d3d12.ID3D12CommandQueue
     info_queue: *d3d12.ID3D12InfoQueue
     cmd_list: *d3d12.ID3D12GraphicsCommandList
+    cmd_list4: *d3d12.ID3D12GraphicsCommandList4
     cmd_allocs: HeapList[CmdAllocRec]
     fence: *d3d12.ID3D12Fence
     fence_event: uint
     debug_mode: u8
     frames_in_flight: int
     tearing_ok: bool
+    ray_query: bool
     lost: bool
     loss_reason: ErrKind
     last_submitted: u64
-    completed_serial: u64
     present_pending: bool
     cbv_srv_uav_heap: DescHeap
     sampler_heap: DescHeap
@@ -595,11 +712,17 @@ export linear view struct Device {
     buf_heaps: HeapList[PlacedHeap]
     zero_buf: *d3d12.ID3D12Resource
     zero_buf_size: u64
+    nw_indirect_buf: *d3d12.ID3D12Resource
+    cmd_sig_draw: *d3d12.ID3D12CommandSignature
+    cmd_sig_draw_indexed: *d3d12.ID3D12CommandSignature
+    cmd_sig_dispatch: *d3d12.ID3D12CommandSignature
+    used: UsedBytes
     upload_chunks: HeapList[UploadChunk]
     cur_upload_idx: int
     staging_bufs: HeapList[StagingBuf]
     pending_zeros: HeapList[PendingZero]
     pending_uploads: HeapList[PendingUploadCopy]
+    accel_geoms: HeapList[d3d12.D3d12RaytracingGeometryDesc]
     msgs: HeapList[StoredMsg]
     msg_bytes: HeapList[u8]
     name_ptr: *u8
@@ -608,6 +731,7 @@ export linear view struct Device {
     warn_count: int
     total_err_count: int
     total_warn_count: int
+    live_native: int
 }
 
 AllocRecSlot[T](a: &Alloc): OutOfMemory!*T {

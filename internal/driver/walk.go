@@ -130,12 +130,13 @@ func (w *world) walk(b *build, ds []*diag.Diagnostic) []*diag.Diagnostic {
 	}
 	lost := w.lostLiterals(b)
 	reach := &walkReach{}
-	out, ie := w.collectWalk(b, lost, reach, roots)
+	checkGPU := !hasErrors(ds)
+	out, ie := w.collectWalk(b, lost, reach, roots, checkGPU)
 	if ie != nil {
 		return []*diag.Diagnostic{diag.FromInternal(ie)}
 	}
 	if len(claimed) > 0 {
-		w.verifyWalk(b, lost, roots, claimed, out)
+		w.verifyWalk(b, lost, roots, claimed, out, checkGPU)
 	}
 	if len(out) == 0 && skip != nil && !earlierThanTypes(ds) && !hasErrors(ds) {
 		fc.markWalkedReach(w, walked, reach)
@@ -143,8 +144,9 @@ func (w *world) walk(b *build, ds []*diag.Diagnostic) []*diag.Diagnostic {
 	return out
 }
 
-// collectWalk is the walk's mono.Collect over roots.
-func (w *world) collectWalk(b *build, lost map[types.ItemID]bool, reach *walkReach, roots []mono.Root) ([]*diag.Diagnostic, *source.InternalError) {
+// collectWalk is the walk's mono.Collect over roots, followed by pure-Go GPU
+// shader validation (E1304/E1305/E1306) when prior stages produced no errors.
+func (w *world) collectWalk(b *build, lost map[types.ItemID]bool, reach *walkReach, roots []mono.Root, checkGPU bool) ([]*diag.Diagnostic, *source.InternalError) {
 	env := walkEnv{monoEnv: w.sem5.monoEnv(w), noFlow: w.noFlow, lost: lost, noContract: lostPredicateOwners(w.items, lost, w.lostContracts(b)), reach: reach}
 	var out []*diag.Diagnostic
 	ie := source.Guard("instance-limit walk", source.Span{}, func() {
@@ -152,7 +154,11 @@ func (w *world) collectWalk(b *build, lost map[types.ItemID]bool, reach *walkRea
 		// no verdict reads one.
 		opt := w.monoOptions()
 		opt.SkipContent = !w.cfg.CheckInstances
-		_, out = mono.Collect(env, roots, opt)
+		var insts *mono.Instances
+		insts, out = mono.Collect(env, roots, opt)
+		if len(out) == 0 && checkGPU && insts != nil {
+			out = append(out, w.checkWalkShaders(insts)...)
+		}
 	})
 	return out, ie
 }
@@ -162,7 +168,7 @@ func (w *world) collectWalk(b *build, lost map[types.ItemID]bool, reach *walkRea
 // whole walk reported (all). Otherwise each claimed marker is an E0000 "cache
 // verify" and is removed, so the clean walk that follows writes it again; the
 // build reports the whole walk's diagnostics, as a cold one does.
-func (w *world) verifyWalk(b *build, lost map[types.ItemID]bool, roots []mono.Root, claimed []*modNode, all []*diag.Diagnostic) {
+func (w *world) verifyWalk(b *build, lost map[types.ItemID]bool, roots []mono.Root, claimed []*modNode, all []*diag.Diagnostic, checkGPU bool) {
 	fc := w.front
 	skipped := map[types.ModuleID]bool{}
 	for _, m := range claimed {
@@ -177,7 +183,7 @@ func (w *world) verifyWalk(b *build, lost map[types.ItemID]bool, roots []mono.Ro
 	var part []*diag.Diagnostic
 	if len(rest) > 0 {
 		var ie *source.InternalError
-		if part, ie = w.collectWalk(b, lost, &walkReach{}, rest); ie != nil {
+		if part, ie = w.collectWalk(b, lost, &walkReach{}, rest, checkGPU); ie != nil {
 			return // the whole walk ran clean of it; nothing to compare
 		}
 	}

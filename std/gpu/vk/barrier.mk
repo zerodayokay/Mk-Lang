@@ -132,6 +132,20 @@ MapTexStateToVk(state: u16, is_depth: bool): (layout: i32, stage: u64, access: u
             access: vulkan.VkAccess2ShaderReadBit,
         )
     }
+    if state == ResStorageTexRead {
+        return (
+            layout: vulkan.VkImageLayoutGeneral,
+            stage: vulkan.VkPipelineStage2VertexShaderBit | vulkan.VkPipelineStage2FragmentShaderBit | vulkan.VkPipelineStage2ComputeShaderBit,
+            access: vulkan.VkAccess2ShaderStorageReadBit,
+        )
+    }
+    if state == ResShaderWrite {
+        return (
+            layout: vulkan.VkImageLayoutGeneral,
+            stage: vulkan.VkPipelineStage2ComputeShaderBit,
+            access: vulkan.VkAccess2ShaderStorageReadBit | vulkan.VkAccess2ShaderStorageWriteBit,
+        )
+    }
     if state == ResCopySrc {
         return (
             layout: vulkan.VkImageLayoutTransferSrcOptimal,
@@ -196,6 +210,23 @@ MapBufStateToVk(state: u16): (stage: u64, access: u64) {
     if (state & ResCopyDst) != 0 {
         stage |= vulkan.VkPipelineStage2TransferBit
         access |= vulkan.VkAccess2TransferWriteBit
+    }
+    if (state & ResAccelInput) != 0 {
+        stage |= vulkan.VkPipelineStage2AccelerationStructureBuildBitKhr
+        access |= vulkan.VkAccess2ShaderReadBit
+    }
+    if (state & ResAccelBuild) != 0 {
+        stage |= vulkan.VkPipelineStage2AccelerationStructureBuildBitKhr
+        access |= vulkan.VkAccess2AccelerationStructureReadBitKhr | vulkan.VkAccess2AccelerationStructureWriteBitKhr
+    }
+    if (state & ResAccelRead) != 0 {
+        // Read by top level builds and by traces, which only compute has.
+        stage |= vulkan.VkPipelineStage2AccelerationStructureBuildBitKhr | vulkan.VkPipelineStage2ComputeShaderBit
+        access |= vulkan.VkAccess2AccelerationStructureReadBitKhr
+    }
+    if (state & ResIndirect) != 0 {
+        stage |= vulkan.VkPipelineStage2DrawIndirectBit
+        access |= vulkan.VkAccess2IndirectCommandReadBit
     }
     if stage == 0 {
         stage = vulkan.VkPipelineStage2AllCommandsBit
@@ -445,7 +476,8 @@ EmitVkBarrierBatch(
                 new_m.layout,
                 op_idx,
             )
-            if old_m.layout == new_m.layout && old_m.stage == new_m.stage && (old_m.access & vulkan.VkAccess2MemoryWriteBit) == 0 {
+            write_bits := vulkan.VkAccess2MemoryWriteBit | vulkan.VkAccess2ShaderStorageWriteBit | vulkan.VkAccess2TransferWriteBit | vulkan.VkAccess2ColorAttachmentWriteBit | vulkan.VkAccess2DepthStencilAttachmentWriteBit
+            if !it.is_uav && old_m.layout == new_m.layout && old_m.stage == new_m.stage && (old_m.access & write_bits) == 0 {
                 continue
             }
             imgs[icnt] = vulkan.VkImageMemoryBarrier2(

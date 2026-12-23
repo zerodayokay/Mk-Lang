@@ -1,9 +1,11 @@
 // Why: decode baseline (SOF0) and progressive (SOF2) JPEG images in pure safe
-// Mk with bounded dimensions, memory usage, restart intervals, and integer IDCT.
+// Mk with bounded dimensions, memory usage, work, restart intervals, and integer
+// IDCT.
 //
 // What: DecodeJpeg (using Limits and std.image types).
 //
-// How: marker scanner, canonical Huffman tables with 8-bit fast LUT, unified
+// How: the blocks of every scan are counted before it is decoded, because a scan
+// without data goes through as many as a full one. Then: marker scanner, canonical Huffman tables with 8-bit fast LUT, unified
 // SOF0/SOF2 MCU & progressive scan decoder, IJG-scaled 8x8 integer IDCT, chroma
 // upsampling, and clamped YCbCr/Gray/CMYK to RGB output.
 
@@ -132,18 +134,9 @@ JpegBits.ReadBits(mut self, n: int): image.Error!i32 {
     }
     self.Fill(n)
     if self.nbits < n {
-        if self.marker != 0 {
-            // Trailing zero bits up to a few missing bits at marker boundary.
-            if n - self.nbits > 15 {
-                fail image.Invalid(why: image.Why.Truncated)
-            }
-            pad := n - self.nbits
-            v := self.buf << Trunc[u32](pad)
-            mask := (u32(1) << Trunc[u32](n)) - 1
-            self.nbits = 0
-            self.buf = 0
-            return Trunc[i32](v & mask)
-        }
+        // A whole scan has all its bits before the next marker. With zeros for
+        // the missing ones, a scan without data would cost a code and a number
+        // for every pixel, and no byte of the file would pay for them.
         fail image.Invalid(why: image.Why.Truncated)
     }
     shift := self.nbits - n
@@ -228,6 +221,8 @@ struct JpegFrame {
     restart_interval: int
     adobe_transform: int
     has_adobe: bool
+    // The blocks that further scans may still go through.
+    visits_left: i64
     qts: [4][64]i32
     qt_defined: [4]bool
     dc_huff: [4]HuffTable
@@ -249,12 +244,21 @@ NewJpegFrame(): JpegFrame {
     )
 }
 
-/// DecodeJpeg decodes a baseline (SOF0) or progressive (SOF2) JPEG bitstream under limits.
+/// DecodeJpeg decodes a baseline (SOF0) or progressive (SOF2) JPEG bitstream under
+/// limits. O(bytes + pixels + blocks visited by the scans), and fails with
+/// std.image.TooLarge before a scan that would pass limits.max_block_visits.
+/// A scan whose data end before its last block fails with
+/// std.image.Invalid(Why.Truncated), at a marker as at the end of the file.
 export DecodeJpeg(a: &Arena, data: []u8, limits: Limits): image.Error!image.Image from a {
     if data.Len() < 4 || data[0] != 0xFF || data[1] != 0xD8 {
         fail image.Invalid(why: image.Why.BadSignature)
     }
     var fr := NewJpegFrame()
+    fr.visits_left = i64(if limits.max_block_visits > 0 {
+        limits.max_block_visits
+    } else {
+        DefaultMaxBlockVisits
+    })
     var coeffs := try a.Slice[i16](0)
     var eob_run: i32 = 0
     var pos := 2
@@ -530,6 +534,7 @@ DecodeScan(
         nbx := (c_px_w + 7) / 8
         nby := (c_px_h + 7) / 8
         total_mcus := nbx * nby
+        try TakeVisits(fr, i64(total_mcus))
         for by in 0..nby {
             for bx in 0..nbx {
                 boff := comp.off + (by * comp.bx + bx) * 64
@@ -552,6 +557,12 @@ DecodeScan(
         }
     } else {
         total_mcus := fr.mcu_cols * fr.mcu_rows
+        var blocks := 0
+        for si in 0..ns {
+            c := fr.comps[specs[si].comp_idx]
+            blocks += c.h * c.v
+        }
+        try TakeVisits(fr, i64(total_mcus) * i64(blocks))
         for my in 0..fr.mcu_rows {
             for mx in 0..fr.mcu_cols {
                 for si in 0..ns {
@@ -584,6 +595,14 @@ DecodeScan(
         }
     }
     return bits.pos
+}
+
+// TakeVisits charges the blocks of a scan, before any of them is decoded.
+TakeVisits(fr: mut JpegFrame, blocks: i64): image.Error!void {
+    if blocks > fr.visits_left {
+        fail image.TooLarge
+    }
+    fr.visits_left -= blocks
 }
 
 SyncRestart(bits: mut JpegBits, fr: mut JpegFrame, eob_run: mut i32): image.Error!void {
@@ -775,6 +794,19 @@ DecodeAcRefine(
     }
 }
 
+// YccToRgb converts one pixel by the equations of JFIF, in units of 1/65536 and
+// rounded to the nearest. The shift rounds down, so the half has to be added to
+// the whole sum before it, for green as well.
+YccToRgb(y: int, cb: int, cr: int): [3]u8 {
+    blue := cb - 128
+    red := cr - 128
+    return [
+        ClampByte(y + ((91881 * red + 32768) >> 16)),
+        ClampByte(y + ((32768 - 22554 * blue - 46802 * red) >> 16)),
+        ClampByte(y + ((116130 * blue + 32768) >> 16)),
+    ]
+}
+
 RenderJpeg(
     a: &Arena,
     fr: &JpegFrame,
@@ -856,15 +888,10 @@ RenderJpeg(
                     out[dst_row + x * 3 + 1] = Trunc[u8](s[1])
                     out[dst_row + x * 3 + 2] = Trunc[u8](s[2])
                 } else {
-                    yy := s[0]
-                    cb := s[1] - 128
-                    cr := s[2] - 128
-                    r := yy + ((91881 * cr + 32768) >> 16)
-                    g := yy - ((22554 * cb + 46802 * cr - 32768) >> 16)
-                    b := yy + ((116130 * cb + 32768) >> 16)
-                    out[dst_row + x * 3] = ClampByte(r)
-                    out[dst_row + x * 3 + 1] = ClampByte(g)
-                    out[dst_row + x * 3 + 2] = ClampByte(b)
+                    rgb := YccToRgb(s[0], s[1], s[2])
+                    for i in 0..3 {
+                        out[dst_row + x * 3 + i] = rgb[i]
+                    }
                 }
             } else {
                 // 4-component Adobe CMYK or YCCK (Adobe convention stores inverted channels).
@@ -872,11 +899,10 @@ RenderJpeg(
                 var m0 := s[1]
                 var y0 := s[2]
                 if fr.has_adobe && fr.adobe_transform == 2 {
-                    cb := s[1] - 128
-                    cr := s[2] - 128
-                    c0 = Cast[int](ClampByte(s[0] + ((91881 * cr + 32768) >> 16)))
-                    m0 = Cast[int](ClampByte(s[0] - ((22554 * cb + 46802 * cr - 32768) >> 16)))
-                    y0 = Cast[int](ClampByte(s[0] + ((116130 * cb + 32768) >> 16)))
+                    cmy := YccToRgb(s[0], s[1], s[2])
+                    c0 = int(cmy[0])
+                    m0 = int(cmy[1])
+                    y0 = int(cmy[2])
                 }
                 k := s[3]
                 out[dst_row + x * 3] = Trunc[u8]((c0 * k + 127) / 255)

@@ -23,6 +23,8 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+
+	"mk/internal/childproc"
 )
 
 // The ExitCode values that are not a tool's exit status.
@@ -107,7 +109,7 @@ func (e processEvent) runBoth(ctx context.Context, tool, path string, args []str
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	err := childproc.Run(cmd)
 	if cmd.Process != nil {
 		// Classify the result before the observer can change the context.
 		defer e.note(tool)

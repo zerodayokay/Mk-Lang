@@ -24,6 +24,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 const (
@@ -119,7 +121,7 @@ func lib146Windows(t *testing.T, exe string) {
 		}
 		var errb bytes.Buffer
 		cmd.Stderr = &errb
-		err = cmd.Start()
+		err = childproc.Start(cmd)
 		ctrlState(false)
 		if err != nil {
 			t.Fatal(err)

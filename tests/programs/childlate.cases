@@ -1,0 +1,5 @@
+# std.proc: a program that never waits for its child reads what it writes late, and the end of the
+# pipe.
+case ok
+stdout childlate.out
+timeout 30

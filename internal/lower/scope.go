@@ -86,16 +86,18 @@ func (bl *builder) tryScopeResult(i int, at source.Span) {
 	e := bl.hiddenLocal(et, mir.LocalTemp, s.tryAt)
 	bl.assign(bl.b.Place(e), use(bl.valueOf(bl.extend(errP, mir.Projection{Kind: mir.ProjDowncast, Sel: mir.SelErr, Type: et}), true, s.tryAt)), s.tryAt)
 	bl.endScopeLocals(i, at)
-	saved := bl.scopes
-	// A copy: cleanup copies push scopes, which must not overwrite saved[i].
+	// The block's own scope is set aside, as cleanup copies push scopes in its
+	// place. The enclosing scopes stay the builder's own: the chain may give
+	// them a shared cleanup group, which their later exits and their end need.
 	// The error edge's temporaries are a frame of the enclosing scope, so
 	// the chain ends them and the ok path never sees them.
-	bl.scopes = append([]scope(nil), saved[:i]...)
+	inner := append([]scope(nil), bl.scopes[i:]...)
+	bl.scopes = bl.scopes[:i]
 	bl.pushFrame(s.tryAt)
 	bl.temps[len(bl.temps)-1].temps = append(bl.temps[len(bl.temps)-1].temps, e)
 	bl.errorExit(bl.valueOfTemp(e, s.tryAt), es, s.tryAt, mir.ExitTry, false)
 	bl.dropFrame()
-	bl.scopes = saved
+	bl.scopes = append(bl.scopes, inner...)
 	bl.cur = ok
 }
 

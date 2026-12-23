@@ -82,6 +82,10 @@ AllocSamplerSlot(st: mut VkDeviceState, a: &Alloc, rec: VkSamplerRec): OutOfMemo
 
 /// Creates a zeroed Vulkan buffer and returns its backend ID.
 export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
+    return try self.MakeBuffer(d, Sharing.None)
+}
+
+Device.MakeBuffer(mut self, d: BufferDesc, sharing: Sharing): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
     if st.lost {
@@ -93,7 +97,13 @@ export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
     if d.index { usage |= Cast[u32](vulkan.VkBufferUsageIndexBufferBit) }
     if d.uniform || d.uniform_dynamic { usage |= Cast[u32](vulkan.VkBufferUsageUniformBufferBit) }
     if d.storage { usage |= Cast[u32](vulkan.VkBufferUsageStorageBufferBit) }
+    if d.indirect { usage |= Cast[u32](vulkan.VkBufferUsageIndirectBufferBit) }
     if d.copy_src || d.map_write { usage |= Cast[u32](vulkan.VkBufferUsageTransferSrcBit) }
+    by_address := d.accel_input || d.accel_scratch || d.accel_store
+    if by_address { usage |= Cast[u32](vulkan.VkBufferUsageShaderDeviceAddressBit) }
+    if d.accel_input { usage |= Cast[u32](vulkan.VkBufferUsageAccelerationStructureBuildInputReadOnlyBitKhr) }
+    if d.accel_scratch { usage |= Cast[u32](vulkan.VkBufferUsageStorageBufferBit) }
+    if d.accel_store { usage |= Cast[u32](vulkan.VkBufferUsageAccelerationStructureStorageBitKhr) }
 
     unsafe "st.device is live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
@@ -102,6 +112,16 @@ export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
         bci.size = aligned_sz
         bci.usage = usage
         bci.sharing_mode = vulkan.VkSharingModeExclusive
+        shared := match sharing {
+            .None { false }
+            .Give | .Take(..) { true }
+        }
+        var ext := Zero[vulkan.VkExternalMemoryBufferCreateInfo]()
+        if shared {
+            ext.s_type = vulkan.VkStructureTypeExternalMemoryBufferCreateInfo
+            ext.handle_types = Cast[u32](SharedHandleType())
+            bci.p_next = raw.PtrCast[vulkan.VkExternalMemoryBufferCreateInfo, void](raw.Of(&ext))
+        }
         var buf: vulkan.VkBuffer = raw.Null[vulkan.VkBufferT]()
         r := st.dev_d.vk_create_buffer.Must()(
             dev,
@@ -156,18 +176,23 @@ export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
         }
 
         force_ded := ded_req.requires_dedicated_allocation != 0 || ded_req.prefers_dedicated_allocation != 0
-        al := AllocDeviceMem(
-            a,
-            st,
-            req.size,
-            req.alignment,
-            mt,
-            false,
-            host_vis,
-            force_ded,
-            HandleAddr(buf),
-            0,
-        ) else e {
+        align := if by_address && req.alignment < AccelAlignment { AccelAlignment } else { req.alignment }
+        al := (if shared {
+            AllocSharedMem(st, req, mt, HandleAddr(buf), sharing)
+        } else {
+            AllocDeviceMem(
+                a,
+                st,
+                req.size,
+                align,
+                mt,
+                false,
+                host_vis,
+                force_ded,
+                HandleAddr(buf),
+                0,
+            )
+        }) else e {
             st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
             if st.live_native > 0 { st.live_native -= 1 }
             fail e
@@ -191,14 +216,23 @@ export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
             FlushOrInvalidateHostMem(&st, &al, false)
         }
 
+        taken := match sharing {
+            .Take(..) { true }
+            .None | .Give { false }
+        }
+        // A build writes its memory before anything reads it, and taken
+        // memory holds what another device wrote.
+        zeroed := !host_vis && !d.accel_scratch && !d.accel_store && !taken
         rec := VkBufRec(
             alive: true,
             vk_buffer: HandleAddr(buf),
             size: aligned_sz,
             alloc: al,
-            needs_zero: !host_vis,
+            needs_zero: zeroed,
             map_read: d.map_read,
             map_write: d.map_write,
+            taken,
+            address: if by_address { BufferAddress(&st, HandleAddr(buf)) } else { 0 },
         )
         id := AllocBufSlot(st, a, rec) else e {
             FreeDeviceMem(a, st, al)
@@ -206,8 +240,11 @@ export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
             if st.live_native > 0 { st.live_native -= 1 }
             fail e
         }
-        if !host_vis {
-            st.pending_zero_bufs.Push(a, id) else {}
+        if zeroed {
+            st.pending_zero_bufs.Push(a, id) else e {
+                DestroyBufferRec(a, st, id)
+                fail e
+            }
         }
         SetVkObjectName(&st, vulkan.VkObjectTypeBuffer, HandleAddr(buf), d.label)
         return id
@@ -221,6 +258,9 @@ DestroyBufferRec(a: &Alloc, st: mut VkDeviceState, id: u64) {
     }
     rec := st.buffers[idx]
     st.buffers[idx].alive = false
+    // Another buffer may get the ID before the next submission.
+    DropPending(mut st.pending_takes, id)
+    DropPending(mut st.pending_gives, id)
     if rec.size == 0 {
         return
     }
@@ -254,6 +294,7 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
     var usage: u32 = Cast[u32](vulkan.VkImageUsageTransferDstBit)
     if d.copy_src { usage |= Cast[u32](vulkan.VkImageUsageTransferSrcBit) }
     if d.sampled { usage |= Cast[u32](vulkan.VkImageUsageSampledBit) }
+    if d.storage { usage |= Cast[u32](vulkan.VkImageUsageStorageBit) }
     if d.render_target {
         if d.is_depth {
             usage |= Cast[u32](vulkan.VkImageUsageDepthStencilAttachmentBit)
@@ -261,14 +302,19 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
             usage |= Cast[u32](vulkan.VkImageUsageColorAttachmentBit)
         }
     }
+    depth := if d.depth > 1 { d.depth } else { 1 }
+    is_3d := depth > 1
     var flags: u32 = 0
-    if d.width == d.height && d.layers >= 6 && d.samples == 1 {
+    if !is_3d && d.width == d.height && d.layers >= 6 && d.samples == 1 {
         flags |= Cast[u32](vulkan.VkImageCreateCubeCompatibleBit)
     }
     var fmt_list: [4]i32 = [vk_fmt, 0, 0, 0]
     var fmt_cnt: u32 = 1
     if d.view_formats.Len() > 0 {
         flags |= Cast[u32](vulkan.VkImageCreateMutableFormatBit)
+        if d.storage {
+            flags |= Cast[u32](vulkan.VkImageCreateExtendedUsageBit)
+        }
         for i in 0..d.view_formats.Len() {
             if int(fmt_cnt) < 4 {
                 fmt_list[int(fmt_cnt)] = d.view_formats[i]
@@ -290,12 +336,12 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
             ici.p_next = raw.PtrCast[vulkan.VkImageFormatListCreateInfo, void](raw.Of(&fli))
         }
         ici.flags = flags
-        ici.image_type = vulkan.VkImageType2d
+        ici.image_type = if is_3d { vulkan.VkImageType3d } else { vulkan.VkImageType2d }
         ici.format = vk_fmt
         ici.extent = vulkan.VkExtent3D(
             width: Cast[u32](d.width),
             height: Cast[u32](d.height),
-            depth: 1,
+            depth: Cast[u32](depth),
         )
         ici.mip_levels = Cast[u32](d.mips)
         ici.array_layers = Cast[u32](d.layers)
@@ -390,8 +436,10 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
             alive: true,
             vk_image: HandleAddr(img),
             vk_format: vk_fmt,
+            usage,
             width: d.width,
             height: d.height,
+            depth,
             layers: d.layers,
             mips: d.mips,
             samples: d.samples,
@@ -411,7 +459,10 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
             if st.live_native > 0 { st.live_native -= 1 }
             fail e
         }
-        st.pending_zero_texs.Push(a, id) else {}
+        st.pending_zero_texs.Push(a, id) else e {
+            DestroyTextureRec(a, st, id)
+            fail e
+        }
         SetVkObjectName(&st, vulkan.VkObjectTypeImage, HandleAddr(img), d.label)
         return id
     }
@@ -474,6 +525,7 @@ export Device.CreateView(mut self, d: ViewDesc): Error!u64 {
         1 { vulkan.VkImageViewType2dArray }
         2 { vulkan.VkImageViewTypeCube }
         3 { vulkan.VkImageViewTypeCubeArray }
+        4 { vulkan.VkImageViewType3d }
         _ { vulkan.VkImageViewType2d }
     }
     amask := AspectFlagsForView(d.is_depth, d.has_stencil, d.aspect)
@@ -489,8 +541,14 @@ export Device.CreateView(mut self, d: ViewDesc): Error!u64 {
 
     unsafe "st.device and tex.vk_image are live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
+        var ivuci := Zero[vulkan.VkImageViewUsageCreateInfo]()
+        ivuci.s_type = vulkan.VkStructureTypeImageViewUsageCreateInfo
         var ivci := Zero[vulkan.VkImageViewCreateInfo]()
         ivci.s_type = vulkan.VkStructureTypeImageViewCreateInfo
+        if (tex.usage & Cast[u32](vulkan.VkImageUsageStorageBit)) != 0 && vk_fmt != tex.vk_format {
+            ivuci.usage = tex.usage & ~Cast[u32](vulkan.VkImageUsageStorageBit)
+            ivci.p_next = raw.PtrCast[vulkan.VkImageViewUsageCreateInfo, void](raw.Of(&ivuci))
+        }
         ivci.image = HandleFrom[vulkan.VkImageT](tex.vk_image)
         ivci.view_type = vtype
         ivci.format = vk_fmt
@@ -661,11 +719,10 @@ AllocUploadRegion(
     st: mut VkDeviceState,
     bytes: []u8,
     align: int,
-): Error!(vk_buf: u64, offset: u64) {
+): Error!(vk_buf: u64, offset: u64, address: u64) {
     n := bytes.Len()
     sz := if n == 0 { 4 } else { n }
-    completed := PollCompletedSerial(st)
-    if st.lost { fail DeviceLost(reason: st.loss_reason) }
+    completed := try PollCompletedSerial(st)
     for ci in 0..st.upload_chunks.Len() {
         serial := st.upload_chunks[ci].serial
         if serial > completed { continue }
@@ -685,8 +742,12 @@ AllocUploadRegion(
                 }
             }
             st.upload_chunks[ci].used = off + sz
-            return (vk_buf, offset: Cast[u64](off))
+            base := st.upload_chunks[ci].address
+            return (vk_buf, offset: Cast[u64](off), address: base + Cast[u64](off))
         }
+    }
+    if st.upload_chunks.Len() == 0 {
+        try st.upload_chunks.Reserve(a, ReservedInFlight)
     }
     chunk_sz := if sz > 4 * 1024 * 1024 { AlignUpInt(sz, 4096) } else { 4 * 1024 * 1024 }
     unsafe "st.device is live" {
@@ -695,6 +756,10 @@ AllocUploadRegion(
         bci.s_type = vulkan.VkStructureTypeBufferCreateInfo
         bci.size = Cast[u64](chunk_sz)
         bci.usage = Cast[u32](vulkan.VkBufferUsageTransferSrcBit)
+        if st.has_ray_query {
+            // Instance records are read from the ring by address.
+            bci.usage |= Cast[u32](vulkan.VkBufferUsageShaderDeviceAddressBit) | Cast[u32](vulkan.VkBufferUsageAccelerationStructureBuildInputReadOnlyBitKhr)
+        }
         bci.sharing_mode = vulkan.VkSharingModeExclusive
         var buf: vulkan.VkBuffer = raw.Null[vulkan.VkBufferT]()
         r := st.dev_d.vk_create_buffer.Must()(
@@ -724,7 +789,8 @@ AllocUploadRegion(
                 fail OutOfDeviceMemory
             }
         }
-        al := AllocDeviceMem(a, st, req.size, req.alignment, mt, false, true, false, 0, 0) else e {
+        align_up := if st.has_ray_query && req.alignment < AccelAlignment { AccelAlignment } else { req.alignment }
+        al := AllocDeviceMem(a, st, req.size, align_up, mt, false, true, false, 0, 0) else e {
             st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
             fail e
         }
@@ -746,6 +812,7 @@ AllocUploadRegion(
         }
         uc := VkUploadBuf(
             vk_buffer: HandleAddr(buf),
+            address: if st.has_ray_query { BufferAddress(&st, HandleAddr(buf)) } else { 0 },
             alloc: al,
             size: chunk_sz,
             used: sz,
@@ -756,7 +823,7 @@ AllocUploadRegion(
             st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
             fail e
         }
-        return (vk_buf: HandleAddr(buf), offset: 0)
+        return (vk_buf: HandleAddr(buf), offset: 0, address: uc.address)
     }
 }
 
@@ -799,7 +866,8 @@ export Device.StageEncoderWrite(mut self, data: []u8): Error!(vk_buf: u64, offse
     a := self.heap.Alloc()
     st := self.state.Mut()
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
-    return try AllocUploadRegion(a, st, data, 4)
+    (vk_buf, offset, ..) := try AllocUploadRegion(a, st, data, 4)
+    return (vk_buf, offset)
 }
 
 /// Queues a pre-submit tight-row texture write from data.

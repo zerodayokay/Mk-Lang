@@ -26,6 +26,9 @@ var traceHooks = map[string]bool{"std.rt.TraceFail": true, "std.rt.TraceTry": tr
 // mono resolves per instance: an onerr guard, or in release a contract check
 // or trace hook call.
 func (bl *builder) needsRewrite() bool {
+	if bl.sig != nil && (bl.sig.IsGPU() || bl.sig.IsShader()) {
+		return true
+	}
 	for i := range bl.gb.Blocks {
 		t := &bl.gb.Blocks[i].Term
 		switch t.Kind {
@@ -33,6 +36,9 @@ func (bl *builder) needsRewrite() bool {
 			return true
 		case mir.TermCall, mir.TermTailCall:
 			if _, ok := bl.constFoldOf(t); ok {
+				return true
+			}
+			if _, ok := bl.whenIsPresentCall(t); ok {
 				return true
 			}
 			if t.Callee.Kind == mir.CallDirect && bl.freeCallOf(t.Callee.Fn.Item) != freeNone {
@@ -44,6 +50,28 @@ func (bl *builder) needsRewrite() bool {
 		}
 	}
 	return false
+}
+
+// whenIsPresentCall reports whether t is a direct call to `std.gpu.When.IsPresent`
+// whose `Enabled` const generic argument is a concrete bool value.
+func (bl *builder) whenIsPresentCall(t *mir.Terminator) (bool, bool) {
+	if t.Callee.Kind != mir.CallDirect {
+		return false, false
+	}
+	it := bl.env.Items().Get(t.Callee.Fn.Item)
+	if it == nil || it.Key.String() != "std.gpu.When:IsPresent" {
+		return false, false
+	}
+	body := bl.b
+	if body == nil {
+		body = bl.gb
+	}
+	args := body.GenericArgs[t.Callee.Fn.Args.Start:t.Callee.Fn.Args.End()]
+	if len(args) != 2 || !args[0].IsConst || args[0].Const.Kind != types.CAValue {
+		return false, false
+	}
+	cv := bl.env.Consts().Get(args[0].Const.Value)
+	return len(cv.Bytes) > 0 && cv.Bytes[0] != 0, true
 }
 
 type dropKind uint8
@@ -147,6 +175,16 @@ func (bl *builder) resolve() bool {
 				if foldSwitchesOn(b, blk.Stmts[len(blk.Stmts)-1].Place, b2u(f.value)) {
 					folded = true
 					bl.tasksFolded = true
+				}
+				continue
+			}
+			if enabled, ok := bl.whenIsPresentCall(t); ok {
+				blk.Stmts = append(blk.Stmts, mir.Statement{Kind: mir.StAssign, Place: t.Dest,
+					Rvalue: mir.Rvalue{Kind: mir.RvUse, A: mir.Imm(types.Bool, b2u(enabled))}, Span: t.Span})
+				*t = mir.Terminator{Kind: mir.TermGoto, Span: t.Span, Target: t.Target}
+				bl.constBoolFolded = true
+				if foldSwitchesOn(b, blk.Stmts[len(blk.Stmts)-1].Place, b2u(enabled)) {
+					folded = true
 				}
 				continue
 			}

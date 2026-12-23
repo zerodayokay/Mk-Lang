@@ -1,0 +1,50 @@
+end, few: csbcsbea 0
+end, many: csbcsbea 0
+end, plain: csbcsbea 0
+end, nested: cdsbcdsbea 0
+end, after: csfbcsfbea 0
+return, few: cba 1
+return, many: cba 1
+return, plain: cba 1
+return, nested: cdba 1
+return, after: csba 1
+fail, few: CcBbAa Body
+fail, many: CcBbAa Body
+fail, plain: CcBbAa Body
+fail, nested: CcDdBbAa Body
+fail, after: csBbAa Body
+try, few: CcBbAa Body
+try, many: CcBbAa Body
+try, plain: CcBbAa Body
+try, nested: CcDdBbAa Body
+try, after: csBbAa Body
+break, few: cbea 0
+break, many: cbea 0
+break, plain: cbea 0
+break, nested: cdbea 0
+break, after: csbea 0
+continue, few: cbcbea 0
+continue, many: cbcbea 0
+continue, plain: cbcbea 0
+continue, nested: cdbcdbea 0
+continue, after: csbcsbea 0
+child, few: cBbAa Late
+child, many: cBbAa Late
+child, plain: csbcsbea 2
+child, nested: cDdBbAa Late
+child, after: cBbAa Late
+deadline, few: cBbAa TimedOut
+deadline, many: cBbAa TimedOut
+deadline, plain: csbcsbea 3
+deadline, nested: cDdBbAa TimedOut
+deadline, after: cBbAa TimedOut
+cancel, few: CcBbAa Canceled
+cancel, many: CcBbAa Canceled
+cancel, plain: CcBbAa Canceled
+cancel, nested: CcDdBbAa Canceled
+cancel, after: cBbAa Canceled
+cancelled from outside, few: cBbAa Canceled
+cancelled from outside, many: cBbAa Canceled
+cancelled from outside, nested: cDdBbAa Canceled
+cancelled from outside, after: cBbAa Canceled
+loops in cleanups: 309 333

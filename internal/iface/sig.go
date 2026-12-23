@@ -61,6 +61,12 @@ func (w *walker) writeSig(s *types.Signature, literal bool) {
 	if len(s.Validity) > 0 {
 		flags |= 512
 	}
+	if s.GPU {
+		flags |= 1024
+	}
+	if s.Shader != nil {
+		flags |= 2048
+	}
 	e.Uvarint(flags)
 	if len(s.Validity) > 0 {
 		e.Uvarint(uint64(len(s.Validity)))
@@ -68,6 +74,14 @@ func (w *walker) writeSig(s *types.Signature, literal bool) {
 			e.Uvarint(uint64(v.Param))
 			e.String(v.Event)
 			e.Bool(v.Invalidates)
+		}
+	}
+	if s.Shader != nil {
+		e.Uvarint(uint64(s.Shader.Stage))
+		if s.Shader.Stage == types.ShaderCompute {
+			w.constArg(s.Shader.Workgroup[0])
+			w.constArg(s.Shader.Workgroup[1])
+			w.constArg(s.Shader.Workgroup[2])
 		}
 	}
 	w.writeGenerics(s.Generics)
@@ -249,15 +263,29 @@ func (r *reader) readBound(d *Decoder) types.Bound {
 func (r *reader) readSig(d *Decoder) types.Signature {
 	s := types.Signature{Item: r.item(d), Name: r.sym(d)}
 	flags := d.Uvarint()
-	if flags >= 1024 {
+	if flags >= 4096 {
 		d.Failf("invalid signature flags %d", flags)
 	}
 	s.Receiver = types.Receiver(flags & 3)
 	s.Effects = types.Effects((flags >> 2) & 127)
+	s.GPU = flags&1024 != 0
 	if flags&512 != 0 {
 		for n := d.Count(3); n > 0; n-- {
 			s.Validity = append(s.Validity, types.Validity{Param: types.ParamIndex(d.U32()), Event: d.String(), Invalidates: d.Bool()})
 		}
+	}
+	if flags&2048 != 0 {
+		st := types.ShaderStage(d.U8())
+		if st < types.ShaderCompute || st > types.ShaderFragment {
+			d.Failf("invalid shader stage %d", st)
+		}
+		sh := &types.ShaderInfo{Stage: st}
+		if st == types.ShaderCompute {
+			sh.Workgroup[0] = r.readConstArg(d, 0)
+			sh.Workgroup[1] = r.readConstArg(d, 0)
+			sh.Workgroup[2] = r.readConstArg(d, 0)
+		}
+		s.Shader = sh
 	}
 	s.Generics = r.readGenerics(d)
 	s.OwnGenerics = d.U32()

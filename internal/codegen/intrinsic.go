@@ -32,6 +32,8 @@ var intrinsicKeys = []string{
 	"std.core.Io:Scope", "std.core.Io:ScopeOf", "std.core.Io:ScopeWith", "std.core.Scope:Cancel",
 	"std.core.Scope:CancelAfter", "std.core.Scope:Expired", "std.core.Scope:Remaining", "std.core.Slice:Len",
 	"std.core.str:AsBytes", "std.core.str:Len", "std.dl.Present", "std.dyn.erased.Key",
+	"std.gpu.BytesOf", "std.gpu.ShaderOf", "std.gpu.SliceBytes", "std.gpu.SliceBytesMut", "std.gpu.VertexLayoutOf",
+	"std.gpu.When:Get", "std.gpu.When:IsPresent", "std.gpu.When:None", "std.gpu.When:Set", "std.gpu.When:Some",
 	"std.raw.Addr", "std.raw.Atomic:Add", "std.raw.Atomic:AddOrd", "std.raw.Atomic:AndOrd", "std.raw.Atomic:Cas",
 	"std.raw.Atomic:CasOrd", "std.raw.Atomic:Load", "std.raw.Atomic:LoadOrd", "std.raw.Atomic:New",
 	"std.raw.Atomic:OrOrd", "std.raw.Atomic:Store", "std.raw.Atomic:StoreOrd", "std.raw.Atomic:SubOrd",
@@ -61,7 +63,12 @@ var intrinsicSigs = map[string]string{
 	"std.core.Scope:Remaining": "(&self): ?Duration", "std.core.Slice:Len": "[T](&self): int",
 	"std.core.str:AsBytes": "(self): []u8", "std.core.str:Len": "(self): int",
 	"std.dyn.erased.Key": "[T](): u64", "std.dl.Present": "[F](Io, F): bool", "std.sys.LazyPresent": "[F](F): bool",
-	"std.raw.Addr": "[T](*T): uint", "std.raw.Atomic:Add": "[T](&self, T): T", "std.raw.Atomic:Cas": "[T](&self, T, T): bool",
+	"std.gpu.BytesOf": "[T: Plain](&T): []u8 from v", "std.gpu.ShaderOf": "[F](F): CompiledShader",
+	"std.gpu.SliceBytes": "[T: Plain]([]T): []u8 from xs", "std.gpu.SliceBytesMut": "[T: Plain](mut []T): mut []u8 from xs", "std.gpu.VertexLayoutOf": "[V](StepMode): VertexLayout",
+	"std.gpu.When:Get": "[Enabled, T](&self): T from self", "std.gpu.When:IsPresent": "[Enabled, T](&self): bool",
+	"std.gpu.When:None": "[Enabled, T](): When[Enabled, T]", "std.gpu.When:Set": "[Enabled, T](mut self, T into self)",
+	"std.gpu.When:Some": "[Enabled, T](T): When[Enabled, T] from v",
+	"std.raw.Addr":      "[T](*T): uint", "std.raw.Atomic:Add": "[T](&self, T): T", "std.raw.Atomic:Cas": "[T](&self, T, T): bool",
 	"std.raw.Atomic:Load": "[T](&self): T", "std.raw.Atomic:New": "[T](T): Atomic[T]", "std.raw.Atomic:Store": "[T](&self, T)",
 	"std.raw.Atomic:Swap": "[T](&self, T): T", "std.raw.Clz64": "(u64): int",
 	"std.raw.Atomic:LoadOrd": "[T](&self, u8): T", "std.raw.Atomic:StoreOrd": "[T](&self, T, u8)",
@@ -153,6 +160,9 @@ func (fg *fnGen) intrinsicCall(item types.ItemID, t *mir.Terminator, args []valu
 		return
 	}
 	if fg.presentCall(key, t) { // dl.Present (present.go)
+		return
+	}
+	if fg.gpuCall(key, t, args) { // std.gpu.{ShaderOf,BytesOf,SliceBytes,VertexLayoutOf} (gpu.go)
 		return
 	}
 	destT := fg.b.PlaceType(t.Dest)

@@ -34,8 +34,9 @@ export Open(io: Io, o: WindowOptions): Error!Window {
 }
 
 /// Asks the window thread to destroy the window; the ring and record go
-/// once the thread and the last swapchain on it are done. Never waits,
-/// never fails. O(1).
+/// once the thread and the last swapchain on it are done. A swapchain may be
+/// closed before the window or after it: until then the window is hidden and
+/// not destroyed. Never waits, never fails. O(1).
 export Window.Close(self) {
     Window(rec: cell) := self
     if !WindowSupported() {
@@ -250,7 +251,8 @@ export Window.SetCursorMode(&self, m: CursorMode): Error!void {
     EnqueueReq(addr, ReqBitSetters)
 }
 
-/// Shows or hides the window. Errors: Closed. Never waits.
+/// Shows the window, with the focus if WindowOptions.focus says so, or hides
+/// it. Errors: Closed. Never waits.
 export Window.Show(&self, visible: bool): Error!void {
     if !WindowSupported() {
         fail Unsupported

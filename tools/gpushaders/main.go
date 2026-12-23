@@ -33,30 +33,34 @@ type shaderSpec struct {
 	File      string
 	Stage     string // "vs", "ps", or "cs"
 	Entry     string
+	Model     string // shader model; "" is 6_0
 }
 
 var shaderSpecs = []shaderSpec{
-	{"TriVs", "tri.hlsl", "vs", "VsMain"},
-	{"TriPs", "tri.hlsl", "ps", "PsMain"},
-	{"QuadVs", "quad.hlsl", "vs", "VsMain"},
-	{"QuadPs", "quad.hlsl", "ps", "PsMain"},
-	{"TexturedQuadVs", "textured_quad.hlsl", "vs", "VsMain"},
-	{"TexturedQuadPs", "textured_quad.hlsl", "ps", "PsMain"},
-	{"DepthCubeVs", "depth_cube.hlsl", "vs", "VsMain"},
-	{"DepthCubePs", "depth_cube.hlsl", "ps", "PsMain"},
-	{"InstancedVs", "instanced.hlsl", "vs", "VsMain"},
-	{"InstancedPs", "instanced.hlsl", "ps", "PsMain"},
-	{"BlendMsaaVs", "blend_msaa.hlsl", "vs", "VsMain"},
-	{"BlendMsaaPs", "blend_msaa.hlsl", "ps", "PsMain"},
-	{"DepthSampleVs", "depth_sample.hlsl", "vs", "VsMain"},
-	{"DepthSamplePs", "depth_sample.hlsl", "ps", "PsMain"},
-	{"DoubleCs", "double.hlsl", "cs", "CsMain"},
-	{"PostInvertCs", "post_invert.hlsl", "cs", "CsMain"},
-	{"PrefixSumCs", "prefix_sum.hlsl", "cs", "CsMain"},
-	{"PinningIdsVs", "pinning_ids.hlsl", "vs", "VsMain"},
-	{"PinningIdsPs", "pinning_ids.hlsl", "ps", "PsMain"},
-	{"HistogramCs", "histogram.hlsl", "cs", "CsMain"},
-	{"BitonicSortCs", "bitonic_sort.hlsl", "cs", "CsMain"},
+	{"TriVs", "tri.hlsl", "vs", "VsMain", ""},
+	{"TriPs", "tri.hlsl", "ps", "PsMain", ""},
+	{"QuadVs", "quad.hlsl", "vs", "VsMain", ""},
+	{"QuadPs", "quad.hlsl", "ps", "PsMain", ""},
+	{"TexturedQuadVs", "textured_quad.hlsl", "vs", "VsMain", ""},
+	{"TexturedQuadPs", "textured_quad.hlsl", "ps", "PsMain", ""},
+	{"DepthCubeVs", "depth_cube.hlsl", "vs", "VsMain", ""},
+	{"DepthCubePs", "depth_cube.hlsl", "ps", "PsMain", ""},
+	{"InstancedVs", "instanced.hlsl", "vs", "VsMain", ""},
+	{"InstancedPs", "instanced.hlsl", "ps", "PsMain", ""},
+	{"BlendMsaaVs", "blend_msaa.hlsl", "vs", "VsMain", ""},
+	{"BlendMsaaPs", "blend_msaa.hlsl", "ps", "PsMain", ""},
+	{"DepthSampleVs", "depth_sample.hlsl", "vs", "VsMain", ""},
+	{"DepthSamplePs", "depth_sample.hlsl", "ps", "PsMain", ""},
+	{"DoubleCs", "double.hlsl", "cs", "CsMain", ""},
+	{"PostInvertCs", "post_invert.hlsl", "cs", "CsMain", ""},
+	{"PrefixSumCs", "prefix_sum.hlsl", "cs", "CsMain", ""},
+	{"PinningIdsVs", "pinning_ids.hlsl", "vs", "VsMain", ""},
+	{"PinningIdsPs", "pinning_ids.hlsl", "ps", "PsMain", ""},
+	{"HistogramCs", "histogram.hlsl", "cs", "CsMain", ""},
+	{"BitonicSortCs", "bitonic_sort.hlsl", "cs", "CsMain", ""},
+	{"RayQueryCs", "ray_query.hlsl", "cs", "CsMain", "6_5"}, // RayQuery needs shader model 6.5.
+	{"ShiftCs", "shift.hlsl", "cs", "CsMain", ""},
+	{"FiniteCs", "finite.hlsl", "cs", "CsMain", ""},
 }
 
 type compiledShader struct {
@@ -142,7 +146,11 @@ func compileEntry(dxcPath, hlslDir, tmpDir string, spec shaderSpec) (compiledSha
 	if err != nil {
 		return compiledShader{}, err
 	}
-	profile := spec.Stage + "_6_0"
+	model := spec.Model
+	if model == "" {
+		model = "6_0"
+	}
+	profile := spec.Stage + "_" + model
 	dxilOut := filepath.Join(tmpDir, spec.ConstName+".dxil")
 	spvOut := filepath.Join(tmpDir, spec.ConstName+".spv")
 
@@ -242,13 +250,18 @@ func generateMk(dxcPath, hlslDir string) ([]byte, error) {
 	out.WriteString("    raw := try encoding.Base64Decode(a, z_b64, encoding.Base64)\n")
 	out.WriteString("    return try compress.Inflate(a, raw, 4 * 1024 * 1024)\n")
 	out.WriteString("}\n\n")
-	out.WriteString("CheckShaderBlob(a: &Arena, z_b64: str, want_sha: str, want_magic: u32): compress.Error|encoding.Error!void {\n")
+	out.WriteString("CheckShaderBlob(\n")
+	out.WriteString("    a: &Arena,\n")
+	out.WriteString("    z_b64: str,\n")
+	out.WriteString("    want_sha: str,\n")
+	out.WriteString("    want_magic: u32,\n")
+	out.WriteString("): compress.Error|encoding.Error!void {\n")
 	out.WriteString("    blob := try DecodeShader(a, z_b64)\n")
 	out.WriteString("    Assert(blob.Len() >= 4)\n")
 	out.WriteString("    magic := u32(blob[0]) | (u32(blob[1]) << 8) | (u32(blob[2]) << 16) | (u32(blob[3]) << 24)\n")
 	out.WriteString("    Assert(magic == want_magic)\n")
 	out.WriteString("    sum := hash.Sha256(blob)\n")
-	out.WriteString("    hex := try encoding.HexEncode(a, sum[..])\n")
+	out.WriteString("    hex := try encoding.HexEncode(a, &sum)\n")
 	out.WriteString("    Assert(hex.Eq(&want_sha))\n")
 	out.WriteString("}\n\n")
 	out.WriteString("test \"shader blobs inflate and match SHA-256 and magic headers\" (sys: &System) {\n")

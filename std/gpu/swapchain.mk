@@ -248,6 +248,7 @@ Device.NewSwapchainFromNative(
                     layer_count: 1,
                     width: if actual_w > 0 { actual_w } else { 1 },
                     height: if actual_h > 0 { actual_h } else { 1 },
+                    depth: 1,
                     samples: 1,
                     usage,
                     plane_mask: 1,
@@ -320,6 +321,7 @@ Device.NewSwapchainFromNative(
         layer_count: 1,
         width: sw,
         height: sh,
+        depth: 1,
         samples: 1,
         usage,
         plane_mask: 1,
@@ -405,17 +407,30 @@ Device.ReleaseSwapchainSlot(mut self, slot: u32, gen_: u32): u32 {
 
 WaitSwapchainClose(io: Io, dev: mut Device) {
     st := dev.state.Mut()
-    if !st.lost {
-        match mut st.native {
-            .Dx(d) { _ = d.WaitQueueIdle(io.NoCancel(), mut st.serials.next) else {} }
-            _ {}
-        }
-        st.serials.Complete(st.serials.LastSubmitted())
+    if st.lost {
+        return
     }
+    match mut st.native {
+        .Dx(d) {
+            d.WaitQueueIdle(io.NoCancel(), mut st.serials.next) else e {
+                RecordDxFailure(st, MapDxError(e))
+                return
+            }
+        }
+        .Vk(v) {
+            v.WaitQueueIdle(io.NoCancel()) else e {
+                _ = dev.RecordNativeVkError(e)
+                return
+            }
+        }
+        .Stub(..) {}
+    }
+    st.serials.Complete(st.serials.LastSubmitted())
 }
 
 /// Waits until the GPU and the presentation engine are done with the
-/// images, then releases them. Not cancellable; never fails.
+/// images, then releases them. The window may be closed before or after,
+/// and dev only after. Not cancellable; never fails.
 export Swapchain.Close(self, io: Io, dev: mut Device) {
     WaitSwapchainClose(io, dev)
     Swapchain(slot, generation, device) := self
@@ -622,18 +637,7 @@ CheckAndPresent(a: &Alloc, st: mut DeviceState, sc: &Swapchain, img_idx: u32): E
     sc_nh := st.swapchains.Get(sc.slot).native_handle
     last_sub := st.serials.LastSubmitted()
     match mut st.native {
-        .Stub(s) {
-            match s.fail_next_submit {
-                some(e) {
-                    s.fail_next_submit = none
-                    st.lost = true
-                    st.sticky_err = some(e)
-                    fail e
-                }
-                none {}
-            }
-            return false
-        }
+        .Stub(..) { return false }
         .Dx(d) {
             sub := d.PresentSwapchain(sc_nh, last_sub) else e {
                 SyncDxMessages(a, st)

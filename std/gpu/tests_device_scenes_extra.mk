@@ -230,6 +230,7 @@ RenderSceneDepthSample(
         copy_dst: false,
         sampled: true,
         render_target: true,
+        storage: false,
         sealed: 0,
     )
     dtex := try dev.NewTexture(dd)

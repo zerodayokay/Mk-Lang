@@ -324,7 +324,7 @@ func TestEveryDeclaredIntrinsicLowered(t *testing.T) {
 		t.Skipf("std/simd/vec.mk: %v", err)
 	}
 	defer f.Close()
-	decl := regexp.MustCompile(`^(?:export )?([A-Z][A-Za-z0-9]*)(?:\[[^\]]*\])?(?:\.([A-Z][A-Za-z0-9]*))?(?:\[[^\]]*\])?\(`)
+	decl := regexp.MustCompile(`^(?:export )?(?:nosuspend )?(?:noalloc )?([A-Z][A-Za-z0-9]*)(?:\[[^\]]*\])?(?:\.([A-Z][A-Za-z0-9]*))?(?:\[[^\]]*\])?\(`)
 	declared := map[string]bool{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {

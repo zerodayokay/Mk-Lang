@@ -217,6 +217,9 @@ func (fc *frontCache) walkCtxOf(d *modNode) (source.Hash, bool) {
 					e.h = ws.hash.Const(dc.Value)
 				}
 			case *types.GlobalDecl:
+				if dc.GPU {
+					e.key += "\x00gpu"
+				}
 				if dc.HasValue {
 					e.h = ws.hash.Const(dc.Value)
 				}
@@ -440,7 +443,11 @@ func (fc *frontCache) walkDeps(w *world, d *modNode, ids []types.ItemID, own boo
 	roots := map[types.ItemID]bool{}
 	if own && d.mod != nil {
 		for _, id := range d.mod.Items {
-			if isLimitRoot(w.items.Get(id)) {
+			it := w.items.Get(id)
+			if isLimitRoot(it) {
+				if fd, ok := it.Decl.(*types.FuncDecl); ok && fd.Sig.IsGPU() {
+					continue
+				}
 				roots[id] = true
 			}
 		}

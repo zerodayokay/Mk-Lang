@@ -177,6 +177,12 @@ func (c *Checker) byteViewArg(env *Env, t types.TypeID, rec recorder, seen map[t
 		}
 		return true, ""
 	case types.KNamed:
+		if elem, enabled, known, ok := c.gpuWhen(n); ok && known {
+			if !enabled {
+				return true, ""
+			}
+			return c.byteViewArg(env, elem, rec, seen)
+		}
 		sd, ok := c.cfg.Items.Get(ty.Item).Decl.(*types.StructDecl)
 		if !ok {
 			return false, "enums cannot be viewed as bytes"

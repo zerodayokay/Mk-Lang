@@ -157,7 +157,12 @@ func EachChild(n Node, f func(Node)) {
 	case *ExternDecl:
 		f(n.Sig)
 		opt(f, n.Body)
+	case *ShaderSpec:
+		for _, dim := range n.Workgroup {
+			optNode(f, dim)
+		}
 	case *FuncDecl:
+		opt(f, n.Shader)
 		f(n.Sig)
 		opt(f, n.Body)
 	case *Signature:

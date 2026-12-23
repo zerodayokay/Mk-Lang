@@ -13,7 +13,7 @@ Read the searchable documentation website at **[zerodayokay.github.io/Mk-Lang](h
 ## Look things up
 
 - [Reference](reference.md): the language and the standard library, section by section, ending with the prelude and every library signature.
-- [Standard library](std/README.md): allocators, I/O, errors, naming, stability levels, and what each module is for.
+- [Standard library](std/README.md): allocators, I/O, errors, naming, stability levels, and what each module is for (including [native GPU programming in `std.gpu`](std/gpu.md)).
 - [Errors](errors.md): every error code, what triggers it and how to fix it. `mk explain E0503` prints one.
 - [Grammar](grammar.md): the grammar in EBNF-style notation, for tool writers.
 
@@ -35,7 +35,8 @@ See the [Kits overview](kits.md) for how first-party kits are organized, install
 - [archive](../kits/archive/README.md) streams tar and ZIP files and limits extraction.
 - [config](../kits/config/README.md) combines typed defaults with TOML, environment variables and command-line arguments.
 - [ecmaregex](../kits/ecmaregex/README.md): ECMA-262 regular expressions over `std.text.wtf8` (`Wtf8`) and `[]u16` code units.
-- [geometry](../kits/geometry/README.md) traces rays in double precision and packs row-major transforms for shaders.
+- [font](../kits/font/README.md) reads TrueType fonts, sets lines of text and draws glyphs into an atlas.
+- [geometry](../kits/geometry/README.md) traces rays and places objects in double precision, and packs row-major transforms for shaders.
 - [httpkit](../kits/httpkit/README.md) handles multipart forms, content negotiation, conditional requests, cookies and resumable transfers.
 - [image](../kits/image/README.md): borrowed GIF and WebP frames, bounded JPEG decoding and PNG delegation through `std.image`.
 - [intl](../kits/intl/README.md): pure-Mk ECMA-402 internationalization (locales, collation, plurals, numbers, dates, calendars, relative time, lists, display names, segmentation).
@@ -45,6 +46,7 @@ See the [Kits overview](kits.md) for how first-party kits are organized, install
 - [sandbox](../kits/sandbox/README.md) reports platform capabilities and previews policies for Linux, Windows and macOS.
 - [sql](../kits/sql/README.md) generates row decoders and checks migrations and fixtures.
 - [sqlite](../kits/sqlite/README.md): embedded multi-thread WAL SQLite (`SQLITE_THREADSAFE=2`) with Mk's `Io`-routed VFS and `std.sim` crash-recovery parity.
+- [sqlitenative](../kits/sqlitenative/README.md) adds SQLite's own file layer to the sqlite kit, for a database that several processes open.
 - [telemetry](../kits/telemetry/README.md) records bounded service metrics and exports snapshots with optional trace exemplars.
 
 ## Background

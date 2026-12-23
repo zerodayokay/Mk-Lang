@@ -40,7 +40,7 @@ export CastSat[T: Integer](x: f64): T
 export CastSatF32[T: Integer](x: f32): T
 /// The full 128-bit product of a and b, as its high and low halves. O(1);
 /// allocates nothing.
-export MulWide(a: u64, b: u64): (hi: u64, lo: u64)
+export nosuspend noalloc MulWide(a: u64, b: u64): (hi: u64, lo: u64)
 /// The 128-bit value hi * 2^64 + lo divided by d: quotient q and remainder r.
 /// Panics with a division by zero when d is 0, and otherwise with an overflow
 /// when hi >= d, so the quotient always fits a u64. O(1); allocates nothing.

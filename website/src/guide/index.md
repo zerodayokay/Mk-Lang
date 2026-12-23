@@ -4,7 +4,7 @@ description: Run a short Mk program and its test, then choose a path through own
 
 # What is Mk?
 
-Mk is a compiled language for memory-safe systems programming without a garbage collector. You decide where data lives and when to release it. The compiler checks that callers respect those decisions, including when work runs in several tasks.
+Mk is a compiled language for memory-safe systems programming on both CPUs and GPUs without a garbage collector. You decide where data lives and when to release it. The compiler checks that callers respect those decisions, across concurrent tasks and native GPU shaders.
 
 ## Choose a starting point
 
@@ -14,6 +14,7 @@ Mk is a compiled language for memory-safe systems programming without a garbage 
 | Build a command-line tool | [Count and rank words in a file](./first-program) |
 | Understand a borrowed value | [Follow a loan from an arena to its last use](./memory) |
 | Reproduce an intermittent test failure | [Explore and replay task schedules](./replay) |
+| Write native GPU shaders | [Compute, graphics and ray queries in Mk](./gpu) |
 | Work with a coding agent | [Read diagnostics, repair code and check effects](./agent-workflow) |
 | Translate a familiar idiom | [Compare syntax](/reference/language/habits-from-other-languages) or [look up common mistakes](./agents) |
 
@@ -78,7 +79,7 @@ Generated code checks array bounds, division by zero and integer overflow even i
 
 ## Continue through the guide
 
-Start with [syntax](./syntax), [variables](./variables) and [types](./types). Then try [strings](./strings), [collections](./collections) and [control flow](./control-flow). The later chapters cover [functions](./functions), [data types](./structs-and-enums), [interfaces](./methods-and-interfaces), [generics](./generics), [packages](./modules), [testing](./testing), [code generation](./compile-time) and [C interop](./unsafe-and-c).
+Start with [syntax](./syntax), [variables](./variables) and [types](./types). Then try [strings](./strings), [collections](./collections) and [control flow](./control-flow). The later chapters cover [functions](./functions), [data types](./structs-and-enums), [interfaces](./methods-and-interfaces), [generics](./generics), [GPU programming](./gpu), [packages](./modules), [testing](./testing), [code generation](./compile-time) and [C interop](./unsafe-and-c).
 
 For a specific question, use the [language reference](/reference/), [memory model](/reference/memory) or [standard library](/reference/std/). Examples marked **Does not compile** show the error codes to expect.
 

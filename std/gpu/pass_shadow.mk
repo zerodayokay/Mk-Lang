@@ -59,6 +59,7 @@ struct PassShadow {
     tex_uses: HeapList[PassTexUse]
     buf_uses: HeapList[PassBufUse]
     pipeline_slot: u32
+    pipeline_uses_nw: bool
     layout_slot: u32
     layout_group_count: int
     layout_group_fps: [4]u64
@@ -119,6 +120,7 @@ PassShadow.Reset(mut self, w: int, h: int) {
     self.tex_uses.Clear()
     self.buf_uses.Clear()
     self.pipeline_slot = 0
+    self.pipeline_uses_nw = false
     self.layout_slot = 0
     self.layout_group_count = 0
     self.layout_group_fps = [0; 4]
@@ -198,15 +200,30 @@ PassTexUseOverlaps(a: &PassAttachRec, b: &BoundTexRec): bool {
 PassShadow.RecordTexUse(mut self, a: &Alloc, u: PassTexUse): Invalid!void {
     for i in 0..self.tex_uses.Len() {
         ex := mut self.tex_uses[i]
-        if ex.tex_slot == u.tex_slot && ex.first_mip == u.first_mip && ex.mip_count == u.mip_count && ex.first_layer == u.first_layer && ex.layer_count == u.layer_count && ex.plane_mask == u.plane_mask {
-            match MergeTexReadStates(ex.state, u.state) {
-                some(m) {
+        if ex.tex_slot != u.tex_slot || (ex.plane_mask & u.plane_mask) == 0 {
+            continue
+        }
+        if !RangesOverlap(ex.first_mip, ex.mip_count, u.first_mip, u.mip_count) || !RangesOverlap(
+            ex.first_layer,
+            ex.layer_count,
+            u.first_layer,
+            u.layer_count,
+        ) {
+            continue
+        }
+        exact := ex.first_mip == u.first_mip && ex.mip_count == u.mip_count && ex.first_layer == u.first_layer && ex.layer_count == u.layer_count && ex.plane_mask == u.plane_mask
+        match MergeTexReadStates(ex.state, u.state) {
+            some(m) {
+                if exact {
                     ex.state = m
                     return
                 }
-                none {
+                if ex.state != u.state {
                     fail Invalid(misuse: Misuse.AttachmentAlsoBound, at: -1)
                 }
+            }
+            none {
+                fail Invalid(misuse: Misuse.AttachmentAlsoBound, at: -1)
             }
         }
     }

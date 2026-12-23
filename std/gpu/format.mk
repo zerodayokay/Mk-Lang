@@ -65,6 +65,7 @@ export struct FormatCaps {
     export multisample: bool
     export resolve: bool
     export depth_stencil: bool
+    export storage: bool
     sealed: u8
 }
 
@@ -148,6 +149,7 @@ Caps(s: bool, f: bool, rt: bool, bl: bool, ms: bool, res: bool, ds: bool): Forma
         multisample: ms,
         resolve: res,
         depth_stencil: ds,
+        storage: false,
         sealed: 0,
     )
 }

@@ -9,7 +9,7 @@
 import sandbox
 
 Backends(sys: &System, cfg: &Config): WriteError!int {
-    names := ["job", "token", "mitigation", "landlock", "seccomp", "seatbelt"]
+    names := ["job", "token", "mitigation", "landlock", "seccomp", "seatbelt", "appcontainer"]
     features := [
         sandbox.Facility.Job,
         sandbox.Facility.Token,
@@ -17,6 +17,7 @@ Backends(sys: &System, cfg: &Config): WriteError!int {
         sandbox.Facility.Landlock,
         sandbox.Facility.Seccomp,
         sandbox.Facility.Seatbelt,
+        sandbox.Facility.AppContainer,
     ]
     if cfg.args.Len() > 1 {
         try sys.PrintErr("usage: procman backends [NAME]\n")

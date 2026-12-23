@@ -16,7 +16,7 @@ const links = [
 ]
 const recipes = [
   ['Borrow safely', 'Follow a reference back to its owner. Learn when to move, share or copy a value.', 'Memory and ownership', '/guide/memory'],
-  ['Inspect generated code', 'Generate a parser from a struct, then ask the compiler where each function came from.', 'Compile-time code', '/guide/compile-time'],
+  ['Program the GPU natively', 'Write compute, vertex and fragment shaders in Mk, compiled straight to SPIR-V 1.6 and DXIL.', 'GPU programming', '/guide/gpu'],
   ['Check an edit', 'Query effects as JSON, require a function to stay allocation-free and inspect a proposed fix.', 'Agent workflow', '/guide/agent-workflow'],
 ]
 </script>
@@ -27,7 +27,7 @@ const recipes = [
       <div class="copy">
         <div class="eyebrow"><i/> The Mk programming language</div>
         <h1>Systems code<br>agents can verify<span>.</span></h1>
-        <p>Mk compiles to native code with checked borrowing and no garbage collector. You and your AI agent can query the compiler and replay a failing test on the same schedule.</p>
+        <p>Mk compiles to native CPU machine code and GPU shaders (SPIR-V and DXIL) with checked borrowing and no garbage collector. You and your AI agent can query the compiler and replay a failing test on the same schedule.</p>
         <div class="actions">
           <a class="start" :href="withBase('/guide/installation')">Get started <span aria-hidden="true">→</span></a>
           <a class="jump" :href="withBase('/guide/quick-start')">Quick start <span aria-hidden="true">↗</span></a>
@@ -59,6 +59,15 @@ const recipes = [
           </div>
         </div>
       </div>
+    </section>
+    <section class="rail split genesis">
+      <div>
+        <div class="eyebrow"><i/> Native GPU programming</div>
+        <h2>Grow a planet.</h2>
+        <p>Watch molten rock cool into oceans. Genesis uses the same Mk function to shade a live window and render frames for a film.</p>
+        <a :href="withBase('/guide/gpu#genesis')">Run Genesis <span aria-hidden="true">→</span></a>
+      </div>
+      <img :src="withBase('/genesis.webp')" width="1600" height="900" loading="lazy" alt="A ring of debris around the blue planet rendered by Genesis">
     </section>
     <section class="rail paths">
       <div class="eyebrow"><i/> Documentation</div>
@@ -124,6 +133,10 @@ code { display:block; overflow-wrap:anywhere }
 code b, code:nth-child(2) { color: #ff926d }
 code:nth-child(2) { margin-top: 15px }
 code.pass { color: #acf9be }
+.genesis { padding-top: 88px }
+.genesis img { width: 100%; height: auto; border-radius: 12px }
+.genesis p { color: var(--vp-c-text-2) }
+.genesis a { color: var(--vp-c-brand-1) }
 .paths { padding-block: 100px }
 .paths h2 { margin-bottom: 48px }
 .paths a { display: grid; grid-template-columns: 7% 34% auto 32px; align-items: center; padding-block: 26px; border-top: 1px solid var(--vp-c-divider) }

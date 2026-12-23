@@ -329,13 +329,20 @@ ReleaseCachedStmt(db: *Db, io: Io, stmt: *sqlite3.Sqlite3Stmt, hit: int) {
 }
 
 // Db.ExecCached executes a single parameterless SQL statement (such as BEGIN
-// IMMEDIATE, COMMIT, or ROLLBACK) using the connection's statement cache.
-Db.ExecCached(&self, io: Io, sql: str): Error!void {
+// IMMEDIATE, COMMIT, or ROLLBACK) using the connection's statement cache, and
+// returns the serial number of the connection's last transaction (tx.mk). With a
+// serial number in tx it fails with Sqlite(1) unless that transaction is open.
+// Interrupt and the limits do not reach it.
+Db.ExecCached(&self, io: Io, sql: str, tx: u64): Error!u64 {
     if sql.Len() > MaxSqlBytes {
         fail Sqlite(code: CodeTooBig)
     }
     hash := CacheHash(sql, false)
     g := try self.Lock(io)
+    if tx != AnyTx && TxStateOf(raw.Of(self), tx) != TxOpenBits {
+        g.Unlock()
+        fail Sqlite(code: CodeError)
+    }
     var hit := CacheTake(raw.Of(self), sql, hash, false)
     var stmt := raw.Null[sqlite3.Sqlite3Stmt]()
     if hit >= 0 {
@@ -371,18 +378,25 @@ Db.ExecCached(&self, io: Io, sql: str): Error!void {
             hit = CachePut(raw.Of(self), io, sql, hash, false, stmt)
         }
     }
-    sargs := StepJobArgs(io, h_addr: raw.Addr(self.h), s_addr: raw.Addr(stmt), rc: 0)
-    WatchArm(raw.Of(self), io)
+    sargs := StepJobArgs(
+        io,
+        db_addr: raw.Addr(raw.Of(self)),
+        s_addr: raw.Addr(stmt),
+        rc: 0,
+    )
     sres := runtime.Blocking(io, sargs, StepJob) else e {
-        WatchDisarm(raw.Of(self))
         ReleaseCachedStmt(raw.Of(self), io, stmt, hit)
         g.Unlock()
         fail e
     }
-    WatchDisarm(raw.Of(self))
     ReleaseCachedStmt(raw.Of(self), io, stmt, hit)
+    var serial := AnyTx
+    unsafe "the connection lock is still held" {
+        serial = (*raw.Of(self)).tx_count
+    }
     g.Unlock()
     if sres.rc != sqlite3.SqliteDone && sres.rc != sqlite3.SqliteRow {
         fail Fail(sres.rc)
     }
+    return serial
 }

@@ -62,7 +62,7 @@ The first two digits group the codes by topic:
 | `E03` | Types | `E10` | Tasks |
 | `E04` | Moves and assignment | `E11` | Unsafe code and the machine |
 | `E05` | Borrows | `E12` | Habits from other languages |
-| `E06` | Result flows | | |
+| `E06` | Result flows | `E13` | GPU shaders and kernels |
 
 For the borrow and flow codes, [the memory model](memory.md) explains the rules behind them.
 
@@ -190,6 +190,12 @@ For the borrow and flow codes, [the memory model](memory.md) explains the rules 
 | E1221 | foreign-name | A name, member or type form from another language (`Vec`, `.unwrap()`, `dyn I`). The report gives the Mk name from the synonym table | Proven if the arguments line up, else alternatives |
 | E1222 | as-cast | `x as T` | Compiles: `T(x)` or `Cast` |
 | E1223 | assert-statement | `assert c` as a statement, as in C, Python or Zig | Proven: `Assert(c)` |
+| E1301 | gpu-unsupported | A construct, type or call that GPU code cannot run: calling a non-`gpu` function from a `shader` or `gpu` function, calling or taking a `fn` value of a `shader` entry point directly instead of via `gpu.ShaderOf`, error unions (`E!T`, `try`, `fail`), `Panic`, `Assert`, heap allocation, `unsafe`, `asm`, `extern`, `fn` values, 64-bit scalars (`f64`, `i64`, `u64`, `int`, `uint`), references in locals, structs or returns, `defer`, `onerr`, `scope`, `.go` or `become` | Alternatives |
+| E1302 | gpu-layout | A type crossing a GPU memory boundary (`Uniform`, `DynamicUniform`, `Storage`, `StorageMut`, `Immediate`, `Vertex`, `VertexOut`, `BytesOf`, `SliceBytes`, `VertexLayoutOf`) whose alignment, padding, stride, matrix representation, workgroup byte size or storage texture format breaks the CPU/SPIR-V/HLSL layout rules | Alternatives |
+| E1303 | gpu-binding | An invalid `shader` signature, resource binding or workgroup size: a duplicate `(group, binding)` slot, an out-of-range group (`0..3`) or binding (`0..15`), more than one `Immediate` parameter, a writable `StorageMut` or `StorageTex*Mut` in a vertex or fragment shader, a mismatched stage parameter or return type, or a `compute(X, Y, Z)` dimension outside `1..1024` or with `X * Y * Z > 1024` | Alternatives |
+| E1304 | gpu-recursion | Direct or mutual recursion in a `shader` or `gpu` function call graph | Alternatives |
+| E1305 | gpu-barrier-divergence | A `WorkgroupBarrier` or `StorageBarrier` reached under non-uniform control flow or after a conditional early `return` | Alternatives |
+| E1306 | gpu-compile | A shader compilation limit or GPU backend failure: exceeding SPIR-V module caps, an unsupported shader capability, or missing/failed `dxc.exe` when `--require-dxil` is set | Alternatives |
 
 A number missing from the table is not in use, and is never reused.
 

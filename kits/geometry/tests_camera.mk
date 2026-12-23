@@ -1,5 +1,6 @@
 // Why: tracing a ray and projecting a point must agree on the same pixel.
-// What: handedness, image axes, thin-lens focus and precision boundaries.
+// What: handedness, image axes, thin-lens focus, projection back to pixels and
+// precision boundaries.
 // How: intersect a ray with a known focus plane and independently invert
 // the GPU transform at several pixel centers.
 
@@ -79,6 +80,54 @@ test "Geometry tracing and raster projection agree at pixel centers" {
             )).Must()
             d := V3(f64(q.x), f64(q.y), f64(q.z)).Sub(eye).Unit()
             Assert(d.Sub(ray.dir).Len() < 2e-6)
+            pixel := c.Project(p).Must()
+            Assert(math.Abs(pixel.x - x) < 1e-12 && math.Abs(pixel.y - y) < 1e-12)
         }
     }
+}
+
+test "Geometry projection finds the pixel of a point by hand" {
+    // Half the height is one unit at distance one, and a pixel is one unit at
+    // distance two.
+    eye := V3(0.0, 0.0, 2.0)
+    camera := Camera.New(eye, Splat(0.0), V3(0.0, 1.0, 0.0), 90.0, 8, 4, 5.0).Must()
+    for (p, x, y) in [
+        (p: V3(0.0, 0.0, 0.0), x: 4.0, y: 2.0),
+        (p: V3(1.0, 0.0, 0.0), x: 5.0, y: 2.0),
+        (p: V3(0.0, 1.0, 0.0), x: 4.0, y: 1.0),
+        (p: V3(-4.0, 2.0, 0.0), x: 0.0, y: 0.0),
+        (p: V3(6.0, -8.0, -2.0), x: 7.0, y: 6.0),
+        (p: V3(-20.0, 0.0, 1.0), x: -36.0, y: 2.0),
+    ] {
+        pixel := camera.Project(p).Must()
+        Assert(math.Abs(pixel.x - x) < 1e-13 && math.Abs(pixel.y - y) < 1e-13)
+    }
+    behind := [eye, V3(5.0, 1.0, 2.0), V3(0.0, 0.0, 3.0), Splat(math.Nan), V3(0.0, 0.0, -math.Inf)]
+    for p in behind {
+        Assert(camera.Project(p).IsNone())
+    }
+}
+
+test "Geometry projection depends on direction at any distance" {
+    up := V3(0.0, 1.0, 0.0)
+    for focus in [1e-100, 1.0, 1e100] {
+        camera := Camera.New(Splat(0.0), V3(1.0, -2.0, -3.0), up, 35.0, 640, 480, focus).Must()
+        for (x, y) in [
+            (x: 0.0, y: 0.0),
+            (x: 17.25, y: 400.5),
+            (x: 639.5, y: 0.5),
+            (x: -100.0, y: 900.0),
+        ] {
+            dir := camera.RayAt(x, y, 0.0, 0.0).dir
+            for distance in [1e-300, 1e-20, 1.0, 1e20, 1.6e308] {
+                pixel := camera.Project(dir.Scale(distance)).Must()
+                Assert(math.Abs(pixel.x - x) < 1e-11 && math.Abs(pixel.y - y) < 1e-11)
+            }
+        }
+    }
+    // The separation of the eye and the point exceeds f64.
+    k := 1.6e308
+    far := Camera.New(V3(0.0, 0.0, k), V3(0.0, 0.0, 0.5 * k), up, 90.0, 2, 2, 1.0).Must()
+    pixel := far.Project(V3(k, 0.0, -k)).Must()
+    Assert(math.Abs(pixel.x - 1.5) < 1e-15 && math.Abs(pixel.y - 1.0) < 1e-15)
 }

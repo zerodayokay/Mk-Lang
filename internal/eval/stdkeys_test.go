@@ -120,6 +120,11 @@ var runtimeRefusals = map[string]string{
 	"std.rt.UsesTasks":        "extern",
 	"std.dl.Present":          "extern",
 	"std.sys.LazyPresent":     "extern",
+	"std.gpu.ShaderOf":        "extern",
+	"std.gpu.BytesOf":         "extern",
+	"std.gpu.SliceBytes":      "extern",
+	"std.gpu.SliceBytesMut":   "extern",
+	"std.gpu.VertexLayoutOf":  "extern",
 }
 
 // TestRuntimeIntrinsicsRefused: the runtime-only intrinsics
@@ -162,6 +167,7 @@ func TestRuntimeIntrinsicsRefused(t *testing.T) {
 		"../../std/task/context.mk":         "std.task.",
 		"../../std/sys/windows/lazy.mk":     "std.sys.",
 		"../../std/dl/dl.mk":                "std.dl.",
+		"../../std/gpu/shader_types.mk":     "std.gpu.",
 	}
 	seen := map[string]bool{}
 	for file, mod := range files {

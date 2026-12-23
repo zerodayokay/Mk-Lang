@@ -1,0 +1,1 @@
+{"phase":"types","diagnostics":[{"code":"E1301","name":"gpu-unsupported","phase":"types","root":1,"at":{"file":"E1301.mk","line":7,"col":12,"end_line":7,"end_col":23},"message":"GPU code cannot call non-`gpu` function `HostOnly` (mark the helper `gpu` or use a `std.gpu` intrinsic)","facts":{},"fixes":[],"alternatives":[],"explain":"mk explain E1301"}],"omitted":0}

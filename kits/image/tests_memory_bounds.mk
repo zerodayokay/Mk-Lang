@@ -173,7 +173,13 @@ MbPng(a: &Arena, w: int, h: int): image.Error![]u8 from a {
 }
 
 MbLimits(max_bytes: int): Limits {
-    return Limits(max_width: 16384, max_height: 16384, max_bytes, max_frames: 4096)
+    return Limits(
+        max_width: 16384,
+        max_height: 16384,
+        max_bytes,
+        max_frames: 4096,
+        max_block_visits: 0,
+    )
 }
 
 test "GIF animation frames together stay within max_bytes" (sys: &System) {

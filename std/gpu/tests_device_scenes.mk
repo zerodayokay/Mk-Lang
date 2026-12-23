@@ -106,6 +106,63 @@ ActiveAdapterKind(a: &Arena, io: Io): ?str {
     return none
 }
 
+// OpenStrict opens adapter id on its backend with features, and with the debug
+// or validation layer when it is installed.
+OpenStrict(
+    sys: &System,
+    heap: &Heap,
+    id: AdapterId,
+    features: Features,
+): Error!Device from heap {
+    var o := DefaultDeviceOptions
+    o.backend = id.backend
+    o.adapter = some(id)
+    o.features = features
+    o.debug = DebugMode.Strict
+    return Open(heap, sys.io, o) else e {
+        match e {
+            Missing(feature) {
+                if feature != Feature.DebugLayer {
+                    fail e
+                }
+            }
+            _ { fail e }
+        }
+        _ = sys.Print("note: no validation layer, this runs unchecked\n") else {}
+        o.debug = DebugMode.Off
+        return try Open(heap, sys.io, o)
+    }
+}
+
+// AdaptersWith lists the adapters that a test of an optional feature runs on:
+// every adapter matching the selected kind that advertises the feature. The
+// test skips when it is empty.
+AdaptersWith(sys: &System, has: fn(&Features): bool): List[AdapterInfo] from sys.arena {
+    var out := List[AdapterInfo].New(sys.arena)
+    kind := ActiveAdapterKind(sys.arena, sys.io) else { "" }
+    if kind.Eq(&"vulkan") {
+        all := Adapters(sys.arena, sys.io, Backend.Vulkan) else { List[AdapterInfo].New(sys.arena) }
+        for i in 0..all.Len() {
+            if has(&all[i].features) {
+                out.Push(all[i]) else {}
+            }
+        }
+    } else if kind.Eq(&"d3d12") || kind.Eq(&"warp") {
+        want_sw := kind.Eq(&"warp")
+        all := Adapters(sys.arena, sys.io, Backend.D3d12) else { List[AdapterInfo].New(sys.arena) }
+        for i in 0..all.Len() {
+            is_sw := all[i].kind == AdapterKind.Software
+            if is_sw == want_sw && has(&all[i].features) {
+                out.Push(all[i]) else {}
+            }
+        }
+    }
+    if out.Len() == 0 {
+        _ = sys.Print("skip: no adapter with the feature available\n") else {}
+    }
+    return out
+}
+
 DevWriteU16(dst: mut []u8, idx: int, v: u16) {
     o := idx * 2
     dst[o] = Trunc[u8](v & 0xFF)
@@ -129,6 +186,7 @@ DevNewRtTex(dev: mut Device, w: int, h: int, mips: int, samples: int, lbl: str):
         copy_dst: true,
         sampled: samples == 1,
         render_target: true,
+        storage: false,
         sealed: 0,
     )
     td.label = lbl
@@ -357,6 +415,7 @@ RenderSceneDepthCubes(
         copy_dst: false,
         sampled: true,
         render_target: true,
+        storage: false,
         sealed: 0,
     )
     dtex := try dev.NewTexture(dd)

@@ -129,6 +129,23 @@ func itemDecl(text string, ct []token, a, b int) (decl, bool) {
 		case "linear", "mut", "plain", "view", "naked", "unsafe", "open":
 			j++
 			continue
+		case "gpu":
+			if j+1 <= b && isIdent(ct, j+1) {
+				j++
+				continue
+			}
+		case "shader":
+			if j+1 <= b {
+				next := word(text, ct, j+1)
+				if next == "vertex" || next == "fragment" {
+					j += 2
+					continue
+				}
+				if next == "compute" && j+2 <= b && word(text, ct, j+2) == "(" {
+					j = matching(text, ct, j+2) + 1
+					continue
+				}
+			}
 		case "packed", "align":
 			j++
 			if word(text, ct, j) == "(" {

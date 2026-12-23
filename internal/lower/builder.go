@@ -119,10 +119,13 @@ type builder struct {
 	nodeBase ast.NodeID
 	spans    map[source.Span]mir.SpanID
 	scopes   []scope
-	temps    []tempFrame
-	loops    []loopCtx
-	defers   []deferRec
-	borrowed []bool
+	// openGroups counts the shared cleanup groups whose dispatcher has no
+	// terminator yet: none is left at the end of a body.
+	openGroups int
+	temps      []tempFrame
+	loops      []loopCtx
+	defers     []deferRec
+	borrowed   []bool
 	// callDest, when set, is the destination of the next emitCall (the
 	// LocalScope local of a scope statement).
 	callDest mir.LocalID

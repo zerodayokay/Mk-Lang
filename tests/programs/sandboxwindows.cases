@@ -1,0 +1,7 @@
+# kits/sandbox on a live Windows kernel: each attempt to leave an AppContainer
+# or to pass a bound, beside the same attempt by the same program outside.
+# The program registers one AppContainer profile for the user and removes it.
+case ok
+target x86_64-windows
+stdout sandboxwindows.out
+timeout 90

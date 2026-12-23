@@ -349,6 +349,10 @@ func (u *unit) asmSym(op *ast.AsmOperand) {
 				return
 			}
 		case *types.GlobalDecl:
+			if d.GPU {
+				u.err(diag.E1301, op.Sym.Span(), "`"+u.c.cfg.Interner.Str(it.Name)+"` is a `gpu var` and cannot be used as an `asm` symbol")
+				return
+			}
 			*u.b.use(op.Sym.ID()) = Use{Kind: UseGlobal, Item: it.ID}
 			u.x.rec.signature(it.Key)
 			return

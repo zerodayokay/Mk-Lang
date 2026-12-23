@@ -11,10 +11,10 @@ const MacArm = Platform(os: Os.Macos, arch: Arch.Arm64)
 
 test "Sandbox capability matrix distinguishes compilation from OS calls" {
     features := [Facility.Seccomp, Facility.Landlock, Facility.Job, Facility.Token,
-        Facility.Mitigation, Facility.Seatbelt]
+        Facility.Mitigation, Facility.Seatbelt, Facility.AppContainer]
     systems := [Os.Linux, Os.Windows, Os.Macos, Os.Freestanding, Os.Nutshell]
     cpus := [Arch.X64, Arch.Arm64, Arch.Riscv64]
-    masks := [3, 3, 0, 28, 0, 0, 32, 32, 0, 0, 0, 0, 0, 0, 0]
+    masks := [3, 3, 0, 92, 0, 0, 32, 32, 0, 0, 0, 0, 0, 0, 0]
     Assert(Current.arch == Target.arch && Current.os == Target.os)
     for i, os in systems {
         for j, arch in cpus {

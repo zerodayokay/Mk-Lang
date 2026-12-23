@@ -62,6 +62,7 @@ import (
 	"strings"
 	"time"
 
+	"mk/internal/childproc"
 	"mk/tools/machinelock"
 )
 
@@ -73,6 +74,7 @@ func main() {
 	if tool := shimTool(os.Args[0]); tool != "" {
 		os.Exit(runShim(tool, os.Args[0], os.Args[1:])) // shim.go
 	}
+	_ = childproc.Own() // no server outlives a stopped run
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 

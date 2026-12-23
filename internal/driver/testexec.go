@@ -30,6 +30,7 @@ import (
 	"sync"
 	"time"
 
+	"mk/internal/childproc"
 	"mk/internal/diag"
 	"mk/internal/source"
 	"mk/internal/toolchain"
@@ -494,7 +495,7 @@ func (s *Session) test(opt TestOptions, placement WorkspacePlacement) (Result, *
 
 // runChild runs test index i of the runner and fills tc. A child still
 // running after timeout (when nonzero) is killed with its process tree
-// (killTree) and reported timeout.
+// (childproc.Group) and reported timeout.
 func runChild(tc *TestCase, argv, env []string, i int, dir string, timeout time.Duration, beforeKill ...func()) {
 	cmd := exec.Command(argv[0], append(argv[1:], strconv.Itoa(i))...)
 	cmd.Dir = dir
@@ -502,9 +503,9 @@ func runChild(tc *TestCase, argv, env []string, i int, dir string, timeout time.
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out // one writer: one goroutine writes
 	cmd.WaitDelay = 5 * time.Second     // a grandchild holding the pipe cannot hang Wait
-	prepareChild(cmd)
 	start := time.Now()
-	if err := cmd.Start(); err != nil {
+	group, err := childproc.StartGroup(cmd)
+	if err != nil {
 		tc.Result, tc.Status, tc.Output = "fail", -1, err.Error()
 		return
 	}
@@ -512,7 +513,7 @@ func runChild(tc *TestCase, argv, env []string, i int, dir string, timeout time.
 	var waitErr error
 	go func() {
 		defer func() { done <- waitErr }()
-		if ie := source.Guard("wait for a test child", source.Span{}, func() { waitErr = cmd.Wait() }); ie != nil {
+		if ie := source.Guard("wait for a test child", source.Span{}, func() { waitErr = group.Wait() }); ie != nil {
 			waitErr = errors.New(ie.What)
 		}
 	}()
@@ -522,7 +523,6 @@ func runChild(tc *TestCase, argv, env []string, i int, dir string, timeout time.
 		defer t.Stop()
 		timer = t.C
 	}
-	var err error
 	timedOut := false
 	select {
 	case err = <-done:
@@ -531,7 +531,7 @@ func runChild(tc *TestCase, argv, env []string, i int, dir string, timeout time.
 		for _, f := range beforeKill { // cover.go: the child's counts first
 			f()
 		}
-		killTree(cmd)
+		group.Kill()
 		err = <-done
 	}
 	tc.Duration = time.Since(start)

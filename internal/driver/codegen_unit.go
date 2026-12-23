@@ -135,7 +135,7 @@ func (w *world) emitsUnread(id types.ItemID) bool {
 	case *types.ConstDecl:
 		return d.Section != ""
 	case *types.GlobalDecl:
-		return d.Section != "" || w.definesVar(id)
+		return !d.GPU && (d.Section != "" || w.definesVar(id))
 	}
 	return false
 }
@@ -274,7 +274,8 @@ func (w *world) globalsOf(in *mono.Instances, packs []mono.Pack, pkg []*modNode)
 				continue
 			}
 			forGlobals(b, func(id types.ItemID) {
-				if _, ok := w.items.Get(id).Decl.(*types.GlobalDecl); !ok {
+				gd, ok := w.items.Get(id).Decl.(*types.GlobalDecl)
+				if !ok || gd.GPU {
 					return
 				}
 				if _, ok := refBy[id]; !ok {

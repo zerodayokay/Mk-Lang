@@ -342,6 +342,9 @@ func (w *factsWalk) named(t types.TypeID, ty *types.Type) (types.Facts, int) {
 	}
 	switch d := it.Decl.(type) {
 	case *types.StructDecl:
+		if _, enabled, known, ok := c.gpuWhen(t); ok && known && !enabled {
+			return types.Facts{Kind: types.Plain, Send: true, Share: true, Freeze: true}, noLow
+		}
 		for _, fd := range d.Fields {
 			field(fd.Type)
 		}

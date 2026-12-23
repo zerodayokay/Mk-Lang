@@ -97,6 +97,9 @@ func (u *unit) staticValue(fe *ast.FieldExpr, h head, want types.TypeID) types.T
 		u.rawNeedsSSE(fe, it.ID)   // E1106
 		u.nakedValue(fe, d)        // naked-value
 		u.unsafeValue(fe, it.ID)
+		if u.gpuCheckShaderValue(fe, it, d) {
+			return types.Poison
+		}
 		if u.constParamFnValue(fe, &d.Sig) {
 			return types.Poison
 		}
@@ -639,6 +642,9 @@ func (u *unit) index(e *ast.IndexExpr, want types.TypeID) types.TypeID {
 		u.err(diag.E0308, e.Span(), "a `str` is sliced, not indexed").Text("operator", "index").Text("type", "str").Alt("s.Byte(i)")
 		return types.Poison
 	}
+	if elem, ok := u.gpuIndex(e, xt, idx); ok {
+		return elem
+	}
 	elem, _, ok := u.elemOf(e.X, xt, e.Span(), "index")
 	u.intIndex(idx)
 	if !ok {
@@ -699,6 +705,9 @@ func (u *unit) genericValue(e *ast.IndexExpr, want types.TypeID) types.TypeID {
 	u.cpuUse(e, s, true) // cpu-value
 	u.nakedValue(e, d)   // naked-value
 	u.unsafeValue(e, it.ID)
+	if u.gpuCheckShaderValue(e, it, d) {
+		return types.Poison
+	}
 	if !ok || u.constParamFnValue(e, s) {
 		return types.Poison
 	}
@@ -772,6 +781,9 @@ func (u *unit) memberGenericValue(e *ast.IndexExpr) (types.TypeID, bool) {
 	u.cpuUse(e, s, true) // cpu-value
 	u.nakedValue(e, d)   // naked-value
 	u.unsafeValue(e, it.ID)
+	if u.gpuCheckShaderValue(e, it, d) {
+		return types.Poison, true
+	}
 	if !ok || u.constParamFnValue(e, s) {
 		return types.Poison, true
 	}

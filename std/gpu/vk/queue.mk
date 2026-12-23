@@ -23,7 +23,7 @@ StampUploadChunks(st: mut VkDeviceState, serial: u64) {
 }
 
 AcquireCmdSlot(a: &Alloc, st: mut VkDeviceState): Error!int {
-    completed := PollCompletedSerial(st)
+    completed := try PollCompletedSerial(st)
     for i in 0..st.cmd_slots.Len() {
         if !st.cmd_slots[i].in_use || completed >= st.cmd_slots[i].serial {
             st.cmd_slots[i].in_use = true
@@ -180,6 +180,7 @@ TransitionTransferLayers(
 }
 
 FlushPendingZeroAndCopies(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer) {
+    TakePending(st, cmd)
     had_work := st.pending_zero_bufs.Len() > 0 || st.pending_zero_texs.Len() > 0 || st.pending_copies.Len() > 0
     if !had_work {
         return
@@ -303,13 +304,16 @@ FlushPendingZeroAndCopies(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer) {
                     tex := st.textures[tidx]
                     img := HandleFrom[vulkan.VkImageT](tex.vk_image)
                     asp := AspectForBarrier(tex.is_depth, tex.has_stencil, op.pmask)
+                    is_3d := tex.depth > 1
+                    t_layer := if is_3d { u32(0) } else { op.layer }
+                    t_layers := if is_3d { u32(1) } else { op.layers }
                     TransitionTransferLayers(
                         st,
                         cmd,
                         &tex,
                         op.mip,
-                        op.layer,
-                        op.layers,
+                        t_layer,
+                        t_layers,
                         op.pmask,
                         vulkan.VkImageLayoutTransferDstOptimal,
                         false,
@@ -321,11 +325,19 @@ FlushPendingZeroAndCopies(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer) {
                         image_subresource: vulkan.VkImageSubresourceLayers(
                             aspect_mask: asp,
                             mip_level: op.mip,
-                            base_array_layer: op.layer,
-                            layer_count: op.layers,
+                            base_array_layer: t_layer,
+                            layer_count: t_layers,
                         ),
-                        image_offset: vulkan.VkOffset3D(x: op.x, y: op.y, z: 0),
-                        image_extent: vulkan.VkExtent3D(width: op.w, height: op.h, depth: 1),
+                        image_offset: vulkan.VkOffset3D(
+                            x: op.x,
+                            y: op.y,
+                            z: if is_3d { Cast[i32](op.layer) } else { 0 },
+                        ),
+                        image_extent: vulkan.VkExtent3D(
+                            width: op.w,
+                            height: op.h,
+                            depth: if is_3d { op.layers } else { 1 },
+                        ),
                     )
                     st.dev_d.vk_cmd_copy_buffer_to_image.Must()(
                         cmd,
@@ -340,8 +352,8 @@ FlushPendingZeroAndCopies(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer) {
                         cmd,
                         &tex,
                         op.mip,
-                        op.layer,
-                        op.layers,
+                        t_layer,
+                        t_layers,
                         op.pmask,
                         vulkan.VkImageLayoutTransferDstOptimal,
                         true,
@@ -402,6 +414,7 @@ RunVkSubmitSys(arg: *u8) {
             ) } else { raw.Slice(raw.Null[u8](), 0) }
             ReplayStreamChunks(mut *st, cmd, cptrs, cwords, bars, lbls)
         }
+        GivePending(mut *st, cmd)
 
         er := (*st).dev_d.vk_end_command_buffer.Must()(cmd)
         if er != vulkan.VkSuccess {
@@ -469,11 +482,6 @@ export Device.SubmitStream(
 ): Error!void {
     a := self.heap.Alloc()
     st := self.state.Mut()
-    if st.fault_next_submit.Swap(0) != 0 {
-        st.lost = true
-        st.loss_reason = LossRemoved
-        fail DeviceLost(reason: LossRemoved)
-    }
     if st.lost {
         fail DeviceLost(reason: st.loss_reason)
     }
@@ -607,13 +615,16 @@ SubmitReadbackTexture(
         tex := st.textures[Cast[int](tex_id)]
         img := HandleFrom[vulkan.VkImageT](tex.vk_image)
         asp := AspectForBarrier(tex.is_depth, tex.has_stencil, pmask)
+        is_3d := tex.depth > 1
+        t_layer := if is_3d { u32(0) } else { Cast[u32](layer) }
+        t_layers := if is_3d { u32(1) } else { Cast[u32](layers) }
         TransitionTransferLayers(
             st,
             cmd,
             &tex,
             Cast[u32](mip),
-            Cast[u32](layer),
-            Cast[u32](layers),
+            t_layer,
+            t_layers,
             pmask,
             vulkan.VkImageLayoutTransferSrcOptimal,
             false,
@@ -625,11 +636,19 @@ SubmitReadbackTexture(
             image_subresource: vulkan.VkImageSubresourceLayers(
                 aspect_mask: asp,
                 mip_level: Cast[u32](mip),
-                base_array_layer: Cast[u32](layer),
-                layer_count: Cast[u32](layers),
+                base_array_layer: t_layer,
+                layer_count: t_layers,
             ),
-            image_offset: vulkan.VkOffset3D(x: Cast[i32](x), y: Cast[i32](y), z: 0),
-            image_extent: vulkan.VkExtent3D(width: Cast[u32](w), height: Cast[u32](h), depth: 1),
+            image_offset: vulkan.VkOffset3D(
+                x: Cast[i32](x),
+                y: Cast[i32](y),
+                z: if is_3d { Cast[i32](layer) } else { 0 },
+            ),
+            image_extent: vulkan.VkExtent3D(
+                width: Cast[u32](w),
+                height: Cast[u32](h),
+                depth: if is_3d { Cast[u32](layers) } else { 1 },
+            ),
         )
         st.dev_d.vk_cmd_copy_image_to_buffer.Must()(
             cmd,
@@ -644,8 +663,8 @@ SubmitReadbackTexture(
             cmd,
             &tex,
             Cast[u32](mip),
-            Cast[u32](layer),
-            Cast[u32](layers),
+            t_layer,
+            t_layers,
             pmask,
             vulkan.VkImageLayoutTransferSrcOptimal,
             true,

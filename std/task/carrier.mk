@@ -237,6 +237,20 @@ export KeptHandles(): int {
     return n
 }
 
+/// PoolThreads is how many threads the blocking pool has started, which it keeps
+/// until exit; on Windows each holds one handle, which KeptHandles leaves in the
+/// count. One that is being started is counted already. For leak tests.
+/// O(1); allocates nothing.
+export PoolThreads(): int {
+    st := TS()
+    unsafe "the TaskState page Start mapped, which lives until exit; pthreads under plock" {
+        rt.Lock(&(*st).plock)
+        n := int((*st).pthreads)
+        rt.Unlock(&(*st).plock)
+        return n
+    }
+}
+
 // StartCarrier starts the next carrier, which begins spinning: the caller
 // holds one count of nspinning for it (WakeOne's compare-and-swap) and
 // hands it over. When every carrier is started already, or the OS refuses

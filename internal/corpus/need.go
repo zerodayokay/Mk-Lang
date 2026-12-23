@@ -100,7 +100,7 @@ func needIn(c diag.Code, g diag.Phase) driver.StageSet {
 	switch c {
 	case diag.E0001:
 		return allStages()
-	case diag.E0708:
+	case diag.E0708, diag.E1305, diag.E1306:
 		return phaseStages(diag.PhaseTypes).With(driver.StageInstances)
 	case diag.E0903, diag.E0905, diag.E0906, diag.E0910: // E0910 from Gen.Input too
 		return phaseStages(diag.PhaseTypes).With(driver.StageGen)

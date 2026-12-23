@@ -271,6 +271,10 @@ VOpen(vfs: *Vfs, name: *u8, f: *File, flags: i32, out: *i32): i32 {
         if raw.IsNull(node) {
             return NoMem
         }
+        if (flags & sqlite3.SqliteOpenMainDb) != 0 && core.IsNative(io) && LayerTaken(name) {
+            DropInode(node)
+            return CodeMisuse
+        }
         var got := flags
         var r := core.IoOpen(io, p, opt)
         if (flags & OpenReadWrite) != 0 && (flags & OpenExclusive) == 0 && r.err == core.SysErr.Denied {

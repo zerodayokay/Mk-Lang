@@ -341,12 +341,15 @@ FindMemoryType(
     return none
 }
 
+// more is a chain of further VkMemoryAllocateInfo extensions, or null.
 AllocRawVkMemory(
     st: mut VkDeviceState,
     size: u64,
     mem_type: u32,
     ded_buf: u64,
     ded_img: u64,
+    by_address: bool,
+    more: *void,
 ): Error!u64 {
     unsafe "st.device and dev_d.vk_allocate_memory are live" {
         alloc_fn := st.dev_d.vk_allocate_memory.Must()
@@ -354,9 +357,11 @@ AllocRawVkMemory(
         ai.s_type = vulkan.VkStructureTypeMemoryAllocateInfo
         ai.allocation_size = size
         ai.memory_type_index = mem_type
+        ai.p_next = more
         var dai := Zero[vulkan.VkMemoryDedicatedAllocateInfo]()
         if ded_buf != 0 || ded_img != 0 {
             dai.s_type = vulkan.VkStructureTypeMemoryDedicatedAllocateInfo
+            dai.p_next = ai.p_next
             if ded_buf != 0 {
                 dai.buffer = raw.FromAddr[vulkan.VkBufferT](Trunc[uint](ded_buf))
             }
@@ -364,6 +369,14 @@ AllocRawVkMemory(
                 dai.image = raw.FromAddr[vulkan.VkImageT](Trunc[uint](ded_img))
             }
             ai.p_next = raw.PtrCast[vulkan.VkMemoryDedicatedAllocateInfo, void](raw.Of(&dai))
+        }
+        var flags := Zero[vulkan.VkMemoryAllocateFlagsInfo]()
+        if by_address {
+            // Builds take buffers by GPU address, which their memory must allow.
+            flags.s_type = vulkan.VkStructureTypeMemoryAllocateFlagsInfo
+            flags.flags = Cast[u32](vulkan.VkMemoryAllocateDeviceAddressBit)
+            flags.p_next = ai.p_next
+            ai.p_next = raw.PtrCast[vulkan.VkMemoryAllocateFlagsInfo, void](raw.Of(&flags))
         }
         var vkmem: vulkan.VkDeviceMemory = raw.Null[vulkan.VkDeviceMemoryT]()
         r := alloc_fn(
@@ -434,6 +447,14 @@ UnmapRawVkMemory(st: &VkDeviceState, vkmem: u64) {
     }
 }
 
+// Asking the driver for more than either is an error, not a full adapter.
+CheckAllocationSize(st: &VkDeviceState, size: u64, mem_type: u32): Error!void {
+    heap := st.mem_props.memory_types[int(mem_type)].heap_index
+    if size > st.max_allocation || size > st.mem_props.memory_heaps[int(heap)].size {
+        fail OutOfDeviceMemory
+    }
+}
+
 AllocDeviceMem(
     a: &Alloc into st,
     st: mut VkDeviceState,
@@ -446,8 +467,18 @@ AllocDeviceMem(
     ded_buf: u64,
     ded_img: u64,
 ): Error!VkMemAlloc {
+    try CheckAllocationSize(&st, size, mem_type)
+    by_address := st.has_ray_query
     if force_dedicated || size >= VkDedicatedThreshold {
-        vkmem := try AllocRawVkMemory(st, size, mem_type, ded_buf, ded_img)
+        vkmem := try AllocRawVkMemory(
+            st,
+            size,
+            mem_type,
+            ded_buf,
+            ded_img,
+            by_address,
+            raw.Null[void](),
+        )
         var mptr: uint = 0
         if host_visible {
             mptr = MapRawVkMemory(st, vkmem, size) else e {
@@ -490,7 +521,7 @@ AllocDeviceMem(
     }
 
     blk_size := if size > VkBlockSize { size } else { VkBlockSize }
-    vkmem := try AllocRawVkMemory(st, blk_size, mem_type, 0, 0)
+    vkmem := try AllocRawVkMemory(st, blk_size, mem_type, 0, 0, by_address, raw.Null[void]())
     var mptr: uint = 0
     if host_visible {
         mptr = MapRawVkMemory(st, vkmem, blk_size) else e {
@@ -568,6 +599,55 @@ FreeAllDeviceMemBlocks(a: &Alloc, st: mut VkDeviceState) {
     }
     for t := st.tlsf_allocs.Pop() {
         t.Free(a)
+    }
+}
+
+/// The bytes of the driver's memory this device holds, by where they lie, and
+/// how many of them the program's own objects take.
+export Device.HeldMemory(&self): (local: u64, local_used: u64, shared: u64, shared_used: u64) {
+    st := self.state.Ref()
+    var held: [2]u64 = [0; 2]
+    var used: [2]u64 = [0; 2]
+    for i in 0..st.mem_blocks.Len() {
+        blk := &st.mem_blocks[i]
+        if blk.alive {
+            held[HeapSide(st, blk.mem_type)] += blk.size
+        }
+    }
+    for i in 0..st.buffers.Len() {
+        if st.buffers[i].alive && !st.buffers[i].taken {
+            AddHeld(st, &st.buffers[i].alloc, mut held, mut used, true)
+        }
+    }
+    for i in 0..st.textures.Len() {
+        if st.textures[i].alive {
+            AddHeld(st, &st.textures[i].alloc, mut held, mut used, true)
+        }
+    }
+    for i in 0..st.upload_chunks.Len() {
+        AddHeld(st, &st.upload_chunks[i].alloc, mut held, mut used, false)
+    }
+    for i in 0..st.staging_bufs.Len() {
+        AddHeld(st, &st.staging_bufs[i].alloc, mut held, mut used, false)
+    }
+    AddHeld(st, &st.zero_buf_alloc, mut held, mut used, false)
+    return (local: held[0], local_used: used[0], shared: held[1], shared_used: used[1])
+}
+
+// 0 for the adapter's own memory, 1 for memory shared with the processor.
+HeapSide(st: &VkDeviceState, mem_type: u32): int {
+    heap := st.mem_props.memory_types[int(mem_type)].heap_index
+    flags := st.mem_props.memory_heaps[int(heap)].flags
+    return if (flags & Cast[u32](vulkan.VkMemoryHeapDeviceLocalBit)) != 0 { 0 } else { 1 }
+}
+
+AddHeld(st: &VkDeviceState, al: &VkMemAlloc, held: mut [2]u64, used: mut [2]u64, of_program: bool) {
+    side := HeapSide(st, al.mem_type)
+    if al.dedicated_mem != 0 {
+        held[side] += al.size
+    }
+    if of_program {
+        used[side] += al.size
     }
 }
 

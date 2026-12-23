@@ -33,6 +33,17 @@ const OpCopyTexture: u8 = 19
 const OpClearBuffer: u8 = 20
 const OpPushDebugGroup: u8 = 21
 const OpPopDebugGroup: u8 = 22
+const OpAccelGeometry: u8 = 23
+const OpBuildAccel: u8 = 24
+const OpDrawIndirect: u8 = 25
+const OpDrawIndexedIndirect: u8 = 26
+const OpDispatchIndirect: u8 = 27
+
+// OpBuildAccel flags.
+const BuildFlagTop: u16 = 1
+const BuildFlagUpdate: u16 = 2
+const BuildFlagUpdatable: u16 = 4
+const BuildFlagFastTrace: u16 = 8
 
 PackHdr(op: u8, words: u8, flags: u16, arg: u32): u64 {
     lo := u32(op) | (u32(words) << 8) | (u32(flags) << 16)
@@ -115,6 +126,10 @@ struct CommandStream {
     passes: HeapList[PassStreamRec]
     labels: HeapList[u8]
     undo: HeapList[UndoOp]
+    builds: HeapList[AccelUndo]
+    // What the builds replaced: geometry counts, and referenced bottom levels.
+    old_counts: HeapList[TriangleCounts]
+    old_bottoms: HeapList[u32]
     touched_slots: HeapList[u64]
     debug_depth: int
     pass_debug_base: int
@@ -128,6 +143,9 @@ CommandStream.New(a: &Alloc): CommandStream {
         passes: HeapList[PassStreamRec].New(a),
         labels: HeapList[u8].New(a),
         undo: HeapList[UndoOp].New(a),
+        builds: HeapList[AccelUndo].New(a),
+        old_counts: HeapList[TriangleCounts].New(a),
+        old_bottoms: HeapList[u32].New(a),
         touched_slots: HeapList[u64].New(a),
         ..zero
     )
@@ -159,6 +177,11 @@ CommandStream.EnsureSpace(
         self.chunk_ids.Push(a, cid) else e {
             pool.ReturnFree(a, cid)
             fail e
+        }
+        // A recycled chunk still holds old records: end this one's replay here.
+        if self.cur_chunk >= 0 && self.cur_word < StreamChunkWords {
+            full := self.chunk_ids[self.cur_chunk]
+            pool.chunks[full].Mut().words[self.cur_word] = 0
         }
         self.cur_chunk = self.chunk_ids.Len() - 1
         self.cur_word = 0
@@ -297,18 +320,17 @@ CommandStream.ResetKeepChunks(mut self) {
     self.passes.Clear()
     self.labels.Clear()
     self.undo.Clear()
+    self.builds.Clear()
+    self.old_counts.Clear()
+    self.old_bottoms.Clear()
     self.touched_slots.Clear()
     self.debug_depth = 0
     self.pass_debug_base = 0
 }
 
-CommandStream.RecycleToPool(mut self, a: &Alloc, pool: mut ChunkPool, serial: u64, free_now: bool) {
+CommandStream.RecycleToPool(mut self, a: &Alloc, pool: mut ChunkPool) {
     for cid := self.chunk_ids.Pop() {
-        if free_now {
-            pool.ReturnFree(a, cid)
-        } else {
-            pool.ReturnInflight(a, serial, cid)
-        }
+        pool.ReturnFree(a, cid)
     }
     self.ResetKeepChunks()
 }
@@ -320,6 +342,9 @@ CommandStream.FreeAll(self, a: &Alloc) {
         passes,
         labels,
         undo,
+        builds,
+        old_counts,
+        old_bottoms,
         touched_slots,
         ..
     ) := self
@@ -328,6 +353,9 @@ CommandStream.FreeAll(self, a: &Alloc) {
     passes.Free(a)
     labels.Free(a)
     undo.Free(a)
+    builds.Free(a)
+    old_counts.Free(a)
+    old_bottoms.Free(a)
     touched_slots.Free(a)
 }
 

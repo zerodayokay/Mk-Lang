@@ -264,7 +264,7 @@ func declHeadStart(text string, ct []token, i int) int {
 	if i >= 2 && word(text, ct, i-1) == "." && isIdent(ct, i-2) {
 		start = i - 2
 	}
-	for start > 0 && (word(text, ct, start-1) == "export" || word(text, ct, start-1) == "unsafe" || word(text, ct, start-1) == "naked") {
+	for start > 0 && (word(text, ct, start-1) == "export" || word(text, ct, start-1) == "unsafe" || word(text, ct, start-1) == "naked" || word(text, ct, start-1) == "gpu") {
 		start--
 	}
 	return start

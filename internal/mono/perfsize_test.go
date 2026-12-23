@@ -9,6 +9,7 @@
 package mono
 
 import (
+	"slices"
 	"testing"
 
 	"mk/internal/mir"
@@ -472,16 +473,16 @@ func TestSpawnMakesTrue(t *testing.T) {
 	}
 }
 
-// TestTaskKeysHoldPollBackend: task.PollBackend reads the TaskState page,
-// which only a build with tasks maps, so a program whose first scheduler
-// call is PollBackend must link the scheduler; without the key it read
-// null + 0x70.
-func TestTaskKeysHoldPollBackend(t *testing.T) {
-	want := types.ItemKey("std.task", "PollBackend")
-	for _, k := range taskKeys {
-		if k == want {
-			return
+// TestTaskKeysHoldTheCallsOutsideTheTable: these need the scheduler or the
+// poller and are no IoTable entry, so a program that has no other task construct
+// must link the scheduler for them. task.PollBackend reads the TaskState page,
+// which only a build with tasks maps. The others put what they open on the
+// poller, and without one a read of it never ends, or faults.
+func TestTaskKeysHoldTheCallsOutsideTheTable(t *testing.T) {
+	for _, want := range []types.Key{types.ItemKey("std.task", "PollBackend"),
+		types.ItemKey("std.rt", "SpawnOn"), types.ItemKey("std.rt", "PtyOpen"), types.ItemKey("std.rt", "TermOpen")} {
+		if !slices.Contains(taskKeys, want) {
+			t.Errorf("taskKeys has no %v", want)
 		}
 	}
-	t.Errorf("taskKeys has no %v", want)
 }

@@ -36,10 +36,10 @@ Interface   = "interface" Name [ TypeParams ] "{" { Signature Term } "}" .
 Impl        = [ "unsafe" ] "impl" [ TypeParams ] Type "for" Type "{" { Func Term } "}" .
 Alias       = [ "open" ] "type" Name [ TypeParams ] "=" Type .
 Const       = "const" Name [ ":" Type ] "=" Expr [ "fuel" Expr ] [ Section ] .
-Global      = "var" Name ":" Type "=" Expr [ Section ] .
+Global      = [ "gpu" ] "var" Name ":" Type "=" Expr [ Section ] .
 Extern      = "extern" ( [ "naked" ] Signature [ Block ] | "var" Name ":" Type ) .
 
-Func        = [ "naked" ] Signature Block | Signature .
+Func        = [ "naked" | "gpu" | "shader" ( "compute" "(" Expr "," Expr "," Expr ")" | "vertex" | "fragment" ) ] Signature Block | Signature .
 Signature   = FuncName [ TypeParams ] "(" [ Params ] ")" [ ":" Type ] [ Flow { [ "," ] Flow } ] { Contract } [ Cpu ] [ Section ] .
 Cpu         = "cpu" String .
 Section     = "section" String .
@@ -203,6 +203,8 @@ Some words are keywords only where the grammar expects them, and plain names els
 |---|---|
 | `cpu`, `section` | After a signature (or, for `section`, a `const` or `var` initializer) and before a string literal. `cpu := simd.Cpu()` is still a binding. An expression cannot continue with a name, so `section` after an initializer ends it |
 | `naked` | At an item start followed by a `FuncName`, or after `extern` |
+| `gpu` | At an item start (after `export` if present) followed by a `FuncName` (a CPU/GPU function) or `var` (a GPU-invocation-private mutable global) |
+| `shader` | At an item start (after `export` if present) followed by `vertex`, `fragment`, or `compute ( ... )` and a `FuncName`, declaring a GPU shader entry point |
 | `align` | `align ( Int )` followed by `struct`, `linear`, `mut view`, `plain view`, `view` or `packed`. Any other `align (` is a call |
 | `plain` | Before `view`, `struct`, `linear`, `mut`, `packed` or `align` at struct item position (`plain view struct`). Elsewhere `plain` is an ordinary name |
 | `open` | At an item start, after `export` if present, followed by `enum` or `type` |

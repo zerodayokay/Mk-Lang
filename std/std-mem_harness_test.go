@@ -263,10 +263,10 @@ func publicNames(t *testing.T) (total int, per map[string]int) {
 // The counts cover the prelude, its members and userModules, including
 // exported fields, variants and interface methods.
 //
-// Prelude 73, core 339, ascii 5, atomic 101, binary 38, cli 24, codegen 5, coll 275,
-// decimal 20, derive 3, fs 134, hash 46, linux 90, log 45, math 149, mem 103, net 198, proc 80,
-// runtime 102, sync 45, time 73, uuid 12, vm 69.
-const stdPublicNameBudget = 2029
+// Prelude 73, core 340, ascii 5, atomic 101, binary 58, cli 24, codegen 5, coll 275,
+// decimal 20, derive 3, fs 138, hash 46, linux 90, log 45, math 149, mem 103, net 198, proc 80,
+// runtime 105, sync 45, time 73, uuid 13, vm 69.
+const stdPublicNameBudget = 2058
 
 // TestStdPublicNameBudget: what user code can name stays within
 // stdPublicNameBudget public names; the test reports the count.

@@ -11,4 +11,4 @@
 
 // Syscall is `syscall` on x86_64 and `svc #0` on aarch64; the result is the
 // raw rax (x0).
-Syscall(n: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): int
+noalloc Syscall(n: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): int

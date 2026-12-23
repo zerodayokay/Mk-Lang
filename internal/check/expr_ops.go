@@ -77,6 +77,9 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 		if v, ok := u.vecOf(t); ok {
 			return u.vecUnary(e, v)
 		}
+		if gt, ok := u.gpuUnary(e, t); ok {
+			return gt
+		}
 		return u.noOperator(e.Span(), e.Op, t)
 	case ast.TokBang:
 		t := u.unhandledOperand(e.X, u.operand(e.X, types.NoType))
@@ -89,6 +92,9 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 		if v, ok := u.vecOf(t); ok {
 			return u.vecUnary(e, v)
 		}
+		if gt, ok := u.gpuUnary(e, t); ok {
+			return gt
+		}
 		return u.noOperator(e.Span(), e.Op, t)
 	case ast.TokTilde:
 		t := u.unhandledOperand(e.X, u.expr(e.X, numericWant(u, want)))
@@ -97,6 +103,9 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 		}
 		if v, ok := u.vecOf(t); ok {
 			return u.vecUnary(e, v)
+		}
+		if gt, ok := u.gpuUnary(e, t); ok {
+			return gt
 		}
 		return u.noOperator(e.Span(), e.Op, t)
 	case ast.TokAmp:
@@ -236,6 +245,10 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 					return want
 				}
 			}
+		}
+		if info, ok := u.gpuIndexBase(e.X); ok {
+			u.err(diag.E1301, e.Span(), "cannot take `mut` borrow of `gpu."+info.kind+"[i]`; load into a local, mutate it, and store back")
+			return tab.Mut(t)
 		}
 		u.externVarWrite(e.X, "borrow")
 		u.constMutation(e.X, "borrowed mut")
@@ -402,7 +415,10 @@ func (u *unit) binary(e *ast.BinaryExpr, want types.TypeID) types.TypeID {
 	if !cmp {
 		opWant = numericWant(u, want)
 	}
-	t := u.sameOperands(e, opWant)
+	t, handled := u.sameOperandsOrGPU(e, opWant)
+	if handled {
+		return t
+	}
 	if t == types.Poison {
 		if cmp {
 			return types.Bool
@@ -445,35 +461,50 @@ func (u *unit) binary(e *ast.BinaryExpr, want types.TypeID) types.TypeID {
 	return u.noOperator(e.Span(), e.Op, t)
 }
 
-// sameOperands checks both operands of an arithmetic or comparison operator
-// into one type: an untyped literal adapts to the other side; two literals
-// give int or f64; otherwise the types must be equal (E0301 at the right
-// operand).
-func (u *unit) sameOperands(e *ast.BinaryExpr, want types.TypeID) types.TypeID {
+// sameOperandsOrGPU checks both operands of an arithmetic or comparison
+// operator: GPU vector/matrix/F16 operators (including scalar broadcast such
+// as `v * 2.0` or `2.0 * v` and matrix multiplication `M * v`, `A * B`) are
+// dispatched here with handled=true; otherwise both operands must share one
+// type (sameOperands).
+func (u *unit) sameOperandsOrGPU(e *ast.BinaryExpr, want types.TypeID) (types.TypeID, bool) {
 	xu, yu := isUntyped(e.X), isUntyped(e.Y)
 	var x, y types.TypeID
 	switch {
 	case xu && !yu:
 		y = u.unhandledOperand(e.Y, u.operand(e.Y, want))
-		x = u.operand(e.X, adaptTo(u, y))
+		x = u.operand(e.X, u.gpuAdaptScalar(y))
 	case xu && yu && want == types.NoType:
-		x = u.operand(e.X, defaultType(e.X))
-		if defaultType(e.Y) == types.F64 && x == types.Int {
-			x = u.operand(e.X, types.F64)
+		x = u.operand(e.X, u.defaultLitType(e.X))
+		dy := u.defaultLitType(e.Y)
+		if (dy == types.F64 || dy == types.F32) && (x == types.Int || x == types.I32) {
+			x = u.operand(e.X, dy)
 		}
 		y = u.operand(e.Y, adaptTo(u, x))
 	default:
 		x = u.unhandledOperand(e.X, u.operand(e.X, want))
-		y = u.unhandledOperand(e.Y, u.operand(e.Y, adaptTo(u, x)))
+		var yWant types.TypeID
+		if yu {
+			yWant = u.gpuAdaptScalar(x)
+		} else if _, isVec := u.gpuVecOf(x); isVec {
+			yWant = types.NoType
+		} else if _, _, isMat := u.gpuMatName(x); isMat {
+			yWant = types.NoType
+		} else {
+			yWant = adaptTo(u, x)
+		}
+		y = u.unhandledOperand(e.Y, u.operand(e.Y, yWant))
 	}
 	if x == types.Poison || y == types.Poison {
-		return types.Poison
+		return types.Poison, false
+	}
+	if gt, ok := u.gpuBinaryTyped(e, x, y); ok {
+		return gt, true
 	}
 	if x != y {
 		u.mismatch(e.Y.Span(), x, y)
-		return types.Poison
+		return types.Poison, false
 	}
-	return x
+	return x, false
 }
 
 // adaptTo is the expected type a literal operand takes from the other

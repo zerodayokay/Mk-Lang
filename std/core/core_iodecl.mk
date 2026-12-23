@@ -125,6 +125,12 @@ export const IoOpenTruncate: u32 = 16
 /// The options form's flag: with IoOpenCreate, fail with Exists when the
 /// file exists.
 export const IoOpenExclusive: u32 = 32
+/// The options form's flag, for std.fs alone: on Windows an existing regular
+/// file is opened to be read, renamed and deleted by this handle, and until it
+/// closes nobody else can write, replace, rename or delete it. Denied when
+/// somebody has it open for one of these, or reads it without letting others
+/// delete it, and for a read-only file. Elsewhere the flag does nothing.
+export const IoOpenHeld: u32 = 64
 /// Where the options form's permission bits start.
 export const IoOpenPermShift: u32 = 16
 

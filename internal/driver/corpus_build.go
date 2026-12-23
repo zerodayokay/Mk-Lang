@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"mk/internal/childproc"
 	"mk/internal/diag"
 	"mk/internal/toolchain"
 	"mk/internal/types"
@@ -143,7 +144,7 @@ func runUnit(prefix []string, exe string) (int, bool, *diag.Diagnostic) {
 	cmd.Dir = dir
 	var discard bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(nil), &discard, &discard
-	err = cmd.Run()
+	err = childproc.Run(cmd)
 	if ctx.Err() == context.DeadlineExceeded {
 		return -1, true, nil
 	}

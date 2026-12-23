@@ -35,6 +35,12 @@ export open enum BindingKind {
     Storage(read_only: bool, min_size: int, stride: int)
     Texture(sample: SampleType, dimension: ViewDimension, multisampled: bool)
     Sampler(comparison: bool)
+    /// A top level acceleration structure for ray queries, visible to compute
+    /// only. HLSL: RaytracingAccelerationStructure. Needs Features.ray_query.
+    TopLevel
+    /// A storage texture for direct image loads/stores. A writable one is
+    /// visible to compute only; Cube and CubeArray are not allowed.
+    StorageTexture(format: TextureFormat, dimension: ViewDimension, read_only: bool)
 }
 
 /// One binding of a layout: its number (the HLSL register number), its
@@ -84,6 +90,7 @@ ViewDimCode(d: ViewDimension): u64 {
         .D2Array { 1 }
         .Cube { 2 }
         .CubeArray { 3 }
+        .D3 { 4 }
     }
 }
 
@@ -121,6 +128,16 @@ ComputeBglFingerprint(entries: []LayoutEntry): u64 {
                 h = HashU64Step(h, 4)
                 h = HashU64Step(h, if comparison { 1 } else { 0 })
             }
+            .TopLevel { h = HashU64Step(h, 5) }
+            .StorageTexture(format, dimension, read_only) {
+                h = HashU64Step(h, 6)
+                fc := Cast[u64](FormatIndex(format))
+                dc := ViewDimCode(dimension)
+                h = HashU64Step(
+                    h,
+                    fc | (dc << 8) | (if read_only { u64(1) << 16 } else { u64(0) }),
+                )
+            }
         }
     }
     return h
@@ -128,8 +145,9 @@ ComputeBglFingerprint(entries: []LayoutEntry): u64 {
 
 /// Makes a layout. Binding numbers are unique in the group across kinds and
 /// below 16. Errors: Invalid(BadLayout), Invalid(LimitExceeded),
-/// Invalid(StorageWriteInRender). O(entries log entries); allocates the
-/// sorted entries from the device's heap.
+/// Invalid(StorageWriteInRender), Missing(RayQuery) for a TopLevel entry on
+/// a device opened without the feature. O(entries log entries); allocates
+/// the sorted entries from the device's heap.
 export Device.NewBindGroupLayout(
     mut self,
     entries: []LayoutEntry,
@@ -181,6 +199,25 @@ export Device.NewBindGroupLayout(
                 }
             }
             .Sampler(..) {}
+            .TopLevel {
+                if !self.Features().ray_query {
+                    fail Missing(feature: Feature.RayQuery)
+                }
+                if e.visibility.vertex || e.visibility.fragment {
+                    fail Invalid(misuse: Misuse.BadLayout, at: i)
+                }
+            }
+            .StorageTexture(format, dimension, read_only) {
+                if !read_only && (e.visibility.vertex || e.visibility.fragment) {
+                    fail Invalid(misuse: Misuse.StorageWriteInRender, at: i)
+                }
+                if dimension == ViewDimension.Cube || dimension == ViewDimension.CubeArray {
+                    fail Invalid(misuse: Misuse.BadLayout, at: i)
+                }
+                if !self.FormatCaps(format).storage {
+                    fail Invalid(misuse: Misuse.FormatCapability, at: i)
+                }
+            }
         }
         for j in 0..i {
             if entries[j].binding == e.binding {
@@ -281,6 +318,7 @@ struct StageCounts {
     s: int
     t: int
     smp: int
+    top: int
 }
 
 AddStageCounts(c: mut StageCounts, kind: BindingKind, lim: &DeviceLimits): Invalid!void {
@@ -309,6 +347,19 @@ AddStageCounts(c: mut StageCounts, kind: BindingKind, lim: &DeviceLimits): Inval
         .Sampler(..) {
             c.smp += 1
             if c.smp > lim.max_samplers_per_stage { fail Invalid(
+                misuse: Misuse.LimitExceeded,
+                at: -1,
+            ) }
+        }
+        .TopLevel {
+            c.top += 1
+            if c.top > MaxTopLevelsPerStage {
+                fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+            }
+        }
+        .StorageTexture(..) {
+            c.s += 1
+            if c.s > lim.max_storage_per_stage { fail Invalid(
                 misuse: Misuse.LimitExceeded,
                 at: -1,
             ) }
@@ -450,6 +501,7 @@ export enum Bound {
     Buffer(b: &Buffer, offset: int, size: int)
     View(v: &TextureView)
     Sampler(s: &Sampler)
+    TopLevel(t: &TopLevel)
 }
 
 /// One entry of a bind group.
@@ -484,6 +536,8 @@ struct BoundTexRec {
     layer_count: int
     plane_mask: u8
     is_depth: bool
+    is_storage: bool
+    read_only: bool
 }
 
 struct BindGroupEntry {
@@ -496,14 +550,16 @@ struct BindGroupEntry {
     bufs: HeapList[BoundBufRec]
     texs: HeapList[BoundTexRec]
     samplers: HeapList[u32]
+    tops: HeapList[u32]
     native_handle: u64
 }
 
 BindGroupEntry.Free(self, a: &Alloc) {
-    BindGroupEntry(bufs, texs, samplers, ..) := self
+    BindGroupEntry(bufs, texs, samplers, tops, ..) := self
     bufs.Free(a)
     texs.Free(a)
     samplers.Free(a)
+    tops.Free(a)
 }
 
 ViewCompatibleSampleType(
@@ -553,6 +609,8 @@ BuildBindGroupEntry(
     onerr texs.Free(a)
     var samplers := HeapList[u32].New(a)
     onerr samplers.Free(a)
+    var tops := HeapList[u32].New(a)
+    onerr tops.Free(a)
     var dyn_count := 0
     var dyn_slots: [4]u32 = [0; 4]
     var dyn_offs: [4]int = [0; 4]
@@ -588,6 +646,9 @@ BuildBindGroupEntry(
                         if offset < 0 || offset % lim.uniform_offset_align != 0 || size < min_size || i64(offset) + i64(size) > i64(be_buf.size) {
                             fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
                         }
+                        if size > lim.max_uniform_binding {
+                            fail Invalid(misuse: Misuse.LimitExceeded, at: found_idx)
+                        }
                         try bufs.Push(
                             a,
                             BoundBufRec(
@@ -607,7 +668,7 @@ BuildBindGroupEntry(
                             dyn_count += 1
                         }
                     }
-                    .View(..) | .Sampler(..) { fail Invalid(
+                    .View(..) | .Sampler(..) | .TopLevel(..) { fail Invalid(
                         misuse: Misuse.BindMismatch,
                         at: found_idx,
                     ) }
@@ -626,6 +687,9 @@ BuildBindGroupEntry(
                         if offset < 0 || offset % lim.storage_offset_align != 0 || size < min_size || i64(offset) + i64(size) > i64(be_buf.size) {
                             fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
                         }
+                        if size > lim.max_storage_binding {
+                            fail Invalid(misuse: Misuse.LimitExceeded, at: found_idx)
+                        }
                         if stride > 0 && (offset % stride != 0 || size % stride != 0) {
                             fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
                         }
@@ -642,7 +706,7 @@ BuildBindGroupEntry(
                             ),
                         )
                     }
-                    .View(..) | .Sampler(..) { fail Invalid(
+                    .View(..) | .Sampler(..) | .TopLevel(..) { fail Invalid(
                         misuse: Misuse.BindMismatch,
                         at: found_idx,
                     ) }
@@ -655,7 +719,7 @@ BuildBindGroupEntry(
                             fail Invalid(misuse: Misuse.StaleHandle, at: found_idx)
                         }
                         ve := st.views.Get(v.slot)
-                        if !ve.usage.sampled || ve.dim != dimension || (ve.samples > 1) != multisampled {
+                        if !ve.usage.sampled || ve.dim != dimension || (ve.samples > 1) != multisampled || (dimension == ViewDimension.D2 && ve.first_layer != 0) {
                             fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
                         }
                         caps := st.caps[FormatIndex(ve.format)]
@@ -671,9 +735,11 @@ BuildBindGroupEntry(
                             layer_count: ve.layer_count,
                             plane_mask: ve.plane_mask,
                             is_depth: IsDepthStencilFormat(ve.format),
+                            is_storage: false,
+                            read_only: true,
                         ))
                     }
-                    .Buffer(..) | .Sampler(..) { fail Invalid(
+                    .Buffer(..) | .Sampler(..) | .TopLevel(..) { fail Invalid(
                         misuse: Misuse.BindMismatch,
                         at: found_idx,
                     ) }
@@ -691,7 +757,52 @@ BuildBindGroupEntry(
                         }
                         try samplers.Push(a, s.slot)
                     }
-                    .Buffer(..) | .View(..) { fail Invalid(
+                    .Buffer(..) | .View(..) | .TopLevel(..) { fail Invalid(
+                        misuse: Misuse.BindMismatch,
+                        at: found_idx,
+                    ) }
+                }
+            }
+            .TopLevel {
+                match be.bound {
+                    .TopLevel(t) {
+                        if t.device != serial || !st.accels.IsLive(t.slot, t.generation) {
+                            fail Invalid(misuse: Misuse.StaleHandle, at: found_idx)
+                        }
+                        try tops.Push(a, t.slot)
+                    }
+                    .Buffer(..) | .View(..) | .Sampler(..) { fail Invalid(
+                        misuse: Misuse.BindMismatch,
+                        at: found_idx,
+                    ) }
+                }
+            }
+            .StorageTexture(format, dimension, read_only) {
+                match be.bound {
+                    .View(v) {
+                        if v.device != serial || !st.views.IsLive(v.slot, v.generation) {
+                            fail Invalid(misuse: Misuse.StaleHandle, at: found_idx)
+                        }
+                        ve := st.views.Get(v.slot)
+                        if !ve.usage.storage || ve.dim != dimension || ve.samples != 1 || ve.mip_count != 1 || (dimension == ViewDimension.D2 && ve.first_layer != 0) || FormatIndex(
+                            ve.format,
+                        ) != FormatIndex(format) {
+                            fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
+                        }
+                        try texs.Push(a, BoundTexRec(
+                            view_slot: v.slot,
+                            tex_slot: ve.tex_slot,
+                            first_mip: ve.first_mip,
+                            mip_count: ve.mip_count,
+                            first_layer: ve.first_layer,
+                            layer_count: ve.layer_count,
+                            plane_mask: ve.plane_mask,
+                            is_depth: false,
+                            is_storage: true,
+                            read_only,
+                        ))
+                    }
+                    .Buffer(..) | .Sampler(..) | .TopLevel(..) { fail Invalid(
                         misuse: Misuse.BindMismatch,
                         at: found_idx,
                     ) }
@@ -710,6 +821,7 @@ BuildBindGroupEntry(
         bufs,
         texs,
         samplers,
+        tops,
         native_handle: 0,
     )
 }
@@ -749,6 +861,9 @@ export Device.NewBindGroup(
             for i in 0..bg.samplers.Len() {
                 st.samplers.IncRef(bg.samplers[i])
             }
+            for i in 0..bg.tops.Len() {
+                st.accels.IncRef(bg.tops[i])
+            }
             return BindGroup(slot, generation: gen_, device: self.serial)
         }
         .Oom(val) {
@@ -783,6 +898,7 @@ Device.ReleaseBindGroupRefs(
     bslots: mut HeapList[u32],
     vslots: mut HeapList[u32],
     sslots: mut HeapList[u32],
+    aslots: mut HeapList[u32],
 ): u32 {
     a := self.heap.Alloc()
     st := self.state.Mut()
@@ -792,6 +908,7 @@ Device.ReleaseBindGroupRefs(
             for i in 0..e.bufs.Len() { bslots.Push(a, e.bufs[i].buf_slot) else {} }
             for i in 0..e.texs.Len() { vslots.Push(a, e.texs[i].view_slot) else {} }
             for i in 0..e.samplers.Len() { sslots.Push(a, e.samplers[i]) else {} }
+            for i in 0..e.tops.Len() { aslots.Push(a, e.tops[i]) else {} }
             nh := e.native_handle
             e.Free(a)
             st.native.DestroyBindGroup(nh)
@@ -806,12 +923,14 @@ Device.DestroyBindGroupSlot(mut self, slot: u32) {
     var bslots := HeapList[u32].New(a)
     var vslots := HeapList[u32].New(a)
     var sslots := HeapList[u32].New(a)
+    var aslots := HeapList[u32].New(a)
     defer {
+        aslots.Free(a)
         bslots.Free(a)
         vslots.Free(a)
         sslots.Free(a)
     }
-    lslot := self.ReleaseBindGroupRefs(slot, mut bslots, mut vslots, mut sslots)
+    lslot := self.ReleaseBindGroupRefs(slot, mut bslots, mut vslots, mut sslots, mut aslots)
     self.DecRefAndQueue(DefBindGroupLayout, lslot)
     for i in 0..bslots.Len() {
         self.DecRefAndQueue(DefBuffer, bslots[i])
@@ -821,5 +940,8 @@ Device.DestroyBindGroupSlot(mut self, slot: u32) {
     }
     for i in 0..sslots.Len() {
         self.DecRefAndQueue(DefSampler, sslots[i])
+    }
+    for i in 0..aslots.Len() {
+        self.DecRefAndQueue(DefAccel, aslots[i])
     }
 }

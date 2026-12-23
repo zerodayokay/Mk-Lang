@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 // rtsSignalProgram is tests/programs/tasks/signal.mk waiting for sig.
@@ -90,7 +92,7 @@ func rtsSignalRun(t *testing.T, cmd *exec.Cmd, send func(pid int) error) (string
 	}
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+	if err := childproc.Start(cmd); err != nil {
 		t.Fatal(err)
 	}
 	timer := time.AfterFunc(20*time.Second, func() { cmd.Process.Kill() })

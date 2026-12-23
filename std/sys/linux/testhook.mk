@@ -48,16 +48,20 @@
 // 15 Windows ThreadInterrupt: after the second Load of an entry's id, before
 //   the Load of its handle, where the entry's thread may be ending
 //   (InterruptSlot).
+// 16 Windows Supersede: the earlier file has left its name and the new one
+//   has not taken it, where another program can put a file there.
+// 17 Windows Supersede: while on, the new file cannot take the name, as on a
+//   full disk, so the earlier one goes back.
 
 import std.raw
 
-const TestPoints: int = 16
+const TestPoints: int = 18
 
 struct HookState {
-    on: [16]raw.Atomic[u32]
-    cb: [16]raw.Atomic[u64]
-    arg: [16]raw.Atomic[u64]
-    ran: [16]raw.Atomic[u64]
+    on: [18]raw.Atomic[u32]
+    cb: [18]raw.Atomic[u64]
+    arg: [18]raw.Atomic[u64]
+    ran: [18]raw.Atomic[u64]
     // Point 4's recorded user_data (0: none yet).
     saved: raw.Atomic[u64]
     // Point 5: 1 once its one CQE was turned into EINTR.
@@ -70,25 +74,25 @@ var Hooks: HookState = HookState(
         raw.Atomic[u32].New(0), raw.Atomic[u32].New(0), raw.Atomic[u32].New(0),
         raw.Atomic[u32].New(0), raw.Atomic[u32].New(0), raw.Atomic[u32].New(0),
         raw.Atomic[u32].New(0), raw.Atomic[u32].New(0), raw.Atomic[u32].New(0),
-        raw.Atomic[u32].New(0)],
+        raw.Atomic[u32].New(0), raw.Atomic[u32].New(0), raw.Atomic[u32].New(0)],
     cb: [raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
-        raw.Atomic[u64].New(0)],
+        raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0)],
     arg: [raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
-        raw.Atomic[u64].New(0)],
+        raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0)],
     ran: [raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
         raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0),
-        raw.Atomic[u64].New(0)],
+        raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0)],
     saved: raw.Atomic[u64].New(0), faked: raw.Atomic[u32].New(0))
 
 /// SysTestHook installs (on) or removes cb(arg) at test point `point` and

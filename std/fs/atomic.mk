@@ -1,8 +1,8 @@
 // Why: A file produced a piece at a time must replace its old version
 // only after every piece has reached the device.
 //
-// What: StageAtomic, StagedFile (Writer, Commit, Abandon), CommitResult
-// and WriteAtomic.
+// What: StageAtomic, StagedFile (Writer, TempPath, Commit, CommitNew,
+// CommitIf, Abandon), CommitResult and WriteAtomic.
 //
 // How: The stage owns a same-directory temporary file. The buffer and
 // first write error live in the stage so ending a Writer loan loses
@@ -14,7 +14,8 @@ import std.rt
 
 /// One replacement in progress. The stage borrows the destination, the
 /// arena holding the temporary path and the caller's buffer. It keeps the
-/// Io passed to StageAtomic. End it once with Commit or Abandon.
+/// Io passed to StageAtomic. End it once with Commit, CommitNew, CommitIf,
+/// CommitOver or Abandon.
 export linear view struct StagedFile {
     io: Io
     path: str
@@ -34,12 +35,13 @@ linear view struct StageSink {
     fault: ?Error
 }
 
-/// The outcome of a consuming Commit. Only Failed leaves the destination
-/// unpublished. Unconfirmed has already replaced it.
+/// The outcome of a consuming Commit, CommitNew or CommitIf. Only Failed
+/// leaves the destination unpublished. Unconfirmed has already replaced it.
 export enum CommitResult {
     /// The rename and parent directory sync both succeeded.
     Published
-    /// The first write, data sync, close or rename error, before publication.
+    /// The first write, data sync, close or rename error, before publication,
+    /// or why a CommitNew or CommitIf did not publish.
     Failed(cause: Error)
     /// The rename succeeded but the parent directory sync failed.
     Unconfirmed(cause: Error)
@@ -180,6 +182,14 @@ StageFlush(s: mut StageSink, io: Io): WriteError!void {
     }
 }
 
+/// The temporary file's path, for code that must write the file through a
+/// handle of its own, such as another library. Close that handle before
+/// Commit, whose SyncData covers its writes too. The Writer and the other
+/// handle do not see each other's position. O(1); allocates nothing.
+export StagedFile.TempPath(&self): str from self {
+    return self.temp
+}
+
 /// Consumes the stage on every outcome. Flushes pending bytes, calls
 /// SyncData, closes the file, renames it over path and calls SyncDir on
 /// the parent. Failed reports the first error before rename and cleans
@@ -189,36 +199,105 @@ StageFlush(s: mut StageSink, io: Io): WriteError!void {
 ///
 /// O(pending bytes) plus the syncs, close and rename. Allocates nothing.
 export StagedFile.Commit(self): CommitResult {
-    return Publish(self, true)
+    return Publish(self, true, Rename)
+}
+
+/// As Commit, for a path that must not exist yet: Failed(Exists) when
+/// anything is there at the moment of the rename, and it stays untouched. Of
+/// any number of stages for one path a single one is published. The rename is
+/// RenameNew's: Failed(Unsupported) on a file system without it, and on
+/// Windows Failed(Denied) can stand for Exists while path is being removed.
+/// O(pending bytes) plus the syncs, close and rename. Allocates nothing.
+export StagedFile.CommitNew(self): CommitResult {
+    return Publish(self, true, RenameNew)
+}
+
+/// As Commit, but calls check when the new file is complete, on the device
+/// and closed, and only the rename is left. false is none and an error is
+/// Failed with it: path stays, and the stage is cleaned up. check runs once,
+/// or never when something failed before it.
+///
+/// Use it to see whether path still is what the new content was made from.
+/// The check and the rename are two steps, and another writer can still come
+/// between them. To prevent that, let every writer take a lock in its check,
+/// such as File.Lock on a file beside path, and release it after CommitIf.
+/// CommitOver does without the help of the others.
+///
+/// O(pending bytes) plus the syncs, close, check and rename. Allocates nothing
+/// itself.
+export StagedFile.CommitIf(self, const check: fn(): Error!bool): ?CommitResult {
+    (ready, fault) := Complete(self)
+    if e := fault {
+        return some(CommitResult.Failed(cause: e))
+    }
+    allowed := check() else e return some(ready.Drop(e))
+    if !allowed {
+        Remove(ready.io.NoCancel(), ready.temp) else {}
+        return none
+    }
+    return some(ready.Install(true, Rename))
 }
 
 // The whole-slice call skips the directory sync on native Windows.
-Publish(stage: StagedFile, sync_dir: bool): CommitResult {
-    StagedFile(io, path, dir, temp, sink, ..) := stage
-    StageSink(file, buf, used, fault) := sink
-    var f := file
+Publish(
+    stage: StagedFile,
+    sync_dir: bool,
+    const rename: fn(Io, str, str): Error!void,
+): CommitResult {
+    (ready, fault) := Complete(stage)
     if e := fault {
-        return Reject(io, f, temp, e)
-    }
-    if used > 0 {
-        f.WriteAll(io, buf[..used]) else e return Reject(io, f, temp, e)
-    }
-    f.SyncData(io) else e return Reject(io, f, temp, e)
-    f.Close(io) else e return Reject(io, f, temp, e)
-    Rename(io, temp, path) else e {
-        Remove(io.NoCancel(), temp) else {}
         return CommitResult.Failed(cause: e)
     }
-    if sync_dir {
-        SyncDir(io, dir) else e return CommitResult.Unconfirmed(cause: e)
-    }
-    return CommitResult.Published
+    return ready.Install(sync_dir, rename)
 }
 
-Reject(io: Io, file: File, temp: str, cause: Error): CommitResult {
+// ReadyFile is a stage's closed temporary file, on the device whole.
+struct ReadyFile {
+    io: Io
+    path: str
+    dir: str
+    temp: str
+}
+
+// Complete writes the pending bytes, syncs and closes. After a fault the
+// temporary file is removed already.
+Complete(stage: StagedFile): (ready: ReadyFile, fault: ?Error) {
+    StagedFile(io, path, dir, temp, sink, ..) := stage
+    StageSink(file, buf, used, fault) := sink
+    ready := ReadyFile(io, path, dir, temp)
+    var f := file
+    if e := fault {
+        return (ready, fault: Reject(io, f, temp, e))
+    }
+    if used > 0 {
+        f.WriteAll(io, buf[..used]) else e return (ready, fault: Reject(io, f, temp, e))
+    }
+    f.SyncData(io) else e return (ready, fault: Reject(io, f, temp, e))
+    f.Close(io) else e return (ready, fault: Reject(io, f, temp, e))
+    return (ready, fault: none)
+}
+
+Reject(io: Io, file: File, temp: str, cause: Error): ?Error {
     file.Abandon()
     Remove(io.NoCancel(), temp) else {}
+    return some(cause)
+}
+
+ReadyFile.Drop(&self, cause: Error): CommitResult {
+    Remove(self.io.NoCancel(), self.temp) else {}
     return CommitResult.Failed(cause)
+}
+
+ReadyFile.Install(
+    &self,
+    sync_dir: bool,
+    const rename: fn(Io, str, str): Error!void,
+): CommitResult {
+    rename(self.io, self.temp, self.path) else e return self.Drop(e)
+    if sync_dir {
+        SyncDir(self.io, self.dir) else e return CommitResult.Unconfirmed(cause: e)
+    }
+    return CommitResult.Published
 }
 
 /// Consumes the stage, discarding pending bytes without publishing.
@@ -241,7 +320,7 @@ export WriteAtomic(a: &Arena, io: Io, path: str, data: []u8): Error|OutOfMemory!
     var stage := try StageAtomic(a, io, path, mut empty)
     onerr stage.Abandon()
     try stage.sink.file.WriteAll(io, data)
-    match Publish(stage, !PathWin(io)) {
+    match Publish(stage, !PathWin(io), Rename) {
         .Published | .Unconfirmed(..) {}
         .Failed(cause) { fail cause }
     }

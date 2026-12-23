@@ -26,6 +26,8 @@ import (
 	"testing"
 	"unicode"
 	"unicode/utf8"
+
+	"mk/internal/childproc"
 )
 
 var mkBuild struct {
@@ -737,8 +739,10 @@ func TestWordsAtEveryOffset(t *testing.T) {
 }
 
 // TestMain stops persistent fuzz drivers and removes every packageTempDir
-// after all tests finish.
+// after all tests finish. What the tests start ends with this process, also
+// when a time limit stops it before their cleanup.
 func TestMain(m *testing.M) {
+	_ = childproc.Own()
 	code := m.Run()
 	fuzzPipesStopAll()
 	packageTemps.removeAll() // every packageTempDir, the mk built here among them

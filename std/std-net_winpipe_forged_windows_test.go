@@ -24,6 +24,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 const winPipeForgedPkg = `const Package = pkg.Package(
@@ -322,7 +324,7 @@ func winPipeForgedRun(t *testing.T, exe, serve, pipe string, client func(victim 
 		t.Fatal(err)
 	}
 	srv.Stderr = os.Stderr
-	if err := srv.Start(); err != nil {
+	if err := childproc.Start(srv); err != nil {
 		t.Fatal(err)
 	}
 	r := bufio.NewReader(stdout)

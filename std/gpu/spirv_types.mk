@@ -1,17 +1,36 @@
 // Why: the SPIR-V validator and reflector share the binary format constants,
-// opcode tables, reflection records, and fixed-size parser scratch structures.
+// opcode tables, reflection records, and parser scratch structures.
 //
-// What: SPIR-V magic/opcode/storage-class/decoration constants, SpvBinding,
-// SpvVertexInput, SpirvReflection, SpvTypeRec, SpvVarRec, SpvDecRec,
-// SpvScratch, and word/string/opcode classification helpers.
+// What: SPIR-V magic/opcode/storage-class/decoration constants, dynamic and
+// stack-backed structural bounds, SpvBinding, SpvVertexInput, SpirvReflection,
+// SpvTypeRec, SpvConstRec, SpvVarRec, SpvDecRec, SpvScratch, and
+// word/string/opcode classification helpers.
 //
-// How: pure value definitions and zero-allocation little-endian word helpers.
+// How: pure value definitions, zero-allocation little-endian word helpers, and
+// a dual-backed SpvScratch that binds stack slices for zero-alloc CheckShader
+// or dynamically grown HeapLists for ReflectSpirv / CheckShaderWith.
 
 const SpirvMagic: u32 = 0x07230203
 const SpirvMaxBound: u32 = 4194304
 const SpirvMaxTypeDepth: int = 64
 // The largest byte size a type may have; larger fails LimitExceeded.
 const SpirvMaxTypeSize: int = 0xFFFFFFFF
+
+// Dynamic validator structural caps (ReflectSpirv, Device.NewShader, CheckShaderWith).
+const SpvMaxTypes: int = 32768
+const SpvMaxIntConsts: int = 32768
+const SpvMaxDecorations: int = 131072
+const SpvMaxGlobals: int = 4096
+
+// Stack-backed zero-alloc fast-path caps (CheckShader / CheckSpirv).
+// Sized so CheckSpirv's stack frame stays under 128 KiB.
+const SpvFixedMaxTypes: int = 1024
+const SpvFixedTypeHashCap: int = 2048
+const SpvFixedMaxIntConsts: int = 512
+const SpvFixedConstHashCap: int = 1024
+const SpvFixedMaxDecorations: int = 2048
+const SpvFixedMaxGlobals: int = 128
+const SpvFixedVarHashCap: int = 256
 
 // SPIR-V opcodes
 const SpvOpSourceContinued: u16 = 2
@@ -63,6 +82,9 @@ const SpvOpGroupMemberDecorate: u16 = 75
 const SpvOpModuleProcessed: u16 = 330
 const SpvOpExecutionModeId: u16 = 331
 const SpvOpDecorateId: u16 = 332
+const SpvOpTypeRayQuery: u16 = 4472
+const SpvOpConvertUToAccelerationStructure: u16 = 4447
+const SpvOpTypeAccelerationStructure: u16 = 5341
 const SpvOpDecorateString: u16 = 5632
 const SpvOpMemberDecorateString: u16 = 5633
 
@@ -71,8 +93,12 @@ const SpvScUniformConstant: u32 = 0
 const SpvScInput: u32 = 1
 const SpvScUniform: u32 = 2
 const SpvScOutput: u32 = 3
+const SpvScWorkgroup: u32 = 4
+const SpvScPrivate: u32 = 6
+const SpvScFunction: u32 = 7
 const SpvScPushConstant: u32 = 9
 const SpvScStorageBuffer: u32 = 12
+const SpvScPhysicalStorageBuffer: u32 = 5349
 
 // Decorations
 const SpvDecBlock: u32 = 2
@@ -89,17 +115,37 @@ const SpvDecDescriptorSet: u32 = 34
 const SpvDecOffset: u32 = 35
 const SpvDecCounterBuffer: u32 = 5634
 
+// BuiltIns
+const SpvBuiltInNumWorkgroups: u32 = 24
+
 // Execution models / modes / caps
 const SpvExecVertex: u32 = 0
 const SpvExecFragment: u32 = 4
 const SpvExecGlCompute: u32 = 5
 const SpvModeLocalSize: u32 = 17
+const SpvModeSignedZeroInfNanPreserve: u32 = 4461
+const SpvCapSignedZeroInfNanPreserve: u32 = 4466
 const SpvCapDrawParameters: u32 = 4427
+const SpvCapRayQuery: u32 = 4472
+const SpvCapPhysicalStorageBufferAddresses: u32 = 5347
+const SpvCapFloat16: u32 = 9
+const SpvCapStorageBuffer16Bit: u32 = 4433
+const SpvCapUniformAndStorageBuffer16Bit: u32 = 4434
+const SpvCapGroupNonUniform: u32 = 61
+const SpvCapGroupNonUniformVote: u32 = 62
+const SpvCapGroupNonUniformArithmetic: u32 = 63
+const SpvCapGroupNonUniformBallot: u32 = 64
+const SpvCapGroupNonUniformShuffle: u32 = 65
+const SpvCapGroupNonUniformShuffleRelative: u32 = 66
+const SpvCapGroupNonUniformClustered: u32 = 67
+const SpvCapGroupNonUniformQuad: u32 = 68
 
 const SpvBindUniform: u8 = 1
 const SpvBindStorage: u8 = 2
 const SpvBindTexture: u8 = 3
 const SpvBindSampler: u8 = 4
+const SpvBindTopLevel: u8 = 5
+const SpvBindStorageTexture: u8 = 6
 
 struct SpvBinding {
     set: u32
@@ -110,6 +156,7 @@ struct SpvBinding {
     dim: ViewDimension
     multisampled: bool
     sample_class: u8
+    storage_format: TextureFormat
     is_block_array: bool
     non_const_index: bool
 }
@@ -122,6 +169,14 @@ struct SpvVertexInput {
 struct SpirvReflection {
     stage: Stage
     uses_draw_parameters: bool
+    uses_num_workgroups: bool
+    uses_ray_query: bool
+    // It declares that infinities, NaN and signed zeros are to be kept.
+    uses_inf_nan: bool
+    uses_f16_arith: bool
+    uses_f16_storage: bool
+    uses_f16_uniform: bool
+    subgroup_ops: u32
     local_x: int
     local_y: int
     local_z: int
@@ -178,6 +233,35 @@ SpvStringEq(b: []u8, word_idx: int, end_word: int, target: str): bool {
     return b[base + tlen] == 0
 }
 
+// Whether op gets a pointer, an image, a sampler or an acceleration structure
+// from a number or a heap. No layout names what it reads then, and nothing can
+// tell whether that still exists.
+SpvOpLeavesBindings(op: u16): bool {
+    return match op {
+        // Forward pointers, and pointers to and from numbers.
+        39 | 117 | 120 { true }
+        // Untyped pointers and variables, and pointers into a descriptor heap.
+        4417 | 4418 | 5119 | 5126 { true }
+        // Acceleration structures, images and samplers from numbers.
+        SpvOpConvertUToAccelerationStructure | 5391 | 5392 | 5395 | 6529 | 6530 | 6531 { true }
+        _ { false }
+    }
+}
+
+// Whether capability allows any instruction of SpvOpLeavesBindings, itself or
+// by a capability it implies.
+SpvCapabilityLeavesBindings(capability: u32): bool {
+    return match capability {
+        // Addresses and GenericPointer.
+        4 | 38 | SpvCapPhysicalStorageBufferAddresses { true }
+        // Untyped pointers, those of variable length arrays, descriptor heaps.
+        4473 | 6243 | 5128 { true }
+        // Bindless images and samplers.
+        5390 | 6528 { true }
+        _ { false }
+    }
+}
+
 SpvStageToExecModel(s: Stage): u32 {
     return match s {
         .Vertex { SpvExecVertex }
@@ -188,40 +272,55 @@ SpvStageToExecModel(s: Stage): u32 {
 
 SpvHasResultId(op: u16): bool {
     return match op {
-        11 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 32 |
+        11 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 32 | 33 |
             41 | 42 | 43 | 44 | 46 | 48 | 49 | 50 | 51 | 52 | 54 | 59 | 65 | 66 | 67 |
-            7 | 73 { true }
+            7 | 73 | 4472 | 5341 { true }
         _ { false }
     }
 }
 
 SpvResultIdWord(op: u16): int {
-    // OpString(7), OpExtInstImport(11), OpType*(19..39), OpDecorationGroup(73) have result ID at word 1.
+    // OpString(7), OpExtInstImport(11), OpType*, OpDecorationGroup(73) have result ID at word 1.
     // OpConstant*(41..52), OpFunction(54), OpVariable(59), OpAccessChain(65..67) have result ID at word 2.
-    if (op >= 19 && op <= 39) || op == 7 || op == 11 || op == 73 {
+    if SpvTypeIdWord(op) || op == 7 || op == 11 || op == 73 {
         return 1
     }
     return 2
 }
 
 SpvTypeIdWord(op: u16): bool {
-    return op >= 19 && op <= 39
+    return (op >= 19 && op <= 39) || op == SpvOpTypeRayQuery || op == SpvOpTypeAccelerationStructure
 }
 
-// Compact preamble record stored in a fixed-size or heap-backed table.
-const SpvHashCap: int = 512
+// Per-type transitive taint & DFS state bits stored in SpvTypeRec.flags.
+const SpvFlagAccel: u8 = 1
+const SpvFlagOpaque: u8 = 2
+const SpvFlagSampledImg: u8 = 4
+const SpvFlagRayQuery: u8 = 8
+const SpvFlagVisiting: u8 = 16
+const SpvFlagDone: u8 = 32
+const SpvFlagTaintMask: u8 = 15
 
+// Compact preamble records stored in fixed stack slices or dynamic HeapLists.
 struct SpvTypeRec {
+    word_pos: int
     id: u32
-    op: u16
     w1: u32
     w2: u32
     w3: u32
     w4: u32
     w5: u32
     w6: u32
-    word_pos: int
-    wc: int
+    w7: u32
+    wc: i32
+    op: u16
+    // Transitive type taint (SpvFlag*) computed in post-parse validation.
+    flags: u8
+}
+
+struct SpvConstRec {
+    val: int
+    id: u32
 }
 
 struct SpvVarRec {
@@ -230,9 +329,9 @@ struct SpvVarRec {
     sc: u32
     set: u32
     binding: u32
+    location: i32
     has_set: bool
     has_binding: bool
-    location: i32
     has_builtin: bool
     non_writable: bool
     non_const_index: bool
@@ -243,18 +342,55 @@ struct SpvDecRec {
     member: i32
     dec: u32
     val: u32
+    order: u32
 }
 
-struct SpvScratch {
-    types: [512]SpvTypeRec
+linear mut view struct SpvScratch {
+    dynamic: bool
+    alloc: &Alloc
+
+    // Dynamic heap-backed tables (empty when !dynamic).
+    d_types: HeapList[SpvTypeRec]
+    d_type_hash: HeapList[i32]
+    d_vars: HeapList[SpvVarRec]
+    d_var_hash: HeapList[i32]
+    d_decs: HeapList[SpvDecRec]
+    d_consts: HeapList[SpvConstRec]
+    d_const_hash: HeapList[i32]
+
+    // Stack-backed fixed slices (empty when dynamic).
+    f_types: mut []SpvTypeRec
+    f_type_hash: mut []i32
+    f_vars: mut []SpvVarRec
+    f_var_hash: mut []i32
+    f_decs: mut []SpvDecRec
+    f_consts: mut []SpvConstRec
+    f_const_hash: mut []i32
+
     type_count: int
-    type_hash: [1024]i16
-    vars: [64]SpvVarRec
     var_count: int
-    decs: [1024]SpvDecRec
     dec_count: int
-    const_ids: [256]u32
-    const_vals: [256]int
     const_count: int
-    const_hash: [512]i16
+    decs_sorted: bool
+}
+
+SpvScratch.Free(self) {
+    SpvScratch(
+        alloc,
+        d_types,
+        d_type_hash,
+        d_vars,
+        d_var_hash,
+        d_decs,
+        d_consts,
+        d_const_hash,
+        ..
+    ) := self
+    d_types.Free(alloc)
+    d_type_hash.Free(alloc)
+    d_vars.Free(alloc)
+    d_var_hash.Free(alloc)
+    d_decs.Free(alloc)
+    d_consts.Free(alloc)
+    d_const_hash.Free(alloc)
 }

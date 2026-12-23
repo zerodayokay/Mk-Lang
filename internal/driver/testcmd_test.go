@@ -158,10 +158,10 @@ func TestMkTestJSON(t *testing.T) {
 	}
 }
 
-// TestMkTestChildTimeout: a test that never returns is killed
+// TestMkTestChildTimeout: a test that runs for minutes is killed
 // after --timeout and reported timeout; the other tests still run.
 func TestMkTestChildTimeout(t *testing.T) {
-	src := "test \"spins\" {\n    var n := 0\n    for {\n        n = n +% 1\n    }\n}\n\ntest \"returns\" {\n    Assert(true)\n}\n"
+	src := "test \"spins\" {\n    var n := 0\n    for n < 300_000_000_000 {\n        n = n +% 1\n    }\n}\n\ntest \"returns\" {\n    Assert(true)\n}\n"
 	dir := testPkg(t, map[string]string{"t.mk": src})
 	start := time.Now()
 	rep := mkTest(t, Config{Root: filepath.Join(dir, "t.mk"), TestTimeout: 2 * time.Second}, TestOptions{})

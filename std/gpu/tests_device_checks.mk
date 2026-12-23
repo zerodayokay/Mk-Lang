@@ -7,11 +7,13 @@
 // fails DeviceLost, every Close releases, a new Open works); MXCSR unchanged
 // across Open, pipeline creation, submission and present; no heap
 // allocation across 1,000 recorded and submitted frames; WriteBuffer
-// ordered against submissions; odd-size texture copies; and a dynamic
-// uniform offset at the last aligned position of its buffer.
+// ordered against submissions; odd-size texture copies; a dynamic uniform
+// offset at the last aligned position of its buffer; and buffers and
+// textures at the adapter's size limits.
 //
-// How: loss is injected with Device.TriggerLossForTest (D3D12 RemoveDevice,
-// Vulkan a fault at the next submit); the counting heap of std.gpu.dx counts
+// How: Device.LoseAt loses the device at each of its points (D3D12 really
+// removes it, Vulkan is told so or finds a jumped counter while its work runs
+// on); the counting heap of std.gpu.dx counts
 // every allocation the device makes; results are read back and compared
 // with what was written.
 
@@ -74,42 +76,73 @@ WaitIdleLost(dev: mut Device, io: Io): bool {
     return false
 }
 
-test "device loss: calls fail DeviceLost, Close releases everything, a new Open works" (sys: &System) {
+MapLost(dev: mut Device, io: Io, b: &Buffer): bool {
+    m := dev.MapRead(io, b, 0, 256) else e return IsDeviceLost(e)
+    m.Unmap()
+    return false
+}
+
+// Loses dev at point, whose allocation, submission or wait is the first call
+// to follow, and reports whether the loss was met there: by the call itself or,
+// for a submission, by the next one.
+LostAt(sys: &System, dev: mut Device, b: &Buffer, rb: &Buffer, point: LossPoint): Error!bool {
+    // Work the GPU may still have when the device is lost.
+    for _ in 0..4 {
+        try SubmitClear(dev, b)
+    }
+    try dev.LoseAt(point)
+    match point {
+        .Allocation { return NewBufferLost(dev) }
+        .Submit {
+            at_submit := SubmitLost(dev, b)
+            return at_submit || WaitIdleLost(dev, sys.io)
+        }
+        _ {
+            var enc := try dev.Encoder("read")
+            onerr enc.Abandon()
+            enc.CopyBuffer(b, 0, rb, 0, 256)
+            try enc.Submit()
+            return MapLost(dev, sys.io, rb)
+        }
+    }
+}
+
+test "device loss: at allocation, submit and completion, then Close and a new Open" (sys: &System) {
     kind := match SelectedKind(sys) {
         some(k) { k }
         none { return }
     }
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Validate)
-    onerr dev.Abandon(sys.io)
-    b := try NewStorageBuffer(mut dev, 256, "loss_b")
-    onerr b.Close(mut dev)
-    try SubmitClear(mut dev, &b)
-    try dev.WaitIdle(sys.io)
+    for point in [LossPoint.Allocation, LossPoint.Submit, LossPoint.Completion] {
+        var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Validate)
+        onerr dev.Abandon(sys.io)
+        b := try NewStorageBuffer(mut dev, 256, "loss_b")
+        onerr b.Close(mut dev)
+        rb := try NewReadbackBuffer(mut dev, 256, "loss_rb")
+        onerr rb.Close(mut dev)
+        Assert(try LostAt(sys, mut dev, &b, &rb, point))
+        // Once a call has reported the loss, every call does.
+        Assert(NewBufferLost(mut dev))
+        Assert(EncoderLost(mut dev))
+        Assert(SubmitLost(mut dev, &b))
+        Assert(WaitIdleLost(mut dev, sys.io))
+        Assert(MapLost(mut dev, sys.io, &rb))
+        b.Close(mut dev)
+        rb.Close(mut dev)
+        vulkan := dev.Backend() == Backend.Vulkan
+        l := dev.Close(sys.io)
+        Assert(l.native == 0)
+        // Close waited for the work a device told to be lost still had.
+        Assert(!vulkan || l.errors == 0)
 
-    // Vulkan reports the loss from the next submit; D3D12 accepts that
-    // submit and reports the removal from the wait on it. Once a call has
-    // reported the loss, every call does.
-    dev.TriggerLossForTest()
-    at_submit := SubmitLost(mut dev, &b)
-    at_wait := WaitIdleLost(mut dev, sys.io)
-    _ = sys.Print("loss reported at submit={s} wait={w}\n", (s: at_submit, w: at_wait)) else {}
-    Assert(at_submit || at_wait)
-    Assert(NewBufferLost(mut dev))
-    Assert(EncoderLost(mut dev))
-    Assert(SubmitLost(mut dev, &b))
-    Assert(WaitIdleLost(mut dev, sys.io))
-    b.Close(mut dev)
-    l := dev.Close(sys.io)
-    Assert(l.native == 0)
-
-    var again := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Validate)
-    onerr again.Abandon(sys.io)
-    b2 := try NewStorageBuffer(mut again, 256, "reopen_b")
-    onerr b2.Close(mut again)
-    try SubmitClear(mut again, &b2)
-    try again.WaitIdle(sys.io)
-    b2.Close(mut again)
-    AssertCleanLeaks(sys, again)
+        var again := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Validate)
+        onerr again.Abandon(sys.io)
+        b2 := try NewStorageBuffer(mut again, 256, "reopen_b")
+        onerr b2.Close(mut again)
+        try SubmitClear(mut again, &b2)
+        try again.WaitIdle(sys.io)
+        b2.Close(mut again)
+        AssertCleanLeaks(sys, again)
+    }
 }
 
 // PresentLoop shows n cleared frames on sc; false when the window is
@@ -188,6 +221,48 @@ PresentWinFrames(io: Io, dev: mut Device, n: int): Error!bool {
     return try PresentLoop(io, dev, mut sc, n)
 }
 
+// Shows frames on a window, then closes it and its swapchain in one order. A
+// swapchain whose window went first still presents, to a hidden window.
+CloseWindowAndSwapchain(io: Io, dev: mut Device, window_first: bool): Error!void {
+    var opts := window.DefaultWindowOptions
+    opts.visible = false
+    opts.width = 64
+    opts.height = 64
+    w := window.Open(io, opts) else return
+    var sc := dev.NewSwapchain(io, &w, DefaultSwapchainOptions) else e {
+        w.Close()
+        fail e
+    }
+    _ = PresentLoop(io, dev, mut sc, 2) else e {
+        sc.Close(io, dev)
+        w.Close()
+        fail e
+    }
+    if window_first {
+        w.Close()
+        _ = PresentLoop(io, dev, mut sc, 2) else e {
+            sc.Close(io, dev)
+            fail e
+        }
+        sc.Close(io, dev)
+    } else {
+        sc.Close(io, dev)
+        w.Close()
+    }
+}
+
+test "device present: a window and its swapchain close in either order" (sys: &System) {
+    kind := match SelectedKind(sys) {
+        some(k) { k }
+        none { return }
+    }
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict)
+    defer AssertCleanLeaks(sys, dev)
+    for window_first in [false, true, false, true] {
+        try CloseWindowAndSwapchain(sys.io, mut dev, window_first)
+    }
+}
+
 // MxcsrControl is the environment part of MXCSR: the exception masks,
 // rounding mode, flush-to-zero and denormals-are-zero (bits 6-15). Bits 0-5
 // are sticky status flags that any inexact operation sets, Mk's own
@@ -245,14 +320,12 @@ test "device MXCSR: unchanged across Open, pipeline creation, submit and present
     try CheckDeviceMxcsr(sys, kind)
 }
 
-test "device frames: 1000 recorded and submitted frames allocate nothing" (sys: &System) {
-    kind := match SelectedKind(sys) {
-        some(k) { k }
-        none { return }
-    }
+// Submits 1000 frames after some to warm up, at most 3 of them unfinished,
+// and returns what the device took from its heap for them.
+AllocationsOfFrames(sys: &System, kind: str, mode: DebugMode): Error!i64 {
     counts := dx.NewCountingHeapState(sys.heap.Alloc())
     heap := dx.MakeCountingHeap(&counts)
-    var dev := try OpenDeviceForKind(&heap, sys.io, kind, DebugMode.Strict)
+    var dev := try OpenDeviceForKind(&heap, sys.io, kind, mode)
     defer AssertCleanLeaks(sys, dev)
 
     rt := try DevNewRtTex(mut dev, 64, 64, 1, 1, "fr_rt")
@@ -314,9 +387,20 @@ test "device frames: 1000 recorded and submitted frames allocate nothing" (sys: 
         }
     }
     try dev.WaitIdle(sys.io)
-    after := dx.CountingHeapAllocs(&counts).allocs
-    _ = sys.Print("device heap allocations across 1000 frames: {n}\n", (n: after - before)) else {}
-    Assert(after == before)
+    return dx.CountingHeapAllocs(&counts).allocs - before
+}
+
+test "device frames: 1000 recorded and submitted frames allocate nothing" (sys: &System) {
+    kind := match SelectedKind(sys) {
+        some(k) { k }
+        none { return }
+    }
+    // The debug layer checks the same frames, but the device keeps its
+    // messages: D3D12 reports each command allocator, which a slow frame adds.
+    _ = try AllocationsOfFrames(sys, kind, DebugMode.Strict)
+    n := try AllocationsOfFrames(sys, kind, DebugMode.Off)
+    _ = sys.Print("device heap allocations across 1000 frames: {n}\n", (n)) else {}
+    Assert(n == 0)
 }
 
 test "device writes: WriteBuffer ordered against submissions, odd-size texture copies" (sys: &System) {
@@ -537,4 +621,103 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
     img := try DevReadImage(sys.arena, sys.io, mut dev, &rt, 64, 64)
     c := (32 * 64 + 32) * 4
     Assert(img.data[c] == 0 && img.data[c + 1] == 255 && img.data[c + 2] == 0 && img.data[c + 3] == 255)
+}
+
+TextureTooLarge(dev: mut Device, td: TextureDesc): bool {
+    tex := dev.NewTexture(td) else e {
+        return match e {
+            OutOfDeviceMemory { true }
+            _ { false }
+        }
+    }
+    tex.Close(dev)
+    return false
+}
+
+test "device versions: each adapter names its driver and API, and Open the same ones" (sys: &System) {
+    kind := match SelectedKind(sys) {
+        some(k) { k }
+        none { return }
+    }
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Off)
+    defer AssertCleanLeaks(sys, dev)
+    opened := dev.Info()
+    all := try Adapters(sys.arena, sys.io, opened.id.backend)
+    var found := false
+    for ai in 0..all.Len() {
+        ad := &all[ai]
+        line := try sys.arena.Fmt("{ad}", (ad: *ad))
+        _ = sys.Print("{line}\n", (line)) else {}
+        Assert(ad.driver_version != 0 && line.StartsWith(ad.name))
+        if ad.id.backend == Backend.D3d12 {
+            Assert(ad.api_version >= 0xb000 && line.Has(", Direct3D 12 feature level 1"))
+        } else {
+            Assert(ad.api_version >> 22 == 1 && line.Has(", Vulkan 1."))
+        }
+        if ad.id.luid == opened.id.luid {
+            Assert(ad.driver_version == opened.driver_version && ad.api_version == opened.api_version)
+            Assert(line.Eq(&(try sys.arena.Fmt("{d}", (d: *opened)))))
+            found = true
+        }
+    }
+    Assert(found)
+}
+
+test "device limits: the largest buffer is the adapter's, and more is refused" (sys: &System) {
+    kind := match SelectedKind(sys) {
+        some(k) { k }
+        none { return }
+    }
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict)
+    defer AssertCleanLeaks(sys, dev)
+    lim := dev.Limits()
+    portable := DefaultPortableLimits
+    var u := NoBufferUsage
+    u.storage = true
+    u.copy_src = true
+    u.copy_dst = true
+    ExpectBadBuf(mut dev, lim.max_buffer_size + 1, u, Misuse.LimitExceeded)
+    if dev.Backend() == Backend.D3d12 {
+        Assert(lim.max_buffer_size >= portable.max_buffer_size && lim.max_buffer_size <= 2147483648)
+        Assert(lim.max_storage_binding == portable.max_storage_binding)
+    } else {
+        _ = sys.Print(
+            "buffer {b}, storage binding {s}\n",
+            (b: lim.max_buffer_size, s: lim.max_storage_binding),
+        ) else {}
+        // What Vulkan 1.3 asks of every driver.
+        Assert(lim.max_buffer_size >= 1073741824 && lim.max_buffer_size < 4294967296)
+        Assert(lim.max_storage_binding >= 134217728)
+
+        // 1 TiB of texels: within the texture limits, past any allocation.
+        var td := DefaultTextureDesc
+        td.format = TextureFormat.Rgba32Float
+        td.width = lim.max_texture_size
+        td.height = lim.max_texture_size
+        td.layers = lim.max_texture_layers
+        Assert(TextureTooLarge(mut dev, td))
+    }
+
+    if lim.max_buffer_size >= portable.max_buffer_size + 1024 {
+        // A buffer past the portable size is zero to its end and written there.
+        size := portable.max_buffer_size + 1024
+        large := try dev.NewBuffer(size, u, "large")
+        defer large.Close(mut dev)
+        var ru := NoBufferUsage
+        ru.map_read = true
+        ru.copy_dst = true
+        back := try dev.NewBuffer(32, ru, "large_back")
+        defer back.Close(mut dev)
+        ones: [16]u8 = [1; 16]
+        try dev.WriteBuffer(&large, size - 16, &ones)
+        var enc := try dev.Encoder("large")
+        onerr enc.Abandon()
+        enc.CopyBuffer(&large, size - 32, &back, 0, 32)
+        try enc.Submit()
+        m := try dev.MapRead(sys.io, &back, 0, 32)
+        defer m.Unmap()
+        for i in 0..32 {
+            Assert(m.Bytes()[i] == if i < 16 { 0 } else { 1 })
+        }
+    }
 }

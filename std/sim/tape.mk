@@ -249,8 +249,8 @@ TapeDrop(io: Io, a: uint, disarm: bool) {
 // TapeOp: the call op op is one the tape logs and replays: the
 // file system's and the metadata ops, whose outputs are a result, the
 // four words and the out bytes, and whose handles are runtime handles
-// (IoOpDirOpenAt's and IoOpListen's new ones are logged as other new
-// handles are). The rest answer Unsupported (core.InertCall): Map and
+// (IoOpDirOpenAt's, IoOpHoldDir's and IoOpListen's new ones are logged as other
+// new handles are). The rest answer Unsupported (core.InertCall): Map and
 // Unmap (an address in this process), Pipe, Spawn, Signal, Detach and
 // GroupEnd (a child, and OS handles std.rt wraps after the call), the Pty
 // ops, TermOpen, TermMode, Ready and TermRead (a terminal, and OS handles
@@ -268,7 +268,9 @@ TapeOp(op: u32): bool {
         op == core.IoOpIsTerminal || op == core.IoOpTermSize || op == core.IoOpTimeZone ||
         op == core.IoOpDataSync || op == core.IoOpDirOpenAt || op == core.IoOpRemoveAt || op == core.IoOpListen ||
         op == core.IoOpUdpConnect || op == core.IoOpTryRecvFrom || op == core.IoOpDirSync || op == core.IoOpRealPath ||
-        op == core.IoOpPathStyle
+        op == core.IoOpPathStyle || op == core.IoOpRenameNew || op == core.IoOpExchange ||
+        op == core.IoOpMakePrivateDir || op == core.IoOpReach || op == core.IoOpHoldDir ||
+        op == core.IoOpEntryAt
 }
 
 // CountOp: op's value is the count of out bytes it wrote.
@@ -301,8 +303,9 @@ GetWords(b: []u8): core.IoWords {
 // logs the answer, a Replayer answers it from the log.
 // The ops TapeOp names are logged with their inputs' digest and replayed
 // with their result, words and out bytes (OCall + op); a Recorder
-// forwards each to its inner Io, IoOpDirOpenAt through rt.DirOpenAt, so
-// a native inner Io's directory handle is wrapped before it is logged.
+// forwards each to its inner Io, IoOpDirOpenAt through rt.DirOpenAt and
+// IoOpHoldDir through rt.HoldDir, so a native inner Io's directory handle is
+// wrapped before it is logged.
 // Every other op answers Unsupported, as an Io with no OS does
 // (core.InertCall). O(the op's bytes) besides the inner call; allocates
 // the log's growth.
@@ -342,7 +345,7 @@ TCall(io: Io, a: *core.IoCallArgs): core.IoResult {
     }
     d = FnvI(FnvI(FnvI(FnvI(FnvI(d, i64(outn)), w.a), w.b), w.c), w.d)
     tag := CallTag(op)
-    hfx := if op == core.IoOpDirOpenAt || op == core.IoOpListen { HNew } else { HNone }
+    hfx := if MakesHandle(tag) { HNew } else { HNone }
     var wb: [32]u8 = [0; 32]
     if m.replay {
         bd := if CountOp(op) { Bound(
@@ -368,6 +371,10 @@ TCall(io: Io, a: *core.IoCallArgs): core.IoResult {
     if op == core.IoOpDirOpenAt {
         unsafe "p and pn are the caller's slice, live until this returns" {
             r = rt.DirOpenAt(m.inner, h, raw.Slice((*a).p, (*a).pn))
+        }
+    } else if op == core.IoOpHoldDir {
+        unsafe "p and pn are the caller's slice, live until this returns" {
+            r = rt.HoldDir(m.inner, raw.Slice((*a).p, (*a).pn), w.a == 1)
         }
     } else {
         r = core.IoCall(m.inner, a)

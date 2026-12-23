@@ -1,13 +1,17 @@
 // Why: reading a row column by column (ColumnType, then Int, Str, ...) takes the connection lock once per call,
 // and with it a task lookup, so a 20-row, 5-column result spends more time in lock and unlock than in SQLite.
 //
+// Also, Int, Float, Str and Blob convert whatever they find and give 0 or "" for a NULL, so a damaged or
+// foreign file reads as plausible data.
+//
 // What: ColumnValue, Stmt.RowBytes and Stmt.ReadRow, which read the whole current row under one lock, and
-// RowStep and Stmt.StepRow, which step to the next row and read it under one hold of the lock.
+// RowStep and Stmt.StepRow, which step to the next row and read it under one hold of the lock. ExactInt,
+// ExactFloat, ExactStr and ExactBlob read one column and fail unless it holds that storage class (WrongType).
 //
 // How: both hold the connection lock (as the per-column readers do) for one pass over the row's columns.
 // ReadRow copies text and blobs into the caller's arena, so its values outlive the next Step; RowBytes lets a
 // caller that bounds what it keeps count a row before copying it. Text that is not UTF-8 reads as "", as Str
-// gives it.
+// gives it. The exact readers look at the storage class and take the value under the same hold of the lock.
 
 import c.sqlite3
 import std.raw
@@ -60,11 +64,7 @@ export enum RowStep {
 /// plus the step.
 export Stmt.StepRow(mut self, io: Io, a: &Arena, max_bytes: int): Error!RowStep from a {
     g := try self.LockDb(io)
-    var h_addr: uint = 0
-    unsafe "self.db is live by the loan" {
-        h_addr = raw.Addr((*self.db).h)
-    }
-    args := StepJobArgs(io, h_addr, s_addr: raw.Addr(self.s), rc: 0)
+    args := StepJobArgs(io, db_addr: raw.Addr(self.db), s_addr: raw.Addr(self.s), rc: 0)
     WatchArm(self.db, io)
     res := runtime.Blocking(io, args, StepJob) else e {
         WatchDisarm(self.db)
@@ -156,4 +156,106 @@ CopyColumnBlob(a: &Arena, p: *u8, n: i32): OutOfMemory![]u8 from a {
         try out.Extend(raw.Slice(p, int(n)))
     }
     return out.Done()[..]
+}
+
+/// Column col of the current row holds a value of storage class got, not the want that an exact read asked
+/// for. A NULL is got: Null.
+export error WrongType(col: int, want: ValueKind, got: ValueKind)
+
+// ExactCell is one column's value as the storage class it has: num for Int, real for Float, n bytes at p for
+// Text and Blob.
+struct ExactCell {
+    num: i64
+    real: f64
+    p: *u8
+    n: i32
+    rc: i32
+}
+
+// Stmt.Exact reads column col when its storage class is want. The bytes at p stay valid until the next Step,
+// Reset or Close.
+Stmt.Exact(&self, col: int, want: ValueKind): Error|WrongType!ExactCell {
+    var out := ExactCell(num: 0, real: 0.0, p: raw.Null[u8](), n: 0, rc: sqlite3.SqliteOk)
+    var got := ValueKind.Null
+    g := self.HoldDb()
+    unsafe "self.db is live by the loan and its connection lock is held" {
+        cols := int(sqlite3.sqlite3_data_count(self.s))
+        if cols == 0 {
+            out.rc = CodeMisuse
+        } else if col < 0 || col >= cols {
+            out.rc = CodeRange
+        } else {
+            c := Trunc[i32](col)
+            got = KindOf(sqlite3.sqlite3_column_type(self.s, c))
+            if got == want {
+                match want {
+                    .Int { out.num = sqlite3.sqlite3_column_int64(self.s, c) }
+                    .Float { out.real = sqlite3.sqlite3_column_double(self.s, c) }
+                    .Text {
+                        out.p = sqlite3.sqlite3_column_text(self.s, c)
+                        out.n = sqlite3.sqlite3_column_bytes(self.s, c)
+                        // SQLite gives a pointer even for no bytes, except when its conversion ran out of memory.
+                        if raw.IsNull(out.p) {
+                            out.rc = CodeNoMem
+                        }
+                    }
+                    .Blob {
+                        out.p = sqlite3_column_blob(self.s, c)
+                        out.n = sqlite3.sqlite3_column_bytes(self.s, c)
+                        if raw.IsNull(out.p) && out.n > 0 {
+                            out.rc = CodeNoMem
+                        }
+                    }
+                    .Null {}
+                }
+            }
+        }
+    }
+    g.Unlock()
+    if out.rc != sqlite3.SqliteOk {
+        fail Fail(out.rc)
+    }
+    if got != want {
+        fail WrongType(col, want, got)
+    }
+    return out
+}
+
+/// Column col (from 0) of the current row, which must hold an integer. Fails with WrongType for a NULL and any
+/// other storage class, Misuse when no row is current, and Sqlite(25) for a col out of range. A column that may
+/// be NULL is asked with IsNull first. O(1).
+export Stmt.ExactInt(&self, col: int): Error|WrongType!i64 {
+    return (try self.Exact(col, ValueKind.Int)).num
+}
+
+/// Column col of the current row, which must hold a floating-point number. An integer is WrongType too: SQLite
+/// gives one back only from a column without REAL affinity. SQLite stores -0.0 in a REAL column as 0, so it reads
+/// back as +0.0. Otherwise fails as ExactInt does. O(1).
+export Stmt.ExactFloat(&self, col: int): Error|WrongType!f64 {
+    return (try self.Exact(col, ValueKind.Float)).real
+}
+
+/// Column col of the current row, which must hold text. The result borrows the Stmt as Str's does. Fails with
+/// Utf8Error for bytes that are not UTF-8, OutOfMemory when SQLite cannot convert a UTF-16 database's text, and
+/// otherwise as ExactInt does. O(len).
+export Stmt.ExactStr(&self, col: int): Error|WrongType|Utf8Error!str from self {
+    cell := try self.Exact(col, ValueKind.Text)
+    if cell.n <= 0 {
+        return ""
+    }
+    unsafe "p holds n bytes until the next Step, Reset or Close, all of which take self mut" {
+        return try str.From(raw.Slice(cell.p, int(cell.n)))
+    }
+}
+
+/// Column col of the current row, which must hold a blob. The result borrows the Stmt as Blob's does, and is
+/// empty only for a blob of no bytes. Otherwise fails as ExactInt does. O(1) after SQLite expands a zeroblob.
+export Stmt.ExactBlob(&self, col: int): Error|WrongType![]u8 from self {
+    cell := try self.Exact(col, ValueKind.Blob)
+    if cell.n <= 0 {
+        return "".AsBytes()
+    }
+    unsafe "p holds n bytes until the next Step, Reset or Close, all of which take self mut" {
+        return raw.Slice(cell.p, int(cell.n))
+    }
 }

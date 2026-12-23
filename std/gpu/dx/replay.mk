@@ -39,6 +39,11 @@ const StreamOpCopyTexture: u8 = 19
 const StreamOpClearBuffer: u8 = 20
 const StreamOpPushDebugGroup: u8 = 21
 const StreamOpPopDebugGroup: u8 = 22
+const StreamOpAccelGeometry: u8 = 23
+const StreamOpBuildAccel: u8 = 24
+const StreamOpDrawIndirect: u8 = 25
+const StreamOpDrawIndexedIndirect: u8 = 26
+const StreamOpDispatchIndirect: u8 = 27
 
 /// Render pass attachment metadata passed from portable CommandStream to replay.
 export struct PassReplaySpec {
@@ -282,7 +287,10 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
         }
 
         var cur_rs := raw.Null[DxRootSig]()
+        var cur_rs_sig := raw.Null[d3d12.ID3D12RootSignature]()
         var cur_is_comp := false
+        var cur_has_nw := false
+        var accel_geom_count := 0
 
         for ci in 0..(*p).chunk_count {
             span := chunks[ci]
@@ -316,15 +324,19 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                     is_comp := HdrFlags(w0) != 0
                     pp := raw.FromAddr[DxPipeline](Trunc[uint](words[wi + 1]))
                     rs := (*pp).root_sig
-                    if !raw.Same(rs, cur_rs) || is_comp != cur_is_comp {
+                    has_nw := is_comp && (*pp).uses_num_workgroups
+                    sig := if has_nw { (*rs).nw_sig } else { (*rs).sig }
+                    if !raw.Same(sig, cur_rs_sig) || is_comp != cur_is_comp {
                         if is_comp {
-                            (*cmd).SetComputeRootSignature((*rs).sig)
+                            (*cmd).SetComputeRootSignature(sig)
                         } else {
-                            (*cmd).SetGraphicsRootSignature((*rs).sig)
+                            (*cmd).SetGraphicsRootSignature(sig)
                         }
                         cur_rs = rs
+                        cur_rs_sig = sig
                         cur_is_comp = is_comp
                     }
+                    cur_has_nw = has_nw
                     (*cmd).SetPipelineState((*pp).pso)
                     if !is_comp {
                         (*cmd).IaSetPrimitiveTopology((*pp).topology)
@@ -420,7 +432,7 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                     (*cmd).OmSetStencilRef(HdrArg(w0))
                 } else if op == StreamOpSetImmediates {
                     is_comp := HdrFlags(w0) != 0
-                    num_vals := Cast[windows.Uint](HdrArg(w0) / 4)
+                    num_vals := Cast[windows.Uint]((HdrArg(w0) + 3) / 4)
                     if !raw.IsNull(cur_rs) && (*cur_rs).has_imm && num_vals > 0 {
                         data_ptr := raw.PtrCast[u64, void](raw.Of(&words[wi + 1]))
                         if is_comp {
@@ -453,7 +465,86 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                 } else if op == StreamOpDispatch {
                     gx := HdrArg(w0)
                     w1 := words[wi + 1]
-                    (*cmd).Dispatch(gx, Lo32(w1), Hi32(w1))
+                    gy := Lo32(w1)
+                    gz := Hi32(w1)
+                    if cur_has_nw && !raw.IsNull(cur_rs) {
+                        var dims: [3]u32 = [gx, gy, gz]
+                        (*cmd).SetComputeRoot32BitConstants(
+                            (*cur_rs).nw_param,
+                            3,
+                            raw.PtrCast[u32, void](raw.Of(&dims[0])),
+                            0,
+                        )
+                    }
+                    (*cmd).Dispatch(gx, gy, gz)
+                } else if op == StreamOpDrawIndirect {
+                    bp := raw.FromAddr[DxBuffer](Trunc[uint](words[wi + 1]))
+                    off := words[wi + 2]
+                    (*cmd).ExecuteIndirect(
+                        (*(*p).dev).cmd_sig_draw,
+                        1,
+                        (*bp).res,
+                        off,
+                        raw.Null[d3d12.ID3D12Resource](),
+                        0,
+                    )
+                } else if op == StreamOpDrawIndexedIndirect {
+                    bp := raw.FromAddr[DxBuffer](Trunc[uint](words[wi + 1]))
+                    off := words[wi + 2]
+                    (*cmd).ExecuteIndirect(
+                        (*(*p).dev).cmd_sig_draw_indexed,
+                        1,
+                        (*bp).res,
+                        off,
+                        raw.Null[d3d12.ID3D12Resource](),
+                        0,
+                    )
+                } else if op == StreamOpDispatchIndirect {
+                    bp := raw.FromAddr[DxBuffer](Trunc[uint](words[wi + 1]))
+                    off := words[wi + 2]
+                    if cur_has_nw && !raw.IsNull(cur_rs) && !raw.IsNull((*cur_rs).nw_cmd_sig) {
+                        nw_buf := (*(*p).dev).nw_indirect_buf
+                        EmitTransition(
+                            cmd,
+                            nw_buf,
+                            D3d12AllSubresources,
+                            d3d12.D3d12ResourceStateCommon,
+                            d3d12.D3d12ResourceStateCopyDest,
+                        )
+                        (*cmd).CopyBufferRegion(nw_buf, 0, (*bp).res, off, 12)
+                        (*cmd).CopyBufferRegion(nw_buf, 12, (*bp).res, off, 12)
+                        EmitTransition(
+                            cmd,
+                            nw_buf,
+                            D3d12AllSubresources,
+                            d3d12.D3d12ResourceStateCopyDest,
+                            d3d12.D3d12ResourceStateIndirectArgument,
+                        )
+                        (*cmd).ExecuteIndirect(
+                            (*cur_rs).nw_cmd_sig,
+                            1,
+                            nw_buf,
+                            0,
+                            raw.Null[d3d12.ID3D12Resource](),
+                            0,
+                        )
+                        EmitTransition(
+                            cmd,
+                            nw_buf,
+                            D3d12AllSubresources,
+                            d3d12.D3d12ResourceStateIndirectArgument,
+                            d3d12.D3d12ResourceStateCommon,
+                        )
+                    } else {
+                        (*cmd).ExecuteIndirect(
+                            (*(*p).dev).cmd_sig_dispatch,
+                            1,
+                            (*bp).res,
+                            off,
+                            raw.Null[d3d12.ID3D12Resource](),
+                            0,
+                        )
+                    }
                 } else if op == StreamOpCopyBuffer {
                     nbytes := u64(HdrArg(w0))
                     is_staged := HdrFlags(w0) != 0
@@ -490,8 +581,13 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                     by := ah / (*tp).block_h
                     rows_p := if rpl == 0 { by } else { Cast[int](rpl) }
                     slice_bytes := u64(bpr) * Cast[u64](rows_p)
+                    is_3d := (*tp).depth > 1
                     for li in 0..layer_count {
-                        sub := Cast[windows.Uint](mip + (first_layer + li) * (*tp).mips + plane * (*tp).mips * (*tp).layers)
+                        sub := if is_3d {
+                            Cast[windows.Uint](mip)
+                        } else {
+                            Cast[windows.Uint](mip + (first_layer + li) * (*tp).mips + plane * (*tp).mips * (*tp).layers)
+                        }
                         var dst_loc := Zero[d3d12.D3d12TextureCopyLocation]()
                         dst_loc.p_resource = (*tp).res
                         dst_loc.type_ = d3d12.D3d12TextureCopyTypeSubresourceIndex
@@ -517,11 +613,12 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                             bottom: Cast[windows.Uint](ah),
                             back: 1,
                         )
+                        dst_z: windows.Uint = if is_3d { Cast[windows.Uint](first_layer + li) } else { 0 }
                         (*cmd).CopyTextureRegion(
                             raw.Of(&dst_loc),
                             dx,
                             dy,
-                            0,
+                            dst_z,
                             raw.Of(&src_loc),
                             raw.Of(&bx_src),
                         )
@@ -546,8 +643,13 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                     by := ah / (*tp).block_h
                     rows_p := if rpl == 0 { by } else { Cast[int](rpl) }
                     slice_bytes := u64(bpr) * Cast[u64](rows_p)
+                    is_3d := (*tp).depth > 1
                     for li in 0..layer_count {
-                        sub := Cast[windows.Uint](mip + (first_layer + li) * (*tp).mips + plane * (*tp).mips * (*tp).layers)
+                        sub := if is_3d {
+                            Cast[windows.Uint](mip)
+                        } else {
+                            Cast[windows.Uint](mip + (first_layer + li) * (*tp).mips + plane * (*tp).mips * (*tp).layers)
+                        }
                         var dst_loc := Zero[d3d12.D3d12TextureCopyLocation]()
                         dst_loc.p_resource = (*bp).res
                         dst_loc.type_ = d3d12.D3d12TextureCopyTypePlacedFootprint
@@ -565,13 +667,14 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                         src_loc.p_resource = (*tp).res
                         src_loc.type_ = d3d12.D3d12TextureCopyTypeSubresourceIndex
                         src_loc.anon0.SetSubresourceIndex(sub)
+                        src_z: windows.Uint = if is_3d { Cast[windows.Uint](first_layer + li) } else { 0 }
                         var bx_src := d3d12.D3d12Box(
                             left: sx,
                             top: sy,
-                            front: 0,
+                            front: src_z,
                             right: sx + Cast[windows.Uint](aw),
                             bottom: sy + Cast[windows.Uint](ah),
-                            back: 1,
+                            back: src_z + 1,
                         )
                         (*cmd).CopyTextureRegion(
                             raw.Of(&dst_loc),
@@ -597,13 +700,23 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                     dy := Hi32(words[wi + 6])
                     slayer := Cast[int](Lo32(words[wi + 7]))
                     dlayer := Cast[int](Hi32(words[wi + 7]))
+                    s_3d := (*stp).depth > 1
+                    d_3d := (*dtp).depth > 1
                     for plane in 0..2 {
                         if (pmask & Trunc[u16](1 << plane)) == 0 {
                             continue
                         }
                         for li in 0..layer_count {
-                            ssub := Cast[windows.Uint](smip + (slayer + li) * (*stp).mips + plane * (*stp).mips * (*stp).layers)
-                            dsub := Cast[windows.Uint](dmip + (dlayer + li) * (*dtp).mips + plane * (*dtp).mips * (*dtp).layers)
+                            ssub := if s_3d {
+                                Cast[windows.Uint](smip)
+                            } else {
+                                Cast[windows.Uint](smip + (slayer + li) * (*stp).mips + plane * (*stp).mips * (*stp).layers)
+                            }
+                            dsub := if d_3d {
+                                Cast[windows.Uint](dmip)
+                            } else {
+                                Cast[windows.Uint](dmip + (dlayer + li) * (*dtp).mips + plane * (*dtp).mips * (*dtp).layers)
+                            }
                             var dst_loc := Zero[d3d12.D3d12TextureCopyLocation]()
                             dst_loc.p_resource = (*dtp).res
                             dst_loc.type_ = d3d12.D3d12TextureCopyTypeSubresourceIndex
@@ -612,19 +725,21 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                             src_loc.p_resource = (*stp).res
                             src_loc.type_ = d3d12.D3d12TextureCopyTypeSubresourceIndex
                             src_loc.anon0.SetSubresourceIndex(ssub)
+                            sz: windows.Uint = if s_3d { Cast[windows.Uint](slayer + li) } else { 0 }
+                            dz: windows.Uint = if d_3d { Cast[windows.Uint](dlayer + li) } else { 0 }
                             var bx_src := d3d12.D3d12Box(
                                 left: sx,
                                 top: sy,
-                                front: 0,
+                                front: sz,
                                 right: sx + cw,
                                 bottom: sy + ch,
-                                back: 1,
+                                back: sz + 1,
                             )
                             (*cmd).CopyTextureRegion(
                                 raw.Of(&dst_loc),
                                 dx,
                                 dy,
-                                0,
+                                dz,
                                 raw.Of(&src_loc),
                                 raw.Of(&bx_src),
                             )
@@ -660,6 +775,10 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                     }
                 } else if op == StreamOpPopDebugGroup {
                     (*cmd).EndEvent()
+                } else if op == StreamOpAccelGeometry {
+                    ReplayAccelGeometry((*p).dev, mut accel_geom_count, words, wi)
+                } else if op == StreamOpBuildAccel {
+                    ReplayBuildAccel((*p).dev, mut accel_geom_count, words, wi)
                 }
                 wi += wcnt
             }

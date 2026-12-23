@@ -52,6 +52,7 @@ The reference states every rule of the language and the library. To learn Mk in 
 | [`archive`](./kits/archive) | Streaming tar and ZIP creation, listing and extraction with explicit size limits |
 | [`config`](./kits/config) | Typed settings from defaults, TOML, environment variables and command-line arguments |
 | [`ecmaregex`](./kits/ecmaregex) | ECMA-262 RegExp engine (`d`/`g`/`i`/`m`/`s`/`u`/`v`/`y` flags, lookbehind, step budgets) over `Wtf8` and `[]u16` |
+| [`font`](./kits/font) | TrueType fonts, kerning, lines with mixed directions, clear small text and a glyph atlas |
 | [`geometry`](./kits/geometry) | Rays, cameras, transforms and GPU packing |
 | [`httpkit`](./kits/httpkit) | Encoding preferences, validators, cookies, ranges and streaming multipart forms |
 | [`image`](./kits/image) | Borrowed GIF and WebP frames, bounded JPEG decoding and PNG delegation |
@@ -62,6 +63,7 @@ The reference states every rule of the language and the library. To learn Mk in 
 | [`sandbox`](./kits/sandbox) | Platform capabilities and policy previews for Linux, Windows and macOS |
 | [`sql`](./kits/sql) | Generated row decoders, migration history checks and database fixtures |
 | [`sqlite`](./kits/sqlite) | Embedded multi-thread WAL SQLite 3.54.1 with FTS5 and 100% `Io`-routed VFS (`std.sim` ACID recovery) |
+| [`sqlitenative`](./kits/sqlitenative) | SQLite's own file layer for the `sqlite` kit: locks between processes and the system's flushes |
 | [`telemetry`](./kits/telemetry) | Bounded metrics, trace exemplars and Prometheus and JSON snapshots |
 
 ## Finding a name

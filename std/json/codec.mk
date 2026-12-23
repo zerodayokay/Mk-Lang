@@ -28,10 +28,11 @@
 // - ?T is the value or null; reading takes a missing key or null as none
 //   (with `json: not_null`, null is Mismatch and none is not written);
 // - str, bool, the integers (read exactly: a fraction, an exponent or a
-//   value out of the type's range is Mismatch), f32 and f64 (a NaN or an
-//   infinity is written as null, which reading then refuses), []T and
-//   List[T] as arrays, and any other struct or enum through its own
-//   FormatJson and DecodeJson (or FromDom);
+//   value out of the type's range is Mismatch), f32 and f64 (a negative
+//   zero is written as -0.0, so that a reader with an integer type keeps
+//   its sign; a NaN or an infinity as null, which reading then refuses),
+//   []T and List[T] as arrays, and any other struct or enum through its
+//   own FormatJson and DecodeJson (or FromDom);
 // - every field must be exported, since reading builds T from the JSON
 //   alone; any other field, and a field of a type with no JSON form (char,
 //   [N]T, references, json.DomValue itself), is E0903 at the field. A
@@ -56,12 +57,13 @@
 /// that is not ?T; DecodeOptions can refuse unknown keys, duplicate keys,
 /// too many keys and deep nesting instead. A ?T is the value or null, and a
 /// missing key reads as none. str, bool, the integers (read exactly), f32,
-/// f64, []T and List[T] have their JSON forms; a NaN or an infinity is
-/// written as null, which reading then refuses. A field of another struct
-/// or enum type uses that type's own FormatJson and DecodeJson: its own gen
-/// line, or a json.Decode impl written by hand for a shape no codec writes.
-/// An enum is tagged by variant name: a variant with no payload is the
-/// string "V", one with a payload {"V":{fields}}.
+/// f64, []T and List[T] have their JSON forms; a float's negative zero is
+/// written as -0.0, and a NaN or an infinity as null, which reading then
+/// refuses. A field of another struct or enum type uses that type's own
+/// FormatJson and DecodeJson: its own gen line, or a json.Decode impl
+/// written by hand for a shape no codec writes. An enum is tagged by
+/// variant name: a variant with no payload is the string "V", one with a
+/// payload {"V":{fields}}.
 ///
 /// E0903 at a field that is not exported or whose type has no JSON form
 /// (char, [N]T, references, json.DomValue), or at a malformed `/// json:`

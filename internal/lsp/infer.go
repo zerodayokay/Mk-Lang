@@ -274,7 +274,7 @@ func (in *inferEnv) exprType(a, b, j, e, depth int) string {
 // selfType is the type that declares the method whose item starts at ct[a]
 // (`[export] T.M(`, `T[..].M(`), or "".
 func selfType(text string, ct []token, a int) string {
-	for a < len(ct) && (word(text, ct, a) == "export" || word(text, ct, a) == "unsafe" || word(text, ct, a) == "naked") {
+	for a < len(ct) && (word(text, ct, a) == "export" || word(text, ct, a) == "unsafe" || word(text, ct, a) == "naked" || word(text, ct, a) == "gpu") {
 		a++
 	}
 	a = skipEffects(text, ct, a)

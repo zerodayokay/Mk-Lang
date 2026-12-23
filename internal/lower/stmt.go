@@ -190,6 +190,14 @@ func (bl *builder) simplePlace(e ast.Expr) bool {
 // assignStmt is p = e and p op= e (the right side first, then the
 // place once).
 func (bl *builder) assignStmt(s *ast.AssignStmt) {
+	if c := bl.in.Call(s.ID()); c.Kind == CallFunc {
+		if ix, ok := unparen(s.Target).(*ast.IndexExpr); ok && len(ix.Args) == 1 {
+			if gc := bl.in.Call(ix.ID()); gc.Kind == CallFunc {
+				bl.gpuIndexAssign(s, ix, gc, c)
+				return
+			}
+		}
+	}
 	if s.Op == ast.TokAssign {
 		if bl.simplePlace(s.Target) {
 			rv := bl.exprConv(s.Value)
@@ -229,6 +237,90 @@ func (bl *builder) assignStmt(s *ast.AssignStmt) {
 	}
 	p := bl.mutPlace(s.Target)
 	bl.assign(p, mir.Rvalue{Kind: mir.RvBinary, Bin: op, A: mir.Copy(p), B: v, Type: bl.b.PlaceType(p)}, s.Span())
+}
+
+// gpuIndexAssign lowers `buf[idx] = val` (and compound `buf[idx] += val`) on
+// StorageMut[G, B, T] and Workgroup[[N]T] into Get/Set direct calls.
+func (bl *builder) gpuIndexAssign(s *ast.AssignStmt, ix *ast.IndexExpr, getCall, setCall Call) {
+	idxExpr, ok := ix.Args[0].(ast.Expr)
+	if !ok {
+		source.ICEf(ix.Span(), "lower: gpu index assign without expression")
+	}
+	v := bl.operand(s.Value)
+	idxOp := bl.operand(idxExpr)
+	if s.Op == ast.TokAssign {
+		recv := bl.gpuIndexRecv(ix.X, setCall.Sig, s.Span())
+		bl.directCall(setCall.Item, setCall.Args, []mir.Operand{recv, idxOp, v}, types.Void, s.Span())
+		return
+	}
+	// Compound assignment: load current element via Get, apply op, store via Set.
+	// Evaluate ix.X once into a local place so side-effecting receivers are not evaluated twice.
+	elemT := bl.typeOf(ix)
+	var recvPlace mir.Place
+	if bl.isPlaceExpr(ix.X) {
+		if setCall.Sig != nil && setCall.Sig.Receiver == types.ByMut {
+			recvPlace = bl.mutPlace(ix.X)
+		} else {
+			recvPlace = bl.place(ix.X)
+		}
+	} else {
+		recvPlace = bl.tempOf(ix.X)
+	}
+	recvOp := func(sig *types.Signature) mir.Operand {
+		if sig == nil || sig.Receiver == types.ByValue {
+			return bl.valueOf(recvPlace, true, s.Span())
+		}
+		p := recvPlace
+		bt := bl.b.PlaceType(p)
+		if k := bl.tab.Kind(bt); k == types.KRef || k == types.KMut {
+			p = bl.deref(p, s.Span())
+			bt = bl.b.PlaceType(p)
+		}
+		kind := mir.Shared
+		refT := bl.tab.Ref(bt)
+		if sig.Receiver == types.ByMut {
+			kind = mir.Exclusive
+			refT = bl.tab.Mut(bt)
+		}
+		l := bl.newTemp(refT, s.Span())
+		bl.assign(bl.b.Place(l), mir.Rvalue{Kind: mir.RvRef, Borrow: kind, Place: p, Type: refT}, s.Span())
+		return bl.valueOfTemp(l, s.Span())
+	}
+	curPlace := bl.directCall(getCall.Item, getCall.Args, []mir.Operand{recvOp(getCall.Sig), idxOp}, elemT, s.Span())
+	var next mir.Operand
+	if op, ok := compoundOps[s.Op]; ok && (bl.tab.Get(elemT).IsInteger() || bl.tab.Kind(elemT) == types.KFloat) {
+		tmp := bl.newTemp(elemT, s.Span())
+		bl.assign(bl.b.Place(tmp), mir.Rvalue{Kind: mir.RvBinary, Bin: op, A: mir.Copy(curPlace), B: v, Type: elemT}, s.Span())
+		next = mir.Copy(bl.b.Place(tmp))
+	} else {
+		// GPU vector / F16 compound assignment on StorageMut/Workgroup element.
+		methodName := ""
+		switch s.Op {
+		case ast.TokPlusEq:
+			methodName = "Add"
+		case ast.TokMinusEq:
+			methodName = "Sub"
+		case ast.TokStarEq:
+			methodName = "Mul"
+		case ast.TokSlashEq:
+			methodName = "Div"
+		}
+		if bl.b.OperandType(v) != elemT {
+			methodName += "Scalar"
+		}
+		if ty := bl.tab.Get(elemT); ty.Kind == types.KNamed && methodName != "" {
+			owner := bl.cfg.Items.Get(ty.Item)
+			mod := bl.cfg.Items.Module(owner.Module)
+			if mid, found := bl.cfg.Items.ByKey(types.MemberKey(mod.Path, bl.cfg.Interner.Str(owner.Name), methodName)); found {
+				resP := bl.directCall(mid, nil, []mir.Operand{mir.Copy(curPlace), v}, elemT, s.Span())
+				next = mir.Copy(resP)
+			}
+		}
+		if next.Kind == 0 {
+			source.ICEf(s.Span(), "lower: unsupported compound gpu index assign %v on %s", s.Op, bl.tab.TypeString(elemT, nil))
+		}
+	}
+	bl.directCall(setCall.Item, setCall.Args, []mir.Operand{recvOp(setCall.Sig), idxOp, next}, types.Void, s.Span())
 }
 
 // trapSpan is the span of the statement that stores rv, the value of e,

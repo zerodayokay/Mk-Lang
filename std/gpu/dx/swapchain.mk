@@ -295,6 +295,7 @@ export Device.CreateSwapchain(
         fail e
     }
 
+    self.live_native += 2
     return (
         sc_nh,
         view_nh,
@@ -321,6 +322,9 @@ export Device.DestroySwapchain(mut self, nh: u64) {
     SysRun(mut rargs, ReleaseScSys)
     for i in 0..Cast[int](rec.buffers) {
         self.rtv_heap.FreeRange(a, rec.rtv_slots[i], 1)
+    }
+    if self.live_native > 0 {
+        self.live_native -= 1
     }
 }
 

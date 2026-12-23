@@ -73,6 +73,7 @@ export function sidebar(manifest: Manifest): Sidebar {
           { text: 'Optionals and errors', link: '/guide/errors' },
           { text: 'Memory and ownership', link: '/guide/memory' },
           { text: 'Concurrency', link: '/guide/concurrency' },
+          { text: 'GPU programming', link: '/guide/gpu' },
           { text: 'Modules and packages', link: '/guide/modules' },
           { text: 'Testing and contracts', link: '/guide/testing' },
           { text: 'Compile-time code', link: '/guide/compile-time' },

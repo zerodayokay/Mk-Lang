@@ -630,7 +630,7 @@ func wsUnmaskedClient(t *testing.T) string {
 	}
 	src := string(b)
 	for _, r := range [][2]string{
-		{"var off := PutHead(mut w.buf[..], op, n, true, key)", "var off := PutHead(mut w.buf[..], op, n, false, key)"},
+		{"var off := PutHead(mut w.buf, op, n, true, key)", "var off := PutHead(mut w.buf, op, n, false, key)"},
 		{"phase = Mask(mut w.buf[off..off + k], key, phase)", "phase = (phase + k) & 3"},
 	} {
 		if strings.Count(src, r[0]) != 1 {

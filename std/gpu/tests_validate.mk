@@ -8,6 +8,8 @@
 //
 // How: exercises every Misuse rule on minimal wrong setups against OpenStub.
 
+import std.gpu.vk
+
 CheckInvalid(e: Error, want: Misuse) {
     match e {
         Invalid(misuse, ..) { Assert(misuse == want) }
@@ -404,6 +406,40 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     ExpectSubmitMisuse(e6, Misuse.WriteReadConflict)
 }
 
+test "a buffer or texture closed before its zeroing has run waits for it" (sys: &System) {
+    var dev := try OpenStub(sys.heap, DefaultDeviceOptions)
+    defer {
+        Assert(dev.Close(sys.io).native == 0)
+    }
+    var host := NoBufferUsage
+    host.map_write = true
+    host.copy_src = true
+    small := try dev.NewBuffer(256, host, "small")
+    defer small.Close(mut dev)
+    var store := NoBufferUsage
+    store.storage = true
+    kept := LiveNative(&dev)
+
+    large := try dev.NewBuffer(4096, store, "large")
+    large.Close(mut dev)
+    Assert(LiveNative(&dev) == kept + 1)
+    // Mapping submits the zeroing and does not wait for it.
+    var mapped := try dev.MapWrite(sys.io, &small, 0, 256)
+    mapped.Unmap()
+    Assert(LiveNative(&dev) == kept + 1)
+    try dev.WaitIdle(sys.io)
+    Assert(LiveNative(&dev) == kept)
+
+    tex := try dev.NewTexture(DefaultTextureDesc)
+    tex.Close(mut dev)
+    Assert(LiveNative(&dev) == kept + 1)
+    var again := try dev.MapWrite(sys.io, &small, 0, 256)
+    again.Unmap()
+    Assert(LiveNative(&dev) == kept + 1)
+    try dev.WaitIdle(sys.io)
+    Assert(LiveNative(&dev) == kept)
+}
+
 test "validate distinct device identities" (sys: &System) {
     d1 := try OpenStub(sys.heap, DefaultDeviceOptions)
     defer d1.Abandon(sys.io)
@@ -477,4 +513,99 @@ test "device loss sticky error and deferred close release" (sys: &System) {
     }
     after.Close(mut dev)
     Assert(false)
+}
+
+// The stub in a mode that LoseAt accepts.
+OpenLossStub(sys: &System): Error!Device from sys.heap {
+    var o := DefaultDeviceOptions
+    o.debug = DebugMode.Validate
+    return try OpenStub(sys.heap, o)
+}
+
+ExpectRemoved(e: Error) {
+    match e {
+        DeviceLost(reason) { Assert(reason == LossReason.Removed) }
+        _ { Assert(false) }
+    }
+}
+
+test "a device is lost where LoseAt says, and nowhere before" (sys: &System) {
+    var usage := NoBufferUsage
+    usage.copy_dst = true
+    usage.map_read = true
+    for point in [LossPoint.Allocation, LossPoint.Submit, LossPoint.Completion] {
+        var dev := try OpenLossStub(sys)
+        defer {
+            Assert(dev.Close(sys.io).native == 0)
+        }
+        rb := try dev.NewBuffer(16, usage, "rb")
+        defer rb.Close(mut dev)
+        // The last call counts.
+        try dev.LoseAt(LossPoint.Allocation)
+        try dev.LoseAt(point)
+        if point != LossPoint.Allocation {
+            more := try dev.NewBuffer(16, usage, "more")
+            more.Close(mut dev)
+        }
+        if point != LossPoint.Completion {
+            try dev.WaitIdle(sys.io)
+        }
+        var met := false
+        LoseHere(sys, mut dev, &rb, point) else e {
+            ExpectRemoved(e)
+            met = true
+        }
+        Assert(met)
+        dev.WaitIdle(sys.io) else e {
+            ExpectRemoved(e)
+            continue
+        }
+        Assert(false)
+    }
+}
+
+LoseHere(sys: &System, dev: mut Device, rb: &Buffer, point: LossPoint): Error!void {
+    if point == LossPoint.Allocation {
+        var td := DefaultTextureDesc
+        td.usage.sampled = true
+        t := try dev.NewTexture(td)
+        t.Close(dev)
+        return
+    }
+    var enc := try dev.Encoder("last")
+    onerr enc.Abandon()
+    try enc.Submit()
+    if point == LossPoint.Submit {
+        // Submit left the report to the next call.
+        try dev.CheckAlive()
+        return
+    }
+    m := try dev.MapRead(sys.io, rb, 0, 16)
+    m.Unmap()
+}
+
+test "a device without a debug mode refuses to be lost" (sys: &System) {
+    Assert(DefaultDeviceOptions.debug == DebugMode.Off)
+    var dev := try OpenStub(sys.heap, DefaultDeviceOptions)
+    defer dev.Abandon(sys.io)
+    var refused := false
+    dev.LoseAt(LossPoint.Submit) else e {
+        CheckInvalid(e, Misuse.BadUsage)
+        refused = true
+    }
+    Assert(refused)
+    var enc := try dev.Encoder("fine")
+    onerr enc.Abandon()
+    try enc.Submit()
+    try dev.WaitIdle(sys.io)
+}
+
+test "a feature a Vulkan adapter lacks is refused by its own name" {
+    Assert(MapVkFeature(vk.FeatTextureCompressionBc) == Feature.TextureCompressionBc)
+    Assert(MapVkFeature(vk.FeatDepthClipControl) == Feature.DepthClipControl)
+    Assert(MapVkFeature(vk.FeatFloat32Filterable) == Feature.Float32Filterable)
+    Assert(MapVkFeature(vk.FeatSamplerAnisotropy) == Feature.SamplerAnisotropy)
+    Assert(MapVkFeature(vk.FeatDebugLayer) == Feature.DebugLayer)
+    Assert(MapVkFeature(vk.FeatRayQuery) == Feature.RayQuery)
+    Assert(MapVkFeature(vk.FeatFloat32InfNan) == Feature.Float32InfNan)
 }

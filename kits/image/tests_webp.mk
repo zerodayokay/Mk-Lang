@@ -57,7 +57,13 @@ const Narrow: [40]u8 = [
 ]
 
 test "WebP still accepts a palette wider than the display" (sys: &System) {
-    limits := Limits(max_width: 1, max_height: 16, max_bytes: 64, max_frames: 1)
+    limits := Limits(
+        max_width: 1,
+        max_height: 16,
+        max_bytes: 64,
+        max_frames: 1,
+        max_block_visits: 0,
+    )
     pic := try DecodeWebp(sys.arena, &Narrow, limits)
     Assert(pic.width == 1 && pic.height == 16)
     for y in 0..16 {

@@ -227,6 +227,7 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
                 copy_dst: false,
                 sampled: false,
                 render_target: true,
+                storage: false,
                 sealed: 0,
             )
             t := try dev.NewTexture(td)
@@ -333,6 +334,7 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
                 copy_dst: false,
                 sampled: false,
                 render_target: true,
+                storage: false,
                 sealed: 0,
             )
             rt := try dev.NewTexture(td)

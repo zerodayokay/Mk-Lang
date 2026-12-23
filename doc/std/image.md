@@ -1,6 +1,6 @@
 # std.image
 
-`std.image` encodes and decodes 8-bit PNG images and compares images pixel by pixel with a tolerance for rasteriser edge differences. `DecodePng` bounds every dimension and decoded byte count by `DecodeLimits` and never panics on untrusted input.
+`std.image` encodes and decodes PNG images with 8 or 16 bits per channel and compares images pixel by pixel with a tolerance for rasteriser edge differences. `DecodePng` bounds every dimension and decoded byte count by `DecodeLimits` and never panics on untrusted input.
 
 Read the [library guide](README.md) first.
 
@@ -12,7 +12,7 @@ import std.image
 ## Contents
 
 - [The main pieces](#the-main-pieces)
-- [PNG subset and limits](#png-subset-and-limits)
+- [PNG forms and limits](#png-forms-and-limits)
 - [Image comparison](#image-comparison)
 - [Errors](#errors)
 - [Examples](#examples): [encode and decode a PNG](#encode-and-decode-a-png), [compare two images](#compare-two-images)
@@ -22,20 +22,32 @@ import std.image
 
 | Task | Use |
 |---|---|
-| Describe pixel memory | `Image` with `Pixels` (`Gray8`, `Rgb8`, `Rgba8`) |
+| Describe pixel memory | `Image` with `Pixels` (`Gray8`, `Rgb8`, `Rgba8`, `Gray16`, `Rgb16`, `Rgba16`) |
 | Write a PNG file | `EncodePng` |
 | Read a PNG file safely | `DecodePng` with `DecodeLimits` (`DefaultDecodeLimits`) |
 | Diff two images with tolerance | `Compare` returning `Difference` |
 
-`Image.data` holds tightly packed rows, top row first, with length `width * height * channels`.
+`Image.data` holds tightly packed rows, top row first, with length `width * height * channels`, twice that with 16 bits per channel. A channel of 16 bits has its low byte first.
 
-## PNG subset and limits
+## PNG forms and limits
 
-`DecodePng` accepts non-interlaced 8-bit grayscale (`Gray8`), RGB (`Rgb8`) and RGBA (`Rgba8`) PNGs, checks every chunk CRC-32 and scanline filter byte (0 through 4), and enforces `DecodeLimits` before allocating pixel buffers:
+`DecodePng` accepts every color type and depth of PNG, interlaced or not, and gives the fewest channels that hold the image:
+
+| In the file | `Pixels` |
+|---|---|
+| Grayscale with 1, 2, 4 or 8 bits | `Gray8`, scaled so that the greatest value is 255 |
+| RGB with 8 bits, or a palette | `Rgb8` |
+| RGBA or grayscale with alpha, with 8 bits | `Rgba8` |
+| Any of these with a `tRNS` chunk, which gives a color or the palette transparency | `Rgba8` |
+| The same with 16 bits | `Gray16`, `Rgb16`, `Rgba16` |
+
+It checks every chunk CRC-32 and scanline filter byte (0 through 4), and enforces `DecodeLimits` before allocating pixel buffers:
 
 - `DefaultDecodeLimits` allows up to 16,384 × 16,384 pixels and 256 MiB (`max_bytes: 268435456`).
-- Interlaced PNGs, 16-bit channels, sub-8-bit depths, palette (`PLTE` color type 3), grayscale-with-alpha (color type 4) and unknown critical chunks fail with `Unsupported`.
-- Images exceeding `max_width`, `max_height` or `max_bytes` fail with `TooLarge`.
+- Images exceeding `max_width`, `max_height` or `max_bytes` fail with `TooLarge`. `max_bytes` counts the decoded image, so 16 bits and transparency count as well.
+- A pixel that names a color beyond the end of the palette fails with `Invalid(BadImage)`.
+- Unknown critical chunks fail with `Unsupported`.
+- Color spaces are not converted: `gAMA`, `cHRM`, `sRGB`, `iCCP` and `cICP` have no effect.
 
 ## Image comparison
 
@@ -100,8 +112,9 @@ export Compare(a: &Image, b: &Image, tolerance: int): Error!Difference
 
 - Errors: Error (OutOfMemory, Invalid(why: Why), TooLarge, Unsupported)
 
-Compares a and b channel by channel. Errors: Invalid(SizeMismatch).
-O(pixels); allocates nothing.
+Compares a and b channel by channel, in steps of their depth: 257 steps of
+16 bits are one of 8. Errors: Invalid(SizeMismatch). O(pixels); allocates
+nothing.
 
 ### `DecodeLimits`
 
@@ -126,11 +139,16 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
 - Flows: The result borrows from a.
 - Errors: Error (OutOfMemory, Invalid(why: Why), TooLarge, Unsupported)
 
-Decodes a non-interlaced 8-bit Gray, RGB or RGBA PNG. Never panics on its
-input. Errors: Invalid(why), Unsupported, TooLarge, OutOfMemory. O(bytes);
-allocates the image in a, bounded by limits.max_bytes. A failed decode
-retains no pixel buffer. Scratch includes the filtered rows and, for
-split payloads, a copy of the compressed bytes. Chunk bookkeeping is O(1).
+Decodes a PNG of any color type and depth, interlaced or not, to the fewest
+channels that hold it: Gray8, Rgb8 or Rgba8, and with 16 bits per sample
+Gray16, Rgb16 or Rgba16. Fewer than 8 bits are scaled to 8, a palette gives
+its colors, and gray with alpha or a color that stands for holes gives RGBA.
+
+Never panics on its input. Errors: Invalid(why), Unsupported for an unknown
+critical chunk, TooLarge, OutOfMemory. O(bytes + pixels); allocates the image
+in a, bounded by limits.max_bytes. A failed decode retains no pixel buffer.
+Scratch is about twice the size of the image at most and, for split
+payloads, a copy of the compressed bytes. Chunk bookkeeping is O(1).
 
 ### `DefaultDecodeLimits`
 
@@ -164,8 +182,8 @@ export EncodePng(a: &Arena, img: Image): Error![]u8 from a
 - Flows: The result borrows from a.
 - Errors: Error (OutOfMemory, Invalid(why: Why), TooLarge, Unsupported)
 
-Encodes img as a PNG. Errors: Invalid(BadImage), OutOfMemory. O(bytes);
-allocates the file in a.
+Encodes img as a PNG with the depth of its pixels. Errors:
+Invalid(BadImage), OutOfMemory. O(bytes); allocates the file in a.
 
 ### `Error`
 
@@ -204,13 +222,16 @@ The input is malformed, for the reason given.
 export open enum Pixels
 ```
 
-How pixels are stored.
+How pixels are stored. With 16 bits per channel the low byte comes first.
 
 Variants:
 
 - `Gray8`
 - `Rgb8`
 - `Rgba8`
+- `Gray16`
+- `Rgb16`
+- `Rgba16`
 
 ### `TooLarge`
 
@@ -226,7 +247,7 @@ The image passes the limits.
 export error Unsupported
 ```
 
-A valid PNG outside the supported subset.
+A PNG with a critical chunk that this decoder does not know.
 
 ### `Why`
 

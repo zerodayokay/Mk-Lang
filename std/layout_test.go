@@ -241,7 +241,7 @@ func targetSelections(text string) (sel [][]string, body string, ok bool) {
 	}
 	// A selection may hold several modules (std.sys and, since rt10's
 	// std.linux, a second one): one (os, name, dir) per module, in order.
-	re := regexp.MustCompile(`pkg\.Select\(os: "([a-z]+)", modules: \[((?:pkg\.Module\(name: "[a-z.]+", dir: "[a-z/]+"\)(?:, )?)+)\]\)`)
+	re := regexp.MustCompile(`pkg\.Select\(\s*os: "([a-z]+)",\s*modules: \[\s*((?:pkg\.Module\(name: "[a-z.]+", dir: "[a-z/]+"\)(?:,\s*)?)+)\],?\s*\)`)
 	mod := regexp.MustCompile(`pkg\.Module\(name: "([a-z.]+)", dir: "([a-z/]+)"\)`)
 	for _, m := range re.FindAllStringSubmatch(body, -1) {
 		for _, x := range mod.FindAllStringSubmatch(m[2], -1) {

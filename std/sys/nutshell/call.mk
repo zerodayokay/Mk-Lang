@@ -70,6 +70,66 @@ export Symlink(target: []u8, link: []u8): OsResult {
     return NotHere()
 }
 
+/// RenameNew has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export RenameNew(src: []u8, dst: []u8): OsResult {
+    return NotHere()
+}
+
+/// Exchange has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export Exchange(a: []u8, b: []u8): OsResult {
+    return NotHere()
+}
+
+/// MakePrivateDir has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export MakePrivateDir(p: []u8): OsResult {
+    return NotHere()
+}
+
+/// HoldPrivateDir has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export HoldPrivateDir(p: []u8): OsResult {
+    return NotHere()
+}
+
+/// HoldDir has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export HoldDir(p: []u8): OsResult {
+    return NotHere()
+}
+
+/// OthersAt has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export OthersAt(p: []u8, above: bool): OsResult {
+    return NotHere()
+}
+
+/// OthersOf has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export OthersOf(h: uint, p: []u8, above: bool): OsResult {
+    return NotHere()
+}
+
+/// EntryAt has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
+    return NotHere()
+}
+
+/// HandlePath has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export HandlePath(h: uint, out: mut []u8): OsResult {
+    return NotHere()
+}
+
+/// Supersede has std/sys/windows's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export Supersede(held: uint, fresh: uint, aside: []u8, path: []u8): OsResult {
+    return NotHere()
+}
+
 /// ReadLink has std/sys/linux's contract; this placeholder answers
 /// Unsupported. O(1); allocates nothing.
 export ReadLink(p: []u8, out: mut []u8): OsResult {

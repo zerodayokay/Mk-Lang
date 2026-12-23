@@ -1,0 +1,1 @@
+{"phase":"types","diagnostics":[{"code":"E1305","name":"gpu-barrier-divergence","phase":"types","root":1,"at":{"file":"E1305.mk","line":6,"col":9,"end_line":6,"end_col":31},"message":"GPU barrier cannot execute inside divergent control flow","facts":{},"fixes":[],"alternatives":[],"explain":"mk explain E1305"}],"omitted":0}

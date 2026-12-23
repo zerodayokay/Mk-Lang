@@ -427,6 +427,10 @@ SimShutdown(io: Io, h: uint, how: i64): core.IoResult {
 }
 
 SimRename(io: Io, src: str, dst: str): core.IoResult {
+    return RenameAs(io, src, dst, true)
+}
+
+RenameAs(io: Io, src: str, dst: str, replace: bool): core.IoResult {
     // A cancelled scope ends the operation before it starts, as the
     // native entry's Stop does.
     if Halted(io) {
@@ -441,7 +445,7 @@ SimRename(io: Io, src: str, dst: str): core.IoResult {
         return Dead()
     }
     w := WorldOf(&e)
-    r := DiskRename(w, src, dst)
+    r := DiskRename(w, src, dst, replace)
     WatchSettle(io, mut e)
     Leave(&e)
     return r

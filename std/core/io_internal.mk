@@ -442,8 +442,74 @@ export const IoOpWatchNext: u32 = 50
 /// IoOpPathStyle: value the file system's path rules (IoPath*). A tape
 /// records the answer so a replay parses ambiguous names the same way.
 export const IoOpPathStyle: u32 = 51
+/// IoOpRenameNew: p the source, q the destination, whose existing entry of
+/// any kind is Exists.
+export const IoOpRenameNew: u32 = 52
+/// IoOpExchange: p and q two entries, which change places in one step.
+/// Unsupported on Windows and on a file system without the step.
+export const IoOpExchange: u32 = 53
+/// IoOpSupersede: h the file at q and w.a the OS handle of a new one beside
+/// it, both opened with IoOpenHeld, p a free path. The file at q goes to p, the
+/// new one to q, and then the first is deleted. value is how far it came
+/// (IoSupersede*), and err why it went no further. Windows only.
+export const IoOpSupersede: u32 = 54
+/// IoOpMakePrivateDir: p a free path, where a directory is made with rights of
+/// its own from its first moment.
+export const IoOpMakePrivateDir: u32 = 55
+/// IoOpReach: p a path, or empty and h an open file or directory; value is who
+/// reaches what is there (IoReach*), or, with w.a 1, who owns it (IoOwner*).
+export const IoOpReach: u32 = 56
+/// IoOpHoldDir: p a directory's path, or, with w.a 1, a free one where
+/// IoOpMakePrivateDir's directory is made; value is a handle that keeps the
+/// directory. Natively the OS handle, which std.rt wraps after the call.
+export const IoOpHoldDir: u32 = 57
+/// IoOpEntryAt: h a directory that IoOpHoldDir opened, p the name of an entry in
+/// it, which is not followed. w.a is what it is (IoKind*), w.b who owns it
+/// (IoOwner*), w.c who reaches it (IoReach*) and w.d how many names it has, 1 for
+/// a directory and 0 when that cannot be told.
+export const IoOpEntryAt: u32 = 58
 /// The number of ops; an op at or past it is Unsupported everywhere.
-export const IoOpCount: u32 = 52
+export const IoOpCount: u32 = 59
+
+/// IoOpReach's value: nobody but this process's user and the system.
+export const IoReachPrivate: i64 = 0
+/// Nobody else either, but others may rename or replace a directory above.
+export const IoReachMovable: i64 = 1
+/// Others may read or change it.
+export const IoReachOthers: i64 = 2
+/// It cannot be told.
+export const IoReachUnknown: i64 = 3
+
+/// IoOpReach's value with w.a 1: this process's user, the system or an
+/// administrator.
+export const IoOwnerOwn: i64 = 0
+/// Another account.
+export const IoOwnerAnother: i64 = 1
+/// It cannot be told.
+export const IoOwnerUnknown: i64 = 2
+
+/// The bits of std.sys's OthersAt, which looks at one directory or file:
+/// others may use it, or with above rename or replace what is in it.
+export const IoOthersIn: i64 = 1
+/// Nobody else passes the directory to what is below it.
+export const IoOthersOut: i64 = 2
+/// It cannot be told whether others may. With IoOthersIn some may, and no
+/// closed directory above keeps them out.
+export const IoOthersUnknown: i64 = 4
+/// The owner is another account. Comes with IoOthersIn, without above.
+export const IoOthersOwner: i64 = 8
+/// It cannot be told who the owner is.
+export const IoOthersOwnerUnknown: i64 = 16
+
+/// IoOpSupersede's value: q still has its file, and err says why.
+export const IoSupersedeNothing: i64 = 0
+/// q has the new file. With an err the earlier one could not be deleted and
+/// is still at p.
+export const IoSupersedeDone: i64 = 1
+/// Something that another program put there is at q. The earlier file is at p.
+export const IoSupersedeKept: i64 = 2
+/// Nothing is at q, and err says why. The earlier file is at p.
+export const IoSupersedeStranded: i64 = 3
 
 /// Only / separates components.
 export const IoPathPosix: i64 = 0

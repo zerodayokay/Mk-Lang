@@ -138,6 +138,12 @@ const (
 	E1221 Code = 1221 // foreign-name
 	E1222 Code = 1222 // as-cast
 	E1223 Code = 1223 // assert-statement
+	E1301 Code = 1301 // gpu-unsupported
+	E1302 Code = 1302 // gpu-layout
+	E1303 Code = 1303 // gpu-binding
+	E1304 Code = 1304 // gpu-recursion
+	E1305 Code = 1305 // gpu-barrier-divergence
+	E1306 Code = 1306 // gpu-compile
 )
 
 // Entry is one row of the catalogue: the code, its kebab-case name exactly as
@@ -274,4 +280,10 @@ var catalogue = [...]Entry{
 	{E1221, "foreign-name", "Proven if the arguments line up, else alternatives"},
 	{E1222, "as-cast", "Compiles: `T(x)` or `Cast`"},
 	{E1223, "assert-statement", "Proven: `Assert(c)`"},
+	{E1301, "gpu-unsupported", "Alternatives"},
+	{E1302, "gpu-layout", "Alternatives"},
+	{E1303, "gpu-binding", "Alternatives"},
+	{E1304, "gpu-recursion", "Alternatives"},
+	{E1305, "gpu-barrier-divergence", "Alternatives"},
+	{E1306, "gpu-compile", "Alternatives"},
 }

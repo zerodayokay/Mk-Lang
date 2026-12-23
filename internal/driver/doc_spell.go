@@ -451,7 +451,7 @@ func docStripReceiverGenerics(h string) string {
 	var prefix strings.Builder
 	for {
 		matched := false
-		for _, kw := range []string{"export ", "extern ", "naked ", "nosuspend ", "noalloc ", "noblock ", "nopanic ", "nocallback ", "nocollect ", "collects "} {
+		for _, kw := range []string{"export ", "extern ", "naked ", "gpu ", "nosuspend ", "noalloc ", "noblock ", "nopanic ", "nocallback ", "nocollect ", "collects "} {
 			if rest, ok := strings.CutPrefix(h, kw); ok {
 				prefix.WriteString(kw)
 				h = rest

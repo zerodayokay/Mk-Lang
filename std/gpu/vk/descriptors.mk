@@ -24,6 +24,8 @@ MapDescriptorType(kind: int, dynamic: bool): vulkan.VkDescriptorType {
         0 { if dynamic { vulkan.VkDescriptorTypeUniformBufferDynamic } else { vulkan.VkDescriptorTypeUniformBuffer } }
         1 { vulkan.VkDescriptorTypeStorageBuffer }
         2 { vulkan.VkDescriptorTypeSampledImage }
+        4 { vulkan.VkDescriptorTypeAccelerationStructureKhr }
+        5 { vulkan.VkDescriptorTypeStorageImage }
         _ { vulkan.VkDescriptorTypeSampler }
     }
 }
@@ -304,17 +306,21 @@ AllocDescriptorSetFromLayout(a: &Alloc, st: mut VkDeviceState, lidx: int): Error
     var cnt_dyn: u32 = 0
     var cnt_sto: u32 = 0
     var cnt_img: u32 = 0
+    var cnt_sto_img: u32 = 0
     var cnt_smp: u32 = 0
+    var cnt_acc: u32 = 0
     for i in 0..bgl.entries.Len() {
         e := &bgl.entries[i]
         match e.kind {
             0 { if e.dynamic { cnt_dyn += 64 } else { cnt_ubo += 64 } }
             1 { cnt_sto += 64 }
             2 { cnt_img += 64 }
+            4 { cnt_acc += 64 }
+            5 { cnt_sto_img += 64 }
             _ { cnt_smp += 64 }
         }
     }
-    var psizes: [5]vulkan.VkDescriptorPoolSize = [Zero[vulkan.VkDescriptorPoolSize](); 5]
+    var psizes: [7]vulkan.VkDescriptorPoolSize = [Zero[vulkan.VkDescriptorPoolSize](); 7]
     var pcnt: u32 = 0
     if cnt_ubo > 0 {
         psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
@@ -344,10 +350,24 @@ AllocDescriptorSetFromLayout(a: &Alloc, st: mut VkDeviceState, lidx: int): Error
         )
         pcnt += 1
     }
+    if cnt_sto_img > 0 {
+        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+            type_: vulkan.VkDescriptorTypeStorageImage,
+            descriptor_count: cnt_sto_img,
+        )
+        pcnt += 1
+    }
     if cnt_smp > 0 {
         psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
             type_: vulkan.VkDescriptorTypeSampler,
             descriptor_count: cnt_smp,
+        )
+        pcnt += 1
+    }
+    if cnt_acc > 0 {
+        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+            type_: vulkan.VkDescriptorTypeAccelerationStructureKhr,
+            descriptor_count: cnt_acc,
         )
         pcnt += 1
     }
@@ -426,10 +446,14 @@ export Device.CreateBindGroup(
     set_h := try AllocDescriptorSetFromLayout(a, st, lidx)
     var tv_buf: [16]u64 = [0; 16]
     var tv_cnt := 0
+    var sv_buf: [16]u64 = [0; 16]
+    var sv_cnt := 0
 
     var writes: [16]vulkan.VkWriteDescriptorSet = [Zero[vulkan.VkWriteDescriptorSet](); 16]
     var buf_infos: [16]vulkan.VkDescriptorBufferInfo = [Zero[vulkan.VkDescriptorBufferInfo](); 16]
     var img_infos: [16]vulkan.VkDescriptorImageInfo = [Zero[vulkan.VkDescriptorImageInfo](); 16]
+    var accs: [16]vulkan.VkAccelerationStructureKhr = [raw.Null[vulkan.VkAccelerationStructureKhrT](); 16]
+    var acc_infos: [16]vulkan.VkWriteDescriptorSetAccelerationStructureKhr = [Zero[vulkan.VkWriteDescriptorSetAccelerationStructureKhr](); 16]
     var wcnt := 0
 
     bgl_entries := &st.bg_layouts[lidx].entries
@@ -473,6 +497,29 @@ export Device.CreateBindGroup(
                     )
                     writes[wcnt].p_image_info = raw.Of(&img_infos[wcnt])
                 }
+                4 {
+                    accs[wcnt] = HandleFrom[vulkan.VkAccelerationStructureKhrT](st.accels[Cast[int](be.accel_id)].vk_accel)
+                    acc_infos[wcnt].s_type = vulkan.VkStructureTypeWriteDescriptorSetAccelerationStructureKhr
+                    acc_infos[wcnt].acceleration_structure_count = 1
+                    acc_infos[wcnt].p_acceleration_structures = raw.Of(&accs[wcnt])
+                    writes[wcnt].p_next = raw.PtrCast[
+                        vulkan.VkWriteDescriptorSetAccelerationStructureKhr,
+                        void,
+                    ](raw.Of(&acc_infos[wcnt]))
+                }
+                5 {
+                    vrec := &st.views[Cast[int](be.view_id)]
+                    if sv_cnt < 16 {
+                        sv_buf[sv_cnt] = be.view_id
+                        sv_cnt += 1
+                    }
+                    img_infos[wcnt] = vulkan.VkDescriptorImageInfo(
+                        sampler: raw.Null[vulkan.VkSamplerT](),
+                        image_view: HandleFrom[vulkan.VkImageViewT](vrec.vk_view),
+                        image_layout: vulkan.VkImageLayoutGeneral,
+                    )
+                    writes[wcnt].p_image_info = raw.Of(&img_infos[wcnt])
+                }
                 _ {
                     srec := &st.samplers[Cast[int](be.sampler_id)]
                     img_infos[wcnt] = vulkan.VkDescriptorImageInfo(
@@ -501,7 +548,13 @@ export Device.CreateBindGroup(
 
     st.live_native += 1
     if st.bind_groups.Len() == 0 {
-        b0 := VkBgRec(alive: false, vk_set: 0, layout_id: 0, tex_views: HeapList[u64].New(a))
+        b0 := VkBgRec(
+            alive: false,
+            vk_set: 0,
+            layout_id: 0,
+            tex_views: HeapList[u64].New(a),
+            sto_views: HeapList[u64].New(a),
+        )
         st.bind_groups.Push(a, b0) else e {
             b0.Free(a)
             st.bg_layouts[lidx].free_sets.Push(a, set_h) else {}
@@ -519,9 +572,20 @@ export Device.CreateBindGroup(
     var id: u64 = 0
     if found > 0 {
         st.bind_groups[found].tex_views.Clear()
+        st.bind_groups[found].sto_views.Clear()
         for ti in 0..tv_cnt {
             st.bind_groups[found].tex_views.Push(a, tv_buf[ti]) else e {
                 st.bind_groups[found].tex_views.Clear()
+                st.bind_groups[found].sto_views.Clear()
+                st.bg_layouts[lidx].free_sets.Push(a, set_h) else {}
+                if st.live_native > 0 { st.live_native -= 1 }
+                fail e
+            }
+        }
+        for si in 0..sv_cnt {
+            st.bind_groups[found].sto_views.Push(a, sv_buf[si]) else e {
+                st.bind_groups[found].tex_views.Clear()
+                st.bind_groups[found].sto_views.Clear()
                 st.bg_layouts[lidx].free_sets.Push(a, set_h) else {}
                 if st.live_native > 0 { st.live_native -= 1 }
                 fail e
@@ -533,16 +597,27 @@ export Device.CreateBindGroup(
         id = Cast[u64](found)
     } else {
         var tex_views := HeapList[u64].New(a)
+        var sto_views := HeapList[u64].New(a)
         for ti in 0..tv_cnt {
             tex_views.Push(a, tv_buf[ti]) else e {
                 tex_views.Free(a)
+                sto_views.Free(a)
+                st.bg_layouts[lidx].free_sets.Push(a, set_h) else {}
+                if st.live_native > 0 { st.live_native -= 1 }
+                fail e
+            }
+        }
+        for si in 0..sv_cnt {
+            sto_views.Push(a, sv_buf[si]) else e {
+                tex_views.Free(a)
+                sto_views.Free(a)
                 st.bg_layouts[lidx].free_sets.Push(a, set_h) else {}
                 if st.live_native > 0 { st.live_native -= 1 }
                 fail e
             }
         }
         id = Cast[u64](st.bind_groups.Len())
-        rec := VkBgRec(alive: true, vk_set: set_h, layout_id, tex_views)
+        rec := VkBgRec(alive: true, vk_set: set_h, layout_id, tex_views, sto_views)
         st.bind_groups.Push(a, rec) else e {
             rec.Free(a)
             st.bg_layouts[lidx].free_sets.Push(a, set_h) else {}
@@ -563,6 +638,7 @@ DestroyBindGroupRec(a: &Alloc, st: mut VkDeviceState, id: u64) {
     set_h := st.bind_groups[idx].vk_set
     st.bind_groups[idx].alive = false
     st.bind_groups[idx].tex_views.Clear()
+    st.bind_groups[idx].sto_views.Clear()
     if lidx > 0 && lidx < st.bg_layouts.Len() && st.bg_layouts[lidx].alive && set_h != 0 {
         st.bg_layouts[lidx].free_sets.Push(a, set_h) else {}
     }

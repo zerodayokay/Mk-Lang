@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"mk/internal/childproc"
 	"mk/internal/driver"
 	"mk/internal/toolchain"
 	"mk/internal/types"
@@ -95,7 +96,7 @@ func Runner(t *testing.T, target types.Target) []string {
 		warmOnce.Do(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), runnerWarmup)
 			defer cancel()
-			if err := exec.CommandContext(ctx, prefix[0], append(prefix[1:], "true")...).Run(); ctx.Err() != nil {
+			if err := childproc.Run(exec.CommandContext(ctx, prefix[0], append(prefix[1:], "true")...)); ctx.Err() != nil {
 				warmErr = fmt.Sprintf("the runner %q did not answer `true` within %v (%v)", prefix, runnerWarmup, err)
 			}
 		})
@@ -136,7 +137,7 @@ func runExe(t *testing.T, prefix []string, getenv func(string) string, exe strin
 	if len(prefix) > 0 {
 		wslGuard(getenv)
 	}
-	err := cmd.Run()
+	err := childproc.Run(cmd)
 	code := 0
 	if err != nil {
 		var ee *exec.ExitError

@@ -212,6 +212,13 @@ impl I for Tok {
 	{code: diag.E1202, src: "Double(x: &i32): i32 {\n\treturn *x * 2\n}\n\nAll(xs: []i32): int {\n\tys := xs.map(Double)\n\treturn ys.Len()\n}\n"},
 	{code: diag.E1204, src: "Wait(n: int): int {\n\treturn n.await\n}\n"},
 	{code: diag.E1221, src: "First(x: ?int): int {\n\treturn x.unwrap()\n}\n"},
+	{code: diag.E1301, src: "HostOnly(): f32 {\n\treturn 1.0\n}\n\nshader compute(1, 1, 1) Bad() {\n\t_ = HostOnly()\n}\n"},
+	{code: diag.E1302, setup: func(t *testing.T, w *world) []*diag.Diagnostic {
+		w.add("std.gpu", opt{std: true}, "export BytesOf[T: Plain](v: &T): []u8 from v\n").wantClean(t)
+		return checkAll(t, w, "import std.gpu\n\nstruct Padded {\n\ta: u8\n\tb: u32\n}\n\nF(p: &Padded): []u8 from p {\n\treturn gpu.BytesOf(p)\n}\n")
+	}},
+	{code: diag.E1303, src: "shader compute(1, 1, 1) BadWgAttr(x: f32) {\n\t_ = x\n}\n"},
+	{code: diag.E1304, src: "gpu Loop(n: u32): u32 {\n\tif n == 0 {\n\t\treturn 0\n\t}\n\treturn Loop(n - 1)\n}\n"},
 }
 
 // e0707Iface is an interface whose methods carry clauses.

@@ -75,6 +75,7 @@ test "an IME text whose copy could not be allocated is counted after older event
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: false,
+        focus: false,
         events: 64,
         sealed: 0,
     )

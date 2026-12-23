@@ -82,9 +82,11 @@ GLFW 3.3.10 and 3.4 can crash during `Open` if the Wayland compositor does not a
 
 The setters (`SetTitle`, `SetSize`, `SetFullscreen`, `SetCursor`, `SetCursorMode`, `SetImeRect`, `Show`) never wait: each records the newest value and wakes the window thread, which applies it soon after. Their effects arrive as events like any other change: a `SetSize` or a switch to `Fullscreen.Borderless` (a borderless window covering its monitor) reports `Resized` once applied. `SetCursorMode(CursorMode.Hidden)` hides the cursor over the client area only, and `SetImeRect(x, y, width, height)` places the OS composition/candidate popup at client coordinates.
 
+`WindowOptions.focus` says whether the window takes the keyboard focus when it is shown, by `Open` or by `Show(true)`. With `false` it appears while the user goes on typing elsewhere, as fits a preview or a tool that a program opens on its own.
+
 ## Surfaces
 
-`Window.Surface()` returns a `Surface`, a claim on the native window that a renderer keeps: the OS window is not destroyed while a surface lives, even after `Window.Close` (it is hidden instead). `Surface.Native()` gives the native handle as `Native.Win32(hwnd, hinstance)` on Windows or `Native.Unix(handle)` on Linux and macOS. The Unix handle is the address of a live `GLFWwindow`. `Surface.Size()` returns the client size. A `std.gpu` swapchain holds one, so a program may close the window and its swapchain in either order. A surface is plain words and `Send`; end it with `Close`.
+`Window.Surface()` returns a `Surface`, a claim on the native window that a renderer keeps: the OS window is not destroyed while a surface lives, even after `Window.Close` (it is hidden instead). `Surface.Native()` gives the native handle as `Native.Win32(hwnd, hinstance)` on Windows or `Native.Unix(handle)` on Linux and macOS. The Unix handle is the address of a live `GLFWwindow`. `Surface.Size()` returns the client size. A `std.gpu` swapchain holds one, so a program may close the window and its swapchain in either order: the swapchain first is the usual one, and the window first hides it at once. A surface is plain words and `Send`; end it with `Close`.
 
 ## Errors
 
@@ -272,7 +274,8 @@ Variants:
 export const DefaultWindowOptions: WindowOptions
 ```
 
-No title, 1280 by 720 scaled, resizable, windowed, visible, 4,096 events.
+No title, 1280 by 720 scaled, resizable, windowed, visible with the focus,
+4,096 events.
 
 ### `Error`
 
@@ -639,8 +642,9 @@ export Window.Close(self)
 ```
 
 Asks the window thread to destroy the window; the ring and record go
-once the thread and the last swapchain on it are done. Never waits,
-never fails. O(1).
+once the thread and the last swapchain on it are done. A swapchain may be
+closed before the window or after it: until then the window is hidden and
+not destroyed. Never waits, never fails. O(1).
 
 ### `Window.CloseRequested`
 
@@ -798,7 +802,8 @@ export Window.Show(&self, visible: bool): Error!void
 
 - Errors: Error (Canceled, Closed, OutOfMemory, Os(code: i64), Unsupported)
 
-Shows or hides the window. Errors: Closed. Never waits.
+Shows the window, with the focus if WindowOptions.focus says so, or hides
+it. Errors: Closed. Never waits.
 
 ### `Window.Size`
 
@@ -845,6 +850,10 @@ Fields:
 - `resizable: bool`
 - `fullscreen: Fullscreen`
 - `visible: bool`
+- `focus: bool`: Whether the window takes the keyboard focus when it is shown, by Open
+  or by Show. With false it appears and the focus stays where it is
+  until the user picks the window. A Wayland compositor decides for
+  itself, and so may a system that opens a window in fullscreen.
 - `events: int`: Events the ring holds: a power of two, 64 to 65,536.
 
 <!-- api:end -->

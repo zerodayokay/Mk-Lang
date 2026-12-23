@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 const htServeMain = `import std.http
@@ -184,7 +186,7 @@ func htLaunch(t *testing.T, exe string, extra ...string) (*htProc, error) {
 	var stdout bytes.Buffer
 	cmd.Stderr = &stderr
 	cmd.Stdout = &stdout
-	if err := cmd.Start(); err != nil {
+	if err := childproc.Start(cmd); err != nil {
 		t.Fatal(err)
 	}
 	exited := make(chan struct{})

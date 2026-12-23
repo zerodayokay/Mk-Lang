@@ -157,6 +157,26 @@ export Rename(io: Io, src: str, dst: str): Error!void {
     _ = try Check(core.IoRename(io, src, dst))
 }
 
+/// Renames src to dst unless anything is at dst, also a link that leads
+/// nowhere: Exists, and both stay as they are. The system looks and renames in
+/// one step, so of any number of callers with one dst a single one succeeds.
+/// NotFound when src is missing; Unsupported on a file system that has no such
+/// step; any other failure is the OS's, as its fs.Error member. One runtime
+/// call; allocates nothing.
+///
+/// This is no lock between hard links of one file. Not every Windows drive
+/// refuses a dst that is another name of src's own file. RenameNew looks for
+/// that before the step, so callers that rename two such links to one dst at
+/// the same moment can both succeed. The file is then at dst.
+///
+/// Windows can answer Denied instead of Exists while the entry at dst is being
+/// removed. Some Linux and macOS file systems only have the step for hard
+/// links: there src is removed after dst exists, and a directory is
+/// Unsupported.
+export RenameNew(io: Io, src: str, dst: str): Error!void {
+    _ = try Check(rt.RenameNew(io, src.AsBytes(), dst.AsBytes()))
+}
+
 /// Removes the file or empty directory at p. NotFound when nothing is at
 /// p; any other failure is the OS's, as its fs.Error member. One runtime
 /// call; allocates nothing.

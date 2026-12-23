@@ -107,8 +107,18 @@ WriteChunk(dst: mut []u8, off: int, tag: u32, data: []u8): int {
     return off + 12 + n
 }
 
-/// Encodes img as a PNG. Errors: Invalid(BadImage), OutOfMemory. O(bytes);
-/// allocates the file in a.
+// HighByteFirst returns a copy with the two bytes of every channel exchanged.
+HighByteFirst(tmp: &Arena, data: []u8): OutOfMemory![]u8 from tmp {
+    out := try tmp.Slice[u8](data.Len())
+    for i in 0..data.Len() / 2 {
+        out[i * 2] = data[i * 2 + 1]
+        out[i * 2 + 1] = data[i * 2]
+    }
+    return out[..]
+}
+
+/// Encodes img as a PNG with the depth of its pixels. Errors:
+/// Invalid(BadImage), OutOfMemory. O(bytes); allocates the file in a.
 export EncodePng(a: &Arena, img: Image): Error![]u8 from a {
     bpp := BytesPerPixel(img.pixels)
     ctype := PngColorType(img.pixels)
@@ -137,8 +147,10 @@ export EncodePng(a: &Arena, img: Image): Error![]u8 from a {
     raw := try tmp.Slice[u8](raw_len)
     scratch := try tmp.Slice[u8](row_bytes)
     stride := 1 + row_bytes
+    is_wide := IsWide(img.pixels)
+    data := if is_wide { try HighByteFirst(&tmp, img.data) } else { img.data }
     for y in 0..img.height {
-        FilterRow(img.data, y, row_bytes, bpp, scratch, raw, y * stride)
+        FilterRow(data, y, row_bytes, bpp, scratch, raw, y * stride)
     }
     z := try compress.Zlib(&tmp, raw[..])
     if Cast[i64](z.Len()) > 2147483647 {
@@ -153,7 +165,7 @@ export EncodePng(a: &Arena, img: Image): Error![]u8 from a {
     var ihdr: [13]u8 = [0; 13]
     PutBe32(mut ihdr, 0, Trunc[u32](img.width))
     PutBe32(mut ihdr, 4, Trunc[u32](img.height))
-    ihdr[8] = 8
+    ihdr[8] = if is_wide { 16 } else { 8 }
     ihdr[9] = ctype
     ihdr[10] = 0
     ihdr[11] = 0

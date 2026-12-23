@@ -434,10 +434,17 @@ func (m *Module) declareItem(it *types.Item) {
 			m.later(it, func() { m.constPlain(it, d.Type) })
 		}
 	case *ast.GlobalDecl:
-		d := &types.GlobalDecl{Type: x.typeOf(n.Type, posPlain), Extern: n.Extern}
+		d := &types.GlobalDecl{Type: x.typeOf(n.Type, posPlain), Extern: n.Extern, GPU: n.GPU}
 		it.Decl = d
 		if n.Extern {
 			m.externVar(it, x, n, d) // never Share-checked, it is no Mk var
+			return
+		}
+		if n.GPU {
+			if n.Section != nil {
+				x.errorf(diag.E1301, n.Section.Span(), "a `gpu var` cannot have a `section` clause")
+			}
+			m.later(it, func() { m.c.checkGPUPrivateType(&m.Diags, it.Span, d.Type) })
 			return
 		}
 		d.Section = m.sectionClause(x, n.Section, false)
@@ -958,6 +965,9 @@ func (m *Module) queueBounds(x *tctx, at source.Span, it *types.Item, args []typ
 		}
 		if d := m.atomicTypeBound(env, at, it, args, gens); d != nil && !failed {
 			x.emit(d) // one E0701 per argument
+		}
+		if d := m.gpuWhenTypeBound(env, at, it, args, gens, rec); d != nil && !failed {
+			x.emit(d)
 		}
 	}
 	if x.sink != nil {

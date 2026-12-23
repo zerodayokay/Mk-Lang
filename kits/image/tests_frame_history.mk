@@ -76,7 +76,13 @@ Alter(a: &Arena, src: []u8, edits: []u8): []u8 from a {
 }
 
 TryFrames(a: &Arena, data: []u8): image.Error!void {
-    limits := Limits(max_width: 64, max_height: 64, max_frames: 12, max_bytes: 16384)
+    limits := Limits(
+        max_width: 64,
+        max_height: 64,
+        max_frames: 12,
+        max_bytes: 16384,
+        max_block_visits: 0,
+    )
     if MatchesMagic(data, "RIFF") {
         // Also exercise a still VP8 or VP8L payload or the first subframe.
         pic := try DecodeWebp(a, data, limits)

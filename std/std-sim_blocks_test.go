@@ -18,12 +18,12 @@ import (
 )
 
 // TestSTDSIM_TestBlocks: mk test --std=std.sim passes every block of every
-// std/sim/tests_*.mk (split by concept: tests_sim.mk, tests_tasks.mk and
-// tests_faults.mk), dev and release, no two files share a block name, and
-// mk runs exactly the files' blocks.
+// file of std/sim, the tests_*.mk and those beside the code they test, dev and
+// release, no two files share a block name, and mk runs exactly the files'
+// blocks.
 func TestSTDSIM_TestBlocks(t *testing.T) {
 	t.Parallel()
-	files, err := filepath.Glob(filepath.Join("sim", "tests_*.mk"))
+	files, err := filepath.Glob(filepath.Join("sim", "*.mk"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestSTDSIM_TestBlocks(t *testing.T) {
 		}
 	}
 	if len(names) < 39 {
-		t.Fatalf("std/sim's test files have %d blocks, want at least 39", len(names))
+		t.Fatalf("std/sim's files have %d blocks, want at least 39", len(names))
 	}
 	for _, flags := range [][]string{nil, {"--release"}} {
 		root := t.TempDir()

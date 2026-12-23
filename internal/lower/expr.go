@@ -82,7 +82,7 @@ func (bl *builder) isPlaceExpr(e ast.Expr) bool {
 	case *ast.UnaryExpr:
 		return e.Op == ast.TokStar
 	case *ast.IndexExpr:
-		return bl.in.Use(e.ID()).Kind == UseNone && len(e.Args) == 1
+		return bl.in.Use(e.ID()).Kind == UseNone && bl.in.Call(e.ID()).Kind != CallFunc && len(e.Args) == 1
 	}
 	return false
 }
@@ -149,17 +149,21 @@ func (bl *builder) placeProper(e ast.Expr) mir.Place {
 			return bl.deref(base, x.Span())
 		}
 	case *ast.IndexExpr:
-		if bl.in.Use(x.ID()).Kind == UseNone && len(x.Args) == 1 {
+		if bl.in.Use(x.ID()).Kind == UseNone && bl.in.Call(x.ID()).Kind != CallFunc && len(x.Args) == 1 {
 			return bl.indexPlace(x)
 		}
 	}
 	return bl.tempOf(e)
 }
 
-// globalPlace is *(&G).
+// globalPlace is *(&G) for CPU globals, or *(mut G) for `gpu var` globals.
 func (bl *builder) globalPlace(item types.ItemID, t types.TypeID, at source.Span) mir.Place {
-	r := bl.newTemp(bl.tab.Ref(t), at)
-	bl.assign(bl.b.Place(r), mir.Rvalue{Kind: mir.RvGlobalRef, Item: item, Type: bl.tab.Ref(t)}, at)
+	refT := bl.tab.Ref(t)
+	if gd, ok := bl.tab.Items().Get(item).Decl.(*types.GlobalDecl); ok && gd.GPU {
+		refT = bl.tab.Mut(t)
+	}
+	r := bl.newTemp(refT, at)
+	bl.assign(bl.b.Place(r), mir.Rvalue{Kind: mir.RvGlobalRef, Item: item, Type: refT}, at)
 	return bl.deref(bl.b.Place(r), at)
 }
 
@@ -397,6 +401,9 @@ func (bl *builder) expr(e ast.Expr) mir.Rvalue {
 	case *ast.CallExpr:
 		return bl.call(x)
 	case *ast.IndexExpr:
+		if c := bl.in.Call(x.ID()); c.Kind == CallFunc && len(x.Args) == 1 {
+			return bl.gpuIndexGet(x, c)
+		}
 		if u := bl.in.Use(x.ID()); u.Kind != UseNone {
 			return bl.nameUse(x, u)
 		}
@@ -641,6 +648,53 @@ func (bl *builder) operatorCall(x ast.Expr, c Call, operands []ast.Expr) mir.Rva
 	ops := bl.operandsInOrder(operands)
 	dest := bl.directCall(c.Item, c.Args, ops, bl.typeOf(x), x.Span())
 	return use(mir.Copy(dest))
+}
+
+// gpuIndexRecv produces the receiver operand for a Storage/StorageMut/Workgroup
+// index Get/Set method call according to sig.Receiver.
+func (bl *builder) gpuIndexRecv(base ast.Expr, sig *types.Signature, at source.Span) mir.Operand {
+	if sig == nil || sig.Receiver == types.ByValue {
+		return bl.operand(base)
+	}
+	kind := mir.Shared
+	if sig.Receiver == types.ByMut {
+		kind = mir.Exclusive
+	}
+	var p mir.Place
+	if bl.isPlaceExpr(base) {
+		if kind == mir.Exclusive {
+			p = bl.mutPlace(base)
+		} else {
+			p = bl.place(base)
+		}
+	} else {
+		p = bl.tempOf(base)
+	}
+	bt := bl.b.PlaceType(p)
+	if k := bl.tab.Kind(bt); k == types.KRef || k == types.KMut {
+		p = bl.deref(p, at)
+		bt = bl.b.PlaceType(p)
+	}
+	refT := bl.tab.Ref(bt)
+	if kind == mir.Exclusive {
+		refT = bl.tab.Mut(bt)
+	}
+	l := bl.newTemp(refT, at)
+	bl.assign(bl.b.Place(l), mir.Rvalue{Kind: mir.RvRef, Borrow: kind, Place: p, Type: refT}, at)
+	return bl.valueOfTemp(l, at)
+}
+
+// gpuIndexGet lowers `buf[idx]` on Storage, StorageMut, or Workgroup[[N]T]
+// into a direct call of Get / GetAt.
+func (bl *builder) gpuIndexGet(x *ast.IndexExpr, c Call) mir.Rvalue {
+	idxExpr, ok := x.Args[0].(ast.Expr)
+	if !ok {
+		source.ICEf(x.Span(), "lower: gpu index without expression")
+	}
+	idxOp := bl.operand(idxExpr)
+	recv := bl.gpuIndexRecv(x.X, c.Sig, x.Span())
+	dest := bl.directCall(c.Item, c.Args, []mir.Operand{recv, idxOp}, bl.typeOf(x), x.Span())
+	return use(bl.valueOf(dest, true, x.Span()))
 }
 
 // logical is && and || as control flow.

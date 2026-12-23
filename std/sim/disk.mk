@@ -4,8 +4,8 @@
 //
 // What: the World's node table (Node, PageEnt) and handle table (Hand,
 // NewHand), the foreign runtime records a Sim's handles are (SimOps,
-// MarkForeign), and the open, read, write, size, sync, close, rename,
-// remove, mkdir, stat, opendir and readdir entries behind them.
+// MarkForeign), and the open, read, write, size, sync, close, remove,
+// mkdir, stat, opendir and readdir entries behind them.
 //
 // How: namespace changes are durable at once, file contents only at sync;
 // a file is a list of 4 KiB pages shared copy-on-write with its durable
@@ -912,108 +912,6 @@ HasChild(w: &World, d: []u8): bool {
         }
     }
     return false
-}
-
-DiskRename(w: mut World, src: str, dst: str): core.IoResult {
-    var sb: [4096]u8 = [0; 4096]
-    var db: [4096]u8 = [0; 4096]
-    sl := CleanPath(src, mut sb)
-    dl := CleanPath(dst, mut db)
-    if sl < 0 || dl < 0 {
-        return Fail(core.SysErr.InvalidPath)
-    }
-    sp := sb[0..sl]
-    dp := db[0..dl]
-    si := FindNode(&w, sp)
-    if si < 0 {
-        return Fail(core.SysErr.NotFound)
-    }
-    if IsRoot(dp) {
-        return Fail(core.SysErr.Denied)
-    }
-    e := ParentErr(&w, dp)
-    if e != core.SysErr.None {
-        return Fail(e)
-    }
-    if BytesEq(sp, dp) {
-        return Ok(0)
-    }
-    skind := w.nodes.Get(si).kind
-    di := FindNode(&w, dp)
-    if di >= 0 {
-        dkind := w.nodes.Get(di).kind
-        if dkind == NDir && skind == NFile {
-            return Fail(core.SysErr.IsDirectory)
-        }
-        if dkind == NFile && skind == NDir {
-            return Fail(core.SysErr.NotDirectory)
-        }
-        if dkind == NDir && HasChild(&w, dp) {
-            return FailOs(39)
-        }
-    }
-    // A regular file has no subtree. Reserve before touching either
-    // name, then reuse the path buffer for same-size or shorter names.
-    if skind == NFile {
-        path := mut w.nodes.Mut(si).path
-        if !path.Reserve(dp.Len()) {
-            return Fail(core.SysErr.NoSpace)
-        }
-        path.Truncate(0)
-        _ = AppendBytes(path, dp)
-        if di >= 0 {
-            Unlink(w, di)
-        }
-        WatchEmit(w, core.IoWatchRename, dp)
-        return Ok(0)
-    }
-    if dp.Len() > sp.Len() && BytesEq(dp[0..sp.Len()], sp) && dp[sp.Len()] == b'/' {
-        return FailOs(22)
-    }
-    // Build every new path before changing anything, so out of memory
-    // leaves the namespace as it was.
-    var moved := Vec[int].Empty()
-    var fresh := Vec[Vec[u8]].Empty()
-    for i in 0..w.nodes.Len() {
-        n := w.nodes.Get(i)
-        if n.kind == 0 || !n.linked {
-            continue
-        }
-        np := n.path.View()
-        var tail := -1
-        if i == si {
-            tail = np.Len()
-        } else if np.Len() > sp.Len() && BytesEq(np[0..sp.Len()], sp) && np[sp.Len()] == b'/' {
-            tail = sp.Len()
-        }
-        if tail < 0 {
-            continue
-        }
-        var q := Vec[u8].Empty()
-        fits := dp.Len() + np.Len() - tail <= MaxPath
-        ok := fits && AppendBytes(mut q, dp) && AppendBytes(mut q, np[tail..])
-        if !ok || !moved.Push(i) || !fresh.Push(q) {
-            q.Free()
-            for k in 0..fresh.Len() {
-                fresh.Mut(k).Free()
-            }
-            fresh.Free()
-            moved.Free()
-            return Fail(if fits { core.SysErr.NoSpace } else { core.SysErr.InvalidPath })
-        }
-    }
-    if di >= 0 {
-        Unlink(w, di)
-    }
-    for k in 0..moved.Len() {
-        n := w.nodes.Mut(moved.Get(k))
-        n.path.Free()
-        n.path = fresh.Get(k)
-    }
-    fresh.Free()
-    moved.Free()
-    WatchEmit(w, core.IoWatchRename, dp)
-    return Ok(0)
 }
 
 DiskRemove(w: mut World, p: str): core.IoResult {

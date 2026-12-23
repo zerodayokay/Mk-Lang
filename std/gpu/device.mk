@@ -1,7 +1,7 @@
 // Why: a program needs to list adapters, open one device on one of them,
 // query limits and capabilities, and close it with an account of what leaked.
 //
-// What: AdapterInfo, DeviceLimits, Adapters, Open, Device, Message,
+// What: DeviceLimits, Adapters, Open, Device, Message,
 // Severity, Leaks, and internal device state, handle lifecycle, and native
 // dispatch.
 //
@@ -15,7 +15,7 @@ import std.raw
 import std.rt
 
 /// Limits the portable layer enforces: the smaller of the adapter's and
-/// the portable maxima. Plain.
+/// the portable maxima, except where a field says otherwise. Plain.
 export struct DeviceLimits {
     export max_texture_size: int
     export max_texture_layers: int
@@ -30,7 +30,10 @@ export struct DeviceLimits {
     export uniform_offset_align: int
     export storage_offset_align: int
     export max_uniform_binding: int
+    /// The adapter's own on Vulkan, at least 128 MiB; 128 MiB on D3D12.
     export max_storage_binding: int
+    /// Of a buffer and of an acceleration structure. The adapter's own, at
+    /// least 256 MiB and below 4 GiB (at least 1 GiB on Vulkan).
     export max_buffer_size: int
     export max_uniforms_per_stage: int
     export max_storage_per_stage: int
@@ -43,18 +46,17 @@ export struct DeviceLimits {
     export max_workgroup_invocations: int
     export max_workgroups_per_dimension: int
     export max_workgroup_storage: int
+    /// Maximum width, height, and depth of a 3D texture.
+    export max_texture_size_3d: int
+    /// Minimum subgroup / wave lane count supported on this device (0 if unknown).
+    export subgroup_min_size: int
+    /// Maximum subgroup / wave lane count supported on this device (0 if unknown).
+    export subgroup_max_size: int
+    /// Bitmask of stages supporting subgroup operations (1=VS, 2=FS, 4=CS).
+    export subgroup_stages_mask: u32
+    /// Bitmask of supported subgroup operation classes (`SubgroupOp*`).
+    export subgroup_ops_mask: u32
     sealed: u8
-}
-
-/// One adapter Adapters found.
-export struct AdapterInfo {
-    export id: AdapterId
-    export name: str
-    export vendor: u32
-    export device: u32
-    export kind: AdapterKind
-    export limits: DeviceLimits
-    export features: Features
 }
 
 MapDxCall(c: u8): Call {
@@ -104,6 +106,32 @@ MapDxError(e: dx.Error): Error {
                 Missing(feature: Feature.Float32Filterable)
             } else if kind == dx.ErrKind.MissingAniso {
                 Missing(feature: Feature.SamplerAnisotropy)
+            } else if kind == dx.ErrKind.MissingRayQuery {
+                Missing(feature: Feature.RayQuery)
+            } else if kind == dx.ErrKind.MissingF32InfNan {
+                Missing(feature: Feature.Float32InfNan)
+            } else if kind == dx.ErrKind.MissingSharedBuffers {
+                Missing(feature: Feature.SharedBuffers)
+            } else if kind == dx.ErrKind.MissingShaderF16 {
+                Missing(feature: Feature.ShaderF16)
+            } else if kind == dx.ErrKind.MissingStorage16Bit {
+                Missing(feature: Feature.Storage16Bit)
+            } else if kind == dx.ErrKind.MissingSubgroupBasic {
+                Missing(feature: Feature.SubgroupBasic)
+            } else if kind == dx.ErrKind.MissingSubgroupVote {
+                Missing(feature: Feature.SubgroupVote)
+            } else if kind == dx.ErrKind.MissingSubgroupArithmetic {
+                Missing(feature: Feature.SubgroupArithmetic)
+            } else if kind == dx.ErrKind.MissingSubgroupBallot {
+                Missing(feature: Feature.SubgroupBallot)
+            } else if kind == dx.ErrKind.MissingSubgroupShuffle {
+                Missing(feature: Feature.SubgroupShuffle)
+            } else if kind == dx.ErrKind.MissingSubgroupShuffleRelative {
+                Missing(feature: Feature.SubgroupShuffleRelative)
+            } else if kind == dx.ErrKind.MissingSubgroupClustered {
+                Missing(feature: Feature.SubgroupClustered)
+            } else if kind == dx.ErrKind.MissingSubgroupQuad {
+                Missing(feature: Feature.SubgroupQuad)
             } else if kind == dx.ErrKind.MissingDebugLayer {
                 Missing(feature: Feature.DebugLayer)
             } else if kind == dx.ErrKind.DeviceLostHung || kind == dx.ErrKind.DeviceLostReset || kind == dx.ErrKind.DeviceLostRemoved || kind == dx.ErrKind.DeviceLostInternal || kind == dx.ErrKind.DeviceLostOom || kind == dx.ErrKind.DeviceLostUnknown {
@@ -175,7 +203,7 @@ SyncDxMessages(a: &Alloc, st: mut DeviceState) {
                     ) else break
                 }
             }
-            if errs > 0 || (st.debug_mode == 2 && warns > 0) {
+            if errs > 0 || (st.debug == DebugMode.Strict && warns > 0) {
                 RecordDxFailure(st, Invalid(misuse: Misuse.DebugLayer, at: -1))
             }
         }
@@ -198,8 +226,32 @@ BuildFormatTables(triples: mut [132]u32, guar: mut [44]dx.FormatRowCaps) {
             multisample: g.multisample,
             resolve: g.resolve,
             depth_stencil: g.depth_stencil,
+            storage: g.storage,
         )
     }
+}
+
+DxAdapterFeatures(ad: &dx.AdapterInfo): Features {
+    return Features(
+        texture_compression_bc: true,
+        depth_clip_control: true,
+        float32_filterable: true,
+        sampler_anisotropy: true,
+        ray_query: ad.ray_query,
+        float32_inf_nan: false,
+        shared_buffers: false,
+        shader_f16: ad.shader_f16,
+        storage_16bit: ad.shader_f16,
+        subgroup_basic: ad.wave_ops,
+        subgroup_vote: ad.wave_ops,
+        subgroup_arithmetic: ad.wave_ops,
+        subgroup_ballot: ad.wave_ops,
+        subgroup_shuffle: ad.wave_ops,
+        subgroup_shuffle_relative: ad.wave_ops,
+        subgroup_clustered: ad.wave_ops,
+        subgroup_quad: ad.wave_ops,
+        sealed: 0,
+    )
 }
 
 /// Lists the adapters of backend (Auto: every backend present), best first.
@@ -223,6 +275,12 @@ export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] fr
             ad := &dxs[i]
             var lim := DefaultPortableLimits
             lim.max_texture_size = ad.max_texture_size
+            lim.max_texture_size_3d = ad.max_texture_size_3d
+            lim.max_buffer_size = ad.max_buffer_size
+            lim.subgroup_min_size = ad.wave_min
+            lim.subgroup_max_size = ad.wave_max
+            lim.subgroup_stages_mask = if ad.wave_ops { u32(7) } else { u32(0) }
+            lim.subgroup_ops_mask = if ad.wave_ops { u32(0xFF) } else { u32(0) }
             try out.Push(AdapterInfo(
                 id: AdapterId(backend: Backend.D3d12, luid: ad.luid),
                 name: ad.name,
@@ -230,13 +288,10 @@ export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] fr
                 device: ad.device,
                 kind: if ad.is_software { AdapterKind.Software } else { AdapterKind.Discrete },
                 limits: lim,
-                features: Features(
-                    texture_compression_bc: true,
-                    depth_clip_control: true,
-                    float32_filterable: true,
-                    sampler_anisotropy: true,
-                    sealed: 0,
-                ),
+                features: DxAdapterFeatures(ad),
+                driver_version: ad.versions.driver,
+                api_version: ad.versions.feature_level,
+                driver_text: Zero[vk.DriverText](),
             ))
         }
     }
@@ -269,17 +324,20 @@ OpenVkDevice(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
     info := AdapterInfoFromVk(&vad, Backend.Vulkan)
     caps := CapsFromVk(&vad.caps)
     limits := LimitsFromVk(&vad.limits)
+    sg_quad_all := vdev.SubgroupQuadAllStages()
     st := DeviceState(
         info,
         caps,
         limits,
         features: o.features,
         backend: Backend.Vulkan,
+        debug: o.debug,
         native: Native.Vk(v: vdev),
         adapter_name_bytes: HeapList[u8].New(a),
         depth_bias_clamp_ok: vad.depth_bias_clamp_ok,
         draw_params_ok: vad.draw_params_ok,
         standard_sample_locations: vad.standard_sample_locations,
+        subgroup_quad_all_stages: sg_quad_all,
         serials: SerialTracker.New(),
         deferred: DeferredQueue.New(a),
         chunk_pool: ChunkPool.New(a),
@@ -290,6 +348,9 @@ OpenVkDevice(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         msg_bytes: HeapList[u8].New(a),
         planted_bug: PlantedBug.None,
         buffers: SlotTable[BufferEntry].New(a),
+        accels: SlotTable[AccelEntry].New(a),
+        shared_readers: SlotTable[SharedReaderEntry].New(a),
+        instance_records: HeapList[InstanceRecord].New(a),
         textures: SlotTable[TextureEntry].New(a),
         views: SlotTable[ViewEntry].New(a),
         samplers: SlotTable[SamplerEntry].New(a),
@@ -333,7 +394,8 @@ struct DeviceState {
     limits: DeviceLimits
     features: Features
     backend: Backend
-    debug_mode: u8
+    debug: DebugMode
+    lose_at: ?LossPoint
     native: Native
     adapter_name_bytes: HeapList[u8]
     sticky_err: ?Error
@@ -341,6 +403,7 @@ struct DeviceState {
     depth_bias_clamp_ok: bool
     draw_params_ok: bool
     standard_sample_locations: bool
+    subgroup_quad_all_stages: bool
     serials: SerialTracker
     deferred: DeferredQueue
     chunk_pool: ChunkPool
@@ -354,6 +417,11 @@ struct DeviceState {
     warn_count: int
     planted_bug: PlantedBug
     buffers: SlotTable[BufferEntry]
+    accels: SlotTable[AccelEntry]
+    shared_readers: SlotTable[SharedReaderEntry]
+    // Counts recorded builds; each structure keeps the number of its last one.
+    build_count: u64
+    instance_records: HeapList[InstanceRecord]
     textures: SlotTable[TextureEntry]
     views: SlotTable[ViewEntry]
     samplers: SlotTable[SamplerEntry]
@@ -413,6 +481,11 @@ const DefaultPortableLimits: DeviceLimits = DeviceLimits(
     max_workgroup_invocations: 1024,
     max_workgroups_per_dimension: 65535,
     max_workgroup_storage: 32768,
+    max_texture_size_3d: 2048,
+    subgroup_min_size: 4,
+    subgroup_max_size: 64,
+    subgroup_stages_mask: 4,
+    subgroup_ops_mask: 0xFF,
     sealed: 0,
 )
 
@@ -463,6 +536,19 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         req_depth_clip: o.features.depth_clip_control,
         req_f32_filter: o.features.float32_filterable,
         req_aniso: o.features.sampler_anisotropy,
+        req_ray_query: o.features.ray_query,
+        req_f32_inf_nan: o.features.float32_inf_nan,
+        req_shared_buffers: o.features.shared_buffers,
+        req_shader_f16: o.features.shader_f16,
+        req_storage_16bit: o.features.storage_16bit,
+        req_subgroup_basic: o.features.subgroup_basic,
+        req_subgroup_vote: o.features.subgroup_vote,
+        req_subgroup_arithmetic: o.features.subgroup_arithmetic,
+        req_subgroup_ballot: o.features.subgroup_ballot,
+        req_subgroup_shuffle: o.features.subgroup_shuffle,
+        req_subgroup_shuffle_relative: o.features.subgroup_shuffle_relative,
+        req_subgroup_clustered: o.features.subgroup_clustered,
+        req_subgroup_quad: o.features.subgroup_quad,
     )
     (
         dev: dx_dev0,
@@ -483,11 +569,18 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
             multisample: c.multisample,
             resolve: c.resolve,
             depth_stencil: c.depth_stencil,
+            storage: c.storage,
             sealed: 0,
         )
     }
     var lim := DefaultPortableLimits
     lim.max_texture_size = dx_info.max_texture_size
+    lim.max_texture_size_3d = dx_info.max_texture_size_3d
+    lim.max_buffer_size = dx_info.max_buffer_size
+    lim.subgroup_min_size = dx_info.wave_min
+    lim.subgroup_max_size = dx_info.wave_max
+    lim.subgroup_stages_mask = if dx_info.wave_ops { u32(7) } else { u32(0) }
+    lim.subgroup_ops_mask = if dx_info.wave_ops { u32(0xFF) } else { u32(0) }
     info := AdapterInfo(
         id: AdapterId(backend: Backend.D3d12, luid: dx_info.luid),
         name: dx_info.name,
@@ -495,7 +588,10 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         device: dx_info.device,
         kind: if dx_info.is_software { AdapterKind.Software } else { AdapterKind.Discrete },
         limits: lim,
-        features: o.features,
+        features: DxAdapterFeatures(&dx_info),
+        driver_version: dx_info.versions.driver,
+        api_version: dx_info.versions.feature_level,
+        driver_text: Zero[vk.DriverText](),
     )
     var st := DeviceState(
         info,
@@ -503,7 +599,7 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         limits: lim,
         features: o.features,
         backend: Backend.D3d12,
-        debug_mode: dbg_u,
+        debug: o.debug,
         native: Native.Dx(d: dx_dev),
         adapter_name_bytes: HeapList[u8].New(a),
         depth_bias_clamp_ok: true,
@@ -519,6 +615,9 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         msg_bytes: HeapList[u8].New(a),
         planted_bug: PlantedBug.None,
         buffers: SlotTable[BufferEntry].New(a),
+        accels: SlotTable[AccelEntry].New(a),
+        shared_readers: SlotTable[SharedReaderEntry].New(a),
+        instance_records: HeapList[InstanceRecord].New(a),
         textures: SlotTable[TextureEntry].New(a),
         views: SlotTable[ViewEntry].New(a),
         samplers: SlotTable[SamplerEntry].New(a),
@@ -603,11 +702,12 @@ export Device.FormatCaps(&self, f: TextureFormat): FormatCaps {
 export Device.WaitIdle(mut self, io: Io): Error!void {
     try self.CheckAlive()
     try self.FlushPreSubmit()
+    self.PassLossPoint(LossPoint.Completion)
     st := self.state.Mut()
     var last := st.serials.LastSubmitted()
     match mut st.native {
         .Stub(s) {
-            try s.WaitSerial(last)
+            s.WaitSerial(last) else e fail self.RecordStubLoss(e)
         }
         .Dx(d) {
             d.WaitQueueIdle(io, mut st.serials.next) else e {
@@ -705,6 +805,9 @@ DeviceState.FreeAll(self, a: &Alloc): int {
         messages,
         msg_bytes,
         buffers: buffers0,
+        accels: accels0,
+        shared_readers: shared_readers0,
+        instance_records,
         textures: textures0,
         views: views0,
         samplers: samplers0,
@@ -734,6 +837,7 @@ DeviceState.FreeAll(self, a: &Alloc): int {
     dx_barriers.Free(a)
     dx_passes.Free(a)
     vk_bcmds.Free(a)
+    instance_records.Free(a)
 
     var nat := native
     var swapchains := swapchains0
@@ -851,6 +955,26 @@ DeviceState.FreeAll(self, a: &Alloc): int {
         }
     }
     textures.FreeEmpty(a)
+    var accels := accels0
+    for {
+        match accels.DrainPop(a) {
+            some(e) {
+                nh := e.body.native_handle
+                e.Free(a)
+                nat.DestroyAccel(nh)
+            }
+            none { break }
+        }
+    }
+    accels.FreeEmpty(a)
+    var shared_readers := shared_readers0
+    for {
+        match shared_readers.DrainPop(a) {
+            some(e) { e.End() }
+            none { break }
+        }
+    }
+    shared_readers.FreeEmpty(a)
     var buffers := buffers0
     for {
         match buffers.DrainPop(a) {
@@ -939,12 +1063,7 @@ Device.SetLost(mut self, reason: LossReason) {
 
 Device.FlushPreSubmit(mut self): Error!void {
     st := self.state.Mut()
-    has_native_pre := match &st.native {
-        .Dx(d) { d.HasPendingPreSubmit() }
-        .Vk(v) { v.HasPendingPreSubmit() }
-        .Stub(..) { false }
-    }
-    if st.pre_submit.IsEmpty() && !has_native_pre {
+    if st.pre_submit.IsEmpty() && !st.native.HasPendingPreSubmit() {
         return
     }
     serial := st.serials.Advance()
@@ -958,7 +1077,7 @@ Device.FlushPreSubmit(mut self): Error!void {
                 SyncDxMessages(a, st)
                 ge := MapDxError(e)
                 RecordDxFailure(st, ge)
-                st.pre_submit.RecycleToPool(a, mut st.chunk_pool, serial, false)
+                st.pre_submit.RecycleToPool(a, mut st.chunk_pool)
                 fail ge
             }
             SyncDxMessages(a, st)
@@ -976,16 +1095,52 @@ Device.FlushPreSubmit(mut self): Error!void {
             }
         }
     }
-    st.pre_submit.RecycleToPool(a, mut st.chunk_pool, serial, false)
+    st.pre_submit.RecycleToPool(a, mut st.chunk_pool)
+}
+
+// Releases the closed objects that the GPU has finished with, waiting for none.
+Device.ReleaseFinished(mut self) {
+    if self.state.Ref().deferred.Len() == 0 {
+        return
+    }
+    self.PollFinished()
+    self.DrainCompleted()
+}
+
+// Learns how far the GPU is, waiting for nothing. A device found lost is
+// recorded, and nothing more counts as finished then.
+Device.PollFinished(mut self) {
+    st := self.state.Mut()
+    if st.lost {
+        return
+    }
+    done := match mut st.native {
+        .Stub(s) {
+            s.Completed() else e {
+                _ = self.RecordStubLoss(e)
+                return
+            }
+        }
+        .Dx(d) {
+            d.CompletedFenceValue() else e {
+                RecordDxFailure(st, MapDxError(e))
+                return
+            }
+        }
+        .Vk(v) {
+            v.PollCompleted() else e {
+                _ = self.RecordNativeVkError(e)
+                return
+            }
+        }
+    }
+    st.serials.Complete(done)
 }
 
 Device.DrainCompleted(mut self) {
-    a := self.heap.Alloc()
     for {
         st := self.state.Mut()
-        comp := st.serials.completed
-        st.chunk_pool.Recycle(a, comp)
-        item_opt := st.deferred.PopReady(comp)
+        item_opt := st.deferred.PopReady(st.serials.completed)
         match item_opt {
             none { return }
             some(item) {
@@ -1007,6 +1162,8 @@ Device.ReleaseDeferredItem(mut self, item: DeferredItem) {
         DefShader { self.DestroyShaderSlot(item.slot) }
         DefRenderPipeline { self.DestroyRenderPipeSlot(item.slot) }
         DefComputePipeline { self.DestroyComputePipeSlot(item.slot) }
+        DefAccel { self.DestroyAccelSlot(item.slot) }
+        DefSharedReader { self.EndSharedReader(item.slot) }
         _ {}
     }
 }
@@ -1053,6 +1210,11 @@ DecRefReady(st: mut DeviceState, kind: u8, slot: u32): (ready: bool, lu: u64) {
                 return (ready: true, lu: st.shaders.LastUse(slot))
             }
         }
+        DefAccel {
+            if st.accels.DecRef(slot) {
+                return (ready: true, lu: st.accels.LastUse(slot))
+            }
+        }
         _ {}
     }
     return (ready: false, lu: 0)
@@ -1090,14 +1252,6 @@ Device.SetPlantedBug(mut self, bug: PlantedBug) {
     }
     match mut st.native {
         .Vk(v) { v.SetPlantedBug(vbug) }
-        _ {}
-    }
-}
-
-Device.TriggerLossForTest(mut self) {
-    match mut self.state.Mut().native {
-        .Dx(d) { d.SimulateDeviceLoss() }
-        .Vk(v) { v.SetFaultNextSubmit() }
         _ {}
     }
 }

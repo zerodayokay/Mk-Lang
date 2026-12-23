@@ -2,7 +2,7 @@
 layout: page
 title: Mk · Systems programming for humans and AI agents
 titleTemplate: false
-description: Write native code with checked borrowing and no garbage collector. Query effects, inspect generated code and replay failing task schedules with the Mk compiler.
+description: Write native CPU and GPU code with checked borrowing and no garbage collector. Compile shaders to SPIR-V and DXIL, query effects, inspect generated code and replay failing task schedules with the Mk compiler.
 ---
 
 <script setup>

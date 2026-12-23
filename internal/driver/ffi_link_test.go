@@ -300,13 +300,16 @@ var helloLinkGolden = map[string]string{
 
 // Hello world's import table from before links existed (kernel32.dll
 // only), dev and release, read with llvm-readobj --coff-imports from the
-// mk build of tag v1.1.0, with TerminateProcess since (sys.FatalExit).
+// mk build of tag v1.1.0, with TerminateProcess since (sys.FatalExit). A dev
+// link also keeps the comparison of two files behind sys.Rename, which
+// rt.WriteProfile calls: GetFileInformationByHandle and ...Ex.
 var (
 	helloImportsDev = []string{"AddVectoredExceptionHandler", "CloseHandle", "CreateEventW", "CreateFileW", "CreateSemaphoreW",
 		"DeleteFileW", "ExitProcess", "FreeEnvironmentStringsW", "GetCommandLineW", "GetConsoleMode", "GetCurrentProcessId",
 		"GetCurrentThreadId", "GetCurrentThreadStackLimits", "GetEnvironmentStringsW", "GetEnvironmentVariableW",
-		"GetFileAttributesW", "GetFileType", "GetFullPathNameW", "GetLastError", "GetModuleFileNameW", "GetModuleHandleW",
-		"GetNamedPipeInfo", "GetOverlappedResult", "GetStdHandle", "MoveFileExW", "QueryPerformanceCounter",
+		"GetFileAttributesW", "GetFileInformationByHandle", "GetFileInformationByHandleEx", "GetFileType",
+		"GetFullPathNameW", "GetLastError", "GetModuleFileNameW", "GetModuleHandleW", "GetNamedPipeInfo",
+		"GetOverlappedResult", "GetStdHandle", "MoveFileExW", "QueryPerformanceCounter",
 		"QueryPerformanceFrequency", "ReadFile", "RemoveDirectoryW", "RtlLookupFunctionEntry", "RtlVirtualUnwind",
 		"SetFileInformationByHandle", "SetFilePointerEx", "SetThreadStackGuarantee", "SetUnhandledExceptionFilter", "Sleep",
 		"SwitchToThread", "TerminateProcess", "VirtualAlloc", "VirtualFree", "WaitForSingleObject", "WriteConsoleW",

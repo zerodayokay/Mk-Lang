@@ -1,0 +1,6 @@
+# leaving.out is written by hand from the rules: cleanups run latest first, onerr (capitals) only
+# when an error leaves the block, and the block of a try scope is not left by an error when it is
+# the scope that fails, so its own onerr stays quiet and the blocks around it run theirs.
+case ok
+stdout leaving.out
+timeout 60

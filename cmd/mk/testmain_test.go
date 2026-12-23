@@ -19,6 +19,7 @@ import (
 // write <that dir>/.mk-cache. Tests that need a fresh cache pass
 // Config.CacheDir (check's helper does).
 func TestMain(m *testing.M) {
+	startedAs()
 	os.Exit(runWithCache(m))
 }
 

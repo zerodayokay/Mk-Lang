@@ -49,6 +49,9 @@ CreateRootSigSys(arg: *u8) {
             _ = (*err_blob).Release()
         }
         if hr < 0 || raw.IsNull(blob) {
+            if !raw.IsNull(blob) {
+                _ = (*blob).Release()
+            }
             (*p).step = 0
             (*p).hr = hr
             return
@@ -85,6 +88,59 @@ ReleaseRootSigSys(arg: *u8) {
     }
 }
 
+struct CreateNwCmdSigArgs {
+    dev: *d3d12.ID3D12Device
+    root_sig: *d3d12.ID3D12RootSignature
+    nw_param: u32
+    out_sig: *d3d12.ID3D12CommandSignature
+    hr: windows.Hresult
+}
+
+CreateNwCmdSigSys(arg: *u8) {
+    if Target.os != Os.Windows {
+        return
+    }
+    unsafe "arg points to live CreateNwCmdSigArgs" {
+        p := raw.PtrCast[u8, CreateNwCmdSigArgs](arg)
+        var ads: [2]d3d12.D3d12IndirectArgumentDesc = [Zero[d3d12.D3d12IndirectArgumentDesc](); 2]
+        ads[0].type_ = d3d12.D3d12IndirectArgumentTypeConstant
+        ads[0].anon0.SetConstant(d3d12.Constant(
+            root_parameter_index: (*p).nw_param,
+            dest_offset_in32bit_values: 0,
+            num32bit_values_to_set: 3,
+        ))
+        ads[1].type_ = d3d12.D3d12IndirectArgumentTypeDispatch
+        var desc := Zero[d3d12.D3d12CommandSignatureDesc]()
+        desc.byte_stride = 24
+        desc.num_argument_descs = 2
+        desc.p_argument_descs = raw.Of(&ads[0])
+        var cs_ptr: *void = raw.Null[void]()
+        hr := (*(*p).dev).CreateCommandSignature(
+            raw.Of(&desc),
+            (*p).root_sig,
+            raw.Of(&d3d12.IidID3D12CommandSignature),
+            raw.OfMut(mut cs_ptr),
+        )
+        (*p).hr = hr
+        if hr >= 0 && !raw.IsNull(cs_ptr) {
+            (*p).out_sig = raw.PtrCast[void, d3d12.ID3D12CommandSignature](cs_ptr)
+        }
+    }
+}
+
+ReleaseCmdSigSys(arg: *u8) {
+    if Target.os != Os.Windows {
+        return
+    }
+    unsafe "arg points to *ID3D12CommandSignature" {
+        pp := raw.PtrCast[u8, *d3d12.ID3D12CommandSignature](arg)
+        cs := raw.Read(pp)
+        if !raw.IsNull(cs) {
+            _ = (*cs).Release()
+        }
+    }
+}
+
 VisFromFlags(v: bool, f: bool, c: bool): d3d12.D3d12ShaderVisibility {
     if v && !f && !c {
         return d3d12.D3d12ShaderVisibilityVertex
@@ -96,7 +152,7 @@ VisFromFlags(v: bool, f: bool, c: bool): d3d12.D3d12ShaderVisibility {
 }
 
 RangeFlagsForEntry(kind: u8, read_only: bool): d3d12.D3d12DescriptorRangeFlags {
-    if kind == 1 && !read_only {
+    if ((kind == 1 || kind == 4) && !read_only) || kind == 5 {
         return d3d12.D3d12DescriptorRangeFlagDataVolatile |
             d3d12.D3d12DescriptorRangeFlagDescriptorsStaticKeepingBufferBoundsChecks
     }
@@ -104,16 +160,23 @@ RangeFlagsForEntry(kind: u8, read_only: bool): d3d12.D3d12DescriptorRangeFlags {
         d3d12.D3d12DescriptorRangeFlagDescriptorsStaticKeepingBufferBoundsChecks
 }
 
-/// Creates a D3D12 1.1 root signature for spec and returns an opaque handle.
-export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateRootSignature, at: -1)
-    }
-    // Max parameters: 1 immediates + 4 * (1 cbv/srv/uav table + 1 sampler table + 4 dyn cbvs) = 25.
-    var params: [25]d3d12.D3d12RootParameter1 = [Zero[d3d12.D3d12RootParameter1](); 25]
+struct BuiltRootSig {
+    sig: *d3d12.ID3D12RootSignature
+    has_imm: bool
+    imm_param: u32
+    imm_words: u32
+    group_count: int
+    groups: [4]GroupRootSlots
+    nw_param: u32
+}
+
+BuildRootSigCom(
+    dev: mut Device,
+    spec: &PipeLayoutSpec,
+    add_num_workgroups: bool,
+): Error!BuiltRootSig {
+    // Max parameters: 1 immediates + 4 * (1 cbv/srv/uav table + 1 sampler table + 4 dyn cbvs) + 1 num_workgroups = 26.
+    var params: [26]d3d12.D3d12RootParameter1 = [Zero[d3d12.D3d12RootParameter1](); 26]
     // Max descriptor ranges: 4 groups * 16 entries = 64.
     var ranges: [64]d3d12.D3d12DescriptorRange1 = [Zero[d3d12.D3d12DescriptorRange1](); 64]
     var pcount: u32 = 0
@@ -127,7 +190,7 @@ export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
     if spec.immediates > 0 {
         has_imm = true
         imm_param = pcount
-        imm_words = Cast[u32](spec.immediates / 4)
+        imm_words = Cast[u32]((spec.immediates + 3) / 4)
         var rp := Zero[d3d12.D3d12RootParameter1]()
         rp.parameter_type = d3d12.D3d12RootParameterType32bitConstants
         rp.shader_visibility = d3d12.D3d12ShaderVisibilityAll
@@ -155,7 +218,7 @@ export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
             }
             rtype := if e.kind == 0 {
                 d3d12.D3d12DescriptorRangeTypeCbv
-            } else if e.kind == 1 && !e.read_only {
+            } else if (e.kind == 1 || e.kind == 4) && !e.read_only {
                 d3d12.D3d12DescriptorRangeTypeUav
             } else {
                 d3d12.D3d12DescriptorRangeTypeSrv
@@ -248,13 +311,28 @@ export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
         }
     }
 
+    var nw_param: u32 = 0
+    if add_num_workgroups {
+        nw_param = pcount
+        var rp := Zero[d3d12.D3d12RootParameter1]()
+        rp.parameter_type = d3d12.D3d12RootParameterType32bitConstants
+        rp.shader_visibility = d3d12.D3d12ShaderVisibilityAll
+        rp.anon0.SetConstants(d3d12.D3d12RootConstants(
+            shader_register: 1,
+            register_space: 8,
+            num32bit_values: 3,
+        ))
+        params[int(pcount)] = rp
+        pcount += 1
+    }
+
     rs_flags := d3d12.D3d12RootSignatureFlagAllowInputAssemblerInputLayout |
         d3d12.D3d12RootSignatureFlagDenyHullShaderRootAccess |
         d3d12.D3d12RootSignatureFlagDenyDomainShaderRootAccess |
         d3d12.D3d12RootSignatureFlagDenyGeometryShaderRootAccess
 
     var args := CreateRootSigArgs(
-        dev: self.dev,
+        dev: dev.dev,
         params_ptr: if pcount > 0 { raw.Of(&params[0]) } else { raw.Null[d3d12.D3d12RootParameter1]() },
         param_count: pcount,
         flags: rs_flags,
@@ -263,24 +341,95 @@ export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
         step: 0,
     )
     SysRun(mut args, CreateRootSigSys)
-    _ = self.DrainInfoQueue()
+    _ = dev.DrainInfoQueue()
     if args.hr < 0 || raw.IsNull(args.out_sig) {
-        fail MapHrError(self, args.hr, CallCreateRootSignature)
+        fail MapHrError(dev, args.hr, CallCreateRootSignature)
     }
     SetRootSigName(args.out_sig, spec.label)
-    a := self.heap.Alloc()
-    rec := DxRootSig(
+    return BuiltRootSig(
         sig: args.out_sig,
         has_imm,
         imm_param,
         imm_words,
         group_count: gcount,
         groups: slots,
+        nw_param,
     )
-    return AllocRec(a, rec) else e {
-        var sig := args.out_sig
+}
+
+/// Creates a D3D12 1.1 root signature for spec and returns an opaque handle.
+export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
+    if Target.os != Os.Windows {
+        fail Unsupported
+    }
+    if self.lost {
+        fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateRootSignature, at: -1)
+    }
+    built := try BuildRootSigCom(self, spec, false)
+    a := self.heap.Alloc()
+    rec := DxRootSig(
+        sig: built.sig,
+        has_imm: built.has_imm,
+        imm_param: built.imm_param,
+        imm_words: built.imm_words,
+        group_count: built.group_count,
+        groups: built.groups,
+        nw_sig: raw.Null[d3d12.ID3D12RootSignature](),
+        nw_param: 0,
+        nw_cmd_sig: raw.Null[d3d12.ID3D12CommandSignature](),
+    )
+    nh := AllocRec(a, rec) else e {
+        var sig := built.sig
         SysRun(mut sig, ReleaseRootSigSys)
         fail e
+    }
+    self.live_native += 1
+    return nh
+}
+
+/// Lazily creates the companion NumWorkgroups root signature (trailing 3-dword
+/// root constant at register(b1, space8)) and indirect dispatch command
+/// signature on an existing root signature handle.
+export Device.EnsureNumWorkgroupsRootSig(
+    mut self,
+    root_sig_nh: u64,
+    spec: &PipeLayoutSpec,
+): Error!void {
+    if Target.os != Os.Windows {
+        fail Unsupported
+    }
+    if self.lost {
+        fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateRootSignature, at: -1)
+    }
+    if root_sig_nh == 0 {
+        fail DxFail(kind: ErrKind.Driver, code: 0, call: CallCreateRootSignature, at: -1)
+    }
+    var rs_ptr := raw.Null[DxRootSig]()
+    unsafe "root_sig_nh is a live DxRootSig record" {
+        rs_ptr = raw.FromAddr[DxRootSig](Trunc[uint](root_sig_nh))
+        if !raw.IsNull((*rs_ptr).nw_sig) {
+            return
+        }
+    }
+    built := try BuildRootSigCom(self, spec, true)
+    var cs_args := CreateNwCmdSigArgs(
+        dev: self.dev,
+        root_sig: built.sig,
+        nw_param: built.nw_param,
+        out_sig: raw.Null[d3d12.ID3D12CommandSignature](),
+        hr: 0,
+    )
+    SysRun(mut cs_args, CreateNwCmdSigSys)
+    _ = self.DrainInfoQueue()
+    if cs_args.hr < 0 || raw.IsNull(cs_args.out_sig) {
+        var nsig := built.sig
+        SysRun(mut nsig, ReleaseRootSigSys)
+        fail MapHrError(self, cs_args.hr, CallCreateRootSignature)
+    }
+    unsafe "rs_ptr points to a live DxRootSig record owned by this device" {
+        (*rs_ptr).nw_sig = built.sig
+        (*rs_ptr).nw_param = built.nw_param
+        (*rs_ptr).nw_cmd_sig = cs_args.out_sig
     }
 }
 
@@ -291,6 +440,17 @@ export Device.DestroyRootSignature(mut self, nh: u64) {
     }
     a := self.heap.Alloc()
     rec := FreeRec[DxRootSig](a, nh)
+    if !raw.IsNull(rec.nw_cmd_sig) {
+        var cs := rec.nw_cmd_sig
+        SysRun(mut cs, ReleaseCmdSigSys)
+    }
+    if !raw.IsNull(rec.nw_sig) {
+        var nsig := rec.nw_sig
+        SysRun(mut nsig, ReleaseRootSigSys)
+    }
     var sig := rec.sig
     SysRun(mut sig, ReleaseRootSigSys)
+    if self.live_native > 0 {
+        self.live_native -= 1
+    }
 }

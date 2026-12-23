@@ -6,7 +6,8 @@
 // What: unit and hardware integration tests for std.gpu.vk, covering
 // IsAvailable/EnumAdapters, Open/Close leak count, suballocation + >=32 MiB
 // dedicated allocs, zeroing readback, waiter target/fault, layout tracker clean
-// + planted-bug panics, and Win32 VkSwapchainKHR lifecycle & planted bugs.
+// + planted-bug panics, room for unfinished submissions, and Win32
+// VkSwapchainKHR lifecycle & planted bugs.
 //
 // How: uses CreateTestWindow/DestroyTestWindow for real HWND/VkSurfaceKHR
 // swapchains, packs minimal command streams for SubmitStream/OpBeginRendering,
@@ -29,7 +30,11 @@ DefaultVkOpenOpts(dbg: int): OpenOptions {
             depth_clip_control: false,
             float32_filterable: false,
             sampler_anisotropy: false,
+            ray_query: false,
+            float32_inf_nan: false,
+            shared_buffers: false,
             debug_layer: dbg != DebugOff,
+            ..zero
         ),
         descriptors: 512,
     )
@@ -155,6 +160,7 @@ test "vk Open, TLSF + dedicated memory, zeroing, and Close zero leaks" (sys: &Sy
         vk_format: vulkan.VkFormatR8g8b8a8Unorm,
         width: 16,
         height: 16,
+        depth: 1,
         layers: 1,
         mips: 1,
         samples: 1,
@@ -162,6 +168,7 @@ test "vk Open, TLSF + dedicated memory, zeroing, and Close zero leaks" (sys: &Sy
         copy_dst: true,
         sampled: true,
         render_target: true,
+        storage: false,
         is_depth: false,
         has_stencil: false,
         is_compressed: false,
@@ -179,7 +186,7 @@ test "vk Open, TLSF + dedicated memory, zeroing, and Close zero leaks" (sys: &Sy
     empty_l: [0]u8 = []
     try d.SubmitStream(s, &empty_c, &empty_b, &empty_l)
     try d.WaitSerial(io, s)
-    Assert(d.PollCompleted() >= s)
+    Assert((try d.PollCompleted()) >= s)
 
     // Verify mapped buffer is zeroed.
     mb := d.MapBytes(b_map, 0, 1024)
@@ -229,15 +236,14 @@ test "vk waiter thread completion, retarget, and injected device loss" (sys: &Sy
     empty_l: [0]u8 = []
     try d.SubmitStream(1, &empty_c, &empty_b, &empty_l)
     try d.WaitSerial(io, 1)
-    Assert(d.PollCompleted() >= 1)
+    Assert((try d.PollCompleted()) >= 1)
     scope stop := io.Scope() {
         stop.Cancel()
         // Serial 2 was never queued, so this waits for the completed serial 1.
         Assert((try d.WaitQueuedSerial(io, 2)) == 1)
     }
 
-    // Inject device loss on next submit.
-    d.SetFaultNextSubmit()
+    d.SimulateDeviceLoss()
     var saw_loss := false
     d.SubmitStream(2, &empty_c, &empty_b, &empty_l) else e {
         match e {
@@ -267,6 +273,7 @@ test "vk Test-profile layout tracker clean pass and BugSkipGlobalBarrier" (sys: 
         vk_format: vulkan.VkFormatR8g8b8a8Unorm,
         width: 8,
         height: 8,
+        depth: 1,
         layers: 1,
         mips: 1,
         samples: 1,
@@ -274,6 +281,7 @@ test "vk Test-profile layout tracker clean pass and BugSkipGlobalBarrier" (sys: 
         copy_dst: true,
         sampled: true,
         render_target: true,
+        storage: false,
         is_depth: false,
         has_stencil: false,
         is_compressed: false,
@@ -576,4 +584,56 @@ test "vk submit waits for every acquired swapchain" (sys: &System) {
     Assert(d.state.Ref().swapchains[si].images[int(img)].tracked_layout == vulkan.VkImageLayoutUndefined)
     _ = try d.SwapchainPresent(last, img, 2, 3)
     Assert(d.state.Ref().swapchains[si].images[int(img)].tracked_layout == vulkan.VkImageLayoutPresentSrcKhr)
+}
+
+test "vk a read-only depth attachment is written by neither its load nor its store" {
+    // Load codes: 1 keeps, 2 does not care. Store codes: 0 stores, 1 discards.
+    for load in [u32(1), 2] {
+        for store in [u32(0), 1] {
+            ops := MapDepthOps(load, store, true)
+            Assert(ops.load == vulkan.VkAttachmentLoadOpLoad)
+            Assert(ops.store == vulkan.VkAttachmentStoreOpNone)
+        }
+    }
+    kept := MapDepthOps(1, 0, false)
+    Assert(kept.load == vulkan.VkAttachmentLoadOpLoad && kept.store == vulkan.VkAttachmentStoreOpStore)
+    dropped := MapDepthOps(2, 1, false)
+    Assert(dropped.load == vulkan.VkAttachmentLoadOpDontCare)
+    Assert(dropped.store == vulkan.VkAttachmentStoreOpDontCare)
+}
+
+test "vk a build names the highest index of its vertices, not their number" {
+    geometry := TriangleGeometry(4096, 12, 3, 8192)
+    Assert(geometry.geometry.Triangles().max_vertex == 2)
+}
+
+test "vk 16 unfinished submissions fit in the room reserved, and more still work" (sys: &System) {
+    if r := VkSkipReason(sys) {
+        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        return
+    }
+    VkOpenResult(dev: d0, adapter) := try Open(sys.heap, sys.io, DefaultVkOpenOpts(DebugOff))
+    var d := d0
+    FreeOpenAdapterName(sys.heap, adapter.name)
+    defer {
+        Assert(d.Close() == 0)
+    }
+    a := sys.heap.Alloc()
+    st := d.state.Mut()
+    // A device so slow that it never finishes: no slot comes back.
+    endless := ~u64(0)
+    room := st.cmd_slots.Cap()
+    Assert(room >= ReservedInFlight)
+    for i in 0..room {
+        slot := try AcquireCmdSlot(a, st)
+        Assert(slot == i)
+        st.cmd_slots[slot].serial = endless
+    }
+    Assert(st.cmd_slots.Cap() == room)
+    past := try AcquireCmdSlot(a, st)
+    Assert(past == room && st.cmd_slots.Cap() > room)
+    // Once one is finished it is taken again before the list grows.
+    st.cmd_slots[3].serial = 0
+    st.cmd_slots[past].serial = endless
+    Assert((try AcquireCmdSlot(a, st)) == 3)
 }

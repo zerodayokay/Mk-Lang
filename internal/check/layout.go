@@ -135,6 +135,16 @@ func (w *layoutWalk) compute(t types.TypeID) (types.Layout, bool) {
 		it := c.cfg.Items.Get(ty.Item)
 		switch d := it.Decl.(type) {
 		case *types.StructDecl:
+			if elem, enabled, known, ok := c.gpuWhen(t); ok && known {
+				if !enabled {
+					return types.Layout{Shape: types.Shape{Size: 0, Align: 1}}, false
+				}
+				el, cyc := w.layout(elem)
+				return types.Layout{
+					Shape:  types.Shape{Size: el.Shape.Size, Align: el.Shape.Align},
+					Fields: []types.FieldLayout{{Offset: 0, Type: elem}},
+				}, cyc
+			}
 			if ty.Item == c.known.Scope && len(ty.Args) == 1 && len(d.Generics) == 0 && c.cfg.Types.Kind(ty.Args[0].Type) == types.KErrorSet {
 				// Scope[E] is { hdr: Scope, err: E!void }.
 				es := c.cfg.Types.Get(ty.Args[0].Type).Errors

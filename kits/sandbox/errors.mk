@@ -8,7 +8,8 @@
 /// UnsupportedTarget indicates that the requested operation targets another OS.
 export error UnsupportedTarget
 
-/// InvalidRule reports an invalid seccomp-bpf, Landlock, or Windows policy rule.
+/// InvalidRule reports an invalid seccomp-bpf, Landlock, or Windows policy rule,
+/// or a directory that the Kit refuses to touch.
 export error InvalidRule(reason: str)
 
 /// OsFailed reports a non-zero kernel or Win32 error code from operation op.

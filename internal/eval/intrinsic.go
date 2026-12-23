@@ -54,8 +54,13 @@ var refusals = map[string]types.Refusal{
 	"std.rt.UsesTasks":        types.RefuseExtern, // mono folds it after evaluation
 	// A fact of the link (which externs bind lazily) and of the machine the
 	// program runs on, never of a constant.
-	"std.dl.Present":      types.RefuseExtern,
-	"std.sys.LazyPresent": types.RefuseExtern,
+	"std.dl.Present":         types.RefuseExtern,
+	"std.sys.LazyPresent":    types.RefuseExtern,
+	"std.gpu.ShaderOf":       types.RefuseExtern,
+	"std.gpu.BytesOf":        types.RefuseExtern,
+	"std.gpu.SliceBytes":     types.RefuseExtern,
+	"std.gpu.SliceBytesMut":  types.RefuseExtern,
+	"std.gpu.VertexLayoutOf": types.RefuseExtern,
 }
 
 // quoteKey is the key a host implements BuiltinQuote under.
@@ -402,6 +407,52 @@ var intrinsics = map[string]intrinsicFunc{
 		}
 		m.mem.copyBytes(dst.a, dst.off, src.a, src.off, 16)
 	},
+	"std.gpu.When:IsPresent": func(m *Machine, f *frame, t *mir.Terminator, fn types.FnRef) {
+		var bit uint64
+		if whenEnabled(m, f, fn) {
+			bit = 1
+		}
+		m.store(m.dest(f, t), bit)
+	},
+	"std.gpu.When:None": func(m *Machine, f *frame, t *mir.Terminator, fn types.FnRef) {
+		if whenEnabled(m, f, fn) {
+			panicWith(types.PanicExplicit, "gpu.When[true, T].None(): cannot construct None when Enabled is true")
+		}
+	},
+	"std.gpu.When:Some": func(m *Machine, f *frame, t *mir.Terminator, fn types.FnRef) {
+		if !whenEnabled(m, f, fn) {
+			panicWith(types.PanicExplicit, "gpu.When[false, T].Some(): cannot construct Some when Enabled is false")
+		}
+		dst := m.dest(f, t)
+		elem := m.targ(f, fn, 1)
+		m.writeOp(f, m.argOp(f, t, 0), loc{a: dst.a, off: dst.off, tag: dst.tag, ti: elem})
+	},
+	"std.gpu.When:Get": func(m *Machine, f *frame, t *mir.Terminator, fn types.FnRef) {
+		if !whenEnabled(m, f, fn) {
+			panicWith(types.PanicExplicit, "gpu.When[false, T].Get(): cannot read disabled gpu.When[false, T]")
+		}
+		src := m.ptrLoc(m.argU(f, t, 0), m.targ(f, fn, 1))
+		dst := m.dest(f, t)
+		if src.ti.isScalar() {
+			m.store(dst, m.load(src))
+			return
+		}
+		m.copyValue(dst, src)
+	},
+	"std.gpu.When:Set": func(m *Machine, f *frame, t *mir.Terminator, fn types.FnRef) {
+		if !whenEnabled(m, f, fn) {
+			panicWith(types.PanicExplicit, "gpu.When[false, T].Set(): cannot write disabled gpu.When[false, T]")
+		}
+		m.writeOp(f, m.argOp(f, t, 1), m.ptrLoc(m.argU(f, t, 0), m.targ(f, fn, 1)))
+	},
+}
+
+func whenEnabled(m *Machine, f *frame, fn types.FnRef) bool {
+	if len(fn.Args) < 1 || !fn.Args[0].IsConst || fn.Args[0].Const.Kind != types.CAValue {
+		source.ICEf(f.curSpan(), "eval: std.gpu.When missing concrete bool const arg")
+	}
+	cv := m.cfg.Consts.Get(fn.Args[0].Const.Value)
+	return len(cv.Bytes) > 0 && cv.Bytes[0] != 0
 }
 
 func sliceData(m *Machine, f *frame, t *mir.Terminator, _ types.FnRef) {

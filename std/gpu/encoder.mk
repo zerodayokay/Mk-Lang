@@ -44,10 +44,12 @@ export linear view struct Encoder {
     stream: u32
 }
 
-/// Starts an encoder on a recycled command stream. Errors: DeviceLost. O(1);
-/// allocates only while the stream pool warms up.
+/// Starts an encoder on a recycled command stream, and releases the closed
+/// objects that the GPU has finished with. Errors: DeviceLost. O(1) and O(1)
+/// for each object released; allocates only while the stream pool warms up.
 export Device.Encoder(mut self, label: str): Error!Encoder from self {
     _ = label
+    self.ReleaseFinished()
     try self.CheckAlive()
     try self.FlushPreSubmit()
     st := self.state.Mut()
@@ -67,7 +69,7 @@ Encoder.TransitionBuf(mut self, slot: u32, need: u16) {
     st := self.dev.state.Mut()
     serial := st.serials.next
     bug := st.planted_bug
-    st.buffers.StampUse(slot, serial)
+    UseBuffer(mut st.buffers, mut st.stream, slot, serial)
     buf := st.buffers.GetMut(slot)
     TransitionBuffer(
         a,
@@ -220,7 +222,11 @@ CheckCopyBufToTex(
     if !sb.usage.copy_src || !dt.usage.copy_dst {
         fail Invalid(misuse: Misuse.BadUsage, at: -1)
     }
-    try ValidateTexRegion(dt.format, dt.width, dt.height, dt.layers, dt.mips, dt.samples, dst, size)
+    if dst.mip < 0 || dst.mip >= dt.mips {
+        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+    }
+    dt_layers := if dt.depth > 1 { MipDim(dt.depth, dst.mip) } else { dt.layers }
+    try ValidateTexRegion(dt.format, dt.width, dt.height, dt_layers, dt.mips, dt.samples, dst, size)
     _ = try ComputeCopyFootprint(dt.format, dst.aspect, layout, size, sb.size)
     pmask := try AspectMaskFor(dt.format, dst.aspect)
     return (src_nh: sb.native_handle, dst_nh: dt.native_handle, pmask)
@@ -250,7 +256,16 @@ export Encoder.CopyBufferToTexture(
     }
     bstart := self.dev.state.Ref().stream.barriers.Len()
     self.TransitionBuf(src.slot, ResCopySrc)
-    self.TransitionTex(dst.texture.slot, dst.mip, 1, dst.layer, size.layers, pmask, ResCopyDst)
+    is_3d := self.dev.state.Ref().textures.Get(dst.texture.slot).depth > 1
+    self.TransitionTex(
+        dst.texture.slot,
+        dst.mip,
+        1,
+        if is_3d { 0 } else { dst.layer },
+        if is_3d { 1 } else { size.layers },
+        pmask,
+        ResCopyDst,
+    )
     self.EmitBarriers(bstart)
     a := self.dev.heap.Alloc()
     st := self.dev.state.Mut()
@@ -288,11 +303,15 @@ CheckCopyTexToBuf(
     if !srct.usage.copy_src || !db.usage.copy_dst {
         fail Invalid(misuse: Misuse.BadUsage, at: -1)
     }
+    if src.mip < 0 || src.mip >= srct.mips {
+        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+    }
+    srct_layers := if srct.depth > 1 { MipDim(srct.depth, src.mip) } else { srct.layers }
     try ValidateTexRegion(
         srct.format,
         srct.width,
         srct.height,
-        srct.layers,
+        srct_layers,
         srct.mips,
         srct.samples,
         src,
@@ -326,7 +345,16 @@ export Encoder.CopyTextureToBuffer(
         return
     }
     bstart := self.dev.state.Ref().stream.barriers.Len()
-    self.TransitionTex(src.texture.slot, src.mip, 1, src.layer, size.layers, pmask, ResCopySrc)
+    is_3d := self.dev.state.Ref().textures.Get(src.texture.slot).depth > 1
+    self.TransitionTex(
+        src.texture.slot,
+        src.mip,
+        1,
+        if is_3d { 0 } else { src.layer },
+        if is_3d { 1 } else { size.layers },
+        pmask,
+        ResCopySrc,
+    )
     self.TransitionBuf(dst.slot, ResCopyDst)
     self.EmitBarriers(bstart)
     a := self.dev.heap.Alloc()
@@ -370,11 +398,16 @@ CheckCopyTex(
     if srct.samples != dstt.samples {
         fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
     }
+    if src.mip < 0 || src.mip >= srct.mips || dst.mip < 0 || dst.mip >= dstt.mips {
+        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+    }
+    srct_layers := if srct.depth > 1 { MipDim(srct.depth, src.mip) } else { srct.layers }
+    dstt_layers := if dstt.depth > 1 { MipDim(dstt.depth, dst.mip) } else { dstt.layers }
     try ValidateTexRegion(
         srct.format,
         srct.width,
         srct.height,
-        srct.layers,
+        srct_layers,
         srct.mips,
         1,
         src,
@@ -384,7 +417,7 @@ CheckCopyTex(
         dstt.format,
         dstt.width,
         dstt.height,
-        dstt.layers,
+        dstt_layers,
         dstt.mips,
         1,
         dst,
@@ -394,6 +427,11 @@ CheckCopyTex(
     dpmask := try AspectMaskFor(dstt.format, dst.aspect)
     if spmask != dpmask {
         fail Invalid(misuse: Misuse.BadCopyAspect, at: -1)
+    }
+    if src.texture.slot == dst.texture.slot && src.mip == dst.mip {
+        if srct.depth > 1 || RangesOverlap(src.layer, size.layers, dst.layer, size.layers) {
+            fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+        }
     }
     return (src_nh: srct.native_handle, dst_nh: dstt.native_handle, pmask: spmask)
 }
@@ -414,8 +452,26 @@ export Encoder.CopyTexture(mut self, src: TextureRegion, dst: TextureRegion, siz
         return
     }
     bstart := self.dev.state.Ref().stream.barriers.Len()
-    self.TransitionTex(src.texture.slot, src.mip, 1, src.layer, size.layers, pmask, ResCopySrc)
-    self.TransitionTex(dst.texture.slot, dst.mip, 1, dst.layer, size.layers, pmask, ResCopyDst)
+    src_3d := self.dev.state.Ref().textures.Get(src.texture.slot).depth > 1
+    dst_3d := self.dev.state.Ref().textures.Get(dst.texture.slot).depth > 1
+    self.TransitionTex(
+        src.texture.slot,
+        src.mip,
+        1,
+        if src_3d { 0 } else { src.layer },
+        if src_3d { 1 } else { size.layers },
+        pmask,
+        ResCopySrc,
+    )
+    self.TransitionTex(
+        dst.texture.slot,
+        dst.mip,
+        1,
+        if dst_3d { 0 } else { dst.layer },
+        if dst_3d { 1 } else { size.layers },
+        pmask,
+        ResCopyDst,
+    )
     self.EmitBarriers(bstart)
     a := self.dev.heap.Alloc()
     st := self.dev.state.Mut()
@@ -444,6 +500,9 @@ CheckBufWrite(st: &DeviceState, serial: u32, dst: &Buffer, at: int, len: int): I
     }
     if at < 0 || i64(at) + i64(len) > i64(db.size) {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+    }
+    if db.away {
+        fail Invalid(misuse: Misuse.NotHeld, at: -1)
     }
     return db.native_handle
 }
@@ -604,11 +663,13 @@ CheckStreamForSubmit(st: mut DeviceState): Error!void {
 /// first misuse recorded (Invalid(misuse, at: command index)), StaleHandle,
 /// or DeviceLost; the encoder is then still the caller's. Driver errors
 /// found after execution become the device's sticky error. O(commands);
-/// never waits; allocates nothing after warm-up.
+/// never waits. Allocates nothing after warm-up while at most 16 submissions
+/// are unfinished; each one more keeps a small record in the device's heap.
 export Encoder.Submit(self): Error!void {
     try self.dev.CheckAlive()
     try CheckStreamForSubmit(self.dev.state.Mut())
     try self.dev.FlushPreSubmit()
+    self.dev.PassLossPoint(LossPoint.Submit)
     var is_dx := false
     match &self.dev.state.Ref().native {
         .Dx(..) { is_dx = true }
@@ -625,8 +686,11 @@ export Encoder.Submit(self): Error!void {
             ch := st.chunk_pool.chunks[cid].Ref()
             span := dx.MakeChunkSpan(ch.words[0..end_w])
             st.dx_chunks.Push(a, span) else e {
-                submit_serial := st.serials.Advance()
-                st.stream.RecycleToPool(a, mut st.chunk_pool, submit_serial, true)
+                match mut st.native {
+                    .Dx(d) { d.DiscardEncoderUploads() }
+                    .Vk(..) | .Stub(..) {}
+                }
+                st.stream.RecycleToPool(a, mut st.chunk_pool)
                 st.encoder_active = false
                 fail e
             }
@@ -635,19 +699,23 @@ export Encoder.Submit(self): Error!void {
         for bi in 0..st.stream.barriers.Len() {
             b := &st.stream.barriers[bi]
             item := if b.is_tex {
-                dx.BarrierSpec(
-                    is_tex: true,
-                    nh: st.textures.Get(b.tex.slot).native_handle,
-                    all_sub: b.tex.all_sub,
-                    first_mip: b.tex.first_mip,
-                    mip_count: b.tex.mip_count,
-                    first_layer: b.tex.first_layer,
-                    layer_count: b.tex.layer_count,
-                    plane_mask: b.tex.plane_mask,
-                    old_state: b.tex.old_state,
-                    new_state: b.tex.new_state,
-                    is_uav: false,
-                )
+                if b.tex.for_vk_only {
+                    Zero[dx.BarrierSpec]()
+                } else {
+                    dx.BarrierSpec(
+                        is_tex: true,
+                        nh: st.textures.Get(b.tex.slot).native_handle,
+                        all_sub: b.tex.all_sub,
+                        first_mip: b.tex.first_mip,
+                        mip_count: b.tex.mip_count,
+                        first_layer: b.tex.first_layer,
+                        layer_count: b.tex.layer_count,
+                        plane_mask: b.tex.plane_mask,
+                        old_state: b.tex.old_state,
+                        new_state: b.tex.new_state,
+                        is_uav: b.tex.is_uav,
+                    )
+                }
             } else if b.buf.for_vk_only {
                 Zero[dx.BarrierSpec]()
             } else {
@@ -666,8 +734,11 @@ export Encoder.Submit(self): Error!void {
                 )
             }
             st.dx_barriers.Push(a, item) else e {
-                submit_serial := st.serials.Advance()
-                st.stream.RecycleToPool(a, mut st.chunk_pool, submit_serial, true)
+                match mut st.native {
+                    .Dx(d) { d.DiscardEncoderUploads() }
+                    .Vk(..) | .Stub(..) {}
+                }
+                st.stream.RecycleToPool(a, mut st.chunk_pool)
                 st.encoder_active = false
                 fail e
             }
@@ -718,8 +789,11 @@ export Encoder.Submit(self): Error!void {
                 depth: dp,
             )
             st.dx_passes.Push(a, pspec) else e {
-                submit_serial := st.serials.Advance()
-                st.stream.RecycleToPool(a, mut st.chunk_pool, submit_serial, true)
+                match mut st.native {
+                    .Dx(d) { d.DiscardEncoderUploads() }
+                    .Vk(..) | .Stub(..) {}
+                }
+                st.stream.RecycleToPool(a, mut st.chunk_pool)
                 st.encoder_active = false
                 fail e
             }
@@ -768,8 +842,10 @@ export Encoder.Submit(self): Error!void {
                         plane_mask: tb.plane_mask,
                         old_state: tb.old_state,
                         new_state: tb.new_state,
-                        is_uav: false,
+                        is_uav: tb.is_uav,
                     ))
+                } else if it.buf.for_dx_only {
+                    try st.vk_bcmds.Push(a, Zero[vk.BarrierCmd]())
                 } else {
                     bb := &it.buf
                     try st.vk_bcmds.Push(a, vk.BarrierCmd(
@@ -810,8 +886,10 @@ export Encoder.Submit(self): Error!void {
             }
         }
     }
-    st.stream.RecycleToPool(a, mut st.chunk_pool, submit_serial, false)
-    st.encoder_active = false
+    self.dev.ReleaseReplacedBottoms(submit_serial)
+    done := self.dev.state.Mut()
+    done.stream.RecycleToPool(a, mut done.chunk_pool)
+    done.encoder_active = false
     match vk_err {
         some(e) {
             fail e
@@ -825,6 +903,7 @@ export Encoder.Submit(self): Error!void {
 /// Drops what was recorded and recycles the stream. Never fails. O(1).
 export Encoder.Abandon(self) {
     Encoder(dev, ..) := self
+    dev.UndoBuilds()
     a := dev.heap.Alloc()
     st := dev.state.Mut()
     var i := st.stream.undo.Len() - 1
@@ -837,7 +916,11 @@ export Encoder.Abandon(self) {
         }
         i -= 1
     }
-    st.stream.RecycleToPool(a, mut st.chunk_pool, 0, true)
+    match mut st.native {
+        .Dx(d) { d.DiscardEncoderUploads() }
+        .Vk(..) | .Stub(..) {}
+    }
+    st.stream.RecycleToPool(a, mut st.chunk_pool)
     st.encoder_active = false
 }
 
@@ -895,7 +978,11 @@ PrepDeviceWriteTex(
     if !dt.usage.copy_dst {
         fail Invalid(misuse: Misuse.BadUsage, at: -1)
     }
-    try ValidateTexRegion(dt.format, dt.width, dt.height, dt.layers, dt.mips, dt.samples, dst, size)
+    if dst.mip < 0 || dst.mip >= dt.mips {
+        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+    }
+    dt_layers := if dt.depth > 1 { MipDim(dt.depth, dst.mip) } else { dt.layers }
+    try ValidateTexRegion(dt.format, dt.width, dt.height, dt_layers, dt.mips, dt.samples, dst, size)
     pmask := try AspectMaskFor(dt.format, dst.aspect)
     row := RowOf(dt.format)
     bx := (size.width + int(row.block_w) - 1) / int(row.block_w)
@@ -914,6 +1001,14 @@ CopyLayerStates(
     plane: int,
 ): [MaxTextureLayers]u16 {
     var states: [MaxTextureLayers]u16 = [0; MaxTextureLayers]
+    if tex.depth > 1 {
+        st0 := tex.state.StateAt(plane, region.mip, 0)
+        lim := if layers > MaxTextureLayers { MaxTextureLayers } else { layers }
+        for li in 0..lim {
+            states[li] = st0
+        }
+        return states
+    }
     for li in 0..layers {
         states[li] = tex.state.StateAt(plane, region.mip, region.layer + li)
     }
@@ -945,8 +1040,10 @@ export Device.WriteTexture(mut self, dst: TextureRegion, data: []u8, size: Exten
                 _ { u8(0) }
             }
             plane := if asp == 2 { 1 } else { 0 }
-            states := CopyLayerStates(st.textures.Get(dst.texture.slot), dst, size.layers, plane)
-            d.QueueWriteTexture(
+            tex_ref := st.textures.Get(dst.texture.slot)
+            st_cnt := if tex_ref.depth > 1 { 1 } else { size.layers }
+            states := CopyLayerStates(tex_ref, dst, size.layers, plane)
+            d.QueueWriteTextureSlices(
                 nh,
                 dst.mip,
                 dst.layer,
@@ -954,8 +1051,9 @@ export Device.WriteTexture(mut self, dst: TextureRegion, data: []u8, size: Exten
                 dst.y,
                 size.width,
                 size.height,
+                size.layers,
                 asp,
-                states[0..size.layers],
+                states[0..st_cnt],
                 data,
             ) else e {
                 ge := MapDxError(e)
@@ -996,11 +1094,15 @@ PrepDeviceReadTex(
     if !srct.usage.copy_src {
         fail Invalid(misuse: Misuse.BadUsage, at: -1)
     }
+    if src.mip < 0 || src.mip >= srct.mips {
+        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+    }
+    srct_layers := if srct.depth > 1 { MipDim(srct.depth, src.mip) } else { srct.layers }
     try ValidateTexRegion(
         srct.format,
         srct.width,
         srct.height,
-        srct.layers,
+        srct_layers,
         srct.mips,
         srct.samples,
         src,
@@ -1030,11 +1132,12 @@ export Device.ReadTexture(
     try self.CheckAlive()
     (need, last_use) := try PrepDeviceReadTex(self.state.Ref(), self.serial, src, size)
     try self.FlushPreSubmit()
+    self.PassLossPoint(LossPoint.Completion)
     st := self.state.Mut()
     wait_target := st.serials.ClampWait(last_use)
     match mut st.native {
         .Stub(s) {
-            try s.WaitSerial(wait_target)
+            s.WaitSerial(wait_target) else e fail self.RecordStubLoss(e)
             st.serials.Complete(wait_target)
             out := try a.Slice[u8](need)
             return out[..]
@@ -1046,10 +1149,12 @@ export Device.ReadTexture(
                 _ { u8(0) }
             }
             plane := if asp == 2 { 1 } else { 0 }
-            src_nh := st.textures.Get(src.texture.slot).native_handle
-            states := CopyLayerStates(st.textures.Get(src.texture.slot), src, size.layers, plane)
+            tex_ref := st.textures.Get(src.texture.slot)
+            src_nh := tex_ref.native_handle
+            st_cnt := if tex_ref.depth > 1 { 1 } else { size.layers }
+            states := CopyLayerStates(tex_ref, src, size.layers, plane)
             read_serial := st.serials.Advance()
-            out := d.ReadTextureSync(
+            out := d.ReadTextureSlicesSync(
                 a,
                 io,
                 src_nh,
@@ -1059,8 +1164,9 @@ export Device.ReadTexture(
                 src.y,
                 size.width,
                 size.height,
+                size.layers,
                 asp,
-                states[0..size.layers],
+                states[0..st_cnt],
                 need,
                 read_serial,
             ) else e {

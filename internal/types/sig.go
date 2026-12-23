@@ -230,6 +230,38 @@ type GenericParam struct {
 	Span   source.Span
 }
 
+// ShaderStage is the GPU execution stage of a shader entry point.
+type ShaderStage uint8
+
+const (
+	ShaderNone ShaderStage = iota
+	ShaderCompute
+	ShaderVertex
+	ShaderFragment
+)
+
+// String returns the source spelling of s, or "" for ShaderNone.
+func (s ShaderStage) String() string {
+	switch s {
+	case ShaderCompute:
+		return "compute"
+	case ShaderVertex:
+		return "vertex"
+	case ShaderFragment:
+		return "fragment"
+	default:
+		return ""
+	}
+}
+
+// ShaderInfo holds the checked GPU entry-point metadata of a shader function.
+type ShaderInfo struct {
+	Stage ShaderStage
+	// Workgroup holds the X, Y, Z local workgroup dimensions for ShaderCompute
+	// (each a CAValue or CAParam). Zero for vertex and fragment shaders.
+	Workgroup [3]ConstArg
+}
+
 // Signature is a checked function signature: the contract every caller, the
 // loan pass and the interface read. Generics hold the owning type's
 // parameters first, then the function's own.
@@ -259,6 +291,10 @@ type Signature struct {
 	Exported bool
 	// Extern is true for extern and export extern functions: C names, C ABI.
 	Extern bool
+	// GPU is true for a `gpu` helper function or method (callable on CPU and GPU).
+	GPU bool
+	// Shader is non-nil for a `shader compute/vertex/fragment` entry point.
+	Shader *ShaderInfo
 	Span   source.Span
 	// CPU is the cpu clause's feature set: CPUClosure of its names for the
 	// build target's architecture, sorted; nil when absent. It is a public
@@ -287,6 +323,12 @@ type Signature struct {
 	// leaves it out.
 	Spelled []string
 }
+
+// IsGPU reports whether s is a `gpu` helper or a `shader` entry point.
+func (s *Signature) IsGPU() bool { return s != nil && (s.GPU || s.Shader != nil) }
+
+// IsShader reports whether s is a `shader` entry point.
+func (s *Signature) IsShader() bool { return s != nil && s.Shader != nil }
 
 // Param returns the parameter at index p (1-based); NoParam or out of range
 // is an ICE.

@@ -22,6 +22,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 // tlsServerDriver serves one connection on 127.0.0.1:0: it prints
@@ -151,7 +153,7 @@ func tlsServeExe(t *testing.T, exe string, leaf tls.Certificate, protos string) 
 	}
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+	if err := childproc.Start(cmd); err != nil {
 		t.Fatal(err)
 	}
 	r := bufio.NewReader(stdout)

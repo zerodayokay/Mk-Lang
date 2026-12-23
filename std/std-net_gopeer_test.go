@@ -20,6 +20,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 // net3PeerProgram is the Mk side: its first argument picks the role.
@@ -202,7 +204,7 @@ func net3Start(t *testing.T, exe, dir string, args ...string) (line func() strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := childproc.Start(cmd); err != nil {
 		t.Fatal(err)
 	}
 	var waited bool

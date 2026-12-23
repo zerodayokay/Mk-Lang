@@ -119,14 +119,14 @@ func runUnitThroughCorpus(t *testing.T, body string) UnitResult {
 	return r.Units[0]
 }
 
-// An ok unit whose Main loops forever, judged with
+// An ok unit whose Main runs for minutes, judged with
 // Build, fails within the 10 s timeout and does not hang.
 func TestCorpusRunTimeout(t *testing.T) {
 	if testing.Short() {
 		t.Skip("waits for the 10 s run timeout")
 	}
 	start := time.Now()
-	u := runUnitThroughCorpus(t, "export Main(sys: &System) {\n    var n := 0\n    for {\n        n = n ^ 1\n    }\n}\n")
+	u := runUnitThroughCorpus(t, "export Main(sys: &System) {\n    var n := 0\n    for n < 300_000_000_000 {\n        n = n +% 1\n    }\n}\n")
 	if !u.Built || !u.Ran {
 		t.Errorf("Built %v Ran %v; want a built unit whose Main ran", u.Built, u.Ran)
 	}

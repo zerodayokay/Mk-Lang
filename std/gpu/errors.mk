@@ -42,6 +42,29 @@ export open enum Feature {
     DepthClipControl
     Float32Filterable
     SamplerAnisotropy
+    RayQuery
+    Float32InfNan
+    SharedBuffers
+    /// Native 16-bit floating-point arithmetic (`f16` / `Vec*h`).
+    ShaderF16
+    /// 16-bit loads and stores in storage and uniform buffers.
+    Storage16Bit
+    /// Basic subgroup identity and barrier operations.
+    SubgroupBasic
+    /// Subgroup vote operations (`All`, `Any`, `AllEq`).
+    SubgroupVote
+    /// Subgroup arithmetic reductions and prefix scans.
+    SubgroupArithmetic
+    /// Subgroup ballot and broadcast operations.
+    SubgroupBallot
+    /// Subgroup general shuffle operations.
+    SubgroupShuffle
+    /// Subgroup relative shuffle (up/down) operations.
+    SubgroupShuffleRelative
+    /// Subgroup clustered operations.
+    SubgroupClustered
+    /// Subgroup quad operations.
+    SubgroupQuad
     /// The D3D12 debug layer or the Vulkan validation layers, for DebugMode.Strict.
     DebugLayer
 }
@@ -95,6 +118,14 @@ export open enum Misuse {
     StorageWriteInRender
     TooManyCommands
     DebugLayer
+    NotBuilt
+    NotUpdatable
+    GeometryMismatch
+    BadTransform
+    StaleTopLevel
+    NotHeld
+    AdapterMismatch
+    ReaderOpen
 }
 
 /// The driver call a Driver error came from.
@@ -165,6 +196,14 @@ impl Format for Misuse {
             .StorageWriteInRender { "writable storage buffer visible to vertex or fragment stage" }
             .TooManyCommands { "command stream exceeded 1,048,576 commands" }
             .DebugLayer { "debug or validation layer reported an error" }
+            .NotBuilt { "acceleration structure used before its first build" }
+            .NotUpdatable { "update of a bottom level made without updatable" }
+            .GeometryMismatch { "update with other geometry counts than the last build" }
+            .BadTransform { "instance transform is singular or not finite" }
+            .StaleTopLevel { "bottom level built or updated after the top level that holds it" }
+            .NotHeld { "shared buffer used while this end does not hold it" }
+            .AdapterMismatch { "shared buffer opened on another adapter or driver" }
+            .ReaderOpen { "shared buffer opened while it has a reader" }
         })
     }
 }

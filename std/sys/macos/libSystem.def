@@ -32,6 +32,7 @@ fsync
 ftruncate
 getcwd
 getentropy
+geteuid
 getpeername
 getpgrp
 getpid
@@ -43,6 +44,7 @@ isatty
 kevent
 kill
 kqueue
+linkat
 listen
 lseek
 lstat
@@ -98,6 +100,7 @@ realpath
 recvfrom
 recvmsg
 rename
+renamex_np
 rmdir
 sched_yield
 sendmsg

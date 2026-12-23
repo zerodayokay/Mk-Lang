@@ -173,7 +173,7 @@ type ConstDecl struct {
 	Section *BasicLit
 }
 
-// GlobalDecl is "var" Name ":" Type "=" Expr [ Section ], or, with Extern
+// GlobalDecl is [ "gpu" ] "var" Name ":" Type "=" Expr [ Section ], or, with Extern
 // set, the "extern" "var" Name ":" Type of the grammar's Extern: an extern
 // var, whose Value and Section are nil.
 type GlobalDecl struct {
@@ -186,6 +186,8 @@ type GlobalDecl struct {
 	Section *BasicLit
 	// Extern is true for an extern var.
 	Extern bool
+	// GPU is true for a `gpu var` (GPU invocation-private global).
+	GPU bool
 }
 
 // ExternDecl is "extern" [ "naked" ] Signature [ Block ]. With a body it is
@@ -200,9 +202,41 @@ type ExternDecl struct {
 	Naked bool
 }
 
-// FuncDecl is [ "naked" ] Signature Block | Signature. A bodiless FuncDecl
-// is legal only where the design allows one (interface methods are
-// Signatures, not FuncDecls; std intrinsics; the test prelude).
+// ShaderStage is the GPU execution stage of a shader entry point.
+type ShaderStage uint8
+
+const (
+	ShaderNone ShaderStage = iota
+	ShaderCompute
+	ShaderVertex
+	ShaderFragment
+)
+
+// String returns the source spelling of s, or "" for ShaderNone.
+func (s ShaderStage) String() string {
+	switch s {
+	case ShaderCompute:
+		return "compute"
+	case ShaderVertex:
+		return "vertex"
+	case ShaderFragment:
+		return "fragment"
+	default:
+		return ""
+	}
+}
+
+// ShaderSpec is "shader" ( "compute" "(" Expr "," Expr "," Expr ")" | "vertex" | "fragment" ).
+// Neither shader nor the stage word is a keyword; they are read by position.
+type ShaderSpec struct {
+	Base
+	Stage     ShaderStage
+	Workgroup [3]Expr // populated for ShaderCompute; elements may be nil on parse recovery
+}
+
+// FuncDecl is [ "naked" | "gpu" | ShaderSpec ] Signature Block | Signature.
+// A bodiless FuncDecl is legal only where the design allows one (interface
+// methods are Signatures, not FuncDecls; std intrinsics; the test prelude).
 type FuncDecl struct {
 	Base
 	ItemInfo
@@ -210,6 +244,10 @@ type FuncDecl struct {
 	Body *Block // nil when bodiless
 	// Naked is true for a naked function; naked is no keyword.
 	Naked bool
+	// GPU is true for a gpu helper function or method; gpu is no keyword.
+	GPU bool
+	// Shader is non-nil for a shader entry point; shader is no keyword.
+	Shader *ShaderSpec
 }
 
 // Signature is FuncName [ TypeParams ] "(" [ Params ] ")" [ ":" Type ]

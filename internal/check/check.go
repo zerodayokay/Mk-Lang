@@ -357,6 +357,7 @@ func (c *Checker) Signatures(in *ModuleInput) *Module {
 	m.typeConsts()
 	m.checkEarly()
 	m.entry() // step 6
+	m.checkGPURecursion()
 	m.computeUnits()
 	for _, ii := range m.info.Items {
 		if rs := m.d.reads[ii.Item]; rs != nil && rs.Len() > 0 {

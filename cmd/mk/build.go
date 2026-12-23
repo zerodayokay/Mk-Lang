@@ -53,6 +53,10 @@ type nativeFlags struct {
 	framePointers string
 	// --backend (llvm or native).
 	backend string
+	// GPU shader flags (--emit-gpu, --dxc, --require-dxil).
+	emitGPU     string
+	dxcPath     string
+	requireDXIL bool
 }
 
 // hiddenFlags are registered but not printed by -h (benchmark and tooling
@@ -75,6 +79,9 @@ func newNativeFlagSet(name string, stderr io.Writer, nf *nativeFlags) *flag.Flag
 	fs.StringVar(&nf.lto, "lto", "", "on or off: ThinLTO in optimized builds (default: on)")
 	fs.StringVar(&nf.framePointers, "frame-pointers", "", "on or off: keep every function's frame pointer (default: MK_FRAME_POINTERS, else off for x86_64-windows and on for every other target)")
 	fs.StringVar(&nf.backend, "backend", "", "dev backend: llvm (default) or native (direct x86-64 object emitter)")
+	fs.StringVar(&nf.emitGPU, "emit-gpu", "", "write compiled GPU shader artifacts (.gpuir, .spv, .spvasm, .hlsl, .dxil) into this directory")
+	fs.StringVar(&nf.dxcPath, "dxc", "", "path to Microsoft DXC executable for DXIL shader compilation")
+	fs.BoolVar(&nf.requireDXIL, "require-dxil", false, "fail the build if shaders are present and DXC is unavailable")
 	if name == "build" {
 		fs.Func("object", "link this compiled object (COFF on Windows, ELF on Linux) into every executable; repeatable", func(v string) error {
 			if v == "" {
@@ -114,6 +121,7 @@ func printVisibleFlags(fs *flag.FlagSet, w io.Writer) {
 func (nf *nativeFlags) config(path string, stderr io.Writer) (driver.Config, bool) {
 	cfg, ok := nf.compileFlags.config(path, stderr)
 	cfg.Bin, cfg.CPU, cfg.Debug = nf.bin, nf.cpu, nf.debug
+	cfg.EmitGPUDir, cfg.DXCPath, cfg.RequireDXIL = nf.emitGPU, nf.dxcPath, nf.requireDXIL
 	cfg.ExtraObjects = nf.objects
 	cfg.TestHooks.NoBoundsChecks, cfg.TestHooks.NoOverflowChecks = nf.noBounds, nf.noOverflow
 	cfg.TestHooks.LLDir = nf.emitLL
@@ -159,7 +167,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "mk build: %v\n", err)
 		return 2
 	}
-	serial := nf.emitLL != "" // workers would write IR to the same paths
+	serial := nf.emitLL != "" || nf.emitGPU != "" // workers would write IR/shaders to the same paths
 	if len(roots) > 1 && nf.out != "" {
 		subject := path
 		if len(nf.members) > 0 {

@@ -10,7 +10,7 @@ export open type Error = Invalid | Unsupported | TooLarge | OutOfMemory
 /// The input is malformed, for the reason given.
 export error Invalid(why: Why)
 
-/// A valid PNG outside the supported subset.
+/// A PNG with a critical chunk that this decoder does not know.
 export error Unsupported
 
 /// The image passes the limits.

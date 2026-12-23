@@ -2,22 +2,24 @@
 // whose handles cannot leak, whose disk work never stalls M:N carrier threads,
 // and whose OS effects route through Mk's explicit Io for std.sim parity.
 //
-// What: std.db.sqlite: Open, Db (Prepare, Exec, Begin, BeginImmediate, Commit,
-// Rollback, SetBusyTimeout, EnableWal, Changes, LastInsertRowId, Close), Stmt
-// (BindNull, BindInt, BindFloat, BindText, BindBlob, ClearBindings, Step,
-// ColumnCount, ColumnName, ColumnType, IsNull, Int, Float, Str, Blob, Reset,
-// Close), ValueKind, SyncMode, and the Error set (Sqlite, Busy, Misuse,
-// Interrupted), over import c.sqlite3. Concurrent WAL pooling (WalPool,
-// WalConn, WalOptions, DefaultWalOptions) lives in pool.mk; SQLite mutexes
-// and VFS live in mutex.mk and vfs.mk; Interrupt and the step limits in
-// watch.mk.
+// What: std.db.sqlite: Open, OpenReadOnly, OpenVfs, Access, Db (Prepare, Exec,
+// Begin, BeginImmediate, Commit, Rollback, SetBusyTimeout, EnableWal, Changes,
+// LastInsertRowId, Close, TryClose), Stmt (BindNull, BindInt, BindFloat, BindText,
+// BindBlob, ClearBindings, Step, ColumnCount, ColumnName, ColumnType, IsNull,
+// Int, Float, Str, Blob, Reset, Close), ValueKind, SyncMode, and the Error set
+// (Sqlite, Busy, Misuse, Interrupted), over import c.sqlite3. Concurrent WAL
+// pooling (WalPool, WalConn, WalOptions, DefaultWalOptions) lives in pool.mk;
+// SQLite mutexes and VFS live in mutex.mk and vfs.mk, and what keeps two file
+// layers off one file in layers.mk; Interrupt and the step
+// limits in watch.mk; Tx in tx.mk; Settings in settings.mk; BackupTo in
+// backup.mk; the exact column reads in row.mk.
 //
 // How: Db and Stmt are linear, so a try cannot leak either. With SQLite built
 // SQLITE_THREADSAFE=2 (multi-thread mode) and Mk's mutex callbacks registered
 // by EnsureInit, each Db guards only its own sqlite3* handle with a per-Db
 // Mutex, allowing distinct connections (such as 1 WAL writer and N concurrent
 // WAL readers) to execute in parallel with zero global serialization lock.
-// Blocking operations (Open, Prepare, Exec, Step, Close) run on
+// Blocking operations (Open, Prepare, Exec, Step, Close, TryClose) run on
 // runtime.Blocking pool threads off the M:N carriers on native Ios, and inline
 // on simulated Ios where every VFS call routes through the explicit Io.
 //
@@ -44,6 +46,7 @@ const CodeError: i32 = 1
 const CodeBusy: i32 = 5
 const CodeNoMem: i32 = 7
 const CodeInterrupt: i32 = 9
+const CodeFull: i32 = 13
 const CodeCantOpen: i32 = 14
 const CodeTooBig: i32 = 18
 const CodeMisuse: i32 = 21
@@ -57,6 +60,8 @@ const MinBindIndex: int = 1
 const MaxBindIndex: int = 32766
 const MaxSqlBytes: int = 0x7FFF_FFFE
 const TransientAddr: uint = 0xFFFF_FFFF_FFFF_FFFF
+// The name vfs.mk registers its VFS under.
+const MkVfsName: str = "mk"
 
 /// A sqlite failure, with sqlite's extended result code (sqlite3.h): a
 /// second insert of a key in a unique column is Sqlite(code: 2067),
@@ -75,7 +80,7 @@ export error Busy
 export error Misuse
 /// SQLITE_INTERRUPT: the statement step was stopped by Db.Interrupt, or by
 /// the connection's time or instruction limit (SetTimeLimit, SetStepLimit).
-/// The statement is reset and the connection stays usable.
+/// It did not take effect. The statement is reset and the connection stays usable.
 export error Interrupted
 
 /// Every failure of this module. SQLITE_NOMEM is OutOfMemory and
@@ -95,6 +100,18 @@ export enum ValueKind {
     Blob
     /// SQL NULL (SQLITE_NULL), or no current row / column out of range.
     Null
+}
+
+impl Format for ValueKind {
+    Format(&self, w: mut Writer): WriteError!void {
+        try w.Str(match *self {
+            .Int { "Int" }
+            .Float { "Float" }
+            .Text { "Text" }
+            .Blob { "Blob" }
+            .Null { "Null" }
+        })
+    }
 }
 
 /// Durability setting for PRAGMA synchronous in EnableWal and WalOptions.
@@ -124,6 +141,12 @@ export linear struct Db {
     // The progress handler's state (watch.mk), allocated by Open; its state and limits change atomically, from
     // any task, the rest under mu.
     watch: *Watch
+    // The transactions begun on the connection, and how each of the last 32 ended, the last one in the lowest
+    // two bits (tx.mk); only touched under mu.
+    tx_count: u64
+    tx_ends: u64
+    // The file's entry when another layer than Open's has it (layers.mk), else null.
+    layer: *LayerFile
 }
 
 // Fallback process-wide lock used only when sqlite3.c was built with
@@ -211,6 +234,8 @@ HasNul(s: str): bool {
 struct OpenJobArgs {
     io: Io
     path_addr: uint
+    // The VFS's name, NUL-terminated; 0 for SQLite's default.
+    vfs_addr: uint
     flags: i32
     h_addr: uint
     rc: i32
@@ -237,12 +262,12 @@ OpenJob(var args: OpenJobArgs): OpenJobArgs {
     SimPrngSync(args.io)
     slot := PushCallIo(args.io)
     var h := raw.Null[sqlite3.Sqlite3]()
-    unsafe "path_addr points to a NUL-terminated path buffer live in Open's frame" {
+    unsafe "path_addr and a nonzero vfs_addr point to NUL-terminated buffers live in OpenWith's frame" {
         rc = sqlite3.sqlite3_open_v2(
             raw.FromAddr[u8](args.path_addr),
             raw.OfMut(mut h),
             args.flags,
-            raw.Null[u8](),
+            raw.FromAddr[u8](args.vfs_addr),
         )
         if rc != sqlite3.SqliteOk {
             if !raw.IsNull(h) {
@@ -294,7 +319,7 @@ PrepareJob(var args: PrepareJobArgs): PrepareJobArgs {
 
 struct ExecJobArgs {
     io: Io
-    h_addr: uint
+    db_addr: uint
     sql_addr: uint
     sql_len: int
     off: int
@@ -306,8 +331,9 @@ ExecJob(var args: ExecJobArgs): ExecJobArgs {
     slot := PushCallIo(args.io)
     var rc: i32 = 0
     var next_off := args.sql_len
-    unsafe "h_addr is an open sqlite3 handle under its connection lock; sql_addr holds sql_len bytes" {
-        h := raw.FromAddr[sqlite3.Sqlite3](args.h_addr)
+    unsafe "db_addr is an open Db under its connection lock; sql_addr holds sql_len bytes" {
+        db := raw.FromAddr[Db](args.db_addr)
+        h := (*db).h
         base := raw.FromAddr[u8](args.sql_addr)
         var s := raw.Null[sqlite3.Sqlite3Stmt]()
         var tail := raw.Null[u8]()
@@ -323,9 +349,9 @@ ExecJob(var args: ExecJobArgs): ExecJobArgs {
             if raw.IsNull(s) {
                 next_off = args.sql_len
             } else {
-                rc = sqlite3.sqlite3_step(s)
+                rc = StepOnce(db, s)
                 for rc == sqlite3.SqliteRow {
-                    rc = sqlite3.sqlite3_step(s)
+                    rc = StepOnce(db, s)
                 }
                 _ = sqlite3.sqlite3_finalize(s)
                 if rc == sqlite3.SqliteDone {
@@ -349,7 +375,7 @@ ExecJob(var args: ExecJobArgs): ExecJobArgs {
 
 struct StepJobArgs {
     io: Io
-    h_addr: uint
+    db_addr: uint
     s_addr: uint
     rc: i32
 }
@@ -357,12 +383,11 @@ struct StepJobArgs {
 StepJob(var args: StepJobArgs): StepJobArgs {
     slot := PushCallIo(args.io)
     var rc: i32 = 0
-    unsafe "h_addr and s_addr are live under the connection lock" {
-        h := raw.FromAddr[sqlite3.Sqlite3](args.h_addr)
-        s := raw.FromAddr[sqlite3.Sqlite3Stmt](args.s_addr)
-        rc = sqlite3.sqlite3_step(s)
+    unsafe "db_addr and s_addr are live under the connection lock" {
+        db := raw.FromAddr[Db](args.db_addr)
+        rc = StepOnce(db, raw.FromAddr[sqlite3.Sqlite3Stmt](args.s_addr))
         if rc != sqlite3.SqliteRow && rc != sqlite3.SqliteDone {
-            c := sqlite3.sqlite3_extended_errcode(h)
+            c := sqlite3.sqlite3_extended_errcode((*db).h)
             if c != sqlite3.SqliteOk {
                 rc = c
             }
@@ -387,10 +412,54 @@ CloseJob(args: CloseJobArgs): CloseJobArgs {
     return args
 }
 
+struct SettleJobArgs {
+    io: Io
+    h_addr: uint
+    rc: i32
+}
+
+// SettleJob does the part of a close that can fail: it refuses an open
+// transaction, and moves every write-ahead log into its database file.
+// SQLite's own close moves the logs too and drops the error.
+SettleJob(var args: SettleJobArgs): SettleJobArgs {
+    slot := PushCallIo(args.io)
+    unsafe "h_addr is an open sqlite3 handle that no other task holds; a database's name lives until the close" {
+        h := raw.FromAddr[sqlite3.Sqlite3](args.h_addr)
+        if sqlite3.sqlite3_get_autocommit(h) == 0 {
+            args.rc = CodeMisuse
+        }
+        var i: i32 = 0
+        for args.rc == sqlite3.SqliteOk {
+            name := sqlite3.sqlite3_db_name(h, i)
+            if raw.IsNull(name) {
+                break
+            }
+            i += 1
+            if sqlite3.sqlite3_db_readonly(h, name) != 0 {
+                continue
+            }
+            rc := sqlite3.sqlite3_wal_checkpoint_v2(
+                h,
+                name,
+                sqlite3.SqliteCheckpointPassive,
+                raw.Null[i32](),
+                raw.Null[i32](),
+            )
+            // Another connection that still uses the log moves it later.
+            if rc != sqlite3.SqliteOk && rc & PrimaryMask != CodeBusy {
+                args.rc = Code(h, rc)
+            }
+        }
+    }
+    PopCallIo(slot)
+    return args
+}
+
 /// Opens the database file at path for reading and writing, and creates it
 /// when it is missing; "" or ":memory:" opens a database in memory. Fails
 /// with Sqlite(14) (SQLITE_CANTOPEN) for a path that holds a NUL byte or
-/// a file that cannot be opened, Canceled in a cancelled scope, and with
+/// a file that cannot be opened, Misuse for a file that this process has open
+/// through another file layer (OpenVfs), Canceled in a cancelled scope, and with
 /// sqlite's code otherwise.
 ///
 /// Every file, sync, lock, clock, sleep and randomness operation goes through
@@ -399,7 +468,7 @@ CloseJob(args: CloseJobArgs): CloseJobArgs {
 /// simulated disk with deterministic crash-recovery semantics. The path is
 /// copied with a NUL into a; sqlite allocates the connection through std.libc.
 export Open(a: &Arena, io: Io, path: str): Error!Db {
-    return try OpenWith(a, io, path, sqlite3.SqliteOpenReadwrite | sqlite3.SqliteOpenCreate)
+    return try OpenWith(a, io, path, sqlite3.SqliteOpenReadwrite | sqlite3.SqliteOpenCreate, 0)
 }
 
 /// Opens the existing database file at path for reading only
@@ -407,27 +476,90 @@ export Open(a: &Arena, io: Io, path: str): Error!Db {
 /// file, whatever PRAGMA it runs. Fails as Open does, and with Sqlite(14)
 /// (SQLITE_CANTOPEN) when the file does not exist.
 export OpenReadOnly(a: &Arena, io: Io, path: str): Error!Db {
-    return try OpenWith(a, io, path, sqlite3.SqliteOpenReadonly)
+    return try OpenWith(a, io, path, sqlite3.SqliteOpenReadonly, 0)
 }
 
-// OpenWith opens path with sqlite3_open_v2 flags.
-OpenWith(a: &Arena, io: Io, path: str, flags: i32): Error!Db {
+/// What OpenVfs may do with the database file.
+export enum Access {
+    /// Reads an existing database. No statement can write the file.
+    ReadOnly
+    /// Reads and writes an existing database.
+    ReadWrite
+    /// Reads and writes, and creates the database when the file is missing.
+    Create
+}
+
+/// Opens the database at path through the SQLite VFS registered under the
+/// name vfs, for a file layer other than Open's. A foreign layer, such as the
+/// sqlitenative kit's, does its file work outside io: no simulation or
+/// recording sees it, and io only runs the calls off the task's thread. So it
+/// takes a native Io, and any other fails with Misuse. Misuse also reports a
+/// name that is not registered. "mk" names Open's own layer and takes any Io.
+///
+/// Never have one file open through two layers at once, not even in two
+/// processes. They do not see each other's locks, so accepted writes are lost.
+/// On Linux, do not open the file with std.fs either while SQLite's own layer has
+/// it: closing it drops the connection's locks. Within a process, an open
+/// through a second layer fails with Misuse, here and in Open. That check does not
+/// see an ATTACH on a foreign layer's connection, a second name of the file such
+/// as a link, or another process.
+///
+/// Otherwise fails as Open does. Copies path and vfs into a.
+export OpenVfs(a: &Arena, io: Io, path: str, access: Access, vfs: str): Error!Db {
+    if HasNul(vfs) || (!core.IsNative(io) && vfs != MkVfsName) {
+        fail Misuse
+    }
+    try Initialize()
+    vfs_addr := try CName(a, vfs)
+    unsafe "vfs_addr is a NUL-terminated copy in a, and SQLite is initialized" {
+        if raw.IsNull(sqlite3.sqlite3_vfs_find(raw.FromAddr[u8](vfs_addr))) {
+            fail Misuse
+        }
+    }
+    flags := match access {
+        .ReadOnly { sqlite3.SqliteOpenReadonly }
+        .ReadWrite { sqlite3.SqliteOpenReadwrite }
+        .Create { sqlite3.SqliteOpenReadwrite | sqlite3.SqliteOpenCreate }
+    }
+    if vfs == MkVfsName {
+        return try OpenWith(a, io, path, flags, vfs_addr)
+    }
     if HasNul(path) {
         fail Sqlite(code: CodeCantOpen)
     }
-    buf := try a.Slice[u8](path.Len() + 1)
-    var path_addr: uint = 0
-    unsafe "buf holds path and a trailing NUL byte" {
-        raw.Copy(raw.DataMut(buf), raw.StrData(path), path.Len())
-        raw.Write(raw.Offset(raw.DataMut(buf), path.Len()), 0)
-        path_addr = raw.Addr(raw.DataMut(buf))
+    path_addr := try CName(a, path)
+    layer := try LayerEnter(io, vfs_addr, path_addr)
+    var db := OpenWith(a, io, path, flags, vfs_addr) else e {
+        LayerLeave(layer)
+        fail e
     }
+    db.layer = layer
+    return db
+}
+
+// CName copies s and a NUL into a and returns the copy's address.
+CName(a: &Arena, s: str): OutOfMemory!uint {
+    buf := try a.Slice[u8](s.Len() + 1)
+    unsafe "buf holds s and a trailing NUL byte" {
+        raw.Copy(raw.DataMut(buf), raw.StrData(s), s.Len())
+        raw.Write(raw.Offset(raw.DataMut(buf), s.Len()), 0)
+        return raw.Addr(raw.DataMut(buf))
+    }
+}
+
+// OpenWith opens path with sqlite3_open_v2 flags, through the VFS whose name
+// is at vfs_addr, or SQLite's default for 0.
+OpenWith(a: &Arena, io: Io, path: str, flags: i32, vfs_addr: uint): Error!Db {
+    if HasNul(path) {
+        fail Sqlite(code: CodeCantOpen)
+    }
+    path_addr := try CName(a, path)
     try Initialize()
     w := WatchNew(io)
     if raw.IsNull(w) {
         fail OutOfMemory
     }
-    args := OpenJobArgs(io, path_addr, flags, h_addr: 0, rc: 0)
+    args := OpenJobArgs(io, path_addr, vfs_addr, flags, h_addr: 0, rc: 0)
     var res := args
     if SingleThreadMode() {
         g := LockMutex(&Big, io) else e {
@@ -460,6 +592,9 @@ OpenWith(a: &Arena, io: Io, path: str, flags: i32): Error!Db {
             cache: raw.Null[StmtCache](),
             strict: raw.Null[StrictGate](),
             watch: w,
+            tx_count: 0,
+            tx_ends: 0,
+            layer: raw.Null[LayerFile](),
         )
     }
 }
@@ -525,7 +660,7 @@ export Db.Exec(&self, io: Io, sql: str): Error!void {
         g := try self.Lock(io)
         args := ExecJobArgs(
             io,
-            h_addr: raw.Addr(self.h),
+            db_addr: raw.Addr(raw.Of(self)),
             sql_addr,
             sql_len: sql.Len(),
             off,
@@ -547,26 +682,29 @@ export Db.Exec(&self, io: Io, sql: str): Error!void {
     }
 }
 
-/// Begins a deferred transaction (BEGIN). Fails as Exec does.
+/// Begins a deferred transaction (BEGIN). Fails as Exec does, but is never
+/// Interrupted: on failure no transaction was begun.
 export Db.Begin(&self, io: Io): Error!void {
-    try self.ExecCached(io, "BEGIN")
+    _ = try self.ExecCached(io, "BEGIN", AnyTx)
 }
 
 /// Begins an immediate write transaction (BEGIN IMMEDIATE), acquiring the
 /// write lock up front so concurrent writers serialize cleanly under WAL.
-/// Fails as Exec does.
+/// Fails as Begin does.
 export Db.BeginImmediate(&self, io: Io): Error!void {
-    try self.ExecCached(io, "BEGIN IMMEDIATE")
+    _ = try self.ExecCached(io, "BEGIN IMMEDIATE", AnyTx)
 }
 
-/// Commits the active transaction (COMMIT). Fails as Exec does.
+/// Commits the active transaction (COMMIT). Fails as Exec does, but is never
+/// Interrupted. A Tx says after a failure what became of the transaction.
 export Db.Commit(&self, io: Io): Error!void {
-    try self.ExecCached(io, "COMMIT")
+    _ = try self.ExecCached(io, "COMMIT", AnyTx)
 }
 
-/// Rolls back the active transaction (ROLLBACK). Fails as Exec does.
+/// Rolls back the active transaction (ROLLBACK). Fails as Exec does, but is
+/// never Interrupted.
 export Db.Rollback(&self, io: Io): Error!void {
-    try self.ExecCached(io, "ROLLBACK")
+    _ = try self.ExecCached(io, "ROLLBACK", AnyTx)
 }
 
 /// Sets SQLite's busy timeout in milliseconds (0 or less disables waiting).
@@ -626,7 +764,7 @@ export Db.LastInsertRowId(&self): i64 {
 }
 
 /// Closes the connection, and rolls back a transaction it left open. It
-/// cannot fail: no Stmt of the Db can still be open, since each borrows
+/// cannot fail (TryClose reports): no Stmt of the Db can still be open, since each borrows
 /// it. On native Ios the close (including any WAL checkpoint) runs on
 /// runtime.Blocking with cancellation masked so no carrier is stalled.
 export Db.Close(self) {
@@ -646,20 +784,50 @@ export Db.Close(self) {
     // The authorizer's gate and the progress handler's Watch outlive the connection that read them.
     StrictGateFree(raw.Of(&self))
     WatchFree(raw.Of(&self))
+    LayerLeave(self.layer)
     g.Unlock()
     unsafe "self.h has been closed and all borrows ended" {
         raw.Forget(self)
     }
 }
 
-// Code turns a call's result into the connection's extended code; the
-// caller holds the connection lock.
-Code(db: *Db, rc: i32): i32 {
+/// Closes the connection and reports what Close keeps to itself. On failure the
+/// connection stays open and the caller still owns it: try again, or end it with
+/// Close. Fails with Misuse while a transaction is open, which Close would roll
+/// back, with Canceled in a cancelled scope, and with sqlite's code when a
+/// write-ahead log cannot be moved into its database, as on a full disk. What
+/// was committed is then still in the log. Another connection that uses the log
+/// is no failure. SQLite does not report an error of the operating system's own
+/// close, so neither does this.
+export Db.TryClose(self, io: Io): Error!void {
+    // The caller gives up the only Db, so no other task is using it and self.mu
+    // is not needed. Nothing in self changes until Close, which cannot fail.
+    args := SettleJobArgs(io, h_addr: raw.Addr(self.h), rc: 0)
+    var res := args
+    if SingleThreadMode() {
+        g := try LockMutex(&Big, io)
+        res = runtime.Blocking(io, args, SettleJob) else e {
+            g.Unlock()
+            fail e
+        }
+        g.Unlock()
+    } else {
+        res = try runtime.Blocking(io, args, SettleJob)
+    }
+    if res.rc != sqlite3.SqliteOk {
+        fail Fail(res.rc)
+    }
+    self.Close()
+}
+
+// Code turns a call's result into the extended code of h; the caller holds
+// the connection's lock.
+Code(h: *sqlite3.Sqlite3, rc: i32): i32 {
     if rc == sqlite3.SqliteOk {
         return rc
     }
-    unsafe "db is live by the Stmt's loan and its connection lock is held" {
-        c := sqlite3.sqlite3_extended_errcode((*db).h)
+    unsafe "h is open and its connection lock is held" {
+        c := sqlite3.sqlite3_extended_errcode(h)
         if c == sqlite3.SqliteOk {
             return rc
         }
@@ -690,7 +858,7 @@ export Stmt.BindNull(mut self, i: int): Error!void {
     var rc: i32 = 0
     g := self.HoldDb()
     unsafe "self.db is live by the loan" {
-        rc = Code(self.db, sqlite3.sqlite3_bind_null(self.s, Trunc[i32](i)))
+        rc = Code((*self.db).h, sqlite3.sqlite3_bind_null(self.s, Trunc[i32](i)))
     }
     g.Unlock()
     if rc != sqlite3.SqliteOk {
@@ -707,7 +875,7 @@ export Stmt.BindInt(mut self, i: int, v: i64): Error!void {
     var rc: i32 = 0
     g := self.HoldDb()
     unsafe "self.db is live by the loan" {
-        rc = Code(self.db, sqlite3.sqlite3_bind_int64(self.s, Trunc[i32](i), v))
+        rc = Code((*self.db).h, sqlite3.sqlite3_bind_int64(self.s, Trunc[i32](i), v))
     }
     g.Unlock()
     if rc != sqlite3.SqliteOk {
@@ -724,7 +892,7 @@ export Stmt.BindFloat(mut self, i: int, v: f64): Error!void {
     var rc: i32 = 0
     g := self.HoldDb()
     unsafe "self.db is live by the loan" {
-        rc = Code(self.db, sqlite3.sqlite3_bind_double(self.s, Trunc[i32](i), v))
+        rc = Code((*self.db).h, sqlite3.sqlite3_bind_double(self.s, Trunc[i32](i), v))
     }
     g.Unlock()
     if rc != sqlite3.SqliteOk {
@@ -748,7 +916,7 @@ export Stmt.BindText(mut self, i: int, s: str): Error!void {
     unsafe "self.db is live by the loan; sqlite copies s before it returns" {
         ptr := if s.Len() == 0 { raw.Of(&empty) } else { raw.StrData(s) }
         rc = Code(
-            self.db,
+            (*self.db).h,
             sqlite3_bind_text(
                 self.s,
                 Trunc[i32](i),
@@ -781,7 +949,7 @@ export Stmt.BindBlob(mut self, i: int, data: []u8): Error!void {
     unsafe "self.db is live by the loan; sqlite copies data before it returns" {
         ptr := if data.Len() == 0 { raw.Of(&empty) } else { raw.Data(data) }
         rc = Code(
-            self.db,
+            (*self.db).h,
             sqlite3_bind_blob(
                 self.s,
                 Trunc[i32](i),
@@ -815,11 +983,7 @@ export Stmt.ClearBindings(mut self) {
 /// M:N carriers.
 export Stmt.Step(mut self, io: Io): Error!bool {
     g := try self.LockDb(io)
-    var h_addr: uint = 0
-    unsafe "self.db is live by the loan" {
-        h_addr = raw.Addr((*self.db).h)
-    }
-    args := StepJobArgs(io, h_addr, s_addr: raw.Addr(self.s), rc: 0)
+    args := StepJobArgs(io, db_addr: raw.Addr(self.db), s_addr: raw.Addr(self.s), rc: 0)
     WatchArm(self.db, io)
     res := runtime.Blocking(io, args, StepJob) else e {
         WatchDisarm(self.db)
@@ -885,6 +1049,11 @@ export Stmt.ColumnType(&self, col: int): ValueKind {
         kind = sqlite3.sqlite3_column_type(self.s, Trunc[i32](col))
     }
     g.Unlock()
+    return KindOf(kind)
+}
+
+// KindOf is the ValueKind of a SQLite column type.
+KindOf(kind: i32): ValueKind {
     return match kind {
         ColInt { ValueKind.Int }
         ColFloat { ValueKind.Float }

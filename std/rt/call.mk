@@ -10,7 +10,8 @@
 // (core.IoCall); the job is the only code that calls std.sys for it. Routes
 // (each function's doc line):
 // - pool, cancellable before the call starts: Truncate, DataSync, DirSync,
-//   StatEx, SetModified, SetMode, Symlink, ReadLink, Cwd, Absolute;
+//   StatEx, SetModified, SetMode, Symlink, RenameNew, Exchange, Supersede, ReadLink, Cwd,
+//   Absolute, and private.mk's MakePrivateDir, HoldDir, EntryAt and ReachOf;
 // - pool, cancellable while it runs (an unknown prefix of the destination
 //   may be written): CopyFile, which polls its job's cancel word between
 //   bounded steps (IoCallArgs.stop);
@@ -363,6 +364,63 @@ export Symlink(io: Io, target: []u8, link: []u8): core.IoResult {
 
 SymlinkJob(a: *core.IoCallArgs) {
     Set(a, sys.Symlink(In(a), In2(a)))
+}
+
+/// RenameNew renames src to dst in one step that leaves an entry already at
+/// dst alone: Exists. Unsupported on a file system with no such step. Pool,
+/// cancellable before the call starts; O(1) system calls; allocates nothing.
+export RenameNew(io: Io, src: []u8, dst: []u8): core.IoResult {
+    var a := CallOf(core.IoOpRenameNew, core.IoRoutePool, 0, RenameNewJob)
+    a.p = raw.Data(src)
+    a.pn = src.Len()
+    a.q = raw.Data(dst)
+    a.qn = dst.Len()
+    return Run(io, mut a)
+}
+
+RenameNewJob(a: *core.IoCallArgs) {
+    Set(a, sys.RenameNew(In(a), In2(a)))
+}
+
+/// Exchange lets the entries at p and q change places in one step. Unsupported
+/// on Windows and on a file system with no such step. Pool, cancellable before
+/// the call starts; O(1) system calls; allocates nothing.
+export Exchange(io: Io, p: []u8, q: []u8): core.IoResult {
+    var a := CallOf(core.IoOpExchange, core.IoRoutePool, 0, ExchangeJob)
+    a.p = raw.Data(p)
+    a.pn = p.Len()
+    a.q = raw.Data(q)
+    a.qn = q.Len()
+    return Run(io, mut a)
+}
+
+ExchangeJob(a: *core.IoCallArgs) {
+    Set(a, sys.Exchange(In(a), In2(a)))
+}
+
+/// Supersede puts the native file fresh at path, where the native file held
+/// is, and deletes that (core.IoOpSupersede). Both were opened with
+/// core.IoOpenHeld. value is how far it came, and err why not further. Pool,
+/// cancellable before the call starts; O(1) system calls; allocates nothing.
+export Supersede(io: Io, held: uint, fresh: uint, aside: []u8, path: []u8): core.IoResult {
+    if !IsNativeRegularFile(held) || !IsNativeRegularFile(fresh) {
+        return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
+    }
+    var a := CallOf(core.IoOpSupersede, core.IoRoutePool, held, SupersedeJob)
+    unsafe "fresh is a live native regular-file handle" {
+        a.w.a = Trunc[i64]((*Rec(fresh)).os)
+    }
+    a.p = raw.Data(aside)
+    a.pn = aside.Len()
+    a.q = raw.Data(path)
+    a.qn = path.Len()
+    return Run(io, mut a)
+}
+
+SupersedeJob(a: *core.IoCallArgs) {
+    unsafe "a is the call's live record" {
+        Set(a, sys.Supersede((*a).os, Trunc[uint]((*a).w.a), In(a), In2(a)))
+    }
 }
 
 /// ReadLink writes the target of the link p into out: value the bytes

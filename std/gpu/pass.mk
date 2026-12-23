@@ -729,7 +729,7 @@ export RenderPass.SetVertexBuffer(mut self, slot: int, b: &Buffer, offset: int) 
         st.stream.RecordError(Misuse.RangeOutOfBounds, st.stream.cmd_count)
         return
     }
-    st.buffers.StampUse(b.slot, st.serials.next)
+    UseBuffer(mut st.buffers, mut st.stream, b.slot, st.serials.next)
     sh := mut st.pass_shadow
     if sh.vb_slots[slot] == b.slot && sh.vb_offsets[slot] == offset && sh.vb_sizes[slot] == be_size - offset {
         return
@@ -765,7 +765,7 @@ export RenderPass.SetIndexBuffer(mut self, b: &Buffer, format: IndexFormat, offs
         )
         return
     }
-    st.buffers.StampUse(b.slot, st.serials.next)
+    UseBuffer(mut st.buffers, mut st.stream, b.slot, st.serials.next)
     sh := mut st.pass_shadow
     if sh.ib_slot == b.slot && sh.ib_offset == offset && sh.ib_fmt == format {
         return
@@ -906,7 +906,13 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
                 }
                 if bt.tex_slot != 0 {
                     st.textures.StampUse(bt.tex_slot, st.serials.next)
-                    use_st := if bt.is_depth { ResDepthRead | ResShaderRead } else { ResShaderRead }
+                    use_st := if bt.is_storage {
+                        ResStorageTexRead
+                    } else if bt.is_depth {
+                        ResDepthRead | ResShaderRead
+                    } else {
+                        ResShaderRead
+                    }
                     sh.RecordTexUse(a, PassTexUse(
                         tex_slot: bt.tex_slot,
                         first_mip: bt.first_mip,
@@ -923,7 +929,7 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
             }
             for bi in 0..bg.bufs.Len() {
                 bb := &bg.bufs[bi]
-                st.buffers.StampUse(bb.buf_slot, st.serials.next)
+                UseBuffer(mut st.buffers, mut st.stream, bb.buf_slot, st.serials.next)
                 bst := if bb.is_storage { ResShaderRead } else { ResUniform }
                 sh.RecordBufUse(a, bb.buf_slot, bst) else e {
                     st.stream.RecordError(e.misuse, st.stream.cmd_count)
@@ -1103,6 +1109,107 @@ export RenderPass.DrawIndexed(
         PackU32Pair(Cast[u32](instances), Cast[u32](first_index)),
         PackU32Pair(Trunc[u32](base_vertex), Cast[u32](first_instance)),
         0,
+    ) else {
+        st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+    }
+}
+
+/// Draws vertices using a 16-byte `DrawIndirectArgs` record stored in `args`
+/// at `offset` (4-byte aligned). `args` must have `BufferUsage.indirect`. O(1).
+export RenderPass.DrawIndirect(mut self, args: &Buffer, offset: int) {
+    if self.enc.dev.state.Ref().stream.HasError() {
+        return
+    }
+    if self.dirty != 0 || self.pipeline == 0 {
+        if !self.FlushDraw(false) {
+            return
+        }
+    }
+    a := self.enc.dev.heap.Alloc()
+    st := self.enc.dev.state.Mut()
+    if args.device != self.enc.dev.serial || !st.buffers.IsLive(args.slot, args.generation) {
+        st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
+        return
+    }
+    be := st.buffers.Get(args.slot)
+    if !be.usage.indirect {
+        st.stream.RecordError(Misuse.BadUsage, st.stream.cmd_count)
+        return
+    }
+    if offset < 0 || offset % 4 != 0 {
+        st.stream.RecordError(
+            if offset < 0 { Misuse.RangeOutOfBounds } else { Misuse.AlignmentOffset },
+            st.stream.cmd_count,
+        )
+        return
+    }
+    if i64(be.size) < 16 || i64(offset) > i64(be.size) - 16 {
+        st.stream.RecordError(Misuse.RangeOutOfBounds, st.stream.cmd_count)
+        return
+    }
+    nh := be.native_handle
+    UseBuffer(mut st.buffers, mut st.stream, args.slot, st.serials.next)
+    st.pass_shadow.RecordBufUse(a, args.slot, ResIndirect) else e {
+        st.stream.RecordError(e.misuse, st.stream.cmd_count)
+        return
+    }
+    _ = st.stream.Write3(
+        a,
+        mut st.chunk_pool,
+        PackHdr(OpDrawIndirect, 3, 0, 0),
+        nh,
+        Cast[u64](offset),
+    ) else {
+        st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+    }
+}
+
+/// Draws indexed vertices using a 20-byte `DrawIndexedIndirectArgs` record
+/// stored in `args` at `offset` (4-byte aligned). `args` must have
+/// `BufferUsage.indirect`. O(1).
+export RenderPass.DrawIndexedIndirect(mut self, args: &Buffer, offset: int) {
+    if self.enc.dev.state.Ref().stream.HasError() {
+        return
+    }
+    if self.dirty != 0 || self.pipeline == 0 || self.enc.dev.state.Ref().pass_shadow.ib_slot == 0 {
+        if !self.FlushDraw(true) {
+            return
+        }
+    }
+    a := self.enc.dev.heap.Alloc()
+    st := self.enc.dev.state.Mut()
+    if args.device != self.enc.dev.serial || !st.buffers.IsLive(args.slot, args.generation) {
+        st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
+        return
+    }
+    be := st.buffers.Get(args.slot)
+    if !be.usage.indirect {
+        st.stream.RecordError(Misuse.BadUsage, st.stream.cmd_count)
+        return
+    }
+    if offset < 0 || offset % 4 != 0 {
+        st.stream.RecordError(
+            if offset < 0 { Misuse.RangeOutOfBounds } else { Misuse.AlignmentOffset },
+            st.stream.cmd_count,
+        )
+        return
+    }
+    if i64(be.size) < 20 || i64(offset) > i64(be.size) - 20 {
+        st.stream.RecordError(Misuse.RangeOutOfBounds, st.stream.cmd_count)
+        return
+    }
+    nh := be.native_handle
+    UseBuffer(mut st.buffers, mut st.stream, args.slot, st.serials.next)
+    st.pass_shadow.RecordBufUse(a, args.slot, ResIndirect) else e {
+        st.stream.RecordError(e.misuse, st.stream.cmd_count)
+        return
+    }
+    _ = st.stream.Write3(
+        a,
+        mut st.chunk_pool,
+        PackHdr(OpDrawIndexedIndirect, 3, 0, 0),
+        nh,
+        Cast[u64](offset),
     ) else {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
     }

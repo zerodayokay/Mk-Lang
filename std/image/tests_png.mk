@@ -196,33 +196,20 @@ test "DecodePng refuses malformed and unsupported PNG inputs" (sys: &System) {
     bad_crc[32] = bad_crc[32] ^ 1
     AssertInvalidWhy(&ar, bad_crc[..], DefaultDecodeLimits, Why.BadCrc)
 
-    // Unsupported: interlaced, 16-bit, indexed, gray+alpha.
+    // Unsupported: a critical chunk that nobody knows, here "ABCD".
     var z0_in: [2]u8 = [0, 1]
     z0 := try compress.Zlib(&ar, &z0_in)
     p0 := [z0]
     var no_extra: [0]u8 = []
-    for bad_pair in [[8, 0, 1], [16, 0, 0], [8, 3, 0], [8, 4, 0]] {
-        u := try BuildTestPng(
-            &ar,
-            1,
-            1,
-            Trunc[u8](bad_pair[0]),
-            Trunc[u8](bad_pair[1]),
-            0,
-            0,
-            Trunc[u8](bad_pair[2]),
-            &p0,
-            0,
-            &no_extra,
-        )
-        _ = DecodePng(&ar, u, DefaultDecodeLimits) else e {
-            match e {
-                Unsupported { continue }
-                _ { Assert(false) }
-            }
+    unknown := try BuildTestPng(&ar, 1, 1, 8, 0, 0, 0, 0, &p0, 0x41424344, &no_extra)
+    var is_unsupported := false
+    _ = DecodePng(&ar, unknown, DefaultDecodeLimits) else e {
+        is_unsupported = match e {
+            Unsupported { true }
+            _ { false }
         }
-        Assert(false)
     }
+    Assert(is_unsupported)
 
     // Bad header: zero dimensions, invalid bit depth.
     for hdr in [[0, 1, 8, 6], [1, 0, 8, 6], [1, 1, 3, 6]] {

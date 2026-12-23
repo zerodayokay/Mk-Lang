@@ -355,7 +355,11 @@ func (v *validator) rvalue(r *Rvalue, holders []int, destPlace Place, dest types
 		}
 		switch d := tab.Items().Get(r.Item).Decl.(type) {
 		case *types.GlobalDecl:
-			if r.Kind != RvGlobalRef || dest != tab.Ref(d.Type) {
+			want := tab.Ref(d.Type)
+			if d.GPU {
+				want = tab.Mut(d.Type)
+			}
+			if r.Kind != RvGlobalRef || dest != want {
 				v.fail("M4", "global of %s into %s", v.ts(d.Type), v.ts(dest))
 			}
 		case *types.ConstDecl:

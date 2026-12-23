@@ -56,6 +56,7 @@ const (
 	KindFetch    Kind = "fetch"    // a url dependency's archive, keyed by its SHA-256 (internal/fetch)
 	KindCImport  Kind = "cimport"  // a package's C import bindings per target, keyed by the request and its headers' hashes (internal/cimport)
 	KindCObj     Kind = "cobj"     // an object compiled from a c_sources, asm_sources or shim file, keyed by command line and content
+	KindGPU      Kind = "gpu"      // compiled GPU shader payloads (SPIR-V + DXIL) keyed by BuildID, emitters, DXC identity and GPUIR hash
 )
 
 // Directory and file names under v1 that are not entry kinds.
@@ -523,7 +524,7 @@ func (s *Store) Dir(name string) (string, error) {
 	}
 	switch Kind(name) {
 	case KindParse, KindManifest, KindIface, KindFunc, KindEval, KindGen, KindObj, KindPos, KindLib, KindLayout, KindProfile, KindFetch,
-		KindCImport, KindCObj:
+		KindCImport, KindCObj, KindGPU:
 		source.ICEf(source.Span{}, "cache: directory name %q is an entry kind", name)
 	}
 	p := filepath.Join(s.root, name)

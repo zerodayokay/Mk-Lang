@@ -212,6 +212,75 @@ func (p *parser) nakedModifier() bool {
 	return p.atWord("naked") && p.peekKind(1) == ast.TokIdent
 }
 
+// gpuModifier decides the contextual gpu modifier at item position: the
+// identifier gpu followed by a FuncName (LL(2)), so `gpu(...)` stays a
+// function named gpu and `gpu.M(...)` stays a method on a type named gpu.
+func (p *parser) gpuModifier() bool {
+	return p.atWord("gpu") && p.peekKind(1) == ast.TokIdent
+}
+
+// shaderModifier decides the contextual shader modifier at item position
+// within LL(3): `shader vertex Name`, `shader fragment Name`, or
+// `shader compute(` (or `shader compute Name` for diagnostic recovery).
+// Plain `shader(...)` stays a function named shader.
+func (p *parser) shaderModifier() bool {
+	if !p.atWord("shader") {
+		return false
+	}
+	if (p.peekWord(1, "vertex") || p.peekWord(1, "fragment")) && p.peekKind(2) == ast.TokIdent {
+		return true
+	}
+	if p.peekWord(1, "compute") && (p.peekKind(2) == ast.TokLParen || p.peekKind(2) == ast.TokIdent) {
+		return true
+	}
+	return false
+}
+
+// parseShaderSpec reads "shader" ( "vertex" | "fragment" | "compute" "(" Expr "," Expr "," Expr ")" ).
+func (p *parser) parseShaderSpec() *ast.ShaderSpec {
+	n := &ast.ShaderSpec{}
+	p.begin(&n.Base)
+	p.next() // "shader"
+	switch p.curText() {
+	case "vertex":
+		n.Stage = ast.ShaderVertex
+		p.next()
+	case "fragment":
+		n.Stage = ast.ShaderFragment
+		p.next()
+	case "compute":
+		n.Stage = ast.ShaderCompute
+		p.next()
+		if !p.at(ast.TokLParen) {
+			p.errHere("a compute shader needs a workgroup size: `shader compute(X, Y, Z)`")
+			p.finish(n, &n.Base)
+			return n
+		}
+		p.next() // "("
+		savedList, savedBracket := p.listCtx, p.inBracket
+		p.listCtx, p.inBracket = false, false
+		defer func() { p.listCtx, p.inBracket = savedList, savedBracket }()
+		count := 0
+		for !p.at(ast.TokRParen) && !p.at(ast.TokEOF) {
+			if count < 3 {
+				n.Workgroup[count] = p.parseExpr()
+			} else {
+				_ = p.parseExpr()
+			}
+			count++
+			if !p.accept(ast.TokComma) {
+				break
+			}
+		}
+		if count != 3 {
+			p.errHere("`shader compute` takes three workgroup dimensions: `(X, Y, Z)`")
+		}
+		p.expect(ast.TokRParen)
+	}
+	p.finish(n, &n.Base)
+	return n
+}
+
 // sectionClause reads [ Section ] after a const or var initializer:
 // the identifier section followed by a string literal, which ends the
 // expression since no expression continues with an identifier.

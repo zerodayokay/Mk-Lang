@@ -81,6 +81,7 @@ struct Nr {
     getcwd: uint
     fchmodat: uint
     symlinkat: uint
+    linkat: uint
     utimensat: uint
     copy_file_range: uint
     setpgid: uint
@@ -96,6 +97,7 @@ struct Nr {
     inotify_init1: uint
     inotify_add_watch: uint
     inotify_rm_watch: uint
+    geteuid: uint
 }
 
 const NrX64 = Nr(read: 0, write: 1, close: 3, fstat: 5, mmap: 9, mprotect: 10, munmap: 11, madvise: 28,
@@ -107,9 +109,9 @@ const NrX64 = Nr(read: 0, write: 1, close: 3, fstat: 5, mmap: 9, mprotect: 10, m
     getsockopt: 55, epoll_pwait2: 441, getdents64: 217, kill: 62, prlimit64: 302, statx: 332, mkdirat: 258,
     pipe2: 293, dup3: 292, execve: 59, waitid: 247, rt_sigprocmask: 14, pidfd_send_signal: 424, pidfd_open: 434,
     fcntl: 72, socketpair: 53, wait4: 61, ftruncate: 77, nanosleep: 35,
-    ioctl: 16, lseek: 8, flock: 73, fdatasync: 75, getcwd: 79, fchmodat: 268, symlinkat: 266, utimensat: 280,
+    ioctl: 16, lseek: 8, flock: 73, fdatasync: 75, getcwd: 79, fchmodat: 268, symlinkat: 266, linkat: 265, utimensat: 280,
     copy_file_range: 326, setpgid: 109, setsid: 112, fstatfs: 138, openat2: 437, clone3: 435, chdir: 80, close_range: 436, ppoll: 271,
-    faccessat2: 439, memfd_create: 319, inotify_init1: 294, inotify_add_watch: 254, inotify_rm_watch: 255)
+    faccessat2: 439, memfd_create: 319, inotify_init1: 294, inotify_add_watch: 254, inotify_rm_watch: 255, geteuid: 107)
 
 const NrA64 = Nr(read: 63, write: 64, close: 57, fstat: 80, mmap: 222, mprotect: 226, munmap: 215, madvise: 233,
     rt_sigaction: 134, sigaltstack: 132, pread64: 67, pwrite64: 68, sched_yield: 124, getpid: 172, gettid: 178,
@@ -120,9 +122,9 @@ const NrA64 = Nr(read: 63, write: 64, close: 57, fstat: 80, mmap: 222, mprotect:
     getsockopt: 209, epoll_pwait2: 441, getdents64: 61, kill: 129, prlimit64: 261, statx: 291, mkdirat: 34,
     pipe2: 59, dup3: 24, execve: 221, waitid: 95, rt_sigprocmask: 135, pidfd_send_signal: 424, pidfd_open: 434,
     fcntl: 25, socketpair: 199, wait4: 260, ftruncate: 46, nanosleep: 101,
-    ioctl: 29, lseek: 62, flock: 32, fdatasync: 83, getcwd: 17, fchmodat: 53, symlinkat: 36, utimensat: 88,
+    ioctl: 29, lseek: 62, flock: 32, fdatasync: 83, getcwd: 17, fchmodat: 53, symlinkat: 36, linkat: 37, utimensat: 88,
     copy_file_range: 285, setpgid: 154, setsid: 157, fstatfs: 44, openat2: 437, clone3: 435, chdir: 49, close_range: 436, ppoll: 73,
-    faccessat2: 439, memfd_create: 279, inotify_init1: 26, inotify_add_watch: 27, inotify_rm_watch: 28)
+    faccessat2: 439, memfd_create: 279, inotify_init1: 26, inotify_add_watch: 27, inotify_rm_watch: 28, geteuid: 175)
 
 // Nrs is the table of the build's architecture.
 Nrs(): Nr {

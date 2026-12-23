@@ -13,6 +13,7 @@ import std.fs
 import std.net
 import std.raw
 import std.time
+import std.uuid
 
 // SfName is e's member name, for asserting which error a call failed with.
 SfName(e: fs.Error | OutOfMemory): str {
@@ -195,6 +196,68 @@ test "SIM namespace: mkdir, rename over, remove, stat and errors" (sys: &System)
     Assert(ReadErr(sys.arena, io, "e/x") == "NotFound")
 }
 
+test "SIM namespace: a private directory is a directory, and who reaches it is not known" (sys: &System) {
+    var s := try Sim.New(sys.arena, 11)
+    defer s.Free()
+    io := s.Io()
+    try fs.MakePrivateDir(io, "/mine")
+    fs.MakePrivateDir(io, "/mine") else e {
+        Assert(SfName(e) == "Exists")
+    }
+    try fs.WriteAll(io, "/mine/x", b"1")
+    for p in ["/mine", "/mine/x"] {
+        Assert(match try fs.ReachOf(io, p) {
+            .Unknown { true }
+            _ { false }
+        })
+        Assert(match try fs.OwnerOf(io, p) {
+            .Unknown { true }
+            _ { false }
+        })
+    }
+    held := try fs.HeldDir.MakePrivate(io, "/mine/new")
+    defer held.Close()
+    Assert(try held.Path(sys.arena, io) == "/mine/new")
+    Assert(match try held.Reach(io) {
+        .Unknown { true }
+        _ { false }
+    })
+    Assert(match try held.Owner(io) {
+        .Unknown { true }
+        _ { false }
+    })
+    try fs.WriteAll(io, "/mine/new/x", b"1")
+    x := try held.Entry(io, "x")
+    Assert(x.kind == fs.Kind.File && x.names == 1)
+    Assert(match x.owner {
+        .Unknown { true }
+        _ { false }
+    })
+    _ = held.Entry(io, "y") else e {
+        Assert(SfName(e) == "NotFound")
+        x
+    }
+    try fs.Remove(io, "/mine/new/x")
+    try fs.Remove(io, "/mine/new")
+    _ = held.Path(sys.arena, io) else e {
+        Assert(SfName(e) == "NotFound")
+        ""
+    }
+    for i, p in ["/mine/x", "/none"] {
+        d := fs.HeldDir.Open(io, p) else e {
+            Assert(SfName(e) == ["NotDirectory", "NotFound"][i])
+            continue
+        }
+        d.Close()
+        Assert(false)
+    }
+    _ = fs.ReachOf(io, "/none") else e {
+        Assert(SfName(e) == "NotFound")
+        return
+    }
+    Assert(false)
+}
+
 test "SIM FailNext fails the next operation of its kind once" (sys: &System) {
     var s := try Sim.New(sys.arena, 7)
     defer s.Free()
@@ -277,6 +340,19 @@ test "SIM one seed gives one random stream, another seed another" (sys: &System)
         }
     }
     Assert(same && differ)
+}
+
+test "SIM uuid.Random keeps the seed's bytes except in the version and the variant" (sys: &System) {
+    var drawn: [16]u8 = Zero()
+    var s1 := try Sim.New(sys.arena, 42)
+    defer s1.Free()
+    try s1.Io().Random(mut drawn)
+    drawn[6] = drawn[6] & 0x0F | 0x40
+    drawn[8] = drawn[8] & 0x3F | 0x80
+    var s2 := try Sim.New(sys.arena, 42)
+    defer s2.Free()
+    id := try uuid.Random(s2.Io())
+    Assert(id.Eq(&uuid.FromBytes(drawn)))
 }
 
 test "SIM a stream echoes through short reads, and a dial with no listener is Refused" (sys: &System) {

@@ -12,7 +12,9 @@
 // WatchProgress as the connection's progress handler, called by SQLite
 // every ProgressPeriod virtual machine instructions of a running
 // statement; a nonzero answer stops the statement with SQLITE_INTERRUPT,
-// which is Interrupted. The Watch's state is Idle, Running from WatchArm to
+// which is Interrupted. SQLite also asks once after a statement has finished,
+// and would report Interrupted for a commit that was made, so WatchProgress lets
+// a finished statement be. The Watch's state is Idle, Running from WatchArm to
 // WatchDisarm, or Stopped once Interrupt has moved Running to Stopped, one
 // atomic compare and swap that takes no lock, so it works while a step
 // holds the connection lock on another thread. An interrupt that finds the
@@ -60,6 +62,13 @@ struct Watch {
     io: Io
     deadline: i64
     left: i64
+    // The connection, for WatchCommit; written by WatchInstall.
+    h: *sqlite3.Sqlite3
+    // Written by StepOnce (tx.mk) under the connection lock: the statement the
+    // step runs, null outside a step, and the databases that a commit of this
+    // step had begun to write when WatchCommit counted them, 0 for no commit.
+    stmt: *sqlite3.Sqlite3Stmt
+    committing: i32
 }
 
 // WatchNew allocates a Watch for a connection opened on io, Idle with no
@@ -80,14 +89,17 @@ WatchNew(io: Io): *Watch {
                 io,
                 deadline: 0,
                 left: -1,
+                h: raw.Null[sqlite3.Sqlite3](),
+                stmt: raw.Null[sqlite3.Sqlite3Stmt](),
+                committing: 0,
             ),
         )
         return w
     }
 }
 
-// WatchInstall makes w the user data of h's progress handler,
-// WatchProgress. The caller has just opened h, so nothing else runs on it.
+// WatchInstall makes w the user data of h's progress handler, WatchProgress,
+// and of its commit hook, WatchCommit (tx.mk). The caller has just opened h, so nothing else runs on it.
 WatchInstall(h: *sqlite3.Sqlite3, w: *Watch) {
     unsafe "h is open and not yet shared; w lives until Db.Close has closed h" {
         sqlite3.sqlite3_progress_handler(
@@ -96,6 +108,8 @@ WatchInstall(h: *sqlite3.Sqlite3, w: *Watch) {
             some(WatchProgress),
             raw.PtrCast[Watch, void](w),
         )
+        (*w).h = h
+        _ = sqlite3.sqlite3_commit_hook(h, some(WatchCommit), raw.PtrCast[Watch, void](w))
     }
 }
 
@@ -157,10 +171,14 @@ WatchNow(io: Io): i64 {
 // WatchProgress is the connection's progress handler: ProgressStop once
 // the step was interrupted, has run past its deadline, or has used its
 // instruction budget; 0 to go on. It runs on the step's thread, between two
-// instructions of the running statement.
+// instructions of the running statement or after its last one. What the last one
+// did, such as a commit, stands, so then the answer is 0.
 WatchProgress(user: *void): i32 {
     unsafe "user is the connection's Watch, freed only after the connection is closed; io, deadline and left belong to the running step" {
         w := raw.PtrCast[void, Watch](user)
+        if !raw.IsNull((*w).stmt) && sqlite3.sqlite3_stmt_busy((*w).stmt) == 0 {
+            return 0
+        }
         if (*w).state.Load() == WatchStopped {
             return ProgressStop
         }
@@ -184,7 +202,9 @@ WatchProgress(user: *void): i32 {
 /// connection lock the caller does not take. When nothing runs it does
 /// nothing: a later statement, and the next Step of a statement already
 /// stepped, run as usual; an Interrupt that comes as a statement finishes
-/// may find it done. The connection stays usable.
+/// finds it done, and the statement reports its own result. Interrupted
+/// therefore means that the statement did not take effect. Begin, Commit,
+/// Rollback and the calls of a Tx are never stopped. The connection stays usable.
 ///
 /// What SQLite does on SQLITE_INTERRUPT holds: an INSERT, UPDATE or DELETE
 /// stopped inside an explicit transaction rolls the whole transaction back.
@@ -207,7 +227,8 @@ export Db.Interrupt(&self) {
 /// less removes the bound. Under std.sim simulated time does not pass
 /// while a step computes, so there SetStepLimit is the bound that stops
 /// one. A step that has already started keeps the bound it started
-/// with. O(1); allocates nothing.
+/// with. Begin, Commit, Rollback and the calls of a Tx have no bound.
+/// O(1); allocates nothing.
 export Db.SetTimeLimit(&self, limit: time.Duration) {
     unsafe "the Watch lives as long as the Db; its limits are only changed atomically" {
         (*self.watch).limit_ns.Store(if limit.Nanos() > 0 { limit.Nanos() } else { 0 })
@@ -221,7 +242,8 @@ export Db.SetTimeLimit(&self, limit: time.Duration) {
 /// The same SQL on the same data takes the same instructions, so the bound
 /// stops a statement at the same point on every run, under std.sim too.
 /// Zero or less removes the bound. A step that has already started keeps
-/// the bound it started with. O(1); allocates nothing.
+/// the bound it started with. Begin, Commit, Rollback and the calls of a Tx
+/// have no bound. O(1); allocates nothing.
 export Db.SetStepLimit(&self, steps: i64) {
     unsafe "the Watch lives as long as the Db; its limits are only changed atomically" {
         (*self.watch).steps.Store(if steps > 0 { steps } else { 0 })

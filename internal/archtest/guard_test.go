@@ -130,11 +130,10 @@ func (g *guardScan) allGuarded(name string) bool {
 // TestGoroutinesAreGuarded: every go statement in non-test code starts a
 // function literal whose first statement (after defers) is a source.Guard
 // call, or calls a function of its package that does. The tools under
-// tools/ are exempt: they stand outside the compiler's DAG, and all but
-// tools/release import only Go's standard library and each other, so they
-// cannot reach source.Guard; tools/release imports release, fetch and git
-// and is exempt with them, since the ICE convention Guard serves is the
-// compiler's and a tool is no part of the compiler.
+// tools/ are exempt: they stand outside the compiler's DAG, and most import
+// only Go's standard library and each other, so they cannot reach
+// source.Guard. The others are exempt with them, since the ICE convention
+// Guard serves is the compiler's and a tool is no part of the compiler.
 func TestGoroutinesAreGuarded(t *testing.T) {
 	t.Parallel()
 	byPkg := map[string][]goFile{}

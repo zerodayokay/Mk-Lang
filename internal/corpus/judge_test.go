@@ -154,7 +154,7 @@ func TestJudgeNeedIsTheEmittingStage(t *testing.T) {
 		switch c {
 		case diag.E0001:
 			want = allStages()
-		case diag.E0708:
+		case diag.E0708, diag.E1305, diag.E1306:
 			want = phaseStages(diag.PhaseTypes).With(driver.StageInstances)
 		case diag.E0903, diag.E0905, diag.E0906, diag.E0910: // E0910 from Gen.Input too
 			want = phaseStages(diag.PhaseTypes).With(driver.StageGen)

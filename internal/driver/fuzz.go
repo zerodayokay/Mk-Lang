@@ -41,6 +41,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"mk/internal/childproc"
 	"mk/internal/source"
 )
 
@@ -405,19 +406,19 @@ func watchFuzzChild(argv, env []string, i int, state string, deadline time.Time,
 	var buf bytes.Buffer // one writer for both: exec copies with one goroutine
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	cmd.WaitDelay = 5 * time.Second
-	prepareChild(cmd)
 	w := fuzzWatch{deadline: deadline, budget: budget, hang: hang}
 	if timeout > 0 {
 		w.startBy = time.Now().Add(timeout)
 	}
-	if err := cmd.Start(); err != nil {
+	group, err := childproc.StartGroup(cmd)
+	if err != nil {
 		return fuzzRun{err: err}
 	}
 	done := make(chan error, 1)
 	var waitErr error
 	go func() {
 		defer func() { done <- waitErr }()
-		if ie := source.Guard("wait for a fuzz child", source.Span{}, func() { waitErr = cmd.Wait() }); ie != nil {
+		if ie := source.Guard("wait for a fuzz child", source.Span{}, func() { waitErr = group.Wait() }); ie != nil {
 			waitErr = errors.New(ie.What)
 		}
 	}()
@@ -445,7 +446,7 @@ loop:
 					break loop
 				default:
 				}
-				killTree(cmd)
+				group.Kill()
 				werr = <-done
 				// It may still have exited on its own between the check and
 				// the kill: a panic's 101 or a leak's 102 is never the

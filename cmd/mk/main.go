@@ -30,10 +30,14 @@ import (
 	"strings"
 	"time"
 
+	"mk/internal/childproc"
 	"mk/internal/driver"
 )
 
 func main() {
+	// What mk starts ends with mk, also when mk is killed. Where the system
+	// refuses, mk works without it.
+	_ = childproc.Own()
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
@@ -381,6 +385,10 @@ type testFlags struct {
 	testJobs int
 	// --backend (llvm or native).
 	backend string
+	// GPU shader compilation options.
+	emitGPU     string
+	dxcPath     string
+	requireDXIL bool
 }
 
 func newTestFlagSet(stderr io.Writer, tf *testFlags) *flag.FlagSet {
@@ -403,6 +411,9 @@ func newTestFlagSet(stderr io.Writer, tf *testFlags) *flag.FlagSet {
 	fs.BoolVar(&tf.showOutput, "show-output", false, "print each passing test's output under its PASS line too")
 	fs.IntVar(&tf.testJobs, "test-jobs", 0, "concurrent test child bound (default: -j)")
 	fs.StringVar(&tf.backend, "backend", "", "dev backend: llvm (default) or native (direct x86-64 object emitter)")
+	fs.StringVar(&tf.emitGPU, "emit-gpu", "", "write compiled GPU shader artifacts (.gpuir/.spv/.spvasm/.hlsl/.dxil) into this directory")
+	fs.StringVar(&tf.dxcPath, "dxc", "", "path to dxc executable for Direct3D 12 DXIL shader compilation")
+	fs.BoolVar(&tf.requireDXIL, "require-dxil", false, "fail the build if shaders exist and DXC is unavailable")
 	return fs
 }
 
@@ -435,6 +446,9 @@ func runTest(args []string, stdout, stderr io.Writer) int {
 	if !ltoFlag(&cfg, tf.lto, stderr) || !backendFlag(&cfg, tf.backend, stderr) {
 		return 2
 	}
+	cfg.EmitGPUDir = tf.emitGPU
+	cfg.DXCPath = tf.dxcPath
+	cfg.RequireDXIL = tf.requireDXIL
 	if tf.testJobs < 0 {
 		fmt.Fprintf(stderr, "mk test: bad --test-jobs %d: must be >= 0\n", tf.testJobs)
 		return 2
@@ -470,7 +484,7 @@ func runTest(args []string, stdout, stderr io.Writer) int {
 	}
 	// Coverage names one shared file. WSL also needs one client at a time.
 	// --test-jobs=1 serializes member execution too so tests do not contend across members.
-	serial := tf.coverOut != "" || tf.testJobs == 1 || runtime.GOOS == "windows" && cfg.Target.Name == "x86_64-linux"
+	serial := tf.coverOut != "" || tf.emitGPU != "" || tf.testJobs == 1 || runtime.GOOS == "windows" && cfg.Target.Name == "x86_64-linux"
 	return eachMember(cfg, roots, serial, stdout, stderr, func(cfg driver.Config, placement driver.WorkspacePlacement, stdout, stderr io.Writer) int {
 		return testMember(cfg, tf, opt, placement, stdout, stderr)
 	})

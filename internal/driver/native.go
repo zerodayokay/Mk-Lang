@@ -485,6 +485,17 @@ func (w *world) native(j nativeJob) (string, []*diag.Diagnostic) {
 		return "", []*diag.Diagnostic{diag.FromInternal(ie)}
 	}
 	unit := w.unitOf(insts, packs, j.pkg)
+	var gpuMeta gpuCompileMeta
+	var gpuDiags []*diag.Diagnostic
+	j.timed("gpu", func() { unit.Shaders, gpuMeta, gpuDiags = w.compileShaders(ctx, insts, st, j.name) })
+	if len(gpuDiags) > 0 {
+		return "", gpuDiags
+	}
+	if j.stored != nil && gpuMeta.hasShaders {
+		j.stored.hasShaders = true
+		j.stored.haveDXC = gpuMeta.haveDXC
+		j.stored.dxcIdentity = gpuMeta.dxcIdentity
+	}
 	// Config.Debug (--debug) becomes a codegen.Config field here, and a
 	// compile and link job option.
 	cfg := codegen.Config{Target: w.cfg.Target, Profile: w.cfg.Profile, CPU: cpu, DataLayout: facts.DataLayout,

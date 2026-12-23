@@ -79,19 +79,14 @@ MapStencilFaceSpec(f: &StencilFace): dx.StencilFaceSpec {
     )
 }
 
-Device.DxCreatePipelineLayout(
-    mut self,
-    groups: []&BindGroupLayout,
-    immediates: int,
-    label: str,
-): Error!u64 {
-    a := self.heap.Alloc()
-    var ar := try Arena.New(self.heap)
-    defer ar.Free()
-    st := self.state.Mut()
-    var grp_specs := List[[]dx.LayoutEntrySpec].New(&ar)
-    for gi in 0..groups.Len() {
-        bgl := st.bg_layouts.Get(groups[gi].slot)
+DxBuildGroupSpecs(
+    ar: &Arena,
+    st: &DeviceState,
+    group_slots: []u32,
+): Error!List[[]dx.LayoutEntrySpec] from ar {
+    var grp_specs := List[[]dx.LayoutEntrySpec].New(ar)
+    for gi in 0..group_slots.Len() {
+        bgl := st.bg_layouts.Get(group_slots[gi])
         var es := try ar.Slice[dx.LayoutEntrySpec](bgl.entries.Len())
         for ei in 0..bgl.entries.Len() {
             le := &bgl.entries[ei]
@@ -100,6 +95,8 @@ Device.DxCreatePipelineLayout(
                 .Storage(read_only, ..) { (kind: u8(1), dyn: false, ro: read_only) }
                 .Texture(..) { (kind: u8(2), dyn: false, ro: true) }
                 .Sampler(..) { (kind: u8(3), dyn: false, ro: true) }
+                .TopLevel { (kind: u8(5), dyn: false, ro: true) }
+                .StorageTexture(read_only, ..) { (kind: u8(4), dyn: false, ro: read_only) }
             }
             es[ei] = dx.LayoutEntrySpec(
                 binding: le.binding,
@@ -113,6 +110,24 @@ Device.DxCreatePipelineLayout(
         }
         try grp_specs.Push(es[..])
     }
+    return grp_specs
+}
+
+Device.DxCreatePipelineLayout(
+    mut self,
+    groups: []&BindGroupLayout,
+    immediates: int,
+    label: str,
+): Error!u64 {
+    a := self.heap.Alloc()
+    var ar := try Arena.New(self.heap)
+    defer ar.Free()
+    st := self.state.Mut()
+    var gslots: [4]u32 = [0; 4]
+    for gi in 0..groups.Len() {
+        gslots[gi] = groups[gi].slot
+    }
+    grp_specs := try DxBuildGroupSpecs(&ar, &st, gslots[0..groups.Len()])
     spec := dx.PipeLayoutSpec(groups: grp_specs.Items(), immediates, label)
     match mut st.native {
         .Dx(d) {
@@ -203,6 +218,38 @@ Device.DxCreateBindGroup(mut self, layout_slot: u32, entries: []BindEntry): Erro
                             binding: le.binding,
                             kind: 4,
                             res_nh: snh,
+                            offset: 0,
+                            size: 0,
+                            stride: 0,
+                        )
+                    }
+                    _ {}
+                }
+            }
+            .TopLevel {
+                match be.bound {
+                    .TopLevel(t) {
+                        tnh := st.accels.Get(t.slot).body.native_handle
+                        specs[li] = dx.BindEntrySpec(
+                            binding: le.binding,
+                            kind: 7,
+                            res_nh: tnh,
+                            offset: 0,
+                            size: 0,
+                            stride: 0,
+                        )
+                    }
+                    _ {}
+                }
+            }
+            .StorageTexture(read_only, ..) {
+                match be.bound {
+                    .View(v) {
+                        vnh := st.views.Get(v.slot).native_handle
+                        specs[li] = dx.BindEntrySpec(
+                            binding: le.binding,
+                            kind: if read_only { u8(3) } else { u8(6) },
+                            res_nh: vnh,
                             offset: 0,
                             size: 0,
                             stride: 0,
@@ -406,11 +453,41 @@ Device.DxCreateComputePipeline(
 ): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
-    rs_nh := st.pipe_layouts.Get(layout_slot).native_handle
-    cs_nh := st.shaders.Get(cs_slot).native_handle
+    pl := st.pipe_layouts.Get(layout_slot)
+    rs_nh := pl.native_handle
+    pl_slots := pl.group_slots
+    pl_cnt := pl.group_count
+    pl_imm := pl.immediates
+    cse := st.shaders.Get(cs_slot)
+    cs_nh := cse.native_handle
+    uses_nw := cse.refl.uses_num_workgroups
+    if uses_nw {
+        var ar := try Arena.New(self.heap)
+        defer ar.Free()
+        grp_specs := try DxBuildGroupSpecs(&ar, &st, pl_slots[0..pl_cnt])
+        spec := dx.PipeLayoutSpec(groups: grp_specs.Items(), immediates: pl_imm, label)
+        match mut st.native {
+            .Dx(d: dx_dev) {
+                dx_dev.EnsureNumWorkgroupsRootSig(rs_nh, &spec) else e {
+                    SyncDxMessages(a, st)
+                    ge := MapDxError(e)
+                    RecordDxFailure(st, ge)
+                    fail ge
+                }
+                SyncDxMessages(a, st)
+            }
+            _ { fail Unsupported }
+        }
+    }
     match mut st.native {
         .Dx(d: dx_dev) {
-            nh := dx_dev.CreateComputePipeline(io, rs_nh, cs_nh, label) else e {
+            nh := dx_dev.CreateComputePipelineWithNumWorkgroups(
+                io,
+                rs_nh,
+                cs_nh,
+                label,
+                uses_nw,
+            ) else e {
                 SyncDxMessages(a, st)
                 ge := MapDxError(e)
                 RecordDxFailure(st, ge)

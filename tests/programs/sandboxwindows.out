@@ -1,0 +1,65 @@
+reach: alone exited 0, confined exited 0
+read a private file: alone 0, confined 5
+write a private file: alone 0, confined 5
+list a private directory: alone 0, confined 5
+create in a private directory: alone 0, confined 5
+read a file of a Read directory: alone 0, confined 0
+write a file of a Read directory: alone 0, confined 5
+create in a Read directory: alone 0, confined 5
+create and delete in a Modify directory: alone 0, confined 0
+rename a Modify directory: alone 0, confined 5
+change the access list of a Modify directory: alone 0, confined 5
+take over a Modify directory: alone 0, confined 5
+change the user's environment: alone 0, confined 5
+change the user's settings: alone 0, confined 5
+store in the container's registry: alone 0, confined 5
+open the parent's memory: alone 0, confined 5
+end the parent: alone 0, confined 5
+start a process: alone 0, confined 367
+connect over loopback TCP: alone 0, confined 10060
+send over loopback UDP: alone 0, confined 0
+open a named pipe: alone 0, confined 5
+serve a named pipe: alone 0, confined 5
+open shared memory: alone 0, confined 5
+open shared memory by session: alone 0, confined 3
+load the window manager: alone 0, confined 1114
+read a system file: alone 0, confined 0
+read the user's environment: alone 0, confined 0
+read the user's settings: alone 0, confined 0
+write to the folder TEMP names: alone 0, confined 0
+connections that arrived: alone 1, confined 0, with capabilities 0
+datagrams that arrived: alone 1, confined 0, with capabilities 0
+run with capabilities: confined exited 0
+read through a handle: alone 0, listed exited 0, not listed works false
+allocate 256 MiB: alone 256 MiB, confined memory, peak near 64 MiB true
+flood: alone 4194304 bytes, confined output limit after 100000 and 0
+flood errors: alone 4194304 bytes, confined error limit after 0 and 100000
+fill a file, named: confined exited 0, left 4194304 bytes, counted 4194304
+fill a file, unnamed: confined exited 0, left 0 bytes, counted 4194304
+fill a file, mapped: confined exited 0, left 4194304 bytes, counted 0
+fill a file, by its length: confined exited 0, left 4194304 bytes, counted 0
+fill a file, unnamed, by its length: confined exited 0, left 0 bytes, counted 0
+fill a file, unnamed, endless: confined write limit, after its limit true, left false
+spin: alone runs on true, confined deadline, not before its time true
+burn 300 ms, no limit: confined exited 0, counted 300 ms or more true
+burn 300 ms, too low a limit: confined processor limit, counted 150 ms or more true
+burn 300 ms, a higher limit: confined exited 0, counted 300 ms or more true
+burn elsewhere 300 ms, no limit: confined exited 0, counted 300 ms or more true
+burn elsewhere 300 ms, too low a limit: confined processor limit, counted 150 ms or more true
+burn elsewhere 300 ms, a higher limit: confined exited 0, counted 300 ms or more true
+nap 500 ms, a lower limit: confined exited 0, not before its time true
+work only between the ticks: ended by its limit true
+load an allowed window manager: confined exited 0
+crash: alone 0xc0000602, confined crashed 0xc0000602
+2 processes: first 0, second 1816, ended by canceled, reported true, one left false
+3 processes: first 0, second 0, ended by exited 0, after all of them true
+supervisor killed: alone ended false
+supervisor killed: confined ended true
+ruin its own folder: confined exited 0, registers again true
+ruin a Modify directory: confined exited 0, left false
+turn a Modify directory into a link: confined exited 0, removal refused true, left false
+swap links during a removal: confined deadline, swaps, left false
+the directory their links name: same access true, same content true
+a handle left by each run: false
+a clean run: exited 0, hello
+work exited 0, profile left false, directory left false

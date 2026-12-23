@@ -49,7 +49,7 @@ import (
 )
 
 const (
-	fastBuildVersion   uint64 = 1
+	fastBuildVersion   uint64 = 2
 	fastBuildKeyDomain        = "mk.driver.fastbuild.key.v1"
 	fastBuildDirDomain        = "mk.driver.fastbuild.dir.v1"
 	fastBuildFileDom          = "mk.driver.fastbuild.file.v1"
@@ -59,13 +59,16 @@ const (
 // plus optional precomputed SHA-256 hashes from staging copyOutHash so
 // recordFastBuild avoids re-reading the freshly linked executable.
 type fastBinOut struct {
-	name      string
-	storedExe string
-	exeSize   int64
-	exeHash   source.Hash
-	storedPDB string
-	pdbSize   int64
-	pdbHash   source.Hash
+	name        string
+	storedExe   string
+	exeSize     int64
+	exeHash     source.Hash
+	storedPDB   string
+	pdbSize     int64
+	pdbHash     source.Hash
+	hasShaders  bool
+	haveDXC     bool
+	dxcIdentity source.Hash
 }
 
 // copyOutHash copies src to dst (like copyOut) while computing src's SHA-256
@@ -121,13 +124,16 @@ type fastBinEntry struct {
 }
 
 type fastBuildRec struct {
-	dirs    []fastDirEntry
-	files   []fastFileEntry
-	absent  []string
-	bins    []fastBinEntry
-	packs   []string
-	modules []string
-	notes   []string
+	dirs        []fastDirEntry
+	files       []fastFileEntry
+	absent      []string
+	bins        []fastBinEntry
+	packs       []string
+	modules     []string
+	notes       []string
+	hasShaders  bool
+	haveDXC     bool
+	dxcIdentity source.Hash
 }
 
 // fastBuildEligible reports whether this Session.Build may use the whole-build
@@ -141,7 +147,7 @@ func (s *Session) fastBuildEligible() bool {
 	if s.root.kind == rootNone || s.testing || s.prop || s.fullStd {
 		return false
 	}
-	if len(c.Overlay) > 0 || c.StdDir != "" || c.StdTests != "" || c.KeepSyntax || c.KeepSyntaxFor != nil || c.keepSubjectSyntax || c.BrowseStd || c.Cover {
+	if len(c.Overlay) > 0 || c.StdDir != "" || c.StdTests != "" || c.KeepSyntax || c.KeepSyntaxFor != nil || c.keepSubjectSyntax || c.BrowseStd || c.Cover || c.EmitGPUDir != "" {
 		return false
 	}
 	if s.customReadFile {
@@ -227,6 +233,13 @@ func (s *Session) fastBuildKey(buildID source.Hash, tools *toolchain.Tools, reso
 	if c.Backend != BackendLLVM {
 		h.Uvarint(uint64(c.Backend))
 	}
+	if c.DXCPath != "" || c.RequireDXIL {
+		h.String(c.DXCPath)
+		h.Bool(c.RequireDXIL)
+	}
+	if envDXC := os.Getenv("MK_DXC"); envDXC != "" {
+		h.String(envDXC)
+	}
 	return h.Sum()
 }
 
@@ -284,6 +297,16 @@ func (s *Session) tryFastBuild(out string, placement WorkspacePlacement) (Result
 	rec, err := decodeFastBuildRec(raw)
 	if err != nil || len(rec.bins) == 0 {
 		return Result{}, nil, false
+	}
+	if rec.hasShaders {
+		dxc, dxcErr := toolchain.DiscoverDXC(s.cfg.DXCPath)
+		haveDXC := dxcErr == nil
+		if haveDXC != rec.haveDXC || (haveDXC && dxc.Identity != rec.dxcIdentity) {
+			return Result{}, nil, false
+		}
+		if !haveDXC && s.cfg.RequireDXIL {
+			return Result{}, nil, false
+		}
 	}
 
 	// Verify all absent paths are still absent.
@@ -772,6 +795,11 @@ func (s *Session) recordFastBuild(bins []binTarget, outs []fastBinOut, res Resul
 		if o.storedExe == "" {
 			return
 		}
+		if o.hasShaders {
+			rec.hasShaders = true
+			rec.haveDXC = o.haveDXC
+			rec.dxcIdentity = o.dxcIdentity
+		}
 		eh, esz := o.exeHash, o.exeSize
 		if eh.IsZero() {
 			var err error
@@ -1052,6 +1080,9 @@ func encodeFastBuildRec(r *fastBuildRec) []byte {
 	for _, n := range r.notes {
 		e.String(n)
 	}
+	e.Bool(r.hasShaders)
+	e.Bool(r.haveDXC)
+	e.Hash(r.dxcIdentity)
 	return e.Out()
 }
 
@@ -1114,6 +1145,9 @@ func decodeFastBuildRec(raw []byte) (*fastBuildRec, error) {
 	for i := 0; i < nn && d.Err == nil; i++ {
 		r.notes = append(r.notes, d.String())
 	}
+	r.hasShaders = d.Bool()
+	r.haveDXC = d.Bool()
+	r.dxcIdentity = d.Hash()
 	if err := d.Done(); err != nil {
 		return nil, err
 	}

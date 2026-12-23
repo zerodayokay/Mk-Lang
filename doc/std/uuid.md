@@ -2,6 +2,27 @@
 
 `std.uuid` stores a UUID in 16 bytes, in the order you read the hex pairs from left to right. The value owns its bytes and can be copied, compared, formatted or used as a map key. Parsing checks the spelling and accepts every bit pattern, including the nil UUID. It imposes no version or variant requirement.
 
+## A new random UUID
+
+`uuid.Random(io)` makes a UUID of version 4, in the variant of [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562): 122 bits from the system's random source, and six that name the version and the variant. Like `Io.Random`, it fails with `Canceled` in a cancelled scope. Under [`std.sim`](sim.md) the seed decides the bytes, so a test gets the same UUIDs on every run.
+
+```mk
+// verdict: ok
+import std.uuid
+
+export Main(sys: &System): Canceled|WriteError!void {
+    id := try uuid.Random(sys.io)
+    octets := id.Bytes()
+    try sys.Print("version {v}\n", (v: octets[6] >> 4))
+}
+```
+
+```text
+version 4
+```
+
+Version 4 UUIDs have no order in time: as keys of a sorted index they scatter new rows over all of it.
+
 ## From text to a value
 
 `uuid.Parse` requires the four hyphens in the usual positions. Use `uuid.ParseCompact` when a protocol calls for exactly 32 digits without separators. Both accept upper and lower case ASCII hex. Neither skips whitespace or strips braces.
@@ -82,7 +103,7 @@ ChangeWhileRead(id: uuid.Uuid) {
 }
 ```
 
-The UUID operations take bounded work and allocate nothing. `Eq` compares all 16 bytes and `Hash` feeds them to the map's hasher in network order. `Format` uses a 36-byte stack buffer and calls `Writer.Bytes` once. The writer controls its own storage and can return `WriteError`.
+The UUID operations take bounded work and allocate nothing. Only `Random` needs an `Io`; a [freestanding](../reference.md#freestanding) program has the others. `Eq` compares all 16 bytes and `Hash` feeds them to the map's hasher in network order. `Format` uses a 36-byte stack buffer and calls `Writer.Bytes` once. The writer controls its own storage and can return `WriteError`.
 
 ## Bytes and database columns
 
@@ -160,6 +181,19 @@ export ParseCompact(s: str): BadLength|BadDigit!Uuid
 Reads exactly 32 ASCII hex digits in either case, without separators.
 Checks length before digits. Returns a value independent of s.
 O(1), no allocation.
+
+### `Random`
+
+```
+export Random(io: Io): Canceled!Uuid
+```
+
+- Errors: Canceled
+
+A new UUID of version 4, in the variant of RFC 9562: 122 bits are random
+bytes from io, and the other six say which version and variant it is. One Io
+call (Io.Random), so it fails with Canceled when the task's scope is
+cancelled. O(1), no allocation.
 
 ### `TextLen`
 

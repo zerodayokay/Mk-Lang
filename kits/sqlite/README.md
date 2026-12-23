@@ -131,11 +131,12 @@ cancellation. Both helpers take constant time and allocate nothing.
 
 | Category | Exports |
 |---|---|
-| **Entry points** | `Initialize()`, `Open(a, io, path)`, `OpenReadOnly(a, io, path)`, `OpenWalPool(h, a, io, path, &opts)` |
-| **Linear handles** | `Db` (`Exec`, `Prepare`, `Begin`, `BeginImmediate`, `Commit`, `Rollback`, `EnableWal`, `SetBusyTimeout`, `Interrupt`, `SetTimeLimit`, `SetStepLimit`, `Changes`, `LastInsertRowId`, `Close`), `Stmt` (`Bind*`, `ClearBindings`, `Step`, `StepRow`, `Int`, `Float`, `Str`, `Blob`, `IsNull`, `ColumnCount`, `ColumnName`, `ColumnType`, `ReadRow`, `Reset`, `Close`), `WalConn` (`Db`, `Release`) |
+| **Entry points** | `Initialize()`, `Open(a, io, path)`, `OpenReadOnly(a, io, path)`, `OpenVfs(a, io, path, access, vfs)`, `OpenWalPool(h, a, io, path, &opts)` |
+| **Linear handles** | `Db` (`Exec`, `Prepare`, `Begin`, `BeginImmediate`, `Commit`, `Rollback`, `BeginTx`, `Settings`, `BackupTo`, `EnableWal`, `SetBusyTimeout`, `Interrupt`, `SetTimeLimit`, `SetStepLimit`, `Changes`, `LastInsertRowId`, `Close`, `TryClose`), `Tx` (`Commit`, `Rollback`, `Abandon`, `State`, `IsOpen`), `Stmt` (`Bind*`, `ClearBindings`, `Step`, `StepRow`, `Int`, `Float`, `Str`, `Blob`, `ExactInt`, `ExactFloat`, `ExactStr`, `ExactBlob`, `IsNull`, `ColumnCount`, `ColumnName`, `ColumnType`, `ReadRow`, `Reset`, `Close`), `WalConn` (`Db`, `Release`) |
 | **WAL pooling** | `WalPool` (`Writer`, `Reader`, `Close`), `WalOptions`, `DefaultWalOptions` (4 readers, `SyncMode.Normal`, 5000 ms busy timeout, `foreign_keys` enabled), `SyncMode` |
+| **Settings & backup** | `Settings`, `JournalMode`, `SyncLevel`, `TxKind`, `TxState`, `Access`, `BackupOptions`, `DefaultBackupOptions` (256 pages a step, 16 restarts) |
 | **Values & rows** | `ValueKind`, `ColumnValue`, `RowStep` (`Done`, `Row`, `TooLarge`) |
-| **Errors & helpers** | `Error`, `Sqlite(code)`, `Busy`, `Misuse`, `Interrupted`, `IsInterrupted(e)`, `ErrorCode(e): ?i32`, `IsBusy(e)`, `IsMisuse(e)`, `IsOutOfMemory(e)`, `IsCanceled(e)` |
+| **Errors & helpers** | `Error`, `Sqlite(code)`, `Busy`, `Misuse`, `Interrupted`, `IsInterrupted(e)`, `ErrorCode(e): ?i32`, `IsBusy(e)`, `IsMisuse(e)`, `IsOutOfMemory(e)`, `IsCanceled(e)`, `WrongType`, `AnyError` (`Error` with what the exact reads and `BackupTo` add), `AsError(e)`, `AsWrongType(e)` |
 
 See [`doc/std/sqlite.md`](../../doc/std/sqlite.md) for full method signatures, row byte-budget reads (`Stmt.StepRow`), cancellation and query interruption (`Db.Interrupt`, `SetTimeLimit`, `SetStepLimit`), and WAL concurrency details.
 
@@ -144,7 +145,7 @@ See [`doc/std/sqlite.md`](../../doc/std/sqlite.md) for full method signatures, r
 - **Bundled SQLite configuration**: compiles `csrc/sqlite3.c` (SQLite 3.54.1) with `-DSQLITE_OS_OTHER=1`, `-DSQLITE_THREADSAFE=2`, `-DSQLITE_ENABLE_FTS5`, `-DSQLITE_TEMP_STORE=3`, and Mk's `sqlite3_mutex_methods`, executing disk I/O off the task carrier via `runtime.Blocking`.
 - **Full-text search (FTS5)**: `CREATE VIRTUAL TABLE ... USING fts5(...)`, `MATCH`, and `bm25()` work out of the box with no extra flags.
 - **Deterministic `std.sim` ACID crash recovery**: every file operation, directory sync, wall-clock read, randomness draw, sleep, file lock, and WAL shared-memory lock routes through Mk's `Io` VFS. Under `std.sim`, identical seeds produce bit-identical database files and `sm.Restart()` cuts power to unsynced pages so SQLite's real WAL/journal crash-recovery path runs deterministically without touching the host disk.
-- **Locking scope**: VFS file locks and WAL shared memory are in-process per world; open a database file from one OS process at a time.
+- **Locking scope**: VFS file locks and WAL shared memory are in-process per world; open a database file from one OS process at a time. The [sqlitenative](../sqlitenative/README.md) kit adds SQLite's own file layer for a database that several processes open. Never have one file open through both layers at once.
 - Supported targets: `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos`. Run the kit's test suite from `kits/sqlite`:
 
 ```sh

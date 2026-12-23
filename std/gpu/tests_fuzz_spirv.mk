@@ -16,9 +16,10 @@
 import std.mem
 import std.testing
 
-// SpvFzBudget is the mem.Limit ReflectSpirv runs under: its two lists hold
-// at most 64 entries each, which they reach by doubling, far below this.
-const SpvFzBudget = 16384
+// SpvFzBudget is the mem.Limit ReflectSpirv runs under: bounded well above the
+// worst-case peak of its dynamic scratch tables and output lists up to the DoS
+// caps (32,768 types / 32,768 int consts / 131,072 decorations / 4,096 globals).
+const SpvFzBudget = 8388608
 
 // SpvFzRes is one read's outcome: ok, OutOfMemory, or Invalid with misuse
 // and at; nbind, ninput and push describe a reflection.
@@ -74,7 +75,7 @@ SpvFzOf(e: Error): SpvFzRes {
 // SpvFzReflect reads b with ReflectSpirv from al and frees the reflection.
 SpvFzReflect(al: &Alloc, b: []u8, st: Stage, en: str): SpvFzRes {
     r := ReflectSpirv(al, b, st, en) else e return SpvFzOf(e)
-    Assert(r.bindings.Len() <= 64 && r.inputs.Len() <= 64)
+    Assert(r.bindings.Len() <= SpvMaxGlobals && r.inputs.Len() <= SpvMaxGlobals)
     res := SpvFzRes(
         ok: true,
         oom: false,
@@ -89,11 +90,12 @@ SpvFzReflect(al: &Alloc, b: []u8, st: Stage, en: str): SpvFzRes {
 }
 
 // FuzzSpirvMem checks module data[1..] for the stage and entry point
-// data[0] picks, with CheckSpirv and with ReflectSpirv under a mem.Limit,
-// then with ReflectSpirv failing each allocation in turn. Every error is a
-// documented one; the two readers agree; with a failure a result is
-// OutOfMemory or the one without; OutOfMemory needs a failure; and every
-// byte comes back.
+// data[0] picks, with CheckSpirv, CheckSpirvWith, and ReflectSpirv under a
+// mem.Limit, then with ReflectSpirv failing each allocation in turn. Every
+// error is a documented one; CheckSpirvWith and ReflectSpirv always agree;
+// CheckSpirv either agrees or reports LimitExceeded when the module exceeds
+// its stack-backed bounds; with a failure a result is OutOfMemory or the one
+// without; OutOfMemory needs a failure; and every byte comes back.
 FuzzSpirvMem(sys: &System, data: []u8) {
     if data.Len() == 0 {
         return
@@ -106,10 +108,16 @@ FuzzSpirvMem(sys: &System, data: []u8) {
         chk = SpvFzOf(e)
     }
     Assert(!chk.oom)
+    var chk_dyn := SpvFzOk
+    CheckSpirvWith(sys.arena, b, st, en) else e {
+        chk_dyn = SpvFzOf(e)
+    }
+    Assert(!chk_dyn.oom)
     lim := mem.Limit.New(sys.heap.Alloc(), SpvFzBudget)
     base := SpvFzReflect(lim.Alloc(), b, st, en)
     Assert(!base.oom)
-    Assert(base.ok == chk.ok && base.misuse == chk.misuse && base.at == chk.at)
+    Assert(base.ok == chk_dyn.ok && base.misuse == chk_dyn.misuse && base.at == chk_dyn.at)
+    Assert((base.ok == chk.ok && base.misuse == chk.misuse && base.at == chk.at) || (!chk.ok && chk.misuse == Misuse.LimitExceeded))
     Assert(lim.Bytes() == 0)
     var at := 0
     for {

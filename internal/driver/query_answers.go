@@ -288,6 +288,9 @@ func (qx *queryIndex) declHead(e qEntry, withOpen bool) string {
 		}
 	case *types.GlobalDecl:
 		head = "var " + e.name + ": " + qx.w.tab.TypeString(d.Type, nil)
+		if d.GPU {
+			head = "gpu " + head
+		}
 	}
 	if it.Exported {
 		head = "export " + head

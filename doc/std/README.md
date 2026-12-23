@@ -15,6 +15,8 @@ The library has four layers. A module imports only from its own layer and the la
 | 2, system | `fs`, `net`, `time`, `proc`, `term`, `sync`, `log`, `dl`, `runtime`, `vm`, `linux`, `window`, `gpu`; the private `rt`, `sys` and `task` | Layer 1, and an OS |
 | 3, batteries | `http`, `json`, `crypto`, `compress`, `regex`, `cli`, `sim`, `db.sqlite`, `big`, `encoding`, `url`, `websocket`, `csv`, `x509`, `tls`, `quic`, `testing`, `libc`, `image` | Layer 2 |
 
+Four parts of layer 0 modules need more: `binary.Builder` takes an arena, and `math.Rng.FromIo`, `uuid.Random` and `atomic.Atomic.Wait` take an `Io`.
+
 The generator modules `derive` and `dyn` run at compile time and belong to no layer: the code they emit uses layer 0 alone.
 
 A **hosted** program, the usual kind, gets everything. Its entry, its panic report, stack-overflow handling and system calls are Mk code in `rt` and `sys`, and no C library is linked. The exception is a Linux program that links a shared library: it also loads the system libc.
@@ -287,7 +289,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | [`std.ascii`](ascii.md) | ASCII letter and digit tests, byte case folding and hexadecimal digit values |
 | [`std.atomic`](atomic.md) | Atomic integers and values, memory orders, fences, a spin lock |
 | [`std.big`](big.md) | Arbitrary-precision integers |
-| [`std.binary`](binary.md) | Checked little- and big-endian integers, a borrowed byte cursor and a fixed-buffer writer |
+| [`std.binary`](binary.md) | Checked little- and big-endian integers, a borrowed byte cursor, a fixed-buffer writer and one that grows in an arena |
 | [`std.build`](build.md) | Compile time only: a file's bytes (`build.File`) and the build profile |
 | [`std.cli`](cli.md) | Parse into a struct with `cli.Args` or declare aliases, subcommands and defaults with `cli.Options` |
 | [`std.codegen`](codegen.md) | Identifier naming (`Snake`, `Pascal`, `IsKeyword`, `SafeIdent`) and `///` doc `Directive` parsing. Named `codegen` because `gen` is a keyword |
@@ -331,7 +333,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | [`std.time.tzdata`](time.md#stdtimetzdata) | The time-zone database, embedded, linked only when named |
 | [`std.tls`](tls.md) | TLS client and server. Experimental |
 | [`std.url`](url.md) | Parsing and building URLs, query strings, internationalized domain names |
-| [`std.uuid`](uuid.md) | UUIDs in network order, strict grouped and compact parsers and caller-buffer formatting |
+| [`std.uuid`](uuid.md) | UUIDs in network order, random ones, strict grouped and compact parsers and caller-buffer formatting |
 | [`std.vm`](vm.md) | Virtual memory and shared regions. Code generation, handle adoption and file mapping require `unsafe` |
 | [`std.websocket`](websocket.md) | WebSocket client and server |
 | [`std.window`](window.md) | Native windows and their input events, on one window thread. Experimental |

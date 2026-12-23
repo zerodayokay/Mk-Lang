@@ -40,15 +40,15 @@ test "serial tracker clamp and deferred min-heap ordering" (sys: &System) {
     Assert(dq.Len() == 0)
 }
 
-test "chunk pool recycles chunks after serial completes" (sys: &System) {
+test "chunk pool hands out a returned chunk again" (sys: &System) {
     a := sys.heap.Alloc()
     var pool := ChunkPool.New(a)
     defer pool.FreeAll(a)
 
     cid := try pool.AllocChunk(a)
-    pool.ReturnInflight(a, 5, cid)
-    pool.Recycle(a, 4)
-    Assert(pool.free_ids.Len() == 0 && pool.inflight.Len() == 1)
-    pool.Recycle(a, 5)
-    Assert(pool.free_ids.Len() == 1 && pool.inflight.Len() == 0)
+    other := try pool.AllocChunk(a)
+    Assert(other != cid && pool.chunks.Len() == 2)
+    pool.ReturnFree(a, cid)
+    Assert((try pool.AllocChunk(a)) == cid)
+    Assert(pool.chunks.Len() == 2 && pool.free_ids.Len() == 0)
 }

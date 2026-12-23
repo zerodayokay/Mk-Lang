@@ -1,5 +1,6 @@
 // Why: constructing a basis and applying a field of view per sample wastes work.
-// What: a right-handed camera that emits pinhole and thin-lens rays.
+// What: a right-handed camera that emits pinhole and thin-lens rays, and
+// projects points back to pixels.
 // How: precompute the upper left corner and the two unit pixel steps on the
 // focus plane. The caller controls the sample positions and the lens offsets.
 
@@ -57,4 +58,23 @@ export nosuspend noalloc Camera.RayAt(&self, x: f64, y: f64, lens_x: f64, lens_y
     target := self.corner.Add(self.across.Scale(x)).Add(self.down.Scale(y))
     offset := self.right.Scale(lens_x).Add(self.up.Scale(lens_y))
     return Ray(origin: self.eye.Add(offset), dir: target.Sub(offset).Unit())
+}
+
+/// Pixel coordinates where the pinhole sees `p`, the inverse of RayAt with a
+/// zero lens offset. Points outside the image give coordinates outside it.
+/// Returns none for a point level with or behind the eye, or for a non-finite
+/// point or result. O(1), no allocation.
+export nosuspend noalloc Camera.Project(&self, p: Vec3): ?(x: f64, y: f64) {
+    // The distance cancels, so an extreme separation needs only its direction.
+    d := Separation(p, self.eye).part
+    back := self.right.Cross(self.up)
+    depth := -d.Dot(back)
+    if !(depth > 0.0) {
+        return none
+    }
+    focus := -self.corner.Dot(back)
+    offset := d.Scale(focus / depth).Sub(self.corner)
+    x := offset.Dot(self.right) / self.across.Dot(self.right)
+    y := offset.Dot(self.up) / self.down.Dot(self.up)
+    return if math.IsFinite(x) && math.IsFinite(y) { some((x, y)) } else { none }
 }

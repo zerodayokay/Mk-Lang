@@ -140,16 +140,21 @@ func Describe(n Node, in *source.Interner) (name, attrs string) {
 		name = "GlobalDecl"
 		info(&n.ItemInfo)
 		flag(n.Extern, "extern")
+		flag(n.GPU, "gpu")
 	case *ExternDecl:
 		name = "ExternDecl"
 		info(&n.ItemInfo)
 		flag(n.Body == nil, "bodiless")
 		flag(n.Naked, "naked")
+	case *ShaderSpec:
+		name = "ShaderSpec"
+		a = append(a, n.Stage.String())
 	case *FuncDecl:
 		name = "FuncDecl"
 		info(&n.ItemInfo)
 		flag(n.Body == nil, "bodiless")
 		flag(n.Naked, "naked")
+		flag(n.GPU, "gpu")
 	case *BadItem:
 		name = "BadItem"
 		info(&n.ItemInfo)

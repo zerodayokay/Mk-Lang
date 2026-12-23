@@ -1,0 +1,1 @@
+{"phase":"types","diagnostics":[{"code":"E1306","name":"gpu-compile","phase":"types","root":1,"at":{"file":"E1306.mk","line":4,"col":26,"end_line":4,"end_col":39},"message":"compiled SPIR-V type size exceeds std.gpu limit of 4294967295 bytes","facts":{},"fixes":[],"alternatives":[],"explain":"mk explain E1306"}],"omitted":0}

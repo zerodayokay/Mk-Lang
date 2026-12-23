@@ -545,6 +545,7 @@ QueryAllFormatCaps(
             rt := (opt & Cast[u32](vulkan.VkFormatFeatureColorAttachmentBit)) != 0
             bl := (opt & Cast[u32](vulkan.VkFormatFeatureColorAttachmentBlendBit)) != 0
             ds := (opt & Cast[u32](vulkan.VkFormatFeatureDepthStencilAttachmentBit)) != 0
+            sto := (opt & Cast[u32](vulkan.VkFormatFeatureStorageImageBit)) != 0
             is_d := IsDepthFormatIdx(i)
             is_c := IsCompressedFormatIdx(i)
             is_i := IsIntFormatIdx(i)
@@ -558,6 +559,7 @@ QueryAllFormatCaps(
                 multisample: ms,
                 resolve: res,
                 depth_stencil: ds,
+                storage: sto && !is_d && !is_c,
             )
         }
     }
@@ -567,10 +569,21 @@ QueryAllFormatCaps(
 CheckDeviceExtensions(
     inst_d: &InstanceDispatch,
     pd: vulkan.VkPhysicalDevice,
-): (has_swapchain: bool, has_depth_clip: bool, portability: bool) {
+): (
+    has_swapchain: bool,
+    has_depth_clip: bool,
+    portability: bool,
+    has_ray_query: bool,
+    has_shared_memory: bool,
+) {
     var has_swapchain := false
     var has_depth_clip := false
     var portability := false
+    var has_accel := false
+    var has_query := false
+    var has_deferred := false
+    var has_shared_memory := false
+    share := SharedMemoryExtension()
     unsafe "pd and inst_d are live" {
         enum_ext := inst_d.vk_enumerate_device_extension_properties.Must()
         var cnt: u32 = 0
@@ -589,10 +602,65 @@ CheckDeviceExtensions(
                 if CStrEq(ep, "VK_KHR_swapchain") { has_swapchain = true }
                 if CStrEq(ep, "VK_EXT_depth_clip_control") { has_depth_clip = true }
                 if CStrEq(ep, "VK_KHR_portability_subset") { portability = true }
+                if CStrEq(ep, "VK_KHR_acceleration_structure") { has_accel = true }
+                if CStrEq(ep, "VK_KHR_ray_query") { has_query = true }
+                if CStrEq(ep, "VK_KHR_deferred_host_operations") { has_deferred = true }
+                if share.Len() > 0 && CStrEq(ep, share[..share.Len() - 1]) {
+                    has_shared_memory = true
+                }
             }
         }
     }
-    return (has_swapchain, has_depth_clip, portability)
+    return (
+        has_swapchain,
+        has_depth_clip,
+        portability,
+        has_ray_query: has_accel && has_query && has_deferred,
+        has_shared_memory,
+    )
+}
+
+// Whether pd, which has the ray query extensions, also has every feature bit
+// they need. The extension structs may be chained only on such a device.
+QueryRayQueryFeatures(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice): bool {
+    unsafe "pd and inst_d are live and pd has the extensions of the chained structs" {
+        var accel := Zero[vulkan.VkPhysicalDeviceAccelerationStructureFeaturesKhr]()
+        accel.s_type = vulkan.VkStructureTypePhysicalDeviceAccelerationStructureFeaturesKhr
+        var query := Zero[vulkan.VkPhysicalDeviceRayQueryFeaturesKhr]()
+        query.s_type = vulkan.VkStructureTypePhysicalDeviceRayQueryFeaturesKhr
+        query.p_next = raw.PtrCast[
+            vulkan.VkPhysicalDeviceAccelerationStructureFeaturesKhr,
+            void,
+        ](raw.Of(&accel))
+        var f12 := Zero[vulkan.VkPhysicalDeviceVulkan12Features]()
+        f12.s_type = vulkan.VkStructureTypePhysicalDeviceVulkan12Features
+        f12.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceRayQueryFeaturesKhr, void](raw.Of(&query))
+        var feats2 := Zero[vulkan.VkPhysicalDeviceFeatures2]()
+        feats2.s_type = vulkan.VkStructureTypePhysicalDeviceFeatures2
+        feats2.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceVulkan12Features, void](raw.Of(&f12))
+        inst_d.vk_get_physical_device_features2.Must()(pd, raw.OfMut(mut feats2))
+        return accel.acceleration_structure != 0 && query.ray_query != 0 && f12.buffer_device_address != 0
+    }
+}
+
+// Whether pd can give the memory of a buffer to another device and open what
+// one gave, for every usage a shared buffer can have.
+QuerySharedBuffers(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice): bool {
+    unsafe "pd and inst_d are live" {
+        var info := Zero[vulkan.VkPhysicalDeviceExternalBufferInfo]()
+        info.s_type = vulkan.VkStructureTypePhysicalDeviceExternalBufferInfo
+        info.usage = SharedBufferUsages
+        info.handle_type = SharedHandleType()
+        var props := Zero[vulkan.VkExternalBufferProperties]()
+        props.s_type = vulkan.VkStructureTypeExternalBufferProperties
+        inst_d.vk_get_physical_device_external_buffer_properties.Must()(
+            pd,
+            raw.Of(&info),
+            raw.OfMut(mut props),
+        )
+        need := Cast[u32](vulkan.VkExternalMemoryFeatureExportableBit) | Cast[u32](vulkan.VkExternalMemoryFeatureImportableBit)
+        return (props.external_memory_properties.external_memory_features & need) == need
+    }
 }
 
 struct PdProbe {
@@ -601,6 +669,11 @@ struct PdProbe {
     has_swapchain: bool
     has_depth_clip: bool
     portability: bool
+    scalar_block_layout: bool
+    has_f16_uniform: bool
+    subgroup_quad_all_stages: bool
+    has_ext_storage_fmt: bool
+    has_sample_rate_shading: bool
     d24s8_fmt: i32
     name_bytes: [256]u8
     name_len: int
@@ -611,13 +684,75 @@ MinInt(a: int, b: int): int {
     return if a < b { a } else { b }
 }
 
+// Copies, clears and vertex ranges travel to replay as 32-bit byte counts.
+const MaxStreamBytes: u64 = 0xFFFFFFFC
+
+MinU64(a: u64, b: u64): u64 {
+    return if a < b { a } else { b }
+}
+
+// The driver's name and then its release, NUL-terminated as Vulkan gives them.
+DriverTextOf(name: &[256]u8, info: &[256]u8): DriverText {
+    var out := Zero[DriverText]()
+    for part in [name, info] {
+        if out.len > 0 && part[0] != 0 && out.len < out.bytes.Len() {
+            out.bytes[out.len] = 32
+            out.len += 1
+        }
+        for c in part[..] {
+            if c == 0 || out.len == out.bytes.Len() {
+                break
+            }
+            out.bytes[out.len] = if c >= 32 && c < 127 { c } else { 63 }
+            out.len += 1
+        }
+    }
+    return out
+}
+
 ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx: int): ?PdProbe {
     unsafe "pd and inst_d are live" {
         var idp := Zero[vulkan.VkPhysicalDeviceIdProperties]()
         idp.s_type = vulkan.VkStructureTypePhysicalDeviceIdProperties
+        var alloc_p := Zero[vulkan.VkPhysicalDeviceMaintenance3Properties]()
+        alloc_p.s_type = vulkan.VkStructureTypePhysicalDeviceMaintenance3Properties
+        alloc_p.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceIdProperties, void](raw.Of(&idp))
+        var buf_p := Zero[vulkan.VkPhysicalDeviceMaintenance4Properties]()
+        buf_p.s_type = vulkan.VkStructureTypePhysicalDeviceMaintenance4Properties
+        buf_p.p_next = raw.PtrCast[
+            vulkan.VkPhysicalDeviceMaintenance3Properties,
+            void,
+        ](raw.Of(&alloc_p))
+        var drv_p := Zero[vulkan.VkPhysicalDeviceDriverProperties]()
+        drv_p.s_type = vulkan.VkStructureTypePhysicalDeviceDriverProperties
+        drv_p.p_next = raw.PtrCast[
+            vulkan.VkPhysicalDeviceMaintenance4Properties,
+            void,
+        ](raw.Of(&buf_p))
+        var flt_p := Zero[vulkan.VkPhysicalDeviceFloatControlsProperties]()
+        flt_p.s_type = vulkan.VkStructureTypePhysicalDeviceFloatControlsProperties
+        flt_p.p_next = raw.PtrCast[
+            vulkan.VkPhysicalDeviceDriverProperties,
+            void,
+        ](raw.Of(&drv_p))
+        var sg_p := Zero[vulkan.VkPhysicalDeviceSubgroupProperties]()
+        sg_p.s_type = vulkan.VkStructureTypePhysicalDeviceSubgroupProperties
+        sg_p.p_next = raw.PtrCast[
+            vulkan.VkPhysicalDeviceFloatControlsProperties,
+            void,
+        ](raw.Of(&flt_p))
+        var p13 := Zero[vulkan.VkPhysicalDeviceVulkan13Properties]()
+        p13.s_type = vulkan.VkStructureTypePhysicalDeviceVulkan13Properties
+        p13.p_next = raw.PtrCast[
+            vulkan.VkPhysicalDeviceSubgroupProperties,
+            void,
+        ](raw.Of(&sg_p))
         var props2 := Zero[vulkan.VkPhysicalDeviceProperties2]()
         props2.s_type = vulkan.VkStructureTypePhysicalDeviceProperties2
-        props2.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceIdProperties, void](raw.Of(&idp))
+        props2.p_next = raw.PtrCast[
+            vulkan.VkPhysicalDeviceVulkan13Properties,
+            void,
+        ](raw.Of(&p13))
         inst_d.vk_get_physical_device_properties2.Must()(pd, raw.OfMut(mut props2))
 
         p := &props2.properties
@@ -638,7 +773,7 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
         feats2.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceVulkan13Features, void](raw.Of(&f13))
         inst_d.vk_get_physical_device_features2.Must()(pd, raw.OfMut(mut feats2))
 
-        if f12.timeline_semaphore == 0 || f13.dynamic_rendering == 0 || f13.synchronization2 == 0 {
+        if f12.timeline_semaphore == 0 || f12.scalar_block_layout == 0 || f13.dynamic_rendering == 0 || f13.synchronization2 == 0 {
             return none
         }
         if feats2.features.independent_blend == 0 || feats2.features.image_cube_array == 0 {
@@ -704,17 +839,54 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
         }
 
         f32_filt := caps[24].filterable && caps[25].filterable && caps[26].filterable
+        sg_ops_raw := Cast[u32](sg_p.supported_operations)
+        var sg_ops_mask: u32 = 0
+        if (sg_ops_raw & Cast[u32](vulkan.VkSubgroupFeatureBasicBit)) != 0 { sg_ops_mask |= 1 << 0 }
+        if (sg_ops_raw & Cast[u32](vulkan.VkSubgroupFeatureVoteBit)) != 0 { sg_ops_mask |= 1 << 1 }
+        if (sg_ops_raw & Cast[u32](vulkan.VkSubgroupFeatureArithmeticBit)) != 0 { sg_ops_mask |= 1 << 2 }
+        if (sg_ops_raw & Cast[u32](vulkan.VkSubgroupFeatureBallotBit)) != 0 { sg_ops_mask |= 1 << 3 }
+        if (sg_ops_raw & Cast[u32](vulkan.VkSubgroupFeatureShuffleBit)) != 0 { sg_ops_mask |= 1 << 4 }
+        if (sg_ops_raw & Cast[u32](vulkan.VkSubgroupFeatureShuffleRelativeBit)) != 0 { sg_ops_mask |= 1 << 5 }
+        if (sg_ops_raw & Cast[u32](vulkan.VkSubgroupFeatureClusteredBit)) != 0 { sg_ops_mask |= 1 << 6 }
+        if (sg_ops_raw & Cast[u32](vulkan.VkSubgroupFeatureQuadBit)) != 0 { sg_ops_mask |= 1 << 7 }
+        sg_st_raw := Cast[u32](sg_p.supported_stages)
+        var sg_stages_mask: u32 = 0
+        if (sg_st_raw & Cast[u32](vulkan.VkShaderStageVertexBit)) != 0 { sg_stages_mask |= 1 << 0 }
+        if (sg_st_raw & Cast[u32](vulkan.VkShaderStageFragmentBit)) != 0 { sg_stages_mask |= 1 << 1 }
+        if (sg_st_raw & Cast[u32](vulkan.VkShaderStageComputeBit)) != 0 { sg_stages_mask |= 1 << 2 }
+        sg_min := if p13.min_subgroup_size > 0 { int(p13.min_subgroup_size) } else { int(sg_p.subgroup_size) }
+        sg_max := if p13.max_subgroup_size > 0 { int(p13.max_subgroup_size) } else { int(sg_p.subgroup_size) }
         feats := VkFeatures(
             texture_compression_bc: feats2.features.texture_compression_bc != 0,
             depth_clip_control: exts.has_depth_clip,
             float32_filterable: f32_filt,
             sampler_anisotropy: feats2.features.sampler_anisotropy != 0,
+            ray_query: exts.has_ray_query && QueryRayQueryFeatures(inst_d, pd),
+            float32_inf_nan: flt_p.shader_signed_zero_inf_nan_preserve_float32 != 0,
+            shared_buffers: exts.has_shared_memory && QuerySharedBuffers(inst_d, pd),
+            shader_f16: f12.shader_float16 != 0,
+            storage_16bit: f11.storage_buffer16bit_access != 0 && f11.uniform_and_storage_buffer16bit_access != 0,
+            subgroup_basic: (sg_ops_mask & (1 << 0)) != 0,
+            subgroup_vote: (sg_ops_mask & (1 << 1)) != 0,
+            subgroup_arithmetic: (sg_ops_mask & (1 << 2)) != 0,
+            subgroup_ballot: (sg_ops_mask & (1 << 3)) != 0,
+            subgroup_shuffle: (sg_ops_mask & (1 << 4)) != 0,
+            subgroup_shuffle_relative: (sg_ops_mask & (1 << 5)) != 0,
+            subgroup_clustered: (sg_ops_mask & (1 << 6)) != 0,
+            subgroup_quad: (sg_ops_mask & (1 << 7)) != 0,
             debug_layer: false,
         )
+
+        var identity: [32]u8 = [0; 32]
+        for b in 0..16 {
+            identity[b] = idp.device_uuid[b]
+            identity[16 + b] = idp.driver_uuid[b]
+        }
 
         lim := &p.limits
         vlim := VkLimits(
             max_texture_size: MinInt(16384, int(lim.max_image_dimension2d)),
+            max_texture_size_3d: MinInt(2048, int(lim.max_image_dimension3d)),
             max_texture_layers: MinInt(256, int(lim.max_image_array_layers)),
             max_bind_groups: MinInt(4, int(lim.max_bound_descriptor_sets)),
             max_bindings_per_group: 16,
@@ -727,8 +899,16 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
             uniform_offset_align: 256,
             storage_offset_align: 256,
             max_uniform_binding: MinInt(65536, int(lim.max_uniform_buffer_range)),
-            max_storage_binding: MinInt(134217728, int(lim.max_storage_buffer_range)),
-            max_buffer_size: 268435456,
+            max_storage_binding: int(lim.max_storage_buffer_range),
+            // A buffer is one piece of memory.
+            max_buffer_size: Cast[int](MinU64(
+                MinU64(buf_p.max_buffer_size, alloc_p.max_memory_allocation_size),
+                MaxStreamBytes,
+            )),
+            max_allocation: Cast[int](MinU64(
+                alloc_p.max_memory_allocation_size,
+                0x7FFFFFFFFFFFFFFF,
+            )),
             max_uniforms_per_stage: MinInt(12, int(lim.max_per_stage_descriptor_uniform_buffers)),
             max_storage_per_stage: MinInt(8, int(lim.max_per_stage_descriptor_storage_buffers)),
             max_textures_per_stage: MinInt(16, int(lim.max_per_stage_descriptor_sampled_images)),
@@ -740,6 +920,10 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
             max_workgroup_invocations: MinInt(1024, int(lim.max_compute_work_group_invocations)),
             max_workgroups_per_dimension: MinInt(65535, int(lim.max_compute_work_group_count[0])),
             max_workgroup_storage: MinInt(32768, int(lim.max_compute_shared_memory_size)),
+            subgroup_min_size: sg_min,
+            subgroup_max_size: sg_max,
+            subgroup_stages_mask: sg_stages_mask,
+            subgroup_ops_mask: sg_ops_mask,
         )
 
         return some(PdProbe(
@@ -748,6 +932,11 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
             has_swapchain: exts.has_swapchain,
             has_depth_clip: exts.has_depth_clip,
             portability: exts.portability,
+            scalar_block_layout: f12.scalar_block_layout != 0,
+            has_f16_uniform: f11.uniform_and_storage_buffer16bit_access != 0,
+            subgroup_quad_all_stages: sg_p.quad_operations_in_all_stages != 0,
+            has_ext_storage_fmt: feats2.features.shader_storage_image_extended_formats != 0,
+            has_sample_rate_shading: feats2.features.sample_rate_shading != 0,
             d24s8_fmt,
             name_bytes,
             name_len,
@@ -763,6 +952,10 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
                 depth_bias_clamp_ok: feats2.features.depth_bias_clamp != 0,
                 draw_params_ok: f11.shader_draw_parameters != 0,
                 standard_sample_locations: lim.standard_sample_locations != 0,
+                driver_version: p.driver_version,
+                api_version: p.api_version,
+                driver_text: DriverTextOf(&drv_p.driver_name, &drv_p.driver_info),
+                identity,
             ),
         ))
     }

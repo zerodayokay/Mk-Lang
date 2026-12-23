@@ -39,11 +39,12 @@ BufferResourceDesc(size: u64, flags: d3d12.D3d12ResourceFlags): d3d12.D3d12Resou
 
 TextureResourceDesc(spec: &TextureSpec): d3d12.D3d12ResourceDesc {
     var rd := Zero[d3d12.D3d12ResourceDesc]()
-    rd.dimension = d3d12.D3d12ResourceDimensionTexture2d
+    is_3d := spec.depth > 1
+    rd.dimension = if is_3d { d3d12.D3d12ResourceDimensionTexture3d } else { d3d12.D3d12ResourceDimensionTexture2d }
     rd.alignment = 0
     rd.width = Cast[u64](spec.width)
     rd.height = Cast[windows.Uint](spec.height)
-    rd.depth_or_array_size = Cast[windows.Uint16](spec.layers)
+    rd.depth_or_array_size = Cast[windows.Uint16](if is_3d { spec.depth } else { spec.layers })
     rd.mip_levels = Cast[windows.Uint16](spec.mips)
     rd.format = Cast[dxgi.DxgiFormat](spec.dxgi_res)
     rd.sample_desc.count = Cast[windows.Uint](spec.samples)
@@ -59,6 +60,9 @@ TextureResourceDesc(spec: &TextureSpec): d3d12.D3d12ResourceDesc {
         } else {
             flags |= d3d12.D3d12ResourceFlagAllowRenderTarget
         }
+    }
+    if spec.storage {
+        flags |= d3d12.D3d12ResourceFlagAllowUnorderedAccess
     }
     rd.flags = flags
     return rd
@@ -131,6 +135,8 @@ struct CreateResArgs {
     is_readback: bool
     out_res: *d3d12.ID3D12Resource
     gpu_va: u64
+    // What a texture takes of the driver's memory.
+    held: u64
     mapped: *u8
     hr: windows.Hresult
 }
@@ -176,6 +182,15 @@ CreateResSys(arg: *u8) {
             (*p).out_res = res
             if (*p).desc.dimension == d3d12.D3d12ResourceDimensionBuffer {
                 (*p).gpu_va = (*res).GetGpuVirtualAddress()
+            } else {
+                var info := Zero[d3d12.D3d12ResourceAllocationInfo]()
+                _ = (*(*p).dev).GetResourceAllocationInfo(
+                    raw.OfMut(mut info),
+                    0,
+                    1,
+                    raw.Of(&(*p).desc),
+                )
+                (*p).held = info.size_in_bytes
             }
             if (*p).map_read_or_write {
                 var empty_r := Zero[d3d12.D3d12Range]()
@@ -293,6 +308,9 @@ export Device.CreateBuffer(mut self, spec: &BufferSpec): Error!u64 {
     }
     var sz := Cast[u64](spec.size)
     if spec.uniform_dynamic {
+        if sz > u64(2147483648) - 65536 {
+            fail DxFail(kind: ErrKind.LimitExceeded, code: 0, call: CallCreateResource, at: -1)
+        }
         sz += 65536
     }
     if spec.uniform || spec.uniform_dynamic {
@@ -304,14 +322,14 @@ export Device.CreateBuffer(mut self, spec: &BufferSpec): Error!u64 {
         sz = 4
     }
 
-    flags := if spec.storage {
+    flags := if spec.storage || spec.accel_scratch || spec.accel_store {
         d3d12.D3d12ResourceFlagAllowUnorderedAccess
     } else {
         d3d12.D3d12ResourceFlagNone
     }
     desc := BufferResourceDesc(sz, flags)
     is_map := spec.map_write || spec.map_read
-    var placed := !is_map && sz <= BufferHeapBlockBytes
+    var placed := !is_map && !spec.accel_store && sz <= BufferHeapBlockBytes
     var heap_idx: i32 = -1
     var heap_off: u64 = 0
     var heap_ptr := raw.Null[d3d12.ID3D12Heap]()
@@ -328,13 +346,7 @@ export Device.CreateBuffer(mut self, spec: &BufferSpec): Error!u64 {
     } else {
         d3d12.D3d12HeapTypeDefault
     }
-    init_state := if spec.map_write {
-        d3d12.D3d12ResourceStateGenericRead
-    } else if spec.map_read {
-        d3d12.D3d12ResourceStateCopyDest
-    } else {
-        d3d12.D3d12ResourceStateCommon
-    }
+    init_state := BufferInitState(spec)
 
     var args := CreateResArgs(
         dev: self.dev,
@@ -367,11 +379,35 @@ export Device.CreateBuffer(mut self, spec: &BufferSpec): Error!u64 {
     SetResourceName(args.out_res, spec.label)
 
     a := self.heap.Alloc()
+    held := (sz + 65535) & ~u64(65535)
+    rec := DxBuffer(
+        res: args.out_res,
+        gpu_va: args.gpu_va,
+        mapped: args.mapped,
+        alloc_size: sz,
+        user_size: Cast[u64](spec.size),
+        held,
+        heap_idx,
+        heap_off,
+        is_upload: spec.map_write,
+        is_readback: spec.map_read,
+    )
+    nh := AllocRec(a, rec) else e {
+        ReleaseResPtr(args.out_res, is_map)
+        if heap_idx >= 0 {
+            aligned_sz := (sz + 65535) & ~u64(65535)
+            anh := self.buf_heaps[int(heap_idx)].alloc_nh
+            unsafe "anh is live SpanAllocator" {
+                (*raw.FromAddr[SpanAllocator](Trunc[uint](anh))).Free(a, heap_off, aligned_sz)
+            }
+        }
+        fail e
+    }
     if spec.map_write {
         unsafe "mapped points to sz bytes of persistently mapped UPLOAD buffer" {
             raw.Fill(args.mapped, 0, Cast[int](sz))
         }
-    } else {
+    } else if !spec.accel_scratch && !spec.accel_store {
         self.pending_zeros.Push(a, PendingZero(
             res: args.out_res,
             size: sz,
@@ -383,6 +419,7 @@ export Device.CreateBuffer(mut self, spec: &BufferSpec): Error!u64 {
             samples: 1,
             ..zero
         )) else e {
+            _ = FreeRec[DxBuffer](a, nh)
             ReleaseResPtr(args.out_res, is_map)
             if heap_idx >= 0 {
                 aligned_sz := (sz + 65535) & ~u64(65535)
@@ -394,29 +431,45 @@ export Device.CreateBuffer(mut self, spec: &BufferSpec): Error!u64 {
             fail e
         }
     }
+    *self.BufferBytes(heap_idx >= 0, is_map) += held
+    self.live_native += 1
+    return nh
+}
 
-    rec := DxBuffer(
-        res: args.out_res,
-        gpu_va: args.gpu_va,
-        mapped: args.mapped,
-        alloc_size: sz,
-        user_size: Cast[u64](spec.size),
-        heap_idx,
-        heap_off,
-        is_upload: spec.map_write,
-        is_readback: spec.map_read,
-    )
-    return AllocRec(a, rec) else e {
-        ReleaseResPtr(args.out_res, is_map)
-        if heap_idx >= 0 {
-            aligned_sz := (sz + 65535) & ~u64(65535)
-            anh := self.buf_heaps[int(heap_idx)].alloc_nh
-            unsafe "anh is live SpanAllocator" {
-                (*raw.FromAddr[SpanAllocator](Trunc[uint](anh))).Free(a, heap_off, aligned_sz)
-            }
-        }
-        fail e
+// The count a buffer's bytes belong to.
+Device.BufferBytes(mut self, placed: bool, mapped: bool): mut u64 from self {
+    if placed {
+        return mut self.used.placed
     }
+    if mapped {
+        return mut self.used.shared
+    }
+    return mut self.used.local
+}
+
+/// The bytes of the driver's memory this device holds, by where they lie, and
+/// how many of them the program's own objects take.
+export Device.HeldMemory(&self): (local: u64, local_used: u64, shared: u64, shared_used: u64) {
+    var local := self.zero_buf_size + self.used.local
+    if !raw.IsNull(self.nw_indirect_buf) {
+        local += 65536
+    }
+    for i in 0..self.buf_heaps.Len() {
+        local += self.buf_heaps[i].size
+    }
+    var shared := self.used.shared
+    for i in 0..self.upload_chunks.Len() {
+        shared += self.upload_chunks[i].size
+    }
+    for i in 0..self.staging_bufs.Len() {
+        shared += self.staging_bufs[i].size
+    }
+    return (
+        local,
+        local_used: self.used.local + self.used.placed,
+        shared,
+        shared_used: self.used.shared,
+    )
 }
 
 /// Releases a D3D12 buffer and returns any placed heap span.
@@ -427,12 +480,16 @@ export Device.DestroyBuffer(mut self, nh: u64) {
     a := self.heap.Alloc()
     rec := FreeRec[DxBuffer](a, nh)
     ReleaseResPtr(rec.res, rec.is_upload || rec.is_readback)
+    *self.BufferBytes(rec.heap_idx >= 0, rec.is_upload || rec.is_readback) -= rec.held
     if rec.heap_idx >= 0 && int(rec.heap_idx) < self.buf_heaps.Len() {
         aligned_sz := (rec.alloc_size + 65535) & ~u64(65535)
         anh := self.buf_heaps[int(rec.heap_idx)].alloc_nh
         unsafe "anh is live SpanAllocator" {
             (*raw.FromAddr[SpanAllocator](Trunc[uint](anh))).Free(a, rec.heap_off, aligned_sz)
         }
+    }
+    if self.live_native > 0 {
+        self.live_native -= 1
     }
 }
 
@@ -494,12 +551,35 @@ export Device.CreateTexture(mut self, spec: &TextureSpec): Error!u64 {
     } else {
         u8(1)
     }
+    depth := if spec.depth > 1 { spec.depth } else { 1 }
+    rec := DxTexture(
+        res: args.out_res,
+        dxgi_res: spec.dxgi_res,
+        dxgi_rtv_dsv: spec.dxgi_rtv_dsv,
+        width: spec.width,
+        height: spec.height,
+        depth,
+        layers: spec.layers,
+        mips: spec.mips,
+        samples: spec.samples,
+        block_bytes: spec.block_bytes,
+        block_w: spec.block_w,
+        block_h: spec.block_h,
+        planes: spec.planes,
+        is_depth: spec.is_depth,
+        held: args.held,
+    )
+    nh := AllocRec(a, rec) else e {
+        ReleaseResPtr(args.out_res, false)
+        fail e
+    }
     self.pending_zeros.Push(a, PendingZero(
         kind: zkind,
         res: args.out_res,
         size: 0,
         mips: Cast[u8](spec.mips),
         layers: Cast[u16](spec.layers),
+        depth: Cast[u16](depth),
         planes: Cast[u8](spec.planes),
         width: spec.width,
         height: spec.height,
@@ -510,29 +590,13 @@ export Device.CreateTexture(mut self, spec: &TextureSpec): Error!u64 {
         block_h: spec.block_h,
         samples: Cast[u8](spec.samples),
     )) else e {
+        _ = FreeRec[DxTexture](a, nh)
         ReleaseResPtr(args.out_res, false)
         fail e
     }
-
-    rec := DxTexture(
-        res: args.out_res,
-        dxgi_res: spec.dxgi_res,
-        dxgi_rtv_dsv: spec.dxgi_rtv_dsv,
-        width: spec.width,
-        height: spec.height,
-        layers: spec.layers,
-        mips: spec.mips,
-        samples: spec.samples,
-        block_bytes: spec.block_bytes,
-        block_w: spec.block_w,
-        block_h: spec.block_h,
-        planes: spec.planes,
-        is_depth: spec.is_depth,
-    )
-    return AllocRec(a, rec) else e {
-        ReleaseResPtr(args.out_res, false)
-        fail e
-    }
+    self.used.local += args.held
+    self.live_native += 1
+    return nh
 }
 
 /// Releases a D3D12 texture handle.
@@ -543,6 +607,10 @@ export Device.DestroyTexture(mut self, nh: u64) {
     a := self.heap.Alloc()
     rec := FreeRec[DxTexture](a, nh)
     ReleaseResPtr(rec.res, false)
+    self.used.local -= rec.held
+    if self.live_native > 0 {
+        self.live_native -= 1
+    }
 }
 
 struct CreateRtDsViewArgs {
@@ -720,6 +788,7 @@ export Device.CreateView(mut self, spec: &ViewSpec): Error!u64 {
         mip_count: spec.mip_count,
         first_layer: spec.first_layer,
         layer_count: spec.layer_count,
+        depth: spec.depth,
         samples: spec.samples,
         is_depth: spec.is_depth,
         has_rtv,
@@ -733,7 +802,7 @@ export Device.CreateView(mut self, spec: &ViewSpec): Error!u64 {
         is_swapchain: false,
         swap_res: raw.Null[d3d12.ID3D12Resource](),
     )
-    return AllocRec(a, rec) else e {
+    nh := AllocRec(a, rec) else e {
         if has_rtv {
             self.rtv_heap.FreeRange(a, rtv_slot, 1)
         }
@@ -742,6 +811,8 @@ export Device.CreateView(mut self, spec: &ViewSpec): Error!u64 {
         }
         fail e
     }
+    self.live_native += 1
+    return nh
 }
 
 /// Releases a D3D12 texture view handle and frees its RTV/DSV descriptor slots.
@@ -756,6 +827,9 @@ export Device.DestroyView(mut self, nh: u64) {
     }
     if rec.has_dsv {
         self.dsv_heap.FreeRange(a, rec.dsv_rw_slot, 2)
+    }
+    if self.live_native > 0 {
+        self.live_native -= 1
     }
 }
 
@@ -811,7 +885,9 @@ export Device.CreateSampler(mut self, spec: &SamplerSpec): Error!u64 {
     }
     desc.min_lod = spec.lod_min
     desc.max_lod = spec.lod_max
-    return try AllocRec(self.heap.Alloc(), DxSampler(desc))
+    nh := try AllocRec(self.heap.Alloc(), DxSampler(desc))
+    self.live_native += 1
+    return nh
 }
 
 /// Frees a D3D12 sampler handle.
@@ -820,6 +896,9 @@ export Device.DestroySampler(mut self, nh: u64) {
         return
     }
     _ = FreeRec[DxSampler](self.heap.Alloc(), nh)
+    if self.live_native > 0 {
+        self.live_native -= 1
+    }
 }
 
 struct WriteBindGroupArgs {
@@ -828,70 +907,6 @@ struct WriteBindGroupArgs {
     entry_count: int
     cpu_start: u64
     inc_size: u64
-}
-
-WriteTexSrv(dev: *d3d12.ID3D12Device, vp: *DxView, cpu: d3d12.D3d12CpuDescriptorHandle) {
-    if Target.os != Os.Windows {
-        return
-    }
-    unsafe "vp is a live DxView and dev is a live ID3D12Device" {
-        var d := Zero[d3d12.D3d12ShaderResourceViewDesc]()
-        is_stencil := (*vp).aspect == 2 && (*vp).dxgi_stencil_srv != 0
-        d.format = Cast[dxgi.DxgiFormat](if is_stencil { (*vp).dxgi_stencil_srv } else { (*vp).dxgi_srv })
-        d.shader4component_mapping = Cast[u32](d3d12.D3d12DefaultShader4ComponentMapping)
-        pslice: windows.Uint = if (*vp).aspect == 2 { 1 } else { 0 }
-        dim := (*vp).dim
-        ms := (*vp).samples > 1
-        if dim == 0 {
-            if ms {
-                d.view_dimension = d3d12.D3d12SrvDimensionTexture2dms
-                d.anon0.SetTexture2DMS(d3d12.D3d12Tex2dmsSrv(unused_field_nothing_to_define: 0))
-            } else {
-                d.view_dimension = d3d12.D3d12SrvDimensionTexture2d
-                d.anon0.SetTexture2D(d3d12.D3d12Tex2dSrv(
-                    most_detailed_mip: Cast[windows.Uint]((*vp).first_mip),
-                    mip_levels: Cast[windows.Uint]((*vp).mip_count),
-                    plane_slice: pslice,
-                    resource_min_lod_clamp: 0.0,
-                ))
-            }
-        } else if dim == 1 {
-            if ms {
-                d.view_dimension = d3d12.D3d12SrvDimensionTexture2dmsarray
-                d.anon0.SetTexture2DMSArray(d3d12.D3d12Tex2dmsArraySrv(
-                    first_array_slice: Cast[windows.Uint]((*vp).first_layer),
-                    array_size: Cast[windows.Uint]((*vp).layer_count),
-                ))
-            } else {
-                d.view_dimension = d3d12.D3d12SrvDimensionTexture2darray
-                d.anon0.SetTexture2DArray(d3d12.D3d12Tex2dArraySrv(
-                    most_detailed_mip: Cast[windows.Uint]((*vp).first_mip),
-                    mip_levels: Cast[windows.Uint]((*vp).mip_count),
-                    first_array_slice: Cast[windows.Uint]((*vp).first_layer),
-                    array_size: Cast[windows.Uint]((*vp).layer_count),
-                    plane_slice: pslice,
-                    resource_min_lod_clamp: 0.0,
-                ))
-            }
-        } else if dim == 2 {
-            d.view_dimension = d3d12.D3d12SrvDimensionTexturecube
-            d.anon0.SetTextureCube(d3d12.D3d12TexcubeSrv(
-                most_detailed_mip: Cast[windows.Uint]((*vp).first_mip),
-                mip_levels: Cast[windows.Uint]((*vp).mip_count),
-                resource_min_lod_clamp: 0.0,
-            ))
-        } else {
-            d.view_dimension = d3d12.D3d12SrvDimensionTexturecubearray
-            d.anon0.SetTextureCubeArray(d3d12.D3d12TexcubeArraySrv(
-                most_detailed_mip: Cast[windows.Uint]((*vp).first_mip),
-                mip_levels: Cast[windows.Uint]((*vp).mip_count),
-                first2d_array_face: Cast[windows.Uint]((*vp).first_layer),
-                num_cubes: Cast[windows.Uint]((*vp).layer_count / 6),
-                resource_min_lod_clamp: 0.0,
-            ))
-        }
-        (*dev).CreateShaderResourceView((*vp).tex_res, raw.Of(&d), cpu)
-    }
 }
 
 WriteBindGroupSys(arg: *u8) {
@@ -972,6 +987,11 @@ WriteBindGroupSys(arg: *u8) {
             } else if e.kind == 3 {
                 vp := raw.FromAddr[DxView](Trunc[uint](e.res_nh))
                 WriteTexSrv((*p).dev, vp, cpu)
+            } else if e.kind == 6 {
+                vp := raw.FromAddr[DxView](Trunc[uint](e.res_nh))
+                WriteTexUav((*p).dev, vp, cpu)
+            } else if e.kind == 7 {
+                WriteTlasSrv((*p).dev, e.res_nh, cpu)
             }
         }
     }
@@ -1057,7 +1077,7 @@ export Device.CreateBindGroup(mut self, entries: []BindEntrySpec): Error!u64 {
         dyn_count: dyn_cnt,
         dyn_vas,
     )
-    return AllocRec(a, rec) else e {
+    nh := AllocRec(a, rec) else e {
         if has_views {
             self.cbv_srv_uav_heap.FreeRange(a, view_off, view_cnt)
         }
@@ -1066,6 +1086,8 @@ export Device.CreateBindGroup(mut self, entries: []BindEntrySpec): Error!u64 {
         }
         fail e
     }
+    self.live_native += 1
+    return nh
 }
 
 /// Frees a bind group's shader-visible descriptor allocations.
@@ -1080,5 +1102,8 @@ export Device.DestroyBindGroup(mut self, nh: u64) {
     }
     if rec.has_samplers {
         self.ReleaseSamplerRange(rec.sampler_cache_idx)
+    }
+    if self.live_native > 0 {
+        self.live_native -= 1
     }
 }

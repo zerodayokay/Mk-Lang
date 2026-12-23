@@ -47,7 +47,8 @@ var keyUsesTasks = types.ItemKey("std.rt", "UsesTasks")
 // taskKeys are the items whose reach makes the fact true: the scope intrinsics
 // codegen lowers to std.task.Enter and Cancel, the deadline intrinsics it
 // lowers to std.task.CancelAfter, Expired and Remaining, the runtime entries
-// themselves, WaitWord, rt.TakeSlot and task.PollBackend.
+// themselves, WaitWord, rt.TakeSlot, task.PollBackend, and the calls that make
+// a handle for the poller without an IoTable entry of their own.
 var taskKeys = []types.Key{
 	types.KeyFromString("std.core.Io:Scope"), types.KeyFromString("std.core.Io:ScopeOf"),
 	types.KeyFromString("std.core.Io:ScopeWith"), types.KeyFromString("std.core.Scope:Cancel"),
@@ -65,6 +66,9 @@ var taskKeys = []types.Key{
 	// Start maps only for a build with tasks, so asking which poller runs
 	// is a task construct.
 	types.ItemKey("std.task", "PollBackend"),
+	// A child with its pipes, a pseudo-terminal and the terminal: std.sys puts
+	// each on the poller as it makes it, and every read of one waits there.
+	types.ItemKey("std.rt", "SpawnOn"), types.ItemKey("std.rt", "PtyOpen"), types.ItemKey("std.rt", "TermOpen"),
 }
 
 // taskFields are the IoTable entries whose native function needs the
@@ -320,51 +324,184 @@ func (c *collector) lazyRoot(r Root) bool {
 		lazyKeys[c.env.Items().Get(r.Item).Key.String()]
 }
 
-// foldConstBools folds the switches on every bool local whose one
-// definition left is an immediate and which is never borrowed or written
-// through a projection: after a UsesTasks fold is pruned, the join of
-// `rt.UsesTasks() && x` is such a local. It reports a fold.
+// foldConstBools folds switches on constant bool immediates and on every
+// bool local whose single remaining definition evaluates to a constant bool
+// (immediate, copy/move, `!`, or boolean binary op over constant bools) and
+// foldConstBools folds compile-time constant bool locals (including join
+// locals from short-circuit `&&`/`||` such as `runtime_cond && false` and
+// simple `!`, `==`, `!=`, `&`, `|`, `^` expressions) and rewrites switches on
+// them to unconditional gotos iteratively to a fixed point.
 func foldConstBools(b *mir.Body) bool {
 	n := len(b.Locals)
-	defs := make([]int, n)
-	imm := make([]int, n) // 1 + the immediate of the local's last definition, 0 if not one
-	bad := make([]bool, n)
-	for bi := range b.Blocks {
-		blk := &b.Blocks[bi]
-		for si := range blk.Stmts {
-			st := &blk.Stmts[si]
-			if int(st.Place.Local) < n && st.Kind == mir.StAssign {
-				l := st.Place.Local
-				defs[l]++
-				if st.Place.Proj.Len != 0 {
-					bad[l] = true
-				}
-				imm[l] = 0
-				if rv := &st.Rvalue; rv.Kind == mir.RvUse && rv.A.Kind == mir.OpImm && rv.A.Type == types.Bool {
-					imm[l] = 1 + int(rv.A.Bits&1)
-				}
-			}
-			if rv := &st.Rvalue; int(rv.Place.Local) < n && (rv.Kind == mir.RvRef || rv.Kind == mir.RvSlice) {
-				bad[rv.Place.Local] = true
-			}
-		}
-		if t := &blk.Term; isCall(t) && int(t.Dest.Local) < n { // a tail call's Dest is _0
-			defs[t.Dest.Local]++
-			imm[t.Dest.Local] = 0
-		}
+	if len(b.Blocks) == 0 {
+		return false
 	}
-	folded := false
-	for l := 1; l < n; l++ {
-		// A parameter's incoming argument is a definition too (a var
-		// bool parameter assigned an immediate once is not that constant).
-		if isParam(b, mir.LocalID(l)) {
-			continue
+	reachable := func() []bool {
+		reach := make([]bool, len(b.Blocks))
+		queue := []mir.BlockID{mir.EntryBlock}
+		reach[mir.EntryBlock] = true
+		push := func(bid mir.BlockID) {
+			if bid != mir.NoBlock && int(bid) < len(b.Blocks) && !reach[bid] {
+				reach[bid] = true
+				queue = append(queue, bid)
+			}
 		}
-		if defs[l] == 1 && imm[l] != 0 && !bad[l] && b.Locals[l].Type == types.Bool {
-			if foldSwitchesOn(b, mir.LocalPlace(mir.LocalID(l)), uint64(imm[l]-1)) {
+		for len(queue) > 0 {
+			bid := queue[0]
+			queue = queue[1:]
+			t := &b.Blocks[bid].Term
+			switch t.Kind {
+			case mir.TermGoto:
+				push(t.Target)
+			case mir.TermSwitch:
+				for ci := t.Cases.Start; ci < t.Cases.End(); ci++ {
+					push(b.Cases[ci].Target)
+				}
+				push(t.Default)
+			case mir.TermCall:
+				push(t.Target)
+				if t.HasErr {
+					push(t.Err.Block)
+				}
+			case mir.TermTypeTest, mir.TermOnerrGuard:
+				push(t.Yes)
+				push(t.No)
+			}
+		}
+		return reach
+	}
+
+	foldedAny := false
+	for iter := 0; iter < 16; iter++ {
+		reach := reachable()
+		bad := make([]bool, n)
+		defRvs := make([][]*mir.Rvalue, n)
+		for bi := range b.Blocks {
+			if !reach[bi] {
+				continue
+			}
+			blk := &b.Blocks[bi]
+			for si := range blk.Stmts {
+				st := &blk.Stmts[si]
+				if int(st.Place.Local) < n && st.Kind == mir.StAssign {
+					l := st.Place.Local
+					if st.Place.Proj.Len != 0 {
+						bad[l] = true
+					} else {
+						defRvs[l] = append(defRvs[l], &st.Rvalue)
+					}
+				}
+				if rv := &st.Rvalue; int(rv.Place.Local) < n && (rv.Kind == mir.RvRef || rv.Kind == mir.RvSlice) {
+					bad[rv.Place.Local] = true
+				}
+			}
+			if t := &blk.Term; isCall(t) && int(t.Dest.Local) < n { // a tail call's Dest is _0
+				bad[t.Dest.Local] = true
+			}
+		}
+		imm := make([]int, n) // 1 + value (0 or 1), 0 if unknown
+		evalOp := func(o mir.Operand) (int, bool) {
+			if o.Kind == mir.OpImm && o.Type == types.Bool {
+				return int(o.Bits & 1), true
+			}
+			if (o.Kind == mir.OpCopy || o.Kind == mir.OpMove) && o.Place.Proj.Len == 0 && int(o.Place.Local) < n {
+				if v := imm[o.Place.Local]; v != 0 {
+					return v - 1, true
+				}
+			}
+			return 0, false
+		}
+		evalRv := func(rv *mir.Rvalue) (int, bool) {
+			switch rv.Kind {
+			case mir.RvUse:
+				return evalOp(rv.A)
+			case mir.RvUnary:
+				if rv.Un == mir.Not {
+					if v, ok := evalOp(rv.A); ok {
+						return 1 - v, true
+					}
+				}
+			case mir.RvBinary:
+				va, oka := evalOp(rv.A)
+				vb, okb := evalOp(rv.B)
+				if oka && okb {
+					switch rv.Bin {
+					case mir.Eq:
+						if va == vb {
+							return 1, true
+						}
+						return 0, true
+					case mir.Ne:
+						if va != vb {
+							return 1, true
+						}
+						return 0, true
+					case mir.BitAnd:
+						return va & vb, true
+					case mir.BitOr:
+						return va | vb, true
+					case mir.BitXor:
+						return va ^ vb, true
+					}
+				}
+			}
+			return 0, false
+		}
+		for changed := true; changed; {
+			changed = false
+			for l := 1; l < n; l++ {
+				if imm[l] != 0 || bad[l] || isParam(b, mir.LocalID(l)) || b.Locals[l].Type != types.Bool || len(defRvs[l]) == 0 {
+					continue
+				}
+				common := -1
+				allConst := true
+				for _, rv := range defRvs[l] {
+					v, ok := evalRv(rv)
+					if !ok {
+						allConst = false
+						break
+					}
+					if common == -1 {
+						common = v
+					} else if common != v {
+						allConst = false
+						break
+					}
+				}
+				if allConst && common >= 0 {
+					imm[l] = 1 + common
+					changed = true
+				}
+			}
+		}
+		folded := false
+		for bi := range b.Blocks {
+			if !reach[bi] {
+				continue
+			}
+			t := &b.Blocks[bi].Term
+			if t.Kind != mir.TermSwitch {
+				continue
+			}
+			v, ok := evalOp(t.On)
+			if !ok {
+				continue
+			}
+			to := t.Default
+			for ci := t.Cases.Start; ci < t.Cases.End(); ci++ {
+				if b.Cases[ci].Value == uint64(v) {
+					to = b.Cases[ci].Target
+				}
+			}
+			if to != mir.NoBlock {
+				*t = mir.Terminator{Kind: mir.TermGoto, Span: t.Span, Target: to}
 				folded = true
 			}
 		}
+		if !folded {
+			break
+		}
+		foldedAny = true
 	}
-	return folded
+	return foldedAny
 }

@@ -1,13 +1,16 @@
 // Why: Vulkan timeline semaphores must suspend Mk tasks on a Waker without
 // holding a carrier or pool thread, and support cancellation and device loss.
 //
-// What: VkWaiterShared lifecycle (StartWaiterThread, StopWaiterThread,
+// What: PollCompletedSerial, the one answer to whether work is done, and the
+// VkWaiterShared lifecycle (StartWaiterThread, StopWaiterThread,
 // WaitForSerial) using one OS thread per device and vkWaitSemaphores with
 // VK_SEMAPHORE_WAIT_ANY_BIT over {device timeline, control timeline}.
 //
-// How: the waiter thread loops with a 1s finite timeout, publishes the
-// hardware counter to completed, calls Waker.Wake when target is reached or
-// device loss occurs, and exits cleanly when stop is signalled on Close.
+// How: a removed device may report success and any counter, so
+// PollCompletedSerial takes a value that no submission signals for a lost
+// device. The waiter thread only wakes the task, which then polls. It loops
+// with a 1s finite timeout, wakes when target is reached or device loss
+// occurs, and exits cleanly when stop is signalled on Close.
 
 import c.vulkan
 import std.core
@@ -17,17 +20,6 @@ import std.sys
 
 const WaiterTimeoutNs: u64 = 1_000_000_000 // 1 second finite timeout
 const WaiterStackBytes: int = 262144       // 256 KiB stack
-
-PublishCompleted(completed: &raw.Atomic[u64], serial: u64): u64 {
-    var prev := completed.Load()
-    for prev < serial {
-        if completed.Cas(prev, serial) {
-            return serial
-        }
-        prev = completed.Load()
-    }
-    return prev
-}
 
 WaiterThreadMain(arg: *u8) {
     unsafe "arg is a live VkWaiterShared until StopWaiterThread joins this thread" {
@@ -49,7 +41,6 @@ WaiterThreadMain(arg: *u8) {
                 (*sh).waker.Wake()
                 break
             }
-            cur_val = PublishCompleted(&(*sh).completed, cur_val)
             if tgt > 0 && cur_val >= tgt {
                 (*sh).waker.Wake()
             }
@@ -61,7 +52,9 @@ WaiterThreadMain(arg: *u8) {
             wi.p_semaphores = raw.Data(&sems)
             wi.p_values = raw.Data(&vals)
             wr := wait_fn(dev, raw.Of(&wi), WaiterTimeoutNs)
-            if wr != vulkan.VkSuccess && wr != vulkan.VkTimeout {
+            // Nobody signalled the control timeline, so it ran ahead on its own.
+            jumped := wr == vulkan.VkSuccess && wi.semaphore_count == 1 && (*sh).control_seq.Load() == ctrl_seq
+            if jumped || (wr != vulkan.VkSuccess && wr != vulkan.VkTimeout) {
                 (*sh).lost.Store(1)
                 (*sh).waker.Wake()
                 break
@@ -222,7 +215,15 @@ StopWaiterThread(a: &Alloc, st: mut VkDeviceState) {
     }
 }
 
-PollCompletedSerial(st: mut VkDeviceState): u64 {
+// The last serial the GPU has finished, without waiting. Whatever asks
+// whether work is done asks here: a wait after each wake, and the reuse of
+// command pools, upload memory and semaphores. Fails with DeviceLost also
+// when the timeline is past the last serial queued, which only a device that
+// is gone reports, and from then on every time.
+PollCompletedSerial(st: mut VkDeviceState): Error!u64 {
+    if st.lost {
+        fail DeviceLost(reason: st.loss_reason)
+    }
     if st.waiter_ptr == 0 || st.timeline_sem == 0 {
         return 0
     }
@@ -234,25 +235,24 @@ PollCompletedSerial(st: mut VkDeviceState): u64 {
             HandleFrom[vulkan.VkSemaphoreT](st.timeline_sem),
             raw.OfMut(mut val),
         )
-        if r == vulkan.VkSuccess {
-            return PublishCompleted(&(*sh).completed, val)
+        jumped := r == vulkan.VkSuccess && val > st.queued_serial
+        if jumped {
+            st.loss_reason = LossRemoved
         }
-        if IsDeviceLostResult(r) {
+        if jumped || IsDeviceLostResult(r) || (*sh).lost.Load() != 0 {
             st.lost = true
             (*sh).lost.Store(1)
+            fail DeviceLost(reason: st.loss_reason)
         }
-        return (*sh).completed.Load()
+        if r != vulkan.VkSuccess {
+            fail MapVkError(r, CallWaitSemaphores)
+        }
+        return val
     }
 }
 
 WaitForSerial(st: mut VkDeviceState, io: Io, serial: u64): Error!void {
-    if serial == 0 {
-        return
-    }
-    if st.lost {
-        fail DeviceLost(reason: st.loss_reason)
-    }
-    if PollCompletedSerial(st) >= serial {
+    if (try PollCompletedSerial(st)) >= serial {
         return
     }
     if st.waiter_ptr == 0 {
@@ -260,22 +260,10 @@ WaitForSerial(st: mut VkDeviceState, io: Io, serial: u64): Error!void {
     }
     unsafe "waiter_ptr is a live VkWaiterShared" {
         sh := raw.FromAddr[VkWaiterShared](st.waiter_ptr)
-        if (*sh).lost.Load() != 0 {
-            st.lost = true
-            fail DeviceLost(reason: st.loss_reason)
-        }
+        defer (*sh).target.Store(0)
         (*sh).target.Store(serial)
         SignalControlSem(sh)
-        for {
-            if PollCompletedSerial(st) >= serial {
-                (*sh).target.Store(0)
-                return
-            }
-            if (*sh).lost.Load() != 0 || st.lost {
-                (*sh).target.Store(0)
-                st.lost = true
-                fail DeviceLost(reason: st.loss_reason)
-            }
+        for (try PollCompletedSerial(st)) < serial {
             (*sh).waker.Wait(io) else e {
                 (*sh).target.Store(0)
                 SignalControlSem(sh)

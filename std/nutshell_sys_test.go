@@ -38,7 +38,7 @@ func TestNutshellSysSurface(t *testing.T) {
 
 func TestNutshellSyscallOnly(t *testing.T) {
 	t.Parallel()
-	const decl = "Syscall(n: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): int"
+	const decl = "noalloc Syscall(n: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): int"
 	for _, dir := range []string{"sys/linux", "sys/nutshell"} {
 		if !slices.Contains(strings.Split(readText(t, dir+"/syscall.mk"), "\n"), decl) {
 			t.Errorf("std/%s/syscall.mk does not declare %s", dir, decl)

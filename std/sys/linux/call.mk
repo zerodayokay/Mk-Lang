@@ -3,7 +3,8 @@
 // side of those calls, without libc.
 //
 // What: lseek, flock, mmap and munmap (MapFile, UnmapFile), statx with
-// AT_SYMLINK_NOFOLLOW, utimensat, fchmodat, symlinkat, readlinkat, getcwd,
+// AT_SYMLINK_NOFOLLOW, utimensat, fchmodat, symlinkat, RenameNew
+// (renameat2, linkat), readlinkat, getcwd,
 // CopyFile (copy_file_range), setsockopt, getpeername, the terminal ioctls,
 // TimeZone and OnNinep.
 //
@@ -21,6 +22,8 @@ const AtSymlinkNoFollowCall: uint = 0x100
 const AtNoAutomountCall: uint = 0x800
 // TYPE | MODE | MTIME | SIZE.
 const StatxModeMask: uint = 0x1 | 0x2 | 0x40 | 0x200
+const RenameNoReplace: uint = 1
+const RenameExchange: uint = 2
 const LockSh: uint = 1
 const LockEx: uint = 2
 const LockNb: uint = 4
@@ -274,6 +277,69 @@ export Symlink(target: []u8, link: []u8): OsResult {
         return ResultCall(Syscall(Nrs().symlinkat, raw.Addr(raw.Data(&t)), AtFdcwd, raw.Addr(raw.Data(&l)), 0, 0,
             0))
     }
+}
+
+/// RenameNew renames src to dst unless an entry is at dst, which is Exists:
+/// renameat2 with RENAME_NOREPLACE. A file system that does not know the flag
+/// (EINVAL) gets linkat, which refuses in the same way, and then src is
+/// unlinked, so for a moment, or after a crash, both names exist. One without
+/// hard links, and a directory there, is Unsupported.
+/// O(1) system calls; allocates nothing (both paths are copied into stack
+/// buffers).
+export RenameNew(src: []u8, dst: []u8): OsResult {
+    var s: [4096]u8 = [0; 4096]
+    var d: [4096]u8 = [0; 4096]
+    if !CBytes(src, mut s) || !CBytes(dst, mut d) {
+        return FailWith(core.SysErr.InvalidPath)
+    }
+    unsafe "system calls; s and d are NUL-terminated" {
+        from := raw.Addr(raw.Data(&s))
+        to := raw.Addr(raw.Data(&d))
+        r := Syscall(Nrs().renameat2, AtFdcwd, from, AtFdcwd, to, RenameNoReplace, 0)
+        if r != -22 {
+            return ResultCall(r)
+        }
+        l := Syscall(Nrs().linkat, AtFdcwd, from, AtFdcwd, to, 0, 0)
+        if l == -1 {
+            return FailWith(core.SysErr.Unsupported)
+        }
+        if l == 0 {
+            // dst is there now, whatever becomes of the other name.
+            _ = Syscall(Nrs().unlinkat, AtFdcwd, from, 0, 0, 0, 0)
+        }
+        return ResultCall(l)
+    }
+}
+
+/// Exchange lets the entries at a and b change places in one step: renameat2
+/// with RENAME_EXCHANGE. Unsupported on a file system that does not know the
+/// flag (EINVAL), NotFound when nothing is at one of them.
+/// O(1): one system call; allocates nothing (both paths are copied into stack
+/// buffers).
+export Exchange(a: []u8, b: []u8): OsResult {
+    var s: [4096]u8 = [0; 4096]
+    var d: [4096]u8 = [0; 4096]
+    if !CBytes(a, mut s) || !CBytes(b, mut d) {
+        return FailWith(core.SysErr.InvalidPath)
+    }
+    unsafe "system call; s and d are NUL-terminated" {
+        r := Syscall(
+            Nrs().renameat2,
+            AtFdcwd,
+            raw.Addr(raw.Data(&s)),
+            AtFdcwd,
+            raw.Addr(raw.Data(&d)),
+            RenameExchange,
+            0,
+        )
+        return if r == -22 { FailWith(core.SysErr.Unsupported) } else { ResultCall(r) }
+    }
+}
+
+/// Supersede has std/sys/windows's contract. Here nobody can hold a file, and
+/// Exchange is the step to use, so it answers Unsupported. O(1).
+export Supersede(held: uint, fresh: uint, aside: []u8, path: []u8): OsResult {
+    return FailWith(core.SysErr.Unsupported)
 }
 
 /// ReadLink writes the target of the symbolic link p into out: value is

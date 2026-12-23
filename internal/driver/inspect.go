@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"mk/internal/childproc"
 	"mk/internal/codegen"
 	"mk/internal/mir"
 	"mk/internal/mono"
@@ -166,7 +167,7 @@ func (x *inspection) collect(w *world, bin string, in *mono.Instances, u *codege
 	tool := filepath.Join(filepath.Dir(clang), "llvm-objdump"+filepath.Ext(clang))
 	for pack, ids := range packs {
 		remarks, remarkErr := readOptimizations(objects[pack]+".remarks", names)
-		data, err := exec.Command(tool, "-d", objects[pack]).Output()
+		data, err := childproc.Output(exec.Command(tool, "-d", objects[pack]))
 		bodies := decodeBodies(data)
 		for _, i := range ids {
 			row := &x.report.Instances[i]

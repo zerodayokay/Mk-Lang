@@ -35,10 +35,34 @@ test "stream packing, chunk overflow, and recycling" (sys: &System) {
     Assert(UnpackOp(w0) == OpBarrierRef && UnpackArg(w0) == 7 && UnpackFlags(w0) == 1)
     Assert(Cast[u32](w1) == 3)
 
-    st.RecycleToPool(a, mut pool, 1, false)
-    Assert(pool.inflight.Len() == 2)
-    pool.Recycle(a, 1)
-    Assert(pool.free_ids.Len() == 2 && pool.inflight.Len() == 0)
+    st.RecycleToPool(a, mut pool)
+    Assert(pool.free_ids.Len() == 2 && st.chunk_ids.Len() == 0)
+}
+
+test "stream ends a chunk whose tail a longer record left unused" (sys: &System) {
+    a := sys.heap.Alloc()
+    var pool := ChunkPool.New(a)
+    var st := CommandStream.New(a)
+    defer {
+        st.FreeAll(a)
+        pool.FreeAll(a)
+    }
+
+    // Fill a chunk to its last word, then hand it back for reuse.
+    for _ in 0..StreamChunkWords {
+        try st.Write1(a, mut pool, PackHdr(OpPopDebugGroup, 1, 0, 0))
+    }
+    Assert(st.chunk_ids.Len() == 1)
+    st.RecycleToPool(a, mut pool)
+
+    // One word stays free, too few for the next record: it must read as the
+    // end of the chunk, not as the command an earlier stream left there.
+    for _ in 0..(StreamChunkWords - 1) {
+        try st.Write1(a, mut pool, PackHdr(OpNop, 1, 0, 0))
+    }
+    _ = try st.Write2(a, mut pool, PackHdr(OpBarrierRef, 2, 0, 0), 0)
+    Assert(st.chunk_ids.Len() == 2 && st.ChunkEndWord(0) == StreamChunkWords)
+    Assert(UnpackWords(pool.chunks[st.chunk_ids[0]].Ref().words[StreamChunkWords - 1]) == 0)
 }
 
 test "stream enforces MaxStreamCommands bound" (sys: &System) {

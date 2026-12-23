@@ -21,24 +21,57 @@ PHandles(): int {
     // handle for good, and the runtime starts them on demand: a carrier
     // when a ready finds none spinning or idle, a pool thread when queued
     // jobs outnumber the waiting ones. When one starts inside a measured
-    // window is timing, not a leak (the pool's spins can move a second
-    // carrier's start into the window under the stress run's jitter), so the count leaves them out. A thread is
-    // counted before it exists (StartCarrier, Enqueue), so a start in flight
-    // reads one low: the count is taken until two samples 2 ms apart agree
-    // (at most 20 tries). Linux threads hold no descriptor.
-    var last := PHandlesNow()
-    for _ in 0..20 {
+    // window is timing, not a leak, so the count leaves them out. A thread is
+    // counted before it exists (StartCarrier, Enqueue), and on a busy machine
+    // it can take long until it does, so there is no count while one is being
+    // started, and two samples 2 ms apart have to agree. After 5000 tries the
+    // last sample stands. Linux threads hold no descriptor.
+    var last := -1
+    for _ in 0..5000 {
+        n := if PStarting() { -1 } else { PHandlesNow() }
+        if n >= 0 && n == last {
+            return n
+        }
+        last = n
         t0 := BenchNow()
         for BenchNow() - t0 < 2_000_000 {
             sys.ThreadYield()
         }
-        n := PHandlesNow()
-        if n == last {
-            return n
-        }
-        last = n
     }
     return last
+}
+
+// PStarting reports whether a carrier or a pool thread is counted whose thread
+// is not known to exist yet.
+PStarting(): bool {
+    if !PWin() {
+        return false
+    }
+    st := TS()
+    unsafe "the TaskState page, its slots under plock; carriers below want are committed" {
+        rt.Lock(&(*st).plock)
+        var starting := false
+        for i in 0..PoolSlots {
+            taken := ((*st).pslots[int(i) / 64] >> (Trunc[u64](i) % 64)) & 1
+            if taken != 0 && (*st).pthr[int(i)] == 0 {
+                starting = true
+            }
+        }
+        rt.Unlock(&(*st).plock)
+        // Edge: none; a carrier's own thread records its stack first of all
+        // (CarrierStack), and a count past want is a start that is given back.
+        n := (*st).ncarriers.Load()
+        if n > (*st).want.Load() {
+            return true
+        }
+        for i in 1..int(n) {
+            lo := raw.PtrCast[uint, raw.Atomic[u64]](raw.Of(&(*CarrierAt(i)).sys_lo))
+            if (*lo).Load() == 0 {
+                starting = true
+            }
+        }
+        return starting
+    }
 }
 
 // PHandlesNow is one sample of PHandles' count.
@@ -50,8 +83,7 @@ PHandlesNow(): int {
             rt.Lock(&(*st).plock)
             threads := int((*st).pthreads)
             rt.Unlock(&(*st).plock)
-            // Edge: none; a test count (a carrier is counted before its
-            // thread starts, so a start in flight reads one low).
+            // Edge: none; a test count, taken while no start is in flight.
             n -= threads + int((*st).ncarriers.Load())
         }
     }

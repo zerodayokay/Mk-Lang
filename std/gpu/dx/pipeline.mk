@@ -32,7 +32,9 @@ export Device.CreateShader(mut self, dxil: []u8): Error!u64 {
         }
         fail e
     }
-    return WriteRecSlot(slot, DxShader(dxil: list))
+    nh := WriteRecSlot(slot, DxShader(dxil: list))
+    self.live_native += 1
+    return nh
 }
 
 /// Frees a D3D12 shader handle and its DXIL bytecode copy.
@@ -44,6 +46,9 @@ export Device.DestroyShader(mut self, nh: u64) {
     rec := FreeRec[DxShader](a, nh)
     DxShader(dxil) := rec
     dxil.Free(a)
+    if self.live_native > 0 {
+        self.live_native -= 1
+    }
 }
 
 MapBlendFactor(f: u8, alpha: bool): d3d12.D3d12Blend {
@@ -355,12 +360,15 @@ export Device.CreateRenderPipeline(mut self, io: Io, spec: &RenderPipeSpec): Err
         pso: args.out_pso,
         root_sig: rs_ptr,
         is_compute: false,
+        uses_num_workgroups: false,
         topology: MapPrimitiveTopology(spec.topology),
     )
-    return AllocRec(self.heap.Alloc(), rec) else e {
+    nh := AllocRec(self.heap.Alloc(), rec) else e {
         ReleasePsoPtr(args.out_pso)
         fail e
     }
+    self.live_native += 1
+    return nh
 }
 
 /// Compiles a D3D12 compute PSO on runtime.Blocking and returns its handle.
@@ -370,6 +378,19 @@ export Device.CreateComputePipeline(
     root_sig_nh: u64,
     cs_nh: u64,
     label: str,
+): Error!u64 {
+    return try self.CreateComputePipelineWithNumWorkgroups(io, root_sig_nh, cs_nh, label, false)
+}
+
+/// Compiles a D3D12 compute PSO on runtime.Blocking, binding the companion
+/// NumWorkgroups root signature when uses_num_workgroups is true.
+export Device.CreateComputePipelineWithNumWorkgroups(
+    mut self,
+    io: Io,
+    root_sig_nh: u64,
+    cs_nh: u64,
+    label: str,
+    uses_num_workgroups: bool,
 ): Error!u64 {
     if Target.os != Os.Windows {
         fail Unsupported
@@ -381,14 +402,23 @@ export Device.CreateComputePipeline(
     var rs_ptr := raw.Null[DxRootSig]()
     var cs_ptr := raw.Null[DxShader]()
     var desc := Zero[d3d12.D3d12ComputePipelineStateDesc]()
+    var sig_missing := false
     unsafe "root_sig_nh and cs_nh are live DxRootSig and DxShader records" {
         rs_ptr = raw.FromAddr[DxRootSig](Trunc[uint](root_sig_nh))
         cs_ptr = raw.FromAddr[DxShader](Trunc[uint](cs_nh))
-        desc.p_root_signature = (*rs_ptr).sig
-        desc.cs = d3d12.D3d12ShaderBytecode(
-            p_shader_bytecode: raw.PtrCast[u8, void](raw.Data((*cs_ptr).dxil.Items())),
-            bytecode_length: Cast[u64]((*cs_ptr).dxil.Len()),
-        )
+        sig := if uses_num_workgroups { (*rs_ptr).nw_sig } else { (*rs_ptr).sig }
+        if raw.IsNull(sig) {
+            sig_missing = true
+        } else {
+            desc.p_root_signature = sig
+            desc.cs = d3d12.D3d12ShaderBytecode(
+                p_shader_bytecode: raw.PtrCast[u8, void](raw.Data((*cs_ptr).dxil.Items())),
+                bytecode_length: Cast[u64]((*cs_ptr).dxil.Len()),
+            )
+        }
+    }
+    if sig_missing {
+        fail DxFail(kind: ErrKind.Driver, code: 0, call: CallCreatePipeline, at: -1)
     }
 
     var args := CreateComputePsoArgs(
@@ -407,12 +437,15 @@ export Device.CreateComputePipeline(
         pso: args.out_pso,
         root_sig: rs_ptr,
         is_compute: true,
+        uses_num_workgroups,
         topology: d3d12.D3dPrimitiveTopologyUndefined,
     )
-    return AllocRec(self.heap.Alloc(), rec) else e {
+    nh := AllocRec(self.heap.Alloc(), rec) else e {
         ReleasePsoPtr(args.out_pso)
         fail e
     }
+    self.live_native += 1
+    return nh
 }
 
 /// Releases a D3D12 graphics or compute PSO handle.
@@ -423,4 +456,7 @@ export Device.DestroyPipeline(mut self, nh: u64) {
     a := self.heap.Alloc()
     rec := FreeRec[DxPipeline](a, nh)
     ReleasePsoPtr(rec.pso)
+    if self.live_native > 0 {
+        self.live_native -= 1
+    }
 }

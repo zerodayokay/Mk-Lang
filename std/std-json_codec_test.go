@@ -3,8 +3,9 @@
 // pinning.
 // What: codec tests over structs, an enum with payloads, optionals, lists,
 // slices and nested codec types; the emitted code against a golden file;
-// round trips through FromDom; every Mismatch path; std.json at compile
-// time. std-json_decode_test.go runs the same corpus through ParseJson.
+// round trips through FromDom; every Mismatch path; the text and bits of a
+// float zero in every position; std.json at compile time.
+// std-json_decode_test.go runs the same corpus through ParseJson.
 // How: every test runs the shipping generators through std.json, whose
 // quotes name json.X (a generator's quote names its own module's items).
 // The test programs import std.json as js, so the emitted json.X names
@@ -13,8 +14,10 @@
 package std
 
 import (
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -183,6 +186,136 @@ func TestSTDJSON_CodecRoundTrip(t *testing.T) {
 			for k, c := range jsonCodecCases {
 				if got[k] != c.want {
 					t.Errorf("case %d %q:\n got %s\nwant %s", k, c.in, got[k], c.want)
+				}
+			}
+		})
+	}
+}
+
+// jsonFloatDoc declares, for one float type (FLOAT is its name, Kind the
+// names' suffix), a document with a float in every position FormatJson
+// writes one, and Echo, which reads text as a document and prints what
+// FormatJson writes, then the bits of every float that ParseJson and FromDom
+// read back from that output.
+const jsonFloatDoc = `
+enum TagKind {
+    Unset
+    Set(plain: FLOAT, maybe: ?FLOAT)
+}
+
+struct DocKind {
+    export direct: FLOAT
+    export maybe: ?FLOAT
+    export slice: []FLOAT
+    export nested: [][]FLOAT
+    export list: List[FLOAT]
+    export tag: TagKind
+    /// json: optional
+    export left_out: ?FLOAT
+}
+
+gen js.Codec(TagKind)
+gen js.Codec(DocKind)
+gen js.DomCodec(TagKind)
+gen js.DomCodec(DocKind)
+
+PrintBitsKind(out: mut Writer, d: &DocKind): WriteError!void {
+    try Print(out, " {a:x} {b:x} {c:x} {d:x} {e:x} {f:x}", (
+        a: d.direct.Bits(),
+        b: d.maybe.Must().Bits(),
+        c: d.slice[0].Bits(),
+        d: d.nested[0][0].Bits(),
+        e: d.list.Items()[0].Bits(),
+        f: d.left_out.Must().Bits(),
+    ))
+    match &d.tag {
+        .Unset {}
+        .Set(plain, maybe) {
+            try Print(out, " {p:x} {m:x}", (p: plain.Bits(), m: maybe.Must().Bits()))
+        }
+    }
+}
+
+EchoKind(a: &Arena, out: mut Writer, text: str): js.Error|WriteError!void {
+    doc := try DocKind.ParseJson(a, text)
+    var t := Text.New(a)
+    var w := t.Writer()
+    try doc.FormatJson(mut w)
+    written := t.Done()
+    try out.Str(written)
+    streamed := try DocKind.ParseJson(a, written)
+    try PrintBitsKind(out, &streamed)
+    tree := try js.ParseDom(a, written)
+    walked := try DocKind.FromDom(a, &tree)
+    try PrintBitsKind(out, &walked)
+    try out.Str("\n")
+}
+`
+
+// jsonFloatPositions is a DocKind text with the number v in every position.
+func jsonFloatPositions(v string) string {
+	return strings.ReplaceAll(`{"direct":V,"maybe":V,"slice":[V],"nested":[[V]],"list":[V],"tag":{"Set":{"plain":V,"maybe":V}},"left_out":V}`, "V", v)
+}
+
+// TestSTDJSON_CodecFloatZeroSign: FormatJson writes a negative zero as -0.0
+// in every position of an f32 and an f64, so that a reader which takes a
+// number with no fraction for an integer keeps the sign. A positive zero, the
+// least magnitudes and the other whole numbers keep their shortest text, and
+// all of them read back to the same bits both ways.
+func TestSTDJSON_CodecFloatZeroSign(t *testing.T) {
+	cases := []struct {
+		bits     int
+		in, want string
+	}{
+		{32, "-0", "-0.0"}, {32, "-0.0", "-0.0"}, {32, "-1e-60", "-0.0"},
+		{32, "0", "0"}, {32, "0.0", "0"}, {32, "1e-60", "0"},
+		{32, "-1e-45", "-1e-45"}, {32, "1e-45", "1e-45"},
+		{32, "-1", "-1"}, {32, "-0.5", "-0.5"}, {32, "10", "10"},
+		{64, "-0", "-0.0"}, {64, "-0.0", "-0.0"}, {64, "-1e-400", "-0.0"},
+		{64, "0", "0"}, {64, "0.0", "0"}, {64, "1e-400", "0"},
+		{64, "-5e-324", "-5e-324"}, {64, "5e-324", "5e-324"},
+		{64, "-1", "-1"}, {64, "-0.5", "-0.5"}, {64, "10", "10"},
+	}
+	src := "import js = std.json\n"
+	for _, bits := range []string{"32", "64"} {
+		src += strings.NewReplacer("FLOAT", "f"+bits, "Kind", "F"+bits).Replace(jsonFloatDoc)
+	}
+	// PrintBits prints one float per position, and Echo calls it for
+	// ParseJson and for FromDom.
+	printed := 2 * strings.Count(jsonFloatPositions("V"), "V")
+	var calls strings.Builder
+	var want []string
+	for _, c := range cases {
+		// Go's parse of the written text gives the bits to expect.
+		f, err := strconv.ParseFloat(c.want, c.bits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pattern := math.Float64bits(f)
+		if c.bits == 32 {
+			pattern = uint64(math.Float32bits(float32(f)))
+		}
+		want = append(want, jsonFloatPositions(c.want)+strings.Repeat(" "+strconv.FormatUint(pattern, 16), printed))
+		calls.WriteString("    try EchoF" + strconv.Itoa(c.bits) + "(sys.arena, mut out, " + strconv.Quote(jsonFloatPositions(c.in)) + ")\n")
+	}
+	src += "\nexport Main(sys: &System): js.Error|WriteError!void {\n    var out := sys.Stdout()\n" + calls.String() + "}\n"
+	for _, mode := range []string{"dev", "release"} {
+		t.Run(mode, func(t *testing.T) {
+			var flags []string
+			if mode == "release" {
+				flags = []string{"--release"}
+			}
+			r := runNative(t, jsonBuild(t, map[string]string{"main.mk": src}, nil, flags...), "")
+			if r.code != 0 {
+				t.Fatalf("exit %d\n%s\n%s", r.code, r.stdout, r.stderr)
+			}
+			got := jsonLines(r.stdout)
+			if len(got) != len(cases) {
+				t.Fatalf("%d lines for %d cases:\n%s", len(got), len(cases), r.stdout)
+			}
+			for k, c := range cases {
+				if got[k] != want[k] {
+					t.Errorf("f%d %s:\n got %s\nwant %s", c.bits, c.in, got[k], want[k])
 				}
 			}
 		})

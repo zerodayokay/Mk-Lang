@@ -73,7 +73,8 @@ export error UsageError(reason: Reason, field: int, option: int, arg: int)
 ///
 /// Generation compares fields and rules at compile time. Runtime uses
 /// one pass over arguments, plus choice checks and one scan of bindings
-/// per absent environment option. Usage and Completions write constants.
+/// per absent environment option: O((arguments + bindings) * options).
+/// Usage and Completions write constants.
 export Options(g: mut Gen, t: Type, rules: []Option) {
     if t.Kind() != TypeKind.Struct {
         g.FailOn(t, "cli.Options needs a struct")

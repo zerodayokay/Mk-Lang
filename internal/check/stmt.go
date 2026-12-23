@@ -41,6 +41,7 @@ func (u *unit) run() {
 			u.nakedBody(n.Body) // E1105
 		}
 		u.fnBody(n.Body)
+		u.gpuCheckBody(n.Body)
 		u.judgeConstFnUses()
 	case *ast.ExternDecl:
 		if n.Naked {
@@ -418,6 +419,21 @@ func (u *unit) assign(s *ast.AssignStmt) {
 	}
 	t := u.operand(s.Target, types.NoType)
 	u.cFnStore = 0
+	if ix, ok := unparenExpr(s.Target).(*ast.IndexExpr); ok && len(ix.Args) == 1 && t != types.Poison {
+		if info, ok := u.gpuIndexTarget(u.b.TypeOf(ix.X.ID())); ok {
+			u.gpuIndexAssignFinish(s, ix, info, t)
+			return
+		}
+	}
+	if info, ok := u.gpuIndexBase(s.Target); ok && t != types.Poison {
+		if !info.writable {
+			u.err(diag.E1301, s.Target.Span(), "cannot write through read-only `gpu.Storage`; use `gpu.StorageMut` in a compute shader")
+		} else {
+			u.err(diag.E1301, s.Target.Span(), "cannot assign directly to a field or sub-element of `gpu."+info.kind+"[i]`; load into a local `var tmp := buf[i]`, modify `tmp`, and write back `buf[i] = tmp`")
+		}
+		u.expr(s.Value, t)
+		return
+	}
 	if _, extern := u.externVarPlace(s.Target); t != types.Poison && !extern {
 		if u.isPlace(s.Target) {
 			u.constMutation(s.Target, "assigned")
@@ -439,6 +455,9 @@ func (u *unit) assign(s *ast.AssignStmt) {
 	}
 	if v, ok := u.vecOf(t); ok {
 		u.vecAssign(s, v) // a vector compound assignment follows its operator
+		return
+	}
+	if u.gpuAssign(s, t) {
 		return
 	}
 	// A compound operator obeys its operator's rule: `+= -= *= /= %=` on

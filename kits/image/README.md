@@ -112,8 +112,8 @@ Use `Arena.NewIn` with `std.mem.Limit` as above to bound the total live allocati
 | `DecodeWebp` | `DecodeWebp(a: &Arena, data: []u8, limits: Limits): std.image.Error!std.image.Image from a` | Decodes `VP8`, `VP8L`, or `VP8X`+`ALPH` WebP |
 | `FrameReader` | `New(a, data, limits)`, `Next()`, `Current()`, `Size()`, `LoopCount()` | Borrows one composited GIF or WebP display at a time |
 | `Frame` | Alias of `GifFrame`, with `image`, `delay_ms` and `Clone(a)` | Copy a display to keep it |
-| `Limits` | `max_width: int`, `max_height: int`, `max_bytes: int`, `max_frames: int` | Dimension, total output byte, and animation frame caps |
-| `DefaultLimits` | `16384 × 16384`, `256 MiB`, `4096` frames (`DefaultMaxFrames`) | Default format limits |
+| `Limits` | `max_width: int`, `max_height: int`, `max_bytes: int`, `max_frames: int`, `max_block_visits: int` | Dimension, total output byte, animation frame and JPEG work caps |
+| `DefaultLimits` | `16384 × 16384`, `256 MiB`, `4096` frames (`DefaultMaxFrames`), 33,554,432 block visits (`DefaultMaxBlockVisits`) | Default format limits |
 | `LimitsFromStd` / `PngLimitsOf` | Converts between `std.image.DecodeLimits` and kit `Limits` | Shares one policy across PNG and kit decoders |
 | `GifAnimation` / `GifFrame` | `width`, `height`, `loop_count`, `frames: []GifFrame` (`image`, `delay_ms`) | Decoded GIF animation container |
 | `CheckImageDims` | `CheckImageDims(w, h, bpp, limits): std.image.Error!int` | Checked 64-bit overflow and limit validation |
@@ -122,6 +122,7 @@ Use `Arena.NewIn` with `std.mem.Limit` as above to bound the total live allocati
 
 - `Limits.max_bytes` (when positive) is validated with checked 64-bit arithmetic **before** allocating pixel buffers; exceeding any bound fails with `std.image.TooLarge`.
 - `DecodeGifAnimation` counts the cumulative size of all decoded RGBA8 frames against `Limits.max_bytes` (and caps frame count by `Limits.max_frames`, defaulting to `DefaultMaxFrames` when `<= 0`); `DecodeGif` stops immediately after the first frame.
+- `Limits.max_block_visits` bounds the work of a JPEG. Every scan goes through all 8×8 blocks of its channels, even when it says in a few bytes that they stay as they are, so a short file with many scans costs as much as a long one. `DecodeJpeg` adds up the blocks and fails with `std.image.TooLarge` before the scan that would pass the limit. Zero or less selects `DefaultMaxBlockVisits`. A scan whose data end before its last block fails with `Invalid(Why.Truncated)`, at a marker as at the end of the file.
 - `VP8L` prefix-code groups beyond the first count against `Limits.max_bytes`, and code lengths must form a complete prefix code.
 - The frame tests check complete displays, timing, clipped rectangles, temporary storage and allocator refusals. The reference fixtures use [GIF89a](https://www.w3.org/Graphics/GIF/spec-gif89a.txt), the [WebP container format](https://developers.google.com/speed/webp/docs/riff_container), [VP8](https://www.rfc-editor.org/rfc/rfc6386.html) and [WebP lossless coding](https://www.rfc-editor.org/rfc/rfc9649.html).
 
@@ -130,5 +131,6 @@ Run the frame checks from `kits/image`
 ```sh
 mk test --strict --run "Frames "
 mk test --strict --run "VP8 "
+mk test --strict --run JPEG
 mk test --strict --run fuzz_frames
 ```

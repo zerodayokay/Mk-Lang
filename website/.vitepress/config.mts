@@ -45,7 +45,7 @@ export default defineConfig({
   lang: 'en-US',
   title: 'Mk',
   titleTemplate: ':title · Mk',
-  description: 'Mk is a small compiled language for memory-safe systems programming without a garbage collector.',
+  description: 'Mk is a small compiled language for memory-safe CPU and GPU systems programming without a garbage collector.',
   base,
   srcDir: 'src',
   cleanUrls: true,

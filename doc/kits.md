@@ -24,7 +24,8 @@ mk kits --json
 archive       kit             Streaming tar and ZIP creation, listing and extraction with explicit resource limits.
 config        kit             Typed settings from explicit defaults, TOML files, environment variables and command line arguments.
 ecmaregex     kit             Pure-Mk ECMA-262 backtracking bytecode regular expression engine over std.text.wtf8 (Wtf8) and []u16 code units.
-geometry      kit             Double-precision rays, cameras and intersections with single-precision transforms and GPU packing.
+font          kit             Text for programs that draw their own surface: TrueType fonts, lines of text, and glyphs as coverage in an atlas.
+geometry      kit             Double-precision rays, cameras, intersections and transforms with single-precision matrices and GPU packing.
 httpkit       kit             HTTP content negotiation, conditional requests, cookies, resumable transfers and streaming multipart forms.
 image         kit             Memory-safe, zero-unsafe, bounded image decoders for Mk built on std.image.
 intl          kit             Pure-Mk, zero-C, zero-unsafe internationalization kit (ICU4X zero-copy architecture) backed by deterministic offline-compiled Unicode CLDR 47.0.0 + UCA 16.0.0 binary data (MKCLDR01).
@@ -34,6 +35,7 @@ redis         kit             Pure-Mk, zero-unsafe Redis client kit supporting b
 sandbox       kit             Cross-target OS sandboxing kit for Mk (x86_64-windows, x86_64-linux, aarch64-linux, x86_64-macos, aarch64-macos).
 sql           kit             Typed row decoding, ordered migration verification and database fixtures.
 sqlite        kit             Embedded multi-thread WAL SQLite kit for Mk (SQLITE_THREADSAFE=2, runtime.Blocking disk execution, and 100% Io-routed VFS with deterministic std.sim ACID crash recovery).
+sqlitenative  kit             SQLite's own Windows and Linux file layer for the sqlite kit.
 telemetry     kit             Bounded service metrics, fixed-bucket histograms, sampled trace references and Prometheus and JSON snapshots.
 ```
 
@@ -162,6 +164,7 @@ See [Kit candidates](design/kit-candidates.md) for the application trials behind
 | [`archive`](../kits/archive/README.md) | Streaming tar and ZIP files, portable names and bounded extraction | Pure Mk | Hosted targets | `mk install --kit archive` |
 | [`config`](../kits/config/README.md) | Typed configuration, explicit source precedence, validation and bounded TOML input | Pure Mk | Hosted targets | `mk install --kit config` |
 | [`ecmaregex`](../kits/ecmaregex/README.md) | Full ECMA-262 RegExp engine (`d`/`g`/`i`/`m`/`s`/`u`/`v`/`y` flags, lookbehind, step budgets) over `Wtf8` and `[]u16` | Pure Mk, zero `unsafe` | All targets | `mk install --kit ecmaregex` |
+| [`font`](../kits/font/README.md) | TrueType fonts, kerning, lines with mixed directions, clear small text and a glyph atlas | Pure Mk; one `unsafe` module for the system's font on Windows | Hosted targets | `mk install --kit font` |
 | [`geometry`](../kits/geometry/README.md) | Rays, cameras, transforms and GPU packing | Pure Mk | Hosted targets | `mk install --kit geometry` |
 | [`httpkit`](../kits/httpkit/README.md) | Encoding preferences, validators, cookies, ranges and streaming multipart forms | Pure Mk | Hosted targets | `mk install --kit httpkit` |
 | [`image`](../kits/image/README.md) | Borrowed GIF and WebP frames, bounded JPEG decoding and PNG delegation | Pure Mk, zero `unsafe` | All targets | `mk install --kit image` |
@@ -169,7 +172,8 @@ See [Kit candidates](design/kit-candidates.md) for the application trials behind
 | [`mssql`](../kits/mssql/README.md) | SQL Server TDS 7.4/8.0 client: TDS-encapsulated & strict TLS, `sp_executesql`, `CallProc`, `Tx`/savepoints, `Pool`, Windows Named Pipes & SSPI | Pure Mk wire engine; Windows-only `src/plat/windows` `unsafe_modules` | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos` | `mk install --kit mssql` |
 | [`pg`](../kits/pg/README.md) | PostgreSQL v3.0 client: SCRAM-SHA-256, `SSLRequest` TLS, LRU prepared cache, binary codecs, pipelining, `Tx`, `COPY`, `LISTEN`/`NOTIFY`, `Pool` | Pure Mk, zero C, zero `unsafe` | All targets | `mk install --kit pg` |
 | [`redis`](../kits/redis/README.md) | Redis / Valkey RESP3 & RESP2 client: `HELLO 3`, ACL `AUTH`, TLS/Unix, full typed commands, Streams, Lua, pipelining, `WATCH`/`MULTI`, `PubSub`, `Pool` | Pure Mk, zero C, zero `unsafe` | All targets | `mk install --kit redis` |
-| [`sandbox`](../kits/sandbox/README.md) | Backend availability and policy previews for Linux seccomp and Landlock, Windows jobs, tokens and mitigations, macOS Seatbelt | Target `unsafe_modules` (`src/plat/*`) behind safe builders | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `x86_64-macos`, `aarch64-macos` | `mk install --kit sandbox` |
+| [`sandbox`](../kits/sandbox/README.md) | Backend availability and policy previews for Linux seccomp and Landlock, Windows jobs, tokens, mitigations and AppContainers with supervised runs of untrusted programs, macOS Seatbelt | Target `unsafe_modules` (`src/plat/*`, `src/confine/windows`) behind safe builders | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `x86_64-macos`, `aarch64-macos` | `mk install --kit sandbox` |
 | [`sql`](../kits/sql/README.md) | Generated projections, migration history and checked fixtures | Pure Mk, optional driver adapters | Hosted targets | `mk install --kit sql` |
 | [`sqlite`](../kits/sqlite/README.md) | Embedded multi-thread WAL SQLite 3.54.1 with FTS5 and 100% `Io`-routed VFS (`std.sim` ACID recovery) | Bundled SQLite 3.54.1 C amalgamation, zero `unsafe` in kit Mk | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos` | `mk install --kit sqlite` |
+| [`sqlitenative`](../kits/sqlitenative/README.md) | SQLite's own file layer for the `sqlite` kit: locks between processes and the system's flushes | The `sqlite` kit and its C source, `kernel32.dll` or glibc 2.34 | `x86_64-windows`, `x86_64-linux`, `aarch64-linux` | `mk install --kit sqlitenative` |
 | [`telemetry`](../kits/telemetry/README.md) | Bounded metrics, trace exemplars and Prometheus and JSON snapshots | Pure Mk | Hosted targets | `mk install --kit telemetry` |

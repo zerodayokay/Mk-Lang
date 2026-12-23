@@ -370,7 +370,7 @@ func strictProgram(program string) bool {
 		return true
 	// Each passed its Windows dev and release leaves and, where it has
 	// one, its Linux leaf under the WSL lock before it was named here.
-	case ProgramsDir + "/files", ProgramsDir + "/sockets.mk", ProgramsDir + "/children.mk",
+	case ProgramsDir + "/files", ProgramsDir + "/sockets.mk", ProgramsDir + "/children.mk", ProgramsDir + "/childlate.mk",
 		ProgramsDir + "/timezones.mk", ProgramsDir + "/terminal.mk", ProgramsDir + "/httploop":
 		return true
 	// cseh (a Windows-only case), aliasdiff and aliaschain: each passed
@@ -385,6 +385,10 @@ func strictProgram(program string) bool {
 	// Windows only: both Windows leaves of each passed before it was named
 	// here, and its filter cases failed without the fix.
 	case ProgramsDir + "/hostfault", ProgramsDir + "/hostfaultmain":
+		return true
+	// Windows only: both Windows leaves passed, from an elevated and from a
+	// medium-integrity parent, before it was named here.
+	case ProgramsDir + "/sandboxwindows":
 		return true
 	// Each but linuxsyscall passed its Windows dev and release leaves
 	// under MK_GATE=1, its output byte-identical at MK_CARRIERS=1 and 16,

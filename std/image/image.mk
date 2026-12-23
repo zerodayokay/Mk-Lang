@@ -1,14 +1,17 @@
 // Why: golden tests, screenshots and texture loading share one plain pixel
 // buffer description and bounded decoding policy.
 // What: Pixels, Image, DecodeLimits, DefaultDecodeLimits and internal
-// pixel-format helpers (BytesPerPixel, PngColorType, Be32, PutBe32).
+// pixel-format helpers (BytesPerPixel, PngColorType, IsWide, Be32, PutBe32).
 // How: plain value types with byte-level big-endian helpers for PNG chunks.
 
-/// How pixels are stored.
+/// How pixels are stored. With 16 bits per channel the low byte comes first.
 export open enum Pixels {
     Gray8
     Rgb8
     Rgba8
+    Gray16
+    Rgb16
+    Rgba16
 }
 
 /// Pixels in memory: rows top first, tightly packed.
@@ -36,12 +39,15 @@ export const DefaultDecodeLimits: DecodeLimits = DecodeLimits(
     sealed: 0,
 )
 
-// BytesPerPixel returns the channel byte count for p, or 0 for an unknown variant.
+// BytesPerPixel returns the bytes of one pixel for p, or 0 for an unknown variant.
 BytesPerPixel(p: Pixels): int {
     match p {
         Pixels.Gray8 { return 1 }
         Pixels.Rgb8 { return 3 }
         Pixels.Rgba8 { return 4 }
+        Pixels.Gray16 { return 2 }
+        Pixels.Rgb16 { return 6 }
+        Pixels.Rgba16 { return 8 }
         _ { return 0 }
     }
 }
@@ -49,10 +55,18 @@ BytesPerPixel(p: Pixels): int {
 // PngColorType returns the PNG IHDR color type for p, or 255 for unknown.
 PngColorType(p: Pixels): u8 {
     match p {
-        Pixels.Gray8 { return 0 }
-        Pixels.Rgb8 { return 2 }
-        Pixels.Rgba8 { return 6 }
+        Pixels.Gray8 | Pixels.Gray16 { return 0 }
+        Pixels.Rgb8 | Pixels.Rgb16 { return 2 }
+        Pixels.Rgba8 | Pixels.Rgba16 { return 6 }
         _ { return 255 }
+    }
+}
+
+// IsWide reports whether p has 16 bits per channel.
+IsWide(p: Pixels): bool {
+    return match p {
+        Pixels.Gray16 | Pixels.Rgb16 | Pixels.Rgba16 { true }
+        _ { false }
     }
 }
 

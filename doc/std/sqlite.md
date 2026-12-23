@@ -15,11 +15,14 @@ import std.db.sqlite
 - [The package manifest](#the-package-manifest)
 - [Connections and statements](#connections-and-statements)
 - [Errors](#errors)
+- [When a commit fails](#when-a-commit-fails)
 - [Stopping a long statement](#stopping-a-long-statement)
 - [Files, locks and simulation](#files-locks-and-simulation)
+- [What a commit flushes](#what-a-commit-flushes)
+- [Backups](#backups)
 - [Concurrency, WAL and pooling](#concurrency-wal-and-pooling)
 - [Memory and cost](#memory-and-cost)
-- [Examples](#examples): [create a table and query it](#create-a-table-and-query-it), [handle a constraint failure](#handle-a-constraint-failure), [keep rows past the statement](#keep-rows-past-the-statement), [two connections to one file](#two-connections-to-one-file)
+- [Examples](#examples): [create a table and query it](#create-a-table-and-query-it), [handle a constraint failure](#handle-a-constraint-failure), [keep rows past the statement](#keep-rows-past-the-statement), [two connections to one file](#two-connections-to-one-file), [move money and back it up](#move-money-and-back-it-up)
 - [API](#api)
 
 ## The main pieces
@@ -27,17 +30,24 @@ import std.db.sqlite
 | Task | Use |
 |---|---|
 | Open or create a database | `Open(a, io, path)`; `":memory:"` or `""` for one in memory |
+| Open an existing file that no statement may write | `OpenReadOnly(a, io, path)` |
+| Open through another file layer | `OpenVfs(a, io, path, access, vfs)`, with the [sqlitenative kit](../../kits/sqlitenative/README.md) for locks between processes |
 | Open a concurrent WAL pool | `WalPool.Open(h, a, io, path, &opts)`, `WalPool.Writer(io)`, `WalPool.Reader(io)` |
 | Run SQL that returns no rows | `Db.Exec(io, sql)`, one or more statements |
 | Transactions and WAL setup | `Db.Begin`, `Db.BeginImmediate`, `Db.Commit`, `Db.Rollback`, `Db.SetBusyTimeout`, `Db.EnableWal` |
+| A transaction that no path can leave open | `Db.BeginTx(io, kind)`, then `Tx.Commit`, `Tx.Rollback` or `Tx.Abandon` |
+| Learn what a failed commit left behind | `Tx.State()` |
+| Read back the settings in force | `Db.Settings(io)` |
+| Copy a database in use | `Db.BackupTo(a, io, path, &opts)` |
 | Prepare a statement | `Db.Prepare(a, io, sql)`, for the first statement of `sql`; it returns a `Stmt` |
 | Bind parameters `?1`, `?2`, ... | `Stmt.BindNull`, `Stmt.BindInt`, `Stmt.BindFloat`, `Stmt.BindText`, `Stmt.BindBlob`, `Stmt.ClearBindings` |
 | Step through rows | `Stmt.Step(io)`: `true` with a row, `false` when done |
 | Read columns and metadata | `Stmt.Int`, `Stmt.Float`, `Stmt.Str`, `Stmt.Blob`, `Stmt.IsNull`, `Stmt.ColumnCount`, `Stmt.ColumnName`, `Stmt.ColumnType` |
+| Read a column and refuse a `NULL` or another type | `Stmt.ExactInt`, `Stmt.ExactFloat`, `Stmt.ExactStr`, `Stmt.ExactBlob` |
 | Read a whole row under one lock | `Stmt.RowBytes`, `Stmt.ReadRow(a)`; `Stmt.StepRow(io, a, max_bytes)` steps and reads it in one hold of the connection lock (`RowStep`: `Done`, `Row`, `TooLarge`) |
 | Mutation results | `Db.Changes()`, `Db.LastInsertRowId()` |
 | Run a statement again | `Stmt.Reset()` |
-| End handles | `Stmt.Close()`, `Db.Close()`, `WalConn.Release()`, `WalPool.Close()` |
+| End handles | `Stmt.Close()`, `Db.Close()`, `Db.TryClose(io)` to learn what failed, `WalConn.Release()`, `WalPool.Close()` |
 
 ## The package manifest
 
@@ -66,7 +76,7 @@ const Package = pkg.Package(
 
 ## Connections and statements
 
-A `Db` is an open connection, and a `Stmt` one prepared statement of it. Both are **linear**: the compiler rejects a path through your code that drops one without `Close`, so a `try` cannot leak a handle. Neither `Close` can fail, so `defer x.Close()` right after the open is the usual pattern.
+A `Db` is an open connection, and a `Stmt` one prepared statement of it. Both are **linear**: the compiler rejects a path through your code that drops one without `Close`, so a `try` cannot leak a handle. Neither `Close` can fail, so `defer x.Close()` right after the open is the usual pattern. `Db.TryClose` reports what `Db.Close` keeps to itself, and leaves the `Db` with you when it fails.
 
 - A `Stmt` borrows its `Db` and the arena given to `Prepare`, so the compiler keeps the `Db` open while a statement lives. Close statements before their connection; deferred closes run in that order.
 - `Stmt.Step` runs the statement to its next row. For a statement with no result rows, such as an `insert`, the first `Step` runs it and returns `false`.
@@ -74,6 +84,8 @@ A `Db` is an open connection, and a `Stmt` one prepared statement of it. Both ar
 - Parameters count from 1 and columns from 0. `BindText` and `BindBlob` copy their bytes into SQLite, so the inputs need not outlive the statement. Empty strings and empty byte slices bind as empty `TEXT` (`""`) and empty `BLOB` (`X''`), distinct from `NULL`.
 - `Stmt.Str`, `Stmt.Blob`, and `Stmt.ColumnName` return sqlite's own bytes, which stay valid until the next `Step`, `Reset` or `Close`. The compiler enforces this: the result borrows the `Stmt`; `Step` and `Reset` take it `mut` and `Close` ends it. Copy into an arena (`a.Dup(st.Str(i))`) to keep them longer.
 - Check `Stmt.ColumnType(col)` (`ValueKind`) or `Stmt.IsNull(col)` before converting when a column may hold `NULL` or mixed types. A `NULL`, a column past the end, or a call with no current row reads as `0` from `Int`, `0.0` from `Float`, `""` from `Str`, and an empty slice from `Blob`. Non-UTF-8 text reads as `""` from `Str` and its raw bytes from `Blob`.
+- `Stmt.ExactInt`, `ExactFloat`, `ExactStr` and `ExactBlob` read one column and convert nothing. A `NULL` or any other type fails with `WrongType(col, want, got)`, where a `NULL` is `got: Null`. No current row is `Misuse`, a column out of range `Sqlite(code: 25)`, and text that is not UTF-8 `Utf8Error`. Ask `IsNull` first for a column that may be `NULL`.
+- `Db.BeginTx` returns a linear `Tx`, so no path leaves the transaction open by accident. Statements still run on the `Db`. When `Tx.Commit` fails, you still own the `Tx`, and `Tx.State` says [what became of the transaction](#when-a-commit-fails).
 - `Db.Exec` runs every statement of its text in order and discards their rows. It stops at the first failure; the statements before it stay run.
 
 ## Errors
@@ -84,14 +96,34 @@ Every call that can fail fails with a member of `sqlite.Error`:
 |---|---|
 | `Sqlite(code)` | Any sqlite failure without a member of its own, with sqlite's extended result code |
 | `Busy` | Another connection holds a lock the call needs (`SQLITE_BUSY`) past the connection's busy timeout |
-| `Misuse` | The call broke sqlite's rules for its interface (`SQLITE_MISUSE`), `Prepare` got no statement, or `WalPool.Open` was given `":memory:"` / `""` |
+| `Misuse` | The call broke sqlite's rules for its interface (`SQLITE_MISUSE`), `Prepare` got no statement, the file is open through another file layer, or `WalPool.Open` was given `":memory:"` / `""` |
 | `OutOfMemory` | sqlite or Mk could not allocate (`SQLITE_NOMEM`) |
 | `Canceled` | The call's scope was cancelled before the call started or while it waited for the connection or the blocking pool |
 | `Interrupted` | `Db.Interrupt`, or the connection's time or instruction limit, stopped the running step (`SQLITE_INTERRUPT`) |
 
+The exact column reads add `WrongType` and `Utf8Error`, and `Db.BackupTo` adds the errors of [`std.fs`](fs.md).
+
 `Sqlite(code)` holds the extended code. A second insert of a key in a `unique` column is `Sqlite(code: 2067)`, `SQLITE_CONSTRAINT_UNIQUE`, and a duplicate primary key is `Sqlite(code: 1555)`. The low byte, `code & 0xFF`, is the primary code: 19, `SQLITE_CONSTRAINT`, for both. A syntax error is `Sqlite(code: 1)`. `SQLITE_LOCKED` (6) is a `Sqlite` too, not `Busy`. It is a conflict inside one connection, such as a table dropped while one of its statements runs, and waiting does not clear it.
 
 `Open` fails with `Sqlite(code: 14)`, `SQLITE_CANTOPEN`, for a file it cannot open or a path that holds a NUL byte. Text or blobs over 2^31 - 2 bytes are `Sqlite(code: 18)`, `SQLITE_TOOBIG`, and a parameter index out of range `Sqlite(code: 25)`, `SQLITE_RANGE`. `sqlite.Error` is open, so a `match` on it outside std keeps a `_` arm.
+
+## When a commit fails
+
+`Tx.State` says what became of the transaction. A `Tx` knows its own: it never commits or rolls back one that began later on the same `Db`.
+
+| `Tx.State()` | What happened | What to do |
+|---|---|---|
+| `Open` | `Busy`, `Canceled` or a deferred foreign key violation stopped the commit | Remove the cause and call `Commit` again, or `Rollback` |
+| `NotCommitted` | The transaction was rolled back, and nothing of it is in the database | Run the whole transaction again |
+| `Unknown` | An error came after the commit had begun to change files | Read the data to find out |
+| `Committed` | A `COMMIT` run as text had already ended it | `Abandon` |
+
+- **`Busy`** also comes from an unfinished statement of the same `Db` that writes, such as an `insert` with `returning`. Waiting does not help then. Step it to its end or reset it.
+- **A full disk** (`Sqlite(code: 13)`) gives `NotCommitted` when the transaction wrote one database. With several attached databases it gives `Unknown`. In `WAL` mode each of them is committed by itself, so some may hold the change and others not. The modes with a journal file keep them together. Without a journal on the disk (`journal_mode` `OFF` or `MEMORY`) and under `std.sim` it is `Unknown` too.
+- **`journal_mode` `OFF`** leaves SQLite nothing to roll back from, and `MEMORY` nothing once the disk refuses the rollback's writes. Changes may then remain in the database after `NotCommitted` too.
+- **After an I/O error in `WAL` mode**, a change that you do not read back can still return if the machine stops before the next commit.
+- **`Rollback`** succeeds when nothing of the transaction is in the database. It fails for `Committed` and `Unknown`.
+- **A statement** can end the transaction as well. A full disk, an I/O error, lack of memory, an `insert`, `update` or `delete` that was `Interrupted`, and `insert or rollback` or `raise(rollback)` do. Check `Tx.IsOpen` after a failed statement before you go on, because what follows commits by itself.
 
 ## Stopping a long statement
 
@@ -100,6 +132,8 @@ A step runs on a blocking pool thread under the connection's lock, and a cancell
 - `Db.Interrupt()` stops the step running now, from any task that holds the `&Db`. It takes no lock, so it does not wait for the step. With nothing running it does nothing: the next statement, and the next `Step` of a statement already stepped, run as usual.
 - `Db.SetTimeLimit(limit)` bounds every later step to `limit` on the clock of the step's `Io`. `time.Millis(0)` removes the bound.
 - `Db.SetStepLimit(n)` bounds every later step to about `n` of SQLite's virtual machine instructions. The same SQL on the same data stops at the same point on every run, so it is the bound to use under `std.sim`, where simulated time does not pass while a step computes. `0` removes the bound.
+
+`Interrupted` means that the statement did not take effect. A statement that finishes as the stop arrives reports its own result. `Begin`, `Commit`, `Rollback` and the calls of a `Tx` have no limit, and `Interrupt` does not stop them.
 
 The limits belong to the connection. `WalConn.Release` removes them, so a `WalPool` connection's next holder starts with none.
 
@@ -112,8 +146,37 @@ Every OS interaction in the `"mk"` VFS — file open, close, read, write, trunca
 - `Open` opens an existing file for reading and writing, and creates a missing one.
 - Under `std.sim`, database files, rollback journals, WAL files, fsync barriers, randomness, clocks (`datetime('now')`, `unixepoch('now')`), and busy-timeout sleeps all run deterministically inside the simulated world without touching the host filesystem. Identical `Sim` seeds produce bit-identical database files, and `Sim.Restart()` cuts power to unsynced disk pages and resets WAL shared memory so SQLite exercises its real crash-recovery path on reopen.
 - Connections in the same world on one file exclude each other with SQLite's usual file locks and WAL shared-memory locks. Paths that differ only in `.` elements or repeated separators name one file; on native Windows, paths differing only in separator style or ASCII letter case also match.
-- Locking and WAL shared memory are in-process per world. Another OS process is not coordinated with this VFS, so open a database file from one process at a time.
+- Locking and WAL shared memory are in-process per world. Another OS process is not coordinated with this VFS, so open a database file from one process at a time, or open it in every process through SQLite's own file layer, which the [sqlitenative kit](../../kits/sqlitenative/README.md) adds. A connection through another layer does its file work outside `Io`, so a simulated or recorded `Io` is `Misuse` there.
+- **Never have one file open through two layers at once**, in one process or in several. They do not see each other's locks, so both can hold the write lock and accepted writes are lost. On Linux, do not open the file with `std.fs` either while SQLite's own layer has it, because closing it drops that connection's locks. Within a process the second open fails with `Misuse`. The check does not see an `ATTACH` on a connection of the other layer, a second name of the file such as a link, or another process.
 - `FTruncate` shrinks files on disk, `FSync` flushes file data (and parent directories on POSIX), `VCurrentTimeInt64` reads the `Io` wall clock in UTC, and `VSleep` honours `PRAGMA busy_timeout` / `Db.SetBusyTimeout`.
+
+## What a commit flushes
+
+A commit is safe from a power cut once its last step has been flushed to the device. SQLite's journal mode and `PRAGMA synchronous` decide which steps are. This is what each does on Windows through SQLite's own file layer. `Open` has the same table, because its layer reports the same properties to SQLite and does not flush a deletion on Windows either. A new database uses `DELETE` and `FULL`.
+
+| `journal_mode` | The commit's last step | `NORMAL` | `FULL` | `EXTRA` |
+|---|---|---|---|---|
+| `DELETE` | Deletes the journal | Not flushed | Not flushed | Not flushed |
+| `TRUNCATE` | Cuts the journal to no bytes | Not flushed | Flushed | Flushed |
+| `PERSIST` | Clears the journal's header | Flushed | Flushed | Flushed |
+| `WAL` | Appends to the log | Not flushed | Flushed | Flushed |
+| `MEMORY`, `OFF` | Writes the database | Flushed | Flushed | Flushed |
+
+- **Not flushed** means that a power cut soon after `Commit` returned can undo that commit. The database stays whole: the next open rolls the transaction back, or does not find it in the log.
+- **`DELETE` on Windows** never flushes the deletion, even with `EXTRA`. On Linux, `EXTRA` flushes the directory after it. For a commit that must last on Windows, use `TRUNCATE` or `WAL` with `FULL`.
+- **Before the last step**, the three journal modes flush the journal, then write and flush the database, at every level in the table.
+- **`MEMORY` and `OFF`** keep no journal on disk. A process or a machine that stops in the middle of a commit can destroy the database.
+- **`synchronous = OFF`** flushes nothing in any mode.
+
+`Db.Settings` reads back what is in force. Ask it after setting a mode, because SQLite keeps the old mode without an error when it cannot switch.
+
+A flush lasts only as long as the device keeps its word. Ending a process does not test any of this. The system still holds every write of a process that ended, so a database that survives that can still lose a commit to a power cut. Under `std.sim`, `Sim.Restart()` drops what was not flushed.
+
+## Backups
+
+`Db.BackupTo(a, io, path, &opts)` copies the main database to a new file while other tasks and connections go on. It copies at most `opts.step_pages` pages at a time and lets go of the connection between two steps, where a cancel also takes effect. The pages go to a temporary file in the directory of `path`. That file gets its name only when it is complete and flushed, so nothing at `path` is ever half a backup. Something already at `path`, or at `path` with `-wal`, `-shm` or `-journal` after it, is `fs.Exists`: SQLite would read an old log as part of the copy. On failure it is removed. A process that ends midway leaves a file whose name ends in `tmp-` and 16 hexadecimal digits, which you may delete.
+
+A write by another connection makes the copy begin again, `opts.max_restarts` times at most. Then `BackupTo` fails with `Busy`. A larger `step_pages` finishes sooner, and one step of all pages cannot be restarted. A write through the same `Db` reaches the copy and does not restart it.
 
 ## Concurrency, WAL and pooling
 
@@ -338,9 +401,97 @@ r is busy while w holds its lock
 - `w` is closed with its transaction still open, so the insert is rolled back.
 - In WAL mode (`Db.EnableWal` or `WalPool`), concurrent readers continue reading committed snapshots while a writer holds a transaction.
 
+### Move money and back it up
+
+```mk
+// verdict: parse
+import std.db.sqlite
+import std.fs
+
+// Move takes cents from one account and gives them to another, or changes nothing.
+Move(db: &sqlite.Db, a: &Arena, io: Io, from_id: i64, to_id: i64, cents: i64): sqlite.Error!void {
+    tx := try db.BeginTx(io, sqlite.TxKind.Immediate)
+    onerr tx.Abandon()
+    {
+        var st := try db.Prepare(a, io, "update account set cents = cents + ?2 where id = ?1")
+        defer st.Close()
+        try st.BindInt(1, from_id)
+        try st.BindInt(2, -cents)
+        _ = try st.Step(io)
+        st.Reset()
+        try st.BindInt(1, to_id)
+        try st.BindInt(2, cents)
+        _ = try st.Step(io)
+    }
+    try tx.Commit(io)
+}
+
+type Failure = sqlite.Error | sqlite.WrongType | Utf8Error | fs.Error | WriteError
+
+export Main(sys: &System): Failure!void {
+    db := try sqlite.Open(sys.arena, sys.io, "bank.db")
+    onerr db.Close()
+    try db.Exec(sys.io, "create table account(id integer primary key, owner text, cents integer not null check (cents >= 0))")
+    try db.Exec(sys.io, "insert into account values (1, 'Ada', 500), (2, null, 0)")
+    try Move(&db, sys.arena, sys.io, 1, 2, 200)
+    Move(&db, sys.arena, sys.io, 1, 2, 900) else e {
+        try sys.Print("refused: {e}\n", (e))
+    }
+    {
+        var st := try db.Prepare(sys.arena, sys.io, "select id, owner, cents from account order by id")
+        defer st.Close()
+        for try st.Step(sys.io) {
+            owner := if st.IsNull(1) { "nobody" } else { try st.ExactStr(1) }
+            try sys.Print("{id} {owner} {cents}\n", (id: try st.ExactInt(0), owner, cents: try st.ExactInt(2)))
+        }
+    }
+    try db.BackupTo(sys.arena, sys.io, "copy.db", &sqlite.DefaultBackupOptions)
+    try db.TryClose(sys.io)
+    try fs.Remove(sys.io, "copy.db")
+    try fs.Remove(sys.io, "bank.db")
+}
+```
+
+```text
+$ mk run
+refused: Sqlite(code: 275)
+1 Ada 300
+2 nobody 200
+```
+
+- The second `Move` breaks the `check` of the first account (275, `SQLITE_CONSTRAINT_CHECK`). `onerr tx.Abandon()` rolls it back.
+- `TryClose` takes the `Db` only when it succeeds, so the `onerr` closes it on every other path.
+
 ## API
 
 Stability: Stable.
+
+### `Access`
+
+```
+export enum Access { ReadOnly ReadWrite Create }
+```
+
+What OpenVfs may do with the database file.
+
+- `ReadOnly`: Reads an existing database. No statement can write the file.
+- `ReadWrite`: Reads and writes an existing database.
+- `Create`: Reads and writes, and creates the database when the file is missing.
+
+### `BackupOptions`
+
+```
+export struct BackupOptions {
+    export step_pages: i32
+    export max_restarts: int
+}
+```
+
+Limits of a Db.BackupTo. Start from DefaultBackupOptions and change the
+fields you need. A struct literal does not compile outside std.
+
+- `step_pages`: The most pages one step copies, at least 1. Other tasks use the connection, and other connections write, between two steps. A cancel waits for the running step.
+- `max_restarts`: How often the copy may begin again because another connection changed the database, at least 0. One more change fails with Busy.
 
 ### `Busy`
 
@@ -364,6 +515,37 @@ through its per-connection lock, while distinct connections execute
 concurrently on `runtime.Blocking` pool threads when SQLite is built
 with `SQLITE_THREADSAFE=2`.
 
+### `Db.BackupTo`
+
+```
+export Db.BackupTo(&self, a: &Arena, io: Io, path: str, opts: &BackupOptions): Error|fs.Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32)) and fs.Error
+
+Copies the main database, as it is at one moment, into a new file at path.
+Other connections and other tasks on this Db go on reading and writing while
+it runs. The file appears at path only when it is complete and flushed. On
+any failure nothing is left at path, and the temporary file is removed. A
+process that ends midway leaves a file in path's directory whose name ends in
+tmp- and 16 hexadecimal digits, never one at path. The copy keeps the source's page size, journal
+mode WAL, application id and user version.
+
+Fails with fs.Exists when something is at path or at path with -wal, -shm or
+-journal after it, which SQLite would read as part of the copy. BackupTo looks
+before the copy and once more after it, but the flush and the rename follow
+that, so keep others from creating these files meanwhile. Fails with
+fs.Unsupported when the source's file layer does not write to the disk of io,
+as SQLite's memdb; Misuse for options out of range; Busy when this connection has written in a
+transaction that is still open, when another connection keeps the file
+locked past the busy timeout, or after max_restarts restarts; and Canceled in
+a cancelled scope, at the next step. A change by another connection
+restarts the copy at its next step. A change through this Db does
+not. Other failures are sqlite's code or the file system's error.
+
+Work on the source is O(pages) for each start. a holds the paths. On Linux
+and macOS the file's mode is 0o600.
+
 ### `Db.Begin`
 
 ```
@@ -372,7 +554,8 @@ export Db.Begin(&self, io: Io): Error!void
 
 - Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32))
 
-Starts a deferred transaction (`BEGIN`).
+Starts a deferred transaction (`BEGIN`). On failure no transaction was begun.
+It is never `Interrupted`.
 
 ### `Db.BeginImmediate`
 
@@ -384,7 +567,22 @@ export Db.BeginImmediate(&self, io: Io): Error!void
 
 Starts a write transaction (`BEGIN IMMEDIATE`), acquiring the write lock
 up front so WAL writers wait on the busy timeout instead of failing
-mid-transaction.
+mid-transaction. On failure no transaction was begun. It is never
+`Interrupted`.
+
+### `Db.BeginTx`
+
+```
+export Db.BeginTx(&self, io: Io, kind: TxKind): Error!Tx from self
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32))
+
+Begins a transaction. Fails with Busy when Immediate or Exclusive cannot take
+its lock within the busy timeout, Sqlite(1) when the connection already has a
+transaction open, and otherwise as Exec does, except that neither Interrupt
+nor a limit stops it. On failure no transaction was begun. A cancel does not
+cut a wait for a lock that has begun.
 
 ### `Db.Changes`
 
@@ -414,7 +612,8 @@ export Db.Commit(&self, io: Io): Error!void
 
 - Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32))
 
-Commits the active transaction (`COMMIT`).
+Commits the active transaction (`COMMIT`). It is never `Interrupted`. A `Tx`
+says after a failure what became of the transaction.
 
 ### `Db.EnableWal`
 
@@ -453,8 +652,10 @@ holds the `&Db`: its `Step` (or `StepRow`, or the statement of `Exec`)
 fails with `Interrupted` within about a thousand of SQLite's virtual
 machine instructions. It takes no lock, so it does not wait for the step.
 With nothing running it does nothing: a later statement, and the next
-`Step` of a statement already stepped, run as usual. The connection stays
-usable. A wait for another connection's lock and one long instruction
+`Step` of a statement already stepped, run as usual. A statement that
+finishes as the Interrupt comes reports its own result, so `Interrupted` means
+that it did not take effect. `Begin`, `Commit`, `Rollback` and the calls of a
+`Tx` are never stopped. The connection stays usable. A wait for another connection's lock and one long instruction
 (such as an in-memory sort) are not cut, and an `insert`, `update` or
 `delete` stopped inside an explicit transaction rolls the transaction
 back. Under `std.sim` a step runs inline, so no other simulated task can
@@ -494,7 +695,7 @@ export Db.Rollback(&self, io: Io): Error!void
 
 - Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32))
 
-Rolls back the active transaction (`ROLLBACK`).
+Rolls back the active transaction (`ROLLBACK`). It is never `Interrupted`.
 
 ### `Db.SetBusyTimeout`
 
@@ -518,7 +719,8 @@ Bounds every step that starts after the call to about `steps` of
 SQLite's virtual machine instructions, counted a thousand at a time: a
 step that runs past it fails with `Interrupted`, as `Interrupt` makes it.
 The same SQL on the same data stops at the same point on every run,
-under `std.sim` too. `0` or less removes the bound. O(1); no allocation.
+under `std.sim` too. `0` or less removes the bound. `Begin`, `Commit`,
+`Rollback` and the calls of a `Tx` have none. O(1); no allocation.
 
 ### `Db.SetTimeLimit`
 
@@ -530,7 +732,47 @@ Bounds every step that starts after the call to `limit` on the clock of
 the step's `Io`: a step still running `limit` after it started fails with
 `Interrupted`. `0` or less removes the bound. Under `std.sim` simulated
 time does not pass while a step computes, so there `SetStepLimit` is the
-bound that stops one. O(1); no allocation.
+bound that stops one. `Begin`, `Commit`, `Rollback` and the calls of a `Tx`
+have none. O(1); no allocation.
+
+### `Db.Settings`
+
+```
+export Db.Settings(&self, io: Io): Error!Settings
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32))
+
+Reads the settings now in force. The first use of a connection opens the
+file here. Fails with Canceled in a cancelled scope, Busy when another
+connection keeps the file locked past the busy timeout, and with sqlite's
+code otherwise. Five short statements under one lock.
+
+### `Db.TryClose`
+
+```
+export Db.TryClose(self, io: Io): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32))
+
+Closes the connection and reports what Close keeps to itself. On failure the
+connection stays open and the caller still owns it: try again, or end it with
+Close. Fails with Misuse while a transaction is open, which Close would roll
+back, with Canceled in a cancelled scope, and with sqlite's code when a
+write-ahead log cannot be moved into its database, as on a full disk. What
+was committed is then still in the log. Another connection that uses the log
+is no failure. SQLite does not report an error of the operating system's own
+close, so neither does this.
+
+### `DefaultBackupOptions`
+
+```
+export const DefaultBackupOptions: BackupOptions
+```
+
+256 pages a step, which is 1 MiB at SQLite's default page size, and 16
+restarts.
 
 ### `DefaultWalOptions`
 
@@ -557,9 +799,24 @@ outside std keeps a `_` arm.
 export error Interrupted
 ```
 
-SQLITE_INTERRUPT: the statement step was stopped by `Db.Interrupt`, or
-by the connection's time or instruction limit (`SetTimeLimit`,
-`SetStepLimit`). The statement is reset and the connection stays usable.
+SQLITE_INTERRUPT: the statement step was stopped by Db.Interrupt, or by
+the connection's time or instruction limit (SetTimeLimit, SetStepLimit).
+It did not take effect. The statement is reset and the connection stays usable.
+
+### `JournalMode`
+
+```
+export enum JournalMode { Delete Truncate Persist Memory Wal Off }
+```
+
+How a database keeps the old content of a transaction (PRAGMA journal_mode).
+
+- `Delete`: A rollback journal, deleted at each commit.
+- `Truncate`: A rollback journal, cut to no bytes at each commit.
+- `Persist`: A rollback journal whose header is cleared at each commit.
+- `Memory`: A rollback journal in memory. A process that ends in a commit can destroy the database.
+- `Wal`: A write-ahead log.
+- `Off`: No journal: no rollback, and the same risk as Memory.
 
 ### `Misuse`
 
@@ -597,8 +854,68 @@ when it is missing; `""` or `":memory:"` opens a database in memory. Runs
 off-carrier via `runtime.Blocking`, and routes all file I/O, locking,
 WAL shared memory, randomness, clocks, and sleeps through `io`. Fails
 with `Sqlite(14)` (`SQLITE_CANTOPEN`) for a path that holds a NUL byte or
-a file that cannot be opened, `Canceled` in a cancelled scope, and with
-sqlite's code otherwise.
+a file that cannot be opened, `Misuse` for a file that this process has open
+through another file layer ([`OpenVfs`](#openvfs)), `Canceled` in a cancelled
+scope, and with sqlite's code otherwise.
+
+### `OpenReadOnly`
+
+```
+export OpenReadOnly(a: &Arena, io: Io, path: str): Error!Db
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32))
+
+Opens the existing database file at path for reading only
+(SQLITE_OPEN_READONLY): no statement on the connection can write the
+file, whatever PRAGMA it runs. Fails as Open does, and with Sqlite(14)
+(SQLITE_CANTOPEN) when the file does not exist.
+
+### `OpenVfs`
+
+```
+export OpenVfs(a: &Arena, io: Io, path: str, access: Access, vfs: str): Error!Db
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32))
+
+Opens the database at path through the SQLite VFS registered under the
+name vfs, for a file layer other than Open's. A foreign layer, such as the
+sqlitenative kit's, does its file work outside io: no simulation or
+recording sees it, and io only runs the calls off the task's thread. So it
+takes a native Io, and any other fails with Misuse. Misuse also reports a
+name that is not registered. "mk" names Open's own layer and takes any Io.
+
+Never have one file open through two layers at once, not even in two
+processes. They do not see each other's locks, so accepted writes are lost.
+On Linux, do not open the file with std.fs either while SQLite's own layer has
+it: closing it drops the connection's locks. Within a process, an open
+through a second layer fails with Misuse, here and in Open. That check does not
+see an ATTACH on a foreign layer's connection, a second name of the file such
+as a link, or another process.
+
+Otherwise fails as Open does. Copies path and vfs into a.
+
+### `Settings`
+
+```
+export struct Settings {
+    export journal: JournalMode
+    export sync: SyncLevel
+    export foreign_keys: bool
+    export application_id: i32
+    export user_version: i32
+}
+```
+
+The settings of a connection that decide what a commit keeps, with the two
+numbers a program marks its files with.
+
+- `journal`: The journal mode of the main database.
+- `sync`: The flush level of the main database.
+- `foreign_keys`: Whether this connection enforces foreign keys.
+- `application_id`: The program's own file type (PRAGMA application_id), 0 when never set.
+- `user_version`: The program's own schema number (PRAGMA user_version), 0 when never set.
 
 ### `Sqlite`
 
@@ -740,6 +1057,53 @@ Returns the dynamic SQLite storage class (`ValueKind`) of column `col`
 (from 0) on the current row, or `ValueKind.Null` when `col` is out of
 range or there is no current row. O(1).
 
+### `Stmt.ExactBlob`
+
+```
+export Stmt.ExactBlob(&self, col: int): Error|WrongType![]u8 from self
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32)) and WrongType
+
+Column col of the current row, which must hold a blob. The result borrows the Stmt as Blob's does, and is
+empty only for a blob of no bytes. Otherwise fails as ExactInt does. O(1) after SQLite expands a zeroblob.
+
+### `Stmt.ExactFloat`
+
+```
+export Stmt.ExactFloat(&self, col: int): Error|WrongType!f64
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32)) and WrongType
+
+Column col of the current row, which must hold a floating-point number. An integer is WrongType too: SQLite
+gives one back only from a column without REAL affinity. SQLite stores -0.0 in a REAL column as 0, so it reads
+back as +0.0. Otherwise fails as ExactInt does. O(1).
+
+### `Stmt.ExactInt`
+
+```
+export Stmt.ExactInt(&self, col: int): Error|WrongType!i64
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32)) and WrongType
+
+Column col (from 0) of the current row, which must hold an integer. Fails with WrongType for a NULL and any
+other storage class, Misuse when no row is current, and Sqlite(25) for a col out of range. A column that may
+be NULL is asked with IsNull first. O(1).
+
+### `Stmt.ExactStr`
+
+```
+export Stmt.ExactStr(&self, col: int): Error|WrongType|Utf8Error!str from self
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32)), WrongType and Utf8Error
+
+Column col of the current row, which must hold text. The result borrows the Stmt as Str's does. Fails with
+Utf8Error for bytes that are not UTF-8, OutOfMemory when SQLite cannot convert a UTF-16 database's text, and
+otherwise as ExactInt does. O(len).
+
 ### `Stmt.Float`
 
 ```
@@ -805,6 +1169,17 @@ enforces this, since the result borrows the `Stmt`. Copy the text into an
 arena to keep it longer. A `NULL`, a column past the end, no row, or text
 that is not UTF-8 gives `""` (use `Stmt.Blob` for arbitrary bytes). O(len).
 
+### `SyncLevel`
+
+```
+export enum SyncLevel { Off Normal Full Extra }
+```
+
+PRAGMA synchronous as Db.Settings reads it. SyncMode, which EnableWal sets,
+has no Extra.
+
+- `Extra`: Full, plus a flush of the directory after a journal is deleted, on a file layer that has one.
+
 ### `SyncMode`
 
 ```
@@ -820,6 +1195,113 @@ Durability level for `Db.EnableWal` and `WalOptions.sync`: `Off` sets
 `Normal` sets `PRAGMA synchronous=NORMAL` (fsync on WAL checkpoints);
 `Full` sets `PRAGMA synchronous=FULL` (fsync on every WAL transaction
 commit for strict power-loss durability).
+
+### `Tx`
+
+```
+export linear view struct Tx
+```
+
+An open transaction of a connection. It is linear: end it with Commit,
+Rollback or Abandon. Run statements on the Db itself. Everything that uses
+the Db meanwhile, from any task, is part of the transaction. A Tx never
+touches a transaction that began on the Db after its own had ended.
+
+### `Tx.Abandon`
+
+```
+export Tx.Abandon(self)
+```
+
+Rolls back and ends the Tx on an error path (`onerr tx.Abandon()`), through
+the Db's own Io with cancellation masked. Does nothing to the database when
+the transaction had already ended. Never fails: closing the Db ends a
+transaction that would not roll back.
+
+### `Tx.Commit`
+
+```
+export Tx.Commit(self, io: Io): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32))
+
+Commits and ends the Tx. On failure the caller still owns the Tx, and State
+says what became of the transaction:
+
+- Open after Canceled, a deferred foreign key violation (Sqlite(787)) and
+  Busy. Commit may be called again. Busy means that another connection keeps
+  a lock past the busy timeout, or that a statement of this Db that writes
+  has not run to its end, such as an INSERT with RETURNING. Waiting does not
+  help then: step that statement to its end, or reset it.
+- NotCommitted after a full disk (Sqlite(13)) when one database was written
+  and its journal mode is neither Off nor Memory.
+- Unknown after any other error of the disk, and after a full disk under
+  std.sim.
+
+Fails with Sqlite(1), and does nothing, when the transaction had already
+ended. Neither Db.Interrupt nor a limit stops a commit, and a cancel only
+before it has begun.
+
+### `Tx.IsOpen`
+
+```
+export Tx.IsOpen(&self): bool
+```
+
+Whether the transaction is still open. A COMMIT or ROLLBACK run as text ends
+it. So can a statement that fails: on a full disk, an I/O error or lack of
+memory, when Interrupted while it wrote, and on a conflict that asks for it
+(INSERT OR ROLLBACK, ON CONFLICT ROLLBACK, RAISE(ROLLBACK)). What runs on the
+Db after that commits statement by statement. Same cost as State.
+
+### `Tx.Rollback`
+
+```
+export Tx.Rollback(self, io: Io): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Interrupted, Sqlite(code: i32))
+
+Rolls back and ends the Tx. After it succeeds, nothing of the transaction is
+in the database (but see TxState.NotCommitted for journal_mode Off). That
+includes a transaction that SQLite had already rolled back. Fails with Sqlite(1) when the transaction has ended as Committed or
+Unknown. On failure the caller still owns the Tx; Abandon ends it.
+
+### `Tx.State`
+
+```
+export Tx.State(&self): TxState
+```
+
+What has become of the transaction. The Db remembers its last 32: an older
+one reads as Unknown. Waits for a statement that another task is running on
+the Db. O(1) after that.
+
+### `TxKind`
+
+```
+export enum TxKind { Deferred Immediate Exclusive }
+```
+
+How BeginTx takes the file's locks.
+
+- `Deferred`: No lock until the first statement needs one. A later write fails with Busy when another connection wrote in between.
+- `Immediate`: The write lock at once, so no later statement waits for it.
+- `Exclusive`: The write lock, and outside WAL mode no other reader either.
+
+### `TxState`
+
+```
+export enum TxState { Open Committed NotCommitted Unknown }
+```
+
+What has become of a transaction (Tx.State).
+
+- `Open`: Still open. Nothing of it is committed.
+- `Committed`: Ended by a COMMIT that succeeded, such as one run as text on the Db.
+- `NotCommitted`: Ended, and nothing of it is in the database. A transaction that wrote nothing also reads so after a COMMIT run as text. SQLite needs a journal for this: with journal_mode Off it cannot roll back, and with Memory not on a disk that refuses the rollback's writes, so changes may remain then.
+- `Unknown`: Ended by an error after its COMMIT had begun to change files. All of it, a part (one of several attached databases) or nothing may be in the database: read the data to find out. In WAL mode, a crash before the next commit can still bring back a change that is not there now.
 
 ### `ValueKind`
 
@@ -947,3 +1429,12 @@ export WalPool.Writer(&self, io: Io): Error!WalConn from self
 Leases the single read-write WAL writer connection, parking on `io`
 while another task holds the writer and failing with `Canceled` if
 `io`'s scope is cancelled.
+
+### `WrongType`
+
+```
+export error WrongType(col: int, want: ValueKind, got: ValueKind)
+```
+
+Column col of the current row holds a value of storage class got, not the want that an exact read asked
+for. A NULL is got: Null.

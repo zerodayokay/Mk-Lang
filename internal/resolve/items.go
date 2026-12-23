@@ -74,7 +74,7 @@ func (w *walker) walkTask() {
 			for _, dep := range r.deps {
 				if fd, ok := dep.node.(*ast.FuncDecl); ok {
 					w.rec = dep
-					w.function(dep, fd.Sig, fd.Body)
+					w.function(dep, fd.Sig, fd.Body, fd.Shader)
 				}
 			}
 		}
@@ -98,9 +98,9 @@ func (w *walker) walkTask() {
 			w.expr(d.Value)
 		}
 	case *ast.FuncDecl:
-		w.function(r, d.Sig, d.Body)
+		w.function(r, d.Sig, d.Body, d.Shader)
 	case *ast.ExternDecl:
-		w.function(r, d.Sig, d.Body)
+		w.function(r, d.Sig, d.Body, nil)
 	case *ast.TestItem:
 		if w.m.previewDeclsOnly {
 			return
@@ -166,9 +166,9 @@ func (w *walker) typeParamDecls(tps *ast.TypeParams) {
 	}
 }
 
-// function walks a function, method or extern: generics, parameters, the
-// result, flows, contracts, then the body.
-func (w *walker) function(r *itemRec, sig *ast.Signature, body *ast.Block) {
+// function walks a function, method or extern: generics, shader workgroup
+// expressions, parameters, the result, flows, contracts, then the body.
+func (w *walker) function(r *itemRec, sig *ast.Signature, body *ast.Block, shader *ast.ShaderSpec) {
 	if sig == nil {
 		return
 	}
@@ -180,6 +180,11 @@ func (w *walker) function(r *itemRec, sig *ast.Signature, body *ast.Block) {
 	// parameters.
 	w.pushBody(r, false)
 	w.typeParamDecls(sig.TypeParams)
+	if shader != nil && shader.Stage == ast.ShaderCompute {
+		for _, dim := range shader.Workgroup {
+			w.expr(dim)
+		}
+	}
 	w.popBody()
 	w.pushBody(r, true)
 	if sig.Self != nil {

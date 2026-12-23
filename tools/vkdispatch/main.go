@@ -45,6 +45,7 @@ var wantedCommands = []cmdSpec{
 	{name: "vkGetPhysicalDeviceMemoryProperties"},
 	{name: "vkGetPhysicalDeviceQueueFamilyProperties"},
 	{name: "vkGetPhysicalDeviceFormatProperties"},
+	{name: "vkGetPhysicalDeviceExternalBufferProperties"},
 	{name: "vkEnumerateDeviceExtensionProperties"},
 	{name: "vkCreateDevice"},
 
@@ -75,6 +76,7 @@ var wantedCommands = []cmdSpec{
 	{name: "vkGetBufferMemoryRequirements"},
 	{name: "vkGetBufferMemoryRequirements2"},
 	{name: "vkBindBufferMemory"},
+	{name: "vkGetBufferDeviceAddress"},
 	{name: "vkCreateImage"},
 	{name: "vkDestroyImage"},
 	{name: "vkGetImageMemoryRequirements"},
@@ -126,6 +128,9 @@ var wantedCommands = []cmdSpec{
 	{name: "vkCmdDraw"},
 	{name: "vkCmdDrawIndexed"},
 	{name: "vkCmdDispatch"},
+	{name: "vkCmdDrawIndirect"},
+	{name: "vkCmdDrawIndexedIndirect"},
+	{name: "vkCmdDispatchIndirect"},
 	{name: "vkCmdCopyBuffer"},
 	{name: "vkCmdCopyBufferToImage"},
 	{name: "vkCmdCopyImageToBuffer"},
@@ -143,6 +148,18 @@ var wantedCommands = []cmdSpec{
 	{name: "vkSetDebugUtilsObjectNameEXT", optional: true},
 	{name: "vkCmdBeginDebugUtilsLabelEXT", optional: true},
 	{name: "vkCmdEndDebugUtilsLabelEXT", optional: true},
+
+	// Device-level acceleration structure extension, for ray queries.
+	{name: "vkCreateAccelerationStructureKHR", optional: true},
+	{name: "vkDestroyAccelerationStructureKHR", optional: true},
+	{name: "vkGetAccelerationStructureBuildSizesKHR", optional: true},
+	{name: "vkGetAccelerationStructureDeviceAddressKHR", optional: true},
+	{name: "vkCmdBuildAccelerationStructuresKHR", optional: true},
+
+	// Device-level external memory extensions, for shared buffers. A system
+	// has one of the two.
+	{name: "vkGetMemoryWin32HandleKHR", optional: true},
+	{name: "vkGetMemoryFdKHR", optional: true},
 }
 
 type xmlRegistry struct {
@@ -562,6 +579,8 @@ func generateDispatch(xmlPath string) ([]byte, error) {
 	b.WriteString("    dev: vulkan.VkDevice,\n")
 	b.WriteString("    has_swapchain: bool,\n")
 	b.WriteString("    has_debug: bool,\n")
+	b.WriteString("    has_ray_query: bool,\n")
+	b.WriteString("    has_shared_memory: bool,\n")
 	b.WriteString("): ?DeviceDispatch {\n")
 	b.WriteString("    var d := Zero[DeviceDispatch]()\n")
 	b.WriteString("    unsafe \"vkGetDeviceProcAddr addresses match c.vulkan PFN_vk* signatures\" {\n")
@@ -584,6 +603,12 @@ func generateDispatch(xmlPath string) ([]byte, error) {
 			reqCheck = true
 		case "VK_EXT_debug_utils":
 			cond = "if has_debug"
+			reqCheck = false
+		case "VK_KHR_acceleration_structure":
+			cond = "if has_ray_query"
+			reqCheck = true
+		case "VK_KHR_external_memory_win32", "VK_KHR_external_memory_fd":
+			cond = "if has_shared_memory"
 			reqCheck = false
 		}
 		if cond != "" {

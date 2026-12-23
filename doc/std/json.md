@@ -58,7 +58,7 @@ A struct is an object of its fields, in declaration order, keyed by field name. 
 | `str` | a string |
 | `bool` | `true` or `false` |
 | the integers | a number with no fraction and no exponent, in the field's range, else `Mismatch`. `u64`, `uint` and the other unsigned types read decimal digits alone (no `-`, not even `-0`), so every integer the codec writes reads back |
-| `f32`, `f64` | a number, read as the nearest `f32` or `f64` (no double rounding for `f32`); past the type's range is `Mismatch`. A NaN or an infinity is written as `null`, which does not read back as a float |
+| `f32`, `f64` | a number, read as the nearest `f32` or `f64` (no double rounding for `f32`); past the type's range is `Mismatch`. A negative zero is written as `-0.0`, so a reader that takes a number with no fraction for an integer keeps its sign. Every other finite value is written in its shortest digits, as `Print` writes it. A NaN or an infinity is written as `null`, which does not read back as a float |
 | `?T` | the value, or `null` for `none` |
 | `[]T`, `List[T]` | an array |
 | another struct or enum | its own `FormatJson` and `DecodeJson`, so it needs its own `gen json.Codec` line, or a hand-written `impl json.Decode` and `impl json.Json` |
@@ -595,12 +595,13 @@ keys, and fails with Mismatch at the object's '{' on a missing field
 that is not ?T; DecodeOptions can refuse unknown keys, duplicate keys,
 too many keys and deep nesting instead. A ?T is the value or null, and a
 missing key reads as none. str, bool, the integers (read exactly), f32,
-f64, []T and List[T] have their JSON forms; a NaN or an infinity is
-written as null, which reading then refuses. A field of another struct
-or enum type uses that type's own FormatJson and DecodeJson: its own gen
-line, or a json.Decode impl written by hand for a shape no codec writes.
-An enum is tagged by variant name: a variant with no payload is the
-string "V", one with a payload {"V":{fields}}.
+f64, []T and List[T] have their JSON forms; a float's negative zero is
+written as -0.0, and a NaN or an infinity as null, which reading then
+refuses. A field of another struct or enum type uses that type's own
+FormatJson and DecodeJson: its own gen line, or a json.Decode impl
+written by hand for a shape no codec writes. An enum is tagged by
+variant name: a variant with no payload is the string "V", one with a
+payload {"V":{fields}}.
 
 E0903 at a field that is not exported or whose type has no JSON form
 (char, [N]T, references, json.DomValue), or at a malformed `/// json:`

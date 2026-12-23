@@ -182,9 +182,51 @@ func (p *parser) parseItemInner() ast.Item {
 		}
 	case k == ast.TokIdent && p.nakedModifier():
 		p.next()
+		if p.gpuModifier() || p.shaderModifier() {
+			p.errHere("`naked` cannot be combined with `gpu` or `shader`")
+			if p.shaderModifier() {
+				_ = p.parseShaderSpec()
+			} else {
+				p.next()
+			}
+		}
 		it = p.parseFunc(start, sigFunc)
 		if fd, ok := it.(*ast.FuncDecl); ok {
 			fd.Naked = true
+		}
+	case k == ast.TokIdent && p.atWord("gpu") && p.peekKind(1) == ast.TokVar:
+		p.next()
+		it = p.parseGlobal(start)
+		if g, ok := it.(*ast.GlobalDecl); ok {
+			g.GPU = true
+		}
+	case k == ast.TokIdent && p.gpuModifier():
+		p.next()
+		if p.nakedModifier() || p.shaderModifier() {
+			p.errHere("`gpu` cannot be combined with `naked` or `shader`")
+			if p.shaderModifier() {
+				_ = p.parseShaderSpec()
+			} else {
+				p.next()
+			}
+		}
+		it = p.parseFunc(start, sigFunc)
+		if fd, ok := it.(*ast.FuncDecl); ok {
+			fd.GPU = true
+		}
+	case k == ast.TokIdent && p.shaderModifier():
+		sh := p.parseShaderSpec()
+		if p.nakedModifier() || p.gpuModifier() {
+			p.errHere("`shader` cannot be combined with `naked` or `gpu`")
+			p.next()
+		}
+		if !p.at(ast.TokIdent) {
+			p.expected("a shader function name")
+			return p.badItem(s0)
+		}
+		it = p.parseFunc(start, sigFunc)
+		if fd, ok := it.(*ast.FuncDecl); ok {
+			fd.Shader = sh
 		}
 	case k == ast.TokIdent:
 		if h := p.itemHabit(s0); h != nil {
@@ -813,12 +855,25 @@ func (p *parser) parseExtern(start uint32) ast.Item {
 		p.next()
 		return p.parseExternVar(start)
 	}
+	if p.peekWord(1, "gpu") && p.peekKind(2) == ast.TokVar {
+		p.next()
+		p.errHere("an `extern` variable cannot be a `gpu var`")
+		p.next()
+		return p.parseExternVar(start)
+	}
 	n := &ast.ExternDecl{}
 	p.itemStart(&n.Base, start)
 	p.next()
 	if p.nakedModifier() {
 		p.next()
 		n.Naked = true
+	} else if p.gpuModifier() || p.shaderModifier() {
+		p.errHere("an `extern` function cannot be a `gpu` or `shader` function")
+		if p.shaderModifier() {
+			_ = p.parseShaderSpec()
+		} else {
+			p.next()
+		}
 	}
 	sig, cont := p.parseSignature(sigExtern)
 	n.Sig = sig

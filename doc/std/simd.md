@@ -676,7 +676,7 @@ the unsigned integer of T's width, each lane all zeros or all ones. Plain.
 ### `Mask.All`
 
 ```
-export Mask[T, N].All(
+export nosuspend noalloc Mask[T, N].All(
     self,
 ): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -686,7 +686,7 @@ Reports whether every lane is set. Inline; allocates nothing.
 ### `Mask.Any`
 
 ```
-export Mask[T, N].Any(
+export nosuspend noalloc Mask[T, N].Any(
     self,
 ): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -696,7 +696,7 @@ Reports whether any lane is set. Inline; allocates nothing.
 ### `Mask.Bits`
 
 ```
-export Mask[T, N].Bits(
+export nosuspend noalloc Mask[T, N].Bits(
     self,
 ): u64 requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -706,7 +706,7 @@ The lanes as bits: bit j set when lane j is. Inline; allocates nothing.
 ### `Mask.Cast`
 
 ```
-export Mask[T, N].Cast[U: Lane](
+export nosuspend noalloc Mask[T, N].Cast[U: Lane](
     self,
 ): Mask[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -718,7 +718,7 @@ The same lanes as a mask over U. Inline; allocates nothing.
 ### `Mask.CountSet`
 
 ```
-export Mask[T, N].CountSet(
+export nosuspend noalloc Mask[T, N].CountSet(
     self,
 ): int requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -728,7 +728,7 @@ The number of lanes set. Inline; allocates nothing.
 ### `Mask.FirstSet`
 
 ```
-export Mask[T, N].FirstSet(
+export nosuspend noalloc Mask[T, N].FirstSet(
     self,
 ): ?int requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -738,7 +738,7 @@ The index of the lowest lane set, or none. Inline; allocates nothing.
 ### `Mask.FromBits`
 
 ```
-export Mask[T, N].FromBits(
+export nosuspend noalloc Mask[T, N].FromBits(
     b: u64,
 ): Mask[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -749,7 +749,7 @@ Inline; allocates nothing.
 ### `Mask.Select`
 
 ```
-export Mask[T, N].Select(
+export nosuspend noalloc Mask[T, N].Select(
     self,
     a: Vec[T, N],
     b: Vec[T, N],
@@ -941,7 +941,7 @@ to be a power of two from 2 to 64; the type is well formed for any N. Plain.
 ### `Vec.Abs`
 
 ```
-export Vec[T, N].Abs(
+export nosuspend noalloc Vec[T, N].Abs(
     self,
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -954,7 +954,7 @@ is the integer form. Inline; allocates nothing.
 ### `Vec.AbsWrap`
 
 ```
-export Vec[T, N].AbsWrap(
+export nosuspend noalloc Vec[T, N].AbsWrap(
     self,
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -967,7 +967,7 @@ for other lanes). Inline; allocates nothing.
 ### `Vec.AddSat`
 
 ```
-export Vec[T, N].AddSat(
+export nosuspend noalloc Vec[T, N].AddSat(
     self,
     b: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -981,7 +981,7 @@ float lanes). Inline; allocates nothing.
 ### `Vec.Broadcast`
 
 ```
-export Vec[T, N].Broadcast(
+export nosuspend noalloc Vec[T, N].Broadcast(
     self,
     const i: int,
 ): Vec[
@@ -998,7 +998,7 @@ allocates nothing.
 ### `Vec.Cast`
 
 ```
-export Vec[T, N].Cast[U: Lane](
+export nosuspend noalloc Vec[T, N].Cast[U: Lane](
     self,
 ): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1011,7 +1011,7 @@ passes NaN and the infinities to a float lane. Inline; allocates nothing.
 ### `Vec.CastSat`
 
 ```
-export Vec[T, N].CastSat[U: Lane](
+export nosuspend noalloc Vec[T, N].CastSat[U: Lane](
     self,
 ): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1024,7 +1024,7 @@ allocates nothing.
 ### `Vec.Ceil`
 
 ```
-export Vec[T, N].Ceil(
+export nosuspend noalloc Vec[T, N].Ceil(
     self,
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1037,7 +1037,7 @@ needs sse4.1, as Floor does (E1106 without). Inline; allocates nothing.
 ### `Vec.CopyTo`
 
 ```
-export Vec[T, N].CopyTo(
+export nosuspend noalloc Vec[T, N].CopyTo(
     self,
     xs: mut []T,
     i: int,
@@ -1050,7 +1050,7 @@ xs.Len(), checked once. Inline; allocates nothing.
 ### `Vec.CopyToMasked`
 
 ```
-export Vec[T, N].CopyToMasked(
+export nosuspend noalloc Vec[T, N].CopyToMasked(
     self,
     xs: mut []T,
     i: int,
@@ -1064,7 +1064,7 @@ bounds (panic, code 2). Inline; allocates nothing.
 ### `Vec.DeinterleaveEven`
 
 ```
-export Vec[T, N].DeinterleaveEven(
+export nosuspend noalloc Vec[T, N].DeinterleaveEven(
     self,
     b: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1077,7 +1077,7 @@ The even lanes of self, then the even lanes of b. Inline; allocates nothing.
 ### `Vec.DeinterleaveOdd`
 
 ```
-export Vec[T, N].DeinterleaveOdd(
+export nosuspend noalloc Vec[T, N].DeinterleaveOdd(
     self,
     b: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1090,7 +1090,7 @@ The odd lanes of self, then the odd lanes of b. Inline; allocates nothing.
 ### `Vec.DivTrunc`
 
 ```
-export Vec[T, N].DivTrunc(
+export nosuspend noalloc Vec[T, N].DivTrunc(
     self,
     b: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1105,7 +1105,7 @@ allocates nothing.
 ### `Vec.Floor`
 
 ```
-export Vec[T, N].Floor(
+export nosuspend noalloc Vec[T, N].Floor(
     self,
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1120,7 +1120,7 @@ back on. Inline; allocates nothing.
 ### `Vec.Fma`
 
 ```
-export Vec[T, N].Fma(
+export nosuspend noalloc Vec[T, N].Fma(
     self,
     b: Vec[T, N],
     c: Vec[T, N],
@@ -1136,7 +1136,7 @@ since Mk links no fma routine to fall back on. Inline; allocates nothing.
 ### `Vec.FromArray`
 
 ```
-export Vec[T, N].FromArray(
+export nosuspend noalloc Vec[T, N].FromArray(
     a: [N]T,
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1148,7 +1148,7 @@ The vector of a's elements, lane j from a[j]. Inline; allocates nothing.
 ### `Vec.FromSlice`
 
 ```
-export Vec[T, N].FromSlice(
+export nosuspend noalloc Vec[T, N].FromSlice(
     xs: []T,
     i: int,
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1162,7 +1162,7 @@ xs.Len(), checked once. Inline; allocates nothing.
 ### `Vec.FromSliceOr`
 
 ```
-export Vec[T, N].FromSliceOr(
+export nosuspend noalloc Vec[T, N].FromSliceOr(
     xs: []T,
     i: int,
     fill: Vec[T, N],
@@ -1177,7 +1177,7 @@ panics (code 2) unless 0 <= i <= xs.Len(). Inline; allocates nothing.
 ### `Vec.Gather`
 
 ```
-export Vec[T, N].Gather[I: Lane](
+export nosuspend noalloc Vec[T, N].Gather[I: Lane](
     xs: []T,
     idx: Vec[I, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1192,7 +1192,7 @@ allocates nothing.
 ### `Vec.InterleaveHi`
 
 ```
-export Vec[T, N].InterleaveHi(
+export nosuspend noalloc Vec[T, N].InterleaveHi(
     self,
     b: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1206,7 +1206,7 @@ nothing.
 ### `Vec.InterleaveLo`
 
 ```
-export Vec[T, N].InterleaveLo(
+export nosuspend noalloc Vec[T, N].InterleaveLo(
     self,
     b: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1226,7 +1226,7 @@ b 1, and so on. Inline; allocates nothing.
 ### `Vec.Lane`
 
 ```
-export Vec[T, N].Lane(
+export nosuspend noalloc Vec[T, N].Lane(
     self,
     const i: int,
 ): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
@@ -1240,7 +1240,7 @@ nothing.
 ### `Vec.Max`
 
 ```
-export Vec[T, N].Max(
+export nosuspend noalloc Vec[T, N].Max(
     self,
     b: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1254,7 +1254,7 @@ below +0. Inline; allocates nothing.
 ### `Vec.Min`
 
 ```
-export Vec[T, N].Min(
+export nosuspend noalloc Vec[T, N].Min(
     self,
     b: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1268,7 +1268,7 @@ The lesser of each pair of lanes; on floats NaN when either is NaN, -0 below
 ### `Vec.MulHigh`
 
 ```
-export Vec[T, N].MulHigh(
+export nosuspend noalloc Vec[T, N].MulHigh(
     self,
     b: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1282,7 +1282,7 @@ otherwise). Inline; allocates nothing.
 ### `Vec.MulWidenHi`
 
 ```
-export Vec[T, N].MulWidenHi[U: Lane, const M: int](
+export nosuspend noalloc Vec[T, N].MulWidenHi[U: Lane, const M: int](
     self,
     b: Vec[T, N],
 ): Vec[
@@ -1298,7 +1298,7 @@ Inline; allocates nothing.
 ### `Vec.MulWidenLo`
 
 ```
-export Vec[T, N].MulWidenLo[U: Lane, const M: int](
+export nosuspend noalloc Vec[T, N].MulWidenLo[U: Lane, const M: int](
     self,
     b: Vec[T, N],
 ): Vec[
@@ -1314,7 +1314,7 @@ Inline; allocates nothing.
 ### `Vec.NarrowSat`
 
 ```
-export Vec[T, N].NarrowSat[U: Lane, const M: int](
+export nosuspend noalloc Vec[T, N].NarrowSat[U: Lane, const M: int](
     self,
     b: Vec[T, N],
 ): Vec[
@@ -1329,7 +1329,7 @@ half as wide (E0701 for float lanes). Inline; allocates nothing.
 ### `Vec.ReduceAnd`
 
 ```
-export Vec[T, N].ReduceAnd(
+export nosuspend noalloc Vec[T, N].ReduceAnd(
     self,
 ): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1341,7 +1341,7 @@ The integer lanes ANDed (E0701 for float lanes). Inline; allocates nothing.
 ### `Vec.ReduceMax`
 
 ```
-export Vec[T, N].ReduceMax(
+export nosuspend noalloc Vec[T, N].ReduceMax(
     self,
 ): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1354,7 +1354,7 @@ nothing.
 ### `Vec.ReduceMin`
 
 ```
-export Vec[T, N].ReduceMin(
+export nosuspend noalloc Vec[T, N].ReduceMin(
     self,
 ): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1367,7 +1367,7 @@ nothing.
 ### `Vec.ReduceOr`
 
 ```
-export Vec[T, N].ReduceOr(
+export nosuspend noalloc Vec[T, N].ReduceOr(
     self,
 ): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1379,7 +1379,7 @@ The integer lanes ORed (E0701 for float lanes). Inline; allocates nothing.
 ### `Vec.ReduceSum`
 
 ```
-export Vec[T, N].ReduceSum(
+export nosuspend noalloc Vec[T, N].ReduceSum(
     self,
 ): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1392,7 +1392,7 @@ one lane (E0701 for integer lanes). Inline; allocates nothing.
 ### `Vec.ReduceSumWide`
 
 ```
-export Vec[T, N].ReduceSumWide(
+export nosuspend noalloc Vec[T, N].ReduceSumWide(
     self,
 ): i64 requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1403,7 +1403,7 @@ The integer lanes added exactly in i64; lanes of at most 32 bits only
 ### `Vec.ReduceSumWrap`
 
 ```
-export Vec[T, N].ReduceSumWrap(
+export nosuspend noalloc Vec[T, N].ReduceSumWrap(
     self,
 ): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1417,7 +1417,7 @@ allocates nothing.
 ### `Vec.ReduceXor`
 
 ```
-export Vec[T, N].ReduceXor(
+export nosuspend noalloc Vec[T, N].ReduceXor(
     self,
 ): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1429,7 +1429,7 @@ The integer lanes XORed (E0701 for float lanes). Inline; allocates nothing.
 ### `Vec.Reinterpret`
 
 ```
-export Vec[T, N].Reinterpret[U: Lane, const M: int](
+export nosuspend noalloc Vec[T, N].Reinterpret[U: Lane, const M: int](
     self,
 ): Vec[
     U,
@@ -1443,7 +1443,7 @@ allocates nothing.
 ### `Vec.Reverse`
 
 ```
-export Vec[T, N].Reverse(
+export nosuspend noalloc Vec[T, N].Reverse(
     self,
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1455,7 +1455,7 @@ The lanes in reverse order. Inline; allocates nothing.
 ### `Vec.Rotate`
 
 ```
-export Vec[T, N].Rotate(
+export nosuspend noalloc Vec[T, N].Rotate(
     self,
     const k: int,
 ): Vec[
@@ -1472,7 +1472,7 @@ nothing.
 ### `Vec.RoundEven`
 
 ```
-export Vec[T, N].RoundEven(
+export nosuspend noalloc Vec[T, N].RoundEven(
     self,
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1486,7 +1486,7 @@ Inline; allocates nothing.
 ### `Vec.RoundToZero`
 
 ```
-export Vec[T, N].RoundToZero(
+export nosuspend noalloc Vec[T, N].RoundToZero(
     self,
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1499,7 +1499,7 @@ it needs sse4.1, as Floor does (E1106 without). Inline; allocates nothing.
 ### `Vec.ShlEach`
 
 ```
-export Vec[T, N].ShlEach(
+export nosuspend noalloc Vec[T, N].ShlEach(
     self,
     k: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1514,7 +1514,7 @@ allocates nothing.
 ### `Vec.ShrEach`
 
 ```
-export Vec[T, N].ShrEach(
+export nosuspend noalloc Vec[T, N].ShrEach(
     self,
     k: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1529,7 +1529,7 @@ the lane width. Inline; allocates nothing.
 ### `Vec.Shuffle`
 
 ```
-export Vec[T, N].Shuffle(
+export nosuspend noalloc Vec[T, N].Shuffle(
     self,
     b: Vec[T, N],
     const idx: [N]int,
@@ -1544,7 +1544,7 @@ The vector whose lane j is lane idx[j] of self (0 to N - 1) or of b (N to 2N
 ### `Vec.Slide`
 
 ```
-export Vec[T, N].Slide(
+export nosuspend noalloc Vec[T, N].Slide(
     self,
     prev: Vec[T, N],
     const k: int,
@@ -1562,7 +1562,7 @@ allocates nothing.
 ### `Vec.Splat`
 
 ```
-export Vec[T, N].Splat(
+export nosuspend noalloc Vec[T, N].Splat(
     x: T,
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1574,7 +1574,7 @@ A vector whose every lane is x. Inline; allocates nothing.
 ### `Vec.Sqrt`
 
 ```
-export Vec[T, N].Sqrt(
+export nosuspend noalloc Vec[T, N].Sqrt(
     self,
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1587,7 +1587,7 @@ lanes). Inline; allocates nothing.
 ### `Vec.SubSat`
 
 ```
-export Vec[T, N].SubSat(
+export nosuspend noalloc Vec[T, N].SubSat(
     self,
     b: Vec[T, N],
 ): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -1601,7 +1601,7 @@ for float lanes). Inline; allocates nothing.
 ### `Vec.ToArray`
 
 ```
-export Vec[T, N].ToArray(
+export nosuspend noalloc Vec[T, N].ToArray(
     self,
 ): [N]T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1613,7 +1613,7 @@ The lanes as an array. Inline; allocates nothing.
 ### `Vec.Trunc`
 
 ```
-export Vec[T, N].Trunc[U: Lane](
+export nosuspend noalloc Vec[T, N].Trunc[U: Lane](
     self,
 ): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
@@ -1626,7 +1626,7 @@ Inline; allocates nothing.
 ### `Vec.WidenHi`
 
 ```
-export Vec[T, N].WidenHi[U: Lane, const M: int](
+export nosuspend noalloc Vec[T, N].WidenHi[U: Lane, const M: int](
     self,
 ): Vec[
     U,
@@ -1640,7 +1640,7 @@ them. Inline; allocates nothing.
 ### `Vec.WidenLo`
 
 ```
-export Vec[T, N].WidenLo[U: Lane, const M: int](
+export nosuspend noalloc Vec[T, N].WidenLo[U: Lane, const M: int](
     self,
 ): Vec[
     U,
@@ -1655,7 +1655,7 @@ has T's class and signedness (E0701 otherwise). Inline; allocates nothing.
 ### `Vec.With`
 
 ```
-export Vec[T, N].With(
+export nosuspend noalloc Vec[T, N].With(
     self,
     const i: int,
     x: T,

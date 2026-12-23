@@ -139,6 +139,7 @@ var qualifier = regexp.MustCompile(`\b[a-z][a-z0-9_]*\.([A-Z])`)
 // qualifiers dropped. A trailing body brace is ignored.
 func normSig(line string) (string, bool) {
 	s := strings.TrimPrefix(strings.TrimSpace(line), "export ")
+	s = strings.TrimPrefix(s, "gpu ")
 	var gens strings.Builder
 	i := 0
 	for i < len(s) && s[i] != '(' {

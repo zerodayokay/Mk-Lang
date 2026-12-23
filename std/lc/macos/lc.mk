@@ -6,7 +6,7 @@
 // What: those externs, private here, with __bzero (beside std.sys's bzero),
 // and one wrapper each for std.sys
 // (CloseFd, ExitProcess, PipeFds, RaiseSignal, ReadLinkAt, RenamePath,
-// SymlinkPath).
+// RenameNewPath, ExchangePath, LinkPath, SymlinkPath).
 //
 // How: each wrapper is the call and nothing more; errno is read by the
 // caller through __error(), on the same thread, right after. Every name is
@@ -22,7 +22,9 @@ extern pipe(fds: *i32): i32
 extern raise(sig: i32): i32
 extern readlink(path: *u8, buf: *u8, size: uint): int
 extern realpath(path: *u8, out: *u8): *u8
+extern linkat(from_dir: i32, from: *u8, to_dir: i32, to: *u8, flags: i32): i32
 extern rename(from: *u8, to: *u8): i32
+extern renamex_np(from: *u8, to: *u8, flags: u32): i32
 extern symlink(target: *u8, link: *u8): i32
 
 /// CloseFd is close(2): 0, or -1 with errno set.
@@ -83,6 +85,34 @@ export RealPathAt(path: *u8, out: *u8): *u8 {
 export RenamePath(from: *u8, to: *u8): i32 {
     unsafe "both are NUL-terminated strings the caller holds" {
         return rename(from, to)
+    }
+}
+
+/// RenameNewPath is renamex_np(2) with RENAME_EXCL of two NUL-terminated
+/// paths: EEXIST when an entry is at to. Needs unsafe.
+/// O(1); allocates nothing.
+export RenameNewPath(from: *u8, to: *u8): i32 {
+    unsafe "both are NUL-terminated strings the caller holds" {
+        return renamex_np(from, to, 0x4)
+    }
+}
+
+/// ExchangePath is renamex_np(2) with RENAME_SWAP of two NUL-terminated
+/// paths, whose entries change places. Needs unsafe.
+/// O(1); allocates nothing.
+export ExchangePath(a: *u8, b: *u8): i32 {
+    unsafe "both are NUL-terminated strings the caller holds" {
+        return renamex_np(a, b, 0x2)
+    }
+}
+
+/// LinkPath is linkat(2) of two NUL-terminated paths, from the working
+/// directory; a symbolic link at from is linked itself, where link(2) would
+/// link its target. Needs unsafe.
+/// O(1); allocates nothing.
+export LinkPath(from: *u8, to: *u8): i32 {
+    unsafe "both are NUL-terminated strings the caller holds" {
+        return linkat(-2, from, -2, to, 0)
     }
 }
 

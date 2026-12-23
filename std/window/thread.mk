@@ -110,6 +110,7 @@ struct WindowRec {
     init_resizable: bool
     init_fullscreen: Fullscreen
     init_visible: bool
+    init_focus: bool
     // Fields below are owned exclusively by the window thread.
     hwnd: windows.Hwnd
     win_next: uint
@@ -363,6 +364,7 @@ AllocWindowRec(o: WindowOptions, tbuf: [255]u8, tlen: int, refs_init: u32): OutO
             init_resizable: o.resizable,
             init_fullscreen: o.fullscreen,
             init_visible: o.visible,
+            init_focus: o.focus,
             acc: AccumulatorNew(),
             cursor_shape: Cursor.Arrow,
             cursor_mode: CursorMode.Normal,
@@ -871,9 +873,16 @@ ProcessReqOpen(addr: uint) {
 
         ThreadLinkWindow(addr)
         if (*r).init_visible {
-            _ = windows.ShowWindow(hwnd, windows.SwShow)
+            _ = windows.ShowWindow(hwnd, ShowCommand(r))
         }
         (*r).open_waker.Wake()
+    }
+}
+
+// ShowCommand shows r's window, with the focus or without.
+ShowCommand(r: *WindowRec): i32 {
+    unsafe "r is a live WindowRec, whose init fields never change" {
+        return if (*r).init_focus { windows.SwShow } else { windows.SwShowna }
     }
 }
 
@@ -945,7 +954,7 @@ ProcessReqSetters(addr: uint) {
             }
         }
         if (snap.dirty & DirtyVisible) != 0 {
-            _ = windows.ShowWindow(hwnd, if snap.visible { windows.SwShow } else { windows.SwHide })
+            _ = windows.ShowWindow(hwnd, if snap.visible { ShowCommand(r) } else { windows.SwHide })
         }
         if (snap.dirty & DirtyImeRect) != 0 {
             (*r).ime_x = snap.ime_x

@@ -526,7 +526,7 @@ func TestStaticRefsReachEveryKind(t *testing.T) {
 	}
 	// simd.Vec:Splat is named only in generated code.
 	for _, lc := range c.lines {
-		if len(lc.GenRefs) > 0 && !strings.HasPrefix(lc.Item.Text, "Vec[") {
+		if len(lc.GenRefs) > 0 && !strings.HasPrefix(effectPrefix.ReplaceAllString(lc.Item.Text, ""), "Vec[") {
 			t.Errorf("generated-only reference reached %q", lc.Item.ID())
 		}
 	}

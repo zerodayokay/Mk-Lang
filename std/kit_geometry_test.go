@@ -7,7 +7,7 @@ package std
 import "testing"
 
 func TestGeometryKitClient(t *testing.T) {
-	check := vendoredKitClient(t, "geometry", "Geometry client", 1)
+	check := vendoredKitClient(t, "geometry", "Geometry client", 4)
 	t.Run("mixed", func(t *testing.T) {
 		check(t, `import geometry
 import geometry.raster
@@ -30,6 +30,22 @@ export Position(x: f64): raster.Vec3 {
 
 export Write(buf: []u8) {
     raster.Identity().Put(buf, 0).Must()
+}
+`, "E0301")
+	})
+	t.Run("uninverted", func(t *testing.T) {
+		check(t, `import geometry
+
+export Local(place: &geometry.Affine, p: geometry.Vec3): geometry.Vec3 {
+    return place.Inverse().Point(p)
+}
+`, "E0203 unknown-member: `?Affine` has no member `Point`")
+	})
+	t.Run("angle", func(t *testing.T) {
+		check(t, `import geometry
+
+export Place(p: geometry.Vec3, axis: geometry.Vec3): geometry.Affine {
+    return geometry.Affine.New(p, geometry.Quat.Around(axis, 90.0), geometry.Splat(1.0))
 }
 `, "E0301")
 	})

@@ -31,7 +31,7 @@ test "vk planted BugSkipPassBarrier panics naming opcode index" (sys: &System) {
     opts := OpenOptions(
         power: PowerDefault, software: false, has_luid: false, luid: 0,
         debug_mode: DebugOff, frames_in_flight: 2,
-        features: VkFeatures(texture_compression_bc: false, depth_clip_control: false, float32_filterable: false, sampler_anisotropy: false, debug_layer: false),
+        features: VkFeatures(texture_compression_bc: false, depth_clip_control: false, float32_filterable: false, sampler_anisotropy: false, debug_layer: false, ray_query: false, float32_inf_nan: false, shared_buffers: false),
         descriptors: 256,
     )
     VkOpenResult(dev: d0, adapter) := try Open(sys.heap, io, opts)

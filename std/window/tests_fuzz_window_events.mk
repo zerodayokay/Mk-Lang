@@ -179,6 +179,7 @@ WfRun(io: Io, ops: []u8) {
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: false,
+        focus: false,
         events: 64,
         sealed: 0,
     )

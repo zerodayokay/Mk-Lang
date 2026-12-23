@@ -292,12 +292,15 @@ func (bl *builder) jump(label *ast.Ident, isBreak bool, at source.Span) {
 	if li < 0 {
 		source.ICEf(at, "lower: break or continue outside a loop")
 	}
-	lc := &bl.loops[li]
-	elseExit := bl.leavesElse(lc.depth)
-	bl.exitScopesKey(lc.depth, exitBreak, lc.id, isBreak, at)
+	depth, id := bl.loops[li].depth, bl.loops[li].id
+	elseExit := bl.leavesElse(depth)
+	bl.exitScopesKey(depth, exitBreak, id, isBreak, at)
 	if !bl.open() {
 		return
 	}
+	// Only now: a cleanup that holds a loop pushes onto bl.loops, which may
+	// move it.
+	lc := &bl.loops[li]
 	for k := len(lc.hdr) - 1; k >= 0; k-- {
 		bl.scopeEnd(lc.hdr[k], at)
 	}
@@ -470,8 +473,8 @@ func (bl *builder) runSharedCleanups(scopeIdx int, kind exitKind, runsOnerr bool
 			return
 		}
 	}
-	key := makeCleanupGroupKey(kind, runsOnerr, jumpLoop, jumpBreak, s.userEpoch)
 	s = &bl.scopes[scopeIdx]
+	key := makeCleanupGroupKey(kind, runsOnerr, jumpLoop, jumpBreak, s.userEpoch)
 	var g *sharedCleanupGroup
 	for _, e := range s.shared {
 		if e.key == key {
@@ -492,6 +495,7 @@ func (bl *builder) runSharedCleanups(scopeIdx int, kind exitKind, runsOnerr bool
 			nodes:    map[mir.DeferID]sharedCleanupNode{},
 		}
 		s.shared = append(s.shared, sharedCleanupEntry{key: key, group: g})
+		bl.openGroups++
 	}
 	tail := runList
 	if lastConsumes >= 0 {
@@ -582,6 +586,7 @@ func (bl *builder) finishSharedCleanups(scopeIdx int, at source.Span) {
 	if len(s.shared) == 0 {
 		return
 	}
+	bl.openGroups -= len(s.shared)
 	sp := bl.span(at)
 	for _, entry := range s.shared {
 		g := entry.group

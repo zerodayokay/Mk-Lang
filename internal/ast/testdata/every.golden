@@ -423,3 +423,12 @@ File [0,0) "every.mk"
           WildcardPattern [0,0)
           Ident [0,0) self
           Block [0,0)
+  FuncDecl [0,0)
+    ShaderSpec [0,0) compute
+      Ident [0,0) self
+      Ident [0,0) self
+      Ident [0,0) self
+    Signature [0,0)
+      FuncName [0,0)
+        Ident [0,0) Main
+    Block [0,0)

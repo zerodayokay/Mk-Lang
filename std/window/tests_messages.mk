@@ -55,6 +55,7 @@ test "Synthesised Win32 messages deliver in order with monotonic stamps, surroga
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: false,
+        focus: false,
         events: 128,
         sealed: 0,
     ))
@@ -195,6 +196,7 @@ test "Full ring never drops key-up in 25 percent reserve and Held bitmap stays a
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: false,
+        focus: false,
         events: 64,
         sealed: 0,
     ))
@@ -316,6 +318,7 @@ test "Modal SC_MOVE loop delivers Resized via doorbell during the loop without s
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: true,
+        focus: true,
         events: 128,
         sealed: 0,
     ))
@@ -403,6 +406,7 @@ test "Synthesised Win32 WM_POINTER events preserve pointer and touch IDs and WM_
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: false,
+        focus: false,
         events: 256,
         sealed: 0,
     ))

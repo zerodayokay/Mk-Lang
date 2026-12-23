@@ -364,6 +364,7 @@ func (m *Module) declFunc(it *types.Item, x *tctx, n ast.Node) {
 	case *ast.FuncDecl:
 		m.declSig(it, x, n.Sig, n.Body, false)
 		m.nakedDecl(it, x, n.Sig, n.Naked)
+		m.gpuDecl(it, x, n)
 	case *ast.ExternDecl:
 		m.declSig(it, x, n.Sig, n.Body, true)
 		m.nakedDecl(it, x, n.Sig, n.Naked)

@@ -61,7 +61,7 @@ Members can run in parallel. When one member may read a generated view that anot
 
 `mk build` compiles the package's bins into executables or libraries. They go to the current directory, or to `-o`. A successful build prints nothing.
 
-Workspace members can compile and link in parallel, but mk places their outputs and sidecars in the current directory in manifest order. If two members write the same filename, the later member wins. When a member may read an earlier member's output, such as a library named in `pkg.Link`, it waits for that member before starting its build or checking the cache. Mk builds in order when it cannot rule out such a dependency. Use `-o` only when building one member. The tooling flag `--emit-ll` writes to a shared directory, so members build serially when it is given.
+Workspace members can compile and link in parallel, but mk places their outputs and sidecars in the current directory in manifest order. If two members write the same filename, the later member wins. When a member may read an earlier member's output, such as a library named in `pkg.Link`, it waits for that member before starting its build or checking the cache. Mk builds in order when it cannot rule out such a dependency. Use `-o` only when building one member. The tooling flags `--emit-ll` and `--emit-gpu` write to a shared directory, so members build serially when either is given.
 
 ```sh
 mk build                      # dev profile: fast to build, contracts checked
@@ -85,10 +85,15 @@ mk build --target x86_64-linux hello.mk
 | `--pgo file` | With `--release`, optimize with this profile, or `off` for none. The default is `default.mkprof` in the package root, when present |
 | `--pgo-gen` | With `--release`, build an instrumented program that writes a profile ([section 10](#10-debugging-coverage-fuzzing-and-profiling)) |
 | `--object file` | Link this object file (COFF on Windows, ELF on Linux) into every executable. Repeatable |
+| `--emit-gpu dir` | Dump compiled native GPU shader artifacts (`.spv`, `.spvasm`, `.hlsl`, `.dxil`, `.gpuir`) when available into `dir/<binary>`. Keep the `.mk-gpu.json` manifest there. Mk replaces or removes only unchanged outputs it recorded. Move edited outputs aside or use a fresh directory if a name conflicts. Also accepted by `mk run` and `mk test`. |
+| `--dxc path` | Path to the `dxc` executable for compiling native GPU shaders to DXIL (overrides `MK_DXC`, bundled tools, Windows SDK and `PATH`; also accepted by `mk run` and `mk test`) |
+| `--require-dxil` | Fail compilation with E1306 if `dxc` is unavailable or fails to emit DXIL for a native GPU shader (also accepted by `mk run` and `mk test`) |
 
 ### `mk run`
 
 `mk run` builds the program, then runs it. Arguments after `--` go to the program. It takes the same flags as `mk build`, and exits with the program's status.
+
+Ctrl+C is for the program: `mk run` waits until it has cleaned up and ended. A process that the program starts and lets go with `Child.Detach`, such as a service, runs on after `mk run`, as it does without mk. What ends when `mk` is killed [depends on the system](#processes-that-mk-starts).
 
 ```sh
 mk run
@@ -145,6 +150,18 @@ PASS src "words"
 On Windows, the standard library's Unix socket fixtures run in private working directories. A short relative socket name fits the address field even if the temporary directory has a long absolute path.
 
 A failing test's output is printed under its `FAIL` line, and a passing test's only with `--show-output`, which goes with every other flag. `--prop` prints each contract's output whatever its result. With `--json`, every test's object carries its output in `output`, with or without the flag. `mk bench` prints its statistics, not the output, and does not take the flag.
+
+### Processes that mk starts
+
+`mk` starts compilers, linkers, tests and the program of `mk run`. They are to end with it, also when it is killed, by a time limit for example, and cannot clean up. How far that reaches depends on the system:
+
+| System | When `mk` is killed | When a signal ends `mk`, such as Ctrl+C |
+|---|---|---|
+| Windows | Every process ends that `mk` started, and every one below it. One started with `CREATE_BREAKAWAY_FROM_JOB` runs on | The same |
+| Linux | The processes end that `mk` started. What they started runs on | The same. Tests also end with all that they started, unless it left their process group |
+| macOS | They run on | Tests end as on Linux. A compiler ends with Ctrl+C, and finishes its file after another signal |
+
+What a test leaves running when it is over ends with `mk` on Windows, and with the test elsewhere. On Windows `mk` uses a job object for this. A program that `mk` runs can make jobs of its own inside it.
 
 ### `mk fmt`
 

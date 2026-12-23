@@ -54,11 +54,11 @@ export Absolute(a: &Arena, io: Io, p: str): Error|OutOfMemory!str from a {
     win := PathWin(io)
     b := if win {
         q := if p.Len() == 0 { "." } else { p }
-        try GrowBytes(a, io, GrowAbs, q.AsBytes())
+        try GrowBytes(a, io, GrowAbs, 0, q.AsBytes())
     } else if p.Len() > 0 && p.AsBytes()[0] == 0x2F {
         try Joined(a, "".AsBytes(), p)
     } else {
-        wd := try GrowBytes(a, io, GrowCwd, "".AsBytes())
+        wd := try GrowBytes(a, io, GrowCwd, 0, "".AsBytes())
         try Joined(a, wd[..], p)
     }
     n := Clean(b, win)

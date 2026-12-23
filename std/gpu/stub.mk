@@ -33,6 +33,10 @@ DefaultStubConfig(): StubConfig {
 
 struct StubBufMem {
     alive: bool
+    // An acceleration structure lives in it.
+    holds_accel: bool
+    // Another device made its memory and counts it.
+    taken: bool
     bytes: HeapList[u8]
 }
 
@@ -42,14 +46,17 @@ struct StubDevice {
     calls: HeapList[u8]
     submitted_ops: HeapList[u8]
     buf_mems: HeapList[StubBufMem]
-    fail_next_submit: ?Error
+    lost: bool
     acquire_outdated: bool
     acquire_hidden: bool
     swap_w: int
     swap_h: int
     swap_fmt: TextureFormat
     swap_mode: PresentMode
+    submitted_serial: u64
     completed_serial: u64
+    // Something was created that the next submission would zero.
+    pending_zeros: bool
 }
 
 StubDevice.New(a: &Alloc): StubDevice {
@@ -79,7 +86,23 @@ StubDevice.FreeHandle(mut self, id: u64) {
     }
 }
 
-StubDevice.CreateBuffer(mut self, a: &Alloc into self, size: int): OutOfMemory!u64 {
+StubDevice.CheckLost(&self): Error!void {
+    if self.lost {
+        fail DeviceLost(reason: LossReason.Removed)
+    }
+}
+
+// What RecordNativeVkError is to Vulkan.
+Device.RecordStubLoss(mut self, e: Error): Error {
+    match e {
+        DeviceLost(reason) { self.SetLost(reason) }
+        _ {}
+    }
+    return e
+}
+
+StubDevice.CreateBuffer(mut self, a: &Alloc into self, size: int): Error!u64 {
+    try self.CheckLost()
     id := self.AllocHandle()
     var mem := HeapList[u8].New(a)
     for _ in 0..size {
@@ -89,7 +112,7 @@ StubDevice.CreateBuffer(mut self, a: &Alloc into self, size: int): OutOfMemory!u
             fail e
         }
     }
-    sbm := StubBufMem(alive: true, bytes: mem)
+    sbm := StubBufMem(alive: true, holds_accel: false, taken: false, bytes: mem)
     self.buf_mems.Push(a, sbm) else e {
         StubBufMem(bytes, ..) := sbm
         bytes.Free(a)
@@ -99,12 +122,31 @@ StubDevice.CreateBuffer(mut self, a: &Alloc into self, size: int): OutOfMemory!u
     return Cast[u64](self.buf_mems.Len())
 }
 
+StubDevice.OpenSharedBuffer(mut self, a: &Alloc into self, size: int): Error!u64 {
+    id := try self.CreateBuffer(a, size)
+    self.buf_mems[Cast[int](id - 1)].taken = true
+    return id
+}
+
+StubDevice.BufferBytes(&self): u64 {
+    var n: u64 = 0
+    for i in 0..self.buf_mems.Len() {
+        if !self.buf_mems[i].taken {
+            n += Cast[u64](self.buf_mems[i].bytes.Len())
+        }
+    }
+    return n
+}
+
 StubDevice.DestroyBuffer(mut self, a: &Alloc, id: u64) {
     if id == 0 {
         return
     }
     idx := Cast[int](id - 1)
     if idx >= 0 && idx < self.buf_mems.Len() && self.buf_mems[idx].alive {
+        if self.buf_mems[idx].holds_accel {
+            Panic("gpu stub: a buffer destroyed before the structure in it")
+        }
         self.buf_mems[idx].alive = false
         self.buf_mems[idx].bytes.Clear()
         self.FreeHandle(id)
@@ -112,15 +154,22 @@ StubDevice.DestroyBuffer(mut self, a: &Alloc, id: u64) {
     _ = a
 }
 
+// A structure has the ID of the buffer it lives in.
+StubDevice.CreateAccel(mut self, buf_id: u64): u64 {
+    self.buf_mems[Cast[int](buf_id - 1)].holds_accel = true
+    self.live_native += 1
+    return buf_id
+}
+
+StubDevice.DestroyAccel(mut self, id: u64) {
+    self.buf_mems[Cast[int](id - 1)].holds_accel = false
+    self.FreeHandle(id)
+}
+
 StubDevice.SubmitStream(mut self, st: &CommandStream, serial: u64): Error!void {
-    match self.fail_next_submit {
-        some(e) {
-            self.fail_next_submit = none
-            fail e
-        }
-        none {}
-    }
-    _ = serial
+    try self.CheckLost()
+    self.pending_zeros = false
+    self.submitted_serial = serial
     _ = st
 }
 
@@ -134,24 +183,25 @@ StubDevice.RecordStreamOps(mut self, a: &Alloc, st: &CommandStream, pool: &Chunk
             w0 := ch.words[wi]
             op := UnpackOp(w0)
             words := UnpackWords(w0)
-            self.submitted_ops.Push(a, op) else {}
             if words <= 0 {
                 break
             }
+            self.submitted_ops.Push(a, op) else {}
             wi += words
         }
     }
 }
 
+// The last serial finished. As on a real backend, one that was never submitted
+// means that the device is gone.
+StubDevice.Completed(mut self): Error!u64 {
+    self.lost = self.lost || self.completed_serial > self.submitted_serial
+    try self.CheckLost()
+    return self.completed_serial
+}
+
 StubDevice.WaitSerial(mut self, serial: u64): Error!void {
-    match self.fail_next_submit {
-        some(e) {
-            self.fail_next_submit = none
-            fail e
-        }
-        none {}
-    }
-    if serial > self.completed_serial {
+    if (try self.Completed()) < serial {
         self.completed_serial = serial
     }
 }
@@ -184,7 +234,11 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
     var caps: [44]FormatCaps = [NoCaps; 44]
     for i in 0..TextureFormatCount {
         f := FormatByIndex(i)
-        caps[i] = RowOf(f).guaranteed
+        row := RowOf(f)
+        caps[i] = row.guaranteed
+        if !row.is_compressed && !row.is_srgb && !IsDepthStencilFormat(f) && f != TextureFormat.Bgra8Unorm && f != TextureFormat.Rgb10a2Unorm && f != TextureFormat.Rg11b10Ufloat {
+            caps[i].storage = true
+        }
         if o.features.float32_filterable && (i == FormatIndex(TextureFormat.R32Float) || i == FormatIndex(TextureFormat.Rg32Float) || i == FormatIndex(TextureFormat.Rgba32Float)) {
             caps[i].filterable = true
         }
@@ -200,6 +254,9 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
         kind: AdapterKind.Software,
         limits: cfg.limits,
         features: o.features,
+        driver_version: 1,
+        api_version: 0,
+        driver_text: Zero[vk.DriverText](),
     )
     st := DeviceState(
         info,
@@ -207,6 +264,7 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
         limits: cfg.limits,
         features: o.features,
         backend: Backend.Auto,
+        debug: o.debug,
         native: Native.Stub(s: StubDevice.New(a)),
         adapter_name_bytes: HeapList[u8].New(a),
         depth_bias_clamp_ok: cfg.depth_bias_clamp_ok,
@@ -222,6 +280,9 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
         msg_bytes: HeapList[u8].New(a),
         planted_bug: PlantedBug.None,
         buffers: SlotTable[BufferEntry].New(a),
+        accels: SlotTable[AccelEntry].New(a),
+        shared_readers: SlotTable[SharedReaderEntry].New(a),
+        instance_records: HeapList[InstanceRecord].New(a),
         textures: SlotTable[TextureEntry].New(a),
         views: SlotTable[ViewEntry].New(a),
         samplers: SlotTable[SamplerEntry].New(a),
@@ -248,8 +309,9 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
 Native.CloseAll(self, a: &Alloc): int {
     match self {
         .Dx(d) {
+            leaks := d.LiveNativeForTest()
             d.Close()
-            return 0
+            return leaks
         }
         .Vk(v) { return v.Close() }
         .Stub(s) { return s.CloseAll(a) }
@@ -257,10 +319,17 @@ Native.CloseAll(self, a: &Alloc): int {
 }
 
 Device.NativeCreateBuffer(mut self, size: int, u: &BufferUsage, label: str): Error!u64 {
+    self.PassLossPoint(LossPoint.Allocation)
     a := self.heap.Alloc()
     st := self.state.Mut()
     match mut st.native {
-        .Stub(s) { return try s.CreateBuffer(a, size) }
+        .Stub(s) {
+            id := s.CreateBuffer(a, size) else e fail self.RecordStubLoss(e)
+            if !u.map_read && !u.map_write && !u.accel_scratch {
+                s.pending_zeros = true
+            }
+            return id
+        }
         .Dx(d) {
             spec := dx.BufferSpec(
                 size,
@@ -269,6 +338,9 @@ Device.NativeCreateBuffer(mut self, size: int, u: &BufferUsage, label: str): Err
                 storage: u.storage,
                 map_read: u.map_read,
                 map_write: u.map_write,
+                accel_input: u.accel_input,
+                accel_scratch: u.accel_scratch,
+                accel_store: false,
                 label,
             )
             nh := d.CreateBuffer(&spec) else e {
@@ -288,14 +360,37 @@ Device.NativeCreateBuffer(mut self, size: int, u: &BufferUsage, label: str): Err
                 uniform: u.uniform,
                 uniform_dynamic: u.uniform_dynamic,
                 storage: u.storage,
+                indirect: u.indirect,
                 copy_src: u.copy_src,
                 copy_dst: u.copy_dst,
                 map_read: u.map_read,
                 map_write: u.map_write,
+                accel_input: u.accel_input,
+                accel_scratch: u.accel_scratch,
+                accel_store: false,
                 label,
             )
             return v.CreateBuffer(bd) else e fail self.RecordNativeVkError(e)
         }
+    }
+}
+
+// Whether creations or writes wait for the next submission to run them.
+Native.HasPendingPreSubmit(&self): bool {
+    return match self {
+        .Stub(s) { s.pending_zeros }
+        .Dx(d) { d.HasPendingPreSubmit() }
+        .Vk(v) { v.HasPendingPreSubmit() }
+    }
+}
+
+// Whether the next submission zeroes buffer id, which was just created. The
+// others may answer true for a buffer that the submission leaves alone.
+Native.ZeroesNext(&self, id: u64): bool {
+    return match self {
+        .Vk(v) { v.BufferAwaitsZero(id) }
+        .Dx(d) { d.BufferAwaitsZero(id) }
+        .Stub(..) { self.HasPendingPreSubmit() }
     }
 }
 
@@ -333,22 +428,29 @@ Native.DestroyShader(mut self, id: u64) {
 }
 
 Device.NativeCreateTexture(mut self, td: &TextureDesc): Error!u64 {
+    self.PassLossPoint(LossPoint.Allocation)
     a := self.heap.Alloc()
     st := self.state.Mut()
     row := RowOf(td.format)
     match mut st.native {
-        .Stub(s) { return s.AllocHandle() }
+        .Stub(s) {
+            s.CheckLost() else e fail self.RecordStubLoss(e)
+            s.pending_zeros = true
+            return s.AllocHandle()
+        }
         .Dx(d) {
             spec := dx.TextureSpec(
                 dxgi_res: row.dxgi_res,
                 dxgi_rtv_dsv: row.dxgi_rtv_dsv,
                 width: td.width,
                 height: td.height,
+                depth: td.depth,
                 layers: td.layers,
                 mips: td.mips,
                 samples: td.samples,
                 sampled: td.usage.sampled,
                 render_target: td.usage.render_target,
+                storage: td.usage.storage,
                 is_depth: IsDepthStencilFormat(td.format),
                 copy_src: td.usage.copy_src,
                 copy_dst: td.usage.copy_dst,
@@ -378,6 +480,7 @@ Device.NativeCreateTexture(mut self, td: &TextureDesc): Error!u64 {
                 vk_format: row.vk_format,
                 width: td.width,
                 height: td.height,
+                depth: td.depth,
                 layers: td.layers,
                 mips: td.mips,
                 samples: td.samples,
@@ -385,6 +488,7 @@ Device.NativeCreateTexture(mut self, td: &TextureDesc): Error!u64 {
                 copy_dst: td.usage.copy_dst,
                 sampled: td.usage.sampled,
                 render_target: td.usage.render_target,
+                storage: td.usage.storage,
                 is_depth: IsDepthStencilFormat(td.format),
                 has_stencil: HasStencilAspect(td.format),
                 is_compressed: row.is_compressed,
@@ -426,6 +530,7 @@ Device.NativeCreateView(mut self, ve: &ViewEntry): Error!u64 {
                 mip_count: ve.mip_count,
                 first_layer: ve.first_layer,
                 layer_count: ve.layer_count,
+                depth: ve.depth,
                 samples: ve.samples,
                 render_target: ve.usage.render_target,
                 sampled: ve.usage.sampled,

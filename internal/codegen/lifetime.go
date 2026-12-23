@@ -395,7 +395,8 @@ func excludeEscapedBorrows(g *packGen, b *mir.Body, rpo []int, hasEnd []bool) {
 			return true, true
 		}
 		key := it.Key.String()
-		if strings.HasPrefix(key, "std.raw.") || strings.HasPrefix(key, "std.mem.AsBytes") || strings.HasPrefix(key, "std.mem.SliceAsBytes") {
+		if strings.HasPrefix(key, "std.raw.") || strings.HasPrefix(key, "std.mem.AsBytes") || strings.HasPrefix(key, "std.mem.SliceAsBytes") ||
+			key == "std.gpu.BytesOf" || key == "std.gpu.SliceBytes" || key == "std.gpu.SliceBytesMut" {
 			return true, true
 		}
 		if _, ok := it.Decl.(*types.FuncDecl); !ok {

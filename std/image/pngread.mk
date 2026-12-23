@@ -3,7 +3,8 @@
 // What: DecodePng and scanline unfiltering.
 // How: validates signature, chunks and CRC-32s sequentially without
 // allocation past DecodeLimits, inflates IDAT bytes in a temporary
-// sub-arena with exact scanline byte limit, then unfilters into a.
+// sub-arena with exact scanline byte limit, then unfilters into a. What is
+// not stored as Image has it goes through a second temporary buffer.
 
 import std.compress
 import std.hash
@@ -12,6 +13,7 @@ const TagIhdr: u32 = 0x49484452
 const TagPlte: u32 = 0x504C5445
 const TagIdat: u32 = 0x49444154
 const TagIend: u32 = 0x49454E44
+const TagTrns: u32 = 0x74524E53
 
 // ValidChunkType reports whether tag consists of four ASCII letters [A-Za-z].
 ValidChunkType(tag: u32): bool {
@@ -39,18 +41,13 @@ ValidIhdrPair(ctype: u8, depth: u8): bool {
     return false
 }
 
-// PixelsForColor returns the Pixels format for a supported 8-bit color_type.
-PixelsForColor(ctype: u8): ?Pixels {
-    if ctype == 0 {
-        return some(Pixels.Gray8)
+// IsHoles reports whether the body of tRNS fits what came before it.
+IsHoles(data: []u8, form: &PngForm): bool {
+    return match form.color_type {
+        GrayType { data.Len() == 2 }
+        RgbType { data.Len() == 6 }
+        _ { data.Len() > 0 && data.Len() * 3 <= form.palette.Len() }
     }
-    if ctype == 2 {
-        return some(Pixels.Rgb8)
-    }
-    if ctype == 6 {
-        return some(Pixels.Rgba8)
-    }
-    return none
 }
 
 // UnfilterScanlines reverses PNG scanline filters 0..4 from raw into out.
@@ -117,11 +114,43 @@ GatherIdat(tmp: &Arena, bytes: []u8, first: int, total: int): Error![]u8 from tm
     return buf[..]
 }
 
-/// Decodes a non-interlaced 8-bit Gray, RGB or RGBA PNG. Never panics on its
-/// input. Errors: Invalid(why), Unsupported, TooLarge, OutOfMemory. O(bytes);
-/// allocates the image in a, bounded by limits.max_bytes. A failed decode
-/// retains no pixel buffer. Scratch includes the filtered rows and, for
-/// split payloads, a copy of the compressed bytes. Chunk bookkeeping is O(1).
+// InflateRows returns the filtered rows of all passes, checked.
+InflateRows(tmp: &Arena, idat: []u8, form: &PngForm): Error![]u8 from tmp {
+    want := form.PackedBytes()
+    raw := compress.Unzlib(tmp, idat, want) else e {
+        match e {
+            OutOfMemory { fail OutOfMemory }
+            _ { fail Invalid(why: Why.BadZlib) }
+        }
+    }
+    if raw.Len() != want {
+        fail Invalid(why: Why.BadZlib)
+    }
+    try form.CheckFilters(raw)
+    return raw
+}
+
+// UnpackRows returns the packed rows of all passes without their filters. The
+// filtered ones are gone when it returns.
+UnpackRows(tmp: &Arena, idat: []u8, form: &PngForm): Error![]u8 from tmp {
+    var own := try tmp.Sub()
+    defer own.Free()
+    raw := try InflateRows(&own, idat, form)
+    rows := try tmp.Slice[u8](raw.Len())
+    form.Unfilter(raw, rows)
+    return rows[..]
+}
+
+/// Decodes a PNG of any color type and depth, interlaced or not, to the fewest
+/// channels that hold it: Gray8, Rgb8 or Rgba8, and with 16 bits per sample
+/// Gray16, Rgb16 or Rgba16. Fewer than 8 bits are scaled to 8, a palette gives
+/// its colors, and gray with alpha or a color that stands for holes gives RGBA.
+///
+/// Never panics on its input. Errors: Invalid(why), Unsupported for an unknown
+/// critical chunk, TooLarge, OutOfMemory. O(bytes + pixels); allocates the image
+/// in a, bounded by limits.max_bytes. A failed decode retains no pixel buffer.
+/// Scratch is about twice the size of the image at most and, for split
+/// payloads, a copy of the compressed bytes. Chunk bookkeeping is O(1).
 export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from a {
     n := bytes.Len()
     sig_check := if n < 8 { n } else { 8 }
@@ -139,14 +168,15 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
     var seen_idat := false
     var ended_idat := false
     var seen_iend := false
-    var width := 0
-    var height := 0
-    var bpp := 0
-    var color_type: u8 = 0
-    var px := Pixels.Rgba8
-    var row_bytes := 0
-    var pixel_bytes := 0
-    var raw_bytes := 0
+    var form := PngForm(
+        width: 0,
+        height: 0,
+        color_type: GrayType,
+        depth: 8,
+        is_interlaced: false,
+        palette: bytes[..0],
+        holes: bytes[..0],
+    )
     var total_idat := 0
     var tmp := try a.Sub()
     defer tmp.Free()
@@ -189,7 +219,7 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
             w64 := Cast[i64](Be32(data, 0))
             h64 := Cast[i64](Be32(data, 4))
             depth := data[8]
-            color_type = data[9]
+            color_type := data[9]
             comp := data[10]
             filt := data[11]
             interlace := data[12]
@@ -202,49 +232,37 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
             if !ValidIhdrPair(color_type, depth) {
                 fail Invalid(why: Why.BadHeader)
             }
-            if interlace != 0 || depth != 8 {
-                fail Unsupported
-            }
-            px = PixelsForColor(color_type) else fail Unsupported
-            bpp = BytesPerPixel(px)
-            if limits.max_width <= 0 || limits.max_height <= 0 || limits.max_bytes <= 0 {
-                fail TooLarge
-            }
-            if w64 > Cast[i64](limits.max_width) || h64 > Cast[i64](limits.max_height) {
-                fail TooLarge
-            }
-            max_b := Cast[i64](limits.max_bytes)
-            if w64 > max_b / Cast[i64](bpp) {
-                fail TooLarge
-            }
-            row64 := w64 * Cast[i64](bpp)
-            if h64 > max_b / row64 {
-                fail TooLarge
-            }
-            pix64 := row64 * h64
-            max_i64: i64 = 9223372036854775807
-            if h64 > max_i64 - pix64 {
-                fail TooLarge
-            }
-            raw64 := pix64 + h64
-            width = int(w64)
-            height = int(h64)
-            row_bytes = int(row64)
-            pixel_bytes = int(pix64)
-            raw_bytes = int(raw64)
+            form.width = int(w64)
+            form.height = int(h64)
+            form.color_type = color_type
+            form.depth = int(depth)
+            form.is_interlaced = interlace != 0
+            // Refuse a size early. Alpha for the holes may add to it below.
+            _ = try form.PixelBytes(&limits)
             seen_ihdr = true
         } else if tag == TagIhdr {
             fail Invalid(why: Why.BadChunk)
         } else if tag == TagPlte {
-            if seen_idat || seen_plte || color_type == 0 {
+            if seen_idat || seen_plte || form.color_type == GrayType || form.color_type == GrayAlphaType {
                 fail Invalid(why: Why.BadChunk)
             }
             if clen == 0 || clen % 3 != 0 || clen > 768 {
                 fail Invalid(why: Why.BadChunk)
             }
             seen_plte = true
+            if form.color_type == PaletteType {
+                if clen > 3 << Trunc[u32](form.depth) {
+                    fail Invalid(why: Why.BadChunk)
+                }
+                form.palette = data
+            }
+        } else if tag == TagTrns && form.color_type != GrayAlphaType && form.color_type != RgbaType {
+            if seen_idat || form.holes.Len() > 0 || !IsHoles(data, &form) {
+                fail Invalid(why: Why.BadChunk)
+            }
+            form.holes = data
         } else if tag == TagIdat {
-            if ended_idat {
+            if ended_idat || (form.color_type == PaletteType && !seen_plte) {
                 fail Invalid(why: Why.BadChunk)
             }
             seen_idat = true
@@ -273,23 +291,19 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
         fail Invalid(why: Why.Truncated)
     }
 
+    pixel_bytes := try form.PixelBytes(&limits)
     idat := try GatherIdat(&tmp, bytes, first_idat, total_idat)
-    raw := compress.Unzlib(&tmp, idat, raw_bytes) else e {
-        match e {
-            OutOfMemory { fail OutOfMemory }
-            _ { fail Invalid(why: Why.BadZlib) }
-        }
+    px := form.Pixels()
+    if form.IsPlain() {
+        // Every malformed row was refused while each allocation is still in tmp.
+        raw := try InflateRows(&tmp, idat, &form)
+        out := try a.Slice[u8](pixel_bytes)
+        UnfilterScanlines(raw, out, form.height, form.RowBytes(form.width), form.FilterStep())
+        return Image(width: form.width, height: form.height, pixels: px, data: out[..])
     }
-    if raw.Len() != raw_bytes {
-        fail Invalid(why: Why.BadZlib)
-    }
-    // Reject a late malformed row while every allocation is still in tmp.
-    for y in 0..height {
-        if raw[y * (row_bytes + 1)] > 4 {
-            fail Invalid(why: Why.BadFilter)
-        }
-    }
+    rows := try UnpackRows(&tmp, idat, &form)
+    try form.CheckPlaces(rows)
     out := try a.Slice[u8](pixel_bytes)
-    UnfilterScanlines(raw, out, height, row_bytes, bpp)
-    return Image(width, height, pixels: px, data: out[..])
+    form.Expand(rows, out)
+    return Image(width: form.width, height: form.height, pixels: px, data: out[..])
 }

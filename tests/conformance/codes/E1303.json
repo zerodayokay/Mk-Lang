@@ -1,0 +1,1 @@
+{"phase":"types","diagnostics":[{"code":"E1303","name":"gpu-binding","phase":"types","root":1,"at":{"file":"E1303.mk","line":2,"col":16,"end_line":2,"end_col":20},"message":"compute workgroup dimension 2048 must be in 1..1024","facts":{},"fixes":[],"alternatives":[],"explain":"mk explain E1303"}],"omitted":0}

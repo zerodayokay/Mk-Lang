@@ -1,10 +1,11 @@
 // Why: parsing and formatting can agree on the same wrong layout or byte
 // order, and a short output slice must never receive a partial value.
 //
-// What: UUID values, parsing, output buffers, map keys and Format tests.
+// What: UUID values, parsing, output buffers, map keys, Format and Random tests.
 //
 // How: compare known text and byte vectors, change one position at a time,
-// guard output with sentinels and make an unbuffered writer refuse a write.
+// guard output with sentinels and make an unbuffered writer refuse a write. Many
+// draws of Random show which bits are fixed.
 
 import std.core
 
@@ -184,4 +185,44 @@ test "UUID Format writes one canonical run and propagates WriteError" {
         return
     }
     Panic("writer failure was lost")
+}
+
+// The bits that a version 4 UUID leaves to chance, and the value of the others.
+const RandomBits: [16]u8 = [
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 0xFF,
+    0x3F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+]
+const Stamp: [16]u8 = [0, 0, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, 0]
+
+test "Random is version 4 of RFC 9562 and every other bit takes both values" (sys: &System) {
+    var ones: [16]u8 = Zero()
+    var zeros: [16]u8 = Zero()
+    for _ in 0..128 {
+        octets := (try Random(sys.io)).Bytes()
+        for i in 0..16 {
+            ones[i] |= octets[i]
+            zeros[i] |= ~octets[i]
+        }
+    }
+    // A random bit has one value in all 128 draws with probability 2^-127.
+    for i in 0..16 {
+        Assert(ones[i] == Stamp[i] | RandomBits[i])
+        Assert(zeros[i] == ~Stamp[i])
+    }
+}
+
+RandomCanceled(io: Io): bool {
+    _ = Random(io) else return true
+    return false
+}
+
+test "Random in a cancelled scope is Canceled" (sys: &System) {
+    var c := false
+    var nc := true
+    scope s := sys.io.Scope() {
+        s.Cancel()
+        c = RandomCanceled(sys.io)
+        nc = RandomCanceled(sys.io.NoCancel())
+    }
+    Assert(c && !nc)
 }

@@ -584,10 +584,11 @@ FindNum(t: &Tape, num: u64): int {
 }
 
 // MakesHandle: a successful op returns a new handle (tape.mk's HNew
-// entries, and the call ops IoOpDirOpenAt and IoOpListen).
+// entries, and the call ops IoOpDirOpenAt, IoOpHoldDir and IoOpListen).
 MakesHandle(op: u8): bool {
     return op == OOpen || op == OAccept || op == OListen || op == ODial || op == OOpenDir || op == OUdp ||
-        op == OInherited || op == CallTag(core.IoOpDirOpenAt) || op == CallTag(core.IoOpListen)
+        op == OInherited || op == CallTag(core.IoOpDirOpenAt) || op == CallTag(core.IoOpHoldDir) ||
+        op == CallTag(core.IoOpListen)
 }
 
 // LogHandle is the number a recording logs for its live handle h: the one

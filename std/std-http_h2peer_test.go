@@ -30,6 +30,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 const mkH2PeerServerProg = `import std.crypto
@@ -245,7 +247,7 @@ func launchMkH2Server(t *testing.T, exe, mode, cert, key string) (int, func()) {
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+	if err := childproc.Start(cmd); err != nil {
 		t.Fatal(err)
 	}
 	exited := make(chan struct{})

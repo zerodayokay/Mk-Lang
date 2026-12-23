@@ -192,9 +192,9 @@ Never(b: []u8) {
 }
 
 test "stuck" {
-    var n := 1
-    for n > 0 {
-        n = n % 1000 + 1
+    var n := 0
+    for n < 300_000_000_000 {
+        n = n +% 1
     }
     testing.Fuzz(Never)
 }

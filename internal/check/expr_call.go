@@ -462,6 +462,12 @@ func (u *unit) applyCall(e *ast.CallExpr, cs *callee, want types.TypeID) types.T
 		u.presentArg = u.presentFnArg(e)
 		defer func() { u.presentArg = prev }()
 	}
+	shaderOf := u.gpuHostIntrinsicName(cs.item) == "ShaderOf" // gpu.go
+	if shaderOf {
+		prev := u.shaderOfArg
+		u.shaderOfArg = u.presentFnArg(e)
+		defer func() { u.shaderOfArg = prev }()
+	}
 	for i, a := range e.Args {
 		if a == nil || a.Value == nil {
 			continue
@@ -517,6 +523,9 @@ func (u *unit) applyCall(e *ast.CallExpr, cs *callee, want types.TypeID) types.T
 	if present {
 		u.presentArgRule(e)
 	}
+	if shaderOf {
+		u.shaderOfArgRule(e)
+	}
 	nameAt := e.Fun.Span()
 	if cs.name != nil {
 		nameAt = cs.name.Span()
@@ -537,7 +546,15 @@ func (u *unit) applyCall(e *ast.CallExpr, cs *callee, want types.TypeID) types.T
 			u.lanesCall(e, cs.item, u.b.Generic[inst])         // simd.Lanes[T]() is a constant
 			u.mmioLane(at, cs.item, u.b.Generic[inst])
 			u.offsetOfCall(e, cs.item, u.b.Generic[inst])
+			u.gpuHostIntrinsicRules(e, cs.item, inst)
 		}
+	}
+	var gpuInstArgs []types.GenericArg
+	if inst != 0 && int(inst) < len(u.b.Generic) {
+		gpuInstArgs = u.b.Generic[inst]
+	}
+	if cs.item != types.NoItem {
+		u.gpuCheckCall(e.Span(), u.c.cfg.Items.Get(cs.item), sig, gpuInstArgs)
 	}
 	u.cpuNameArg(e, cs.item) // CpuFeatures.Of and Has
 	u.genUse(e, sig, "call")
@@ -1031,6 +1048,9 @@ func (u *unit) receiver(x ast.Expr, mode types.Receiver, v types.TypeID, n int) 
 	case types.ByShared:
 		adj.Kind, passed = AdjRefShared, u.tab.Ref(v)
 	case types.ByMut:
+		if info, ok := u.gpuIndexBase(x); ok {
+			u.err(diag.E1301, x.Span(), "cannot call `mut self` method directly on `gpu."+info.kind+"[i]`; load into a local, mutate it, and store back")
+		}
 		u.constMutation(x, "borrowed mut")
 		adj.Kind, passed = AdjRefMut, u.tab.Mut(v)
 	default:

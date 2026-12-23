@@ -2,8 +2,8 @@
 // the value exactly once, wake exactly one task, and leave the value with the
 // caller when it fails or is cancelled.
 //
-// What: Chan[T] with New, Send, TrySend, Recv, Close, Free, FreeEmpty and
-// FreeEach; the channel lock (ChanLock, ChanUnlock); parking (ParkCell); the
+// What: Chan[T] with New, Send, TrySend, Recv, TryRecv, Close, Free,
+// FreeEmpty and FreeEach; the channel lock (ChanLock, ChanUnlock); parking (ParkCell); the
 // support of sync.Select (ChanWatch, ChanUnwatch, ChanPass, SelFireOne,
 // SelFireAll, SelParkWait); and the cancellation check SyncCancel with
 // SyncWait and SyncWake. The raw field access is mem_chan.mk's.
@@ -547,6 +547,57 @@ export Chan[T].Recv(&self, io: Io): Canceled|Closed!T {
         fail Closed
     }
     return x
+}
+
+/// The oldest value sent, without waiting: none when there is none now.
+/// Closed when the channel is closed and empty. O(1) besides the lock wait;
+/// allocates nothing.
+///
+/// At capacity 0 it succeeds only when a task is waiting in Send. It takes
+/// no Io and does not check for cancellation. It never waits for a sender,
+/// but it may wait briefly for the channel's lock, as TrySend.
+export Chan[T].TryRecv(&self): Closed!?T {
+    st := self.st
+    ChanLockNoIo(st)
+    m := ChanMetaMut(st)
+    s := QPop(mut m.sq)
+    if raw.IsNull(s) {
+        if m.used == 0 {
+            closed := m.closed
+            ChanUnlockNoIo(st)
+            if closed {
+                fail Closed
+            }
+            return none
+        }
+        at := m.head
+        m.head += 1
+        if m.head == m.cap {
+            m.head = 0
+        }
+        m.used -= 1
+        x := RingTake(m.buf, at)
+        ChanUnlockNoIo(st)
+        return some(x)
+    }
+    if m.cap == 0 {
+        x := TakeElem(WElem(s))
+        k := Hand(s, 1)
+        ChanUnlockNoIo(st)
+        WakeCell(k)
+        return some(x)
+    }
+    at := m.head // the ring is full (C1), as in Recv
+    x := RingTake(m.buf, at)
+    RingPut(m.buf, at, TakeElem(WElem(s)))
+    m.head += 1
+    if m.head == m.cap {
+        m.head = 0
+    }
+    k := Hand(s, 1)
+    ChanUnlockNoIo(st)
+    WakeCell(k)
+    return some(x)
 }
 
 // ParkCanceled is ParkCell's result when the wait was cancelled and the

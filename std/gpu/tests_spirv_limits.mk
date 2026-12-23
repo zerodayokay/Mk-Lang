@@ -4,8 +4,9 @@
 //
 // What: crafted modules whose type sizes overflow 64-bit arithmetic through
 // arrays, vectors, matrices, struct offsets and push constants; the 4 GiB
-// type-size boundary; the 1,024 recorded decorations and 256 integer
-// constants; and a doubling struct chain whose naive walk is exponential.
+// type-size boundary; the fixed stack caps (CheckSpirv) and dynamic caps
+// (ReflectSpirv / CheckShaderWith) on decorations, integer constants, types,
+// and globals; and a doubling struct chain whose naive walk is exponential.
 //
 // How: builds little-endian word lists with the Push* helpers of
 // tests_spirv.mk and asserts the exact Misuse (or none) from CheckSpirv and
@@ -253,7 +254,8 @@ test "spirv type size: reflected block sizes are exact" (sys: &System) {
 // RelaxedPrecision, 3 OpConstant u32, 4 OpSpecConstant u32, 5 OpConstant f32.
 SpvLimFlood(a: &Arena, which: int, count: int): List[u8] {
     var buf := List[u8].New(a)
-    SpvLimStart(a, mut buf, 8192)
+    bound := if count + 2000 > 8192 { Cast[u32](count + 2000) } else { u32(8192) }
+    SpvLimStart(a, mut buf, bound)
     SpvLimBlockDecs(a, mut buf)
     for k in 0..count {
         id := Cast[u32](1000 + k)
@@ -281,24 +283,28 @@ SpvLimFlood(a: &Arena, which: int, count: int): List[u8] {
     return buf
 }
 
-test "spirv decorations: 1,024 recorded is the limit, then LimitExceeded" (sys: &System) {
+test "spirv decorations: stack limit and dynamic limit enforce LimitExceeded" (sys: &System) {
     a := sys.arena
+    h := sys.heap.Alloc()
     // The block itself carries three decorations.
-    Assert(SpvLimCheck(SpvLimFlood(a, 0, 1021).Items()).IsNone())
-    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimFlood(a, 0, 1022).Items())))
-    Assert(SpvLimCheck(SpvLimFlood(a, 1, 1021).Items()).IsNone())
-    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimFlood(a, 1, 1022).Items())))
-    Assert(SpvLimIsLimit(SpvLimReflect(sys.heap.Alloc(), SpvLimFlood(a, 1, 1022).Items())))
+    // CheckSpirv (zero-alloc stack fast path): SpvFixedMaxDecorations (2,048).
+    Assert(SpvLimCheck(SpvLimFlood(a, 0, SpvFixedMaxDecorations - 3).Items()).IsNone())
+    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimFlood(a, 0, SpvFixedMaxDecorations - 2).Items())))
+    Assert(SpvLimCheck(SpvLimFlood(a, 1, SpvFixedMaxDecorations - 3).Items()).IsNone())
+    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimFlood(a, 1, SpvFixedMaxDecorations - 2).Items())))
+    // ReflectSpirv (dynamic): accepts past stack limit and enforces SpvMaxDecorations (131,072).
+    Assert(SpvLimReflect(h, SpvLimFlood(a, 1, SpvFixedMaxDecorations - 2).Items()).IsNone())
+    Assert(SpvLimReflect(h, SpvLimFlood(a, 0, SpvMaxDecorations - 3).Items()).IsNone())
+    Assert(SpvLimIsLimit(SpvLimReflect(h, SpvLimFlood(a, 1, SpvMaxDecorations - 2).Items())))
 }
 
 test "spirv decorations: a binding past the limit is not dropped" (sys: &System) {
     a := sys.arena
-    // Two variables share (set 0, binding 0), but their decorations come
-    // after the block's own decoration and 1,023 fillers.
+    // Two variables share (set 0, binding 0), after fillers past the stack limit.
     var buf := List[u8].New(a)
     SpvLimStart(a, mut buf, 8192)
     PushOp2(a, mut buf, SpvOpDecorate, 90, SpvDecBlock)
-    for k in 0..1023 {
+    for k in 0..(SpvFixedMaxDecorations - 1) {
         PushOp3(a, mut buf, SpvOpDecorate, Cast[u32](1000 + k), SpvDecLocation, 0)
     }
     PushOp3(a, mut buf, SpvOpDecorate, 99, SpvDecDescriptorSet, 0)
@@ -310,33 +316,40 @@ test "spirv decorations: a binding past the limit is not dropped" (sys: &System)
     PushOp3(a, mut buf, SpvOpTypePointer, 91, SpvScUniform, 90)
     PushOp3(a, mut buf, SpvOpVariable, 91, 99, SpvScUniform)
     PushOp3(a, mut buf, SpvOpVariable, 91, 97, SpvScUniform)
-    Assert(SpvLimCheck(buf.Items()).IsSome())
+    Assert(SpvLimIsLimit(SpvLimCheck(buf.Items())))
+    // Dynamic ReflectSpirv reads all decorations and catches the duplicate binding!
+    Assert(SpvLimIs(SpvLimReflect(sys.heap.Alloc(), buf.Items()), Misuse.ShaderMismatch))
 }
 
 test "spirv decorations: ones the reader never reads do not count" (sys: &System) {
     Assert(SpvLimCheck(SpvLimFlood(sys.arena, 2, 4000).Items()).IsNone())
 }
 
-test "spirv constants: 256 integer constants is the limit, then LimitExceeded" (sys: &System) {
+test "spirv constants: stack limit and dynamic limit enforce LimitExceeded" (sys: &System) {
     a := sys.arena
-    Assert(SpvLimCheck(SpvLimFlood(a, 3, 256).Items()).IsNone())
-    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimFlood(a, 3, 257).Items())))
-    Assert(SpvLimCheck(SpvLimFlood(a, 4, 256).Items()).IsNone())
-    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimFlood(a, 4, 257).Items())))
-    Assert(SpvLimIsLimit(SpvLimReflect(sys.heap.Alloc(), SpvLimFlood(a, 3, 257).Items())))
+    h := sys.heap.Alloc()
+    // CheckSpirv (zero-alloc stack fast path): SpvFixedMaxIntConsts (512).
+    Assert(SpvLimCheck(SpvLimFlood(a, 3, SpvFixedMaxIntConsts).Items()).IsNone())
+    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimFlood(a, 3, SpvFixedMaxIntConsts + 1).Items())))
+    Assert(SpvLimCheck(SpvLimFlood(a, 4, SpvFixedMaxIntConsts).Items()).IsNone())
+    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimFlood(a, 4, SpvFixedMaxIntConsts + 1).Items())))
+    // ReflectSpirv (dynamic): accepts past stack limit and enforces SpvMaxIntConsts (32,768).
+    Assert(SpvLimReflect(h, SpvLimFlood(a, 3, SpvFixedMaxIntConsts + 1).Items()).IsNone())
+    Assert(SpvLimReflect(h, SpvLimFlood(a, 3, SpvMaxIntConsts).Items()).IsNone())
+    Assert(SpvLimIsLimit(SpvLimReflect(h, SpvLimFlood(a, 3, SpvMaxIntConsts + 1).Items())))
 }
 
 test "spirv constants: an array length past the limit is not dropped" (sys: &System) {
     a := sys.arena
-    // The length of f32[1000] is the 257th integer constant; dropping it would
-    // reflect the block as 4 bytes.
+    // The length of f32[1000] is the (SpvMaxIntConsts + 1)th integer constant;
+    // dropping it would reflect the block as 4 bytes.
     var buf := List[u8].New(a)
-    SpvLimStart(a, mut buf, 8192)
+    SpvLimStart(a, mut buf, Cast[u32](SpvMaxIntConsts + 2000))
     SpvLimBlockDecs(a, mut buf)
     PushOp3(a, mut buf, SpvOpDecorate, 10, SpvDecArrayStride, 4)
     PushOp2(a, mut buf, SpvOpTypeFloat, 2, 32)
     PushOp3(a, mut buf, SpvOpTypeInt, 3, 32, 0)
-    for k in 0..256 {
+    for k in 0..SpvMaxIntConsts {
         PushOp3(a, mut buf, SpvOpConstant, 3, Cast[u32](1000 + k), Cast[u32](k))
     }
     PushOp3(a, mut buf, SpvOpConstant, 3, 4, 1000)

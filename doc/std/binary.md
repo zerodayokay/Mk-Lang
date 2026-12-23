@@ -99,9 +99,40 @@ Invalid(): binary.Bounds!u8 {
 }
 ```
 
+## Write without knowing the size
+
+`binary.Builder` appends to memory it takes from an arena, for a file or a message whose size is known only at the end. It has the calls of a `Writer`, and also `PutU8`, `PutI8`, `PutF32` and `PutF64`. A float is written by its bits, so a negative zero and every NaN stay what they are. `SizedU16`, `SizedU32` and `SizedU64` write the length of a byte string and then its bytes. `Done()` ends the builder and returns the bytes, which live as long as the arena.
+
+`New` takes the largest size the output may have. A field that would pass it fails with `binary.Bounds` before any memory is taken, so a damaged length cannot use up the machine's memory.
+
+```mk
+// verdict: ok
+import std.binary
+
+Record(a: &Arena, name: str, weight: f64): binary.Bounds|OutOfMemory![]u8 from a {
+    var b := binary.Builder.New(a, binary.Little, 1 << 20)
+    try b.Bytes(b"REC1")
+    try b.SizedU32(name.AsBytes())
+    try b.PutF64(weight)
+    return b.Done()
+}
+
+export Main(sys: &System): binary.Bounds|OutOfMemory!void {
+    data := try Record(sys.arena, "bolt", 0.5)
+    var c := binary.Cursor.New(data[4..], binary.Little)
+    name := try c.Take(Cast[int](try c.U32()))
+    Assert(name.Len() == 4 && name[0] == b'b')
+    Assert(f64.FromBits(try c.U64()) == 0.5 && c.Remaining() == 0)
+}
+```
+
+`AsBytes()` borrows what is written so far. Use it to append a checksum of the bytes before it. When the size is known, a `Writer` over one slice of that size takes less memory, because a growing list can leave its earlier buffers in the arena.
+
 ## Errors and cost
 
-The only error is `binary.Bounds(offset, needed, remaining)`. All three fields count bytes. `offset` is relative to the slice used to start the operation. A negative offset or one past the end has zero bytes remaining. `Take` reports a negative count as supplied in `needed`. A zero-length transfer succeeds even at the end.
+The error of every operation is `binary.Bounds(offset, needed, remaining)`. A `Builder` can also fail with `OutOfMemory`. All three fields count bytes. `offset` is relative to the slice used to start the operation. A negative offset or one past the end has zero bytes remaining. `Take` reports a negative count as supplied in `needed`. A zero-length transfer succeeds even at the end.
+
+For a `Builder`, `remaining` counts up to its limit. For a length prefix that cannot hold the length, it is the largest size that such a field can have.
 
 A failed call changes neither the position nor the output. Earlier successful calls remain in effect. To check the size of a whole record before writing, compare its size with `Remaining()` first.
 
@@ -128,7 +159,7 @@ export Main(sys: &System): binary.Bounds!void {
 }
 ```
 
-All operations use constant auxiliary space and allocate nothing. Only `Writer.Bytes` takes time proportional to the input length. Every other operation, including `Take`, takes constant time. The module works on [freestanding targets](../reference.md#freestanding).
+Only a `Builder` allocates. All other operations use constant auxiliary space. Only `Bytes` and the `Sized` calls take time proportional to the input length, and an append to a `Builder` takes amortized constant time per byte. Every other operation, including `Take`, takes constant time. The module works on [freestanding targets](../reference.md#freestanding).
 
 ## API
 
@@ -152,6 +183,225 @@ export error Bounds(offset: int, needed: int, remaining: int)
 The requested field does not fit. The byte offset and requested size are
 reported unchanged, even when negative. An invalid offset has zero bytes
 remaining. A failed operation leaves the position and bytes unchanged.
+
+### `Builder`
+
+```
+export view struct Builder
+```
+
+A writer that grows in an arena, up to a limit in bytes. Each operation
+writes the entire field or changes nothing. It fails with Bounds past the
+limit, before any memory is taken, and with OutOfMemory when the arena
+cannot grow.
+
+### `Builder.AsBytes`
+
+```
+export Builder.AsBytes(&self): []u8 from self
+```
+
+- Flows: The result borrows from self.
+
+Borrows everything written so far, for a checksum over it. O(1), no
+allocation.
+
+### `Builder.Bytes`
+
+```
+export Builder.Bytes(mut self, src: []u8): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends all of src. Bounds past the limit, OutOfMemory when the arena cannot
+grow. Amortized O(src.Len()).
+
+### `Builder.Done`
+
+```
+export Builder.Done(self): []u8
+```
+
+- Flows: The result borrows from self.
+
+Ends the builder and returns everything written. The bytes live as long as
+the arena. O(1), no allocation.
+
+### `Builder.New`
+
+```
+export Builder.New(a: &Arena, order: Order, limit: int): Builder
+```
+
+- Flows: The result borrows from a.
+
+Starts empty in `a`, in the selected byte order, for at most `limit` bytes. A
+limit below zero counts as zero. It bounds what is written and not the spare
+room of a growing list. O(1), allocates nothing until the first field.
+
+### `Builder.Position`
+
+```
+export Builder.Position(&self): int
+```
+
+Returns the number of bytes written. O(1), no allocation.
+
+### `Builder.PutF32`
+
+```
+export Builder.PutF32(mut self, x: f32): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends the bits of an f32, which keeps the sign of zero and every NaN.
+Bounds past the limit, OutOfMemory when the arena cannot grow. Amortized
+O(1).
+
+### `Builder.PutF64`
+
+```
+export Builder.PutF64(mut self, x: f64): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends the bits of an f64, which keeps the sign of zero and every NaN.
+Bounds past the limit, OutOfMemory when the arena cannot grow. Amortized
+O(1).
+
+### `Builder.PutI16`
+
+```
+export Builder.PutI16(mut self, x: i16): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends an i16. Bounds past the limit, OutOfMemory when the arena cannot
+grow. Amortized O(1).
+
+### `Builder.PutI32`
+
+```
+export Builder.PutI32(mut self, x: i32): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends an i32. Bounds past the limit, OutOfMemory when the arena cannot
+grow. Amortized O(1).
+
+### `Builder.PutI64`
+
+```
+export Builder.PutI64(mut self, x: i64): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends an i64. Bounds past the limit, OutOfMemory when the arena cannot
+grow. Amortized O(1).
+
+### `Builder.PutI8`
+
+```
+export Builder.PutI8(mut self, x: i8): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends an i8. Bounds past the limit, OutOfMemory when the arena cannot
+grow. Amortized O(1).
+
+### `Builder.PutU16`
+
+```
+export Builder.PutU16(mut self, x: u16): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends a u16. Bounds past the limit, OutOfMemory when the arena cannot
+grow. Amortized O(1).
+
+### `Builder.PutU32`
+
+```
+export Builder.PutU32(mut self, x: u32): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends a u32. Bounds past the limit, OutOfMemory when the arena cannot
+grow. Amortized O(1).
+
+### `Builder.PutU64`
+
+```
+export Builder.PutU64(mut self, x: u64): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends a u64. Bounds past the limit, OutOfMemory when the arena cannot
+grow. Amortized O(1).
+
+### `Builder.PutU8`
+
+```
+export Builder.PutU8(mut self, x: u8): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends a u8. Bounds past the limit, OutOfMemory when the arena cannot
+grow. Amortized O(1).
+
+### `Builder.Remaining`
+
+```
+export Builder.Remaining(&self): int
+```
+
+Returns the number of bytes left up to the limit. O(1), no allocation.
+
+### `Builder.SizedU16`
+
+```
+export Builder.SizedU16(mut self, src: []u8): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends the length of src as a u16 and then src, or neither. Bounds past the
+limit or when the length does not fit in a u16, OutOfMemory when the arena
+cannot grow. Amortized O(src.Len()).
+
+### `Builder.SizedU32`
+
+```
+export Builder.SizedU32(mut self, src: []u8): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends the length of src as a u32 and then src, or neither. Bounds past the
+limit or when the length does not fit in a u32, OutOfMemory when the arena
+cannot grow. Amortized O(src.Len()).
+
+### `Builder.SizedU64`
+
+```
+export Builder.SizedU64(mut self, src: []u8): Bounds|OutOfMemory!void
+```
+
+- Errors: Bounds(offset: int, needed: int, remaining: int), OutOfMemory
+
+Appends the length of src as a u64 and then src, or neither. Bounds past the
+limit, OutOfMemory when the arena cannot grow. Amortized O(src.Len()).
 
 ### `Cursor`
 

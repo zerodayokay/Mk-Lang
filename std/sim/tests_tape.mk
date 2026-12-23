@@ -244,7 +244,8 @@ TapeErr(a: &Arena, e: fs.Error | OutOfMemory): str from a {
 // (made and removed here) and returns what each answered, one field per
 // call: Cwd, Absolute, Stat, SetModified, SetPermissions, Copy, Symlink,
 // ReadLink and StatLink, Seek, Truncate and DataSync, a Walk
-// (IoOpDirOpenAt), RemoveAll (IoOpRemoveAt) and a Stat after it.
+// (IoOpDirOpenAt), a directory made and held (IoOpHoldDir) with its path, reach,
+// owner and an entry (IoOpEntryAt), RemoveAll (IoOpRemoveAt) and a Stat after it.
 TapeFs(a: &Arena, h: &Heap, io: Io, root: str): str from a {
     var s := "fs"
     f := a.Fmt("{root}/f", (root)).Must()
@@ -317,11 +318,38 @@ TapeFs(a: &Arena, h: &Heap, io: Io, root: str): str from a {
     }
     w.Close()
     s = a.Fmt("{s} listed={listed}", (s, listed)).Must()
+    s = TapeHeld(a, io, s, a.Fmt("{root}/held", (root)).Must())
     fs.RemoveAll(io, root) else e {
         s = a.Fmt("{s} removeall={e}", (s, e)).Must()
     }
     s = TapeStat(a, io, s, root, false)
     return s
+}
+
+// TapeHeld adds to s what a directory made at p and held answers.
+TapeHeld(a: &Arena, io: Io, s: str, p: str): str from a {
+    d := fs.HeldDir.MakePrivate(io, p) else e return a.Fmt("{s} held={e}", (s, e)).Must()
+    defer d.Close()
+    at := d.Path(a, io) else e {
+        TapeErr(a, e)
+    }
+    r := d.Reach(io) else e return a.Fmt("{s} reach={e}", (s, e)).Must()
+    o := d.Owner(io) else e return a.Fmt("{s} owner={e}", (s, e)).Must()
+    reach := match r {
+        .Private { "private" }
+        .Movable { "movable" }
+        .Others { "others" }
+        .Unknown { "unknown" }
+    }
+    owner := match o {
+        .Own { "own" }
+        .Another { "another" }
+        .Unknown { "unknown" }
+    }
+    fs.MakeDir(io, a.Fmt("{p}/in", (p)).Must()) else {}
+    x := d.Entry(io, "in") else e return a.Fmt("{s} entry={e}", (s, e)).Must()
+    is_dir := x.kind == fs.Kind.Dir
+    return a.Fmt("{s} held={at} {reach} {owner} {is_dir}", (s, at, reach, owner, is_dir)).Must()
 }
 
 // TapeStat adds to s what Stat (or StatLink) of p answered.

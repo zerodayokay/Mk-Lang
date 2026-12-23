@@ -92,6 +92,13 @@ type unit struct {
 	// presentArg is the function argument of the dl.Present call being
 	// checked (present.go), which names an extern without unsafe.
 	presentArg ast.Expr
+	// shaderOfArg is the shader argument of the gpu.ShaderOf call being
+	// checked (gpu.go), which names a shader entry point directly.
+	shaderOfArg ast.Expr
+	// inGPU is true inside a `gpu` or `shader` body (excluding std.gpu's own
+	// CPU-backed intrinsics): unconstrained literals default to i32/f32 and
+	// the GPU language subset is enforced.
+	inGPU bool
 	// inContract is set while a requires, ensures or invariant predicate is
 	// checked.
 	inContract bool
@@ -178,6 +185,7 @@ func (m *Module) newUnitBase(it *types.Item) *unit {
 	if fd, ok := it.Decl.(*types.FuncDecl); ok {
 		b.Sig = &fd.Sig
 		u.sig = &fd.Sig
+		u.inGPU = fd.Sig.IsGPU() && !c.isGPUStdIntrinsic(it)
 		u.result = fd.Sig.Result
 		gens = fd.Sig.Generics
 		gens = c.withSliceImplicit(it, gens)
@@ -617,6 +625,9 @@ func (u *unit) literal(e *ast.BasicLit, neg bool, want types.TypeID) types.TypeI
 	case ast.TokInt:
 		v, ok := parseIntLit(e.Raw)
 		t := types.Int
+		if u.inGPU {
+			t = types.I32
+		}
 		if want != types.NoType && want != types.Poison {
 			wt := tab.Get(want)
 			switch {
@@ -648,8 +659,13 @@ func (u *unit) literal(e *ast.BasicLit, neg bool, want types.TypeID) types.TypeI
 		return t
 	case ast.TokFloat:
 		t := types.F64
+		if u.inGPU {
+			t = types.F32
+		}
 		if want == types.F32 {
 			t = types.F32
+		} else if want == types.F64 {
+			t = types.F64
 		} else if want != types.NoType && want != types.Poison && tab.Kind(want) == types.KParam {
 			u.needsBound(e.Span(), want, "a float literal")
 			return types.Poison
@@ -778,6 +794,16 @@ func (u *unit) name(e ast.Expr, want types.TypeID) types.TypeID {
 		case *types.GlobalDecl:
 			*u.b.use(e.ID()) = Use{Kind: UseGlobal, Item: it.ID}
 			u.x.rec.signature(it.Key)
+			if d.GPU {
+				if !u.inGPU {
+					u.err(diag.E1301, e.Span(), "`"+u.c.cfg.Interner.Str(it.Name)+"` is a `gpu var` (GPU-invocation-private) and cannot be accessed from CPU code")
+				}
+				return d.Type
+			}
+			if u.inGPU {
+				u.err(diag.E1301, e.Span(), "GPU code cannot access CPU `var` global `"+u.c.cfg.Interner.Str(it.Name)+"` (use a `const` or `gpu var` instead)")
+				return d.Type
+			}
 			if d.Extern {
 				u.externVarRead(e, it.ID) // E1101
 			}
@@ -797,6 +823,9 @@ func (u *unit) name(e ast.Expr, want types.TypeID) types.TypeID {
 			u.rawNeedsSSE(e, it.ID)   // E1106
 			u.nakedValue(e, d)        // naked-value
 			u.unsafeValue(e, it.ID)
+			if u.gpuCheckShaderValue(e, it, d) {
+				return types.Poison
+			}
 			if sigHasPoison(&d.Sig) || u.constParamFnValue(e, &d.Sig) {
 				return types.Poison
 			}
@@ -886,6 +915,18 @@ func isUntyped(e ast.Expr) bool {
 		return e.Op == ast.TokMinus && isUntyped(e.X)
 	}
 	return false
+}
+
+// defaultLitType is defaultType, defaulting to i32/f32 inside GPU bodies.
+func (u *unit) defaultLitType(e ast.Expr) types.TypeID {
+	t := defaultType(e)
+	if u.inGPU {
+		if t == types.F64 {
+			return types.F32
+		}
+		return types.I32
+	}
+	return t
 }
 
 // defaultType is the type an untyped operand gets on its own: int for an

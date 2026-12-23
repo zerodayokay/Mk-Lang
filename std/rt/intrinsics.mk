@@ -93,9 +93,10 @@ export noalloc StackPointer(): uint
 
 /// UsesTasks is whether the program can use tasks: a
 /// constant of the build, false when no instance reached from Main, a test
-/// or an export spawns, enters a scope, waits on a word or reads an IoTable
-/// entry that needs the poller or another task. Start then runs Main on
-/// carrier 0's system stack with no scheduler, pool or poller. mono folds
-/// every call; a call it did not fold answers true.
+/// or an export spawns, enters a scope, waits on a word, starts a process,
+/// opens a terminal or reads an IoTable entry that needs the poller or
+/// another task. Start then runs Main on carrier 0's system stack with no
+/// scheduler, pool or poller. mono folds every call; a call it did not fold
+/// answers true.
 /// O(1); allocates nothing.
 export noalloc UsesTasks(): bool

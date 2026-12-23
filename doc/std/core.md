@@ -875,7 +875,7 @@ The prelude has `Chan` and `Mutex`. [`std.sync`](sync.md) adds read-write locks,
 | Task | Use |
 |---|---|
 | Start tasks and wait for them | `scope s := io.Scope() { s.go F(...) }` ([scopes](#scopes)) |
-| Pass values between tasks | `Chan[T].New(a, capacity)`, then `Send`, `Recv`, `TrySend`, `Close`, `Free` |
+| Pass values between tasks | `Chan[T].New(a, capacity)`, then `Send`, `Recv`, `TrySend`, `TryRecv`, `Close`, `Free` |
 | Share state between tasks | `Mutex[T].New(x)`, then `Lock`, and the `Guard`'s `Ref`, `Mut`, `Store`, `Unlock` |
 | A value one task reads and replaces | `Cell[T]` ([cell](#cell)) |
 
@@ -887,6 +887,7 @@ A `Chan[T]` carries values between tasks in FIFO order. `Chan[T].New(a, capacity
 - `Recv` drains what is buffered after `Close`, then returns `Closed`.
 - `Close` is idempotent and wakes every waiter, and every `sync.Select` watching the channel.
 - `TrySend(x)` sends without waiting for room. It gives `none` when it sent, or `x` back when the channel is full, so a full channel never drops it. On `Closed` the caller keeps `x`. It takes no `Io` and is no cancellation point. At capacity 0 it sends only to a task waiting in `Recv`; a task waiting in [`sync.Select`](sync.md#select) does not count.
+- `TryRecv()` takes the oldest value without waiting, for a loop that has other work, such as one that draws frames. It gives `none` when there is no value now, and `Closed` once the channel is closed and drained. It takes no `Io` either, and at capacity 0 it takes only from a task waiting in `Send`.
 - End a channel with `Free(a)`, `FreeEmpty(a)` (code 11 when values remain) or `FreeEach(a, release)`. A `Chan` is not linear, so a heap channel that is never freed leaks; one on an arena's `Alloc` goes with the arena.
 
 ### Mutex and Guard
@@ -1982,6 +1983,23 @@ checks for cancellation first: in a cancelled scope it returns Canceled
 even when a receiver or room is there. Once a receiver has taken x, Send
 succeeds, even if the scope is cancelled meanwhile. A Send that makes a
 value ready wakes one sync.Select watching the channel.
+
+### `Chan.TryRecv`
+
+```
+export Chan[T].TryRecv(&self): Closed!?T
+```
+
+- Flows: The result borrows what self refers to; self is free after the call.
+- Errors: Closed
+
+The oldest value sent, without waiting: none when there is none now.
+Closed when the channel is closed and empty. O(1) besides the lock wait;
+allocates nothing.
+
+At capacity 0 it succeeds only when a task is waiting in Send. It takes
+no Io and does not check for cancellation. It never waits for a sender,
+but it may wait briefly for the channel's lock, as TrySend.
 
 ### `Chan.TrySend`
 

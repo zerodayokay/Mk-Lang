@@ -26,20 +26,39 @@ const ResStateDepthRead: u16 = 128
 const ResStateCopySrc: u16 = 256
 const ResStateCopyDst: u16 = 512
 const ResStatePresent: u16 = 1024
+const ResStateAccelInput: u16 = 4096
+const ResStateIndirect: u16 = 32768
+const ResStateStorageTexRead: u16 = 1
 
 MapResState(s: u16): d3d12.D3d12ResourceStates {
+    return MapResStateFor(s, false)
+}
+
+MapResStateFor(s: u16, is_tex: bool): d3d12.D3d12ResourceStates {
     if s == ResStateCommon || s == ResStatePresent {
         return d3d12.D3d12ResourceStateCommon
     }
     var out: d3d12.D3d12ResourceStates = 0
-    if (s & (ResStateVertex | ResStateUniform)) != 0 {
-        out |= d3d12.D3d12ResourceStateVertexAndConstantBuffer
-    }
-    if (s & ResStateIndex) != 0 {
-        out |= d3d12.D3d12ResourceStateIndexBuffer
-    }
-    if (s & ResStateShaderRead) != 0 {
-        out |= d3d12.D3d12ResourceStateNonPixelShaderResource | d3d12.D3d12ResourceStatePixelShaderResource
+    if is_tex {
+        if (s & (ResStateShaderRead | ResStateStorageTexRead)) != 0 {
+            out |= d3d12.D3d12ResourceStateNonPixelShaderResource | d3d12.D3d12ResourceStatePixelShaderResource
+        }
+    } else {
+        if (s & (ResStateVertex | ResStateUniform)) != 0 {
+            out |= d3d12.D3d12ResourceStateVertexAndConstantBuffer
+        }
+        if (s & ResStateIndex) != 0 {
+            out |= d3d12.D3d12ResourceStateIndexBuffer
+        }
+        if (s & ResStateShaderRead) != 0 {
+            out |= d3d12.D3d12ResourceStateNonPixelShaderResource | d3d12.D3d12ResourceStatePixelShaderResource
+        }
+        if (s & ResStateAccelInput) != 0 {
+            out |= d3d12.D3d12ResourceStateNonPixelShaderResource
+        }
+        if (s & ResStateIndirect) != 0 {
+            out |= d3d12.D3d12ResourceStateIndirectArgument
+        }
     }
     if (s & ResStateShaderWrite) != 0 {
         out |= d3d12.D3d12ResourceStateUnorderedAccess
@@ -109,6 +128,23 @@ PushBarrier(
     count: mut int,
     b: d3d12.D3d12ResourceBarrier,
 ) {
+    // Flush before pushing a duplicate transition on the same resource/subresource
+    // so D3D12 never reports RESOURCE_BARRIER_DUPLICATE_SUBRESOURCE_TRANSITIONS (#1008).
+    if b.type_ == d3d12.D3d12ResourceBarrierTypeTransition && *count > 0 {
+        nt := b.anon0.Transition()
+        for k in 0..*count {
+            if buf[k].type_ == d3d12.D3d12ResourceBarrierTypeTransition {
+                et := buf[k].anon0.Transition()
+                if raw.Same(
+                    et.p_resource,
+                    nt.p_resource,
+                ) && (et.subresource == D3d12AllSubresources || nt.subresource == D3d12AllSubresources || et.subresource == nt.subresource) {
+                    FlushBarrierBuf(cmd, &buf, count)
+                    break
+                }
+            }
+        }
+    }
     buf[*count] = b
     *count += 1
     if *count >= 64 {
@@ -163,8 +199,15 @@ EmitBarrierBatch(cmd: *d3d12.ID3D12GraphicsCommandList, items: []BarrierSpec) {
             }
             continue
         }
-        before := MapResState(it.old_state)
-        after := MapResState(it.new_state)
+        if it.is_uav {
+            unsafe "it.nh is a live DxTexture pointer" {
+                tp := raw.FromAddr[DxTexture](Trunc[uint](it.nh))
+                PushBarrier(cmd, mut buf, mut count, MakeUavBarrier((*tp).res))
+            }
+            continue
+        }
+        before := MapResStateFor(it.old_state, true)
+        after := MapResStateFor(it.new_state, true)
         if before == after {
             continue
         }

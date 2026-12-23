@@ -164,8 +164,9 @@ ParseBoolWord(s: str, line_no: int): Error!bool {
     fail BadScene(line: line_no, msg: "expected on|off")
 }
 
-/// Ensures an RGBA8 image copy for GPU upload (converts Gray8/Rgb8 to Rgba8).
-ToRgba8(a: &Arena, img: image.Image): OutOfMemory!image.Image from a {
+/// Ensures an RGBA8 image copy for GPU upload (converts every other format,
+/// 16 bits to the nearest of 8).
+ToRgba8(a: &Arena, img: image.Image, line_no: int): Error|OutOfMemory!image.Image from a {
     match img.pixels {
         .Rgba8 {
             dst := try a.Slice[u8](img.data.Len())
@@ -210,8 +211,34 @@ ToRgba8(a: &Arena, img: image.Image): OutOfMemory!image.Image from a {
                 data: dst[..],
             )
         }
-        _ { return img }
+        .Gray16 { return try Wide8(a, img, 1) }
+        .Rgb16 { return try Wide8(a, img, 3) }
+        .Rgba16 { return try Wide8(a, img, 4) }
+        _ { fail ImageFail(line: line_no, err: image.Unsupported) }
     }
+}
+
+// Wide8 converts an image with 16 bits per channel, low byte first, to Rgba8.
+Wide8(a: &Arena, img: image.Image, channels: int): OutOfMemory!image.Image from a {
+    n := img.width * img.height
+    dst := try a.Slice[u8](n * 4)
+    for i in 0..n {
+        for c in 0..4 {
+            if c == 3 && channels < 4 {
+                dst[i * 4 + c] = 255
+                continue
+            }
+            at := (i * channels + (if channels == 1 { 0 } else { c })) * 2
+            v := int(img.data[at]) + int(img.data[at + 1]) * 256
+            dst[i * 4 + c] = Cast[u8]((v * 255 + 32767) / 65535)
+        }
+    }
+    return image.Image(
+        width: img.width,
+        height: img.height,
+        pixels: image.Pixels.Rgba8,
+        data: dst[..],
+    )
 }
 
 MapFsErr(e: fs.Error | OutOfMemory): Error | OutOfMemory {
@@ -352,7 +379,7 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
             decoded := image.DecodePng(a, png_bytes, image.DefaultDecodeLimits) else e {
                 fail ImageFail(line: line_no, err: e)
             }
-            rgba := try ToRgba8(a, decoded)
+            rgba := try ToRgba8(a, decoded, line_no)
             try sc.textures.Push(TextureAsset(name: tname, img: rgba))
         } else if cmd.Eq(&"mesh") {
             if toks.Len() != 3 { fail BadScene(line: line_no, msg: "mesh requires NAME PATH") }

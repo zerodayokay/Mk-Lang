@@ -4,3 +4,4 @@ mitigation unsupported
 landlock compiled
 seccomp compiled
 seatbelt unsupported
+appcontainer unsupported

@@ -84,6 +84,10 @@ var knownTypesFindings = []struct {
 		"the stand-in std has no std.raw, so the import gives E0202"},
 	{"doc/std/raw.md", "var Level: raw.Atomic[f64] = raw.Atomic[f64].New(0.0) // <- E0701", "module std.raw is internal",
 		"the stand-in std has no std.raw, so the import gives E0202"},
+	{"doc/std/gpu.md", "    return gpu.BytesOf(p) // <- E1302", "no module std.gpu",
+		"std.gpu is not in the stand-in std; mk corpus judges it with the real std"},
+	{"doc/std/gpu.md", "    b: gpu.StorageMut[0, 0, u32], // <- E1303", "no module std.gpu",
+		"std.gpu is not in the stand-in std; mk corpus judges it with the real std"},
 }
 
 func knownTypesFinding(u *Unit) int {

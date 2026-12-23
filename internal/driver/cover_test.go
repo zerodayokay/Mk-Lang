@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 // coverSource: Classify is called with 5 and 20, so by hand its entry
@@ -102,21 +104,23 @@ func TestMkTestCoverHandCounted(t *testing.T) {
 	}
 }
 
+// coverSpinSource runs for minutes, far over every limit here, and still ends
+// when nobody is left to stop it.
 const coverSpinSource = `Mark(): int {
     return 3
 }
 
-Forever(n: int): int {
+Long(n: int): int {
     var x := n
-    for x >= 0 {
-        x = (x + 1) % 1000
+    for x < 300_000_000_000 {
+        x = x +% 1
     }
     return x
 }
 
 test "spins" {
     _ = Mark()
-    _ = Forever(Mark())
+    _ = Long(Mark())
 }
 `
 
@@ -181,14 +185,14 @@ func TestMkTestCoverKillRace(t *testing.T) {
 		f := filepath.Join(t.TempDir(), "c")
 		cmd := exec.Command(exe, "0")
 		cmd.Env = append(os.Environ(), img.coverEnv(f))
-		prepareChild(cmd)
-		if err := cmd.Start(); err != nil {
+		group, err := childproc.StartGroup(cmd)
+		if err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(300 * time.Millisecond)
 		acked := coverAsk(f)
-		killTree(cmd)
-		_ = cmd.Wait()
+		group.Kill()
+		_ = group.Wait()
 		sum := make([]uint64, img.size/8)
 		if err := addCounts(sum, f); err != nil || !acked || mark < 0 || sum[mark] != 2 {
 			lost++

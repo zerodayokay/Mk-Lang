@@ -52,27 +52,28 @@ FenceSetEventSys(arg: *u8) {
     }
 }
 
-/// Reads the GPU fence completed value on the system stack and detects device loss.
-export Device.CompletedFenceValue(mut self): u64 {
+/// The last serial the GPU has finished, without waiting. Whatever asks
+/// whether work is done asks here: a wait after each wake, and the reuse of
+/// command allocators and upload memory. Fails with the loss of the device also
+/// when the fence is past the last serial signalled, which a removed device
+/// reports, and from then on every time.
+export Device.CompletedFenceValue(mut self): Error!u64 {
+    if self.lost {
+        fail DxFail(kind: self.loss_reason, code: 0, call: CallSignal, at: -1)
+    }
     if Target.os != Os.Windows || raw.IsNull(self.fence) {
         return 0
     }
     var args := FenceReadArgs(fence: self.fence, val: 0)
     SysRun(mut args, FenceReadSys)
-    if args.val == 0xFFFFFFFFFFFFFFFF {
-        if !self.lost && !raw.IsNull(self.dev) {
-            unsafe "self.dev is a live ID3D12Device" {
-                rem := (*self.dev).GetDeviceRemovedReason()
-                self.lost = true
-                self.loss_reason = LossKindFromHr(rem)
-            }
+    if args.val > self.last_submitted {
+        unsafe "self.dev is a live ID3D12Device" {
+            self.loss_reason = LossKindFromHr((*self.dev).GetDeviceRemovedReason())
         }
-        return self.completed_serial
+        self.lost = true
+        fail DxFail(kind: self.loss_reason, code: 0, call: CallSignal, at: -1)
     }
-    if args.val > self.completed_serial {
-        self.completed_serial = args.val
-    }
-    return self.completed_serial
+    return args.val
 }
 
 /// Suspends via rt.ObjectWait until the D3D12 fence reaches target, re-reading
@@ -82,18 +83,8 @@ export Device.WaitSerial(mut self, io: Io, target: u64): Error!void {
     if Target.os != Os.Windows {
         fail Unsupported
     }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallSignal, at: -1)
-    }
-    if target == 0 {
-        return
-    }
     for {
-        comp := self.CompletedFenceValue()
-        if self.lost {
-            fail DxFail(kind: self.loss_reason, code: 0, call: CallSignal, at: -1)
-        }
-        if comp >= target {
+        if (try self.CompletedFenceValue()) >= target {
             return
         }
         var ev_h: windows.Handle = raw.Null[void]()
@@ -109,11 +100,7 @@ export Device.WaitSerial(mut self, io: Io, target: u64): Error!void {
             fail MapHrError(self, ev_args.hr, CallSignal)
         }
         // Re-check before parking in case the GPU completed concurrently.
-        comp2 := self.CompletedFenceValue()
-        if self.lost {
-            fail DxFail(kind: self.loss_reason, code: 0, call: CallSignal, at: -1)
-        }
-        if comp2 >= target {
+        if (try self.CompletedFenceValue()) >= target {
             return
         }
         r := rt.ObjectWait(io, self.fence_event, -1)
@@ -193,11 +180,25 @@ CreateCmdAllocSys(arg: *u8) {
     }
 }
 
+// The list of command allocators of a new device: first, which Open used for
+// serial 1, and room for the others.
+NewCmdAllocs(
+    a: &Alloc,
+    first: *d3d12.ID3D12CommandAllocator,
+): OutOfMemory!HeapList[CmdAllocRec] {
+    var l := try HeapList[CmdAllocRec].WithCapacity(a, ReservedInFlight)
+    l.Push(a, CmdAllocRec(alloc: first, serial: 1)) else e {
+        l.Free(a)
+        fail e
+    }
+    return l
+}
+
 AcquireCmdAllocator(dev: mut Device): Error!int {
     if Target.os != Os.Windows {
         fail Unsupported
     }
-    comp := dev.CompletedFenceValue()
+    comp := try dev.CompletedFenceValue()
     for i in 0..dev.cmd_allocs.Len() {
         if dev.cmd_allocs[i].serial <= comp {
             return i
@@ -248,13 +249,14 @@ Device.AllocUploadSpan(
     mut self,
     bytes: u64,
     align: u64,
-): Error!(res: *d3d12.ID3D12Resource, cpu: *u8, off: u64) {
+    from_encoder: bool,
+): Error!(res: *d3d12.ID3D12Resource, cpu: *u8, off: u64, gpu_va: u64) {
     if Target.os != Os.Windows {
         fail Unsupported
     }
     al := if align > 1 { align } else { u64(1) }
     mask := al - 1
-    comp := self.CompletedFenceValue()
+    comp := try self.CompletedFenceValue()
     a := self.heap.Alloc()
 
     if bytes <= UploadChunkBytes {
@@ -273,6 +275,7 @@ Device.AllocUploadSpan(
                             res: ch.res,
                             cpu: raw.Offset(ch.cpu_ptr, Cast[int](aligned_off)),
                             off: aligned_off,
+                            gpu_va: ch.gpu_va,
                         )
                     }
                 }
@@ -287,7 +290,7 @@ Device.AllocUploadSpan(
                 if bytes <= ch.size {
                     ch.used = bytes
                     self.cur_upload_idx = i
-                    return (res: ch.res, cpu: ch.cpu_ptr, off: 0)
+                    return (res: ch.res, cpu: ch.cpu_ptr, off: 0, gpu_va: ch.gpu_va)
                 }
             } else if ch.serial == 0 {
                 aligned_off := (ch.used + mask) & ~mask
@@ -299,12 +302,16 @@ Device.AllocUploadSpan(
                             res: ch.res,
                             cpu: raw.Offset(ch.cpu_ptr, Cast[int](aligned_off)),
                             off: aligned_off,
+                            gpu_va: ch.gpu_va,
                         )
                     }
                 }
             }
         }
         // Allocate a fresh 4 MiB chunk.
+        if self.upload_chunks.Len() == 0 {
+            try self.upload_chunks.Reserve(a, ReservedInFlight)
+        }
         (res, cpu, gpu_va) := try self.CreateUploadResource(UploadChunkBytes)
         ch := UploadChunk(res, cpu_ptr: cpu, gpu_va, size: UploadChunkBytes, used: bytes, serial: 0)
         self.upload_chunks.Push(a, ch) else e {
@@ -312,7 +319,7 @@ Device.AllocUploadSpan(
             fail e
         }
         self.cur_upload_idx = self.upload_chunks.Len() - 1
-        return (res, cpu, off: 0)
+        return (res, cpu, off: 0, gpu_va)
     }
 
     // Large staging buffer pooled by power-of-two class.
@@ -326,29 +333,64 @@ Device.AllocUploadSpan(
         sb := mut self.staging_bufs[i]
         if !sb.in_use && sb.serial <= comp && sb.class_idx == cls {
             sb.in_use = true
+            sb.from_encoder = from_encoder
             sb.serial = 0
-            return (res: sb.res, cpu: sb.cpu_ptr, off: 0)
+            return (res: sb.res, cpu: sb.cpu_ptr, off: 0, gpu_va: sb.gpu_va)
         }
     }
-    (res, cpu, ..) := try self.CreateUploadResource(p2)
-    sb := StagingBuf(res, cpu_ptr: cpu, size: p2, class_idx: cls, serial: 0, in_use: true)
+    if self.staging_bufs.Len() == 0 {
+        try self.staging_bufs.Reserve(a, ReservedInFlight)
+    }
+    (res, cpu, gpu_va) := try self.CreateUploadResource(p2)
+    sb := StagingBuf(
+        res,
+        cpu_ptr: cpu,
+        gpu_va,
+        size: p2,
+        class_idx: cls,
+        serial: 0,
+        in_use: true,
+        from_encoder,
+    )
     self.staging_bufs.Push(a, sb) else e {
         ReleaseResPtr(res, true)
         fail e
     }
-    return (res, cpu, off: 0)
+    return (res, cpu, off: 0, gpu_va)
 }
 
-Device.StampUploadInflight(mut self, serial: u64) {
+Device.StampUploadInflight(mut self, serial: u64, only_pre_submit: bool) {
     for i in 0..self.upload_chunks.Len() {
         if self.upload_chunks[i].used > 0 && self.upload_chunks[i].serial == 0 {
             self.upload_chunks[i].serial = serial
         }
     }
     for i in 0..self.staging_bufs.Len() {
-        if self.staging_bufs[i].in_use {
-            self.staging_bufs[i].in_use = false
-            self.staging_bufs[i].serial = serial
+        sb := mut self.staging_bufs[i]
+        if sb.in_use && (!only_pre_submit || !sb.from_encoder) {
+            sb.in_use = false
+            sb.from_encoder = false
+            sb.serial = serial
+        }
+    }
+}
+
+/// Releases encoder-owned staging buffers (and rewinds unused upload chunks when
+/// no pre-submit Device.Write* copies are pending) after Encoder.Abandon or a
+/// failed pre-submission path.
+export Device.DiscardEncoderUploads(mut self) {
+    for i in 0..self.staging_bufs.Len() {
+        sb := mut self.staging_bufs[i]
+        if sb.in_use && sb.from_encoder && sb.serial == 0 {
+            sb.in_use = false
+            sb.from_encoder = false
+        }
+    }
+    if self.pending_uploads.Len() == 0 {
+        for i in 0..self.upload_chunks.Len() {
+            if self.upload_chunks[i].serial == 0 {
+                self.upload_chunks[i].used = 0
+            }
         }
     }
 }
@@ -364,7 +406,25 @@ Device.RecordCommandSubmission(
         return
     }
     self.cmd_allocs[allocator].serial = serial
-    self.StampUploadInflight(serial)
+    self.StampUploadInflight(serial, false)
+    self.present_pending = !signaled
+    if signaled {
+        self.last_submitted = serial
+    }
+}
+
+Device.RecordPreSubmitSubmission(
+    mut self,
+    allocator: int,
+    serial: u64,
+    executed: bool,
+    signaled: bool,
+) {
+    if !executed {
+        return
+    }
+    self.cmd_allocs[allocator].serial = serial
+    self.StampUploadInflight(serial, true)
     self.present_pending = !signaled
     if signaled {
         self.last_submitted = serial
@@ -384,7 +444,7 @@ export Device.StageUploadData(mut self, data: []u8): Error!(res_ptr: u64, off: u
     if n == 0 {
         return (res_ptr: 0, off: 0)
     }
-    (res, cpu, off) := try self.AllocUploadSpan(Cast[u64](n), 4)
+    (res, cpu, off, ..) := try self.AllocUploadSpan(Cast[u64](n), 4, true)
     unsafe "cpu points to n writable upload bytes and data has n bytes" {
         raw.Copy(cpu, raw.Data(data), n)
     }
@@ -402,7 +462,12 @@ export Device.QueueWriteBuffer(mut self, dst_nh: u64, dst_off: int, data: []u8):
     if data.Len() == 0 {
         return
     }
-    (res: src_res, cpu, off: src_off) := try self.AllocUploadSpan(Cast[u64](data.Len()), 4)
+    (
+        res: src_res,
+        cpu,
+        off: src_off,
+        ..
+    ) := try self.AllocUploadSpan(Cast[u64](data.Len()), 4, false)
     unsafe "cpu points to data.Len() writable upload bytes" {
         raw.Copy(cpu, raw.Data(data), data.Len())
     }
@@ -436,6 +501,37 @@ export Device.QueueWriteTexture(
     states: []u16,
     data: []u8,
 ): Error!void {
+    try self.QueueWriteTextureSlices(
+        dst_nh,
+        mip,
+        layer,
+        x,
+        y,
+        width,
+        height,
+        states.Len(),
+        aspect,
+        states,
+        data,
+    )
+}
+
+/// Stages a Device.WriteTexture copy with an explicit layer/depth-slice count
+/// (supporting 3D textures whose depth exceeds 256).
+export Device.QueueWriteTextureSlices(
+    mut self,
+    dst_nh: u64,
+    mip: int,
+    layer: int,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    layers: int,
+    aspect: u8,
+    states: []u16,
+    data: []u8,
+): Error!void {
     if Target.os != Os.Windows {
         fail Unsupported
     }
@@ -449,6 +545,7 @@ export Device.QueueWriteTexture(
     var bbytes := 4
     var total_mips := 1
     var total_layers := 1
+    var tex_depth := 1
     unsafe "dst_nh is a live DxTexture" {
         tp := raw.FromAddr[DxTexture](Trunc[uint](dst_nh))
         dst_res = (*tp).res
@@ -458,6 +555,7 @@ export Device.QueueWriteTexture(
         bbytes = (*tp).block_bytes
         total_mips = (*tp).mips
         total_layers = (*tp).layers
+        tex_depth = (*tp).depth
     }
     if aspect == 2 {
         bbytes = 1
@@ -470,12 +568,12 @@ export Device.QueueWriteTexture(
     row_pitch := (row_bytes + D3d12RowPitchAlign - 1) & ~(D3d12RowPitchAlign - 1)
     placement_mask := int(D3d12PlacementAlign) - 1
     slice_bytes := (row_pitch * by + placement_mask) & ~placement_mask
-    layers := states.Len()
     total_bytes := slice_bytes * layers
 
-    (res: src_res, cpu, off: src_off) := try self.AllocUploadSpan(
+    (res: src_res, cpu, off: src_off, ..) := try self.AllocUploadSpan(
         Cast[u64](total_bytes),
         D3d12PlacementAlign,
+        false,
     )
     var src_idx := 0
     for li in 0..layers {
@@ -494,9 +592,14 @@ export Device.QueueWriteTexture(
     }
 
     plane := if aspect == 2 { 1 } else { 0 }
+    is_3d := tex_depth > 1
     a := self.heap.Alloc()
     for li in 0..layers {
-        sub := Cast[windows.Uint](mip + (layer + li) * total_mips + plane * total_mips * total_layers)
+        sub := if is_3d {
+            Cast[windows.Uint](mip)
+        } else {
+            Cast[windows.Uint](mip + (layer + li) * total_mips + plane * total_mips * total_layers)
+        }
         try self.pending_uploads.Push(a, PendingUploadCopy(
             kind: 1,
             src_res,
@@ -507,11 +610,12 @@ export Device.QueueWriteTexture(
             subresource: sub,
             dst_x: Cast[windows.Uint](x),
             dst_y: Cast[windows.Uint](y),
+            dst_z: if is_3d { Cast[windows.Uint](layer + li) } else { 0 },
             width: Cast[windows.Uint](bx * bw),
             height: Cast[windows.Uint](by * bh),
             row_pitch: Cast[windows.Uint](row_pitch),
             dxgi_fmt,
-            cur_state: states[li],
+            cur_state: states[if is_3d { 0 } else { li }],
         ))
     }
 }
@@ -694,8 +798,21 @@ RecordPendingZerosAndUploads(dev: *Device, cmd: *d3d12.ID3D12GraphicsCommandList
                         max_block_rows := Cast[int]((*dev).zero_buf_size) / pitch
                         strip_bh := if max_block_rows < by { max_block_rows } else { by }
                         strip_h := strip_bh * z.block_h
-                        for l in 0..int(z.layers) {
-                            sub := Cast[windows.Uint](m + l * int(z.mips) + p * int(z.mips) * int(z.layers))
+                        is_3d := int(z.depth) > 1
+                        md := if is_3d {
+                            d0 := int(z.depth) >> m
+                            if d0 > 0 { d0 } else { 1 }
+                        } else {
+                            1
+                        }
+                        slice_cnt := if is_3d { md } else { int(z.layers) }
+                        for l in 0..slice_cnt {
+                            sub := if is_3d {
+                                Cast[windows.Uint](m)
+                            } else {
+                                Cast[windows.Uint](m + l * int(z.mips) + p * int(z.mips) * int(z.layers))
+                            }
+                            dst_z: windows.Uint = if is_3d { Cast[windows.Uint](l) } else { 0 }
                             var y0 := 0
                             for y0 < ah {
                                 rem_h := ah - y0
@@ -730,7 +847,7 @@ RecordPendingZerosAndUploads(dev: *Device, cmd: *d3d12.ID3D12GraphicsCommandList
                                     raw.Of(&dst_loc),
                                     0,
                                     Cast[windows.Uint](y0),
-                                    0,
+                                    dst_z,
                                     raw.Of(&src_loc),
                                     raw.Of(&bx_src),
                                 )
@@ -755,7 +872,7 @@ RecordPendingZerosAndUploads(dev: *Device, cmd: *d3d12.ID3D12GraphicsCommandList
             if u.kind == 0 {
                 (*cmd).CopyBufferRegion(u.dst_res, u.dst_off, u.src_res, u.src_off, u.bytes)
             } else {
-                before := MapResState(u.cur_state)
+                before := MapResStateFor(u.cur_state, true)
                 EmitTransition(
                     cmd,
                     u.dst_res,
@@ -793,7 +910,7 @@ RecordPendingZerosAndUploads(dev: *Device, cmd: *d3d12.ID3D12GraphicsCommandList
                     raw.Of(&dst_loc),
                     u.dst_x,
                     u.dst_y,
-                    0,
+                    u.dst_z,
                     raw.Of(&src_loc),
                     raw.Of(&bx_src),
                 )
@@ -943,7 +1060,7 @@ export Device.FlushPreSubmit(mut self, serial: u64): Error!void {
         self.pending_zeros.Clear()
         self.pending_uploads.Clear()
     }
-    self.RecordCommandSubmission(alloc_idx, serial, executed, args.hr >= 0)
+    self.RecordPreSubmitSubmission(alloc_idx, serial, executed, args.hr >= 0)
     has_dbg_err := self.DrainInfoQueue()
     if args.hr < 0 {
         fail MapHrError(self, args.hr, CallExecuteCommandLists)

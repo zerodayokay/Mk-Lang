@@ -59,110 +59,122 @@ struct GlobalDispatch {
 }
 
 struct InstanceDispatch {
-    vk_destroy_instance: vulkan.PfnVkDestroyInstance                                                      // Vulkan 1.0
-    vk_enumerate_physical_devices: vulkan.PfnVkEnumeratePhysicalDevices                                   // Vulkan 1.0
-    vk_get_physical_device_properties: vulkan.PfnVkGetPhysicalDeviceProperties                            // Vulkan 1.0
-    vk_get_physical_device_properties2: vulkan.PfnVkGetPhysicalDeviceProperties2                          // Vulkan 1.1
-    vk_get_physical_device_features: vulkan.PfnVkGetPhysicalDeviceFeatures                                // Vulkan 1.0
-    vk_get_physical_device_features2: vulkan.PfnVkGetPhysicalDeviceFeatures2                              // Vulkan 1.1
-    vk_get_physical_device_memory_properties: vulkan.PfnVkGetPhysicalDeviceMemoryProperties               // Vulkan 1.0
-    vk_get_physical_device_queue_family_properties: vulkan.PfnVkGetPhysicalDeviceQueueFamilyProperties    // Vulkan 1.0
-    vk_get_physical_device_format_properties: vulkan.PfnVkGetPhysicalDeviceFormatProperties               // Vulkan 1.0
-    vk_enumerate_device_extension_properties: vulkan.PfnVkEnumerateDeviceExtensionProperties              // Vulkan 1.0
-    vk_create_device: vulkan.PfnVkCreateDevice                                                            // Vulkan 1.0
-    vk_destroy_surface_khr: vulkan.PfnVkDestroySurfaceKhr                                                 // VK_KHR_surface
-    vk_get_physical_device_surface_support_khr: vulkan.PfnVkGetPhysicalDeviceSurfaceSupportKhr            // VK_KHR_surface
-    vk_get_physical_device_surface_capabilities_khr: vulkan.PfnVkGetPhysicalDeviceSurfaceCapabilitiesKhr  // VK_KHR_surface
-    vk_get_physical_device_surface_formats_khr: vulkan.PfnVkGetPhysicalDeviceSurfaceFormatsKhr            // VK_KHR_surface
-    vk_get_physical_device_surface_present_modes_khr: vulkan.PfnVkGetPhysicalDeviceSurfacePresentModesKhr // VK_KHR_surface
-    vk_create_debug_utils_messenger_ext: vulkan.PfnVkCreateDebugUtilsMessengerExt                         // VK_EXT_debug_utils
-    vk_destroy_debug_utils_messenger_ext: vulkan.PfnVkDestroyDebugUtilsMessengerExt                       // VK_EXT_debug_utils
+    vk_destroy_instance: vulkan.PfnVkDestroyInstance                                                         // Vulkan 1.0
+    vk_enumerate_physical_devices: vulkan.PfnVkEnumeratePhysicalDevices                                      // Vulkan 1.0
+    vk_get_physical_device_properties: vulkan.PfnVkGetPhysicalDeviceProperties                               // Vulkan 1.0
+    vk_get_physical_device_properties2: vulkan.PfnVkGetPhysicalDeviceProperties2                             // Vulkan 1.1
+    vk_get_physical_device_features: vulkan.PfnVkGetPhysicalDeviceFeatures                                   // Vulkan 1.0
+    vk_get_physical_device_features2: vulkan.PfnVkGetPhysicalDeviceFeatures2                                 // Vulkan 1.1
+    vk_get_physical_device_memory_properties: vulkan.PfnVkGetPhysicalDeviceMemoryProperties                  // Vulkan 1.0
+    vk_get_physical_device_queue_family_properties: vulkan.PfnVkGetPhysicalDeviceQueueFamilyProperties       // Vulkan 1.0
+    vk_get_physical_device_format_properties: vulkan.PfnVkGetPhysicalDeviceFormatProperties                  // Vulkan 1.0
+    vk_get_physical_device_external_buffer_properties: vulkan.PfnVkGetPhysicalDeviceExternalBufferProperties // Vulkan 1.1
+    vk_enumerate_device_extension_properties: vulkan.PfnVkEnumerateDeviceExtensionProperties                 // Vulkan 1.0
+    vk_create_device: vulkan.PfnVkCreateDevice                                                               // Vulkan 1.0
+    vk_destroy_surface_khr: vulkan.PfnVkDestroySurfaceKhr                                                    // VK_KHR_surface
+    vk_get_physical_device_surface_support_khr: vulkan.PfnVkGetPhysicalDeviceSurfaceSupportKhr               // VK_KHR_surface
+    vk_get_physical_device_surface_capabilities_khr: vulkan.PfnVkGetPhysicalDeviceSurfaceCapabilitiesKhr     // VK_KHR_surface
+    vk_get_physical_device_surface_formats_khr: vulkan.PfnVkGetPhysicalDeviceSurfaceFormatsKhr               // VK_KHR_surface
+    vk_get_physical_device_surface_present_modes_khr: vulkan.PfnVkGetPhysicalDeviceSurfacePresentModesKhr    // VK_KHR_surface
+    vk_create_debug_utils_messenger_ext: vulkan.PfnVkCreateDebugUtilsMessengerExt                            // VK_EXT_debug_utils
+    vk_destroy_debug_utils_messenger_ext: vulkan.PfnVkDestroyDebugUtilsMessengerExt                          // VK_EXT_debug_utils
 }
 
 struct DeviceDispatch {
-    vk_get_device_proc_addr: vulkan.PfnVkGetDeviceProcAddr                       // Vulkan 1.0
-    vk_destroy_device: vulkan.PfnVkDestroyDevice                                 // Vulkan 1.0
-    vk_get_device_queue: vulkan.PfnVkGetDeviceQueue                              // Vulkan 1.0
-    vk_device_wait_idle: vulkan.PfnVkDeviceWaitIdle                              // Vulkan 1.0
-    vk_queue_wait_idle: vulkan.PfnVkQueueWaitIdle                                // Vulkan 1.0
-    vk_queue_submit2: vulkan.PfnVkQueueSubmit2                                   // Vulkan 1.3
-    vk_allocate_memory: vulkan.PfnVkAllocateMemory                               // Vulkan 1.0
-    vk_free_memory: vulkan.PfnVkFreeMemory                                       // Vulkan 1.0
-    vk_map_memory: vulkan.PfnVkMapMemory                                         // Vulkan 1.0
-    vk_unmap_memory: vulkan.PfnVkUnmapMemory                                     // Vulkan 1.0
-    vk_flush_mapped_memory_ranges: vulkan.PfnVkFlushMappedMemoryRanges           // Vulkan 1.0
-    vk_invalidate_mapped_memory_ranges: vulkan.PfnVkInvalidateMappedMemoryRanges // Vulkan 1.0
-    vk_create_buffer: vulkan.PfnVkCreateBuffer                                   // Vulkan 1.0
-    vk_destroy_buffer: vulkan.PfnVkDestroyBuffer                                 // Vulkan 1.0
-    vk_get_buffer_memory_requirements: vulkan.PfnVkGetBufferMemoryRequirements   // Vulkan 1.0
-    vk_get_buffer_memory_requirements2: vulkan.PfnVkGetBufferMemoryRequirements2 // Vulkan 1.1
-    vk_bind_buffer_memory: vulkan.PfnVkBindBufferMemory                          // Vulkan 1.0
-    vk_create_image: vulkan.PfnVkCreateImage                                     // Vulkan 1.0
-    vk_destroy_image: vulkan.PfnVkDestroyImage                                   // Vulkan 1.0
-    vk_get_image_memory_requirements: vulkan.PfnVkGetImageMemoryRequirements     // Vulkan 1.0
-    vk_get_image_memory_requirements2: vulkan.PfnVkGetImageMemoryRequirements2   // Vulkan 1.1
-    vk_bind_image_memory: vulkan.PfnVkBindImageMemory                            // Vulkan 1.0
-    vk_create_image_view: vulkan.PfnVkCreateImageView                            // Vulkan 1.0
-    vk_destroy_image_view: vulkan.PfnVkDestroyImageView                          // Vulkan 1.0
-    vk_create_sampler: vulkan.PfnVkCreateSampler                                 // Vulkan 1.0
-    vk_destroy_sampler: vulkan.PfnVkDestroySampler                               // Vulkan 1.0
-    vk_create_semaphore: vulkan.PfnVkCreateSemaphore                             // Vulkan 1.0
-    vk_destroy_semaphore: vulkan.PfnVkDestroySemaphore                           // Vulkan 1.0
-    vk_get_semaphore_counter_value: vulkan.PfnVkGetSemaphoreCounterValue         // Vulkan 1.2
-    vk_wait_semaphores: vulkan.PfnVkWaitSemaphores                               // Vulkan 1.2
-    vk_signal_semaphore: vulkan.PfnVkSignalSemaphore                             // Vulkan 1.2
-    vk_create_command_pool: vulkan.PfnVkCreateCommandPool                        // Vulkan 1.0
-    vk_destroy_command_pool: vulkan.PfnVkDestroyCommandPool                      // Vulkan 1.0
-    vk_reset_command_pool: vulkan.PfnVkResetCommandPool                          // Vulkan 1.0
-    vk_allocate_command_buffers: vulkan.PfnVkAllocateCommandBuffers              // Vulkan 1.0
-    vk_free_command_buffers: vulkan.PfnVkFreeCommandBuffers                      // Vulkan 1.0
-    vk_reset_command_buffer: vulkan.PfnVkResetCommandBuffer                      // Vulkan 1.0
-    vk_begin_command_buffer: vulkan.PfnVkBeginCommandBuffer                      // Vulkan 1.0
-    vk_end_command_buffer: vulkan.PfnVkEndCommandBuffer                          // Vulkan 1.0
-    vk_create_shader_module: vulkan.PfnVkCreateShaderModule                      // Vulkan 1.0
-    vk_destroy_shader_module: vulkan.PfnVkDestroyShaderModule                    // Vulkan 1.0
-    vk_create_descriptor_set_layout: vulkan.PfnVkCreateDescriptorSetLayout       // Vulkan 1.0
-    vk_destroy_descriptor_set_layout: vulkan.PfnVkDestroyDescriptorSetLayout     // Vulkan 1.0
-    vk_create_pipeline_layout: vulkan.PfnVkCreatePipelineLayout                  // Vulkan 1.0
-    vk_destroy_pipeline_layout: vulkan.PfnVkDestroyPipelineLayout                // Vulkan 1.0
-    vk_create_descriptor_pool: vulkan.PfnVkCreateDescriptorPool                  // Vulkan 1.0
-    vk_destroy_descriptor_pool: vulkan.PfnVkDestroyDescriptorPool                // Vulkan 1.0
-    vk_allocate_descriptor_sets: vulkan.PfnVkAllocateDescriptorSets              // Vulkan 1.0
-    vk_free_descriptor_sets: vulkan.PfnVkFreeDescriptorSets                      // Vulkan 1.0
-    vk_update_descriptor_sets: vulkan.PfnVkUpdateDescriptorSets                  // Vulkan 1.0
-    vk_create_graphics_pipelines: vulkan.PfnVkCreateGraphicsPipelines            // Vulkan 1.0
-    vk_create_compute_pipelines: vulkan.PfnVkCreateComputePipelines              // Vulkan 1.0
-    vk_destroy_pipeline: vulkan.PfnVkDestroyPipeline                             // Vulkan 1.0
-    vk_cmd_pipeline_barrier2: vulkan.PfnVkCmdPipelineBarrier2                    // Vulkan 1.3
-    vk_cmd_begin_rendering: vulkan.PfnVkCmdBeginRendering                        // Vulkan 1.3
-    vk_cmd_end_rendering: vulkan.PfnVkCmdEndRendering                            // Vulkan 1.3
-    vk_cmd_bind_pipeline: vulkan.PfnVkCmdBindPipeline                            // Vulkan 1.0
-    vk_cmd_bind_descriptor_sets: vulkan.PfnVkCmdBindDescriptorSets               // Vulkan 1.0
-    vk_cmd_bind_vertex_buffers: vulkan.PfnVkCmdBindVertexBuffers                 // Vulkan 1.0
-    vk_cmd_bind_index_buffer: vulkan.PfnVkCmdBindIndexBuffer                     // Vulkan 1.0
-    vk_cmd_set_viewport: vulkan.PfnVkCmdSetViewport                              // Vulkan 1.0
-    vk_cmd_set_scissor: vulkan.PfnVkCmdSetScissor                                // Vulkan 1.0
-    vk_cmd_set_blend_constants: vulkan.PfnVkCmdSetBlendConstants                 // Vulkan 1.0
-    vk_cmd_set_stencil_reference: vulkan.PfnVkCmdSetStencilReference             // Vulkan 1.0
-    vk_cmd_push_constants: vulkan.PfnVkCmdPushConstants                          // Vulkan 1.0
-    vk_cmd_draw: vulkan.PfnVkCmdDraw                                             // Vulkan 1.0
-    vk_cmd_draw_indexed: vulkan.PfnVkCmdDrawIndexed                              // Vulkan 1.0
-    vk_cmd_dispatch: vulkan.PfnVkCmdDispatch                                     // Vulkan 1.0
-    vk_cmd_copy_buffer: vulkan.PfnVkCmdCopyBuffer                                // Vulkan 1.0
-    vk_cmd_copy_buffer_to_image: vulkan.PfnVkCmdCopyBufferToImage                // Vulkan 1.0
-    vk_cmd_copy_image_to_buffer: vulkan.PfnVkCmdCopyImageToBuffer                // Vulkan 1.0
-    vk_cmd_copy_image: vulkan.PfnVkCmdCopyImage                                  // Vulkan 1.0
-    vk_cmd_fill_buffer: vulkan.PfnVkCmdFillBuffer                                // Vulkan 1.0
-    vk_cmd_clear_color_image: vulkan.PfnVkCmdClearColorImage                     // Vulkan 1.0
-    vk_cmd_clear_depth_stencil_image: vulkan.PfnVkCmdClearDepthStencilImage      // Vulkan 1.0
-    vk_create_swapchain_khr: vulkan.PfnVkCreateSwapchainKhr                      // VK_KHR_swapchain
-    vk_destroy_swapchain_khr: vulkan.PfnVkDestroySwapchainKhr                    // VK_KHR_swapchain
-    vk_get_swapchain_images_khr: vulkan.PfnVkGetSwapchainImagesKhr               // VK_KHR_swapchain
-    vk_acquire_next_image_khr: vulkan.PfnVkAcquireNextImageKhr                   // VK_KHR_swapchain
-    vk_queue_present_khr: vulkan.PfnVkQueuePresentKhr                            // VK_KHR_swapchain
-    vk_set_debug_utils_object_name_ext: vulkan.PfnVkSetDebugUtilsObjectNameExt   // VK_EXT_debug_utils
-    vk_cmd_begin_debug_utils_label_ext: vulkan.PfnVkCmdBeginDebugUtilsLabelExt   // VK_EXT_debug_utils
-    vk_cmd_end_debug_utils_label_ext: vulkan.PfnVkCmdEndDebugUtilsLabelExt       // VK_EXT_debug_utils
+    vk_get_device_proc_addr: vulkan.PfnVkGetDeviceProcAddr                                                 // Vulkan 1.0
+    vk_destroy_device: vulkan.PfnVkDestroyDevice                                                           // Vulkan 1.0
+    vk_get_device_queue: vulkan.PfnVkGetDeviceQueue                                                        // Vulkan 1.0
+    vk_device_wait_idle: vulkan.PfnVkDeviceWaitIdle                                                        // Vulkan 1.0
+    vk_queue_wait_idle: vulkan.PfnVkQueueWaitIdle                                                          // Vulkan 1.0
+    vk_queue_submit2: vulkan.PfnVkQueueSubmit2                                                             // Vulkan 1.3
+    vk_allocate_memory: vulkan.PfnVkAllocateMemory                                                         // Vulkan 1.0
+    vk_free_memory: vulkan.PfnVkFreeMemory                                                                 // Vulkan 1.0
+    vk_map_memory: vulkan.PfnVkMapMemory                                                                   // Vulkan 1.0
+    vk_unmap_memory: vulkan.PfnVkUnmapMemory                                                               // Vulkan 1.0
+    vk_flush_mapped_memory_ranges: vulkan.PfnVkFlushMappedMemoryRanges                                     // Vulkan 1.0
+    vk_invalidate_mapped_memory_ranges: vulkan.PfnVkInvalidateMappedMemoryRanges                           // Vulkan 1.0
+    vk_create_buffer: vulkan.PfnVkCreateBuffer                                                             // Vulkan 1.0
+    vk_destroy_buffer: vulkan.PfnVkDestroyBuffer                                                           // Vulkan 1.0
+    vk_get_buffer_memory_requirements: vulkan.PfnVkGetBufferMemoryRequirements                             // Vulkan 1.0
+    vk_get_buffer_memory_requirements2: vulkan.PfnVkGetBufferMemoryRequirements2                           // Vulkan 1.1
+    vk_bind_buffer_memory: vulkan.PfnVkBindBufferMemory                                                    // Vulkan 1.0
+    vk_get_buffer_device_address: vulkan.PfnVkGetBufferDeviceAddress                                       // Vulkan 1.2
+    vk_create_image: vulkan.PfnVkCreateImage                                                               // Vulkan 1.0
+    vk_destroy_image: vulkan.PfnVkDestroyImage                                                             // Vulkan 1.0
+    vk_get_image_memory_requirements: vulkan.PfnVkGetImageMemoryRequirements                               // Vulkan 1.0
+    vk_get_image_memory_requirements2: vulkan.PfnVkGetImageMemoryRequirements2                             // Vulkan 1.1
+    vk_bind_image_memory: vulkan.PfnVkBindImageMemory                                                      // Vulkan 1.0
+    vk_create_image_view: vulkan.PfnVkCreateImageView                                                      // Vulkan 1.0
+    vk_destroy_image_view: vulkan.PfnVkDestroyImageView                                                    // Vulkan 1.0
+    vk_create_sampler: vulkan.PfnVkCreateSampler                                                           // Vulkan 1.0
+    vk_destroy_sampler: vulkan.PfnVkDestroySampler                                                         // Vulkan 1.0
+    vk_create_semaphore: vulkan.PfnVkCreateSemaphore                                                       // Vulkan 1.0
+    vk_destroy_semaphore: vulkan.PfnVkDestroySemaphore                                                     // Vulkan 1.0
+    vk_get_semaphore_counter_value: vulkan.PfnVkGetSemaphoreCounterValue                                   // Vulkan 1.2
+    vk_wait_semaphores: vulkan.PfnVkWaitSemaphores                                                         // Vulkan 1.2
+    vk_signal_semaphore: vulkan.PfnVkSignalSemaphore                                                       // Vulkan 1.2
+    vk_create_command_pool: vulkan.PfnVkCreateCommandPool                                                  // Vulkan 1.0
+    vk_destroy_command_pool: vulkan.PfnVkDestroyCommandPool                                                // Vulkan 1.0
+    vk_reset_command_pool: vulkan.PfnVkResetCommandPool                                                    // Vulkan 1.0
+    vk_allocate_command_buffers: vulkan.PfnVkAllocateCommandBuffers                                        // Vulkan 1.0
+    vk_free_command_buffers: vulkan.PfnVkFreeCommandBuffers                                                // Vulkan 1.0
+    vk_reset_command_buffer: vulkan.PfnVkResetCommandBuffer                                                // Vulkan 1.0
+    vk_begin_command_buffer: vulkan.PfnVkBeginCommandBuffer                                                // Vulkan 1.0
+    vk_end_command_buffer: vulkan.PfnVkEndCommandBuffer                                                    // Vulkan 1.0
+    vk_create_shader_module: vulkan.PfnVkCreateShaderModule                                                // Vulkan 1.0
+    vk_destroy_shader_module: vulkan.PfnVkDestroyShaderModule                                              // Vulkan 1.0
+    vk_create_descriptor_set_layout: vulkan.PfnVkCreateDescriptorSetLayout                                 // Vulkan 1.0
+    vk_destroy_descriptor_set_layout: vulkan.PfnVkDestroyDescriptorSetLayout                               // Vulkan 1.0
+    vk_create_pipeline_layout: vulkan.PfnVkCreatePipelineLayout                                            // Vulkan 1.0
+    vk_destroy_pipeline_layout: vulkan.PfnVkDestroyPipelineLayout                                          // Vulkan 1.0
+    vk_create_descriptor_pool: vulkan.PfnVkCreateDescriptorPool                                            // Vulkan 1.0
+    vk_destroy_descriptor_pool: vulkan.PfnVkDestroyDescriptorPool                                          // Vulkan 1.0
+    vk_allocate_descriptor_sets: vulkan.PfnVkAllocateDescriptorSets                                        // Vulkan 1.0
+    vk_free_descriptor_sets: vulkan.PfnVkFreeDescriptorSets                                                // Vulkan 1.0
+    vk_update_descriptor_sets: vulkan.PfnVkUpdateDescriptorSets                                            // Vulkan 1.0
+    vk_create_graphics_pipelines: vulkan.PfnVkCreateGraphicsPipelines                                      // Vulkan 1.0
+    vk_create_compute_pipelines: vulkan.PfnVkCreateComputePipelines                                        // Vulkan 1.0
+    vk_destroy_pipeline: vulkan.PfnVkDestroyPipeline                                                       // Vulkan 1.0
+    vk_cmd_pipeline_barrier2: vulkan.PfnVkCmdPipelineBarrier2                                              // Vulkan 1.3
+    vk_cmd_begin_rendering: vulkan.PfnVkCmdBeginRendering                                                  // Vulkan 1.3
+    vk_cmd_end_rendering: vulkan.PfnVkCmdEndRendering                                                      // Vulkan 1.3
+    vk_cmd_bind_pipeline: vulkan.PfnVkCmdBindPipeline                                                      // Vulkan 1.0
+    vk_cmd_bind_descriptor_sets: vulkan.PfnVkCmdBindDescriptorSets                                         // Vulkan 1.0
+    vk_cmd_bind_vertex_buffers: vulkan.PfnVkCmdBindVertexBuffers                                           // Vulkan 1.0
+    vk_cmd_bind_index_buffer: vulkan.PfnVkCmdBindIndexBuffer                                               // Vulkan 1.0
+    vk_cmd_set_viewport: vulkan.PfnVkCmdSetViewport                                                        // Vulkan 1.0
+    vk_cmd_set_scissor: vulkan.PfnVkCmdSetScissor                                                          // Vulkan 1.0
+    vk_cmd_set_blend_constants: vulkan.PfnVkCmdSetBlendConstants                                           // Vulkan 1.0
+    vk_cmd_set_stencil_reference: vulkan.PfnVkCmdSetStencilReference                                       // Vulkan 1.0
+    vk_cmd_push_constants: vulkan.PfnVkCmdPushConstants                                                    // Vulkan 1.0
+    vk_cmd_draw: vulkan.PfnVkCmdDraw                                                                       // Vulkan 1.0
+    vk_cmd_draw_indexed: vulkan.PfnVkCmdDrawIndexed                                                        // Vulkan 1.0
+    vk_cmd_dispatch: vulkan.PfnVkCmdDispatch                                                               // Vulkan 1.0
+    vk_cmd_draw_indirect: vulkan.PfnVkCmdDrawIndirect                                                      // Vulkan 1.0
+    vk_cmd_draw_indexed_indirect: vulkan.PfnVkCmdDrawIndexedIndirect                                       // Vulkan 1.0
+    vk_cmd_dispatch_indirect: vulkan.PfnVkCmdDispatchIndirect                                              // Vulkan 1.0
+    vk_cmd_copy_buffer: vulkan.PfnVkCmdCopyBuffer                                                          // Vulkan 1.0
+    vk_cmd_copy_buffer_to_image: vulkan.PfnVkCmdCopyBufferToImage                                          // Vulkan 1.0
+    vk_cmd_copy_image_to_buffer: vulkan.PfnVkCmdCopyImageToBuffer                                          // Vulkan 1.0
+    vk_cmd_copy_image: vulkan.PfnVkCmdCopyImage                                                            // Vulkan 1.0
+    vk_cmd_fill_buffer: vulkan.PfnVkCmdFillBuffer                                                          // Vulkan 1.0
+    vk_cmd_clear_color_image: vulkan.PfnVkCmdClearColorImage                                               // Vulkan 1.0
+    vk_cmd_clear_depth_stencil_image: vulkan.PfnVkCmdClearDepthStencilImage                                // Vulkan 1.0
+    vk_create_swapchain_khr: vulkan.PfnVkCreateSwapchainKhr                                                // VK_KHR_swapchain
+    vk_destroy_swapchain_khr: vulkan.PfnVkDestroySwapchainKhr                                              // VK_KHR_swapchain
+    vk_get_swapchain_images_khr: vulkan.PfnVkGetSwapchainImagesKhr                                         // VK_KHR_swapchain
+    vk_acquire_next_image_khr: vulkan.PfnVkAcquireNextImageKhr                                             // VK_KHR_swapchain
+    vk_queue_present_khr: vulkan.PfnVkQueuePresentKhr                                                      // VK_KHR_swapchain
+    vk_set_debug_utils_object_name_ext: vulkan.PfnVkSetDebugUtilsObjectNameExt                             // VK_EXT_debug_utils
+    vk_cmd_begin_debug_utils_label_ext: vulkan.PfnVkCmdBeginDebugUtilsLabelExt                             // VK_EXT_debug_utils
+    vk_cmd_end_debug_utils_label_ext: vulkan.PfnVkCmdEndDebugUtilsLabelExt                                 // VK_EXT_debug_utils
+    vk_create_acceleration_structure_khr: vulkan.PfnVkCreateAccelerationStructureKhr                       // VK_KHR_acceleration_structure
+    vk_destroy_acceleration_structure_khr: vulkan.PfnVkDestroyAccelerationStructureKhr                     // VK_KHR_acceleration_structure
+    vk_get_acceleration_structure_build_sizes_khr: vulkan.PfnVkGetAccelerationStructureBuildSizesKhr       // VK_KHR_acceleration_structure
+    vk_get_acceleration_structure_device_address_khr: vulkan.PfnVkGetAccelerationStructureDeviceAddressKhr // VK_KHR_acceleration_structure
+    vk_cmd_build_acceleration_structures_khr: vulkan.PfnVkCmdBuildAccelerationStructuresKhr                // VK_KHR_acceleration_structure
+    vk_get_memory_win32handle_khr: vulkan.PfnVkGetMemoryWin32HandleKhr                                     // VK_KHR_external_memory_win32
+    vk_get_memory_fd_khr: vulkan.PfnVkGetMemoryFdKhr                                                       // VK_KHR_external_memory_fd
 }
 
 LoadGlobalDispatch(get_addr: vulkan.PfnVkGetInstanceProcAddr): ?GlobalDispatch {
@@ -256,6 +268,12 @@ LoadInstanceDispatch(
             "vkGetPhysicalDeviceFormatProperties\x00",
         ))
         if d.vk_get_physical_device_format_properties.IsNone() { return none }
+        d.vk_get_physical_device_external_buffer_properties = raw.FnFromAddr[vulkan.PfnVkGetPhysicalDeviceExternalBufferProperties](LoadInstanceProcAddr(
+            get_addr,
+            inst,
+            "vkGetPhysicalDeviceExternalBufferProperties\x00",
+        ))
+        if d.vk_get_physical_device_external_buffer_properties.IsNone() { return none }
         d.vk_enumerate_device_extension_properties = raw.FnFromAddr[vulkan.PfnVkEnumerateDeviceExtensionProperties](LoadInstanceProcAddr(
             get_addr,
             inst,
@@ -332,6 +350,8 @@ LoadDeviceDispatch(
     dev: vulkan.VkDevice,
     has_swapchain: bool,
     has_debug: bool,
+    has_ray_query: bool,
+    has_shared_memory: bool,
 ): ?DeviceDispatch {
     var d := Zero[DeviceDispatch]()
     unsafe "vkGetDeviceProcAddr addresses match c.vulkan PFN_vk* signatures" {
@@ -438,6 +458,12 @@ LoadDeviceDispatch(
             "vkBindBufferMemory\x00",
         ))
         if d.vk_bind_buffer_memory.IsNone() { return none }
+        d.vk_get_buffer_device_address = raw.FnFromAddr[vulkan.PfnVkGetBufferDeviceAddress](LoadDeviceProcAddr(
+            gd,
+            dev,
+            "vkGetBufferDeviceAddress\x00",
+        ))
+        if d.vk_get_buffer_device_address.IsNone() { return none }
         d.vk_create_image = raw.FnFromAddr[vulkan.PfnVkCreateImage](LoadDeviceProcAddr(
             gd,
             dev,
@@ -744,6 +770,24 @@ LoadDeviceDispatch(
             "vkCmdDispatch\x00",
         ))
         if d.vk_cmd_dispatch.IsNone() { return none }
+        d.vk_cmd_draw_indirect = raw.FnFromAddr[vulkan.PfnVkCmdDrawIndirect](LoadDeviceProcAddr(
+            gd,
+            dev,
+            "vkCmdDrawIndirect\x00",
+        ))
+        if d.vk_cmd_draw_indirect.IsNone() { return none }
+        d.vk_cmd_draw_indexed_indirect = raw.FnFromAddr[vulkan.PfnVkCmdDrawIndexedIndirect](LoadDeviceProcAddr(
+            gd,
+            dev,
+            "vkCmdDrawIndexedIndirect\x00",
+        ))
+        if d.vk_cmd_draw_indexed_indirect.IsNone() { return none }
+        d.vk_cmd_dispatch_indirect = raw.FnFromAddr[vulkan.PfnVkCmdDispatchIndirect](LoadDeviceProcAddr(
+            gd,
+            dev,
+            "vkCmdDispatchIndirect\x00",
+        ))
+        if d.vk_cmd_dispatch_indirect.IsNone() { return none }
         d.vk_cmd_copy_buffer = raw.FnFromAddr[vulkan.PfnVkCmdCopyBuffer](LoadDeviceProcAddr(
             gd,
             dev,
@@ -845,6 +889,60 @@ LoadDeviceDispatch(
                 gd,
                 dev,
                 "vkCmdEndDebugUtilsLabelEXT\x00",
+            ))
+        }
+        if has_ray_query {
+            d.vk_create_acceleration_structure_khr = raw.FnFromAddr[vulkan.PfnVkCreateAccelerationStructureKhr](LoadDeviceProcAddr(
+                gd,
+                dev,
+                "vkCreateAccelerationStructureKHR\x00",
+            ))
+            if d.vk_create_acceleration_structure_khr.IsNone() { return none }
+        }
+        if has_ray_query {
+            d.vk_destroy_acceleration_structure_khr = raw.FnFromAddr[vulkan.PfnVkDestroyAccelerationStructureKhr](LoadDeviceProcAddr(
+                gd,
+                dev,
+                "vkDestroyAccelerationStructureKHR\x00",
+            ))
+            if d.vk_destroy_acceleration_structure_khr.IsNone() { return none }
+        }
+        if has_ray_query {
+            d.vk_get_acceleration_structure_build_sizes_khr = raw.FnFromAddr[vulkan.PfnVkGetAccelerationStructureBuildSizesKhr](LoadDeviceProcAddr(
+                gd,
+                dev,
+                "vkGetAccelerationStructureBuildSizesKHR\x00",
+            ))
+            if d.vk_get_acceleration_structure_build_sizes_khr.IsNone() { return none }
+        }
+        if has_ray_query {
+            d.vk_get_acceleration_structure_device_address_khr = raw.FnFromAddr[vulkan.PfnVkGetAccelerationStructureDeviceAddressKhr](LoadDeviceProcAddr(
+                gd,
+                dev,
+                "vkGetAccelerationStructureDeviceAddressKHR\x00",
+            ))
+            if d.vk_get_acceleration_structure_device_address_khr.IsNone() { return none }
+        }
+        if has_ray_query {
+            d.vk_cmd_build_acceleration_structures_khr = raw.FnFromAddr[vulkan.PfnVkCmdBuildAccelerationStructuresKhr](LoadDeviceProcAddr(
+                gd,
+                dev,
+                "vkCmdBuildAccelerationStructuresKHR\x00",
+            ))
+            if d.vk_cmd_build_acceleration_structures_khr.IsNone() { return none }
+        }
+        if has_shared_memory {
+            d.vk_get_memory_win32handle_khr = raw.FnFromAddr[vulkan.PfnVkGetMemoryWin32HandleKhr](LoadDeviceProcAddr(
+                gd,
+                dev,
+                "vkGetMemoryWin32HandleKHR\x00",
+            ))
+        }
+        if has_shared_memory {
+            d.vk_get_memory_fd_khr = raw.FnFromAddr[vulkan.PfnVkGetMemoryFdKhr](LoadDeviceProcAddr(
+                gd,
+                dev,
+                "vkGetMemoryFdKHR\x00",
             ))
         }
     }

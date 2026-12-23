@@ -540,46 +540,17 @@ func TestFs_StatStandardUser(t *testing.T) {
 		t.Skipf("no %s on this machine", svi)
 	}
 	root := t.TempDir()
-	if strings.ContainsAny(root, " \"%^&") {
-		t.Skipf("the temporary directory %q needs quoting runas does not do", root)
-	}
 	exe := statRouteBuild(t, root)
 	pipe := fmt.Sprintf(`\\.\pipe\mk-statroute-user-%d`, os.Getpid())
 	slot := fmt.Sprintf(`\\.\mailslot\mk-statroute-user-%d`, os.Getpid())
 	paths := []string{svi, `\\?\` + svi, drive + `\$Extend`, `\\?\` + drive + `\$Extend`, drive + `\Windows`, `\\?\` + drive + `\Windows`}
 	var cmd strings.Builder
-	fmt.Fprintf(&cmd, "@echo off\r\ncd /d %s\r\n\"%s\" %s %s-one %s 0", root, exe, pipe, filepath.Base(pipe), slot)
+	fmt.Fprintf(&cmd, "\"%s\" %s %s-one %s 0", exe, pipe, filepath.Base(pipe), slot)
 	for _, p := range paths {
 		fmt.Fprintf(&cmd, " \"%s\"", p)
 	}
-	out := filepath.Join(root, "user.out")
-	done := filepath.Join(root, "user.done")
-	fmt.Fprintf(&cmd, " > \"%s\" 2>&1\r\necho %%ERRORLEVEL%% > \"%s\"\r\n", out, done)
-	bat := filepath.Join(root, "user.cmd")
-	if err := os.WriteFile(bat, []byte(cmd.String()), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	comspec := filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
-	c := exec.Command("runas.exe")
-	c.SysProcAttr = &syscall.SysProcAttr{CmdLine: `runas.exe /trustlevel:0x20000 "` + comspec + ` /c ` + bat + `"`}
-	if b, err := c.CombinedOutput(); err != nil {
-		t.Skipf("runas /trustlevel:0x20000 refused: %v %s", err, b)
-	}
-	deadline := time.Now().Add(90 * time.Second)
-	for {
-		if b, err := os.ReadFile(done); err == nil && len(strings.TrimSpace(string(b))) > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the probe started by runas did not finish within 90 s (%s)", done)
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	b, err := os.ReadFile(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	head, _, rows := statRouteParse(t, string(b), 0, len(paths))
+	b := runStandardUser(t, root, cmd.String())
+	head, _, rows := statRouteParse(t, b, 0, len(paths))
 	if !strings.HasPrefix(head, "made ") {
 		t.Fatalf("bad output:\n%s", b)
 	}
@@ -607,6 +578,44 @@ func TestFs_StatStandardUser(t *testing.T) {
 			t.Errorf("standard user: StatPath of %s or %s differs from StatEx: [%s] [%s]", paths[k], paths[k+1], rows[2*k].path, rows[2*(k+1)].path)
 		}
 	}
+}
+
+// runStandardUser runs a command line of cmd.exe in root as this user without
+// administrator rights and returns its output. runas starts it on its own, so
+// the output goes through a file.
+func runStandardUser(t *testing.T, root, line string) string {
+	t.Helper()
+	if strings.ContainsAny(root, " \"%^&") {
+		t.Skipf("the temporary directory %q needs quoting runas does not do", root)
+	}
+	out := filepath.Join(root, "user.out")
+	done := filepath.Join(root, "user.done")
+	text := fmt.Sprintf("@echo off\r\ncd /d %s\r\n%s > \"%s\" 2>&1\r\necho %%ERRORLEVEL%% > \"%s\"\r\n", root, line, out, done)
+	bat := filepath.Join(root, "user.cmd")
+	if err := os.WriteFile(bat, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	comspec := filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
+	c := exec.Command("runas.exe")
+	c.SysProcAttr = &syscall.SysProcAttr{CmdLine: `runas.exe /trustlevel:0x20000 "` + comspec + ` /c ` + bat + `"`}
+	if b, err := c.CombinedOutput(); err != nil {
+		t.Skipf("runas /trustlevel:0x20000 refused: %v %s", err, b)
+	}
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		if b, err := os.ReadFile(done); err == nil && len(strings.TrimSpace(string(b))) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the program started by runas did not finish within 90 s (%s)", done)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 // statRouteBuild builds the probe over a copy of this tree's std (or of

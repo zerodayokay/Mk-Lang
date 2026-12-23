@@ -76,6 +76,7 @@ HrOptions(title: str): WindowOptions {
         resizable: true,
         fullscreen: Fullscreen.Windowed,
         visible: false,
+        focus: false,
         events: 64,
         sealed: 0,
     )

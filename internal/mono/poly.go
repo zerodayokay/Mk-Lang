@@ -165,7 +165,7 @@ func (c *collector) buildPolyPlan(id types.ItemID) *itemPolyPlan {
 		return &itemPolyPlan{}
 	}
 	fd, ok := it.Decl.(*types.FuncDecl)
-	if !ok {
+	if !ok || fd.Sig.IsGPU() {
 		return &itemPolyPlan{}
 	}
 	gb := c.env.Body(id)

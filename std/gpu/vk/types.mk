@@ -43,6 +43,19 @@ export const FeatDepthClipControl: int = 1
 export const FeatFloat32Filterable: int = 2
 export const FeatSamplerAnisotropy: int = 3
 export const FeatDebugLayer: int = 4
+export const FeatRayQuery: int = 5
+export const FeatFloat32InfNan: int = 6
+export const FeatSharedBuffers: int = 7
+export const FeatShaderF16: int = 8
+export const FeatStorage16Bit: int = 9
+export const FeatSubgroupBasic: int = 10
+export const FeatSubgroupVote: int = 11
+export const FeatSubgroupArithmetic: int = 12
+export const FeatSubgroupBallot: int = 13
+export const FeatSubgroupShuffle: int = 14
+export const FeatSubgroupShuffleRelative: int = 15
+export const FeatSubgroupClustered: int = 16
+export const FeatSubgroupQuad: int = 17
 
 // LossReason indices matching std.gpu.LossReason.
 export const LossHung: int = 0
@@ -83,6 +96,11 @@ export const ResCopySrc: u16 = 256
 export const ResCopyDst: u16 = 512
 export const ResPresent: u16 = 1024
 export const ResUndefined: u16 = 2048
+export const ResAccelInput: u16 = 4096
+export const ResAccelBuild: u16 = 8192
+export const ResAccelRead: u16 = 16384
+export const ResIndirect: u16 = 32768
+export const ResStorageTexRead: u16 = 1
 
 // DebugMode constants matching std.gpu.DebugMode.
 export const DebugOff: int = 0
@@ -137,12 +155,24 @@ export const OpCopyTexture: u8 = 19
 export const OpClearBuffer: u8 = 20
 export const OpPushDebugGroup: u8 = 21
 export const OpPopDebugGroup: u8 = 22
+export const OpAccelGeometry: u8 = 23
+export const OpBuildAccel: u8 = 24
+export const OpDrawIndirect: u8 = 25
+export const OpDrawIndexedIndirect: u8 = 26
+export const OpDispatchIndirect: u8 = 27
+
+// OpBuildAccel flags matching std.gpu stream.mk.
+export const BuildFlagTop: u16 = 1
+export const BuildFlagUpdate: u16 = 2
+export const BuildFlagUpdatable: u16 = 4
+export const BuildFlagFastTrace: u16 = 8
 
 export const TexFmtCount: int = 44
 export const TexFmtDepth24PlusStencil8Idx: int = 33
 
 export struct VkLimits {
     export max_texture_size: int
+    export max_texture_size_3d: int
     export max_texture_layers: int
     export max_bind_groups: int
     export max_bindings_per_group: int
@@ -157,6 +187,8 @@ export struct VkLimits {
     export max_uniform_binding: int
     export max_storage_binding: int
     export max_buffer_size: int
+    /// The largest piece of device memory, which bounds a texture.
+    export max_allocation: int
     export max_uniforms_per_stage: int
     export max_storage_per_stage: int
     export max_textures_per_stage: int
@@ -168,6 +200,10 @@ export struct VkLimits {
     export max_workgroup_invocations: int
     export max_workgroups_per_dimension: int
     export max_workgroup_storage: int
+    export subgroup_min_size: int
+    export subgroup_max_size: int
+    export subgroup_stages_mask: u32
+    export subgroup_ops_mask: u32
 }
 
 export struct VkFormatCaps {
@@ -178,6 +214,7 @@ export struct VkFormatCaps {
     export multisample: bool
     export resolve: bool
     export depth_stencil: bool
+    export storage: bool
 }
 
 export struct VkFeatures {
@@ -185,7 +222,26 @@ export struct VkFeatures {
     export depth_clip_control: bool
     export float32_filterable: bool
     export sampler_anisotropy: bool
+    export ray_query: bool
+    export float32_inf_nan: bool
+    export shared_buffers: bool
+    export shader_f16: bool
+    export storage_16bit: bool
+    export subgroup_basic: bool
+    export subgroup_vote: bool
+    export subgroup_arithmetic: bool
+    export subgroup_ballot: bool
+    export subgroup_shuffle: bool
+    export subgroup_shuffle_relative: bool
+    export subgroup_clustered: bool
+    export subgroup_quad: bool
     export debug_layer: bool
+}
+
+/// What a driver calls itself and its release, in printable ASCII.
+export struct DriverText {
+    export bytes: [128]u8
+    export len: int
 }
 
 export struct AdapterDesc {
@@ -200,6 +256,11 @@ export struct AdapterDesc {
     export depth_bias_clamp_ok: bool
     export draw_params_ok: bool
     export standard_sample_locations: bool
+    export driver_version: u32
+    export api_version: u32
+    export driver_text: DriverText
+    /// deviceUUID and driverUUID: memory opens only on a device with both.
+    export identity: [32]u8
 }
 
 export struct OpenOptions {
@@ -226,11 +287,33 @@ export struct BufferDesc {
     export uniform: bool
     export uniform_dynamic: bool
     export storage: bool
+    export indirect: bool
     export copy_src: bool
     export copy_dst: bool
     export map_read: bool
     export map_write: bool
+    /// Read by acceleration structure builds: vertices and indices.
+    export accel_input: bool
+    /// Scratch memory of acceleration structure builds; never zeroed.
+    export accel_scratch: bool
+    /// Holds an acceleration structure; never zeroed.
+    export accel_store: bool
     export label: str
+}
+
+/// The memory of a buffer another device can open: an NT handle or a file
+/// descriptor, and the two numbers that opening it must repeat.
+export struct SharedMemory {
+    export handle: u64
+    export size: u64
+    export mem_type: u32
+}
+
+// What the memory of a new buffer has to do with other devices.
+enum Sharing {
+    None
+    Give
+    Take(mem: SharedMemory)
 }
 
 export struct TextureDesc {
@@ -238,6 +321,7 @@ export struct TextureDesc {
     export vk_format: i32
     export width: int
     export height: int
+    export depth: int
     export layers: int
     export mips: int
     export samples: int
@@ -245,6 +329,7 @@ export struct TextureDesc {
     export copy_dst: bool
     export sampled: bool
     export render_target: bool
+    export storage: bool
     export is_depth: bool
     export has_stencil: bool
     export is_compressed: bool
@@ -301,6 +386,30 @@ export struct BgBindEntry {
     export size: int
     export view_id: u64
     export sampler_id: u64
+    export accel_id: u64
+}
+
+/// One triangle geometry's largest shape, for AccelSizes.
+export struct GeometryCounts {
+    export vertices: int
+    export triangles: int
+}
+
+/// The shape and flags of an acceleration structure, for AccelSizes. A top
+/// level has instances and no geometries, a bottom level the reverse.
+export struct AccelDesc {
+    export top: bool
+    export fast_trace: bool
+    export updatable: bool
+    export geometries: []GeometryCounts
+    export instances: int
+}
+
+/// The bytes the driver asks for, as it reports them.
+export struct AccelSizes {
+    export result: u64
+    export build_scratch: u64
+    export update_scratch: u64
 }
 
 export struct StencilFaceDesc {
@@ -441,14 +550,25 @@ struct VkBufRec {
     needs_zero: bool
     map_read: bool
     map_write: bool
+    // The memory is another device's, which counts it.
+    taken: bool
+    // The GPU address of a buffer that builds use, or 0.
+    address: u64
+}
+
+struct VkAccelRec {
+    alive: bool
+    vk_accel: u64
 }
 
 struct VkTexRec {
     alive: bool
     vk_image: u64
     vk_format: i32
+    usage: u32
     width: int
     height: int
+    depth: int
     layers: int
     mips: int
     samples: int
@@ -510,11 +630,13 @@ struct VkBgRec {
     vk_set: u64
     layout_id: u64
     tex_views: HeapList[u64]
+    sto_views: HeapList[u64]
 }
 
 VkBgRec.Free(self, a: &Alloc) {
-    VkBgRec(tex_views, ..) := self
+    VkBgRec(tex_views, sto_views, ..) := self
     tex_views.Free(a)
+    sto_views.Free(a)
 }
 
 struct VkShaderRec {
@@ -531,6 +653,8 @@ struct VkPipeRec {
 
 struct VkUploadBuf {
     vk_buffer: u64
+    // The chunk's GPU address when ray queries are on, or 0.
+    address: u64
     alloc: VkMemAlloc
     size: int
     used: int
@@ -563,6 +687,12 @@ struct VkPreCopyOp {
     rpl: u32
     pmask: u8
 }
+
+// Room in the lists that take an entry when every one so far belongs to an
+// unfinished submission. How many are unfinished depends on how fast the
+// device is, and the heap a program takes should not. Nothing bounds the
+// number, so the lists still grow past it.
+const ReservedInFlight: int = 16
 
 struct VkCmdSlot {
     pool: u64
@@ -600,7 +730,6 @@ struct VkWaiterShared {
     signal_fn_addr: uint
     get_counter_fn_addr: uint
     target: raw.Atomic[u64]
-    completed: raw.Atomic[u64]
     control_seq: raw.Atomic[u64]
     stop: raw.Atomic[u32]
     lost: raw.Atomic[u32]
@@ -666,6 +795,10 @@ struct VkDeviceState {
     has_surface: bool
     has_swapchain: bool
     has_debug: bool
+    has_ray_query: bool
+    subgroup_quad_all_stages: bool
+    identity: [32]u8
+    max_allocation: u64
     debug_messenger: u64
     debug_ring_ptr: uint
     d24s8_vk_format: i32
@@ -686,10 +819,18 @@ struct VkDeviceState {
     bind_groups: HeapList[VkBgRec]
     shaders: HeapList[VkShaderRec]
     pipelines: HeapList[VkPipeRec]
+    accels: HeapList[VkAccelRec]
+    // Geometries of the build being sized or replayed, with their ranges.
+    accel_geoms: HeapList[vulkan.VkAccelerationStructureGeometryKhr]
+    accel_ranges: HeapList[vulkan.VkAccelerationStructureBuildRangeInfoKhr]
     swapchains: HeapList[VkSwapchainRec]
     pending_zero_bufs: HeapList[u64]
     pending_zero_texs: HeapList[u64]
     pending_copies: HeapList[VkPreCopyOp]
+    // Buffers the next submission takes over from another device before its
+    // commands, and those it hands to one after them.
+    pending_takes: HeapList[u64]
+    pending_gives: HeapList[u64]
     upload_chunks: HeapList[VkUploadBuf]
     staging_bufs: HeapList[VkStagingBuf]
     zero_buf: u64
@@ -699,7 +840,6 @@ struct VkDeviceState {
     live_native: int
     lost: bool
     loss_reason: int
-    fault_next_submit: raw.Atomic[u32]
     planted_bug: int
 }
 

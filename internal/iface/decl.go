@@ -129,6 +129,7 @@ func (w *walker) writeDecl(dcl types.Decl) {
 		w.cnst(d.Value)
 		e.Bool(d.HasValue)
 		e.Bool(d.Extern)
+		e.Bool(d.GPU)
 		e.String(d.Section)
 	case *types.FuncDecl:
 		e.Uvarint(declFunc)
@@ -236,7 +237,7 @@ func (r *reader) readDecl(d *Decoder) types.Decl {
 	case declConst:
 		return &types.ConstDecl{Type: r.typ(d, 0), Fuel: d.Uvarint(), Value: r.cnst(d, 0), HasValue: d.Bool(), Section: d.String()}
 	case declGlobal:
-		return &types.GlobalDecl{Type: r.typ(d, 0), Value: r.cnst(d, 0), HasValue: d.Bool(), Extern: d.Bool(), Section: d.String()}
+		return &types.GlobalDecl{Type: r.typ(d, 0), Value: r.cnst(d, 0), HasValue: d.Bool(), Extern: d.Bool(), GPU: d.Bool(), Section: d.String()}
 	case declFunc:
 		return &types.FuncDecl{Sig: r.readSig(d), Bodiless: d.Bool(), Intrinsic: d.Bool(), Naked: d.Bool(), Section: d.String()}
 	case declTest:
@@ -337,6 +338,7 @@ func (h *Hasher) Decl(it *types.Item) source.Hash {
 		e.Uvarint(declGlobal)
 		w.typ(d.Type)
 		e.Bool(d.Extern)
+		e.Bool(d.GPU)
 		e.String(d.Section)
 	case *types.TestDecl:
 		e.Uvarint(declTest)

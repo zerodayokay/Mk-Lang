@@ -184,6 +184,9 @@ func (bl *builder) lowerBody() {
 		bl.successExit(nil, end, mir.ExitNormal)
 	}
 	bl.finishSharedCleanups(0, closeBrace(blk))
+	if bl.openGroups != 0 {
+		source.ICEf(closeBrace(blk), "lower: %d shared cleanup groups have no dispatcher", bl.openGroups)
+	}
 }
 
 // closeBrace is the span of a block's closing brace, or a zero-length span at

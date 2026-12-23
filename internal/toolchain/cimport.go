@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 
+	"mk/internal/childproc"
 	"mk/internal/source"
 )
 
@@ -61,7 +62,7 @@ func (t *Tools) StreamClang(ctx context.Context, args []string, dir string, read
 	if err != nil {
 		return nil, &ToolError{Tool: NameClang, Command: cmdline, ExitCode: ExitNotStarted, Err: err}
 	}
-	if err := cmd.Start(); err != nil {
+	if err := childproc.Start(cmd); err != nil {
 		return nil, toolError(ctx, NameClang, cmdline, "", nil, err)
 	}
 	rerr := read(out)

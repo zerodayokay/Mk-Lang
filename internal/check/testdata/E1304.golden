@@ -1,0 +1,1 @@
+{"phase":"types","diagnostics":[{"code":"E1304","name":"gpu-recursion","phase":"types","root":1,"at":{"file":"m/00.mk","line":1,"col":5,"end_line":1,"end_col":9},"message":"GPU function `Loop` is recursive; recursion is not supported on GPU","facts":{},"fixes":[],"alternatives":[],"explain":"mk explain E1304"}],"omitted":0}

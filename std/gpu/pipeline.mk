@@ -310,6 +310,21 @@ CheckShaderVsLayout(
                         fail Invalid(misuse: Misuse.ShaderMismatch, at: le.binding)
                     }
                 }
+                .TopLevel {
+                    if sb.kind != SpvBindTopLevel {
+                        fail Invalid(misuse: Misuse.ShaderMismatch, at: le.binding)
+                    }
+                }
+                .StorageTexture(format, dimension, read_only) {
+                    if sb.kind != SpvBindStorageTexture || sb.dim != dimension || FormatIndex(
+                        sb.storage_format,
+                    ) != FormatIndex(format) {
+                        fail Invalid(misuse: Misuse.ShaderMismatch, at: le.binding)
+                    }
+                    if read_only && !sb.read_only {
+                        fail Invalid(misuse: Misuse.ShaderMismatch, at: le.binding)
+                    }
+                }
             }
             break
         }
@@ -616,6 +631,7 @@ struct ComputePipelineEntry {
     group_fps: [4]u64
     immediates: int
     cs_slot: u32
+    uses_num_workgroups: bool
     native_handle: u64
 }
 
@@ -658,6 +674,7 @@ ValidateComputePipelineDesc(
         group_fps: pl.group_fps,
         immediates: pl.immediates,
         cs_slot: cs.slot,
+        uses_num_workgroups: r.uses_num_workgroups,
         native_handle: 0,
     )
 }

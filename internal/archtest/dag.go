@@ -25,8 +25,8 @@ type Edge struct {
 // below lists the packages the driver may import, including the embedded
 // standard library.
 var below = []string{"frontcache", "cbridge", "linkplan", "manifest",
-	"cimport", "sysview", "fetch", "git", "release", "format", "toolchain", "cache", "iface", "codegen", "native", "pgo", "llvm", "abi", "mono", "gen",
-	"eval", "borrow", "lower", "check", "fmtspec", "resolve", "syntax", "mir", "types", "ast", "diag", "source", "std"}
+	"cimport", "sysview", "fetch", "git", "release", "format", "toolchain", "childproc", "cache", "iface", "codegen", "native", "pgo", "llvm", "abi", "mono", "gen",
+	"spirv", "hlsl", "gpuir", "eval", "borrow", "lower", "check", "fmtspec", "resolve", "syntax", "mir", "types", "ast", "diag", "source", "std"}
 
 // DAG is the package hierarchy, row by row. A package missing here, or an
 // import edge not listed, fails TestPackageDAG. Change this table in the
@@ -34,13 +34,13 @@ var below = []string{"frontcache", "cbridge", "linkplan", "manifest",
 var DAG = []Edge{
 	{"blake3", nil},
 	{"trace", []string{"blake3"}},
-	{"cmd/mk", []string{"trace", "driver", "corpus", "repl", "lsp", "query", "apidoc", "fix", "testrun"}},
+	{"cmd/mk", []string{"trace", "childproc", "driver", "corpus", "repl", "lsp", "query", "apidoc", "fix", "testrun"}},
 	{"lsp", []string{"driver", "format", "diag", "source", "types", "iface", "query", "apidoc"}},
 	{"repl", []string{"driver", "eval", "mir", "types", "diag", "source", "query"}},
-	{"corpus", []string{"driver", "diag", "source"}},
+	{"corpus", []string{"driver", "childproc", "diag", "source"}},
 	{"stdtest", []string{"driver", "check", "resolve", "syntax", "ast", "types", "diag", "source", "std"}},
 	{"xtest", nil},
-	{"drivertest", []string{"driver", "toolchain", "types"}},
+	{"drivertest", []string{"driver", "toolchain", "childproc", "types"}},
 	{"apidoc", []string{"query", "driver", "manifest", "types", "diag", "source", "std"}},
 	{"query", []string{"driver", "manifest", "check", "resolve", "ast", "mir", "types", "diag", "source"}},
 	{"fix", []string{"driver", "fetch", "cache", "check", "fmtspec", "syntax", "ast", "mir", "types", "diag", "source"}},
@@ -56,7 +56,8 @@ var DAG = []Edge{
 	{"git", []string{"source"}},     // git sources for the package fetcher
 	{"release", []string{"source"}}, // release archives for mk upgrade
 	{"format", []string{"syntax", "ast", "source"}},
-	{"toolchain", []string{"source"}},
+	{"toolchain", []string{"childproc", "source"}},
+	{"childproc", []string{"source"}},
 	{"cache", []string{"source"}},
 	{"iface", []string{"mir", "types", "diag", "source"}},
 	{"codegen", []string{"llvm", "abi", "pgo", "mir", "types", "borrow", "source"}},
@@ -66,6 +67,9 @@ var DAG = []Edge{
 	{"abi", []string{"types", "source"}},
 	{"mono", []string{"mir", "types", "iface", "diag", "fmtspec", "source"}},
 	{"gen", []string{"eval", "syntax", "ast", "types", "mir", "diag", "source"}},
+	{"spirv", []string{"gpuir", "diag", "source"}},
+	{"hlsl", []string{"gpuir", "diag", "source"}},
+	{"gpuir", []string{"diag", "mir", "types", "source"}},
 	{"eval", []string{"mir", "types", "diag", "source"}},
 	{"borrow", []string{"mir", "types", "diag", "source"}},
 	{"lower", []string{"check", "ast", "mir", "types", "diag", "source", "fmtspec"}},
@@ -81,7 +85,7 @@ var DAG = []Edge{
 	{"std", nil},
 	{"archtest", nil},
 	{"tools/gate", []string{"tools/machinelock"}},
-	{"tools/bench", []string{"tools/machinelock"}},
+	{"tools/bench", []string{"childproc", "tools/machinelock"}},
 	{"tools/bench/peakspawn", nil},
 	{"tools/cldrgen", nil},
 	{"tools/dogfood", []string{"tools/machinelock"}},
@@ -114,7 +118,7 @@ var DAG = []Edge{
 // reaches eval through driver, and TestTestEdgesAreSafe refuses a test edge
 // that is already reachable.
 var TestEdges = []Edge{
-	{"std", []string{"blake3"}},
+	{"std", []string{"blake3", "childproc"}},
 	{"stdtest", []string{"testrun"}},
 	{"xtest", []string{"drivertest", "apidoc", "query", "fix", "testrun", "driver", "format", "types", "diag", "source"}},
 	{"apidoc", []string{"drivertest"}},
@@ -129,6 +133,9 @@ var TestEdges = []Edge{
 	{"native", []string{"toolchain"}},
 	{"llvm", []string{"toolchain"}},
 	{"gen", []string{"resolve", "check", "lower"}},
+	{"gpuir", []string{"ast", "syntax", "resolve", "check", "lower", "mono", "iface"}},
+	{"spirv", []string{"ast", "syntax", "resolve", "check", "lower", "mono", "iface"}},
+	{"hlsl", []string{"ast", "syntax", "resolve", "check", "lower", "mono", "iface", "toolchain"}},
 }
 
 // MaxFileLines is the longest a .go file may be.

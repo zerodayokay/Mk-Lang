@@ -61,6 +61,13 @@ func (w *world) codegenBody(in *mono.Instances, i int, packOf []int) *mir.Body {
 	if b == nil || !w.cfg.Profile.Optimized() {
 		return b
 	}
+	if in.List[i].Item != types.NoItem {
+		if it := w.items.Get(in.List[i].Item); it != nil {
+			if fd, ok := it.Decl.(*types.FuncDecl); ok && fd.Sig.IsShader() {
+				return b
+			}
+		}
+	}
 	w.packs.cgBodyRuns.Add(1)
 	nb := b
 	var changed cgBodyPass

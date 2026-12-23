@@ -430,7 +430,8 @@ until reset. Help skips missing required values as in Args.
 
 Generation compares fields and rules at compile time. Runtime uses
 one pass over arguments, plus choice checks and one scan of bindings
-per absent environment option. Usage and Completions write constants.
+per absent environment option: O((arguments + bindings) * options).
+Usage and Completions write constants.
 
 ### `Reason`
 

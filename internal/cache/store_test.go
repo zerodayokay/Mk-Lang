@@ -20,7 +20,7 @@ import (
 	"mk/internal/source"
 )
 
-var allKinds = []Kind{KindParse, KindManifest, KindIface, KindFunc, KindEval, KindGen, KindObj, KindPos, KindLib, KindLayout, KindProfile}
+var allKinds = []Kind{KindParse, KindManifest, KindIface, KindFunc, KindEval, KindGen, KindObj, KindPos, KindLib, KindLayout, KindProfile, KindGPU}
 
 func testKey(i int) source.Hash { return source.HashString("mk.cachetest.v1", strconv.Itoa(i)) }
 

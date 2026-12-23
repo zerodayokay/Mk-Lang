@@ -28,6 +28,8 @@ import std.fs
 | Read a whole file | `ReadText` (UTF-8 text) or `ReadBytes` |
 | Write a whole file | `WriteAll` |
 | Replace a file atomically | `WriteAtomic` for a slice, `StageAtomic` for a stream or a checked directory sync |
+| Publish a file only at a free name | `StagedFile.CommitNew`, or `RenameNew` for a file that exists already |
+| Replace a file only while it is what you expect | `StagedFile.CommitIf`, or `StagedFile.CommitOver` when others write without your lock |
 | Open a file | `Open` (read), `Create` (create or truncate, read and write), `OpenWith` with `Options` |
 | Read or write an open file | `File.Read`, `File.Write`, `File.WriteAll`, `File.ReadAt`, `File.WriteAt`, `File.Seek` |
 | Read lines or buffered data | `File.Reader`, `File.Writer` |
@@ -35,6 +37,7 @@ import std.fs
 | List one directory | `Dir.Open`, then `Dir.Next` until `none` |
 | Walk a tree | `Walk`, then `Walker.Next` until `none` |
 | Make and remove | `MakeDir`, `MakeDirAll`, `Remove`, `RemoveAll`, `Rename`, `Copy` |
+| Keep a directory from every other account | `MakePrivateDir`, and `ReachOf` and `OwnerOf` to ask who reaches a path and who owns it |
 | Make a create, rename or remove durable | `SyncDir` (after `File.Sync`) |
 | Temporary files | `CreateTemp`, `TempDir` |
 | Links | `Symlink`, `ReadLink` |
@@ -116,6 +119,91 @@ The stage borrows `path`, the temporary name in `a` and the mutable buffer. Each
 A cancelled operation follows the same boundary. A buffered write can succeed before cancellation is observed by the next file operation. A failed write or flush gives `WriteError` and prevents publication, even if a prefix reached disk. Use `Commit` to recover the first underlying `fs.Error`, or `Abandon` to discard the output.
 
 `Abandon` and failed commits close the file and try to remove its temporary name with cancellation masked. Cleanup errors and crashes can leave a temporary name behind. The simulated disk makes renames durable immediately. A simulated restart checks publication order. Power-loss behavior depends on the actual file system and device.
+
+Three more forms of commit look at the destination once more.
+
+`CommitNew` publishes only at a free name and gives `.Failed(Exists)` when anything is there, a directory or a link that leads nowhere included. The system looks and renames in one step, so of any number of writers one publishes and no content is replaced.
+
+`CommitIf` replaces. It calls your check when the new file is on the device and only the rename is left, and gives `none` when the check says no:
+
+```mk
+// verdict: ok
+import std.fs
+
+// SaveOver puts text at path unless another program changed what is there.
+SaveOver(
+    a: &Arena,
+    io: Io,
+    path: str,
+    seen: str,
+    text: str,
+): fs.Error|OutOfMemory|WriteError!bool {
+    var buf: [4096]u8 = [0; 4096]
+    var stage := try fs.StageAtomic(a, io, path, mut buf)
+    onerr stage.Abandon()
+    var w := stage.Writer()
+    try w.Str(text)
+    r := stage.CommitIf(fn(): fs.Error!bool {
+        now := fs.ReadText(a, io, path) else return false
+        return now == seen
+    }) else return false
+    return match r {
+        .Failed(cause) { fail cause }
+        .Published | .Unconfirmed(..) { true }
+    }
+}
+```
+
+The check and the rename are two steps. Another writer can still come between them, for the length of one system call. When every writer cooperates, take `File.Lock` on a file beside the destination inside the check and release it after `CommitIf` returns. Then no update is lost.
+
+`CommitOver` closes that gap without the help of the other writers. It never destroys a file that your check did not see. For that it needs a second free name in the directory, `aside`, which the earlier file has for a moment:
+
+```mk
+// verdict: ok
+import std.fs
+
+// SaveSafely puts text in the place of the file that holds seen, and tells what is where.
+SaveSafely(
+    a: &Arena,
+    io: Io,
+    path: str,
+    aside: str,
+    seen: str,
+    text: str,
+): fs.Error|OutOfMemory|WriteError!str from a, aside {
+    var buf: [4096]u8 = [0; 4096]
+    var stage := try fs.StageAtomic(a, io, path, mut buf)
+    onerr stage.Abandon()
+    var w := stage.Writer()
+    try w.Str(text)
+    end := stage.CommitOver(aside, fn(at: str): fs.Error!bool {
+        now := fs.ReadText(a, io, at) else return false
+        return now == seen
+    })
+    return match end {
+        .Published | .Unconfirmed(..) { "saved" }
+        .Refused { "somebody changed the file, and it stays" }
+        .Failed(cause) { fail cause }
+        .Left(published, ..) {
+            if published {
+                try a.Fmt("saved, and another version is at {aside}", (aside))
+            } else {
+                try a.Fmt("not saved, and the earlier version is at {aside}", (aside))
+            }
+        }
+    }
+}
+```
+
+| | Windows | Linux and macOS |
+|---|---|---|
+| Before the check | The file is held: until the end nobody can write, replace, rename or remove it. A program can open it to read only when it lets others delete the file. Python's `open` does not and gets "Permission denied". One that is open for writing elsewhere gives `.Failed(Denied)`. | Nothing holds it. |
+| The replacement | The file moves to `aside` and the new one takes its name, in two steps that replace nothing. Between them, for a fraction of a millisecond and longer on a busy machine, the name is free, and a program that opens it finds no file. What another program puts there stays: `.Left(false, Exists)`. So does the earlier file at `aside`. | The two files change places in one step, so the name always has a whole file. Then your check runs again on what is at `aside` now. When it says no, both stay: `.Left` with `published` true. |
+| The process ends in the middle | The earlier file is at `aside`. At the name is nothing, or the new file already. | The new file is at `aside` and the earlier one still at the name, or the other way round. |
+| Not covered | A power cut depends on the file system and the device. | A program that still has the earlier file open can write to it until it is deleted. |
+| `.Failed(Unsupported)` | A file system without `FileRenameInfoEx`, such as FAT, and a link. | One without the exchange, such as some network and stacked file systems. |
+
+After such an end, compare the contents of the two files. Which name holds which one is not certain.
 
 The compiler rejects a second commit.
 
@@ -373,13 +461,14 @@ file created when it is missing.
 export enum CommitResult
 ```
 
-The outcome of a consuming Commit. Only Failed leaves the destination
-unpublished. Unconfirmed has already replaced it.
+The outcome of a consuming Commit, CommitNew or CommitIf. Only Failed
+leaves the destination unpublished. Unconfirmed has already replaced it.
 
 Variants:
 
 - `Published`: The rename and parent directory sync both succeeded.
-- `Failed(cause: Error)`: The first write, data sync, close or rename error, before publication.
+- `Failed(cause: Error)`: The first write, data sync, close or rename error, before publication,
+  or why a CommitNew or CommitIf did not publish.
 - `Unconfirmed(cause: Error)`: The rename succeeded but the parent directory sync failed.
 
 ### `Copy`
@@ -672,6 +761,21 @@ kernel completes one overlapped wait at the holder's release. Elsewhere
 with Io.Sleep between tries, from 1 ms doubling to 64 ms, so the lock
 can be taken up to 64 ms after its release.
 
+### `File.Owner`
+
+```
+export File.Owner(&self, io: Io): Error!Owner
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Who owns the open file, as OwnerOf, whatever is at its path by now. One
+runtime call, O(1) system calls; allocates nothing.
+
+A file that somebody else prepared can be in a directory that is private
+today: from before it was, or moved there. Its owner can open it again at any
+time.
+
 ### `File.Read`
 
 ```
@@ -892,6 +996,147 @@ While the Writer lives it borrows the file, so nothing else moves the
 position. Bytes still in buf when it is dropped are lost: call Flush
 first.
 
+### `HeldDir`
+
+```
+export linear struct HeldDir
+```
+
+A directory that is held open, so that questions about it and work inside it
+mean one and the same directory. HeldDir is linear: end it with Close. Like
+File, it is Send but not Share.
+
+On Windows, until Close, nobody can rename, delete or replace the directory
+or rename one above it, this program included. What Path returns leads to it
+all that time, unless Reach is Others. Files inside are made, renamed and
+deleted as ever.
+
+On Linux and macOS an open directory stops nobody. Where Reach is Movable,
+others can rename something above it at any time, and Path can then lead
+elsewhere. A program that goes on by the path must refuse Movable there.
+
+### `HeldDir.Close`
+
+```
+export HeldDir.Close(self)
+```
+
+Lets go of the directory. It ignores every error and cannot be cancelled, so
+it takes no Io and cannot fail. O(1); allocates nothing.
+
+### `HeldDir.Entry`
+
+```
+export HeldDir.Entry(&self, io: Io, name: str): Error!HeldEntry
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+What the entry name of the directory is, who owns it, who reaches it and how
+many names it has. A link is not followed, and the answers are all about the
+same entry. name is the name of one entry: InvalidPath for none, for . and ..,
+and for one with a separator. On Windows also for one with a colon and for
+one that Windows changes in a path, such as x. or NUL. NotFound when there is
+no such entry. One runtime call, O(1) system calls for each directory above
+the entry; allocates nothing.
+
+A file that somebody else prepared, or a link that leads out of a private
+directory, shows here. Its owner can still change it after the answer, so
+refuse what is Another's or open to Others. With more than one name it is also
+some other file, which a write here changes. What is this user's own, with one
+name, stays as it is where nobody else may write, unless somebody opened it
+before that was so and still has it open. So a program that takes over a
+directory that was open to others copies what it needs into a private one.
+
+### `HeldDir.MakePrivate`
+
+```
+export HeldDir.MakePrivate(io: Io, p: str): Error!HeldDir
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Creates the directory p as MakePrivateDir does, with the same failures, and
+holds it. One runtime call; allocates nothing.
+
+On Windows one step creates and opens it, so it is the new directory whatever
+others do. On Linux and macOS it is opened right after, and refused with
+Unsupported unless it is this user's and closed to others. Whoever may rename
+something above p can only have put another private directory of the same user
+there. Reach is Movable then.
+
+### `HeldDir.Open`
+
+```
+export HeldDir.Open(io: Io, p: str): Error!HeldDir
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Opens the directory p and holds it. Links are followed, once: what p leads to
+later does not matter any more. NotFound when nothing is at p, NotDirectory
+when it is not a directory. Denied where this user may not list it and, on
+Windows, while somebody has it open to rename or delete it. One runtime call;
+allocates nothing.
+
+### `HeldDir.Owner`
+
+```
+export HeldDir.Owner(&self, io: Io): Error!Owner
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Who owns the directory, as OwnerOf. One runtime call, O(1) system calls;
+allocates nothing.
+
+### `HeldDir.Path`
+
+```
+export HeldDir.Path(&self, a: &Arena, io: Io): Error|OutOfMemory!str from a
+```
+
+- Flows: The result borrows from a.
+- Errors: Error|OutOfMemory (Canceled, OutOfMemory, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+The path that the directory has now, allocated in a, in the form of RealPath.
+Use it, and not the path that was given to Open, for what is inside.
+Utf8Error when it is not UTF-8. On Linux NotFound when the directory was
+deleted. O(path); allocates the path in a.
+
+### `HeldDir.Reach`
+
+```
+export HeldDir.Reach(&self, io: Io): Error!Reach
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Who may read, change, delete or replace the directory, as ReachOf: by its own
+rights, which the open directory tells, and by those of every directory above
+the path that it has now. One runtime call, O(1) system calls for each
+directory above it; allocates nothing.
+
+On Windows Movable is about the time after Close.
+
+### `HeldEntry`
+
+```
+export struct HeldEntry
+```
+
+One entry of a held directory (HeldDir.Entry).
+
+Fields:
+
+- `kind: Kind`: What the entry itself is: Kind.Link for a symbolic link or a junction.
+- `owner: Owner`: Who owns the entry, for a link the link and not what it leads to.
+- `reach: Reach`: Who may read, change, delete or replace the entry, by its own rights and
+  by those of every directory above it.
+- `names: int`: How many names (hard links) the file has, in this directory and in any
+  other of the drive: 1 for one that is only here, and for a directory. 0
+  when the system does not tell.
+
 ### `Info`
 
 ```
@@ -981,6 +1226,33 @@ something else, a dangling link included. Denied, InvalidPath or Os as
 the OS answers. Canceled when cancelled; the directories made so far
 stay. O(len(p)), with at most two runtime calls per element of p, one
 when p's parent exists; allocates nothing.
+
+### `MakePrivateDir`
+
+```
+export MakePrivateDir(io: Io, p: str): Error!void
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Creates the directory p for the user this program runs as. No other account
+but the system and administrators can read, change or delete it or what is
+created inside, not even for a moment, whatever p's parent allows.
+
+Exists when anything is at p, a directory included. Unsupported, with
+nothing left at p, on a file system that keeps no rights, as exFAT, and
+where another system decides too who gets in: on a network share, and under
+Linux on a drive of Windows. macOS is not asked for either. NotFound when
+the parent does not exist. One runtime call; allocates nothing.
+
+On Windows everything created inside inherits these rights, but a file that
+is moved in keeps the ones it had. A program that the same user starts as an
+administrator, or not as one, has access too. On Linux and macOS the mode is
+0o700 whatever the umask, and nobody else passes the directory. What macOS
+adds to p from an access list of its parent stays.
+
+p can still be moved away by whoever may rename a directory above it
+(Reach.Movable).
 
 ### `Map`
 
@@ -1153,6 +1425,66 @@ Any other OS failure, with the OS's error code. The code is 0 when an
 argument is out of range (a negative position or length) or the runtime
 broke its contract (a count out of range, a write with no progress).
 
+### `OverResult`
+
+```
+export enum OverResult
+```
+
+The outcome of a consuming CommitOver. The new file is at path after
+Published, Unconfirmed and a Left that says so, and gone after the others.
+
+Variants:
+
+- `Published`: path has the new file, and the earlier one is deleted.
+- `Unconfirmed(cause: Error)`: As Published, but the sync of the directory failed.
+- `Refused`: The check said no. path and aside are as they were.
+- `Failed(cause: Error)`: path and aside are as they were, for this reason.
+- `Left(published: bool, cause: ?Error)`: Two files are left, and the caller has to say so.
+
+  published: path has the new file, and aside the one that was at path.
+  Without a cause the check refused that one, so another program saved it
+  after the first look. With a cause it could not be checked or deleted.
+
+  Not published: aside has the earlier file. After Exists another program
+  put something at path at the last moment, and no step of this one touched
+  it. After another cause nothing could take the name.
+
+### `Owner`
+
+```
+export enum Owner
+```
+
+Who owns a file or directory (OwnerOf). An owner can always give access to
+it and take it away.
+
+Variants:
+
+- `Own`: The user this program runs as or the system. On Windows also the group
+  of the administrators and TrustedInstaller, which owns Windows' files.
+- `Another`: Another account, also that of a single administrator.
+- `Unknown`: The system does not tell, as on a network share, or does not let this
+  user see it.
+
+### `OwnerOf`
+
+```
+export OwnerOf(io: Io, p: str): Error!Owner
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Who owns the file or directory at p. Links are followed first, as by
+ReachOf. NotFound when nothing is at p. One runtime call, O(1) system calls;
+allocates nothing.
+
+Where a private directory is Movable, somebody else can put one of their
+own at its path, with rights that let this user in. OwnerOf tells the two
+apart, for the moment of the look. HeldDir and File.Owner answer for what a
+program has open, which nobody can exchange. ReachOf answers Others whenever this is
+Another. Under std.sim it is always Unknown.
+
 ### `Permissions`
 
 ```
@@ -1166,6 +1498,50 @@ on a directory.
 Fields:
 
 - `mode: u32`: The mode bits.
+
+### `Reach`
+
+```
+export enum Reach
+```
+
+Who reaches a file or directory (ReachOf). The system and administrators
+reach everything and are not counted.
+
+Variants:
+
+- `Private`: Nobody but the user this program runs as.
+- `Movable`: Nobody else opens it, but others may rename or replace a directory
+  above it, and so put something else at its path.
+- `Others`: Others may read or change it.
+- `Unknown`: The system does not tell, as on a network share, or does not let this
+  user see it.
+
+### `ReachOf`
+
+```
+export ReachOf(io: Io, p: str): Error!Reach
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Who may read, change, delete or replace what is at p, by its own rights and
+by those of every directory above it. NotFound when nothing is at p. One
+runtime call, O(1) system calls for each directory above p; allocates
+nothing.
+
+Symbolic links and junctions are followed first, and the answer is about
+the path that RealPath gives. It does not tell who may replace a link on the
+way and so lead p to something else, and whoever may rename something above p
+can do it between this answer and the next use of p. Where that matters, open
+the directory with HeldDir and ask that.
+
+The answer errs towards Others: on Windows an entry that denies something is
+not counted, on Linux and macOS a group counts even if nobody else is in it.
+macOS access lists are not looked at. A file system without rights, as
+exFAT on Windows, is open to Others. On Linux the answer is never Private or
+Movable where owners and modes are not all that counts, as on a network share
+or on a drive of Windows. Under std.sim it is always Unknown.
 
 ### `ReadBytes`
 
@@ -1253,7 +1629,9 @@ export RealPath(a: &Arena, io: Io, p: str): Error|OutOfMemory!str from a
 
 Resolves all symbolic links, junctions and relative segments in p to its
 canonical absolute OS path, allocated in a. On Windows standard drive and
-UNC paths are returned without the \\?\ prefix. Under std.sim resolves to
+UNC paths are returned without the \\?\ prefix, but for one with a name
+that Windows would read otherwise without it, such as x. or NUL: that keeps
+the prefix, and takes only \ between names. Under std.sim resolves to
 the cleaned absolute path and fails with NotFound if missing. Fails with
 NotFound when p does not exist, Utf8Error when the resolved path is not
 UTF-8, OutOfMemory when a cannot hold it, or the OS's fs.Error member.
@@ -1319,6 +1697,31 @@ Renames src to dst, replacing the file already at dst. NotFound when
 src is missing; any other failure is the OS's, as its fs.Error member.
 One runtime call; allocates nothing.
 
+### `RenameNew`
+
+```
+export RenameNew(io: Io, src: str, dst: str): Error!void
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Renames src to dst unless anything is at dst, also a link that leads
+nowhere: Exists, and both stay as they are. The system looks and renames in
+one step, so of any number of callers with one dst a single one succeeds.
+NotFound when src is missing; Unsupported on a file system that has no such
+step; any other failure is the OS's, as its fs.Error member. One runtime
+call; allocates nothing.
+
+This is no lock between hard links of one file. Not every Windows drive
+refuses a dst that is another name of src's own file. RenameNew looks for
+that before the step, so callers that rename two such links to one dst at
+the same moment can both succeed. The file is then at dst.
+
+Windows can answer Denied instead of Exists while the entry at dst is being
+removed. Some Linux and macOS file systems only have the step for hard
+links: there src is removed after dst exists, and a directory is
+Unsupported.
+
 ### `SetModified`
 
 ```
@@ -1380,7 +1783,8 @@ export linear view struct StagedFile
 
 One replacement in progress. The stage borrows the destination, the
 arena holding the temporary path and the caller's buffer. It keeps the
-Io passed to StageAtomic. End it once with Commit or Abandon.
+Io passed to StageAtomic. End it once with Commit, CommitNew, CommitIf,
+CommitOver or Abandon.
 
 ### `StagedFile.Abandon`
 
@@ -1406,6 +1810,85 @@ publication. Cancellation follows the same rule. Never repeat the
 replacement just to retry a directory sync.
 
 O(pending bytes) plus the syncs, close and rename. Allocates nothing.
+
+### `StagedFile.CommitIf`
+
+```
+export StagedFile.CommitIf(self, const check: fn(): Error!bool): ?CommitResult
+```
+
+As Commit, but calls check when the new file is complete, on the device
+and closed, and only the rename is left. false is none and an error is
+Failed with it: path stays, and the stage is cleaned up. check runs once,
+or never when something failed before it.
+
+Use it to see whether path still is what the new content was made from.
+The check and the rename are two steps, and another writer can still come
+between them. To prevent that, let every writer take a lock in its check,
+such as File.Lock on a file beside path, and release it after CommitIf.
+CommitOver does without the help of the others.
+
+O(pending bytes) plus the syncs, close, check and rename. Allocates nothing
+itself.
+
+### `StagedFile.CommitNew`
+
+```
+export StagedFile.CommitNew(self): CommitResult
+```
+
+As Commit, for a path that must not exist yet: Failed(Exists) when
+anything is there at the moment of the rename, and it stays untouched. Of
+any number of stages for one path a single one is published. The rename is
+RenameNew's: Failed(Unsupported) on a file system without it, and on
+Windows Failed(Denied) can stand for Exists while path is being removed.
+O(pending bytes) plus the syncs, close and rename. Allocates nothing.
+
+### `StagedFile.CommitOver`
+
+```
+export StagedFile.CommitOver(self, aside: str, const check: fn(str): Error!bool): OverResult
+```
+
+As Commit, but replaces only a file that check allows, and never destroys
+one that check did not see. check gets the path at which to read the file
+that would be deleted, which is path or aside. It may run twice.
+
+aside is a free name in the directory of path. The earlier file has it for a
+moment, also when the process ends there, and keeps it after Left. So choose
+a name that tells the user what it is, and look for it at the next start.
+Then compare what the two names hold: aside can also have the new file.
+Failed(Exists) when something is there already, and Failed(NotFound) when
+nothing is at path, where CommitNew is the call.
+
+On Windows nobody can write, replace or remove the earlier file from the
+check to the end, and only a program that lets others delete the file can
+open it to read. Failed(Denied) when it is read-only, open for writing
+elsewhere, or open by a reader that does not let others delete it. Between
+two renames path names nothing, so a program that opens it just then finds
+no file. That takes a fraction of a millisecond, and longer on a busy
+machine. A link at path is Failed(Unsupported).
+
+Elsewhere path always names a whole file. A program that still has the
+earlier file open can write to it unnoticed until it is deleted, and a link
+at path is replaced itself. Failed(Unsupported) when the file system cannot
+do the step: FAT on Windows, some network and stacked ones on Linux.
+
+O(pending bytes) plus the syncs, both checks and some renames. Allocates
+nothing.
+
+### `StagedFile.TempPath`
+
+```
+export StagedFile.TempPath(&self): str from self
+```
+
+- Flows: The result borrows from self.
+
+The temporary file's path, for code that must write the file through a
+handle of its own, such as another library. Close that handle before
+Commit, whose SyncData covers its writes too. The Writer and the other
+handle do not see each other's position. O(1); allocates nothing.
 
 ### `StagedFile.Writer`
 

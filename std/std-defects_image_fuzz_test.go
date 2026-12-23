@@ -54,7 +54,7 @@ export Main(sys: &System): WriteError|ReadError|OutOfMemory!void {
     var out := sys.Stdout()
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
-    lim := image.Limits(max_width: 256, max_height: 256, max_bytes: 262144, max_frames: 32)
+    lim := image.Limits(max_width: 256, max_height: 256, max_bytes: 262144, max_frames: 32, max_block_visits: 0)
     var hdr: [5]u8 = [0; 5]
     for {
         got := try inp.ReadAll(mut hdr[..])

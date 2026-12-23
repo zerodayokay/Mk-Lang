@@ -12,6 +12,8 @@ export struct Platform {
 }
 
 /// The operations with a platform backend. Builders remain portable.
+/// AppContainer covers the identities, their directories and the supervised
+/// runs of confinement.mk, which use Job and Token as well.
 export enum Facility {
     Seccomp
     Landlock
@@ -19,6 +21,7 @@ export enum Facility {
     Token
     Mitigation
     Seatbelt
+    AppContainer
 }
 
 /// The compiled target. Cross builds keep the target's OS and CPU.
@@ -32,7 +35,7 @@ export Platform.Supports(self, what: Facility): bool {
     }
     return match what {
         .Seccomp | .Landlock { self.os == Os.Linux }
-        .Job | .Token | .Mitigation { self.os == Os.Windows && self.arch == Arch.X64 }
+        .Job | .Token | .Mitigation | .AppContainer { self.os == Os.Windows && self.arch == Arch.X64 }
         .Seatbelt { self.os == Os.Macos }
     }
 }

@@ -29,6 +29,7 @@ import (
 	"syscall"
 	"time"
 
+	"mk/internal/childproc"
 	"mk/internal/driver"
 )
 
@@ -272,7 +273,7 @@ func (r *Runner) runOnce(c ProgramCase, target, exe string) (RunResult, bool, er
 		}
 		cmd.Stdout, cmd.Stderr = outFile, errFile
 		start = time.Now()
-		runErr = cmd.Run()
+		runErr = childproc.Run(cmd)
 		// On Linux, exec of the copy fails with ETXTBSY while a process
 		// forked by another goroutine still holds the copy's write
 		// descriptor between its fork and its exec. That window is short:

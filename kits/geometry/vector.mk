@@ -174,6 +174,12 @@ export nosuspend noalloc Basis.World(&self, l: Vec3): Vec3 {
     return self.u.Scale(l.x).Add(self.v.Scale(l.y)).Add(self.n.Scale(l.z))
 }
 
+/// Turns world coordinates into local coordinates, the inverse of World for
+/// an orthonormal basis. O(1).
+export nosuspend noalloc Basis.Local(&self, w: Vec3): Vec3 {
+    return V3(self.u.Dot(w), self.v.Dot(w), self.n.Dot(w))
+}
+
 test "Geometry basis Around gives unit vectors at right angles" {
     for n in [V3(0.0, 0.0, 1.0), V3(0.0, 0.0, -1.0), V3(0.6, 0.0, 0.8), V3(0.0, 1.0, 0.0)] {
         b := Basis.Around(n)

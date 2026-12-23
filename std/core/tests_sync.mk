@@ -1,7 +1,7 @@
 // Why: Cell, Mutex, Guard and Chan are the prelude's shared state; a lost
 // wakeup, a lost update or a starved waiter must show as a failing block.
 // What: test blocks for Cell, Mutex (fairness, cancellation, the lock word's
-// S bit and layout), Guard and Chan (Send, Recv, TrySend, Close, capacity).
+// S bit and layout), Guard and Chan (Send, Recv, TrySend, TryRecv, Close, capacity).
 // How: TestSTDSYNC_CoreTestBlocks (std/std-sync_blocks_test.go) runs them in
 // child processes with the counting heap, dev and release, at 1 and 8
 // carriers over seeds. A block that must panic ends its name with the
@@ -878,4 +878,98 @@ test "TrySend under 4 senders and 2 receivers conserves every value: sent plus g
     Assert(sent.Load() + back.Load() == 4 * 12502500)
     Assert(got.Load() == sent.Load())
     c.Free(a)
+}
+
+// SyncTryRecv is what TryRecv gives now: a value, 0 for none, or -1 when the
+// channel is closed and empty.
+SyncTryRecv(c: &Chan[int]): int {
+    x := c.TryRecv() else return -1
+    return x else { 0 }
+}
+
+test "TryRecv: the oldest value, none when empty, Closed only once drained" (sys: &System) {
+    c := try Chan[int].New(sys.heap.Alloc(), 3)
+    defer c.Free(sys.heap.Alloc())
+    Assert(SyncTryRecv(&c) == 0)
+    // Around the end of the ring twice.
+    for i in 1..8 {
+        Assert((try c.TrySend(i)).IsNone())
+        Assert((try c.TrySend(i + 100)).IsNone())
+        Assert(SyncTryRecv(&c) == i)
+        Assert(SyncTryRecv(&c) == i + 100)
+        Assert(SyncTryRecv(&c) == 0)
+    }
+    Assert((try c.TrySend(21)).IsNone())
+    Assert((try c.TrySend(22)).IsNone())
+    c.Close()
+    Assert(SyncTryRecv(&c) == 21)
+    Assert(SyncTryRecv(&c) == 22)
+    Assert(SyncTryRecv(&c) == -1)
+    Assert(SyncTryRecv(&c) == -1)
+}
+
+SyncSendRun(c: &Chan[int], io: Io, first: int, n: int) {
+    for i in first..first + n {
+        c.Send(io, i) else return
+    }
+}
+
+// SyncTryNext polls c until it gives a value. At most 10 s.
+SyncTryNext(c: &Chan[int], io: Io): int {
+    for _ in 0..10000 {
+        x := SyncTryRecv(c)
+        if x != 0 {
+            return x
+        }
+        io.Sleep(SyncMs(1)) else {}
+    }
+    return 0
+}
+
+test "TryRecv takes from parked senders, at capacity 0 and from a full ring, in order" (sys: &System) {
+    for cap in 0..3 {
+        c := try Chan[int].New(sys.heap.Alloc(), cap)
+        defer c.Free(sys.heap.Alloc())
+        scope s := sys.io.Scope() {
+            // One sender, so past cap values it is parked in Send.
+            s.go SyncSendRun(&c, sys.io, 1, 20)
+            for want in 1..21 {
+                Assert(SyncTryNext(&c, sys.io) == want)
+            }
+        }
+        Assert(SyncTryRecv(&c) == 0)
+    }
+}
+
+SyncTryDrain(c: &Chan[int], io: Io, got: &raw.Atomic[i64]) {
+    for {
+        x := SyncTryRecv(c)
+        if x < 0 {
+            return
+        }
+        if x == 0 {
+            io.Yield() else {}
+        }
+        _ = got.Add(i64(x))
+    }
+}
+
+test "TryRecv beside Recv under 4 senders takes every value once" (sys: &System) {
+    for cap in 0..5 {
+        c := try Chan[int].New(sys.heap.Alloc(), cap)
+        defer c.Free(sys.heap.Alloc())
+        got := raw.Atomic[i64].New(0)
+        scope s := sys.io.Scope() {
+            s.go SyncDrain(&c, sys.io, &got)
+            s.go SyncTryDrain(&c, sys.io, &got)
+            s.go SyncTryDrain(&c, sys.io, &got)
+            scope t := sys.io.Scope() {
+                for _ in 0..4 {
+                    t.go SyncSendRun(&c, sys.io, 1, 2000)
+                }
+            }
+            c.Close()
+        }
+        Assert(got.Load() == 4 * 2001000)
+    }
 }

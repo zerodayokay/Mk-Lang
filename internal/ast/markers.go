@@ -248,6 +248,7 @@ func (*RecField) aNode()             {}
 func (*Splice) aNode()               {}
 func (*Aligned) aNode()              {}
 func (*AsmOperand) aNode()           {}
+func (*ShaderSpec) aNode()           {}
 
 // AllNodeTypes names every node type, for coverage tests.
 var AllNodeTypes = []string{
@@ -277,4 +278,6 @@ var AllNodeTypes = []string{
 	"BecomeStmt", "RangePattern",
 	// Multi-target into destination.
 	"IntoTarget",
+	// GPU shader modifier.
+	"ShaderSpec",
 }

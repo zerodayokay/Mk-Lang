@@ -70,6 +70,8 @@ impl json.Json for Shape {
                 try w.Str("{\"Circle\":{\"r\":")
                 if *r_g0_1 - *r_g0_1 != 0.0 {
                     try w.Str("null")
+                } else if *r_g0_1 == 0.0 && r_g0_1.Bits() != 0 {
+                    try w.Str("-0.0")
                 } else {
                     try r_g0_1.Format(w)
                 }
@@ -152,6 +154,8 @@ impl json.Json for Point {
         try w.Str(",\"y\":")
         if *(&self.y) - *(&self.y) != 0.0 {
             try w.Str("null")
+        } else if *(&self.y) == 0.0 && (&self.y).Bits() != 0 {
+            try w.Str("-0.0")
         } else {
             try (&self.y).Format(w)
         }
@@ -283,6 +287,8 @@ impl json.Json for All {
         try w.Str(",\"real\":")
         if *(&self.real) - *(&self.real) != 0.0 {
             try w.Str("null")
+        } else if *(&self.real) == 0.0 && (&self.real).Bits() != 0 {
+            try w.Str("-0.0")
         } else {
             try (&self.real).Format(w)
         }

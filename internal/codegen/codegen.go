@@ -194,6 +194,9 @@ type Unit struct {
 	// that defines it (the first pack of its module, the driver's choice);
 	// every other pack declares it.
 	Globals []Global
+	// Shaders holds compiler-built GPU shader payloads and reflection metadata
+	// keyed by shader Func.Symbol, populated by driver Stage 8.5.
+	Shaders map[string]*CompiledShaderData
 
 	// idx is the exact (Item, Args) index over Funcs used when Lookup is
 	// nil, built once per Unit and shared by every EmitPack (packs
@@ -259,6 +262,54 @@ type Global struct {
 	// it declares any extern var. Never set for a plain extern var or a C
 	// import's binding, which C or a linker script defines.
 	Define bool
+}
+
+// ShaderBindingData mirrors std.gpu.ShaderBindingInfo as plain compiler data.
+type ShaderBindingData struct {
+	Group         uint32
+	Binding       uint32
+	Kind          uint8 // 1=Uniform, 2=Storage, 3=Texture, 4=Sampler, 5=TopLevel, 6=StorageTexture
+	ReadOnly      bool
+	Dynamic       bool
+	Comparison    bool
+	Multisampled  bool
+	MinSize       uint32
+	Stride        uint32
+	SampleType    string // std.gpu.SampleType variant name
+	Dimension     string // std.gpu.ViewDimension variant name
+	StorageFormat string // std.gpu.TextureFormat variant name
+}
+
+// ShaderVertexInputData mirrors std.gpu.ShaderVertexInputInfo as plain data.
+type ShaderVertexInputData struct {
+	Location uint32
+	Slot     uint32
+	Format   string // std.gpu.VertexFormat variant name
+	Offset   uint32
+}
+
+// CompiledShaderData holds compiler-built SPIR-V + DXIL bytecode, reflection
+// metadata, and inferred capabilities for one concrete shader instance.
+type CompiledShaderData struct {
+	Spirv              []byte
+	Dxil               []byte
+	Stage              string // "Vertex", "Fragment", "Compute"
+	Entry              string
+	WorkgroupSize      [3]uint32
+	WorkgroupBytes     uint32
+	ImmediateSize      uint32
+	Bindings           []ShaderBindingData
+	VertexInputs       []ShaderVertexInputData
+	UsesDrawParameters bool
+	UsesRayQuery       bool
+	UsesInfNan         bool
+	UsesF16Arith       bool
+	UsesF16Storage     bool
+	UsesF16Uniform     bool
+	UsesStorageTexture bool
+	UsesTexture3D      bool
+	SubgroupOps        uint32
+	Hash               source.Hash // content digest hashed into PackFacts
 }
 
 // Report lists what --timings shows: codegen lists the functions whose PGO

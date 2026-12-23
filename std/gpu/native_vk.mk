@@ -17,6 +17,19 @@ MapVkFeature(f: int): Feature {
         1 { Feature.DepthClipControl }
         2 { Feature.Float32Filterable }
         3 { Feature.SamplerAnisotropy }
+        5 { Feature.RayQuery }
+        6 { Feature.Float32InfNan }
+        7 { Feature.SharedBuffers }
+        8 { Feature.ShaderF16 }
+        9 { Feature.Storage16Bit }
+        10 { Feature.SubgroupBasic }
+        11 { Feature.SubgroupVote }
+        12 { Feature.SubgroupArithmetic }
+        13 { Feature.SubgroupBallot }
+        14 { Feature.SubgroupShuffle }
+        15 { Feature.SubgroupShuffleRelative }
+        16 { Feature.SubgroupClustered }
+        17 { Feature.SubgroupQuad }
         _ { Feature.DebugLayer }
     }
 }
@@ -93,6 +106,11 @@ LimitsFromVk(l: &vk.VkLimits): DeviceLimits {
         max_workgroup_invocations: l.max_workgroup_invocations,
         max_workgroups_per_dimension: l.max_workgroups_per_dimension,
         max_workgroup_storage: l.max_workgroup_storage,
+        max_texture_size_3d: l.max_texture_size_3d,
+        subgroup_min_size: l.subgroup_min_size,
+        subgroup_max_size: l.subgroup_max_size,
+        subgroup_stages_mask: l.subgroup_stages_mask,
+        subgroup_ops_mask: l.subgroup_ops_mask,
         sealed: 0,
     )
 }
@@ -103,6 +121,19 @@ FeaturesFromVk(f: &vk.VkFeatures): Features {
         depth_clip_control: f.depth_clip_control,
         float32_filterable: f.float32_filterable,
         sampler_anisotropy: f.sampler_anisotropy,
+        ray_query: f.ray_query,
+        float32_inf_nan: f.float32_inf_nan,
+        shared_buffers: f.shared_buffers,
+        shader_f16: f.shader_f16,
+        storage_16bit: f.storage_16bit,
+        subgroup_basic: f.subgroup_basic,
+        subgroup_vote: f.subgroup_vote,
+        subgroup_arithmetic: f.subgroup_arithmetic,
+        subgroup_ballot: f.subgroup_ballot,
+        subgroup_shuffle: f.subgroup_shuffle,
+        subgroup_shuffle_relative: f.subgroup_shuffle_relative,
+        subgroup_clustered: f.subgroup_clustered,
+        subgroup_quad: f.subgroup_quad,
         sealed: 0,
     )
 }
@@ -119,6 +150,7 @@ CapsFromVk(vc: &[44]vk.VkFormatCaps): [44]FormatCaps {
             multisample: c.multisample,
             resolve: c.resolve,
             depth_stencil: c.depth_stencil,
+            storage: c.storage,
             sealed: 0,
         )
     }
@@ -141,6 +173,9 @@ AdapterInfoFromVk(d: &vk.AdapterDesc, backend: Backend): AdapterInfo {
         kind: KindFromVk(d.kind),
         limits: LimitsFromVk(&d.limits),
         features: FeaturesFromVk(&d.features),
+        driver_version: u64(d.driver_version),
+        api_version: d.api_version,
+        driver_text: d.driver_text,
     )
 }
 
@@ -176,6 +211,19 @@ VkOpenOptsFromGpu(o: &DeviceOptions): vk.OpenOptions {
             depth_clip_control: o.features.depth_clip_control,
             float32_filterable: o.features.float32_filterable,
             sampler_anisotropy: o.features.sampler_anisotropy,
+            ray_query: o.features.ray_query,
+            float32_inf_nan: o.features.float32_inf_nan,
+            shared_buffers: o.features.shared_buffers,
+            shader_f16: o.features.shader_f16,
+            storage_16bit: o.features.storage_16bit,
+            subgroup_basic: o.features.subgroup_basic,
+            subgroup_vote: o.features.subgroup_vote,
+            subgroup_arithmetic: o.features.subgroup_arithmetic,
+            subgroup_ballot: o.features.subgroup_ballot,
+            subgroup_shuffle: o.features.subgroup_shuffle,
+            subgroup_shuffle_relative: o.features.subgroup_shuffle_relative,
+            subgroup_clustered: o.features.subgroup_clustered,
+            subgroup_quad: o.features.subgroup_quad,
             debug_layer: o.debug == DebugMode.Strict,
         ),
         descriptors: o.descriptors,
@@ -200,6 +248,7 @@ VkViewDimCode(dim: ViewDimension): int {
         .D2Array { 1 }
         .Cube { 2 }
         .CubeArray { 3 }
+        .D3 { 4 }
     }
 }
 
@@ -307,43 +356,61 @@ VkPresentModeCode(m: PresentMode): int {
     }
 }
 
-BuildVkBgEntries(st: &DeviceState, entries: []BindEntry, cnt: int): [16]vk.BgBindEntry {
+BuildVkBgEntries(
+    st: &DeviceState,
+    bgl: &BindGroupLayoutEntry,
+    entries: []BindEntry,
+    cnt: int,
+): [16]vk.BgBindEntry {
     var vk_es: [16]vk.BgBindEntry = [Zero[vk.BgBindEntry](); 16]
     for i in 0..cnt {
         be := &entries[i]
+        var is_sto_buf := false
+        var is_sto_tex := false
+        for li in 0..bgl.entries.Len() {
+            le := &bgl.entries[li]
+            if le.binding == be.binding {
+                match le.kind {
+                    .Storage(..) { is_sto_buf = true }
+                    .StorageTexture(..) { is_sto_tex = true }
+                    _ {}
+                }
+                break
+            }
+        }
         match be.bound {
             .Buffer(b, offset, size) {
-                is_sto := !st.buffers.Get(b.slot).usage.uniform && !st.buffers.Get(b.slot).usage.uniform_dynamic
                 vk_es[i] = vk.BgBindEntry(
                     binding: be.binding,
-                    kind: if is_sto { 1 } else { 0 },
+                    kind: if is_sto_buf { 1 } else { 0 },
                     buf_id: st.buffers.Get(b.slot).native_handle,
                     offset,
                     size,
-                    view_id: 0,
-                    sampler_id: 0,
+                    ..zero
                 )
             }
             .View(v: vw) {
                 vk_es[i] = vk.BgBindEntry(
                     binding: be.binding,
-                    kind: 2,
-                    buf_id: 0,
-                    offset: 0,
-                    size: 0,
+                    kind: if is_sto_tex { 5 } else { 2 },
                     view_id: st.views.Get(vw.slot).native_handle,
-                    sampler_id: 0,
+                    ..zero
                 )
             }
             .Sampler(s: smp) {
                 vk_es[i] = vk.BgBindEntry(
                     binding: be.binding,
                     kind: 3,
-                    buf_id: 0,
-                    offset: 0,
-                    size: 0,
-                    view_id: 0,
                     sampler_id: st.samplers.Get(smp.slot).native_handle,
+                    ..zero
+                )
+            }
+            .TopLevel(t) {
+                vk_es[i] = vk.BgBindEntry(
+                    binding: be.binding,
+                    kind: 4,
+                    accel_id: st.accels.Get(t.slot).body.native_handle,
+                    ..zero
                 )
             }
         }
@@ -370,6 +437,11 @@ Device.VkCreateBindGroupLayout(mut self, entries: []LayoutEntry, label: str): Er
             }
             .Texture(..) { k = 2 }
             .Sampler(..) { k = 3 }
+            .TopLevel { k = 4 }
+            .StorageTexture(read_only, ..) {
+                k = 5
+                ro = read_only
+            }
         }
         vk_es[i] = vk.BgLayoutEntry(
             binding: e.binding,
@@ -415,8 +487,9 @@ Device.VkCreatePipelineLayout(
 Device.VkCreateBindGroup(mut self, layout_slot: u32, entries: []BindEntry, label: str): Error!u64 {
     cnt := if entries.Len() > 16 { 16 } else { entries.Len() }
     st_ref := self.state.Ref()
-    layout_nh := st_ref.bg_layouts.Get(layout_slot).native_handle
-    vk_es := BuildVkBgEntries(st_ref, entries, cnt)
+    bgl := st_ref.bg_layouts.Get(layout_slot)
+    layout_nh := bgl.native_handle
+    vk_es := BuildVkBgEntries(st_ref, bgl, entries, cnt)
     match mut self.state.Mut().native {
         .Vk(v) { return v.CreateBindGroup(
             layout_nh,

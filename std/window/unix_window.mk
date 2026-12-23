@@ -8,6 +8,7 @@ import std.raw
 
 const GlfwClientApi: i32 = 0x00022001
 const GlfwResizable: i32 = 0x00020003
+const GlfwFocusOnShow: i32 = 0x0002000C
 const GlfwVisible: i32 = 0x00020004
 const GlfwCursorMode: i32 = 0x00033001
 const GlfwCursorNormal: i32 = 0x00034001
@@ -54,6 +55,7 @@ UnixOpen(addr: uint) {
         (*g).window_hint(GlfwClientApi, 0)
         (*g).window_hint(GlfwVisible, 0)
         (*g).window_hint(GlfwResizable, if (*r).init_resizable { 1 } else { 0 })
+        (*g).window_hint(GlfwFocusOnShow, if (*r).init_focus { 1 } else { 0 })
         w := (*g).create_window(1280, 720, raw.Data(&title), 0, 0)
         if w == 0 {
             code := (*g).get_error(raw.Null[*u8]())

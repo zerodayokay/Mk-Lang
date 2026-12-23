@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"mk/internal/childproc"
 	"mk/internal/diag"
 	"mk/internal/toolchain"
 )
@@ -104,7 +105,12 @@ func (s *Session) Run(args []string, rio RunIO) (Result, int, error) {
 	if rio.Stderr != nil {
 		cmd.Stderr = rio.Stderr
 	}
-	err = cmd.Run()
+	err = childproc.RunInFront(cmd)
+	if cmd.ProcessState != nil {
+		// The program is over, so what it started and left running, such as a
+		// service, is there on purpose. It outlives mk as it outlives the program.
+		_ = childproc.LetGo()
+	}
 	var ee *exec.ExitError
 	switch {
 	case err == nil:

@@ -420,6 +420,13 @@ func (w *semTokWalker) walk(n ast.Node) {
 		id := w.itemForDecl(n, nameSp)
 		isMethod := id != types.NoItem && ownedItem(w.s.w.items.Get(id))
 		w.withUnit(id, func() {
+			if n.Shader != nil {
+				for _, dim := range n.Shader.Workgroup {
+					if dim != nil {
+						w.walk(dim)
+					}
+				}
+			}
 			w.walkSignature(n.Sig, id, isMethod)
 			if n.Body != nil {
 				w.walk(n.Body)

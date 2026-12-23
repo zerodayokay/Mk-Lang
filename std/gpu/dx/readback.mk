@@ -33,6 +33,7 @@ struct ReadTexRecordArgs {
     bh: int
     total_mips: int
     total_layers: int
+    is_3d: bool
     plane: int
     row_pitch: int
     slice_bytes: int
@@ -65,8 +66,13 @@ ReadTexRecordSys(arg: *u8) {
         cw := bx * (*p).bw
         ch := by * (*p).bh
         for li in 0..(*p).layers {
-            before := MapResState(raw.Read(raw.Offset((*p).states, li)))
-            sub := Cast[windows.Uint]((*p).mip + ((*p).layer + li) * (*p).total_mips + (*p).plane * (*p).total_mips * (*p).total_layers)
+            st_idx := if (*p).is_3d { 0 } else { li }
+            before := MapResStateFor(raw.Read(raw.Offset((*p).states, st_idx)), true)
+            sub := if (*p).is_3d {
+                Cast[windows.Uint]((*p).mip)
+            } else {
+                Cast[windows.Uint]((*p).mip + ((*p).layer + li) * (*p).total_mips + (*p).plane * (*p).total_mips * (*p).total_layers)
+            }
             EmitTransition(cmd, (*p).src_res, sub, before, d3d12.D3d12ResourceStateCopySource)
             var dst_loc := Zero[d3d12.D3d12TextureCopyLocation]()
             dst_loc.p_resource = (*p).rb_res
@@ -85,13 +91,14 @@ ReadTexRecordSys(arg: *u8) {
             src_loc.p_resource = (*p).src_res
             src_loc.type_ = d3d12.D3d12TextureCopyTypeSubresourceIndex
             src_loc.anon0.SetSubresourceIndex(sub)
+            src_z: windows.Uint = if (*p).is_3d { Cast[windows.Uint]((*p).layer + li) } else { 0 }
             var bx_src := d3d12.D3d12Box(
                 left: Cast[windows.Uint]((*p).x),
                 top: Cast[windows.Uint]((*p).y),
-                front: 0,
+                front: src_z,
                 right: Cast[windows.Uint]((*p).x + cw),
                 bottom: Cast[windows.Uint]((*p).y + ch),
-                back: 1,
+                back: src_z + 1,
             )
             (*cmd).CopyTextureRegion(raw.Of(&dst_loc), 0, 0, 0, raw.Of(&src_loc), raw.Of(&bx_src))
             EmitTransition(cmd, (*p).src_res, sub, d3d12.D3d12ResourceStateCopySource, before)
@@ -165,6 +172,43 @@ export Device.ReadTextureSync(
     need_bytes: int,
     serial: u64,
 ): Error![]u8 from a {
+    return try self.ReadTextureSlicesSync(
+        a,
+        io,
+        src_nh,
+        mip,
+        layer,
+        x,
+        y,
+        width,
+        height,
+        states.Len(),
+        aspect,
+        states,
+        need_bytes,
+        serial,
+    )
+}
+
+/// Copies a texture region with an explicit layer/depth-slice count
+/// (supporting 3D textures whose depth exceeds 256).
+export Device.ReadTextureSlicesSync(
+    mut self,
+    a: &Arena,
+    io: Io,
+    src_nh: u64,
+    mip: int,
+    layer: int,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    layers: int,
+    aspect: u8,
+    states: []u16,
+    need_bytes: int,
+    serial: u64,
+): Error![]u8 from a {
     if Target.os != Os.Windows {
         fail Unsupported
     }
@@ -178,6 +222,7 @@ export Device.ReadTextureSync(
     var bbytes := 4
     var total_mips := 1
     var total_layers := 1
+    var tex_depth := 1
     unsafe "src_nh is a live DxTexture" {
         tp := raw.FromAddr[DxTexture](Trunc[uint](src_nh))
         src_res = (*tp).res
@@ -187,6 +232,7 @@ export Device.ReadTextureSync(
         bbytes = (*tp).block_bytes
         total_mips = (*tp).mips
         total_layers = (*tp).layers
+        tex_depth = (*tp).depth
     }
     var copy_fmt := dxgi_fmt
     if aspect == 2 {
@@ -204,7 +250,6 @@ export Device.ReadTextureSync(
     row_pitch := (row_bytes + D3d12RowPitchAlign - 1) & ~(D3d12RowPitchAlign - 1)
     placement_mask := int(D3d12PlacementAlign) - 1
     slice_bytes := (row_pitch * by + placement_mask) & ~placement_mask
-    layers := states.Len()
     total_bytes := slice_bytes * layers
 
     desc := BufferResourceDesc(Cast[u64](total_bytes), d3d12.D3d12ResourceFlagNone)
@@ -242,6 +287,7 @@ export Device.ReadTextureSync(
         bh,
         total_mips,
         total_layers,
+        is_3d: tex_depth > 1,
         plane,
         row_pitch,
         slice_bytes,

@@ -406,6 +406,8 @@ type GlobalDecl struct {
 	HasValue bool
 	// Extern is true for an extern var.
 	Extern bool
+	// GPU is true for a `gpu var` (GPU invocation-private mutable global).
+	GPU bool
 	// Section is the section clause's string, "" when absent.
 	Section string
 }

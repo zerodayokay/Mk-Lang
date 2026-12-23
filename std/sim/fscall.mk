@@ -5,7 +5,9 @@
 //
 // What: FsCall, which routes the call entry's file operations: the
 // whole-file advisory lock (CallLock, CallUnlock), truncation
-// (CallTruncate), stat by a path's bytes (CallStat), a directory opened
+// (CallTruncate), a rename that replaces nothing (CallRenameNew), an exchange (CallExchange),
+// a private directory (a plain one here) and who reaches a path (never known), stat by a
+// path's bytes (CallStat), a directory opened
 // inside a held one (IoOpDirOpenAt), an entry removed inside a held one
 // (IoOpRemoveAt) and a directory sync (CallDirSync, a check alone: the
 // simulated namespace is durable at once).
@@ -44,14 +46,55 @@ FsCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
         // cancelled scope on the main task, too).
         if (op == core.IoOpStat || op == core.IoOpDirOpenAt || op == core.IoOpRemoveAt || op == core.IoOpTruncate ||
             op == core.IoOpDirSync || op == core.IoOpDataSync || op == core.IoOpRealPath ||
-            op == core.IoOpWatchOpen) && Halted(io) {
+            op == core.IoOpWatchOpen || op == core.IoOpRenameNew || op == core.IoOpExchange ||
+            op == core.IoOpReach || op == core.IoOpHoldDir || op == core.IoOpEntryAt) && Halted(io) {
             return some(core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0))
+        }
+        if op == core.IoOpRenameNew {
+            return some(CallRenameNew(io, raw.Slice((*a).p, (*a).pn), raw.Slice((*a).q, (*a).qn)))
+        }
+        if op == core.IoOpExchange {
+            return some(CallExchange(io, raw.Slice((*a).p, (*a).pn), raw.Slice((*a).q, (*a).qn)))
+        }
+        if op == core.IoOpMakePrivateDir {
+            p := str.From(raw.Slice(
+                (*a).p,
+                (*a).pn,
+            )) else return some(Fail(core.SysErr.InvalidPath))
+            return some(SimMkdir(io, p))
+        }
+        if op == core.IoOpHoldDir {
+            p := raw.Slice((*a).p, (*a).pn)
+            if (*a).w.a == 1 {
+                s := str.From(p) else return some(Fail(core.SysErr.InvalidPath))
+                r := SimMkdir(io, s)
+                if r.err != core.SysErr.None {
+                    return some(r)
+                }
+            }
+            return some(CallDirOpenAt(io, 0, p))
+        }
+        if op == core.IoOpReach {
+            // The disk has no accounts and keeps no rights.
+            unknown := if (*a).w.a == 1 { core.IoOwnerUnknown } else { core.IoReachUnknown }
+            r := if (*a).h == 0 {
+                CallStat(io, raw.Slice((*a).p, (*a).pn), mut (*a).w)
+            } else {
+                CallOpen(io, (*a).h)
+            }
+            return some(if r.err == core.SysErr.None { Ok(unknown) } else { r })
+        }
+        if op == core.IoOpEntryAt {
+            return some(CallEntryAt(io, (*a).h, raw.Slice((*a).p, (*a).pn), mut (*a).w))
         }
         if op == core.IoOpTruncate {
             return some(CallTruncate(io, (*a).h, (*a).w.a))
         }
         if op == core.IoOpDataSync {
             return some(CallDataSync(io, (*a).h))
+        }
+        if op == core.IoOpRealPath && (*a).h != 0 {
+            return some(CallHandlePath(io, (*a).h, raw.SliceMut((*a).out, (*a).outn)))
         }
         if op == core.IoOpRealPath {
             return some(CallRealPath(
@@ -136,6 +179,31 @@ CallTruncate(io: Io, h: uint, size: i64): core.IoResult {
     return r
 }
 
+// CallRenameNew is SimRename that leaves an entry at dst alone.
+CallRenameNew(io: Io, src: []u8, dst: []u8): core.IoResult {
+    s := str.From(src) else return Fail(core.SysErr.Unsupported)
+    d := str.From(dst) else return Fail(core.SysErr.Unsupported)
+    return RenameAs(io, s, d, false)
+}
+
+// CallExchange is rt.Exchange under a Sim, with a rename's gate and wait.
+CallExchange(io: Io, a: []u8, b: []u8): core.IoResult {
+    x := str.From(a) else return Fail(core.SysErr.Unsupported)
+    y := str.From(b) else return Fail(core.SysErr.Unsupported)
+    var e := NoEntry()
+    g := Begin(io, FNone, mut e)
+    if g.err != core.SysErr.None {
+        return g
+    }
+    if !DiskWait(io, mut e) {
+        return Dead()
+    }
+    r := DiskExchange(WorldOf(&e), x, y)
+    WatchSettle(io, mut e)
+    Leave(&e)
+    return r
+}
+
 // CallDataSync is rt.FileDataSync under a Sim: flushes written pages of h
 // through the FSync fault gate and DiskWait, identical to SimSync.
 CallDataSync(io: Io, h: uint): core.IoResult {
@@ -180,6 +248,52 @@ CallRealPath(io: Io, p: []u8, out: mut []u8): core.IoResult {
     if cl < 0 {
         return Fail(core.SysErr.InvalidPath)
     }
+    return WholePath(clean[0..cl], out)
+}
+
+// CallHandlePath writes the whole path of the directory stream h, as
+// CallRealPath. Closed when h is not open in this run, NotFound when its
+// directory was removed.
+CallHandlePath(io: Io, h: uint, out: mut []u8): core.IoResult {
+    var e := NoEntry()
+    g := Begin(io, FNone, mut e)
+    if g.err != core.SysErr.None {
+        return g
+    }
+    w := WorldOf(&e)
+    i := FindHand(&w, h, HDir)
+    if i < 0 {
+        Leave(&e)
+        return Fail(core.SysErr.Closed)
+    }
+    obj := w.handles.Get(i).obj
+    var r := Fail(core.SysErr.NotFound)
+    if obj < 0 {
+        r = WholePath(b"/", out)
+    } else if w.nodes.Get(obj).linked {
+        r = WholePath(w.nodes.Get(obj).path.View(), out)
+    }
+    Leave(&e)
+    return r
+}
+
+// CallOpen is Closed unless h is a file or a directory stream of this run.
+CallOpen(io: Io, h: uint): core.IoResult {
+    var e := NoEntry()
+    g := Begin(io, FNone, mut e)
+    if g.err != core.SysErr.None {
+        return g
+    }
+    w := WorldOf(&e)
+    open := FindHand(&w, h, HFile) >= 0 || FindHand(&w, h, HDir) >= 0
+    Leave(&e)
+    return if open { Ok(0) } else { Fail(core.SysErr.Closed) }
+}
+
+// WholePath writes the cleaned path clean with a slash in front into out, or
+// returns out.Len() when it does not fit.
+WholePath(clean: []u8, out: mut []u8): core.IoResult {
+    cl := clean.Len()
     if cl == 1 && clean[0] == b'.' {
         if out.Len() <= 1 {
             return Ok(i64(out.Len()))
@@ -373,6 +487,42 @@ CallDirOpenAt(io: Io, dir: uint, name: []u8): core.IoResult {
         return Fail(core.SysErr.Unsupported)
     }
     r := DiskOpenDir(w, s)
+    Leave(&e)
+    return r
+}
+
+// CallEntryAt is a stat of name inside the directory stream dir, whose kind goes
+// to w. Nothing is known of owner and reach, and an entry has one name.
+CallEntryAt(io: Io, dir: uint, name: []u8, w: mut core.IoWords): core.IoResult {
+    if dir == 0 {
+        return Fail(core.SysErr.Closed)
+    }
+    var e := NoEntry()
+    g := Begin(io, FNone, mut e)
+    if g.err != core.SysErr.None {
+        return g
+    }
+    if !DiskWait(io, mut e) {
+        return Dead()
+    }
+    world := WorldOf(&e)
+    var buf: [4096]u8 = [0; 4096]
+    k := AtPath(&world, dir, name, mut buf)
+    var r := if k < 0 { AtFail(k) } else { Fail(core.SysErr.Unsupported) }
+    if k >= 0 {
+        s := str.From(buf[0..k]) else { "" }
+        if s.Len() > 0 {
+            var st := Zero[core.IoStat]()
+            r = DiskStat(world, s, mut st)
+            if r.err == core.SysErr.None {
+                w.a = i64(st.kind)
+                w.b = core.IoOwnerUnknown
+                w.c = core.IoReachUnknown
+                w.d = 1
+                r.value = 0
+            }
+        }
+    }
     Leave(&e)
     return r
 }

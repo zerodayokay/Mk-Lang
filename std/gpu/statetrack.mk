@@ -3,7 +3,8 @@
 // and rollback when an encoder is abandoned.
 //
 // What: ResState bitmasks, TexState, BufState, BarrierItem, UndoOp, PlantedBug
-// (Test profile hook), and StatePlanner transition functions.
+// (Test profile hook), and the transition functions for textures, buffers and
+// the memory of acceleration structures.
 //
 // How: pure O(subresources) planner with O(1) uniform-texture fast path and an
 // undo log replayed backwards on Encoder.Abandon.
@@ -21,6 +22,17 @@ const ResCopySrc: u16 = 256
 const ResCopyDst: u16 = 512
 const ResPresent: u16 = 1024
 const ResUndefined: u16 = 2048
+// Read by a bottom level build as vertices or indices.
+const ResAccelInput: u16 = 4096
+// Written by a build: the structure, and the scratch memory.
+const ResAccelBuild: u16 = 8192
+// An acceleration structure read by a trace or by a top level build.
+const ResAccelRead: u16 = 16384
+// Read as indirect draw or dispatch arguments.
+const ResIndirect: u16 = 32768
+// Read-only storage texture binding (GENERAL on Vulkan, SRV on D3D12).
+// Reuses bit 0 (ResVertex), which is never applied to textures.
+const ResStorageTexRead: u16 = 1
 
 // Test-profile hook to disable individual synchronization rules so device
 // and layout-tracker tests can verify each rule is caught when broken.
@@ -33,7 +45,7 @@ enum PlantedBug {
 }
 
 IsWriteState(s: u16): bool {
-    return (s & (ResShaderWrite | ResRenderTarget | ResDepthWrite | ResCopyDst)) != 0
+    return (s & (ResShaderWrite | ResRenderTarget | ResDepthWrite | ResCopyDst | ResAccelBuild)) != 0
 }
 
 IsReadOnlyState(s: u16): bool {
@@ -131,7 +143,10 @@ struct BufState {
     list_serial: u64
     promoted: u16
     written: bool
+    // Vulkan: the last write, or every kind of read made since it.
     vk_state: u16
+    // Vulkan: the last write, which each new kind of read waits for.
+    vk_write: u16
 }
 
 BufState.New(fixed: bool, fixed_state: u16): BufState {
@@ -142,6 +157,7 @@ BufState.New(fixed: bool, fixed_state: u16): BufState {
         promoted: if fixed { fixed_state } else { ResCommon },
         written: false,
         vk_state: if fixed { fixed_state } else { ResCommon },
+        vk_write: ResCommon,
     )
 }
 
@@ -155,6 +171,8 @@ struct TexBarrier {
     plane_mask: u8
     old_state: u16
     new_state: u16
+    is_uav: bool
+    for_vk_only: bool
 }
 
 struct BufBarrier {
@@ -163,6 +181,7 @@ struct BufBarrier {
     new_state: u16
     is_uav: bool
     for_vk_only: bool
+    for_dx_only: bool
 }
 
 struct BarrierItem {
@@ -181,6 +200,7 @@ struct UndoOp {
     old_promoted: u16
     old_written: bool
     old_vk_state: u16
+    old_vk_write: u16
 }
 
 PushTexUndo(
@@ -201,6 +221,7 @@ PushTexUndo(
         old_promoted: 0,
         old_written: false,
         old_vk_state: 0,
+        old_vk_write: 0,
     ))
 }
 
@@ -215,6 +236,7 @@ PushBufUndo(a: &Alloc, undo: mut HeapList[UndoOp], slot: u32, st: &BufState): Ou
         old_promoted: st.promoted,
         old_written: st.written,
         old_vk_state: st.vk_state,
+        old_vk_write: st.vk_write,
     ))
 }
 
@@ -236,9 +258,13 @@ TransitionTexture(
     all_planes := if int(tex.planes) == 1 { true } else { plane_mask == 3 }
     covers_all := first_mip == 0 && mip_count == int(tex.mips) && first_layer == 0 && layer_count == int(tex.layers) && all_planes
     if tex.uniform && covers_all {
-        if tex.uni_state != need_state {
-            try PushTexUndo(a, undo, slot, true, -1, tex.uni_state)
-            if !skip_emit {
+        if tex.uni_state != need_state || IsWriteState(need_state) {
+            is_uav := tex.uni_state == ResShaderWrite && need_state == ResShaderWrite
+            vk_waw := tex.uni_state == need_state && !is_uav
+            if !is_uav && !vk_waw {
+                try PushTexUndo(a, undo, slot, true, -1, tex.uni_state)
+            }
+            if !skip_emit && !(is_uav && bug == PlantedBug.SkipComputeUavBarrier) {
                 try barriers.Push(a, BarrierItem(
                     is_tex: true,
                     tex: TexBarrier(
@@ -251,6 +277,8 @@ TransitionTexture(
                         plane_mask,
                         old_state: tex.uni_state,
                         new_state: need_state,
+                        is_uav,
+                        for_vk_only: vk_waw,
                     ),
                     buf: Zero[BufBarrier](),
                 ))
@@ -275,10 +303,12 @@ TransitionTexture(
             for l < end_l {
                 idx := tex.SubIndex(p, m, l)
                 cur := tex.sub_states[idx]
-                if cur == need_state {
+                if cur == need_state && !IsWriteState(need_state) {
                     l += 1
                     continue
                 }
+                is_uav := cur == ResShaderWrite && need_state == ResShaderWrite
+                vk_waw := cur == need_state && !is_uav
                 var run_end := l + 1
                 for run_end < end_l {
                     nidx := tex.SubIndex(p, m, run_end)
@@ -287,14 +317,16 @@ TransitionTexture(
                     }
                     run_end += 1
                 }
-                for k in l..run_end {
-                    kidx := tex.SubIndex(p, m, k)
-                    if !was_uni {
-                        try PushTexUndo(a, undo, slot, false, Cast[i32](kidx), cur)
+                if !is_uav && !vk_waw {
+                    for k in l..run_end {
+                        kidx := tex.SubIndex(p, m, k)
+                        if !was_uni {
+                            try PushTexUndo(a, undo, slot, false, Cast[i32](kidx), cur)
+                        }
+                        tex.sub_states[kidx] = need_state
                     }
-                    tex.sub_states[kidx] = need_state
                 }
-                if !skip_emit {
+                if !skip_emit && !(is_uav && bug == PlantedBug.SkipComputeUavBarrier) {
                     try barriers.Push(a, BarrierItem(
                         is_tex: true,
                         tex: TexBarrier(
@@ -307,6 +339,8 @@ TransitionTexture(
                             plane_mask: Cast[u8](1 << p),
                             old_state: cur,
                             new_state: need_state,
+                            is_uav,
+                            for_vk_only: vk_waw,
                         ),
                         buf: Zero[BufBarrier](),
                     ))
@@ -341,10 +375,17 @@ TransitionBuffer(
         buf.promoted = ResCommon
         buf.written = false
     }
-    // Vulkan buffer RAW/WAW/WAR within or across commands in a submission.
-    vk_needs_barrier := (buf.vk_state != ResCommon) && (IsWriteState(buf.vk_state) || IsWriteState(need_state))
-    old_vk := buf.vk_state
-    buf.vk_state = need_state
+    // Vulkan, within or across the commands of a submission: a write waits for
+    // all that came since the last write, and the first of each kind of read
+    // waits for that write.
+    any_write := IsWriteState(buf.vk_state) || IsWriteState(need_state)
+    old_vk := if any_write { buf.vk_state } else { buf.vk_write }
+    seen_read := !any_write && (buf.vk_state & need_state) == need_state
+    vk_needs_barrier := old_vk != ResCommon && !seen_read
+    buf.vk_state = if any_write { need_state } else { buf.vk_state | need_state }
+    if IsWriteState(need_state) {
+        buf.vk_write = need_state
+    }
 
     if !buf.written {
         if IsWriteState(need_state) {
@@ -358,6 +399,7 @@ TransitionBuffer(
                         new_state: need_state,
                         is_uav: false,
                         for_vk_only: false,
+                        for_dx_only: false,
                     ),
                 ))
             } else if vk_needs_barrier {
@@ -370,6 +412,7 @@ TransitionBuffer(
                         new_state: need_state,
                         is_uav: false,
                         for_vk_only: true,
+                        for_dx_only: false,
                     ),
                 ))
             }
@@ -387,6 +430,7 @@ TransitionBuffer(
                         new_state: need_state,
                         is_uav: false,
                         for_vk_only: true,
+                        for_dx_only: false,
                     ),
                 ))
             }
@@ -403,8 +447,47 @@ TransitionBuffer(
                 new_state: ResShaderWrite,
                 is_uav: true,
                 for_vk_only: false,
+                for_dx_only: false,
             ),
         ))
+        return
+    }
+    // Once a buffer leaves D3D12 implicit COMMON promotion in this command
+    // list (buf.written == true), subsequent read-state changes must emit an
+    // explicit D3D12 transition (accumulating read bits so repeated reads need
+    // no ping-pong barriers), while Vulkan still synchronizes each new kind of
+    // read against the last write (old_vk).
+    if !IsWriteState(buf.promoted) && !IsWriteState(need_state) {
+        if (buf.promoted & need_state) != need_state {
+            next_dx := buf.promoted | need_state
+            try barriers.Push(a, BarrierItem(
+                is_tex: false,
+                tex: Zero[TexBarrier](),
+                buf: BufBarrier(
+                    slot,
+                    old_state: buf.promoted,
+                    new_state: next_dx,
+                    is_uav: false,
+                    for_vk_only: false,
+                    for_dx_only: true,
+                ),
+            ))
+            buf.promoted = next_dx
+        }
+        if vk_needs_barrier {
+            try barriers.Push(a, BarrierItem(
+                is_tex: false,
+                tex: Zero[TexBarrier](),
+                buf: BufBarrier(
+                    slot,
+                    old_state: old_vk,
+                    new_state: need_state,
+                    is_uav: false,
+                    for_vk_only: true,
+                    for_dx_only: false,
+                ),
+            ))
+        }
         return
     }
     if buf.promoted != need_state {
@@ -417,10 +500,10 @@ TransitionBuffer(
                 new_state: need_state,
                 is_uav: false,
                 for_vk_only: false,
+                for_dx_only: false,
             ),
         ))
         buf.promoted = need_state
-        buf.written = IsWriteState(need_state)
     } else if vk_needs_barrier {
         try barriers.Push(a, BarrierItem(
             is_tex: false,
@@ -431,9 +514,44 @@ TransitionBuffer(
                 new_state: need_state,
                 is_uav: false,
                 for_vk_only: true,
+                for_dx_only: false,
             ),
         ))
     }
+}
+
+// The memory of an acceleration structure or of build scratch stays in one
+// state on D3D12, where a UAV barrier orders its uses, so nothing decays and
+// every barrier here is one.
+TransitionAccel(
+    a: &Alloc,
+    slot: u32,
+    buf: mut BufState,
+    need_state: u16,
+    barriers: mut HeapList[BarrierItem],
+    undo: mut HeapList[UndoOp],
+): OutOfMemory!void {
+    old := buf.vk_state
+    if old == need_state && !IsWriteState(need_state) {
+        return
+    }
+    try PushBufUndo(a, undo, slot, &buf)
+    buf.vk_state = need_state
+    if old == ResCommon {
+        return
+    }
+    try barriers.Push(a, BarrierItem(
+        is_tex: false,
+        tex: Zero[TexBarrier](),
+        buf: BufBarrier(
+            slot,
+            old_state: old,
+            new_state: need_state,
+            is_uav: true,
+            for_vk_only: false,
+            for_dx_only: false,
+        ),
+    ))
 }
 
 ApplyTexUndo(tex: mut TexState, op: &UndoOp) {
@@ -451,4 +569,5 @@ ApplyBufUndo(buf: mut BufState, op: &UndoOp) {
     buf.promoted = op.old_promoted
     buf.written = op.old_written
     buf.vk_state = op.old_vk_state
+    buf.vk_write = op.old_vk_write
 }

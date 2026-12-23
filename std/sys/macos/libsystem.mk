@@ -46,6 +46,7 @@ extern fsync(fd: i32): i32
 extern ftruncate(fd: i32, len: i64): i32
 extern getcwd(buf: *u8, size: uint): *u8
 extern getentropy(buf: *u8, n: uint): i32
+extern geteuid(): u32
 extern getpeername(fd: i32, addr: *u8, len: *u32): i32
 extern getpid(): i32
 extern getsockname(fd: i32, addr: *u8, len: *u32): i32

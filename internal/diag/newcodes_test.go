@@ -25,6 +25,12 @@ func TestNewCodes(t *testing.T) {
 		{E0315, "empty-range", PhaseTypes},
 		{E0910, "file-input", PhaseTypes},
 		{E1109, "no-c-form", PhaseTypes},
+		{E1301, "gpu-unsupported", PhaseTypes},
+		{E1302, "gpu-layout", PhaseTypes},
+		{E1303, "gpu-binding", PhaseTypes},
+		{E1304, "gpu-recursion", PhaseTypes},
+		{E1305, "gpu-barrier-divergence", PhaseTypes},
+		{E1306, "gpu-compile", PhaseTypes},
 	} {
 		if !tc.c.IsKnown() || tc.c.Name() != tc.name {
 			t.Errorf("%s: name %q, want %q", tc.c, tc.c.Name(), tc.name)

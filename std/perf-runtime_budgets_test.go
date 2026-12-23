@@ -24,6 +24,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 // perfRtOn skips unless PERFRT=1.
@@ -692,7 +694,7 @@ func TestPerfRuntime_EchoWindows(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := srv.Start(); err != nil {
+			if err := childproc.Start(srv); err != nil {
 				t.Fatal(err)
 			}
 			line, _ := bufio.NewReader(sout).ReadString('\n')

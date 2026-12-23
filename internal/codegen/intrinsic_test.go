@@ -36,6 +36,8 @@ var intrinsicFiles = map[string]string{
 	"sys/windows/fault.mk": "std.sys",
 	// dl.Present and std.sys's LazyPresent (present.go).
 	"dl/dl.mk": "std.dl", "sys/windows/lazy.mk": "std.sys",
+	// std.gpu.{ShaderOf,BytesOf,SliceBytes,VertexLayoutOf} (gpu.go).
+	"gpu/shader_types.mk": "std.gpu",
 }
 
 // notYet are std intrinsics codegen does not implement yet (none).
@@ -75,7 +77,7 @@ func joinMultilineDecl(sc *bufio.Scanner, first string) string {
 
 func TestIntrinsicTableMatchesStd(t *testing.T) {
 	t.Parallel()
-	decl := regexp.MustCompile(`^(?:export )?(?:(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects) )*([A-Za-z][A-Za-z0-9]*)(?:\[[^\]]*\])?(?:\.([A-Z][A-Za-z0-9]*))?(?:\[[^\]]*\])?\(`)
+	decl := regexp.MustCompile(`^(?:export )?(?:gpu )?(?:(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects) )*([A-Za-z][A-Za-z0-9]*)(?:\[[^\]]*\])?(?:\.([A-Z][A-Za-z0-9]*))?(?:\[[^\]]*\])?\(`)
 	std := map[string]string{} // key -> normalized signature (normSig)
 	for file, mod := range intrinsicFileSet(t) {
 		f, err := os.Open(filepath.Join("..", "..", "std", filepath.FromSlash(file)))

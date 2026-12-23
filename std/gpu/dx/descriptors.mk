@@ -10,6 +10,7 @@
 // and deduplicates shader-visible sampler tables by sampler handle tuple.
 
 import c.windows
+import c.dxgi
 import c.d3d12
 import std.raw
 
@@ -338,5 +339,133 @@ Device.ReleaseSamplerRange(mut self, cache_idx: int) {
             cnt := Cast[u64](self.sampler_cache[cache_idx].count)
             self.sampler_heap.FreeRange(a, off, cnt)
         }
+    }
+}
+
+WriteTexSrv(dev: *d3d12.ID3D12Device, vp: *DxView, cpu: d3d12.D3d12CpuDescriptorHandle) {
+    if Target.os != Os.Windows {
+        return
+    }
+    unsafe "vp is a live DxView and dev is a live ID3D12Device" {
+        var d := Zero[d3d12.D3d12ShaderResourceViewDesc]()
+        is_stencil := (*vp).aspect == 2 && (*vp).dxgi_stencil_srv != 0
+        d.format = Cast[dxgi.DxgiFormat](if is_stencil { (*vp).dxgi_stencil_srv } else { (*vp).dxgi_srv })
+        d.shader4component_mapping = Cast[u32](d3d12.D3d12DefaultShader4ComponentMapping)
+        pslice: windows.Uint = if (*vp).aspect == 2 { 1 } else { 0 }
+        dim := (*vp).dim
+        ms := (*vp).samples > 1
+        if dim == 0 {
+            if ms {
+                d.view_dimension = d3d12.D3d12SrvDimensionTexture2dms
+                d.anon0.SetTexture2DMS(d3d12.D3d12Tex2dmsSrv(unused_field_nothing_to_define: 0))
+            } else {
+                d.view_dimension = d3d12.D3d12SrvDimensionTexture2d
+                d.anon0.SetTexture2D(d3d12.D3d12Tex2dSrv(
+                    most_detailed_mip: Cast[windows.Uint]((*vp).first_mip),
+                    mip_levels: Cast[windows.Uint]((*vp).mip_count),
+                    plane_slice: pslice,
+                    resource_min_lod_clamp: 0.0,
+                ))
+            }
+        } else if dim == 1 {
+            if ms {
+                d.view_dimension = d3d12.D3d12SrvDimensionTexture2dmsarray
+                d.anon0.SetTexture2DMSArray(d3d12.D3d12Tex2dmsArraySrv(
+                    first_array_slice: Cast[windows.Uint]((*vp).first_layer),
+                    array_size: Cast[windows.Uint]((*vp).layer_count),
+                ))
+            } else {
+                d.view_dimension = d3d12.D3d12SrvDimensionTexture2darray
+                d.anon0.SetTexture2DArray(d3d12.D3d12Tex2dArraySrv(
+                    most_detailed_mip: Cast[windows.Uint]((*vp).first_mip),
+                    mip_levels: Cast[windows.Uint]((*vp).mip_count),
+                    first_array_slice: Cast[windows.Uint]((*vp).first_layer),
+                    array_size: Cast[windows.Uint]((*vp).layer_count),
+                    plane_slice: pslice,
+                    resource_min_lod_clamp: 0.0,
+                ))
+            }
+        } else if dim == 2 {
+            d.view_dimension = d3d12.D3d12SrvDimensionTexturecube
+            d.anon0.SetTextureCube(d3d12.D3d12TexcubeSrv(
+                most_detailed_mip: Cast[windows.Uint]((*vp).first_mip),
+                mip_levels: Cast[windows.Uint]((*vp).mip_count),
+                resource_min_lod_clamp: 0.0,
+            ))
+        } else if dim == 4 {
+            d.view_dimension = d3d12.D3d12SrvDimensionTexture3d
+            d.anon0.SetTexture3D(d3d12.D3d12Tex3dSrv(
+                most_detailed_mip: Cast[windows.Uint]((*vp).first_mip),
+                mip_levels: Cast[windows.Uint]((*vp).mip_count),
+                resource_min_lod_clamp: 0.0,
+            ))
+        } else {
+            d.view_dimension = d3d12.D3d12SrvDimensionTexturecubearray
+            d.anon0.SetTextureCubeArray(d3d12.D3d12TexcubeArraySrv(
+                most_detailed_mip: Cast[windows.Uint]((*vp).first_mip),
+                mip_levels: Cast[windows.Uint]((*vp).mip_count),
+                first2d_array_face: Cast[windows.Uint]((*vp).first_layer),
+                num_cubes: Cast[windows.Uint]((*vp).layer_count / 6),
+                resource_min_lod_clamp: 0.0,
+            ))
+        }
+        (*dev).CreateShaderResourceView((*vp).tex_res, raw.Of(&d), cpu)
+    }
+}
+
+WriteTexUav(dev: *d3d12.ID3D12Device, vp: *DxView, cpu: d3d12.D3d12CpuDescriptorHandle) {
+    if Target.os != Os.Windows {
+        return
+    }
+    unsafe "vp is a live DxView and dev is a live ID3D12Device" {
+        var d := Zero[d3d12.D3d12UnorderedAccessViewDesc]()
+        d.format = Cast[dxgi.DxgiFormat]((*vp).dxgi_srv)
+        dim := (*vp).dim
+        if dim == 0 {
+            d.view_dimension = d3d12.D3d12UavDimensionTexture2d
+            d.anon0.SetTexture2D(d3d12.D3d12Tex2dUav(
+                mip_slice: Cast[windows.Uint]((*vp).first_mip),
+                plane_slice: 0,
+            ))
+        } else if dim == 1 {
+            d.view_dimension = d3d12.D3d12UavDimensionTexture2darray
+            d.anon0.SetTexture2DArray(d3d12.D3d12Tex2dArrayUav(
+                mip_slice: Cast[windows.Uint]((*vp).first_mip),
+                first_array_slice: Cast[windows.Uint]((*vp).first_layer),
+                array_size: Cast[windows.Uint]((*vp).layer_count),
+                plane_slice: 0,
+            ))
+        } else {
+            d.view_dimension = d3d12.D3d12UavDimensionTexture3d
+            w_sz := if (*vp).depth > 0 { (*vp).depth } else { 1 }
+            d.anon0.SetTexture3D(d3d12.D3d12Tex3dUav(
+                mip_slice: Cast[windows.Uint]((*vp).first_mip),
+                first_w_slice: 0,
+                w_size: Cast[windows.Uint](w_sz),
+            ))
+        }
+        (*dev).CreateUnorderedAccessView(
+            (*vp).tex_res,
+            raw.Null[d3d12.ID3D12Resource](),
+            raw.Of(&d),
+            cpu,
+        )
+    }
+}
+
+WriteTlasSrv(dev: *d3d12.ID3D12Device, tlas_nh: u64, cpu: d3d12.D3d12CpuDescriptorHandle) {
+    if Target.os != Os.Windows {
+        return
+    }
+    unsafe "tlas_nh is a live DxAccel and dev is a live ID3D12Device" {
+        ap := raw.FromAddr[DxAccel](Trunc[uint](tlas_nh))
+        var d := Zero[d3d12.D3d12ShaderResourceViewDesc]()
+        d.format = dxgi.DxgiFormatUnknown
+        d.view_dimension = d3d12.D3d12SrvDimensionRaytracingAccelerationStructure
+        d.shader4component_mapping = Cast[u32](d3d12.D3d12DefaultShader4ComponentMapping)
+        (mut d.anon0).SetRaytracingAccelerationStructure(
+            d3d12.D3d12RaytracingAccelerationStructureSrv(location: (*ap).gpu_va),
+        )
+        (*dev).CreateShaderResourceView(raw.Null[d3d12.ID3D12Resource](), raw.Of(&d), cpu)
     }
 }

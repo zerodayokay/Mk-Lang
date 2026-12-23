@@ -76,6 +76,9 @@ export const ImageLoadPreferSystem32: u64 = 1 << 2
 // Size in bytes of JOBOBJECT_EXTENDED_LIMIT_INFORMATION on x86_64 Windows.
 export const JobExtLimitInfoSize: int = 144
 
+// PeakJobMemoryUsed is the last field of that structure.
+const JobPeakMemoryOffset: int = 136
+
 /// WinJobLimits configures resource, process count, CPU, and UI limits on a Windows Job Object.
 export struct WinJobLimits {
     export active_process_limit: u32
@@ -213,6 +216,20 @@ export WinJob.QueryLimits(&self, a: &Arena, io: Io): Error!WinJobLimits {
         fail OsFailed(code: r.err, op: "QueryInformationJobObject")
     }
     return try DecodeJobExtLimits(r.out_ext_info)
+}
+
+/// PeakMemory is the most memory, in bytes, that the processes of this Job
+/// Object had committed together at any time so far, ended ones included.
+/// Windows may count a request that it refused as well.
+export WinJob.PeakMemory(&self, a: &Arena, io: Io): Error!u64 {
+    if Target.os != Os.Windows {
+        fail UnsupportedTarget
+    }
+    r := plat.WinQueryJob(a, io, self.handle)
+    if !r.ok {
+        fail OsFailed(code: r.err, op: "QueryInformationJobObject")
+    }
+    return ReadU64LEBuf(r.out_ext_info, JobPeakMemoryOffset)
 }
 
 /// Terminate terminates all processes assigned to this Job Object with exit_code.

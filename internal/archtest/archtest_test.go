@@ -1,8 +1,8 @@
 // Why: the compiler's layering and its Go rules hold only while a test
 // checks them over every file.
 // What: TestDAGIsAcyclic, TestPackageDAG, TestTestEdgesAreSafe,
-// TestStandardLibraryOnly, TestNoUnsafe, TestNoReflectInPasses and
-// TestFilesAreSmallAndFormatted, over every .go file of the module.
+// TestStandardLibraryOnly, TestNoUnsafe, TestNoReflectInPasses,
+// TestProcessesEndWithMk and TestFilesAreSmallAndFormatted, over every .go file of the module.
 // How: files reads each file and its imports with go/parser; dagTable turns
 // the DAG data into allowed edges, and each test fails on what it forbids.
 
@@ -299,6 +299,21 @@ func TestNoReflectInPasses(t *testing.T) {
 	for _, f := range files(t) {
 		if !f.test && slices.Contains(f.imports, "reflect") {
 			t.Errorf("%s imports reflect", f.rel)
+		}
+	}
+}
+
+// TestProcessesEndWithMk: a compiler file that makes a process has childproc to
+// start it, so that it does not run on when mk is killed. The tools are exempt:
+// they are no part of mk.
+func TestProcessesEndWithMk(t *testing.T) {
+	t.Parallel()
+	for _, f := range files(t) {
+		if f.test || f.pkg == "childproc" || strings.HasPrefix(f.pkg, "tools/") {
+			continue
+		}
+		if bytes.Contains(f.src, []byte("exec.Command")) && !slices.Contains(f.imports, module+"/internal/childproc") {
+			t.Errorf("%s starts a process without childproc", f.rel)
 		}
 	}
 }

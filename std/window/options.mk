@@ -14,12 +14,18 @@ export struct WindowOptions {
     export resizable: bool
     export fullscreen: Fullscreen
     export visible: bool
+    /// Whether the window takes the keyboard focus when it is shown, by Open
+    /// or by Show. With false it appears and the focus stays where it is
+    /// until the user picks the window. A Wayland compositor decides for
+    /// itself, and so may a system that opens a window in fullscreen.
+    export focus: bool
     /// Events the ring holds: a power of two, 64 to 65,536.
     export events: int
     sealed: u8
 }
 
-/// No title, 1280 by 720 scaled, resizable, windowed, visible, 4,096 events.
+/// No title, 1280 by 720 scaled, resizable, windowed, visible with the focus,
+/// 4,096 events.
 export const DefaultWindowOptions: WindowOptions = WindowOptions(
     title: "",
     width: 0,
@@ -27,6 +33,7 @@ export const DefaultWindowOptions: WindowOptions = WindowOptions(
     resizable: true,
     fullscreen: Fullscreen.Windowed,
     visible: true,
+    focus: true,
     events: 4096,
     sealed: 0,
 )

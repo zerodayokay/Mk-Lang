@@ -255,6 +255,65 @@ export Symlink(target: []u8, link: []u8): OsResult {
     return Ok(0)
 }
 
+/// RenameNew renames src to dst unless an entry is at dst, which is Exists:
+/// renamex_np with RENAME_EXCL. A file system without it (ENOTSUP) gets linkat,
+/// which refuses in the same way, and then src is unlinked, so for a moment,
+/// or after a crash, both names exist. One without hard links, and a directory
+/// there, is Unsupported.
+/// O(1) system calls; allocates nothing (both paths are copied into stack
+/// buffers).
+export RenameNew(src: []u8, dst: []u8): OsResult {
+    var s: [1024]u8 = [0; 1024]
+    var d: [1024]u8 = [0; 1024]
+    if !FsCBytes(src, mut s) || !FsCBytes(dst, mut d) {
+        return FailWith(core.SysErr.InvalidPath)
+    }
+    unsafe "s and d are NUL-terminated" {
+        from := raw.Data(&s)
+        to := raw.Data(&d)
+        if lc.RenameNewPath(from, to) == 0 {
+            return Ok(0)
+        }
+        e := Errno()
+        if e != 45 {
+            return FsFailCall(e)
+        }
+        if lc.LinkPath(from, to) != 0 {
+            l := Errno()
+            return if l == 1 { FailWith(core.SysErr.Unsupported) } else { FsFailCall(l) }
+        }
+        // dst is there now, whatever becomes of the other name.
+        _ = unlink(from)
+    }
+    return Ok(0)
+}
+
+/// Exchange lets the entries at a and b change places in one step: renamex_np
+/// with RENAME_SWAP. Unsupported on a file system without it (ENOTSUP),
+/// NotFound when nothing is at one of them.
+/// O(1): one system call; allocates nothing (both paths are copied into stack
+/// buffers).
+export Exchange(a: []u8, b: []u8): OsResult {
+    var s: [1024]u8 = [0; 1024]
+    var d: [1024]u8 = [0; 1024]
+    if !FsCBytes(a, mut s) || !FsCBytes(b, mut d) {
+        return FailWith(core.SysErr.InvalidPath)
+    }
+    unsafe "s and d are NUL-terminated" {
+        if lc.ExchangePath(raw.Data(&s), raw.Data(&d)) == 0 {
+            return Ok(0)
+        }
+        e := Errno()
+        return if e == 45 { FailWith(core.SysErr.Unsupported) } else { FsFailCall(e) }
+    }
+}
+
+/// Supersede has std/sys/windows's contract. Here nobody can hold a file, and
+/// Exchange is the step to use, so it answers Unsupported. O(1).
+export Supersede(held: uint, fresh: uint, aside: []u8, path: []u8): OsResult {
+    return FailWith(core.SysErr.Unsupported)
+}
+
 /// ReadLink writes the target of the symbolic link p into out: value is
 /// the bytes written, and value == out.Len() means the target may be cut
 /// (the caller calls again with more room). Not a link is the OS's EINVAL,

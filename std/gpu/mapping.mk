@@ -46,11 +46,12 @@ export Device.MapRead(mut self, io: Io, b: &Buffer, at: int, n: int): Error!Mapp
     try self.CheckAlive()
     last_use := try PrepMapCheck(self.state.Ref(), self.serial, b, false, at, n)
     try self.FlushPreSubmit()
+    self.PassLossPoint(LossPoint.Completion)
     st := self.state.Mut()
     wait_target := st.serials.ClampWait(last_use)
     match mut st.native {
         .Stub(s) {
-            try s.WaitSerial(wait_target)
+            s.WaitSerial(wait_target) else e fail self.RecordStubLoss(e)
             st.serials.Complete(wait_target)
         }
         .Dx(d) {
@@ -122,11 +123,12 @@ export Device.MapWrite(
     try self.CheckAlive()
     last_use := try PrepMapCheck(self.state.Ref(), self.serial, b, true, at, n)
     try self.FlushPreSubmit()
+    self.PassLossPoint(LossPoint.Completion)
     st := self.state.Mut()
     wait_target := st.serials.ClampWait(last_use)
     match mut st.native {
         .Stub(s) {
-            try s.WaitSerial(wait_target)
+            s.WaitSerial(wait_target) else e fail self.RecordStubLoss(e)
             st.serials.Complete(wait_target)
         }
         .Dx(d) {

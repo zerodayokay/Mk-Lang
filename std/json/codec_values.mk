@@ -30,10 +30,15 @@ Enc(g: mut Gen, ty: Type, e: Code): Code {
             }
         }
         if s == "f32" || s == "f64" {
-            // NaN - NaN and inf - inf are NaN; JSON has neither.
+            // NaN - NaN and inf - inf are NaN; JSON has neither. Format
+            // writes a negative zero, the one value with a bit set that
+            // equals 0.0, as -0, and a reader that takes a number with no
+            // fraction for an integer would lose its sign.
             return quote {
                 if *$e - *$e != 0.0 {
                     try w.Str("null")
+                } else if *$e == 0.0 && $e.Bits() != 0 {
+                    try w.Str("-0.0")
                 } else {
                     try $e.Format(w)
                 }

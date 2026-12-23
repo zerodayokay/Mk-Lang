@@ -266,8 +266,10 @@ NativeOpen(io: Io, path: str, mode: u32): core.IoResult {
     op.pos = i64(mode)
     // An append handle stays off the port: a write there names an offset,
     // and FILE_APPEND_DATA appends only a synchronous write (sys.OpenFile).
-    append := (mode & core.IoOpenOptions) != 0 && (mode & core.IoOpenAppend) != 0
-    if !AttachFiles() || append {
+    // A held one stays off it as well: when the port refuses a file, the second
+    // open would let somebody in between.
+    off_port := (mode & core.IoOpenOptions) != 0 && (mode & (core.IoOpenAppend | core.IoOpenHeld)) != 0
+    if !AttachFiles() || off_port {
         r := OnPool(io, JobOpen, mut op)
         return if r.err != core.SysErr.None { r } else { Wrap(Trunc[uint](r.value), false) }
     }

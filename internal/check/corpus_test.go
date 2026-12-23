@@ -63,6 +63,7 @@ var corpusExcepted = map[string]string{
 	"codes/E0708.mk":                                       "an instance-limit E0708 is mono's",
 	"codes/E0706_fn_value_simd.mk":                         "std.simd's lane-count requires is imported, so only the evaluator judges it at the fn value; this harness has none (mk corpus passes it; TestE0706_FnValueSimd)",
 	"codes/E0901.mk":                                       "an evaluation failure is reported by EvalConst, which needs the evaluator; this harness has none",
+	"codes/E1302.mk":                                       "imports std.gpu, which this harness's prelude does not load; mk corpus judges it",
 	"codes/E0901_cast_enum_float_unread.mk":                "a Cast[E] panic in a const's evaluation is an evaluation failure, reported by EvalConst, which needs the evaluator; this harness has none (mk corpus judges it)",
 	"codes/E0901_used.mk":                                  "an evaluation failure is reported by EvalConst, which needs the evaluator; this harness has none (TestE0901_ConstReadInBody runs it with one)",
 	"codes/E0902.mk":                                       "fuel exhaustion is the evaluator's; this harness has none",

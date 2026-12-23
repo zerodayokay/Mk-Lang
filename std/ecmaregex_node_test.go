@@ -165,10 +165,51 @@ func ecmaNodeScript(t *testing.T) string {
 	return out.String()
 }
 
+// ecmaNodeTries is how often Node is asked for a case that runs into the
+// script's time limit. The limit counts seconds of the clock, so a busy machine
+// can use it up on a case that needs a millisecond. A match without an end uses
+// it up every time.
+const ecmaNodeTries = 5
+
 // ecmaNodeResults runs the cases through Node: each case's group names and
-// result.
-func ecmaNodeResults(t *testing.T, node, script string, cs []ecmaNodeCase) (names, wants []string) {
-	t.Helper()
+// result. Only the cases that ran into the time limit are asked for again.
+func ecmaNodeResults(node, script string, cs []ecmaNodeCase) (names, wants []string, err error) {
+	names, wants = make([]string, len(cs)), make([]string, len(cs))
+	open := make([]int, len(cs))
+	for i := range open {
+		open[i] = i
+	}
+	for range ecmaNodeTries {
+		ask := make([]ecmaNodeCase, len(open))
+		for k, i := range open {
+			ask[k] = cs[i]
+		}
+		lines, err := ecmaNodeLines(node, script, ask)
+		if err != nil {
+			return nil, nil, err
+		}
+		var late []int
+		for k, i := range open {
+			n, w, ok := strings.Cut(lines[k], "/")
+			if !ok {
+				return nil, nil, fmt.Errorf("case %d: node printed %q", i, lines[k])
+			}
+			if w == "timeout" {
+				late = append(late, i)
+				continue
+			}
+			names[i], wants[i] = n, w
+		}
+		if len(late) == 0 {
+			return names, wants, nil
+		}
+		open = late
+	}
+	return nil, nil, fmt.Errorf("cases %v ran into the time limit %d times", open, ecmaNodeTries)
+}
+
+// ecmaNodeLines is the line that the script prints for each case.
+func ecmaNodeLines(node, script string, cs []ecmaNodeCase) ([]string, error) {
 	type jcase struct {
 		P    []uint16 `json:"p"`
 		S    []uint16 `json:"s"`
@@ -188,7 +229,7 @@ func ecmaNodeResults(t *testing.T, node, script string, cs []ecmaNodeCase) (name
 	}
 	b, err := json.Marshal(in)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	cmd := exec.Command(node, "-e", script)
 	cmd.Stdin = bytes.NewReader(b)
@@ -196,20 +237,13 @@ func ecmaNodeResults(t *testing.T, node, script string, cs []ecmaNodeCase) (name
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("node: %v\n%s", err, stderr.String())
+		return nil, fmt.Errorf("node: %w\n%s", err, stderr.String())
 	}
 	lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n"), "\n")
 	if len(lines) != len(cs) {
-		t.Fatalf("node printed %d lines for %d cases", len(lines), len(cs))
+		return nil, fmt.Errorf("node printed %d lines for %d cases", len(lines), len(cs))
 	}
-	for i, l := range lines {
-		n, w, ok := strings.Cut(l, "/")
-		if !ok || w == "timeout" {
-			t.Fatalf("case %d: node printed %q", i, l)
-		}
-		names, wants = append(names, n), append(wants, w)
-	}
-	return names, wants
+	return lines, nil
 }
 
 // ecmaHex is units as space-separated 4-digit hexadecimal.
@@ -249,6 +283,31 @@ func ecmaNodeHeader(version, v8, uni string) string {
 
 // TestEcmaregexNode_GoldenUpToDate runs the corpus through Node and requires
 // the committed golden cases to equal Node's results.
+func TestEcmaregexNode_AsksAgainAfterTimeout(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not on PATH")
+	}
+	// The case at index i is late as long as more than i+1 cases are asked for,
+	// so each round answers the last one only. The case with last 9 is always
+	// late.
+	const script = `
+		const cs = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+		for (const [i, c] of cs.entries())
+			console.log(i + 1 < cs.length || c.last === 9 ? '/timeout' : 'n' + c.last + '/w' + c.last);`
+	names, wants, err := ecmaNodeResults(node, script, []ecmaNodeCase{{last: 0}, {last: 1}, {last: 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(names, " ") + " " + strings.Join(wants, " "); got != "n0 n1 n2 w0 w1 w2" {
+		t.Errorf("got %q", got)
+	}
+	_, _, err = ecmaNodeResults(node, script, []ecmaNodeCase{{last: 9}, {last: 1}})
+	if err == nil || !strings.Contains(err.Error(), "cases [0] ran into the time limit 5 times") {
+		t.Errorf("a case that is always late: %v", err)
+	}
+}
+
 func TestEcmaregexNode_GoldenUpToDate(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -263,7 +322,10 @@ func TestEcmaregexNode_GoldenUpToDate(t *testing.T) {
 		t.Fatalf("node versions: %q", vb)
 	}
 	cs := ecmaNodeCorpus()
-	names, wants := ecmaNodeResults(t, node, ecmaNodeScript(t), cs)
+	names, wants, err := ecmaNodeResults(node, ecmaNodeScript(t), cs)
+	if err != nil {
+		t.Fatal(err)
+	}
 	body := ecmaNodeCasesText(cs, names, wants)
 	path := filepath.FromSlash(ecmaNodeGoldenPath)
 	if *ecmaNodeUpdate {

@@ -602,7 +602,8 @@ DestroySwapchainRec(a: &Alloc into st, st: mut VkDeviceState, sc_id: u64) {
     }
     st.swapchains[idx].alive = false
     unsafe "st.device and st.instance are live" {
-        _ = st.dev_d.vk_queue_wait_idle.Must()(HandleFrom[vulkan.VkQueueT](st.queue))
+        r := st.dev_d.vk_queue_wait_idle.Must()(HandleFrom[vulkan.VkQueueT](st.queue))
+        if IsDeviceLostResult(r) { st.lost = true }
         RetireSwapchainImages(a, st, idx)
         for ai in 0..4 {
             sem := st.swapchains[idx].acq[ai].sem
@@ -714,7 +715,7 @@ export Device.SwapchainAcquire(
     ring_len := if st.planted_bug == BugAcqRingF { f } else { f + 1 }
     ai := st.swapchains[sc_idx].acq_cursor % ring_len
     waited_by := st.swapchains[sc_idx].acq[ai].waited_by
-    if waited_by > 0 && PollCompletedSerial(st) < waited_by {
+    if waited_by > 0 && (try PollCompletedSerial(st)) < waited_by {
         Panic("vk swapchain: acquire semaphore reused before prior submit completed")
     }
     acq_sem := st.swapchains[sc_idx].acq[ai].sem
@@ -1045,6 +1046,8 @@ WaitQueueIdle(st: mut VkDeviceState, io: Io): Error!void {
         if IsDeviceLostResult(job.out_res) { st.lost = true }
         fail MapVkError(job.out_res, CallQueueSubmit)
     }
+    // The driver may call the queue of a removed device idle.
+    _ = try PollCompletedSerial(st)
 }
 
 /// Recreates swapchain images at width x height after vkQueueWaitIdle.

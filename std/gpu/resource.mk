@@ -19,12 +19,22 @@ export struct BufferUsage {
     /// than asked (zeroed, never addressable through the API).
     export uniform_dynamic: bool
     export storage: bool
+    /// Read as draw or dispatch arguments by DrawIndirect, DrawIndexedIndirect,
+    /// or DispatchIndirect.
+    export indirect: bool
     export copy_src: bool
     export copy_dst: bool
     /// Readable by MapRead; only with copy_dst.
     export map_read: bool
     /// Writable by MapWrite; only with copy_src.
     export map_write: bool
+    /// Vertices and indices of bottom level builds; needs Features.ray_query.
+    /// Not with map_read or map_write.
+    export accel_input: bool
+    /// Scratch memory of acceleration structure builds; needs
+    /// Features.ray_query. Alone: with no other usage. Never zeroed, and its
+    /// bytes have no meaning after a build.
+    export accel_scratch: bool
     sealed: u8
 }
 
@@ -43,51 +53,77 @@ struct BufferEntry {
     usage: BufferUsage
     state: BufState
     native_handle: u64
+    // One of a shared buffer's that this end does not hold now: the other
+    // end may be reading or writing it.
+    away: bool
+}
+
+// Marks a use of slot by the commands that stream records for submission serial.
+UseBuffer(
+    buffers: mut SlotTable[BufferEntry],
+    stream: mut CommandStream,
+    slot: u32,
+    serial: u64,
+) {
+    if buffers.Get(slot).away {
+        stream.RecordError(Misuse.NotHeld, stream.cmd_count)
+    }
+    buffers.StampUse(slot, serial)
 }
 
 ValidateBufferUsage(u: &BufferUsage): Invalid!void {
-    any := u.vertex || u.index || u.uniform || u.uniform_dynamic || u.storage || u.copy_src || u.copy_dst || u.map_read || u.map_write
-    if !any {
+    others := u.vertex || u.index || u.uniform || u.uniform_dynamic || u.storage || u.indirect || u.copy_src || u.copy_dst || u.map_read || u.map_write || u.accel_input
+    // No usage at all, or accel_scratch with company.
+    if others == u.accel_scratch {
         fail Invalid(misuse: Misuse.BadUsage, at: -1)
     }
     if u.map_read {
-        if !u.copy_dst || u.vertex || u.index || u.uniform || u.uniform_dynamic || u.storage || u.copy_src || u.map_write {
+        if !u.copy_dst || u.vertex || u.index || u.uniform || u.uniform_dynamic || u.storage || u.indirect || u.copy_src || u.map_write || u.accel_input {
             fail Invalid(misuse: Misuse.BadUsage, at: -1)
         }
     }
     if u.map_write {
-        if !u.copy_src || u.vertex || u.index || u.uniform || u.uniform_dynamic || u.storage || u.copy_dst || u.map_read {
+        if !u.copy_src || u.vertex || u.index || u.uniform || u.uniform_dynamic || u.storage || u.indirect || u.copy_dst || u.map_read || u.accel_input {
             fail Invalid(misuse: Misuse.BadUsage, at: -1)
         }
     }
 }
 
 /// Makes a zeroed buffer of size bytes. Errors: Invalid(BadUsage) for a
-/// usage set the rules forbid, Invalid(LimitExceeded), OutOfDeviceMemory,
+/// usage set the rules forbid, Missing(RayQuery) for an accel usage on a
+/// device opened without it, Invalid(LimitExceeded), OutOfDeviceMemory,
 /// DeviceLost. O(1) driver calls; may allocate a memory block; allocates a
 /// slot entry from the device's heap when its table grows.
 export Device.NewBuffer(mut self, size: int, usage: BufferUsage, label: str): Error!Buffer {
     try self.CheckAlive()
     try ValidateBufferUsage(&usage)
+    if (usage.accel_input || usage.accel_scratch) && !self.Features().ray_query {
+        fail Missing(feature: Feature.RayQuery)
+    }
     if size <= 0 || size > self.Limits().max_buffer_size {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
     nh := try self.NativeCreateBuffer(size, &usage, label)
-    a := self.heap.Alloc()
-    onerr self.state.Mut().native.DestroyBuffer(a, nh)
     fixed := usage.map_read || usage.map_write
     fixed_st := if usage.map_read { ResCopyDst } else if usage.map_write { ResCopySrc } else { ResCommon }
-    entry := BufferEntry(size, usage, state: BufState.New(fixed, fixed_st), native_handle: nh)
+    return try self.KeepBuffer(BufferEntry(
+        size,
+        usage,
+        state: BufState.New(fixed, fixed_st),
+        native_handle: nh,
+        away: false,
+    ))
+}
+
+// The handle of a native buffer just created, which goes if there is no room.
+Device.KeepBuffer(mut self, entry: BufferEntry): OutOfMemory!Buffer {
+    a := self.heap.Alloc()
+    nh := entry.native_handle
     match self.state.Mut().buffers.Alloc(a, entry) {
         .Ok(slot, gen_) {
             st := self.state.Mut()
-            match &st.native {
-                .Dx(d) {
-                    if d.HasPendingPreSubmit() {
-                        st.buffers.StampUse(slot, st.serials.next)
-                    }
-                }
-                _ {}
+            if st.native.ZeroesNext(nh) {
+                st.buffers.StampUse(slot, st.serials.next)
             }
             return Buffer(slot, generation: gen_, device: self.serial)
         }
@@ -144,19 +180,21 @@ export struct TextureUsage {
     export copy_dst: bool
     export sampled: bool
     export render_target: bool
+    /// Bound to a StorageTexture entry (read-only or writable image load/store).
+    export storage: bool
     sealed: u8
 }
 
 /// No usage at all.
 export const NoTextureUsage: TextureUsage = Zero[TextureUsage]()
 
-/// A two-dimensional texture, an array of them, or a cube. Start from
-/// DefaultTextureDesc.
+/// A two-dimensional texture, an array of them, a cube, or a 3D volume (when
+/// depth > 1). Start from DefaultTextureDesc.
 export struct TextureDesc {
     export format: TextureFormat
     export width: int
     export height: int
-    /// Layers: 1, or 6 and more for a cube (width == height).
+    /// Layers: 1, or 6 and more for a cube (width == height). Must be 1 when depth > 1.
     export layers: int
     export mips: int
     /// 1 or 4.
@@ -165,6 +203,8 @@ export struct TextureDesc {
     /// Other formats views of it may take (sRGB or linear twins only).
     export view_formats: []TextureFormat
     export label: str
+    /// Depth: 0 or 1 for 2D/array/cube textures; > 1 creates a 3D volume texture.
+    export depth: int
     sealed: u8
 }
 
@@ -182,10 +222,12 @@ export const DefaultTextureDesc: TextureDesc = TextureDesc(
         copy_dst: true,
         sampled: true,
         render_target: false,
+        storage: false,
         sealed: 0,
     ),
     view_formats: [],
     label: "",
+    depth: 1,
     sealed: 0,
 )
 
@@ -200,6 +242,7 @@ struct TextureEntry {
     format: TextureFormat
     width: int
     height: int
+    depth: int
     layers: int
     mips: int
     samples: int
@@ -225,16 +268,39 @@ MaxMipsFor(w: int, h: int): int {
     return count
 }
 
+MaxMips3D(w: int, h: int, d: int): int {
+    var m := if w > h { w } else { h }
+    if d > m {
+        m = d
+    }
+    var count := 1
+    for m > 1 {
+        m >>= 1
+        count += 1
+    }
+    return count
+}
+
 /// Makes a zeroed texture by d. Errors: Invalid(FormatCapability) for a
 /// usage the format lacks on this device, Invalid(LimitExceeded),
 /// OutOfDeviceMemory, DeviceLost. O(1) driver calls.
 export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
     try self.CheckAlive()
     lim := self.Limits()
-    if d.width <= 0 || d.height <= 0 || d.layers <= 0 || d.mips <= 0 {
+    if d.width <= 0 || d.height <= 0 || d.depth < 0 || d.layers <= 0 || d.mips <= 0 {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
-    if d.width > lim.max_texture_size || d.height > lim.max_texture_size || d.layers > lim.max_texture_layers || d.mips > 15 || d.mips > MaxMipsFor(
+    depth := if d.depth == 0 { 1 } else { d.depth }
+    is_3d := depth > 1
+    if is_3d {
+        if d.width > lim.max_texture_size_3d || d.height > lim.max_texture_size_3d || depth > lim.max_texture_size_3d || d.layers != 1 || d.mips > 15 || d.mips > MaxMips3D(
+            d.width,
+            d.height,
+            depth,
+        ) {
+            fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        }
+    } else if d.width > lim.max_texture_size || d.height > lim.max_texture_size || d.layers > lim.max_texture_layers || d.mips > 15 || d.mips > MaxMipsFor(
         d.width,
         d.height,
     ) {
@@ -243,11 +309,14 @@ export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
     if d.samples != 1 && d.samples != 4 {
         fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
     }
-    if d.samples == 4 && (d.mips != 1 || d.layers != 1) {
+    if d.samples == 4 && (d.mips != 1 || d.layers != 1 || is_3d) {
         fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
     }
     u := &d.usage
-    if !u.copy_src && !u.copy_dst && !u.sampled && !u.render_target {
+    if !u.copy_src && !u.copy_dst && !u.sampled && !u.render_target && !u.storage {
+        fail Invalid(misuse: Misuse.BadUsage, at: -1)
+    }
+    if is_3d && u.render_target {
         fail Invalid(misuse: Misuse.BadUsage, at: -1)
     }
     row := RowOf(d.format)
@@ -255,16 +324,24 @@ export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
         fail Invalid(misuse: Misuse.FormatCapability, at: -1)
     }
     if row.is_compressed {
-        if d.samples != 1 {
+        if d.samples != 1 || is_3d || u.storage {
             fail Invalid(misuse: Misuse.FormatCapability, at: -1)
         }
         if d.width % int(row.block_w) != 0 || d.height % int(row.block_h) != 0 {
             fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
         }
     }
+    if is_3d && IsDepthStencilFormat(d.format) {
+        fail Invalid(misuse: Misuse.FormatCapability, at: -1)
+    }
     caps := self.FormatCaps(d.format)
     if u.sampled && !caps.sampled {
         fail Invalid(misuse: Misuse.FormatCapability, at: -1)
+    }
+    if u.storage {
+        if d.samples != 1 || IsDepthStencilFormat(d.format) || !caps.storage {
+            fail Invalid(misuse: Misuse.FormatCapability, at: -1)
+        }
     }
     if u.render_target {
         if IsDepthStencilFormat(d.format) {
@@ -290,13 +367,16 @@ export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
     for i in 0..d.view_formats.Len() {
         try vfs.Push(a, d.view_formats[i])
     }
-    nh := try self.NativeCreateTexture(&d)
+    var nd := d
+    nd.depth = depth
+    nh := try self.NativeCreateTexture(&nd)
     onerr self.state.Mut().native.DestroyTexture(nh)
     planes := PlaneCount(d.format)
     entry := TextureEntry(
         format: d.format,
         width: d.width,
         height: d.height,
+        depth,
         layers: d.layers,
         mips: d.mips,
         samples: d.samples,
@@ -308,14 +388,8 @@ export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
     match self.state.Mut().textures.Alloc(a, entry) {
         .Ok(slot, gen_) {
             st := self.state.Mut()
-            match &st.native {
-                .Dx(d: dx_dev) {
-                    if dx_dev.HasPendingPreSubmit() {
-                        st.textures.StampUse(slot, st.serials.next)
-                    }
-                }
-                _ {}
-            }
+            // The next submission zeroes it.
+            st.textures.StampUse(slot, st.serials.next)
             return Texture(slot, generation: gen_, device: self.serial)
         }
         .Oom(val) {
@@ -363,6 +437,7 @@ export open enum ViewDimension {
     D2Array
     Cube
     CubeArray
+    D3
 }
 
 /// The part of a depth-stencil format a view or copy covers.
@@ -413,6 +488,7 @@ struct ViewEntry {
     layer_count: int
     width: int
     height: int
+    depth: int
     samples: int
     usage: TextureUsage
     plane_mask: u8
@@ -483,26 +559,39 @@ ValidateViewDesc(st: &DeviceState, t: &Texture, d: &ViewDesc): Invalid!ViewEntry
     }
     dim := match d.dimension {
         some(dm) { dm }
-        none { if tex.layers == 1 { ViewDimension.D2 } else { ViewDimension.D2Array } }
+        none {
+            if tex.depth > 1 {
+                ViewDimension.D3
+            } else if tex.layers == 1 {
+                ViewDimension.D2
+            } else {
+                ViewDimension.D2Array
+            }
+        }
     }
     match dim {
         .D2 {
-            if layer_count != 1 {
+            if tex.depth > 1 || layer_count != 1 {
                 fail Invalid(misuse: Misuse.BadView, at: -1)
             }
         }
         .D2Array {
-            if tex.samples != 1 {
+            if tex.depth > 1 || tex.samples != 1 {
                 fail Invalid(misuse: Misuse.BadView, at: -1)
             }
         }
         .Cube {
-            if tex.width != tex.height || layer_count != 6 || tex.samples != 1 {
+            if tex.depth > 1 || tex.width != tex.height || layer_count != 6 || tex.samples != 1 {
                 fail Invalid(misuse: Misuse.BadView, at: -1)
             }
         }
         .CubeArray {
-            if tex.width != tex.height || layer_count < 6 || layer_count % 6 != 0 || tex.samples != 1 {
+            if tex.depth > 1 || tex.width != tex.height || layer_count < 6 || layer_count % 6 != 0 || tex.samples != 1 {
+                fail Invalid(misuse: Misuse.BadView, at: -1)
+            }
+        }
+        .D3 {
+            if tex.depth <= 1 || layer_count != 1 || tex.samples != 1 {
                 fail Invalid(misuse: Misuse.BadView, at: -1)
             }
         }
@@ -519,6 +608,7 @@ ValidateViewDesc(st: &DeviceState, t: &Texture, d: &ViewDesc): Invalid!ViewEntry
         layer_count,
         width: MipDim(tex.width, d.first_mip),
         height: MipDim(tex.height, d.first_mip),
+        depth: MipDim(tex.depth, d.first_mip),
         samples: tex.samples,
         usage: tex.usage,
         plane_mask,

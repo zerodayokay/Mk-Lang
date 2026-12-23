@@ -112,11 +112,19 @@ type Config struct {
 	Tools       *toolchain.Tools  // nil: discovered lazily, only by native commands
 	// LLVMDir is --llvm: the directory holding the LLVM tools, tried first
 	// by toolchain discovery; "" when not given.
-	LLVMDir   string
-	Timings   io.Writer   // nil: no timings
-	MaxDiags  int         // diag.NoCap (0) or a cap
-	BuildID   source.Hash // zero: BuildID(); tests override it
-	TestHooks TestHooks   // tests only, but for mk build's three hidden benchmark flags
+	LLVMDir string
+	// EmitGPUDir is --emit-gpu: writes compiled shader artifacts (.gpuir, .spv,
+	// .spvasm, .hlsl, .dxil) into <dir>/<bin>/; "" disables dumping.
+	EmitGPUDir string
+	// DXCPath is --dxc: explicit path to dxc.exe / dxc; "" uses DiscoverDXC.
+	DXCPath string
+	// RequireDXIL is --require-dxil: fail with E1306 if shaders exist and DXC
+	// is unavailable instead of emitting SPIR-V only.
+	RequireDXIL bool
+	Timings     io.Writer   // nil: no timings
+	MaxDiags    int         // diag.NoCap (0) or a cap
+	BuildID     source.Hash // zero: BuildID(); tests override it
+	TestHooks   TestHooks   // tests only, but for mk build's three hidden benchmark flags
 	// ExtraObjects are already compiled objects (COFF for x86_64-windows,
 	// ELF for x86_64-linux) linked into every executable of the build,
 	// after the packs and the support pack, in this order. Their bytes are

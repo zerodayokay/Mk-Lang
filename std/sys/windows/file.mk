@@ -5,7 +5,8 @@
 // What: the Windows handle and file calls of std.sys: StdHandle,
 // HandleKind, IsConsole, ReadSync, ReadOnce, WriteSync, WriteOnce,
 // OpenFile, Close, FileSize, SyncFile, Truncate, FileId, LockRange,
-// UnlockRange, Rename, Remove, HandleCount and ReOpenSync.
+// UnlockRange, Rename, RenameNew, Exchange, Remove, HandleCount and
+// ReOpenSync.
 //
 // How: paths go to UTF-16 in a stack buffer; a path of LongPath units or
 // more takes the \\?\ form of its full path in pages mapped for the call
@@ -19,6 +20,7 @@ import std.raw
 const GenericRead: u32 = 0x8000_0000
 const GenericWrite: u32 = 0x4000_0000
 const ShareAll: u32 = 7
+const ShareReadOnly: u32 = 1
 const CreateAlways: u32 = 2
 const OpenExisting: u32 = 3
 const OpenAlways: u32 = 4
@@ -38,8 +40,11 @@ const FlagBackupSemantics: u32 = 0x0200_0000
 const FlagOpenReparsePoint: u32 = 0x0020_0000
 const AccessDelete: u32 = 0x0001_0000
 const FileRenameInfoEx: u32 = 22
-const RenameReplacePosix: u32 = 0x1 | 0x2
+const RenameReplace: u32 = 0x1
+const RenamePosix: u32 = 0x2
 const MoveFileReplaceExisting: u32 = 1
+const ErrorNotEnoughMemory: u32 = 8
+const ErrorAlreadyExists: u32 = 183
 // MaxIo is the largest single ReadFile or WriteFile request.
 const MaxIo: int = 0x4000_0000
 
@@ -334,6 +339,8 @@ IsDir(w: *u16): bool {
 /// A directory opens for reading
 /// (FILE_FLAG_BACKUP_SEMANTICS, as Go and Rust open it) and its reads are
 /// IsDirectory, the Linux behaviour; creating over one is IsDirectory.
+/// With core.IoOpenHeld the handle has the right to delete and shares only
+/// reading (Holdable).
 /// O(1) system calls; the path converts to UTF-16 in a stack buffer, or,
 /// from 248 units on, in pages mapped for the call and given back.
 export OpenFile(path: str, mode: u32, async: bool): OsResult {
@@ -345,6 +352,8 @@ export OpenFile(path: str, mode: u32, async: bool): OsResult {
     var access := GenericRead
     var disposition := OpenExisting
     var flags := AttributeNormal | FlagBackupSemantics
+    held := (mode & core.IoOpenOptions) != 0 && (mode & core.IoOpenHeld) != 0
+    share := if held { ShareReadOnly } else { ShareAll }
     if mode == 1 {
         access = GenericRead | GenericWrite
         disposition = CreateAlways
@@ -359,12 +368,16 @@ export OpenFile(path: str, mode: u32, async: bool): OsResult {
         disposition = o.disposition
         flags = o.flags
     }
+    if held {
+        access = access | AccessDelete
+        flags = flags | FlagOpenReparsePoint
+    }
     if async {
         flags = flags | FlagOverlapped
     }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
-        h := CreateFileW(w.p, access, ShareAll, raw.Null[u8](), disposition, flags, 0)
+        h := CreateFileW(w.p, access, share, raw.Null[u8](), disposition, flags, 0)
         if h == InvalidHandle {
             e := GetLastError()
             if e == 5 && IsDir(w.p) {
@@ -373,11 +386,40 @@ export OpenFile(path: str, mode: u32, async: bool): OsResult {
                 r = Fail(e)
             }
         } else {
-            r = Ok(Trunc[i64](h))
+            r = if held { Holdable(h) } else { Ok(Trunc[i64](h)) }
         }
     }
     FreePath(w)
     return r
+}
+
+// Holdable is h when it is a regular file that may be deleted, and otherwise
+// closes it: Denied for a read-only one, Unsupported for a link, whose target
+// the handle does not hold.
+Holdable(h: uint): OsResult {
+    var info: [1]u64 = [0; 1]
+    var e := core.SysErr.None
+    unsafe "kernel32; info holds the 8-byte FILE_ATTRIBUTE_TAG_INFO" {
+        b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
+        if GetFileInformationByHandleEx(h, InfoAttributeTag, b, 8) == 0 {
+            r := LastError()
+            _ = CloseHandle(h)
+            return r
+        }
+        attr := Get32(b, 0)
+        if LinkTag(attr, Get32(b, 4)) {
+            e = core.SysErr.Unsupported
+        } else if (attr & AttributeDirectory) != 0 {
+            e = core.SysErr.IsDirectory
+        } else if (attr & AttributeReadOnlyOpen) != 0 {
+            e = core.SysErr.Denied
+        }
+        if e != core.SysErr.None {
+            _ = CloseHandle(h)
+            return FailWith(e)
+        }
+    }
+    return Ok(Trunc[i64](h))
 }
 
 // OpenOptions is CreateFileW's access, disposition and flags for the open
@@ -586,6 +628,19 @@ export UnlockRange(h: uint, off: i64, n: i64): OsResult {
 /// O(1) system calls; the path converts to UTF-16 in a stack buffer, or,
 /// from 248 units on, in pages mapped for the call and given back.
 export Rename(src: str, dst: str): OsResult {
+    return RenameTo(src, dst, true)
+}
+
+/// RenameNew renames src to dst unless an entry is at dst, which is Exists: as
+/// Rename, without the flag to replace. That refuses another file in the same
+/// step, but not on every NTFS volume src's own file under this or a second
+/// name, so IsNameOf looks for that before.
+/// O(1) system calls; the paths convert as Rename's.
+export RenameNew(src: []u8, dst: []u8): OsResult {
+    return RenameTo(PathOf(src), PathOf(dst), false)
+}
+
+RenameTo(src: str, dst: str, replace: bool): OsResult {
     var sa: [1024]u16 = [0; 1024]
     var sb: [1024]u16 = [0; 1024]
     a := WidePath(src, mut sa)
@@ -597,14 +652,76 @@ export Rename(src: str, dst: str): OsResult {
         FreePath(a)
         return FailWith(b.err)
     }
-    r := RenamePaths(a.p, b.p)
+    r := RenamePaths(a.p, b.p, replace)
     FreePath(a)
     FreePath(b)
     return r
 }
 
+/// Exchange has std/sys/linux's contract. Windows has no such step, so it
+/// answers Unsupported. O(1); allocates nothing.
+export Exchange(a: []u8, b: []u8): OsResult {
+    return FailWith(core.SysErr.Unsupported)
+}
+
 // RenamePaths renames the NUL-terminated UTF-16 path a to b.
-RenamePaths(a: *u16, b: *u16): OsResult {
+RenamePaths(a: *u16, b: *u16, replace: bool): OsResult {
+    unsafe "kernel32; a and b are NUL-terminated" {
+        h := CreateFileW(a, AccessDelete, ShareAll, raw.Null[u8](), OpenExisting,
+            FlagBackupSemantics | FlagOpenReparsePoint, 0)
+        if h == InvalidHandle {
+            return LastError()
+        }
+        e := if !replace && IsNameOf(b, h) {
+            ErrorAlreadyExists
+        } else {
+            RenameHandle(h, b, replace)
+        }
+        _ = CloseHandle(h)
+        if e == 0 {
+            return Ok(0)
+        }
+        if !NoSuchRename(e) {
+            return RenameFail(e, b)
+        }
+        if MoveFileExW(a, b, if replace { MoveFileReplaceExisting } else { 0 }) == 0 {
+            return RenameFail(GetLastError(), b)
+        }
+        return Ok(0)
+    }
+}
+
+// IsNameOf reports whether the entry at the NUL-terminated UTF-16 path b is the
+// file or directory open as h, by FileId, so also under a hard link's name and
+// in other case. A link at b is an entry of its own. False when Windows does
+// not tell.
+IsNameOf(b: *u16, h: uint): bool {
+    unsafe "kernel32; b is NUL-terminated, and h stays open" {
+        at := CreateFileW(b, 0, ShareAll, raw.Null[u8](), OpenExisting,
+            FlagBackupSemantics | FlagOpenReparsePoint, 0)
+        if at == InvalidHandle {
+            return false
+        }
+        var there: [2]u64 = [0; 2]
+        var here: [2]u64 = [0; 2]
+        that := FileId(at, mut there)
+        this := FileId(h, mut here)
+        _ = CloseHandle(at)
+        if that.err != core.SysErr.None || this.err != core.SysErr.None {
+            return false
+        }
+        return there[0] == here[0] && there[1] == here[1]
+    }
+}
+
+// NoSuchRename: e says that the file system does not know RenameHandle's step.
+NoSuchRename(e: u32): bool {
+    return e == 87 || e == 1 || e == 50
+}
+
+// RenameHandle renames the entry open as h, with the right to delete it, to
+// the NUL-terminated UTF-16 path b. The result is the error, 0 for none.
+RenameHandle(h: uint, b: *u16, replace: bool): u32 {
     var units := 0
     unsafe "b is NUL-terminated" {
         for raw.Read(raw.Offset(b, units)) != 0 {
@@ -626,35 +743,18 @@ RenamePaths(a: *u16, b: *u16): OsResult {
             map = Reserve(mbytes, 4096)
             if raw.IsNull(map) || !Commit(map, mbytes) {
                 FreeMap(map, mbytes)
-                return FailWith(core.SysErr.Other)
+                return ErrorNotEnoughMemory
             }
             info = map
         }
-        h := CreateFileW(a, AccessDelete, ShareAll, raw.Null[u8](), OpenExisting,
-            FlagBackupSemantics | FlagOpenReparsePoint, 0)
-        if h == InvalidHandle {
-            e := GetLastError()
-            FreeMap(map, mbytes)
-            return Fail(e)
-        }
-        Put32(info, 0, RenameReplacePosix)
+        Put32(info, 0, if replace { RenameReplace | RenamePosix } else { RenamePosix })
         Put64(info, 8, 0)
         Put32(info, 16, Trunc[u32](units * 2))
         raw.Copy(raw.Offset(info, 20), raw.PtrCast[u16, u8](b), (units + 1) * 2)
         ok := SetFileInformationByHandle(h, FileRenameInfoEx, info, Trunc[u32](size))
         e := GetLastError()
-        _ = CloseHandle(h)
         FreeMap(map, mbytes)
-        if ok != 0 {
-            return Ok(0)
-        }
-        if e != 87 && e != 1 && e != 50 {
-            return RenameFail(e, b)
-        }
-        if MoveFileExW(a, b, MoveFileReplaceExisting) == 0 {
-            return RenameFail(GetLastError(), b)
-        }
-        return Ok(0)
+        return if ok != 0 { 0 } else { e }
     }
 }
 

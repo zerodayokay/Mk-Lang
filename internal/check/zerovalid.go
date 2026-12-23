@@ -321,6 +321,18 @@ func (u *unit) implicitBounds(item types.ItemID, at source.Span, inst uint32, ow
 		if t == types.Poison || c.integerArg(u.env, t, true) {
 			return
 		}
+	case owner && c.gpuWhenFunc(item) && c.cfg.Items.Get(item).Module != u.m.ID:
+		if len(g) != 2 || g[1].IsConst {
+			return
+		}
+		t = g[1].Type
+		if c.gpuWhenElemAllowed(u.env, t, u.x.rec) {
+			return
+		}
+		ts := u.str(t)
+		u.b.Diags = append(u.b.Diags, diag.New(diag.E0701, at, "`"+ts+"` does not satisfy `gpu.When`'s `T` bound: must be a "+boundGPUWhen).
+			Text("param", "T").Text("bound", boundGPUWhen).Text("type", ts))
+		return
 	default:
 		return
 	}
@@ -465,6 +477,12 @@ func (c *Checker) zeroValidWithFacts(env *Env, t types.TypeID, rec recorder, see
 		}
 		return true
 	case types.KNamed:
+		if elem, enabled, known, ok := c.gpuWhen(t); ok && known {
+			if !enabled {
+				return facts(elem).Kind != types.Linear
+			}
+			return c.zeroValidWithFacts(env, elem, rec, seen, facts)
+		}
 		switch d := c.cfg.Items.Get(ty.Item).Decl.(type) {
 		case *types.StructDecl:
 			if len(d.Invariants) > 0 {

@@ -197,6 +197,7 @@ test "dx portable zeroing: NewBuffer and NewTexture color + depth start zeroed" 
         copy_dst: false,
         sampled: true,
         render_target: true,
+        storage: false,
         sealed: 0,
     )
     t_col := try dev.NewTexture(td)
@@ -221,6 +222,7 @@ test "dx portable zeroing: NewBuffer and NewTexture color + depth start zeroed" 
         copy_dst: false,
         sampled: true,
         render_target: true,
+        storage: false,
         sealed: 0,
     )
     t_d32 := try dev.NewTexture(dd)
@@ -265,6 +267,7 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
         copy_dst: true,
         sampled: true,
         render_target: true,
+        storage: false,
         sealed: 0,
     )
     rt := try dev.NewTexture(rt_desc)
@@ -562,6 +565,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
         copy_dst: true,
         sampled: true,
         render_target: true,
+        storage: false,
         sealed: 0,
     )
     col_t := try dev.NewTexture(col_td)
@@ -578,6 +582,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
         copy_dst: false,
         sampled: true,
         render_target: true,
+        storage: false,
         sealed: 0,
     )
     dep_t := try dev.NewTexture(dep_td)
@@ -835,6 +840,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
         copy_dst: false,
         sampled: false,
         render_target: true,
+        storage: false,
         sealed: 0,
     )
     ms_col := try dev.NewTexture(ms_td)

@@ -34,6 +34,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 // httpSpec is tests/bench/idiomatic/http/http.json.
@@ -400,7 +402,7 @@ func startServerArgs(exe string, args func(port int) []string, env []string) (*e
 	cmd.Env = env
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+	if err := childproc.Start(cmd); err != nil {
 		return nil, "", err
 	}
 	addr := "127.0.0.1:" + strconv.Itoa(port)

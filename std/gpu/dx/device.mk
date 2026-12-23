@@ -2,7 +2,7 @@
 // capability queries, and full resource teardown must run off task stacks,
 // honour Target.os guards, and leave zero native leaks at Close.
 //
-// What: Adapters, Open, Device.Close, and Device.SimulateDeviceLoss.
+// What: Adapters, Open and Device.Close.
 //
 // How: uses dl.Present for dxgi.dll and d3d12.dll, runs adapter probing,
 // CheckFeatureSupport (FL 11.0, SM 6.0, binding tier 2, 44 formats), and
@@ -18,6 +18,110 @@ import std.rt
 import std.runtime
 
 const MaxTexDim: int = 16384
+const MaxTexDim3D: int = 2048
+
+MaxBufferSizeFromDesc(desc: &dxgi.DxgiAdapterDesc1): int {
+    ded := Cast[u64](desc.dedicated_video_memory)
+    shr := Cast[u64](desc.shared_system_memory)
+    base := if ded > shr { ded } else { shr }
+    var q := base / 4
+    if q < 268435456 {
+        q = 268435456
+    }
+    if q > 2147483648 {
+        q = 2147483648
+    }
+    return Cast[int](q)
+}
+
+QueryD3d12ExtendedCaps(
+    dev: *d3d12.ID3D12Device,
+): (wave_ops: bool, wave_min: int, wave_max: int, shader_f16: bool, ray_query: bool) {
+    if Target.os != Os.Windows || raw.IsNull(dev) {
+        return (wave_ops: false, wave_min: 0, wave_max: 0, shader_f16: false, ray_query: false)
+    }
+    var wave_ops := false
+    var wave_min := 0
+    var wave_max := 0
+    var shader_f16 := false
+    unsafe "dev is a live ID3D12Device" {
+        var o1 := Zero[d3d12.D3d12FeatureDataD3d12Options1]()
+        if (*dev).CheckFeatureSupport(
+            d3d12.D3d12FeatureD3d12Options1,
+            raw.PtrCast[d3d12.D3d12FeatureDataD3d12Options1, void](raw.OfMut(mut o1)),
+            Cast[windows.Uint](SizeOf[d3d12.D3d12FeatureDataD3d12Options1]()),
+        ) >= 0 && o1.wave_ops != 0 {
+            wave_ops = true
+            wave_min = int(o1.wave_lane_count_min)
+            wave_max = int(o1.wave_lane_count_max)
+        }
+        var sm := Zero[d3d12.D3d12FeatureDataShaderModel]()
+        sm.highest_shader_model = d3d12.D3dShaderModel62
+        sm_ok := (*dev).CheckFeatureSupport(
+            d3d12.D3d12FeatureShaderModel,
+            raw.PtrCast[d3d12.D3d12FeatureDataShaderModel, void](raw.OfMut(mut sm)),
+            Cast[windows.Uint](SizeOf[d3d12.D3d12FeatureDataShaderModel]()),
+        ) >= 0 && sm.highest_shader_model >= d3d12.D3dShaderModel62
+        var o4 := Zero[d3d12.D3d12FeatureDataD3d12Options4]()
+        o4_ok := (*dev).CheckFeatureSupport(
+            d3d12.D3d12FeatureD3d12Options4,
+            raw.PtrCast[d3d12.D3d12FeatureDataD3d12Options4, void](raw.OfMut(mut o4)),
+            Cast[windows.Uint](SizeOf[d3d12.D3d12FeatureDataD3d12Options4]()),
+        ) >= 0 && o4.native16bit_shader_ops_supported != 0
+        shader_f16 = sm_ok && o4_ok
+    }
+    ray_query := QueryRayQuerySupport(dev)
+    return (wave_ops, wave_min, wave_max, shader_f16, ray_query)
+}
+
+CheckDxRequestedExtFeatures(
+    opts: &OpenOptions,
+    wave_ops: bool,
+    shader_f16: bool,
+    ray_query: bool,
+): ?ErrKind {
+    if opts.req_ray_query && !ray_query { return some(ErrKind.MissingRayQuery) }
+    if opts.req_shader_f16 && !shader_f16 { return some(ErrKind.MissingShaderF16) }
+    if opts.req_storage_16bit && !shader_f16 { return some(ErrKind.MissingStorage16Bit) }
+    if opts.req_subgroup_basic && !wave_ops { return some(ErrKind.MissingSubgroupBasic) }
+    if opts.req_subgroup_vote && !wave_ops { return some(ErrKind.MissingSubgroupVote) }
+    if opts.req_subgroup_arithmetic && !wave_ops { return some(ErrKind.MissingSubgroupArithmetic) }
+    if opts.req_subgroup_ballot && !wave_ops { return some(ErrKind.MissingSubgroupBallot) }
+    if opts.req_subgroup_shuffle && !wave_ops { return some(ErrKind.MissingSubgroupShuffle) }
+    if opts.req_subgroup_shuffle_relative && !wave_ops { return some(ErrKind.MissingSubgroupShuffleRelative) }
+    if opts.req_subgroup_clustered && !wave_ops { return some(ErrKind.MissingSubgroupClustered) }
+    if opts.req_subgroup_quad && !wave_ops { return some(ErrKind.MissingSubgroupQuad) }
+    return none
+}
+
+MakeCmdSig(
+    dev: *d3d12.ID3D12Device,
+    arg_type: d3d12.D3d12IndirectArgumentType,
+    stride: windows.Uint,
+): *d3d12.ID3D12CommandSignature {
+    if Target.os != Os.Windows || raw.IsNull(dev) {
+        return raw.Null[d3d12.ID3D12CommandSignature]()
+    }
+    unsafe "dev is a live ID3D12Device" {
+        var ad := Zero[d3d12.D3d12IndirectArgumentDesc]()
+        ad.type_ = arg_type
+        var desc := Zero[d3d12.D3d12CommandSignatureDesc]()
+        desc.byte_stride = stride
+        desc.num_argument_descs = 1
+        desc.p_argument_descs = raw.Of(&ad)
+        var ptr: *void = raw.Null[void]()
+        hr := (*dev).CreateCommandSignature(
+            raw.Of(&desc),
+            raw.Null[d3d12.ID3D12RootSignature](),
+            raw.Of(&d3d12.IidID3D12CommandSignature),
+            raw.OfMut(mut ptr),
+        )
+        if hr < 0 || raw.IsNull(ptr) {
+            return raw.Null[d3d12.ID3D12CommandSignature]()
+        }
+        return raw.PtrCast[void, d3d12.ID3D12CommandSignature](ptr)
+    }
+}
 
 Utf16ZLen(units: []windows.Wchar): int {
     var total := 0
@@ -188,11 +292,15 @@ QueryFormatCapsRow(
                 Cast[windows.Uint](SizeOf[d3d12.D3d12FeatureDataFormatSupport]()),
             ) >= 0 {
                 s1 := fs.support1
+                s2 := fs.support2
                 has_sample := (s1 & d3d12.D3d12FormatSupport1ShaderSample) != 0
                 has_load := (s1 & d3d12.D3d12FormatSupport1ShaderLoad) != 0
                 out.sampled = has_sample || has_load
                 is_f32 := dxgi_srv == 41 || dxgi_srv == 16 || dxgi_srv == 2
                 out.filterable = if is_f32 { f32_filter && has_sample } else { has_sample }
+                has_uav := (s1 & d3d12.D3d12FormatSupport1TypedUnorderedAccessView) != 0
+                has_uav_rw := (s2 & d3d12.D3d12FormatSupport2UavTypedLoad) != 0 && (s2 & d3d12.D3d12FormatSupport2UavTypedStore) != 0
+                out.storage = has_uav && has_uav_rw
             }
         }
         q_rt := if dxgi_rtv_dsv != 0 { dxgi_rtv_dsv } else { dxgi_res }
@@ -232,6 +340,13 @@ struct RawAdapterRec {
     vendor: u32
     device: u32
     is_software: bool
+    max_buffer_size: int
+    wave_ops: bool
+    wave_min: int
+    wave_max: int
+    shader_f16: bool
+    ray_query: bool
+    versions: AdapterVersions
     desc_utf16: [128]windows.Wchar
 }
 
@@ -251,6 +366,12 @@ ProbeAdapterCandidate(
         return none
     }
     var desc := Zero[dxgi.DxgiAdapterDesc1]()
+    var versions := Zero[AdapterVersions]()
+    var ext_wave := false
+    var ext_wmin := 0
+    var ext_wmax := 0
+    var ext_f16 := false
+    var ext_rq := false
     var dev_ptr: *void = raw.Null[void]()
     unsafe "ad is a live IDXGIAdapter1" {
         if (*ad).GetDesc1(raw.OfMut(mut desc)) < 0 {
@@ -266,8 +387,7 @@ ProbeAdapterCandidate(
             return none
         }
         dev := raw.PtrCast[void, d3d12.ID3D12Device](dev_ptr)
-        ok := CheckD3d12BaseCaps(dev)
-        var caps_ok := ok
+        var caps_ok := CheckD3d12BaseCaps(dev)
         if caps_ok && format_dxgi.Len() >= 132 && format_guar.Len() >= 44 {
             for fi in 0..44 {
                 dx_res := format_dxgi[fi * 3]
@@ -280,6 +400,17 @@ ProbeAdapterCandidate(
                 }
             }
         }
+        if caps_ok {
+            ec := QueryD3d12ExtendedCaps(dev)
+            ext_wave = ec.wave_ops
+            ext_wmin = ec.wave_min
+            ext_wmax = ec.wave_max
+            ext_f16 = ec.shader_f16
+            // Keep WARP software adapters reporting ray_query = false even on
+            // Windows builds where WARP exposes software DXR emulation.
+            ext_rq = (desc.flags & dxgi.DxgiAdapterFlagSoftware) == 0 && ec.ray_query
+        }
+        versions = ReadVersions(ad, dev)
         _ = (*dev).Release()
         if !caps_ok {
             return none
@@ -291,6 +422,13 @@ ProbeAdapterCandidate(
         vendor: desc.vendor_id,
         device: desc.device_id,
         is_software: is_sw,
+        max_buffer_size: MaxBufferSizeFromDesc(&desc),
+        wave_ops: ext_wave,
+        wave_min: ext_wmin,
+        wave_max: ext_wmax,
+        shader_f16: ext_f16,
+        ray_query: ext_rq,
+        versions,
         desc_utf16: desc.description,
     ))
 }
@@ -410,6 +548,14 @@ export Adapters(
             device: r.device,
             is_software: r.is_software,
             max_texture_size: MaxTexDim,
+            max_texture_size_3d: MaxTexDim3D,
+            max_buffer_size: r.max_buffer_size,
+            wave_ops: r.wave_ops,
+            wave_min: r.wave_min,
+            wave_max: r.wave_max,
+            shader_f16: r.shader_f16,
+            ray_query: r.ray_query,
+            versions: r.versions,
         ))
     }
     return out
@@ -423,13 +569,19 @@ struct OpenJobState {
     guar_len: int
     factory: *dxgi.IdxgiFactory6
     dev: *d3d12.ID3D12Device
+    dev5: *d3d12.ID3D12Device5
     queue: *d3d12.ID3D12CommandQueue
     info_queue: *d3d12.ID3D12InfoQueue
     cmd_alloc: *d3d12.ID3D12CommandAllocator
     cmd_list: *d3d12.ID3D12GraphicsCommandList
+    cmd_list4: *d3d12.ID3D12GraphicsCommandList4
     fence: *d3d12.ID3D12Fence
     fence_event: uint
     zero_buf: *d3d12.ID3D12Resource
+    nw_indirect_buf: *d3d12.ID3D12Resource
+    cmd_sig_draw: *d3d12.ID3D12CommandSignature
+    cmd_sig_draw_indexed: *d3d12.ID3D12CommandSignature
+    cmd_sig_dispatch: *d3d12.ID3D12CommandSignature
     tearing_ok: bool
     ad_rec: RawAdapterRec
     caps: [44]FormatRowCaps
@@ -447,6 +599,7 @@ TryCreateDeviceOnAdapter(
     out_dev: mut *d3d12.ID3D12Device,
     out_caps: mut [44]FormatRowCaps,
     out_rec: mut RawAdapterRec,
+    out_missing: mut ?ErrKind,
 ): bool {
     if Target.os != Os.Windows || raw.IsNull(ad) {
         return false
@@ -497,15 +650,29 @@ TryCreateDeviceOnAdapter(
             _ = (*dev).Release()
             return false
         }
+        ec := QueryD3d12ExtendedCaps(dev)
+        rq_ok := !is_sw && ec.ray_query
+        if miss := CheckDxRequestedExtFeatures(opts, ec.wave_ops, ec.shader_f16, rq_ok) {
+            *out_missing = some(miss)
+            _ = (*dev).Release()
+            return false
+        }
         *out_dev = dev
+        *out_rec = RawAdapterRec(
+            luid: PackLuid(desc.adapter_luid),
+            vendor: desc.vendor_id,
+            device: desc.device_id,
+            is_software: is_sw,
+            max_buffer_size: MaxBufferSizeFromDesc(&desc),
+            wave_ops: ec.wave_ops,
+            wave_min: ec.wave_min,
+            wave_max: ec.wave_max,
+            shader_f16: ec.shader_f16,
+            ray_query: rq_ok,
+            versions: ReadVersions(ad, dev),
+            desc_utf16: desc.description,
+        )
     }
-    *out_rec = RawAdapterRec(
-        luid: PackLuid(desc.adapter_luid),
-        vendor: desc.vendor_id,
-        device: desc.device_id,
-        is_software: is_sw,
-        desc_utf16: desc.description,
-    )
     return true
 }
 
@@ -514,13 +681,19 @@ CleanupOpenPartial(p: *OpenJobState) {
         return
     }
     unsafe "cleanup partially created COM objects in OpenJobState" {
+        if !raw.IsNull((*p).cmd_sig_dispatch) { _ = (*(*p).cmd_sig_dispatch).Release() }
+        if !raw.IsNull((*p).cmd_sig_draw_indexed) { _ = (*(*p).cmd_sig_draw_indexed).Release() }
+        if !raw.IsNull((*p).cmd_sig_draw) { _ = (*(*p).cmd_sig_draw).Release() }
+        if !raw.IsNull((*p).nw_indirect_buf) { _ = (*(*p).nw_indirect_buf).Release() }
         if !raw.IsNull((*p).zero_buf) { _ = (*(*p).zero_buf).Release() }
         if (*p).fence_event != 0 { _ = windows.CloseHandle(raw.FromAddr[void]((*p).fence_event)) }
         if !raw.IsNull((*p).fence) { _ = (*(*p).fence).Release() }
+        if !raw.IsNull((*p).cmd_list4) { _ = (*(*p).cmd_list4).Release() }
         if !raw.IsNull((*p).cmd_list) { _ = (*(*p).cmd_list).Release() }
         if !raw.IsNull((*p).cmd_alloc) { _ = (*(*p).cmd_alloc).Release() }
         if !raw.IsNull((*p).info_queue) { _ = (*(*p).info_queue).Release() }
         if !raw.IsNull((*p).queue) { _ = (*(*p).queue).Release() }
+        if !raw.IsNull((*p).dev5) { _ = (*(*p).dev5).Release() }
         if !raw.IsNull((*p).dev) { _ = (*(*p).dev).Release() }
         if !raw.IsNull((*p).factory) { _ = (*(*p).factory).Release() }
     }
@@ -552,6 +725,26 @@ InitZeroBuffer(p: *OpenJobState): bool {
         }
         zbuf := raw.PtrCast[void, d3d12.ID3D12Resource](z_ptr)
         (*p).zero_buf = zbuf
+
+        nw_desc := BufferResourceDesc(256, d3d12.D3d12ResourceFlagNone)
+        var nw_ptr: *void = raw.Null[void]()
+        nwhr := (*(*p).dev).CreateCommittedResource(
+            raw.Of(&hp_def),
+            d3d12.D3d12HeapFlagNone,
+            raw.Of(&nw_desc),
+            d3d12.D3d12ResourceStateCommon,
+            raw.Null[d3d12.D3d12ClearValue](),
+            raw.Of(&d3d12.IidID3D12Resource),
+            raw.OfMut(mut nw_ptr),
+        )
+        if nwhr < 0 || raw.IsNull(nw_ptr) {
+            (*p).has_err = true
+            (*p).err_kind = if nwhr == HresultOutOfMemory { ErrKind.OutOfDeviceMemory } else { ErrKind.Driver }
+            (*p).hr = nwhr
+            (*p).call = CallCreateResource
+            return false
+        }
+        (*p).nw_indirect_buf = raw.PtrCast[void, d3d12.ID3D12Resource](nw_ptr)
 
         hp_up := DefaultHeapProps(d3d12.D3d12HeapTypeUpload)
         var u_ptr: *void = raw.Null[void]()
@@ -587,8 +780,24 @@ InitZeroBuffer(p: *OpenJobState): bool {
         (*ubuf).Unmap(0, raw.Of(&empty_r))
 
         // Copy zero upload buffer -> zero_buf and transition zero_buf to COPY_SOURCE.
-        _ = (*(*p).cmd_alloc).Reset()
-        _ = (*(*p).cmd_list).Reset((*p).cmd_alloc, raw.Null[d3d12.ID3D12PipelineState]())
+        rhr1 := (*(*p).cmd_alloc).Reset()
+        if rhr1 < 0 {
+            _ = (*ubuf).Release()
+            (*p).has_err = true
+            (*p).err_kind = ErrKind.Driver
+            (*p).hr = rhr1
+            (*p).call = CallExecuteCommandLists
+            return false
+        }
+        rhr2 := (*(*p).cmd_list).Reset((*p).cmd_alloc, raw.Null[d3d12.ID3D12PipelineState]())
+        if rhr2 < 0 {
+            _ = (*ubuf).Release()
+            (*p).has_err = true
+            (*p).err_kind = ErrKind.Driver
+            (*p).hr = rhr2
+            (*p).call = CallExecuteCommandLists
+            return false
+        }
         (*(*p).cmd_list).CopyBufferRegion(zbuf, 0, ubuf, 0, Cast[u64](DefaultZeroBufBytes))
         EmitTransition(
             (*p).cmd_list,
@@ -597,17 +806,41 @@ InitZeroBuffer(p: *OpenJobState): bool {
             d3d12.D3d12ResourceStateCopyDest,
             d3d12.D3d12ResourceStateCopySource,
         )
-        _ = (*(*p).cmd_list).Close()
+        chr := (*(*p).cmd_list).Close()
+        if chr < 0 {
+            _ = (*ubuf).Release()
+            (*p).has_err = true
+            (*p).err_kind = ErrKind.Driver
+            (*p).hr = chr
+            (*p).call = CallExecuteCommandLists
+            return false
+        }
         var lists: [1]*d3d12.ID3D12CommandList = [raw.PtrCast[
             d3d12.ID3D12GraphicsCommandList,
             d3d12.ID3D12CommandList,
         ]((*p).cmd_list)]
         (*(*p).queue).ExecuteCommandLists(1, raw.Of(&lists[0]))
-        _ = (*(*p).queue).Signal((*p).fence, 1)
+        shr := (*(*p).queue).Signal((*p).fence, 1)
+        if shr < 0 {
+            _ = (*ubuf).Release()
+            (*p).has_err = true
+            (*p).err_kind = if IsDeviceLostHr(shr) { LossKindFromHr(shr) } else { ErrKind.Driver }
+            (*p).hr = shr
+            (*p).call = CallSignal
+            return false
+        }
         if (*(*p).fence).GetCompletedValue() < 1 {
             ev := raw.FromAddr[void]((*p).fence_event)
             _ = windows.ResetEvent(ev)
-            _ = (*(*p).fence).SetEventOnCompletion(1, ev)
+            ehr := (*(*p).fence).SetEventOnCompletion(1, ev)
+            if ehr < 0 {
+                _ = (*ubuf).Release()
+                (*p).has_err = true
+                (*p).err_kind = if IsDeviceLostHr(ehr) { LossKindFromHr(ehr) } else { ErrKind.Driver }
+                (*p).hr = ehr
+                (*p).call = CallSignal
+                return false
+            }
             _ = windows.WaitForSingleObject(ev, 0xFFFFFFFF)
         }
         _ = (*ubuf).Release()
@@ -655,6 +888,7 @@ OpenDeviceJob(addr: uint): uint {
 
         var chosen_dev := raw.Null[d3d12.ID3D12Device]()
         var found := false
+        var missing_feat: ?ErrKind = none
         if (*p).opts.has_luid {
             var ad_ptr: *void = raw.Null[void]()
             luid := UnpackLuid((*p).opts.target_luid)
@@ -672,6 +906,7 @@ OpenDeviceJob(addr: uint): uint {
                     mut chosen_dev,
                     mut (*p).caps,
                     mut (*p).ad_rec,
+                    mut missing_feat,
                 )
                 _ = (*ad).Release()
             }
@@ -690,6 +925,7 @@ OpenDeviceJob(addr: uint): uint {
                     mut chosen_dev,
                     mut (*p).caps,
                     mut (*p).ad_rec,
+                    mut missing_feat,
                 )
                 _ = (*wad).Release()
             }
@@ -724,6 +960,7 @@ OpenDeviceJob(addr: uint): uint {
                         mut chosen_dev,
                         mut (*p).caps,
                         mut (*p).ad_rec,
+                        mut missing_feat,
                     ) {
                         found = true
                         _ = (*ad).Release()
@@ -748,6 +985,7 @@ OpenDeviceJob(addr: uint): uint {
                         mut chosen_dev,
                         mut (*p).caps,
                         mut (*p).ad_rec,
+                        mut missing_feat,
                     )
                     _ = (*wad).Release()
                 }
@@ -756,7 +994,10 @@ OpenDeviceJob(addr: uint): uint {
         if !found || raw.IsNull(chosen_dev) {
             CleanupOpenPartial(p)
             (*p).has_err = true
-            (*p).err_kind = ErrKind.NoAdapter
+            (*p).err_kind = match missing_feat {
+                some(k) { k }
+                none { ErrKind.NoAdapter }
+            }
             (*p).hr = 0
             (*p).call = CallCreateDevice
             return addr
@@ -818,6 +1059,19 @@ OpenDeviceJob(addr: uint): uint {
         cl := raw.PtrCast[void, d3d12.ID3D12GraphicsCommandList](cl_ptr)
         _ = (*cl).Close()
         (*p).cmd_list = cl
+        if (*p).ad_rec.ray_query {
+            if !AcquireRayInterfaces(chosen_dev, cl, mut (*p).dev5, mut (*p).cmd_list4) {
+                (*p).ad_rec.ray_query = false
+                if (*p).opts.req_ray_query {
+                    CleanupOpenPartial(p)
+                    (*p).has_err = true
+                    (*p).err_kind = ErrKind.MissingRayQuery
+                    (*p).hr = 0
+                    (*p).call = CallCreateDevice
+                    return addr
+                }
+            }
+        }
 
         var fn_ptr: *void = raw.Null[void]()
         fnhr := (*chosen_dev).CreateFence(
@@ -856,6 +1110,21 @@ OpenDeviceJob(addr: uint): uint {
             CleanupOpenPartial(p)
             return addr
         }
+        (*p).cmd_sig_draw = MakeCmdSig(chosen_dev, d3d12.D3d12IndirectArgumentTypeDraw, 16)
+        (*p).cmd_sig_draw_indexed = MakeCmdSig(
+            chosen_dev,
+            d3d12.D3d12IndirectArgumentTypeDrawIndexed,
+            20,
+        )
+        (*p).cmd_sig_dispatch = MakeCmdSig(chosen_dev, d3d12.D3d12IndirectArgumentTypeDispatch, 12)
+        if raw.IsNull((*p).cmd_sig_draw) || raw.IsNull((*p).cmd_sig_draw_indexed) || raw.IsNull((*p).cmd_sig_dispatch) {
+            CleanupOpenPartial(p)
+            (*p).has_err = true
+            (*p).err_kind = ErrKind.Driver
+            (*p).hr = 0
+            (*p).call = CallCreateDevice
+            return addr
+        }
     }
     return addr
 }
@@ -874,6 +1143,7 @@ export Open(
     if !dl.Present(io, dxgi.CreateDXGIFactory2) || !dl.Present(io, d3d12.D3D12CreateDevice) {
         fail Unsupported
     }
+    try RefuseAbsentFeatures(&opts)
     if opts.debug != DebugModeOff {
         _ = try EnableDebugLayer(io, opts.debug == DebugModeStrict)
     }
@@ -946,13 +1216,11 @@ export Open(
     _ = rtv_heap.AllocRange(a, 1)
     _ = dsv_heap.AllocRange(a, 1)
 
-    var cmd_allocs := HeapList[CmdAllocRec].New(a)
-    cmd_allocs.Push(a, CmdAllocRec(alloc: job.cmd_alloc, serial: 1)) else e {
+    cmd_allocs := NewCmdAllocs(a, job.cmd_alloc) else e {
         dsv_heap.Close(a)
         rtv_heap.Close(a)
         smp_heap.Close(a)
         cbv_heap.Close(a)
-        cmd_allocs.Free(a)
         CleanupOpenPartial(raw.OfMut(mut job))
         fail e
     }
@@ -975,18 +1243,20 @@ export Open(
         heap,
         factory: job.factory,
         dev: job.dev,
+        dev5: job.dev5,
         queue: job.queue,
         info_queue: job.info_queue,
         cmd_list: job.cmd_list,
+        cmd_list4: job.cmd_list4,
         cmd_allocs,
         fence: job.fence,
         fence_event: job.fence_event,
         debug_mode: opts.debug,
         frames_in_flight: opts.frames_in_flight,
         tearing_ok: job.tearing_ok,
+        ray_query: job.ad_rec.ray_query,
         loss_reason: ErrKind.DeviceLostUnknown,
         last_submitted: 1,
-        completed_serial: 1,
         cbv_srv_uav_heap: cbv_heap,
         sampler_heap: smp_heap,
         rtv_heap,
@@ -995,11 +1265,16 @@ export Open(
         buf_heaps: HeapList[PlacedHeap].New(a),
         zero_buf: job.zero_buf,
         zero_buf_size: Cast[u64](DefaultZeroBufBytes),
+        nw_indirect_buf: job.nw_indirect_buf,
+        cmd_sig_draw: job.cmd_sig_draw,
+        cmd_sig_draw_indexed: job.cmd_sig_draw_indexed,
+        cmd_sig_dispatch: job.cmd_sig_dispatch,
         upload_chunks: HeapList[UploadChunk].New(a),
         cur_upload_idx: -1,
         staging_bufs: HeapList[StagingBuf].New(a),
         pending_zeros: HeapList[PendingZero].New(a),
         pending_uploads: HeapList[PendingUploadCopy].New(a),
+        accel_geoms: HeapList[d3d12.D3d12RaytracingGeometryDesc].New(a),
         msgs: HeapList[StoredMsg].New(a),
         msg_bytes: HeapList[u8].New(a),
         name_ptr,
@@ -1015,39 +1290,33 @@ export Open(
         device: job.ad_rec.device,
         is_software: job.ad_rec.is_software,
         max_texture_size: MaxTexDim,
+        max_texture_size_3d: MaxTexDim3D,
+        max_buffer_size: job.ad_rec.max_buffer_size,
+        wave_ops: job.ad_rec.wave_ops,
+        wave_min: job.ad_rec.wave_min,
+        wave_max: job.ad_rec.wave_max,
+        shader_f16: job.ad_rec.shader_f16,
+        ray_query: job.ad_rec.ray_query,
+        versions: job.ad_rec.versions,
     )
     return (dev, info, caps: job.caps)
-}
-
-/// Triggers ID3D12Device5::RemoveDevice on this device for device-loss tests.
-export Device.SimulateDeviceLoss(mut self) {
-    if Target.os != Os.Windows || raw.IsNull(self.dev) {
-        return
-    }
-    unsafe "QueryInterface for ID3D12Device5 on live ID3D12Device" {
-        var d5_ptr: *void = raw.Null[void]()
-        if (*self.dev).QueryInterface(
-            raw.Of(&d3d12.IidID3D12Device5),
-            raw.OfMut(mut d5_ptr),
-        ) >= 0 && !raw.IsNull(d5_ptr) {
-            d5 := raw.PtrCast[void, d3d12.ID3D12Device5](d5_ptr)
-            (*d5).RemoveDevice()
-            _ = (*d5).Release()
-        }
-    }
-    self.lost = true
-    self.loss_reason = ErrKind.DeviceLostRemoved
 }
 
 struct CloseComArgs {
     factory: *dxgi.IdxgiFactory6
     dev: *d3d12.ID3D12Device
+    dev5: *d3d12.ID3D12Device5
     queue: *d3d12.ID3D12CommandQueue
     info_queue: *d3d12.ID3D12InfoQueue
     cmd_list: *d3d12.ID3D12GraphicsCommandList
+    cmd_list4: *d3d12.ID3D12GraphicsCommandList4
     fence: *d3d12.ID3D12Fence
     fence_event: uint
     zero_buf: *d3d12.ID3D12Resource
+    nw_indirect_buf: *d3d12.ID3D12Resource
+    cmd_sig_draw: *d3d12.ID3D12CommandSignature
+    cmd_sig_draw_indexed: *d3d12.ID3D12CommandSignature
+    cmd_sig_dispatch: *d3d12.ID3D12CommandSignature
 }
 
 CloseComSys(arg: *u8) {
@@ -1056,12 +1325,18 @@ CloseComSys(arg: *u8) {
     }
     unsafe "arg points to live CloseComArgs" {
         p := raw.PtrCast[u8, CloseComArgs](arg)
+        if !raw.IsNull((*p).cmd_sig_dispatch) { _ = (*(*p).cmd_sig_dispatch).Release() }
+        if !raw.IsNull((*p).cmd_sig_draw_indexed) { _ = (*(*p).cmd_sig_draw_indexed).Release() }
+        if !raw.IsNull((*p).cmd_sig_draw) { _ = (*(*p).cmd_sig_draw).Release() }
+        if !raw.IsNull((*p).nw_indirect_buf) { _ = (*(*p).nw_indirect_buf).Release() }
         if !raw.IsNull((*p).zero_buf) { _ = (*(*p).zero_buf).Release() }
         if (*p).fence_event != 0 { _ = windows.CloseHandle(raw.FromAddr[void]((*p).fence_event)) }
         if !raw.IsNull((*p).fence) { _ = (*(*p).fence).Release() }
+        if !raw.IsNull((*p).cmd_list4) { _ = (*(*p).cmd_list4).Release() }
         if !raw.IsNull((*p).cmd_list) { _ = (*(*p).cmd_list).Release() }
         if !raw.IsNull((*p).info_queue) { _ = (*(*p).info_queue).Release() }
         if !raw.IsNull((*p).queue) { _ = (*(*p).queue).Release() }
+        if !raw.IsNull((*p).dev5) { _ = (*(*p).dev5).Release() }
         if !raw.IsNull((*p).dev) { _ = (*(*p).dev).Release() }
         if !raw.IsNull((*p).factory) { _ = (*(*p).factory).Release() }
     }
@@ -1087,7 +1362,7 @@ export Device.Close(self) {
             heap, cmd_allocs,
             cbv_srv_uav_heap, sampler_heap, rtv_heap, dsv_heap,
             sampler_cache, buf_heaps, upload_chunks, staging_bufs,
-            pending_zeros, pending_uploads, msgs, msg_bytes,
+            pending_zeros, pending_uploads, accel_geoms, msgs, msg_bytes,
             ..
         ) := self
         a := heap.Alloc()
@@ -1102,6 +1377,7 @@ export Device.Close(self) {
         staging_bufs.Free(a)
         pending_zeros.Free(a)
         pending_uploads.Free(a)
+        accel_geoms.Free(a)
         msgs.Free(a)
         msg_bytes.Free(a)
         return
@@ -1110,9 +1386,11 @@ export Device.Close(self) {
         heap,
         factory,
         dev,
+        dev5,
         queue,
         info_queue,
         cmd_list,
+        cmd_list4,
         cmd_allocs: cmd_allocs0,
         fence,
         fence_event,
@@ -1123,10 +1401,15 @@ export Device.Close(self) {
         sampler_cache,
         buf_heaps: buf_heaps0,
         zero_buf,
+        nw_indirect_buf,
+        cmd_sig_draw,
+        cmd_sig_draw_indexed,
+        cmd_sig_dispatch,
         upload_chunks: upload_chunks0,
         staging_bufs: staging_bufs0,
         pending_zeros,
         pending_uploads,
+        accel_geoms,
         msgs,
         msg_bytes,
         name_ptr,
@@ -1142,6 +1425,7 @@ export Device.Close(self) {
     }
     pending_zeros.Free(a)
     pending_uploads.Free(a)
+    accel_geoms.Free(a)
     msgs.Free(a)
     msg_bytes.Free(a)
     sampler_cache.Free(a)
@@ -1181,12 +1465,18 @@ export Device.Close(self) {
     var args := CloseComArgs(
         factory,
         dev,
+        dev5,
         queue,
         info_queue,
         cmd_list,
+        cmd_list4,
         fence,
         fence_event,
         zero_buf,
+        nw_indirect_buf,
+        cmd_sig_draw,
+        cmd_sig_draw_indexed,
+        cmd_sig_dispatch,
     )
     SysRun(mut args, CloseComSys)
 }

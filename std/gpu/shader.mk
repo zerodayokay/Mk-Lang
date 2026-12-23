@@ -46,9 +46,13 @@ ShaderEntry.Free(self, a: &Alloc) {
 
 /// Checks code (the SPIR-V reader walks the whole module, bounded) and keeps
 /// the blob of this device's backend. Errors: Invalid(MissingSpirv),
-/// Unsupported (no DXIL on D3D12), Invalid(BadShader),
-/// Invalid(UnsignedDxil), Invalid(StageMismatch). O(blob words); Vulkan
-/// makes a VkShaderModule, D3D12 copies the DXIL into the device's heap.
+/// Unsupported (no DXIL on D3D12), Missing(RayQuery) for a ray query shader
+/// and Missing(Float32InfNan) for one that declares SignedZeroInfNanPreserve
+/// on a device opened without the feature, Invalid(BadShader), also for
+/// SPIR-V that reaches memory or acceleration structures other than through
+/// its bindings, Invalid(UnsignedDxil), Invalid(StageMismatch). O(blob
+/// words); Vulkan makes a VkShaderModule, D3D12 copies the DXIL into the
+/// device's heap.
 export Device.NewShader(
     mut self,
     code: ShaderCode,
@@ -65,6 +69,72 @@ export Device.NewShader(
     if refl.uses_draw_parameters && !self.state.Ref().draw_params_ok {
         refl.Free(a)
         fail Unsupported
+    }
+    if refl.uses_ray_query && !self.state.Ref().features.ray_query {
+        refl.Free(a)
+        fail Missing(feature: Feature.RayQuery)
+    }
+    if refl.uses_inf_nan && !self.state.Ref().features.float32_inf_nan {
+        refl.Free(a)
+        fail Missing(feature: Feature.Float32InfNan)
+    }
+    feats := self.state.Ref().features
+    if refl.uses_f16_arith && !feats.shader_f16 {
+        refl.Free(a)
+        fail Missing(feature: Feature.ShaderF16)
+    }
+    if (refl.uses_f16_storage || refl.uses_f16_uniform) && !feats.storage_16bit {
+        refl.Free(a)
+        fail Missing(feature: Feature.Storage16Bit)
+    }
+    if (refl.subgroup_ops & SubgroupOpBasic) != 0 && !feats.subgroup_basic {
+        refl.Free(a)
+        fail Missing(feature: Feature.SubgroupBasic)
+    }
+    if (refl.subgroup_ops & SubgroupOpVote) != 0 && !feats.subgroup_vote {
+        refl.Free(a)
+        fail Missing(feature: Feature.SubgroupVote)
+    }
+    if (refl.subgroup_ops & SubgroupOpArithmetic) != 0 && !feats.subgroup_arithmetic {
+        refl.Free(a)
+        fail Missing(feature: Feature.SubgroupArithmetic)
+    }
+    if (refl.subgroup_ops & SubgroupOpBallot) != 0 && !feats.subgroup_ballot {
+        refl.Free(a)
+        fail Missing(feature: Feature.SubgroupBallot)
+    }
+    if (refl.subgroup_ops & SubgroupOpShuffle) != 0 && !feats.subgroup_shuffle {
+        refl.Free(a)
+        fail Missing(feature: Feature.SubgroupShuffle)
+    }
+    if (refl.subgroup_ops & SubgroupOpShuffleRelative) != 0 && !feats.subgroup_shuffle_relative {
+        refl.Free(a)
+        fail Missing(feature: Feature.SubgroupShuffleRelative)
+    }
+    if (refl.subgroup_ops & SubgroupOpClustered) != 0 && !feats.subgroup_clustered {
+        refl.Free(a)
+        fail Missing(feature: Feature.SubgroupClustered)
+    }
+    if (refl.subgroup_ops & SubgroupOpQuad) != 0 {
+        if !feats.subgroup_quad {
+            refl.Free(a)
+            fail Missing(feature: Feature.SubgroupQuad)
+        }
+        if stage == Stage.Vertex && !self.state.Ref().subgroup_quad_all_stages {
+            refl.Free(a)
+            fail Unsupported
+        }
+    }
+    if refl.subgroup_ops != 0 {
+        stage_bit := match stage {
+            .Vertex { u32(1) }
+            .Fragment { u32(2) }
+            .Compute { u32(4) }
+        }
+        if (self.Limits().subgroup_stages_mask & stage_bit) == 0 {
+            refl.Free(a)
+            fail Unsupported
+        }
     }
     if self.Backend() == Backend.D3d12 {
         if code.dxil.Len() == 0 {
@@ -132,15 +202,38 @@ Device.DestroyShaderSlot(mut self, slot: u32) {
 }
 
 /// Checks code's SPIR-V by the module-level rules (bounded full walk, the
-/// binding convention, no counters or combined samplers, the immediates
-/// layout) with no device: what tools/gpushaders runs at build time.
-/// Errors: Invalid(MissingSpirv), Invalid(BadShader), Invalid(ShaderMismatch).
-/// O(words); allocates nothing.
+/// binding convention, no counters or combined samplers, no memory reached
+/// but through a binding, the immediates layout) with no device: what
+/// tools/gpushaders runs at build time.
+/// Uses fixed stack tables (up to 1,024 types, 512 integer constants, 2,048
+/// tracked decorations, and 128 globals); for larger shaders use
+/// CheckShaderWith.
+/// Errors: Invalid(MissingSpirv), Invalid(BadShader), Invalid(ShaderMismatch),
+/// Invalid(StageMismatch), Invalid(LimitExceeded), Invalid(UnsignedDxil).
+/// O(words + decs log decs); allocates nothing.
 export CheckShader(code: ShaderCode, stage: Stage, entry: str): Error!void {
     if code.spirv.Len() == 0 {
         fail Invalid(misuse: Misuse.MissingSpirv, at: -1)
     }
     try CheckSpirv(code.spirv, stage, entry)
+    if code.dxil.Len() > 0 {
+        try CheckDxil(code.dxil, stage)
+    }
+}
+
+/// Checks code's SPIR-V by the module-level rules using a temporary sub-arena
+/// of a for dynamically grown parser tables (up to 32,768 types, 32,768 integer
+/// constants, 131,072 tracked decorations, and 4,096 globals), and checks DXIL
+/// when present.
+/// Errors: Invalid(MissingSpirv), Invalid(BadShader), Invalid(ShaderMismatch),
+/// Invalid(StageMismatch), Invalid(LimitExceeded), Invalid(UnsignedDxil),
+/// OutOfMemory.
+/// O(words + decs log decs); frees all temporary scratch before returning.
+export CheckShaderWith(a: &Arena, code: ShaderCode, stage: Stage, entry: str): Error!void {
+    if code.spirv.Len() == 0 {
+        fail Invalid(misuse: Misuse.MissingSpirv, at: -1)
+    }
+    try CheckSpirvWith(a, code.spirv, stage, entry)
     if code.dxil.Len() > 0 {
         try CheckDxil(code.dxil, stage)
     }

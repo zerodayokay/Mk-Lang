@@ -446,3 +446,218 @@ test "StageAtomic handles one-shot and persistent refusal of every allocation be
         }
     }
 }
+
+AtomicWrite(a: &Arena, io: Io, buf: mut []u8, text: str): fs.StagedFile from a, buf {
+    var stage := fs.StageAtomic(a, io, "/cfg/name", buf).Must()
+    var w := stage.Writer()
+    w.Str(text).Must()
+    return stage
+}
+
+AtomicRefused(r: fs.CommitResult) {
+    match r {
+        .Failed(cause) { Assert(SfName(cause) == "Exists") }
+        _ { Assert(false) }
+    }
+}
+
+test "StageAtomic with CommitNew publishes at a free name only, at every crash point" (sys: &System) {
+    var s := try Sim.New(sys.arena, 211)
+    defer s.Free()
+    try fs.MakeDir(s.Io(), "/cfg")
+    try fs.SyncDir(s.Io(), "/")
+    var buf: [8]u8 = [0; 8]
+    AtomicPublished(AtomicWrite(sys.arena, s.Io(), mut buf, "first").CommitNew())
+    AtomicRefused(AtomicWrite(sys.arena, s.Io(), mut buf, "second").CommitNew())
+    AtomicClean(sys.arena, s.Io(), "first")
+    AtomicClean(sys.arena, s.Restart(), "first")
+    // The calls after the crash is armed: the final write, data sync, close,
+    // rename and directory sync.
+    for cut in 0..6 {
+        io := s.Io()
+        fs.Remove(io, "/cfg/name") else {}
+        try fs.SyncDir(io, "/cfg")
+        stage := AtomicWrite(sys.arena, io, mut buf, "new")
+        e := Enter(io)
+        Assert(e.ok)
+        world := WorldOf(&e)
+        world.crash = i64(cut)
+        Leave(&e)
+        result := stage.CommitNew()
+        if cut == 5 {
+            AtomicPublished(result)
+        } else {
+            AtomicCanceled(result, cut == 4)
+        }
+        after := s.Restart()
+        if cut >= 4 {
+            Assert(try fs.ReadText(sys.arena, after, "/cfg/name") == "new")
+        }
+    }
+}
+
+test "StageAtomic with CommitIf asks after the last fault that can stop it and not after one that did" (sys: &System) {
+    var s := try Sim.New(sys.arena, 223)
+    defer s.Free()
+    io := s.Io()
+    try fs.MakeDir(io, "/cfg")
+    try fs.WriteAtomic(sys.arena, io, "/cfg/name", b"old")
+    var buf: [8]u8 = [0; 8]
+    for failure in ["write", "sync"] {
+        s.FailNext(if failure == "write" { Op.Write } else { Op.Sync }, Fault.NoSpace)
+        var asked := false
+        r := AtomicWrite(sys.arena, io, mut buf, "new").CommitIf(fn(): fs.Error!bool {
+            asked = true
+            return true
+        })
+        match r.Must() {
+            .Failed(cause) { Assert(SfName(cause) == "NoSpace") }
+            _ { Assert(false) }
+        }
+        Assert(!asked)
+        AtomicClean(sys.arena, io, "old")
+    }
+    // The clean-up after a no runs in a cancelled scope too.
+    scope sc := io.Scope() {
+        stage := AtomicWrite(sys.arena, io, mut buf, "new")
+        r := stage.CommitIf(fn(): fs.Error!bool {
+            sc.Cancel()
+            return false
+        })
+        Assert(r.IsNone())
+    }
+    AtomicClean(sys.arena, io, "old")
+    // A cancellation during the check stops the rename.
+    scope sc := io.Scope() {
+        stage := AtomicWrite(sys.arena, io, mut buf, "new")
+        r := stage.CommitIf(fn(): fs.Error!bool {
+            sc.Cancel()
+            return true
+        })
+        AtomicCanceled(r.Must(), false)
+    }
+    AtomicClean(sys.arena, io, "old")
+}
+
+test "StageAtomic with CommitNew records and replays both answers" (sys: &System) {
+    var s := try Sim.New(sys.arena, 227)
+    defer s.Free()
+    try fs.MakeDir(s.Io(), "/cfg")
+    rec := try Recorder.New(s.Io())
+    defer rec.Free()
+    var buf: [8]u8 = [0; 8]
+    AtomicPublished(AtomicWrite(sys.arena, rec.Io(), mut buf, "first").CommitNew())
+    AtomicRefused(AtomicWrite(sys.arena, rec.Io(), mut buf, "second").CommitNew())
+    replay := try Replayer.New(try rec.Log(sys.arena))
+    defer replay.Free()
+    AtomicPublished(AtomicWrite(sys.arena, replay.Io(), mut buf, "first").CommitNew())
+    AtomicRefused(AtomicWrite(sys.arena, replay.Io(), mut buf, "second").CommitNew())
+    Assert(!replay.Diverged() && replay.Done())
+}
+
+const AtomicAside: str = "/cfg/name.earlier"
+
+// AtomicText is the file at p, or none when nothing is there.
+AtomicText(a: &Arena, io: Io, p: str): ?str from a {
+    text := fs.ReadText(a, io, p) else return none
+    return some(text)
+}
+
+AtomicOver(r: fs.OverResult): str {
+    return match r {
+        .Published { "published" }
+        .Unconfirmed(..) { "unconfirmed" }
+        .Refused { "refused" }
+        .Failed(..) { "failed" }
+        .Left(published, cause) {
+            if !published { "stranded" } else if cause.IsSome() { "stuck" } else { "crossed" }
+        }
+    }
+}
+
+test "StageAtomic with CommitOver has the earlier file under one of two names at every crash point" (sys: &System) {
+    var s := try Sim.New(sys.arena, 223)
+    defer s.Free()
+    a := sys.arena
+    try fs.MakeDir(s.Io(), "/cfg")
+    try fs.SyncDir(s.Io(), "/")
+    var buf: [8]u8 = [0; 8]
+    // The final write, data sync, close, rename beside, exchange, directory
+    // sync and removal.
+    for cut in 0..8 {
+        io := s.Io()
+        try fs.WriteAtomic(a, io, "/cfg/name", b"old")
+        fs.Remove(io, AtomicAside) else {}
+        stage := AtomicWrite(a, io, mut buf, "new")
+        e := Enter(io)
+        Assert(e.ok)
+        world := WorldOf(&e)
+        world.crash = i64(cut)
+        Leave(&e)
+        var calls := 0
+        end := AtomicOver(stage.CommitOver(AtomicAside, fn(at: str): fs.Error!bool {
+            calls += 1
+            // The earlier file is at the other name when it is looked at again.
+            return at == if calls == 1 { "/cfg/name" } else { AtomicAside }
+        }))
+        Assert(end == if cut == 7 { "published" } else if cut >= 5 { "stuck" } else { "failed" })
+        after := s.Restart()
+        name := AtomicText(a, after, "/cfg/name").Must()
+        aside := AtomicText(a, after, AtomicAside)
+        Assert(name == if cut >= 5 { "new" } else { "old" })
+        match cut {
+            4 { Assert(aside.Must() == "new") }
+            5 | 6 { Assert(aside.Must() == "old") }
+            _ { Assert(aside.IsNone()) }
+        }
+    }
+}
+
+AtomicNoExchange(io: Io, a: *core.IoCallArgs): core.IoResult {
+    unsafe "Io.call's argument is live until the entry returns" {
+        if (*a).op == core.IoOpExchange {
+            return Fail(core.SysErr.Unsupported)
+        }
+    }
+    return SimCall(io, a)
+}
+
+AtomicNoExchangeTable(): core.IoTable {
+    var t := SimTable
+    t.call = AtomicNoExchange
+    return t
+}
+
+const AtomicExchangeFault = AtomicNoExchangeTable()
+
+test "StageAtomic with CommitOver keeps a file that came after the check, and refuses without the step" (sys: &System) {
+    var s := try Sim.New(sys.arena, 227)
+    defer s.Free()
+    a := sys.arena
+    io := s.Io()
+    try fs.MakeDir(io, "/cfg")
+    try fs.WriteAtomic(a, io, "/cfg/name", b"old")
+    var buf: [8]u8 = [0; 8]
+    var calls := 0
+    end := AtomicWrite(a, io, mut buf, "new").CommitOver(AtomicAside, fn(at: str): fs.Error!bool {
+        calls += 1
+        is_old := AtomicText(a, io, at).Must() == "old"
+        if calls == 1 {
+            fs.WriteAtomic(a, io, at, b"stranger").Must()
+        }
+        return is_old
+    })
+    Assert(AtomicOver(end) == "crossed" && calls == 2)
+    Assert(AtomicText(a, io, "/cfg/name").Must() == "new")
+    Assert(AtomicText(a, io, AtomicAside).Must() == "stranger")
+    try fs.Remove(io, AtomicAside)
+    without := core.MakeIo(raw.Of(&AtomicExchangeFault), core.IoFlags(io))
+    match AtomicWrite(a, without, mut buf, "late").CommitOver(
+        AtomicAside,
+        fn(at: str): fs.Error!bool { return true },
+    ) {
+        .Failed(cause) { Assert(SfName(cause) == "Unsupported") }
+        _ { Assert(false) }
+    }
+    AtomicClean(a, io, "new")
+}

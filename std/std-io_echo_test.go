@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mk/internal/childproc"
 )
 
 // echoCase is one server and client run.
@@ -87,7 +89,7 @@ func echoWindows(t *testing.T, server, client string, c echoCase) {
 	}
 	var serr strings.Builder
 	srv.Stderr = &serr
-	if err := srv.Start(); err != nil {
+	if err := childproc.Start(srv); err != nil {
 		t.Fatal(err)
 	}
 	line, err := bufio.NewReader(out).ReadString('\n')

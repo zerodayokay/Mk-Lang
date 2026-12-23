@@ -90,7 +90,11 @@ type packGen struct {
 	// lazyDescs are the lazy descriptors dl.Present calls name, by symbol
 	// (present.go).
 	lazyDescs map[string]*llvm.Global
-	nadapter  map[string]int
+	// shaderGlobals deduplicates static CompiledShader rodata globals per pack.
+	shaderGlobals map[string]llvm.Value
+	// vlayoutGlobals deduplicates static []VertexAttribute arrays per pack.
+	vlayoutGlobals map[types.TypeID]vlayoutEntry
+	nadapter       map[string]int
 	// wrappers are the pack's intrinsic wrappers by argsKey (wrapper.go),
 	// nwrap the ordinal of the generic ones.
 	wrappers map[string]wrapperFn
@@ -384,10 +388,35 @@ type addr struct {
 	scope int32
 }
 
+func (g *packGen) bodyUsesGPUGlobal(b *mir.Body) bool {
+	if b == nil {
+		return false
+	}
+	for bi := range b.Blocks {
+		for si := range b.Blocks[bi].Stmts {
+			rv := &b.Blocks[bi].Stmts[si].Rvalue
+			if rv.Kind == mir.RvGlobalRef && rv.Item != types.NoItem {
+				if gd, ok := g.items.Get(rv.Item).Decl.(*types.GlobalDecl); ok && gd.GPU {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func (g *packGen) emitFunc(fi int) {
 	f := &g.u.Funcs[fi]
 	if g.nakedFn(f) {
 		g.emitNaked(fi)
+		return
+	}
+	if fd, ok := g.items.Get(f.Item).Decl.(*types.FuncDecl); ok && (fd.Sig.IsShader() || (fd.Sig.IsGPU() && g.bodyUsesGPUGlobal(f.Body))) {
+		// Shader entry points and `gpu` helpers that touch `gpu var` run on GPU only;
+		// emit a 1-instruction unreachable stub so any dead reference resolves cleanly.
+		fn := g.defs[fi]
+		entry := fn.NewBlock("entry")
+		entry.Unreachable()
 		return
 	}
 	fg := &fnGen{g: g, f: f, fi: fi, b: f.Body, fn: g.defs[fi], sig: g.funcSigOf(fi), pgo: g.pgoOf(fi)}

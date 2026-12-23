@@ -469,9 +469,9 @@ var builtinMap = map[check.Builtin]Builtin{
 func (in *checkInput) Call(id ast.NodeID) Call {
 	n := in.node(id)
 	switch n.(type) {
-	case *ast.BinaryExpr, *ast.UnaryExpr, *ast.AssignStmt:
-		// Check records a vector operator, and a vector compound
-		// assignment, as a call of its std.simd intrinsic (check/simd.go).
+	case *ast.BinaryExpr, *ast.UnaryExpr, *ast.AssignStmt, *ast.IndexExpr:
+		// Check records a vector/GPU operator, GPU buffer/workgroup index, and
+		// compound assignment as a call of its std.simd / std.gpu method.
 		if u := in.use(id); u.Kind == check.UseMethod && u.Item != types.NoItem {
 			return Call{Kind: CallFunc, Item: u.Item, Args: in.generic(u.Inst), Sig: in.cfg.callee(u.Item), Errors: types.EmptyErrors}
 		}

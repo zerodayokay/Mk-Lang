@@ -18,9 +18,21 @@ export struct Difference {
 }
 
 // PixelMaxDiff returns the largest per-channel absolute difference at (x, y).
-PixelMaxDiff(a: []u8, b: []u8, x: int, y: int, width: int, bpp: int): int {
+PixelMaxDiff(a: []u8, b: []u8, x: int, y: int, width: int, bpp: int, is_wide: bool): int {
     off := (y * width + x) * bpp
     var best := 0
+    if is_wide {
+        for c in 0..bpp / 2 {
+            i := off + c * 2
+            va := int(a[i]) | (int(a[i + 1]) << 8)
+            vb := int(b[i]) | (int(b[i + 1]) << 8)
+            d := if va >= vb { va - vb } else { vb - va }
+            if d > best {
+                best = d
+            }
+        }
+        return best
+    }
     for c in 0..bpp {
         va := int(a[off + c])
         vb := int(b[off + c])
@@ -32,8 +44,9 @@ PixelMaxDiff(a: []u8, b: []u8, x: int, y: int, width: int, bpp: int): int {
     return best
 }
 
-/// Compares a and b channel by channel. Errors: Invalid(SizeMismatch).
-/// O(pixels); allocates nothing.
+/// Compares a and b channel by channel, in steps of their depth: 257 steps of
+/// 16 bits are one of 8. Errors: Invalid(SizeMismatch). O(pixels); allocates
+/// nothing.
 export Compare(a: &Image, b: &Image, tolerance: int): Error!Difference {
     if a.width != b.width || a.height != b.height || !PixelsEq(a.pixels, b.pixels) {
         fail Invalid(why: Why.SizeMismatch)
@@ -56,21 +69,30 @@ export Compare(a: &Image, b: &Image, tolerance: int): Error!Difference {
     tol := if tolerance < 0 { 0 } else { tolerance }
     w := a.width
     h := a.height
+    is_wide := IsWide(a.pixels)
     var max_d := 0
     var over := 0
     var isolated := 0
     for y in 0..h {
         for x in 0..w {
-            d := PixelMaxDiff(a.data, b.data, x, y, w, bpp)
+            d := PixelMaxDiff(a.data, b.data, x, y, w, bpp, is_wide)
             if d > max_d {
                 max_d = d
             }
             if d > tol {
                 over += 1
-                has_within := (x > 0 && PixelMaxDiff(a.data, b.data, x - 1, y, w, bpp) <= tol) ||
-                    (x + 1 < w && PixelMaxDiff(a.data, b.data, x + 1, y, w, bpp) <= tol) ||
-                    (y > 0 && PixelMaxDiff(a.data, b.data, x, y - 1, w, bpp) <= tol) ||
-                    (y + 1 < h && PixelMaxDiff(a.data, b.data, x, y + 1, w, bpp) <= tol)
+                has_within := (x > 0 && PixelMaxDiff(
+                    a.data,
+                    b.data,
+                    x - 1,
+                    y,
+                    w,
+                    bpp,
+                    is_wide,
+                ) <= tol) ||
+                    (x + 1 < w && PixelMaxDiff(a.data, b.data, x + 1, y, w, bpp, is_wide) <= tol) ||
+                    (y > 0 && PixelMaxDiff(a.data, b.data, x, y - 1, w, bpp, is_wide) <= tol) ||
+                    (y + 1 < h && PixelMaxDiff(a.data, b.data, x, y + 1, w, bpp, is_wide) <= tol)
                 if !has_within {
                     isolated += 1
                 }

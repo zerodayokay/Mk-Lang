@@ -217,6 +217,9 @@ func (pe *packEmit) canEmitPack() string {
 		if fd.Naked || len(f.Body.Asms) > 0 {
 			return "inline asm"
 		}
+		if fd.Sig.IsShader() {
+			return "gpu shader"
+		}
 		if fd.Section != "" || len(fd.Sig.CPU) > 0 {
 			return "custom section or cpu function"
 		}
@@ -263,6 +266,13 @@ func (pe *packEmit) canEmitBody(b *mir.Body, tails map[types.ItemID]bool) string
 				if rv.Kind == mir.RvFnRef {
 					if reason := pe.fnRefReason(b, rv); reason != "" {
 						return reason
+					}
+				}
+				if rv.Kind == mir.RvGlobalRef && rv.Item != types.NoItem {
+					if git := pe.items.Get(rv.Item); git != nil {
+						if gd, ok := git.Decl.(*types.GlobalDecl); ok && gd.GPU {
+							return "gpu var"
+						}
 					}
 				}
 				if rv.Kind == mir.RvCast && rv.Cast != mir.CastLossless && rv.Cast != mir.CastTrunc &&

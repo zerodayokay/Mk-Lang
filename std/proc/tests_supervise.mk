@@ -7,6 +7,7 @@
 
 import std.core
 import std.net
+import std.task
 
 // PtListener is a raw runtime listening socket, the L of SuperviseOn.
 struct PtListener {
@@ -933,28 +934,24 @@ test "Supervise: 64 workers serve; a cancel at 1.5 s, 0, 300 ms and 1.5 s ends a
         }
         Exit(7)
     }
-    // Round 0 serves for 1.5 s and warms the runtime up (64 spawns at once
-    // start pool threads, each a handle, and their number moves with
-    // load); the three later rounds, up to 192 worker starts, must leave the
-    // count within 32 of where it was after round 0. 16 was exceeded once
-    // (19, TestProc_RunBlocks dev at 8 carriers beside three more runs of these
-    // blocks); a handle per worker would move it by 64 or more. PtHandles
-    // leaves out the handles the runtime makes on demand and keeps
-    // (task.KeptHandles): they caused this block's intermittent failures
-    // (handles moved by 33 to 50). In 20 release runs of this block alone
-    // on Windows (measured 2026-11-17 with a std that printed each count),
-    // the window made 0 to 20 timer slots (two
-    // handles each) and started 0 to 12 carriers; the raw count moved by 6 to
-    // 56, past 32 in 4 runs, and by 2 to 16 without them. That rest is the
-    // OS's thread pool behind the registered child waits (its threads and
-    // their events), which no counter here reads. The pool's own threads
-    // stay counted: none starts in the window (64 after round 0 in every run).
+    // Round 0 serves for 1.5 s and warms the runtime up; the three later
+    // rounds, up to 192 worker starts, must leave the count within 32 of where
+    // it was after round 0. A handle per worker would move it by 64 or more.
+    // PtHandles leaves out the handles the runtime makes on demand and keeps
+    // (task.KeptHandles). The pool's threads, a handle each, are left out here:
+    // 64 spawns at once start up to 64 of them, but on a busy machine fewer in
+    // round 0 and the rest later (25 to 64 after round 0 in 16 runs, four at a
+    // time). The rest was 6 to 17 in these runs: Winsock gives each thread a
+    // handle to itself and an event at its first socket call, for as long as the
+    // thread lives, and a few more threads make their first one in every round.
     var before := 0
+    var pool := 0
     var last := l
     var lport := port
     for k, d in [1_500_000_000, 0, 300_000_000, 1_500_000_000] {
         if k == 1 {
             before = PtHandles()
+            pool = task.PoolThreads()
         }
         if k > 0 {
             last = PtListen(sys.io, mut lport)
@@ -980,7 +977,7 @@ test "Supervise: 64 workers serve; a cancel at 1.5 s, 0, 300 ms and 1.5 s ends a
             Panic("Supervise: no worker replied before the startup deadline")
         }
     }
-    PtNoLeak(sys, before, 32)
+    PtNoLeak(sys, before + task.PoolThreads() - pool, 32)
 }
 
 test "IsWorker is false in a process that Supervise did not start" (sys: &System) {

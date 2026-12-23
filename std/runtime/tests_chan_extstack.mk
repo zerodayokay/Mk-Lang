@@ -100,6 +100,10 @@ ExtChanTask(io: Io, c: &OffChan, rounds: int, close: bool, onext: bool) {
     s := ExtChanStackNew()
     var ext := EnterExternalStack(s.lo, s.hi)
     for i in 0..rounds {
+        // A close before the first task has started would leave nothing sent.
+        for close && i == rounds - 1 && c.got.Load(atomic.SeqCst) == 0 {
+            io.Yield() else {}
+        }
         _ = ExtChanCall(&s, c, close && i == rounds - 1, onext)
         io.Yield() else {}
     }

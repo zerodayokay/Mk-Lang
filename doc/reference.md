@@ -468,7 +468,7 @@ A keyword cannot be a name. A contextual word is a keyword only where the gramma
 | The receiver of a method, and its type | `self`, `Self` | [section 4](#4-declarations) |
 | In an `ensures` clause: the function's return value | `result` | [section 15](#15-contracts-and-tests) |
 
-The same holds for the systems words `naked`, `cpu`, `section` and `align`, for the operand words inside `asm(...)` ([section 14](#14-unsafe-and-c)), and for `zero` immediately after `..` in struct, variant or error construction (`..zero`, [zero-valid types](#zero-valid-types)): each is a keyword only in its own position and a plain name elsewhere.
+The same holds for the systems words `naked`, `cpu`, `section`, `align`, `gpu` and `shader`, for the operand words inside `asm(...)` ([section 14](#14-unsafe-and-c)), and for `zero` immediately after `..` in struct, variant or error construction (`..zero`, [zero-valid types](#zero-valid-types)): each is a keyword only in its own position and a plain name elsewhere.
 
 ```mk
 // verdict: ok
@@ -3154,6 +3154,45 @@ packed align(8) struct Both { // <- E0706
 }
 ```
 
+### GPU shaders and helpers
+
+A function marked `gpu` compiles for both the host CPU and the GPU, so shared mathematical helpers run identically in tests and on the GPU. A function marked `shader compute(X, Y, Z)`, `shader vertex` or `shader fragment` declares a GPU entry point. Shaders are never called directly on the CPU; host code turns a shader (including const-generic specializations) into a compiled shader artifact with `gpu.ShaderOf(Fn)`.
+
+- **Supported GPU subset.** Values use 32-bit scalars (`f32`, `u32`, `i32`, `bool`), IEEE-754 half-floats (`gpu.F16`), vectors (`gpu.Vec*`), row-major matrices (`gpu.Mat3f`, `gpu.Mat4f`), fixed arrays and plain structs with matching CPU/GPU scalar layout. Control flow supports `if`, `for`, `match`, `break`, `continue` and `return`.
+- **Forbidden in `gpu` and `shader` bodies (E1301, E1304, E1305).** Calling non-`gpu` functions, error unions (`E!T`, `try`, `fail`), `Panic`, `Assert`, heap allocation, `unsafe`, `asm`, `extern`, `fn` values, 64-bit scalars (`f64`, `i64`, `u64`, `int`, `uint`), references in locals, structs or returns, `defer`, `onerr`, `scope`, `.go`, `become`, direct or mutual recursion (`E1304`), and workgroup or storage barriers reached under non-uniform control flow (`E1305`).
+- **Bindings, specialization and private globals (E1302, E1303).** Resource parameters (`gpu.Uniform`, `gpu.DynamicUniform`, `gpu.Storage`, `gpu.StorageMut`, `gpu.Texture2D`, `gpu.Texture3D`, `gpu.StorageTex2D*`, `gpu.StorageTex3D*`, `gpu.Sampler`, `gpu.AccelStruct`, `gpu.Workgroup`, `gpu.Immediate`) specify `(group, binding)` slots (`group` in `0..3`, `binding` in `0..15`, unique per group) and layout-clean payload types. Compute workgroup dimensions `X`, `Y`, `Z` must each be in `1..1024` with `X * Y * Z <= 1024`. Wrap struct fields or shader bindings in `gpu.When[const Enabled: bool, T]` for zero-overhead compile-time specialization (omitting disabled fields from CPU/GPU layout and disabled bindings from reflection and capabilities), and declare invocation-private mutable GPU state with `gpu var Name: T = Init` (accessible only from `shader` and `gpu` functions; CPU access is `E1301`).
+- **Backends and scope.** Native Mk shaders target Vulkan (SPIR-V 1.6) and Direct3D 12 (HLSL SM 6.0/6.2/6.5 DXIL) with full parity across inline hardware `RayQuery` (DXR Tier 1.1 & Vulkan), `gpu.NumWorkgroups` (direct and indirect dispatch), bit-exact single-rounding IEEE-754 `gpu.PreciseFma`, and dynamic SPIR-V validation for large kernels. Dedicated ray-tracing pipeline stages remain future work. See [std.gpu](std/gpu.md#native-mk-shaders) for complete host and shader examples.
+
+```mk
+// verdict: reject E1301
+// a shader cannot call a host-only function
+HostOnly(): f32 {
+    return 1.0
+}
+
+shader compute(64, 1, 1) BadKernel() {
+    _ = HostOnly() // <- E1301
+}
+```
+
+```mk
+// verdict: reject E1303
+// compute workgroup dimensions must be in 1..1024
+shader compute(2048, 1, 1) BadWorkgroup() { // <- E1303
+}
+```
+
+```mk
+// verdict: reject E1304
+// recursion is rejected in gpu and shader call graphs
+gpu BadRec(n: u32): u32 { // <- E1304
+    if n == 0 {
+        return 1
+    }
+    return n * BadRec(n - 1)
+}
+```
+
 ### Compiler errors for declarations
 
 | Code | Name | Reported for |
@@ -3181,6 +3220,12 @@ packed align(8) struct Both { // <- E0706
 | E0907 | layout-cycle | A struct that holds itself by value ([structs](#structs)) |
 | E0909 | const-cycle | Constants that depend on each other ([constants](#constants)) |
 | E1101 | needs-unsafe | `&` or `mut` of a field of a packed struct below its type's alignment, or a `&self` or `mut self` method called on one ([layout](#layout)) |
+| E1301 | gpu-unsupported | A host-only call, unsupported type or forbidden construct inside a `gpu` or `shader` function ([GPU shaders and helpers](#gpu-shaders-and-helpers)) |
+| E1302 | gpu-layout | A type crossing a GPU buffer, immediate, vertex or storage-texture boundary whose layout breaks CPU/GPU rules ([GPU shaders and helpers](#gpu-shaders-and-helpers)) |
+| E1303 | gpu-binding | An invalid `shader` signature, duplicate or out-of-range binding slot, or out-of-range compute workgroup size ([GPU shaders and helpers](#gpu-shaders-and-helpers)) |
+| E1304 | gpu-recursion | Direct or mutual recursion in a `gpu` or `shader` call graph ([GPU shaders and helpers](#gpu-shaders-and-helpers)) |
+| E1305 | gpu-barrier-divergence | A `WorkgroupBarrier` or `StorageBarrier` reached under non-uniform control flow ([GPU shaders and helpers](#gpu-shaders-and-helpers)) |
+| E1306 | gpu-compile | A GPU backend compilation limit or missing `dxc` under `--require-dxil` ([error codes](errors.md)) |
 
 E0410 and E0412, about exported declarations, are in [section 13](#13-modules-and-build), and E1002, about globals, in [the memory model](memory.md#r16-globals).
 
@@ -12557,7 +12602,7 @@ This table lists the importable modules and the names each one exports. The [lib
 
 | Import | Names |
 |---|---|
-| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic StageAtomic StagedFile CommitResult SyncDir Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
+| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic StageAtomic StagedFile CommitResult OverResult SyncDir Create Open Rename RenameNew Remove MakeDir MakePrivateDir Reach ReachOf Owner OwnerOf Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
 | `std.net` | `Listen Dial Listener Stream Bind Datagram SharedDatagram Addr ParseAddr Resolve Error ListenWith ListenOptions DefaultListenOptions ListenUnix DialUnix Shutdown Conn NewConn Transport BufferedTransport ReserveConn ConnSlot FillBufferedConn Secure SecureFailure Pass Passed Mux MuxStream MuxReady MuxLimits MuxListener MuxDialer MuxServer MuxEngine MuxListening ListenWinPipe ListenWinPipeWith DialWinPipe WinPipeListener WinPipe WinCurrentPid DuplicateHandle` |
 | `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix CivilDate MinCivilDay MaxCivilDay Date FromDate Zone Period PeriodNoStart PeriodNoEnd Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
 | `std.time.tzdata` | `Database`, the embedded zones, linked only into a binary that names it |
@@ -12574,7 +12619,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.free` | `PanicInfo`, `Heap`, on the freestanding target only |
 | `std.libc` | No Mk names: C-callable functions that a package's C sources link against, written in Mk and exported with `export extern`: the memory and string functions, `malloc`, `calloc`, `realloc` and `free` over the `Heap`, and what sqlite needs as `SQLITE_OS_OTHER`; on `x86_64-windows` also `__C_specific_handler`, the language handler a C source's `__try`, `__except` and `__finally` need, forwarded to ntdll's |
 | `std.ascii` | `IsAlpha IsDigit Lower HexValue EqualFold` |
-| `std.binary` | `Order Little Big Bounds Cursor Writer` |
+| `std.binary` | `Order Little Big Bounds Cursor Writer Builder` |
 | `std.hash` | `Xx Xx64 Crc32 Crc32c Sip13 Sha256 Sha512 Blake3 Crc32State Crc32cState Xx64State Sip13State Sha256State Sha512State Blake3State Sha1 Sha1State Sha384 Sha384State` |
 | `std.json` | `ParseDom DomValue DomMember Json Decode Codec DomCodec Decoder DecodeOptions Kind ObjectCursor ArrayCursor MaxDepth WriteStr ParseDomWtf8 DomValueWtf8 DomMemberWtf8 WriteWtf8 Error` |
 | `std.http` | `Serve Fetch ReadRequest Dispatch Request Response Reply Header Route Error Client ClientRequest ClientLimits DefaultClientLimits Exchange ServeWith ServeOn ServeChan ServerOptions DefaultServerOptions HttpVersion Link Taken` |
@@ -12588,12 +12633,12 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.dyn` | `Ref SharedRef` |
 | `std.dyn.erased` | `Key` |
 | `std.sim` | `Sim Op Fault NetFaults Recorder Replayer RecordOptions ReplayOptions OpEvent` |
-| `std.db.sqlite` | `Open Db Stmt ValueKind SyncMode WalOptions DefaultWalOptions WalPool WalConn Error` |
+| `std.db.sqlite` | `Open OpenReadOnly OpenVfs Access Db Stmt Tx TxKind TxState Settings JournalMode SyncLevel BackupOptions DefaultBackupOptions ValueKind SyncMode WalOptions DefaultWalOptions WalPool WalConn Error` |
 | `std.big` | `Int FromI64 FromBytes FromWords Parse Error` |
 | `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder StrictDecoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
 | `std.encoding.cjk` | `Lookup Gb18030 Gbk Big5 EucJp Iso2022Jp ShiftJis EucKr`, the multi-byte encodings, linked only into a binary that names them |
 | `std.url` | `Parse Url Host Part ParseQuery FormatQuery DomainToAscii DomainToUnicode Error` |
-| `std.uuid` | `Uuid TextLen FromBytes Parse ParseCompact BadLength BadSeparator BadDigit TooSmall` |
+| `std.uuid` | `Uuid TextLen Random FromBytes Parse ParseCompact BadLength BadSeparator BadDigit TooSmall` |
 | `std.websocket` | `Accept AcceptWith Dial Conn Options DefaultOptions Kind Message Error` |
 | `std.term` | `Open IsTerminal UseColor Term Std Event Key Mods Style Color Sanitize MoveTo Clear AltScreen ShowCursor BracketedPaste MouseCapture KittyKeys Error` |
 | `std.x509` | `Parse ParsePem Certificate Pool SystemRoots SystemPool Verify VerifyClient Error`, Experimental |
@@ -12607,7 +12652,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.testing` | `Fuzz FuzzSys Bench BenchSys ExpectPanic LiveHeap CheckAllocations AllocationLeak AllocationLimit` |
 | `std.image` | `Compare DecodeLimits DecodePng DefaultDecodeLimits Difference EncodePng Error Image Invalid Pixels TooLarge Unsupported Why`, Provisional |
 | `std.window` | `Button Cursor CursorMode DefaultWindowOptions Error Event EventKind Fullscreen InputState Key Mods MonitorInfo Native Open Os Surface TouchPhase Unsupported Window WindowOptions`, Experimental |
-| `std.gpu` | `Acquired AdapterId AdapterInfo AdapterKind Adapters Address Aspect Backend BindEntry BindGroup BindGroupLayout BindingKind Blend BlendComponent BlendFactor BlendOp BlendOver Bound Buffer BufferUsage Call CheckShader ColorAttachment ColorOf ColorTarget ColorWrites Compare ComputePass ComputePipeline Cull DataLayout DebugMode DefaultDeviceOptions DefaultRenderPipeline DefaultSamplerDesc DefaultSwapchainOptions DefaultTextureDesc DefaultViewDesc DepthAttachment DepthBias DepthOf DepthStencil Device DeviceLimits DeviceLost DeviceOptions Driver Encoder Error Extent Feature Features Filter FormatCaps FrontFace IndexFormat Invalid LayoutEntry Leaks Load LoadDepth LoadStencil LossReason Mapped MappedMut Message Missing Misuse NoAdapter NoBufferUsage NoFeatures NoTextureUsage Open OutOfDeviceMemory PassDesc PipelineLayout Power Presented PresentMode RenderPass RenderPipeline RenderPipelineDesc Sampler SamplerDesc SampleType Severity Shader ShaderCode Stage Stencil StencilFace StencilOp StepMode Store SurfaceLost SurfaceTexture Swapchain SwapchainInfo SwapchainOptions Texture TextureDesc TextureFormat TextureRegion TextureUsage TextureView Topology Unsupported VertexAttribute VertexFormat VertexLayout ViewDesc ViewDimension Visibility WriteAll`, Experimental |
+| `std.gpu` | `AccelSizes Acquired AdapterId AdapterInfo AdapterKind Adapters Address Aspect Backend BindEntry BindGroup BindGroupLayout BindingKind Blend BlendComponent BlendFactor BlendOp BlendOver BottomLevel BottomLevelDesc Bound Buffer BufferUsage BuildPreference Call CheckShader ColorAttachment ColorOf ColorTarget ColorWrites Compare ComputePass ComputePipeline Cull DataLayout DebugMode DefaultBottomLevelDesc DefaultDeviceOptions DefaultRenderPipeline DefaultSamplerDesc DefaultSwapchainOptions DefaultTextureDesc DefaultTopLevelDesc DefaultViewDesc DepthAttachment DepthBias DepthOf DepthStencil Device DeviceLimits DeviceMemory DeviceLost DeviceOptions Driver Encoder Error Extent Feature Features Filter FormatCaps FrontFace IndexFormat Instance Invalid LayoutEntry Leaks Load LoadDepth LoadStencil LossPoint LossReason Mapped MappedMut MemoryUse Message Missing Misuse NoAdapter NoBufferUsage NoFeatures NoTextureUsage Open OutOfDeviceMemory PassDesc PipelineLayout Power Presented PresentMode RenderPass RenderPipeline RenderPipelineDesc Sampler SamplerDesc SampleType Severity Shader ShaderCode SharedContent SharedKey SharedReader SharedTurns SharedWriter Stage Stencil StencilFace StencilOp StepMode Store SurfaceLost SurfaceTexture Swapchain SwapchainInfo SwapchainOptions Texture TextureDesc TextureFormat TextureRegion TextureUsage TextureView TopLevel TopLevelDesc Topology TriangleCounts TriangleGeometry Unsupported VertexAttribute VertexFormat VertexLayout ViewDesc ViewDimension Visibility WriteAll`, Experimental |
 | `std.build` | `File Profile ProfileKind`, read at compile time only |
 
 `std.db.sqlite` needs a C import of SQLite ([std.db.sqlite](std/sqlite.md)).
@@ -12639,7 +12684,7 @@ The listing leaves out these constants, since their values are std's:
 |---|---|
 | `std.fs` | `DefaultOptions`, `ReadOnly` (the same), `ReadWrite`, `CreateNew`, `Append`, all `fs.Options` |
 | `std.net`, `std.proc` | `net.DefaultListenOptions`, `proc.DefaultCommand` |
-| `std.http`, `std.websocket`, `std.tls`, `std.csv`, `std.db.sqlite` | `http.DefaultClientLimits`, `http.DefaultServerOptions`, `websocket.DefaultOptions`, `tls.DefaultConfig`, `csv.DefaultOptions`, `sqlite.DefaultWalOptions` |
+| `std.http`, `std.websocket`, `std.tls`, `std.csv`, `std.db.sqlite` | `http.DefaultClientLimits`, `http.DefaultServerOptions`, `websocket.DefaultOptions`, `tls.DefaultConfig`, `csv.DefaultOptions`, `sqlite.DefaultWalOptions`, `sqlite.DefaultBackupOptions` |
 | `std.math` | `Pi`, `E`, `Ln2`, `Sqrt2`, `Inf`, `Nan`, all `f64` |
 | `std.binary` | `Little` and `Big` of `binary.Order` |
 | `std.encoding` | `Base64`, `Base64Url`, `Base64Raw`, `Base64UrlRaw`, `Base64Forgiving` of `encoding.Alphabet` |
@@ -13073,6 +13118,7 @@ error Os(code: i64)
 error Unsupported
 type Error = NotFound | Exists | Denied | IsDirectory | NotDirectory | NoSpace | InvalidPath | Utf8Error | Os | Canceled | Unsupported
 fs.Rename(io: Io, src: str, dst: str): fs.Error!void
+fs.RenameNew(io: Io, src: str, dst: str): fs.Error!void
 fs.Remove(io: Io, p: str): fs.Error!void
 fs.ReadText(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 fs.ReadBytes(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory![]u8 from a
@@ -13080,12 +13126,23 @@ fs.WriteAll(io: Io, p: str, data: []u8): fs.Error!void
 fs.WriteAtomic(a: &Arena, io: Io, path: str, data: []u8): fs.Error|OutOfMemory!void
 fs.StageAtomic(a: &Arena, io: Io, path: str, buf: mut []u8): fs.Error|OutOfMemory!StagedFile from a, path, buf
 StagedFile.Writer(mut self): Writer from self
+StagedFile.TempPath(&self): str from self
 StagedFile.Commit(self): CommitResult
+StagedFile.CommitNew(self): CommitResult
+StagedFile.CommitIf(self, const check: fn(): fs.Error!bool): ?CommitResult
+StagedFile.CommitOver(self, aside: str, const check: fn(str): fs.Error!bool): OverResult
 StagedFile.Abandon(self)
 enum CommitResult {
     Published
     Failed(cause: fs.Error)
     Unconfirmed(cause: fs.Error)
+}
+enum OverResult {
+    Published
+    Unconfirmed(cause: fs.Error)
+    Refused
+    Failed(cause: fs.Error)
+    Left(published: bool, cause: ?fs.Error)
 }
 fs.SyncDir(io: Io, p: str): fs.Error!void
 fs.Open(io: Io, p: str): fs.Error!File
@@ -13104,6 +13161,20 @@ File.Abandon(self)
 // File.Adopt takes an rt.Passed, which no program can build: net.Passed.Adopt calls it
 File.Adopt(p: rt.Passed): File
 fs.MakeDir(io: Io, p: str): fs.Error!void
+fs.MakePrivateDir(io: Io, p: str): fs.Error!void
+fs.ReachOf(io: Io, p: str): fs.Error!Reach
+enum Reach {
+    Private
+    Movable
+    Others
+    Unknown
+}
+fs.OwnerOf(io: Io, p: str): fs.Error!Owner
+enum Owner {
+    Own
+    Another
+    Unknown
+}
 fs.Stat(io: Io, p: str): fs.Error!Info
 Dir.Open(io: Io, p: str): fs.Error!Dir
 Dir.Next(mut self, a: &Arena, io: Io): fs.Error|OutOfMemory!?Entry from a
@@ -13546,6 +13617,7 @@ Chan[T].New(a: &Alloc, capacity: int): OutOfMemory!Chan[T]
 Chan[T].Send(&self, io: Io, x: T into self): Canceled|Closed!void
 Chan[T].TrySend(&self, x: T into self): Closed!?T
 Chan[T].Recv(&self, io: Io): Canceled|Closed!T
+Chan[T].TryRecv(&self): Closed!?T
 Chan[T].Close(&self)
 Chan[T].Free(self, a: &Alloc)
 Chan[T].FreeEmpty(self, a: &Alloc)
@@ -13774,7 +13846,7 @@ math.WrapI32(x: f64): i32
 math.WrapU32(x: f64): u32
 math.CastSat[T: Integer](x: f64): T
 math.CastSatF32[T: Integer](x: f32): T
-math.MulWide(a: u64, b: u64): (hi: u64, lo: u64)
+nosuspend noalloc math.MulWide(a: u64, b: u64): (hi: u64, lo: u64)
 math.DivWide(hi: u64, lo: u64, d: u64): (q: u64, r: u64)
 math.AddCarry(x: u64, y: u64, c: u64): (sum: u64, carry: u64)
 math.SubBorrow(x: u64, y: u64, b: u64): (diff: u64, borrow: u64)
@@ -13945,68 +14017,68 @@ Decimal.FormatInto(self, buf: mut [21]u8): str from buf
 Decimal.Format(&self, w: mut Writer): WriteError!void
 
 // std.simd. Vec, Mask, Lane, CpuFeatures and Choice below are simd.Vec, simd.Mask, simd.Lane, simd.CpuFeatures and simd.Choice
-Vec[T, N].Splat(x: T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Zero(): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Iota(): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].FromArray(a: [N]T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].ToArray(self): [N]T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].FromSlice(xs: []T, i: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].FromSliceOr(xs: []T, i: int, fill: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].CopyTo(self, xs: mut []T, i: int) requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].CopyToMasked(self, xs: mut []T, i: int, m: Mask[T, N]) requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Gather[I: Lane](xs: []T, idx: Vec[I, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Lane(self, const i: int): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
-Vec[T, N].With(self, const i: int, x: T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
-Vec[T, N].Shuffle(self, b: Vec[T, N], const idx: [N]int): Vec[T, N] from self, b requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Reverse(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Broadcast(self, const i: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
-Vec[T, N].Rotate(self, const k: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires k >= 0 && k < N
-Vec[T, N].Slide(self, prev: Vec[T, N], const k: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires k >= 0 && k <= N
-Vec[T, N].InterleaveLo(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].InterleaveHi(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].DeinterleaveEven(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].DeinterleaveOdd(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].ReduceSum(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].ReduceSumWrap(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].ReduceSumWide(self): i64 requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].ReduceMin(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].ReduceMax(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].ReduceAnd(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].ReduceOr(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].ReduceXor(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Min(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Max(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Abs(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].AbsWrap(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].AddSat(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].SubSat(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].MulHigh(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].DivTrunc(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].ShlEach(self, k: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].ShrEach(self, k: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Fma(self, b: Vec[T, N], c: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Sqrt(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Floor(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Ceil(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].RoundEven(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].RoundToZero(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].WidenLo[U: Lane, const M: int](self): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
-Vec[T, N].WidenHi[U: Lane, const M: int](self): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
-Vec[T, N].MulWidenLo[U: Lane, const M: int](self, b: Vec[T, N]): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
-Vec[T, N].MulWidenHi[U: Lane, const M: int](self, b: Vec[T, N]): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
-Vec[T, N].NarrowSat[U: Lane, const M: int](self, b: Vec[T, N]): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M == 2 * N && M <= 64 && 2 * SizeOf[U]() == SizeOf[T]()
-Vec[T, N].Cast[U: Lane](self): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Trunc[U: Lane](self): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].CastSat[U: Lane](self): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Vec[T, N].Reinterpret[U: Lane, const M: int](self): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * SizeOf[U]() == N * SizeOf[T]() && M >= 2 && M <= 64
-Mask[T, N].FromBits(b: u64): Mask[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Mask[T, N].Bits(self): u64 requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Mask[T, N].Any(self): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Mask[T, N].All(self): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Mask[T, N].CountSet(self): int requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Mask[T, N].FirstSet(self): ?int requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Mask[T, N].Select(self, a: Vec[T, N], b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
-Mask[T, N].Cast[U: Lane](self): Mask[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Splat(x: T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Zero(): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Iota(): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].FromArray(a: [N]T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].ToArray(self): [N]T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].FromSlice(xs: []T, i: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].FromSliceOr(xs: []T, i: int, fill: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].CopyTo(self, xs: mut []T, i: int) requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].CopyToMasked(self, xs: mut []T, i: int, m: Mask[T, N]) requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Gather[I: Lane](xs: []T, idx: Vec[I, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Lane(self, const i: int): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
+nosuspend noalloc Vec[T, N].With(self, const i: int, x: T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
+nosuspend noalloc Vec[T, N].Shuffle(self, b: Vec[T, N], const idx: [N]int): Vec[T, N] from self, b requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Reverse(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Broadcast(self, const i: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
+nosuspend noalloc Vec[T, N].Rotate(self, const k: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires k >= 0 && k < N
+nosuspend noalloc Vec[T, N].Slide(self, prev: Vec[T, N], const k: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires k >= 0 && k <= N
+nosuspend noalloc Vec[T, N].InterleaveLo(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].InterleaveHi(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].DeinterleaveEven(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].DeinterleaveOdd(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].ReduceSum(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].ReduceSumWrap(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].ReduceSumWide(self): i64 requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].ReduceMin(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].ReduceMax(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].ReduceAnd(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].ReduceOr(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].ReduceXor(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Min(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Max(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Abs(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].AbsWrap(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].AddSat(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].SubSat(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].MulHigh(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].DivTrunc(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].ShlEach(self, k: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].ShrEach(self, k: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Fma(self, b: Vec[T, N], c: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Sqrt(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Floor(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Ceil(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].RoundEven(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].RoundToZero(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].WidenLo[U: Lane, const M: int](self): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
+nosuspend noalloc Vec[T, N].WidenHi[U: Lane, const M: int](self): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
+nosuspend noalloc Vec[T, N].MulWidenLo[U: Lane, const M: int](self, b: Vec[T, N]): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
+nosuspend noalloc Vec[T, N].MulWidenHi[U: Lane, const M: int](self, b: Vec[T, N]): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
+nosuspend noalloc Vec[T, N].NarrowSat[U: Lane, const M: int](self, b: Vec[T, N]): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M == 2 * N && M <= 64 && 2 * SizeOf[U]() == SizeOf[T]()
+nosuspend noalloc Vec[T, N].Cast[U: Lane](self): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Trunc[U: Lane](self): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].CastSat[U: Lane](self): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Vec[T, N].Reinterpret[U: Lane, const M: int](self): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * SizeOf[U]() == N * SizeOf[T]() && M >= 2 && M <= 64
+nosuspend noalloc Mask[T, N].FromBits(b: u64): Mask[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Mask[T, N].Bits(self): u64 requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Mask[T, N].Any(self): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Mask[T, N].All(self): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Mask[T, N].CountSet(self): int requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Mask[T, N].FirstSet(self): ?int requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Mask[T, N].Select(self, a: Vec[T, N], b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+nosuspend noalloc Mask[T, N].Cast[U: Lane](self): Mask[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 simd.Lookup16[const N: int](idx: Vec[u8, N], table: Vec[u8, 16]): Vec[u8, N] requires N == 16 || N == 32 || N == 64
 simd.Lanes[T: Lane](): int
 simd.Cpu(): CpuFeatures
@@ -14508,6 +14580,27 @@ Writer.PutU64(mut self, x: u64): Bounds!void
 Writer.PutI16(mut self, x: i16): Bounds!void
 Writer.PutI32(mut self, x: i32): Bounds!void
 Writer.PutI64(mut self, x: i64): Bounds!void
+view struct Builder {
+}
+Builder.New(a: &Arena, order: Order, limit: int): Builder
+Builder.Position(&self): int
+Builder.Remaining(&self): int
+Builder.AsBytes(&self): []u8 from self
+Builder.Done(self): []u8
+Builder.Bytes(mut self, src: []u8): Bounds|OutOfMemory!void
+Builder.PutU8(mut self, x: u8): Bounds|OutOfMemory!void
+Builder.PutU16(mut self, x: u16): Bounds|OutOfMemory!void
+Builder.PutU32(mut self, x: u32): Bounds|OutOfMemory!void
+Builder.PutU64(mut self, x: u64): Bounds|OutOfMemory!void
+Builder.PutI8(mut self, x: i8): Bounds|OutOfMemory!void
+Builder.PutI16(mut self, x: i16): Bounds|OutOfMemory!void
+Builder.PutI32(mut self, x: i32): Bounds|OutOfMemory!void
+Builder.PutI64(mut self, x: i64): Bounds|OutOfMemory!void
+Builder.PutF32(mut self, x: f32): Bounds|OutOfMemory!void
+Builder.PutF64(mut self, x: f64): Bounds|OutOfMemory!void
+Builder.SizedU16(mut self, src: []u8): Bounds|OutOfMemory!void
+Builder.SizedU32(mut self, src: []u8): Bounds|OutOfMemory!void
+Builder.SizedU64(mut self, src: []u8): Bounds|OutOfMemory!void
 
 // std.hash
 hash.Xx(data: []u8): u64
@@ -15147,13 +15240,16 @@ struct OpEvent {
     export payload_len: int
 }
 
-// std.db.sqlite. Db, Stmt, ValueKind, SyncMode, WalOptions, WalPool, WalConn and Error below are sqlite.*
+// std.db.sqlite. Db, Stmt, Tx, ValueKind, SyncMode, WalOptions, WalPool, WalConn, Error and the types beside them below are sqlite.*
 error Sqlite(code: i32)
 error Busy
 error Misuse
 error Interrupted
+error WrongType(col: int, want: ValueKind, got: ValueKind)
 type Error = Sqlite | Busy | Misuse | OutOfMemory | Canceled | Interrupted
 sqlite.Open(a: &Arena, io: Io, path: str): sqlite.Error!Db
+sqlite.OpenReadOnly(a: &Arena, io: Io, path: str): sqlite.Error!Db
+sqlite.OpenVfs(a: &Arena, io: Io, path: str, access: Access, vfs: str): sqlite.Error!Db
 Db.Prepare(&self, a: &Arena, io: Io, sql: str): sqlite.Error!Stmt from self, a
 Db.Exec(&self, io: Io, sql: str): sqlite.Error!void
 Db.Begin(&self, io: Io): sqlite.Error!void
@@ -15162,12 +15258,21 @@ Db.Commit(&self, io: Io): sqlite.Error!void
 Db.Rollback(&self, io: Io): sqlite.Error!void
 Db.SetBusyTimeout(&self, io: Io, millis: i32): sqlite.Error!void
 Db.EnableWal(&self, io: Io, sync: SyncMode): sqlite.Error!void
+Db.BeginTx(&self, io: Io, kind: TxKind): sqlite.Error!Tx from self
+Db.Settings(&self, io: Io): sqlite.Error!Settings
+Db.BackupTo(&self, a: &Arena, io: Io, path: str, opts: &BackupOptions): sqlite.Error|fs.Error!void
 Db.Interrupt(&self)
 Db.SetTimeLimit(&self, limit: time.Duration)
 Db.SetStepLimit(&self, steps: i64)
 Db.Changes(&self): i64
 Db.LastInsertRowId(&self): i64
 Db.Close(self)
+Db.TryClose(self, io: Io): sqlite.Error!void
+Tx.Commit(self, io: Io): sqlite.Error!void
+Tx.Rollback(self, io: Io): sqlite.Error!void
+Tx.Abandon(self)
+Tx.State(&self): TxState
+Tx.IsOpen(&self): bool
 Stmt.BindNull(mut self, i: int): sqlite.Error!void
 Stmt.BindInt(mut self, i: int, v: i64): sqlite.Error!void
 Stmt.BindFloat(mut self, i: int, v: f64): sqlite.Error!void
@@ -15183,6 +15288,10 @@ Stmt.Int(&self, col: int): i64
 Stmt.Float(&self, col: int): f64
 Stmt.Str(&self, col: int): str from self
 Stmt.Blob(&self, col: int): []u8 from self
+Stmt.ExactInt(&self, col: int): sqlite.Error|WrongType!i64
+Stmt.ExactFloat(&self, col: int): sqlite.Error|WrongType!f64
+Stmt.ExactStr(&self, col: int): sqlite.Error|WrongType|Utf8Error!str from self
+Stmt.ExactBlob(&self, col: int): sqlite.Error|WrongType![]u8 from self
 Stmt.Reset(mut self)
 Stmt.Close(self)
 WalPool.Open(h: &Heap, a: &Arena, io: Io, path: str, o: &WalOptions): sqlite.Error!WalPool from h
@@ -15204,6 +15313,54 @@ enum SyncMode {
     Off
     Normal
     Full
+}
+
+enum SyncLevel {
+    Off
+    Normal
+    Full
+    Extra
+}
+
+enum JournalMode {
+    Delete
+    Truncate
+    Persist
+    Memory
+    Wal
+    Off
+}
+
+enum Access {
+    ReadOnly
+    ReadWrite
+    Create
+}
+
+enum TxKind {
+    Deferred
+    Immediate
+    Exclusive
+}
+
+enum TxState {
+    Open
+    Committed
+    NotCommitted
+    Unknown
+}
+
+struct Settings {
+    export journal: JournalMode
+    export sync: SyncLevel
+    export foreign_keys: bool
+    export application_id: i32
+    export user_version: i32
+}
+
+struct BackupOptions {
+    export step_pages: i32
+    export max_restarts: int
 }
 
 struct WalOptions {
@@ -15330,6 +15487,7 @@ error BadLength(want: int, got: int)
 error BadSeparator(offset: int)
 error BadDigit(offset: int)
 error TooSmall(got: int)
+uuid.Random(io: Io): Canceled!Uuid
 uuid.FromBytes(octets: [16]u8): Uuid
 Uuid.Bytes(&self): [16]u8
 Uuid.IsNil(&self): bool
@@ -15840,8 +15998,8 @@ testing.LiveHeap(): (count: int, bytes: int)
 testing.CheckAllocations(inner: &Alloc, first: int, end: int, persistent: bool, const exercise: fn(f: &mem.Failing, at: int)): testing.AllocationLimit|testing.AllocationLeak!(points: int, peak: int)
 
 // std.gpu
-// AdapterKind, Address, Aspect, Backend, BindingKind, BlendFactor, BlendOp, Call and Compare may gain members
-// Cull, DebugMode, Feature, Filter, FrontFace, IndexFormat, LossReason, Misuse and Power may gain members
+// AdapterKind, Address, Aspect, Backend, BindingKind, BlendFactor, BlendOp, BuildPreference, Call and Compare may gain members
+// Cull, DebugMode, Feature, Filter, FrontFace, IndexFormat, LossPoint, LossReason, Misuse and Power may gain members
 // PresentMode, SampleType, Severity, Stage, StencilOp, StepMode, TextureFormat, Topology, VertexFormat and ViewDimension may gain members
 gpu.Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] from a
 gpu.Open(heap: &Heap, io: Io, o: DeviceOptions): Error!Device from heap
@@ -15851,27 +16009,37 @@ gpu.DepthOf(format: TextureFormat, compare: Compare): DepthStencil
 Device.Abandon(self, io: Io)
 Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from sc
 Device.Backend(&self): Backend
+Device.BottomLevelSizes(&self, d: BottomLevelDesc): Error!AccelSizes
 Device.Close(self, io: Io): Leaks
 Device.Encoder(mut self, label: str): Error!Encoder from self
+Device.LoseAt(mut self, at: LossPoint): Invalid!void
+Device.Memory(&self): DeviceMemory
 Device.NewBindGroup(mut self, layout: &BindGroupLayout, entries: []BindEntry, label: str): Error!BindGroup
 Device.NewBindGroupLayout(mut self, entries: []LayoutEntry, label: str): Error!BindGroupLayout
+Device.NewBottomLevel(mut self, d: BottomLevelDesc): Error!BottomLevel
 Device.NewBuffer(mut self, size: int, usage: BufferUsage, label: str): Error!Buffer
 Device.NewComputePipeline(mut self, io: Io, layout: &PipelineLayout, cs: &Shader, label: str): Error!ComputePipeline
 Device.NewPipelineLayout(mut self, groups: []&BindGroupLayout, immediates: int, label: str): Error!PipelineLayout
 Device.NewRenderPipeline(mut self, io: Io, layout: &PipelineLayout, vs: &Shader, fs: ?&Shader, d: RenderPipelineDesc): Error!RenderPipeline
 Device.NewSampler(mut self, d: SamplerDesc): Error!Sampler
 Device.NewShader(mut self, code: ShaderCode, stage: Stage, entry: str, label: str): Error!Shader
+Device.NewSharedBuffer(mut self, size: int, usage: BufferUsage, label: str): Error!(writer: SharedWriter, key: SharedKey)
 Device.NewSwapchain(mut self, io: Io, w: &window.Window, o: SwapchainOptions): Error!Swapchain
 Device.NewTexture(mut self, d: TextureDesc): Error!Texture
+Device.NewTopLevel(mut self, d: TopLevelDesc): Error!TopLevel
 Device.NewView(mut self, t: &Texture, d: ViewDesc): Error!TextureView
+Device.OpenSharedBuffer(mut self, key: &SharedKey, label: str): Error!SharedReader
 Device.Present(mut self, io: Io, t: SurfaceTexture): Error!Presented
 Device.ReadTexture(mut self, a: &Arena, io: Io, src: TextureRegion, size: Extent): Error![]u8 from a
 Device.Resize(mut self, io: Io, sc: mut Swapchain, width: int, height: int): Error!void
 Device.SwapchainInfo(&self, sc: &Swapchain): SwapchainInfo
 Device.TakeMessages(mut self, a: &Arena): OutOfMemory!List[Message] from a
+Device.TopLevelSizes(&self, d: TopLevelDesc): Error!AccelSizes
 Device.WriteBuffer(mut self, b: &Buffer, at: int, data: []u8): Error!void
 Device.WriteTexture(mut self, dst: TextureRegion, data: []u8, size: Extent): Error!void
 Encoder.Abandon(self)
+Encoder.BuildBottomLevel(mut self, b: &BottomLevel, geometries: []TriangleGeometry, scratch: &Buffer, scratch_at: int): Error!void
+Encoder.BuildTopLevel(mut self, t: &TopLevel, instances: []Instance, scratch: &Buffer, scratch_at: int): Error!void
 Encoder.ComputePass(mut self, label: str): ComputePass from self
 Encoder.CopyBufferToTexture(mut self, src: &Buffer, layout: DataLayout, dst: TextureRegion, size: Extent)
 Encoder.CopyTextureToBuffer(mut self, src: TextureRegion, dst: &Buffer, layout: DataLayout, size: Extent)
@@ -15879,6 +16047,7 @@ Encoder.PopDebugGroup(mut self)
 Encoder.PushDebugGroup(mut self, label: str)
 Encoder.RenderPass(mut self, d: &PassDesc): RenderPass from self
 Encoder.Submit(self): Error!void
+Encoder.UpdateBottomLevel(mut self, b: &BottomLevel, geometries: []TriangleGeometry, scratch: &Buffer, scratch_at: int): Error!void
 RenderPass.Draw(mut self, vertices: int, instances: int, first_vertex: int, first_instance: int)
 RenderPass.DrawIndexed(mut self, indices: int, instances: int, first_index: int, base_vertex: int, first_instance: int)
 RenderPass.End(self)
@@ -15901,14 +16070,24 @@ SurfaceTexture.View(&self): &TextureView from self
 Swapchain.Close(self, io: Io, dev: mut Device)
 BindGroup.Close(self, dev: mut Device)
 BindGroupLayout.Close(self, dev: mut Device)
+BottomLevel.Close(self, dev: mut Device)
 Buffer.Close(self, dev: mut Device)
 ComputePipeline.Close(self, dev: mut Device)
 PipelineLayout.Close(self, dev: mut Device)
 RenderPipeline.Close(self, dev: mut Device)
 Sampler.Close(self, dev: mut Device)
 Shader.Close(self, dev: mut Device)
+SharedKey.Close(self)
+SharedReader.Buffer(&self, i: int): &Buffer from self
+SharedReader.Close(self, dev: mut Device)
+SharedReader.Latest(mut self, dev: mut Device): Error!?SharedContent
+SharedWriter.Buffer(&self, i: int): &Buffer from self
+SharedWriter.Close(self, dev: mut Device)
+SharedWriter.Publish(mut self, io: Io, dev: mut Device): Error!u64
+SharedWriter.Target(mut self, dev: mut Device): Invalid!int
 Texture.Close(self, dev: mut Device)
 TextureView.Close(self, dev: mut Device)
+TopLevel.Close(self, dev: mut Device)
 
 // std.window
 // Button, Cursor, CursorMode, Fullscreen, Key and Native may gain members
