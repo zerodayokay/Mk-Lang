@@ -156,7 +156,7 @@ func (p *parser) parsePrefixType() ast.Type {
 		return p.badTypeFrom(s0)
 	}
 	if p.kind().IsKeyword() && p.kind() != ast.TokFn {
-		p.keywordAsName()
+		p.keywordAsName(kwOther)
 		return p.parsePathType()
 	}
 	p.expected("a type")

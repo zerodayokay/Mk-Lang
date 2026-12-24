@@ -117,8 +117,25 @@ type parser struct {
 	// statement removes the one that is its whole expression.
 	goSpans []source.Span
 
-	// kwNames are the keywords read as names in the current item.
-	kwNames []kwName
+	// kwNames are the keywords read as names in the current item, kwAt the
+	// index of each by offset, and kwLocals the ones a local, parameter or
+	// pattern of the item declares.
+	kwNames  []kwName
+	kwAt     map[uint32]int
+	kwLocals map[string]bool
+	// kwItems are the items with keyword names, reported once the file is
+	// read; kwUnsure are the keywords read as such that may be names.
+	kwItems  []kwItem
+	kwUnsure map[uint32]bool
+	// errs counts the syntax errors met, those left unreported included.
+	errs int
+	// quotes are the token ranges of the quotes read.
+	quotes []ast.TokRange
+	// openers is, per significant token, the bracket it stands in (openerAt),
+	// and spelled the folded names of the file (taken); each is built once,
+	// when first needed.
+	openers []ast.TokenKind
+	spelled map[string]bool
 
 	inQuote int
 }
@@ -289,6 +306,7 @@ func (p *parser) depthError() {
 		return
 	}
 	p.tooDeep = true
+	p.errs++
 	d := diag.New(diag.E0101, p.curSpan(), "nesting too deep: more than "+strconv.Itoa(p.maxDepth)+" levels")
 	p.diags = append(p.diags, d)
 	p.quiet = true
@@ -300,6 +318,7 @@ func (p *parser) depthError() {
 // error in the region explains it, or it lies inside a bracket the lexer
 // reported unclosed. It always quiets the region.
 func (p *parser) syntaxErr(at source.Span, msg string, alts ...string) *diag.Diagnostic {
+	p.errs++
 	drop := p.quiet || p.tooDeep || p.reported[at.Start]
 	if !drop {
 		i := sort.Search(len(p.lexAt), func(i int) bool { return p.lexAt[i] >= p.regionAt })
@@ -577,12 +596,17 @@ func (p *parser) missingIdent() *ast.Ident {
 
 // parseName reads a name where a non-declaring name is required (a method
 // after "Type.", a member, a label): an Ident, or a keyword reported E0102.
-func (p *parser) parseName(what string) *ast.Ident {
+func (p *parser) parseName(what string) *ast.Ident { return p.parseNameAs(what, kwOther) }
+
+// parseParamName is parseName for a parameter named in a flow clause.
+func (p *parser) parseParamName() *ast.Ident { return p.parseNameAs("a parameter name", kwUse) }
+
+func (p *parser) parseNameAs(what string, role kwRole) *ast.Ident {
 	if p.at(ast.TokIdent) {
 		return p.ident()
 	}
 	if p.kind().IsKeyword() {
-		p.keywordAsName()
+		p.keywordAsName(role)
 		return p.ident()
 	}
 	p.expected(what)

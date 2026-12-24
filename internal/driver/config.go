@@ -154,6 +154,10 @@ type Config struct {
 	// dependency packages and unselected std modules hit the module cache
 	// and release their front-end memory under ReleaseFront.
 	keepSubjectSyntax bool
+	// everyPhase keeps the diagnostics the phase rule leaves out of the
+	// report (Result.found): the verification of a fix must see an error in
+	// the edited function that an earlier phase's error elsewhere hides.
+	everyPhase bool
 	// BrowseStd: std is the code being read (mk lsp's check of a std
 	// tree). The query index (Lookup, QueryChecked) holds every std
 	// item, the unexported ones and the std-internal modules' included, and

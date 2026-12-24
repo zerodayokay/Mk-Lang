@@ -542,7 +542,7 @@ func (c *checker) conflictAt(st *state, ctx *stmtCtx, p pathID, col column, l lo
 	if code == diag.E0501 {
 		c.fieldClauseFix(d, l)
 	}
-	if code != diag.E0503 {
+	if !c.valueStep(d, ctx, p, col, l, holder) && code != diag.E0503 {
 		c.nextStepAlt(d, st, l, holder)
 	}
 }

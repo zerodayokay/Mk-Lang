@@ -184,13 +184,15 @@ func TestArrayViewNoFix(t *testing.T) {
 		}
 	}
 	// A view that escapes through a binding is seen by the flow check alone:
-	// the edit types, and its reason says how long the view lasts.
+	// the edit types and then draws E0603, so it is an alternative that says so.
 	src := viewDecls + "F(): []u8 {\n    a: [4]u8 = [0; 4]\n    x: []u8 = a\n    return x\n}\n"
 	d := oneDiag(t, src, diag.E0301)
-	if len(d.Fixes) != 1 || !strings.Contains(d.Fixes[0].Why, "a shared view of it while `a` lives") {
-		t.Fatalf("escape through a binding: fixes %+v", d.Fixes)
+	if len(d.Fixes) != 0 || len(d.Alternatives) != 1 ||
+		!strings.Contains(d.Alternatives[0], "a shared view of it while `a` lives") ||
+		!strings.Contains(d.Alternatives[0], "(not checked to compile: recompiled, then E0603") {
+		t.Fatalf("escape through a binding: fixes %+v, alternatives %q", d.Fixes, d.Alternatives)
 	}
-	oneDiag(t, applyFix(src, d.Fixes[0]), diag.E0603)
+	oneDiag(t, strings.Replace(src, "= a\n", "= a[..]\n", 1), diag.E0603)
 	// The way out the text names does check.
 	mustCheck(t, viewDecls+"F() {\n    var a: [4]u8 = [0; 4]\n    Fill(mut a[..])\n    x := Make()\n    _ = Read(x[..])\n    var y := Make()\n    Fill(mut y[..])\n}\n")
 }

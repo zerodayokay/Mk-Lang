@@ -189,7 +189,9 @@ func (p *parser) parseSignature(ctx sigCtx) (*ast.Signature, bool) {
 			c.Kind = ast.Ensures
 		}
 		p.next()
+		done := p.head() // the body's '{' may follow the clause
 		c.X = p.parseExpr()
+		done()
 		p.finish(c, &c.Base)
 		n.Contracts = append(n.Contracts, c)
 		at := p.p
@@ -325,13 +327,13 @@ func (p *parser) parseFlow(inList bool) ast.Flow {
 		n := &ast.StoreFlow{}
 		p.begin(&n.Base)
 		p.next()
-		n.From = p.parseName("a parameter name")
+		n.From = p.parseParamName()
 		if p.atWord("into") {
 			p.next()
 		} else {
 			p.expected("`into`")
 		}
-		n.Into = p.parseName("a parameter name")
+		n.Into = p.parseParamName()
 		n.IntoPath = p.parseFieldPath()
 		p.finish(n, &n.Base)
 		return n
@@ -339,7 +341,7 @@ func (p *parser) parseFlow(inList bool) ast.Flow {
 		n := &ast.EndsFlow{}
 		p.begin(&n.Base)
 		p.next()
-		n.Name = p.parseName("a parameter name")
+		n.Name = p.parseParamName()
 		p.finish(n, &n.Base)
 		return n
 	}
@@ -412,7 +414,7 @@ func (p *parser) parseFieldSrcs(n *ast.FromFlow) {
 func (p *parser) parseSource() *ast.Source {
 	n := &ast.Source{}
 	p.begin(&n.Base)
-	n.Names = append(n.Names, p.parseName("a parameter name"))
+	n.Names = append(n.Names, p.parseParamName())
 	n.Names = append(n.Names, p.parseFieldPath()...)
 	p.finish(n, &n.Base)
 	return n
@@ -430,7 +432,7 @@ func (p *parser) parseFieldPath() []*ast.Ident {
 func (p *parser) parseIntoTarget() *ast.IntoTarget {
 	n := &ast.IntoTarget{}
 	p.begin(&n.Base)
-	n.Target = p.parseName("a parameter name")
+	n.Target = p.parseParamName()
 	n.Path = p.parseFieldPath()
 	p.finish(n, &n.Base)
 	return n
