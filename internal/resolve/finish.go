@@ -3,7 +3,7 @@
 // which worker finished first.
 //
 // What: Module.Finish (task creation, the bounded pool, runTask, merge),
-// poisonTask, applyFixups (the recase fixes), importE0208 (unused imports),
+// poisonTask, importE0208 (unused imports),
 // missingMain (E0201 for a bin root with no Main) and Module.Lookup.
 //
 // How: one task per item record, run on a bounded pool, each under
@@ -237,61 +237,6 @@ func (m *Module) sortInfoItems() {
 	items := m.s.cfg.Items
 	slices.SortFunc(m.info.Items, func(a, b *ItemInfo) int { return items.Get(a.Item).Key.Compare(items.Get(b.Item).Key) })
 	slices.SortFunc(m.info.Gens, func(a, b GenLine) int { return items.Get(a.Item).Key.Compare(items.Get(b.Item).Key) })
-}
-
-// applyFixups completes the recase fixes: the declaration's edit plus one
-// per Ident whose Ref is the target (in its file, or every file).
-func (m *Module) applyFixups() {
-	if len(m.fixups) == 0 {
-		return
-	}
-	for _, fs := range m.files {
-		var mine []int
-		for i, fx := range m.fixups {
-			if fx.file == -1 || fx.file == fs.idx {
-				mine = append(mine, i)
-			}
-		}
-		if len(mine) == 0 {
-			continue
-		}
-		ast.Inspect(fs.fi.File, func(n ast.Node) bool {
-			id, ok := n.(*ast.Ident)
-			if !ok {
-				return n != nil
-			}
-			r := fs.fi.Refs[id.ID()]
-			for _, i := range mine {
-				fx := &m.fixups[i]
-				if sameTarget(r, fx.target) && id.Span() != fx.decl {
-					fx.uses = append(fx.uses, id.Span())
-				}
-			}
-			return false
-		})
-	}
-	for _, fx := range m.fixups {
-		if fx.blocked != nil && fx.blocked() {
-			fx.d.Alt(fx.alt)
-			continue
-		}
-		edits := []diag.Edit{{Span: fx.decl, Text: fx.text}}
-		for _, u := range fx.uses {
-			edits = append(edits, diag.Edit{Span: u, Text: fx.text})
-		}
-		sort.Slice(edits, func(i, j int) bool {
-			if edits[i].Span.File != edits[j].Span.File {
-				return edits[i].Span.File < edits[j].Span.File
-			}
-			return edits[i].Span.Start < edits[j].Span.Start
-		})
-		fx.d.Fix(diag.Fix{Class: diag.Proven, Edits: edits, Why: fx.why})
-	}
-	m.fixups = nil
-}
-
-func sameTarget(r, t Ref) bool {
-	return r.Kind == t.Kind && r.A == t.A && r.B == t.B && r.Kind != RefNone
 }
 
 // Lookup finds a top-level item of this module by exact name, generated

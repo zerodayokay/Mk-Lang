@@ -161,23 +161,6 @@ type casePend struct {
 	d   *diag.Diagnostic
 }
 
-// fixup completes a fix once every reference is resolved: every Ident whose
-// Ref equals target (in file, or in every file when file is -1) is rewritten
-// to text, with the declaration's own edit already in the fix.
-type fixup struct {
-	d      *diag.Diagnostic
-	file   int
-	target Ref
-	text   string
-	why    string
-	decl   source.Span
-	uses   []source.Span
-	// blocked, when set and true once every declaration is known, turns the
-	// fix into the alternative alt (a recase whose name is taken).
-	blocked func() bool
-	alt     string
-}
-
 // pendingName is a name that missed in a module with unsettled gen lines, or
 // a m.X whose m has them.
 type pendingName struct {
@@ -306,14 +289,13 @@ func dup(at, first source.Span, name string, what string) *diag.Diagnostic {
 }
 
 // nextFree appends the next free digit to a name for the E0206 rename fix.
+// taken holds of finitely many names, so the search ends.
 func nextFree(name string, taken func(string) bool) string {
-	for n := 2; n < 100; n++ {
-		c := name + strconv.Itoa(n)
-		if !taken(c) {
+	for n := 2; ; n++ {
+		if c := name + strconv.Itoa(n); !taken(c) {
 			return c
 		}
 	}
-	return name + "2"
 }
 
 // naming builds an E0207 (b) for a declaration that breaks the case rule.
