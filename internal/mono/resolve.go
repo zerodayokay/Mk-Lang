@@ -132,11 +132,6 @@ func (bl *builder) resolve() bool {
 				}
 				*rv = mir.Rvalue{Kind: mir.RvUse, A: mir.Imm(types.Bool, bit)}
 			case rv.Kind == mir.RvCast && rv.Cast == mir.CastNarrow:
-				if p := blk.Stmts[si].Place; p.Proj.Len == 0 && p.Local != mir.ReturnLocal && int(p.Local) <= int(b.ParamCount) {
-					// The branch hands a parameter's value back: the body
-					// writes the parameter, declared var or not.
-					b.Locals[p.Local].Var = true
-				}
 				*rv = mir.Rvalue{Kind: mir.RvUse, A: rv.A}
 			}
 		}

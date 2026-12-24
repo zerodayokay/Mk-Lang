@@ -62,18 +62,8 @@ type scope struct {
 
 type narrowRec struct {
 	orig, narrowed mir.LocalID
-	back           writeBack
+	writeBack      bool
 }
-
-// writeBack is how a narrowed copy's value returns to its binding on an edge
-// that leaves the branch.
-type writeBack uint8
-
-const (
-	backNone writeBack = iota // it is unchanged, or ends with the branch
-	backCopy                  // a plain value the branch may write
-	backMove                  // a value that is not plain, moved to the copy
-)
 
 type tempFrame struct {
 	temps []mir.LocalID
@@ -153,9 +143,6 @@ type builder struct {
 	remap map[mir.LocalID]mir.LocalID
 	// narrowOf maps every narrowed copy to the local it was made from.
 	narrowOf map[mir.LocalID]mir.LocalID
-	// mayFail is set while a `return` whose value may be an error leaves the
-	// scopes.
-	mayFail bool
 	// counters are the enclosing range loops whose counter indexes with no
 	// bounds check.
 	counters []counterCtx

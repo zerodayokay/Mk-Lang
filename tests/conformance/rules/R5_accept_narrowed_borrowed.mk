@@ -71,6 +71,24 @@ WriteAfter[T: Plain](var x: T): int {
     return 0
 }
 
+WriteFromLoan[T: Plain](var x: T): int {
+    r := &x
+    if T is int {
+        x = *r + 1
+        return x
+    }
+    return 0
+}
+
+FieldFromLoan[T: Plain](var x: W[T]): int {
+    r := &x
+    if T is int {
+        x.a += r.b
+        return x.a
+    }
+    return 0
+}
+
 Copied[T: Plain](x: T): int {
     r := &x
     if T is int {
@@ -97,5 +115,6 @@ export Main(sys: &System): int {
     _ = sys
     a := Through(1, Drop) + Shared(2, Drop) + After(3, Set, Drop)
     b := ThroughPlain(1, Get) + OtherField(W[int](a: 1, b: 2)) + WriteBeside(W[int](a: 1, b: 2))
-    return a + b + WriteAfter(1) + Copied(1)
+    c := WriteFromLoan(1) + FieldFromLoan(W[int](a: 1, b: 2))
+    return a + b + c + WriteAfter(1) + Copied(1)
 }
