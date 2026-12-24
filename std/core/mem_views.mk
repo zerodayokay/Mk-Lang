@@ -55,9 +55,9 @@ export Slice[T].SplitAt(mut self, i: int): (left: mut []T, right: mut []T) from 
     }
 }
 
-/// Both elements i and j, mut; none when i == j or either is out of
-/// range, never a panic. O(1). As for SplitAt, the library answers for the
-/// two being apart, and each holds the receiver's loan.
+/// Both elements i and j, mut; none when i == j or either is out of range,
+/// never a panic. For a pair p, Swap(mut *p.a, mut *p.b) exchanges the two.
+/// O(1). As for SplitAt, both hold the receiver's loan and never overlap.
 export Slice[T].GetPair(mut self, i: int, j: int): ?(a: mut T, b: mut T) from self {
     s := self.ItemsMut()
     n := s.Len()

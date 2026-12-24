@@ -18,7 +18,7 @@ Read the [library guide](README.md) first. The language rules are in the [refere
 - [Io, scopes and cancellation](#io-scopes-and-cancellation)
 - [Channels and locks](#channels-and-locks)
 - [Targets and generators](#targets-and-generators)
-- [Examples](#examples): [parse settings](#parse-settings), [sort and search a list](#sort-and-search-a-list), [group words in a map](#group-words-in-a-map), [heap containers](#heap-containers), [format a table](#format-a-table), [read and write bytes](#read-and-write-bytes), [tasks and a channel](#tasks-and-a-channel), [an arena per turn](#an-arena-per-turn), [mutate elements in place](#mutate-elements-in-place)
+- [Examples](#examples): [parse settings](#parse-settings), [bytes, characters and hex digits](#bytes-characters-and-hex-digits), [sort and search a list](#sort-and-search-a-list), [group words in a map](#group-words-in-a-map), [heap containers](#heap-containers), [format a table](#format-a-table), [read and write bytes](#read-and-write-bytes), [tasks and a channel](#tasks-and-a-channel), [an arena per turn](#an-arena-per-turn), [mutate elements in place](#mutate-elements-in-place)
 - [API](#api)
 
 ## The main pieces
@@ -102,6 +102,7 @@ A `str` is a view of UTF-8 bytes: it borrows the bytes and never owns them. `Tex
 | Parse | `ParseInt`, `ParseFloat`, `ParseFloatPrefix` |
 | Bytes from outside | `str.From`, `str.FromC`, `Path` |
 
+- `Byte(i)` and `AsBytes` give bytes, and `Scalars` gives characters: `"né"` has three bytes and two scalars. Parse ASCII formats by bytes, and walk text for people by scalars ([example](#bytes-characters-and-hex-digits)).
 - `Len`, `AsBytes` and `Byte` are O(1). `Byte` out of range panics (code 2), and a slice `s[i..j]` off a scalar boundary panics (code 10).
 - `Find` returns the byte offset of the first match, or `none`. `Find` and `Has` are O(n + m) in the worst case, and `""` matches at 0.
 - `Trim` strips Unicode White_Space at both ends, and `Words` splits on it.
@@ -299,6 +300,29 @@ First(): int {
 - `GetManyMut(idx)` takes an index array `[N]int` and gives `[N]mut T` in input order. It returns `none` for repeated or out-of-range indices and `some` of an empty array when `N` is zero. The duplicate scan is O(N²), with O(N) stack space and no heap or arena allocation.
 - `IterMut()` returns a `SliceIterMut[T]` yielding each element in order as `mut T` while holding an exclusive borrow on the sequence.
 
+The two references of a pair are fields, and a `mut` field cannot be moved out (E0409). Lend each one with `mut *`:
+
+```mk
+// verdict: ok
+Exchange(xs: mut []int, i: int, j: int): bool {
+    if p := xs.GetPair(i, j) {
+        *p.a += 1 // both elements may be written while p lives
+        Swap(mut *p.a, mut *p.b)
+        return true
+    }
+    return false // i == j, or one is out of range
+}
+
+export Main(sys: &System) {
+    var xs := [10, 20, 30]
+    Assert(Exchange(mut xs, 0, 2))
+    Assert(xs[0] == 30 && xs[2] == 11)
+    Assert(!Exchange(mut xs, 1, 1) && !Exchange(mut xs, 0, 3))
+}
+```
+
+To exchange two elements by index and nothing else, `xs.Swap(i, j)` is enough.
+
 `SplitAt`, `ChunksMut`, `GetPair`, `GetManyMut3`, `GetManyMut` and `IterMut` hand out disjoint exclusive views that the loan rules cannot prove disjoint. Each holds the loan its receiver held, and the library answers for the disjointness ([views](../memory.md#r18-view-and-ends)). So each piece of `ChunksMut` can go to its own task: `for c in xs.ChunksMut(n) { s.go Work(c) }` ([Process a slice in parallel](../cookbook.md#process-a-slice-in-parallel)).
 
 ### List and HeapList
@@ -315,6 +339,33 @@ A `List[T]` is a growable array in an arena; `HeapList[T]` is its linear heap fo
 - `List.Done()` ends the list and returns a `mut []T` that lives as long as the arena.
 - `List.Extend(xs)` and `HeapList.Extend(a, xs)` append copies of a plain `T` (E0701 otherwise): they grow at most once, write each new element once, and leave the list unchanged on `OutOfMemory`.
 - A list prints as `[a, b, c]`.
+
+A plain element can be read and appended in one call. The copy is made before `Push` borrows the list ([order of evaluation](../memory.md#r13-order-of-evaluation)):
+
+```mk
+// verdict: ok
+export Main(sys: &System): OutOfMemory!void {
+    var xs := List[int].New(sys.arena)
+    try xs.Push(7)
+    try xs.Push(xs[0])
+    try xs.Push(xs[0] + xs.Len())
+    Assert(xs[1] == 7 && xs[2] == 9)
+}
+```
+
+A reference into the list may not be used after a call that can grow it, since the elements may have moved:
+
+```mk
+// verdict: reject E0501
+AddOne(xs: mut List[int]): OutOfMemory!int {
+    first := &xs[0]
+    try xs.Push(1) // <- E0501
+    return *first
+}
+```
+
+Take the reference after the push, or keep the index.
+
 
 ```mk
 // verdict: ok
@@ -979,6 +1030,72 @@ pieces: 3, words: 3
 
 - `entry[..eq]` slices by bytes. `Find` returns a byte offset, so the slice falls on a scalar boundary.
 - `Trim`, `Lines`, `Split` and `Words` return views of `Input`; only `ToUpper`, `Replace` and the `Text` copy into the arena.
+
+### Bytes, characters and hex digits
+
+```mk
+// verdict: ok
+import std.ascii
+
+error BadHex(at: int)
+
+// ParseHex reads 1 to 8 hex digits, and reports where the text goes wrong.
+ParseHex(s: str): BadHex!u32 {
+    if s.Len() == 0 {
+        fail BadHex(at: 0)
+    }
+    var v: u32 = 0
+    for i in 0..s.Len() {
+        digit := ascii.HexValue(s.Byte(i)) else fail BadHex(at: i)
+        if i == 8 {
+            fail BadHex(at: i) // a ninth digit does not fit
+        }
+        v = v << 4 | u32(digit)
+    }
+    return v
+}
+
+// PutU32 writes v, low byte first. Trunc drops the higher bits on purpose.
+PutU32(out: mut []u8, v: u32) {
+    for i in 0..4 {
+        out[i] = Trunc[u8](v >> (8 * i))
+    }
+}
+
+export Main(sys: &System): WriteError!void {
+    for text in ["1F4a0", "12é4", "", "123456789"] {
+        v := ParseHex(text) else e {
+            try sys.Print("{text}: {e}\n", (text, e))
+            continue
+        }
+        var bytes: [4]u8 = [0; 4]
+        PutU32(mut bytes, v)
+        try sys.Print("{text}: {v} {b}\n", (text, v, b: bytes[..]))
+    }
+
+    word := "né"
+    for c in word.Scalars() { // two characters
+        try sys.Print("{c} ", (c))
+    }
+    for b in word.AsBytes() { // three bytes
+        try sys.Print("{b} ", (b))
+    }
+    try sys.Print("\n")
+}
+```
+
+```text
+$ mk run hex.mk
+1F4a0: 128160 [160, 244, 1, 0]
+12é4: BadHex(at: 2)
+: BadHex(at: 0)
+123456789: BadHex(at: 8)
+n é 110 195 169 
+```
+
+- `s.Byte(i)` is safe on any text here: a byte of `é` is not a hex digit, so it is reported like any other bad digit.
+- `Cast[u8]` would panic on a value above 255. `Trunc[u8]` keeps the low 8 bits, which is what an encoder wants and what a parser of outside input does not.
+- [`std.encoding`](encoding.md#base64-and-hex) decodes hex of any length, and [`std.binary`](binary.md) reads and writes integers in either byte order.
 
 ### Sort and search a list
 
@@ -3407,7 +3524,10 @@ export List[T].Push(mut self, x: T into self): OutOfMemory!void
 
 Appends x. OutOfMemory when the arena cannot grow the buffer, and then the
 caller still owns x. T may not be linear (E0701 at the call, which names
-HeapList). Amortized O(1); growth allocates from the arena.
+HeapList). x may be a copy of an element, as in xs.Push(xs[0]): the element
+is read before the list is borrowed. A reference into the list may not be
+used after a Push (E0501), since growth can move the elements.
+Amortized O(1); growth allocates from the arena.
 
 ### `List.Remove`
 
@@ -4724,9 +4844,9 @@ export Slice[T].GetPair(mut self, i: int, j: int): ?(a: mut T, b: mut T) from se
 
 - Flows: The result borrows from self.
 
-Both elements i and j, mut; none when i == j or either is out of
-range, never a panic. O(1). As for SplitAt, the library answers for the
-two being apart, and each holds the receiver's loan.
+Both elements i and j, mut; none when i == j or either is out of range,
+never a panic. For a pair p, Swap(mut *p.a, mut *p.b) exchanges the two.
+O(1). As for SplitAt, both hold the receiver's loan and never overlap.
 
 ### `Slice.Has`
 
@@ -6032,7 +6152,8 @@ export nosuspend noalloc noblock nopanic nocallback nocollect str.AsBytes(self):
 
 - Flows: The result borrows from self.
 
-The text's bytes, sharing its memory. O(1); allocates nothing.
+The text's bytes, sharing its memory, for a loop over binary or ASCII
+data; Scalars walks the characters. O(1); allocates nothing.
 
 ### `str.Byte`
 
@@ -6040,7 +6161,8 @@ The text's bytes, sharing its memory. O(1); allocates nothing.
 export str.Byte(self, i: int): u8
 ```
 
-The byte at offset i; panics (code 2) outside 0..Len(). O(1).
+The byte at offset i, which may be part of a longer character; panics
+(code 2) outside 0..Len(). O(1).
 
 ### `str.EndsWith`
 
@@ -6195,7 +6317,8 @@ export str.Scalars(self): Scalars
 
 - Flows: The result borrows from self.
 
-An iterator over the Unicode scalars. O(1); allocates nothing.
+An iterator over the Unicode scalars, each a char decoded from 1 to 4
+bytes. O(1); allocates nothing.
 
 ### `str.Split`
 

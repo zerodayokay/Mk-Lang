@@ -18,10 +18,12 @@ import std.simd
 
 /// The length in bytes. O(1).
 export nosuspend noalloc noblock nopanic nocallback nocollect str.Len(self): int
-/// The text's bytes, sharing its memory. O(1); allocates nothing.
+/// The text's bytes, sharing its memory, for a loop over binary or ASCII
+/// data; Scalars walks the characters. O(1); allocates nothing.
 export nosuspend noalloc noblock nopanic nocallback nocollect str.AsBytes(self): []u8
 
-/// The byte at offset i; panics (code 2) outside 0..Len(). O(1).
+/// The byte at offset i, which may be part of a longer character; panics
+/// (code 2) outside 0..Len(). O(1).
 export str.Byte(self, i: int): u8 {
     return self.AsBytes()[i]
 }
@@ -134,7 +136,8 @@ export str.Words(self): Words {
     return Words(text: self, pos: 0)
 }
 
-/// An iterator over the Unicode scalars. O(1); allocates nothing.
+/// An iterator over the Unicode scalars, each a char decoded from 1 to 4
+/// bytes. O(1); allocates nothing.
 export str.Scalars(self): Scalars {
     return Scalars(text: self, pos: 0)
 }

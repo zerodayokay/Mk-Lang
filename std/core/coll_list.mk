@@ -52,7 +52,10 @@ export List[T].New(a: &Arena): List[T] {
 
 /// Appends x. OutOfMemory when the arena cannot grow the buffer, and then the
 /// caller still owns x. T may not be linear (E0701 at the call, which names
-/// HeapList). Amortized O(1); growth allocates from the arena.
+/// HeapList). x may be a copy of an element, as in xs.Push(xs[0]): the element
+/// is read before the list is borrowed. A reference into the list may not be
+/// used after a Push (E0501), since growth can move the elements.
+/// Amortized O(1); growth allocates from the arena.
 export List[T].Push(mut self, x: T into self): OutOfMemory!void {
     if self.n == self.cap {
         try self.Grow(self.n + 1)
