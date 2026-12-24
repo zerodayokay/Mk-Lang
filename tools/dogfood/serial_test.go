@@ -176,7 +176,11 @@ func TestSerialInputArrivesWhole(t *testing.T) {
 	in.WriteString("exit 4\n")
 	want.WriteString("bye\n")
 	write(t, dir, map[string]string{"k.in": in.String()})
-	r := runSerial(qemuArgv(t), dir, os.Environ(), filepath.Join(dir, "k.in"), 30*time.Second)
+	// The limit only ends a run that hangs. Each of the 200 lines is a turn
+	// between the harness and the guest, so a busy machine adds a wait for a
+	// processor to every one: 2 to 4 s alone became 19 to 42 s on a fifth of
+	// one processor shared with two busy loops, the output growing all along.
+	r := runSerial(qemuArgv(t), dir, os.Environ(), filepath.Join(dir, "k.in"), 2*time.Minute)
 	if r.err != "" || r.timedOut || r.code != 9 {
 		t.Fatalf("err %q, timed out %v, code %d (want 9); stderr %s; stdout after %.1f s: %d bytes of %d\n%s", r.err, r.timedOut, r.code, r.stderr, r.seconds, len(r.stdout), want.Len(), ends(r.stdout))
 	}
