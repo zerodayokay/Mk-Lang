@@ -74,6 +74,8 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
   - an `asm` with `inout(reg) n` before `in(reg) *r`;
   - a struct that holds references, borrowed whole into a named local and then passed on: `remnantReach` keeps one set of loans per local, so the call form compiles and the form with the local is E0504. The generator of `TestR13_DirectMatchesExplicit` leaves this combination out.
 - **`become` and overlapping borrows.** A tail call accepts some borrows that a plain call refuses, because the caller's frame is gone. No unsound case is known. The rule is not written down in `doc/memory.md`. Found 2026-12-24.
+- **std.http.h2, a cancelled request.** "H2 client leader handoff on cancel lets 10 waiting streams complete" (`tests_lead.mk:260`) fails at once in about 1 of 5,000 runs on Windows: 11 of 60,000, built by 0.15.1 and by 0.15.2 alike. One of ten requests that share a connection does not complete after an eleventh was cancelled while it opened. Whether the client or the test is wrong is not known. Found 2026-12-24.
+- **sandboxwindows on hosted Windows.** On some of GitHub's `windows-2025` machines, all of one image, Windows denies a confined program the junctions that the test wants it to leave behind. The test then makes them from outside. This was shown only with a denial that was simulated, and the output does not say which of the two happened. Found 2026-12-24.
 - **`mk check` and refused renames.** `mk check` prints `fix (proven)` for a rename without trying it, and `mk fix` may then refuse it with a reason. Check could run the same trial for renames as it does for `from` and `into` clauses. Found 2026-12-24.
 
 ## Low
@@ -145,7 +147,6 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 - **`mk check` and array views.** Each array-view suggestion is tried in the program. Thousands of them that fail the trial make a check several times slower; the time grows with their number. Found 2026-12-24.
 - **`mk test` on a starved machine.** A child that passed can be reported as `exec: WaitDelay expired before I/O complete`, after 5 s in `runChild` (`internal/driver`). Found 2026-12-24.
 - **std.proc tests that measure the machine.** "Run: 16 tasks run 20 children each at once" asserts less than 100 s, and `PtWarmWait` takes 500 ms to mean that the wait was registered. Found 2026-12-24.
-- **std.http.h2 (tests).** "H2 client leader handoff on cancel lets 10 waiting streams complete" (`tests_lead.mk:260`) failed once in 1,120 runs on Windows, within a second, and once on a hosted Mac after its 5 s. Whether a cancelled request can fail others on its connection is not known. 0.15.1 compiles the same code there but for extra copies of values. Found 2026-12-24.
 - **sandboxwindows (tests).** The program fails with `NotFound` when `TEMP` leads through a junction. Found 2026-12-24.
 - **std.gpu tests.** "dx portable sync" failed once beside a full parallel run and was not investigated. Found 2026-12-24.
 - **Intel Mac (tests).** On a hosted Intel Mac `std.compress` "Brotli: 2^24 + 1 commands" times out in some runs, `SIM-Tape-Concurrent-LiveOverlap` ends its sleeps in the wrong order, and `std.http.h2` once took more than 5 s to answer a flood of resets (`tests_conn.mk:470`). The machine is slow and shared; the limits are for a quiet one. Found 2026-12-24.
