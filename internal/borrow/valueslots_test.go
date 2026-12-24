@@ -46,13 +46,22 @@ func (m *mb) viaOf(p mir.Place) mir.LocalID {
 	return r
 }
 
+// heldByCause reports whether msg names the holder and then says why it is in
+// the way: another part of the literal, or the assigned value.
+func heldByCause(msg, holder string) bool {
+	_, rest, _ := strings.Cut(msg, " held by ")
+	cause, ok := strings.CutPrefix(rest, holder)
+	return ok && (strings.HasPrefix(cause, ": another field of the same literal borrows `") ||
+		cause == ": the value being assigned borrows the place it replaces" || cause == ", which borrows the place it replaces")
+}
+
 // expectHeldBy is expect for one diagnostic, whose holder must be holder.
 func (m *mb) expectHeldBy(t *testing.T, code diag.Code, at mir.SpanID, holder string) {
 	t.Helper()
 	r := m.check(t)
 	m.expect(t, r, code, at)
-	if msg := r.Diags[0].Message; !strings.HasSuffix(msg, " held by "+holder) {
-		t.Errorf("message %q does not name the holder %q", msg, holder)
+	if msg := r.Diags[0].Message; !heldByCause(msg, holder) {
+		t.Errorf("message %q does not name the holder %q and the cause", msg, holder)
 	}
 }
 
@@ -114,7 +123,7 @@ func TestValueSlotOperand(t *testing.T) {
 		m.end(w, x, r)
 		m.ret(mir.ExitNormal)
 		res := m.check(t)
-		if len(res.Diags) == 0 || res.Diags[0].Code != diag.E0503 || spanOf(res.Diags[0].At) != at || !strings.HasSuffix(res.Diags[0].Message, " held by x") {
+		if len(res.Diags) == 0 || res.Diags[0].Code != diag.E0503 || spanOf(res.Diags[0].At) != at || !heldByCause(res.Diags[0].Message, "x") {
 			t.Fatalf("got %v, want E0503@%d held by x first", res.Diags, at)
 		}
 	})
