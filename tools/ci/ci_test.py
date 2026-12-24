@@ -106,6 +106,11 @@ class Reuse(unittest.TestCase):
             self.assertEqual((started(out), out["passed"], out["reused"]), (["hosts"], "", ""))
             self.assertEqual({h["os"] for h in out["hosts"]}, {"macos-15-intel"})
 
+    def test_one_job_is_no_evidence(self):
+        for job in ("documents", "editors"):
+            out = decide(Stub([a_run()], [HOSTS]), "workflow_dispatch", ONLY=job)
+            self.assertEqual((started(out), out["passed"], out["reused"]), ([job], "", ""))
+
 
 class Scope(unittest.TestCase):
     def scope(self, *files, event="pull_request", **stub):

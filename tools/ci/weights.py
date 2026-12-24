@@ -9,7 +9,8 @@
 # How: a test's own time is what `go test -v` prints for it, which leaves out
 # the subtests that called t.Parallel: they ran after it, up to four at a time,
 # and are added from their own lines. A test that called t.Parallel itself
-# counts whole as parallel. Refresh the files when run.py's summary shows
+# counts whole as parallel. A test in the logs of several runs gets the mean,
+# which evens out the hosts' different speeds. Refresh the files when run.py's summary shows
 # jobs that are far from the time it expected.
 """Refresh tools/ci/weights from the logs of a CI run."""
 
@@ -52,13 +53,14 @@ def measured(lines):
 
 def main():
     name, logs = sys.argv[1], sys.argv[2:]
-    rows = {}
+    seen = {}
     for path in logs:
         with open(path, encoding="utf-8", errors="replace") as f:
             for package, test, serial, parallel, _ in measured(f):
-                rows[package, test] = (serial, parallel)
-    if not rows:
+                seen.setdefault((package, test), []).append((serial, parallel))
+    if not seen:
         sys.exit("no test results in the logs")
+    rows = {k: tuple(sum(part) / len(times) for part in zip(*times)) for k, times in seen.items()}
     path = os.path.join(jobs.HERE, "weights", name + ".txt")
     with open(path, "w", encoding="utf-8", newline="\n") as out:
         out.write(f"# Seconds the tests of the {name.replace('-', ' tier on ')} jobs took, written by\n"

@@ -160,8 +160,8 @@ def decide(env, payload, github):
     hosts = mode == "full" and env.get("EXTRA_HOSTS") == "true"
     forced = env.get("FORCE") == "true"
     only = env.get("ONLY") or ""
-    if only and only not in [h["os"] for h in jobs.HOSTS]:
-        raise SystemExit(f"unknown host {only!r}")
+    if only and only not in [h["os"] for h in jobs.HOSTS] + ["documents", "editors"]:
+        raise SystemExit(f"unknown host or job {only!r}")
     level = (2 if hosts else 1) if mode == "full" else 0
     why.append(f"Tier: {mode}" + (", with macOS and AArch64 Linux." if hosts else "."))
 
@@ -186,7 +186,7 @@ def decide(env, payload, github):
     if only:
         why.append(f"Only {only} was asked for, so this run is no evidence that the commit passes.")
         run = dict.fromkeys(JOBS, f"only {only} was asked for")
-        run["hosts"] = True
+        run[only if only in run else "hosts"] = True
     elif reused:
         why.append(f"Nothing runs again: exactly this commit passed this tier or a higher one in {reused}")
         run = dict.fromkeys(JOBS, "this commit passed already")
@@ -223,7 +223,7 @@ def decide(env, payload, github):
         "checks": [{"system": s, "os": jobs.RUNNERS[s]} for s in systems],
         "tests": tests,
         "hosts": [{"part": part, **host} for part in jobs.HOST_PARTS for host in jobs.HOSTS
-                  if only in ("", host["os"])],
+                  if only == host["os"] or only not in [h["os"] for h in jobs.HOSTS]],
         "passed": MARKERS[level] if complete else "",
         "reused": reused,
     }, why

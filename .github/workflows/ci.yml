@@ -50,9 +50,9 @@ on:
         type: boolean
         default: false
       only:
-        description: Test only this host. Such a run never counts as a pass of the commit
+        description: Run only this host or job. Such a run never counts as a pass of the commit
         type: choice
-        options: ["", macos-15, macos-15-intel, ubuntu-24.04-arm]
+        options: ["", macos-15, macos-15-intel, ubuntu-24.04-arm, documents, editors]
         default: ""
   workflow_call:
     inputs:
