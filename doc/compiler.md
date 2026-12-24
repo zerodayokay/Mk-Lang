@@ -38,6 +38,8 @@ Some name errors need types, so a few E02xx codes come from stages 5 and 6. C im
 
 `mk check` runs stages 1 to 7b, then stage 8's instance-limit walk, which keeps no bodies. So `check` and `build` accept the same programs, except for the E0411 check on closed instances reached only at build-time instantiation (instances entered during compile-time evaluation are judged during `check` as well). It emits no code, which makes it the fastest loop. Only the earliest failing stage's diagnostics are reported, with the later-stage errors they name as their cause.
 
+Stage 5 records the flows an exported signature writes or its types settle. A private function with a body and no written clause is left open there (`internal/check/privateflows.go`). Stage 7 then groups the module's functions into call cycles, solves the groups callees first (`internal/driver/flowscc.go`), and checks each caller against the flows it found. Interface and `impl` methods, `fn` literals, `extern` declarations and any function with a written clause keep the contract stage 5 gave them.
+
 Before stages 3 to 7 of a module, the driver looks the module up in the cache. On a hit it loads the interface and skips them. On a miss it runs them, and reuses each function's cached result when that function's own key hits.
 
 ## 3. The stage rule
@@ -58,6 +60,7 @@ A same-module `const` that a type needs is evaluated at stage 5 from its initial
 | Size, alignment, ABI class, kind, `Send`, `Share` | Shape pass, stage 5 | Checker, loans, code generation, interfaces |
 | Automatic result source | Shape pass, stored in the interface | Loans |
 | Move, linear and initialization states | Move pass on MIR | Diagnostics |
+| Flows of a private function that writes no clause | Loan pass, callees before callers | Callers in the same module. The module's interface does not hold them |
 | Loans and conflicts | Loan pass on MIR | Diagnostics, `mk query` |
 | Const values | Evaluator | Signatures, code generation |
 | Instances | Collector | Code generation |
@@ -104,7 +107,7 @@ Interfaces are shallow: a body edit in module `b` does not rewrite module `a`'s 
 | Edit | Rechecks | Recompiles (dev) | Why it stops there |
 |---|---|---|---|
 | Comment, whitespace | Nothing, unless a generator read that doc comment | Functions whose line or column moved | Hashes are over tokens. Line tables are in every profile, and a warm build must equal a cold one byte for byte |
-| Body of a non-generic function | That function | That function | No inlining in dev |
+| Body of a non-generic function | That function, and its callers in the module if the flows inferred for it changed | That function | No inlining in dev |
 | Body of a generic | That function | Its instances | Instances are keyed by their substituted MIR |
 | Body of a `gpu` helper | That function and shader modules that reach it | Affected GPU shaders | `gpu` helpers are tracked outside the root-only walk cache so uniformity and codegen stay sound across modules |
 | Body that ran in a const evaluation | That evaluation | Dependents, only if the value changed | Values are compared |

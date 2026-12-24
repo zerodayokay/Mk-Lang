@@ -13,8 +13,8 @@ Seven sentences cover it:
 3. A value that contains a reference **holds** the loans it depends on. The compiler tracks this through the function, so you write no lifetimes.
 4. A loan is **live** while some value that holds it, directly or through other values, may still be used.
 5. While a loan is live, its place may not be used in a way that conflicts with it: no write under a shared loan, no other use under an exclusive loan, and no move or end of scope under either.
-6. A signature says where a result's loans come from (`from`) when the types leave it open, and says when the function stores one argument inside another (`into`).
-7. Each body is checked against its own signature, and a caller sees only signatures, never a body.
+6. A signature says where a result's loans come from (`from`) when the types leave it open, and says when the function stores one argument inside another (`into`). An exported function must write these clauses. A private one may leave them out, and the compiler infers them from its body (R9).
+7. Each body is checked against its written clauses, and a call is checked against the callee's signature. A caller in another module sees only the signature, never the body.
 
 A lexer shows most of it. It holds a shared view of its input and hands out words from it:
 
@@ -118,9 +118,9 @@ Fix it in one of four ways:
 | E0505 | A loan outlives the local it borrows | R6, R11 |
 | E0506 | A loan on a temporary kept past its statement | R14 |
 | E0507 | A write through a shared reference | R12 |
-| E0601, E0602, E0607, E0608 | A result's sources: missing, wrong, or not allowed | R9, R10 |
+| E0601, E0602, E0607, E0608 | A result's sources: missing where it must be written, wrong, or not allowed | R9, R10 |
 | E0603 | A result that borrows a local | R9 |
-| E0604 | A store into a parameter with no `into` clause | R11 |
+| E0604 | A store into a parameter that needs an `into` clause and has none | R11 |
 | E0605 | A short-lived loan stored in a global or in an error's payload | R16 |
 | E0609 | A `fn` literal that captures more than it may | R13 |
 | E1001 to E1003 | A value that may not cross into a task, or a misused `Scope` | R17 |
@@ -1010,7 +1010,15 @@ The copy program above is sound, and so is a call that hands back its own argume
 
 ### R9. Result sources
 
-A result that can hold loans must come from somewhere the caller can see. Exported functions, interface methods, indirect `fn` types, and `extern` declarations state that boundary on their signature: usually the types decide which parameter supplies the result, and when more than one parameter could supply it, the signature names its sources with `from` (`E0601`). Module-private functions without explicit flow clauses infer their exact algebraic lifetime and store summaries inside their defining module instead, while still forbidding local escapes (`E0603`). Why: public boundaries and cross-module callers check against signatures alone, while intra-module helpers propagate exact flows without boilerplate.
+A result that can hold loans must come from somewhere the caller can see. Usually the types decide which parameter supplies it. When more than one parameter could, an exported function, an interface method, a `fn` type and an `extern` declaration must name the sources with `from` (E0601). A private function may leave the clause out, and the compiler infers it. Why: a caller in another module is checked against the signature alone, so a change to a body cannot break it, while a helper inside one module needs no annotation.
+
+**Private functions.** The compiler infers the flows of a function or method that is not exported, has a body, and writes no `from`, `into` or `ends` clause. It reads all three from the body, and checks every caller in the module against them.
+
+- Inference is all or nothing. Once a private function writes one clause, its signature is the whole contract, and a store it does not declare is E0604.
+- A method in an `impl` block follows its interface method, and a `fn` literal follows the `fn` type it is passed as. An `extern` declaration has no body to read, so it states its flows.
+- A private function used as a `fn` value must still fit the `fn` type (E0608).
+- An exported function that calls a private one is checked against its own clauses as usual.
+- A result that borrows a local is E0603 in every function.
 
 ```mk
 // verdict: ok
@@ -1022,7 +1030,7 @@ At(xs: []i32, i: i32): &i32 {
     return &xs[i]
 }
 
-// Private helper without `from`: algebraic summary infers from a, b inside its module.
+// Private, with no clause: the compiler infers `from a, b` from the body.
 PrivLongest(a: str, b: str): str {
     if a.Len() > b.Len() {
         return a
@@ -1306,6 +1314,46 @@ Index.First(&self): str from self.words {
 }
 ```
 
+The difference shows at the caller. A result `from h.text` borrows only the text the field points at, so the caller may replace the field. A result `from h` keeps `h` itself borrowed:
+
+```mk
+// verdict: ok
+struct Holder {
+    text: str
+}
+
+ReadText(h: &Holder): str from h.text {
+    return h.text
+}
+
+Replaces(): bool {
+    var h := Holder(text: "one")
+    s := ReadText(&h)
+    h.text = "two" // s borrows the old text, not h
+    return s == "one"
+}
+```
+
+```mk
+// verdict: reject E0502
+struct Holder {
+    text: str
+}
+
+ReadHolder(h: &Holder): str from h {
+    return h.text
+}
+
+Replaces(): bool {
+    var h := Holder(text: "one")
+    s := ReadHolder(&h)
+    h.text = "two" // <- E0502
+    return s == "one"
+}
+```
+
+Fix: say `from h.text`, or write no clause, since the types already give that answer here.
+
 The rules for `from p.f`:
 
 - `p` must be a reference. On a by-value `p`, write `from p`.
@@ -1332,7 +1380,7 @@ Fix: write `from self`. The result then keeps `self` borrowed, which is what an 
 
 ### R11. `into`, and `*q into p`
 
-An exported function, interface method, indirect `fn` type, or `extern` declaration that stores one parameter inside another says so in its signature with `into`; omitting it is rejected (`E0604`). Module-private functions without explicit flow clauses infer their field-precise store summaries inside their defining module automatically, and callers track those stores against every argument's lifetime. Why: cross-module and indirect callers rely on declared signatures alone, while module-private helpers stay annotation-light.
+An exported function, an interface method, a `fn` type or an `extern` declaration that stores one parameter inside another says so in its signature with `into`. Leaving it out is E0604. A [private function](#r9-result-sources) that writes no clause has its stores inferred from its body, field by field, and its callers are checked against them. Why: a caller must know that an argument is kept, or it could end the argument too soon.
 
 ```mk
 // verdict: ok
@@ -1644,7 +1692,32 @@ Fix: declare `*self into self`, as the accepted `Deep.Mix` does.
 
 **Chains.** Clauses chain: `x into q` and `q into p` together declare `x` into `p`, and so do `*q into p` steps after the first, so `*a into b, *b into a` declares `a`'s contents into `a`. A result `from p` may hold what was declared into `p`, because the call applies the stores before it reads the result. The cookbook's `AddChild` relies on this: `name into a`, `a into parent`, and a result `from a` that holds `name`.
 
-**Allocators.** A `List`, `Map` or `Text` made in an arena holds a loan on the arena. A value stored into a `List`, `Map` or `Cell` made in an arena is stored into the arena's memory. So the store reaches the arena itself, and a parameter arena needs the clause:
+**Allocators.** A `List`, `Map` or `Text` made in an arena holds a loan on the arena. A value stored into a `List`, `Map` or `Cell` made in an arena is stored into the arena's memory. So the store reaches the arena itself, and what the value borrows must live as long as the arena, not only as long as the list. A reference to a local is refused at the first store into a list on `sys.arena`, even when the list is never used again:
+
+```mk
+// verdict: reject E0505
+Collect(sys: &System): OutOfMemory!void {
+    n := 1
+    var refs := List[&int].New(sys.arena)
+    try refs.Push(&n) // <- E0505
+}
+```
+
+Fix: store the value (`List[int]`), or make the list in an arena that ends inside the function:
+
+```mk
+// verdict: ok
+Collect(sys: &System): OutOfMemory!int {
+    n := 1
+    var scratch := try Arena.New(sys.heap)
+    defer scratch.Free()
+    var refs := List[&int].New(&scratch)
+    try refs.Push(&n)
+    return *refs[0]
+}
+```
+
+An arena that is a parameter needs the clause:
 
 ```mk
 // verdict: ok
@@ -1830,7 +1903,23 @@ Stored(r: mut i32) {
 
 Fix: use `r` directly, or use only `s` after the binding.
 
-- The parameter's **declared** type decides implicit call-site reborrowing: a generic parameter `x: T` with `T = mut i32` moves its argument.
+- The parameter's **declared** type decides. `x: mut T` lends the argument. A plain type parameter `x: T` takes it by value, so it moves, even when `T` turns out to be `mut i32`. Otherwise the type argument the compiler inferred would decide who owns the reference:
+
+```mk
+// verdict: reject E0401
+Echo[T](x: T): T {
+    return x
+}
+
+Lost(r: mut i32) {
+    s := Echo(r) // x is declared T, so r moves
+    UseMut(s)
+    UseMut(r) // <- E0401
+}
+```
+
+Fix: lend it explicitly, `Echo(mut *r)`.
+
 - **Explicit reborrowing (`&w` and `mut w`).** Whenever a concrete reference or slice type (`&U`, `mut U`, `[]U`, or `mut []U`) is expected, `&w` and `mut w` explicitly reborrow `mut U`, `&U`, `mut []U`, `&[N]U`, or `mut [N]U` directly — producing the exact same loan as `&*w`, `mut *w`, or `w[..]` without needing `*`. When there is no expected type (`r := &w`) or the expected type is generic / has an inference hole (`Swap(mut ra, mut rb)`), `&w` and `mut w` form a reference to the reference (`&&T`, `mut &T`), preserving reference swapping and double-reference locals. `&*w` and `mut *w` remain valid everywhere and are required for raw pointers `*T` (inside `unsafe`) and open generic arguments (`raw.Of(&*st)`).
 
 ```mk
@@ -1877,6 +1966,107 @@ Grow(list: mut List[int]): OutOfMemory!void {
 }
 ```
 
+An element that is copied out is a value like any other. It is read, bounds check included, before the receiver is borrowed:
+
+```mk
+// verdict: ok
+Repeat(list: mut List[int]): OutOfMemory!void {
+    try list.Push(list[0])
+}
+
+AddTo(list: mut List[int], x: int) {
+    list[0] += x
+}
+
+struct Cursor {
+    at: mut int
+    value: int
+}
+
+Copies(a: &Arena): OutOfMemory!int {
+    var list := List[int].New(a)
+    try list.Push(7)
+    try Repeat(mut list)
+    AddTo(mut list, list[1]) // list[1] is read first
+    var xs := [1, 2]
+    s := xs[..]
+    c := Cursor(at: mut xs[0], value: s[1]) // and so is s[1]
+    *c.at += c.value
+    return list[0] + xs[0]
+}
+```
+
+What counts is what the value still borrows once it has been read:
+
+- **A copied value** such as an `int` borrows nothing. Reading it borrows the list only for the read.
+- **A copied value that carries a loan** still borrows. Copying a record copies the references in it, and their loans with them (R7).
+- **A reference into the list**, `&list[0]`, borrows the list's storage. A growth may move the elements, so the reference may not be used after it.
+
+The second and third are refused while the reference is still used, whatever the order of evaluation:
+
+```mk
+// verdict: reject E0501
+KeepsRef(list: mut List[int]): OutOfMemory!int {
+    first := &list[0]
+    try list.Push(7) // <- E0501
+    return *first
+}
+```
+
+Fix: copy the value, `first := list[0]`, or take the reference again after the push.
+
+```mk
+// verdict: reject E0501
+struct Mark {
+    at: &int
+    line: int
+}
+
+KeepsMark(list: mut List[int]): OutOfMemory!int {
+    m := Mark(at: &list[0], line: 1)
+    copy := m        // copies the reference in m, and its loan
+    try list.Push(7) // <- E0501
+    return *copy.at
+}
+```
+
+Fix: keep an index in the record instead of a reference.
+
+The same order lets one call read through an exclusive reference and then borrow what it points at, when the reference is not used again:
+
+```mk
+// verdict: ok
+Add(a: int, b: &int): int {
+    return a + *b
+}
+
+Reads(): int {
+    var n := 4
+    r := mut n
+    *r = 5
+    return Add(*r, &n) // *r is read, and r is done, before &n is formed
+}
+```
+
+```mk
+// verdict: reject E0504
+Add(a: int, b: &int): int {
+    return a + *b
+}
+
+ReadsAgain(): int {
+    var n := 4
+    r := mut n
+    sum := Add(*r, &n) // <- E0504
+    *r = sum
+    return n
+}
+```
+
+Fix: borrow through `r` (`Add(*r, &*r)`), or finish with `r` first.
+
+Two borrows of one call must not conflict with each other either:
+
 ```mk
 // verdict: reject E0501
 Same() {
@@ -1887,11 +2077,31 @@ Same() {
 
 Fix: the two exclusive borrows of one call must be of different places, such as `Swap(mut a, mut b)`.
 
-A borrow's whole place, index expressions and bounds checks included, is evaluated when the borrow is formed. An assignment evaluates its right side first, then its place.
+A borrow's whole place, index expressions and bounds checks included, is evaluated when the borrow is formed.
+
+An assignment evaluates its right side first, then the index expressions and checks of its place, and then writes. A right side that is only a read through a reference, or one operator applied to it, counts as part of the write, so the reference is still in use when the place is written: with `r := &n`, both `n = *r` and `n = *r + 1` are E0502. Copy `*r` to a local first:
+
+```mk
+// verdict: reject E0502
+InPlace(): int {
+    var n := 1
+    r := &n
+    n = *r + 1 // <- E0502
+    return n
+}
+
+ThroughLocal(): int {
+    var n := 1
+    r := &n
+    old := *r // the last use of r
+    n = old + 1
+    return n
+}
+```
 
 **Captures.** A `fn` literal may name locals and parameters of the enclosing function when it is written directly as the argument of a `const` parameter of `fn` type, in a call that is not `s.go`:
 
-- A captured name `x` that the literal only reads is a shared borrow `&x`. One that the literal assigns, borrows `mut`, calls a `mut self` method on, or reborrows `mut` is an exclusive borrow (`mut x`, or a reborrow `mut *x` or `mut x[..]` when `x` is already a `mut T` or `mut []T`). Both kinds of capture borrow are formed at the call together with the `&p` and `mut p` operands (after plain arguments are evaluated), so R5 catches conflicting borrows: `xs.Sort(fn(a: &i32, b: &i32): bool { return xs.Len() > 1 })`, `xs.Sort(fn(a: &i32, b: &i32): bool { xs.Push(1) else {}; return *a < *b })`, and two `const` `fn` arguments mutating the same local are E0501.
+- A captured name `x` that the literal only reads is a shared borrow `&x`. One that the literal assigns, borrows `mut`, calls a `mut self` method on, or reborrows `mut` is an exclusive borrow (`mut x`, or a reborrow `mut *x` or `mut x[..]` when `x` is already a `mut T` or `mut []T`). Both kinds of capture borrow are formed at the call together with the `&p` and `mut p` operands (after plain arguments are evaluated), so R5 catches conflicting borrows. The examples after this list show them.
 - To mutate a captured binding or value (`x = v`, `mut x`, `x.MutMethod()`), `x` must be declared `var` (E0508), unless the literal only mutates through a captured `mut T` or `mut []T` (`*r = v`, `zs[i] = v`). Writing through a captured `&T` or `[]T` is E0507.
 - Inside the literal, a captured variable is borrowed and cannot be moved out of (even a `var` linear or unique local): moving a non-plain capture is E0609.
 - A capture is not a parameter of the literal, so no `from` or `into` clause can name it. A literal whose result could hold a loan on a captured name, that stores a loan on a captured name into one of its parameters, or that stores a non-static loan (from a parameter, another capture, or writable global memory) into a captured variable is E0609. Storing a literal-local loan into a captured variable is E0505.
@@ -1908,6 +2118,43 @@ CountSorted(xs: mut []i32): int {
         return *a < *b
     })
     return compares
+}
+```
+
+`Sort` borrows its receiver `mut`, so a comparison may not use the list it sorts. Reading the list is a shared borrow while an exclusive one lives, E0504 (R5). Changing it is a second exclusive borrow, E0501:
+
+```mk
+// verdict: reject E0504
+SortsLong(arena: &Arena) {
+    var xs := List[i32].New(arena)
+    xs.Sort(fn(a: &i32, b: &i32): bool { return xs.Len() > 1 && *a < *b }) // <- E0504
+}
+```
+
+```mk
+// verdict: reject E0501
+SortsGrowing(arena: &Arena) {
+    var xs := List[i32].New(arena)
+    xs.Sort(fn(a: &i32, b: &i32): bool { // <- E0501
+        xs.Push(1) else {}
+        return *a < *b
+    })
+}
+
+SortsLent(xs: mut List[i32]) {
+    xs.Sort(fn(a: &i32, b: &i32): bool { return xs.Len() > 1 && *a < *b }) // <- E0501
+}
+```
+
+The code names the borrow that comes second. In `SortsLent`, `xs` is already a `mut` reference, which the call reborrows after the captures are formed (R12), so the exclusive borrow is the second one.
+
+Fix: compute what the comparison needs before the call, and capture that:
+
+```mk
+// verdict: ok
+SortsLong(xs: mut List[i32]) {
+    long := xs.Len() > 1
+    xs.Sort(fn(a: &i32, b: &i32): bool { return long && *a < *b })
 }
 ```
 
@@ -2728,7 +2975,8 @@ A signature is the whole contract between a function and its callers. These are 
 
 | You write | It means | Rule |
 |---|---|---|
-| nothing | The types decide where a result comes from, and the function stores no argument into another | R9, R10, R11 |
+| nothing, on an exported function | The types decide where a result comes from, and the function stores no argument into another | R9, R10, R11 |
+| nothing, on a private function | The compiler infers where the result comes from, what is stored and what ends from the body | R9, R11 |
 | `: T from p` | The result borrows `p`, and `p` stays borrowed while the result lives | R10 |
 | `: T from p.f` | The result came through the reference in `p.f`; `p` stays free | R10 |
 | `: T from a, b` | The result may come from either | R9 |
@@ -2742,17 +2990,17 @@ A signature is the whole contract between a function and its callers. These are 
 | `mut view struct` | A `view struct` that also accepts loan stores through `&` | R16, R18 |
 | `linear struct` | Values of the type must be consumed | R1, R2 |
 
-The same clauses appear in `fn` types and interface methods (R9). The compiler checks one function at a time and reads only signatures at calls. There are no lifetime variables, no variance and no inference across functions.
+The same clauses appear in `fn` types and interface methods (R9). The compiler checks one function at a time, and at a call it reads the callee's clauses, written or inferred. Inference stays inside a module. There are no lifetime variables and no variance.
 
 ## 6. Hard cases
 
-These are programs that memory models tend to get wrong, with Mk's verdict and the rule that decides it. The Rust column gives rustc's behaviour for the same program where known.
+These are programs that memory models tend to get wrong, with Mk's verdict and the rule that decides it. The Rust column gives rustc's behaviour for the same program where known. A case that ends in E0601 or E0604 takes the function to be exported, or to have written another clause. A private function with no clause is accepted there, and a caller that breaks what it infers gets the error.
 
 | ID | Case | Mk verdict | Rust | Why |
 |---|---|---|---|---|
 | H01 | NLL problem case 3: return a borrow from a lookup, insert on miss | Accept | Rejected by NLL, accepted by Polonius Alpha | The `none` edge holds no loan |
 | H02 | Linked-list cursor, then write through the cursor | Accept | Rejected, including Polonius Alpha `conditional()` | R15 |
-| H03 | `v.Push(v.Len())` | Accept | Accepted through two-phase borrows | R13 |
+| H03 | `v.Push(v.Len())`, and `v.Push(v[0])` for a plain element | Accept | Accepted through two-phase borrows | R13 |
 | H04 | `Swap(mut x, mut y)` on `&T` values | Accept, with `*a into b, *b into a` | Accept | R11 |
 | H05 | Reference into a list, then `Push` | Reject E0501 | Reject | R5 |
 | H06 | Iterate, and mutate the list in the loop | Reject E0501 | Reject | One loan for the loop |
