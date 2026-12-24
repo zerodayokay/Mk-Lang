@@ -3,7 +3,8 @@
 //
 // What: TestCompilesHoldsInItem, TestCompilesSignatureCallers,
 // TestCompilesPastDependency, TestCompilesEverySurface,
-// TestCompilesPropertyCorpus and TestCompilesManyFixes.
+// TestCompilesPropertyCorpus, TestCompilesManyFixes and
+// TestCompilesPastUnknownName.
 //
 // How: programs whose mistake has a one-token repair are given that repair as
 // a compiles fix and verified; and every compiles fix that the check of the
@@ -398,4 +399,33 @@ func TestCompilesManyFixes(t *testing.T) {
 		t.Errorf("%d rechecks", rechecks)
 	}
 	t.Logf("%d rechecks", rechecks)
+}
+
+// TestCompilesPastUnknownName: a fix in a report of unknown names is judged by
+// what its own function comes to, borrows included, although the unknown name
+// of another function would end the check before the types.
+func TestCompilesPastUnknownName(t *testing.T) {
+	t.Parallel()
+	const src = "Keep(xs: []u8): []u8 from xs {\n    return xs\n}\n\n" +
+		"A(): %s {\n    page: [4]u8 = [1, 2, 3, 4]\n    return Gone(page)\n}\n\n" +
+		"B(): int {\n    return Missing()\n}\n"
+	for _, c := range []struct{ name, result, text, alt string }{
+		{"holds", "int", "Keep(page[..]).Len()", ""},
+		{"escapes", "[]u8", "Keep(page[..])", "(not checked to compile: recompiled, then E0603: "},
+		{"another type", "int", "Keep(page[..])", "(not checked to compile: recompiled, then E0301: "},
+	} {
+		text := strings.Replace(src, "%s", c.result, 1)
+		r, _ := verifyWith(t, text, maxVerify, func(res Result) {
+			d := res.Report.Diags[0].Diag
+			at := strings.Index(text, "Gone(page)")
+			d.Fixes, d.Alternatives = nil, nil
+			d.Fix(diag.Fix{Class: diag.Compiles, Why: "call another", Edits: []diag.Edit{{Text: c.text,
+				Span: source.Span{File: d.At.File, Start: uint32(at), End: uint32(at + len("Gone(page)"))}}}})
+		})
+		d := r.Report.Diags[0].Diag
+		if kept := len(d.Fixes) == 1; r.Report.Phase != diag.PhaseNames || len(r.Report.Diags) != 2 || kept != (c.alt == "") ||
+			!kept && !strings.Contains(d.Alternatives[0], c.alt) {
+			t.Errorf("%s: kept %v, %q:\n%s", c.name, kept, d.Alternatives, diagLines(r))
+		}
+	}
 }

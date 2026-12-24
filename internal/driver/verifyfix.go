@@ -126,22 +126,23 @@ type vcand struct {
 // verifyFixes verifies fixes: each compiles fix whose edits all lie in one
 // package file is recompiled before it is offered, and one whose recompile
 // leaves an error where it was written (recheck.whyNot) becomes an alternative
-// naming what it would have written and what comes next. A fix it cannot recompile (an edit in std or in two
-// files, a session that does not start, one past the bound) is downgraded too,
-// and its alternative says it was not recompiled: compiles means checked.
+// naming what it would have written and what comes next. A fix it cannot
+// recompile (an edit in std or in two files, a session that does not start,
+// one past the bound) is downgraded too, and its alternative says it was not
+// recompiled: compiles means checked.
 //
 // Rechecks are spent in groups, since a one-shot mk check pays for each: one
-// fix per diagnostic and per line, edits apart and adding no line, all
-// applied at once. A group is kept whole when its recheck is base less the
-// group's diagnostics and nothing else (groupKept); otherwise the fixes whose
-// own functions have an error are taken out and recompiled alone, and the rest
-// is tried again (recheck.sort). A group of clauses, or of fixes in one
-// function, is halved. A fix alone is judged by recheck.whyNot or, a proven clause, by settleClause. A report whose fixes all hold costs one recheck
-// after the base. budget bounds the rechecks of a fix alone (the first
-// budget fixes are always rechecked, alone if their group fails) and half of
-// it the group rechecks; the base is not counted. With clausesOnly only the
-// proven clause fixes are verified (mk fix's rounds). It returns the
-// rechecks made.
+// fix per diagnostic and per line, edits apart and adding no line, all applied
+// at once. A group is kept whole when its recheck is base less the group's
+// diagnostics and nothing else (groupKept); otherwise the fixes whose own
+// functions have an error are taken out and recompiled alone, and the rest is
+// tried again (recheck.sort). A group of clauses, or of fixes in one function,
+// is halved. A fix alone is judged by recheck.whyNot or, a proven clause, by
+// settleClause. A report whose fixes all hold costs one recheck after the
+// base. budget bounds the rechecks of a fix alone (the first budget fixes are
+// always rechecked, alone if their group fails) and half of it the group
+// rechecks; the base is not counted. With clausesOnly only the proven clause
+// fixes are verified (mk fix's rounds). It returns the rechecks made.
 func (s *Session) verifyFixes(res Result, ov *overlay, cfg Config, base *Result, budget int, clausesOnly bool) int {
 	var cands, clauses []vcand
 	bad := map[*diag.Diagnostic]map[int]string{}
@@ -322,9 +323,10 @@ func overlaps(taken [][2]uint32, eds []diag.Edit) bool {
 }
 
 // settle verifies group g: kept whole, else sorted or halved; a fix alone is
-// judged by what its recheck finds in the items it edits (recheck.whyNot). Past the group cap a group is settled fix by
-// fix; past the budget a fix is not recompiled alone, and its alternative
-// says whether a failed group held it (tried).
+// judged by what its recheck finds in the items it edits (recheck.whyNot).
+// Past the group cap a group is settled fix by fix; past the budget a fix is
+// not recompiled alone, and its alternative says whether a failed group held
+// it (tried).
 func (v *verifier) settle(g []vcand, tried bool) {
 	if len(g) > 1 && v.groups >= v.budget/2 {
 		// Group rechecks have their own cap, so they never take a fix
