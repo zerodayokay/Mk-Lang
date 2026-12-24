@@ -169,7 +169,11 @@ Act(sys: &System, mode: str, rest: []str): Failure!int {
         dir := if rest.Len() > 1 { rest[1] } else { sys.Env("LOCALAPPDATA") else { "" } }
         return try Ruin(sys, dir, rest[0])
     } else if mode == "turn" {
-        return if try LinkTo(sys.arena, rest[1], rest[0]) { 0 } else { 1 }
+        return if try Linked(
+            sys,
+            try sys.arena.Fmt("\\\\?\\{p}", (p: rest[1])),
+            rest[0],
+        ) { 0 } else { 1 }
     } else if mode == "swap" {
         try Swap(sys, rest[1], rest[0])
     } else if mode == "greet" {

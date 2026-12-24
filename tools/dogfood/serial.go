@@ -65,6 +65,14 @@ func serialArgs(port int, logfile string) []string {
 // and the result's stdout is the guest's serial output followed by
 // whatever QEMU itself wrote to its stdout. QEMU is killed after limit.
 func runSerial(argv []string, dir string, env []string, stdin string, limit time.Duration) result {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	return runSerialUntil(ctx, argv, dir, env, stdin)
+}
+
+// runSerialUntil is runSerial with QEMU killed, and the result timed out,
+// once ctx is over.
+func runSerialUntil(ctx context.Context, argv []string, dir string, env []string, stdin string) result {
 	var input []byte
 	if stdin != "" {
 		b, err := os.ReadFile(stdin)
@@ -78,9 +86,12 @@ func runSerial(argv []string, dir string, env []string, stdin string, limit time
 		return result{err: "serial: " + err.Error()}
 	}
 	defer ln.Close()
+	// A log an earlier run left in dir would stand for this run's output
+	// when QEMU ends before it makes its own.
 	logfile := filepath.Join(dir, "serial.log")
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	defer cancel()
+	if err := os.Remove(logfile); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return result{err: "serial: " + err.Error()}
+	}
 	args := append(append([]string{}, argv[1:]...), serialArgs(ln.Addr().(*net.TCPAddr).Port, logfile)...)
 	cmd := exec.CommandContext(ctx, argv[0], args...)
 	cmd.Dir = dir
@@ -92,11 +103,10 @@ func runSerial(argv []string, dir string, env []string, stdin string, limit time
 	if err := cmd.Start(); err != nil {
 		return result{err: err.Error()}
 	}
-	line := &serialLine{done: make(chan struct{})}
+	line := &serialLine{more: make(chan struct{}, 1), done: make(chan struct{})}
 	accepted := make(chan struct{})
 	go func() {
 		defer close(accepted)
-		ln.SetDeadline(time.Now().Add(limit))
 		c, err := ln.Accept()
 		if err != nil {
 			close(line.done)
@@ -107,7 +117,7 @@ func runSerial(argv []string, dir string, env []string, stdin string, limit time
 		go line.write(input)
 	}()
 	err = cmd.Wait()
-	ln.Close() // QEMU exited before it connected: Accept returns
+	ln.Close() // QEMU ended before it connected: Accept returns
 	<-accepted
 	if line.conn != nil {
 		// What QEMU sent before it exited is in the socket; read it out,
@@ -142,6 +152,7 @@ type serialLine struct {
 	mu   sync.Mutex
 	buf  []byte
 	last time.Time     // when the last output arrived
+	more chan struct{} // holds a token when output arrived since it was taken
 	done chan struct{} // closed when the reader stops
 }
 
@@ -157,6 +168,10 @@ func (l *serialLine) read() {
 			l.buf = append(l.buf, b[:n]...)
 			l.last = time.Now()
 			l.mu.Unlock()
+			select {
+			case l.more <- struct{}{}:
+			default:
+			}
 		}
 		if err != nil { // io.EOF, a reset, or the harness's Close
 			return
@@ -187,22 +202,30 @@ func (l *serialLine) write(input []byte) {
 
 // answered waits until the guest has printed past mark bytes and then
 // paused for serialPause, or has printed nothing past mark for
-// serialQuiet; false when the line closed first.
+// serialQuiet; false when the line closed first. It wakes when output
+// arrives or a pause can be over, not at fixed ticks: on a busy machine
+// each wake waits for a processor, and a case has a line of input for each.
 func (l *serialLine) answered(mark int) bool {
 	start := time.Now()
-	tick := time.NewTicker(max(serialPause/10, time.Millisecond))
-	defer tick.Stop()
 	for {
 		l.mu.Lock()
 		n, last := len(l.buf), l.last
 		l.mu.Unlock()
-		if n > mark && time.Since(last) >= serialPause || n <= mark && time.Since(start) >= serialQuiet {
+		left := serialQuiet - time.Since(start)
+		if n > mark {
+			left = serialPause - time.Since(last)
+		}
+		if left <= 0 {
 			return true
 		}
+		t := time.NewTimer(left)
 		select {
 		case <-l.done:
+			t.Stop()
 			return false
-		case <-tick.C:
+		case <-l.more:
+			t.Stop()
+		case <-t.C:
 		}
 	}
 }

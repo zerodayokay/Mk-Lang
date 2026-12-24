@@ -9,6 +9,7 @@ import std.core
 import std.fs
 import std.raw
 import std.sys
+import std.task
 import std.time
 
 // Regression blocks, each named after the behaviour it pins. A block
@@ -366,6 +367,7 @@ test "Spawn in a scope cancelled at 0, 1, 50, 200 and 1000 us is Canceled with n
     h2 := PtHandles()
     if h2 >= 0 {
         Assert(h1 - h0 <= 8 || h2 - h1 <= 8)
+        Assert(!SpWin() || task.PoolThreads() <= PtRunJobs)
     }
 }
 

@@ -35,11 +35,11 @@ Ruin(sys: &System, dir: str, target: str): Failure!int {
         return 1
     }
     direct := try a.Fmt("\\\\?\\{dir}\\link", (dir))
-    if !(try LinkTo(
-        a,
-        deepest,
+    if !(try Linked(sys, deepest, target)) || !(try MakeOpen(a, direct)) || !(try Linked(
+        sys,
+        direct,
         target,
-    )) || !(try MakeOpen(a, direct)) || !(try LinkTo(a, direct, target)) {
+    )) {
         return 2
     }
     if !(try ShutOut(a, inside)) || !(try ShutOut(a, locked)) {
@@ -51,7 +51,7 @@ Ruin(sys: &System, dir: str, target: str): Failure!int {
     }
     // Eight bytes of a tag, sixteen of an owner and none of data.
     tag: [12]u16 = [Trunc[u16](LooseTag), Trunc[u16](LooseTag >> 16), 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]
-    if !(try Mark(a, loose, &tag)) {
+    if (try Mark(a, loose, &tag)) != 0 {
         return 5
     }
     first := try Nest(a, try a.Fmt("\\\\?\\{dir}\\first", (dir))) else return 6
@@ -84,7 +84,7 @@ Swap(sys: &System, dir: str, target: str): Failure!void {
             _ = try DeletePath(a, inside)
         }
         linked := try LinkTo(a, entry, target)
-        if linked && !told {
+        if linked == 0 && !told {
             told = true
             try sys.Print("swaps")
             var out := sys.Stdout()
@@ -173,8 +173,33 @@ AccessFor(identities: []i32, room: mut [AccessBytes / 8]u64): *u64 {
     }
 }
 
-// LinkTo makes the empty directory path a junction to target.
-LinkTo(a: &Arena, path: str, target: str): OutOfMemory!bool {
+// Linked is LinkTo that says why it failed. The code alone does not name the
+// refused half: Windows opens the link, and for a confined program the target
+// too, so each is tried by itself, and a link that stays in this directory.
+Linked(sys: &System, path: str, target: str): Failure!bool {
+    a := sys.arena
+    code := try LinkTo(a, path, target)
+    if code == 0 {
+        return true
+    }
+    try sys.Print(
+        "link {path} to {target}: error {code}, open the link {l}, write to the target {w}, read it {r}, link to itself {i}\n",
+        (
+            path,
+            target,
+            code,
+            l: try OpenPath(a, path, Write, OpenExisting),
+            w: try OpenPath(a, target, Write, OpenExisting),
+            r: try OpenPath(a, target, Read, OpenExisting),
+            i: try LinkTo(a, path, path[4..]),
+        ),
+    )
+    return false
+}
+
+// LinkTo makes the empty directory path a junction to target. It gives 0 or
+// the error code.
+LinkTo(a: &Arena, path: str, target: str): OutOfMemory!u32 {
     name := try Wide(a, try a.Fmt("\\??\\{target}", (target)))
     bytes := Cast[u16](name.Len() * 2)
     units := try a.Slice[u16](LinkUnits)
@@ -194,8 +219,9 @@ LinkTo(a: &Arena, path: str, target: str): OutOfMemory!bool {
     return try Mark(a, path, units[0..name.Len() + 9])
 }
 
-// Mark makes the directory path the link that units describe.
-Mark(a: &Arena, path: str, units: []u16): OutOfMemory!bool {
+// Mark makes the directory path the link that units describe. It gives 0 or
+// the error code.
+Mark(a: &Arena, path: str, units: []u16): OutOfMemory!u32 {
     wide := try Wide(a, path)
     var got: u32 = 0
     unsafe "kernel32; the name is terminated, units is live and the handle is closed at once" {
@@ -209,10 +235,10 @@ Mark(a: &Arena, path: str, units: []u16): OutOfMemory!bool {
             raw.Null[void](),
         )
         if raw.Addr(h) == Invalid {
-            return false
+            return windows.GetLastError()
         }
         defer { _ = windows.CloseHandle(h) }
-        return windows.DeviceIoControl(
+        done := windows.DeviceIoControl(
             h,
             Cast[u32](windows.FsctlSetReparsePoint),
             raw.PtrCast[u16, void](raw.Data(units)),
@@ -222,6 +248,7 @@ Mark(a: &Arena, path: str, units: []u16): OutOfMemory!bool {
             raw.OfMut(mut got),
             raw.Null[windows.Overlapped](),
         ) != 0
+        return if done { 0 } else { windows.GetLastError() }
     }
 }
 

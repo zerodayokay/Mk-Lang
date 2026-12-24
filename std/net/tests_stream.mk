@@ -757,6 +757,41 @@ const BackpressureChunkBytes: int = 4096
 const BackpressureMaxQueuedBytes: int = 262144
 const BackpressureDeadlineMs: i64 = 500
 const BackpressureMaxWrites: int = 256
+// 16 MiB: far above any window a system announces by itself.
+const BackpressureMaxAnnounced: int = 4096
+
+// BackpressureFill writes c full until a write makes no progress for
+// BackpressureDeadlineMs, at most max chunks, while nobody reads the peer:
+// whether one stalled, and the bytes the writes reported. The first write
+// needs no deadline when c starts empty; one that ran out before a busy
+// machine got here would queue nothing. Each later write has a deadline of
+// its own, so the time the writes before it took does not count.
+BackpressureFill(io: Io, c: &Stream, max: int): Error!(stalled: bool, queued: int) {
+    var chunk: [BackpressureChunkBytes]u8 = [0x5A; BackpressureChunkBytes]
+    var queued := try c.Write(io, &chunk)
+    for _ in 1..max {
+        scope w := io.Scope() {
+            w.CancelAfter(time.Millis(BackpressureDeadlineMs))
+            n := c.Write(io, &chunk) else e {
+                Assert(ErrorName(e) == "Canceled")
+                return (stalled: true, queued: queued)
+            }
+            queued += n
+        }
+    }
+    return (stalled: false, queued: queued)
+}
+
+// BackpressureDrain reads at least n bytes from s.
+BackpressureDrain(io: Io, s: &Stream, n: int): Error!void {
+    var rx: [BackpressureChunkBytes]u8 = [0; BackpressureChunkBytes]
+    var drained := 0
+    for drained < n {
+        k := try s.Read(io, mut rx[..])
+        Assert(k > 0)
+        drained += k
+    }
+}
 
 test "SetBuffers(16384, 0) stalls backpressured writes before 256 KiB and recovers on drain" (sys: &System) {
     l := TnListen(sys.io)
@@ -766,35 +801,32 @@ test "SetBuffers(16384, 0) stalls backpressured writes before 256 KiB and recove
     defer s.Close()
     try s.SetBuffers(BackpressureRecvBufBytes, 0)
     try c.SetBuffers(0, BackpressureRecvBufBytes)
-    var chunk: [BackpressureChunkBytes]u8 = [0x5A; BackpressureChunkBytes]
-    var queued := 0
-    var stalled := false
-    scope w := sys.io.Scope() {
-        w.CancelAfter(time.Millis(BackpressureDeadlineMs))
-        for _ in 0..BackpressureMaxWrites {
-            n := c.Write(sys.io, &chunk) else e {
-                Assert(ErrorName(e) == "Canceled")
-                stalled = true
-                break
-            }
-            queued += n
-        }
-    }
+    // TCP never takes back a receive window it has announced, and the
+    // connection announced one before SetBuffers, from the system's own
+    // buffer size. macOS's for loopback may be above the bound, so there the
+    // bound holds from the next window on: use this one up and drain it, and
+    // every window after it comes from the size set here.
+    a := try BackpressureFill(sys.io, &c, BackpressureMaxAnnounced)
+    // Shown only when the block fails.
+    try sys.Print(
+        "announced window: stalled {stalled} after {queued} bytes\n",
+        (stalled: a.stalled, queued: a.queued),
+    )
+    Assert(a.stalled && a.queued > 0)
+    Assert(Target.os == core.Os.Macos || a.queued < BackpressureMaxQueuedBytes)
+    try BackpressureDrain(sys.io, &s, a.queued)
+    (stalled, queued) := try BackpressureFill(sys.io, &c, BackpressureMaxWrites)
+    try sys.Print("window as set: stalled {stalled} after {queued} bytes\n", (stalled, queued))
     Assert(stalled && queued > 0 && queued < BackpressureMaxQueuedBytes)
-    // Drain from s (including any prefix sent by the cancelled Write), then send tail.
-    var rx: [BackpressureChunkBytes]u8 = [0; BackpressureChunkBytes]
-    var drained := 0
-    for drained < queued {
-        k := try s.Read(sys.io, mut rx[..])
-        Assert(k > 0)
-        drained += k
-    }
+    // Drain from s, then send tail. Each of the two cancelled Writes may have
+    // sent up to a chunk that no count includes; it comes before the tail.
+    try BackpressureDrain(sys.io, &s, queued)
     var tail: [16]u8 = [0x7B; 16]
     try c.WriteAll(sys.io, &tail)
     var total_tail := 0
     var run := 0
     var found := false
-    for total_tail < BackpressureChunkBytes + 64 {
+    for total_tail < 2 * BackpressureChunkBytes + 64 {
         var one: [1]u8 = [0]
         k := try s.Read(sys.io, mut one[..])
         if k == 0 {

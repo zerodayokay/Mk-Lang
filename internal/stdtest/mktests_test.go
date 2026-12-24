@@ -8,6 +8,7 @@
 package stdtest
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -183,6 +184,20 @@ func stdSkipped(tc driver.TestCase) (string, bool) {
 	return reason, ok && strings.TrimSpace(reason) != ""
 }
 
+// slowestBlocks lists the n blocks that ran longest, a line each. go test
+// shows it under a module that failed: a block that came near its time
+// limit or passed it is then seen beside what ran at that time.
+func slowestBlocks(tests []driver.TestCase, n int) string {
+	byTime := slices.SortedStableFunc(slices.Values(tests), func(a, b driver.TestCase) int {
+		return cmp.Compare(b.Duration, a.Duration)
+	})
+	var out strings.Builder
+	for _, tc := range byTime[:min(n, len(byTime))] {
+		fmt.Fprintf(&out, "\n%7.1fs %q", tc.Duration.Seconds(), tc.Name)
+	}
+	return out.String()
+}
+
 // TestStdMkTests: every test block of every std module outside
 // the runtime ends as its name asks, under mk test --std=<module>, for
 // x86_64-windows natively and x86_64-linux through WSL, at dev and release.
@@ -235,6 +250,7 @@ func TestStdMkTests(t *testing.T) {
 							}
 						}
 						t.Logf("%d declared, %d judged, %d skipped", len(blocks[mod]), len(rep.Tests)-skipped, skipped)
+						t.Logf("slowest blocks:%s", slowestBlocks(rep.Tests, 5))
 					}
 					// Warm std.core first so shared std entries are in cache before parallel modules run.
 					t.Run("std.core", func(t *testing.T) {

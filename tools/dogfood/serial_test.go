@@ -10,6 +10,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -33,6 +34,7 @@ import (
 //   - "tail": reads one line and answers "ok", waits while the next line
 //     arrives, writes 256 KiB and "end", and exits 23 at once with that
 //     line unread, so its socket closes with bytes in its receive buffer.
+//   - "early": exits 23 before it connects or makes its logfile.
 //   - "lost": writes "end" to its logfile only and exits 23, as when the
 //     close reset the socket before the harness read the last bytes.
 //
@@ -50,6 +52,9 @@ func fakeQemu(args []string) int {
 	if serial != "chardev:com1" || !strings.HasPrefix(chardev, "socket,id=com1,") {
 		fmt.Fprintf(os.Stderr, "fake qemu: -serial %q -chardev %q\n", serial, chardev)
 		return 99
+	}
+	if os.Getenv("DFH_QEMU_MODE") == "early" {
+		return 23
 	}
 	opts := map[string]string{}
 	for _, kv := range strings.Split(chardev, ",") {
@@ -171,16 +176,34 @@ func TestSerialInputArrivesWhole(t *testing.T) {
 	in.WriteString("exit 4\n")
 	want.WriteString("bye\n")
 	write(t, dir, map[string]string{"k.in": in.String()})
-	r := runSerial(qemuArgv(t), dir, os.Environ(), filepath.Join(dir, "k.in"), 30*time.Second)
+	// The limit only ends a run that hangs. Each of the 200 lines is a turn
+	// between the harness and the guest, so a busy machine adds a wait for a
+	// processor to every one: 2 to 4 s alone became 19 to 42 s on a fifth of
+	// one processor shared with two busy loops, the output growing all along.
+	r := runSerial(qemuArgv(t), dir, os.Environ(), filepath.Join(dir, "k.in"), 2*time.Minute)
 	if r.err != "" || r.timedOut || r.code != 9 {
-		t.Fatalf("err %q, timed out %v, code %d (want 9); stderr %s", r.err, r.timedOut, r.code, r.stderr)
+		t.Fatalf("err %q, timed out %v, code %d (want 9); stderr %s; stdout after %.1f s: %d bytes of %d\n%s", r.err, r.timedOut, r.code, r.stderr, r.seconds, len(r.stdout), want.Len(), ends(r.stdout))
 	}
 	if string(r.stdout) != want.String() {
 		t.Errorf("stdout: %d bytes, want %d\n%s", len(r.stdout), want.Len(), ends(r.stdout))
 	}
 	// No input: the line stays open, nothing is written, and the guest
-	// sees no end of input until QEMU is stopped.
-	r = runSerial(qemuArgv(t), dir, os.Environ(), "", 2*time.Second)
+	// sees no end of input until QEMU is stopped, which is 1 s after it
+	// booted, however long its start took.
+	dir = t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	go func() {
+		for ctx.Err() == nil {
+			if b, _ := os.ReadFile(filepath.Join(dir, "serial.log")); string(b) == "booting\n" {
+				time.Sleep(time.Second)
+				cancel()
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	r = runSerialUntil(ctx, qemuArgv(t), dir, os.Environ(), "")
 	if !r.timedOut || string(r.stdout) != "booting\n" {
 		t.Errorf("no input: timed out %v, stdout %q, want a timeout after %q", r.timedOut, r.stdout, "booting\n")
 	}
@@ -203,6 +226,18 @@ func TestSerialTailAtExit(t *testing.T) {
 	r = runSerial(qemuArgv(t), dir, os.Environ(), filepath.Join(dir, "k.in"), 30*time.Second)
 	if r.code != 23 || string(r.stdout) != "booting\nend\n" {
 		t.Errorf("lost tail: code %d, stdout %q, want 23 and %q", r.code, r.stdout, "booting\nend\n")
+	}
+}
+
+// TestSerialLogOfAnEarlierRun: a guest that ends before it makes its log
+// has no output, whatever an earlier run in the same directory logged.
+func TestSerialLogOfAnEarlierRun(t *testing.T) {
+	fakeEnv(t, "DFH_QEMU_MODE", "early")
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"serial.log": "booting\nbye\n"})
+	r := runSerial(qemuArgv(t), dir, os.Environ(), "", 30*time.Second)
+	if r.err != "" || r.code != 23 || len(r.stdout) != 0 {
+		t.Errorf("err %q, code %d (want 23), stdout %q, want none", r.err, r.code, r.stdout)
 	}
 }
 
