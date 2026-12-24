@@ -4426,11 +4426,12 @@ body m#test("a list of caches frees each cache") generics=0 params=1 {
   let _7: Lru[int, int] // temp
   let _8: Lru[int, int] // var c
   let _9: OutOfMemory // temp
-  let _10: mut HeapList[Lru[int, int]] // temp
-  let _11: void // temp
+  let _10: Lru[int, int] // temp
+  let _11: mut HeapList[Lru[int, int]] // temp
   let _12: void // temp
   let _13: void // temp
   let _14: void // temp
+  let _15: void // temp
   bb0:
     _2 = &(*(*_1).3)
     _3 = call std.core.Heap:Alloc(copy _2) -> bb1
@@ -4446,12 +4447,14 @@ body m#test("a list of caches frees each cache") generics=0 params=1 {
   bb3:
     _8 = move _7
     scope_end _7
-    _10 = mut _6
-    _11 = call std.core.HeapList:Push[Lru[int, int]](move _10, copy _4, move _8) -> bb5 err try _9 -> bb4
+    _10 = move _8
+    _11 = mut _6
+    _12 = call std.core.HeapList:Push[Lru[int, int]](move _11, copy _4, move _10) -> bb5 err try _9 -> bb4
   bb4:
     _0 = err(copy _9)
     goto bb7
   bb5:
+    scope_end _12
     scope_end _11
     scope_end _10
     scope_end _9
@@ -4460,11 +4463,12 @@ body m#test("a list of caches frees each cache") generics=0 params=1 {
   bb6:
     goto bb10
   bb7 (onerr 1):
-    _12 = call m#impl(std.core.Free for m.Lru):Free[int, int](move _8, copy _4) -> bb8
+    _13 = call m#impl(std.core.Free for m.Lru):Free[int, int](move _8, copy _4) -> bb8
   bb8 (onerr 1):
-    scope_end _12
+    scope_end _13
     goto bb6
   bb9:
+    scope_end _12
     scope_end _11
     scope_end _10
     scope_end _9
@@ -4473,9 +4477,9 @@ body m#test("a list of caches frees each cache") generics=0 params=1 {
     scope_end _4
     return try
   bb10 (defer 0):
-    _13 = call std.core#impl(std.core.Free for std.core.HeapList):Free[Lru[int, int]](move _6, copy _4) -> bb11
+    _14 = call std.core#impl(std.core.Free for std.core.HeapList):Free[Lru[int, int]](move _6, copy _4) -> bb11
   bb11 (defer 0):
-    scope_end _13
+    scope_end _14
     goto bb9
   bb12:
     scope_end _8
@@ -4483,9 +4487,9 @@ body m#test("a list of caches frees each cache") generics=0 params=1 {
     scope_end _4
     return normal
   bb13 (defer 0):
-    _14 = call std.core#impl(std.core.Free for std.core.HeapList):Free[Lru[int, int]](move _6, copy _4) -> bb14
+    _15 = call std.core#impl(std.core.Free for std.core.HeapList):Free[Lru[int, int]](move _6, copy _4) -> bb14
   bb14 (defer 0):
-    scope_end _14
+    scope_end _15
     goto bb12
 }
 body m#test("evicts the oldest") generics=0 params=1 {
@@ -4960,8 +4964,9 @@ body m.Chain generics=0 params=2 {
   let _15: mut Expr // leaf
   let _16: OutOfMemory // temp
   let _17: &Expr // temp
-  let _18: Expr // temp
-  let _19: mut Expr // temp
+  let _18: &Expr // temp
+  let _19: Expr // temp
+  let _20: mut Expr // temp
   bb0:
     _4 = m.Expr.variant0(i64 0)
     _5 = call std.core.Arena:Put[Expr](copy _1, copy _4) -> bb2 err try _3 -> bb1
@@ -5013,11 +5018,13 @@ body m.Chain generics=0 params=2 {
     scope_end _14
     scope_end _13
     scope_end _12
-    _17 = &(*_15)
-    _18 = m.Expr.variant1(copy _6, copy _17)
-    _19 = call std.core.Arena:Put[Expr](copy _1, copy _18) -> bb10 err try _16 -> bb9
+    _17 = copy _6
+    _18 = &(*_15)
+    _19 = m.Expr.variant1(copy _17, copy _18)
+    _20 = call std.core.Arena:Put[Expr](copy _1, copy _19) -> bb10 err try _16 -> bb9
   bb9:
     _0 = err(copy _16)
+    scope_end _20
     scope_end _19
     scope_end _18
     scope_end _17
@@ -5030,7 +5037,8 @@ body m.Chain generics=0 params=2 {
     scope_end _6
     return try
   bb10:
-    _6 = &(*_19)
+    _6 = &(*_20)
+    scope_end _20
     scope_end _19
     scope_end _18
     scope_end _17
@@ -6208,11 +6216,12 @@ body m.Main generics=0 params=1 {
   let _15: &Listener // temp
   let _16: Stream // temp
   let _17: Stream // conn
-  let _18: &Mutex[TextMap[int]] // temp
-  let _19: void // temp
+  let _18: Stream // temp
+  let _19: &Mutex[TextMap[int]] // temp
   let _20: void // temp
-  let _21: TextMap[int] // temp
-  let _22: void // temp
+  let _21: void // temp
+  let _22: TextMap[int] // temp
+  let _23: void // temp
   bb0:
     _2 = &(*(*_1).3)
     _3 = call std.core.Heap:Alloc(copy _2) -> bb1
@@ -6272,9 +6281,11 @@ body m.Main generics=0 params=1 {
     scope_end _16
     scope_end _15
     scope_end _14
-    _18 = &_7
-    _19 = call m.Serve(move _17, copy (*_1).3, copy (*_1).1, copy _18) -> bb16 spawn _13
+    _18 = move _17
+    _19 = &_7
+    _20 = call m.Serve(move _18, copy (*_1).3, copy (*_1).1, copy _19) -> bb16 spawn _13
   bb16:
+    scope_end _20
     scope_end _19
     scope_end _18
     scope_end _17
@@ -6282,9 +6293,9 @@ body m.Main generics=0 params=1 {
   bb17:
     goto bb21
   bb18 (defer 1):
-    _20 = call std.net.Listener:Close(move _12) -> bb19
+    _21 = call std.net.Listener:Close(move _12) -> bb19
   bb19 (defer 1):
-    scope_end _20
+    scope_end _21
     goto bb17
   bb20:
     scope_end _12
@@ -6292,12 +6303,12 @@ body m.Main generics=0 params=1 {
     scope_end _4
     return normal
   bb21 (defer 0):
-    _21 = call std.core.Mutex:Into[TextMap[int]](move _7) -> bb22
+    _22 = call std.core.Mutex:Into[TextMap[int]](move _7) -> bb22
   bb22 (defer 0):
-    _22 = call std.core#impl(std.core.Free for std.core.TextMap):Free[int](move _21, copy _4) -> bb23
+    _23 = call std.core#impl(std.core.Free for std.core.TextMap):Free[int](move _22, copy _4) -> bb23
   bb23 (defer 0):
+    scope_end _23
     scope_end _22
-    scope_end _21
     goto bb20
 }
 body m.Serve generics=0 params=4 {

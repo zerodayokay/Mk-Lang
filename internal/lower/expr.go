@@ -804,7 +804,14 @@ func (bl *builder) keepsLoans(op mir.Operand) bool {
 	if op.Kind != mir.OpCopy || op.Place.Proj.Len == 0 {
 		return false
 	}
-	l := &bl.b.Locals[op.Place.Local]
+	return bl.holdsLoans(op.Place.Local)
+}
+
+// holdsLoans reports whether a use of the local id could keep alive a loan on
+// a place another operand of this body reads: its type holds loans, and it is
+// no parameter with the caller's loans alone (keepsLoans).
+func (bl *builder) holdsLoans(id mir.LocalID) bool {
+	l := &bl.b.Locals[id]
 	f, ok := bl.in.Facts(l.Type)
 	if !ok {
 		return true
@@ -913,16 +920,21 @@ func (bl *builder) inertFor(e ast.Expr, x mir.Operand) bool {
 }
 
 // disjoint reports whether x may be read after a borrow of the place
-// expression p is formed. Two things must hold:
+// expression p is formed. Three things must hold:
 //   - the value is the same: p's root local is neither x's root nor a local an
 //     Index step of x reads, and for an exclusive borrow x has no Deref step (x
 //     may be read through a reference to p's root);
 //   - the late read keeps no loan alive that the borrow could conflict with
 //     (keepsLoans). Two different roots say nothing about this: after
-//     s := xs[..], s[0] and xs have different roots and one storage.
+//     s := xs[..], s[0] and xs have different roots and one storage;
+//   - the borrow keeps no loan alive that the late read could conflict with: a
+//     borrow of h.k keeps what h holds, and with h.r = mut n that is n.
 func (bl *builder) disjoint(p ast.Expr, x mir.Operand, exclusive bool) bool {
 	root, ok := bl.rootLocal(p)
 	if !ok || root == x.Place.Local || bl.keepsLoans(x) {
+		return false
+	}
+	if bl.holdsLoans(root) && bl.lendable(x.Place.Local, root) {
 		return false
 	}
 	for _, s := range bl.b.Proj(x.Place) {

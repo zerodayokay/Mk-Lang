@@ -14,11 +14,11 @@
 // How: a later operand is judged where it is lowered, since the reads must be
 // separate statements in its order. What kind of loan a local holds is not
 // visible in its type (&*r with r a mut T is a &T that keeps r's exclusive
-// loan), so any that holds loans counts as holding an exclusive one. An assignment is recorded instead, and
-// judged when the body is complete: a loan on a local's own storage needs a
-// borrow of that local somewhere in the body, and the borrow may stand below
-// the assignment, in a loop or before a shared cleanup. So x += s[i] with x
-// never borrowed stays one statement.
+// loan), so any that holds loans counts as holding an exclusive one. An
+// assignment is recorded instead, and judged when the body is complete: a loan
+// on a local's own storage needs a borrow of that local somewhere in the body,
+// and the borrow may stand below the assignment, in a loop or before a shared
+// cleanup. So x += s[i] with x never borrowed stays one statement.
 
 package lower
 
@@ -38,7 +38,7 @@ import (
 //   - Behind a move of x's own root, x stays where it is: it is a use after
 //     the move, and must be judged as one.
 //   - An earlier read or move that a loan of x's could cover goes into a slot
-//     of its own first, so that loan is still alive at it.
+//     of its own first, by the same rule, so that loan is still alive at it.
 func (bl *builder) slotAfter(x mir.Operand, at source.Span, n int, earlier func(int) (*mir.Operand, source.Span)) mir.Operand {
 	for i := range n {
 		if e, _ := earlier(i); e != nil && movesRoot(*e, x) {
@@ -47,7 +47,7 @@ func (bl *builder) slotAfter(x mir.Operand, at source.Span, n int, earlier func(
 	}
 	for i := range n {
 		if e, es := earlier(i); e != nil && bl.lentBy(*e, x) {
-			*e = bl.slot(*e, es)
+			*e = bl.slotAfter(*e, es, i, earlier)
 		}
 	}
 	return bl.slot(x, at)
@@ -73,23 +73,29 @@ func (bl *builder) lentBy(e, x mir.Operand) bool {
 
 // keepWrittenOrder reads operands early where the declared order of the fields,
 // in which the aggregate takes them, inverts two written ones that conflict:
-// S(b: r, a: *r) reads *r after r is moved, though a comes before b. ops are
-// the written operands, fields[i] the field of operand i.
+// S(b: r, a: *r) reads *r after r is moved, though a comes before b, and
+// S(b: xs[0], a: xs) reads xs[0] before xs is. ops are the written operands,
+// fields[i] the field of operand i.
 func (bl *builder) keepWrittenOrder(ops []mir.Operand, fields []uint32, es []ast.Expr) {
+	earlier := func(i int) (*mir.Operand, source.Span) { return &ops[i], es[i].Span() }
 	for j := range ops {
 		if !bl.readsLate(ops[j]) {
 			continue
 		}
 		early := false
 		for i := range j {
-			if fields[i] < fields[j] || !movesRoot(ops[i], ops[j]) && !bl.lentBy(ops[i], ops[j]) {
+			if fields[i] < fields[j] {
 				continue
 			}
-			ops[i] = bl.slot(ops[i], es[i].Span())
-			early = true
+			if movesRoot(ops[i], ops[j]) || bl.lentBy(ops[i], ops[j]) {
+				early = true
+			} else if !bl.readsLate(ops[i]) || !movesRoot(ops[j], ops[i]) {
+				continue // else ops[j] stays: the aggregate moves it last
+			}
+			ops[i] = bl.slotAfter(ops[i], es[i].Span(), i, earlier)
 		}
 		if early {
-			ops[j] = bl.slotAfter(ops[j], es[j].Span(), j, func(i int) (*mir.Operand, source.Span) { return &ops[i], es[i].Span() })
+			ops[j] = bl.slotAfter(ops[j], es[j].Span(), j, earlier)
 		}
 	}
 }
