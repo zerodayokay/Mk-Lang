@@ -80,10 +80,14 @@ func (bl *builder) exitScopesKey(from int, kind exitKind, jumpLoop mir.LoopID, j
 		bl.remap = saveRemap
 		s = &bl.scopes[i]
 		for _, n := range s.narrowed {
-			if n.writeBack {
-				t := bl.b.Locals[n.orig].Type
-				bl.assign(bl.b.Place(n.orig), mir.Rvalue{Kind: mir.RvCast, Cast: mir.CastNarrow, A: mir.Copy(bl.b.Place(n.narrowed)), Type: t}, at)
+			v := mir.Copy(bl.b.Place(n.narrowed))
+			if n.back == backMove {
+				v = mir.Move(v.Place)
 			}
+			if n.back == backNone || n.back == backMove && kind == exitReturn && !bl.usedAfter(i) {
+				continue
+			}
+			bl.assign(bl.b.Place(n.orig), mir.Rvalue{Kind: mir.RvCast, Cast: mir.CastNarrow, A: v, Type: bl.b.Locals[n.orig].Type}, at)
 		}
 		if s.kind == scopeStmtScope && s.scopeVar != mir.NoLocal {
 			bl.emit(mir.Statement{Kind: mir.StJoin, Local: s.scopeVar, Cancel: kind != exitFall, Span: bl.span(at)})
@@ -93,6 +97,18 @@ func (bl *builder) exitScopesKey(from int, kind exitKind, jumpLoop mir.LoopID, j
 		}
 		bl.endScopeLocals(i, at)
 	}
+}
+
+// usedAfter reports whether a binding outside scopes[i] may still matter once a
+// `return` has left scopes[i]: an outer cleanup may use it, and a returned
+// error gives a parameter's value back to the caller.
+func (bl *builder) usedAfter(i int) bool {
+	for _, s := range bl.scopes[:i] {
+		if len(s.cleanups) > 0 {
+			return true
+		}
+	}
+	return bl.mayFail
 }
 
 // endScopeLocals is the last two steps of the exit chain for scopes[i]: its temporary
@@ -122,9 +138,9 @@ func (bl *builder) registerCleanup(d *ast.DeferStmt) {
 	if d.Onerr {
 		switch c := bl.in.OnerrConsumes(d.ID()); {
 		case c.Binding != ast.NoNode:
-			rec.consumes = bl.localOf(c.Binding, d.Span())
+			rec.consumes = bl.remapped(bl.localOf(c.Binding, d.Span()))
 		case c.Param != types.NoParam:
-			rec.consumes = mir.LocalID(c.Param)
+			rec.consumes = bl.remapped(mir.LocalID(c.Param))
 		}
 	}
 	bl.defers = append(bl.defers, rec)
@@ -199,7 +215,9 @@ func (bl *builder) successExit(val *mir.Operand, at source.Span, exit mir.ExitKi
 	case val != nil:
 		bl.assign(ret, use(*val), at)
 	}
+	bl.mayFail = exit == mir.ExitMayBeError
 	bl.exitTo(0, exitReturn, at)
+	bl.mayFail = false
 	if bl.open() {
 		bl.term(mir.Terminator{Kind: mir.TermReturn, Exit: exit}, at)
 	}

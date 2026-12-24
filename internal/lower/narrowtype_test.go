@@ -1,8 +1,9 @@
 // Why: inside `if T is X` a type written T is X, so the branch's MIR must
 // name X wherever check recorded it, or mir.Validate fails on a call whose
 // generic argument is T and whose argument is the narrowed copy.
-// What: TestNarrowedTypeArgLowers, TestNarrowedChainLowers and
-// TestNarrowedFnLitLowers.
+// What: TestNarrowedTypeArgLowers, TestNarrowedChainLowers,
+// TestNarrowedFnLitLowers and TestNarrowedCopies (which values a branch copies
+// or moves, and which come back).
 // How: a std module over a std.raw stub calls raw.ReadUnaligned[T] and
 // Id[T] inside `if T is u32`; the generic body lowers with Validate on, and
 // both calls in the branch take u32; a chain of two tests lowers a
@@ -109,4 +110,65 @@ Param[T: Plain](x: T, f: fn(T): T): T {
 `)
 	b.wantClean(t)
 	lowerModule(t, w, b) // every unit lowers with Validate on
+}
+
+// TestNarrowedCopies: a branch copies or moves only what it names; a plain
+// value it writes is copied back, one that is not plain is moved back on every
+// edge after which it may matter; one that is plain as an X alone ends with the
+// branch, named or not.
+func TestNarrowedCopies(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	b := w.add("m", opt{}, `error Bad
+
+linear struct Tok {
+	id: int
+}
+
+Written[T: Plain](var x: T): T {
+	if T is int {
+		x = 2
+	}
+	return x
+}
+
+Ends[T](x: T, drop: fn(T)) {
+	if T is int {
+		return
+	}
+	drop(x)
+}
+
+Left[T](x: T, drop: fn(T)) {
+	if T is Tok {
+		_ = x.id
+	}
+	drop(x)
+}
+
+Fails[T](x: T, drop: fn(T)): Bad!void {
+	if T is Tok {
+		if x.id == 0 {
+			fail Bad
+		}
+		Tok(..) := x
+		return
+	}
+	drop(x)
+}
+`)
+	b.wantClean(t)
+	l := lowerModule(t, w, b)
+	for _, c := range []struct {
+		fn             string
+		in, copy, move int // narrowed copies made, copied back, moved back
+	}{{"Written", 1, 1, 0}, {"Ends", 1, 0, 0}, {"Left", 1, 0, 1}, {"Fails", 1, 0, 1}} {
+		s := l.print(c.fn)
+		in := strings.Count(s, "= Narrow[int](") + strings.Count(s, "= Narrow[Tok](")
+		cp, mv := strings.Count(s, "= Narrow[$0](copy"), strings.Count(s, "= Narrow[$0](move")
+		if in != c.in || cp != c.copy || mv != c.move {
+			t.Errorf("%s makes %d narrowed copies and gives %d back by copy, %d by move; want %d, %d and %d:\n%s",
+				c.fn, in, cp, mv, c.in, c.copy, c.move, s)
+		}
+	}
 }

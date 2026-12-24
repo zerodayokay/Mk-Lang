@@ -356,9 +356,19 @@ func (bl *builder) insert(ins []insertion) int {
 	return wrote
 }
 
-// lent reports whether this body borrows the local l.
+// lent reports whether this body borrows the local l, or the binding l is the
+// narrowed copy of, whose loans restrict l too.
 func (bl *builder) lent(l mir.LocalID) bool {
-	return int(l) < len(bl.borrowed) && bl.borrowed[l]
+	for {
+		if int(l) < len(bl.borrowed) && bl.borrowed[l] {
+			return true
+		}
+		o, ok := bl.narrowOf[l]
+		if !ok {
+			return false
+		}
+		l = o
+	}
 }
 
 // indexReads is the locals that the index expressions of the place e name.

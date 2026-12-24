@@ -31,6 +31,7 @@ type checker struct {
 	w    *walker
 	sets *setStore
 
+	narrowed  map[rootID]rootID // a narrowed copy's binding (narrow.go)
 	paths     *pathTable
 	roots     []rootInfo
 	loans     []loan

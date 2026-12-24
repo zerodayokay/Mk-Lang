@@ -170,6 +170,7 @@ const argBase = 1 << 30
 func (c *checker) setup() {
 	b := c.body
 	c.computeFnValOrigins()
+	c.findNarrowed()
 	nl := len(b.Locals)
 	c.roots = make([]rootInfo, nl, nl+8)
 	for i := range b.Locals {
