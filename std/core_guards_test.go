@@ -245,8 +245,10 @@ TbyFromLong(): int {
 
 const TbyFromLongAtCompileTime: int = TbyFromLong() fuel 20_000
 
-// Slice[u8].Index of the last of 4 KiB: hosted 12,640, x86_64-freestanding
-// 36,200, IndexByteIn never reaching std.simd 102,470.
+// Slice[u8].Index of the last of 4 KiB: hosted 12,636, x86_64-freestanding
+// 36,196. An IndexByteIn that never calls simd.IndexByte, so that its own loop
+// of 16-byte vectors does the whole scan, needs 9,927, under the fuel: this
+// guard rules out the word form, not that one.
 TbyFindLong(): int {
     if Target.os == Os.Freestanding {
         return 4095
@@ -353,7 +355,7 @@ var core11GuardNeeds = []struct {
 	{"TbySplit32AtCompileTime", 29_592, 35_568},
 	{"TbySplit48AtCompileTime", 31_669, 40_568},
 	{"TbyFromLongAtCompileTime", 12_253, 34_931},
-	{"TbyFindLongAtCompileTime", 12_640, 36_200},
+	{"TbyFindLongAtCompileTime", 12_636, 36_196},
 	{"TbyEqLongAtCompileTime", 46_549, 75_287},
 }
 
