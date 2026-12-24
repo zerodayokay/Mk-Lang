@@ -803,20 +803,20 @@ test "SetBuffers(16384, 0) stalls backpressured writes before 256 KiB and recove
     try c.SetBuffers(0, BackpressureRecvBufBytes)
     // TCP never takes back a receive window it has announced, and the
     // connection announced one before SetBuffers, from the system's own
-    // buffer size. macOS's for loopback may be above the bound, so there the
-    // bound holds from the next window on: use this one up and drain it, and
-    // every window after it comes from the size set here.
+    // buffer size. Use that window up and drain it: every window after it
+    // comes from the size set here. Both are measured before either is
+    // judged, so a failure shows both.
     a := try BackpressureFill(sys.io, &c, BackpressureMaxAnnounced)
     // Shown only when the block fails.
     try sys.Print(
         "announced window: stalled {stalled} after {queued} bytes\n",
         (stalled: a.stalled, queued: a.queued),
     )
-    Assert(a.stalled && a.queued > 0)
-    Assert(Target.os == core.Os.Macos || a.queued < BackpressureMaxQueuedBytes)
+    Assert(a.stalled)
     try BackpressureDrain(sys.io, &s, a.queued)
     (stalled, queued) := try BackpressureFill(sys.io, &c, BackpressureMaxWrites)
     try sys.Print("window as set: stalled {stalled} after {queued} bytes\n", (stalled, queued))
+    Assert(a.queued > 0 && a.queued < BackpressureMaxQueuedBytes)
     Assert(stalled && queued > 0 && queued < BackpressureMaxQueuedBytes)
     // Drain from s, then send tail. Each of the two cancelled Writes may have
     // sent up to a chunk that no count includes; it comes before the tail.
