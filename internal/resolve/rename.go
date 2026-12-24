@@ -453,61 +453,92 @@ func (m *Module) argField(o occurrence, text string) (field string, ok bool) {
 // the names it may give, none for a call or a conversion; known is false for
 // a type whose fields are not at hand; ok is false when this module cannot
 // tell a construction from a call.
+//
+// It reads fun as check does: a type constructs when it is written `P`,
+// `P[T]` or either after a module's name, and a variant when it is written
+// after such a type. Any other expression is a value, whose members are
+// methods and fields of fn type. Parentheses are looked through: check allows
+// none around a type, and once they are gone it is a construction.
 func (m *Module) constructs(fun ast.Expr, file source.FileID) (fields []string, known, ok bool) {
 	fi := m.fileInfo(file)
 	if fi == nil {
 		return nil, false, false
 	}
-	if ix, is := fun.(*ast.IndexExpr); is && int(ix.ID()) < len(fi.Readings) && fi.Readings[ix.ID()] == ReadGeneric {
-		fun = ix.X
-	}
-	member := ""
-	switch f := fun.(type) {
-	case *ast.Ident:
-	case *ast.FieldExpr:
-		if f.Name != nil {
-			member = m.str(f.Name.Name)
-		}
+	fun = fi.head(fun)
+	switch fun.(type) {
+	case *ast.Ident, *ast.FieldExpr:
 	default:
 		return nil, true, true // a value is called
 	}
-	if int(fun.ID()) >= len(fi.Refs) {
-		return nil, false, false
-	}
-	r := fi.Refs[fun.ID()]
-	switch r.Kind {
+	switch r := fi.ref(fun); r.Kind {
 	case RefItem:
-		member = ""
-	case RefDeferred:
-		// The root is a type here only when it is written `E` or `mod.E`.
-		f, is := fun.(*ast.FieldExpr)
-		if !is {
-			return nil, false, false
-		}
-		x := f.X
-		if ix, is := x.(*ast.IndexExpr); is && int(ix.ID()) < len(fi.Readings) && fi.Readings[ix.ID()] == ReadGeneric {
-			x = ix.X
-		}
-		switch x.(type) {
-		case *ast.Ident, *ast.FieldExpr:
-		default:
-			return nil, true, true
-		}
-		if int(x.ID()) >= len(fi.Refs) {
-			return nil, false, false
-		}
-		if r = fi.Refs[x.ID()]; r.Kind != RefItem {
-			// A method or a fn field of a value. Self, a poisoned name and
-			// a member of a member are left open.
-			value := r.Kind == RefLocal || r.Kind == RefParam || r.Kind == RefCapture || r.Kind == RefDeferred || r.Kind == RefResult || r.Kind == RefField
-			return nil, value, value
-		}
+		return m.itemFields(types.ItemID(r.A), "", 0)
 	case RefLocal, RefParam, RefCapture, RefPrim, RefUniverse, RefResult, RefField:
 		return nil, true, true
-	default:
-		return nil, false, false
+	case RefDeferred, RefNone:
+		if f, is := fun.(*ast.FieldExpr); is && f.Name != nil {
+			return m.memberFields(fi, f.X, m.str(f.Name.Name))
+		}
 	}
-	return m.itemFields(types.ItemID(r.A), member, 0)
+	return nil, false, false
+}
+
+// memberFields is constructs for a call of x's member.
+func (m *Module) memberFields(fi *FileInfo, x ast.Expr, member string) (fields []string, known, ok bool) {
+	x = fi.head(x)
+	f, chain := x.(*ast.FieldExpr)
+	if _, name := x.(*ast.Ident); !name && !chain {
+		return nil, true, true
+	}
+	switch r := fi.ref(x); r.Kind {
+	case RefItem:
+		return m.itemFields(types.ItemID(r.A), member, 0)
+	case RefLocal, RefParam, RefCapture, RefPrim, RefTypeParam, RefResult, RefField, RefDeferred:
+		return nil, true, true
+	case RefNone:
+		// A chain that starts at no name, `F(a).b`, is a value and has no
+		// Ref of its own.
+		value := chain && !startsAtName(f)
+		return nil, value, value
+	}
+	return nil, false, false // Self, a poisoned name, a name still to come
+}
+
+// startsAtName reports whether the first link of a member chain is a name.
+func startsAtName(f *ast.FieldExpr) bool {
+	for {
+		x, is := f.X.(*ast.FieldExpr)
+		if !is {
+			_, name := f.X.(*ast.Ident)
+			return name
+		}
+		f = x
+	}
+}
+
+// head is x without parentheses and without brackets that are or may be type
+// arguments. `x.M[T]` and `x.f[0]` read alike here, and so do those of an
+// unknown name; what stands before the brackets then tells a type from a
+// value. A variant takes brackets too, and still names its fields.
+func (fi *FileInfo) head(x ast.Expr) ast.Expr {
+	for {
+		p, is := x.(*ast.ParenExpr)
+		if !is {
+			break
+		}
+		x = p.X
+	}
+	if ix, is := x.(*ast.IndexExpr); is && (int(ix.ID()) >= len(fi.Readings) || fi.Readings[ix.ID()] != ReadIndex) {
+		return ix.X
+	}
+	return x
+}
+
+func (fi *FileInfo) ref(n ast.Node) Ref {
+	if int(n.ID()) < len(fi.Refs) {
+		return fi.Refs[n.ID()]
+	}
+	return Ref{Kind: RefPoison}
 }
 
 // maxAliases bounds a chain of aliases, which may be a cycle in a broken
