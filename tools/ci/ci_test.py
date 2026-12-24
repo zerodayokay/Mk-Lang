@@ -8,6 +8,7 @@
 # How: python tools/ci/ci_test.py, with a stand-in for GitHub's answers.
 """Tests of the scripts of ci.yml."""
 
+import datetime
 import json
 import unittest
 
@@ -21,8 +22,14 @@ REPO, SHA, OLD = "owner/mk", "a" * 40, "b" * 40
 
 def a_run(**change):
     base = {"id": 1, "head_sha": SHA, "path": plan.WORKFLOW, "event": "push", "head_branch": "main",
-            "repository": {"full_name": REPO}, "head_repository": {"full_name": REPO}, "html_url": "run 1"}
+            "repository": {"full_name": REPO}, "head_repository": {"full_name": REPO}, "html_url": "run 1",
+            "run_started_at": started_days_ago(1)}
     return {**base, **change}
+
+
+def started_days_ago(days):
+    at = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Stub(plan.GitHub):
@@ -45,8 +52,9 @@ class Stub(plan.GitHub):
         raise AssertionError(path)
 
 
-def decide(github, event="push", **env):
-    payload = {"pull_request": {"base": {"sha": OLD}, "head": {"sha": SHA}}}
+def decide(github, event="push", into="main", **env):
+    payload = {"repository": {"default_branch": "main"},
+               "pull_request": {"base": {"sha": OLD, "ref": into}, "head": {"sha": SHA}}}
     return plan.decide({"EVENT": event, "SHA": SHA, "RUN_ID": "9", **env}, payload, github)[0]
 
 
@@ -81,6 +89,7 @@ class Reuse(unittest.TestCase):
             "another workflow": (Stub([a_run(path=".github/workflows/x.yml")], [FAST]), {}),
             "another commit": (Stub([a_run(head_sha=OLD)], [FAST]), {}),
             "this run": (Stub([a_run(id=9)], [FAST]), {}),
+            "an old run": (Stub([a_run(run_started_at=started_days_ago(8))], [FAST]), {}),
             "forced": (Stub([a_run()], [FAST]), {"FORCE": "true"}),
             "no answer": (Stub([a_run()], [FAST], broken="actions/runs"), {}),
             "no jobs": (Stub([a_run()], [FAST], broken="/jobs"), {}),
@@ -128,12 +137,17 @@ class Scope(unittest.TestCase):
 
     def test_everything(self):
         for path in ("internal/ast/ast.go", "std/io/x.mk", "go.mod", ".github/workflows/ci.yml", "tools/ci/jobs.py",
-                     "kits/x/README.md", "new/file.md", "doc/x.go", "editors/x.c", "LICENSE", "tests/x.md"):
+                     "kits/x/README.md", "new/file.md", "doc/x.go", "editors/x.c", "LICENSE", "tests/x.md",
+                     "website/x.go", "website/a/b.go"):
             with self.subTest(path):
                 self.assertEqual(self.scope("doc/tools.md", path), EVERYTHING)
 
     def test_rename_out_of_the_compiler(self):
         self.assertEqual(self.scope({"filename": "doc/x.md", "previous_filename": "internal/x.md"}), EVERYTHING)
+
+    def test_pull_request_into_another_branch(self):
+        out = decide(Stub(files=["doc/x.md"]), "pull_request", into="feature")
+        self.assertEqual(started(out), EVERYTHING)
 
     def test_doubt(self):
         self.assertEqual(self.scope(), EVERYTHING)
@@ -185,6 +199,20 @@ class Division(unittest.TestCase):
                 ("mk/internal/corpus", "TestNewC"), ("mk/internal/brandnew", None)], key=str))
 
 
+class Documents(unittest.TestCase):
+    def names(self, text):
+        return {name: '"doc"' in full for name, _, full in jobs.declarations(text)}
+
+    def test_a_brace_in_a_string_ends_nothing(self):
+        text = 'func TestA(t *testing.T) {\n\tx := `F() {\n}\nfunc no() {\n}\n`\n\tread("doc")\n}\n\nfunc b() { c("}") }\n'
+        self.assertEqual(self.names(text), {"TestA": True, "b": False})
+
+    def test_comments_and_values(self):
+        text = ('// func no() {\n/* a\n}\n*/\nvar dir = root("doc")\n\nvar list = []string{\n\t"doc",\n}\n\n'
+                'const (\n\ta = 1\n\tb = "doc"\n)\n\nfunc c() {\n\t// "doc"\n\td()\n}\n')
+        self.assertEqual(self.names(text), {"dir": True, "list": True, "a": True, "b": True, "c": False})
+
+
 class Commands(unittest.TestCase):
     def test_every_tier(self):
         items = [jobs.Item("mk/a", None, 1, 0), jobs.Item("mk/tools/bench", None, 1, 0),
@@ -194,6 +222,18 @@ class Commands(unittest.TestCase):
                 todo = run.commands(items, tier)
                 self.assertEqual(sorted((i for c in todo for i in c.items), key=str), sorted(items, key=str))
                 self.assertEqual([i.package for c in todo if "-short" not in c.args for i in c.items if tier != "full"], [])
+
+
+    def test_what_runs_together(self):
+        driver = [run.Command(n, [jobs.Item("mk/internal/driver", "Test" + n, 1, 0)], "full") for n in "AB"]
+        light = run.Command("C", [jobs.Item("mk/internal/lower", "TestC", 1, 0)], "full")
+        lone = run.Command("D", [jobs.Item("mk/internal/stdtest", "TestStdMkTests", 9, 0)], "full")
+        self.assertIs(run.startable([driver[1], light], [driver[0]]), light)
+        self.assertIsNone(run.startable([driver[1]], [driver[0]]))
+        self.assertIsNone(run.startable([lone], [light]))
+        self.assertIsNone(run.startable([light], [lone]))
+        self.assertIs(run.startable([lone, light], []), lone)
+        self.assertIs(run.startable(driver, [light]), driver[0])
 
 
 if __name__ == "__main__":

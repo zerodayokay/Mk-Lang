@@ -6,8 +6,8 @@
 #   - fast (pull requests, pushes to main, a run by hand): build, vet, gofmt
 #     and mk corpus on Windows and Linux, and the -short tests: all of them but
 #     internal/corpus, internal/stdtest and tools/bench on Linux, and on
-#     Windows also without internal/lsp and with only the internal/driver
-#     tests that need Windows;
+#     Windows also without internal/lsp and with only some of the
+#     internal/driver tests that need Windows;
 #   - full (release.yml, nightly.yml, a run by hand): every package's tests
 #     without -short on both, and with every_host also macOS on Apple silicon
 #     and Intel and Linux on AArch64.
@@ -18,7 +18,8 @@
 #   - tests   the tests, in jobs of about equal length;
 #   - documents, editors  the checks a change of only those files needs;
 #   - hosts   the other systems;
-#   - CI      the one check main requires: every planned job passed;
+#   - CI      the one check main requires: every planned job passed. A run of
+#             one host or job alone names it "Partial run";
 #   - a last job whose name, such as "Full matrix passed", exists only in a run
 #     that tested everything its tier has. Later runs look for it.
 #
@@ -77,7 +78,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ inputs.mode == 'full' && github.run_id || github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event_name }}-${{ inputs.mode == 'full' && github.run_id || github.event.pull_request.number || github.ref }}-${{ inputs.only }}
   cancel-in-progress: ${{ inputs.mode != 'full' }}
 
 env:
@@ -354,7 +355,7 @@ jobs:
   # The one required check of main. It always runs: GitHub takes a skipped
   # required job for a passed one.
   gate:
-    name: CI
+    name: ${{ inputs.only && 'Partial run' || 'CI' }}
     if: always()
     needs: [plan, checks, tests, documents, editors, hosts]
     runs-on: ubuntu-24.04
