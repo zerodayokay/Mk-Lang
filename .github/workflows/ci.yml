@@ -219,6 +219,17 @@ jobs:
       - uses: ./.github/actions/setup
         timeout-minutes: 15
 
+      # A Linux machine that runs out of memory is shut down in the middle of
+      # its tests; with swap a peak only takes longer.
+      - name: Add swap
+        if: matrix.system == 'linux'
+        run: |
+          sudo fallocate -l 8G /swapfile-mk
+          sudo chmod 600 /swapfile-mk
+          sudo mkswap /swapfile-mk
+          sudo swapon /swapfile-mk
+          free -g
+
       - name: Test
         env:
           MODE: ${{ needs.plan.outputs.mode }}

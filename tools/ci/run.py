@@ -11,13 +11,15 @@
 # How: a package's tests that call t.Parallel and those that do not run as two
 # processes, and STREAMS processes run at once, the longest first. Only one of
 # them is of a package in jobs.HEAVY, with at most HEAVY_TESTS tests at once,
-# which leaves the other for the packages that need little memory, and a test of jobs.ALONE has the machine to itself.
+# which leaves the other for the packages that need little memory, and a test
+# of jobs.ALONE has the machine to itself.
 # Every `go test` has -count=1: a result never comes from a cache. It has
 # -vet=off because the checks job runs all of go vet on both systems. Each log
 # is printed whole when its process ends, in the form weights.py reads, and a
 # test that was given to the job and reported nothing fails it. The summary says
 # what ran when the least memory was free, which is what a change of those two
-# lists needs to know.
+# lists needs to know. Each new low under LOW is printed at once as well, since
+# a machine that runs out of memory is gone before the summary.
 """Run one test job of ci.yml."""
 
 import argparse
@@ -32,6 +34,7 @@ import time
 import jobs
 
 STREAMS = 2
+LOW = 2.0  # GiB
 RESULT = re.compile(r"^--- (PASS|FAIL|SKIP): (\S+) \(")
 TIMEOUT = {"docs": "20m", "fast": "45m", "full": "75m"}
 
@@ -112,6 +115,7 @@ class Machine(threading.Thread):
         super().__init__(daemon=True)
         self.running, self.started = running, time.time()
         self.first, self.free, self.then = self.times(), None, ""
+        self.told, self.swap = LOW, 0.0
 
     def times(self):
         """(idle, total) processor time since the machine started."""
@@ -134,9 +138,11 @@ class Machine(threading.Thread):
             return status.available / (1 << 30) if ok else None
         try:
             with open("/proc/meminfo", encoding="ascii") as f:
-                return int(re.search(r"MemAvailable: *(\d+)", f.read())[1]) / 1048576
+                kib = dict(re.findall(r"(\w+): *(\d+)", f.read()))
         except OSError:
             return None
+        self.swap = max(self.swap, (int(kib["SwapTotal"]) - int(kib["SwapFree"])) / 1048576)
+        return int(kib["MemAvailable"]) / 1048576
 
     def run(self):
         while True:
@@ -144,12 +150,17 @@ class Machine(threading.Thread):
             if free is not None and (self.free is None or free < self.free):
                 names = " and ".join(c.name for c in list(self.running)) or "nothing"
                 self.free, self.then = free, f"at {time.time() - self.started:.0f} s beside {names}"
+                if free < self.told - 0.25:
+                    self.told = free
+                    print(f"[{time.time() - self.started:4.0f}s] {free:.1f} GiB of memory free, {self.swap:.1f} GiB swapped", flush=True)
             time.sleep(2)
 
     def report(self):
         idle, total = (b - a for a, b in zip(self.first, self.times()))
         line = f"processors {100 * (1 - idle / total):.0f}% busy" if total else ""
-        return line + (f", at least {self.free:.1f} GiB of memory free, {self.then}" if self.free is not None else "")
+        if self.free is not None:
+            line += f", at least {self.free:.1f} GiB of memory free, {self.then}"
+        return line + (f", at most {self.swap:.1f} GiB swapped" if self.swap else "")
 
 
 def main():
