@@ -71,7 +71,8 @@ type mathExceptionTable struct {
 }
 
 // mathExceptionTables reads the exception tables of std/math/trans32.mk, in
-// file order. Each must hold as many entries as its type declares.
+// file order. Each must hold as many entries as its type declares, and every
+// table that a function uses must be among them.
 func mathExceptionTables(t *testing.T) []mathExceptionTable {
 	t.Helper()
 	src, err := os.ReadFile(filepath.Join("math", "trans32.mk"))
@@ -101,6 +102,14 @@ func mathExceptionTables(t *testing.T) []mathExceptionTable {
 	}
 	if len(tables) == 0 {
 		t.Fatal("no exception tables found in math/trans32.mk")
+	}
+	// A declaration that re does not match leaves its table's use behind.
+	used := map[string]bool{}
+	for _, use := range regexp.MustCompile(`&\w+Exceptions\b`).FindAllString(string(src), -1) {
+		used[use] = true
+	}
+	if len(tables) != len(used) {
+		t.Fatalf("trans32.mk: read %d exception tables, and the functions use %d", len(tables), len(used))
 	}
 	return tables
 }
