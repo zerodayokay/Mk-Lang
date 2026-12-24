@@ -1,0 +1,10 @@
+# A right side that reads its target through a loan (R13): values of before the write, for scalars,
+# structs, 512-byte arrays and elements, one evaluation of each index in order, and an out-of-bounds
+# read that stops before the target's index runs. Both profiles, both targets.
+case ok
+stdout ownwrite.out
+case bounds
+args bounds
+stdout ownwrite-bounds.out
+stderr ownwrite-bounds.err
+exit 101

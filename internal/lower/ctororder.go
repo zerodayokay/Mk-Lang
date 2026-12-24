@@ -55,6 +55,7 @@ func (bl *builder) construct(x *ast.CallExpr, c Call) mir.Rvalue {
 	written := bl.fieldOperands(vals)
 	ops := make([]mir.Operand, n)
 	present := make([]bool, n)
+	at := make([]uint32, len(written))
 	for i := range written {
 		k := uint32(i)
 		if i < len(c.Fields) {
@@ -63,8 +64,12 @@ func (bl *builder) construct(x *ast.CallExpr, c Call) mir.Rvalue {
 		if int(k) >= n {
 			source.ICEf(x.Span(), "lower: construction field %d of %d", k, n)
 		}
-		ops[k] = written[i]
+		at[i] = k
 		present[k] = true
+	}
+	bl.keepWrittenOrder(written, at, vals)
+	for i, k := range at {
+		ops[k] = written[i]
 	}
 	if x.RestZero {
 		at := x.RestZeroSpan

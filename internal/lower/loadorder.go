@@ -6,13 +6,15 @@
 // in one statement, and with r := mut n, F(*r, n) reads both in one call.
 //
 // What: slotAfter (reads an operand early without passing an earlier one),
-// readConflicts (whether reading a later operand could conflict with a loan an
-// earlier late read keeps), holdsExclusive (whether a type can hold an
-// exclusive loan), store (an assignment whose right side may read places) and
-// loadBeforeWrites (gives the ones that need it a temporary).
+// keepWrittenOrder (the same for fields declared in another order than they are
+// written), readConflicts (whether reading a later operand could conflict with
+// a loan an earlier late read keeps), store (an assignment whose right side may
+// read places) and loadBeforeWrites (gives the ones that need it a temporary).
 //
 // How: a later operand is judged where it is lowered, since the reads must be
-// separate statements in its order. An assignment is recorded instead, and
+// separate statements in its order. What kind of loan a local holds is not
+// visible in its type (&*r with r a mut T is a &T that keeps r's exclusive
+// loan), so any that holds loans counts as holding an exclusive one. An assignment is recorded instead, and
 // judged when the body is complete: a loan on a local's own storage needs a
 // borrow of that local somewhere in the body, and the borrow may stand below
 // the assignment, in a loop or before a shared cleanup. So x += s[i] with x
@@ -66,12 +68,35 @@ func (bl *builder) lentBy(e, x mir.Operand) bool {
 	if e.Kind == mir.OpMove && e.Place.Local != root {
 		return true
 	}
-	return bl.lendable(e.Place.Local, root) && bl.holdsExclusive(bl.b.Locals[root].Type, 0)
+	return bl.lendable(e.Place.Local, root)
+}
+
+// keepWrittenOrder reads operands early where the declared order of the fields,
+// in which the aggregate takes them, inverts two written ones that conflict:
+// S(b: r, a: *r) reads *r after r is moved, though a comes before b. ops are
+// the written operands, fields[i] the field of operand i.
+func (bl *builder) keepWrittenOrder(ops []mir.Operand, fields []uint32, es []ast.Expr) {
+	for j := range ops {
+		if !bl.readsLate(ops[j]) {
+			continue
+		}
+		early := false
+		for i := range j {
+			if fields[i] < fields[j] || !movesRoot(ops[i], ops[j]) && !bl.lentBy(ops[i], ops[j]) {
+				continue
+			}
+			ops[i] = bl.slot(ops[i], es[i].Span())
+			early = true
+		}
+		if early {
+			ops[j] = bl.slotAfter(ops[j], es[j].Span(), j, func(i int) (*mir.Operand, source.Span) { return &ops[i], es[i].Span() })
+		}
+	}
 }
 
 // readConflicts reports whether the inert operand e, read or moved after the
 // late read x was due, could conflict with a loan x keeps alive: a move with
-// any loan on what it moves, a read only with an exclusive one. A literal or a
+// any loan on what it moves, a read with an exclusive one. A literal or a
 // constant reads no place.
 func (bl *builder) readConflicts(e ast.Expr, x mir.Operand) bool {
 	if !bl.keepsLoans(x) {
@@ -81,7 +106,7 @@ func (bl *builder) readConflicts(e ast.Expr, x mir.Operand) bool {
 	if l, ok := bl.rootLocal(e); ok && l != root && bl.movesOut(e) {
 		return true
 	}
-	return bl.readsLent(e, root) && bl.holdsExclusive(bl.b.Locals[root].Type, 0)
+	return bl.readsLent(e, root)
 }
 
 // movesOut reports whether taking the value of the place e moves it.
@@ -138,47 +163,6 @@ func (bl *builder) isPointer(t types.TypeID) bool {
 		return true
 	}
 	return false
-}
-
-// holdsExclusive reports whether a value of type t can hold an exclusive loan.
-// A value holding one directly is not plain; a plain one may still reach one
-// through a shared reference or slice (&H with a mut T in H). It answers true
-// where the type does not show it: a view, a type parameter, a fn value, an
-// enum.
-func (bl *builder) holdsExclusive(t types.TypeID, depth int) bool {
-	f, ok := bl.in.Facts(t)
-	if ok && !f.Carrier {
-		return false
-	}
-	if !ok || f.Kind != types.Plain || f.View || f.LoanInterior || depth > 8 {
-		return true
-	}
-	ty := bl.tab.Get(t)
-	switch ty.Kind {
-	case types.KStr:
-		return false
-	case types.KRef, types.KSlice, types.KArray, types.KOptional:
-		return bl.holdsExclusive(ty.Elem, depth+1)
-	case types.KRecord:
-		for _, fd := range ty.Fields {
-			if bl.holdsExclusive(fd.Type, depth+1) {
-				return true
-			}
-		}
-		return false
-	case types.KNamed:
-		d, ok := bl.cfg.Items.Get(ty.Item).Decl.(*types.StructDecl)
-		if !ok {
-			return true
-		}
-		for i := range d.Fields {
-			if bl.holdsExclusive(bl.fieldType(t, uint32(i)), depth+1) {
-				return true
-			}
-		}
-		return false
-	}
-	return true
 }
 
 // stmtPos is a position in a body: before statement index of block.

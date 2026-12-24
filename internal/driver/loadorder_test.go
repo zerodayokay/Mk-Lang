@@ -278,6 +278,12 @@ struct Moved {
     v: int
 }
 
+struct Back {
+    v: int
+    n: int
+    l: X
+}
+
 Give(l: X, c: &int, v: int): int {
     return l.n + *c + v
 }
@@ -330,6 +336,9 @@ func TestWriteLoadMatchesLocal(t *testing.T) {
 		{"h := mut xs[1]", "*h"},
 		{"h := mut m[..]", "h[1]"},
 		{"h := m[..]", "h[1]"},
+		{"r := mut n\n    h := &*r", "*h"},
+		{"r := mut a[..]\n    h := r[..]", "h[1]"},
+		{"r := MakeX(mut a[..])\n    h := r.s[..]", "h[i]"},
 		{"h := &c", "a[1]"},
 		{"h := &c", "n"},
 		{"h := &c", "q.p.a"},
@@ -356,7 +365,7 @@ func TestWriteLoadMatchesLocal(t *testing.T) {
 		"x := @ + m[0]\n    UseInt(x)", "x := @ + l.n\n    UseInt(x)", "x := @ + xs[i]\n    UseInt(x)", "x := @ + a.Len()\n    UseInt(x)",
 		"x := @ + *pn\n    UseInt(x)", "x := @ == n\n    Assert(x || !x)", "if @ < a[1] {\n        UseInt(1)\n    }",
 		"x := [@, n, a[1]]\n    UseInt(x[0])", "x := (u: @, v: a[i])\n    UseInt(x.u)",
-		"x := P(a: @, b: n)\n    UseInt(x.a)", "x := P(a: @, b: q.k)\n    UseInt(x.a)", "x := E.Two(a: @, b: a[1])\n    _ = x",
+		"x := P(a: @, b: n)\n    UseInt(x.a)", "x := P(b: @, a: n)\n    UseInt(x.a)", "q.p = P(b: @, a: n)", "x := P(a: @, b: q.k)\n    UseInt(x.a)", "x := E.Two(a: @, b: a[1])\n    _ = x",
 		"UseInt(Two(@, n))", "UseInt(Two(@, a[i]))", "UseInt(Two(@, q.xs[0]))", "UseInt(Two(@, l.n))", "UseInt(Two(@, 2))",
 		"x := Fail(@, n) else { 0 }\n    UseInt(x)", "x := c[@..n]\n    UseInt(x.Len())", "x := c[@..][0]\n    UseInt(x)",
 		"x := mut c[@..a[0]]\n    x[0] = 1", "for x in @..n {\n        UseInt(x)\n    }", "for x in @..a[1] {\n        UseInt(x)\n    }",
@@ -369,6 +378,9 @@ func TestWriteLoadMatchesLocal(t *testing.T) {
 		[2]string{"UseInt(Three(a[1], @, &c[0]))", "k := a[1]\n    e := @\n    UseInt(Three(k, e, &c[0]))"},
 		[2]string{"x := Trio(r: &c[0], v: n, w: @)\n    UseInt(x.v + *x.r)", "k := n\n    e := @\n    x := Trio(r: &c[0], v: k, w: e)\n    UseInt(x.v + *x.r)"},
 		[2]string{"q.p = P(a: n, b: @)", "k := n\n    e := @\n    q.p = P(a: k, b: e)"},
+		[2]string{"q.p = P(b: n, a: @)", "k := n\n    e := @\n    q.p = P(b: k, a: e)"},
+		[2]string{"x := P(b: n, a: @)\n    UseInt(x.a)", "k := n\n    e := @\n    x := P(b: k, a: e)\n    UseInt(x.a)"},
+		[2]string{"x := E.Two(b: n, a: @)\n    _ = x", "k := n\n    e := @\n    x := E.Two(b: k, a: e)\n    _ = x"},
 		[2]string{"a = [n, @]", "k := n\n    e := @\n    a = [k, e]"},
 		[2]string{"x := c[n..@]\n    UseInt(x.Len())", "k := n\n    e := @\n    x := c[k..e]\n    UseInt(x.Len())"},
 		[2]string{"UseInt(TakeThree(l2, @, &c[0]))", "k := l2\n    e := @\n    UseInt(TakeThree(k, e, &c[0]))"},
@@ -414,6 +426,8 @@ func TestWriteLoadMatchesLocal(t *testing.T) {
 			{"UseInt(Give(h, &a[0], @))", "UseInt(Give(g, &a[0], e))"},
 			{"UseInt(h.Give(&c[0], @))", "UseInt(g.Give(&c[0], e))"},
 			{"x := Moved(l: h, r: &c[0], v: @)\n    UseInt(x.v + *x.r)", "x := Moved(l: g, r: &c[0], v: e)\n    UseInt(x.v + *x.r)"},
+			{"x := Back(l: h, v: @, n: 1)\n    UseInt(x.v)", "x := Back(l: g, v: e, n: 1)\n    UseInt(x.v)"},
+			{"x := Back(n: n, l: h, v: @)\n    UseInt(x.v)", "x := Back(n: n, l: g, v: e)\n    UseInt(x.v)"},
 			{"x := (l: h, r: &c[0], v: @)\n    UseInt(x.v + *x.r)", "x := (l: g, r: &c[0], v: e)\n    UseInt(x.v + *x.r)"},
 			{"x := (l: h, v: @, k: n)\n    UseInt(x.v)", "x := (l: g, v: e, k: n)\n    UseInt(x.v)"},
 			{"x := (l: h, v: @, k: a[0])\n    UseInt(x.v)", "x := (l: g, v: e, k: a[0])\n    UseInt(x.v)"},

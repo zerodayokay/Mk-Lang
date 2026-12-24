@@ -283,33 +283,7 @@ func r13Each(n int, base uint64, do func(i int, data []byte)) {
 var r13Pending = []struct {
 	name  string
 	match func(*r13Result) bool
-}{
-	// n = *r + 1 with r := &n: the write is checked while r's read, which
-	// ended before it, still holds the loan.
-	{"assignment that reads its target through a reference", func(r *r13Result) bool {
-		return slices.Contains(r.sides[0].codes, "E0502") && r13Extra(r, "E0502", "E0503", "E0504") && slices.ContainsFunc(r.prog.calls, func(c r13Call) bool { return c.form == "assign" })
-	}},
-	// Sum(*r, n) with r := mut n, and F(s[0], xs) that moves xs: both are
-	// checked while r's read, which ended before them, still holds the loan.
-	{"plain read or move after a read through a reference", func(r *r13Result) bool {
-		return r13Extra(r, "E0503", "E0504") && slices.ContainsFunc(r.prog.calls, func(c r13Call) bool { return c.node.thenPlain() })
-	}},
-}
-
-// r13Extra reports whether the direct form draws every code the explicit one
-// draws, and more, all of them among codes.
-func r13Extra(r *r13Result, codes ...string) bool {
-	if r.broken != "" {
-		return false
-	}
-	a, b := r.sides[0].codes, r.sides[1].codes
-	for _, c := range a {
-		if !slices.Contains(b, c) && !slices.Contains(codes, c) {
-			return false
-		}
-	}
-	return len(a) > len(b) && !slices.ContainsFunc(b, func(c string) bool { return !slices.Contains(a, c) })
-}
+}{}
 
 // r13IsPending is the index of the first entry of r13Pending r matches, -1
 // for none.

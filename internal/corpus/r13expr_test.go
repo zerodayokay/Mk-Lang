@@ -121,25 +121,6 @@ func (n *r13Node) with(kid func(*r13Node) string) string {
 	return b.String()
 }
 
-// thenPlain reports whether some value of n reads through a reference and a
-// later value beside it reads or moves the same local and runs nothing.
-func (n *r13Node) thenPlain() bool {
-	for i, a := range n.kids {
-		if a.thenPlain() {
-			return true
-		}
-		if a.borrow || !a.deref || !n.hoist {
-			continue
-		}
-		for _, b := range n.kids[i+1:] {
-			if !b.borrow && !b.effect && b.roots.meets(a.roots) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // r13Gen is one program's choices.
 type r13Gen struct {
 	data []byte

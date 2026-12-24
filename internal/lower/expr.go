@@ -736,13 +736,18 @@ func (bl *builder) recordLit(x *ast.RecordLit) mir.Rvalue {
 		}
 	}
 	written := bl.fieldOperands(vals)
-	ops := make([]mir.Operand, len(rt.Fields))
+	at := make([]uint32, len(written))
 	for i, f := range x.Fields {
 		for k, rf := range rt.Fields {
 			if rf.Name == f.Name.Name {
-				ops[k] = written[i]
+				at[i] = uint32(k)
 			}
 		}
+	}
+	bl.keepWrittenOrder(written, at, vals)
+	ops := make([]mir.Operand, len(rt.Fields))
+	for i, k := range at {
+		ops[k] = written[i]
 	}
 	return mir.Rvalue{Kind: mir.RvAggregate, Agg: mir.AggRecord, Type: t, Ops: bl.b.AddOperands(ops...)}
 }
