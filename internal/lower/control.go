@@ -297,7 +297,7 @@ func (bl *builder) forIn(s *ast.ForStmt, h *ast.InHead) {
 		// The counter is assigned after hi runs, so a lo that
 		// hi may write is read into a slot first (for i in n..Bump(mut n)
 		// counts from the n read before Bump).
-		if bl.readsLate(lo) && !bl.inertFor(src.Hi, lo.Place) {
+		if bl.readsLate(lo) && !bl.inertFor(src.Hi, lo) {
 			lo = bl.slot(lo, src.Lo.Span())
 		}
 		hiOp := bl.operand(src.Hi)

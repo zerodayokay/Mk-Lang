@@ -107,7 +107,7 @@ func (bl *builder) fieldOperands(es []ast.Expr) []mir.Operand {
 			continue
 		}
 		op := bl.operand(e)
-		if bl.readsLate(op) && (!bl.inertAfter(es[i+1:], op.Place) || !bl.inertAfter(borrows, op.Place)) {
+		if bl.readsLate(op) && (!bl.inertAfter(es[i+1:], op) || !bl.inertAfter(borrows, op)) {
 			op = bl.slot(op, e.Span())
 		}
 		ops[i] = op

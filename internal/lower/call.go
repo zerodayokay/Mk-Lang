@@ -222,7 +222,7 @@ func (bl *builder) emitCallAt(x *ast.CallExpr, c Call, edge *errEdge, spawn mir.
 	// is inert for it.
 	// A const fn parameter is never written and stays CallValue on its own
 	// local, which mono makes direct.
-	if callee.Kind == mir.CallValue && bl.readsLate(callee.Value) && !bl.constParamLocal(callee.Value.Place) && !bl.laterInert(ps, callee.Value.Place) {
+	if callee.Kind == mir.CallValue && bl.readsLate(callee.Value) && !bl.constParamLocal(callee.Value.Place) && !bl.laterInert(ps, callee.Value) {
 		callee.Value = bl.slot(callee.Value, x.Fun.Span())
 	}
 	// Pass 1: every operand that is not a borrow form, left to right.
@@ -254,7 +254,7 @@ func (bl *builder) emitCallAt(x *ast.CallExpr, c Call, edge *errEdge, spawn mir.
 		// pass 1, every borrow form of pass 2, and every capturing literal
 		// whose environment is built in pass 3 (F(fn() { x += 1 }, x) reads
 		// x before pass 3 forms mut x).
-		if bl.readsLate(pa.op) && (!bl.laterInert(ps[i+1:], pa.op.Place) || !bl.laterInert(bl.lateForms(ps[:i]), pa.op.Place)) &&
+		if bl.readsLate(pa.op) && (!bl.laterInert(ps[i+1:], pa.op) || !bl.laterInert(bl.lateForms(ps[:i]), pa.op)) &&
 			!(tail && bl.fixedParam(pa.op)) {
 			pa.op = bl.slot(pa.op, pa.e.Span())
 		}
@@ -497,9 +497,9 @@ func (bl *builder) emptyRecord(at source.Span) mir.Operand {
 }
 
 // laterInert reports whether every later operand of a call is inert for the
-// read x: a borrow form (&p, mut p, an automatic receiver borrow, a
-// reborrow) must also be disjoint from x.
-func (bl *builder) laterInert(ps []pendingArg, x mir.Place) bool {
+// late read x: a borrow form (&p, mut p, an automatic receiver borrow, a
+// reborrow) must also be disjoint from x, in value and in loans.
+func (bl *builder) laterInert(ps []pendingArg, x mir.Operand) bool {
 	for _, p := range ps {
 		if p.borrow {
 			e := unparen(p.e)

@@ -270,10 +270,20 @@ func (bl *builder) sliceExpr(x *ast.SliceExpr, kind mir.BorrowKind) mir.Rvalue {
 	// and len <= len always, so xs[..] has no check, xs[..b] tests b <= len
 	// only, and xs[a..] tests a <= len only.
 	var lo mir.Operand
+	// A bound is read before the borrow it limits (mut a[s[0]..] with
+	// s := a[..]), and the RvSlice does both at once: a read that would keep
+	// another local's loans alive until then goes into a slot.
+	bound := func(e ast.Expr) mir.Operand {
+		op := bl.bound(e)
+		if bl.keepsLoans(op) && op.Place.Local != base.Local {
+			op = bl.slot(op, e.Span())
+		}
+		return op
+	}
 	if x.Lo != nil {
 		rv.HasLo = true
-		rv.A = bl.bound(x.Lo)
-		if x.Hi != nil && bl.readsLate(rv.A) && !bl.inertFor(x.Hi, rv.A.Place) {
+		rv.A = bound(x.Lo)
+		if x.Hi != nil && bl.readsLate(rv.A) && !bl.inertFor(x.Hi, rv.A) {
 			// xs[i..Next(mut i)]: a reads i before b runs, and the
 			// bounds check and the RvSlice both use that one value.
 			rv.A = bl.slot(rv.A, x.Lo.Span())
@@ -282,7 +292,7 @@ func (bl *builder) sliceExpr(x *ast.SliceExpr, kind mir.BorrowKind) mir.Rvalue {
 	}
 	if x.Hi != nil {
 		rv.HasHi = true
-		rv.B = bl.bound(x.Hi)
+		rv.B = bound(x.Hi)
 	}
 	if rk := bl.tab.Kind(rv.Type); bl.tab.Kind(bl.b.PlaceType(base)) == types.KNamed && (rk == types.KSlice || rk == types.KMutSlice) {
 		// A Slice implementer: the place is Items() or ItemsMut() of it, as

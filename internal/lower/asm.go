@@ -142,7 +142,7 @@ func (bl *builder) asmDirection(op *ast.AsmOperand, mo *mir.AsmOperand, later []
 	}
 	if mo.Kind == mir.AsmIn {
 		v := bl.operand(op.Value)
-		if bl.readsLate(v) && !bl.inertAfter(later, v.Place) {
+		if bl.readsLate(v) && !bl.inertAfter(later, v) {
 			v = bl.slot(v, op.Value.Span())
 		}
 		mo.In, mo.Type = v, bl.asmOperandType(v, op.Value)
