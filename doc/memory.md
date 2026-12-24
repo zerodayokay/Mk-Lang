@@ -519,7 +519,7 @@ The rules in full:
 
 - A loan counts as live at an access if a holder of it is used at or after that access. A value being moved counts as a holder of its own loans until its statement ends.
 - A write to `p`, and the end of `p`'s scope, are **shallow**: they conflict with loans on `p`, its prefixes and its fields, but not with loans on `*p`, because the target of a reference outlives the reference.
-- Every other access is **deep**: it conflicts with loans on anything under `p` through fields and dereferences. Depth follows places, not the loan graph.
+- Every other access is **deep**: it conflicts with loans on anything under `p` through fields and dereferences. Depth follows places, not the loan graph. `if T is X` reads each value of type T that its branch uses, where the branch starts.
 
 A literal is built one field at a time, and a field that is already built keeps its loans while the next ones are read:
 
@@ -634,7 +634,7 @@ Fix: give `short` a scope at least as long as `out`'s, for example by declaring 
 
 ### R7. Values hold loans
 
-A value that contains references holds their loans. Copying or moving the value copies its held set, and writing a whole local replaces it. Temporaries hold loans too, for the length of their statement. Why: a loan must stay live as long as anything that can reach the borrowed place.
+A value that contains references holds their loans. Copying or moving the value copies its held set, and writing a whole local replaces it. Widening a result to a larger error set changes no loan: after `w: A|B!&T = Get(&x)`, `w` holds the loan on `x` that `Get`'s result held. Temporaries hold loans too, for the length of their statement. Why: a loan must stay live as long as anything that can reach the borrowed place.
 
 Coercing a borrowed fixed array to a slice (`&[N]T` to `[]T`, or `mut [N]T` to `mut []T`) carries the exact same shared or exclusive loan and `from` provenance as `arr[..]` or `mut arr[..]`: returning `&local_arr` as `[]T` is still E0603, borrowing `mut arr` alongside `&arr` is still E0501/E0504, and `&ConstArr` carries static provenance.
 

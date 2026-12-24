@@ -1067,3 +1067,23 @@ replace \tif from, ok := c.assignedFrom(s); false && ok {\n
 note a value moved by an assignment holds nothing while its place is written: `h = q` replaces the enum payload q.r points into, and a store through h.r forges the reference the new payload holds
 witness VAL-assign-moved.mk
 end
+
+mutant M-R7-cast-widen
+rule R7
+class R
+file internal/borrow/castloans.go
+anchor \tcase mir.CastLossless, mir.CastChecked, mir.CastTrunc:\n
+replace \tcase mir.CastLossless, mir.CastChecked, mir.CastTrunc, mir.CastWidenErrors:\n
+note a result widened to a larger error set holds nothing, so what it borrows may be freed, replaced or left behind in a dead frame while the result still points at it
+witness WID-freed-owner.mk WID-dead-frame.mk WID-exclusive.mk
+end
+
+mutant M-R5-narrow-read
+rule R5
+class R
+file internal/borrow/transfer.go
+anchor \t\t\t\tc.access(st, ctx, c.paths.ofPlace(c.body, c.tab, rv.A.Place), colRead, nil)\n
+replace \t\t\t\t_ = rv.A.Place\n
+note `if T is X` copies a value of type T with no read of it, so a branch reads what a task is writing through an exclusive reference
+witness NAR-task-race.mk
+end
