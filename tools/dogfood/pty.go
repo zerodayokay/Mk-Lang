@@ -35,6 +35,16 @@ import (
 // ptyrun.
 const ptyMargin = 3 * time.Second
 
+// ptyGrace is how much longer than the case's time the host waits for
+// ptyrun. Within its limit ptyrun bounds the program, not its own work:
+// its start, before its clock runs, and after the limit the kill, a wait
+// of at most 5 s for the program's end (ptyrun's Kill), the terminal's
+// close and its exit. On a machine with more busy processes than
+// processors each of those steps waits for a processor, together for
+// longer than ptyMargin. The program gets no more time by it, and a
+// ptyrun that hangs is still ended.
+const ptyGrace = 15 * time.Second
+
 // transcriptName is the file in the case's working directory a terminal
 // case's program writes its transcript to ($WORK/transcript).
 const transcriptName = "transcript"

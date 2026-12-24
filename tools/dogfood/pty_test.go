@@ -84,6 +84,32 @@ func TestPtyArgv(t *testing.T) {
 	}
 }
 
+// TestPtyReportsPastTheLimit: a ptyrun that needs longer than the margin
+// to kill the program and close the terminal still gives its reason. The
+// case fails with the script's line, not as a run without an answer.
+func TestPtyReportsPastTheLimit(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "x")
+	files := dogfoodFiles("x")
+	files["cases/slow.args"] = "echo\nhi\n"
+	files["cases/slow.pty"] = "expect 1\n"
+	write(t, dir, files)
+	fakeEnv(t)
+	t.Setenv("DFH_PTYRUN_LATE", "2500ms")
+	d, _ := loadDogfood(dir, nil)
+	cases, err := loadCases(filepath.Join(dir, "cases"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := testHarness(t, t.TempDir())
+	h.caseLimit = time.Second
+	rr := &RunReport{Target: hostTarget(), Profile: "dev"}
+	h.buildRun(d, rr, false)
+	h.runCases(d, cases, rr)
+	if c := rr.Cases[0]; c.Status != "fail" || !strings.Contains(strings.Join(c.Diffs, "; "), "ptyrun: script line 1: expect") {
+		t.Errorf("a ptyrun that answers 1.5 s past the case's time: %s %q %q", c.Status, c.Reason, c.Diffs)
+	}
+}
+
 // TestPtyResult: ptyrun's status line becomes the case's exit code,
 // the transcript its stdout, and an error line or any other output a
 // failure that names ptyrun.
