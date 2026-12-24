@@ -37,6 +37,18 @@ Argument(): int {
     return Give(h, &b, h.k) // <- E0401
 }
 
+Next(): int {
+    return 3
+}
+
+GiveLast(h: Held, a: int, b: int): int {
+    return h.k + a + b
+}
+
+Tail(h: Held, a: int, b: int): int {
+    become GiveLast(h, h.k, Next()) // <- E0401
+}
+
 Element(): int {
     b := 4
     var a := [1, 2]

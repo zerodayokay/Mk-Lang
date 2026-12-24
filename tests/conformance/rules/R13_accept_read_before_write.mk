@@ -6,6 +6,8 @@ struct Pair {
     b: int
 }
 
+error Bad(a: int, b: int)
+
 struct View {
     s: []int
     n: int
@@ -101,6 +103,13 @@ Literals(): int {
     *t = 8
     q := (u: *t, v: n)
     return xs[0] + p.a + q.u
+}
+
+Payload(): Bad!int {
+    var n := 5
+    r := mut n
+    *r = 6
+    fail Bad(a: *r, b: n)
 }
 
 MovedAfter(a: &Arena): int {

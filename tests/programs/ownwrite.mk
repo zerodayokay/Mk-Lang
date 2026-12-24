@@ -1,7 +1,7 @@
 // Why: n = *r + 1 and p = Pair(a: r.b, b: r.a) read the target through a
 // reference and then write it, so the values must be those of before the
 // write, in every build, for a value of any size.
-// What: Scalars, Swap, Large, Slots, Order and Later print values that a write
+// What: Scalars, Swap, Large, Halves, Slots, Order and Later print values that a write
 // started too early would change. The bounds case reads past the end on the
 // right side and must stop before the place's index runs.
 // How: every function reads its target through a loan in the statement that
@@ -19,6 +19,11 @@ struct Trip {
 
 struct Big {
     v: [64]int
+}
+
+struct Two {
+    a: Big
+    b: Big
 }
 
 At(calls: mut int, i: int): int {
@@ -84,6 +89,19 @@ Large(k: int): int {
     return sum
 }
 
+// Halves swaps the two 512-byte halves of a struct in one statement: writing
+// the first half before the second is read would leave both equal.
+Halves(): int {
+    var t := Two(a: Big(v: [1; 64]), b: Big(v: [2; 64]))
+    r := &t
+    t = Two(a: r.b, b: r.a)
+    var sum := 0
+    for i in 0..64 {
+        sum += t.a.v[i] * 100 + t.b.v[i]
+    }
+    return sum // 64 * 201
+}
+
 Slots(): int {
     var xs := [1, 2, 3]
     s := xs[..]
@@ -130,6 +148,6 @@ export Main(sys: &System): WriteError!void {
     var p := Pair(a: 3, b: 4)
     Through(mut p)
     try sys.Print("through {a} {b}\n", (a: p.a, b: p.b))
-    try sys.Print("large {a}\nslots {b}\n", (a: Large(2), b: Slots()))
+    try sys.Print("large {a}\nhalves {b}\nslots {c}\n", (a: Large(2), b: Halves(), c: Slots()))
     try sys.Print("order {a}\nlater {b}\n", (a: Order(), b: Later()))
 }

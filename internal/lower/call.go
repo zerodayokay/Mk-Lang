@@ -264,7 +264,7 @@ func (bl *builder) emitCallAt(x *ast.CallExpr, c Call, edge *errEdge, spawn mir.
 					return &callee.Value, x.Fun.Span()
 				}
 				p := &ps[j-1]
-				if p.borrow || p.param != nil && p.param.Const || tail && bl.fixedParam(p.op) {
+				if p.borrow || p.param != nil && p.param.Const || tail && bl.fixedParam(p.op) && !movesRoot(p.op, pa.op) {
 					return nil, source.Span{}
 				}
 				return &p.op, p.e.Span()
