@@ -638,8 +638,8 @@ func (u *unit) index(e *ast.IndexExpr, want types.TypeID) types.TypeID {
 		return types.Poison
 	}
 	if v, _ := u.deref(xt); u.tab.Kind(v) == types.KStr {
-		u.expr(idx, types.NoType)
-		u.err(diag.E0308, e.Span(), "a `str` is sliced, not indexed").Text("operator", "index").Text("type", "str").Alt("s.Byte(i)")
+		it := u.expr(idx, types.NoType)
+		u.strIndexHint(u.err(diag.E0308, e.Span(), "a `str` is sliced, not indexed").Text("operator", "index").Text("type", "str"), e.X, idx, it)
 		return types.Poison
 	}
 	if elem, ok := u.gpuIndex(e, xt, idx); ok {

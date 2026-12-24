@@ -2,12 +2,13 @@
 // of the code at hand: a conversion the pair takes, a fact with a value.
 // What: TestE0303_NamesOnlyValidConversions, TestDestructurePathNotStruct,
 // TestE0908_ConstSizeOfSuggestsTheType, TestE0705_ArrayLengthNoParamFact.
-// How: each case checks one body and reads the diagnostic's message, fix
-// and facts.
+// How: each case checks one body and reads the diagnostic's message, fix,
+// alternatives and facts.
 
 package check
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,17 +18,47 @@ import (
 // TestE0303_NamesOnlyValidConversions: E0303 at `T(x)` names Cast and
 // Trunc for two integers, and only Cast for a float narrowing, a float to
 // an integer, an integer to a float and an integer to an enum, where Trunc
-// is E0302. The fix's reason says what Cast does: from an integer to a
-// float it rounds, and never panics.
+// is E0302. Each is a try line with the operand and what the conversion does
+// to a value that does not fit: neither is a fix, since they mean different
+// things.
 func TestE0303_NamesOnlyValidConversions(t *testing.T) {
 	t.Parallel()
 	const enum = "enum Color: u8 {\n\tRed\n\tGreen\n}\n"
-	for _, c := range []struct{ name, src, want, use, why string }{
-		{"int to u8", "F(x: int): u8 {\n\treturn u8(x)\n}\n", "E0303@2:9", "use `Cast` or `Trunc`", "Cast panics on a value that does not fit; Trunc keeps the low bits"},
-		{"f64 to f32", "F(x: f64): f32 {\n\treturn f32(x)\n}\n", "E0303@2:9", "use `Cast`", "Cast panics on a value that does not fit"},
-		{"f64 to int", "F(x: f64): int {\n\treturn int(x)\n}\n", "E0303@2:9", "use `Cast`", "Cast panics on a value that does not fit"},
-		{"int to f64", "F(x: int): f64 {\n\treturn f64(x)\n}\n", "E0303@2:9", "use `Cast`", "Cast rounds to the nearest value"},
-		{"u8 to enum", enum + "F(b: u8): Color {\n\treturn Color(b)\n}\n", "E0303@6:9", "use `Cast`", "Cast panics on a value that does not fit"},
+	conv := func(from, to string) string { return "F(x: " + from + "): " + to + " {\n\treturn " + to + "(x)\n}\n" }
+	for _, c := range []struct {
+		name, src, want, use string
+		alts                 []string
+	}{
+		{"int to u8", conv("int", "u8"), "E0303@2:9", "use `Cast` or `Trunc`",
+			[]string{"`Cast[u8](x)`, which panics outside 0 to 255", "`Trunc[u8](x)`, which keeps the low 8 bits"}},
+		{"u16 to i8", conv("u16", "i8"), "E0303@2:9", "use `Cast` or `Trunc`",
+			[]string{"`Cast[i8](x)`, which panics above 127", "`Trunc[i8](x)`, which keeps the low 8 bits"}},
+		{"int to i16", conv("int", "i16"), "E0303@2:9", "use `Cast` or `Trunc`",
+			[]string{"`Cast[i16](x)`, which panics outside -32768 to 32767", "`Trunc[i16](x)`, which keeps the low 16 bits"}},
+		{"i64 to u32", conv("i64", "u32"), "E0303@2:9", "use `Cast` or `Trunc`",
+			[]string{"`Cast[u32](x)`, which panics outside 0 to 4294967295", "`Trunc[u32](x)`, which keeps the low 32 bits"}},
+		{"u64 to i64", conv("u64", "i64"), "E0303@2:9", "use `Cast` or `Trunc`",
+			[]string{"`Cast[i64](x)`, which panics above 9223372036854775807", "`Trunc[i64](x)`, which keeps the bits and reads the top one as the sign"}},
+		{"i8 to u16", conv("i8", "u16"), "E0303@2:9", "use `Cast` or `Trunc`",
+			[]string{"`Cast[u16](x)`, which panics on a negative value", "`Trunc[u16](x)`, which wraps a negative value: -1 becomes 65535"}},
+		{"f64 to f32", conv("f64", "f32"), "E0303@2:9", "use `Cast`",
+			[]string{"`Cast[f32](x)`, which rounds to the nearest value and panics when that overflows"}},
+		{"f64 to int", conv("f64", "i32"), "E0303@2:9", "use `Cast`",
+			[]string{"`Cast[i32](x)`, which drops the fraction and panics outside -2147483648 to 2147483647 or on NaN"}},
+		{"int to f64", conv("int", "f64"), "E0303@2:9", "use `Cast`",
+			[]string{"`Cast[f64](x)`, which rounds to the nearest value"}},
+		{"char to u8", conv("char", "u8"), "E0303@2:9", "use `Cast`",
+			[]string{"`Cast[u8](x)`, which panics above 255"}},
+		{"int to char", conv("int", "char"), "E0303@2:9", "use `Cast`",
+			[]string{"`Cast[char](x)`, which panics on a value that is no Unicode scalar"}},
+		{"u8 to enum", enum + conv("u8", "Color"), "E0303@6:9", "use `Cast`",
+			[]string{"`Cast[Color](x)`, which panics on a value that names no variant"}},
+		{"constant", "F(): u8 {\n\treturn u8(100 + 200)\n}\n", "E0303@2:9", ": 300 does not fit `u8`, which holds 0 to 255",
+			[]string{"use a type that holds 300, or `Trunc[u8](100 + 200)`, which gives 44"}},
+		{"constant below", "F(): i8 {\n\treturn i8(-200)\n}\n", "E0303@2:9", ": -200 does not fit `i8`, which holds -128 to 127",
+			[]string{"use a type that holds -200, or `Trunc[i8](-200)`, which gives 56"}},
+		{"long operand", "F(a_rather_long_name: int, another_long_name: int): u8 {\n\treturn u8(a_rather_long_name + another_long_name + 1)\n}\n", "E0303@2:9", "use `Cast` or `Trunc`",
+			[]string{"`Cast[u8]` of the value, which panics outside 0 to 255", "`Trunc[u8]` of the value, which keeps the low 8 bits"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -40,12 +71,8 @@ func TestE0303_NamesOnlyValidConversions(t *testing.T) {
 				if !strings.HasSuffix(d.Message, c.use) {
 					t.Errorf("message %q does not end in %q", d.Message, c.use)
 				}
-				trunc := strings.Contains(c.use, "Trunc")
-				if strings.Contains(d.Message, "Trunc") != trunc {
-					t.Errorf("message %q: Trunc named %v, want %v", d.Message, !trunc, trunc)
-				}
-				if len(d.Fixes) != 1 || d.Fixes[0].Why != c.why {
-					t.Errorf("fixes %+v, want one with reason %q", d.Fixes, c.why)
+				if len(d.Fixes) != 0 || !slices.Equal(d.Alternatives, c.alts) {
+					t.Errorf("fixes %+v and alternatives %q, want none and %q", d.Fixes, d.Alternatives, c.alts)
 				}
 			}
 		})

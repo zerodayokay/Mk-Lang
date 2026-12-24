@@ -1023,16 +1023,54 @@ SpHold(io: Io, done: &raw.Atomic[u32]) {
     w.Close()
 }
 
-// SpNapJob is a pool call's job that sleeps 3 s on its pool thread, as a
-// slow disk call would, and is not interrupted; a.res stays as made.
-SpNapJob(a: *core.IoCallArgs) {
-    sys.SleepNanos(3_000_000_000)
+// SpHeldThreads is how many threads the blocking pool gives calls that are
+// not waits (std.task's MaxPoolThreads).
+const SpHeldThreads: u32 = 64
+
+// SpHoldMostNs bounds a holder: a call that waits for a holder's thread
+// ends late instead of never.
+const SpHoldMostNs: i64 = 40_000_000_000
+
+// SpGate holds pool threads: in_call counts the holders on their threads,
+// open lets them go, and returned counts those whose call has returned. A
+// pool call's job is a plain function, so there is one gate for the
+// process (each block runs in its own); Reset readies it for new holders
+// once the last ones are joined.
+struct SpGate {
+    in_call: raw.Atomic[u32]
+    open: raw.Atomic[u32]
+    returned: raw.Atomic[u32]
 }
 
-// SpPoolHold holds one of the blocking pool's 64 threads for 3 s with a
-// pool call (core.IoRoutePool, not a wait job); done counts the
-// holders whose call has returned.
-SpPoolHold(io: Io, done: &raw.Atomic[u32]) {
+var Held: SpGate = Zero[SpGate]()
+
+SpGate.Reset(&self) {
+    self.in_call.Store(0)
+    self.open.Store(0)
+    self.returned.Store(0)
+}
+
+// WaitHeld returns once every holder is on a pool thread.
+SpGate.WaitHeld(&self, io: Io) {
+    for self.in_call.Load() < SpHeldThreads {
+        io.Sleep(time.Millis(1)) else return
+    }
+}
+
+// SpHoldJob is a pool call's job that holds its pool thread until Held
+// opens, as a slow disk call would, and is not interrupted; a.res stays as
+// made.
+SpHoldJob(a: *core.IoCallArgs) {
+    _ = Held.in_call.Add(1)
+    start := sys.Now()
+    for Held.open.Load() == 0 && sys.Now() - start < SpHoldMostNs {
+        sys.SleepNanos(2_000_000)
+    }
+}
+
+// SpPoolHold holds one of the blocking pool's 64 threads until Held opens,
+// with a pool call (core.IoRoutePool, not a wait job).
+SpPoolHold(io: Io) {
     var a := core.IoCallArgs(
         op: core.IoOpSpawn,
         route: core.IoRoutePool,
@@ -1047,26 +1085,26 @@ SpPoolHold(io: Io, done: &raw.Atomic[u32]) {
             err: core.SysErr.None,
             os: 0,
         ),
-        job: SpNapJob,
+        job: SpHoldJob,
         ..zero
     )
     _ = core.IoCall(io.NoCancel(), raw.OfMut(mut a))
-    _ = done.Add(1)
+    _ = Held.returned.Add(1)
 }
 
 // SpSpawnHeld spawns c under a 200 ms deadline: 0 when Spawn was
 // Canceled, 1 when it returned the child (then waited for, uncancellably).
-// late is set to the holders done counts as Spawn returns.
-SpSpawnHeld(sys: &System, c: &Command, done: &raw.Atomic[u32], late: mut u32): int {
+// late is set to the holders that have returned as Spawn returns.
+SpSpawnHeld(sys: &System, c: &Command, late: mut u32): int {
     io := sys.io
     scope d := io.Scope() {
         d.CancelAfter(time.Millis(200))
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, c) else e {
-            *late = done.Load()
+            *late = Held.returned.Load()
             Assert(PtSame(PtName(e), "Canceled"))
             return 0
         }
-        *late = done.Load()
+        *late = Held.returned.Load()
         SpCloseEnds(stdin, stdout, stderr)
         _ = child.Wait(io.NoCancel()).Must()
     }
@@ -1079,39 +1117,40 @@ test "with the blocking pool's 64 threads held by pool calls, Pty.Close returns 
     }
     // A queued whole-route job is cut by its scope's cancel, and Windows
     // Pty.Close closes the pseudo-console on a thread of its own. The
-    // holders are pool calls that sleep 3 s (SpPoolHold): a Read of a
-    // proc.Pipe end holds none of the 64 threads,
-    // so with Read holders the Spawn half would pass for the wrong reason
-    // (the child starts at once). The holders' 3 s is the margin: Pty.Close
-    // returns at once and Spawn at its 200 ms deadline, 300 ms after the
-    // holders started. Only a fix that cuts the queued start passes, not
-    // one that starts the child within the deadline.
+    // holders are pool calls (SpPoolHold): a Read of a proc.Pipe end holds
+    // none of the 64 threads, so with Read holders the Spawn half would
+    // pass for the wrong reason (the child starts at once). No holder
+    // returns before its gate opens, after the call under test: a Close or
+    // a Spawn that needs one of their threads returns only at the holders'
+    // bound (SpHoldMostNs), when some have returned. How long the machine
+    // takes to start 64 threads or a pseudo-console decides nothing.
     io := sys.io
     var late: u32 = 0
     if SpWin() {
-        closed := raw.Atomic[u32].New(0)
         scope g2 := io.Scope() {
-            for _ in 0..64 {
-                g2.go SpPoolHold(io, &closed)
+            for _ in 0..SpHeldThreads {
+                g2.go SpPoolHold(io)
             }
-            io.Sleep(time.Millis(300)) else {}
+            Held.WaitHeld(io)
             p := Pty.Open(io, 80, 24).Must()
             p.Close()
-            late = closed.Load()
+            late = Held.returned.Load()
+            Held.open.Store(1)
         }
         Assert(late == 0)
     }
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "0", "0", "0"]
     var c := DefaultCommand
     c.args = &a
-    done := raw.Atomic[u32].New(0)
+    Held.Reset()
     var spawned := 0
     scope g := io.Scope() {
-        for _ in 0..64 {
-            g.go SpPoolHold(io, &done)
+        for _ in 0..SpHeldThreads {
+            g.go SpPoolHold(io)
         }
-        io.Sleep(time.Millis(300)) else {}
-        spawned = SpSpawnHeld(sys, &c, &done, mut late)
+        Held.WaitHeld(io)
+        spawned = SpSpawnHeld(sys, &c, mut late)
+        Held.open.Store(1)
     }
     // A spawn job that waited for a holder's thread would start the child
     // after the deadline: spawned 1 and late above 0.

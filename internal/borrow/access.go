@@ -6,11 +6,11 @@
 // per-root "on" filter that put maintains, and the conflict reports with
 // their facts and fixes (conflictAt, fieldClauseFix, loanFact).
 //
-// How: a loan is live when some live root or formed argument slot reaches
-// it; liveHolder searches backward from the loan over the holders index, so
-// the cost is the loan's backward region, not the number of live roots. The
-// walk stops at the first live conflict in loan order, the one the report
-// keeps.
+// How: a loan is live when some live root, formed argument slot or value of
+// the statement reaches it; liveHolder searches backward from the loan over
+// the holders index, so the cost is the loan's backward region, not the number
+// of live roots. The walk stops at the first live conflict in loan order, the
+// one the report keeps.
 
 package borrow
 
@@ -278,7 +278,7 @@ func (c *checker) access(st *state, ctx *stmtCtx, p pathID, col column, skip fun
 		if h == noRoot {
 			return true
 		}
-		c.conflictAt(ctx, p, col, l, h)
+		c.conflictAt(st, ctx, p, col, l, h)
 		return all
 	})
 }
@@ -298,13 +298,13 @@ func (c *checker) accessFullScan(st *state, ctx *stmtCtx, p pathID, col column, 
 		}
 	}
 	if best != noLoan {
-		c.conflictAt(ctx, p, col, best, bestH)
+		c.conflictAt(st, ctx, p, col, best, bestH)
 	}
 }
 
 // liveLoan reports whether loan l is live at the access: whether it is in
-// R(live roots ∪ formed slots) of state st, with local 0 left out for a
-// ScopeEnd and root except left out (the exemption of an ends clause's
+// R(live roots ∪ formed argument and value slots) of state st, with local 0
+// left out for a ScopeEnd and root except left out (the exemption of an ends clause's
 // formation). It searches backward from l, which decides the same relation
 // as the forward reach: a root reaches l when it holds l, or holds a loan
 // targeting a root that reaches l. The holders index lists the roots that
@@ -461,9 +461,10 @@ func (c *checker) absPredecessors(st *state, h rootID, reach func(rootID, setID)
 }
 
 // rootLive reports whether root r counts as live at the access: a formed
-// argument slot of this call, or a local live before the statement.
+// argument slot of this call, a value the statement moved or made, or a local
+// live before the statement.
 func (c *checker) rootLive(ctx *stmtCtx, r rootID, noReturn bool) bool {
-	if c.sets.has(ctx.slots, uint32(r)) {
+	if c.sets.has(ctx.slots, uint32(r)) || c.valueSlot(ctx, r) {
 		return true
 	}
 	if !c.roots[r].isLocal() || noReturn && r == 0 {
@@ -499,13 +500,17 @@ func (c *checker) newEpoch() {
 // conflictAt reports one conflict: at the access for Read, Write, &, mut and
 // Move; at the loan's creation site for ScopeEnd (E0505, or E0506 for a
 // temporary or loop holder).
-func (c *checker) conflictAt(ctx *stmtCtx, p pathID, col column, l loanID, holder rootID) {
+func (c *checker) conflictAt(st *state, ctx *stmtCtx, p pathID, col column, l loanID, holder rootID) {
 	lo := &c.loans[l]
 	code := conflict(lo.excl, col)
 	lf := c.loanFact(l)
 	hn := c.rootName(holder)
 	kept := func(d *diag.Diagnostic) {
-		if u := c.nextUse(holder, ctx.b, ctx.i); u != mir.NoSpan {
+		u := c.nextUse(holder, ctx.b, ctx.i)
+		if u == mir.NoSpan && c.liveBefore(holder, ctx.b, ctx.i) {
+			u = c.laterUse(holder, ctx.b)
+		}
+		if u != mir.NoSpan {
 			d.Loc("kept_live_by", c.body.Span(u))
 		}
 	}
@@ -530,12 +535,15 @@ func (c *checker) conflictAt(ctx *stmtCtx, p pathID, col column, l loanID, holde
 		d.Loc("ends_at", c.body.Span(ctx.span))
 		return
 	}
-	d := c.errAt(code, ctx.span, "%s conflicts with a live %s loan held by %s", c.placeString(p), kindWord(lo.excl), hn).
+	d := c.errAt(code, ctx.span, "%s conflicts with a live %s loan held by %s", c.placeString(p), kindWord(lo.excl), c.heldBy(holder)).
 		Fact("loan", lf).Text("holder", hn)
 	kept(d)
 	c.sigFact(d, ctx)
 	if code == diag.E0501 {
 		c.fieldClauseFix(d, l)
+	}
+	if code != diag.E0503 {
+		c.nextStepAlt(d, st, l, holder)
 	}
 }
 

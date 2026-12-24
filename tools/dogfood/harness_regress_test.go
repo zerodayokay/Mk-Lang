@@ -146,6 +146,14 @@ func fakeMain(args []string) int {
 	case "mode":
 		return fakeMode(self, args[1:])
 	case "--limit":
+		if d := os.Getenv("DFH_PTYRUN_LATE"); d != "" {
+			// As ptyrun when a step ran out of time, the kill and the
+			// terminal's close made slow.
+			late, _ := time.ParseDuration(d)
+			time.Sleep(late)
+			fmt.Println("error script line 1: expect: the time ran out; the transcript has 0 lines")
+			return 2
+		}
 		// As ptyrun: the program exited 0.
 		fmt.Println("exit 0")
 		return 0

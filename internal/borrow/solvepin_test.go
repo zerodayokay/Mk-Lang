@@ -18,10 +18,11 @@ import (
 )
 
 // stateDump renders every block entry of c by content: per root, the init
-// bits and the elements of every set.
+// bits and the elements of every set. The root count leaves out the pool of
+// value slots, which no block entry holds anything in.
 func stateDump(c *checker) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "roots %d loans %d\n", len(c.roots), len(c.loans))
+	fmt.Fprintf(&sb, "roots %d loans %d\n", c.values, len(c.loans))
 	set := func(name string, s setID) {
 		if s != emptySet {
 			fmt.Fprintf(&sb, " %s%v", name, c.sets.get(s))
@@ -118,15 +119,15 @@ var solvePins = map[string]string{
 	"arena read":           "5f7a5c45d7176654",
 	"arena read, write":    "0049adaf68296fdd",
 	"arena read x4":        "ee9cdba239aba4a3",
-	"arena walk":           "af8330a9e57f7a62",
-	"arena walk x3":        "0f39bb572f2bc840",
+	"arena walk":           "f6a04edcb788063c",
+	"arena walk x3":        "fc380f979421b137",
 	"flow index":           "c5913ff1ebddfa23",
 	"flow index, write":    "67c93f9b60dbb3e4",
 	"flow grows":           "949ced37d2d3a98b",
 	"flow grows, write x2": "5f6399b29ef78a1d",
 	"flow walk":            "ebf86124560a6ffa",
 	"flow walk x3":         "54c3eed1ecb80769",
-	"generated":            "148da4e7cada152c",
+	"generated":            "81f8153e3e552bd3",
 
 	"inferred flow grows":                "79cb84520b44dbca",
 	"inferred flow grows, write x2":      "c6b38916c8b1f6e0",

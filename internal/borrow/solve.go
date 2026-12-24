@@ -37,8 +37,10 @@ type checker struct {
 	params    []paramInfo
 	siteLoans map[siteKey]loanID
 	// twin is each loan's deep twin, noLoan for none (addDeepTwins).
-	twin    []loanID
-	slots   map[siteKey]slotInfo
+	twin  []loanID
+	slots map[siteKey]slotInfo
+	// values is the first root of the pool of value slots (valueslots.go).
+	values  rootID
 	statics map[types.ItemID]staticNode
 	// global is the global-memory node (globalNode), root noRoot until
 	// setup makes it.
@@ -520,6 +522,8 @@ type stmtCtx struct {
 	term bool
 	// slots are the argument slots formed so far at this call.
 	slots setID
+	// values counts the value slots this statement has formed so far.
+	values int
 	// exempt is the ends exemption for the access being checked.
 	exempt func(loanID) bool
 	// bad409 is set when an operand of the statement reported E0409 (in

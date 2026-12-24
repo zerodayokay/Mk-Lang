@@ -63,7 +63,7 @@ func (c *Checker) fromClauseFix(fn flowFn, d *diag.Diagnostic, cands []supplier)
 		class = diag.Compiles
 	}
 	clause := " from " + strings.Join(c.paramNames(fn.sig, pick), ", ")
-	d.Fix(diag.Fix{Class: class, Edits: []diag.Edit{{Span: f.at, Text: clause}}, Why: "write `" + clause[1:] + "`: " + why})
+	d.Fix(diag.Fix{Class: class, Edits: []diag.Edit{{Span: f.at, Text: clause}}, Why: "write `" + clause[1:] + "`: " + why + c.fromCost(fn.sig, pick)})
 }
 
 // returnRoots is the set of parameters of f's item the body's `return`
@@ -269,4 +269,36 @@ func (f *fromFix) fieldPath(e ast.Expr) (types.ParamIndex, source.Symbol, bool) 
 		}
 	}
 	return 0, 0, false
+}
+
+// fromCost says what a `from` clause naming pick asks of a caller: while the
+// result is in use, what a shared parameter refers to cannot change, and what
+// a `mut` one refers to cannot be used.
+func (c *Checker) fromCost(sig *types.Signature, pick []supplier) string {
+	var shared, excl []supplier
+	for _, s := range pick {
+		if k := c.cfg.Types.Kind(sig.Param(s.param).Type); k == types.KMut || k == types.KMutSlice {
+			excl = append(excl, s)
+		} else {
+			shared = append(shared, s)
+		}
+	}
+	part := func(verb string, cs []supplier) string {
+		refer := "` refers to"
+		if len(cs) > 1 {
+			refer = "` refer to"
+		}
+		return verb + " what `" + strings.Join(c.paramNames(sig, cs), "` and `") + refer
+	}
+	var parts []string
+	if len(shared) > 0 {
+		parts = append(parts, part("change", shared))
+	}
+	if len(excl) > 0 {
+		parts = append(parts, part("use", excl))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "; a caller then cannot " + strings.Join(parts, ", or ") + " while the result is in use"
 }

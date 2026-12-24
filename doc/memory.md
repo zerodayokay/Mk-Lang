@@ -517,9 +517,69 @@ Fix: finish with the reference before the write, as `Shared` does, or write thro
 
 The rules in full:
 
-- A loan counts as live at an access if a holder of it is used at or after that access. A value being moved counts as a holder of its own loans.
+- A loan counts as live at an access if a holder of it is used at or after that access. A value being moved counts as a holder of its own loans until its statement ends.
 - A write to `p`, and the end of `p`'s scope, are **shallow**: they conflict with loans on `p`, its prefixes and its fields, but not with loans on `*p`, because the target of a reference outlives the reference.
 - Every other access is **deep**: it conflicts with loans on anything under `p` through fields and dereferences. Depth follows places, not the loan graph.
+
+A literal is built one field at a time, and a field that is already built keeps its loans while the next ones are read:
+
+```mk
+// verdict: reject E0504
+struct Loaned {
+    at: mut int
+    v: int
+}
+
+Of(a: mut int): mut int from a {
+    return a
+}
+
+LaterField() {
+    var n := 1
+    p := Loaned(at: Of(mut n), v: n) // <- E0504
+    *p.at = p.v
+}
+```
+
+Fix: read `n` first. Fields are evaluated in the order they are written, so putting `v` first is enough:
+
+```mk
+// verdict: ok
+struct Loaned {
+    at: mut int
+    v: int
+}
+
+Of(a: mut int): mut int from a {
+    return a
+}
+
+FirstField() {
+    var n := 1
+    p := Loaned(v: n, at: Of(mut n))
+    *p.at = p.v
+}
+```
+
+When the later field moves an owner instead, no order helps (E0503): the literal would hold a value and a reference into it. Make the reference after the value has its final place.
+
+An assignment ends with the write, so a new value may not borrow the place it replaces:
+
+```mk
+// verdict: reject E0502
+struct Node {
+    at: ?mut int
+    v: int
+}
+
+Replaces() {
+    var p := Node(at: none, v: 1)
+    q := Node(at: some(mut p.v), v: 2)
+    p = q // <- E0502
+}
+```
+
+Fix: keep the new value in a variable of its own.
 
 ### R6. Liveness is transitive
 

@@ -86,14 +86,14 @@ For the borrow and flow codes, [the memory model](memory.md) explains the rules 
 | E0215 | grant-missing | A fetched package declares `unsafe_modules`, `asm_sources`, `c_sources`, `c_imports` or `links`, and the root manifest's `unsafe_deps` does not name it. Reported at the `Dep` that brings it in, with what it asks for and the line to add | Alternatives: the grant line the message gives |
 | E0216 | mk-too-old | A package in the build sets `mk` in its manifest to a version newer than the running mk. The report gives the version needed | Alternatives: `mk upgrade` |
 | E0217 | test-dep-outside-test | A name from a `test_deps` package used outside a `test` block. Reported where the name is used | Alternatives |
-| E0301 | type-mismatch | Two types that should agree differ. This includes a scalar beside a `simd.Vec` in an operator (use `Splat`), and a `simd.Mask` used as a condition or with `&&` or `\|\|` (use `.All()` or `.Any()`). A bare `[N]T` where `[]T` or `mut []T` is expected is E0301 (borrow it with `&` or `mut`, or slice with `[..]`). A `mut T` where a `&T` is expected, or a `mut [N]T` where a `[]T` is expected, is one too: no conversion downgrades `mut` to shared, so write the shared reborrow `&p` (or `&*p`), or `&x` for a loan `mut x`. An assignment or `mut` borrow of a constant or its parts is also E0301 | Proven: `&p` for a `mut T` where a `&T` is expected (or `mut [N]T` where a `[]T` is expected), when it is the whole operand of `return` in a body with no `defer` or `onerr` and reads through a parameter or is a call or `try` result; compiles: the same elsewhere, `&x` for a loan `mut x`, and `xs[..]` for a `mut []T` where a `[]T` is expected |
+| E0301 | type-mismatch | Two types that should agree differ. This includes a scalar beside a `simd.Vec` in an operator (use `Splat`), and a `simd.Mask` used as a condition or with `&&` or `\|\|` (use `.All()` or `.Any()`). A bare `[N]T` where `[]T` or `mut []T` is expected is E0301 (borrow it with `&` or `mut`, or slice with `[..]`). A `mut T` where a `&T` is expected, or a `mut [N]T` where a `[]T` is expected, is one too: no conversion downgrades `mut` to shared, so write the shared reborrow `&p` (or `&*p`), or `&x` for a loan `mut x`. An assignment or `mut` borrow of a constant or its parts is also E0301 | Proven: `&p` for a `mut T` where a `&T` is expected (or `mut [N]T` where a `[]T` is expected), when it is the whole operand of `return` in a body with no `defer` or `onerr` and reads through a parameter or is a call or `try` result; compiles: the same elsewhere, `&x` for a loan `mut x`, `xs[..]` for a `mut []T` where a `[]T` is expected, and `a[..]` or `mut a[..]` for a place `a` that is an array where a slice is expected; alternatives: an array that is no place, or that the view would outlive |
 | E0302 | no-conversion | No conversion exists between the two types | Alternatives |
-| E0303 | lossy-conversion | `T(x)` could change the value, so the conversion needs `Cast`, or `Trunc` between integers. Also a literal that does not fit its type, and an operator whose operands are all literals whose value at its type overflows, divides by zero or shifts out of range, as `x: u8 = 200 + 100` | Compiles: `Cast`, or `Trunc` between integers |
+| E0303 | lossy-conversion | `T(x)` could change the value, so the conversion needs `Cast`, or `Trunc` between integers. Also a literal that does not fit its type, and an operator whose operands are all literals whose value at its type overflows, divides by zero or shifts out of range, as `x: u8 = 200 + 100` | Alternatives: `Cast`, or `Trunc` between integers |
 | E0304 | argument-count | A call with the wrong number of arguments. The report gives the signature | Proven if each missing parameter has one in-scope candidate |
 | E0305 | field-names | A struct, variant, or error construction that leaves out a field (without `..zero`), names an unknown or repeated field, or passes a non-identifier positional argument (a bare identifier matching a field name uses field shorthand `Point(x, y)`); `..zero` on a non-construction call or `Zero` given arguments; or an array destructure `[a, b] := xs` whose names are not one per element. In `pkg.mk`, a `std.pkg` field left out is filled in empty, so there this applies only to a positional call or a misspelled field | Compiles: stubs (a `std.pkg` field a manifest leaves out is supplied empty) |
 | E0306 | non-exhaustive | A `match` misses a case. A match on an `open` enum or error set of another package needs a `_` arm for the members the set may gain later (`reason: open`). A destructure whose pattern can fail, or names a variant, an error, `some`, `ok` or `err`, is E0306 `reason: refutable`; a destructuring `if`/`for` condition on `&e` or `mut e` is E0306 `reason: ref-destructure` | Compiles: stubs; proven for `reason: open`, a `_` arm that panics |
 | E0307 | not-optional | A binding condition, such as `if x := e`, on a value that is not optional | Alternatives |
-| E0308 | no-operator | The operator is not defined on the type. For integer vector lanes, the report maps `+ - *` to `+% -% *%` or to `AddSat` and `SubSat`, unary `-` to `Splat(0) -% v`, and `/ %` to `DivTrunc`. Float lanes have no `%` | Proven for listed mappings; compiles for the vector mappings, which choose wrapping |
+| E0308 | no-operator | The operator is not defined on the type. For integer vector lanes, the report maps `+ - *` to `+% -% *%` or to `AddSat` and `SubSat`, unary `-` to `Splat(0) -% v`, and `/ %` to `DivTrunc`. Float lanes have no `%` | Proven for listed mappings; compiles for the vector mappings, which choose wrapping; alternatives for an index on a `str` |
 | E0309 | record-names | A destructuring names a field the record does not have | Proven: rename |
 | E0310 | arm-without-value | In an `if` or `match` used as a value, an arm whose last line is not a value: a binding, an assignment, a `defer`, an `onerr`, a loop, or nothing | Alternatives: the value on the arm's last line, or the statement form |
 | E0311 | value-if-without-else | An `if` with no `else` used as a value | Alternatives: add the `else`, or the statement form |
@@ -198,6 +198,114 @@ For the borrow and flow codes, [the memory model](memory.md) explains the rules 
 | E1306 | gpu-compile | A shader compilation limit or GPU backend failure: exceeding SPIR-V module caps, an unsupported shader capability, or missing/failed `dxc.exe` when `--require-dxil` is set | Alternatives |
 
 A number missing from the table is not in use, and is never reused.
+
+## Common mistakes and their repairs
+
+`mk explain` shows these pairs: each rejected block is followed by the same program repaired.
+
+An array holds its elements, and a slice is a view of elements stored elsewhere. Write `[..]` after an array to view it where a slice is expected.
+
+```mk
+// verdict: reject E0301
+// page is an array, and Sum takes a slice
+Sum(xs: []u8): int {
+    var n := 0
+    for x in xs {
+        n += int(x)
+    }
+    return n
+}
+
+Total(page: [4]u8): int {
+    return Sum(page) // <- E0301
+}
+```
+
+```mk
+// verdict: ok
+// page[..] is a shared view of the whole array
+Sum(xs: []u8): int {
+    var n := 0
+    for x in xs {
+        n += int(x)
+    }
+    return n
+}
+
+Total(page: [4]u8): int {
+    return Sum(page[..])
+}
+```
+
+An `int` does not always fit a `u8`. `Cast` checks the value, and `Trunc` cuts it. They mean different things, so the compiler never picks one.
+
+```mk
+// verdict: reject E0303
+// n may be outside 0 to 255
+Low(n: int): u8 {
+    return u8(n) // <- E0303
+}
+```
+
+```mk
+// verdict: ok
+// Checked panics outside 0 to 255, and Low keeps the low 8 bits
+Checked(n: int): u8 {
+    return Cast[u8](n)
+}
+
+Low(n: int): u8 {
+    return Trunc[u8](n)
+}
+```
+
+A `str` is UTF-8 text, so a position in it could mean a byte or a character. Say which.
+
+```mk
+// verdict: reject E0308
+// a str has no index
+IsNegative(word: str): bool {
+    return word.Len() > 0 && word[0] == b'-' // <- E0308
+}
+```
+
+```mk
+// verdict: ok
+// Byte reads one byte, and Scalars gives the characters
+IsNegative(word: str): bool {
+    return word.Len() > 0 && word.Byte(0) == b'-'
+}
+
+Characters(word: str): int {
+    var n := 0
+    for _ in word.Scalars() {
+        n += 1
+    }
+    return n
+}
+```
+
+A list may move its elements when it grows, so no reference to an element can be used after a `Push`. Copy the value before the list grows, or finish with the reference first.
+
+```mk
+// verdict: reject E0501
+// first points into xs, and is read after xs grows
+Grow(xs: mut List[int]): OutOfMemory!int {
+    first := &xs[0]
+    try xs.Push(1) // <- E0501
+    return *first
+}
+```
+
+```mk
+// verdict: ok
+// first is a copy of the value, so xs may grow
+Grow(xs: mut List[int]): OutOfMemory!int {
+    first := xs[0]
+    try xs.Push(1)
+    return first
+}
+```
 
 ## Examples of the systems codes
 
