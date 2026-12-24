@@ -1,7 +1,8 @@
 // Why: a rename that reaches some of the files that use a name and not the
 // others leaves a package that does not compile and that no second run mends.
 //
-// What: TestFixWritesAllOrNothing and TestWriteTogether.
+// What: TestFixWritesAllOrNothing, TestWriteTogether and
+// TestWriteTogetherLink.
 //
 // How: one file of a package is made read-only, and the replacement of one
 // file of a set is made to fail; the files must then be as they were.
@@ -96,6 +97,25 @@ func TestWriteTogether(t *testing.T) {
 		if fi, err := os.Stat(filepath.Join(dir, "a.mk")); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 			t.Errorf("%s: a.mk has another mode: %v %v", c.name, fi.Mode(), err)
 		}
+	}
+}
+
+// TestWriteTogetherLink: a file reached through a link is replaced where it
+// is, and the link stays.
+func TestWriteTogetherLink(t *testing.T) {
+	t.Parallel()
+	dir := writeTree(t, map[string]string{"real/a.mk": "a\n"})
+	link := filepath.Join(dir, "a.mk")
+	if err := os.Symlink(filepath.Join(dir, "real", "a.mk"), link); err != nil {
+		t.Skip("no symbolic links here: ", err)
+	}
+	if err := writeTogether([]newText{{link, "a2\n"}}, os.Rename); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Lstat(link)
+	b, rerr := os.ReadFile(filepath.Join(dir, "real", "a.mk"))
+	if err != nil || rerr != nil || fi.Mode()&os.ModeSymlink == 0 || string(b) != "a2\n" {
+		t.Errorf("link %v %v, file %q %v", fi, err, b, rerr)
 	}
 }
 

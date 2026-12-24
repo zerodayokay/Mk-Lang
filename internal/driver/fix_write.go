@@ -44,7 +44,11 @@ func writeTogether(files []newText, rename func(from, to string) error) error {
 	}()
 	for _, f := range files {
 		// A link stays a link: the file it names is replaced.
-		path, err := filepath.EvalSymlinks(f.path)
+		path := f.path
+		fi, err := os.Lstat(path)
+		if err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			path, err = filepath.EvalSymlinks(path)
+		}
 		if err != nil {
 			return usagef("cannot write %s: %v; no file was changed", f.path, err)
 		}
