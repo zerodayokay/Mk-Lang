@@ -357,8 +357,8 @@ func TestFixRename_Package(t *testing.T) {
 	}
 }
 
-// renameTry is brokenRename's answer on a rename of src that writes text over
-// old at the offsets.
+// renameTry is a rename of src that writes text over old at the offsets, nil
+// when brokenRenames finds nothing wrong with it.
 func renameTry(t *testing.T, code diag.Code, src, old, text string, at ...int) *fixCand {
 	t.Helper()
 	const path = "main.mk"
@@ -374,7 +374,10 @@ func renameTry(t *testing.T, code diag.Code, src, old, text string, at ...int) *
 	ov := &overlay{files: map[string]string{path: src}}
 	ov.apply([]fixCand{c})
 	before, after := bareCheck(path, src), bareCheck(path, ov.files[path])
-	return brokenRename([]fixCand{c}, before.names, after.names, before.res, after.res)
+	if len(brokenRenames([]fixCand{c}, before.names, after.names, before.res, after.res)) == 0 {
+		return nil
+	}
+	return &c
 }
 
 // TestFixRename_BrokenGroupDropped: the loop refuses a rename that misses a
@@ -410,6 +413,16 @@ func TestFixRename_BrokenGroupDropped(t *testing.T) {
 	kw := "F(): int {\n    gen := 3\n    return gen\n}\n"
 	if renameTry(t, diag.E0102, kw, "gen", "gen_", strings.Index(kw, "gen")) == nil {
 		t.Errorf("a keyword rename that leaves a use behind is kept")
+	}
+	// Here the names resolve after the rename, and one it did not write is
+	// among those of the renamed local.
+	taken := "F(gen_: int): int {\n    if gen_ > 0 {\n        gen := 3\n        return gen + gen_\n    }\n    return 0\n}\n"
+	uses := []int{strings.Index(taken, "gen :="), strings.Index(taken, "gen + ")}
+	if renameTry(t, diag.E0102, taken, "gen", "gen_", uses...) == nil {
+		t.Errorf("a keyword rename that captures an outer use is kept")
+	}
+	if renameTry(t, diag.E0102, taken, "gen", "gen_2", uses...) != nil {
+		t.Errorf("a whole keyword rename is refused")
 	}
 }
 

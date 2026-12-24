@@ -606,7 +606,8 @@ func bareFix(t *testing.T, path, text string) (string, bareResult) {
 		ov := &overlay{files: map[string]string{path: text}}
 		ov.apply(set)
 		next := bareCheck(path, ov.files[path])
-		if bad := brokenRename(set, cur.names, next.names, cur.res, next.res); bad != nil {
+		if at := brokenRenames(set, cur.names, next.names, cur.res, next.res); len(at) > 0 {
+			bad := set[at[0]]
 			t.Fatalf("%s: %s: a proven rename left a name behind\n--- before\n%s--- after\n%s", bad.d.Code, bad.d.Message, text, ov.files[path])
 		}
 		text, cur = ov.files[path], next

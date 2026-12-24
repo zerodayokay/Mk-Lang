@@ -8,7 +8,7 @@
 //
 // How: candidates are applied to an in-memory overlay and the package is
 // recompiled; a set is kept only when the recompile shows progress, so
-// nothing unverified is written. A rename must also have moved a declaration
+// nothing unverified is written (fix_round.go). A rename must also have moved a declaration
 // and all its uses together (fix_rename.go). A compiles or alternatives fix is offered,
 // never applied.
 
@@ -32,7 +32,8 @@ import (
 type FixOptions struct {
 	// DryRun computes the chain and writes nothing.
 	DryRun bool
-	// MaxRounds bounds the loop; 0 means 20.
+	// MaxRounds bounds the loop; 0 means 20 rounds that do not lower the
+	// number of errors, and any number that do.
 	MaxRounds int
 	// Canonical runs the canonical rounds of doc/style.md
 	// (canonical.go) once the package checks clean.
@@ -57,6 +58,8 @@ type FixResult struct {
 	// Stopped says why the loop ended: clean, no proven fix, no progress,
 	// or the round bound.
 	Stopped string
+	// checks counts the recompilations of the chain's rounds.
+	checks int
 }
 
 // Fix runs mk fix over the session's root. The session's own Config is
@@ -89,7 +92,9 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 	}
 	probeCfg := cfg
 	probeCfg.keepSubjectSyntax = false
+	out := &FixResult{}
 	check := func() (Result, *Session, error) {
+		out.checks++
 		ns, err := NewSession(cfg)
 		if err != nil {
 			return Result{}, nil, err
@@ -117,19 +122,22 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &FixResult{}
 	if hashRound != nil {
 		out.Rounds = append(out.Rounds, *hashRound)
 	}
 	changed := map[string]bool{}
 	renamed := map[string][]string{"become": {"become_"}} // the names the chain changed, old to new
 	becomeBegun := false
-	for round := 0; ; round++ {
+	// Rounds that leave fewer errors or reach a later phase end by themselves.
+	// Only the others, which move an error to a caller, count to the bound:
+	// a chain cut short would leave work for a second run.
+	bounded := 0
+	for {
 		if len(res.Report.Diags) == 0 {
 			out.Stopped = "clean"
 			break
 		}
-		if round == maxRounds {
+		if bounded == maxRounds {
 			out.Stopped = "round bound"
 			break
 		}
@@ -158,72 +166,52 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 			break
 		}
 		fr := FixRound{Phase: res.Report.Phase.String(), Diags: len(res.Report.Diags)}
-		// All non-overlapping fixes at once; when that is no better, each
-		// alone, keeping the first that improves.
-		// A release-round candidate (canonical_release.go) is tried
-		// alone only, and kept only by releaseKept.
-		var together []fixCand
+		// A release-round candidate (canonical_release.go) is tried alone,
+		// after the others, and kept only by releaseKept.
+		var together, release []fixCand
 		for _, c := range cands {
-			if !releaseOnly([]fixCand{c}) {
+			if releaseOnly([]fixCand{c}) {
+				release = append(release, c)
+			} else {
 				together = append(together, c)
 			}
 		}
-		var tries [][]fixCand
-		if len(together) > 0 {
-			tries = append(tries, nonOverlapping(together))
+		t := &fixTrial{s: s, ov: ov, check: check, text: ov.snapshot(), names: cur.namesOf(res, ov), res: res, best: res, left: maxTrials}
+		if err := t.run(together); err != nil {
+			return nil, err
 		}
-		if len(cands) > 1 || len(together) == 0 {
-			for _, c := range cands {
-				tries = append(tries, []fixCand{c})
+		for _, c := range release {
+			if t.cur != nil {
+				break
 			}
-		}
-		kept := false
-		names := cur.namesOf(res, ov) // fix_rename.go
-		for _, set := range tries {
-			saved := ov.snapshot()
-			ov.apply(set)
+			ov.apply([]fixCand{c})
 			nres, ns, err := check()
 			if err != nil {
 				return nil, err
 			}
-			release := releaseOnly(set)
-			if release && !s.releaseKept(set[0], nres, ov) {
-				nres, ns = Result{}, nil
-				ov.restore(saved)
-				continue
-			}
-			if better(nres.Report, res.Report) || clauseMovedUp(set, nres, res) || passedManifest(set, nres, res) {
-				if bad := brokenRename(set, names, ns.namesOf(nres, ov), res, nres); bad != nil {
-					// A set with another fix is tried again fix by fix.
-					if len(set) == 1 {
-						bad.demote()
-					}
-					nres, ns = Result{}, nil
-					ov.restore(saved)
-					continue
-				}
-				if release {
-					fr.Phase = releasePhase
-				}
-				for _, c := range set {
-					fr.Applied = append(fr.Applied, c.applied)
-					for i := range c.edits {
-						changed[c.pathOf(i)] = true
-					}
-					c.recordRenames(res, renamed)
-					becomeBegun = becomeBegun || c.applied.Why == becomeWhy
-				}
-				res, cur = nres, ns
-				kept = true
+			if s.releaseKept(c, nres, ov) && better(nres.Report, res.Report) {
+				t.kept, t.best, t.cur, fr.Phase = []fixCand{c}, nres, ns, releasePhase
 				break
 			}
-			nres, ns = Result{}, nil
-			ov.restore(saved)
+			ov.restore(t.text)
 		}
-		if !kept {
+		if t.cur == nil {
+			refuseFixes(cands)
 			out.Stopped = "no progress"
 			break
 		}
+		for _, c := range t.inOrder(cands) {
+			fr.Applied = append(fr.Applied, c.applied)
+			for i := range c.edits {
+				changed[c.pathOf(i)] = true
+			}
+			c.recordRenames(res, renamed)
+			becomeBegun = becomeBegun || c.applied.Why == becomeWhy
+		}
+		if !better(t.best.Report, res.Report) || opt.MaxRounds > 0 {
+			bounded++
+		}
+		res, cur = t.best, t.cur
 		out.Rounds = append(out.Rounds, fr)
 	}
 	if out.Stopped == "clean" {

@@ -246,15 +246,28 @@ func TestFixRename_ShorthandSplice(t *testing.T) {
 	t.Parallel()
 	const gen = "export Getter(g: mut Gen, t: Type, x: int) {\n    if x > 0 {\n        x := x + 4\n        g.Emit(quote {\n" +
 		"            export $t.Got(&self): int {\n                x := self.x\n                return $t(x, x2: $x).x2\n            }\n        })\n    }\n}\n"
-	res, got := fixTree(t, map[string]string{
+	files := map[string]string{
 		"pkg.mk":             fixBecomeManifest,
 		"src/mkgen/mkgen.mk": gen,
 		"src/main.mk": "import src.mkgen\n\nstruct P {\n    x: int\n    x2: int\n}\n\ngen mkgen.Getter(P, 3)\n\n" +
-			"const Seven: int = P(x: 1, x2: 0).Got()\n\nexport Main(sys: &System) {\n    a: [7]int = [0; Seven] // an error for another length\n    Assert(a[0] == 0)\n}\n",
-	}, "")
+			"export Main(sys: &System) {\n    Assert(P(x: 1, x2: 0).Got() == 7)\n}\n",
+	}
+	res, got := fixTree(t, files, "")
 	want := strings.Replace(strings.Replace(gen, "x := x", "x3 := x", 1), "$x)", "$x3)", 1)
 	if res.Stopped != "clean" || got["src/mkgen/mkgen.mk"] != want {
-		t.Errorf("stopped %s:\n%s\n%s", res.Stopped, got["src/mkgen/mkgen.mk"], diagLines(res.Final))
+		t.Fatalf("stopped %s:\n%s\n%s", res.Stopped, got["src/mkgen/mkgen.mk"], diagLines(res.Final))
+	}
+	files["src/mkgen/mkgen.mk"] = want
+	s, err := NewSession(Config{Root: writeTree(t, files), CacheDir: t.TempDir(), LazyStd: true, Tools: needTools(t), Target: HostTarget()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	built, paths, err := s.Build(filepath.Join(t.TempDir(), "app"+exeSuffix(HostTarget())))
+	if err != nil || len(built.Report.Diags) > 0 || len(paths) != 1 {
+		t.Fatalf("build: %v\n%s", err, diagLines(built))
+	}
+	if _, errOut, code := runExe(t, HostTarget(), paths[0], ""); code != 0 {
+		t.Errorf("exit %d: %s", code, errOut)
 	}
 }
 
