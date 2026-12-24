@@ -194,8 +194,8 @@ func (s *Session) verifyFixes(res Result, ov *overlay, cfg Config, base *Result,
 			return ns.Check(), true
 		}
 		b, ok := Result{}, true
-		if base != nil {
-			b = *base
+		if base != nil && base.Report.Phase >= diag.PhaseFlow {
+			b = *base // nothing is hidden behind an earlier phase
 		} else {
 			b, ok = check()
 		}
@@ -430,6 +430,19 @@ func (v *verifier) groupKept(after Result, g []vcand) bool {
 	for _, c := range g {
 		if d, _ := v.nextInItems(c, all, after); d != nil {
 			return false
+		}
+	}
+	notes := make([]string, len(g))
+	for i, c := range g {
+		why, own := v.unchecked(c, all, after)
+		if why != "" && !own {
+			return false
+		}
+		notes[i] = why
+	}
+	for i, c := range g {
+		if notes[i] != "" {
+			v.note(c, notes[i])
 		}
 	}
 	return true

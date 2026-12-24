@@ -27,7 +27,12 @@ import (
 // whyNotCompiles is the note of compiles fix c when after, the recheck with c
 // alone, refutes it, and "" when it holds.
 func (v *verifier) whyNotCompiles(c vcand, after Result) string {
-	next, inBody := v.nextInItems(c, c.d.Fixes[c.fix].Edits, after)
+	edits := c.d.Fixes[c.fix].Edits
+	next, inBody := v.nextInItems(c, edits, after)
+	if code := c.d.Code; next == nil && !inBody && code != diag.E0601 && code != diag.E0602 && code != diag.E0604 {
+		// Only a clause may leave its error to the callers.
+		next = v.nextAnywhere(after)
+	}
 	if next != nil && !inBody && next.Code == c.d.Code && movedUp(after, v.base, c.d) {
 		next = nil // a function that calls itself is its own caller
 	}
@@ -41,7 +46,97 @@ func (v *verifier) whyNotCompiles(c vcand, after Result) string {
 	case !inBody && !better(after.Report, v.base.Report) && !movedUp(after, v.base, c.d):
 		return whyNoProgress
 	}
+	why, own := v.unchecked(c, edits, after)
+	switch {
+	case why == "":
+	case own:
+		v.note(c, why)
+	default:
+		return notCheckedPrefix + "recompiled, but " + why + ")"
+	}
 	return ""
+}
+
+// note adds to a compiles fix what its recheck could not look at because the
+// function has a type error of its own beside the one the fix is for.
+func (v *verifier) note(c vcand, why string) {
+	c.d.Fixes[c.fix].Why += " (its types are checked, its borrows are not: " + why + ")"
+}
+
+// nextAnywhere is a diagnostic of after that the base check did not have, the
+// ones hidden behind an earlier phase included, nil when there is none. An
+// edit may have moved the lines, so a diagnostic is known by its message.
+func (v *verifier) nextAnywhere(after Result) *diag.Diagnostic {
+	had := map[string]int{}
+	key := func(r Result, d *diag.Diagnostic) string {
+		path := ""
+		if f := r.Sources.File(d.At.File); f != nil {
+			path = f.Path
+		}
+		return path + " " + d.Code.String() + " " + d.Message
+	}
+	all := v.base.found
+	if len(all) == 0 { // the final report of mk fix, which hides nothing
+		for _, e := range v.base.Report.Diags {
+			all = append(all, e.Diag)
+		}
+	}
+	for _, d := range all {
+		had[key(v.base, d)]++
+	}
+	for _, d := range after.found {
+		k := key(after, d)
+		if had[k] == 0 {
+			return d
+		}
+		had[k]--
+	}
+	return nil
+}
+
+// scope is where the items a fix edits stand after the edits applied.
+type scope struct {
+	path string
+	// items are the spans before the edits, bodies how many functions, tests
+	// and fn literals have a body in them.
+	items  []source.Span
+	bodies int
+	inBody bool // every edit lies inside a function's body
+	moves  moveMap
+	text   string // the file's text after the edits
+}
+
+func (s *scope) in(at uint32) bool {
+	return slices.ContainsFunc(s.items, func(it source.Span) bool {
+		return at >= s.moves.at(s.path, it.Start).off && at <= s.moves.at(s.path, it.End).off
+	})
+}
+
+func (s *scope) line(off uint32) uint32 {
+	return uint32(strings.Count(s.text[:min(int(off), len(s.text))], "\n"))
+}
+
+// scope is the scope of c, nil when its file is not among the sources.
+func (v *verifier) scope(c vcand, applied []diag.Edit) *scope {
+	edits := c.d.Fixes[c.fix].Edits
+	file := v.res.Sources.File(edits[0].Span.File)
+	if file == nil {
+		return nil
+	}
+	sc := &scope{path: file.Path}
+	sc.items, sc.bodies, sc.inBody = editScope(file, edits, c.d.At)
+	var here []diag.Edit // applied may have edits of other files
+	for _, e := range applied {
+		if e.Span.File == file.ID {
+			here = append(here, e)
+		}
+	}
+	set := []fixCand{{path: file.Path, edits: here}}
+	sc.moves = movesOf(set)
+	text := &overlay{files: map[string]string{file.Path: file.Text}}
+	text.apply(set)
+	sc.text = text.files[file.Path]
+	return sc
 }
 
 // nextInItems is the first diagnostic after has in an item that c edits, or in
@@ -50,25 +145,11 @@ func (v *verifier) whyNotCompiles(c vcand, after Result) string {
 // with, c's and those of the other fixes of its group. inBody reports whether
 // every edit of c lies inside a function's body.
 func (v *verifier) nextInItems(c vcand, applied []diag.Edit, after Result) (next *diag.Diagnostic, inBody bool) {
-	edits := c.d.Fixes[c.fix].Edits
-	file := v.res.Sources.File(edits[0].Span.File)
-	if file == nil {
+	sc := v.scope(c, applied)
+	if sc == nil {
 		return nil, false
 	}
-	items, inBody := editScope(file, edits, c.d.At)
-	var here []diag.Edit // applied may have edits of other files
-	for _, e := range applied {
-		if e.Span.File == file.ID {
-			here = append(here, e)
-		}
-	}
-	set := []fixCand{{path: file.Path, edits: here}}
-	moves := movesOf(set)
-	in := func(at uint32) bool {
-		return slices.ContainsFunc(items, func(it source.Span) bool {
-			return at >= moves.at(file.Path, it.Start).off && at <= moves.at(file.Path, it.End).off
-		})
-	}
+	inBody = sc.inBody
 	// The base's diagnostics are counted by code and line, the line as it is
 	// after the edits.
 	type key struct {
@@ -76,15 +157,10 @@ func (v *verifier) nextInItems(c vcand, applied []diag.Edit, after Result) (next
 		line uint32
 	}
 	afterFile := func(r Result, d *diag.Diagnostic) *source.File {
-		if f := r.Sources.File(d.At.File); f != nil && f.Path == file.Path {
+		if f := r.Sources.File(d.At.File); f != nil && f.Path == sc.path {
 			return f
 		}
 		return nil
-	}
-	text := &overlay{files: map[string]string{file.Path: file.Text}}
-	text.apply(set)
-	lineAt := func(off uint32) uint32 {
-		return uint32(strings.Count(text.files[file.Path][:min(int(off), len(text.files[file.Path]))], "\n"))
 	}
 	had := map[key]int{}
 	own := false
@@ -97,7 +173,7 @@ func (v *verifier) nextInItems(c vcand, applied []diag.Edit, after Result) (next
 			own = true // the one the fix is for
 			continue
 		}
-		had[key{d.Code, lineAt(moves.at(file.Path, d.At.Start).off)}]++
+		had[key{d.Code, sc.line(sc.moves.at(sc.path, d.At.Start).off)}]++
 	}
 	found := slices.Clone(after.found)
 	for _, e := range after.Report.Diags {
@@ -113,7 +189,7 @@ func (v *verifier) nextInItems(c vcand, applied []diag.Edit, after Result) (next
 	})
 	seen := map[diagKeyAt]bool{}
 	for _, d := range found {
-		if d.At.File == source.NoFile || afterFile(after, d) == nil || !in(d.At.Start) {
+		if d.At.File == source.NoFile || afterFile(after, d) == nil || !sc.in(d.At.Start) {
 			continue
 		}
 		at := diagKeyAt{d.Code, d.At, d.Message}
@@ -121,7 +197,7 @@ func (v *verifier) nextInItems(c vcand, applied []diag.Edit, after Result) (next
 			continue // the report drops a repeat too
 		}
 		seen[at] = true
-		k := key{d.Code, lineAt(d.At.Start)}
+		k := key{d.Code, sc.line(d.At.Start)}
 		if had[k] > 0 {
 			had[k]--
 			continue
@@ -139,8 +215,9 @@ type diagKeyAt struct {
 }
 
 // editScope is the spans of the file's items that the edits touch and of the
-// one that holds at, and whether every edit lies inside a function's body.
-func editScope(f *source.File, edits []diag.Edit, at source.Span) (items []source.Span, inBody bool) {
+// one that holds at, how many bodies of functions, tests and fn literals they
+// have, and whether every edit lies inside a function's body.
+func editScope(f *source.File, edits []diag.Edit, at source.Span) (items []source.Span, count int, inBody bool) {
 	file, _ := syntax.ParseFile(f, source.NewInterner(), syntax.Options{AllowBodiless: true})
 	touched := func(sp source.Span) bool {
 		if at.File == f.ID && at.Start >= sp.Start && at.Start <= sp.End {
@@ -154,6 +231,12 @@ func editScope(f *source.File, edits []diag.Edit, at source.Span) (items []sourc
 			continue
 		}
 		items = append(items, it.Span())
+		ast.Inspect(it, func(n ast.Node) bool {
+			if _, lit := n.(*ast.FnLit); lit {
+				count++
+			}
+			return true
+		})
 		ast.Inspect(it, func(n ast.Node) bool {
 			var body *ast.Block
 			switch n := n.(type) {
@@ -170,12 +253,13 @@ func editScope(f *source.File, edits []diag.Edit, at source.Span) (items []sourc
 			return body == nil
 		})
 	}
+	count += len(bodies)
 	for _, e := range edits {
 		if !slices.ContainsFunc(bodies, func(b source.Span) bool { return e.Span.Start > b.Start && e.Span.End < b.End }) {
-			return items, false
+			return items, count, false
 		}
 	}
-	return items, true
+	return items, count, true
 }
 
 // firstClause is a message up to its first semicolon or line end.

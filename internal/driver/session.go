@@ -165,6 +165,10 @@ type Result struct {
 	// out for an earlier phase's included; filled only with
 	// Config.everyPhase.
 	found []*diag.Diagnostic
+	// marks and cleanFiles are the evidence of which bodies went through
+	// every phase (verifybody.go), with Config.everyPhase.
+	marks      []bodyMark
+	cleanFiles map[source.FileID]bool
 }
 
 // WriteReport renders r as the --json document or as text.
@@ -705,6 +709,7 @@ func (p *pipeline) result(w *world, max int) Result {
 		SlowFuncs: w.slowFuncs(), PGOStale: w.packs.takeStale(), Notes: append([]string(nil), p.notes...)}
 	if w.cfg.everyPhase {
 		r.found = p.diags
+		r.marks, r.cleanFiles = marksOf(p.builds)
 	}
 	return r
 }

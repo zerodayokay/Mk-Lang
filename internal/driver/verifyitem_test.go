@@ -1,8 +1,8 @@
 // Why: a fix offered as "compiles" is applied on trust; one that leaves an
 // error of its own in the function it edits breaks the word.
 //
-// What: TestCompilesHoldsInItem, TestCompilesEverySurface and
-// TestCompilesPropertyCorpus.
+// What: TestCompilesHoldsInItem, TestCompilesSignatureCallers,
+// TestCompilesPastDependency, TestCompilesEverySurface and TestCompilesPropertyCorpus.
 //
 // How: programs whose mistake has a one-token repair are given that repair as
 // a compiles fix and verified; and every compiles fix that the check of the
@@ -58,7 +58,14 @@ func TestCompilesHoldsInItem(t *testing.T) {
 		{"beside a type error elsewhere", compilesEscape + "\nG(): int {\n    return \"x\"\n}\n", false, ends},
 		{"exclusive conflict", "Set(xs: mut []u8, ys: []u8) {\n    xs[0] = ys[0]\n}\n\nF() {\n    var a: [4]u8 = [0; 4]\n    x: []u8 = a\n    Set(mut a, x)\n}\n",
 			false, "view the array (not checked to compile: recompiled, then E050"},
+		{"beside an unused local elsewhere", compilesEscape + "\nG(): int {\n    z := 3\n    return 1\n}\n", false, ends},
+		{"beside an unused import", "import std.time\n\n" + compilesEscape, false, ends},
+		{"beside an unused local of its own", "F(): []u8 {\n    z := 3\n    a: [4]u8 = [0; 4]\n    x: []u8 = a\n    return x\n}\n", false, ends},
+		{"in a fn literal", "Run(const f: fn(): int): int {\n    return f()\n}\n\nF(): int {\n    return Run(fn(): int {\n        a: [4]u8 = [0; 4]\n        var n := 1\n        r := &n\n        n = 2\n        x: []u8 = a\n        return *r + int(x[0])\n    })\n}\n",
+			false, "view the array (not checked to compile: recompiled, then E050"},
 		{"holds", good, true, ""},
+		{"holds beside an unused local elsewhere", good + "\nG(): int {\n    z := 3\n    return 1\n}\n", true, ""},
+		{"holds beside an unused import", "import std.time\n\n" + good, true, ""},
 		{"after other fixes of its group", strings.Repeat(good, 3) + compilesEscape + "\nG(): int {\n    return \"x\"\n}\n", false, ends},
 		{"with other fixes of its group", compilesEscape + strings.Repeat("\n"+good, 3) + "\nG(): int {\n    return \"x\"\n}\n", true, ""},
 		{"type error elsewhere", good + "\nG(): int {\n    return \"x\"\n}\n", true, ""},
@@ -75,7 +82,7 @@ func TestCompilesHoldsInItem(t *testing.T) {
 			r, _ := verifyWith(t, src, maxVerify, offerSlice)
 			var d *diag.Diagnostic
 			for _, e := range r.Report.Diags { // the last one is judged
-				if len(e.Diag.Fixes) > 0 || strings.Contains(strings.Join(e.Diag.Alternatives, ""), "view the array") {
+				if e.Diag.Code == diag.E0301 && (len(e.Diag.Fixes) > 0 || strings.Contains(strings.Join(e.Diag.Alternatives, ""), "view the array")) {
 					d = e.Diag
 				}
 			}
@@ -89,6 +96,104 @@ func TestCompilesHoldsInItem(t *testing.T) {
 				t.Errorf("alternatives %q, want %q", d.Alternatives, c.alt)
 			}
 		})
+	}
+}
+
+// TestCompilesSignatureCallers: a fix of a signature is compiles only when no
+// caller gets an error of a later phase, also where an error elsewhere keeps
+// that phase out of the report.
+func TestCompilesSignatureCallers(t *testing.T) {
+	t.Parallel()
+	const view = "F(p: &[4]u8): int from p {\n    return p[..]\n}\n\n"
+	const other = "\nG(): int {\n    return \"x\"\n}\n"
+	for _, c := range []struct {
+		name, src string
+		kept      bool
+	}{
+		{"caller holds", view + "C(): int {\n    var a: [4]u8 = [0; 4]\n    x := F(&a)\n    _ = x\n    a[0] = 1\n    return int(a[0])\n}\n" + other, true},
+		{"caller conflicts", view + "C(): int {\n    var a: [4]u8 = [0; 4]\n    x := F(&a)\n    a[0] = 1\n    _ = x\n    return int(a[0])\n}\n" + other, false},
+	} {
+		r, _ := verifyWith(t, c.src, maxVerify, func(res Result) {
+			for _, e := range res.Report.Diags {
+				if d := e.Diag; strings.Contains(d.Message, "found `[]u8`") {
+					at := source.Span{File: d.At.File, Start: uint32(strings.Index(c.src, "int from")), End: uint32(strings.Index(c.src, " from"))}
+					d.Fixes, d.Alternatives = nil, nil
+					d.Fix(diag.Fix{Class: diag.Compiles, Edits: []diag.Edit{{Span: at, Text: "[]u8"}}, Why: "return the view"})
+				}
+			}
+		})
+		found := false
+		for _, e := range r.Report.Diags {
+			if d := e.Diag; strings.Contains(d.Message, "found `[]u8`") {
+				found = true
+				if kept := len(d.Fixes) == 1; kept != c.kept {
+					t.Errorf("%s: kept %v, want %v: %q", c.name, kept, c.kept, d.Alternatives)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: no mismatch:\n%s", c.name, diagLines(r))
+		}
+	}
+}
+
+// TestCompilesPastDependency: an error in a function of an imported module
+// does not keep the edited function from being checked in full. One in what the
+// module declares may change what its importers' functions mean, so nothing is
+// promised about them, and the alternative says that this was not checked.
+func TestCompilesPastDependency(t *testing.T) {
+	t.Parallel()
+	const keep = "Keep(xs: []u8): []u8 from xs {\n    return xs\n}\n\n"
+	const escape = keep + "A(): []u8 {\n    page: [4]u8 = [1, 2, 3, 4]\n    return Keep(page)\n}\n"
+	const good = keep + "A(): int {\n    page: [4]u8 = [1, 2, 3, 4]\n    return Keep(page).Len()\n}\n"
+	const main = "import src.util\n\n%s\nexport Main(sys: &System) {\n    _ = A()\n    Assert(util.One() == 1)\n}\n"
+	const inBody = "export One(): int {\n    return \"x\"\n}\n"
+	const inType = "export One(): int {\n    return 1\n}\n\nexport struct Loop {\n    next: Loop\n}\n"
+	for _, c := range []struct{ name, main, util, alt string }{
+		{"escape, error in a body", escape, inBody, "(not checked to compile: recompiled, then E0603: "},
+		{"holds, error in a body", good, inBody, ""},
+		{"holds, unused local", good, "export One(): int {\n    z := 3\n    return 1\n}\n", ""},
+		{"escape, error in another function", escape + "\nG(): int {\n    return \"x\"\n}\n", inBody, "(not checked to compile: recompiled, then E0603: "},
+		{"holds, error in another function", good + "\nG(): int {\n    return \"x\"\n}\n", "export One(): int {\n    return 1\n}\n", ""},
+		{"escape, error in a type", escape, inType, "(not checked to compile: "},
+		{"unknown, error in a type", good, inType, "(not checked to compile: recompiled, but the borrow check did not reach the function"},
+	} {
+		dir := writeTree(t, map[string]string{"pkg.mk": fixBecomeManifest, "src/main.mk": strings.Replace(main, "%s", c.main, 1), "src/util/util.mk": c.util})
+		cache := t.TempDir() // the second check finds what the first one stored
+		session := func() *Session {
+			s, err := NewSession(Config{Root: dir, CacheDir: cache, LazyStd: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}
+		checked, err := session().CheckVerified()
+		if err != nil {
+			t.Fatal(err)
+		}
+		warm, err := session().CheckVerified()
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixed, err := session().Fix(FixOptions{DryRun: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, r := range []Result{checked, warm, fixed.Final} {
+			found := false
+			for _, e := range r.Report.Diags {
+				if e.Diag.Code != diag.E0301 || !strings.Contains(e.Diag.Message, "[]u8") {
+					continue
+				}
+				found = true
+				if kept := len(e.Diag.Fixes) == 1; kept != (c.alt == "") || !kept && !strings.Contains(strings.Join(e.Diag.Alternatives, "|"), c.alt) {
+					t.Errorf("%s, surface %d: kept %v, alternatives %q, want %q", c.name, i, kept, e.Diag.Alternatives, c.alt)
+				}
+			}
+			if !found {
+				t.Errorf("%s, surface %d: the error is gone:\n%s", c.name, i, diagLines(r))
+			}
+		}
 	}
 }
 
@@ -198,7 +303,8 @@ func TestCompilesPropertyCorpus(t *testing.T) {
 }
 
 // errorsLeft applies f and names the errors of the named function it edits
-// that r did not report there, by code. It finds the function by name, so it
+// that r did not report there, by code, or a body of it that was not
+// checked in full. It finds the function by name, so it
 // shares nothing with the verifier.
 func errorsLeft(t *testing.T, path string, r Result, d *diag.Diagnostic, f diag.Fix, check func(string, *overlay, bool) (Result, bool)) string {
 	t.Helper()
@@ -231,6 +337,15 @@ func errorsLeft(t *testing.T, path string, r Result, d *diag.Diagnostic, f diag.
 			return x.Code.String() + ": " + x.Message
 		} else if edited[name] {
 			had[key]--
+		}
+	}
+	if strings.Contains(f.Why, "its borrows are not") {
+		return "" // it says so
+	}
+	for _, m := range after.marks {
+		file := after.Sources.File(m.at.File)
+		if file != nil && file.Path == r.Sources.File(d.At.File).Path && !m.done && edited[itemNameAt(ov.files[path], m.at.Start)] {
+			return "a body the borrow check did not reach"
 		}
 	}
 	return ""

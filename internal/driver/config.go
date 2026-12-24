@@ -156,7 +156,9 @@ type Config struct {
 	keepSubjectSyntax bool
 	// everyPhase keeps the diagnostics the phase rule leaves out of the
 	// report (Result.found): the verification of a fix must see an error in
-	// the edited function that an earlier phase's error elsewhere hides.
+	// the edited function that an earlier phase's error elsewhere hides. The
+	// bodies such an error cannot reach are lowered too, and Result.marks
+	// says which bodies were checked in full (verifybody.go).
 	everyPhase bool
 	// BrowseStd: std is the code being read (mk lsp's check of a std
 	// tree). The query index (Lookup, QueryChecked) holds every std

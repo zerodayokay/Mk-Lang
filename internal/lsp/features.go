@@ -15,6 +15,7 @@ package lsp
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -974,11 +975,17 @@ func hasClauseAction(fd fixedDiag) bool {
 // package is checked again through the driver's overlay (a cache hit) and
 // each compiles fix tried alone (driver CheckVerified), and the actions of
 // the diagnostics fds[pending] are replaced by the verified ones, where the
-// verified check reports the same diagnostic. Each is marked verified, so
-// the next request does not recheck; the next check replaces fds.
+// verified check reports the same diagnostic. Where it does not, or cannot
+// run, the actions that wait for it are left out: nothing has compiled them.
+// Each is marked verified, so the next request does not recheck; the next
+// check replaces fds.
 func (s *Server) verifyActions(r *root, path string, fds []fixedDiag, pending []int) {
 	for _, i := range pending {
 		fds[i].verified = true
+		clause := hasClauseAction(fds[i])
+		fds[i].fixes = slices.DeleteFunc(slices.Clone(fds[i].fixes), func(a codeAction) bool {
+			return strings.HasPrefix(a.Title, compilesTitle) || clause && strings.HasPrefix(a.Title, provenTitle)
+		})
 	}
 	sess, err := s.session(r)
 	if err != nil {
