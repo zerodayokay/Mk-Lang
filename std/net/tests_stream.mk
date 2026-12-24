@@ -754,7 +754,11 @@ test "an accepted stream's peer is the address the accept op returned, so a clie
 
 const BackpressureRecvBufBytes: int = 16384
 const BackpressureChunkBytes: int = 4096
-const BackpressureMaxQueuedBytes: int = 262144
+// What a stalled writer may have sent: the two buffers of 16 KiB and what the
+// system adds to them. macOS lets a receive buffer that nobody reads grow past
+// the size it was given, by up to 32 segments of at most 16 KiB on the loopback
+// (tcp_sbrcv_grow_rwin in its kernel), and shrinks it when data is read.
+const BackpressureMaxQueuedBytes: int = if Target.os == core.Os.Macos { 589824 } else { 262144 }
 const BackpressureDeadlineMs: i64 = 500
 const BackpressureMaxWrites: int = 256
 // 16 MiB: far above any window a system announces by itself.
@@ -793,7 +797,7 @@ BackpressureDrain(io: Io, s: &Stream, n: int): Error!void {
     }
 }
 
-test "SetBuffers(16384, 0) stalls backpressured writes before 256 KiB and recovers on drain" (sys: &System) {
+test "SetBuffers(16384, 0) stalls backpressured writes and recovers on drain" (sys: &System) {
     l := TnListen(sys.io)
     defer l.Close()
     (c, s) := try TnPair(sys.io, &l)
