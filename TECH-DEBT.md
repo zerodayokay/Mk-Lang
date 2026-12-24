@@ -136,6 +136,9 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 - **`mk fix` and line ends.** A file it changes loses a byte-order mark, and its CRLF line ends become LF. `doc/tools.md` does not say so. Found 2026-12-24.
 - **`mk fix` and format strings.** When two renamed locals stand in one format string, as in `"{go} {is}\n", (go, is)`, only one hole is renamed, and the command stops with E0706. Found 2026-12-24.
 - **Proven fixes that need more edits.** "The one field not named" (E0309) renames the pattern's name but not its uses, and "the value cannot fail" (E0804) removes a `try` whose operand is a `?T`. Both are labelled proven. `mk fix` refuses them, but an editor that applies one alone leaves an error. Found 2026-12-24.
+- **`mk fix` and very many edits.** `overlay.apply` copies the text once for each edit and `nonOverlapping` compares every pair, so a file with more than 10,000 edits takes about a second there. Found 2026-12-24.
+- **Type arguments on a variant.** `Shape.Bar[int](x: 1)` is accepted although the variant takes none, and the brackets are ignored. Two rows of `TestFixRename_EveryShorthand` use the form. Found 2026-12-24.
+- **Calling an element of a field.** `s.f[0](x)` with `f: [2]fn(int): int` is E0301 "not a function", while `(s.f[0])(x)` works. Found 2026-12-24.
 - **`mk check` and array views.** Each array-view suggestion is tried in the program. Thousands of them that fail the trial make a check several times slower; the time grows with their number. Found 2026-12-24.
 - **`mk test` on a starved machine.** A child that passed can be reported as `exec: WaitDelay expired before I/O complete`, after 5 s in `runChild` (`internal/driver`). Found 2026-12-24.
 - **std.proc tests that measure the machine.** "Run: 16 tasks run 20 children each at once" asserts less than 100 s, and `PtWarmWait` takes 500 ms to mean that the wait was registered. Found 2026-12-24.

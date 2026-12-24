@@ -42,7 +42,7 @@ A value is now read at its own place in the statement, and borrows are formed af
 
 ### `mk fix`
 
-- A rename changes a declaration and all its uses, or is not applied. Renaming a local that has a keyword or a duplicate name could miss uses, change what the program does, or break a field that is given by its bare name, as in `Point(x)`.
+- A rename changes a declaration and all its uses, or is not applied. Renaming a local that has a keyword or a duplicate name could miss uses, change what the program does, or break a field that is given by its bare name, as in `Point(x)` or `Shape.Bar[int](x)`.
 - One fix that cannot be applied no longer holds back the others. It is shown with the reason, and a second run changes nothing.
 - `mk fix` writes all the files its fixes change or none, also when one of them is read-only or in use.
 - `compiles` now means that the edited function passed every check, borrows included. Where another type error of the function prevents that, the fix says so. The language server follows the same rule.
