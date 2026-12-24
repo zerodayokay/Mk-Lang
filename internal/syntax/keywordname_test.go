@@ -162,6 +162,8 @@ func TestKeywordName_Withheld(t *testing.T) {
 	for _, c := range []struct{ name, src, codes, why string }{
 		{"syntax error", "F() {\n    gen := 3\n    x := )\n    G(gen)\n}\n", "E0102 E0101", "a syntax error in this declaration may hide a use of it"},
 		{"keyword or name", "F() {\n    try := 3\n    G(try, 1)\n    x := try - 1\n}\n", "E0102", "`try` may be the keyword or the name at 4:10"},
+		{"operator after a statement's keyword", "F(): int {\n    return := 3\n    x := if return > 2 { return - 1 } else { 0 }\n    return x\n}\n", "E0102", "`return` may be the keyword or the name at 3:26"},
+		{"bracket after a statement's keyword", "F() {\n    fail := [1]\n    x := if G(fail) { fail[0] } else { 0 }\n}\n", "E0102", "`fail` may be the keyword or the name at 3:23"},
 		{"keyword before a line", "F() {\n    mut := 3\n    x := mut\n    if x == 1 { }\n}\n", "", "`mut` may be the keyword or the name at 3:10"},
 		{"body ended early", "F() {\n    gen := 3\n    }\n    x += gen\n}\n", "", "the code after this declaration may belong to it, with uses at 4:10"},
 		{"unclosed bracket", "F() {\n    gen := 3\n    x := (gen\n", "", "a syntax error in this declaration may hide a use of it"},
