@@ -12,10 +12,13 @@
 // Each operand is built once. r13prog_test.go prints it in place for the
 // direct form and through locals for the explicit form.
 //
-// Two operands are left out on purpose, because naming them changes the
+// Three operands are left out on purpose, because naming them changes the
 // program under other rules: a borrow of a temporary (R14 ends it with the
-// statement, so a local holding it is E0506), and a callee read from a place
-// that an argument writes (R13 does not order the callee). A bare `mut T`
+// statement, so a local holding it is E0506); a callee read from a place that
+// an argument writes (tests/programs/ownelement.mk has one); and a struct that
+// holds references, borrowed whole and passed on, since in a body that passes
+// such a local a call may merge the loans of all its fields (remnantReach), so
+// only the form with the local is E0504. A bare `mut T`
 // local as an argument stays in the call, since R12 lends it there and a
 // binding would move it.
 // Every index that runs code stays inside its place, for the same reason

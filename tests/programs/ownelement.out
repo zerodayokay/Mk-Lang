@@ -3,6 +3,8 @@ once 135
 index 12126
 fields 7
 shared 12
+called 2030
+spawned 5
 fail -1: 41 3 3 closed 40 failed 0
 fail 0: 0 0 0 closed 0 failed 1
 fail 1: 41 3 3 closed 40 failed 0

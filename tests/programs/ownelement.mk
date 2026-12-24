@@ -1,7 +1,7 @@
 // Why: list.Push(list[i]) copies the element out, then borrows the list, so
 // a push that grows the list and frees the old buffer must still store the
 // element read before it, in every build.
-// What: Grow, Once, FailingIndex, Append, FieldValue and Shared print
+// What: Grow, Once, FailingIndex, Append, FieldValue, Shared, CalledFirst and Spawned print
 // the values after such calls; the bounds case reads past the end and must stop before
 // Store writes.
 // How: each run starts from a fresh list and prints what a wrong order would
@@ -141,6 +141,44 @@ Sum(a: int, b: &int): int {
     return a + *b
 }
 
+// CalledFirst calls a function value that an argument of the call replaces.
+CalledFirst(): int {
+    var f: fn(int): int = Twice
+    return f(Replace(mut f)) * 100 + f(10)
+}
+
+Twice(x: int): int {
+    return x * 2
+}
+
+Thrice(x: int): int {
+    return x * 3
+}
+
+Replace(f: mut fn(int): int): int {
+    *f = Thrice
+    return 10
+}
+
+// Spawned starts a task on an element whose index another argument changes.
+Spawned(io: Io): int {
+    var xs := [0, 0]
+    var i := 0
+    scope s := io.Scope() {
+        s.go AddTo(mut xs[i], Bump(mut i))
+    }
+    return xs[0] * 10 + xs[1]
+}
+
+AddTo(at: mut int, by: int) {
+    *at += by
+}
+
+Bump(i: mut int): int {
+    *i += 1
+    return 5
+}
+
 Store(xs: mut List[int], x: int, out: mut Writer): WriteError!void {
     try out.Str("stored\n")
     xs[0] = x
@@ -160,6 +198,7 @@ export Main(sys: &System): WriteError|OutOfMemory!void {
         (a: try Grow(sys.arena), b: try Once(sys.arena), c: try FailingIndex(sys.arena)),
     )
     try sys.Print("fields {a}\nshared {b}\n", (a: FieldValue(), b: Shared()))
+    try sys.Print("called {a}\nspawned {b}\n", (a: CalledFirst(), b: Spawned(sys.io)))
     for at in -1..3 {
         r := Append(sys.heap.Alloc(), at)
         try sys.Print(

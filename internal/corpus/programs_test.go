@@ -399,6 +399,10 @@ func strictProgram(program string) bool {
 		ProgramsDir + "/coderegion", ProgramsDir + "/stackquery.mk", ProgramsDir + "/blockingcancel.mk",
 		ProgramsDir + "/threads.mk", ProgramsDir + "/tailchain.mk", ProgramsDir + "/linuxsyscall":
 		return true
+	// The values of R13: every leaf of each passed under MK_GATE=1, the
+	// Linux ones under the WSL lock, before it was named here.
+	case ProgramsDir + "/ownelement.mk", ProgramsDir + "/ownwrite.mk":
+		return true
 	// Its dev leaf checks Main's error-return trace in a program with no
 	// task.
 	case ProgramsDir + "/tracenotask.mk":
