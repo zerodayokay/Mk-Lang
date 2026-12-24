@@ -1,0 +1,22 @@
+# Seconds the tests of the fast tier on windows jobs took, written by
+# tools/ci/weights.py: alone, in parallel, package, test. A test that is not
+# listed is short or new; it still runs.
+9.3 0.0 mk/internal/driver TestBecome_PreserveNoneAdversarial
+0.0 7.5 mk/internal/driver TestDebugPlacesPDB
+5.3 0.0 mk/internal/driver TestLibHost_Windows
+0.0 5.2 mk/internal/driver TestOmittedSubsystemAndWindowsLinksGUI
+5.0 0.0 mk/internal/driver TestFFI_Entry
+5.0 0.0 mk/internal/driver TestBecome_PreserveNoneCrossPackCache
+0.0 4.5 mk/internal/driver TestBecome_PreserveNoneThreadedInterpreter
+3.4 0.0 mk/internal/driver TestCImport_EndToEndWindows
+3.0 0.0 mk/internal/driver TestMutCaptureNativeRun
+2.6 0.0 mk/internal/driver TestWire_DeadlinesNative
+2.2 0.0 mk/internal/driver TestLibGate_Windows
+2.0 0.0 mk/internal/driver TestNativeWorkDirUnderCache
+0.0 1.9 mk/internal/driver TestBecome_Chains
+0.0 1.6 mk/internal/driver TestBecome_EmitsMustTail
+1.6 0.0 mk/internal/driver TestFFI_Wins
+1.5 0.0 mk/internal/driver TestDep_DiamondWorkspaceWindows
+1.5 0.0 mk/internal/driver TestDebugReuseCopiesPDB
+0.9 0.0 mk/internal/driver TestBuildFizzWindows
+0.6 0.0 mk/internal/driver TestSliceCallerAgreesNative
