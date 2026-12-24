@@ -449,7 +449,7 @@ jobs:
   # release).
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [bundle-windows, bundle-linux, bundle-linux-arm64, bundle-macos-arm64, vsix, sign]
+    needs: [test, bundle-windows, bundle-linux, bundle-linux-arm64, bundle-macos-arm64, vsix, sign]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

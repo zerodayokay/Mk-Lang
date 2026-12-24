@@ -4,15 +4,31 @@
 
 | Workflow | Runs on | When |
 |---|---|---|
-| `ci.yml` | Fast mode (18 jobs, zero queue wait): GitHub-hosted `ubuntu-24.04` and `windows-2025`. Full mode (33 jobs): adds full non-short `windows-2025`/`ubuntu-24.04` plus `macos-15`, `macos-15-intel`, and `ubuntu-24.04-arm` | fast on every push to `main`, every pull request (forks included), and default dispatch; full on `release.yml`, `nightly.yml`, and `workflow_dispatch` with `mode=full` |
+| `ci.yml` | Fast tier: GitHub-hosted `ubuntu-24.04` and `windows-2025`. Full tier: the same, and `macos-15`, `macos-15-intel` and `ubuntu-24.04-arm` for the nightly run and a run by hand | fast on every push to `main`, every pull request (forks included) and by default by hand; full from `release.yml`, `nightly.yml` and by hand with `mode=full` |
 | `release.yml` | GitHub-hosted `windows-2025`, `ubuntu-24.04`, `ubuntu-24.04-arm` and `macos-15` (Apple silicon) | a `v*` tag pushed to this repository |
 | `nightly.yml` | GitHub-hosted cloud runners (`full-ci`, 5 OSes) + self-hosted runners below, labelled `mk` (serialized, PC-guarded) | once a night on `main` (01:00 UTC), and by hand on `main` |
 
 The hosted images are pinned by version; moving to a newer one is a change of its own.
 
-`ci.yml` runs with a read-only token and no secrets, so it runs a fork's pull request as it is. In default `fast` mode it stays under GitHub's 20-job free concurrency cap (18 jobs: `checks` and `-short` `compiler` tests on Linux and Windows, 12 `-short` `internal/driver` shards and `lsp` on Linux, and a curated Windows-native `driver-win-smoke` suite). `tools/ci/test.sh` runs each part. `release.yml` calls `ci.yml` in `full` mode on both hosts and builds a bundle on each, plus `ubuntu-24.04-arm` (AArch64 Linux) and `macos-15` (Apple silicon Macs). Only its signing job gets the release key, from the `release` environment, and only its publishing job gets a token that can write ([Releases](../../CONTRIBUTING.md#releases)).
+`ci.yml` runs with a read-only token and no secrets, so it runs a fork's pull request as it is. Its jobs:
 
-`nightly.yml` runs `ci.yml` in `full` mode (all 5 cloud OSes, zero PC load) in parallel with the self-hosted `tools/gate` quick tier (`./std` + `MK_SLOW=1` + optional evidence directory). The self-hosted jobs serialize `gate-windows` after `gate-linux` so both never contend on the same PC, enforce disk-space (`>= 15 GiB`), cache-size (`mkcache <= 4 GiB`, `gocache <= 8 GiB`), CPU (`GOMAXPROCS` + `nice`/`ionice` or `BelowNormal`), and memory (`GOMEMLIMIT=10GiB`) limits, and clean temp files on exit. To enable the scheduled Windows self-hosted gate when `mk-windows` is online, set repository variable `NIGHTLY_WINDOWS_LOCAL=true` (leaving it unset prevents 24-hour queue hangs when `mk-windows` is off):
+| Job | What |
+|---|---|
+| `plan` | decides what runs and says why in the run's summary (`tools/ci/plan.py`) |
+| `checks` | build, vet, gofmt, `mk corpus`, and the proof that the test jobs leave no test out (`tools/ci/coverage.py`) |
+| `tests` | the tests, divided into jobs of about equal length (`tools/ci/jobs.py`, `tools/ci/run.py`), fewer than GitHub's 20 at a time |
+| `documents`, `editors` | the checks a change of only those files needs |
+| `hosts` | macOS and AArch64 Linux, in the full tier; named after the part and target |
+| `CI` | the one check to require for `main`: every planned job passed and every other was left out by the plan |
+| `Fast tier passed`, `Full matrix passed` or `Full matrix passed on every host` | runs only when all of the tier ran and passed; later runs of the same commit look for it and do not test again |
+
+- Only pushes, scheduled runs and runs by hand in this repository count as a pass, never a pull request's run, which tests the merge with `main`.
+- The caches hold Go's compiled packages and the part of LLVM the tests use, made from LLVM's archive after its SHA-256 is checked (`tools/ci/llvm.sh`; conda-forge's packages on Intel Macs, since LLVM publishes none). Only runs of `main`, or runs by hand with `force`, write them. After a new LLVM version or an eviction the next runs make the tree again, which takes a minute or two. No test result comes from a cache.
+- A newer push cancels the fast run it replaces, on `main` too; the next run then compares with the last commit that passed, so it covers both. Full runs are never cancelled.
+
+`release.yml` calls `ci.yml` in `full` mode on both hosts and builds a bundle on each, plus `ubuntu-24.04-arm` (AArch64 Linux) and `macos-15` (Apple silicon Macs), from LLVM's archive and never from the cached part. Its signing job refuses to sign unless exactly the tagged commit passed the full matrix. Only that job gets the release key, from the `release` environment, and only its publishing job gets a token that can write ([Releases](../../CONTRIBUTING.md#releases)).
+
+`nightly.yml` runs `ci.yml` in `full` mode (all 5 cloud OSes, zero PC load, and only what the commit has not passed yet) in parallel with the self-hosted `tools/gate` quick tier (`./std` + `MK_SLOW=1` + optional evidence directory). The self-hosted jobs serialize `gate-windows` after `gate-linux` so both never contend on the same PC, enforce disk-space (`>= 15 GiB`), cache-size (`mkcache <= 4 GiB`, `gocache <= 8 GiB`), CPU (`GOMAXPROCS` + `nice`/`ionice` or `BelowNormal`), and memory (`GOMEMLIMIT=10GiB`) limits, and clean temp files on exit. To enable the scheduled Windows self-hosted gate when `mk-windows` is online, set repository variable `NIGHTLY_WINDOWS_LOCAL=true` (leaving it unset prevents 24-hour queue hangs when `mk-windows` is off):
 
 | Runner | Where | Started by |
 |---|---|---|
