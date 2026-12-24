@@ -138,5 +138,7 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 - **std.proc tests that measure the machine.** "Run: 16 tasks run 20 children each at once" asserts less than 100 s, and `PtWarmWait` takes 500 ms to mean that the wait was registered. Found 2026-12-24.
 - **sandboxwindows (tests).** The program fails with `NotFound` when `TEMP` leads through a junction. Found 2026-12-24.
 - **std.gpu tests.** "dx portable sync" failed once beside a full parallel run and was not investigated. Found 2026-12-24.
-- **Intel Mac (tests).** `std.compress` "Brotli: 2^24 + 1 commands" timed out once on a hosted Intel Mac. Found 2026-12-24.
+- **Intel Mac (tests).** On a hosted Intel Mac `std.compress` "Brotli: 2^24 + 1 commands" times out in some runs, `SIM-Tape-Concurrent-LiveOverlap` ends its sleeps in the wrong order, and `std.http.h2` once took more than 5 s to answer a flood of resets (`tests_conn.mk:470`). The machine is slow and shared; the limits are for a quiet one. Found 2026-12-24.
+- **CI (a pull request with a new base).** Pointing a pull request at another branch starts no run, so its check still speaks of the merge with the old base. Found 2026-12-24.
+- **CI (tests that read documents).** `document_tests` in `tools/ci/jobs.py` finds the tests that read `doc/` by the text of the Go files. It misses forms that no test uses yet, such as a table with the path inside or a value over two lines, and then a change of documents alone would not run that test. Found 2026-12-24.
 - **tools/release (tests).** The `TestInstallPs1*` group is slow on Windows also with `-short`. `TestInstallPs1EntryNames` alone takes about 300 s of subtest time. Found 2026-12-24.
