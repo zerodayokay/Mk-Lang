@@ -35,7 +35,7 @@ DEFAULT_SYSTEMS = ("windows", "linux")
 JOBS = {
     "fast": {"linux": 14, "windows": 3},
     "full": {"linux": 8, "windows": 10},
-    "docs": {"linux": 1},
+    "docs": {"linux": 2},
 }
 
 # The other hosts of a full run, each with the programs of
@@ -128,8 +128,6 @@ def cost(item):
 def weights(tier, system):
     """Map (package, test) to its measured (serial, parallel) seconds."""
     out = {}
-    if tier == "docs":
-        tier = "fast"
     with open(os.path.join(HERE, "weights", f"{tier}-{system}.txt"), encoding="utf-8") as f:
         for line in f:
             field = line.split("#", 1)[0].split()

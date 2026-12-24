@@ -9,6 +9,7 @@
 #   run       {job: true, or the reason the job is left out}
 #   checks    the checks job's matrix
 #   tests     the tests job's matrix, the longest system first
+#   documents the documents job's matrix
 #   hosts     the hosts job's matrix
 #   passed    the name of the job that marks this run as a complete pass of
 #             its tier, or "" when it is none
@@ -222,6 +223,7 @@ def decide(env, payload, github):
         "run": run,
         "checks": [{"system": s, "os": jobs.RUNNERS[s]} for s in systems],
         "tests": tests,
+        "documents": [{"index": i, "number": i + 1} for i in range(jobs.JOBS["docs"]["linux"])],
         "hosts": [{"part": part, **host} for part in jobs.HOST_PARTS for host in jobs.HOSTS
                   if only == host["os"] or only not in [h["os"] for h in jobs.HOSTS]],
         "passed": MARKERS[level] if complete else "",
