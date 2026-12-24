@@ -84,6 +84,9 @@ struct MacWatch {
     dirs_bytes: int
     dirs: *MacDirEntry
     file_fds: int
+    // root_gone: the watched directory itself was removed. Once the queued
+    // events are taken every wait is NotFound, as on Linux.
+    root_gone: bool
     ev_head: int
     ev_tail: int
     evs_bytes: int
@@ -611,11 +614,13 @@ MacHandleKevent(st: *MacWatch, ident: i32, fflags: u32) {
         if target_idx < (*st).dirs_len {
             d := raw.Offset((*st).dirs, target_idx)
             MacDiffOneDir(st, d)
+            if target_idx == 0 && ident == (*d).dir_fd && (fflags & MacNoteDelete) != 0 {
+                (*st).root_gone = true
+                return
+            }
             if target_idx == 0 && !(*st).is_file && (*st).ev_tail == before_tail {
                 var empty: [0]u8 = [0; 0]
-                if (fflags & MacNoteDelete) != 0 {
-                    MacPushEv(st, core.IoWatchRemove, &empty)
-                } else if (fflags & MacNoteRename) != 0 {
+                if (fflags & MacNoteRename) != 0 {
                     MacPushEv(st, core.IoWatchRename, &empty)
                 } else {
                     MacPushEv(st, core.IoWatchModify, &empty)
@@ -772,6 +777,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
 
 /// WatchTryNext pops the next queued macOS watch event or polls the kqueue
 /// descriptor non-blockingly and diffs the affected directory snapshot.
+/// NotFound once the watched directory was removed and its events are taken.
 /// O(entries) when a vnode event fires; allocates transient diff pages.
 export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
     if state == 0 {
@@ -799,6 +805,9 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                 w.a = i64(kind)
                 w.b = 0
                 return Ok(i64(nlen))
+            }
+            if (*st).root_gone {
+                return FailWith(core.SysErr.NotFound)
             }
             var evs: [MacKeventWords]u64 = [0; MacKeventWords]
             var ts: [2]i64 = [0, 0]
@@ -830,7 +839,7 @@ export WatchWaitSync(state: uint): OsResult {
     }
     unsafe "state is a live MacWatch" {
         st := raw.FromAddr[MacWatch](state)
-        if (*st).ev_head < (*st).ev_tail {
+        if (*st).ev_head < (*st).ev_tail || (*st).root_gone {
             return Ok(0)
         }
         var evs: [MacKeventWords]u64 = [0; MacKeventWords]

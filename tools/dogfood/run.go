@@ -533,6 +533,7 @@ func (h *harness) runHosted(d *Dogfood, c *Case, s *Spec, rr *RunReport, cr *Cas
 		if !ok {
 			return
 		}
+		wait := left
 		if s.Pty != "" {
 			pr, err := h.ptyrunExe(rr.Target)
 			if err != nil {
@@ -540,9 +541,10 @@ func (h *harness) runHosted(d *Dogfood, c *Case, s *Spec, rr *RunReport, cr *Cas
 				return
 			}
 			argv = ptyArgv(pr, left, ptyRaw(work), filepath.Join(work, transcriptName), s.Pty, argv)
+			wait += ptyGrace
 		}
 		cr.Command = strings.Join(argv, " ")
-		res := runProgram(argv, work, append(h.childEnv(), env...), s.Stdin, left)
+		res := runProgram(argv, work, append(h.childEnv(), env...), s.Stdin, wait)
 		if s.Pty != "" {
 			res = ptyResult(res, work)
 		}
