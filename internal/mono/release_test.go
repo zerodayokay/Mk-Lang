@@ -11,6 +11,7 @@ package mono
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"mk/internal/mir"
@@ -407,16 +408,21 @@ func TestImplDependencyRecorded(t *testing.T) {
 // generic method GFree[X] (the shape of std.core's `impl[T] Free for
 // HeapList[T]`): ImplMethod binds the impl's generic to G's argument, as the
 // driver's binds it through check's ImplArgs, and remembers what it bound.
+// Collect's workers ask at the same time, as Env's contract allows, so mu
+// guards bound.
 type gWorld struct {
 	*r1World
 	gItem, gFree types.ItemID
+	mu           sync.Mutex
 	bound        map[types.TypeID][]types.GenericArg
 }
 
 func (w *gWorld) ImplMethod(i types.ItemID, m uint32, self types.TypeID) (types.ItemID, []types.GenericArg, bool) {
 	if st := w.tab.Get(self); i == w.free && i != types.NoItem && m == 0 && st.Kind == types.KNamed && st.Item == w.gItem {
 		args := []types.GenericArg{st.Args[0]}
+		w.mu.Lock()
 		w.bound[self] = args
+		w.mu.Unlock()
 		return w.gFree, args, true
 	}
 	return w.r1World.ImplMethod(i, m, self)
