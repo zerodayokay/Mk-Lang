@@ -64,7 +64,8 @@ type FixResult struct {
 
 // Fix runs mk fix over the session's root. The session's own Config is
 // used for every round, with an overlay of the edited files; files are
-// written once at the end (with LF line ends) unless DryRun.
+// written once at the end (with LF line ends), all of them or none, unless
+// DryRun.
 func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 	maxRounds := opt.MaxRounds
 	if maxRounds <= 0 {
@@ -283,14 +284,16 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 	}
 	sort.Strings(out.Files)
 	if !opt.DryRun {
+		var files []newText
 		for _, p := range out.Files {
-			mode := os.FileMode(0o644)
-			if fi, err := os.Stat(p); err == nil {
-				mode = fi.Mode().Perm()
+			files = append(files, newText{p, ov.files[p]})
+		}
+		if err := writeTogether(files, os.Rename); err != nil { // fix_write.go
+			if len(hashFiles) > 0 {
+				err = usagef("%v by the fixes after the pkg-sum round, which had written %s", err, strings.Join(hashFiles, " and "))
 			}
-			if err := os.WriteFile(p, []byte(ov.files[p]), mode); err != nil {
-				return out, usagef("cannot write %s: %v", p, err)
-			}
+			out.Files = hashFiles
+			return out, err
 		}
 	}
 	out.Files = append(out.Files, hashFiles...) // written by the pkg-sum round itself
