@@ -75,7 +75,6 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
   - a struct that holds references, borrowed whole into a named local and then passed on: `remnantReach` keeps one set of loans per local, so the call form compiles and the form with the local is E0504. The generator of `TestR13_DirectMatchesExplicit` leaves this combination out.
 - **`become` and overlapping borrows.** A tail call accepts some borrows that a plain call refuses, because the caller's frame is gone. No unsound case is known. The rule is not written down in `doc/memory.md`. Found 2026-12-24.
 - **`mk check` and refused renames.** `mk check` prints `fix (proven)` for a rename without trying it, and `mk fix` may then refuse it with a reason. Check could run the same trial for renames as it does for `from` and `into` clauses. Found 2026-12-24.
-- **sandboxwindows on hosted Windows.** On some of GitHub's `windows-2025` machines, all of one image, the confined program may not make a junction, and the test fails there in both profiles. It prints the error code and which half Windows refused. Found 2026-12-24.
 
 ## Low
 
