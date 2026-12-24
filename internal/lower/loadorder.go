@@ -79,9 +79,12 @@ func (bl *builder) lentBy(e, x mir.Operand) bool {
 // fields[i] the field of operand i.
 func (bl *builder) keepWrittenOrder(ops []mir.Operand, fields []uint32, es []ast.Expr) {
 	earlier := func(i int) (*mir.Operand, source.Span) { return &ops[i], es[i].Span() }
+	last := uint32(0) // the greatest field written so far
 	for j := range ops {
-		if !bl.readsLate(ops[j]) {
-			continue
+		inOrder := fields[j] >= last
+		last = max(last, fields[j])
+		if inOrder || !bl.readsLate(ops[j]) {
+			continue // no earlier operand has a later field
 		}
 		early := false
 		for i := range j {
