@@ -55,12 +55,15 @@ func (c *checker) rootName(r rootID) string {
 			return c.symbol(c.tab.Items().Get(ri.item).Name)
 		}
 		return "global"
-	case rkSlot:
+	case rkSlot, rkValue:
 		if ri.local != mir.NoLocal && int(ri.local) < len(c.body.Locals) {
 			if c.body.Locals[ri.local].Kind == mir.LocalTemp {
 				return "this temporary"
 			}
 			return c.rootName(rootID(ri.local))
+		}
+		if ri.kind == rkValue {
+			return "the value being assigned"
 		}
 		return "the reborrowed argument"
 	case rkReturn:

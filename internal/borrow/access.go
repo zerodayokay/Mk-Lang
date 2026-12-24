@@ -6,11 +6,11 @@
 // per-root "on" filter that put maintains, and the conflict reports with
 // their facts and fixes (conflictAt, fieldClauseFix, loanFact).
 //
-// How: a loan is live when some live root or formed argument slot reaches
-// it; liveHolder searches backward from the loan over the holders index, so
-// the cost is the loan's backward region, not the number of live roots. The
-// walk stops at the first live conflict in loan order, the one the report
-// keeps.
+// How: a loan is live when some live root, formed argument slot or value of
+// the statement reaches it; liveHolder searches backward from the loan over
+// the holders index, so the cost is the loan's backward region, not the number
+// of live roots. The walk stops at the first live conflict in loan order, the
+// one the report keeps.
 
 package borrow
 
@@ -303,8 +303,8 @@ func (c *checker) accessFullScan(st *state, ctx *stmtCtx, p pathID, col column, 
 }
 
 // liveLoan reports whether loan l is live at the access: whether it is in
-// R(live roots ∪ formed slots) of state st, with local 0 left out for a
-// ScopeEnd and root except left out (the exemption of an ends clause's
+// R(live roots ∪ formed argument and value slots) of state st, with local 0
+// left out for a ScopeEnd and root except left out (the exemption of an ends clause's
 // formation). It searches backward from l, which decides the same relation
 // as the forward reach: a root reaches l when it holds l, or holds a loan
 // targeting a root that reaches l. The holders index lists the roots that
@@ -461,9 +461,10 @@ func (c *checker) absPredecessors(st *state, h rootID, reach func(rootID, setID)
 }
 
 // rootLive reports whether root r counts as live at the access: a formed
-// argument slot of this call, or a local live before the statement.
+// argument slot of this call, a value the statement moved or made, or a local
+// live before the statement.
 func (c *checker) rootLive(ctx *stmtCtx, r rootID, noReturn bool) bool {
-	if c.sets.has(ctx.slots, uint32(r)) {
+	if c.sets.has(ctx.slots, uint32(r)) || c.valueSlot(ctx, r) {
 		return true
 	}
 	if !c.roots[r].isLocal() || noReturn && r == 0 {

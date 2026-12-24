@@ -417,7 +417,9 @@ func (c *checker) statement(st *state, ctx *stmtCtx, s *mir.Statement) {
 		stored := c.rvalueStored(st, &s.Rvalue)
 		S, fv := c.rvalueFV(st, ctx, s)
 		ctx.exempt = nil
+		c.holdAssigned(st, ctx, s, S)
 		c.destinationFV(st, ctx, s.Place, S, fv)
+		c.dropValues(st, ctx)
 		if stored != emptySet && s.Place.Proj.Len == 0 {
 			r := rootID(s.Place.Local)
 			e := st.get(r)
@@ -934,8 +936,9 @@ func (c *checker) rvalueFV(st *state, ctx *stmtCtx, s *mir.Statement) (setID, fv
 		sets := make([]setID, len(ops))
 		fvs := make([]fvID, len(ops))
 		out := emptySet
+		held := c.heldOperands(s)
 		for i, o := range ops {
-			sets[i], fvs[i] = c.operandFV(st, ctx, o)
+			sets[i], fvs[i] = c.aggOperand(st, ctx, o, i < held)
 			out = c.sets.unite(out, sets[i])
 			if rv.Agg == mir.AggError && c.hasStr(c.body.OperandType(o)) {
 				c.staticPayload(ctx, sets[i])

@@ -18,10 +18,11 @@ import (
 )
 
 // stateDump renders every block entry of c by content: per root, the init
-// bits and the elements of every set.
+// bits and the elements of every set. The root count leaves out the pool of
+// value slots, which no block entry holds anything in.
 func stateDump(c *checker) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "roots %d loans %d\n", len(c.roots), len(c.loans))
+	fmt.Fprintf(&sb, "roots %d loans %d\n", c.values, len(c.loans))
 	set := func(name string, s setID) {
 		if s != emptySet {
 			fmt.Fprintf(&sb, " %s%v", name, c.sets.get(s))

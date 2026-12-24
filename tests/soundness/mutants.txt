@@ -1047,3 +1047,23 @@ replace 		cover:   ss.unite(a.cover, b.cover),
 note a join keeps the parts of a linear temporary that either predecessor covers (joinEntry): a match compiled arm by arm whose arm narrowed one field and then failed a later test passes that field's cover to the next arm, where the path from the field's other variant still holds a Res, so a narrowing there of the last field consumes the whole temporary; LM-join is accepted and drops the Res unconsumed; expected VLinear
 witness LM-join.mk
 end
+
+mutant M-R5-value-operand
+rule R5
+class R
+file internal/borrow/valueslots.go
+anchor \tif hold && movedWhole(o) {\n
+replace \tif false {\n
+note a value moved into an aggregate holds nothing while the later operands are read and the destination is written: a literal takes a call's reference and the owner it borrows (a read of freed memory), or replaces the enum payload its own field points into (a read through a forged address)
+witness VAL-literal-owner.mk VAL-assign-literal.mk
+end
+
+mutant M-R5-value-assign
+rule R5
+class R
+file internal/borrow/valueslots.go
+anchor \tif from, ok := c.assignedFrom(s); ok {\n
+replace \tif from, ok := c.assignedFrom(s); false && ok {\n
+note a value moved by an assignment holds nothing while its place is written: `h = q` replaces the enum payload q.r points into, and a store through h.r forges the reference the new payload holds
+witness VAL-assign-moved.mk
+end

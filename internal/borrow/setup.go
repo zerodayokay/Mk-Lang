@@ -9,8 +9,9 @@
 //
 // How: setup computes root facts, the abstract nodes and loans of every
 // carrier parameter, the pre-scan of borrow sites, static nodes and argument
-// slots, allocating loans in a fixed order (the body's order of borrow
-// sites), so loan IDs and diagnostics are deterministic.
+// slots, then the pool of value slots, allocating loans in a fixed order (the
+// body's order of borrow sites), so loan IDs and diagnostics are
+// deterministic.
 
 package borrow
 
@@ -36,6 +37,7 @@ const (
 	rkAbstract
 	rkStatic
 	rkSlot
+	rkValue // a value slot (valueslots.go)
 )
 
 // rootInfo is computed once per root in setup.
@@ -256,6 +258,7 @@ func (c *checker) setup() {
 		}
 	}
 	c.addDeepTwins()
+	c.addValueSlots()
 	c.splitInfo()
 }
 
