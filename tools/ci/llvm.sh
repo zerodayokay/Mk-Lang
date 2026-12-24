@@ -135,6 +135,11 @@ for p in $programs; do
   "$tree/bin/$p$exe" --version </dev/null >/dev/null 2>&1 || code=$?
   [ "$code" -lt 126 ] || { echo "::error::$p does not run (exit $code)"; exit 1; }
 done
+if [ "$os" = Windows ]; then
+  for p in $windows_extra; do
+    [ -e "$tree/bin/$p" ] || { echo "::error::LLVM $version for Windows was unpacked without $p"; exit 1; }
+  done
+fi
 holds_version || { echo "::error::$tree holds no clang $version"; exit 1; }
 du -sh "$tree"
 touch "$tree/complete"

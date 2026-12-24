@@ -15,7 +15,9 @@
 # Every `go test` has -count=1: a result never comes from a cache. It has
 # -vet=off because the checks job runs all of go vet on both systems. Each log
 # is printed whole when its process ends, in the form weights.py reads, and a
-# test that was given to the job and reported nothing fails it.
+# test that was given to the job and reported nothing fails it. The summary says
+# what ran when the least memory was free, which is what a change of those two
+# lists needs to know.
 """Run one test job of ci.yml."""
 
 import argparse
@@ -97,9 +99,10 @@ def startable(queue, running):
 class Machine(threading.Thread):
     """Samples how busy the processors are and the least free memory."""
 
-    def __init__(self):
+    def __init__(self, running):
         super().__init__(daemon=True)
-        self.first, self.free = self.times(), None
+        self.running, self.started = running, time.time()
+        self.first, self.free, self.then = self.times(), None, ""
 
     def times(self):
         """(idle, total) processor time since the machine started."""
@@ -124,14 +127,15 @@ class Machine(threading.Thread):
     def run(self):
         while True:
             free = self.available()
-            if free is not None:
-                self.free = free if self.free is None else min(self.free, free)
+            if free is not None and (self.free is None or free < self.free):
+                names = " and ".join(c.name for c in list(self.running)) or "nothing"
+                self.free, self.then = free, f"at {time.time() - self.started:.0f} s beside {names}"
             time.sleep(2)
 
     def report(self):
         idle, total = (b - a for a, b in zip(self.first, self.times()))
         line = f"processors {100 * (1 - idle / total):.0f}% busy" if total else ""
-        return line + (f", at least {self.free:.1f} GiB of memory free" if self.free is not None else "")
+        return line + (f", at least {self.free:.1f} GiB of memory free, {self.then}" if self.free is not None else "")
 
 
 def main():
@@ -140,6 +144,9 @@ def main():
     ap.add_argument("index", type=int)
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
+    # A hosted Windows job writes the system's code page, and a test's log can
+    # hold any character.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     system = "windows" if os.name == "nt" else "linux"
     items = jobs.assign(a.tier, system, jobs.packages())[a.index]
     todo = commands(items, a.tier)
@@ -151,8 +158,8 @@ def main():
         return 0
     sys.stdout.flush()
 
-    machine, started, changed = Machine(), time.time(), threading.Condition()
     queue, running = list(todo), []
+    machine, started, changed = Machine(running), time.time(), threading.Condition()
     machine.start()
 
     def stream():

@@ -20,8 +20,8 @@
 #   - hosts   the other systems;
 #   - CI      the one check main requires: every planned job passed. A run of
 #             one host or job alone names it "Partial run";
-#   - a last job whose name, such as "Full matrix passed", exists only in a run
-#     that tested everything its tier has. Later runs look for it.
+#   - a last job whose name, such as "Full matrix passed", says what the run
+#     tested completely. Later runs look for it.
 #
 # How: tools/ci/plan.py reuses an earlier run of the same commit or narrows
 # the run to the changed files, and runs everything when in doubt. force makes

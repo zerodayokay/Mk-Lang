@@ -69,8 +69,10 @@ def check_jobs(tier, system, tests):
 def check_lists(tests):
     """Entries of jobs.py that name nothing."""
     known = set(tests) | set(jobs.NOT_HOSTED)
-    named = set(jobs.SPLIT) | jobs.ALWAYS_SHORT | set(jobs.MEMORY) | {p for t in jobs.LEFT_OUT.values() for p in t}
+    named = (set(jobs.SPLIT) | jobs.ALWAYS_SHORT | set(jobs.MEMORY) | jobs.HEAVY
+             | {p for t in jobs.LEFT_OUT.values() for p in t})
     bad = [f"jobs.py names {p}, which has no tests" for p in sorted(named - known)]
+    bad += [f"ALONE names {p} {n}, which is no test" for p, n in sorted(jobs.ALONE) if n not in tests.get(p, ())]
     for part in re.findall(r"[(|](Test[^|)]*)", jobs.WINDOWS_DRIVER.pattern):
         if not any(re.fullmatch(part, n) for n in tests[jobs.DRIVER]):
             bad.append(f"WINDOWS_DRIVER names {part}, which matches no test")

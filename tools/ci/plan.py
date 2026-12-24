@@ -20,14 +20,18 @@
 # repository, and takes one whose marker job (MARKERS) succeeded: that job runs
 # only when every job of the tier ran and passed. A pull request's run never
 # counts, since it tests the merge with main, and a pull request never looks
-# for one. Nor does a run older than MAX_AGE, since the runner images and Go's
-# patch release move. Scope compares the changed paths with KINDS; a path no
-# entry names means everything. Only a pull request into the default branch is
-# narrowed: one based on another branch can be pointed at main later, and its
-# check would then vouch for the other branch's changes too. On main the
-# comparison starts at the last commit whose run succeeded, not at the previous
-# push, whose run a newer push may have cancelled. Any error on the way means
-# everything runs.
+# for one. Nor does a run with a job older than MAX_AGE, since the runner
+# images and Go's patch release move; a job's own time counts, because running
+# a part of a run again keeps the results of the rest. Scope compares the
+# changed paths with KINDS; a path no entry names means everything. A pull
+# request is compared by the merge GitHub made for it, with the commit of main
+# that merge adds to: a comparison of the two branches starts at one common
+# ancestor, and where there are several it can hide what the merge changes.
+# Only a pull request into the default branch is narrowed: one based on another
+# branch can be pointed at main later, and its check would then vouch for the
+# other branch's changes too. On main the comparison starts at the last commit
+# whose run succeeded, not at the previous push, whose run a newer push may have
+# cancelled. Any error on the way means everything runs.
 """Decide what a run of ci.yml does."""
 
 import datetime
@@ -49,14 +53,17 @@ EVENTS = {"push", "schedule", "workflow_dispatch"}
 # The marker jobs, from the least to the most tested. Each stands for those
 # before it.
 MARKERS = ["Fast tier passed", "Full matrix passed", "Full matrix passed on every host"]
+# The marker of a full run that left the matrix out, because an earlier run had
+# passed it. Alone it says nothing about the matrix.
+OTHER_HOSTS = "Other hosts passed"
 MAX_AGE = datetime.timedelta(days=7)
 
 # What a changed path can break, first match wins; None is everything.
 KINDS = [
     (r"doc/.+\.md", "documents"),
     (r"[^/]+\.md", "documents"),
-    # Go files anywhere belong to the module that the checks job builds.
-    (r"website/.+(?<!\.go)", "website"),
+    # Not every file: the compiler's tests read any Go file and any pkg.mk.
+    (r"website/.+\.(md|css|json|ts|mts|vue|svg|png|webp)", "website"),
     (r"editors/.+\.(md|json|js|lua|vim|scm|svg|png|ps1|sh)", "editors"),
     (r"editors/[^.]+", "editors"),
     (r"\.github/ISSUE_TEMPLATE/.+", "nothing"),
@@ -96,26 +103,32 @@ class GitHub:
         return all((run.get(k) or {}).get("full_name") == self.repository
                    for k in ("repository", "head_repository"))
 
-    def passed(self, sha, level, this_run):
-        """The address of a run in which this commit passed the level."""
+    def passed(self, sha, markers, this_run):
+        """The address of a run in which this commit earned one of the markers."""
         runs = self.get("actions/runs", head_sha=sha, per_page=100)["workflow_runs"]
         oldest = datetime.datetime.now(datetime.timezone.utc) - MAX_AGE
         for run in runs:
-            if datetime.datetime.fromisoformat(run["run_started_at"].replace("Z", "+00:00")) < oldest:
-                continue
             if (run["head_sha"] != sha or run["path"].split("@")[0] not in SOURCES
                     or run["event"] not in EVENTS or not self.own(run) or str(run["id"]) == this_run):
                 continue
+            passed, whole = [], False
             for page in range(1, 6):
                 found = self.get(f"actions/runs/{run['id']}/jobs", filter="latest", per_page=100, page=page)["jobs"]
-                for job in found:
-                    # A called workflow's job is named "<caller> / <job>".
-                    name = job["name"].rsplit(" / ", 1)[-1]
-                    if name in MARKERS[level:] and job["conclusion"] == "success" and job["head_sha"] == sha:
-                        return run["html_url"]
-                if len(found) < 100:
+                passed += [job for job in found if job["conclusion"] == "success" and job["head_sha"] == sha]
+                whole = len(found) < 100
+                if whole:
                     break
+            # A called workflow's job is named "<caller> / <job>".
+            if (whole and any(job["name"].rsplit(" / ", 1)[-1] in markers for job in passed)
+                    and all(datetime.datetime.fromisoformat(job["started_at"].replace("Z", "+00:00")) >= oldest
+                            for job in passed)):
+                return run["html_url"]
         return ""
+
+    def merged_into(self, sha):
+        """The commit that the merge commit sha adds a pull request to."""
+        parents = self.get(f"commits/{sha}")["parents"]
+        return parents[0]["sha"] if len(parents) == 2 else ""
 
     def changed(self, base, head):
         """The paths that differ between two commits, or None if unsure."""
@@ -141,16 +154,18 @@ def scope(github, event, payload, sha):
         pull = payload["pull_request"]
         if pull["base"]["ref"] != payload["repository"]["default_branch"]:
             return None, "the pull request is not into the default branch, but may be later"
-        base, head = pull["base"]["sha"], pull["head"]["sha"]
+        base = github.merged_into(sha)
+        if not base:
+            return None, "this is not the merge of the pull request into the default branch"
     elif event == "push":
-        base, head = github.last_passed_on_main(sha), sha
+        base = github.last_passed_on_main(sha)
         if not base:
             return None, "no earlier commit of main has a successful run to compare with"
     else:
         return None, f"a run started by {event} tests everything"
-    status, paths = github.changed(base, head)
-    if event == "push" and status != "ahead":
-        return None, f"{base[:9]}, the last commit that passed, is not an ancestor of this one"
+    status, paths = github.changed(base, sha)
+    if status != "ahead":
+        return None, f"{base[:9]}, the commit to compare with, is not an ancestor of this one"
     if paths is None:
         return None, f"more files changed since {base[:9]} than GitHub lists"
     found, path = kinds(paths)
@@ -182,9 +197,12 @@ def decide(env, payload, github):
     if not forced and not only:
         if event != "pull_request":
             try:
-                reused = github.passed(sha, level, env.get("RUN_ID", ""))
+                reused = github.passed(sha, MARKERS[level:], env.get("RUN_ID", ""))
                 if hosts and not reused:
-                    matrix = github.passed(sha, 1, env.get("RUN_ID", ""))
+                    matrix = github.passed(sha, MARKERS[1:], env.get("RUN_ID", ""))
+                    others = matrix and github.passed(sha, [OTHER_HOSTS], env.get("RUN_ID", ""))
+                    if others:
+                        reused = f"{matrix} and {others}"
             except Exception as e:  # pylint: disable=broad-except
                 why.append(f"Asking for earlier runs of this commit failed ({e}), so none is reused.")
         if mode == "full":
@@ -238,7 +256,7 @@ def decide(env, payload, github):
         "documents": [{"index": i, "number": i + 1} for i in range(jobs.JOBS["docs"]["linux"])],
         "hosts": [{"part": part, **host} for part in jobs.HOST_PARTS for host in jobs.HOSTS
                   if only == host["os"] or only not in [h["os"] for h in jobs.HOSTS]],
-        "passed": MARKERS[level] if complete else "",
+        "passed": (OTHER_HOSTS if matrix else MARKERS[level]) if complete else "",
         "reused": reused,
     }, why
 
