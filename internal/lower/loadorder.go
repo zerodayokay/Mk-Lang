@@ -314,8 +314,9 @@ func (bl *builder) insert(ins []insertion) int {
 	slices.SortStableFunc(ins, func(a, b insertion) int { return a.at.compare(b.at) })
 	if bl.lifetimes != nil {
 		// Index i of a block moves by the insertions before it. A point at an
-		// insertion's own position stays: what is added belongs to the
-		// statement the point marks.
+		// insertion's own position stays: a read added there belongs to the
+		// statement the point marks, and the end of a temporary added there
+		// changes no named local.
 		before := func(p stmtPos) int {
 			n, _ := slices.BinarySearchFunc(ins, p, func(x insertion, p stmtPos) int { return x.at.compare(p) })
 			return n

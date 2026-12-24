@@ -2160,7 +2160,7 @@ Field(): int {
 }
 ```
 
-In `f(a, b)` with a `fn` value `f`, `f` is read first, before every argument. The arguments of `s.go F(a, b)` are evaluated in the same order as those of `F(a, b)`, before the task starts.
+In `f(a, b)` with a `fn` value `f`, `f` is read first, before every argument. The arguments of `s.go F(a, b)` are evaluated by the same rule, before the task starts. A `mut T` local passed by its name alone is moved into the task, not lent, so `s.go F(r, *r)` is E0401; write `s.go F(mut *r, *r)`.
 
 A later argument that is itself read or moved follows the same rule. `Sum(*r, n)` with `r := mut n` reads `*r`, is done with `r`, and then reads `n`. `Sum(n, *r)` is E0504: `n` is read while `r` is still to be used. Operators, comparisons and the fields and elements of a literal are read in the same order as arguments.
 

@@ -97,6 +97,16 @@ Slice(x: []int, k: int) {
     UseInt(x[0] + k)
 }
 
+struct ListOne {
+    r: []int
+    b: int
+}
+
+struct ListTwo {
+    b: int
+    r: []int
+}
+
 UseInt(x: int) {
     Assert(x > -9)
 }
@@ -130,13 +140,18 @@ func TestHolderBorrowMatchesLocal(t *testing.T) {
 		{[]string{"mut w.n", "mut w.buf[1]", "mut w.buf[z]"}, append(literals("_ = l", "Var.M"), "Mut(^, @)", "MutLast(@, ^)")},
 		{[]string{"&w.n", "&w.buf[z]"}, append(literals("_ = l", "Var.R"), "Ref(^, @)")},
 		{[]string{"mut w.buf[..]", "mut w.buf[z..]"}, append(literals("_ = l", ""), "MutSlice(^, @)")},
-		{[]string{"&w.buf"}, []string{"Slice(^, @)"}},
+		{[]string{"&w.buf", "w.buf[..]"}, []string{"Slice(^, @)", "l := ListOne(r: ^, b: @)\n    _ = l", "l := ListOne(b: @, r: ^)\n    _ = l",
+			"l := ListTwo(r: ^, b: @)\n    _ = l", "l := ListTwo(b: @, r: ^)\n    _ = l"}},
 	}
 	var pairs []loadPair
 	add := func(setup, form, value, again string) {
 		for _, u := range []string{"", "\n    " + again} {
-			pairs = append(pairs, loadPair{setup, strings.ReplaceAll(form, "@", value) + u,
-				"e := " + value + "\n    " + strings.ReplaceAll(form, "@", "e") + u})
+			local := "e := " + value + "\n    " + strings.ReplaceAll(form, "@", "e")
+			if v := strings.Index(form, "w.buf[..]"); v > 0 && !strings.Contains(form, "mut ") && v < strings.Index(form, "@") {
+				// An ordinary value written first is read first.
+				local = "f := w.buf[..]\n    e := " + value + "\n    " + strings.NewReplacer("w.buf[..]", "f", "@", "e").Replace(form)
+			}
+			pairs = append(pairs, loadPair{setup, strings.ReplaceAll(form, "@", value) + u, local + u})
 		}
 	}
 	for _, h := range holders {

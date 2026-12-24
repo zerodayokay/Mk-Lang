@@ -34,5 +34,8 @@ Spawned(sys: &System): OutOfMemory!int {
     scope s := sys.io.Scope() {
         s.go Look(&*r, *r)
     }
+    scope s := sys.io.Scope() {
+        s.go Inc(mut *r, *r)
+    }
     return n + xs[0] + t.n
 }
