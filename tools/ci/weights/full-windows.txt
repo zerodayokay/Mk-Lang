@@ -1137,3 +1137,4 @@
 0.0 0.5 mk/internal/lsp TestLSPCompletionMembers
 0.0 0.5 mk/internal/lsp TestLSPFormatting
 0.0 0.5 mk/internal/lsp TestLSPNavChecks
+375.0 0.0 mk/internal/stdtest TestStdMkTests

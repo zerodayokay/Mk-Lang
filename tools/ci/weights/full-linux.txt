@@ -1001,3 +1001,4 @@
 0.0 0.9 mk/internal/lsp TestKeywordTable
 0.0 0.9 mk/internal/lsp TestLSPV014SemTokCRLFInlaysAndActions
 0.0 0.8 mk/internal/lsp TestLSPDefinitionSameNamedStdMethods
+375.0 0.0 mk/internal/stdtest TestStdMkTests

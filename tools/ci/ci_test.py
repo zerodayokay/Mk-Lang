@@ -224,5 +224,17 @@ class Commands(unittest.TestCase):
                 self.assertEqual([i.package for c in todo if "-short" not in c.args for i in c.items if tier != "full"], [])
 
 
+    def test_what_runs_together(self):
+        driver = [run.Command(n, [jobs.Item("mk/internal/driver", "Test" + n, 1, 0)], "full") for n in "AB"]
+        light = run.Command("C", [jobs.Item("mk/internal/lower", "TestC", 1, 0)], "full")
+        lone = run.Command("D", [jobs.Item("mk/internal/stdtest", "TestStdMkTests", 9, 0)], "full")
+        self.assertIs(run.startable([driver[1], light], [driver[0]]), light)
+        self.assertIsNone(run.startable([driver[1]], [driver[0]]))
+        self.assertIsNone(run.startable([lone], [light]))
+        self.assertIsNone(run.startable([light], [lone]))
+        self.assertIs(run.startable([lone, light], []), lone)
+        self.assertIs(run.startable(driver, [light]), driver[0])
+
+
 if __name__ == "__main__":
     unittest.main()

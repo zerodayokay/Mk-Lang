@@ -9,12 +9,13 @@
 #   python tools/ci/run.py fast 0 --list   print its tests and stop
 #
 # How: a package's tests that call t.Parallel and those that do not run as two
-# processes, and STREAMS processes run at once, the longest first, so the
-# serial tests of one overlap the parallel tests of another. Every `go test`
-# has -count=1: a result never comes from a cache. It has -vet=off because
-# the checks job runs all of go vet on both systems. Each log is printed whole
-# when its process ends, in the form weights.py reads, and a test that was
-# given to the job and reported nothing fails it.
+# processes, and STREAMS processes run at once, the longest first. Only one of
+# them is of a package in jobs.HEAVY, which leaves the other for the packages
+# that need little memory, and a test of jobs.ALONE has the machine to itself.
+# Every `go test` has -count=1: a result never comes from a cache. It has
+# -vet=off because the checks job runs all of go vet on both systems. Each log
+# is printed whole when its process ends, in the form weights.py reads, and a
+# test that was given to the job and reported nothing fails it.
 """Run one test job of ci.yml."""
 
 import argparse
@@ -38,6 +39,8 @@ class Command:
         self.name, self.items = name, items
         self.cost = sum(jobs.cost(i) for i in items)
         packages = sorted({i.package for i in items})
+        self.heavy = any(p in jobs.HEAVY for p in packages)
+        self.alone = any((i.package, i.test) in jobs.ALONE for i in items)
         self.args = ["go", "test", "-count=1", "-vet=off", "-v", "-timeout", TIMEOUT[tier]]
         if tier != "full" or set(packages) <= jobs.ALWAYS_SHORT:
             self.args.append("-short")
@@ -71,6 +74,8 @@ def commands(items, tier):
     for i in items:
         if i.test:
             kind = "parallel" if i.parallel > i.serial else "serial"
+            if (i.package, i.test) in jobs.ALONE:
+                kind = "lone"
             split.setdefault((i.package, kind), []).append(i)
         elif i.package in jobs.ALWAYS_SHORT and tier == "full":
             short.append(i)
@@ -78,7 +83,15 @@ def commands(items, tier):
             whole.append(i)
     out = [Command(f"{p} ({kind} tests)", part, tier) for (p, kind), part in split.items()]
     out += [Command(name, part, tier) for name, part in (("whole packages", whole), ("whole packages, short", short)) if part]
-    return sorted(out, key=lambda c: -c.cost)
+    return sorted(out, key=lambda c: (not c.alone, -c.cost))
+
+
+def startable(queue, running):
+    """The first command of the queue that may run beside the running ones."""
+    for c in queue:
+        if not running or not (c.alone or any(r.alone or (r.heavy and c.heavy) for r in running)):
+            return c
+    return None
 
 
 class Machine(threading.Thread):
@@ -138,18 +151,27 @@ def main():
         return 0
     sys.stdout.flush()
 
-    machine, started, lock, queue = Machine(), time.time(), threading.Lock(), list(todo)
+    machine, started, changed = Machine(), time.time(), threading.Condition()
+    queue, running = list(todo), []
     machine.start()
 
     def stream():
         while True:
-            with lock:
+            with changed:
+                while queue and not (c := startable(queue, running)):
+                    changed.wait()
                 if not queue:
                     return
-                c = queue.pop(0)
+                queue.remove(c)
+                running.append(c)
                 print(f"[{time.time() - started:4.0f}s] start {c.name}", flush=True)
-            c.run()
-            with lock:
+            try:
+                c.run()
+            finally:
+                with changed:
+                    running.remove(c)
+                    changed.notify_all()
+            with changed:
                 print(f"::group::[{time.time() - started:4.0f}s] {c.name}: exit {c.code} after {c.seconds:.0f} s")
                 print(c.output, end="")
                 print("::endgroup::", flush=True)

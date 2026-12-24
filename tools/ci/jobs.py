@@ -108,6 +108,14 @@ ALWAYS_SHORT = {"mk/tools/bench"}
 # have none: mk's own memory budget for a check is off when it is set.
 MEMORY = {"mk/internal/corpus": "10GiB", "mk/internal/lsp": "10GiB"}
 
+# Packages whose tests check and build whole programs, several at a time. Two
+# such processes at once use up a hosted machine's 16 GiB, so run.py never
+# starts a second one beside the first.
+HEAVY = {"mk/internal/corpus", "mk/internal/driver", "mk/internal/lsp", "mk/internal/stdtest"}
+
+# Tests that nothing else runs beside: std's own tests hold real time limits.
+ALONE = {("mk/internal/stdtest", "TestStdMkTests")}
+
 # The cost of a test the weights file does not list: a new one, or one too
 # short to be worth a line.
 UNLISTED = 0.3
@@ -122,6 +130,8 @@ Item = collections.namedtuple("Item", "package test serial parallel")
 
 
 def cost(item):
+    if (item.package, item.test) in ALONE:
+        return item.serial
     return item.serial * SERIAL_SHARE + item.parallel * PARALLEL_SHARE
 
 
