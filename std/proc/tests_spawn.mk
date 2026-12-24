@@ -1164,5 +1164,5 @@ test "Releases in a cancelled scope: pipe ends, Kill, Detach and Pty.Close work 
         Assert(SpCode(g.Wait(io).Must()) == 0)
     }
     Assert(rt.DetachedLen() == 0)
-    PtNoLeak(sys, h0, 10)
+    PtNoLeak(sys, h0, 10, PtRunJobs)
 }

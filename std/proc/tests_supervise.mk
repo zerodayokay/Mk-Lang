@@ -938,20 +938,18 @@ test "Supervise: 64 workers serve; a cancel at 1.5 s, 0, 300 ms and 1.5 s ends a
     // rounds, up to 192 worker starts, must leave the count within 32 of where
     // it was after round 0. A handle per worker would move it by 64 or more.
     // PtHandles leaves out the handles the runtime makes on demand and keeps
-    // (task.KeptHandles). The pool's threads, a handle each, are left out here:
-    // 64 spawns at once start up to 64 of them, but on a busy machine fewer in
-    // round 0 and the rest later (25 to 64 after round 0 in 16 runs, four at a
-    // time). The rest was 6 to 17 in these runs: Winsock gives each thread a
-    // handle to itself and an event at its first socket call, for as long as the
-    // thread lives, and a few more threads make their first one in every round.
+    // (task.KeptHandles) and the pool's threads: 64 spawns at once start up to
+    // 64 of them, but on a busy machine fewer in round 0 and the rest later (25
+    // to 64 after round 0 in 16 runs, four at a time). The rest was 6 to 17 in
+    // these runs: Winsock gives each thread a handle to itself and an event at
+    // its first socket call, for as long as the thread lives, and a few more
+    // threads make their first one in every round.
     var before := 0
-    var pool := 0
     var last := l
     var lport := port
     for k, d in [1_500_000_000, 0, 300_000_000, 1_500_000_000] {
         if k == 1 {
             before = PtHandles()
-            pool = task.PoolThreads()
         }
         if k > 0 {
             last = PtListen(sys.io, mut lport)
@@ -977,7 +975,7 @@ test "Supervise: 64 workers serve; a cancel at 1.5 s, 0, 300 ms and 1.5 s ends a
             Panic("Supervise: no worker replied before the startup deadline")
         }
     }
-    PtNoLeak(sys, before + task.PoolThreads() - pool, 32)
+    PtNoLeak(sys, before, 32, int(task.PoolSlots))
 }
 
 test "IsWorker is false in a process that Supervise did not start" (sys: &System) {

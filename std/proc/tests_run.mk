@@ -396,6 +396,7 @@ test "Run: a cancel while the child sleeps returns Canceled at once and kills it
     // Rounds 1 to 3 (12 cancels) must leave the handle count within 8 of
     // where the warm-up round 0 did: a child that was not reaped, or a
     // pipe left open, is a handle, 12 or more in all.
+    PtWarmWait(sys)
     var before := 0
     for round in 0..4 {
         if round == 1 {
@@ -415,49 +416,102 @@ test "Run: a cancel while the child sleeps returns Canceled at once and kills it
             Assert(g.Load() == 1 && Now(sys.io) - t0 < 10_000_000_000)
         }
     }
-    PtNoLeak(sys, before, 8)
+    PtNoLeak(sys, before, 8, PtRunJobs)
+}
+
+// PtWarmWait makes the system's wait thread, with what the system keeps
+// beside it (about 6 handles), before a block counts handles. Windows makes
+// them at a process's first wait for a child that still runs. A Run whose
+// child has ended by the time it waits needs none, so a warm-up round of a
+// few runs can miss them and a later round then counts them as its own.
+PtWarmWait(sys: &System) {
+    if !SpWin() {
+        return
+    }
+    var a: [3]str = [sys.args[0], sys.args[1], "sleep"]
+    var c := DefaultCommand
+    c.args = &a
+    (child, stdin, stdout, stderr) := Spawn(sys.arena, sys.io, &c).Must()
+    SpCloseEnds(stdin, stdout, stderr)
+    // The child sleeps 60 s, so only the deadline ends this wait.
+    scope s := sys.io.Scope() {
+        s.CancelAfter(core.DurationOf(500_000_000))
+        _ = child.Wait(sys.io) else {
+            child.Kill().Must()
+            _ = child.Wait(sys.io.NoCancel()).Must()
+        }
+    }
+}
+
+// PtRunJobs is the most calls one Run has on the blocking pool at once: the
+// feed of its input and a read of each output stream. Its spawn comes before
+// them. (Where the poller reads the pipes it is the spawn alone.)
+const PtRunJobs: int = 3
+
+// PtRunTasks is how many tasks of the block below run children at once.
+// Nearly all of a Run's time is the system starting a process and handing a
+// processor from one to the other, for which a busy machine makes each step
+// wait. A hundred of them one after the other took over a minute beside a
+// full test run on four processors.
+const PtRunTasks: int = 4
+
+// PtRunSome runs this program n times, one after the other.
+PtRunSome(io: Io, heap: &Heap, exe: str, idx: str, n: int) {
+    for _ in 0..n {
+        var ar := Arena.New(heap).Must()
+        var a: [6]str = [exe, idx, "gen", "100", "100", "1"]
+        r := Run(&ar, io, &a, b"x", 1000).Must()
+        Assert(r.code == 1)
+        ar.Free()
+    }
 }
 
 test "Run: 100 runs leave the handle count as it was" (sys: &System) {
     if sys.args.Len() > 2 {
         PtChild(sys)
     }
-    for round in 0..2 {
-        before := PtHandles()
-        var times := 2
-        if round == 1 {
-            times = 100
-        }
-        for _ in 0..times {
-            var ar := Arena.New(sys.heap).Must()
-            var a: [6]str = [sys.args[0], sys.args[1], "gen", "100", "100", "1"]
-            r := Run(&ar, sys.io, &a, b"x", 1000).Must()
-            Assert(r.code == 1)
-            ar.Free()
-        }
-        if round == 1 {
-            // A pool thread started on the way is a handle: allow 2.
-            Assert(PtHandles() <= before + 2)
+    PtWarmWait(sys)
+    var before := 0
+    for each in [2, 100 / PtRunTasks] {
+        before = PtHandles()
+        scope s := sys.io.Scope() {
+            for _ in 0..PtRunTasks {
+                s.go PtRunSome(sys.io, sys.heap, sys.args[0], sys.args[1], each)
+            }
         }
     }
+    PtNoLeak(sys, before, 2, PtRunTasks * PtRunJobs)
 }
 
-// PtNoLeak prints how far the handle count moved from before (shown only
-// when the block fails), then asserts it moved by at most slack.
-PtNoLeak(sys: &System, before: int, slack: int) {
+// PtNoLeak prints how far the handle count moved from before and how many
+// threads the blocking pool has (shown only when the block fails), then
+// asserts that the count moved by at most slack and, on Windows, where a
+// thread is a handle, that the pool has at most threads. A thread left busy
+// makes the next call start another, so a pool larger than the calls a block
+// has at once is a leak too.
+PtNoLeak(sys: &System, before: int, slack: int, threads: int) {
     d := PtHandles() - before
+    pool := task.PoolThreads()
     var o := sys.Stdout()
-    _ = Print(mut o, "handles moved by {d}, at most {slack}\n", (d, slack)) else {
+    _ = Print(
+        mut o,
+        "handles moved by {d}, at most {slack}; {pool} pool threads, at most {threads}\n",
+        (d, slack, pool, threads),
+    ) else {
     }
     _ = o.Flush() else {
     }
-    Assert(d <= slack)
+    Assert(d <= slack && (!SpWin() || pool <= threads))
 }
 
 // PtHandles is the process's open handle count less the handles the runtime
 // made on demand and keeps (task.KeptHandles: on Windows the carriers'
-// threads and std.sys's timer slots), so a carrier started or a timer slot
-// made inside a block's window does not count; the pool's threads still do.
+// threads and std.sys's timer slots; task.PoolThreads: the blocking pool's
+// threads), so one started inside a block's window does not count. How many
+// calls overlap, and so how many threads the pool starts, is the machine's
+// load and not a leak: after a round that warmed it up on an idle processor
+// a busy one still starts more. (Only Windows' backend, 1, holds a handle
+// for a thread.)
 // -1 when the count cannot be read. A carrier is counted in KeptHandles
 // just before its thread starts, so during a start in flight this count
 // reads one low: as
@@ -489,7 +543,7 @@ PtHandlesNow(): int {
     if n < 0 {
         return n
     }
-    return n - task.KeptHandles()
+    return n - task.KeptHandles() - if task.PollBackend() == 1 { task.PoolThreads() } else { 0 }
 }
 
 // PtName is the name of a proc.Error member.
@@ -641,6 +695,7 @@ test "Run: a cancel while the feed waits on a full stdin pipe returns Canceled a
     // handles, and their number moves with load); rounds 1 to 3, 12
     // cancels, must leave the count within 8 of where round 0 did. A
     // cancel that leaked its child or a pipe would add 12 or more.
+    PtWarmWait(sys)
     var before := 0
     for round in 0..4 {
         if round == 1 {
@@ -659,7 +714,7 @@ test "Run: a cancel while the feed waits on a full stdin pipe returns Canceled a
             Assert(g.Load() == 1 && Now(sys.io) - t0 < 10_000_000_000)
         }
     }
-    PtNoLeak(sys, before, 8)
+    PtNoLeak(sys, before, 8, PtRunJobs)
 }
 
 // PtRunClosed runs this program in mode closed, sleeping 60 s after it
@@ -699,6 +754,7 @@ test "Run: a cancel while it waits for a child that closed its output returns Ca
     }
     // Round 0 warms up, as the feed block's does; rounds 1 to 3 (12
     // cancels) must leave the handle count within 8 of round 0's.
+    PtWarmWait(sys)
     var before := 0
     for round in 0..4 {
         if round == 1 {
@@ -718,16 +774,16 @@ test "Run: a cancel while it waits for a child that closed its output returns Ca
             Assert(g.Load() == 1 && Now(sys.io) - t0 < 10_000_000_000)
         }
     }
-    PtNoLeak(sys, before, 8)
+    PtNoLeak(sys, before, 8, PtRunJobs)
 }
 
-// PtPar runs gen 70000 70000 c 20 times, each in an arena of its own:
+// PtPar runs gen 70000 70000 c n times, each in an arena of its own:
 // bad counts the runs whose result is not exact.
-PtPar(io: Io, heap: &Heap, exe: str, idx: str, c: int, bad: &raw.Atomic[u32]) {
+PtPar(io: Io, heap: &Heap, exe: str, idx: str, c: int, n: int, bad: &raw.Atomic[u32]) {
     var cb: [24]u8 = [0; 24]
     code := PtDigits(mut cb, c)
     var a: [6]str = [exe, idx, "gen", "70000", "70000", code]
-    for _ in 0..20 {
+    for _ in 0..n {
         var ar := Arena.New(heap).Must()
         var ok := false
         r := Run(&ar, io, &a, b"", 140_000) else {
@@ -752,22 +808,20 @@ test "Run: 16 tasks run 20 children each at once, every output and code exact" (
     }
     bad := raw.Atomic[u32].New(0)
     t0 := Now(sys.io)
-    // Round 0 warms the pool up (16 spawns at once start pool threads,
-    // each a handle); round 1, 320 runs, must leave the count within 8 of
-    // where round 0 did.
+    // Round 0, a child each, makes what the runtime makes once; round 1, 320
+    // runs, must leave the count within 8 of where round 0 did.
+    PtWarmWait(sys)
     var before := 0
-    for round in 0..2 {
-        if round == 1 {
-            before = PtHandles()
-        }
+    for each in [1, 20] {
+        before = PtHandles()
         scope s := sys.io.Scope() {
             for i in 0..16 {
-                s.go PtPar(sys.io, sys.heap, sys.args[0], sys.args[1], i + 1, &bad)
+                s.go PtPar(sys.io, sys.heap, sys.args[0], sys.args[1], i + 1, each, &bad)
             }
         }
     }
     Assert(bad.Load() == 0 && Now(sys.io) - t0 < 100_000_000_000)
-    PtNoLeak(sys, before, 8)
+    PtNoLeak(sys, before, 8, 16 * PtRunJobs)
 }
 
 // The Linux runner's two variants really run on two backends: MK_IO=auto
