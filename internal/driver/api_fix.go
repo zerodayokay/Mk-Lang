@@ -58,11 +58,22 @@ func internalCount(r diag.Report) int {
 // fixCand is one proven fix with its edits resolved to an OS path and
 // byte offsets in the overlay's text.
 type fixCand struct {
-	path    string
-	edits   []diag.Edit
+	path  string
+	edits []diag.Edit
+	// paths are the edits' files, one for each, when they are not all in
+	// path.
+	paths   []string
 	applied AppliedFix
 	// d is the diagnostic the fix came from (nil for a rewrite round's).
 	d *diag.Diagnostic
+}
+
+// pathOf is the file of the candidate's edit i.
+func (c fixCand) pathOf(i int) string {
+	if c.paths != nil {
+		return c.paths[i]
+	}
+	return c.path
 }
 
 // osPath maps a source file of the report to the package file it was read
@@ -93,8 +104,8 @@ func nonOverlapping(cs []fixCand) []fixCand {
 	taken := map[string][][2]uint32{}
 	for _, c := range cs {
 		clash := false
-		for _, e := range c.edits {
-			for _, r := range taken[c.path] {
+		for i, e := range c.edits {
+			for _, r := range taken[c.pathOf(i)] {
 				if e.Span.Start < r[1] && r[0] < e.Span.End || e.Span.Start == r[0] {
 					clash = true
 				}
@@ -103,8 +114,8 @@ func nonOverlapping(cs []fixCand) []fixCand {
 		if clash {
 			continue
 		}
-		for _, e := range c.edits {
-			taken[c.path] = append(taken[c.path], [2]uint32{e.Span.Start, e.Span.End})
+		for i, e := range c.edits {
+			taken[c.pathOf(i)] = append(taken[c.pathOf(i)], [2]uint32{e.Span.Start, e.Span.End})
 		}
 		out = append(out, c)
 	}
@@ -173,10 +184,13 @@ func (o *overlay) apply(set []fixCand) {
 	byFile := map[string][]diag.Edit{}
 	var paths []string
 	for _, c := range set {
-		if _, ok := byFile[c.path]; !ok {
-			paths = append(paths, c.path)
+		for i, e := range c.edits {
+			p := c.pathOf(i)
+			if _, ok := byFile[p]; !ok {
+				paths = append(paths, p)
+			}
+			byFile[p] = append(byFile[p], e)
 		}
-		byFile[c.path] = append(byFile[c.path], c.edits...)
 	}
 	sort.Strings(paths)
 	for _, p := range paths {

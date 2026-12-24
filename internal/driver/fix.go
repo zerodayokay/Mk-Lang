@@ -8,7 +8,8 @@
 //
 // How: candidates are applied to an in-memory overlay and the package is
 // recompiled; a set is kept only when the recompile shows progress, so
-// nothing unverified is written. A compiles or alternatives fix is offered,
+// nothing unverified is written. A rename must also have moved a declaration
+// and all its uses together (fix_rename.go). A compiles or alternatives fix is offered,
 // never applied.
 
 package driver
@@ -121,6 +122,8 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 		out.Rounds = append(out.Rounds, *hashRound)
 	}
 	changed := map[string]bool{}
+	renamed := map[string][]string{"become": {"become_"}} // the names the chain changed, old to new
+	becomeBegun := false
 	for round := 0; ; round++ {
 		if len(res.Report.Diags) == 0 {
 			out.Stopped = "clean"
@@ -133,7 +136,9 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 		// A clause fix is written only when mk check would label it
 		// proven: its callers' errors, followed, must end in progress.
 		cur.verifyFixes(res, ov, cfg, &res, maxVerify, true)
-		cands := s.provenFixes(res, ov)
+		cands := s.becomeFixes(res, ov, becomeBegun) // fix_become.go
+		cands = append(cands, s.provenFixes(res, ov)...)
+		cands = append(cands, s.holeFixes(res, ov, renamed)...) // fix_become.go
 		// Once std has removed fs.Info's 1.1 fields, their reads are
 		// E0203; their rewrite is proven by this loop's recompile.
 		for _, c := range cur.fsInfoFixes(res, ov) {
@@ -141,7 +146,6 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 				cands = append(cands, c) // while the fields exist, the clean round below rewrites them
 			}
 		}
-		cands = append(cands, s.becomeFixes(res, ov)...)      // fix_become.go
 		cands = append(cands, cur.stackSizeFixes(res, ov)...) // fix_become.go
 		cands = append(cands, s.hasFlowsFixes(res, ov)...)    // fix_hasflows.go
 		if opt.Canonical {
@@ -174,6 +178,7 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 			}
 		}
 		kept := false
+		names := cur.namesOf(res, ov) // fix_rename.go
 		for _, set := range tries {
 			saved := ov.snapshot()
 			ov.apply(set)
@@ -188,12 +193,25 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 				continue
 			}
 			if better(nres.Report, res.Report) || clauseMovedUp(set, nres, res) || passedManifest(set, nres, res) {
+				if bad := brokenRename(set, names, ns.namesOf(nres, ov), res, nres); bad != nil {
+					// A set with another fix is tried again fix by fix.
+					if len(set) == 1 {
+						bad.demote()
+					}
+					nres, ns = Result{}, nil
+					ov.restore(saved)
+					continue
+				}
 				if release {
 					fr.Phase = releasePhase
 				}
 				for _, c := range set {
 					fr.Applied = append(fr.Applied, c.applied)
-					changed[c.path] = true
+					for i := range c.edits {
+						changed[c.pathOf(i)] = true
+					}
+					c.recordRenames(res, renamed)
+					becomeBegun = becomeBegun || c.applied.Why == becomeWhy
 				}
 				res, cur = nres, ns
 				kept = true
@@ -340,8 +358,8 @@ func clauseMovedUp(set []fixCand, after, before Result) bool {
 	return internalCount(after.Report) == 0 && movedUp(after, before, set[0].d)
 }
 
-// provenFixes are the report's proven fixes whose edits all lie in one
-// package file the session read (never std, never a generated file).
+// provenFixes are the report's proven fixes whose edits all lie in package
+// files the session read (never std, never a generated file).
 func (s *Session) provenFixes(res Result, ov *overlay) []fixCand {
 	var out []fixCand
 	for _, e := range res.Report.Diags {
@@ -350,25 +368,26 @@ func (s *Session) provenFixes(res Result, ov *overlay) []fixCand {
 			if f.Class != diag.Proven || len(f.Edits) == 0 { // never compiles or alternatives
 				continue
 			}
-			path := ""
-			ok := true
-			for _, ed := range f.Edits {
-				p := s.osPath(res.Sources, ed.Span.File, ov)
-				if p == "" || (path != "" && p != path) {
-					ok = false
-					break
-				}
-				path = p
+			paths := make([]string, len(f.Edits))
+			ok, one := true, true
+			for i, ed := range f.Edits {
+				paths[i] = s.osPath(res.Sources, ed.Span.File, ov)
+				ok = ok && paths[i] != ""
+				one = one && paths[i] == paths[0]
 			}
 			if !ok {
 				continue
+			}
+			path := paths[0]
+			if one {
+				paths = nil
 			}
 			at := ""
 			if sf := res.Sources.File(d.At.File); sf != nil {
 				l, c := lineColOf(sf.Text, d.At.Start)
 				at = sf.Path + ":" + itoaQ(l) + ":" + itoaQ(c)
 			}
-			out = append(out, fixCand{path: path, edits: f.Edits, applied: AppliedFix{Code: d.Code, At: at, Why: f.Why}, d: d})
+			out = append(out, fixCand{path: path, paths: paths, edits: f.Edits, applied: AppliedFix{Code: d.Code, At: at, Why: f.Why}, d: d})
 		}
 	}
 	return out

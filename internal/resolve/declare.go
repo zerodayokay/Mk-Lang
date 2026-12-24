@@ -179,7 +179,8 @@ func (m *Module) declareImports(fs *fileState) {
 			want := ToSnake(name)
 			d := naming(bindAt, name, want, "snake_case")
 			m.emit(d)
-			m.fixups = append(m.fixups, fixup{d: d, file: fs.idx, target: Ref{Kind: RefModule, Segs: 1, A: uint32(m.in.Imports[il.Path])}, text: want, decl: bindAt, why: "recase the import alias"})
+			m.fixups = append(m.fixups, fixup{d: d, file: fs.idx, target: Ref{Kind: RefModule, Segs: 1, A: uint32(m.in.Imports[il.Path])}, text: want, decl: bindAt, why: "recase the import alias",
+				alt: "rename `" + name + "` to a free snake_case name"})
 		}
 		fs.fi.Imports = append(fs.fi.Imports, Binding{Name: il.Binding, Module: m.in.Imports[il.Path], Path: il.Path, Node: il.Node})
 	}
@@ -421,7 +422,6 @@ func (m *Module) declareNamed(fs *fileState, n ast.Node, id *ast.Ident, kind typ
 	}
 	name := m.str(id.Name)
 	key := types.ItemKey(m.mod.Path, name)
-	taken := func(c string) bool { return len(m.rec.folded[Fold(c)]) > 0 }
 	// The E0206 rename starts from the PascalCase form, so the renamed
 	// declaration is no E0207 either.
 	base := name
@@ -433,7 +433,8 @@ func (m *Module) declareNamed(fs *fileState, n ast.Node, id *ast.Ident, kind typ
 		if exported {
 			d.Alt("rename one of the two declarations")
 		} else {
-			d.Fix(diag.Fix{Class: diag.Proven, Edits: []diag.Edit{{Span: id.Span(), Text: nextFree(base, taken)}}, Why: "rename the later declaration"})
+			// Every use of the spelling resolves to the first declaration.
+			m.fixups = append(m.fixups, fixup{d: d, file: -1, target: itemRef(first), base: base, decl: id.Span(), twin: true, why: "rename the later declaration"})
 		}
 		m.emit(d)
 		fs.setRef(n.ID(), poisonRef)
@@ -445,10 +446,9 @@ func (m *Module) declareNamed(fs *fileState, n ast.Node, id *ast.Ident, kind typ
 		if exported {
 			d.Alt("rename one of the two declarations")
 		} else {
-			text := nextFree(base, taken)
 			defer func() {
 				if r := m.byNode(fs, n); r != nil {
-					m.fixups = append(m.fixups, fixup{d: d, file: -1, target: itemRef(r.item.ID), text: text, decl: id.Span(), why: "rename the later declaration and its uses"})
+					m.fixups = append(m.fixups, fixup{d: d, file: -1, target: itemRef(r.item.ID), base: base, decl: id.Span(), why: "rename the later declaration and its uses"})
 				}
 			}()
 		}

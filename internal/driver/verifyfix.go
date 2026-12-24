@@ -6,11 +6,11 @@
 //
 // What: Session.CheckVerified and verifiedReport, verifyCompiles and
 // verifyFixes, the verifier (split, settle, groupKept), and movedUp, the
-// progress rule for clause fixes. The clause fixes' own rule is in
-// verifyclause.go.
+// progress rule for clause fixes. The rule of a compiles fix is in
+// verifyitem.go, the clause fixes' own in verifyclause.go.
 //
 // How: each compiles fix, and each proven clause fix, is applied in an
-// overlay and the package rechecked; one whose recheck is no progress
+// overlay and the package rechecked; one whose recheck does not hold
 // becomes one of the diagnostic's alternatives. Rechecks are spent in
 // groups that are halved on failure. mk check, each round of mk fix (its
 // clause fixes) and its final report, the compile errors of mk build, run
@@ -124,9 +124,9 @@ type vcand struct {
 }
 
 // verifyFixes verifies fixes: each compiles fix whose edits all lie in one
-// package file is recompiled before it is offered, and one whose recompile is
-// no progress over the uncapped report becomes an alternative naming what it
-// would have written. A fix it cannot recompile (an edit in std or in two
+// package file is recompiled before it is offered, and one whose recompile
+// leaves an error where it was written (itemsHold) becomes an alternative
+// naming what it would have written and what comes next. A fix it cannot recompile (an edit in std or in two
 // files, a session that does not start, one past the bound) is downgraded too,
 // and its alternative says it was not recompiled: compiles means checked.
 //
@@ -134,8 +134,7 @@ type vcand struct {
 // fix per diagnostic and per line, edits apart and adding no line, all
 // applied at once. A group is kept whole when its recheck is base less the
 // group's diagnostics and nothing else (groupKept); otherwise it is halved,
-// and a fix alone is judged as the fix loop judges one (better, or a clause
-// whose error moved up). A report whose fixes all hold costs one recheck
+// and a fix alone is judged by itemsHold or, a proven clause, by settleClause. A report whose fixes all hold costs one recheck
 // after the base. budget bounds the rechecks of a fix alone (the first
 // budget fixes are always rechecked, alone if their group fails) and half of
 // it the group rechecks; the base is not counted. With clausesOnly only the
@@ -181,6 +180,12 @@ func (s *Session) verifyFixes(res Result, ov *overlay, cfg Config, base *Result,
 		cfg.KeepSyntax = false
 		cfg.KeepSyntaxFor = nil
 		cfg.keepSubjectSyntax = false
+		cfg.everyPhase = true
+		if res.Report.Phase == diag.PhaseNames {
+			// Another item's unknown name must not leave the edited one
+			// unchecked.
+			cfg.TestHooks.CheckPastNames = true
+		}
 		check := func() (Result, bool) {
 			ns, err := s.child(cfg)
 			if err != nil {
@@ -313,8 +318,8 @@ func overlaps(taken [][2]uint32, eds []diag.Edit) bool {
 	return false
 }
 
-// settle verifies group g: kept whole, else halved; a fix alone is judged
-// by the fix loop's rule. Past the group cap a group is settled fix by
+// settle verifies group g: kept whole, else halved; a fix alone is judged by
+// what its recheck finds in the items it edits (whyNotCompiles). Past the group cap a group is settled fix by
 // fix; past the budget a fix is not recompiled alone, and its alternative
 // says whether a failed group held it (tried).
 func (v *verifier) settle(g []vcand, tried bool) {
@@ -357,8 +362,8 @@ func (v *verifier) settle(g []vcand, tried bool) {
 	if len(g) == 1 {
 		if g[0].proven {
 			v.settleClause(g[0], nres)
-		} else if !better(nres.Report, v.base.Report) && !movedUp(nres, v.base, g[0].d) {
-			v.drop(g[0], whyNoProgress)
+		} else if why := v.whyNotCompiles(g[0], nres); why != "" {
+			v.drop(g[0], why)
 		}
 		return
 	}
@@ -385,8 +390,9 @@ func lineOf(r Result, d *diag.Diagnostic) diagLine {
 // groupKept reports whether the recheck after group g is exactly what each
 // fix promises alone: no internal error added, and the report clean, or of
 // base's phase with every diagnostic one of base's (path, line, code and
-// message) and no diagnostic of g's code left on a line of g's. A fix that
-// adds any error, even beside others that remove theirs, fails the group.
+// message) and no diagnostic of g's code left on a line of g's, and no new
+// one of a later phase in an item g edits. A fix that adds any error, even
+// beside others that remove theirs, fails the group.
 func (v *verifier) groupKept(after Result, g []vcand) bool {
 	base := v.base
 	if internalCount(after.Report) > internalCount(base.Report) {
@@ -395,7 +401,7 @@ func (v *verifier) groupKept(after Result, g []vcand) bool {
 	if len(after.Report.Diags) == 0 {
 		return true
 	}
-	if after.Report.Phase != base.Report.Phase {
+	if after.Report.Phase != base.Report.Phase || after.Report.Phase < diag.PhaseNames {
 		return false
 	}
 	type key struct {
@@ -416,6 +422,15 @@ func (v *verifier) groupKept(after Result, g []vcand) bool {
 			return false
 		}
 		left[k]--
+	}
+	var all []diag.Edit
+	for _, c := range g {
+		all = append(all, c.d.Fixes[c.fix].Edits...)
+	}
+	for _, c := range g {
+		if d, _ := v.nextInItems(c, all, after); d != nil {
+			return false
+		}
 	}
 	return true
 }

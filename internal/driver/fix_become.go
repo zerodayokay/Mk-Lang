@@ -1,9 +1,10 @@
 // Why: two changes of release 1.3 break 1.2 code in ways a tool can
 // repair: `become` became a keyword, and std.core's StackSize gained a
-// variant.
+// variant. A rename also leaves behind the holes of strings that name what it
+// renamed.
 //
-// What: the `mk fix` rounds becomeFixes and becomeHoleFixes (with
-// becomeStatement, becomeHoles and the hole fact helpers) and
+// What: the `mk fix` rounds becomeFixes (with becomeStatement), holeFixes
+// (with holeProblem, holesNamed and the hole fact helpers) and
 // stackSizeFixes (with namesBothSizes, e0306At and underscoreArm).
 //
 // How:
@@ -11,14 +12,16 @@
 //   - `become` is a keyword from 1.3: every identifier spelled
 //     become in a package file is renamed become_. A become that reads as
 //     the statement, at a statement's start and followed by its call's
-//     operand, is the keyword and stays.
+//     operand, is the keyword and stays. In a package that already has a
+//     name like become_ the rename would merge two names, so it is left to
+//     the diagnostics' own fixes.
 //   - StackSize gains Bytes in 1.3: a user match over std.core's
 //     StackSize that names both 1.2
 //     variants and has no `_` arm gains one that panics, so it stays
 //     exhaustive. It runs where the match is E0306 because the enum has a
 //     member past Default and Large.
 //
-// Both are rewrite rounds of the fix loop (fix.go): their candidates join
+// All are rewrite rounds of the fix loop (fix.go): their candidates join
 // the proven fixes while the package has diagnostics, and the loop keeps
 // them only when its recompile shows progress.
 
@@ -30,6 +33,7 @@ import (
 	"mk/internal/ast"
 	checker "mk/internal/check"
 	"mk/internal/diag"
+	"mk/internal/resolve"
 	"mk/internal/source"
 	"mk/internal/syntax"
 	"mk/internal/types"
@@ -39,20 +43,25 @@ import (
 const becomeWhy = "become is a keyword from 1.3: a name spelled become is become_"
 
 // becomeFixes are the rename's candidates, one per package file that spells
-// become as a name.
-func (s *Session) becomeFixes(res Result, ov *overlay) []fixCand {
+// become as a name. There are none while the package has a name that become_
+// would collide with, unless begun: the round has renamed other files, and
+// the name is its own.
+func (s *Session) becomeFixes(res Result, ov *overlay, begun bool) []fixCand {
 	if res.Sources == nil {
 		return nil
 	}
 	var out []fixCand
 	for _, f := range res.Sources.Files() {
 		path := s.osPath(res.Sources, f.ID, ov)
-		if path == "" || !strings.Contains(f.Text, "become") {
+		if path == "" || !strings.Contains(strings.ToLower(f.Text), "become") {
 			continue
 		}
 		toks, _ := syntax.Lex(f.ID, f.Text)
 		var edits []diag.Edit
 		for i, tk := range toks {
+			if tk.Kind == ast.TokIdent && resolve.Fold(tk.Text(f.Text)) == "become" && !begun {
+				return nil
+			}
 			if tk.Kind == ast.TokBecome && !becomeStatement(toks, i) {
 				edits = append(edits, diag.Edit{Span: tk.Span(f.ID), Text: "become_"})
 			}
@@ -62,32 +71,36 @@ func (s *Session) becomeFixes(res Result, ov *overlay) []fixCand {
 		}
 		out = append(out, fixCand{path: path, edits: edits, applied: AppliedFix{Code: diag.E0102, At: posText(res, edits[0].Span), Why: becomeWhy}})
 	}
-	return append(out, s.becomeHoleFixes(res, ov)...)
+	return out
 }
 
-// becomeHoleWhy is the AppliedFix reason of the follow-up on holes.
-const becomeHoleWhy = "a hole named become names the field or operand renamed become_"
-
-// becomeHoleFixes follow the rename into text it cannot reach: a format
-// string whose hole names a record field `become` (E0706, the record's
-// field, or the shorthand's name, now become_), or a path through a
-// struct field `become` (`{r.become}`, now become_), and an asm template whose
-// hole names an operand passing `become` (E1104 hole, the operand now
-// become_). Only the string a diagnostic points at is edited, and in it
-// only the hole path segments spelled become (no 1.3 name is, it being a
-// keyword); `{{`, escapes and literal text are kept. The fix loop's
-// recompile proves each.
-func (s *Session) becomeHoleFixes(res Result, ov *overlay) []fixCand {
+// holeFixes follow the renames of the chain, renamed from old name to new,
+// into text they cannot reach: a format string whose hole names a record
+// field by the old name (E0706: the shorthand `(gen)` is now `(gen_)`), or,
+// for become, a path through a struct field (`{r.become}`), and an asm
+// template whose hole names an operand passed by the old name (E1104 hole).
+// Only the string a diagnostic points at is edited, and in it only the hole
+// path segments spelled the old name; `{{`, escapes and literal text are
+// kept. The fix loop's recompile proves each.
+func (s *Session) holeFixes(res Result, ov *overlay, renamed map[string][]string) []fixCand {
 	if res.Sources == nil {
 		return nil
 	}
 	var out []fixCand
 	for _, e := range res.Report.Diags {
 		d := e.Diag
-		switch {
-		case d.Code == diag.E0706 && becomeHoleProblem(d):
-		case d.Code == diag.E1104 && holeFactText(d, "reason") == "hole" && holeFactText(d, "operand") == "become":
-		default:
+		old := ""
+		var texts []string
+		switch d.Code {
+		case diag.E0706:
+			old, texts = holeProblem(d, renamed)
+		case diag.E1104:
+			if holeFactText(d, "reason") == "hole" {
+				old = holeFactText(d, "operand")
+				texts = renamed[old]
+			}
+		}
+		if len(texts) == 0 {
 			continue
 		}
 		sf := res.Sources.File(d.At.File)
@@ -98,39 +111,53 @@ func (s *Session) becomeHoleFixes(res Result, ov *overlay) []fixCand {
 		if path == "" {
 			continue
 		}
-		var edits []diag.Edit
-		for _, off := range becomeHoles(sf.Text[d.At.Start:d.At.End]) {
-			at := d.At.Start + uint32(off)
-			edits = append(edits, diag.Edit{Span: source.Span{File: d.At.File, Start: at, End: at + uint32(len("become"))}, Text: "become_"})
+		holes := holesNamed(sf.Text[d.At.Start:d.At.End], old)
+		if len(holes) == 0 {
+			continue
 		}
-		if len(edits) > 0 {
-			out = append(out, fixCand{path: path, edits: edits, applied: AppliedFix{Code: d.Code, At: posText(res, d.At), Why: becomeHoleWhy}, d: d})
+		for _, text := range texts {
+			var edits []diag.Edit
+			for _, off := range holes {
+				at := d.At.Start + uint32(off)
+				edits = append(edits, diag.Edit{Span: source.Span{File: d.At.File, Start: at, End: at + uint32(len(old))}, Text: text})
+			}
+			why := "a hole named " + old + " names the field or operand renamed " + text
+			out = append(out, fixCand{path: path, edits: edits, applied: AppliedFix{Code: d.Code, At: posText(res, d.At), Why: why}, d: d})
 		}
 	}
 	return out
 }
 
-// becomeHoleProblem reports whether E0706's problem is a hole path with a
-// segment spelled become: a later segment (`{r.become}`, a field no 1.3
-// struct can have), or the first when the record has the field become_.
-func becomeHoleProblem(d *diag.Diagnostic) bool {
+// holeProblem is the renamed name E0706's problem is about, with the new
+// names it may have: the first segment of a hole's path, when the record has
+// the new name for a field, or become as a later segment (`{r.become}`, a
+// field no 1.3 struct can have).
+func holeProblem(d *diag.Diagnostic, renamed map[string][]string) (string, []string) {
 	problem := holeFactText(d, "problem")
 	i := strings.LastIndex(problem, ": ")
 	if i < 0 {
-		return false
+		return "", nil
 	}
 	for k, seg := range strings.Split(problem[i+2:], ".") {
-		if seg == "become" && (k > 0 || holeFactHas(d, "fields", "become_")) {
-			return true
+		if k > 0 {
+			if seg == "become" {
+				return seg, renamed[seg]
+			}
+			continue
+		}
+		for _, text := range renamed[seg] {
+			if holeFactHas(d, "fields", text) {
+				return seg, []string{text}
+			}
 		}
 	}
-	return false
+	return "", nil
 }
 
-// becomeHoles are the offsets in lit, a string literal's source text, of
-// the hole path segments spelled become: in `{become}`, `{become:x}` and
+// holesNamed are the offsets in lit, a string literal's source text, of the
+// hole path segments spelled name: for become in `{become}`, `{become:x}` and
 // `{r.become}`, not in `{{become}}` nor inside an escape such as `\u{62}`.
-func becomeHoles(lit string) []int {
+func holesNamed(lit, name string) []int {
 	var out []int
 	for i := 0; i < len(lit); i++ {
 		switch lit[i] {
@@ -156,7 +183,7 @@ func becomeHoles(lit string) []int {
 			}
 			at := i + 1
 			for _, seg := range strings.Split(lit[i+1:j], ".") {
-				if seg == "become" {
+				if seg == name {
 					out = append(out, at)
 				}
 				at += len(seg) + 1

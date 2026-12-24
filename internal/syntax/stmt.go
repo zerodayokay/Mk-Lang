@@ -106,6 +106,9 @@ func (p *parser) parseStmtInner() ast.Stmt {
 		}
 		return p.parseBind(false)
 	}
+	if p.keywordStmt() {
+		return p.parseExprStmt(false)
+	}
 	if h := p.stmtHabit(); h != nil {
 		return h
 	}

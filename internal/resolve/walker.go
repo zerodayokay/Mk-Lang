@@ -34,6 +34,8 @@ type walker struct {
 	rec    *itemRec
 	bodies []*bodyFrame
 	locals []scoped
+	// scopes are the open scopes, each the length of locals at its start.
+	scopes []int
 	labels []label
 	// tparams are the generics in scope, outermost declaration first.
 	tparams []genParam
@@ -107,6 +109,8 @@ type bodyFrame struct {
 	// labelBase is where this body's labels start: labels never cross a
 	// literal.
 	labelBase int
+	// scopeBase is the number of scopes open when the body began.
+	scopeBase int
 }
 
 // litFrame is a fn literal being walked. Its captures are
@@ -165,7 +169,7 @@ func (w *walker) pushBody(rec *itemRec, attach bool) *bodyFrame {
 	if attach {
 		rec.info.Body = b
 	}
-	f := &bodyFrame{rec: rec, body: b, binds: make([]ast.Stmt, 1), at: make([]source.Span, 1), labelBase: len(w.labels)}
+	f := &bodyFrame{rec: rec, body: b, binds: make([]ast.Stmt, 1), at: make([]source.Span, 1), labelBase: len(w.labels), scopeBase: len(w.scopes)}
 	w.bodies = append(w.bodies, f)
 	return f
 }
@@ -184,8 +188,28 @@ func (w *walker) popBody() {
 }
 
 // mark and release delimit a block scope.
-func (w *walker) mark() int        { return len(w.locals) }
-func (w *walker) release(mark int) { w.locals = w.locals[:mark] }
+func (w *walker) mark() int {
+	w.scopes = append(w.scopes, len(w.locals))
+	return len(w.locals)
+}
+
+func (w *walker) release(mark int) {
+	w.scopes = w.scopes[:len(w.scopes)-1]
+	w.locals = w.locals[:mark]
+}
+
+// sameScope reports whether a name declared here stands in the scope of
+// w.locals[i], so that nothing after it can tell which of the two a use of
+// their common spelling means. The parameters and the outermost block of a
+// body are one scope. A name declared in a block, a head or an arm inside
+// that scope hides the outer one up to the block's end instead.
+func (w *walker) sameScope(i int) bool {
+	f := w.bodies[len(w.bodies)-1]
+	if w.locals[i].body != len(w.bodies)-1 {
+		return false
+	}
+	return len(w.scopes)-f.scopeBase <= 1 || i >= w.scopes[len(w.scopes)-1]
+}
 
 // declare adds a local to the current body. The comparison
 // with every visible local is folded; an equal one is E0206 at the new
@@ -213,8 +237,10 @@ func (w *walker) declareLocal(id *ast.Ident, kind LocalKind, isVar bool, stmt as
 	name := w.m.str(id.Name)
 	fold := Fold(name)
 	var shadow *diag.Diagnostic
+	twin := false
 	for i := len(w.locals) - 1; i >= 0; i-- {
 		if w.locals[i].fold == fold {
+			twin = w.locals[i].sym == id.Name && w.sameScope(i)
 			shadow = dup(id.Span(), w.locals[i].at, name, "local")
 			shadow.Message = "`" + name + "` shadows the local declared before it"
 			w.t.diags = append(w.t.diags, shadow)
@@ -237,7 +263,7 @@ func (w *walker) declareLocal(id *ast.Ident, kind LocalKind, isVar bool, stmt as
 		if pattern && (constParam || !IsSnake(name)) {
 			shadow.Alt("compare with the value in an `if`, or rename the binding")
 		} else {
-			w.renameFix(shadow, id, name, lid)
+			w.renameFix(shadow, id, name, lid, twin)
 		}
 	}
 	if !pattern && !IsSnake(name) {
@@ -264,8 +290,10 @@ func (w *walker) shadowsConstParam(id *ast.Ident, name string) *diag.Diagnostic 
 
 // recaseLocal reports E0207 (b) for a local or parameter. The recase is a
 // proven fix only when the recased name is free: a visible local with the
-// same folded name (the E0206 just reported) or an undeclarable spelling
-// (`True` to `true`) makes it an alternative.
+// same folded name (the E0206 just reported), an undeclarable spelling
+// (`True` to `true`, `Match` to `match`) or a const generic of that spelling
+// makes it an alternative, as does a use of the recased name for something
+// else in the local's scope (applyFixups).
 func (w *walker) recaseLocal(id *ast.Ident, name string, lid LocalID, shadowed bool, why string) {
 	want := ToSnake(name)
 	d := naming(id.Span(), name, want, "snake_case")
@@ -274,12 +302,17 @@ func (w *walker) recaseLocal(id *ast.Ident, name string, lid LocalID, shadowed b
 		d.Alt("rename `" + name + "` to a free snake_case name")
 		return
 	}
-	w.t.fixups = append(w.t.fixups, fixup{d: d, file: w.fs.idx, target: w.localRef(lid), text: want, decl: id.Span(), why: why})
+	w.t.fixups = append(w.t.fixups, fixup{d: d, file: w.fs.idx, target: w.localRef(lid), text: want, decl: id.Span(), why: why,
+		alt: "rename `" + name + "` to a free snake_case name"})
 }
 
 // free reports whether a spelling may be declared as a local here: it is
-// declarable and no module-level name has it.
+// no keyword, declarable, and no module-level name or const generic in scope
+// has it.
 func (w *walker) free(name string) bool {
+	if _, kw := ast.Keyword(name); kw {
+		return false
+	}
 	sym, ok := w.m.s.in.Lookup(name)
 	if !ok {
 		return true
@@ -287,28 +320,27 @@ func (w *walker) free(name string) bool {
 	if !declarable(sym) {
 		return false
 	}
+	for _, g := range w.tparams {
+		if g.konst && g.sym == sym {
+			return false
+		}
+	}
 	_, taken := w.m.rec.names.Get(sym)
 	return !taken
 }
 
-// renameFix is E0206's proven fix for a local or parameter: append the next
-// free digit at the declaration and every use. The base is the
-// snake_case form, so the renamed local is no E0207 either.
-func (w *walker) renameFix(d *diag.Diagnostic, id *ast.Ident, name string, lid LocalID) {
-	if !IsSnake(name) {
-		name = ToSnake(name)
+// renameFix is E0206's proven fix for a local or parameter: a free name, the
+// old one with a digit, at the declaration and every use. The base is the
+// snake_case form, so the renamed local is no E0207 either. With twin, the
+// earlier name has the same spelling in the same scope, and the fix is proven
+// only when no later use has to be given to one of the two (applyFixups).
+func (w *walker) renameFix(d *diag.Diagnostic, id *ast.Ident, name string, lid LocalID, twin bool) {
+	base := name
+	if !IsSnake(base) {
+		base = ToSnake(base)
 	}
-	text := nextFree(name, func(c string) bool {
-		f := Fold(c)
-		for _, l := range w.locals {
-			if l.fold == f {
-				return true
-			}
-		}
-		_, ok := w.m.rec.names.Get(w.m.s.in.Intern(c))
-		return ok
-	})
-	w.t.fixups = append(w.t.fixups, fixup{d: d, file: w.fs.idx, target: w.localRef(lid), text: text, decl: id.Span(), why: "rename the later declaration"})
+	w.t.fixups = append(w.t.fixups, fixup{d: d, file: w.fs.idx, target: w.localRef(lid), base: base, decl: id.Span(),
+		within: w.t.root.node.Span(), twin: twin, why: "rename the later declaration"})
 }
 
 // localRef is the Ref of a local of the current body.
@@ -352,8 +384,10 @@ func (w *walker) declareParam(id *ast.Ident, isVar, isConst bool, typ ast.Type) 
 	f := w.bodies[len(w.bodies)-1]
 	fold := Fold(name)
 	var shadow *diag.Diagnostic
+	twin := false
 	for i := len(w.locals) - 1; i >= 0; i-- {
 		if w.locals[i].fold == fold {
+			twin = w.locals[i].sym == id.Name && w.sameScope(i)
 			shadow = dup(id.Span(), w.locals[i].at, name, "parameter")
 			w.t.diags = append(w.t.diags, shadow)
 			break
@@ -369,7 +403,7 @@ func (w *walker) declareParam(id *ast.Ident, isVar, isConst bool, typ ast.Type) 
 	w.locals = append(w.locals, scoped{sym: id.Name, fold: fold, local: lid, body: len(w.bodies) - 1, at: id.Span(), constFn: isConst && isFnType(typ)})
 	w.fs.setRef(id.ID(), w.localRef(lid))
 	if shadow != nil {
-		w.renameFix(shadow, id, name, lid)
+		w.renameFix(shadow, id, name, lid, twin)
 	}
 	if !IsSnake(name) {
 		w.recaseLocal(id, name, lid, shadow != nil, "recase the parameter and its uses")
