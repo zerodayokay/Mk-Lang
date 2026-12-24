@@ -5,7 +5,7 @@
 // What: place, placeProper, tempOf and valueOf (places and their reads),
 // operand, expr, nameUse, unary, binary, logical and recordLit
 // (expressions), literal, and the evaluation-order helpers operandsInOrder,
-// readsLate, slot, inert and inertFor.
+// readsLate, keepsLoans, slot, inert, inertFor and disjoint.
 //
 // How: the slot rule: a place read is copied into a fresh temporary at its
 // own position when a later operand of the same statement could write it
@@ -754,7 +754,7 @@ func (bl *builder) operandsInOrder(es []ast.Expr) []mir.Operand {
 	ops := make([]mir.Operand, len(es))
 	for i, e := range es {
 		op := bl.operand(e)
-		if bl.readsLate(op) && !bl.inertAfter(es[i+1:], op.Place) {
+		if bl.readsLate(op) && !bl.inertAfter(es[i+1:], op) {
 			op = bl.slot(op, e.Span())
 		}
 		ops[i] = op
@@ -767,7 +767,8 @@ func (bl *builder) operandsInOrder(es []ast.Expr) []mir.Operand {
 // of a place rooted in a user local or parameter, a whole one or a field,
 // element or deref path of one (c.n + Bump(mut c) and self.n + self.Bump() read
 // n before the call), or of a temporary through a Deref or Index step. A whole
-// temporary, or a field path of one, holds a value no later operand can reach.
+// temporary, or a field path of one, holds a value no later operand can reach;
+// a copy of such a field is still late when the temporary holds loans (keepsLoans).
 func (bl *builder) readsLate(op mir.Operand) bool {
 	if op.Kind != mir.OpCopy && op.Kind != mir.OpMove {
 		return false
@@ -780,7 +781,33 @@ func (bl *builder) readsLate(op mir.Operand) bool {
 			return true
 		}
 	}
-	return false
+	return bl.keepsLoans(op)
+}
+
+// keepsLoans reports whether reading op late would keep alive a loan its value
+// need not hold: a copy of part of a local, or of what the local points at,
+// uses the whole local, so every loan the local holds lives until the read. A
+// slot ends that use at the operand's position. It is false for
+//   - a whole local: the copy holds the same loans;
+//   - a local whose type holds none, such as an array of numbers;
+//   - a parameter that is not var and takes no store through a shared
+//     reference: its loans come from the caller, so none is on a place a
+//     borrow in this body forms from another root;
+//   - a move: out of part of a place it is E0409 wherever it is read, and the
+//     report stays at the call.
+func (bl *builder) keepsLoans(op mir.Operand) bool {
+	if op.Kind != mir.OpCopy || op.Place.Proj.Len == 0 {
+		return false
+	}
+	l := &bl.b.Locals[op.Place.Local]
+	f, ok := bl.in.Facts(l.Type)
+	if !ok {
+		return true
+	}
+	if l.Kind == mir.LocalParam && !l.Var && !f.LoanInterior {
+		return false
+	}
+	return f.Carrier
 }
 
 // slot reads op into a fresh temporary at its own position (the slot rule)
@@ -791,9 +818,9 @@ func (bl *builder) slot(op mir.Operand, at source.Span) mir.Operand {
 	return bl.valueOfTemp(l, at)
 }
 
-// inertAfter reports whether every expression is inert for the read x
+// inertAfter reports whether every expression is inert for the late read x
 // (see inertFor).
-func (bl *builder) inertAfter(es []ast.Expr, x mir.Place) bool {
+func (bl *builder) inertAfter(es []ast.Expr, x mir.Operand) bool {
 	for _, e := range es {
 		if !bl.inertFor(e, x) {
 			return false
@@ -871,24 +898,27 @@ func (bl *builder) inert(e ast.Expr) bool {
 // terminator: a borrow form (&p, mut p) is inert only when it is disjoint
 // from x (it borrows a place other than x), so F(x, &x) and
 // F(x, mut x) read x into a slot first; every other inert form only reads.
-func (bl *builder) inertFor(e ast.Expr, x mir.Place) bool {
+func (bl *builder) inertFor(e ast.Expr, x mir.Operand) bool {
 	if u, ok := unparen(e).(*ast.UnaryExpr); ok && (u.Op == ast.TokMut || u.Op == ast.TokAmp) {
 		return bl.inert(u.X) && bl.disjoint(u.X, x, u.Op == ast.TokMut)
 	}
 	return bl.inert(e)
 }
 
-// disjoint reports whether a borrow of the place expression p cannot
-// overlap the MIR place x: p's root local is neither x's root nor a local
-// an Index step of x reads (locals do not alias). An exclusive borrow also
-// needs x to have no Deref step (x may be read through a reference to p's
-// root); a shared borrow only reads.
-func (bl *builder) disjoint(p ast.Expr, x mir.Place, exclusive bool) bool {
+// disjoint reports whether x may be read after a borrow of the place
+// expression p is formed. Two things must hold:
+//   - the value is the same: p's root local is neither x's root nor a local an
+//     Index step of x reads, and for an exclusive borrow x has no Deref step (x
+//     may be read through a reference to p's root);
+//   - the late read keeps no loan alive that the borrow could conflict with
+//     (keepsLoans). Two different roots say nothing about this: after
+//     s := xs[..], s[0] and xs have different roots and one storage.
+func (bl *builder) disjoint(p ast.Expr, x mir.Operand, exclusive bool) bool {
 	root, ok := bl.rootLocal(p)
-	if !ok || root == x.Local {
+	if !ok || root == x.Place.Local || bl.keepsLoans(x) {
 		return false
 	}
-	for _, s := range bl.b.Proj(x) {
+	for _, s := range bl.b.Proj(x.Place) {
 		if (exclusive && s.Kind == mir.ProjDeref) || (s.Kind == mir.ProjIndex && mir.LocalID(s.A) == root) {
 			return false
 		}

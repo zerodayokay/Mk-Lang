@@ -1,0 +1,10 @@
+# Appending a container's own element, evaluated before the exclusive borrow (R13): values across
+# growth, one evaluation of the index, a failing index, a failing allocator and an out-of-bounds
+# index that stops before the write. Both profiles, both targets.
+case ok
+stdout ownelement.out
+case bounds
+args bounds
+stdout ownelement-bounds.out
+stderr ownelement-bounds.err
+exit 101

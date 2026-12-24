@@ -49,6 +49,11 @@ struct Hold {
 	q: int
 	p: mut int
 }
+struct Tail {
+	q: int
+	s: mut []int
+}
+error Bad
 enum Ref {
 	Some(p: mut int, q: int)
 	Empty
@@ -59,6 +64,13 @@ Note(log: mut int, k: int): int {
 }
 Next(n: mut int): int {
 	*n += 1
+	return 0
+}
+Fail(log: mut int, bad: bool): Bad!int {
+	*log = *log * 10 + 1
+	if bad {
+		fail Bad
+	}
 	return 0
 }
 `
@@ -203,6 +215,107 @@ func TestFieldOrder_Eval(t *testing.T) {
 	return n * 100 + b.q * 10 + xs[0] - 9
 }
 `, 100},
+		// A borrow of the array another field's value is read from, in both
+		// field orders: the value is the one from before the write.
+		{"SameArrayBorrowFirst", `H(): int {
+	var xs := [5, 6]
+	b := Span(s: mut xs, q: xs[1])
+	b.s[1] = 9
+	return b.q * 10 + xs[1]
+}
+`, 69},
+		{"SameArrayBorrowLast", `H(): int {
+	var xs := [5, 6]
+	b := Tail(q: xs[1], s: mut xs)
+	b.s[1] = 9
+	return b.q * 10 + xs[1]
+}
+`, 69},
+		{"ThroughViewBorrowFirst", `H(): int {
+	var xs := [5, 6]
+	v := xs[..]
+	b := Span(s: mut xs, q: v[1])
+	b.s[1] = 9
+	return b.q * 10 + xs[1]
+}
+`, 69},
+		{"ThroughViewBorrowLast", `H(): int {
+	var xs := [5, 6]
+	v := xs[..]
+	b := Tail(q: v[1], s: mut xs)
+	b.s[1] = 9
+	return b.q * 10 + xs[1]
+}
+`, 69},
+		{"RecordThroughView", `H(): int {
+	var xs := [5, 6]
+	v := xs[..]
+	b := (s: mut xs[1], q: v[1])
+	*b.s = 9
+	return b.q * 10 + xs[1]
+}
+`, 69},
+		{"ValueLocal", `H(): int {
+	var xs := [5, 6]
+	v := xs[1]
+	b := Span(s: mut xs, q: v)
+	b.s[1] = 9
+	return b.q * 10 + xs[1]
+}
+`, 69},
+		// A field that fails leaves before the borrow field's index runs, and
+		// the defer still does.
+		{"FailureSkipsBorrowIndex", `Build(log: mut int, bad: bool): Bad!int {
+	defer { *log = *log * 10 + 4 }
+	var xs := [5, 6]
+	b := Box(p: mut xs[Note(log, 2)], q: try Fail(log, bad))
+	*b.p = 9
+	*log = *log * 10 + 3
+	return xs[0]
+}
+H(): int {
+	var log := 0
+	_ = Build(mut log, true) else {
+		log = log * 10 + 5
+		0
+	}
+	log = log * 10
+	v := Build(mut log, false) else {
+		return 0
+	}
+	return log * 10 + v
+}
+`, 145012349},
+		{"RecordFailureSkipsBorrowIndex", `Build(log: mut int): Bad!void {
+	var xs := [5, 6]
+	b := (p: mut xs[Note(log, 2)], q: try Fail(log, true))
+	*b.p = 9
+}
+H(): int {
+	var log := 0
+	Build(mut log) else {
+		log = log * 10 + 5
+	}
+	return log
+}
+`, 15},
+		// A failure in a nested construction skips both borrows' indexes.
+		{"NestedFailureSkipsBorrowIndexes", `Build(log: mut int): Bad!void {
+	defer { *log = *log * 10 + 4 }
+	var xs := [5, 6]
+	var ys := [7, 8]
+	b := Late(a: mut ys[Note(log, 2)], b: Box(p: mut xs[Note(log, 3)], q: try Fail(log, true)))
+	*b.a = 1
+	*b.b.p = 2
+}
+H(): int {
+	var log := 0
+	Build(mut log) else {
+		log = log * 10 + 5
+	}
+	return log
+}
+`, 145},
 		// No borrow form: plain left to right.
 		{"NoBorrow", `H(): int {
 	var log := 0

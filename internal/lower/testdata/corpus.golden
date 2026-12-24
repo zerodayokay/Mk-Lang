@@ -7998,16 +7998,18 @@ body m.Main generics=0 params=1 {
   let _15: Writer // temp
   let _16: Writer // var err
   let _17: WriteError // temp
-  let _18: mut Writer // temp
-  let _19: void // temp
-  let _20: Canceled|OutOfMemory|WriteError|Denied|NotFound|Os|TooLarge|Unsupported // temp
-  let _21: never // temp
-  let _22: Writer // temp
-  let _23: Writer // var out
-  let _24: WriteError // temp
-  let _25: mut Writer // temp
-  let _26: void // temp
-  let _27: Canceled|OutOfMemory|WriteError|Denied|NotFound|Os|TooLarge|Unsupported // temp
+  let _18: []u8 // temp
+  let _19: mut Writer // temp
+  let _20: void // temp
+  let _21: Canceled|OutOfMemory|WriteError|Denied|NotFound|Os|TooLarge|Unsupported // temp
+  let _22: never // temp
+  let _23: Writer // temp
+  let _24: Writer // var out
+  let _25: WriteError // temp
+  let _26: []u8 // temp
+  let _27: mut Writer // temp
+  let _28: void // temp
+  let _29: Canceled|OutOfMemory|WriteError|Denied|NotFound|Os|TooLarge|Unsupported // temp
   bb0:
     _2 = [3]str(const str "git", const str "rev-parse", const str "HEAD")
     _4 = copy (*_1).2
@@ -8057,15 +8059,17 @@ body m.Main generics=0 params=1 {
     goto bb7
   bb7:
     scope_end _14
-    _22 = call std.core.System:Stdout(copy _1) -> bb12
+    _23 = call std.core.System:Stdout(copy _1) -> bb12
   bb8:
     _16 = copy _15
     scope_end _15
-    _18 = mut _16
-    _19 = call std.core.Writer:Bytes(move _18, copy _13.2) -> bb10 err try _17 -> bb9
+    _18 = copy _13.2
+    _19 = mut _16
+    _20 = call std.core.Writer:Bytes(move _19, copy _18) -> bb10 err try _17 -> bb9
   bb9:
-    _20 = WidenErrors[Canceled|OutOfMemory|WriteError|Denied|NotFound|Os|TooLarge|Unsupported](copy _17)
-    _0 = err(move _20)
+    _21 = WidenErrors[Canceled|OutOfMemory|WriteError|Denied|NotFound|Os|TooLarge|Unsupported](copy _17)
+    _0 = err(move _21)
+    scope_end _21
     scope_end _20
     scope_end _19
     scope_end _18
@@ -8076,36 +8080,40 @@ body m.Main generics=0 params=1 {
     scope_end _2
     return try
   bb10:
+    scope_end _21
     scope_end _20
     scope_end _19
     scope_end _18
     scope_end _17
-    _21 = call std.proc.Exit(copy _13.0) -> bb11
+    _22 = call std.proc.Exit(copy _13.0) -> bb11
   bb11:
     unreachable
   bb12:
-    _23 = copy _22
-    scope_end _22
-    _25 = mut _23
-    _26 = call std.core.Writer:Bytes(move _25, copy _13.1) -> bb14 err try _24 -> bb13
+    _24 = copy _23
+    scope_end _23
+    _26 = copy _13.1
+    _27 = mut _24
+    _28 = call std.core.Writer:Bytes(move _27, copy _26) -> bb14 err try _25 -> bb13
   bb13:
-    _27 = WidenErrors[Canceled|OutOfMemory|WriteError|Denied|NotFound|Os|TooLarge|Unsupported](copy _24)
-    _0 = err(move _27)
+    _29 = WidenErrors[Canceled|OutOfMemory|WriteError|Denied|NotFound|Os|TooLarge|Unsupported](copy _25)
+    _0 = err(move _29)
+    scope_end _29
+    scope_end _28
     scope_end _27
     scope_end _26
     scope_end _25
     scope_end _24
-    scope_end _23
     scope_end _13
     scope_end _2
     return try
   bb14:
+    scope_end _29
+    scope_end _28
     scope_end _27
     scope_end _26
     scope_end _25
-    scope_end _24
     _0 = ok()
-    scope_end _23
+    scope_end _24
     scope_end _13
     scope_end _2
     return normal
@@ -13052,8 +13060,9 @@ body m.CopyAll generics=0 params=2 {
   let _14: int // temp
   let _15: uint // temp
   let _16: bool // temp
-  let _17: mut List[str] // temp
-  let _18: void // temp
+  let _17: str // temp
+  let _18: mut List[str] // temp
+  let _19: void // temp
   bb0:
     _3 = call std.core.List:New[str](copy _1) -> bb1
   bb1:
@@ -13083,6 +13092,7 @@ body m.CopyAll generics=0 params=2 {
     return normal
   bb7:
     _0 = err(copy _10)
+    scope_end _19
     scope_end _18
     scope_end _17
     scope_end _16
@@ -13106,9 +13116,11 @@ body m.CopyAll generics=0 params=2 {
   bb9:
     panic bounds
   bb10:
-    _17 = mut _4
-    _18 = call std.core.List:Push[str](move _17, copy _12[_9]) -> bb11 err try _10 -> bb7
+    _17 = copy _12[_9]
+    _18 = mut _4
+    _19 = call std.core.List:Push[str](move _18, copy _17) -> bb11 err try _10 -> bb7
   bb11:
+    scope_end _19
     scope_end _18
     scope_end _17
     scope_end _16
@@ -13419,11 +13431,12 @@ body m.DupLoop generics=0 params=2 {
   let _24: OutOfMemory // temp
   let _25: OutOfMemory // temp
   let _26: str // temp
-  let _27: void // temp
-  let _28: mut List[str] // temp
-  let _29: void // temp
+  let _27: str // temp
+  let _28: void // temp
+  let _29: mut List[str] // temp
   let _30: void // temp
   let _31: void // temp
+  let _32: void // temp
   bb0:
     _4 = call std.core.Arena:New(copy _2) -> bb2 err try _3 -> bb1
   bb1:
@@ -13498,13 +13511,15 @@ body m.DupLoop generics=0 params=2 {
     goto bb13
   bb16:
     _23 = &((*_21) as variant0).0
-    _26 = call std.core.Arena:Dup(copy _1, copy (*_23)) -> bb20 err try _25 -> bb19
+    _26 = copy (*_23)
+    _27 = call std.core.Arena:Dup(copy _1, copy _26) -> bb20 err try _25 -> bb19
   bb17:
     goto bb15
   bb18:
     _0 = err(copy _24)
+    scope_end _30
     scope_end _29
-    scope_end _28
+    scope_end _27
     scope_end _26
     scope_end _25
     scope_end _24
@@ -13514,6 +13529,7 @@ body m.DupLoop generics=0 params=2 {
     goto bb26
   bb19:
     _0 = err(copy _25)
+    scope_end _27
     scope_end _26
     scope_end _25
     scope_end _24
@@ -13522,8 +13538,8 @@ body m.DupLoop generics=0 params=2 {
     scope_end _21
     goto bb22
   bb20:
-    _28 = mut _15
-    _29 = call std.core.List:Push[str](move _28, copy _26) -> bb24 err try _24 -> bb18
+    _29 = mut _15
+    _30 = call std.core.List:Push[str](move _29, copy _27) -> bb24 err try _24 -> bb18
   bb21:
     scope_end _19
     scope_end _18
@@ -13534,13 +13550,14 @@ body m.DupLoop generics=0 params=2 {
     scope_end _5
     return try
   bb22 (defer 0):
-    _27 = call std.core.Arena:Free(move _5) -> bb23
+    _28 = call std.core.Arena:Free(move _5) -> bb23
   bb23 (defer 0):
-    scope_end _27
+    scope_end _28
     goto bb21
   bb24:
+    scope_end _30
     scope_end _29
-    scope_end _28
+    scope_end _27
     scope_end _26
     scope_end _25
     scope_end _24
@@ -13556,9 +13573,9 @@ body m.DupLoop generics=0 params=2 {
     scope_end _5
     return try
   bb26 (defer 0):
-    _30 = call std.core.Arena:Free(move _5) -> bb27
+    _31 = call std.core.Arena:Free(move _5) -> bb27
   bb27 (defer 0):
-    scope_end _30
+    scope_end _31
     goto bb25
   bb28:
     scope_end _15
@@ -13566,9 +13583,9 @@ body m.DupLoop generics=0 params=2 {
     scope_end _5
     return normal
   bb29 (defer 0):
-    _31 = call std.core.Arena:Free(move _5) -> bb30
+    _32 = call std.core.Arena:Free(move _5) -> bb30
   bb30 (defer 0):
-    scope_end _31
+    scope_end _32
     goto bb28
 }
 body m.Use generics=1 params=1 {
