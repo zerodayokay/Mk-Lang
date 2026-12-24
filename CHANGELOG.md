@@ -24,7 +24,7 @@ A value is now read at its own place in the statement, and borrows are formed af
 - `if T is X` reads the values that its branch uses. It could read a value that was exclusively borrowed at that moment.
 - A write inside `if T is X` to a plain value that is still borrowed is an error (E0501, E0502 or E0504). It was accepted, and the program could go on with the wrong value.
 - An argument or field that was read after an earlier one had moved the same value is E0401 in every form, tail calls and constructors included.
-- A value that is moved into a call, a literal or an assignment holds its loans until the statement ends. A later operand of that statement could change what the value borrowed, and `h = q` could replace `h` while `q` borrowed from it. With `E.A(at: Of(mut n), v: n)`, an enum's variant is now E0504 as a struct already was.
+- A value that is moved into a call, a literal or an assignment holds its loans until the statement ends. A later operand of that statement could change what the value borrowed, and `h = q` could replace `h` while `q` borrowed from it. `Loaned(at: Of(mut n), v: n)` is E0504 too, for a struct and for an enum's variant, as the call `Two(Of(mut n), n)` already was.
 
 ### Compatibility
 
