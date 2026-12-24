@@ -24,11 +24,12 @@ A value is now read at its own place in the statement, and borrows are formed af
 - `if T is X` reads the values that its branch uses. It could read a value that was exclusively borrowed at that moment.
 - A write inside `if T is X` to a plain value that is still borrowed is an error (E0501, E0502 or E0504). It was accepted, and the program could go on with the wrong value.
 - An argument or field that was read after an earlier one had moved the same value is E0401 in every form, tail calls and constructors included.
-- A value that is moved into a call or a literal holds its loans until the statement ends. A later operand of that statement could change what the value borrowed.
+- A value that is moved into a call, a literal or an assignment holds its loans until the statement ends. A later operand of that statement could change what the value borrowed, and `h = q` could replace `h` while `q` borrowed from it. With `E.A(at: Of(mut n), v: n)`, an enum's variant is now E0504 as a struct already was.
 
 ### Compatibility
 
 - **New errors.** Programs that relied on one of the five faults above get E0401, E0501 to E0505, or E0602 to E0604. Such a program could read freed or changed memory, or compute a wrong value. The message names the conflict and a way out.
+- **A type test beside a borrowed field.** With `m := mut x.v` in use, `if T is X` is E0504 when its branch names `x`, even if it only reads another field. Read that field before the test.
 - **An earlier argument that reads a borrowed variable.** With `r := mut n`, `F(n, mut other, *r)` is E0504, as it already was with every argument in a local variable: `n` is read first, while `r` is still in use.
 - **`s.go` with an index.** `s.go Inc(mut xs[i], Next(mut i))` now evaluates `xs[i]` after the other arguments, as an ordinary call does. In 0.15.1 it used the value `i` had before `Next`.
 
