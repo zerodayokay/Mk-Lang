@@ -338,22 +338,36 @@ test "RT-MN-TimerNoSpuriousWake a lone sleeper's timers wake no carrier that wai
     sys.io.Sleep(core.DurationOf(20_000_000)) else {
         Assert(false)
     }
-    var w0: u64 = 0
-    unsafe "the TaskState page Start mapped, which lives until exit" {
-        w0 = (*TS()).idle_unarmed.Load()
-    }
-    for _ in 0..200 {
-        sys.io.Sleep(core.DurationOf(200_000)) else {
-            Assert(false)
+    // A sleep that woke a carrier waiting without a timeout twice
+    // (SleepFor's kick and DisarmIdle's hand-off) gives about 400 in every
+    // round. Without that a round still gives a few (0 to 30), as the
+    // system's scheduling of the carriers decides who arms next, and a busy
+    // machine can give more. So the quietest round is judged.
+    var least: u64 = 400
+    for _ in 0..5 {
+        woken := MnUnarmedWakes(sys.io)
+        if woken < least {
+            least = woken
+        }
+        if least <= 40 {
+            break
         }
     }
-    var w1: u64 = 0
+    Assert(least <= 40)
+}
+
+// MnUnarmedWakes is how often a carrier that waited without a timeout woke
+// during 200 short sleeps of this task.
+MnUnarmedWakes(io: Io): u64 {
     unsafe "the TaskState page Start mapped, which lives until exit" {
-        w1 = (*TS()).idle_unarmed.Load()
+        w0 := (*TS()).idle_unarmed.Load()
+        for _ in 0..200 {
+            io.Sleep(core.DurationOf(200_000)) else {
+                Assert(false)
+            }
+        }
+        return (*TS()).idle_unarmed.Load() - w0
     }
-    // A sleep that woke a carrier waiting without a timeout twice
-    // (SleepFor's kick and DisarmIdle's hand-off) gives about 400 here.
-    Assert(w1 - w0 <= 40)
 }
 
 // ---- Reap's clear of waking loses no wake ----
