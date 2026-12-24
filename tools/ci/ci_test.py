@@ -14,6 +14,7 @@ import unittest
 import gate
 import jobs
 import plan
+import run
 
 REPO, SHA, OLD = "owner/mk", "a" * 40, "b" * 40
 
@@ -182,6 +183,17 @@ class Division(unittest.TestCase):
             self.assertEqual(sorted(got, key=str), sorted([
                 ("mk/internal/driver", "TestNewA"), ("mk/internal/driver", "TestNewB"),
                 ("mk/internal/corpus", "TestNewC"), ("mk/internal/brandnew", None)], key=str))
+
+
+class Commands(unittest.TestCase):
+    def test_every_tier(self):
+        items = [jobs.Item("mk/a", None, 1, 0), jobs.Item("mk/tools/bench", None, 1, 0),
+                 jobs.Item("mk/b", "TestS", 2, 1), jobs.Item("mk/b", "TestP", 1, 2)]
+        for tier in jobs.JOBS:
+            with self.subTest(tier):
+                todo = run.commands(items, tier)
+                self.assertEqual(sorted((i for c in todo for i in c.items), key=str), sorted(items, key=str))
+                self.assertEqual([i.package for c in todo if "-short" not in c.args for i in c.items if tier != "full"], [])
 
 
 if __name__ == "__main__":

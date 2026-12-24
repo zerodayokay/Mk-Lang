@@ -30,7 +30,7 @@ import jobs
 
 STREAMS = 2
 RESULT = re.compile(r"^--- (PASS|FAIL|SKIP): (\S+) \(")
-TIMEOUT = {"fast": "45m", "full": "75m"}
+TIMEOUT = {"docs": "20m", "fast": "45m", "full": "75m"}
 
 
 class Command:
@@ -39,7 +39,7 @@ class Command:
         self.cost = sum(jobs.cost(i) for i in items)
         packages = sorted({i.package for i in items})
         self.args = ["go", "test", "-count=1", "-vet=off", "-v", "-timeout", TIMEOUT[tier]]
-        if tier == "fast" or set(packages) <= jobs.ALWAYS_SHORT:
+        if tier != "full" or set(packages) <= jobs.ALWAYS_SHORT:
             self.args.append("-short")
         if items[0].test:
             names = "|".join(sorted(i.test for i in items))

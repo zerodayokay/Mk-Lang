@@ -319,8 +319,11 @@ jobs:
       - name: std tests
         if: matrix.part == 'std'
         run: |
-          go test -count=1 -p 2 -timeout 50m ./internal/stdtest -run "^TestStdMkTests$/^$TARGET$/^dev$"
-          go test -count=1 -p 2 -timeout 50m ./internal/driver -run "^TestStdRuntimeTests$/^$TARGET$"
+          # Both run, so a failure of the first does not hide the second.
+          status=0
+          go test -count=1 -p 2 -timeout 50m ./internal/stdtest -run "^TestStdMkTests$/^$TARGET$/^dev$" || status=1
+          go test -count=1 -p 2 -timeout 50m ./internal/driver -run "^TestStdRuntimeTests$/^$TARGET$" || status=1
+          exit $status
 
       - name: Programs
         if: matrix.part == 'programs'
