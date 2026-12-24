@@ -2,8 +2,12 @@
 // compiler rejects; hand-picked examples would go stale.
 // What: TestExplainTable generates explain_table.go from doc/errors.md, the
 // verdict blocks of doc/**/*.md and tests/conformance; the other tests check
-// that the checked-in table is current and covers the catalogue.
-// How: regenerate with `go test ./internal/driver -run TestExplainTable -update`.
+// that the checked-in table is current, covers the catalogue and explains
+// the common mistakes by their usual reason.
+// How: a pair of doc/errors.md's section of common mistakes comes first, since
+// it was chosen for the reason; otherwise the code's first rejected block is
+// shown with the nearest accepted one. Regenerate with
+// `go test ./internal/driver -run TestExplainTable -update`.
 
 package driver
 
@@ -217,6 +221,27 @@ func catalogueTriggers(t *testing.T, root string) map[string]string {
 	return out
 }
 
+// pairSection is the section of doc/errors.md whose blocks come in pairs: a
+// rejected block, and right after it the same program repaired.
+const pairSection = "errors.md## Common mistakes and their repairs"
+
+// explicitPair is code's pair in pairSection, or ok false when it has none.
+// A rejected block there without its accepted one fails the test.
+func explicitPair(t *testing.T, blocks []genBlock, code string) (rej, acc ExplainExample, ok bool) {
+	t.Helper()
+	for i, b := range blocks {
+		if b.section != pairSection || b.verdict != "reject" || !contains(b.codes, code) {
+			continue
+		}
+		if i+1 >= len(blocks) || blocks[i+1].section != pairSection || blocks[i+1].verdict != "ok" {
+			t.Fatalf("%s: no accepted block follows the rejected one", b.at)
+		}
+		a := blocks[i+1]
+		return ExplainExample{At: b.at, Text: b.text}, ExplainExample{At: a.at, Text: a.text}, true
+	}
+	return ExplainExample{}, ExplainExample{}, false
+}
+
 // generateExplainTable builds explain_table.go's text from the tree at root.
 func generateExplainTable(t *testing.T, root string) []byte {
 	t.Helper()
@@ -236,12 +261,14 @@ func generateExplainTable(t *testing.T, root string) []byte {
 	}
 	for _, row := range diag.Catalogue() {
 		code := row.Code.String()
-		var rej, acc ExplainExample
-		if conformanceFirst[code] {
-			if rej, acc = conformanceExample(t, root, code); rej.At != "" {
-				b.WriteString("\t{code: " + q(code) + ", trigger: " + q(triggers[code]) + ",\n\t\treject: " + ex(rej) + ",\n\t\taccept: " + ex(acc) + "},\n")
-				continue
-			}
+		rej, acc, chosen := explicitPair(t, blocks, code)
+		if !chosen && conformanceFirst[code] {
+			rej, acc = conformanceExample(t, root, code)
+			chosen = rej.At != ""
+		}
+		if chosen {
+			b.WriteString("\t{code: " + q(code) + ", trigger: " + q(triggers[code]) + ",\n\t\treject: " + ex(rej) + ",\n\t\taccept: " + ex(acc) + "},\n")
+			continue
 		}
 		// A block whose std imports this tree's std has is preferred, so
 		// mk explain never shows one that waits on a module not yet built
@@ -371,6 +398,27 @@ var awaitingEmitter = map[diag.Code]string{}
 // codeExemptPath is internal/corpus's test file that holds codeExempt, a
 // test variable of a package above this one, so it is read as text.
 var codeExemptPath = filepath.Join("..", "corpus", "presence_test.go")
+
+// TestExplainCommonMistakes: the codes a newcomer meets first are explained
+// by the usual reason, with an accepted example that repairs the rejected
+// one, both shown whole.
+func TestExplainCommonMistakes(t *testing.T) {
+	t.Parallel()
+	for code, want := range map[string][2]string{
+		"E0301": {"return Sum(page) //", "return Sum(page[..])"},
+		"E0303": {"return u8(n) //", "return Cast[u8](n)"},
+		"E0308": {"word[0] == b'-'", "word.Byte(0) == b'-'"},
+		"E0501": {"first := &xs[0]", "first := xs[0]"},
+	} {
+		e, ok := Explain(code)
+		if !ok || !strings.Contains(e.Reject.Text, want[0]) || !strings.Contains(e.Accept.Text, want[1]) {
+			t.Errorf("%s: rejected %q, accepted %q; want %q and %q", code, e.Reject.Text, e.Accept.Text, want[0], want[1])
+		}
+		if txt := e.Text(); strings.Contains(txt, "more lines") {
+			t.Errorf("%s: an example is cut:\n%s", code, txt)
+		}
+	}
+}
 
 // TestExplainEveryCatalogueCode: every catalogue code answers with its name,
 // phase, trigger and fix class; most have a rejecting example; a string that
