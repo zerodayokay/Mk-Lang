@@ -16,8 +16,8 @@ func TestVersionPrintsReleaseAndCommit(t *testing.T) {
 	if first != "mk "+Release+" commit "+Commit() {
 		t.Errorf("first line %q", first)
 	}
-	if Release != "0.15.1" {
-		t.Errorf("Release %q, want 0.15.1", Release)
+	if Release != "0.15.2" {
+		t.Errorf("Release %q, want 0.15.2", Release)
 	}
 	for _, c := range []struct {
 		set  []debug.BuildSetting

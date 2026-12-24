@@ -2,6 +2,56 @@
 
 Every user-visible change to Mk, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). What a 0.x release may change, at each stability level, is in [stability](doc/std/README.md#9-stability).
 
+## 0.15.2 (2026-12-24)
+
+This release makes the borrow checker follow the documented order of evaluation. Code that reads a value before it borrows or writes it no longer needs a local variable to compile. It also closes several ways to use a reference after the value behind it was gone. Some programs that 0.15.1 accepted by mistake are therefore errors now: see [Compatibility](#compatibility).
+
+### Fixed: valid programs that were rejected
+
+A value is now read at its own place in the statement, and borrows are formed after the other operands, as [R13](doc/memory.md#r13-order-of-evaluation) says. This holds for calls, methods, constructors, array literals, assignments, tail calls, `s.go`, `asm` and `fn` literals. These programs compile without a helper variable:
+
+- **An assignment that reads its target through a reference.** With `r := &p`, `p = Pair(a: r.b, b: r.a)` and `n = n + *r` were E0502.
+- **Reading through an exclusive reference beside the variable it points at.** With `r := mut n`, `Sum(*r, n)`, `[*r, n]` and `Add(*r, &n)` were E0504, although `r` is not used again.
+- **An element or a field as an argument beside a borrow.** `list.Push(list[0])` with a record that holds a `str`, and `Cursor(at: mut xs[0], value: s[1])` with `s := xs[..]`, were E0501.
+- **Borrowing one field of a struct that holds references.** With `w.out` borrowing `n`, `Add(mut w.count, n)` was E0504, and `h.v += *q` with `q := &h.v` was E0502.
+- **Starting a task.** `s.go Inc(mut n, n - 3)` was E0504.
+
+### Fixed: unsafe programs that were accepted
+
+- A result widened to a larger error set keeps its loans. After `w: A|B!&T = Get(&x)`, the program could change or free `x` while `w` still referred to it.
+- `if x is T` reads the value that its branch uses. It could read a value that was exclusively borrowed at that moment.
+- An argument or field that was read after an earlier one had moved the same value is E0401 in every form, tail calls and constructors included.
+- A value that is moved into a call or a literal holds its loans until the statement ends. A later operand of that statement could change what the value borrowed.
+
+### Compatibility
+
+- **New errors.** Programs that relied on one of the four faults above get E0401, E0501 to E0505, or E0602 to E0604. Such a program could read freed or changed memory. The message names the conflict and a way out.
+- **`s.go` with an index.** `s.go Inc(mut xs[i], Next(mut i))` now evaluates `xs[i]` after the other arguments, as an ordinary call does. In 0.15.1 it used the value `i` had before `Next`.
+
+### Clearer errors
+
+- Type mismatches (E0301, E0303, E0308) name the replacement for the expression at hand, such as `page[..]` for an array where a slice is expected.
+- Borrow conflicts name the reference that is still in use, where it is used last, and how to finish with it. A conflict inside a literal or an assignment says which part borrows and which part reads.
+- The advice for `from` and `into` clauses says what the clause costs a caller.
+- `mk explain` shows a mistake and its repair for E0301, E0303, E0308 and E0501.
+- A `match` arm with a broken pattern no longer ends in an internal compiler error (E0000).
+
+### `mk fix`
+
+- A rename changes a declaration and all its uses, or is not applied. Renaming a local that has a keyword or a duplicate name could miss uses, change what the program does, or break a field that is given by its bare name, as in `Point(x)`.
+- One fix that cannot be applied no longer holds back the others. It is shown with the reason, and a second run changes nothing.
+- `mk fix` writes all the files its fixes change or none, also when one of them is read-only or in use.
+- `compiles` now means that the edited function passed every check, borrows included. Where another type error of the function prevents that, the fix says so. The language server follows the same rule.
+
+### Standard library
+
+- **`std.fs`** (macOS): `RenameNew` with one path as both source and target fails with `AlreadyExists` instead of reporting success.
+- **`std.fs`** (macOS): `Watch` reports `NotFound` when the watched directory is removed.
+
+### Documentation
+
+- The [memory model](doc/memory.md) describes the order of evaluation for every kind of operand, what a copied value still borrows, captures, and which clauses a private function may leave out, with checked examples.
+
 ## 0.15.1 (2026-12-24)
 
 Mk can now compile shaders written in Mk. A program can share types and arithmetic between the CPU and GPU, inspect the layout of a compiled shader and send work to a device through `std.gpu`. This version also adds inline ray queries on Vulkan and Direct3D 12, shared buffers, private directories, bounded image decoding and SQLite transactions and backups.
