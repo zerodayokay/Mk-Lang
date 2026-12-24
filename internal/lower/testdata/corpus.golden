@@ -13929,35 +13929,37 @@ body m.Copies generics=0 params=1 {
   let _14: int // temp
   let _15: uint // temp
   let _16: bool // temp
-  let _17: mut List[int] // temp
-  let _18: void // temp
-  let _19: [2]int // var xs
-  let _20: []int // s
-  let _21: int // temp
-  let _22: uint // temp
-  let _23: int // temp
-  let _24: uint // temp
-  let _25: bool // temp
-  let _26: int // temp
-  let _27: uint // temp
+  let _17: int // temp
+  let _18: mut List[int] // temp
+  let _19: void // temp
+  let _20: [2]int // var xs
+  let _21: []int // s
+  let _22: int // temp
+  let _23: uint // temp
+  let _24: int // temp
+  let _25: uint // temp
+  let _26: bool // temp
+  let _27: int // temp
   let _28: int // temp
   let _29: uint // temp
-  let _30: bool // temp
-  let _31: mut int // temp
-  let _32: Cursor // c
-  let _33: int // temp
-  let _34: &List[int] // temp
-  let _35: []int // temp
-  let _36: uint // temp
-  let _37: int // temp
+  let _30: int // temp
+  let _31: uint // temp
+  let _32: bool // temp
+  let _33: mut int // temp
+  let _34: Cursor // c
+  let _35: int // temp
+  let _36: &List[int] // temp
+  let _37: []int // temp
   let _38: uint // temp
-  let _39: bool // temp
-  let _40: int // temp
-  let _41: uint // temp
+  let _39: int // temp
+  let _40: uint // temp
+  let _41: bool // temp
   let _42: int // temp
   let _43: uint // temp
-  let _44: bool // temp
-  let _45: int // temp
+  let _44: int // temp
+  let _45: uint // temp
+  let _46: bool // temp
+  let _47: int // temp
   bb0:
     _2 = call std.core.List:New[int](copy _1) -> bb1
   bb1:
@@ -14001,9 +14003,11 @@ body m.Copies generics=0 params=1 {
   bb7:
     panic bounds
   bb8:
-    _17 = mut _3
-    _18 = call m.AddTo(move _17, copy _12[_10]) -> bb9
+    _17 = copy _12[_10]
+    _18 = mut _3
+    _19 = call m.AddTo(move _18, copy _17) -> bb9
   bb9:
+    scope_end _19
     scope_end _18
     scope_end _17
     scope_end _16
@@ -14013,28 +14017,31 @@ body m.Copies generics=0 params=1 {
     scope_end _12
     scope_end _11
     scope_end _10
-    _19 = [2]int(int 1, int 2)
-    _20 = &_19[..]
-    _21 = int 1
-    _22 = Trunc[uint](copy _21)
-    _23 = Len(_20)
-    _24 = Trunc[uint](copy _23)
-    _25 = Lt(copy _22, copy _24)
-    switch copy _25 [0: bb10, _: bb11]
+    _20 = [2]int(int 1, int 2)
+    _21 = &_20[..]
+    _22 = int 1
+    _23 = Trunc[uint](copy _22)
+    _24 = Len(_21)
+    _25 = Trunc[uint](copy _24)
+    _26 = Lt(copy _23, copy _25)
+    switch copy _26 [0: bb10, _: bb11]
   bb10:
     panic bounds
   bb11:
-    _26 = int 0
-    _27 = Trunc[uint](copy _26)
-    _28 = Len(_19)
+    _27 = copy _21[_22]
+    _28 = int 0
     _29 = Trunc[uint](copy _28)
-    _30 = Lt(copy _27, copy _29)
-    switch copy _30 [0: bb12, _: bb13]
+    _30 = Len(_20)
+    _31 = Trunc[uint](copy _30)
+    _32 = Lt(copy _29, copy _31)
+    switch copy _32 [0: bb12, _: bb13]
   bb12:
     panic bounds
   bb13:
-    _31 = mut _19[_26]
-    _32 = m.Cursor(move _31, copy _20[_21])
+    _33 = mut _20[_28]
+    _34 = m.Cursor(move _33, copy _27)
+    scope_end _33
+    scope_end _32
     scope_end _31
     scope_end _30
     scope_end _29
@@ -14045,31 +14052,32 @@ body m.Copies generics=0 params=1 {
     scope_end _24
     scope_end _23
     scope_end _22
-    scope_end _21
-    (*_32.0) = Add(copy (*_32.0), copy _32.1)
-    _33 = int 0
-    _34 = &_3
-    _35 = call std.core#impl(std.core.Slice[$0] for std.core.List):Items[int](copy _34) -> bb14
+    (*_34.0) = Add(copy (*_34.0), copy _34.1)
+    _35 = int 0
+    _36 = &_3
+    _37 = call std.core#impl(std.core.Slice[$0] for std.core.List):Items[int](copy _36) -> bb14
   bb14:
-    _36 = Trunc[uint](copy _33)
-    _37 = Len(_35)
-    _38 = Trunc[uint](copy _37)
-    _39 = Lt(copy _36, copy _38)
-    switch copy _39 [0: bb15, _: bb16]
+    _38 = Trunc[uint](copy _35)
+    _39 = Len(_37)
+    _40 = Trunc[uint](copy _39)
+    _41 = Lt(copy _38, copy _40)
+    switch copy _41 [0: bb15, _: bb16]
   bb15:
     panic bounds
   bb16:
-    _40 = int 0
-    _41 = Trunc[uint](copy _40)
-    _42 = Len(_19)
+    _42 = int 0
     _43 = Trunc[uint](copy _42)
-    _44 = Lt(copy _41, copy _43)
-    switch copy _44 [0: bb17, _: bb18]
+    _44 = Len(_20)
+    _45 = Trunc[uint](copy _44)
+    _46 = Lt(copy _43, copy _45)
+    switch copy _46 [0: bb17, _: bb18]
   bb17:
     panic bounds
   bb18:
-    _45 = Add(copy _35[_33], copy _19[_40])
-    _0 = ok(copy _45)
+    _47 = Add(copy _37[_35], copy _20[_42])
+    _0 = ok(copy _47)
+    scope_end _47
+    scope_end _46
     scope_end _45
     scope_end _44
     scope_end _43
@@ -14082,10 +14090,8 @@ body m.Copies generics=0 params=1 {
     scope_end _36
     scope_end _35
     scope_end _34
-    scope_end _33
-    scope_end _32
+    scope_end _21
     scope_end _20
-    scope_end _19
     scope_end _3
     return normal
 }
@@ -14100,13 +14106,15 @@ body m.Repeat generics=0 params=1 {
   let _7: int // temp
   let _8: uint // temp
   let _9: bool // temp
-  let _10: void // temp
+  let _10: int // temp
+  let _11: void // temp
   bb0:
     _3 = int 0
     _4 = &(*_1)
     _5 = call std.core#impl(std.core.Slice[$0] for std.core.List):Items[int](copy _4) -> bb2
   bb1:
     _0 = err(copy _2)
+    scope_end _11
     scope_end _10
     scope_end _9
     scope_end _8
@@ -14126,8 +14134,10 @@ body m.Repeat generics=0 params=1 {
   bb3:
     panic bounds
   bb4:
-    _10 = call std.core.List:Push[int](reborrow copy _1, copy _5[_3]) -> bb5 err try _2 -> bb1
+    _10 = copy _5[_3]
+    _11 = call std.core.List:Push[int](reborrow copy _1, copy _10) -> bb5 err try _2 -> bb1
   bb5:
+    scope_end _11
     scope_end _10
     scope_end _9
     scope_end _8
@@ -14168,16 +14178,19 @@ body m.Reads generics=0 params=0 {
   let _0: int // return
   let _1: int // var n
   let _2: mut int // r
-  let _3: &int // temp
-  let _4: int // temp
+  let _3: int // temp
+  let _4: &int // temp
+  let _5: int // temp
   bb0:
     _1 = int 4
     _2 = mut _1
     (*_2) = int 5
-    _3 = &_1
-    _4 = call m.Add(copy (*_2), copy _3) -> bb1
+    _3 = copy (*_2)
+    _4 = &_1
+    _5 = call m.Add(copy _3, copy _4) -> bb1
   bb1:
-    _0 = copy _4
+    _0 = copy _5
+    scope_end _5
     scope_end _4
     scope_end _3
     scope_end _2
