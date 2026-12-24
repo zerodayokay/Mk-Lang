@@ -5,6 +5,11 @@ struct Boxed {
     p: &int
 }
 
+struct Mark {
+    at: &int
+    n: int
+}
+
 Put(n: mut int, item: Boxed) {
     *n = *item.p
 }
@@ -36,4 +41,10 @@ SamePlace() {
 OneArray() {
     var a := [7, 9]
     Swap(mut a[0], mut a[1]) // <- E0501
+}
+
+MarkUsedAgain(xs: mut List[int]): OutOfMemory!int {
+    m := Mark(at: &xs[0], n: 41)
+    try xs.Push(m.n) // <- E0501
+    return *m.at
 }

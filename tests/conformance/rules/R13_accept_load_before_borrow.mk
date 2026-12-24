@@ -6,6 +6,11 @@ struct View {
     n: int
 }
 
+struct Mark {
+    at: &int
+    n: int
+}
+
 struct Shown {
     v: int
     r: &int
@@ -84,4 +89,9 @@ Spawned(io: Io) {
     scope t := io.Scope() {
         t.go Set(s[1], mut xs[0])
     }
+}
+
+PushMark(xs: mut List[int]): OutOfMemory!void {
+    m := Mark(at: &xs[0], n: 41)
+    try xs.Push(m.n)
 }
