@@ -30,7 +30,8 @@ const maxMadeBy = 40
 // it points at copied out.
 func (c *checker) nextStepAlt(d *diag.Diagnostic, st *state, l loanID, holder rootID) {
 	ri := &c.roots[holder]
-	if ri.kind != rkUser && ri.kind != rkParam || c.tab == nil || c.symbol(c.body.Locals[ri.local].Name) == "" ||
+	if ri.kind != rkUser && ri.kind != rkParam || c.tab == nil ||
+		ri.local == mir.NoLocal || int(ri.local) >= len(c.body.Locals) || c.symbol(c.body.Locals[ri.local].Name) == "" ||
 		ri.kind == rkParam && c.hiddenParam(ri.param) {
 		return
 	}
@@ -77,7 +78,7 @@ func (c *checker) heldBy(holder rootID) string {
 		c.body.Locals[ri.local].Kind != mir.LocalTemp {
 		return name
 	}
-	text := strings.TrimSpace(c.tempText(holder))
+	text := strings.Join(strings.Fields(c.tempText(holder)), " ")
 	if text == "" || len(text) > maxMadeBy || strings.Contains(text, "`") {
 		return name
 	}
@@ -137,7 +138,7 @@ func mergedCost(a, b string) string {
 		return ""
 	case a == "" || a == b:
 		return costHead + b
-	case b == "":
+	case b == "" || strings.Contains(a, b):
 		return costHead + a
 	}
 	return costHead + a + ", or " + b

@@ -1,7 +1,8 @@
 // Why: an error that suggests code which does not compile, or that does
 // something else than it says, costs more than one that suggests nothing.
 // What: TestArrayViewFix and TestArrayViewNoFix (E0301 for an array where a
-// slice is expected), TestSliceViewFixShown, TestNarrowingChoices (E0303),
+// slice is expected), TestSliceViewFixShown, TestNarrowingChoices
+// and TestNarrowingBounds (E0303), TestNextStepJSON,
 // TestStrIndexChoices (E0308), TestByteAccessBounds, TestConflictNextStep and
 // TestConflictTemporary (E0501, E0502 and E0504), TestFlowClauseCost (E0601
 // and E0604).
@@ -204,6 +205,70 @@ func TestSliceViewFixShown(t *testing.T) {
 		t.Errorf("text:\n%s", txt)
 	}
 	mustCheck(t, applyFixes(r, src))
+}
+
+// TestNextStepJSON: the edits and alternatives reach the JSON report, at the
+// expression's own place.
+func TestNextStepJSON(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ src, want string }{
+		{"Read(xs: []u8): int {\n    return xs.Len()\n}\n\nF(a: [4]u8): int {\n    return Read(a)\n}\n",
+			`"line":6,"col":18,"end_line":6,"end_col":18,"text":"[..]"}],"why":"` + "`a` is an array: `a[..]` is a shared view of it while `a` lives (`&a` also works)" + `"}],"alternatives":[]`},
+		{"Read(xs: []u8): int {\n    return xs.Len()\n}\n\nF(s: mut []u8): int {\n    return Read(s)\n}\n",
+			`"line":6,"col":18,"end_line":6,"end_col":18,"text":"[..]"}],"why":"` + "a `mut []T` is passed where a `[]T` is expected as its shared view: `s[..]`" + `"}],"alternatives":[]`},
+		{"F(word: str, i: int): u8 {\n    return word[i]\n}\n",
+			`"alternatives":["` + "`word.Byte(i)` for the byte there, bounds-checked" + `","` + "`word.Scalars()` to loop over its characters, `word.AsBytes()` for a view of its bytes" + `"]`},
+		{"F(n: int): u8 {\n    return u8(n)\n}\n",
+			`"fixes":[],"alternatives":["` + "`Cast[u8](n)`, which panics outside 0 to 255" + `","` + "`Trunc[u8](n)`, which keeps the low 8 bits" + `"]`},
+	} {
+		r, _ := verifiedCheck(t, c.src)
+		if out := string(r.Report.WriteJSON(r.Sources)); !strings.Contains(out, c.want) {
+			t.Errorf("%s\nwant %s", out, c.want)
+		}
+	}
+}
+
+// TestNarrowingBounds: the ranges and wrapped values E0303 names for each
+// pair of signs and widths are what Cast and Trunc do, run at the bounds and
+// one past them.
+func TestNarrowingBounds(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		from, to string
+		ok, bad  []string    // Cast accepts, Cast panics
+		trunc    [][2]string // value, Trunc's result
+		says     []string
+	}{
+		{"i8", "u16", []string{"0", "127"}, []string{"-1", "-128"}, [][2]string{{"-1", "65535"}, {"-128", "65408"}}, []string{"panics on a negative value", "-1 becomes 65535"}},
+		{"i64", "u32", []string{"0", "4294967295"}, []string{"-1", "4294967296"}, [][2]string{{"-1", "4294967295"}, {"4294967296", "0"}}, []string{"outside 0 to 4294967295", "low 32 bits"}},
+		{"u64", "i64", []string{"0", "9223372036854775807"}, []string{"9223372036854775808"}, [][2]string{{"9223372036854775808", "-9223372036854775808"}, {"18446744073709551615", "-1"}}, []string{"above 9223372036854775807", "top one as the sign"}},
+		{"int", "i8", []string{"-128", "127"}, []string{"-129", "128"}, [][2]string{{"128", "-128"}, {"-129", "127"}}, []string{"outside -128 to 127", "low 8 bits"}},
+	} {
+		d := oneDiag(t, "F(x: "+c.from+"): "+c.to+" {\n    return "+c.to+"(x)\n}\n", diag.E0303)
+		for _, w := range c.says {
+			if !strings.Contains(strings.Join(d.Alternatives, "\n"), w) {
+				t.Errorf("%s to %s: alternatives %q do not say %q", c.from, c.to, d.Alternatives, w)
+			}
+		}
+		run := func(fn, v, want string) []string {
+			return codes(checkText(t, "F(x: "+c.from+"): "+c.to+" {\n    return "+fn+"["+c.to+"](x)\n}\n\nRun(): int {\n    Assert(F("+v+") == "+want+")\n    return 0\n}\n\nconst Ran: int = Run()\n"))
+		}
+		for _, v := range c.ok {
+			if got := run("Cast", v, v); len(got) != 0 {
+				t.Errorf("Cast[%s](%s): %v", c.to, v, got)
+			}
+		}
+		for _, v := range c.bad {
+			if got := run("Cast", v, "0"); !slices.Equal(got, []string{"E0901"}) {
+				t.Errorf("Cast[%s](%s): %v, want a panic", c.to, v, got)
+			}
+		}
+		for _, v := range c.trunc {
+			if got := run("Trunc", v[0], v[1]); len(got) != 0 {
+				t.Errorf("Trunc[%s](%s) is not %s: %v", c.to, v[0], v[1], got)
+			}
+		}
+	}
 }
 
 // quoted is every `...` of s that starts with one of heads.
@@ -423,6 +488,9 @@ func TestFlowClauseCost(t *testing.T) {
 	if len(d.Fixes) != 1 || !strings.HasSuffix(d.Fixes[0].Why, "; a caller then cannot change what `a` refers to while the result is in use") {
 		t.Errorf("E0601: %+v", d.Fixes)
 	}
+	if len(d.Fixes) == 1 && d.Fixes[0].Class == diag.Proven {
+		t.Error("E0601: the clause of an exported function is proven, so mk fix would write it")
+	}
 	use := "\nUse(): int {\n    var x := 1\n    var y := 2\n    r := Pick(&x, &y)\n    @ = 3\n    return *r\n}\n"
 	pick = strings.Replace(pick, "@", " from a", 1)
 	mustCheck(t, pick+strings.Replace(use, "@", "y", 1))
@@ -432,6 +500,9 @@ func TestFlowClauseCost(t *testing.T) {
 	d = oneDiag(t, strings.Replace(put, "@", "", 1), diag.E0604)
 	if len(d.Fixes) != 1 || !strings.HasSuffix(d.Fixes[0].Why, "; a caller then cannot change what `x` refers to while `dst` is in use") {
 		t.Errorf("E0604: %+v", d.Fixes)
+	}
+	if len(d.Fixes) == 1 && d.Fixes[0].Class == diag.Proven {
+		t.Error("E0604: the clause of an exported function is proven, so mk fix would write it")
 	}
 	use = "\nUse(): int {\n    var a := 1\n    var x := 2\n    var p := &a\n    Put(mut p, &x)\n    x = 3\n    return *p\n}\n"
 	oneDiag(t, strings.Replace(put, "@", " into dst", 1)+use, diag.E0502)

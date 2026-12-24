@@ -58,6 +58,7 @@ func TestMergedCost(t *testing.T) {
 		{"why", "why" + x, x},
 		{"why" + x, "why" + x, x},
 		{"why" + x, "why" + y, x + ", or use what `y` refers to while `q` is in use"},
+		{"why" + x + ", or use what `y` refers to while `q` is in use", "why" + y, x + ", or use what `y` refers to while `q` is in use"},
 	} {
 		if got := mergedCost(c.a, c.b); got != c.want {
 			t.Errorf("mergedCost(%q, %q) = %q, want %q", c.a, c.b, got, c.want)
