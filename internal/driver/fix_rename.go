@@ -3,10 +3,10 @@
 // Fewer diagnostics do not show that the names still mean what they did.
 //
 // What: namesOf, what every name of the package files resolves to;
-// brokenRename with its rules sameBinding and movedTogether; and
+// brokenRenames with its rules sameBinding and movedTogether; and
 // recordRenames, the names a chain has changed.
 //
-// How: the fix loop asks brokenRename about each set it would keep. Every
+// How: the fix loop asks brokenRenames about each set it would keep. Every
 // name is followed from its place before the edits to its place after them.
 // When the package resolved before the rename, the names that shared a
 // declaration with a renamed one must be those that share one with it after.
@@ -75,10 +75,11 @@ type place struct {
 	off  uint32
 }
 
-// brokenRename is a rename of set that did not move a declaration and its
-// uses together, nil when all did. before and after are the package's names
+// brokenRenames are the renames of set, by index, that did not move a
+// declaration and its uses together. before and after are the package's names
 // without and with the set, res and nres the two reports.
-func brokenRename(set []fixCand, before, after refMap, res, nres Result) *fixCand {
+func brokenRenames(set []fixCand, before, after refMap, res, nres Result) []int {
+	var bad []int
 	moves := movesOf(set)
 	for i := range set {
 		c := &set[i]
@@ -103,10 +104,10 @@ func brokenRename(set []fixCand, before, after refMap, res, nres Result) *fixCan
 			ok = sameBinding(c, moves, before, after)
 		}
 		if !ok {
-			return c
+			bad = append(bad, i)
 		}
 	}
-	return nil
+	return bad
 }
 
 // newName is the offset in an edit's text of the name it writes: `n2`, or the
@@ -281,13 +282,17 @@ func (m moveMap) follow(p place) (place, bool) {
 	return q, true
 }
 
-// demote turns the rename's proven fix into an alternative: what it would
-// write is right only once its uses are looked at.
+// demote turns the proven fix into an alternative: what it would write is
+// right only once somebody has looked at it.
 func (c *fixCand) demote() {
+	why := " (not applied: the check does not come out better with it)"
+	if c.isRename() {
+		why = " (not applied: not every use would keep its meaning)"
+	}
 	var keep []diag.Fix
 	for _, f := range c.d.Fixes {
 		if f.Class == diag.Proven {
-			c.d.Alt(f.Why + " (not applied: not every use would keep its meaning)")
+			c.d.Alt(f.Why + why)
 			continue
 		}
 		keep = append(keep, f)

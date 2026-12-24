@@ -125,21 +125,24 @@ type vcand struct {
 
 // verifyFixes verifies fixes: each compiles fix whose edits all lie in one
 // package file is recompiled before it is offered, and one whose recompile
-// leaves an error where it was written (itemsHold) becomes an alternative
-// naming what it would have written and what comes next. A fix it cannot recompile (an edit in std or in two
-// files, a session that does not start, one past the bound) is downgraded too,
-// and its alternative says it was not recompiled: compiles means checked.
+// leaves an error where it was written (recheck.whyNot) becomes an alternative
+// naming what it would have written and what comes next. A fix it cannot
+// recompile (an edit in std or in two files, a session that does not start,
+// one past the bound) is downgraded too, and its alternative says it was not
+// recompiled: compiles means checked.
 //
 // Rechecks are spent in groups, since a one-shot mk check pays for each: one
-// fix per diagnostic and per line, edits apart and adding no line, all
-// applied at once. A group is kept whole when its recheck is base less the
-// group's diagnostics and nothing else (groupKept); otherwise it is halved,
-// and a fix alone is judged by itemsHold or, a proven clause, by settleClause. A report whose fixes all hold costs one recheck
-// after the base. budget bounds the rechecks of a fix alone (the first
-// budget fixes are always rechecked, alone if their group fails) and half of
-// it the group rechecks; the base is not counted. With clausesOnly only the
-// proven clause fixes are verified (mk fix's rounds). It returns the
-// rechecks made.
+// fix per diagnostic and per line, edits apart and adding no line, all applied
+// at once. A group is kept whole when its recheck is base less the group's
+// diagnostics and nothing else (groupKept); otherwise the fixes whose own
+// functions have an error are taken out and recompiled alone, and the rest is
+// tried again (recheck.sort). A group of clauses, or of fixes in one function,
+// is halved. A fix alone is judged by recheck.whyNot or, a proven clause, by
+// settleClause. A report whose fixes all hold costs one recheck after the
+// base. budget bounds the rechecks of a fix alone (the first budget fixes are
+// always rechecked, alone if their group fails) and half of it the group
+// rechecks; the base is not counted. With clausesOnly only the proven clause
+// fixes are verified (mk fix's rounds). It returns the rechecks made.
 func (s *Session) verifyFixes(res Result, ov *overlay, cfg Config, base *Result, budget int, clausesOnly bool) int {
 	var cands, clauses []vcand
 	bad := map[*diag.Diagnostic]map[int]string{}
@@ -194,8 +197,8 @@ func (s *Session) verifyFixes(res Result, ov *overlay, cfg Config, base *Result,
 			return ns.Check(), true
 		}
 		b, ok := Result{}, true
-		if base != nil {
-			b = *base
+		if base != nil && base.Report.Phase >= diag.PhaseFlow {
+			b = *base // nothing is hidden behind an earlier phase
 		} else {
 			b, ok = check()
 		}
@@ -251,6 +254,7 @@ type verifier struct {
 	used   int
 	groups int
 	drop   func(vcand, string)
+	items  map[source.FileID][]itemShape // itemsOf
 	path   func(Result, diag.Fix) string // the one package file of a fix's edits, or ""
 }
 
@@ -318,10 +322,11 @@ func overlaps(taken [][2]uint32, eds []diag.Edit) bool {
 	return false
 }
 
-// settle verifies group g: kept whole, else halved; a fix alone is judged by
-// what its recheck finds in the items it edits (whyNotCompiles). Past the group cap a group is settled fix by
-// fix; past the budget a fix is not recompiled alone, and its alternative
-// says whether a failed group held it (tried).
+// settle verifies group g: kept whole, else sorted or halved; a fix alone is
+// judged by what its recheck finds in the items it edits (recheck.whyNot).
+// Past the group cap a group is settled fix by fix; past the budget a fix is
+// not recompiled alone, and its alternative says whether a failed group held
+// it (tried).
 func (v *verifier) settle(g []vcand, tried bool) {
 	if len(g) > 1 && v.groups >= v.budget/2 {
 		// Group rechecks have their own cap, so they never take a fix
@@ -362,7 +367,7 @@ func (v *verifier) settle(g []vcand, tried bool) {
 	if len(g) == 1 {
 		if g[0].proven {
 			v.settleClause(g[0], nres)
-		} else if why := v.whyNotCompiles(g[0], nres); why != "" {
+		} else if why := v.recheckOf(nres, g).whyNot(g[0]); why != "" {
 			v.drop(g[0], why)
 		}
 		return
@@ -370,9 +375,40 @@ func (v *verifier) settle(g []vcand, tried bool) {
 	if v.groupKept(nres, g) {
 		return
 	}
-	h := len(g) / 2
-	v.settle(g[:h], true)
-	v.settle(g[h:], true)
+	halve := func(g []vcand) {
+		h := len(g) / 2
+		v.settle(g[:h], true)
+		v.settle(g[h:], true)
+	}
+	if g[0].proven || internalCount(nres.Report) > internalCount(v.base.Report) || nres.Report.Phase < diag.PhaseNames {
+		halve(g)
+		return
+	}
+	good, bad := v.recheckOf(nres, g).sort(g)
+	if len(bad) == 0 {
+		return // the errors that kept the group are elsewhere
+	}
+	var shared []vcand
+	for _, b := range bad {
+		switch {
+		case b.shared:
+			shared = append(shared, b.c)
+		case v.used < v.budget:
+			v.settle([]vcand{b.c}, true)
+		default:
+			v.drop(b.c, b.why)
+		}
+	}
+	if len(shared) == len(g) {
+		halve(shared)
+		return
+	}
+	// The rest held beside the ones left out; once more without them.
+	for _, rest := range [][]vcand{good, shared} {
+		if len(rest) > 0 {
+			v.settle(rest, true)
+		}
+	}
 }
 
 // diagLine is where a diagnostic is, to the line, and its code.
@@ -423,13 +459,23 @@ func (v *verifier) groupKept(after Result, g []vcand) bool {
 		}
 		left[k]--
 	}
-	var all []diag.Edit
+	rc := v.recheckOf(after, g)
 	for _, c := range g {
-		all = append(all, c.d.Fixes[c.fix].Edits...)
-	}
-	for _, c := range g {
-		if d, _ := v.nextInItems(c, all, after); d != nil {
+		if d, _ := rc.nextInItems(c); d != nil {
 			return false
+		}
+	}
+	notes := make([]string, len(g))
+	for i, c := range g {
+		why, own := rc.unchecked(c)
+		if why != "" && !own {
+			return false
+		}
+		notes[i] = why
+	}
+	for i, c := range g {
+		if notes[i] != "" {
+			v.note(c, notes[i])
 		}
 	}
 	return true

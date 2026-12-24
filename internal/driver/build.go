@@ -298,6 +298,13 @@ type modNode struct {
 	cmod    *checker.Module
 	cdiags  []*diag.Diagnostic
 	checked []types.Key // the units stage 6 ran, for Trace.ItemsChecked
+	// marks are the units' evidence and leftOut the items not lowered past an
+	// error (verifybody.go); declared: stage 5 found every declaration
+	// sound, whatever a body holds. All three are set only under
+	// Config.everyPhase.
+	marks    []bodyMark
+	leftOut  []source.Span
+	declared bool
 	// reused are the units loaded from a function result instead
 	// (funccache.go, Trace.ItemsFromCache); units the record of every unit
 	// of a module that missed, under readsMu; infoBy resolve's item records

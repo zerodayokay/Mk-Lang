@@ -88,6 +88,8 @@ func TestArrayViewFix(t *testing.T) {
 		{"mut reference field", "F(p: mut Page) {\n    Fill(@)\n}\n", "p.buf", "mut p.buf[..]", "mut p.buf"},
 		{"mut slice element", "F(ps: mut []Page) {\n    Fill(@)\n}\n", "ps[0].buf", "mut ps[0].buf[..]", "mut ps[0].buf"},
 		{"mut dereference", "F(p: mut [4]u8) {\n    Fill(@)\n}\n", "*p", "mut (*p)[..]", "mut *p"},
+		{"mut reference bound by a pattern", "F(o: ?mut Page) {\n    match o {\n        some(p) { Fill(@) }\n        none { }\n    }\n}\n", "p.buf", "mut p.buf[..]", "mut p.buf"},
+		{"mut slice bound by a pattern", "F(o: ?mut []Page) {\n    match o {\n        some(ps) { Fill(@) }\n        none { }\n    }\n}\n", "ps[0].buf", "mut ps[0].buf[..]", "mut ps[0].buf"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -156,6 +158,9 @@ func TestArrayViewNoFix(t *testing.T) {
 		{"mut call", "F() {\n    Fill(Make())\n}\n", "bind the array to a `var` local first and use `mut x[..]`"},
 		{"not var", "F(a: [4]u8) {\n    Fill(a)\n}\n", "declare `a` with `var`, then write `mut a[..]`"},
 		{"part of a local that is not var", "F() {\n    p := Page(buf: [0; 4])\n    Fill(p.buf)\n}\n", "declare `p` with `var`, then write `mut p.buf[..]`"},
+		{"loop variable", "F(xs: [2][4]u8) {\n    for x in xs { Fill(x) }\n}\n", "copy it to a `var` local `y` first, then write `mut y[..]`"},
+		{"part of a loop variable", "F(ps: [2]Page) {\n    for p in ps { Fill(p.buf) }\n}\n", "copy it to a `var` local `y` first, then write `mut y.buf[..]`"},
+		{"match binding", "F(o: ?[4]u8) {\n    match o {\n        some(x) { Fill(x) }\n        none { }\n    }\n}\n", "`x` has no `var` form here: copy it to a `var` local `y` first, then write `mut y[..]`"},
 		{"behind a shared reference", "F(p: &Page) {\n    Fill(p.buf)\n}\n", ""},
 		{"behind a shared slice", "F(ps: []Page) {\n    Fill(ps[0].buf)\n}\n", ""},
 		{"mut const", "F() {\n    Fill(Base)\n}\n", ""},
@@ -518,6 +523,9 @@ func TestFlowClauseCost(t *testing.T) {
 		{"export Pick(a: mut int, b: mut int): &int {\n    if *b > 0 {\n        return &*a\n    }\n    return &*a\n}\n",
 			"; a caller then cannot use what `a` refers to while the result is in use",
 			"\nUse(): int {\n    var x := 1\n    var y := 2\n    r := Pick(mut x, mut y)\n    z := x\n    return *r + z\n}\n", diag.E0504},
+		{"export struct Hold {\n    export f: mut int\n}\n\nexport Put(h: mut Hold, x: mut int) {\n    h.f = x\n}\n",
+			"; a caller then cannot use what `x` refers to while `h` is in use",
+			"\nUse(): int {\n    var a := 1\n    var x := 2\n    var h := Hold(f: mut a)\n    Put(mut h, mut x)\n    z := x\n    *h.f = 4\n    return z\n}\n", diag.E0504},
 		{"export Put(dst: mut &int, x: & &int) {\n    *dst = *x\n}\n",
 			"; a caller then cannot change what the references in `x` refer to while `dst` is in use",
 			"\nUse(): int {\n    var a := 1\n    var x := 2\n    var p := &a\n    q := &x\n    Put(mut p, &q)\n    x = 3\n    return *p\n}\n", diag.E0502},

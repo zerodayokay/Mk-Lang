@@ -16,6 +16,7 @@
 package driver
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -120,6 +121,9 @@ func (b *build) checkModule(m *modNode) {
 	}
 	// One answer for the whole module: the deps' states are final here.
 	checkedTypes := b.lowerable(m)
+	past := !checkedTypes && b.passErrors(m) // verifybody.go
+	m.declared = checkedTypes || past
+	checkedTypes = checkedTypes || past
 	lw := checkedTypes && !cm.TypePoisonAt.IsValid()
 	res := b.bodies(cm, units, late, lw)
 	var held []heldICE
@@ -151,6 +155,12 @@ func (b *build) checkModule(m *modNode) {
 		m.checked = append(m.checked, w.items.Get(id).Key)
 	}
 	b.onStage(m, StageBodies, false)
+
+	marked := slices.Clone(units)
+	for _, eb := range late {
+		marked = append(marked, eb.Item)
+	}
+	b.markBodies(m, marked, res)
 
 	reported := b.declEvals(m, cm, units, early)
 	m.prepMu.Lock()
@@ -188,9 +198,9 @@ func (b *build) checkModule(m *modNode) {
 	switch {
 	case m.failed || len(m.cdiags) > 0:
 		m.state.Store(modDoneFailed)
-	case !lw:
-		// No diagnostic of its own, but its bodies were stored poisoned
-		// because a dependency is not clean: tainted, never clean, so its
+	case !lw || past:
+		// No diagnostic of its own, but its bodies were stored poisoned, or
+		// lowered for a recheck only, because a dependency is not clean: tainted, never clean, so its
 		// importers are not lowerable either.
 		m.state.Store(modDoneTainted)
 	default:

@@ -14,7 +14,9 @@
 //     the statement, at a statement's start and followed by its call's
 //     operand, is the keyword and stays. In a package that already has a
 //     name like become_ the rename would merge two names, so it is left to
-//     the diagnostics' own fixes.
+//     the diagnostics' own fixes. So is one with an item that uses the name
+//     and has a `become (x)`, which may be the statement or a call of the
+//     name.
 //   - StackSize gains Bytes in 1.3: a user match over std.core's
 //     StackSize that names both 1.2
 //     variants and has no `_` arm gains one that panics, so it stays
@@ -45,7 +47,8 @@ const becomeWhy = "become is a keyword from 1.3: a name spelled become is become
 // becomeFixes are the rename's candidates, one per package file that spells
 // become as a name. There are none while the package has a name that become_
 // would collide with, unless begun: the round has renamed other files, and
-// the name is its own.
+// the name is its own. Nor are there any while an item leaves open which of
+// its becomes are the name.
 func (s *Session) becomeFixes(res Result, ov *overlay, begun bool) []fixCand {
 	if res.Sources == nil {
 		return nil
@@ -58,12 +61,31 @@ func (s *Session) becomeFixes(res Result, ov *overlay, begun bool) []fixCand {
 		}
 		toks, _ := syntax.Lex(f.ID, f.Text)
 		var edits []diag.Edit
+		depth := 0
+		name, either := false, false // the item's: a name become, a `become (`
 		for i, tk := range toks {
+			switch tk.Kind {
+			case ast.TokLBrace:
+				depth++
+			case ast.TokRBrace:
+				if depth--; depth <= 0 {
+					depth, name, either = 0, false, false
+				}
+			}
 			if tk.Kind == ast.TokIdent && resolve.Fold(tk.Text(f.Text)) == "become" && !begun {
 				return nil
 			}
-			if tk.Kind == ast.TokBecome && !becomeStatement(toks, i) {
+			if tk.Kind != ast.TokBecome {
+				continue
+			}
+			if becomeStatement(toks, i) {
+				either = either || nextIs(toks, i, ast.TokLParen)
+			} else {
+				name = true
 				edits = append(edits, diag.Edit{Span: tk.Span(f.ID), Text: "become_"})
+			}
+			if name && either {
+				return nil
 			}
 		}
 		if len(edits) == 0 {
@@ -220,6 +242,14 @@ func holeFactHas(d *diag.Diagnostic, key, s string) bool {
 		}
 	}
 	return false
+}
+
+// nextIs reports whether the token after toks[i], blanks and comments left
+// out, is of kind k.
+func nextIs(toks []ast.Token, i int, k ast.TokenKind) bool {
+	for i++; i < len(toks) && toks[i].Kind.IsTrivia() && toks[i].Kind != ast.TokNewline; i++ {
+	}
+	return i < len(toks) && toks[i].Kind == k
 }
 
 // becomeStatement reports whether toks[i], the word become, starts a become

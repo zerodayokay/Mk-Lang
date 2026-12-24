@@ -9,7 +9,9 @@
 // How: a fix edits the names whose Ref is its target, a capture in a fn
 // literal followed to the local it captures. Where one name spells a field
 // and a local together, `(n)` or `P(n)`, the field keeps its name and the
-// local is written out, `(n: n2)`. A fresh name differs, ignoring case and
+// local is written out, `(n: n2)`. Whether the call `P(n)` constructs is read
+// from what P resolves to; where that is open here, as for an enum of another
+// module, the fix is an alternative. A fresh name differs, ignoring case and
 // underscores, from every name in reach. A recase onto a spelling that means
 // something else in the declaration's scope, and a rename that would have to
 // give a use to one of two equal names, stay alternatives.
@@ -64,6 +66,8 @@ type occurrence struct {
 	// operand is the asm operand the name is the value of, when the template
 	// names the operand by it.
 	operand *ast.AsmOperand
+	// callee is the called expression of an occArg.
+	callee ast.Expr
 }
 
 type occKind uint8
@@ -77,6 +81,9 @@ const (
 	occRecord
 	// occPattern is `P(n)` in a pattern: the field n and a local of its name.
 	occPattern
+	// occArg is a bare argument `F(n)`: a value, or in a construction the
+	// field n and the value of its name.
+	occArg
 )
 
 // Name is one name of a file: where it stands and what it resolved to, a
@@ -140,6 +147,21 @@ func occurrences(fi *FileInfo, names *source.Interner, item func(types.ItemID) *
 				} else {
 					add(id, occQualified, scopeEnd, nil)
 				}
+			}
+			return
+		case *ast.CallExpr:
+			walk(x.Fun, scopeEnd, "")
+			for _, a := range x.Args {
+				if a == nil {
+					continue
+				}
+				if id, ok := a.Value.(*ast.Ident); ok && a.Name == nil {
+					if add(id, occArg, scopeEnd, nil); len(out) > 0 && out[len(out)-1].id == id {
+						out[len(out)-1].callee = x.Fun
+					}
+					continue
+				}
+				walk(a, scopeEnd, "")
 			}
 			return
 		case *ast.RecField:
@@ -258,6 +280,10 @@ func (m *Module) applyFixups() {
 			fx.d.Alt(fx.alt)
 			continue
 		}
+		if open := m.openArgs(uses, text); len(open) > 0 {
+			fx.d.Alt("rename this one to `" + text + "` with each use of it (not applied: a bare argument may also name a field at " + m.positions(open) + ")")
+			continue
+		}
 		edits := m.renameEdits(at, fx.decl, text, fx.base != "")
 		for _, u := range uses {
 			edits = append(edits, m.renameEdits(u, u.id.Span(), text, fx.base != "")...)
@@ -285,6 +311,10 @@ func (m *Module) renameEdits(o occurrence, at source.Span, text string, renamed 
 	switch {
 	case o.kind == occRecord && !m.isTypeRef(o.ref):
 		text = old + ": " + text
+	case o.kind == occArg:
+		if field, _ := m.argField(o, text); field != "" {
+			text = field + ": " + text
+		}
 	case o.kind == occPattern && renamed:
 		if !IsSnake(old) {
 			old = ToSnake(old)
@@ -296,6 +326,196 @@ func (m *Module) renameEdits(o occurrence, at source.Span, text string, renamed 
 		return []diag.Edit{{Span: start, Text: old + ": "}, {Span: at, Text: text}}
 	}
 	return []diag.Edit{{Span: at, Text: text}}
+}
+
+// openArgs are the bare arguments among os of which argField cannot tell
+// whether they name a field.
+func (m *Module) openArgs(os []occurrence, text string) []occurrence {
+	var open []occurrence
+	for _, o := range os {
+		if _, ok := m.argField(o, text); o.kind == occArg && !ok {
+			open = append(open, o)
+		}
+	}
+	return open
+}
+
+// argField is the field that a bare argument also names and that a value
+// called text no longer would, "" for none. ok is false when that is not
+// known here.
+//
+// A type of this module lists its fields. One of another module that compiles
+// spells them in snake_case, so there a name that is no field is an error
+// before and after.
+func (m *Module) argField(o occurrence, text string) (field string, ok bool) {
+	if o.kind != occArg {
+		return "", true
+	}
+	old := m.str(o.id.Name)
+	fields, known, ok := m.constructs(o.callee, o.id.Span().File)
+	switch {
+	case !ok:
+		return "", false
+	case !known:
+		if old = ToSnake(old); old == text {
+			return "", true
+		}
+		return old, true
+	}
+	for _, f := range fields {
+		if f == old {
+			return old, true
+		}
+	}
+	return "", true
+}
+
+// constructs reports what a call of fun does with a bare argument: fields are
+// the names it may give, none for a call or a conversion; known is false for
+// a type whose fields are not at hand; ok is false when this module cannot
+// tell a construction from a call.
+func (m *Module) constructs(fun ast.Expr, file source.FileID) (fields []string, known, ok bool) {
+	fi := m.fileInfo(file)
+	if fi == nil {
+		return nil, false, false
+	}
+	if ix, is := fun.(*ast.IndexExpr); is && int(ix.ID()) < len(fi.Readings) && fi.Readings[ix.ID()] == ReadGeneric {
+		fun = ix.X
+	}
+	member := ""
+	switch f := fun.(type) {
+	case *ast.Ident:
+	case *ast.FieldExpr:
+		if f.Name != nil {
+			member = m.str(f.Name.Name)
+		}
+	default:
+		return nil, true, true // a value is called
+	}
+	if int(fun.ID()) >= len(fi.Refs) {
+		return nil, false, false
+	}
+	r := fi.Refs[fun.ID()]
+	switch r.Kind {
+	case RefItem:
+		member = ""
+	case RefDeferred:
+		// The root is a type here only when it is written `E` or `mod.E`.
+		f, is := fun.(*ast.FieldExpr)
+		if !is {
+			return nil, false, false
+		}
+		x := f.X
+		if ix, is := x.(*ast.IndexExpr); is && int(ix.ID()) < len(fi.Readings) && fi.Readings[ix.ID()] == ReadGeneric {
+			x = ix.X
+		}
+		switch x.(type) {
+		case *ast.Ident, *ast.FieldExpr:
+		default:
+			return nil, true, true
+		}
+		if int(x.ID()) >= len(fi.Refs) {
+			return nil, false, false
+		}
+		if r = fi.Refs[x.ID()]; r.Kind != RefItem {
+			// A method or a fn field of a value. Self, a poisoned name and
+			// a member of a member are left open.
+			value := r.Kind == RefLocal || r.Kind == RefParam || r.Kind == RefCapture || r.Kind == RefDeferred || r.Kind == RefResult || r.Kind == RefField
+			return nil, value, value
+		}
+	case RefLocal, RefParam, RefCapture, RefPrim, RefUniverse, RefResult, RefField:
+		return nil, true, true
+	default:
+		return nil, false, false
+	}
+	return m.itemFields(types.ItemID(r.A), member, 0)
+}
+
+// maxAliases bounds a chain of aliases, which may be a cycle in a broken
+// program.
+const maxAliases = 8
+
+// itemFields is constructs for a call of an item, or of its member when that
+// is not "".
+func (m *Module) itemFields(id types.ItemID, member string, depth int) (fields []string, known, ok bool) {
+	it := m.s.cfg.Items.Get(id)
+	var node ast.Node
+	if rec := m.byID[id]; rec != nil {
+		node = rec.node
+	}
+	list := func(fs []*ast.Field) []string {
+		var out []string
+		for _, f := range fs {
+			if f != nil && f.Name != nil {
+				out = append(out, m.str(f.Name.Name))
+			}
+		}
+		return out
+	}
+	switch it.Kind {
+	case types.KindFunc, types.KindConst, types.KindGlobal, types.KindInterface:
+		return nil, true, true
+	case types.KindStruct, types.KindError:
+		if member != "" {
+			return nil, true, true // a method of it
+		}
+		switch d := node.(type) {
+		case *ast.StructDecl:
+			for _, mem := range d.Members {
+				if f, is := mem.(*ast.FieldMember); is && f.Name != nil {
+					fields = append(fields, m.str(f.Name.Name))
+				}
+			}
+			return fields, true, true
+		case *ast.ErrorDecl:
+			return list(d.Fields), true, true
+		}
+		return nil, false, true
+	case types.KindEnum:
+		if member == "" {
+			return nil, true, true
+		}
+		for _, f := range m.s.MethodsOf(id) {
+			if m.str(m.s.cfg.Items.Get(f).Name) == member {
+				return nil, true, true
+			}
+		}
+		if d, is := node.(*ast.EnumDecl); is {
+			for _, v := range d.Variants {
+				if v != nil && v.Name != nil && m.str(v.Name.Name) == member {
+					return list(v.Fields), true, true
+				}
+			}
+		}
+	case types.KindAlias:
+		d, is := node.(*ast.AliasDecl)
+		if !is || depth == maxAliases {
+			break
+		}
+		fi := m.files[m.byID[id].file].fi
+		switch t := d.Type.(type) {
+		case *ast.PathType:
+			if int(t.ID()) < len(fi.Refs) {
+				switch r := fi.Refs[t.ID()]; r.Kind {
+				case RefItem:
+					return m.itemFields(types.ItemID(r.A), member, depth+1)
+				case RefPrim:
+					return nil, true, true
+				}
+			}
+		}
+	}
+	return nil, false, false
+}
+
+// fileInfo is the side table of a file of this module.
+func (m *Module) fileInfo(id source.FileID) *FileInfo {
+	for _, fs := range m.files {
+		if fs.fi.FileID == id {
+			return fs.fi
+		}
+	}
+	return nil
 }
 
 func (m *Module) isTypeRef(r Ref) bool {

@@ -712,6 +712,7 @@ func (b *build) loadHit(m *modNode) {
 		}
 	}
 	m.fromCache = true
+	m.declared = len(m.cmod.Diags) == 0 // verifybody.go
 	if failed || len(m.cmod.Diags) > 0 {
 		m.state.Store(modDoneFailed)
 	} else {

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("F(o: O) {\n match o { .A(n +, m) { 1 } _ { 2 } }\n}\n")

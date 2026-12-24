@@ -563,8 +563,10 @@ func (p *parser) parseMatch() ast.Stmt {
 				pats := arm.AllPats()
 				if len(pats) != arity && !patsContainBad(pats) {
 					sp := armPatsSpan(pats, arm.Span())
-					d := p.syntaxErr(sp, "match arm pattern count does not match scrutinee count")
-					d.Int("expected", int64(arity)).Int("found", int64(len(pats)))
+					// A broken pattern of the arm may have quieted the region.
+					if d := p.syntaxErr(sp, "match arm pattern count does not match scrutinee count"); d != nil {
+						d.Int("expected", int64(arity)).Int("found", int64(len(pats)))
+					}
 				}
 			}
 			p.endElem("one arm per line")

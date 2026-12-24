@@ -47,6 +47,11 @@ struct Node {
     v: int
 }
 
+struct Look {
+    f: ?&int
+    v: int
+}
+
 struct Link {
     next: &Link
     n: int
@@ -123,6 +128,15 @@ var valueShapes = []valueShape{
 		[]string{"give the new value a variable of its own, and leave `p` as it is", "copy `p.v` to a variable that lives as long as `p`, and borrow the copy"},
 		[]string{"F() {\n    var p := Node(f: none, v: 1)\n    q := Node(f: some(Of(mut p.v)), v: 2)\n    _ = q\n}\n",
 			"F() {\n    var p := Node(f: none, v: 1)\n    var c := p.v\n    p = Node(f: some(Of(mut c)), v: 2)\n    _ = p\n}\n"}},
+	{"shared value over what it borrows", "F() {\n    var p := Look(f: none, v: 1)\n    q := Look(f: some(&p.v), v: 2)\n    p = q\n}\n", diag.E0502,
+		"q" + replaces, "q",
+		[]string{"use `q` from here on, and leave `p` as it is", "copy `p.v` to a variable that lives as long as `p`, and borrow the copy"},
+		[]string{"F() {\n    var p := Look(f: none, v: 1)\n    q := Look(f: some(&p.v), v: 2)\n    _ = q\n}\n",
+			"F() {\n    var p := Look(f: none, v: 1)\n    c := p.v\n    q := Look(f: some(&c), v: 2)\n    p = q\n    _ = p\n}\n"}},
+	{"shared literal over what it borrows", "F() {\n    var p := Look(f: none, v: 1)\n    p = Look(f: some(&p.v), v: 2)\n}\n", diag.E0502,
+		"`some(&p.v)`" + replaces, "this temporary",
+		[]string{"give the new value a variable of its own, and leave `p` as it is", "copy `p.v` to a variable that lives as long as `p`, and borrow the copy"},
+		[]string{"F() {\n    var p := Look(f: none, v: 1)\n    q := Look(f: some(&p.v), v: 2)\n    _ = q\n}\n"}},
 	// No local lives as long as what r refers to: no copy is suggested.
 	{"literal through a parameter", "F(r: mut Node) {\n    *r = Node(f: some(Of(mut r.v)), v: 2)\n}\n", diag.E0502,
 		"`Node(f: some(Of(mut r.v)), v: 2)`" + replaces, "this temporary",

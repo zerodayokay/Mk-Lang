@@ -18,6 +18,7 @@
 package borrow
 
 import (
+	"slices"
 	"strings"
 
 	"mk/internal/diag"
@@ -157,6 +158,10 @@ func (c *checker) valueStep(d *diag.Diagnostic, ctx *stmtCtx, p pathID, col colu
 		c.assignStep(d, p, l, ri.local)
 		return true
 	}
+	if col == colWrite && !ctx.term && ri.local != mir.NoLocal && c.assignsHeld(&c.body.Blocks[ctx.b].Stmts[ctx.i], ri.local) {
+		c.assignStep(d, p, l, ri.local)
+		return true
+	}
 	if ctx.term || col != colRead && col != colMove || ri.local == mir.NoLocal || c.tab == nil {
 		return false
 	}
@@ -179,6 +184,26 @@ func (c *checker) valueStep(d *diag.Diagnostic, ctx *stmtCtx, p pathID, col colu
 	}
 	c.literalStep(d, ctx, &s.Rvalue, p, col, l, from, at)
 	return true
+}
+
+// assignsHeld reports whether s assigns the value of local h, or a literal
+// that a value the statement made in h is joined into. The holder is then not
+// done with before s: s is its use.
+func (c *checker) assignsHeld(s *mir.Statement, h mir.LocalID) bool {
+	whole := func(o mir.Operand) bool {
+		return (o.Kind == mir.OpMove || o.Kind == mir.OpCopy) && o.Place.Local == h && o.Place.Proj.Len == 0
+	}
+	if s.Kind != mir.StAssign {
+		return false
+	}
+	switch s.Rvalue.Kind {
+	case mir.RvUse:
+		return whole(s.Rvalue.A)
+	case mir.RvAggregate:
+		return c.body.Locals[h].Kind == mir.LocalTemp &&
+			slices.ContainsFunc(c.body.Operands[s.Rvalue.Ops.Start:s.Rvalue.Ops.End()], whole)
+	}
+	return false
 }
 
 // literalStep is valueStep for literal rv, whose operand from holds loan l

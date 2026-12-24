@@ -216,6 +216,12 @@ func (p *parser) endKeywordItem(first, end uint32, from kwMark, loose bool) {
 // folded into it; every other keyword name gets its own, with the rename as an
 // alternative.
 func (p *parser) reportKeywordNames() {
+	member := map[string]bool{} // the keywords the file declares as a field
+	for _, it := range p.kwItems {
+		for _, k := range it.names {
+			member[k.text] = member[k.text] || k.declares && k.role != kwDecl
+		}
+	}
 	for i, it := range p.kwItems {
 		folded := map[string]bool{}
 		for _, k := range it.names {
@@ -230,7 +236,7 @@ func (p *parser) reportKeywordNames() {
 				continue
 			}
 			name := k.text + "_"
-			if k.declares {
+			if member[k.text] { // the field and its uses get one name
 				name = p.freshName(k.text)
 			}
 			p.keywordDiag(k).Alt("rename it to `" + name + "`")
@@ -320,10 +326,17 @@ func (p *parser) unreadKeywords(it kwItem, text string) []source.Span {
 }
 
 // nameOrKeyword reports whether toks[i], a keyword read as one, would also
-// read as a local: a prefix whose operand continues an operand as well
-// (`try - x`, `mut (x)`) or stands on the next line, a statement that is also a
-// call (`defer (x)`), or one that ends its block, where a name is the block's
-// value (`else { return }`).
+// read as a local. That turns on the next token, whatever the keyword: a
+// token that continues an operand may follow a name, and one that starts an
+// operand may follow the keyword, so the few that do both (`return - x`,
+// `defer (x)`, `try [x]`) fit either. So does a line end, unless the keyword
+// ends a statement there as a name does, and the end of a block, where a name
+// is the block's value (`else { return }`).
+//
+// Only a keyword that cannot stand for a name there is certain: one that
+// follows a whole operand or a signature, and one whose own production has a
+// block or a declaration that a name could not have in its place. Had that
+// production been incomplete, the item would have a syntax error.
 func (p *parser) nameOrKeyword(i uint32) bool {
 	j := int(i) + 1
 	line, term := false, false
@@ -336,23 +349,26 @@ func (p *parser) nameOrKeyword(i uint32) bool {
 		return false
 	}
 	next := p.toks[j].Kind
-	k := p.toks[i].Kind
-	if k.CanEndStatement() && next == ast.TokRBrace {
-		return true
-	}
-	if term {
+	switch k := p.toks[i].Kind; k {
+	case ast.TokElse, ast.TokIn, ast.TokIs, ast.TokGo, ast.TokRequires, ast.TokEnsures, ast.TokInvariant:
 		return false
-	}
-	switch k {
+	case ast.TokFn, ast.TokQuote, ast.TokFor, ast.TokScope, ast.TokUnsafe, ast.TokVar, ast.TokConst:
+		return false
 	case ast.TokIf, ast.TokMatch:
 		return line
-	case ast.TokTry, ast.TokMut:
-		return line || next == ast.TokMinus || next == ast.TokStar || next == ast.TokAmp || next == ast.TokAmpAmp ||
-			next == ast.TokLParen || next == ast.TokLBracket
-	case ast.TokReturn, ast.TokDefer, ast.TokOnerr, ast.TokFail, ast.TokBecome, ast.TokAsm:
-		return next == ast.TokLParen
+	default:
+		if k.CanEndStatement() && next == ast.TokRBrace {
+			return true
+		}
 	}
-	return false
+	starts := startsOperand(next) || next == ast.TokAmpAmp // `&&x` is a reference to a reference
+	return !term && (line || starts && continuesOperand(next))
+}
+
+// continuesOperand is true for a token that reads on from a whole operand: a
+// binary operator or an opener of a call or an index.
+func continuesOperand(k ast.TokenKind) bool {
+	return binPrec(k) != 0 || k == ast.TokLParen || k == ast.TokLBracket
 }
 
 // strayKeywords are the tokens spelled text in what follows item i up to the

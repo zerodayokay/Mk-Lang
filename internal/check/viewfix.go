@@ -21,6 +21,7 @@ import (
 
 	"mk/internal/ast"
 	"mk/internal/diag"
+	"mk/internal/resolve"
 	"mk/internal/source"
 	"mk/internal/types"
 )
@@ -85,6 +86,14 @@ func (u *unit) arrayViewHint(d *diag.Diagnostic, e ast.Expr, mut bool) {
 	}
 	if mut {
 		switch can, name := u.mutPlace(e); can {
+		case mutNeedsCopy:
+			t, ok := u.shortText(e)
+			rest, after := strings.CutPrefix(t, name)
+			if !ok || !after {
+				rest = ""
+			}
+			d.Alt("`" + name + "` has no `var` form here: copy it to a `var` local `y` first, then write `mut y" + rest + "[..]`, which changes the copy")
+			return
 		case mutNeedsVar:
 			t, ok := u.shortText(e)
 			if !ok {
@@ -198,14 +207,15 @@ func (u *unit) sliceViewFix(d *diag.Diagnostic, e ast.Expr) {
 type mutState uint8
 
 const (
-	mutUnknown  mutState = iota
-	mutYes               // a var local, or reached through a mut reference or slice
-	mutNo                // reached through a shared reference or slice, or a global
-	mutNeedsVar          // part of a local or parameter not declared var
+	mutUnknown   mutState = iota
+	mutYes                // a var local, or reached through a mut reference or slice
+	mutNo                 // reached through a shared reference or slice, or a global
+	mutNeedsVar           // part of a local or parameter not declared var
+	mutNeedsCopy          // part of a loop variable or pattern binding, which has no var form
 )
 
 // mutPlace says whether place e, already typed, can be borrowed `mut`, and
-// for mutNeedsVar the local to declare `var`. The innermost reference or
+// for mutNeedsVar and mutNeedsCopy the local it is part of. The innermost reference or
 // slice on the path decides, except that nothing behind a shared one can be.
 func (u *unit) mutPlace(e ast.Expr) (mutState, string) {
 	switch e := e.(type) {
@@ -220,7 +230,14 @@ func (u *unit) mutPlace(e ast.Expr) (mutState, string) {
 			if u.b.Locals[use.Local].Var {
 				return mutYes, ""
 			}
-			return mutNeedsVar, u.c.cfg.Interner.Str(e.Name)
+			state := mutNeedsVar
+			if u.rb != nil && int(use.Local) < len(u.rb.Locals) {
+				switch u.rb.Locals[use.Local].Kind {
+				case resolve.LocalPattern, resolve.LocalLoop, resolve.LocalElse:
+					state = mutNeedsCopy
+				}
+			}
+			return state, u.c.cfg.Interner.Str(e.Name)
 		case UseGlobal:
 			return mutNo, ""
 		}
@@ -280,7 +297,7 @@ func (u *unit) mutBehind(base ast.Expr, element bool) (mutState, string) {
 		return mutUnknown, ""
 	}
 	can, name := u.mutPlace(inner)
-	if through && can == mutNeedsVar {
+	if through && (can == mutNeedsVar || can == mutNeedsCopy) {
 		return mutYes, "" // the reference is not written, only what it reaches
 	}
 	return can, name
