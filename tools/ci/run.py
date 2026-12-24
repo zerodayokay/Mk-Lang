@@ -98,6 +98,13 @@ def startable(queue, running):
     return None
 
 
+class MemoryStatus(ctypes.Structure):
+    """Windows' MEMORYSTATUSEX."""
+    _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+        (name, ctypes.c_ulonglong) for name in
+        ("total", "available", "page_total", "page_available", "virtual_total", "virtual_available", "extended")]
+
+
 class Machine(threading.Thread):
     """Samples how busy the processors are and the least free memory."""
 
@@ -120,6 +127,11 @@ class Machine(threading.Thread):
             return 0, 0
 
     def available(self):
+        """GiB of memory free, or None where it cannot be told."""
+        if os.name == "nt":
+            status = MemoryStatus(length=ctypes.sizeof(MemoryStatus))
+            ok = ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+            return status.available / (1 << 30) if ok else None
         try:
             with open("/proc/meminfo", encoding="ascii") as f:
                 return int(re.search(r"MemAvailable: *(\d+)", f.read())[1]) / 1048576
