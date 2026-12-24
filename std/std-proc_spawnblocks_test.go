@@ -20,11 +20,12 @@ import (
 // The runner: every test block of std/proc's tests_spawn.mk, tests_lend.mk,
 // tests_handles.mk, tests_cookbook.mk, tests_edges.mk and tests_pty.mk
 // (proc.Spawn, Child, Pipe, Pty and the cookbook's process recipes) and of
-// tests_sim.mk (the same calls under a Sim) is rewritten, in a copy of std, into an exported function
-// of std.proc, and one executable holds them all. Each block runs in its own
-// process (its index the first argument, as std-proc_runblocks_test.go's runner does), under a
-// watchdog, at dev and release, with MK_CARRIERS 1 and 16. A block's children
-// are this same executable run again with a mode after the index.
+// tests_sim.mk (the same calls under a Sim) is rewritten, in a copy of std,
+// into an exported function of std.proc, and one executable holds them all.
+// Each block runs in its own process (its index the first argument, as
+// std-proc_runblocks_test.go's runner does), under a watchdog, at dev and
+// release, with MK_CARRIERS 1 and 16. A block's children are this same
+// executable run again with a mode after the index.
 //
 // TestProc_SpawnLinuxBlocks starts wsl.exe, so it runs only with MK_LINUX=1, under
 // tools/wsl-lock.ps1, with go test -p 1; on Linux each block runs on io_uring

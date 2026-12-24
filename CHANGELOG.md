@@ -32,6 +32,7 @@ A value is now read at its own place in the statement, and borrows are formed af
 - **A type test beside a borrowed field.** With `m := mut x.v` in use, `if T is X` is E0504 when its branch names `x`, even if it only reads another field. Read that field before the test.
 - **An earlier argument that reads a borrowed variable.** With `r := mut n`, `F(n, mut other, *r)` is E0504, as it already was with every argument in a local variable: `n` is read first, while `r` is still in use.
 - **`s.go` with an index.** `s.go Inc(mut xs[i], Next(mut i))` now evaluates `xs[i]` after the other arguments, as an ordinary call does. In 0.15.1 it used the value `i` had before `Next`.
+- **Compile-time steps.** An assignment or a call that reads through a reference, such as `cur = Hsv(h: p.a, s: p.h)` with `p := &row[i]`, can need a few more [steps](doc/reference.md#fuel) for each value it reads. A `const` or a `gen` line close to its limit can now be E0902: raise its `fuel`, or read the element into a local copy first (`p := row[i]`). Deep recursion with large values can reach the evaluation's stack limit (E0901) earlier.
 
 ### Clearer errors
 

@@ -101,7 +101,7 @@ const SpThreadSlack: int = 100
 test "Linux: 200 Reads waiting on proc.Pipe ends at once start no thread for their waits, under io_uring and epoll: the process gains fewer than 100 threads while they wait" (sys: &System) {
     // Fails when an end is not attached to the poller (sys.PipeAttach
     // false: a pool end, each waiting Read a wait job with a thread of its
-    // own), which the 72-waiter block above cannot see on Linux, since
+    // own), which the 72-waiter block below cannot see on Linux, since
     // wait jobs keep the pool free there too.
     if SpWin() || Target.os == core.Os.Macos {
         return
