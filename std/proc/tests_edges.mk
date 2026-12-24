@@ -129,6 +129,7 @@ test "Linux: 200 Reads waiting on proc.Pipe ends at once start no thread for the
         io.Sleep(time.Millis(500)) else {}
         during = SpThreads(sys)
         late = done.Load()
+        g.Cancel()
     }
     Assert(late == 0)
     Assert(during > 0)
@@ -140,7 +141,7 @@ test "Linux: 200 Reads waiting on proc.Pipe ends at once start no thread for the
 // the 72-waiter block: more than the blocking pool's 64 threads.
 const SpPipeWaiters: int = 72
 
-test "72 Reads waiting on proc.Pipe ends at once, more than the blocking pool's 64 threads, leave the pool free: a file stat and a WriteAll and Read through another pipe made meanwhile complete within 2 s, before any waiting Read ends" (sys: &System) {
+test "72 Reads waiting on proc.Pipe ends at once, more than the blocking pool's 64 threads, leave the pool free: a file stat and a WriteAll and Read through another pipe made meanwhile complete before any waiting Read ends" (sys: &System) {
     io := sys.io
     done := raw.Atomic[u32].New(0)
     var stat := false
@@ -155,8 +156,8 @@ test "72 Reads waiting on proc.Pipe ends at once, more than the blocking pool's 
         scope s := io.Scope() {
             // A stat is a pool job whatever the pipe ends are: were the
             // Reads holding the pool's 64 threads, it would queue past
-            // this deadline (they wait 3 s).
-            s.CancelAfter(time.Millis(2000))
+            // this deadline, since they wait longer.
+            s.CancelAfter(time.Seconds(SpHoldSeconds / 2))
             stat = SpStatOk(io, sys.args[0])
             var b: [1]u8 = [0]
             w.WriteAll(io, "x".AsBytes()) else {}
@@ -166,6 +167,7 @@ test "72 Reads waiting on proc.Pipe ends at once, more than the blocking pool's 
         }
         r.Close()
         w.Close()
+        g.Cancel()
     }
     Assert(stat)
     Assert(piped)
@@ -1010,14 +1012,18 @@ test "a Pty read and written by two tasks while a third Spawns on it, each child
     Assert(rerr.Load() == 0)
 }
 
-// SpHold Reads an empty proc.Pipe end under a 3 s deadline; done counts
-// the holders whose Read has returned. A waiting Read holds none of the
-// blocking pool's 64 threads.
+// SpHoldSeconds is how long SpHold waits when nothing cancels it: long enough
+// for a busy machine to finish what a test does meanwhile.
+const SpHoldSeconds: i64 = 20
+
+// SpHold Reads an empty proc.Pipe end until it is cancelled or SpHoldSeconds
+// end; done counts the holders whose Read has returned. A waiting Read holds
+// none of the blocking pool's 64 threads.
 SpHold(io: Io, done: &raw.Atomic[u32]) {
     (r, w) := Pipe(io).Must()
     var b: [16]u8 = [0; 16]
     scope t := io.Scope() {
-        t.CancelAfter(time.Seconds(3))
+        t.CancelAfter(time.Seconds(SpHoldSeconds))
         _ = r.Read(io, mut b) else {}
     }
     _ = done.Add(1)

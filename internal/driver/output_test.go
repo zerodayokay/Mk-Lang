@@ -224,11 +224,11 @@ func TestDriverEmitsOnlyItsCodes(t *testing.T) {
 	// E1306: DXC and shader artifact failures (gpu_compile.go).
 	allowed := []string{"E0000", "E0001", "E0101", "E0202", "E0205", "E0206", "E0213", "E0214", "E0215", "E0216", "E0608", "E0610", "E0611", "E0904", "E1102", "E1301", "E1306"}
 	files, _ := filepath.Glob("*.go")
-	// A comparison (`d.Code == diag.E0305`: a fix attached to another
-	// package's diagnostic) constructs nothing, and neither does an applied
+	// A comparison (`d.Code == diag.E0305` or `case diag.E0706`: a fix
+	// attached to another package's diagnostic) constructs nothing, and neither does an applied
 	// fix naming the code it answered (`AppliedFix{Code: diag.E0102}`: mk
 	// fix lists its rounds under their trigger codes).
-	re := regexp.MustCompile(`(?:[=!]= |AppliedFix\{Code: )?diag\.(E\d{4})`)
+	re := regexp.MustCompile(`(?:[=!]= |case |AppliedFix\{Code: )?diag\.(E\d{4})`)
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
@@ -238,7 +238,7 @@ func TestDriverEmitsOnlyItsCodes(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range re.FindAllStringSubmatch(string(src), -1) {
-			if pre := m[0][:len(m[0])-len(m[1])]; strings.HasSuffix(pre, "== diag.") || strings.HasSuffix(pre, "!= diag.") || strings.HasPrefix(pre, "AppliedFix{Code: ") {
+			if pre := m[0][:len(m[0])-len(m[1])]; strings.HasSuffix(pre, "== diag.") || strings.HasSuffix(pre, "!= diag.") || strings.HasPrefix(pre, "case ") || strings.HasPrefix(pre, "AppliedFix{Code: ") {
 				continue
 			}
 			if !slices.Contains(allowed, m[1]) {
