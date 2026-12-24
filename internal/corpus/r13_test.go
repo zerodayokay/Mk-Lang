@@ -416,11 +416,11 @@ var r13Constructs = []string{
 	"nested-read", "method-read", "method-operand", "generic-operand", "fn-value-operand",
 	"ref-value", "ref-result", "mut-result", "slice-value", "capture", "capture-mut",
 	"local-&int", "local-mut int", "local-&&int", "local-mut mut int", "local-[]int", "local-mut []int",
-	"local-HS", "local-HM", "local-&P", "local-mut P", "later-use",
+	"local-HS", "local-HM", "local-HK", "local-&P", "local-mut P", "later-use",
 	"form-call", "form-method", "form-list-method", "form-slice-method", "form-constructor", "form-record",
 	"form-generic", "form-generic-explicit", "form-fn-value", "form-const-fn", "form-value-method",
 	"form-container-method", "form-enum", "form-array", "form-assign", "compound-assign", "condition",
-	"moved-holder", "holder-result", "moved-ref", "lent-ref", "fields-reordered", "result-mut", "result-ref", "fallible-callee",
+	"moved-holder", "holder-result", "holder-field", "lent-pair", "read-then-moved", "moved-ref", "lent-ref", "fields-reordered", "result-mut", "result-ref", "fallible-callee",
 	"loop", "while", "branch",
 }
 

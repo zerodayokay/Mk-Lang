@@ -65,6 +65,11 @@ struct HM {
 	inn: InM
 }
 
+struct HK {
+	xs: mut []int
+	k: int
+}
+
 struct Bag {
 	at: [4]int
 }
@@ -374,6 +379,8 @@ func (l r13Local) useOf() string {
 		return l.name + "[0] = " + l.name + "[0] +% 1"
 	case "HS":
 		return "out = out *% 31 +% " + l.name + ".inn.xs[0]"
+	case "HK":
+		return l.name + ".xs[0] = " + l.name + ".xs[0] +% " + l.name + ".k"
 	case "HM":
 		return l.name + ".inn.xs[0] = " + l.name + ".inn.xs[0] +% 1"
 	case "&P":
@@ -399,6 +406,8 @@ func r13FoldOf(acc, x string, ty r13Ty) []string {
 		return []string{mix(x + ".Len()"), "if " + x + ".Len() > 0 {\n\t\t" + mix(x+"[0]") + "\n\t}"}
 	case r13MutSlice:
 		return []string{mix(x + ".Len()"), "if " + x + ".Len() > 0 {\n\t\t" + mix(x+"[0]") + "\n\t\t" + x + "[0] = " + x + "[0] +% 5\n\t}"}
+	case r13HK:
+		return append(r13FoldOf(acc, x+".xs", r13MutSlice), mix(x+".k"))
 	case r13HM, r13MutHM:
 		return append(r13FoldOf(acc, x+".inn.xs", r13MutSlice), mix(x+".inn.k"))
 	case r13P, r13RefP:
@@ -587,6 +596,16 @@ func (g *r13Gen) generated(p *r13Program, c *r13Call, v string) {
 		}
 		g.lend = false
 	}
+	switch g.n(8) {
+	case 6:
+		if !g.mutHM {
+			ops = append(ops[:g.n(2)], g.lentPair()...)
+		}
+	case 7:
+		if stored {
+			ops = append(ops[:g.n(2)], g.readThenMoved()...)
+		}
+	}
 	if c.form == "const-fn" {
 		ops = append(ops, g.literal())
 	}
@@ -718,6 +737,9 @@ func (g *r13Gen) receiver(form string) (*r13Node, r13Ty) {
 		return g.value(r13P, 0), r13P
 	}
 	pl := g.place(true, mut, 1)
+	if !g.small && g.n(6) == 5 {
+		pl = g.placeAt(g.local("ps"), "ps[", "]", g.next(), "ps", true, nil)
+	}
 	n := pl.node
 	n.seg[0] = strings.TrimPrefix(n.seg[0], "*")
 	n.ty, n.borrow, n.victim, n.excl, n.mut = ty, true, pl.safe, mut, pl.mutable

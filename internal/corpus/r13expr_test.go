@@ -45,12 +45,13 @@ const (
 	r13MutList
 	r13HM
 	r13MutHM
+	r13HK
 	r13Fn // a literal for a const parameter, formed with the borrows
 	r13Tys
 )
 
 var r13TyText = [r13Tys]string{"int", "&int", "mut int", "[]int", "mut []int", "P", "&P", "mut P",
-	"&List[int]", "mut List[int]", "HM", "mut HM", "fn(int): int"}
+	"&List[int]", "mut List[int]", "HM", "mut HM", "HK", "fn(int): int"}
 
 // r13Set is a set of root locals or of construct names.
 type r13Set map[string]bool
@@ -140,6 +141,8 @@ type r13Gen struct {
 	// lend: the operand is an argument of a parameter with a concrete type,
 	// where a bare `mut T` local is lent and formed with the borrows (R12).
 	lend bool
+	// mutHM: some operand is a mut HM value (holdK).
+	mutHM bool
 }
 
 // r13Local is a reference local: what it reaches and how to use it later.
@@ -207,10 +210,7 @@ func (g *r13Gen) index(depth, size int) *r13Node {
 	case 4:
 		return r13Leaf(r13Int, g.local("c"), "c")
 	case 5:
-		g.mark("index-effect")
-		x := r13Leaf(r13Int, "Next(mut "+g.local("c")+")", "c")
-		x.effect = true
-		return x
+		return g.next()
 	case 6:
 		if depth <= 0 {
 			return r13Leaf(r13Int, "0")
@@ -221,6 +221,14 @@ func (g *r13Gen) index(depth, size int) *r13Node {
 	case 7:
 		return r13Leaf(r13Int, fmt.Sprint(size))
 	}
+}
+
+// next is an index that writes a local.
+func (g *r13Gen) next() *r13Node {
+	g.mark("index-effect")
+	x := r13Leaf(r13Int, "Next(mut "+g.local("c")+")", "c")
+	x.effect = true
+	return x
 }
 
 // r13Theme keeps most places of a program in one local and what reaches it:
@@ -261,6 +269,8 @@ func (g *r13Gen) reach(ty int, mut bool) int {
 			fit = append(fit, 10)
 		case ty == 0 && slices.Contains(r13Kinds(r13SeqRefs, mut), r.kind):
 			fit = append(fit, 13)
+		case ty == 0 && r.kind == "HK":
+			fit = append(fit, 16)
 		case ty == 0 && slices.Contains(r13Kinds(r13PRefs, mut), r.kind):
 			fit = append(fit, 8)
 		}
@@ -332,7 +342,7 @@ func (g *r13Gen) place(p, mut bool, depth int) r13Place {
 			return plain(g.local("p"), "p")
 		}
 	}
-	switch g.shape(0, 16, mut) {
+	switch g.shape(0, 17, mut) {
 	default:
 		return plain(g.local("n"), "n")
 	case 1:
@@ -390,7 +400,69 @@ func (g *r13Gen) place(p, mut bool, depth int) r13Place {
 			return pl
 		}
 		return at("a", "a[", "]", 4, "a")
+	case 16:
+		if r := g.ref("HK"); r != nil {
+			return g.ownField(r)
+		}
+		return plain(g.local("n"), "n")
 	}
+}
+
+// holdK is a local record of an exclusive slice and a number of its own. No
+// program has both an HK and a call that is given a mut HM (mutHM): passed in
+// a local, as the explicit form alone does, it makes the borrow checker judge
+// the whole body with one loan set per local, and a borrow of h.k then keeps
+// h's loan before it is formed too.
+func (g *r13Gen) holdK() *r13Local {
+	if r := g.ref("HK"); r != nil {
+		return r
+	}
+	n := g.borrow(r13MutSlice, 0, false)
+	g.declare("HK", "h", "HK(xs: "+n.text()+", k: 1)", n.roots)
+	return &g.refs[len(g.refs)-1]
+}
+
+// ownField is the number of the holder r, beside the loan r holds.
+func (g *r13Gen) ownField(r *r13Local) r13Place {
+	g.mark("holder-field")
+	text := r.name + ".k"
+	return r13Place{node: r13Leaf(r13Int, text, r13Keys(r)...), safe: text, mutable: true}
+}
+
+// lentPair is a read of a place a holder has a loan on and a borrow of the
+// holder's own number, in either order: the borrow keeps the holder's loan.
+func (g *r13Gen) lentPair() []*r13Node {
+	g.mark("lent-pair")
+	r := g.holdK()
+	read := r13Leaf(r13Int, r.name+".xs[1]", r13Keys(r)...)
+	for _, p := range []struct{ root, text string }{{"a", "a[1]"}, {"l", "l[1]"}, {"g", "g[1][1]"}, {"o", "o.xs[1]"}} {
+		if r.roots[p.root] {
+			read = r13Leaf(r13Int, p.text, p.root)
+		}
+	}
+	pl := g.ownField(r)
+	own := pl.node
+	own.borrow, own.victim, own.mut, own.excl, own.ty = true, pl.safe, true, g.n(3) > 0, r13Ref
+	if own.excl {
+		own.ty = r13Mut
+	}
+	own.seg[0] = r13If(own.excl, "mut ", "&") + own.seg[0]
+	if g.n(2) == 1 {
+		return []*r13Node{own, read}
+	}
+	return []*r13Node{read, own}
+}
+
+// readThenMoved is a read through a local and then the whole local, moved: a
+// holder, or the parameter w, whose loan is the caller's.
+func (g *r13Gen) readThenMoved() []*r13Node {
+	g.mark("read-then-moved")
+	if g.mutHM || g.n(2) == 1 {
+		return []*r13Node{r13Leaf(r13Int, "*w", "w"), r13Leaf(r13Mut, "w", "w")}
+	}
+	r := g.holdK()
+	read := r13Leaf(r13Int, r.name+[]string{".k", ".xs[1]"}[g.n(2)], r13Keys(r)...)
+	return []*r13Node{read, r13Leaf(r13HK, r.name, r13Keys(r)...)}
 }
 
 // through marks a node that reads through a reference local.
@@ -599,6 +671,10 @@ func (g *r13Gen) value(ty r13Ty, depth int) *r13Node {
 		r := g.holder()
 		return r13Leaf(ty, r.name, r13Keys(r)...)
 	case r13MutHM:
+		if g.ref("HK") != nil {
+			return g.value(r13Int, depth)
+		}
+		g.mutHM = true
 		g.mark("mut-result")
 		return call("OfHM(", g.borrow(r13MutHM, 0, false))
 	case r13MutSlice:
