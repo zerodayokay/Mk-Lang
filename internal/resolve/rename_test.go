@@ -2,14 +2,17 @@
 // given to the wrong declaration, or a new name that already means something,
 // changes the program.
 //
-// What: TestRename_Edits, TestRename_Alternatives and TestRename_Names.
+// What: TestRename_Edits, TestRename_Alternatives, TestRename_Names and
+// TestRename_Work.
 //
 // How: resolves a module, applies the proven fixes and compares the text, or
-// checks that only an alternative is offered and what it says.
+// checks that only an alternative is offered and what it says. The work of
+// many fixes is counted in names looked at, never timed.
 
 package resolve
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -105,5 +108,65 @@ func TestRename_Names(t *testing.T) {
 	}
 	if len(ks) != 2 || ks[0].Kind != RefParam || ks[0] != ks[1] {
 		t.Errorf("the names k are %+v, want one parameter twice", ks)
+	}
+}
+
+// TestRename_Work: the names looked at grow with the module, not with its
+// fixes times its names. Twice the declarations cost about twice as much.
+func TestRename_Work(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		src  func(n int) string
+	}{
+		{"one miscased local in each function", func(n int) string {
+			var b strings.Builder
+			for i := range n {
+				fmt.Fprintf(&b, "F%d(a: int): int {\n    maxSize := a\n    b := maxSize + a\n    return b + maxSize\n}\n", i)
+			}
+			return b.String()
+		}},
+		{"one shadowing local in each function", func(n int) string {
+			var b strings.Builder
+			for i := range n {
+				fmt.Fprintf(&b, "F%d(a: int): int {\n    if a > 0 {\n        a := 7\n        return a\n    }\n    return a\n}\n", i)
+			}
+			return b.String()
+		}},
+		{"many shadowing locals in one function", func(n int) string {
+			return "F(a: int) {\n" + strings.Repeat("    if a > 0 {\n        a := 7\n        _ = a\n    }\n", n) + "}\n"
+		}},
+		{"many miscased locals in one function", func(n int) string {
+			var b strings.Builder
+			b.WriteString("F(a: int) {\n")
+			for i := range n {
+				fmt.Fprintf(&b, "    maxSize%d := a\n    _ = maxSize%d\n", i, i)
+			}
+			return b.String() + "}\n"
+		}},
+		{"miscased functions", func(n int) string {
+			var b strings.Builder
+			for i := range n {
+				fmt.Fprintf(&b, "get_%d() {}\nF%d() {\n    get_%d()\n}\n", i, i, i)
+			}
+			return b.String()
+		}},
+		{"one function many times", func(n int) string { return strings.Repeat("F() {}\n", n) }},
+	} {
+		steps := func(n int) int {
+			w := newWorld(t, true)
+			b := w.add("main", opt{}, c.src(n))
+			fixes := 0
+			for _, d := range b.diags {
+				fixes += len(d.Fixes)
+			}
+			if fixes < n-1 {
+				t.Fatalf("%s: %d fixes for %d names", c.name, fixes, n)
+			}
+			return b.m.renameSteps
+		}
+		if one, two := steps(100), steps(200); one == 0 || two > one*5/2 {
+			t.Errorf("%s: %d names looked at for 100 fixes, %d for 200", c.name, one, two)
+		}
 	}
 }

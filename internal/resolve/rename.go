@@ -14,7 +14,8 @@
 // module, the fix is an alternative. A fresh name differs, ignoring case and
 // underscores, from every name in reach. A recase onto a spelling that means
 // something else in the declaration's scope, and a rename that would have to
-// give a use to one of two equal names, stay alternatives.
+// give a use to one of two equal names, stay alternatives. A module may have
+// thousands of fixes, so the names are grouped once for all of them (renamer).
 
 package resolve
 
@@ -216,87 +217,165 @@ func captured(r Ref, item func(types.ItemID) *ItemInfo) Ref {
 	return r
 }
 
+// renamer completes the fixes of a module. It holds what they share: each
+// file's names by what they stand for, by spelling and by place, and the names
+// in reach of a rename.
+type renamer struct {
+	m     *Module
+	files map[int]*fileNames
+	// names are the folded names in reach, picked the new names given out so
+	// far, by the item that holds them, so two renames of one item differ.
+	names  map[nameScope]map[string]bool
+	picked map[source.Span]map[string]bool
+	// next is the digit to try next. The names taken only grow, so a digit
+	// once taken stays so.
+	next map[baseName]int
+	// steps counts the names looked at.
+	steps int
+}
+
+// nameScope is where a new name must be free: an item, or the whole of a file
+// or (-1) of the module.
+type nameScope struct {
+	file   int
+	within source.Span
+}
+
+type baseName struct {
+	in   nameScope
+	base string
+}
+
+// fileNames are the names of one file. The lists of bySym are in source order.
+type fileNames struct {
+	byRef map[Ref][]occurrence
+	bySym map[source.Symbol][]occurrence
+	at    map[source.Span]occurrence
+}
+
+// refKey is a Ref without what sameTarget does not compare.
+func refKey(r Ref) Ref { return Ref{Kind: r.Kind, A: r.A, B: r.B} }
+
+// file is the fileNames of fs, made when a fix first needs it.
+func (r *renamer) file(fs *fileState) *fileNames {
+	if f := r.files[fs.idx]; f != nil {
+		return f
+	}
+	f := &fileNames{byRef: map[Ref][]occurrence{}, bySym: map[source.Symbol][]occurrence{}, at: map[source.Span]occurrence{}}
+	r.files[fs.idx] = f
+	for _, o := range r.m.occurrences(fs) {
+		r.steps++
+		k := refKey(o.ref)
+		f.byRef[k] = append(f.byRef[k], o)
+		f.bySym[o.id.Name] = append(f.bySym[o.id.Name], o)
+		f.at[o.id.Span()] = o
+	}
+	for _, os := range f.bySym {
+		sort.SliceStable(os, func(i, j int) bool { return os[i].id.Span().Start < os[j].id.Span().Start })
+	}
+	return f
+}
+
+// reach are the files whose names a fix may edit.
+func (r *renamer) reach(fx *fixup) []*fileState {
+	if fx.file < 0 {
+		return r.m.files
+	}
+	return r.m.files[fx.file : fx.file+1]
+}
+
+// freshName is fx's base with the first digit that makes a free name.
+func (r *renamer) freshName(fx *fixup) string {
+	in := nameScope{fx.file, fx.within}
+	used := r.names[in]
+	if used == nil {
+		used = r.namesIn(r.reach(fx), fx.within)
+		r.names[in] = used
+	}
+	mine := r.picked[fx.within]
+	if mine == nil {
+		mine = map[string]bool{}
+		r.picked[fx.within] = mine
+	}
+	from := baseName{in, fx.base}
+	text, n := nextFreeFrom(fx.base, max(r.next[from], 2), func(c string) bool {
+		r.steps++
+		return used[Fold(c)] || mine[Fold(c)] || !r.m.spellable(c)
+	})
+	r.next[from] = n
+	mine[Fold(text)] = true
+	return text
+}
+
 // applyFixups completes the recase and rename fixes.
 func (m *Module) applyFixups() {
 	if len(m.fixups) == 0 {
 		return
 	}
-	occs := map[int][]occurrence{}
-	reach := func(fx *fixup) []*fileState {
-		if fx.file < 0 {
-			return m.files
-		}
-		return []*fileState{m.files[fx.file]}
-	}
+	r := &renamer{m: m, files: map[int]*fileNames{}, names: map[nameScope]map[string]bool{},
+		picked: map[source.Span]map[string]bool{}, next: map[baseName]int{}}
 	for i := range m.fixups {
-		for _, fs := range reach(&m.fixups[i]) {
-			if _, ok := occs[fs.idx]; !ok {
-				occs[fs.idx] = m.occurrences(fs)
-			}
-		}
-	}
-	// picked are the new names given out so far, by the item that holds them,
-	// so two renames of one item differ.
-	picked := map[source.Span]map[string]bool{}
-	for i := range m.fixups {
-		fx := &m.fixups[i]
-		if fx.blocked != nil && fx.blocked() {
-			fx.d.Alt(fx.alt)
-			continue
-		}
-		var uses []occurrence
-		at := occurrence{scopeEnd: ^uint32(0)}
-		first := source.Span{}
-		if fx.twin && fx.target.Kind == RefItem {
-			first = m.s.cfg.Items.Get(types.ItemID(fx.target.A)).Span
-		}
-		for _, fs := range reach(fx) {
-			for _, o := range occs[fs.idx] {
-				switch {
-				case o.id.Span() == fx.decl:
-					at = o
-				case sameTarget(o.ref, fx.target) && o.id.Span() != first:
-					uses = append(uses, o)
-				}
-			}
-		}
-		text := fx.text
-		if fx.base != "" {
-			used := m.namesIn(reach(fx), fx.within)
-			mine := picked[fx.within]
-			if mine == nil {
-				mine = map[string]bool{}
-				picked[fx.within] = mine
-			}
-			text = nextFree(fx.base, func(c string) bool { return used[Fold(c)] || mine[Fold(c)] || !m.spellable(c) })
-			mine[Fold(text)] = true
-		}
-		if fx.twin && len(uses) > 0 {
-			// A local's uses here all follow the later declaration.
-			fx.d.Alt("rename one of the two, this one to `" + text + "`, and each use that means it: " + m.positions(uses))
-			continue
-		}
-		if fx.base == "" && m.meansElse(fx, text, at, occs) {
-			fx.d.Alt(fx.alt)
-			continue
-		}
-		if open := m.openArgs(uses, text); len(open) > 0 {
-			fx.d.Alt("rename this one to `" + text + "` with each use of it (not applied: a bare argument may also name a field at " + m.positions(open) + ")")
-			continue
-		}
-		edits := m.renameEdits(at, fx.decl, text, fx.base != "")
-		for _, u := range uses {
-			edits = append(edits, m.renameEdits(u, u.id.Span(), text, fx.base != "")...)
-		}
-		sort.SliceStable(edits, func(i, j int) bool {
-			if edits[i].Span.File != edits[j].Span.File {
-				return edits[i].Span.File < edits[j].Span.File
-			}
-			return edits[i].Span.Start < edits[j].Span.Start
-		})
-		fx.d.Fix(diag.Fix{Class: diag.Proven, Edits: edits, Why: fx.why})
+		r.apply(&m.fixups[i])
 	}
 	m.fixups = nil
+	m.renameSteps += r.steps
+}
+
+func (r *renamer) apply(fx *fixup) {
+	m := r.m
+	if fx.blocked != nil && fx.blocked() {
+		fx.d.Alt(fx.alt)
+		return
+	}
+	var uses []occurrence
+	at := occurrence{scopeEnd: ^uint32(0)}
+	first := source.Span{}
+	if fx.twin && fx.target.Kind == RefItem {
+		first = m.s.cfg.Items.Get(types.ItemID(fx.target.A)).Span
+	}
+	for _, fs := range r.reach(fx) {
+		names := r.file(fs)
+		if o, ok := names.at[fx.decl]; ok {
+			at = o
+		}
+		if fx.target.Kind == RefNone {
+			continue
+		}
+		for _, o := range names.byRef[refKey(fx.target)] {
+			r.steps++
+			if sp := o.id.Span(); sp != fx.decl && sp != first {
+				uses = append(uses, o)
+			}
+		}
+	}
+	text := fx.text
+	if fx.base != "" {
+		text = r.freshName(fx)
+	}
+	if fx.twin && len(uses) > 0 {
+		// A local's uses here all follow the later declaration.
+		fx.d.Alt("rename one of the two, this one to `" + text + "`, and each use that means it: " + m.positions(uses))
+		return
+	}
+	if fx.base == "" && r.meansElse(fx, text, at) {
+		fx.d.Alt(fx.alt)
+		return
+	}
+	if open := m.openArgs(uses, text); len(open) > 0 {
+		fx.d.Alt("rename this one to `" + text + "` with each use of it (not applied: a bare argument may also name a field at " + m.positions(open) + ")")
+		return
+	}
+	edits := m.renameEdits(at, fx.decl, text, fx.base != "")
+	for _, u := range uses {
+		edits = append(edits, m.renameEdits(u, u.id.Span(), text, fx.base != "")...)
+	}
+	sort.SliceStable(edits, func(i, j int) bool {
+		if edits[i].Span.File != edits[j].Span.File {
+			return edits[i].Span.File < edits[j].Span.File
+		}
+		return edits[i].Span.Start < edits[j].Span.Start
+	})
+	fx.d.Fix(diag.Fix{Class: diag.Proven, Edits: edits, Why: fx.why})
 }
 
 // renameEdits gives one name its new text. A record field named by a
@@ -526,18 +605,27 @@ func (m *Module) isTypeRef(r Ref) bool {
 // something else where the recased declaration will be seen: in a local's
 // scope from its declaration on, or anywhere in reach of a module-level name.
 // The recase would then change what that other name means.
-func (m *Module) meansElse(fx *fixup, text string, at occurrence, occs map[int][]occurrence) bool {
+func (r *renamer) meansElse(fx *fixup, text string, at occurrence) bool {
+	sym, ok := r.m.s.in.Lookup(text)
+	if !ok {
+		return false // no name is spelled so
+	}
 	local := fx.target.Kind == RefLocal || fx.target.Kind == RefParam
-	for idx, list := range occs {
-		if fx.file >= 0 && idx != fx.file {
-			continue
+	for _, fs := range r.reach(fx) {
+		list := r.file(fs).bySym[sym]
+		if local {
+			list = list[sort.Search(len(list), func(i int) bool { return list[i].id.Span().Start >= fx.decl.Start }):]
 		}
 		for _, o := range list {
-			if o.kind == occQualified || o.ref.Kind == RefNone || o.ref.Kind == RefPoison || o.ref.Kind == RefLabel || sameTarget(o.ref, fx.target) || m.str(o.id.Name) != text {
+			r.steps++
+			sp := o.id.Span()
+			if local && sp.Start >= at.scopeEnd {
+				break
+			}
+			if o.kind == occQualified || o.ref.Kind == RefNone || o.ref.Kind == RefPoison || o.ref.Kind == RefLabel || sameTarget(o.ref, fx.target) {
 				continue
 			}
-			sp := o.id.Span()
-			if sp != fx.decl && (!local || sp.Start >= fx.decl.Start && sp.Start < at.scopeEnd) {
+			if sp != fx.decl {
 				return true
 			}
 		}
@@ -564,15 +652,22 @@ func (m *Module) spellable(name string) bool {
 
 // namesIn is the folded form of every name token in the files, or in within
 // when it is set, quoted code included.
-func (m *Module) namesIn(files []*fileState, within source.Span) map[string]bool {
+func (r *renamer) namesIn(files []*fileState, within source.Span) map[string]bool {
 	out := map[string]bool{}
 	for _, fs := range files {
-		src := m.sourceFile(fs.fi.FileID)
+		src := r.m.sourceFile(fs.fi.FileID)
 		if src == nil {
 			continue
 		}
-		for _, t := range fs.fi.File.Tokens {
-			if t.Kind == ast.TokIdent && t.End() <= src.Len() && (!within.IsValid() || t.Start >= within.Start && t.Start < within.End) {
+		toks := fs.fi.File.Tokens
+		if within.IsValid() {
+			first := sort.Search(len(toks), func(i int) bool { return toks[i].Start >= within.Start })
+			end := sort.Search(len(toks), func(i int) bool { return toks[i].Start >= within.End })
+			toks = toks[first:max(first, end)]
+		}
+		for _, t := range toks {
+			r.steps++
+			if t.Kind == ast.TokIdent && t.End() <= src.Len() {
 				out[Fold(t.Text(src.Text))] = true
 			}
 		}
