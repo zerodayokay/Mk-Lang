@@ -4,12 +4,14 @@
 // what the branch does with a value that is not plain is done to the binding.
 //
 // What: findNarrowed (which local is the narrowed copy of which), narrowedBase,
-// narrowMove (a value that is not plain handed to the copy and back) and
+// baseAccess (an access of the copy judged against the binding's loans),
+// reportedBack, narrowMove (a value that is not plain handed to the copy and back) and
 // e0411Param.
 //
 // How: lower gives the copy the binding's name and declaration span, which no
 // other two locals share. A plain value is copied where the branch starts, a
-// read there. A value that is not plain is moved to the copy, and back on every edge that leaves the
+// read there, so afterwards only a change has to be judged again. A value that
+// is not plain is moved to the copy, and back on every edge that leaves the
 // branch: each move carries the whole state along (assigned, moved, changed),
 // so a value the branch consumed is consumed after it, at the same sites.
 
@@ -52,6 +54,48 @@ func (c *checker) narrowedBase(r rootID) rootID {
 	return noRoot
 }
 
+// baseAccess judges an access of a narrowed copy that changes, borrows `mut`
+// or moves p against the loans on the same place of the binding. A read needs
+// none: an exclusive loan live here was live where the branch starts, and the
+// copy was read there. The assignment that makes the copy is no change either.
+func (c *checker) baseAccess(st *state, ctx *stmtCtx, p pathID, col column, skip func(loanID) bool) {
+	if col != colWrite && col != colMut && col != colMove {
+		return
+	}
+	if !ctx.term {
+		s := &c.body.Blocks[ctx.b].Stmts[ctx.i]
+		if from, to, ok := narrowCopy(s); ok && s.Place.Local == to && c.narrowedBase(rootID(to)) == rootID(from) {
+			return
+		}
+	}
+	pi := c.paths.get(p)
+	b := c.narrowedBase(pi.root)
+	if b == noRoot {
+		return
+	}
+	q := c.paths.intern(b, c.body.Locals[c.roots[b].local].Type, pi.steps, pi.types)
+	n := len(c.diags)
+	c.access(st, ctx, q, col, skip)
+	if len(c.diags) > n {
+		if c.narrowHit == nil {
+			c.narrowHit = map[rootID]bool{}
+		}
+		c.narrowHit[b] = true
+	}
+}
+
+// reportedBack reports whether the statement at ctx writes a narrowed copy
+// back to its binding r after a change in the branch was already reported
+// against a loan on r: the same conflict, seen once more.
+func (c *checker) reportedBack(ctx *stmtCtx, r rootID) bool {
+	if ctx.term || !c.narrowHit[r] {
+		return false
+	}
+	s := &c.body.Blocks[ctx.b].Stmts[ctx.i]
+	from, to, ok := narrowCopy(s)
+	return ok && s.Place.Local == from && rootID(from) == r && c.narrowedBase(rootID(to)) == r
+}
+
 // narrowMove is the transfer of a move between a binding and its narrowed
 // copy, where the copy is not plain; it reports whether s is one.
 //
@@ -85,7 +129,7 @@ func (c *checker) narrowMove(st *state, ctx *stmtCtx, s *mir.Statement) bool {
 		}
 		c.access(st, ctx, p, col, nil)
 	default:
-		c.access(st, ctx, p, colMove, func(l loanID) bool {
+		c.ownAccess(st, ctx, p, colMove, func(l loanID) bool {
 			return c.paths.get(c.loans[l].place).derefs == 0
 		})
 		if !c.roots[from].linear && init&initI != 0 {

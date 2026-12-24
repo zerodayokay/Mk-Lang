@@ -32,6 +32,7 @@ type checker struct {
 	sets *setStore
 
 	narrowed  map[rootID]rootID // a narrowed copy's binding (narrow.go)
+	narrowHit map[rootID]bool   // the bindings a changed copy was reported against
 	paths     *pathTable
 	roots     []rootInfo
 	loans     []loan

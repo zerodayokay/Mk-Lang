@@ -76,7 +76,7 @@ func (bl *builder) typeTest(s *ast.IfStmt, c *ast.IsCond) {
 		loc := bl.b.Locals[l]
 		plainBefore := bl.plain(lt, c.Span())
 		plainAfter := bl.plain(nt, c.Span())
-		if !named[loc.Name] && (!plainAfter || !bl.mentionsOutsideFn(lt, uint32(param))) {
+		if !named[loc.Name] && (plainBefore || !plainAfter || !bl.mentionsOutsideFn(lt, uint32(param))) {
 			// The branch leaves the value alone. Only one that is plain as an
 			// X alone is still moved, since it ends with the branch.
 			continue

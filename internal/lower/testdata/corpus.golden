@@ -39948,13 +39948,10 @@ body m#impl(std.core.Format for m.B):Format generics=0 params=2 {
 body m.Covers generics=1 params=1 {
   let _0: int // return
   let _1: &$0 // param 1 x
-  let _2: &($0|A) // x
   bb0:
     typetest $0 is $0|A -> bb1, bb2
   bb1:
-    _2 = Narrow[&($0|A)](copy _1)
     _0 = int 1
-    scope_end _2
     return normal
   bb2:
     goto bb3

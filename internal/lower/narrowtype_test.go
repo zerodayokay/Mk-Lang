@@ -125,6 +125,13 @@ linear struct Tok {
 	id: int
 }
 
+Unnamed[T: Plain](x: T, y: T): int {
+	if T is int {
+		return y
+	}
+	return 0
+}
+
 Written[T: Plain](var x: T): T {
 	if T is int {
 		x = 2
@@ -162,7 +169,7 @@ Fails[T](x: T, drop: fn(T)): Bad!void {
 	for _, c := range []struct {
 		fn             string
 		in, copy, move int // narrowed copies made, copied back, moved back
-	}{{"Written", 1, 1, 0}, {"Ends", 1, 0, 0}, {"Left", 1, 0, 1}, {"Fails", 1, 0, 1}} {
+	}{{"Unnamed", 1, 0, 0}, {"Written", 1, 1, 0}, {"Ends", 1, 0, 0}, {"Left", 1, 0, 1}, {"Fails", 1, 0, 1}} {
 		s := l.print(c.fn)
 		in := strings.Count(s, "= Narrow[int](") + strings.Count(s, "= Narrow[Tok](")
 		cp, mv := strings.Count(s, "= Narrow[$0](copy"), strings.Count(s, "= Narrow[$0](move")
