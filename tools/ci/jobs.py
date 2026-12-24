@@ -33,7 +33,7 @@ DEFAULT_SYSTEMS = ("windows", "linux")
 # docs is the part of the fast tier that reads documents; it runs alone when a
 # change touches nothing else.
 JOBS = {
-    "fast": {"linux": 13, "windows": 3},
+    "fast": {"linux": 14, "windows": 3},
     "full": {"linux": 8, "windows": 10},
     "docs": {"linux": 1},
 }
@@ -113,9 +113,10 @@ MEMORY = {"mk/internal/corpus": "10GiB", "mk/internal/lsp": "10GiB"}
 UNLISTED = 0.3
 # A test that does not call t.Parallel has the process to itself but keeps
 # only part of the four processors busy; a job runs two processes at once, so
-# the rest is used. The parallel ones share all four.
-SERIAL_SHARE = 0.6
-PARALLEL_SHARE = 0.25
+# the rest is used. The parallel ones share all four, and were timed while they
+# waited for them. The shares are fitted to the times whole jobs took.
+SERIAL_SHARE = 0.5
+PARALLEL_SHARE = 0.17
 
 Item = collections.namedtuple("Item", "package test serial parallel")
 
