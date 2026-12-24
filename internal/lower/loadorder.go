@@ -360,7 +360,8 @@ func (bl *builder) insert(ins []insertion) int {
 }
 
 // lent reports whether this body borrows the local l, or the binding l is the
-// narrowed copy of, whose loans restrict l too.
+// narrowed copy of: a write of the copy conflicts with the binding's loans, so
+// with r := &x, x = *r in the branch must read r first.
 func (bl *builder) lent(l mir.LocalID) bool {
 	for {
 		if int(l) < len(bl.borrowed) && bl.borrowed[l] {

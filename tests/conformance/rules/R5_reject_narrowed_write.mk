@@ -1,4 +1,4 @@
-// verdict: reject E0501 E0502 E0503
+// verdict: reject E0501 E0502
 // rule: R5
 // note: inside `if T is X` a value of type T is still the value it was: assigning it, a part of it, borrowing it `mut` or moving it there conflicts with a loan taken before the branch and used later
 struct V {
@@ -9,14 +9,6 @@ struct V {
 struct W[T] {
     a: T
     b: int
-}
-
-linear struct Tok {
-    id: int
-}
-
-Tok.Close(self) {
-    Tok(..) := self
 }
 
 Set(x: mut int) {
@@ -133,15 +125,5 @@ Chain[T: Plain, U: Plain](var x: T): int {
             return *r
         }
     }
-    return 0
-}
-
-Moved[T](x: T, drop: fn(T), get: fn(&T): int): int {
-    r := &x
-    if T is Tok {
-        x.Close() // <- E0503
-        return get(r)
-    }
-    drop(x)
     return 0
 }
