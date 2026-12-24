@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/graphics.yml'
+      - '.github/actions/setup/**'
+      - 'tools/ci/llvm.sh'
       - 'std/gpu/**'
       - 'std/window/**'
       - 'std/task/**'
@@ -15,6 +17,11 @@ on:
 
 permissions:
   contents: read
+
+# A newer push to a pull request cancels the run it replaces.
+concurrency:
+  group: graphics-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 # The temporary compiler has no adjacent Kits directory.
 env:
@@ -28,65 +35,22 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
-    env:
-      LLVM_VERSION: 21.1.8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: go.mod
+      - uses: ./.github/actions/setup
+        timeout-minutes: 10
 
-      - name: Cache LLVM archive (Linux x86-64)
-        if: runner.arch == 'X64'
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: ${{ runner.temp }}/llvm-archive
-          key: llvm-linux-x64-${{ env.LLVM_VERSION }}-b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b
-
-      - name: Linux x86-64 toolchain and Vulkan dependencies
+      - name: Vulkan dependencies (Linux x86-64)
         if: runner.arch == 'X64'
         run: |
-          arch_dir="$RUNNER_TEMP/llvm-archive"
-          mkdir -p "$arch_dir"
-          name="LLVM-$LLVM_VERSION-Linux-X64"
-          archive="$arch_dir/$name.tar.xz"
-          sum="b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b"
-          if [ ! -f "$archive" ] || ! echo "$sum  $archive" | sha256sum -c -; then
-            rm -f "$archive"
-            curl -fsSL --retry 3 -o "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.xz"
-            echo "$sum  $archive" | sha256sum -c -
-          fi
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          echo "MK_LLVM=$RUNNER_TEMP/$name/bin" >> "$GITHUB_ENV"
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gdb libglfw3 libvulkan1 mesa-vulkan-drivers vulkan-validationlayers xvfb xauth
 
-      - name: Cache LLVM archive (Linux ARM64)
-        if: runner.arch == 'ARM64'
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: ${{ runner.temp }}/llvm-archive
-          key: llvm-linux-arm64-${{ env.LLVM_VERSION }}-65ce0b329514e5643407db2d02a5bd34bf33d159055dafa82825c8385bd01993
-
-      - name: Linux ARM64 toolchain and Wayland dependencies
+      - name: Wayland dependencies (Linux ARM64)
         if: runner.arch == 'ARM64'
         run: |
-          arch_dir="$RUNNER_TEMP/llvm-archive"
-          mkdir -p "$arch_dir"
-          name="LLVM-$LLVM_VERSION-Linux-ARM64"
-          archive="$arch_dir/$name.tar.xz"
-          sum="65ce0b329514e5643407db2d02a5bd34bf33d159055dafa82825c8385bd01993"
-          if [ ! -f "$archive" ] || ! echo "$sum  $archive" | sha256sum -c -; then
-            rm -f "$archive"
-            curl -fsSL --retry 3 -o "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.xz"
-            echo "$sum  $archive" | sha256sum -c -
-          fi
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          echo "MK_LLVM=$RUNNER_TEMP/$name/bin" >> "$GITHUB_ENV"
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gdb libglfw3-wayland libvulkan1 mesa-vulkan-drivers weston xvfb xauth
 
@@ -98,9 +62,6 @@ jobs:
 
       - name: Build scene and sketch
         run: |
-          export MK_CACHE="$RUNNER_TEMP/mkcache"
-          mkdir -p "$MK_CACHE"
-          echo "MK_CACHE=$MK_CACHE" >> "$GITHUB_ENV"
           go build -o "$RUNNER_TEMP/mk" ./cmd/mk
           "$RUNNER_TEMP/mk" build Dogfoods/scene -o "$RUNNER_TEMP/scene" &
           p1=$!
@@ -192,7 +153,6 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 25
     env:
-      LLVM_VERSION: 21.1.8
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
       HOMEBREW_NO_ENV_HINTS: '1'
@@ -200,32 +160,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: go.mod
+      - uses: ./.github/actions/setup
+        timeout-minutes: 10
 
-      - name: Cache LLVM archive (macOS ARM64)
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: ${{ runner.temp }}/llvm-archive
-          key: llvm-macos-arm64-${{ env.LLVM_VERSION }}-b95bdd32a33a81ee4d40363aaeb26728a26783fcef26a4d80f65457433ea4669
-
-      - name: macOS toolchain and MoltenVK
+      - name: MoltenVK
         run: |
-          arch_dir="$RUNNER_TEMP/llvm-archive"
-          mkdir -p "$arch_dir"
-          name="LLVM-$LLVM_VERSION-macOS-ARM64"
-          archive="$arch_dir/$name.tar.xz"
-          sum="b95bdd32a33a81ee4d40363aaeb26728a26783fcef26a4d80f65457433ea4669"
-          if [ ! -f "$archive" ] || ! echo "$sum  $archive" | shasum -a 256 -c -; then
-            rm -f "$archive"
-            curl -fsSL --retry 3 -o "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.xz"
-            echo "$sum  $archive" | shasum -a 256 -c -
-          fi
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          echo "MK_LLVM=$RUNNER_TEMP/$name/bin" >> "$GITHUB_ENV"
           brew install glfw vulkan-loader molten-vk
           prefix=$(brew --prefix)
           echo "DYLD_LIBRARY_PATH=$prefix/lib" >> "$GITHUB_ENV"
@@ -235,10 +174,8 @@ jobs:
 
       - name: Build scene and sketch (ARM64 and x86-64)
         run: |
-          export MK_CACHE="$RUNNER_TEMP/mkcache"
           dir="$RUNNER_TEMP/intel-graphics"
-          mkdir -p "$MK_CACHE" "$dir"
-          echo "MK_CACHE=$MK_CACHE" >> "$GITHUB_ENV"
+          mkdir -p "$dir"
           go build -o "$RUNNER_TEMP/mk" ./cmd/mk
           "$RUNNER_TEMP/mk" build Dogfoods/scene -o "$RUNNER_TEMP/scene" &
           p1=$!

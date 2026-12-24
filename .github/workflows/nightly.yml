@@ -1,11 +1,14 @@
-# Why: PR/push CI runs a fast 18-job subset so merges stay snappy, while full
+# Why: PR/push CI runs only the fast tier so merges stay snappy, while full
 # non-short cross-OS validation (Windows, Linux, Apple silicon/Intel macOS,
 # AArch64 Linux) and the multi-hour ./std + evidence gate still catch any
 # regression within a day.
 #
 # What:
 #   1. full-ci (GitHub-hosted cloud runners, zero local PC load):
-#      calls ci.yml in full mode across all 5 hosted OS targets.
+#      calls ci.yml in full mode across all 5 hosted OS targets. When main
+#      has not moved since a run that passed on all of them, nothing runs
+#      again; when it has passed the full matrix on Windows and Linux only,
+#      the other hosts run.
 #   2. gate-linux (self-hosted mk-linux-docker container):
 #      runs tools/gate quick tier (incl. ./std and MK_SLOW=1) with disk-space
 #      guards, bounded incremental caches, GOMAXPROCS/GOMEMLIMIT caps,
@@ -47,21 +50,20 @@ on:
 permissions:
   contents: read
 
-# Never overlap two nightly runs on the same local PC.
-concurrency:
-  group: nightly-local-pc
-  cancel-in-progress: false
-
 jobs:
   full-ci:
     if: >-
       github.repository == 'zerodayokay/Mk-Lang' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || inputs.run_full_cloud != false)
+    permissions:
+      contents: read
+      # ci.yml looks for an earlier full run of this commit.
+      actions: read
     uses: ./.github/workflows/ci.yml
     with:
       mode: full
-      include_extra_hosts: true
+      every_host: true
 
   gate-linux:
     name: gate (linux)
@@ -70,6 +72,11 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || github.actor == 'zerodayokay') &&
       (github.event_name == 'schedule' || inputs.run_linux_local != false)
+    # Never two jobs on the same local PC. The group is the jobs' own: a job
+    # that waits for an offline runner does not hold up the hosted ones.
+    concurrency:
+      group: nightly-local-pc
+      cancel-in-progress: false
     runs-on: [self-hosted, linux, x64, mk]
     timeout-minutes: 240
     defaults:
@@ -201,6 +208,9 @@ jobs:
       (github.event_name == 'schedule' || github.actor == 'zerodayokay') &&
       ((github.event_name == 'workflow_dispatch' && inputs.run_windows_local == true) ||
        (github.event_name == 'schedule' && vars.NIGHTLY_WINDOWS_LOCAL == 'true'))
+    concurrency:
+      group: nightly-local-pc
+      cancel-in-progress: false
     runs-on: [self-hosted, windows, x64, mk]
     timeout-minutes: 240
     defaults:

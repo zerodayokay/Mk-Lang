@@ -1,9 +1,10 @@
 # Why: a release should come from a tagged commit that passed the checks,
 # as signed binary bundles that need neither Go nor LLVM, without hand work.
 #
-# What: on a v* tag of a commit on main, the CI workflow on Windows and
-# Linux (build, vet, gofmt, the documentation tests and the same test set
-# as every push); beside it, one bundle per host (bundle.yml),
+# What: on a v* tag of a commit on main, the full tier of the CI workflow on
+# Windows and Linux (build, vet, gofmt, the documentation tests and every
+# package's tests), or the proof that exactly this commit has passed it
+# before; beside it, one bundle per host (bundle.yml),
 # mk-<version>-x86_64-windows.zip, mk-<version>-x86_64-linux.tar.gz,
 # mk-<version>-aarch64-linux.tar.gz and mk-<version>-aarch64-macos.tar.gz
 # (Apple silicon; no Intel Mac bundle yet),
@@ -128,7 +129,13 @@ jobs:
 
   test:
     needs: preflight
+    permissions:
+      contents: read
+      # ci.yml looks for an earlier full run of this commit.
+      actions: read
     uses: ./.github/workflows/ci.yml
+    with:
+      mode: full
 
   # One job per host, so each bundle's SHA-256 is an output of its own.
   bundle-windows:
@@ -213,6 +220,18 @@ jobs:
       sums: ${{ steps.hash.outputs.sums }}
       sig: ${{ steps.hash.outputs.sig }}
     steps:
+      # This job starts only when test succeeded. This asks once more, in
+      # words nothing can skip: the commit whose files are signed here is the
+      # one that passed the full matrix.
+      - name: The tagged commit passed the full matrix
+        env:
+          PASSED: ${{ needs.test.outputs.full_passed }}
+        run: |
+          if [ -z "$PASSED" ] || [ "$PASSED" != "$GITHUB_SHA" ]; then
+            echo "::error::the full matrix passed for '${PASSED:-no commit}', not for $GITHUB_SHA"
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -349,6 +368,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - name: The commit passed the full matrix
+        env:
+          PASSED: ${{ needs.test.outputs.full_passed }}
+        run: |
+          if [ -z "$PASSED" ] || [ "$PASSED" != "$GITHUB_SHA" ]; then
+            echo "::error::the full matrix passed for '${PASSED:-no commit}', not for $GITHUB_SHA"
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -430,7 +458,7 @@ jobs:
   # release).
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [bundle-windows, bundle-linux, bundle-linux-arm64, bundle-macos-arm64, vsix, sign]
+    needs: [test, bundle-windows, bundle-linux, bundle-linux-arm64, bundle-macos-arm64, vsix, sign]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

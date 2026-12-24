@@ -4,12 +4,19 @@ on:
   pull_request:
     paths:
       - '.github/workflows/posix.yml'
+      - '.github/actions/setup/**'
+      - 'tools/ci/llvm.sh'
       - 'internal/driver/*posix*.go'
       - 'internal/driver/links*.go'
       - 'internal/sysview/**'
 
 permissions:
   contents: read
+
+# A newer push to a pull request cancels the run it replaces.
+concurrency:
+  group: posix-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   glibc:
@@ -19,63 +26,12 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    env:
-      LLVM_VERSION: 21.1.8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: go.mod
-
-      - name: Cache LLVM archive (x86-64)
-        if: runner.arch == 'X64'
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: ${{ runner.temp }}/llvm-archive
-          key: llvm-linux-x64-${{ env.LLVM_VERSION }}-b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b
-
-      - name: LLVM (x86-64)
-        if: runner.arch == 'X64'
-        run: |
-          arch_dir="$RUNNER_TEMP/llvm-archive"
-          mkdir -p "$arch_dir"
-          name="LLVM-$LLVM_VERSION-Linux-X64"
-          archive="$arch_dir/$name.tar.xz"
-          sum="b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b"
-          if [ ! -f "$archive" ] || ! echo "$sum  $archive" | sha256sum -c -; then
-            rm -f "$archive"
-            curl -fsSL --retry 3 -o "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.xz"
-            echo "$sum  $archive" | sha256sum -c -
-          fi
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          echo "MK_LLVM=$RUNNER_TEMP/$name/bin" >> "$GITHUB_ENV"
-
-      - name: Cache LLVM archive (ARM64)
-        if: runner.arch == 'ARM64'
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: ${{ runner.temp }}/llvm-archive
-          key: llvm-linux-arm64-${{ env.LLVM_VERSION }}-65ce0b329514e5643407db2d02a5bd34bf33d159055dafa82825c8385bd01993
-
-      - name: LLVM (ARM64)
-        if: runner.arch == 'ARM64'
-        run: |
-          arch_dir="$RUNNER_TEMP/llvm-archive"
-          mkdir -p "$arch_dir"
-          name="LLVM-$LLVM_VERSION-Linux-ARM64"
-          archive="$arch_dir/$name.tar.xz"
-          sum="65ce0b329514e5643407db2d02a5bd34bf33d159055dafa82825c8385bd01993"
-          if [ ! -f "$archive" ] || ! echo "$sum  $archive" | sha256sum -c -; then
-            rm -f "$archive"
-            curl -fsSL --retry 3 -o "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.xz"
-            echo "$sum  $archive" | sha256sum -c -
-          fi
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          echo "MK_LLVM=$RUNNER_TEMP/$name/bin" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+        timeout-minutes: 10
 
       - name: Build both ELF targets and run on the native host
         run: |

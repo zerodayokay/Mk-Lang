@@ -1,0 +1,100 @@
+# Why: every job that tests Mk needs the same Go, LLVM and scratch
+# directories, and getting them used to take longer than some of the tests.
+#
+# What: installs Go, points TMP, TEMP, TMPDIR, MK_CACHE and GOCACHE at
+# directories of the job's own, names a Python in PYTHON, restores Go's build
+# cache and, with llvm true, sets MK_LLVM to a directory with the LLVM
+# programs the tests use (tools/ci/llvm.sh).
+#
+# How: both caches are only read here unless save is true, which one job per
+# system sets, so that a run never uploads the same files from every job. The
+# Go cache is found by system, Go version and the hash of the Go sources, or
+# else the newest one of the same Go version: Go looks up every entry by the
+# hash of its inputs, so an older cache only means more to compile. It holds
+# compiled packages; a test result never comes from it, since every `go test`
+# has -count=1. The LLVM tree is kept under the hash of llvm.sh, which holds
+# LLVM's version and digests, and is made from the checked archive when no
+# cache has it.
+name: Set up Mk's tools
+description: Go, LLVM and scratch directories for a job that tests Mk
+
+inputs:
+  llvm:
+    description: Whether the job needs LLVM
+    default: "true"
+  save:
+    description: Whether this job saves the caches it had to fill
+    default: "false"
+
+outputs:
+  gocache-key:
+    description: The key to save GOCACHE under; empty when it is saved already or this job must not
+    value: ${{ steps.save.outputs.key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Go
+      id: go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: 1.27.x
+        cache: false
+
+    # Files that another program left in the image's temporary directory never
+    # reach the tests. On Windows RUNNER_TEMP is also on the faster drive.
+    - name: Directories
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/tmp" "$RUNNER_TEMP/mkcache" "$RUNNER_TEMP/gocache"
+        # Git Bash on Windows: native paths, not ones with mixed separators.
+        native() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else printf '%s\n' "$1"; fi; }
+        {
+          for name in TMP TEMP TMPDIR; do echo "$name=$(native "$RUNNER_TEMP/tmp")"; done
+          echo "MK_CACHE=$(native "$RUNNER_TEMP/mkcache")"
+          echo "GOCACHE=$(native "$RUNNER_TEMP/gocache")"
+          echo "LLVM_TREE=$RUNNER_TEMP/llvm"
+          echo "PYTHON=$(command -v python3 || command -v python)"
+        } >> "$GITHUB_ENV"
+
+    - name: Go build cache
+      id: gocache
+      uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: ${{ runner.temp }}/gocache
+        key: gobuild-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.mod', 'cmd/**/*.go', 'internal/**/*.go', 'tools/**/*.go', 'std/*.go') }}
+        restore-keys: gobuild-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
+
+    - name: Whether to save the Go build cache
+      id: save
+      if: inputs.save == 'true' && steps.gocache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        KEY: ${{ steps.gocache.outputs.cache-primary-key }}
+      run: |
+        echo "key=$KEY" >> "$GITHUB_OUTPUT"
+        "$PYTHON" tools/ci/gocache.py age
+
+    - name: LLVM cache
+      id: llvm
+      if: inputs.llvm == 'true'
+      uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: ${{ runner.temp }}/llvm
+        key: llvm-tree-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci/llvm.sh') }}
+
+    - name: LLVM
+      if: inputs.llvm == 'true'
+      shell: bash
+      run: |
+        bash tools/ci/llvm.sh
+        bin="$RUNNER_TEMP/llvm/bin"
+        if command -v cygpath >/dev/null; then bin=$(cygpath -w "$bin"); fi
+        echo "MK_LLVM=$bin" >> "$GITHUB_ENV"
+
+    - name: Save the LLVM cache
+      if: inputs.llvm == 'true' && inputs.save == 'true' && steps.llvm.outputs.cache-hit != 'true'
+      uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: ${{ runner.temp }}/llvm
+        key: ${{ steps.llvm.outputs.cache-primary-key }}

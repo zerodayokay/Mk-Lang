@@ -10,7 +10,9 @@
 #
 # How: the build job runs with a read-only token and no secrets so fork pull
 # requests can run safely; only the separate deploy job gets pages: write and
-# id-token: write and runs actions/deploy-pages on zerodayokay/Mk-Lang.
+# id-token: write and runs actions/deploy-pages on zerodayokay/Mk-Lang. A newer
+# push cancels the build it replaces, per branch or pull request; deployments
+# take turns and are never cancelled halfway.
 name: Docs
 
 on:
@@ -40,12 +42,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   build:
+    concurrency:
+      group: docs-build-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -93,6 +94,9 @@ jobs:
   deploy:
     if: github.event_name != 'pull_request' && github.repository == 'zerodayokay/Mk-Lang'
     needs: build
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
