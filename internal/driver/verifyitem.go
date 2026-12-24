@@ -190,7 +190,7 @@ type codeLine struct {
 // diagnostics and body marks that lie in it.
 type editedFile struct {
 	path  string
-	moves moveMap
+	moves *moveMap
 	text  string // after the edits
 	// had counts the base report's diagnostics, their lines as after the
 	// edits; found are the recheck's, of every phase, in phase order.

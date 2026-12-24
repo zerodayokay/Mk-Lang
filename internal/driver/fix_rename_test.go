@@ -2,16 +2,19 @@
 // changes what a program computes.
 //
 // What: TestFixRename_Programs, TestFixRename_Package,
-// TestFixRename_BrokenGroupDropped and TestFixRename_Moves.
+// TestFixRename_BrokenGroupDropped, TestFixRename_Moves,
+// TestFixRename_MovesEveryPlace and TestFixRename_Work.
 //
 // How: each program goes through a dry run, mk fix and a second mk fix, and a
 // clean result is built and run; its Assert calls tell two bindings apart. The
 // verification of the loop is tried on renames that miss a use or take one
-// from another name.
+// from another name; its work on many renames is counted, never timed.
 
 package driver
 
 import (
+	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
@@ -445,5 +448,109 @@ func TestFixRename_Moves(t *testing.T) {
 	}
 	if p, ok := m.follow(place{"b", 7}); !ok || p.off != 7 {
 		t.Errorf("another file moved: %v", p)
+	}
+}
+
+// TestFixRename_MovesEveryPlace: the place found by halving is the one that
+// adding up the edits before it gives, wherever insertions, deletions and
+// replacements stand side by side.
+func TestFixRename_MovesEveryPlace(t *testing.T) {
+	t.Parallel()
+	texts := []string{"", "n2", "n: n2", "long_name"}
+	for seed := range int64(200) {
+		rnd := rand.New(rand.NewSource(seed))
+		var edits []diag.Edit
+		for at := uint32(rnd.Intn(3)); len(edits) < 12; {
+			width := uint32(rnd.Intn(4))
+			e := diag.Edit{Span: source.Span{File: 1, Start: at, End: at + width}, Text: texts[rnd.Intn(len(texts))]}
+			if width == 0 {
+				e.Text = "in: "
+			}
+			edits = append(edits, e)
+			at += width + uint32(rnd.Intn(3)) // 0: the next edit starts where this one ends
+			if width == 0 && rnd.Intn(2) == 0 {
+				at++
+			}
+		}
+		rnd.Shuffle(len(edits), func(i, j int) { edits[i], edits[j] = edits[j], edits[i] })
+		m := movesOf([]fixCand{{path: "a", edits: edits[:5]}, {path: "a", edits: edits[5:]}})
+		for off := range uint32(70) {
+			want, gone, name := int(off), false, 0
+			for _, e := range edits {
+				switch {
+				case e.Span.End <= off:
+					want += len(e.Text) - int(e.Span.End-e.Span.Start)
+				case e.Span.Start <= off:
+					name = strings.LastIndexByte(e.Text, ' ') + 1
+					gone = e.Span.Start != off || name == len(e.Text)
+				}
+			}
+			if p := m.at("a", off); int(p.off) != want {
+				t.Fatalf("seed %d: %d is at %d, want %d: %v", seed, off, p.off, want, edits)
+			}
+			if p, ok := m.follow(place{"a", off}); ok == gone || ok && int(p.off) != want+name {
+				t.Fatalf("seed %d: the name at %d is at %d %v, want %d %v: %v", seed, off, p.off, ok, want+name, !gone, edits)
+			}
+		}
+	}
+}
+
+// TestFixRename_Work: judging a set looks at each name a few times, however
+// many renames the set has. Twice the renames cost about twice as much, a
+// halving's few more steps aside.
+func TestFixRename_Work(t *testing.T) {
+	t.Parallel()
+	repeat := func(n int, format string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(strings.ReplaceAll(format, "#", fmt.Sprint(i)))
+		}
+		return b.String()
+	}
+	for _, c := range []struct {
+		name string
+		src  func(n int) string
+	}{
+		{"one miscased local in each function", func(n int) string {
+			return repeat(n, "F#(a: int): int {\n    maxSize := a\n    b := maxSize + a\n    return b + maxSize\n}\n")
+		}},
+		{"one shadowing local in each function", func(n int) string {
+			return repeat(n, "F#(a: int): int {\n    if a > 0 {\n        a := 7\n        return a\n    }\n    return a\n}\n")
+		}},
+		{"many shadowing locals in one function", func(n int) string {
+			return "F(a: int) {\n" + repeat(n, "    if a > # {\n        a := 7\n        _ = a\n    }\n") + "}\n"
+		}},
+		{"keyword names", func(n int) string {
+			return repeat(n, "F#(a: int): int {\n    gen := a\n    return gen + gen\n}\n")
+		}},
+		{"keyword names beside a syntax error", func(n int) string {
+			return repeat(n, "F#(a: int): int {\n    gen := a\n    return gen + gen\n}\n") + "Bad() {\n    x := )\n}\n"
+		}},
+	} {
+		steps := func(n int) int {
+			const path = "main.mk"
+			src := c.src(n) + "export Main(sys: &System) {\n}\n"
+			before := bareCheck(path, src)
+			var set []fixCand
+			for _, e := range before.res.Report.Diags {
+				for _, f := range e.Diag.Fixes {
+					set = append(set, fixCand{path: path, edits: f.Edits, d: e.Diag})
+				}
+			}
+			if len(set) != n {
+				t.Fatalf("%s: %d fixes for %d names:\n%s", c.name, len(set), n, diagLines(before.res))
+			}
+			ov := &overlay{files: map[string]string{path: src}}
+			ov.apply(set)
+			after := bareCheck(path, ov.files[path])
+			x := newRenameCheck(set, before.names, after.names, before.res, after.res)
+			if bad := x.broken(); len(bad) > 0 {
+				t.Fatalf("%s: renames %v are refused", c.name, bad)
+			}
+			return x.steps + x.moves.steps
+		}
+		if one, two := steps(100), steps(200); one == 0 || two > one*5/2 {
+			t.Errorf("%s: %d names and edits looked at for 100 renames, %d for 200", c.name, one, two)
+		}
 	}
 }

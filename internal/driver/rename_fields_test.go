@@ -36,6 +36,57 @@ struct In {
     x2: int
 }
 
+Box[T].New(x: T): Box[T] {
+    return Box[T](x: x, x2: x)
+}
+
+Box[T].Add(self, x: int): int {
+    return x + 1
+}
+
+Box[T].Pick[U: Plain](self, x: U): U {
+    return x
+}
+
+struct Row[T: Plain, const n: int] {
+    x: T
+    x2: int
+}
+
+Row[T, n].New(x: T): Row[T, n] {
+    return Row[T, n](x: x, x2: n)
+}
+
+enum Tree[T: Plain] {
+    Nil
+    Leaf(x: T, x2: T)
+}
+
+Tree[T].New(x: T): Tree[T] {
+    return Tree[T].Leaf(x: x, x2: x)
+}
+
+Tree[T].Or(self, x: T): T {
+    return match self {
+        .Nil { x }
+        .Leaf(x: a, ..) { a }
+    }
+}
+
+Tree[T].Second(self, x: T): T {
+    return match self {
+        .Nil { x }
+        .Leaf(x2: b, ..) { b }
+    }
+}
+
+type Leafy = Tree[int]
+
+struct Calls {
+    f: fn(int): int
+    x2: int
+}
+
 type Q = P
 
 type Num = int
@@ -105,6 +156,24 @@ var shorthandRows = []struct {
 	{name: "error value", body: "e := Bad(x, x2: 1)\n        return e.x * 10 + e.x2", want: 71},
 	{name: "method of a struct", body: "return P.New(x).V()", want: 70},
 	{name: "method of an enum", body: "return Shape.New(x).V()", want: 70},
+	{name: "method of a generic struct", body: "b := Box[int].New(x)\n        return b.x * 10 + b.x2", want: 77},
+	{name: "method of a const generic", body: "r := Row[int, 1 + 1].New(x)\n        return r.x * 10 + r.x2", want: 72},
+	{name: "const generic struct", body: "r := Row[int, 1 + 1](x, x2: 1)\n        return r.x * 10 + r.x2", want: 71},
+	{name: "method of a generic enum", body: "return Tree[int].New(x).Or(0)", want: 7},
+	{name: "generic variant", body: "t := Tree[int].Leaf(x, x2: 1)\n        return t.Or(0) * 10 + t.Second(0)", want: 71},
+	{name: "generic variant, rest zero", body: "t := Tree[int].Leaf(x, ..zero)\n        return t.Or(0) * 10 + t.Second(0)", want: 70},
+	{name: "variant through an alias", body: "t := Leafy.Leaf(x, ..zero)\n        return t.Or(0) * 10 + t.Second(0)", want: 70},
+	{name: "variant with brackets", body: "return Shape.Bar[int](x, ..zero).V()", want: 70},
+	{name: "generic variant with brackets", body: "t := Tree[int].Leaf[int](x, ..zero)\n        return t.Or(0) * 10 + t.Second(0)", want: 70},
+	{name: "method of a variant", body: "return Tree[int].Nil.Or(x)", want: 7},
+	{name: "method of a call", body: "return Box[int].New(1).Add(x)", want: 8},
+	{name: "method of a call's field", body: "return In(x: P(x: 1, x2: 2), x2: 3).x.V() + Box[int].New(1).Add(x)", want: 20},
+	{name: "method of an element", body: "bs := [Box[int].New(1)]\n        return bs[0].Add(x)", want: 8},
+	{name: "method in parentheses", body: "return (Box[int].New(1)).Add(x)", want: 8},
+	{name: "generic method", body: "b := Box[int].New(1)\n        return b.Pick[int](x) + Box[int].New(1).Pick[int](x)", want: 14},
+	{name: "function field", body: "c := Calls(f: Twice, x2: 0)\n        return c.f(x) + (c.f)(x)", want: 28},
+	{name: "function field of a call", body: "return Calls(f: Twice, x2: 0).f(x)", want: 14},
+	{name: "function element of a field", body: "c := (f: [Twice, Twice])\n        g := c.f[1]\n        return g(x) + (c.f[0])(x)", want: 28},
 	{name: "function", body: "return Twice(x)", want: 14},
 	{name: "generic function", body: "return Same(x) + Same[int](x)", want: 14},
 	{name: "conversion", body: "return int(i64(x))", want: 7},
@@ -222,7 +291,12 @@ func TestFixRename_ShorthandRecase(t *testing.T) {
 // be told from a method there, so the rename is withheld whole.
 func TestFixRename_ShorthandFiles(t *testing.T) {
 	t.Parallel()
-	const geo = "export struct P {\n    export x: int\n    export x2: int\n}\n\nexport enum Shape {\n    Bar(x: int, x2: int)\n}\n"
+	const geo = "export struct P {\n    export x: int\n    export x2: int\n}\n\nexport enum Shape {\n    Bar(x: int, x2: int)\n}\n" +
+		"\nexport struct Box[T: Plain] {\n    export x: T\n    export x2: T\n}\n" +
+		"\nexport Box[T].New(x: T): Box[T] {\n    return Box[T](x: x, x2: x)\n}\n" +
+		"\nexport Box[T].Add(self, x: int): int {\n    return x\n}\n" +
+		"\nexport enum Tree[T: Plain] {\n    Nil\n    Leaf(x: T, x2: T)\n}\n" +
+		"\nexport Same[T: Plain](x: T): T {\n    return x\n}\n"
 	const head = "import src.geo\n\nF(x: int): int {\n    if x > 0 {\n        x := x + 4\n        "
 	const tail = "\n    }\n    return x\n}\n\nexport Main(sys: &System) {\n    _ = F(3)\n}\n"
 	files := func(use string) map[string]string {
@@ -231,6 +305,24 @@ func TestFixRename_ShorthandFiles(t *testing.T) {
 	res, got := fixTree(t, files("p := geo.P(x, x2: 0)\n        return p.x"), "")
 	if want := strings.Replace(head, "x := x", "x3 := x", 1) + "p := geo.P(x: x3, x2: 0)\n        return p.x" + tail; res.Stopped != "clean" || got["src/main.mk"] != want {
 		t.Errorf("stopped %s:\n%s\n%s", res.Stopped, got["src/main.mk"], diagLines(res.Final))
+	}
+	for _, c := range []struct{ name, use, want string }{
+		{"generic struct", "b := geo.Box[int](x, x2: 0)\n        return b.x", "geo.Box[int](x: x3, x2: 0)"},
+		{"method of a generic struct", "return geo.Box[int].New(x).x", "geo.Box[int].New(x2)"},
+		{"method of its value", "return geo.Box[int].New(1).Add(x)", "geo.Box[int].New(1).Add(x2)"},
+		{"generic function", "return geo.Same[int](x)", "geo.Same[int](x2)"},
+	} {
+		res, got := fixTree(t, files(c.use), "")
+		if res.Stopped != "clean" || !strings.Contains(got["src/main.mk"], c.want) {
+			t.Errorf("%s: stopped %s, want %s:\n%s\n%s", c.name, res.Stopped, c.want, got["src/main.mk"], diagLines(res.Final))
+		}
+	}
+	for _, use := range []string{"s := geo.Tree[int].Leaf(x, ..zero)", "s := geo.Tree[int].Leaf[int](x, ..zero)", "s := geo.Shape.Bar[int](x, ..zero)"} {
+		in := files(use + "\n        _ = s")
+		res, got := fixTree(t, in, "")
+		if text := res.Final.Report.Text(res.Final.Sources); got["src/main.mk"] != in["src/main.mk"] || !strings.Contains(text, "may also name a field at 6:") {
+			t.Errorf("%s: stopped %s:\n%s\n%s", use, res.Stopped, got["src/main.mk"], text)
+		}
 	}
 	in := files("s := geo.Shape.Bar(x, x2: 0)\n        return match s {\n            .Bar(x: a, ..) { a }\n        }")
 	res, got = fixTree(t, in, "")

@@ -62,6 +62,8 @@ type Module struct {
 	// fixups are recase and rename fixes completed after the walks, when
 	// every reference is known (E0206 and E0207 fixes).
 	fixups []fixup
+	// renameSteps counts the names applyFixups looked at.
+	renameSteps int
 	// pendOwners are the Type.Name methods whose owner Settle decides.
 	pendOwners []pendOwner
 	// imported caches the scope records of the modules this module's files
@@ -291,9 +293,15 @@ func dup(at, first source.Span, name string, what string) *diag.Diagnostic {
 // nextFree appends the next free digit to a name for the E0206 rename fix.
 // taken holds of finitely many names, so the search ends.
 func nextFree(name string, taken func(string) bool) string {
-	for n := 2; ; n++ {
+	c, _ := nextFreeFrom(name, 2, taken)
+	return c
+}
+
+// nextFreeFrom is nextFree from digit n on, with the digit it appended.
+func nextFreeFrom(name string, n int, taken func(string) bool) (string, int) {
+	for ; ; n++ {
 		if c := name + strconv.Itoa(n); !taken(c) {
-			return c
+			return c, n
 		}
 	}
 }
