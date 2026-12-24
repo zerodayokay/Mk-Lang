@@ -815,7 +815,15 @@ test "SetBuffers(16384, 0) stalls backpressured writes before 256 KiB and recove
     Assert(a.stalled)
     try BackpressureDrain(sys.io, &s, a.queued)
     (stalled, queued) := try BackpressureFill(sys.io, &c, BackpressureMaxWrites)
-    try sys.Print("window as set: stalled {stalled} after {queued} bytes\n", (stalled, queued))
+    try sys.Print(
+        "window as set: stalled {stalled} after {queued} bytes, buffers {recv} and {send}\n",
+        (
+            stalled,
+            queued,
+            recv: rt.SockOptionGet(sys.io, s.h, core.IoSockRecvBuffer).value,
+            send: rt.SockOptionGet(sys.io, c.h, core.IoSockSendBuffer).value,
+        ),
+    )
     Assert(a.queued > 0 && a.queued < BackpressureMaxQueuedBytes)
     Assert(stalled && queued > 0 && queued < BackpressureMaxQueuedBytes)
     // Drain from s, then send tail. Each of the two cancelled Writes may have

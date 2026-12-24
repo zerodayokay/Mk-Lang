@@ -8,8 +8,11 @@
 //
 // How: creates unique temporary directories under fs.TempDir, cleans up with
 // RemoveAll on defer, and spawns concurrent tasks under Scope for Watch tests.
+// A task that changes a file again first waits until the change before was
+// reported: a system may report two quick changes as one.
 
 import std.core
+import std.raw
 import std.time
 
 TestJoinPath(a: &Arena, dir: str, name: str): OutOfMemory!str from a {
@@ -126,14 +129,24 @@ test "fs.RealPath resolves dot segments and symlinks to canonical absolute path"
     Assert(not_found)
 }
 
-WatchMutateTask(io: Io, p1: str, p2: str) {
+// What the watcher has seen of WatchMutateTask's changes.
+const WatchSawCreate: u32 = 1
+const WatchSawRename: u32 = 2
+
+// WatchMutateTask creates p1, writes it again, renames it to p2 and removes
+// that. It renames and removes once seen says the change before was reported.
+WatchMutateTask(io: Io, p1: str, p2: str, seen: &raw.Atomic[u32]) {
     io.Sleep(time.Millis(15)) else return
     WriteAll(io, p1, "first".AsBytes()) else return
     io.Sleep(time.Millis(15)) else return
     WriteAll(io, p1, "second update".AsBytes()) else return
-    io.Sleep(time.Millis(15)) else return
+    for seen.Load() < WatchSawCreate {
+        io.Sleep(time.Millis(5)) else return
+    }
     Rename(io, p1, p2) else return
-    io.Sleep(time.Millis(15)) else return
+    for seen.Load() < WatchSawRename {
+        io.Sleep(time.Millis(5)) else return
+    }
     Remove(io, p2) else return
 }
 
@@ -150,8 +163,9 @@ test "fs.Watch reports directory create, modify, rename and remove events" (sys:
     var saw_modify := false
     var saw_rename := false
     var saw_remove := false
+    seen := raw.Atomic[u32].New(0)
     scope sc := sys.io.Scope() {
-        sc.go WatchMutateTask(sys.io, p1, p2)
+        sc.go WatchMutateTask(sys.io, p1, p2, &seen)
         scope ev_sc := sys.io.Scope() {
             ev_sc.CancelAfter(time.Seconds(5))
             for _ in 0..32 {
@@ -179,11 +193,16 @@ test "fs.Watch reports directory create, modify, rename and remove events" (sys:
                     }
                     _ {}
                 }
+                if saw_create {
+                    seen.Store(if saw_rename { WatchSawRename } else { WatchSawCreate })
+                }
                 if saw_create && saw_rename && saw_remove {
                     break
                 }
             }
         }
+        // The task ends even when an event never came.
+        seen.Store(WatchSawRename)
     }
     Assert(saw_create)
     Assert(saw_rename)
