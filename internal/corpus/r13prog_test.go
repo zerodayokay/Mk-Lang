@@ -232,14 +232,20 @@ type r13Program struct {
 
 func r13Make(data []byte) *r13Program {
 	g := &r13Gen{data: data, used: r13Set{}, class: r13Set{}}
-	if i := g.n(2 * len(r13Themes)); i > 0 && i <= len(r13Themes) {
+	if i := g.n(len(r13Themes) + 3); i > 0 && i <= len(r13Themes) {
 		g.theme = &r13Themes[i-1]
 	}
-	for i := g.n(4); i > 0; i-- {
+	setups, calls := g.n(4), 1
+	if g.small = g.n(2) == 0; g.small {
+		setups = setups/3 + 1
+	} else {
+		calls = g.n(4)/3 + 1
+	}
+	for ; setups > 0; setups-- {
 		g.setup()
 	}
 	p := &r13Program{class: g.class}
-	for i := g.n(4)/3 + 1; i > 0; i-- {
+	for ; calls > 0; calls-- {
 		p.calls = append(p.calls, g.call(p))
 	}
 	var b strings.Builder
@@ -454,7 +460,7 @@ func (g *r13Gen) operand(inferred, stored bool) *r13Node {
 func (g *r13Gen) call(p *r13Program) r13Call {
 	c := r13Call{}
 	c.form = []string{"call", "method", "list-method", "constructor", "record", "generic", "generic-explicit",
-		"fn-value", "const-fn", "slice-method", "value-method", "container-method", "enum", "array"}[g.n(14)]
+		"fn-value", "const-fn", "slice-method", "value-method", "container-method", "enum", "array", "assign", "assign"}[g.n(16)]
 	g.mark("form-" + c.form)
 	v := g.id("v")
 	c.pre = v + " := "
@@ -462,6 +468,8 @@ func (g *r13Gen) call(p *r13Program) r13Call {
 	switch c.form {
 	case "list-method", "slice-method":
 		g.builtin(&c)
+	case "assign":
+		g.assign(&c)
 	default:
 		g.generated(p, &c, v)
 	}
@@ -505,6 +513,23 @@ func (g *r13Gen) call(p *r13Program) r13Call {
 	}
 	p.alias = p.alias || borrows.meets(values)
 	return c
+}
+
+// assign is a plain or compound assignment, whose right side is evaluated
+// before its place: the explicit form names the right side alone.
+func (g *r13Gen) assign(c *r13Call) {
+	p := g.n(4) == 3
+	pl := g.place(p, true, 1)
+	pl.node.borrow, pl.node.victim, pl.node.excl, pl.node.mut = true, pl.safe, true, true
+	op, ty := []string{" = ", " +%= ", " *%= "}[g.n(3)], r13Int
+	if p {
+		op, ty = " = ", r13P
+	}
+	if op != " = " {
+		g.mark("compound-assign")
+	}
+	c.pre, c.after = "", nil
+	c.node = r13Join(r13Int, true, []string{"", op, ""}, pl.node, g.value(ty, 2))
 }
 
 // builtin is a std method with an exclusive receiver.
@@ -552,9 +577,14 @@ func (g *r13Gen) generated(p *r13Program, c *r13Call, v string) {
 		g.arrayOf(c, v)
 		return
 	}
+	values := g.n(4) == 3 // no borrow form, so only the values' own order
 	for i := g.n(3) + 2; i > 0; i-- {
 		g.lend = !generic && !stored
-		ops = append(ops, g.operand(generic || untyped, stored))
+		if values {
+			ops = append(ops, g.value([]r13Ty{r13Int, r13Int, r13Int, r13P, r13HM}[g.n(5)], 1))
+		} else {
+			ops = append(ops, g.operand(generic || untyped, stored))
+		}
 		g.lend = false
 	}
 	if c.form == "const-fn" {

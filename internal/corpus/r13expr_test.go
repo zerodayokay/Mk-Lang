@@ -25,6 +25,7 @@ package corpus
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -75,6 +76,7 @@ type r13Node struct {
 	borrow bool // `&p`, `mut p` or a capturing literal: formed after the values
 	hoist  bool // kids are operands evaluated left to right, each nameable
 	inline bool // kids are array elements: R13 forms no borrow of them late
+	deref  bool // a kid or n itself reads through a reference or a view
 	effect bool // evaluating it writes a local or may leave the function
 	seg    []string
 	kids   []*r13Node
@@ -100,6 +102,7 @@ func r13Join(ty r13Ty, hoist bool, seg []string, kids ...*r13Node) *r13Node {
 	for _, k := range kids {
 		n.roots.add(k.roots)
 		n.effect = n.effect || k.effect
+		n.deref = n.deref || k.deref
 	}
 	return n
 }
@@ -118,6 +121,25 @@ func (n *r13Node) with(kid func(*r13Node) string) string {
 	return b.String()
 }
 
+// thenPlain reports whether some value of n reads through a reference and a
+// later value beside it reads or moves the same local and runs nothing.
+func (n *r13Node) thenPlain() bool {
+	for i, a := range n.kids {
+		if a.thenPlain() {
+			return true
+		}
+		if a.borrow || !a.deref || !n.hoist {
+			continue
+		}
+		for _, b := range n.kids[i+1:] {
+			if !b.borrow && !b.effect && b.roots.meets(a.roots) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // r13Gen is one program's choices.
 type r13Gen struct {
 	data []byte
@@ -130,6 +152,10 @@ type r13Gen struct {
 	ids   int
 	picks [2][]int // the place shapes drawn so far, int then P
 	theme *r13Theme
+	// small programs have one call of a few plain operands: most of what
+	// two operands can do to one local shows without nesting, which more
+	// often than not makes both forms illegal for some other reason.
+	small bool
 	// lend: the operand is an argument of a parameter with a concrete type,
 	// where a bare `mut T` local is lent and formed with the borrows (R12).
 	lend bool
@@ -191,6 +217,9 @@ func (g *r13Gen) local(name string) string {
 // index is an index expression for a sequence of size elements. Few are out
 // of range, so some calls panic with bounds.
 func (g *r13Gen) index(depth, size int) *r13Node {
+	if g.small {
+		return r13Leaf(r13Int, fmt.Sprint(g.n(size)))
+	}
 	switch g.n(8) {
 	default:
 		return r13Leaf(r13Int, fmt.Sprint(g.n(size)))
@@ -224,17 +253,55 @@ type r13Theme struct {
 var r13Themes = []r13Theme{{[2]int{0, -1}, -1}, {[2]int{2, -1}, 0}, {[2]int{5, -1}, 1}, {[2]int{4, -1}, 2},
 	{[2]int{9, 2}, 3}, {[2]int{8, 0}, -1}, {[2]int{8, 1}, -1}, {[2]int{8, 3}, -1}, {[2]int{7, -1}, -1}}
 
+// Kinds of reference locals a place may go through, exclusive ones first.
+var (
+	r13IntRefs = []string{"mut int", "mut mut int", "&int", "&&int"}
+	r13SeqRefs = []string{"mut []int", "HM", "[]int", "HS"}
+	r13PRefs   = []string{"mut P", "&P"}
+)
+
+// r13Kinds is kinds, or its exclusive half when mut.
+func r13Kinds(kinds []string, mut bool) []string {
+	if mut {
+		return kinds[:len(kinds)/2]
+	}
+	return kinds
+}
+
+// reach is the shape of a place of type ty through a reference local there
+// is, -1 when there is none.
+func (g *r13Gen) reach(ty int, mut bool) int {
+	var fit []int
+	for _, r := range g.refs {
+		switch {
+		case ty == 1 && slices.Contains(r13Kinds(r13PRefs, mut), r.kind):
+			fit = append(fit, 4)
+		case ty == 0 && slices.Contains(r13Kinds(r13IntRefs, mut), r.kind):
+			fit = append(fit, 10)
+		case ty == 0 && slices.Contains(r13Kinds(r13SeqRefs, mut), r.kind):
+			fit = append(fit, 13)
+		case ty == 0 && slices.Contains(r13Kinds(r13PRefs, mut), r.kind):
+			fit = append(fit, 8)
+		}
+	}
+	if len(fit) == 0 {
+		return -1
+	}
+	return fit[g.n(len(fit))]
+}
+
 // shape draws one of k place shapes: the theme's or one through a reference
 // in a program with a theme, else half the time one drawn before.
-func (g *r13Gen) shape(ty, k int) int {
+func (g *r13Gen) shape(ty, k int, mut bool) int {
 	if g.theme != nil && g.theme.place[ty] >= 0 {
 		switch g.n(8) {
 		default:
 			return g.theme.place[ty]
-		case 4, 5:
-			return [2]int{10, 4}[ty]
-		case 6:
-			return [2]int{13, 4}[ty]
+		case 3, 4, 5, 6:
+			if i := g.reach(ty, mut); i >= 0 {
+				return i
+			}
+			return g.theme.place[ty]
 		case 7:
 			return g.n(k)
 		}
@@ -264,7 +331,7 @@ func (g *r13Gen) place(p, mut bool, depth int) r13Place {
 		return g.placeAt(root, before, after, g.index(depth, size), safe, true, nil)
 	}
 	if p {
-		switch g.shape(1, 6) {
+		switch g.shape(1, 6, mut) {
 		default:
 			return plain(g.local("p"), "p")
 		case 1:
@@ -277,18 +344,14 @@ func (g *r13Gen) place(p, mut bool, depth int) r13Place {
 			g.mark("list-struct")
 			return at("lp", "lp[", "]", 2, "lp")
 		case 4, 5:
-			kinds := []string{"mut P", "&P"}
-			if mut {
-				kinds = kinds[:1]
-			}
-			if r := g.ref(kinds...); r != nil {
+			if r := g.ref(r13Kinds(r13PRefs, mut)...); r != nil {
 				g.mark("through-ref")
-				return r13Place{node: r13Leaf(r13P, "*"+r.name, r13Keys(r)...), safe: "*" + r.name, mutable: r.kind == "mut P"}
+				return r13Place{node: r13Leaf(r13P, "*"+r.name, r13Keys(r)...).through(), safe: "*" + r.name, mutable: r.kind == "mut P"}
 			}
 			return plain(g.local("p"), "p")
 		}
 	}
-	switch g.shape(0, 16) {
+	switch g.shape(0, 16, mut) {
 	default:
 		return plain(g.local("n"), "n")
 	case 1:
@@ -322,26 +385,18 @@ func (g *r13Gen) place(p, mut bool, depth int) r13Place {
 		g.mark("nested-field")
 		return at("o", "o.xs[", "]", 4, "o")
 	case 10, 11, 12:
-		kinds := []string{"mut int", "mut mut int", "&int", "&&int"}
-		if mut {
-			kinds = kinds[:2]
-		}
-		if r := g.ref(kinds...); r != nil {
+		if r := g.ref(r13Kinds(r13IntRefs, mut)...); r != nil {
 			stars := "*"
 			if r.kind == "mut mut int" || r.kind == "&&int" {
 				stars = "**"
 				g.mark("ref-to-ref")
 			}
 			g.mark("through-ref")
-			return r13Place{node: r13Leaf(r13Int, stars+r.name, r13Keys(r)...), safe: stars + r.name, mutable: strings.HasPrefix(r.kind, "mut")}
+			return r13Place{node: r13Leaf(r13Int, stars+r.name, r13Keys(r)...).through(), safe: stars + r.name, mutable: strings.HasPrefix(r.kind, "mut")}
 		}
 		return plain(g.local("n"), "n")
 	case 13, 14, 15:
-		kinds := []string{"mut []int", "HM", "[]int", "HS"}
-		if mut {
-			kinds = kinds[:2]
-		}
-		if r := g.ref(kinds...); r != nil {
+		if r := g.ref(r13Kinds(r13SeqRefs, mut)...); r != nil {
 			seq := r.name
 			g.mark("through-slice")
 			if strings.HasPrefix(r.kind, "H") {
@@ -349,10 +404,18 @@ func (g *r13Gen) place(p, mut bool, depth int) r13Place {
 				g.mark("slice-in-record")
 			}
 			safe := seq + "[..]"
-			return g.placeAt(r.name, seq+"[", "]", g.index(depth, 4), safe, r.kind == "mut []int" || r.kind == "HM", r.roots)
+			pl := g.placeAt(r.name, seq+"[", "]", g.index(depth, 4), safe, r.kind == "mut []int" || r.kind == "HM", r.roots)
+			pl.node.through()
+			return pl
 		}
 		return at("a", "a[", "]", 4, "a")
 	}
+}
+
+// through marks a node that reads through a reference local.
+func (n *r13Node) through() *r13Node {
+	n.deref = true
+	return n
 }
 
 func r13Keys(r *r13Local) []string {
@@ -501,6 +564,9 @@ func (g *r13Gen) literal() *r13Node {
 
 // value is an ordinary operand of type ty.
 func (g *r13Gen) value(ty r13Ty, depth int) *r13Node {
+	if g.small {
+		depth = 0
+	}
 	call := func(open string, kids ...*r13Node) *r13Node {
 		seg := []string{open}
 		for i := 1; i < len(kids); i++ {
@@ -589,12 +655,12 @@ func (g *r13Gen) intValue(depth int, call func(string, ...*r13Node) *r13Node) *r
 		n.effect = true
 		return n
 	}
-	k := g.n(24)
-	if depth <= 0 && k >= 12 {
+	k := g.n(28)
+	if depth <= 0 && k >= 12 && k < 24 {
 		k -= 12
 	}
 	switch k {
-	default: // 0 to 6: a read of a place
+	default: // 0 to 6 and 24 on: a read of a place
 		n := g.place(false, false, depth).node
 		n.ty = r13Int
 		return n
@@ -624,9 +690,14 @@ func (g *r13Gen) intValue(depth int, call func(string, ...*r13Node) *r13Node) *r
 		return call(g.local("fv")+"(", g.value(r13Int, depth-1))
 	case 18, 19:
 		g.mark("binary")
-		op := []string{" +% ", " *% ", " / "}[g.n(3)]
-		n := r13Join(r13Int, true, []string{"(", op, ")"}, g.value(r13Int, depth-1), g.value(r13Int, depth-1))
-		n.effect = n.effect || op == " / "
+		// The divisor is a call, since a division of literals by zero is
+		// E0303 and one that runs is a panic.
+		op, end := []string{" +% ", " *% ", " / Low("}[g.n(3)], ")"
+		if op == " / Low(" {
+			end = "))"
+		}
+		n := r13Join(r13Int, true, []string{"(", op, end}, g.value(r13Int, depth-1), g.value(r13Int, depth-1))
+		n.effect = n.effect || end == "))"
 		return n
 	case 20:
 		g.mark("if-operand")
