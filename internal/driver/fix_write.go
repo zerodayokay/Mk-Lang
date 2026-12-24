@@ -50,11 +50,11 @@ func writeTogether(files []newText, rename func(from, to string) error) error {
 			path, err = filepath.EvalSymlinks(path)
 		}
 		if err != nil {
-			return usagef("cannot write %s: %v; no file was changed", f.path, err)
+			return usagef("cannot write %s: %v; the fixes changed no file", f.path, err)
 		}
 		mode, old, err := readForReplace(path)
 		if err != nil {
-			return usagef("cannot write %s: %v; no file was changed", f.path, err)
+			return usagef("cannot write %s: %v; the fixes changed no file", f.path, err)
 		}
 		steps = append(steps, step{path: path})
 		st := &steps[len(steps)-1]
@@ -62,7 +62,7 @@ func writeTogether(files []newText, rename func(from, to string) error) error {
 			st.old, err = writeBeside(path, old, mode)
 		}
 		if err != nil {
-			return usagef("cannot write beside %s: %v; no file was changed", f.path, err)
+			return usagef("cannot write beside %s: %v; the fixes changed no file", f.path, err)
 		}
 	}
 	for i, st := range steps {
@@ -80,7 +80,7 @@ func writeTogether(files []newText, rename func(from, to string) error) error {
 		if len(lost) > 0 {
 			return usagef("cannot write %s: %v; %s", files[i].path, err, strings.Join(lost, "; "))
 		}
-		return usagef("cannot write %s: %v; no file was changed", files[i].path, err)
+		return usagef("cannot write %s: %v; the fixes changed no file", files[i].path, err)
 	}
 	return nil
 }

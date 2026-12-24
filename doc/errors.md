@@ -44,7 +44,7 @@ rejected (...):
 | Class | Meaning | Applied by `mk fix` |
 |---|---|---|
 | Proven | The edit keeps the program's behaviour, and is checked by recompiling | Yes |
-| Compiles | The function it edits passes every check with the edit, but the edit changes what the program does | No, it is offered |
+| Compiles | The function it edits passes every check with the edit, or only its types where the reason says so, but the edit changes what the program does | No, it is offered |
 | Alternatives | Named options for you to choose from. Nothing is checked | No |
 | None | No fix exists | No |
 

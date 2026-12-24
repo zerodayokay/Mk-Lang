@@ -290,7 +290,7 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 		}
 		if err := writeTogether(files, os.Rename); err != nil { // fix_write.go
 			if len(hashFiles) > 0 {
-				err = usagef("%v by the fixes after the pkg-sum round, which had written %s", err, strings.Join(hashFiles, " and "))
+				err = usagef("the pkg-sum round wrote %s, but then: %v", strings.Join(hashFiles, " and "), err)
 			}
 			out.Files = hashFiles
 			return out, err

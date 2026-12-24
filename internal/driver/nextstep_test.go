@@ -88,6 +88,8 @@ func TestArrayViewFix(t *testing.T) {
 		{"mut reference field", "F(p: mut Page) {\n    Fill(@)\n}\n", "p.buf", "mut p.buf[..]", "mut p.buf"},
 		{"mut slice element", "F(ps: mut []Page) {\n    Fill(@)\n}\n", "ps[0].buf", "mut ps[0].buf[..]", "mut ps[0].buf"},
 		{"mut dereference", "F(p: mut [4]u8) {\n    Fill(@)\n}\n", "*p", "mut (*p)[..]", "mut *p"},
+		{"mut reference bound by a pattern", "F(o: ?mut Page) {\n    match o {\n        some(p) { Fill(@) }\n        none { }\n    }\n}\n", "p.buf", "mut p.buf[..]", "mut p.buf"},
+		{"mut slice bound by a pattern", "F(o: ?mut []Page) {\n    match o {\n        some(ps) { Fill(@) }\n        none { }\n    }\n}\n", "ps[0].buf", "mut ps[0].buf[..]", "mut ps[0].buf"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

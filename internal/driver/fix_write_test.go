@@ -40,7 +40,7 @@ func TestFixWritesAllOrNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = s.Fix(FixOptions{})
-	if err == nil || !strings.Contains(err.Error(), "point.mk") || !strings.Contains(err.Error(), "no file was changed") {
+	if err == nil || !strings.Contains(err.Error(), "point.mk") || !strings.Contains(err.Error(), "the fixes changed no file") {
 		t.Errorf("the error is %v", err)
 	}
 	sameTree(t, dir, files)
@@ -61,8 +61,8 @@ func TestWriteTogether(t *testing.T) {
 		says  []string
 	}{
 		{"all written", func(int) bool { return false }, map[string]string{"a.mk": "a2\n", "b.mk": "b2\n", "c.mk": "c2\n"}, nil},
-		{"first fails", func(n int) bool { return n == 0 }, before, []string{"a.mk", "no file was changed"}},
-		{"last fails", func(n int) bool { return n == 2 }, before, []string{"c.mk", "no file was changed"}},
+		{"first fails", func(n int) bool { return n == 0 }, before, []string{"a.mk", "the fixes changed no file"}},
+		{"last fails", func(n int) bool { return n == 2 }, before, []string{"c.mk", "the fixes changed no file"}},
 		// a.mk and b.mk were replaced and the first to go back cannot.
 		{"putting back fails", func(n int) bool { return n == 2 || n == 3 }, map[string]string{"a.mk": "a\n", "b.mk": "b2\n", "c.mk": "c\n"}, []string{"c.mk", "b.mk", "its old text is in"}},
 	} {

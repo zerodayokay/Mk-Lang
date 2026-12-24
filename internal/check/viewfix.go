@@ -297,7 +297,7 @@ func (u *unit) mutBehind(base ast.Expr, element bool) (mutState, string) {
 		return mutUnknown, ""
 	}
 	can, name := u.mutPlace(inner)
-	if through && can == mutNeedsVar {
+	if through && (can == mutNeedsVar || can == mutNeedsCopy) {
 		return mutYes, "" // the reference is not written, only what it reaches
 	}
 	return can, name
