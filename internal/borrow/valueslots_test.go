@@ -4,8 +4,11 @@
 //
 // What: TestValueSlotOperand (an operand against an earlier one of the same
 // aggregate), TestValueSlotDestination (an assigned value against the place
-// written), TestValueSlotCallResult (a call's result against its Dest) and
-// TestValueSlotPool (how many slots a body gets).
+// written; TestValueSlotFieldDestination, TestValueSlotSliceDestination and
+// TestValueSlotCastDestination for a field, a slice and a conversion),
+// TestValueSlotCallResult (a call's result against its Dest), and
+// TestValueSlotCallResultPool and TestValueSlotPool (how many slots a body
+// gets).
 //
 // How: the MIR shapes lower emits, each rejected body beside the accepted one
 // that differs in the place accessed or in when the loan dies.
@@ -257,6 +260,103 @@ func TestValueSlotDestination(t *testing.T) {
 	})
 }
 
+// TestValueSlotFieldDestination: a literal assigned to a field is written
+// while its operands hold their loans, as one assigned to a whole local is.
+func TestValueSlotFieldDestination(t *testing.T) {
+	t.Parallel()
+	for _, self := range []bool{true, false} {
+		k := slotKit(t)
+		node, opt := k.named("Node"), k.tab.Optional(k.tab.Mut(types.I32))
+		k.structItem(k.main, "Two", 0, false, false, field("a", node), field("b", node))
+		two := k.named("Two")
+		m := k.body(k.sig("F", []types.Param{k.param("in", two)}, types.Void, types.EmptyErrors))
+		p := m.user("p", two, true)
+		m.set(p, use(mv(m.local(1))))
+		r := m.viaOf(m.pl(p, fld(0, node), fld(1, types.I32)))
+		o := m.temp(opt)
+		m.set(o, m.agg(mir.AggSome, types.NoItem, opt, mv(m.local(r))))
+		dst := uint32(1)
+		if self {
+			dst = 0
+		}
+		at := m.assign(m.pl(p, fld(dst, node)), m.agg(mir.AggStruct, k.item("Node"), node, mv(m.local(o)), imm(types.I32, 2)))
+		m.end(p)
+		m.ret(mir.ExitNormal)
+		if self {
+			m.expectHeldBy(t, diag.E0502, at, "this temporary")
+		} else {
+			m.expect(t, m.check(t))
+		}
+	}
+}
+
+// TestValueSlotSliceDestination: struct Tree { kids: []Tree }, and
+// q[0].kids = q[..] or p[..], a slice the assignment itself forms.
+func TestValueSlotSliceDestination(t *testing.T) {
+	t.Parallel()
+	for _, self := range []bool{true, false} {
+		k := newKit(t)
+		id := k.structItem(k.main, "Tree", 0, false, false, field("kids", types.I32))
+		tree := k.named("Tree")
+		kids := k.tab.Slice(tree)
+		k.items.Get(id).Decl.(*types.StructDecl).Fields[0].Type = kids
+		clear(k.memo)
+		arr := k.tab.Array(k.lenArg(2), tree)
+		m := k.body(k.sig("F", []types.Param{k.param("a", arr), k.param("b", arr)}, types.Void, types.EmptyErrors))
+		q := m.user("q", arr, true)
+		m.set(q, use(cp(m.local(1))))
+		i := m.temp(types.Int)
+		m.set(i, use(imm(types.Int, 0)))
+		from := mir.LocalID(2)
+		if self {
+			from = q
+		}
+		at := m.assign(m.pl(q, index(i, tree), fld(0, kids)),
+			mir.Rvalue{Kind: mir.RvSlice, Borrow: mir.Shared, Place: m.local(from), Loop: mir.NoLoop})
+		m.end(q)
+		m.ret(mir.ExitNormal)
+		if self {
+			m.expectHeldBy(t, diag.E0502, at, "the value being assigned")
+		} else {
+			m.expect(t, m.check(t))
+		}
+	}
+}
+
+// TestValueSlotCastDestination: x: A!Node borrows the payload of p: A|B!Node,
+// and p = Widen(move x) replaces it. No literal sizes the pool here.
+func TestValueSlotCastDestination(t *testing.T) {
+	t.Parallel()
+	for _, self := range []bool{true, false} {
+		k := slotKit(t)
+		node, mn := k.named("Node"), k.tab.Mut(k.named("Node"))
+		to := k.tab.ErrorUnion(k.errs("A", "B"), node)
+		k.fn("Link", []types.Param{k.param("n", mn)}, node, types.EmptyErrors).Flows.Sources = []types.Source{{Param: 1}}
+		m := k.body(k.sig("F", []types.Param{k.param("a", to), k.param("b", to)}, types.Void, types.EmptyErrors))
+		p, q := m.temp(to), m.temp(to)
+		m.set(p, use(mv(m.local(1))))
+		m.set(q, use(mv(m.local(2))))
+		a, y := m.temp(mn), m.temp(node)
+		m.set(a, mutRef(m.pl(p, down(mir.SelOk, 0, to), fld(0, node))))
+		next := m.block()
+		m.call(k.item("Link"), nil, []mir.Arg{argMove(m.local(a))}, m.local(y), next)
+		m.at(next)
+		x := m.okOf(y)
+		dst := q
+		if self {
+			dst = p
+		}
+		at := m.set(dst, mir.Rvalue{Kind: mir.RvCast, Cast: mir.CastWidenErrors, A: mv(m.local(x)), Type: to})
+		m.end(a, q, p)
+		m.ret(mir.ExitNormal)
+		if self {
+			m.expectHeldBy(t, diag.E0502, at, "this temporary")
+		} else {
+			m.expect(t, m.check(t))
+		}
+	}
+}
+
 // none appends `t = none` into a fresh temporary and returns its place.
 func (m *mb) none(opt types.TypeID) mir.Place {
 	t := m.temp(opt)
@@ -294,6 +394,32 @@ func TestValueSlotCallResult(t *testing.T) {
 			m.expect(t, m.check(t))
 		}
 	}
+}
+
+// TestValueSlotCallResultPool: a body whose one value slot is a call's
+// result, so nothing else makes the pool.
+func TestValueSlotCallResultPool(t *testing.T) {
+	t.Parallel()
+	k := slotKit(t)
+	node := k.named("Node")
+	k.fn("Link", []types.Param{k.param("n", k.tab.Mut(node))}, node, types.EmptyErrors).Flows.Sources = []types.Source{{Param: 1}}
+	in := k.param("p", node)
+	in.Var = true
+	m := k.body(k.sig("F", []types.Param{in}, types.Void, types.EmptyErrors))
+	const p = mir.LocalID(1) // a parameter: assigning a local its first value would make a slot
+	a := m.temp(k.tab.Mut(node))
+	m.set(a, mutRef(m.local(p)))
+	next := m.block()
+	at := m.call(k.item("Link"), nil, []mir.Arg{argMove(m.local(a))}, m.local(p), next)
+	m.at(next)
+	m.end(a)
+	m.ret(mir.ExitNormal)
+	ck := newChecker(m.b, k.env(m.sig))
+	ck.setup()
+	if got := len(ck.roots) - int(ck.values); got != 1 {
+		t.Errorf("%d value slots, want 1", got)
+	}
+	m.expectHeldBy(t, diag.E0502, at, "the value being assigned")
 }
 
 // TestValueSlotPool: a literal needs slots only for the operands before the
