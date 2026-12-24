@@ -125,8 +125,11 @@ for p in $programs; do
     echo "LLVM $version for $os $arch has no $p"
     continue
   fi
-  "$tree/bin/$p$exe" --version >/dev/null 2>&1 || "$tree/bin/$p$exe" -help >/dev/null 2>&1 ||
-    "$tree/bin/$p$exe" /? >/dev/null 2>&1 || { echo "::error::$p does not run"; exit 1; }
+  # Some answer --version with a complaint, such as lld itself; only a status
+  # of 126 or more means the program did not start or crashed.
+  code=0
+  "$tree/bin/$p$exe" --version </dev/null >/dev/null 2>&1 || code=$?
+  [ "$code" -lt 126 ] || { echo "::error::$p does not run (exit $code)"; exit 1; }
 done
 holds_version || { echo "::error::$tree holds no clang $version"; exit 1; }
 du -sh "$tree"
