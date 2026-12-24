@@ -94,6 +94,13 @@ test "Decode rejects one byte as Short" {
 Mk tracks loans on values and has no lifetime parameters ([why](rationale.md#why-no-lifetime-parameters)). Some shapes that a Rust programmer writes with a lifetime parameter are rejected, and the fix is usually a different shape, not an annotation.
 
 - **Reborrowing `mut T` to `&T` or `mut []T` to `[]T`.** Where a concrete `&T`, `mut T`, `[]T`, or `mut []T` is expected, write `&p` or `mut p` directly (no `*` needed; `&*p` and `mut *p` stay valid and are still required for raw pointers `*T` and generic parameters like `raw.Of(&*st)` or `Swap(mut *a, mut *b)`). Without an expected type or under a generic parameter, `&p` and `mut p` stay references to references (`&&T`, `mut &T`). [References](reference.md#references-t-and-mut-t).
+- **An element of a list can be pushed back in one call.** `try list.Push(list[0])` and `F(mut xs, xs[0])` compile for a plain element: the value is copied before the exclusive borrow is formed, as in `list.Push(list.Len())`. No local is needed. [Order of evaluation](memory.md#r13-order-of-evaluation).
+- **A reference into a list does not survive growth.** `first := &list[0]`, then a `Push`, then a use of `first` is E0501, and so is a copied record that holds such a reference. Copy the value out, keep the index, or take the reference after the push.
+- **Two elements at once come from `GetPair`.** `mut xs[i]` and `mut xs[j]` conflict (E0501) even when `i != j`. `if p := xs.GetPair(i, j) { Swap(mut *p.a, mut *p.b) }` works, and gives `none` for equal or bad indices. `Swap(p.a, p.b)` is E0409. [Views](std/core.md#views-into-a-slice).
+- **A comparison may not use the list it sorts.** `xs.Sort(fn(...) { ... xs.Len() ... })` conflicts with the receiver (E0504 or E0501). Compute the length before the call and capture that.
+- **A generic `T` parameter moves a `mut` reference.** `F(r)` lends `r` when the parameter is declared `mut U`, and moves it when it is declared `T`. Write `F(mut *r)` to keep `r`. [Reborrowing](memory.md#r12-reborrowing).
+- **`from` and `into` may be left out only on a private function.** The compiler infers them from a private body, for callers in the same module. An exported function, an interface method, a method in an `impl` block and a `fn` type must write them where the types do not settle them (E0601, E0604). [Private functions](memory.md#r9-result-sources).
+- **Storing into an arena's list stores into the arena.** A reference to a local pushed into a `List` on `sys.arena` is E0505 at the first `Push`. Store the value, or use an arena that ends inside the function. [`into`](memory.md#r11-into-and-q-into-p).
 - **Explicit zeroing and field shorthand.** Use `Zero[T]()` / `Zero()` (no import needed) for zero-valid types, `Foo(name: "hi", ..zero)` when only the omitted fields are zero-valid, and `Point(x, y)` shorthand when a local matches the field name. Non-identifier positional args (`Point(1, 2)`) remain E0305, and `Zero` rejects `str`, slices, references, `Linear` types, and structs with `invariant` (E0701). [Zero-valid types](reference.md#zero-valid-types), [Structs](reference.md#structs).
 - **Partial destructuring skips `Plain` and `Unique`, never `Linear`.** `S(a, ..) := x` and `S(..) := x` work in destructuring, `if`/`for` patterns, and `match`, skipping `Plain` and droppable `Unique` fields (like `List[int]`), while skipping or `_`-discarding a `Linear` or unbounded generic field is E0408. [Destructuring](reference.md#destructuring).
 - **Pass a reference to the call that needs it.** Rust code stores `&T` through a setter. In Mk, a struct that already holds a loan from a parameter cannot take a local's loan through an `into self` setter: the loan checker treats the store as reaching the caller's memory (E0505). Pass the reference as a parameter of the method that uses it, or build the struct with both loans at once: `Pool.New(a: &Arena, log: &Log): Pool from a, log`. A struct that holds no other loan can take the setter. [`into`](memory.md#r11-into-and-q-into-p).
@@ -195,6 +202,9 @@ Run(): int {
 
 - **Borrowed arrays coerce to slices.** `&[N]T` coerces to `[]T` and `mut [N]T` coerces to `mut []T`, while bare `[N]T` is E0301. When a `[]T` is expected, `&[]`, `&[1, 2]` and `&[0; N]` adapt their element type to `T` (`Count(&[])` and `Sum(&[1, 2])` work directly; bare `Count([])` is E0711 and `[1, 2][..]` defaults to `[]int`, E0301 against `[]u8`). [Slices](reference.md#slices-t-and-mut-t).
 - **Golden bytes are a `const` slice or `&ConstArr`.** An array constant is a value, so `Golden[..]` on a `const Golden: [4]u8` slices a temporary copy, and `g := Golden[..]` is E0506 once `g` outlives the statement. Either declare `const Golden: []u8 = [...]` (in a `const` initializer an array literal is static data) or borrow the array constant with `&Golden` (which points at its static data without copying). [Static slices](reference.md#compile-time-arenas-and-static-slices).
+- **A `mut []T` is not a `[]T`.** Read a mutable slice through `s[..]` or `&s`: `Sum(s)` is E0301. For an array, write `a[..]` or `&a` to read it and `mut a[..]` or `mut a` to write it. `mut page[..512]` lends one region of a buffer. [Slices](reference.md#slices-t-and-mut-t).
+- **Choose how to narrow.** `u8(n)` of an `int` is E0303. `Cast[u8](n)` panics when `n` does not fit, and `Trunc[u8](n)` keeps the low 8 bits. Check outside input against the range and `fail` before you `Cast` it. [Conversions](reference.md#conversions).
+- **Text is bytes.** `s.Len()` counts bytes, and `s[i]` is E0308. Use `s.Byte(i)` or `s.AsBytes()` for ASCII formats and `for c in s.Scalars()` for characters. `s[a..b]` takes byte offsets, and panics when one falls inside a character. [Strings](reference.md#strings-str), [a hex parser](std/core.md#bytes-characters-and-hex-digits).
 - **No tuples.** A function returns a record with named fields, `(lo: int, hi: int)`, and `(int, int)` is E0101. Records match by field name, so returning `(left: ..., right: ...)` where `(head: ..., tail: ...)` is expected is E0301. Take a fixed array apart by position with `[a, b] := xs`. A `mut` sub-slice is `(mut buf[i..])`, since `buf[i..]` is a shared view (E0507). [Destructuring](reference.md#destructuring).
 
 ```mk
@@ -233,10 +243,12 @@ Check(): int {
 
 ## 5. Names
 
+Locals, parameters and fields are `snake_case`. Functions, methods, types, variants, errors, constants and globals are `PascalCase`, exported or not (E0207).
+
 | You wrote | Write in Mk | Code |
 |---|---|---|
-| An item named `Plain`, `Send`, `Share`, `Freeze`, `Zero`, `Target`, `Cast` or `Assert`, or a local or field named `fields` or `some` | Another name: these are universe names. A variant or a method may use one | E0102 |
-| A parameter `view`, `gen`, `scope`, `type` or `test` | A name that says what it holds (`batch`, `v`): these are keywords | E0102 |
+| An item named `Plain`, `Send`, `Share`, `Freeze`, `Zero`, `Target`, `Cast` or `Assert`, or a local, parameter or field named `fields` or `some` | Another name (`columns`, `found`): these are universe names. A variant or a method may use one | E0102 |
+| A local or parameter named `view`, `gen`, `scope`, `type` or `test` | A name that says what it holds (`batch`, `generation`): these are keywords | E0102 |
 | `x := 4` inside a block that already has `x` | A new name: no local hides another | E0206 |
 | `_x` for a value you mean to ignore | `_ = e`, or `_` in a pattern | E0207 |
 | A local or an import never used | Remove it. A parameter may go unused, with no `_ = p` | E0208 |

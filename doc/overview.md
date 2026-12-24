@@ -983,7 +983,7 @@ When a function returns something that holds a loan, the caller must know what t
 
 ```mk
 // verdict: ok
-Longest(a: str, b: str): str from a, b {
+export Longest(a: str, b: str): str from a, b {
     if a.Len() > b.Len() {
         return a
     }
@@ -999,9 +999,9 @@ Names.Add(mut self, name: str into self): OutOfMemory!void { // name is stored i
 }
 ```
 
-Without `from a, b`, `Longest` is E0601: the compiler cannot tell which argument the result borrows. [Result sources](memory.md#r9-result-sources) has the rules.
+Without `from a, b`, the exported `Longest` is E0601: its callers could not tell which argument the result borrows. A private function may leave its `from` and `into` clauses out, and the compiler infers them from the body. [Result sources](memory.md#r9-result-sources) has the rules.
 
-The compiler checks each body against its signature, and checks each caller against the signature alone. So a change inside a function body never breaks its callers. (A body that runs at compile time to compute a constant is the one exception.)
+The compiler checks each body against its signature, and checks each caller in another module against the signature alone. So a change inside an exported function's body never breaks its callers. Only callers in the same module can depend on clauses inferred for a private function. (A body that runs at compile time to compute a constant is the one exception.)
 
 ### Views
 

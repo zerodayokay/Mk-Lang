@@ -1101,6 +1101,7 @@ backtrace:
 - `int` and `uint` count as 64 bits, so `int(x)` takes an `i64` or a `u32`, and `int(u)` of a `uint` is E0303.
 - An integer constant whose value fits passes `T(x)`: `u8(200)`, `i32(Max)` for a `const Max: int = 100`, and a constant of another module or a C import named qualified, `i8(m.C)` for an `export const C: i32 = -4`. A constant of an enum type or of `char` is judged by its type, as a variant `i8(W.Hi)` or a char literal `u8('a')` is: write `Cast[u8](c)`.
 - A float literal or named float constant whose value is exactly an `f32` passes `f32(x)`: `f32(0.5)`, `f32(-1.5e3)`, `f32(Half)` for a `const Half: f64 = 0.5`. `f32(0.1)` and `f32(1e39)` would round or overflow, so they are E0303, and so is an operator over float literals or constants, `f32(0.25 + 0.25)` or `f32(Half + Half)`, which is not judged by its value: write `x: f32 = 0.1`, where the literal takes `f32` and is rounded once, or `Cast[f32](0.1)`.
+- Check a value from outside before you `Cast` it. A panic is for a bug, and bad input is an error the caller can handle (`Port` below).
 - `Cast` to an integer truncates a float toward zero, and panics on NaN, an infinity or a value out of range.
 - `Cast` from an integer to a float rounds to the nearest value, ties to even, and never panics: `Cast[f64](n)`.
 - `Cast` from `f64` to `f32` rounds to nearest-even. It panics only when a finite value rounds to an infinity; NaN and the infinities pass through.
@@ -1137,6 +1138,35 @@ A constant that overflows fails at compile time:
 ```mk
 // verdict: reject E0901
 const Big: u8 = 200 + 100 // <- E0901
+```
+
+When the value may be out of range because the input is bad, test the range first and fail with an error:
+
+```mk
+// verdict: ok
+error BadPort(value: int)
+
+Port(n: int): BadPort!u16 {
+    if n < 0 || n > 65535 {
+        fail BadPort(value: n)
+    }
+    return Cast[u16](n) // in range, so it cannot panic
+}
+
+export Main(sys: &System): WriteError!void {
+    for n in [8080, 70000] {
+        port := Port(n) else e {
+            try sys.Print("{e}\n", (e))
+            continue
+        }
+        try sys.Print("port {port}\n", (port))
+    }
+}
+```
+
+```text
+port 8080
+BadPort(value: 70000)
 ```
 
 ### `void` and `never`
@@ -1222,6 +1252,8 @@ backtrace:
 
 - `Len` counts bytes. `s[a..b]` slices by byte offsets, which must fall on a scalar boundary, else it panics with `str boundary`.
 - A `str` is sliced, never indexed: `s[0]` is E0308. Read a byte with `s.Byte(i)`, all bytes with `s.AsBytes()`, and the characters with `s.Scalars()`.
+- `Byte` takes any offset below `Len()`, also one inside a character. A slice bound may not fall there. An offset that `Find` returned is always a boundary.
+- `Scalars` gives code points, so an accent written as a separate code point counts as one more. For what a reader sees as characters, use [`text.Graphemes`](std/text.md).
 - `==` and `!=` compare contents. `<`, `<=`, `>` and `>=` compare bytes, which for UTF-8 is the order of scalar values.
 - `str` has no `+`. Build text with `arena.Fmt` or a `Text` ([strings and text](std/core.md#strings-and-text)).
 - `b"..."` is a `[]u8`, not a `str`. Bytes become a `str` with `str.From(bytes)`, which checks the UTF-8 and can fail with `Utf8Error`.
@@ -1362,6 +1394,40 @@ UseArrays(): int {
     FillBytes(mut buf, 3)
     return SumBytes(&buf) + SumBytes(&[1, 2])
 }
+```
+
+A `mut []u8` parameter is read through `b[..]`, a shared view that ends before the next write. Here the callee is lent the first 512-byte region of a page and can reach no other:
+
+```mk
+// verdict: ok
+GetU16(b: []u8): u16 { // little-endian
+    return u16(b[0]) | u16(b[1]) << 8
+}
+
+PutU16(b: mut []u8, v: u16) {
+    b[0] = Trunc[u8](v) // the low byte
+    b[1] = Trunc[u8](v >> 8)
+}
+
+WriteHeader(region: mut []u8, count: u16) {
+    PutU16(region, count)
+    Assert(GetU16(region[..]) == count) // read it back through a shared view
+    region[region.Len() - 1] = 0xFF
+}
+
+export Main(sys: &System): WriteError!void {
+    var page: [4096]u8 = [0; 4096]
+    WriteHeader(mut page[..512], 0x1234)
+    count := GetU16(page[..2])
+    try sys.Print(
+        "{count:x} {low:x} {last:x} {next}\n",
+        (count, low: page[0], last: page[511], next: page[512]),
+    )
+}
+```
+
+```text
+1234 34 ff 0
 ```
 
 ```mk
@@ -3419,7 +3485,7 @@ export Main(sys: &System): WriteError!void {
 - An assignment is a statement, not an expression. `a = b = 1` is E0101.
 - A field through a reference needs no `*`: `a.balance = 0`. A whole value through a reference does: `*n = 7`.
 - A place reached through a `&T` cannot be written (E0507). Take a `mut T` instead.
-- The right side is evaluated first, then the place. See [order of evaluation](memory.md#r13-order-of-evaluation).
+- The right side is evaluated first, then the place. While `r` borrows `n`, `n = *r + 1` is still E0502: copy `*r` to a local first ([order of evaluation](memory.md#r13-order-of-evaluation)).
 
 ```mk
 // verdict: reject E0507
@@ -5658,7 +5724,7 @@ first second = 12
 - Type arguments are inferred from the arguments, then from the expected type. Otherwise you write them: `Parse[i32](s)` (E0711). See [generic functions](#generic-functions).
 - A `const` parameter takes a value known at compile time (E0705). See [const parameters](#const-parameters).
 - A call that can fail gives an `E!T`, which you handle at once with `try`, `else` or `match` ([section 9](#9-errors)).
-- Evaluation runs left to right, for arguments and constructor fields alike. The exception: `&p` and `mut p` operands, receivers included, are formed after the others, so `list.Push(list.Len())` works. See [order of evaluation](memory.md#r13-order-of-evaluation).
+- Evaluation runs left to right, for arguments and constructor fields alike. The exception: `&p` and `mut p` operands, receivers included, are formed after the others, so `list.Push(list.Len())` and `list.Push(list[0])` work. See [order of evaluation](memory.md#r13-order-of-evaluation).
 - A field of another module's struct is visible only if it is exported (E0204). See [section 13](#13-modules-and-build).
 - A temporary lives until the end of its statement. See [temporaries](memory.md#r14-temporaries).
 
@@ -5970,9 +6036,9 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
 - A borrow lasts until the last use of anything that holds it, not until the end of the block.
 - Most signatures need no `from`: the types decide where a result comes from. Exported functions, interface methods, indirect `fn` types, and `extern` declarations require explicit `from` or `into` clauses when types alone do not settle them (`E0601`, `E0604`), and propose a fix.
 - `into` clauses accept multiple comma-separated targets (`x: T into a, b`) and 1–2 step struct field paths (`x: T into c.field`, `x: T into c.sub.field`, `*q into c.field`). Callers scope pathed stores to the targeted field rather than sibling carrier fields, while reaching a `mut` field behind a shared parameter is `E0507`.
-- Module-private functions that omit flow clauses infer their exact algebraic lifetime, store, and `ends` summaries across their module's call graph; callers still enforce all lifetimes, and any exported or explicit-clause wrapper checks its body against its declared contract.
+- A private function that writes no `from`, `into` or `ends` clause has all three inferred from its body, and callers in its module are checked against them. An exported function, or a private one with any clause written, is checked against what it declares ([private functions](memory.md#r9-result-sources)).
 - Reading a `Plain` non-carrier value or static literal from a container or view drops temporary container/scratch borrows, and copying loop strings into a destination arena with `out.Dup(s)` keeps only `out`'s loan on the duplicated result.
-- A cross-module or indirect caller sees only signatures, never a body. Each function is checked against its contract.
+- A caller in another module, or through a `fn` value or an interface, sees only the signature, never the body.
 - Where a `[]T` is expected, pass a `mut []T` local `xs` as its shared view `xs[..]`. Passing `xs` itself is E0301.
 - `from p.f` on a `view` field, and clauses that name more sources than the body uses: [R10](memory.md#r10-where-a-result-comes-from). When locals end: [R14](memory.md#r14-temporaries). Containers made in an arena: [R11](memory.md#r11-into-and-q-into-p).
 

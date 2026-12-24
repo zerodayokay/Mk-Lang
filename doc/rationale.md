@@ -24,9 +24,9 @@ Mk is memory-safe without one. Ownership, borrowing and linear values give the g
 
 ### Why no lifetime parameters?
 
-Mk tracks loans on values instead of naming lifetimes in types. Each value holds a set of loans, and the compiler follows them through the function. A signature says where a result comes from only when more than one parameter could supply it, with `from p`, and says where a parameter is stored with `into p`.
+Mk tracks loans on values instead of naming lifetimes in types. Each value holds a set of loans, and the compiler follows them through the function. A signature says where a result comes from only when more than one parameter could supply it, with `from p`, and says where a parameter is stored with `into p`. An exported function must write these clauses. A private function may leave them out, and the compiler infers them from the body.
 
-Programs often store references, but a value that holds references from several unrelated sources is rare. So one set of loans per value costs little precision, and no type ever carries a lifetime. The body is checked against the signature, so nothing in a body leaks to callers. The [memory model](memory.md) has the rules.
+Programs often store references, but a value that holds references from several unrelated sources is rare. So one set of loans per value costs little precision, and no type ever carries a lifetime. An exported body is checked against its signature, so nothing in it leaks to another module. Inference stops at the module's edge for the same reason: only callers in the same module can depend on what a private body does. The [memory model](memory.md) has the rules.
 
 ### Why no destructors?
 
