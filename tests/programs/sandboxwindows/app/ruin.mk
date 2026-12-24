@@ -2,11 +2,13 @@
 // remove and plant ways out of it, and the parent has to clean up after it.
 //
 // What: Ruin and Swap, which a program runs over a directory that it may
-// write to, and AccessOf, with which the parent sees that nothing else
-// changed.
+// write to, Plant, with which the parent makes the links that Windows denied
+// the program, and AccessOf, with which it sees that nothing else changed.
 //
-// How: Ruin takes only steps that a confined program is allowed. A path
-// starts with \\?\ so that it may be 32,767 characters long.
+// How: some Windows machines let a confined program make a link and some do
+// not. Ruin tries it, writes a line for each that is denied and goes on. All
+// its other steps are allowed everywhere. A path starts with \\?\ so that it
+// may be 32,767 characters long.
 
 import c.windows
 import std.raw
@@ -21,11 +23,17 @@ const DescriptorBytes: int = 64
 const DescriptorRevision: u32 = 1
 const SidBytes: int = 72
 const NoOne: []i32 = &[]
+const AccessDenied: u32 = 5
+
+// How a line about a denied link starts. The path follows after a bar.
+const DeniedLink: str = "denied link"
+const DeniedMark: str = "denied mark"
 
 // Ruin fills dir with a directory that shuts everyone out and holds a link
 // to target, a link to target of its own, a nest that no path is long
 // enough for, and a directory with an entry that is itself a link of an
-// unknown kind. It gives 0, or the number of the first step that failed.
+// unknown kind. It gives 0, or the number of the first step that failed. A
+// link that Windows denies is no failure, but a line for Plant.
 Ruin(sys: &System, dir: str, target: str): Failure!int {
     a := sys.arena
     locked := try a.Fmt("\\\\?\\{dir}\\locked", (dir))
@@ -49,9 +57,10 @@ Ruin(sys: &System, dir: str, target: str): Failure!int {
     if !(try MakeOpen(a, loose)) || !(try MakeOpen(a, try a.Fmt("{loose}\\entry", (loose)))) {
         return 4
     }
-    // Eight bytes of a tag, sixteen of an owner and none of data.
-    tag: [12]u16 = [Trunc[u16](LooseTag), Trunc[u16](LooseTag >> 16), 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]
-    if (try Mark(a, loose, &tag)) != 0 {
+    marked := try MarkLoose(a, loose)
+    if try IsDenied(a, loose, marked) {
+        try sys.Print("{DeniedMark}|{loose}\n", (DeniedMark, loose))
+    } else if marked != 0 {
         return 5
     }
     first := try Nest(a, try a.Fmt("\\\\?\\{dir}\\first", (dir))) else return 6
@@ -68,15 +77,39 @@ Ruin(sys: &System, dir: str, target: str): Failure!int {
     return 0
 }
 
+// Plant makes each link that said, the output of a confined program, names as
+// denied, and gives the other lines and its own failures.
+Plant(a: &Arena, said: str, target: str): OutOfMemory!str from a {
+    var rest := ""
+    for line in said.Lines() {
+        (before: what, after: path) := line.SplitOnce("|") else { (before: "", after: "") }
+        if what != DeniedLink && what != DeniedMark {
+            rest = try a.Fmt("{rest}{line}\n", (rest, line))
+            continue
+        }
+        code := if what == DeniedLink {
+            try LinkTo(a, path, target)
+        } else {
+            try MarkLoose(a, path)
+        }
+        if code != 0 {
+            rest = try a.Fmt("{rest}{line}, and outside: error {code}\n", (rest, line, code))
+        }
+    }
+    return rest
+}
+
 // Swap puts a link to target in place of a full directory below dir, over and
-// over until something ends this program. It says once that it could.
-Swap(sys: &System, dir: str, target: str): Failure!void {
+// over for ms, or until something ends this program when ms is 0. It says
+// once that it could.
+Swap(sys: &System, dir: str, target: str, ms: i64): Failure!void {
     a := sys.arena
     entry := try a.Fmt("\\\\?\\{dir}\\entry", (dir))
     // A file of the target has the same name.
     inside := try a.Fmt("{entry}\\kept.txt", (entry))
     var told := false
-    for {
+    start := ClockNs()
+    for ms == 0 || ClockNs() - start < ms * 1_000_000 {
         // Only then is it not still the link, through which this program
         // could itself delete the file of the target.
         if try MakeOpen(a, entry) {
@@ -173,13 +206,18 @@ AccessFor(identities: []i32, room: mut [AccessBytes / 8]u64): *u64 {
     }
 }
 
-// Linked is LinkTo that says why it failed. The code alone does not name the
+// Linked is LinkTo that says why it failed, or that Windows denied the link,
+// which Plant then makes. For any other failure the code alone does not name the
 // refused half: Windows opens the link, and for a confined program the target
 // too, so each is tried by itself, and a link that stays in this directory.
 Linked(sys: &System, path: str, target: str): Failure!bool {
     a := sys.arena
     code := try LinkTo(a, path, target)
     if code == 0 {
+        return true
+    }
+    if try IsDenied(a, path, code) {
+        try sys.Print("{DeniedLink}|{path}\n", (DeniedLink, path))
         return true
     }
     try sys.Print(
@@ -195,6 +233,12 @@ Linked(sys: &System, path: str, target: str): Failure!bool {
         ),
     )
     return false
+}
+
+// IsDenied is whether code, which Mark gave for path, means that Windows
+// opens the directory to write and denies only the link.
+IsDenied(a: &Arena, path: str, code: u32): OutOfMemory!bool {
+    return code == AccessDenied && (try OpenPath(a, path, Write, OpenExisting)) == 0
 }
 
 // LinkTo makes the empty directory path a junction to target. It gives 0 or
@@ -217,6 +261,14 @@ LinkTo(a: &Arena, path: str, target: str): OutOfMemory!u32 {
     (mut units[0..8]).CopyFrom(&head)
     (mut units[8..8 + name.Len()]).CopyFrom(name)
     return try Mark(a, path, units[0..name.Len() + 9])
+}
+
+// MarkLoose makes the directory path a link of an unknown kind. It gives 0 or
+// the error code.
+MarkLoose(a: &Arena, path: str): OutOfMemory!u32 {
+    // Eight bytes of a tag, sixteen of an owner and none of data.
+    tag: [12]u16 = [Trunc[u16](LooseTag), Trunc[u16](LooseTag >> 16), 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]
+    return try Mark(a, path, &tag)
 }
 
 // Mark makes the directory path the link that units describe. It gives 0 or

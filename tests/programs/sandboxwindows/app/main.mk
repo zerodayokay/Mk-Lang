@@ -10,6 +10,9 @@
 // How: the first process only guards. It holds a lock on the fixed profile
 // name, starts this program again for the work, ends all of it when it takes
 // too long, and removes the profile and the directory however that ended.
+// Where Windows denies a confined program the links that it should leave
+// behind, this program makes them, and the output is the same: those checks
+// are about the removal.
 // An attempt prints 0 or the Windows error code: 5 is access denied, 367 a
 // refused child process and 10060 a connection that nobody answered.
 // Expected output: sandboxwindows.out.
@@ -532,7 +535,7 @@ Families(w: &World): Trouble!void {
 
 // Ruins lets a program make its own folder and a Modify directory hard to
 // remove, and then removes both. The links in them name another directory.
-// Windows lets a confined program make them because it may write there.
+// Plant makes those that Windows denied the program, in the same places.
 Ruins(w: &World, root: str): Trouble!void {
     sys := w.sys
     a := sys.arena
@@ -541,21 +544,23 @@ Ruins(w: &World, root: str): Trouble!void {
     try fs.WriteAll(io, kept, b"kept")
     before := try AccessOf(a, w.work)
     own := try w.Run(&["ruin", w.work], Bounded())
+    own_said := try Plant(a, Said(&own), w.work)
     again := try sandbox.RegisterAppContainer(a, io, Profile)
     try sys.Print(
         "ruin its own folder: confined {e}, registers again {r}\n{o}",
-        (e: own.end, r: again.Sid() == w.container.Sid(), o: Said(&own)),
+        (e: own.end, r: again.Sid() == w.container.Sid(), o: own_said),
     )
     dir := try RuinIn(a, root)
     try again.CreateDirectory(a, io, dir, sandbox.Grant.Modify)
     given := try w.Run(&["ruin", w.work, dir], Bounded())
+    given_said := try Plant(a, Said(&given), w.work)
     try sandbox.RemoveContainerDirectory(a, io, dir)
     try sys.Print(
         "ruin a Modify directory: confined {e}, left {l}\n{o}",
-        (e: given.end, l: IsThere(io, dir), o: Said(&given)),
+        (e: given.end, l: IsThere(io, dir), o: given_said),
     )
-    try Turns(w, &again, dir)
-    try Swaps(w, &again, dir)
+    denied := try Turns(w, &again, dir)
+    try Swaps(w, &again, dir, denied)
     after := try AccessOf(a, w.work)
     try sys.Print(
         "the directory their links name: same access {a}, same content {c}\n",
@@ -566,17 +571,20 @@ Ruins(w: &World, root: str): Trouble!void {
     )
 }
 
-// Said is what a run wrote, which for a step of Ruins is why it failed.
+// Said is what a run wrote, which for a step of Ruins is what Windows denied
+// it or why it failed.
 Said(r: &sandbox.ConfinedResult): str from r {
     return str.From(r.output) else { "" }
 }
 
 // Turns lets a program make a link of the Modify directory itself. Removing
-// that is refused, and removing the link alone works.
-Turns(w: &World, container: &sandbox.AppContainer, dir: str): Trouble!void {
+// that is refused, and removing the link alone works. The result is whether
+// Windows denied the program the link.
+Turns(w: &World, container: &sandbox.AppContainer, dir: str): Trouble!bool {
     sys := w.sys
     try container.CreateDirectory(sys.arena, sys.io, dir, sandbox.Grant.Modify)
     r := try w.Run(&["turn", w.work, dir], Bounded())
+    said := try Plant(sys.arena, Said(&r), w.work)
     refused := match sandbox.RemoveContainerDirectory(sys.arena, sys.io, dir) {
         err(sandbox.InvalidRule(..)) { true }
         _ { false }
@@ -586,13 +594,20 @@ Turns(w: &World, container: &sandbox.AppContainer, dir: str): Trouble!void {
     fs.Remove(sys.io, dir) else {}
     try sys.Print(
         "turn a Modify directory into a link: confined {e}, removal refused {r}, left {l}\n{o}",
-        (e: r.end, r: refused, l: IsThere(sys.io, dir), o: Said(&r)),
+        (e: r.end, r: refused, l: IsThere(sys.io, dir), o: said),
     )
+    return Said(&r).StartsWith(DeniedLink)
 }
 
 // Swaps removes a Modify directory again and again while a program puts
-// links into it.
-Swaps(w: &World, container: &sandbox.AppContainer, dir: str): Trouble!void {
+// links into it. Where links are denied, the program swaps once more, outside
+// and for as long, while the removals go on.
+Swaps(
+    w: &World,
+    container: &sandbox.AppContainer,
+    dir: str,
+    denied: bool,
+): Trouble!void {
     sys := w.sys
     try container.CreateDirectory(sys.arena, sys.io, dir, sandbox.Grant.Modify)
     var limits := Bounded()
@@ -600,10 +615,16 @@ Swaps(w: &World, container: &sandbox.AppContainer, dir: str): Trouble!void {
     scope s := sys.io.Scope() {
         s.go RemoveOften(sys.heap, sys.io, container, dir)
         r := try w.Run(&["swap", w.work, dir], limits)
+        var said := Said(&r)
+        if denied && said == "" {
+            ms := try sys.arena.Fmt("{SwapMs}", (SwapMs))
+            alone := try w.Alone(&["swap", w.work, dir, ms])
+            said = try sys.arena.Dup(str.From(alone.stdout) else { "" })
+        }
         s.Cancel()
         try sys.Print(
             "swap links during a removal: confined {e}, {o}",
-            (e: r.end, o: str.From(r.output) else { "" }),
+            (e: r.end, o: said),
         )
     }
     try sandbox.RemoveContainerDirectory(sys.arena, sys.io, dir)
