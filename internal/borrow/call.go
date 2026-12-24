@@ -440,7 +440,11 @@ func (c *checker) call(st *state, ctx *stmtCtx, t *mir.Terminator) []out {
 		}
 	}
 	c.endSlots(st, ctx)
+	if c.resultHeld(t) {
+		c.holdValue(st, ctx, res, mir.NoLocal)
+	}
 	c.destinationFV(st, ctx, t.Dest, res, resFV)
+	c.dropValues(st, ctx)
 	// Step 6: ends p ends what r held before the call, on the success
 	// edge, keeping the provenance loans a view or allocator root held as
 	// its own value (Arena.NewIn, Arena.Sub, Fixed.New, FixedHeap.New,
