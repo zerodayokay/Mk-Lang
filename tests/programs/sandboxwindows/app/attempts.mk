@@ -175,7 +175,9 @@ Act(sys: &System, mode: str, rest: []str): Failure!int {
             rest[0],
         ) { 0 } else { 1 }
     } else if mode == "swap" {
-        try Swap(sys, rest[1], rest[0])
+        // Without a time it never ends by itself.
+        ms := if rest.Len() > 2 { i64(Number(rest[2])) } else { 0 }
+        try Swap(sys, rest[1], rest[0], ms)
     } else if mode == "greet" {
         try sys.Print("hello\n")
     }
