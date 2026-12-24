@@ -322,6 +322,11 @@ func TestHttp_FetchFindings(t *testing.T) {
 	interims := func(k int, final string) string {
 		return htScript(t, func(c net.Conn) {
 			defer c.Close()
+			// Closing with the request unread resets the connection, and
+			// the client can lose the reply.
+			if _, err := http.ReadRequest(bufio.NewReader(c)); err != nil {
+				return
+			}
 			for range k {
 				if _, err := io.WriteString(c, interim); err != nil {
 					return
