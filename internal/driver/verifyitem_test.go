@@ -2,7 +2,8 @@
 // error of its own in the function it edits breaks the word.
 //
 // What: TestCompilesHoldsInItem, TestCompilesSignatureCallers,
-// TestCompilesPastDependency, TestCompilesEverySurface and TestCompilesPropertyCorpus.
+// TestCompilesPastDependency, TestCompilesEverySurface,
+// TestCompilesPropertyCorpus and TestCompilesManyFixes.
 //
 // How: programs whose mistake has a one-token repair are given that repair as
 // a compiles fix and verified; and every compiles fix that the check of the
@@ -366,4 +367,35 @@ func itemNameAt(text string, off uint32) string {
 		}
 	}
 	return ""
+}
+
+// TestCompilesManyFixes: among a thousand fixes, the five that do not hold
+// are found from the errors on the functions they edit, and every other one
+// is offered, though an error hidden behind the first phase appears elsewhere.
+func TestCompilesManyFixes(t *testing.T) {
+	t.Parallel()
+	const n, wrong = 1000, 5
+	var b strings.Builder
+	b.WriteString("Keep(xs: []u8): []u8 from xs {\n    return xs\n}\n")
+	for i := range n {
+		if i%(n/wrong) == 7 {
+			b.WriteString("\nR" + itoaQ(i) + "(): []u8 {\n    a: [4]u8 = [0; 4]\n    x: []u8 = a\n    return Keep(x)\n}\n")
+			continue
+		}
+		b.WriteString("\nR" + itoaQ(i) + "(): int {\n    a: [4]u8 = [0; 4]\n    x: []u8 = a\n    return Keep(x).Len()\n}\n")
+	}
+	r, rechecks := verifyWith(t, b.String(), maxVerify, offerSlice)
+	kept, dropped := countCompiles(r), 0
+	for _, e := range r.Report.Diags {
+		if strings.Contains(strings.Join(e.Diag.Alternatives, "|"), "recompiled, then E0603: ") {
+			dropped++
+		}
+	}
+	if kept != n-wrong || dropped != wrong {
+		t.Errorf("%d kept and %d refuted, want %d and %d", kept, dropped, n-wrong, wrong)
+	}
+	if rechecks > 1+wrong+1 {
+		t.Errorf("%d rechecks", rechecks)
+	}
+	t.Logf("%d rechecks", rechecks)
 }

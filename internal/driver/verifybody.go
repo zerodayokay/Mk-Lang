@@ -5,7 +5,7 @@
 //
 // What: bodyMark, the evidence that a unit went through every phase;
 // markBodies, which records it; passErrors, which lets a recheck go past
-// errors that cannot reach a body; and verifier.unchecked, which reads the
+// errors that cannot reach a body; and recheck.unchecked, which reads the
 // evidence for the items a fix edits.
 //
 // How: a recheck (Config.everyPhase) marks each unit it checked. It also
@@ -130,26 +130,24 @@ func marksOf(builds []*build) (marks []bodyMark, clean map[source.FileID]bool) {
 	return marks, clean
 }
 
-// unchecked says what after did not check of the items c edits, "" for
+// unchecked says what the recheck did not check of the items c edits, "" for
 // nothing. own is set when that is so for a type error of the item itself,
 // which the report shows beside the fix.
-func (v *verifier) unchecked(c vcand, applied []diag.Edit, after Result) (why string, own bool) {
+func (rc *recheck) unchecked(c vcand) (why string, own bool) {
+	after := rc.after
 	if len(after.Report.Diags) == 0 {
 		return "", false
 	}
-	sc := v.scope(c, applied)
+	sc := rc.scope(c)
 	if sc == nil {
 		return "the edited file was not read", false
 	}
-	var file source.FileID
-	flow := slices.ContainsFunc(after.found, func(d *diag.Diagnostic) bool {
-		f := after.Sources.File(d.At.File)
-		return d.Phase == diag.PhaseFlow && f != nil && f.Path == sc.path && sc.in(d.At.Start)
+	flow := slices.ContainsFunc(sc.f.found, func(d *diag.Diagnostic) bool {
+		return d.Phase == diag.PhaseFlow && sc.in(d.At.Start)
 	})
 	seen, missing := 0, false
-	for _, k := range after.marks {
-		if f := after.Sources.File(k.at.File); f != nil && f.Path == sc.path && sc.in(k.at.Start) {
-			file = k.at.File
+	for _, k := range sc.f.marks {
+		if sc.in(k.at.Start) {
 			seen++
 			missing = missing || !k.done && !(k.cached && flow)
 		}
@@ -158,24 +156,22 @@ func (v *verifier) unchecked(c vcand, applied []diag.Edit, after Result) (why st
 		return "", false
 	}
 	for id := range after.cleanFiles {
-		if f := after.Sources.File(id); f != nil && f.Path == sc.path {
+		if f := after.Sources.File(id); f != nil && f.Path == sc.f.path {
 			return "", false
 		}
 	}
 	// The error that stands before the borrow check: one in the item, else
-	// the first one that is not of the borrow check itself.
+	// the first one of the report.
+	early := func(d *diag.Diagnostic) bool { return d.Phase < diag.PhaseFlow && d.Code != diag.E0208 }
 	var first *diag.Diagnostic
-	for _, d := range after.found {
-		if d.Phase >= diag.PhaseFlow || d.Code == diag.E0208 {
-			continue
-		}
-		if d.At.File == file && file != source.NoFile && sc.in(d.At.Start) {
+	for _, d := range sc.f.found {
+		if early(d) && sc.in(d.At.Start) {
 			first, own = d, d.Phase == diag.PhaseTypes
 			break
 		}
-		if first == nil {
-			first = d
-		}
+	}
+	if i := slices.IndexFunc(after.found, early); first == nil && i >= 0 {
+		first = after.found[i]
 	}
 	why = "the borrow check did not reach the function"
 	if first != nil {
