@@ -248,6 +248,8 @@ class Commands(unittest.TestCase):
         driver = [run.Command(n, [jobs.Item("mk/internal/driver", "Test" + n, 1, 0)], "full") for n in "AB"]
         light = run.Command("C", [jobs.Item("mk/internal/lower", "TestC", 1, 0)], "full")
         lone = run.Command("D", [jobs.Item("mk/internal/stdtest", "TestStdMkTests", 9, 0)], "full")
+        self.assertIn("-parallel", driver[0].args)
+        self.assertNotIn("-parallel", light.args)
         self.assertIs(run.startable([driver[1], light], [driver[0]]), light)
         self.assertIsNone(run.startable([driver[1]], [driver[0]]))
         self.assertIsNone(run.startable([lone], [light]))

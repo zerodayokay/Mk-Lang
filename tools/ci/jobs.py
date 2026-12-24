@@ -108,10 +108,13 @@ ALWAYS_SHORT = {"mk/tools/bench"}
 # have none: mk's own memory budget for a check is off when it is set.
 MEMORY = {"mk/internal/corpus": "10GiB", "mk/internal/lsp": "10GiB"}
 
-# Packages whose tests check and build whole programs, several at a time. Two
-# such processes at once use up a hosted machine's 16 GiB, so run.py never
-# starts a second one beside the first.
+# Packages whose tests check and build whole programs. Two such processes at
+# once use up a hosted machine's 16 GiB, so run.py never starts a second one
+# beside the first. Four tests of one process at once, which is what Go starts
+# on four processors, have done so too, and the machine was then shut down;
+# HEAVY_TESTS is how many run at once.
 HEAVY = {"mk/internal/corpus", "mk/internal/driver", "mk/internal/lsp", "mk/internal/stdtest", "mk/tools/release"}
+HEAVY_TESTS = 3
 
 # Tests that nothing else runs beside: std's own tests hold real time limits.
 ALONE = {("mk/internal/stdtest", "TestStdMkTests")}

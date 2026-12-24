@@ -10,8 +10,8 @@
 #
 # How: a package's tests that call t.Parallel and those that do not run as two
 # processes, and STREAMS processes run at once, the longest first. Only one of
-# them is of a package in jobs.HEAVY, which leaves the other for the packages
-# that need little memory, and a test of jobs.ALONE has the machine to itself.
+# them is of a package in jobs.HEAVY, with at most HEAVY_TESTS tests at once,
+# which leaves the other for the packages that need little memory, and a test of jobs.ALONE has the machine to itself.
 # Every `go test` has -count=1: a result never comes from a cache. It has
 # -vet=off because the checks job runs all of go vet on both systems. Each log
 # is printed whole when its process ends, in the form weights.py reads, and a
@@ -46,6 +46,8 @@ class Command:
         self.args = ["go", "test", "-count=1", "-vet=off", "-v", "-timeout", TIMEOUT[tier]]
         if tier != "full" or set(packages) <= jobs.ALWAYS_SHORT:
             self.args.append("-short")
+        if self.heavy:
+            self.args += ["-parallel", str(jobs.HEAVY_TESTS)]
         if items[0].test:
             names = "|".join(sorted(i.test for i in items))
             self.args += ["-run", f"^({names})$"]
