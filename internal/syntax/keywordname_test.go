@@ -212,6 +212,16 @@ func TestKeywordName_FreshName(t *testing.T) {
 	if len(member.diags) != 2 {
 		t.Errorf("members: %v", member.codes())
 	}
+	// One declared in the file under the keyword gets one name everywhere.
+	field := parse(t, "struct T {\n    type: int\n}\n\nF(t: T): T {\n    type_ := t.type\n    return T(type: type_)\n}\n", Options{})
+	for _, d := range field.diags {
+		if d.Code != diag.E0102 || len(d.Fixes) != 0 || len(d.Alternatives) != 1 || d.Alternatives[0] != "rename it to `type_2`" {
+			t.Errorf("a field: %v %q", d.Code, d.Alternatives)
+		}
+	}
+	if len(field.diags) != 3 {
+		t.Errorf("fields: %v", field.codes())
+	}
 	for _, c := range []struct{ src, want string }{
 		{"F() {\n    gen := 1\n    G(gen)\n}\n", "`gen_`"},
 		{"F() {\n    gen := 1\n    gen_ := 2\n    G(gen)\n}\n", "`gen_2`"},

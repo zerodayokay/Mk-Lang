@@ -216,6 +216,12 @@ func (p *parser) endKeywordItem(first, end uint32, from kwMark, loose bool) {
 // folded into it; every other keyword name gets its own, with the rename as an
 // alternative.
 func (p *parser) reportKeywordNames() {
+	member := map[string]bool{} // the keywords the file declares as a field
+	for _, it := range p.kwItems {
+		for _, k := range it.names {
+			member[k.text] = member[k.text] || k.declares && k.role != kwDecl
+		}
+	}
 	for i, it := range p.kwItems {
 		folded := map[string]bool{}
 		for _, k := range it.names {
@@ -230,7 +236,7 @@ func (p *parser) reportKeywordNames() {
 				continue
 			}
 			name := k.text + "_"
-			if k.declares {
+			if member[k.text] { // the field and its uses get one name
 				name = p.freshName(k.text)
 			}
 			p.keywordDiag(k).Alt("rename it to `" + name + "`")
