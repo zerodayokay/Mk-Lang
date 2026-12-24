@@ -687,7 +687,7 @@ func (c *checker) rvalueStored(st *state, rv *mir.Rvalue) setID {
 		_, s := c.operandHeldStored(st, rv.A)
 		return s
 	case mir.RvCast:
-		if rv.Cast == mir.CastNarrow {
+		if castKeeps(rv.Cast) {
 			_, s := c.operandHeldStored(st, rv.A)
 			return s
 		}
@@ -977,11 +977,11 @@ func (c *checker) rvalueOne(st *state, ctx *stmtCtx, s *mir.Statement) setID {
 	case mir.RvSlice:
 		c.collapseFor(st, rv.Place, rv.Borrow == mir.Exclusive)
 		return c.slice(st, ctx, s)
-	case mir.RvUnary, mir.RvRepeat:
-		h := c.operand(st, ctx, rv.A)
-		if rv.Kind == mir.RvRepeat {
-			return h
-		}
+	case mir.RvRepeat:
+		return c.operand(st, ctx, rv.A)
+	case mir.RvUnary:
+		// An operator's result is a scalar or a vector of them.
+		c.operand(st, ctx, rv.A)
 		return emptySet
 	case mir.RvBinary:
 		c.operand(st, ctx, rv.A)
@@ -998,7 +998,7 @@ func (c *checker) rvalueOne(st *state, ctx *stmtCtx, s *mir.Statement) setID {
 			return h
 		}
 		h := c.operand(st, ctx, rv.A)
-		if rv.Cast == mir.CastNarrow {
+		if castKeeps(rv.Cast) {
 			return h
 		}
 		return emptySet
@@ -1021,14 +1021,26 @@ func (c *checker) rvalueOne(st *state, ctx *stmtCtx, s *mir.Statement) setID {
 		_, l := c.staticOf(rv.Item, c.body.PlaceType(s.Place), false)
 		return c.sets.of(uint32(l))
 	case mir.RvFnRef:
-		// A fn value of a generic instance: the instance is judged here, as
-		// a call of it would be (sharedfail.go).
+		// A fn value is code alone and no carrier. One of a generic instance:
+		// the instance is judged here, as a call of it would be
+		// (sharedfail.go).
 		c.instanceCells(ctx, rv.Fn)
+		return emptySet
+	case mir.RvFieldName:
+		// A str in static memory: no access of it can conflict.
+		return emptySet
+	case mir.RvConstArg:
+		// A compile-time value: a reference in it points at static memory, and
+		// no Cell is there to store a loan into.
+		return emptySet
+	case mir.RvSizeOf, mir.RvAlignOf, mir.RvFieldCount, mir.RvTypeIs:
+		return emptySet
 	case mir.RvZero:
+		// All zero bits hold no reference: a zero-valid type has none, or
+		// has it under a ?T that is none.
 		return emptySet
 	}
-	// RvFnRef, RvSizeOf, RvAlignOf, RvFieldCount, RvTypeIs, RvFieldName,
-	// RvConstArg, RvZero: hold nothing.
+	c.ice("no loan rule for rvalue kind %s", rv.Kind)
 	return emptySet
 }
 

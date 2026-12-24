@@ -634,7 +634,7 @@ Fix: give `short` a scope at least as long as `out`'s, for example by declaring 
 
 ### R7. Values hold loans
 
-A value that contains references holds their loans. Copying or moving the value copies its held set, and writing a whole local replaces it. Temporaries hold loans too, for the length of their statement. Why: a loan must stay live as long as anything that can reach the borrowed place.
+A value that contains references holds their loans. Copying or moving the value copies its held set, and writing a whole local replaces it. Widening a result to a larger error set changes no loan: after `w: A|B!&T = Get(&x)`, `w` holds the loan on `x` that `Get`'s result held. Temporaries hold loans too, for the length of their statement. Why: a loan must stay live as long as anything that can reach the borrowed place.
 
 Coercing a borrowed fixed array to a slice (`&[N]T` to `[]T`, or `mut [N]T` to `mut []T`) carries the exact same shared or exclusive loan and `from` provenance as `arr[..]` or `mut arr[..]`: returning `&local_arr` as `[]T` is still E0603, borrowing `mut arr` alongside `&arr` is still E0501/E0504, and `&ConstArr` carries static provenance.
 
