@@ -22,7 +22,7 @@ A value is now read at its own place in the statement, and borrows are formed af
 
 - A result widened to a larger error set keeps its loans. After `w: A|B!&T = Get(&x)`, the program could change or free `x` while `w` still referred to it.
 - `if T is X` reads the values that its branch uses. It could read a value that was exclusively borrowed at that moment.
-- A write inside `if T is X` to a plain value that is still borrowed is an error (E0502 or E0504). It was accepted, and the program could go on with the wrong value.
+- A write inside `if T is X` to a plain value that is still borrowed is an error (E0501, E0502 or E0504). It was accepted, and the program could go on with the wrong value.
 - An argument or field that was read after an earlier one had moved the same value is E0401 in every form, tail calls and constructors included.
 - A value that is moved into a call or a literal holds its loans until the statement ends. A later operand of that statement could change what the value borrowed.
 
