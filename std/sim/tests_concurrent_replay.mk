@@ -119,8 +119,24 @@ const LiveRecordings: int = 20
 const OverlapReplays: int = 25
 const OtherReplays: int = 3
 
-// RecordLive records SlowTask ("A") and, 5 ms later, FastTask ("B") on native,
-// and returns the log in a with the order in which the two pushed their tags.
+// StartedOps returns how many operations rec has numbered so far. An operation
+// gets its op_id and its start_seq in one step, when it enters rec.
+StartedOps(rec: &Recorder): u64 {
+    LockSlot(rec.slot)
+    var n: u64 = 0
+    var ids: u64 = 0
+    unsafe "the recorder owns its tape, alive until Free" {
+        n = (*rec.t).next_start_seq
+        ids = (*rec.t).next_op_id
+    }
+    UnlockSlot(rec.slot)
+    Assert(n == ids)
+    return n
+}
+
+// RecordLive records SlowTask ("A") and FastTask ("B") on native, and returns
+// the log in a with the order in which the two pushed their tags. B is spawned
+// once rec has numbered A's sleep, so A starts first on any machine.
 RecordLive(native: Io, a: &Arena into a): OutOfMemory!(log: []u8, order: u64) from a {
     var ro := DefaultRecordOptions
     ro.ordered_concurrent = true
@@ -130,7 +146,9 @@ RecordLive(native: Io, a: &Arena into a): OutOfMemory!(log: []u8, order: u64) fr
     io := rec.Io()
     scope s := io.Scope() {
         s.go SlowTask(io, &ord, TagA)
-        native.Sleep(time.Millis(5)) else {}
+        for StartedOps(&rec) == 0 {
+            native.Sleep(time.Millis(1)) else break
+        }
         s.go FastTask(io, &ord, TagB)
     }
     log := try rec.Log(a)
@@ -172,7 +190,7 @@ RecordedEvents(log: []u8, a: &Arena into a): OutOfMemory![]OpEvent from a {
 }
 
 // LiveRound makes one live recording, checks that its replays repeat it, and
-// returns whether A started first and B completed first.
+// returns whether B, which starts second, completed first.
 LiveRound(native: Io, a: &Arena): OutOfMemory!bool {
     live := try RecordLive(native, a)
     evs := try RecordedEvents(live.log, a)
@@ -184,20 +202,19 @@ LiveRound(native: Io, a: &Arena): OutOfMemory!bool {
     key_a := DeriveTaskKey(RootTaskKey, 1)
     key_b := DeriveTaskKey(RootTaskKey, 2)
     b_first := evs[0].task_key == key_b
-    if b_first {
-        Assert(evs[1].task_key == key_a)
-    } else {
-        Assert(evs[0].task_key == key_a && evs[1].task_key == key_b)
-    }
+    at_a := if b_first { 1 } else { 0 }
+    at_b := 1 - at_a
+    Assert(evs[at_a].task_key == key_a && evs[at_b].task_key == key_b)
+    Assert(evs[at_a].start_seq < evs[at_b].start_seq)
     want := if b_first { (u64(TagB) << 8) | u64(TagA) } else { (u64(TagA) << 8) | u64(TagB) }
 
     // A task's end takes a sequence number too. Without one between the two
-    // sleeps, both sleeps completed before either task pushed its tag, and
-    // nothing in the recording orders the pushes.
+    // sleeps, both sleeps completed before either task ended, so nothing in
+    // the recording orders the pushes.
     ordered := evs[1].complete_seq - evs[0].complete_seq > 1
     Assert(!ordered || live.order == want)
 
-    overlap := ordered && b_first && evs[1].start_seq < evs[0].start_seq
+    overlap := ordered && b_first
     replays := if overlap { OverlapReplays } else { OtherReplays }
     for _ in 0..replays {
         var rp := try Replayer.WithOrderedReplay(live.log)
@@ -212,9 +229,11 @@ LiveRound(native: Io, a: &Arena): OutOfMemory!bool {
         }
     }
     if overlap {
-        // "A" waits at the barrier for "B", which a busy machine may delay.
+        // "A" waits at the barrier for "B", which a busy machine may delay. The
+        // timeout stays below mk test's limit of 60 s for one block, so a lost
+        // wake-up fails an assert here.
         var rpo := DefaultReplayOptions
-        rpo.barrier_timeout = time.Seconds(60)
+        rpo.barrier_timeout = time.Seconds(20)
         var rp := try Replayer.NewWith(live.log, rpo)
         defer rp.Free()
         Assert(RunSlowAsksFirst(rp.Io(), native) == want)
