@@ -226,7 +226,7 @@ func (c *checker) storeFix(d *diag.Diagnostic, l loanID, p types.ParamIndex, t r
 	if !s.Exported && !c.implMethod() && privateIntoProven() {
 		class = diag.Proven
 	}
-	d.Fix(diag.Fix{Class: class, Edits: []diag.Edit{edit}, Why: "write `" + text + "`: the signature declares the store the body makes"})
+	d.Fix(diag.Fix{Class: class, Edits: []diag.Edit{edit}, Why: "write `" + text + "`: the signature declares the store the body makes" + c.callerCost(l, p)})
 }
 
 // mergeStoreFix folds the clause of E0604 d, dropped by the rule of one
@@ -272,7 +272,7 @@ func mergeStoreFix(k, d *diag.Diagnostic) {
 		}
 	}
 	k.Fixes[0] = diag.Fix{Class: max(k.Fixes[0].Class, d.Fixes[0].Class), Edits: edits,
-		Why: "write `" + both + "`: the signature declares the stores the body makes"}
+		Why: "write `" + both + "`: the signature declares the stores the body makes" + mergedCost(k.Fixes[0].Why, d.Fixes[0].Why)}
 }
 
 // intoParts splits an outer clause, `x: T into p` or a receiver's

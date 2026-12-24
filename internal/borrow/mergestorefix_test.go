@@ -1,6 +1,7 @@
 // Why: one store can reach an abstract node through several holders, and the
 // merged E0604 must still name each clause once.
-// What: TestMergeStoreFixNamesEachClauseOnce, with the e0604 builder.
+// What: TestMergeStoreFixNamesEachClauseOnce, with the e0604 builder, and
+// TestMergedCost (what the merged fix says of the caller).
 // How: merges diagnostics at one span and checks the kept clause list. The
 // rule itself, an abstract node holding what the body stored into it, is
 // tested by tests/conformance/rules/R11_reject_stored_selfreach.mk and
@@ -43,5 +44,23 @@ func TestMergeStoreFixNamesEachClauseOnce(t *testing.T) {
 	}
 	if len(k.Fixes) != 1 || len(k.Fixes[0].Edits) != 1 || k.Fixes[0].Edits[0].Text != "*prog into prog, *self into prog" {
 		t.Errorf("fix %+v", k.Fixes)
+	}
+}
+
+// TestMergedCost: a fix that declares two stores says what each one costs a
+// caller, one cost once, and nothing when neither has any.
+func TestMergedCost(t *testing.T) {
+	t.Parallel()
+	const x, y = costHead + "change what `x` refers to while `p` is in use", costHead + "use what `y` refers to while `q` is in use"
+	for _, c := range []struct{ a, b, want string }{
+		{"why", "why", ""},
+		{"why" + x, "why", x},
+		{"why", "why" + x, x},
+		{"why" + x, "why" + x, x},
+		{"why" + x, "why" + y, x + ", or use what `y` refers to while `q` is in use"},
+	} {
+		if got := mergedCost(c.a, c.b); got != c.want {
+			t.Errorf("mergedCost(%q, %q) = %q, want %q", c.a, c.b, got, c.want)
+		}
 	}
 }
