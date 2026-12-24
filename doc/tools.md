@@ -492,10 +492,14 @@ How errors are reported:
 | Class | Meaning | Applied by `mk fix` |
 |---|---|---|
 | `proven` | Keeps the program's behaviour, checked by recompiling | Yes |
-| `compiles` | Checked to compile, but changes what the program does | No, offered |
+| `compiles` | The function it edits passes every check with the edit, but the edit changes what the program does | No, offered |
 | `alternatives` | Named options, not checked | No |
 
-`mk fix` repeats until no proven fix is left, and reports the whole chain. A fix that adds a clause to a function can move an error to that function's callers; the next round fixes that, in the same run. Each fix is checked by recompiling, so nothing unchecked is applied.
+`mk fix` repeats until no proven fix is left, and reports the whole chain. A fix that adds a clause to a function can move an error to that function's callers; the next round fixes that, in the same run. Each fix is checked by recompiling, so nothing unchecked is applied. A fix that makes the report worse, or a rename after which some use means something else, is left out, and the others of its round are kept. The final report shows it as a `try:` line with the reason. Running `mk fix` again then changes nothing.
+
+`mk fix` stops after 20 rounds that do not lower the number of errors. At the end it writes all changed files or none: it first checks that each can be written, and when one cannot be replaced it puts the others back and names the file.
+
+A `compiles` fix is recompiled too, by `mk check` and by `mk lsp`. It keeps its class only when the function it edits then goes through every check, borrows included. An unused local or import does not stand in the way. When another error does, such as a type error in the same function, the fix is offered as an alternative whose note names that error. A type error that stood in the same function before the edit leaves the class, and the reason says that the borrows are not checked. Many fixes in one report are recompiled together, and only those a new error falls on lose their class.
 
 A proven `from` or `into` clause (E0601, E0602, E0604) is recompiled before it is offered, by `mk check`, by each round of `mk fix`, and by `mk lsp` when code actions are asked for. It stays proven when the report gets better. When its error only moves to the callers, their own clauses are applied with it and the package is rechecked again, step by step. The clause stays proven only if that chain ends better than it started. A clause whose chain ends elsewhere is offered as an alternative, and the note names the error that is left, for example `try: write ... (not proven: recompiled, the package then reports E0505 at main.mk:16)`. That happens when a caller is left with an E0505, where the new loan meets a value that outlives it, or with an E0503. A report allows 16 rechecks. A clause not recompiled within them is an alternative too ("not proven: not recompiled"). `mk fix` writes only the clauses that are still proven, so it never writes one that `mk check` would offer as an alternative.
 
