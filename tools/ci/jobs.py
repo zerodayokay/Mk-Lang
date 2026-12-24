@@ -169,6 +169,41 @@ DOCUMENTS = re.compile(
     r'filepath\.Join\((?:"\.\.", "\.\."|root|repo|h\.root|root\(t\)|repoRoot\(t\)), "doc"'
     r'|"(?:\.\./)+doc[/"]')
 FUNCTION = re.compile(r"^func (?:\([^)]*\) )?(\w+)(?:\[[^\]]*\])?\((?:[^\n]*\}$|.*?^\})", re.S | re.M)
+# A package-level variable or constant. The names of a group all stand for all
+# of its values.
+VALUES = re.compile(r"^(?:var|const) (?:\((.*?)^\)|(\w+)(?:[^\n]*[{(]$.*?^[)}]|[^\n]*))", re.S | re.M)
+# What may hold a brace, a name or a line start that is not code.
+STRING = re.compile(r"`[^`]*`|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'")
+TEXT = re.compile(r"//[^\n]*|/\*.*?\*/|" + STRING.pattern, re.S)
+
+
+def blank(text, strings):
+    """The text without comments, and without what strings hold unless kept.
+
+    Every character keeps its place, so a match in one form is a slice of the
+    other. A raw string's lines are joined, so none of them starts a line.
+    """
+    def one(m):
+        if m[0][0] in "\"'`" and strings:
+            return m[0]
+        return re.sub(r".", " ", m[0], flags=re.S) if m[0][0] == "`" else re.sub(r"[^\n]", " ", m[0])
+    return TEXT.sub(one, text)
+
+
+def declarations(text):
+    """The functions and package-level values of a Go file.
+
+    Yields for each its name, the code without strings, and the same with them.
+    """
+    code, full = blank(text, False), blank(text, True)
+    for m in FUNCTION.finditer(code):
+        yield m[1], m[0], full[m.start():m.end()]
+    for m in VALUES.finditer(code):
+        names = [m[2]] if m[2] else re.findall(r"^\t(\w+)", m[1], re.M)
+        for name in names:
+            yield name, m[0], full[m.start():m.end()]
+
+
 # internal/corpus is left out of the fast tier, but these judge the documents.
 DOCUMENT_CORPUS = ["TestCorpusThroughTypes", "TestDocCorpusWellFormed", "TestDocumentsAreAllDocFiles"]
 
@@ -176,9 +211,9 @@ DOCUMENT_CORPUS = ["TestCorpusThroughTypes", "TestDocCorpusWellFormed", "TestDoc
 def document_tests(tests):
     """The part of tests that reads the repository's documents.
 
-    A test counts when its function names the doc directory or calls one that
-    does, through any functions of the module. Calls are matched by name alone,
-    so the answer can hold a test too many.
+    A test counts when its function names the doc directory or uses something
+    declared in the module that does, through any number of steps. Uses are
+    matched by name alone, so the answer can hold a test too many.
     """
     source = {}
     for package in tests:
@@ -186,23 +221,24 @@ def document_tests(tests):
         for f in sorted(os.listdir(directory)):
             if f.endswith(".go"):
                 with open(os.path.join(directory, f), encoding="utf-8") as src:
-                    for m in FUNCTION.finditer(src.read()):
-                        key = package, m[1]
-                        source[key] = source.get(key, "") + m[0]
+                    for name, code, full in declarations(src.read()):
+                        had = source.get((package, name), ("", ""))
+                        source[package, name] = had[0] + code, had[1] + full
     last = {}
     for package in tests:
         last.setdefault(package.rsplit("/", 1)[1], []).append(package)
-    callers = collections.defaultdict(set)
-    for (package, name), body in source.items():
-        for called in re.findall(r"\b(\w+)\(", body):
-            callers[package, called].add((package, name))
-        for other, called in re.findall(r"\b(\w+)\.([A-Z]\w*)\(", body):
+    users = collections.defaultdict(set)
+    for (package, name), (code, _) in source.items():
+        # A name on its own, or a call, which may be of a method.
+        for used in set(re.findall(r"(?<![\w.])\w+|\w+(?=\()", code)):
+            users[package, used].add((package, name))
+        for other, used in set(re.findall(r"\b(\w+)\.([A-Z]\w*)", code)):
             for p in last.get(other, ()):
-                callers[p, called].add((package, name))
-    reads = {k for k, body in source.items() if DOCUMENTS.search(body)}
+                users[p, used].add((package, name))
+    reads = {k for k, (_, full) in source.items() if DOCUMENTS.search(full)}
     left = list(reads)
     while left:
-        for k in callers[left.pop()] - reads:
+        for k in users[left.pop()] - reads:
             reads.add(k)
             left.append(k)
     out = {}

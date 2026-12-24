@@ -25,6 +25,9 @@ version=21.1.8
 programs="clang lld ld.lld ld64.lld lld-link llvm-ar llvm-dlltool llvm-dwarfdump llvm-lib llvm-lipo llvm-nm llvm-objdump llvm-pdbutil llvm-readobj llvm-symbolizer"
 # Windows only: lldb, which needs its library.
 windows_extra="lldb.exe liblldb.dll"
+# The programs LLVM's Windows build leaves out. Any other missing program is an
+# error: the tests that need it would skip.
+windows_absent="llvm-dwarfdump llvm-lipo"
 
 # conda-forge's clang, lld and LLVM tools for Intel Macs and the libraries they
 # load: "<sha256> <file>".
@@ -113,17 +116,18 @@ case "$os/$arch" in
     top=${name%.tar.xz}
     members=("$top/lib/clang/$major/include" "$top/bin/clang-$major" "$top/bin/llvm-objcopy")
     for p in $programs; do members+=("$top/bin/$p"); done
-    # xz uses every processor when the archive was written in blocks. tar
-    # fails for a program this build leaves out; the loop below names it.
-    XZ_DEFAULTS=-T0 tar -xJf "$work/archive" -C "$tree" --strip-components 1 "${members[@]}" ||
-      echo "tar exited with $?"
+    # xz uses every processor when the archive was written in blocks.
+    XZ_DEFAULTS=-T0 tar -xJf "$work/archive" -C "$tree" --strip-components 1 "${members[@]}"
     ;;
 esac
 
 for p in $programs; do
   if [ ! -x "$tree/bin/$p$exe" ]; then
-    echo "LLVM $version for $os $arch has no $p"
-    continue
+    case "$os: $windows_absent " in
+      "Windows:"*" $p "*) echo "LLVM $version for Windows has no $p"; continue ;;
+    esac
+    echo "::error::LLVM $version for $os $arch was unpacked without $p"
+    exit 1
   fi
   # Some answer --version with a complaint, such as lld itself; only a status
   # of 126 or more means the program did not start or crashed.

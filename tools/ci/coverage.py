@@ -61,7 +61,7 @@ def check_jobs(tier, system, tests):
         if missing and not why and not (tier == "fast" and system == "windows" and package == jobs.DRIVER):
             bad.append(f"{package}: {missing} tests in no job, and no reason given")
         if missing:
-            print(f"  left out: {package}, {missing} of {len(names)} tests: {why or 'on Windows only what needs Windows; the fast tier runs the rest on Linux'}")
+            print(f"  left out: {package}, {missing} of {len(names)} tests: {why or 'on Windows only native links, PDBs, DLLs and the console; the rest runs on Linux, or in the full tier if only Windows can run it'}")
     print(f"  {len(got)} tests in {jobs.JOBS[tier][system]} jobs")
     return bad
 

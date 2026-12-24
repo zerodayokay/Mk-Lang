@@ -20,12 +20,17 @@
 # repository, and takes one whose marker job (MARKERS) succeeded: that job runs
 # only when every job of the tier ran and passed. A pull request's run never
 # counts, since it tests the merge with main, and a pull request never looks
-# for one. Scope compares the changed paths with KINDS; a path no entry names
-# means everything. On main the comparison starts at the last commit whose run
-# succeeded, not at the previous push, whose run a newer push may have
-# cancelled. Any error on the way means everything runs.
+# for one. Nor does a run older than MAX_AGE, since the runner images and Go's
+# patch release move. Scope compares the changed paths with KINDS; a path no
+# entry names means everything. Only a pull request into the default branch is
+# narrowed: one based on another branch can be pointed at main later, and its
+# check would then vouch for the other branch's changes too. On main the
+# comparison starts at the last commit whose run succeeded, not at the previous
+# push, whose run a newer push may have cancelled. Any error on the way means
+# everything runs.
 """Decide what a run of ci.yml does."""
 
+import datetime
 import json
 import os
 import re
@@ -44,12 +49,14 @@ EVENTS = {"push", "schedule", "workflow_dispatch"}
 # The marker jobs, from the least to the most tested. Each stands for those
 # before it.
 MARKERS = ["Fast tier passed", "Full matrix passed", "Full matrix passed on every host"]
+MAX_AGE = datetime.timedelta(days=7)
 
 # What a changed path can break, first match wins; None is everything.
 KINDS = [
     (r"doc/.+\.md", "documents"),
     (r"[^/]+\.md", "documents"),
-    (r"website/.+", "website"),
+    # Go files anywhere belong to the module that the checks job builds.
+    (r"website/.+(?<!\.go)", "website"),
     (r"editors/.+\.(md|json|js|lua|vim|scm|svg|png|ps1|sh)", "editors"),
     (r"editors/[^.]+", "editors"),
     (r"\.github/ISSUE_TEMPLATE/.+", "nothing"),
@@ -92,7 +99,10 @@ class GitHub:
     def passed(self, sha, level, this_run):
         """The address of a run in which this commit passed the level."""
         runs = self.get("actions/runs", head_sha=sha, per_page=100)["workflow_runs"]
+        oldest = datetime.datetime.now(datetime.timezone.utc) - MAX_AGE
         for run in runs:
+            if datetime.datetime.fromisoformat(run["run_started_at"].replace("Z", "+00:00")) < oldest:
+                continue
             if (run["head_sha"] != sha or run["path"].split("@")[0] not in SOURCES
                     or run["event"] not in EVENTS or not self.own(run) or str(run["id"]) == this_run):
                 continue
@@ -129,6 +139,8 @@ def scope(github, event, payload, sha):
     """The kinds of the change, or None for everything, and the reason."""
     if event == "pull_request":
         pull = payload["pull_request"]
+        if pull["base"]["ref"] != payload["repository"]["default_branch"]:
+            return None, "the pull request is not into the default branch, but may be later"
         base, head = pull["base"]["sha"], pull["head"]["sha"]
     elif event == "push":
         base, head = github.last_passed_on_main(sha), sha
