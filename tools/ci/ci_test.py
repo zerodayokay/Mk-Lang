@@ -22,8 +22,7 @@ REPO, SHA, OLD = "owner/mk", "a" * 40, "b" * 40
 
 def a_run(**change):
     base = {"id": 1, "head_sha": SHA, "path": plan.WORKFLOW, "event": "push", "head_branch": "main",
-            "repository": {"full_name": REPO}, "head_repository": {"full_name": REPO}, "html_url": "run 1",
-            "run_started_at": started_days_ago(1)}
+            "repository": {"full_name": REPO}, "head_repository": {"full_name": REPO}, "html_url": "run 1"}
     return {**base, **change}
 
 
@@ -33,9 +32,11 @@ def started_days_ago(days):
 
 
 class Stub(plan.GitHub):
-    def __init__(self, runs=(), names=(), files=(), status="ahead", conclusion="success", broken=""):
+    def __init__(self, runs=(), names=(), files=(), status="ahead", conclusion="success", broken="",
+                 days=(1,), parents=(OLD, "c" * 40)):
         super().__init__(REPO, "")
         self.runs, self.names, self.files = list(runs), names, files
+        self.days, self.parents = days, parents
         self.status, self.conclusion, self.broken = status, conclusion, broken
 
     def get(self, path, **query):
@@ -44,17 +45,23 @@ class Stub(plan.GitHub):
         if path == "actions/runs":
             return {"workflow_runs": self.runs}
         if path.endswith("/jobs"):
-            return {"jobs": [{"name": n, "conclusion": self.conclusion, "head_sha": SHA} for n in self.names]}
+            names = self.names if not isinstance(self.names, dict) else self.names[path.split("/")[2]]
+            return {"jobs": [{"name": n, "conclusion": self.conclusion, "head_sha": SHA, "started_at": started_days_ago(d)}
+                             for n in ["tests (linux, 1 of 8)", *names] for d in self.days]}
         if path.endswith("ci.yml/runs"):
             return {"workflow_runs": [a_run(head_sha=OLD)]}
+        if path == "commits/" + SHA:
+            return {"parents": [{"sha": p} for p in self.parents]}
         if path.startswith("compare/"):
+            if path != f"compare/{OLD}...{SHA}":
+                raise AssertionError(path)
             return {"status": self.status, "files": [f if isinstance(f, dict) else {"filename": f} for f in self.files]}
         raise AssertionError(path)
 
 
 def decide(github, event="push", into="main", **env):
     payload = {"repository": {"default_branch": "main"},
-               "pull_request": {"base": {"sha": OLD, "ref": into}, "head": {"sha": SHA}}}
+               "pull_request": {"base": {"sha": "d" * 40, "ref": into}, "head": {"sha": "c" * 40}}}
     return plan.decide({"EVENT": event, "SHA": SHA, "RUN_ID": "9", **env}, payload, github)[0]
 
 
@@ -89,7 +96,9 @@ class Reuse(unittest.TestCase):
             "another workflow": (Stub([a_run(path=".github/workflows/x.yml")], [FAST]), {}),
             "another commit": (Stub([a_run(head_sha=OLD)], [FAST]), {}),
             "this run": (Stub([a_run(id=9)], [FAST]), {}),
-            "an old run": (Stub([a_run(run_started_at=started_days_ago(8))], [FAST]), {}),
+            "an old run": (Stub([a_run()], [FAST], days=[8]), {}),
+            "an old run with a part run again": (Stub([a_run()], [FAST], days=[8, 1]), {}),
+            "only the other hosts": (Stub([a_run()], [plan.OTHER_HOSTS]), {"MODE": "full"}),
             "forced": (Stub([a_run()], [FAST]), {"FORCE": "true"}),
             "no answer": (Stub([a_run()], [FAST], broken="actions/runs"), {}),
             "no jobs": (Stub([a_run()], [FAST], broken="/jobs"), {}),
@@ -108,7 +117,12 @@ class Reuse(unittest.TestCase):
         out = decide(Stub(), "schedule", **env)
         self.assertEqual((started(out), out["passed"]), (sorted(EVERYTHING + ["hosts"]), HOSTS))
         out = decide(Stub([a_run()], [FULL]), "schedule", **env)
-        self.assertEqual((started(out), out["passed"], out["reused"]), (["hosts"], HOSTS, ""))
+        self.assertEqual((started(out), out["passed"], out["reused"]), (["hosts"], plan.OTHER_HOSTS, ""))
+        both = Stub([a_run(), a_run(id=2, html_url="run 2")], {"1": [FULL], "2": [plan.OTHER_HOSTS]})
+        out = decide(both, "schedule", **env)
+        self.assertEqual((started(out), out["passed"], out["reused"]), ([], "", "run 1 and run 2"))
+        out = decide(Stub([a_run()], [plan.OTHER_HOSTS]), "schedule", **env)
+        self.assertEqual((started(out), out["reused"]), (sorted(EVERYTHING + ["hosts"]), ""))
 
     def test_one_host_is_no_evidence(self):
         for mode in ("fast", "full"):
@@ -138,7 +152,7 @@ class Scope(unittest.TestCase):
     def test_everything(self):
         for path in ("internal/ast/ast.go", "std/io/x.mk", "go.mod", ".github/workflows/ci.yml", "tools/ci/jobs.py",
                      "kits/x/README.md", "new/file.md", "doc/x.go", "editors/x.c", "LICENSE", "tests/x.md",
-                     "website/x.go", "website/a/b.go"):
+                     "website/x.go", "website/a/b.go", "website/a/pkg.mk"):
             with self.subTest(path):
                 self.assertEqual(self.scope("doc/tools.md", path), EVERYTHING)
 
@@ -148,6 +162,12 @@ class Scope(unittest.TestCase):
     def test_pull_request_into_another_branch(self):
         out = decide(Stub(files=["doc/x.md"]), "pull_request", into="feature")
         self.assertEqual(started(out), EVERYTHING)
+
+    def test_pull_request_is_compared_by_its_merge(self):
+        for parents in ([OLD], [], [OLD, SHA, SHA]):
+            self.assertEqual(self.scope("doc/x.md", parents=parents), EVERYTHING)
+        self.assertEqual(self.scope("doc/x.md", broken="commits/"), EVERYTHING)
+        self.assertEqual(self.scope("doc/x.md", status="diverged"), EVERYTHING)
 
     def test_doubt(self):
         self.assertEqual(self.scope(), EVERYTHING)

@@ -20,7 +20,7 @@ The hosted images are pinned by version; moving to a newer one is a change of it
 | `documents`, `editors` | the checks a change of only those files needs |
 | `hosts` | macOS and AArch64 Linux, in the full tier; named after the part and target |
 | `CI` | the one check to require for `main`: every planned job passed and every other was left out by the plan |
-| `Fast tier passed`, `Full matrix passed` or `Full matrix passed on every host` | runs only when all of the tier ran and passed; later runs of the same commit look for it and do not test again |
+| `Fast tier passed`, `Full matrix passed`, `Full matrix passed on every host` or `Other hosts passed` | runs only when every job that belongs to its name ran and passed; later runs of the same commit look for it and do not test again |
 
 - Only pushes, scheduled runs and runs by hand in this repository count as a pass, never a pull request's run, which tests the merge with `main`.
 - The caches hold Go's compiled packages and the part of LLVM the tests use, made from LLVM's archive after its SHA-256 is checked (`tools/ci/llvm.sh`; conda-forge's packages on Intel Macs, since LLVM publishes none). Only runs of `main`, or runs by hand with `force`, write them. After a new LLVM version or an eviction the next runs make the tree again, which takes a minute or two. No test result comes from a cache.

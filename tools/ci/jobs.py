@@ -111,7 +111,7 @@ MEMORY = {"mk/internal/corpus": "10GiB", "mk/internal/lsp": "10GiB"}
 # Packages whose tests check and build whole programs, several at a time. Two
 # such processes at once use up a hosted machine's 16 GiB, so run.py never
 # starts a second one beside the first.
-HEAVY = {"mk/internal/corpus", "mk/internal/driver", "mk/internal/lsp", "mk/internal/stdtest"}
+HEAVY = {"mk/internal/corpus", "mk/internal/driver", "mk/internal/lsp", "mk/internal/stdtest", "mk/tools/release"}
 
 # Tests that nothing else runs beside: std's own tests hold real time limits.
 ALONE = {("mk/internal/stdtest", "TestStdMkTests")}
