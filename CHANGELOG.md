@@ -19,13 +19,14 @@ A value is now read at its own place in the statement, and borrows are formed af
 ### Fixed: unsafe programs that were accepted
 
 - A result widened to a larger error set keeps its loans. After `w: A|B!&T = Get(&x)`, the program could change or free `x` while `w` still referred to it.
-- `if x is T` reads the value that its branch uses. It could read a value that was exclusively borrowed at that moment.
+- `if T is X` reads the values that its branch uses. It could read a value that was exclusively borrowed at that moment.
 - An argument or field that was read after an earlier one had moved the same value is E0401 in every form, tail calls and constructors included.
 - A value that is moved into a call or a literal holds its loans until the statement ends. A later operand of that statement could change what the value borrowed.
 
 ### Compatibility
 
 - **New errors.** Programs that relied on one of the four faults above get E0401, E0501 to E0505, or E0602 to E0604. Such a program could read freed or changed memory. The message names the conflict and a way out.
+- **An earlier argument that reads a borrowed variable.** With `r := mut n`, `F(n, mut other, *r)` is E0504, as it already was with every argument in a local variable: `n` is read first, while `r` is still in use.
 - **`s.go` with an index.** `s.go Inc(mut xs[i], Next(mut i))` now evaluates `xs[i]` after the other arguments, as an ordinary call does. In 0.15.1 it used the value `i` had before `Next`.
 
 ### Clearer errors
