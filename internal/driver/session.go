@@ -161,6 +161,10 @@ type Result struct {
 	// They change no exit status; --json carries them as "notes" only when
 	// there are some.
 	Notes []string
+	// found are the diagnostics of every phase, the ones the report leaves
+	// out for an earlier phase's included; filled only with
+	// Config.everyPhase.
+	found []*diag.Diagnostic
 }
 
 // WriteReport renders r as the --json document or as text.
@@ -697,8 +701,12 @@ func (p *pipeline) result(w *world, max int) Result {
 	p.diags = append(p.diags, w.packs.takeVerify()...)
 	tr.ManifestChecked = append(tr.ManifestChecked, p.manifest...)
 	tr.sort()
-	return Result{Report: diag.Order(p.diags, w.sm, max), Sources: w.sm, Reached: p.reached, Trace: tr, Timings: p.times,
+	r := Result{Report: diag.Order(p.diags, w.sm, max), Sources: w.sm, Reached: p.reached, Trace: tr, Timings: p.times,
 		SlowFuncs: w.slowFuncs(), PGOStale: w.packs.takeStale(), Notes: append([]string(nil), p.notes...)}
+	if w.cfg.everyPhase {
+		r.found = p.diags
+	}
+	return r
 }
 
 var buildID struct {

@@ -524,7 +524,7 @@ func TestGroupedRechecks(t *testing.T) {
 	}
 	for _, e := range r.Report.Diags {
 		if pos := r.Sources.Position(e.Diag.At.StartPos()); len(e.Diag.Fixes) == 0 &&
-			!strings.Contains(strings.Join(e.Diag.Alternatives, "|"), "(not checked to compile: recompiled, it did not improve the report)") {
+			!strings.Contains(strings.Join(e.Diag.Alternatives, "|"), "(not checked to compile: recompiled, then E08") {
 			t.Errorf("line %d: alternatives %q", pos.Line, e.Diag.Alternatives)
 		}
 	}
@@ -551,7 +551,7 @@ func TestGroupedNeverWorse(t *testing.T) {
 	}
 	bad := 0
 	for _, e := range r.Report.Diags {
-		if strings.Contains(strings.Join(e.Diag.Alternatives, "|"), "(not checked to compile: recompiled, it did not improve the report)") {
+		if strings.Contains(strings.Join(e.Diag.Alternatives, "|"), "(not checked to compile: recompiled, then E08") {
 			bad++
 		}
 	}
