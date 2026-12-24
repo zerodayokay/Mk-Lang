@@ -206,7 +206,7 @@ func (bl *builder) assignStmt(s *ast.AssignStmt) {
 			}
 			load := bl.here()
 			p := bl.place(s.Target)
-			bl.store(p, rv, load, false, bl.trapSpan(rv, s.Span(), s.Value))
+			bl.store(p, rv, load, false, s.Target, bl.trapSpan(rv, s.Span(), s.Value))
 			return
 		}
 		v := bl.operand(s.Value)
@@ -218,7 +218,7 @@ func (bl *builder) assignStmt(s *ast.AssignStmt) {
 		}
 		load := bl.here()
 		p := bl.mutPlace(s.Target)
-		bl.store(p, use(v), load, false, s.Span())
+		bl.store(p, use(v), load, false, s.Target, s.Span())
 		return
 	}
 	if c := bl.in.Call(s.ID()); c.Kind == CallFunc {
@@ -248,7 +248,7 @@ func (bl *builder) assignStmt(s *ast.AssignStmt) {
 	}
 	load := bl.here()
 	p := bl.mutPlace(s.Target)
-	bl.store(p, mir.Rvalue{Kind: mir.RvBinary, Bin: op, A: mir.Copy(p), B: v, Type: bl.b.PlaceType(p)}, load, true, s.Span())
+	bl.store(p, mir.Rvalue{Kind: mir.RvBinary, Bin: op, A: mir.Copy(p), B: v, Type: bl.b.PlaceType(p)}, load, true, s.Target, s.Span())
 }
 
 // gpuIndexAssign lowers `buf[idx] = val` (and compound `buf[idx] += val`) on

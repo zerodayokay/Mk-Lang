@@ -1,7 +1,7 @@
 // Why: n = *r + 1 and p = Pair(a: r.b, b: r.a) read the target through a
 // reference and then write it, so the values must be those of before the
 // write, in every build, for a value of any size.
-// What: Scalars, Swap, Large, Halves, Slots, Order and Later print values that a write
+// What: Scalars, Swap, Large, Halves, Slots, Indexed, Order and Later print values that a write
 // started too early would change. The bounds case reads past the end on the
 // right side and must stop before the place's index runs.
 // How: every function reads its target through a loan in the statement that
@@ -115,6 +115,23 @@ Slots(): int {
     return xs[0] * 100 + xs[1] * 10 + xs[2]
 }
 
+// Indexed reads the right side through a loan on what the target's index then
+// reads itself.
+Indexed(): int {
+    var n := 1
+    var xs := [7, 8, 9]
+    r := mut n
+    *r = 2
+    xs[n] = *r // 7 8 2
+    s := mut n
+    *s = 0
+    xs[n] += *s + 1 // 8 8 2
+    t := mut n
+    *t = 1
+    xs[n] *= *t + 1 // 8 16 2
+    return xs[0] * 1000 + xs[1] * 10 + xs[2]
+}
+
 Order(): int {
     var calls := 0
     var xs := [4, 5, 6]
@@ -199,6 +216,7 @@ export Main(sys: &System): WriteError!void {
     Through(mut p)
     try sys.Print("through {a} {b}\n", (a: p.a, b: p.b))
     try sys.Print("large {a}\nhalves {b}\nslots {c}\n", (a: Large(2), b: Halves(), c: Slots()))
+    try sys.Print("indexed {a}\n", (a: Indexed()))
     try sys.Print("order {a}\nlater {b}\n", (a: Order(), b: Later()))
     var ys := [3, 1]
     try sys.Print("holder {a}\nmoved {b}\n", (a: Holder(), b: Moved(mut ys)))

@@ -1,6 +1,6 @@
 // verdict: ok
 // rule: R13
-// note: the right side of an assignment is read before the target is written, and an operand before a later operand is read or moved, so a read through a reference that nothing uses again keeps no loan across them
+// note: the right side of an assignment is read before the target is written, and an operand before a later operand is read or moved, so a read through a reference that nothing uses again keeps no loan across them; what the target's index reads is read after the right side
 struct Pair {
     a: int
     b: int
@@ -50,6 +50,31 @@ Element(i: int) {
     xs[0] += v.n + v.s[i]
     w := View(s: xs[..], n: 9)
     xs[1] = w.s.Len()
+}
+
+struct At {
+    i: int
+}
+
+Index(q: mut int): int {
+    var xs := [3, 4, 5]
+    var n := 1
+    r := mut n
+    xs[n] = *r
+    s := mut n
+    xs[n] += *s
+    var at := At(i: 2)
+    t := mut at
+    xs[at.i] = t.i
+    u := mut *q
+    xs[*q] = *u
+    return xs[1]
+}
+
+IndexSlice(ys: mut []int) {
+    var n := 1
+    r := mut n
+    ys[n] = -*r
 }
 
 Whole() {
