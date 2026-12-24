@@ -266,7 +266,10 @@ func (p *parser) reportKeywordLocal(i int, decl kwName) {
 		}
 	}
 	unread := p.unreadKeywords(it, decl.text)
-	stray := p.strayKeywords(i, decl.text)
+	var stray []source.Span
+	if !it.broken { // a file of broken items is not read to its end for each
+		stray = p.strayKeywords(i, decl.text)
+	}
 	why := ""
 	switch {
 	case it.broken || p.unbalanced(it):
