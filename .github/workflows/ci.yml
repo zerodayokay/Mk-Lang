@@ -1,30 +1,37 @@
-# Why: pull requests and pushes to main need fast, reliable feedback on both
-# supported hosts without queuing behind GitHub's 20-job free concurrency
-# limit, while release tags and nightly runs still need full non-short
-# coverage across every host and target.
+# Why: a pull request and a push to main need a reliable answer in minutes,
+# and a release or a night needs every test on every system. Neither should
+# test again what this very commit has passed, or what a change cannot break.
 #
-# What: two modes selected by the lightweight `plan` job:
-#   - fast (default on pull_request, push to main, and default dispatch):
-#     18 parallel jobs (< 20 concurrency limit, zero queue delay):
-#       * checks (build, vet, gofmt, mk corpus) on ubuntu-24.04 & windows-2025
-#       * compiler (-short tests for all non-driver/corpus/lsp/stdtest/bench
-#         packages) on ubuntu-24.04 & windows-2025
-#       * driver-0..11 (-short, 12 shards of internal/driver) on ubuntu-24.04
-#       * driver-win-smoke (curated Windows-native driver suite, MK_GATE=1) on
-#         windows-2025
-#       * lsp (-short, internal/lsp) on ubuntu-24.04
-#   - full (default for workflow_call from release.yml/nightly.yml, or manual
-#     workflow_dispatch with mode=full):
-#     the complete non-short matrix on every OS in inputs.oses (corpus-0..2,
-#     others-std, others-core with only tools/bench in -short, driver-0..7,
-#     lsp-0..1, checks), ordered heaviest-first across both OSes, plus native
-#     macOS (Apple silicon & Intel) and AArch64 Linux jobs when
-#     include_extra_hosts is true (or on manual full dispatch).
+# What: one workflow with two tiers, chosen by the mode input:
+#   - fast (pull requests, pushes to main, a run by hand): build, vet, gofmt
+#     and mk corpus on Windows and Linux, and the -short tests: all of them but
+#     internal/corpus, internal/stdtest and tools/bench on Linux, and on
+#     Windows also without internal/lsp and with only the internal/driver
+#     tests that need Windows;
+#   - full (release.yml, nightly.yml, a run by hand): every package's tests
+#     without -short on both, and with every_host also macOS on Apple silicon
+#     and Intel and Linux on AArch64.
+# The jobs:
+#   - plan    says which of the others run, and why, in the run's summary;
+#   - checks  build, vet, format, documentation tests, and the proof that the
+#             test jobs leave no test out;
+#   - tests   the tests, in jobs of about equal length;
+#   - documents, editors  the checks a change of only those files needs;
+#   - hosts   the other systems;
+#   - CI      the one check main requires: every planned job passed;
+#   - a last job whose name, such as "Full matrix passed", exists only in a run
+#     that tested everything its tier has. Later runs look for it.
 #
-# How: runs with a read-only token and no secrets, so a pull request from a
-# fork runs it as it is. A newer push to a pull request cancels the run it
-# supersedes; runs on main always finish. tools/ci/test.sh runs each test
-# job's part.
+# How: tools/ci/plan.py reuses an earlier run of the same commit or narrows
+# the run to the changed files, and runs everything when in doubt. force makes
+# it do neither. tools/ci/jobs.py divides the tests, tools/ci/run.py runs one
+# job's share, and tools/ci/coverage.py proves the division complete. Go's
+# build cache and LLVM come from .github/actions/setup; no test result is ever
+# taken from a cache. Every job has a read-only token and no secrets, so a
+# pull request from a fork runs it as it is, and only runs of main, or runs by
+# hand with force, write a cache. A newer push cancels the fast run it
+# replaces, on main too, where the next run then covers both pushes; full runs
+# are never cancelled.
 name: CI
 
 on:
@@ -34,133 +41,95 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "fast (18-job PR/push suite) or full (every package + macOS/ARM64)"
+        description: "fast (what a pull request runs) or full (every test, on every host)"
         type: choice
         options: [fast, full]
         default: fast
+      force:
+        description: Test everything again, even if this commit has passed, and save the caches
+        type: boolean
+        default: false
+      only:
+        description: Test only this host. Such a run never counts as a pass of the commit
+        type: choice
+        options: ["", macos-15, macos-15-intel, ubuntu-24.04-arm]
+        default: ""
   workflow_call:
     inputs:
       mode:
-        description: "fast or full (defaults to full for release.yml and nightly.yml)"
+        description: fast or full
         type: string
         default: full
-      oses:
-        description: JSON list of runner images to test on (full mode)
-        type: string
-        default: '["windows-2025", "ubuntu-24.04"]'
-      include_extra_hosts:
-        description: Also run macos (ARM64/Intel) and arm64-linux jobs
+      every_host:
+        description: Also test macOS and AArch64 Linux (full mode)
         type: boolean
         default: false
+      force:
+        description: Test everything again, even if this commit has passed
+        type: boolean
+        default: false
+    outputs:
+      full_passed:
+        description: The commit that passed the full matrix, or "" if none did
+        value: ${{ jobs.gate.outputs.full_passed }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # Only a pull request's runs are cancelled: every commit on main keeps a
-  # complete run.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name }}-${{ inputs.mode == 'full' && github.run_id || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ inputs.mode != 'full' }}
 
 env:
-  LLVM_VERSION: 21.1.8
-  # SHA-256 digests of the official LLVM release assets.
-  LLVM_WIN64_SHA256: 7a5386c26497db1691f320121e5b113364dd0274b98e55f15f4dbc00c0450113
-  LLVM_LINUX_SHA256: b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b
+  # Whether a job may write the caches: never from a pull request.
+  SAVE: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.force == true) }}
 
 jobs:
   plan:
-    name: Plan CI matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # To find earlier runs of this commit.
+      actions: read
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
-      matrix: ${{ steps.plan.outputs.matrix }}
-      extra_hosts: ${{ steps.plan.outputs.extra_hosts }}
+      run: ${{ steps.plan.outputs.run }}
+      checks: ${{ steps.plan.outputs.checks }}
+      tests: ${{ steps.plan.outputs.tests }}
+      hosts: ${{ steps.plan.outputs.hosts }}
+      passed: ${{ steps.plan.outputs.passed }}
+      reused: ${{ steps.plan.outputs.reused }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+
       - id: plan
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_MODE: ${{ inputs.mode }}
-          INPUT_OSES: ${{ inputs.oses }}
-          INPUT_EXTRA_HOSTS: ${{ inputs.include_extra_hosts }}
-        run: |
-          python3 - <<'PY'
-          import json, os
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          REPOSITORY: ${{ github.repository }}
+          TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+          FORCE: ${{ inputs.force }}
+          # A full run by hand tests every host.
+          EXTRA_HOSTS: ${{ inputs.every_host || (github.workflow == 'CI' && inputs.mode == 'full') }}
+          ONLY: ${{ github.workflow == 'CI' && github.event.inputs.only || '' }}
+        run: python3 tools/ci/plan.py
 
-          event = os.environ.get("EVENT_NAME", "")
-          mode = os.environ.get("INPUT_MODE", "").strip()
-          if not mode:
-              mode = "full" if event == "workflow_call" else "fast"
-          if mode not in ("fast", "full"):
-              raise SystemExit(f"unknown CI mode: {mode!r}")
-
-          oses_raw = os.environ.get("INPUT_OSES", "").strip()
-          oses = json.loads(oses_raw) if oses_raw else ["windows-2025", "ubuntu-24.04"]
-
-          extra_raw = os.environ.get("INPUT_EXTRA_HOSTS", "").strip().lower()
-          if extra_raw in ("true", "1", "yes"):
-              extra_hosts = True
-          elif extra_raw in ("false", "0", "no"):
-              extra_hosts = False
-          else:
-              # Manual full dispatch runs macOS/ARM64 too; release.yml calls
-              # workflow_call without include_extra_hosts and builds/tests
-              # macOS/ARM64 in its own bundle jobs.
-              extra_hosts = (mode == "full" and event != "workflow_call")
-
-          if mode == "fast":
-              entries = [
-                  {"os": "ubuntu-24.04", "part": "checks", "mode": "fast", "shards": "12"},
-                  {"os": "windows-2025", "part": "checks", "mode": "fast", "shards": "12"},
-                  {"os": "ubuntu-24.04", "part": "compiler", "mode": "fast", "shards": "12"},
-                  {"os": "windows-2025", "part": "compiler", "mode": "fast", "shards": "12"},
-                  {"os": "windows-2025", "part": "driver-win-smoke", "mode": "fast", "shards": "12"},
-                  {"os": "ubuntu-24.04", "part": "lsp", "mode": "fast", "shards": "12"},
-              ]
-              for i in range(12):
-                  entries.append({
-                      "os": "ubuntu-24.04",
-                      "part": f"driver-{i}",
-                      "mode": "fast",
-                      "shards": "12",
-                  })
-          else:
-              parts = [
-                  "corpus-0", "corpus-1", "corpus-2",
-                  "others-std", "others-core",
-                  "driver-0", "driver-1", "driver-2", "driver-3",
-                  "driver-4", "driver-5", "driver-6", "driver-7",
-                  "lsp-0", "lsp-1",
-                  "checks",
-              ]
-              def shards_for(part):
-                  if part.startswith("corpus-"):
-                      return "3"
-                  if part.startswith("lsp-"):
-                      return "2"
-                  return "8"
-              entries = [
-                  {"os": runner_os, "part": part, "mode": "full", "shards": shards_for(part)}
-                  for part in parts
-                  for runner_os in oses
-              ]
-
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"mode={mode}\n")
-              out.write(f"matrix={json.dumps(entries, separators=(',', ':'))}\n")
-              out.write(f"extra_hosts={'true' if extra_hosts else 'false'}\n")
-          PY
-
-  ci:
+  checks:
     needs: plan
-    name: ${{ matrix.part }} (${{ matrix.os }})
+    if: fromJSON(needs.plan.outputs.run).checks == true
+    name: checks (${{ matrix.system }})
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+        include: ${{ fromJSON(needs.plan.outputs.checks) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ needs.plan.outputs.mode == 'full' && 90 || 60 }}
+    timeout-minutes: 30
     defaults:
       run:
         # Git Bash on the hosted Windows images.
@@ -168,115 +137,37 @@ jobs:
     env:
       # MK_GATE=1 turns a test that cannot run here into a failure; only the
       # Windows jobs set it, since on Linux the Windows legs cannot run.
-      MK_GATE: ${{ startsWith(matrix.os, 'windows') && '1' || '' }}
+      MK_GATE: ${{ matrix.system == 'windows' && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # Cache Go's build cache (GOCACHE) to avoid recompiling unchanged packages;
-      # every `go test` passes -count=1 so test results are never served from cache.
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      # A setup that hangs fails here, long before the job's own limit would
+      # cancel it. The job that compiles every package and test saves the
+      # caches.
+      - uses: ./.github/actions/setup
+        timeout-minutes: 15
+        id: setup
         with:
-          go-version: 1.27.x
-          cache: true
-          cache-dependency-path: go.mod
+          save: ${{ env.SAVE }}
 
-      # A temporary directory and an mk cache of the job's own, so files
-      # another program left in the image's temp directory never reach the
-      # tests.
-      - name: Temporary directory
-        run: |
-          tmp="$RUNNER_TEMP/tmp"
-          cache="$RUNNER_TEMP/mkcache"
-          mkdir -p "$tmp" "$cache"
-          # Git Bash on Windows: native paths, not ones with mixed separators.
-          if command -v cygpath >/dev/null; then
-            tmp=$(cygpath -w "$tmp")
-            cache=$(cygpath -w "$cache")
-          fi
-          echo "TMP=$tmp" >> "$GITHUB_ENV"
-          echo "TEMP=$tmp" >> "$GITHUB_ENV"
-          echo "TMPDIR=$tmp" >> "$GITHUB_ENV"
-          echo "MK_CACHE=$cache" >> "$GITHUB_ENV"
-
-      # Cache the verified Windows LLVM installer archive and extract it via 7z
-      # into $RUNNER_TEMP/llvm instead of running the slow NSIS uninstaller/installer.
-      - name: Cache LLVM archive (Windows)
-        if: runner.os == 'Windows' && !startsWith(matrix.part, 'lsp')
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: ${{ runner.temp }}/llvm-archive
-          key: llvm-win64-${{ env.LLVM_VERSION }}-${{ env.LLVM_WIN64_SHA256 }}
-
-      - name: LLVM (Windows)
-        if: runner.os == 'Windows' && !startsWith(matrix.part, 'lsp')
-        run: |
-          arch_dir="$RUNNER_TEMP/llvm-archive"
-          mkdir -p "$arch_dir"
-          archive="$arch_dir/LLVM-$LLVM_VERSION-win64.exe"
-          if [ ! -f "$archive" ] || ! echo "$LLVM_WIN64_SHA256  $archive" | sha256sum -c -; then
-            rm -f "$archive"
-            curl -fsSL --retry 3 -o "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/LLVM-$LLVM_VERSION-win64.exe"
-            echo "$LLVM_WIN64_SHA256  $archive" | sha256sum -c -
-          fi
-          llvm_dir="$RUNNER_TEMP/llvm"
-          rm -rf "$llvm_dir"
-          mkdir -p "$llvm_dir"
-          7z x -y -bd "$archive" -o"$llvm_dir" bin lib/clang >/dev/null
-          v=$("$llvm_dir/bin/clang.exe" --version)
-          echo "$v"
-          case "$v" in
-            *"clang version $LLVM_VERSION"*) ;;
-            *) echo "::error::$llvm_dir holds no clang $LLVM_VERSION"; exit 1 ;;
-          esac
-          llvm_bin=$(cygpath -w "$llvm_dir/bin")
-          echo "MK_LLVM=$llvm_bin" >> "$GITHUB_ENV"
-
-      # Official LLVM archive for Linux x86-64, cached and SHA-256 verified on
-      # every run (replaces slow apt.llvm.org repository setup and installs).
-      - name: Cache LLVM archive (Linux)
-        if: runner.os == 'Linux' && !startsWith(matrix.part, 'lsp')
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: ${{ runner.temp }}/llvm-archive
-          key: llvm-linux-x64-${{ env.LLVM_VERSION }}-${{ env.LLVM_LINUX_SHA256 }}
-
-      - name: LLVM (Linux)
-        if: runner.os == 'Linux' && !startsWith(matrix.part, 'lsp')
-        run: |
-          arch_dir="$RUNNER_TEMP/llvm-archive"
-          mkdir -p "$arch_dir"
-          name="LLVM-$LLVM_VERSION-Linux-X64"
-          archive="$arch_dir/$name.tar.xz"
-          if [ ! -f "$archive" ] || ! echo "$LLVM_LINUX_SHA256  $archive" | sha256sum -c -; then
-            rm -f "$archive"
-            curl -fsSL --retry 3 -o "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.xz"
-            echo "$LLVM_LINUX_SHA256  $archive" | sha256sum -c -
-          fi
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          v=$("$RUNNER_TEMP/$name/bin/clang" --version)
-          echo "$v"
-          case "$v" in
-            *"clang version $LLVM_VERSION"*) ;;
-            *) echo "::error::$RUNNER_TEMP/$name holds no clang $LLVM_VERSION"; exit 1 ;;
-          esac
-          echo "MK_LLVM=$RUNNER_TEMP/$name/bin" >> "$GITHUB_ENV"
-
-      - name: Toolchain
-        run: go version
-
-      - name: Build, vet, format and documentation tests
-        if: matrix.part == 'checks'
+      - name: Build and vet
         run: |
           go build ./...
           go vet ./...
+
+      - name: Format
+        run: |
           out=$(gofmt -l .)
           if [ -n "$out" ]; then
             echo "gofmt would change:"
             echo "$out"
             exit 1
           fi
+
+      - name: Documentation tests
+        run: |
           mk="$RUNNER_TEMP/mk"
           [ "$RUNNER_OS" = "Windows" ] && mk="$mk.exe"
           go build -o "$mk" ./cmd/mk
@@ -285,251 +176,120 @@ jobs:
           # The temporary compiler has no adjacent kits directory.
           (cd Dogfoods/notes && MK_KITS="$GITHUB_WORKSPACE/kits" "$mk" test)
 
+      - name: The test jobs leave no test out
+        run: |
+          "$PYTHON" tools/ci/ci_test.py
+          "$PYTHON" tools/ci/coverage.py
+
+      - name: Drop what this build did not use
+        if: steps.setup.outputs.gocache-key != ''
+        run: '"$PYTHON" tools/ci/gocache.py prune'
+
+      - name: Save the Go build cache
+        if: steps.setup.outputs.gocache-key != ''
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/gocache
+          key: ${{ steps.setup.outputs.gocache-key }}
+
+  tests:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.run).tests == true
+    name: tests (${{ matrix.system }}, ${{ matrix.number }} of ${{ matrix.count }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.tests) }}
+    runs-on: ${{ matrix.os }}
+    # Well above the timeout run.py gives the tests, so a hung test prints
+    # its stacks.
+    timeout-minutes: ${{ needs.plan.outputs.mode == 'full' && 90 || 60 }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      MK_GATE: ${{ matrix.system == 'windows' && '1' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        timeout-minutes: 15
+
       - name: Test
-        if: matrix.part != 'checks'
         env:
-          PART: ${{ matrix.part }}
-          CI_TIER: ${{ matrix.mode }}
-          SHARD_COUNT: ${{ matrix.shards }}
-          OTHER_P: ${{ matrix.mode == 'fast' && (startsWith(matrix.os, 'windows') && '3' || '4') || '2' }}
-          # Well below timeout-minutes, so a hung test prints its stacks.
-          TEST_TIMEOUT: ${{ matrix.mode == 'fast' && '45m' || '75m' }}
-        run: |
-          if [ "$CI_TIER" = "fast" ]; then
-            export TEST_SHORT=1
-          fi
-          case "$PART" in
-            driver-win-smoke)
-              exec go test -count=1 -short -v -p 1 -parallel 4 -timeout 30m \
-                -run '^(TestBuildFizzWindows|TestBecome_PreserveNone.*|TestBecome_EmitsMustTail|TestBecome_Chains|TestCImport_EndToEndWindows|TestDebugPlacesPDB|TestDebugReuseCopiesPDB|TestDep_DiamondWorkspaceWindows|TestFFI_Entry|TestFFI_Wins|TestLibGate_Windows|TestLibHost_Windows|TestMutCaptureNativeRun|TestNativeWorkDirUnderCache|TestOmittedSubsystemAndWindowsLinksGUI|TestSliceCallerAgreesNative|TestWire_DeadlinesNative)$' \
-                ./internal/driver
-              ;;
-            driver-*) export CI_MODE=driver SHARD_INDEX=${PART#driver-} ;;
-            corpus-*)
-              export CI_MODE=shard SHARD_PKG=./internal/corpus SHARD_WEIGHTS=corpus-weights.txt \
-                SHARD_COUNT=3 SHARD_INDEX=${PART#corpus-} SHARD_INCLUDE_FUZZ=1 SHARD_MEM=10GiB
-              ;;
-            lsp-*)
-              export CI_MODE=shard SHARD_PKG=./internal/lsp SHARD_WEIGHTS=lsp-weights.txt \
-                SHARD_COUNT=2 SHARD_INDEX=${PART#lsp-} SHARD_MEM=10GiB
-              ;;
-            others-std)
-              export CI_MODE=others PKGS="mk/internal/stdtest mk/tools/release mk/tools/dogfood" OTHER_P=3
-              ;;
-            others-core)
-              export CI_MODE=others \
-                EXCLUDE_PKGS="mk/internal/corpus mk/internal/lsp mk/internal/stdtest mk/tools/release mk/tools/dogfood" \
-                SHORT_PKGS=mk/tools/bench OTHER_P=3
-              ;;
-            compiler) export CI_MODE=others EXCLUDE_PKGS="mk/internal/corpus mk/internal/lsp mk/internal/stdtest mk/tools/bench" ;;
-            corpus) export CI_MODE=others PKGS=mk/internal/corpus ;;
-            lsp) export CI_MODE=others PKGS=mk/internal/lsp ;;
-            others) export CI_MODE=others EXCLUDE_PKGS="mk/internal/corpus mk/internal/lsp" SHORT_PKGS=mk/tools/bench ;;
-            *) echo "unknown part $PART"; exit 1 ;;
-          esac
-          bash tools/ci/test.sh
+          MODE: ${{ needs.plan.outputs.mode }}
+          INDEX: ${{ matrix.index }}
+        run: '"$PYTHON" tools/ci/run.py "$MODE" "$INDEX"'
 
-  # macOS: the targets mk cross-compiles everywhere, built and run natively
-  # on GitHub's hosted Macs (Apple silicon for aarch64-macos, Intel for
-  # x86_64-macos). Runs in nightly full CI and manual mode=full dispatches,
-  # keeping PRs fast and well under GitHub's hosted concurrency caps.
-  macos:
+  # What a change of documents alone can break: mk corpus and the tests that
+  # read doc/.
+  documents:
     needs: plan
-    name: ${{ matrix.part }} (${{ matrix.os }})
-    if: needs.plan.outputs.extra_hosts == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-15-intel]
-        part: [checks, std, programs]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
-    defaults:
-      run:
-        shell: bash
-    env:
-      # SHA-256 of LLVM-21.1.8-macOS-ARM64.tar.xz, from the release's asset
-      # digest. LLVM publishes no x86_64 macOS archive of 21.1.8, so the
-      # Intel job takes Homebrew's llvm@21, whose bottle brew checks, and
-      # checks the version.
-      LLVM_MACOS_ARM64_SHA256: b95bdd32a33a81ee4d40363aaeb26728a26783fcef26a4d80f65457433ea4669
+    if: fromJSON(needs.plan.outputs.run).documents == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: 1.27.x
-          cache: true
-          cache-dependency-path: go.mod
+      - uses: ./.github/actions/setup
+        timeout-minutes: 15
 
-      - name: Temporary directory
+      - name: Documentation tests
         run: |
-          mkdir -p "$RUNNER_TEMP/tmp" "$RUNNER_TEMP/mkcache"
-          echo "TMPDIR=$RUNNER_TEMP/tmp" >> "$GITHUB_ENV"
-          echo "MK_CACHE=$RUNNER_TEMP/mkcache" >> "$GITHUB_ENV"
-
-      - name: Cache LLVM archive (Apple silicon)
-        if: runner.arch == 'ARM64'
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: ${{ runner.temp }}/llvm-archive
-          key: llvm-macos-arm64-${{ env.LLVM_VERSION }}-${{ env.LLVM_MACOS_ARM64_SHA256 }}
-
-      - name: LLVM (Apple silicon)
-        if: runner.arch == 'ARM64'
-        run: |
-          arch_dir="$RUNNER_TEMP/llvm-archive"
-          mkdir -p "$arch_dir"
-          name="LLVM-$LLVM_VERSION-macOS-ARM64"
-          archive="$arch_dir/$name.tar.xz"
-          if [ ! -f "$archive" ] || ! echo "$LLVM_MACOS_ARM64_SHA256  $archive" | shasum -a 256 -c -; then
-            rm -f "$archive"
-            curl -fsSL --retry 3 -o "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.xz"
-            echo "$LLVM_MACOS_ARM64_SHA256  $archive" | shasum -a 256 -c -
-          fi
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          echo "MK_LLVM=$RUNNER_TEMP/$name/bin" >> "$GITHUB_ENV"
-
-      # Homebrew ships lld apart from llvm, and mk takes clang and the
-      # linker from one directory, so both are linked into one.
-      - name: LLVM (Intel)
-        if: runner.arch == 'X64'
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-          HOMEBREW_NO_INSTALL_CLEANUP: '1'
-          HOMEBREW_NO_ENV_HINTS: '1'
-        run: |
-          brew install llvm@21
-          brew install lld@21 || brew install lld
-          bin="$RUNNER_TEMP/llvm-bin"
-          mkdir -p "$bin"
-          for tool in clang ld.lld ld64.lld lld lld-link llvm-lib; do
-            for dir in "$(brew --prefix llvm@21)/bin" "$(brew --prefix lld@21 2>/dev/null)/bin" "$(brew --prefix lld 2>/dev/null)/bin"; do
-              if [ -x "$dir/$tool" ]; then
-                ln -sf "$dir/$tool" "$bin/$tool"
-                break
-              fi
-            done
-          done
-          ls -l "$bin"
-          echo "MK_LLVM=$bin" >> "$GITHUB_ENV"
-
-      - name: Toolchain
-        env:
-          WANT: ${{ runner.arch == 'ARM64' && '21.1.8' || '21.' }}
-        run: |
-          v=$("$MK_LLVM/clang" --version)
-          echo "$v"
-          case "$v" in
-            *"clang version $WANT"*) ;;
-            *) echo "::error::$MK_LLVM holds no clang $WANT"; exit 1 ;;
-          esac
-          [ -x "$MK_LLVM/ld64.lld" ] || [ -x "$MK_LLVM/lld" ] || { echo "::error::no ld64.lld or lld in $MK_LLVM"; exit 1; }
-          go version
-
-      - name: Build and documentation tests
-        if: matrix.part == 'checks'
-        run: |
-          go build ./...
-          go vet ./...
           go build -o "$RUNNER_TEMP/mk" ./cmd/mk
-          "$RUNNER_TEMP/mk" version
-          "$RUNNER_TEMP/mk" corpus -j 3
+          "$RUNNER_TEMP/mk" corpus
 
-      - name: Mach-O tests
-        if: matrix.part == 'checks'
-        run: go test -count=1 -p 2 -timeout 30m ./internal/toolchain ./internal/driver -run 'MachO|TBD|FormatOfMacOS|TestStdTargetMissing|TestAArch64'
+      - name: Tests that read the documents
+        run: '"$PYTHON" tools/ci/run.py docs 0'
 
-      # The Go harnesses judge std's blocks as the gate does: a name's
-      # "[exit N: text]" and "[env K=V]" are honoured there, not by a bare
-      # mk test. The host's own target runs natively, dev profile.
-      - name: std tests
-        if: matrix.part == 'std'
-        env:
-          TARGET: ${{ runner.arch == 'ARM64' && 'aarch64-macos' || 'x86_64-macos' }}
-        run: |
-          go test -count=1 -p 2 -timeout 100m ./internal/stdtest -run "^TestStdMkTests$/^$TARGET$/^dev$"
-          go test -count=1 -p 2 -timeout 100m ./internal/driver -run "^TestStdRuntimeTests$/^$TARGET$"
-
-      - name: Programs
-        if: matrix.part == 'programs'
-        env:
-          # coderegion runs x86-64 machine code and needs std.vm's code
-          # regions. linuxsyscall and sandboxlinux are Linux-only. Keep the
-          # section retention and sandboxlinear programs on macOS to test
-          # Mach-O code, data, and kits/sandbox on macOS.
-          SKIP_PROGRAMS: coderegion linuxsyscall sandboxlinux
-        run: bash tools/ci/programs.sh
-
-  # aarch64-linux, natively on GitHub's hosted ARM runner. Runs in nightly
-  # full CI and manual mode=full dispatches.
-  arm64-linux:
+  # npm runs no package's install scripts.
+  editors:
     needs: plan
-    name: ${{ matrix.part }} (${{ matrix.os }})
-    if: needs.plan.outputs.extra_hosts == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04-arm]
-        part: [checks, std, programs]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
-    defaults:
-      run:
-        shell: bash
-    env:
-      # SHA-256 of LLVM-21.1.8-Linux-ARM64.tar.xz, from the release's asset
-      # digest. apt.llvm.org's arm64 packages are not pinned to one point
-      # release, so the official archive is used here.
-      LLVM_LINUX_ARM64_SHA256: 65ce0b329514e5643407db2d02a5bd34bf33d159055dafa82825c8385bd01993
+    if: fromJSON(needs.plan.outputs.run).editors == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: The VS Code extension's tests
+        working-directory: editors/vscode
+        run: |
+          npm ci --ignore-scripts
+          npm test
+
+  # The systems mk cross-compiles to from everywhere, built and run natively:
+  # Apple silicon and Intel Macs, and AArch64 Linux.
+  hosts:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.run).hosts == true
+    name: ${{ matrix.part }} (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.hosts) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version: 1.27.x
-          cache: true
-          cache-dependency-path: go.mod
+          persist-credentials: false
 
-      - name: Temporary directory
-        run: |
-          mkdir -p "$RUNNER_TEMP/tmp" "$RUNNER_TEMP/mkcache"
-          echo "TMPDIR=$RUNNER_TEMP/tmp" >> "$GITHUB_ENV"
-          echo "MK_CACHE=$RUNNER_TEMP/mkcache" >> "$GITHUB_ENV"
-
-      - name: Cache LLVM archive (Linux ARM64)
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: ./.github/actions/setup
+        timeout-minutes: 15
+        id: setup
         with:
-          path: ${{ runner.temp }}/llvm-archive
-          key: llvm-linux-arm64-${{ env.LLVM_VERSION }}-${{ env.LLVM_LINUX_ARM64_SHA256 }}
-
-      - name: LLVM
-        run: |
-          arch_dir="$RUNNER_TEMP/llvm-archive"
-          mkdir -p "$arch_dir"
-          name="LLVM-$LLVM_VERSION-Linux-ARM64"
-          archive="$arch_dir/$name.tar.xz"
-          if [ ! -f "$archive" ] || ! echo "$LLVM_LINUX_ARM64_SHA256  $archive" | sha256sum -c -; then
-            rm -f "$archive"
-            curl -fsSL --retry 3 -o "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.xz"
-            echo "$LLVM_LINUX_ARM64_SHA256  $archive" | sha256sum -c -
-          fi
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          echo "MK_LLVM=$RUNNER_TEMP/$name/bin" >> "$GITHUB_ENV"
-
-      - name: Toolchain
-        run: |
-          v=$("$MK_LLVM/clang" --version)
-          echo "$v"
-          case "$v" in
-            *"clang version $LLVM_VERSION"*) ;;
-            *) echo "::error::$MK_LLVM holds no clang $LLVM_VERSION"; exit 1 ;;
-          esac
-          go version
+          save: ${{ matrix.part == 'checks' && env.SAVE || 'false' }}
 
       - name: Build and documentation tests
         if: matrix.part == 'checks'
@@ -548,26 +308,69 @@ jobs:
       # natively: the FFI tests build for the host's Linux target, and
       # MK_LINUX=1 runs what they build.
       - name: System-libc and library tests
-        if: matrix.part == 'checks'
+        if: matrix.part == 'checks' && runner.os == 'Linux'
         env:
           MK_LINUX: '1'
-        run: go test -count=1 -p 2 -timeout 60m ./internal/driver -run 'TestFFI_(Entry|Versions|Libm|Threads|Runtime|CMix|ExternVar|DlSearch|NoExports|CAddr|FabsHint|StaticThreads|LibcBuildCache|DirectRefs|DirectRefsAArch64|LinuxLibcExample)$|TestLibGate_Linux|TestLibOutput_LinuxShared|TestLibHeader'
+        run: go test -count=1 -p 2 -timeout 45m ./internal/driver -run 'TestFFI_(Entry|Versions|Libm|Threads|Runtime|CMix|ExternVar|DlSearch|NoExports|CAddr|FabsHint|StaticThreads|LibcBuildCache|DirectRefs|DirectRefsAArch64|LinuxLibcExample)$|TestLibGate_Linux|TestLibOutput_LinuxShared|TestLibHeader'
 
       # The Go harnesses judge std's blocks as the gate does: a name's
       # "[exit N: text]" and "[env K=V]" are honoured there, not by a bare
       # mk test. The host's own target runs natively, dev profile.
       - name: std tests
         if: matrix.part == 'std'
-        env:
-          TARGET: aarch64-linux
         run: |
-          go test -count=1 -p 2 -timeout 100m ./internal/stdtest -run "^TestStdMkTests$/^$TARGET$/^dev$"
-          go test -count=1 -p 2 -timeout 100m ./internal/driver -run "^TestStdRuntimeTests$/^$TARGET$"
+          go test -count=1 -p 2 -timeout 50m ./internal/stdtest -run "^TestStdMkTests$/^$TARGET$/^dev$"
+          go test -count=1 -p 2 -timeout 50m ./internal/driver -run "^TestStdRuntimeTests$/^$TARGET$"
 
       - name: Programs
         if: matrix.part == 'programs'
         env:
-          # coderegion runs x86-64 machine code; linuxsyscall uses x86_64's
-          # system-call numbers through std.linux.
-          SKIP_PROGRAMS: coderegion linuxsyscall
+          SKIP_PROGRAMS: ${{ matrix.skip }}
         run: bash tools/ci/programs.sh
+
+      - name: Drop what this build did not use
+        if: steps.setup.outputs.gocache-key != ''
+        run: '"$PYTHON" tools/ci/gocache.py prune'
+
+      - name: Save the Go build cache
+        if: steps.setup.outputs.gocache-key != ''
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/gocache
+          key: ${{ steps.setup.outputs.gocache-key }}
+
+  # The one required check of main. It always runs: GitHub takes a skipped
+  # required job for a passed one.
+  gate:
+    name: CI
+    if: always()
+    needs: [plan, checks, tests, documents, editors, hosts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      full_passed: ${{ steps.gate.outputs.full_passed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+
+      - id: gate
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          SHA: ${{ github.sha }}
+        run: python3 tools/ci/gate.py
+
+  # Its name is the evidence plan.py looks for, so it runs only when every
+  # job of the tier ran and passed.
+  passed:
+    name: ${{ needs.plan.outputs.passed || 'Not a complete run' }}
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.passed != '' }}
+    needs: [plan, gate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          PASSED: ${{ needs.plan.outputs.passed }}
+          SHA: ${{ github.sha }}
+        run: echo "$SHA, $PASSED" | tee -a "$GITHUB_STEP_SUMMARY"
