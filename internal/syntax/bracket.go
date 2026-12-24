@@ -152,6 +152,12 @@ func (p *parser) parseBUnary() ast.TypeOrExpr {
 		return p.parseBGroups()
 	case ast.TokFn:
 		if p.peekKind(1) == ast.TokLParen {
+			if p.kwLocals[p.curText()] { // `xs[fn(i)]` reads as a type or a call
+				if p.kwUnsure == nil {
+					p.kwUnsure = map[uint32]bool{}
+				}
+				p.kwUnsure[p.curStart()] = true
+			}
 			return p.parseFnType(false)
 		}
 	case ast.TokMut:
@@ -289,6 +295,8 @@ func (p *parser) parseBRecord() ast.TypeOrExpr {
 		if p.accept(ast.TokColon) {
 			v = p.parseBArg()
 			anyType = anyType || isTypeOnly(v)
+		} else {
+			p.kwRole(name.Sp, kwUse)
 		}
 		fields = append(fields, fld{name, v, start, p.lastEnd})
 		if !p.accept(ast.TokComma) {

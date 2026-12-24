@@ -31,9 +31,18 @@ func (p *parser) parseFile(file *ast.File) {
 			p.next()
 			continue
 		}
-		file.Items = append(file.Items, p.parseItem())
+		first, mark := p.sig[p.p], p.kwMark()
+		it := p.parseItem()
+		file.Items = append(file.Items, it)
 		p.endItem()
+		loose := false
+		switch it.(type) {
+		case *ast.GlobalDecl, *ast.ConstDecl, *ast.GenItem:
+			loose = true
+		}
+		p.endKeywordItem(first, p.sig[p.p], mark, loose)
 	}
+	p.reportKeywordNames()
 	p.height = append(p.height, 0)
 }
 
@@ -102,7 +111,6 @@ func (p *parser) parseItem() ast.Item {
 		end = docFirst
 	}
 	info.Toks = ast.TokRange{First: docFirst, End: end}
-	p.flushKeywordNames(p.sig[s0], end)
 	return it
 }
 

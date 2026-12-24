@@ -240,6 +240,9 @@ func (p *parser) parseUnary() ast.Expr {
 	cover := p.coverOK
 	p.coverOK = false
 	start := p.curStart()
+	if p.localKeyword() {
+		return p.parsePostfix(p.keywordOperand(kwUse), start, cover)
+	}
 	switch op := p.kind(); op {
 	case ast.TokMinus, ast.TokBang, ast.TokTilde, ast.TokAmp, ast.TokMut, ast.TokStar, ast.TokTry:
 		if op == ast.TokMinus && p.peekKind(1) == ast.TokMinus && p.peek(1).Start == p.tok().End() {
@@ -300,6 +303,8 @@ func (p *parser) parseOperand(cover bool) ast.Expr {
 	switch k := p.kind(); {
 	case k.IsLiteral():
 		return p.basicLit()
+	case p.localKeyword():
+		return p.keywordOperand(kwUse)
 	case k == ast.TokIdent:
 		if x := p.operandHabit(); x != nil {
 			return x
@@ -372,22 +377,10 @@ func (p *parser) parseOperand(cover bool) ast.Expr {
 		}
 		return p.badExprFrom(s0)
 	case k.IsKeyword() && p.keywordNameAhead():
-		p.keywordAsName()
-		return p.ident()
+		return p.keywordOperand(kwUse)
 	}
 	p.expected("an expression")
 	return p.badExprFrom(p.p)
-}
-
-// keywordNameAhead is true when the keyword at the current token is followed
-// by a token that makes it a name.
-func (p *parser) keywordNameAhead() bool {
-	switch p.peekKind(1) {
-	case ast.TokColonEq, ast.TokColon, ast.TokAssign, ast.TokComma, ast.TokRParen, ast.TokRBracket,
-		ast.TokDot, ast.TokLParen, ast.TokTerm:
-		return true
-	}
-	return binPrec(p.peekKind(1)) != 0
 }
 
 // parsePostfix reads the suffixes after an operand. cover says the
@@ -512,8 +505,7 @@ func (p *parser) parseDotSuffix(x ast.Expr, start uint32) ast.Expr {
 		n.Name = p.missingIdent()
 		p.next()
 	case k.IsKeyword():
-		p.keywordAsName()
-		n.Name = p.ident()
+		n.Name = p.keywordOperand(kwOther)
 	default:
 		p.expected("a field or method name")
 		n.Name = p.missingIdent()
@@ -817,6 +809,8 @@ func (p *parser) parseRecordLit(cover bool) ast.Expr {
 		}
 		if p.accept(ast.TokColon) {
 			f.Value = p.parseCoverValue(cover, f.NID)
+		} else {
+			p.kwRole(f.Name.Sp, kwUse) // `(x)` is `(x: x)`
 		}
 		p.finish(f, &f.Base)
 		n.Fields = append(n.Fields, f)
@@ -935,6 +929,7 @@ func (p *parser) parseQuote() ast.Expr {
 		case ast.TokRBrace:
 			if !slices.Contains(stack, ast.TokLBrace) {
 				n.Toks = ast.TokRange{First: openTok + 1, End: p.sig[p.p]}
+				p.quotes = append(p.quotes, n.Toks)
 				p.next()
 				p.finish(n, &n.Base)
 				return n

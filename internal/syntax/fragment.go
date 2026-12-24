@@ -107,7 +107,8 @@ func ParseFragment(f *source.File, in *source.Interner, kind FragmentKind, opts 
 			}
 		}
 		file.NodeCount = uint32(p.nextID)
-		p.flushKeywordNames(0, uint32(len(p.toks)))
+		p.endKeywordItem(0, uint32(len(p.toks)), kwMark{}, false)
+		p.reportKeywordNames()
 		p.mergeHits()
 		diags = append(append(diags, lx.diags...), p.diags...)
 	})
