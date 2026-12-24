@@ -468,6 +468,23 @@ func (g *r13Gen) readThenMoved() []*r13Node {
 	return []*r13Node{read, r13Leaf(r13HK, r.name, r13Keys(r)...)}
 }
 
+// lentN is a new `mut int` local that has lent n.
+func (g *r13Gen) lentN() *r13Local {
+	g.declare("mut int", "r", "mut "+g.local("n"), r13Set{"n": true})
+	return &g.refs[len(g.refs)-1]
+}
+
+// readBeside is a read of n, a borrow of another local and a read through a
+// reference that has lent n: the first read must be done before the last one
+// is given a place of its own ahead of the borrow.
+func (g *r13Gen) readBeside() []*r13Node {
+	g.mark("read-beside")
+	r := g.lentN()
+	other := r13Leaf(r13Mut, "mut "+g.local("m"), "m")
+	other.borrow, other.victim, other.excl, other.mut = true, "m", true, true
+	return []*r13Node{r13Leaf(r13Int, "n", "n"), other, r13Leaf(r13Int, "*"+r.name, r13Keys(r)...).through()}
+}
+
 // through marks a node that reads through a reference local.
 func (n *r13Node) through() *r13Node {
 	n.deref = true
@@ -718,9 +735,11 @@ func (g *r13Gen) intValue(depth int, call func(string, ...*r13Node) *r13Node) *r
 	k := g.n(28)
 	if depth <= 0 && k >= 12 && k < 24 {
 		k -= 12
+	} else if depth <= 0 {
+		k %= 24 // a read, as 24 and on are at a greater depth
 	}
 	switch k {
-	default: // 0 to 6 and 24 on: a read of a place
+	default: // 0 to 6 and 26 on: a read of a place
 		n := g.place(false, false, depth).node
 		n.ty = r13Int
 		return n
@@ -736,7 +755,7 @@ func (g *r13Gen) intValue(depth int, call func(string, ...*r13Node) *r13Node) *r
 		return call("Get(", g.borrow(r13Ref, 0, false))
 	case 11:
 		return effect(r13Join(r13Int, true, []string{"Log(mut *w, ", ")"}, g.value(r13Int, 0)), "effect")
-	case 12, 13:
+	case 12, 13, 24, 25:
 		return effect(r13Join(r13Int, true, []string{"(try May(mut *w, ", "))"}, g.value(r13Int, depth-1)), "try")
 	case 14:
 		return effect(r13Join(r13Int, true, []string{"(May(mut *w, ", ") else { 3 })"}, g.value(r13Int, depth-1)), "else")

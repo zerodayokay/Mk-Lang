@@ -409,6 +409,9 @@ func (c *checker) statement(st *state, ctx *stmtCtx, s *mir.Statement) {
 	switch s.Kind {
 	case mir.StAssign:
 		ctx.bad409 = false
+		if c.narrowMove(st, ctx, s) {
+			return
+		}
 		// An ends clause through an argument slot: the slot's move of
 		// x is the ends argument's formation, checked with x's exemption.
 		if r, ok := c.endsForm[siteKey{ctx.b, uint32(ctx.i)}]; ok && c.report && s.Rvalue.Kind == mir.RvUse {
@@ -820,13 +823,6 @@ func (c *checker) e0409(st *state, ctx *stmtCtx, p pathID) {
 		c.put(st, pi.root, e)
 		c.setHeld(st, pi.root, emptySet)
 	}
-}
-
-// e0411Param reports whether root r is a parameter E0411 protects: a
-// by-value, non-plain parameter of a fallible function.
-func (c *checker) e0411Param(r rootID) bool {
-	ri := &c.roots[r]
-	return ri.kind == rkParam && ri.byValueParam && !ri.plain && c.env.Sig != nil && c.env.Sig.Errors != types.EmptyErrors
 }
 
 // changeSite records an E0411 site on a parameter root.

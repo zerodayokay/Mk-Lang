@@ -7,9 +7,9 @@
 // fieldsGeneric and fieldsUnrolled, and trim, the pass that drops needless
 // scope ends.
 //
-// How: inside a type-test branch, the locals the branch names are copied
-// (or reborrowed, for mut references) at the narrowed type and written
-// back after. A fields loop is a generic loop over FieldRef, or one unrolled
+// How: inside a type-test branch, the locals the branch names are copied at
+// the narrowed type (moved when not plain, reborrowed when a mut reference)
+// and written back after. A fields loop is a generic loop over FieldRef, or one unrolled
 // copy of the body per field when the type is concrete.
 
 package lower
@@ -51,8 +51,7 @@ func (bl *builder) typeTest(s *ast.IfStmt, c *ast.IsCond) {
 		bl.remap[l] = saved[l]
 	}
 	bl.scopes[len(bl.scopes)-1].remap = bl.remap
-	writes := writtenNames(s.Then)
-	var named map[source.Symbol]bool
+	writes, named := writtenNames(s.Then), namesIn(s.Then)
 	var cands []mir.LocalID
 	for i := 1; i <= int(bl.b.ParamCount); i++ {
 		cands = append(cands, mir.LocalID(i))
@@ -75,29 +74,16 @@ func (bl *builder) typeTest(s *ast.IfStmt, c *ast.IsCond) {
 			continue
 		}
 		loc := bl.b.Locals[l]
-		if !bl.mentionsOutsideFn(lt, uint32(param)) {
-			// T is only in fn types of lt: the value is copied at X only
-			// when the branch names it, as one it never calls needs none.
-			if named == nil {
-				named = namesIn(s.Then)
-			}
-			if !named[loc.Name] {
-				continue
-			}
-		}
 		plainBefore := bl.plain(lt, c.Span())
 		plainAfter := bl.plain(nt, c.Span())
-		if !plainBefore && !plainAfter {
-			if named == nil {
-				named = namesIn(s.Then)
-			}
-			// Only a reference the branch names is reborrowed: an
-			// exclusive reborrow of one it never touches would conflict
-			// with a loan of its referent the source holds.
-			if bl.tab.Kind(lt) == types.KMut && named[loc.Name] {
-				bl.narrowReborrow(l, lt, nt, c.Span())
-				bl.remap[orig] = bl.remap[l]
-			}
+		if !named[loc.Name] && (plainBefore || !plainAfter || !bl.mentionsOutsideFn(lt, uint32(param))) {
+			// The branch leaves the value alone. Only one that is plain as an
+			// X alone is still moved, since it ends with the branch.
+			continue
+		}
+		if !plainAfter && bl.tab.Kind(lt) == types.KMut {
+			bl.narrowReborrow(l, lt, nt, c.Span())
+			bl.remap[orig] = bl.remap[l]
 			continue
 		}
 		n := bl.b.AddLocal(mir.Local{Type: nt, Kind: mir.LocalUser, Name: loc.Name, Var: loc.Var, Loop: mir.NoLoop, Span: loc.Span})
@@ -106,9 +92,20 @@ func (bl *builder) typeTest(s *ast.IfStmt, c *ast.IsCond) {
 			src = mir.Copy(bl.b.Place(l))
 		}
 		bl.assign(bl.b.Place(n), mir.Rvalue{Kind: mir.RvCast, Cast: mir.CastNarrow, A: src, Type: nt}, c.Span())
+		rec := narrowRec{orig: l, narrowed: n}
+		switch {
+		case plainBefore && plainAfter && loc.Var && writes[loc.Name]:
+			rec.back = backCopy
+		case !plainBefore && !plainAfter:
+			rec.back = backMove
+		}
 		sc := &bl.scopes[len(bl.scopes)-1]
 		sc.locals = append(sc.locals, n)
-		sc.narrowed = append(sc.narrowed, narrowRec{orig: l, narrowed: n, writeBack: plainBefore && loc.Var && writes[loc.Name]})
+		sc.narrowed = append(sc.narrowed, rec)
+		if bl.narrowOf == nil {
+			bl.narrowOf = map[mir.LocalID]mir.LocalID{}
+		}
+		bl.narrowOf[n] = l
 		bl.remap[l] = n
 		bl.remap[orig] = n // a name reads orig: a chain of narrowings ends at n
 	}

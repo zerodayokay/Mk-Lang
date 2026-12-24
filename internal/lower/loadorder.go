@@ -79,9 +79,12 @@ func (bl *builder) lentBy(e, x mir.Operand) bool {
 // fields[i] the field of operand i.
 func (bl *builder) keepWrittenOrder(ops []mir.Operand, fields []uint32, es []ast.Expr) {
 	earlier := func(i int) (*mir.Operand, source.Span) { return &ops[i], es[i].Span() }
+	last := uint32(0) // the greatest field written so far
 	for j := range ops {
-		if !bl.readsLate(ops[j]) {
-			continue
+		inOrder := fields[j] >= last
+		last = max(last, fields[j])
+		if inOrder || !bl.readsLate(ops[j]) {
+			continue // no earlier operand has a later field
 		}
 		early := false
 		for i := range j {
@@ -192,35 +195,43 @@ type write struct {
 	load, at stmtPos
 	op       int // an index of the rvalue's operands, or wholeValue
 	self     bool
+	reads    []mir.LocalID // the locals the target's index expressions name
 }
 
 // wholeValue is the op of a write whose right side itself reads a place: a
 // length, a reborrow.
 const wholeValue = -1
 
-// store emits p = rv, where rv's operands were evaluated at load and p's place
-// after it. Each operand whose late read keeps a loan is recorded for
+// store emits p = rv, where rv's operands were evaluated at load and p, the
+// place of the expression target, after it. Each operand whose late read keeps a loan is recorded for
 // loadBeforeWrites. With self, operand 0 reads the target (p op= v): it is due
 // after the others, just before the write, and is recorded after them, since
 // two reads due at one position are done in the recorded order.
-func (bl *builder) store(p mir.Place, rv mir.Rvalue, load stmtPos, self bool, at source.Span) {
+func (bl *builder) store(p mir.Place, rv mir.Rvalue, load stmtPos, self bool, target ast.Expr, at source.Span) {
 	if !bl.open() {
 		return
 	}
 	stmt := bl.here()
+	var reads []mir.LocalID
+	record := func(load stmtPos, op int, self bool) {
+		if reads == nil {
+			reads = bl.indexReads(target)
+		}
+		bl.writes = append(bl.writes, write{load, stmt, op, self, reads})
+	}
 	switch rv.Kind {
 	case mir.RvLen, mir.RvRef, mir.RvSlice:
 		if bl.keepsLoans(mir.Copy(rv.Place)) {
-			bl.writes = append(bl.writes, write{load, stmt, wholeValue, false})
+			record(load, wholeValue, false)
 		}
 	default:
 		for i := range operandCount(&rv) {
 			if !(self && i == 0) && bl.keepsLoans(*bl.operandOf(&rv, i)) {
-				bl.writes = append(bl.writes, write{load, stmt, i, self})
+				record(load, i, self)
 			}
 		}
 		if self && bl.keepsLoans(*bl.operandOf(&rv, 0)) {
-			bl.writes = append(bl.writes, write{stmt, stmt, 0, self})
+			record(stmt, 0, self)
 		}
 	}
 	bl.assign(p, rv, at)
@@ -257,7 +268,7 @@ type insertion struct {
 }
 
 // loadBeforeWrites gives each recorded operand that may hold a loan on its
-// target (mayHold) a temporary, assigned where the operand was due, so the
+// target, or on what an index of the target reads (mayHold), a temporary, assigned where the operand was due, so the
 // loan can end before the write, exactly as with an explicit local. The slot
 // rule (slotAfter) holds here too.
 func (bl *builder) loadBeforeWrites() {
@@ -277,13 +288,13 @@ func (bl *builder) loadBeforeWrites() {
 		st := stmt(w)
 		rv := &st.Rvalue
 		if w.op == wholeValue {
-			if bl.mayHold(rv.Place.Local, st.Place) {
+			if bl.mayHold(rv.Place.Local, st.Place, w.reads) {
 				*rv = use(hold(w, *rv, rv.Type))
 			}
 			continue
 		}
 		x := *bl.operandOf(rv, w.op)
-		if !bl.mayHold(x.Place.Local, st.Place) {
+		if !bl.mayHold(x.Place.Local, st.Place, w.reads) {
 			continue
 		}
 		first := 0
@@ -348,12 +359,58 @@ func (bl *builder) insert(ins []insertion) int {
 	return wrote
 }
 
+// lent reports whether this body borrows the local l, or the binding l is the
+// narrowed copy of, whose loans restrict l too.
+func (bl *builder) lent(l mir.LocalID) bool {
+	for {
+		if int(l) < len(bl.borrowed) && bl.borrowed[l] {
+			return true
+		}
+		o, ok := bl.narrowOf[l]
+		if !ok {
+			return false
+		}
+		l = o
+	}
+}
+
+// indexReads is the locals that the index expressions of the place e name.
+func (bl *builder) indexReads(e ast.Expr) []mir.LocalID {
+	reads := []mir.LocalID{}
+	ast.Inspect(e, func(n ast.Node) bool {
+		ix, ok := n.(*ast.IndexExpr)
+		if !ok {
+			return n != nil
+		}
+		for _, a := range ix.Args {
+			ast.Inspect(a, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok {
+					if l, ok := bl.rootLocal(id); ok {
+						reads = append(reads, l)
+					}
+				}
+				return n != nil
+			})
+		}
+		return true
+	})
+	return reads
+}
+
 // mayHold reports whether a loan the local r holds may cover the target p.
 // The storage of p's root local is lent only by a borrow of it in this body.
 // What p reaches through a reference may be lent to any other local; to r
 // itself only when r is the root and lends a part of itself to another part.
-func (bl *builder) mayHold(r mir.LocalID, p mir.Place) bool {
-	lent := int(p.Local) < len(bl.borrowed) && bl.borrowed[p.Local]
+// The target's index expressions are read after the right side and before the
+// write, so a loan on a local they name (reads) counts too: with r := mut n,
+// a[n] = *r reads r, then n.
+func (bl *builder) mayHold(r mir.LocalID, p mir.Place, reads []mir.LocalID) bool {
+	for _, l := range reads {
+		if l != r && (bl.lent(l) || !bl.plain(bl.b.Locals[l].Type, source.Span{})) {
+			return true
+		}
+	}
+	lent := bl.lent(p.Local)
 	if r == p.Local {
 		return lent && !bl.isPointer(bl.b.Locals[r].Type)
 	}

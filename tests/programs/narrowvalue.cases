@@ -1,0 +1,4 @@
+# A value that is not plain inside `if T is X`: consumed, changed, borrowed or left alone there, it is
+# the one value the function was given.
+case ok
+stdout narrowvalue.out

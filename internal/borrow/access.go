@@ -261,7 +261,22 @@ func (c *checker) placeRoot(l loanID) rootID {
 // live-loan search, not k (choosing the least message instead made deeply
 // nested scopes quadratic). A ScopeEnd reports every live loan: each is a
 // separate diagnostic at its own borrow site.
+//
+// An access of the narrowed copy of a binding is judged against the binding's
+// loans as well (narrow.go).
 func (c *checker) access(st *state, ctx *stmtCtx, p pathID, col column, skip func(loanID) bool) {
+	if c.narrowed == nil || !c.report {
+		c.ownAccess(st, ctx, p, col, skip)
+		return
+	}
+	if !c.reportedBack(ctx, c.paths.get(p).root) {
+		c.ownAccess(st, ctx, p, col, skip)
+		c.baseAccess(st, ctx, p, col, skip)
+	}
+}
+
+// ownAccess is access against the loans on p's own root only.
+func (c *checker) ownAccess(st *state, ctx *stmtCtx, p pathID, col column, skip func(loanID) bool) {
 	if !c.report {
 		return
 	}

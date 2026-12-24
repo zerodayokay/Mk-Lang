@@ -2,9 +2,10 @@
 // that is already complete, so everything that names a statement by its
 // position must move with it, and a long body must not pay once per read for
 // the statements behind it.
-// What: TestInsert (the order, the lifetime points and the work of insert) and
+// What: TestInsert (the order, the lifetime points and the work of insert),
 // TestLifetimePointsAfterLoads (the points of a lowered body whose assignments
-// got temporaries).
+// got temporaries) and TestIndexReadsAfterRight (which assignments get one for
+// what the target's index reads).
 // How: TestInsert marks each statement by the local it ends and compares the
 // result with one written out by hand; the work is the number of statements
 // written, not a time.
@@ -127,5 +128,41 @@ Run(k: int): int {
 	}
 	if points < 8 || added < 4 {
 		t.Errorf("%d points and %d temporaries: the body no longer covers the shift", points, added)
+	}
+}
+
+// TestIndexReadsAfterRight: the right side is read into a temporary when the
+// target's index reads a local it may have lent, and only then.
+func TestIndexReadsAfterRight(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, index string
+		temp        bool
+	}{
+		{"lent", "n", true},
+		{"lent in an expression", "n - 1", true},
+		{"other local", "k", false},
+		{"constant", "1", false},
+	} {
+		w := newWorld(t, true)
+		b := w.add("m", opt{}, `Run(k: int): int {
+	var n := 1
+	var xs := [1, 2, 3]
+	r := mut n
+	xs[`+c.index+`] = *r
+	return xs[1]
+}
+`)
+		b.wantClean(t)
+		s := lowerModule(t, w, b).print("Run")
+		direct := false
+		for _, line := range strings.Split(s, "\n") {
+			if left, right, ok := strings.Cut(line, " = "); ok && strings.Contains(left, "[") && strings.Contains(right, "copy (*") {
+				direct = true
+			}
+		}
+		if direct == c.temp {
+			t.Errorf("%s: a temporary for the right side is %v, want %v:\n%s", c.name, !direct, c.temp, s)
+		}
 	}
 }

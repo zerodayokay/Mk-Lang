@@ -519,7 +519,7 @@ The rules in full:
 
 - A loan counts as live at an access if a holder of it is used at or after that access. A value being moved counts as a holder of its own loans until its statement ends.
 - A write to `p`, and the end of `p`'s scope, are **shallow**: they conflict with loans on `p`, its prefixes and its fields, but not with loans on `*p`, because the target of a reference outlives the reference.
-- Every other access is **deep**: it conflicts with loans on anything under `p` through fields and dereferences. Depth follows places, not the loan graph. `if T is X` reads each value of type T that its branch uses, where the branch starts.
+- Every other access is **deep**: it conflicts with loans on anything under `p` through fields and dereferences. Depth follows places, not the loan graph. `if T is X` reads each value of type T that its branch uses, where the branch starts. In the branch the value keeps its loans: a write, a `mut` borrow or a move of it conflicts with them as it would outside.
 
 A literal is built one field at a time, and a field that is already built keeps its loans while the next ones are read:
 

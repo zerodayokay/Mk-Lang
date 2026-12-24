@@ -528,7 +528,18 @@ func (g *r13Gen) call(p *r13Program) r13Call {
 // before its place: the explicit form names the right side alone.
 func (g *r13Gen) assign(c *r13Call) {
 	p := g.n(4) == 3
-	pl := g.place(p, true, 1)
+	lent := !p && g.n(4) == 3
+	var pl r13Place
+	var v *r13Node
+	if lent {
+		// An index that reads what the right side's reference has lent.
+		g.mark("lent-index")
+		r := g.lentN()
+		pl = g.placeAt(g.local("a"), "a[", "]", r13Leaf(r13Int, "n", "n"), "a", true, nil)
+		v = r13Leaf(r13Int, "*"+r.name, r13Keys(r)...).through()
+	} else {
+		pl = g.place(p, true, 1)
+	}
 	pl.node.borrow, pl.node.victim, pl.node.excl, pl.node.mut = true, pl.safe, true, true
 	op, ty := []string{" = ", " +%= ", " *%= "}[g.n(3)], r13Int
 	if p {
@@ -538,7 +549,10 @@ func (g *r13Gen) assign(c *r13Call) {
 		g.mark("compound-assign")
 	}
 	c.pre, c.after = "", nil
-	c.node = r13Join(r13Int, true, []string{"", op, ""}, pl.node, g.value(ty, 2))
+	if v == nil {
+		v = g.value(ty, 2)
+	}
+	c.node = r13Join(r13Int, true, []string{"", op, ""}, pl.node, v)
 }
 
 // builtin is a std method with an exclusive receiver.
@@ -597,6 +611,10 @@ func (g *r13Gen) generated(p *r13Program, c *r13Call, v string) {
 		g.lend = false
 	}
 	switch g.n(8) {
+	case 5:
+		if !generic {
+			ops = append(ops[:g.n(2)], g.readBeside()...)
+		}
 	case 6:
 		if !g.mutHM {
 			ops = append(ops[:g.n(2)], g.lentPair()...)

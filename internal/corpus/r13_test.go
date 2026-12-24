@@ -420,7 +420,7 @@ var r13Constructs = []string{
 	"form-call", "form-method", "form-list-method", "form-slice-method", "form-constructor", "form-record",
 	"form-generic", "form-generic-explicit", "form-fn-value", "form-const-fn", "form-value-method",
 	"form-container-method", "form-enum", "form-array", "form-assign", "compound-assign", "condition",
-	"moved-holder", "holder-result", "holder-field", "lent-pair", "read-then-moved", "moved-ref", "lent-ref", "fields-reordered", "result-mut", "result-ref", "fallible-callee",
+	"moved-holder", "holder-result", "holder-field", "lent-pair", "read-beside", "lent-index", "read-then-moved", "moved-ref", "lent-ref", "fields-reordered", "result-mut", "result-ref", "fallible-callee",
 	"loop", "while", "branch",
 }
 
