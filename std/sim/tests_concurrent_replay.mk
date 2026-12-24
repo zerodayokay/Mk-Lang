@@ -109,40 +109,132 @@ test "SIM-Tape-Concurrent-ReverseOrder overlapping slow-A and fast-B recorded on
     }
 }
 
-test "SIM-Tape-Concurrent-LiveOverlap overlapping slow-A and fast-B recorded on live native Io replay bit-identically B-then-A across 25 runs" (sys: &System) {
+// LiveRecordings bounds how many live recordings LiveOverlap makes. The clock
+// alone orders the two sleeps, so on a busy machine a recording can miss the
+// overlap; twenty misses in a row are a fault and no accident.
+const LiveRecordings: int = 20
+
+// OverlapReplays is how often LiveOverlap replays the recording of the overlap,
+// and OtherReplays how often it replays one with another order.
+const OverlapReplays: int = 25
+const OtherReplays: int = 3
+
+// RecordLive records SlowTask ("A") and, 5 ms later, FastTask ("B") on native,
+// and returns the log in a with the order in which the two pushed their tags.
+RecordLive(native: Io, a: &Arena into a): OutOfMemory!(log: []u8, order: u64) from a {
     var ro := DefaultRecordOptions
     ro.ordered_concurrent = true
-    var rec := try Recorder.NewWith(sys.io, ro)
-    onerr rec.Free()
-    // Start SlowTask first with a brief head start so start_seq(A) < start_seq(B)
-    // while complete_seq(B) < complete_seq(A) on real wall-clock timers.
+    var rec := try Recorder.NewWith(native, ro)
+    defer rec.Free()
     ord := OrderLog.New()
     io := rec.Io()
     scope s := io.Scope() {
         s.go SlowTask(io, &ord, TagA)
-        sys.io.Sleep(time.Millis(5)) else {}
+        native.Sleep(time.Millis(5)) else {}
         s.go FastTask(io, &ord, TagB)
     }
-    Assert(ord.first.Load(atomic.Acquire) == TagB && ord.second.Load(atomic.Acquire) == TagA)
-    log := try rec.Log(sys.arena)
-    rec.Free()
+    log := try rec.Log(a)
+    return (log: log, order: PackOrder(&ord))
+}
 
+// EnterSlowTask raises entered, then does what SlowTask does.
+EnterSlowTask(io: Io, log: &OrderLog, tag: u32, entered: &atomic.Atomic[u32]) {
+    entered.Store(1, atomic.Release)
+    SlowTask(io, log, tag)
+}
+
+// LateFastTask does what FastTask does, 5 ms after entered was raised.
+LateFastTask(io: Io, native: Io, log: &OrderLog, tag: u32, entered: &atomic.Atomic[u32]) {
+    for entered.Load(atomic.Acquire) == 0 {
+        native.Sleep(time.Millis(1)) else break
+    }
+    native.Sleep(time.Millis(5)) else {}
+    FastTask(io, log, tag)
+}
+
+// RunSlowAsksFirst is RunOverlap with "A" at its sleep before "B" is at its
+// own, so a replay that ignores the recorded order lets "A" end first.
+RunSlowAsksFirst(io: Io, native: Io): u64 {
+    ord := OrderLog.New()
+    entered := atomic.Atomic[u32].New(0)
+    scope s := io.Scope() {
+        s.go EnterSlowTask(io, &ord, TagA, &entered)
+        s.go LateFastTask(io, native, &ord, TagB, &entered)
+    }
+    return PackOrder(&ord)
+}
+
+// RecordedEvents returns the events of log in completion order.
+RecordedEvents(log: []u8, a: &Arena into a): OutOfMemory![]OpEvent from a {
     var inspect := try Replayer.WithOrderedReplay(log)
-    onerr inspect.Free()
-    evs := try inspect.Events(sys.arena)
-    inspect.Free()
+    defer inspect.Free()
+    return try inspect.Events(a)
+}
+
+// LiveRound makes one live recording, checks that its replays repeat it, and
+// returns whether A started first and B completed first.
+LiveRound(native: Io, a: &Arena): OutOfMemory!bool {
+    live := try RecordLive(native, a)
+    evs := try RecordedEvents(live.log, a)
     Assert(evs.Len() == 2)
-    Assert(evs[0].start_seq > evs[1].start_seq)
+    Assert(evs[0].op == OSleep && evs[1].op == OSleep)
     Assert(evs[0].complete_seq < evs[1].complete_seq)
 
-    for _ in 0..25 {
-        var rp := try Replayer.WithOrderedReplay(log)
+    // The scope's first task is A and its second is B, whatever the clock did.
+    key_a := DeriveTaskKey(RootTaskKey, 1)
+    key_b := DeriveTaskKey(RootTaskKey, 2)
+    b_first := evs[0].task_key == key_b
+    if b_first {
+        Assert(evs[1].task_key == key_a)
+    } else {
+        Assert(evs[0].task_key == key_a && evs[1].task_key == key_b)
+    }
+    want := if b_first { (u64(TagB) << 8) | u64(TagA) } else { (u64(TagA) << 8) | u64(TagB) }
+
+    // A task's end takes a sequence number too. Without one between the two
+    // sleeps, both sleeps completed before either task pushed its tag, and
+    // nothing in the recording orders the pushes.
+    ordered := evs[1].complete_seq - evs[0].complete_seq > 1
+    Assert(!ordered || live.order == want)
+
+    overlap := ordered && b_first && evs[1].start_seq < evs[0].start_seq
+    replays := if overlap { OverlapReplays } else { OtherReplays }
+    for _ in 0..replays {
+        var rp := try Replayer.WithOrderedReplay(live.log)
         defer rp.Free()
         got := RunOverlap(rp.Io())
-        Assert(got.a == TagB && got.b == TagA)
+        Assert(!rp.Diverged())
+        Assert(rp.Done())
+        if ordered {
+            Assert((u64(got.a) << 8) | u64(got.b) == want)
+        } else {
+            Assert(got.a != 0 && got.b != 0 && got.a != got.b)
+        }
+    }
+    if overlap {
+        // "A" waits at the barrier for "B", which a busy machine may delay.
+        var rpo := DefaultReplayOptions
+        rpo.barrier_timeout = time.Seconds(60)
+        var rp := try Replayer.NewWith(live.log, rpo)
+        defer rp.Free()
+        Assert(RunSlowAsksFirst(rp.Io(), native) == want)
         Assert(!rp.Diverged())
         Assert(rp.Done())
     }
+    return overlap
+}
+
+test "SIM-Tape-Concurrent-LiveOverlap overlapping slow-A and fast-B recorded on live native Io replay bit-identically B-then-A across 25 runs" (sys: &System) {
+    var saw_overlap := false
+    for _ in 0..LiveRecordings {
+        var sub := try sys.arena.Sub()
+        defer sub.Free()
+        if try LiveRound(sys.io, &sub) {
+            saw_overlap = true
+            break
+        }
+    }
+    Assert(saw_overlap)
 }
 
 // ReadExact reads exactly want bytes from stream s, handling short TCP reads.
