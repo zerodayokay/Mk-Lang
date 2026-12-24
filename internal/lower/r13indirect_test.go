@@ -203,7 +203,18 @@ func TestR13_LoadBeforeBorrow(t *testing.T) {
 		{"CalleeThroughSlice", `	s := fs[..]
 	s[1](mut a[0])
 `, true},
+		// A borrow of a holder's own field keeps the holder's loan on a.
+		{"LentElement", `	var v := MakeM(mut a[..])
+	Last(mut v.n, a[1])
+`, true},
+		{"LentElementConstructor", `	var v := MakeM(mut a[..])
+	x := Rev(r: mut v.n, v: a[1])
+	*x.r = x.v
+`, true},
 		// Storage of its own that holds no loan stays a direct operand.
+		{"NotLent", `	var v := MakeM(mut a[..])
+	Last(mut v.n, b[1])
+`, false},
 		{"ArrayElement", `	First(b[1], mut a[0])
 `, false},
 		{"ArrayElementLarge", `	Big(big[1], mut a[0])

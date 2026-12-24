@@ -2139,6 +2139,29 @@ Fix: the two exclusive borrows of one call must be of different places, such as 
 
 A borrow's whole place, index expressions and bounds checks included, is evaluated when the borrow is formed.
 
+A borrow of one field of a struct holds every loan the struct holds. What such a loan covers is still read first:
+
+```mk
+// verdict: ok
+struct Writer {
+    out: mut int
+    count: int
+}
+
+Add(at: mut int, by: int) {
+    *at += by
+}
+
+Field(): int {
+    var n := 4
+    var w := Writer(out: mut n, count: 0)
+    Add(mut w.count, n) // n is read before w.count is borrowed
+    return w.count
+}
+```
+
+In `f(a, b)` with a `fn` value `f`, `f` is read first, before every argument. The arguments of `s.go F(a, b)` are evaluated by the same rule, before the task starts. A `mut T` local passed by its name alone is moved into the task, not lent, so `s.go F(r, *r)` is E0401; write `s.go F(mut *r, *r)`.
+
 A later argument that is itself read or moved follows the same rule. `Sum(*r, n)` with `r := mut n` reads `*r`, is done with `r`, and then reads `n`. `Sum(n, *r)` is E0504: `n` is read while `r` is still to be used. Operators, comparisons and the fields and elements of a literal are read in the same order as arguments.
 
 An assignment evaluates its right side first, then the index expressions and checks of its place, and then writes. Everything the right side reads is read before the write, so the right side may read the target through a reference that is not used again:

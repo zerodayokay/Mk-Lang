@@ -137,6 +137,56 @@ Later(): int {
     return a * 10000 + b[0] * 1000 + b[1] * 100 + p.a * 10 + p.b // 223344
 }
 
+struct Lends {
+    r: ?mut int
+    k: int
+}
+
+struct Lent {
+    a: mut int
+    b: int
+}
+
+struct Tail {
+    a: mut []int
+    b: int
+}
+
+Holder(): int {
+    var n := 4
+    var x := Lends(r: some(mut n), k: 5)
+    p := Lent(a: mut x.k, b: n)
+    *p.a += 1
+    return *p.a * 10 + p.b // 64
+}
+
+Moved(xs: mut []int): int {
+    p := Tail(b: xs[0], a: xs)
+    p.a[0] = 9
+    return p.b * 10 + p.a[0]
+}
+
+Compound(): int {
+    var n := 1
+    var x := Lends(r: some(mut n), k: 4)
+    r := mut x.k
+    *r = 5
+    x.k += *r // 10
+    return x.k
+}
+
+Inc(at: mut int, by: int) {
+    *at += by
+}
+
+Spawned(sys: &System): OutOfMemory!int {
+    var n := 4
+    scope s := sys.io.Scope() {
+        s.go Inc(mut n, n * 10) // n is read before the borrow is formed
+    }
+    return n // 44
+}
+
 export Main(sys: &System): WriteError!void {
     var xs := [1, 2, 3]
     s := xs[..]
@@ -150,4 +200,8 @@ export Main(sys: &System): WriteError!void {
     try sys.Print("through {a} {b}\n", (a: p.a, b: p.b))
     try sys.Print("large {a}\nhalves {b}\nslots {c}\n", (a: Large(2), b: Halves(), c: Slots()))
     try sys.Print("order {a}\nlater {b}\n", (a: Order(), b: Later()))
+    var ys := [3, 1]
+    try sys.Print("holder {a}\nmoved {b}\n", (a: Holder(), b: Moved(mut ys)))
+    spawned := Spawned(sys) else { 0 }
+    try sys.Print("compound {a}\nspawned {b}\n", (a: Compound(), b: spawned))
 }

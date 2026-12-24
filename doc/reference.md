@@ -3472,7 +3472,7 @@ export Main(sys: &System): WriteError!void {
 25 2 7 10
 ```
 
-`p op= e` is `p = p op e`, with the same checks as the operator:
+`p op= e` computes `p op e`, with the same checks as the operator, and stores it in `p`. It evaluates `p` once, after `e`:
 
 | Assignment | Operators |
 |---|---|
@@ -3486,6 +3486,27 @@ export Main(sys: &System): WriteError!void {
 - A field through a reference needs no `*`: `a.balance = 0`. A whole value through a reference does: `*n = 7`.
 - A place reached through a `&T` cannot be written (E0507). Take a `mut T` instead.
 - The right side is evaluated first, then the place, then the write. With `r := &n`, `n = *r + 1` works when `r` is not used again, and is E0502 when it is ([order of evaluation](memory.md#r13-order-of-evaluation)).
+- So `p op= e` reads `p` after `e` has run, and `p = p op e` reads it before. The two differ only when `e` itself changes `p`:
+
+```mk
+// verdict: ok
+Bump(x: mut int): int {
+    *x += 10
+    return *x
+}
+
+export Main(sys: &System): WriteError!void {
+    var a := 1
+    a += Bump(mut a) // Bump runs first: a is 11, then 11 + 11
+    var b := 1
+    b = b + Bump(mut b) // b is read first: 1 + 11
+    try sys.Print("{a} {b}\n", (a, b))
+}
+```
+
+```text
+22 12
+```
 
 ```mk
 // verdict: reject E0507

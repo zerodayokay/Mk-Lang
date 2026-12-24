@@ -14,15 +14,16 @@
 // How: a later operand is judged where it is lowered, since the reads must be
 // separate statements in its order. What kind of loan a local holds is not
 // visible in its type (&*r with r a mut T is a &T that keeps r's exclusive
-// loan), so any that holds loans counts as holding an exclusive one. An assignment is recorded instead, and
-// judged when the body is complete: a loan on a local's own storage needs a
-// borrow of that local somewhere in the body, and the borrow may stand below
-// the assignment, in a loop or before a shared cleanup. So x += s[i] with x
-// never borrowed stays one statement.
+// loan), so any that holds loans counts as holding an exclusive one. An
+// assignment is recorded instead, and judged when the body is complete: a loan
+// on a local's own storage needs a borrow of that local somewhere in the body,
+// and the borrow may stand below the assignment, in a loop or before a shared
+// cleanup. So x += s[i] with x never borrowed stays one statement.
 
 package lower
 
 import (
+	"cmp"
 	"slices"
 
 	"mk/internal/ast"
@@ -38,7 +39,7 @@ import (
 //   - Behind a move of x's own root, x stays where it is: it is a use after
 //     the move, and must be judged as one.
 //   - An earlier read or move that a loan of x's could cover goes into a slot
-//     of its own first, so that loan is still alive at it.
+//     of its own first, by the same rule, so that loan is still alive at it.
 func (bl *builder) slotAfter(x mir.Operand, at source.Span, n int, earlier func(int) (*mir.Operand, source.Span)) mir.Operand {
 	for i := range n {
 		if e, _ := earlier(i); e != nil && movesRoot(*e, x) {
@@ -47,7 +48,7 @@ func (bl *builder) slotAfter(x mir.Operand, at source.Span, n int, earlier func(
 	}
 	for i := range n {
 		if e, es := earlier(i); e != nil && bl.lentBy(*e, x) {
-			*e = bl.slot(*e, es)
+			*e = bl.slotAfter(*e, es, i, earlier)
 		}
 	}
 	return bl.slot(x, at)
@@ -73,23 +74,29 @@ func (bl *builder) lentBy(e, x mir.Operand) bool {
 
 // keepWrittenOrder reads operands early where the declared order of the fields,
 // in which the aggregate takes them, inverts two written ones that conflict:
-// S(b: r, a: *r) reads *r after r is moved, though a comes before b. ops are
-// the written operands, fields[i] the field of operand i.
+// S(b: r, a: *r) reads *r after r is moved, though a comes before b, and
+// S(b: xs[0], a: xs) reads xs[0] before xs is. ops are the written operands,
+// fields[i] the field of operand i.
 func (bl *builder) keepWrittenOrder(ops []mir.Operand, fields []uint32, es []ast.Expr) {
+	earlier := func(i int) (*mir.Operand, source.Span) { return &ops[i], es[i].Span() }
 	for j := range ops {
 		if !bl.readsLate(ops[j]) {
 			continue
 		}
 		early := false
 		for i := range j {
-			if fields[i] < fields[j] || !movesRoot(ops[i], ops[j]) && !bl.lentBy(ops[i], ops[j]) {
+			if fields[i] < fields[j] {
 				continue
 			}
-			ops[i] = bl.slot(ops[i], es[i].Span())
-			early = true
+			if movesRoot(ops[i], ops[j]) || bl.lentBy(ops[i], ops[j]) {
+				early = true
+			} else if !bl.readsLate(ops[i]) || !movesRoot(ops[j], ops[i]) {
+				continue // else ops[j] stays: the aggregate moves it last
+			}
+			ops[i] = bl.slotAfter(ops[i], es[i].Span(), i, earlier)
 		}
 		if early {
-			ops[j] = bl.slotAfter(ops[j], es[j].Span(), j, func(i int) (*mir.Operand, source.Span) { return &ops[i], es[i].Span() })
+			ops[j] = bl.slotAfter(ops[j], es[j].Span(), j, earlier)
 		}
 	}
 }
@@ -171,6 +178,10 @@ type stmtPos struct {
 	index int
 }
 
+func (p stmtPos) compare(q stmtPos) int {
+	return cmp.Or(cmp.Compare(p.block, q.block), cmp.Compare(p.index, q.index))
+}
+
 func (bl *builder) here() stmtPos {
 	return stmtPos{bl.cur, len(bl.b.Blocks[bl.cur].Stmts)}
 }
@@ -190,7 +201,8 @@ const wholeValue = -1
 // store emits p = rv, where rv's operands were evaluated at load and p's place
 // after it. Each operand whose late read keeps a loan is recorded for
 // loadBeforeWrites. With self, operand 0 reads the target (p op= v): it is due
-// after the others, just before the write.
+// after the others, just before the write, and is recorded after them, since
+// two reads due at one position are done in the recorded order.
 func (bl *builder) store(p mir.Place, rv mir.Rvalue, load stmtPos, self bool, at source.Span) {
 	if !bl.open() {
 		return
@@ -203,14 +215,12 @@ func (bl *builder) store(p mir.Place, rv mir.Rvalue, load stmtPos, self bool, at
 		}
 	default:
 		for i := range operandCount(&rv) {
-			if !bl.keepsLoans(*bl.operandOf(&rv, i)) {
-				continue
+			if !(self && i == 0) && bl.keepsLoans(*bl.operandOf(&rv, i)) {
+				bl.writes = append(bl.writes, write{load, stmt, i, self})
 			}
-			due := load
-			if self && i == 0 {
-				due = stmt
-			}
-			bl.writes = append(bl.writes, write{due, stmt, i, self})
+		}
+		if self && bl.keepsLoans(*bl.operandOf(&rv, 0)) {
+			bl.writes = append(bl.writes, write{stmt, stmt, 0, self})
 		}
 	}
 	bl.assign(p, rv, at)
@@ -297,33 +307,45 @@ func (bl *builder) loadBeforeWrites() {
 	bl.insert(ins)
 }
 
-// insert adds each statement at its position, those of one position in order.
-func (bl *builder) insert(ins []insertion) {
-	// Last position first, so the earlier ones stay valid.
-	slices.SortStableFunc(ins, func(a, b insertion) int {
-		if a.at.block != b.at.block {
-			return int(b.at.block) - int(a.at.block)
-		}
-		return b.at.index - a.at.index
-	})
-	for len(ins) > 0 {
-		at := ins[0].at
-		var sts []mir.Statement
-		for len(ins) > 0 && ins[0].at == at {
-			sts = append(sts, ins[0].st)
-			ins = ins[1:]
-		}
-		blk := &bl.b.Blocks[at.block]
-		blk.Stmts = slices.Insert(blk.Stmts, at.index, sts...)
-		if bl.lifetimes == nil {
-			continue
+// insert adds each statement at its position, those of one position in order,
+// and moves the lifetime points behind them. It builds each changed block once
+// and returns the number of statements it wrote.
+func (bl *builder) insert(ins []insertion) int {
+	slices.SortStableFunc(ins, func(a, b insertion) int { return a.at.compare(b.at) })
+	if bl.lifetimes != nil {
+		// Index i of a block moves by the insertions before it. A point at an
+		// insertion's own position stays: a read added there belongs to the
+		// statement the point marks, and the end of a temporary added there
+		// changes no named local.
+		before := func(p stmtPos) int {
+			n, _ := slices.BinarySearchFunc(ins, p, func(x insertion, p stmtPos) int { return x.at.compare(p) })
+			return n
 		}
 		for k := range bl.lifetimes.Points {
-			if p := &bl.lifetimes.Points[k]; p.Block == at.block && p.Index > at.index {
-				p.Index += len(sts)
-			}
+			p := &bl.lifetimes.Points[k]
+			p.Index += before(stmtPos{p.Block, p.Index}) - before(stmtPos{p.Block, 0})
 		}
 	}
+	wrote := 0
+	for len(ins) > 0 {
+		b := ins[0].at.block
+		n := 1
+		for n < len(ins) && ins[n].at.block == b {
+			n++
+		}
+		old := bl.b.Blocks[b].Stmts
+		sts := make([]mir.Statement, 0, len(old)+n)
+		from := 0
+		for _, x := range ins[:n] {
+			sts = append(append(sts, old[from:x.at.index]...), x.st)
+			from = x.at.index
+		}
+		sts = append(sts, old[from:]...)
+		bl.b.Blocks[b].Stmts = sts
+		wrote += len(sts)
+		ins = ins[n:]
+	}
+	return wrote
 }
 
 // mayHold reports whether a loan the local r holds may cover the target p.

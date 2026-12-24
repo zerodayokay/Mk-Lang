@@ -278,6 +278,79 @@ struct Moved {
     v: int
 }
 
+struct MutK {
+    r: ?mut int
+    k: int
+}
+
+struct RefK {
+    r: &int
+    k: int
+}
+
+struct RefX {
+    r: &X
+    k: int
+}
+
+struct Cnt {
+    v: int
+}
+
+Cnt.Add(mut self, b: int): int {
+    self.v += b
+    return self.v
+}
+
+Cnt.Sum(&self, b: int): int {
+    return self.v + b
+}
+
+struct Deep {
+    r: ?mut int
+    c: Cnt
+    k: int
+}
+
+struct First {
+    a: mut int
+    b: int
+}
+
+struct Second {
+    b: int
+    a: mut int
+}
+
+struct Seen {
+    a: &int
+    b: int
+}
+
+struct Owner {
+    a: mut int
+    b: X
+}
+
+struct Kept {
+    l: X
+    n: int
+    k: int
+}
+
+struct Tail {
+    a: mut []int
+    b: int
+}
+
+Set(a: mut int, b: int) {
+    *a = b
+}
+
+SetFrom(a: mut int, b: X) {
+    *a = b.n
+}
+
 struct Back {
     v: int
     n: int
@@ -435,6 +508,60 @@ func TestWriteLoadMatchesLocal(t *testing.T) {
 		} {
 			direct := strings.ReplaceAll(f[0], "@", r[1])
 			pairs = append(pairs, loadPair{r[0], direct, "g := h\n    e := " + r[1] + "\n    " + f[1]})
+		}
+	}
+	// A field written before the whole holder is moved, declared after it.
+	for _, r := range [][2]string{{"h := mut a[..]", "h[0]"}, {"h := m", "h[i]"}, {"h := mut a[..]", "h.Len()"},
+		{"h := X(s: mut a[..], n: 9)", "h.n"}, {"var h := X(s: mut a[..], n: 9)", "h.s[1]"}, {"h := MakeX(m)", "h.s[i]"}} {
+		forms := []string{"x := Tail(b: @, a: h)\n    UseInt(x.b + x.a[0])", "x := (b: @, a: h)\n    UseInt(x.b + x.a[0])", "x := (b: @, k: n, a: h)\n    UseInt(x.b + x.k)"}
+		if strings.Contains(r[0], "X(") {
+			forms = []string{"x := Kept(k: @, l: h)\n    UseInt(x.k + x.l.n)", "x := Kept(k: @, n: n, l: h)\n    UseInt(x.k + x.l.n + x.n)", "x := (l: @, a: h)\n    UseInt(x.l + x.a.n)"}
+		}
+		for _, f := range forms {
+			f = strings.Replace(f, "Kept(k: @, l", "Kept(k: @, n: 1, l", 1)
+			add(r[0], r[1], [2]string{f, "e := @\n    " + strings.ReplaceAll(f, "@", "e")})
+		}
+	}
+	// The owner of a borrowed place holds a loan on another operand. The
+	// borrow keeps that loan, so the operand is read before it is formed.
+	for _, r := range []struct{ setup, read, borrows string }{
+		{"var h := MutK(r: some(mut n), k: 5)", "n", "mut h.k|&h.k"},
+		{"var h := MutK(r: some(mut a[0]), k: 5)", "a[i]", "mut h.k|&h.k"},
+		{"var h := MutK(r: some(mut q.p.a), k: 5)", "q.p.b", "mut h.k|&h.k"},
+		{"var h := RefK(r: &n, k: 5)", "n", "mut h.k|&h.k"},
+		{"y := X(s: mut a[..], n: 9)\n    var h := RefX(r: &y, k: 5)", "y", "mut h.k|&h.k"},
+		{"y := X(s: mut a[..], n: 9)\n    var h := RefX(r: &y, k: 5)", "y.n", "mut h.k|&h.k"},
+	} {
+		for _, b := range strings.Split(r.borrows, "|") {
+			forms := []string{"x := First(a: ^, b: @)\n    UseInt(*x.a + x.b)", "x := First(b: @, a: ^)\n    UseInt(*x.a + x.b)",
+				"x := Second(a: ^, b: @)\n    UseInt(*x.a + x.b)", "x := Second(b: @, a: ^)\n    UseInt(*x.a + x.b)", "Set(^, @)",
+				"x := (a: ^, b: @)\n    UseInt(*x.a + x.b)", "x := (b: @, a: ^)\n    UseInt(*x.a + x.b)"}
+			switch {
+			case r.read == "y":
+				forms = []string{"x := Owner(a: ^, b: @)\n    UseInt(*x.a + x.b.n)", "x := Owner(b: @, a: ^)\n    UseInt(*x.a + x.b.n)", "SetFrom(^, @)",
+					"x := (a: ^, b: @)\n    UseInt(*x.a + x.b.n)", "x := (b: @, a: ^)\n    UseInt(*x.a + x.b.n)"}
+				if b[0] == '&' {
+					forms = forms[3:]
+				}
+			case b[0] == '&':
+				forms = []string{"x := Seen(a: ^, b: @)\n    UseInt(*x.a + x.b)", "x := Seen(b: @, a: ^)\n    UseInt(*x.a + x.b)",
+					"x := (a: ^, b: @)\n    UseInt(*x.a + x.b)", "UseInt(Three(@, 1, ^))"}
+			}
+			for _, f := range forms {
+				f = strings.ReplaceAll(f, "^", b)
+				add(r.setup, r.read, [2]string{f, "e := @\n    " + strings.ReplaceAll(f, "@", "e")})
+			}
+		}
+	}
+	for _, f := range []string{"UseInt(h.c.Add(@))", "UseInt(h.c.Sum(@))", "h.k = @", "h.k += @", "h.c = Cnt(v: @)"} {
+		add("var h := Deep(r: some(mut n), c: Cnt(v: 2), k: 5)", "n", [2]string{f, "e := @\n    " + strings.ReplaceAll(f, "@", "e")})
+	}
+	// p op= e reads e before p, also where the target is part of a local that
+	// holds loans and e reads through a borrow of that part.
+	for _, r := range [][2]string{{"var w := MutK(r: some(mut n), k: 5)\n    h := mut w.k", "w.k"}, {"var w := MutK(r: some(mut n), k: 5)\n    h := &w.k", "w.k"},
+		{"var w := MutK(r: some(mut n), k: 5)\n    w2 := mut w\n    h := mut w2.k", "w2.k"}} {
+		for _, f := range []string{" += @", " -= @ - 1", " = @ + @", " *= -@"} {
+			add(r[0], "*h", [2]string{r[1] + f, "e := @\n    " + r[1] + strings.ReplaceAll(f, "@", "e")})
 		}
 	}
 	// Loans the right side's value keeps: the target of a reborrow, a slice
