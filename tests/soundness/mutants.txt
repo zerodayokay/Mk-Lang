@@ -1067,3 +1067,13 @@ replace \tif from, ok := c.assignedFrom(s); false && ok {\n
 note a value moved by an assignment holds nothing while its place is written: `h = q` replaces the enum payload q.r points into, and a store through h.r forges the reference the new payload holds
 witness VAL-assign-moved.mk
 end
+
+mutant M-R7-cast-widen
+rule R7
+class R
+file internal/borrow/castloans.go
+anchor \tcase mir.CastLossless, mir.CastChecked, mir.CastTrunc:\n
+replace \tcase mir.CastLossless, mir.CastChecked, mir.CastTrunc, mir.CastWidenErrors:\n
+note a result widened to a larger error set holds nothing, so what it borrows may be freed, replaced or left behind in a dead frame while the result still points at it
+witness WID-freed-owner.mk WID-dead-frame.mk WID-exclusive.mk
+end
