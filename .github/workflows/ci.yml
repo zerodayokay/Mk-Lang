@@ -3,11 +3,11 @@
 # test again what this very commit has passed, or what a change cannot break.
 #
 # What: one workflow with two tiers, chosen by the mode input:
-#   - fast (pull requests, pushes to main, a run by hand): build, vet, gofmt
-#     and mk corpus on Windows and Linux, and the -short tests: all of them but
-#     internal/corpus, internal/stdtest and tools/bench on Linux, and on
-#     Windows also without internal/lsp and with only some of the
-#     internal/driver tests that need Windows;
+#   - fast (pull requests, pushes to main and to candidate/ branches, a run by
+#     hand): build, vet, gofmt and mk corpus on Windows and Linux, and the
+#     -short tests: all of them but internal/corpus, internal/stdtest and
+#     tools/bench on Linux, and on Windows also without internal/lsp and with
+#     only some of the internal/driver tests that need Windows;
 #   - full (release.yml, nightly.yml, a run by hand): every package's tests
 #     without -short on both, and with every_host also macOS on Apple silicon
 #     and Intel and Linux on AArch64.
@@ -32,12 +32,14 @@
 # pull request from a fork runs it as it is, and only runs of main, or runs by
 # hand with force, write a cache. A newer push cancels the fast run it
 # replaces, on main too, where the next run then covers both pushes; full runs
-# are never cancelled.
+# are never cancelled. A commit that goes to main without a pull request is
+# pushed to a candidate/ branch first: main's required check counts a run that
+# a push started, and not one started by hand.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "candidate/**"]
   pull_request:
   workflow_dispatch:
     inputs:
