@@ -365,11 +365,10 @@ func (u *unit) mismatch(at source.Span, want, got types.TypeID) *diag.Diagnostic
 }
 
 // mismatchExpr is E0301 for expression e. Where a `mut U` meets a `&U` it
-// names the shared reborrow (reborrowHint). Where a `mut []T` meets a `[]T`
-// it offers `e[..]`, the shared view no conversion gives, parenthesised
-// unless e is a name, a field, an index, a call or already parenthesised.
-// Compiles: a shared re-slice can meet another loan of the call, so mk
-// check's recompile settles it.
+// names the shared reborrow (reborrowHint). Where the elements agree, a
+// `mut []T` that meets a `[]T` gets its shared view (sliceViewFix), and an
+// array that meets either slice gets the view of its elements
+// (arrayViewHint).
 func (u *unit) mismatchExpr(e ast.Expr, want, got types.TypeID) {
 	d := u.mismatch(e.Span(), want, got)
 	w, g := u.tab.Get(want), u.tab.Get(got)
@@ -383,29 +382,15 @@ func (u *unit) mismatchExpr(e ast.Expr, want, got types.TypeID) {
 			return
 		}
 	}
-	if w.Kind != types.KSlice || g.Kind != types.KMutSlice || w.Elem != g.Elem {
+	if w.Elem != g.Elem {
 		return
 	}
-	sp := e.Span()
-	if sp.File == source.NoFile || sp.End <= sp.Start {
-		return
+	switch {
+	case g.Kind == types.KArray && (w.Kind == types.KSlice || w.Kind == types.KMutSlice):
+		u.arrayViewHint(d, e, w.Kind == types.KMutSlice)
+	case w.Kind == types.KSlice && g.Kind == types.KMutSlice:
+		u.sliceViewFix(d, e)
 	}
-	if e == u.punAt {
-		if t, ok := u.plainText(e); ok {
-			at := source.Span{File: sp.File, Start: sp.Start, End: sp.Start}
-			d.Fix(diag.Fix{Class: diag.Compiles, Edits: []diag.Edit{{Span: at, Text: t + ": &"}},
-				Why: "a `mut []T` is passed where a `[]T` is expected as its shared reborrow `" + t + ": &" + t + "`"})
-			return
-		}
-	}
-	end := source.Span{File: sp.File, Start: sp.End, End: sp.End}
-	edits := []diag.Edit{{Span: end, Text: "[..]"}}
-	switch e.(type) {
-	case *ast.Ident, *ast.FieldExpr, *ast.IndexExpr, *ast.CallExpr, *ast.ParenExpr:
-	default:
-		edits = []diag.Edit{{Span: source.Span{File: sp.File, Start: sp.Start, End: sp.Start}, Text: "("}, {Span: end, Text: ")[..]"}}
-	}
-	d.Fix(diag.Fix{Class: diag.Compiles, Edits: edits, Why: "a `mut []T` is passed where a `[]T` is expected as its shared view `xs[..]`"})
 }
 
 // reborrowHint completes E0301 for a `mut T` where a `&T` is expected, which
@@ -648,7 +633,8 @@ func (u *unit) literal(e *ast.BasicLit, neg bool, want types.TypeID) types.TypeI
 			lit = "-" + lit
 		}
 		if !ok || !intFits(v, neg, bits, ty.Signed) {
-			u.err(diag.E0303, e.Span(), "`"+lit+"` does not fit `"+u.str(t)+"`").Text("value", lit).Text("type", u.str(t))
+			lo, hi := u.intBounds(t)
+			u.err(diag.E0303, e.Span(), "`"+lit+"` does not fit `"+u.str(t)+"`, which holds "+lo.String()+" to "+hi.String()).Text("value", lit).Text("type", u.str(t))
 			return t
 		}
 		x := v
