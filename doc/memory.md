@@ -1015,7 +1015,7 @@ A result that can hold loans must come from somewhere the caller can see. Usuall
 **Private functions.** The compiler infers the flows of a function or method that is not exported, has a body, and writes no `from`, `into` or `ends` clause. It reads all three from the body, and checks every caller in the module against them.
 
 - Inference is all or nothing. Once a private function writes one clause, its signature is the whole contract, and a store it does not declare is E0604.
-- A method in an `impl` block follows its interface method, and a `fn` literal follows the `fn` type it is passed as. An `extern` declaration has no body to read, so it states its flows.
+- A method in an `impl` block writes its own clauses, even when its interface method already has them (E0601). A `fn` literal follows the `fn` type it is passed as. An `extern` declaration has no body to read, so it states its flows.
 - A private function used as a `fn` value must still fit the `fn` type (E0608).
 - An exported function that calls a private one is checked against its own clauses as usual.
 - A result that borrows a local is E0603 in every function.
@@ -2079,7 +2079,7 @@ Fix: the two exclusive borrows of one call must be of different places, such as 
 
 A borrow's whole place, index expressions and bounds checks included, is evaluated when the borrow is formed.
 
-An assignment evaluates its right side first, then the index expressions and checks of its place, and then writes. A right side that is only a read through a reference, or one operator applied to it, counts as part of the write, so the reference is still in use when the place is written: with `r := &n`, both `n = *r` and `n = *r + 1` are E0502. Copy `*r` to a local first:
+An assignment evaluates its right side first, then the index expressions and checks of its place, and then writes. The compiler has one limit here. With `r := &n`, the one-statement forms `n = *r` and `n = *r + 1` are E0502, because the read through `r` is still checked as part of the write. Copy `*r` to a local first:
 
 ```mk
 // verdict: reject E0502
@@ -2101,7 +2101,7 @@ ThroughLocal(): int {
 
 **Captures.** A `fn` literal may name locals and parameters of the enclosing function when it is written directly as the argument of a `const` parameter of `fn` type, in a call that is not `s.go`:
 
-- A captured name `x` that the literal only reads is a shared borrow `&x`. One that the literal assigns, borrows `mut`, calls a `mut self` method on, or reborrows `mut` is an exclusive borrow (`mut x`, or a reborrow `mut *x` or `mut x[..]` when `x` is already a `mut T` or `mut []T`). Both kinds of capture borrow are formed at the call together with the `&p` and `mut p` operands (after plain arguments are evaluated), so R5 catches conflicting borrows. The examples after this list show them.
+- A captured name `x` that the literal only reads is a shared borrow `&x`. One that the literal assigns, borrows `mut`, calls a `mut self` method on, or reborrows `mut` is an exclusive borrow (`mut x`, or a reborrow `mut *x` or `mut x[..]` when `x` is already a `mut T` or `mut []T`). Both kinds of capture borrow are formed at the call together with the `&p` and `mut p` operands (after plain arguments are evaluated), so R5 catches conflicting borrows. The `Sort` examples after this list show them, and two `const` `fn` arguments that mutate the same local are E0501 as well.
 - To mutate a captured binding or value (`x = v`, `mut x`, `x.MutMethod()`), `x` must be declared `var` (E0508), unless the literal only mutates through a captured `mut T` or `mut []T` (`*r = v`, `zs[i] = v`). Writing through a captured `&T` or `[]T` is E0507.
 - Inside the literal, a captured variable is borrowed and cannot be moved out of (even a `var` linear or unique local): moving a non-plain capture is E0609.
 - A capture is not a parameter of the literal, so no `from` or `into` clause can name it. A literal whose result could hold a loan on a captured name, that stores a loan on a captured name into one of its parameters, or that stores a non-static loan (from a parameter, another capture, or writable global memory) into a captured variable is E0609. Storing a literal-local loan into a captured variable is E0505.
@@ -2121,7 +2121,7 @@ CountSorted(xs: mut []i32): int {
 }
 ```
 
-`Sort` borrows its receiver `mut`, so a comparison may not use the list it sorts. Reading the list is a shared borrow while an exclusive one lives, E0504 (R5). Changing it is a second exclusive borrow, E0501:
+`Sort` borrows its receiver `mut`, so a comparison may not use the list it sorts. For a local list, a comparison that reads it is E0504 and one that changes it is E0501 (R5):
 
 ```mk
 // verdict: reject E0504
@@ -2146,7 +2146,7 @@ SortsLent(xs: mut List[i32]) {
 }
 ```
 
-The code names the borrow that comes second. In `SortsLent`, `xs` is already a `mut` reference, which the call reborrows after the captures are formed (R12), so the exclusive borrow is the second one.
+In `SortsLent`, `xs` is a `mut` parameter, and a comparison that only reads it is E0501 too.
 
 Fix: compute what the comparison needs before the call, and capture that:
 
