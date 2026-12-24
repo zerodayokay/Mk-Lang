@@ -556,6 +556,14 @@ func TestWriteLoadMatchesLocal(t *testing.T) {
 	for _, f := range []string{"UseInt(h.c.Add(@))", "UseInt(h.c.Sum(@))", "h.k = @", "h.k += @", "h.c = Cnt(v: @)"} {
 		add("var h := Deep(r: some(mut n), c: Cnt(v: 2), k: 5)", "n", [2]string{f, "e := @\n    " + strings.ReplaceAll(f, "@", "e")})
 	}
+	// p op= e reads e before p, also where the target is part of a local that
+	// holds loans and e reads through a borrow of that part.
+	for _, r := range [][2]string{{"var w := MutK(r: some(mut n), k: 5)\n    h := mut w.k", "w.k"}, {"var w := MutK(r: some(mut n), k: 5)\n    h := &w.k", "w.k"},
+		{"var w := MutK(r: some(mut n), k: 5)\n    w2 := mut w\n    h := mut w2.k", "w2.k"}} {
+		for _, f := range []string{" += @", " -= @ - 1", " = @ + @", " *= -@"} {
+			add(r[0], "*h", [2]string{r[1] + f, "e := @\n    " + r[1] + strings.ReplaceAll(f, "@", "e")})
+		}
+	}
 	// Loans the right side's value keeps: the target of a reborrow, a slice
 	// of a slice held behind a reference, and a value that borrows its target.
 	for _, r := range [][2]string{{"var w := a[..]\n    h := &w", "w = h[1..]"}, {"var w := a[..]\n    h := &w", "w = *h"}, {"var w := a[..]\n    h := &w", "w = Pick(h)"},

@@ -178,7 +178,7 @@ func (bl *builder) emitCallAt(x *ast.CallExpr, c Call, edge *errEdge, spawn mir.
 				}
 			} else if bl.isRecvExclView(fe.X, c.Sig) {
 				pa.borrow, pa.kind, pa.exclView = true, mir.Exclusive, true
-			} else if u, ok := unparen(fe.X).(*ast.UnaryExpr); ok && u.Op == ast.TokMut && spawn == mir.NoLocal {
+			} else if u, ok := unparen(fe.X).(*ast.UnaryExpr); ok && u.Op == ast.TokMut {
 				// An explicit exclusive slice is a receiver borrow too.
 				_, pa.borrow = bl.sliceBorrow(u)
 				pa.kind = mir.Exclusive
@@ -194,8 +194,9 @@ func (bl *builder) emitCallAt(x *ast.CallExpr, c Call, edge *errEdge, spawn mir.
 		}
 		// &p and mut p, mut xs[a..b] and &xs[a..b] included, are formed
 		// in pass 2 (the whole place, its index expressions and bounds
-		// checks, when the borrow is formed).
-		if u, ok := unparen(a.Value).(*ast.UnaryExpr); ok && (u.Op == ast.TokAmp || u.Op == ast.TokMut) && spawn == mir.NoLocal {
+		// checks, when the borrow is formed), for a spawn too: the task
+		// starts at the call, after both passes.
+		if u, ok := unparen(a.Value).(*ast.UnaryExpr); ok && (u.Op == ast.TokAmp || u.Op == ast.TokMut) {
 			// &name of an extern var is a *T value, not a borrow: unary
 			// lowers it (as a borrow it would be a &T assigned to the *T
 			// argument).

@@ -56,7 +56,7 @@ func (bl *builder) asmStmt(s *ast.AsmStmt) {
 	// options); consts holds a const operand's decimal text.
 	index := make([]int, len(s.Operands))
 	consts := make([]string, len(s.Operands))
-	var later []ast.Expr
+	var later, written []ast.Expr
 	for i, op := range s.Operands {
 		index[i] = -1
 		if op.Kind == ast.AsmClobberABI {
@@ -98,7 +98,10 @@ func (bl *builder) asmStmt(s *ast.AsmStmt) {
 					later = append(later, o.Value)
 				}
 			}
-			bl.asmDirection(op, &mo, a.Operands, later)
+			bl.asmDirection(op, &mo, a.Operands, later, written)
+			if op.Value != nil && !op.Discard && (mo.Kind == mir.AsmOut || mo.Kind == mir.AsmLateOut) {
+				written = append(written, op.Value)
+			}
 		}
 		a.Operands = append(a.Operands, mo)
 	}
@@ -131,8 +134,9 @@ func (bl *builder) constParamRef(e ast.Expr) bool {
 // asmDirection fills a direction operand: In for the three reading kinds,
 // Out for the four writing ones ("_" leaves Out.Local NoLocal, typed by its
 // class), Type the value's or place's type. earlier are the operands already
-// lowered, later the direction operands still to come.
-func (bl *builder) asmDirection(op *ast.AsmOperand, mo *mir.AsmOperand, earlier []mir.AsmOperand, later []ast.Expr) {
+// lowered, later the direction operands still to come, written the places of
+// the earlier outputs, which are written after every input is read.
+func (bl *builder) asmDirection(op *ast.AsmOperand, mo *mir.AsmOperand, earlier []mir.AsmOperand, later, written []ast.Expr) {
 	if op.Discard || op.Value == nil {
 		mo.Out = mir.Place{Local: mir.NoLocal}
 		mo.Type = asmDiscardType(mo.Reg)
@@ -143,7 +147,7 @@ func (bl *builder) asmDirection(op *ast.AsmOperand, mo *mir.AsmOperand, earlier 
 	}
 	if mo.Kind == mir.AsmIn {
 		v := bl.operand(op.Value)
-		if bl.readsLate(v) && !bl.inertAfter(later, v) {
+		if bl.readsLate(v) && (!bl.inertAfter(later, v) || !bl.inertAfter(written, v)) {
 			v = bl.slotAfter(v, op.Value.Span(), len(earlier), func(j int) (*mir.Operand, source.Span) {
 				if earlier[j].Kind != mir.AsmIn {
 					return nil, source.Span{}

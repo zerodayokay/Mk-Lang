@@ -81,6 +81,13 @@ Late() {
 		asm("nop", in("rcx") n, in("rdx") *r)
 	}
 }
+Written() {
+	var n := 1
+	r := &n
+	unsafe "test" {
+		asm("nop", out("rcx") n, in("rdx") *r)
+	}
+}
 `)
 	b.wantClean(t)
 	m := lowerModule(t, w, b)
@@ -89,6 +96,10 @@ Late() {
 	}
 	if got := m.print("Late"); !strings.Contains(got, `asm "nop", in("rcx") copy _1, in("rdx") copy (*_2)`) {
 		t.Errorf("Late lowers to:\n%s", got)
+	}
+	// Every input is read before any output is written.
+	if got := m.print("Written"); !strings.Contains(got, `out("rcx") _1, in("rdx") copy _3`) {
+		t.Errorf("Written lowers to:\n%s", got)
 	}
 }
 
