@@ -18,9 +18,9 @@ import (
 )
 
 // The runner: every test block of std/proc's tests_spawn.mk, tests_lend.mk,
-// tests_handles.mk, tests_cookbook.mk and tests_edges.mk (proc.Spawn, Child,
-// Pipe, Pty and the cookbook's process recipes) and of tests_sim.mk (the same
-// calls under a Sim) is rewritten, in a copy of std, into an exported function
+// tests_handles.mk, tests_cookbook.mk, tests_edges.mk and tests_pty.mk
+// (proc.Spawn, Child, Pipe, Pty and the cookbook's process recipes) and of
+// tests_sim.mk (the same calls under a Sim) is rewritten, in a copy of std, into an exported function
 // of std.proc, and one executable holds them all. Each block runs in its own
 // process (its index the first argument, as std-proc_runblocks_test.go's runner does), under a
 // watchdog, at dev and release, with MK_CARRIERS 1 and 16. A block's children
@@ -31,7 +31,7 @@ import (
 // (MK_IO=auto) and on epoll, which must agree.
 
 // proc3Files are the files whose blocks this runner runs.
-var proc3Files = []string{"proc/tests_spawn.mk", "proc/tests_lend.mk", "proc/tests_handles.mk", "proc/tests_cookbook.mk", "proc/tests_edges.mk", "proc/tests_sim.mk"}
+var proc3Files = []string{"proc/tests_spawn.mk", "proc/tests_lend.mk", "proc/tests_handles.mk", "proc/tests_cookbook.mk", "proc/tests_edges.mk", "proc/tests_pty.mk", "proc/tests_sim.mk"}
 
 // proc3Rewrite returns the fixtures (the rewritten files and the probe)
 // and the blocks in file order.
@@ -197,7 +197,7 @@ func proc3Blocks(t *testing.T, h ioHost) {
 				for _, i := range idx {
 					env := []string{fmt.Sprintf("MK_CARRIERS=%d", v.carriers)}
 					// MK_PROC3_BLOCKED also runs the blocks whose fix lies
-					// outside std/proc (SpRunBlocked in tests_spawn.mk).
+					// outside std/proc (SpRunBlocked in tests_pty.mk).
 					if os.Getenv("MK_PROC3_BLOCKED") != "" {
 						env = append(env, "MK_PROC3_BLOCKED=1")
 					}
