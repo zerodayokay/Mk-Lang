@@ -14,18 +14,21 @@ A value is now read at its own place in the statement, and borrows are formed af
 - **Reading through an exclusive reference beside the variable it points at.** With `r := mut n`, `Sum(*r, n)`, `[*r, n]` and `Add(*r, &n)` were E0504, although `r` is not used again.
 - **An element or a field as an argument beside a borrow.** `list.Push(list[0])` with a record that holds a `str`, and `Cursor(at: mut xs[0], value: s[1])` with `s := xs[..]`, were E0501.
 - **Borrowing one field of a struct that holds references.** With `w.out` borrowing `n`, `Add(mut w.count, n)` was E0504, and `h.v += *q` with `q := &h.v` was E0502.
+- **An index that a reference points at.** With `r := mut n`, `a[n] = *r` and `a[n] += *r` were E0504, although `r` is not used again.
+- **A type test beside a borrow.** `if T is X` was E0504 while a `mut` reference to a plain value was in use, also when the branch never names that value.
 - **Starting a task.** `s.go Inc(mut n, n - 3)` was E0504.
 
 ### Fixed: unsafe programs that were accepted
 
 - A result widened to a larger error set keeps its loans. After `w: A|B!&T = Get(&x)`, the program could change or free `x` while `w` still referred to it.
 - `if T is X` reads the values that its branch uses. It could read a value that was exclusively borrowed at that moment.
+- A write inside `if T is X` to a value that is still borrowed is an error (E0502 or E0504). It was accepted, and the program could go on with the wrong value.
 - An argument or field that was read after an earlier one had moved the same value is E0401 in every form, tail calls and constructors included.
 - A value that is moved into a call or a literal holds its loans until the statement ends. A later operand of that statement could change what the value borrowed.
 
 ### Compatibility
 
-- **New errors.** Programs that relied on one of the four faults above get E0401, E0501 to E0505, or E0602 to E0604. Such a program could read freed or changed memory. The message names the conflict and a way out.
+- **New errors.** Programs that relied on one of the five faults above get E0401, E0501 to E0505, or E0602 to E0604. Such a program could read freed or changed memory, or compute a wrong value. The message names the conflict and a way out.
 - **An earlier argument that reads a borrowed variable.** With `r := mut n`, `F(n, mut other, *r)` is E0504, as it already was with every argument in a local variable: `n` is read first, while `r` is still in use.
 - **`s.go` with an index.** `s.go Inc(mut xs[i], Next(mut i))` now evaluates `xs[i]` after the other arguments, as an ordinary call does. In 0.15.1 it used the value `i` had before `Next`.
 
@@ -43,6 +46,10 @@ A value is now read at its own place in the statement, and borrows are formed af
 - One fix that cannot be applied no longer holds back the others. It is shown with the reason, and a second run changes nothing.
 - `mk fix` writes all the files its fixes change or none, also when one of them is read-only or in use.
 - `compiles` now means that the edited function passed every check, borrows included. Where another type error of the function prevents that, the fix says so. The language server follows the same rule.
+
+### Compiler crashes
+
+- `if T is X` with a value that is not plain, such as a linear struct that the branch closes, ended in an internal compiler error (E0000). The branch can now consume, change or borrow the value, or leave it alone.
 
 ### Standard library
 
