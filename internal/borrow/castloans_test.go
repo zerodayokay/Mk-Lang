@@ -3,7 +3,8 @@
 // kind added to mir later would do so unseen.
 //
 // What: TestRvalueKeepsLoans (every rvalue, aggregate and cast kind over every
-// shape of a type that holds a reference), TestCastKeeps (every cast kind mir
+// shape of a type that holds a reference), TestRvalueChecksItsOperand (the same
+// rvalues of a value that is exclusively borrowed), TestCastKeeps (every cast kind mir
 // may ever name), TestWidenedMove and TestWidenedStored (what a widened value
 // keeps besides its held set).
 //
@@ -228,6 +229,48 @@ func TestRvalueKeepsLoans(t *testing.T) {
 		}
 		if why, ok := noLoans[kind]; ok == covered || ok && why == "" {
 			t.Errorf("rvalue kind %s: give it a case in rvaluesOver, or a reason in noLoans", kind)
+		}
+	}
+}
+
+// TestRvalueChecksItsOperand: taking, copying, borrowing or converting a value
+// while an exclusive loan on it is live conflicts, whatever the kind.
+func TestRvalueChecksItsOperand(t *testing.T) {
+	t.Parallel()
+	for kind := mir.RvalueKind(0); !strings.HasPrefix(kind.String(), "rvalue("); kind++ {
+		for _, sh := range carrierShapes {
+			for i := 0; ; i++ {
+				k := loanKit(t)
+				m := k.body(k.genFn("F", nil, types.Void))
+				m.b.GenericCount = 1
+				n := m.user("n", types.I32, true)
+				m.set(n, use(imm(types.I32, 1)))
+				var r mir.LocalID
+				if sh.name != "exclusive reference" {
+					r = m.temp(k.tab.Ref(types.I32))
+					m.set(r, ref(m.local(n)))
+				}
+				x := sh.make(m, n, r)
+				rvs := rvaluesOver(m, kind, x)
+				if i >= len(rvs) {
+					break
+				}
+				rv := rvs[i]
+				e := m.temp(k.tab.Mut(m.typeOf(x)))
+				m.set(e, mutRef(m.local(x)))
+				d := m.temp(rv.ty)
+				at := m.set(d, rv.rv)
+				for _, l := range []mir.LocalID{d, e} {
+					u := m.temp(k.tab.Ref(m.typeOf(l)))
+					m.set(u, ref(m.local(l)))
+				}
+				m.ret(mir.ExitNormal)
+				res := m.check(t)
+				if len(res.Diags) == 0 || spanOf(res.Diags[0].At) != at ||
+					res.Diags[0].Code != diag.E0501 && res.Diags[0].Code != diag.E0503 && res.Diags[0].Code != diag.E0504 {
+					t.Errorf("%s (%s) of a %s under an exclusive loan: got %v, want a conflict @%d\n%s", kind, rv.name, sh.name, got(res), at, m.print())
+				}
+			}
 		}
 	}
 }

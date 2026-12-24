@@ -990,9 +990,15 @@ func (c *checker) rvalueOne(st *state, ctx *stmtCtx, s *mir.Statement) setID {
 	case mir.RvCast:
 		if rv.Cast == mir.CastNarrow && rv.A.Kind == mir.OpMove && rv.A.Place.Proj.Len == 0 {
 			// A narrowing cast moves x with no E0405, E0406 or E0411 site;
-			// x' gets H(x).
+			// x' gets H(x). Lower narrows every local of the type the branch
+			// tests, so x is read here only when the branch uses x': an
+			// exclusive loan on x that is live then conflicts, as with x's
+			// read under its own name.
 			r := rootID(rv.A.Place.Local)
 			c.useCheck(st, ctx, r, false)
+			if s.Place.Proj.Len != 0 || c.liveBefore(rootID(s.Place.Local), ctx.b, ctx.i+1) {
+				c.access(st, ctx, c.paths.ofPlace(c.body, c.tab, rv.A.Place), colRead, nil)
+			}
 			h := c.held(st, r)
 			c.moveRoot(st, ctx, r, false)
 			return h
