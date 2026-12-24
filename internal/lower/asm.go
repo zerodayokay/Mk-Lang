@@ -98,7 +98,7 @@ func (bl *builder) asmStmt(s *ast.AsmStmt) {
 					later = append(later, o.Value)
 				}
 			}
-			bl.asmDirection(op, &mo, later)
+			bl.asmDirection(op, &mo, a.Operands, later)
 		}
 		a.Operands = append(a.Operands, mo)
 	}
@@ -130,8 +130,9 @@ func (bl *builder) constParamRef(e ast.Expr) bool {
 
 // asmDirection fills a direction operand: In for the three reading kinds,
 // Out for the four writing ones ("_" leaves Out.Local NoLocal, typed by its
-// class), Type the value's or place's type.
-func (bl *builder) asmDirection(op *ast.AsmOperand, mo *mir.AsmOperand, later []ast.Expr) {
+// class), Type the value's or place's type. earlier are the operands already
+// lowered, later the direction operands still to come.
+func (bl *builder) asmDirection(op *ast.AsmOperand, mo *mir.AsmOperand, earlier []mir.AsmOperand, later []ast.Expr) {
 	if op.Discard || op.Value == nil {
 		mo.Out = mir.Place{Local: mir.NoLocal}
 		mo.Type = asmDiscardType(mo.Reg)
@@ -143,7 +144,12 @@ func (bl *builder) asmDirection(op *ast.AsmOperand, mo *mir.AsmOperand, later []
 	if mo.Kind == mir.AsmIn {
 		v := bl.operand(op.Value)
 		if bl.readsLate(v) && !bl.inertAfter(later, v) {
-			v = bl.slot(v, op.Value.Span())
+			v = bl.slotAfter(v, op.Value.Span(), len(earlier), func(j int) (*mir.Operand, source.Span) {
+				if earlier[j].Kind != mir.AsmIn {
+					return nil, source.Span{}
+				}
+				return &earlier[j].In, op.Value.Span()
+			})
 		}
 		mo.In, mo.Type = v, bl.asmOperandType(v, op.Value)
 		return

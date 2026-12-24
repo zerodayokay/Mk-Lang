@@ -755,7 +755,7 @@ func (bl *builder) operandsInOrder(es []ast.Expr) []mir.Operand {
 	for i, e := range es {
 		op := bl.operand(e)
 		if bl.readsLate(op) && !bl.inertAfter(es[i+1:], op) {
-			op = bl.slot(op, e.Span())
+			op = bl.slotAfter(op, e.Span(), i, func(j int) (*mir.Operand, source.Span) { return &ops[j], es[j].Span() })
 		}
 		ops[i] = op
 	}
@@ -897,12 +897,14 @@ func (bl *builder) inert(e ast.Expr) bool {
 // inertFor is inert for an operand that reads x at the statement or
 // terminator: a borrow form (&p, mut p) is inert only when it is disjoint
 // from x (it borrows a place other than x), so F(x, &x) and
-// F(x, mut x) read x into a slot first; every other inert form only reads.
+// F(x, mut x) read x into a slot first; every other inert form only reads,
+// and is inert unless the read could conflict with a loan x keeps alive
+// (readConflicts).
 func (bl *builder) inertFor(e ast.Expr, x mir.Operand) bool {
 	if u, ok := unparen(e).(*ast.UnaryExpr); ok && (u.Op == ast.TokMut || u.Op == ast.TokAmp) {
 		return bl.inert(u.X) && bl.disjoint(u.X, x, u.Op == ast.TokMut)
 	}
-	return bl.inert(e)
+	return bl.inert(e) && !bl.readConflicts(e, x)
 }
 
 // disjoint reports whether x may be read after a borrow of the place

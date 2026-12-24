@@ -41505,19 +41505,25 @@ body m.BumpAll generics=0 params=2 {
   let _4: &int // src
   let _5: mut int // dst
   let _6: &int // src
+  let _7: int // temp
+  let _8: int // temp
   bb0:
     goto bb1
   bb1:
     _3 = mut (*_1).0
     _4 = &(*_2).0
-    (*_3) = Add(copy (*_3), copy (*_4))
+    _7 = copy (*_4)
+    (*_3) = Add(copy (*_3), copy _7)
+    scope_end _7
     scope_end _4
     scope_end _3
     goto bb2
   bb2:
     _5 = mut (*_1).1
     _6 = &(*_2).1
-    (*_5) = Add(copy (*_5), copy (*_6))
+    _8 = copy (*_6)
+    (*_5) = Add(copy (*_5), copy _8)
+    scope_end _8
     scope_end _6
     scope_end _5
     goto bb3
