@@ -4,8 +4,9 @@
 // that holds loans must be loaded before those borrows (doc/memory.md, R13),
 // or the borrow conflicts with a loan nothing uses again.
 // What: TestR13_LoadBeforeBorrow, a table of bodies with the operand that
-// must be loaded first or stay direct, and TestR13_PushOwnElement, the whole
-// order for an append of a container's own element.
+// must be loaded first or stay direct, TestR13_PushOwnElement, the whole
+// order for an append of a container's own element, and
+// TestR13_LoadBeforeBorrowEval, the values such bodies compute.
 // How: loadedFirst finds the statement or call that takes the borrow the body
 // forms last, and reports whether the operand it reads beside that borrow is
 // a temporary loaded from a place before the borrow.
@@ -297,4 +298,69 @@ OwnBounds(xs: []int, v: &[2]int): []int from xs {
 	}
 	// A parameter's bound needs no temporary.
 	wantIn(t, l.print("OwnBounds"), "&_1[copy (*_2)[")
+}
+
+// TestR13_LoadBeforeBorrowEval runs the shapes whose value a late read could
+// change: each result holds the element from before the callee wrote it.
+func TestR13_LoadBeforeBorrowEval(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, body string
+		want       int64
+	}{
+		{"SliceLast", `	var a := [3, 4]
+	s := a[..]
+	return Swap2(mut a[0], s[0]) * 100 + a[0]
+`, 309},
+		{"SliceFirst", `	var a := [3, 4]
+	s := a[..]
+	return Swap1(s[0], mut a[0]) * 100 + a[0]
+`, 309},
+		{"DerefShared", `	var n := 5
+	r := mut n
+	*r = 6
+	return Look(*r, &n)
+`, 12},
+		{"Holder", `	var a := [3, 4]
+	v := MakeV(a[..])
+	return Swap1(v.n, mut a[0]) * 100 + a[0]
+`, 909},
+		{"Bounds", `	var a := [1, 4, 5]
+	s := a[..]
+	t := mut a[s[0]..]
+	t[0] = 8
+	return a[1] * 10 + t.Len()
+`, 82},
+		{"IndexOnce", `	var a := [3, 4]
+	var calls := 0
+	s := a[..]
+	x := Swap2(mut a[0], s[Count(mut calls)])
+	return calls * 1000 + x * 100 + a[0]
+`, 1409},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := evalH(t, r13IndirectSrc+`Swap1(v: int, p: mut int): int {
+	*p = 9
+	return v
+}
+Swap2(p: mut int, v: int): int {
+	*p = 9
+	return v
+}
+Count(calls: mut int): int {
+	*calls += 1
+	return *calls
+}
+H(): int {
+`+c.body+`}
+`)
+			if err != nil {
+				t.Fatalf("eval: %v", err)
+			}
+			if got != c.want {
+				t.Fatalf("H() = %d, want %d", got, c.want)
+			}
+		})
+	}
 }
