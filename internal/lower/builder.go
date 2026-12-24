@@ -126,6 +126,7 @@ type builder struct {
 	loops      []loopCtx
 	defers     []deferRec
 	borrowed   []bool
+	writes     []write // assignments whose right side reads through a loan (store)
 	// callDest, when set, is the destination of the next emitCall (the
 	// LocalScope local of a scope statement).
 	callDest mir.LocalID

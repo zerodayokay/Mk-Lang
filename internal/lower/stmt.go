@@ -201,23 +201,31 @@ func (bl *builder) assignStmt(s *ast.AssignStmt) {
 	if s.Op == ast.TokAssign {
 		if bl.simplePlace(s.Target) {
 			rv := bl.exprConv(s.Value)
+			if !bl.open() {
+				return
+			}
+			load := bl.here()
 			p := bl.place(s.Target)
-			bl.assign(p, rv, bl.trapSpan(rv, s.Span(), s.Value))
+			bl.store(p, rv, load, false, bl.trapSpan(rv, s.Span(), s.Value))
 			return
 		}
 		v := bl.operand(s.Value)
 		if bl.readsLate(v) && (v.Place.Proj.Len == 0 || bl.placeRuns(s.Target)) {
 			v = bl.slot(v, s.Value.Span())
 		}
+		if !bl.open() {
+			return
+		}
+		load := bl.here()
 		p := bl.mutPlace(s.Target)
-		bl.assign(p, use(v), s.Span())
+		bl.store(p, use(v), load, false, s.Span())
 		return
 	}
 	if c := bl.in.Call(s.ID()); c.Kind == CallFunc {
 		// v op= w on a vector is v = Vec:Op[T, N](v, w), the right side
 		// first, then the place, read and written once.
 		v := bl.operand(s.Value)
-		if bl.readsLate(v) && bl.placeRuns(s.Target) {
+		if bl.readsLate(v) && (bl.placeRuns(s.Target) || bl.keepsLoans(v)) {
 			v = bl.slot(v, s.Value.Span())
 		}
 		p := bl.mutPlace(s.Target)
@@ -235,8 +243,12 @@ func (bl *builder) assignStmt(s *ast.AssignStmt) {
 		// before it, in evaluation order.
 		v = bl.slot(v, s.Value.Span())
 	}
+	if !bl.open() {
+		return
+	}
+	load := bl.here()
 	p := bl.mutPlace(s.Target)
-	bl.assign(p, mir.Rvalue{Kind: mir.RvBinary, Bin: op, A: mir.Copy(p), B: v, Type: bl.b.PlaceType(p)}, s.Span())
+	bl.store(p, mir.Rvalue{Kind: mir.RvBinary, Bin: op, A: mir.Copy(p), B: v, Type: bl.b.PlaceType(p)}, load, true, s.Span())
 }
 
 // gpuIndexAssign lowers `buf[idx] = val` (and compound `buf[idx] += val`) on
@@ -247,7 +259,13 @@ func (bl *builder) gpuIndexAssign(s *ast.AssignStmt, ix *ast.IndexExpr, getCall,
 		source.ICEf(ix.Span(), "lower: gpu index assign without expression")
 	}
 	v := bl.operand(s.Value)
+	if bl.keepsLoans(v) {
+		v = bl.slot(v, s.Value.Span())
+	}
 	idxOp := bl.operand(idxExpr)
+	if bl.keepsLoans(idxOp) {
+		idxOp = bl.slot(idxOp, idxExpr.Span())
+	}
 	if s.Op == ast.TokAssign {
 		recv := bl.gpuIndexRecv(ix.X, setCall.Sig, s.Span())
 		bl.directCall(setCall.Item, setCall.Args, []mir.Operand{recv, idxOp, v}, types.Void, s.Span())

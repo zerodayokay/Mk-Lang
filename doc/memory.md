@@ -2139,25 +2139,62 @@ Fix: the two exclusive borrows of one call must be of different places, such as 
 
 A borrow's whole place, index expressions and bounds checks included, is evaluated when the borrow is formed.
 
-An assignment evaluates its right side first, then the index expressions and checks of its place, and then writes. The compiler has one limit here. With `r := &n`, the one-statement forms `n = *r` and `n = *r + 1` are E0502, because the read through `r` is still checked as part of the write. Copy `*r` to a local first:
+A later argument that is itself read or moved follows the same rule. `Sum(*r, n)` with `r := mut n` reads `*r`, is done with `r`, and then reads `n`. `Sum(n, *r)` is E0504: `n` is read while `r` is still to be used. Operators, comparisons and the fields and elements of a literal are read in the same order as arguments.
+
+An assignment evaluates its right side first, then the index expressions and checks of its place, and then writes. Everything the right side reads is read before the write, so the right side may read the target through a reference that is not used again:
 
 ```mk
-// verdict: reject E0502
+// verdict: ok
+struct Pair {
+    a: int
+    b: int
+}
+
 InPlace(): int {
     var n := 1
     r := &n
-    n = *r + 1 // <- E0502
+    n = *r + 1 // *r is read, and r is done, before n is written
     return n
 }
 
-ThroughLocal(): int {
-    var n := 1
-    r := &n
-    old := *r // the last use of r
-    n = old + 1
-    return n
+Turn(): int {
+    var p := Pair(a: 1, b: 2)
+    r := &p
+    p = Pair(a: r.b, b: r.a) // both fields are read before p is written
+    return p.a * 10 + p.b // 21
 }
 ```
+
+It is E0502 when the reference is used after the write, or when the assigned value itself borrows the target:
+
+```mk
+// verdict: reject E0502
+struct Pair {
+    a: int
+    b: int
+}
+
+struct Look {
+    n: int
+    at: &int
+}
+
+UsedAfter(): int {
+    var p := Pair(a: 1, b: 2)
+    r := &p
+    p = Pair(a: r.b, b: r.a) // <- E0502
+    return r.a
+}
+
+BorrowsTarget(): int {
+    k := 1
+    var v := Look(n: 2, at: &k)
+    v = Look(n: 3, at: &v.n) // <- E0502
+    return *v.at
+}
+```
+
+Fix: finish with the reference before the write, or give the value a place of its own.
 
 **Captures.** A `fn` literal may name locals and parameters of the enclosing function when it is written directly as the argument of a `const` parameter of `fn` type, in a call that is not `s.go`:
 

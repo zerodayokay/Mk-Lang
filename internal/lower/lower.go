@@ -138,8 +138,14 @@ func lowerRanges(cfg *Config, in Input, bounds bool) (*mir.Body, ProvedBounds) {
 	return bl.b, proved
 }
 
-// lowerBody is the body's setup, root and fall-off.
+// lowerBody lowers the whole body, then adds the loads its assignments need.
 func (bl *builder) lowerBody() {
+	bl.lowerRoot()
+	bl.loadBeforeWrites()
+}
+
+// lowerRoot is the body's setup, root and fall-off.
+func (bl *builder) lowerRoot() {
 	in := bl.in
 	bl.b.GenericCount = in.GenericCount()
 	root := in.Root()

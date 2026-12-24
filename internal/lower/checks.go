@@ -276,7 +276,11 @@ func (bl *builder) sliceExpr(x *ast.SliceExpr, kind mir.BorrowKind) mir.Rvalue {
 	bound := func(e ast.Expr) mir.Operand {
 		op := bl.bound(e)
 		if bl.keepsLoans(op) && op.Place.Local != base.Local {
-			op = bl.slot(op, e.Span())
+			n := 0
+			if rv.HasLo && e != x.Lo {
+				n = 1
+			}
+			op = bl.slotAfter(op, e.Span(), n, func(int) (*mir.Operand, source.Span) { return &rv.A, x.Lo.Span() })
 		}
 		return op
 	}
@@ -292,7 +296,11 @@ func (bl *builder) sliceExpr(x *ast.SliceExpr, kind mir.BorrowKind) mir.Rvalue {
 	}
 	if x.Hi != nil {
 		rv.HasHi = true
+		a := rv.A
 		rv.B = bound(x.Hi)
+		if rv.HasLo && a.Place != rv.A.Place && lo == a {
+			lo = rv.A
+		}
 	}
 	if rk := bl.tab.Kind(rv.Type); bl.tab.Kind(bl.b.PlaceType(base)) == types.KNamed && (rk == types.KSlice || rk == types.KMutSlice) {
 		// A Slice implementer: the place is Items() or ItemsMut() of it, as

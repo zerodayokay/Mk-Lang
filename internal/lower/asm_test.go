@@ -61,6 +61,37 @@ Ops(x: u64): u64 {
 	}
 }
 
+// TestAsmOperandLoads: in(reg) *r, in(reg) n with r := mut n reads *r before
+// n, so r's loan ends in between; written the other way, n is read while r is
+// still to be used, and both stay reads of the asm itself.
+func TestAsmOperandLoads(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	b := w.add("m", opt{unsafe: true}, `Loaded() {
+	var n := 1
+	r := mut n
+	unsafe "test" {
+		asm("nop", in("rcx") *r, in("rdx") n)
+	}
+}
+Late() {
+	var n := 1
+	r := mut n
+	unsafe "test" {
+		asm("nop", in("rcx") n, in("rdx") *r)
+	}
+}
+`)
+	b.wantClean(t)
+	m := lowerModule(t, w, b)
+	if got := m.print("Loaded"); !strings.Contains(got, "_3 = copy (*_2)\n    asm \"nop\", in(\"rcx\") copy _3, in(\"rdx\") copy _1") {
+		t.Errorf("Loaded lowers to:\n%s", got)
+	}
+	if got := m.print("Late"); !strings.Contains(got, `asm "nop", in("rcx") copy _1, in("rdx") copy (*_2)`) {
+		t.Errorf("Late lowers to:\n%s", got)
+	}
+}
+
 // TestNoreturnEndsBlock: options(noreturn) is the block's last
 // statement before unreachable, and nothing after it is lowered; a function
 // with a result needs no return after it.

@@ -3485,7 +3485,7 @@ export Main(sys: &System): WriteError!void {
 - An assignment is a statement, not an expression. `a = b = 1` is E0101.
 - A field through a reference needs no `*`: `a.balance = 0`. A whole value through a reference does: `*n = 7`.
 - A place reached through a `&T` cannot be written (E0507). Take a `mut T` instead.
-- The right side is evaluated first, then the place. While `r` borrows `n`, `n = *r + 1` is still E0502: copy `*r` to a local first ([order of evaluation](memory.md#r13-order-of-evaluation)).
+- The right side is evaluated first, then the place, then the write. With `r := &n`, `n = *r + 1` works when `r` is not used again, and is E0502 when it is ([order of evaluation](memory.md#r13-order-of-evaluation)).
 
 ```mk
 // verdict: reject E0507

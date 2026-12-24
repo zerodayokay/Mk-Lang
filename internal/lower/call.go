@@ -256,7 +256,19 @@ func (bl *builder) emitCallAt(x *ast.CallExpr, c Call, edge *errEdge, spawn mir.
 		// x before pass 3 forms mut x).
 		if bl.readsLate(pa.op) && (!bl.laterInert(ps[i+1:], pa.op) || !bl.laterInert(bl.lateForms(ps[:i]), pa.op)) &&
 			!(tail && bl.fixedParam(pa.op)) {
-			pa.op = bl.slot(pa.op, pa.e.Span())
+			pa.op = bl.slotAfter(pa.op, pa.e.Span(), i+1, func(j int) (*mir.Operand, source.Span) {
+				if j == 0 { // the callee value, read before every operand
+					if callee.Kind != mir.CallValue || bl.constParamLocal(callee.Value.Place) {
+						return nil, source.Span{}
+					}
+					return &callee.Value, x.Fun.Span()
+				}
+				p := &ps[j-1]
+				if p.borrow || p.param != nil && p.param.Const || tail && bl.fixedParam(p.op) && !movesRoot(p.op, pa.op) {
+					return nil, source.Span{}
+				}
+				return &p.op, p.e.Span()
+			})
 		}
 		pa.mode = bl.argMode(pa.op, pa.e.Span())
 	}
