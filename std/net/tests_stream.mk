@@ -803,7 +803,7 @@ test "SetBuffers(16384, 0) stalls backpressured writes before 256 KiB and recove
     try c.SetBuffers(0, BackpressureRecvBufBytes)
     // TCP never takes back a receive window it has announced, and the
     // connection announced one before SetBuffers, from the system's own
-    // buffer size. macOS's for loopback can be above the bound, so there the
+    // buffer size. macOS's for loopback may be above the bound, so there the
     // bound holds from the next window on: use this one up and drain it, and
     // every window after it comes from the size set here.
     a := try BackpressureFill(sys.io, &c, BackpressureMaxAnnounced)
