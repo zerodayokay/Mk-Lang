@@ -259,7 +259,9 @@ export Symlink(target: []u8, link: []u8): OsResult {
 /// renamex_np with RENAME_EXCL. A file system without it (ENOTSUP) gets linkat,
 /// which refuses in the same way, and then src is unlinked, so for a moment,
 /// or after a crash, both names exist. One without hard links, and a directory
-/// there, is Unsupported.
+/// there, is Unsupported. On a volume that ignores case (macOS's default) the
+/// step lets a dst that is src's own entry pass, as a change of case, so
+/// IsSameEntry looks for that before.
 /// O(1) system calls; allocates nothing (both paths are copied into stack
 /// buffers).
 export RenameNew(src: []u8, dst: []u8): OsResult {
@@ -271,6 +273,9 @@ export RenameNew(src: []u8, dst: []u8): OsResult {
     unsafe "s and d are NUL-terminated" {
         from := raw.Data(&s)
         to := raw.Data(&d)
+        if IsSameEntry(from, to) {
+            return FsFailCall(17)
+        }
         if lc.RenameNewPath(from, to) == 0 {
             return Ok(0)
         }
@@ -286,6 +291,21 @@ export RenameNew(src: []u8, dst: []u8): OsResult {
         _ = unlink(from)
     }
     return Ok(0)
+}
+
+// IsSameEntry reports whether the NUL-terminated paths a and b lead to one
+// file or directory (the same device and inode), so also under a hard link's
+// name and in other case. A link is an entry of its own. False when either is
+// missing or cannot be read.
+IsSameEntry(a: *u8, b: *u8): bool {
+    var sa: [18]u64 = [0; 18]
+    var sb: [18]u64 = [0; 18]
+    if FsStatAt(FsAtFdcwd, a, FsAtSymlinkNoFollow, mut sa) != 0 ||
+        FsStatAt(FsAtFdcwd, b, FsAtSymlinkNoFollow, mut sb) != 0 {
+        return false
+    }
+    // struct stat starts with st_dev, 32 bits; st_ino is its second word.
+    return Trunc[u32](sa[0]) == Trunc[u32](sb[0]) && sa[1] == sb[1]
 }
 
 /// Exchange lets the entries at a and b change places in one step: renamex_np
