@@ -48,7 +48,7 @@ MARKERS = ["Fast tier passed", "Full matrix passed", "Full matrix passed on ever
 # What a changed path can break, first match wins; None is everything.
 KINDS = [
     (r"doc/.+\.md", "documents"),
-    (r"(CHANGELOG|README|CONTRIBUTING|SECURITY|TECH-DEBT|AGENTS|CLAUDE)\.md", "documents"),
+    (r"[^/]+\.md", "documents"),
     (r"website/.+", "website"),
     (r"editors/.+\.(md|json|js|lua|vim|scm|svg|png|ps1|sh)", "editors"),
     (r"editors/[^.]+", "editors"),

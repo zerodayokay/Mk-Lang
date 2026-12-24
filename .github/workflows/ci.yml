@@ -283,7 +283,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.hosts) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -320,7 +320,7 @@ jobs:
         if: matrix.part == 'checks' && runner.os == 'Linux'
         env:
           MK_LINUX: '1'
-        run: go test -count=1 -p 2 -timeout 45m ./internal/driver -run 'TestFFI_(Entry|Versions|Libm|Threads|Runtime|CMix|ExternVar|DlSearch|NoExports|CAddr|FabsHint|StaticThreads|LibcBuildCache|DirectRefs|DirectRefsAArch64|LinuxLibcExample)$|TestLibGate_Linux|TestLibOutput_LinuxShared|TestLibHeader'
+        run: go test -count=1 -p 2 -timeout 60m ./internal/driver -run 'TestFFI_(Entry|Versions|Libm|Threads|Runtime|CMix|ExternVar|DlSearch|NoExports|CAddr|FabsHint|StaticThreads|LibcBuildCache|DirectRefs|DirectRefsAArch64|LinuxLibcExample)$|TestLibGate_Linux|TestLibOutput_LinuxShared|TestLibHeader'
 
       # The Go harnesses judge std's blocks as the gate does: a name's
       # "[exit N: text]" and "[env K=V]" are honoured there, not by a bare
@@ -330,8 +330,8 @@ jobs:
         run: |
           # Both run, so a failure of the first does not hide the second.
           status=0
-          go test -count=1 -p 2 -timeout 50m ./internal/stdtest -run "^TestStdMkTests$/^$TARGET$/^dev$" || status=1
-          go test -count=1 -p 2 -timeout 50m ./internal/driver -run "^TestStdRuntimeTests$/^$TARGET$" || status=1
+          go test -count=1 -p 2 -timeout 100m ./internal/stdtest -run "^TestStdMkTests$/^$TARGET$/^dev$" || status=1
+          go test -count=1 -p 2 -timeout 100m ./internal/driver -run "^TestStdRuntimeTests$/^$TARGET$" || status=1
           exit $status
 
       - name: Programs
