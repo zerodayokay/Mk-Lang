@@ -229,14 +229,17 @@ LiveRound(native: Io, a: &Arena): OutOfMemory!bool {
         }
     }
     if overlap {
-        // "A" waits at the barrier for "B", which a busy machine may delay. The
-        // timeout stays below mk test's limit of 60 s for one block, so a lost
-        // wake-up fails an assert here.
+        // "A" waits at the barrier for "B", which a busy machine may delay. If
+        // the wake-up is lost, "A" goes on after the timeout and the replay
+        // still comes out right, so only the time it took shows the fault. The
+        // timeout stays below mk test's limit of 60 s for one block.
         var rpo := DefaultReplayOptions
         rpo.barrier_timeout = time.Seconds(20)
         var rp := try Replayer.NewWith(live.log, rpo)
         defer rp.Free()
+        t0 := time.Now(native)
         Assert(RunSlowAsksFirst(rp.Io(), native) == want)
+        Assert(time.Now(native).Since(t0).Nanos() < rpo.barrier_timeout.Nanos())
         Assert(!rp.Diverged())
         Assert(rp.Done())
     }

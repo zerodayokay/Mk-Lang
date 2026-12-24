@@ -105,8 +105,8 @@ func mathExceptionTables(t *testing.T) []mathExceptionTable {
 	}
 	// A declaration that re does not match leaves its table's use behind.
 	used := map[string]bool{}
-	for _, use := range regexp.MustCompile(`&\w+Exceptions\b`).FindAllString(string(src), -1) {
-		used[use] = true
+	for _, m := range regexp.MustCompile(`return Corrected\(.*, (&\w+)\)`).FindAllStringSubmatch(string(src), -1) {
+		used[m[1]] = true
 	}
 	if len(tables) != len(used) {
 		t.Fatalf("trans32.mk: read %d exception tables, and the functions use %d", len(tables), len(used))
