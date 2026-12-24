@@ -250,7 +250,7 @@ Every finding from a review, a verifier or a failing check gets one severity:
 
 ### Language changes
 
-- A public fact (a signature, its flows and error set, a type's kind and layout) never depends on a function body, except through compile-time evaluation. A caller is checked against signatures alone.
+- A public fact (a signature, its flows and error set, a type's kind and layout) never depends on a function body, except through compile-time evaluation. A caller in another module is checked against signatures alone. Within a module, the clauses that a private function leaves out are inferred from its body (R9).
 - A new language feature has to pass the admission test. Nothing enters the language for one application unless three unrelated kinds of program need it, and anything a library can do is a library. A proposal answers eight questions:
 
   1. What is the problem, and how often does it occur?
