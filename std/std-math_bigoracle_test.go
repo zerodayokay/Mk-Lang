@@ -10,11 +10,6 @@ package std
 import (
 	"math"
 	"math/big"
-	"os"
-	"path/filepath"
-	"regexp"
-	"strconv"
-	"strings"
 	"sync"
 	"testing"
 )
@@ -515,23 +510,11 @@ func TestSTDMATH_BigOracleMatchesEvidence(t *testing.T) {
 // the same oracle produced.
 func TestSTDMATH_ExceptionsAreCorrect(t *testing.T) {
 	t.Parallel()
-	src, err := os.ReadFile(filepath.Join("math", "trans32.mk"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	re := regexp.MustCompile(`const (\w+)Exceptions: \[\d+\]u64 = \[([^\]]*)\]`)
-	tables := re.FindAllStringSubmatch(string(src), -1)
-	if len(tables) == 0 {
-		t.Fatal("no exception tables found in math/trans32.mk")
-	}
+	tables := mathExceptionTables(t)
 	n := 0
-	for _, m := range tables {
-		fn := m[1]
-		for _, e := range strings.Split(m[2], ",") {
-			w, err := strconv.ParseUint(strings.TrimPrefix(strings.TrimSpace(e), "0x"), 16, 64)
-			if err != nil {
-				t.Fatalf("%s: entry %q: %v", fn, e, err)
-			}
+	for _, table := range tables {
+		fn := table.fn
+		for _, w := range table.entries {
 			xb, want := uint32(w>>32), uint32(w)
 			y, _ := mathBigEval(fn, float64(math.Float32frombits(xb))).Float32()
 			if got := math.Float32bits(y); got != want {
