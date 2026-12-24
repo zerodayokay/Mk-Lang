@@ -1,7 +1,7 @@
 // Why: the lexer and parser read untrusted text and must never panic, hang
 // or build an invalid tree, whatever the input.
-// What: FuzzLex and FuzzParse, their seeds, TestParseNeverPanics and the
-// regression tests of fuzz crashers.
+// What: FuzzLex and FuzzParse, their seeds, TestParseNeverPanics,
+// TestParseMatchErrorKeepsOthers and the regression tests of fuzz crashers.
 // How: take bytes, normalize them, and assert no E0000, token coverage and
 // print-back, ast.Validate, the depth limit, the same result twice, and a
 // return within fuzzLimit.
@@ -55,6 +55,9 @@ var seedInputs = []string{
 	"extern var E: u8\nextern var F: u8 = 1\nextern var\n",
 	// Partial destructuring, ..zero, var/pattern BindCond, and bare else jumps.
 	"F(o: O) { Foo(..) := o\n Outer(inner: Inner(a, ..), ..) := o\n x := Foo(a: 1, ..zero)\n y := Foo(..zero)\n match o { .A(x, ..) { }\n S(..) { } }\n}\n",
+	// Arms with a broken pattern: too many patterns are seen after an error.
+	"F(o: O) {\n match o { .A(n +, m) { 1 } _ { 2 } }\n match o { .A(n + , .B { }\n _, , _ { } }\n match o, o { .A(1, { } }\n}\n",
+	"F(o: O) {\n match o { some(+, m) { } P(a: , b) { } 'a'..+, 2 { } -, x { } }\n match { , { } }\n match o { .A(@, m) { } }\n}\n",
 	"F(opt: ?S) { if var S(a, ..) := opt { }\n for var [a, b] := opt { }\n for m.S(a, ..) in xs { }\n for i, [a, b] in xs { }\n if f() else return { Foo(f() else return, b) }\n}\n",
 }
 
@@ -186,6 +189,36 @@ func TestParseNeverPanics(t *testing.T) {
 	}
 	for _, s := range inputs {
 		checkParse(t, []byte(s))
+	}
+}
+
+// TestParseMatchErrorKeepsOthers: an arm whose broken pattern leaves more
+// patterns than the match has values reports the syntax error alone, and the
+// errors after it are reported too.
+func TestParseMatchErrorKeepsOthers(t *testing.T) {
+	t.Parallel()
+	const next = "G() {\n x := )\n}\n"
+	for _, arm := range []string{".A(n +, m)", "P(n +, m)", "some(+, m)", ".A(1, m)", "@, m", ".A(a: , m), n"} {
+		src := "F(o: O) {\n match o { " + arm + " { 1 } _ { 2 } }\n}\n" + next
+		checkParse(t, []byte(src))
+		r := parse(t, src, Options{})
+		if len(r.diags) < 2 {
+			t.Errorf("%s: %v, want an error in each function", arm, r.codes())
+			continue
+		}
+		for _, d := range r.diags {
+			if d.Code != diag.E0101 {
+				t.Errorf("%s: %v", arm, r.codes())
+			}
+		}
+		if last := r.diags[len(r.diags)-1]; int(last.At.Start) < len(src)-len(next) {
+			t.Errorf("%s: the next function's error is lost: %v", arm, r.codes())
+		}
+	}
+	// A sound arm with too many patterns still says how many.
+	r := parse(t, "F(o: O) {\n match o { .A, .B { } }\n}\n", Options{})
+	if len(r.diags) != 1 || !strings.Contains(r.diags[0].Message, "pattern count") || len(r.diags[0].Facts) != 2 {
+		t.Errorf("a pattern too many: %v", r.codes())
 	}
 }
 
