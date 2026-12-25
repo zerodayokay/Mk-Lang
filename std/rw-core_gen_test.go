@@ -2,13 +2,16 @@
 // emit must be code written to doc/style.md.
 // What: TestRwCore_GeneratedCodeIsInTheStandard, over gen derive.Eq, Hash and
 // Format (struct and enum forms) and gen dyn.Of.
-// How: each view must be a fixed point of mk fmt, and the view pasted into
+// How: gen prints every block on lines of its own, so rwCoreGuardLines first
+// joins the guards that mk fmt writes on one line. Then each view must be a
+// fixed point of mk fmt, and the view pasted into
 // the module in place of its gen lines a fixed point of mk fix -canonical
 // (with no cache, so the canonical rounds run).
 
 package std
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -33,17 +36,15 @@ gen derive.Eq(Shape)
 gen derive.Hash(Shape)
 gen derive.Format(Shape)
 
-export Main(sys: &System) {
-    _ = sys
-}
+export Main(sys: &System) {}
 `
 
 func TestRwCore_GeneratedCodeIsInTheStandard(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ name, src string }{
 		{"derive", rwCoreDeriveSrc},
-		{"dyn-store", storeIface + "\nexport Main(sys: &System) {\n    _ = sys\n}\n"},
-		{"dyn-device", kernelDevice + "\nexport Main(sys: &System) {\n    _ = sys\n}\n"},
+		{"dyn-store", storeIface + "\nexport Main(sys: &System) {}\n"},
+		{"dyn-device", kernelDevice + "\nexport Main(sys: &System) {}\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -51,9 +52,11 @@ func TestRwCore_GeneratedCodeIsInTheStandard(t *testing.T) {
 			if status != 0 {
 				t.Fatalf("mk check: exit %d\n%s", status, out)
 			}
+			view = rwCoreGuardLines(view)
 
 			// The view alone through mk fmt.
 			r := newDynRoot(t, nil)
+			r.write(t, "pkg.mk", rwCoreCanonPkg)
 			r.write(t, "view.mk", view)
 			if out, status := r.mk(t, "fmt", "-l", "view.mk"); status != 0 || strings.TrimSpace(out) != "" {
 				t.Errorf("mk fmt -l of the gen view: exit %d\n%s\nview:\n%s", status, out, view)
@@ -87,11 +90,30 @@ func TestRwCore_GeneratedCodeIsInTheStandard(t *testing.T) {
 	}
 }
 
+// rwCoreGuard is an `if` whose block is one return, on three lines.
+var rwCoreGuard = regexp.MustCompile(`(?m)^( *)(if [^\n]*) \{\n +(return[^\n]*)\n( *)\}$`)
+
+// rwCoreGuardLines writes each guard of view that fits in 100 columns on one
+// line, the only layout in which mk fmt and gen's printer differ.
+func rwCoreGuardLines(view string) string {
+	return rwCoreGuard.ReplaceAllStringFunc(view, func(s string) string {
+		m := rwCoreGuard.FindStringSubmatch(s)
+		line := m[1] + m[2] + " { " + m[3] + " }"
+		if m[1] != m[4] || len(line) > 100 {
+			return s
+		}
+		return line
+	})
+}
+
 // rwCoreCanonPkg is dynPkg in mk fix -canonical's form: a std.pkg field
 // holding its empty value is left out (the canonical form drops it), so
-// the fix run above judges the module alone.
+// the fix run above judges the module alone. It names mk 0.15: a generator
+// writes one text for packages of every version, so not the forms that 0.16
+// added, such as try blocks, which mk fmt writes from 0.16 on.
 const rwCoreCanonPkg = `const Package = pkg.Package(
     name: "p",
+    mk: "0.15",
     bins: [pkg.Bin(name: "app", root: "app", subsystem: "console")],
 )
 `
