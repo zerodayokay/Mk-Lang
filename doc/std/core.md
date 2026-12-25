@@ -797,7 +797,7 @@ A format whose holes all name values in scope takes no record either, `Print(mut
 **Forwarders.** A function has `Print`'s shape when its last two parameters are a `const` `str` and a type parameter bounded by `Fields[Format]`. `System.Print`, `log.Logger.Info` and your own forwarders have it.
 
 - A call of such a function may leave the record out too: `sys.Print("done\n")`, `lg.Info("starting")`. Only the signature decides this, never the body.
-- `mk fix` writes the short form for such a call once the package checks clean. It does so when the call's text is one string literal with no hole and the call holds no comment.
+- `mk fix` writes the short form for such a call once the package checks clean. It does so when the call's text is one string literal and the call holds no comment. `mk fix --canonical` also takes out the fields a hole can name itself ([`hole-name`](../tools.md#mk-fix---canonical)).
 
 ```mk
 // verdict: ok

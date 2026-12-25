@@ -202,16 +202,17 @@ func (s *Session) movesPlace(b *checker.Body, x ast.Expr) bool {
 		}
 	}
 	t := bodyType(b, x.ID())
-	if t == types.NoType || t == types.Poison {
-		return true
-	}
+	return t == types.NoType || t == types.Poison || !s.copied(b, t)
+}
+
+// copied reports whether values of type t are plain in unit b; a type that
+// cannot be judged is not.
+func (s *Session) copied(b *checker.Body, t types.TypeID) bool {
 	kind := types.Linear
-	if ie := source.Guard("one-pattern facts", source.Span{}, func() {
+	ie := source.Guard("canonical facts", source.Span{}, func() {
 		kind = s.w.sem5.chk.FactsIn(s.w.sem5.chk.NewEnv(b.Generics), t).Kind
-	}); ie != nil {
-		return true
-	}
-	return kind != types.Plain
+	})
+	return ie == nil && kind == types.Plain
 }
 
 // bindsName reports whether p gives a name to a part of the value.

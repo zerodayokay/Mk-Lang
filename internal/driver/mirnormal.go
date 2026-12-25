@@ -24,6 +24,7 @@
 //     differ: they end a stack slot's lifetime and its debug entry, and the
 //     borrow checker has refused any read after one. Locals are numbered by
 //     where they first appear.
+//   - The record of an expanded format has no field names (mirrecord.go).
 // Everything else stays, so a check that is missing, a call that moved or a
 // value read later than before still shows.
 
@@ -56,6 +57,8 @@ func normalBody(p *mir.Printer, b *mir.Body) string {
 		return raw // a line that does not stand for one statement: compare as printed
 	}
 	n.p = p
+	n.formatRecords()
+	n.formatTables()
 	cand := n.carriers()
 	for {
 		vals := n.expand(cand)
@@ -129,10 +132,15 @@ func (n *bodyLines) carriers() map[mir.LocalID]*carried {
 			switch st.Kind {
 			case mir.StAssign:
 				writes[st.Place.Local]++
-				if st.Place.Proj.Len != 0 || n.b.Locals[st.Place.Local].Kind != mir.LocalTemp {
+				_, text, isDef := strings.Cut(n.blocks[i][s], " = ")
+				if !isDef || !n.setsTemp(st) { // no def: formatRecords took it out
 					continue
 				}
-				if c, ok := n.value(&st.Rvalue, n.blocks[i][s][strings.Index(n.blocks[i][s], " = ")+3:]); ok {
+				c, ok := n.value(&st.Rvalue, text)
+				if strings.HasPrefix(text, "&_") && strings.HasSuffix(text, "}") { // a field formatRecords named
+					c, ok = &carried{alias: mir.NoLocal, text: text, leaves: localsIn(text)}, true
+				}
+				if ok {
 					c.block, c.line = i, s
 					out[st.Place.Local] = c
 				}
@@ -146,6 +154,10 @@ func (n *bodyLines) carriers() map[mir.LocalID]*carried {
 		t := &bl.Term
 		if t.Kind == mir.TermCall {
 			writes[t.Dest.Local]++
+			if c, ok := n.pointer(t, n.blocks[i][len(bl.Stmts)]); ok {
+				c.block, c.line = i, len(bl.Stmts)
+				out[t.Dest.Local] = c
+			}
 			if t.HasErr {
 				writes[t.Err.Error]++
 			}
@@ -175,6 +187,9 @@ func (n *bodyLines) value(rv *mir.Rvalue, text string) (*carried, bool) {
 		return true
 	}
 	switch rv.Kind {
+	case mir.RvAggregate: // one line of a format's table: an address and a function
+		c.leaves = localsIn(text)
+		return c, n.isCore(rv, "FmtArg")
 	case mir.RvUse:
 		if !operand(rv.A) {
 			return nil, false
@@ -335,6 +350,9 @@ func (n *bodyLines) stale(vals map[mir.LocalID]*carried) map[mir.LocalID]bool {
 			clear(s, reads[t.Dest.Local])
 			if t.HasErr {
 				clear(s, reads[t.Err.Error])
+			}
+			if i, ok := idx[t.Dest.Local]; ok {
+				s[i/64] |= 1 << (i % 64)
 			}
 		}
 	}
@@ -522,6 +540,10 @@ func (n *bodyLines) write(vals map[mir.LocalID]*carried) string {
 							line = line[:at] + " = " + line[at+len(" = Lossless[int]("):len(line)-1]
 						}
 					}
+				}
+			} else if t := &n.b.Blocks[b].Term; t.Kind == mir.TermCall {
+				if v := vals[t.Dest.Local]; v != nil && v.block == b && v.line == k {
+					line = "    goto bb" + strconv.Itoa(int(t.Target))
 				}
 			}
 			body.WriteString(renumber(line, name) + "\n")

@@ -53,15 +53,13 @@ type canonicalRound struct {
 // loops it writes. What formatting makes possible, such as an optional that a
 // bare `else` jump puts on one line for `for-bind`, the next turn finds
 // (canonical_run.go).
-//
-// The round of 0.16 that writes names in format holes belongs after
-// `one-pattern`, with format.V016.
 var canonicalRounds = []canonicalRound{
 	{"value-arm", format.Version{}, false, (*Session).valueArms},
 	{"reborrow", format.V014, false, (*Session).reborrowElisions},
 	{"zero-init", format.V014, false, (*Session).zeroInits},
 	{"dot-variant", format.V016, true, (*Session).dotVariants},
 	{"one-pattern", format.V016, true, (*Session).onePatterns},
+	{"hole-name", format.V016, true, (*Session).holeNames},
 	{"deref-field", format.Version{}, true, (*Session).derefFields},
 	{"index-cast", format.Version{}, true, (*Session).indexCasts},
 	{"unused-param", format.Version{}, true, (*Session).paramDiscards},

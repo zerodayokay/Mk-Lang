@@ -8,12 +8,14 @@
 //
 // How: mir.Printer names types, items and constants by their text, never by a
 // number of the session, and prints no source position but those in the
-// constants of trace hooks, which withoutSites takes out, so the texts of two
+// constants of trace hooks, which withoutSites takes out with the source text
+// of a failed assert, so the texts of two
 // sessions compare.
 
 package driver
 
 import (
+	"strconv"
 	"strings"
 
 	"mk/internal/mir"
@@ -42,7 +44,9 @@ func (s *Session) BodyTexts() map[string]BodyText {
 
 // withoutSites takes the source places out of a printed body: the constant of
 // type &Site that std.rt's trace hooks are called with holds the file, line and
-// column of a try, a fail or an assert.
+// column of a try, a fail or an assert. The hooks of a failed assert get the
+// source text of its condition too, which any rewrite in it changes; the
+// condition itself, and the two sides they print, stay.
 func withoutSites(text string) string {
 	const call, site = " = call std.rt.", "const &Site &Site{"
 	if !strings.Contains(text, site) {
@@ -63,7 +67,15 @@ func withoutSites(text string) string {
 				depth--
 			}
 		}
-		lines[i] = l[:at] + "const &Site" + l[end:]
+		rest := l[end:]
+		if hook := l[strings.Index(l, call)+len(call) : at]; hook == "AssertText(" || strings.HasPrefix(hook, "AssertSides[") {
+			if s, ok := strings.CutPrefix(rest, ", const str "); ok {
+				if q, err := strconv.QuotedPrefix(s); err == nil {
+					rest = ", const str" + s[len(q):]
+				}
+			}
+		}
+		lines[i] = l[:at] + "const &Site" + rest
 	}
 	return strings.Join(lines, "\n")
 }

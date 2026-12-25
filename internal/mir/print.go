@@ -113,6 +113,9 @@ func (p *Printer) PlaceString(b *Body, pl Place) string {
 	return s
 }
 
+// OperandString renders an operand: copy _3.1, const int 4.
+func (p *Printer) OperandString(b *Body, o Operand) string { return p.op(b, o) }
+
 func (p *Printer) sel(sel VariantSel, a uint32) string {
 	switch sel {
 	case SelEnum:

@@ -22,6 +22,7 @@ mk fmt --check       # list unformatted files, change nothing
 | Direct reborrowing | Where a concrete reference or slice type is expected, drop the redundant `*` in `&*e` / `mut *e` and write `&e` / `mut e` (keeping `*` on raw pointers and inferred generic calls like `Swap(mut *a, mut *b)`) | `reborrow` |
 | Universe `Zero` | Use universe `Zero[T]()` / `Zero()` instead of `std.mem.Zeroed[T]()` (when `mem` is still used elsewhere in the file so the import stays live) | `zero-init` |
 | One-pattern test | A `match` with one arm that does something and an empty `_ {}` is `if x is P { ... }`, or `if !(x is P) { ... }` when the empty arm is the pattern's. One that is `true` for the pattern and `false` for the rest is `x is P`. Two arms that both do something stay a `match` | `one-pattern`, from `mk` 0.16 |
+| Name in a hole | A record holds what a hole cannot name. `"{n}"` and `"{r.line}"` read the scope, so `(n)` and `(line: r.line)` go, and a call left without a record has none. A field after one that holds a call, a `mut` or a block stays: holes are read before every field, so in `"{m} {n}", (m: Bump(mut n), n)` the hole alone would print the old `n` | `hole-name`, from `mk` 0.16 |
 | Field through a reference | A reference is followed by itself: `p.f` and `p.M()`, not `(*p).f` and `(*p).M()`. A raw pointer keeps its `*` | `deref-field` |
 | Index of any integer type | An index and a slice bound take every integer type: `xs[i]`, not `xs[int(i)]`. A method that takes an `int`, as `m.At(int(i))`, keeps the conversion, and so does `Cast[int](i)`, which checks | `index-cast` |
 | Unused parameter | A parameter needs no use, so there is no `_ = p` for one. A discard with a comment beside or above it stays | `unused-param` |
@@ -32,12 +33,12 @@ mk fmt --check       # list unformatted files, change nothing
 | Optional-binding loop | `for { x := opt else break; ... }` over a `?T` becomes `for x := opt { ... }` (when single-line, within 100 columns, and `opt` holds no `break` or `continue` of the loop, since the head is outside it) | `for-bind` |
 | For over an iterator | A loop over an iterator is `for x in e`, not `var it := e` and `for x := it.Next()`, when `it` is used nowhere else. A record, struct, or array payload is destructured in the loop head | `for-in` |
 | Default with else | A default is `e else { v }`. There is no `Or` method | the fix of E0207 |
-| No empty record | A `Print` or `Fmt` with no hole has no record: `sys.Print("done\n")`, not `sys.Print("done\n", ())` | `short form` |
+| No empty record | A `Print` or `Fmt` whose record would be empty has none: `sys.Print("done\n")`, not `sys.Print("done\n", ())` | `short form` |
 | Release linear elements | `Free` on a container of linear elements that are not `Free` is `FreeEach` or `FreeEmpty`. A `Set` that would drop a linear value is `Replace` | `release` |
 | Errors print themselves | An error that is matched only to print it is printed with a `{e}` hole | `error-format` |
 | Layout | Four spaces, one statement a line, braces on the line they open, 100-column wrapping for long signatures and multi-element lists, trailing commas on multi-line lists (omitted on single-line lists and after `..` / `..zero` / `...`) | `mk fmt` |
 
-The value-arm round applies when every arm assigns only that local and nothing else assigns it. The canonical rounds run in order (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `one-pattern`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `error-format`, `manifest-empty`) then `mk fmt`, and again while anything changes, so one `mk fix --canonical` reaches a fixed point. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
+The value-arm round applies when every arm assigns only that local and nothing else assigns it. The canonical rounds run in order (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `one-pattern`, `hole-name`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `error-format`, `manifest-empty`) then `mk fmt`, and again while anything changes, so one `mk fix --canonical` reaches a fixed point. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
 
 ```mk
 // verdict: ok

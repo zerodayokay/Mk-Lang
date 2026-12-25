@@ -279,6 +279,56 @@ export B(xs: []int, m: mut []int, i: i32, j: u32, p: mut S): int {
 	}
 }
 
+// TestNormalBodyFormatRecords: the names of a format's record do not count,
+// its values and when they are read do.
+func TestNormalBodyFormatRecords(t *testing.T) {
+	t.Parallel()
+	type trial struct {
+		name, a, b string
+		same       bool
+	}
+	trials := []trial{
+		{"names", `(a: r.x, b: r.y)`, `(c: r.x, d: r.y)`, true},
+		{"their order", `(a: r.x, b: r.y)`, `(d: r.x, c: r.y)`, true},
+		{"swapped values", `(a: r.x, b: r.y)`, `(a: r.y, b: r.x)`, false},
+		{"another value", `(a: r.x, b: r.y)`, `(a: r.x, b: r.x)`, false},
+		{"read after a call", `(a: r.x, b: Bump(mut r.x))`, `(c: Bump(mut r.x), d: r.x)`, false},
+	}
+	// The straight-line form, then the runner's tables.
+	for i, tc := range append(trials, trials...) {
+		pad := ""
+		if i >= len(trials) {
+			pad = ":>5"
+		}
+		call := func(name, rec string) string {
+			f, _, _ := strings.Cut(strings.TrimPrefix(rec, "("), ":")
+			g := map[string]string{"a": "b", "c": "d", "d": "c"}[f]
+			return "\nexport " + name + "(w: mut Writer, p: P): WriteError!void {\n    var r := p\n    r.y += 1\n    try Print(w, \"{" + f + "} {" + g + pad + "}\\n\", " + rec + ")\n}\n"
+		}
+		m := bodiesOfDir(t, deadPkg(t, `export struct P {
+    export x: int
+    export y: int
+}
+
+Bump(i: mut int): int {
+    *i += 1
+    return *i
+}
+`+call("A", tc.a)+call("B", tc.b), "0.16"))
+		var got [2]string
+		for k, v := range m {
+			for i, name := range []string{"A", "B"} {
+				if strings.HasSuffix(k, "."+name) {
+					got[i] = strings.Replace(v.Normal, "body "+k, "body", 1)
+				}
+			}
+		}
+		if got[0] == "" || (got[0] == got[1]) != tc.same {
+			t.Errorf("%s: same = %t, want %t\n%s\n%s", tc.name, !tc.same, tc.same, got[0], got[1])
+		}
+	}
+}
+
 // TestNormalBodyKeepsChecks: a body whose bounds check compares otherwise, or
 // is gone, has another normal form, although the source cannot write either.
 func TestNormalBodyKeepsChecks(t *testing.T) {
@@ -348,6 +398,9 @@ func TestNormalBodyIndexes(t *testing.T) {
 func TestWithoutSites(t *testing.T) {
 	t.Parallel()
 	site := func(at string) string { return "const &Site &Site{align 8 0x00, @0 &Site{align 8 0x" + at + "}}" }
+	failed := func(text, side string) string {
+		return "    _1 = call std.rt.AssertSides[int](" + site("01") + ", const str \"" + text + "\", copy _2, copy " + side + ") -> bb1"
+	}
 	try := "    _1 = call std.rt.TraceTry(" + site("01") + ") -> bb1"
 	for _, tc := range []struct {
 		name, a, b string
@@ -356,6 +409,8 @@ func TestWithoutSites(t *testing.T) {
 		{"another line", try, strings.Replace(try, "0x01", "0x02", 1), true},
 		{"another hook", try, strings.Replace(try, "TraceTry", "TraceFail", 1), false},
 		{"another edge", try, strings.Replace(try, "bb1", "bb2", 1), false},
+		{"an assert's text", failed(`c == Kind.A(\"x\")`, "_3"), failed(`c == .A(\"x\")`, "_3"), true},
+		{"an assert's side", failed("a == b", "_3"), failed("a == b", "_4"), false},
 		{"no hook", try, "    goto bb1", false},
 		{"another argument", "    _1 = call std.rt.F(" + site("01") + ", int 1) -> bb1", "    _1 = call std.rt.F(" + site("01") + ", int 2) -> bb1", false},
 		{"not a hook", "    _1 = call p.F(" + site("01") + ") -> bb1", "    _1 = call p.F(" + site("02") + ") -> bb1", false},

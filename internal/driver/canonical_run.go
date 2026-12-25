@@ -188,7 +188,7 @@ func (r *canonicalRun) raise(to string) (*FixRound, error) {
 }
 
 // short is the short form round: a call of a Print-shaped callee loses a
-// written () when the text has no hole.
+// written ().
 func (r *canonicalRun) short() ([]FixRound, error) {
 	return r.one("short form", r.cur.shortForms(r.res, r.ov))
 }
