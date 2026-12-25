@@ -1,6 +1,7 @@
 // Why: a hole that reads the scope is short for a field of the record, so it
 // may cost nothing and mean nothing else.
-// What: TestHolesSameMIR, TestHoleBorrowFirst.
+// What: TestHolesSameMIR, TestHoleBorrowFirst,
+// TestRefSpec.
 // How: lowers both forms and compares their MIR text; the fields of the long
 // form are renamed to the paths the holes give.
 
@@ -84,5 +85,29 @@ func TestHoleBorrowFirst(t *testing.T) {
 	p := l.print("F")
 	if i, j := strings.Index(p, "= &_"), strings.Index(p, "Bump"); i < 0 || j < 0 || i > j {
 		t.Errorf("the loan at %d, the call at %d:\n%s", i, j, p)
+	}
+}
+
+// TestRefSpec: a `&int` takes the specs of an int, alignment included.
+func TestRefSpec(t *testing.T) {
+	t.Parallel()
+	l := lowerFmt(t, `Ref(w: mut Writer, n: int, r: &int): WriteError!void {
+	try Print(w, "{r:3} {r:04x}", (r))
+}
+Val(w: mut Writer, n: int, r: &int): WriteError!void {
+	try Print(w, "{r:3} {r:04x}", (r: *r))
+}
+`)
+	words := func(name string) (out []string) {
+		for _, line := range strings.Split(l.print(name), "\n") {
+			if i := strings.Index(line, "u32 "); i >= 0 && strings.Contains(line, "Fmt") {
+				out = append(out, strings.SplitN(line[i:], ",", 2)[0])
+			}
+		}
+		return out
+	}
+	ref, val := words("Ref"), words("Val")
+	if len(ref) != 2 || strings.Join(ref, " ") != strings.Join(val, " ") {
+		t.Errorf("spec words %v and %v", ref, val)
 	}
 }

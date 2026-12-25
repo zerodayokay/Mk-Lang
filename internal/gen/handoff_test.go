@@ -36,6 +36,10 @@ func handoffOutputs(t *testing.T) map[string]*Output {
 	pin := w.gen1("Pin", func(x *bb, tr, gr mir.LocalID) mir.BlockID {
 		return x.emit(0, "var p: $0 = x\nP(q: $0): $0 { return q }", cp(tr))
 	})
+	// A format with holes: the string carries the origin of its names.
+	hole := w.gen1("Hole", func(x *bb, tr, gr mir.LocalID) mir.BlockID {
+		return x.emit(0, "Q(w: mut Writer, q: $0) { Print(w, \"{q}\") else {} }", cp(tr))
+	})
 	out := map[string]*Output{}
 	for _, c := range []struct {
 		name string
@@ -47,6 +51,7 @@ func handoffOutputs(t *testing.T) map[string]*Output {
 		{"derive.Format", w.deriveFormat(), typeArg(user)},
 		{"dyn.Of", w.dynOf(), Arg{Kind: ArgInterface, Item: store}},
 		{"lib.Pin", pin, typeArg(pair)},
+		{"lib.Hole", hole, typeArg(pair)},
 	} {
 		o := w.context(1).Run(w.module("main"), []Line{w.line(0, c.name, c.gen, c.arg)})
 		noDiags(t, o)
@@ -74,6 +79,14 @@ func TestHandoff_EveryIdentHasItsOrigin(t *testing.T) {
 			}
 			idents := map[uint32]bool{}
 			ast.Inspect(out.AST, func(n ast.Node) bool {
+				if lit, ok := n.(*ast.BasicLit); ok && lit != nil && len(lit.Holes) > 0 {
+					at := lit.Span().Start
+					idents[at] = true
+					if origins[at].Kind != OriginLiteral {
+						t.Errorf("the string at %d has no origin for its holes", at)
+					}
+					return false
+				}
 				id, ok := n.(*ast.Ident)
 				if !ok || id == nil {
 					return true

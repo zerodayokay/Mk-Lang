@@ -119,6 +119,9 @@ func (u *unit) commitHoles(hc *holeCall) {
 	for _, d := range hc.h.Diags {
 		hc.failed = true
 		c := *d
+		// The names stage found it, but only the call's type makes it an
+		// error, so it is reported beside the other errors of the bodies.
+		c.Phase = diag.PhaseTypes
 		c.Alternatives = slices.Clone(d.Alternatives)
 		if hc.rec != nil && c.Code == diag.E0201 {
 			for _, f := range hc.rec.Fields {

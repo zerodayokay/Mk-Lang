@@ -84,6 +84,17 @@ export Main(sys: &System) {
     try sys.Print("gen {gen_} {bestSize} {{gen}}\n", (gen_, bestSize: best_size))
 }
 `},
+	{name: "holes that read the scope", src: `export Main(sys: &System): WriteError!void {
+    gen := 4
+    bestSize := 7
+    try sys.Print("{gen} {bestSize:03} {best_Size} {{gen}}\n")
+}
+`, want: `export Main(sys: &System): WriteError!void {
+    gen_ := 4
+    best_size := 7
+    try sys.Print("{gen_} {best_size:03} {best_size} {{gen}}\n")
+}
+`},
 	{name: "keyword with a syntax error", src: `export Main(sys: &System) {
     gen := 4
     x := )
