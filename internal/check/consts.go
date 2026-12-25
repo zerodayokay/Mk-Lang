@@ -996,7 +996,7 @@ func (u *unit) requiresArg(e *ast.CallExpr, rest []types.Param, name source.Symb
 		// Body.Consts has no value at that slot.
 		// argGens: the caller's const generics at one combination of its
 		// finite sets (finiteRequires).
-		f := &folder{m: u.m, fx: u.fx, rec: u.x.rec, enums: true, gens: u.x.argGens}
+		f := &folder{m: u.m, fx: u.fx, rec: u.x.rec, enums: true, gens: u.x.argGens, want: p.Type}
 		fv, ok, _ := f.fold(e.Args[i].Value)
 		if !ok {
 			return types.NoConst, false

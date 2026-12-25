@@ -186,6 +186,10 @@ func (f *folder) fold(e ast.Expr) (v fval, ok, panicked bool) {
 		return f.notConst(e)
 	case *ast.Ident, *ast.FieldExpr:
 		return f.name(e)
+	case *ast.VariantExpr:
+		if v, ok := f.dotValue(e, f.want); ok {
+			return v, true, false
+		}
 	case *ast.UnaryExpr:
 		switch e.Op {
 		case ast.TokMinus, ast.TokBang, ast.TokTilde:
@@ -313,6 +317,12 @@ func (f *folder) variant(fe *ast.FieldExpr) (fval, bool) {
 	if it.Kind != types.KindEnum {
 		return fval{}, false
 	}
+	return f.variantNamed(it, fe.Name.Name)
+}
+
+// variantNamed is variant name of enum it, by variant's rule.
+func (f *folder) variantNamed(it *types.Item, name source.Symbol) (fval, bool) {
+	c := f.m.c
 	d, ok := c.declOfItem(it).(*types.EnumDecl)
 	if !ok || len(d.Generics) > 0 {
 		return fval{}, false
@@ -324,7 +334,7 @@ func (f *folder) variant(fe *ast.FieldExpr) (fval, bool) {
 	// caller covers the swap.
 	f.rec.signature(it.Key)
 	for i, v := range d.Variants {
-		if v.Name != fe.Name.Name {
+		if v.Name != name {
 			continue
 		}
 		id, ok := c.variantConst(c.cfg.Types.Named(it.ID, nil), i, f.rec)
@@ -436,6 +446,9 @@ func (c *Checker) fvalOf(id types.ConstID) (fval, bool) {
 }
 
 func (f *folder) binary(e *ast.BinaryExpr) (fval, bool, bool) {
+	if f.enums && (dotName(e.X) == nil) != (dotName(e.Y) == nil) {
+		return f.dotBinary(e)
+	}
 	a, ok, p := f.fold(e.X)
 	if !ok {
 		return a, false, p

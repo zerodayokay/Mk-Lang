@@ -215,7 +215,7 @@ func (u *unit) argText(x ast.Expr) (string, bool) {
 		return "", false
 	}
 	switch x.(type) {
-	case *ast.Ident, *ast.FieldExpr, *ast.BasicLit, *ast.CallExpr, *ast.ParenExpr:
+	case *ast.Ident, *ast.FieldExpr, *ast.VariantExpr, *ast.BasicLit, *ast.CallExpr, *ast.ParenExpr:
 		return s, true
 	}
 	return "(" + s + ")", true

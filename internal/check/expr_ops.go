@@ -468,8 +468,11 @@ func (u *unit) binary(e *ast.BinaryExpr, want types.TypeID) types.TypeID {
 // type (sameOperands).
 func (u *unit) sameOperandsOrGPU(e *ast.BinaryExpr, want types.TypeID) (types.TypeID, bool) {
 	xu, yu := isUntyped(e.X), isUntyped(e.Y)
+	xw, yw := u.awaitsEnum(e.X), u.awaitsEnum(e.Y)
 	var x, y types.TypeID
 	switch {
+	case xw || yw:
+		x, y = u.enumOperands(e, xw, yw)
 	case xu && !yu:
 		y = u.unhandledOperand(e.Y, u.operand(e.Y, want))
 		x = u.operand(e.X, u.gpuAdaptScalar(y))
@@ -493,6 +496,9 @@ func (u *unit) sameOperandsOrGPU(e *ast.BinaryExpr, want types.TypeID) (types.Ty
 			yWant = adaptTo(u, x)
 		}
 		y = u.unhandledOperand(e.Y, u.operand(e.Y, yWant))
+		if fe := u.longVariant(e.X); fe != nil && u.longVariant(e.Y) == nil {
+			u.markGiven(fe, x, y)
+		}
 	}
 	if x == types.Poison || y == types.Poison {
 		return types.Poison, false

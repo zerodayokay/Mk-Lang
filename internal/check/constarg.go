@@ -68,7 +68,7 @@ func (u *unit) monoForm(x ast.Expr, want types.TypeID, whole bool) ast.Expr {
 			return nil
 		}
 		return u.monoForm(e.X, want, false)
-	case *ast.Ident, *ast.BasicLit, *ast.FnLit:
+	case *ast.Ident, *ast.BasicLit, *ast.FnLit, *ast.VariantExpr:
 		// A name constArgs let through: a const, a `const` parameter or
 		// generic, a function, true or false.
 		return nil

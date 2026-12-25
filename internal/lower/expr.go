@@ -382,6 +382,8 @@ func (bl *builder) expr(e ast.Expr) mir.Rvalue {
 		source.ICEf(x.Span(), "lower: literal %q has no value", x.Raw)
 	case *ast.Ident:
 		return bl.name(x)
+	case *ast.VariantExpr:
+		return bl.nameUse(x, bl.in.Use(x.ID()))
 	case *ast.FieldExpr:
 		switch u := bl.in.Use(x.ID()); u.Kind {
 		case UseField:
@@ -849,7 +851,7 @@ func (bl *builder) inertAfter(es []ast.Expr, x mir.Operand) bool {
 // a read after them.
 func (bl *builder) inert(e ast.Expr) bool {
 	switch x := unparen(e).(type) {
-	case *ast.BasicLit:
+	case *ast.BasicLit, *ast.VariantExpr:
 		return true
 	case *ast.Ident:
 		switch bl.in.Use(x.ID()).Kind {

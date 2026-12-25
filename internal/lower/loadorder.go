@@ -143,7 +143,7 @@ func (bl *builder) lendable(l, by mir.LocalID) bool {
 // are inert's.
 func (bl *builder) readsLent(e ast.Expr, root mir.LocalID) bool {
 	switch x := unparen(e).(type) {
-	case *ast.BasicLit:
+	case *ast.BasicLit, *ast.VariantExpr:
 		return false
 	case *ast.Ident:
 		l, ok := bl.rootLocal(x)

@@ -161,18 +161,29 @@ func (in *infer) open(t types.TypeID) bool {
 // that `var c: Cell[i32] = Cell.New(0)` binds T to i32 as the literal adapts.
 // An argument whose parameter type is open only through an unbound
 // error-set parameter (`f: fn(int): E!int` before E's argument) is deferred
-// too, so that it is checked against the set E is bound to.
+// too, so that it is checked against the set E is bound to; and so is a
+// `.Name` whose enum another argument decides (dotLater).
 func (in *infer) argOrLater(e ast.Expr, p types.TypeID) {
-	if w := in.at(p); in.open(w) && in.u.untypedLit(e) || !in.open(w) && in.setsOpen(p) {
+	if w := in.at(p); in.open(w) && (in.u.untypedLit(e) || in.dotLater(e, w)) || !in.open(w) && in.setsOpen(p) {
 		in.later = append(in.later, lateArg{e, p})
 		return
 	}
 	in.arg(e, p)
 }
 
-// lateArgs checks the deferred arguments, in order.
+// lateArgs checks the deferred arguments, in order, those that wait for an
+// enum (`.Red`) after the literals, which have a type of their own.
 func (in *infer) lateArgs() {
+	later := in.later
 	for _, l := range in.later {
+		if in.u.awaitsEnum(l.e) {
+			later = append(later, l)
+		}
+	}
+	for i, l := range later {
+		if i < len(in.later) && in.u.awaitsEnum(l.e) {
+			continue
+		}
 		if in.u.untypedLit(l.e) && !in.u.numericLit(l.e) && in.openDecl(l.p) {
 			// `none` or `[]` with nothing to bind T: the callee's E0711 is
 			// the one diagnostic, so the literal adds none.
@@ -240,6 +251,9 @@ func (in *infer) arg(e ast.Expr, p types.TypeID) types.TypeID {
 	if !in.open(w) && !in.setsOpen(p) {
 		t = u.expr(e, w)
 	} else {
+		if u.awaitsEnum(e) {
+			u.hintEnums(e, w)
+		}
 		t = u.expr(e, types.NoType)
 		if t == types.Poison {
 			in.poisonSets(p)

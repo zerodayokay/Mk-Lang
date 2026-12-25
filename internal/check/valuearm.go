@@ -109,13 +109,20 @@ func (u *unit) settle(v *valueCtx, div bool) types.TypeID {
 	// In source order: isBranch may check an else arm before its then arm.
 	sort.SliceStable(v.lits, func(i, j int) bool { return v.lits[i].x.Span().Start < v.lits[j].x.Span().Start })
 	savedEnv, savedNarrow := u.env, u.narrow
+	unknown := false // a `.Name` arm's enum was reported missing
 	for _, l := range v.lits {
 		u.env, u.narrow = l.env, l.narrow
 		if v.got == types.NoType {
 			// Every yielding arm is an untyped literal: the first takes the
 			// literal default, and the others adapt to it.
-			if t := u.expr(l.x, types.NoType); t != types.Poison {
+			want, dot := types.NoType, u.awaitsEnum(l.x)
+			if dot && unknown {
+				want = types.Poison
+			}
+			if t := u.expr(l.x, want); t != types.Poison {
 				v.got, v.first = t, l.x.Span()
+			} else {
+				unknown = unknown || dot
 			}
 			continue
 		}
@@ -215,7 +222,7 @@ func (u *unit) valueArm(b *ast.Block, v *valueCtx) bool {
 // earlier statement of the arm does not fall through, so the line decides
 // nothing.
 func (u *unit) armExpr(x ast.Expr, v *valueCtx, dead bool) bool {
-	if v.want == types.NoType && v.got == types.NoType && !dead && u.untypedLit(x) {
+	if v.want == types.NoType && v.got == types.NoType && !dead && (u.untypedLit(x) || u.awaitsEnum(x)) {
 		// `none` and `[]` are literals too: they wait as 0 does.
 		v.lits = append(v.lits, deferredArm{x: x, narrow: u.narrow, env: u.env})
 		return false
