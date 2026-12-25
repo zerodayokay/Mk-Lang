@@ -17,7 +17,6 @@
 // has returned, the block releases once more so the run fails an Assert
 // instead of hanging.
 
-import std.core
 import std.raw
 
 // SsWaitA is waiter A's timeout; SsMargin, how long past A's deadline the
@@ -102,7 +101,7 @@ test "SemSteal a timed-out waiter a post covered gives its release up to a later
     }
     start := Now()
     ta := ThreadStartJoin(SsWaiterA, arg, SsStack)
-    Assert(ta.err == core.SysErr.None)
+    Assert(ta.err == .None)
     // The poster's first half, once A is counted: A is covered. A block
     // starved past A's deadline fails Assert(covered) below.
     for st.s.count.Load() != -1 && Now() < start + SsWaitA {
@@ -114,7 +113,7 @@ test "SemSteal a timed-out waiter a post covered gives its release up to a later
         SleepNanos(SsPoll)
     }
     tb := ThreadStartJoin(SsWaiterB, arg, SsStack)
-    Assert(tb.err == core.SysErr.None)
+    Assert(tb.err == .None)
     for st.bin.Load() == 0 {
         SleepNanos(SsPoll)
     }

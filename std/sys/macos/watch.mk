@@ -260,12 +260,12 @@ MacScanDir(path_c: *u8): ?(ptr: *MacSnapEnt, count: int, cap: int, bytes: int, o
         for {
             ent := readdir(dir)
             if raw.IsNull(ent) { break }
-            nm := if Target.arch == Arch.Arm64 {
+            nm := if Target.arch == .Arm64 {
                 raw.Offset(ent, MacDirentArm64NameOff)
             } else {
                 raw.Offset(ent, MacDirentX64NameOff)
             }
-            nlen := if Target.arch == Arch.Arm64 {
+            nlen := if Target.arch == .Arm64 {
                 int(Get16(ent, MacDirentArm64LenOff))
             } else {
                 int(raw.Read(raw.Offset(ent, MacDirentX64LenOff)))
@@ -351,7 +351,7 @@ MacAddDir(st: *MacWatch, full_path: []u8, prefix: []u8): OsResult {
         }
         scan := MacScanDir(raw.Data(&c)) else {
             _ = lc.CloseFd(dfd)
-            return FailWith(core.SysErr.NoSpace)
+            return FailWith(.NoSpace)
         }
         idx := (*st).dirs_len
         d := raw.Offset((*st).dirs, idx)
@@ -531,7 +531,7 @@ MacDiffOneDir(st: *MacWatch, d: *MacDirEntry) {
                             st,
                             sub_full[0..fn_len],
                             sub_pref[0..pn_len],
-                        ).err == core.SysErr.None &&
+                        ).err == .None &&
                             (*st).dirs_len > before {
                             MacScanSubdirs(st, before)
                         }
@@ -634,9 +634,9 @@ MacFreeState(st: *MacWatch) {
 /// poller readiness waits.
 /// O(entries) for initial snapshot; allocates page-backed MacWatch.
 export WatchOpen(p: []u8, recursive: bool): OsResult {
-    if p.Len() == 0 { return FailWith(core.SysErr.NotFound) }
+    if p.Len() == 0 { return FailWith(.NotFound) }
     var c: [MacWatchPathMax]u8 = [0; MacWatchPathMax]
-    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !FsCBytes(p, mut c) { return FailWith(.InvalidPath) }
     var st_raw: [MacStatWords]u64 = [0; MacStatWords]
     var io_st := Zero[core.IoStat]()
     unsafe "c is NUL-terminated" {
@@ -662,7 +662,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         }
         base_start := cut + 1
         base_len := p.Len() - base_start
-        if base_len <= 0 || base_len > MacNameMax { return FailWith(core.SysErr.InvalidPath) }
+        if base_len <= 0 || base_len > MacNameMax { return FailWith(.InvalidPath) }
         filter_len = base_len
         for i in 0..base_len {
             filter_buf[i] = p[base_start + i]
@@ -705,7 +705,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         unsafe "cleanup kq" {
             _ = lc.CloseFd(kq)
         }
-        return FailWith(core.SysErr.NoSpace)
+        return FailWith(.NoSpace)
     }
     unsafe "st_mem, dirs_mem, evs_mem are freshly mapped zeroed pages" {
         st := raw.PtrCast[u8, MacWatch](st_mem)
@@ -722,14 +722,14 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         (*st).evs_bytes = evs_bytes
         var empty_pref: [0]u8 = [0; 0]
         add := MacAddDir(st, watch_dir[0..watch_dir_len], &empty_pref)
-        if add.err != core.SysErr.None {
+        if add.err != .None {
             MacFreeState(st)
             return add
         }
         if (*st).recursive {
             MacScanSubdirs(st, 0)
         }
-        return OsResult(value: Trunc[i64](raw.Addr(st_mem)), err: core.SysErr.None, os: i64(kq))
+        return OsResult(value: Trunc[i64](raw.Addr(st_mem)), err: .None, os: i64(kq))
     }
 }
 
@@ -738,7 +738,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
 /// NotFound once the watched directory was removed and its events are taken.
 /// O(entries) when a vnode event fires; allocates transient diff pages.
 export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
-    if state == 0 { return FailWith(core.SysErr.Closed) }
+    if state == 0 { return FailWith(.Closed) }
     unsafe "state is a live MacWatch from WatchOpen" {
         st := raw.FromAddr[MacWatch](state)
         for {
@@ -762,7 +762,7 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                 w.b = 0
                 return Ok(i64(nlen))
             }
-            if (*st).root_gone { return FailWith(core.SysErr.NotFound) }
+            if (*st).root_gone { return FailWith(.NotFound) }
             var evs: [MacKeventWords]u64 = [0; MacKeventWords]
             var ts: [2]i64 = [0, 0]
             evp := raw.PtrCast[u64, u8](raw.DataMut(mut evs))
@@ -786,7 +786,7 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
 /// WatchWaitSync blocks until the macOS kqueue watch descriptor has an event.
 /// O(1) system calls plus directory snapshot diff.
 export WatchWaitSync(state: uint): OsResult {
-    if state == 0 { return FailWith(core.SysErr.Closed) }
+    if state == 0 { return FailWith(.Closed) }
     unsafe "state is a live MacWatch" {
         st := raw.FromAddr[MacWatch](state)
         if (*st).ev_head < (*st).ev_tail || (*st).root_gone { return Ok(0) }

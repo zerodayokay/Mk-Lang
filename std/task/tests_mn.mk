@@ -169,7 +169,7 @@ MnRelayRun(n: int): bool {
     var relay := Zero[MnRelay]()
     unsafe "the relay outlives the thread's loop: this function waits for left" {
         r := sys.ThreadStart(MnForeign, raw.PtrCast[MnRelay, u8](raw.OfMut(mut relay)), 1 << 20)
-        if r.err != core.SysErr.None { return false }
+        if r.err != .None { return false }
     }
     for i in 1..n + 1 {
         relay.req.Store(Trunc[u32](i))

@@ -9,7 +9,6 @@
 // on the entry, then reads the canonical path via readlinkat on
 // /proc/self/fd/<fd> and closes the descriptor.
 
-import std.core
 import std.raw
 
 // O_PATH on Linux is 0o10000000 (0x200000) on both x86_64 and aarch64.
@@ -25,9 +24,9 @@ const StatxLinks: uint = 0x4
 /// unrepresentable path; any other error is the OS's.
 /// O(path) system calls; allocates nothing.
 export RealPath(p: []u8, out: mut []u8): OsResult {
-    if p.Len() == 0 { return FailWith(core.SysErr.NotFound) }
+    if p.Len() == 0 { return FailWith(.NotFound) }
     var c: [LinuxPathMax]u8 = [0; LinuxPathMax]
-    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "system calls; c is NUL-terminated, fd is opened and closed here" {
         fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), OPath | OCloExec, 0, 0, 0)
         if IsErr(fd) { return ResultCall(fd) }
@@ -45,7 +44,7 @@ export HandlePath(h: uint, out: mut []u8): OsResult {
     var link: [40]u8 = [0; 40]
     ProcFdPath(h, mut link)
     // The link of a name that is gone ends with " (deleted)", as a name can.
-    if NamesOf(h) == 0 { return FailWith(core.SysErr.NotFound) }
+    if NamesOf(h) == 0 { return FailWith(.NotFound) }
     unsafe "system call; link is NUL-terminated and out is the caller's" {
         return ResultCall(Syscall(
             Nrs().readlinkat,

@@ -73,7 +73,7 @@ IdentCount(c: &Config): int {
 IdentAt(c: &Config, idx: int): CertIdentity from c {
     if idx < c.identities.Len() {
         id := &c.identities[idx]
-        return CertIdentity(chain: id.chain, key: SigningKey.Standard(key: id.key))
+        return CertIdentity(chain: id.chain, key: .Standard(key: id.key))
     }
     return c.cert_identities[idx - c.identities.Len()]
 }
@@ -155,8 +155,8 @@ SignKey(
         }
         .EcP384(secret) {
             var d: [64]u8 = [0; 64]
-            n := Digest(crypto.HashKind.Sha384, content, mut d)
-            crypto.EcdsaP384Sign(*secret, d[0..n], crypto.SigFormat.Der, out) else {
+            n := Digest(.Sha384, content, mut d)
+            crypto.EcdsaP384Sign(*secret, d[0..n], .Der, out) else {
                 try Bad(alert, AlertInternalError)
                 0
             }

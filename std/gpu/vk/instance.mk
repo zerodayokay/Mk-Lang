@@ -49,14 +49,14 @@ LoadVkGetInstanceProcAddr(io: Io): vulkan.PfnVkGetInstanceProcAddr {
 }
 
 OpenVulkanLoader(io: Io): dl.Error!dl.Library {
-    if Target.os == core.Os.Windows { return try dl.Open(io, "vulkan-1.dll", dl.Search.System) }
-    if Target.os == core.Os.Linux { return try dl.Open(io, "libvulkan.so.1", dl.Search.System) }
-    if Target.os == core.Os.Macos {
-        if path := rt.Env("MK_VULKAN_LIBRARY") { return try dl.Open(io, path, dl.Search.Path) }
-        return dl.Open(io, "libvulkan.1.dylib", dl.Search.System) else {
-            dl.Open(io, "libvulkan.1.dylib", dl.Search.Application) else {
-                dl.Open(io, "/opt/homebrew/lib/libvulkan.1.dylib", dl.Search.Path) else {
-                    try dl.Open(io, "/usr/local/lib/libvulkan.1.dylib", dl.Search.Path)
+    if Target.os == .Windows { return try dl.Open(io, "vulkan-1.dll", .System) }
+    if Target.os == .Linux { return try dl.Open(io, "libvulkan.so.1", .System) }
+    if Target.os == .Macos {
+        if path := rt.Env("MK_VULKAN_LIBRARY") { return try dl.Open(io, path, .Path) }
+        return dl.Open(io, "libvulkan.1.dylib", .System) else {
+            dl.Open(io, "libvulkan.1.dylib", .Application) else {
+                dl.Open(io, "/opt/homebrew/lib/libvulkan.1.dylib", .Path) else {
+                    try dl.Open(io, "/usr/local/lib/libvulkan.1.dylib", .Path)
                 }
             }
         }
@@ -75,7 +75,6 @@ DebugMessengerCallback(
     data: *vulkan.VkDebugUtilsMessengerCallbackDataExt,
     user_data: *void,
 ): vulkan.VkBool32 {
-    _ = msg_types
     if raw.IsNull(user_data) || raw.IsNull(data) { return vulkan.VkFalse }
     unsafe "user_data is a live Heap-allocated VkDebugRing and data is valid during callback" {
         ring := raw.PtrCast[void, VkDebugRing](user_data)
@@ -239,7 +238,7 @@ CreateVkInstanceRaw(
     var ext_ptrs: [9]*u8 = [raw.Null[u8](); 9]
     var ext_cnt: u32 = 0
     if sup.has_surface {
-        ext_ptrs[int(ext_cnt)] = raw.StrData("VK_KHR_surface\x00")
+        ext_ptrs[ext_cnt] = raw.StrData("VK_KHR_surface\x00")
         ext_cnt += 1
         (first, count) := match Target.os {
             .Windows { (first: 0, count: 1) }
@@ -249,17 +248,17 @@ CreateVkInstanceRaw(
         }
         for j in first..first + count {
             if sup.wsi[j] {
-                ext_ptrs[int(ext_cnt)] = raw.StrData(SurfaceExtensions[j])
+                ext_ptrs[ext_cnt] = raw.StrData(SurfaceExtensions[j])
                 ext_cnt += 1
             }
         }
     }
     if sup.portability {
-        ext_ptrs[int(ext_cnt)] = raw.StrData("VK_KHR_portability_enumeration\x00")
+        ext_ptrs[ext_cnt] = raw.StrData("VK_KHR_portability_enumeration\x00")
         ext_cnt += 1
     }
     if sup.has_debug {
-        ext_ptrs[int(ext_cnt)] = raw.StrData("VK_EXT_debug_utils\x00")
+        ext_ptrs[ext_cnt] = raw.StrData("VK_EXT_debug_utils\x00")
         ext_cnt += 1
     }
 

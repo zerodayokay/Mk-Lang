@@ -364,12 +364,7 @@ Client.ClaimH3(&self, io: Io, key: Origin, host: str, port: int): Error!?H3Claim
         var canceled := false
         core.SyncCancel(io) else { canceled = true }
         var oom := false
-        if e := err {
-            match e {
-                OutOfMemory { oom = true }
-                _ {}
-            }
-        }
+        if e := err, e is OutOfMemory { oom = true }
         if raw.IsNull(p) && !canceled && !oom {
             self.H3Broken(io, key)
         }

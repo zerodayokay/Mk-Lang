@@ -580,7 +580,7 @@ TsDeepTask(depth: int, done: &raw.Atomic[i64]) {
 // path) must still fit under 15 levels in dev and in release.
 test "SortStableInPlace, with its 4,096-byte cache, runs on a task's smallest stack (64 KiB) under 15 levels of recursion" (sys: &System) {
     done := raw.Atomic[i64].New(0)
-    scope s := sys.io.ScopeWith(Limits(tasks: 1, stack: StackSize.Bytes(n: 65_536))) {
+    scope s := sys.io.ScopeWith(Limits(tasks: 1, stack: .Bytes(n: 65_536))) {
         s.go TsDeepTask(15, &done)
     }
     Assert(done.Load() == 1)

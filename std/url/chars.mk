@@ -28,7 +28,7 @@ const ForbiddenDomain: u8 = 0x80
 // MarkAll adds flags to each byte of chars.
 MarkAll(t: mut [128]u8, chars: str, flags: u8) {
     for c in chars.AsBytes() {
-        t[int(c)] = t[int(c)] | flags
+        t[c] = t[c] | flags
     }
 }
 
@@ -60,12 +60,12 @@ const UpperHex: str = "0123456789ABCDEF"
 
 // Encodes is whether byte c is in the percent-encode set whose flag is bit.
 Encodes(c: u8, bit: u8): bool {
-    return c >= 0x80 || Class[int(c)] & bit != 0
+    return c >= 0x80 || Class[c] & bit != 0
 }
 
 // IsClass is whether c is an ASCII byte with flag bit.
 IsClass(c: u8, bit: u8): bool {
-    return c < 0x80 && Class[int(c)] & bit != 0
+    return c < 0x80 && Class[c] & bit != 0
 }
 
 // HexValue is the value of ASCII hex digit c, or 16 for any other byte.
@@ -91,8 +91,8 @@ Encode(a: &Arena, s: []u8, bit: u8): OutOfMemory![]u8 from a, s {
     for c in s {
         if Encodes(c, bit) {
             out[o] = b'%'
-            out[o + 1] = digits[int(c >> 4)]
-            out[o + 2] = digits[int(c & 15)]
+            out[o + 1] = digits[c >> 4]
+            out[o + 2] = digits[c & 15]
             o += 3
         } else {
             out[o] = c

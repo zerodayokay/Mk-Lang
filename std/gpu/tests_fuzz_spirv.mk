@@ -35,7 +35,7 @@ struct SpvFzRes {
 
 const SpvFzOk = SpvFzRes(
     ok: true,
-    misuse: Misuse.BadShader,
+    misuse: .BadShader,
     ..zero
 )
 
@@ -47,7 +47,7 @@ SpvFzSame(x: SpvFzRes, y: SpvFzRes): bool {
 // picks: b % 3 the stage, b / 3 % 4 the name.
 SpvFzStage(b: u8): Stage {
     k := int(b) % 3
-    return if k == 0 { Stage.Vertex } else if k == 1 { Stage.Fragment } else { Stage.Compute }
+    return if k == 0 { .Vertex } else if k == 1 { .Fragment } else { .Compute }
 }
 
 SpvFzEntry(b: u8): str {
@@ -60,12 +60,12 @@ SpvFzEntry(b: u8): str {
 SpvFzOf(e: Error): SpvFzRes {
     match e {
         Invalid(misuse, at) {
-            Assert(misuse == Misuse.BadShader || misuse == Misuse.LimitExceeded || misuse == Misuse.ShaderMismatch || misuse == Misuse.StageMismatch)
+            Assert(misuse == .BadShader || misuse == .LimitExceeded || misuse == .ShaderMismatch || misuse == .StageMismatch)
             return SpvFzRes(misuse, at, ..zero)
         }
         OutOfMemory { return SpvFzRes(
             oom: true,
-            misuse: Misuse.BadShader,
+            misuse: .BadShader,
             ..zero
         ) }
         _ { Panic("the SPIR-V reader failed with an error it does not document") }
@@ -79,7 +79,7 @@ SpvFzReflect(al: &Alloc, b: []u8, st: Stage, en: str): SpvFzRes {
     res := SpvFzRes(
         ok: true,
         oom: false,
-        misuse: Misuse.BadShader,
+        misuse: .BadShader,
         at: 0,
         nbind: r.bindings.Len(),
         ninput: r.inputs.Len(),
@@ -115,7 +115,7 @@ FuzzSpirvMem(sys: &System, data: []u8) {
     base := SpvFzReflect(lim.Alloc(), b, st, en)
     Assert(!base.oom)
     Assert(base.ok == chk_dyn.ok && base.misuse == chk_dyn.misuse && base.at == chk_dyn.at)
-    Assert((base.ok == chk.ok && base.misuse == chk.misuse && base.at == chk.at) || (!chk.ok && chk.misuse == Misuse.LimitExceeded))
+    Assert((base.ok == chk.ok && base.misuse == chk.misuse && base.at == chk.at) || (!chk.ok && chk.misuse == .LimitExceeded))
     Assert(lim.Bytes() == 0)
     var at := 0
     for {
@@ -232,14 +232,14 @@ test "FuzzSpirvMem passes on its seeds" (sys: &System) {
 test "ReflectSpirv: 64 bindings and 64 vertex inputs fit the fuzz budget, and a failed allocation ends in OutOfMemory or the same reflection, with nothing kept" (sys: &System) {
     a := sys.arena
     lim := mem.Limit.New(sys.heap.Alloc(), SpvFzBudget)
-    b := SpvFzReflect(lim.Alloc(), SpvFzBindings(a, 64).Items(), Stage.Compute, "main")
+    b := SpvFzReflect(lim.Alloc(), SpvFzBindings(a, 64).Items(), .Compute, "main")
     Assert(b.ok && b.nbind == 64)
-    i := SpvFzReflect(lim.Alloc(), SpvFzInputs(a, 64).Items(), Stage.Vertex, "main")
+    i := SpvFzReflect(lim.Alloc(), SpvFzInputs(a, 64).Items(), .Vertex, "main")
     Assert(i.ok && i.ninput == 64)
     var fails := 0
     for at in 0..64 {
         f := mem.Failing.New(lim.Alloc(), at)
-        r := SpvFzReflect(f.Alloc(), SpvFzBindings(a, 64).Items(), Stage.Compute, "main")
+        r := SpvFzReflect(f.Alloc(), SpvFzBindings(a, 64).Items(), .Compute, "main")
         Assert(lim.Bytes() == 0)
         if f.Failed() == 0 {
             Assert(SpvFzSame(r, b))

@@ -8,7 +8,6 @@
 
 import c.vulkan
 import c.windows
-import std.core
 import std.raw
 import std.rt
 import std.window
@@ -19,10 +18,10 @@ CreateWindowSurface(
     window_handle: uint,
     window_instance: uint,
 ): Error!u64 {
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         return try CreateWin32Surface(gipa, inst, window_instance, window_handle)
     }
-    if Target.os == core.Os.Linux || Target.os == core.Os.Macos {
+    if Target.os == .Linux || Target.os == .Macos {
         return try CreateGlfwSurface(gipa, inst, window_handle)
     }
     fail Unsupported
@@ -59,7 +58,7 @@ CreateWin32Surface(
     hinstance: uint,
     hwnd: uint,
 ): Error!u64 {
-    if Target.os != core.Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if hwnd == 0 { fail SurfaceLost }
     unsafe "Target.os is Windows; vkCreateWin32SurfaceKHR is loaded from a live VkInstance" {
         pfn := raw.FnFromAddr[vulkan.PfnVkCreateWin32SurfaceKhr](LoadInstanceProcAddr(
@@ -93,7 +92,7 @@ CreateWin32Surface(
 }
 
 GetWindowClientSize(hwnd: uint): (width: int, height: int) {
-    if Target.os != core.Os.Windows || hwnd == 0 { return (width: 0, height: 0) }
+    if Target.os != .Windows || hwnd == 0 { return (width: 0, height: 0) }
     unsafe "Target.os is Windows and hwnd is a live window handle" {
         var rc := Zero[windows.Rect]()
         if windows.GetClientRect(raw.FromAddr[windows.HwndStruct](hwnd), raw.OfMut(mut rc)) == 0 {
@@ -106,7 +105,7 @@ GetWindowClientSize(hwnd: uint): (width: int, height: int) {
 }
 
 CreateTestWindow(width: int, height: int): Error!(hwnd: uint, hinstance: uint) {
-    if Target.os != core.Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     unsafe "Target.os is Windows; uses built-in STATIC class for an offscreen test HWND" {
         hinst := windows.GetModuleHandleW(raw.Null[u16]())
         cls: [7]u16 = [u16(b'S'), u16(b'T'), u16(b'A'), u16(b'T'), u16(b'I'), u16(b'C'), 0]
@@ -132,7 +131,7 @@ CreateTestWindow(width: int, height: int): Error!(hwnd: uint, hinstance: uint) {
 }
 
 DestroyTestWindow(hwnd: uint) {
-    if Target.os != core.Os.Windows || hwnd == 0 { return }
+    if Target.os != .Windows || hwnd == 0 { return }
     unsafe "Target.os is Windows and hwnd was created by CreateTestWindow" {
         _ = windows.DestroyWindow(raw.FromAddr[windows.HwndStruct](hwnd))
     }

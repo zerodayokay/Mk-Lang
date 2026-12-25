@@ -175,10 +175,10 @@ KittyPopAll(io: Io, h: uint, n: int): core.IoResult {
     for left > 0 {
         k := if left > 16 { 16 } else { left }
         r := WriteAll(io, h, b[0..k * 4])
-        if r.err != core.SysErr.None { return r }
+        if r.err != .None { return r }
         left -= k
     }
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 // Kitty decodes, at a whole CSI of n bytes whose parameters are p and
@@ -214,19 +214,19 @@ IsKeyFinal(f: u8): bool {
 KittyKey(n: int, code: int, mods: Mods): Parsed {
     key := match code {
         13 | 57414 { Key.Enter }
-        9 { Key.Tab }
-        27 { Key.Escape }
-        127 { Key.Backspace }
-        57417 { Key.Left }
-        57418 { Key.Right }
-        57419 { Key.Up }
-        57420 { Key.Down }
-        57421 { Key.PageUp }
-        57422 { Key.PageDown }
-        57423 { Key.Home }
-        57424 { Key.End }
-        57425 { Key.Insert }
-        57426 { Key.Delete }
+        9 { .Tab }
+        27 { .Escape }
+        127 { .Backspace }
+        57417 { .Left }
+        57418 { .Right }
+        57419 { .Up }
+        57420 { .Down }
+        57421 { .PageUp }
+        57422 { .PageDown }
+        57423 { .Home }
+        57424 { .End }
+        57425 { .Insert }
+        57426 { .Delete }
         _ {
             if code >= 57376 && code <= 57383 {
                 Key.F(n: code - 57363)
@@ -244,11 +244,11 @@ KittyKey(n: int, code: int, mods: Mods): Parsed {
 // 57454), or a code past U+10FFFF (a saturated parameter, ParamMax,
 // among them).
 CharKey(n: int, code: int, mods: Mods): Parsed {
-    if c := KeypadChar(code) { return KeyOf(n, Key.Char, c, mods) }
+    if c := KeypadChar(code) { return KeyOf(n, .Char, c, mods) }
     if code < 0x20 || code == 0x7F || code >= 0xD800 && code <= 0xDFFF || code >= 57344 && code <= 57454 || code > 0x10_FFFF {
         return Dropped(n)
     }
-    return KeyOf(n, Key.Char, Cast[char](Trunc[u32](code)), mods)
+    return KeyOf(n, .Char, Cast[char](Trunc[u32](code)), mods)
 }
 
 // KeypadChar is the character of a keypad key code (KP_0 57399 to

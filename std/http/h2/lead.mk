@@ -157,14 +157,14 @@ impl lead.Driven for Conn {
         if p == PartyDrive {
             if st.fault.IsSome() || st.drive_stop || (st.goaway_recvd && st.streams.active == 0) {
                 sg.Unlock()
-                return lead.Step.Done
+                return .Done
             }
             if st.streams.active == 0 && st.drive_idle_limit.Nanos() > 0 {
                 if since := st.drive_idle_since {
                     if now.Since(since).Nanos() >= st.drive_idle_limit.Nanos() {
                         st.drive_stop = true
                         sg.Unlock()
-                        return lead.Step.Done
+                        return .Done
                     }
                 }
             }
@@ -172,23 +172,22 @@ impl lead.Driven for Conn {
             idx := (p - 1) / 2
             if ClientReaderReady(&st, idx) {
                 sg.Unlock()
-                return lead.Step.Done
+                return .Done
             }
         } else {
             idx := (p - 2) / 2
             if ClientWriterReady(&st, idx, now, self.lim.write_limit) {
                 sg.Unlock()
-                return lead.Step.Done
+                return .Done
             }
         }
         got := st.token.Enter(p)
         sg.Unlock()
-        if got { return lead.Step.Lead(deadline: none) }
-        return lead.Step.Wait(deadline: none)
+        if got { return .Lead(deadline: none) }
+        return .Wait(deadline: none)
     }
 
     Lead(&self, io: Io, nc: Io, deadline: ?time.Instant): Canceled!void {
-        _ = deadline
         a := self.heap.Alloc()
         self.FlushWrites(io) else e {
             match e {

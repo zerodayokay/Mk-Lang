@@ -118,7 +118,6 @@ BrOneTypeByte(s: &BrOneTypeSrc, k: int): u8 {
 }
 
 BrOneTypeFill(s: mut BrOneTypeSrc, io: Io, dst: mut []u8): ReadError!int {
-    _ = io
     if s.off >= s.total { return 0 }
     var take := s.total - s.off
     if dst.Len() < take {

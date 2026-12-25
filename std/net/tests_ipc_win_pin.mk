@@ -12,7 +12,6 @@
 // sections are the handles moved, and a server task and the test's own
 // dial talk over a per-PID pipe name.
 
-import std.core
 import std.sys
 
 // PinSelf pins this process with a bound of now.
@@ -31,31 +30,28 @@ IsOsCode(e: Error, c: i64): bool {
 
 // IsReset reports whether e is Reset.
 IsReset(e: Error): bool {
-    return match e {
-        Reset { true }
-        _ { false }
-    }
+    return e is Reset
 }
 
 test "WinPinProcess holds a process created before the bound and refuses one created after" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     r := PinSelf()
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     Assert(r.value != 0 && r.os == 1)
     sys.WinCloseHandle(Trunc[uint](r.value))
     pid := WinCurrentPid().Must()
     late := sys.WinPinProcess(pid, 1)
-    Assert(late.err == core.SysErr.Reset && late.value == 0)
+    Assert(late.err == .Reset && late.value == 0)
     zero := sys.WinPinProcess(0, sys.WinFileTimeNow())
-    Assert(zero.err != core.SysErr.None)
+    Assert(zero.err != .None)
     gone := sys.WinPinProcess(0xFFFF_FFF8, sys.WinFileTimeNow())
-    Assert(gone.err != core.SysErr.None)
+    Assert(gone.err != .None)
 }
 
 test "WinPullHandle and WinDropRemoteHandle refuse 0 and pseudo handles" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     r := PinSelf()
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     pin := Trunc[uint](r.value)
     defer sys.WinCloseHandle(pin)
     // -1 is the current process, -2 the current thread, as the peer would
@@ -63,29 +59,29 @@ test "WinPullHandle and WinDropRemoteHandle refuse 0 and pseudo handles" (sy: &S
     bad: [4]uint = [0, 0xFFFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFE, 0x8000_0000_0000_0000]
     for v in bad {
         p := sys.WinPullHandle(pin, v)
-        Assert(p.err != core.SysErr.None && p.value == 0)
+        Assert(p.err != .None && p.value == 0)
         sys.WinDropRemoteHandle(pin, v)
     }
-    Assert(sys.WinPullHandle(0, 4).err != core.SysErr.None)
-    Assert(sys.WinPushHandle(0, pin).err == core.SysErr.Denied)
-    Assert(sys.WinStageHandle(0).err != core.SysErr.None)
+    Assert(sys.WinPullHandle(0, 4).err != .None)
+    Assert(sys.WinPushHandle(0, pin).err == .Denied)
+    Assert(sys.WinStageHandle(0).err != .None)
 }
 
 test "WinStageHandle then WinPullHandle moves a handle and closes the staged copy" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     r := PinSelf()
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     pin := Trunc[uint](r.value)
     defer sys.WinCloseHandle(pin)
     shm := sys.VmShmCreate(4096)
     Assert(shm.err == 0)
     defer sys.VmShmClose(shm.base, shm.size, shm.handle)
     s := sys.WinStageHandle(shm.handle)
-    Assert(s.err == core.SysErr.None)
+    Assert(s.err == .None)
     staged := Trunc[uint](s.value)
     Assert(staged != shm.handle)
     p := sys.WinPullHandle(pin, staged)
-    Assert(p.err == core.SysErr.None)
+    Assert(p.err == .None)
     got := Trunc[uint](p.value)
     Assert(got != shm.handle)
     adopted := sys.VmShmAdopt(got)
@@ -93,27 +89,27 @@ test "WinStageHandle then WinPullHandle moves a handle and closes the staged cop
     sys.VmShmClose(adopted.base, adopted.size, adopted.handle)
     // WinPushHandle into this process and WinDropRemoteHandle close again.
     q := sys.WinPushHandle(pin, shm.handle)
-    Assert(q.err == core.SysErr.None)
+    Assert(q.err == .None)
     pushed := Trunc[uint](q.value)
     Assert(HandleLive(pushed))
     sys.WinDropRemoteHandle(pin, pushed)
     // Closed: taking it again finds nothing (no handle is made before the
     // source is looked up, so its number cannot have been reused).
-    Assert(sys.WinPullHandle(pin, pushed).err != core.SysErr.None)
+    Assert(sys.WinPullHandle(pin, pushed).err != .None)
     Assert(HandleLive(shm.handle))
 }
 
 test "WinPipeSecurity converts SDDL and refuses empty, oversized and malformed strings" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     ok := sys.WinPipeSecurity("D:P(A;;GA;;;SY)(A;;GA;;;OW)")
-    Assert(ok.err == core.SysErr.None && ok.value != 0)
+    Assert(ok.err == .None && ok.value != 0)
     sys.WinFreeSecurity(Trunc[uint](ok.value))
     sys.WinFreeSecurity(0)
-    Assert(sys.WinPipeSecurity("").err == core.SysErr.InvalidAddress)
+    Assert(sys.WinPipeSecurity("").err == .InvalidAddress)
     bad := sys.WinPipeSecurity("D:(bogus")
-    Assert(bad.err != core.SysErr.None && bad.value == 0 && bad.os != 0)
+    Assert(bad.err != .None && bad.value == 0 && bad.os != 0)
     var long: [5000]u8 = [65; 5000]
-    Assert(sys.WinPipeSecurity(str.From(&long).Must()).err == core.SysErr.InvalidAddress)
+    Assert(sys.WinPipeSecurity(str.From(&long).Must()).err == .InvalidAddress)
 }
 
 // PushedRecv pushes a section into a dialed pipe, which trusts pushed
@@ -162,12 +158,12 @@ PushedRecv(sy: &System, tag: str, trust: bool): int {
 }
 
 test "WinPipe.PushHandles reaches a receiver that trusts pushed handles" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     Assert(PushedRecv(sy, "push-trusted", true) == 0)
 }
 
 test "WinPipe.RecvHandles refuses a genuine pushed frame without TrustPushedHandles" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     Assert(PushedRecv(sy, "push-untrusted", false) == 0)
 }
 
@@ -232,14 +228,14 @@ SddlRound(sy: &System, tag: str, sddl: str): int {
 }
 
 test "ListenWinPipeWith admits the dialer its descriptor allows, on every instance" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     Assert(SddlRound(sy, "sddl-owner", "D:P(A;;GA;;;SY)(A;;GA;;;OW)") == 0)
     Assert(SddlRound(sy, "sddl-everyone", "D:P(A;;GA;;;WD)") == 0)
     Assert(SddlRound(sy, "sddl-default", "") == 0)
 }
 
 test "ListenWinPipeWith refuses a dialer its descriptor denies and malformed descriptors" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     var nbuf: [96]u8 = [0; 96]
     pname := IpcTestPipeName(mut nbuf, "sddl-deny")
@@ -266,14 +262,14 @@ test "ListenWinPipeWith refuses a dialer its descriptor denies and malformed des
 }
 
 test "the pinned-handle entries answer Unsupported off Windows" (sy: &System) {
-    if Target.os == core.Os.Windows { return }
+    if Target.os == .Windows { return }
     Assert(sys.WinFileTimeNow() == 0)
-    Assert(sys.WinPinProcess(1, 1).err == core.SysErr.Unsupported)
-    Assert(sys.WinPushHandle(1, 1).err == core.SysErr.Unsupported)
-    Assert(sys.WinPullHandle(1, 1).err == core.SysErr.Unsupported)
-    Assert(sys.WinStageHandle(1).err == core.SysErr.Unsupported)
-    Assert(sys.WinPipeSecurity("D:").err == core.SysErr.Unsupported)
-    Assert(sys.WinPipeCreate("\\\\.\\pipe\\mk-unused", true, 0).err == core.SysErr.Unsupported)
+    Assert(sys.WinPinProcess(1, 1).err == .Unsupported)
+    Assert(sys.WinPushHandle(1, 1).err == .Unsupported)
+    Assert(sys.WinPullHandle(1, 1).err == .Unsupported)
+    Assert(sys.WinStageHandle(1).err == .Unsupported)
+    Assert(sys.WinPipeSecurity("D:").err == .Unsupported)
+    Assert(sys.WinPipeCreate("\\\\.\\pipe\\mk-unused", true, 0).err == .Unsupported)
     sys.WinDropRemoteHandle(1, 1)
     sys.WinFreeSecurity(1)
     l := ListenWinPipeWith(sy.io, "\\\\.\\pipe\\mk-unused", "D:") else e {

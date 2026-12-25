@@ -367,7 +367,7 @@ TdBigTask(h: &Heap, done: &raw.Atomic[i64]) {
 // take DriftSort's quicksort to its recursion and DriftStable's frame.
 test "SortStable of 2,000 elements, through the heap's scratch, runs on a task's smallest stack (64 KiB)" (sys: &System) {
     done := raw.Atomic[i64].New(0)
-    scope s := sys.io.ScopeWith(Limits(tasks: 1, stack: StackSize.Bytes(n: 65_536))) {
+    scope s := sys.io.ScopeWith(Limits(tasks: 1, stack: .Bytes(n: 65_536))) {
         s.go TdBigTask(sys.heap, &done)
     }
     Assert(done.Load() == 1)

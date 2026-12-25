@@ -113,7 +113,7 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
             // Version Negotiation ignores Unused bits and reads full 8-bit CID lengths (RFC 9000 17.2.1).
             rem := b.Len() - pos
             if rem < 4 || rem % 4 != 0 { return none }
-            return some(Parsed.VersionNeg(
+            return some(.VersionNeg(
                 dcid: dcid_raw,
                 scid: scid_raw,
                 versions: b[pos..b.Len()],
@@ -121,7 +121,7 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
         }
         if version != Version1 {
             // Unsupported version: keep full 8-bit CID slices for Version Negotiation (RFC 9000 17.2.1).
-            return some(Parsed.UnknownVersion(hdr: UnknownHeader(
+            return some(.UnknownVersion(hdr: UnknownHeader(
                 version,
                 dcid: dcid_raw,
                 scid: scid_raw,
@@ -137,7 +137,7 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
             split := b.Len() - 16
             var tag: [16]u8 = [0; 16]
             (mut tag[..]).CopyFrom(b[split..b.Len()])
-            return some(Parsed.Retry(version, dcid, scid, token: b[pos..split], tag,
+            return some(.Retry(version, dcid, scid, token: b[pos..split], tag,
                 packet: b[0..split]))
         }
         var token := b[0..0]
@@ -153,7 +153,7 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
         pn_offset := cur + lp.n
         if lp.v > Trunc[u64](b.Len() - pn_offset) { return none }
         length := Trunc[int](lp.v)
-        return some(Parsed.Long(hdr: LongHeader(kind, version, dcid, scid, token,
+        return some(.Long(hdr: LongHeader(kind, version, dcid, scid, token,
             length, pn_offset), packet: b[0..pn_offset + length]))
     }
     // Short header (1-RTT): Fixed Bit must be 1 (RFC 9000 17.3.1), minimum 21 bytes (10.3),
@@ -165,7 +165,7 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
     if b.Len() < pn_offset + 20 { return none }
     dcid := CidFromSlice(b[1..1 + short_cid_len])
     spin := (first & 0x20) != 0
-    return some(Parsed.Short(hdr: ShortHeader(dcid, spin, pn_offset), packet: b[..]))
+    return some(.Short(hdr: ShortHeader(dcid, spin, pn_offset), packet: b[..]))
 }
 
 // CheckReservedBits checks that the header-protected reserved bits are zero

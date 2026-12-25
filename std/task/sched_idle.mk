@@ -17,7 +17,7 @@ import std.sys
 // Every idle carrier may be inside PollWait at once (std.sys's contract).
 // It returns spinning, to look for work.
 Idle(c: *Carrier) {
-    main := Target.os == Os.Macos && raw.Addr(c) == raw.Addr(C0())
+    main := Target.os == .Macos && raw.Addr(c) == raw.Addr(C0())
     if main {
         RunMainService(c)
     }

@@ -27,7 +27,7 @@ DlSlept(io: Io, out: &raw.Atomic[u32]) {
 // DlWord waits cancellably on a word nobody changes; out 1 on Canceled.
 DlWord(io: Io, w: &raw.Atomic[u32], out: &raw.Atomic[u32]) {
     for {
-        if WaitWord(WordOf(w), 0, Cancellable(io)) == core.SysErr.Canceled {
+        if WaitWord(WordOf(w), 0, Cancellable(io)) == .Canceled {
             out.Store(1)
             return
         }
@@ -62,11 +62,11 @@ DlSend(io: Io, c: &Chan[int], out: &raw.Atomic[u32]) {
 // DlAccept accepts on a listener nobody dials; out 1 on Canceled.
 DlAccept(io: Io, l: uint, out: &raw.Atomic[u32]) {
     a := NativeAccept(io, l)
-    if a.err == core.SysErr.Canceled {
+    if a.err == .Canceled {
         out.Store(1)
         return
     }
-    if a.err == core.SysErr.None {
+    if a.err == .None {
         rt.Abandon(Trunc[uint](a.value))
     }
 }
@@ -76,7 +76,7 @@ DlAccept(io: Io, l: uint, out: &raw.Atomic[u32]) {
 DlRead(io: Io, s: uint, out: &raw.Atomic[u32]) {
     var buf: [16]u8 = [0; 16]
     r := NativeRecv(io, s, mut buf)
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         out.Store(1)
     }
 }
@@ -118,9 +118,9 @@ test "RT8-Dl-AwaitPoints a deadline ends each kind of cancellable wait: sleep, w
     lh := Trunc[uint](l.value)
     var ab: [32]u8 = [0; 32]
     d := NativeDial(sys.io, NAddr(mut ab, l.os))
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     a := NativeAccept(sys.io, lh)
-    Assert(a.err == core.SysErr.None)
+    Assert(a.err == .None)
     o0 := raw.Atomic[u32].New(0)
     o1 := raw.Atomic[u32].New(0)
     o2 := raw.Atomic[u32].New(0)
@@ -530,7 +530,7 @@ test "RT8-Dl-ZeroAfterArmed a zero deadline after an armed one expires the scope
 // DlPipeRead reads the pipe end h; out 1 when the read was Canceled.
 DlPipeRead(io: Io, h: uint, out: &raw.Atomic[u32]) {
     var b: [16]u8 = [0; 16]
-    if NativeRead(io, h, mut b, -1).err == core.SysErr.Canceled {
+    if NativeRead(io, h, mut b, -1).err == .Canceled {
         out.Store(1)
     }
 }
@@ -541,17 +541,17 @@ DlFlood(io: Io, s: uint, out: &raw.Atomic[u32]) {
     var buf: [65536]u8 = [7; 65536]
     for _ in 0..1024 {
         w := NativeSend(io, s, &buf)
-        if w.err == core.SysErr.Canceled {
+        if w.err == .Canceled {
             out.Store(1)
             return
         }
-        if w.err != core.SysErr.None { return }
+        if w.err != .None { return }
     }
 }
 
 // DlChildWait waits for the child h; out 1 when the wait was Canceled.
 DlChildWait(io: Io, h: uint, job: uint, out: &raw.Atomic[u32]) {
-    if rt.ChildWait(io, h, job).err == core.SysErr.Canceled {
+    if rt.ChildWait(io, h, job).err == .Canceled {
         out.Store(1)
     }
 }
@@ -560,19 +560,19 @@ test "RT8-Dl-AwaitPointsMore a deadline fired by a carrier's timer ends a pipe r
     io := sys.io
     // A pipe nobody writes yet.
     var e: [2]uint = [0; 2]
-    Assert(rt.PipeOpen(io, mut e).err == core.SysErr.None)
+    Assert(rt.PipeOpen(io, mut e).err == .None)
     // A connection whose peer never reads.
     l := NListen(io)
     lh := Trunc[uint](l.value)
     var ab: [32]u8 = [0; 32]
     d := NativeDial(io, NAddr(mut ab, l.os))
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     a := NativeAccept(io, lh)
-    Assert(a.err == core.SysErr.None)
+    Assert(a.err == .None)
     // A child that runs for 100 s.
     var cs := CSpec(core.IoStdNull, core.IoStdNull, core.IoStdNull)
     c := CLong(io, mut cs)
-    Assert(c.err == core.SysErr.None)
+    Assert(c.err == .None)
     ch := Trunc[uint](c.value)
     o0 := raw.Atomic[u32].New(0)
     o1 := raw.Atomic[u32].New(0)
@@ -586,7 +586,7 @@ test "RT8-Dl-AwaitPointsMore a deadline fired by a carrier's timer ends a pipe r
         s.go DlFlood(io, Trunc[uint](d.value), &o1)
         s.go DlChildWait(io, ch, cs.job, &o2)
         // The body itself waits for the child too.
-        if rt.ChildWait(io, ch, cs.job).err == core.SysErr.Canceled {
+        if rt.ChildWait(io, ch, cs.job).err == .Canceled {
             o3.Store(1)
         }
         exp = s.Expired()
@@ -599,7 +599,7 @@ test "RT8-Dl-AwaitPointsMore a deadline fired by a carrier's timer ends a pipe r
     Assert(NativeWrite(io, e[1], "late".AsBytes(), -1).value == 4)
     var b: [16]u8 = [0; 16]
     Assert(NativeRead(io, e[0], mut b, -1).value == 4 && b[0] == 108)
-    Assert(rt.ChildSignal(io, ch, false, cs.pid, cs.job, 9).err == core.SysErr.None)
+    Assert(rt.ChildSignal(io, ch, false, cs.pid, cs.job, 9).err == .None)
     v := rt.ChildWait(io, ch, cs.job).value
     Assert(v == 1 || (!PWin() && v == -9))
     PClose(io, ch)
@@ -629,14 +629,14 @@ DlBackLog(): core.IoResult {
     var a := sys.SockAddr(family: sys.Inet4, port: 0, addr: [0; 16], scope_id: 0)
     Assert(rt.ParseAddr("127.0.0.1:0", true, mut a))
     s := sys.SocketOpen(a.family, true)
-    Assert(s.err == core.SysErr.None)
+    Assert(s.err == .None)
     sh := Trunc[uint](s.value)
-    Assert(sys.SocketListen(sh, &a, 1).err == core.SysErr.None)
+    Assert(sys.SocketListen(sh, &a, 1).err == .None)
     var bound := a
-    Assert(sys.SocketName(sh, mut bound).err == core.SysErr.None)
+    Assert(sys.SocketName(sh, mut bound).err == .None)
     h := rt.NewSocketHandle(sh, a.family)
     Assert(h != 0)
-    return core.IoResult(value: Trunc[i64](h), err: core.SysErr.None, os: i64(bound.port))
+    return core.IoResult(value: Trunc[i64](h), err: .None, os: i64(bound.port))
 }
 
 // DlNotRun ends a block that could not test what it tests: it writes
@@ -656,9 +656,9 @@ DlNotRun(why: str, os: i64, took: i64): never {
 // connected (the socket is closed), 3 on any other answer.
 DlDialOut(io: Io, addr: str, out: &raw.Atomic[u32]) {
     d := NativeDial(io, addr)
-    if d.err == core.SysErr.Canceled {
+    if d.err == .Canceled {
         out.Store(1)
-    } else if d.err == core.SysErr.None {
+    } else if d.err == .None {
         rt.Abandon(Trunc[uint](d.value))
         out.Store(2)
     } else {
@@ -694,7 +694,7 @@ test "RT8-Dl-DialHole a deadline ends a dial nobody answers (Linux: a loopback l
     var cut := false
     for k in 0..8 {
         after := if !win && k < 2 { 2_000 * DlMs } else { 40 * DlMs }
-        var d := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        var d := core.IoResult(value: 0, err: .None, os: 0)
         var exp := false
         t0 := BenchNow()
         scope s := io.Scope() {
@@ -704,18 +704,18 @@ test "RT8-Dl-DialHole a deadline ends a dial nobody answers (Linux: a loopback l
         }
         took := BenchNow() - t0
         Assert(took < DlBound)
-        if d.err == core.SysErr.Canceled {
+        if d.err == .Canceled {
             Assert(exp && took >= 20 * DlMs)
             cut = true
             break
         }
-        if d.err == core.SysErr.None && !win {
+        if d.err == .None && !win {
             kept[nk] = Trunc[uint](d.value)
             nk += 1
             continue
         }
         Assert(took < after)
-        if d.err == core.SysErr.None {
+        if d.err == .None {
             rt.Abandon(Trunc[uint](d.value))
         }
         DlNotRun("the dial was answered before the deadline, not left pending", d.os, took)
@@ -751,19 +751,19 @@ test "RT8-Dl-DialHole a deadline ends a dial nobody answers (Linux: a loopback l
         port = l.os
     } else {
         a := NativeAccept(io, bl)
-        Assert(a.err == core.SysErr.None)
+        Assert(a.err == .None)
         acc = Trunc[uint](a.value)
     }
     target := if win { NAddr(mut lb, port) } else { hole }
-    var d := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var d := core.IoResult(value: 0, err: .None, os: 0)
     scope s := io.Scope() {
         s.CancelAfter(core.DurationOf(2_000 * DlMs))
         d = NativeDial(io, target)
     }
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     if win {
         a := NativeAccept(io, lh)
-        Assert(a.err == core.SysErr.None)
+        Assert(a.err == .None)
         acc = Trunc[uint](a.value)
         rt.Abandon(lh)
     } else {
@@ -781,7 +781,7 @@ test "RT8-Dl-DialHole a deadline ends a dial nobody answers (Linux: a loopback l
 DlReader(io: Io, s: uint, got: &raw.Atomic[u32]) {
     var buf: [1]u8 = [0; 1]
     r := NativeRecv(io, s, mut buf)
-    if r.err == core.SysErr.None && r.value == 1 {
+    if r.err == .None && r.value == 1 {
         got.Store(Trunc[u32](buf[0]))
     }
 }
@@ -804,9 +804,9 @@ test "RT8-Net-ReadWrite one task waits to read a socket while another waits to w
     lh := Trunc[uint](l.value)
     var ab: [32]u8 = [0; 32]
     d := NativeDial(io, NAddr(mut ab, l.os))
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     a := NativeAccept(io, lh)
-    Assert(a.err == core.SysErr.None)
+    Assert(a.err == .None)
     c := Trunc[uint](d.value)
     p := Trunc[uint](a.value)
     got := raw.Atomic[u32].New(0)
@@ -831,7 +831,7 @@ test "RT8-Net-ReadWrite one task waits to read a socket while another waits to w
         var seen := 0
         for seen < total {
             r := NativeRecv(io, p, mut buf)
-            if r.err != core.SysErr.None || r.value <= 0 { break }
+            if r.err != .None || r.value <= 0 { break }
             seen += Trunc[int](r.value)
         }
         Assert(seen == total)

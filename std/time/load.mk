@@ -74,23 +74,23 @@ struct Read {
 // plus one byte, the byte that shows a file that grew.
 ReadZoneFile(a: &Arena, io: Io, path: str): Canceled|OutOfMemory!Read from a {
     o := core.IoOpen(io, path, 0)
-    if o.err == core.SysErr.Canceled { fail Canceled }
-    if o.err == core.SysErr.NotFound || o.err == core.SysErr.NotDirectory || o.err == core.SysErr.IsDirectory || o.err == core.SysErr.InvalidPath {
+    if o.err == .Canceled { fail Canceled }
+    if o.err == .NotFound || o.err == .NotDirectory || o.err == .IsDirectory || o.err == .InvalidPath {
         return Read(how: Absent, data: NoBytes)
     }
-    if o.err != core.SysErr.None { return Read(how: FailedHow(io, path), data: NoBytes) }
+    if o.err != .None { return Read(how: FailedHow(io, path), data: NoBytes) }
     h := Trunc[uint](o.value)
     defer rt.Abandon(h)
     sz := core.IoSize(io, h)
-    if sz.err != core.SysErr.None { return Read(how: FailedHow(io, path), data: NoBytes) }
+    if sz.err != .None { return Read(how: FailedHow(io, path), data: NoBytes) }
     if sz.value < 0 || sz.value > Cast[i64](MaxTzif) { return Read(how: Unreadable, data: NoBytes) }
     size := Cast[int](sz.value)
     buf := try a.Slice[u8](size + 1)
     var n := 0
     for n < buf.Len() {
         r := core.IoRead(io, h, mut buf[n..], Cast[i64](n))
-        if r.err == core.SysErr.Canceled { fail Canceled }
-        if r.err != core.SysErr.None { return Read(how: FailedHow(io, path), data: NoBytes) }
+        if r.err == .Canceled { fail Canceled }
+        if r.err != .None { return Read(how: FailedHow(io, path), data: NoBytes) }
         if r.value < 0 || r.value > Cast[i64](buf.Len() - n) {
             return Read(how: Unreadable, data: NoBytes)
         }
@@ -111,7 +111,7 @@ ReadZoneFile(a: &Arena, io: Io, path: str): Canceled|OutOfMemory!Read from a {
 FailedHow(io: Io, path: str): u8 {
     var st := Zero[core.IoStat]()
     s := core.IoStatPath(io, path, mut st)
-    return if s.err == core.SysErr.None && st.kind == core.IoKindDir { Absent } else { Unreadable }
+    return if s.err == .None && st.kind == core.IoKindDir { Absent } else { Unreadable }
 }
 
 // NoBytes is the empty data of a Read that found nothing.
@@ -121,7 +121,7 @@ const NoBytes: []u8 = []
 // would be longer than MaxPath.
 ReadUnder(a: &Arena, io: Io, dir: str, name: str): Canceled|OutOfMemory!Read from a {
     if dir.Len() + 1 + name.Len() > MaxPath { return Read(how: Absent, data: NoBytes) }
-    path := try a.Fmt("{dir}/{name}", (dir, name))
+    path := try a.Fmt("{dir}/{name}")
     return try ReadZoneFile(a, io, path)
 }
 
@@ -129,8 +129,8 @@ ReadUnder(a: &Arena, io: Io, dir: str, name: str): Canceled|OutOfMemory!Read fro
 IsDir(io: Io, path: str): Canceled!bool {
     var st := Zero[core.IoStat]()
     s := core.IoStatPath(io, path, mut st)
-    if s.err == core.SysErr.Canceled { fail Canceled }
-    return s.err == core.SysErr.None && st.kind == core.IoKindDir
+    if s.err == .Canceled { fail Canceled }
+    return s.err == .None && st.kind == core.IoKindDir
 }
 
 // FindZoneFile reads the file of zone name, a ValidName, from the first
@@ -151,7 +151,7 @@ FindZoneFile(a: &Arena, io: Io, name: str): Canceled|OutOfMemory!Read from a {
         if r.how != Absent { return r }
         looked = try IsDir(io, dir)
     }
-    if Target.os == Os.Linux {
+    if Target.os == .Linux {
         r := try ReadUnder(a, io, ZoneDir, name)
         if r.how != Absent { return r }
         if !looked {

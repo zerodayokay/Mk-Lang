@@ -29,10 +29,7 @@ AcAccept(io: Io, l: &net.Listener, dl_us: i64): u64 {
             d.CancelAfter(time.Micros(dl_us))
         }
         c := l.Accept(io) else e {
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             code = if !canceled { 4 } else if d.Expired() { 2 } else { 3 }
             return code
         }
@@ -115,10 +112,7 @@ AcReader(io: Io, c: &net.Conn, res: &raw.Atomic[u64]) {
         d.CancelAfter(time.Micros(1000))
         var b: [8]u8 = [0; 8]
         k := c.Read(io, mut b) else e {
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             res.Store(if !canceled { 4 } else if d.Expired() { 2 } else { 3 })
             return
         }
@@ -437,10 +431,7 @@ AcCountReader(io: Io, c: &net.Conn, res: &raw.Atomic[u64]) {
         d.CancelAfter(time.Micros(1000))
         var b: [8]u8 = [0; 8]
         k := c.Read(io, mut b) else e {
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             res.Store(if !canceled { 104 } else if d.Expired() { 102 } else { 103 })
             return
         }
@@ -503,7 +494,7 @@ AcBorn(sys: &System, seed: u64): bool {
     io := s.Io()
     l := core.IoListen(io, "127.0.0.1:7202")
     d := core.IoDial(io, "127.0.0.1:7202")
-    if l.err != core.SysErr.None || d.err != core.SysErr.None { return false }
+    if l.err != .None || d.err != .None { return false }
     lh := Trunc[uint](l.value)
     var e := Enter(io)
     if !e.ok { return false }

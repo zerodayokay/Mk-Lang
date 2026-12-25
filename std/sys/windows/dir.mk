@@ -65,7 +65,7 @@ const UnixEpoch: i64 = 116_444_736_000_000_000
 export MakeDir(p: str): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(p, mut small)
-    if w.err != core.SysErr.None { return FailWith(w.err) }
+    if w.err != .None { return FailWith(w.err) }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
         if CreateDirectoryW(w.p, raw.Null[u8]()) == 0 {
@@ -111,12 +111,12 @@ LinkTag(attr: u32, tag: u32): bool {
 export StatPath(p: str, st: mut core.IoStat): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(p, mut small)
-    if w.err != core.SysErr.None { return FailWith(w.err) }
+    if w.err != .None { return FailWith(w.err) }
     var r := Ok(0)
     if AttributesStep(p.AsBytes()) {
         var words := Zero[core.IoWords]()
         if a := StatExAttributes(w.p, mut words) {
-            if a.err == core.SysErr.None {
+            if a.err == .None {
                 st.kind = Trunc[u32](words.a)
                 st.size = words.b
                 st.modified = words.c
@@ -178,7 +178,7 @@ StatHandle(h: uint, st: mut core.IoStat): OsResult {
 export DirOpen(p: str): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(p, mut small)
-    if w.err != core.SysErr.None { return FailWith(w.err) }
+    if w.err != .None { return FailWith(w.err) }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
         h := CreateFileW(
@@ -274,7 +274,7 @@ IsDots(p: *u16, units: int): bool {
 /// record (the end, on every file system that fills the buffer it is
 /// given); allocates nothing (block is the stream's).
 export DirFill(h: uint, block: mut []u8): OsResult {
-    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
+    if block.Len() < DirBlockBytes { return FailWith(.Other) }
     unsafe "block holds DirBlockBytes bytes: the head, then the records Windows wrote" {
         b := raw.DataMut(block)
         data := raw.Offset(b, DirHead)
@@ -358,7 +358,7 @@ DirMore(h: uint, b: *u8, cap: int) {
 /// name and st are written only for an entry.
 /// O(len) of the name; allocates nothing.
 export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
-    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
+    if block.Len() < DirBlockBytes { return FailWith(.Other) }
     unsafe "block holds DirBlockBytes bytes, laid out by DirFill" {
         b := raw.DataMut(block)
         data := raw.Offset(b, DirHead)
@@ -373,7 +373,7 @@ export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
             units := int(Get32(rec, 60)) / 2
             if pos + 68 + units * 2 > cap || (next != 0 && pos + next >= cap) {
                 Put64(b, 8, 2)
-                return FailWith(core.SysErr.Other)
+                return FailWith(.Other)
             }
             np := raw.PtrCast[u8, u16](raw.Offset(rec, 68))
             if IsDots(np, units) {
@@ -381,7 +381,7 @@ export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
                 continue
             }
             n := NameLen(np, units)
-            if n > name.Len() { return OsResult(value: i64(n), err: core.SysErr.NoSpace, os: 0) }
+            if n > name.Len() { return OsResult(value: i64(n), err: .NoSpace, os: 0) }
             Narrows(np, units, name)
             attr := Get32(rec, 56)
             st.size = Trunc[i64](Get64(rec, 40))

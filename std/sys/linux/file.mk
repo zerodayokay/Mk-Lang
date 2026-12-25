@@ -135,7 +135,7 @@ export WriteSync(h: uint, data: []u8, pos: i64): OsResult {
         }
         if r == Eintr { continue }
         if IsErr(r) { return IoFail(h, OpWrite, i64(-r)) }
-        if r == 0 { return FailWith(core.SysErr.Other) }
+        if r == 0 { return FailWith(.Other) }
         off += r
     }
     return Ok(i64(off))
@@ -241,7 +241,7 @@ OpenPerm(mode: u32): uint {
 /// buffer).
 export OpenFile(path: str, mode: u32, async: bool): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(path, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(path, mut c) { return FailWith(.InvalidPath) }
     unsafe "system call; c is a NUL-terminated copy of the path in this frame" {
         return Result(Syscall(
             Nrs().openat,
@@ -280,7 +280,7 @@ export FileSize(h: uint): OsResult {
         r := Syscall(Nrs().fstat, h, raw.Addr(raw.DataMut(mut st)), 0, 0, 0, 0)
         if IsErr(r) { return Fail(i64(-r)) }
         if (Get32(raw.PtrCast[u64, u8](raw.Data(&st)), StatMode()) & 0o170000) == 0o040000 {
-            return OsResult(value: 0, err: core.SysErr.IsDirectory, os: 21)
+            return OsResult(value: 0, err: .IsDirectory, os: 21)
         }
     }
     return Ok(Trunc[i64](st[StatSize / 8]))
@@ -291,7 +291,7 @@ export FileSize(h: uint): OsResult {
 /// move. A negative size is Other with os 0 and no call.
 /// O(1) system calls; allocates nothing.
 export Truncate(h: uint, size: i64): OsResult {
-    if size < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
+    if size < 0 { return OsResult(value: 0, err: .Other, os: 0) }
     unsafe "a system call that passes no memory, only values and handles" {
         r := Syscall(Nrs().ftruncate, h, Trunc[uint](size), 0, 0, 0, 0)
         if IsErr(r) { return Result(r) }
@@ -357,7 +357,7 @@ LockOp(h: uint, cmd: uint, kind: u64, off: i64, n: i64): int {
 /// Linux locks are advisory: reads and writes of locked bytes still work.
 /// O(1) system calls besides the wait when wait is true; allocates nothing.
 export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResult {
-    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: .Other, os: 0) }
     kind := if exclusive { FWrlck } else { FRdlck }
     cmd := if wait { FOfdSetlkw } else { FOfdSetlk }
     r := LockOp(h, cmd, kind, off, n)
@@ -370,7 +370,7 @@ export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResu
 /// callers unlock exactly what they locked).
 /// O(1): one system call; allocates nothing.
 export UnlockRange(h: uint, off: i64, n: i64): OsResult {
-    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: .Other, os: 0) }
     r := LockOp(h, FOfdSetlk, FUnlck, off, n)
     return if IsErr(r) { Result(r) } else { Ok(0) }
 }
@@ -391,7 +391,7 @@ export SyncFile(h: uint): OsResult {
 export Rename(src: str, dst: str): OsResult {
     var a: [4096]u8 = [0; 4096]
     var b: [4096]u8 = [0; 4096]
-    if !CPath(src, mut a) || !CPath(dst, mut b) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(src, mut a) || !CPath(dst, mut b) { return FailWith(.InvalidPath) }
     unsafe "system call; a and b are NUL-terminated copies of the paths in this frame" {
         r := Syscall(
             Nrs().renameat2,
@@ -412,7 +412,7 @@ export Rename(src: str, dst: str): OsResult {
 /// buffer).
 export Remove(p: str): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "system call; c is a NUL-terminated copy of the path in this frame" {
         path := raw.Addr(raw.Data(&c))
         var r := Syscall(Nrs().unlinkat, AtFdcwd, path, 0, 0, 0, 0)
@@ -486,5 +486,5 @@ export TimerHandles(): int {
 /// I/O, so a lent file needs no new one, and std.rt never calls it here.
 /// Unsupported. O(1); allocates nothing.
 export ReOpenSync(h: uint, write: bool): OsResult {
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }

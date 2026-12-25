@@ -689,7 +689,7 @@ test "fuzz: frames and Alloc() frees on an arena keep every live block" (sys: &S
         code := TaFzRun(sys, seed, k % 2 == 0, 6, 60, mut stats)
         if code != 0 {
             fails += 1
-            try sys.Print("seed {s} line {l}: code {c}\n", (s: seed, l: k % 2 == 0, c: code))
+            try sys.Print("seed {seed} line {l}: code {code}\n", (l: k % 2 == 0))
         }
     }
     Assert(fails == 0 && stats[2] - stats[3] > 100 && stats[3] > 100)

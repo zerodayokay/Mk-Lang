@@ -109,7 +109,7 @@ test "RFC 9000 10.1, 13.1, 14.1: client 1200B padding, 1-RTT gate, idle cap, PN 
     defer e.Free()
 
     // Queue Initial CRYPTO data -> BuildNextDatagram emits padded 1200-byte datagram.
-    try e.crypto.Queue(h.Alloc(), Space.Initial, b"client-hello")
+    try e.crypto.Queue(h.Alloc(), .Initial, b"client-hello")
     var dgram: [MaxSendDatagram]u8 = [0; MaxSendDatagram]
     built := BuildNextDatagram(mut e, mut dgram, now).Must()
     Assert(built.len == MinInitialDatagramLen)
@@ -124,20 +124,20 @@ test "RFC 9000 10.1, 13.1, 14.1: client 1200B padding, 1-RTT gate, idle cap, PN 
 
     // AllocSendPn skips next_skip_app_pn once reached.
     target := e.next_skip_app_pn
-    e.rec.SkipPn(Space.App, target - 1)
+    e.rec.SkipPn(.App, target - 1)
     // Walk up until target is skipped.
-    var prev := e.rec.PeekPn(Space.App)
+    var prev := e.rec.PeekPn(.App)
     for prev < target - 1 {
-        _ = AllocSendPn(mut e, Space.App)
-        prev = e.rec.PeekPn(Space.App)
+        _ = AllocSendPn(mut e, .App)
+        prev = e.rec.PeekPn(.App)
     }
-    p_after := AllocSendPn(mut e, Space.App).Must()
+    p_after := AllocSendPn(mut e, .App).Must()
     Assert(p_after > target)
     Assert(e.next_skip_app_pn > p_after)
 
     // Packet number at MaxPacketNum marks pn_exhausted silently without close.
-    e.rec.SkipPn(Space.App, MaxPacketNum)
-    Assert(AllocSendPn(mut e, Space.App).IsNone())
+    e.rec.SkipPn(.App, MaxPacketNum)
+    Assert(AllocSendPn(mut e, .App).IsNone())
     Assert(e.pn_exhausted && !e.close.IsClosed())
 }
 
@@ -167,15 +167,12 @@ test "RFC 9001 4.1.3: unread CRYPTO at prior level raises PROTOCOL_VIOLATION and
     {
         var g := qc.eng.Lock(io).Must()
         defer g.Unlock()
-        _ = g.Mut().crypto.OnCrypto(h.Alloc(), Space.Initial, 0, b"unread-initial") else {}
+        _ = g.Mut().crypto.OnCrypto(h.Alloc(), .Initial, 0, b"unread-initial") else {}
     }
 
     var got_proto := false
-    qc.HsSecret(Space.Handshake, false, Suite.Aes128Gcm, &sec) else e {
-        match e {
-            net.SecureFailed(why) { got_proto = why == net.SecureFailure.Protocol }
-            _ {}
-        }
+    qc.HsSecret(.Handshake, false, .Aes128Gcm, &sec) else e {
+        if e is net.SecureFailed(why) { got_proto = why == .Protocol }
     }
     Assert(got_proto)
 
@@ -204,7 +201,7 @@ test "RFC 9001 4.1.3: unread CRYPTO at prior level raises PROTOCOL_VIOLATION and
     var small_init: [300]u8 = [0; 300]
     ni := SealLongTest(
         mut cli_keys,
-        Space.Initial,
+        .Initial,
         &dcid,
         &scid,
         0,
@@ -385,12 +382,12 @@ test "a grouped acknowledgment delivers every frame from a normal send burst" (s
     )
     defer e.Free()
     for _ in 0..100 {
-        pn := e.rec.NextPn(Space.App)
-        idx := e.AllocCtrl(ConnCtrlKind.HandshakeDone)
-        frames := [SentFrame(kind: SentKind.Control(index: idx))]
-        try e.rec.OnSent(a, Space.App, pn, 80, true, true, &frames, now)
+        pn := e.rec.NextPn(.App)
+        idx := e.AllocCtrl(.HandshakeDone)
+        frames := [SentFrame(kind: .Control(index: idx))]
+        try e.rec.OnSent(a, .App, pn, 80, true, true, &frames, now)
     }
     range := [AckRange(lo: 0, hi: 99)]
-    try ApplyAck(mut e, Space.App, &range, time.Nanos(0), 99, now)
+    try ApplyAck(mut e, .App, &range, time.Nanos(0), 99, now)
     Assert(e.ctrl_free.Len() == 100)
 }

@@ -18,7 +18,6 @@
 // MSG_NOSIGNAL in every release, so a send relies on SO_NOSIGPIPE
 // (unix.mk) and std.sys's ignored SIGPIPE (fault.mk).
 
-import std.core
 import std.raw
 import std.sys.lc
 
@@ -76,7 +75,7 @@ PassMsg(m: *u8, v: *u8, p: *u8, n: int, ctl: *u8, cn: int) {
 /// call; allocates nothing.
 export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
     n := fds.Len()
-    if data.Len() == 0 || n == 0 || n > PassMax { return FailWith(core.SysErr.Other) }
+    if data.Len() == 0 || n == 0 || n > PassMax { return FailWith(.Other) }
     var m: [6]u64 = [0; 6]
     var v: [2]u64 = [0; 2]
     var ctl: [34]u64 = [0; 34]
@@ -152,7 +151,7 @@ RecvClosingFds(fd: i32, p: *u8, n: uint, m: *u8, v: *u8): int {
 /// system calls besides one fcntl or close per descriptor; allocates
 /// nothing.
 export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
-    if buf.Len() == 0 || fds.Len() < PassMax { return FailWith(core.SysErr.Other) }
+    if buf.Len() == 0 || fds.Len() < PassMax { return FailWith(.Other) }
     var m: [6]u64 = [0; 6]
     var v: [2]u64 = [0; 2]
     var ctl: [34]u64 = [0; 34]
@@ -195,9 +194,9 @@ export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
             for j in 0..k {
                 _ = lc.CloseFd(Trunc[i32](fds[j]))
             }
-            return OsResult(value: 0, err: core.SysErr.Other, os: PassEmsgsize)
+            return OsResult(value: 0, err: .Other, os: PassEmsgsize)
         }
-        return OsResult(value: i64(r), err: core.SysErr.None, os: i64(k))
+        return OsResult(value: i64(r), err: .None, os: i64(k))
     }
 }
 
@@ -254,15 +253,13 @@ export PassKind(fd: uint): OsResult {
             listening = l == 1
         }
         kind: i64 = if listening { 2 } else { 1 }
-        if family == Trunc[u8](UxAfUnix) {
-            return OsResult(value: kind, err: core.SysErr.None, os: i64(Unix))
-        }
+        if family == Trunc[u8](UxAfUnix) { return OsResult(value: kind, err: .None, os: i64(Unix)) }
         port := (i64(raw.Read(raw.Offset(p, 2))) << 8) | i64(raw.Read(raw.Offset(p, 3)))
         if family == Trunc[u8](AfInet) {
-            return OsResult(value: kind, err: core.SysErr.None, os: i64(Inet4) | (port << 16))
+            return OsResult(value: kind, err: .None, os: i64(Inet4) | (port << 16))
         }
         if family == Trunc[u8](AfInet6) {
-            return OsResult(value: kind, err: core.SysErr.None, os: i64(Inet6) | (port << 16))
+            return OsResult(value: kind, err: .None, os: i64(Inet6) | (port << 16))
         }
         return Ok(3)
     }

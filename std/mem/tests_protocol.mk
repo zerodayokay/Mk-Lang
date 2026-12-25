@@ -30,9 +30,9 @@ CollectOutcome(result: Outcome[ProtocolResource, int]): int {
 }
 
 test "outcome transfers exactly one payload" {
-    ok := Outcome[ProtocolResource, int].New(Completion.Success(value: ProtocolResource(id: 7)))
-    err := Outcome[ProtocolResource, int].New(Completion.Failure(reason: 8))
-    stop := Outcome[ProtocolResource, int].New(Completion.Canceled)
+    ok := Outcome[ProtocolResource, int].New(.Success(value: ProtocolResource(id: 7)))
+    err := Outcome[ProtocolResource, int].New(.Failure(reason: 8))
+    stop := Outcome[ProtocolResource, int].New(.Canceled)
     Assert(CollectOutcome(ok) == 7)
     Assert(CollectOutcome(err) == 8)
     Assert(CollectOutcome(stop) == 0)

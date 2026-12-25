@@ -144,11 +144,11 @@ export FaultHook(h: fn(&FaultInfo): never) {
 // 16-byte exception state, arm64's x0 to x28, fp and lr come before sp and
 // pc; x86_64's rsp is the eighth word and rip the seventeenth.
 McontextSp(): int {
-    return if Target.arch == Arch.Arm64 { 264 } else { 72 }
+    return if Target.arch == .Arm64 { 264 } else { 72 }
 }
 
 McontextPc(): int {
-    return if Target.arch == Arch.Arm64 { 272 } else { 144 }
+    return if Target.arch == .Arm64 { 272 } else { 144 }
 }
 
 // Redeliver gives sig its default action now: the disposition is restored

@@ -87,9 +87,7 @@ var SystemCell: Mutex[PoolCell] = Mutex[PoolCell].New(Zero[PoolCell]())
 /// Canceled in a cancelled scope, since taking the lock can be cancelled,
 /// or in the load (nothing is consumed; call again), and with OutOfMemory.
 export SystemPool(h: &Heap, io: Io): Error!&Pool {
-    if Target.os != core.Os.Windows && Target.os != core.Os.Linux && Target.os != core.Os.Macos {
-        fail Unsupported
-    }
+    if Target.os != .Windows && Target.os != .Linux && Target.os != .Macos { fail Unsupported }
     if (!core.IsNative(io) && (core.IoFlags(io) & SimBits) != 0) { fail Unsupported }
     return try CellPool(&SystemCell, h, h.Alloc(), io, "")
 }

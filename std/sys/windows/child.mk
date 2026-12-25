@@ -60,7 +60,7 @@ ReOpenAny(h: uint): OsResult {
             m,
             raw.StrData("NtQueryObject\u{0}"),
         ) } else { raw.Null[u8]() }
-        if raw.IsNull(p) { return FailWith(core.SysErr.Other) }
+        if raw.IsNull(p) { return FailWith(.Other) }
         var a := u64(raw.Addr(p))
         f := raw.Read(raw.PtrCast[u64, fn(uint, u32, *u8, u32, *u32): i32](raw.Of(&a)))
         // PUBLIC_OBJECT_BASIC_INFORMATION: Attributes, GrantedAccess, then
@@ -74,7 +74,7 @@ ReOpenAny(h: uint): OsResult {
             56,
             raw.OfMut(mut ret),
         ) != 0 {
-            return FailWith(core.SysErr.Other)
+            return FailWith(.Other)
         }
         granted = info[1]
     }
@@ -153,7 +153,7 @@ export Pipe(): OsResult {
             return LastCall()
         }
     }
-    return OsResult(value: Trunc[i64](r), err: core.SysErr.None, os: Trunc[i64](w))
+    return OsResult(value: Trunc[i64](r), err: .None, os: Trunc[i64](w))
 }
 
 /// PipeAttach has std/sys/linux's contract; on Windows it is false: an end
@@ -170,7 +170,7 @@ export PipeAttach(fd: uint): bool {
 /// is (value fd, os 0), since PipeAttach never attaches one. O(1);
 /// allocates nothing.
 export PipeLend(fd: uint): OsResult {
-    return OsResult(value: Trunc[i64](fd), err: core.SysErr.None, os: 0)
+    return OsResult(value: Trunc[i64](fd), err: .None, os: 0)
 }
 
 // Fold is u with ASCII letters upper-cased (environment names compare
@@ -312,12 +312,12 @@ EnvBlock(parent: *u16, env: []str, mode: u32, out: *u16, cap: int): int {
 /// own MK_HANDLES and MK_INHERIT are never passed on).
 export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnReq, src: [3]uint, pty: uint,
     named: []uint, reopen: u64): OsResult {
-    if args.Len() == 0 || args[0].Len() == 0 { return FailWith(core.SysErr.InvalidPath) }
-    if named.Len() > PassMax { return FailWith(core.SysErr.Other) }
+    if args.Len() == 0 || args[0].Len() == 0 { return FailWith(.InvalidPath) }
+    if named.Len() > PassMax { return FailWith(.Other) }
     var qbytes := 2
     for a in args {
         for b in a.AsBytes() {
-            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
+            if b == 0 { return FailWith(.InvalidPath) }
         }
         qbytes += a.Len() * 2 + 3
     }
@@ -328,10 +328,10 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
     }
     for i in 0..3 {
         if s.stdio[i] > core.IoStdJoin || (s.stdio[i] == core.IoStdJoin && i != 2) {
-            return FailWith(core.SysErr.Other)
+            return FailWith(.Other)
         }
     }
-    if s.env_mode > core.IoEnvExtend { return FailWith(core.SysErr.Other) }
+    if s.env_mode > core.IoEnvExtend { return FailWith(.Other) }
     var envp := raw.Null[u16]()
     var env_units := 0
     if s.env_mode != core.IoEnvReplace {
@@ -360,7 +360,7 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
                 _ = FreeEnvironmentStringsW(envp)
             }
         }
-        return FailWith(core.SysErr.Other)
+        return FailWith(.Other)
     }
     var r := Ok(0)
     // The pages are fresh (Reserve and Commit above): the OS zeroes them,
@@ -372,19 +372,19 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
         }
         var wdir := raw.Null[u16]()
         if n < 0 {
-            r = FailWith(core.SysErr.InvalidPath)
+            r = FailWith(.InvalidPath)
         } else if dir.Len() > 0 {
             wdir = raw.PtrCast[u8, u16](raw.Offset(pg, dir_off))
             if Wide(dir, raw.SliceMut(wdir, dir.Len() + 1)) < 0 {
-                r = FailWith(core.SysErr.InvalidPath)
+                r = FailWith(.InvalidPath)
             }
         }
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             var cmd := raw.Null[u16]()
             var bm := raw.Null[u8]()
             var bsz := 0
             r = Line(pg, args, cmd_off, mut cmd, mut bm, mut bsz)
-            if r.err == core.SysErr.None {
+            if r.err == .None {
                 r = HandlesEx(pg, cmd, raw.PtrCast[
                     u8,
                     u16,
@@ -418,7 +418,7 @@ HandlesEx(pg: *u8, cmd: *u16, env: *u16, dir: *u16, s: mut core.IoSpawnReq, src:
         for i, h in named {
             if reopen & (u64(1) << Trunc[u64](i)) != 0 {
                 r = ReOpenAny(h)
-                if r.err == core.SysErr.None {
+                if r.err == .None {
                     kids[i] = Trunc[uint](r.value)
                     if SetHandleInformation(kids[i], HandleFlagInherit, HandleFlagInherit) == 0 {
                         r = LastError()
@@ -433,12 +433,12 @@ HandlesEx(pg: *u8, cmd: *u16, env: *u16, dir: *u16, s: mut core.IoSpawnReq, src:
                     kids[i] = d
                 }
             }
-            if r.err != core.SysErr.None { break }
+            if r.err != .None { break }
         }
-        if r.err == core.SysErr.None && named.Len() > 0 {
+        if r.err == .None && named.Len() > 0 {
             AppendHandles(env, kids[0..named.Len()])
         }
-        if r.err == core.SysErr.None && pty == 0 {
+        if r.err == .None && pty == 0 {
             for i in 0..3 {
                 mode := s.stdio[i]
                 if mode == core.IoStdHandle || mode == core.IoStdJoin {
@@ -459,17 +459,17 @@ HandlesEx(pg: *u8, cmd: *u16, env: *u16, dir: *u16, s: mut core.IoSpawnReq, src:
                     ](raw.Offset(pg, PgName)), mut theirs[i],
                         mut mine[i])
                 }
-                if r.err != core.SysErr.None { break }
+                if r.err != .None { break }
             }
         }
         var job: uint = 0
-        if r.err == core.SysErr.None && s.group {
+        if r.err == .None && s.group {
             job = CreateJobObjectW(raw.Null[u8](), raw.Null[u16]())
             if job == 0 {
                 r = LastError()
             }
         }
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             r = CreateEx(pg, cmd, env, dir, theirs, job, pty, kids[0..named.Len()])
         }
         for i in 0..3 {
@@ -482,7 +482,7 @@ HandlesEx(pg: *u8, cmd: *u16, env: *u16, dir: *u16, s: mut core.IoSpawnReq, src:
                 _ = CloseHandle(k)
             }
         }
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             for i in 0..3 {
                 if mine[i] != 0 {
                     _ = CloseHandle(mine[i])
@@ -597,7 +597,7 @@ CreateEx(
         _ = CloseHandle(Trunc[uint](Get64(pi, 8)))
         return OsResult(
             value: Trunc[i64](Get64(pi, 0)),
-            err: core.SysErr.None,
+            err: .None,
             os: i64(Get32(pi, 16)),
         )
     }
@@ -609,7 +609,7 @@ CreateEx(
 /// is Unsupported. A process already ended is success.
 /// O(1): one system call; allocates nothing.
 export ChildSignal(h: uint, group: bool, pid: i64, job: uint, sig: u32): OsResult {
-    if sig != 9 { return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
+    if sig != 9 { return OsResult(value: 0, err: .Unsupported, os: 0) }
     if group && job != 0 {
         unsafe "kernel32; job is the caller's live job handle" {
             if TerminateJobObject(job, 1) == 0 { return LastCall() }
@@ -670,7 +670,7 @@ Coord(cols: int, rows: int): i64 {
 HrFail(hr: i32): OsResult {
     u := Trunc[u32](i64(hr))
     if u & 0xFFFF_0000 == 0x8007_0000 { return FailCall(u & 0xFFFF) }
-    return OsResult(value: 0, err: core.SysErr.Other, os: i64(u))
+    return OsResult(value: 0, err: .Other, os: i64(u))
 }
 
 /// PtyOpen makes a pseudo-console of cols by rows over two anonymous
@@ -681,9 +681,9 @@ HrFail(hr: i32): OsResult {
 /// every failure.
 export PtyOpen(cols: int, rows: int, w: mut core.IoWords): OsResult {
     c := Coord(cols, rows)
-    if c < 0 { return FailWith(core.SysErr.Other) }
+    if c < 0 { return FailWith(.Other) }
     f := ConPty("CreatePseudoConsole\u{0}")
-    if raw.IsNull(f) { return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
+    if raw.IsNull(f) { return OsResult(value: 0, err: .Unsupported, os: 0) }
     var in_r: uint = 0
     var in_w: uint = 0
     var out_r: uint = 0
@@ -721,9 +721,9 @@ export PtyOpen(cols: int, rows: int, w: mut core.IoWords): OsResult {
 /// PtyResize sets the pseudo-console hpc's size. O(1).
 export PtyResize(hpc: uint, cols: int, rows: int): OsResult {
     c := Coord(cols, rows)
-    if c < 0 { return FailWith(core.SysErr.Other) }
+    if c < 0 { return FailWith(.Other) }
     f := ConPty("ResizePseudoConsole\u{0}")
-    if raw.IsNull(f) { return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
+    if raw.IsNull(f) { return OsResult(value: 0, err: .Unsupported, os: 0) }
     unsafe "kernel32; the entry's type is its documented signature" {
         var fw := u64(raw.Addr(f))
         resize := raw.Read(raw.PtrCast[u64, fn(uint, u32): i32](raw.OfMut(mut fw)))
@@ -764,7 +764,7 @@ export TermOpen(): OsResult {
             _ = CloseHandle(i)
             return r
         }
-        return OsResult(value: Trunc[i64](i), err: core.SysErr.None, os: Trunc[i64](o))
+        return OsResult(value: Trunc[i64](i), err: .None, os: Trunc[i64](o))
     }
 }
 
@@ -772,7 +772,7 @@ export TermOpen(): OsResult {
 NoConsole(): OsResult {
     unsafe "kernel32" {
         e := GetLastError()
-        if e == 6 { return OsResult(value: 0, err: core.SysErr.NotFound, os: 6) }
+        if e == 6 { return OsResult(value: 0, err: .NotFound, os: 6) }
         return Fail(e)
     }
 }
@@ -790,7 +790,7 @@ NoConsole(): OsResult {
 export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsResult {
     if old.Len() < ConModeBytes || mode < 0 || mode > core.IoTermGet ||
         (mode == core.IoTermSaved && saved.Len() < ConModeBytes) {
-        return FailWith(core.SysErr.Other)
+        return FailWith(.Other)
     }
     var mi: u32 = 0
     var mo: u32 = 0
@@ -821,7 +821,7 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
             e := GetLastError()
             return if e == 87 { OsResult(
                 value: 0,
-                err: core.SysErr.Unsupported,
+                err: .Unsupported,
                 os: 87,
             ) } else { Fail(e) }
         }
@@ -830,7 +830,7 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
             _ = SetConsoleMode(h, mi)
             return if e == 87 { OsResult(
                 value: 0,
-                err: core.SysErr.Unsupported,
+                err: .Unsupported,
                 os: 87,
             ) } else { Fail(e) }
         }
@@ -846,7 +846,7 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
 /// O(records); allocates nothing.
 export TermRecords(h: uint, out: mut []u8): OsResult {
     cap := out.Len() / 20
-    if cap < 1 { return FailWith(core.SysErr.Other) }
+    if cap < 1 { return FailWith(.Other) }
     var n: u32 = 0
     unsafe "kernel32; out holds cap records" {
         if GetNumberOfConsoleInputEvents(h, raw.OfMut(mut n)) == 0 { return LastCall() }
@@ -864,15 +864,15 @@ export TermRecords(h: uint, out: mut []u8): OsResult {
 /// detached children: Windows has no zombie to reap, std.rt never calls
 /// them here, and each answers Unsupported. O(1); allocates nothing.
 export ReapSetOpen(): OsResult {
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// ReapSetAdd: see ReapSetOpen. Unsupported.
 export ReapSetAdd(set: uint, h: uint, tag: u64, again: bool): OsResult {
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// ReapSetWait: see ReapSetOpen. Unsupported.
 export ReapSetWait(set: uint, tags: mut []u64): OsResult {
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }

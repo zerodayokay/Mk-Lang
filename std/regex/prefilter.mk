@@ -134,7 +134,7 @@ PairOf(pre: str): PrePair {
 // prefilters (e.g. "<[^>]*>") avoid cross-package dispatch overhead.
 FindPreByte(b: []u8, from: int, needle: u8): ?int {
     n := b.Len()
-    if Target.os != Os.Freestanding && n - from >= 16 {
+    if Target.os != .Freestanding && n - from >= 16 {
         mask := (simd.Vec[u8, 16].FromSlice(b, from) == simd.Vec[u8, 16].Splat(needle)).Bits()
         if mask != 0 { return some(from +% raw.Ctz64(mask)) }
         if from +% 16 == n { return none }
@@ -164,7 +164,7 @@ FindPrePair(s: str, pre: str, pr: PrePair, from: int): ?int {
     if m == 0 || m > n - from { return core.FindFrom(s, pre, from) }
     l := n - m + 1
     if l - from >= 256 { return FindPrePairWide(s, b, pre, p, pr, from) }
-    if Target.os == Os.Freestanding || l - from < 16 { return core.FindFrom(s, pre, from) }
+    if Target.os == .Freestanding || l - from < 16 { return core.FindFrom(s, pre, from) }
     lo := pr.lo
     hi := pr.hi
     first := simd.Vec[u8, 16].Splat(p[lo])
@@ -249,7 +249,7 @@ FindPreAlt(b: []u8, alt: &PreAlt, from: int): int {
         if k := simd.IndexAny(b[from..], set[0..Cast[int](alt.n)]) { return from +% k }
         return b.Len()
     }
-    if Target.os == Os.Freestanding { return from }
+    if Target.os == .Freestanding { return from }
     l := b.Len() - Cast[int](alt.max_off)
     var i := from
     if alt.mode == 2 {

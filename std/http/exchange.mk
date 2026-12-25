@@ -351,10 +351,7 @@ CloseBounded(conn: net.Conn, io: Io, limit: time.Duration): ?Error {
         if c := Replace(mut left, none) {
             c.Close(io) else e {
                 err = some(e)
-                canceled := match e {
-                    Canceled { true }
-                    _ { false }
-                }
+                canceled := e is Canceled
                 expired = task.LimitHit(&s, canceled)
                 c.Abandon()
             }

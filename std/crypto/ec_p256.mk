@@ -139,11 +139,11 @@ P256Invert(a: &[4]u64): [4]u64 {
         for _ in 0..4 {
             r = P256Square(&r)
         }
-        r = P256Mul(&r, &t[int(e >> 4)])
+        r = P256Mul(&r, &t[e >> 4])
         for _ in 0..4 {
             r = P256Square(&r)
         }
-        r = P256Mul(&r, &t[int(e & 15)])
+        r = P256Mul(&r, &t[e & 15])
     }
     return r
 }
@@ -212,11 +212,11 @@ P256nInvert(a: &[4]u64): [4]u64 {
         for _ in 0..4 {
             r = P256nSquare(&r)
         }
-        r = P256nMul(&r, &t[int(e >> 4)])
+        r = P256nMul(&r, &t[e >> 4])
         for _ in 0..4 {
             r = P256nSquare(&r)
         }
-        r = P256nMul(&r, &t[int(e & 15)])
+        r = P256nMul(&r, &t[e & 15])
     }
     return r
 }

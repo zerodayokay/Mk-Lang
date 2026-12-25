@@ -200,26 +200,26 @@ ParseDomWtf8Value(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf
     if c == 0x22 {
         p.i = i + 1
         s := try Wtf8ParseStr(a, text, p)
-        return DomValueWtf8.Text(s)
+        return .Text(s)
     }
     if c == 0x7B { return try ParseDomWtf8Object(a, text, p) }
     if c == 0x5B { return try ParseDomWtf8Array(a, text, p) }
     if c == 0x2D || (c -% 0x30) < 10 {
         e := try ScanNumber(b, i)
         p.i = e
-        return DomValueWtf8.Number(text: text[i..e])
+        return .Number(text: text[i..e])
     }
     if c == 0x74 {
         p.i = try Word(b, i, "true")
-        return DomValueWtf8.Bool(b: true)
+        return .Bool(b: true)
     }
     if c == 0x66 {
         p.i = try Word(b, i, "false")
-        return DomValueWtf8.Bool(b: false)
+        return .Bool(b: false)
     }
     if c == 0x6E {
         p.i = try Word(b, i, "null")
-        return DomValueWtf8.Null
+        return .Null
     }
     fail Syntax(offset: i)
 }
@@ -235,7 +235,7 @@ ParseDomWtf8Array(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf
     if i < n && b[i] == 0x5D {
         p.i = i + 1
         p.depth -= 1
-        return DomValueWtf8.Array(items)
+        return .Array(items)
     }
     for {
         p.i = i
@@ -253,7 +253,7 @@ ParseDomWtf8Array(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf
     }
     p.i = i + 1
     p.depth -= 1
-    return DomValueWtf8.Array(items)
+    return .Array(items)
 }
 
 // ParseDomWtf8Object: p.i is at '{'. Members keep their order and duplicates.
@@ -267,7 +267,7 @@ ParseDomWtf8Object(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWt
     if i < n && b[i] == 0x7D {
         p.i = i + 1
         p.depth -= 1
-        return DomValueWtf8.Object(members)
+        return .Object(members)
     }
     for {
         if i >= n { fail Syntax(offset: n) }
@@ -292,7 +292,7 @@ ParseDomWtf8Object(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWt
     }
     p.i = i + 1
     p.depth -= 1
-    return DomValueWtf8.Object(members)
+    return .Object(members)
 }
 
 // Wtf8ParseStr: p.i is just after the opening quote; on return it is just

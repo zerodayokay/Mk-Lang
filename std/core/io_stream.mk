@@ -54,7 +54,7 @@ WriteHandle(io: Io, h: uint, data: []u8): bool {
     var off := 0
     for off < data.Len() {
         r := IoWrite(io, h, data[off..], -1)
-        if r.err != SysErr.None || r.value <= 0 || r.value > i64(data.Len() - off) { return false }
+        if r.err != .None || r.value <= 0 || r.value > i64(data.Len() - off) { return false }
         off += int(r.value)
     }
     return true
@@ -270,13 +270,11 @@ StreamTake(r: mut Reader, buf: mut []u8, nl: bool): ReadError!int {
             if !nl && want >= (*st).cap {
                 res := IoRead(io, (*st).h, buf, -1)
                 StreamUnlock(lock, io)
-                if res.err != SysErr.None || res.value < 0 || res.value > i64(want) {
-                    fail ReadError
-                }
+                if res.err != .None || res.value < 0 || res.value > i64(want) { fail ReadError }
                 return int(res.value)
             }
             res := IoRead(io, (*st).h, raw.SliceMut((*st).buf, (*st).cap), -1)
-            if res.err != SysErr.None || res.value < 0 || res.value > i64((*st).cap) {
+            if res.err != .None || res.value < 0 || res.value > i64((*st).cap) {
                 StreamUnlock(lock, io)
                 fail ReadError
             }

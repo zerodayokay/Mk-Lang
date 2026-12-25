@@ -183,7 +183,7 @@ export Adler32Update(s: u32, data: []u8): u32 {
     var s2 := u64(s >> 16)
     n := data.Len()
     var i := 0
-    if Target.os != Os.Freestanding {
+    if Target.os != .Freestanding {
         if n >= 64 {
             nb64 := n >> 6
             if simd.Cpu().Has("avx512bw") {

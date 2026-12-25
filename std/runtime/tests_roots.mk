@@ -50,22 +50,22 @@ RelocateThroughCall(rs: &RootScope, delta: u64) {
 }
 
 MutateAndRelocate(rs: &RootScope, ptr_root: &Root[*u8], val_root: &Root[u64], step: u64) {
-    a := (*ptr_root).Get()
-    b := (*val_root).Get()
+    a := ptr_root.Get()
+    b := val_root.Get()
     RelocateThroughCall(rs, step)
-    a2 := (*ptr_root).Get()
-    b2 := (*val_root).Get()
+    a2 := ptr_root.Get()
+    b2 := val_root.Get()
     Assert(raw.Addr(a2) == raw.Addr(a) + Trunc[uint](step))
     Assert(b2 == b + step)
 }
 
 CallOnCustomStack(new_sp: uint, fn_addr: uint, arg: uint) {
-    if Target.arch == Arch.X64 {
+    if Target.arch == .X64 {
         unsafe "switches SP to caller-owned 16-byte aligned custom stack and restores it on return" {
             asm("push rbx\nmov rbx, rsp\nmov rsp, r8\nsub rsp, 32\nmov rdi, rax\nmov rcx, rax\ncall r9\nmov rsp, rbx\npop rbx",
                 in("r8") new_sp, in("r9") fn_addr, in("rax") arg, out("rdi") _, clobber_abi("C"))
         }
-    } else if Target.arch == Arch.Arm64 {
+    } else if Target.arch == .Arm64 {
         unsafe "switches SP to caller-owned 16-byte aligned custom stack and restores it on return" {
             asm("sub sp, sp, #16\nstr x19, [sp]\nmov x19, sp\nmov sp, x2\nblr x1\nmov sp, x19\nldr x19, [sp]\nadd sp, sp, #16",
                 in("x0") arg, in("x1") fn_addr, in("x2") new_sp, clobber_abi("C"))
@@ -269,7 +269,7 @@ test "Root supports Plain 64-bit values, raw pointers, smaller Plain values, and
 }
 
 test "EnterExternalStack and WithExternalStack resolve task and bounds from a switched custom stack [env MK_CARRIERS=1]" (sys: &System) {
-    if Target.arch != Arch.X64 && Target.arch != Arch.Arm64 { return }
+    if Target.arch != .X64 && Target.arch != .Arm64 { return }
     stack_size := 65536
     mem := rt.HeapAlloc(stack_size, 16)
     Assert(!raw.IsNull(mem))
@@ -300,7 +300,7 @@ test "EnterExternalStack and WithExternalStack resolve task and bounds from a sw
 }
 
 test "EnterExternalStack works with zero unknown bounds and active-carrier fallback without spawning rogue tasks [env MK_CARRIERS=1]" (sys: &System) {
-    if Target.arch != Arch.X64 && Target.arch != Arch.Arm64 { return }
+    if Target.arch != .X64 && Target.arch != .Arm64 { return }
     stack_size := 65536
     mem := rt.HeapAlloc(stack_size, 16)
     Assert(!raw.IsNull(mem))
@@ -326,7 +326,7 @@ DedicatedExtProbe(lo: uint, hi: uint, top: uint) {
 }
 
 test "EnterExternalStack resolves properly on Dedicated and Thread pinned carriers and after yielding" (sys: &System) {
-    if Target.arch != Arch.X64 && Target.arch != Arch.Arm64 { return }
+    if Target.arch != .X64 && Target.arch != .Arm64 { return }
     stack_size := 65536
     mem := rt.HeapAlloc(stack_size, 16)
     Assert(!raw.IsNull(mem))
@@ -348,7 +348,6 @@ test "EnterExternalStack resolves properly on Dedicated and Thread pinned carrie
     }
 
     j := Thread(sys.io, fn(tio: Io) {
-        _ = tio
         t_size := 65536
         mem2 := rt.HeapAlloc(t_size, 16)
         Assert(!raw.IsNull(mem2))

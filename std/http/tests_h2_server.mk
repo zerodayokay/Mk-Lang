@@ -44,10 +44,6 @@ H2SrvFakeConnect(
     conn: net.Conn,
     host: str,
 ): net.Error!net.Conn from h, conn {
-    _ = s
-    _ = h
-    _ = io
-    _ = host
     return conn
 }
 
@@ -59,9 +55,6 @@ H2SrvFakeNegotiate(
     host: str,
     offer: []str,
 ): net.Error!(conn: net.Conn, chosen: int) from h, conn {
-    _ = h
-    _ = io
-    _ = host
     if !s.choose_h2 {
         for i in 0..offer.Len() {
             if offer[i] == "http/1.1" { return (conn, chosen: i) }
@@ -137,8 +130,6 @@ H2SrvBasicHandler(
     res: mut Response,
     link: &Link,
 ): Error!void {
-    _ = a
-    _ = io
     rec.seen_ver.Store(VerCode(res.Version()))
     rec.seen_sec.Store(if res.Secure() { 1 } else { 0 })
     rec.link_ver.Store(VerCode(link.Version()))
@@ -294,9 +285,6 @@ H2SrvH1Handler(
     res: mut Response,
     link: &Link,
 ): Error!void {
-    _ = a
-    _ = io
-    _ = req
     rec.seen_ver.Store(VerCode(res.Version()))
     rec.seen_sec.Store(if res.Secure() { 1 } else { 0 })
     rec.link_ver.Store(VerCode(link.Version()))
@@ -412,7 +400,6 @@ H2SrvFlushAndErrorHandler(
     res: mut Response,
     link: &Link,
 ): Error!void {
-    _ = a
     m := mode.Load()
     if req.path == "/flush" {
         res.code = 200
@@ -597,13 +584,13 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
             mut hp_buf[ho..],
             ":method".AsBytes(),
             "CONNECT".AsBytes(),
-            fields.Mode.NoIndex,
+            .NoIndex,
         ).Must()
         ho += enc.Write(
             mut hp_buf[ho..],
             ":authority".AsBytes(),
             "example.com:443".AsBytes(),
-            fields.Mode.NoIndex,
+            .NoIndex,
         ).Must()
         var wire: [256]u8 = [0; 256]
         (mut wire[0..24]).CopyFrom(&h2.Preface)

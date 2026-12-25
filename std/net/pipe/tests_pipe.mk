@@ -94,7 +94,7 @@ test "Pipe ConnPair Shutdown wakes parked Read and cancelled Read consumes nothi
     scope s := sys.io.Scope() {
         s.go ParkReadPipe(sys.io, &b, &res)
         try sys.io.Sleep(time.Millis(5))
-        try b.Shutdown(sys.io, net.Shutdown.Read)
+        try b.Shutdown(sys.io, .Read)
     }
     var g := res.Lock(sys.io).Must()
     Assert(*g.Ref() == 0)
@@ -226,10 +226,7 @@ test "Pipe MuxPairWith stream limits, Release, Reset, Stop and Close" (sys: &Sys
     var werr: u64 = 0
     var d: [4]u8 = [1, 2, 3, 4]
     cli.Write(sys.io, &s1, &d, false) else err {
-        match err {
-            net.StreamReset(code) { werr = code }
-            _ {}
-        }
+        if err is net.StreamReset(code) { werr = code }
     }
     Assert(werr == 77)
 }

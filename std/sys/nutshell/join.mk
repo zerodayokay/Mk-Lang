@@ -6,12 +6,10 @@
 //
 // How: no thread can be started.
 
-import std.core
-
 /// ThreadStartJoin has std/sys/linux's contract; this placeholder fails
 /// Unsupported (os 38). O(1); allocates nothing.
 export ThreadStartJoin(entry: fn(*u8), arg: *u8, stack: int): OsResult {
-    return OsResult(value: 0, err: core.SysErr.Unsupported, os: 38)
+    return OsResult(value: 0, err: .Unsupported, os: 38)
 }
 
 /// ThreadJoin has std/sys/linux's contract; this placeholder does nothing.

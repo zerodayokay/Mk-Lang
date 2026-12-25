@@ -46,7 +46,7 @@ test "RFC 9113 8.1: a pseudo-header in trailers is malformed" (sys: &System) {
     try TestAdd(h, mut bad, ":status", "200")
     match CheckTrailers(&bad) {
         ok(_) { Assert(false) }
-        err(e) { Assert(e.why == Malformed.PseudoUnknown) }
+        err(e) { Assert(e.why == .PseudoUnknown) }
     }
 }
 
@@ -74,18 +74,18 @@ test "RFC 9113 8.2.1: a name byte in 0x00-0x20, 0x41-0x5a or 0x7f-0xff is malfor
         defer b.Free(h)
         nb: [3]u8 = [b'x', c, b'y']
         try b.Add(h, &nb, "1".AsBytes(), false, 0)
-        TestExpectReqErr(&b, Malformed.NameByte)
+        TestExpectReqErr(&b, .NameByte)
     }
     // High byte 0x80..0xff and empty name.
     var b_hi := try TestReqBlock(h)
     defer b_hi.Free(h)
     hi: [2]u8 = [b'x', 0x80]
     try b_hi.Add(h, &hi, "1".AsBytes(), false, 0)
-    TestExpectReqErr(&b_hi, Malformed.NameByte)
+    TestExpectReqErr(&b_hi, .NameByte)
     var b_empty := try TestReqBlock(h)
     defer b_empty.Free(h)
     try TestAdd(h, mut b_empty, "", "1")
-    TestExpectReqErr(&b_empty, Malformed.NameByte)
+    TestExpectReqErr(&b_empty, .NameByte)
 }
 
 test "RFC 9113 8.2.1: a colon inside a field name is malformed" (sys: &System) {
@@ -93,11 +93,11 @@ test "RFC 9113 8.2.1: a colon inside a field name is malformed" (sys: &System) {
     var b1 := try TestReqBlock(h)
     defer b1.Free(h)
     try TestAdd(h, mut b1, "foo:bar", "1")
-    TestExpectReqErr(&b1, Malformed.NameByte)
+    TestExpectReqErr(&b1, .NameByte)
     var b2 := FieldBlock.New(h)
     defer b2.Free(h)
     try TestAdd(h, mut b2, ":pa:th", "/")
-    TestExpectReqErr(&b2, Malformed.NameByte)
+    TestExpectReqErr(&b2, .NameByte)
 }
 
 test "RFC 9113 8.2.1: NUL, CR or LF in a value is malformed" (sys: &System) {
@@ -108,7 +108,7 @@ test "RFC 9113 8.2.1: NUL, CR or LF in a value is malformed" (sys: &System) {
         defer b.Free(h)
         vb: [3]u8 = [b'a', c, b'b']
         try b.Add(h, "x-val".AsBytes(), &vb, false, 0)
-        TestExpectReqErr(&b, Malformed.ValueByte)
+        TestExpectReqErr(&b, .ValueByte)
     }
 }
 
@@ -119,14 +119,14 @@ test "RFC 9113 8.2.1: a value with leading or trailing SP or HTAB is malformed" 
         var b := try TestReqBlock(h)
         defer b.Free(h)
         try TestAdd(h, mut b, "x-ws", v)
-        TestExpectReqErr(&b, Malformed.ValueByte)
+        TestExpectReqErr(&b, .ValueByte)
     }
     // A value with invalid UTF-8 gives Malformed.NotText.
     var b_utf8 := try TestReqBlock(h)
     defer b_utf8.Free(h)
     bad_u: [2]u8 = [0xFF, 0xFE]
     try b_utf8.Add(h, "x-bin".AsBytes(), &bad_u, false, 0)
-    TestExpectReqErr(&b_utf8, Malformed.NotText)
+    TestExpectReqErr(&b_utf8, .NotText)
 }
 
 test "RFC 9113 8.2.2: connection-specific fields are dropped on send" {
@@ -149,7 +149,7 @@ test "RFC 9113 8.2.2: a connection-specific field is malformed" (sys: &System) {
         var b := try TestReqBlock(h)
         defer b.Free(h)
         try TestAdd(h, mut b, name, "close")
-        TestExpectReqErr(&b, Malformed.Connection)
+        TestExpectReqErr(&b, .Connection)
     }
 }
 
@@ -162,7 +162,7 @@ test "RFC 9113 8.2.2: te other than trailers is malformed" (sys: &System) {
     var bad_req := try TestReqBlock(h)
     defer bad_req.Free(h)
     try TestAdd(h, mut bad_req, "te", "gzip")
-    TestExpectReqErr(&bad_req, Malformed.Te)
+    TestExpectReqErr(&bad_req, .Te)
     // te is not permitted in responses.
     var bad_resp := FieldBlock.New(h)
     defer bad_resp.Free(h)
@@ -170,7 +170,7 @@ test "RFC 9113 8.2.2: te other than trailers is malformed" (sys: &System) {
     try TestAdd(h, mut bad_resp, "te", "trailers")
     match CheckResponse(&bad_resp) {
         ok(_) { Assert(false) }
-        err(e) { Assert(e.why == Malformed.Te) }
+        err(e) { Assert(e.why == .Te) }
     }
 }
 
@@ -206,24 +206,24 @@ test "RFC 9113 8.3: an undefined, misplaced or wrong-direction pseudo-header is 
         TestAdd(h, mut after, "x-one", "1")
         TestAdd(h, mut after, ":path", "/")
     }
-    TestExpectReqErr(&after, Malformed.PseudoAfter)
+    TestExpectReqErr(&after, .PseudoAfter)
     // Undefined / wrong-direction pseudo-header -> PseudoUnknown.
     var proto := try TestReqBlock(h)
     defer proto.Free(h)
     var proto2 := FieldBlock.New(h)
     defer proto2.Free(h)
     try TestAdd(h, mut proto2, ":protocol", "websocket")
-    TestExpectReqErr(&proto2, Malformed.PseudoUnknown)
+    TestExpectReqErr(&proto2, .PseudoUnknown)
     var status_in_req := FieldBlock.New(h)
     defer status_in_req.Free(h)
     try TestAdd(h, mut status_in_req, ":status", "200")
-    TestExpectReqErr(&status_in_req, Malformed.PseudoUnknown)
+    TestExpectReqErr(&status_in_req, .PseudoUnknown)
     var method_in_resp := FieldBlock.New(h)
     defer method_in_resp.Free(h)
     try TestAdd(h, mut method_in_resp, ":method", "GET")
     match CheckResponse(&method_in_resp) {
         ok(_) { Assert(false) }
-        err(e) { Assert(e.why == Malformed.PseudoUnknown) }
+        err(e) { Assert(e.why == .PseudoUnknown) }
     }
 }
 
@@ -235,7 +235,7 @@ test "RFC 9113 8.3: a repeated pseudo-header is malformed" (sys: &System) {
     defer dup.Free(h)
     try TestAdd(h, mut dup, ":method", "GET")
     try TestAdd(h, mut dup, ":method", "POST")
-    TestExpectReqErr(&dup, Malformed.PseudoRepeated)
+    TestExpectReqErr(&dup, .PseudoRepeated)
 }
 
 test "RFC 9113 8.3.1: a request missing :method, :scheme or :path is malformed" (sys: &System) {
@@ -244,7 +244,7 @@ test "RFC 9113 8.3.1: a request missing :method, :scheme or :path is malformed" 
     defer b.Free(h)
     try TestAdd(h, mut b, ":method", "GET")
     try TestAdd(h, mut b, ":scheme", "https")
-    TestExpectReqErr(&b, Malformed.PseudoMissing)
+    TestExpectReqErr(&b, .PseudoMissing)
     // BadScheme when :scheme is not http or https.
     var b_sch := FieldBlock.New(h)
     defer b_sch.Free(h)
@@ -253,7 +253,7 @@ test "RFC 9113 8.3.1: a request missing :method, :scheme or :path is malformed" 
         TestAdd(h, mut b_sch, ":scheme", "ftp")
         TestAdd(h, mut b_sch, ":path", "/")
     }
-    TestExpectReqErr(&b_sch, Malformed.BadScheme)
+    TestExpectReqErr(&b_sch, .BadScheme)
 }
 
 test "RFC 9113 8.3.1: an empty :path, or one not starting with / or *, is malformed" (sys: &System) {
@@ -265,7 +265,7 @@ test "RFC 9113 8.3.1: an empty :path, or one not starting with / or *, is malfor
         TestAdd(h, mut b_empty, ":scheme", "http")
         TestAdd(h, mut b_empty, ":path", "")
     }
-    TestExpectReqErr(&b_empty, Malformed.BadPath)
+    TestExpectReqErr(&b_empty, .BadPath)
     var b_rel := FieldBlock.New(h)
     defer b_rel.Free(h)
     try {
@@ -273,7 +273,7 @@ test "RFC 9113 8.3.1: an empty :path, or one not starting with / or *, is malfor
         TestAdd(h, mut b_rel, ":scheme", "http")
         TestAdd(h, mut b_rel, ":path", "index.html")
     }
-    TestExpectReqErr(&b_rel, Malformed.BadPath)
+    TestExpectReqErr(&b_rel, .BadPath)
     var b_star_get := FieldBlock.New(h)
     defer b_star_get.Free(h)
     try {
@@ -281,7 +281,7 @@ test "RFC 9113 8.3.1: an empty :path, or one not starting with / or *, is malfor
         TestAdd(h, mut b_star_get, ":scheme", "http")
         TestAdd(h, mut b_star_get, ":path", "*")
     }
-    TestExpectReqErr(&b_star_get, Malformed.BadPath)
+    TestExpectReqErr(&b_star_get, .BadPath)
     // OPTIONS * is valid.
     var b_opt := FieldBlock.New(h)
     defer b_opt.Free(h)
@@ -304,7 +304,7 @@ test "RFC 9113 8.3.1: an :authority with userinfo is malformed" (sys: &System) {
         TestAdd(h, mut b, ":authority", "user@example.com")
         TestAdd(h, mut b, ":path", "/")
     }
-    TestExpectReqErr(&b, Malformed.PseudoUnknown)
+    TestExpectReqErr(&b, .PseudoUnknown)
 }
 
 test "RFC 9113 8.3.1: :authority wins over Host" (sys: &System) {
@@ -333,11 +333,11 @@ test "RFC 9113 8.3.1: Host and :authority are compared normalised" (sys: &System
     var bad_host := try TestReqBlock(h)
     defer bad_host.Free(h)
     try TestAdd(h, mut bad_host, "host", "other.com")
-    TestExpectReqErr(&bad_host, Malformed.HostMismatch)
+    TestExpectReqErr(&bad_host, .HostMismatch)
     var bad_port := try TestReqBlock(h)
     defer bad_port.Free(h)
     try TestAdd(h, mut bad_port, "host", "example.com:80")
-    TestExpectReqErr(&bad_port, Malformed.HostMismatch)
+    TestExpectReqErr(&bad_port, .HostMismatch)
 }
 
 test "RFC 9113 8.3.2: a response without :status is malformed" (sys: &System) {
@@ -347,7 +347,7 @@ test "RFC 9113 8.3.2: a response without :status is malformed" (sys: &System) {
     try TestAdd(h, mut empty, "content-type", "text/plain")
     match CheckResponse(&empty) {
         ok(_) { Assert(false) }
-        err(e) { Assert(e.why == Malformed.PseudoMissing) }
+        err(e) { Assert(e.why == .PseudoMissing) }
     }
     // Invalid :status values (2 digits, letters, 101) -> Status.
     bad_statuses: [4]str = ["20", "2000", "abc", "101"]
@@ -357,7 +357,7 @@ test "RFC 9113 8.3.2: a response without :status is malformed" (sys: &System) {
         try TestAdd(h, mut b, ":status", st)
         match CheckResponse(&b) {
             ok(_) { Assert(false) }
-            err(e) { Assert(e.why == Malformed.Status) }
+            err(e) { Assert(e.why == .Status) }
         }
     }
     // Valid 200 with repeated equal content-length succeeds; differing content-length fails.
@@ -374,13 +374,13 @@ test "RFC 9113 8.3.2: a response without :status is malformed" (sys: &System) {
     try TestAdd(h, mut good, "content-length", "43")
     match CheckResponse(&good) {
         ok(_) { Assert(false) }
-        err(e) { Assert(e.why == Malformed.ContentLength) }
+        err(e) { Assert(e.why == .ContentLength) }
     }
     // Non-digit content-length -> ContentLength.
     var bad_cl := try TestReqBlock(h)
     defer bad_cl.Free(h)
     try TestAdd(h, mut bad_cl, "content-length", "-1")
-    TestExpectReqErr(&bad_cl, Malformed.ContentLength)
+    TestExpectReqErr(&bad_cl, .ContentLength)
 }
 
 test "RFC 9113 8.5: CONNECT with :scheme or :path, or without :authority, is malformed" (sys: &System) {
@@ -394,7 +394,7 @@ test "RFC 9113 8.5: CONNECT with :scheme or :path, or without :authority, is mal
     var no_auth := FieldBlock.New(h)
     defer no_auth.Free(h)
     try TestAdd(h, mut no_auth, ":method", "CONNECT")
-    TestExpectReqErr(&no_auth, Malformed.PseudoMissing)
+    TestExpectReqErr(&no_auth, .PseudoMissing)
     var with_scheme := FieldBlock.New(h)
     defer with_scheme.Free(h)
     try {
@@ -402,7 +402,7 @@ test "RFC 9113 8.5: CONNECT with :scheme or :path, or without :authority, is mal
         TestAdd(h, mut with_scheme, ":authority", "a:443")
         TestAdd(h, mut with_scheme, ":scheme", "https")
     }
-    TestExpectReqErr(&with_scheme, Malformed.PseudoUnknown)
+    TestExpectReqErr(&with_scheme, .PseudoUnknown)
     var with_path := FieldBlock.New(h)
     defer with_path.Free(h)
     try {
@@ -410,5 +410,5 @@ test "RFC 9113 8.5: CONNECT with :scheme or :path, or without :authority, is mal
         TestAdd(h, mut with_path, ":authority", "a:443")
         TestAdd(h, mut with_path, ":path", "/")
     }
-    TestExpectReqErr(&with_path, Malformed.PseudoUnknown)
+    TestExpectReqErr(&with_path, .PseudoUnknown)
 }

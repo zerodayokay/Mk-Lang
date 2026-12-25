@@ -13,13 +13,10 @@ import std.mem
 import std.rt
 
 NeverCalled(b: []u8) {
-    _ = b
     Panic("a fuzz target ran with no corpus")
 }
 
 NeverCalledSys(sys: &System, b: []u8) {
-    _ = sys
-    _ = b
     Panic("a FuzzSys target ran with no corpus")
 }
 

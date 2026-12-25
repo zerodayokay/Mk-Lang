@@ -62,7 +62,7 @@ export EcSecret.Generate(io: Io, curve: Curve): Canceled|Error!EcSecret {
         try Random(io, mut b)
         if EcP256Valid(&b) { break }
     }
-    s := EcSecret(curve: Curve.P256, d: b)
+    s := EcSecret(curve: .P256, d: b)
     Wipe(mut b)
     return s
 }
@@ -82,7 +82,7 @@ export EcSecret.FromBytes(curve: Curve, b: []u8): Error!EcSecret {
     if !EcP256Valid(b) { fail BadKey }
     var d: [32]u8 = [0; 32]
     (mut d[..]).CopyFrom(b)
-    return EcSecret(curve: Curve.P256, d)
+    return EcSecret(curve: .P256, d)
 }
 
 /// Writes the public key d G, an uncompressed SEC 1 point (65 bytes for

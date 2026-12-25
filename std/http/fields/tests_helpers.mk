@@ -104,7 +104,7 @@ ToFields(a: &Arena, lines: []str): OutOfMemory![]TField from a, lines *lines int
 // the list budget.
 Fits(h: &Alloc, dec: mut Decoder, got: mut FieldBlock, block: []u8): DecodeError|OutOfMemory!void {
     got.Reset()
-    Assert(try dec.Decode(h, got, block) == Outcome.Fits)
+    Assert(try dec.Decode(h, got, block) == .Fits)
 }
 
 // RfcBlock checks one block of an RFC 7541 Appendix C sequence both ways:

@@ -252,12 +252,9 @@ SendH2Response(
         return
     }
     conn.Respond(io, s, res.code, hs, !send_body) else e {
-        match e {
-            h2.BadField {
-                var empty_hs: [0]H2ResField = []
-                conn.Respond(io, s, 500, &empty_hs, true) else {}
-            }
-            _ {}
+        if e is h2.BadField {
+            var empty_hs: [0]H2ResField = []
+            conn.Respond(io, s, 500, &empty_hs, true) else {}
         }
         return
     }
@@ -290,7 +287,7 @@ HandleH2Request[C: Share, T: Send](
     is_head := req.method == "HEAD"
     var res := Response.New(a)
     res.head = is_head
-    res.version = HttpVersion.Http2
+    res.version = .Http2
     res.secure = wctx.secure
     declared: i64 = if cl := req.Header("content-length") { i64(ParseLength(cl.AsBytes())) } else { -1 }
     h2_body_state := Mutex[H2BodyState].New(H2BodyState(
@@ -301,7 +298,7 @@ HandleH2Request[C: Share, T: Send](
     ))
     h2_body: ?&Mutex[H2BodyState] = if wctx.o.stream_bodies { some(&h2_body_state) } else { none }
     link := Link(
-        version: HttpVersion.Http2,
+        version: .Http2,
         peer: wctx.peer,
         h2_body,
         h3_port: wctx.o.h3_port,

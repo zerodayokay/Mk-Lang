@@ -10,7 +10,6 @@
 import std.runtime
 
 SpinQueueDropInt(x: int) {
-    _ = x
 }
 
 test "SpinQueue FIFO, wraparound, and CloseEach" (sys: &System) {

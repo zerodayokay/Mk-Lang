@@ -94,7 +94,7 @@ SpvLimShapeOf(stride: u32, len: u32, levels: int, tail: int): SpvLimShape {
 
 // The Misuse CheckSpirv reports for b, or none when it accepts b.
 SpvLimCheck(b: []u8): ?Misuse {
-    CheckSpirv(b, Stage.Compute, "main") else e {
+    CheckSpirv(b, .Compute, "main") else e {
         match e {
             Invalid(misuse, ..) { return some(misuse) }
             _ { Panic("CheckSpirv failed with a non-Invalid error") }
@@ -105,7 +105,7 @@ SpvLimCheck(b: []u8): ?Misuse {
 
 // The Misuse ReflectSpirv reports for b, or none when it accepts b.
 SpvLimReflect(a: &Alloc, b: []u8): ?Misuse {
-    r := ReflectSpirv(a, b, Stage.Compute, "main") else e {
+    r := ReflectSpirv(a, b, .Compute, "main") else e {
         match e {
             Invalid(misuse, ..) { return some(misuse) }
             _ { Panic("ReflectSpirv failed with a non-Invalid error") }
@@ -123,7 +123,7 @@ SpvLimIs(m: ?Misuse, want: Misuse): bool {
 }
 
 SpvLimIsLimit(m: ?Misuse): bool {
-    return SpvLimIs(m, Misuse.LimitExceeded)
+    return SpvLimIs(m, .LimitExceeded)
 }
 
 test "spirv type size: array stride times length past 64 bits is LimitExceeded" (sys: &System) {
@@ -228,7 +228,7 @@ test "spirv type size: reflected block sizes are exact" (sys: &System) {
     h := sys.heap.Alloc()
     // f32[4] with stride 16 is 64 bytes.
     b1 := SpvLimBuild(a, SpvLimShapeOf(16, 4, 1, SpvLimStorage))
-    r1 := try ReflectSpirv(h, b1.Items(), Stage.Compute, "main")
+    r1 := try ReflectSpirv(h, b1.Items(), .Compute, "main")
     Assert(r1.bindings.Len() == 1)
     Assert(r1.bindings[0].block_size == 64)
     r1.Free(h)
@@ -236,7 +236,7 @@ test "spirv type size: reflected block sizes are exact" (sys: &System) {
     var sh := SpvLimShapeOf(0, 4, 2, SpvLimUniform)
     sh.off = 8
     b2 := SpvLimBuild(a, sh)
-    r2 := try ReflectSpirv(h, b2.Items(), Stage.Compute, "main")
+    r2 := try ReflectSpirv(h, b2.Items(), .Compute, "main")
     Assert(r2.bindings[0].block_size == 72)
     r2.Free(h)
     // A push-constant vec4 is 16 bytes.
@@ -244,7 +244,7 @@ test "spirv type size: reflected block sizes are exact" (sys: &System) {
     pv.wrap = SpvOpTypeVector
     pv.wrap_n = 4
     b3 := SpvLimBuild(a, pv)
-    r3 := try ReflectSpirv(h, b3.Items(), Stage.Compute, "main")
+    r3 := try ReflectSpirv(h, b3.Items(), .Compute, "main")
     Assert(r3.push_size == 16)
     r3.Free(h)
 }
@@ -318,7 +318,7 @@ test "spirv decorations: a binding past the limit is not dropped" (sys: &System)
     PushOp3(a, mut buf, SpvOpVariable, 91, 97, SpvScUniform)
     Assert(SpvLimIsLimit(SpvLimCheck(buf.Items())))
     // Dynamic ReflectSpirv reads all decorations and catches the duplicate binding!
-    Assert(SpvLimIs(SpvLimReflect(sys.heap.Alloc(), buf.Items()), Misuse.ShaderMismatch))
+    Assert(SpvLimIs(SpvLimReflect(sys.heap.Alloc(), buf.Items()), .ShaderMismatch))
 }
 
 test "spirv decorations: ones the reader never reads do not count" (sys: &System) {
@@ -411,13 +411,13 @@ test "spirv type opcodes without a result word are BadShader" (sys: &System) {
         var last := List[u8].New(a)
         PushHeader(a, mut last, 0x00010600, 10)
         PushOp(a, mut last, ops[i], 1)
-        Assert(SpvLimIs(SpvLimCheck(last.Items()), Misuse.BadShader))
+        Assert(SpvLimIs(SpvLimCheck(last.Items()), .BadShader))
         // In the middle of a module.
         var mid := List[u8].New(a)
         SpvLimStart(a, mut mid, 10)
         PushOp(a, mut mid, ops[i], 1)
         PushOp2(a, mut mid, SpvOpTypeFloat, 2, 32)
-        Assert(SpvLimIs(SpvLimCheck(mid.Items()), Misuse.BadShader))
+        Assert(SpvLimIs(SpvLimCheck(mid.Items()), .BadShader))
     }
 }
 
@@ -457,7 +457,7 @@ SpvLimSized(sys: &System, mem: [4]u32, n: int, decs: int): Error!int {
     PushOp3(a, mut buf, SpvOpTypePointer, 91, SpvScStorageBuffer, 90)
     PushOp3(a, mut buf, SpvOpVariable, 91, 99, SpvScStorageBuffer)
     h := sys.heap.Alloc()
-    r := try ReflectSpirv(h, buf.Items(), Stage.Compute, "main")
+    r := try ReflectSpirv(h, buf.Items(), .Compute, "main")
     size := r.bindings[0].block_size
     r.Free(h)
     return size

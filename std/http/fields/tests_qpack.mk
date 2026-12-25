@@ -41,7 +41,7 @@ test "RFC 9204 Appendix B.1-B.5: encoder/decoder streams, dynamic table, cancell
 
     // B.1: Literal Field Line with Name Reference (static index 1 -> :path=/index.html), RIC=0.
     b1 := try Unhex(a, "0000 510b 2f69 6e64 6578 2e68 746d 6c")
-    Assert(try dec.Decode(h, mut fb, 0, b1) == QOutcome.Fits)
+    Assert(try dec.Decode(h, mut fb, 0, b1) == .Fits)
     Assert(PairsAre(&fb, &[":path: /index.html"]))
     Assert(fb.Get(0).name_index == 2)
     Assert(dec.Owed(mut owed) == 0)
@@ -55,7 +55,7 @@ test "RFC 9204 Appendix B.1-B.5: encoder/decoder streams, dynamic table, cancell
     Assert(TableIs(&dec.table, &[":path: /sample/path", ":authority: www.example.com"], 106))
     fb.Reset()
     sec_b2 := try Unhex(a, "0381 10 11")
-    Assert(try dec.Decode(h, mut fb, 4, sec_b2) == QOutcome.Fits)
+    Assert(try dec.Decode(h, mut fb, 4, sec_b2) == .Fits)
     Assert(PairsAre(&fb, &[":authority: www.example.com", ":path: /sample/path"]))
     n_b2 := dec.Owed(mut owed)
     want_ack_b2 := try Unhex(a, "84")
@@ -76,7 +76,7 @@ test "RFC 9204 Appendix B.1-B.5: encoder/decoder streams, dynamic table, cancell
     // B.4: Stream 8 arrives before Duplicate(2) -> blocks, Cancel(8) emits 0x48; then Duplicate(2) + decode succeeds.
     sec_b4 := try Unhex(a, "0500 80 c1 81")
     fb.Reset()
-    Assert(try dec.Decode(h, mut fb, 8, sec_b4) == QOutcome.Blocked)
+    Assert(try dec.Decode(h, mut fb, 8, sec_b4) == .Blocked)
     dec.Cancel(8)
     n_b4c := dec.Owed(mut owed)
     want_cancel_b4 := try Unhex(a, "48")
@@ -93,7 +93,7 @@ test "RFC 9204 Appendix B.1-B.5: encoder/decoder streams, dynamic table, cancell
         ],
         217,
     ))
-    Assert(try dec.Decode(h, mut fb, 8, sec_b4) == QOutcome.Fits)
+    Assert(try dec.Decode(h, mut fb, 8, sec_b4) == .Fits)
     Assert(PairsAre(&fb, &[":authority: www.example.com", ":path: /", "custom-key: custom-value"]))
     _ = dec.Owed(mut owed)
 
@@ -124,7 +124,7 @@ test "RFC 9204 2.1: the encoder keeps the field order" (sys: &System) {
     defer dec.Free(h)
     var fb := FieldBlock.New(h)
     defer fb.Free(h)
-    Assert(try dec.Decode(h, mut fb, 0, out[0..n]) == QOutcome.Fits)
+    Assert(try dec.Decode(h, mut fb, 0, out[0..n]) == .Fits)
     Assert(PairsAre(
         &fb,
         &[":method: GET", ":scheme: https", ":path: /", "x-one: alpha", "x-two: beta"],
@@ -140,7 +140,7 @@ test "RFC 9204 2.2: the decoder hands fields to the sink in section order" (sys:
     defer fb.Free(h)
     // Static :method GET (17 -> 0xd1), :scheme https (23 -> 0xd7), :path / (1 -> 0xc1).
     sec := try Unhex(a, "0000 d1 d7 c1")
-    Assert(try dec.Decode(h, mut fb, 0, sec) == QOutcome.Fits)
+    Assert(try dec.Decode(h, mut fb, 0, sec) == .Fits)
     Assert(PairsAre(&fb, &[":method: GET", ":scheme: https", ":path: /"]))
 }
 
@@ -213,10 +213,7 @@ test "RFC 9204 3.2.2: an insert before any Set Dynamic Table Capacity is QPACK_E
     match dec.Instructions(h, ins) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                CapacityExceeded {}
-                _ { Assert(false) }
-            }
+            if !(e is CapacityExceeded) { Assert(false) }
         }
     }
 }
@@ -350,10 +347,7 @@ test "RFC 9204 4.1.2: bad Huffman padding in a field line is QPACK_DECOMPRESSION
     match dec.Decode(h, mut fb, 0, bad_sec) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                BadHuffman {}
-                _ { Assert(false) }
-            }
+            if !(e is BadHuffman) { Assert(false) }
         }
     }
     // Encoder stream: cap 256, Insert Literal Name H=1 len=1 byte 0x00.
@@ -361,10 +355,7 @@ test "RFC 9204 4.1.2: bad Huffman padding in a field line is QPACK_DECOMPRESSION
     match dec.Instructions(h, bad_enc) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                BadHuffman {}
-                _ { Assert(false) }
-            }
+            if !(e is BadHuffman) { Assert(false) }
         }
     }
 }
@@ -381,10 +372,7 @@ test "RFC 9204 7.4: an integer too large on a request stream is a stream QPACK_D
     match dec.Decode(h, mut fb, 0, huge) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                BadInteger {}
-                _ { Assert(false) }
-            }
+            if !(e is BadInteger) { Assert(false) }
         }
     }
 }
@@ -400,20 +388,14 @@ test "RFC 9204 4.5.1: a section cut inside its prefix is QPACK_DECOMPRESSION_FAI
     match dec.Decode(h, mut fb, 0, &empty) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                Truncated {}
-                _ { Assert(false) }
-            }
+            if !(e is Truncated) { Assert(false) }
         }
     }
     one := try Unhex(a, "00")
     match dec.Decode(h, mut fb, 0, one) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                Truncated {}
-                _ { Assert(false) }
-            }
+            if !(e is Truncated) { Assert(false) }
         }
     }
 }
@@ -432,7 +414,7 @@ test "RFC 9204 4.5.1: our sections start with 00 00 and reference only the stati
     defer client.Free(h)
     var fb := FieldBlock.New(h)
     defer fb.Free(h)
-    Assert(try client.Decode(h, mut fb, 0, out[0..n]) == QOutcome.Fits)
+    Assert(try client.Decode(h, mut fb, 0, out[0..n]) == .Fits)
     Assert(PairsAre(&fb, &[":method: GET", "x-custom: value"]))
     // PeerInstructions accepts Stream Cancellation and rejects Section Ack and Insert Count Inc.
     canc := try Unhex(a, "44")
@@ -441,20 +423,14 @@ test "RFC 9204 4.5.1: our sections start with 00 00 and reference only the stati
     match enc.PeerInstructions(ack) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                BadInstruction {}
-                _ { Assert(false) }
-            }
+            if !(e is BadInstruction) { Assert(false) }
         }
     }
     inc := try Unhex(a, "01")
     match enc.PeerInstructions(inc) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                BadInstruction {}
-                _ { Assert(false) }
-            }
+            if !(e is BadInstruction) { Assert(false) }
         }
     }
 }
@@ -470,10 +446,7 @@ test "RFC 9204 4.5.1.1: a non-zero Required Insert Count at capacity 0 is QPACK_
     match client.Decode(h, mut fb, 0, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                BadRequiredInsertCount {}
-                _ { Assert(false) }
-            }
+            if !(e is BadRequiredInsertCount) { Assert(false) }
         }
     }
 }
@@ -490,10 +463,7 @@ test "RFC 9204 4.5.1.1: an encoded insert count above FullRange is QPACK_DECOMPR
     match dec.Decode(h, mut fb, 0, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                BadRequiredInsertCount {}
-                _ { Assert(false) }
-            }
+            if !(e is BadRequiredInsertCount) { Assert(false) }
         }
     }
 }
@@ -540,10 +510,7 @@ test "RFC 9204 4.5.1.2: a negative Base is QPACK_DECOMPRESSION_FAILED" (sys: &Sy
     match dec.Decode(h, mut fb, 0, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                BadBase {}
-                _ { Assert(false) }
-            }
+            if !(e is BadBase) { Assert(false) }
         }
     }
 }
@@ -557,31 +524,28 @@ test "RFC 9204 2.1.2: blocked sections unblock on inserts and fail BlockedLimit 
     defer fb.Free(h)
     // Two blocked sections (RIC=1 -> enc=2, S=0, DeltaBase=0, post-base? No, rel=0 Base=1 -> 02 00 80).
     sec := try Unhex(a, "0200 80")
-    Assert(try dec.Decode(h, mut fb, 4, sec) == QOutcome.Blocked)
-    Assert(try dec.Decode(h, mut fb, 8, sec) == QOutcome.Blocked)
+    Assert(try dec.Decode(h, mut fb, 4, sec) == .Blocked)
+    Assert(try dec.Decode(h, mut fb, 8, sec) == .Blocked)
     // A 3rd distinct stream exceeds max_blocked=2 -> BlockedLimit.
     match dec.Decode(h, mut fb, 12, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                BlockedLimit {}
-                _ { Assert(false) }
-            }
+            if !(e is BlockedLimit) { Assert(false) }
         }
     }
     // Cancel stream 4 frees one slot -> stream 12 can now block.
     dec.Cancel(4)
-    Assert(try dec.Decode(h, mut fb, 12, sec) == QOutcome.Blocked)
+    Assert(try dec.Decode(h, mut fb, 12, sec) == .Blocked)
     // Insert 1 entry -> Unblocked returns 8 and 12; both decode.
     ins := try Unhex(a, "3fe101 43 782d61 01 31")
     Assert(try dec.Instructions(h, ins) == ins.Len())
     var unb: [4]i64 = [0; 4]
     nu := dec.Unblocked(mut unb)
     Assert(nu == 2 && unb[0] == 8 && unb[1] == 12)
-    Assert(try dec.Decode(h, mut fb, 8, sec) == QOutcome.Fits)
+    Assert(try dec.Decode(h, mut fb, 8, sec) == .Fits)
     Assert(PairsAre(&fb, &["x-a: 1"]))
     fb.Reset()
-    Assert(try dec.Decode(h, mut fb, 12, sec) == QOutcome.Fits)
+    Assert(try dec.Decode(h, mut fb, 12, sec) == .Fits)
     Assert(PairsAre(&fb, &["x-a: 1"]))
 }
 
@@ -600,10 +564,7 @@ test "RFC 9204 2.2.3: a reference at or past the Required Insert Count is QPACK_
     match dec.Decode(h, mut fb, 0, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                BadIndex {}
-                _ { Assert(false) }
-            }
+            if !(e is BadIndex) { Assert(false) }
         }
     }
 }
@@ -623,10 +584,7 @@ test "RFC 9204 2.2.3: a reference to an evicted entry is QPACK_DECOMPRESSION_FAI
     match dec.Decode(h, mut fb, 0, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                BadIndex {}
-                _ { Assert(false) }
-            }
+            if !(e is BadIndex) { Assert(false) }
         }
     }
 }
@@ -661,7 +619,7 @@ test "RFC 9204 4.5.2-4.5.6: all five field-line representations, post-Base and s
     // 6) 4.5.6 Literal with literal name, N=1, H=1 ("www.example.com" Huffman), value raw "z":
     //    001_1_1_100 (0x3c -> len=12: 7 + 5 -> 0x3f 0x05) + f1e3c2e5f23a6ba0ab90f4ff + 0x01 + "z"
     sec := try Unhex(a, "0a82 d1 81 11 70 01 68 0a 02 7638 3f05 f1e3c2e5f23a6ba0ab90f4ff 01 7a")
-    Assert(try dec.Decode(h, mut fb, 4, sec) == QOutcome.Fits)
+    Assert(try dec.Decode(h, mut fb, 4, sec) == .Fits)
     Assert(PairsAre(
         &fb,
         &[":method: GET", "x: 4", "x: 7", ":authority: h", "x: v8", "www.example.com: z"],
@@ -682,7 +640,7 @@ test "RFC 9204 4.5.2-4.5.6: all five field-line representations, post-Base and s
     defer dec2.Free(h)
     var fb2 := FieldBlock.New(h)
     defer fb2.Free(h)
-    Assert(try dec2.Decode(h, mut fb2, 0, buf[0..m]) == QOutcome.Fits)
+    Assert(try dec2.Decode(h, mut fb2, 0, buf[0..m]) == .Fits)
     Assert(PairsAre(
         &fb2,
         &[":method: GET", "x: 4", "x: 7", ":authority: h", "x: v8", "www.example.com: z"],
@@ -705,7 +663,7 @@ test "RFC 9204 7.1.3: a sensitive field is sent with the N bit" (sys: &System) {
     defer dec.Free(h)
     var fb := FieldBlock.New(h)
     defer fb.Free(h)
-    Assert(try dec.Decode(h, mut fb, 0, buf[0..n]) == QOutcome.Fits)
+    Assert(try dec.Decode(h, mut fb, 0, buf[0..n]) == .Fits)
     Assert(fb.Get(0).sensitive && fb.Get(1).sensitive && !fb.Get(2).sensitive)
 }
 
@@ -718,6 +676,6 @@ test "QPACK decoder list_bytes TooLarge validates the remainder and stays bounde
     defer fb.Free(h)
     // Two fields: :path=/ (38 bytes) + x-custom=123456 (46 bytes > remaining 12).
     sec := try Unhex(a, "0000 c1 2701 782d637573746f6d 06 313233343536")
-    Assert(try dec.Decode(h, mut fb, 0, sec) == QOutcome.TooLarge)
+    Assert(try dec.Decode(h, mut fb, 0, sec) == .TooLarge)
     Assert(fb.Len() == 1 && PairsAre(&fb, &[":path: /"]))
 }

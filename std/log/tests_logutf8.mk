@@ -12,12 +12,12 @@ IntoText[A: Fields[Format] + Plain](io: Io, t: mut Text, timed: bool, const f: s
     var w := t.Writer()
     var failed := false
     if timed {
-        var l := Logger.NewTimed(io, mut w, Level.Debug)
+        var l := Logger.NewTimed(io, mut w, .Debug)
         l.Info(f, args) else {
             failed = true
         }
     } else {
-        var l := Logger.New(mut w, Level.Debug)
+        var l := Logger.New(mut w, .Debug)
         l.Info(f, args) else {
             failed = true
         }
@@ -50,12 +50,12 @@ Straddles(sys: &System, k: int, c: str) {
     xs := Xs(sys.arena, k)
     s := Cat(sys.arena, xs, c, "z")
     var t := Text.New(sys.arena)
-    Assert(!IntoText(sys.io, mut t, false, "{s}", (s)))
+    Assert(!IntoText(sys.io, mut t, false, "{s}"))
     Assert(t.Len() == 5 + k + c.Len() + 2)
-    Assert(t.Str() == Expected(sys.arena, Level.Info, "{s}", (s)))
+    Assert(t.Str() == Expected(sys.arena, .Info, "{s}"))
     var u := Text.New(sys.arena)
-    Assert(!IntoText(sys.io, mut u, false, "{a}{c}z", (a: xs, c)))
-    Assert(u.Str() == Expected(sys.arena, Level.Info, "{a}{c}z", (a: xs, c)))
+    Assert(!IntoText(sys.io, mut u, false, "{xs}{c}z"))
+    Assert(u.Str() == Expected(sys.arena, .Info, "{xs}{c}z"))
 }
 
 test "A 2, 3 or 4-byte character at every offset around bytes 256 and 512 goes into a Text whole, as Print writes it" (sys: &System) {
@@ -78,14 +78,14 @@ test "Lines made only of multi-byte characters, in one field and in many pieces,
         for n in [50, 85, 86, 127, 128, 129, 170, 171, 1250] {
             s := Reps(sys.arena, c, n)
             var t := Text.New(sys.arena)
-            Assert(!IntoText(sys.io, mut t, false, "{s}", (s)))
-            Assert(t.Str() == Expected(sys.arena, Level.Info, "{s}", (s)))
+            Assert(!IntoText(sys.io, mut t, false, "{s}"))
+            Assert(t.Str() == Expected(sys.arena, .Info, "{s}"))
             // after 250 bytes of x the field's first part tops the buffer up
             // and its rest past the buffer goes straight through
             xs := Xs(sys.arena, 250)
             var u := Text.New(sys.arena)
-            Assert(!IntoText(sys.io, mut u, false, "{a}{s}", (a: xs, s)))
-            Assert(u.Str() == Expected(sys.arena, Level.Info, "{a}{s}", (a: xs, s)))
+            Assert(!IntoText(sys.io, mut u, false, "{xs}{s}"))
+            Assert(u.Str() == Expected(sys.arena, .Info, "{xs}{s}"))
         }
     }
     // a slice of 400 strings, each written as its own piece between ", "
@@ -95,7 +95,7 @@ test "Lines made only of multi-byte characters, in one field and in many pieces,
     }
     var t := Text.New(sys.arena)
     Assert(!IntoText(sys.io, mut t, false, "v={v}", (v: parts[..])))
-    want := Expected(sys.arena, Level.Info, "v={v}", (v: parts[..]))
+    want := Expected(sys.arena, .Info, "v={v}", (v: parts[..]))
     Assert(want.Len() > 2000)
     Assert(t.Str() == want)
 }
@@ -104,8 +104,8 @@ test "A timed line with a character across byte 256 goes into a Text whole" (sys
     for k in 230..260 {
         s := Cat(sys.arena, Xs(sys.arena, k), "😀", "z")
         var t := Text.New(sys.arena)
-        Assert(!IntoText(sys.io, mut t, true, "{s}", (s)))
-        Assert(StampedRest(t.Str()) == Expected(sys.arena, Level.Info, "{s}", (s)))
+        Assert(!IntoText(sys.io, mut t, true, "{s}"))
+        Assert(StampedRest(t.Str()) == Expected(sys.arena, .Info, "{s}"))
     }
 }
 

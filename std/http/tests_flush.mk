@@ -180,7 +180,6 @@ struct FlStreamSink {
 }
 
 FlSinkWrite(s: mut FlStreamSink, io: Io, src: []u8): WriteError!void {
-    _ = io
     for b in src {
         s.h = (s.h ^ u64(b)) *% 1099511628211
     }
@@ -191,8 +190,6 @@ FlSinkWrite(s: mut FlStreamSink, io: Io, src: []u8): WriteError!void {
 }
 
 FlSinkFlush(s: mut FlStreamSink, io: Io): WriteError!void {
-    _ = s
-    _ = io
 }
 
 const FlSinkPort = core.WritePortMut[FlStreamSink].New(FlSinkWrite, FlSinkFlush)

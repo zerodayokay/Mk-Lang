@@ -40,7 +40,7 @@ test "a Capped keeps what fits, counts the rest and resets" (sys: &System) {
     var c := Capped.New(mut b)
     var w := c.Writer()
     n := 42
-    try Print(mut w, "n={n:>4}|", (n))
+    try Print(mut w, "n={n:>4}|")
     Assert(str.From(c.Bytes()).Must() == "n=  42|")
     Assert(c.Dropped() == 0)
     var w2 := c.Writer()
@@ -73,7 +73,7 @@ test "a buffered Sink formats a line into one write at Flush" (sys: &System) {
     code: u32 = 6
     h: u64 = 0xBEEF
     x: i64 = -25
-    try Print(mut w, "panic: {m} (code {code}) 0x{h:x} {x:+05}\n", (m: "must", code, h, x))
+    try Print(mut w, "panic: {m} (code {code}) 0x{h:x} {x:+05}\n", (m: "must"))
     try w.Flush()
     Assert(TwGot(&d) == "panic: must (code 6) 0xbeef -0025\n")
     Assert(d.calls == 1)
@@ -137,7 +137,7 @@ test "a Sink made at run time works as a const one does" (sys: &System) {
     var d := TwNew(-1)
     var buf: [16]u8 = [0; 16]
     var w := port.Writer(mut d, mut buf)
-    try Print(mut w, "{a}-{b}", (a: 1, b: true))
+    try Print(mut w, "{a}-{true}", (a: 1))
     try w.Flush()
     Assert(TwGot(&d) == "1-true")
 }

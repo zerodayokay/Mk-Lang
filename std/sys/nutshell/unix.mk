@@ -22,7 +22,6 @@ export UnixListen(path: []u8, backlog: int): OsResult {
 /// UnixUnbind has std/sys/linux's contract; this placeholder removes
 /// nothing. O(1); allocates nothing.
 export UnixUnbind(path: []u8) {
-    _ = path
 }
 
 /// UnixConnect has std/sys/linux's contract; this placeholder answers

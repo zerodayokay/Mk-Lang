@@ -203,24 +203,15 @@ test "H2 client retains the stream notification before a follower starts waiting
     s := cli.TryOpen(io, &p, &hs, true).Must().Must()
     defer cli.Release(s)
     party := ReaderParty(s.index)
-    match cli.Begin(nc, PartyDrive) {
-        lead.Step.Lead {}
-        _ { Assert(false) }
-    }
-    match cli.Begin(nc, party) {
-        lead.Step.Wait {}
-        _ { Assert(false) }
-    }
+    if !(cli.Begin(nc, PartyDrive) is lead.Step.Lead) { Assert(false) }
+    if !(cli.Begin(nc, party) is lead.Step.Wait) { Assert(false) }
 
     cli.HandleRstStream(nc, 1, RefusedStream, time.Now(nc)).Must()
     scope w := io.Scope() {
         w.CancelAfter(time.Seconds(1))
         cli.Party(party).Wait(io).Must()
     }
-    match cli.Begin(nc, party) {
-        lead.Step.Done {}
-        _ { Assert(false) }
-    }
+    if !(cli.Begin(nc, party) is lead.Step.Done) { Assert(false) }
     Assert(cli.End(nc, party) == -1)
     Assert(cli.End(nc, PartyDrive) == -1)
 }
@@ -434,7 +425,7 @@ impl net.Transport for DriveReadProbe {
     }
 
     Close(&self, io: Io): net.Error!void {
-        try self.inner.Shutdown(io, net.Shutdown.Both)
+        try self.inner.Shutdown(io, .Both)
     }
 
     Abandon(self) {

@@ -127,7 +127,7 @@ export const KindDir: u32 = 5
 /// it is the pid, which nothing closes.
 /// O(1); allocates nothing.
 export ProcHandleIsFd(): bool {
-    return Target.os != Os.Macos
+    return Target.os != .Macos
 }
 
 /// KindProcess is HandleRec.kind of a child process (os the pidfd, the
@@ -355,7 +355,7 @@ export Rec(h: uint): *HandleRec {
 /// O(1): one or two system calls; frees the record (and a directory block) when
 /// the close succeeds.
 export CloseRuntimeHandle(h: uint): sys.OsResult {
-    ok := sys.OsResult(value: 0, err: core.SysErr.None, os: 0)
+    ok := sys.OsResult(value: 0, err: .None, os: 0)
     if h == 0 { return ok }
     r := Rec(h)
     unsafe "a live runtime handle" {
@@ -392,7 +392,7 @@ export CloseRuntimeHandle(h: uint): sys.OsResult {
             }
             res = sys.Close((*r).os)
         }
-        if res.err == core.SysErr.None {
+        if res.err == .None {
             FreeRec(r)
         } else {
             (*r).released = true
@@ -411,7 +411,7 @@ export CloseRuntimeHandle(h: uint): sys.OsResult {
 export HandleWrite(h: uint, data: []u8, pos: i64): sys.OsResult {
     r := Rec(h)
     unsafe "a live runtime handle" {
-        if (*r).async { return sys.OsResult(value: 0, err: core.SysErr.Other, os: 0) }
+        if (*r).async { return sys.OsResult(value: 0, err: .Other, os: 0) }
         if (*r).console { return sys.WriteConsole((*r).os, data, mut (*r).carry) }
         return sys.WriteSync((*r).os, data, pos)
     }
@@ -424,7 +424,7 @@ export IoOf(r: sys.OsResult): core.IoResult {
 }
 
 OtherResult(): core.IoResult {
-    return core.IoResult(value: 0, err: core.SysErr.Other, os: 0)
+    return core.IoResult(value: 0, err: .Other, os: 0)
 }
 
 /// DirectTable is the IoTable of DirectIo: write runs on the calling thread
@@ -500,7 +500,7 @@ DirectSignal(io: Io, s: u32): core.IoResult {
 // tolerates.
 DirectWait(io: Io, addr: *u32, expected: u32): core.IoResult {
     sys.ThreadYield()
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 DirectWake(io: Io, addr: *u32, all: bool) {

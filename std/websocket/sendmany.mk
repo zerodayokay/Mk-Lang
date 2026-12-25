@@ -50,7 +50,7 @@ WriteHalf.NextKey(mut self, io: Io): net.Error![4]u8 {
 
 // OpOf is the opcode of a message of kind.
 OpOf(kind: Kind): u8 {
-    return if kind == Kind.Text { OpText } else { OpBinary }
+    return if kind == .Text { OpText } else { OpBinary }
 }
 
 // Batch is a batch of frames being written under wr: the bytes staged in
@@ -149,7 +149,6 @@ struct FrameBytes {
 // CopyFrame stages one ServerFrame's bytes in b (With's callback), keeping
 // the first error in b.err; after an error it stages nothing.
 CopyFrame(v: &FrameBytes, side: int, b: mut Batch) *b into b {
-    _ = side
     if b.err.IsSome() { return }
     b.Bytes(v.wire) else e {
         b.err = some(e)
@@ -260,7 +259,7 @@ State.WriteMany(&self, conn: &net.Conn, io: Io, src: &Source): Error!void {
 export Conn.SendMany(&self, io: Io, kind: Kind, msgs: [][]u8): Error!void {
     hv := self.box.Ref()
     try hv.Check(io)
-    if kind == Kind.Text {
+    if kind == .Text {
         for m in msgs {
             if !simd.ValidUtf8(m) { fail Protocol(code: CloseBadData) }
         }
@@ -340,7 +339,7 @@ EncodeFrame(h: &Heap, op: u8, data: []u8): OutOfMemory!ServerFrame {
 /// hold the frame. O(data); allocates one box on h and an arena of at
 /// least 4 KiB that holds the frame.
 export FrameServer(h: &Heap, kind: Kind, data: []u8): Protocol|OutOfMemory!ServerFrame {
-    if kind == Kind.Text && !simd.ValidUtf8(data) { fail Protocol(code: CloseBadData) }
+    if kind == .Text && !simd.ValidUtf8(data) { fail Protocol(code: CloseBadData) }
     return try EncodeFrame(h, OpOf(kind), data)
 }
 
@@ -356,7 +355,7 @@ export FrameServerDeflated(
     kind: Kind,
     data: []u8,
 ): Protocol|OutOfMemory!ServerFrame {
-    if kind == Kind.Text && !simd.ValidUtf8(data) { fail Protocol(code: CloseBadData) }
+    if kind == .Text && !simd.ValidUtf8(data) { fail Protocol(code: CloseBadData) }
     var scratch := try Arena.New(h)
     defer scratch.Free()
     z := try DeflateMessage(&scratch, io, data)

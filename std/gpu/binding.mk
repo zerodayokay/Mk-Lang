@@ -155,69 +155,65 @@ export Device.NewBindGroupLayout(
 ): Error!BindGroupLayout {
     try self.CheckAlive()
     lim := self.Limits()
-    if entries.Len() > lim.max_bindings_per_group {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if entries.Len() > lim.max_bindings_per_group { fail Invalid(misuse: .LimitExceeded, at: -1) }
     var dyn_count := 0
     for i in 0..entries.Len() {
         e := &entries[i]
         if e.binding < 0 || e.binding >= lim.max_bindings_per_group {
-            fail Invalid(misuse: Misuse.LimitExceeded, at: i)
+            fail Invalid(misuse: .LimitExceeded, at: i)
         }
         if !e.visibility.vertex && !e.visibility.fragment && !e.visibility.compute {
-            fail Invalid(misuse: Misuse.BadLayout, at: i)
+            fail Invalid(misuse: .BadLayout, at: i)
         }
         match e.kind {
             .Uniform(dynamic, min_size) {
-                if min_size <= 0 { fail Invalid(misuse: Misuse.BadLayout, at: i) }
+                if min_size <= 0 { fail Invalid(misuse: .BadLayout, at: i) }
                 if min_size > lim.max_uniform_binding {
-                    fail Invalid(misuse: Misuse.LimitExceeded, at: i)
+                    fail Invalid(misuse: .LimitExceeded, at: i)
                 }
                 if dynamic {
-                    if min_size % 16 != 0 { fail Invalid(misuse: Misuse.BadLayout, at: i) }
+                    if min_size % 16 != 0 { fail Invalid(misuse: .BadLayout, at: i) }
                     dyn_count += 1
                 }
             }
             .Storage(read_only, min_size, stride) {
                 if !read_only && (e.visibility.vertex || e.visibility.fragment) {
-                    fail Invalid(misuse: Misuse.StorageWriteInRender, at: i)
+                    fail Invalid(misuse: .StorageWriteInRender, at: i)
                 }
                 if min_size < 0 || min_size > lim.max_storage_binding {
-                    fail Invalid(misuse: Misuse.LimitExceeded, at: i)
+                    fail Invalid(misuse: .LimitExceeded, at: i)
                 }
                 if stride < 0 || (stride > 0 && stride % 4 != 0) {
-                    fail Invalid(misuse: Misuse.BadLayout, at: i)
+                    fail Invalid(misuse: .BadLayout, at: i)
                 }
             }
             .Texture(dimension, multisampled, ..) {
-                if multisampled && dimension != ViewDimension.D2 {
-                    fail Invalid(misuse: Misuse.BadLayout, at: i)
-                }
+                if multisampled && dimension != .D2 { fail Invalid(misuse: .BadLayout, at: i) }
             }
             .Sampler(..) {}
             .TopLevel {
-                if !self.Features().ray_query { fail Missing(feature: Feature.RayQuery) }
+                if !self.Features().ray_query { fail Missing(feature: .RayQuery) }
                 if e.visibility.vertex || e.visibility.fragment {
-                    fail Invalid(misuse: Misuse.BadLayout, at: i)
+                    fail Invalid(misuse: .BadLayout, at: i)
                 }
             }
             .StorageTexture(format, dimension, read_only) {
                 if !read_only && (e.visibility.vertex || e.visibility.fragment) {
-                    fail Invalid(misuse: Misuse.StorageWriteInRender, at: i)
+                    fail Invalid(misuse: .StorageWriteInRender, at: i)
                 }
-                if dimension == ViewDimension.Cube || dimension == ViewDimension.CubeArray {
-                    fail Invalid(misuse: Misuse.BadLayout, at: i)
+                if dimension == .Cube || dimension == .CubeArray {
+                    fail Invalid(misuse: .BadLayout, at: i)
                 }
                 if !self.FormatCaps(format).storage {
-                    fail Invalid(misuse: Misuse.FormatCapability, at: i)
+                    fail Invalid(misuse: .FormatCapability, at: i)
                 }
             }
         }
         for j in 0..i {
-            if entries[j].binding == e.binding { fail Invalid(misuse: Misuse.BadLayout, at: i) }
+            if entries[j].binding == e.binding { fail Invalid(misuse: .BadLayout, at: i) }
         }
     }
-    if dyn_count > lim.max_dynamic_uniforms { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+    if dyn_count > lim.max_dynamic_uniforms { fail Invalid(misuse: .LimitExceeded, at: -1) }
     a := self.heap.Alloc()
     var sorted := HeapList[LayoutEntry].New(a)
     onerr sorted.Free(a)
@@ -297,8 +293,6 @@ struct PipelineLayoutEntry {
 }
 
 PipelineLayoutEntry.Free(self, a: &Alloc) {
-    _ = self
-    _ = a
 }
 
 struct StageCounts {
@@ -315,7 +309,7 @@ AddStageCounts(c: mut StageCounts, kind: BindingKind, lim: &DeviceLimits): Inval
             c.u += 1
             if c.u > lim.max_uniforms_per_stage {
                 fail Invalid(
-                    misuse: Misuse.LimitExceeded,
+                    misuse: .LimitExceeded,
                     at: -1,
                 )
             }
@@ -324,7 +318,7 @@ AddStageCounts(c: mut StageCounts, kind: BindingKind, lim: &DeviceLimits): Inval
             c.s += 1
             if c.s > lim.max_storage_per_stage {
                 fail Invalid(
-                    misuse: Misuse.LimitExceeded,
+                    misuse: .LimitExceeded,
                     at: -1,
                 )
             }
@@ -333,7 +327,7 @@ AddStageCounts(c: mut StageCounts, kind: BindingKind, lim: &DeviceLimits): Inval
             c.t += 1
             if c.t > lim.max_textures_per_stage {
                 fail Invalid(
-                    misuse: Misuse.LimitExceeded,
+                    misuse: .LimitExceeded,
                     at: -1,
                 )
             }
@@ -342,20 +336,20 @@ AddStageCounts(c: mut StageCounts, kind: BindingKind, lim: &DeviceLimits): Inval
             c.smp += 1
             if c.smp > lim.max_samplers_per_stage {
                 fail Invalid(
-                    misuse: Misuse.LimitExceeded,
+                    misuse: .LimitExceeded,
                     at: -1,
                 )
             }
         }
         .TopLevel {
             c.top += 1
-            if c.top > MaxTopLevelsPerStage { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+            if c.top > MaxTopLevelsPerStage { fail Invalid(misuse: .LimitExceeded, at: -1) }
         }
         .StorageTexture(..) {
             c.s += 1
             if c.s > lim.max_storage_per_stage {
                 fail Invalid(
-                    misuse: Misuse.LimitExceeded,
+                    misuse: .LimitExceeded,
                     at: -1,
                 )
             }
@@ -370,11 +364,11 @@ ValidatePipelineLayoutGroups(
     immediates: int,
 ): Invalid!PipelineLayoutEntry {
     lim := st.limits
-    if groups.Len() > lim.max_bind_groups { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+    if groups.Len() > lim.max_bind_groups { fail Invalid(misuse: .LimitExceeded, at: -1) }
     if immediates < 0 || immediates > lim.max_immediates {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        fail Invalid(misuse: .LimitExceeded, at: -1)
     }
-    if immediates % 4 != 0 { fail Invalid(misuse: Misuse.BadLayout, at: -1) }
+    if immediates % 4 != 0 { fail Invalid(misuse: .BadLayout, at: -1) }
     var gslots: [4]u32 = [0; 4]
     var gfps: [4]u64 = [0; 4]
     var total_dyn := 0
@@ -385,7 +379,7 @@ ValidatePipelineLayoutGroups(
     for gi in 0..groups.Len() {
         g := groups[gi]
         if g.device != serial || !st.bg_layouts.IsLive(g.slot, g.generation) {
-            fail Invalid(misuse: Misuse.StaleHandle, at: gi)
+            fail Invalid(misuse: .StaleHandle, at: gi)
         }
         bgl := st.bg_layouts.Get(g.slot)
         gslots[gi] = g.slot
@@ -398,7 +392,7 @@ ValidatePipelineLayoutGroups(
             if e.visibility.compute { try AddStageCounts(mut cs_c, e.kind, &lim) }
         }
     }
-    if total_dyn > lim.max_dynamic_uniforms { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+    if total_dyn > lim.max_dynamic_uniforms { fail Invalid(misuse: .LimitExceeded, at: -1) }
     return PipelineLayoutEntry(
         group_slots: gslots,
         group_fps: gfps,
@@ -560,10 +554,10 @@ ViewCompatibleSampleType(
     if IsDepthStencilFormat(fmt) {
         match aspect {
             .Stencil {
-                return want == SampleType.Uint
+                return want == .Uint
             }
             .All | .Depth {
-                return want == SampleType.Depth || want == SampleType.UnfilterableFloat
+                return want == .Depth || want == .UnfilterableFloat
             }
         }
     }
@@ -584,10 +578,10 @@ BuildBindGroupEntry(
     entries: []BindEntry,
 ): Error!BindGroupEntry from a {
     if !st.bg_layouts.IsLive(layout.slot, layout.generation) {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
+        fail Invalid(misuse: .StaleHandle, at: -1)
     }
     bgl := st.bg_layouts.Get(layout.slot)
-    if entries.Len() != bgl.entries.Len() { fail Invalid(misuse: Misuse.BindMismatch, at: -1) }
+    if entries.Len() != bgl.entries.Len() { fail Invalid(misuse: .BindMismatch, at: -1) }
     lim := st.limits
     var bufs := HeapList[BoundBufRec].New(a)
     onerr bufs.Free(a)
@@ -607,27 +601,27 @@ BuildBindGroupEntry(
         var found_idx := -1
         for ei in 0..entries.Len() {
             if entries[ei].binding == le.binding {
-                if found_idx >= 0 { fail Invalid(misuse: Misuse.BindMismatch, at: ei) }
+                if found_idx >= 0 { fail Invalid(misuse: .BindMismatch, at: ei) }
                 found_idx = ei
             }
         }
-        if found_idx < 0 { fail Invalid(misuse: Misuse.BindMismatch, at: li) }
+        if found_idx < 0 { fail Invalid(misuse: .BindMismatch, at: li) }
         be := &entries[found_idx]
         match le.kind {
             .Uniform(dynamic, min_size) {
                 match be.bound {
                     .Buffer(b, offset, size) {
                         if b.device != serial || !st.buffers.IsLive(b.slot, b.generation) {
-                            fail Invalid(misuse: Misuse.StaleHandle, at: found_idx)
+                            fail Invalid(misuse: .StaleHandle, at: found_idx)
                         }
                         be_buf := st.buffers.Get(b.slot)
                         ok_usage := if dynamic { be_buf.usage.uniform_dynamic } else { be_buf.usage.uniform }
-                        if !ok_usage { fail Invalid(misuse: Misuse.BindMismatch, at: found_idx) }
+                        if !ok_usage { fail Invalid(misuse: .BindMismatch, at: found_idx) }
                         if offset < 0 || offset % lim.uniform_offset_align != 0 || size < min_size || i64(offset) + i64(size) > i64(be_buf.size) {
-                            fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
+                            fail Invalid(misuse: .BindMismatch, at: found_idx)
                         }
                         if size > lim.max_uniform_binding {
-                            fail Invalid(misuse: Misuse.LimitExceeded, at: found_idx)
+                            fail Invalid(misuse: .LimitExceeded, at: found_idx)
                         }
                         try bufs.Push(
                             a,
@@ -649,7 +643,7 @@ BuildBindGroupEntry(
                         }
                     }
                     .View(..) | .Sampler(..) | .TopLevel(..) { fail Invalid(
-                        misuse: Misuse.BindMismatch,
+                        misuse: .BindMismatch,
                         at: found_idx,
                     ) }
                 }
@@ -658,20 +652,20 @@ BuildBindGroupEntry(
                 match be.bound {
                     .Buffer(b, offset, size) {
                         if b.device != serial || !st.buffers.IsLive(b.slot, b.generation) {
-                            fail Invalid(misuse: Misuse.StaleHandle, at: found_idx)
+                            fail Invalid(misuse: .StaleHandle, at: found_idx)
                         }
                         be_buf := st.buffers.Get(b.slot)
                         if !be_buf.usage.storage {
-                            fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
+                            fail Invalid(misuse: .BindMismatch, at: found_idx)
                         }
                         if offset < 0 || offset % lim.storage_offset_align != 0 || size < min_size || i64(offset) + i64(size) > i64(be_buf.size) {
-                            fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
+                            fail Invalid(misuse: .BindMismatch, at: found_idx)
                         }
                         if size > lim.max_storage_binding {
-                            fail Invalid(misuse: Misuse.LimitExceeded, at: found_idx)
+                            fail Invalid(misuse: .LimitExceeded, at: found_idx)
                         }
                         if stride > 0 && (offset % stride != 0 || size % stride != 0) {
-                            fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
+                            fail Invalid(misuse: .BindMismatch, at: found_idx)
                         }
                         try bufs.Push(
                             a,
@@ -687,7 +681,7 @@ BuildBindGroupEntry(
                         )
                     }
                     .View(..) | .Sampler(..) | .TopLevel(..) { fail Invalid(
-                        misuse: Misuse.BindMismatch,
+                        misuse: .BindMismatch,
                         at: found_idx,
                     ) }
                 }
@@ -696,15 +690,15 @@ BuildBindGroupEntry(
                 match be.bound {
                     .View(v) {
                         if v.device != serial || !st.views.IsLive(v.slot, v.generation) {
-                            fail Invalid(misuse: Misuse.StaleHandle, at: found_idx)
+                            fail Invalid(misuse: .StaleHandle, at: found_idx)
                         }
                         ve := st.views.Get(v.slot)
-                        if !ve.usage.sampled || ve.dim != dimension || (ve.samples > 1) != multisampled || (dimension == ViewDimension.D2 && ve.first_layer != 0) {
-                            fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
+                        if !ve.usage.sampled || ve.dim != dimension || (ve.samples > 1) != multisampled || (dimension == .D2 && ve.first_layer != 0) {
+                            fail Invalid(misuse: .BindMismatch, at: found_idx)
                         }
                         caps := st.caps[FormatIndex(ve.format)]
                         if !ViewCompatibleSampleType(ve.format, ve.aspect, caps, sample) {
-                            fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
+                            fail Invalid(misuse: .BindMismatch, at: found_idx)
                         }
                         try texs.Push(a, BoundTexRec(
                             view_slot: v.slot,
@@ -720,7 +714,7 @@ BuildBindGroupEntry(
                         ))
                     }
                     .Buffer(..) | .Sampler(..) | .TopLevel(..) { fail Invalid(
-                        misuse: Misuse.BindMismatch,
+                        misuse: .BindMismatch,
                         at: found_idx,
                     ) }
                 }
@@ -729,16 +723,16 @@ BuildBindGroupEntry(
                 match be.bound {
                     .Sampler(s) {
                         if s.device != serial || !st.samplers.IsLive(s.slot, s.generation) {
-                            fail Invalid(misuse: Misuse.StaleHandle, at: found_idx)
+                            fail Invalid(misuse: .StaleHandle, at: found_idx)
                         }
                         se := st.samplers.Get(s.slot)
                         if se.comparison != comparison {
-                            fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
+                            fail Invalid(misuse: .BindMismatch, at: found_idx)
                         }
                         try samplers.Push(a, s.slot)
                     }
                     .Buffer(..) | .View(..) | .TopLevel(..) { fail Invalid(
-                        misuse: Misuse.BindMismatch,
+                        misuse: .BindMismatch,
                         at: found_idx,
                     ) }
                 }
@@ -747,12 +741,12 @@ BuildBindGroupEntry(
                 match be.bound {
                     .TopLevel(t) {
                         if t.device != serial || !st.accels.IsLive(t.slot, t.generation) {
-                            fail Invalid(misuse: Misuse.StaleHandle, at: found_idx)
+                            fail Invalid(misuse: .StaleHandle, at: found_idx)
                         }
                         try tops.Push(a, t.slot)
                     }
                     .Buffer(..) | .View(..) | .Sampler(..) { fail Invalid(
-                        misuse: Misuse.BindMismatch,
+                        misuse: .BindMismatch,
                         at: found_idx,
                     ) }
                 }
@@ -761,13 +755,13 @@ BuildBindGroupEntry(
                 match be.bound {
                     .View(v) {
                         if v.device != serial || !st.views.IsLive(v.slot, v.generation) {
-                            fail Invalid(misuse: Misuse.StaleHandle, at: found_idx)
+                            fail Invalid(misuse: .StaleHandle, at: found_idx)
                         }
                         ve := st.views.Get(v.slot)
-                        if !ve.usage.storage || ve.dim != dimension || ve.samples != 1 || ve.mip_count != 1 || (dimension == ViewDimension.D2 && ve.first_layer != 0) || FormatIndex(
+                        if !ve.usage.storage || ve.dim != dimension || ve.samples != 1 || ve.mip_count != 1 || (dimension == .D2 && ve.first_layer != 0) || FormatIndex(
                             ve.format,
                         ) != FormatIndex(format) {
-                            fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
+                            fail Invalid(misuse: .BindMismatch, at: found_idx)
                         }
                         try texs.Push(a, BoundTexRec(
                             view_slot: v.slot,
@@ -783,7 +777,7 @@ BuildBindGroupEntry(
                         ))
                     }
                     .Buffer(..) | .Sampler(..) | .TopLevel(..) { fail Invalid(
-                        misuse: Misuse.BindMismatch,
+                        misuse: .BindMismatch,
                         at: found_idx,
                     ) }
                 }
@@ -817,7 +811,7 @@ export Device.NewBindGroup(
     label: str,
 ): Error!BindGroup {
     try self.CheckAlive()
-    if layout.device != self.serial { fail Invalid(misuse: Misuse.StaleHandle, at: -1) }
+    if layout.device != self.serial { fail Invalid(misuse: .StaleHandle, at: -1) }
     a := self.heap.Alloc()
     var entry := try BuildBindGroupEntry(a, self.state.Ref(), self.serial, layout, entries)
     nh := self.NativeCreateBindGroup(layout.slot, entries, label) else e {

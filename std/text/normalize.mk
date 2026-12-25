@@ -86,8 +86,8 @@ QcMask(form: Form): u32 {
 /// than 32 scalars, one scratch buffer in a.
 export Normalize(a: &Arena, s: str, form: Form): OutOfMemory!str from a {
     mask := QcMask(form)
-    compat := form == Form.Nfkc || form == Form.Nfkd
-    compose := form == Form.Nfc || form == Form.Nfkc
+    compat := form == .Nfkc || form == .Nfkd
+    compose := form == .Nfc || form == .Nfkc
     b := s.AsBytes()
     n := b.Len()
     first := Span(b, 0, mask)
@@ -163,7 +163,7 @@ Span(b: []u8, start: int, mask: u32): (stop: int, boundary: int) {
             // ASCII bytes are boundaries: the ASCII lanes of a vector up to
             // the first other one (at least b[i]), else eight a word,
             // probed only from an ASCII byte.
-            if Target.os != Os.Freestanding && i + 16 <= n {
+            if Target.os != .Freestanding && i + 16 <= n {
                 // The all-ASCII step adds a constant, so the next load does
                 // not wait on this one's mask; a data-dependent step is
                 // slower than the word loop.
@@ -372,7 +372,7 @@ Reorder(buf: mut []u32, m: int) {
 CountSort(buf: mut []u32, i: int, j: int, room: int) {
     var at: [256]int = [0; 256]
     for k in i..j {
-        at[int(buf[k] >> 24)] += 1
+        at[buf[k] >> 24] += 1
     }
     var sum := room
     for c in 0..256 {

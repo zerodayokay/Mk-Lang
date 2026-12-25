@@ -9,7 +9,7 @@
 test "slots alloc, multi-chunk growth, generation bump, and ref-counts" (sys: &System) {
     a := sys.heap.Alloc()
     var tbl := SlotTable[int].New(a)
-    defer tbl.FreeAll(a, fn(v: int) { _ = v })
+    defer tbl.FreeAll(a, fn(v: int) {})
 
     var slots: [150]u32 = [0; 150]
     var gens: [150]u32 = [0; 150]

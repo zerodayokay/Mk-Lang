@@ -181,7 +181,6 @@ ConnFlow.OnMaxData(mut self, v: u64) {
 // Handles peer's DATA_BLOCKED(limit); drops stale frames for already-raised
 // limits without error (RFC 9000 19.12).
 ConnFlow.OnDataBlocked(mut self, limit: u64) {
-    _ = limit
 }
 
 // Returns available connection-level send credit in bytes. O(1).

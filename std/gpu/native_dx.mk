@@ -163,99 +163,81 @@ Device.DxCreateBindGroup(mut self, layout_slot: u32, entries: []BindEntry): Erro
         be := &entries[found_idx]
         match le.kind {
             .Uniform(dynamic, ..) {
-                match be.bound {
-                    .Buffer(b, offset, size) {
-                        bnh := st.buffers.Get(b.slot).native_handle
-                        specs[li] = dx.BindEntrySpec(
-                            binding: le.binding,
-                            kind: if dynamic { u8(5) } else { u8(0) },
-                            res_nh: bnh,
-                            offset,
-                            size,
-                            stride: 0,
-                        )
-                    }
-                    _ {}
+                if be.bound is .Buffer(b, offset, size) {
+                    bnh := st.buffers.Get(b.slot).native_handle
+                    specs[li] = dx.BindEntrySpec(
+                        binding: le.binding,
+                        kind: if dynamic { u8(5) } else { u8(0) },
+                        res_nh: bnh,
+                        offset,
+                        size,
+                        stride: 0,
+                    )
                 }
             }
             .Storage(read_only, stride, ..) {
-                match be.bound {
-                    .Buffer(b, offset, size) {
-                        bnh := st.buffers.Get(b.slot).native_handle
-                        specs[li] = dx.BindEntrySpec(
-                            binding: le.binding,
-                            kind: if read_only { u8(1) } else { u8(2) },
-                            res_nh: bnh,
-                            offset,
-                            size,
-                            stride,
-                        )
-                    }
-                    _ {}
+                if be.bound is .Buffer(b, offset, size) {
+                    bnh := st.buffers.Get(b.slot).native_handle
+                    specs[li] = dx.BindEntrySpec(
+                        binding: le.binding,
+                        kind: if read_only { u8(1) } else { u8(2) },
+                        res_nh: bnh,
+                        offset,
+                        size,
+                        stride,
+                    )
                 }
             }
             .Texture(..) {
-                match be.bound {
-                    .View(v) {
-                        vnh := st.views.Get(v.slot).native_handle
-                        specs[li] = dx.BindEntrySpec(
-                            binding: le.binding,
-                            kind: 3,
-                            res_nh: vnh,
-                            offset: 0,
-                            size: 0,
-                            stride: 0,
-                        )
-                    }
-                    _ {}
+                if be.bound is .View(v) {
+                    vnh := st.views.Get(v.slot).native_handle
+                    specs[li] = dx.BindEntrySpec(
+                        binding: le.binding,
+                        kind: 3,
+                        res_nh: vnh,
+                        offset: 0,
+                        size: 0,
+                        stride: 0,
+                    )
                 }
             }
             .Sampler(..) {
-                match be.bound {
-                    .Sampler(s) {
-                        snh := st.samplers.Get(s.slot).native_handle
-                        specs[li] = dx.BindEntrySpec(
-                            binding: le.binding,
-                            kind: 4,
-                            res_nh: snh,
-                            offset: 0,
-                            size: 0,
-                            stride: 0,
-                        )
-                    }
-                    _ {}
+                if be.bound is .Sampler(s) {
+                    snh := st.samplers.Get(s.slot).native_handle
+                    specs[li] = dx.BindEntrySpec(
+                        binding: le.binding,
+                        kind: 4,
+                        res_nh: snh,
+                        offset: 0,
+                        size: 0,
+                        stride: 0,
+                    )
                 }
             }
             .TopLevel {
-                match be.bound {
-                    .TopLevel(t) {
-                        tnh := st.accels.Get(t.slot).body.native_handle
-                        specs[li] = dx.BindEntrySpec(
-                            binding: le.binding,
-                            kind: 7,
-                            res_nh: tnh,
-                            offset: 0,
-                            size: 0,
-                            stride: 0,
-                        )
-                    }
-                    _ {}
+                if be.bound is .TopLevel(t) {
+                    tnh := st.accels.Get(t.slot).body.native_handle
+                    specs[li] = dx.BindEntrySpec(
+                        binding: le.binding,
+                        kind: 7,
+                        res_nh: tnh,
+                        offset: 0,
+                        size: 0,
+                        stride: 0,
+                    )
                 }
             }
             .StorageTexture(read_only, ..) {
-                match be.bound {
-                    .View(v) {
-                        vnh := st.views.Get(v.slot).native_handle
-                        specs[li] = dx.BindEntrySpec(
-                            binding: le.binding,
-                            kind: if read_only { u8(3) } else { u8(6) },
-                            res_nh: vnh,
-                            offset: 0,
-                            size: 0,
-                            stride: 0,
-                        )
-                    }
-                    _ {}
+                if be.bound is .View(v) {
+                    vnh := st.views.Get(v.slot).native_handle
+                    specs[li] = dx.BindEntrySpec(
+                        binding: le.binding,
+                        kind: if read_only { u8(3) } else { u8(6) },
+                        res_nh: vnh,
+                        offset: 0,
+                        size: 0,
+                        stride: 0,
+                    )
                 }
             }
         }
@@ -300,7 +282,7 @@ Device.DxCreateRenderPipeline(
     var ai := 0
     for vi in 0..d.vertex_layouts.Len() {
         vl := &d.vertex_layouts[vi]
-        per_inst := vl.step == StepMode.Instance
+        per_inst := vl.step == .Instance
         for aj in 0..vl.attributes.Len() {
             at := &vl.attributes[aj]
             attrs[ai] = dx.VertexAttrSpec(
@@ -358,7 +340,7 @@ Device.DxCreateRenderPipeline(
         .TriangleStrip { u8(4) }
     }
     (has: has_sc, u32_: sc_u32) := match d.strip_index_format {
-        some(f) { (has: true, u32_: f == IndexFormat.Uint32) }
+        some(f) { (has: true, u32_: f == .Uint32) }
         none { (has: false, u32_: false) }
     }
     cull_u := match d.cull {
@@ -410,7 +392,7 @@ Device.DxCreateRenderPipeline(
         has_strip_cut: has_sc,
         strip_cut_u32: sc_u32,
         cull: cull_u,
-        front_ccw: d.front == FrontFace.Ccw,
+        front_ccw: d.front == .Ccw,
         depth_clip_disable: st.features.depth_clip_control && b_clamp != 0.0,
         targets: tspecs[..],
         has_depth: has_d,

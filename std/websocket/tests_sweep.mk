@@ -132,7 +132,7 @@ SendAt(
     var code := -1
     scope s := io.Scope() {
         s.go CutAt(&s, io, &count, at)
-        ws.Send(io, Kind.Binary, data) else e {
+        ws.Send(io, .Binary, data) else e {
             code = CodeOf(e)
         }
         s.Cancel()
@@ -187,13 +187,13 @@ test "a Send cancelled while it waits for the write lock sends nothing and leave
         var code := -1
         scope s := io.Scope() {
             s.go CancelAt(&s, io, 1_000_000)
-            ws.Send(io, Kind.Text, "x".AsBytes()) else e {
+            ws.Send(io, .Text, "x".AsBytes()) else e {
                 code = CodeOf(e)
             }
         }
         Assert(code == 3 && Seen(&count, io) == 0)
         hv.wl.Release(1)
-        try ws.Send(io, Kind.Text, "x".AsBytes())
+        try ws.Send(io, .Text, "x".AsBytes())
         try ws.Ping(io, "p".AsBytes())
         Assert(Seen(&count, io) == 2)
         ws.Abandon()

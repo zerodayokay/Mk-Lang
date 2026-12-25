@@ -110,7 +110,7 @@ FlushBarrierBuf(
     buf: &[64]d3d12.D3d12ResourceBarrier,
     count: mut int,
 ) {
-    if Target.os != Os.Windows || *count <= 0 {
+    if Target.os != .Windows || *count <= 0 {
         *count = 0
         return
     }
@@ -157,7 +157,7 @@ EmitTransition(
     before: d3d12.D3d12ResourceStates,
     after: d3d12.D3d12ResourceStates,
 ) {
-    if Target.os != Os.Windows || raw.IsNull(res) || before == after { return }
+    if Target.os != .Windows || raw.IsNull(res) || before == after { return }
     var b := MakeTransitionBarrier(res, sub, before, after)
     unsafe "cmd is a live recording ID3D12GraphicsCommandList" {
         (*cmd).ResourceBarrier(1, raw.OfMut(mut b))
@@ -165,7 +165,7 @@ EmitTransition(
 }
 
 EmitBarrierBatch(cmd: *d3d12.ID3D12GraphicsCommandList, items: []BarrierSpec) {
-    if Target.os != Os.Windows || items.Len() == 0 { return }
+    if Target.os != .Windows || items.Len() == 0 { return }
     var buf: [64]d3d12.D3d12ResourceBarrier = [Zero[d3d12.D3d12ResourceBarrier](); 64]
     var count := 0
     for i in 0..items.Len() {

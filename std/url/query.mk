@@ -127,8 +127,8 @@ FormPut(out: mut []u8, o: int, s: []u8): int {
             at += 1
         } else {
             out[at] = b'%'
-            out[at + 1] = digits[int(c >> 4)]
-            out[at + 2] = digits[int(c & 15)]
+            out[at + 1] = digits[c >> 4]
+            out[at + 2] = digits[c & 15]
             at += 3
         }
     }

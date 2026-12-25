@@ -73,7 +73,7 @@ UnixOpen(addr: uint) {
         height := if (*r).init_h > 0 { Cast[f64]((*r).init_h) } else { 720.0 * f64(scale) }
         (*g).set_window_size(w, UnixLogicalSize(width, px), UnixLogicalSize(height, py))
         (*r).unix_visible = (*r).init_visible
-        (*r).unix_fullscreen = (*r).init_fullscreen == Fullscreen.Borderless
+        (*r).unix_fullscreen = (*r).init_fullscreen == .Borderless
         UnixFullscreen(r, w, (*r).unix_visible && (*r).unix_fullscreen)
         (width: fw, height: fh) := UnixFramebuffer(w)
         (*r).width.Store(int(fw), atomic.Release)
@@ -165,7 +165,7 @@ UnixSetters(r: *WindowRec, w: uint) {
             (*g).set_window_title(w, raw.Data(&title))
         }
         if (snap.dirty & DirtyFullscreen) != 0 {
-            (*r).unix_fullscreen = snap.fullscreen == Fullscreen.Borderless
+            (*r).unix_fullscreen = snap.fullscreen == .Borderless
         }
         if (snap.dirty & DirtyVisible) != 0 {
             (*r).unix_visible = snap.visible
@@ -191,7 +191,7 @@ UnixSetters(r: *WindowRec, w: uint) {
             (*g).set_input_mode(
                 w,
                 GlfwCursorMode,
-                if snap.cursor_mode == CursorMode.Hidden { GlfwCursorHidden } else { GlfwCursorNormal },
+                if snap.cursor_mode == .Hidden { GlfwCursorHidden } else { GlfwCursorNormal },
             )
         }
         if (snap.dirty & DirtyVisible) != 0 {

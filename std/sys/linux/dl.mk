@@ -10,7 +10,6 @@
 // (libc.mk), and DlOpen calls dlopen(name, RTLD_NOW | RTLD_LOCAL) on the
 // calling task's stack; it blocks the carrier and is not cancellable.
 
-import std.core
 import std.raw
 
 /// DlInvalid has std/sys/windows' meaning: the os code of an Other failure
@@ -54,7 +53,7 @@ const Enotdir: int = 20
 /// O(name) plus the loader's work; allocates nothing of its own.
 export DlOpen(name: str, search: int): OsResult {
     var w := LibcFn(LcDlopen)
-    if w == 0 { return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
+    if w == 0 { return OsResult(value: 0, err: .Unsupported, os: 0) }
     b := name.AsBytes()
     if search < 0 || search > 2 || !DlNameForm(b, search == 2) { return DlBadName() }
     var buf: [DlPathBytes]u8 = [0; DlPathBytes]
@@ -64,7 +63,7 @@ export DlOpen(name: str, search: int): OsResult {
         for n > 0 && buf[n - 1] != b'/' {
             n -= 1
         }
-        if n == 0 { return OsResult(value: 0, err: core.SysErr.NotFound, os: 0) }
+        if n == 0 { return OsResult(value: 0, err: .NotFound, os: 0) }
     }
     for c in b {
         buf[n] = c
@@ -74,22 +73,18 @@ export DlOpen(name: str, search: int): OsResult {
     unsafe "dlopen through the table the entry filled; buf is NUL-terminated and lives across the call" {
         open := raw.Read(raw.PtrCast[u64, fn(*u8, i32): *u8](raw.OfMut(mut w)))
         h := open(raw.Data(&buf), i32(RtldNow))
-        if !raw.IsNull(h) {
-            return OsResult(value: Trunc[i64](raw.Addr(h)), err: core.SysErr.None, os: 0)
-        }
+        if !raw.IsNull(h) { return OsResult(value: Trunc[i64](raw.Addr(h)), err: .None, os: 0) }
         var e := LibcFn(LcDlerror)
         dlerror := raw.Read(raw.PtrCast[u64, fn(): *u8](raw.OfMut(mut e)))
         _ = dlerror() // dlopen reports no cause; this clears the thread's message
     }
-    if search == 0 || DlAbsent(raw.Data(&buf)) {
-        return OsResult(value: 0, err: core.SysErr.NotFound, os: 0)
-    }
-    return OsResult(value: 0, err: core.SysErr.Other, os: DlInvalid)
+    if search == 0 || DlAbsent(raw.Data(&buf)) { return OsResult(value: 0, err: .NotFound, os: 0) }
+    return OsResult(value: 0, err: .Other, os: DlInvalid)
 }
 
 // DlBadName is DlOpen's answer for a name of the wrong form.
 DlBadName(): OsResult {
-    return OsResult(value: 0, err: core.SysErr.InvalidPath, os: 0)
+    return OsResult(value: 0, err: .InvalidPath, os: 0)
 }
 
 // DlNameForm reports whether b has the form its search needs: not empty,

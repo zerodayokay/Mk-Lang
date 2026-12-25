@@ -330,7 +330,7 @@ export Blake3State.Bytes(mut self, data: []u8) {
         // general-regs-only bins may hold no vector (E1108), as in
         // Blake3Subtree. Each chunk's chaining value joins the stack by
         // itself, so the chunk count needs no alignment.
-        if Target.os != Os.Freestanding && self.blen == 0 && self.blocks == 0 {
+        if Target.os != .Freestanding && self.blen == 0 && self.blocks == 0 {
             if n - i > 16384 {
                 var cvs16: [16][8]u32 = [[0; 8]; 16]
                 for n - i > 16384 && kernel.Blake3Chunks16(
@@ -437,12 +437,12 @@ Blake3Subtree(data: []u8, chunk: u64, root: u32): [8]u32 {
     if n <= 1024 { return Blake3Chunk(data, chunk, root) }
     // The vector leaf is not instantiated on freestanding, whose
     // general-regs-only bins may hold no vector (E1108; std.simd's words.mk).
-    if Target.os != Os.Freestanding && n == 4096 { return Blake3Subtree4(data, chunk, root) }
-    if Target.os != Os.Freestanding && n == 16384 {
+    if Target.os != .Freestanding && n == 4096 { return Blake3Subtree4(data, chunk, root) }
+    if Target.os != .Freestanding && n == 16384 {
         var cv16: [16][8]u32 = [[0; 8]; 16]
         if kernel.Blake3Chunks16(data, chunk, mut cv16) { return Blake3Merge16(&cv16, root) }
     }
-    if Target.os != Os.Freestanding && n == 8192 {
+    if Target.os != .Freestanding && n == 8192 {
         var cv8: [8][8]u32 = [[0; 8]; 8]
         if kernel.Blake3Chunks8(data, chunk, mut cv8) { return Blake3Merge8(&cv8, root) }
     }
@@ -459,7 +459,7 @@ Blake3Subtree(data: []u8, chunk: u64, root: u32): [8]u32 {
 /// short input does not pay for the state's 1,728-byte stack.
 /// O(data.Len()); allocates nothing.
 export Blake3(data: []u8): [32]u8 {
-    if Target.os != Os.Freestanding && data.Len() <= 64 { return kernel.Blake3Short64(data) }
+    if Target.os != .Freestanding && data.Len() <= 64 { return kernel.Blake3Short64(data) }
     cv := Blake3Subtree(data, 0, Blake3Root)
     var out: [32]u8 = [0; 32]
     for i in 0..8 {

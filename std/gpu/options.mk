@@ -181,11 +181,11 @@ export struct DeviceOptions {
 /// Auto backend, default power, no software, DebugMode.Off, two frames in
 /// flight, no optional features, 65,536 descriptors.
 export const DefaultDeviceOptions: DeviceOptions = DeviceOptions(
-    backend: Backend.Auto,
-    power: Power.Default,
+    backend: .Auto,
+    power: .Default,
     software: false,
     adapter: none,
-    debug: DebugMode.Off,
+    debug: .Off,
     frames_in_flight: 2,
     features: NoFeatures,
     descriptors: 65536,

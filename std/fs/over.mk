@@ -64,10 +64,8 @@ export enum OverResult {
 /// nothing.
 export StagedFile.CommitOver(self, aside: str, const check: fn(str): Error!bool): OverResult {
     (ready, fault) := Complete(self)
-    if e := fault { return OverResult.Failed(cause: e) }
-    if Target.os == core.Os.Windows && core.IsNative(ready.io) {
-        return ready.Supersede(aside, check)
-    }
+    if e := fault { return .Failed(cause: e) }
+    if Target.os == .Windows && core.IsNative(ready.io) { return ready.Supersede(aside, check) }
     return ready.Exchange(aside, check)
 }
 
@@ -79,51 +77,47 @@ ReadyFile.Miss(&self, end: OverResult): OverResult {
 // Supersede is CommitOver where files can be held.
 ReadyFile.Supersede(&self, aside: str, const check: fn(str): Error!bool): OverResult {
     mode := core.IoOpenOptions | core.IoOpenRead | core.IoOpenHeld
-    earlier := OpenHandle(self.io, self.path, mode) else e {
-        return self.Miss(OverResult.Failed(cause: e))
-    }
+    earlier := OpenHandle(self.io, self.path, mode) else e return self.Miss(.Failed(cause: e))
     allowed := check(self.path) else e {
         NewFile(earlier).Abandon()
-        return self.Miss(OverResult.Failed(cause: e))
+        return self.Miss(.Failed(cause: e))
     }
     if !allowed {
         NewFile(earlier).Abandon()
-        return self.Miss(OverResult.Refused)
+        return self.Miss(.Refused)
     }
     fresh := OpenHandle(self.io, self.temp, mode) else e {
         NewFile(earlier).Abandon()
-        return self.Miss(OverResult.Failed(cause: e))
+        return self.Miss(.Failed(cause: e))
     }
     r := rt.Supersede(self.io, earlier, fresh, aside.AsBytes(), self.path.AsBytes())
     // The earlier file leaves the directory with its handle.
     NewFile(earlier).Abandon()
     NewFile(fresh).Abandon()
     _ = Check(r) else e {
-        if r.value == core.IoSupersedeNothing { return self.Miss(OverResult.Failed(cause: e)) }
-        if r.value == core.IoSupersedeDone {
-            return OverResult.Left(published: true, cause: some(e))
-        }
-        return self.Miss(OverResult.Left(published: false, cause: some(e)))
+        if r.value == core.IoSupersedeNothing { return self.Miss(.Failed(cause: e)) }
+        if r.value == core.IoSupersedeDone { return .Left(published: true, cause: some(e)) }
+        return self.Miss(.Left(published: false, cause: some(e)))
     }
-    SyncDir(self.io.NoCancel(), self.dir) else e return OverResult.Unconfirmed(cause: e)
-    return OverResult.Published
+    SyncDir(self.io.NoCancel(), self.dir) else e return .Unconfirmed(cause: e)
+    return .Published
 }
 
 // Exchange is CommitOver where two files can change places in one step.
 ReadyFile.Exchange(&self, aside: str, const check: fn(str): Error!bool): OverResult {
-    allowed := check(self.path) else e return self.Miss(OverResult.Failed(cause: e))
-    if !allowed { return self.Miss(OverResult.Refused) }
-    RenameNew(self.io, self.temp, aside) else e return self.Miss(OverResult.Failed(cause: e))
+    allowed := check(self.path) else e return self.Miss(.Failed(cause: e))
+    if !allowed { return self.Miss(.Refused) }
+    RenameNew(self.io, self.temp, aside) else e return self.Miss(.Failed(cause: e))
     io := self.io.NoCancel()
     _ = Check(rt.Exchange(io, aside.AsBytes(), self.path.AsBytes())) else e {
         // The new file is still the one at aside.
         Remove(io, aside) else {}
-        return OverResult.Failed(cause: e)
+        return .Failed(cause: e)
     }
-    is_same := check(aside) else e return OverResult.Left(published: true, cause: some(e))
-    if !is_same { return OverResult.Left(published: true, cause: none) }
+    is_same := check(aside) else e return .Left(published: true, cause: some(e))
+    if !is_same { return .Left(published: true, cause: none) }
     // The new name is durable before the earlier file goes.
-    SyncDir(io, self.dir) else e return OverResult.Left(published: true, cause: some(e))
-    Remove(io, aside) else e return OverResult.Left(published: true, cause: some(e))
-    return OverResult.Published
+    SyncDir(io, self.dir) else e return .Left(published: true, cause: some(e))
+    Remove(io, aside) else e return .Left(published: true, cause: some(e))
+    return .Published
 }

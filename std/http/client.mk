@@ -531,10 +531,7 @@ Client.Exchange(
         for {
             raw := ReadReplyHead(a, io, l, lim - consumed, consumed) else e {
                 err = some(e)
-                canceled := match e {
-                    Canceled { true }
-                    _ { false }
-                }
+                canceled := e is Canceled
                 expired = task.LimitHit(&s, canceled)
                 break
             }
@@ -590,13 +587,13 @@ Client.Exchange(
     l.coded = dec.IsSome()
     g.Unlock()
     hs := if dec.IsSome() { try WithoutFraming(a, h.headers) } else { h.headers }
-    ver := if h.minor == 0 { HttpVersion.Http10 } else { HttpVersion.Http11 }
+    ver := if h.minor == 0 { HttpVersion.Http10 } else { .Http11 }
     rd := try BodyReader(a, io, lm, dec)
     return Exchange(
         status: h.status,
         headers: hs,
         client: self,
-        carrier: Carrier.H1(m: lm),
+        carrier: .H1(m: lm),
         version: ver,
         reader: rd,
         io,
@@ -718,7 +715,7 @@ RequestHead(
         try t.Push("http://")
         try t.Push(u.Hostname())
         if p := u.Port() {
-            try t.Push(try a.Fmt(":{p}", (p)))
+            try t.Push(try a.Fmt(":{p}"))
         }
     }
     try PushTarget(a, mut t, u.Path(), false)
@@ -730,7 +727,7 @@ RequestHead(
     try t.Push(" HTTP/1.1\r\nHost: ")
     try t.Push(u.Hostname())
     if p := u.Port() {
-        try t.Push(try a.Fmt(":{p}", (p)))
+        try t.Push(try a.Fmt(":{p}"))
     }
     try t.Push("\r\n")
     for h in headers {
@@ -754,7 +751,7 @@ RequestHead(
     }
     if streamed {
         if n := slen {
-            try t.Push(try a.Fmt("Content-Length: {n}\r\n", (n)))
+            try t.Push(try a.Fmt("Content-Length: {n}\r\n"))
         } else {
             try t.Push("Transfer-Encoding: chunked\r\n")
         }
@@ -932,10 +929,7 @@ Connect(
         s.CancelAfter(lim.connect)
         DropConn(Replace(mut out, Open(h, lim, a, io, bare, port, https) else e {
             err = some(e)
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             expired = task.LimitHit(&s, canceled)
             none
         }))
@@ -987,7 +981,7 @@ Dial(
         var ad := x
         ad.port = Trunc[u16](port)
         if f := lim.allow, !f(&ad) { continue }
-        st := net.Dial(io, try a.Fmt("{ad}", (ad))) else e {
+        st := net.Dial(io, try a.Fmt("{ad}")) else e {
             match e {
                 Canceled {
                     fail e

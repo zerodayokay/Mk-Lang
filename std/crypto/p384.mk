@@ -162,5 +162,5 @@ export EcdsaP384Sign(
 /// under public (97-byte uncompressed SEC 1 point). Delegates to EcdsaVerify
 /// with Curve.P384. Variable time (all inputs public); allocates nothing.
 export EcdsaP384Verify(public: []u8, digest: []u8, format: SigFormat, sig: []u8): bool {
-    return EcdsaVerify(public, Curve.P384, digest, format, sig)
+    return EcdsaVerify(public, .P384, digest, format, sig)
 }

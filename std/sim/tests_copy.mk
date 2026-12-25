@@ -16,7 +16,7 @@ test "under std.sim a Copy whose first write fails with NoSpace leaves dst empty
     fs.WriteAll(io, "src.txt", b"0123456789").Must()
     fs.WriteAll(io, "old.txt", b"OLD-CONTENT!").Must()
     for dst in ["dst.txt", "old.txt"] {
-        s.FailNext(Op.Write, Fault.NoSpace)
+        s.FailNext(.Write, .NoSpace)
         var failed := "ok"
         _ = fs.Copy(io, "src.txt", dst) else e {
             failed = match e {

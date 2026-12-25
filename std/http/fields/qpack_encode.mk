@@ -34,14 +34,12 @@ export QEncoder.WithHuffman(huffman: bool): QEncoder {
 /// The byte length of a section prefix (always 2: 0x00 0x00). O(1); allocates
 /// nothing.
 export QEncoder.StartBound(&self): int {
-    _ = self
     return 2
 }
 
 /// An upper bound on the bytes Write emits for (name, value). O(1); allocates
 /// nothing.
 export QEncoder.FieldBound(&self, name: []u8, value: []u8): int {
-    _ = self
     return 2 + IntLen(name.Len(), 3) + name.Len() + IntLen(value.Len(), 7) + value.Len()
 }
 
@@ -69,7 +67,6 @@ export QEncoder.BlockBound(&self, b: &FieldBlock): int {
 /// = 0, S = 0, Delta Base = 0) into out from out[0] and returns 2. Errors:
 /// TooSmall(2) when out is shorter than 2 bytes. O(1); allocates nothing.
 export QEncoder.Start(&self, out: mut []u8): TooSmall!int {
-    _ = self
     if out.Len() < 2 { fail TooSmall(need: 2) }
     out[0] = 0x00
     out[1] = 0x00

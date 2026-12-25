@@ -104,7 +104,7 @@ export SpinLock[T](c: &SpinCore[T]): *SpinCore[T] {
 // Go's procyield and Rust's spin_loop do the same in their spin waits),
 // aarch64's yield. std.core is in std/pkg.mk's unsafe_modules.
 SpinPauseHint() {
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         unsafe "yield: a spin-wait hint; it reads and writes no memory and no flags" {
             asm("yield", options(nomem, nostack, preserves_flags))
         }

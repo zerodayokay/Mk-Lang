@@ -294,7 +294,6 @@ ZEncodeHuffStream(lits: []u8, codes: &[256]u16, clens: &[256]u8, out: mut []u8):
 // RLE, direct-weight Huffman (1-stream or 4-stream), and Raw literals;
 // returns -1 if even the smallest representation does not fit in out.
 ZWriteLiterals(lit_buf: []u8, out: mut []u8, scratch: mut []u8): int {
-    _ = scratch
     nlit := lit_buf.Len()
     if nlit == 0 {
         if out.Len() < 1 { return -1 }

@@ -56,7 +56,7 @@ SpvLenConst(a: &Arena, width: u32, signed: u32, lo: u32, hi: u32): List[u8] {
 // The reflected block size of b's single binding.
 SpvLenSize(sys: &System, b: []u8): Error!int {
     h := sys.heap.Alloc()
-    r := try ReflectSpirv(h, b, Stage.Compute, "main")
+    r := try ReflectSpirv(h, b, .Compute, "main")
     Assert(r.bindings.Len() == 1)
     size := r.bindings[0].block_size
     r.Free(h)
@@ -66,10 +66,10 @@ SpvLenSize(sys: &System, b: []u8): Error!int {
 test "spirv array length: a constant whose type is not declared yet is BadShader" (sys: &System) {
     a := sys.arena
     late := SpvLenBuild(a, SpvOpConstant, 32, 0, [1000, 0], 1, true)
-    Assert(SpvLimIs(SpvLimCheck(late.Items()), Misuse.BadShader))
-    Assert(SpvLimIs(SpvLimReflect(sys.heap.Alloc(), late.Items()), Misuse.BadShader))
+    Assert(SpvLimIs(SpvLimCheck(late.Items()), .BadShader))
+    Assert(SpvLimIs(SpvLimReflect(sys.heap.Alloc(), late.Items()), .BadShader))
     spec := SpvLenBuild(a, SpvOpSpecConstant, 32, 0, [1000, 0], 1, true)
-    Assert(SpvLimIs(SpvLimCheck(spec.Items()), Misuse.BadShader))
+    Assert(SpvLimIs(SpvLimCheck(spec.Items()), .BadShader))
     // A type id that is never declared.
     var none_ty := List[u8].New(a)
     SpvLimStart(a, mut none_ty, 200)
@@ -79,7 +79,7 @@ test "spirv array length: a constant whose type is not declared yet is BadShader
     PushOp3(a, mut none_ty, SpvOpConstant, 77, 4, 1000)
     PushOp3(a, mut none_ty, SpvOpTypeArray, 10, 2, 4)
     SpvLimTail(a, mut none_ty, 10, SpvLimStorage)
-    Assert(SpvLimIs(SpvLimCheck(none_ty.Items()), Misuse.BadShader))
+    Assert(SpvLimIs(SpvLimCheck(none_ty.Items()), .BadShader))
     // Declared in order, the same length reflects as 4,000 bytes.
     Assert(try SpvLenSize(
         sys,
@@ -112,9 +112,9 @@ test "spirv array length: a 64-bit length is read in full" (sys: &System) {
 test "spirv array length: a 64-bit constant needs two value words" (sys: &System) {
     a := sys.arena
     one := SpvLenBuild(a, SpvOpConstant, 64, 0, [1000, 0], 1, false)
-    Assert(SpvLimIs(SpvLimCheck(one.Items()), Misuse.BadShader))
+    Assert(SpvLimIs(SpvLimCheck(one.Items()), .BadShader))
     spec := SpvLenBuild(a, SpvOpSpecConstant, 64, 0, [1000, 0], 1, false)
-    Assert(SpvLimIs(SpvLimCheck(spec.Items()), Misuse.BadShader))
+    Assert(SpvLimIs(SpvLimCheck(spec.Items()), .BadShader))
 }
 
 test "spirv array length: narrow lengths are exact" (sys: &System) {
@@ -127,20 +127,20 @@ test "spirv array length: narrow lengths are exact" (sys: &System) {
 
 test "spirv array length: zero and negative lengths are BadShader" (sys: &System) {
     a := sys.arena
-    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 32, 0, 0, 0).Items()), Misuse.BadShader))
-    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 64, 0, 0, 0).Items()), Misuse.BadShader))
-    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 32, 1, 0xFFFFFFFF, 0).Items()), Misuse.BadShader))
-    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 32, 1, 0x80000000, 0).Items()), Misuse.BadShader))
+    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 32, 0, 0, 0).Items()), .BadShader))
+    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 64, 0, 0, 0).Items()), .BadShader))
+    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 32, 1, 0xFFFFFFFF, 0).Items()), .BadShader))
+    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 32, 1, 0x80000000, 0).Items()), .BadShader))
     // A narrow signed value is sign-extended into its word.
-    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 16, 1, 0xFFFFFFFF, 0).Items()), Misuse.BadShader))
+    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 16, 1, 0xFFFFFFFF, 0).Items()), .BadShader))
     Assert(SpvLimIs(
         SpvLimCheck(SpvLenConst(a, 64, 1, 0xFFFFFFFF, 0xFFFFFFFF).Items()),
-        Misuse.BadShader,
+        .BadShader,
     ))
-    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 64, 1, 0, 0x80000000).Items()), Misuse.BadShader))
+    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 64, 1, 0, 0x80000000).Items()), .BadShader))
     Assert(SpvLimIs(
         SpvLimReflect(sys.heap.Alloc(), SpvLenConst(a, 32, 1, 0xFFFFFFFF, 0).Items()),
-        Misuse.BadShader,
+        .BadShader,
     ))
     // The same words read unsigned are a large, valid length.
     Assert(SpvLimIsLimit(SpvLimCheck(SpvLenConst(a, 32, 0, 0x80000000, 0).Items())))
@@ -157,11 +157,11 @@ test "spirv array length: a length that is no integer constant is ShaderMismatch
     PushOp3(a, mut flt, SpvOpConstant, 2, 4, 0x447A0000)
     PushOp3(a, mut flt, SpvOpTypeArray, 10, 2, 4)
     SpvLimTail(a, mut flt, 10, SpvLimStorage)
-    Assert(SpvLimIs(SpvLimCheck(flt.Items()), Misuse.ShaderMismatch))
-    Assert(SpvLimIs(SpvLimReflect(sys.heap.Alloc(), flt.Items()), Misuse.ShaderMismatch))
+    Assert(SpvLimIs(SpvLimCheck(flt.Items()), .ShaderMismatch))
+    Assert(SpvLimIs(SpvLimReflect(sys.heap.Alloc(), flt.Items()), .ShaderMismatch))
     // %4 is an OpSpecConstantOp, whose value the reader does not evaluate.
     op := SpvLenBuild(a, SpvOpSpecConstantOp, 32, 0, [128, 0], 1, false)
-    Assert(SpvLimIs(SpvLimCheck(op.Items()), Misuse.ShaderMismatch))
+    Assert(SpvLimIs(SpvLimCheck(op.Items()), .ShaderMismatch))
     // %4 is never defined.
     var undef := List[u8].New(a)
     SpvLimStart(a, mut undef, 200)
@@ -171,7 +171,7 @@ test "spirv array length: a length that is no integer constant is ShaderMismatch
     PushOp3(a, mut undef, SpvOpTypeInt, 3, 32, 0)
     PushOp3(a, mut undef, SpvOpTypeArray, 10, 2, 4)
     SpvLimTail(a, mut undef, 10, SpvLimStorage)
-    Assert(SpvLimIs(SpvLimCheck(undef.Items()), Misuse.ShaderMismatch))
+    Assert(SpvLimIs(SpvLimCheck(undef.Items()), .ShaderMismatch))
 }
 
 // The largest member count an OpTypeStruct can encode.
@@ -202,7 +202,7 @@ test "spirv push constants: a wide block over a wide shared type is checked once
     PushOp3(a, mut buf, SpvOpVariable, 93, 98, SpvScPushConstant)
     Assert(SpvLimCheck(buf.Items()).IsNone())
     h := sys.heap.Alloc()
-    r := try ReflectSpirv(h, buf.Items(), Stage.Compute, "main")
+    r := try ReflectSpirv(h, buf.Items(), .Compute, "main")
     Assert(r.push_size == 0)
     r.Free(h)
 }
@@ -220,7 +220,7 @@ test "spirv push constants: a wide block of scalars with offsets is checked once
     PushOp3(a, mut buf, SpvOpTypePointer, 93, SpvScPushConstant, 92)
     PushOp3(a, mut buf, SpvOpVariable, 93, 98, SpvScPushConstant)
     h := sys.heap.Alloc()
-    r := try ReflectSpirv(h, buf.Items(), Stage.Compute, "main")
+    r := try ReflectSpirv(h, buf.Items(), .Compute, "main")
     Assert(r.push_size == 4 * SpvLenWide)
     r.Free(h)
 }
@@ -253,7 +253,7 @@ test "spirv bindings: 64 bindings over shared wide structs size them once" (sys:
     }
     Assert(SpvLimCheck(buf.Items()).IsNone())
     h := sys.heap.Alloc()
-    r := try ReflectSpirv(h, buf.Items(), Stage.Compute, "main")
+    r := try ReflectSpirv(h, buf.Items(), .Compute, "main")
     Assert(r.bindings.Len() == 64)
     for i in 0..64 {
         Assert(r.bindings[i].block_size == 16 * SpvLenWide)
@@ -279,7 +279,7 @@ test "spirv decorations: the first of two equal decorations wins, in any order" 
     PushOp3(a, mut buf, SpvOpTypePointer, 91, SpvScUniform, 90)
     PushOp3(a, mut buf, SpvOpVariable, 91, 99, SpvScUniform)
     h := sys.heap.Alloc()
-    r := try ReflectSpirv(h, buf.Items(), Stage.Compute, "main")
+    r := try ReflectSpirv(h, buf.Items(), .Compute, "main")
     Assert(r.bindings.Len() == 1)
     Assert(r.bindings[0].set == 2)
     Assert(r.bindings[0].binding == 5)
@@ -299,7 +299,7 @@ test "spirv decorations: a member index past 2^31 is BadShader" (sys: &System) {
         PushOp3(a, mut buf, SpvOpDecorate, 99, SpvDecBinding, 0)
         PushOp2(a, mut buf, SpvOpTypeFloat, 2, 32)
         SpvLimTail(a, mut buf, 2, SpvLimUniform)
-        Assert(SpvLimIs(SpvLimCheck(buf.Items()), Misuse.BadShader))
+        Assert(SpvLimIs(SpvLimCheck(buf.Items()), .BadShader))
     }
 }
 
@@ -326,12 +326,12 @@ SpvLenWords(a: &Arena, stride: u32, width: u32, words: []u32): List[u8] {
 test "spirv array length: an integer type wider than 64 bits is BadShader" (sys: &System) {
     a := sys.arena
     w128: [4]u32 = [1, 0, 1, 0]
-    Assert(SpvLimIs(SpvLimCheck(SpvLenWords(a, 4, 128, &w128).Items()), Misuse.BadShader))
+    Assert(SpvLimIs(SpvLimCheck(SpvLenWords(a, 4, 128, &w128).Items()), .BadShader))
     w96: [3]u32 = [1, 0, 1]
-    Assert(SpvLimIs(SpvLimCheck(SpvLenWords(a, 4, 96, &w96).Items()), Misuse.BadShader))
+    Assert(SpvLimIs(SpvLimCheck(SpvLenWords(a, 4, 96, &w96).Items()), .BadShader))
     w1: [1]u32 = [1000]
-    Assert(SpvLimIs(SpvLimCheck(SpvLenWords(a, 4, 0, &w1).Items()), Misuse.BadShader))
-    Assert(SpvLimIs(SpvLimCheck(SpvLenWords(a, 4, 12, &w1).Items()), Misuse.BadShader))
+    Assert(SpvLimIs(SpvLimCheck(SpvLenWords(a, 4, 0, &w1).Items()), .BadShader))
+    Assert(SpvLimIs(SpvLimCheck(SpvLenWords(a, 4, 12, &w1).Items()), .BadShader))
     Assert(try SpvLenSize(sys, SpvLenWords(a, 4, 32, &w1).Items()) == 4000)
 }
 

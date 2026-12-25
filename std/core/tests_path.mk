@@ -80,8 +80,8 @@ test "Path.Parent drops the last part" (sys: &System) {
 
 test "Path.Join adds one separator, and a rooted part replaces the path" (sys: &System) {
     a := sys.arena
-    sep := if Target.os == Os.Windows { "\\" } else { "/" }
-    Assert(JoinIs(a, "a", "b", a.Fmt("a{s}b", (s: sep)).Must()))
+    sep := if Target.os == .Windows { "\\" } else { "/" }
+    Assert(JoinIs(a, "a", "b", a.Fmt("a{sep}b").Must()))
     Assert(JoinIs(a, "a/", "b", "a/b"))
     Assert(JoinIs(a, "", "b", "b"))
     Assert(JoinIs(a, "a", "", "a"))
@@ -89,7 +89,7 @@ test "Path.Join adds one separator, and a rooted part replaces the path" (sys: &
 }
 
 test "Path keeps a Windows drive in Base, Parent and Join" (sys: &System) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     a := sys.arena
     Assert(BaseIs(a, "C:", "."))
     Assert(BaseIs(a, "C:\\", "\\"))
@@ -109,7 +109,7 @@ test "Path keeps a Windows drive in Base, Parent and Join" (sys: &System) {
 // self"); replacing the drive too would make "C:\x" and "\y" name a file
 // on the current drive.
 test "Path.Join of a rooted part without a drive keeps the path's drive" (sys: &System) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     a := sys.arena
     j := Path.New(a, "C:\\x".AsBytes()).Must().Join(a, "\\y").Must()
     Assert(j.Str().Must() == "C:\\y")
@@ -140,6 +140,6 @@ test "Path formats through Print" (sys: &System) {
     var t := Text.New(a)
     p := PathFrom(a, "dir/é")
     var w := t.Writer()
-    Print(mut w, "[{p}]", (p: &p)).Must()
+    Print(mut w, "[{p}]").Must()
     Assert(t.Str() == "[dir/é]")
 }

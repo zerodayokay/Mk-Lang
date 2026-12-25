@@ -13,7 +13,6 @@
 // read. The reader must stay blocked until a byte is written, and the
 // ended thread's id must leave the table.
 
-import std.core
 import std.raw
 
 struct IsState {
@@ -49,7 +48,7 @@ IsReader(arg: *u8) {
     var b: [8]u8 = [0; 8]
     Is.yin.Store(1)
     r := ReadOnce(Trunc[uint](Is.rh.Load()), mut b, -1)
-    Is.res.Store(if r.err == core.SysErr.Canceled { 1 } else if r.err == core.SysErr.None && r.value == 1 { 2 } else { 3 })
+    Is.res.Store(if r.err == .Canceled { 1 } else if r.err == .None && r.value == 1 { 2 } else { 3 })
 }
 
 // IsSlotOf is the index of the table entry holding id, -1 for none.
@@ -77,7 +76,7 @@ IsWindow(arg: *u8) {
         SleepNanos(1_000_000)
     }
     y := ThreadStart(IsReader, raw.Null[u8](), 65536)
-    if y.err != core.SysErr.None {
+    if y.err != .None {
         Is.late.Store(1)
         return
     }
@@ -94,10 +93,10 @@ IsWindow(arg: *u8) {
 
 test "InterruptSlot an interrupt of a thread that ends in its window cancels no other thread's call" {
     p := Pipe()
-    Assert(p.err == core.SysErr.None)
+    Assert(p.err == .None)
     Is.rh.Store(Cast[u64](p.value))
     x := ThreadStart(IsNamed, raw.Null[u8](), 65536)
-    Assert(x.err == core.SysErr.None)
+    Assert(x.err == .None)
     Is.xid.Store(Cast[u64](x.value))
     for Is.xrun.Load() == 0 {
         SleepNanos(1_000_000)
@@ -114,7 +113,7 @@ test "InterruptSlot an interrupt of a thread that ends in its window cancels no 
     SleepNanos(50_000_000)
     Assert(Is.res.Load() == 0)
     one: [1]u8 = [65]
-    Assert(WriteSync(Trunc[uint](p.os), &one, -1).err == core.SysErr.None)
+    Assert(WriteSync(Trunc[uint](p.os), &one, -1).err == .None)
     deadline := Now() + 5_000_000_000
     for Is.res.Load() == 0 && Now() < deadline {
         SleepNanos(1_000_000)

@@ -43,9 +43,9 @@ export struct Status {
 StatusOf(v: i64): Status {
     if v >= 0 { return Status(code: some(Trunc[int](v)), signal: none) }
     sig: ?Signal = match -v {
-        1 { some(Signal.Hangup) }
-        2 { some(Signal.Interrupt) }
-        15 { some(Signal.Terminate) }
+        1 { some(.Hangup) }
+        2 { some(.Interrupt) }
+        15 { some(.Terminate) }
         _ { none }
     }
     return Status(code: none, signal: sig)

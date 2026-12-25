@@ -433,9 +433,6 @@ BoxAbandon[T: Transport + Send + Share](b: core.SealedBox, h: &Heap) {
 }
 
 UnsupportedSetBuffers(c: &Conn, recv: int, send: int): Error!void {
-    _ = c
-    _ = recv
-    _ = send
     fail Unsupported
 }
 

@@ -42,20 +42,20 @@ export struct Sink {
 /// A sink that writes records at level or above to standard error, in
 /// order with System.PrintErr's bytes. O(1); allocates nothing.
 export Stderr(level: Level): Sink {
-    return Sink(stream: 1, least: level, emit: EmitStream, format: LogFormat.Text, ..zero)
+    return Sink(stream: 1, least: level, emit: EmitStream, format: .Text, ..zero)
 }
 
 /// A sink that writes records at level or above to standard output, after
 /// the bytes System.Stdout's writers have buffered. O(1); allocates nothing.
 export Stdout(level: Level): Sink {
-    return Sink(stream: 0, least: level, emit: EmitStream, format: LogFormat.Text, ..zero)
+    return Sink(stream: 0, least: level, emit: EmitStream, format: .Text, ..zero)
 }
 
 /// A sink that writes records at level or above to the file f guards. The
 /// program owns the file and closes it after the tasks that log to it have
 /// joined. O(1); allocates nothing.
 export ToFile(f: &Mutex[fs.File], level: Level): Sink from f {
-    return Sink(file: some(f), least: level, emit: EmitFile, format: LogFormat.Text, ..zero)
+    return Sink(file: some(f), least: level, emit: EmitFile, format: .Text, ..zero)
 }
 
 /// Writes one record, `LEVEL message` and a newline (or a compact RFC 8259
@@ -81,7 +81,7 @@ export Sink.Log[A: Fields[Format] + Plain](
 ): WriteError!void {
     if Rank(level) < Rank(self.least) { return }
     var buf: [RecordMax]u8 = [0; RecordMax]
-    if self.format == LogFormat.Json {
+    if self.format == .Json {
         n := try FormatSinkJsonPrint(mut buf, io, self.timed, self.start, level, f, args)
         e := self.emit
         try e(self, io, buf[..n])
@@ -107,19 +107,19 @@ export Sink.Debug[A: Fields[Format] + Plain](
     const f: str,
     args: A,
 ): WriteError!void {
-    try self.Log(io, Level.Debug, f, args)
+    try self.Log(io, .Debug, f, args)
 }
 
 /// Log at Info: dropped when the sink's level is Warn or Error. Fails as
 /// Log. O(record bytes); no allocation.
 export Sink.Info[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void {
-    try self.Log(io, Level.Info, f, args)
+    try self.Log(io, .Info, f, args)
 }
 
 /// Log at Warn: dropped when the sink's level is Error. Fails as Log.
 /// O(record bytes); no allocation.
 export Sink.Warn[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void {
-    try self.Log(io, Level.Warn, f, args)
+    try self.Log(io, .Warn, f, args)
 }
 
 /// Log at Error, which no sink drops. Fails as Log. O(record bytes); no
@@ -130,7 +130,7 @@ export Sink.Error[A: Fields[Format] + Plain](
     const f: str,
     args: A,
 ): WriteError!void {
-    try self.Log(io, Level.Error, f, args)
+    try self.Log(io, .Error, f, args)
 }
 
 // Finish ends the record in buf, whose first kept bytes the Capped writer
@@ -203,7 +203,7 @@ PutInt(buf: mut []u8, n: int, v: int): int {
 // write, are WriteError.
 EmitStream(s: &Sink, io: Io, rec: []u8): WriteError!void {
     r := core.IoStdio(io, s.stream, rec)
-    if r.err != core.SysErr.None { fail WriteError }
+    if r.err != .None { fail WriteError }
 }
 
 // EmitFile writes rec to the sink's file with one WriteAll under its

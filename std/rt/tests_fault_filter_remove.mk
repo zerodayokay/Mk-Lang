@@ -15,7 +15,6 @@
 // place under it and then lets the lease read its list again; how the two
 // threads are scheduled changes no verdict.
 
-import std.core
 import std.raw
 import std.sys
 
@@ -196,7 +195,7 @@ FfReader(p: *u8) {
 // and waits until it has taken a lease.
 FfStart() {
     unsafe "the thread reads only globals and the filter table" {
-        Assert(sys.ThreadStart(FfReader, raw.Null[u8](), 1 << 20).err == core.SysErr.None)
+        Assert(sys.ThreadStart(FfReader, raw.Null[u8](), 1 << 20).err == .None)
     }
     for FfLeases.Load() == 0 {
         sys.ThreadYield()

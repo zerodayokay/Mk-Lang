@@ -38,7 +38,7 @@ const DirSlot: int = 24
 const DirSkip: u32 = 0xFFFF_FFFF
 // ODirectory is O_DIRECTORY, which aarch64 numbers apart from x86_64.
 ODirectory(): uint {
-    return if Target.arch == Arch.Arm64 { 0o40000 } else { 0o200000 }
+    return if Target.arch == .Arm64 { 0o40000 } else { 0o200000 }
 }
 const AtSymlinkNoFollow: uint = 0x100
 const AtNoAutomount: uint = 0x800
@@ -53,7 +53,7 @@ const StatxBytes: int = 256
 /// buffer).
 export MakeDir(p: str): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "system call; c is NUL-terminated" {
         r := Syscall(Nrs().mkdirat, AtFdcwd, raw.Addr(raw.Data(&c)), 0o777, 0, 0, 0)
         if IsErr(r) { return Result(r) }
@@ -115,7 +115,7 @@ DtypeInto(t: u8, st: mut core.IoStat) {
 /// buffer).
 export StatPath(p: str, st: mut core.IoStat): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(p, mut c) { return FailWith(.InvalidPath) }
     var r := 0
     unsafe "c is NUL-terminated" {
         r = StatInto(AtFdcwd, raw.Data(&c), AtNoAutomount, st)
@@ -129,7 +129,7 @@ export StatPath(p: str, st: mut core.IoStat): OsResult {
 /// buffer; rt allocates the stream's block).
 export DirOpen(p: str): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "system call; c is NUL-terminated" {
         flags := ORdOnly | ODirectory() | OCloExec
         r := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), flags, 0, 0, 0)
@@ -191,7 +191,7 @@ IsDots(nm: *u8, n: int): bool {
 /// DT_UNKNOWN entry for kinds alone); allocates nothing
 /// (block is the stream's).
 export DirFill(h: uint, block: mut []u8): OsResult {
-    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
+    if block.Len() < DirBlockBytes { return FailWith(.Other) }
     unsafe "block holds DirBlockBytes bytes: the head, the records the kernel wrote, the facts" {
         b := raw.DataMut(block)
         data := raw.Offset(b, DirHead)
@@ -266,7 +266,7 @@ export DirFill(h: uint, block: mut []u8): OsResult {
 /// entry stays next. name and st are written only for an entry.
 /// O(len) of the name; allocates nothing.
 export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
-    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
+    if block.Len() < DirBlockBytes { return FailWith(.Other) }
     unsafe "block holds DirBlockBytes bytes, laid out by DirFill" {
         b := raw.DataMut(block)
         data := raw.Offset(b, DirHead)
@@ -282,7 +282,7 @@ export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
                 // A record the kernel never writes: drop the rest of the
                 // block rather than read past it.
                 Put64(b, 0, Trunc[u64](i64(fill)))
-                return FailWith(core.SysErr.Other)
+                return FailWith(.Other)
             }
             nm := raw.Offset(rec, 19)
             n := CNameLen(nm, reclen - 19)
@@ -296,7 +296,7 @@ export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
                 // Facts not read yet: a DirFill that EINTR ended.
                 return Ok(-1)
             }
-            if n > name.Len() { return OsResult(value: i64(n), err: core.SysErr.NoSpace, os: 0) }
+            if n > name.Len() { return OsResult(value: i64(n), err: .NoSpace, os: 0) }
             raw.Copy(raw.DataMut(name), nm, n)
             st.kind = k
             st.size = Trunc[i64](Get64(slot, 8))

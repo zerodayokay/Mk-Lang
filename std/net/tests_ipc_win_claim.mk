@@ -16,7 +16,6 @@
 // write fail once the receiver hangs up. ClaimRounds probes each frame's
 // own handles; other rows compare process-wide counts with ClaimCountLive.
 
-import std.core
 import std.sys
 import std.time
 
@@ -27,7 +26,7 @@ ClaimCountLive(): int {
     var v: uint = 4
     for v < 65536 {
         s := sys.WinStageHandle(v)
-        if s.err == core.SysErr.None {
+        if s.err == .None {
             n += 1
             sys.WinCloseHandle(Trunc[uint](s.value))
         }
@@ -106,14 +105,14 @@ ClaimTakeThenHangUp(sy: &System, tag: str, push: bool): int {
 }
 
 test "WinPipe.SendHandles never closes a handle the peer took when the payload write fails" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     for _ in 0..4 {
         Assert(ClaimTakeThenHangUp(sy, "claim-send-fail", false) == 0)
     }
 }
 
 test "WinPipe.PushHandles never closes a handle the peer took when the payload write fails" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     for _ in 0..4 {
         Assert(ClaimTakeThenHangUp(sy, "claim-push-fail", true) == 0)
     }
@@ -139,7 +138,7 @@ ClaimSendThenWait(srv: mut WinPipeListener, io: Io, v: uint, handles: mut [3]uin
 // Probe without first opening a process handle, which could reuse h.
 ClaimHandleOpen(h: uint): bool {
     copy := sys.WinStageHandle(h)
-    if copy.err != core.SysErr.None { return false }
+    if copy.err != .None { return false }
     sys.WinCloseHandle(Trunc[uint](copy.value))
     return true
 }
@@ -212,17 +211,17 @@ ClaimRounds(sy: &System, tag: str, take: bool, rounds: int) {
 }
 
 test "WinPipe staged copies a peer never takes are closed once it hangs up" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     ClaimRounds(sy, "claim-never", false, 32)
 }
 
 test "WinPipe staged copies a peer takes leave no handle behind" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     ClaimRounds(sy, "claim-taken", true, 32)
 }
 
 test "WinPipe sends that write no byte close every copy they made" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     var nbuf: [96]u8 = [0; 96]
     pname := IpcTestPipeName(mut nbuf, "claim-early")
@@ -280,7 +279,7 @@ ClaimServeMany(srv: mut WinPipeListener, io: Io, v: uint, frames: int, err_out: 
 }
 
 test "WinPipe.SendHandles delivers more frames on one pipe than it tracks" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]
@@ -319,7 +318,7 @@ test "WinPipe.SendHandles delivers more frames on one pipe than it tracks" (sy: 
 }
 
 test "WinPipe refuses a frame whose canceled send won its token back, and leaves nothing open" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]
@@ -344,10 +343,7 @@ test "WinPipe refuses a frame whose canceled send won its token back, and leaves
             var big: [98304]u8 = [7; 98304]
             var hs: [1]uint = [shm.handle]
             conn.SendHandles(io, &big, &hs) else e {
-                canceled = match e {
-                    Canceled { true }
-                    _ { false }
-                }
+                canceled = e is Canceled
             }
         }
         Assert(canceled)
@@ -367,7 +363,7 @@ test "WinPipe refuses a frame whose canceled send won its token back, and leaves
 }
 
 test "WinPipeListener.Accept holds and serves a client that connected before it ran" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]
@@ -401,7 +397,7 @@ test "WinPipeListener.Accept holds and serves a client that connected before it 
 }
 
 test "WinPipe staged copies a peer never takes are closed even with its bytes left unread" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     var nbuf: [96]u8 = [0; 96]
     pname := IpcTestPipeName(mut nbuf, "claim-unread")
@@ -430,7 +426,7 @@ test "WinPipe staged copies a peer never takes are closed even with its bytes le
 }
 
 test "WinPipe frames a sender closed on are still taken by the peer afterwards" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]

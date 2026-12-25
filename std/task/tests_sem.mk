@@ -4,7 +4,6 @@
 // How: each job runs on its own pool thread; a lost wake shows as a 3 s
 // timeout. On Windows the blocks check the same contract over the system semaphore.
 
-import std.core
 import std.raw
 import std.sys
 
@@ -33,7 +32,7 @@ S9RingJob(op: *sys.Op) {
             }
             sys.SemPost(&(*r).s[next], 1)
         }
-        (*op).res = sys.OsResult(value: 1, err: core.SysErr.None, os: 0)
+        (*op).res = sys.OsResult(value: 1, err: .None, os: 0)
     }
 }
 
@@ -83,7 +82,7 @@ S9FanJob(op: *sys.Op) {
                 sys.SemPost(&(*f).ack, 1)
             }
         }
-        (*op).res = sys.OsResult(value: 1, err: core.SysErr.None, os: 0)
+        (*op).res = sys.OsResult(value: 1, err: .None, os: 0)
     }
 }
 

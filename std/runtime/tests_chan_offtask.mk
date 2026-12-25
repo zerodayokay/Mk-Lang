@@ -135,7 +135,7 @@ OffChanRun(env: &System, cap: int, tasks: int, bodies: []fn(*u8), rounds: int) {
         arg := raw.PtrCast[OffChan, u8](raw.OfMut(mut c))
         for t, body in bodies {
             r := sys.ThreadStartJoin(body, arg, 1 << 20)
-            Assert(r.err == core.SysErr.None)
+            Assert(r.err == .None)
             hs[t] = r.value
         }
     }

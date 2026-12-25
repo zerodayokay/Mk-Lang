@@ -33,7 +33,7 @@ const Carry: u8 = 131
 /// allocates nothing. It uses avx2 or avx512bw when the CPU has them; the
 /// answer never depends on the CPU.
 export ValidUtf8(s: []u8): bool {
-    if Target.os == Os.Freestanding { return ValidUtf8Words(s) }
+    if Target.os == .Freestanding { return ValidUtf8Words(s) }
     // Below DispatchMin, an all-ASCII s (a CSV record, a field, a short
     // line: the common case) is valid with no table lookup: the OR of its
     // bytes has no high bit. From 16 bytes the OR is over the 16-byte loads

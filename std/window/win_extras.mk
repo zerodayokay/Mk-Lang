@@ -9,7 +9,6 @@
 // MonitorFromWindow/EnumDisplaySettingsW on the thread.
 
 import c.windows
-import std.core
 import std.raw
 import std.rt
 
@@ -253,7 +252,7 @@ Utf8IdxToUtf16Offset(src: []u8, utf8_idx: int): int {
 
 // ApplyWinImeRect positions both the Win32 IMM32 composition and candidate windows.
 ApplyWinImeRect(r: *WindowRec, hwnd: windows.Hwnd) {
-    if Target.os != core.Os.Windows || raw.IsNull(hwnd) { return }
+    if Target.os != .Windows || raw.IsNull(hwnd) { return }
     unsafe "hwnd and r are live on the Win32 window thread" {
         himc := windows.ImmGetContext(hwnd)
         if raw.IsNull(himc) { return }
@@ -279,7 +278,7 @@ ApplyWinImeRect(r: *WindowRec, hwnd: windows.Hwnd) {
 }
 
 HandleWinImeStart(r: *WindowRec, hwnd: windows.Hwnd) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "r is a live WindowRec on the Win32 window thread" {
         (*r).ime_composing = true
     }
@@ -298,7 +297,7 @@ HandleWinImeEnd(r: *WindowRec, at_nanos: i64) {
 }
 
 EmitWinImmField(r: *WindowRec, himc: windows.Himc, at_nanos: i64, gcs: u32, tag: u8) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "himc is a live IMM32 context on the Win32 window thread" {
         byte_len := windows.ImmGetCompositionStringW(himc, gcs, raw.Null[void](), 0)
         if byte_len < 0 { return }
@@ -356,28 +355,28 @@ EmitWinImmField(r: *WindowRec, himc: windows.Himc, at_nanos: i64, gcs: u32, tag:
 }
 
 WinReleaseImm(hwnd: windows.Hwnd, himc: windows.Himc) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "hwnd and himc are live on the Win32 window thread" {
         _ = windows.ImmReleaseContext(hwnd, himc)
     }
 }
 
 WinCloseClipboard() {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "clipboard was opened on the Win32 window thread" {
         _ = windows.CloseClipboard()
     }
 }
 
 WinGlobalUnlock(hg: windows.Hglobal) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "hg was locked via GlobalLock" {
         _ = windows.GlobalUnlock(hg)
     }
 }
 
 HandleWinImeComposition(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, lp: windows.Lparam) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "hwnd and r are live on the Win32 window thread" {
         if lp == 0 {
             if (*r).ime_has_preedit {
@@ -408,7 +407,7 @@ HandleWinImeComposition(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, lp: wi
 // IsTouchPromotedMouse reports whether the current message carries Win32's
 // touch-synthesized mouse signature (MI_WP_SIGNATURE | 0x80).
 IsTouchPromotedMouse(): bool {
-    if Target.os != core.Os.Windows { return false }
+    if Target.os != .Windows { return false }
     unsafe "GetMessageExtraInfo reads thread-local input metadata" {
         extra := Trunc[u64](windows.GetMessageExtraInfo())
         return (extra & 0xFFFFFF80) == 0xFF515780
@@ -417,7 +416,7 @@ IsTouchPromotedMouse(): bool {
 
 // WinPointerToClient converts screen pixel coordinates into client pixel floats.
 WinPointerToClient(hwnd: windows.Hwnd, sx: i32, sy: i32): (x: f32, y: f32) {
-    if Target.os != core.Os.Windows { return (x: 0.0, y: 0.0) }
+    if Target.os != .Windows { return (x: 0.0, y: 0.0) }
     var pt := windows.Point(x: sx, y: sy)
     unsafe "hwnd is live on the Win32 window thread" {
         _ = windows.ScreenToClient(hwnd, raw.OfMut(mut pt))
@@ -433,7 +432,7 @@ HandleWinPointerMsg(
     wp: windows.Wparam,
     lp: windows.Lparam,
 ): bool {
-    if Target.os != core.Os.Windows { return false }
+    if Target.os != .Windows { return false }
     pid := Trunc[u32](wp & 0xFFFF)
     wp_u := u64(wp)
     var sx := Trunc[i32](Trunc[i16](lp & 0xFFFF))
@@ -451,7 +450,7 @@ HandleWinPointerMsg(
     in_contact := if has_pi { (pi.pointer_flags & 0x00000004) != 0 } else { (wp_u & 0x00040000) != 0 }
     if has_pi && (pi.pointer_type == Trunc[u32](windows.PtMouse) || pi.pointer_type == Trunc[u32](windows.PtPen)) {
         if msg == Trunc[u32](windows.WmPointerupdate) || msg == Trunc[u32](windows.WmPointerenter) {
-            EmitEvent(r, at_nanos, EventKind.Pointer(x: pos.x, y: pos.y, id: pid), false)
+            EmitEvent(r, at_nanos, .Pointer(x: pos.x, y: pos.y, id: pid), false)
             return true
         }
         if msg == Trunc[u32](windows.WmPointerdown) || msg == Trunc[u32](windows.WmPointerup) {
@@ -459,8 +458,8 @@ HandleWinPointerMsg(
             EmitEvent(
                 r,
                 at_nanos,
-                EventKind.Button(
-                    button: Button.Left,
+                .Button(
+                    button: .Left,
                     down,
                     x: pos.x,
                     y: pos.y,
@@ -472,7 +471,7 @@ HandleWinPointerMsg(
             return true
         }
         if msg == Trunc[u32](windows.WmPointerleave) {
-            EmitEvent(r, at_nanos, EventKind.Hover(inside: false), false)
+            EmitEvent(r, at_nanos, .Hover(inside: false), false)
             return true
         }
         return false
@@ -484,7 +483,7 @@ HandleWinPointerMsg(
         EmitEvent(
             r,
             at_nanos,
-            EventKind.Touch(phase: TouchPhase.Begin, x: pos.x, y: pos.y, id: pid),
+            .Touch(phase: .Begin, x: pos.x, y: pos.y, id: pid),
             true,
         )
         return true
@@ -498,7 +497,7 @@ HandleWinPointerMsg(
         EmitEvent(
             r,
             at_nanos,
-            EventKind.Touch(phase: TouchPhase.End, x: pos.x, y: pos.y, id: pid),
+            .Touch(phase: .End, x: pos.x, y: pos.y, id: pid),
             true,
         )
         return true
@@ -514,7 +513,7 @@ HandleWinPointerMsg(
         EmitEvent(
             r,
             at_nanos,
-            EventKind.Touch(phase: TouchPhase.Cancel, x: cx, y: cy, id: pid),
+            .Touch(phase: .Cancel, x: cx, y: cy, id: pid),
             true,
         )
         return true
@@ -524,11 +523,11 @@ HandleWinPointerMsg(
             EmitEvent(
                 r,
                 at_nanos,
-                EventKind.Touch(phase: TouchPhase.Move, x: pos.x, y: pos.y, id: pid),
+                .Touch(phase: .Move, x: pos.x, y: pos.y, id: pid),
                 false,
             )
         } else {
-            EmitEvent(r, at_nanos, EventKind.Pointer(x: pos.x, y: pos.y, id: pid), false)
+            EmitEvent(r, at_nanos, .Pointer(x: pos.x, y: pos.y, id: pid), false)
         }
         return true
     }
@@ -542,7 +541,7 @@ HandleWinTouchMsg(
     wp: windows.Wparam,
     lp: windows.Lparam,
 ): bool {
-    if Target.os != core.Os.Windows { return false }
+    if Target.os != .Windows { return false }
     count := int(Trunc[u16](wp & 0xFFFF))
     if count <= 0 { return false }
     unsafe "lp is HTOUCHINPUT for count TOUCHINPUT entries on the Win32 thread" {
@@ -570,21 +569,21 @@ HandleWinTouchMsg(
                 EmitEvent(
                     r,
                     at_nanos,
-                    EventKind.Touch(phase: TouchPhase.Begin, x: pos.x, y: pos.y, id: ti.dw_id),
+                    .Touch(phase: .Begin, x: pos.x, y: pos.y, id: ti.dw_id),
                     true,
                 )
             } else if (fl & 0x0004) != 0 {
                 EmitEvent(
                     r,
                     at_nanos,
-                    EventKind.Touch(phase: TouchPhase.End, x: pos.x, y: pos.y, id: ti.dw_id),
+                    .Touch(phase: .End, x: pos.x, y: pos.y, id: ti.dw_id),
                     true,
                 )
             } else if (fl & 0x0001) != 0 {
                 EmitEvent(
                     r,
                     at_nanos,
-                    EventKind.Touch(phase: TouchPhase.Move, x: pos.x, y: pos.y, id: ti.dw_id),
+                    .Touch(phase: .Move, x: pos.x, y: pos.y, id: ti.dw_id),
                     false,
                 )
             }
@@ -596,7 +595,7 @@ HandleWinTouchMsg(
 
 // OpenWinClipboard retries briefly when another process transiently locks the clipboard.
 OpenWinClipboard(hwnd: windows.Hwnd): i32 {
-    if Target.os != core.Os.Windows { return 0 }
+    if Target.os != .Windows { return 0 }
     unsafe "hwnd is a live Win32 window on the window thread" {
         for attempt in 0..10 {
             if windows.OpenClipboard(hwnd) != 0 { return 0 }
@@ -609,7 +608,7 @@ OpenWinClipboard(hwnd: windows.Hwnd): i32 {
 }
 
 ExecuteWinClipboardGet(r: *WindowRec, p: *RpcPacket, hwnd: windows.Hwnd) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "r, p, and hwnd are live on the Win32 window thread" {
         if windows.IsClipboardFormatAvailable(Trunc[u32](windows.CfUnicodetext)) == 0 {
             (*p).out_len = 0
@@ -658,7 +657,7 @@ ExecuteWinClipboardGet(r: *WindowRec, p: *RpcPacket, hwnd: windows.Hwnd) {
 }
 
 ExecuteWinClipboardSet(p: *RpcPacket, hwnd: windows.Hwnd) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "p and hwnd are live on the Win32 window thread" {
         err := OpenWinClipboard(hwnd)
         if err != 0 {
@@ -702,7 +701,7 @@ ExecuteWinClipboardSet(p: *RpcPacket, hwnd: windows.Hwnd) {
 }
 
 ExecuteWinMonitorInfo(p: *RpcPacket, hwnd: windows.Hwnd) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "p and hwnd are live on the Win32 window thread" {
         var dpi_u := windows.GetDpiForWindow(hwnd)
         if dpi_u == 0 {
@@ -745,7 +744,7 @@ ExecuteWinMonitorInfo(p: *RpcPacket, hwnd: windows.Hwnd) {
 
 // ExecuteWinRpc handles clipboard and monitor RPCs on the Win32 window thread.
 ExecuteWinRpc(r: *WindowRec, p: *RpcPacket) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "r and p are live on the Win32 window thread" {
         hwnd := (*r).hwnd
         if raw.IsNull(hwnd) {

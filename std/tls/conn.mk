@@ -129,8 +129,8 @@ struct Halves {
 ReadHalf.New(): ReadHalf {
     return ReadHalf(
         aead: Aead.Off(),
-        secret: Secret(kind: crypto.HashKind.Sha256, ..zero),
-        resume: Secret(kind: crypto.HashKind.Sha256, ..zero),
+        secret: Secret(kind: .Sha256, ..zero),
+        resume: Secret(kind: .Sha256, ..zero),
         session: Session.Empty(),
         ..zero
     )
@@ -150,7 +150,7 @@ ReadHalf.Keep(mut self, r: &Resumption) {
 // WriteHalf.New is a sending direction with no keys.
 WriteHalf.New(): WriteHalf {
     return WriteHalf(aead: Aead.Off(), secret: Secret(
-        kind: crypto.HashKind.Sha256,
+        kind: .Sha256,
         b: [0; 48],
     ), inner: [0; 16385],
         buf: [0; RecordMax])
@@ -221,7 +221,7 @@ Halves.Check(&self, io: Io): Error!void {
 Halves.Fail(&self, io: Io, conn: &net.Conn, e: Error, code: u8): Error {
     q := io.NoCancel()
     var g := self.sh.Lock(q) else {
-        conn.Shutdown(q, net.Shutdown.Both) else {}
+        conn.Shutdown(q, .Both) else {}
         return e
     }
     if g.Ref().fault.IsNone() {
@@ -232,7 +232,7 @@ Halves.Fail(&self, io: Io, conn: &net.Conn, e: Error, code: u8): Error {
     if code != 0 {
         self.AlertWithin(conn, q, code)
     }
-    conn.Shutdown(q, net.Shutdown.Both) else {}
+    conn.Shutdown(q, .Both) else {}
     return f
 }
 
@@ -895,10 +895,7 @@ Conn.Notify(&self, io: Io): Error!void {
     scope s := io.Scope() {
         s.CancelAfter(hv.close_limit)
         NotifyOnce(hv, &self.conn, io) else e {
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             err: Error = if task.LimitHit(&s, canceled) { time.TimedOut } else { e }
             fail hv.Fail(io, &self.conn, err, 0)
         }

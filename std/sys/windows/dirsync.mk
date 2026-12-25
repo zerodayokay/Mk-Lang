@@ -9,7 +9,6 @@
 // FlushFileBuffers accepts; a read handle is ERROR_ACCESS_DENIED),
 // FlushFileBuffers and CloseHandle, run on the pool (rt.DirSync).
 
-import std.core
 import std.raw
 
 /// SyncDir makes the entries of the directory p durable: FlushFileBuffers
@@ -21,14 +20,14 @@ import std.raw
 export SyncDir(p: []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
     wp := WidePath(PathOf(p), mut small)
-    if wp.err != core.SysErr.None { return FailWith(wp.err) }
+    if wp.err != .None { return FailWith(wp.err) }
     var r := Ok(0)
     unsafe "kernel32; wp.p is NUL-terminated, h the handle CreateFileW returned" {
         a := GetFileAttributesW(wp.p)
         if a == InvalidAttributes {
             r = LastCall()
         } else if (a & AttributeDirectory) == 0 {
-            r = FailWith(core.SysErr.NotDirectory)
+            r = FailWith(.NotDirectory)
         } else {
             h := CreateFileW(
                 wp.p,

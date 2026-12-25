@@ -71,7 +71,7 @@ test "RT-Limit a task limit above the u32 range does not wrap" (sys: &System) {
     a := Mutex[bool].New(false)
     b := Mutex[bool].New(false)
     met := Mutex[int].New(0)
-    scope s := sys.io.ScopeWith(Limits(tasks: 4_294_967_297, stack: StackSize.Default)) {
+    scope s := sys.io.ScopeWith(Limits(tasks: 4_294_967_297, stack: .Default)) {
         s.go RtR4Meet(sys.io, &a, &b, &met)
         s.go RtR4Meet(sys.io, &b, &a, &met)
     }

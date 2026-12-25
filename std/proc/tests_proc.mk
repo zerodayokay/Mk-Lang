@@ -8,7 +8,7 @@ test "WaitSignal in a cancelled scope is Canceled" (sys: &System) {
     var got := 0
     scope s := sys.io.Scope() {
         s.Cancel()
-        WaitSignal(sys.io, Signal.Interrupt) else {
+        WaitSignal(sys.io, .Interrupt) else {
             got = 1
         }
     }
@@ -16,7 +16,7 @@ test "WaitSignal in a cancelled scope is Canceled" (sys: &System) {
 }
 
 test "SignalCode numbers the signals as IoTable.signal does" {
-    Assert(SignalCode(Signal.Interrupt) == 0)
-    Assert(SignalCode(Signal.Terminate) == 1)
-    Assert(SignalCode(Signal.Hangup) == 2)
+    Assert(SignalCode(.Interrupt) == 0)
+    Assert(SignalCode(.Terminate) == 1)
+    Assert(SignalCode(.Hangup) == 2)
 }

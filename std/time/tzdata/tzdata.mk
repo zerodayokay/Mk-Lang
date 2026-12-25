@@ -30,11 +30,11 @@ Find(name: str): ?[]u8 {
     for lo < hi {
         mid := lo + (hi - lo) / 2
         start := if mid == 0 { 0 } else { int(NameEnd[mid - 1]) }
-        c := Compare(t[start..int(NameEnd[mid])], b)
+        c := Compare(t[start..NameEnd[mid]], b)
         if c == 0 {
             k := int(NameZone[mid])
             zs := if k == 0 { 0 } else { int(ZoneEnd[k - 1]) }
-            return some(ZoneData[zs..int(ZoneEnd[k])])
+            return some(ZoneData[zs..ZoneEnd[k]])
         }
         if c < 0 {
             lo = mid + 1
@@ -72,13 +72,13 @@ CompareFold(x: []u8, y: []u8): int {
 
 NameAtIndex(i: int): str {
     start := if i == 0 { 0 } else { int(NameEnd[i - 1]) }
-    return NameText[start..int(NameEnd[i])]
+    return NameText[start..NameEnd[i]]
 }
 
 ZoneAtIndex(i: int): []u8 {
     k := int(NameZone[i])
     zs := if k == 0 { 0 } else { int(ZoneEnd[k - 1]) }
-    return ZoneData[zs..int(ZoneEnd[k])]
+    return ZoneData[zs..ZoneEnd[k]]
 }
 
 BuildFoldOrder(): [598]u16 {
@@ -91,12 +91,12 @@ BuildFoldOrder(): [598]u16 {
     for i in 1..598 {
         key := order[i]
         ks := if key == 0 { 0 } else { int(NameEnd[int(key) - 1]) }
-        ke := int(NameEnd[int(key)])
+        ke := int(NameEnd[key])
         var j := i - 1
         for j >= 0 {
             cur := order[j]
             cs := if cur == 0 { 0 } else { int(NameEnd[int(cur) - 1]) }
-            ce := int(NameEnd[int(cur)])
+            ce := int(NameEnd[cur])
             if CompareFold(t[cs..ce], t[ks..ke]) <= 0 { break }
             order[j + 1] = cur
             j -= 1

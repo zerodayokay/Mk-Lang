@@ -7,7 +7,6 @@
 // without freeing early) and whichever side drops the last ref frees it.
 
 import std.atomic
-import std.core
 import std.raw
 import std.rt
 import std.runtime
@@ -188,7 +187,7 @@ DrainRpcRequests() {
         unsafe "pkt_addr holds thread ref and rec_addr ref until release below" {
             p := raw.FromAddr[RpcPacket](pkt_addr)
             r := raw.FromAddr[WindowRec]((*p).rec_addr)
-            if Target.os == core.Os.Windows {
+            if Target.os == .Windows {
                 ExecuteWinRpc(r, p)
             } else if UnixWindowTarget() {
                 ExecuteUnixRpc(r, p)

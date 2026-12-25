@@ -177,7 +177,7 @@ TRoStreamCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
         }
     }
     complete := match cli.map.Get(&id) {
-        some(entry) { entry.send.state == SendState.DataRecvd }
+        some(entry) { entry.send.state == .DataRecvd }
         none { false }
     }
     return (ran: true, oom, complete)
@@ -191,12 +191,12 @@ TRoCryptoCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
     for i in 0..3000 {
         data[i] = TRoPat(i)
     }
-    cs.Queue(a, Space.Initial, &data) else return (ran: false, oom: false, complete: false)
+    cs.Queue(a, .Initial, &data) else return (ran: false, oom: false, complete: false)
     var fs: [64]SentFrame = [T3DummyFrame(); 64]
     var nf := 0
     for nf < 60 {
         var out: [128]u8 = [0; 128]
-        r := cs.Next(Space.Initial, mut out, 128, mut fs[nf..])
+        r := cs.Next(.Initial, mut out, 128, mut fs[nf..])
         if r.frames == 0 { break }
         nf += r.frames
     }
@@ -225,7 +225,7 @@ TRoCryptoCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
     for _ in 0..40 {
         var out: [128]u8 = [0; 128]
         var rf: [4]SentFrame = [T3DummyFrame(); 4]
-        r := cs.Next(Space.Initial, mut out, 128, mut rf)
+        r := cs.Next(.Initial, mut out, 128, mut rf)
         if r.frames == 0 { break }
         for j in 0..r.frames {
             cs.OnAcked(a, &rf[j])
@@ -234,8 +234,8 @@ TRoCryptoCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
             }
         }
     }
-    li := SpaceIndex(Space.Initial)
-    complete := !cs.HasPending(Space.Initial) && cs.levels[li].tx_base == cs.levels[li].tx_write
+    li := SpaceIndex(.Initial)
+    complete := !cs.HasPending(.Initial) && cs.levels[li].tx_base == cs.levels[li].tx_write
     return (ran: true, oom, complete)
 }
 
@@ -321,7 +321,7 @@ test "a CRYPTO or STREAM range that could not be recorded fails the connection w
         defer e.Free()
         // Nothing reported: the connection stays open.
         FailOnRangeOom(mut e, now)
-        Assert(e.close.phase == ClosePhase.Open && e.hs_fault.IsNone())
+        Assert(e.close.phase == .Open && e.hs_fault.IsNone())
         if which == 0 {
             e.crypto.range_oom = true
         } else if which == 1 {
@@ -331,7 +331,7 @@ test "a CRYPTO or STREAM range that could not be recorded fails the connection w
             e.streams.range_oom = true
         }
         FailOnRangeOom(mut e, now)
-        Assert(e.close.phase == ClosePhase.Closing)
+        Assert(e.close.phase == .Closing)
         match e.hs_fault {
             some(TransportError(code, ..)) { Assert(code == ErrInternal) }
             _ { Assert(false) }
@@ -366,7 +366,7 @@ test "a CRYPTO or STREAM range that could not be recorded fails the connection w
             e.streams.range_oom = true
         }
         try ApplyRecoveryEvent(mut e, now, true)
-        Assert(e.close.phase == ClosePhase.Closing)
+        Assert(e.close.phase == .Closing)
     }
 }
 
@@ -483,7 +483,7 @@ TRoCryptoEvent(
         cs.OnAcked(a, f)
     }
     oom := cs.TakeRangeOom()
-    li := SpaceIndex(Space.Initial)
+    li := SpaceIndex(.Initial)
     Assert(TRoLostValid(&cs.levels[li].tx_lost, cs.levels[li].tx_base, cs.levels[li].tx_write))
     return (oom, overlap: TRoOverlap(&cs.levels[li].tx_acked, &cs.levels[li].tx_lost))
 }
@@ -564,7 +564,7 @@ TRoStreamSplit(
         }
     }
     complete := match cli.map.Get(&id) {
-        some(entry) { entry.send.state == SendState.DataRecvd }
+        some(entry) { entry.send.state == .DataRecvd }
         none { false }
     }
     return (ran: true, oom, overlap, complete)
@@ -584,14 +584,14 @@ TRoCryptoSplit(
     }
     cs.Queue(
         a,
-        Space.Initial,
+        .Initial,
         &data,
     ) else return (ran: false, oom: false, overlap: false, complete: false)
     var fs: [64]SentFrame = [T3DummyFrame(); 64]
     var nf := 0
     for nf < 64 {
         var out: [128]u8 = [0; 128]
-        r := cs.Next(Space.Initial, mut out, 128, mut fs[nf..])
+        r := cs.Next(.Initial, mut out, 128, mut fs[nf..])
         if r.frames == 0 { break }
         nf += r.frames
     }
@@ -628,7 +628,7 @@ TRoCryptoSplit(
         for {
             var out: [128]u8 = [0; 128]
             var rf: [4]SentFrame = [T3DummyFrame(); 4]
-            r := cs.Next(Space.Initial, mut out, 128, mut rf)
+            r := cs.Next(.Initial, mut out, 128, mut rf)
             if r.frames == 0 { break }
             packets += 1
             Assert(packets < 200)
@@ -639,8 +639,8 @@ TRoCryptoSplit(
             }
         }
     }
-    li := SpaceIndex(Space.Initial)
-    complete := !cs.HasPending(Space.Initial) && cs.levels[li].tx_base == cs.levels[li].tx_write
+    li := SpaceIndex(.Initial)
+    complete := !cs.HasPending(.Initial) && cs.levels[li].tx_base == cs.levels[li].tx_write
     return (ran: true, oom, overlap, complete)
 }
 

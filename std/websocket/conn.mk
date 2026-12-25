@@ -292,7 +292,7 @@ State.Finish(&self, io: Io, conn: &net.Conn, code: u16, holds_wl: bool) {
             }
         }
     }
-    conn.Shutdown(q, net.Shutdown.Both) else {}
+    conn.Shutdown(q, .Both) else {}
 }
 
 // State.WriteWithin writes one frame, the caller holding wl, within the
@@ -302,10 +302,7 @@ State.WriteWithin(&self, conn: &net.Conn, io: Io, op: u8, data: []u8): net.Error
     scope s := io.Scope() {
         s.CancelAfter(self.close_limit)
         self.WriteFrame(conn, io, op, data) else e {
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             if task.LimitHit(&s, canceled) { fail time.TimedOut }
             fail e
         }
@@ -681,7 +678,7 @@ ReadHalf.Deliver(mut self, h: &Heap, a: &Arena, limit: int): Error!?Message from
     } else {
         self.msg.Clear()
     }
-    if kind == Kind.Text && !simd.ValidUtf8(out) { fail Protocol(code: CloseBadData) }
+    if kind == .Text && !simd.ValidUtf8(out) { fail Protocol(code: CloseBadData) }
     return some(Message(kind, data: out))
 }
 
@@ -744,7 +741,7 @@ ReadHalf.Whole(mut self, h: &Heap, conn: &net.Conn, a: &Arena, io: Io): Error!?M
     self.in_frame = false
     self.msg_op = 0
     kind := KindOf(self.head.op)
-    if kind == Kind.Text && !simd.ValidUtf8(out[..]) { fail Protocol(code: CloseBadData) }
+    if kind == .Text && !simd.ValidUtf8(out[..]) { fail Protocol(code: CloseBadData) }
     return some(Message(kind, data: out[..]))
 }
 
@@ -869,8 +866,8 @@ export Conn.Recv(&self, a: &Arena, io: Io): Error!Message from a {
 export Conn.Send(&self, io: Io, kind: Kind, data: []u8): Error!void {
     hv := self.box.Ref()
     try hv.Check(io)
-    if kind == Kind.Text && !simd.ValidUtf8(data) { fail Protocol(code: CloseBadData) }
-    op := if kind == Kind.Text { OpText } else { OpBinary }
+    if kind == .Text && !simd.ValidUtf8(data) { fail Protocol(code: CloseBadData) }
+    op := if kind == .Text { OpText } else { OpBinary }
     if hv.deflate {
         try WriteDeflated(hv, self.heap, &self.conn, io, op, data)
         return
@@ -978,10 +975,7 @@ export Conn.Close(self, io: Io, code: u16, reason: str): Error!void {
     scope s := io.Scope() {
         s.CancelAfter(hv.close_limit)
         CloseHandshake(hv, &self.conn, io, body[0..n]) else e {
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             err: Error = if task.LimitHit(&s, canceled) { time.TimedOut } else { e }
             fail hv.Fail(io, &self.conn, err)
         }

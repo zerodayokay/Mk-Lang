@@ -35,11 +35,9 @@ RbWrite(io: Io, wh: uint) {
 // RbRounds runs rounds rounds of both waiters for ReadyRead | ReadyWrite
 // and reads waiters for ReadyRead on one pipe's read end.
 RbRounds(env: &System, rounds: int, both: int, reads: int) {
-    if !core.IsNative(env.io) || (Target.os != core.Os.Linux && Target.os != core.Os.Macos) {
-        return
-    }
+    if !core.IsNative(env.io) || (Target.os != .Linux && Target.os != .Macos) { return }
     p := sys.Pipe()
-    Assert(p.err == core.SysErr.None)
+    Assert(p.err == .None)
     rfd := Trunc[uint](p.value)
     wfd := Trunc[uint](p.os)
     wh := rt.NewHandle(wfd, false)
@@ -61,7 +59,7 @@ RbRounds(env: &System, rounds: int, both: int, reads: int) {
         Assert(got.Load(atomic.SeqCst) == i64(both + reads))
         var buf: [1]u8 = [0]
         r := core.IoRead(env.io, rh, mut buf, -1)
-        Assert(r.err == core.SysErr.None && r.value == 1 && buf[0] == 0x41)
+        Assert(r.err == .None && r.value == 1 && buf[0] == 0x41)
     }
     rt.Abandon(rh)
     rt.Abandon(wh)

@@ -28,7 +28,7 @@ export SystemStack(): *SysStack {
         c := (*t).carrier
         sp := (Trunc[uint]((*c).sys_ctx[0]) - 256) & ~Trunc[uint](15)
         (*c).sys_stack.sp = raw.FromAddr[u8](sp)
-        if Target.os == Os.Windows {
+        if Target.os == .Windows {
             // The words Switch saved when the scheduler left its stack, with
             // the StackLimit of any call since (SystemStackDone). The words
             // read when the carrier started are stale once the stack has
@@ -68,7 +68,7 @@ export SystemStackDone() {
             if !raw.IsNull(c) {
                 // Edge: Release (order 2) pairs with SystemStack's Store and MonitorMain's Load.
                 (*c).in_extern.StoreOrd(0, 2)
-                if Target.os == Os.Windows {
+                if Target.os == .Windows {
                     (*c).sys_ctx[2] = (*c).sys_stack.tib[1]
                 }
             }

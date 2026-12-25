@@ -43,7 +43,7 @@ struct ReadTexRecordArgs {
 }
 
 ReadTexRecordSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live ReadTexRecordArgs" {
         p := raw.PtrCast[u8, ReadTexRecordArgs](arg)
         d := (*p).dev
@@ -124,7 +124,7 @@ struct ReadbackMapArgs {
 }
 
 ReadbackMapSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live ReadbackMapArgs" {
         p := raw.PtrCast[u8, ReadbackMapArgs](arg)
         var mp: *void = raw.Null[void]()
@@ -138,7 +138,7 @@ ReadbackMapSys(arg: *u8) {
 }
 
 ReadbackUnmapSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to *ID3D12Resource" {
         pp := raw.PtrCast[u8, *d3d12.ID3D12Resource](arg)
         res := raw.Read(pp)
@@ -203,7 +203,7 @@ export Device.ReadTextureSlicesSync(
     need_bytes: int,
     serial: u64,
 ): Error![]u8 from a {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallMap, at: -1) }
     var src_res := raw.Null[d3d12.ID3D12Resource]()
     var dxgi_fmt: u32 = 0
@@ -301,14 +301,11 @@ export Device.ReadTextureSlicesSync(
         fail e
     }
     self.WaitSerial(io, serial) else e {
-        match e {
-            Canceled { _ = self.WaitSerial(io.NoCancel(), serial) else {} }
-            _ {}
-        }
+        if e is Canceled { _ = self.WaitSerial(io.NoCancel(), serial) else {} }
         fail e
     }
     if has_dbg_err {
-        fail DxFail(kind: ErrKind.DebugLayer, code: 0, call: CallExecuteCommandLists, at: -1)
+        fail DxFail(kind: .DebugLayer, code: 0, call: CallExecuteCommandLists, at: -1)
     }
 
     var out := try a.Slice[u8](need_bytes)

@@ -34,7 +34,7 @@ export Env(name: str): ?str {
 // equal on Linux, and equal with ASCII letters folded on Windows (a
 // non-ASCII letter must match exactly).
 EnvNameSame(a: str, b: str): bool {
-    if Target.os != Os.Windows { return a == b }
+    if Target.os != .Windows { return a == b }
     n := a.Len()
     if n != b.Len() { return false }
     x := a.AsBytes()

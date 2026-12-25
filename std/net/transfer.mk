@@ -49,7 +49,7 @@ SendVectored(io: Io, h: uint, bufs: [][]u8): Error!int {
     var total := 0
     for bi < bufs.Len() {
         r := rt.SockWriteVectored(io, h, bufs, bi, bo)
-        if r.err == core.SysErr.Unsupported {
+        if r.err == .Unsupported {
             for bi < bufs.Len() {
                 if bo < bufs[bi].Len() {
                     sub := bufs[bi][bo..]
@@ -97,7 +97,7 @@ SendFileSock(io: Io, sock_h: uint, file_h: uint, offset: i64, len: i64): Error!i
         return 0
     }
     r := rt.SockSendFile(io, sock_h, file_h, offset, len)
-    if r.err != core.SysErr.Unsupported {
+    if r.err != .Unsupported {
         n := try Check(r)
         if n < 0 || n > len { fail Os(code: 0) }
         return n

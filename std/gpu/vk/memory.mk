@@ -113,7 +113,7 @@ VkTlsf.Free(self, a: &Alloc) {
 VkTlsf.AllocNode(mut self, a: &Alloc, n: VkTlsfNode): OutOfMemory!i32 {
     if self.free_nodes.Len() > 0 {
         id := self.free_nodes.Pop().Must()
-        self.nodes[int(id)] = n
+        self.nodes[id] = n
         return id
     }
     id := Cast[i32](self.nodes.Len())
@@ -122,19 +122,19 @@ VkTlsf.AllocNode(mut self, a: &Alloc, n: VkTlsfNode): OutOfMemory!i32 {
 }
 
 VkTlsf.ReleaseNode(mut self, a: &Alloc, id: i32) {
-    self.nodes[int(id)].alive = false
+    self.nodes[id].alive = false
     self.free_nodes.Push(a, id) else {}
 }
 
 VkTlsf.InsertFree(mut self, id: i32) {
-    sz := self.nodes[int(id)].size
+    sz := self.nodes[id].size
     (fl, sl) := TlsfMap(sz)
     idx := fl * TlsfSlCount + sl
     cur := self.heads[idx]
-    self.nodes[int(id)].prev_free = -1
-    self.nodes[int(id)].next_free = cur
+    self.nodes[id].prev_free = -1
+    self.nodes[id].next_free = cur
     if cur >= 0 {
-        self.nodes[int(cur)].prev_free = id
+        self.nodes[cur].prev_free = id
     }
     self.heads[idx] = id
     self.fl_bitmap |= u32(1) << Cast[u32](fl)
@@ -142,21 +142,21 @@ VkTlsf.InsertFree(mut self, id: i32) {
 }
 
 VkTlsf.RemoveFree(mut self, id: i32) {
-    sz := self.nodes[int(id)].size
+    sz := self.nodes[id].size
     (fl, sl) := TlsfMap(sz)
     idx := fl * TlsfSlCount + sl
-    prev := self.nodes[int(id)].prev_free
-    next := self.nodes[int(id)].next_free
+    prev := self.nodes[id].prev_free
+    next := self.nodes[id].next_free
     if prev >= 0 {
-        self.nodes[int(prev)].next_free = next
+        self.nodes[prev].next_free = next
     } else {
         self.heads[idx] = next
     }
     if next >= 0 {
-        self.nodes[int(next)].prev_free = prev
+        self.nodes[next].prev_free = prev
     }
-    self.nodes[int(id)].prev_free = -1
-    self.nodes[int(id)].next_free = -1
+    self.nodes[id].prev_free = -1
+    self.nodes[id].next_free = -1
     if self.heads[idx] < 0 {
         self.sl_bitmap[fl] &= ~(u16(1) << Cast[u16](sl))
         if self.sl_bitmap[fl] == 0 {
@@ -194,10 +194,10 @@ VkTlsf.FindAligned(&self, size: u64, align: u64): i32 {
             var cur := self.heads[fl * TlsfSlCount + sl]
             var steps := 0
             for cur >= 0 && steps < 16 {
-                off := self.nodes[int(cur)].offset
+                off := self.nodes[cur].offset
                 pad := AlignUpMem(off, align) - off
-                if self.nodes[int(cur)].size >= size + pad { return cur }
-                cur = self.nodes[int(cur)].next_free
+                if self.nodes[cur].size >= size + pad { return cur }
+                cur = self.nodes[cur].next_free
                 steps += 1
             }
             m &= ~(u16(1) << Cast[u16](sl))
@@ -214,12 +214,12 @@ VkTlsf.Alloc(mut self, a: &Alloc, size: u64, align: u64): OutOfMemory!?(offset: 
     blk := self.FindAligned(size, eff_align)
     if blk < 0 { return none }
     self.RemoveFree(blk)
-    off := self.nodes[int(blk)].offset
-    blk_size := self.nodes[int(blk)].size
+    off := self.nodes[blk].offset
+    blk_size := self.nodes[blk].size
     aligned := AlignUpMem(off, eff_align)
     front_pad := aligned - off
     if front_pad > 0 {
-        prev := self.nodes[int(blk)].prev_phys
+        prev := self.nodes[blk].prev_phys
         pad_id := self.AllocNode(a, VkTlsfNode(
             offset: off, size: front_pad, prev_phys: prev, next_phys: blk,
             prev_free: -1, next_free: -1, used: false, alive: true,
@@ -228,16 +228,16 @@ VkTlsf.Alloc(mut self, a: &Alloc, size: u64, align: u64): OutOfMemory!?(offset: 
             fail e
         }
         if prev >= 0 {
-            self.nodes[int(prev)].next_phys = pad_id
+            self.nodes[prev].next_phys = pad_id
         }
-        self.nodes[int(blk)].prev_phys = pad_id
-        self.nodes[int(blk)].offset = aligned
-        self.nodes[int(blk)].size = blk_size - front_pad
+        self.nodes[blk].prev_phys = pad_id
+        self.nodes[blk].offset = aligned
+        self.nodes[blk].size = blk_size - front_pad
         self.InsertFree(pad_id)
     }
-    rem := self.nodes[int(blk)].size - size
+    rem := self.nodes[blk].size - size
     if rem > 0 {
-        next := self.nodes[int(blk)].next_phys
+        next := self.nodes[blk].next_phys
         tail_id := self.AllocNode(a, VkTlsfNode(
             offset: aligned + size, size: rem, prev_phys: blk, next_phys: next,
             prev_free: -1, next_free: -1, used: false, alive: true,
@@ -246,43 +246,43 @@ VkTlsf.Alloc(mut self, a: &Alloc, size: u64, align: u64): OutOfMemory!?(offset: 
             fail e
         }
         if next >= 0 {
-            self.nodes[int(next)].prev_phys = tail_id
+            self.nodes[next].prev_phys = tail_id
         }
-        self.nodes[int(blk)].next_phys = tail_id
-        self.nodes[int(blk)].size = size
+        self.nodes[blk].next_phys = tail_id
+        self.nodes[blk].size = size
         self.InsertFree(tail_id)
     }
-    self.nodes[int(blk)].used = true
+    self.nodes[blk].used = true
     self.free_bytes -= size
     return some((offset: aligned, id: blk))
 }
 
 VkTlsf.FreeSpan(mut self, a: &Alloc, id: i32) {
     if id < 0 || int(id) >= self.nodes.Len() { return }
-    if !self.nodes[int(id)].alive || !self.nodes[int(id)].used { return }
-    self.nodes[int(id)].used = false
-    self.free_bytes += self.nodes[int(id)].size
+    if !self.nodes[id].alive || !self.nodes[id].used { return }
+    self.nodes[id].used = false
+    self.free_bytes += self.nodes[id].size
     var cur := id
-    prev := self.nodes[int(cur)].prev_phys
-    if prev >= 0 && !self.nodes[int(prev)].used {
+    prev := self.nodes[cur].prev_phys
+    if prev >= 0 && !self.nodes[prev].used {
         self.RemoveFree(prev)
-        self.nodes[int(prev)].size += self.nodes[int(cur)].size
-        next := self.nodes[int(cur)].next_phys
-        self.nodes[int(prev)].next_phys = next
+        self.nodes[prev].size += self.nodes[cur].size
+        next := self.nodes[cur].next_phys
+        self.nodes[prev].next_phys = next
         if next >= 0 {
-            self.nodes[int(next)].prev_phys = prev
+            self.nodes[next].prev_phys = prev
         }
         self.ReleaseNode(a, cur)
         cur = prev
     }
-    next := self.nodes[int(cur)].next_phys
-    if next >= 0 && !self.nodes[int(next)].used {
+    next := self.nodes[cur].next_phys
+    if next >= 0 && !self.nodes[next].used {
         self.RemoveFree(next)
-        self.nodes[int(cur)].size += self.nodes[int(next)].size
-        after := self.nodes[int(next)].next_phys
-        self.nodes[int(cur)].next_phys = after
+        self.nodes[cur].size += self.nodes[next].size
+        after := self.nodes[next].next_phys
+        self.nodes[cur].next_phys = after
         if after >= 0 {
-            self.nodes[int(after)].prev_phys = cur
+            self.nodes[after].prev_phys = cur
         }
         self.ReleaseNode(a, next)
     }
@@ -417,8 +417,8 @@ UnmapRawVkMemory(st: &VkDeviceState, vkmem: u64) {
 
 // Asking the driver for more than either is an error, not a full adapter.
 CheckAllocationSize(st: &VkDeviceState, size: u64, mem_type: u32): Error!void {
-    heap := st.mem_props.memory_types[int(mem_type)].heap_index
-    if size > st.max_allocation || size > st.mem_props.memory_heaps[int(heap)].size {
+    heap := st.mem_props.memory_types[mem_type].heap_index
+    if size > st.max_allocation || size > st.mem_props.memory_heaps[heap].size {
         fail OutOfDeviceMemory
     }
 }
@@ -602,8 +602,8 @@ export Device.HeldMemory(&self): (local: u64, local_used: u64, shared: u64, shar
 
 // 0 for the adapter's own memory, 1 for memory shared with the processor.
 HeapSide(st: &VkDeviceState, mem_type: u32): int {
-    heap := st.mem_props.memory_types[int(mem_type)].heap_index
-    flags := st.mem_props.memory_heaps[int(heap)].flags
+    heap := st.mem_props.memory_types[mem_type].heap_index
+    flags := st.mem_props.memory_heaps[heap].flags
     return if (flags & Cast[u32](vulkan.VkMemoryHeapDeviceLocalBit)) != 0 { 0 } else { 1 }
 }
 
@@ -618,11 +618,11 @@ AddHeld(st: &VkDeviceState, al: &VkMemAlloc, held: mut [2]u64, used: mut [2]u64,
 }
 
 FlushOrInvalidateHostMem(st: &VkDeviceState, al: &VkMemAlloc, invalidate: bool) {
-    if (st.mem_props.memory_types[int(al.mem_type)].property_flags & Cast[u32](vulkan.VkMemoryPropertyHostCoherentBit)) != 0 {
+    if (st.mem_props.memory_types[al.mem_type].property_flags & Cast[u32](vulkan.VkMemoryPropertyHostCoherentBit)) != 0 {
         return
     }
     vkmem := if al.dedicated_mem != 0 { al.dedicated_mem } else { st.mem_blocks[al.block_idx].memory }
-    atom := st.mem_props.memory_types[int(al.mem_type)].property_flags
+    atom := st.mem_props.memory_types[al.mem_type].property_flags
     _ = atom
     var rng := Zero[vulkan.VkMappedMemoryRange]()
     rng.s_type = vulkan.VkStructureTypeMappedMemoryRange

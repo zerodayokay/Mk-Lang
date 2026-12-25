@@ -9,7 +9,6 @@
 // on epoll is made non-blocking and registered here (io_uring needs
 // neither). Names are resolved by std.task's resolve entry above this layer.
 
-import std.core
 import std.raw
 
 const SockStream: uint = 1
@@ -51,7 +50,7 @@ export SkipSockets(): bool {
 /// FailWith(Unsupported) on epoll, or a mapped failure.
 /// O(1) system calls; allocates nothing.
 export SocketRecvNow(h: uint, buf: *u8, len: int): OsResult {
-    if !IsUring() { return FailWith(core.SysErr.Unsupported) }
+    if !IsUring() { return FailWith(.Unsupported) }
     n := if len < 0 { 0 } else if len > NetMaxTransfer { NetMaxTransfer } else { len }
     unsafe "buf holds n bytes; non-blocking recvfrom with MSG_DONTWAIT" {
         for {
@@ -69,7 +68,7 @@ export SocketRecvNow(h: uint, buf: *u8, len: int): OsResult {
 /// FailWith(Unsupported) on epoll, or a mapped failure.
 /// O(1) system calls; allocates nothing.
 export SocketSendNow(h: uint, buf: *u8, len: int): OsResult {
-    if !IsUring() { return FailWith(core.SysErr.Unsupported) }
+    if !IsUring() { return FailWith(.Unsupported) }
     n := if len < 0 { 0 } else if len > NetMaxTransfer { NetMaxTransfer } else { len }
     unsafe "buf holds n bytes; non-blocking sendto with MSG_NOSIGNAL | MSG_DONTWAIT" {
         for {
@@ -95,7 +94,7 @@ export SocketSendNow(h: uint, buf: *u8, len: int): OsResult {
 /// sent immediately, Ok(-1) on EAGAIN, FailWith(Unsupported) on epoll, or a
 /// mapped failure. O(1) system calls; allocates nothing.
 export SocketSendVNow(h: uint, iov: *u8, count: int): OsResult {
-    if !IsUring() { return FailWith(core.SysErr.Unsupported) }
+    if !IsUring() { return FailWith(.Unsupported) }
     if count <= 0 { return Ok(0) }
     c := if count > NetMaxTransfer { NetMaxTransfer } else { count }
     unsafe "iov holds c (base, len) u64 pairs; non-blocking sendmsg with MSG_NOSIGNAL | MSG_DONTWAIT" {
@@ -136,7 +135,7 @@ export SocketConnectUdp(h: uint, a: &SockAddr): OsResult {
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     unsafe "system call; sa is the encoded address" {
         r := Syscall(Nrs().connect, h, raw.Addr(raw.Data(&sa)), Trunc[uint](n), 0, 0, 0)
         if IsErr(r) { return ConnectFail(i64(-r)) }
@@ -178,7 +177,7 @@ export SocketBind(h: uint, a: &SockAddr): OsResult {
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     unsafe "system call; sa is the encoded address" {
         r := Syscall(Nrs().bind, h, raw.Addr(raw.Data(&sa)), Trunc[uint](n), 0, 0, 0)
         if IsErr(r) { return SockFail(i64(-r)) }
@@ -194,7 +193,7 @@ SocketMake(family: u16, kind: uint, async: bool): OsResult {
     } else if family == Inet6 {
         uint(AfInet6)
     } else {
-        return FailWith(core.SysErr.InvalidAddress)
+        return FailWith(.InvalidAddress)
     }
     epoll := async && !IsUring()
     ty := if epoll { kind | SockCloExec | SockNonBlock } else { kind | SockCloExec }
@@ -260,7 +259,7 @@ export SocketListenEx(
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     b := if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[uint](backlog) } else { SoMaxConn }
     var one: [1]u32 = [1]
     unsafe "system call; sa is the encoded address" {
@@ -310,7 +309,7 @@ export SocketSendFileNow(sock: uint, file: uint, off: i64, len: i64): OsResult {
             r := Syscall(Nrs().sendfile, sock, file, raw.Addr(raw.OfMut(mut cur)), chunk, 0, 0)
             if r == -4 { continue }
             if r == -11 { return Ok(-1) }
-            if r == -22 || r == -38 { return FailWith(core.SysErr.Unsupported) }
+            if r == -22 || r == -38 { return FailWith(.Unsupported) }
             if IsErr(r) { return SockFail(i64(-r)) }
             return Ok(i64(r))
         }
@@ -329,7 +328,7 @@ export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): O
     unsafe "system call; cur lives in this frame and stop is null or the job's cancel word" {
         for sent < len {
             if !raw.IsNull(stop) && (*raw.PtrCast[u32, raw.Atomic[u32]](stop)).Load() != 0 {
-                return FailWith(core.SysErr.Canceled)
+                return FailWith(.Canceled)
             }
             var rem := len - sent
             if rem > 2 * 1024 * 1024 {
@@ -346,11 +345,11 @@ export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): O
             )
             if r == -4 {
                 if !raw.IsNull(stop) && (*raw.PtrCast[u32, raw.Atomic[u32]](stop)).Load() != 0 {
-                    return FailWith(core.SysErr.Canceled)
+                    return FailWith(.Canceled)
                 }
                 continue
             }
-            if (r == -22 || r == -38) && sent == 0 { return FailWith(core.SysErr.Unsupported) }
+            if (r == -22 || r == -38) && sent == 0 { return FailWith(.Unsupported) }
             if IsErr(r) { return SockFail(i64(-r)) }
             if r == 0 { return Ok(sent) }
             sent += i64(r)
@@ -375,9 +374,7 @@ export SocketName(h: uint, a: mut SockAddr): OsResult {
             0,
         )
         if IsErr(r) { return SockFail(i64(-r)) }
-        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) {
-            return FailWith(core.SysErr.InvalidAddress)
-        }
+        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) { return FailWith(.InvalidAddress) }
     }
     return Ok(0)
 }
@@ -387,7 +384,7 @@ export SocketName(h: uint, a: mut SockAddr): OsResult {
 /// above 2, else the OS's error.
 /// O(1): one system call; allocates nothing.
 export SocketShutdown(h: uint, how: u32): OsResult {
-    if how > 2 { return FailWith(core.SysErr.Other) }
+    if how > 2 { return FailWith(.Other) }
     unsafe "a system call that passes no memory, only values and handles" {
         r := Syscall(Nrs().shutdown, h, uint(how), 0, 0, 0, 0)
         if IsErr(r) { return SockFail(i64(-r)) }
@@ -436,7 +433,7 @@ export SocketAbortClose(h: uint): OsResult {
 /// UDP and TCP entries (std/task/io_dns.mk).
 /// O(1); allocates nothing.
 export ResolveAll(name: str, out: mut []SockAddr): OsResult {
-    return FailWith(core.SysErr.NotFound)
+    return FailWith(.NotFound)
 }
 
 /// ResolveHost resolves a host name: Linux has no resolver without
@@ -445,7 +442,7 @@ export ResolveAll(name: str, out: mut []SockAddr): OsResult {
 /// GetAddrInfoW.
 /// O(1); allocates nothing.
 export ResolveHost(name: str, port: u16, out: mut SockAddr): OsResult {
-    return FailWith(core.SysErr.InvalidAddress)
+    return FailWith(.InvalidAddress)
 }
 
 /// ResolveProbe is Windows' regression probe of its lookup routine

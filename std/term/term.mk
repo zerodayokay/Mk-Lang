@@ -132,7 +132,7 @@ export Open(io: Io): Error!Term {
 /// cancellation point. O(1); allocates nothing.
 export IsTerminal(io: Io, s: Std): bool {
     r := rt.IsTerminal(io, StdIndex(s))
-    return r.err == core.SysErr.None && r.value == 1
+    return r.err == .None && r.value == 1
 }
 
 // StdIndex is the runtime's number of s.
@@ -208,7 +208,7 @@ Term.SetMode(mut self, io: Io, mode: i64): Error!void {
         self.Track()
     }
     r := rt.TermMode(io, self.input, self.out, mode, &empty, mut old)
-    if first && r.err != core.SysErr.None {
+    if first && r.err != .None {
         self.saved_len = 0
         self.Track()
     }
@@ -291,7 +291,7 @@ Term.Untrack(mut self) {
 /// refused stays saved, for Close. Not a cancellation point. O(1);
 /// allocates nothing.
 export Term.Restore(mut self, io: Io): Error!void {
-    var off := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var off := core.IoResult(value: 0, err: .None, os: 0)
     if self.mouse {
         // Masked, as Restore is no cancellation point: a cancel must not
         // leave capture on at the terminal.
@@ -308,7 +308,7 @@ export Term.Restore(mut self, io: Io): Error!void {
 // on, for Close and the runtime. O(1); allocates nothing.
 Term.MouseOffNow(mut self, io: Io): core.IoResult {
     r := WriteAll(io, self.out, MouseOff.AsBytes())
-    if r.err != core.SysErr.None { return r }
+    if r.err != .None { return r }
     self.mouse = false
     self.mouse_at = 0
     if self.reg >= 0 {
@@ -318,7 +318,7 @@ Term.MouseOffNow(mut self, io: Io): core.IoResult {
     if self.saved_len == 0 {
         self.Track()
     }
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 // RestoreMode puts back the saved mode, if any (Restore without its mouse
@@ -340,7 +340,7 @@ Term.RestoreMode(mut self, io: Io): Error!void {
         self.saved[0..self.saved_len],
         mut old,
     )
-    if self.is_raw && self.reg >= 0 && r.err != core.SysErr.None {
+    if self.is_raw && self.reg >= 0 && r.err != .None {
         // Refused: raw mode stays in force, and stays the continue's.
         _ = rt.TermSetRaw(self.reg, true)
     }
@@ -360,10 +360,8 @@ export Term.Size(&self, io: Io): Error!(cols: int, rows: int) {
     // Asked of the handles Open made, whatever the standard streams are.
     var w := Zero[core.IoWords]()
     r := rt.TermSizeOf(io, self.input, self.out, mut w)
-    if r.err == core.SysErr.None && w.a > 0 && w.b > 0 {
-        return (cols: Cast[int](w.a), rows: Cast[int](w.b))
-    }
-    if r.err == core.SysErr.Unsupported || r.err == core.SysErr.Canceled {
+    if r.err == .None && w.a > 0 && w.b > 0 { return (cols: Cast[int](w.a), rows: Cast[int](w.b)) }
+    if r.err == .Unsupported || r.err == .Canceled {
         _ = try Check(r)
     }
     fail NotTerminal
@@ -396,7 +394,7 @@ export Term.Writer(mut self, io: Io, buf: mut []u8): Writer from self, buf {
 // whenever they may be on.
 TermSend(t: mut Term, io: Io, b: []u8): WriteError!void {
     r := WriteAll(io, t.out, b)
-    if r.err != core.SysErr.None {
+    if r.err != .None {
         t.WatchCut(b, Trunc[int](r.value))
         fail WriteError
     }
@@ -412,13 +410,13 @@ WriteAll(io: Io, h: uint, b: []u8): core.IoResult {
     var off := 0
     for off < b.Len() {
         r := core.IoWrite(io, h, b[off..], -1)
-        if r.err != core.SysErr.None { return core.IoResult(value: i64(off), err: r.err, os: r.os) }
+        if r.err != .None { return core.IoResult(value: i64(off), err: r.err, os: r.os) }
         if r.value <= 0 || r.value > i64(b.Len() - off) {
-            return core.IoResult(value: i64(off), err: core.SysErr.Other, os: 0)
+            return core.IoResult(value: i64(off), err: .Other, os: 0)
         }
         off += Trunc[int](r.value)
     }
-    return core.IoResult(value: i64(off), err: core.SysErr.None, os: 0)
+    return core.IoResult(value: i64(off), err: .None, os: 0)
 }
 
 // The terminal is written at each send: nothing is held.

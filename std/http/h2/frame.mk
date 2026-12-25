@@ -118,9 +118,9 @@ export Parse(h: &Header, b: []u8, max_frame: int): Violation!Frame from b {
             if p.Len() < 1 { fail Violation(code: FrameSizeError, stream: 0) }
             pad := int(p[0])
             if pad >= p.Len() { fail Violation(code: ProtocolError, stream: 0) }
-            return Frame.Data(stream: s, data: p[1..p.Len() - pad], padded: 1 + pad, end)
+            return .Data(stream: s, data: p[1..p.Len() - pad], padded: 1 + pad, end)
         }
-        return Frame.Data(stream: s, data: p, padded: 0, end)
+        return .Data(stream: s, data: p, padded: 0, end)
     }
     if h.kind == TypeHeaders {
         if s == 0 { fail Violation(code: ProtocolError, stream: 0) }
@@ -142,7 +142,7 @@ export Parse(h: &Header, b: []u8, max_frame: int): Violation!Frame from b {
             off += 5
         }
         if padded_flag && pad > p.Len() - off { fail Violation(code: ProtocolError, stream: 0) }
-        return Frame.Headers(
+        return .Headers(
             stream: s,
             block: p[off..p.Len() - pad],
             padded,
@@ -153,19 +153,19 @@ export Parse(h: &Header, b: []u8, max_frame: int): Violation!Frame from b {
     if h.kind == TypePriority {
         if s == 0 { fail Violation(code: ProtocolError, stream: 0) }
         if p.Len() != 5 { fail Violation(code: FrameSizeError, stream: s) }
-        return Frame.Priority(stream: s)
+        return .Priority(stream: s)
     }
     if h.kind == TypeRstStream {
         if s == 0 { fail Violation(code: ProtocolError, stream: 0) }
         if p.Len() != 4 { fail Violation(code: FrameSizeError, stream: 0) }
-        return Frame.RstStream(stream: s, code: NormError(BeU32(p)))
+        return .RstStream(stream: s, code: NormError(BeU32(p)))
     }
     if h.kind == TypeSettings {
         if s != 0 { fail Violation(code: ProtocolError, stream: 0) }
         ack := (f & FlagAck) != 0
         if ack && p.Len() != 0 { fail Violation(code: FrameSizeError, stream: 0) }
         if !ack && p.Len() % 6 != 0 { fail Violation(code: FrameSizeError, stream: 0) }
-        return Frame.Settings(ack, entries: p)
+        return .Settings(ack, entries: p)
     }
     if h.kind == TypePushPromise {
         if s == 0 { fail Violation(code: ProtocolError, stream: 0) }
@@ -182,30 +182,30 @@ export Parse(h: &Header, b: []u8, max_frame: int): Violation!Frame from b {
         promised := BeU32(p[off..off + 4]) & StreamMask
         off += 4
         if padded_flag && pad > p.Len() - off { fail Violation(code: ProtocolError, stream: 0) }
-        return Frame.PushPromise(stream: s, promised, block: p[off..p.Len() - pad], end_headers)
+        return .PushPromise(stream: s, promised, block: p[off..p.Len() - pad], end_headers)
     }
     if h.kind == TypePing {
         if s != 0 { fail Violation(code: ProtocolError, stream: 0) }
         if p.Len() != 8 { fail Violation(code: FrameSizeError, stream: 0) }
         var data: [8]u8 = [0; 8]
         (mut data[..]).CopyFrom(p)
-        return Frame.Ping(ack: (f & FlagAck) != 0, data)
+        return .Ping(ack: (f & FlagAck) != 0, data)
     }
     if h.kind == TypeGoaway {
         if s != 0 { fail Violation(code: ProtocolError, stream: 0) }
         if p.Len() < 8 { fail Violation(code: FrameSizeError, stream: 0) }
         last := BeU32(p[0..4]) & StreamMask
         code := NormError(BeU32(p[4..8]))
-        return Frame.Goaway(last, code, debug: p[8..])
+        return .Goaway(last, code, debug: p[8..])
     }
     if h.kind == TypeWindowUpdate {
         if p.Len() != 4 { fail Violation(code: FrameSizeError, stream: 0) }
         inc := BeU32(p) & StreamMask
-        return Frame.WindowUpdate(stream: s, increment: inc)
+        return .WindowUpdate(stream: s, increment: inc)
     }
     if h.kind == TypeContinuation {
         if s == 0 { fail Violation(code: ProtocolError, stream: 0) }
-        return Frame.Continuation(stream: s, block: p, end_headers: (f & FlagEndHeaders) != 0)
+        return .Continuation(stream: s, block: p, end_headers: (f & FlagEndHeaders) != 0)
     }
-    return Frame.Unknown(kind: h.kind, stream: s)
+    return .Unknown(kind: h.kind, stream: s)
 }

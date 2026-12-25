@@ -7,7 +7,6 @@
 // (FILE_MAP_READ | FILE_MAP_WRITE), and VirtualQuery (RegionSize at offset
 // 24 of MEMORY_BASIC_INFORMATION) when adopting a duplicated section handle.
 
-import std.core
 import std.raw
 
 /// VmShm is one mapped shared-memory region: base view address, byte size,
@@ -77,7 +76,7 @@ export VmShmAdopt(handle: uint): VmShm {
 /// VmShmDupFd duplicates a POSIX descriptor as a cloexec handle; unsupported
 /// on Windows (section handles are not file handles).
 export VmShmDupFd(handle: uint): OsResult {
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// VmShmClose unmaps the shared view and closes the underlying section handle.
@@ -107,9 +106,7 @@ export VmShmCreateFile(path: str, size: int): VmShm {
     }
     var small: [300]u16 = [0; 300]
     wp := WidePath(path, mut small)
-    if wp.err != core.SysErr.None {
-        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 123)
-    }
+    if wp.err != .None { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 123) }
     usize := Trunc[uint](size)
     hi := Trunc[u32](u64(usize) >> 32)
     lo := Trunc[u32](u64(usize) & 0xFFFF_FFFF)

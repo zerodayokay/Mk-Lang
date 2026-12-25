@@ -227,7 +227,7 @@ ViewMany(
         last = n
     }
     try v.CheckAll(sys)
-    _ = sys.Print("{c} of {n} contents viewed\n", (c: contents, n: count)) else {}
+    _ = sys.Print("{contents} of {count} contents viewed\n") else {}
 }
 
 test "device shared: two tasks, neither waits, and no content is torn" (sys: &System) {
@@ -258,10 +258,7 @@ test "device shared: a publish that is cancelled can be repeated" (sys: &System)
             scope s := sys.io.Scope() {
                 s.Cancel()
                 done = p.Publish(sys) else e {
-                    match e {
-                        Canceled {}
-                        _ { Assert(false) }
-                    }
+                    if !(e is Canceled) { Assert(false) }
                     0
                 }
             }
@@ -273,7 +270,7 @@ test "device shared: a publish that is cancelled can be repeated" (sys: &System)
             Assert(try v.Follow(sys) == Cast[u64](n))
         }
         try v.CheckAll(sys)
-        _ = sys.Print("{n} of 9 were cancelled\n", (n: cancelled)) else {}
+        _ = sys.Print("{cancelled} of 9 were cancelled\n") else {}
     }
 }
 
@@ -356,7 +353,7 @@ test "device shared: either device is lost, and the other goes on" (sys: &System
         var p := p0
         onerr p.Close(sys)
         var n: u32 = 0
-        for point in [LossPoint.Submit, LossPoint.Completion] {
+        for point in [LossPoint.Submit, .Completion] {
             var v := try OpenViewer(sys, &adapters[ai], &key)
             defer v.Close(sys)
             for _ in 0..2 {
@@ -381,7 +378,7 @@ test "device shared: either device is lost, and the other goes on" (sys: &System
         defer v.Close(sys)
         Assert(try v.Follow(sys) == u64(n))
         try p.Paint(n + 1)
-        try p.dev.LoseAt(LossPoint.Completion)
+        try p.dev.LoseAt(.Completion)
         var failed := false
         _ = p.Publish(sys) else e {
             Assert(IsDeviceLost(e))

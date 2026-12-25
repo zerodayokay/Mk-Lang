@@ -58,7 +58,7 @@ test "simd regex kernels" {
 }
 
 test "simd utf16 step kernel" {
-    if Target.os != Os.Freestanding {
+    if Target.os != .Freestanding {
         // "A" (0x41) + "é" (0xC3 0xA9) + "€" (0xE2 0x82 0xAC) + padding ASCII
         b: [16]u8 = [
             0x41,

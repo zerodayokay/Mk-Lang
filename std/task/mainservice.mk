@@ -19,7 +19,7 @@ var MainServiceHook: raw.Atomic[uint] = raw.Atomic[uint].New(0)
 /// O(1); allocates nothing.
 export MainThreadService(f: fn(): bool): bool {
     // Edge: MainServiceEnabled is published by Start before MainEntry runs.
-    if Target.os == Os.Macos && MainServiceEnabled.Load() != 0 {
+    if Target.os == .Macos && MainServiceEnabled.Load() != 0 {
         unsafe "a named static function is one machine word and stays callable for the process" {
             var slot := f
             word := raw.Read(raw.PtrCast[fn(): bool, uint](raw.Of(&slot)))
@@ -38,7 +38,7 @@ export MainThreadService(f: fn(): bool): bool {
 /// waking. O(1); allocates nothing.
 export WakeMainThreadService() {
     // Edge: observes the hook installed by MainThreadService before waking carrier 0.
-    if Target.os == Os.Macos && MainServiceHook.Load() != 0 {
+    if Target.os == .Macos && MainServiceHook.Load() != 0 {
         sys.PollWakeMain()
     }
 }

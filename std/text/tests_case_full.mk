@@ -66,26 +66,26 @@ test "ToUpperLocale and ToLowerLocale for Lithuanian, Turkish, Azeri" (sys: &Sys
     Assert(try ToLowerLocale(
         &ar,
         "I J \u{012E} I\u{0300} J\u{0300} \u{012E}\u{0300}",
-        CaseLocale.Lithuanian,
+        .Lithuanian,
     ) == "i j \u{012F} i\u{0307}\u{0300} j\u{0307}\u{0300} \u{012F}\u{0307}\u{0300}")
     Assert(try ToLowerLocale(
         &ar,
         "\u{00CC}\u{00CD}\u{0128}",
-        CaseLocale.Lithuanian,
+        .Lithuanian,
     ) == "i\u{0307}\u{0300}i\u{0307}\u{0301}i\u{0307}\u{0303}")
     Assert(try ToUpperLocale(
         &ar,
         "i\u{0307} j\u{0307} \u{012F}\u{0307} i\u{0323}\u{0307} a\u{0307}",
-        CaseLocale.Lithuanian,
+        .Lithuanian,
     ) == "I J \u{012E} I\u{0323} A\u{0307}")
 
     // Turkish and Azeri
     Assert(try ToLowerLocale(
         &ar,
         "\u{0130} I I\u{0307} I\u{0323}\u{0307}",
-        CaseLocale.Turkish,
+        .Turkish,
     ) == "i \u{0131} i i\u{0323}")
-    Assert(try ToUpperLocale(&ar, "i \u{0131}", CaseLocale.Turkish) == "\u{0130} I")
-    Assert(try ToLowerLocale(&ar, "\u{0130} I I\u{0307}", CaseLocale.Azeri) == "i \u{0131} i")
-    Assert(try ToUpperLocale(&ar, "i \u{0131}", CaseLocale.Azeri) == "\u{0130} I")
+    Assert(try ToUpperLocale(&ar, "i \u{0131}", .Turkish) == "\u{0130} I")
+    Assert(try ToLowerLocale(&ar, "\u{0130} I I\u{0307}", .Azeri) == "i \u{0131} i")
+    Assert(try ToUpperLocale(&ar, "i \u{0131}", .Azeri) == "\u{0130} I")
 }

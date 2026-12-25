@@ -29,9 +29,9 @@ const BrOpen = 2
 
 BrEnd(kind: int, k: &i64): Bound[i64] from k {
     return match kind {
-        BrAny { Bound[i64].Unbounded }
-        BrClosed { Bound.Included(key: k) }
-        _ { Bound.Excluded(key: k) }
+        BrAny { .Unbounded }
+        BrClosed { .Included(key: k) }
+        _ { .Excluded(key: k) }
     }
 }
 
@@ -153,8 +153,8 @@ test "BTree bounds update only selected values and do not retain the end keys" (
         *value += *key
     }
     var cut := 31
-    var tx := t.RangeBoundsMut(Bound.Excluded(key: &cut), Bound[int].Unbounded)
-    var ux := u.RangeBoundsMut(Bound.Excluded(key: &cut), Bound[int].Unbounded)
+    var tx := t.RangeBoundsMut(.Excluded(key: &cut), .Unbounded)
+    var ux := u.RangeBoundsMut(.Excluded(key: &cut), .Unbounded)
     cut = 99
     for (value, ..) in tx {
         *value += 1
@@ -174,7 +174,7 @@ test "BTree bounds include a non-numeric endpoint and zero-size entries" (sys: &
     for k in ["an", "ant", "ante", "anthem"] {
         try t.Set(k, k.Len())
     }
-    var words := t.RangeBounds(Bound.Excluded(key: &"an"), Bound.Included(key: &"ante"))
+    var words := t.RangeBounds(.Excluded(key: &"an"), .Included(key: &"ante"))
     Assert(*words.Next().Must().key == "ant")
     Assert(*words.Next().Must().key == "ante" && words.Next().IsNone())
     var z := BTree[StUnit, StUnit].New(sys.arena)

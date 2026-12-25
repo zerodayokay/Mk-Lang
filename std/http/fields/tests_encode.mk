@@ -39,7 +39,7 @@ test "Write and Start into a short buffer are TooSmall and change nothing" (sys:
     var enc := try Encoder.New(h, DefaultTableBytes, false)
     defer enc.Free(h)
     var out: [4]u8 = [0; 4]
-    match enc.Write(mut out, "custom-key".AsBytes(), "v".AsBytes(), Mode.Index) {
+    match enc.Write(mut out, "custom-key".AsBytes(), "v".AsBytes(), .Index) {
         ok(_) { Assert(false) }
         err(e) {
             match e {
@@ -131,14 +131,14 @@ test "a field the dynamic table holds is one index byte, newest first" (sys: &Sy
     var enc := try Encoder.New(h, DefaultTableBytes, false)
     defer enc.Free(h)
     var out: [64]u8 = [0; 64]
-    _ = try enc.Write(mut out, "x-a".AsBytes(), "1".AsBytes(), Mode.Index)
-    _ = try enc.Write(mut out, "x-b".AsBytes(), "2".AsBytes(), Mode.Index)
-    Assert(try enc.Write(mut out, "x-a".AsBytes(), "1".AsBytes(), Mode.NoIndex) == 1)
+    _ = try enc.Write(mut out, "x-a".AsBytes(), "1".AsBytes(), .Index)
+    _ = try enc.Write(mut out, "x-b".AsBytes(), "2".AsBytes(), .Index)
+    Assert(try enc.Write(mut out, "x-a".AsBytes(), "1".AsBytes(), .NoIndex) == 1)
     Assert(out[0] == 0xBF)
-    Assert(try enc.Write(mut out, "x-b".AsBytes(), "2".AsBytes(), Mode.Index) == 1)
+    Assert(try enc.Write(mut out, "x-b".AsBytes(), "2".AsBytes(), .Index) == 1)
     Assert(out[0] == 0xBE)
     // A new value of a dynamic name names the entry: 0x7e is index 62.
-    Assert(try enc.Write(mut out, "x-b".AsBytes(), "3".AsBytes(), Mode.Index) == 3)
+    Assert(try enc.Write(mut out, "x-b".AsBytes(), "3".AsBytes(), .Index) == 3)
     Assert(out[0] == 0x7E && out[1] == 0x01 && out[2] == b'3')
     Assert(enc.TableLen() == 3)
 }
@@ -149,7 +149,7 @@ test "an entry over half the table is sent without indexing" (sys: &System) {
     defer enc.Free(h)
     var out: [64]u8 = [0; 64]
     // 1 + 18 + 32 = 51 bytes of entry, above 50.
-    n := try enc.Write(mut out, "x".AsBytes(), "aaaaaaaaaaaaaaaaaa".AsBytes(), Mode.Index)
+    n := try enc.Write(mut out, "x".AsBytes(), "aaaaaaaaaaaaaaaaaa".AsBytes(), .Index)
     Assert(out[0] == 0x00 && n == 1 + 2 + 19)
     Assert(enc.TableLen() == 0)
 }
@@ -160,10 +160,10 @@ test "Huffman is used when its code is not longer than the raw bytes" (sys: &Sys
     defer enc.Free(h)
     var out: [64]u8 = [0; 64]
     // "307" codes to 3 bytes, as long as raw: Huffman (RFC 7541 C.6.2).
-    n := try enc.Write(mut out, ":status".AsBytes(), "307".AsBytes(), Mode.NoIndex)
+    n := try enc.Write(mut out, ":status".AsBytes(), "307".AsBytes(), .NoIndex)
     Assert(n == 5 && out[0] == 0x08 && out[1] == 0x83)
     // Bytes above 0x7f code to 20 bits or more: raw.
     hi: [2]u8 = [0xF0, 0xF1]
-    m := try enc.Write(mut out, ":path".AsBytes(), &hi, Mode.NoIndex)
+    m := try enc.Write(mut out, ":path".AsBytes(), &hi, .NoIndex)
     Assert(m == 4 && out[1] == 0x02)
 }

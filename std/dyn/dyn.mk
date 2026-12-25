@@ -102,7 +102,7 @@ export OfShared(g: mut Gen, i: Type) {
 }
 
 EmitDyn(g: mut Gen, i: Type, shared: bool) {
-    if i.Kind() != TypeKind.Interface {
+    if i.Kind() != .Interface {
         g.FailOn(
             i,
             if shared { "dyn.OfShared: needs an interface" } else { "dyn.Of: needs an interface" },
@@ -138,7 +138,7 @@ EmitDyn(g: mut Gen, i: Type, shared: bool) {
         adapt := g.Ident(Join(&g, "Adapt", m.Name()))
         method := g.Ident(m.Name())
         result := m.Result()
-        is_void := result.Kind() == TypeKind.Void
+        is_void := result.Kind() == .Void
         // o names the adapter's erased-object parameter and f the forwarding
         // method's fn local; each is a name no parameter of m folds to,
         // since both sit beside m's own parameters.
@@ -147,7 +147,7 @@ EmitDyn(g: mut Gen, i: Type, shared: bool) {
         // obj is the adapter's first parameter and recv how it recovers the
         // T; recvp is the forwarding method's receiver and pass the call's
         // arguments, its object first; slot_ty is the fn type's parameters.
-        is_mut := !shared && m.Receiver() == Receiver.Mut
+        is_mut := !shared && m.Receiver() == .Mut
         var obj := if shared { quote { $o: &dyn.SharedRef } } else if is_mut { quote { $o: mut dyn.Ref } } else { quote { $o: &dyn.Ref } }
         var recv := if is_mut { quote { $o.Mut[T]() } } else { quote { $o.Get[T]() } }
         var recvp := if is_mut { quote { mut self } } else { quote { &self } }
@@ -178,9 +178,9 @@ EmitDyn(g: mut Gen, i: Type, shared: bool) {
         // E!void, try and nothing; for E!T, return try; else return.
         give := if is_void {
             quote {}
-        } else if result.Kind() != TypeKind.Fallible {
+        } else if result.Kind() != .Fallible {
             quote { return }
-        } else if result.Elem().Kind() == TypeKind.Void {
+        } else if result.Elem().Kind() == .Void {
             quote { try }
         } else {
             quote { return try }
@@ -270,13 +270,11 @@ EmitDyn(g: mut Gen, i: Type, shared: bool) {
 // Refusal is why m cannot be forwarded through an erased object, or "".
 Refusal(m: Method, allow_mut: bool): str {
     r := m.Receiver()
-    if r == Receiver.Value {
+    if r == .Value {
         return "a method takes self by value, which would move the object out of its owner"
     }
-    if r == Receiver.Static {
-        return "a method has no receiver, so there is no object to dispatch on"
-    }
-    if !allow_mut && r == Receiver.Mut {
+    if r == .Static { return "a method has no receiver, so there is no object to dispatch on" }
+    if !allow_mut && r == .Mut {
         return "dyn.OfShared: a method takes mut self, which a shared reference cannot call"
     }
     if m.Generic() { return "a method has type parameters, and a fn value needs all of its types" }
@@ -311,8 +309,8 @@ Refusal(m: Method, allow_mut: bool): str {
 // argument, a record field or a part of a fn type.
 HasSelf(ty: Type): bool {
     k := ty.Kind()
-    if k == TypeKind.SelfType { return true }
-    if k == TypeKind.Fn {
+    if k == .SelfType { return true }
+    if k == .Fn {
         for p in ty.FnParams() {
             if HasSelf(p.Type()) { return true }
         }
@@ -326,16 +324,16 @@ HasSelf(ty: Type): bool {
             }
         }
     }
-    if k == TypeKind.Ref || k == TypeKind.Slice || k == TypeKind.Array || k == TypeKind.Optional || k == TypeKind.RawPtr || k == TypeKind.Fallible {
+    if k == .Ref || k == .Slice || k == .Array || k == .Optional || k == .RawPtr || k == .Fallible {
         return HasSelf(ty.Elem())
     }
-    if k == TypeKind.Record {
+    if k == .Record {
         for f in ty.Fields() {
             if HasSelf(f.Type()) { return true }
         }
         return false
     }
-    if k == TypeKind.Struct || k == TypeKind.Enum {
+    if k == .Struct || k == .Enum {
         for a in ty.Args() {
             if HasSelf(a) { return true }
         }

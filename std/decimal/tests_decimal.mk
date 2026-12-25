@@ -23,7 +23,7 @@ test "decimal parse and format preserve the scale even at both endpoints" (sys: 
         d := try Parse(s)
         var buf: [21]u8 = [b'x'; 21]
         Assert(d.FormatInto(mut buf) == s)
-        Assert(try sys.arena.Fmt("{d}", (d)) == s)
+        Assert(try sys.arena.Fmt("{d}") == s)
         for i in 0..(21 - s.Len()) {
             Assert(buf[i] == b'x')
         }
@@ -91,11 +91,11 @@ test "decimal parsing checks the signed coefficient including fractional zeros" 
 
 test "decimal rounding treats negative halves symmetrically and reports inexact" {
     d := try Parse("-1.245")
-    Assert((try d.Rescale(2, Rounding.HalfEven)).Coefficient() == -124)
-    Assert((try d.Rescale(2, Rounding.HalfAway)).Coefficient() == -125)
-    Assert((try d.Rescale(1, Rounding.TowardZero)).Coefficient() == -12)
-    Assert((try d.Rescale(4, Rounding.Exact)).Coefficient() == -12450)
-    _ = d.Rescale(2, Rounding.Exact) else e {
+    Assert((try d.Rescale(2, .HalfEven)).Coefficient() == -124)
+    Assert((try d.Rescale(2, .HalfAway)).Coefficient() == -125)
+    Assert((try d.Rescale(1, .TowardZero)).Coefficient() == -12)
+    Assert((try d.Rescale(4, .Exact)).Coefficient() == -12450)
+    _ = d.Rescale(2, .Exact) else e {
         match e {
             Inexact { return }
             _ { Assert(false) }
@@ -130,5 +130,5 @@ test "decimal equivalent scales find the same map key and keep the original spel
         m.Set(z, 3)
     }
     Assert(m.Len() == 2 && *m.Get(&a).Must() == 2 && *m.Get(&zero_value).Must() == 3)
-    Assert(try sys.arena.Fmt("{a} {b} {z}", (a, b, z)) == "1.0 1.00 0.00")
+    Assert(try sys.arena.Fmt("{a} {b} {z}") == "1.0 1.00 0.00")
 }

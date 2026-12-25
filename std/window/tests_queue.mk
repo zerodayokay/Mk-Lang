@@ -24,9 +24,9 @@ test "SetterState coalesces dirty flags and truncates long titles safely" (sys: 
     st.SetTitle("second")
     st.SetSize(800, 600)
     st.SetSize(1280, 720)
-    st.SetFullscreen(Fullscreen.Borderless)
-    st.SetCursor(Cursor.Hand)
-    st.SetCursorMode(CursorMode.Hidden)
+    st.SetFullscreen(.Borderless)
+    st.SetCursor(.Hand)
+    st.SetCursorMode(.Hidden)
     st.SetVisible(false)
 
     snap := st.Take()

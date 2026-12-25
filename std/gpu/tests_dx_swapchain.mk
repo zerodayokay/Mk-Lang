@@ -9,8 +9,8 @@
 import std.gpu.dx
 
 test "device dx close waits for the queued present" (sys: &System) {
-    if Target.os != Os.Windows { return }
-    var dev := try OpenDxPortable(sys.heap, sys.io, DebugMode.Strict)
+    if Target.os != .Windows { return }
+    var dev := try OpenDxPortable(sys.heap, sys.io, .Strict)
     onerr dev.Abandon(sys.io)
     hwnd := dx.CreateHiddenTestHwnd()
     Assert(hwnd != 0)
@@ -27,8 +27,8 @@ test "device dx close waits for the queued present" (sys: &System) {
                 colors := [ColorAttachment(
                     target: frame.View(),
                     resolve: none,
-                    load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-                    store: Store.Store,
+                    load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+                    store: .Store,
                 )]
                 desc := PassDesc(colors: &colors, depth: none, label: "present fence")
                 var pass := enc.RenderPass(&desc)

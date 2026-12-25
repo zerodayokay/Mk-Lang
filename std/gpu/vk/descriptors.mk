@@ -198,7 +198,6 @@ DestroyBgLayoutRec(a: &Alloc, st: mut VkDeviceState, id: u64) {
             }
         }
     }
-    _ = a
 }
 
 /// Destroys a Vulkan descriptor set layout and its descriptor pools.
@@ -317,49 +316,49 @@ AllocDescriptorSetFromLayout(a: &Alloc, st: mut VkDeviceState, lidx: int): Error
     var psizes: [7]vulkan.VkDescriptorPoolSize = [Zero[vulkan.VkDescriptorPoolSize](); 7]
     var pcnt: u32 = 0
     if cnt_ubo > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+        psizes[pcnt] = vulkan.VkDescriptorPoolSize(
             type_: vulkan.VkDescriptorTypeUniformBuffer,
             descriptor_count: cnt_ubo,
         )
         pcnt += 1
     }
     if cnt_dyn > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+        psizes[pcnt] = vulkan.VkDescriptorPoolSize(
             type_: vulkan.VkDescriptorTypeUniformBufferDynamic,
             descriptor_count: cnt_dyn,
         )
         pcnt += 1
     }
     if cnt_sto > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+        psizes[pcnt] = vulkan.VkDescriptorPoolSize(
             type_: vulkan.VkDescriptorTypeStorageBuffer,
             descriptor_count: cnt_sto,
         )
         pcnt += 1
     }
     if cnt_img > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+        psizes[pcnt] = vulkan.VkDescriptorPoolSize(
             type_: vulkan.VkDescriptorTypeSampledImage,
             descriptor_count: cnt_img,
         )
         pcnt += 1
     }
     if cnt_sto_img > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+        psizes[pcnt] = vulkan.VkDescriptorPoolSize(
             type_: vulkan.VkDescriptorTypeStorageImage,
             descriptor_count: cnt_sto_img,
         )
         pcnt += 1
     }
     if cnt_smp > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+        psizes[pcnt] = vulkan.VkDescriptorPoolSize(
             type_: vulkan.VkDescriptorTypeSampler,
             descriptor_count: cnt_smp,
         )
         pcnt += 1
     }
     if cnt_acc > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+        psizes[pcnt] = vulkan.VkDescriptorPoolSize(
             type_: vulkan.VkDescriptorTypeAccelerationStructureKhr,
             descriptor_count: cnt_acc,
         )

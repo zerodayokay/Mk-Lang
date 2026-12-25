@@ -8,16 +8,16 @@ import std.time
 test "InputState tracks keys, buttons and clears on Focus(false)" (sys: &System) {
     now := time.Now(sys.io)
     var st := InputState.New()
-    Assert(!st.IsDown(Key.Unknown))
-    Assert(!st.IsDown(Key.KeyA))
-    Assert(!st.IsButtonDown(Button.Left))
+    Assert(!st.IsDown(.Unknown))
+    Assert(!st.IsDown(.KeyA))
+    Assert(!st.IsButtonDown(.Left))
 
     mods := Zero[Mods]()
     // Keys spanning all four u64 words (codes 1, 65, 105).
-    for k in [Key.KeyA, Key.F12, Key.MetaRight] {
+    for k in [Key.KeyA, .F12, .MetaRight] {
         ev := Event(
             at: now,
-            kind: EventKind.Key(key: k, layout: k, scancode: 0, down: true, repeat: false, mods),
+            kind: .Key(key: k, layout: k, scancode: 0, down: true, repeat: false, mods),
         )
         st.Apply(&ev)
         Assert(st.IsDown(k))
@@ -25,9 +25,9 @@ test "InputState tracks keys, buttons and clears on Focus(false)" (sys: &System)
     // Unknown is ignored.
     unk := Event(
         at: now,
-        kind: EventKind.Key(
-            key: Key.Unknown,
-            layout: Key.Unknown,
+        kind: .Key(
+            key: .Unknown,
+            layout: .Unknown,
             scancode: 0,
             down: true,
             repeat: false,
@@ -35,14 +35,14 @@ test "InputState tracks keys, buttons and clears on Focus(false)" (sys: &System)
         ),
     )
     st.Apply(&unk)
-    Assert(!st.IsDown(Key.Unknown))
+    Assert(!st.IsDown(.Unknown))
 
     // Release one key; others stay down.
     rel := Event(
         at: now,
-        kind: EventKind.Key(
-            key: Key.F12,
-            layout: Key.F12,
+        kind: .Key(
+            key: .F12,
+            layout: .F12,
             scancode: 0,
             down: false,
             repeat: false,
@@ -50,33 +50,33 @@ test "InputState tracks keys, buttons and clears on Focus(false)" (sys: &System)
         ),
     )
     st.Apply(&rel)
-    Assert(st.IsDown(Key.KeyA))
-    Assert(!st.IsDown(Key.F12))
-    Assert(st.IsDown(Key.MetaRight))
+    Assert(st.IsDown(.KeyA))
+    Assert(!st.IsDown(.F12))
+    Assert(st.IsDown(.MetaRight))
 
     // Buttons.
     b1 := Event(
         at: now,
-        kind: EventKind.Button(button: Button.Left, down: true, x: 10.0, y: 20.0, mods, id: 0),
+        kind: .Button(button: .Left, down: true, x: 10.0, y: 20.0, mods, id: 0),
     )
     b2 := Event(
         at: now,
-        kind: EventKind.Button(button: Button.Forward, down: true, x: 10.0, y: 20.0, mods, id: 2),
+        kind: .Button(button: .Forward, down: true, x: 10.0, y: 20.0, mods, id: 2),
     )
     st.Apply(&b1)
     st.Apply(&b2)
-    Assert(st.IsButtonDown(Button.Left) && st.IsButtonDown(Button.Forward))
-    Assert(!st.IsButtonDown(Button.Right))
+    Assert(st.IsButtonDown(.Left) && st.IsButtonDown(.Forward))
+    Assert(!st.IsButtonDown(.Right))
 
     // Focus(true) keeps held state; Focus(false) clears all.
-    f_on := Event(at: now, kind: EventKind.Focus(on: true))
+    f_on := Event(at: now, kind: .Focus(on: true))
     st.Apply(&f_on)
-    Assert(st.IsDown(Key.KeyA) && st.IsButtonDown(Button.Left))
+    Assert(st.IsDown(.KeyA) && st.IsButtonDown(.Left))
 
-    f_off := Event(at: now, kind: EventKind.Focus(on: false))
+    f_off := Event(at: now, kind: .Focus(on: false))
     st.Apply(&f_off)
-    Assert(!st.IsDown(Key.KeyA))
-    Assert(!st.IsDown(Key.MetaRight))
-    Assert(!st.IsButtonDown(Button.Left))
-    Assert(!st.IsButtonDown(Button.Forward))
+    Assert(!st.IsDown(.KeyA))
+    Assert(!st.IsDown(.MetaRight))
+    Assert(!st.IsButtonDown(.Left))
+    Assert(!st.IsButtonDown(.Forward))
 }

@@ -62,7 +62,7 @@ EncTable(chars: str): [64]u8 {
 DecTable(chars: str): [256]u8 {
     var t: [256]u8 = [0xFF; 256]
     for i in 0..64 {
-        t[int(chars.Byte(i))] = Trunc[u8](i)
+        t[chars.Byte(i)] = Trunc[u8](i)
     }
     return t
 }
@@ -103,10 +103,10 @@ export Base64EncodeTo(dst: mut []u8, data: []u8, alphabet: Alphabet): int {
         w := data[i..i + 3]
         x := (u32(w[0]) << 16) | (u32(w[1]) << 8) | u32(w[2])
         var d := mut dst[o..o + 4]
-        d[0] = enc[int(x >> 18)]
-        d[1] = enc[int((x >> 12) & 63)]
-        d[2] = enc[int((x >> 6) & 63)]
-        d[3] = enc[int(x & 63)]
+        d[0] = enc[x >> 18]
+        d[1] = enc[(x >> 12) & 63]
+        d[2] = enc[(x >> 6) & 63]
+        d[3] = enc[x & 63]
         i += 3
         o += 4
     }
@@ -116,11 +116,11 @@ export Base64EncodeTo(dst: mut []u8, data: []u8, alphabet: Alphabet): int {
     if rest == 2 {
         x = x | (u32(data[i + 1]) << 8)
     }
-    dst[o] = enc[int(x >> 18)]
-    dst[o + 1] = enc[int((x >> 12) & 63)]
+    dst[o] = enc[x >> 18]
+    dst[o + 1] = enc[(x >> 12) & 63]
     o += 2
     if rest == 2 {
-        dst[o] = enc[int((x >> 6) & 63)]
+        dst[o] = enc[(x >> 6) & 63]
         o += 1
     }
     if alphabet.pad {
@@ -219,7 +219,7 @@ ForgivingShape(b: []u8): Shape {
 // is invalid; to when there is none.
 BadIn(b: []u8, from: int, to: int, dec: &[256]u8): int {
     var i := from
-    for i < to && dec[int(b[i])] < 0x80 {
+    for i < to && dec[b[i]] < 0x80 {
         i += 1
     }
     return i
@@ -243,10 +243,10 @@ StrictTo(dst: mut []u8, b: []u8, shape: Shape, alphabet: Alphabet): Error!void {
     }
     for i < full {
         w := b[i..i + 4]
-        c0 := dec[int(w[0])]
-        c1 := dec[int(w[1])]
-        c2 := dec[int(w[2])]
-        c3 := dec[int(w[3])]
+        c0 := dec[w[0]]
+        c1 := dec[w[1]]
+        c2 := dec[w[2]]
+        c3 := dec[w[3]]
         if (c0 | c1 | c2 | c3) >= 0x80 { fail BadInput(offset: BadIn(b, i, i + 4, dec)) }
         x := (u32(c0) << 18) | (u32(c1) << 12) | (u32(c2) << 6) | u32(c3)
         var d := mut dst[o..o + 3]
@@ -270,9 +270,9 @@ StrictTo(dst: mut []u8, b: []u8, shape: Shape, alphabet: Alphabet): Error!void {
 TailTo(dst: mut []u8, t: []u8, dec: &[256]u8, strict: bool, base: int): Error!void {
     k := t.Len()
     if k == 0 { return }
-    var x := (u32(dec[int(t[0])]) << 18) | (u32(dec[int(t[1])]) << 12)
+    var x := (u32(dec[t[0]]) << 18) | (u32(dec[t[1]]) << 12)
     if k == 3 {
-        x = x | (u32(dec[int(t[2])]) << 6)
+        x = x | (u32(dec[t[2]]) << 6)
     }
     unused := if k == 2 { x & 0xFFFF } else { x & 0xFF }
     if strict && unused != 0 { fail BadInput(offset: base + k - 1) }
@@ -315,14 +315,14 @@ ForgivingTo(dst: mut []u8, b: []u8, shape: Shape): Error!void {
             i += 1
             continue
         }
-        if dec[int(c)] >= 0x80 { fail BadInput(offset: i) }
+        if dec[c] >= 0x80 { fail BadInput(offset: i) }
         q[k] = c
         at[k] = i
         k += 1
         seen += 1
         i += 1
         if k == 4 {
-            x := (u32(dec[int(q[0])]) << 18) | (u32(dec[int(q[1])]) << 12) | (u32(dec[int(q[2])]) << 6) | u32(dec[int(q[3])])
+            x := (u32(dec[q[0]]) << 18) | (u32(dec[q[1]]) << 12) | (u32(dec[q[2]]) << 6) | u32(dec[q[3]])
             var d := mut dst[o..o + 3]
             d[0] = Trunc[u8](x >> 16)
             d[1] = Trunc[u8](x >> 8)

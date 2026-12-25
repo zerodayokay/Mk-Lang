@@ -22,7 +22,7 @@ export struct AdapterVersions {
 
 ReadVersions(ad: *dxgi.IdxgiAdapter1, dev: *d3d12.ID3D12Device): AdapterVersions {
     var out := Zero[AdapterVersions]()
-    if Target.os != Os.Windows || raw.IsNull(ad) || raw.IsNull(dev) { return out }
+    if Target.os != .Windows || raw.IsNull(ad) || raw.IsNull(dev) { return out }
     unsafe "ad and dev are live, and levels outlives the query that reads it" {
         var v := Zero[windows.LargeInteger]()
         if (*ad).CheckInterfaceSupport(raw.Of(&dxgi.IidIdxgiDevice), raw.OfMut(mut v)) >= 0 {

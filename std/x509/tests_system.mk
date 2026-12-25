@@ -4,7 +4,6 @@
 // How: a test build's leak check (exit 102) shows kept blocks are not
 // counted; std/std-tls_syspool_wsl_test.go covers the Linux store.
 
-import std.core
 import std.fs
 import std.mem
 import std.raw
@@ -130,7 +129,7 @@ test "SystemPool answers the same pool twice with one load on Windows; under a s
     one := SystemPool(sys.heap, io).Must()
     two := SystemPool(sys.heap, io).Must()
     Assert(one.certs.Len() == two.certs.Len() && one.system == two.system)
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         Assert(one.system && one.certs.Len() == 0)
         Assert(SpLoads(&SystemCell, io) == 1)
     } else if one.certs.Len() > 0 {

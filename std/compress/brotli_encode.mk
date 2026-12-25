@@ -380,7 +380,7 @@ BrLengths(freq: []int, lens: mut []u8, limit: int) {
 BrCanonicalCodes(lens: []u8, codes: mut []u16) {
     var cnt: [16]int = [0; 16]
     for s in 0..lens.Len() {
-        cnt[int(lens[s])] += 1
+        cnt[lens[s]] += 1
     }
     cnt[0] = 0
     var next: [16]int = [0; 16]
@@ -693,15 +693,15 @@ BrEmitMetaBlock(
     // Count symbol frequencies.
     var lit_freq: [256]int = [0; 256]
     for i in 0..sc.nlit {
-        lit_freq[int(lit_buf[i])] += 1
+        lit_freq[lit_buf[i]] += 1
     }
     var iac_freq: [704]int = [0; 704]
     var dist_freq: [64]int = [0; 64]
     for i in 0..sc.ncmd {
         c := cmds[i]
-        iac_freq[int(c.iac)] += 1
+        iac_freq[c.iac] += 1
         if c.has_dist {
-            dist_freq[int(c.dcode)] += 1
+            dist_freq[c.dcode] += 1
         }
     }
     var lit_lens: [256]u8 = [0; 256]

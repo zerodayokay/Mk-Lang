@@ -10,7 +10,6 @@
 import std.mem
 
 PushWord(a: &Arena, buf: mut List[u8], w: u32) {
-    _ = a
     buf.Push(Trunc[u8](w & 0xFF)).Must()
     buf.Push(Trunc[u8]((w >> 8) & 0xFF)).Must()
     buf.Push(Trunc[u8]((w >> 16) & 0xFF)).Must()
@@ -78,7 +77,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, TriVsSpirvZ),
                 dxil: try DecodeShader(a, TriVsDxilZ),
             ),
-            Stage.Vertex,
+            .Vertex,
             "VsMain",
         )
         CheckShader(
@@ -86,7 +85,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, TriPsSpirvZ),
                 dxil: try DecodeShader(a, TriPsDxilZ),
             ),
-            Stage.Fragment,
+            .Fragment,
             "PsMain",
         )
         CheckShader(
@@ -94,7 +93,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, QuadVsSpirvZ),
                 dxil: try DecodeShader(a, QuadVsDxilZ),
             ),
-            Stage.Vertex,
+            .Vertex,
             "VsMain",
         )
         CheckShader(
@@ -102,7 +101,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, QuadPsSpirvZ),
                 dxil: try DecodeShader(a, QuadPsDxilZ),
             ),
-            Stage.Fragment,
+            .Fragment,
             "PsMain",
         )
         CheckShader(
@@ -110,7 +109,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, TexturedQuadVsSpirvZ),
                 dxil: try DecodeShader(a, TexturedQuadVsDxilZ),
             ),
-            Stage.Vertex,
+            .Vertex,
             "VsMain",
         )
         CheckShader(
@@ -118,7 +117,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, TexturedQuadPsSpirvZ),
                 dxil: try DecodeShader(a, TexturedQuadPsDxilZ),
             ),
-            Stage.Fragment,
+            .Fragment,
             "PsMain",
         )
         CheckShader(
@@ -126,7 +125,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, DepthCubeVsSpirvZ),
                 dxil: try DecodeShader(a, DepthCubeVsDxilZ),
             ),
-            Stage.Vertex,
+            .Vertex,
             "VsMain",
         )
         CheckShader(
@@ -134,7 +133,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, DepthCubePsSpirvZ),
                 dxil: try DecodeShader(a, DepthCubePsDxilZ),
             ),
-            Stage.Fragment,
+            .Fragment,
             "PsMain",
         )
         CheckShader(
@@ -142,7 +141,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, InstancedVsSpirvZ),
                 dxil: try DecodeShader(a, InstancedVsDxilZ),
             ),
-            Stage.Vertex,
+            .Vertex,
             "VsMain",
         )
         CheckShader(
@@ -150,7 +149,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, InstancedPsSpirvZ),
                 dxil: try DecodeShader(a, InstancedPsDxilZ),
             ),
-            Stage.Fragment,
+            .Fragment,
             "PsMain",
         )
         CheckShader(
@@ -158,7 +157,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, BlendMsaaVsSpirvZ),
                 dxil: try DecodeShader(a, BlendMsaaVsDxilZ),
             ),
-            Stage.Vertex,
+            .Vertex,
             "VsMain",
         )
         CheckShader(
@@ -166,7 +165,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, BlendMsaaPsSpirvZ),
                 dxil: try DecodeShader(a, BlendMsaaPsDxilZ),
             ),
-            Stage.Fragment,
+            .Fragment,
             "PsMain",
         )
         CheckShader(
@@ -174,7 +173,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, DepthSampleVsSpirvZ),
                 dxil: try DecodeShader(a, DepthSampleVsDxilZ),
             ),
-            Stage.Vertex,
+            .Vertex,
             "VsMain",
         )
         CheckShader(
@@ -182,7 +181,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, DepthSamplePsSpirvZ),
                 dxil: try DecodeShader(a, DepthSamplePsDxilZ),
             ),
-            Stage.Fragment,
+            .Fragment,
             "PsMain",
         )
         CheckShader(
@@ -190,7 +189,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, DoubleCsSpirvZ),
                 dxil: try DecodeShader(a, DoubleCsDxilZ),
             ),
-            Stage.Compute,
+            .Compute,
             "CsMain",
         )
         CheckShader(
@@ -198,7 +197,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, PostInvertCsSpirvZ),
                 dxil: try DecodeShader(a, PostInvertCsDxilZ),
             ),
-            Stage.Compute,
+            .Compute,
             "CsMain",
         )
         CheckShader(
@@ -206,7 +205,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, PrefixSumCsSpirvZ),
                 dxil: try DecodeShader(a, PrefixSumCsDxilZ),
             ),
-            Stage.Compute,
+            .Compute,
             "CsMain",
         )
         CheckShader(
@@ -214,7 +213,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, PinningIdsVsSpirvZ),
                 dxil: try DecodeShader(a, PinningIdsVsDxilZ),
             ),
-            Stage.Vertex,
+            .Vertex,
             "VsMain",
         )
         CheckShader(
@@ -222,7 +221,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, PinningIdsPsSpirvZ),
                 dxil: try DecodeShader(a, PinningIdsPsDxilZ),
             ),
-            Stage.Fragment,
+            .Fragment,
             "PsMain",
         )
         CheckShader(
@@ -230,7 +229,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, HistogramCsSpirvZ),
                 dxil: try DecodeShader(a, HistogramCsDxilZ),
             ),
-            Stage.Compute,
+            .Compute,
             "CsMain",
         )
         CheckShader(
@@ -238,7 +237,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, BitonicSortCsSpirvZ),
                 dxil: try DecodeShader(a, BitonicSortCsDxilZ),
             ),
-            Stage.Compute,
+            .Compute,
             "CsMain",
         )
         CheckShader(
@@ -246,7 +245,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, RayQueryCsSpirvZ),
                 dxil: try DecodeShader(a, RayQueryCsDxilZ),
             ),
-            Stage.Compute,
+            .Compute,
             "CsMain",
         )
         CheckShader(
@@ -254,7 +253,7 @@ test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
                 spirv: try DecodeShader(a, ShiftCsSpirvZ),
                 dxil: try DecodeShader(a, ShiftCsDxilZ),
             ),
-            Stage.Compute,
+            .Compute,
             "CsMain",
         )
     }
@@ -266,11 +265,11 @@ test "spirv hostile header, word-count 0, bounds, unterminated string, and layou
     // MissingSpirv
     CheckShader(
         ShaderCode(spirv: "".AsBytes(), dxil: "".AsBytes()),
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
     ) else e {
         match e {
-            Invalid(misuse, ..) { Assert(misuse == Misuse.MissingSpirv) }
+            Invalid(misuse, ..) { Assert(misuse == .MissingSpirv) }
             _ { Assert(false) }
         }
     }
@@ -279,9 +278,9 @@ test "spirv hostile header, word-count 0, bounds, unterminated string, and layou
     var wc0 := List[u8].New(a)
     PushHeader(a, mut wc0, 0x00010600, 10)
     PushWord(a, mut wc0, u32(SpvOpCapability))
-    CheckSpirv(wc0.Items(), Stage.Vertex, "main") else e {
+    CheckSpirv(wc0.Items(), .Vertex, "main") else e {
         match e {
-            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == .BadShader) }
             _ { Assert(false) }
         }
     }
@@ -289,9 +288,9 @@ test "spirv hostile header, word-count 0, bounds, unterminated string, and layou
     // Bound past cap (4,194,304)
     var bcap := List[u8].New(a)
     PushHeader(a, mut bcap, 0x00010600, 4194305)
-    CheckSpirv(bcap.Items(), Stage.Vertex, "main") else e {
+    CheckSpirv(bcap.Items(), .Vertex, "main") else e {
         match e {
-            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == .BadShader) }
             _ { Assert(false) }
         }
     }
@@ -300,9 +299,9 @@ test "spirv hostile header, word-count 0, bounds, unterminated string, and layou
     var idoob := List[u8].New(a)
     PushHeader(a, mut idoob, 0x00010600, 5)
     PushOp1(a, mut idoob, SpvOpTypeVoid, 5)
-    CheckSpirv(idoob.Items(), Stage.Vertex, "main") else e {
+    CheckSpirv(idoob.Items(), .Vertex, "main") else e {
         match e {
-            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == .BadShader) }
             _ { Assert(false) }
         }
     }
@@ -311,9 +310,9 @@ test "spirv hostile header, word-count 0, bounds, unterminated string, and layou
     var ustr := List[u8].New(a)
     PushHeader(a, mut ustr, 0x00010600, 10)
     PushOp3(a, mut ustr, SpvOpEntryPoint, SpvExecVertex, 1, 0x41424344)
-    CheckSpirv(ustr.Items(), Stage.Vertex, "main") else e {
+    CheckSpirv(ustr.Items(), .Vertex, "main") else e {
         match e {
-            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == .BadShader) }
             _ { Assert(false) }
         }
     }
@@ -328,9 +327,9 @@ test "spirv hostile header, word-count 0, bounds, unterminated string, and layou
     PushOp1(a, mut late_dec, SpvOpTypeVoid, 2)
     PushOp4(a, mut late_dec, SpvOpFunction, 2, 1, 0, 2)
     PushOp2(a, mut late_dec, SpvOpDecorate, 3, SpvDecBlock)
-    CheckSpirv(late_dec.Items(), Stage.Vertex, "main") else e {
+    CheckSpirv(late_dec.Items(), .Vertex, "main") else e {
         match e {
-            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == .BadShader) }
             _ { Assert(false) }
         }
     }
@@ -356,9 +355,9 @@ test "spirv binding convention: duplicate binding, sampled image, counter, push-
     PushOp3(a, mut dup, SpvOpTypePointer, 5, SpvScUniform, 4)
     PushOp3(a, mut dup, SpvOpVariable, 5, 10, SpvScUniform)
     PushOp3(a, mut dup, SpvOpVariable, 5, 11, SpvScUniform)
-    CheckSpirv(dup.Items(), Stage.Vertex, "main") else e {
+    CheckSpirv(dup.Items(), .Vertex, "main") else e {
         match e {
-            Invalid(misuse, ..) { Assert(misuse == Misuse.ShaderMismatch) }
+            Invalid(misuse, ..) { Assert(misuse == .ShaderMismatch) }
             _ { Assert(false) }
         }
     }
@@ -385,9 +384,9 @@ test "spirv binding convention: duplicate binding, sampled image, counter, push-
     PushOp2(a, mut simp, SpvOpTypeSampledImage, 4, 3)
     PushOp3(a, mut simp, SpvOpTypePointer, 5, SpvScUniformConstant, 4)
     PushOp3(a, mut simp, SpvOpVariable, 5, 9, SpvScUniformConstant)
-    CheckSpirv(simp.Items(), Stage.Fragment, "main") else e {
+    CheckSpirv(simp.Items(), .Fragment, "main") else e {
         match e {
-            Invalid(misuse, ..) { Assert(misuse == Misuse.ShaderMismatch) }
+            Invalid(misuse, ..) { Assert(misuse == .ShaderMismatch) }
             _ { Assert(false) }
         }
     }
@@ -400,9 +399,9 @@ test "spirv binding convention: duplicate binding, sampled image, counter, push-
     PushWord(a, mut cnt, 1)
     PushStrWords(a, mut cnt, "main")
     PushOp3(a, mut cnt, SpvOpDecorate, 2, SpvDecCounterBuffer, 3)
-    CheckSpirv(cnt.Items(), Stage.Compute, "main") else e {
+    CheckSpirv(cnt.Items(), .Compute, "main") else e {
         match e {
-            Invalid(misuse, ..) { Assert(misuse == Misuse.ShaderMismatch) }
+            Invalid(misuse, ..) { Assert(misuse == .ShaderMismatch) }
             _ { Assert(false) }
         }
     }
@@ -420,9 +419,9 @@ test "spirv binding convention: duplicate binding, sampled image, counter, push-
     PushOp2(a, mut pc, SpvOpTypeStruct, 4, 3)
     PushOp3(a, mut pc, SpvOpTypePointer, 5, SpvScPushConstant, 4)
     PushOp3(a, mut pc, SpvOpVariable, 5, 6, SpvScPushConstant)
-    CheckSpirv(pc.Items(), Stage.Vertex, "main") else e {
+    CheckSpirv(pc.Items(), .Vertex, "main") else e {
         match e {
-            Invalid(misuse, ..) { Assert(misuse == Misuse.ShaderMismatch) }
+            Invalid(misuse, ..) { Assert(misuse == .ShaderMismatch) }
             _ { Assert(false) }
         }
     }
@@ -443,9 +442,9 @@ test "spirv binding convention: duplicate binding, sampled image, counter, push-
     }
     PushOp3(a, mut deep, SpvOpTypePointer, 76, SpvScUniform, 75)
     PushOp3(a, mut deep, SpvOpVariable, 76, 80, SpvScUniform)
-    CheckSpirv(deep.Items(), Stage.Vertex, "main") else e {
+    CheckSpirv(deep.Items(), .Vertex, "main") else e {
         match e {
-            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == .BadShader) }
             _ { Assert(false) }
         }
     }
@@ -474,7 +473,7 @@ RayModule(a: &Arena, capability: u32, array: bool): List[u8] from a {
 
 ExpectBadSpirv(b: []u8, want: Misuse) {
     var refused := false
-    CheckSpirv(b, Stage.Compute, "main") else e {
+    CheckSpirv(b, .Compute, "main") else e {
         CheckInvalid(e, want)
         refused = true
     }
@@ -485,7 +484,7 @@ test "spirv ray queries: one top level to a binding, and only with the capabilit
     a := sys.arena
     h := sys.heap.Alloc()
     one := RayModule(a, SpvCapRayQuery, false)
-    refl := try ReflectSpirv(h, one.Items(), Stage.Compute, "main")
+    refl := try ReflectSpirv(h, one.Items(), .Compute, "main")
     defer refl.Free(h)
     Assert(refl.uses_ray_query && refl.bindings.Len() == 1)
     b := &refl.bindings[0]
@@ -493,9 +492,9 @@ test "spirv ray queries: one top level to a binding, and only with the capabilit
 
     // Capability 1 is Shader.
     without := RayModule(a, 1, false)
-    ExpectBadSpirv(without.Items(), Misuse.BadShader)
+    ExpectBadSpirv(without.Items(), .BadShader)
     array := RayModule(a, SpvCapRayQuery, true)
-    ExpectBadSpirv(array.Items(), Misuse.ShaderMismatch)
+    ExpectBadSpirv(array.Items(), .ShaderMismatch)
 }
 
 // Where SplicedModule puts its extra words.
@@ -569,7 +568,7 @@ Op(op: u16, n: u32): u32 {
 
 ExpectSpliceOk(a: &Arena, place: int, extra: []u32) {
     (code, ..) := SplicedModule(a, place, extra)
-    CheckSpirv(code.Items(), Stage.Compute, "main") else {
+    CheckSpirv(code.Items(), .Compute, "main") else {
         Assert(false)
     }
 }
@@ -578,8 +577,8 @@ ExpectSpliceOk(a: &Arena, place: int, extra: []u32) {
 ExpectSpliceBad(a: &Arena, place: int, extra: []u32) {
     (code, at) := SplicedModule(a, place, extra)
     var refused := false
-    CheckSpirv(code.Items(), Stage.Compute, "main") else e {
-        CheckInvalidAt(e, Misuse.BadShader, at)
+    CheckSpirv(code.Items(), .Compute, "main") else e {
+        CheckInvalidAt(e, .BadShader, at)
         refused = true
     }
     Assert(refused)
@@ -668,7 +667,7 @@ test "spirv bindings: a resource without a set or a binding is BadShader" (sys: 
         AmongTypes,
         &[Op(SpvOpVariable, 4), 5, 20, SpvScUniformConstant],
     )
-    ExpectBadSpirv(code.Items(), Misuse.BadShader)
+    ExpectBadSpirv(code.Items(), .BadShader)
 }
 
 // Asks for a pipeline of the ray query kernel over entries.
@@ -684,7 +683,7 @@ ExpectRayMismatch(
     pl := try dev.NewPipelineLayout(&[&bgl], 0, "rays")
     defer pl.Close(dev)
     pipe := dev.NewComputePipeline(sys.io, &pl, cs, "rays") else e {
-        CheckInvalidAt(e, Misuse.ShaderMismatch, want_at)
+        CheckInvalidAt(e, .ShaderMismatch, want_at)
         return
     }
     pipe.Close(dev)
@@ -701,7 +700,7 @@ test "spirv ray queries: a layout must name the top level where the shader reads
         mut dev,
         RayQueryCsSpirvZ,
         RayQueryCsDxilZ,
-        Stage.Compute,
+        .Compute,
         "CsMain",
         "rays",
     )
@@ -709,7 +708,7 @@ test "spirv ray queries: a layout must name the top level where the shader reads
     top := LayoutEntry(
         binding: 0,
         visibility: Visibility(vertex: false, fragment: false, compute: true),
-        kind: BindingKind.TopLevel,
+        kind: .TopLevel,
     )
     var second := top
     second.binding = 1
@@ -815,8 +814,8 @@ test "spirv dynamic limits: 2000 types, 1000 int consts, 4000 decs, 256 globals 
 
     // Zero-alloc CheckShader rejects past its stack bounds with LimitExceeded.
     var stack_lim := false
-    CheckShader(code, Stage.Compute, "main") else e {
-        CheckInvalid(e, Misuse.LimitExceeded)
+    CheckShader(code, .Compute, "main") else e {
+        CheckInvalid(e, .LimitExceeded)
         stack_lim = true
     }
     Assert(stack_lim)
@@ -826,13 +825,13 @@ test "spirv dynamic limits: 2000 types, 1000 int consts, 4000 decs, 256 globals 
     {
         var chk_ar := try Arena.NewIn(lim_chk.Alloc())
         defer chk_ar.Free()
-        try CheckShaderWith(&chk_ar, code, Stage.Compute, "main")
+        try CheckShaderWith(&chk_ar, code, .Compute, "main")
     }
     Assert(lim_chk.Bytes() == 0)
 
     // ReflectSpirv reflects all 128 storage bindings (ignoring Private/Workgroup) with zero leaks.
     lim_ref := mem.Limit.New(sys.heap.Alloc(), 8388608)
-    refl := try ReflectSpirv(lim_ref.Alloc(), m.Items(), Stage.Compute, "main")
+    refl := try ReflectSpirv(lim_ref.Alloc(), m.Items(), .Compute, "main")
     Assert(refl.bindings.Len() == 128)
     Assert(refl.bindings[0].set == 0 && refl.bindings[0].binding == 0 && refl.bindings[0].block_size == 4)
     Assert(refl.bindings[127].set == 3 && refl.bindings[127].binding == 31 && refl.bindings[127].block_size == 4)
@@ -844,7 +843,7 @@ test "spirv dynamic limits: 2000 types, 1000 int consts, 4000 decs, 256 globals 
     defer {
         Assert(dev.Close(sys.io).native == 0)
     }
-    sh := try dev.NewShader(code, Stage.Compute, "main", "large_stress")
+    sh := try dev.NewShader(code, .Compute, "main", "large_stress")
     sh.Close(mut dev)
 }
 
@@ -870,11 +869,11 @@ test "spirv private and workgroup globals are accepted without descriptor bindin
     PushOp3(a, mut buf, SpvOpVariable, 7, 11, SpvScWorkgroup)
 
     code := ShaderCode(spirv: buf.Items(), dxil: b"")
-    try CheckShader(code, Stage.Compute, "main")
-    try CheckShaderWith(a, code, Stage.Compute, "main")
+    try CheckShader(code, .Compute, "main")
+    try CheckShaderWith(a, code, .Compute, "main")
 
     lim := mem.Limit.New(sys.heap.Alloc(), 65536)
-    refl := try ReflectSpirv(lim.Alloc(), buf.Items(), Stage.Compute, "main")
+    refl := try ReflectSpirv(lim.Alloc(), buf.Items(), .Compute, "main")
     Assert(refl.bindings.Len() == 0 && refl.inputs.Len() == 0)
     refl.Free(lim.Alloc())
     Assert(lim.Bytes() == 0)
@@ -883,12 +882,12 @@ test "spirv private and workgroup globals are accepted without descriptor bindin
     defer {
         Assert(dev.Close(sys.io).native == 0)
     }
-    sh := try dev.NewShader(code, Stage.Compute, "main", "priv_wg")
+    sh := try dev.NewShader(code, .Compute, "main", "priv_wg")
     sh.Close(mut dev)
 }
 
 ExpectReflectInvalid(a: &Alloc, b: []u8, want: Misuse) {
-    r := ReflectSpirv(a, b, Stage.Compute, "main") else e {
+    r := ReflectSpirv(a, b, .Compute, "main") else e {
         CheckInvalid(e, want)
         return
     }
@@ -919,7 +918,7 @@ test "spirv dynamic duplicate binding past 64 globals is detected in O(1)" (sys:
         PushOp3(a, mut buf, SpvOpVariable, 5, Cast[u32](100 + k), SpvScStorageBuffer)
     }
     lim := mem.Limit.New(sys.heap.Alloc(), 1048576)
-    ExpectReflectInvalid(lim.Alloc(), buf.Items(), Misuse.ShaderMismatch)
+    ExpectReflectInvalid(lim.Alloc(), buf.Items(), .ShaderMismatch)
     Assert(lim.Bytes() == 0)
 }
 
@@ -939,16 +938,16 @@ test "spirv dynamic pathological bounds: exceeding MaxTypes, MaxIntConsts, MaxDe
         for k in 0..SpvMaxTypes {
             PushOp2(a, mut buf, SpvOpTypeStruct, Cast[u32](10 + k), 2)
         }
-        ExpectReflectInvalid(lim.Alloc(), buf.Items(), Misuse.LimitExceeded)
+        ExpectReflectInvalid(lim.Alloc(), buf.Items(), .LimitExceeded)
         Assert(lim.Bytes() == 0)
         var chk_refused := false
         CheckShaderWith(
             a,
             ShaderCode(spirv: buf.Items(), dxil: b""),
-            Stage.Compute,
+            .Compute,
             "main",
         ) else e {
-            CheckInvalid(e, Misuse.LimitExceeded)
+            CheckInvalid(e, .LimitExceeded)
             chk_refused = true
         }
         Assert(chk_refused)
@@ -966,7 +965,7 @@ test "spirv dynamic pathological bounds: exceeding MaxTypes, MaxIntConsts, MaxDe
         for k in 0..(SpvMaxIntConsts + 1) {
             PushOp3(a, mut buf, SpvOpConstant, 2, Cast[u32](10 + k), Cast[u32](k))
         }
-        ExpectReflectInvalid(lim.Alloc(), buf.Items(), Misuse.LimitExceeded)
+        ExpectReflectInvalid(lim.Alloc(), buf.Items(), .LimitExceeded)
         Assert(lim.Bytes() == 0)
     }
 
@@ -985,7 +984,7 @@ test "spirv dynamic pathological bounds: exceeding MaxTypes, MaxIntConsts, MaxDe
             k -= 1
         }
         PushOp2(a, mut buf, SpvOpTypeFloat, 2, 32)
-        ok_r := try ReflectSpirv(lim.Alloc(), buf.Items(), Stage.Compute, "main")
+        ok_r := try ReflectSpirv(lim.Alloc(), buf.Items(), .Compute, "main")
         ok_r.Free(lim.Alloc())
         Assert(lim.Bytes() == 0)
 
@@ -1000,7 +999,7 @@ test "spirv dynamic pathological bounds: exceeding MaxTypes, MaxIntConsts, MaxDe
             PushOp3(a, mut over, SpvOpDecorate, Cast[u32](10 + j), SpvDecLocation, Cast[u32](j))
             j -= 1
         }
-        ExpectReflectInvalid(lim.Alloc(), over.Items(), Misuse.LimitExceeded)
+        ExpectReflectInvalid(lim.Alloc(), over.Items(), .LimitExceeded)
         Assert(lim.Bytes() == 0)
     }
 
@@ -1017,7 +1016,7 @@ test "spirv dynamic pathological bounds: exceeding MaxTypes, MaxIntConsts, MaxDe
         for k in 0..(SpvMaxGlobals + 1) {
             PushOp3(a, mut buf, SpvOpVariable, 3, Cast[u32](10 + k), SpvScPrivate)
         }
-        ExpectReflectInvalid(lim.Alloc(), buf.Items(), Misuse.LimitExceeded)
+        ExpectReflectInvalid(lim.Alloc(), buf.Items(), .LimitExceeded)
         Assert(lim.Bytes() == 0)
     }
 }
@@ -1038,8 +1037,8 @@ test "spirv hardening: forward-ref acceleration structure and type cycles are Ba
         PushOp3(a, mut buf, SpvOpTypePointer, 5, SpvScPrivate, 2)
         PushOp1(a, mut buf, SpvOpTypeAccelerationStructure, 2)
         PushOp3(a, mut buf, SpvOpVariable, 5, 10, SpvScPrivate)
-        ExpectBadSpirv(buf.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, buf.Items(), Misuse.BadShader)
+        ExpectBadSpirv(buf.Items(), .BadShader)
+        ExpectReflectInvalid(h, buf.Items(), .BadShader)
     }
 
     // 2. Forward-ref struct holding Accel behind StorageBuffer pointer.
@@ -1058,8 +1057,8 @@ test "spirv hardening: forward-ref acceleration structure and type cycles are Ba
         PushOp3(a, mut buf, SpvOpTypePointer, 5, SpvScStorageBuffer, 7)
         PushOp1(a, mut buf, SpvOpTypeAccelerationStructure, 2)
         PushOp3(a, mut buf, SpvOpVariable, 5, 10, SpvScStorageBuffer)
-        ExpectBadSpirv(buf.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, buf.Items(), Misuse.BadShader)
+        ExpectBadSpirv(buf.Items(), .BadShader)
+        ExpectReflectInvalid(h, buf.Items(), .BadShader)
     }
 
     // 3. Direct and mutual type cycles must fail BadShader cleanly without hanging.
@@ -1072,8 +1071,8 @@ test "spirv hardening: forward-ref acceleration structure and type cycles are Ba
         PushStrWords(a, mut cyc, "main")
         PushOp2(a, mut cyc, SpvOpTypeStruct, 2, 3)
         PushOp2(a, mut cyc, SpvOpTypeStruct, 3, 2)
-        ExpectBadSpirv(cyc.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, cyc.Items(), Misuse.BadShader)
+        ExpectBadSpirv(cyc.Items(), .BadShader)
+        ExpectReflectInvalid(h, cyc.Items(), .BadShader)
     }
 
     // 4. Pointer-inside-struct and pointer-to-pointer smuggling an Accel handle -> BadShader.
@@ -1089,8 +1088,8 @@ test "spirv hardening: forward-ref acceleration structure and type cycles are Ba
         PushOp3(a, mut pis, SpvOpTypePointer, 3, SpvScUniformConstant, 2)
         PushOp2(a, mut pis, SpvOpTypeStruct, 4, 3)
         PushOp3(a, mut pis, SpvOpTypePointer, 5, SpvScPrivate, 4)
-        ExpectBadSpirv(pis.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, pis.Items(), Misuse.BadShader)
+        ExpectBadSpirv(pis.Items(), .BadShader)
+        ExpectReflectInvalid(h, pis.Items(), .BadShader)
 
         var ptp := List[u8].New(a)
         PushHeader(a, mut ptp, 0x00010600, 32)
@@ -1102,8 +1101,8 @@ test "spirv hardening: forward-ref acceleration structure and type cycles are Ba
         PushOp1(a, mut ptp, SpvOpTypeAccelerationStructure, 2)
         PushOp3(a, mut ptp, SpvOpTypePointer, 3, SpvScUniformConstant, 2)
         PushOp3(a, mut ptp, SpvOpTypePointer, 5, SpvScPrivate, 3)
-        ExpectBadSpirv(ptp.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, ptp.Items(), Misuse.BadShader)
+        ExpectBadSpirv(ptp.Items(), .BadShader)
+        ExpectReflectInvalid(h, ptp.Items(), .BadShader)
     }
 }
 
@@ -1123,8 +1122,8 @@ test "spirv hardening: OpVariable storage class mismatch and disallowed global s
         PushOp1(a, mut buf, SpvOpTypeAccelerationStructure, 2)
         PushOp3(a, mut buf, SpvOpTypePointer, 5, SpvScUniformConstant, 2)
         PushOp3(a, mut buf, SpvOpVariable, 5, 10, SpvScPrivate)
-        ExpectBadSpirv(buf.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, buf.Items(), Misuse.BadShader)
+        ExpectBadSpirv(buf.Items(), .BadShader)
+        ExpectReflectInvalid(h, buf.Items(), .BadShader)
     }
 
     // 2. Non-whitelisted global storage classes (CrossWorkgroup=5, Function=7,
@@ -1140,8 +1139,8 @@ test "spirv hardening: OpVariable storage class mismatch and disallowed global s
         PushOp3(a, mut buf, SpvOpTypeInt, 2, 32, 0)
         PushOp3(a, mut buf, SpvOpTypePointer, 5, bad_sc, 2)
         PushOp3(a, mut buf, SpvOpVariable, 5, 10, bad_sc)
-        ExpectBadSpirv(buf.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, buf.Items(), Misuse.BadShader)
+        ExpectBadSpirv(buf.Items(), .BadShader)
+        ExpectReflectInvalid(h, buf.Items(), .BadShader)
     }
 }
 
@@ -1159,8 +1158,8 @@ test "spirv hardening: duplicate result IDs in types, constants, and globals are
         PushStrWords(a, mut buf, "main")
         PushOp3(a, mut buf, SpvOpTypeInt, 2, 32, 0)
         PushOp1(a, mut buf, SpvOpTypeAccelerationStructure, 2)
-        ExpectBadSpirv(buf.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, buf.Items(), Misuse.BadShader)
+        ExpectBadSpirv(buf.Items(), .BadShader)
+        ExpectReflectInvalid(h, buf.Items(), .BadShader)
     }
 
     // 2. Duplicate integer constant ID (%4 defined as 1 then 10000000).
@@ -1174,8 +1173,8 @@ test "spirv hardening: duplicate result IDs in types, constants, and globals are
         PushOp3(a, mut buf, SpvOpTypeInt, 2, 32, 0)
         PushOp3(a, mut buf, SpvOpConstant, 2, 4, 1)
         PushOp3(a, mut buf, SpvOpConstant, 2, 4, 10000000)
-        ExpectBadSpirv(buf.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, buf.Items(), Misuse.BadShader)
+        ExpectBadSpirv(buf.Items(), .BadShader)
+        ExpectReflectInvalid(h, buf.Items(), .BadShader)
     }
 
     // 3. Duplicate global variable ID (%10 declared twice).
@@ -1190,8 +1189,8 @@ test "spirv hardening: duplicate result IDs in types, constants, and globals are
         PushOp3(a, mut buf, SpvOpTypePointer, 5, SpvScPrivate, 2)
         PushOp3(a, mut buf, SpvOpVariable, 5, 10, SpvScPrivate)
         PushOp3(a, mut buf, SpvOpVariable, 5, 10, SpvScPrivate)
-        ExpectBadSpirv(buf.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, buf.Items(), Misuse.BadShader)
+        ExpectBadSpirv(buf.Items(), .BadShader)
+        ExpectReflectInvalid(h, buf.Items(), .BadShader)
     }
 
     // 4. Cross-table duplicate ID (%2 used for both type and integer constant,
@@ -1205,8 +1204,8 @@ test "spirv hardening: duplicate result IDs in types, constants, and globals are
         PushStrWords(a, mut buf, "main")
         PushOp3(a, mut buf, SpvOpTypeInt, 2, 32, 0)
         PushOp3(a, mut buf, SpvOpConstant, 2, 2, 1)
-        ExpectBadSpirv(buf.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, buf.Items(), Misuse.BadShader)
+        ExpectBadSpirv(buf.Items(), .BadShader)
+        ExpectReflectInvalid(h, buf.Items(), .BadShader)
 
         var flt_dup := List[u8].New(a)
         PushHeader(a, mut flt_dup, 0x00010600, 32)
@@ -1218,8 +1217,8 @@ test "spirv hardening: duplicate result IDs in types, constants, and globals are
         PushOp2(a, mut flt_dup, SpvOpTypeFloat, 3, 32)
         PushOp3(a, mut flt_dup, SpvOpConstant, 2, 4, 1)
         PushOp3(a, mut flt_dup, SpvOpConstant, 3, 4, 0x3F800000)
-        ExpectBadSpirv(flt_dup.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, flt_dup.Items(), Misuse.BadShader)
+        ExpectBadSpirv(flt_dup.Items(), .BadShader)
+        ExpectReflectInvalid(h, flt_dup.Items(), .BadShader)
     }
 }
 
@@ -1236,8 +1235,8 @@ test "spirv hardening: OpDecorateId and decoration groups are rejected" (sys: &S
         PushWord(a, mut buf, 1)
         PushStrWords(a, mut buf, "main")
         PushOp3(a, mut buf, SpvOpDecorateId, 2, SpvDecCounterBuffer, 3)
-        ExpectBadSpirv(buf.Items(), Misuse.ShaderMismatch)
-        ExpectReflectInvalid(h, buf.Items(), Misuse.ShaderMismatch)
+        ExpectBadSpirv(buf.Items(), .ShaderMismatch)
+        ExpectReflectInvalid(h, buf.Items(), .ShaderMismatch)
     }
 
     // 2. OpDecorateId (non-counter), OpDecorationGroup, OpGroupDecorate, OpGroupMemberDecorate -> BadShader.
@@ -1249,8 +1248,8 @@ test "spirv hardening: OpDecorateId and decoration groups are rejected" (sys: &S
         PushWord(a, mut buf, 1)
         PushStrWords(a, mut buf, "main")
         PushOp3(a, mut buf, SpvOpDecorateId, 2, 35, 3)
-        ExpectBadSpirv(buf.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, buf.Items(), Misuse.BadShader)
+        ExpectBadSpirv(buf.Items(), .BadShader)
+        ExpectReflectInvalid(h, buf.Items(), .BadShader)
     }
     for gop in [SpvOpDecorationGroup, SpvOpGroupDecorate, SpvOpGroupMemberDecorate] {
         var buf := List[u8].New(a)
@@ -1266,8 +1265,8 @@ test "spirv hardening: OpDecorateId and decoration groups are rejected" (sys: &S
         } else {
             PushOp3(a, mut buf, gop, 2, 3, 0)
         }
-        ExpectBadSpirv(buf.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, buf.Items(), Misuse.BadShader)
+        ExpectBadSpirv(buf.Items(), .BadShader)
+        ExpectReflectInvalid(h, buf.Items(), .BadShader)
     }
 }
 
@@ -1295,7 +1294,7 @@ test "spirv hardening: opaque handles, SampledImage pointers, RayQuery storage, 
         PushWord(a, mut img_m, 1)
         PushWord(a, mut img_m, 0)
         PushOp3(a, mut img_m, SpvOpTypePointer, 5, sc, 3)
-        ExpectBadSpirv(img_m.Items(), Misuse.BadShader)
+        ExpectBadSpirv(img_m.Items(), .BadShader)
 
         // Sampler in non-UniformConstant -> BadShader.
         var smp_m := List[u8].New(a)
@@ -1306,7 +1305,7 @@ test "spirv hardening: opaque handles, SampledImage pointers, RayQuery storage, 
         PushStrWords(a, mut smp_m, "main")
         PushOp1(a, mut smp_m, SpvOpTypeSampler, 3)
         PushOp3(a, mut smp_m, SpvOpTypePointer, 5, sc, 3)
-        ExpectBadSpirv(smp_m.Items(), Misuse.BadShader)
+        ExpectBadSpirv(smp_m.Items(), .BadShader)
 
         // SampledImage behind pointer in any storage class -> ShaderMismatch.
         var si_m := List[u8].New(a)
@@ -1327,7 +1326,7 @@ test "spirv hardening: opaque handles, SampledImage pointers, RayQuery storage, 
         PushWord(a, mut si_m, 0)
         PushOp2(a, mut si_m, SpvOpTypeSampledImage, 4, 3)
         PushOp3(a, mut si_m, SpvOpTypePointer, 5, sc, 4)
-        ExpectBadSpirv(si_m.Items(), Misuse.ShaderMismatch)
+        ExpectBadSpirv(si_m.Items(), .ShaderMismatch)
     }
 
     // 2. OpTypeRayQuery in Workgroup or without RayQuery capability -> BadShader;
@@ -1343,7 +1342,7 @@ test "spirv hardening: opaque handles, SampledImage pointers, RayQuery storage, 
         PushOp1(a, mut rq_wg, SpvOpTypeRayQuery, 2)
         PushOp3(a, mut rq_wg, SpvOpTypePointer, 5, SpvScWorkgroup, 2)
         PushOp3(a, mut rq_wg, SpvOpVariable, 5, 10, SpvScWorkgroup)
-        ExpectBadSpirv(rq_wg.Items(), Misuse.BadShader)
+        ExpectBadSpirv(rq_wg.Items(), .BadShader)
 
         var rq_nocap := List[u8].New(a)
         PushHeader(a, mut rq_nocap, 0x00010600, 32)
@@ -1354,7 +1353,7 @@ test "spirv hardening: opaque handles, SampledImage pointers, RayQuery storage, 
         PushOp1(a, mut rq_nocap, SpvOpTypeRayQuery, 2)
         PushOp3(a, mut rq_nocap, SpvOpTypePointer, 5, SpvScPrivate, 2)
         PushOp3(a, mut rq_nocap, SpvOpVariable, 5, 10, SpvScPrivate)
-        ExpectBadSpirv(rq_nocap.Items(), Misuse.BadShader)
+        ExpectBadSpirv(rq_nocap.Items(), .BadShader)
 
         var rq_bare := List[u8].New(a)
         PushHeader(a, mut rq_bare, 0x00010600, 32)
@@ -1363,7 +1362,7 @@ test "spirv hardening: opaque handles, SampledImage pointers, RayQuery storage, 
         PushWord(a, mut rq_bare, 1)
         PushStrWords(a, mut rq_bare, "main")
         PushOp1(a, mut rq_bare, SpvOpTypeRayQuery, 2)
-        ExpectBadSpirv(rq_bare.Items(), Misuse.BadShader)
+        ExpectBadSpirv(rq_bare.Items(), .BadShader)
 
         var rq_ok := List[u8].New(a)
         PushHeader(a, mut rq_ok, 0x00010600, 32)
@@ -1376,8 +1375,8 @@ test "spirv hardening: opaque handles, SampledImage pointers, RayQuery storage, 
         PushOp3(a, mut rq_ok, SpvOpTypePointer, 5, SpvScPrivate, 2)
         PushOp3(a, mut rq_ok, SpvOpTypePointer, 6, SpvScFunction, 2)
         PushOp3(a, mut rq_ok, SpvOpVariable, 5, 10, SpvScPrivate)
-        try CheckSpirv(rq_ok.Items(), Stage.Compute, "main")
-        r := try ReflectSpirv(h, rq_ok.Items(), Stage.Compute, "main")
+        try CheckSpirv(rq_ok.Items(), .Compute, "main")
+        r := try ReflectSpirv(h, rq_ok.Items(), .Compute, "main")
         Assert(r.uses_ray_query && r.bindings.Len() == 0)
         r.Free(h)
     }
@@ -1392,8 +1391,8 @@ test "spirv hardening: opaque handles, SampledImage pointers, RayQuery storage, 
         PushStrWords(a, mut undef, "main")
         PushOp3(a, mut undef, SpvOpTypePointer, 5, SpvScPrivate, 20)
         PushOp3(a, mut undef, SpvOpVariable, 5, 10, SpvScPrivate)
-        ExpectBadSpirv(undef.Items(), Misuse.BadShader)
-        ExpectReflectInvalid(h, undef.Items(), Misuse.BadShader)
+        ExpectBadSpirv(undef.Items(), .BadShader)
+        ExpectReflectInvalid(h, undef.Items(), .BadShader)
     }
 }
 
@@ -1418,7 +1417,7 @@ test "spirv hardening: MatrixStride accounts for full matrix span and overflow i
         PushOp2(a, mut pc, SpvOpTypeStruct, 5, 4)
         PushOp3(a, mut pc, SpvOpTypePointer, 6, SpvScPushConstant, 5)
         PushOp3(a, mut pc, SpvOpVariable, 6, 7, SpvScPushConstant)
-        r := try ReflectSpirv(h, pc.Items(), Stage.Compute, "main")
+        r := try ReflectSpirv(h, pc.Items(), .Compute, "main")
         Assert(r.push_size == 208)
         r.Free(h)
     }
@@ -1440,8 +1439,8 @@ test "spirv hardening: MatrixStride accounts for full matrix span and overflow i
         PushOp2(a, mut pc_ov, SpvOpTypeStruct, 5, 4)
         PushOp3(a, mut pc_ov, SpvOpTypePointer, 6, SpvScPushConstant, 5)
         PushOp3(a, mut pc_ov, SpvOpVariable, 6, 7, SpvScPushConstant)
-        ExpectBadSpirv(pc_ov.Items(), Misuse.LimitExceeded)
-        ExpectReflectInvalid(h, pc_ov.Items(), Misuse.LimitExceeded)
+        ExpectBadSpirv(pc_ov.Items(), .LimitExceeded)
+        ExpectReflectInvalid(h, pc_ov.Items(), .LimitExceeded)
     }
 
     // 3. StorageBuffer struct mat4x4 with MatrixStride 64 -> block_size == 208 (not 64!),
@@ -1464,7 +1463,7 @@ test "spirv hardening: MatrixStride accounts for full matrix span and overflow i
         PushOp2(a, mut sb, SpvOpTypeStruct, 5, 4)
         PushOp3(a, mut sb, SpvOpTypePointer, 6, SpvScStorageBuffer, 5)
         PushOp3(a, mut sb, SpvOpVariable, 6, 7, SpvScStorageBuffer)
-        r := try ReflectSpirv(h, sb.Items(), Stage.Compute, "main")
+        r := try ReflectSpirv(h, sb.Items(), .Compute, "main")
         Assert(r.bindings.Len() == 1 && r.bindings[0].block_size == 208)
         r.Free(h)
 
@@ -1485,8 +1484,8 @@ test "spirv hardening: MatrixStride accounts for full matrix span and overflow i
         PushOp2(a, mut sb_ov, SpvOpTypeStruct, 5, 4)
         PushOp3(a, mut sb_ov, SpvOpTypePointer, 6, SpvScStorageBuffer, 5)
         PushOp3(a, mut sb_ov, SpvOpVariable, 6, 7, SpvScStorageBuffer)
-        ExpectBadSpirv(sb_ov.Items(), Misuse.LimitExceeded)
-        ExpectReflectInvalid(h, sb_ov.Items(), Misuse.LimitExceeded)
+        ExpectBadSpirv(sb_ov.Items(), .LimitExceeded)
+        ExpectReflectInvalid(h, sb_ov.Items(), .LimitExceeded)
     }
 
     // 4. RowMajor non-square matrix (2 cols of vec4 -> 4 rows of 8 bytes, MatrixStride 16):
@@ -1511,7 +1510,7 @@ test "spirv hardening: MatrixStride accounts for full matrix span and overflow i
         PushOp2(a, mut rm_sb, SpvOpTypeStruct, 5, 4)
         PushOp3(a, mut rm_sb, SpvOpTypePointer, 6, SpvScStorageBuffer, 5)
         PushOp3(a, mut rm_sb, SpvOpVariable, 6, 7, SpvScStorageBuffer)
-        r := try ReflectSpirv(h, rm_sb.Items(), Stage.Compute, "main")
+        r := try ReflectSpirv(h, rm_sb.Items(), .Compute, "main")
         Assert(r.bindings.Len() == 1 && r.bindings[0].block_size == 56)
         r.Free(h)
 
@@ -1531,7 +1530,7 @@ test "spirv hardening: MatrixStride accounts for full matrix span and overflow i
         PushOp2(a, mut rm_pc, SpvOpTypeStruct, 5, 4)
         PushOp3(a, mut rm_pc, SpvOpTypePointer, 6, SpvScPushConstant, 5)
         PushOp3(a, mut rm_pc, SpvOpVariable, 6, 7, SpvScPushConstant)
-        r2 := try ReflectSpirv(h, rm_pc.Items(), Stage.Compute, "main")
+        r2 := try ReflectSpirv(h, rm_pc.Items(), .Compute, "main")
         Assert(r2.push_size == 56)
         r2.Free(h)
 
@@ -1551,7 +1550,7 @@ test "spirv hardening: MatrixStride accounts for full matrix span and overflow i
         PushOp2(a, mut rm_straddle, SpvOpTypeStruct, 5, 4)
         PushOp3(a, mut rm_straddle, SpvOpTypePointer, 6, SpvScPushConstant, 5)
         PushOp3(a, mut rm_straddle, SpvOpVariable, 6, 7, SpvScPushConstant)
-        ExpectBadSpirv(rm_straddle.Items(), Misuse.ShaderMismatch)
+        ExpectBadSpirv(rm_straddle.Items(), .ShaderMismatch)
     }
 }
 
@@ -1583,7 +1582,7 @@ test "spirv hardening: uses_num_workgroups requires an actual compute Input vari
         PushOp3(a, mut fp, SpvOpVariable, 5, 10, SpvScPrivate)
         PushOp3(a, mut fp, SpvOpVariable, 6, 11, SpvScOutput)
         PushOp3(a, mut fp, SpvOpVariable, 7, 12, SpvScStorageBuffer)
-        r := try ReflectSpirv(h, fp.Items(), Stage.Compute, "main")
+        r := try ReflectSpirv(h, fp.Items(), .Compute, "main")
         Assert(!r.uses_num_workgroups)
         r.Free(h)
     }
@@ -1601,7 +1600,7 @@ test "spirv hardening: uses_num_workgroups requires an actual compute Input vari
         PushOp3(a, mut vs, SpvOpTypeVector, 3, 2, 3)
         PushOp3(a, mut vs, SpvOpTypePointer, 5, SpvScInput, 3)
         PushOp3(a, mut vs, SpvOpVariable, 5, 10, SpvScInput)
-        r := try ReflectSpirv(h, vs.Items(), Stage.Vertex, "main")
+        r := try ReflectSpirv(h, vs.Items(), .Vertex, "main")
         Assert(!r.uses_num_workgroups)
         r.Free(h)
     }
@@ -1619,7 +1618,7 @@ test "spirv hardening: uses_num_workgroups requires an actual compute Input vari
         PushOp3(a, mut ok1, SpvOpTypeVector, 3, 2, 3)
         PushOp3(a, mut ok1, SpvOpTypePointer, 5, SpvScInput, 3)
         PushOp3(a, mut ok1, SpvOpVariable, 5, 10, SpvScInput)
-        r := try ReflectSpirv(h, ok1.Items(), Stage.Compute, "main")
+        r := try ReflectSpirv(h, ok1.Items(), .Compute, "main")
         Assert(r.uses_num_workgroups)
         r.Free(h)
     }
@@ -1639,7 +1638,7 @@ test "spirv hardening: uses_num_workgroups requires an actual compute Input vari
         PushOp2(a, mut ok2, SpvOpTypeStruct, 4, 3)
         PushOp3(a, mut ok2, SpvOpTypePointer, 5, SpvScInput, 4)
         PushOp3(a, mut ok2, SpvOpVariable, 5, 10, SpvScInput)
-        r := try ReflectSpirv(h, ok2.Items(), Stage.Compute, "main")
+        r := try ReflectSpirv(h, ok2.Items(), .Compute, "main")
         Assert(r.uses_num_workgroups)
         r.Free(h)
     }

@@ -9,7 +9,6 @@
 // null; a pool thread bound by hand to two spare indices checks the
 // bucket hint, the scan behind a stale hint, and null after both unbinds.
 
-import std.core
 import std.raw
 import std.rt
 import std.sys
@@ -72,7 +71,7 @@ ClPinRoot(io: Io) {
 ClPoolNull(op: *sys.Op) {
     ok := raw.IsNull(rt.ActiveCarrierSlot()) && raw.IsNull(rt.CurrentSlot())
     unsafe "op is the caller's" {
-        (*op).res = sys.OsResult(value: if ok { 1 } else { 0 }, err: core.SysErr.None, os: 0)
+        (*op).res = sys.OsResult(value: if ok { 1 } else { 0 }, err: .None, os: 0)
     }
 }
 
@@ -114,7 +113,7 @@ ClRebind(op: *sys.Op) {
         bad |= ClBadAfter
     }
     unsafe "op is the caller's" {
-        (*op).res = sys.OsResult(value: bad, err: core.SysErr.None, os: 0)
+        (*op).res = sys.OsResult(value: bad, err: .None, os: 0)
     }
 }
 
@@ -123,7 +122,7 @@ ClPool(job: fn(*sys.Op)): i64 {
     var op := sys.NewOp(0, 0)
     unsafe "op is in this frame until Blocking returns" {
         e := Blocking(job, raw.OfMut(mut op), false)
-        Assert(e == core.SysErr.None)
+        Assert(e == .None)
     }
     return op.res.value
 }

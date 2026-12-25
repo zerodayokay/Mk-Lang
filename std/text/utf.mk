@@ -123,7 +123,7 @@ export ToUtf16(a: &Arena, s: str): OutOfMemory![]u16 from a {
     // reports; on freestanding eight bytes a step.
     var units := n
     var i := 0
-    if Target.os != Os.Freestanding {
+    if Target.os != .Freestanding {
         units = simd.Utf16Len(s)
         i = n
     }
@@ -147,7 +147,7 @@ export ToUtf16(a: &Arena, s: str): OutOfMemory![]u16 from a {
     var o := 0
     for i < n {
         x := u32(b[i])
-        if Target.os != Os.Freestanding && i + 16 <= n {
+        if Target.os != .Freestanding && i + 16 <= n {
             v := simd.Vec[u8, 16].FromSlice(b, i)
             if (v >= simd.Vec[u8, 16].Splat(0x80)).Bits() == 0 {
                 // Sixteen ASCII bytes widen to sixteen units in two
@@ -249,7 +249,7 @@ export FromUtf16(a: &Arena, units: []u16): Utf8Error|OutOfMemory!str from a {
     n := units.Len()
     var bytes := 0
     var i := 0
-    if Target.os != Os.Freestanding && n >= 8 {
+    if Target.os != .Freestanding && n >= 8 {
         // Eight units a vector (simdutf's utf8_length_from_utf16 and its
         // surrogate test): 1 byte each, one more from 0x80 and one more
         // from 0x800, for the units before the first surrogate; a
@@ -293,7 +293,7 @@ export FromUtf16(a: &Arena, units: []u16): Utf8Error|OutOfMemory!str from a {
     out := try a.Slice[u8](bytes)
     var o := 0
     i = 0
-    if Target.os != Os.Freestanding {
+    if Target.os != .Freestanding {
         oi := Utf16ToUtf8Vec(out, units)
         i = oi.i
         o = oi.o
@@ -366,7 +366,7 @@ export FromUtf16(a: &Arena, units: []u16): Utf8Error|OutOfMemory!str from a {
 // matches or out lacks the room; else some(k).
 Utf8Two16(out: mut []u16, o: int, b: []u8, i: int): ?int {
     // The vector step is not compiled on freestanding (no E1108).
-    if Target.os == Os.Freestanding || o + 8 > out.Len() { return none }
+    if Target.os == .Freestanding || o + 8 > out.Len() { return none }
     w := simd.Vec[u8, 16].FromSlice(b, i).Reinterpret[u16, 8]()
     ok := ((w & simd.Vec[u16, 8].Splat(0xC0E0)) == simd.Vec[u16, 8].Splat(0x80C0)).Bits()
     k := raw.Ctz64(~ok)

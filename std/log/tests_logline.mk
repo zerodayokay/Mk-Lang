@@ -25,7 +25,6 @@ struct Rec {
 const RecPort = core.WritePortMut[Rec].New(RecWrite, RecFlush)
 
 RecWrite(r: mut Rec, io: Io, b: []u8): WriteError!void {
-    _ = io
     r.writes += 1
     if r.writes == r.fail_at { fail WriteError }
     (mut r.buf[r.n..r.n + b.Len()]).CopyFrom(b)
@@ -36,7 +35,6 @@ RecWrite(r: mut Rec, io: Io, b: []u8): WriteError!void {
 }
 
 RecFlush(r: mut Rec, io: Io): WriteError!void {
-    _ = io
     r.flushes += 1
 }
 
@@ -63,12 +61,12 @@ LogInto[A: Fields[Format] + Plain](
     var w := (&RecPort).Writer(io, mut r, mut nb[0..0])
     var failed := false
     if timed {
-        var l := Logger.NewTimed(io, mut w, Level.Debug)
+        var l := Logger.NewTimed(io, mut w, .Debug)
         l.Log(level, f, args) else {
             failed = true
         }
     } else {
-        var l := Logger.New(mut w, Level.Debug)
+        var l := Logger.New(mut w, .Debug)
         l.Log(level, f, args) else {
             failed = true
         }
@@ -100,10 +98,10 @@ test "A Logger hands a line of 255 or 256 bytes to its Writer in one write" (sys
     for total in [255, 256] {
         var r := NewRec(0)
         s := Xs(sys.arena, total - 6)
-        Assert(!LogInto(sys.io, mut r, false, Level.Info, "{s}", (s)))
+        Assert(!LogInto(sys.io, mut r, false, .Info, "{s}"))
         Assert(r.n == total)
         Assert(r.writes == 1)
-        Assert(RecText(&r) == Expected(sys.arena, Level.Info, "{s}", (s)))
+        Assert(RecText(&r) == Expected(sys.arena, .Info, "{s}"))
         Assert(r.flushes == 0)
     }
 }
@@ -115,9 +113,9 @@ test "A line of 257 or 5000 bytes arrives whole and in order, in runs of the buf
     for total in [257, 5000] {
         var r := NewRec(0)
         s := Xs(sys.arena, total - 6)
-        Assert(!LogInto(sys.io, mut r, false, Level.Warn, "{s}", (s)))
+        Assert(!LogInto(sys.io, mut r, false, .Warn, "{s}"))
         Assert(r.n == total)
-        Assert(RecText(&r) == Expected(sys.arena, Level.Warn, "{s}", (s)))
+        Assert(RecText(&r) == Expected(sys.arena, .Warn, "{s}"))
         runs := if total == 257 { 2 } else { 3 }
         Assert(r.writes == runs)
         Assert(r.flushes == 0)
@@ -128,8 +126,8 @@ test "A line of 257 or 5000 bytes arrives whole and in order, in runs of the buf
         xs[k] = 1000 + k
     }
     var r := NewRec(0)
-    Assert(!LogInto(sys.io, mut r, false, Level.Error, "n={n} v={v} end", (n: 1000, v: xs[..])))
-    want := Expected(sys.arena, Level.Error, "n={n} v={v} end", (n: 1000, v: xs[..]))
+    Assert(!LogInto(sys.io, mut r, false, .Error, "n={n} v={v} end", (n: 1000, v: xs[..])))
+    want := Expected(sys.arena, .Error, "n={n} v={v} end", (n: 1000, v: xs[..]))
     Assert(want.Len() > 5000)
     Assert(RecText(&r) == want)
     Assert(r.writes == (want.Len() + LineMax - 1) / LineMax)
@@ -153,30 +151,30 @@ impl Format for FailingAt {
 
 test "A line whose Format fails leaves none of a short line, and of a long one only the runs before" (sys: &System) {
     var r := NewRec(0)
-    Assert(LogInto(sys.io, mut r, false, Level.Info, "a {b} z", (b: FailingAt(n: 7))))
+    Assert(LogInto(sys.io, mut r, false, .Info, "a {b} z", (b: FailingAt(n: 7))))
     Assert(r.n == 0 && r.writes == 0)
-    Assert(!LogInto(sys.io, mut r, false, Level.Info, "kept"))
+    Assert(!LogInto(sys.io, mut r, false, .Info, "kept"))
     Assert(RecText(&r) == "INFO kept\n")
     var q := NewRec(0)
     // "INFO a " and 600 bytes: two full runs of 256 reach the Writer
-    Assert(LogInto(sys.io, mut q, false, Level.Info, "a {b} z", (b: FailingAt(n: 600))))
+    Assert(LogInto(sys.io, mut q, false, .Info, "a {b} z", (b: FailingAt(n: 600))))
     Assert(q.n == 512 && q.writes == 2)
     Assert(RecText(&q).StartsWith("INFO a yyyy"))
 }
 
 test "A Writer that fails a line's write fails the call, and the next line lands whole" (sys: &System) {
     var r := NewRec(1)
-    Assert(LogInto(sys.io, mut r, false, Level.Error, "e {k}", (k: 4)))
+    Assert(LogInto(sys.io, mut r, false, .Error, "e {k}", (k: 4)))
     Assert(r.n == 0 && r.writes == 1)
-    Assert(!LogInto(sys.io, mut r, false, Level.Error, "e {k}", (k: 5)))
+    Assert(!LogInto(sys.io, mut r, false, .Error, "e {k}", (k: 5)))
     Assert(RecText(&r) == "ERROR e 5\n")
     // the second run of a 5000-byte line fails: the first stays, the rest
     // of the line is not written
     var q := NewRec(2)
     s := Xs(sys.arena, 4994)
-    Assert(LogInto(sys.io, mut q, false, Level.Info, "{s}", (s)))
+    Assert(LogInto(sys.io, mut q, false, .Info, "{s}"))
     Assert(q.n == 256 && q.writes == 2)
-    Assert(!LogInto(sys.io, mut q, false, Level.Info, "after"))
+    Assert(!LogInto(sys.io, mut q, false, .Info, "after"))
     Assert(RecText(&q).EndsWith("xxxINFO after\n"))
 }
 
@@ -197,7 +195,7 @@ impl Format for Flushing {
 
 test "A Logger never flushes its Writer; a Format's flush hands the line so far on" (sys: &System) {
     var r := NewRec(0)
-    Assert(!LogInto(sys.io, mut r, false, Level.Info, "x{f}y", (f: Flushing(n: 0))))
+    Assert(!LogInto(sys.io, mut r, false, .Info, "x{f}y", (f: Flushing(n: 0))))
     Assert(RecText(&r) == "INFO xaby\n")
     Assert(r.writes == 2)
     Assert(r.flushes == 0)
@@ -211,7 +209,7 @@ struct KindPair {
 
 impl Format for KindPair {
     Format(&self, w: mut Writer): WriteError!void {
-        try Print(w, "({a}, {b})", (a: self.a, b: self.b))
+        try Print(w, "({self.a}, {self.b})")
     }
 }
 
@@ -227,7 +225,7 @@ test "Every level, field kind and spec writes the line Print writes after the le
     no: ?int = none
     sl := [1, 2, 3]
     p := KindPair(a: 7, b: "seven")
-    levels := [Level.Debug, Level.Info, Level.Warn, Level.Error]
+    levels := [Level.Debug, .Info, .Warn, .Error]
     for lv in levels {
         var r := NewRec(0)
         Assert(!LogInto(
@@ -236,13 +234,13 @@ test "Every level, field kind and spec writes the line Print writes after the le
             false,
             lv,
             "i={i} u={u} x={x} g={g} s={s} b={b} c={c} o={o} no={no} sl={sl} p={p}",
-            (i, u, x, g, s, b, c, o, no, sl: sl[..], p),
+            (sl: sl[..], p),
         ))
         Assert(RecText(&r) == Expected(
             sys.arena,
             lv,
             "i={i} u={u} x={x} g={g} s={s} b={b} c={c} o={o} no={no} sl={sl} p={p}",
-            (i, u, x, g, s, b, c, o, no, sl: sl[..], p),
+            (sl: sl[..], p),
         ))
         Assert(r.writes == 1)
         var q := NewRec(0)
@@ -252,13 +250,11 @@ test "Every level, field kind and spec writes the line Print writes after the le
             false,
             lv,
             "{u:x} {u:X} {i:b} {i:o} {i:+} {i:06} {x:.3} {x:+08.1} {s:>9} {s:*<9} {p:^16}|{{}}",
-            (u, i, x, s, p),
         ))
         Assert(RecText(&q) == Expected(
             sys.arena,
             lv,
             "{u:x} {u:X} {i:b} {i:o} {i:+} {i:06} {x:.3} {x:+08.1} {s:>9} {s:*<9} {p:^16}|{{}}",
-            (u, i, x, s, p),
         ))
         Assert(q.writes == 1)
     }
@@ -273,7 +269,7 @@ test "Every level, field kind and spec writes the line Print writes after the le
 LogMethods(io: Io, r: mut Rec) {
     var nb: [1]u8 = [0]
     var w := (&RecPort).Writer(io, mut r, mut nb[0..0])
-    var l := Logger.New(mut w, Level.Debug)
+    var l := Logger.New(mut w, .Debug)
     l.Debug("d {n}", (n: 1)).Must()
     l.Info("i {n}", (n: 2)).Must()
     l.Warn("w {n}", (n: 3)).Must()
@@ -298,12 +294,12 @@ StampedRest(line: str): str from line {
 
 test "A timed line is one write with its stamp first, and a long one arrives whole" (sys: &System) {
     var r := NewRec(0)
-    Assert(!LogInto(sys.io, mut r, true, Level.Warn, "tick {k}", (k: 7)))
+    Assert(!LogInto(sys.io, mut r, true, .Warn, "tick {k}", (k: 7)))
     Assert(r.writes == 1)
     Assert(StampedRest(RecText(&r)) == "WARN tick 7\n")
     var q := NewRec(0)
     s := Xs(sys.arena, 5000)
-    Assert(!LogInto(sys.io, mut q, true, Level.Info, "{s}", (s)))
-    Assert(StampedRest(RecText(&q)) == Expected(sys.arena, Level.Info, "{s}", (s)))
+    Assert(!LogInto(sys.io, mut q, true, .Info, "{s}"))
+    Assert(StampedRest(RecText(&q)) == Expected(sys.arena, .Info, "{s}"))
     Assert(q.writes == 3)
 }

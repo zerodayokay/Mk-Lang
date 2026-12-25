@@ -207,7 +207,7 @@ export PageSize(): int {
 /// spins, since mk build refuses aarch64-nutshell.
 /// O(1); allocates nothing.
 export Exit(code: i32): never {
-    if Target.arch == Arch.X64 {
+    if Target.arch == .X64 {
         unsafe "ud2 raises #UD and never returns; it reads and writes no memory" {
             asm("ud2", options(noreturn, nostack))
         }
@@ -242,7 +242,7 @@ export CpuCount(): int {
 
 // Unsupported is every OsResult this placeholder answers.
 Unsupported(): OsResult {
-    return OsResult(value: 0, err: core.SysErr.Other, os: 0)
+    return OsResult(value: 0, err: .Other, os: 0)
 }
 
 /// NewSem is the zero Sem, for std.rt and std.task, whose fields are

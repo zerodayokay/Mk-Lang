@@ -35,17 +35,11 @@ RlV6(d: u16, port: u16): net.Addr {
 }
 
 RlValid(r: RetryTokenResult): bool {
-    return match r {
-        .Valid { true }
-        _ { false }
-    }
+    return r is .Valid
 }
 
 RlInvalid(r: RetryTokenResult): bool {
-    return match r {
-        .InvalidRetry { true }
-        _ { false }
-    }
+    return r is .InvalidRetry
 }
 
 // Makes a token for cli issued at at_ns and redeems it at use_ns, asserting

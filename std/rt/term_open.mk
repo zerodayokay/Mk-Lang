@@ -29,7 +29,7 @@ import std.sys
 /// O(TermSlots); allocates nothing.
 export TermRegisterOpen(input: uint, out: uint, mode: []u8, alt: bool): int {
     if input == 0 || out == 0 || mode.Len() > 64 || IsForeign(input) || IsForeign(out) { return -1 }
-    kind := if Target.os == Os.Windows { sys.TermKindConsole } else { sys.TermKindTermios }
+    kind := if Target.os == .Windows { sys.TermKindConsole } else { sys.TermKindTermios }
     var rec := TermSaved(kind, h: 0, out: 0, alt, mouse: false, len: mode.Len(), mode: [0; 64])
     for i in 0..mode.Len() {
         rec.mode[i] = mode[i]
@@ -49,7 +49,7 @@ export TermRegisterOpen(input: uint, out: uint, mode: []u8, alt: bool): int {
 /// allocates nothing.
 export TermVtOnOpen(out: uint): u64 {
     if out == 0 || IsForeign(out) { return 0 }
-    kind := if Target.os == Os.Windows { sys.TermKindConsole } else { sys.TermKindTermios }
+    kind := if Target.os == .Windows { sys.TermKindConsole } else { sys.TermKindTermios }
     unsafe "out is a live runtime handle TermOpen made" {
         return sys.TermVtOn(kind, (*Rec(out)).os)
     }
@@ -72,7 +72,7 @@ export TermVtBackOpen(out: uint, held: u64) {
 /// standard stream) and the handle; a simulated Io answers 80 by 24 for
 /// its terminal's handles. Inline; O(1); allocates nothing.
 export TermSizeOf(io: Io, input: uint, out: uint, w: mut core.IoWords): core.IoResult {
-    h := if Target.os == Os.Windows { out } else { input }
+    h := if Target.os == .Windows { out } else { input }
     var a := CallOf(core.IoOpTermSize, core.IoRouteInline, h, TermSizeOfJob)
     a.w.a = -1
     r := Run(io, mut a)
@@ -106,11 +106,11 @@ StdVtJob(a: *core.IoCallArgs) {
     unsafe "a is the call's live record" {
         s := (*a).w.a
         if s < 0 || s > 2 {
-            Set(a, sys.OsResult(value: 0, err: core.SysErr.Other, os: 0))
+            Set(a, sys.OsResult(value: 0, err: .Other, os: 0))
             return
         }
         h := sys.StdHandle(Trunc[int](s))
         yes := if s == 0 { sys.IsTerminal(h) } else { sys.TermVt(h) }
-        Set(a, sys.OsResult(value: if yes { 1 } else { 0 }, err: core.SysErr.None, os: 0))
+        Set(a, sys.OsResult(value: if yes { 1 } else { 0 }, err: .None, os: 0))
     }
 }

@@ -31,7 +31,7 @@ export open enum LossPoint {
 /// Errors: Invalid(BadUsage) on a device opened with DebugMode.Off. O(1).
 export Device.LoseAt(mut self, at: LossPoint): Invalid!void {
     st := self.state.Mut()
-    if st.debug == DebugMode.Off { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if st.debug == .Off { fail Invalid(misuse: .BadUsage, at: -1) }
     st.lose_at = some(at)
 }
 
@@ -46,7 +46,7 @@ Device.PassLossPoint(mut self, here: LossPoint) {
         none { return }
     }
     st.lose_at = none
-    if here == LossPoint.Completion {
+    if here == .Completion {
         st.native.Remove()
         return
     }

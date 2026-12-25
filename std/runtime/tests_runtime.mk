@@ -144,7 +144,7 @@ test "Runtime a Waker is woken from a foreign thread" (env: &System) {
         arg = raw.PtrCast[Waker, u8](raw.Of(&w))
     }
     r := sys.ThreadStart(ForeignWake, arg, 1 << 16)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     w.Wait(env.io) else {
         Assert(false)
     }
@@ -180,7 +180,7 @@ test "Runtime Atomic.Wait off a task is panic 16 [exit 101: suspend in callback]
         arg = raw.PtrCast[Io, u8](raw.Of(&io))
     }
     r := sys.ThreadStart(OffTaskWait, arg, 1 << 16)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     for _ in 0..1000 {
         sys.SleepNanos(10_000_000)
     }
@@ -273,7 +273,7 @@ FgRandom(io: Io, buf: mut []u8): core.IoResult {
     for i in 0..buf.Len() {
         buf[i] = 7
     }
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 test "Runtime ForeignIo routes an Io's entries to a program's own table, and its Io is Canceled after Release" {
@@ -346,7 +346,7 @@ test "Runtime sys.ThreadJoin returns once the thread has ended, through the bloc
             arg = raw.PtrCast[atomic.Atomic[u32], u8](raw.Of(&done))
         }
         r := sys.ThreadStartJoin(JoinWork, arg, 1 << 16)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         _ = Blocking(env.io, r.value, JoinOn) else {
             Assert(false)
             0
@@ -360,9 +360,9 @@ test "Runtime sys.ThreadJoin returns once the thread has ended, through the bloc
 // process's mappings in /proc/self/maps (Linux; 0 elsewhere), read with a
 // positional read per 64 KiB.
 MappedBytes(): u64 {
-    if Target.os != Os.Linux { return 0 }
+    if Target.os != .Linux { return 0 }
     o := sys.OpenFile("/proc/self/maps", 0, false)
-    if o.err != core.SysErr.None { return 0 }
+    if o.err != .None { return 0 }
     var buf: [65536]u8 = [0; 65536]
     var total: u64 = 0
     var lo: u64 = 0
@@ -371,7 +371,7 @@ MappedBytes(): u64 {
     var pos: i64 = 0
     for {
         r := sys.ReadSync(Trunc[uint](o.value), mut buf, pos)
-        if r.err != core.SysErr.None || r.value <= 0 { break }
+        if r.err != .None || r.value <= 0 { break }
         n := Trunc[int](r.value)
         pos += r.value
         for i in 0..n {
@@ -399,13 +399,13 @@ MappedBytes(): u64 {
 // ThreadCount is the process's thread count, the Threads line of
 // /proc/self/status (Linux; 0 elsewhere).
 ThreadCount(): u64 {
-    if Target.os != Os.Linux { return 0 }
+    if Target.os != .Linux { return 0 }
     o := sys.OpenFile("/proc/self/status", 0, false)
-    if o.err != core.SysErr.None { return 0 }
+    if o.err != .None { return 0 }
     var buf: [8192]u8 = [0; 8192]
     r := sys.ReadSync(Trunc[uint](o.value), mut buf, 0)
     _ = sys.Close(Trunc[uint](o.value))
-    if r.err != core.SysErr.None || r.value <= 0 { return 0 }
+    if r.err != .None || r.value <= 0 { return 0 }
     n := Trunc[int](r.value)
     key := "\nThreads:"
     for i in 0..n - key.Len() {
@@ -439,7 +439,7 @@ test "Runtime 128 joined threads give back their stacks and alternate signal sta
     // alternate stacks) exist before the first sample.
     for _ in 0..4 {
         r := sys.ThreadStartJoin(JoinQuick, raw.Null[u8](), 1 << 16)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         _ = Blocking(env.io, r.value, JoinOn) else {
             Assert(false)
             0
@@ -449,7 +449,7 @@ test "Runtime 128 joined threads give back their stacks and alternate signal sta
     threads_before := ThreadCount()
     for _ in 0..128 {
         r := sys.ThreadStartJoin(JoinQuick, raw.Null[u8](), 1 << 16)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         _ = Blocking(env.io, r.value, JoinOn) else {
             Assert(false)
             0
@@ -1030,7 +1030,7 @@ PipeMake(): sys.OsResult {
 }
 
 test "Runtime Ready waits on readiness on Linux/macOS and fails Unsupported on Windows or non-native Io" (env: &System) {
-    if !core.IsNative(env.io) || Target.os == core.Os.Windows {
+    if !core.IsNative(env.io) || Target.os == .Windows {
         var unsup := false
         _ = Ready(env.io, 0, ReadyRead) else e {
             match e {
@@ -1042,9 +1042,9 @@ test "Runtime Ready waits on readiness on Linux/macOS and fails Unsupported on W
         Assert(unsup)
         return
     }
-    if Target.os != core.Os.Linux && Target.os != core.Os.Macos { return }
+    if Target.os != .Linux && Target.os != .Macos { return }
     p := PipeMake()
-    Assert(p.err == core.SysErr.None)
+    Assert(p.err == .None)
     rfd := Trunc[uint](p.value)
     wfd := Trunc[uint](p.os)
     // Unattached pipe write end is immediately writable.

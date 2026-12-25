@@ -141,7 +141,6 @@ FakeConn.New(a: &Alloc, conn: net.Conn): OutOfMemory!FakeConn from a, conn {
 
 FakeConn.Free(self, io: Io, a: &Alloc) {
     FakeConn(conn, st, ..) := self
-    _ = io
     conn.Abandon()
     FakeState(tok, ..) := st.Into()
     tok.Free(a)
@@ -152,13 +151,13 @@ impl Driven for FakeConn {
         var g := self.st.Lock(nc).Must()
         if g.Ref().fault || g.Ref().cond[p] {
             g.Unlock()
-            return Step.Done
+            return .Done
         }
         is_lead := g.Mut().tok.Enter(p)
         dl := g.Ref().next_timer
         g.Unlock()
-        if is_lead { return Step.Lead(deadline: dl) }
-        return Step.Wait(deadline: dl)
+        if is_lead { return .Lead(deadline: dl) }
+        return .Wait(deadline: dl)
     }
 
     Lead(&self, io: Io, nc: Io, deadline: ?time.Instant): Canceled!void {

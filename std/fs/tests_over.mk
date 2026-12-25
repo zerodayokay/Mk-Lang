@@ -9,11 +9,10 @@
 // that was ever at the name is replaced knowingly once, or is left in a file.
 
 import std.atomic
-import std.core
 
 const OverWriters: int = 4
 const OverRounds: int = 100
-const OverHeld: bool = Target.os == core.Os.Windows
+const OverHeld: bool = Target.os == .Windows
 
 // OverName is the outcome in one word, with its cause.
 OverName(a: &Arena, r: OverResult): str from a {
@@ -24,7 +23,7 @@ OverName(a: &Arena, r: OverResult): str from a {
         .Failed(cause) { a.Fmt("Failed {c}", (c: TfsName(a, cause))).Must() }
         .Left(published, cause) {
             why := if c := cause { TfsName(a, c) } else { "refused" }
-            a.Fmt("Left {published} {why}", (published, why)).Must()
+            a.Fmt("Left {published} {why}").Must()
         }
     }
 }
@@ -121,7 +120,7 @@ test "CommitOver needs a file at the path and nothing at the other name" (sys: &
     try MakeDir(io, o.path)
     gone := OverName(a, o.Stage(mut buf).CommitOver(o.aside, OverAlways))
     if OverHeld {
-        Assert(gone == "Failed IsDirectory" && (try Stat(io, o.path)).kind == Kind.Dir)
+        Assert(gone == "Failed IsDirectory" && (try Stat(io, o.path)).kind == .Dir)
     }
 }
 
@@ -138,9 +137,9 @@ test "CommitOver never touches the file behind a link" (sys: &System) {
     end := OverName(a, o.Stage(mut buf).CommitOver(other, OverAlways))
     kind := (try StatLink(io, o.path)).kind
     if OverHeld {
-        Assert(end == "Failed Unsupported" && kind == Kind.Link)
+        Assert(end == "Failed Unsupported" && kind == .Link)
     } else {
-        Assert(end == "Published" && kind == Kind.File && o.Holds(some("new"), some("old")))
+        Assert(end == "Published" && kind == .File && o.Holds(some("new"), some("old")))
     }
     Assert(try ReadText(a, io, o.aside) == "old")
 }
@@ -214,8 +213,8 @@ OverRun(io: Io, heap: &Heap, dir: str, p: str, id: int, book: &OverBook, left: &
         // Between two renames of another writer the name is empty on Windows.
         seen := OverNumber(io, p) else continue
         mine := id * OverRounds + round + 1
-        aside := a.Fmt("{dir}/left-{mine}", (dir, mine)).Must()
-        stage := CommitStage(&a, io, p, mut buf, a.Fmt("{mine}", (mine)).Must())
+        aside := a.Fmt("{dir}/left-{mine}").Must()
+        stage := CommitStage(&a, io, p, mut buf, a.Fmt("{mine}").Must())
         match stage.CommitOver(aside, fn(at: str): Error!bool {
             return (try OverNumber(io, at)) == seen
         }) {
@@ -225,7 +224,7 @@ OverRun(io: Io, heap: &Heap, dir: str, p: str, id: int, book: &OverBook, left: &
             }
             .Left(published, cause) {
                 if !published || OverHeld {
-                    Panic(OverName(&a, OverResult.Left(published, cause)))
+                    Panic(OverName(&a, .Left(published, cause)))
                 }
                 _ = book.was_there[mine].Add(1)
                 _ = left.Add(1)

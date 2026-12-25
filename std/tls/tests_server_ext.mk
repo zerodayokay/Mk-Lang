@@ -414,8 +414,8 @@ test "SNI select_cert routes Ed25519, P-256, P-384 and RSA-PSS identities and re
         Identity(chain: p.www_chain, key: &p.www_key),
     ]
     ext_ids: [2]CertIdentity = [
-        CertIdentity(chain: p.p384_chain, key: SigningKey.EcP384(secret: &p.p384_key)),
-        CertIdentity(chain: p.rsa_chain, key: SigningKey.Rsa(key: &p.rsa_key)),
+        CertIdentity(chain: p.p384_chain, key: .EcP384(secret: &p.p384_key)),
+        CertIdentity(chain: p.rsa_chain, key: .Rsa(key: &p.rsa_key)),
     ]
     var scfg := DefaultConfig
     scfg.identities = &std_ids
@@ -476,11 +476,11 @@ test "TLS 1.3 session tickets support FromBytes, key rotation, custom lifetime e
     defer k2.Wipe()
 
     // Verify SNI AAD binding directly on format-2 tickets.
-    var secret := Secret(kind: crypto.HashKind.Sha256, b: [0x22; 48])
+    var secret := Secret(kind: .Sha256, b: [0x22; 48])
     defer secret.Wipe()
     nonce: [12]u8 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     st := TicketStateV2(
-        suite: Suite.Aes128Gcm,
+        suite: .Aes128Gcm,
         issued: 1_767_225_600_000,
         age_add: 7,
         psk: secret,
@@ -575,7 +575,7 @@ test "mTLS verifies clientAuth chains, rejects missing/untrusted/wrong-EKU certs
     ccfg.resume = true
     ccfg.client_identity = some(CertIdentity(
         chain: p.client_chain,
-        key: SigningKey.Standard(key: &p.client_key),
+        key: .Standard(key: &p.client_key),
     ))
 
     // 1. Valid clientAuth certificate succeeds and exposes PeerCertSubject.
@@ -627,7 +627,7 @@ test "mTLS verifies clientAuth chains, rejects missing/untrusted/wrong-EKU certs
     ccfg_rogue.roots = some(&p.server_roots)
     ccfg_rogue.client_identity = some(CertIdentity(
         chain: p.untrusted_chain,
-        key: SigningKey.Standard(key: &p.untrusted_key),
+        key: .Standard(key: &p.untrusted_key),
     ))
     r5 := SeRunOnce(h, io, &l, &scfg, &ccfg_rogue, "api.example.test")
     Assert(r5.server.err == SeErrUnknownCa)
@@ -638,7 +638,7 @@ test "mTLS verifies clientAuth chains, rejects missing/untrusted/wrong-EKU certs
     ccfg_eku.roots = some(&p.server_roots)
     ccfg_eku.client_identity = some(CertIdentity(
         chain: p.wrong_eku_chain,
-        key: SigningKey.Standard(key: &p.wrong_eku_key),
+        key: .Standard(key: &p.wrong_eku_key),
     ))
     r6 := SeRunOnce(h, io, &l, &scfg, &ccfg_eku, "api.example.test")
     Assert(r6.server.err == SeErrBadUsage)

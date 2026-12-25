@@ -61,9 +61,9 @@ struct SetterData {
 
 SetterDataNew(): SetterData {
     return SetterData(
-        fullscreen: Fullscreen.Windowed,
-        cursor: Cursor.Arrow,
-        cursor_mode: CursorMode.Normal,
+        fullscreen: .Windowed,
+        cursor: .Arrow,
+        cursor_mode: .Normal,
         visible: true,
         ..zero
     )

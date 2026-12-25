@@ -97,7 +97,7 @@ export Pipe(io: Io): Error!(r: PipeReader, w: PipeWriter) {
 export PipeReader.Read(&self, io: Io, buf: mut []u8): Error!int {
     if buf.Len() == 0 { return 0 }
     r := core.IoRead(io, self.h, buf, -1)
-    if r.err == core.SysErr.Closed { return 0 }
+    if r.err == .Closed { return 0 }
     n := try Check(r)
     if n < 0 || n > i64(buf.Len()) { fail Os(code: 0) }
     return Trunc[int](n)
@@ -160,9 +160,7 @@ export PipeWriter.WriteAll(&self, io: Io, data: []u8): Error!void {
             core.SyncCancel(io) else fail Canceled
         }
         r := core.IoWrite(io, self.h, data[off..], -1)
-        if r.err == core.SysErr.Closed {
-            fail Os(code: if Target.os == core.Os.Windows { 232 } else { 32 })
-        }
+        if r.err == .Closed { fail Os(code: if Target.os == .Windows { 232 } else { 32 }) }
         n := try Check(r)
         if n <= 0 || n > i64(data.Len() - off) { fail Os(code: 0) }
         off += Trunc[int](n)

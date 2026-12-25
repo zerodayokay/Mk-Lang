@@ -64,10 +64,10 @@ export ClassForBytes(n: int): u8 {
 // on refusal, as RegionsInit does). False when the OS refuses.
 EnsureRegion(class: u8): bool {
     // Edge: RegionReserve stores base last; a nonzero base is a whole region.
-    if Regions.r[int(class)].base.Load() != 0 { return true }
+    if Regions.r[class].base.Load() != 0 { return true }
     Lock(&LazyLock)
     // Edge: as above, under the lock.
-    var ok := Regions.r[int(class)].base.Load() != 0
+    var ok := Regions.r[class].base.Load() != 0
     if !ok {
         shift := ClassShift(class)
         var slots := LazyReserve >> shift
@@ -79,7 +79,7 @@ EnsureRegion(class: u8): bool {
             // Edge: the region's words (RegionReserve) and its next before
             // the head names it, so a SlotTop that reads the head reads
             // them; only this lock's holder stores either.
-            Regions.r[int(class)].next.Store(u64(Regions.lazy.Load()))
+            Regions.r[class].next.Store(u64(Regions.lazy.Load()))
             Regions.lazy.Store(u32(class))
             LazyLookups()
         }
@@ -216,7 +216,7 @@ RegionReserve(r: *Region, shift: u32, var slots: int, index: int): bool {
 /// region at most 11 reservation calls of address space (the count halves on
 /// each refusal), nothing committed; allocates nothing from the Heap.
 export RegionsInit(test_slots: int, prot_guards: bool): bool {
-    if (prot_guards && Target.os == Os.Linux) || Target.os == Os.Macos {
+    if (prot_guards && Target.os == .Linux) || Target.os == .Macos {
         // Edge: none needed; stored before any task exists.
         Guards.mode.Store(GuardProt)
     }
@@ -244,7 +244,7 @@ export UsableSlots(class: u8): int {
 RegionOf(class: u8): *Region {
     st := R()
     unsafe "st is the RtState page" {
-        return raw.Of(&(*st).regions[int(class)])
+        return raw.Of(&(*st).regions[class])
     }
 }
 
@@ -261,7 +261,7 @@ RegionOf(class: u8): *Region {
 Prepare(top: uint, slot: int, retried: bool): bool {
     unsafe "top is the top of a reserved, never-used slot" {
         base := raw.FromAddr[u8](top - Trunc[uint](slot))
-        if Target.os == Os.Windows {
+        if Target.os == .Windows {
             c := raw.FromAddr[u8](top - Trunc[uint](FreshCommit))
             if !sys.Commit(c, FreshCommit) { return false }
             if !sys.GuardPages(raw.Offset(c, -WinGuardBytes), WinGuardBytes) { return false }
@@ -300,7 +300,7 @@ Prepare(top: uint, slot: int, retried: bool): bool {
 /// False when the OS refuses the commit. O(1): at most one commit and one guard
 /// move; commits need bytes of the slot.
 export GrowTop(h: *SlotHeader, need: int): bool {
-    if Target.os != Os.Windows { return true }
+    if Target.os != .Windows { return true }
     unsafe "h is the header of a prepared slot" {
         have := int((*h).committed_pages) * 4096
         if need <= have { return true }
@@ -646,7 +646,7 @@ TrimOne(h: *SlotHeader, slot: int): bool {
     unsafe "h is the header of a free slot that nobody else holds now" {
         top := raw.Addr(h) + Trunc[uint](HeaderBytes)
         base := top - Trunc[uint](slot)
-        if Target.os == Os.Windows {
+        if Target.os == .Windows {
             if int((*h).committed_pages) * 4096 <= FreshCommit { return true }
             g := top - Trunc[uint](FreshCommit) - Trunc[uint](WinGuardBytes)
             sys.Decommit(raw.FromAddr[u8](base), Trunc[int](g - base))

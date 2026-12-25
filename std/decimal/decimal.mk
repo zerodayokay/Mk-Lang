@@ -79,11 +79,11 @@ export Decimal.Rescale(self, scale: int, mode: Rounding): InvalidScale|Overflow|
     var coefficient := self.coefficient / factor
     rem := self.coefficient % factor
     if rem != 0 {
-        if mode == Rounding.Exact { fail Inexact }
+        if mode == .Exact { fail Inexact }
         // Only the remainder is negated. Its magnitude is less than 10^18.
         magnitude := if rem < 0 { -rem } else { rem }
-        tie_up := mode == Rounding.HalfAway || coefficient % 2 != 0
-        if mode != Rounding.TowardZero && (magnitude > factor / 2 || magnitude == factor / 2 && tie_up) {
+        tie_up := mode == .HalfAway || coefficient % 2 != 0
+        if mode != .TowardZero && (magnitude > factor / 2 || magnitude == factor / 2 && tie_up) {
             coefficient += if rem < 0 { -1 } else { 1 }
         }
     }

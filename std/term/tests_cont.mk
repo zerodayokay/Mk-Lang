@@ -24,13 +24,13 @@ TmModeNow(a: &Arena, io: Io, h: uint, out: uint): str from a {
     var old: [64]u8 = [0; 64]
     var none_: [0]u8 = []
     r := rt.TermMode(io, h, out, core.IoTermGet, &none_, mut old)
-    if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 { return "" }
+    if r.err != .None || r.value <= 0 || r.value > 64 { return "" }
     n := Trunc[int](r.value)
     var hex := Text.New(a)
     digits := "0123456789abcdef".AsBytes()
     for i in 0..n {
-        hex.PushChar(char(digits[int(old[i] >> 4)])).Must()
-        hex.PushChar(char(digits[int(old[i] & 15)])).Must()
+        hex.PushChar(char(digits[old[i] >> 4])).Must()
+        hex.PushChar(char(digits[old[i] & 15])).Must()
     }
     return hex.Done()
 }
@@ -84,7 +84,7 @@ TmContChild(sys: &System, t: Term, path: str): never {
     cooked := TmModeNow(sys.arena, io, term.input, term.out)
     log.Push("restored\n").Must()
     fs.WriteAll(io, path, log.Str().AsBytes()) else { proc.Exit(74) }
-    go_path := sys.arena.Fmt("{path}.go", (path)).Must()
+    go_path := sys.arena.Fmt("{path}.go").Must()
     if !TmAwait(sys, go_path, "go") {
         proc.Exit(87)
     }
@@ -176,7 +176,7 @@ test "on Linux, with the restore table full, Read sets raw mode again after a st
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux {
+    if Target.os != .Linux {
         // No SIGSTOP or SIGCONT on Windows.
         return
     }
@@ -189,9 +189,9 @@ test "on Linux, with the restore table full, Read sets raw mode again after a st
 // TmStopAndContinue stops process pid, waits for it to be stopped, and
 // continues it: whether both happened.
 TmStopAndContinue(sys: &System, pid: i64): bool {
-    _ = TmSh(sys, sys.arena.Fmt("kill -STOP {pid}", (pid)).Must())
+    _ = TmSh(sys, sys.arena.Fmt("kill -STOP {pid}").Must())
     stopped := TmStopped(sys, pid)
-    cont := TmSh(sys, sys.arena.Fmt("kill -CONT {pid}", (pid)).Must())
+    cont := TmSh(sys, sys.arena.Fmt("kill -CONT {pid}").Must())
     return stopped && cont
 }
 
@@ -199,7 +199,7 @@ test "on Linux, a raw program that never reads again is raw again after a stop a
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux {
+    if Target.os != .Linux {
         // No SIGSTOP or SIGCONT on Windows.
         return
     }
@@ -208,8 +208,8 @@ test "on Linux, a raw program that never reads again is raw again after a stop a
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-cont-{tag}.txt", (dir, tag)).Must()
-    go_path := sys.arena.Fmt("{path}.go", (path)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-cont-{tag}.txt").Must()
+    go_path := sys.arena.Fmt("{path}.go").Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], "cont", path]
     var c := proc.DefaultCommand
@@ -265,13 +265,13 @@ test "on Linux, a raw program waiting in Read through five stops and continues r
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux { return }
+    if Target.os != .Linux { return }
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-contread-{tag}.txt", (dir, tag)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-contread-{tag}.txt").Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], "contread", path]
     var c := proc.DefaultCommand

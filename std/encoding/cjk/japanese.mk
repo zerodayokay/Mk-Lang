@@ -163,7 +163,7 @@ Iso2022JpEncode(c: u32, s: u8, out: mut []u8): Encoded {
     }
     var k := if c == 0x2212 { 0xFF0D } else { c }
     if k >= 0xFF61 && k <= 0xFF9F {
-        k = u32(Katakana[int(k - 0xFF61)])
+        k = u32(Katakana[k - 0xFF61])
     }
     p := Find(Jis0208Enc, k)
     if p < 0 { return NoBytes(s) }

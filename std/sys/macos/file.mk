@@ -56,7 +56,7 @@ CPath(s: str, buf: mut []u8): bool {
 StatFd(h: uint, st: mut [18]u64): i32 {
     unsafe "st holds 144 bytes, a struct stat" {
         p := raw.PtrCast[u64, u8](raw.DataMut(st))
-        return if Target.arch == Arch.Arm64 { fstat(
+        return if Target.arch == .Arm64 { fstat(
             Trunc[i32](h),
             p,
         ) } else { fstat64(Trunc[i32](h), p) }
@@ -68,9 +68,7 @@ PathStat(c: []u8, nofollow: bool, st: mut [18]u64): i32 {
     unsafe "c is NUL-terminated and st holds 144 bytes" {
         path := raw.Data(c)
         p := raw.PtrCast[u64, u8](raw.DataMut(st))
-        if Target.arch == Arch.Arm64 {
-            return if nofollow { lstat(path, p) } else { stat(path, p) }
-        }
+        if Target.arch == .Arm64 { return if nofollow { lstat(path, p) } else { stat(path, p) } }
         return if nofollow { lstat64(path, p) } else { stat64(path, p) }
     }
 }
@@ -129,7 +127,7 @@ IoFail(h: uint, kind: u32, errno: i64): OsResult {
         return SockFail(errno)
     }
     if errno == 32 && (kind == OpRead || kind == OpWrite) && HandleKind(h) == 4 {
-        return OsResult(value: 0, err: core.SysErr.Reset, os: errno)
+        return OsResult(value: 0, err: .Reset, os: errno)
     }
     return Fail(errno)
 }
@@ -202,7 +200,7 @@ export WriteSync(h: uint, data: []u8, pos: i64): OsResult {
             if e == 4 { continue }
             return IoFail(h, OpWrite, e)
         }
-        if r == 0 { return FailWith(core.SysErr.Other) }
+        if r == 0 { return FailWith(.Other) }
         off += r
     }
     return Ok(i64(off))
@@ -312,7 +310,7 @@ OpenPath(c: []u8, flags: i32, perm: i32): OsResult {
 /// buffer).
 export OpenFile(path: str, mode: u32, async: bool): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(path, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(path, mut c) { return FailWith(.InvalidPath) }
     return OpenPath(&c, OpenFlags(mode), OpenPerm(mode))
 }
 
@@ -335,7 +333,7 @@ export FileSize(h: uint): OsResult {
     var st: [18]u64 = [0; 18]
     if StatFd(h, mut st) != 0 { return Fail(Errno()) }
     if (StatMode(&st) & 0o170000) == 0o040000 {
-        return OsResult(value: 0, err: core.SysErr.IsDirectory, os: 21)
+        return OsResult(value: 0, err: .IsDirectory, os: 21)
     }
     return Ok(Cast[i64](st[StSize / 8]))
 }
@@ -345,7 +343,7 @@ export FileSize(h: uint): OsResult {
 /// Other with os 0 and no call.
 /// O(1) system calls; allocates nothing.
 export Truncate(h: uint, size: i64): OsResult {
-    if size < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
+    if size < 0 { return OsResult(value: 0, err: .Other, os: 0) }
     unsafe "ftruncate passes no memory" {
         if ftruncate(Trunc[i32](h), size) != 0 { return Fail(Errno()) }
     }
@@ -391,7 +389,7 @@ LockOp(h: uint, cmd: i32, kind: u64, off: i64, n: i64): i32 {
 /// os 0 and no call; any other failure is the error.
 /// O(1) system calls besides the wait when wait is true; allocates nothing.
 export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResult {
-    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: .Other, os: 0) }
     kind := if exclusive { FWrlck } else { FRdlck }
     cmd := if wait { FSetlkw } else { FSetlk }
     if LockOp(h, cmd, kind, off, n) == 0 { return Ok(1) }
@@ -402,7 +400,7 @@ export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResu
 /// UnlockRange releases the lock on bytes off to off + n (F_UNLCK).
 /// O(1): one system call; allocates nothing.
 export UnlockRange(h: uint, off: i64, n: i64): OsResult {
-    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: .Other, os: 0) }
     return if LockOp(h, FSetlk, FUnlck, off, n) == 0 { Ok(0) } else { Fail(Errno()) }
 }
 
@@ -419,7 +417,7 @@ export SyncFile(h: uint): OsResult {
 export Rename(src: str, dst: str): OsResult {
     var a: [1024]u8 = [0; 1024]
     var b: [1024]u8 = [0; 1024]
-    if !CPath(src, mut a) || !CPath(dst, mut b) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(src, mut a) || !CPath(dst, mut b) { return FailWith(.InvalidPath) }
     unsafe "a and b are NUL-terminated copies of the paths in this frame" {
         if lc.RenamePath(raw.Data(&a), raw.Data(&b)) != 0 { return Fail(Errno()) }
     }
@@ -432,7 +430,7 @@ export Rename(src: str, dst: str): OsResult {
 /// buffer).
 export Remove(p: str): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "c is a NUL-terminated copy of the path in this frame" {
         path := raw.Data(&c)
         if unlink(path) == 0 { return Ok(0) }
@@ -483,5 +481,5 @@ export TimerHandles(): int {
 /// here, so a lent file needs no new one. Unsupported. O(1); allocates
 /// nothing.
 export ReOpenSync(h: uint, write: bool): OsResult {
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }

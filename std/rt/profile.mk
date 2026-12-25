@@ -14,7 +14,6 @@
 // "<name>-<pid>.mkprof", <name> being the executable's file name without
 // ".exe".
 
-import std.core
 import std.raw
 import std.sys
 
@@ -55,7 +54,7 @@ ProfFlush(w: mut ProfOut) {
     }
     unsafe "buf holds n bytes of the profile" {
         r := sys.WriteSync(w.h, raw.Slice(w.buf, w.n), w.at)
-        if r.err != core.SysErr.None || r.value != i64(w.n) {
+        if r.err != .None || r.value != i64(w.n) {
             w.ok = false
         }
     }
@@ -124,7 +123,7 @@ ProfPath(out: mut []u8): int {
         }
         n = slash + 1
     }
-    var sep: u8 = if Target.os == Os.Windows { 92 } else { 47 }
+    var sep: u8 = if Target.os == .Windows { 92 } else { 47 }
     if n > 0 && out[n - 1] != 47 && out[n - 1] != 92 {
         n = PutByte(out, n, sep)
     }
@@ -347,14 +346,14 @@ export WriteProfile() {
         tmp := raw.Str(raw.Data(&path), nt)
         f := sys.OpenFile(tmp, 1, false)
         buf := sys.Reserve(ProfBufBytes, 65536)
-        if f.err != core.SysErr.None || raw.IsNull(buf) || !sys.Commit(buf, ProfBufBytes) {
-            if f.err == core.SysErr.None {
+        if f.err != .None || raw.IsNull(buf) || !sys.Commit(buf, ProfBufBytes) {
+            if f.err == .None {
                 _ = sys.Close(Trunc[uint](f.value))
             }
             if !raw.IsNull(buf) {
                 sys.Release(buf, ProfBufBytes)
             }
-            if f.err == core.SysErr.None {
+            if f.err == .None {
                 _ = sys.Remove(tmp)
             }
             ProfFailed(p)
@@ -387,7 +386,7 @@ export WriteProfile() {
         ProfFlush(mut w)
         c := sys.Close(w.h)
         sys.Release(buf, ProfBufBytes)
-        if !w.ok || c.err != core.SysErr.None || sys.Rename(tmp, p).err != core.SysErr.None {
+        if !w.ok || c.err != .None || sys.Rename(tmp, p).err != .None {
             _ = sys.Remove(tmp)
             ProfFailed(p)
         }

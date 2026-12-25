@@ -11,17 +11,11 @@ import std.sim
 import std.time
 
 IsInvalidRetryRes(r: RetryTokenResult): bool {
-    return match r {
-        .InvalidRetry { true }
-        _ { false }
-    }
+    return r is .InvalidRetry
 }
 
 IsNotRetryRes(r: RetryTokenResult): bool {
-    return match r {
-        .NotRetry { true }
-        _ { false }
-    }
+    return r is .NotRetry
 }
 
 test "RFC 9000 8.1: Retry token seal, verify, address binding, expiry, tampering, and unknown prefix" (sys: &System) {

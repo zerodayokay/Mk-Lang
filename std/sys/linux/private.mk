@@ -85,7 +85,7 @@ OwnerMode(dir: uint, name: uint, flags: uint, root: bool): OsResult {
         linked := (mode & 0o170000) != 0o040000 && Get32(q, 16) > 1
         return OsResult(
             value: i64((mode & 0o7777) | (if linked { LinkedFile } else { 0 })),
-            err: core.SysErr.None,
+            err: .None,
             os: if mine { 0 } else { 1 },
         )
     }
@@ -100,7 +100,7 @@ OwnerMode(dir: uint, name: uint, flags: uint, root: bool): OsResult {
 /// buffer).
 export MakePrivateDir(p: []u8): OsResult {
     r := HoldPrivateDir(p)
-    if r.err != core.SysErr.None { return r }
+    if r.err != .None { return r }
     _ = Close(Trunc[uint](r.value))
     return Ok(0)
 }
@@ -110,7 +110,7 @@ export MakePrivateDir(p: []u8): OsResult {
 /// user's and closed to others, whatever somebody put at p in between.
 export HoldPrivateDir(p: []u8): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "system calls; c, empty and link are NUL-terminated, h is closed when it is not returned" {
         at := raw.Addr(raw.Data(&c))
         r := Syscall(Nrs().mkdirat, AtFdcwd, at, uint(OwnerAll), 0, 0, 0)
@@ -125,11 +125,11 @@ export HoldPrivateDir(p: []u8): OsResult {
             0,
         )
         var m := if IsErr(fd) { FailCall(i64(-fd)) } else { Ok(0) }
-        if m.err == core.SysErr.None {
+        if m.err == .None {
             empty := raw.Addr(raw.StrData("\u{0}"))
             h := Trunc[uint](fd)
             m = OwnerMode(h, empty, AtEmptyName, false)
-            if m.err == core.SysErr.None && m.os == 0 && (Trunc[u32](m.value) & OwnerAll) != OwnerAll {
+            if m.err == .None && m.os == 0 && (Trunc[u32](m.value) & OwnerAll) != OwnerAll {
                 // The umask took from the owner. fchmodat takes no O_PATH
                 // descriptor, but the link that procfs has for it.
                 var link: [40]u8 = [0; 40]
@@ -145,11 +145,11 @@ export HoldPrivateDir(p: []u8): OsResult {
                 )
                 m = OwnerMode(h, empty, AtEmptyName, false)
             }
-            if m.err == core.SysErr.None &&
+            if m.err == .None &&
                 (!KeepsOwners(h) || m.os != 0 || (Trunc[u32](m.value) & 0o777) != OwnerAll) {
-                m = FailWith(core.SysErr.Unsupported)
+                m = FailWith(.Unsupported)
             }
-            if m.err == core.SysErr.None { return Ok(i64(fd)) }
+            if m.err == .None { return Ok(i64(fd)) }
             _ = Syscall(Nrs().close, h, 0, 0, 0, 0, 0)
         }
         _ = Syscall(Nrs().unlinkat, AtFdcwd, at, AtRemoveDir, 0, 0, 0)
@@ -165,7 +165,7 @@ export HoldPrivateDir(p: []u8): OsResult {
 /// buffer).
 export HoldDir(p: []u8): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "system call; c is NUL-terminated" {
         return ResultCall(Syscall(
             Nrs().openat,
@@ -187,7 +187,7 @@ export HoldDir(p: []u8): OsResult {
 /// buffer).
 export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !NameAt(name, true) || !CBytes(name, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !NameAt(name, true) || !CBytes(name, mut c) { return FailWith(.InvalidPath) }
     var st := Zero[core.IoStat]()
     unsafe "system calls; c and the empty name are NUL-terminated, h is closed once" {
         fd := Syscall(
@@ -233,7 +233,7 @@ export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
 /// buffer).
 export OthersAt(p: []u8, above: bool): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "system calls; c is NUL-terminated, h is closed once" {
         fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), OPath | OCloExec, 0, 0, 0)
         if IsErr(fd) { return ResultCall(fd) }
@@ -253,7 +253,7 @@ export OthersOf(h: uint, p: []u8, above: bool): OsResult {
         m = OwnerMode(h, raw.Addr(raw.StrData("\u{0}")), AtEmptyName, true)
     }
     kept := KeepsOwners(h)
-    if m.err != core.SysErr.None { return m }
+    if m.err != .None { return m }
     mode := Trunc[u32](m.value)
     foreign := m.os != 0
     // In a sticky directory, as /tmp, each entry is its owner's to rename.

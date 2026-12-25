@@ -20,7 +20,7 @@ const WideMin16: int = 128
 /// allocates nothing. Dispatches to AVX-512BW, AVX2, 128-bit baseline vectors,
 /// or a freestanding fallback depending on length and CPU features.
 export IndexUnit16(s: []u16, u: u16): ?int {
-    if Target.os == Os.Freestanding { return IndexUnit16Words(s, u) }
+    if Target.os == .Freestanding { return IndexUnit16Words(s, u) }
     n := s.Len()
     if n < 8 { return IndexUnit16Scalar(s, u, 0) }
     if n >= WideMin16 && Cpu().Has("avx512bw") {
@@ -42,7 +42,7 @@ export Equal16(a: []u16, b: []u16): bool {
     n := a.Len()
     if n != b.Len() { return false }
     if n == 0 || raw.Same(raw.Data(a), raw.Data(b)) { return true }
-    if Target.os == Os.Freestanding { return Equal16Words(a, b) }
+    if Target.os == .Freestanding { return Equal16Words(a, b) }
     if n < 8 { return Equal16Scalar(a, b, 0) }
     if n >= WideMin16 && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which Equal16Avx512's clause names" {
@@ -59,7 +59,7 @@ export Equal16(a: []u16, b: []u16): bool {
 
 /// Counts occurrences of `u` in `s`. O(s.Len()); allocates nothing.
 export Count16(s: []u16, u: u16): int {
-    if Target.os == Os.Freestanding { return Count16Words(s, u) }
+    if Target.os == .Freestanding { return Count16Words(s, u) }
     n := s.Len()
     if n < 8 { return Count16Scalar(s, u, 0) }
     if n >= WideMin16 && Cpu().Has("avx512bw") {
@@ -85,7 +85,7 @@ export PrefilterPair16(hay: []u16, needle_len: int, off0: int, u0: u16, off1: in
         return none
     }
     limit := n - needle_len + 1
-    if Target.os == Os.Freestanding { return PrefilterPair16Words(hay, limit, off0, u0, off1, u1) }
+    if Target.os == .Freestanding { return PrefilterPair16Words(hay, limit, off0, u0, off1, u1) }
     if limit < 8 { return PrefilterPair16Scalar(hay, limit, off0, u0, off1, u1, 0) }
     if limit >= WideMin16 && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which PrefilterPair16Avx512's clause names" {

@@ -52,12 +52,7 @@ PemCertificates(
         var scratch := try a.Sub()
         defer scratch.Free()
         blocks := encoding.ParsePem(&scratch, text[start..stop]) else err {
-            match err {
-                OutOfMemory {
-                    fail OutOfMemory
-                }
-                _ {}
-            }
+            if err is OutOfMemory { fail OutOfMemory }
             if strict { fail Malformed(offset: start + PemWhere(err)) }
             continue
         }

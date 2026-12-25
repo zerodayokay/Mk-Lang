@@ -68,7 +68,7 @@ import std.simd
 /// struct, a list), and at a struct with no field. Runs at compile time;
 /// the emitted FromCsv allocates its strings in a, WriteCsv nothing.
 export Codec(g: mut Gen, t: Type) {
-    if t.Kind() != TypeKind.Struct {
+    if t.Kind() != .Struct {
         g.FailOn(t, "csv.Codec: only a struct has a CSV record form")
         return
     }
@@ -165,7 +165,7 @@ export Codec(g: mut Gen, t: Type) {
 // put is the emitted field writer, alone whether it is the record's only
 // field.
 Enc(g: mut Gen, ty: Type, e: Code, put: Code, alone: bool): Code {
-    if ty.Kind() == TypeKind.Optional {
+    if ty.Kind() == .Optional {
         x := g.Fresh("x")
         inner := Enc(g, ty.Elem(), x, put, alone)
         return quote {
@@ -218,7 +218,7 @@ Dec(g: mut Gen, ty: Type, x: Code, pf: Code): Code {
 // method has failed with ParseError (or OutOfMemory).
 Read(g: mut Gen, ty: Type, s: Code, pf: Code): (code: Code, x: Code) {
     x := g.Fresh("x")
-    if ty.Kind() == TypeKind.Optional {
+    if ty.Kind() == .Optional {
         inner := Read(g, ty.Elem(), s, pf)
         return (code: quote {
             $x: $(ty.Name()) = if $s.Len() == 0 {
@@ -567,7 +567,7 @@ EmitF32(g: mut Gen): Code {
 // Supported reports whether ty has a CSV field form.
 Supported(ty: Type): bool {
     b := Base(ty)
-    if b.Kind() != TypeKind.Scalar { return false }
+    if b.Kind() != .Scalar { return false }
     s := b.Text()
     return s == "str" || s == "bool" || IsNumber(b)
 }
@@ -575,13 +575,13 @@ Supported(ty: Type): bool {
 // Base is U of ?U, else ty itself. A ??U is not supported: Supported sees
 // its ?U base.
 Base(ty: Type): Type {
-    if ty.Kind() == TypeKind.Optional { return ty.Elem() }
+    if ty.Kind() == .Optional { return ty.Elem() }
     return ty
 }
 
 // IsNumber reports whether ty is an integer type, f32 or f64.
 IsNumber(ty: Type): bool {
-    if ty.Kind() != TypeKind.Scalar { return false }
+    if ty.Kind() != .Scalar { return false }
     s := ty.Text()
     return s == "i8" || s == "i16" || s == "i32" || s == "i64" || s == "int" || s == "u8" || s == "u16" || s == "u32" || s == "u64" || s == "uint" || s == "f32" || s == "f64"
 }

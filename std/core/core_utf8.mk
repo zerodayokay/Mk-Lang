@@ -61,7 +61,7 @@ export str.FromC(p: *u8): str {
 // inputs (TestCore_BytePathsMatchScalar and tests_bytes.mk's blocks).
 ValidUtf8(b: []u8): bool {
     n := b.Len()
-    if Target.os != Os.Freestanding && n >= 256 { return simd.ValidUtf8(b) }
+    if Target.os != .Freestanding && n >= 256 { return simd.ValidUtf8(b) }
     var i := 0
     for i < n {
         if i + 8 <= n {

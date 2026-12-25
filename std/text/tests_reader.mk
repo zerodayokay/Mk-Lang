@@ -11,7 +11,6 @@ struct TrSource {
 }
 
 TrFill(s: mut TrSource, io: Io, dst: mut []u8): ReadError!int {
-    _ = io
     s.calls += 1
     if s.calls == 1 {
         match s.interrupt {

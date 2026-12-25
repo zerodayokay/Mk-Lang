@@ -150,7 +150,7 @@ export Width(s: str): int {
     var i := 0
     for i < n {
         c := b[i]
-        if Target.os != Os.Freestanding && c < 0x80 && i + 16 <= n {
+        if Target.os != .Freestanding && c < 0x80 && i + 16 <= n {
             // The first t bytes of 16, each ASCII and followed by an ASCII
             // byte (or the end), are t clusters of one byte each but for a
             // CR LF pair, which is one of width 0 like its two bytes (also

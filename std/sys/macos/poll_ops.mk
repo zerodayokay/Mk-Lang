@@ -11,7 +11,6 @@
 // its direction's wait list under the record's lock, unless the edge count
 // moved since the try, in which case it tries again.
 
-import std.core
 import std.raw
 import std.sys.lc
 
@@ -153,7 +152,7 @@ Try(op: *Op): bool {
             } else if k == OpSendTo {
                 n := EncodeAddr(&(*op).addr, raw.Offset(o, OsAddr))
                 if n == 0 {
-                    (*op).res = FailWith(core.SysErr.InvalidAddress)
+                    (*op).res = FailWith(.InvalidAddress)
                     return true
                 }
                 r = sendto(s, (*op).buf, Clip((*op).len), 0, raw.Offset(o, OsAddr), Trunc[u32](n))
@@ -325,7 +324,7 @@ ReadyTry(op: *Op): bool {
                 // Darwin's poll serves no device: a terminal's readiness is
                 // TermReadyNow's (child.mk), a zero-timeout kqueue read.
                 if want == 2 {
-                    (*op).res = FailWith(core.SysErr.Unsupported)
+                    (*op).res = FailWith(.Unsupported)
                     return true
                 }
                 t := TermReadyNow((*op).h)
@@ -374,7 +373,7 @@ Record(op: *Op, seq: u32): u32 {
         // that finds the recorded op.
         if (*op).cancel.Load() == 1 {
             SpinUnlock(DescLock(d))
-            (*op).res = FailWith(core.SysErr.Canceled)
+            (*op).res = FailWith(.Canceled)
             return 2
         }
         Append(d, OpHeadOff(op), op)
@@ -470,7 +469,7 @@ KqTempAdd(op: *Op): bool {
                 n := KqApply(Kq(), cp, 2, rp)
                 if n < 0 {
                     SpinUnlock(DescLock(d))
-                    (*op).res = FailWith(core.SysErr.Unsupported)
+                    (*op).res = FailWith(.Unsupported)
                     return false
                 }
                 for i in 0..n {
@@ -491,7 +490,7 @@ KqTempAdd(op: *Op): bool {
                         _ = KqApply(Kq(), cp, 2, rp)
                     }
                     SpinUnlock(DescLock(d))
-                    (*op).res = FailWith(core.SysErr.Unsupported)
+                    (*op).res = FailWith(.Unsupported)
                     return false
                 }
                 for off in [
@@ -570,7 +569,7 @@ KqSubmit(op: *Op): bool {
     unsafe "op is the caller's operation" {
         fd := (*op).h
         if fd >= Trunc[uint](MaxFds) {
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
         // A connect is made whether or not the descriptor is attached, as
@@ -583,7 +582,7 @@ KqSubmit(op: *Op): bool {
             o := OsArea(op)
             n := EncodeAddr(&(*op).addr, raw.Offset(o, OsAddr))
             if n == 0 {
-                (*op).res = FailWith(core.SysErr.InvalidAddress)
+                (*op).res = FailWith(.InvalidAddress)
                 return false
             }
             seq := ReadSeq(op)
@@ -598,7 +597,7 @@ KqSubmit(op: *Op): bool {
                 return false
             }
             if !attached {
-                (*op).res = FailWith(core.SysErr.Other)
+                (*op).res = FailWith(.Other)
                 return false
             }
             Put32(o, OsStage, 1)
@@ -617,7 +616,7 @@ KqSubmit(op: *Op): bool {
         }
         if !Attached(op) {
             if !Unwatched(op) {
-                (*op).res = FailWith(core.SysErr.Other)
+                (*op).res = FailWith(.Other)
                 return false
             }
             // An unwatched terminal (no kqueue filter): only OpReady waits,
@@ -625,7 +624,7 @@ KqSubmit(op: *Op): bool {
             // the descriptor's timer; any other op is tried once.
             if (*op).kind != OpReady {
                 if !Try(op) {
-                    (*op).res = FailWith(core.SysErr.Unsupported)
+                    (*op).res = FailWith(.Unsupported)
                 }
                 return false
             }
@@ -692,7 +691,7 @@ KqCancel(op: *Op) {
         }
         SpinUnlock(DescLock(d))
         if found {
-            (*op).res = FailWith(core.SysErr.Canceled)
+            (*op).res = FailWith(.Canceled)
             PushDone(op)
             PollWake()
         }

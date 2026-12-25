@@ -22,7 +22,7 @@ NativeNow(io: Io): core.IoResult {
 
 // NativeSleep: the cancellation check comes first, even for nanos <= 0.
 NativeSleep(io: Io, nanos: i64): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     if nanos > 0 {
         // The result is Canceled when the cancel won the race with the
         // timer, else None; level-triggered: the next
@@ -34,7 +34,7 @@ NativeSleep(io: Io, nanos: i64): core.IoResult {
 
 // NativeRandom: an unusable OS source is fatal, std has no error for it.
 NativeRandom(io: Io, buf: mut []u8): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     if !sys.Random(buf) {
         rt.Fatal("cannot read the OS random source")
     }
@@ -44,7 +44,7 @@ NativeRandom(io: Io, buf: mut []u8): core.IoResult {
 // NativeYield: off a task stack it is panic 16, like every suspending
 // entry; YieldNow's MustCurrent raises it.
 NativeYield(io: Io): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     YieldNow()
     return NoErr(0)
 }
@@ -152,13 +152,13 @@ NativeSignal(io: Io, s: u32): core.IoResult {
             return SignalFromMark(io, s & 0xF, u64((s >> 4) & 0x3FF_FFFF))
         }
     }
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     _ = MustCurrent()
-    if s > 4 { return ErrOf(core.SysErr.Other) }
+    if s > 4 { return ErrOf(.Other) }
     if !SignalWatchOn(s) {
         // Resize and Continue (3, 4) are Linux's (SIGWINCH, SIGCONT); a
         // Windows console reports a resize as an input record.
-        return ErrOf(if s > 2 { core.SysErr.Unsupported } else { core.SysErr.Other })
+        return ErrOf(if s > 2 { .Unsupported } else { .Other })
     }
     // The baseline is read after the watched bit is set (SignalPoll's edge).
     i := int(s)
@@ -176,11 +176,9 @@ NativeSignal(io: Io, s: u32): core.IoResult {
 // later check of its own (Fill's compare, after both, sees a resize that
 // came before the watch).
 SignalMark(s: u32): core.IoResult {
-    if s > 4 { return ErrOf(core.SysErr.Other) }
-    if !SignalWatchOn(s) {
-        return ErrOf(if s > 2 { core.SysErr.Unsupported } else { core.SysErr.Other })
-    }
-    return core.IoResult(value: Trunc[i64](SignalNow(int(s))), err: core.SysErr.None, os: 0)
+    if s > 4 { return ErrOf(.Other) }
+    if !SignalWatchOn(s) { return ErrOf(if s > 2 { .Unsupported } else { .Other }) }
+    return core.IoResult(value: Trunc[i64](SignalNow(int(s))), err: .None, os: 0)
 }
 
 // SignalFromMark is core.IoSignalFrom natively: NativeSignal's wait with
@@ -189,12 +187,10 @@ SignalMark(s: u32): core.IoResult {
 // than 1 << 26 deliveries came since, less than 1 << 26 past it, so now
 // minus ((now - low) mod 1 << 26) is the mark itself.
 SignalFromMark(io: Io, s: u32, low: u64): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     _ = MustCurrent()
-    if s > 4 { return ErrOf(core.SysErr.Other) }
-    if !SignalWatchOn(s) {
-        return ErrOf(if s > 2 { core.SysErr.Unsupported } else { core.SysErr.Other })
-    }
+    if s > 4 { return ErrOf(.Other) }
+    if !SignalWatchOn(s) { return ErrOf(if s > 2 { .Unsupported } else { .Other }) }
     i := int(s)
     return ErrOf(SignalWaitFrom(i, MarkFrom(SignalNow(i), low), Cancellable(io)))
 }
@@ -239,9 +235,9 @@ SignalWaitFrom(i: int, base: u64, cancellable: bool): core.SysErr {
         // -> waiter, through WaitWord's compare under the bucket lock.
         g := Sig.generation[i].Load()
         Jitter(JitterSignal)
-        if SignalNow(i) != base { return core.SysErr.None }
+        if SignalNow(i) != base { return .None }
         e := WaitWord(SigGen(i), g, cancellable)
-        if e == core.SysErr.Canceled { return core.SysErr.Canceled }
+        if e == .Canceled { return .Canceled }
     }
 }
 
@@ -275,7 +271,7 @@ NativeWait(io: Io, addr: *u32, expected: u32): core.IoResult {
             }
         }
     }
-    return ErrOf(core.SysErr.None)
+    return ErrOf(.None)
 }
 
 NativeWake(io: Io, addr: *u32, all: bool) {

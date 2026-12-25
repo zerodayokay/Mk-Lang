@@ -23,7 +23,7 @@ const MaxIovBatch: int = 64
 // UnsupportedCallJob answers Unsupported if a direct Io ever invokes job
 // directly for a poller-routed op.
 UnsupportedCallJob(a: *core.IoCallArgs) {
-    Answer(a, core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0))
+    Answer(a, core.IoResult(value: 0, err: .Unsupported, os: 0))
 }
 
 /// SockWriteVectored sends a batch of up to 64 non-empty slices starting from
@@ -39,7 +39,7 @@ export SockWriteVectored(
     start_buf: int,
     start_off: int,
 ): core.IoResult {
-    if !IsNativeSocket(h) { return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
+    if !IsNativeSocket(h) { return core.IoResult(value: 0, err: .Unsupported, os: 0) }
     var iov: [128]u64 = [0; 128]
     var n := 0
     var i := start_buf
@@ -55,7 +55,7 @@ export SockWriteVectored(
         i += 1
         off = 0
     }
-    if n == 0 { return core.IoResult(value: 0, err: core.SysErr.None, os: 0) }
+    if n == 0 { return core.IoResult(value: 0, err: .None, os: 0) }
     var a := CallOf(core.IoOpWriteVectored, core.IoRouteSendV, h, UnsupportedCallJob)
     unsafe "iov lives on this stack frame until Run returns" {
         a.p = raw.PtrCast[u64, u8](raw.Data(&iov))
@@ -118,9 +118,9 @@ WaitWriteReady(io: Io, h: uint): core.IoResult {
 /// implementations (std.sim, Recorder, Replayer), or filesystems that refuse
 /// sendfile, so callers fall back to IoRead/SendAll. Allocates nothing.
 export SockSendFile(io: Io, sock_h: uint, file_h: uint, off: i64, len: i64): core.IoResult {
-    if Target.os != Os.Linux { return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
+    if Target.os != .Linux { return core.IoResult(value: 0, err: .Unsupported, os: 0) }
     if !IsNativeSocket(sock_h) || !IsNativeRegularFile(file_h) {
-        return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
+        return core.IoResult(value: 0, err: .Unsupported, os: 0)
     }
     var file_os: uint = 0
     unsafe "file_h is a live native regular-file handle" {
@@ -145,19 +145,19 @@ export SockSendFile(io: Io, sock_h: uint, file_h: uint, off: i64, len: i64): cor
         a.w.b = off + sent
         a.w.c = len - sent
         r := Run(io, mut a)
-        if r.err != core.SysErr.None {
-            if r.err == core.SysErr.Unsupported && sent > 0 {
-                return core.IoResult(value: 0, err: core.SysErr.Other, os: r.os)
+        if r.err != .None {
+            if r.err == .Unsupported && sent > 0 {
+                return core.IoResult(value: 0, err: .Other, os: r.os)
             }
             return r
         }
         if r.value == -1 {
             w := WaitWriteReady(io, sock_h)
-            if w.err != core.SysErr.None { return w }
+            if w.err != .None { return w }
             continue
         }
         if r.value == 0 { break }
         sent += r.value
     }
-    return core.IoResult(value: sent, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: sent, err: .None, os: 0)
 }

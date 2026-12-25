@@ -35,7 +35,7 @@ export UnixListen(io: Io, path: []u8, backlog: int): core.IoResult {
     a.w.a = i64(backlog)
     r := Run(io, mut a)
     w := UnixWrap(r)
-    if r.err == core.SysErr.None && w.err != core.SysErr.None && core.IsNative(io) {
+    if r.err == .None && w.err != .None && core.IsNative(io) {
         // No Listener holds the file this call's bind made.
         sys.UnixUnbind(path)
     }
@@ -65,10 +65,10 @@ export UnixDial(io: Io, path: []u8): core.IoResult {
         a.p = raw.Data(path)
         a.pn = path.Len()
         r := Run(io, mut a)
-        if r.err != core.SysErr.None || r.value >= 0 { return UnixWrap(r) }
+        if r.err != .None || r.value >= 0 { return UnixWrap(r) }
         io.Sleep(core.DurationOf(wait)) else return core.IoResult(
             value: 0,
-            err: core.SysErr.Canceled,
+            err: .Canceled,
             os: 0,
         )
         wait = if wait >= LockMaxWait / 2 { LockMaxWait } else { wait * 2 }
@@ -82,14 +82,14 @@ UnixDialJob(a: *core.IoCallArgs) {
 // UnixWrap wraps a call's OS socket as a runtime socket handle of family
 // sys.Unix; the socket is closed when the record cannot be made.
 UnixWrap(r: core.IoResult): core.IoResult {
-    if r.err != core.SysErr.None { return r }
+    if r.err != .None { return r }
     s := Trunc[uint](r.value)
     h := NewSocketHandle(s, sys.Unix)
     if h == 0 {
         _ = sys.SocketShutdownClose(s)
-        return core.IoResult(value: 0, err: core.SysErr.Other, os: 0)
+        return core.IoResult(value: 0, err: .Other, os: 0)
     }
-    return core.IoResult(value: Trunc[i64](h), err: core.SysErr.None, os: 0)
+    return core.IoResult(value: Trunc[i64](h), err: .None, os: 0)
 }
 
 // IsUnix: the runtime handle h is a Unix-domain socket.

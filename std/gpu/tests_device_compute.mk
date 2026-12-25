@@ -33,7 +33,7 @@ StorageEntry(binding: int, read_only: bool, min_size: int): LayoutEntry {
     return LayoutEntry(
         binding,
         visibility: Visibility(vertex: false, fragment: false, compute: true),
-        kind: BindingKind.Storage(read_only, min_size, stride: 4),
+        kind: .Storage(read_only, min_size, stride: 4),
     )
 }
 
@@ -62,7 +62,7 @@ OpenComputeDevice(sys: &System): Error!?Device from sys.heap {
             return none
         }
     }
-    return some(try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict))
+    return some(try OpenDeviceForKind(sys.heap, sys.io, kind, .Strict))
 }
 
 test "device compute: 64-bin histogram of 4096 keys matches the CPU" (sys: &System) {
@@ -77,7 +77,7 @@ test "device compute: 64-bin histogram of 4096 keys matches the CPU" (sys: &Syst
         mut dev,
         HistogramCsSpirvZ,
         HistogramCsDxilZ,
-        Stage.Compute,
+        .Compute,
         "CsMain",
         "hist_cs",
     )
@@ -105,8 +105,8 @@ test "device compute: 64-bin histogram of 4096 keys matches the CPU" (sys: &Syst
     ComputeKeyBytes(mut kb[..], 7)
     try dev.WriteBuffer(&keys, 0, kb[..])
     bg := try dev.NewBindGroup(&bgl, &[
-        BindEntry(binding: 0, bound: Bound.Buffer(b: &keys, offset: 0, size: ComputeKeys * 4)),
-        BindEntry(binding: 1, bound: Bound.Buffer(b: &bins, offset: 0, size: HistogramBins * 4)),
+        BindEntry(binding: 0, bound: .Buffer(b: &keys, offset: 0, size: ComputeKeys * 4)),
+        BindEntry(binding: 1, bound: .Buffer(b: &bins, offset: 0, size: HistogramBins * 4)),
     ], "hist_bg")
     defer bg.Close(mut dev)
 
@@ -149,7 +149,7 @@ test "device compute: 4096-key bitonic sort in 78 dispatches matches the CPU" (s
         mut dev,
         BitonicSortCsSpirvZ,
         BitonicSortCsDxilZ,
-        Stage.Compute,
+        .Compute,
         "CsMain",
         "sort_cs",
     )
@@ -170,7 +170,7 @@ test "device compute: 4096-key bitonic sort in 78 dispatches matches the CPU" (s
     try dev.WriteBuffer(&keys, 0, kb[..])
     bg := try dev.NewBindGroup(
         &bgl,
-        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &keys, offset: 0, size: ComputeKeys * 4))],
+        &[BindEntry(binding: 0, bound: .Buffer(b: &keys, offset: 0, size: ComputeKeys * 4))],
         "sort_bg",
     )
     defer bg.Close(mut dev)
@@ -229,7 +229,7 @@ test "device compute: 4096-element per-group prefix sum matches the CPU" (sys: &
         mut dev,
         PrefixSumCsSpirvZ,
         PrefixSumCsDxilZ,
-        Stage.Compute,
+        .Compute,
         "CsMain",
         "scan_cs",
     )
@@ -254,7 +254,7 @@ test "device compute: 4096-element per-group prefix sum matches the CPU" (sys: &
     try dev.WriteBuffer(&data, 0, vb[..])
     bg := try dev.NewBindGroup(
         &bgl,
-        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &data, offset: 0, size: ComputeKeys * 4))],
+        &[BindEntry(binding: 0, bound: .Buffer(b: &data, offset: 0, size: ComputeKeys * 4))],
         "scan_bg",
     )
     defer bg.Close(mut dev)

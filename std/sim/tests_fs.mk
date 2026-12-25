@@ -50,7 +50,7 @@ FsOps(a: &Arena, seed: u64, step: int, cap: int): int {
 
 // M9Abs is the name of fs.Absolute's error for p under io, or its answer.
 M9Abs(a: &Arena, io: Io, p: str): str from a {
-    return fs.Absolute(a, io, p) else e return a.Fmt("{e}", (e)).Must()
+    return fs.Absolute(a, io, p) else e return a.Fmt("{e}").Must()
 }
 
 test "under std.sim fs.Absolute answers alike on every target, a path from / cleaned with / and any other path Unsupported as fs.Cwd is, and counts no Sim operation" (sys: &System) {
@@ -65,7 +65,7 @@ test "under std.sim fs.Absolute answers alike on every target, a path from / cle
         }
         var cwd := "ok"
         _ = fs.Cwd(sys.arena, io) else e {
-            cwd = sys.arena.Fmt("{e}", (e)).Must()
+            cwd = sys.arena.Fmt("{e}").Must()
         }
         Assert(cwd == "Unsupported")
     }
@@ -99,7 +99,7 @@ test "under std.sim fs.TempDir is /tmp and Walk and CreateTemp join with / on ev
     (file: f, path: p) := fs.CreateTemp(sys.arena, io, "", "m9t").Must()
     f.Close(io).Must()
     Assert(p.Len() == 8 + 16 && p[0..8] == "/tmp/m9t")
-    Assert(fs.Stat(io, p).Must().kind == fs.Kind.File)
+    Assert(fs.Stat(io, p).Must().kind == .File)
     fs.MakeDirAll(io, "/d/e").Must()
     (file: g, path: q) := fs.CreateTemp(sys.arena, io, "/d", "x").Must()
     g.Close(io).Must()
@@ -111,7 +111,7 @@ test "under std.sim fs.TempDir is /tmp and Walk and CreateTemp join with / on ev
     for e := w.Next(sys.arena, io).Must() {
         d := e.depth
         ps := e.path.Str().Must()
-        got = sys.arena.Fmt("{got}{d} {ps};", (got, d, ps)).Must()
+        got = sys.arena.Fmt("{got}{d} {ps};").Must()
     }
     w.Close()
     Assert(got == "0 /d;1 /d/e;2 /d/e/f;")
@@ -135,7 +135,7 @@ M9Walk(a: &Arena, h: &Heap, io: Io, root: str): str from a {
     for e := w.Next(a, io).Must() {
         d := e.depth
         ps := e.path.Str().Must()
-        got = a.Fmt("{got}{d} {ps};", (got, d, ps)).Must()
+        got = a.Fmt("{got}{d} {ps};").Must()
     }
     w.Close()
     return got
@@ -144,7 +144,7 @@ M9Walk(a: &Arena, h: &Heap, io: Io, root: str): str from a {
 // M9TempErr is the name of fs.CreateTemp's error for dir and prefix under
 // io, or "made" and the path when it made a file (closed and left).
 M9TempErr(a: &Arena, io: Io, dir: str, prefix: str): str from a {
-    (file: f, path: p) := fs.CreateTemp(a, io, dir, prefix) else e return a.Fmt("{e}", (e)).Must()
+    (file: f, path: p) := fs.CreateTemp(a, io, dir, prefix) else e return a.Fmt("{e}").Must()
     f.Close(io).Must()
-    return a.Fmt("made {p}", (p)).Must()
+    return a.Fmt("made {p}").Must()
 }

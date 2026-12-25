@@ -113,7 +113,7 @@ ReadOfferWith(
         *no_alert = true
         fail Protocol
     }
-    var o := Offer(suite: Suite.Aes128Gcm, ident: -1, ..zero)
+    var o := Offer(suite: .Aes128Gcm, ident: -1, ..zero)
     if ch.compression.Len() != 1 || ch.compression[0] != 0 {
         try Bad(alert, AlertIllegalParameter)
     }
@@ -313,8 +313,8 @@ Sign(alert: mut u8, key: &crypto.PrivateKey, content: []u8, out: mut []u8): Prot
     match key {
         .Ec(secret) {
             var d: [64]u8 = [0; 64]
-            n := Digest(crypto.HashKind.Sha256, content, mut d)
-            return crypto.EcdsaSign(secret, d[0..n], crypto.SigFormat.Der, out) else {
+            n := Digest(.Sha256, content, mut d)
+            return crypto.EcdsaSign(secret, d[0..n], .Der, out) else {
                 try Bad(alert, AlertInternalError)
                 0
             }
@@ -338,7 +338,7 @@ ServerShare(io: Io, alert: mut u8, o: &Offer, s: mut Shares, pub: mut []u8): Err
         (mut pub[0..32]).CopyFrom(&p)
         return 32
     }
-    sec := crypto.EcSecret.Generate(io, crypto.Curve.P256) else e {
+    sec := crypto.EcSecret.Generate(io, .P256) else e {
         match e {
             Canceled {
                 fail Canceled
@@ -698,10 +698,7 @@ export Server(h: &Heap, io: Io, conn: net.Conn, c: &Config): Error!Conn from h, 
         s.CancelAfter(c.handshake)
         r := ServerHandshake(h, io, &conn, c, b.Ref()) else e {
             FreeHalves(b, h)
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             if task.LimitHit(&s, canceled) { fail time.TimedOut }
             fail e
         }

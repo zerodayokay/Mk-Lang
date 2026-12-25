@@ -33,7 +33,7 @@ Crc32cTables(): [Crc32cTableEntries]u32 {
     for i in 0..Crc32cTableStride {
         var c := t[i]
         for k in 1..Crc32cSliceTables {
-            c = t[int(c & Crc32cByteMask)] ^ (c >> 8)
+            c = t[c & Crc32cByteMask] ^ (c >> 8)
             t[k * Crc32cTableStride + i] = c
         }
     }
@@ -97,7 +97,7 @@ Crc32cUpdate(crc: u32, data: []u8): u32 {
             t[3 * Crc32cTableStride + int(e & Crc32cByteMask)] ^
             t[2 * Crc32cTableStride + int((e >> 8) & Crc32cByteMask)] ^
             t[Crc32cTableStride + int((e >> 16) & Crc32cByteMask)] ^
-            t[int(e >> 24)] ^
+            t[e >> 24] ^
             t[15 * Crc32cTableStride + int(a & Crc32cByteMask)] ^
             t[14 * Crc32cTableStride + int((a >> 8) & Crc32cByteMask)] ^
             t[13 * Crc32cTableStride + int((a >> 16) & Crc32cByteMask)] ^
@@ -111,7 +111,7 @@ Crc32cUpdate(crc: u32, data: []u8): u32 {
         c = t[3 * Crc32cTableStride + int(b & Crc32cByteMask)] ^
             t[2 * Crc32cTableStride + int((b >> 8) & Crc32cByteMask)] ^
             t[Crc32cTableStride + int((b >> 16) & Crc32cByteMask)] ^
-            t[int(b >> 24)] ^
+            t[b >> 24] ^
             t[7 * Crc32cTableStride + int(a & Crc32cByteMask)] ^
             t[6 * Crc32cTableStride + int((a >> 8) & Crc32cByteMask)] ^
             t[5 * Crc32cTableStride + int((a >> 16) & Crc32cByteMask)] ^
@@ -119,7 +119,7 @@ Crc32cUpdate(crc: u32, data: []u8): u32 {
         i += Crc32cMidStep
     }
     for i < n {
-        c = t[int((c ^ u32(data[i])) & Crc32cByteMask)] ^ (c >> 8)
+        c = t[(c ^ u32(data[i])) & Crc32cByteMask] ^ (c >> 8)
         i += 1
     }
     return c

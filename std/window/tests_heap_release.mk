@@ -68,7 +68,7 @@ HrOptions(title: str): WindowOptions {
         width: 96,
         height: 64,
         resizable: true,
-        fullscreen: Fullscreen.Windowed,
+        fullscreen: .Windowed,
         visible: false,
         focus: false,
         events: 64,
@@ -108,7 +108,7 @@ HrOpenCanceled(io: Io, wait_us: i64): bool {
 }
 
 test "Close, cancelled Opens and a Surface past Close give every byte back under a racing window thread" (sys: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     // Start the window thread and let its one-time state settle first.
     warm := try Open(sys.io, HrOptions("mk-hr-warm"))
     warm.Close()
@@ -195,7 +195,7 @@ HrClipRounds(sys: &System): Error!void {
 }
 
 test "A clipboard read calls the caller's allocator only before it returns, cancelled or not" (sys: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     warm := try Open(sys.io, HrOptions("mk-hr-warm"))
     warm.Close()
     HrSettle(sys.io)

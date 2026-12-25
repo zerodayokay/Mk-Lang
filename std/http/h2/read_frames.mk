@@ -626,5 +626,4 @@ ClearAcc(a: &Alloc, acc: mut ServerAcc) {
     if b := mut acc.body {
         b.Clear()
     }
-    _ = a
 }

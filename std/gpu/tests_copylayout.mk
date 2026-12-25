@@ -8,8 +8,8 @@
 
 test "copy footprint for RGBA8 and BC1/BC7 blocks" {
     fp := ComputeCopyFootprint(
-        TextureFormat.Rgba8Unorm,
-        Aspect.All,
+        .Rgba8Unorm,
+        .All,
         DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: 4),
         Extent(width: 64, height: 4, layers: 2),
         1024 + 256 * 4,
@@ -18,8 +18,8 @@ test "copy footprint for RGBA8 and BC1/BC7 blocks" {
     Assert(fp.total_bytes == 256 * 4 + 256 * 3 + 256)
 
     bc := ComputeCopyFootprint(
-        TextureFormat.Bc1Unorm,
-        Aspect.All,
+        .Bc1Unorm,
+        .All,
         DataLayout(offset: 512, bytes_per_row: 256, rows_per_layer: 2),
         Extent(width: 8, height: 8, layers: 1),
         512 + 256 + 16,
@@ -32,41 +32,41 @@ test "copy footprint for RGBA8 and BC1/BC7 blocks" {
 test "copy footprint refuses bad pitch, bad offset, overflow and depth24plus depth" {
     // Unaligned row pitch
     _ = ComputeCopyFootprint(
-        TextureFormat.Rgba8Unorm, Aspect.All,
+        .Rgba8Unorm, .All,
         DataLayout(offset: 0, bytes_per_row: 128, rows_per_layer: 1),
         Extent(width: 16, height: 1, layers: 1), 1024,
     ) else e {
-        Assert(e.misuse == Misuse.AlignmentRowPitch)
+        Assert(e.misuse == .AlignmentRowPitch)
     }
 
     // Unaligned offset (not 512-byte aligned)
     _ = ComputeCopyFootprint(
-        TextureFormat.Rgba8Unorm, Aspect.All,
+        .Rgba8Unorm, .All,
         DataLayout(offset: 256, bytes_per_row: 256, rows_per_layer: 1),
         Extent(width: 16, height: 1, layers: 1), 1024,
     ) else e {
-        Assert(e.misuse == Misuse.AlignmentOffset)
+        Assert(e.misuse == .AlignmentOffset)
     }
 
     // Buffer too small
     _ = ComputeCopyFootprint(
-        TextureFormat.Rgba8Unorm, Aspect.All,
+        .Rgba8Unorm, .All,
         DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: 2),
         Extent(width: 16, height: 2, layers: 1), 300,
     ) else e {
-        Assert(e.misuse == Misuse.RangeOutOfBounds)
+        Assert(e.misuse == .RangeOutOfBounds)
     }
 
     // Depth24PlusStencil8 refuses Depth and All, allows Stencil
     _ = ComputeCopyFootprint(
-        TextureFormat.Depth24PlusStencil8, Aspect.Depth,
+        .Depth24PlusStencil8, .Depth,
         DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: 1),
         Extent(width: 4, height: 1, layers: 1), 1024,
     ) else e {
-        Assert(e.misuse == Misuse.BadCopyAspect)
+        Assert(e.misuse == .BadCopyAspect)
     }
     st_fp := ComputeCopyFootprint(
-        TextureFormat.Depth24PlusStencil8, Aspect.Stencil,
+        .Depth24PlusStencil8, .Stencil,
         DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: 1),
         Extent(width: 16, height: 1, layers: 1), 1024,
     ).Must()
@@ -74,20 +74,20 @@ test "copy footprint refuses bad pitch, bad offset, overflow and depth24plus dep
 
     // Depth32FloatStencil8 requires Depth or Stencil, refuses All
     _ = ComputeCopyFootprint(
-        TextureFormat.Depth32FloatStencil8, Aspect.All,
+        .Depth32FloatStencil8, .All,
         DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: 1),
         Extent(width: 4, height: 1, layers: 1), 1024,
     ) else e {
-        Assert(e.misuse == Misuse.BadCopyAspect)
+        Assert(e.misuse == .BadCopyAspect)
     }
 }
 
 test "compressed texture region alignment and edge clamping" {
     t := Texture(slot: 1, generation: 1, device: 1)
-    reg := TextureRegion(texture: &t, mip: 1, layer: 0, x: 0, y: 0, aspect: Aspect.All)
+    reg := TextureRegion(texture: &t, mip: 1, layer: 0, x: 0, y: 0, aspect: .All)
     // Mip 1 of 12x12 is 6x6; copying 6x6 from (0,0) reaches the mip edge and is valid.
     ValidateTexRegion(
-        TextureFormat.Bc7Unorm,
+        .Bc7Unorm,
         12,
         12,
         1,
@@ -98,7 +98,7 @@ test "compressed texture region alignment and edge clamping" {
     ).Must()
     // Non-edge 6x4 fails ExtentMismatch.
     ValidateTexRegion(
-        TextureFormat.Bc7Unorm,
+        .Bc7Unorm,
         16,
         16,
         1,
@@ -107,15 +107,15 @@ test "compressed texture region alignment and edge clamping" {
         reg,
         Extent(width: 6, height: 4, layers: 1),
     ) else e {
-        Assert(e.misuse == Misuse.ExtentMismatch)
+        Assert(e.misuse == .ExtentMismatch)
     }
     Texture(..) := t
 }
 
 // A successful validation of any rejected case is itself a test failure.
 ExpectCopyRange(layout: DataLayout, size: Extent, capacity: int) {
-    _ = ComputeCopyFootprint(TextureFormat.Rgba8Unorm, Aspect.All, layout, size, capacity) else e {
-        Assert(e.misuse == Misuse.RangeOutOfBounds)
+    _ = ComputeCopyFootprint(.Rgba8Unorm, .All, layout, size, capacity) else e {
+        Assert(e.misuse == .RangeOutOfBounds)
         return
     }
     Assert(false)
@@ -127,7 +127,7 @@ test "copy footprint bounds every intermediate even for extreme strides" {
     pitch := DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: 0)
     huge := DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: max)
     // Last-row padding and unused layer stride do not count against capacity.
-    fp := ComputeCopyFootprint(TextureFormat.Rgba8Unorm, Aspect.All, huge, one, 4).Must()
+    fp := ComputeCopyFootprint(.Rgba8Unorm, .All, huge, one, 4).Must()
     Assert(fp.total_bytes == 4)
     ExpectCopyRange(huge, Extent(width: 1, height: 1, layers: 2), max)
     ExpectCopyRange(pitch, Extent(width: 1, height: max, layers: 1), max)
@@ -151,10 +151,10 @@ test "copy footprint rejects a region whose end cannot be represented" {
             layer: if i == 0 { max } else { 0 },
             x: if i == 1 { max } else { 0 },
             y: if i == 2 { max } else { 0 },
-            aspect: Aspect.All,
+            aspect: .All,
         )
         ValidateTexRegion(
-            TextureFormat.Rgba8Unorm,
+            .Rgba8Unorm,
             8,
             8,
             1,
@@ -163,7 +163,7 @@ test "copy footprint rejects a region whose end cannot be represented" {
             reg,
             Extent(width: 1, height: 1, layers: 1),
         ) else e {
-            Assert(e.misuse == Misuse.RangeOutOfBounds)
+            Assert(e.misuse == .RangeOutOfBounds)
             continue
         }
         Assert(false)

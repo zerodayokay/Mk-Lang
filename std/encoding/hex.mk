@@ -41,8 +41,8 @@ HexEncodeTo(dst: mut []u8, data: []u8) {
     for i < data.Len() {
         x := data[i]
         var d := mut dst[2 * i..2 * i + 2]
-        d[0] = digits[int(x >> 4)]
-        d[1] = digits[int(x & 15)]
+        d[0] = digits[x >> 4]
+        d[1] = digits[x & 15]
         i += 1
     }
 }
@@ -68,8 +68,8 @@ export HexDecode(a: &Arena, s: str): Error|OutOfMemory![]u8 from a {
     }
     dec := &HexDec
     for i < n / 2 {
-        hi := dec[int(b[2 * i])]
-        lo := dec[int(b[2 * i + 1])]
+        hi := dec[b[2 * i]]
+        lo := dec[b[2 * i + 1]]
         if (hi | lo) >= 0x80 { fail BadInput(offset: if hi >= 0x80 { 2 * i } else { 2 * i + 1 }) }
         out[i] = (hi << 4) | lo
         i += 1

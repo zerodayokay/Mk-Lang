@@ -34,7 +34,7 @@ NAddr(b: mut [32]u8, port: i64): str from b {
 // NListen listens on a loopback port the OS picks; the port is in os.
 NListen(io: Io): core.IoResult {
     r := NativeListen(io, "127.0.0.1:0")
-    Assert(r.err == core.SysErr.None && r.value != 0 && r.os > 0 && r.os < 65536)
+    Assert(r.err == .None && r.value != 0 && r.os > 0 && r.os < 65536)
     return r
 }
 
@@ -43,9 +43,7 @@ NSendAll(io: Io, s: uint, data: []u8): bool {
     var off := 0
     for off < data.Len() {
         w := NativeSend(io, s, data[off..data.Len()])
-        if w.err != core.SysErr.None || w.value <= 0 || Trunc[int](w.value) > data.Len() - off {
-            return false
-        }
+        if w.err != .None || w.value <= 0 || Trunc[int](w.value) > data.Len() - off { return false }
         off += Trunc[int](w.value)
     }
     return true
@@ -55,12 +53,12 @@ NSendAll(io: Io, s: uint, data: []u8): bool {
 // done counts the bytes echoed, and 1 << 40 is added on a clean end.
 NEcho(io: Io, l: uint, done: &raw.Atomic[u64]) {
     a := NativeAccept(io, l)
-    if a.err != core.SysErr.None { return }
+    if a.err != .None { return }
     s := Trunc[uint](a.value)
     var buf: [256]u8 = [0; 256]
     for {
         r := NativeRecv(io, s, mut buf)
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             rt.Abandon(s)
             return
         }
@@ -72,7 +70,7 @@ NEcho(io: Io, l: uint, done: &raw.Atomic[u64]) {
         }
         _ = done.Add(Trunc[u64](n))
     }
-    Assert(rt.CloseRuntimeHandle(s).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(s).err == .None)
     _ = done.Add(1 << 40)
 }
 
@@ -81,7 +79,7 @@ NEcho(io: Io, l: uint, done: &raw.Atomic[u64]) {
 NRoundTrips(io: Io, port: i64, rounds: int, seed: u64): bool {
     var ab: [32]u8 = [0; 32]
     d := NativeDial(io, NAddr(mut ab, port))
-    if d.err != core.SysErr.None { return false }
+    if d.err != .None { return false }
     c := Trunc[uint](d.value)
     var out: [200]u8 = [0; 200]
     var back: [200]u8 = [0; 200]
@@ -102,7 +100,7 @@ NRoundTrips(io: Io, port: i64, rounds: int, seed: u64): bool {
         var got := 0
         for got < n {
             r := NativeRecv(io, c, mut back[got..n])
-            if r.err != core.SysErr.None || r.value <= 0 {
+            if r.err != .None || r.value <= 0 {
                 rt.Abandon(c)
                 return false
             }
@@ -125,8 +123,8 @@ NRoundTrips(io: Io, port: i64, rounds: int, seed: u64): bool {
         _ = sys.SocketShutdown((*rt.Rec(c)).os, 1)
     }
     r := NativeRecv(io, c, mut back)
-    ok := r.err == core.SysErr.None && r.value == 0
-    Assert(rt.CloseRuntimeHandle(c).err == core.SysErr.None)
+    ok := r.err == .None && r.value == 0
+    Assert(rt.CloseRuntimeHandle(c).err == .None)
     return ok
 }
 
@@ -148,7 +146,7 @@ test "RT-Net-Echo listen, dial, accept and 500 round trips of varied sizes" (sys
     }
     Assert(ok.Load() == 1)
     Assert(done.Load() >> 40 == 1)
-    Assert(rt.CloseRuntimeHandle(lh).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(lh).err == .None)
 }
 
 test "RT-F1-ParkHandshake 8 pairs, 2,000 round trips each, completions racing the park" (sys: &System) {
@@ -170,7 +168,7 @@ test "RT-F1-ParkHandshake 8 pairs, 2,000 round trips each, completions racing th
     }
     Assert(ok.Load() == 8)
     Assert(done.Load() >> 40 == 8)
-    Assert(rt.CloseRuntimeHandle(lh).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(lh).err == .None)
 }
 
 test "RT-Full-ParkHandshake RT-F1 at section 7's size: 8 pairs, 62,500 round trips each (10^6 recvs) at 8 carriers" (sys: &System) {
@@ -192,7 +190,7 @@ test "RT-Full-ParkHandshake RT-F1 at section 7's size: 8 pairs, 62,500 round tri
     }
     Assert(ok.Load() == 8)
     Assert(done.Load() >> 40 == 8)
-    Assert(rt.CloseRuntimeHandle(lh).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(lh).err == .None)
 }
 
 // NWantCarriers is the configured carrier count (MK_CARRIERS).
@@ -206,7 +204,7 @@ NWantCarriers(): u32 {
 NRecvCancel(io: Io, c: uint, got: &raw.Atomic[u32]) {
     var buf: [16]u8 = [0; 16]
     r := NativeRecv(io, c, mut buf)
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         got.Store(1)
     } else {
         got.Store(2)
@@ -216,10 +214,10 @@ NRecvCancel(io: Io, c: uint, got: &raw.Atomic[u32]) {
 // NAcceptCancel blocks in an accept nobody dials.
 NAcceptCancel(io: Io, l: uint, got: &raw.Atomic[u32]) {
     r := NativeAccept(io, l)
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         got.Store(1)
     } else {
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             rt.Abandon(Trunc[uint](r.value))
         }
         got.Store(2)
@@ -234,7 +232,7 @@ struct NPair {
 
 NAcceptInto(io: Io, l: uint, out: &raw.Atomic[u64]) {
     r := NativeAccept(io, l)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         out.Store(Trunc[u64](r.value))
     }
 }
@@ -246,7 +244,7 @@ NMakePair(io: Io, l: core.IoResult): NPair {
         s.go NAcceptInto(io, Trunc[uint](l.value), &acc)
         var ab: [32]u8 = [0; 32]
         d := NativeDial(io, NAddr(mut ab, l.os))
-        Assert(d.err == core.SysErr.None)
+        Assert(d.err == .None)
         c = Trunc[uint](d.value)
     }
     Assert(acc.Load() != 0)
@@ -282,7 +280,7 @@ test "RT-Io-CancelInFlight a pending recv and a pending accept end with Canceled
     var got := 0
     for got < 3 {
         r := NativeRecv(sys.io, p.c, mut buf[got..8])
-        Assert(r.err == core.SysErr.None && r.value > 0)
+        Assert(r.err == .None && r.value > 0)
         got += Trunc[int](r.value)
     }
     Assert(got == 3 && buf[0] == 1 && buf[2] == 3)
@@ -298,24 +296,24 @@ test "RT-Net-Errors refused, address in use, invalid addresses, end of stream" (
     // A port that was bound and closed: nothing listens there now.
     l := NListen(sys.io)
     port := l.os
-    Assert(rt.CloseRuntimeHandle(Trunc[uint](l.value)).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(Trunc[uint](l.value)).err == .None)
     var ab: [32]u8 = [0; 32]
     d := NativeDial(sys.io, NAddr(mut ab, port))
-    Assert(d.err == core.SysErr.Refused)
+    Assert(d.err == .Refused)
     m := NListen(sys.io)
     var ab2: [32]u8 = [0; 32]
     dup := NativeListen(sys.io, NAddr(mut ab2, m.os))
-    Assert(dup.err == core.SysErr.AddrInUse)
-    Assert(NativeListen(sys.io, "example.com:80").err == core.SysErr.InvalidAddress)
-    Assert(NativeListen(sys.io, "127.0.0.1").err == core.SysErr.InvalidAddress)
-    Assert(NativeDial(sys.io, "127.0.0.1:65536").err == core.SysErr.InvalidAddress)
-    Assert(NativeDial(sys.io, "::1:80").err == core.SysErr.InvalidAddress)
+    Assert(dup.err == .AddrInUse)
+    Assert(NativeListen(sys.io, "example.com:80").err == .InvalidAddress)
+    Assert(NativeListen(sys.io, "127.0.0.1").err == .InvalidAddress)
+    Assert(NativeDial(sys.io, "127.0.0.1:65536").err == .InvalidAddress)
+    Assert(NativeDial(sys.io, "::1:80").err == .InvalidAddress)
     // End of stream after the peer closes; a recv into an empty buffer is 0.
     p := NMakePair(sys.io, m)
-    Assert(rt.CloseRuntimeHandle(p.a).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(p.a).err == .None)
     var buf: [8]u8 = [0; 8]
     r := NativeRecv(sys.io, p.c, mut buf)
-    Assert(r.err == core.SysErr.None && r.value == 0)
+    Assert(r.err == .None && r.value == 0)
     Assert(NativeRecv(sys.io, p.c, mut buf[0..0]).value == 0)
     rt.Abandon(p.c)
     rt.Abandon(Trunc[uint](m.value))
@@ -391,7 +389,7 @@ NLeakRound(io: Io, refuse: bool) {
     l := NListen(io)
     port := l.os
     var ab: [32]u8 = [0; 32]
-    Assert(NativeListen(io, NAddr(mut ab, port)).err == core.SysErr.AddrInUse)
+    Assert(NativeListen(io, NAddr(mut ab, port)).err == .AddrInUse)
     g := raw.Atomic[u32].New(0)
     scope s := io.Scope() {
         s.go NAcceptCancel(io, Trunc[uint](l.value), &g)
@@ -403,12 +401,12 @@ NLeakRound(io: Io, refuse: bool) {
     scope s2 := io.Scope() {
         s2.Cancel()
         var ab2: [32]u8 = [0; 32]
-        Assert(NativeDial(io, NAddr(mut ab2, port)).err == core.SysErr.Canceled)
+        Assert(NativeDial(io, NAddr(mut ab2, port)).err == .Canceled)
     }
-    Assert(rt.CloseRuntimeHandle(Trunc[uint](l.value)).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(Trunc[uint](l.value)).err == .None)
     if refuse {
         var ab3: [32]u8 = [0; 32]
-        Assert(NativeDial(io, NAddr(mut ab3, port)).err == core.SysErr.Refused)
+        Assert(NativeDial(io, NAddr(mut ab3, port)).err == .Refused)
     }
 }
 
@@ -517,16 +515,16 @@ test "RT-15-Resolve a dial by name goes through the resolver on Windows and Linu
     // No lookup that needs the network: on Windows, "example.invalid"
     // (RFC 6761) took 11 s here (a DNS query; std.sys's Resolve probe covers
     // the refusal). Not a host name, or no port: refused before the resolver.
-    Assert(NativeDial(sys.io, "bad name:80").err == core.SysErr.InvalidAddress)
-    Assert(NativeDial(sys.io, "host:x").err == core.SysErr.InvalidAddress)
-    Assert(NativeDial(sys.io, ":").err == core.SysErr.InvalidAddress)
+    Assert(NativeDial(sys.io, "bad name:80").err == .InvalidAddress)
+    Assert(NativeDial(sys.io, "host:x").err == .InvalidAddress)
+    Assert(NativeDial(sys.io, ":").err == .InvalidAddress)
     l := NListen(sys.io)
     // "localhost" through the resolver (the switch), so no network is needed.
     NResolveAll(true)
     var ab: [32]u8 = [0; 32]
     d := NativeDial(sys.io, NLocal(mut ab, l.os))
     NResolveAll(false)
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     rt.Abandon(Trunc[uint](d.value))
     rt.Abandon(Trunc[uint](l.value))
 }
@@ -535,10 +533,10 @@ test "RT-15-DialAll on Linux a dial by name tries each answer of the resolve ent
     if PWin() { return }
     name := "mkx-dial-hosts.txt"
     o := NativeOpen(sys.io, name, 1)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     h := Trunc[uint](o.value)
     _ = DPutText(sys.io, h, 0, "::1 mkx-dial.invalid\n127.0.0.1 mkx-dial.invalid\n")
-    Assert(NativeClose(sys.io, h).err == core.SysErr.None)
+    Assert(NativeClose(sys.io, h).err == .None)
     unsafe "name is static text" {
         HostsTest.path_at.Store(u64(raw.Addr(raw.StrData(name))))
     }
@@ -549,13 +547,13 @@ test "RT-15-DialAll on Linux a dial by name tries each answer of the resolve ent
     l := NListen(sys.io)
     var ab: [32]u8 = [0; 32]
     d := NativeDial(sys.io, NNamed(mut ab, "mkx-dial.invalid:", l.os))
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     // The connection is the listener's: its peer is 127.0.0.1.
     p := NAddrOf(sys.io, Trunc[uint](d.value), true)
     Assert(p.addr[0] == 127 && p.addr[3] == 1 && i64(p.port) == l.os)
     rt.Abandon(Trunc[uint](d.value))
     rt.Abandon(Trunc[uint](l.value))
-    Assert(NativeRemove(sys.io, name).err == core.SysErr.None)
+    Assert(NativeRemove(sys.io, name).err == .None)
 }
 
 // NAddrOf is SockAddress of h (peer or local) as a sys.SockAddr.
@@ -563,7 +561,7 @@ NAddrOf(io: Io, h: uint, peer: bool): sys.SockAddr {
     var ip: [16]u8 = [0; 16]
     var w := Zero[core.IoWords]()
     r := rt.SockAddress(io, h, peer, mut ip, mut w)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     return sys.SockAddr(family: if w.b == 1 { sys.Inet6 } else { sys.Inet4 }, port: Trunc[u16](w.a), addr: ip,
         scope_id: Trunc[u32](w.c))
 }

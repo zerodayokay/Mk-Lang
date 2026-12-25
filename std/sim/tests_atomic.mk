@@ -26,7 +26,7 @@ AtomicCheckName(io: Io, src: str, dst: str): core.IoResult {
             _ { Assert(false) }
         }
     }
-    return Fail(core.SysErr.Exists)
+    return Fail(.Exists)
 }
 
 AtomicNameTable(): core.IoTable {
@@ -48,16 +48,16 @@ test "StageAtomic and WriteAtomic keep a destination resembling a temporary name
 }
 
 AtomicNoClose(io: Io, h: uint): core.IoResult {
-    return Fail(core.SysErr.Denied)
+    return Fail(.Denied)
 }
 
 AtomicNoRename(io: Io, src: str, dst: str): core.IoResult {
-    return Fail(core.SysErr.Denied)
+    return Fail(.Denied)
 }
 
 AtomicNoSyncDir(io: Io, a: *core.IoCallArgs): core.IoResult {
     unsafe "Io.call's argument is live until the entry returns" {
-        if (*a).op == core.IoOpDirSync { return Fail(core.SysErr.Denied) }
+        if (*a).op == core.IoOpDirSync { return Fail(.Denied) }
     }
     return SimCall(io, a)
 }
@@ -68,7 +68,7 @@ AtomicShort(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
 }
 
 AtomicPartial(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
-    if pos > 0 { return Fail(core.SysErr.NoSpace) }
+    if pos > 0 { return Fail(.NoSpace) }
     return AtomicShort(io, h, data, pos)
 }
 
@@ -120,10 +120,7 @@ AtomicClean(a: &Arena, io: Io, want: str) {
 }
 
 AtomicPublished(r: fs.CommitResult) {
-    match r {
-        .Published {}
-        _ { Assert(false) }
-    }
+    if !(r is .Published) { Assert(false) }
 }
 
 test "StageAtomic distinguishes write, sync, close and rename failure from a published file with unconfirmed durability" (sys: &System) {
@@ -146,10 +143,10 @@ test "StageAtomic distinguishes write, sync, close and rename failure from a pub
         var w := stage.Writer()
         try w.Str("new")
         if failure == "write" {
-            s.FailNext(Op.Write, Fault.NoSpace)
+            s.FailNext(.Write, .NoSpace)
         }
         if failure == "sync" {
-            s.FailNext(Op.Sync, Fault.NoSpace)
+            s.FailNext(.Sync, .NoSpace)
         }
         match stage.Commit() {
             .Failed(cause) {
@@ -161,10 +158,7 @@ test "StageAtomic distinguishes write, sync, close and rename failure from a pub
             }
             .Unconfirmed(cause) {
                 Assert(failure == "directory")
-                match cause {
-                    fs.Denied {}
-                    _ { Assert(false) }
-                }
+                if !(cause is fs.Denied) { Assert(false) }
                 try fs.SyncDir(io, "/cfg")
             }
             .Published { Assert(false) }
@@ -276,19 +270,11 @@ AtomicCanceled(result: fs.CommitResult, published: bool) {
             return
         }
     }
-    match cause {
-        Canceled {}
-        _ { Assert(false) }
-    }
+    if !(cause is Canceled) { Assert(false) }
 }
 
 AtomicOpenCanceled(a: &Arena, io: Io, buf: mut []u8): bool {
-    stage := fs.StageAtomic(a, io, "/cfg/name", buf) else e {
-        return match e {
-            Canceled { true }
-            _ { false }
-        }
-    }
+    stage := fs.StageAtomic(a, io, "/cfg/name", buf) else e return e is Canceled
     stage.Abandon()
     return false
 }
@@ -500,7 +486,7 @@ test "StageAtomic with CommitIf asks after the last fault that can stop it and n
     try fs.WriteAtomic(sys.arena, io, "/cfg/name", b"old")
     var buf: [8]u8 = [0; 8]
     for failure in ["write", "sync"] {
-        s.FailNext(if failure == "write" { Op.Write } else { Op.Sync }, Fault.NoSpace)
+        s.FailNext(if failure == "write" { .Write } else { .Sync }, .NoSpace)
         var asked := false
         r := AtomicWrite(sys.arena, io, mut buf, "new").CommitIf(fn(): fs.Error!bool {
             asked = true
@@ -611,7 +597,7 @@ test "StageAtomic with CommitOver has the earlier file under one of two names at
 
 AtomicNoExchange(io: Io, a: *core.IoCallArgs): core.IoResult {
     unsafe "Io.call's argument is live until the entry returns" {
-        if (*a).op == core.IoOpExchange { return Fail(core.SysErr.Unsupported) }
+        if (*a).op == core.IoOpExchange { return Fail(.Unsupported) }
     }
     return SimCall(io, a)
 }

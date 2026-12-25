@@ -18,7 +18,7 @@ TfsGone(io: Io, p: str) {
 // failed with: the member's name, and its fields when it has some.
 TfsName(a: &Arena, e: Error | OutOfMemory): str from a {
     // a test arena holds a few dozen bytes more
-    return a.Fmt("{e}", (e)).Must()
+    return a.Fmt("{e}").Must()
 }
 
 test "Open and ReadBytes of a missing file are NotFound" (sys: &System) {

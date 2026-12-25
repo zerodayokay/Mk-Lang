@@ -218,7 +218,7 @@ CloseBody(body: []u8): Protocol!u16 {
 
 // KindOf is the kind of a message that began with op.
 KindOf(op: u8): Kind {
-    return if op == OpText { Kind.Text } else { Kind.Binary }
+    return if op == OpText { .Text } else { .Binary }
 }
 
 // SentCode reports whether a Close frame may be sent with code: those

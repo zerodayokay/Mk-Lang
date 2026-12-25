@@ -73,10 +73,8 @@ NewStream(io: Io, h: uint): Stream {
     var ip: [16]u8 = [0; 16]
     var w := Zero[core.IoWords]()
     r := rt.SockAddress(io, h, true, mut ip, mut w)
-    if r.err == core.SysErr.Unsupported {
-        return Stream(h, peer: none, kind: StreamForeign, nosh: [])
-    }
-    if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 {
+    if r.err == .Unsupported { return Stream(h, peer: none, kind: StreamForeign, nosh: []) }
+    if r.err != .None || w.a < 0 || w.a > 65535 {
         return Stream(h, peer: none, kind: StreamTcp, nosh: [])
     }
     peer := Unmapped(Addr(ip, port: Trunc[u16](w.a), v6: w.b == 1))
@@ -183,7 +181,7 @@ InheritBegin() {
 // not repeat, and that replay diverges (Canceled), as a replay of any
 // racing native recording may.
 InheritSettle(io: Io, want: int, i: core.IoResult): ?Listener {
-    if i.err == core.SysErr.None {
+    if i.err == .None {
         if want == 0 || Trunc[int](i.os) == want {
             InheritDone()
             return some(Listener(
@@ -301,9 +299,9 @@ TakeStash(want: int, h: mut uint, port: mut int): bool {
 /// one system call more, which does not wait.
 export Dial(io: Io, addr: str): Error!Stream {
     var r := core.IoDial(io, addr)
-    if r.err == core.SysErr.NotFound {
+    if r.err == .NotFound {
         // A name with no answer: InvalidAddress, as Resolve reports it.
-        r.err = core.SysErr.InvalidAddress
+        r.err = .InvalidAddress
     }
     h := try Check(r)
     return NewStream(io, Trunc[uint](h))
@@ -350,7 +348,7 @@ export Listener.Addr(&self): Addr {
     var ip: [16]u8 = [0; 16]
     var w := Zero[core.IoWords]()
     r := rt.SockAddress(rt.NativeIo(), self.h, false, mut ip, mut w)
-    if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 { return self.local }
+    if r.err != .None || w.a < 0 || w.a > 65535 { return self.local }
     return Unmapped(Addr(ip, port: Trunc[u16](w.a), v6: w.b == 1))
 }
 
@@ -462,7 +460,7 @@ const StreamWriteTable = core.WriterTable(write: SockWrite, flush: SockFlush)
 SockRead(r: mut Reader, buf: mut []u8): ReadError!int {
     if buf.Len() == 0 { return 0 }
     res := core.IoRecv(core.ReaderIo(&r), core.ReaderCtx(&r), buf)
-    if res.err != core.SysErr.None || res.value < 0 || res.value > i64(buf.Len()) { fail ReadError }
+    if res.err != .None || res.value < 0 || res.value > i64(buf.Len()) { fail ReadError }
     return int(res.value)
 }
 
@@ -474,9 +472,7 @@ SockWrite(w: mut Writer, b: []u8): WriteError!void {
     var off := 0
     for off < b.Len() {
         r := core.IoSend(io, h, b[off..])
-        if r.err != core.SysErr.None || r.value <= 0 || r.value > i64(b.Len() - off) {
-            fail WriteError
-        }
+        if r.err != .None || r.value <= 0 || r.value > i64(b.Len() - off) { fail WriteError }
         off += int(r.value)
     }
 }

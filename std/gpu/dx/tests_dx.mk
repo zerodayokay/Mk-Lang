@@ -100,7 +100,7 @@ OpenTestDxDevice(heap: &Heap, io: Io): (dev: Device, is_sw: bool) {
 }
 
 CreateHiddenHwndSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live *uint out_hwnd" {
         out_p := raw.PtrCast[u8, uint](arg)
         cls := "STATIC\0"
@@ -130,7 +130,7 @@ CreateHiddenHwndSys(arg: *u8) {
 
 /// Creates a hidden Win32 window for native swapchain tests. Returns zero on failure.
 export CreateHiddenTestHwnd(): uint {
-    if Target.os != Os.Windows { return 0 }
+    if Target.os != .Windows { return 0 }
     var out_hwnd: uint = 0
     unsafe "out_hwnd stays live across MkSystemRun" {
         task.MkSystemRun(CreateHiddenHwndSys, raw.PtrCast[uint, u8](raw.OfMut(mut out_hwnd)))
@@ -139,7 +139,7 @@ export CreateHiddenTestHwnd(): uint {
 }
 
 DestroyHiddenHwndSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live *uint hwnd" {
         h := raw.Read(raw.PtrCast[u8, uint](arg))
         if h != 0 {
@@ -150,7 +150,7 @@ DestroyHiddenHwndSys(arg: *u8) {
 
 /// Releases a window created by CreateHiddenTestHwnd. Does nothing for zero.
 export DestroyHiddenTestHwnd(h: uint) {
-    if Target.os != Os.Windows || h == 0 { return }
+    if Target.os != .Windows || h == 0 { return }
     var hh := h
     unsafe "hh stays live across MkSystemRun" {
         task.MkSystemRun(DestroyHiddenHwndSys, raw.PtrCast[uint, u8](raw.OfMut(mut hh)))
@@ -171,7 +171,7 @@ WriteU32Le(dst: mut []u8, idx: int, v: u32) {
 }
 
 DxSkipReason(a: &Arena, io: Io): ?str {
-    if Target.os != Os.Windows { return some("requires Windows") }
+    if Target.os != .Windows { return some("requires Windows") }
     match rt.Env("MK_GPU_ADAPTER") {
         some(v) {
             if v.Eq(&"vulkan") { return some("MK_GPU_ADAPTER=vulkan") }
@@ -191,7 +191,7 @@ DxSkipReason(a: &Arena, io: Io): ?str {
 
 test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on StructuredBuffer and CBV" (sys: &System) {
     if r := DxSkipReason(sys.arena, sys.io) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     var ar := try Arena.New(sys.heap)
@@ -446,7 +446,7 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
 
 test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable credit, and device loss" (sys: &System) {
     if r := DxSkipReason(sys.arena, sys.io) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     var ar := try Arena.New(sys.heap)
@@ -550,10 +550,7 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
     scope cscope := sys.io.Scope() {
         cscope.Cancel()
         _ = dev.AcquireSwapchain(sys.io, sc, sc_view, 64, 64) else ce {
-            match ce {
-                Canceled {}
-                _ { Assert(false) }
-            }
+            if !(ce is Canceled) { Assert(false) }
         }
     }
 
@@ -627,13 +624,10 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
     _ = dev.ReplayAndSubmit(&rspans, &empty_bars, "".AsBytes(), &empty_passes, false, ser) else {}
     var saw_loss := false
     _ = dev.WaitSerial(sys.io, ser) else e {
-        match e {
-            DxFail(kind, ..) {
-                if kind == ErrKind.DeviceLostRemoved || kind == ErrKind.DeviceLostHung || kind == ErrKind.DeviceLostUnknown {
-                    saw_loss = true
-                }
+        if e is DxFail(kind, ..) {
+            if kind == .DeviceLostRemoved || kind == .DeviceLostHung || kind == .DeviceLostUnknown {
+                saw_loss = true
             }
-            _ {}
         }
     }
     Assert(saw_loss)
@@ -649,7 +643,7 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
 
 test "dx planted bug: SkipPassBarrier fails Strict debug layer on swapchain Present" (sys: &System) {
     if r := DxSkipReason(sys.arena, sys.io) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     var ar := try Arena.New(sys.heap)

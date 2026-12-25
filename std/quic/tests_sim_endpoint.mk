@@ -23,20 +23,17 @@ SimVnRejectResponderTask(sock: &net.SharedDatagram, io: Io, cli_ready: &raw.Atom
     cli_ready.Store(1)
     got := sock.Recv(io, mut rx) else return
     ph := ParsePacket(rx[0..got.n], LocalCidLen) else return
-    match ph {
-        .Long(hdr, ..) {
-            var vn: [128]u8 = [0; 128]
-            vers: [1]u32 = [0x1a2a3a4a]
-            vn_len := WriteVersionNeg(
-                mut vn,
-                0,
-                hdr.scid.b[0..hdr.scid.n],
-                hdr.dcid.b[0..hdr.dcid.n],
-                &vers,
-            )
-            _ = sock.Send(io, vn[0..vn_len], some(got.peer)) else {}
-        }
-        _ {}
+    if ph is .Long(hdr, ..) {
+        var vn: [128]u8 = [0; 128]
+        vers: [1]u32 = [0x1a2a3a4a]
+        vn_len := WriteVersionNeg(
+            mut vn,
+            0,
+            hdr.scid.b[0..hdr.scid.n],
+            hdr.dcid.b[0..hdr.dcid.n],
+            &vers,
+        )
+        _ = sock.Send(io, vn[0..vn_len], some(got.peer)) else {}
     }
 }
 
@@ -252,7 +249,6 @@ SimRebindClientTask(
     cm.Close(io, 0) else {
         cm.Abandon()
     }
-    _ = stage
     done.Store(1)
 }
 
@@ -486,10 +482,7 @@ test "SIM-Endpoint Version Negotiation both ways (server emits VN, client fails 
         var cn := Connector(&ccfg)
         var got_unsup := false
         var cm := cn.Dial(h, io, msa, "localhost", "h3") else e {
-            match e {
-                net.Unsupported { got_unsup = true }
-                _ {}
-            }
+            if e is net.Unsupported { got_unsup = true }
             sc2.Cancel()
             Assert(got_unsup)
             return
@@ -558,7 +551,7 @@ test "SIM-Endpoint stateless reset both ways (server emits on unknown CID, clien
     var reset_pkt: [32]u8 = [0x40; 32]
     (mut reset_pkt[16..32]).CopyFrom(&tok)
     ProcessDatagram(e, io.NoCancel(), mut reset_pkt, sa, time.Now(io.NoCancel()))
-    Assert(e.close.phase == ClosePhase.Draining)
+    Assert(e.close.phase == .Draining)
     g.Unlock()
 }
 
@@ -703,7 +696,7 @@ test "SIM-Endpoint idle timeout expires silently and accept_queue expires stale 
     var d1: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
     _ = SealLongTest(
         mut cli_k,
-        Space.Initial,
+        .Initial,
         &od1,
         &sc1,
         0,
@@ -720,7 +713,7 @@ test "SIM-Endpoint idle timeout expires silently and accept_queue expires stale 
     var d2: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
     _ = SealLongTest(
         mut k2,
-        Space.Initial,
+        .Initial,
         &od2,
         &sc1,
         0,

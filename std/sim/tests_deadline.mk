@@ -144,7 +144,7 @@ test "SIM: the simulated wall clock starts at 2026-01-01T00:00:00Z and moves wit
     }
     io := s.Io()
     w0 := rt.WallClock(io)
-    Assert(w0.err == core.SysErr.None)
+    Assert(w0.err == .None)
     Assert(w0.value >= 1_767_225_600_000_000_000 && w0.value < 1_767_225_601_000_000_000)
     s.Advance(time.Seconds(3_600))
     w1 := rt.WallClock(io)
@@ -297,7 +297,7 @@ test "SIM: the repeatable lines interrupted by a deadline and called again deliv
     for seed in 0..20 {
         r := DlRepeatRun(sys.arena, Cast[u64](seed))
         if r != want {
-            sys.PrintErr("seed {seed} got {r}\n", (seed, r)) else {}
+            sys.PrintErr("seed {seed} got {r}\n") else {}
         }
         Assert(r == want)
     }
@@ -889,13 +889,13 @@ test "main alone in a Sim, a Read of a stream nobody writes under a 20 ms Cancel
     }
     io := w.Io()
     l := rt.ListenWith(io, "127.0.0.1:0", 0, true)
-    Assert(l.err == core.SysErr.None)
+    Assert(l.err == .None)
     var ab: [32]u8 = [0; 32]
     d := core.IoDial(io, SdAddr(mut ab, l.os))
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     start := time.Now(io)
     var expired := false
-    var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := core.IoResult(value: 0, err: .None, os: 0)
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(20))
         var b: [4]u8 = [0; 4]
@@ -903,7 +903,7 @@ test "main alone in a Sim, a Read of a stream nobody writes under a 20 ms Cancel
         expired = s.Expired()
     }
     took := time.Now(io).Since(start).Nanos()
-    Assert(r.err == core.SysErr.Canceled && expired && took >= 20_000_000 && took < 20_010_000)
+    Assert(r.err == .Canceled && expired && took >= 20_000_000 && took < 20_010_000)
     rt.Abandon(Trunc[uint](d.value))
     rt.Abandon(Trunc[uint](l.value))
     w.Free()
@@ -940,27 +940,27 @@ test "SD8-Sim-MainReadInFlight main alone in a Sim: a receive whose bytes arrive
     }
     io := w.Io()
     l := rt.ListenWith(io, "127.0.0.1:0", 0, true)
-    Assert(l.err == core.SysErr.None)
+    Assert(l.err == .None)
     var ab: [32]u8 = [0; 32]
     d := core.IoDial(io, SdAddr(mut ab, l.os))
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     a := core.IoAccept(io, Trunc[uint](l.value))
-    Assert(a.err == core.SysErr.None)
+    Assert(a.err == .None)
     // The bytes arrive 20 to 500 us after the send (net.mk's latency).
     Assert(core.IoSend(io, Trunc[uint](a.value), "hi".AsBytes()).value == 2)
     var expired := false
-    var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := core.IoResult(value: 0, err: .None, os: 0)
     var b: [4]u8 = [0; 4]
     scope s := io.Scope() {
         s.CancelAfter(time.Micros(5))
         r = core.IoRecv(io, Trunc[uint](d.value), mut b)
         expired = s.Expired()
     }
-    Assert(r.err == core.SysErr.Canceled && expired)
+    Assert(r.err == .Canceled && expired)
     var got := 0
     for got < 2 {
         r2 := core.IoRecv(io, Trunc[uint](d.value), mut b[got..])
-        Assert(r2.err == core.SysErr.None && r2.value > 0)
+        Assert(r2.err == .None && r2.value > 0)
         got += Trunc[int](r2.value)
     }
     Assert(b[0] == b'h' && b[1] == b'i')
@@ -999,7 +999,7 @@ test "SD8-Sim-SignalDeadline a signal wait under a Sim is cut by its scope's 5 m
     io := w.Io()
     // Main alone.
     start := time.Now(io)
-    var got := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var got := core.IoResult(value: 0, err: .None, os: 0)
     var expired := false
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(5))
@@ -1007,7 +1007,7 @@ test "SD8-Sim-SignalDeadline a signal wait under a Sim is cut by its scope's 5 m
         expired = s.Expired()
     }
     took := time.Now(io).Since(start).Nanos()
-    Assert(got.err == core.SysErr.Canceled && expired && took >= 5_000_000 && took < 5_010_000)
+    Assert(got.err == .Canceled && expired && took >= 5_000_000 && took < 5_010_000)
     // Main waits while a task sleeps 20 ms: the deadline cuts it first.
     var main_cut := false
     scope r := io.Scope() {
@@ -1015,7 +1015,7 @@ test "SD8-Sim-SignalDeadline a signal wait under a Sim is cut by its scope's 5 m
         scope s2 := io.Scope() {
             s2.CancelAfter(time.Millis(5))
             got = core.IoSignal(io, 15)
-            main_cut = got.err == core.SysErr.Canceled && s2.Expired()
+            main_cut = got.err == .Canceled && s2.Expired()
         }
     }
     Assert(main_cut)
@@ -1047,7 +1047,7 @@ SgWaitTask(io: Io, cut: &raw.Atomic[u32]) {
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(3))
         r := core.IoSignal(io, 15)
-        if r.err == core.SysErr.Canceled && s.Expired() {
+        if r.err == .Canceled && s.Expired() {
             cut.Store(1)
         }
     }

@@ -14,7 +14,6 @@
 
 import c.windows
 import std.atomic
-import std.core
 import std.raw
 import std.rt
 import std.runtime
@@ -201,11 +200,11 @@ ReleaseWindowRecRef(addr: uint) {
 
 // WakeWindowThread notifies the platform window thread of pending work.
 WakeWindowThread() {
-    if Target.os == core.Os.Linux || Target.os == core.Os.Macos {
+    if Target.os == .Linux || Target.os == .Macos {
         UnixWake()
         return
     }
-    if Target.os == core.Os.Windows && WinThread.bell.Ring() {
+    if Target.os == .Windows && WinThread.bell.Ring() {
         mh := WinThread.msg_hwnd.Load(atomic.Acquire)
         if mh != 0 {
             unsafe "mh is the live HWND_MESSAGE doorbell window" {
@@ -245,11 +244,11 @@ EnqueueReq(rec_addr: uint, bit: u32) {
         }
     }
     g.Unlock()
-    if Target.os == core.Os.Linux || Target.os == core.Os.Macos {
+    if Target.os == .Linux || Target.os == .Macos {
         UnixWake()
         return
     }
-    if Target.os == core.Os.Windows && WinThread.bell.Ring() {
+    if Target.os == .Windows && WinThread.bell.Ring() {
         mh := WinThread.msg_hwnd.Load(atomic.Acquire)
         if mh != 0 {
             unsafe "mh is the live HWND_MESSAGE doorbell window" {
@@ -292,7 +291,7 @@ PopReq(): (addr: uint, bits: u32) {
 
 // EnsureWindowThread starts the singleton Win32 window thread on first call.
 EnsureWindowThread(io: Io): Error!void {
-    if Target.os != core.Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     for {
         st := WinThread.init_state.Load(atomic.Acquire)
         if st == ThreadReady { return }
@@ -306,7 +305,7 @@ EnsureWindowThread(io: Io): Error!void {
             )
             if ce.ok {
                 res := sys.ThreadStart(WinThreadEntry, raw.Null[u8](), 1 << 20)
-                if res.err != core.SysErr.None {
+                if res.err != .None {
                     WinThread.init_err.Store(res.os, atomic.Release)
                     WinThread.init_state.Store(ThreadFailed, atomic.Release)
                     WinThread.init_state.Wake(true)
@@ -354,8 +353,8 @@ AllocWindowRec(o: WindowOptions, tbuf: [255]u8, tlen: int, refs_init: u32): OutO
             init_visible: o.visible,
             init_focus: o.focus,
             acc: AccumulatorNew(),
-            cursor_shape: Cursor.Arrow,
-            cursor_mode: CursorMode.Normal,
+            cursor_shape: .Arrow,
+            cursor_mode: .Normal,
             unix_pixel_scale: [1.0; 2],
             ..zero
         ))
@@ -365,7 +364,7 @@ AllocWindowRec(o: WindowOptions, tbuf: [255]u8, tlen: int, refs_init: u32): OutO
 
 // OpenWindow allocates a WindowRec, sends ReqBitOpen and waits for creation.
 OpenWindow(io: Io, o: WindowOptions): Error!Window {
-    if Target.os == core.Os.Linux || Target.os == core.Os.Macos {
+    if Target.os == .Linux || Target.os == .Macos {
         try EnsureUnixWindowThread(io)
     } else {
         try EnsureWindowThread(io)
@@ -454,8 +453,7 @@ Utf8ToUtf16(src: []u8, dst: mut [256]u16) {
 
 // WinThreadEntry runs the dedicated Win32 message-pump thread.
 WinThreadEntry(arg: *u8) {
-    _ = arg
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     // Class names: "MkWindowDoorbell" and "MkWindow".
     doorbell_cls: [17]u16 = [
         77,
@@ -559,7 +557,7 @@ WinThreadEntry(arg: *u8) {
 
 // MsgWndProc handles doorbell WM_APP notifications on the message-only window.
 MsgWndProc(hwnd: windows.Hwnd, msg: u32, wp: windows.Wparam, lp: windows.Lparam): windows.Lresult {
-    if Target.os != core.Os.Windows { return 0 }
+    if Target.os != .Windows { return 0 }
     if msg == Trunc[u32](windows.WmApp) {
         DrainRequests()
         return 0
@@ -571,7 +569,7 @@ MsgWndProc(hwnd: windows.Hwnd, msg: u32, wp: windows.Wparam, lp: windows.Lparam)
 
 // DrainRequests clears the doorbell and processes all queued WindowRec requests.
 DrainRequests() {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     WinThread.bell.Clear()
     for {
         popped := PopReq()
@@ -584,7 +582,7 @@ DrainRequests() {
 
 // ProcessReq executes pending Open, Setters, Hide and Destroy bits for rec.
 ProcessReq(addr: uint, bits: u32) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     if (bits & ReqBitOpen) != 0 {
         ProcessReqOpen(addr)
     }
@@ -660,7 +658,7 @@ FlushAllWindows() {
 
 // WindowStyleFor returns the Win32 style flags for a windowed window.
 WindowStyleFor(resizable: bool): u32 {
-    if Target.os != core.Os.Windows { return 0 }
+    if Target.os != .Windows { return 0 }
     base := windows.WsOverlappedwindow
     if !resizable {
         return Trunc[u32](base & ((windows.WsThickframe | windows.WsMaximizebox) ^ -1))
@@ -670,7 +668,7 @@ WindowStyleFor(resizable: bool): u32 {
 
 // LoadCursorShape returns the standard Win32 cursor handle for c.
 LoadCursorShape(c: Cursor): windows.Hcursor {
-    if Target.os != core.Os.Windows {
+    if Target.os != .Windows {
         unsafe "never called off Windows" {
             return raw.Null[windows.HiconStruct]()
         }
@@ -693,7 +691,7 @@ LoadCursorShape(c: Cursor): windows.Hcursor {
 
 // ApplyBorderlessFullscreen switches hwnd between windowed and borderless fullscreen.
 ApplyBorderlessFullscreen(r: *WindowRec, enable: bool) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "r is a live WindowRec on the window thread with a valid hwnd" {
         hwnd := (*r).hwnd
         if raw.IsNull(hwnd) || (*r).is_fullscreen == enable { return }
@@ -740,7 +738,7 @@ ApplyBorderlessFullscreen(r: *WindowRec, enable: bool) {
 
 // ProcessReqOpen creates the Win32 window for addr on the window thread.
 ProcessReqOpen(addr: uint) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     win_cls: [9]u16 = [77, 107, 87, 105, 110, 100, 111, 119, 0]
     unsafe "addr points to a live WindowRec owned by the open request" {
         r := raw.FromAddr[WindowRec](addr)
@@ -780,7 +778,7 @@ ProcessReqOpen(addr: uint) {
         (*r).hwnd = hwnd
         (*r).native_handle.Store(raw.Addr(hwnd), atomic.Release)
         (*r).hinst_val.Store(raw.Addr(hinst), atomic.Release)
-        (*r).hcursor = LoadCursorShape(Cursor.Arrow)
+        (*r).hcursor = LoadCursorShape(.Arrow)
 
         var dpi := windows.GetDpiForWindow(hwnd)
         if dpi == 0 {
@@ -810,10 +808,7 @@ ProcessReqOpen(addr: uint) {
             flags,
         )
 
-        match (*r).init_fullscreen {
-            Fullscreen.Borderless { ApplyBorderlessFullscreen(r, true) }
-            _ {}
-        }
+        if (*r).init_fullscreen is Fullscreen.Borderless { ApplyBorderlessFullscreen(r, true) }
 
         var cr := Zero[windows.Rect]()
         _ = windows.GetClientRect(hwnd, raw.OfMut(mut cr))
@@ -852,7 +847,7 @@ ShowCommand(r: *WindowRec): i32 {
 
 // ProcessReqSetters applies coalesced SetterState updates to hwnd.
 ProcessReqSetters(addr: uint) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "addr points to a live WindowRec on the window thread" {
         r := raw.FromAddr[WindowRec](addr)
         hwnd := (*r).hwnd
@@ -860,15 +855,12 @@ ProcessReqSetters(addr: uint) {
         snap := (*r).setters.Take()
         if (snap.dirty & DirtyTitle) != 0 {
             var title_w: [256]u16 = [0; 256]
-            Utf8ToUtf16(snap.title_buf[..int(snap.title_len)], mut title_w)
+            Utf8ToUtf16(snap.title_buf[..snap.title_len], mut title_w)
             _ = windows.SetWindowTextW(hwnd, raw.Data(&title_w))
         }
         if (snap.dirty & DirtyFullscreen) != 0 {
             var want_fs := false
-            match snap.fullscreen {
-                Fullscreen.Borderless { want_fs = true }
-                _ {}
-            }
+            if snap.fullscreen is Fullscreen.Borderless { want_fs = true }
             ApplyBorderlessFullscreen(r, want_fs)
         }
         if (snap.dirty & DirtySize) != 0 && !(*r).is_fullscreen && snap.width > 0 && snap.height > 0 {
@@ -899,14 +891,14 @@ ProcessReqSetters(addr: uint) {
         if (snap.dirty & DirtyCursor) != 0 {
             (*r).cursor_shape = snap.cursor
             (*r).hcursor = LoadCursorShape(snap.cursor)
-            if (*r).hovering && (*r).cursor_mode == CursorMode.Normal {
+            if (*r).hovering && (*r).cursor_mode == .Normal {
                 _ = windows.SetCursor((*r).hcursor)
             }
         }
         if (snap.dirty & DirtyCursorMode) != 0 {
             (*r).cursor_mode = snap.cursor_mode
             if (*r).hovering {
-                if (*r).cursor_mode == CursorMode.Hidden {
+                if (*r).cursor_mode == .Hidden {
                     _ = windows.SetCursor(raw.Null[windows.HiconStruct]())
                 } else {
                     _ = windows.SetCursor((*r).hcursor)
@@ -928,7 +920,7 @@ ProcessReqSetters(addr: uint) {
 
 // ProcessReqDestroy destroys hwnd, unlinks rec and releases the thread's ref.
 ProcessReqDestroy(addr: uint) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     ThreadUnlinkWindow(addr)
     unsafe "addr points to a live WindowRec whose thread ref is held until ReleaseWindowRecRef" {
         r := raw.FromAddr[WindowRec](addr)

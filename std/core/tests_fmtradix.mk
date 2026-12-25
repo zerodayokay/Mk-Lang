@@ -10,7 +10,6 @@
 RadixU8(ar: &Arena, v: u8): OutOfMemory!str from ar {
     return try ar.Fmt(
         "{v:x}|{v:X}|{v:b}|{v:o}|{v:06x}|{v:010X}|{v:020o}|{v:012b}|{v:08o}|{v:6x}|{v:<10X}|{v:^11o}|{v:*>20b}|{v:#<70b}|{v:-^9x}",
-        (v),
     )
 }
 
@@ -51,7 +50,6 @@ test "Radix specs of u8 at its edges, with sign, zero, width, fill and align" (s
 RadixU16(ar: &Arena, v: u16): OutOfMemory!str from ar {
     return try ar.Fmt(
         "{v:x}|{v:X}|{v:b}|{v:o}|{v:06x}|{v:010X}|{v:020o}|{v:012b}|{v:08o}|{v:6x}|{v:<10X}|{v:^11o}|{v:*>20b}|{v:#<70b}|{v:-^9x}",
-        (v),
     )
 }
 
@@ -92,7 +90,6 @@ test "Radix specs of u16 at its edges, with sign, zero, width, fill and align" (
 RadixU32(ar: &Arena, v: u32): OutOfMemory!str from ar {
     return try ar.Fmt(
         "{v:x}|{v:X}|{v:b}|{v:o}|{v:06x}|{v:010X}|{v:020o}|{v:012b}|{v:08o}|{v:6x}|{v:<10X}|{v:^11o}|{v:*>20b}|{v:#<70b}|{v:-^9x}",
-        (v),
     )
 }
 
@@ -133,7 +130,6 @@ test "Radix specs of u32 at its edges, with sign, zero, width, fill and align" (
 RadixU64(ar: &Arena, v: u64): OutOfMemory!str from ar {
     return try ar.Fmt(
         "{v:x}|{v:X}|{v:b}|{v:o}|{v:06x}|{v:010X}|{v:020o}|{v:012b}|{v:08o}|{v:6x}|{v:<10X}|{v:^11o}|{v:*>20b}|{v:#<70b}|{v:-^9x}",
-        (v),
     )
 }
 
@@ -182,7 +178,6 @@ test "Radix specs of u64 at its edges, with sign, zero, width, fill and align" (
 RadixUint(ar: &Arena, v: uint): OutOfMemory!str from ar {
     return try ar.Fmt(
         "{v:x}|{v:X}|{v:b}|{v:o}|{v:06x}|{v:010X}|{v:020o}|{v:012b}|{v:08o}|{v:6x}|{v:<10X}|{v:^11o}|{v:*>20b}|{v:#<70b}|{v:-^9x}",
-        (v),
     )
 }
 
@@ -231,7 +226,6 @@ test "Radix specs of uint at its edges, with sign, zero, width, fill and align" 
 RadixI8(ar: &Arena, v: i8): OutOfMemory!str from ar {
     return try ar.Fmt(
         "{v:x}|{v:X}|{v:b}|{v:o}|{v:06x}|{v:010X}|{v:020o}|{v:012b}|{v:08o}|{v:6x}|{v:<10X}|{v:^11o}|{v:*>20b}|{v:#<70b}|{v:-^9x}",
-        (v),
     )
 }
 
@@ -296,7 +290,6 @@ test "Radix specs of i8 at its edges, with sign, zero, width, fill and align" (s
 RadixI16(ar: &Arena, v: i16): OutOfMemory!str from ar {
     return try ar.Fmt(
         "{v:x}|{v:X}|{v:b}|{v:o}|{v:06x}|{v:010X}|{v:020o}|{v:012b}|{v:08o}|{v:6x}|{v:<10X}|{v:^11o}|{v:*>20b}|{v:#<70b}|{v:-^9x}",
-        (v),
     )
 }
 
@@ -361,7 +354,6 @@ test "Radix specs of i16 at its edges, with sign, zero, width, fill and align" (
 RadixI32(ar: &Arena, v: i32): OutOfMemory!str from ar {
     return try ar.Fmt(
         "{v:x}|{v:X}|{v:b}|{v:o}|{v:06x}|{v:010X}|{v:020o}|{v:012b}|{v:08o}|{v:6x}|{v:<10X}|{v:^11o}|{v:*>20b}|{v:#<70b}|{v:-^9x}",
-        (v),
     )
 }
 
@@ -426,7 +418,6 @@ test "Radix specs of i32 at its edges, with sign, zero, width, fill and align" (
 RadixI64(ar: &Arena, v: i64): OutOfMemory!str from ar {
     return try ar.Fmt(
         "{v:x}|{v:X}|{v:b}|{v:o}|{v:06x}|{v:010X}|{v:020o}|{v:012b}|{v:08o}|{v:6x}|{v:<10X}|{v:^11o}|{v:*>20b}|{v:#<70b}|{v:-^9x}",
-        (v),
     )
 }
 
@@ -491,7 +482,6 @@ test "Radix specs of i64 at its edges, with sign, zero, width, fill and align" (
 RadixInt(ar: &Arena, v: int): OutOfMemory!str from ar {
     return try ar.Fmt(
         "{v:x}|{v:X}|{v:b}|{v:o}|{v:06x}|{v:010X}|{v:020o}|{v:012b}|{v:08o}|{v:6x}|{v:<10X}|{v:^11o}|{v:*>20b}|{v:#<70b}|{v:-^9x}",
-        (v),
     )
 }
 

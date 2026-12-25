@@ -35,9 +35,9 @@ const JoinT: u8 = 5
 // Joining_Type in bits 5 to 7.
 BidiJoining(c: char): u8 {
     cp := u32(c)
-    b2 := u32(PropIndex1[int(cp >> (PropShift2 + PropShift3))])
-    b3 := u32(PropIndex2[int((b2 << PropShift2) | ((cp >> PropShift3) & ((u32(1) << PropShift2) - 1)))])
-    return PropData[int((b3 << PropShift3) | (cp & ((u32(1) << PropShift3) - 1)))]
+    b2 := u32(PropIndex1[cp >> (PropShift2 + PropShift3)])
+    b3 := u32(PropIndex2[(b2 << PropShift2) | ((cp >> PropShift3) & ((u32(1) << PropShift2) - 1))])
+    return PropData[(b3 << PropShift3) | (cp & ((u32(1) << PropShift3) - 1))]
 }
 
 // BidiClass is the Bidi_Class of c.

@@ -71,7 +71,7 @@ test "RFC 3339's examples parse and Time formats them back" (sys: &System) {
         return
     }
     Assert(t.UnixNanos() == 482_196_050_520_000_000)
-    s := sys.arena.Fmt("{t}", (t)) else {
+    s := sys.arena.Fmt("{t}") else {
         Assert(false)
         return
     }
@@ -167,7 +167,7 @@ test "durations format and parse as Go's do" (sys: &System) {
         return
     }
     Assert(d.Nanos() == 3_723_500_000_000)
-    s := sys.arena.Fmt("{d}", (d)) else {
+    s := sys.arena.Fmt("{d}") else {
         Assert(false)
         return
     }

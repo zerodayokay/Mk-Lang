@@ -74,7 +74,7 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
     var o := host_start
     var kinds: u8 = 0
     for o < n {
-        k := HostKinds[int(s[o])]
+        k := HostKinds[s[o]]
         if k == HostEnd { break }
         kinds |= k
         o += 1
@@ -147,7 +147,7 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
         host_start,
         host_end,
     ) } else { try a.Dup(input) }
-    value := if ip { Host.Ipv4(addr) } else { Host.Domain(name: href[host_start..host_end]) }
+    value := if ip { Host.Ipv4(addr) } else { .Domain(name: href[host_start..host_end]) }
     return some(Url(
         serial: href,
         scheme_end,
@@ -199,7 +199,7 @@ PathRunEnd(text: []u8, p: int): int {
     var seg := i
     var dots := false
     for i < text.Len() {
-        k := PathBytes[int(text[i])]
+        k := PathBytes[text[i]]
         if k == PathPlain {
             i += 1
             continue

@@ -73,13 +73,10 @@ WfSee(m: mut WfModel, ev: &Event) {
     Assert(at >= m.last_at)
     m.last_at = at
     k := int(at - WfBase)
-    match ev.kind {
-        EventKind.Dropped(count) {
-            Assert(count > 0)
-            m.dropped += count
-            return
-        }
-        _ {}
+    if ev.kind is EventKind.Dropped(count) {
+        Assert(count > 0)
+        m.dropped += count
+        return
     }
     Assert(k >= 0 && k < m.n && !m.seen[k])
     m.seen[k] = true
@@ -87,16 +84,16 @@ WfSee(m: mut WfModel, ev: &Event) {
     match ev.kind {
         EventKind.ImePreedit(text, cursor_start, cursor_end) {
             Assert(m.kind[k] == WfPreedit)
-            Assert(text == WfTexts[int(m.text[k])])
+            Assert(text == WfTexts[m.text[k]])
             Assert(cursor_start == int(m.cs[k]) && cursor_end == int(m.ce[k]))
         }
         EventKind.ImeCommit(text) {
             Assert(m.kind[k] == WfCommit)
-            Assert(text == WfTexts[int(m.text[k])])
+            Assert(text == WfTexts[m.text[k]])
         }
         EventKind.Key(key, scancode, down, ..) {
             Assert(m.kind[k] == WfKey)
-            Assert(KeyCode(key) == KeyCode(Key.KeyA) && scancode == Trunc[u32](k) && down)
+            Assert(KeyCode(key) == KeyCode(.KeyA) && scancode == Trunc[u32](k) && down)
         }
         EventKind.Text(ch) {
             Assert(m.kind[k] == WfChar && ch == Cast[char](0xE9))
@@ -132,9 +129,9 @@ WfEmit(r: *WindowRec, m: mut WfModel, kind: u8, text: int, cs: int, ce: int): bo
         EmitEvent(
             r,
             at,
-            EventKind.Key(
-                key: Key.KeyA,
-                layout: Key.KeyA,
+            .Key(
+                key: .KeyA,
+                layout: .KeyA,
                 scancode: Trunc[u32](k),
                 down: true,
                 repeat: false,
@@ -143,11 +140,11 @@ WfEmit(r: *WindowRec, m: mut WfModel, kind: u8, text: int, cs: int, ce: int): bo
             true,
         )
     } else if kind == WfChar {
-        EmitEvent(r, at, EventKind.Text(ch: Cast[char](0xE9)), true)
+        EmitEvent(r, at, .Text(ch: Cast[char](0xE9)), true)
     } else if kind == WfPointer {
-        EmitEvent(r, at, EventKind.Pointer(x: Cast[f32](k), y: 1.0, id: 0), false)
+        EmitEvent(r, at, .Pointer(x: Cast[f32](k), y: 1.0, id: 0), false)
     } else {
-        EmitEvent(r, at, EventKind.Wheel(dx: 0.5, dy: -1.0), false)
+        EmitEvent(r, at, .Wheel(dx: 0.5, dy: -1.0), false)
     }
     return true
 }
@@ -173,7 +170,7 @@ WfRun(io: Io, ops: []u8) {
         width: 0,
         height: 0,
         resizable: true,
-        fullscreen: Fullscreen.Windowed,
+        fullscreen: .Windowed,
         visible: false,
         focus: false,
         events: 64,
@@ -230,8 +227,8 @@ WfRun(io: Io, ops: []u8) {
                 }
                 k := int(WfNanos(ev.at) - WfBase)
                 match ev.kind {
-                    EventKind.ImePreedit(text, ..) { Assert(text == WfTexts[int(m.text[k])]) }
-                    EventKind.ImeCommit(text) { Assert(text == WfTexts[int(m.text[k])]) }
+                    EventKind.ImePreedit(text, ..) { Assert(text == WfTexts[m.text[k]]) }
+                    EventKind.ImeCommit(text) { Assert(text == WfTexts[m.text[k]]) }
                     _ {}
                 }
             }

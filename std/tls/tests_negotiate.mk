@@ -30,7 +30,7 @@ const NgOther: int = -3
 NgCode(e: &net.Error): int {
     return match *e {
         net.SecureFailed(why) {
-            if why == net.SecureFailure.Handshake { NgRefused } else { NgOther }
+            if why == .Handshake { NgRefused } else { NgOther }
         }
         _ { NgOther }
     }
@@ -254,10 +254,7 @@ NgUnsent(h: &Heap, io: Io, addr: str, c: &Config): bool {
     conn := stream.Conn()
     t := Client(h, io, conn, c, "localhost") else e {
         conn.Abandon()
-        return match e {
-            Unsupported { true }
-            _ { false }
-        }
+        return e is Unsupported
     }
     t.Abandon()
     return false

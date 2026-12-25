@@ -136,7 +136,7 @@ test "A Conn over an in-memory transport serialises its Reads and its WriteAlls 
     Assert(overlaps.Load() == 0)
     Assert(try TallyTotal(&c, sys.io) == 16 * 50 * 8)
     Assert(c.PeerAddr().IsNone())
-    try c.Shutdown(sys.io, Shutdown.Write)
+    try c.Shutdown(sys.io, .Write)
     try c.Close(sys.io)
 }
 
@@ -304,7 +304,7 @@ Layer(h: &Heap, io: Io, conn: Conn, refuse: bool): Error|OutOfMemory!Conn from h
     slot := try ReserveConn[Shout](h)
     if refuse {
         slot.Free(h.Alloc())
-        fail SecureFailed(why: SecureFailure.Handshake)
+        fail SecureFailed(why: .Handshake)
     }
     return slot.Fill(Shout(inner: conn))
 }
@@ -319,10 +319,7 @@ test "A function that takes a Conn wraps it through ReserveConn and Fill, or fai
     // The refusal leaves conn usable by its caller.
     w := Layer(sys.heap, sys.io, conn, true) else e {
         onerr conn.Abandon()
-        Assert(match e {
-            SecureFailed { true }
-            _ { false }
-        })
+        Assert(e is SecureFailed)
         try conn.WriteAll(sys.io, "x".AsBytes())
         var one: [1]u8 = [0; 1]
         Assert(try s.Read(sys.io, mut one) == 1 && one[0] == 0x78)
@@ -367,10 +364,7 @@ test "Conn.SetBuffers tunes socket Conns, forwards through FillBufferedConn, and
     defer tconn.Abandon()
     var unsup := false
     tconn.SetBuffers(0, 65536) else e {
-        unsup = match e {
-            Unsupported { true }
-            _ { false }
-        }
+        unsup = e is Unsupported
     }
     Assert(unsup)
 

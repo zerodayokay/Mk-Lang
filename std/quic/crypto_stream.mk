@@ -163,7 +163,7 @@ CryptoStreams.Next(
         w := WriteCrypto(mut out[off..limit], lr.lo, scratch[0..take]) else { 0 }
         if w == 0 { break }
         off += w
-        frames[fn_cnt] = SentFrame(kind: SentKind.Crypto(level, offset: lr.lo, len: take))
+        frames[fn_cnt] = SentFrame(kind: .Crypto(level, offset: lr.lo, len: take))
         fn_cnt += 1
         if lr.lo + Cast[u64](take) == lr.hi {
             _ = self.levels[li].tx_lost.Remove(0)
@@ -195,7 +195,7 @@ CryptoStreams.Next(
                     send_off := self.levels[li].tx_send
                     self.levels[li].tx_send += Cast[u64](take)
                     off += w
-                    frames[fn_cnt] = SentFrame(kind: SentKind.Crypto(
+                    frames[fn_cnt] = SentFrame(kind: .Crypto(
                         level,
                         offset: send_off,
                         len: take,
@@ -252,14 +252,11 @@ CryptoStreams.TakeRangeOom(mut self): bool {
 // Processes acknowledgment of a CRYPTO SentFrame. A range that cannot be
 // recorded for want of memory sets the TakeRangeOom report.
 CryptoStreams.OnAcked(mut self, a: &Alloc, f: &SentFrame) {
-    match f.kind {
-        .Crypto(level, offset, len) {
-            li := SpaceIndex(level)
-            self.levels[li].OnAckedRange(a, offset, offset + Cast[u64](len)) else {
-                self.range_oom = true
-            }
+    if f.kind is .Crypto(level, offset, len) {
+        li := SpaceIndex(level)
+        self.levels[li].OnAckedRange(a, offset, offset + Cast[u64](len)) else {
+            self.range_oom = true
         }
-        _ {}
     }
 }
 
@@ -267,21 +264,18 @@ CryptoStreams.OnAcked(mut self, a: &Alloc, f: &SentFrame) {
 // range that cannot be recorded for want of memory sets the TakeRangeOom
 // report.
 CryptoStreams.OnLost(mut self, a: &Alloc, f: &SentFrame) {
-    match f.kind {
-        .Crypto(level, offset, len) {
-            li := SpaceIndex(level)
-            self.levels[li].OnLostRange(a, offset, offset + Cast[u64](len)) else {
-                self.range_oom = true
-            }
+    if f.kind is .Crypto(level, offset, len) {
+        li := SpaceIndex(level)
+        self.levels[li].OnLostRange(a, offset, offset + Cast[u64](len)) else {
+            self.range_oom = true
         }
-        _ {}
     }
 }
 
 // Drops Initial or Handshake CRYPTO send and receive buffers when that level's
 // keys are discarded (RFC 9000 13.3). O(1).
 CryptoStreams.Discard(mut self, level: Space) {
-    if level == Space.App { return }
+    if level == .App { return }
     li := SpaceIndex(level)
     self.levels[li].discarded = true
     self.levels[li].rx_contig.Clear()

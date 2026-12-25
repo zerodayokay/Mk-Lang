@@ -126,13 +126,13 @@ PipeEnd(os: uint): uint {
 export PipeOpen(io: Io, ends: mut [2]uint): core.IoResult {
     var a := CallOf(core.IoOpPipe, core.IoRouteInline, 0, PipeJob)
     r := Run(io, mut a)
-    if r.err != core.SysErr.None { return r }
+    if r.err != .None { return r }
     if !core.IsNative(io) {
         // A simulated Io answers with its own runtime handles (std.sim's
         // pipe), which are not OS handles to wrap.
         ends[0] = Trunc[uint](r.value)
         ends[1] = Trunc[uint](r.os)
-        return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        return core.IoResult(value: 0, err: .None, os: 0)
     }
     rd := Trunc[uint](r.value)
     wr := Trunc[uint](r.os)
@@ -149,11 +149,11 @@ export PipeOpen(io: Io, ends: mut [2]uint): core.IoResult {
         } else {
             _ = sys.Close(wr)
         }
-        return Fail(core.SysErr.Other)
+        return Fail(.Other)
     }
     ends[0] = hr
     ends[1] = hw
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 /// KindDiskFile is sys.HandleKind's answer for a disk file.
@@ -179,14 +179,14 @@ SpawnJob(a: *core.IoCallArgs) {
         // since PipeLend's descriptor can be 0 when fd 0 is free.
         var own: [3]uint = [0; 3]
         var owned: u32 = 0
-        var r := sys.OsResult(value: 0, err: core.SysErr.None, os: 0)
+        var r := sys.OsResult(value: 0, err: .None, os: 0)
         for i in 0..3 {
             if (*s).stdio[i] != core.IoStdHandle { continue }
             rec := Rec((*s).src[i])
             src[i] = (*rec).os
-            if Target.os == Os.Windows && (*rec).async && (*rec).kind == KindDiskFile {
+            if Target.os == .Windows && (*rec).async && (*rec).kind == KindDiskFile {
                 o := sys.ReOpenSync((*rec).os, i != 0)
-                if o.err != core.SysErr.None {
+                if o.err != .None {
                     r = o
                     break
                 }
@@ -194,11 +194,11 @@ SpawnJob(a: *core.IoCallArgs) {
                 owned |= u32(1) << Trunc[u32](i)
                 src[i] = own[i]
             }
-            if Target.os == Os.Linux && (*rec).async && (*rec).kind == KindPipe {
+            if Target.os == .Linux && (*rec).async && (*rec).kind == KindPipe {
                 // A proc.Pipe end on the poller: the child gets a
                 // blocking end of the same pipe.
                 o := sys.PipeLend((*rec).os)
-                if o.err != core.SysErr.None {
+                if o.err != .None {
                     r = o
                     break
                 }
@@ -219,17 +219,17 @@ SpawnJob(a: *core.IoCallArgs) {
         var nowned: u64 = 0
         var reopen: u64 = 0
         if named.Len() > sys.PassMax {
-            r = sys.OsResult(value: 0, err: core.SysErr.Other, os: 0)
-        } else if r.err == core.SysErr.None {
+            r = sys.OsResult(value: 0, err: .Other, os: 0)
+        } else if r.err == .None {
             for i, x in named {
                 rec := Rec(x)
                 nos[i] = (*rec).os
-                if Target.os == Os.Windows && (*rec).async && (*rec).kind == KindDiskFile {
+                if Target.os == .Windows && (*rec).async && (*rec).kind == KindDiskFile {
                     reopen |= u64(1) << Trunc[u64](i)
                 }
-                if Target.os == Os.Linux && (*rec).async && (*rec).kind == KindPipe {
+                if Target.os == .Linux && (*rec).async && (*rec).kind == KindPipe {
                     o := sys.PipeLend((*rec).os)
-                    if o.err != core.SysErr.None {
+                    if o.err != .None {
                         r = o
                         break
                     }
@@ -240,7 +240,7 @@ SpawnJob(a: *core.IoCallArgs) {
                 }
             }
         }
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             args := raw.Slice(raw.PtrCast[u8, str]((*a).p), (*a).pn)
             env := raw.Slice(raw.PtrCast[u8, str]((*a).q), (*a).qn)
             dir := raw.Str((*a).out, (*a).outn)
@@ -309,17 +309,17 @@ export SpawnNamed(
     s: mut core.IoSpawnReq,
     named: []uint,
 ): core.IoResult {
-    if Target.os != Os.Windows || s.pty == 0 || !core.IsNative(io) {
+    if Target.os != .Windows || s.pty == 0 || !core.IsNative(io) {
         return SpawnOn(io, args, env, dir, s, named)
     }
     term := s.pty
     c := ConsoleOf(term)
     b := ConsoleSpawnBegin(c)
-    if b.err != core.SysErr.None { return core.IoResult(value: 0, err: b.err, os: b.os) }
+    if b.err != .None { return core.IoResult(value: 0, err: b.err, os: b.os) }
     s.pty = Trunc[uint](b.value)
     r := SpawnOn(io, args, env, dir, s, named)
     s.pty = term
-    started := r.err == core.SysErr.None
+    started := r.err == .None
     if started {
         unsafe "the process record SpawnOn just made, not yet shared" {
             (*Rec(Trunc[uint](r.value))).dir = raw.PtrCast[Console, u8](c)
@@ -340,7 +340,7 @@ SpawnOn(
     named: []uint,
 ): core.IoResult {
     for i in 0..3 {
-        if s.stdio[i] == core.IoStdHandle && s.src[i] == 0 { return Fail(core.SysErr.Other) }
+        if s.stdio[i] == core.IoStdHandle && s.src[i] == 0 { return Fail(.Other) }
     }
     Reap()
     var a := CallOf(core.IoOpSpawn, core.IoRouteWhole, 0, SpawnJob)
@@ -356,7 +356,7 @@ SpawnOn(
         a.w.c = i64(named.Len())
     }
     r := Run(io, mut a)
-    if r.err != core.SysErr.None || !core.IsNative(io) {
+    if r.err != .None || !core.IsNative(io) {
         // A simulated Io's answer holds its own runtime handles already.
         return r
     }
@@ -398,7 +398,7 @@ SpawnOn(
             s.job = 0
         }
         s.pipes = [0; 3]
-        return Fail(core.SysErr.Other)
+        return Fail(.Other)
     }
     if s.group {
         unsafe "ph is the record NewProcHandle just made, not yet shared" {
@@ -411,7 +411,7 @@ SpawnOn(
     for x in named {
         PassOn(x)
     }
-    return core.IoResult(value: Trunc[i64](ph), err: core.SysErr.None, os: s.pid)
+    return core.IoResult(value: Trunc[i64](ph), err: .None, os: s.pid)
 }
 
 GroupEndJob(a: *core.IoCallArgs) {
@@ -432,7 +432,7 @@ GroupEndJob(a: *core.IoCallArgs) {
 /// O(1) besides the wait; allocates nothing.
 export ChildWait(io: Io, h: uint, job: uint): core.IoResult {
     r := core.IoProcWait(io, h)
-    if Target.os == Os.Windows && r.err == core.SysErr.None && !IsForeign(h) {
+    if Target.os == .Windows && r.err == .None && !IsForeign(h) {
         unsafe "h is the caller's live process record" {
             rec := Rec(h)
             if !raw.IsNull((*rec).dir) {
@@ -442,7 +442,7 @@ export ChildWait(io: Io, h: uint, job: uint): core.IoResult {
             }
         }
     }
-    if r.err == core.SysErr.None && job != 0 {
+    if r.err == .None && job != 0 {
         var a := CallOf(core.IoOpGroupEnd, core.IoRouteInline, 0, GroupEndJob)
         a.w.a = Trunc[i64](job)
         _ = Run(core.IoMasked(io), mut a)
@@ -457,7 +457,7 @@ SignalJob(a: *core.IoCallArgs) {
         if (*r).family == 1 {
             // Ended and reaped: nothing to signal, and a group's id may be
             // another's now.
-            Set(a, sys.OsResult(value: 0, err: core.SysErr.None, os: 0))
+            Set(a, sys.OsResult(value: 0, err: .None, os: 0))
             return
         }
         Set(a, sys.ChildSignal((*r).os, w.b == 1, w.c, Trunc[uint](w.d), Trunc[u32](w.a)))
@@ -475,7 +475,7 @@ export ChildSignal(io: Io, h: uint, group: bool, pid: i64, job: uint, sig: u32):
     if IsForeign(h) {
         unsafe "h is the caller's live foreign record; dir is null or its owner's static ForeignOps" {
             ops := (*Rec(h)).dir
-            if raw.IsNull(ops) { return Fail(core.SysErr.Closed) }
+            if raw.IsNull(ops) { return Fail(.Closed) }
             f := (*raw.PtrCast[u8, ForeignOps](ops)).signal
             return f(h, sig)
         }
@@ -495,7 +495,7 @@ DetachJob(a: *core.IoCallArgs) {
         if job != 0 {
             sys.GroupClose(job)
         }
-        if Target.os == Os.Windows || (*Rec(h)).family == 1 {
+        if Target.os == .Windows || (*Rec(h)).family == 1 {
             Set(a, CloseRuntimeHandle(h))
             return
         }
@@ -505,9 +505,9 @@ DetachJob(a: *core.IoCallArgs) {
             // it below the children still held.
             _ = Reaper.live.Add(1)
             set := Trunc[uint](Reaper.set.Load())
-            if sys.ReapSetAdd(set, (*Rec(h)).os, u64(h), false).err == core.SysErr.None {
+            if sys.ReapSetAdd(set, (*Rec(h)).os, u64(h), false).err == .None {
                 // h now belongs to the reaper, which may free it at once.
-                Set(a, sys.OsResult(value: 0, err: core.SysErr.None, os: 0))
+                Set(a, sys.OsResult(value: 0, err: .None, os: 0))
                 return
             }
             // Edge: none; a count: the set refused h, so the reaper never
@@ -528,7 +528,7 @@ DetachJob(a: *core.IoCallArgs) {
         raw.Write(n, DetachNode(h, next: Detached.head.Load()))
         Detached.head.Store(u64(raw.Addr(p)))
         Unlock(&Detached.lock)
-        Set(a, sys.OsResult(value: 0, err: core.SysErr.None, os: 0))
+        Set(a, sys.OsResult(value: 0, err: .None, os: 0))
     }
 }
 
@@ -567,7 +567,7 @@ ReaperOn(): bool {
     // and sys.ThreadStart orders both before the reaper thread's start.
     if s == ReaperIdle && Reaper.state.Cas(ReaperIdle, ReaperStarting) {
         o := sys.ReapSetOpen()
-        var ok := o.err == core.SysErr.None
+        var ok := o.err == .None
         if ok {
             Reaper.set.Store(Trunc[u64](o.value))
             unsafe "the reaper runs ReaperMain until the process exits; it takes no argument" {
@@ -575,7 +575,7 @@ ReaperOn(): bool {
                     ReaperMain,
                     raw.Null[u8](),
                     ReaperStack,
-                ).err == core.SysErr.None
+                ).err == .None
             }
             if !ok {
                 _ = sys.Close(Trunc[uint](o.value))
@@ -612,7 +612,7 @@ ReaperMain(arg: *u8) {
     var pause: i64 = ReaperPauseMin
     for {
         r := sys.ReapSetWait(set, mut tags)
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             sys.SleepNanos(pause)
             pause = if pause >= ReaperPauseMax / 2 { ReaperPauseMax } else { pause * 2 }
             continue
@@ -684,13 +684,13 @@ TermOpenJob(a: *core.IoCallArgs) {
 export TermOpen(io: Io, t: mut [2]uint): core.IoResult {
     var a := CallOf(core.IoOpTermOpen, core.IoRouteInline, 0, TermOpenJob)
     r := Run(io, mut a)
-    if r.err != core.SysErr.None { return r }
+    if r.err != .None { return r }
     if !core.IsNative(io) {
         // A simulated Io answers with its own runtime handles, which are
         // not OS handles to wrap (as PipeOpen's).
         t[0] = Trunc[uint](r.value)
         t[1] = Trunc[uint](r.os)
-        return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        return core.IoResult(value: 0, err: .None, os: 0)
     }
     i := Trunc[uint](r.value)
     o := Trunc[uint](r.os)
@@ -712,11 +712,11 @@ export TermOpen(io: Io, t: mut [2]uint): core.IoResult {
                 _ = sys.Close(o)
             }
         }
-        return Fail(core.SysErr.Other)
+        return Fail(.Other)
     }
     t[0] = hi
     t[1] = ho
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 // ReadyJob is IoRouteReady's job, which the native entry never runs.

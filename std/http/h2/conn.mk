@@ -192,10 +192,7 @@ export Conn.Client(
         s.CancelAfter(lim.write_limit)
         conn.WriteAll(io, preface[0..plen]) else e {
             err = some(e)
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             expired = task.LimitHit(&s, canceled)
         }
     }
@@ -277,10 +274,7 @@ InitServerConn(
         s.CancelAfter(lim.write_limit)
         conn.WriteAll(io, preface[0..plen]) else e {
             err = some(e)
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             expired = task.LimitHit(&s, canceled)
         }
     }
@@ -500,19 +494,13 @@ Conn.SendCloseGoaway(&self, io: Io): Error!void {
         s.CancelAfter(self.lim.close_limit)
         self.Core().wl.Acquire(io, 1) else e {
             err = some(e)
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             expired = task.LimitHit(&s, canceled)
         }
         if err.IsNone() {
             _ = self.WriteTurnLocked(io, true) else e {
                 err = some(e)
-                canceled := match e {
-                    Canceled { true }
-                    _ { false }
-                }
+                canceled := e is Canceled
                 expired = task.LimitHit(&s, canceled)
             }
             self.Core().wl.Release(1)
@@ -660,7 +648,7 @@ Conn.FailConn(&self, nc: Io, err: Error, goaway_code: ?u32, shutdown_now: bool) 
         }
     }
     if shutdown_now {
-        self.NetConn().Shutdown(nc, net.Shutdown.Both) else {}
+        self.NetConn().Shutdown(nc, .Both) else {}
     }
     if wake_writer {
         self.Core().wr_wake.NotifyOne()

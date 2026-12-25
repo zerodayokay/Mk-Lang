@@ -64,10 +64,7 @@ PngColorType(p: Pixels): u8 {
 
 // IsWide reports whether p has 16 bits per channel.
 IsWide(p: Pixels): bool {
-    return match p {
-        Pixels.Gray16 | Pixels.Rgb16 | Pixels.Rgba16 { true }
-        _ { false }
-    }
+    return p is Pixels.Gray16 | Pixels.Rgb16 | Pixels.Rgba16
 }
 
 // PixelsEq reports whether two Pixels values name the same format.

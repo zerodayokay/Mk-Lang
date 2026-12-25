@@ -44,7 +44,7 @@ SetBit(set: PercentSet): u8 {
 // Mark adds the sets of flags to each byte of chars.
 Mark(t: mut [128]u8, chars: str, flags: u8) {
     for c in chars.AsBytes() {
-        t[int(c)] = t[int(c)] | flags
+        t[c] = t[c] | flags
     }
 }
 
@@ -73,7 +73,7 @@ const UpperHex: str = "0123456789ABCDEF"
 
 // InSet is whether byte c is in the set whose flag is bit.
 InSet(c: u8, bit: u8, flags: &[128]u8): bool {
-    return c >= 0x80 || flags[int(c)] & bit != 0
+    return c >= 0x80 || flags[c] & bit != 0
 }
 
 /// Has is whether PercentEncode with this set writes b as `%` and two hex
@@ -111,8 +111,8 @@ export PercentEncode(a: &Arena, s: []u8, set: PercentSet): OutOfMemory!str from 
         } else {
             var d := mut out[o..o + 3]
             d[0] = b'%'
-            d[1] = digits[int(c >> 4)]
-            d[2] = digits[int(c & 15)]
+            d[1] = digits[c >> 4]
+            d[2] = digits[c & 15]
             o += 3
         }
     }
@@ -124,8 +124,8 @@ export PercentEncode(a: &Arena, s: []u8, set: PercentSet): OutOfMemory!str from 
 // hex digits follow it.
 Escape(b: []u8, i: int, dec: &[256]u8): ?u8 {
     if b[i] != b'%' || i + 2 >= b.Len() { return none }
-    hi := dec[int(b[i + 1])]
-    lo := dec[int(b[i + 2])]
+    hi := dec[b[i + 1]]
+    lo := dec[b[i + 2]]
     if (hi | lo) >= 0x80 { return none }
     return some((hi << 4) | lo)
 }

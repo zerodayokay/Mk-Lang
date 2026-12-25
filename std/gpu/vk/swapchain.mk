@@ -780,7 +780,7 @@ export Device.SwapchainAcquire(
     st.swapchains[sc_idx].pending_wait_acq_idx = ai
     st.swapchains[sc_idx].acq[ai].signaled_unused = true
 
-    vid := st.swapchains[sc_idx].images[int(img_idx)].view_id
+    vid := st.swapchains[sc_idx].images[img_idx].view_id
     return AcquireResult(status: 0, view_id: vid, image_idx: img_idx)
 }
 
@@ -801,7 +801,7 @@ RunPresentSys(arg: *u8) {
         st := raw.FromAddr[VkDeviceState]((*a).st_ptr)
         sc := mut (*st).swapchains[(*a).sc_idx]
         q := HandleFrom[vulkan.VkQueueT]((*st).queue)
-        img := mut sc.images[int((*a).img_idx)]
+        img := mut sc.images[(*a).img_idx]
 
         // A submit for other work may have waited on the acquire semaphore
         // without transitioning this image.
@@ -970,7 +970,7 @@ export Device.SwapchainPresent(
     if !sc.handed_out || sc.handed_image != img_idx { fail SurfaceLost }
     var prep_slot := -1
     var prep_cmd: u64 = 0
-    if sc.images[int(img_idx)].tracked_layout != vulkan.VkImageLayoutPresentSrcKhr {
+    if sc.images[img_idx].tracked_layout != vulkan.VkImageLayoutPresentSrcKhr {
         prep_slot = try AcquireCmdSlot(self.heap.Alloc(), st)
         prep_cmd = st.cmd_slots[prep_slot].buf
     }

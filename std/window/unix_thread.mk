@@ -31,11 +31,11 @@ var UnixThread: UnixThreadState = UnixThreadState(
 )
 
 UnixWindowTarget(): bool {
-    return Target.os == core.Os.Linux || Target.os == core.Os.Macos
+    return Target.os == .Linux || Target.os == .Macos
 }
 
 WindowSupported(): bool {
-    return Target.os == core.Os.Windows || UnixWindowTarget()
+    return Target.os == .Windows || UnixWindowTarget()
 }
 
 EnsureUnixWindowThread(io: Io): Error!void {
@@ -57,13 +57,13 @@ EnsureUnixWindowThread(io: Io): Error!void {
                 atomic.Acquire,
             )
             if ce.ok {
-                if Target.os == core.Os.Macos {
+                if Target.os == .Macos {
                     if !task.MainThreadService(UnixMacPump) {
                         UnixInitFailed(0)
                     }
-                } else if Target.os == core.Os.Linux {
+                } else if Target.os == .Linux {
                     start := sys.ThreadStart(UnixLinuxEntry, raw.Null[u8](), 8 << 20)
-                    if start.err != core.SysErr.None {
+                    if start.err != .None {
                         UnixInitFailed(start.os)
                     }
                 }
@@ -82,7 +82,7 @@ UnixInitFailed(code: i64) {
 
 UnixInit(): bool {
     lib := GlfwLibrary()
-    if lib.err != core.SysErr.None {
+    if lib.err != .None {
         UnixInitFailed(lib.os)
         return false
     }
@@ -117,9 +117,9 @@ UnixInit(): bool {
 
 UnixWake() {
     if !UnixThread.bell.Ring() { return }
-    if Target.os == core.Os.Macos {
+    if Target.os == .Macos {
         task.WakeMainThreadService()
-    } else if Target.os == core.Os.Linux {
+    } else if Target.os == .Linux {
         if UnixThread.linux_awake.Load(atomic.SeqCst) == 0 {
             sys.SemPost(&UnixThread.linux_idle, 1)
         } else {
@@ -131,7 +131,6 @@ UnixWake() {
 }
 
 UnixLinuxEntry(arg: *u8) {
-    _ = arg
     if !UnixInit() { return }
     for {
         DrainUnixRequests()

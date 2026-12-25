@@ -75,26 +75,26 @@ ParseDomValue(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a
     if c == 0x22 {
         p.i = i + 1
         s := try ParseStr(a, text, p)
-        return DomValue.Text(s)
+        return .Text(s)
     }
     if c == 0x7B { return try ParseDomObject(a, text, p) }
     if c == 0x5B { return try ParseDomArray(a, text, p) }
     if c == 0x2D || (c -% 0x30) < 10 {
         e := try ScanNumber(b, i)
         p.i = e
-        return DomValue.Number(text: text[i..e])
+        return .Number(text: text[i..e])
     }
     if c == 0x74 {
         p.i = try Word(b, i, "true")
-        return DomValue.Bool(b: true)
+        return .Bool(b: true)
     }
     if c == 0x66 {
         p.i = try Word(b, i, "false")
-        return DomValue.Bool(b: false)
+        return .Bool(b: false)
     }
     if c == 0x6E {
         p.i = try Word(b, i, "null")
-        return DomValue.Null
+        return .Null
     }
     fail Syntax(offset: i)
 }
@@ -110,7 +110,7 @@ ParseDomArray(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a
     if i < n && b[i] == 0x5D {
         p.i = i + 1
         p.depth -= 1
-        return DomValue.Array(items)
+        return .Array(items)
     }
     for {
         p.i = i
@@ -128,7 +128,7 @@ ParseDomArray(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a
     }
     p.i = i + 1
     p.depth -= 1
-    return DomValue.Array(items)
+    return .Array(items)
 }
 
 // ParseDomObject: p.i is at '{'. Members keep their order and duplicates.
@@ -142,7 +142,7 @@ ParseDomObject(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from 
     if i < n && b[i] == 0x7D {
         p.i = i + 1
         p.depth -= 1
-        return DomValue.Object(members)
+        return .Object(members)
     }
     for {
         if i >= n { fail Syntax(offset: n) }
@@ -167,7 +167,7 @@ ParseDomObject(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from 
     }
     p.i = i + 1
     p.depth -= 1
-    return DomValue.Object(members)
+    return .Object(members)
 }
 
 // ParseStr: p.i is just after the opening quote; on return it is just after

@@ -117,8 +117,8 @@ export struct Command {
 
 /// No arguments, the environment inherited, this process's directory, the
 /// three streams inherited, no group, no terminal, no other handle.
-export const DefaultCommand: Command = Command(args: [], env: Env.Inherit, dir: none, stdin: Stdio.Inherit,
-    stdout: Stdio.Inherit, stderr: Stdio.Inherit, group: false, terminal: none, handles: [], sealed: 0)
+export const DefaultCommand: Command = Command(args: [], env: .Inherit, dir: none, stdin: .Inherit,
+    stdout: .Inherit, stderr: .Inherit, group: false, terminal: none, handles: [], sealed: 0)
 
 // PassMax is the most handles a Command names (sys.PassMax).
 const PassMax: int = 64
@@ -135,13 +135,13 @@ Named(hs: []Pass, out: mut [64]uint): Error!int {
         h := match p {
             .File(f) { f.IoHandle() }
             .Stream(s) {
-                if Target.os == core.Os.Windows { fail Unsupported }
+                if Target.os == .Windows { fail Unsupported }
                 s.IoHandle()
             }
             .Listener(l) {
                 // A Unix-domain listener (port 0): Windows' PassKind cannot
                 // name an AF_UNIX socket's family for the child.
-                if Target.os == core.Os.Windows && l.Port() == 0 { fail Unsupported }
+                if Target.os == .Windows && l.Port() == 0 { fail Unsupported }
                 l.IoHandle()
             }
             .Reader(r) { if r.lend { r.h } else { 0 } }
@@ -162,7 +162,7 @@ NamesHandles(v: str): bool {
     if b.Len() < n.Len() { return false }
     for i, c in n.AsBytes() {
         var x := b[i]
-        if Target.os == core.Os.Windows && x >= 97 && x <= 122 {
+        if Target.os == .Windows && x >= 97 && x <= 122 {
             x -= 32
         }
         if x != c { return false }
@@ -187,7 +187,7 @@ HasNul(s: str): bool {
 // mode, or a lent stream with no handle (Mode refuses it); for PtyOpen a
 // size outside 1 to 32,767 (SizeOk refuses it first). O(1).
 SpawnCheck(r: core.IoResult): Error!i64 {
-    if r.err == core.SysErr.Other && r.os == 0 { fail OutOfMemory }
+    if r.err == .Other && r.os == 0 { fail OutOfMemory }
     return try Check(r)
 }
 
@@ -212,7 +212,7 @@ DirFailure(io: Io, dir: str, e: Error): Error {
             _ { e }
         }
     }
-    return if info.kind == fs.Kind.Dir { e } else { NotFound }
+    return if info.kind == .Dir { e } else { NotFound }
 }
 
 // Mode sets stream i (0 stdin, 1 stdout, 2 stderr) of s from d: its
@@ -378,7 +378,7 @@ export Spawn(
     // current directory is never searched, and takes a relative path in
     // dir, as Linux's chdir before execve does; on Linux the runtime
     // searches.
-    win := Target.os == core.Os.Windows
+    win := Target.os == .Windows
     // An empty args[0] is this program on the OS's Io; any other Io's
     // spawn takes it as it is (a Sim's child is simulated whatever it
     // names), and nothing here asks the host for a path.

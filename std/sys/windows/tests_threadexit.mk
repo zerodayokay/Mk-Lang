@@ -9,7 +9,6 @@
 // sample taken before (or a deadline passes). Run by `mk test
 // --std=std.sys -run ThreadExit` (std/sys-threadexit_test.go).
 
-import std.core
 import std.raw
 
 struct TeState {
@@ -66,14 +65,14 @@ test "ThreadExit 512 started threads that end give back their handles" {
     // exists before the sample.
     base := Te.done.Load()
     for _ in 0..8 {
-        Assert(ThreadStart(TeBump, raw.Null[u8](), 65536).err == core.SysErr.None)
+        Assert(ThreadStart(TeBump, raw.Null[u8](), 65536).err == .None)
     }
     Assert(TeAwait(base, 8))
     _ = TeSettle(0)
     before := HandleCount()
     Assert(before > 0)
     for i in 0..512 {
-        Assert(ThreadStart(TeBump, raw.Null[u8](), 65536).err == core.SysErr.None)
+        Assert(ThreadStart(TeBump, raw.Null[u8](), 65536).err == .None)
         if i % 64 == 63 {
             Assert(TeAwait(base, Trunc[u64](i64(8 + i + 1))))
         }
@@ -87,14 +86,14 @@ test "ThreadExit 256 joined threads give back their handles" {
     base := Te.done.Load()
     for _ in 0..4 {
         r := ThreadStartJoin(TeBump, raw.Null[u8](), 65536)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         ThreadJoin(r.value)
     }
     _ = TeSettle(0)
     before := HandleCount()
     for _ in 0..256 {
         r := ThreadStartJoin(TeBump, raw.Null[u8](), 65536)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         ThreadJoin(r.value)
     }
     Assert(Te.done.Load() - base == 260)
@@ -109,7 +108,7 @@ test "ThreadExit 64 threads alive at once hold their handles only while they run
     var vals: [64]i64 = [0; 64]
     for i in 0..64 {
         r := ThreadStart(TeHold, raw.Null[u8](), 65536)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         Assert(r.value != 0)
         vals[i] = r.value
     }
@@ -132,11 +131,11 @@ test "ThreadExit 64 threads alive at once hold their handles only while they run
 test "ThreadExit a started thread's value is its id, and a joined thread's an open handle" {
     base := Te.done.Load()
     r := ThreadStart(TeId, raw.Null[u8](), 65536)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     Assert(TeAwait(base, 1))
     Assert(Cast[u64](r.value) == Te.id.Load())
     j := ThreadStartJoin(TeId, raw.Null[u8](), 65536)
-    Assert(j.err == core.SysErr.None)
+    Assert(j.err == .None)
     ThreadJoin(j.value)
     Assert(Te.id.Load() != Cast[u64](r.value) && Te.id.Load() != 0)
     Assert(Te.done.Load() - base == 2)
@@ -151,7 +150,7 @@ test "ThreadExit interrupts sent while threads end and slots are reused all answ
     for _ in 0..64 {
         for i in 0..32 {
             r := ThreadStart(TeBump, raw.Null[u8](), 65536)
-            Assert(r.err == core.SysErr.None)
+            Assert(r.err == .None)
             ids[i] = r.value
         }
         started += 32

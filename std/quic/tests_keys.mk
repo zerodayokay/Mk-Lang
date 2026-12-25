@@ -35,7 +35,7 @@ SealShortTest(
         pn_len,
     ) else fail TransportError(code: ErrInternal, frame: 0)
     return try sender.SealPacket(
-        Space.App,
+        .App,
         pn,
         hdr.header_len,
         hdr.pn_offset,
@@ -59,7 +59,7 @@ SealLongTest(
     now: time.Instant,
     pto: time.Duration,
 ): Error!int {
-    kind := if space == Space.Initial { PktInitial } else { PktHandshake }
+    kind := if space == .Initial { PktInitial } else { PktHandshake }
     pn_len := EncodePnLen(pn, -1)
     var pbuf: [256]u8 = [0; 256]
     (mut pbuf[0..payload.Len()]).CopyFrom(payload)
@@ -125,7 +125,7 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
     var plain: [256]u8 = [0; 256]
     n := SealLongTest(
         mut cli,
-        Space.Initial,
+        .Initial,
         &dcid,
         &scid,
         0,
@@ -138,7 +138,7 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
     match parsed {
         .Long(hdr, ..) {
             op := srv.OpenLong(
-                Space.Initial,
+                .Initial,
                 mut pkt[0..n],
                 hdr.pn_offset,
                 -1,
@@ -156,7 +156,7 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
     defer srv_retry.Wipe()
     n2 := SealLongTest(
         mut cli,
-        Space.Initial,
+        .Initial,
         &rscid,
         &scid,
         0,
@@ -172,7 +172,7 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
     match p_old {
         .Long(hdr, ..) {
             Assert(srv.OpenLong(
-                Space.Initial,
+                .Initial,
                 mut pkt_old[0..n2],
                 hdr.pn_offset,
                 -1,
@@ -186,7 +186,7 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
     match p_new {
         .Long(hdr, ..) {
             op := srv_retry.OpenLong(
-                Space.Initial,
+                .Initial,
                 mut pkt[0..n2],
                 hdr.pn_offset,
                 -1,
@@ -199,10 +199,10 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
 
     // DiscardInitial disables both Initial seal and open.
     cli.DiscardInitial()
-    Assert(!cli.HasWriteKeys(Space.Initial) && !cli.HasReadKeys(Space.Initial))
+    Assert(!cli.HasWriteKeys(.Initial) && !cli.HasReadKeys(.Initial))
     n3 := SealLongTest(
         mut srv_retry,
-        Space.Initial,
+        .Initial,
         &scid,
         &rscid,
         1,
@@ -215,7 +215,7 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
     match p3 {
         .Long(hdr, ..) {
             Assert(cli.OpenLong(
-                Space.Initial,
+                .Initial,
                 mut pkt[0..n3],
                 hdr.pn_offset,
                 -1,
@@ -230,13 +230,13 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
         sys.heap.Alloc(),
         mut cli,
         mut srv_retry,
-        Space.Handshake,
-        Suite.Aes128Gcm,
+        .Handshake,
+        .Aes128Gcm,
     )
-    Assert(cli.HasWriteKeys(Space.Handshake) && srv_retry.HasReadKeys(Space.Handshake))
+    Assert(cli.HasWriteKeys(.Handshake) && srv_retry.HasReadKeys(.Handshake))
     nh := SealLongTest(
         mut cli,
-        Space.Handshake,
+        .Handshake,
         &rscid,
         &scid,
         0,
@@ -249,7 +249,7 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
     match ph {
         .Long(hdr, ..) {
             op := srv_retry.OpenLong(
-                Space.Handshake,
+                .Handshake,
                 mut pkt[0..nh],
                 hdr.pn_offset,
                 -1,
@@ -261,8 +261,8 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
     }
     cli.DiscardHandshake()
     srv_retry.DiscardHandshake()
-    Assert(!cli.HasWriteKeys(Space.Handshake) && !cli.HasReadKeys(Space.Handshake))
-    Assert(!srv_retry.HasWriteKeys(Space.Handshake) && !srv_retry.HasReadKeys(Space.Handshake))
+    Assert(!cli.HasWriteKeys(.Handshake) && !cli.HasReadKeys(.Handshake))
+    Assert(!srv_retry.HasWriteKeys(.Handshake) && !srv_retry.HasReadKeys(.Handshake))
 }
 
 test "RFC 9001 6: bidirectional key update, ahead-derived keys, 3*PTO retention, and KEY_UPDATE_ERROR" (sys: &System) {
@@ -276,7 +276,7 @@ test "RFC 9001 6: bidirectional key update, ahead-derived keys, 3*PTO retention,
     var srv := KeyRing.New(&dcid, false)
     defer srv.Wipe()
 
-    InstallMatchedSecrets(sys.heap.Alloc(), mut cli, mut srv, Space.App, Suite.Aes128Gcm)
+    InstallMatchedSecrets(sys.heap.Alloc(), mut cli, mut srv, .App, .Aes128Gcm)
     cli.SetHandshakeConfirmed()
     srv.SetHandshakeConfirmed()
 
@@ -375,7 +375,7 @@ test "RFC 9001 6: bidirectional key update, ahead-derived keys, 3*PTO retention,
     defer cli2.Wipe()
     var srv2 := KeyRing.New(&dcid, false)
     defer srv2.Wipe()
-    InstallMatchedSecrets(sys.heap.Alloc(), mut cli2, mut srv2, Space.App, Suite.Chacha20Poly1305)
+    InstallMatchedSecrets(sys.heap.Alloc(), mut cli2, mut srv2, .App, .Chacha20Poly1305)
     cli2.SetHandshakeConfirmed()
     srv2.SetHandshakeConfirmed()
     // Advance srv2 to pn=0..1, then peer initiates update at pn=1 -> min_pn_cur_read=1.
@@ -396,18 +396,15 @@ test "RFC 9001 6: bidirectional key update, ahead-derived keys, 3*PTO retention,
         sys.heap.Alloc(),
         mut old_cli,
         mut cli2,
-        Space.App,
-        Suite.Chacha20Poly1305,
+        .App,
+        .Chacha20Poly1305,
     )
     n_old_hi := SealShortTest(mut old_cli, &dcid, 5, b"\x01old", mut pkt, now, pto).Must()
     var got_ku_err := false
     match ParsePacket(pkt[0..n_old_hi], LocalCidLen).Must() {
         .Short(hdr, ..) {
             _ = srv2.OpenShort(mut pkt[0..n_old_hi], &hdr, 1, 5, now, pto, mut plain) else e {
-                match e {
-                    TransportError(code, ..) { got_ku_err = code == ErrKeyUpdate }
-                    _ {}
-                }
+                if e is TransportError(code, ..) { got_ku_err = code == ErrKeyUpdate }
                 none
             }
         }
@@ -430,11 +427,11 @@ test "RFC 9001 5.5, 6.6: AEAD confidentiality and integrity limit hooks and defa
 
     sec: [32]u8 = [0x33; 32]
     a := sys.heap.Alloc()
-    gcm.InstallSecret(a, Space.App, true, Suite.Aes128Gcm, &sec).Must()
-    gcm.InstallSecret(a, Space.App, false, Suite.Aes128Gcm, &sec).Must()
+    gcm.InstallSecret(a, .App, true, .Aes128Gcm, &sec).Must()
+    gcm.InstallSecret(a, .App, false, .Aes128Gcm, &sec).Must()
     gcm.SetHandshakeConfirmed()
-    cc.InstallSecret(a, Space.App, true, Suite.Chacha20Poly1305, &sec).Must()
-    cc.InstallSecret(a, Space.App, false, Suite.Chacha20Poly1305, &sec).Must()
+    cc.InstallSecret(a, .App, true, .Chacha20Poly1305, &sec).Must()
+    cc.InstallSecret(a, .App, false, .Chacha20Poly1305, &sec).Must()
     cc.SetHandshakeConfirmed()
 
     Assert(gcm.ConfLimit() == AesGcmConfLimit && gcm.IntegLimit() == AesGcmIntegLimit)
@@ -463,10 +460,7 @@ test "RFC 9001 5.5, 6.6: AEAD confidentiality and integrity limit hooks and defa
             Assert(gcm.OpenShort(mut bad, &hdr, 0, 2, now, pto, mut plain).Must().IsNone())
             var got_lim := false
             _ = gcm.OpenShort(mut bad, &hdr, 0, 2, now, pto, mut plain) else e {
-                match e {
-                    TransportError(code, ..) { got_lim = code == ErrAeadLimitReached }
-                    _ {}
-                }
+                if e is TransportError(code, ..) { got_lim = code == ErrAeadLimitReached }
                 none
             }
             Assert(got_lim)

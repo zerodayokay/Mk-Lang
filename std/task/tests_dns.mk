@@ -174,7 +174,7 @@ DUdpServer(io: Io, u: uint, drops: &DCounts) {
     for {
         var from := Zero[core.IoAddr]()
         r := NativeRecvFrom(io, u, mut q, mut from)
-        if r.err != core.SysErr.None { return }
+        if r.err != .None { return }
         n := Trunc[int](r.value)
         if n < 12 { continue }
         var nb: [256]u8 = [0; 256]
@@ -257,14 +257,14 @@ DTcpServer(io: Io, l: uint, drops: &DCounts) {
     var m: [514]u8 = [0; 514]
     for {
         a := NativeAccept(io, l)
-        if a.err != core.SysErr.None { return }
+        if a.err != .None { return }
         c := Trunc[uint](a.value)
         var got := 0
         var want := 2
         var good := true
         for got < want && good {
             r := NativeRecv(io, c, mut q[got..want])
-            if r.err != core.SysErr.None || r.value <= 0 {
+            if r.err != .None || r.value <= 0 {
                 good = false
             } else {
                 got += Trunc[int](r.value)
@@ -317,7 +317,7 @@ test "RT-Os-Dns the stub resolver against a fake nameserver on loopback" (sys: &
         s.go DTcpServer(sys.io, lh, &drops)
         // A then AAAA, in the answer's order; a final dot is the same name.
         r := DLook(sys.io, "a.test", mut out)
-        Assert(r.err == core.SysErr.None && r.value == 3)
+        Assert(r.err == .None && r.value == 3)
         Assert(DIp4(out[0], 10, 0, 0, 1) && DIp4(out[1], 10, 0, 0, 2))
         Assert(out[2].v6 && out[2].ip[0] == 0x20 && out[2].ip[15] == 1)
         Assert(DLook(sys.io, "A.Test.", mut out).value == 3)
@@ -330,30 +330,30 @@ test "RT-Os-Dns the stub resolver against a fake nameserver on loopback" (sys: &
         ).value == 2 && DIp4(two[1], 10, 0, 0, 2))
         // The CNAME chain, through compression pointers.
         r2 := DLook(sys.io, "c.test", mut out)
-        Assert(r2.err == core.SysErr.None && r2.value == 1 && DIp4(out[0], 10, 0, 0, 9))
+        Assert(r2.err == .None && r2.value == 1 && DIp4(out[0], 10, 0, 0, 9))
         // NXDOMAIN on the name and on its search form: NotFound.
-        Assert(DLook(sys.io, "nx.test", mut out).err == core.SysErr.NotFound)
+        Assert(DLook(sys.io, "nx.test", mut out).err == .NotFound)
         // Truncated over UDP, answered over TCP.
         r3 := DLook(sys.io, "tc.test", mut out)
-        Assert(r3.err == core.SysErr.None && r3.value == 1 && DIp4(out[0], 10, 0, 0, 7))
+        Assert(r3.err == .None && r3.value == 1 && DIp4(out[0], 10, 0, 0, 7))
         // A wrong id first: dropped, the right reply taken.
         r4 := DLook(sys.io, "id.test", mut out)
-        Assert(r4.err == core.SysErr.None && r4.value == 1 && DIp4(out[0], 10, 0, 0, 4))
+        Assert(r4.err == .None && r4.value == 1 && DIp4(out[0], 10, 0, 0, 4))
         // The search list first for a name with fewer than ndots dots.
         r5 := DLook(sys.io, "short", mut out)
-        Assert(r5.err == core.SysErr.None && r5.value == 1 && DIp4(out[0], 10, 0, 0, 5))
+        Assert(r5.err == .None && r5.value == 1 && DIp4(out[0], 10, 0, 0, 5))
         // SERVFAIL passes the server over; the search form is NXDOMAIN.
-        Assert(DLook(sys.io, "servfail.test", mut out).err == core.SysErr.NotFound)
+        Assert(DLook(sys.io, "servfail.test", mut out).err == .NotFound)
         // Both queries dropped once: the second attempt (after 1 s) answers.
         r6 := DLook(sys.io, "drop.test", mut out)
-        Assert(r6.err == core.SysErr.None && r6.value == 1 && DIp4(out[0], 10, 0, 0, 3))
+        Assert(r6.err == .None && r6.value == 1 && DIp4(out[0], 10, 0, 0, 3))
         // A looping owner name: the reply is bad, so no server answered
         // for the name (2 attempts of 1 s), and the search form is NXDOMAIN.
-        Assert(DLook(sys.io, "loop.test", mut out).err == core.SysErr.NotFound)
+        Assert(DLook(sys.io, "loop.test", mut out).err == .NotFound)
         // RFC 6761: .invalid is NotFound with no query (the server would
         // answer any name).
-        Assert(DLook(sys.io, "x.INVALID.", mut out).err == core.SysErr.NotFound)
-        Assert(DLook(sys.io, "notinvalid", mut out).err == core.SysErr.NotFound)
+        Assert(DLook(sys.io, "x.INVALID.", mut out).err == .NotFound)
+        Assert(DLook(sys.io, "notinvalid", mut out).err == .NotFound)
         s.Cancel()
     }
     DDown(sys.io, uh, lh)
@@ -478,21 +478,21 @@ DUp(io: Io): (u: uint, l: uint) {
     lo[0] = 127
     lo[3] = 1
     var l := NListen(io)
-    Assert(l.err == core.SysErr.None)
+    Assert(l.err == .None)
     var u := NativeUdp(io, core.IoAddr(ip: lo, port: Trunc[u16](l.os), v6: false, zone: 0))
     var spare: [256]uint = [0; 256]
     var tries := 0
-    for u.err != core.SysErr.None && tries < 256 {
+    for u.err != .None && tries < 256 {
         spare[tries] = Trunc[uint](l.value)
         l = NListen(io)
-        Assert(l.err == core.SysErr.None)
+        Assert(l.err == .None)
         u = NativeUdp(io, core.IoAddr(ip: lo, port: Trunc[u16](l.os), v6: false, zone: 0))
         tries += 1
     }
     for k in 0..tries {
         PClose(io, spare[k])
     }
-    Assert(u.err == core.SysErr.None)
+    Assert(u.err == .None)
     DnsTest.port.Store(Trunc[u32](l.os))
     unsafe "DConf is static text" {
         DnsTest.conf_at.Store(u64(raw.Addr(raw.StrData(DConf))))
@@ -519,18 +519,18 @@ test "RT-Os-Dns-Families a family that fails or is silent never hides the other'
         // A answers, AAAA is SERVFAIL on every attempt: the A address, at once.
         t0 := NativeNow(sys.io).value
         r := DLook(sys.io, "aonly.test", mut out)
-        Assert(r.err == core.SysErr.None && r.value == 1 && DIp4(out[0], 192, 0, 2, 1))
+        Assert(r.err == .None && r.value == 1 && DIp4(out[0], 192, 0, 2, 1))
         Assert(NativeNow(sys.io).value - t0 < 900_000_000)
         // A answers, AAAA is dropped: the A address after one timeout (1 s),
         // not after every attempt (2 s) and the search form.
         t1 := NativeNow(sys.io).value
         r2 := DLook(sys.io, "adrop.test", mut out)
-        Assert(r2.err == core.SysErr.None && r2.value == 1 && DIp4(out[0], 192, 0, 2, 1))
+        Assert(r2.err == .None && r2.value == 1 && DIp4(out[0], 192, 0, 2, 1))
         Assert(NativeNow(sys.io).value - t1 < 1_900_000_000)
         // A has no records, AAAA fails once and then answers: only AAAA is
         // asked again, and its address is the answer.
         r3 := DLook(sys.io, "six.test", mut out)
-        Assert(r3.err == core.SysErr.None && r3.value == 1 && out[0].v6 && out[0].ip[15] == 6)
+        Assert(r3.err == .None && r3.value == 1 && out[0].v6 && out[0].ip[15] == 6)
         Assert(cs.six.Load() == 2)
         s.Cancel()
     }
@@ -546,11 +546,11 @@ test "RT-Os-Dns-TcpMax a TCP answer of the largest length, and a prefix past the
         s.go DTcpServer(sys.io, l, &cs)
         // Prefix FF FF and 65,535 bytes: read whole (it was a bounds panic).
         r := DLook(sys.io, "huge.test", mut out)
-        Assert(r.err == core.SysErr.None && r.value == 1 && DIp4(out[0], 10, 0, 0, 8))
+        Assert(r.err == .None && r.value == 1 && DIp4(out[0], 10, 0, 0, 8))
         // Prefix FF FE, then 100 bytes and the close: no answer from the
         // name; its search form is NXDOMAIN.
         r2 := DLook(sys.io, "huge2.test", mut out)
-        Assert(r2.err == core.SysErr.NotFound)
+        Assert(r2.err == .NotFound)
         s.Cancel()
     }
     DDown(sys.io, u, l)
@@ -569,28 +569,28 @@ test "RT-Os-Dns-NoCancel a NoCancel lookup ends at its timeout, answers at once,
         // form is NXDOMAIN). Before the fix the receive waited for ever.
         r0 := DLook(sys.io, "dropall.test", mut out)
         r1 := DLook(nc, "dropall.test", mut out)
-        Assert(r0.err == core.SysErr.NotFound && r1.err == r0.err && r1.os == r0.os)
+        Assert(r0.err == .NotFound && r1.err == r0.err && r1.os == r0.os)
         // An answered lookup returns when its replies are in, not after the
         // timer's whole second.
         t0 := NativeNow(sys.io).value
         r2 := DLook(nc, "a.test", mut out)
-        Assert(r2.err == core.SysErr.None && r2.value == 3)
+        Assert(r2.err == .None && r2.value == 3)
         Assert(NativeNow(sys.io).value - t0 < 900_000_000)
         // Truncated over UDP, answered over TCP (DnsTcp's exchange), at once.
         t1 := NativeNow(sys.io).value
         r4 := DLook(nc, "tc.test", mut out)
-        Assert(r4.err == core.SysErr.None && r4.value == 1 && DIp4(out[0], 10, 0, 0, 7))
+        Assert(r4.err == .None && r4.value == 1 && DIp4(out[0], 10, 0, 0, 7))
         Assert(NativeNow(sys.io).value - t1 < 900_000_000)
         // In a cancelled scope, a NoCancel lookup still answers: its
         // exchange's own scope is not the cancelled one's child.
         scope c := sys.io.Scope() {
             c.Cancel()
             r3 := DLook(nc, "a.test", mut out)
-            Assert(r3.err == core.SysErr.None && r3.value == 3 && DIp4(out[0], 10, 0, 0, 1))
+            Assert(r3.err == .None && r3.value == 3 && DIp4(out[0], 10, 0, 0, 1))
             r5 := DLook(nc, "tc.test", mut out)
-            Assert(r5.err == core.SysErr.None && r5.value == 1 && DIp4(out[0], 10, 0, 0, 7))
+            Assert(r5.err == .None && r5.value == 1 && DIp4(out[0], 10, 0, 0, 7))
             // A cancellable lookup there is Canceled.
-            Assert(DLook(sys.io, "a.test", mut out).err == core.SysErr.Canceled)
+            Assert(DLook(sys.io, "a.test", mut out).err == .Canceled)
         }
         s.Cancel()
     }
@@ -604,7 +604,7 @@ DLookCancel(io: Io, got: &raw.Atomic[u32], took: &raw.Atomic[u64]) {
     t0 := NativeNow(io).value
     r := DnsLookup(io, "dropall.test".AsBytes(), mut out)
     took.Store(Trunc[u64](NativeNow(io).value - t0))
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         got.Store(1)
     } else {
         got.Store(2)
@@ -660,7 +660,7 @@ test "RT-Os-Dns-Cancel a cancel at each point of a lookup ends it as Canceled, a
 // DPutText writes s at off of the open file h: the offset after it.
 DPutText(io: Io, h: uint, off: int, s: str): int {
     w := NativeWrite(io, h, s.AsBytes(), i64(off))
-    Assert(w.err == core.SysErr.None && w.value == i64(s.Len()))
+    Assert(w.err == .None && w.value == i64(s.Len()))
     return off + s.Len()
 }
 
@@ -670,7 +670,7 @@ DPutText(io: Io, h: uint, off: int, s: str): int {
 // dropped), after.long, and last.example with no final newline.
 DHostsFile(io: Io, name: str) {
     o := NativeOpen(io, name, 1)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     h := Trunc[uint](o.value)
     var off := 0
     for _ in 0..2000 {
@@ -681,11 +681,11 @@ DHostsFile(io: Io, name: str) {
     var pad: [1000]u8 = [120; 1000]
     for _ in 0..70 {
         w := NativeWrite(io, h, &pad, i64(off))
-        Assert(w.err == core.SysErr.None && w.value == 1000)
+        Assert(w.err == .None && w.value == 1000)
         off += 1000
     }
     off = DPutText(io, h, off, "\n10.4.5.6 after.long\n10.7.8.9 last.example")
-    Assert(NativeClose(io, h).err == core.SysErr.None)
+    Assert(NativeClose(io, h).err == .None)
 }
 
 test "RT-Os-Hosts-Big a hosts file past one block is read to its end" (sys: &System) {
@@ -693,11 +693,11 @@ test "RT-Os-Hosts-Big a hosts file past one block is read to its end" (sys: &Sys
     DHostsFile(sys.io, name)
     var out: [8]core.IoAddr = [Zero[core.IoAddr](); 8]
     r := HostsLookup(sys.io, name, "far.example".AsBytes(), mut out)
-    Assert(r.err == core.SysErr.None && r.value == 1 && DIp4(out[0], 10, 1, 2, 3))
+    Assert(r.err == .None && r.value == 1 && DIp4(out[0], 10, 1, 2, 3))
     r2 := HostsLookup(sys.io, name, "AFTER.long".AsBytes(), mut out)
-    Assert(r2.err == core.SysErr.None && r2.value == 1 && DIp4(out[0], 10, 4, 5, 6))
+    Assert(r2.err == .None && r2.value == 1 && DIp4(out[0], 10, 4, 5, 6))
     r3 := HostsLookup(sys.io, name, "last.example".AsBytes(), mut out)
-    Assert(r3.err == core.SysErr.None && r3.value == 1 && DIp4(out[0], 10, 7, 8, 9))
+    Assert(r3.err == .None && r3.value == 1 && DIp4(out[0], 10, 7, 8, 9))
     // The line longer than the block is dropped whole.
     Assert(HostsLookup(sys.io, name, "inner.example".AsBytes(), mut out).value == 0)
     // Every filler line names alias-two: out fills up and the scan stops.
@@ -715,12 +715,12 @@ test "RT-Os-Hosts-Big a hosts file past one block is read to its end" (sys: &Sys
             s.go DUdpServer(sys.io, u, &cs)
             s.go DTcpServer(sys.io, l, &cs)
             n := NativeResolveAll(sys.io, "far.example", mut out)
-            Assert(n.err == core.SysErr.None && n.value == 1 && DIp4(out[0], 10, 1, 2, 3))
+            Assert(n.err == .None && n.value == 1 && DIp4(out[0], 10, 1, 2, 3))
             Assert(cs.seen.Load() == 0)
             s.Cancel()
         }
         HostsTest.path_len.Store(0)
         DDown(sys.io, u, l)
     }
-    Assert(NativeRemove(sys.io, name).err == core.SysErr.None)
+    Assert(NativeRemove(sys.io, name).err == .None)
 }

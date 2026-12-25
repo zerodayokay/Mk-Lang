@@ -233,7 +233,7 @@ test "SIM-Tape-FireUnknown a logged fire of a scope the replay has not armed div
 
 // TapeErr is e's name.
 TapeErr(a: &Arena, e: fs.Error | OutOfMemory): str from a {
-    return a.Fmt("{e}", (e)).Must()
+    return a.Fmt("{e}").Must()
 }
 
 // TapeFs makes the file system's call ops on io in the directory root
@@ -244,39 +244,39 @@ TapeErr(a: &Arena, e: fs.Error | OutOfMemory): str from a {
 // owner and an entry (IoOpEntryAt), RemoveAll (IoOpRemoveAt) and a Stat after it.
 TapeFs(a: &Arena, h: &Heap, io: Io, root: str): str from a {
     var s := "fs"
-    f := a.Fmt("{root}/f", (root)).Must()
-    g := a.Fmt("{root}/g", (root)).Must()
-    l := a.Fmt("{root}/l", (root)).Must()
-    sub := a.Fmt("{root}/sub", (root)).Must()
+    f := a.Fmt("{root}/f").Must()
+    g := a.Fmt("{root}/g").Must()
+    l := a.Fmt("{root}/l").Must()
+    sub := a.Fmt("{root}/sub").Must()
     cwd := fs.Cwd(a, io) else e {
         TapeErr(a, e)
     }
     abs := fs.Absolute(a, io, "x") else e {
         TapeErr(a, e)
     }
-    s = a.Fmt("{s} cwd={cwd} abs={abs}", (s, cwd, abs)).Must()
+    s = a.Fmt("{s} cwd={cwd} abs={abs}").Must()
     fs.MakeDirAll(io, sub) else e {
-        s = a.Fmt("{s} mkdir={e}", (s, e)).Must()
+        s = a.Fmt("{s} mkdir={e}").Must()
     }
     fs.WriteAll(io, f, "hello".AsBytes()) else e {
-        s = a.Fmt("{s} write={e}", (s, e)).Must()
+        s = a.Fmt("{s} write={e}").Must()
     }
     s = TapeStat(a, io, s, f, false)
     fs.SetModified(io, f, time.FromUnix(1_700_000_000, 0)) else e {
-        s = a.Fmt("{s} setmod={e}", (s, e)).Must()
+        s = a.Fmt("{s} setmod={e}").Must()
     }
     fs.SetPermissions(io, f, fs.Permissions(mode: 0o444)) else e {
-        s = a.Fmt("{s} setperm={e}", (s, e)).Must()
+        s = a.Fmt("{s} setperm={e}").Must()
     }
     s = TapeStat(a, io, s, f, false)
     fs.SetPermissions(io, f, fs.Permissions(mode: 0o666)) else e {
-        s = a.Fmt("{s} setperm={e}", (s, e)).Must()
+        s = a.Fmt("{s} setperm={e}").Must()
     }
     n := fs.Copy(io, f, g) else e {
-        s = a.Fmt("{s} copy={e}", (s, e)).Must()
+        s = a.Fmt("{s} copy={e}").Must()
         -1
     }
-    s = a.Fmt("{s} copied={n}", (s, n)).Must()
+    s = a.Fmt("{s} copied={n}").Must()
     var linked := true
     fs.Symlink(io, "f", l) else e {
         // A host without the link privilege (Windows without Developer
@@ -285,36 +285,36 @@ TapeFs(a: &Arena, h: &Heap, io: Io, root: str): str from a {
         // Windows answers Unsupported there (std/sys/windows/call.mk's
         // Symlink), spelled apart so the no-Unsupported assert below holds.
         linked = false
-        en := a.Fmt("{e}", (e)).Must()
+        en := a.Fmt("{e}").Must()
         k := if en == "Unsupported" { "unprivileged" } else { en }
-        s = a.Fmt("{s} symlink={k}", (s, k)).Must()
+        s = a.Fmt("{s} symlink={k}").Must()
     }
     if linked {
         t := fs.ReadLink(a, io, l) else e {
             TapeErr(a, e)
         }
-        s = a.Fmt("{s} target={t}", (s, t)).Must()
+        s = a.Fmt("{s} target={t}").Must()
         s = TapeStat(a, io, s, l, true)
     }
     s = TapeFile(a, io, s, g)
     var listed := 0
     var w := fs.Walk(h, io, root) else e {
-        s = a.Fmt("{s} walk={e}", (s, e)).Must()
+        s = a.Fmt("{s} walk={e}").Must()
         return s
     }
     for {
         x := w.Next(a, io) else e {
-            s = a.Fmt("{s} next={e}", (s, e)).Must()
+            s = a.Fmt("{s} next={e}").Must()
             break
         }
         if x.IsNone() { break }
         listed += 1
     }
     w.Close()
-    s = a.Fmt("{s} listed={listed}", (s, listed)).Must()
-    s = TapeHeld(a, io, s, a.Fmt("{root}/held", (root)).Must())
+    s = a.Fmt("{s} listed={listed}").Must()
+    s = TapeHeld(a, io, s, a.Fmt("{root}/held").Must())
     fs.RemoveAll(io, root) else e {
-        s = a.Fmt("{s} removeall={e}", (s, e)).Must()
+        s = a.Fmt("{s} removeall={e}").Must()
     }
     s = TapeStat(a, io, s, root, false)
     return s
@@ -322,13 +322,13 @@ TapeFs(a: &Arena, h: &Heap, io: Io, root: str): str from a {
 
 // TapeHeld adds to s what a directory made at p and held answers.
 TapeHeld(a: &Arena, io: Io, s: str, p: str): str from a {
-    d := fs.HeldDir.MakePrivate(io, p) else e return a.Fmt("{s} held={e}", (s, e)).Must()
+    d := fs.HeldDir.MakePrivate(io, p) else e return a.Fmt("{s} held={e}").Must()
     defer d.Close()
     at := d.Path(a, io) else e {
         TapeErr(a, e)
     }
-    r := d.Reach(io) else e return a.Fmt("{s} reach={e}", (s, e)).Must()
-    o := d.Owner(io) else e return a.Fmt("{s} owner={e}", (s, e)).Must()
+    r := d.Reach(io) else e return a.Fmt("{s} reach={e}").Must()
+    o := d.Owner(io) else e return a.Fmt("{s} owner={e}").Must()
     reach := match r {
         .Private { "private" }
         .Movable { "movable" }
@@ -340,19 +340,19 @@ TapeHeld(a: &Arena, io: Io, s: str, p: str): str from a {
         .Another { "another" }
         .Unknown { "unknown" }
     }
-    fs.MakeDir(io, a.Fmt("{p}/in", (p)).Must()) else {}
-    x := d.Entry(io, "in") else e return a.Fmt("{s} entry={e}", (s, e)).Must()
-    is_dir := x.kind == fs.Kind.Dir
-    return a.Fmt("{s} held={at} {reach} {owner} {is_dir}", (s, at, reach, owner, is_dir)).Must()
+    fs.MakeDir(io, a.Fmt("{p}/in").Must()) else {}
+    x := d.Entry(io, "in") else e return a.Fmt("{s} entry={e}").Must()
+    is_dir := x.kind == .Dir
+    return a.Fmt("{s} held={at} {reach} {owner} {is_dir}").Must()
 }
 
 // TapeStat adds to s what Stat (or StatLink) of p answered.
 TapeStat(a: &Arena, io: Io, s: str, p: str, link: bool): str from a {
     if link {
-        i := fs.StatLink(io, p) else e return a.Fmt("{s} stat={e}", (s, e)).Must()
+        i := fs.StatLink(io, p) else e return a.Fmt("{s} stat={e}").Must()
         return TapeInfo(a, s, i)
     }
-    i := fs.Stat(io, p) else e return a.Fmt("{s} stat={e}", (s, e)).Must()
+    i := fs.Stat(io, p) else e return a.Fmt("{s} stat={e}").Must()
     return TapeInfo(a, s, i)
 }
 
@@ -375,21 +375,21 @@ TapeInfo(a: &Arena, s: str, i: fs.Info): str from a {
 TapeFile(a: &Arena, io: Io, s: str, p: str): str from a {
     var o := fs.DefaultOptions
     o.write = true
-    var file := fs.OpenWith(io, p, o) else e return a.Fmt("{s} open={e}", (s, e)).Must()
+    var file := fs.OpenWith(io, p, o) else e return a.Fmt("{s} open={e}").Must()
     var r := s
-    end := file.Seek(io, 0, fs.Whence.End) else e {
-        r = a.Fmt("{r} seek={e}", (r, e)).Must()
+    end := file.Seek(io, 0, .End) else e {
+        r = a.Fmt("{r} seek={e}").Must()
         -1
     }
     file.Truncate(io, 3) else e {
-        r = a.Fmt("{r} truncate={e}", (r, e)).Must()
+        r = a.Fmt("{r} truncate={e}").Must()
     }
     size := file.Size(io) else e {
-        r = a.Fmt("{r} size={e}", (r, e)).Must()
+        r = a.Fmt("{r} size={e}").Must()
         -1
     }
     file.Close(io).Must()
-    return a.Fmt("{r} end={end} size={size}", (r, end, size)).Must()
+    return a.Fmt("{r} end={end} size={size}").Must()
 }
 
 // TapeRt makes the call ops std.rt names directly on io: DataSync and
@@ -400,24 +400,24 @@ TapeFile(a: &Arena, io: Io, s: str, p: str): str from a {
 TapeRt(a: &Arena, io: Io, p: str): str from a {
     var s := "rt"
     ho := core.IoOpen(io, p, 2)
-    if ho.err == core.SysErr.None {
+    if ho.err == .None {
         h := Trunc[uint](ho.value)
         ds := rt.FileDataSync(io, h)
         sk := rt.FileSeek(io, h, 0, 2)
         _ = core.IoClose(io, h)
         s = a.Fmt(
             "{s} datasync={e} seek={k},{v}",
-            (s, e: u32(ds.err), k: u32(sk.err), v: sk.value),
+            (e: u32(ds.err), k: u32(sk.err), v: sk.value),
         ).Must()
     } else {
-        s = a.Fmt("{s} open={e}", (s, e: u32(ho.err))).Must()
+        s = a.Fmt("{s} open={e}", (e: u32(ho.err))).Must()
     }
     it := rt.IsTerminal(io, 1)
     var w := Zero[core.IoWords]()
     ts := rt.TermSize(io, 1, mut w)
     s = a.Fmt(
         "{s} isterm={e},{v} termsize={f},{c},{r}",
-        (s, e: u32(it.err), v: it.value, f: u32(ts.err), c: w.a, r: w.b),
+        (e: u32(it.err), v: it.value, f: u32(ts.err), c: w.a, r: w.b),
     ).Must()
     var tz: [432]u8 = [0; 432]
     z := rt.TimeZone(io, 0, mut tz)
@@ -425,7 +425,7 @@ TapeRt(a: &Arena, io: Io, p: str): str from a {
     for i in 0..tz.Len() {
         sum = sum *% 31 +% u64(tz[i])
     }
-    return a.Fmt("{s} tz={e},{v},{sum}", (s, e: u32(z.err), v: z.value, sum)).Must()
+    return a.Fmt("{s} tz={e},{v},{sum}", (e: u32(z.err), v: z.value, sum)).Must()
 }
 
 // TapeNet listens with options (IoOpListen), sets and reads back no_delay
@@ -436,48 +436,45 @@ TapeNet(a: &Arena, io: Io): str from a {
     var o := net.DefaultListenOptions
     o.backlog = 4
     o.no_delay = true
-    l := net.ListenWith(io, "127.0.0.1:0", o) else e return a.Fmt("listen={e}", (e)).Must()
+    l := net.ListenWith(io, "127.0.0.1:0", o) else e return a.Fmt("listen={e}").Must()
     var s := "net"
     addr := a.Fmt("127.0.0.1:{p}", (p: l.Port())).Must()
     hd := core.IoDial(io, addr)
-    if hd.err == core.SysErr.None {
+    if hd.err == .None {
         h := Trunc[uint](hd.value)
         so := rt.SockOption(io, h, core.IoSockNoDelay, 1, 0)
         sg := rt.SockOptionGet(io, h, core.IoSockNoDelay)
-        s = a.Fmt(
-            "{s} opt={e} get={f},{v}",
-            (s, e: u32(so.err), f: u32(sg.err), v: sg.value),
-        ).Must()
+        s = a.Fmt("{s} opt={e} get={f},{v}", (e: u32(so.err), f: u32(sg.err), v: sg.value)).Must()
         d0 := l.Accept(io) else e {
             _ = core.IoClose(io, h)
             l.Close()
-            return a.Fmt("{s} accept0={e}", (s, e)).Must()
+            return a.Fmt("{s} accept0={e}").Must()
         }
         d0.Close()
         _ = core.IoClose(io, h)
     } else {
-        s = a.Fmt("{s} dial0={e}", (s, e: u32(hd.err))).Must()
+        s = a.Fmt("{s} dial0={e}", (e: u32(hd.err))).Must()
     }
     c := net.Dial(io, addr) else e {
         l.Close()
-        return a.Fmt("{s} dial={e}", (s, e)).Must()
+        return a.Fmt("{s} dial={e}").Must()
     }
     d := l.Accept(io) else e {
         c.Close()
         l.Close()
-        return a.Fmt("{s} accept={e}", (s, e)).Must()
+        return a.Fmt("{s} accept={e}").Must()
     }
     c.WriteAll(io, "hi".AsBytes()) else e {
-        s = a.Fmt("{s} write={e}", (s, e)).Must()
+        s = a.Fmt("{s} write={e}").Must()
     }
-    c.Shutdown(io, net.Shutdown.Write) else e {
-        s = a.Fmt("{s} shutdown={e}", (s, e)).Must()
+    c.Shutdown(io, .Write) else e {
+        s = a.Fmt("{s} shutdown={e}").Must()
     }
     var buf: [16]u8 = [0; 16]
     var got := 0
     for {
         n := d.Read(io, mut buf[got..]) else e {
-            s = a.Fmt("{s} read={e}", (s, e)).Must()
+            s = a.Fmt("{s} read={e}").Must()
             break
         }
         if n == 0 { break }
@@ -486,7 +483,7 @@ TapeNet(a: &Arena, io: Io): str from a {
     d.Close()
     c.Close()
     l.Close()
-    return a.Fmt("{s} got={got}", (s, got)).Must()
+    return a.Fmt("{s} got={got}").Must()
 }
 
 test "SIM-Tape-CallFs the file system's call ops recorded over the native Io replay with the same answers and no OS behind the replay" (sys: &System) {
@@ -496,9 +493,8 @@ test "SIM-Tape-CallFs the file system's call ops recorded over the native Io rep
         Assert(false)
         return
     }
-    root := if Target.os == core.Os.Linux { sys.arena.Fmt(
+    root := if Target.os == .Linux { sys.arena.Fmt(
         "{t}/mk_tape_callfs",
-        (t),
     ).Must() } else { "mk_tape_callfs" }
     fs.RemoveAll(sys.io, root) else {
     }
@@ -562,7 +558,7 @@ test "SIM-Tape-CallRt DataSync, Seek, IsTerminal, TermSize and TimeZone recorded
     Assert(s1.Has(" datasync=0 seek=0,5"))
     Assert(s1.Has(" isterm=0,"))
     Assert(!s1.Has(" termsize=16,"))
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         // The zone record is Windows' (Unsupported on Linux, as natively).
         Assert(s1.Has(" tz=0,"))
     } else {

@@ -90,7 +90,7 @@ export Features.Merge(&self, other: Features): Features {
 export Device.NewShaderFrom(mut self, s: &CompiledShader, label: str): Error!Shader {
     try self.CheckAlive()
     if int(s.workgroup_bytes) > self.Limits().max_workgroup_storage {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        fail Invalid(misuse: .LimitExceeded, at: -1)
     }
     return try self.NewShader(s.code, s.stage, s.entry, label)
 }
@@ -109,13 +109,13 @@ export Device.NewBindGroupLayoutFrom(
     var entries: [16]LayoutEntry = [LayoutEntry(
         binding: 0,
         visibility: vis,
-        kind: BindingKind.TopLevel,
+        kind: .TopLevel,
     ); 16]
     var cnt := 0
     for i in 0..s.bindings.Len() {
         b := &s.bindings[i]
         if int(b.group) == group {
-            if cnt >= 16 { fail Invalid(misuse: Misuse.LimitExceeded, at: i) }
+            if cnt >= 16 { fail Invalid(misuse: .LimitExceeded, at: i) }
             entries[cnt] = b.ToLayoutEntry(vis)
             cnt += 1
         }
@@ -139,10 +139,8 @@ export Device.NewTypedBuffer[T: Plain](
     label: str,
 ): Error!TypedBuffer[T] {
     stride := SizeOf[T]()
-    if len <= 0 || stride <= 0 { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
-    if len > self.Limits().max_buffer_size / stride {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if len <= 0 || stride <= 0 { fail Invalid(misuse: .LimitExceeded, at: -1) }
+    if len > self.Limits().max_buffer_size / stride { fail Invalid(misuse: .LimitExceeded, at: -1) }
     buf := try self.NewBuffer(len * stride, usage, label)
     return TypedBuffer[T](buf, len, stride)
 }
@@ -170,7 +168,7 @@ export Device.WriteTyped[T: Plain](
     xs: []T,
 ): Error!void {
     if elem_offset < 0 || elem_offset > dst.len || xs.Len() > dst.len - elem_offset {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+        fail Invalid(misuse: .RangeOutOfBounds, at: -1)
     }
     try self.WriteBuffer(&dst.buf, elem_offset * dst.stride, SliceBytes(xs))
 }
@@ -188,7 +186,7 @@ export Device.ReadTyped[T: Plain](
     try self.CheckAlive()
     count := dst.Len()
     if elem_offset < 0 || elem_offset > src.len || count > src.len - elem_offset {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+        fail Invalid(misuse: .RangeOutOfBounds, at: -1)
     }
     if count == 0 { return }
     byte_len := count * src.stride
@@ -224,7 +222,7 @@ export TypedBuffer[T].Buffer(&self): &Buffer from self {
 
 /// Returns a `Bound.Buffer` covering the entire typed buffer. O(1).
 export TypedBuffer[T].Bound(&self): Bound from self {
-    return Bound.Buffer(b: &self.buf, offset: 0, size: self.len * self.stride)
+    return .Buffer(b: &self.buf, offset: 0, size: self.len * self.stride)
 }
 
 /// Releases the underlying buffer on `dev`. O(1).
@@ -250,7 +248,7 @@ export Device.NewKernel(
     groups: []&BindGroupLayout,
     label: str,
 ): Error!Kernel {
-    if s.stage != Stage.Compute { fail Invalid(misuse: Misuse.StageMismatch, at: -1) }
+    if s.stage != .Compute { fail Invalid(misuse: .StageMismatch, at: -1) }
     sh := try self.NewShaderFrom(s, label)
     onerr sh.Close(self)
     pl := try self.NewPipelineLayout(groups, int(s.immediate_size), label)

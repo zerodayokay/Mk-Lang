@@ -23,11 +23,11 @@ test "under std.sim fs.SyncDir succeeds on a directory, keeps the names a restar
     Assert(fs.ReadText(sys.arena, io2, "d/f").Must() == "x")
     var file_err := ""
     fs.SyncDir(io2, "d/f") else e {
-        file_err = sys.arena.Fmt("{e}", (e)).Must()
+        file_err = sys.arena.Fmt("{e}").Must()
     }
     var gone_err := ""
     fs.SyncDir(io2, "nope") else e {
-        gone_err = sys.arena.Fmt("{e}", (e)).Must()
+        gone_err = sys.arena.Fmt("{e}").Must()
     }
     s.Free()
     Assert(file_err == "NotDirectory")

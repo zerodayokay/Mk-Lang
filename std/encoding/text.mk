@@ -155,7 +155,7 @@ export Lookup(label: str): UnknownLabel|Unsupported!Encoding {
         } else {
             id := LabelIds[mid]
             if id == IdUnsupported { fail Unsupported }
-            return ById[int(id)]
+            return ById[id]
         }
     }
     fail UnknownLabel
@@ -166,7 +166,7 @@ export Lookup(label: str): UnknownLabel|Unsupported!Encoding {
 /// encoding Encoding.Of made. O(1); allocates nothing.
 export Encoding.Name(self): str {
     if self.id == IdMulti { return self.codec.name() }
-    return Names[int(self.id)]
+    return Names[self.id]
 }
 
 // Bad is the scalar a step gives for a malformed unit: no scalar is so

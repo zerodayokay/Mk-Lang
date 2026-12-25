@@ -33,13 +33,11 @@ export Window.Surface(&self): Error!Surface {
 /// The OS's handles, valid while s lives. O(1).
 export Surface.Native(&self): Native {
     addr := self.rec
-    if addr == 0 || !WindowSupported() { return Native.Win32(hwnd: 0, hinstance: 0) }
+    if addr == 0 || !WindowSupported() { return .Win32(hwnd: 0, hinstance: 0) }
     unsafe "addr points to a live WindowRec pinned by Surface's ref" {
         r := raw.FromAddr[WindowRec](addr)
-        if UnixWindowTarget() {
-            return Native.Unix(handle: (*r).native_handle.Load(atomic.Acquire))
-        }
-        return Native.Win32(
+        if UnixWindowTarget() { return .Unix(handle: (*r).native_handle.Load(atomic.Acquire)) }
+        return .Win32(
             hwnd: (*r).native_handle.Load(atomic.Acquire),
             hinstance: (*r).hinst_val.Load(atomic.Acquire),
         )

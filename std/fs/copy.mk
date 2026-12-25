@@ -13,7 +13,6 @@
 // so a directory or a FIFO never truncates dst. An Io whose call entry has
 // no copy (std.sim, a Tape) is served by a read and write loop through File.
 
-import std.core
 import std.rt
 
 /// Copies the file src to dst, creating or replacing dst, and returns the
@@ -59,10 +58,10 @@ import std.rt
 /// read after the copy returns its error with dst fully written.
 export Copy(io: Io, src: str, dst: str): Error!i64 {
     st := try Stat(io, src)
-    if st.kind == Kind.Dir { fail IsDirectory }
-    if st.kind != Kind.File { fail Unsupported }
+    if st.kind == .Dir { fail IsDirectory }
+    if st.kind != .File { fail Unsupported }
     r := rt.CopyFile(io, src.AsBytes(), dst.AsBytes())
-    if r.err == core.SysErr.Unsupported { return try CopyThrough(io, src, dst) }
+    if r.err == .Unsupported { return try CopyThrough(io, src, dst) }
     return try Check(r)
 }
 

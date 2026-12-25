@@ -181,7 +181,7 @@ Sequence(
                     mut out[o..],
                     f.name,
                     f.value,
-                    if f.sensitive { Mode.Never } else { Mode.Index },
+                    if f.sensitive { .Never } else { .Index },
                 )
             }
             o
@@ -189,7 +189,7 @@ Sequence(
         var got := RawBlock(bytes: HeapList[u8].New(h), spans: HeapList[Span].New(h))
         defer got.Free(h)
         o := try dec.Decode(h, mut got, out[0..n])
-        Assert(o == Outcome.Fits && Matches(&got, list))
+        Assert(o == .Fits && Matches(&got, list))
         Assert(dec.TableSize() == enc.TableSize() && dec.TableLen() == enc.TableLen())
     }
 }

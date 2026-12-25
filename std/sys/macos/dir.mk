@@ -73,7 +73,7 @@ FsPut(p: *u8, off: int, v: u64) {
 /// buffer).
 export MakeDir(p: str): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "c is NUL-terminated" {
         if mkdir(raw.Data(&c), 0o777) != 0 { return Fail(Errno()) }
     }
@@ -86,7 +86,7 @@ export MakeDir(p: str): OsResult {
 FsStatAt(dir: i32, name: *u8, flags: i32, st: mut [18]u64): i32 {
     unsafe "name is NUL-terminated and st holds 144 bytes" {
         p := raw.PtrCast[u64, u8](raw.DataMut(st))
-        return if Target.arch == Arch.Arm64 { fstatat(
+        return if Target.arch == .Arm64 { fstatat(
             dir,
             name,
             p,
@@ -136,7 +136,7 @@ FsDtypeInto(t: u8, io: mut core.IoStat) {
 /// buffer).
 export StatPath(p: str, st: mut core.IoStat): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(p, mut c) { return FailWith(.InvalidPath) }
     var sb: [18]u64 = [0; 18]
     if PathStat(&c, false, mut sb) != 0 { return Fail(Errno()) }
     FsStatInto(&sb, st)
@@ -149,7 +149,7 @@ export StatPath(p: str, st: mut core.IoStat): OsResult {
 /// buffer; rt allocates the stream's block).
 export DirOpen(p: str): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CPath(p, mut c) { return FailWith(.InvalidPath) }
     return OpenPath(&c, ORdOnly | ODirectory | OCloExec, 0)
 }
 
@@ -194,7 +194,7 @@ DirKindOnly(block: mut []u8) {
 /// entry (per new DT_UNKNOWN entry for kinds alone); libSystem allocates
 /// the DIR and frees it before the call returns; std allocates nothing.
 export DirFill(h: uint, block: mut []u8): OsResult {
-    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
+    if block.Len() < DirBlockBytes { return FailWith(.Other) }
     unsafe "block holds DirBlockBytes bytes: the head and the records DirFill writes" {
         b := raw.DataMut(block)
         state := FsGet(b, 16)
@@ -252,7 +252,7 @@ export DirFill(h: uint, block: mut []u8): OsResult {
             var nm := raw.Offset(e, 21)
             var len := int(raw.Read(raw.Offset(e, 18))) | (int(raw.Read(raw.Offset(e, 19))) << 8)
             var t := raw.Read(raw.Offset(e, 20))
-            if Target.arch != Arch.Arm64 {
+            if Target.arch != .Arm64 {
                 // The legacy layout: d_ino (4 bytes), d_reclen (2), d_type,
                 // d_namlen, d_name.
                 nm = raw.Offset(e, 8)
@@ -315,7 +315,7 @@ export DirFill(h: uint, block: mut []u8): OsResult {
 /// needs; the entry stays next. name and st are written only for an entry.
 /// O(len) of the name; allocates nothing.
 export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
-    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
+    if block.Len() < DirBlockBytes { return FailWith(.Other) }
     unsafe "block holds DirBlockBytes bytes, laid out by DirFill" {
         b := raw.DataMut(block)
         if FsGet(b, 16) == 2 { return Ok(0) }
@@ -330,9 +330,9 @@ export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
             // A record DirFill never writes: drop the rest of the block
             // rather than read past it.
             FsPut(b, 0, Cast[u64](fill))
-            return FailWith(core.SysErr.Other)
+            return FailWith(.Other)
         }
-        if n > name.Len() { return OsResult(value: i64(n), err: core.SysErr.NoSpace, os: 0) }
+        if n > name.Len() { return OsResult(value: i64(n), err: .NoSpace, os: 0) }
         raw.Copy(raw.DataMut(name), raw.Offset(rec, FsRecHead), n)
         st.kind = Trunc[u32](FsGet(rec, 8))
         st.size = Trunc[i64](FsGet(rec, 16))

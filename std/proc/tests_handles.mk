@@ -87,7 +87,7 @@ SpHandlesChild(sys: &System, mode: str): never {
     var g: [4]str = [sys.args[0], sys.args[1], "envget", "MK_HANDLES"]
     var gc := DefaultCommand
     gc.args = &g
-    gc.stdout = Stdio.Pipe
+    gc.stdout = .Pipe
     var gb: [64]u8 = [0; 64]
     gn := SpOut(sys, &gc, mut gb)
     var d: [24]u8 = [0; 24]
@@ -130,11 +130,11 @@ test "Command.handles: the child gets the file, the pipe end and the listener na
     _ = f.WriteAt(io, 0, "named file".AsBytes()).Must()
     (r, w) := Pipe(io).Must()
     tl := net.Listen(io, "127.0.0.1:0").Must()
-    var hs: [3]Pass = [Pass.File(f: &f), Pass.Writer(w: &w), Pass.Listener(l: &tl)]
+    var hs: [3]Pass = [.File(f: &f), .Writer(w: &w), .Listener(l: &tl)]
     var args: [3]str = [sys.args[0], sys.args[1], "handles"]
     var c := DefaultCommand
     c.args = &args
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     c.handles = &hs
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
     SpCloseEnds(stdin, none, stderr)
@@ -177,21 +177,21 @@ test "Command.handles: Spawn refuses an MK_HANDLES entry, 65 handles and a pipe 
     var c := DefaultCommand
     c.args = &args
     var vars: [1]str = ["MK_HANDLES=3"]
-    c.env = Env.Extend(vars: &vars)
+    c.env = .Extend(vars: &vars)
     Assert(SpIsOs(SpErr(sys, &c), 0))
-    c.env = Env.Inherit
+    c.env = .Inherit
     (r, w) := Pipe(io).Must()
-    var many: [65]Pass = [Pass.Reader(r: &r); 65]
+    var many: [65]Pass = [.Reader(r: &r); 65]
     c.handles = &many
     Assert(SpIsOs(SpErr(sys, &c), 0))
     // A pipe end Spawn returned rides this process's poller: not lent.
     var d := DefaultCommand
     d.args = &args
-    d.stdout = Stdio.Pipe
+    d.stdout = .Pipe
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &d).Must()
     SpCloseEnds(stdin, none, stderr)
     o := stdout.Must()
-    var own: [1]Pass = [Pass.Reader(r: &o)]
+    var own: [1]Pass = [.Reader(r: &o)]
     var e := DefaultCommand
     e.args = &args
     e.handles = &own
@@ -205,13 +205,10 @@ test "Command.handles: Spawn refuses an MK_HANDLES entry, 65 handles and a pipe 
         defer tl.Close()
         var ab: [32]u8 = [0; 32]
         s1 := net.Dial(io, SpAddr(mut ab, tl.Port())).Must()
-        var st: [1]Pass = [Pass.Stream(s: &s1)]
+        var st: [1]Pass = [.Stream(s: &s1)]
         c.handles = &st
         if SpWin() {
-            Assert(match SpErr(sys, &c) {
-                Unsupported { true }
-                _ { false }
-            })
+            Assert(SpErr(sys, &c) is Unsupported)
         }
         s1.Close()
     }
@@ -226,14 +223,11 @@ test "Command.handles: Spawn refuses an MK_HANDLES entry, 65 handles and a pipe 
         {
             ul := net.ListenUnix(io, up).Must()
             defer ul.Close()
-            var ux: [1]Pass = [Pass.Listener(l: &ul)]
+            var ux: [1]Pass = [.Listener(l: &ul)]
             var u := DefaultCommand
             u.args = &args
             u.handles = &ux
-            Assert(match SpErr(sys, &u) {
-                Unsupported { true }
-                _ { false }
-            })
+            Assert(SpErr(sys, &u) is Unsupported)
         }
         fs.Remove(io, up).Must()
     }
@@ -251,7 +245,7 @@ test "Command.handles: a Linux child given a connected stream writes through it 
     var ab: [32]u8 = [0; 32]
     peer := net.Dial(io, SpAddr(mut ab, tl.Port())).Must()
     mine := tl.Accept(io).Must()
-    var st: [1]Pass = [Pass.Stream(s: &mine)]
+    var st: [1]Pass = [.Stream(s: &mine)]
     var args: [3]str = [sys.args[0], sys.args[1], "handstream"]
     var c := DefaultCommand
     c.args = &args
@@ -278,16 +272,16 @@ test "Command.handles: a Linux child holds its three streams and exactly the han
     }
     // Linux only, as its title says: the child counts its descriptors in
     // /proc/self/fd, which macOS does not have.
-    if SpWin() || Target.os == core.Os.Macos { return }
+    if SpWin() || Target.os == .Macos { return }
     io := sys.io
     var a: [3]str = [sys.args[0], sys.args[1], "fds"]
     var c := DefaultCommand
     c.args = &a
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     var b0: [64]u8 = [0; 64]
     n0 := SpOut(sys, &c, mut b0)
     (r, w) := Pipe(io).Must()
-    var hs: [2]Pass = [Pass.Reader(r: &r), Pass.Writer(w: &w)]
+    var hs: [2]Pass = [.Reader(r: &r), .Writer(w: &w)]
     c.handles = &hs
     var b: [64]u8 = [0; 64]
     n := SpOut(sys, &c, mut b)
@@ -347,7 +341,7 @@ SpForeignChild(sys: &System): never {
 SpFd3(io: Io): bool {
     _ = fs.Stat(
         io,
-        if Target.os == core.Os.Macos { "/dev/fd/3" } else { "/proc/self/fd/3" },
+        if Target.os == .Macos { "/dev/fd/3" } else { "/proc/self/fd/3" },
     ) else return false
     return true
 }
@@ -391,7 +385,7 @@ SpHandWriteChild(sys: &System): never {
 SpForeign(sys: &System, args: []str, hs: []Pass, buf: mut []u8): int {
     var c := DefaultCommand
     c.args = args
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     c.handles = hs
     return SpOut(sys, &c, buf)
 }
@@ -403,7 +397,7 @@ test "proc.Inherited: an MK_HANDLES a program that is no Mk Spawn passed on, nam
     io := sys.io
     (file: f, path: fp) := fs.CreateTemp(sys.arena, io, "", "mk-proc-fg-").Must()
     _ = f.WriteAt(io, 0, "foreign".AsBytes()).Must()
-    var one: [1]Pass = [Pass.File(f: &f)]
+    var one: [1]Pass = [.File(f: &f)]
     var b: [128]u8 = [0; 128]
     if SpWin() {
         // cmd.exe passes on its environment and its inheritable handles
@@ -491,11 +485,11 @@ test "Command.handles: a file opened read-only reaches the child read-only, and 
     (file: f, path: fp) := fs.CreateTemp(sys.arena, io, "", "mk-proc-ro-").Must()
     _ = f.WriteAt(io, 0, "0123456789".AsBytes()).Must()
     ro := fs.Open(io, fp).Must()
-    var hs: [2]Pass = [Pass.File(f: &ro), Pass.File(f: &f)]
+    var hs: [2]Pass = [.File(f: &ro), .File(f: &f)]
     var args: [3]str = [sys.args[0], sys.args[1], "handwrite"]
     var c := DefaultCommand
     c.args = &args
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     c.handles = &hs
     var b: [64]u8 = [0; 64]
     n := SpOut(sys, &c, mut b)

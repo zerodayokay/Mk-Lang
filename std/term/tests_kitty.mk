@@ -262,7 +262,7 @@ TmKittyAfter(
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt").Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
     c.args = &a

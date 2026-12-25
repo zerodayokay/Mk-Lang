@@ -34,7 +34,7 @@ const DcDepth: int = 100_000
 // would keep 100,000 x 16 KiB = 1.6 GB resident per chain, with the three
 // chains run at once by mk test.
 DcLevels(): int {
-    return if Target.os == Os.Linux { 25_000 } else { DcDepth * 4096 / sys.PageSize() }
+    return if Target.os == .Linux { 25_000 } else { DcDepth * 4096 / sys.PageSize() }
 }
 
 error DcErr
@@ -200,7 +200,7 @@ test "RT-Bench-DeepChain building and joining chains of 10,000, 20,000 and 40,00
     // checked after each: preemption only adds time, so a loaded machine
     // (9 fuzzers on 16 threads) stops failing a
     // linear build, while a quadratic one fails every attempt.
-    k := if Target.os == Os.Linux { 2_500 } else { 10_000 }
+    k := if Target.os == .Linux { 2_500 } else { 10_000 }
     var a: i64 = 0
     var b: i64 = 0
     var c: i64 = 0
@@ -601,7 +601,7 @@ R5Job(op: *sys.Op) {
             sys.SemPost(&(*p).a, 1)
             ok = sys.SemWait(&(*p).b, 3_000_000_000)
         }
-        (*op).res = sys.OsResult(value: 7, err: core.SysErr.None, os: 0)
+        (*op).res = sys.OsResult(value: 7, err: .None, os: 0)
         if !ok {
             (*op).res.value = -1
         }
@@ -794,7 +794,7 @@ BwOnce(io: Io, w: &u32, outs: &raw.Atomic[u64], k: int) {
     unsafe "w is a word of the block's array, alive until the scope ends" {
         e = WaitWord(raw.Of(w), 0, true)
     }
-    code: u64 = if e == core.SysErr.Canceled { 2 } else { 1 }
+    code: u64 = if e == .Canceled { 2 } else { 1 }
     _ = outs.Add(code << Trunc[u64](2 * k))
 }
 

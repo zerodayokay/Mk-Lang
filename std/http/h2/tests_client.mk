@@ -338,7 +338,7 @@ TestPeer1xxThen200(io: Io, h: &Heap, peer: &net.Conn) {
             break
         }
     }
-    peer.Shutdown(io, net.Shutdown.Both) else {}
+    peer.Shutdown(io, .Both) else {}
 }
 
 test "H2 client skips 100 and 103 interim heads and fails cleanly on EOF after 1xx" (sys: &System) {
@@ -642,12 +642,9 @@ test "H2 client GOAWAY marks Unprocessed streams MuxClosed while processed finis
         var s3_unproc := false
         var empty_fv: [0]fields.FieldView = []
         _ = cli.Head(&ar, io, s3) else e {
-            match e {
-                net.MuxClosed(code, ..) {
-                    Assert(code == u64(EnhanceYourCalm))
-                    s3_unproc = true
-                }
-                _ {}
+            if e is net.MuxClosed(code, ..) {
+                Assert(code == u64(EnhanceYourCalm))
+                s3_unproc = true
             }
             (status: 0, list: empty_fv[..], content_length: none)
         }
@@ -749,10 +746,7 @@ test "H2 client retained head cap enforces 4 * header_bytes budget" (sys: &Syste
         var empty_fv: [0]fields.FieldView = []
         for i in 0..8 {
             _ = cli.Head(&ar, io, refs[i]) else e {
-                match e {
-                    TooLarge { saw_too_large = true }
-                    _ {}
-                }
+                if e is TooLarge { saw_too_large = true }
                 (status: 0, list: empty_fv[..], content_length: none)
             }
             ar.Reset()

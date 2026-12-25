@@ -15,8 +15,6 @@
 // lazily on their first I/O op, deadline arm, or task exit against unbound keys
 // in their label group so multi-carrier arrival races never mismatch digests.
 
-import std.core
-
 // DeriveTaskKey computes the deterministic logical key of parent_key's
 // child_seq-th child (1-based). Root's direct children get 2, 3, ...; deeper
 // descendants get a deterministic FNV hash in the DerivedKeyMask domain.
@@ -210,7 +208,7 @@ RecordTaskEnd(t: mut Tape, slot: int, ended_rt_id: u64) {
         if !t.freed {
             var empty: [0]u8 = [0; 0]
             t.next_complete_seq += 1
-            AppendConcurrent(t, OTaskEnd, TaskEndDigest, 0, core.SysErr.None, 0, 0, key, last_op, 0,
+            AppendConcurrent(t, OTaskEnd, TaskEndDigest, 0, .None, 0, 0, key, last_op, 0,
                 t.next_complete_seq, &empty, &empty)
         }
         return

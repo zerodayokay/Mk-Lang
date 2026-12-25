@@ -40,8 +40,8 @@ export ListenUnix(io: Io, path: str): Error!Listener {
 export DialUnix(io: Io, path: str): Error!Stream {
     var r := rt.UnixDial(io, path.AsBytes())
     // Linux answers ENOENT for a path with no file: nothing listens there.
-    if r.err == core.SysErr.NotFound {
-        r = core.IoResult(value: 0, err: core.SysErr.Refused, os: 0)
+    if r.err == .NotFound {
+        r = core.IoResult(value: 0, err: .Refused, os: 0)
     }
     h := try Check(r)
     return Stream(h: Trunc[uint](h), peer: none, kind: StreamUnix, nosh: [])
@@ -86,7 +86,7 @@ export open enum Passed {
 export Passed.Adopt(p: rt.Passed): Passed {
     if p.kind == rt.PassListener {
         k := if p.family == sys.Unix { StreamUnix } else { StreamTcp }
-        return Passed.Listener(l: Listener(
+        return .Listener(l: Listener(
             h: p.h,
             bound: p.port,
             local: ZeroAddr,
@@ -96,11 +96,11 @@ export Passed.Adopt(p: rt.Passed): Passed {
     }
     if p.kind == rt.PassStream {
         if p.family == sys.Unix {
-            return Passed.Stream(s: Stream(h: p.h, peer: none, kind: StreamUnix, nosh: []))
+            return .Stream(s: Stream(h: p.h, peer: none, kind: StreamUnix, nosh: []))
         }
-        return Passed.Stream(s: NewStream(rt.NativeIo(), p.h))
+        return .Stream(s: NewStream(rt.NativeIo(), p.h))
     }
-    return Passed.File(f: fs.File.Adopt(p))
+    return .File(f: fs.File.Adopt(p))
 }
 
 /// Closes the handle, whatever its kind: Close for a Stream or a Listener,
@@ -186,7 +186,7 @@ export Stream.RecvHandles(
     if buf.Len() == 0 { fail Os(code: 0) }
     var ps: [64]rt.Passed = [Zero[rt.Passed](); 64]
     r := rt.RecvFds(io, self.h, buf, mut ps)
-    if r.err == core.SysErr.Other && r.os == 0 { fail OutOfMemory }
+    if r.err == .Other && r.os == 0 { fail OutOfMemory }
     n := try CheckCount(r, buf.Len())
     k := Trunc[int](r.os)
     for i in 0..k {

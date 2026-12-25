@@ -41,11 +41,11 @@ test "Stamp writes a negative difference as zero" (sys: &System) {
 test "Logger drops a call below its level and writes the rest with the level first" (sys: &System) {
     var t := Text.New(sys.arena)
     var w := t.Writer()
-    var l := Logger.New(mut w, Level.Warn)
+    var l := Logger.New(mut w, .Warn)
     l.Debug("hidden {n}", (n: 1)).Must()
     l.Info("hidden too\n").Must()
     l.Warn("disk at {pct}%", (pct: 91)).Must()
-    l.Log(Level.Info, "dropped").Must()
+    l.Log(.Info, "dropped").Must()
     l.Error("gone").Must()
     Assert(t.Str() == "WARN disk at 91%\nERROR gone\n")
 }
@@ -138,10 +138,10 @@ test "A sink on an Io that reaches no process or file fails with WriteError" (sy
     w := t.Writer()
     inert := core.WriterIo(&w)
     var failed := 0
-    Stderr(Level.Debug).Info(inert, "lost") else {
+    Stderr(.Debug).Info(inert, "lost") else {
         failed += 1
     }
-    Stdout(Level.Debug).Error(inert, "lost {n}", (n: 1)) else {
+    Stdout(.Debug).Error(inert, "lost {n}", (n: 1)) else {
         failed += 1
     }
     // a name of its own, since dev and release may run side by side
@@ -151,7 +151,7 @@ test "A sink on an Io that reaches no process or file fails with WriteError" (sy
     for b in r {
         id = id << 8 | u64(b)
     }
-    path := sys.arena.Fmt("std-log-inert-{id:x}.log", (id)) else {
+    path := sys.arena.Fmt("std-log-inert-{id:x}.log") else {
         Assert(false)
         return
     }
@@ -160,7 +160,7 @@ test "A sink on an Io that reaches no process or file fails with WriteError" (sy
         return
     }
     m := Mutex[fs.File].New(f)
-    sink := ToFile(&m, Level.Info)
+    sink := ToFile(&m, .Info)
     sink.Warn(inert, "lost") else {
         failed += 1
     }
@@ -185,7 +185,7 @@ test "A sink drops a call below its level and writes nothing for it" (sys: &Syst
     w := t.Writer()
     inert := core.WriterIo(&w)
     // a dropped call writes nothing, so even an inert Io does not fail it
-    sink := Stderr(Level.Error)
+    sink := Stderr(.Error)
     var failed := 0
     sink.Debug(inert, "x") else {
         failed += 1
@@ -196,7 +196,7 @@ test "A sink drops a call below its level and writes nothing for it" (sys: &Syst
     sink.Warn(inert, "x") else {
         failed += 1
     }
-    sink.Log(inert, Level.Warn, "x") else {
+    sink.Log(inert, .Warn, "x") else {
         failed += 1
     }
     Assert(failed == 0)
@@ -227,7 +227,7 @@ test "A field whose Format fails fails the call and writes nothing of the record
     for b in r {
         id = id << 8 | u64(b)
     }
-    path := sys.arena.Fmt("std-log-format-{id:x}.log", (id)) else {
+    path := sys.arena.Fmt("std-log-format-{id:x}.log") else {
         Assert(false)
         return
     }
@@ -236,7 +236,7 @@ test "A field whose Format fails fails the call and writes nothing of the record
         return
     }
     m := Mutex[fs.File].New(f)
-    sink := ToFile(&m, Level.Info)
+    sink := ToFile(&m, .Info)
     var failed := 0
     sink.Info(sys.io, "a {b} z", (b: FailingField(n: 1))) else {
         failed += 1

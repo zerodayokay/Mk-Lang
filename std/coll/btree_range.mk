@@ -74,13 +74,13 @@ TreeRangeMut[K: Ord, V](t: mut Tree[K, V], lo: Bound[K], hi: Bound[K]): BTreeIte
 /// select one key if present. Inverted ends yield nothing. O(log n) to
 /// start, O(1) amortized per step, no allocation.
 export BTree[K, V].RangeInclusive(&self, lo: &K, hi: &K): BTreeIter[K, V] from self {
-    return self.RangeBounds(Bound.Included(key: lo), Bound.Included(key: hi))
+    return self.RangeBounds(.Included(key: lo), .Included(key: hi))
 }
 
 /// As RangeInclusive with mutable values and shared keys. O(log n) to
 /// start, O(1) amortized per step, no allocation.
 export BTree[K, V].RangeInclusiveMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self {
-    return self.RangeBoundsMut(Bound.Included(key: lo), Bound.Included(key: hi))
+    return self.RangeBoundsMut(.Included(key: lo), .Included(key: hi))
 }
 
 /// Borrows entries between lo and hi in ascending order. Each end may be
@@ -104,13 +104,13 @@ export BTree[K, V].RangeBoundsMut(
 /// Borrows entries with lo <= key <= hi as BTree.RangeInclusive.
 /// O(log n) to start, O(1) amortized per step, no allocation.
 export HeapBTree[K, V].RangeInclusive(&self, lo: &K, hi: &K): BTreeIter[K, V] from self {
-    return self.RangeBounds(Bound.Included(key: lo), Bound.Included(key: hi))
+    return self.RangeBounds(.Included(key: lo), .Included(key: hi))
 }
 
 /// As RangeInclusive with mutable values and shared keys. O(log n) to
 /// start, O(1) amortized per step, no allocation.
 export HeapBTree[K, V].RangeInclusiveMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self {
-    return self.RangeBoundsMut(Bound.Included(key: lo), Bound.Included(key: hi))
+    return self.RangeBoundsMut(.Included(key: lo), .Included(key: hi))
 }
 
 /// Borrows entries in ascending order as BTree.RangeBounds. The iterator

@@ -31,7 +31,7 @@ PExePath(out: mut []u8): int {
 PSh(io: Io, c: str): i64 {
     var ch := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
     r := PShell(io, c, mut ch)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     h := Trunc[uint](r.value)
     code := PWait(io, h)
     PClose(io, h)
@@ -55,7 +55,7 @@ test "RT-Os-Proc-FdLimit a child starts with the descriptor limit this process i
     // attribute for a resource limit and runs nothing in the child before
     // exec, so the child gets the raised limit (std/sys/macos/poll.mk's
     // RaiseFdLimit says so).
-    if PWin() || Target.os == core.Os.Macos { return }
+    if PWin() || Target.os == .Macos { return }
     // PollInit raises this process's soft RLIMIT_NOFILE to its hard limit,
     // and a child must get back the soft limit this process started with.
     // The block starts itself again under a known soft limit, 512, set by
@@ -91,7 +91,7 @@ test "RT-Os-Proc-FdLimit a child starts with the descriptor limit this process i
         sys.args[1],
     ]
     r := NativeSpawn(sys.io, &a, mut c)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     h := Trunc[uint](r.value)
     Assert(PWait(sys.io, h) == 0)
     PClose(sys.io, h)
@@ -103,38 +103,38 @@ PWriteUntil(io: Io, h: uint): core.SysErr {
     var b: [8192]u8 = [120; 8192]
     for _ in 0..128 {
         r := NativeWrite(io, h, &b, -1)
-        if r.err != core.SysErr.None { return r.err }
+        if r.err != .None { return r.err }
     }
-    return core.SysErr.None
+    return .None
 }
 
 test "RT-Os-Proc-PipeClosed a write to a child's stdin after the child exited is Closed on both targets" (sys: &System) {
     for _ in 0..3 {
         var c := PStdio(core.IoStdPipe, core.IoStdNull, core.IoStdNull)
         r := PShell(sys.io, "exit 0", mut c)
-        Assert(r.err == core.SysErr.None && c.pipes[0] != 0)
+        Assert(r.err == .None && c.pipes[0] != 0)
         h := Trunc[uint](r.value)
         Assert(PWait(sys.io, h) == 0)
-        Assert(PWriteUntil(sys.io, c.pipes[0]) == core.SysErr.Closed)
+        Assert(PWriteUntil(sys.io, c.pipes[0]) == .Closed)
         PClose(sys.io, c.pipes[0])
         PClose(sys.io, h)
     }
     // A child that exits with input unread (Linux: ECONNRESET on the
     // parent's socket end, before any EPIPE) is Closed too.
     var c := PStdio(core.IoStdPipe, core.IoStdNull, core.IoStdNull)
-    var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := core.IoResult(value: 0, err: .None, os: 0)
     if PWin() {
         r = PShell(sys.io, "ping -n 2 127.0.0.1 >nul & exit 0", mut c)
     } else {
         r = PShell(sys.io, "sleep 0.2; exit 0", mut c)
     }
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     var b: [100]u8 = [65; 100]
     w := NativeWrite(sys.io, c.pipes[0], &b, -1)
-    Assert(w.err == core.SysErr.None && w.value == 100)
+    Assert(w.err == .None && w.value == 100)
     h := Trunc[uint](r.value)
     Assert(PWait(sys.io, h) == 0)
-    Assert(PWriteUntil(sys.io, c.pipes[0]) == core.SysErr.Closed)
+    Assert(PWriteUntil(sys.io, c.pipes[0]) == .Closed)
     PClose(sys.io, c.pipes[0])
     PClose(sys.io, h)
 }
@@ -174,7 +174,7 @@ test "RT-Os-Proc-Args arguments round-tripped through a spawn of this program" (
     }
     var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdInherit)
     r := NativeSpawn(sys.io, &a, mut c)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     h := Trunc[uint](r.value)
     Assert(PWait(sys.io, h) == 0)
     PClose(sys.io, h)
@@ -183,11 +183,11 @@ test "RT-Os-Proc-Args arguments round-tripped through a spawn of this program" (
 // PWriteFile writes s to a new file name.
 PWriteFile(io: Io, name: str, s: str) {
     o := NativeOpen(io, name, 1)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     h := Trunc[uint](o.value)
     w := NativeWrite(io, h, s.AsBytes(), 0)
-    Assert(w.err == core.SysErr.None && w.value == i64(s.Len()))
-    Assert(NativeClose(io, h).err == core.SysErr.None)
+    Assert(w.err == .None && w.value == i64(s.Len()))
+    Assert(NativeClose(io, h).err == .None)
 }
 
 // PBat runs the batch file prog with one argument arg, stdout piped: the
@@ -196,7 +196,7 @@ PBat(io: Io, prog: str, arg: str, out: mut [512]u8): (code: i64, n: int) {
     var c := PStdio(core.IoStdNull, core.IoStdPipe, core.IoStdNull)
     var a: [2]str = [prog, arg]
     r := NativeSpawn(io, &a, mut c)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     n := PRead(io, c.pipes[1], out)
     h := Trunc[uint](r.value)
     code := PWait(io, h)
@@ -228,8 +228,8 @@ test "RT-Os-Proc-Bat a batch file's arguments cannot end cmd.exe's quoting" (sys
     // A line break would cut cmd's line: refused, as Rust refuses it.
     var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
     var bad: [2]str = [".\\mkx-bat-t.bat", "a\nb"]
-    Assert(NativeSpawn(sys.io, &bad, mut c).err == core.SysErr.InvalidPath)
-    Assert(NativeRemove(sys.io, "mkx-bat-t.bat").err == core.SysErr.None)
+    Assert(NativeSpawn(sys.io, &bad, mut c).err == .InvalidPath)
+    Assert(NativeRemove(sys.io, "mkx-bat-t.bat").err == .None)
 }
 
 test "RT-Os-Proc-PathDot an empty or relative PATH entry never finds a program in the current directory" (sys: &System) {
@@ -240,13 +240,13 @@ test "RT-Os-Proc-PathDot an empty or relative PATH entry never finds a program i
         var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
         var a: [1]str = ["mkx-pathdot"]
         r := NativeSpawn(sys.io, &a, mut c)
-        if r.err == core.SysErr.NotFound {
+        if r.err == .NotFound {
             PExit(0)
         }
         PExit(9)
     }
     // macOS has true in /usr/bin only.
-    cp := if Target.os == core.Os.Macos {
+    cp := if Target.os == .Macos {
         "cp /usr/bin/true ./mkx-pathdot && chmod +x ./mkx-pathdot"
     } else {
         "cp /bin/true ./mkx-pathdot && chmod +x ./mkx-pathdot"
@@ -264,7 +264,7 @@ test "RT-Os-Proc-PathDot an empty or relative PATH entry never finds a program i
     var paths: [3]str = ["PATH=/nonexistent:", "PATH=/nonexistent:.:bin", "PATH="]
     for k in 0..4 {
         var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdInherit)
-        var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        var r := core.IoResult(value: 0, err: .None, os: 0)
         if k < 3 {
             var a: [5]str = ["/usr/bin/env", paths[k], me, sys.args[1], "path-child"]
             r = NativeSpawn(sys.io, &a, mut c)
@@ -272,7 +272,7 @@ test "RT-Os-Proc-PathDot an empty or relative PATH entry never finds a program i
             var a: [6]str = ["/usr/bin/env", "-u", "PATH", me, sys.args[1], "path-child"]
             r = NativeSpawn(sys.io, &a, mut c)
         }
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         h := Trunc[uint](r.value)
         Assert(PWait(sys.io, h) == 0)
         PClose(sys.io, h)
@@ -288,7 +288,7 @@ test "RT-Os-Dir-NoSearch a directory that can be read but not searched still lis
         "d=/tmp/mkx-nosearch; chmod 755 $d 2>/dev/null; rm -rf $d && mkdir $d && touch $d/a $d/b && mkdir $d/c && chmod 444 $d",
     ) == 0)
     o := NativeOpenDir(sys.io, d)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     h := Trunc[uint](o.value)
     var buf: [256]u8 = [0; 256]
     var st := Zero[core.IoStat]()
@@ -296,7 +296,7 @@ test "RT-Os-Dir-NoSearch a directory that can be read but not searched still lis
     var dirs := 0
     for _ in 0..10 {
         r := NativeReadDir(sys.io, h, mut buf, mut st)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         if r.value == 0 { break }
         if st.kind == core.IoKindFile {
             files += 1
@@ -313,9 +313,9 @@ test "RT-Os-Dir-NoSearch a directory that can be read but not searched still lis
 // else.
 PWaitRace(io: Io, h: uint, got: &raw.Atomic[u32]) {
     r := NativeProcWait(io, h)
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         got.Store(1)
-    } else if r.err == core.SysErr.None && r.value == 7 {
+    } else if r.err == .None && r.value == 7 {
         got.Store(2)
     } else {
         got.Store(3)
@@ -334,7 +334,7 @@ PWatch(io: Io, progress: &raw.Atomic[u32]) {
     var still := 0
     for {
         r := NativeSleep(io, 1_000_000_000)
-        if r.err != core.SysErr.None { return }
+        if r.err != .None { return }
         now := progress.Load()
         if now != last {
             last = now
@@ -374,7 +374,7 @@ test "RT-Os-Spawn-ExitCancel a child's exit races a cancel of its procwait, 100 
         var c0 := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
         t0 := NativeNow(sys.io).value
         r0 := PShell(sys.io, "exit 7", mut c0)
-        Assert(r0.err == core.SysErr.None)
+        Assert(r0.err == .None)
         Assert(PWait(sys.io, Trunc[uint](r0.value)) == 7)
         d := NativeNow(sys.io).value - t0
         PClose(sys.io, Trunc[uint](r0.value))
@@ -398,7 +398,7 @@ test "RT-Os-Spawn-ExitCancel a child's exit races a cancel of its procwait, 100 
             if round >= 20 && NativeNow(sys.io).value - start > 30_000_000_000 { break }
             var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
             r := PShell(sys.io, "exit 7", mut c)
-            Assert(r.err == core.SysErr.None)
+            Assert(r.err == .None)
             h := Trunc[uint](r.value)
             got := raw.Atomic[u32].New(0)
             progress.Store(Trunc[u32](round * 4 + 1))

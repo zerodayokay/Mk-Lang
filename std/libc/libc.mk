@@ -208,14 +208,14 @@ SetOf(a: uint): ByteSet {
     for {
         x := At(p)
         if x == 0 { return s }
-        s.w[int(x >> 6)] = s.w[int(x >> 6)] | (u64(1) << int(x & 63))
+        s.w[x >> 6] = s.w[x >> 6] | (u64(1) << int(x & 63))
         p += 1
     }
 }
 
 // Has reports whether x is in s.
 ByteSet.Has(&self, x: u8): bool {
-    return (self.w[int(x >> 6)] >> int(x & 63)) & 1 != 0
+    return (self.w[x >> 6] >> int(x & 63)) & 1 != 0
 }
 
 /// C's strspn: the length of the prefix of s made of bytes in set.

@@ -15,7 +15,7 @@ import std.sys
 // BenchLine prints one result line.
 BenchLine(out: mut Writer, name: str, n: int, ns: i64) {
     per := ns / Trunc[i64](n)
-    Print(out, "{name} {n} {ns} {per}\n", (name, n, ns, per)) else return
+    Print(out, "{name} {n} {ns} {per}\n") else return
 }
 
 // BenchNow is the monotonic clock, for blocks whose parameter shadows sys.
@@ -141,7 +141,7 @@ IdlePark(io: Io, word: &raw.Atomic[u32], arrived: &raw.Atomic[u32], woken: &raw.
 // number (max_map_count); -1 when it cannot be read.
 IdleScan(path: str, which: int): int {
     r := sys.OpenFile(path, 0, false)
-    if r.err != core.SysErr.None { return -1 }
+    if r.err != .None { return -1 }
     h := Trunc[uint](r.value)
     var buf: [65536]u8 = [0; 65536]
     var field := 0
@@ -150,7 +150,7 @@ IdleScan(path: str, which: int): int {
     var done := false
     for !done {
         n := sys.ReadSync(h, mut buf, -1)
-        if n.err != core.SysErr.None || n.value <= 0 { break }
+        if n.err != .None || n.value <= 0 { break }
         for i in 0..int(n.value) {
             b := buf[i]
             if b == 10 {
@@ -176,7 +176,7 @@ IdleScan(path: str, which: int): int {
 
 // IdleMem is the resident bytes of the process (Linux), else -1.
 IdleMem(): int {
-    if Target.os != Os.Linux { return -1 }
+    if Target.os != .Linux { return -1 }
     p := IdleScan("/proc/self/statm", 0)
     return if p < 0 { -1 } else { p * 4096 }
 }
@@ -184,7 +184,7 @@ IdleMem(): int {
 // IdleOut prints one line and flushes it at once, so the harness can act on
 // it while the process waits.
 IdleOut(out: mut Writer, line: str) {
-    Print(out, "{line}\n", (line)) else return
+    Print(out, "{line}\n") else return
     out.Flush() else return
 }
 
@@ -206,7 +206,7 @@ test "RT-Bench-Idle n tasks parked at once, memory per task" (sys: &System) {
     }
     var out := sys.Stdout()
     var cap := n
-    if Target.os == Os.Linux {
+    if Target.os == .Linux {
         limit := IdleScan("/proc/sys/vm/max_map_count", 2)
         maps := IdleScan("/proc/self/maps", 1)
         if limit > 0 && maps >= 0 {
@@ -226,7 +226,7 @@ test "RT-Bench-Idle n tasks parked at once, memory per task" (sys: &System) {
     IdleOut(mut out, "idle-base-ready")
     // With RTS_IDLE set, a pause the Windows harness measures the process in
     // (Get-Process), here before any idle task exists.
-    if measured && Target.os == Os.Windows {
+    if measured && Target.os == .Windows {
         sys.io.Sleep(core.DurationOf(3_000_000_000)) else return
     }
     before := IdleMem()
@@ -252,11 +252,11 @@ test "RT-Bench-Idle n tasks parked at once, memory per task" (sys: &System) {
             BenchLine(mut out, "idle-rss-before", 1, Trunc[i64](before))
             BenchLine(mut out, "idle-rss-after", 1, Trunc[i64](after))
         }
-        if Target.os == Os.Linux {
+        if Target.os == .Linux {
             BenchLine(mut out, "idle-maps-after", 1, Trunc[i64](IdleScan("/proc/self/maps", 1)))
         }
         IdleOut(mut out, "idle-parked-ready")
-        if measured && Target.os == Os.Windows {
+        if measured && Target.os == .Windows {
             sys.io.Sleep(core.DurationOf(3_000_000_000)) else return
         }
         t2 := BenchNow()

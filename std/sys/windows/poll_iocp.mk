@@ -33,7 +33,6 @@
 // takes the op back, once, for that packet. An op that fails at submission
 // posts no packet (skip-on-success or not), and its result is set here.
 
-import std.core
 import std.raw
 
 struct PollState {
@@ -199,7 +198,7 @@ export PollSubmit(op: *Op): bool {
         if k == OpProcWait || k == OpReady { return SubmitProcWait(op, o) }
         if k == OpResolve { return SubmitResolve(op, o) }
         if k == OpLock { return SubmitLock(op, o) }
-        (*op).res = FailWith(core.SysErr.Other)
+        (*op).res = FailWith(.Other)
         return false
     }
 }
@@ -278,7 +277,7 @@ SubmitFile(op: *Op, o: *u8): bool {
 SubmitStream(op: *Op, o: *u8): bool {
     unsafe "op is the caller's pending operation; buf holds len bytes" {
         if !WinsockReady() {
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
         var n := (*op).len
@@ -339,7 +338,7 @@ const WsaeMsgSize: u32 = 10040
 SubmitDgram(op: *Op, o: *u8): bool {
     unsafe "op is the caller's pending operation; buf holds len bytes" {
         if !WinsockReady() {
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
         var n := (*op).len
@@ -365,7 +364,7 @@ SubmitDgram(op: *Op, o: *u8): bool {
         } else {
             alen := EncodeAddr(&(*op).addr, sa)
             if alen == 0 {
-                (*op).res = FailWith(core.SysErr.InvalidAddress)
+                (*op).res = FailWith(.InvalidAddress)
                 return false
             }
             f := raw.Read(raw.PtrCast[
@@ -410,7 +409,7 @@ DgramDone(op: *Op, o: *u8, bytes: u32, cut: bool) {
                 (*op).addr = Zero[SockAddr]()
             }
             if cut {
-                (*op).res = OsResult(value: i64(bytes), err: core.SysErr.None, os: 1)
+                (*op).res = OsResult(value: i64(bytes), err: .None, os: 1)
                 return
             }
         }
@@ -424,13 +423,13 @@ DgramDone(op: *Op, o: *u8, bytes: u32, cut: bool) {
 SubmitAccept(op: *Op, o: *u8): bool {
     unsafe "op is the caller's pending operation" {
         if !WinsockReady() {
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
         if (*op).addr.family == 0 {
             var a := Zero[SockAddr]()
             r := SocketName((*op).h, mut a)
-            if r.err != core.SysErr.None {
+            if r.err != .None {
                 (*op).res = r
                 return false
             }
@@ -438,7 +437,7 @@ SubmitAccept(op: *Op, o: *u8): bool {
         }
         af := OsFamily((*op).addr.family)
         if af == 0 {
-            (*op).res = FailWith(core.SysErr.InvalidAddress)
+            (*op).res = FailWith(.InvalidAddress)
             return false
         }
         accept := raw.Read(raw.PtrCast[
@@ -544,12 +543,12 @@ AcceptDone(op: *Op, o: *u8) {
 SubmitConnect(op: *Op, o: *u8): bool {
     unsafe "op is the caller's pending operation" {
         if !WinsockReady() {
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
         af := OsFamily((*op).addr.family)
         if af == 0 {
-            (*op).res = FailWith(core.SysErr.InvalidAddress)
+            (*op).res = FailWith(.InvalidAddress)
             return false
         }
         var w: [4]u64 = [0; 4]
@@ -629,7 +628,7 @@ Finish(op: *Op, o: *u8, status: u64, bytes: u32): bool {
         }
         if k == OpProcWait || k == OpReady {
             if status != 0 {
-                (*op).res = FailWith(core.SysErr.Canceled)
+                (*op).res = FailWith(.Canceled)
             } else if k == OpReady && (*ProcState(o)).Load() == ProcTimedOut {
                 (*op).res = Ok(1)
             } else {
@@ -697,7 +696,7 @@ Finish(op: *Op, o: *u8, status: u64, bytes: u32): bool {
                 // Edge: a canceller stores cancel before its own cancel call,
                 // so a 0 here is followed by a cancel that finds the op.
                 if (*op).cancel.Load() == 1 {
-                    (*op).res = FailWith(core.SysErr.Canceled)
+                    (*op).res = FailWith(.Canceled)
                     return true
                 }
                 if (*op).pos == SharedPort {

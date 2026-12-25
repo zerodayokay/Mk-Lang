@@ -10,10 +10,10 @@
 
 test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer, MapWrite, deferred close" (sys: &System) {
     if r := DxTestSkipReason(sys.arena, sys.io) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
-    var dev := try OpenDxPortable(sys.heap, sys.io, DebugMode.Strict)
+    var dev := try OpenDxPortable(sys.heap, sys.io, .Strict)
     defer AssertCleanLeaks(sys, dev)
 
     dbl_cs := try LoadShaderPair(
@@ -21,7 +21,7 @@ test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer
         mut dev,
         DoubleCsSpirvZ,
         DoubleCsDxilZ,
-        Stage.Compute,
+        .Compute,
         "CsMain",
         "dbl_cs",
     )
@@ -31,7 +31,7 @@ test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer
         mut dev,
         PrefixSumCsSpirvZ,
         PrefixSumCsDxilZ,
-        Stage.Compute,
+        .Compute,
         "CsMain",
         "ps_cs",
     )
@@ -41,14 +41,14 @@ test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer
         mut dev,
         PostInvertCsSpirvZ,
         PostInvertCsDxilZ,
-        Stage.Compute,
+        .Compute,
         "CsMain",
         "pi_cs",
     )
     defer pi_cs.Close(mut dev)
 
     rw_bgl := try dev.NewBindGroupLayout(&[
-        LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: BindingKind.Storage(read_only: false, min_size: 256, stride: 4)),
+        LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: .Storage(read_only: false, min_size: 256, stride: 4)),
     ], "rw_bgl")
     defer rw_bgl.Close(mut dev)
     rw_bgls := [&rw_bgl]
@@ -60,8 +60,8 @@ test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer
     defer ps_pipe.Close(mut dev)
 
     pi_bgl := try dev.NewBindGroupLayout(&[
-        LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: BindingKind.Storage(read_only: true, min_size: 256, stride: 4)),
-        LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: BindingKind.Storage(read_only: false, min_size: 256, stride: 4)),
+        LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: .Storage(read_only: true, min_size: 256, stride: 4)),
+        LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: .Storage(read_only: false, min_size: 256, stride: 4)),
     ], "pi_bgl")
     defer pi_bgl.Close(mut dev)
     pi_bgls := [&pi_bgl]
@@ -111,19 +111,19 @@ test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer
 
     dbl_bg := try dev.NewBindGroup(
         &rw_bgl,
-        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &b_flt, offset: 0, size: 256))],
+        &[BindEntry(binding: 0, bound: .Buffer(b: &b_flt, offset: 0, size: 256))],
         "dbl_bg",
     )
     defer dbl_bg.Close(mut dev)
     ps_bg := try dev.NewBindGroup(
         &rw_bgl,
-        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &b_a, offset: 0, size: 256))],
+        &[BindEntry(binding: 0, bound: .Buffer(b: &b_a, offset: 0, size: 256))],
         "ps_bg",
     )
     defer ps_bg.Close(mut dev)
     pi_bg := try dev.NewBindGroup(&pi_bgl, &[
-        BindEntry(binding: 0, bound: Bound.Buffer(b: &b_a, offset: 0, size: 256)),
-        BindEntry(binding: 1, bound: Bound.Buffer(b: &b_b, offset: 0, size: 256)),
+        BindEntry(binding: 0, bound: .Buffer(b: &b_a, offset: 0, size: 256)),
+        BindEntry(binding: 1, bound: .Buffer(b: &b_b, offset: 0, size: 256)),
     ], "pi_bg")
     defer pi_bg.Close(mut dev)
 
@@ -182,7 +182,7 @@ test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer
 }
 
 RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int, failed: bool) {
-    var dev := try OpenDxPortable(sys.heap, sys.io, DebugMode.Strict)
+    var dev := try OpenDxPortable(sys.heap, sys.io, .Strict)
     onerr dev.Abandon(sys.io)
     dev.SetPlantedBug(bug)
 
@@ -243,13 +243,13 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
             cols := [ColorAttachment(
                 target: &v,
                 resolve: none,
-                load: Load.Clear(r: 0.2, g: 0.4, b: 0.6, a: 1.0),
-                store: Store.Store,
+                load: .Clear(r: 0.2, g: 0.4, b: 0.6, a: 1.0),
+                store: .Store,
             )]
             var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "pb"))
             rp.End()
             enc.CopyTextureToBuffer(
-                TextureRegion(texture: &t, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+                TextureRegion(texture: &t, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
                 &rb,
                 DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: 4),
                 Extent(width: 4, height: 4, layers: 1),
@@ -268,7 +268,7 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
                 mut dev,
                 QuadVsSpirvZ,
                 QuadVsDxilZ,
-                Stage.Vertex,
+                .Vertex,
                 "VsMain",
                 "q_vs",
             )
@@ -278,13 +278,13 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
                 mut dev,
                 QuadPsSpirvZ,
                 QuadPsDxilZ,
-                Stage.Fragment,
+                .Fragment,
                 "PsMain",
                 "q_ps",
             )
             defer q_ps.Close(mut dev)
             bgl_u := try dev.NewBindGroupLayout(&[
-                LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Uniform(dynamic: false, min_size: 16)),
+                LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: .Uniform(dynamic: false, min_size: 16)),
             ], "bgl_u")
             defer bgl_u.Close(mut dev)
             bgls := [&bgl_u]
@@ -292,9 +292,9 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
             defer pl_a.Close(mut dev)
             pl_b := try dev.NewPipelineLayout(&bgls, 0, "pl_b")
             defer pl_b.Close(mut dev)
-            targets := [ColorOf(TextureFormat.Rgba8Unorm)]
-            attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-            vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &attrs)]
+            targets := [ColorOf(.Rgba8Unorm)]
+            attrs := [VertexAttribute(location: 0, format: .Float32x2, offset: 0)]
+            vls := [VertexLayout(stride: 8, step: .Vertex, attributes: &attrs)]
             var pd := DefaultRenderPipeline
             pd.vertex_layouts = &vls
             pd.targets = &targets
@@ -321,7 +321,7 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
             defer ub.Close(mut dev)
             bg := try dev.NewBindGroup(
                 &bgl_u,
-                &[BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16))],
+                &[BindEntry(binding: 0, bound: .Buffer(b: &ub, offset: 0, size: 16))],
                 "bg",
             )
             defer bg.Close(mut dev)
@@ -348,8 +348,8 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
             cols := [ColorAttachment(
                 target: &rt_v,
                 resolve: none,
-                load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-                store: Store.Store,
+                load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+                store: .Store,
             )]
             var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "dg"))
             rp.SetPipeline(&pipe_a)
@@ -377,13 +377,13 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
                 mut dev,
                 DoubleCsSpirvZ,
                 DoubleCsDxilZ,
-                Stage.Compute,
+                .Compute,
                 "CsMain",
                 "dbl_cs",
             )
             defer dbl_cs.Close(mut dev)
             rw_bgl := try dev.NewBindGroupLayout(&[
-                LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: BindingKind.Storage(read_only: false, min_size: 256, stride: 4)),
+                LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: .Storage(read_only: false, min_size: 256, stride: 4)),
             ], "rw_bgl")
             defer rw_bgl.Close(mut dev)
             rw_bgls := [&rw_bgl]
@@ -398,7 +398,7 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
             defer b.Close(mut dev)
             bg := try dev.NewBindGroup(
                 &rw_bgl,
-                &[BindEntry(binding: 0, bound: Bound.Buffer(b: &b, offset: 0, size: 256))],
+                &[BindEntry(binding: 0, bound: .Buffer(b: &b, offset: 0, size: 256))],
                 "bg",
             )
             defer bg.Close(mut dev)
@@ -432,10 +432,10 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
 
 test "dx portable sync & planted bugs: WaitIdle cancel, SkipDecay, SkipPassBarrier" (sys: &System) {
     if r := DxTestSkipReason(sys.arena, sys.io) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
-    var dev := try OpenDxPortable(sys.heap, sys.io, DebugMode.Strict)
+    var dev := try OpenDxPortable(sys.heap, sys.io, .Strict)
     defer AssertCleanLeaks(sys, dev)
 
     var su := NoBufferUsage
@@ -450,23 +450,20 @@ test "dx portable sync & planted bugs: WaitIdle cancel, SkipDecay, SkipPassBarri
     scope cscope := sys.io.Scope() {
         cscope.Cancel()
         _ = dev.WaitIdle(sys.io) else e {
-            match e {
-                Canceled {}
-                _ { Assert(false) }
-            }
+            if !(e is Canceled) { Assert(false) }
         }
     }
     try dev.WaitIdle(sys.io)
 
-    r_pb := try RunPlantedBugCheck(sys, PlantedBug.SkipPassBarrier)
+    r_pb := try RunPlantedBugCheck(sys, .SkipPassBarrier)
     Assert(r_pb.failed || r_pb.errs > 0 || r_pb.warns > 0)
 
-    r_dg := try RunPlantedBugCheck(sys, PlantedBug.SkipDirtyGroupOnLayout)
+    r_dg := try RunPlantedBugCheck(sys, .SkipDirtyGroupOnLayout)
     Assert(r_dg.failed || r_dg.errs > 0 || r_dg.warns > 0)
 
-    r_decay := try RunPlantedBugCheck(sys, PlantedBug.SkipDecay)
+    r_decay := try RunPlantedBugCheck(sys, .SkipDecay)
     Assert(r_decay.failed || r_decay.errs > 0 || r_decay.warns > 0)
 
-    r_uav := try RunPlantedBugCheck(sys, PlantedBug.SkipComputeUavBarrier)
+    r_uav := try RunPlantedBugCheck(sys, .SkipComputeUavBarrier)
     Assert(r_uav.failed || r_uav.errs > 0 || r_uav.warns > 0)
 }

@@ -102,12 +102,12 @@ JnRun(io: Io, mode: int): net.Error!(k: int, got: int, code: int) {
         stream := try net.Dial(io, addr)
         c := stream.Conn()
         if mode == 3 {
-            scope g := io.ScopeWith(core.Limits(tasks: 1, stack: core.StackSize.Default)) {
+            scope g := io.ScopeWith(core.Limits(tasks: 1, stack: .Default)) {
                 g.go JnNap(io)
                 g.go JnNap(io)
             }
         } else if mode == 4 {
-            scope q := io.ScopeWith(core.Limits(tasks: 16, stack: core.StackSize.Default)) {
+            scope q := io.ScopeWith(core.Limits(tasks: 16, stack: .Default)) {
                 for _ in 0..8 {
                     q.go JnQuick(io)
                 }
@@ -134,7 +134,7 @@ JnRun(io: Io, mode: int): net.Error!(k: int, got: int, code: int) {
                 }
                 if mode <= 1 {
                     io.Sleep(time.Millis(5)) else {}
-                    c.Shutdown(io, net.Shutdown.Read) else {}
+                    c.Shutdown(io, .Read) else {}
                 }
             }
         }

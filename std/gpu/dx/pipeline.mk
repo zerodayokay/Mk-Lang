@@ -16,7 +16,7 @@ import std.runtime
 
 /// Copies DXIL bytecode into a device-owned shader handle.
 export Device.CreateShader(mut self, dxil: []u8): Error!u64 {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if dxil.Len() == 0 { fail Unsupported }
     a := self.heap.Alloc()
     slot := try AllocRecSlot[DxShader](a)
@@ -35,7 +35,7 @@ export Device.CreateShader(mut self, dxil: []u8): Error!u64 {
 
 /// Frees a D3D12 shader handle and its DXIL bytecode copy.
 export Device.DestroyShader(mut self, nh: u64) {
-    if Target.os != Os.Windows || nh == 0 { return }
+    if Target.os != .Windows || nh == 0 { return }
     a := self.heap.Alloc()
     rec := FreeRec[DxShader](a, nh)
     DxShader(dxil) := rec
@@ -120,7 +120,7 @@ struct CreateRenderPsoArgs {
 }
 
 CreateRenderPsoJob(addr: uint): uint {
-    if Target.os != Os.Windows { return addr }
+    if Target.os != .Windows { return addr }
     unsafe "addr points to live CreateRenderPsoArgs on caller frame parked in Blocking" {
         p := raw.FromAddr[CreateRenderPsoArgs](addr)
         var pso_ptr: *void = raw.Null[void]()
@@ -145,7 +145,7 @@ struct CreateComputePsoArgs {
 }
 
 CreateComputePsoJob(addr: uint): uint {
-    if Target.os != Os.Windows { return addr }
+    if Target.os != .Windows { return addr }
     unsafe "addr points to live CreateComputePsoArgs on caller frame parked in Blocking" {
         p := raw.FromAddr[CreateComputePsoArgs](addr)
         var pso_ptr: *void = raw.Null[void]()
@@ -163,7 +163,7 @@ CreateComputePsoJob(addr: uint): uint {
 }
 
 ReleasePsoSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to *ID3D12PipelineState" {
         pp := raw.PtrCast[u8, *d3d12.ID3D12PipelineState](arg)
         pso := raw.Read(pp)
@@ -174,14 +174,14 @@ ReleasePsoSys(arg: *u8) {
 }
 
 ReleasePsoPtr(pso: *d3d12.ID3D12PipelineState) {
-    if Target.os != Os.Windows || raw.IsNull(pso) { return }
+    if Target.os != .Windows || raw.IsNull(pso) { return }
     var p := pso
     SysRun(mut p, ReleasePsoSys)
 }
 
 /// Compiles a D3D12 graphics PSO on runtime.Blocking and returns its handle.
 export Device.CreateRenderPipeline(mut self, io: Io, spec: &RenderPipeSpec): Error!u64 {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallCreatePipeline, at: -1) }
 
     var rs_ptr := raw.Null[DxRootSig]()
@@ -374,7 +374,7 @@ export Device.CreateComputePipelineWithNumWorkgroups(
     label: str,
     uses_num_workgroups: bool,
 ): Error!u64 {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallCreatePipeline, at: -1) }
 
     var rs_ptr := raw.Null[DxRootSig]()
@@ -395,7 +395,7 @@ export Device.CreateComputePipelineWithNumWorkgroups(
             )
         }
     }
-    if sig_missing { fail DxFail(kind: ErrKind.Driver, code: 0, call: CallCreatePipeline, at: -1) }
+    if sig_missing { fail DxFail(kind: .Driver, code: 0, call: CallCreatePipeline, at: -1) }
 
     var args := CreateComputePsoArgs(
         dev: self.dev,
@@ -426,7 +426,7 @@ export Device.CreateComputePipelineWithNumWorkgroups(
 
 /// Releases a D3D12 graphics or compute PSO handle.
 export Device.DestroyPipeline(mut self, nh: u64) {
-    if Target.os != Os.Windows || nh == 0 { return }
+    if Target.os != .Windows || nh == 0 { return }
     a := self.heap.Alloc()
     rec := FreeRec[DxPipeline](a, nh)
     ReleasePsoPtr(rec.pso)

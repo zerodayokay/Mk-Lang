@@ -114,7 +114,7 @@ export Encoder.Encode[F: Field](mut self, out: mut []u8, list: []F): TooSmall!in
     // step below can find out short.
     var o := self.Start(out).Must()
     for f in &list {
-        mode := if f.Sensitive() { Mode.Never } else { Mode.Index }
+        mode := if f.Sensitive() { Mode.Never } else { .Index }
         o += self.Write(mut out[o..], f.Name(), f.Value(), mode).Must()
     }
     return o
@@ -140,7 +140,7 @@ export Encoder.EncodeBlock(mut self, out: mut []u8, b: &FieldBlock): TooSmall!in
     // BlockBound covers every step, as Bound does for Encode.
     var o := self.Start(out).Must()
     for f in b.Iter() {
-        mode := if f.sensitive { Mode.Never } else { Mode.Index }
+        mode := if f.sensitive { Mode.Never } else { .Index }
         o += self.Write(mut out[o..], f.name, f.value, mode).Must()
     }
     return o
@@ -170,12 +170,12 @@ export Encoder.Start(mut self, out: mut []u8): TooSmall!int {
 /// short, and then changes nothing. O(name + value); allocates nothing.
 export Encoder.Write(mut self, out: mut []u8, name: []u8, value: []u8, mode: Mode): TooSmall!int {
     (index: sidx, exact) := StaticFind(name, value)
-    if exact && mode != Mode.Never { return try Indexed(out, sidx) }
+    if exact && mode != .Never { return try Indexed(out, sidx) }
     nh := Fnv(FnvBasis, name)
     // The pair slot is read for an index and written on insertion; a
     // never-indexed field does neither.
     var pslot := 0
-    if mode != Mode.Never {
+    if mode != .Never {
         pslot = PairSlot(nh, value)
         if abs := self.Cached(self.pairs[pslot], name, value, true) {
             return try Indexed(out, self.Index(abs))
@@ -186,7 +186,7 @@ export Encoder.Write(mut self, out: mut []u8, name: []u8, value: []u8, mode: Mod
     if nidx == 0, abs := self.Cached(self.names[nslot], name, value, false) {
         nidx = self.Index(abs)
     }
-    insert := mode == Mode.Index && EntrySize(name.Len(), value.Len()) <= self.table.cap / 2
+    insert := mode == .Index && EntrySize(name.Len(), value.Len()) <= self.table.cap / 2
     (p, flags) := match mode {
         .Never { (p: 4, flags: Trunc[u8](0x10)) }
         _ {

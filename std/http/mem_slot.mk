@@ -102,7 +102,6 @@ ExtraSlotLen(slab: *SlotSlab): int {
 
 // ExtraSlotAt returns slot idx (0..len) inside slab, tied to Client's loan.
 ExtraSlotAt(c: &Client, slab: *SlotSlab, idx: int): &Slot from c {
-    _ = c
     unsafe "slab is published on c and stays immovable until Client.Close; idx is in 0..(*slab).len" {
         return &*raw.Offset((*slab).slots, idx)
     }

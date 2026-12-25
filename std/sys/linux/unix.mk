@@ -14,7 +14,6 @@
 // bind) are Unsupported. Every path that made a descriptor closes it on
 // every error path.
 
-import std.core
 import std.raw
 
 /// Unix is the SockAddr family recorded for a Unix-domain socket's runtime
@@ -40,7 +39,7 @@ const FGetFl: uint = 3
 // UnixFail is SockFail with the address family's absence as Unsupported.
 UnixFail(errno: i64): OsResult {
     if errno == 97 || errno == 93 || errno == 95 {
-        return OsResult(value: 0, err: core.SysErr.Unsupported, os: errno)
+        return OsResult(value: 0, err: .Unsupported, os: errno)
     }
     return SockFail(errno)
 }
@@ -93,10 +92,10 @@ export UnixListen(path: []u8, backlog: int): OsResult {
     unsafe "sa holds UnixAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     epoll := !IsUring()
     s := UnixSocket(epoll)
-    if s.err != core.SysErr.None { return s }
+    if s.err != .None { return s }
     fd := Trunc[uint](s.value)
     b := if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[uint](backlog) } else { SoMaxConn }
     unsafe "system calls; sa is the encoded address" {
@@ -145,9 +144,9 @@ export UnixConnect(path: []u8): OsResult {
     unsafe "sa holds UnixAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     s := UnixSocket(true)
-    if s.err != core.SysErr.None { return s }
+    if s.err != .None { return s }
     fd := Trunc[uint](s.value)
     unsafe "system calls; sa is the encoded address" {
         r := Syscall(Nrs().connect, fd, raw.Addr(raw.Data(&sa)), Trunc[uint](n), 0, 0, 0)
@@ -194,11 +193,11 @@ const PassCtlBytes: int = 272
 // NrSendmsg and NrRecvmsg are the two calls' numbers, which nr.mk's table
 // does not hold: x86_64 46 and 47, arm64 211 and 212.
 NrSendmsg(): uint {
-    return if Target.arch == Arch.Arm64 { 211 } else { 46 }
+    return if Target.arch == .Arm64 { 211 } else { 46 }
 }
 
 NrRecvmsg(): uint {
-    return if Target.arch == Arch.Arm64 { 212 } else { 47 }
+    return if Target.arch == .Arm64 { 212 } else { 47 }
 }
 
 // PassMsg fills the msghdr at m (56 bytes) for one iovec at v (16 bytes)
@@ -228,7 +227,7 @@ PassMsg(m: *u8, v: *u8, p: *u8, n: int, ctl: *u8, cn: int) {
 /// nothing.
 export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
     n := fds.Len()
-    if data.Len() == 0 || n == 0 || n > PassMax { return FailWith(core.SysErr.Other) }
+    if data.Len() == 0 || n == 0 || n > PassMax { return FailWith(.Other) }
     var m: [7]u64 = [0; 7]
     var v: [2]u64 = [0; 2]
     var ctl: [34]u64 = [0; 34]
@@ -264,7 +263,7 @@ export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
 /// are consumed. O(1) system calls besides those closes; allocates
 /// nothing.
 export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
-    if buf.Len() == 0 || fds.Len() < PassMax { return FailWith(core.SysErr.Other) }
+    if buf.Len() == 0 || fds.Len() < PassMax { return FailWith(.Other) }
     var m: [7]u64 = [0; 7]
     var v: [2]u64 = [0; 2]
     var ctl: [34]u64 = [0; 34]
@@ -306,9 +305,9 @@ export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
             for j in 0..k {
                 _ = Syscall(Nrs().close, fds[j], 0, 0, 0, 0, 0)
             }
-            return OsResult(value: 0, err: core.SysErr.Other, os: UnixEmsgsize)
+            return OsResult(value: 0, err: .Other, os: UnixEmsgsize)
         }
-        return OsResult(value: i64(r), err: core.SysErr.None, os: i64(k))
+        return OsResult(value: i64(r), err: .None, os: i64(k))
     }
 }
 
@@ -343,11 +342,11 @@ export PassKind(fd: uint): OsResult {
         if IsErr(r3) { return SockFail(i64(-r3)) }
         p := raw.PtrCast[u64, u8](raw.Data(&sa))
         if raw.Read(raw.PtrCast[u8, u16](p)) == Trunc[u16](AfUnix) {
-            return OsResult(value: kind, err: core.SysErr.None, os: i64(Unix))
+            return OsResult(value: kind, err: .None, os: i64(Unix))
         }
         var a := Zero[SockAddr]()
         if !DecodeAddr(p, mut a) { return Ok(3) }
-        return OsResult(value: kind, err: core.SysErr.None, os: i64(a.family) | (i64(a.port) << 16))
+        return OsResult(value: kind, err: .None, os: i64(a.family) | (i64(a.port) << 16))
     }
 }
 

@@ -206,7 +206,7 @@ export Blocking(job: fn(*sys.Op), op: *sys.Op, cancellable: bool): core.SysErr {
         // No task exists, so the call runs here, as BlockingIn runs it
         // off a task stack; there is no pool.
         job(op)
-        return core.SysErr.None
+        return .None
     }
     t := Current()
     owed := HookLeave(t)
@@ -224,7 +224,7 @@ export Blocking(job: fn(*sys.Op), op: *sys.Op, cancellable: bool): core.SysErr {
 export BlockingWhole(job: fn(*sys.Op), op: *sys.Op, cancellable: bool): core.SysErr {
     if !rt.UsesTasks() {
         job(op)
-        return core.SysErr.None
+        return .None
     }
     t := Current()
     owed := HookLeave(t)
@@ -251,7 +251,7 @@ export BlockingWhole(job: fn(*sys.Op), op: *sys.Op, cancellable: bool): core.Sys
 export BlockingWait(job: fn(*sys.Op), op: *sys.Op, cancellable: bool): core.SysErr {
     if !rt.UsesTasks() {
         job(op)
-        return core.SysErr.None
+        return .None
     }
     t := Current()
     owed := HookLeave(t)
@@ -272,9 +272,9 @@ BlockingIn(
 ): core.SysErr {
     if raw.IsNull(t) {
         job(op)
-        return core.SysErr.None
+        return .None
     }
-    if cancellable && Cancelled(t) { return core.SysErr.Canceled }
+    if cancellable && Cancelled(t) { return .Canceled }
     var j := PoolJob(
         job,
         op,
@@ -293,7 +293,7 @@ BlockingIn(
             locked := LockScope(t)
             if locked.cancelled {
                 (*t).job = raw.Null[u8]()
-                return core.SysErr.Canceled
+                return .Canceled
             }
             sc = locked.sc
             if !raw.IsNull(sc) {
@@ -319,9 +319,9 @@ BlockingIn(
                 Unblock(t)
             }
             (*t).job = raw.Null[u8]()
-            if cancellable && (j.cancel == 1 || Cancelled(t)) { return core.SysErr.Canceled }
+            if cancellable && (j.cancel == 1 || Cancelled(t)) { return .Canceled }
             job(op)
-            return core.SysErr.None
+            return .None
         }
         // This carrier lingers as a spinner when the park leaves it nothing
         // to run (sched.mk Linger), so a quick job's ready finds
@@ -336,9 +336,9 @@ BlockingIn(
             Unblock(t)
         }
         (*t).job = raw.Null[u8]()
-        if j.canceled { return core.SysErr.Canceled }
+        if j.canceled { return .Canceled }
     }
-    return core.SysErr.None
+    return .None
 }
 
 // Enqueue appends j to the pool queue and wakes a pool thread, starting
@@ -413,7 +413,7 @@ Enqueue(j: *PoolJob): bool {
             // Edge: none; a test switch read once per start.
             if PoolHook.fail_start.Load() == 0 {
                 r := sys.ThreadStart(PoolMain, raw.FromAddr[u8](Trunc[uint](slot + 1)), PoolStack)
-                started = r.err == core.SysErr.None
+                started = r.err == .None
                 if started {
                     // The thread may take a job before this store; that
                     // job's interrupt then waits for the next round, which
@@ -518,7 +518,7 @@ RunJob(st: *TaskState, j: *PoolJob, pool: bool) {
         for {
             (*j).job((*j).op)
             rt.Lock(&(*st).plock)
-            if (*(*j).op).res.err == core.SysErr.Canceled && (*j).cancel == 0 {
+            if (*(*j).op).res.err == .Canceled && (*j).cancel == 0 {
                 rt.Unlock(&(*st).plock)
                 continue
             }

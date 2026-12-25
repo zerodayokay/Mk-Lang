@@ -15,9 +15,9 @@ import std.sys
 // canceled on Canceled.
 SigWaiter(io: Io, ok: &raw.Atomic[u32], canceled: &raw.Atomic[u32]) {
     r := core.IoSignal(io, 2)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         _ = ok.Add(1)
-    } else if r.err == core.SysErr.Canceled {
+    } else if r.err == .Canceled {
         _ = canceled.Add(1)
     }
 }
@@ -52,7 +52,7 @@ SigForeign(p: *u8) {
 SigRelayStart(relay: &SigRelay): bool {
     unsafe "the relay outlives the thread's loop: SigRelayStop waits for left" {
         st := sys.ThreadStart(SigForeign, raw.PtrCast[SigRelay, u8](raw.Of(relay)), 1 << 20)
-        return st.err == core.SysErr.None
+        return st.err == .None
     }
 }
 
@@ -77,18 +77,18 @@ SigRaiseVia(relay: &SigRelay, r: u32) {
 test "RT-Signal-Bad a signal outside the five is Other, Resize and Continue are Unsupported on Windows; a cancelled caller is Canceled before any wait" (sys: &System) {
     // 3 Resize and 4 Continue are Linux's SIGWINCH and SIGCONT; Windows
     // reports a console resize as an input record.
-    Assert(core.IoSignal(sys.io, 5).err == core.SysErr.Other)
+    Assert(core.IoSignal(sys.io, 5).err == .Other)
     if PWin() {
-        Assert(core.IoSignal(sys.io, 3).err == core.SysErr.Unsupported)
-        Assert(core.IoSignal(sys.io, 4).err == core.SysErr.Unsupported)
+        Assert(core.IoSignal(sys.io, 3).err == .Unsupported)
+        Assert(core.IoSignal(sys.io, 4).err == .Unsupported)
     }
-    Assert(core.IoSignal(sys.io, 0xFFFF_FFFF).err == core.SysErr.Other)
+    Assert(core.IoSignal(sys.io, 0xFFFF_FFFF).err == .Other)
     var got := core.SysErr.None
     scope s := sys.io.Scope() {
         s.Cancel()
         got = core.IoSignal(sys.io, 2).err
     }
-    Assert(got == core.SysErr.Canceled)
+    Assert(got == .Canceled)
 }
 
 test "RT-MN-SignalLockstep every waiter parked before a raise is released by it, 300 rounds of 16" (sys: &System) {
@@ -150,7 +150,7 @@ test "RT-Signal-Cancel a cancel ends every signal wait of the scope with Cancele
 SigNoCancel(io: Io, at: &raw.Atomic[u32], res: &raw.Atomic[u32]) {
     at.Store(1)
     r := core.IoSignal(io.NoCancel(), 2)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         res.Store(1)
     } else {
         res.Store(2)
@@ -190,7 +190,7 @@ SigSpin(io: Io, stop: &raw.Atomic[u32], late: &raw.Atomic[u32]) {
 // SigWaitThenStop waits for Hangup, then stops the spinners.
 SigWaitThenStop(io: Io, stop: &raw.Atomic[u32], ok: &raw.Atomic[u32]) {
     r := core.IoSignal(io, 2)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         ok.Store(1)
     }
     stop.Store(1)
@@ -242,7 +242,7 @@ SigForeignRace(p: *u8) {
 SigRaceStart(relay: &SigRelay): bool {
     unsafe "the relay outlives the thread's loop: SigRelayStop waits for left" {
         st := sys.ThreadStart(SigForeignRace, raw.PtrCast[SigRelay, u8](raw.Of(relay)), 1 << 20)
-        return st.err == core.SysErr.None
+        return st.err == .None
     }
 }
 
@@ -259,7 +259,7 @@ test "RT-MN-SignalRace a raise that lands anywhere after the baseline ends the w
     for r in 1..3_001 {
         base := SignalNow(2)
         relay.req.Store(Trunc[u32](r))
-        Assert(SignalWaitFrom(2, base, false) == core.SysErr.None)
+        Assert(SignalWaitFrom(2, base, false) == .None)
     }
     SigRelayStop(&relay)
 }
@@ -318,7 +318,7 @@ test "RT-Signal-ResizeContinue Linux delivers SIGWINCH as 3 and SIGCONT as 4 to 
 // error.
 SigOsWait(io: Io, s: u32, got: &raw.Atomic[u32]) {
     r := core.IoSignal(io, s)
-    got.Store(if r.err == core.SysErr.None { 1 } else { 2 })
+    got.Store(if r.err == .None { 1 } else { 2 })
 }
 
 // SigOsRaise sends OS signal s to this process (the test blocks' sys names

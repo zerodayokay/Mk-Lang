@@ -6,7 +6,6 @@
 // reads and writes. A read of a Protect(None) page faults; that test is
 // std.runtime's (tests_fault.mk, with runtime.AddFaultFilter).
 
-import std.core
 import std.raw
 import std.sys
 
@@ -66,7 +65,7 @@ test "VM misuse is Misaligned" {
     r.Commit(-ps, ps) else e {
         Assert(IsMisaligned(e))
     }
-    r.Protect(0, 5 * ps, Prot.Read) else e {
+    r.Protect(0, 5 * ps, .Read) else e {
         Assert(IsMisaligned(e))
     }
     r.Release()
@@ -85,20 +84,20 @@ test "VM Protect Read keeps a committed page readable, ReadWrite writable again"
     unsafe "the page is committed read-write" {
         raw.Write(raw.FromAddr[u32](p), 7)
     }
-    r.Protect(0, ps, Prot.Read) else {
+    r.Protect(0, ps, .Read) else {
         Assert(false)
     }
     unsafe "the page is committed and readable" {
         Assert(raw.Read(raw.FromAddr[u32](p)) == 7)
     }
-    r.Protect(0, ps, Prot.ReadWrite) else {
+    r.Protect(0, ps, .ReadWrite) else {
         Assert(false)
     }
     unsafe "the page is read-write again" {
         raw.Write(raw.FromAddr[u32](p), 9)
         Assert(raw.Read(raw.FromAddr[u32](p)) == 9)
     }
-    r.Protect(ps, ps, Prot.None) else {
+    r.Protect(ps, ps, .None) else {
         Assert(false)
     }
     r.Release()
@@ -106,10 +105,7 @@ test "VM Protect Read keeps a committed page readable, ReadWrite writable again"
 
 // IsMisaligned is whether e is Misaligned.
 IsMisaligned(e: Error): bool {
-    return match e {
-        Misaligned { true }
-        _ { false }
-    }
+    return e is Misaligned
 }
 
 // ReserveMisaligned is whether Reserve(size, align) fails with Misaligned.
@@ -129,21 +125,21 @@ const RetArm64: [8]u8 = [
 
 // RetLen is the length of the target's `return v` code.
 RetLen(): int {
-    return if Target.arch == Arch.Arm64 { 8 } else { 6 }
+    return if Target.arch == .Arm64 { 8 } else { 6 }
 }
 
 // CallAt calls the code at addr, which takes nothing and returns a u32 in
 // eax or w0, from inline assembly (raw.FnFromAddr is tested in std.mem).
 CallAt(addr: uint): u32 {
     var r: u32 = 0
-    if Target.arch == Arch.X64 {
+    if Target.arch == .X64 {
         unsafe "addr is a code region's executable entry holding WriteRet's code, which touches no memory and preserves every callee-saved register" {
             // The call pushes below rsp: step over System V's 128-byte red
             // zone first, so it never overwrites a leaf frame's locals.
             asm("sub rsp, 128\ncall {a}\nadd rsp, 128", a: in(reg) addr, out("eax") r, clobber_abi("C"))
         }
     }
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         unsafe "addr is a code region's executable entry holding WriteRet's code, which touches no memory and preserves every callee-saved register" {
             // blr writes only x30, and AAPCS64 has no red zone below sp.
             asm("blr {a}", a: in(reg) addr, out("w0") r, clobber_abi("C"))
@@ -179,13 +175,13 @@ test "VM a code region runs code written through Edit" {
     w.Flush(0, n)
     w.Done()
     e := c.Entry(0)
-    first: u8 = if Target.arch == Arch.Arm64 { 0x40 } else { 0xB8 }
-    last: u8 = if Target.arch == Arch.Arm64 { 0xD6 } else { 0xC3 }
+    first: u8 = if Target.arch == .Arm64 { 0x40 } else { 0xB8 }
+    last: u8 = if Target.arch == .Arm64 { 0xD6 } else { 0xC3 }
     unsafe "the executable view is readable: it holds the bytes Edit wrote" {
         Assert(raw.Read(raw.FromAddr[u8](e)) == first)
         Assert(raw.Read(raw.FromAddr[u8](e + Trunc[uint](n - 1))) == last)
     }
-    if Target.os == core.Os.Macos {
+    if Target.os == .Macos {
         Assert(e == waddr)
     } else {
         Assert(e != waddr)
@@ -257,19 +253,19 @@ test "VM Protect of an uncommitted page is Os(487) on every target" {
         Assert(false)
     }
     var code: i64 = 0
-    r.Protect(0, 2 * ps, Prot.Read) else e {
+    r.Protect(0, 2 * ps, .Read) else e {
         code = match e {
             Os(code: c) { c }
             _ { -1 }
         }
     }
     Assert(code == 487)
-    r.Protect(0, ps, Prot.Read) else {
+    r.Protect(0, ps, .Read) else {
         Assert(false)
     }
     r.Decommit(0, ps)
     code = 0
-    r.Protect(0, ps, Prot.ReadWrite) else e {
+    r.Protect(0, ps, .ReadWrite) else e {
         code = match e {
             Os(code: c) { c }
             _ { -1 }
@@ -325,7 +321,7 @@ test "VM Commit over committed pages keeps their contents and commits only the r
             raw.Write(a, 1)
         }
     }
-    r.Protect(0, 8 * ps, Prot.Read) else {
+    r.Protect(0, 8 * ps, .Read) else {
         Assert(false)
     }
     r.Release()
@@ -342,28 +338,28 @@ test "VM the commit bitmap is exact across its 64-page words" {
     r.Commit(60 * ps, 75 * ps) else {
         Assert(false)
     }
-    r.Protect(60 * ps, 75 * ps, Prot.Read) else {
+    r.Protect(60 * ps, 75 * ps, .Read) else {
         Assert(false)
     }
     var cut := 0
-    r.Protect(59 * ps, 2 * ps, Prot.Read) else {
+    r.Protect(59 * ps, 2 * ps, .Read) else {
         cut += 1
     }
-    r.Protect(134 * ps, 2 * ps, Prot.Read) else {
+    r.Protect(134 * ps, 2 * ps, .Read) else {
         cut += 1
     }
     Assert(cut == 2)
     r.Decommit(64 * ps, 64 * ps)
-    r.Protect(60 * ps, 4 * ps, Prot.ReadWrite) else {
+    r.Protect(60 * ps, 4 * ps, .ReadWrite) else {
         Assert(false)
     }
-    r.Protect(128 * ps, 7 * ps, Prot.ReadWrite) else {
+    r.Protect(128 * ps, 7 * ps, .ReadWrite) else {
         Assert(false)
     }
-    r.Protect(127 * ps, ps, Prot.ReadWrite) else {
+    r.Protect(127 * ps, ps, .ReadWrite) else {
         cut += 1
     }
-    r.Protect(64 * ps, ps, Prot.ReadWrite) else {
+    r.Protect(64 * ps, ps, .ReadWrite) else {
         cut += 1
     }
     Assert(cut == 4)
@@ -373,7 +369,7 @@ test "VM the commit bitmap is exact across its 64-page words" {
 // WriteRet writes the target's code `return v` at offset o of w: x86_64's
 // `mov eax, v; ret`, or RetArm64 with v in its immediate.
 WriteRet(w: mut []u8, o: int, v: u8) {
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         for i in 0..8 {
             w[o + i] = RetArm64[i]
         }
@@ -392,7 +388,7 @@ WriteRet(w: mut []u8, o: int, v: u8) {
 // o of w: x86_64's imm32 byte 1; aarch64's imm16, bits 5 to 12 of v's
 // value, which lie in bytes 0 and 1.
 SetImm(w: mut []u8, o: int, v: u8) {
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         imm := u32(v) << 5
         w[o] = RetArm64[0] | Trunc[u8](imm)
         w[o + 1] = RetArm64[1] | Trunc[u8](imm >> 8)
@@ -403,7 +399,7 @@ SetImm(w: mut []u8, o: int, v: u8) {
 
 // ImmOf is the value SetImm wrote at offset o of w.
 ImmOf(w: []u8, o: int): u8 {
-    if Target.arch == Arch.Arm64 { return Trunc[u8]((u32(w[o]) >> 5) | (u32(w[o + 1]) << 3)) }
+    if Target.arch == .Arm64 { return Trunc[u8]((u32(w[o]) >> 5) | (u32(w[o + 1]) << 3)) }
     return w[o + 1]
 }
 
@@ -611,10 +607,7 @@ test "VM CodeRegion.EditRange rejects partial pages, out-of-bounds, and uncommit
     var uncomm := false
     match EditRangeErr(mut r, ps, ps) {
         some(e) {
-            match e {
-                Os(code) { uncomm = code == 487 }
-                _ {}
-            }
+            if e is Os(code) { uncomm = code == 487 }
         }
         none {}
     }
@@ -748,7 +741,7 @@ test "VM CodeRegion.RegisterUnwind validates bounds, alignment, and uncommitted 
         }
     }
     Assert(mis == 4)
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         match CheckRegisterUnwindErr(mut r, 0, 8) {
             some(e) { Assert(IsMisaligned(e)) }
             none { Assert(false) }
@@ -757,10 +750,7 @@ test "VM CodeRegion.RegisterUnwind validates bounds, alignment, and uncommitted 
     var got487 := false
     match CheckRegisterUnwindErr(mut r, ps, 12) {
         some(e) {
-            match e {
-                Os(code) { got487 = code == 487 }
-                _ {}
-            }
+            if e is Os(code) { got487 = code == 487 }
         }
         none {}
     }
@@ -776,7 +766,7 @@ WinPanicCb() {
 // .pdata, register it with RegisterUnwind, and verify panicking inside the
 // callback unwinds cleanly through the JIT frame.
 test "VM CodeRegion.RegisterUnwind allows Win64 stack unwind through JIT frame on panic [exit 101: jit-unwind-ok]" {
-    if Target.os != core.Os.Windows || Target.arch != Arch.X64 {
+    if Target.os != .Windows || Target.arch != .X64 {
         Panic("jit-unwind-ok")
     }
     var c := CodeRegion.New(PageSize()) else {
@@ -811,13 +801,10 @@ test "VM CodeRegion.RegisterUnwind allows Win64 stack unwind through JIT frame o
 }
 
 test "VM SharedRegion and VolatileSlice copy atomically across handles and bounds" (sy: &System) {
-    if Target.os == core.Os.Nutshell {
+    if Target.os == .Nutshell {
         var unsup := false
         sr := SharedRegion.New(PageSize()) else e {
-            unsup = match e {
-                Unsupported { true }
-                _ { false }
-            }
+            unsup = e is Unsupported
             Assert(unsup)
             return
         }
@@ -827,10 +814,7 @@ test "VM SharedRegion and VolatileSlice copy atomically across handles and bound
     }
     var bad0 := false
     s0 := SharedRegion.New(0) else e {
-        bad0 = match e {
-            Misaligned { true }
-            _ { false }
-        }
+        bad0 = e is Misaligned
         Assert(bad0)
         return
     }
@@ -839,13 +823,10 @@ test "VM SharedRegion and VolatileSlice copy atomically across handles and bound
 }
 
 test "VM SharedRegion rejects non-page-multiple size and transfers tear-safely across handles" (sy: &System) {
-    if Target.os == core.Os.Nutshell { return }
+    if Target.os == .Nutshell { return }
     var bad1 := false
     s1 := SharedRegion.New(PageSize() + 1) else e {
-        bad1 = match e {
-            Misaligned { true }
-            _ { false }
-        }
+        bad1 = e is Misaligned
         if bad1 {
             s := SharedRegion.New(PageSize()) else {
                 Assert(false)
@@ -866,11 +847,11 @@ test "VM SharedRegion rejects non-page-multiple size and transfers tear-safely a
             sub.CopyIn(5, mut out[0..msg.Len()])
             Assert(str.From(out[0..msg.Len()]).Must() == msg)
 
-            if Target.os == core.Os.Windows {
+            if Target.os == .Windows {
                 pid := sys.WinCurrentPid()
-                Assert(pid.err == core.SysErr.None)
+                Assert(pid.err == .None)
                 dup := sys.WinDuplicateHandle(s.Handle(), Trunc[u32](pid.value))
-                Assert(dup.err == core.SysErr.None)
+                Assert(dup.err == .None)
                 var s2 := SharedRegion.FromHandle(Trunc[uint](dup.value)) else {
                     Assert(false)
                     return
@@ -914,7 +895,7 @@ test "VM SharedRegion rejects non-page-multiple size and transfers tear-safely a
 }
 
 test "VM VolatileSlice empty copy at end offset succeeds" {
-    if Target.os == core.Os.Nutshell { return }
+    if Target.os == .Nutshell { return }
     var s := SharedRegion.New(PageSize()) else {
         Assert(false)
         return

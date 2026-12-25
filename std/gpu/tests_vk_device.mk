@@ -16,7 +16,7 @@ import std.rt
 HasVkAdapter(sys: &System): Error!bool {
     var a := try Arena.New(sys.heap)
     defer a.Free()
-    ads := Adapters(&a, sys.io, Backend.Vulkan) else e {
+    ads := Adapters(&a, sys.io, .Vulkan) else e {
         match e {
             OutOfMemory { fail OutOfMemory }
             _ { return false }
@@ -27,7 +27,7 @@ HasVkAdapter(sys: &System): Error!bool {
 
 OpenVkDev(sys: &System, want_bc: bool): Error!Device from sys.heap {
     var opts := DefaultDeviceOptions
-    opts.backend = Backend.Vulkan
+    opts.backend = .Vulkan
     opts.features.texture_compression_bc = want_bc
     return try Open(sys.heap, sys.io, opts)
 }
@@ -98,7 +98,7 @@ VkTestSkipReason(sys: &System): Error!?str {
     match rt.Env("MK_GPU_ADAPTER") {
         some(v) {
             if v.Eq(&"warp") || v.Eq(&"d3d12") {
-                return some(try sys.arena.Fmt("MK_GPU_ADAPTER={v}", (v)))
+                return some(try sys.arena.Fmt("MK_GPU_ADAPTER={v}"))
             }
         }
         none {}
@@ -109,13 +109,13 @@ VkTestSkipReason(sys: &System): Error!?str {
 
 test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" (sys: &System) {
     if r := try VkTestSkipReason(sys) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     var a := try Arena.New(sys.heap)
     defer a.Free()
 
-    ads := try Adapters(&a, sys.io, Backend.Vulkan)
+    ads := try Adapters(&a, sys.io, .Vulkan)
     Assert(ads.Len() >= 1)
     bc_ok := ads[0].features.texture_compression_bc
 
@@ -125,10 +125,10 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
         Assert(st.native == 0)
     }
 
-    Assert(dev.Backend() == Backend.Vulkan)
+    Assert(dev.Backend() == .Vulkan)
     Assert(dev.Limits().max_texture_size >= 4096)
-    Assert(dev.FormatCaps(TextureFormat.Depth24PlusStencil8).depth_stencil)
-    Assert(dev.FormatCaps(TextureFormat.Rgba8Unorm).render_target)
+    Assert(dev.FormatCaps(.Depth24PlusStencil8).depth_stencil)
+    Assert(dev.FormatCaps(.Rgba8Unorm).render_target)
 
     var uv := NoBufferUsage
     uv.vertex = true
@@ -169,7 +169,7 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
     defer bmw.Close(mut dev)
 
     var td_rgba := DefaultTextureDesc
-    td_rgba.format = TextureFormat.Rgba8Unorm
+    td_rgba.format = .Rgba8Unorm
     td_rgba.width = 16
     td_rgba.height = 16
     td_rgba.mips = 2
@@ -187,7 +187,7 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
 
     t_d24 := try NewSimpleTex(
         mut dev,
-        TextureFormat.Depth24PlusStencil8,
+        .Depth24PlusStencil8,
         16,
         16,
         1,
@@ -202,7 +202,7 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
     defer t_d24.Close(mut dev)
     t_d32 := try NewSimpleTex(
         mut dev,
-        TextureFormat.Depth32Float,
+        .Depth32Float,
         16,
         16,
         1,
@@ -217,7 +217,7 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
     defer t_d32.Close(mut dev)
     t_msaa := try NewSimpleTex(
         mut dev,
-        TextureFormat.Rgba8Unorm,
+        .Rgba8Unorm,
         16,
         16,
         1,
@@ -232,7 +232,7 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
     defer t_msaa.Close(mut dev)
     t_cube := try NewSimpleTex(
         mut dev,
-        TextureFormat.Rgba8Unorm,
+        .Rgba8Unorm,
         8,
         8,
         6,
@@ -247,7 +247,7 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
     defer t_cube.Close(mut dev)
     t_arr := try NewSimpleTex(
         mut dev,
-        TextureFormat.Rgba8Unorm,
+        .Rgba8Unorm,
         8,
         8,
         4,
@@ -264,7 +264,7 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
     if bc_ok {
         t_bc1 := try NewSimpleTex(
             mut dev,
-            TextureFormat.Bc1Unorm,
+            .Bc1Unorm,
             8,
             8,
             1,
@@ -280,29 +280,29 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
     }
 
     var vd_srgb := DefaultViewDesc
-    vd_srgb.format = some(TextureFormat.Rgba8UnormSrgb)
-    vd_srgb.dimension = some(ViewDimension.D2)
+    vd_srgb.format = some(.Rgba8UnormSrgb)
+    vd_srgb.dimension = some(.D2)
     vd_srgb.mips = some(1)
     vd_srgb.layers = some(1)
     v_srgb := try dev.NewView(&t_rgba, vd_srgb)
     defer v_srgb.Close(mut dev)
 
     var vd_depth := DefaultViewDesc
-    vd_depth.aspect = Aspect.Depth
+    vd_depth.aspect = .Depth
     vd_depth.mips = some(1)
     vd_depth.layers = some(1)
     v_depth := try dev.NewView(&t_d24, vd_depth)
     defer v_depth.Close(mut dev)
 
     var vd_cube := DefaultViewDesc
-    vd_cube.dimension = some(ViewDimension.Cube)
+    vd_cube.dimension = some(.Cube)
     vd_cube.mips = some(1)
     vd_cube.layers = some(6)
     v_cube := try dev.NewView(&t_cube, vd_cube)
     defer v_cube.Close(mut dev)
 
     var vd_arr := DefaultViewDesc
-    vd_arr.dimension = some(ViewDimension.D2Array)
+    vd_arr.dimension = some(.D2Array)
     vd_arr.mips = some(1)
     vd_arr.first_layer = 1
     vd_arr.layers = some(2)
@@ -312,7 +312,7 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
     smp1 := try dev.NewSampler(DefaultSamplerDesc)
     defer smp1.Close(mut dev)
     var sdc := DefaultSamplerDesc
-    sdc.compare = some(Compare.Less)
+    sdc.compare = some(.Less)
     smp_cmp := try dev.NewSampler(sdc)
     defer smp_cmp.Close(mut dev)
 
@@ -320,7 +320,7 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
     zpx := try dev.ReadTexture(
         &a,
         sys.io,
-        TextureRegion(texture: &t_rgba, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: &t_rgba, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 16, height: 16, layers: 1),
     )
     Assert(zpx.Len() == 16 * 16 * 4)
@@ -368,12 +368,12 @@ RunTriAndQuadTest(
 ): Error!void {
     no_dyn: [0]u32 = []
     bgl_empty: [0]&BindGroupLayout = []
-    tgts_rgba := [ColorOf(TextureFormat.Rgba8Unorm)]
+    tgts_rgba := [ColorOf(.Rgba8Unorm)]
 
     // 1. Tri shader
-    tri_vs := try MakeShader(dev, a, TriVsSpirvZ, Stage.Vertex, "VsMain", "tri-vs")
+    tri_vs := try MakeShader(dev, a, TriVsSpirvZ, .Vertex, "VsMain", "tri-vs")
     defer tri_vs.Close(dev)
-    tri_ps := try MakeShader(dev, a, TriPsSpirvZ, Stage.Fragment, "PsMain", "tri-ps")
+    tri_ps := try MakeShader(dev, a, TriPsSpirvZ, .Fragment, "PsMain", "tri-ps")
     defer tri_ps.Close(dev)
     pl_empty := try dev.NewPipelineLayout(&bgl_empty, 0, "pl-empty")
     defer pl_empty.Close(dev)
@@ -385,8 +385,8 @@ RunTriAndQuadTest(
     ca1 := [ColorAttachment(
         target: rt_v,
         resolve: none,
-        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     var rp1 := e1.RenderPass(&PassDesc(colors: &ca1, depth: none, label: "tri"))
     rp1.SetPipeline(&pipe_tri)
@@ -396,7 +396,7 @@ RunTriAndQuadTest(
     px_tri := try dev.ReadTexture(
         a,
         io,
-        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 64, height: 64, layers: 1),
     )
     Assert(px_tri[0] == 0 && px_tri[1] == 0 && px_tri[2] == 0 && px_tri[3] == 255)
@@ -404,15 +404,15 @@ RunTriAndQuadTest(
     Assert(int(px_tri[c_off]) + int(px_tri[c_off + 1]) + int(px_tri[c_off + 2]) > 50 && px_tri[c_off + 3] == 255)
 
     // 2. Quad shader (vertex buffer + uniform_dynamic) + BlendMsaa reuse of quad vbuf
-    quad_vs := try MakeShader(dev, a, QuadVsSpirvZ, Stage.Vertex, "VsMain", "quad-vs")
+    quad_vs := try MakeShader(dev, a, QuadVsSpirvZ, .Vertex, "VsMain", "quad-vs")
     defer quad_vs.Close(dev)
-    quad_ps := try MakeShader(dev, a, QuadPsSpirvZ, Stage.Fragment, "PsMain", "quad-ps")
+    quad_ps := try MakeShader(dev, a, QuadPsSpirvZ, .Fragment, "PsMain", "quad-ps")
     defer quad_ps.Close(dev)
     bgl_quad := try dev.NewBindGroupLayout(
         &[LayoutEntry(
             binding: 0,
             visibility: Visibility(vertex: false, fragment: true, compute: false),
-            kind: BindingKind.Uniform(dynamic: true, min_size: 16),
+            kind: .Uniform(dynamic: true, min_size: 16),
         )],
         "bgl-quad",
     )
@@ -449,14 +449,14 @@ RunTriAndQuadTest(
     try dev.WriteBuffer(&ubuf_quad, 0, &qu_bytes)
     bg_quad := try dev.NewBindGroup(
         &bgl_quad,
-        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &ubuf_quad, offset: 0, size: 16))],
+        &[BindEntry(binding: 0, bound: .Buffer(b: &ubuf_quad, offset: 0, size: 16))],
         "bg-quad",
     )
     defer bg_quad.Close(dev)
 
     var pd_quad := DefaultRenderPipeline
-    q_attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    q_vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &q_attrs)]
+    q_attrs := [VertexAttribute(location: 0, format: .Float32x2, offset: 0)]
+    q_vls := [VertexLayout(stride: 8, step: .Vertex, attributes: &q_attrs)]
     pd_quad.vertex_layouts = &q_vls
     pd_quad.targets = &tgts_rgba
     pipe_quad := try dev.NewRenderPipeline(io, &pl_quad, &quad_vs, some(&quad_ps), pd_quad)
@@ -465,8 +465,8 @@ RunTriAndQuadTest(
     ca2 := [ColorAttachment(
         target: rt_v,
         resolve: none,
-        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     var rp2 := e2.RenderPass(&PassDesc(colors: &ca2, depth: none, label: "quad"))
     rp2.SetPipeline(&pipe_quad)
@@ -478,19 +478,19 @@ RunTriAndQuadTest(
     px_quad := try dev.ReadTexture(
         a,
         io,
-        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 64, height: 64, layers: 1),
     )
     Assert(px_quad[0] == 0 && px_quad[1] == 255 && px_quad[2] >= 127 && px_quad[2] <= 128 && px_quad[3] == 255)
 
     // 3. BlendMsaa (4x MSAA + BlendOver + push immediates + resolve -> 1x rt)
-    bm_vs := try MakeShader(dev, a, BlendMsaaVsSpirvZ, Stage.Vertex, "VsMain", "bm-vs")
+    bm_vs := try MakeShader(dev, a, BlendMsaaVsSpirvZ, .Vertex, "VsMain", "bm-vs")
     defer bm_vs.Close(dev)
-    bm_ps := try MakeShader(dev, a, BlendMsaaPsSpirvZ, Stage.Fragment, "PsMain", "bm-ps")
+    bm_ps := try MakeShader(dev, a, BlendMsaaPsSpirvZ, .Fragment, "PsMain", "bm-ps")
     defer bm_ps.Close(dev)
     msaa_tex := try NewSimpleTex(
         dev,
-        TextureFormat.Rgba8Unorm,
+        .Rgba8Unorm,
         64,
         64,
         1,
@@ -509,7 +509,7 @@ RunTriAndQuadTest(
     defer pl_bm.Close(dev)
     var pd_bm := DefaultRenderPipeline
     pd_bm.vertex_layouts = &q_vls
-    var ct_blend := ColorOf(TextureFormat.Rgba8Unorm)
+    var ct_blend := ColorOf(.Rgba8Unorm)
     ct_blend.blend = some(BlendOver)
     tgts_blend := [ct_blend]
     pd_bm.targets = &tgts_blend
@@ -520,8 +520,8 @@ RunTriAndQuadTest(
     ca7 := [ColorAttachment(
         target: &msaa_v,
         resolve: some(rt_v),
-        load: Load.Clear(r: 0.0, g: 0.0, b: 1.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 1.0, a: 1.0),
+        store: .Store,
     )]
     var rp7 := e7.RenderPass(&PassDesc(colors: &ca7, depth: none, label: "bm"))
     rp7.SetPipeline(&pipe_bm)
@@ -535,7 +535,7 @@ RunTriAndQuadTest(
     px_bm := try dev.ReadTexture(
         a,
         io,
-        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 64, height: 64, layers: 1),
     )
     Assert(px_bm[0] == 255 && px_bm[1] == 0 && px_bm[2] >= 127 && px_bm[2] <= 128 && px_bm[3] == 255)
@@ -550,16 +550,16 @@ RunTexturedAndInstancedTest(
     rt_v: &TextureView,
 ): Error!void {
     no_dyn: [0]u32 = []
-    tgts_rgba := [ColorOf(TextureFormat.Rgba8Unorm)]
+    tgts_rgba := [ColorOf(.Rgba8Unorm)]
 
     // 4. TexturedQuad (UBO + Texture2D + SamplerState + WriteTexture)
-    tq_vs := try MakeShader(dev, a, TexturedQuadVsSpirvZ, Stage.Vertex, "VsMain", "tq-vs")
+    tq_vs := try MakeShader(dev, a, TexturedQuadVsSpirvZ, .Vertex, "VsMain", "tq-vs")
     defer tq_vs.Close(dev)
-    tq_ps := try MakeShader(dev, a, TexturedQuadPsSpirvZ, Stage.Fragment, "PsMain", "tq-ps")
+    tq_ps := try MakeShader(dev, a, TexturedQuadPsSpirvZ, .Fragment, "PsMain", "tq-ps")
     defer tq_ps.Close(dev)
     src_tex := try NewSimpleTex(
         dev,
-        TextureFormat.Rgba8Unorm,
+        .Rgba8Unorm,
         2,
         2,
         1,
@@ -591,15 +591,15 @@ RunTexturedAndInstancedTest(
         255,
     ]
     try dev.WriteTexture(
-        TextureRegion(texture: &src_tex, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: &src_tex, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         &texels,
         Extent(width: 2, height: 2, layers: 1),
     )
     src_tv := try dev.NewView(&src_tex, DefaultViewDesc)
     defer src_tv.Close(dev)
     var sdn := DefaultSamplerDesc
-    sdn.min = Filter.Nearest
-    sdn.mag = Filter.Nearest
+    sdn.min = .Nearest
+    sdn.mag = .Nearest
     smp_near := try dev.NewSampler(sdn)
     defer smp_near.Close(dev)
     var uu_dst := NoBufferUsage
@@ -614,28 +614,28 @@ RunTexturedAndInstancedTest(
         LayoutEntry(
             binding: 0,
             visibility: Visibility(vertex: false, fragment: true, compute: false),
-            kind: BindingKind.Uniform(dynamic: false, min_size: 16),
+            kind: .Uniform(dynamic: false, min_size: 16),
         ),
         LayoutEntry(
             binding: 1,
             visibility: Visibility(vertex: false, fragment: true, compute: false),
-            kind: BindingKind.Texture(
-                sample: SampleType.Float,
-                dimension: ViewDimension.D2,
+            kind: .Texture(
+                sample: .Float,
+                dimension: .D2,
                 multisampled: false,
             ),
         ),
         LayoutEntry(
             binding: 2,
             visibility: Visibility(vertex: false, fragment: true, compute: false),
-            kind: BindingKind.Sampler(comparison: false),
+            kind: .Sampler(comparison: false),
         ),
     ], "bgl-tq")
     defer bgl_tq.Close(dev)
     bg_tq := try dev.NewBindGroup(&bgl_tq, &[
-        BindEntry(binding: 0, bound: Bound.Buffer(b: &ubuf_tq, offset: 0, size: 16)),
-        BindEntry(binding: 1, bound: Bound.View(v: &src_tv)),
-        BindEntry(binding: 2, bound: Bound.Sampler(s: &smp_near)),
+        BindEntry(binding: 0, bound: .Buffer(b: &ubuf_tq, offset: 0, size: 16)),
+        BindEntry(binding: 1, bound: .View(v: &src_tv)),
+        BindEntry(binding: 2, bound: .Sampler(s: &smp_near)),
     ], "bg-tq")
     defer bg_tq.Close(dev)
     pl_tq := try dev.NewPipelineLayout(&[&bgl_tq], 0, "pl-tq")
@@ -654,10 +654,10 @@ RunTexturedAndInstancedTest(
     try dev.WriteBuffer(&vb_tq, 0, &tqv)
     var pd_tq := DefaultRenderPipeline
     tq_attrs := [
-        VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0),
-        VertexAttribute(location: 1, format: VertexFormat.Float32x2, offset: 8),
+        VertexAttribute(location: 0, format: .Float32x2, offset: 0),
+        VertexAttribute(location: 1, format: .Float32x2, offset: 8),
     ]
-    tq_vls := [VertexLayout(stride: 16, step: StepMode.Vertex, attributes: &tq_attrs)]
+    tq_vls := [VertexLayout(stride: 16, step: .Vertex, attributes: &tq_attrs)]
     pd_tq.vertex_layouts = &tq_vls
     pd_tq.targets = &tgts_rgba
     pipe_tq := try dev.NewRenderPipeline(io, &pl_tq, &tq_vs, some(&tq_ps), pd_tq)
@@ -666,8 +666,8 @@ RunTexturedAndInstancedTest(
     ca3 := [ColorAttachment(
         target: rt_v,
         resolve: none,
-        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     var rp3 := e3.RenderPass(&PassDesc(colors: &ca3, depth: none, label: "tq"))
     rp3.SetPipeline(&pipe_tq)
@@ -679,21 +679,21 @@ RunTexturedAndInstancedTest(
     px_tq := try dev.ReadTexture(
         a,
         io,
-        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 64, height: 64, layers: 1),
     )
     Assert(px_tq[0] >= 98 && px_tq[0] <= 102 && px_tq[1] >= 98 && px_tq[1] <= 102 && px_tq[2] >= 48 && px_tq[2] <= 52 && px_tq[3] == 255)
 
     // 5. Instanced shader (storage buffer in VS)
-    ins_vs := try MakeShader(dev, a, InstancedVsSpirvZ, Stage.Vertex, "VsMain", "ins-vs")
+    ins_vs := try MakeShader(dev, a, InstancedVsSpirvZ, .Vertex, "VsMain", "ins-vs")
     defer ins_vs.Close(dev)
-    ins_ps := try MakeShader(dev, a, InstancedPsSpirvZ, Stage.Fragment, "PsMain", "ins-ps")
+    ins_ps := try MakeShader(dev, a, InstancedPsSpirvZ, .Fragment, "PsMain", "ins-ps")
     defer ins_ps.Close(dev)
     bgl_ins := try dev.NewBindGroupLayout(
         &[LayoutEntry(
             binding: 0,
             visibility: Visibility(vertex: true, fragment: false, compute: false),
-            kind: BindingKind.Storage(read_only: true, min_size: 16, stride: 16),
+            kind: .Storage(read_only: true, min_size: 16, stride: 16),
         )],
         "bgl-ins",
     )
@@ -708,14 +708,14 @@ RunTexturedAndInstancedTest(
     try dev.WriteBuffer(&sbuf_ins, 0, &ins_b)
     bg_ins := try dev.NewBindGroup(
         &bgl_ins,
-        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &sbuf_ins, offset: 0, size: 64))],
+        &[BindEntry(binding: 0, bound: .Buffer(b: &sbuf_ins, offset: 0, size: 64))],
         "bg-ins",
     )
     defer bg_ins.Close(dev)
     pl_ins := try dev.NewPipelineLayout(&[&bgl_ins], 0, "pl-ins")
     defer pl_ins.Close(dev)
     var pd_ins := DefaultRenderPipeline
-    pd_ins.topology = Topology.TriangleStrip
+    pd_ins.topology = .TriangleStrip
     pd_ins.targets = &tgts_rgba
     pipe_ins := try dev.NewRenderPipeline(io, &pl_ins, &ins_vs, some(&ins_ps), pd_ins)
     defer pipe_ins.Close(dev)
@@ -723,8 +723,8 @@ RunTexturedAndInstancedTest(
     ca6 := [ColorAttachment(
         target: rt_v,
         resolve: none,
-        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     var rp6 := e6.RenderPass(&PassDesc(colors: &ca6, depth: none, label: "ins"))
     rp6.SetPipeline(&pipe_ins)
@@ -735,7 +735,7 @@ RunTexturedAndInstancedTest(
     px_ins := try dev.ReadTexture(
         a,
         io,
-        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 64, height: 64, layers: 1),
     )
     c_off := (32 * 64 + 32) * 4
@@ -744,20 +744,20 @@ RunTexturedAndInstancedTest(
 
 RunDepthTest(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &TextureView): Error!void {
     no_dyn: [0]u32 = []
-    tgts_rgba := [ColorOf(TextureFormat.Rgba8Unorm)]
+    tgts_rgba := [ColorOf(.Rgba8Unorm)]
 
-    dc_vs := try MakeShader(dev, a, DepthCubeVsSpirvZ, Stage.Vertex, "VsMain", "dc-vs")
+    dc_vs := try MakeShader(dev, a, DepthCubeVsSpirvZ, .Vertex, "VsMain", "dc-vs")
     defer dc_vs.Close(dev)
-    dc_ps := try MakeShader(dev, a, DepthCubePsSpirvZ, Stage.Fragment, "PsMain", "dc-ps")
+    dc_ps := try MakeShader(dev, a, DepthCubePsSpirvZ, .Fragment, "PsMain", "dc-ps")
     defer dc_ps.Close(dev)
-    ds_vs := try MakeShader(dev, a, DepthSampleVsSpirvZ, Stage.Vertex, "VsMain", "ds-vs")
+    ds_vs := try MakeShader(dev, a, DepthSampleVsSpirvZ, .Vertex, "VsMain", "ds-vs")
     defer ds_vs.Close(dev)
-    ds_ps := try MakeShader(dev, a, DepthSamplePsSpirvZ, Stage.Fragment, "PsMain", "ds-ps")
+    ds_ps := try MakeShader(dev, a, DepthSamplePsSpirvZ, .Fragment, "PsMain", "ds-ps")
     defer ds_ps.Close(dev)
 
     d32_tex := try NewSimpleTex(
         dev,
-        TextureFormat.Depth32Float,
+        .Depth32Float,
         64,
         64,
         1,
@@ -771,7 +771,7 @@ RunDepthTest(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &TextureVie
     )
     defer d32_tex.Close(dev)
     var d32_vd := DefaultViewDesc
-    d32_vd.aspect = Aspect.Depth
+    d32_vd.aspect = .Depth
     d32_vd.mips = some(1)
     d32_vd.layers = some(1)
     d32_v := try dev.NewView(&d32_tex, d32_vd)
@@ -781,7 +781,7 @@ RunDepthTest(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &TextureVie
         &[LayoutEntry(
             binding: 0,
             visibility: Visibility(vertex: true, fragment: false, compute: false),
-            kind: BindingKind.Uniform(dynamic: false, min_size: 64),
+            kind: .Uniform(dynamic: false, min_size: 64),
         )],
         "bgl-dc",
     )
@@ -801,7 +801,7 @@ RunDepthTest(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &TextureVie
     try dev.WriteBuffer(&ubo_dc, 0, &id_mat)
     bg_dc := try dev.NewBindGroup(
         &bgl_dc,
-        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &ubo_dc, offset: 0, size: 64))],
+        &[BindEntry(binding: 0, bound: .Buffer(b: &ubo_dc, offset: 0, size: 64))],
         "bg-dc",
     )
     defer bg_dc.Close(dev)
@@ -827,28 +827,28 @@ RunDepthTest(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &TextureVie
 
     var pd_dc := DefaultRenderPipeline
     dc_attrs := [
-        VertexAttribute(location: 0, format: VertexFormat.Float32x3, offset: 0),
-        VertexAttribute(location: 1, format: VertexFormat.Float32x3, offset: 12),
+        VertexAttribute(location: 0, format: .Float32x3, offset: 0),
+        VertexAttribute(location: 1, format: .Float32x3, offset: 12),
     ]
-    dc_vls := [VertexLayout(stride: 24, step: StepMode.Vertex, attributes: &dc_attrs)]
+    dc_vls := [VertexLayout(stride: 24, step: .Vertex, attributes: &dc_attrs)]
     pd_dc.vertex_layouts = &dc_vls
     pd_dc.targets = &tgts_rgba
-    pd_dc.depth = some(DepthOf(TextureFormat.Depth32Float, Compare.Less))
+    pd_dc.depth = some(DepthOf(.Depth32Float, .Less))
     pipe_dc := try dev.NewRenderPipeline(io, &pl_dc, &dc_vs, some(&dc_ps), pd_dc)
     defer pipe_dc.Close(dev)
     var e4 := try dev.Encoder("dc-pass")
     ca4 := [ColorAttachment(
         target: rt_v,
         resolve: none,
-        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     da4 := DepthAttachment(
         target: &d32_v,
-        depth_load: LoadDepth.Clear(depth: 1.0),
-        depth_store: Store.Store,
-        stencil_load: LoadStencil.DontCare,
-        stencil_store: Store.Discard,
+        depth_load: .Clear(depth: 1.0),
+        depth_store: .Store,
+        stencil_load: .DontCare,
+        stencil_store: .Discard,
         read_only: false,
     )
     var rp4 := e4.RenderPass(&PassDesc(colors: &ca4, depth: some(da4), label: "dc"))
@@ -865,44 +865,44 @@ RunDepthTest(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &TextureVie
     px_dc := try dev.ReadTexture(
         a,
         io,
-        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 64, height: 64, layers: 1),
     )
     Assert(px_dc[0] == 0 && px_dc[1] == 255 && px_dc[2] == 0 && px_dc[3] == 255)
 
     // DepthSample pass: read_only depth attach + sampled view in FS.
     var sds := DefaultSamplerDesc
-    sds.min = Filter.Nearest
-    sds.mag = Filter.Nearest
+    sds.min = .Nearest
+    sds.mag = .Nearest
     smp_ds := try dev.NewSampler(sds)
     defer smp_ds.Close(dev)
     bgl_ds := try dev.NewBindGroupLayout(&[
         LayoutEntry(
             binding: 0,
             visibility: Visibility(vertex: false, fragment: true, compute: false),
-            kind: BindingKind.Texture(
-                sample: SampleType.Depth,
-                dimension: ViewDimension.D2,
+            kind: .Texture(
+                sample: .Depth,
+                dimension: .D2,
                 multisampled: false,
             ),
         ),
         LayoutEntry(
             binding: 1,
             visibility: Visibility(vertex: false, fragment: true, compute: false),
-            kind: BindingKind.Sampler(comparison: false),
+            kind: .Sampler(comparison: false),
         ),
     ], "bgl-ds")
     defer bgl_ds.Close(dev)
     bg_ds := try dev.NewBindGroup(&bgl_ds, &[
-        BindEntry(binding: 0, bound: Bound.View(v: &d32_v)),
-        BindEntry(binding: 1, bound: Bound.Sampler(s: &smp_ds)),
+        BindEntry(binding: 0, bound: .View(v: &d32_v)),
+        BindEntry(binding: 1, bound: .Sampler(s: &smp_ds)),
     ], "bg-ds")
     defer bg_ds.Close(dev)
     pl_ds := try dev.NewPipelineLayout(&[&bgl_ds], 0, "pl-ds")
     defer pl_ds.Close(dev)
     var pd_ds := DefaultRenderPipeline
     pd_ds.targets = &tgts_rgba
-    var ds_st := DepthOf(TextureFormat.Depth32Float, Compare.Always)
+    var ds_st := DepthOf(.Depth32Float, .Always)
     ds_st.write = false
     pd_ds.depth = some(ds_st)
     pipe_ds := try dev.NewRenderPipeline(io, &pl_ds, &ds_vs, some(&ds_ps), pd_ds)
@@ -911,15 +911,15 @@ RunDepthTest(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &TextureVie
     ca5 := [ColorAttachment(
         target: rt_v,
         resolve: none,
-        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     da5 := DepthAttachment(
         target: &d32_v,
-        depth_load: LoadDepth.Keep,
-        depth_store: Store.Store,
-        stencil_load: LoadStencil.DontCare,
-        stencil_store: Store.Discard,
+        depth_load: .Keep,
+        depth_store: .Store,
+        stencil_load: .DontCare,
+        stencil_store: .Discard,
         read_only: true,
     )
     var rp5 := e5.RenderPass(&PassDesc(colors: &ca5, depth: some(da5), label: "ds"))
@@ -931,7 +931,7 @@ RunDepthTest(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &TextureVie
     px_ds := try dev.ReadTexture(
         a,
         io,
-        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 64, height: 64, layers: 1),
     )
     Assert(px_ds[0] >= 60 && px_ds[0] <= 68 && px_ds[3] == 255)
@@ -939,15 +939,15 @@ RunDepthTest(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &TextureVie
 
 test "gpu vulkan S1 graphics pipelines Tri, Quad, TexturedQuad, DepthCube, Instanced, BlendMsaa, DepthSample" (sys: &System) {
     if r := try VkTestSkipReason(sys) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     var a := try Arena.New(sys.heap)
     defer a.Free()
 
     var opts_cs := DefaultDeviceOptions
-    opts_cs.backend = Backend.Vulkan
-    opts_cs.debug = DebugMode.Validate
+    opts_cs.backend = .Vulkan
+    opts_cs.debug = .Validate
     var dev := try Open(sys.heap, sys.io, opts_cs)
     defer {
         st := dev.Close(sys.io)
@@ -956,7 +956,7 @@ test "gpu vulkan S1 graphics pipelines Tri, Quad, TexturedQuad, DepthCube, Insta
 
     rt := try NewSimpleTex(
         mut dev,
-        TextureFormat.Rgba8Unorm,
+        .Rgba8Unorm,
         64,
         64,
         1,
@@ -981,15 +981,15 @@ test "gpu vulkan S1 graphics pipelines Tri, Quad, TexturedQuad, DepthCube, Insta
 
 test "gpu vulkan S1 compute pipelines DoubleCs, PostInvertCs, and PrefixSumCs" (sys: &System) {
     if r := try VkTestSkipReason(sys) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     var a := try Arena.New(sys.heap)
     defer a.Free()
 
     var opts_cs := DefaultDeviceOptions
-    opts_cs.backend = Backend.Vulkan
-    opts_cs.debug = DebugMode.Validate
+    opts_cs.backend = .Vulkan
+    opts_cs.debug = .Validate
     var dev := try Open(sys.heap, sys.io, opts_cs)
     defer {
         st := dev.Close(sys.io)
@@ -997,13 +997,13 @@ test "gpu vulkan S1 compute pipelines DoubleCs, PostInvertCs, and PrefixSumCs" (
     }
 
     no_dyn: [0]u32 = []
-    cs_dbl := try MakeShader(mut dev, &a, DoubleCsSpirvZ, Stage.Compute, "CsMain", "dbl-cs")
+    cs_dbl := try MakeShader(mut dev, &a, DoubleCsSpirvZ, .Compute, "CsMain", "dbl-cs")
     defer cs_dbl.Close(mut dev)
     bgl_rw := try dev.NewBindGroupLayout(
         &[LayoutEntry(
             binding: 0,
             visibility: Visibility(vertex: false, fragment: false, compute: true),
-            kind: BindingKind.Storage(read_only: false, min_size: 4, stride: 4),
+            kind: .Storage(read_only: false, min_size: 4, stride: 4),
         )],
         "bgl-rw",
     )
@@ -1026,7 +1026,7 @@ test "gpu vulkan S1 compute pipelines DoubleCs, PostInvertCs, and PrefixSumCs" (
     defer rbuf.Close(mut dev)
     bg_rw := try dev.NewBindGroup(
         &bgl_rw,
-        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &sbuf, offset: 0, size: 256))],
+        &[BindEntry(binding: 0, bound: .Buffer(b: &sbuf, offset: 0, size: 256))],
         "bg-rw",
     )
     defer bg_rw.Close(mut dev)
@@ -1055,7 +1055,7 @@ test "gpu vulkan S1 compute pipelines DoubleCs, PostInvertCs, and PrefixSumCs" (
     Assert(got3 == F32ToU32(8.0))
 
     // 2. PrefixSumCs
-    cs_pre := try MakeShader(mut dev, &a, PrefixSumCsSpirvZ, Stage.Compute, "CsMain", "pre-cs")
+    cs_pre := try MakeShader(mut dev, &a, PrefixSumCsSpirvZ, .Compute, "CsMain", "pre-cs")
     defer cs_pre.Close(mut dev)
     pipe_pre := try dev.NewComputePipeline(sys.io, &pl_rw, &cs_pre, "pre")
     defer pipe_pre.Close(mut dev)
@@ -1084,18 +1084,18 @@ test "gpu vulkan S1 compute pipelines DoubleCs, PostInvertCs, and PrefixSumCs" (
     }
 
     // 3. PostInvertCs
-    cs_inv := try MakeShader(mut dev, &a, PostInvertCsSpirvZ, Stage.Compute, "CsMain", "inv-cs")
+    cs_inv := try MakeShader(mut dev, &a, PostInvertCsSpirvZ, .Compute, "CsMain", "inv-cs")
     defer cs_inv.Close(mut dev)
     bgl_inv := try dev.NewBindGroupLayout(&[
         LayoutEntry(
             binding: 0,
             visibility: Visibility(vertex: false, fragment: false, compute: true),
-            kind: BindingKind.Storage(read_only: true, min_size: 4, stride: 4),
+            kind: .Storage(read_only: true, min_size: 4, stride: 4),
         ),
         LayoutEntry(
             binding: 1,
             visibility: Visibility(vertex: false, fragment: false, compute: true),
-            kind: BindingKind.Storage(read_only: false, min_size: 4, stride: 4),
+            kind: .Storage(read_only: false, min_size: 4, stride: 4),
         ),
     ], "bgl-inv")
     defer bgl_inv.Close(mut dev)
@@ -1113,8 +1113,8 @@ test "gpu vulkan S1 compute pipelines DoubleCs, PostInvertCs, and PrefixSumCs" (
     TestWriteU32(mut inv_in, 4, 0x00AABBCC)
     try dev.WriteBuffer(&sbuf_src, 0, &inv_in)
     bg_inv := try dev.NewBindGroup(&bgl_inv, &[
-        BindEntry(binding: 0, bound: Bound.Buffer(b: &sbuf_src, offset: 0, size: 256)),
-        BindEntry(binding: 1, bound: Bound.Buffer(b: &sbuf, offset: 0, size: 256)),
+        BindEntry(binding: 0, bound: .Buffer(b: &sbuf_src, offset: 0, size: 256)),
+        BindEntry(binding: 1, bound: .Buffer(b: &sbuf, offset: 0, size: 256)),
     ], "bg-inv")
     defer bg_inv.Close(mut dev)
     var ce3 := try dev.Encoder("inv")

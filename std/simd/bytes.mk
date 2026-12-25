@@ -54,7 +54,7 @@ LowBits(h: int): u64 {
 /// overlapping load of the last vector's worth of bytes. avx2 is used from
 /// 64 bytes and avx512bw from 256 when the CPU has them.
 export IndexByte(s: []u8, b: u8): ?int {
-    if Target.os == Os.Freestanding { return IndexByteWords(s, b) }
+    if Target.os == .Freestanding { return IndexByteWords(s, b) }
     if s.Len() >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which IndexByteAvx512's clause names" {
             return IndexByteAvx512(s, b)
@@ -135,7 +135,7 @@ IndexByteN[const N: int](s: []u8, b: u8): ?int
 /// stack once per call, in O(set.Len()), so a large set costs no more per
 /// byte of s than a set of four.
 export IndexAny(s: []u8, set: []u8): ?int {
-    if Target.os == Os.Freestanding { return IndexAnyWords(s, set) }
+    if Target.os == .Freestanding { return IndexAnyWords(s, set) }
     k := set.Len()
     if k == 0 { return none }
     if k == 1 { return IndexByte(s, set[0]) }
@@ -280,7 +280,7 @@ IndexSetN[const N: int](s: []u8, tlo: Vec[u8, 16], thi: Vec[u8, 16]): ?int
 /// the total every 255 steps; the tail is one overlapping compare. avx2 is
 /// used from 64 bytes when the CPU has it.
 export Count(s: []u8, b: u8): int {
-    if Target.os == Os.Freestanding { return CountWords(s, b) }
+    if Target.os == .Freestanding { return CountWords(s, b) }
     if s.Len() >= DispatchMin && Cpu().Has("avx2") {
         unsafe "Cpu() reports avx2, which CountAvx2's clause names" {
             return CountAvx2(s, b)
@@ -361,7 +361,7 @@ CountN[const N: int](s: []u8, b: u8): int
 export Equal(a: []u8, b: []u8): bool {
     n := a.Len()
     if n != b.Len() { return false }
-    if Target.os == Os.Freestanding { return EqualWords(a, b) }
+    if Target.os == .Freestanding { return EqualWords(a, b) }
     if n >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which EqualAvx512's clause names" {
             return EqualAvx512(a, b)
@@ -445,7 +445,7 @@ EqualShort(a: []u8, b: []u8): bool {
 /// O(n) in the shorter length; it allocates nothing. avx2 is used when
 /// both slices hold at least 64 bytes and the CPU has it.
 export Compare(a: []u8, b: []u8): int {
-    if Target.os == Os.Freestanding { return CompareWords(a, b) }
+    if Target.os == .Freestanding { return CompareWords(a, b) }
     m := a.Len()
     if m >= DispatchMin && b.Len() >= DispatchMin && Cpu().Has("avx2") {
         unsafe "Cpu() reports avx2, which CompareAvx2's clause names" {

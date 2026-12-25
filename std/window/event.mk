@@ -93,10 +93,10 @@ TouchPhaseCode(p: TouchPhase): u8 {
 
 // TouchPhaseFromCode maps 0..3 back to TouchPhase (defaults to Cancel on out-of-range).
 TouchPhaseFromCode(c: u8): TouchPhase {
-    if c == 0 { return TouchPhase.Begin }
-    if c == 1 { return TouchPhase.Move }
-    if c == 2 { return TouchPhase.End }
-    return TouchPhase.Cancel
+    if c == 0 { return .Begin }
+    if c == 1 { return .Move }
+    if c == 2 { return .End }
+    return .Cancel
 }
 
 // ButtonCode maps b to 0..4, or 255 for an unknown variant.
@@ -113,9 +113,9 @@ ButtonCode(b: Button): int {
 
 // ButtonFromCode maps 0..4 back to Button (defaults to Left).
 ButtonFromCode(c: int): Button {
-    if c == 1 { return Button.Right }
-    if c == 2 { return Button.Middle }
-    if c == 3 { return Button.Back }
-    if c == 4 { return Button.Forward }
-    return Button.Left
+    if c == 1 { return .Right }
+    if c == 2 { return .Middle }
+    if c == 3 { return .Back }
+    if c == 4 { return .Forward }
+    return .Left
 }

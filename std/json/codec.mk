@@ -70,11 +70,11 @@
 /// directive. Runs at compile time; the emitted readers allocate in their
 /// arena, FormatJson nothing.
 export Codec(g: mut Gen, t: Type) {
-    if t.Kind() == TypeKind.Struct {
+    if t.Kind() == .Struct {
         CodecStruct(g, t)
         return
     }
-    if t.Kind() == TypeKind.Enum {
+    if t.Kind() == .Enum {
         CodecEnum(g, t)
         return
     }
@@ -94,11 +94,11 @@ export Codec(g: mut Gen, t: Type) {
 /// compile time; the emitted FromDom copies every string it keeps into a,
 /// so its result borrows a alone and the DomValue may end before it.
 export DomCodec(g: mut Gen, t: Type) {
-    if t.Kind() == TypeKind.Struct {
+    if t.Kind() == .Struct {
         DomCodecStruct(g, t)
         return
     }
-    if t.Kind() == TypeKind.Enum {
+    if t.Kind() == .Enum {
         DomCodecEnum(g, t)
         return
     }
@@ -513,7 +513,7 @@ DomFields(g: mut Gen, fs: []Field, src: Code, make: Code): Code {
         }
         x := g.Fresh(f.Name())
         d := DomDec(g, ft, mv, flags.not_null)
-        if ft.Kind() == TypeKind.Optional {
+        if ft.Kind() == .Optional {
             decls.Add(quote {
                 var $x: $(ft.Name()) = none
             })

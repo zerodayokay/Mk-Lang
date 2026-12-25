@@ -95,14 +95,14 @@ TTryRecvFrom(io: Io, a: *core.IoCallArgs): core.IoResult {
             Bound(max: -1, hdr: 0, unit: 0),
             mut got,
         )
-        if r.err == core.SysErr.None && r.value >= 0 {
+        if r.err == .None && r.value >= 0 {
             if r.value > i64(outn) || i64(AddrSize) + r.value > i64(got) {
                 e := EnterTape(io)
                 if e.ok {
                     TapeOf(&e).diverged = true
                     UnlockSlot(e.slot)
                 }
-                return Fail(core.SysErr.Canceled)
+                return Fail(.Canceled)
             }
             from := GetAddr(&tmp, 0)
             n := Cast[int](r.value)
@@ -124,7 +124,7 @@ TTryRecvFrom(io: Io, a: *core.IoCallArgs): core.IoResult {
     }
     r := core.IoCall(m.inner, a)
     var ab: [24]u8 = [0; 24]
-    if r.err == core.SysErr.None && r.value >= 0 && r.value <= 65535 && r.value <= i64(outn) {
+    if r.err == .None && r.value >= 0 && r.value <= 65535 && r.value <= i64(outn) {
         unsafe "a is the caller's record, out holds outn bytes, q holds IoAddr" {
             var from := Zero[core.IoAddr]()
             if (*a).qn >= SizeOf[core.IoAddr]() {
@@ -164,7 +164,7 @@ TRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoResult 
             HNone,
             Bound(max: i64(buf.Len()), hdr: AddrSize, unit: 1),
         )
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             *from = GetAddr(&tmp, 0)
             n := Cast[int](r.value)
             if n > 0 {
@@ -179,7 +179,7 @@ TRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoResult 
     // The address and the bytes go into the record as two parts: no 64 KiB
     // temporary on the recording path.
     var ab: [24]u8 = [0; 24]
-    if r.err == core.SysErr.None && r.value >= 0 && r.value <= 65535 && Cast[int](r.value) <= buf.Len() {
+    if r.err == .None && r.value >= 0 && r.value <= 65535 && Cast[int](r.value) <= buf.Len() {
         PutAddr(mut ab, 0, *from)
         Post2(io, m, ORecvFrom, h, d, r, ab[0..AddrSize], buf[0..Cast[int](r.value)])
     } else {
@@ -203,7 +203,7 @@ TResolve(io: Io, host: str, out: mut []core.IoAddr): core.IoResult {
             HNone,
             Bound(max: i64(out.Len()), hdr: 0, unit: AddrSize),
         )
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             n := Cast[int](r.value)
             for k in 0..n {
                 out[k] = GetAddr(&tmp, k * AddrSize)
@@ -212,7 +212,7 @@ TResolve(io: Io, host: str, out: mut []core.IoAddr): core.IoResult {
         return r
     }
     r := core.IoResolve(m.inner, host, out)
-    if r.err == core.SysErr.None && r.value >= 0 && r.value <= 32 && Cast[int](r.value) <= out.Len() {
+    if r.err == .None && r.value >= 0 && r.value <= 32 && Cast[int](r.value) <= out.Len() {
         n := Cast[int](r.value)
         for k in 0..n {
             PutAddr(mut tmp, k * AddrSize, out[k])

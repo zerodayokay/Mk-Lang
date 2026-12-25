@@ -78,7 +78,7 @@ export AcceptWith(
         Refuse(&t.conn, io, status)
         fail Handshake(status)
     }
-    deflate_mode := if opts.permessage_deflate { OfferDeflate(req) } else { DeflateMode.Off }
+    deflate_mode := if opts.permessage_deflate { OfferDeflate(req) } else { .Off }
     max_proto := ProtocolMax - DeflateReplyHeader(deflate_mode).Len()
     chosen := ChooseMax(req, protocols, max_proto)
     st := State.New(h, false, &opts, t.rest)
@@ -86,7 +86,7 @@ export AcceptWith(
         st.Drop(h)
         fail e
     }
-    b.Mut().deflate = deflate_mode != DeflateMode.Off
+    b.Mut().deflate = deflate_mode != .Off
     if chosen >= 0 {
         // The Conn keeps nothing of protocols: the chosen name is copied
         // to h, before the 101, so OutOfMemory never follows a 101.
@@ -127,7 +127,7 @@ const ProtocolMax: int = MaxHead + WriteChunk - SwitchFixed
 
 // SwitchHead writes a 101 reply with no extensions.
 SwitchHead(key: []u8, proto: []u8, out: mut []u8): int {
-    return SwitchHeadMode(key, proto, DeflateMode.Off, out)
+    return SwitchHeadMode(key, proto, .Off, out)
 }
 
 // SwitchHeadMode writes the 101 reply for key into out (4.2.2, step 5) and

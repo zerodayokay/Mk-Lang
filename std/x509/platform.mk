@@ -18,7 +18,6 @@
 // builds sets CERT_TRUST_HAS_WEAK_SIGNATURE, which is Unsupported before any
 // verdict, as std.x509 refuses those algorithms on its own path.
 
-import std.core
 import std.rt
 import std.sys
 import std.time
@@ -72,8 +71,8 @@ Platform(a: &Arena, io: Io, chain: []Certificate, now: time.Time, cached: bool):
         "",
         nanos,
     ) } else { rt.CertVerify(io, req[..], "", nanos) }
-    if r.err == core.SysErr.Canceled { fail Canceled }
-    if r.err != core.SysErr.None { fail Unsupported }
+    if r.err == .Canceled { fail Canceled }
+    if r.err != .None { fail Unsupported }
     if (r.os & TrustWeakSignature) != 0 { fail Unsupported }
     v := r.value
     if v == 0 {

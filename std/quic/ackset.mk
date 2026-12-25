@@ -31,9 +31,9 @@ SpaceIndex(space: Space): int {
 
 // Maps a 0..2 index back to Space.
 IndexToSpace(i: int): Space {
-    if i == 0 { return Space.Initial }
-    if i == 1 { return Space.Handshake }
-    return Space.App
+    if i == 0 { return .Initial }
+    if i == 1 { return .Handshake }
+    return .App
 }
 
 // Received-packet tracking state for one packet number space.

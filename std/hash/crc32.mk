@@ -32,7 +32,7 @@ CrcTables(): [4096]u32 {
     for i in 0..256 {
         var c := t[i]
         for k in 1..16 {
-            c = t[int(c & 0xFF)] ^ (c >> 8)
+            c = t[c & 0xFF] ^ (c >> 8)
             t[k * 256 + i] = c
         }
     }
@@ -117,7 +117,7 @@ CrcUpdate(crc: u32, data: []u8): u32 {
             t[1792 + int(d & 0xFF)] ^ t[1536 + int((d >> 8) & 0xFF)] ^
             t[1280 + int((d >> 16) & 0xFF)] ^ t[1024 + int(d >> 24)] ^
             t[768 + int(e & 0xFF)] ^ t[512 + int((e >> 8) & 0xFF)] ^
-            t[256 + int((e >> 16) & 0xFF)] ^ t[int(e >> 24)] ^
+            t[256 + int((e >> 16) & 0xFF)] ^ t[e >> 24] ^
             t[3840 + int(a & 0xFF)] ^ t[3584 + int((a >> 8) & 0xFF)] ^
             t[3328 + int((a >> 16) & 0xFF)] ^ t[3072 + int(a >> 24)]
         i += 16
@@ -127,13 +127,13 @@ CrcUpdate(crc: u32, data: []u8): u32 {
         a := c ^ Le32(w, 0)
         b := Le32(w, 4)
         c = t[768 + int(b & 0xFF)] ^ t[512 + int((b >> 8) & 0xFF)] ^
-            t[256 + int((b >> 16) & 0xFF)] ^ t[int(b >> 24)] ^
+            t[256 + int((b >> 16) & 0xFF)] ^ t[b >> 24] ^
             t[1792 + int(a & 0xFF)] ^ t[1536 + int((a >> 8) & 0xFF)] ^
             t[1280 + int((a >> 16) & 0xFF)] ^ t[1024 + int(a >> 24)]
         i += 8
     }
     for i < n {
-        c = t[int((c ^ u32(data[i])) & 0xFF)] ^ (c >> 8)
+        c = t[(c ^ u32(data[i])) & 0xFF] ^ (c >> 8)
         i += 1
     }
     return c

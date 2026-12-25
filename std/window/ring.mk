@@ -288,25 +288,25 @@ UnpackImeStr(p0: uint, len_u32: u32): str {
 
 // UnpackEventKind decodes r back into an EventKind.
 UnpackEventKind(r: RawEvent): EventKind {
-    if r.tag == TagCloseRequested { return EventKind.CloseRequested }
+    if r.tag == TagCloseRequested { return .CloseRequested }
     if r.tag == TagResized {
-        return EventKind.Resized(
+        return .Resized(
             width: int(Trunc[i64](r.p0)),
             height: int(Trunc[i64](r.p1)),
         )
     }
     if r.tag == TagMoved {
-        return EventKind.Moved(
+        return .Moved(
             x: int(Trunc[i64](r.p0)),
             y: int(Trunc[i64](r.p1)),
         )
     }
-    if r.tag == TagScaleChanged { return EventKind.ScaleChanged(scale: f32.FromBits(r.u32_0)) }
-    if r.tag == TagMinimized { return EventKind.Minimized }
-    if r.tag == TagRestored { return EventKind.Restored }
-    if r.tag == TagFocus { return EventKind.Focus(on: r.b0 != 0) }
+    if r.tag == TagScaleChanged { return .ScaleChanged(scale: f32.FromBits(r.u32_0)) }
+    if r.tag == TagMinimized { return .Minimized }
+    if r.tag == TagRestored { return .Restored }
+    if r.tag == TagFocus { return .Focus(on: r.b0 != 0) }
     if r.tag == TagKey {
-        return EventKind.Key(
+        return .Key(
             key: KeyFromCode(int(r.b0)),
             layout: KeyFromCode(int(r.b1)),
             scancode: r.u32_0,
@@ -317,17 +317,17 @@ UnpackEventKind(r: RawEvent): EventKind {
     }
     if r.tag == TagText {
         cp := if r.u32_0 <= 0x10FFFF && (r.u32_0 < 0xD800 || r.u32_0 > 0xDFFF) { r.u32_0 } else { 0xFFFD }
-        return EventKind.Text(ch: Cast[char](cp))
+        return .Text(ch: Cast[char](cp))
     }
     if r.tag == TagPointer {
         x := f32.FromBits(Trunc[u32](r.p0 & 0xFFFFFFFF))
         y := f32.FromBits(Trunc[u32](r.p0 >> 32))
-        return EventKind.Pointer(x, y, id: r.u32_0)
+        return .Pointer(x, y, id: r.u32_0)
     }
     if r.tag == TagButton {
         x := f32.FromBits(Trunc[u32](r.p0 & 0xFFFFFFFF))
         y := f32.FromBits(Trunc[u32](r.p0 >> 32))
-        return EventKind.Button(
+        return .Button(
             button: ButtonFromCode(int(r.b0)),
             down: (r.b1 & 1) != 0,
             x,
@@ -339,7 +339,7 @@ UnpackEventKind(r: RawEvent): EventKind {
     if r.tag == TagTouch {
         x := f32.FromBits(Trunc[u32](r.p0 & 0xFFFFFFFF))
         y := f32.FromBits(Trunc[u32](r.p0 >> 32))
-        return EventKind.Touch(
+        return .Touch(
             phase: TouchPhaseFromCode(r.b0),
             x,
             y,
@@ -349,20 +349,18 @@ UnpackEventKind(r: RawEvent): EventKind {
     if r.tag == TagImePreedit {
         cs := int(Trunc[i32](Trunc[u32](r.p1 & 0xFFFFFFFF)))
         ce := int(Trunc[i32](Trunc[u32](r.p1 >> 32)))
-        return EventKind.ImePreedit(
+        return .ImePreedit(
             text: UnpackImeStr(Trunc[uint](r.p0), r.u32_0),
             cursor_start: cs,
             cursor_end: ce,
         )
     }
-    if r.tag == TagImeCommit {
-        return EventKind.ImeCommit(text: UnpackImeStr(Trunc[uint](r.p0), r.u32_0))
-    }
+    if r.tag == TagImeCommit { return .ImeCommit(text: UnpackImeStr(Trunc[uint](r.p0), r.u32_0)) }
     if r.tag == TagWheel {
-        return EventKind.Wheel(dx: f32.FromBits(r.u32_0), dy: f32.FromBits(Trunc[u32](r.p0)))
+        return .Wheel(dx: f32.FromBits(r.u32_0), dy: f32.FromBits(Trunc[u32](r.p0)))
     }
-    if r.tag == TagHover { return EventKind.Hover(inside: r.b0 != 0) }
-    return EventKind.Dropped(count: int(Trunc[i64](r.p0)))
+    if r.tag == TagHover { return .Hover(inside: r.b0 != 0) }
+    return .Dropped(count: int(Trunc[i64](r.p0)))
 }
 
 // IsHighPriority reports whether tag may enter the upper 25% reserve.

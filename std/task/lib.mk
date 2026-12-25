@@ -21,7 +21,6 @@
 // fault handler; a restart in the same process is not supported, as
 // unloading is not, so a call after the stop is panic 16.
 
-import std.core
 import std.raw
 import std.rt
 import std.sys
@@ -146,7 +145,7 @@ StartLibrary(carriers: u32, stack_reserve: u64) {
     // arguments on Linux, read from procfs; Windows reads the process's
     // block and needs none (sys.LibraryEnv).
     env := sys.LibraryEnv()
-    if Target.os == Os.Linux && raw.IsNull(env) {
+    if Target.os == .Linux && raw.IsNull(env) {
         rt.Fatal("cannot read the environment")
     }
     if !rt.Init(env) {
@@ -191,7 +190,7 @@ StartLibrary(carriers: u32, stack_reserve: u64) {
     var boot := Boot(sp: env, backend, lo: 0, hi: 0, want: int(carriers), lib: true)
     unsafe "boot lives in this frame until carrier 0 signals ready, after its last read" {
         r := sys.ThreadStartJoin(LibCarrier0, raw.PtrCast[Boot, u8](raw.Of(&boot)), stack)
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             rt.Fatal("cannot start the scheduler's thread")
         }
         // Edge: read only by the stop, after the state's Store(LibRunning).
@@ -469,7 +468,7 @@ TakeSem(): int {
             if int(m) < SemPool {
                 Lib.nmade.Store(m + 1)
                 rt.Unlock(&Lib.semlock)
-                if !sys.SemInit(mut (*r).sem[int(m)]) {
+                if !sys.SemInit(mut (*r).sem[m]) {
                     rt.Fatal("cannot make a semaphore")
                 }
                 return int(m)
@@ -487,7 +486,7 @@ GiveSem(i: int) {
     unsafe "the pool's records, under its lock" {
         // Edge: under semlock, as TakeSem's.
         n := Lib.nfree.Load()
-        (*r).free[int(n)] = Trunc[u32](i)
+        (*r).free[n] = Trunc[u32](i)
         Lib.nfree.Store(n + 1)
     }
     rt.Unlock(&Lib.semlock)

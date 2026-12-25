@@ -173,11 +173,11 @@ export FaultHook(h: fn(&FaultInfo): never) {
 // program counter in ucontext_t: x86_64 REG_RSP
 // and REG_RIP of uc_mcontext.gregs, aarch64 sp and pc of uc_mcontext.
 UcontextSp(): int {
-    return if Target.arch == Arch.Arm64 { 432 } else { 160 }
+    return if Target.arch == .Arm64 { 432 } else { 160 }
 }
 
 UcontextPc(): int {
-    return if Target.arch == Arch.Arm64 { 440 } else { 168 }
+    return if Target.arch == .Arm64 { 440 } else { 168 }
 }
 
 // Redeliver gives sig its default action now: the disposition is restored

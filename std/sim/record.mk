@@ -383,7 +383,7 @@ Post2(io: Io, m: Mode, op: u8, h: uint, d: u64, r: core.IoResult, a: []u8, b: []
     // the same bytes in every process (a replay maps either form).
     hn := LogHandle(&t, h)
     var value := r.value
-    if r.err == core.SysErr.None && MakesHandle(op) {
+    if r.err == .None && MakesHandle(op) {
         t.made += 1
         live := Trunc[uint](Cast[u64](r.value))
         // A handle abandoned without a Close through this Io left its
@@ -393,7 +393,7 @@ Post2(io: Io, m: Mode, op: u8, h: uint, d: u64, r: core.IoResult, a: []u8, b: []
             value = Cast[i64](t.made)
         }
     }
-    if r.err == core.SysErr.None && op == OClose {
+    if r.err == .None && op == OClose {
         DropHandle(t, h)
     }
     LogFires(t, false)
@@ -470,10 +470,10 @@ LogFires(t: mut Tape, wait: bool) {
             t.next_op_id += 1
             t.next_start_seq += 1
             t.next_complete_seq += 1
-            AppendConcurrent(t, OFire, FireDigest, Trunc[i64](x.num), core.SysErr.None, osv, t.next_op_id, 0, 0,
+            AppendConcurrent(t, OFire, FireDigest, Trunc[i64](x.num), .None, osv, t.next_op_id, 0, 0,
                 t.next_start_seq, t.next_complete_seq, &empty, &empty)
         } else {
-            Append(t, OFire, FireDigest, Trunc[i64](x.num), core.SysErr.None, osv, &empty, &empty)
+            Append(t, OFire, FireDigest, Trunc[i64](x.num), .None, osv, &empty, &empty)
         }
     }
 }
@@ -641,7 +641,7 @@ TakeV2(
     n: mut int,
 ): core.IoResult {
     e := EnterTape(io)
-    if !e.ok { return Fail(core.SysErr.Canceled) }
+    if !e.ok { return Fail(.Canceled) }
     t := TapeOf(&e)
     if t.concurrent {
         UnlockSlot(e.slot)
@@ -679,18 +679,18 @@ TakeLocked2(
     got: mut int,
 ): core.IoResult {
     *got = 0
-    if t.diverged { return Fail(core.SysErr.Canceled) }
+    if t.diverged { return Fail(.Canceled) }
     b := t.log.View()
     at := t.pos
     if at + RecordHeader > b.Len() {
         t.diverged = true
-        return Fail(core.SysErr.Canceled)
+        return Fail(.Canceled)
     }
     rec := RecOf(&t, h)
     n := Cast[int](GetU64(b, at + 33) & 0xFFFF_FFFF)
     if b[at] != op || GetU64(b, at + 1) != FnvU64(d, u64(rec)) || at + RecordHeader + n > b.Len() {
         t.diverged = true
-        return Fail(core.SysErr.Canceled)
+        return Fail(.Canceled)
     }
     value := Trunc[i64](GetU64(b, at + 9))
     errw := Trunc[u32](GetU64(b, at + 17))
@@ -699,12 +699,12 @@ TakeLocked2(
     // caller could not hold, is a log this call did not write.
     if n > out.Len() + out2.Len() {
         t.diverged = true
-        return Fail(core.SysErr.Canceled)
+        return Fail(.Canceled)
     }
     if errw == u32(core.SysErr.None) && bd.max >= 0 {
         if value < 0 || value > bd.max || (value > 0 || n > 0) && i64(bd.hdr) + value * i64(bd.unit) > i64(n) {
             t.diverged = true
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
     }
     k := if n > out.Len() { out.Len() } else { n }
@@ -728,7 +728,7 @@ TakeLocked2(
         }
     }
     var r := core.IoResult(value, err, os)
-    if err == core.SysErr.None && hfx == HNew {
+    if err == .None && hfx == HNew {
         live := rt.NewSocketHandle(0, 0)
         // A replay handle abandoned without a Close through this Io left
         // its pair; the runtime may reuse its record for this one.
@@ -738,13 +738,13 @@ TakeLocked2(
                 MarkForeign(live, raw.Null[u8](), 0, 0)
                 rt.Abandon(live)
             }
-            return Fail(core.SysErr.NoSpace)
+            return Fail(.NoSpace)
         }
         // Foreign with no ops: rt frees it with no OS call.
         MarkForeign(live, raw.Null[u8](), 0, 0)
         r = core.IoResult(value: Cast[i64](live), err, os)
     }
-    if err == core.SysErr.None && hfx == HClose {
+    if err == .None && hfx == HClose {
         for j in 0..t.hmap.Len() {
             if t.hmap.Get(j).live == h {
                 _ = t.hmap.RemoveAt(j)
@@ -759,10 +759,10 @@ TakeLocked2(
 // AllErrs is every SysErr in its declaration order (core_iodecl.mk), so
 // ErrOf(c) is the SysErr with code c. A member added to SysErr goes here
 // too: a code missing here replays as Other. SIM-Tape-SimErrs replays each code a Sim gives.
-const AllErrs: [17]core.SysErr = [core.SysErr.None, core.SysErr.NotFound, core.SysErr.Exists, core.SysErr.Denied,
-    core.SysErr.IsDirectory, core.SysErr.NotDirectory, core.SysErr.NoSpace, core.SysErr.InvalidPath,
-    core.SysErr.Canceled, core.SysErr.Closed, core.SysErr.Refused, core.SysErr.Reset, core.SysErr.AddrInUse,
-    core.SysErr.Unreachable, core.SysErr.InvalidAddress, core.SysErr.Other, core.SysErr.Unsupported]
+const AllErrs: [17]core.SysErr = [.None, .NotFound, .Exists, .Denied,
+    .IsDirectory, .NotDirectory, .NoSpace, .InvalidPath,
+    .Canceled, .Closed, .Refused, .Reset, .AddrInUse,
+    .Unreachable, .InvalidAddress, .Other, .Unsupported]
 
 ErrOf(c: int): core.SysErr {
     return AllErrs[c]
@@ -770,7 +770,7 @@ ErrOf(c: int): core.SysErr {
 
 // Filled is the part of buf a successful count-returning call wrote.
 Filled(buf: []u8, r: core.IoResult): []u8 {
-    if r.err != core.SysErr.None || r.value <= 0 { return buf[0..0] }
+    if r.err != .None || r.value <= 0 { return buf[0..0] }
     n := if Cast[int](r.value) > buf.Len() { buf.Len() } else { Cast[int](r.value) }
     return buf[0..n]
 }

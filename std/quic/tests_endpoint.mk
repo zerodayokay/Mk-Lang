@@ -160,7 +160,7 @@ test "Section 3.7, 3.11: DefaultConfig transport defaults and half-open limit" (
     var d1: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
     _ = SealLongTest(
         mut k1,
-        Space.Initial,
+        .Initial,
         &odcid1,
         &scid1,
         0,
@@ -172,7 +172,7 @@ test "Section 3.7, 3.11: DefaultConfig transport defaults and half-open limit" (
     var d2: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
     _ = SealLongTest(
         mut k2,
-        Space.Initial,
+        .Initial,
         &odcid2,
         &scid2,
         0,

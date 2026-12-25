@@ -383,7 +383,7 @@ export CpuCount(): int {
 
 // Ok and Fail build OsResults.
 Ok(v: i64): OsResult {
-    return OsResult(value: v, err: core.SysErr.None, os: 0)
+    return OsResult(value: v, err: .None, os: 0)
 }
 
 Fail(errno: i64): OsResult {
@@ -414,21 +414,21 @@ IsErr(r: int): bool {
 // Closed on a pipe and Reset on a socket (SockFail, IoFail).
 MapError(errno: i64): core.SysErr {
     return match errno {
-        2 { core.SysErr.NotFound }
-        17 { core.SysErr.Exists }
-        1 | 13 { core.SysErr.Denied }
-        21 { core.SysErr.IsDirectory }
-        20 { core.SysErr.NotDirectory }
-        28 | 122 { core.SysErr.NoSpace }
-        36 | 40 { core.SysErr.InvalidPath }
-        125 | 4 { core.SysErr.Canceled }
-        32 { core.SysErr.Closed }
-        111 { core.SysErr.Refused }
-        104 | 103 { core.SysErr.Reset }
-        98 { core.SysErr.AddrInUse }
-        101 | 113 | 100 { core.SysErr.Unreachable }
-        99 | 97 { core.SysErr.InvalidAddress }
-        _ { core.SysErr.Other }
+        2 { .NotFound }
+        17 { .Exists }
+        1 | 13 { .Denied }
+        21 { .IsDirectory }
+        20 { .NotDirectory }
+        28 | 122 { .NoSpace }
+        36 | 40 { .InvalidPath }
+        125 | 4 { .Canceled }
+        32 { .Closed }
+        111 { .Refused }
+        104 | 103 { .Reset }
+        98 { .AddrInUse }
+        101 | 113 | 100 { .Unreachable }
+        99 | 97 { .InvalidAddress }
+        _ { .Other }
     }
 }
 
@@ -436,7 +436,7 @@ MapError(errno: i64): core.SysErr {
 SockFail(errno: i64): OsResult {
     return if errno == 32 { OsResult(
         value: 0,
-        err: core.SysErr.Reset,
+        err: .Reset,
         os: errno,
     ) } else { Fail(errno) }
 }
@@ -451,7 +451,7 @@ IoFail(h: uint, kind: u32, errno: i64): OsResult {
         return SockFail(errno)
     }
     if errno == 32 && (kind == OpRead || kind == OpWrite) && HandleKind(h) == 4 {
-        return OsResult(value: 0, err: core.SysErr.Reset, os: errno)
+        return OsResult(value: 0, err: .Reset, os: errno)
     }
     return Fail(errno)
 }
@@ -461,7 +461,7 @@ IoFail(h: uint, kind: u32, errno: i64): OsResult {
 // connect as ECONNRESET where epoll's SO_ERROR says ECONNREFUSED (WSL
 // kernel); both must give Refused.
 ConnectFail(errno: i64): OsResult {
-    if errno == 104 { return OsResult(value: 0, err: core.SysErr.Refused, os: errno) }
+    if errno == 104 { return OsResult(value: 0, err: .Refused, os: errno) }
     return SockFail(errno)
 }
 

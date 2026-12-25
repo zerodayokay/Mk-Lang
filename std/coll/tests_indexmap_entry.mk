@@ -185,7 +185,7 @@ test "IndexMap.Entry accepts a scratch probe and retains only the first spelling
         x := iter.Next().Must().value
         Assert(x.line == first && x.count == 2048)
     }
-    try sys.Print("durable arena after 2 and 4096 lines, {held} bytes\n", (held))
+    try sys.Print("durable arena after 2 and 4096 lines, {held} bytes\n")
 }
 
 test "IndexMap.Entry releases heap-owned keys and values once after growth" (sys: &System) {

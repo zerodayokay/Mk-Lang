@@ -22,13 +22,13 @@ PfWrite(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
     if n > 2 {
         n = 2
     }
-    return core.IoResult(value: i64(n), err: core.SysErr.None, os: 0)
+    return core.IoResult(value: i64(n), err: .None, os: 0)
 }
 
 // PfSleep answers Other: the check fails with something other than
 // Canceled.
 PfSleep(io: Io, nanos: i64): core.IoResult {
-    return core.IoResult(value: 0, err: core.SysErr.Other, os: 0)
+    return core.IoResult(value: 0, err: .Other, os: 0)
 }
 
 const PfTable = core.IoTable(open: task.NativeTable.open, read: task.NativeTable.read, write: PfWrite,

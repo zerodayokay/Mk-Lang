@@ -202,7 +202,7 @@ UdpLocalAddr(h: uint): Addr {
     var ip: [16]u8 = [0; 16]
     var w := Zero[core.IoWords]()
     r := rt.SockAddress(rt.NativeIo(), h, false, mut ip, mut w)
-    if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 { return ZeroAddr }
+    if r.err != .None || w.a < 0 || w.a > 65535 { return ZeroAddr }
     return Unmapped(Addr(ip, port: Trunc[u16](w.a), v6: w.b == 1))
 }
 

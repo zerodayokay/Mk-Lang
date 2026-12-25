@@ -74,13 +74,13 @@ export StageAtomic(
 // Keep the original call sequence and / join for ordinary recorded paths.
 AtomicStyle(io: Io, path: str): Error!i64 {
     if core.IsNative(io) || (core.IoFlags(io) & SimBits) == 0 {
-        return if Target.os == core.Os.Windows { core.IoPathWindows } else { core.IoPathPosix }
+        return if Target.os == .Windows { core.IoPathWindows } else { core.IoPathPosix }
     }
     b := path.AsBytes()
     if !path.Has("\\") && !(b.Len() >= 2 && b[1] == b':') { return core.IoPathSim }
     r := rt.PathStyle(io)
     // A custom table without the query keeps its old path rules.
-    if r.err == core.SysErr.Unsupported { return core.IoPathSim }
+    if r.err == .Unsupported { return core.IoPathSim }
     return try Check(r)
 }
 
@@ -215,7 +215,7 @@ export StagedFile.CommitNew(self): CommitResult {
 /// itself.
 export StagedFile.CommitIf(self, const check: fn(): Error!bool): ?CommitResult {
     (ready, fault) := Complete(self)
-    if e := fault { return some(CommitResult.Failed(cause: e)) }
+    if e := fault { return some(.Failed(cause: e)) }
     allowed := check() else e return some(ready.Drop(e))
     if !allowed {
         Remove(ready.io.NoCancel(), ready.temp) else {}
@@ -231,7 +231,7 @@ Publish(
     const rename: fn(Io, str, str): Error!void,
 ): CommitResult {
     (ready, fault) := Complete(stage)
-    if e := fault { return CommitResult.Failed(cause: e) }
+    if e := fault { return .Failed(cause: e) }
     return ready.Install(sync_dir, rename)
 }
 
@@ -267,7 +267,7 @@ Reject(io: Io, file: File, temp: str, cause: Error): ?Error {
 
 ReadyFile.Drop(&self, cause: Error): CommitResult {
     Remove(self.io.NoCancel(), self.temp) else {}
-    return CommitResult.Failed(cause)
+    return .Failed(cause)
 }
 
 ReadyFile.Install(
@@ -277,9 +277,9 @@ ReadyFile.Install(
 ): CommitResult {
     rename(self.io, self.temp, self.path) else e return self.Drop(e)
     if sync_dir {
-        SyncDir(self.io, self.dir) else e return CommitResult.Unconfirmed(cause: e)
+        SyncDir(self.io, self.dir) else e return .Unconfirmed(cause: e)
     }
-    return CommitResult.Published
+    return .Published
 }
 
 /// Consumes the stage, discarding pending bytes without publishing.

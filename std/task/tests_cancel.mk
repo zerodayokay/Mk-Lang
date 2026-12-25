@@ -24,7 +24,7 @@ CSlept(io: Io, out: &raw.Atomic[u32]) {
 CWaited(io: Io, w: &raw.Atomic[u32], out: &raw.Atomic[u32]) {
     for {
         e := WaitWord(WordOf(w), 0, true)
-        if e == core.SysErr.Canceled {
+        if e == .Canceled {
             out.Store(1)
             return
         }
@@ -185,7 +185,7 @@ CLimited(io: Io, live: &raw.Atomic[u32], max: &raw.Atomic[u32]) {
 test "RT-R17-Limits never more than Limits.tasks live tasks; s.go waits, none fails" (sys: &System) {
     live := raw.Atomic[u32].New(0)
     max := raw.Atomic[u32].New(0)
-    scope s := sys.io.ScopeWith(Limits(tasks: 3, stack: StackSize.Default)) {
+    scope s := sys.io.ScopeWith(Limits(tasks: 3, stack: .Default)) {
         for _ in 0..60 {
             s.go CLimited(sys.io, &live, &max)
         }
@@ -210,7 +210,7 @@ CLarge(io: Io, out: &raw.Atomic[u32]) {
 
 test "RT-R17-LargeStack a StackSize.Large task recurses past 1 MiB and finishes" (sys: &System) {
     out := raw.Atomic[u32].New(0)
-    scope s := sys.io.ScopeWith(Limits(tasks: 64, stack: StackSize.Large)) {
+    scope s := sys.io.ScopeWith(Limits(tasks: 64, stack: .Large)) {
         s.go CLarge(sys.io, &out)
     }
     Assert(out.Load() == 2_001)
@@ -270,7 +270,7 @@ CSeq(io: Io, i: int, w: &raw.Atomic[u32], m: &Mutex[bool], f: uint, sk: uint, sr
         var c := false
         if j == 0 {
             want: u32 = if i == 0 { 0 } else { 99 }
-            c = WaitWord(WordOf(w), want, true) == core.SysErr.Canceled
+            c = WaitWord(WordOf(w), want, true) == .Canceled
         } else if j == 1 {
             d: i64 = if i == 1 { 10_000_000_000 } else { 1_000 }
             io.Sleep(core.DurationOf(d)) else {
@@ -294,16 +294,16 @@ CSeq(io: Io, i: int, w: &raw.Atomic[u32], m: &Mutex[bool], f: uint, sk: uint, sr
         } else if j == 5 {
             var b: [4]u8 = [0; 4]
             r := NativeRecv(io, sk, mut b)
-            c = r.err == core.SysErr.Canceled
-            if !c && (r.err != core.SysErr.None || r.value != 1) {
+            c = r.err == .Canceled
+            if !c && (r.err != .None || r.value != 1) {
                 CBad(at, canceled, j, r)
                 return
             }
         } else if j == 6 {
             var b: [4]u8 = [0; 4]
             r := NativeRead(io, f, mut b, 0)
-            c = r.err == core.SysErr.Canceled
-            if !c && (r.err != core.SysErr.None || r.value != 4) {
+            c = r.err == .Canceled
+            if !c && (r.err != .None || r.value != 4) {
                 CBad(at, canceled, j, r)
                 return
             }
@@ -313,7 +313,7 @@ CSeq(io: Io, i: int, w: &raw.Atomic[u32], m: &Mutex[bool], f: uint, sk: uint, sr
                 // comes before it reads the handle (src may be 0 then).
                 var b: [4]u8 = [0; 4]
                 r := NativeRead(io, src, mut b, -1)
-                c = r.err == core.SysErr.Canceled
+                c = r.err == .Canceled
                 if !c {
                     CBad(at, canceled, j, r)
                     return
@@ -324,7 +324,7 @@ CSeq(io: Io, i: int, w: &raw.Atomic[u32], m: &Mutex[bool], f: uint, sk: uint, sr
                 }
             }
         } else {
-            c = core.IoSignal(io, 2).err == core.SysErr.Canceled
+            c = core.IoSignal(io, 2).err == .Canceled
         }
         CMark(canceled, j, c)
     }
@@ -335,13 +335,13 @@ CSeq(io: Io, i: int, w: &raw.Atomic[u32], m: &Mutex[bool], f: uint, sk: uint, sr
 // error's position in SysErr (CAtPoint returns it).
 CBad(at: &raw.Atomic[u32], canceled: &raw.Atomic[u32], j: int, r: core.IoResult) {
     var e: u32 = 0
-    if r.err != core.SysErr.None {
+    if r.err != .None {
         e = 1
     }
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         e = 2
     }
-    if r.err == core.SysErr.Other {
+    if r.err == .Other {
         e = 3
     }
     canceled.Store(0x1_0000 + 256 * Trunc[u32](r.value & 255) + e)
@@ -382,7 +382,7 @@ CAtPoint(io: Io, i: int, m: &Mutex[bool], src: uint): u32 {
     name := FlName(mut nb, "every", i)
     FlCreate(io, name, 4)
     o := NativeOpen(io, name, 0)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     f := Trunc[uint](o.value)
     l := NListen(io)
     p := NMakePair(io, l)
@@ -402,7 +402,7 @@ CAtPoint(io: Io, i: int, m: &Mutex[bool], src: uint): u32 {
     rt.Abandon(p.c)
     rt.Abandon(Trunc[uint](l.value))
     rt.Abandon(f)
-    Assert(NativeRemove(io, name).err == core.SysErr.None)
+    Assert(NativeRemove(io, name).err == .None)
     // A point that returned neither its data nor Canceled (CBad).
     Assert(at.Load() < 100)
     return canceled.Load()

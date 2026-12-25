@@ -177,9 +177,9 @@ export Spawn(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsRe
         if !raw.IsNull(pg) {
             Release(pg, total)
         }
-        return FailWith(core.SysErr.Other)
+        return FailWith(.Other)
     }
-    var r := FailWith(core.SysErr.Other)
+    var r := FailWith(.Other)
     unsafe "the call's pages: the list, then the path" {
         path := raw.Offset(pg, list)
         n := ExePath(raw.SliceMut(path, SelfBytes))
@@ -215,16 +215,16 @@ EnvCount(sp: *u8): int {
 // environment is this process's (from sp) without MK_INHERIT and
 // MK_HANDLES.
 SpawnWith(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResult {
-    if args.Len() == 0 { return FailWith(core.SysErr.InvalidPath) }
+    if args.Len() == 0 { return FailWith(.InvalidPath) }
     var strbytes := 0
     for a in args {
         for b in a.AsBytes() {
-            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
+            if b == 0 { return FailWith(.InvalidPath) }
         }
         strbytes += a.Len() + 1
     }
     for i in 0..3 {
-        if child.stdio[i] > core.IoStdPipe { return FailWith(core.SysErr.Other) }
+        if child.stdio[i] > core.IoStdPipe { return FailWith(.Other) }
     }
     envc := EnvCount(sp)
     var empty: [1]u8 = [0]
@@ -280,7 +280,7 @@ SpawnWith(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResul
             raw.Offset(pg, PgCand),
             raw.Slice(raw.Offset(pg, path_off), pathlen),
         )
-        if f.err != core.SysErr.None {
+        if f.err != .None {
             r = f
         } else {
             r = SpawnIn(pg, envp, child, inherit)
@@ -299,9 +299,9 @@ SpawnIn(pg: *u8, envp: *u8, child: mut core.IoChild, inherit: uint): OsResult {
     var r := Ok(0)
     for i in 0..3 {
         r = ChildStream(i, child.stdio[i], mut theirs[i], mut mine[i])
-        if r.err != core.SysErr.None { break }
+        if r.err != .None { break }
     }
-    if r.err == core.SysErr.None && inherit != 0 {
+    if r.err == .None && inherit != 0 {
         // The caller's socket stays open in this process: a copy above 3
         // is what the child's dup2 onto 3 reads.
         unsafe "fcntl passes no memory" {
@@ -313,7 +313,7 @@ SpawnIn(pg: *u8, envp: *u8, child: mut core.IoChild, inherit: uint): OsResult {
             }
         }
     }
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         var p := NewPlan(pg, envp)
         for i in 0..4 {
             p.fds[i] = Trunc[i32](theirs[i])
@@ -325,7 +325,7 @@ SpawnIn(pg: *u8, envp: *u8, child: mut core.IoChild, inherit: uint): OsResult {
             _ = lc.CloseFd(Trunc[i32](theirs[i]))
         }
     }
-    if r.err != core.SysErr.None {
+    if r.err != .None {
         for i in 0..3 {
             if mine[i] >= 0 {
                 PollDetach(Trunc[uint](mine[i]))
@@ -367,7 +367,7 @@ RunSpawn(p: SpawnPlan): OsResult {
         _ = posix_spawn_file_actions_destroy(fap)
         if rc != 0 { return Fail(i64(rc)) }
     }
-    return OsResult(value: i64(pid), err: core.SysErr.None, os: i64(pid))
+    return OsResult(value: i64(pid), err: .None, os: i64(pid))
 }
 
 // SpawnSetup fills the attributes at and the file actions fa from p: the
@@ -490,7 +490,7 @@ ChildStream(i: int, mode: u32, theirs: mut int, mine: mut int): OsResult {
     }
     var fds: [2]i32 = [0, 0]
     p := PipeCloExec(mut fds)
-    if p.err != core.SysErr.None { return p }
+    if p.err != .None { return p }
     child := if i == 0 { int(fds[0]) } else { int(fds[1]) }
     par := if i == 0 { int(fds[1]) } else { int(fds[0]) }
     l := Lift(child)
@@ -502,7 +502,7 @@ ChildStream(i: int, mode: u32, theirs: mut int, mine: mut int): OsResult {
     if e != 0 || !PollAttach(Trunc[uint](par)) {
         _ = lc.CloseFd(Trunc[i32](l))
         _ = lc.CloseFd(Trunc[i32](par))
-        return if e != 0 { Fail(e) } else { FailWith(core.SysErr.Other) }
+        return if e != 0 { Fail(e) } else { FailWith(.Other) }
     }
     *theirs = l
     *mine = par
@@ -557,7 +557,7 @@ FindProgram(name: str, cand: *u8, path: []u8): OsResult {
     }
     unsafe "cand holds PxMaxPath bytes" {
         if slash {
-            if b.Len() + 1 > PxMaxPath { return FailWith(core.SysErr.InvalidPath) }
+            if b.Len() + 1 > PxMaxPath { return FailWith(.InvalidPath) }
             raw.Copy(cand, raw.Data(b), b.Len())
             raw.Write(raw.Offset(cand, b.Len()), 0)
             return Ok(0)
@@ -625,7 +625,7 @@ export ProcKill(h: uint): OsResult {
 /// wakes every holder of a shared listener, and Inherited already makes an
 /// inherited one non-blocking. O(1); allocates nothing.
 export ShareListener(fd: uint): OsResult {
-    return OsResult(value: 0, err: core.SysErr.None, os: 0)
+    return OsResult(value: 0, err: .None, os: 0)
 }
 
 /// Inherited answers the socket this process inherited from a Spawn with
@@ -636,15 +636,15 @@ export ShareListener(fd: uint): OsResult {
 /// beyond the socket's registration with the poller.
 export Inherited(sp: *u8): OsResult {
     iv := InheritValue(sp)
-    if iv == -1 { return FailWith(core.SysErr.NotFound) }
-    if iv < 0 || HandleKind(Trunc[uint](iv)) != 4 { return FailWith(core.SysErr.Other) }
+    if iv == -1 { return FailWith(.NotFound) }
+    if iv < 0 || HandleKind(Trunc[uint](iv)) != 4 { return FailWith(.Other) }
     v := Trunc[i32](iv)
     unsafe "fcntl passes no memory" {
         if fcntl(v, PxFSetFd, PxFdCloExec) == -1 { return Fail(Errno()) }
     }
     e := SetNonBlock(v)
     if e != 0 { return Fail(e) }
-    if !PollAttach(Trunc[uint](v)) { return FailWith(core.SysErr.Other) }
+    if !PollAttach(Trunc[uint](v)) { return FailWith(.Other) }
     return Ok(i64(v))
 }
 

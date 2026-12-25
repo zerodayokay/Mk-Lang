@@ -10,7 +10,6 @@
 // shows as a wrong sum.
 
 import std.atomic
-import std.core
 
 const CommitWriters: i64 = 4
 const CommitRounds: i64 = 150
@@ -30,10 +29,7 @@ CommitOnly(a: &Arena, io: Io, dir: str, name: str): bool {
 CommitRefusedExists(r: CommitResult) {
     match r {
         .Failed(cause) {
-            match cause {
-                Exists {}
-                _ { Assert(false) }
-            }
+            if !(cause is Exists) { Assert(false) }
         }
         _ { Assert(false) }
     }
@@ -74,16 +70,16 @@ test "RenameNew moves a file and a directory to a free name and leaves every kin
     }
     if linked {
         Assert(CommitName(a, RenameNew(io, src, link)) == "Exists")
-        Assert((try StatLink(io, link)).kind == Kind.Link)
+        Assert((try StatLink(io, link)).kind == .Link)
     }
     Assert(try ReadText(a, io, src) == "second")
     moved := try TestJoinPath(a, dir, "moved")
     RenameNew(io, sub, moved) else e {
         // A file system that has the step for hard links alone.
-        Assert(TfsName(a, e) == "Unsupported" && Target.os != core.Os.Windows)
+        Assert(TfsName(a, e) == "Unsupported" && Target.os != .Windows)
         return
     }
-    Assert((try Stat(io, moved)).kind == Kind.Dir)
+    Assert((try Stat(io, moved)).kind == .Dir)
 }
 
 CommitName(a: &Arena, r: Error!void): str {
@@ -151,7 +147,7 @@ CommitOwner(
     var buf: [16]u8 = [0; 16]
     for round in 0..CommitRounds {
         a.Reset()
-        text := a.Fmt("writer {id} in round {round}", (id, round)).Must()
+        text := a.Fmt("writer {id} in round {round}").Must()
         match CommitStage(&a, io, p, mut buf, text).CommitNew() {
             .Published {
                 Assert(owners.Add(1) == 1)
@@ -166,7 +162,7 @@ CommitOwner(
                 name := TfsName(&a, cause)
                 // Windows answers Denied while the owner's removal of the
                 // name is under way.
-                Assert(name == "Exists" || (Target.os == core.Os.Windows && name == "Denied"))
+                Assert(name == "Exists" || (Target.os == .Windows && name == "Denied"))
                 _ = lost.Add(1)
             }
             .Unconfirmed(..) { Assert(false) }
@@ -214,7 +210,7 @@ CommitAdder(
         seen := CommitCount(&a, io, p)
         text := a.Fmt("{n}", (n: seen + 1)).Must()
         r := CommitStage(&a, io, p, mut buf, text).CommitIf(fn(): Error!bool {
-            try l.Lock(io, LockMode.Exclusive)
+            try l.Lock(io, .Exclusive)
             return CommitCount(&a, io, p) == seen
         })
         l.Unlock(io).Must()

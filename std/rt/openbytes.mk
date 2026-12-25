@@ -23,12 +23,10 @@ import std.raw
 /// nothing.
 export OpenBytes(io: Io, p: []u8, mode: u32): core.IoResult {
     for x in p {
-        if x == 0 { return core.IoResult(value: 0, err: core.SysErr.InvalidPath, os: 0) }
+        if x == 0 { return core.IoResult(value: 0, err: .InvalidPath, os: 0) }
     }
     s := str.From(p) else {
-        if !core.IsNative(io) {
-            return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
-        }
+        if !core.IsNative(io) { return core.IoResult(value: 0, err: .Unsupported, os: 0) }
         unsafe "the native open entry reads a path only as bytes (std.task NativeOpen, std.sys's Wide on Windows validates WTF-8 unit by unit, Linux copies the bytes); p lives until it returns" {
             return core.IoOpen(io, raw.Str(raw.Data(p), p.Len()), mode)
         }

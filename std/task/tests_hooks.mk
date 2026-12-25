@@ -172,7 +172,7 @@ HkWork(io: Io, turn: &raw.Atomic[u32], me: u32, rounds: int, udp: bool) {
     to.ip[3] = 1
     if udp {
         u := NativeUdp(io, to)
-        Assert(u.err == core.SysErr.None)
+        Assert(u.err == .None)
         h = Trunc[uint](u.value)
         to.port = Trunc[u16](u.os)
     }
@@ -180,20 +180,20 @@ HkWork(io: Io, turn: &raw.Atomic[u32], me: u32, rounds: int, udp: bool) {
     var buf: [8]u8 = [0; 8]
     var from := Zero[core.IoAddr]()
     for k in 0..rounds {
-        Assert(NativeYield(io).err == core.SysErr.None)
-        Assert(NativeSleep(io, Trunc[i64](k % 3) * 1_000).err == core.SysErr.None)
+        Assert(NativeYield(io).err == .None)
+        Assert(NativeSleep(io, Trunc[i64](k % 3) * 1_000).err == .None)
         AwaitWord(turn, me)
         SetWord(turn, 1 - me)
-        Assert(NativeStat(io, ".", mut st).err == core.SysErr.None)
+        Assert(NativeStat(io, ".", mut st).err == .None)
         if udp {
             buf[0] = Trunc[u8](k)
-            Assert(NativeSendTo(io, h, &buf, to).err == core.SysErr.None)
+            Assert(NativeSendTo(io, h, &buf, to).err == .None)
             r := NativeRecvFrom(io, h, mut buf, mut from)
-            Assert(r.err == core.SysErr.None && r.value == 8 && buf[0] == Trunc[u8](k))
+            Assert(r.err == .None && r.value == 8 && buf[0] == Trunc[u8](k))
         }
     }
     if udp {
-        Assert(NativeClose(io, h).err == core.SysErr.None)
+        Assert(NativeClose(io, h).err == .None)
     }
 }
 
@@ -276,7 +276,7 @@ test "RT-Os-Hooks-Nested: an enter that suspends calls no hook, and still altern
 // end.
 HkSleeper(io: Io, ended: &raw.Atomic[u32]) {
     for {
-        if NativeSleep(io, 200_000).err == core.SysErr.Canceled { break }
+        if NativeSleep(io, 200_000).err == .Canceled { break }
     }
     _ = ended.Add(1)
 }
@@ -309,9 +309,9 @@ test "RT-Os-Hooks-Cancel: a scope cancelled while its tasks wait in their hooks 
 HkExact(io: Io, rounds: int) {
     w := raw.Atomic[u32].New(1)
     for _ in 0..rounds {
-        Assert(WaitWord(WordOf(&w), 0, true) == core.SysErr.None)
-        Assert(NativeYield(io).err == core.SysErr.None)
-        Assert(NativeSleep(io, 1_000).err == core.SysErr.None)
+        Assert(WaitWord(WordOf(&w), 0, true) == .None)
+        Assert(NativeYield(io).err == .None)
+        Assert(NativeSleep(io, 1_000).err == .None)
     }
 }
 
@@ -337,10 +337,10 @@ test "RT-Os-Hooks-Count: each leaf call is one leave and one enter, plus the fir
 // connection (closed at once), 2 when Canceled, 3 any other answer.
 HiAccept(io: Io, l: uint, res: &raw.Atomic[u32]) {
     a := NativeAccept(io, l)
-    if a.err == core.SysErr.None {
+    if a.err == .None {
         _ = NativeClose(io, Trunc[uint](a.value))
         res.Store(1)
-    } else if a.err == core.SysErr.Canceled {
+    } else if a.err == .Canceled {
         res.Store(2)
     } else {
         res.Store(3)
@@ -368,7 +368,7 @@ HiRounds(io: Io, l: uint, port: i64, rounds: int): i32 {
             if round % 2 == 1 {
                 var ab: [32]u8 = [0; 32]
                 r := NativeDial(io, NAddr(mut ab, port))
-                if r.err == core.SysErr.None {
+                if r.err == .None {
                     d = Trunc[uint](r.value)
                 }
             } else {
@@ -393,10 +393,10 @@ HiRounds(io: Io, l: uint, port: i64, rounds: int): i32 {
 
 test "RT-Os-Inherit-Cancel 200 cancelled accepts on an inherited listener, half racing a dial, leak nothing" (sys: &System) {
     i := NativeInherited(sys.io)
-    if i.err == core.SysErr.None {
+    if i.err == .None {
         PExit(HiRounds(sys.io, Trunc[uint](i.value), i.os, 200))
     }
-    Assert(i.err == core.SysErr.NotFound)
+    Assert(i.err == .NotFound)
     l := NListen(sys.io)
     lh := Trunc[uint](l.value)
     c := PChild(sys, lh, "C")

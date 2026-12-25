@@ -25,7 +25,7 @@ import std.rt
 TmBackend(a: &Arena, io: Io): str {
     var epoll := false
     for fd in 3..256 {
-        p := a.Fmt("/proc/self/fd/{fd}", (fd)).Must()
+        p := a.Fmt("/proc/self/fd/{fd}").Must()
         l := fs.ReadLink(a, io, p) else { "" }
         if l == "anon_inode:[io_uring]" { return "uring" }
         if l == "anon_inode:[eventpoll]" {
@@ -52,7 +52,7 @@ TmModeFlips(io: Io, h: uint, out: uint, path: str, failed: &raw.Atomic[u32]) {
             failed.Store(1)
             return
         }
-        if rt.TermMode(io, h, out, core.IoTermRaw, &none_, mut old).err != core.SysErr.None {
+        if rt.TermMode(io, h, out, core.IoTermRaw, &none_, mut old).err != .None {
             failed.Store(1)
         }
         io.Sleep(TmMs(15)) else {
@@ -74,8 +74,8 @@ TmModeFlips(io: Io, h: uint, out: uint, path: str, failed: &raw.Atomic[u32]) {
 TmModeWaitChild(sys: &System, t: Term, path: str): never {
     io := sys.io
     var term := t
-    io_path := sys.arena.Fmt("{path}.io", (path)).Must()
-    flips_path := sys.arena.Fmt("{path}.flips", (path)).Must()
+    io_path := sys.arena.Fmt("{path}.io").Must()
+    flips_path := sys.arena.Fmt("{path}.flips").Must()
     fs.WriteAll(io, io_path, TmBackend(sys.arena, io).AsBytes()) else { proc.Exit(74) }
     var log := Text.New(sys.arena)
     log.Push("reading\n").Must()
@@ -112,8 +112,8 @@ TmModeWaitChild(sys: &System, t: Term, path: str): never {
 TmModeCancelChild(sys: &System, t: Term, path: str): never {
     io := sys.io
     var term := t
-    io_path := sys.arena.Fmt("{path}.io", (path)).Must()
-    flips_path := sys.arena.Fmt("{path}.flips", (path)).Must()
+    io_path := sys.arena.Fmt("{path}.io").Must()
+    flips_path := sys.arena.Fmt("{path}.flips").Must()
     fs.WriteAll(io, io_path, TmBackend(sys.arena, io).AsBytes()) else { proc.Exit(74) }
     var log := Text.New(sys.arena)
     log.Push("reading\n").Must()
@@ -150,15 +150,15 @@ test "on Linux, a Read whose wait sees the terminal's mode set during it is stil
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux { return }
+    if Target.os != .Linux { return }
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-modecancel-{tag}.txt", (dir, tag)).Must()
-    io_path := sys.arena.Fmt("{path}.io", (path)).Must()
-    flips_path := sys.arena.Fmt("{path}.flips", (path)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-modecancel-{tag}.txt").Must()
+    io_path := sys.arena.Fmt("{path}.io").Must()
+    flips_path := sys.arena.Fmt("{path}.flips").Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], "modecancel", path]
     var c := proc.DefaultCommand
@@ -193,7 +193,7 @@ test "on Linux, a Read whose wait sees the terminal's mode set 40 times by anoth
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux {
+    if Target.os != .Linux {
         // The console's mode changes do not touch its wait.
         return
     }
@@ -202,9 +202,9 @@ test "on Linux, a Read whose wait sees the terminal's mode set 40 times by anoth
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-modewait-{tag}.txt", (dir, tag)).Must()
-    io_path := sys.arena.Fmt("{path}.io", (path)).Must()
-    flips_path := sys.arena.Fmt("{path}.flips", (path)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-modewait-{tag}.txt").Must()
+    io_path := sys.arena.Fmt("{path}.io").Must()
+    flips_path := sys.arena.Fmt("{path}.flips").Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], "modewait", path]
     var c := proc.DefaultCommand

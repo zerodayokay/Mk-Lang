@@ -58,7 +58,7 @@ export Dir.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!?Entry from a {
     var buf: [512]u8 = [0; 512]
     var st := Zero[core.IoStat]()
     r := core.IoReadDir(io, self.h, mut buf, mut st)
-    if r.err == core.SysErr.NoSpace && r.value > i64(NameBuf) {
+    if r.err == .NoSpace && r.value > i64(NameBuf) {
         need := Cast[int](r.value)
         big := try a.Slice[u8](need)
         n := try CheckCount(core.IoReadDir(io, self.h, big, mut st), need)

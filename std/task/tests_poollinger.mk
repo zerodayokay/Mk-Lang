@@ -5,7 +5,6 @@
 // How: each block runs alone in its process, so the counters it reads are its
 // own; run by the scheduler harness at 1 to 8 carriers, dev and release.
 
-import std.core
 import std.raw
 import std.rt
 import std.sys
@@ -28,7 +27,7 @@ PlLong(op: *sys.Op) {
                 break
             }
         }
-        (*op).res = sys.OsResult(value: seen, err: core.SysErr.None, os: 0)
+        (*op).res = sys.OsResult(value: seen, err: .None, os: 0)
     }
 }
 

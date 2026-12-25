@@ -76,7 +76,7 @@ NtRun(io: Io, nat: Io, mode: int): net.Error!int {
                 nat.Sleep(time.Micros(1)) else {}
             }
         } else {
-            scope g := io.ScopeWith(core.Limits(tasks: 1, stack: core.StackSize.Default)) {
+            scope g := io.ScopeWith(core.Limits(tasks: 1, stack: .Default)) {
                 g.go NtAway(nat, io, me)
                 nat.Sleep(time.Micros(1)) else {}
                 g.go JnQuick(io)
@@ -284,7 +284,7 @@ NtNothing(io: Io) {}
 // sends the spawn's note), then sends on ch, a channel of A, and waits in
 // the scope's Join, or with gate in its limit-1 gate (a second spawn).
 NtCrossS(ai: Io, bi: Io, ch: &Chan[int], mode: int, gate: bool, done: &raw.Atomic[u32]) {
-    scope g := bi.ScopeWith(core.Limits(tasks: 1, stack: core.StackSize.Default)) {
+    scope g := bi.ScopeWith(core.Limits(tasks: 1, stack: .Default)) {
         g.go NtNap(bi, 1)
         if mode == 1 {
             ai.Sleep(time.Micros(1)) else {}

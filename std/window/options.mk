@@ -31,7 +31,7 @@ export const DefaultWindowOptions: WindowOptions = WindowOptions(
     width: 0,
     height: 0,
     resizable: true,
-    fullscreen: Fullscreen.Windowed,
+    fullscreen: .Windowed,
     visible: true,
     focus: true,
     events: 4096,

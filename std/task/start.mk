@@ -213,7 +213,7 @@ export Start(sp: *u8): never {
     }
     rt.SetNativeIo(NativeIo())
     var boot := Boot(sp, backend, lo: 0, hi: 0, want: 0, lib: false)
-    if Target.os == Os.Linux || Target.os == Os.Macos || !rt.UsesTasks() {
+    if Target.os == .Linux || Target.os == .Macos || !rt.UsesTasks() {
         // An 8 MiB system stack for carrier 0, mapped as
         // sys.ThreadStart maps carrier k's (a guard page, then the stack;
         // here with CommitStack, so pages are supplied on touch and nothing
@@ -243,7 +243,7 @@ export Start(sp: *u8): never {
         var from: Context = [0; 8]
         var to: Context = [0; 8]
         unsafe "base is a fresh reservation of size + 4 KiB" {
-            if Target.os == Os.Windows {
+            if Target.os == .Windows {
                 top := raw.FromAddr[u8](boot.hi - Trunc[uint](StartCommit))
                 if !sys.Commit(top, StartCommit) || !sys.GuardPages(
                     raw.Offset(top, -rt.WinGuardBytes),
@@ -262,7 +262,7 @@ export Start(sp: *u8): never {
                 StartOn,
                 raw.PtrCast[Boot, u8](raw.Of(&boot)),
             )
-            if Target.os == Os.Windows {
+            if Target.os == .Windows {
                 // StackBase, StackLimit, DeallocationStack and
                 // GuaranteedStackBytes, as Context1 sets a task's.
                 to[1] = u64(boot.hi)
@@ -308,7 +308,7 @@ StartOn(p: *u8) {
     unsafe "p is Start's Boot, in a frame that is never popped" {
         TaskInit(raw.PtrCast[u8, Boot](p))
     }
-    if Target.os == Os.Macos {
+    if Target.os == .Macos {
         // Edge: single-threaded init before carrier 0 starts and before MainEntry runs.
         MainServiceEnabled.Store(1)
     }

@@ -135,8 +135,8 @@ AttrText(a: &Arena, t: mut Text, name: []u8, oe: &El, ve: &El): OutOfMemory!void
     try OidText(a, t, o)
     try t.Push("=#")
     for x in name[ve.start..ve.end] {
-        try t.Push(HexDigits[int(x >> 4)..int(x >> 4) + 1])
-        try t.Push(HexDigits[int(x & 15)..int(x & 15) + 1])
+        try t.Push(HexDigits[x >> 4..int(x >> 4) + 1])
+        try t.Push(HexDigits[x & 15..int(x & 15) + 1])
     }
 }
 
@@ -243,10 +243,10 @@ OidText(a: &Arena, t: mut Text, o: []u8): OutOfMemory!void {
         if (x & 0x80) != 0 { continue }
         if first {
             top: u64 = if v < 40 { 0 } else if v < 80 { 1 } else { 2 }
-            try t.Push(try a.Fmt("{top}.{rest}", (top, rest: v - 40 * top)))
+            try t.Push(try a.Fmt("{top}.{rest}", (rest: v - 40 * top)))
             first = false
         } else {
-            try t.Push(try a.Fmt(".{v}", (v)))
+            try t.Push(try a.Fmt(".{v}"))
         }
         v = 0
     }

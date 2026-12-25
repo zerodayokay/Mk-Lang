@@ -272,7 +272,7 @@ export BytesEqual(b: []u8, at: int, p: []u8): bool {
     if at < 0 || m > b.Len() - at {
         raw.Fail(2, "BytesEqual: index out of range")
     }
-    if Target.os != Os.Freestanding && m > 16 { return simd.Equal(b[at..at + m], p) }
+    if Target.os != .Freestanding && m > 16 { return simd.Equal(b[at..at + m], p) }
     unsafe "0 <= at and at + m <= b.Len(), and m == p.Len()" {
         bp := raw.Offset(raw.Data(b), at)
         pp := raw.Data(p)

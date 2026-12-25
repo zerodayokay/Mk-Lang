@@ -35,7 +35,7 @@ export FoldCase(a: &Arena, s: str): OutOfMemory!str from a {
         if c < 0x80 {
             // The probes run only from an ASCII byte, so mixed text pays
             // them once per ASCII run (as ToUtf16's).
-            if Target.os != Os.Freestanding && i + 16 <= n {
+            if Target.os != .Freestanding && i + 16 <= n {
                 // The ASCII lanes up to the first other one (at least b[i]);
                 // the all-ASCII step adds a constant, so the next load does
                 // not wait on this one's mask.
@@ -97,7 +97,7 @@ export FoldCase(a: &Arena, s: str): OutOfMemory!str from a {
     for i < n {
         c := b[i]
         if c < 0x80 {
-            if Target.os != Os.Freestanding && i + 16 <= n && o + 16 <= size {
+            if Target.os != .Freestanding && i + 16 <= n && o + 16 <= size {
                 k := simd.AsciiCasePrefix[false](mut out[o..], b[i..])
                 o += k
                 i += k

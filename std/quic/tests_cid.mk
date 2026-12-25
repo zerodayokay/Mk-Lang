@@ -51,10 +51,7 @@ test "RFC 9000 5.1, 19.15: local CID issuance, duplicate suppression, active lim
     var got_proto := false
     self_cid := cs.local[1].cid
     _ = cs.OnRetire(1, &self_cid) else e {
-        match e {
-            TransportError(code, ..) { got_proto = code == ErrProtocolViolation }
-            _ {}
-        }
+        if e is TransportError(code, ..) { got_proto = code == ErrProtocolViolation }
         none
     }
     Assert(got_proto)
@@ -102,10 +99,7 @@ test "RFC 9000 10.3, 19.15, 19.16: peer CID tracking, limits, retirement, and re
     p_bad := CidFromSlice(b"\x99\x99\x99\x99\x99\x99\x99\x99")
     var got_dup_err := false
     cs.OnNewCid(a, 1, 0, &p_bad, &tok1) else e {
-        match e {
-            TransportError(code, ..) { got_dup_err = code == ErrProtocolViolation }
-            _ {}
-        }
+        if e is TransportError(code, ..) { got_dup_err = code == ErrProtocolViolation }
     }
     Assert(got_dup_err)
 
@@ -120,10 +114,7 @@ test "RFC 9000 10.3, 19.15, 19.16: peer CID tracking, limits, retirement, and re
     try cs.OnNewCid(a, 3, 0, &p3, &tok3)
     var got_lim_err := false
     cs.OnNewCid(a, 4, 0, &p4, &tok4) else e {
-        match e {
-            TransportError(code, ..) { got_lim_err = code == ErrConnectionIdLimit }
-            _ {}
-        }
+        if e is TransportError(code, ..) { got_lim_err = code == ErrConnectionIdLimit }
     }
     Assert(got_lim_err)
 

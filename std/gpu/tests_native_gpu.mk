@@ -44,22 +44,22 @@ OpenNativeDevice(
     kind: str,
     want: Features,
 ): Error!?Device from heap {
-    be := if kind.Eq(&"vulkan") { Backend.Vulkan } else { Backend.D3d12 }
+    be := if kind.Eq(&"vulkan") { Backend.Vulkan } else { .D3d12 }
     want_sw := kind.Eq(&"warp")
     ads := Adapters(a, io, be) else return none
     for i in 0..ads.Len() {
         ad := &ads[i]
-        if be == Backend.D3d12 && ((ad.kind == AdapterKind.Software) != want_sw) { continue }
+        if be == .D3d12 && ((ad.kind == .Software) != want_sw) { continue }
         if !FeaturesSuperset(&ad.features, &want) { continue }
         var o := DefaultDeviceOptions
         o.backend = be
         o.software = want_sw
         o.adapter = some(ad.id)
         o.features = want
-        o.debug = if be == Backend.Vulkan { DebugMode.Validate } else { DebugMode.Strict }
+        o.debug = if be == .Vulkan { .Validate } else { .Strict }
         d := Open(heap, io, o) else {
-            if be == Backend.Vulkan {
-                o.debug = DebugMode.Off
+            if be == .Vulkan {
+                o.debug = .Off
                 return some(try Open(heap, io, o))
             }
             return none
@@ -550,7 +550,7 @@ test "native gpu: 2D and 3D storage textures, Texture3D sampling, and automatic 
     var td2 := DefaultTextureDesc
     td2.width = 8
     td2.height = 8
-    td2.format = TextureFormat.Rgba8Unorm
+    td2.format = .Rgba8Unorm
     td2.usage.storage = true
     td2.usage.sampled = true
     tex2 := try dev.NewTexture(td2)
@@ -562,20 +562,20 @@ test "native gpu: 2D and 3D storage textures, Texture3D sampling, and automatic 
     td3.width = 8
     td3.height = 8
     td3.depth = 4
-    td3.format = TextureFormat.Rgba16Float
+    td3.format = .Rgba16Float
     td3.usage.storage = true
     td3.usage.sampled = true
     tex3 := try dev.NewTexture(td3)
     defer tex3.Close(mut dev)
     var vd3 := DefaultViewDesc
-    vd3.dimension = some(ViewDimension.D3)
+    vd3.dimension = some(.D3)
     v3 := try dev.NewView(&tex3, vd3)
     defer v3.Close(mut dev)
 
     var sdesc := DefaultSamplerDesc
-    sdesc.min = Filter.Nearest
-    sdesc.mag = Filter.Nearest
-    sdesc.mip = Filter.Nearest
+    sdesc.min = .Nearest
+    sdesc.mag = .Nearest
+    sdesc.mip = .Nearest
     smp := try dev.NewSampler(sdesc)
     defer smp.Close(mut dev)
 
@@ -586,15 +586,15 @@ test "native gpu: 2D and 3D storage textures, Texture3D sampling, and automatic 
     defer out_buf.Close(mut dev)
 
     bg_wr := try dev.NewBindGroup(&bgl_wr, &[
-        BindEntry(binding: 0, bound: Bound.View(v: &v2)),
-        BindEntry(binding: 1, bound: Bound.View(v: &v3)),
+        BindEntry(binding: 0, bound: .View(v: &v2)),
+        BindEntry(binding: 1, bound: .View(v: &v3)),
     ], "stex_wr_bg")
     defer bg_wr.Close(mut dev)
 
     bg_rd := try dev.NewBindGroup(&bgl_rd, &[
-        BindEntry(binding: 0, bound: Bound.View(v: &v2)),
-        BindEntry(binding: 1, bound: Bound.View(v: &v3)),
-        BindEntry(binding: 2, bound: Bound.Sampler(s: &smp)),
+        BindEntry(binding: 0, bound: .View(v: &v2)),
+        BindEntry(binding: 1, bound: .View(v: &v3)),
+        BindEntry(binding: 2, bound: .Sampler(s: &smp)),
         BindEntry(binding: 3, bound: out_buf.Bound()),
     ], "stex_rd_bg")
     defer bg_rd.Close(mut dev)
@@ -800,7 +800,7 @@ test "native gpu: 6-plane frustum cull, DrawIndexedIndirect, DispatchIndirect ac
     defer sh_vs.Close(mut dev)
     sh_ps := try dev.NewShaderFrom(&ps_ind, "ind_ps")
     defer sh_ps.Close(mut dev)
-    ind_tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
+    ind_tgts := [ColorOf(.Rgba8Unorm)]
     var rpd := DefaultRenderPipeline
     rpd.targets = &ind_tgts
     rpd.label = "ind_rp"
@@ -851,7 +851,7 @@ test "native gpu: 6-plane frustum cull, DrawIndexedIndirect, DispatchIndirect ac
     var td := DefaultTextureDesc
     td.width = 4
     td.height = 4
-    td.format = TextureFormat.Rgba8Unorm
+    td.format = .Rgba8Unorm
     td.usage.render_target = true
     td.usage.copy_src = true
     rt := try dev.NewTexture(td)
@@ -938,13 +938,13 @@ test "native gpu: 6-plane frustum cull, DrawIndexedIndirect, DispatchIndirect ac
             cols := [ColorAttachment(
                 target: &rt_v,
                 resolve: none,
-                load: Load.Clear(r: 0.0, g: 0.0, b: 1.0, a: 1.0),
-                store: Store.Store,
+                load: .Clear(r: 0.0, g: 0.0, b: 1.0, a: 1.0),
+                store: .Store,
             )]
             var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "ind_draw"))
             rp.SetPipeline(&rp_pipe)
             rp.SetBindGroup(0, &bg_vs, &no_dyn)
-            rp.SetIndexBuffer(b_idx.Buffer(), IndexFormat.Uint32, 0)
+            rp.SetIndexBuffer(b_idx.Buffer(), .Uint32, 0)
             rp.DrawIndexedIndirect(b_draw.Buffer(), 0)
             rp.End()
         }
@@ -976,7 +976,7 @@ test "native gpu: 6-plane frustum cull, DrawIndexedIndirect, DispatchIndirect ac
         px := try dev.ReadTexture(
             sys.arena,
             sys.io,
-            TextureRegion(texture: &rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+            TextureRegion(texture: &rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
             Extent(width: 4, height: 4, layers: 1),
         )
         if want_clamped[frame] > 0 {
@@ -1043,7 +1043,7 @@ test "native gpu: VertexLayoutOf, Mat4f, base_vertex/first_instance zeroing, Fra
     }
     defer AssertCleanLeaks(sys, dev)
 
-    vlay := [VertexLayoutOf[NativePosVert](StepMode.Vertex)]
+    vlay := [VertexLayoutOf[NativePosVert](.Vertex)]
     var empty_bgls: [0]&BindGroupLayout = []
     pl := try dev.NewPipelineLayout(&empty_bgls, 64, "ngfx_pl")
     defer pl.Close(mut dev)
@@ -1052,7 +1052,7 @@ test "native gpu: VertexLayoutOf, Mat4f, base_vertex/first_instance zeroing, Fra
     sh_p := try dev.NewShaderFrom(&ps, "ngfx_p")
     defer sh_p.Close(mut dev)
 
-    ngfx_tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
+    ngfx_tgts := [ColorOf(.Rgba8Unorm)]
     var rpd := DefaultRenderPipeline
     rpd.vertex_layouts = &vlay
     rpd.targets = &ngfx_tgts
@@ -1088,7 +1088,7 @@ test "native gpu: VertexLayoutOf, Mat4f, base_vertex/first_instance zeroing, Fra
     var td := DefaultTextureDesc
     td.width = 8
     td.height = 8
-    td.format = TextureFormat.Rgba8Unorm
+    td.format = .Rgba8Unorm
     td.usage.render_target = true
     td.usage.copy_src = true
     rt := try dev.NewTexture(td)
@@ -1111,14 +1111,14 @@ test "native gpu: VertexLayoutOf, Mat4f, base_vertex/first_instance zeroing, Fra
             cols := [ColorAttachment(
                 target: &rt_v,
                 resolve: none,
-                load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-                store: Store.Store,
+                load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+                store: .Store,
             )]
             var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "ngfx_pass"))
             rp.SetPipeline(&pipe)
             rp.SetImmediateTyped(&mvp)
             rp.SetVertexBuffer(0, vb.Buffer(), 0)
-            rp.SetIndexBuffer(ib.Buffer(), IndexFormat.Uint32, 0)
+            rp.SetIndexBuffer(ib.Buffer(), .Uint32, 0)
             // Nonzero base_vertex=2 and first_instance=7 -> VertexId stays 0..2, InstanceId stays 0!
             rp.DrawIndexed(3, 1, 0, 2, 7)
             rp.End()
@@ -1129,7 +1129,7 @@ test "native gpu: VertexLayoutOf, Mat4f, base_vertex/first_instance zeroing, Fra
     px := try dev.ReadTexture(
         sys.arena,
         sys.io,
-        TextureRegion(texture: &rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: &rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 8, height: 8, layers: 1),
     )
     // Center pixel (4, 4): r=255 (id_ok), g=~128 (clip_w=2.0 / 4.0 = 0.5), b=~191 (0.75)

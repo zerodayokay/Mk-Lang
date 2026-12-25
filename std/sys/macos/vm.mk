@@ -264,7 +264,7 @@ export struct VmCode {
 /// aligned address. On failure both views are null and err holds the errno.
 /// O(1) system calls; allocates nothing.
 export VmCodeNew(size: int, align: int, commit: bool): VmCode {
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         unsafe "libSystem: pthread_jit_write_protect_supported_np, and the MAP_JIT range VmMapCode makes" {
             if pthread_jit_write_protect_supported_np() != 0 {
                 prot: i32 = if commit { VmProtRWX } else { ProtNone }
@@ -320,7 +320,7 @@ VmMapCode(size: int, align: int, prot: i32, flags: i32): *u8 {
 /// the errno.
 /// O(1): one system call; allocates nothing.
 export VmCodeCommit(c: &VmCode, offset: int, size: int): i64 {
-    prot: i32 = if Target.arch == Arch.Arm64 && c.jit { VmProtRWX } else { VmProtRX }
+    prot: i32 = if Target.arch == .Arm64 && c.jit { VmProtRWX } else { VmProtRX }
     unsafe "mprotect of [x + offset, x + offset + size), which lies in the caller's code region" {
         p := raw.FromAddr[u8](raw.Addr(c.x) + Trunc[uint](offset))
         return if mprotect(p, Trunc[uint](size), prot) == 0 { 0 } else { Errno() }
@@ -339,7 +339,7 @@ export VmCodeDecommit(c: &VmCode, offset: int, size: int): i64 {
     p := raw.Addr(c.x) + Trunc[uint](offset)
     n := Trunc[uint](size)
     unsafe "libSystem: [x + offset, x + offset + size) lies in the caller's code region, committed" {
-        if Target.arch == Arch.Arm64 && c.jit {
+        if Target.arch == .Arm64 && c.jit {
             // The fill is the whole window and calls out to nothing, so it
             // takes no slot: a thread holding one is in write mode already,
             // and any other switches to it and back.
@@ -365,7 +365,7 @@ export VmCodeDecommit(c: &VmCode, offset: int, size: int): i64 {
 /// true for an mprotect-toggled region.
 /// O(1); allocates nothing.
 export VmCodePerPage(c: &VmCode): bool {
-    return Target.arch != Arch.Arm64 || !c.jit
+    return Target.arch != .Arm64 || !c.jit
 }
 
 /// VmCodeBeginWrite opens a write window on c: for an arm64 MAP_JIT region
@@ -376,7 +376,7 @@ export VmCodePerPage(c: &VmCode): bool {
 /// O(threads holding a window / 64) for MAP_JIT, else O(1); for MAP_JIT, a
 /// thread past the table's slots maps one 4 KiB page for it.
 export VmCodeBeginWrite(c: &VmCode): i64 {
-    if Target.arch == Arch.Arm64 && c.jit { return JitWriteEnter() }
+    if Target.arch == .Arm64 && c.jit { return JitWriteEnter() }
     return 0
 }
 
@@ -384,7 +384,7 @@ export VmCodeBeginWrite(c: &VmCode): i64 {
 /// restores the calling thread's JIT write-protection (1) when no nested
 /// window remains on this thread; otherwise a no-op. O(1); allocates nothing.
 export VmCodeEndWrite(c: &VmCode) {
-    if Target.arch == Arch.Arm64 && c.jit {
+    if Target.arch == .Arm64 && c.jit {
         JitWriteExit()
     }
 }
@@ -397,7 +397,7 @@ export VmCodeEndWrite(c: &VmCode) {
 export VmCodeTestGrowFault(on: bool): bool {
     // Edge: seq_cst; a growth that starts after this store sees it.
     JitGrowFault.Store(if on { 1 } else { 0 })
-    return Target.arch == Arch.Arm64
+    return Target.arch == .Arm64
 }
 
 /// VmCodeProtect switches the committed pages [offset, offset + size) of c
@@ -406,7 +406,7 @@ export VmCodeTestGrowFault(on: bool): bool {
 /// the errno.
 /// O(1): one system call when per-page; allocates nothing.
 export VmCodeProtect(c: &VmCode, offset: int, size: int, writable: bool): i64 {
-    if Target.arch == Arch.Arm64 && c.jit { return 0 }
+    if Target.arch == .Arm64 && c.jit { return 0 }
     prot: i32 = if writable { ProtRW } else { VmProtRX }
     unsafe "mprotect of [w + offset, w + offset + size), which lies in the caller's code region" {
         p := raw.FromAddr[u8](raw.Addr(c.w) + Trunc[uint](offset))
@@ -428,7 +428,7 @@ export VmCodeFree(c: &VmCode, size: int) {
 /// (Intel SDM vol. 3, 11.6), so a fence suffices.
 /// O(n / line); allocates nothing.
 export VmFlush(x: *u8, n: int) {
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         if n <= 0 { return }
         unsafe "cache maintenance over [x, x + n), which the caller's region holds; it writes no memory" {
             sys_icache_invalidate(x, Trunc[uint](n))
@@ -644,6 +644,5 @@ export VmQuerySupported(): bool {
 
 /// Page query stub on macOS (returns ok: false).
 export VmQuery(addr: uint): VmPageInfo {
-    _ = addr
     return Zero[VmPageInfo]()
 }

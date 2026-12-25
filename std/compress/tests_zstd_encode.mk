@@ -54,7 +54,7 @@ ZteMakeJson(a: &Arena, target: int): OutOfMemory![]u8 from a {
         status := if idx % 3 == 0 { "active" } else if idx % 3 == 1 { "pending" } else { "completed" }
         region := if idx % 2 == 0 { "us-east-1" } else { "eu-west-1" }
         try t.Push("{\"id\":")
-        s := try a.Fmt("{idx}", (idx))
+        s := try a.Fmt("{idx}")
         try {
             t.Push(s)
             t.Push(",\"name\":\"order-record-item\",\"status\":\"")
@@ -75,7 +75,7 @@ ZteMakeHtml(a: &Arena, target: int): OutOfMemory![]u8 from a {
     var idx := 0
     for t.Len() < target {
         try t.Push("<li class=\"card\"><h2 class=\"title\">Product Item ")
-        s := try a.Fmt("{idx}", (idx))
+        s := try a.Fmt("{idx}")
         try t.Push(s)
         try t.Push("</h2><p class=\"desc\">Fast streaming HTTP compression benchmark payload.</p><span class=\"price\">$24.99</span></li>\n")
         idx += 1
@@ -192,7 +192,7 @@ test "ZstdCompress handles FCS/block boundaries and high-byte UTF-8 payloads" (s
     var t := Text.New(a)
     for i in 0..400 {
         try t.Push("{\"city\":\"München — 東京 — São Paulo\",\"id\":")
-        s := try a.Fmt("{i}", (i))
+        s := try a.Fmt("{i}")
         try t.Push(s)
         try t.Push("}\n")
     }

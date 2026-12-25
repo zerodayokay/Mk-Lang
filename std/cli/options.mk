@@ -76,7 +76,7 @@ export error UsageError(reason: Reason, field: int, option: int, arg: int)
 /// per absent environment option: O((arguments + bindings) * options).
 /// Usage and Completions write constants.
 export Options(g: mut Gen, t: Type, rules: []Option) {
-    if t.Kind() != TypeKind.Struct {
+    if t.Kind() != .Struct {
         g.FailOn(t, "cli.Options needs a struct")
         return
     }
@@ -89,7 +89,7 @@ export Options(g: mut Gen, t: Type, rules: []Option) {
             }
         }
         if !found {
-            g.FailOn(t, g.Arena().Fmt("cli.Options has no field {name}", (name: r.field)).Must())
+            g.FailOn(t, g.Arena().Fmt("cli.Options has no field {r.field}").Must())
             return
         }
         for prev in rules[..i] {
@@ -104,18 +104,18 @@ export Options(g: mut Gen, t: Type, rules: []Option) {
     for f in fs {
         r := RuleFor(&f, rules)
         k := OptionKind(&f, &r)
-        if !f.Exported() || k == Kind.Refused {
+        if !f.Exported() || k == .Refused {
             g.FailAt(
                 f,
                 "cli.Options needs exported bool, int, str, ?int, ?str, []int or []str fields",
             )
             return
         }
-        if k == Kind.Positionals && words || r.command && command {
+        if k == .Positionals && words || r.command && command {
             g.FailAt(f, "cli.Options allows one positional list and one command field")
             return
         }
-        words = words || k == Kind.Positionals
+        words = words || k == .Positionals
         command = command || r.command
         if why := RuleProblem(k, &r) {
             g.FailAt(f, why)
@@ -136,9 +136,9 @@ RuleFor(f: &Field, rules: []Option): Option from rules {
 
 OptionKind(f: &Field, r: &Option): Kind {
     ty := f.Type()
-    if ty.Kind() == TypeKind.Slice && ty.Elem().Text() == "int" { return Kind.ManyInt }
+    if ty.Kind() == .Slice && ty.Elem().Text() == "int" { return .ManyInt }
     k := KindOf(ty)
-    if k == Kind.Positionals && r.field != "" { return Kind.ManyStr }
+    if k == .Positionals && r.field != "" { return .ManyStr }
     return k
 }
 
@@ -161,14 +161,14 @@ InRange(v: i64, r: &Option): bool {
 }
 
 RuleProblem(k: Kind, r: &Option): ?str {
-    num := k == Kind.IntOpt || k == Kind.MaybeInt || k == Kind.ManyInt
-    text := k == Kind.StrOpt || k == Kind.MaybeStr || k == Kind.ManyStr
+    num := k == .IntOpt || k == .MaybeInt || k == .ManyInt
+    text := k == .StrOpt || k == .MaybeStr || k == .ManyStr
     if r.short != 0 && !Letter(r.short) { return some("a short option must be an ASCII letter") }
-    if (k == Kind.ManyStr || k == Kind.ManyInt) && (!r.fallback.IsNone() || !r.env.IsNone()) {
+    if (k == .ManyStr || k == .ManyInt) && (!r.fallback.IsNone() || !r.env.IsNone()) {
         return some("a repeated option takes its values only from the arguments")
     }
     if r.command && (r.short != 0 || !r.env.IsNone() || !r.fallback.IsNone() ||
-        !r.group.IsNone() || r.choices.IsNone() || (k != Kind.StrOpt && k != Kind.MaybeStr)) {
+        !r.group.IsNone() || r.choices.IsNone() || (k != .StrOpt && k != .MaybeStr)) {
         return some("a command needs str or ?str and a list of choices only")
     }
     if (r.env else { "_" }) == "" || (r.group else { "_" }) == "" {
@@ -193,7 +193,7 @@ RuleProblem(k: Kind, r: &Option): ?str {
             n := v.ParseInt() else return some("invalid integer default")
             if !InRange(n, r) { return some("default outside the permitted range") }
         }
-        if k == Kind.Flag && v != "true" && v != "false" {
+        if k == .Flag && v != "true" && v != "false" {
             return some("a switch default must be true or false")
         }
         if choices := r.choices, !choices.Has(&v) {

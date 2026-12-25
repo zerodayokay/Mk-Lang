@@ -40,15 +40,15 @@ struct Directive {
 // Supported reports whether ty has a JSON form the codec writes.
 Supported(ty: Type): bool {
     k := ty.Kind()
-    if k == TypeKind.Scalar { return ty.Text() != "char" && ty.Text() != "void" }
-    if k == TypeKind.Optional || k == TypeKind.Slice { return Supported(ty.Elem()) }
+    if k == .Scalar { return ty.Text() != "char" && ty.Text() != "void" }
+    if k == .Optional || k == .Slice { return Supported(ty.Elem()) }
     if IsList(ty) { return Supported(ElemOf(ty)) }
     if IsDomValue(ty) {
         // json.DomValue has no codec: it is not plain (its Lists cannot be
         // copied out of the parsed tree), and std.json has no deep copy.
         return false
     }
-    return k == TypeKind.Struct || k == TypeKind.Enum
+    return k == .Struct || k == .Enum
 }
 
 // NoForm is the E0903 message for a field whose type has no JSON form.
@@ -63,7 +63,7 @@ NoForm(ty: Type): str {
 // [] or List.
 HasDomValue(ty: Type): bool {
     k := ty.Kind()
-    if k == TypeKind.Optional || k == TypeKind.Slice { return HasDomValue(ty.Elem()) }
+    if k == .Optional || k == .Slice { return HasDomValue(ty.Elem()) }
     if IsList(ty) { return HasDomValue(ElemOf(ty)) }
     return IsDomValue(ty)
 }
@@ -72,7 +72,7 @@ HasDomValue(ty: Type): bool {
 // variants: a Type names no module, and only an interface answers Methods,
 // so a user enum named DomValue is told apart by its shape.
 IsDomValue(ty: Type): bool {
-    if ty.Kind() != TypeKind.Enum || ty.Text() != "DomValue" { return false }
+    if ty.Kind() != .Enum || ty.Text() != "DomValue" { return false }
     vs := ty.Variants()
     if vs.Len() != 6 { return false }
     return vs[0].Name() == "Null" && vs[1].Name() == "Bool" && vs[2].Name() == "Number" && vs[3].Name() == "Text" && vs[4].Name() == "Array" && vs[5].Name() == "Object"
@@ -80,12 +80,12 @@ IsDomValue(ty: Type): bool {
 
 // IsList reports whether ty is the prelude List[U].
 IsList(ty: Type): bool {
-    return ty.Kind() == TypeKind.Struct && ty.Args().Len() == 1 && ty.Text() == "List"
+    return ty.Kind() == .Struct && ty.Args().Len() == 1 && ty.Text() == "List"
 }
 
 // ElemOf is U of []U or List[U].
 ElemOf(ty: Type): Type {
-    if ty.Kind() == TypeKind.Slice { return ty.Elem() }
+    if ty.Kind() == .Slice { return ty.Elem() }
     return ty.Args()[0]
 }
 
@@ -94,13 +94,13 @@ ElemOf(ty: Type): Type {
 // failing ends the expansion, which no input of the program reaches.
 KeyText(g: &Gen, head: str, name: str): str from g {
     esc := JsonEscape(g.Arena(), name)
-    return g.Arena().Fmt("{head}\"{esc}\":", (head, esc)).Must()
+    return g.Arena().Fmt("{head}\"{esc}\":").Must()
 }
 
 // Quoted is "name" in the run's arena.
 Quoted(g: &Gen, name: str): str from g {
     esc := JsonEscape(g.Arena(), name)
-    return g.Arena().Fmt("\"{esc}\"", (esc)).Must()
+    return g.Arena().Fmt("\"{esc}\"").Must()
 }
 
 // TagKey is {"variant":{"field": in the run's arena.
@@ -108,14 +108,14 @@ TagKey(g: &Gen, variant: str, field: str): str from g {
     a := g.Arena()
     ev := JsonEscape(a, variant)
     ef := JsonEscape(a, field)
-    return a.Fmt("{{\"{ev}\":{{\"{ef}\":", (ev, ef)).Must()
+    return a.Fmt("{{\"{ev}\":{{\"{ef}\":").Must()
 }
 
 // OpenTagKey is {"variant":{ in the run's arena.
 OpenTagKey(g: &Gen, variant: str): str from g {
     a := g.Arena()
     ev := JsonEscape(a, variant)
-    return a.Fmt("{{\"{ev}\":{{", (ev)).Must()
+    return a.Fmt("{{\"{ev}\":{{").Must()
 }
 
 // JsonEscape is s as the inside of a JSON string: '"', '\' and the control
@@ -151,7 +151,7 @@ JsonEscape(a: &Arena, s: str): str from a, s {
             } else if c == 0x09 {
                 t.Push("\\t").Must()
             } else {
-                t.Push(a.Fmt("\\u{c:04x}", (c)).Must()).Must()
+                t.Push(a.Fmt("\\u{c:04x}").Must()).Must()
             }
             run = i + 1
         }
@@ -248,11 +248,11 @@ ValidateJsonField(g: mut Gen, f: Field): bool {
         g.FailAt(f, NoForm(f.Type()))
         return false
     }
-    if omit_none && f.Type().Kind() != TypeKind.Optional {
+    if omit_none && f.Type().Kind() != .Optional {
         g.FailAt(f, "json.Codec: `json: optional` requires an optional (?T) field")
         return false
     }
-    if not_null && f.Type().Kind() != TypeKind.Optional {
+    if not_null && f.Type().Kind() != .Optional {
         g.FailAt(f, "json.Codec: `json: not_null` requires an optional (?T) field")
         return false
     }
@@ -371,8 +371,8 @@ ParseDirectiveTokens(a: &Arena, dir: str): Directive from a {
 // ty has one.
 JsonDefault(ty: Type): (code: Code, ok: bool) {
     k := ty.Kind()
-    if k == TypeKind.Optional { return (code: quote { none }, ok: true) }
-    if k == TypeKind.Scalar {
+    if k == .Optional { return (code: quote { none }, ok: true) }
+    if k == .Scalar {
         s := ty.Text()
         if s == "bool" { return (code: quote { false }, ok: true) }
         if s == "str" { return (code: quote { "" }, ok: true) }

@@ -259,7 +259,7 @@ export ClearSysStack(i: int) {
 // stack (Linux and macOS; see SetSysStack).
 InSysGuard(a: uint): bool {
     st := R()
-    if (Target.os != Os.Linux && Target.os != Os.Macos) || raw.IsNull(st) { return false }
+    if (Target.os != .Linux && Target.os != .Macos) || raw.IsNull(st) { return false }
     g := Trunc[uint](GuardBytes())
     unsafe "st is R(), not null, which lives until exit" {
         for i in 0..256 {

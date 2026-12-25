@@ -26,7 +26,7 @@ Unprotect(c: &FaultContext): FaultAction {
         page := FaultPage.Load()
         ps := PageSizeOf()
         if c.Addr() < Trunc[uint](page) || c.Addr() >= Trunc[uint](page) + Cast[uint](ps) {
-            return FaultAction.Pass
+            return .Pass
         }
         FaultSeen.Store(FaultSeen.Load() + 1)
         k: u64 = match c.Kind() {
@@ -37,7 +37,7 @@ Unprotect(c: &FaultContext): FaultAction {
         FaultKindSeen.Store(k)
         _ = sys.VmProtect(raw.FromAddr[u8](Trunc[uint](page)), ps, 2)
     }
-    return FaultAction.Resume(ctx: *c)
+    return .Resume(ctx: *c)
 }
 
 test "Filter a read of a Protect(None) page faults, the filter sees it, and Resume retries the read" {
@@ -51,7 +51,7 @@ test "Filter a read of a Protect(None) page faults, the filter sees it, and Resu
             Assert(false)
         }
         raw.Write(raw.FromAddr[u64](r.Base() + Trunc[uint](ps)), 77)
-        r.Protect(ps, ps, vm.Prot.None) else {
+        r.Protect(ps, ps, .None) else {
             Assert(false)
         }
         FaultPage.Store(u64(r.Base()) + Cast[u64](ps))
@@ -74,7 +74,7 @@ test "Filter a write to a guard page resumes after the filter commits it" {
         r.Commit(0, ps) else {
             Assert(false)
         }
-        r.Protect(0, ps, vm.Prot.None) else {
+        r.Protect(0, ps, .None) else {
             Assert(false)
         }
         FaultPage.Store(u64(r.Base()))
@@ -93,7 +93,7 @@ PassAll(c: &FaultContext): FaultAction {
     unsafe "the counter is this test process's" {
         FaultSeen.Store(FaultSeen.Load() + 1)
     }
-    return FaultAction.Pass
+    return .Pass
 }
 
 test "Filter one that passes leaves Mk's report unchanged [exit 101: panic: invalid memory access at]" {
@@ -102,7 +102,7 @@ test "Filter one that passes leaves Mk's report unchanged [exit 101: panic: inva
         _ = AddFaultFilter(PassAll)
         r := vm.Reserve(ps, ps) else return
         r.Commit(0, ps) else {}
-        r.Protect(0, ps, vm.Prot.None) else {}
+        r.Protect(0, ps, .None) else {}
         FaultKindSeen.Store(ProtectedRead(r.Base()))
         r.Release()
     }
@@ -138,16 +138,16 @@ const LoadNullArm64: []u8 = [
 
 // LoadCode is the target's LoadNull.
 LoadCode(): []u8 {
-    return if Target.arch == Arch.Arm64 { LoadNullArm64 } else { LoadNull }
+    return if Target.arch == .Arm64 { LoadNullArm64 } else { LoadNull }
 }
 
 // LoadAt is the offset of LoadCode's faulting load, LoadLen its length.
 LoadAt(): uint {
-    return if Target.arch == Arch.Arm64 { 4 } else { 0 }
+    return if Target.arch == .Arm64 { 4 } else { 0 }
 }
 
 LoadLen(): uint {
-    return if Target.arch == Arch.Arm64 { 4 } else { 8 }
+    return if Target.arch == .Arm64 { 4 } else { 8 }
 }
 
 // PutCode writes code at offset o of c through an Edit window and flushes it.
@@ -171,22 +171,22 @@ var CodeLo: raw.Atomic[u64] = raw.Atomic[u64].New(0)
 SkipLoad(c: &FaultContext): FaultAction {
     unsafe "the global is this test process's" {
         lo := Trunc[uint](CodeLo.Load())
-        if c.Pc() != lo + LoadAt() { return FaultAction.Pass }
+        if c.Pc() != lo + LoadAt() { return .Pass }
     }
     var d := *c
     d.SetPc(c.Pc() + LoadLen())
-    return FaultAction.Resume(ctx: d)
+    return .Resume(ctx: d)
 }
 
 // CallCode calls the code at addr, which returns a u32 in eax or w0.
 CallCode(addr: uint): u32 {
     var r: u32 = 0
-    if Target.arch == Arch.X64 {
+    if Target.arch == .X64 {
         unsafe "addr is a code region's entry holding this file's code, which touches no Mk memory" {
             asm("sub rsp, 128\ncall {a}\nadd rsp, 128", a: in(reg) addr, out("eax") r, clobber_abi("C"))
         }
     }
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         unsafe "addr is a code region's entry holding this file's code, which touches no Mk memory" {
             // blr writes only x30, and AAPCS64 has no red zone below sp.
             asm("blr {a}", a: in(reg) addr, out("w0") r, clobber_abi("C"))
@@ -210,7 +210,7 @@ test "Filter a fault in a code region goes to the filters, and Resume at an edit
 }
 
 test "Filter FaultContext's setters edit the copy a filter returns" {
-    var c := FaultContext(k: FaultKind.Access, at: 16, regs: [0; 32], ip: 100)
+    var c := FaultContext(k: .Access, at: 16, regs: [0; 32], ip: 100)
     c.SetPc(200)
     c.SetSp(4096)
     c.SetReg(0, 9)
@@ -235,17 +235,15 @@ var RaceBad: raw.Atomic[u64] = raw.Atomic[u64].New(0)
 SkipAnyLoad(c: &FaultContext): FaultAction {
     code := LoadCode()
     at := Trunc[int](LoadAt())
-    n := if Target.arch == Arch.Arm64 { 4 } else { 2 }
+    n := if Target.arch == .Arm64 { 4 } else { 2 }
     for i in 0..n {
         unsafe "pc is in a code region's executable view, which is readable" {
-            if raw.Read(raw.FromAddr[u8](c.Pc() + Cast[uint](i))) != code[at + i] {
-                return FaultAction.Pass
-            }
+            if raw.Read(raw.FromAddr[u8](c.Pc() + Cast[uint](i))) != code[at + i] { return .Pass }
         }
     }
     var d := *c
     d.SetPc(c.Pc() + LoadLen())
-    return FaultAction.Resume(ctx: d)
+    return .Resume(ctx: d)
 }
 
 RaceWorker(j: int, n: int) {
@@ -314,7 +312,7 @@ OverflowInRegion() {
     unsafe "vm's functions are unsafe only; the code is CallSelf's" {
         var c := vm.CodeRegion.New(4096) else return
         defer c.Release()
-        _ = PutCode(mut c, 0, if Target.arch == Arch.Arm64 { CallSelfArm64 } else { CallSelf })
+        _ = PutCode(mut c, 0, if Target.arch == .Arm64 { CallSelfArm64 } else { CallSelf })
         FaultKindSeen.Store(u64(CallCode(c.Entry(0))))
     }
 }
@@ -339,10 +337,10 @@ test "Filter a task's stack overflow in a code region is reported as a stack ove
 FaultingFilter(c: &FaultContext): FaultAction {
     unsafe "a read of FaultPage, which is Protect(None): it faults, the test's point" {
         if raw.Read(raw.FromAddr[u64](Trunc[uint](FaultPage.Load()))) == 5 {
-            return FaultAction.Resume(ctx: *c)
+            return .Resume(ctx: *c)
         }
     }
-    return FaultAction.Pass
+    return .Pass
 }
 
 test "Filter a fault inside a filter is reported as one, not filtered again [exit 101: fault in a fault filter]" {
@@ -350,7 +348,7 @@ test "Filter a fault inside a filter is reported as one, not filtered again [exi
     unsafe "AddFaultFilter is unsafe only; vm's functions too" {
         r := vm.Reserve(2 * ps, ps) else return
         r.Commit(0, 2 * ps) else {}
-        r.Protect(0, 2 * ps, vm.Prot.None) else {}
+        r.Protect(0, 2 * ps, .None) else {}
         FaultPage.Store(u64(r.Base()) + Cast[u64](ps))
         _ = AddFaultFilter(FaultingFilter)
         FaultKindSeen.Store(ProtectedRead(r.Base()))
@@ -411,7 +409,7 @@ CountPass(c: &FaultContext): FaultAction {
     if c.Addr() == Trunc[uint](DynFaultAddr.Load()) {
         _ = PassSeen.Add(1)
     }
-    return FaultAction.Pass
+    return .Pass
 }
 
 OrderA(c: &FaultContext): FaultAction {
@@ -421,7 +419,7 @@ OrderA(c: &FaultContext): FaultAction {
             if OrderLog.Cas(cur, (cur << 4) | 0xA) { break }
         }
     }
-    return FaultAction.Pass
+    return .Pass
 }
 
 OrderB(c: &FaultContext): FaultAction {
@@ -431,7 +429,7 @@ OrderB(c: &FaultContext): FaultAction {
             if OrderLog.Cas(cur, (cur << 4) | 0xB) { break }
         }
     }
-    return FaultAction.Pass
+    return .Pass
 }
 
 OrderC(c: &FaultContext): FaultAction {
@@ -441,16 +439,16 @@ OrderC(c: &FaultContext): FaultAction {
             if OrderLog.Cas(cur, (cur << 4) | 0xC) { break }
         }
     }
-    return FaultAction.Pass
+    return .Pass
 }
 
 ResumeDyn(c: &FaultContext): FaultAction {
     unsafe "DynFaultAddr and SkipAnyLoad handle protected page" {
         at := Trunc[uint](DynFaultAddr.Load())
-        if c.Addr() != at { return FaultAction.Pass }
+        if c.Addr() != at { return .Pass }
         _ = sys.VmProtect(raw.FromAddr[u8](at), PageSizeOf(), 2)
     }
-    return FaultAction.Resume(ctx: *c)
+    return .Resume(ctx: *c)
 }
 
 test "Filter more than 16 concurrent filters and RemoveFaultFilter lifecycle" {
@@ -476,7 +474,7 @@ test "Filter more than 16 concurrent filters and RemoveFaultFilter lifecycle" {
         id_c := AddFaultFilter(OrderC)
         id_res := AddFaultFilter(ResumeDyn)
         // Total live filters now: 24 (> old 16 cap).
-        r.Protect(0, ps, vm.Prot.None) else {
+        r.Protect(0, ps, .None) else {
             Assert(false)
         }
         Assert(ProtectedRead(r.Base()) == 0)
@@ -488,7 +486,7 @@ test "Filter more than 16 concurrent filters and RemoveFaultFilter lifecycle" {
         RemoveFaultFilter(id_b) // idempotent repeat removal
         PassSeen.Store(0)
         OrderLog.Store(0)
-        r.Protect(0, ps, vm.Prot.None) else {
+        r.Protect(0, ps, .None) else {
             Assert(false)
         }
         Assert(ProtectedRead(r.Base()) == 0)
@@ -507,7 +505,7 @@ test "Filter more than 16 concurrent filters and RemoveFaultFilter lifecycle" {
         OrderLog.Store(0)
         id_c2 := AddFaultFilter(OrderC)
         id_res2 := AddFaultFilter(ResumeDyn)
-        r.Protect(0, ps, vm.Prot.None) else {
+        r.Protect(0, ps, .None) else {
             Assert(false)
         }
         Assert(ProtectedRead(r.Base()) == 0)
@@ -546,7 +544,7 @@ test "Filter concurrent AddFaultFilter and RemoveFaultFilter across tasks during
                 sc.go FaultMutateWorker(40)
             }
             for _ in 0..20 {
-                r.Protect(0, ps, vm.Prot.None) else {
+                r.Protect(0, ps, .None) else {
                     Assert(false)
                 }
                 Assert(ProtectedRead(r.Base()) == 0)
@@ -565,10 +563,10 @@ UnprotectRace(c: &FaultContext): FaultAction {
     unsafe "the region is this test's, 8 pages from RacePages" {
         lo := Trunc[uint](RacePages.Load())
         ps := Cast[uint](PageSizeOf())
-        if c.Addr() < lo || c.Addr() >= lo + 8 * ps { return FaultAction.Pass }
+        if c.Addr() < lo || c.Addr() >= lo + 8 * ps { return .Pass }
         _ = sys.VmProtect(raw.FromAddr[u8](c.Addr() & ~(ps - 1)), Cast[int](ps), 2)
     }
-    return FaultAction.Resume(ctx: *c)
+    return .Resume(ctx: *c)
 }
 
 AddThenFault(k: int, got: &raw.Atomic[u64]) {
@@ -589,7 +587,7 @@ test "Filter eight tasks that add a filter at once each see their fault filtered
         r.Commit(0, 8 * ps) else {
             Assert(false)
         }
-        r.Protect(0, 8 * ps, vm.Prot.None) else {
+        r.Protect(0, 8 * ps, .None) else {
             Assert(false)
         }
         RacePages.Store(u64(r.Base()))
@@ -614,10 +612,10 @@ KindTask(ok: &raw.Atomic[u64]) {
     base := rt.SlotBase(rt.SlotTop(a))
     ps := PageSizeOf()
     guard := Cast[uint](if ps > 4096 { ps } else { 4096 })
-    if base != 0 && KindOf(2, base + 16) == FaultKind.Stack && KindOf(
+    if base != 0 && KindOf(2, base + 16) == .Stack && KindOf(
         2,
         base + 2 * guard,
-    ) == FaultKind.Access && KindOf(2, base + guard - 1) == FaultKind.Stack {
+    ) == .Access && KindOf(2, base + guard - 1) == .Stack {
         ok.Store(1)
     }
 }
@@ -628,10 +626,10 @@ test "Filter KindOf: a task slot's guard page is Stack, other addresses Access" 
         s.go KindTask(&ok)
     }
     Assert(ok.Load() == 1)
-    Assert(KindOf(1, 0) == FaultKind.Stack && KindOf(3, 0) == FaultKind.Illegal && KindOf(
+    Assert(KindOf(1, 0) == .Stack && KindOf(3, 0) == .Illegal && KindOf(
         2,
         16,
-    ) == FaultKind.Access)
+    ) == .Access)
 }
 
 // FaultContext numbers the registers as the target encodes them, on the
@@ -709,10 +707,10 @@ var RegLo: raw.Atomic[u64] = raw.Atomic[u64].New(0)
 
 RegCheck(c: &FaultContext): FaultAction {
     var bad: u64 = 0
-    arm := Target.arch == Arch.Arm64
+    arm := Target.arch == .Arm64
     at := if arm { RegLoadAtArm64 } else { RegLoadAt }
     unsafe "the global is this test process's" {
-        if c.Pc() != Trunc[uint](RegLo.Load()) + Cast[uint](at) { return FaultAction.Pass }
+        if c.Pc() != Trunc[uint](RegLo.Load()) + Cast[uint](at) { return .Pass }
     }
     sp := SpReg()
     for n in 0..RegCount() {
@@ -724,7 +722,7 @@ RegCheck(c: &FaultContext): FaultAction {
     if c.Sp() == 0 || c.Sp() % align != 0 || c.Reg(sp) != u64(c.Sp()) {
         bad |= 1 << Cast[u64](sp)
     }
-    if c.Kind() != FaultKind.Access {
+    if c.Kind() != .Access {
         bad |= 1 << Cast[u64](RegCount())
     }
     var d := *c
@@ -733,7 +731,7 @@ RegCheck(c: &FaultContext): FaultAction {
         d.SetReg(28, 0)
     }
     d.SetPc(c.Pc() + LoadLen())
-    return FaultAction.Resume(ctx: d)
+    return .Resume(ctx: d)
 }
 
 test "Filter FaultContext reads every register in the target's encoding order, and SetReg and SetPc take effect" {
@@ -743,7 +741,7 @@ test "Filter FaultContext reads every register in the target's encoding order, a
             return
         }
         defer c.Release()
-        Assert(PutCode(mut c, 0, if Target.arch == Arch.Arm64 { RegCodeArm64 } else { RegCode }))
+        Assert(PutCode(mut c, 0, if Target.arch == .Arm64 { RegCodeArm64 } else { RegCode }))
         RegLo.Store(u64(c.Entry(0)))
         _ = AddFaultFilter(RegCheck)
         Assert(CallCode(c.Entry(0)) == 2000)
@@ -760,29 +758,29 @@ var GuardSeen: raw.Atomic[u64] = raw.Atomic[u64].New(0)
 
 GuardFilter(c: &FaultContext): FaultAction {
     unsafe "the globals are this test process's" {
-        if c.Addr() != Trunc[uint](GuardAt.Load()) { return FaultAction.Pass }
-        GuardSeen.Store(if c.Kind() == FaultKind.Stack { 1 } else { 2 })
+        if c.Addr() != Trunc[uint](GuardAt.Load()) { return .Pass }
+        GuardSeen.Store(if c.Kind() == .Stack { 1 } else { 2 })
     }
-    step: uint = if Target.arch == Arch.Arm64 { 4 } else { 3 }
+    step: uint = if Target.arch == .Arm64 { 4 } else { 3 }
     var d := *c
     d.SetPc(c.Pc() + step)
-    return FaultAction.Resume(ctx: d)
+    return .Resume(ctx: d)
 }
 
 GuardTask(ok: &raw.Atomic[u64]) {
     b := StackBounds()
     var g := b.lo - 1
-    if Target.os == Os.Windows {
+    if Target.os == .Windows {
         g = b.lo - Trunc[uint](16 << 10) - 1
     }
     if !rt.IsGuardPage(g) || rt.IsGuardPage(g + 1) { return }
     GuardAt.Store(u64(g))
-    if Target.arch == Arch.X64 {
+    if Target.arch == .X64 {
         unsafe "g is the top byte of this task's guard page: the write faults and the filter skips it" {
             asm("mov byte ptr [rax], 1", in("rax") g)
         }
     }
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         unsafe "g is the top byte of this task's guard page: the write faults and the filter skips it" {
             asm("strb wzr, [{g}]", g: in(reg) g)
         }
@@ -817,7 +815,7 @@ const UdfArm64: []u8 = [
 // or 4 bytes), and records the kind it saw.
 SkipUd2(c: &FaultContext): FaultAction {
     unsafe "the global is this test process's" {
-        if c.Pc() != Trunc[uint](CodeLo.Load()) { return FaultAction.Pass }
+        if c.Pc() != Trunc[uint](CodeLo.Load()) { return .Pass }
     }
     k: u64 = match c.Kind() {
         .Stack { 1 }
@@ -825,10 +823,10 @@ SkipUd2(c: &FaultContext): FaultAction {
         .Illegal { 3 }
     }
     FaultKindSeen.Store(k)
-    step: uint = if Target.arch == Arch.Arm64 { 4 } else { 2 }
+    step: uint = if Target.arch == .Arm64 { 4 } else { 2 }
     var d := *c
     d.SetPc(c.Pc() + step)
-    return FaultAction.Resume(ctx: d)
+    return .Resume(ctx: d)
 }
 
 // Ud2Region writes the target's Ud2 into a new code region and calls it.
@@ -839,7 +837,7 @@ Ud2Region(filter: bool): u32 {
             return 0
         }
         defer c.Release()
-        Assert(PutCode(mut c, 0, if Target.arch == Arch.Arm64 { UdfArm64 } else { Ud2 }))
+        Assert(PutCode(mut c, 0, if Target.arch == .Arm64 { UdfArm64 } else { Ud2 }))
         CodeLo.Store(u64(c.Entry(0)))
         if filter {
             _ = AddFaultFilter(SkipUd2)
@@ -871,7 +869,7 @@ test "Filter Linux and macOS take a fault as Mk's by its pc, its thread or its s
     unsafe "addresses only, never read" {
         slot := raw.Addr(raw.Of(&x))
         image := raw.Addr(raw.Of(&FaultSeen))
-        if Target.os != Os.Linux && Target.os != Os.Macos {
+        if Target.os != .Linux && Target.os != .Macos {
             Assert(sys.FaultOwnedBy(4096, 8192, false))
             return
         }
@@ -892,13 +890,13 @@ const RetArm64: [8]u8 = [
 
 // RetLen is the length of the code WriteRetAt writes.
 RetLen(): int {
-    return if Target.arch == Arch.Arm64 { 8 } else { 6 }
+    return if Target.arch == .Arm64 { 8 } else { 6 }
 }
 
 // WriteRetAt writes the target's code `return v` at offset o of w:
 // x86_64's `mov eax, v; ret`, or RetArm64 with v in its immediate.
 WriteRetAt(w: mut []u8, o: int, v: u8) {
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         for i in 0..8 {
             w[o + i] = RetArm64[i]
         }
@@ -917,7 +915,7 @@ WriteRetAt(w: mut []u8, o: int, v: u8) {
 // offset o of w: x86_64's imm32 byte 1; aarch64's imm16, whose bits 5 to
 // 12 (v's value) lie in bytes 0 and 1.
 SetImmAt(w: mut []u8, o: int, v: u8) {
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         imm := u32(v) << 5
         w[o] = RetArm64[0] | Trunc[u8](imm)
         w[o + 1] = RetArm64[1] | Trunc[u8](imm >> 8)
@@ -935,7 +933,7 @@ SkipSealedWrite(c: &FaultContext): FaultAction {
         page := FaultPage.Load()
         ps := PageSizeOf()
         if c.Addr() < Trunc[uint](page) || c.Addr() >= Trunc[uint](page) + Cast[uint](ps) {
-            return FaultAction.Pass
+            return .Pass
         }
         FaultSeen.Store(FaultSeen.Load() + 1)
         k: u64 = match c.Kind() {
@@ -945,21 +943,21 @@ SkipSealedWrite(c: &FaultContext): FaultAction {
         }
         FaultKindSeen.Store(k)
     }
-    step: uint = if Target.arch == Arch.Arm64 { 4 } else { 3 }
+    step: uint = if Target.arch == .Arm64 { 4 } else { 3 }
     var d := *c
     d.SetPc(c.Pc() + step)
-    return FaultAction.Resume(ctx: d)
+    return .Resume(ctx: d)
 }
 
 // ProbeWriteByte attempts a 1-byte store to addr using a fixed-length
 // instruction that SkipSealedWrite skips when addr is sealed.
 ProbeWriteByte(addr: uint) {
-    if Target.arch == Arch.X64 {
+    if Target.arch == .X64 {
         unsafe "addr is a sealed code-region page: the write faults and SkipSealedWrite skips it" {
             asm("mov byte ptr [rax], 1", in("rax") addr)
         }
     }
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         unsafe "addr is a sealed code-region page: the write faults and SkipSealedWrite skips it" {
             asm("strb wzr, [{a}]", a: in(reg) addr)
         }

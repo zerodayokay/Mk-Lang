@@ -473,7 +473,7 @@ CellLinger(cell: &Mutex[?net.Conn], io: Io) {
 // LingerConn shuts conn's write side, then reads and drops what comes, as
 // ErrorReply does.
 LingerConn(conn: &net.Conn, io: Io) {
-    conn.Shutdown(io, net.Shutdown.Write) else return
+    conn.Shutdown(io, .Write) else return
     var buf: [4096]u8 = [0; 4096]
     var total := 0
     t0 := time.Now(io)
@@ -825,7 +825,7 @@ ServeConnLoop[C: Share, T: Send](
             params: List[Header].New(&arena).Done()[..],
             body: body[0..bn],
         )
-        req_ver := if h.minor == 0 { HttpVersion.Http10 } else { HttpVersion.Http11 }
+        req_ver := if h.minor == 0 { HttpVersion.Http10 } else { .Http11 }
         var res := Response.New(&arena)
         res.head = h.method == "HEAD"
         res.close = h.close

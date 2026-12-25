@@ -53,7 +53,6 @@
 // whose release (1 to 0) then fails, finishes the op itself. Exactly one
 // thread hands the op out, and the op is live whenever either reads it.
 
-import std.core
 import std.raw
 
 const SetupCqSize: u32 = 0x08
@@ -440,7 +439,7 @@ Prep(op: *Op, q: *u8): bool {
         } else if k == OpConnect {
             n := EncodeAddr(&(*op).addr, raw.Offset(o, OsAddr))
             if n == 0 {
-                (*op).res = FailWith(core.SysErr.InvalidAddress)
+                (*op).res = FailWith(.InvalidAddress)
                 return false
             }
             raw.Write(q, OpcConnect)
@@ -475,7 +474,7 @@ Prep(op: *Op, q: *u8): bool {
             if k == OpSendTo {
                 namelen = EncodeAddr(&(*op).addr, raw.Offset(o, OsAddr))
                 if namelen == 0 {
-                    (*op).res = FailWith(core.SysErr.InvalidAddress)
+                    (*op).res = FailWith(.InvalidAddress)
                     return false
                 }
                 opc = OpcSendMsg
@@ -509,7 +508,7 @@ PrepPath(op: *Op, q: *u8): bool {
         k := (*op).kind
         scratch := raw.SliceMut((*op).buf, (*op).len)
         if raw.IsNull((*op).buf) || !CPath((*op).path, scratch) {
-            (*op).res = FailWith(core.SysErr.InvalidPath)
+            (*op).res = FailWith(.InvalidPath)
             return false
         }
         p1 := raw.Addr((*op).buf)
@@ -526,7 +525,7 @@ PrepPath(op: *Op, q: *u8): bool {
             n1 := (*op).path.Len() + 1
             rest := raw.SliceMut(raw.Offset((*op).buf, n1), (*op).len - n1)
             if !CPath((*op).path2, rest) {
-                (*op).res = FailWith(core.SysErr.InvalidPath)
+                (*op).res = FailWith(.InvalidPath)
                 return false
             }
             raw.Write(q, OpcRenameAt)
@@ -800,7 +799,7 @@ SharedStep(op: *Op, res: i32): u32 {
             // Edge: as the resubmit's: a cancel stored after this Load is
             // followed by its PollCancel.
             if (*op).cancel.Load() == 1 {
-                (*op).res = FailWith(core.SysErr.Canceled)
+                (*op).res = FailWith(.Canceled)
                 return 1
             }
             Put32(o, OsStage, 0)
@@ -869,7 +868,7 @@ UringFinish(op: *Op, res: i32): bool {
                 // The pidfd is readable only once the child has ended, so
                 // the reap finds it (Other if it ever did not).
                 if !ProcTry(op) {
-                    (*op).res = FailWith(core.SysErr.Other)
+                    (*op).res = FailWith(.Other)
                 }
                 return true
             }
@@ -885,7 +884,7 @@ UringFinish(op: *Op, res: i32): bool {
             // Edge: as the resubmit's: a cancel stored after this Load is
             // followed by its PollCancel.
             if (*op).cancel.Load() == 1 {
-                (*op).res = FailWith(core.SysErr.Canceled)
+                (*op).res = FailWith(.Canceled)
                 return true
             }
             return false
@@ -921,7 +920,7 @@ UringFinish(op: *Op, res: i32): bool {
             // reap spin meanwhile. Edge: as the EINTR case above: a cancel
             // stored after this Load is followed by its PollCancel.
             if (*op).cancel.Load() == 1 {
-                (*op).res = FailWith(core.SysErr.Canceled)
+                (*op).res = FailWith(.Canceled)
                 return true
             }
             return false

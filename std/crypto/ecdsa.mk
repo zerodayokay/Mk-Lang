@@ -120,9 +120,9 @@ Drbg.Next(mut self, out: mut []u8) {
 
 // NonceHash is the HMAC hash of RFC 6979 for a digest of this length.
 NonceHash(n: int): HashKind {
-    if n == 48 { return HashKind.Sha384 }
-    if n == 64 { return HashKind.Sha512 }
-    return HashKind.Sha256
+    if n == 48 { return .Sha384 }
+    if n == 64 { return .Sha512 }
+    return .Sha256
 }
 
 // DerIntLen is the content length of the DER INTEGER of the unsigned

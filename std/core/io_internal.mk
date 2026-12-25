@@ -698,7 +698,7 @@ export IoNow(io: Io): IoResult {
 /// and IoSignalFrom make. One compare and one indirect call here; it
 /// allocates nothing.
 export IoSignal(io: Io, s: u32): IoResult {
-    if s >= IoSigFrom { return IoResult(value: 0, err: SysErr.Other, os: 0) }
+    if s >= IoSigFrom { return IoResult(value: 0, err: .Other, os: 0) }
     f := IoTab(io).signal
     return f(io, s)
 }
@@ -730,8 +730,8 @@ export const IoSigMarkLow: u64 = 0x3FF_FFFF
 /// the OS refused the watch, Unsupported for Resize and Continue (3 and 4) on
 /// Windows.
 export IoSignalMark(io: Io, s: u32): IoResult {
-    if !IsNative(io) { return IoResult(value: 0, err: SysErr.Unsupported, os: 0) }
-    if s > 15 { return IoResult(value: 0, err: SysErr.Other, os: 0) }
+    if !IsNative(io) { return IoResult(value: 0, err: .Unsupported, os: 0) }
+    if s > 15 { return IoResult(value: 0, err: .Other, os: 0) }
     f := IoTab(io).signal
     return f(io, s | IoSigMark)
 }
@@ -747,8 +747,8 @@ export IoSignalMark(io: Io, s: u32): IoResult {
 /// the native table's, as IoSignalMark. The wait is exact while fewer than 1
 /// << 26 deliveries of s come between the mark and the wait.
 export IoSignalFrom(io: Io, s: u32, mark: u64): IoResult {
-    if !IsNative(io) { return IoResult(value: 0, err: SysErr.Unsupported, os: 0) }
-    if s > 15 { return IoResult(value: 0, err: SysErr.Other, os: 0) }
+    if !IsNative(io) { return IoResult(value: 0, err: .Unsupported, os: 0) }
+    if s > 15 { return IoResult(value: 0, err: .Other, os: 0) }
     low := Trunc[u32](mark & IoSigMarkLow)
     f := IoTab(io).signal
     return f(io, s | IoSigFrom | (low << 4))
@@ -768,8 +768,8 @@ export IoSignalFrom(io: Io, s: u32, mark: u64): IoResult {
 export IoSleep(io: Io, nanos: i64): IoResult {
     if nanos == 0 && (io.flags & 1) == 0 && IsNative(io) {
         k := ChainState()
-        if k == 0 { return IoResult(value: 0, err: SysErr.None, os: 0) }
-        if k == 1 { return IoResult(value: 0, err: SysErr.Canceled, os: 0) }
+        if k == 0 { return IoResult(value: 0, err: .None, os: 0) }
+        if k == 1 { return IoResult(value: 0, err: .Canceled, os: 0) }
     }
     f := IoTab(io).sleep
     return f(io, nanos)
@@ -816,7 +816,7 @@ IoWake(io: Io, addr: *u32, all: bool) {
 export IoWaitWord(io: Io, word: uint, expected: uint): bool {
     unsafe "word is the address of a live 4-byte atomic word (the Wait receiver's) and expected that of a 4-byte local of the caller's frame, both from raw.Addr of a reference" {
         bits := raw.Read(raw.FromAddr[u32](expected))
-        return IoWait(io, raw.FromAddr[u32](word), bits).err == SysErr.Canceled
+        return IoWait(io, raw.FromAddr[u32](word), bits).err == .Canceled
     }
 }
 

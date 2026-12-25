@@ -157,11 +157,11 @@ P384Invert(a: &[6]u64): [6]u64 {
         for _ in 0..4 {
             r = P384Square(&r)
         }
-        r = P384Mul(&r, &t[int(e >> 4)])
+        r = P384Mul(&r, &t[e >> 4])
         for _ in 0..4 {
             r = P384Square(&r)
         }
-        r = P384Mul(&r, &t[int(e & 15)])
+        r = P384Mul(&r, &t[e & 15])
     }
     return r
 }
@@ -232,11 +232,11 @@ P384nInvert(a: &[6]u64): [6]u64 {
         for _ in 0..4 {
             r = P384nSquare(&r)
         }
-        r = P384nMul(&r, &t[int(e >> 4)])
+        r = P384nMul(&r, &t[e >> 4])
         for _ in 0..4 {
             r = P384nSquare(&r)
         }
-        r = P384nMul(&r, &t[int(e & 15)])
+        r = P384nMul(&r, &t[e & 15])
     }
     return r
 }

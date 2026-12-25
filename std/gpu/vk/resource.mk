@@ -82,7 +82,7 @@ AllocSamplerSlot(st: mut VkDeviceState, a: &Alloc, rec: VkSamplerRec): OutOfMemo
 
 /// Creates a zeroed Vulkan buffer and returns its backend ID.
 export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
-    return try self.MakeBuffer(d, Sharing.None)
+    return try self.MakeBuffer(d, .None)
 }
 
 Device.MakeBuffer(mut self, d: BufferDesc, sharing: Sharing): Error!u64 {
@@ -309,7 +309,7 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
         }
         for i in 0..d.view_formats.Len() {
             if int(fmt_cnt) < 4 {
-                fmt_list[int(fmt_cnt)] = d.view_formats[i]
+                fmt_list[fmt_cnt] = d.view_formats[i]
                 fmt_cnt += 1
             }
         }
@@ -1022,10 +1022,7 @@ export Device.ReadTexture(
         pmask,
     )
     WaitForSerial(st, io, ser) else e {
-        match e {
-            Canceled { _ = WaitForSerial(st, io.NoCancel(), ser) else {} }
-            _ {}
-        }
+        if e is Canceled { _ = WaitForSerial(st, io.NoCancel(), ser) else {} }
         fail e
     }
     FlushOrInvalidateHostMem(&st, &stg_al, true)

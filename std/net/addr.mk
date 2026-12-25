@@ -345,7 +345,7 @@ const MaxAnswers: int = 32
 export Resolve(a: &Arena, io: Io, host: str): Error|OutOfMemory!List[Addr] from a {
     var out: [32]core.IoAddr = [Zero[core.IoAddr](); 32]
     r := core.IoResolve(io, host, mut out)
-    if r.err == core.SysErr.NotFound {
+    if r.err == .NotFound {
         // An unknown name: InvalidAddress (no member of net.Error says
         // NotFound).
         fail InvalidAddress

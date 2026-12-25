@@ -203,9 +203,9 @@ DxRayHardwareAdapters(sys: &System): List[AdapterInfo] from sys.arena {
     var out := List[AdapterInfo].New(sys.arena)
     kind := ActiveAdapterKind(sys.arena, sys.io) else { "" }
     if !kind.Eq(&"d3d12") { return out }
-    all := Adapters(sys.arena, sys.io, Backend.D3d12) else { List[AdapterInfo].New(sys.arena) }
+    all := Adapters(sys.arena, sys.io, .D3d12) else { List[AdapterInfo].New(sys.arena) }
     for i in 0..all.Len() {
-        if all[i].kind != AdapterKind.Software && all[i].features.ray_query {
+        if all[i].kind != .Software && all[i].features.ray_query {
             out.Push(all[i]) else {}
         }
     }
@@ -213,11 +213,11 @@ DxRayHardwareAdapters(sys: &System): List[AdapterInfo] from sys.arena {
 }
 
 test "dx rayquery: WARP reports ray_query false and refuses Open with Missing(RayQuery)" (sys: &System) {
-    if Target.os != Os.Windows { return }
-    all := try Adapters(sys.arena, sys.io, Backend.D3d12)
+    if Target.os != .Windows { return }
+    all := try Adapters(sys.arena, sys.io, .D3d12)
     var saw_warp := false
     for i in 0..all.Len() {
-        if all[i].kind == AdapterKind.Software {
+        if all[i].kind == .Software {
             saw_warp = true
             Assert(!all[i].features.ray_query)
         }
@@ -225,9 +225,9 @@ test "dx rayquery: WARP reports ray_query false and refuses Open with Missing(Ra
     Assert(saw_warp)
 
     var o := DefaultDeviceOptions
-    o.backend = Backend.D3d12
+    o.backend = .D3d12
     o.software = true
-    o.debug = DebugMode.Strict
+    o.debug = .Strict
     o.features.ray_query = true
     opened := Open(sys.heap, sys.io, o) else e {
         CheckMissingRays(e)
@@ -248,7 +248,7 @@ test "dx rayquery: TraceNearest, TraceAny, transforms, and candidate loop under 
     for ai in 0..adapters.Len() {
         var dev := try OpenStrict(sys, sys.heap, adapters[ai].id, RayFeatures())
         defer AssertCleanLeaks(sys, dev)
-        Assert(dev.Backend() == Backend.D3d12)
+        Assert(dev.Backend() == .D3d12)
         Assert(dev.Info().features.ray_query && dev.Features().ray_query)
 
         vis_cs := Visibility(vertex: false, fragment: false, compute: true)
@@ -325,13 +325,13 @@ test "dx rayquery: TraceNearest, TraceAny, transforms, and candidate loop under 
         defer b_o2.Close(mut dev)
 
         bg1 := try dev.NewBindGroup(&bgl, &[
-            BindEntry(binding: 0, bound: Bound.TopLevel(t: &top)),
+            BindEntry(binding: 0, bound: .TopLevel(t: &top)),
             BindEntry(binding: 1, bound: b_rays.Bound()),
             BindEntry(binding: 2, bound: b_o1.Bound()),
         ], "dxrq_bg1")
         defer bg1.Close(mut dev)
         bg2 := try dev.NewBindGroup(&bgl, &[
-            BindEntry(binding: 0, bound: Bound.TopLevel(t: &top)),
+            BindEntry(binding: 0, bound: .TopLevel(t: &top)),
             BindEntry(binding: 1, bound: b_rays.Bound()),
             BindEntry(binding: 2, bound: b_o2.Bound()),
         ], "dxrq_bg2")
@@ -438,7 +438,7 @@ test "dx rayquery: BLAS update and multi-frame native RayQuery under DebugMode.S
         defer b_out.Close(mut dev)
 
         bg_sh := try dev.NewBindGroup(&bgl_sh, &[
-            BindEntry(binding: 0, bound: Bound.Buffer(b: &mesh.vb, offset: 0, size: mesh.vertices * 12)),
+            BindEntry(binding: 0, bound: .Buffer(b: &mesh.vb, offset: 0, size: mesh.vertices * 12)),
         ], "dxrq_mf_bg_sh")
         defer bg_sh.Close(mut dev)
 
@@ -451,7 +451,7 @@ test "dx rayquery: BLAS update and multi-frame native RayQuery under DebugMode.S
         top := try NewTestTop(mut dev, 1)
         onerr top.Close(mut dev)
         bg_tr := try dev.NewBindGroup(&bgl_tr, &[
-            BindEntry(binding: 0, bound: Bound.TopLevel(t: &top)),
+            BindEntry(binding: 0, bound: .TopLevel(t: &top)),
             BindEntry(binding: 1, bound: b_rays.Bound()),
             BindEntry(binding: 2, bound: b_out.Bound()),
         ], "dxrq_mf_bg_tr")
@@ -533,7 +533,7 @@ test "dx rayquery: repeated >4 MiB BuildTopLevel + Abandon reuses staging buffer
     tsizes := try dev.TopLevelSizes(td)
     bsizes := try dev.BottomLevelSizes(BottomLevelDesc(
         geometries: &[mesh.Counts()],
-        prefer: BuildPreference.FastTrace,
+        prefer: .FastTrace,
         updatable: false,
         label: "dxrq_ab_bot",
         sealed: 0,

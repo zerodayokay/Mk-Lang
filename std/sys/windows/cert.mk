@@ -15,7 +15,6 @@
 // caller's time with no revocation check, then the SSL policy
 // (CERT_CHAIN_POLICY_SSL) with the host name.
 
-import std.core
 import std.raw
 
 /// CertChainMax bounds the certificates of one chain (the leaf and what
@@ -134,12 +133,12 @@ CertCacheMarked(chain: []u8): bool {
 // CertGetCertificateChain's dwFlags.
 CertVerifyWith(chain: []u8, host: []u8, now: i64, flags: u32): OsResult {
     n := CertRecords(chain)
-    if n == 0 { return FailWith(core.SysErr.Other) }
+    if n == 0 { return FailWith(.Other) }
     var host16: [256]u16 = [0; 256]
     if host.Len() > 0 {
-        if host.Len() >= HostMax - 2 { return FailWith(core.SysErr.Other) }
+        if host.Len() >= HostMax - 2 { return FailWith(.Other) }
         // host is a str's bytes (rt.CertVerify takes a str), so UTF-8.
-        if Wide(PathOf(host), mut host16) < 0 { return FailWith(core.SysErr.Other) }
+        if Wide(PathOf(host), mut host16) < 0 { return FailWith(.Other) }
     }
     if !CertPresent() { return LastError() }
     unsafe "crypt32's entries, present and declared with their documented signatures; chain's records are checked by CertRecords" {
@@ -242,7 +241,7 @@ CertVerifyWith(chain: []u8, host: []u8, now: i64, flags: u32): OsResult {
         var r := LastError()
         if ok != 0 {
             trust := Get32(raw.FromAddr[u8](ctx), 4)
-            r = OsResult(value: i64(Get32(pst, 4)), err: core.SysErr.None, os: i64(trust))
+            r = OsResult(value: i64(Get32(pst, 4)), err: .None, os: i64(trust))
         }
         CertFreeCertificateChain(ctx)
         _ = CertCloseStore(store, 0)

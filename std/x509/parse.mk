@@ -185,7 +185,6 @@ MinimalInt(b: []u8): bool {
 /// identifier, and a key identifier or authority information access
 /// extension marked critical. A time outside time.Time's range saturates.
 export Parse(a: &Arena, der: []u8): Error!Certificate from a, der {
-    _ = a
     return try ParseDer(der)
 }
 
@@ -494,7 +493,7 @@ StringValid(tag: u32, b: []u8): bool {
         ok := if tag == 18 {
             (x >= b'0' && x <= b'9') || x == b' '
         } else if tag == 19 {
-            x < 0x80 && ((PrintableBits[int(x >> 3)] >> (x & 7)) & 1) != 0
+            x < 0x80 && ((PrintableBits[x >> 3] >> (x & 7)) & 1) != 0
         } else if tag == 22 {
             x < 0x80
         } else {

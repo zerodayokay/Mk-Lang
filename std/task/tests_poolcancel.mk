@@ -24,7 +24,7 @@ struct FSrc {
 // FSource makes the blocking source; stdin_open is what the harness says.
 FSource(io: Io, stdin_open: bool): FSrc {
     var f := Zero[FSrc]()
-    if Target.os == Os.Windows {
+    if Target.os == .Windows {
         unsafe "the RtState page: stdin's runtime handle lives for the process" {
             h := (*rt.Proc()).stdin.h
             if sys.HandleKind((*rt.Rec(h)).os) == 3 {
@@ -39,7 +39,7 @@ FSource(io: Io, stdin_open: bool): FSrc {
     l := NListen(io)
     f.l = Trunc[uint](l.value)
     c := sys.SocketOpen(sys.Inet4, false)
-    Assert(c.err == core.SysErr.None)
+    Assert(c.err == .None)
     fd := Trunc[uint](c.value)
     acc := raw.Atomic[u64].New(0)
     scope s := io.Scope() {
@@ -65,9 +65,9 @@ FSource(io: Io, stdin_open: bool): FSrc {
         ],
             scope_id: 0)
         unsafe "op is in this frame until Await returns" {
-            Assert(Await(raw.OfMut(mut op), false) == core.SysErr.None)
+            Assert(Await(raw.OfMut(mut op), false) == .None)
         }
-        Assert(op.res.err == core.SysErr.None)
+        Assert(op.res.err == .None)
     }
     Assert(acc.Load() != 0)
     f.peer = Trunc[uint](acc.Load())
@@ -105,9 +105,9 @@ FBlockedRead(io: Io, h: uint, at: &raw.Atomic[u32], res: &raw.Atomic[u32]) {
     op.pos = -1
     r := OnPool(io, JobRead, mut op)
     var v: u32 = 3
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         v = 1
-    } else if r.err == core.SysErr.None {
+    } else if r.err == .None {
         v = 2
     }
     io.Sleep(core.DurationOf(0)) else {
@@ -123,12 +123,12 @@ FQuick(io: Io, pos: i64, out: &raw.Atomic[u64]) {
     op.pos = pos
     unsafe "op is in this frame until Blocking returns" {
         e := Blocking(PQuick, raw.OfMut(mut op), true)
-        if e != core.SysErr.None {
+        if e != .None {
             out.Store(0x100)
             return
         }
     }
-    if op.res.err != core.SysErr.None {
+    if op.res.err != .None {
         out.Store(0x200)
         return
     }
@@ -191,9 +191,9 @@ FCount(op: *sys.Op) {
     unsafe "op is the caller's" {
         (*op).pos += 1
         if (*op).pos == 1 {
-            (*op).res = sys.OsResult(value: 0, err: core.SysErr.Canceled, os: 4)
+            (*op).res = sys.OsResult(value: 0, err: .Canceled, os: 4)
         } else {
-            (*op).res = sys.OsResult(value: 9, err: core.SysErr.None, os: 0)
+            (*op).res = sys.OsResult(value: 9, err: .None, os: 0)
         }
     }
 }
@@ -205,9 +205,9 @@ FRepeat(): i64 {
     op.pos = 0
     unsafe "op is in this frame until Blocking returns" {
         e := Blocking(FCount, raw.OfMut(mut op), true)
-        Assert(e == core.SysErr.None)
+        Assert(e == .None)
     }
-    Assert(op.res.err == core.SysErr.None)
+    Assert(op.res.err == .None)
     return op.res.value * 100 + op.pos
 }
 
@@ -477,7 +477,7 @@ test "RT-F13-PoolCancelBusy an early-window interrupt is sent again while the ca
 // EnvDrop ignores open outside Windows (FSource's shape) and returns 7
 // there; on Windows 7 unless open, when it is 8.
 EnvDrop(io: Io, open: bool): int {
-    return if Target.os == Os.Windows && open { 8 } else { 7 }
+    return if Target.os == .Windows && open { 8 } else { 7 }
 }
 
 test "RT-F13-EnvAbsent an absent environment name is none, and the search stops at the end of the list" (sys: &System) {

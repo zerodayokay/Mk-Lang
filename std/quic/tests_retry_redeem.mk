@@ -40,17 +40,11 @@ RrV6(d: u8, port: u16): net.Addr {
 }
 
 RrValid(r: RetryTokenResult): bool {
-    return match r {
-        .Valid { true }
-        _ { false }
-    }
+    return r is .Valid
 }
 
 RrInvalid(r: RetryTokenResult): bool {
-    return match r {
-        .InvalidRetry { true }
-        _ { false }
-    }
+    return r is .InvalidRetry
 }
 
 test "a redeemed Retry token is refused when presented again" (sys: &System) {
@@ -116,10 +110,7 @@ test "a Retry token that fails its check is not spent" (sys: &System) {
     Assert(RrInvalid(key.Redeem(tok[0..n], &cli, base - 1, RetryTokenMaxAgeNs)))
     Assert(RrInvalid(key.Redeem(bad[0..n], &cli, base, RetryTokenMaxAgeNs)))
     var unk: [16]u8 = [0x01; 16]
-    match key.Redeem(&unk, &cli, base, RetryTokenMaxAgeNs) {
-        .NotRetry {}
-        _ { Assert(false) }
-    }
+    if !(key.Redeem(&unk, &cli, base, RetryTokenMaxAgeNs) is .NotRetry) { Assert(false) }
     Assert(key.seen_n == 0 && !key.has_floor)
 
     // The rightful client still redeems it, once.
@@ -228,7 +219,7 @@ RrInitial(dcid: &Cid, scid: &Cid, token: []u8, out: mut []u8, now: time.Instant)
     plen := PadPlain(mut pbuf, msg.Len(), pn_len, 0)
     hdr := WriteLongHeader(out, PktInitial, dcid, scid, token, plen + 16, 0, pn_len).Must()
     _ = k.SealPacket(
-        Space.Initial,
+        .Initial,
         0,
         hdr.header_len,
         hdr.pn_offset,
@@ -277,22 +268,17 @@ RrCounts(
 RrInvalidTokenClose(pkt: mut []u8, dcid: &Cid, cid: &Cid): bool {
     var pn_off := -1
     var to := Cid(b: [0; MaxCidLen], n: 0)
-    if parsed := ParsePacket(pkt[..], LocalCidLen) {
-        match parsed {
-            .Long(hdr, ..) {
-                if hdr.kind == PktInitial {
-                    pn_off = hdr.pn_offset
-                    to = hdr.dcid
-                }
-            }
-            _ {}
+    if parsed := ParsePacket(pkt[..], LocalCidLen), parsed is .Long(hdr, ..) {
+        if hdr.kind == PktInitial {
+            pn_off = hdr.pn_offset
+            to = hdr.dcid
         }
     }
     if pn_off < 0 || !CidEqual(&to, cid) { return false }
     var k := KeyRing.New(dcid, true)
     defer k.Wipe()
     var plain: [256]u8 = [0; 256]
-    op := k.OpenLong(Space.Initial, pkt, pn_off, -1, mut plain) else return false
+    op := k.OpenLong(.Initial, pkt, pn_off, -1, mut plain) else return false
     opened := op else return false
     var ranges: [4]AckRange = [AckRange(lo: 0, hi: 0); 4]
     var it := FrameIter.New(plain[0..opened.plain_len], true)

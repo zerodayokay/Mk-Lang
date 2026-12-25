@@ -14,7 +14,6 @@
 // at most one list and leaves it under that list's lock, so none is lost and
 // none is delivered twice.
 
-import std.core
 import std.raw
 
 struct PollState {
@@ -210,7 +209,7 @@ DgramDone(op: *Op, r: int, trunc: bool) {
             if n > (*op).len {
                 n = (*op).len
             }
-            (*op).res = OsResult(value: i64(n), err: core.SysErr.None, os: 1)
+            (*op).res = OsResult(value: i64(n), err: .None, os: 1)
             return
         }
         (*op).res = Ok(i64(r))
@@ -435,7 +434,7 @@ export PollSubmitCarrier(op: *Op, carrier: int): bool {
     unsafe "op is the caller's operation; from here the one-owner rule holds" {
         raw.Fill(OsArea(op), 0, 160)
         if !PollSupports((*op).kind) {
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
     }

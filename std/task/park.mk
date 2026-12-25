@@ -184,7 +184,7 @@ RunAfter(c: *Carrier) {
             ReadyOn(raw.Null[Carrier](), a.task)
         } else if a.kind == AfterFree {
             h := HeaderOf(a.task)
-            if Target.os == Os.Windows {
+            if Target.os == .Windows {
                 // The slot keeps the StackLimit its pages really have.
                 top := raw.Addr(h) + Trunc[uint](rt.HeaderBytes)
                 (*h).committed_pages = Trunc[u16]((top - Trunc[uint]((*a.task).ctx[2])) / 4096)

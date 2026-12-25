@@ -9,7 +9,6 @@
 // How: prepares 10,000 slots and counts the process's mappings before and
 // after.
 
-import std.core
 import std.raw
 import std.sys
 
@@ -19,7 +18,7 @@ import std.sys
 // segments, pool-thread stacks) do not move the count. One pass over the
 // file: each line starts with its start address in hex, then '-'.
 GMaps(): int {
-    if Target.os != Os.Linux { return -1 }
+    if Target.os != .Linux { return -1 }
     r := RegionOf(ClassDefault)
     var lo: u64 = 0
     var hi: u64 = 0
@@ -28,7 +27,7 @@ GMaps(): int {
         hi = lo + Trunc[u64]((*r).slots) * Trunc[u64]((*r).slot_bytes)
     }
     o := sys.OpenFile("/proc/self/maps", 0, false)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     h := Trunc[uint](o.value)
     var b: [16384]u8 = [0; 16384]
     var lines := 0
@@ -36,7 +35,7 @@ GMaps(): int {
     var in_addr := true
     for {
         n := sys.ReadSync(h, mut b, -1)
-        Assert(n.err == core.SysErr.None)
+        Assert(n.err == .None)
         if n.value == 0 { break }
         for i in 0..Trunc[int](n.value) {
             c := b[i]
@@ -100,10 +99,10 @@ GCheck(n: int, force_prot: bool) {
     fresh := GTakeMany(n)
     m1 := GMaps()
     kind := GuardKind()
-    if Target.os != Os.Linux {
+    if Target.os != .Linux {
         // macOS has no light guard, so its slots take the PROT_NONE page
         // from the start; Windows slots never take a Linux guard kind.
-        want := if Target.os == Os.Macos { GuardProt } else { GuardUntried }
+        want := if Target.os == .Macos { GuardProt } else { GuardUntried }
         Assert(kind == want && m0 == -1 && m1 == -1)
         return
     }

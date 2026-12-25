@@ -348,10 +348,7 @@ H2StreamBodyRead(
     scope rs := io.Scope() {
         rs.CancelAfter(pace)
         n = t.conn.ReadRequest(io, t.stream, mut dst[0..want]) else e {
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             if task.LimitHit(&rs, canceled) {
                 err = some(time.TimedOut)
             } else {
@@ -417,10 +414,7 @@ H3StreamBodyRead(
     scope rs := io.Scope() {
         rs.CancelAfter(pace)
         n = ex.Read(io, mut dst[0..want]) else e {
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             if task.LimitHit(&rs, canceled) {
                 err = some(time.TimedOut)
             } else {

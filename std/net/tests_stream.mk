@@ -101,7 +101,7 @@ test "Shutdown(Write) is the peer's end of stream, and the other direction still
     defer c.Close()
     defer s.Close()
     try c.WriteAll(sys.io, "abc".AsBytes())
-    try c.Shutdown(sys.io, Shutdown.Write)
+    try c.Shutdown(sys.io, .Write)
     var buf: [8]u8 = [0; 8]
     var n := 0
     for {
@@ -111,7 +111,7 @@ test "Shutdown(Write) is the peer's end of stream, and the other direction still
     }
     Assert(n == 3 && buf[0] == 0x61 && buf[2] == 0x63)
     try s.WriteAll(sys.io, "xyz".AsBytes())
-    try s.Shutdown(sys.io, Shutdown.Both)
+    try s.Shutdown(sys.io, .Both)
     n = 0
     for {
         k := try c.Read(sys.io, mut buf[n..])
@@ -129,7 +129,7 @@ test "Conn.Shutdown(Write) of a stream's Conn ends the peer's reads" (sys: &Syst
     conn := c.Conn()
     onerr conn.Abandon()
     try conn.WriteAll(sys.io, "hi".AsBytes())
-    try conn.Shutdown(sys.io, Shutdown.Write)
+    try conn.Shutdown(sys.io, .Write)
     var buf: [8]u8 = [0; 8]
     Assert(try s.Read(sys.io, mut buf) == 2)
     Assert(try s.Read(sys.io, mut buf) == 0)
@@ -149,7 +149,7 @@ test "Shutdown in a cancelled scope is Canceled and changes nothing" (sys: &Syst
     var got := ""
     scope sc := sys.io.Scope() {
         sc.Cancel()
-        c.Shutdown(sys.io, Shutdown.Write) else e {
+        c.Shutdown(sys.io, .Write) else e {
             got = ErrorName(e)
         }
     }
@@ -225,7 +225,7 @@ test "ListenWith with reuse_addr false refuses a port still in TIME_WAIT on Linu
     l.Close()
     again := ListenWith(sys.io, at, o) else e {
         Assert(ErrorName(e) == "AddrInUse")
-        if Target.os == core.Os.Linux {
+        if Target.os == .Linux {
             r := try ListenWith(sys.io, at, DefaultListenOptions)
             r.Close()
         }
@@ -237,7 +237,7 @@ test "ListenWith with reuse_addr false refuses a port still in TIME_WAIT on Linu
         Panic("ListenWith took a bad address")
     }
     again.Close()
-    if Target.os == core.Os.Linux {
+    if Target.os == .Linux {
         Panic("ListenWith with reuse_addr false rebound a port in TIME_WAIT")
     }
     // Windows binds over TIME_WAIT (rt.ListenWith's doc, SD8-Listen-Reuse).
@@ -365,13 +365,13 @@ test "a TCP stream whose peer the OS cannot name reports the zero Addr, and its 
 
 test "Check maps SysErr.Unsupported to Unsupported, which 1.1 mapped to Os, and an unnamed SysErr to Os with the OS's code" (sys: &System) {
     var name := ""
-    _ = Check(core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)) else e {
+    _ = Check(core.IoResult(value: 0, err: .Unsupported, os: 0)) else e {
         name = ErrorName(e)
         0
     }
     Assert(name == "Unsupported")
     var code: i64 = -1
-    _ = Check(core.IoResult(value: 0, err: core.SysErr.Other, os: 1234)) else e {
+    _ = Check(core.IoResult(value: 0, err: .Other, os: 1234)) else e {
         code = match e {
             Os(code: k) { k }
             _ { -2 }
@@ -379,7 +379,7 @@ test "Check maps SysErr.Unsupported to Unsupported, which 1.1 mapped to Os, and 
         0
     }
     Assert(code == 1234)
-    Assert(try Check(core.IoResult(value: 7, err: core.SysErr.None, os: 0)) == 7)
+    Assert(try Check(core.IoResult(value: 7, err: .None, os: 0)) == 7)
 }
 
 // TkHex is the hex number b spells, -1 when b is empty, longer than 15
@@ -465,7 +465,7 @@ TkTimer(sys: &System, lp: int, rp: int, tr: mut i64, when: mut i64): fs.Error|Ou
 }
 
 test "on Linux: SetKeepAlive arms the keep-alive timer within the idle time set, some(0) keeps the idle time already set, and none stops it (/proc/net/tcp)" (sys: &System) {
-    if Target.os != core.Os.Linux {
+    if Target.os != .Linux {
         // Windows has no table of a socket's timers to read, and std has
         // no option getter.
         return
@@ -504,7 +504,7 @@ test "on Linux: SetKeepAlive arms the keep-alive timer within the idle time set,
 // that WriteCut's 4,096 Writes, each taking up to this much, outrun that
 // buffer (with 1 byte a Write would take a byte per acknowledgment).
 TnSmallSend(): i64 {
-    return if Target.os == core.Os.Macos { 16_384 } else { 0 }
+    return if Target.os == .Macos { 16_384 } else { 0 }
 }
 
 // MidByte is byte i of the cancelled WriteAll's payload: never 0xFF, the byte the caller
@@ -662,7 +662,7 @@ WriteCut(sys: &System, c: Stream, s: &Stream) {
     }
     var o := sys.Stdout()
     _ = Print(mut o, "writes {w}, counted {c}, the peer read {k} (the cut Write's share {x}), end {e}, bad {b}\n",
-        (w: writes, c: sent, k, x: k - sent, e: end, b: bad)) else {
+        (w: writes, c: sent, x: k - sent, e: end, b: bad)) else {
     }
     _ = o.Flush() else {
     }
@@ -714,13 +714,13 @@ test "an accepted stream's peer is the address the accept op returned, so a clie
         fail e
     }
     h := Trunc[uint](a)
-    Assert(rt.SockOption(sys.io, c.h, core.IoSockLinger, 1, 0).err == core.SysErr.None)
+    Assert(rt.SockOption(sys.io, c.h, core.IoSockLinger, 1, 0).err == .None)
     c.Close()
     // The reset has landed when a receive on the accepted socket ends.
     var buf: [8]u8 = [0; 8]
     for {
         r := core.IoRecv(sys.io, h, mut buf)
-        if r.err != core.SysErr.None || r.value == 0 { break }
+        if r.err != .None || r.value == 0 { break }
     }
     st := NewStream(sys.io, h)
     Assert(st.kind == StreamTcp && SameAddr(st.PeerAddr(), local))
@@ -738,7 +738,7 @@ const BackpressureChunkBytes: int = 4096
 // system adds to them. macOS lets a receive buffer that nobody reads grow past
 // the size it was given, by up to 32 segments of at most 16 KiB on the loopback
 // (tcp_sbrcv_grow_rwin in its kernel), and shrinks it when data is read.
-const BackpressureMaxQueuedBytes: int = if Target.os == core.Os.Macos { 589824 } else { 262144 }
+const BackpressureMaxQueuedBytes: int = if Target.os == .Macos { 589824 } else { 262144 }
 const BackpressureDeadlineMs: i64 = 500
 const BackpressureMaxWrites: int = 256
 // 16 MiB: far above any window a system announces by itself.
@@ -792,18 +792,13 @@ test "SetBuffers(16384, 0) stalls backpressured writes and recovers on drain" (s
     // judged, so a failure shows both.
     a := try BackpressureFill(sys.io, &c, BackpressureMaxAnnounced)
     // Shown only when the block fails.
-    try sys.Print(
-        "announced window: stalled {stalled} after {queued} bytes\n",
-        (stalled: a.stalled, queued: a.queued),
-    )
+    try sys.Print("announced window: stalled {a.stalled} after {a.queued} bytes\n")
     Assert(a.stalled)
     try BackpressureDrain(sys.io, &s, a.queued)
     (stalled, queued) := try BackpressureFill(sys.io, &c, BackpressureMaxWrites)
     try sys.Print(
         "window as set: stalled {stalled} after {queued} bytes, buffers {recv} and {send}\n",
         (
-            stalled,
-            queued,
             recv: rt.SockOptionGet(sys.io, s.h, core.IoSockRecvBuffer).value,
             send: rt.SockOptionGet(sys.io, c.h, core.IoSockSendBuffer).value,
         ),
@@ -859,24 +854,18 @@ test "SocketSendNow and SendV fast path handle partial/blocked writes and closed
     }
     Assert(rbuf[0] == 0x11 && rbuf[127] == 0x11 && rbuf[128] == 0x22 && rbuf[383] == 0x22)
     // Local Shutdown(Write) causes subsequent send and WriteVectored to report Reset cleanly.
-    try c.Shutdown(sys.io, Shutdown.Write)
+    try c.Shutdown(sys.io, .Write)
     var after_shut: [8]u8 = [0x33; 8]
     var reset_seen := false
     _ = c.Write(sys.io, &after_shut) else e {
-        reset_seen = match e {
-            Reset { true }
-            _ { false }
-        }
+        reset_seen = e is Reset
         0
     }
     Assert(reset_seen)
     var reset_v := false
     vpieces: [1][]u8 = [&after_shut]
     _ = c.WriteVectored(sys.io, &vpieces) else e {
-        reset_v = match e {
-            Reset { true }
-            _ { false }
-        }
+        reset_v = e is Reset
         0
     }
     Assert(reset_v)

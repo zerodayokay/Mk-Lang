@@ -111,12 +111,12 @@ test "a dynamic entry that wraps the ring's end reaches the sink whole" (sys: &S
         "aaaaaaaaaaaaaaaa6",
     ]
     for v in vals {
-        n := try enc.Write(mut out, "n".AsBytes(), v.AsBytes(), Mode.Index)
+        n := try enc.Write(mut out, "n".AsBytes(), v.AsBytes(), .Index)
         try Fits(h, mut dec, mut got, out[0..n])
     }
     Assert(dec.table.head == 8 && dec.TableLen() == 2)
     // Both entries again, by index: 62 (wrapped) and 63.
-    m := try enc.Write(mut out, "n".AsBytes(), vals[5].AsBytes(), Mode.Index)
+    m := try enc.Write(mut out, "n".AsBytes(), vals[5].AsBytes(), .Index)
     Assert(m == 1 && out[0] == 0xBE)
     try Fits(h, mut dec, mut got, out[0..1])
     Assert(Same(got.Get(0).name, "n") && Same(got.Get(0).value, vals[5]))

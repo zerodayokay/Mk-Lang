@@ -156,7 +156,7 @@ export ParsePublicKey(der: []u8): Error!PublicKey from der {
     var it := t.value.Children()
     n1 := it.Next() else fail BadEncoding
     first := n1 else fail BadEncoding
-    if KeyIs(&first, 2) { return PublicKey.Rsa(key: try KeyRsa(&t.value)) }
+    if KeyIs(&first, 2) { return .Rsa(key: try KeyRsa(&t.value)) }
     n2 := it.Next() else fail BadEncoding
     bits := n2 else fail BadEncoding
     n3 := it.Next() else fail BadEncoding
@@ -166,20 +166,20 @@ export ParsePublicKey(der: []u8): Error!PublicKey from der {
     if alg.kind == 0 {
         if alg.curve == 0 {
             if P256PtFromBytes(key).IsNone() { fail BadKey }
-            return PublicKey.Ec(curve: Curve.P256, point: key)
+            return .Ec(curve: .P256, point: key)
         }
         if P384PtFromBytes(key).IsNone() { fail BadKey }
-        return PublicKey.Ec(curve: Curve.P384, point: key)
+        return .Ec(curve: .P384, point: key)
     }
     if alg.kind == 1 {
         r := encoding.DerRead(key) else fail BadEncoding
         if r.rest.Len() != 0 { fail BadEncoding }
-        return PublicKey.Rsa(key: try KeyRsa(&r.value))
+        return .Rsa(key: try KeyRsa(&r.value))
     }
     if key.Len() != 32 { fail BadEncoding }
     var k: [32]u8 = [0; 32]
     (mut k[..]).CopyFrom(key)
-    return PublicKey.Ed25519(key: k)
+    return .Ed25519(key: k)
 }
 
 // KeyEc is the SEC 1 ECPrivateKey v (RFC 5915 3): SEQUENCE { version 1,
@@ -251,7 +251,7 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
     }
     var b: [32]u8 = [0; 32]
     (mut b[32 - d.Len()..32]).CopyFrom(d)
-    s := EcSecret.FromBytes(Curve.P256, &b) else {
+    s := EcSecret.FromBytes(.P256, &b) else {
         Wipe(mut b)
         fail BadKey
     }
@@ -283,7 +283,7 @@ export ParsePrivateKey(der: []u8): Error!PrivateKey {
     // STRING }.
     if KeyIs(&first, 16) && KeyIs(&second, 4) { fail Encrypted }
     // SEC 1: version 1 then the scalar's OCTET STRING.
-    if KeyIs(&second, 4) { return PrivateKey.Ec(secret: try KeyEc(&t.value, -1)) }
+    if KeyIs(&second, 4) { return .Ec(secret: try KeyEc(&t.value, -1)) }
     ver := try KeyUint(&first)
     if ver.Len() != 1 || ver[0] > 1 { fail BadEncoding }
     n3 := it.Next() else fail BadEncoding
@@ -311,10 +311,10 @@ export ParsePrivateKey(der: []u8): Error!PrivateKey {
     if alg.kind == 1 { fail BadKey }
     r := encoding.DerRead(inner.content) else fail BadEncoding
     if r.rest.Len() != 0 { fail BadEncoding }
-    if alg.kind == 0 { return PrivateKey.Ec(secret: try KeyEc(&r.value, alg.curve)) }
+    if alg.kind == 0 { return .Ec(secret: try KeyEc(&r.value, alg.curve)) }
     // Ed25519's CurvePrivateKey is an OCTET STRING of the 32-byte seed.
     if !KeyIs(&r.value, 4) || r.value.content.Len() != 32 { fail BadEncoding }
     var seed: [32]u8 = [0; 32]
     (mut seed[..]).CopyFrom(r.value.content)
-    return PrivateKey.Ed25519(seed)
+    return .Ed25519(seed)
 }

@@ -83,10 +83,10 @@ PngForm.Channels(&self): int {
 PngForm.Pixels(&self): Pixels {
     is_wide := self.depth == 16
     if self.color_type == GrayAlphaType || self.color_type == RgbaType || self.holes.Len() > 0 {
-        return if is_wide { Pixels.Rgba16 } else { Pixels.Rgba8 }
+        return if is_wide { .Rgba16 } else { .Rgba8 }
     }
-    if self.color_type == GrayType { return if is_wide { Pixels.Gray16 } else { Pixels.Gray8 } }
-    return if is_wide { Pixels.Rgb16 } else { Pixels.Rgb8 }
+    if self.color_type == GrayType { return if is_wide { .Gray16 } else { .Gray8 } }
+    return if is_wide { .Rgb16 } else { .Rgb8 }
 }
 
 // FilterStep returns how far back the filters look, in bytes.
@@ -133,7 +133,7 @@ PngForm.CheckFilters(&self, raw: []u8): Error!void {
         columns := pass.Columns(self.width)
         if columns == 0 { continue }
         for _ in 0..pass.Rows(self.height) {
-            if raw[at] > 4 { fail Invalid(why: Why.BadFilter) }
+            if raw[at] > 4 { fail Invalid(why: .BadFilter) }
             at += 1 + self.RowBytes(columns)
         }
     }
@@ -182,7 +182,7 @@ PngForm.CheckPlaces(&self, rows: []u8): Error!void {
         for _ in 0..pass.Rows(self.height) {
             for x in 0..columns {
                 if SampleAt(rows[from..from + row_bytes], x, self.depth) >= colors {
-                    fail Invalid(why: Why.BadImage)
+                    fail Invalid(why: .BadImage)
                 }
             }
             from += row_bytes

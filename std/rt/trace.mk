@@ -118,7 +118,7 @@ export noalloc TraceTry(site: &Site) {
     if raw.IsNull(h) { return }
     unsafe "h is TraceSlot(), not null: the running task's own header, or Main's, which only it writes" {
         if (*h).trace_n < 12 {
-            (*h).trace[int((*h).trace_n)] = raw.Of(site)
+            (*h).trace[(*h).trace_n] = raw.Of(site)
             (*h).trace_n += 1
         } else {
             (*h).trace_dropped += 1

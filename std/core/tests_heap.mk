@@ -115,7 +115,7 @@ ThFillKeys(h: &Heap, m: mut TextMap[int]): OutOfMemory!void {
     var scratch := try Arena.New(h)
     defer scratch.Free()
     for i in 0..100 {
-        k := try scratch.Fmt("key{i}", (i))
+        k := try scratch.Fmt("key{i}")
         _ = try m.Ensure(h.Alloc(), k, i)
     }
 }

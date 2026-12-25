@@ -25,7 +25,7 @@ TgOff(a: &Arena, text: str into a): int {
 // "path|query", or "!" when it does not parse.
 TgPath(a: &Arena, text: str into a): OutOfMemory!str from a {
     h := ParseHead(a, text, false, 0) else return "!"
-    return try a.Fmt("{p}|{q}", (p: h.path, q: h.query))
+    return try a.Fmt("{h.path}|{h.query}")
 }
 
 test "origin-form keeps the bytes received, neither decoded nor normalised" (sys: &System) {

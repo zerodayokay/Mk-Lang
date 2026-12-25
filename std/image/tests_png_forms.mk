@@ -239,7 +239,7 @@ test "PNG forms with a palette decode to its colors" (sys: &System) {
                     DefaultDecodeLimits,
                 )
                 bpp := if has_alpha { 4 } else { 3 }
-                Assert(PixelsEq(img.pixels, if has_alpha { Pixels.Rgba8 } else { Pixels.Rgb8 }))
+                Assert(PixelsEq(img.pixels, if has_alpha { .Rgba8 } else { .Rgb8 }))
                 Assert(img.data.Len() == 13 * 11 * bpp)
                 for i in 0..13 * 11 {
                     place := SheetSample(i % 13, i / 13, 0, depth)
@@ -273,7 +273,7 @@ test "PNG forms with one color for holes give alpha" (sys: &System) {
         var sheet := NewSheet(7, 6, ctype, depth)
         sheet.before = chunks[..]
         img := try DecodePng(&ar, try sheet.File(&ar, try sheet.Rows(&ar)), DefaultDecodeLimits)
-        Assert(PixelsEq(img.pixels, if depth == 16 { Pixels.Rgba16 } else { Pixels.Rgba8 }))
+        Assert(PixelsEq(img.pixels, if depth == 16 { .Rgba16 } else { .Rgba8 }))
         var holes := 0
         for i in 0..7 * 6 {
             var is_hole := true
@@ -341,7 +341,7 @@ test "PNG forms refuse a palette or holes that do not fit" (sys: &System) {
     empty: Chunk = (tag: TagTrns, body: NoBytes)
     pair: Chunk = (tag: TagTrns, body: five[..2])
     six: Chunk = (tag: TagTrns, body: five[..6])
-    chunk := WhyCode(Why.BadChunk)
+    chunk := WhyCode(.BadChunk)
     Assert((try PlacesVerdict(&ar, 3, &[colors, alphas], NoChunks)) == 0)
     Assert((try PlacesVerdict(&ar, 3, NoChunks, NoChunks)) == chunk)
     Assert((try PlacesVerdict(&ar, 3, &[many], NoChunks)) == chunk)
@@ -353,7 +353,7 @@ test "PNG forms refuse a palette or holes that do not fit" (sys: &System) {
     Assert((try PlacesVerdict(&ar, 3, &[colors, alphas, alphas], NoChunks)) == chunk)
     Assert((try PlacesVerdict(&ar, 3, &[colors], &[alphas])) == chunk)
     // Place 3 of a palette with three colors.
-    Assert((try PlacesVerdict(&ar, 3, &[three], NoChunks)) == WhyCode(Why.BadImage))
+    Assert((try PlacesVerdict(&ar, 3, &[three], NoChunks)) == WhyCode(.BadImage))
     Assert((try PlacesVerdict(&ar, 0, &[pair], NoChunks)) == 0)
     Assert((try PlacesVerdict(&ar, 0, &[six], NoChunks)) == chunk)
     Assert((try PlacesVerdict(&ar, 0, &[colors], NoChunks)) == chunk)
@@ -381,10 +381,7 @@ test "PNG forms keep the limit on bytes and retain nothing that failed" (sys: &S
         Assert((try DecodePng(&ar, file, limits)).data.Len() == bytes)
         limits.max_bytes = bytes - 1
         _ = DecodePng(&ar, file, limits) else e {
-            Assert(match e {
-                TooLarge { true }
-                _ { false }
-            })
+            Assert(e is TooLarge)
             continue
         }
         Assert(false)
@@ -402,14 +399,14 @@ test "PNG forms keep the limit on bytes and retain nothing that failed" (sys: &S
     var dst := try Arena.NewIn(counted.Alloc())
     defer dst.Free()
     start := counted.Bytes()
-    AssertInvalidWhy(&dst, bad, DefaultDecodeLimits, Why.BadImage)
+    AssertInvalidWhy(&dst, bad, DefaultDecodeLimits, .BadImage)
     Assert(counted.Bytes() == start)
 }
 
 test "EncodePng and Compare take 16 bits" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
-    for px in [Pixels.Gray16, Pixels.Rgb16, Pixels.Rgba16] {
+    for px in [Pixels.Gray16, .Rgb16, .Rgba16] {
         data := try ar.Slice[u8](5 * 3 * BytesPerPixel(px))
         for i in 0..data.Len() {
             data[i] = Trunc[u8](i * 83 + i / 5)
@@ -422,8 +419,8 @@ test "EncodePng and Compare take 16 bits" (sys: &System) {
     }
     // 0x0100 and 0x00FF are one step apart, although both bytes differ.
     levels: [4]u8 = [0x00, 0x01, 0xFF, 0x00]
-    first := Image(width: 1, height: 1, pixels: Pixels.Gray16, data: levels[..2])
-    second := Image(width: 1, height: 1, pixels: Pixels.Gray16, data: levels[2..])
+    first := Image(width: 1, height: 1, pixels: .Gray16, data: levels[..2])
+    second := Image(width: 1, height: 1, pixels: .Gray16, data: levels[2..])
     step := try Compare(&first, &second, 1)
     Assert(step.max == 1 && step.over == 0)
 }

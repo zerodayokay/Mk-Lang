@@ -9,7 +9,6 @@
 // are Linux's only. A handle a Command names reaches the child on its
 // handle list instead (child.mk).
 
-import std.core
 import std.raw
 
 // Winsock's SO_TYPE and SO_ACCEPTCONN (winsock2.h: 0x1008 and 0x0002).
@@ -19,13 +18,13 @@ const SoAcceptConnWin: i32 = 0x0002
 /// UnixSendFds has std/sys/linux's contract; Windows answers Unsupported
 /// (no SCM_RIGHTS on AF_UNIX). O(1); allocates nothing.
 export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// UnixRecvFds has std/sys/linux's contract; Windows answers Unsupported
 /// (no SCM_RIGHTS on AF_UNIX). O(1); allocates nothing.
 export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// PassKind has std/sys/linux's contract for a handle a Command named:
@@ -45,9 +44,9 @@ export PassKind(fd: uint): OsResult {
         if GetHandleInformation(fd, raw.OfMut(mut flags)) == 0 { return Fail(6) }
     }
     k := HandleKind(fd)
-    if k == 0 { return FailWith(core.SysErr.Unsupported) }
+    if k == 0 { return FailWith(.Unsupported) }
     if k != 4 { return Ok(0) }
-    if !WinsockReady() { return FailWith(core.SysErr.Unsupported) }
+    if !WinsockReady() { return FailWith(.Unsupported) }
     var ty: [1]u32 = [0]
     var acc: [1]u32 = [0]
     var sz: i32 = 4
@@ -70,8 +69,8 @@ export PassKind(fd: uint): OsResult {
     if ty[0] != 1 || (acc[0] & 0xFF) == 0 { return Ok(3) }
     var a := Zero[SockAddr]()
     n := SocketName(fd, mut a)
-    if n.err != core.SysErr.None { return n }
-    return OsResult(value: 2, err: core.SysErr.None, os: i64(a.family) | (i64(a.port) << 16))
+    if n.err != .None { return n }
+    return OsResult(value: 2, err: .None, os: i64(a.family) | (i64(a.port) << 16))
 }
 
 /// PassReady has std/sys/linux's contract: the handle is made not

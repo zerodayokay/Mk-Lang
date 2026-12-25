@@ -140,7 +140,7 @@ H3Upload(ex: &h3.Exchange, io: Io, body: []u8, st: mut Stream): Error!void {
                     want = int(left)
                 }
             }
-            n := (*r).Read(mut buf[0..want]) else {
+            n := r.Read(mut buf[0..want]) else {
                 try CancelCheck(io)
                 fail ReadError
             }
@@ -170,10 +170,7 @@ Client.H3Head(
     st: mut Stream,
 ): Error!(status: int, headers: []Header, length: ?i64, coding: ?compress.Content) from a, self {
     H3Upload(ex, io, body, st) else e {
-        match e {
-            net.StreamReset {}
-            _ { fail e }
-        }
+        if !(e is net.StreamReset) { fail e }
     }
     var status := 0
     var len: ?i64 = none
@@ -183,10 +180,7 @@ Client.H3Head(
     scope reading := io.Scope() {
         reading.CancelAfter(self.limits.response_header)
         head := ex.Head(a, io) else e {
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             err = some(if task.LimitHit(
                 &reading,
                 canceled,
@@ -254,8 +248,7 @@ BuildH3Request(
     if host.Has(":") {
         pseudo.authority = if p := u.Port() { try a.Fmt(
             "[{host}]:{p}",
-            (host, p),
-        ) } else { try a.Fmt("[{host}]", (host)) }
+        ) } else { try a.Fmt("[{host}]") }
     }
     return (pseudo, list: list.Done()[..])
 }
@@ -325,11 +318,8 @@ Client.SendH3(
         }
         head := self.H3Head(a, io, &stream, method, body, st) else e {
             var retry := false
-            match e {
-                net.StreamReset(code) {
-                    retry = code == h3.H3RequestRejected
-                }
-                _ {}
+            if e is net.StreamReset(code) {
+                retry = code == h3.H3RequestRejected
             }
             if goaway := sess.Goaway() {
                 retry = retry || h3.Unprocessed(stream.Id(), goaway)
@@ -368,8 +358,8 @@ Client.SendH3(
             status: head.status,
             headers: head.headers,
             client: self,
-            carrier: Carrier.H3(m),
-            version: HttpVersion.Http3,
+            carrier: .H3(m),
+            version: .Http3,
             reader: rd,
             io,
             key,

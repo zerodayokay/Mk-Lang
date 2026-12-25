@@ -88,7 +88,7 @@ export StatPath(io: Io, p: &Path): Error!Info {
 StatBytes(io: Io, p: []u8, nofollow: bool): Error!Info {
     var w := Zero[core.IoWords]()
     r := rt.StatEx(io, p, nofollow, mut w)
-    if r.err != core.SysErr.Unsupported {
+    if r.err != .Unsupported {
         _ = try Check(r)
         return InfoOf(Trunc[u32](w.a), w.b, w.c, Trunc[u32](w.d))
     }
@@ -104,7 +104,7 @@ InfoOf(kind: u32, size: i64, nanos: i64, mode: u32): Info {
     k := KindOf(kind)
     // Windows' 0o111 stands for a directory; a link to one is a link, so
     // it has none (Go's Lstat gives such a link 0o666 too).
-    x: u32 = if k == Kind.Link && Target.os == core.Os.Windows { 0o111 } else { 0 }
+    x: u32 = if k == .Link && Target.os == .Windows { 0o111 } else { 0 }
     return Info(
         size,
         modified: time.FromUnix(0, nanos),

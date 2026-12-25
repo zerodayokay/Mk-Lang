@@ -28,9 +28,9 @@ DfCount(a: &Arena, seed: u64, call: int, cap: int): int {
         if call == 0 {
             f.Unlock(io) else break
         } else if call == 1 {
-            _ = f.TryLock(io, fs.LockMode.Exclusive) else break
+            _ = f.TryLock(io, .Exclusive) else break
         } else {
-            f.Lock(io, fs.LockMode.Exclusive) else break
+            f.Lock(io, .Exclusive) else break
         }
         n += 1
     }
@@ -61,10 +61,10 @@ test "under std.sim a write to the simulated terminal does not take FailNext(Op.
     var s := Sim.New(sys.arena, 1).Must()
     io := s.Io()
     var t: [2]uint = [0; 2]
-    Assert(rt.TermOpen(io, mut t).err == core.SysErr.None)
-    s.FailNext(Op.Write, Fault.NoSpace)
+    Assert(rt.TermOpen(io, mut t).err == .None)
+    s.FailNext(.Write, .NoSpace)
     w := core.IoWrite(io, t[1], "clear".AsBytes(), -1)
-    Assert(w.err == core.SysErr.None && w.value == 5)
+    Assert(w.err == .None && w.value == 5)
     var failed := ""
     fs.WriteAll(io, "f", "x".AsBytes()) else e {
         failed = match e {
@@ -99,7 +99,7 @@ DfZoneErr(a: &Arena, io: Io): str {
 test "under std.sim Zone.Load and Zone.Local read no file on any target: no Sim operation, the clock unmoved, and FailNext(Op.Open) left for the next file open" (sys: &System) {
     var s := Sim.New(sys.arena, 7).Must()
     io := s.Io()
-    s.FailNext(Op.Open, Fault.Denied)
+    s.FailNext(.Open, .Denied)
     t0 := time.Now(io)
     z := time.Zone.Load(sys.arena, io, "Europe/Berlin", some(tzdata.Database)).Must()
     local := time.Zone.Local(sys.arena, io).Must()

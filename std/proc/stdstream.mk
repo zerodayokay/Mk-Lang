@@ -59,7 +59,7 @@ StdStream.Index(self): u32 {
 /// bytes buffered before it); allocates nothing.
 export StdStream.Write(self, io: Io, data: []u8): WriteError!void {
     r := core.IoStdio(io, self.Index(), data)
-    if r.err != core.SysErr.None { fail WriteError }
+    if r.err != .None { fail WriteError }
 }
 
 /// Writes text and a newline to the stream as one write, so the line comes

@@ -10,7 +10,6 @@
 // was in force before. NO_COLOR (no-color.org) is the program's to honour
 // through UseColor, since a Writer does not know where its bytes go.
 
-import std.core
 import std.rt
 
 /// A colour: one of the 256 indexed colours (0 to 7 the standard ones, 8 to
@@ -100,7 +99,7 @@ export Style.Format(&self, w: mut Writer): WriteError!void {
 export UseColor(io: Io, s: Std): bool {
     if NoColor() { return false }
     r := rt.StdVt(io, StdIndex(s))
-    return r.err == core.SysErr.None && r.value == 1
+    return r.err == .None && r.value == 1
 }
 
 // NoColor is whether this process's NO_COLOR is set and not empty, in the

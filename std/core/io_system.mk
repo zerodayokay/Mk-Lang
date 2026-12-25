@@ -158,7 +158,7 @@ export System.EnvEntries(&self, a: &Arena): OutOfMemory![](key: str, value: str)
 
 // EnvNameIs is the environment's name comparison on the target OS.
 EnvNameIs(a: str, b: str): bool {
-    if Target.os != Os.Windows { return a == b }
+    if Target.os != .Windows { return a == b }
     n := a.Len()
     if n != b.Len() { return false }
     x := a.AsBytes()

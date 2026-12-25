@@ -42,10 +42,7 @@ HandleAckedFrames(e: mut Engine, acked: []SentFrame) {
                 if index >= 0 {
                     e.streams.OnAcked(a, f)
                 } else {
-                    match e.TakeCtrl(index) {
-                        some(.HandshakeDone) { e.hs_done_acked = true }
-                        _ {}
-                    }
+                    if e.TakeCtrl(index) is some(.HandshakeDone) { e.hs_done_acked = true }
                 }
             }
         }
@@ -85,7 +82,7 @@ HandleLostFrames(e: mut Engine, lost: []SentFrame) {
 // A grouped ACK may acknowledge or declare loss for several packets.
 GrowFrameScratch(a: &Alloc, out: mut HeapList[SentFrame], n: int): OutOfMemory!void {
     if out.Len() >= n { return }
-    empty: [64]SentFrame = [SentFrame(kind: SentKind.Control(index: 0)); 64]
+    empty: [64]SentFrame = [SentFrame(kind: .Control(index: 0)); 64]
     for out.Len() < n {
         left := n - out.Len()
         add := if left < empty.Len() { left } else { empty.Len() }
@@ -114,7 +111,7 @@ ApplyAck(
     res := try e.rec.OnAck(space, ranges, delay, now, acked.ItemsMut(), lost.ItemsMut())
     if res.acked > 0 {
         HandleAckedFrames(e, acked.Items()[0..res.acked])
-        if space == Space.App {
+        if space == .App {
             e.keys.OnAck1Rtt(largest, now)
         }
     }
@@ -164,7 +161,7 @@ ProcessPostHandshakeCrypto(e: mut Engine): Error!void {
     a := e.h.Alloc()
     var tmp: [2048]u8 = [0; 2048]
     for {
-        n := e.crypto.Read(Space.App, mut tmp)
+        n := e.crypto.Read(.App, mut tmp)
         if n == 0 { break }
         if e.post_hs_buf.Len() + n > CryptoBufferLimit {
             fail TransportError(code: ErrCryptoBufferExceeded, frame: FrameCrypto)
@@ -210,11 +207,10 @@ ApplyFrames(
     from: net.Addr,
     now: time.Instant,
 ): Error!(ack_eliciting: bool, non_probing: bool) {
-    _ = pn
     var ranges: [256]AckRange = [Zero[AckRange](); 256]
     // Pre-validate Initial and Handshake payloads before any mutation so
     // an invalid later frame leaves no partial state.
-    if space != Space.App {
+    if space != .App {
         var vit := FrameIter.New(payload, !e.is_server)
         for frame := try vit.Next(mut ranges) {
             leg := IsAllowedHandshakeFrame(&frame)
@@ -232,7 +228,7 @@ ApplyFrames(
     }
 
     for frame := try it.Next(mut ranges) {
-        if space != Space.App {
+        if space != .App {
             leg := IsAllowedHandshakeFrame(&frame)
             if !leg.ok { fail TransportError(code: ErrProtocolViolation, frame: leg.frame_type) }
         }
@@ -258,17 +254,17 @@ ApplyFrames(
                 non_probing = true
                 // CRYPTO frame in a previously installed level cannot extend past
                 // highest offset already received at that level.
-                if space == Space.Initial && e.keys.HasReadKeys(Space.Handshake) {
-                    if offset + Cast[u64](data.Len()) > e.crypto.MaxOffset(Space.Initial) {
+                if space == .Initial && e.keys.HasReadKeys(.Handshake) {
+                    if offset + Cast[u64](data.Len()) > e.crypto.MaxOffset(.Initial) {
                         fail TransportError(code: ErrProtocolViolation, frame: FrameCrypto)
                     }
-                } else if space == Space.Handshake && e.keys.HasReadKeys(Space.App) {
-                    if offset + Cast[u64](data.Len()) > e.crypto.MaxOffset(Space.Handshake) {
+                } else if space == .Handshake && e.keys.HasReadKeys(.App) {
+                    if offset + Cast[u64](data.Len()) > e.crypto.MaxOffset(.Handshake) {
                         fail TransportError(code: ErrProtocolViolation, frame: FrameCrypto)
                     }
                 }
                 try e.crypto.OnCrypto(a, space, offset, data)
-                if space == Space.App && (e.hs_state == HsComplete || e.hs_state == HsConfirmed) {
+                if space == .App && (e.hs_state == HsComplete || e.hs_state == HsConfirmed) {
                     try ProcessPostHandshakeCrypto(e)
                 }
             }
@@ -295,9 +291,9 @@ ApplyFrames(
                     e.hs_state = HsConfirmed
                     e.keys.SetHandshakeConfirmed()
                     e.keys.DiscardHandshake()
-                    e.rec.Discard(Space.Handshake)
-                    e.crypto.Discard(Space.Handshake)
-                    e.acks.ClearSpace(Space.Handshake)
+                    e.rec.Discard(.Handshake)
+                    e.crypto.Discard(.Handshake)
+                    e.acks.ClearSpace(.Handshake)
                     e.rec.SetHandshakeConfirmed(true, now)
                 }
             }
@@ -426,8 +422,8 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
             _ = e.rec.OnDatagramReceived(now, mut empty)
         }
     }
-    if e.close.phase == ClosePhase.Draining { return }
-    if e.close.phase == ClosePhase.Closing {
+    if e.close.phase == .Draining { return }
+    if e.close.phase == .Closing {
         if e.close.Answer(&from, dgram.Len(), 64) {
             e.close_reply_owed = true
         }
@@ -477,7 +473,7 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                 e.cids.SetPeerHandshakeCid(&scid)
                 e.keys.ReinitInitial(&scid)
                 e.rec.ResetForRetry(now)
-                e.crypto.ResetTx(Space.Initial)
+                e.crypto.ResetTx(.Initial)
                 e.RecomputeTimer(now)
                 break
             }
@@ -521,7 +517,7 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                     pos += pkt_len
                     continue
                 }
-                space := if hdr.kind == PktInitial { Space.Initial } else { Space.Handshake }
+                space := if hdr.kind == PktInitial { Space.Initial } else { .Handshake }
                 largest_rx := e.acks.Largest(space) else { -1 }
                 pn_off := hdr.pn_offset
                 hdr_dcid := hdr.dcid
@@ -551,16 +547,16 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                             pos += pkt_len
                             continue
                         }
-                        if !e.is_server && space == Space.Initial && !e.peer_scid_locked {
+                        if !e.is_server && space == .Initial && !e.peer_scid_locked {
                             e.peer_initial_scid = some(hdr_scid)
                             e.peer_scid_locked = true
                             e.cids.SetPeerHandshakeCid(&hdr_scid)
                         }
-                        if e.is_server && space == Space.Handshake {
+                        if e.is_server && space == .Handshake {
                             e.keys.DiscardInitial()
-                            e.rec.Discard(Space.Initial)
-                            e.crypto.Discard(Space.Initial)
-                            e.acks.ClearSpace(Space.Initial)
+                            e.rec.Discard(.Initial)
+                            e.crypto.Discard(.Initial)
+                            e.acks.ClearSpace(.Initial)
                             e.addr_validated = true
                             e.rec.SetServerAmpBlocked(false, now)
                             e.close.SetValidatedAddr(from)
@@ -608,8 +604,8 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                     // Never decrypt or acknowledge 1-RTT before handshake completes.
                     break
                 }
-                largest_rx := e.acks.Largest(Space.App) else { -1 }
-                next_w_pn := e.rec.PeekPn(Space.App)
+                largest_rx := e.acks.Largest(.App) else { -1 }
+                next_w_pn := e.rec.PeekPn(.App)
                 opened := e.keys.OpenShort(
                     mut dgram[pos..],
                     &hdr,
@@ -634,11 +630,11 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                         break
                     }
                     some(op) {
-                        if e.acks.IsDuplicate(Space.App, op.pn) { break }
+                        if e.acks.IsDuplicate(.App, op.pn) { break }
                         res := ApplyFrames(
                             e,
                             io,
-                            Space.App,
+                            .App,
                             op.pn,
                             &hdr.dcid,
                             plain[0..op.plain_len],
@@ -657,7 +653,7 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                                 }
                             }
                         }
-                        _ = e.acks.Add(Space.App, op.pn, res.ack_eliciting, now)
+                        _ = e.acks.Add(.App, op.pn, res.ack_eliciting, now)
                         if e.is_server {
                             _ = e.path.OnPacket(
                                 io,

@@ -33,8 +33,8 @@ CbFeed(io: Io, w: PipeWriter, input: []u8) {
 
 CbForward(io: Io, child: &Child) {
     for {
-        WaitSignal(io, Signal.Interrupt) else return
-        child.Signal(Signal.Interrupt) else return
+        WaitSignal(io, .Interrupt) else return
+        child.Signal(.Interrupt) else return
     }
 }
 
@@ -42,8 +42,8 @@ CbLive(sys: &System, args: []str, input: []u8): Error|WriteError!Status {
     io := sys.io
     var c := DefaultCommand
     c.args = args
-    c.stdin = Stdio.Pipe
-    c.stdout = Stdio.Pipe
+    c.stdin = .Pipe
+    c.stdout = .Pipe
     c.group = true
     (child, stdin, stdout, stderr) := try Spawn(sys.arena, io, &c)
     onerr child.Detach()
@@ -73,14 +73,14 @@ CbPipeline(a: &Arena, io: Io, first: []str, second: []str): Error!Status {
     onerr w.Close()
     var c1 := DefaultCommand
     c1.args = first
-    c1.stdout = Stdio.Writer(w: &w)
+    c1.stdout = .Writer(w: &w)
     (child: p1, stdin: i1, stdout: o1, stderr: e1) := try Spawn(a, io, &c1)
     onerr p1.Detach()
     CbCloseEnds(i1, o1, e1)
     w.Close()
     var c2 := DefaultCommand
     c2.args = second
-    c2.stdin = Stdio.Reader(r: &r)
+    c2.stdin = .Reader(r: &r)
     (child: p2, stdin: i2, stdout: o2, stderr: e2) := try Spawn(a, io, &c2)
     onerr p2.Detach()
     CbCloseEnds(i2, o2, e2)
@@ -136,10 +136,7 @@ test "Cookbook: the live child, the pipeline and kill on timeout run as written"
     var slp: [3]str = [sys.args[0], sys.args[1], "sleep"]
     var timed := false
     _ = CbRunFor(sys.arena, io, &slp, time.Millis(200)) else e {
-        timed = match e {
-            time.TimedOut { true }
-            _ { false }
-        }
+        timed = e is time.TimedOut
     }
     Assert(timed)
     Assert(SpCode(CbRunFor(sys.arena, io, &g9, time.Seconds(30)).Must()) == 9)

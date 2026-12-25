@@ -10,7 +10,6 @@
 // provider allows it (ws2_32.mk). Every failure path closes what it made
 // (no handle leaks).
 
-import std.core
 import std.raw
 
 const SoMaxConn: i32 = 0x7FFF_FFFF
@@ -45,8 +44,8 @@ AttachSocket(s: uint): bool {
 /// O(1) system calls; allocates nothing beyond the OS socket.
 export SocketOpen(family: u16, async: bool): OsResult {
     af := OsFamily(family)
-    if af == 0 { return FailWith(core.SysErr.InvalidAddress) }
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if af == 0 { return FailWith(.InvalidAddress) }
+    if !WinsockReady() { return FailWith(.Other) }
     s := NewSocket(af)
     if s == InvalidSocket { return WsaFail() }
     // Dual-stack, as on Linux: Windows defaults IPV6_V6ONLY to 1, Linux to
@@ -83,8 +82,8 @@ export SocketOpen(family: u16, async: bool): OsResult {
 /// O(1) system calls; allocates nothing beyond the OS socket.
 export SocketOpenUdp(family: u16): OsResult {
     af := OsFamily(family)
-    if af == 0 { return FailWith(core.SysErr.InvalidAddress) }
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if af == 0 { return FailWith(.InvalidAddress) }
+    if !WinsockReady() { return FailWith(.Other) }
     s := NewDgram(af)
     if s == InvalidSocket { return WsaFail() }
     var zero: u32 = 0
@@ -140,7 +139,7 @@ const WsaeMsgSizeNow: u32 = 10040
 /// returns the byte count (0 on EOF), or -1 with err None when nothing
 /// is queued (WSAEWOULDBLOCK). O(1) system calls; allocates nothing.
 export SocketRecvNow(h: uint, buf: *u8, len: int): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     var n := len
     if n > 0x7FFF_FFFF {
         n = 0x7FFF_FFFF
@@ -174,7 +173,7 @@ export SocketRecvNow(h: uint, buf: *u8, len: int): OsResult {
 /// returns the sent byte count, -1 with err None when the send buffer is full
 /// (WSAEWOULDBLOCK), or Fail(e) otherwise. O(1) system calls; allocates nothing.
 export SocketSendNow(h: uint, buf: *u8, len: int): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     var n := len
     if n > MaxIo {
         n = MaxIo
@@ -198,7 +197,7 @@ export SocketSendNow(h: uint, buf: *u8, len: int): OsResult {
 /// with err None on WSAEWOULDBLOCK, or Fail(e) otherwise.
 /// O(1) system calls; allocates nothing.
 export SocketSendVNow(h: uint, iov: *u8, count: int): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     if count <= 0 { return Ok(0) }
     var wb: [128]u64 = [0; 128]
     used := BuildWsaBufs(iov, count, mut wb)
@@ -218,13 +217,13 @@ export SocketSendVNow(h: uint, iov: *u8, count: int): OsResult {
 /// SocketConnectUdp connects the UDP socket h to a (no wait).
 /// O(1) system calls; allocates nothing.
 export SocketConnectUdp(h: uint, a: &SockAddr): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     unsafe "sa is the encoded address" {
         if ConnectRaw(h, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[i32](n)) != 0 {
             return WsaFail()
@@ -237,7 +236,7 @@ export SocketConnectUdp(h: uint, a: &SockAddr): OsResult {
 /// returns the count (os 1 when truncated), or -1 with err None when nothing
 /// is queued. O(1) system calls; allocates nothing.
 export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     var n := len
     if n > 0x7FFF_FFFF {
         n = 0x7FFF_FFFF
@@ -271,7 +270,7 @@ export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsRes
             if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), from) {
                 *from = Zero[SockAddr]()
             }
-            return OsResult(value: i64(count), err: core.SysErr.None, os: 1)
+            return OsResult(value: i64(count), err: .None, os: 1)
         }
         return Fail(e)
     }
@@ -281,13 +280,13 @@ export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsRes
 /// socket take the port).
 /// O(1) system calls; allocates nothing.
 export SocketBind(h: uint, a: &SockAddr): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     unsafe "sa is the encoded address" {
         if BindRaw(h, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[i32](n)) != 0 { return WsaFail() }
     }
@@ -320,14 +319,13 @@ export SocketListenEx(
     reuse: bool,
     reuse_port: bool,
 ): OsResult {
-    _ = reuse_port
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     b := if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[i32](backlog) } else { SoMaxConn }
     if !reuse {
         var one: [1]u32 = [1]
@@ -352,37 +350,26 @@ export SocketListenEx(
 /// SocketSendFileNow is Linux's non-blocking sendfile(2); Windows callers
 /// fall back to stack-buffered IoRead/SendAll. O(1); allocates nothing.
 export SocketSendFileNow(sock: uint, file: uint, off: i64, len: i64): OsResult {
-    _ = sock
-    _ = file
-    _ = off
-    _ = len
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// SocketSendFile is Linux's blocking sendfile(2); Windows callers fall back
 /// to stack-buffered IoRead/SendAll. O(1); allocates nothing.
 export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): OsResult {
-    _ = sock
-    _ = file
-    _ = off
-    _ = len
-    _ = stop
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// SocketName is getsockname: the address h is bound to.
 /// O(1): one system call; allocates nothing.
 export SocketName(h: uint, a: mut SockAddr): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     var sa: [4]u64 = [0; 4]
     var n: i32 = 32
     unsafe "sa holds 32 bytes" {
         if GetSockNameRaw(h, raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.OfMut(mut n)) != 0 {
             return WsaFail()
         }
-        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) {
-            return FailWith(core.SysErr.InvalidAddress)
-        }
+        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) { return FailWith(.InvalidAddress) }
     }
     return Ok(0)
 }
@@ -392,8 +379,8 @@ export SocketName(h: uint, a: mut SockAddr): OsResult {
 /// above 2, else the OS's error.
 /// O(1): one system call; allocates nothing.
 export SocketShutdown(h: uint, how: u32): OsResult {
-    if how > 2 { return FailWith(core.SysErr.Other) }
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if how > 2 { return FailWith(.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     return if ShutdownRaw(h, Trunc[i32](i64(how))) != 0 { WsaFail() } else { Ok(0) }
 }
 
@@ -404,7 +391,7 @@ export SocketShutdown(h: uint, how: u32): OsResult {
 /// reported; the handle is then the caller's.
 /// O(1) system calls; allocates nothing.
 export SocketShutdownClose(h: uint): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     _ = ShutdownRaw(h, 2)
     return if CloseSocketRaw(h) != 0 { WsaFail() } else { Ok(0) }
 }
@@ -416,7 +403,7 @@ export SocketShutdownClose(h: uint): OsResult {
 /// caller's.
 /// O(1) system calls; allocates nothing.
 export SocketAbortClose(h: uint): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     return if CloseSocketRaw(h) != 0 { WsaFail() } else { Ok(0) }
 }
 
@@ -427,9 +414,9 @@ export SocketAbortClose(h: uint): OsResult {
 /// pool runs it.
 /// O(answers) besides the lookup; allocates nothing that outlives the call.
 export ResolveAll(name: str, out: mut []SockAddr): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     var wname: [256]u16 = [0; 256]
-    if name.Len() == 0 || Wide(name, mut wname) < 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if name.Len() == 0 || Wide(name, mut wname) < 0 { return FailWith(.InvalidAddress) }
     var hints: [6]u64 = [0; 6]
     var res: u64 = 0
     var n := 0
@@ -442,7 +429,7 @@ export ResolveAll(name: str, out: mut []SockAddr): OsResult {
         if e != 0 {
             code := Trunc[u32](i64(e))
             if code == 11001 || code == 11004 {
-                return OsResult(value: 0, err: core.SysErr.NotFound, os: i64(code))
+                return OsResult(value: 0, err: .NotFound, os: i64(code))
             }
             return Fail(code)
         }
@@ -469,9 +456,9 @@ export ResolveAll(name: str, out: mut []SockAddr): OsResult {
 /// answer list is freed before return; nothing is kept.
 /// O(answers) besides the lookup; allocates nothing that outlives the call.
 export ResolveHost(name: str, port: u16, out: mut SockAddr): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     var wname: [256]u16 = [0; 256]
-    if name.Len() == 0 || Wide(name, mut wname) < 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if name.Len() == 0 || Wide(name, mut wname) < 0 { return FailWith(.InvalidAddress) }
     // ADDRINFOW (48 bytes on x64): ai_flags 0, ai_family 4, ai_socktype 8,
     // ai_protocol 12, ai_addrlen 16, ai_canonname 24, ai_addr 32, ai_next 40.
     var hints: [6]u64 = [0; 6]
@@ -503,7 +490,7 @@ export ResolveHost(name: str, port: u16, out: mut SockAddr): OsResult {
         ok := if pick != 0 { DecodeAddr(raw.FromAddr[u8](Trunc[uint](pick)), out) } else { false }
         free := raw.Read(raw.PtrCast[u64, fn(u64)](WsFn(WsFreeAddrInfo)))
         free(res)
-        if !ok { return FailWith(core.SysErr.InvalidAddress) }
+        if !ok { return FailWith(.InvalidAddress) }
         out.port = port
     }
     return Ok(0)

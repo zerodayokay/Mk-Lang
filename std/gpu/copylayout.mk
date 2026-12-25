@@ -31,7 +31,7 @@ ComputeCopyFootprint(
     buf_size: int,
 ): Invalid!CopyFootprint {
     if size.width <= 0 || size.height <= 0 || size.layers <= 0 {
-        fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
+        fail Invalid(misuse: .ExtentMismatch, at: -1)
     }
     row := RowOf(format)
     var block_bytes := int(row.block_bytes)
@@ -39,27 +39,21 @@ ComputeCopyFootprint(
         .Depth24PlusStencil8 {
             match aspect {
                 .Stencil { block_bytes = 1 }
-                _ { fail Invalid(misuse: Misuse.BadCopyAspect, at: -1) }
+                _ { fail Invalid(misuse: .BadCopyAspect, at: -1) }
             }
         }
         .Depth32FloatStencil8 {
             match aspect {
                 .Depth { block_bytes = 4 }
                 .Stencil { block_bytes = 1 }
-                _ { fail Invalid(misuse: Misuse.BadCopyAspect, at: -1) }
+                _ { fail Invalid(misuse: .BadCopyAspect, at: -1) }
             }
         }
         .Depth16Unorm | .Depth32Float {
-            match aspect {
-                .All | .Depth {}
-                _ { fail Invalid(misuse: Misuse.BadCopyAspect, at: -1) }
-            }
+            if !(aspect is .All | .Depth) { fail Invalid(misuse: .BadCopyAspect, at: -1) }
         }
         _ {
-            match aspect {
-                .All {}
-                _ { fail Invalid(misuse: Misuse.BadCopyAspect, at: -1) }
-            }
+            if !(aspect is .All) { fail Invalid(misuse: .BadCopyAspect, at: -1) }
         }
     }
     bw := int(row.block_w)
@@ -67,29 +61,29 @@ ComputeCopyFootprint(
     blocks_x := (size.width - 1) / bw + 1
     blocks_y := (size.height - 1) / bh + 1
     if blocks_x > 0x7FFFFFFF_FFFFFFFF / block_bytes {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+        fail Invalid(misuse: .RangeOutOfBounds, at: -1)
     }
     row_bytes := blocks_x * block_bytes
 
     if layout.offset < 0 || layout.offset % 512 != 0 {
-        fail Invalid(misuse: Misuse.AlignmentOffset, at: -1)
+        fail Invalid(misuse: .AlignmentOffset, at: -1)
     }
     if layout.bytes_per_row < row_bytes || layout.bytes_per_row % 256 != 0 {
-        fail Invalid(misuse: Misuse.AlignmentRowPitch, at: -1)
+        fail Invalid(misuse: .AlignmentRowPitch, at: -1)
     }
-    if layout.rows_per_layer < 0 { fail Invalid(misuse: Misuse.ExtentMismatch, at: -1) }
+    if layout.rows_per_layer < 0 { fail Invalid(misuse: .ExtentMismatch, at: -1) }
     rows_per_layer := if layout.rows_per_layer == 0 { blocks_y } else { layout.rows_per_layer }
-    if rows_per_layer < blocks_y { fail Invalid(misuse: Misuse.ExtentMismatch, at: -1) }
+    if rows_per_layer < blocks_y { fail Invalid(misuse: .ExtentMismatch, at: -1) }
 
     // Reserve the last row before counting full pitches. Never form an
     // unused layer stride or add an untrusted span to the start offset.
     if layout.offset > buf_size || row_bytes > buf_size - layout.offset {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+        fail Invalid(misuse: .RangeOutOfBounds, at: -1)
     }
     pitches := (buf_size - layout.offset - row_bytes) / layout.bytes_per_row
     last := blocks_y - 1
     if last > pitches || size.layers - 1 > (pitches - last) / rows_per_layer {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+        fail Invalid(misuse: .RangeOutOfBounds, at: -1)
     }
     span := ((size.layers - 1) * rows_per_layer + last) * layout.bytes_per_row + row_bytes
     return CopyFootprint(
@@ -113,27 +107,25 @@ ValidateTexRegion(
     reg: TextureRegion,
     size: Extent,
 ): Invalid!void {
-    if tex_samples != 1 { fail Invalid(misuse: Misuse.SamplesMismatch, at: -1) }
+    if tex_samples != 1 { fail Invalid(misuse: .SamplesMismatch, at: -1) }
     if size.width <= 0 || size.height <= 0 || size.layers <= 0 {
-        fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
+        fail Invalid(misuse: .ExtentMismatch, at: -1)
     }
     if reg.mip < 0 || reg.mip >= tex_mips || reg.layer < 0 || reg.layer > tex_layers || size.layers > tex_layers - reg.layer {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+        fail Invalid(misuse: .RangeOutOfBounds, at: -1)
     }
     mw := MipDim(tex_w, reg.mip)
     mh := MipDim(tex_h, reg.mip)
     if reg.x < 0 || reg.y < 0 || size.width > mw - reg.x || size.height > mh - reg.y {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+        fail Invalid(misuse: .RangeOutOfBounds, at: -1)
     }
     row := RowOf(tex_fmt)
     bw := int(row.block_w)
     bh := int(row.block_h)
     if bw > 1 || bh > 1 {
-        if reg.x % bw != 0 || reg.y % bh != 0 {
-            fail Invalid(misuse: Misuse.AlignmentOffset, at: -1)
-        }
+        if reg.x % bw != 0 || reg.y % bh != 0 { fail Invalid(misuse: .AlignmentOffset, at: -1) }
         if (size.width % bw != 0 && reg.x + size.width != mw) || (size.height % bh != 0 && reg.y + size.height != mh) {
-            fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
+            fail Invalid(misuse: .ExtentMismatch, at: -1)
         }
     }
 }

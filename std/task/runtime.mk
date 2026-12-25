@@ -29,7 +29,7 @@ export CarriersInUse(): int {
 /// Windows (GuaranteedStackBytes), 0 on Linux, whose report runs on the
 /// carrier's alternate signal stack. O(1). Allocates nothing.
 export SlotGuarantee(): uint {
-    return if Target.os == Os.Windows { Trunc[uint](TaskGuarantee) } else { 0 }
+    return if Target.os == .Windows { Trunc[uint](TaskGuarantee) } else { 0 }
 }
 
 /// CarrierGuarantee is the same for a thread stack sys.ThreadStart made (a
@@ -37,7 +37,7 @@ export SlotGuarantee(): uint {
 /// Windows and the guard pages Windows keeps below it, 0 on Linux. O(1).
 /// Allocates nothing.
 export CarrierGuarantee(): uint {
-    return if Target.os == Os.Windows { 32768 + 3 * 4096 } else { 0 }
+    return if Target.os == .Windows { 32768 + 3 * 4096 } else { 0 }
 }
 
 /// YieldTask lets the running task wait its turn for the n-th time

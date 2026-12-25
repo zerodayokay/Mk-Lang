@@ -192,7 +192,7 @@ test "A dial to a closed port is Refused" (sys: &System) {
                     return
                 }
                 _ {
-                    Panic(sys.arena.Fmt("dial of a closed port: {e}", (e)).Must())
+                    Panic(sys.arena.Fmt("dial of a closed port: {e}").Must())
                 }
             }
         }
@@ -284,7 +284,7 @@ test "Cancelling the scope ends a blocked Read with Canceled, and the stream kee
     }
     l.Close()
     if got != 1 {
-        Panic(sys.arena.Fmt("the reader's got {got}, want 1", (got)).Must())
+        Panic(sys.arena.Fmt("the reader's got {got}, want 1").Must())
     }
 }
 
@@ -456,17 +456,11 @@ test "A Read and an Accept end with Canceled when cancelled at entry, while wait
         k := round % 3
         r := TnReadRound(sys.io, k)
         if r != 1 {
-            Panic(sys.arena.Fmt(
-                "TnReadRound round {round} kind {k}: got {r}, want 1",
-                (round, k, r),
-            ).Must())
+            Panic(sys.arena.Fmt("TnReadRound round {round} kind {k}: got {r}, want 1").Must())
         }
         a := TnAcceptRound(sys.io, k)
         if a != 1 {
-            Panic(sys.arena.Fmt(
-                "TnAcceptRound round {round} kind {k}: got {a}, want 1",
-                (round, k, a),
-            ).Must())
+            Panic(sys.arena.Fmt("TnAcceptRound round {round} kind {k}: got {a}, want 1").Must())
         }
     }
 }
@@ -561,7 +555,7 @@ test "IPv6 loopback listens on port 0, dials and echoes" (sys: &System) {
     }
     p := l.Port()
     Assert(p > 0 && p < 65536)
-    addr := sys.arena.Fmt("[::1]:{p}", (p)).Must()
+    addr := sys.arena.Fmt("[::1]:{p}").Must()
     var echoed := 0
     scope s := io.Scope() {
         s.go TnEcho(&l, io, mut echoed)
@@ -759,10 +753,7 @@ test "Listener.Addr reports bound IPv4 and IPv6 loopback addresses and Stream.Se
     }
     var bad := false
     c.SetBuffers(-1, 1024) else err {
-        match err {
-            Os { bad = true }
-            _ {}
-        }
+        if err is Os { bad = true }
     }
     Assert(bad)
 

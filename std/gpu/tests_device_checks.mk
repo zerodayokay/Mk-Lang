@@ -24,10 +24,7 @@ import std.runtime
 import std.window
 
 IsDeviceLost(e: Error): bool {
-    return match e {
-        DeviceLost(..) { true }
-        _ { false }
-    }
+    return e is DeviceLost(..)
 }
 
 // SelectedKind is the adapter the run selects, printing the skip reason when
@@ -112,8 +109,8 @@ test "device loss: at allocation, submit and completion, then Close and a new Op
         some(k) { k }
         none { return }
     }
-    for point in [LossPoint.Allocation, LossPoint.Submit, LossPoint.Completion] {
-        var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Validate)
+    for point in [LossPoint.Allocation, .Submit, .Completion] {
+        var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Validate)
         onerr dev.Abandon(sys.io)
         b := try NewStorageBuffer(mut dev, 256, "loss_b")
         onerr b.Close(mut dev)
@@ -128,13 +125,13 @@ test "device loss: at allocation, submit and completion, then Close and a new Op
         Assert(MapLost(mut dev, sys.io, &rb))
         b.Close(mut dev)
         rb.Close(mut dev)
-        vulkan := dev.Backend() == Backend.Vulkan
+        vulkan := dev.Backend() == .Vulkan
         l := dev.Close(sys.io)
         Assert(l.native == 0)
         // Close waited for the work a device told to be lost still had.
         Assert(!vulkan || l.errors == 0)
 
-        var again := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Validate)
+        var again := try OpenDeviceForKind(sys.heap, sys.io, kind, .Validate)
         onerr again.Abandon(sys.io)
         b2 := try NewStorageBuffer(mut again, 256, "reopen_b")
         onerr b2.Close(mut again)
@@ -159,8 +156,8 @@ PresentLoop(io: Io, dev: mut Device, sc: mut Swapchain, n: int): Error!bool {
                 cols := [ColorAttachment(
                     target: frame.View(),
                     resolve: none,
-                    load: Load.Clear(r: 0.2, g: 0.3, b: 0.4, a: 1.0),
-                    store: Store.Store,
+                    load: .Clear(r: 0.2, g: 0.3, b: 0.4, a: 1.0),
+                    store: .Store,
                 )]
                 var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "present"))
                 rp.End()
@@ -178,7 +175,7 @@ PresentLoop(io: Io, dev: mut Device, sc: mut Swapchain, n: int): Error!bool {
 // PresentFrames shows n cleared frames on a hidden window, or returns false
 // when presentation is unavailable (no window station or surface).
 PresentFrames(sys: &System, dev: mut Device, n: int): Error!bool {
-    if Target.os == Os.Windows { return try PresentWinFrames(sys.io, dev, n) }
+    if Target.os == .Windows { return try PresentWinFrames(sys.io, dev, n) }
     var opts := window.DefaultWindowOptions
     opts.visible = false
     opts.width = 64
@@ -246,7 +243,7 @@ test "device present: a window and its swapchain close in either order" (sys: &S
         some(k) { k }
         none { return }
     }
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict)
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Strict)
     defer AssertCleanLeaks(sys, dev)
     for window_first in [false, true, false, true] {
         try CloseWindowAndSwapchain(sys.io, mut dev, window_first)
@@ -265,7 +262,7 @@ CheckDeviceMxcsr(sys: &System, kind: str): Error!void {
     // The environment matters on the path programs ship, so the device runs
     // without debug layers, which add their own code to every call.
     m0 := MxcsrControl()
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Off)
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Off)
     defer AssertCleanLeaks(sys, dev)
     Assert(MxcsrControl() == m0)
 
@@ -291,7 +288,7 @@ CheckWinDeviceMxcsr(heap: &Heap, io: Io, kind: str): Error!void {
 }
 
 test "device MXCSR: unchanged across Open, pipeline creation, submit and present" (sys: &System) {
-    if Target.arch != Arch.X64 {
+    if Target.arch != .X64 {
         _ = sys.Print("skip: MXCSR is x86_64 only\n") else {}
         return
     }
@@ -299,7 +296,7 @@ test "device MXCSR: unchanged across Open, pipeline creation, submit and present
         some(k) { k }
         none { return }
     }
-    if Target.os == Os.Windows {
+    if Target.os == .Windows {
         // The native test window must be created and destroyed on one thread.
         io := runtime.Dedicated(sys.io)
         try scope s := io.ScopeOf[Error]() {
@@ -327,7 +324,7 @@ AllocationsOfFrames(sys: &System, kind: str, mode: DebugMode): Error!i64 {
         mut dev,
         TriVsSpirvZ,
         TriVsDxilZ,
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "fr_vs",
     )
@@ -337,7 +334,7 @@ AllocationsOfFrames(sys: &System, kind: str, mode: DebugMode): Error!i64 {
         mut dev,
         TriPsSpirvZ,
         TriPsDxilZ,
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "fr_ps",
     )
@@ -345,7 +342,7 @@ AllocationsOfFrames(sys: &System, kind: str, mode: DebugMode): Error!i64 {
     var empty_bgls: [0]&BindGroupLayout = []
     pl := try dev.NewPipelineLayout(&empty_bgls, 0, "fr_pl")
     defer pl.Close(mut dev)
-    tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
+    tgts := [ColorOf(.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
     pd.targets = &tgts
     pipe := try dev.NewRenderPipeline(sys.io, &pl, &vs, some(&ps), pd)
@@ -364,8 +361,8 @@ AllocationsOfFrames(sys: &System, kind: str, mode: DebugMode): Error!i64 {
         cols := [ColorAttachment(
             target: &rt_v,
             resolve: none,
-            load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-            store: Store.Store,
+            load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+            store: .Store,
         )]
         var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "frame"))
         rp.SetPipeline(&pipe)
@@ -387,9 +384,9 @@ test "device frames: 1000 recorded and submitted frames allocate nothing" (sys: 
     }
     // The debug layer checks the same frames, but the device keeps its
     // messages: D3D12 reports each command allocator, which a slow frame adds.
-    _ = try AllocationsOfFrames(sys, kind, DebugMode.Strict)
-    n := try AllocationsOfFrames(sys, kind, DebugMode.Off)
-    _ = sys.Print("device heap allocations across 1000 frames: {n}\n", (n)) else {}
+    _ = try AllocationsOfFrames(sys, kind, .Strict)
+    n := try AllocationsOfFrames(sys, kind, .Off)
+    _ = sys.Print("device heap allocations across 1000 frames: {n}\n") else {}
     Assert(n == 0)
 }
 
@@ -398,7 +395,7 @@ test "device writes: WriteBuffer ordered against submissions, odd-size texture c
         some(k) { k }
         none { return }
     }
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict)
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Strict)
     defer AssertCleanLeaks(sys, dev)
 
     // Two writes to one range around a submitted copy: the copy sees the
@@ -463,8 +460,8 @@ test "device writes: WriteBuffer ordered against submissions, odd-size texture c
     colors := [ColorAttachment(
         target: &layer_view,
         resolve: none,
-        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     desc := PassDesc(colors: &colors, depth: none, label: "layer 1")
     var layer_pass := layer_enc.RenderPass(&desc)
@@ -475,7 +472,7 @@ test "device writes: WriteBuffer ordered against submissions, odd-size texture c
     for i in 0..px.Len() {
         px[i] = Trunc[u8](i * 7 + 3)
     }
-    region := TextureRegion(texture: &tex, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All)
+    region := TextureRegion(texture: &tex, mip: 0, layer: 0, x: 0, y: 0, aspect: .All)
     size := Extent(width: 13, height: 7, layers: 2)
     try dev.WriteTexture(region, px[..], size)
     tight := try dev.ReadTexture(sys.arena, sys.io, region, size)
@@ -511,7 +508,7 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
         some(k) { k }
         none { return }
     }
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict)
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Strict)
     defer AssertCleanLeaks(sys, dev)
 
     rt := try DevNewRtTex(mut dev, 64, 64, 1, 1, "dyn_rt")
@@ -523,7 +520,7 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
         mut dev,
         QuadVsSpirvZ,
         QuadVsDxilZ,
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "dyn_vs",
     )
@@ -533,7 +530,7 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
         mut dev,
         QuadPsSpirvZ,
         QuadPsDxilZ,
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "dyn_ps",
     )
@@ -542,15 +539,15 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
         LayoutEntry(
             binding: 0,
             visibility: Visibility(vertex: false, fragment: true, compute: false),
-            kind: BindingKind.Uniform(dynamic: true, min_size: 16),
+            kind: .Uniform(dynamic: true, min_size: 16),
         ),
     ], "dyn_bgl")
     defer bgl.Close(mut dev)
     pl := try dev.NewPipelineLayout(&[&bgl], 0, "dyn_pl")
     defer pl.Close(mut dev)
-    attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &attrs)]
-    tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
+    attrs := [VertexAttribute(location: 0, format: .Float32x2, offset: 0)]
+    vls := [VertexLayout(stride: 8, step: .Vertex, attributes: &attrs)]
+    tgts := [ColorOf(.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
     pd.vertex_layouts = &vls
     pd.targets = &tgts
@@ -587,7 +584,7 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
     try dev.WriteBuffer(&ub, 0, ubytes[..])
     bg := try dev.NewBindGroup(
         &bgl,
-        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16))],
+        &[BindEntry(binding: 0, bound: .Buffer(b: &ub, offset: 0, size: 16))],
         "dyn_bg",
     )
     defer bg.Close(mut dev)
@@ -598,8 +595,8 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
     cols := [ColorAttachment(
         target: &rt_v,
         resolve: none,
-        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "dyn"))
     rp.SetPipeline(&pipe)
@@ -614,12 +611,7 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
 }
 
 TextureTooLarge(dev: mut Device, td: TextureDesc): bool {
-    tex := dev.NewTexture(td) else e {
-        return match e {
-            OutOfDeviceMemory { true }
-            _ { false }
-        }
-    }
+    tex := dev.NewTexture(td) else e return e is OutOfDeviceMemory
     tex.Close(dev)
     return false
 }
@@ -629,7 +621,7 @@ test "device versions: each adapter names its driver and API, and Open the same 
         some(k) { k }
         none { return }
     }
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Off)
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Off)
     defer AssertCleanLeaks(sys, dev)
     opened := dev.Info()
     all := try Adapters(sys.arena, sys.io, opened.id.backend)
@@ -637,9 +629,9 @@ test "device versions: each adapter names its driver and API, and Open the same 
     for ai in 0..all.Len() {
         ad := &all[ai]
         line := try sys.arena.Fmt("{ad}", (ad: *ad))
-        _ = sys.Print("{line}\n", (line)) else {}
+        _ = sys.Print("{line}\n") else {}
         Assert(ad.driver_version != 0 && line.StartsWith(ad.name))
-        if ad.id.backend == Backend.D3d12 {
+        if ad.id.backend == .D3d12 {
             Assert(ad.api_version >= 0xb000 && line.Has(", Direct3D 12 feature level 1"))
         } else {
             Assert(ad.api_version >> 22 == 1 && line.Has(", Vulkan 1."))
@@ -658,7 +650,7 @@ test "device limits: the largest buffer is the adapter's, and more is refused" (
         some(k) { k }
         none { return }
     }
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict)
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Strict)
     defer AssertCleanLeaks(sys, dev)
     lim := dev.Limits()
     portable := DefaultPortableLimits
@@ -666,14 +658,13 @@ test "device limits: the largest buffer is the adapter's, and more is refused" (
     u.storage = true
     u.copy_src = true
     u.copy_dst = true
-    ExpectBadBuf(mut dev, lim.max_buffer_size + 1, u, Misuse.LimitExceeded)
-    if dev.Backend() == Backend.D3d12 {
+    ExpectBadBuf(mut dev, lim.max_buffer_size + 1, u, .LimitExceeded)
+    if dev.Backend() == .D3d12 {
         Assert(lim.max_buffer_size >= portable.max_buffer_size && lim.max_buffer_size <= 2147483648)
         Assert(lim.max_storage_binding == portable.max_storage_binding)
     } else {
         _ = sys.Print(
-            "buffer {b}, storage binding {s}\n",
-            (b: lim.max_buffer_size, s: lim.max_storage_binding),
+            "buffer {lim.max_buffer_size}, storage binding {lim.max_storage_binding}\n",
         ) else {}
         // What Vulkan 1.3 asks of every driver.
         Assert(lim.max_buffer_size >= 1073741824 && lim.max_buffer_size < 4294967296)
@@ -681,7 +672,7 @@ test "device limits: the largest buffer is the adapter's, and more is refused" (
 
         // 1 TiB of texels: within the texture limits, past any allocation.
         var td := DefaultTextureDesc
-        td.format = TextureFormat.Rgba32Float
+        td.format = .Rgba32Float
         td.width = lim.max_texture_size
         td.height = lim.max_texture_size
         td.layers = lim.max_texture_layers

@@ -53,7 +53,7 @@ DigestBytes(a: &Arena, text: []u8, size: int, o: &Options, fault: int): str from
                 t.Push(";").Must()
                 seen += 1
                 if seen == fault {
-                    s.FailNext(sim.Op.Read, sim.Fault.Denied)
+                    s.FailNext(.Read, .Denied)
                 }
             }
             ok(none) {
@@ -61,12 +61,12 @@ DigestBytes(a: &Arena, text: []u8, size: int, o: &Options, fault: int): str from
                 break
             }
             err(Quote(line, column)) {
-                t.Push(a.Fmt("Q {line} {column}", (line, column)).Must()).Must()
+                t.Push(a.Fmt("Q {line} {column}").Must()).Must()
                 Assert(Sticky(mut rs))
                 break
             }
             err(TooLarge(line)) {
-                t.Push(a.Fmt("L {line}", (line)).Must()).Must()
+                t.Push(a.Fmt("L {line}").Must()).Must()
                 Assert(Sticky(mut rs))
                 break
             }
@@ -189,7 +189,6 @@ view struct CsvFeed {
 }
 
 CsvFill(src: mut CsvFeed, io: Io, dst: mut []u8): ReadError!int {
-    _ = io
     var n := src.bytes.Len() - src.pos
     if n > src.step { n = src.step }
     if n > dst.Len() { n = dst.Len() }
@@ -228,7 +227,7 @@ test "Next resumes where it was after a ReadError (repeatable)" (sys: &System) {
     a := sys.arena
     var text := Text.New(a)
     for i in 0..40 {
-        text.Push(a.Fmt("{i},\"q\"\"{i}\",tail\r\n\"multi\r\nline {i}\",x\r\n", (i)).Must()).Must()
+        text.Push(a.Fmt("{i},\"q\"\"{i}\",tail\r\n\"multi\r\nline {i}\",x\r\n").Must()).Must()
     }
     plain := Digest(a, text.Str(), 96, &DefaultOptions, 0)
     // A read fails after each record in turn, so the fault lands in every

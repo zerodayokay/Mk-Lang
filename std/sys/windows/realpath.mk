@@ -13,7 +13,6 @@
 // so x.\y leads into x beside it. A path with such a name (SameWhenPlain) keeps
 // the prefix, and so leads to what was opened.
 
-import std.core
 import std.raw
 
 const WinSmallPathUnits: int = 1024
@@ -129,10 +128,10 @@ StripFinalPrefix(p: *u16, units: int, out: mut []u8): int {
 /// InvalidPath for an unrepresentable path; any other error is the OS's.
 /// O(path) system calls; allocates pages only for paths over 1,024 UTF-16 units.
 export RealPath(p: []u8, out: mut []u8): OsResult {
-    if p.Len() == 0 { return FailWith(core.SysErr.NotFound) }
+    if p.Len() == 0 { return FailWith(.NotFound) }
     var small: [WinSmallPathUnits]u16 = [0; WinSmallPathUnits]
     wp := WidePath(PathOf(p), mut small)
-    if wp.err != core.SysErr.None { return FailWith(wp.err) }
+    if wp.err != .None { return FailWith(wp.err) }
     var h: uint = InvalidHandle
     unsafe "kernel32; wp.p is NUL-terminated" {
         h = CreateFileW(
@@ -178,12 +177,12 @@ export HandlePath(h: uint, out: mut []u8): OsResult {
         }
         var cap := int(n) + 1
         for _ in 0..WinRealPathMaxTries {
-            if cap > MaxPathUnits { return FailWith(core.SysErr.InvalidPath) }
+            if cap > MaxPathUnits { return FailWith(.InvalidPath) }
             bytes := PageRound(cap * SizeOf[u16]())
             m := Reserve(bytes, WinPageAlign)
             if raw.IsNull(m) || !Commit(m, bytes) {
                 FreeMap(m, bytes)
-                return FailWith(core.SysErr.Other)
+                return FailWith(.Other)
             }
             mp := raw.PtrCast[u8, u16](m)
             n2 := GetFinalPathNameByHandleW(h, mp, Trunc[u32](cap), FinalPathNormalizedDos)
@@ -200,6 +199,6 @@ export HandlePath(h: uint, out: mut []u8): OsResult {
             FreeMap(m, bytes)
             cap = int(n2) + 1
         }
-        return FailWith(core.SysErr.InvalidPath)
+        return FailWith(.InvalidPath)
     }
 }

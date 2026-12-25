@@ -257,7 +257,7 @@ export VmCodeFree(c: &VmCode, size: int) {
 /// both maintenance instructions.
 /// O(n / line); allocates nothing.
 export VmFlush(x: *u8, n: int) {
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         if n <= 0 { return }
         lo := raw.Addr(x)
         hi := lo + Trunc[uint](n)

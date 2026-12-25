@@ -55,10 +55,7 @@ test "tzdata FindFold and Names" (sys: &System) {
     Assert(gap_all.count == 0)
     var got_skipped := false
     _ = z.ResolveSec(1710037800) else err {
-        match err {
-            time.Skipped { got_skipped = true }
-            _ {}
-        }
+        if err is time.Skipped { got_skipped = true }
     }
     Assert(got_skipped)
     // 2024-11-03 01:30 local in New York is repeated (fall back 02:00 EDT -> 01:00 EST)
@@ -69,10 +66,7 @@ test "tzdata FindFold and Names" (sys: &System) {
     Assert(fold_all.t1 == 1730597400 + 18000)
     var got_repeated := false
     _ = z.ResolveSec(1730597400) else err {
-        match err {
-            time.Repeated { got_repeated = true }
-            _ {}
-        }
+        if err is time.Repeated { got_repeated = true }
     }
     Assert(got_repeated)
     // Unambiguous wall time 2024-01-15 12:00 local -> 1705320000 + 18000
@@ -129,10 +123,7 @@ test "time i64 extrema OffsetAtSec, PeriodAtSec, ResolveSec, ResolveAllSec" (sys
     east := time.Zone.Fixed(3600)
     var east_skipped := false
     _ = east.ResolveSec(time.PeriodNoStart) else err {
-        match err {
-            time.Skipped { east_skipped = true }
-            _ {}
-        }
+        if err is time.Skipped { east_skipped = true }
     }
     Assert(east_skipped)
     Assert(east.ResolveAllSec(time.PeriodNoStart).count == 0)
@@ -141,10 +132,7 @@ test "time i64 extrema OffsetAtSec, PeriodAtSec, ResolveSec, ResolveAllSec" (sys
     west := time.Zone.Fixed(-3600)
     var west_skipped := false
     _ = west.ResolveSec(time.PeriodNoEnd) else err {
-        match err {
-            time.Skipped { west_skipped = true }
-            _ {}
-        }
+        if err is time.Skipped { west_skipped = true }
     }
     Assert(west_skipped)
     Assert(west.ResolveAllSec(time.PeriodNoEnd).count == 0)

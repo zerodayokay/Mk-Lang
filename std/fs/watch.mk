@@ -60,11 +60,11 @@ export linear struct Watcher {
 
 // WatchKindOf maps core.IoWatch* codes to WatchKind.
 WatchKindOf(code: i64): WatchKind {
-    if code == i64(core.IoWatchCreate) { return WatchKind.Create }
-    if code == i64(core.IoWatchRemove) { return WatchKind.Remove }
-    if code == i64(core.IoWatchRename) { return WatchKind.Rename }
-    if code == i64(core.IoWatchOverflow) { return WatchKind.Overflow }
-    return WatchKind.Modify
+    if code == i64(core.IoWatchCreate) { return .Create }
+    if code == i64(core.IoWatchRemove) { return .Remove }
+    if code == i64(core.IoWatchRename) { return .Rename }
+    if code == i64(core.IoWatchOverflow) { return .Overflow }
+    return .Modify
 }
 
 /// Opens a file system watcher on path (a directory or single file) using
@@ -75,7 +75,6 @@ WatchKindOf(code: i64): WatchKind {
 /// O(subdirs) when recursive on Linux, else O(1); allocates internal watch
 /// state freed by Watcher.Close.
 export Watch(a: &Arena, io: Io, path: str, opts: WatchOptions): Error!Watcher {
-    _ = a
     h := try Check(rt.WatchOpen(io, path.AsBytes(), opts.recursive))
     return Watcher(h: Trunc[uint](h), nosh: [])
 }
@@ -109,7 +108,7 @@ export Watcher.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!WatchEvent f
     w = Zero[core.IoWords]()
     m := try Check(rt.WatchNext(io, self.h, big, mut w))
     if w.b != WatchStatusReady || m < 0 || m > i64(need) { fail Os(code: 0) }
-    s := rt.StrFrom(big[0..int(m)]) else fail Utf8Error
+    s := rt.StrFrom(big[0..m]) else fail Utf8Error
     return WatchEvent(kind: WatchKindOf(w.a), path: s)
 }
 

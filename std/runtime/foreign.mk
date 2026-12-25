@@ -452,7 +452,7 @@ End(g: Guard) {
 
 // Dead is what an entry of a released Foreign's Io answers: Canceled.
 Dead(): core.IoResult {
-    return core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0)
+    return core.IoResult(value: 0, err: .Canceled, os: 0)
 }
 
 FOpen(io: Io, a0: str, a1: u32): core.IoResult {

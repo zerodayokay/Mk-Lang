@@ -413,7 +413,6 @@ test "SIM-Tape-Concurrent-TagTask explicit task tags replay identically even whe
 
 // DivergedEarlyExit returns without executing its recorded sleep.
 DivergedEarlyExit(io: Io) {
-    _ = io
 }
 
 // DivergedWrongOp sleeps for a different duration than recorded.

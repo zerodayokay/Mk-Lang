@@ -152,7 +152,7 @@ ParseWith(
     trimmed := b[start..end]
     // Steps 2 and 3: remove tabs and newlines.
     clean := try RemoveTabs(a, trimmed)
-    var parser := NewParser(a, clean, trimmed, start, State.SchemeStart, Record.New(a))
+    var parser := NewParser(a, clean, trimmed, start, .SchemeStart, Record.New(a))
     if u := base {
         parser.has_base = true
         parser.base_special = SpecialIndex(u.Scheme().AsBytes())
@@ -275,7 +275,7 @@ Parser.Run(mut self): Error|OutOfMemory!void {
             .Query { try self.QueryState(c) }
             .Fragment { try self.FragmentState() }
         }
-        if step == Go.Stop { return }
+        if step == .Stop { return }
         if self.p >= self.text.Len() { return }
         self.p += 1
     }
@@ -286,7 +286,7 @@ Parser.Run(mut self): Error|OutOfMemory!void {
 Parser.Enter(mut self, next: State): Go {
     self.state = next
     self.buf = self.p + 1
-    return Go.Next
+    return .Next
 }
 
 // Parser.Back is "decrease pointer by 1" and Enter: next reads c again.
@@ -310,7 +310,7 @@ Parser.Overridden(&self): bool {
 // Parser.IsHostnameSetter is whether the state override is the hostname
 // state.
 Parser.IsHostnameSetter(&self): bool {
-    if o := self.over { return o == State.Hostname }
+    if o := self.over { return o == .Hostname }
     return false
 }
 
@@ -388,12 +388,12 @@ Parser.Shorten(mut self) {
 Parser.SchemeStartState(mut self, c: int): Error!Go {
     // Step 1: a letter starts the scheme; the buffer starts here.
     if c >= 0 && ascii.IsAlpha(Trunc[u8](c)) {
-        self.state = State.Scheme
+        self.state = .Scheme
         self.buf = self.p
-        return Go.Next
+        return .Next
     }
     // Step 2.
-    if !self.Overridden() { return self.Back(State.NoScheme) }
+    if !self.Overridden() { return self.Back(.NoScheme) }
     // Step 3.
     fail self.Bad()
 }
@@ -410,7 +410,7 @@ Parser.SchemeState(mut self, c: int): Error|OutOfMemory!Go {
         for self.p + 1 < self.text.Len() && IsSchemeByte(self.text[self.p + 1]) {
             self.p += 1
         }
-        return Go.Next
+        return .Next
     }
     // Step 2: the scheme ends.
     if c == CColon {
@@ -418,11 +418,11 @@ Parser.SchemeState(mut self, c: int): Error|OutOfMemory!Go {
         // Step 2.1: a setter may not change a scheme's kind.
         if self.Overridden() {
             special := IsSpecialScheme(buffer)
-            if self.url.special != special { return Go.Stop }
+            if self.url.special != special { return .Stop }
             if (self.HasCredentials() || self.url.port.IsSome()) && SameText(buffer, "file") {
-                return Go.Stop
+                return .Stop
             }
-            if self.IsFile() && IsEmptyHost(&self.url.host) { return Go.Stop }
+            if self.IsFile() && IsEmptyHost(&self.url.host) { return .Stop }
         }
         // Step 2.2.
         self.SetScheme(buffer)
@@ -431,30 +431,30 @@ Parser.SchemeState(mut self, c: int): Error|OutOfMemory!Go {
             if SamePort(self.url.port, self.url.dport) {
                 self.url.port = none
             }
-            return Go.Stop
+            return .Stop
         }
         // Steps 2.4 and 2.5.
-        if self.IsFile() { return self.Enter(State.File) }
+        if self.IsFile() { return self.Enter(.File) }
         // Step 2.6.
         if self.url.special && self.has_base && self.base_special == SpecialIndex(self.url.scheme) {
-            return self.Enter(State.SpecialRelativeOrAuthority)
+            return self.Enter(.SpecialRelativeOrAuthority)
         }
         // Step 2.7.
-        if self.url.special { return self.Enter(State.SpecialAuthoritySlashes) }
+        if self.url.special { return self.Enter(.SpecialAuthoritySlashes) }
         // Step 2.8.
         if self.Next() == CSlash {
             self.p += 1
-            return self.Enter(State.PathOrAuthority)
+            return self.Enter(.PathOrAuthority)
         }
         // Step 2.9: an opaque path.
         self.url.opaque = true
         self.url.opath = "".AsBytes()
-        return self.Enter(State.OpaquePath)
+        return self.Enter(.OpaquePath)
     }
     // Step 3: no scheme after all; start over.
     if !self.Overridden() {
         self.p = -1
-        return self.Enter(State.NoScheme)
+        return self.Enter(.NoScheme)
     }
     // Step 4.
     fail self.Bad()
@@ -471,12 +471,12 @@ Parser.NoSchemeState(mut self, c: int): Error!Go {
         self.url.opath = self.base.opath
         self.url.query = self.base.query
         self.url.fragment = some("".AsBytes())
-        return self.Enter(State.Fragment)
+        return self.Enter(.Fragment)
     }
     // Step 3.
-    if !self.BaseIsFile() { return self.Back(State.Relative) }
+    if !self.BaseIsFile() { return self.Back(.Relative) }
     // Step 4.
-    return self.Back(State.File)
+    return self.Back(.File)
 }
 
 // SpecialRelativeOrAuthorityState is the special relative or authority
@@ -485,10 +485,10 @@ Parser.SpecialRelativeOrAuthorityState(mut self, c: int): Go {
     // Step 1.
     if c == CSlash && self.Next() == CSlash {
         self.p += 1
-        return self.Enter(State.SpecialAuthorityIgnoreSlashes)
+        return self.Enter(.SpecialAuthorityIgnoreSlashes)
     }
     // Step 2.
-    return self.Back(State.Relative)
+    return self.Back(.Relative)
 }
 
 // PathOrAuthorityState is the path or authority state.
@@ -496,10 +496,10 @@ Parser.PathOrAuthorityState(mut self, c: int): Go {
     // Step 1.
     if c == CSlash {
         self.auth = self.p + 1
-        return self.Enter(State.Authority)
+        return self.Enter(.Authority)
     }
     // Step 2.
-    return self.Back(State.Path)
+    return self.Back(.Path)
 }
 
 // Parser.CopyBaseAuthority sets the URL's username, password, host and
@@ -516,7 +516,7 @@ Parser.RelativeState(mut self, c: int): OutOfMemory!Go {
     // Steps 1 and 2: the base's scheme is not "file".
     self.SetScheme(self.base.scheme)
     // Steps 3 and 4.
-    if c == CSlash || self.url.special && c == CBackslash { return self.Enter(State.RelativeSlash) }
+    if c == CSlash || self.url.special && c == CBackslash { return self.Enter(.RelativeSlash) }
     // Step 5.1.
     self.CopyBaseAuthority()
     try self.CloneBasePath()
@@ -524,36 +524,36 @@ Parser.RelativeState(mut self, c: int): OutOfMemory!Go {
     // Step 5.2.
     if c == CQuestion {
         self.url.query = some("".AsBytes())
-        return self.Enter(State.Query)
+        return self.Enter(.Query)
     }
     // Step 5.3.
     if c == CHash {
         self.url.fragment = some("".AsBytes())
-        return self.Enter(State.Fragment)
+        return self.Enter(.Fragment)
     }
     // Step 5.4.
     if c != Eof {
         self.url.query = none
         self.Shorten()
-        return self.Back(State.Path)
+        return self.Back(.Path)
     }
-    return Go.Next
+    return .Next
 }
 
 // RelativeSlashState is the relative slash state.
 Parser.RelativeSlashState(mut self, c: int): Go {
     // Step 1.
     if self.url.special && (c == CSlash || c == CBackslash) {
-        return self.Enter(State.SpecialAuthorityIgnoreSlashes)
+        return self.Enter(.SpecialAuthorityIgnoreSlashes)
     }
     // Step 2.
     if c == CSlash {
         self.auth = self.p + 1
-        return self.Enter(State.Authority)
+        return self.Enter(.Authority)
     }
     // Step 3.
     self.CopyBaseAuthority()
-    return self.Back(State.Path)
+    return self.Back(.Path)
 }
 
 // SpecialAuthoritySlashesState is the special authority slashes state.
@@ -561,10 +561,10 @@ Parser.SpecialAuthoritySlashesState(mut self, c: int): Go {
     // Step 1.
     if c == CSlash && self.Next() == CSlash {
         self.p += 1
-        return self.Enter(State.SpecialAuthorityIgnoreSlashes)
+        return self.Enter(.SpecialAuthorityIgnoreSlashes)
     }
     // Step 2.
-    return self.Back(State.SpecialAuthorityIgnoreSlashes)
+    return self.Back(.SpecialAuthorityIgnoreSlashes)
 }
 
 // SpecialAuthorityIgnoreSlashesState is the special authority ignore
@@ -574,10 +574,10 @@ Parser.SpecialAuthorityIgnoreSlashesState(mut self, c: int): Go {
     if c != CSlash && c != CBackslash {
         self.p -= 1
         self.auth = self.p + 1
-        return self.Enter(State.Authority)
+        return self.Enter(.Authority)
     }
     // Step 2: a slash is skipped.
-    return Go.Next
+    return .Next
 }
 
 // Parser.EndsAuthority is whether c ends an authority, a host or a port:
@@ -596,7 +596,7 @@ Parser.AuthorityState(mut self, c: int): Error|OutOfMemory!Go {
         self.at_seen = true
         self.last_at = self.p
         self.buf = self.p + 1
-        return Go.Next
+        return .Next
     }
     // Step 2: the authority ends.
     if self.EndsAuthority(c) {
@@ -617,26 +617,26 @@ Parser.AuthorityState(mut self, c: int): Error|OutOfMemory!Go {
         }
         // Step 2.2: back to the buffer's start, which the host state reads.
         self.p = self.buf - 1
-        self.state = State.Host
+        self.state = .Host
         self.brackets = false
-        return Go.Next
+        return .Next
     }
     // Step 3: take every byte up to the next '@' or end.
     self.Skip(StopPath | StopAt | self.BackslashStop())
-    return Go.Next
+    return .Next
 }
 
 // HostState is the host state and the hostname state.
 Parser.HostState(mut self, c: int): Error|OutOfMemory!Go {
     // Step 1: a file URL's host setter goes to the file host state.
-    if self.Overridden() && self.IsFile() { return self.Back(State.FileHost) }
+    if self.Overridden() && self.IsFile() { return self.Back(.FileHost) }
     // Step 2: a ':' outside brackets ends the host before a port.
     if c == CColon && !self.brackets {
         if self.buf == self.p { fail self.Bad() }
         if self.IsHostnameSetter() { fail self.Bad() }
         host := try ParseHost(self.a, self.Buffer(), !self.url.special)
         self.url.host = some(host)
-        return self.Enter(State.Port)
+        return self.Enter(.Port)
     }
     // Step 3: the host ends.
     if self.EndsAuthority(c) {
@@ -651,10 +651,10 @@ Parser.HostState(mut self, c: int): Error|OutOfMemory!Go {
         // Steps 3.3 to 3.5.
         host := try ParseHost(self.a, buffer, !self.url.special)
         self.url.host = some(host)
-        _ = self.Enter(State.PathStart)
+        _ = self.Enter(.PathStart)
         // Step 3.6.
-        if self.Overridden() { return Go.Stop }
-        return Go.Next
+        if self.Overridden() { return .Stop }
+        return .Next
     }
     // Step 4: the host goes on; brackets hide a ':'.
     if c == CLeftBracket {
@@ -664,7 +664,7 @@ Parser.HostState(mut self, c: int): Error|OutOfMemory!Go {
         self.brackets = false
     }
     self.Skip(StopPath | StopHost | self.BackslashStop())
-    return Go.Next
+    return .Next
 }
 
 // PortState is the port state.
@@ -674,7 +674,7 @@ Parser.PortState(mut self, c: int): Error!Go {
         for self.p + 1 < self.text.Len() && ascii.IsDigit(self.text[self.p + 1]) {
             self.p += 1
         }
-        return Go.Next
+        return .Next
     }
     // Step 2: the port ends.
     if self.EndsAuthority(c) || self.Overridden() {
@@ -688,12 +688,12 @@ Parser.PortState(mut self, c: int): Error!Go {
             value := Trunc[u16](port)
             self.url.port = if SamePort(some(value), self.url.dport) { none } else { some(value) }
             self.buf = self.p
-            if self.Overridden() { return Go.Stop }
+            if self.Overridden() { return .Stop }
         }
         // Step 2.2.
         if self.Overridden() { fail self.Bad() }
         // Step 2.3.
-        return self.Back(State.PathStart)
+        return self.Back(.PathStart)
     }
     // Step 3.
     fail self.Bad()
@@ -734,9 +734,9 @@ NormalizedDriveLetter(s: []u8): []u8 {
 Parser.FileState(mut self, c: int): OutOfMemory!Go {
     // Steps 1 and 2.
     self.SetScheme("file".AsBytes())
-    self.url.host = some(HostValue.Empty)
+    self.url.host = some(.Empty)
     // Step 3.
-    if c == CSlash || c == CBackslash { return self.Enter(State.FileSlash) }
+    if c == CSlash || c == CBackslash { return self.Enter(.FileSlash) }
     // Step 4: relative to a file base.
     if self.BaseIsFile() {
         // Step 4.1.
@@ -746,12 +746,12 @@ Parser.FileState(mut self, c: int): OutOfMemory!Go {
         // Step 4.2.
         if c == CQuestion {
             self.url.query = some("".AsBytes())
-            return self.Enter(State.Query)
+            return self.Enter(.Query)
         }
         // Step 4.3.
         if c == CHash {
             self.url.fragment = some("".AsBytes())
-            return self.Enter(State.Fragment)
+            return self.Enter(.Fragment)
         }
         // Step 4.4.
         if c != Eof {
@@ -761,18 +761,18 @@ Parser.FileState(mut self, c: int): OutOfMemory!Go {
             } else {
                 self.url.path.Clear()
             }
-            return self.Back(State.Path)
+            return self.Back(.Path)
         }
-        return Go.Next
+        return .Next
     }
     // Step 5.
-    return self.Back(State.Path)
+    return self.Back(.Path)
 }
 
 // FileSlashState is the file slash state.
 Parser.FileSlashState(mut self, c: int): OutOfMemory!Go {
     // Step 1.
-    if c == CSlash || c == CBackslash { return self.Enter(State.FileHost) }
+    if c == CSlash || c == CBackslash { return self.Enter(.FileHost) }
     // Step 2.1.
     if self.BaseIsFile() {
         self.url.host = self.base.host
@@ -781,7 +781,7 @@ Parser.FileSlashState(mut self, c: int): OutOfMemory!Go {
         }
     }
     // Step 2.2.
-    return self.Back(State.Path)
+    return self.Back(.Path)
 }
 
 // FileHostState is the file host state.
@@ -793,27 +793,27 @@ Parser.FileHostState(mut self, c: int): Error|OutOfMemory!Go {
         // Step 1.1: a drive letter is the path's first segment; the path
         // state goes on with this buffer.
         if !self.Overridden() && IsDriveLetter(buffer) {
-            self.state = State.Path
-            return Go.Next
+            self.state = .Path
+            return .Next
         }
         // Step 1.2.
         if buffer.Len() == 0 {
-            self.url.host = some(HostValue.Empty)
-            if self.Overridden() { return Go.Stop }
-            return self.Enter(State.PathStart)
+            self.url.host = some(.Empty)
+            if self.Overridden() { return .Stop }
+            return self.Enter(.PathStart)
         }
         // Step 1.3.
         var host := try ParseHost(self.a, buffer, !self.url.special)
         if IsLocalhost(&host) {
-            host = HostValue.Empty
+            host = .Empty
         }
         self.url.host = some(host)
-        if self.Overridden() { return Go.Stop }
-        return self.Enter(State.PathStart)
+        if self.Overridden() { return .Stop }
+        return self.Enter(.PathStart)
     }
     // Step 2: take every byte up to the end.
     self.Skip(StopPath | StopBackslash)
-    return Go.Next
+    return .Next
 }
 
 // IsLocalhost is whether h is the domain "localhost".
@@ -828,29 +828,29 @@ IsLocalhost(h: &HostValue): bool {
 Parser.PathStartState(mut self, c: int): OutOfMemory!Go {
     // Step 1.
     if self.url.special {
-        if c != CSlash && c != CBackslash { return self.Back(State.Path) }
-        return self.Enter(State.Path)
+        if c != CSlash && c != CBackslash { return self.Back(.Path) }
+        return self.Enter(.Path)
     }
     // Step 2.
     if !self.Overridden() && c == CQuestion {
         self.url.query = some("".AsBytes())
-        return self.Enter(State.Query)
+        return self.Enter(.Query)
     }
     // Step 3.
     if !self.Overridden() && c == CHash {
         self.url.fragment = some("".AsBytes())
-        return self.Enter(State.Fragment)
+        return self.Enter(.Fragment)
     }
     // Step 4.
     if c != Eof {
-        if c != CSlash { return self.Back(State.Path) }
-        return self.Enter(State.Path)
+        if c != CSlash { return self.Back(.Path) }
+        return self.Enter(.Path)
     }
     // Step 5.
     if self.Overridden() && self.url.host.IsNone() {
         try self.url.path.Push("".AsBytes())
     }
-    return Go.Next
+    return .Next
 }
 
 // The stop bytes of the scanning loops: a byte with one of a loop's bits
@@ -882,7 +882,7 @@ StopTable(): [128]u8 {
 Parser.Skip(mut self, stop: u8) {
     text := self.text
     var p := self.p + 1
-    for p < text.Len() && (text[p] >= 0x80 || Stops[int(text[p])] & stop == 0) {
+    for p < text.Len() && (text[p] >= 0x80 || Stops[text[p]] & stop == 0) {
         p += 1
     }
     self.p = p - 1
@@ -931,14 +931,14 @@ Parser.PathState(mut self, c: int): OutOfMemory!Go {
         // Step 1.6.
         if end == CQuestion {
             self.url.query = some("".AsBytes())
-            return self.Enter(State.Query)
+            return self.Enter(.Query)
         }
         // Step 1.7.
         if end == CHash {
             self.url.fragment = some("".AsBytes())
-            return self.Enter(State.Fragment)
+            return self.Enter(.Fragment)
         }
-        return Go.Next
+        return .Next
     }
     // Step 1: the segment ends.
     if self.EndsSegment(c) {
@@ -968,19 +968,19 @@ Parser.PathState(mut self, c: int): OutOfMemory!Go {
         // Step 1.6.
         if c == CQuestion {
             self.url.query = some("".AsBytes())
-            return self.Enter(State.Query)
+            return self.Enter(.Query)
         }
         // Step 1.7.
         if c == CHash {
             self.url.fragment = some("".AsBytes())
-            return self.Enter(State.Fragment)
+            return self.Enter(.Fragment)
         }
-        return Go.Next
+        return .Next
     }
     // Step 2: the segment goes on; take every byte up to its end.
     base := if self.Overridden() { StopPathSet } else { StopPath }
     self.Skip(base | self.BackslashStop())
-    return Go.Next
+    return .Next
 }
 
 // The kinds of byte PathRun tells apart.
@@ -1052,17 +1052,17 @@ Parser.OpaquePathState(mut self, c: int): OutOfMemory!Go {
         }
         if c == CQuestion {
             self.url.query = some("".AsBytes())
-            return self.Enter(State.Query)
+            return self.Enter(.Query)
         }
         if c == CHash {
             self.url.fragment = some("".AsBytes())
-            return self.Enter(State.Fragment)
+            return self.Enter(.Fragment)
         }
-        return Go.Next
+        return .Next
     }
     // Steps 3 and 4: take every byte up to the end.
     self.Skip(StopQuestion | StopHash)
-    return Go.Next
+    return .Next
 }
 
 // EncodeTrailingSpace is s encoded with the C0 control set and "%20"
@@ -1086,14 +1086,14 @@ Parser.QueryState(mut self, c: int): OutOfMemory!Go {
         self.url.query = some(try Encode(self.a, self.Buffer(), bit))
         if c == CHash {
             self.url.fragment = some("".AsBytes())
-            return self.Enter(State.Fragment)
+            return self.Enter(.Fragment)
         }
-        return Go.Next
+        return .Next
     }
     // Step 3: take every byte up to the end.
     stop := if self.Overridden() { 0 } else { StopHash }
     self.Skip(stop)
-    return Go.Next
+    return .Next
 }
 
 // FragmentState is the fragment state: the rest of the input, encoded
@@ -1101,5 +1101,5 @@ Parser.QueryState(mut self, c: int): OutOfMemory!Go {
 Parser.FragmentState(mut self): OutOfMemory!Go {
     self.p = self.text.Len()
     self.url.fragment = some(try Encode(self.a, self.text[self.buf..], InFragment))
-    return Go.Next
+    return .Next
 }

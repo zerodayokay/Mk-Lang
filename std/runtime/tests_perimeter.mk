@@ -48,7 +48,6 @@ ForeignTidWorker(p: &ForeignTidProbe) {
 }
 
 ForeignTidMain(p: &ForeignTidProbe, unused: int) {
-    _ = unused
     p.main_tid.Store(ThreadId(), atomic.Release)
 }
 

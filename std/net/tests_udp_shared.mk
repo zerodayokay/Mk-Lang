@@ -40,10 +40,7 @@ test "Datagram.LocalAddr, Connect, SetBuffers and connected SharedDatagram.Send(
     try a.SetBuffers(0, 16384)
     var bad_buf := false
     a.SetBuffers(-1, 1024) else err {
-        match err {
-            Os { bad_buf = true }
-            _ {}
-        }
+        if err is Os { bad_buf = true }
     }
     Assert(bad_buf)
 

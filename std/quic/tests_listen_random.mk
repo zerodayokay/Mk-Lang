@@ -35,9 +35,9 @@ LrNative(): Io {
 // LrRandom draws from the system, except that draw number Lr.bad (from 0)
 // answers Other.
 LrRandom(io: Io, buf: mut []u8): core.IoResult {
-    if Lr.draws.Add(1) == Lr.bad.Load() { return core.IoResult(err: core.SysErr.Other, ..zero) }
-    LrNative().Random(mut buf[..]) else return core.IoResult(err: core.SysErr.Other, ..zero)
-    return core.IoResult(err: core.SysErr.None, ..zero)
+    if Lr.draws.Add(1) == Lr.bad.Load() { return core.IoResult(err: .Other, ..zero) }
+    LrNative().Random(mut buf[..]) else return core.IoResult(err: .Other, ..zero)
+    return core.IoResult(err: .None, ..zero)
 }
 
 const LrTable = core.IoTable(open: task.NativeTable.open, read: task.NativeTable.read, write: task.NativeTable.write,

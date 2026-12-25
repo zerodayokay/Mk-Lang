@@ -402,10 +402,7 @@ ConnectH2OrH1(
             h1_out,
         ) else e {
             err = some(e)
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             expired = task.LimitHit(&s, canceled)
             none
         }), h.Alloc())
@@ -432,7 +429,7 @@ BuildH2RequestFields(
     var auth_t := Text.New(a)
     try auth_t.Push(u.Hostname())
     if p := u.Port() {
-        try auth_t.Push(try a.Fmt(":{p}", (p)))
+        try auth_t.Push(try a.Fmt(":{p}"))
     }
     auth := auth_t.Done()
 
@@ -469,7 +466,7 @@ BuildH2RequestFields(
     }
     if streamed {
         if n := slen {
-            try out.Push(H2ReqField(name: "content-length", value: try a.Fmt("{n}", (n))))
+            try out.Push(H2ReqField(name: "content-length", value: try a.Fmt("{n}")))
         }
     } else if body.Len() > 0 || method == "POST" || method == "PUT" || method == "PATCH" {
         try out.Push(H2ReqField(name: "content-length", value: try a.Fmt("{n}", (n: body.Len()))))
@@ -547,7 +544,7 @@ SendH2Body(io: Io, conn: &h2.Conn, sref: h2.StreamRef, body: []u8, st: mut Strea
                 for sent < expect {
                     rem := expect - sent
                     want := if rem < i64(StreamPiece) { int(rem) } else { StreamPiece }
-                    k := (*r).Read(mut buf[0..want]) else {
+                    k := r.Read(mut buf[0..want]) else {
                         try CancelCheck(io)
                         fail ReadError
                     }
@@ -562,7 +559,7 @@ SendH2Body(io: Io, conn: &h2.Conn, sref: h2.StreamRef, body: []u8, st: mut Strea
                 }
             } else {
                 for {
-                    k := (*r).Read(mut buf) else {
+                    k := r.Read(mut buf) else {
                         try CancelCheck(io)
                         fail ReadError
                     }
@@ -602,10 +599,7 @@ Client.FinishH2Exchange(
     key: Origin,
 ): Error!Exchange from a, self {
     SendH2Body(io, conn, sref, body, st) else e {
-        match e {
-            net.StreamReset {}
-            _ { fail e }
-        }
+        if !(e is net.StreamReset) { fail e }
     }
     var expired := false
     var err: ?Error = none
@@ -616,10 +610,7 @@ Client.FinishH2Exchange(
         hs.CancelAfter(self.limits.response_header)
         if res := TryH2Head(a, io, conn, sref) else e {
             err = some(MapH2Error(e))
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             expired = task.LimitHit(&hs, canceled)
             none
         } {
@@ -658,8 +649,8 @@ Client.FinishH2Exchange(
         status,
         headers: final_hs,
         client: self,
-        carrier: Carrier.H2(m: hm),
-        version: HttpVersion.Http2,
+        carrier: .H2(m: hm),
+        version: .Http2,
         reader: rd,
         io,
         key,

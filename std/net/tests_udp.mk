@@ -143,7 +143,7 @@ test "Udp: the largest IPv4 datagram, 65,507 bytes, goes whole (Windows); a larg
     // Python's socket module in WSL), so a Recv there
     // would wait forever. The refusal of 65,508 bytes below is local and
     // runs on both.
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         a.Send(io, big[0..65_507], TuLo(false, b.Port())) else {
             Assert(false)
         }
@@ -202,7 +202,7 @@ test "Udp: a [::] socket serves an IPv4 and an IPv6 peer; the IPv4 peer is unmap
     w6 := TuLo(true, c6.Port())
     Assert(n3 == 1 && buf[0] == 6 && TuSame(&p6, &w6))
     // An IPv4-mapped destination from an IPv4 socket goes as IPv4.
-    m := ParseAddr(sys.arena.Fmt("[::ffff:127.0.0.1]:{ps}", (ps)).Must()) else {
+    m := ParseAddr(sys.arena.Fmt("[::ffff:127.0.0.1]:{ps}").Must()) else {
         Panic("ParseAddr failed")
     }
     c4.Send(io, msg[0..1], m) else {
@@ -758,7 +758,7 @@ test "Udp: 500 cycles of Bind, Send, Recv and Close with failing Binds and Sends
     d := h1 - h0
     if h0 >= 0 && (d > 8 || d < -8) {
         var o := sys.Stdout()
-        _ = Print(mut o, "handles moved by {d} from {h0}, at most 8\n", (d, h0)) else {
+        _ = Print(mut o, "handles moved by {d} from {h0}, at most 8\n") else {
         }
         _ = o.Flush() else {
         }
@@ -1114,7 +1114,7 @@ test "Resolve: a lookup waiting on the network ends at a cancel, and nothing wri
     var codes: [10]int = [0; 10]
     for k in 0..32 {
         // A fresh name each round and each run, so no cache answers it.
-        host := sys.arena.Fmt("mk-net2-{k}-{seed}.invalid", (k, seed)).Must()
+        host := sys.arena.Fmt("mk-net2-{k}-{seed}.invalid").Must()
         started := raw.Atomic[u32].New(0)
         var code := 0
         scope s := io.Scope() {

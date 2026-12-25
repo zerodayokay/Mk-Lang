@@ -40,7 +40,6 @@ SimTrReuseAccept(io: Io, l: &net.Listener, cnt: &raw.Atomic[int]) {
 }
 
 SimTrReuseBody(io: Io, h: &Heap) {
-    _ = h
     var o := net.DefaultListenOptions
     o.reuse_port = true
     l1 := net.ListenWith(io, "127.0.0.1:8123", o).Must()

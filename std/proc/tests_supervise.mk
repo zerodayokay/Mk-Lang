@@ -58,7 +58,7 @@ PtAddr(b: mut [32]u8, port: i64): str from b {
 PtDialWait(io: Io, addr: str): core.IoResult {
     for _ in 0..40 {
         d := core.IoDial(io, addr)
-        if d.err != core.SysErr.AddrInUse { return d }
+        if d.err != .AddrInUse { return d }
         io.NoCancel().Sleep(core.DurationOf(250_000_000)) else {
         }
     }
@@ -90,9 +90,7 @@ PtSendAll(io: Io, s: uint, data: []u8): bool {
     var off := 0
     for off < data.Len() {
         w := core.IoSend(io, s, data[off..])
-        if w.err != core.SysErr.None || w.value <= 0 || Trunc[int](w.value) > data.Len() - off {
-            return false
-        }
+        if w.err != .None || w.value <= 0 || Trunc[int](w.value) > data.Len() - off { return false }
         off += Trunc[int](w.value)
     }
     return true
@@ -102,11 +100,11 @@ PtSendAll(io: Io, s: uint, data: []u8): bool {
 PtDial(io: Io, port: i64, bad: mut PtBad): uint {
     var ab: [32]u8 = [0; 32]
     d := PtDialWait(io, PtAddr(mut ab, port))
-    if d.err == core.SysErr.Canceled {
+    if d.err == .Canceled {
         bad.canceled += 1
         return 0
     }
-    if d.err != core.SysErr.None {
+    if d.err != .None {
         bad.dial += 1
         bad.os = d.os
         return 0
@@ -124,8 +122,8 @@ PtQuery(io: Io, s: uint, cmd: u8, bad: mut PtBad): i64 {
     if PtSendAll(io, s, &q) {
         for n < 8 {
             r := core.IoRecv(io, s, mut got[n..])
-            if r.err != core.SysErr.None || r.value <= 0 {
-                if r.err == core.SysErr.Canceled {
+            if r.err != .None || r.value <= 0 {
+                if r.err == .Canceled {
                     bad.canceled += 1
                     return 0
                 }
@@ -161,7 +159,7 @@ PtAsk(io: Io, port: i64, cmd: u8, bad: mut PtBad): i64 {
         var sink: [16]u8 = [0; 16]
         for {
             r := core.IoRecv(io, s, mut sink)
-            if r.err != core.SysErr.None || r.value <= 0 { break }
+            if r.err != .None || r.value <= 0 { break }
         }
     }
     _ = core.IoClose(io, s)
@@ -186,13 +184,13 @@ struct PtBad {
 PtServe(io: Io, l: uint, id: [8]u8) {
     for {
         a := core.IoAccept(io, l)
-        if a.err != core.SysErr.None {
+        if a.err != .None {
             Exit(3)
         }
         s := Trunc[uint](a.value)
         var q: [1]u8 = [0]
         r := core.IoRecv(io, s, mut q)
-        if r.err == core.SysErr.None && r.value == 1 {
+        if r.err == .None && r.value == 1 {
             _ = PtSendAll(io, s, &id)
             if q[0] == 112 {
                 Panic("raw worker panic on request")
@@ -201,7 +199,7 @@ PtServe(io: Io, l: uint, id: [8]u8) {
                 var sink: [16]u8 = [0; 16]
                 for {
                     w := core.IoRecv(io, s, mut sink)
-                    if w.err != core.SysErr.None || w.value <= 0 { break }
+                    if w.err != .None || w.value <= 0 { break }
                 }
             }
         }
@@ -229,7 +227,7 @@ PtWorker(sys: &System, l: &PtListener): PtStop!void {
 // process exits 0 and the parent restarts it (the backoff block).
 PtOnce(sys: &System, l: &PtListener): PtStop!void {
     a := core.IoAccept(sys.io, l.h)
-    if a.err != core.SysErr.None { fail PtStop }
+    if a.err != .None { fail PtStop }
     s := Trunc[uint](a.value)
     var q: [1]u8 = [0]
     _ = core.IoRecv(sys.io, s, mut q)
@@ -242,10 +240,10 @@ PtOnce(sys: &System, l: &PtListener): PtStop!void {
 // new one on a loopback port the OS picks; port is 0 in a child.
 PtListen(io: Io, port: mut i64): PtListener {
     i := core.IoInherited(io)
-    if i.err == core.SysErr.None { return PtListener(h: Trunc[uint](i.value)) }
-    Assert(i.err == core.SysErr.NotFound)
+    if i.err == .None { return PtListener(h: Trunc[uint](i.value)) }
+    Assert(i.err == .NotFound)
     r := core.IoListen(io, "127.0.0.1:0")
-    Assert(r.err == core.SysErr.None && r.value != 0 && r.os > 0)
+    Assert(r.err == .None && r.value != 0 && r.os > 0)
     *port = r.os
     return PtListener(h: Trunc[uint](r.value))
 }
@@ -256,7 +254,7 @@ PtGone(io: Io, l: PtListener, port: i64) {
     _ = core.IoClose(io, l.h)
     var ab: [32]u8 = [0; 32]
     d := PtDialWait(io, PtAddr(mut ab, port))
-    Assert(d.err == core.SysErr.Refused)
+    Assert(d.err == .Refused)
 }
 
 // PtHas: x is one of the first n ids.
@@ -364,11 +362,7 @@ test "Supervise: a worker's panic restarts that worker while the others keep ser
     bc := r.bad.canceled
     bo := r.bad.os
     st := r.stale
-    _ = Print(
-        mut out,
-        "new {nw} dial {bd} short {bs} canceled {bc} os {bo} stale {st}\n",
-        (nw, bd, bs, bc, bo, st),
-    ) else {
+    _ = Print(mut out, "new {nw} dial {bd} short {bs} canceled {bc} os {bo} stale {st}\n") else {
     }
     _ = out.Flush() else {
     }
@@ -467,30 +461,23 @@ test "Supervise: a worker that keeps exiting is restarted three times at once, t
     var out := sys.Stdout()
     bd := bad.dial
     bs := bad.short
-    _ = Print(
-        mut out,
-        "asks {n} dial {bd} short {bs} took {took} trace{rep}\n",
-        (n, bd, bs, took, rep),
-    ) else {
+    _ = Print(mut out, "asks {n} dial {bd} short {bs} took {took} trace{rep}\n") else {
     }
     _ = out.Flush() else {
     }
     if got != "Canceled" {
-        Panic(sys.arena.Fmt("SuperviseOn ended with {got}; trace{rep}", (got, rep)).Must())
+        Panic(sys.arena.Fmt("SuperviseOn ended with {got}; trace{rep}").Must())
     }
     // Six lives, each serving one ask on the inherited listener, and no
     // short answer. A failed dial is reported, not judged: it reaches no
     // life (PtDialWait's AddrInUse after its 40 waits, on a machine whose
     // dynamic ports TIME_WAIT holds), and PtLives asks again.
     if n != 6 || bad.short != 0 {
-        Panic(sys.arena.Fmt(
-            "asks {n} short {bs}, want 6 0 (dial {bd}); trace{rep}",
-            (n, bs, bd, rep),
-        ).Must())
+        Panic(sys.arena.Fmt("asks {n} short {bs}, want 6 0 (dial {bd}); trace{rep}").Must())
     }
     why := PtBackoffCheck(sys.arena, &k, &at, &arg, m)
     if why != "" {
-        Panic(sys.arena.Fmt("{why}; trace{rep}", (why, rep)).Must())
+        Panic(sys.arena.Fmt("{why}; trace{rep}").Must())
     }
     Assert(took < 60_000_000_000)
     PtGone(sys.io, l, port)
@@ -533,12 +520,12 @@ PtTraceText(
     arg: &[SlotTraceMax]i64,
     m: int,
 ): str from a {
-    var t := a.Fmt(" ({m} events)", (m)).Must()
+    var t := a.Fmt(" ({m} events)").Must()
     for i in 0..m {
         kind := k[i]
         us := (at[i] - at[0]) / 1000
         x := arg[i]
-        t = a.Fmt("{t} {kind}@{us}:{x}", (t, kind, us, x)).Must()
+        t = a.Fmt("{t} {kind}@{us}:{x}").Must()
     }
     return t
 }
@@ -576,7 +563,7 @@ PtBackoffCheck(
     arg: &[SlotTraceMax]i64,
     m: int,
 ): str from a {
-    if m < 18 { return a.Fmt("{m} events, want at least 18", (m)).Must() }
+    if m < 18 { return a.Fmt("{m} events, want at least 18").Must() }
     if k[0] != SlotStart || k[1] != SlotExited || arg[1] != 0 {
         return "life 1 is not a start and an exit with 0"
     }
@@ -585,37 +572,28 @@ PtBackoffCheck(
         i := 2 + 3 * j
         if k[i] != SlotDecided || arg[i] != want[j] * BackoffFirst {
             r := j + 1
-            return a.Fmt("event {i} is not restart {r}'s decision with its delay", (i, r)).Must()
+            return a.Fmt("event {i} is not restart {r}'s decision with its delay").Must()
         }
         // Event i - 1 is the exit before this decision: index 1 when j is
         // 0, else checked as SlotExited in the iteration before.
         late := at[i] - at[i - 1]
         if late >= BackoffFirst / 2 {
             r := j + 1
-            return a.Fmt(
-                "restart {r} was decided {late} ns after the exit before it",
-                (r, late),
-            ).Must()
+            return a.Fmt("restart {r} was decided {late} ns after the exit before it").Must()
         }
         if j == 5 { break }
         if k[i + 1] != SlotStart || k[i + 2] != SlotExited || arg[i + 2] != 0 {
             l := j + 2
-            return a.Fmt("events {i} on are not life {l}'s start and exit with 0", (i, l)).Must()
+            return a.Fmt("events {i} on are not life {l}'s start and exit with 0").Must()
         }
         gap := at[i + 1] - at[i]
         if arg[i] == 0 && gap >= BackoffFirst / 2 {
             r := j + 1
-            return a.Fmt(
-                "restart {r} is at once but started {gap} ns after its decision",
-                (r, gap),
-            ).Must()
+            return a.Fmt("restart {r} is at once but started {gap} ns after its decision").Must()
         }
         if arg[i] > 0 && gap < arg[i] {
             r := j + 1
-            return a.Fmt(
-                "restart {r} started {gap} ns after its decision, before its delay",
-                (r, gap),
-            ).Must()
+            return a.Fmt("restart {r} started {gap} ns after its decision, before its delay").Must()
         }
     }
     return ""
@@ -655,7 +633,7 @@ test "Supervise: a cancel at 0, 1, 20 and 200 ms ends every worker before Superv
 // joins. No child ever runs this block.
 test "Supervise: a failed first start of a worker is SuperviseOn's error, and nothing keeps running" (sys: &System) {
     d := core.IoOpenDir(sys.io, ".")
-    Assert(d.err == core.SysErr.None && d.value != 0)
+    Assert(d.err == .None && d.value != 0)
     h := Trunc[uint](d.value)
     l := PtListener(h)
     var got := ""
@@ -750,12 +728,7 @@ PrClient(s: &Scope, io: Io, port: int, ok: mut int) {
 // PrRefused: a dial of port is refused, so no process holds the listener.
 PrRefused(io: Io, port: int): bool {
     var ab: [32]u8 = [0; 32]
-    c := PrDial(io, PrDec(mut ab, "127.0.0.1:", port)) else e {
-        return match e {
-            net.Refused { true }
-            _ { false }
-        }
-    }
+    c := PrDial(io, PrDec(mut ab, "127.0.0.1:", port)) else e return e is net.Refused
     c.Close()
     return false
 }
@@ -797,7 +770,7 @@ test "Supervise: the exported function over net.Listen restarts a worker that pa
         after = "refused"
     }
     var out := sys.Stdout()
-    _ = Print(mut out, "ok {ok} supervise {got} after {after}\n", (ok, got, after)) else {
+    _ = Print(mut out, "ok {ok} supervise {got} after {after}\n") else {
     }
     _ = out.Flush() else {
     }
@@ -864,22 +837,22 @@ test "Supervise: three restarts at once, then 1 s doubling to 30 s; a slow resta
 // can make a native procwait fail on demand, so the rule is the function
 // Slot calls, checked for every error.
 test "Supervise: only Canceled ends a slot whose wait failed" (sys: &System) {
-    Assert(WaitEnds(core.SysErr.Canceled))
+    Assert(WaitEnds(.Canceled))
     var others: [14]core.SysErr = [
-        core.SysErr.NotFound,
-        core.SysErr.Exists,
-        core.SysErr.Denied,
-        core.SysErr.IsDirectory,
-        core.SysErr.NotDirectory,
-        core.SysErr.NoSpace,
-        core.SysErr.InvalidPath,
-        core.SysErr.Closed,
-        core.SysErr.Refused,
-        core.SysErr.Reset,
-        core.SysErr.AddrInUse,
-        core.SysErr.Unreachable,
-        core.SysErr.InvalidAddress,
-        core.SysErr.Other,
+        .NotFound,
+        .Exists,
+        .Denied,
+        .IsDirectory,
+        .NotDirectory,
+        .NoSpace,
+        .InvalidPath,
+        .Closed,
+        .Refused,
+        .Reset,
+        .AddrInUse,
+        .Unreachable,
+        .InvalidAddress,
+        .Other,
     ]
     for x in others {
         Assert(!WaitEnds(x))
@@ -995,7 +968,7 @@ test "Supervise: in a worker, a Listen of another port binds it anew, and the Li
         // A port nobody holds: bound and closed through the runtime, so the
         // inherited listener is not asked for it.
         r := core.IoListen(sys.io, "127.0.0.1:0")
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             Exit(5)
         }
         q := Trunc[int](r.os)

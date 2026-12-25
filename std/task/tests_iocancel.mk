@@ -31,7 +31,7 @@ XfClose(h: uint) {
 // XfSignal is the test's ForeignOps.signal: these records are no
 // children.
 XfSignal(h: uint, sig: u32): core.IoResult {
-    return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
+    return core.IoResult(value: 0, err: .Unsupported, os: 0)
 }
 
 const XfOps = rt.ForeignOps(close: XfClose, signal: XfSignal)
@@ -60,7 +60,7 @@ test "RT-Os-Foreign a foreign record's close reaches its ops once, by close and 
         for k in 0..4 {
             h := XfNew(k >= 2, true)
             if k % 2 == 0 {
-                Assert(NativeClose(sys.io, h).err == core.SysErr.None)
+                Assert(NativeClose(sys.io, h).err == .None)
             } else {
                 rt.Abandon(h)
             }
@@ -71,7 +71,7 @@ test "RT-Os-Foreign a foreign record's close reaches its ops once, by close and 
         // No ops: the record is freed and nothing is called; os 0x5EED
         // is never given to the OS (a close of it would fail).
         g := XfNew(false, false)
-        Assert(NativeClose(sys.io, g).err == core.SysErr.None)
+        Assert(NativeClose(sys.io, g).err == .None)
         rt.Abandon(XfNew(true, false))
         Assert(XfSeen.n.Load() == want)
         if round == 0 {
@@ -89,7 +89,7 @@ XwChild(io: Io): never {
     var n: u64 = 0
     for {
         r := sys.ReadSync(sys.StdHandle(0), mut buf, -1)
-        if r.err != core.SysErr.None || r.value <= 0 { break }
+        if r.err != .None || r.value <= 0 { break }
         n += Trunc[u64](r.value)
         _ = NativeSleep(io, 200_000)
     }
@@ -107,15 +107,15 @@ XwChild(io: Io): never {
 XwWrite(io: Io, h: uint, p: uint, n: int, sent: &raw.Atomic[u64], st: &raw.Atomic[u32]) {
     var k := 0
     for k < n {
-        var w := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        var w := core.IoResult(value: 0, err: .None, os: 0)
         unsafe "p holds n bytes for the caller's scope" {
             w = NativeWrite(io, h, raw.Slice(raw.FromAddr[u8](p + Trunc[uint](k)), n - k), -1)
         }
-        if w.err == core.SysErr.Canceled {
+        if w.err == .Canceled {
             st.Store(2)
             return
         }
-        if w.err != core.SysErr.None || w.value <= 0 {
+        if w.err != .None || w.value <= 0 {
             st.Store(3)
             return
         }
@@ -141,7 +141,7 @@ test "RT-Os-Proc-WriteCancel a cancelled write to a child's pipe answers exactly
         var c := PStdio(core.IoStdPipe, core.IoStdPipe, core.IoStdInherit)
         var a: [3]str = ["", sys.args[1], "wcancel-child"]
         r := NativeSpawn(sys.io, &a, mut c)
-        Assert(r.err == core.SysErr.None && c.pipes[0] != 0 && c.pipes[1] != 0)
+        Assert(r.err == .None && c.pipes[0] != 0 && c.pipes[1] != 0)
         sent := raw.Atomic[u64].New(0)
         st := raw.Atomic[u32].New(0)
         // The cancel lands before the write starts (round 0), while the
@@ -195,11 +195,11 @@ test "RT-Os-Proc-WriteCancel a cancelled write to a child's pipe answers exactly
 XrAsk(io: Io, name: str, got: &raw.Atomic[u32]) {
     var out: [4]core.IoAddr = [Zero[core.IoAddr](); 4]
     r := NativeResolveAll(io, name, mut out)
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         got.Store(1)
-    } else if r.err == core.SysErr.NotFound {
+    } else if r.err == .NotFound {
         got.Store(2)
-    } else if r.err == core.SysErr.None {
+    } else if r.err == .None {
         got.Store(3)
     } else {
         got.Store(4)

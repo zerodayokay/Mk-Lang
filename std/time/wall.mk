@@ -36,7 +36,7 @@ const NanosPerSecond: i64 = 1_000_000_000
 /// clock read; allocates nothing.
 export Wall(io: Io): Time {
     r := rt.WallClock(io)
-    return if r.err != core.SysErr.None { Time(nanos: 0) } else { Time(nanos: r.value) }
+    return if r.err != .None { Time(nanos: 0) } else { Time(nanos: r.value) }
 }
 
 /// The instant seconds and nanos after the epoch; nanos may be any i64 and

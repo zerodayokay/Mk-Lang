@@ -188,7 +188,7 @@ Crc32Wide(c: u32, data: []u8, fold: mut [16]u8): int cpu "sse2, pclmul, aes, avx
         d0 := CrcWide(w, 192)
         // The arch test keeps the x86 asm out of an aarch64 build, where
         // Crc32Fold never calls this.
-        if Target.arch == Arch.X64 {
+        if Target.arch == .X64 {
             unsafe "vpclmulqdq and vpternlogq read and write only these zmm registers; the clause names avx512f and vpclmulqdq" {
                 asm("vpclmulqdq {t3}, {x3}, {k}, 0x00\nvpclmulqdq {t2}, {x2}, {k}, 0x00\nvpclmulqdq {t1}, {x1}, {k}, 0x00\nvpclmulqdq {t0}, {x0}, {k}, 0x00\nvpclmulqdq {x3}, {x3}, {k}, 0x11\nvpclmulqdq {x2}, {x2}, {k}, 0x11\nvpclmulqdq {x1}, {x1}, {k}, 0x11\nvpclmulqdq {x0}, {x0}, {k}, 0x11\nvpternlogq {x3}, {t3}, {d3}, 0x96\nvpternlogq {x2}, {t2}, {d2}, 0x96\nvpternlogq {x1}, {t1}, {d1}, 0x96\nvpternlogq {x0}, {t0}, {d0}, 0x96",
                     x3: inout(zmm_reg) x3, x2: inout(zmm_reg) x2, x1: inout(zmm_reg) x1, x0: inout(zmm_reg) x0,
@@ -200,7 +200,7 @@ Crc32Wide(c: u32, data: []u8, fold: mut [16]u8): int cpu "sse2, pclmul, aes, avx
         i += 256
     }
     // x3 onto x2, the sum onto x1, that onto x0: 64 bytes apart each.
-    if Target.arch == Arch.X64 {
+    if Target.arch == .X64 {
         unsafe "vpclmulqdq and vpternlogq read and write only these zmm registers; the clause names avx512f and vpclmulqdq" {
             asm("vpclmulqdq {t3}, {x3}, {k}, 0x00\nvpclmulqdq {x3}, {x3}, {k}, 0x11\nvpternlogq {x2}, {t3}, {x3}, 0x96\nvpclmulqdq {t3}, {x2}, {k}, 0x00\nvpclmulqdq {x2}, {x2}, {k}, 0x11\nvpternlogq {x1}, {t3}, {x2}, 0x96\nvpclmulqdq {t3}, {x1}, {k}, 0x00\nvpclmulqdq {x1}, {x1}, {k}, 0x11\nvpternlogq {x0}, {t3}, {x1}, 0x96",
                 x3: inout(zmm_reg) x3, x2: inout(zmm_reg) x2, x1: inout(zmm_reg) x1, x0: inout(zmm_reg) x0,
@@ -225,13 +225,13 @@ Crc32Wide(c: u32, data: []u8, fold: mut [16]u8): int cpu "sse2, pclmul, aes, avx
 /// from 256 bytes on x86_64 with AVX-512 and VPCLMULQDQ; it allocates
 /// nothing.
 export Crc32Fold(c: u32, data: []u8, fold: mut [16]u8): int {
-    if Target.os == Os.Freestanding || data.Len() < 64 { return 0 }
+    if Target.os == .Freestanding || data.Len() < 64 { return 0 }
     id := simd.Cpu()
     if !id.Has("pclmul") || !id.Has("aes") { return 0 }
     var k := 0
     // The arch test leads so that a build for another architecture drops
     // the x86 asm of Crc32Wide at compile time.
-    if Target.arch == Arch.X64 && data.Len() >= 256 && id.Has("avx512f") && id.Has("vpclmulqdq") {
+    if Target.arch == .X64 && data.Len() >= 256 && id.Has("avx512f") && id.Has("vpclmulqdq") {
         unsafe "Cpu() reports pclmul, aes, avx512f and vpclmulqdq, which Crc32Wide's clause names" {
             k = Crc32Wide(c, data, fold)
         }

@@ -203,7 +203,7 @@ BrDigest(ar: &Arena): OutOfMemory!int {
     for x in s.Iter() {
         total += *x
     }
-    for (value, ..) in t.RangeBounds(Bound.Excluded(key: &2), Bound.Included(key: &47)) {
+    for (value, ..) in t.RangeBounds(.Excluded(key: &2), .Included(key: &47)) {
         total += *value
     }
     return total

@@ -40,7 +40,7 @@ NetWorkload(io: Io): net.Error!i64 {
     defer s.Close()
     var msg: [12]u8 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     try c.WriteAll(io, &msg)
-    try c.Shutdown(io, net.Shutdown.Write)
+    try c.Shutdown(io, .Write)
     var buf: [16]u8 = [0; 16]
     for {
         n := try s.Read(io, mut buf)

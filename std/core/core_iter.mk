@@ -251,7 +251,7 @@ export IndexByteIn(b: []u8, c: u8, from: int): ?int {
         raw.Fail(2, "IndexByteIn: negative start")
     }
     var i := from
-    if Target.os != Os.Freestanding {
+    if Target.os != .Freestanding {
         rem := n -% i
         if rem >= 16 {
             vc := simd.Vec[u8, 16].Splat(c)

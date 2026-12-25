@@ -155,7 +155,7 @@ export SmallList[T, N].New(a: &Arena): SmallList[T, N] {
         n: 0,
         cap: N,
         alloc: a.Alloc(),
-        inline: InlineBuf[T, N].Empty,
+        inline: .Empty,
     )
 }
 
@@ -323,7 +323,7 @@ export HeapSmallList[T, N].New(a: &Alloc): HeapSmallList[T, N] {
         n: 0,
         cap: N,
         owner: raw.Of(a),
-        inline: InlineBuf[T, N].Empty,
+        inline: .Empty,
         marker: [],
     )
 }

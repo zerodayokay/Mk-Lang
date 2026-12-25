@@ -46,7 +46,7 @@ export Dot[T: Lane](a: []T, b: []T): T {
         raw.Fail(2, "simd.Dot: the slices' lengths differ")
     }
     if T is f32 {
-        if Target.os != Os.Freestanding && a.Len() >= DispatchMin && Cpu().Has("avx2") {
+        if Target.os != .Freestanding && a.Len() >= DispatchMin && Cpu().Has("avx2") {
             unsafe "Cpu() reports avx2, which DotAvx2F32's clause names" {
                 return DotAvx2F32(a, b)
             }
@@ -54,7 +54,7 @@ export Dot[T: Lane](a: []T, b: []T): T {
         return DotOf[f32](a, b, 0)
     }
     if T is f64 {
-        if Target.os != Os.Freestanding && a.Len() >= DispatchMin && Cpu().Has("avx2") {
+        if Target.os != .Freestanding && a.Len() >= DispatchMin && Cpu().Has("avx2") {
             unsafe "Cpu() reports avx2, which DotAvx2F64's clause names" {
                 return DotAvx2F64(a, b)
             }
@@ -69,7 +69,7 @@ export Dot[T: Lane](a: []T, b: []T): T {
 /// is f32 or f64 (E0701 for integer lanes). O(n); it allocates nothing.
 export Sum[T: Lane](xs: []T): T {
     if T is f32 {
-        if Target.os != Os.Freestanding && xs.Len() >= DispatchMin && Cpu().Has("avx2") {
+        if Target.os != .Freestanding && xs.Len() >= DispatchMin && Cpu().Has("avx2") {
             unsafe "Cpu() reports avx2, which SumAvx2F32's clause names" {
                 return SumAvx2F32(xs)
             }
@@ -77,7 +77,7 @@ export Sum[T: Lane](xs: []T): T {
         return SumOf[f32](xs)
     }
     if T is f64 {
-        if Target.os != Os.Freestanding && xs.Len() >= DispatchMin && Cpu().Has("avx2") {
+        if Target.os != .Freestanding && xs.Len() >= DispatchMin && Cpu().Has("avx2") {
             unsafe "Cpu() reports avx2, which SumAvx2F64's clause names" {
                 return SumAvx2F64(xs)
             }

@@ -83,7 +83,7 @@ export struct Session {
 /// A session with no ticket, which is never offered: a value to fill, as
 /// from Conn.Session. O(1); allocates nothing.
 export Session.Empty(): Session {
-    return Session(suite: Suite.Aes128Gcm, ..zero)
+    return Session(suite: .Aes128Gcm, ..zero)
 }
 
 /// Clears the session's secret and drops its ticket, so it is never
@@ -423,8 +423,8 @@ struct Resumption {
 // Resumption.New is a handshake that resumed nothing and keeps nothing.
 Resumption.New(): Resumption {
     return Resumption(
-        secret: Secret(kind: crypto.HashKind.Sha256, ..zero),
-        suite: Suite.Aes128Gcm,
+        secret: Secret(kind: .Sha256, ..zero),
+        suite: .Aes128Gcm,
         ..zero
     )
 }

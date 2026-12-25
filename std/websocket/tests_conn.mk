@@ -124,20 +124,20 @@ test "Messages cross both ways whole: text, one frame, over the write chunk and 
     (cl, sv) := try WsPair(sys.heap, io, &o)
     onerr cl.Abandon()
     onerr sv.Abandon()
-    try cl.Send(io, Kind.Text, "hello".AsBytes())
+    try cl.Send(io, .Text, "hello".AsBytes())
     m := try sv.Recv(sys.arena, io)
-    Assert(m.kind == Kind.Text && SameBytes(m.data, "hello".AsBytes()))
+    Assert(m.kind == .Text && SameBytes(m.data, "hello".AsBytes()))
     big := try Filled(sys.arena, 100000)
     for size in [0, 1, 125, 126, 65535, 65536, 100000] {
         scope s := io.Scope() {
-            s.go SendTask(&sv, io, Kind.Binary, big[0..size], 1)
+            s.go SendTask(&sv, io, .Binary, big[0..size], 1)
             m2 := try cl.Recv(sys.arena, io)
-            Assert(m2.kind == Kind.Binary && m2.data.Len() == size && IsPattern(m2.data))
+            Assert(m2.kind == .Binary && m2.data.Len() == size && IsPattern(m2.data))
         }
         scope s2 := io.Scope() {
-            s2.go SendTask(&cl, io, Kind.Binary, big[0..size], 1)
+            s2.go SendTask(&cl, io, .Binary, big[0..size], 1)
             m3 := try sv.Recv(sys.arena, io)
-            Assert(m3.kind == Kind.Binary && m3.data.Len() == size && IsPattern(m3.data))
+            Assert(m3.kind == .Binary && m3.data.Len() == size && IsPattern(m3.data))
         }
     }
     sv.Abandon()
@@ -155,7 +155,7 @@ test "RFC 6455 5.7's frames from a raw peer: a masked Hello to a server, a fragm
     masked: [11]u8 = [0x81, 0x85, 0x37, 0xFA, 0x21, 0x3D, 0x7F, 0x9F, 0x4D, 0x51, 0x58]
     try peer.WriteAll(io, &masked)
     m := try sv.Recv(sys.arena, io)
-    Assert(m.kind == Kind.Text && SameBytes(m.data, "Hello".AsBytes()))
+    Assert(m.kind == .Text && SameBytes(m.data, "Hello".AsBytes()))
     sv.Abandon()
     peer.Abandon()
 
@@ -184,7 +184,7 @@ test "RFC 6455 5.7's frames from a raw peer: a masked Hello to a server, a fragm
     ]
     try p2.WriteAll(io, frames[0..16])
     m2 := try cl.Recv(sys.arena, io)
-    Assert(m2.kind == Kind.Text && SameBytes(m2.data, "Hello".AsBytes()))
+    Assert(m2.kind == .Text && SameBytes(m2.data, "Hello".AsBytes()))
     var pong: [11]u8 = [0; 11]
     try ReadN(&p2, io, mut pong, 11)
     Assert(pong[0] == 0x8A && pong[1] == 0x85)
@@ -222,7 +222,7 @@ Violation(sys: &System, seed: u64, client: bool, bad: []u8, o: &Options): Error!
     }
     if code >= 0 {
         Assert(RecvCode(&ws, sys.arena, io) == code || code == 1)
-        _ = ws.Send(io, Kind.Text, "x".AsBytes()) else e {
+        _ = ws.Send(io, .Text, "x".AsBytes()) else e {
             Assert(CodeOf(e) == code || code == 1)
         }
     }
@@ -267,7 +267,7 @@ test "Send refuses text that is not UTF-8 and Ping and Close refuse what a contr
     onerr cl.Abandon()
     onerr sv.Abandon()
     bad: [2]u8 = [0xC0, 0x80]
-    cl.Send(io, Kind.Text, &bad) else e {
+    cl.Send(io, .Text, &bad) else e {
         Assert(CodeOf(e) == 1007)
     }
     big := try Filled(sys.arena, 126)
@@ -275,7 +275,7 @@ test "Send refuses text that is not UTF-8 and Ping and Close refuse what a contr
         Assert(CodeOf(e) == 1)
     }
     // The connection still works.
-    try cl.Send(io, Kind.Binary, &bad)
+    try cl.Send(io, .Binary, &bad)
     m := try sv.Recv(sys.arena, io)
     Assert(SameBytes(m.data, &bad))
     sv.Abandon()
@@ -517,7 +517,7 @@ test "pings beyond pending_pongs while another task holds the write lock fail th
     Assert(SameBytes(m.data, "A".AsBytes()))
     hv.wl.Release(1)
     // The next writer sends the owed pong first.
-    try sv.Send(io, Kind.Text, "B".AsBytes())
+    try sv.Send(io, .Text, "B".AsBytes())
     var got: [5]u8 = [0; 5]
     try ReadN(&peer, io, mut got, 5)
     Assert(got[0] == 0x8A && got[1] == 0 && got[2] == 0x81 && got[3] == 1 && got[4] == 0x42)
@@ -573,7 +573,7 @@ test "eight tasks sending at once never interleave their frames, while one task 
     scope s := io.Scope() {
         s.go Hammer(&sv, sys.heap, io, 8 * 20, &bad)
         for t in 0..8 {
-            s.go SendTask(&cl, io, Kind.Binary, data[0..1000 + t * 4000], 20)
+            s.go SendTask(&cl, io, .Binary, data[0..1000 + t * 4000], 20)
         }
     }
     {
@@ -722,7 +722,7 @@ SendCut(c: &Conn, io: Io): int {
     var code := -1
     scope s := io.Scope() {
         s.go CancelAt(&s, io, 5_000_000)
-        c.Send(io, Kind.Binary, "x".AsBytes()) else e {
+        c.Send(io, .Binary, "x".AsBytes()) else e {
             code = CodeOf(e)
         }
     }
@@ -908,7 +908,7 @@ test "Conn.PongCount increments for every Pong frame processed by Recv" (sys: &S
     frames: [10]u8 = [0x8A, 0x02, 0x70, 0x31, 0x8A, 0x00, 0x81, 0x02, 0x6F, 0x6B]
     try peer.WriteAll(io, &frames)
     m := try cl.Recv(sys.arena, io)
-    Assert(m.kind == Kind.Text)
+    Assert(m.kind == .Text)
     text := str.From(m.data) else { "" }
     Assert(text == "ok")
     Assert(cl.PongCount() == 2)

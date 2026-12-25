@@ -60,7 +60,7 @@ QConn.MuxOpen(&self, io: Io, uni: bool, wait: bool): net.Error!?(id: i64, gen_: 
             return none
         }
         if party < 0 {
-            party = e.AllocParty(PartyWant.Open(uni)) else {
+            party = e.AllocParty(.Open(uni)) else {
                 g.Unlock()
                 fail OutOfMemory
             }
@@ -106,7 +106,7 @@ QConn.MuxAccept(&self, io: Io, uni: bool, wait: bool): net.Error!?(id: i64, gen_
             return none
         }
         if party < 0 {
-            party = e.AllocParty(PartyWant.Accept(uni)) else {
+            party = e.AllocParty(.Accept(uni)) else {
                 g.Unlock()
                 fail OutOfMemory
             }
@@ -121,7 +121,6 @@ QConn.MuxAccept(&self, io: Io, uni: bool, wait: bool): net.Error!?(id: i64, gen_
 
 // Reads bytes from stream id (MuxEngine.Read).
 QConn.MuxRead(&self, io: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool): net.Error!?int {
-    _ = gen_
     nc := io.NoCancel()
     var party := -1
     for {
@@ -162,7 +161,7 @@ QConn.MuxRead(&self, io: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool): net
             return none
         }
         if party < 0 {
-            party = e.AllocParty(PartyWant.Read(id)) else {
+            party = e.AllocParty(.Read(id)) else {
                 g.Unlock()
                 fail OutOfMemory
             }
@@ -214,25 +213,24 @@ QConn.TryWriteStep(
                 e.FreeParty(p)
             }
             g.Unlock()
-            return (step: WriteAttempt.Done, new_off: next_off, party: -1)
+            return (step: .Done, new_off: next_off, party: -1)
         }
         g.Unlock()
-        return (step: WriteAttempt.Continue, new_off: next_off, party: p)
+        return (step: .Continue, new_off: next_off, party: p)
     }
     if p < 0 {
-        np := e.AllocParty(PartyWant.Write(id)) else {
+        np := e.AllocParty(.Write(id)) else {
             g.Unlock()
             fail OutOfMemory
         }
         p = np
     }
     g.Unlock()
-    return (step: WriteAttempt.Wait, new_off: off, party: p)
+    return (step: .Wait, new_off: off, party: p)
 }
 
 // Writes data and optional FIN on stream id (MuxEngine.Write).
 QConn.MuxWrite(&self, io: Io, id: i64, gen_: u32, data: []u8, fin: bool): net.Error!void {
-    _ = gen_
     nc := io.NoCancel()
     var off := 0
     var party := -1
@@ -256,7 +254,6 @@ QConn.MuxWrite(&self, io: Io, id: i64, gen_: u32, data: []u8, fin: bool): net.Er
 
 // Raises receive credit for stream id (MuxEngine.Credit). Never waits.
 QConn.MuxCredit(&self, id: i64, gen_: u32, total: i64) {
-    _ = gen_
     if total <= 0 { return }
     nc := self.nc
     need_flush: bool
@@ -276,7 +273,7 @@ QConn.MuxCredit(&self, id: i64, gen_: u32, total: i64) {
 QConn.AllocWaitParty(&self, nc: Io, ids: []i64, incoming: bool): net.Error!int {
     var g := self.eng.Lock(nc).Must()
     e := g.Mut()
-    party := e.AllocParty(PartyWant.Wait(incoming)) else {
+    party := e.AllocParty(.Wait(incoming)) else {
         g.Unlock()
         fail OutOfMemory
     }
@@ -329,7 +326,6 @@ QConn.MuxWait(&self, io: Io, ids: []i64, incoming: bool): net.Error!net.MuxReady
 
 // Resets sending on stream id (MuxEngine.Reset). Never waits.
 QConn.MuxReset(&self, id: i64, gen_: u32, code: u64) {
-    _ = gen_
     nc := self.nc
     {
         var g := self.eng.Lock(nc).Must()
@@ -343,7 +339,6 @@ QConn.MuxReset(&self, id: i64, gen_: u32, code: u64) {
 
 // Aborts receiving on stream id (MuxEngine.Stop). Never waits.
 QConn.MuxStop(&self, id: i64, gen_: u32, code: u64) {
-    _ = gen_
     nc := self.nc
     {
         var g := self.eng.Lock(nc).Must()
@@ -357,7 +352,6 @@ QConn.MuxStop(&self, id: i64, gen_: u32, code: u64) {
 
 // Releases stream handle id (MuxEngine.Release). Never waits.
 QConn.MuxRelease(&self, id: i64, gen_: u32) {
-    _ = gen_
     nc := self.nc
     need_flush: bool
     {
@@ -394,7 +388,7 @@ QConn.MuxUsable(&self, io: Io): bool {
         defer rx.Unlock()
         party = -1
         if !rx.Ref().tok.Reading() && rx.Ref().tok.Waiting() == 0 && !rx.Ref().IsDead() {
-            party = rx.Mut().AllocParty(PartyWant.Drive) else { -1 }
+            party = rx.Mut().AllocParty(.Drive) else { -1 }
             if party >= 0 {
                 _ = rx.Mut().tok.Enter(party)
             }
@@ -467,7 +461,7 @@ QConn.EnterDriveParty(&self, nc: Io): ?int {
         g.Unlock()
         return none
     }
-    p := e.AllocParty(PartyWant.Drive) else {
+    p := e.AllocParty(.Drive) else {
         g.Unlock()
         return none
     }

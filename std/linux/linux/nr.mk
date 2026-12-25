@@ -128,4 +128,4 @@ export const NrA64: Nr = Nr(
 
 /// System call numbers for the target being built (`NrA64` on `aarch64-linux`,
 /// `NrX64` on `x86_64-linux`).
-export const Nrs: Nr = if Target.arch == Arch.Arm64 { NrA64 } else { NrX64 }
+export const Nrs: Nr = if Target.arch == .Arm64 { NrA64 } else { NrX64 }

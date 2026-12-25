@@ -537,7 +537,7 @@ SleepForIn(t: *Task, nanos: i64, cancellable: bool): core.SysErr {
     var sc := raw.Null[ScopeRec]()
     if cancellable {
         locked := LockScope(t)
-        if locked.cancelled { return core.SysErr.Canceled }
+        if locked.cancelled { return .Canceled }
         sc = locked.sc
     }
     unsafe "the running task and its carrier's timer heap" {
@@ -575,7 +575,7 @@ SleepForIn(t: *Task, nanos: i64, cancellable: bool): core.SysErr {
         }
         // Edge: written under the heap's tlock before the Ready that
         // resumed this task.
-        return if (*t).timer.state.Load() == TimerCancelled { core.SysErr.Canceled } else { core.SysErr.None }
+        return if (*t).timer.state.Load() == TimerCancelled { .Canceled } else { .None }
     }
 }
 

@@ -33,7 +33,7 @@ FsCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
             // cancellation point, as natively (task.Stop): Canceled with
             // nothing taken.
             if (*a).route == core.IoRouteChecked && Halted(io) {
-                return some(core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0))
+                return some(core.IoResult(value: 0, err: .Canceled, os: 0))
             }
             return some(CallLock(io, (*a).h, (*a).w.a == 2))
         }
@@ -44,7 +44,7 @@ FsCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
             op == core.IoOpDirSync || op == core.IoOpDataSync || op == core.IoOpRealPath ||
             op == core.IoOpWatchOpen || op == core.IoOpRenameNew || op == core.IoOpExchange ||
             op == core.IoOpReach || op == core.IoOpHoldDir || op == core.IoOpEntryAt) && Halted(io) {
-            return some(core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0))
+            return some(core.IoResult(value: 0, err: .Canceled, os: 0))
         }
         if op == core.IoOpRenameNew {
             return some(CallRenameNew(io, raw.Slice((*a).p, (*a).pn), raw.Slice((*a).q, (*a).qn)))
@@ -56,15 +56,15 @@ FsCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
             p := str.From(raw.Slice(
                 (*a).p,
                 (*a).pn,
-            )) else return some(Fail(core.SysErr.InvalidPath))
+            )) else return some(Fail(.InvalidPath))
             return some(SimMkdir(io, p))
         }
         if op == core.IoOpHoldDir {
             p := raw.Slice((*a).p, (*a).pn)
             if (*a).w.a == 1 {
-                s := str.From(p) else return some(Fail(core.SysErr.InvalidPath))
+                s := str.From(p) else return some(Fail(.InvalidPath))
                 r := SimMkdir(io, s)
-                if r.err != core.SysErr.None { return some(r) }
+                if r.err != .None { return some(r) }
             }
             return some(CallDirOpenAt(io, 0, p))
         }
@@ -76,7 +76,7 @@ FsCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
             } else {
                 CallOpen(io, (*a).h)
             }
-            return some(if r.err == core.SysErr.None { Ok(unknown) } else { r })
+            return some(if r.err == .None { Ok(unknown) } else { r })
         }
         if op == core.IoOpEntryAt {
             return some(CallEntryAt(io, (*a).h, raw.Slice((*a).p, (*a).pn), mut (*a).w))
@@ -118,12 +118,12 @@ FsCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
 CallLock(io: Io, h: uint, exclusive: bool): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     w := WorldOf(&e)
     i := FindHand(&w, h, HFile)
     if i < 0 {
         Leave(&e)
-        return Fail(core.SysErr.Closed)
+        return Fail(.Closed)
     }
     node := w.handles.Get(i).obj
     for j in 0..w.handles.Len() {
@@ -146,10 +146,10 @@ CallLock(io: Io, h: uint, exclusive: bool): core.IoResult {
 // the call, as the other pool routes. O(pages dropped);
 // allocates at most one page (the copy of the new last page).
 CallTruncate(io: Io, h: uint, size: i64): core.IoResult {
-    if size < 0 { return Fail(core.SysErr.Other) }
+    if size < 0 { return Fail(.Other) }
     var e := NoEntry()
     g := Begin(io, FWrite, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     if !DiskWait(io, mut e) { return Dead() }
     r := DiskTruncate(WorldOf(&e), h, size)
     WatchSettle(io, mut e)
@@ -159,18 +159,18 @@ CallTruncate(io: Io, h: uint, size: i64): core.IoResult {
 
 // CallRenameNew is SimRename that leaves an entry at dst alone.
 CallRenameNew(io: Io, src: []u8, dst: []u8): core.IoResult {
-    s := str.From(src) else return Fail(core.SysErr.Unsupported)
-    d := str.From(dst) else return Fail(core.SysErr.Unsupported)
+    s := str.From(src) else return Fail(.Unsupported)
+    d := str.From(dst) else return Fail(.Unsupported)
     return RenameAs(io, s, d, false)
 }
 
 // CallExchange is rt.Exchange under a Sim, with a rename's gate and wait.
 CallExchange(io: Io, a: []u8, b: []u8): core.IoResult {
-    x := str.From(a) else return Fail(core.SysErr.Unsupported)
-    y := str.From(b) else return Fail(core.SysErr.Unsupported)
+    x := str.From(a) else return Fail(.Unsupported)
+    y := str.From(b) else return Fail(.Unsupported)
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     if !DiskWait(io, mut e) { return Dead() }
     r := DiskExchange(WorldOf(&e), x, y)
     WatchSettle(io, mut e)
@@ -183,7 +183,7 @@ CallExchange(io: Io, a: []u8, b: []u8): core.IoResult {
 CallDataSync(io: Io, h: uint): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FSync, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     if !DiskWait(io, mut e) { return Dead() }
     r := DiskSync(WorldOf(&e), h)
     Leave(&e)
@@ -193,23 +193,23 @@ CallDataSync(io: Io, h: uint): core.IoResult {
 // CallRealPath resolves p in the simulated file system (no symlinks), checks
 // that the entry exists, and writes the canonical '/' -rooted path into out.
 CallRealPath(io: Io, p: []u8, out: mut []u8): core.IoResult {
-    if p.Len() == 0 { return Fail(core.SysErr.NotFound) }
-    s := str.From(p) else return Fail(core.SysErr.Unsupported)
+    if p.Len() == 0 { return Fail(.NotFound) }
+    s := str.From(p) else return Fail(.Unsupported)
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     var st := Zero[core.IoStat]()
     sr := DiskStat(w, s, mut st)
-    if sr.err != core.SysErr.None {
+    if sr.err != .None {
         Leave(&e)
         return sr
     }
     var clean: [4096]u8 = [0; 4096]
     cl := CleanPath(s, mut clean)
     Leave(&e)
-    if cl < 0 { return Fail(core.SysErr.InvalidPath) }
+    if cl < 0 { return Fail(.InvalidPath) }
     return WholePath(clean[0..cl], out)
 }
 
@@ -219,15 +219,15 @@ CallRealPath(io: Io, p: []u8, out: mut []u8): core.IoResult {
 CallHandlePath(io: Io, h: uint, out: mut []u8): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     w := WorldOf(&e)
     i := FindHand(&w, h, HDir)
     if i < 0 {
         Leave(&e)
-        return Fail(core.SysErr.Closed)
+        return Fail(.Closed)
     }
     obj := w.handles.Get(i).obj
-    var r := Fail(core.SysErr.NotFound)
+    var r := Fail(.NotFound)
     if obj < 0 {
         r = WholePath(b"/", out)
     } else if w.nodes.Get(obj).linked {
@@ -241,11 +241,11 @@ CallHandlePath(io: Io, h: uint, out: mut []u8): core.IoResult {
 CallOpen(io: Io, h: uint): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     w := WorldOf(&e)
     open := FindHand(&w, h, HFile) >= 0 || FindHand(&w, h, HDir) >= 0
     Leave(&e)
-    return if open { Ok(0) } else { Fail(core.SysErr.Closed) }
+    return if open { Ok(0) } else { Fail(.Closed) }
 }
 
 // WholePath writes the cleaned path clean with a slash in front into out, or
@@ -275,12 +275,12 @@ WholePath(clean: []u8, out: mut []u8): core.IoResult {
 CallUnlock(io: Io, h: uint): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     w := WorldOf(&e)
     i := FindHand(&w, h, HFile)
     if i < 0 {
         Leave(&e)
-        return Fail(core.SysErr.Closed)
+        return Fail(.Closed)
     }
     w.handles.Mut(i).lock = 0
     Leave(&e)
@@ -296,15 +296,15 @@ const DirMode: i64 = 0o755
 // modification time, d the mode bits) for the path p. O(files) (the node
 // table's scan); allocates nothing.
 CallStat(io: Io, p: []u8, w: mut core.IoWords): core.IoResult {
-    s := str.From(p) else return Fail(core.SysErr.Unsupported)
+    s := str.From(p) else return Fail(.Unsupported)
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     if !DiskWait(io, mut e) { return Dead() }
     var st := Zero[core.IoStat]()
     r := DiskStat(WorldOf(&e), s, mut st)
     Leave(&e)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         *w = core.IoWords(
             a: i64(st.kind),
             b: st.size,
@@ -323,8 +323,8 @@ CallStat(io: Io, p: []u8, w: mut core.IoWords): core.IoResult {
 CallDirSync(io: Io, p: []u8): core.IoResult {
     var words := Zero[core.IoWords]()
     r := CallStat(io, p, mut words)
-    if r.err != core.SysErr.None { return r }
-    if words.a != i64(core.IoKindDir) { return Fail(core.SysErr.NotDirectory) }
+    if r.err != .None { return r }
+    if words.a != i64(core.IoKindDir) { return Fail(.NotDirectory) }
     return Ok(0)
 }
 
@@ -384,8 +384,8 @@ AtPath(w: &World, dir: uint, name: []u8, out: mut []u8): int {
 
 // AtFail is AtPath's failure as a result.
 AtFail(k: int): core.IoResult {
-    if k == -2 { return Fail(core.SysErr.Closed) }
-    return Fail(core.SysErr.InvalidPath)
+    if k == -2 { return Fail(.Closed) }
+    return Fail(.InvalidPath)
 }
 
 // CallDirOpenAt opens name inside the directory stream dir (0: name is a
@@ -395,7 +395,7 @@ AtFail(k: int): core.IoResult {
 CallDirOpenAt(io: Io, dir: uint, name: []u8): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FOpen, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     var buf: [4096]u8 = [0; 4096]
@@ -406,7 +406,7 @@ CallDirOpenAt(io: Io, dir: uint, name: []u8): core.IoResult {
     }
     s := str.From(buf[0..k]) else {
         Leave(&e)
-        return Fail(core.SysErr.Unsupported)
+        return Fail(.Unsupported)
     }
     r := DiskOpenDir(w, s)
     Leave(&e)
@@ -416,21 +416,21 @@ CallDirOpenAt(io: Io, dir: uint, name: []u8): core.IoResult {
 // CallEntryAt is a stat of name inside the directory stream dir, whose kind goes
 // to w. Nothing is known of owner and reach, and an entry has one name.
 CallEntryAt(io: Io, dir: uint, name: []u8, w: mut core.IoWords): core.IoResult {
-    if dir == 0 { return Fail(core.SysErr.Closed) }
+    if dir == 0 { return Fail(.Closed) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     if !DiskWait(io, mut e) { return Dead() }
     world := WorldOf(&e)
     var buf: [4096]u8 = [0; 4096]
     k := AtPath(&world, dir, name, mut buf)
-    var r := if k < 0 { AtFail(k) } else { Fail(core.SysErr.Unsupported) }
+    var r := if k < 0 { AtFail(k) } else { Fail(.Unsupported) }
     if k >= 0 {
         s := str.From(buf[0..k]) else { "" }
         if s.Len() > 0 {
             var st := Zero[core.IoStat]()
             r = DiskStat(world, s, mut st)
-            if r.err == core.SysErr.None {
+            if r.err == .None {
                 w.a = i64(st.kind)
                 w.b = core.IoOwnerUnknown
                 w.c = core.IoReachUnknown
@@ -451,7 +451,7 @@ CallEntryAt(io: Io, dir: uint, name: []u8, w: mut core.IoWords): core.IoResult {
 CallRemoveAt(io: Io, dir: uint, name: []u8, is_dir: bool): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     var buf: [4096]u8 = [0; 4096]
@@ -462,21 +462,21 @@ CallRemoveAt(io: Io, dir: uint, name: []u8, is_dir: bool): core.IoResult {
     }
     s := str.From(buf[0..k]) else {
         Leave(&e)
-        return Fail(core.SysErr.Unsupported)
+        return Fail(.Unsupported)
     }
     var st := Zero[core.IoStat]()
     q := DiskStat(w, s, mut st)
-    if q.err != core.SysErr.None {
+    if q.err != .None {
         Leave(&e)
         return q
     }
     if (st.kind == core.IoKindDir) != is_dir {
         Leave(&e)
-        return Fail(if is_dir { core.SysErr.NotDirectory } else { core.SysErr.IsDirectory })
+        return Fail(if is_dir { .NotDirectory } else { .IsDirectory })
     }
     var r := DiskRemove(w, s)
-    if r.err == core.SysErr.Other && r.os == 39 {
-        r = core.IoResult(value: 0, err: core.SysErr.Other, os: rt.NotEmptyOs)
+    if r.err == .Other && r.os == 39 {
+        r = core.IoResult(value: 0, err: .Other, os: rt.NotEmptyOs)
     }
     Leave(&e)
     return r

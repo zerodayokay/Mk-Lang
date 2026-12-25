@@ -9,7 +9,6 @@
 // DuplicateHandle, GetNamedPipeClientProcessId and GetNamedPipeServerProcessId,
 // wired to the runtime IOCP port via PollAttach once connected.
 
-import std.core
 import std.raw
 
 const IpcProcessDupHandle: u32 = 0x0040
@@ -82,7 +81,7 @@ export WinCloseRemoteHandle(target_pid: u32, remote_handle: uint) {
 // descriptor's address (WinPipeSecurity) or 0 for the default one.
 PipeCreateRaw(name: str, first: bool, sd: uint): OsResult {
     var w: [260]u16 = [0; 260]
-    if !PipeWide(name, mut w) { return FailWith(core.SysErr.InvalidAddress) }
+    if !PipeWide(name, mut w) { return FailWith(.InvalidAddress) }
     flags := IpcPipeAccessDuplex | FlagOverlapped | (if first { IpcFlagFirstPipeInstance } else { 0 })
     // SECURITY_ATTRIBUTES: nLength (24) in the first word, the descriptor in
     // the second, bInheritHandle 0 in the third.
@@ -93,7 +92,7 @@ PipeCreateRaw(name: str, first: bool, sd: uint): OsResult {
             IpcPipeBufBytes, IpcPipeBufBytes, 0, sap)
         if h == InvalidHandle {
             e := GetLastError()
-            if first && e == IpcErrAccessDenied { return FailWith(core.SysErr.AddrInUse) }
+            if first && e == IpcErrAccessDenied { return FailWith(.AddrInUse) }
             return Fail(e)
         }
         return Ok(Trunc[i64](h))
@@ -142,9 +141,7 @@ export WinPipeConnectBegin(pipe_h: uint, ov: mut [4]u64): OsResult {
             if !PollAttach(pipe_h) { return LastError() }
             return Ok(1)
         }
-        if e == IpcErrIoPending {
-            return OsResult(value: 0, err: core.SysErr.None, os: Trunc[i64](ev))
-        }
+        if e == IpcErrIoPending { return OsResult(value: 0, err: .None, os: Trunc[i64](ev)) }
         _ = CloseHandle(ev)
         ov[3] = 0
         return Fail(e)
@@ -159,7 +156,7 @@ export WinPipeConnectEnd(pipe_h: uint, ov: mut [4]u64, cancel: bool): OsResult {
         if cancel {
             _ = CancelIoEx(pipe_h, ovp)
             _ = GetOverlappedResult(pipe_h, ovp, raw.OfMut(mut done), 1)
-            return FailWith(core.SysErr.Canceled)
+            return FailWith(.Canceled)
         }
         if GetOverlappedResult(pipe_h, ovp, raw.OfMut(mut done), 1) == 0 { return LastError() }
         if !PollAttach(pipe_h) { return LastError() }
@@ -170,7 +167,7 @@ export WinPipeConnectEnd(pipe_h: uint, ov: mut [4]u64, cancel: bool): OsResult {
 /// WinPipeDialOnce opens a client handle to an existing named pipe and attaches it to IOCP.
 export WinPipeDialOnce(name: str): OsResult {
     var w: [260]u16 = [0; 260]
-    if !PipeWide(name, mut w) { return FailWith(core.SysErr.InvalidAddress) }
+    if !PipeWide(name, mut w) { return FailWith(.InvalidAddress) }
     unsafe "w is a valid NUL-terminated UTF-16 pipe name on the stack" {
         h := CreateFileW(
             raw.Data(&w),
@@ -183,9 +180,9 @@ export WinPipeDialOnce(name: str): OsResult {
         )
         if h == InvalidHandle {
             e := GetLastError()
-            if e == IpcErrFileNotFound { return FailWith(core.SysErr.Refused) }
+            if e == IpcErrFileNotFound { return FailWith(.Refused) }
             if e == IpcErrPipeBusy {
-                return OsResult(value: 0, err: core.SysErr.Other, os: i64(IpcErrPipeBusy))
+                return OsResult(value: 0, err: .Other, os: i64(IpcErrPipeBusy))
             }
             return Fail(e)
         }

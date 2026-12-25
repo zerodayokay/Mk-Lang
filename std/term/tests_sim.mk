@@ -40,7 +40,7 @@ test "Under std.sim, IsTerminal and UseColor are false for each stream" (sys: &S
     var s := sim.Sim.New(sys.arena, 7).Must()
     defer s.Free()
     io := s.Io()
-    for k in [Std.Stdin, Std.Stdout, Std.Stderr] {
+    for k in [Std.Stdin, .Stdout, .Stderr] {
         Assert(!IsTerminal(io, k))
         Assert(!UseColor(io, k))
     }
@@ -114,17 +114,14 @@ TsRun(a: &Arena, seed: u64, cut: i64): (events: str, run: str, cuts: int) from a
             ev := t.Read(a, io) else e {
                 // Only the deadline ends a Read here.
                 Assert(cut > 0 && sc.Expired())
-                Assert(match e {
-                    Canceled { true }
-                    _ { false }
-                })
+                Assert(e is Canceled)
                 read = false
                 Event.Focus(on: false)
             }
             if read {
                 ms := (Now(io) - start) / 1_000_000
                 d := TmDescribe(a, ev)
-                line = a.Fmt("{ms} {d}", (ms, d)).Must()
+                line = a.Fmt("{ms} {d}").Must()
                 quit = TmIsQuit(ev)
             }
         }
@@ -132,8 +129,8 @@ TsRun(a: &Arena, seed: u64, cut: i64): (events: str, run: str, cuts: int) from a
             cuts += 1
             since += 1
         } else {
-            events = a.Fmt("{events}{line}\n", (events, line)).Must()
-            run = a.Fmt("{run}{since} {line}\n", (run, since, line)).Must()
+            events = a.Fmt("{events}{line}\n").Must()
+            run = a.Fmt("{run}{since} {line}\n").Must()
             since = 0
         }
     }
@@ -187,10 +184,7 @@ TsCrashes(a: &Arena): str from a {
             scope sc := io.Scope() {
                 sc.CancelAfter(time.Millis(1))
                 ev := t.Read(a, io) else e {
-                    Assert(match e {
-                        Canceled { true }
-                        _ { false }
-                    })
+                    Assert(e is Canceled)
                     // A cut is a read; Canceled with the deadline not
                     // passed is the crash.
                     done = !sc.Expired()
@@ -206,7 +200,7 @@ TsCrashes(a: &Arena): str from a {
         // releases.
         t.Restore(io) else {}
         t.Close(io)
-        out = a.Fmt("{out}{n} ", (out, n)).Must()
+        out = a.Fmt("{out}{n} ").Must()
     }
     return out
 }
@@ -228,10 +222,7 @@ test "Under std.sim, Term.Read with nothing queued, no deadline and no task to q
     var t := Open(io).Must()
     var canceled := false
     _ = t.Read(sys.arena, io) else e {
-        canceled = match e {
-            Canceled { true }
-            _ { false }
-        }
+        canceled = e is Canceled
         Event.Focus(on: false)
     }
     Assert(canceled)
@@ -272,10 +263,7 @@ TsSecret(a: &Arena, seed: u64): (line: str, cuts: int) from a {
         scope sc := io.Scope() {
             sc.CancelAfter(time.Millis(1))
             got := t.ReadSecret(a, io) else e {
-                Assert(match e {
-                    Canceled { true }
-                    _ { false }
-                })
+                Assert(e is Canceled)
                 cuts += 1
                 ""
             }
@@ -307,10 +295,7 @@ TsCut(t: mut Term, a: &Arena, io: Io, ms: i64) {
     scope sc := io.Scope() {
         sc.CancelAfter(time.Millis(ms))
         _ = t.ReadSecret(a, io) else e {
-            Assert(match e {
-                Canceled { true }
-                _ { false }
-            })
+            Assert(e is Canceled)
             ""
         }
     }

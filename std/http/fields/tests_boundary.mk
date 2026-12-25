@@ -14,7 +14,7 @@ test "gateway fields validate name separators on input and output" (sys: &System
         var b := try TestReqBlock(h)
         defer b.Free(h)
         try b.Add(h, &nb, "v".AsBytes(), false, 0)
-        TestExpectReqErr(&b, Malformed.NameByte)
+        TestExpectReqErr(&b, .NameByte)
     }
     for v in "!#$%&'*+-.^_`|~".AsBytes() {
         nb := [b'x', v, b'y']
@@ -36,7 +36,7 @@ test "gateway fields reject control bytes but allow internal tabs and UTF-8" (sy
         var b := try TestReqBlock(h)
         defer b.Free(h)
         try b.Add(h, "ok".AsBytes(), &vb, false, 0)
-        TestExpectReqErr(&b, Malformed.ValueByte)
+        TestExpectReqErr(&b, .ValueByte)
     }
     Assert(LowerName("Ok".AsBytes(), "a\t\u{2603}".AsBytes(), mut out))
 }
@@ -51,7 +51,7 @@ test "gateway fields require a method token" (sys: &System) {
             TestAdd(h, mut b, ":scheme", "https")
             TestAdd(h, mut b, ":path", "/")
         }
-        TestExpectReqErr(&b, Malformed.ValueByte)
+        TestExpectReqErr(&b, .ValueByte)
     }
 }
 

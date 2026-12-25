@@ -32,7 +32,7 @@ export enum CaseLocale {
 /// `"ß" -> "SS"` and ligatures), returning the result in `a`.
 /// O(s.Len()); allocates the result in `a`.
 export ToUpperFull(a: &Arena, s: str): OutOfMemory!str from a {
-    return try CaseMapFull(a, s, true, CaseLocale.Default)
+    return try CaseMapFull(a, s, true, .Default)
 }
 
 /// Converts every character in `s` to lowercase according to full Unicode
@@ -40,7 +40,7 @@ export ToUpperFull(a: &Arena, s: str): OutOfMemory!str from a {
 /// sensitive Greek `Final_Sigma`), returning the result in `a`.
 /// O(s.Len()); allocates the result in `a`.
 export ToLowerFull(a: &Arena, s: str): OutOfMemory!str from a {
-    return try CaseMapFull(a, s, false, CaseLocale.Default)
+    return try CaseMapFull(a, s, false, .Default)
 }
 
 /// Converts `s` to uppercase using full Unicode 18.0.0 SpecialCasing rules
@@ -67,7 +67,7 @@ struct CaseRule {
 CaseMapFull(a: &Arena, s: str, upper: bool, locale: CaseLocale): OutOfMemory!str from a {
     b := s.AsBytes()
     n := b.Len()
-    if n > 0 && locale == CaseLocale.Default && simd.IsAscii(b) {
+    if n > 0 && locale == .Default && simd.IsAscii(b) {
         if upper { return try s.ToUpper(a) }
         return try s.ToLower(a)
     }
@@ -246,11 +246,11 @@ IsFinalSigma(b: []u8, pos: int, after: int): bool {
     for p > 0 {
         prev := PrevScalar(b, p)
         ch := Cast[char](prev.c)
-        if Has(ch, Property.CaseIgnorable) {
+        if Has(ch, .CaseIgnorable) {
             p = prev.start
             continue
         }
-        if Has(ch, Property.Cased) {
+        if Has(ch, .Cased) {
             before_ok = true
         }
         break
@@ -261,11 +261,11 @@ IsFinalSigma(b: []u8, pos: int, after: int): bool {
     for q < n {
         d := Decode(b, q)
         ch := Cast[char](d.c)
-        if Has(ch, Property.CaseIgnorable) {
+        if Has(ch, .CaseIgnorable) {
             q += d.n
             continue
         }
-        if Has(ch, Property.Cased) { return false }
+        if Has(ch, .Cased) { return false }
         break
     }
     return true
@@ -275,7 +275,7 @@ IsAfterSoftDotted(b: []u8, pos: int): bool {
     var p := pos
     for p > 0 {
         prev := PrevScalar(b, p)
-        if Has(Cast[char](prev.c), Property.SoftDotted) { return true }
+        if Has(Cast[char](prev.c), .SoftDotted) { return true }
         ccc := ScalarCcc(prev.c)
         if ccc == 0 || ccc == 230 { return false }
         p = prev.start

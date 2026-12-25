@@ -84,7 +84,7 @@ test "RT-HeapPurge-Age a pass gives back the pages free for a whole period and o
     Assert(Real(q))
     Assert(PgCommitted(q) == PgPages)
     unsafe "a fresh block of PgSpan bytes" {
-        if Target.os == Os.Windows || Target.os == Os.Linux || Target.os == Os.Macos {
+        if Target.os == .Windows || Target.os == .Linux || Target.os == .Macos {
             Assert(raw.Read(q) == 0)
             Assert(raw.Read(raw.Offset(q, PgSpan - 1)) == 0)
         }

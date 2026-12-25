@@ -9,6 +9,5 @@
 /// SyncDir has std/sys/linux's contract; this placeholder answers
 /// Unsupported. O(1); allocates nothing.
 export SyncDir(p: []u8): OsResult {
-    _ = p
     return NotHere()
 }

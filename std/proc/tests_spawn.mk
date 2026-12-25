@@ -101,7 +101,7 @@ SpChild(sys: &System): never {
         out.Str("tty:") else { Exit(86) }
         for i in 0..3 {
             t := rt.IsTerminal(sys.io, Trunc[u32](i))
-            var one: [1]u8 = [if t.err == core.SysErr.None && t.value == 1 { 49 } else { 48 }]
+            var one: [1]u8 = [if t.err == .None && t.value == 1 { 49 } else { 48 }]
             out.Bytes(&one) else { Exit(86) }
         }
         out.Str("\n") else { Exit(86) }
@@ -272,7 +272,7 @@ SpHas(b: []u8, s: str): bool {
 
 // SpWin: the target is Windows.
 SpWin(): bool {
-    return Target.os == core.Os.Windows
+    return Target.os == .Windows
 }
 
 // SpOut spawns c, whose stdout must be Pipe, reads stdout to its end into
@@ -296,9 +296,9 @@ test "Spawn: three pipes: 300 KB fed and closed, stdout and stderr drained in ta
     var a: [3]str = [sys.args[0], sys.args[1], "cat"]
     var c := DefaultCommand
     c.args = &a
-    c.stdin = Stdio.Pipe
-    c.stdout = Stdio.Pipe
-    c.stderr = Stdio.Pipe
+    c.stdin = .Pipe
+    c.stdout = .Pipe
+    c.stderr = .Pipe
     n := 300_000
     data := sys.arena.Slice[u8](n).Must()
     PtPattern(mut data[..], 0)
@@ -349,15 +349,15 @@ test "Spawn: NotFound for no args and a missing program; Os(0) for a stream give
     (r, w) := Pipe(io).Must()
     var bad := DefaultCommand
     bad.args = &a
-    bad.stdin = Stdio.JoinStdout
+    bad.stdin = .JoinStdout
     Assert(SpIsOs(SpErr(sys, &bad), 0))
-    bad.stdin = Stdio.Inherit
-    bad.stdout = Stdio.JoinStdout
+    bad.stdin = .Inherit
+    bad.stdout = .JoinStdout
     Assert(SpIsOs(SpErr(sys, &bad), 0))
-    bad.stdout = Stdio.Reader(r: &r)
+    bad.stdout = .Reader(r: &r)
     Assert(SpIsOs(SpErr(sys, &bad), 0))
-    bad.stdout = Stdio.Inherit
-    bad.stdin = Stdio.Writer(w: &w)
+    bad.stdout = .Inherit
+    bad.stdin = .Writer(w: &w)
     Assert(SpIsOs(SpErr(sys, &bad), 0))
     r.Close()
     w.Close()
@@ -365,7 +365,7 @@ test "Spawn: NotFound for no args and a missing program; Os(0) for a stream give
     var t := DefaultCommand
     t.args = &a
     t.terminal = some(&p)
-    t.stdout = Stdio.Pipe
+    t.stdout = .Pipe
     Assert(SpIsOs(SpErr(sys, &t), 0))
     p.Close()
 }
@@ -385,11 +385,11 @@ test "Spawn: an empty args[0] starts this program again in another directory, wh
     var c := DefaultCommand
     var a: [3]str = ["", sys.args[1], "exe"]
     c.args = &a
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     c.dir = some(dir)
     var b: [8192]u8 = [0; 8192]
     var n := SpOut(sys, &c, mut b)
-    Assert(SpText(b[0..n], sys.arena.Fmt("{e}\n{e}\n", (e: exe)).Must()))
+    Assert(SpText(b[0..n], sys.arena.Fmt("{exe}\n{exe}\n").Must()))
     var e: [6]str = ["", sys.args[1], "echoargs", "a b", "", "\u{fc}"]
     c.args = &e
     n = SpOut(sys, &c, mut b)
@@ -403,16 +403,16 @@ test "Spawn: stderr joined to stdout arrives on the one pipe, and a Null stdin r
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "5000", "7000", "0"]
     var c := DefaultCommand
     c.args = &a
-    c.stdout = Stdio.Pipe
-    c.stderr = Stdio.JoinStdout
+    c.stdout = .Pipe
+    c.stderr = .JoinStdout
     var b: [16384]u8 = [0; 16384]
     Assert(SpOut(sys, &c, mut b) == 12000)
     var k: [3]str = [sys.args[0], sys.args[1], "cat"]
     var d := DefaultCommand
     d.args = &k
-    d.stdout = Stdio.Pipe
-    d.stdin = Stdio.Null
-    d.stderr = Stdio.JoinStdout
+    d.stdout = .Pipe
+    d.stdin = .Null
+    d.stderr = .JoinStdout
     Assert(SpOut(sys, &d, mut b) == 0)
 }
 
@@ -435,7 +435,7 @@ test "Spawn: arguments with spaces, quotes, backslashes, tabs, an empty one and 
     ]
     var c := DefaultCommand
     c.args = &a
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     var b: [1024]u8 = [0; 1024]
     n := SpOut(sys, &c, mut b)
     Assert(SpText(b[0..n], "a b\n\"q\"\nback\\\\\n\ntab\tx\n\\\"x\\\n\u{fc}n\u{ef}\nend\\\n"))
@@ -449,16 +449,16 @@ test "Spawn: the environment extended, a name given twice taking the later entry
     var a: [4]str = [sys.args[0], sys.args[1], "envget", "MK_PROC3_V"]
     var c := DefaultCommand
     c.args = &a
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     var one: [1]str = ["MK_PROC3_V=one"]
-    c.env = Env.Extend(vars: &one)
+    c.env = .Extend(vars: &one)
     var n := SpOut(sys, &c, mut b)
     Assert(SpText(b[0..n], "one\n"))
     var two: [2]str = ["MK_PROC3_V=one", "MK_PROC3_V=two"]
-    c.env = Env.Extend(vars: &two)
+    c.env = .Extend(vars: &two)
     n = SpOut(sys, &c, mut b)
     Assert(SpText(b[0..n], "two\n"))
-    c.env = Env.Inherit
+    c.env = .Inherit
     n = SpOut(sys, &c, mut b)
     Assert(SpText(b[0..n], "<none>\n"))
     // Replace drops what the test runner put in this process's
@@ -467,7 +467,7 @@ test "Spawn: the environment extended, a name given twice taking the later entry
     var lin: [3]str = ["/bin/sh", "-c", "echo \"$MK_PROC3_V:$PATH:\""]
     c.args = if SpWin() { &win } else { &lin }
     var only: [3]str = ["MK_PROC3_V=x", "MK_PROC3_V=r", "SystemRoot=C:\\Windows"]
-    c.env = Env.Replace(vars: &only)
+    c.env = .Replace(vars: &only)
     n = SpOut(sys, &c, mut b)
     // dash gives an unset PATH a default of its own, so Linux checks only
     // the variable.
@@ -480,12 +480,12 @@ test "Spawn: a Linux child holds only its three streams, whatever the parent has
     }
     // Linux only, as its title says: the child counts its descriptors in
     // /proc/self/fd, which macOS does not have.
-    if SpWin() || Target.os == core.Os.Macos { return }
+    if SpWin() || Target.os == .Macos { return }
     io := sys.io
     var a: [3]str = [sys.args[0], sys.args[1], "fds"]
     var c := DefaultCommand
     c.args = &a
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     // The child's own runtime opens descriptors of its own (its poller), so
     // the count with nothing else open in the parent is the baseline.
     var b0: [64]u8 = [0; 64]
@@ -511,7 +511,7 @@ test "Spawn: the directory given is the child's working directory, and a missing
     var a: [3]str = [exe, sys.args[1], "cwd"]
     var c := DefaultCommand
     c.args = &a
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     c.dir = some(root)
     var b: [1024]u8 = [0; 1024]
     n := SpOut(sys, &c, mut b)
@@ -540,7 +540,7 @@ SpGenTo(sys: &System, n: str, f: &fs.File) {
     var a: [6]str = [sys.args[0], sys.args[1], "gen", n, "0", "0"]
     var c := DefaultCommand
     c.args = &a
-    c.stdout = Stdio.File(f)
+    c.stdout = .File(f)
     (child, stdin, stdout, stderr) := Spawn(sys.arena, sys.io, &c).Must()
     Assert(stdin.IsNone() && stdout.IsNone() && stderr.IsNone())
     SpCloseEnds(stdin, stdout, stderr)
@@ -568,8 +568,8 @@ test "Spawn: a file lent as stdout gets the child's bytes from its start, one op
     var b: [3]str = [sys.args[0], sys.args[1], "cat"]
     var d := DefaultCommand
     d.args = &b
-    d.stdin = Stdio.File(f: &inp)
-    d.stdout = Stdio.Pipe
+    d.stdin = .File(f: &inp)
+    d.stdout = .Pipe
     back := sys.arena.Slice[u8](71001).Must()
     Assert(SpOut(
         sys,
@@ -646,16 +646,16 @@ test "Pipe: a pipeline: gen writes into a lent write end, cat reads the lent rea
     var a1: [6]str = [sys.args[0], sys.args[1], "gen", "100000", "0", "0"]
     var c1 := DefaultCommand
     c1.args = &a1
-    c1.stdout = Stdio.Writer(w: &w)
+    c1.stdout = .Writer(w: &w)
     (child: p1, stdin: i1, stdout: o1, stderr: e1) := Spawn(sys.arena, io, &c1).Must()
     SpCloseEnds(i1, o1, e1)
     w.Close()
     var a2: [3]str = [sys.args[0], sys.args[1], "cat"]
     var c2 := DefaultCommand
     c2.args = &a2
-    c2.stdin = Stdio.Reader(r: &r)
-    c2.stdout = Stdio.Pipe
-    c2.stderr = Stdio.Null
+    c2.stdin = .Reader(r: &r)
+    c2.stdout = .Pipe
+    c2.stderr = .Null
     (child: p2, stdin: i2, stdout: o2, stderr: e2) := Spawn(sys.arena, io, &c2).Must()
     SpCloseEnds(i2, none, e2)
     r.Close()
@@ -678,14 +678,14 @@ test "Pipe: a pipe end Spawn made is not lent to another child (Os(0)); the pare
     var a1: [6]str = [sys.args[0], sys.args[1], "gen", "70000", "0", "0"]
     var c1 := DefaultCommand
     c1.args = &a1
-    c1.stdout = Stdio.Pipe
+    c1.stdout = .Pipe
     (child: p1, stdin: i1, stdout: o1, stderr: e1) := Spawn(sys.arena, io, &c1).Must()
     SpCloseEnds(i1, none, e1)
     r := o1.Must()
     var a2: [3]str = [sys.args[0], sys.args[1], "cat"]
     var c2 := DefaultCommand
     c2.args = &a2
-    c2.stdin = Stdio.Reader(r: &r)
+    c2.stdin = .Reader(r: &r)
     Assert(SpIsOs(SpErr(sys, &c2), 0))
     got := sys.arena.Slice[u8](70001).Must()
     var k := 0
@@ -792,17 +792,17 @@ test "Child.Signal: Terminate ends a Linux child with signal Terminate and is Un
         SpCloseEnds(stdin, stdout, stderr)
         if SpWin() {
             var failed := false
-            child.Signal(Signal.Terminate) else e {
+            child.Signal(.Terminate) else e {
                 failed = PtSame(PtName(e), "Unsupported")
             }
             Assert(failed)
             child.Kill().Must()
             Assert(SpCode(child.Wait(io).Must()) == 1)
         } else {
-            child.Signal(Signal.Terminate).Must()
+            child.Signal(.Terminate).Must()
             st := child.Wait(io).Must()
-            sig := st.signal else { Signal.Hangup }
-            Assert(st.code.IsNone() && sig == Signal.Terminate)
+            sig := st.signal else { .Hangup }
+            Assert(st.code.IsNone() && sig == .Terminate)
         }
     }
 }
@@ -828,7 +828,7 @@ test "Group: when the leader ends, Wait kills the grandchild that holds its stdo
     var a: [3]str = [sys.args[0], sys.args[1], "orphan"]
     var c := DefaultCommand
     c.args = &a
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     c.group = true
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
     SpCloseEnds(stdin, none, stderr)
@@ -850,7 +850,7 @@ test "Group: Kill, and Signal on Linux, reach every process still in the group b
         if how == 1 && SpWin() { break }
         var c := DefaultCommand
         c.args = &a
-        c.stdout = Stdio.Pipe
+        c.stdout = .Pipe
         c.group = true
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
         SpCloseEnds(stdin, none, stderr)
@@ -860,7 +860,7 @@ test "Group: Kill, and Signal on Linux, reach every process still in the group b
         if how == 0 {
             child.Kill().Must()
         } else {
-            child.Signal(Signal.Terminate).Must()
+            child.Signal(.Terminate).Must()
         }
         // The grandchild sleeps 15 s holding stdout, so the stream ends
         // within 8 s, before Wait (which kills what remains), only when
@@ -870,8 +870,8 @@ test "Group: Kill, and Signal on Linux, reach every process still in the group b
         if how == 0 {
             Assert(if SpWin() { SpCode(st) == 1 } else { st.code.IsNone() })
         } else {
-            sig := st.signal else { Signal.Hangup }
-            Assert(st.code.IsNone() && sig == Signal.Terminate)
+            sig := st.signal else { .Hangup }
+            Assert(st.code.IsNone() && sig == .Terminate)
         }
         r.Close()
     }
@@ -906,8 +906,8 @@ test "Child.Detach: a group leader detached runs on with its group, and both end
     var a: [3]str = [sys.args[0], sys.args[1], "stayfam"]
     var c := DefaultCommand
     c.args = &a
-    c.stdin = Stdio.Pipe
-    c.stdout = Stdio.Pipe
+    c.stdin = .Pipe
+    c.stdout = .Pipe
     c.group = true
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
     SpCloseEnds(none, none, stderr)

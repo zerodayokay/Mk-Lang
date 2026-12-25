@@ -21,9 +21,9 @@ import std.x509
 // Maps a tls.QuicLevel to std.quic's Space enum. O(1).
 SpaceOfQuicLevel(l: tls.QuicLevel): Space {
     return match l {
-        .Initial { Space.Initial }
-        .Handshake { Space.Handshake }
-        .Application { Space.App }
+        .Initial { .Initial }
+        .Handshake { .Handshake }
+        .Application { .App }
     }
 }
 
@@ -73,19 +73,19 @@ MapQuicError(e: &Error, peer: bool): net.Error {
         OutOfMemory { OutOfMemory }
         Closed { Closed }
         net.StreamReset(code) { net.StreamReset(code) }
-        _ { net.SecureFailed(why: net.SecureFailure.Protocol) }
+        _ { net.SecureFailed(why: .Protocol) }
     }
 }
 
 // Maps a std.tls Error from QuicClient / QuicServer to net.Error. O(1).
 MapTlsError(e: &tls.Error): net.Error {
     return match *e {
-        tls.Alert | tls.Protocol | tls.Unsupported { net.SecureFailed(why: net.SecureFailure.Handshake) }
-        x509.UnknownAuthority { net.SecureFailed(why: net.SecureFailure.UnknownAuthority) }
-        x509.Expired { net.SecureFailed(why: net.SecureFailure.Expired) }
-        x509.NameMismatch { net.SecureFailed(why: net.SecureFailure.NameMismatch) }
+        tls.Alert | tls.Protocol | tls.Unsupported { net.SecureFailed(why: .Handshake) }
+        x509.UnknownAuthority { net.SecureFailed(why: .UnknownAuthority) }
+        x509.Expired { net.SecureFailed(why: .Expired) }
+        x509.NameMismatch { net.SecureFailed(why: .NameMismatch) }
         x509.Malformed | x509.BadSignature | x509.BadUsage | x509.TooComplex | x509.Unsupported {
-            net.SecureFailed(why: net.SecureFailure.BadCertificate)
+            net.SecureFailed(why: .BadCertificate)
         }
         OutOfMemory { OutOfMemory }
         net.Refused { net.Refused }

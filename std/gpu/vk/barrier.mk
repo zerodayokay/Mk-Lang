@@ -15,7 +15,7 @@ import std.build
 import std.raw
 
 TrackerEnabled(): bool {
-    return build.Profile == build.ProfileKind.Test || build.Profile == build.ProfileKind.Checked
+    return build.Profile == .Test || build.Profile == .Checked
 }
 
 FormatTrackerPanic(kind: str, op_idx: int, want: i32, got: i32): never {

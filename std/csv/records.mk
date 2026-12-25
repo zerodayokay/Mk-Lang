@@ -154,7 +154,7 @@ export Records.New(r: mut Reader, buf: mut []u8, o: &Options): Records from r, b
         field_bytes: o.field_bytes,
         slots,
         lim,
-        state: Scan.Line,
+        state: .Line,
         line: 1,
         rec_line: 1,
         ..zero
@@ -199,7 +199,7 @@ export Records.Next(mut self): Error!?Record from self {
                     }
                 }
                 self.rec_line = self.line
-                self.state = Scan.Field
+                self.state = .Field
             }
             .Field {
                 if self.nf == self.slots {
@@ -209,10 +209,10 @@ export Records.Next(mut self): Error!?Record from self {
                     self.pos += 1
                     self.fs = self.pos
                     self.shift = 0
-                    self.state = Scan.Quoted
+                    self.state = .Quoted
                 } else {
                     self.fs = self.pos
-                    self.state = Scan.Bare
+                    self.state = .Bare
                 }
             }
             .Bare {
@@ -293,7 +293,7 @@ Records.Bare(mut self): Error!bool {
         // The next field, when it is read and unquoted, without a pass
         // through Next's dispatch.
         if self.pos == self.end || self.buf[self.pos] == self.qb || self.nf == self.slots {
-            self.state = Scan.Field
+            self.state = .Field
             return false
         }
         self.fs = self.pos
@@ -376,7 +376,7 @@ Records.Quoted(mut self): Error!void {
     if self.buf[p] == self.qb {
         try self.CheckField(p - self.shift - self.fs)
         self.pos = p + 1
-        self.state = Scan.Closed
+        self.state = .Closed
         return
     }
     // p is an LF, which is content, as a CR before it is: RFC 4180's
@@ -408,13 +408,13 @@ Records.Closed(mut self): Error!?Record from self {
         self.buf[q - self.shift] = self.qb
         self.shift += 1
         self.pos += 1
-        self.state = Scan.Quoted
+        self.state = .Quoted
         return none
     }
     if b == self.delim {
         try self.Close(q - self.shift)
         self.pos += 1
-        self.state = Scan.Field
+        self.state = .Field
         return none
     }
     if b == 0x0A {
@@ -577,7 +577,7 @@ Records.Done(mut self): Record from self {
     line := self.rec_line
     self.rec = self.pos
     self.nf = 0
-    self.state = Scan.Line
+    self.state = .Line
     self.rec_line = self.line
     data := self.buf[rec..self.pos]
     // One vector check of the whole record (rt.StrFrom, std.simd's

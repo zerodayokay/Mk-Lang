@@ -174,7 +174,7 @@ test "UUID Format writes one canonical run and propagates WriteError" {
     var dst: [36]u8 = Zero()
     var target := core.Capped.New(mut dst)
     var w := target.Writer()
-    try Print(mut w, "{id}", (id: Example))
+    try Print(mut w, "{Example}")
     Assert(target.Dropped() == 0 && str.From(target.Bytes()).Must() == Grouped)
     port := core.Sink[int].New(Refuse)
     var calls := 0

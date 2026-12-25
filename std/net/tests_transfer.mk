@@ -54,7 +54,7 @@ test "ListenOptions.reuse_port binds and accepts on native TCP (and shares port 
     defer l1.Close()
     addr := try sys.arena.Fmt("127.0.0.1:{p}", (p: l1.Port()))
 
-    if Target.os == core.Os.Linux || Target.os == core.Os.Macos {
+    if Target.os == .Linux || Target.os == .Macos {
         l2 := try ListenWith(io, addr, o)
         defer l2.Close()
         // A listener without reuse_port on the same port must fail with AddrInUse.
@@ -277,7 +277,7 @@ TrRunSendFileSuite(io: Io, a: &Arena, path: str, use_conn: bool) {
     defer rf.Abandon()
 
     // Move file cursor to offset 7 and verify SendFile leaves cursor untouched.
-    Assert(rf.Seek(io, 7, fs.Whence.Start).Must() == 7)
+    Assert(rf.Seek(io, 7, .Start).Must() == 7)
 
     l := Listen(io, "127.0.0.1:0").Must()
     defer l.Close()
@@ -293,7 +293,7 @@ TrRunSendFileSuite(io: Io, a: &Arena, path: str, use_conn: bool) {
     Assert(sent1 == 90000)
     Assert(ok1.Load() == 1)
     // Cursor stayed at 7.
-    Assert(rf.Seek(io, 0, fs.Whence.Current).Must() == 7)
+    Assert(rf.Seek(io, 0, .Current).Must() == 7)
 
     // Case B: len past EOF clamps cleanly to remaining bytes.
     ok2 := raw.Atomic[int].New(0)
@@ -324,8 +324,8 @@ test "Stream.SendFile and Conn.SendFile preserve exact bytes, EOF clamping and f
     for b in rnd {
         tag = (tag << 8) | u64(b)
     }
-    p1 := try sys.arena.Fmt("{d}/mk_sendfile_stream_{t}.bin", (d: tmp, t: tag))
-    p2 := try sys.arena.Fmt("{d}/mk_sendfile_conn_{t}.bin", (d: tmp, t: tag))
+    p1 := try sys.arena.Fmt("{tmp}/mk_sendfile_stream_{tag}.bin")
+    p2 := try sys.arena.Fmt("{tmp}/mk_sendfile_conn_{tag}.bin")
     defer fs.Remove(sys.io, p1) else {}
     defer fs.Remove(sys.io, p2) else {}
     TrRunSendFileSuite(sys.io, sys.arena, p1, false)
@@ -386,7 +386,7 @@ test "Stream.SendFile reports error instead of partial success on peer reset or 
     for b in rnd {
         tag = (tag << 8) | u64(b)
     }
-    path := try sys.arena.Fmt("{d}/mk_sendfile_err_{t}.bin", (d: tmp, t: tag))
+    path := try sys.arena.Fmt("{tmp}/mk_sendfile_err_{tag}.bin")
     defer fs.Remove(io, path) else {}
     // 16 MiB exceeds both the 2 MiB sendfile chunk size and loopback socket buffers.
     total := 16 * 1024 * 1024
@@ -457,7 +457,7 @@ test "Stream.SendFile on a stalled peer cancels cleanly and does not starve pool
     for b in rnd {
         tag = (tag << 8) | u64(b)
     }
-    path := try sys.arena.Fmt("{d}/mk_sendfile_stall_{t}.bin", (d: tmp, t: tag))
+    path := try sys.arena.Fmt("{tmp}/mk_sendfile_stall_{tag}.bin")
     defer fs.Remove(io, path) else {}
     total := 16 * 1024 * 1024
     try TrWriteLargeTempFile(io, path, total)

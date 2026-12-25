@@ -25,7 +25,7 @@ TtPlan(s: str, form: Form): (bytes: int, scalars: int) {
     mask := QcMask(form)
     first := Span(b, 0, mask)
     if first.stop >= b.Len() { return (bytes: b.Len(), scalars: 0) }
-    return Plan(b, first.boundary, mask, form == Form.Nfkc || form == Form.Nfkd)
+    return Plan(b, first.boundary, mask, form == .Nfkc || form == .Nfkd)
 }
 
 TtMix(x: u64): u64 {
@@ -41,9 +41,9 @@ test "Korean text after one mark: the Nfc bound is the result's length" (sys: &S
     // U+0301 fails Nfc's quick check (Maybe) at byte 0; every U+AC01 after
     // it is a boundary that the spans copy, three bytes each.
     s := try TtRep(&ar, "\u{301}", "\u{AC01}", 100000)
-    t := try Normalize(&ar, s, Form.Nfc)
+    t := try Normalize(&ar, s, .Nfc)
     Assert(t == s)
-    p := TtPlan(s, Form.Nfc)
+    p := TtPlan(s, .Nfc)
     Assert(p.bytes == 2 + 3 * 100000)
     Assert(p.bytes == t.Len())
     Assert(p.scalars == 1)
@@ -53,21 +53,21 @@ test "Latin-1 text after one mark: the Nfc bound is the result's length" (sys: &
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     s := try TtRep(&ar, "\u{301}", "\u{E9}x", 100000)
-    t := try Normalize(&ar, s, Form.Nfc)
+    t := try Normalize(&ar, s, .Nfc)
     Assert(t == s)
-    Assert(TtPlan(s, Form.Nfc).bytes == t.Len())
-    Assert(TtPlan(s, Form.Nfkc).bytes == t.Len())
+    Assert(TtPlan(s, .Nfc).bytes == t.Len())
+    Assert(TtPlan(s, .Nfkc).bytes == t.Len())
 }
 
 test "the Nfd and Nfkd bounds are exact" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     s := try TtRep(&ar, "a", "\u{E9}\u{AC01}\u{1E0B}\u{323}\u{FB01}x", 1000)
-    for form in [Form.Nfd, Form.Nfkd] {
+    for form in [Form.Nfd, .Nfkd] {
         t := try Normalize(&ar, s, form)
         Assert(TtPlan(s, form).bytes == t.Len())
     }
-    for form in [Form.Nfc, Form.Nfkc] {
+    for form in [Form.Nfc, .Nfkc] {
         t := try Normalize(&ar, s, form)
         Assert(TtPlan(s, form).bytes >= t.Len())
     }
@@ -79,12 +79,12 @@ test "Normalize sizes its one scratch buffer by the largest chunk" (sys: &System
     // U+FDFA is NFKC_QC No and decomposes to 18 scalars; each chunk is
     // x U+FDFA U+FDFA, 37 scalars, and the ASCII x after it ends it.
     s := try TtRep(&ar, "", "x\u{FDFA}\u{FDFA}", 1000)
-    p := TtPlan(s, Form.Nfkc)
+    p := TtPlan(s, .Nfkc)
     Assert(p.scalars == 37)
-    t := try Normalize(&ar, s, Form.Nfkc)
+    t := try Normalize(&ar, s, .Nfkc)
     Assert(p.bytes == t.Len())
     u := try TtRep(&ar, "", "x\u{FDFA}\u{FDFA}", 1)
-    Assert(t == try TtRep(&ar, "", try Normalize(&ar, u, Form.Nfkc), 1000))
+    Assert(t == try TtRep(&ar, "", try Normalize(&ar, u, .Nfkc), 1000))
 }
 
 test "CountSort gives the order of a stable insertion sort" (sys: &System) {
@@ -125,8 +125,8 @@ test "Nfd orders a run of 40 marks, longer than the frame's chunk, by class" (sy
     // 40 marks, classes 230 then 220 alternating: Nfd puts the 20 of 220
     // first, each class in its own order.
     s := try TtRep(&ar, "a", "\u{301}\u{323}", 20)
-    t := try Normalize(&ar, s, Form.Nfd)
+    t := try Normalize(&ar, s, .Nfd)
     w := try TtRep(&ar, try TtRep(&ar, "a", "\u{323}", 20), "\u{301}", 20)
     Assert(t == w)
-    Assert(TtPlan(s, Form.Nfd).scalars == 41)
+    Assert(TtPlan(s, .Nfd).scalars == 41)
 }

@@ -78,19 +78,19 @@ ListenJob(a: *core.IoCallArgs) {
     }
     var sa := sys.SockAddr(family: sys.Inet4, port: 0, addr: [0; 16], scope_id: 0)
     if !ParseAddr(addr, true, mut sa) {
-        Answer(a, core.IoResult(value: 0, err: core.SysErr.InvalidAddress, os: 0))
+        Answer(a, core.IoResult(value: 0, err: .InvalidAddress, os: 0))
         return
     }
     s := sys.SocketOpen(sa.family, true)
-    if s.err != core.SysErr.None {
+    if s.err != .None {
         Answer(a, IoOf(s))
         return
     }
     sh := Trunc[uint](s.value)
     l := sys.SocketListenEx(sh, &sa, backlog, reuse, reuse_port)
     var bound := sa
-    b := if l.err == core.SysErr.None { sys.SocketName(sh, mut bound) } else { l }
-    if b.err != core.SysErr.None {
+    b := if l.err == .None { sys.SocketName(sh, mut bound) } else { l }
+    if b.err != .None {
         _ = sys.SocketShutdownClose(sh)
         Answer(a, IoOf(b))
         return
@@ -98,10 +98,10 @@ ListenJob(a: *core.IoCallArgs) {
     h := NewSocketHandle(sh, sa.family)
     if h == 0 {
         _ = sys.SocketShutdownClose(sh)
-        Answer(a, core.IoResult(value: 0, err: core.SysErr.Other, os: 0))
+        Answer(a, core.IoResult(value: 0, err: .Other, os: 0))
         return
     }
-    Answer(a, core.IoResult(value: Trunc[i64](h), err: core.SysErr.None, os: i64(bound.port)))
+    Answer(a, core.IoResult(value: Trunc[i64](h), err: .None, os: i64(bound.port)))
 }
 
 // Answer stores the call's result in its record.

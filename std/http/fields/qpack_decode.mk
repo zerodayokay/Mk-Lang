@@ -167,12 +167,12 @@ export QDecoder.Decode[S: Sink](
         for i in 0..self.blocked.Len() {
             if self.blocked[i].stream == stream {
                 self.blocked[i] = QBlocked(stream, ric)
-                return QOutcome.Blocked
+                return .Blocked
             }
         }
         if self.blocked.Len() >= self.max_blocked { fail BlockedLimit }
         try self.blocked.Push(a, QBlocked(stream, ric))
-        return QOutcome.Blocked
+        return .Blocked
     }
     need := self.table.max + HuffMaxOut(section.Len())
     bound := if need < self.scratch_max { need } else { self.scratch_max }
@@ -210,7 +210,7 @@ export QDecoder.Decode[S: Sink](
     if ric > 0 {
         try self.acks.Push(a, QAck(stream, ric))
     }
-    return if over { QOutcome.TooLarge } else { QOutcome.Fits }
+    return if over { .TooLarge } else { .Fits }
 }
 
 /// Writes stream ids whose previously blocked sections can now decode into

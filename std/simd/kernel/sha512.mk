@@ -186,7 +186,7 @@ Sha512Avx2(h: mut [8]u64, data: []u8) cpu "avx2, bmi2" {
 /// reports false, writing nothing, when the CPU lacks avx2 or bmi2.
 /// data.Len() % 128 trailing bytes are ignored. O(n); allocates nothing.
 export Sha512Blocks(h: mut [8]u64, data: []u8): bool {
-    if Target.os == Os.Freestanding { return false }
+    if Target.os == .Freestanding { return false }
     c := simd.Cpu()
     if !c.Has("avx2") || !c.Has("bmi2") { return false }
     unsafe "Cpu() reports avx2 and bmi2, which Sha512Avx2's clause names" {

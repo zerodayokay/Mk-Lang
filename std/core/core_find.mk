@@ -151,7 +151,7 @@ FindPair(p: []u8): Pair {
 // when there is none, or -2 - i when the verification budget ran out with
 // every start before i tried, for Two-Way to go on from i.
 PairFind(b: []u8, p: []u8, from: int): int {
-    if Target.os != Os.Freestanding {
+    if Target.os != .Freestanding {
         l := b.Len() - p.Len() + 1
         rem := l - from
         if rem < PairAvx2Min { return PairFindN[16](b, p, Pair(lo: 0, hi: p.Len() - 1), from) }
@@ -172,7 +172,7 @@ PairFind(b: []u8, p: []u8, from: int): int {
 }
 
 PairFindWith(b: []u8, p: []u8, pr: Pair, from: int): int {
-    if Target.os != Os.Freestanding {
+    if Target.os != .Freestanding {
         l := b.Len() - p.Len() + 1
         rem := l - from
         if rem < PairAvx2Min { return PairFindN[16](b, p, pr, from) }

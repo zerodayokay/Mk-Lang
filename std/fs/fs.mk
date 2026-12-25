@@ -70,7 +70,7 @@ export ReadBytes(a: &Arena, io: Io, p: str): Error|OutOfMemory![]u8 from a {
     defer rt.Abandon(h)
     size := try Check(core.IoSize(io, h))
     first := if size > 0 && size < 9_223_372_036_854_775_807 { int(size) + 1 } else { ReadFirst }
-    var bad := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var bad := core.IoResult(value: 0, err: .None, os: 0)
     return core.ReadToEnd(a, io, h, first, mut bad) else e {
         match e {
             OutOfMemory {

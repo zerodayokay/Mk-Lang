@@ -231,34 +231,34 @@ KeyCode(k: Key): int {
 }
 
 const KeyList: [106]Key = [
-    Key.Unknown,
-    Key.KeyA, Key.KeyB, Key.KeyC, Key.KeyD, Key.KeyE, Key.KeyF, Key.KeyG,
-    Key.KeyH, Key.KeyI, Key.KeyJ, Key.KeyK, Key.KeyL, Key.KeyM, Key.KeyN,
-    Key.KeyO, Key.KeyP, Key.KeyQ, Key.KeyR, Key.KeyS, Key.KeyT, Key.KeyU,
-    Key.KeyV, Key.KeyW, Key.KeyX, Key.KeyY, Key.KeyZ,
-    Key.Digit0, Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4,
-    Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9,
-    Key.Escape, Key.Enter, Key.Tab, Key.Backspace, Key.Space,
-    Key.Minus, Key.Equal, Key.BracketLeft, Key.BracketRight, Key.Backslash,
-    Key.Semicolon, Key.Quote, Key.Backquote, Key.Comma, Key.Period, Key.Slash,
-    Key.CapsLock,
-    Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6,
-    Key.F7, Key.F8, Key.F9, Key.F10, Key.F11, Key.F12,
-    Key.PrintScreen, Key.ScrollLock, Key.Pause,
-    Key.Insert, Key.Home, Key.PageUp, Key.Delete, Key.End, Key.PageDown,
-    Key.ArrowRight, Key.ArrowLeft, Key.ArrowDown, Key.ArrowUp,
-    Key.NumLock, Key.NumpadDivide, Key.NumpadMultiply, Key.NumpadSubtract,
-    Key.NumpadAdd, Key.NumpadEnter, Key.NumpadDecimal,
-    Key.Numpad0, Key.Numpad1, Key.Numpad2, Key.Numpad3, Key.Numpad4,
-    Key.Numpad5, Key.Numpad6, Key.Numpad7, Key.Numpad8, Key.Numpad9,
-    Key.IntlBackslash, Key.ContextMenu,
-    Key.ShiftLeft, Key.ShiftRight, Key.ControlLeft, Key.ControlRight,
-    Key.AltLeft, Key.AltRight, Key.MetaLeft, Key.MetaRight,
+    .Unknown,
+    .KeyA, .KeyB, .KeyC, .KeyD, .KeyE, .KeyF, .KeyG,
+    .KeyH, .KeyI, .KeyJ, .KeyK, .KeyL, .KeyM, .KeyN,
+    .KeyO, .KeyP, .KeyQ, .KeyR, .KeyS, .KeyT, .KeyU,
+    .KeyV, .KeyW, .KeyX, .KeyY, .KeyZ,
+    .Digit0, .Digit1, .Digit2, .Digit3, .Digit4,
+    .Digit5, .Digit6, .Digit7, .Digit8, .Digit9,
+    .Escape, .Enter, .Tab, .Backspace, .Space,
+    .Minus, .Equal, .BracketLeft, .BracketRight, .Backslash,
+    .Semicolon, .Quote, .Backquote, .Comma, .Period, .Slash,
+    .CapsLock,
+    .F1, .F2, .F3, .F4, .F5, .F6,
+    .F7, .F8, .F9, .F10, .F11, .F12,
+    .PrintScreen, .ScrollLock, .Pause,
+    .Insert, .Home, .PageUp, .Delete, .End, .PageDown,
+    .ArrowRight, .ArrowLeft, .ArrowDown, .ArrowUp,
+    .NumLock, .NumpadDivide, .NumpadMultiply, .NumpadSubtract,
+    .NumpadAdd, .NumpadEnter, .NumpadDecimal,
+    .Numpad0, .Numpad1, .Numpad2, .Numpad3, .Numpad4,
+    .Numpad5, .Numpad6, .Numpad7, .Numpad8, .Numpad9,
+    .IntlBackslash, .ContextMenu,
+    .ShiftLeft, .ShiftRight, .ControlLeft, .ControlRight,
+    .AltLeft, .AltRight, .MetaLeft, .MetaRight,
 ]
 
 // KeyFromCode returns the Key for compact index code, or Key.Unknown.
 KeyFromCode(code: int): Key {
-    if code <= 0 || code >= 106 { return Key.Unknown }
+    if code <= 0 || code >= 106 { return .Unknown }
     return KeyList[code]
 }
 
@@ -267,115 +267,115 @@ KeyFromCode(code: int): Key {
 KeyFromScancode(scancode: u32, extended: bool): Key {
     sc := int(scancode & 0xFF)
     if extended {
-        if sc == 0x1C { return Key.NumpadEnter }
-        if sc == 0x1D { return Key.ControlRight }
-        if sc == 0x35 { return Key.NumpadDivide }
-        if sc == 0x37 { return Key.PrintScreen }
-        if sc == 0x38 { return Key.AltRight }
-        if sc == 0x45 { return Key.NumLock }
-        if sc == 0x46 { return Key.Pause }
-        if sc == 0x47 { return Key.Home }
-        if sc == 0x48 { return Key.ArrowUp }
-        if sc == 0x49 { return Key.PageUp }
-        if sc == 0x4B { return Key.ArrowLeft }
-        if sc == 0x4D { return Key.ArrowRight }
-        if sc == 0x4F { return Key.End }
-        if sc == 0x50 { return Key.ArrowDown }
-        if sc == 0x51 { return Key.PageDown }
-        if sc == 0x52 { return Key.Insert }
-        if sc == 0x53 { return Key.Delete }
-        if sc == 0x5B { return Key.MetaLeft }
-        if sc == 0x5C { return Key.MetaRight }
-        if sc == 0x5D { return Key.ContextMenu }
-        return Key.Unknown
+        if sc == 0x1C { return .NumpadEnter }
+        if sc == 0x1D { return .ControlRight }
+        if sc == 0x35 { return .NumpadDivide }
+        if sc == 0x37 { return .PrintScreen }
+        if sc == 0x38 { return .AltRight }
+        if sc == 0x45 { return .NumLock }
+        if sc == 0x46 { return .Pause }
+        if sc == 0x47 { return .Home }
+        if sc == 0x48 { return .ArrowUp }
+        if sc == 0x49 { return .PageUp }
+        if sc == 0x4B { return .ArrowLeft }
+        if sc == 0x4D { return .ArrowRight }
+        if sc == 0x4F { return .End }
+        if sc == 0x50 { return .ArrowDown }
+        if sc == 0x51 { return .PageDown }
+        if sc == 0x52 { return .Insert }
+        if sc == 0x53 { return .Delete }
+        if sc == 0x5B { return .MetaLeft }
+        if sc == 0x5C { return .MetaRight }
+        if sc == 0x5D { return .ContextMenu }
+        return .Unknown
     }
-    if sc == 0x01 { return Key.Escape }
-    if sc == 0x02 { return Key.Digit1 }
-    if sc == 0x03 { return Key.Digit2 }
-    if sc == 0x04 { return Key.Digit3 }
-    if sc == 0x05 { return Key.Digit4 }
-    if sc == 0x06 { return Key.Digit5 }
-    if sc == 0x07 { return Key.Digit6 }
-    if sc == 0x08 { return Key.Digit7 }
-    if sc == 0x09 { return Key.Digit8 }
-    if sc == 0x0A { return Key.Digit9 }
-    if sc == 0x0B { return Key.Digit0 }
-    if sc == 0x0C { return Key.Minus }
-    if sc == 0x0D { return Key.Equal }
-    if sc == 0x0E { return Key.Backspace }
-    if sc == 0x0F { return Key.Tab }
-    if sc == 0x10 { return Key.KeyQ }
-    if sc == 0x11 { return Key.KeyW }
-    if sc == 0x12 { return Key.KeyE }
-    if sc == 0x13 { return Key.KeyR }
-    if sc == 0x14 { return Key.KeyT }
-    if sc == 0x15 { return Key.KeyY }
-    if sc == 0x16 { return Key.KeyU }
-    if sc == 0x17 { return Key.KeyI }
-    if sc == 0x18 { return Key.KeyO }
-    if sc == 0x19 { return Key.KeyP }
-    if sc == 0x1A { return Key.BracketLeft }
-    if sc == 0x1B { return Key.BracketRight }
-    if sc == 0x1C { return Key.Enter }
-    if sc == 0x1D { return Key.ControlLeft }
-    if sc == 0x1E { return Key.KeyA }
-    if sc == 0x1F { return Key.KeyS }
-    if sc == 0x20 { return Key.KeyD }
-    if sc == 0x21 { return Key.KeyF }
-    if sc == 0x22 { return Key.KeyG }
-    if sc == 0x23 { return Key.KeyH }
-    if sc == 0x24 { return Key.KeyJ }
-    if sc == 0x25 { return Key.KeyK }
-    if sc == 0x26 { return Key.KeyL }
-    if sc == 0x27 { return Key.Semicolon }
-    if sc == 0x28 { return Key.Quote }
-    if sc == 0x29 { return Key.Backquote }
-    if sc == 0x2A { return Key.ShiftLeft }
-    if sc == 0x2B { return Key.Backslash }
-    if sc == 0x2C { return Key.KeyZ }
-    if sc == 0x2D { return Key.KeyX }
-    if sc == 0x2E { return Key.KeyC }
-    if sc == 0x2F { return Key.KeyV }
-    if sc == 0x30 { return Key.KeyB }
-    if sc == 0x31 { return Key.KeyN }
-    if sc == 0x32 { return Key.KeyM }
-    if sc == 0x33 { return Key.Comma }
-    if sc == 0x34 { return Key.Period }
-    if sc == 0x35 { return Key.Slash }
-    if sc == 0x36 { return Key.ShiftRight }
-    if sc == 0x37 { return Key.NumpadMultiply }
-    if sc == 0x38 { return Key.AltLeft }
-    if sc == 0x39 { return Key.Space }
-    if sc == 0x3A { return Key.CapsLock }
-    if sc == 0x3B { return Key.F1 }
-    if sc == 0x3C { return Key.F2 }
-    if sc == 0x3D { return Key.F3 }
-    if sc == 0x3E { return Key.F4 }
-    if sc == 0x3F { return Key.F5 }
-    if sc == 0x40 { return Key.F6 }
-    if sc == 0x41 { return Key.F7 }
-    if sc == 0x42 { return Key.F8 }
-    if sc == 0x43 { return Key.F9 }
-    if sc == 0x44 { return Key.F10 }
-    if sc == 0x45 { return Key.Pause }
-    if sc == 0x46 { return Key.ScrollLock }
-    if sc == 0x47 { return Key.Numpad7 }
-    if sc == 0x48 { return Key.Numpad8 }
-    if sc == 0x49 { return Key.Numpad9 }
-    if sc == 0x4A { return Key.NumpadSubtract }
-    if sc == 0x4B { return Key.Numpad4 }
-    if sc == 0x4C { return Key.Numpad5 }
-    if sc == 0x4D { return Key.Numpad6 }
-    if sc == 0x4E { return Key.NumpadAdd }
-    if sc == 0x4F { return Key.Numpad1 }
-    if sc == 0x50 { return Key.Numpad2 }
-    if sc == 0x51 { return Key.Numpad3 }
-    if sc == 0x52 { return Key.Numpad0 }
-    if sc == 0x53 { return Key.NumpadDecimal }
-    if sc == 0x56 { return Key.IntlBackslash }
-    if sc == 0x57 { return Key.F11 }
-    if sc == 0x58 { return Key.F12 }
-    return Key.Unknown
+    if sc == 0x01 { return .Escape }
+    if sc == 0x02 { return .Digit1 }
+    if sc == 0x03 { return .Digit2 }
+    if sc == 0x04 { return .Digit3 }
+    if sc == 0x05 { return .Digit4 }
+    if sc == 0x06 { return .Digit5 }
+    if sc == 0x07 { return .Digit6 }
+    if sc == 0x08 { return .Digit7 }
+    if sc == 0x09 { return .Digit8 }
+    if sc == 0x0A { return .Digit9 }
+    if sc == 0x0B { return .Digit0 }
+    if sc == 0x0C { return .Minus }
+    if sc == 0x0D { return .Equal }
+    if sc == 0x0E { return .Backspace }
+    if sc == 0x0F { return .Tab }
+    if sc == 0x10 { return .KeyQ }
+    if sc == 0x11 { return .KeyW }
+    if sc == 0x12 { return .KeyE }
+    if sc == 0x13 { return .KeyR }
+    if sc == 0x14 { return .KeyT }
+    if sc == 0x15 { return .KeyY }
+    if sc == 0x16 { return .KeyU }
+    if sc == 0x17 { return .KeyI }
+    if sc == 0x18 { return .KeyO }
+    if sc == 0x19 { return .KeyP }
+    if sc == 0x1A { return .BracketLeft }
+    if sc == 0x1B { return .BracketRight }
+    if sc == 0x1C { return .Enter }
+    if sc == 0x1D { return .ControlLeft }
+    if sc == 0x1E { return .KeyA }
+    if sc == 0x1F { return .KeyS }
+    if sc == 0x20 { return .KeyD }
+    if sc == 0x21 { return .KeyF }
+    if sc == 0x22 { return .KeyG }
+    if sc == 0x23 { return .KeyH }
+    if sc == 0x24 { return .KeyJ }
+    if sc == 0x25 { return .KeyK }
+    if sc == 0x26 { return .KeyL }
+    if sc == 0x27 { return .Semicolon }
+    if sc == 0x28 { return .Quote }
+    if sc == 0x29 { return .Backquote }
+    if sc == 0x2A { return .ShiftLeft }
+    if sc == 0x2B { return .Backslash }
+    if sc == 0x2C { return .KeyZ }
+    if sc == 0x2D { return .KeyX }
+    if sc == 0x2E { return .KeyC }
+    if sc == 0x2F { return .KeyV }
+    if sc == 0x30 { return .KeyB }
+    if sc == 0x31 { return .KeyN }
+    if sc == 0x32 { return .KeyM }
+    if sc == 0x33 { return .Comma }
+    if sc == 0x34 { return .Period }
+    if sc == 0x35 { return .Slash }
+    if sc == 0x36 { return .ShiftRight }
+    if sc == 0x37 { return .NumpadMultiply }
+    if sc == 0x38 { return .AltLeft }
+    if sc == 0x39 { return .Space }
+    if sc == 0x3A { return .CapsLock }
+    if sc == 0x3B { return .F1 }
+    if sc == 0x3C { return .F2 }
+    if sc == 0x3D { return .F3 }
+    if sc == 0x3E { return .F4 }
+    if sc == 0x3F { return .F5 }
+    if sc == 0x40 { return .F6 }
+    if sc == 0x41 { return .F7 }
+    if sc == 0x42 { return .F8 }
+    if sc == 0x43 { return .F9 }
+    if sc == 0x44 { return .F10 }
+    if sc == 0x45 { return .Pause }
+    if sc == 0x46 { return .ScrollLock }
+    if sc == 0x47 { return .Numpad7 }
+    if sc == 0x48 { return .Numpad8 }
+    if sc == 0x49 { return .Numpad9 }
+    if sc == 0x4A { return .NumpadSubtract }
+    if sc == 0x4B { return .Numpad4 }
+    if sc == 0x4C { return .Numpad5 }
+    if sc == 0x4D { return .Numpad6 }
+    if sc == 0x4E { return .NumpadAdd }
+    if sc == 0x4F { return .Numpad1 }
+    if sc == 0x50 { return .Numpad2 }
+    if sc == 0x51 { return .Numpad3 }
+    if sc == 0x52 { return .Numpad0 }
+    if sc == 0x53 { return .NumpadDecimal }
+    if sc == 0x56 { return .IntlBackslash }
+    if sc == 0x57 { return .F11 }
+    if sc == 0x58 { return .F12 }
+    return .Unknown
 }
 
 // KeyFromVk maps a Win32 virtual-key code (VK_*) to Key for layout-mapped keys.
@@ -384,51 +384,51 @@ KeyFromVk(vk: u32): Key {
     if vk >= 0x30 && vk <= 0x39 { return KeyFromCode(27 + int(vk - 0x30)) }
     if vk >= 0x60 && vk <= 0x69 { return KeyFromCode(86 + int(vk - 0x60)) }
     if vk >= 0x70 && vk <= 0x7B { return KeyFromCode(54 + int(vk - 0x70)) }
-    if vk == 0x08 { return Key.Backspace }
-    if vk == 0x09 { return Key.Tab }
-    if vk == 0x0D { return Key.Enter }
-    if vk == 0x13 { return Key.Pause }
-    if vk == 0x14 { return Key.CapsLock }
-    if vk == 0x1B { return Key.Escape }
-    if vk == 0x20 { return Key.Space }
-    if vk == 0x21 { return Key.PageUp }
-    if vk == 0x22 { return Key.PageDown }
-    if vk == 0x23 { return Key.End }
-    if vk == 0x24 { return Key.Home }
-    if vk == 0x25 { return Key.ArrowLeft }
-    if vk == 0x26 { return Key.ArrowUp }
-    if vk == 0x27 { return Key.ArrowRight }
-    if vk == 0x28 { return Key.ArrowDown }
-    if vk == 0x2C { return Key.PrintScreen }
-    if vk == 0x2D { return Key.Insert }
-    if vk == 0x2E { return Key.Delete }
-    if vk == 0x5B { return Key.MetaLeft }
-    if vk == 0x5C { return Key.MetaRight }
-    if vk == 0x5D { return Key.ContextMenu }
-    if vk == 0x6A { return Key.NumpadMultiply }
-    if vk == 0x6B { return Key.NumpadAdd }
-    if vk == 0x6D { return Key.NumpadSubtract }
-    if vk == 0x6E { return Key.NumpadDecimal }
-    if vk == 0x6F { return Key.NumpadDivide }
-    if vk == 0x90 { return Key.NumLock }
-    if vk == 0x91 { return Key.ScrollLock }
-    if vk == 0xA0 { return Key.ShiftLeft }
-    if vk == 0xA1 { return Key.ShiftRight }
-    if vk == 0xA2 { return Key.ControlLeft }
-    if vk == 0xA3 { return Key.ControlRight }
-    if vk == 0xA4 { return Key.AltLeft }
-    if vk == 0xA5 { return Key.AltRight }
-    if vk == 0xBA { return Key.Semicolon }
-    if vk == 0xBB { return Key.Equal }
-    if vk == 0xBC { return Key.Comma }
-    if vk == 0xBD { return Key.Minus }
-    if vk == 0xBE { return Key.Period }
-    if vk == 0xBF { return Key.Slash }
-    if vk == 0xC0 { return Key.Backquote }
-    if vk == 0xDB { return Key.BracketLeft }
-    if vk == 0xDC { return Key.Backslash }
-    if vk == 0xDD { return Key.BracketRight }
-    if vk == 0xDE { return Key.Quote }
-    if vk == 0xE2 { return Key.IntlBackslash }
-    return Key.Unknown
+    if vk == 0x08 { return .Backspace }
+    if vk == 0x09 { return .Tab }
+    if vk == 0x0D { return .Enter }
+    if vk == 0x13 { return .Pause }
+    if vk == 0x14 { return .CapsLock }
+    if vk == 0x1B { return .Escape }
+    if vk == 0x20 { return .Space }
+    if vk == 0x21 { return .PageUp }
+    if vk == 0x22 { return .PageDown }
+    if vk == 0x23 { return .End }
+    if vk == 0x24 { return .Home }
+    if vk == 0x25 { return .ArrowLeft }
+    if vk == 0x26 { return .ArrowUp }
+    if vk == 0x27 { return .ArrowRight }
+    if vk == 0x28 { return .ArrowDown }
+    if vk == 0x2C { return .PrintScreen }
+    if vk == 0x2D { return .Insert }
+    if vk == 0x2E { return .Delete }
+    if vk == 0x5B { return .MetaLeft }
+    if vk == 0x5C { return .MetaRight }
+    if vk == 0x5D { return .ContextMenu }
+    if vk == 0x6A { return .NumpadMultiply }
+    if vk == 0x6B { return .NumpadAdd }
+    if vk == 0x6D { return .NumpadSubtract }
+    if vk == 0x6E { return .NumpadDecimal }
+    if vk == 0x6F { return .NumpadDivide }
+    if vk == 0x90 { return .NumLock }
+    if vk == 0x91 { return .ScrollLock }
+    if vk == 0xA0 { return .ShiftLeft }
+    if vk == 0xA1 { return .ShiftRight }
+    if vk == 0xA2 { return .ControlLeft }
+    if vk == 0xA3 { return .ControlRight }
+    if vk == 0xA4 { return .AltLeft }
+    if vk == 0xA5 { return .AltRight }
+    if vk == 0xBA { return .Semicolon }
+    if vk == 0xBB { return .Equal }
+    if vk == 0xBC { return .Comma }
+    if vk == 0xBD { return .Minus }
+    if vk == 0xBE { return .Period }
+    if vk == 0xBF { return .Slash }
+    if vk == 0xC0 { return .Backquote }
+    if vk == 0xDB { return .BracketLeft }
+    if vk == 0xDC { return .Backslash }
+    if vk == 0xDD { return .BracketRight }
+    if vk == 0xDE { return .Quote }
+    if vk == 0xE2 { return .IntlBackslash }
+    return .Unknown
 }

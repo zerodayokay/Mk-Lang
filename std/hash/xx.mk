@@ -215,7 +215,7 @@ XxOver16(data: []u8): u64 {
         acc = acc +% XxMix16(data, n - 16, k7[14], k7[15])
         return XxAvalanche(acc)
     }
-    if Target.os != Os.Freestanding { return kernel.XxLongKernel(data) }
+    if Target.os != .Freestanding { return kernel.XxLongKernel(data) }
     return XxLong(data)
 }
 

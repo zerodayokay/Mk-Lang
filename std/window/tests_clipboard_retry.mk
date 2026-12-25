@@ -4,7 +4,6 @@
 // classifies once while still holding it, and releases before classifying again.
 
 import c.windows
-import std.core
 import std.raw
 import std.runtime
 
@@ -77,7 +76,7 @@ CheckReleasedClipboard(heap: &Heap, io: Io, read: bool, ran: mut bool): Error!vo
 }
 
 RunReleasedClipboard(sys: &System, read: bool): Error!void {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     var ran := false
     io := runtime.Dedicated(sys.io)
     try scope s := io.ScopeOf[Error]() {

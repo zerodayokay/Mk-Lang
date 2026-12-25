@@ -33,25 +33,25 @@ import std.sys
 
 test "SD8-Listen-Backlog a backlog of 4 holds 4 dialled connections before any accept, and each is accepted" (sys: &System) {
     l := rt.ListenWith(sys.io, "127.0.0.1:0", 4, true)
-    Assert(l.err == core.SysErr.None && l.value != 0 && l.os > 0 && l.os < 65536)
+    Assert(l.err == .None && l.value != 0 && l.os > 0 && l.os < 65536)
     lh := Trunc[uint](l.value)
     var ab: [32]u8 = [0; 32]
     addr := NAddr(mut ab, l.os)
     var cs: [4]uint = [0; 4]
     for i in 0..4 {
         d := NativeDial(sys.io, addr)
-        Assert(d.err == core.SysErr.None)
+        Assert(d.err == .None)
         cs[i] = Trunc[uint](d.value)
     }
     for _ in 0..4 {
         a := NativeAccept(sys.io, lh)
-        Assert(a.err == core.SysErr.None)
-        Assert(rt.CloseRuntimeHandle(Trunc[uint](a.value)).err == core.SysErr.None)
+        Assert(a.err == .None)
+        Assert(rt.CloseRuntimeHandle(Trunc[uint](a.value)).err == .None)
     }
     for i in 0..4 {
-        Assert(rt.CloseRuntimeHandle(cs[i]).err == core.SysErr.None)
+        Assert(rt.CloseRuntimeHandle(cs[i]).err == .None)
     }
-    Assert(rt.CloseRuntimeHandle(lh).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(lh).err == .None)
 }
 
 // SdTimeWait listens on a port the OS picks, with or without reuse, makes
@@ -60,81 +60,81 @@ test "SD8-Listen-Backlog a backlog of 4 holds 4 dialled connections before any a
 // it returns the port.
 SdTimeWait(io: Io, reuse: bool): i64 {
     l := rt.ListenWith(io, "127.0.0.1:0", 0, reuse)
-    Assert(l.err == core.SysErr.None)
+    Assert(l.err == .None)
     lh := Trunc[uint](l.value)
     var ab: [32]u8 = [0; 32]
     d := NativeDial(io, NAddr(mut ab, l.os))
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     c := Trunc[uint](d.value)
     a := NativeAccept(io, lh)
-    Assert(a.err == core.SysErr.None)
-    Assert(rt.CloseRuntimeHandle(Trunc[uint](a.value)).err == core.SysErr.None)
+    Assert(a.err == .None)
+    Assert(rt.CloseRuntimeHandle(Trunc[uint](a.value)).err == .None)
     var buf: [8]u8 = [0; 8]
     e := NativeRecv(io, c, mut buf)
-    Assert(e.err == core.SysErr.None && e.value == 0)
-    Assert(rt.CloseRuntimeHandle(c).err == core.SysErr.None)
-    Assert(rt.CloseRuntimeHandle(lh).err == core.SysErr.None)
+    Assert(e.err == .None && e.value == 0)
+    Assert(rt.CloseRuntimeHandle(c).err == .None)
+    Assert(rt.CloseRuntimeHandle(lh).err == .None)
     return l.os
 }
 
 test "SD8-Listen-Reuse a held port is AddrInUse either way; on Linux a TIME_WAIT port rebinds only when both sockets chose reuse, on macOS when the new one does; Windows rebinds it either way" (sys: &System) {
     l := rt.ListenWith(sys.io, "127.0.0.1:0", 0, false)
-    Assert(l.err == core.SysErr.None)
+    Assert(l.err == .None)
     var ab: [32]u8 = [0; 32]
     addr := NAddr(mut ab, l.os)
     // A second listener on a held port, either choice: AddrInUse.
-    Assert(rt.ListenWith(sys.io, addr, 0, false).err == core.SysErr.AddrInUse)
-    Assert(rt.ListenWith(sys.io, addr, 0, true).err == core.SysErr.AddrInUse)
-    Assert(rt.CloseRuntimeHandle(Trunc[uint](l.value)).err == core.SysErr.None)
+    Assert(rt.ListenWith(sys.io, addr, 0, false).err == .AddrInUse)
+    Assert(rt.ListenWith(sys.io, addr, 0, true).err == .AddrInUse)
+    Assert(rt.CloseRuntimeHandle(Trunc[uint](l.value)).err == .None)
     // TIME_WAIT left by a socket made without reuse.
     var ab2: [32]u8 = [0; 32]
     at := NAddr(mut ab2, SdTimeWait(sys.io, false))
     again := rt.ListenWith(sys.io, at, 0, false)
-    if Target.os == Os.Linux {
+    if Target.os == .Linux {
         // Linux lets a bind share a TIME_WAIT port only when both sockets
         // set SO_REUSEADDR, so neither choice takes this one.
-        Assert(again.err == core.SysErr.AddrInUse)
-        Assert(rt.ListenWith(sys.io, at, 0, true).err == core.SysErr.AddrInUse)
+        Assert(again.err == .AddrInUse)
+        Assert(rt.ListenWith(sys.io, at, 0, true).err == .AddrInUse)
         // TIME_WAIT left by a socket made with reuse: reuse rebinds it,
         // and no reuse is still AddrInUse.
         var ab3: [32]u8 = [0; 32]
         port := SdTimeWait(sys.io, true)
         at2 := NAddr(mut ab3, port)
-        Assert(rt.ListenWith(sys.io, at2, 0, false).err == core.SysErr.AddrInUse)
+        Assert(rt.ListenWith(sys.io, at2, 0, false).err == .AddrInUse)
         r := rt.ListenWith(sys.io, at2, 0, true)
-        Assert(r.err == core.SysErr.None && r.os == port)
-        Assert(rt.CloseRuntimeHandle(Trunc[uint](r.value)).err == core.SysErr.None)
-    } else if Target.os == Os.Macos {
+        Assert(r.err == .None && r.os == port)
+        Assert(rt.CloseRuntimeHandle(Trunc[uint](r.value)).err == .None)
+    } else if Target.os == .Macos {
         // Darwin binds a TIME_WAIT port when the new socket sets
         // SO_REUSEADDR, whatever the old one chose; without it the bind
         // finds the TIME_WAIT entry and is AddrInUse.
-        Assert(again.err == core.SysErr.AddrInUse)
+        Assert(again.err == .AddrInUse)
         r := rt.ListenWith(sys.io, at, 0, true)
-        Assert(r.err == core.SysErr.None)
-        Assert(rt.CloseRuntimeHandle(Trunc[uint](r.value)).err == core.SysErr.None)
+        Assert(r.err == .None)
+        Assert(rt.CloseRuntimeHandle(Trunc[uint](r.value)).err == .None)
     } else {
         // Windows binds over the TIME_WAIT entry even with
         // SO_EXCLUSIVEADDRUSE (std/rt/listen.mk's doc): measured here.
-        Assert(again.err == core.SysErr.None)
-        Assert(rt.CloseRuntimeHandle(Trunc[uint](again.value)).err == core.SysErr.None)
+        Assert(again.err == .None)
+        Assert(rt.CloseRuntimeHandle(Trunc[uint](again.value)).err == .None)
     }
 }
 
 test "SD8-Listen-Errors an address the parser refuses is InvalidAddress, and a cancelled scope's ListenWith is Canceled with nothing held" (sys: &System) {
-    Assert(rt.ListenWith(sys.io, "example.com:80", 0, true).err == core.SysErr.InvalidAddress)
-    Assert(rt.ListenWith(sys.io, "127.0.0.1", 0, false).err == core.SysErr.InvalidAddress)
-    Assert(rt.ListenWith(sys.io, "127.0.0.1:65536", 8, true).err == core.SysErr.InvalidAddress)
-    var c := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    Assert(rt.ListenWith(sys.io, "example.com:80", 0, true).err == .InvalidAddress)
+    Assert(rt.ListenWith(sys.io, "127.0.0.1", 0, false).err == .InvalidAddress)
+    Assert(rt.ListenWith(sys.io, "127.0.0.1:65536", 8, true).err == .InvalidAddress)
+    var c := core.IoResult(value: 0, err: .None, os: 0)
     scope s := sys.io.Scope() {
         s.Cancel()
         c = rt.ListenWith(sys.io, "127.0.0.1:0", 4, false)
     }
-    Assert(c.err == core.SysErr.Canceled && c.value == 0)
+    Assert(c.err == .Canceled && c.value == 0)
     // IPv6 loopback, where the host has it: the same call path.
     six := rt.ListenWith(sys.io, "[::1]:0", 2, false)
-    if six.err == core.SysErr.None {
+    if six.err == .None {
         Assert(six.os > 0)
-        Assert(rt.CloseRuntimeHandle(Trunc[uint](six.value)).err == core.SysErr.None)
+        Assert(rt.CloseRuntimeHandle(Trunc[uint](six.value)).err == .None)
     }
 }
 
@@ -144,8 +144,8 @@ SdFlood(io: Io, h: uint, out: &raw.Atomic[u32]) {
     var buf: [8192]u8 = [0; 8192]
     for {
         w := NativeWrite(io, h, &buf, -1)
-        if w.err != core.SysErr.None {
-            if w.err == core.SysErr.Canceled {
+        if w.err != .None {
+            if w.err == .Canceled {
                 out.Store(1)
             }
             return
@@ -156,7 +156,7 @@ SdFlood(io: Io, h: uint, out: &raw.Atomic[u32]) {
 test "SD8-PoolWrite-Deadline a pool write to a pipe nobody reads ends at the scope's deadline with Canceled, from a task and from the body" (sys: &System) {
     io := sys.io
     var e: [2]uint = [0; 2]
-    Assert(rt.PipeOpen(io, mut e).err == core.SysErr.None)
+    Assert(rt.PipeOpen(io, mut e).err == .None)
     o0 := raw.Atomic[u32].New(0)
     o1 := raw.Atomic[u32].New(0)
     t0 := BenchNow()
@@ -178,12 +178,12 @@ test "SD8-Copy-NotRegular rt.CopyFile of a directory source fails before dst is 
     io := sys.io
     dst := "sd8-copy-not-regular-dst"
     r := rt.CopyFile(io, ".".AsBytes(), dst.AsBytes())
-    Assert(r.err != core.SysErr.None)
+    Assert(r.err != .None)
     if !PWin() {
-        Assert(r.err == core.SysErr.IsDirectory)
+        Assert(r.err == .IsDirectory)
     }
     var st := Zero[core.IoStat]()
-    Assert(NativeStat(io, dst, mut st).err == core.SysErr.NotFound)
+    Assert(NativeStat(io, dst, mut st).err == .NotFound)
 }
 
 test "SD8-Spawn-LendFile a file std.task opened is lent as a child's stdout and as its stdin, overlapped on Windows or not" (sys: &System) {
@@ -192,29 +192,29 @@ test "SD8-Spawn-LendFile a file std.task opened is lent as a child's stdout and 
     var noenv: [1]str = [""]
     // A fresh file lent as stdout: the child's output lands in it.
     o := NativeOpen(io, path, 1)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     fh := Trunc[uint](o.value)
     var s := CSpec(core.IoStdNull, core.IoStdHandle, core.IoStdInherit)
     s.src[1] = fh
     r := CSh(io, "echo lent-file", "echo lent-file", noenv[0..0], "", mut s)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     h := Trunc[uint](r.value)
     Assert(rt.ChildWait(io, h, s.job).value == 0)
     PClose(io, h)
     var b: [64]u8 = [0; 64]
     n := NativeRead(io, fh, mut b, 0)
-    Assert(n.err == core.SysErr.None && CHas(b[0..Trunc[int](n.value)], "lent-file"))
+    Assert(n.err == .None && CHas(b[0..Trunc[int](n.value)], "lent-file"))
     PClose(io, fh)
     // The same file opened for reading, lent as stdin: the child reads it
     // from its start and echoes the line it finds.
     i := NativeOpen(io, path, 0)
-    Assert(i.err == core.SysErr.None)
+    Assert(i.err == .None)
     ih := Trunc[uint](i.value)
     var t := CSpec(core.IoStdHandle, core.IoStdPipe, core.IoStdJoin)
     t.src[0] = ih
     // findstr by its full path: the harness's PATH may not name System32.
     c := CSh(io, "%SystemRoot%\\System32\\findstr.exe lent", "grep lent", noenv[0..0], "", mut t)
-    Assert(c.err == core.SysErr.None)
+    Assert(c.err == .None)
     PClose(io, ih)
     var out: [64]u8 = [0; 64]
     m := PRead(io, t.pipes[1], mut out)
@@ -223,7 +223,7 @@ test "SD8-Spawn-LendFile a file std.task opened is lent as a child's stdout and 
     Assert(rt.ChildWait(io, ch, t.job).value == 0)
     PClose(io, t.pipes[1])
     PClose(io, ch)
-    Assert(NativeRemove(io, path).err == core.SysErr.None)
+    Assert(NativeRemove(io, path).err == .None)
 }
 
 // SdProcPath writes "/proc/<pid>/stat" into buf and returns it.
@@ -263,9 +263,9 @@ test "SD8-Detach-Reaped a detached child that ends is reaped with no later spawn
         var s := CSpec(core.IoStdNull, core.IoStdNull, core.IoStdNull)
         s.group = group == 1
         r := CSh(io, "exit 0", "exit 0", noenv[0..0], "", mut s)
-        Assert(r.err == core.SysErr.None && s.pid > 0)
+        Assert(r.err == .None && s.pid > 0)
         pids[group] = s.pid
-        Assert(rt.ChildDetach(io, Trunc[uint](r.value), s.job).err == core.SysErr.None)
+        Assert(rt.ChildDetach(io, Trunc[uint](r.value), s.job).err == .None)
     }
     // No spawn and no detach from here on: only the reaper can reap them.
     t0 := BenchNow()
@@ -278,7 +278,7 @@ test "SD8-Detach-Reaped a detached child that ends is reaped with no later spawn
         for pid in pids {
             var b: [40]u8 = [0; 40]
             var st := Zero[core.IoStat]()
-            Assert(NativeStat(io, SdProcPath(mut b, pid), mut st).err == core.SysErr.NotFound)
+            Assert(NativeStat(io, SdProcPath(mut b, pid), mut st).err == .NotFound)
         }
     }
 }
@@ -289,25 +289,25 @@ test "SD8-SockOptGet rt.SockOptionGet reads back what rt.SockOption set: no-dela
     lh := Trunc[uint](l.value)
     var ab: [32]u8 = [0; 32]
     d := NativeDial(io, NAddr(mut ab, l.os))
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     c := Trunc[uint](d.value)
     a := NativeAccept(io, lh)
-    Assert(a.err == core.SysErr.None)
+    Assert(a.err == .None)
     p := Trunc[uint](a.value)
     for on in 0..2 {
-        Assert(rt.SockOption(io, c, core.IoSockNoDelay, i64(on), 0).err == core.SysErr.None)
+        Assert(rt.SockOption(io, c, core.IoSockNoDelay, i64(on), 0).err == .None)
         g := rt.SockOptionGet(io, c, core.IoSockNoDelay)
-        Assert(g.err == core.SysErr.None && g.value == i64(on))
+        Assert(g.err == .None && g.value == i64(on))
     }
-    Assert(rt.SockOption(io, p, core.IoSockKeepAlive, 1, 30).err == core.SysErr.None)
+    Assert(rt.SockOption(io, p, core.IoSockKeepAlive, 1, 30).err == .None)
     k := rt.SockOptionGet(io, p, core.IoSockKeepAlive)
-    Assert(k.err == core.SysErr.None && k.value == 1 && (k.os == 30 || (PWin() && k.os == 0)))
-    Assert(rt.SockOption(io, p, core.IoSockKeepAlive, 0, 0).err == core.SysErr.None)
+    Assert(k.err == .None && k.value == 1 && (k.os == 30 || (PWin() && k.os == 0)))
+    Assert(rt.SockOption(io, p, core.IoSockKeepAlive, 0, 0).err == .None)
     Assert(rt.SockOptionGet(io, p, core.IoSockKeepAlive).value == 0)
-    Assert(rt.SockOption(io, c, core.IoSockLinger, 1, 0).err == core.SysErr.None)
+    Assert(rt.SockOption(io, c, core.IoSockLinger, 1, 0).err == .None)
     g := rt.SockOptionGet(io, c, core.IoSockLinger)
-    Assert(g.err == core.SysErr.None && g.value == 1 && g.os == 0)
-    Assert(rt.SockOptionGet(io, c, 99).err == core.SysErr.Other)
+    Assert(g.err == .None && g.value == 1 && g.os == 0)
+    Assert(rt.SockOptionGet(io, c, 99).err == .Other)
     NAbort(io, c)
     PClose(io, p)
     PClose(io, lh)
@@ -319,7 +319,7 @@ SdWriteAll(io: Io, h: uint, data: []u8) {
     var at := 0
     for at < data.Len() {
         w := NativeWrite(io, h, data[at..], -1)
-        Assert(w.err == core.SysErr.None && w.value > 0)
+        Assert(w.err == .None && w.value > 0)
         at += Trunc[int](w.value)
     }
 }
@@ -332,13 +332,12 @@ test "SD8-Spawn-PipeReopen a child's piped streams are pipes it can open again b
     // its /dev/fd/0 is the same name there (an open of it duplicates the
     // descriptor).
     var s := CSpec(core.IoStdPipe, core.IoStdPipe, core.IoStdPipe)
-    fd0 := if Target.os == core.Os.Macos { "/dev/fd/0" } else { "/proc/self/fd/0" }
+    fd0 := if Target.os == .Macos { "/dev/fd/0" } else { "/proc/self/fd/0" }
     lin := sys.arena.Fmt(
         "cat /dev/stdin > /dev/stdout && cat {fd0} && echo reopened-err > /dev/stderr",
-        (fd0),
     ).Must()
     r := CSh(io, "%SystemRoot%\\System32\\findstr.exe reopen", lin, noenv[0..0], "", mut s)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     SdWriteAll(io, s.pipes[0], "reopen-in\n".AsBytes())
     PClose(io, s.pipes[0])
     var out: [64]u8 = [0; 64]
@@ -358,7 +357,7 @@ test "SD8-Spawn-PipeReopen a child's piped streams are pipes it can open again b
     // no y, prints nothing and exits 1.
     var t := CSpec(core.IoStdPipe, core.IoStdPipe, core.IoStdInherit)
     c := CSh(io, "%SystemRoot%\\System32\\findstr.exe y", "wc -c", noenv[0..0], "", mut t)
-    Assert(c.err == core.SysErr.None)
+    Assert(c.err == .None)
     var line: [1024]u8 = [120; 1024]
     line[1023] = 10
     for _ in 0..300 {
@@ -387,9 +386,9 @@ SdPtyRun(io: Io, p: &core.IoPty, win: str, lin: str, buf: mut []u8): (n: int, en
     var s := CSpec(core.IoStdInherit, core.IoStdInherit, core.IoStdInherit)
     s.pty = p.term
     r := CSh(io, win, lin, noenv[0..0], "", mut s)
-    Assert(r.err == core.SysErr.None && s.pty == p.term)
+    Assert(r.err == .None && s.pty == p.term)
     h := Trunc[uint](r.value)
-    mac := Target.os == core.Os.Macos
+    mac := Target.os == .Macos
     if !mac {
         Assert(rt.ChildWait(io, h, 0).value == 0)
         PClose(io, h)
@@ -400,7 +399,7 @@ SdPtyRun(io: Io, p: &core.IoPty, win: str, lin: str, buf: mut []u8): (n: int, en
         d.CancelAfter(core.DurationOf(10_000 * DlMs))
         for n < buf.Len() {
             g := rt.PtyRead(io, p, mut buf[n..])
-            if g.err != core.SysErr.None { break }
+            if g.err != .None { break }
             if g.value == 0 {
                 end = true
                 break
@@ -418,19 +417,19 @@ SdPtyRun(io: Io, p: &core.IoPty, win: str, lin: str, buf: mut []u8): (n: int, en
 test "SD8-Pty-EndAfterWait a pseudo-terminal read after its only child was waited for gives the child's output, then the end, on both targets, and the Pty takes a second child that ends the same way, at the size a resize set" (sys: &System) {
     io := sys.io
     var p := Zero[core.IoPty]()
-    Assert(rt.PtyOpen(io, 80, 24, mut p).err == core.SysErr.None)
+    Assert(rt.PtyOpen(io, 80, 24, mut p).err == .None)
     var b: [8192]u8 = [0; 8192]
     (n, end) := SdPtyRun(io, &p, "echo pty-end", "echo pty-end", mut b)
     Assert(end && CHas(b[0..n], "pty-end"))
-    Assert(rt.PtyResize(io, &p, 100, 30).err == core.SysErr.None)
-    Assert(rt.PtyResize(io, &p, 0, 30).err == core.SysErr.Other)
+    Assert(rt.PtyResize(io, &p, 100, 30).err == .None)
+    Assert(rt.PtyResize(io, &p, 0, 30).err == .Other)
     // Windows opens a new pseudo-console behind the Pty for this child.
     second := SdPtyRun(io, &p, "echo pty-again", "stty size; echo pty-again", mut b)
     Assert(second.end && CHas(b[0..second.n], "pty-again"))
     if !PWin() {
         Assert(CHas(b[0..second.n], "30 100"))
     }
-    Assert(rt.PtyClose(io, p).err == core.SysErr.None)
+    Assert(rt.PtyClose(io, p).err == .None)
 }
 
 // SdCutFlood writes 5,000-byte pieces to h until a write fails (65,536,
@@ -442,7 +441,7 @@ SdCutFlood(io: Io, h: uint, sent: mut i64) {
     for {
         w := NativeWrite(io, h, &piece, -1)
         *sent += w.value
-        if w.err != core.SysErr.None { return }
+        if w.err != .None { return }
     }
 }
 
@@ -453,7 +452,7 @@ test "SD8-Spawn-PipeCut a write to a child's stdin pipe cut by a deadline leaves
     var s := CSpec(core.IoStdPipe, core.IoStdPipe, core.IoStdInherit)
     // The child reads nothing until the parent's writes have been cut.
     r := CSh(io, "", "sleep 1; wc -c", noenv[0..0], "", mut s)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     var sent: i64 = 0
     scope d := io.Scope() {
         d.CancelAfter(core.DurationOf(50 * DlMs))
@@ -479,7 +478,7 @@ test "SD8-Spawn-PipeCut a write to a child's stdin pipe cut by a deadline leaves
 // in got, holds it 1 ms, and gives it up; a Canceled wait counts in cut.
 SdLockWait(io: Io, h: uint, got: &raw.Atomic[u32], cut: &raw.Atomic[u32]) {
     r := rt.FileLock(io, h, true, false)
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         _ = cut.Add(1)
         return
     }
@@ -524,26 +523,26 @@ test "SD8-Lock-Waiters 80 tasks wait for one file's lock on their own handles: a
         }
         io.Sleep(core.DurationOf(30 * DlMs)) else {}
         Assert(got.Load() == 0)
-        Assert(rt.FileUnlock(io, holder).err == core.SysErr.None)
+        Assert(rt.FileUnlock(io, holder).err == .None)
     }
     Assert(got.Load() == u32(SdLockers))
     for i in 0..SdLockers {
-        Assert(NativeClose(io, hs[i]).err == core.SysErr.None)
+        Assert(NativeClose(io, hs[i]).err == .None)
     }
-    Assert(NativeClose(io, holder).err == core.SysErr.None)
-    Assert(NativeRemove(io, name).err == core.SysErr.None)
+    Assert(NativeClose(io, holder).err == .None)
+    Assert(NativeRemove(io, name).err == .None)
 }
 
 test "SD8-Seek-Stream rt.FileSeek of a socket on the Linux poller is the OS's ESPIPE, never a position kept in its record" (sys: &System) {
-    if Target.os != core.Os.Linux { return }
+    if Target.os != .Linux { return }
     l := rt.ListenWith(sys.io, "127.0.0.1:0", 0, true)
-    Assert(l.err == core.SysErr.None)
+    Assert(l.err == .None)
     var ab: [32]u8 = [0; 32]
     d := core.IoDial(sys.io, NAddr(mut ab, l.os))
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     for whence in 0..3 {
         r := rt.FileSeek(sys.io, Trunc[uint](d.value), 0, Trunc[u32](whence))
-        Assert(r.err != core.SysErr.None && r.os == 29)
+        Assert(r.err != .None && r.os == 29)
     }
     rt.Abandon(Trunc[uint](d.value))
     rt.Abandon(Trunc[uint](l.value))
@@ -575,7 +574,7 @@ SdListCount(io: Io, d: uint): int {
     var st := Zero[core.IoStat]()
     for {
         r := NativeReadDir(io, d, mut name, mut st)
-        if r.err != core.SysErr.None { return -1 }
+        if r.err != .None { return -1 }
         if r.value == 0 { return n }
         n += 1
     }
@@ -585,47 +584,47 @@ test "SD8-DirOpenAt-Fill a directory rt.DirOpenAt opens (its first fill made in 
     io := sys.io
     var rb: [256]u8 = [0; 256]
     root := FlName(mut rb, "sdr8", 0)
-    Assert(NativeMkdir(io, root).err == core.SysErr.None)
+    Assert(NativeMkdir(io, root).err == .None)
     var nb: [16]u8 = [0; 16]
     for i in 0..399 {
         RaFile(io, root, SdEntry(mut nb, i), 1)
     }
     RaMkdir(io, root, "empty")
     o := rt.DirOpenAt(io, 0, root.AsBytes())
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     d := Trunc[uint](o.value)
     Assert(SdListCount(io, d) == 400)
     // At the end, the end again.
     Assert(SdListCount(io, d) == 0)
     e := rt.DirOpenAt(io, d, "empty".AsBytes())
-    Assert(e.err == core.SysErr.None)
+    Assert(e.err == .None)
     Assert(SdListCount(io, Trunc[uint](e.value)) == 0)
-    Assert(NativeClose(io, Trunc[uint](e.value)).err == core.SysErr.None)
-    Assert(NativeClose(io, d).err == core.SysErr.None)
+    Assert(NativeClose(io, Trunc[uint](e.value)).err == .None)
+    Assert(NativeClose(io, d).err == .None)
     o2 := rt.DirOpenAt(io, 0, root.AsBytes())
-    Assert(o2.err == core.SysErr.None)
+    Assert(o2.err == .None)
     d2 := Trunc[uint](o2.value)
     Assert(RaRemoveTree(io, d2, 0) == 400)
-    Assert(NativeClose(io, d2).err == core.SysErr.None)
-    Assert(rt.RemoveAt(io, 0, root.AsBytes(), true).err == core.SysErr.None)
+    Assert(NativeClose(io, d2).err == .None)
+    Assert(rt.RemoveAt(io, 0, root.AsBytes(), true).err == .None)
 }
 
 test "sys.UnixUnbind removes the socket file a bind left behind a closed listener, so the next UnixListen at that path binds again" (system: &System) {
     io := system.io
     // Linux's sockets need Linux's own file system (WSL's Windows drives
     // refuse a bind).
-    path := if Target.os == Os.Linux { "/tmp/mk-sd8-unbind.sock" } else { "mk-sd8-unbind.sock" }
+    path := if Target.os == .Linux { "/tmp/mk-sd8-unbind.sock" } else { "mk-sd8-unbind.sock" }
     sys.UnixUnbind(path.AsBytes())
     l := rt.UnixListen(io, path.AsBytes(), 0)
-    Assert(l.err == core.SysErr.None)
-    Assert(NativeClose(io, Trunc[uint](l.value)).err == core.SysErr.None)
+    Assert(l.err == .None)
+    Assert(NativeClose(io, Trunc[uint](l.value)).err == .None)
     // The file stays after the close, so a listen there is AddrInUse.
     again := rt.UnixListen(io, path.AsBytes(), 0)
-    Assert(again.err == core.SysErr.AddrInUse)
+    Assert(again.err == .AddrInUse)
     sys.UnixUnbind(path.AsBytes())
     l2 := rt.UnixListen(io, path.AsBytes(), 0)
-    Assert(l2.err == core.SysErr.None)
-    Assert(NativeClose(io, Trunc[uint](l2.value)).err == core.SysErr.None)
+    Assert(l2.err == .None)
+    Assert(NativeClose(io, Trunc[uint](l2.value)).err == .None)
     sys.UnixUnbind(path.AsBytes())
     // A second call finds no file and does no harm.
     sys.UnixUnbind(path.AsBytes())
@@ -636,7 +635,7 @@ test "sys.UnixUnbind removes the socket file a bind left behind a closed listene
 SdWholeWait(a: *core.IoCallArgs) {
     unsafe "w.a is the block's semaphore, live until the call returns" {
         ok := sys.SemWait(&(*raw.FromAddr[sys.Sem](Trunc[uint]((*a).w.a))), 10_000_000_000)
-        (*a).res = core.IoResult(value: if ok { 7 } else { -1 }, err: core.SysErr.None, os: 0)
+        (*a).res = core.IoResult(value: if ok { 7 } else { -1 }, err: .None, os: 0)
     }
 }
 
@@ -644,7 +643,7 @@ SdWholeWait(a: *core.IoCallArgs) {
 SdWholeMark(a: *core.IoCallArgs) {
     unsafe "w.a is the block's word, live until the call returns" {
         (*raw.FromAddr[raw.Atomic[u32]](Trunc[uint]((*a).w.a))).Store(1)
-        (*a).res = core.IoResult(value: 5, err: core.SysErr.None, os: 0)
+        (*a).res = core.IoResult(value: 5, err: .None, os: 0)
     }
 }
 
@@ -660,7 +659,7 @@ SdWhole(io: Io, job: fn(*core.IoCallArgs), w: uint): core.IoResult {
             c: 0,
             d: 0,
         ),
-        res: core.IoResult(value: 0, err: core.SysErr.None, os: 0),
+        res: core.IoResult(value: 0, err: .None, os: 0),
         job,
         ..zero
     )
@@ -673,7 +672,7 @@ SdWhole(io: Io, job: fn(*core.IoCallArgs), w: uint): core.IoResult {
 // and stores its value in out, or -2 when it was Canceled.
 SdWholeIn(io: Io, sem: uint, out: &raw.Atomic[i64]) {
     r := SdWhole(io, SdWholeWait, sem)
-    out.Store(if r.err == core.SysErr.None { r.value } else { -2 })
+    out.Store(if r.err == .None { r.value } else { -2 })
 }
 
 // SdRelease posts n to the semaphore at sem after 3 s, so holders that a
@@ -713,7 +712,7 @@ test "SD8-Whole-Queued a whole-route call queued behind busy pool threads ends a
     }
     // Cut while queued: Canceled, the job never ran, long before a holder
     // left its thread.
-    Assert(got == core.SysErr.Canceled && ran.Load() == 0 && took < 2_000_000_000)
+    Assert(got == .Canceled && ran.Load() == 0 && took < 2_000_000_000)
     Assert(done.Load() == max)
     // In its call: a cancel neither marks nor interrupts it.
     var sem2 := PNewSem()

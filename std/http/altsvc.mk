@@ -9,7 +9,7 @@ Response.AdvertiseH3(mut self, port: int): OutOfMemory!void {
     for f in self.headers.Items() {
         if EqFold(f.name, "alt-svc") { return }
     }
-    value := try self.arena.Fmt("h3=\":{port}\"; ma=86400", (port))
+    value := try self.arena.Fmt("h3=\":{port}\"; ma=86400")
     try self.Header("alt-svc", value)
 }
 
@@ -260,7 +260,7 @@ Client.RememberAltSvc(&self, io: Io, host: str, key: Origin, ex: &Exchange) {
         return
     }
     var incoming := NoAltRoutes
-    var found := ex.status == 421 && ex.version == HttpVersion.Http3
+    var found := ex.status == 421 && ex.version == .Http3
     if ex.status != 421 {
         var age: i64 = 0
         for f in ex.headers {

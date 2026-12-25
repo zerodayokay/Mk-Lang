@@ -52,7 +52,7 @@ JobDnsHold(op: *sys.Op) {
         sys.ThreadYield()
     }
     unsafe "op is the caller's" {
-        (*op).res = sys.OsResult(value: 0, err: core.SysErr.None, os: 0)
+        (*op).res = sys.OsResult(value: 0, err: .None, os: 0)
     }
 }
 
@@ -413,7 +413,7 @@ SameIp(a: core.IoAddr, b: core.IoAddr): bool {
 // finished).
 DnsTimer(s: &Scope, io: Io, ns: i64) {
     r := NativeSleep(io, ns)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         s.Cancel()
     }
 }
@@ -442,7 +442,7 @@ DnsRecv(s: &Scope, io: Io, x: mut DnsXchg) {
     for x.done < x.need {
         var from := Zero[core.IoAddr]()
         r := NativeRecvFrom(io, x.sock, mut m, mut from)
-        if r.err != core.SysErr.None { return }
+        if r.err != .None { return }
         if !SameIp(from, x.server) || from.port != x.server.port { continue }
         n := Trunc[int](r.value)
         for k in 0..2 {
@@ -467,7 +467,7 @@ DnsRecv(s: &Scope, io: Io, x: mut DnsXchg) {
 DnsUdp(io: Io, server: core.IoAddr, name: []u8, ns: i64, x: mut DnsXchg): bool {
     var wild := core.IoAddr(ip: [0; 16], port: 0, v6: server.v6, zone: 0)
     u := NativeUdp(io, wild)
-    if u.err != core.SysErr.None { return false }
+    if u.err != .None { return false }
     x.sock = Trunc[uint](u.value)
     x.server = server
     x.nlen = name.Len()
@@ -490,7 +490,7 @@ DnsUdp(io: Io, server: core.IoAddr, name: []u8, ns: i64, x: mut DnsXchg): bool {
         if x.want[k] {
             qt := if k == 1 { TypeAAAA } else { TypeA }
             n := DnsQuery(mut q, x.ids[k], name, qt)
-            if n == 0 || NativeSendTo(io, x.sock, q[0..n], server).err != core.SysErr.None {
+            if n == 0 || NativeSendTo(io, x.sock, q[0..n], server).err != .None {
                 ok = false
             }
             x.need += 1
@@ -570,13 +570,13 @@ struct DnsTcpState {
 // bytes, so no prefix can name a slice past buf); then cancels s.
 DnsTcpAsk(s: &Scope, io: Io, addr: str, q: []u8, buf: mut []u8, t: mut DnsTcpState) {
     d := NativeDial(io, addr)
-    if d.err == core.SysErr.None {
+    if d.err == .None {
         c := Trunc[uint](d.value)
         var off := 0
         var good := true
         for off < q.Len() && good {
             w := NativeSend(io, c, q[off..])
-            if w.err != core.SysErr.None || w.value <= 0 {
+            if w.err != .None || w.value <= 0 {
                 good = false
             } else {
                 off += Trunc[int](w.value)
@@ -586,7 +586,7 @@ DnsTcpAsk(s: &Scope, io: Io, addr: str, q: []u8, buf: mut []u8, t: mut DnsTcpSta
         var pg := 0
         for good && pg < 2 {
             r := NativeRecv(io, c, mut pre[pg..2])
-            if r.err != core.SysErr.None || r.value <= 0 {
+            if r.err != .None || r.value <= 0 {
                 good = false
             } else {
                 pg += Trunc[int](r.value)
@@ -599,7 +599,7 @@ DnsTcpAsk(s: &Scope, io: Io, addr: str, q: []u8, buf: mut []u8, t: mut DnsTcpSta
         var got := 0
         for good && got < want {
             r := NativeRecv(io, c, mut buf[got..want])
-            if r.err != core.SysErr.None || r.value <= 0 {
+            if r.err != .None || r.value <= 0 {
                 good = false
             } else {
                 got += Trunc[int](r.value)
@@ -738,19 +738,19 @@ DnsUnder(host: []u8, tld: str): bool {
 JobReadConf(op: *sys.Op) {
     o := sys.OpenFile("/etc/resolv.conf", 0, false)
     unsafe "op is the caller's; op.buf holds op.len bytes" {
-        if o.err != core.SysErr.None {
-            (*op).res = sys.OsResult(value: 0, err: core.SysErr.None, os: 0)
+        if o.err != .None {
+            (*op).res = sys.OsResult(value: 0, err: .None, os: 0)
             return
         }
         h := Trunc[uint](o.value)
         var got := 0
         for got < (*op).len {
             r := sys.ReadSync(h, raw.SliceMut(raw.Offset((*op).buf, got), (*op).len - got), -1)
-            if r.err != core.SysErr.None || r.value == 0 { break }
+            if r.err != .None || r.value == 0 { break }
             got += Trunc[int](r.value)
         }
         _ = sys.Close(h)
-        (*op).res = sys.OsResult(value: i64(got), err: core.SysErr.None, os: 0)
+        (*op).res = sys.OsResult(value: i64(got), err: .None, os: 0)
     }
 }
 
@@ -769,14 +769,14 @@ JobReadConf(op: *sys.Op) {
 // reply for a whole timeout, the addresses found are the answer (Go would
 // wait out every attempt and server first).
 DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     // RFC 6761 6.4: a name under .invalid is NotFound with no query.
-    if DnsUnder(host, "invalid") { return ErrOf(core.SysErr.NotFound) }
+    if DnsUnder(host, "invalid") { return ErrOf(.NotFound) }
     // Edge: none; a test switch the test sets before the lookup starts.
     if DnsTest.hold.Load() == 1 {
         var hop := sys.NewOp(sys.OpOpen, 0)
         r := OnPool(io, JobDnsHold, mut hop)
-        if r.err != core.SysErr.None { return r }
+        if r.err != .None { return r }
     }
     var c := NewDnsConf()
     var text: [4096]u8 = [0; 4096]
@@ -804,7 +804,7 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
         }
         op.len = DnsConfBytes
         r := OnPool(io, JobReadConf, mut op)
-        if r.err != core.SysErr.None { return r }
+        if r.err != .None { return r }
         tn = Trunc[int](r.value)
     }
     DnsParseConf(text[0..tn], mut c)
@@ -840,13 +840,13 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
                 // Every exchange starts with the cancel check, so one that
                 // failed at once for a cancel (NativeUdp sees Stop) never
                 // passes for a server that did not answer.
-                if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+                if Stop(io) { return ErrOf(.Canceled) }
                 var srv := c.servers[si]
                 srv.port = port
                 x.want[0] = !fin[0]
                 x.want[1] = !fin[1]
                 if !DnsUdp(io, srv, cand[0..cl], c.timeout_ns, mut x) { continue }
-                if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+                if Stop(io) { return ErrOf(.Canceled) }
                 // A truncated reply is asked again over TCP.
                 for k in 0..2 {
                     if x.want[k] && x.got[k] && x.replies[k].tc {
@@ -857,7 +857,7 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
                         } else {
                             x.got[k] = false
                         }
-                        if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+                        if Stop(io) { return ErrOf(.Canceled) }
                     }
                 }
                 // NOERROR and NXDOMAIN settle a family; a server that failed
@@ -901,7 +901,7 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
             if total > 0 { return NoErr(i64(n)) }
         }
     }
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
-    if answered { return ErrOf(core.SysErr.NotFound) }
-    return core.IoResult(value: 0, err: core.SysErr.Other, os: 110)
+    if Stop(io) { return ErrOf(.Canceled) }
+    if answered { return ErrOf(.NotFound) }
+    return core.IoResult(value: 0, err: .Other, os: 110)
 }

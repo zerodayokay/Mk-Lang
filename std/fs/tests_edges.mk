@@ -5,7 +5,6 @@
 // directory, removes them before and after, and ends with no leak.
 
 import std.atomic
-import std.core
 import std.time
 
 // TfeLinked makes link a symbolic link to target, or answers false on
@@ -13,7 +12,7 @@ import std.time
 // rest).
 TfeLinked(a: &Arena, io: Io, target: str, link: str): bool {
     Symlink(io, target, link) else e {
-        Assert(TfsName(a, e) == "Unsupported" && Target.os == core.Os.Windows)
+        Assert(TfsName(a, e) == "Unsupported" && Target.os == .Windows)
         return false
     }
     return true
@@ -42,7 +41,7 @@ test "RemoveAll of a link to a directory named with a trailing separator removes
 
 test "RemoveAll of a root is InvalidPath and removes nothing" (sys: &System) {
     io := sys.io
-    root := if Target.os == core.Os.Windows { "C:\\" } else { "/" }
+    root := if Target.os == .Windows { "C:\\" } else { "/" }
     var got := "ok"
     RemoveAll(io, root) else e {
         got = TfsName(sys.arena, e)
@@ -84,7 +83,7 @@ test "MakeDirAll over a dangling link is NotDirectory, never NotFound" (sys: &Sy
             Assert(got == "NotDirectory")
         }
         // The link is still there, still dangling.
-        Assert(StatLink(io, "mk_tfe_dangling/dl").Must().kind == Kind.Link)
+        Assert(StatLink(io, "mk_tfe_dangling/dl").Must().kind == .Link)
     }
     RemoveAll(io, "mk_tfe_dangling").Must()
 }
@@ -94,38 +93,38 @@ test "Lock and TryLock by the holder convert its lock on both targets, and one U
     p := "mk_tfe_relock"
     WriteAll(io, p, "0123456789".AsBytes()).Must()
     a := OpenWith(io, p, ReadWrite).Must()
-    a.Lock(io, LockMode.Exclusive).Must()
+    a.Lock(io, .Exclusive).Must()
     // The holder's own lock is no other holder.
-    Assert(a.TryLock(io, LockMode.Exclusive).Must())
+    Assert(a.TryLock(io, .Exclusive).Must())
     a.Unlock(io).Must()
     // Two Shared locks, then one Unlock: nothing held.
-    a.Lock(io, LockMode.Shared).Must()
-    a.Lock(io, LockMode.Shared).Must()
+    a.Lock(io, .Shared).Must()
+    a.Lock(io, .Shared).Must()
     a.Unlock(io).Must()
     b := OpenWith(io, p, ReadWrite).Must()
-    Assert(b.TryLock(io, LockMode.Exclusive).Must())
+    Assert(b.TryLock(io, .Exclusive).Must())
     b.Unlock(io).Must()
     // Shared to Exclusive by the holder does not wait on itself.
-    a.Lock(io, LockMode.Shared).Must()
+    a.Lock(io, .Shared).Must()
     var got := "ok"
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(500))
-        a.Lock(io, LockMode.Exclusive) else e {
+        a.Lock(io, .Exclusive) else e {
             got = TfsName(sys.arena, e)
         }
     }
     Assert(got == "ok")
-    Assert(!b.TryLock(io, LockMode.Shared).Must())
+    Assert(!b.TryLock(io, .Shared).Must())
     // A conversion another holder wins fails; whether a keeps its Shared
     // lock is the OS's (Windows drops it first; flock(2) promises no
     // atomic conversion, and WSL's drive mount keeps it), so a relocks.
     a.Unlock(io).Must()
-    a.Lock(io, LockMode.Shared).Must()
-    Assert(b.TryLock(io, LockMode.Shared).Must())
-    Assert(!a.TryLock(io, LockMode.Exclusive).Must())
+    a.Lock(io, .Shared).Must()
+    Assert(b.TryLock(io, .Shared).Must())
+    Assert(!a.TryLock(io, .Exclusive).Must())
     b.Unlock(io).Must()
     a.Unlock(io).Must()
-    Assert(b.TryLock(io, LockMode.Exclusive).Must())
+    Assert(b.TryLock(io, .Exclusive).Must())
     b.Close(io).Must()
     a.Close(io).Must()
     Remove(io, p).Must()
@@ -156,10 +155,10 @@ test "WriteAt on a file opened under append is Unsupported and writes nothing" (
 // TfeTree makes root with n directories of k files each.
 TfeTree(a: &Arena, io: Io, root: str, n: int, k: int) {
     for i in 0..n {
-        d := a.Fmt("{root}/d{i}", (root, i)).Must()
-        MakeDirAll(io, a.Fmt("{d}/sub", (d)).Must()).Must()
+        d := a.Fmt("{root}/d{i}").Must()
+        MakeDirAll(io, a.Fmt("{d}/sub").Must()).Must()
         for j in 0..k {
-            WriteAll(io, a.Fmt("{d}/f{j}", (d, j)).Must(), "f".AsBytes()).Must()
+            WriteAll(io, a.Fmt("{d}/f{j}").Must(), "f".AsBytes()).Must()
         }
     }
 }
@@ -197,7 +196,7 @@ test "RemoveAll by two removers of one tree at once: what one removes first is n
         // Windows: either remover, or both, can see Denied (cause
         // not settled); the RemoveAll below
         // removes what is left. Linux and std.sim give Ok to both.
-        win := Target.os == core.Os.Windows
+        win := Target.os == .Windows
         Assert(x.Load() == 1 || (win && x.Load() == 2))
         Assert(y.Load() == 1 || (win && y.Load() == 2))
         RemoveAll(io, root).Must()
@@ -216,7 +215,7 @@ TfeCreator(io: Io, h: &Heap, dir: str, stop: &atomic.AtomicBool, made: &atomic.A
     defer a.Free()
     var i := 0
     for !stop.Load() {
-        WriteAll(io, a.Fmt("{dir}/c{i}", (dir, i)).Must(), "c".AsBytes()) else break
+        WriteAll(io, a.Fmt("{dir}/c{i}").Must(), "c".AsBytes()) else break
         i += 1
         if i % 64 == 0 {
             a.Reset()
@@ -236,11 +235,10 @@ test "RemoveAll returns while another task keeps filling a directory of the tree
     // (ext4) it took 24 ms, on Windows 0.18 s (measured 2026-11-14, three
     // runs each).
     t := TempDir(sys.arena, io).Must()
-    root := if Target.os == core.Os.Linux { sys.arena.Fmt(
+    root := if Target.os == .Linux { sys.arena.Fmt(
         "{t}/mk_tfe_refill",
-        (t),
     ).Must() } else { "mk_tfe_refill" }
-    sub := sys.arena.Fmt("{root}/sub", (root)).Must()
+    sub := sys.arena.Fmt("{root}/sub").Must()
     RemoveAll(io, root).Must()
     MakeDirAll(io, sub).Must()
     stop := atomic.AtomicBool.New(false)
@@ -266,7 +264,7 @@ test "RemoveAll returns while another task keeps filling a directory of the tree
 }
 
 test "Walk of a bare drive lists that drive's working directory under paths that name it" (sys: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sys.io
     // A directory of the test's own, so the drive's working directory is
     // not its root and holds an entry the walk can name.
@@ -287,8 +285,8 @@ test "Walk of a bare drive lists that drive's working directory under paths that
         Assert(b.Len() > 2 && b[2] != 0x5C && b[2] != 0x2F)
         // Only this block's own entry is stat-ed: the others' come and go
         // while the blocks run side by side.
-        if e.path.Str().Must() == sys.arena.Fmt("{drive}mk_tfe_drive", (drive)).Must() {
-            Assert(StatPath(io, &e.path).Must().kind == Kind.Dir)
+        if e.path.Str().Must() == sys.arena.Fmt("{drive}mk_tfe_drive").Must() {
+            Assert(StatPath(io, &e.path).Must().kind == .Dir)
             found = true
         }
         w.SkipDir()
@@ -304,11 +302,11 @@ test "Seek of a regular file needs the OS once, then moves the position alone" (
     p := "mk_tfe_seek"
     WriteAll(io, p, "0123456789".AsBytes()).Must()
     var f := Open(io, p).Must()
-    Assert(f.Seek(io, 4, Whence.Start).Must() == 4)
+    Assert(f.Seek(io, 4, .Start).Must() == 4)
     var b: [2]u8 = [0; 2]
     Assert(f.Read(io, mut b).Must() == 2 && b[0] == 0x34)
-    Assert(f.Seek(io, -1, Whence.Current).Must() == 5)
-    Assert(f.Seek(io, -2, Whence.End).Must() == 8)
+    Assert(f.Seek(io, -1, .Current).Must() == 5)
+    Assert(f.Seek(io, -2, .End).Must() == 8)
     f.Close(io).Must()
     Remove(io, p).Must()
 }

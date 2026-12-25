@@ -13,55 +13,55 @@ import std.gpu.vk
 
 MapVkFeature(f: int): Feature {
     return match f {
-        0 { Feature.TextureCompressionBc }
-        1 { Feature.DepthClipControl }
-        2 { Feature.Float32Filterable }
-        3 { Feature.SamplerAnisotropy }
-        5 { Feature.RayQuery }
-        6 { Feature.Float32InfNan }
-        7 { Feature.SharedBuffers }
-        8 { Feature.ShaderF16 }
-        9 { Feature.Storage16Bit }
-        10 { Feature.SubgroupBasic }
-        11 { Feature.SubgroupVote }
-        12 { Feature.SubgroupArithmetic }
-        13 { Feature.SubgroupBallot }
-        14 { Feature.SubgroupShuffle }
-        15 { Feature.SubgroupShuffleRelative }
-        16 { Feature.SubgroupClustered }
-        17 { Feature.SubgroupQuad }
-        _ { Feature.DebugLayer }
+        0 { .TextureCompressionBc }
+        1 { .DepthClipControl }
+        2 { .Float32Filterable }
+        3 { .SamplerAnisotropy }
+        5 { .RayQuery }
+        6 { .Float32InfNan }
+        7 { .SharedBuffers }
+        8 { .ShaderF16 }
+        9 { .Storage16Bit }
+        10 { .SubgroupBasic }
+        11 { .SubgroupVote }
+        12 { .SubgroupArithmetic }
+        13 { .SubgroupBallot }
+        14 { .SubgroupShuffle }
+        15 { .SubgroupShuffleRelative }
+        16 { .SubgroupClustered }
+        17 { .SubgroupQuad }
+        _ { .DebugLayer }
     }
 }
 
 MapVkLossReason(r: int): LossReason {
     return match r {
-        0 { LossReason.Hung }
-        1 { LossReason.Reset }
-        2 { LossReason.Removed }
-        3 { LossReason.DriverInternal }
-        4 { LossReason.OutOfMemory }
-        _ { LossReason.Unknown }
+        0 { .Hung }
+        1 { .Reset }
+        2 { .Removed }
+        3 { .DriverInternal }
+        4 { .OutOfMemory }
+        _ { .Unknown }
     }
 }
 
 MapVkCall(c: int): Call {
-    if c == vk.CallCreateInstance { return Call.CreateInstance }
-    if c == vk.CallEnumPhysicalDevices { return Call.EnumeratePhysicalDevices }
-    if c == vk.CallCreateDevice { return Call.CreateDevice }
-    if c == vk.CallAllocateMemory { return Call.AllocateMemory }
-    if c == vk.CallCreateImage { return Call.CreateImage }
-    if c == vk.CallCreateBuffer { return Call.CreateBuffer }
-    if c == vk.CallCreateDescriptorPool { return Call.CreateDescriptorPool }
-    if c == vk.CallCreateSemaphore { return Call.CreateSemaphore }
-    if c == vk.CallCreatePipeline { return Call.CreatePipeline }
-    if c == vk.CallCreateSwapchain { return Call.CreateSwapchain }
-    if c == vk.CallAcquireNextImage { return Call.AcquireNextImage }
-    if c == vk.CallQueueSubmit { return Call.QueueSubmit }
-    if c == vk.CallQueuePresent { return Call.QueuePresent }
-    if c == vk.CallWaitSemaphores { return Call.WaitSemaphores }
-    if c == vk.CallMap { return Call.Map }
-    return Call.ExecuteCommandLists
+    if c == vk.CallCreateInstance { return .CreateInstance }
+    if c == vk.CallEnumPhysicalDevices { return .EnumeratePhysicalDevices }
+    if c == vk.CallCreateDevice { return .CreateDevice }
+    if c == vk.CallAllocateMemory { return .AllocateMemory }
+    if c == vk.CallCreateImage { return .CreateImage }
+    if c == vk.CallCreateBuffer { return .CreateBuffer }
+    if c == vk.CallCreateDescriptorPool { return .CreateDescriptorPool }
+    if c == vk.CallCreateSemaphore { return .CreateSemaphore }
+    if c == vk.CallCreatePipeline { return .CreatePipeline }
+    if c == vk.CallCreateSwapchain { return .CreateSwapchain }
+    if c == vk.CallAcquireNextImage { return .AcquireNextImage }
+    if c == vk.CallQueueSubmit { return .QueueSubmit }
+    if c == vk.CallQueuePresent { return .QueuePresent }
+    if c == vk.CallWaitSemaphores { return .WaitSemaphores }
+    if c == vk.CallMap { return .Map }
+    return .ExecuteCommandLists
 }
 
 MapVkErr(e: vk.Error): Error {
@@ -158,10 +158,10 @@ CapsFromVk(vc: &[44]vk.VkFormatCaps): [44]FormatCaps {
 }
 
 KindFromVk(k: int): AdapterKind {
-    if k == vk.KindDiscrete { return AdapterKind.Discrete }
-    if k == vk.KindIntegrated { return AdapterKind.Integrated }
-    if k == vk.KindSoftware { return AdapterKind.Software }
-    return AdapterKind.Other
+    if k == vk.KindDiscrete { return .Discrete }
+    if k == vk.KindIntegrated { return .Integrated }
+    if k == vk.KindSoftware { return .Software }
+    return .Other
 }
 
 AdapterInfoFromVk(d: &vk.AdapterDesc, backend: Backend): AdapterInfo {
@@ -224,20 +224,17 @@ VkOpenOptsFromGpu(o: &DeviceOptions): vk.OpenOptions {
             subgroup_shuffle_relative: o.features.subgroup_shuffle_relative,
             subgroup_clustered: o.features.subgroup_clustered,
             subgroup_quad: o.features.subgroup_quad,
-            debug_layer: o.debug == DebugMode.Strict,
+            debug_layer: o.debug == .Strict,
         ),
         descriptors: o.descriptors,
     )
 }
 
 Device.RecordNativeVkError(mut self, e: vk.Error): Error {
-    match e {
-        vk.DeviceLost(reason: r) {
-            st := self.state.Mut()
-            st.lost = true
-            st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
-        }
-        _ {}
+    if e is vk.DeviceLost(reason: r) {
+        st := self.state.Mut()
+        st.lost = true
+        st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
     }
     return MapVkErr(e)
 }
@@ -536,7 +533,7 @@ Device.VkCreateRenderPipeline(
         vl_starts[bi] = start
         vl_ends[bi] = ac
         vl_strides[bi] = vl.stride
-        vl_inst[bi] = vl.step == StepMode.Instance
+        vl_inst[bi] = vl.step == .Instance
     }
     var vls: [16]vk.VertexLayoutDesc = [vk.VertexLayoutDesc(
         stride: 0,
@@ -642,7 +639,7 @@ Device.VkCreateRenderPipeline(
         topology: VkTopologyCode(d.topology),
         has_strip_idx: d.strip_index_format.IsSome(),
         cull: VkCullCode(d.cull),
-        front_cw: d.front == FrontFace.Cw,
+        front_cw: d.front == .Cw,
         targets: tgts[0..tcnt],
         has_depth: has_d,
         depth_vk_format: dfmt_vk,

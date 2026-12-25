@@ -68,7 +68,7 @@ test "IndexUnit16 across lengths and alignments" {
         s := raw_buf[0..n]
         AssertNone(IndexUnit16(s, u16(0xFFFE)))
         AssertNone(IndexUnit16Words(s, u16(0xFFFE)))
-        if Target.os != Os.Freestanding {
+        if Target.os != .Freestanding {
             AssertNone(IndexUnit16Vec8(s, u16(0xFFFE)))
         }
 
@@ -79,7 +79,7 @@ test "IndexUnit16 across lengths and alignments" {
                 ro := raw_buf[0..n]
                 AssertSomeEq(IndexUnit16(ro, u16(0xFFFD)), pos)
                 AssertSomeEq(IndexUnit16Words(ro, u16(0xFFFD)), pos)
-                if Target.os != Os.Freestanding {
+                if Target.os != .Freestanding {
                     AssertSomeEq(IndexUnit16Vec8(ro, u16(0xFFFD)), pos)
                 }
                 raw_buf[pos] = saved

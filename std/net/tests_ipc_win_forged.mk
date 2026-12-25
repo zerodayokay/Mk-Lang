@@ -12,7 +12,6 @@
 // side calls RecvHandles, then proves the handle still open by duplicating
 // it.
 
-import std.core
 import std.mem
 import std.sys
 
@@ -96,11 +95,11 @@ ForgedRecv(sy: &System, tag: str, fail_at: int): int {
 }
 
 test "WinPipe.RecvHandles refuses a forged pushed handle naming a live local handle" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     Assert(ForgedRecv(sy, "forged-push", -1) == 0)
 }
 
 test "WinPipe.RecvHandles never closes a forged handle when the list cannot grow" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     Assert(ForgedRecv(sy, "forged-oom", 0) == 0)
 }

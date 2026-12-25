@@ -35,17 +35,17 @@ DecodeAll(a: &Arena, b: []u8): str from a {
 // StepText is one step of DecodeAll.
 StepText(a: &Arena, p: &Parsed): str from a {
     n := p.n
-    if p.kind == PPaste { return a.Fmt("P/{n} ", (n)).Must() }
-    if p.kind != PKey { return a.Fmt("-/{n} ", (n)).Must() }
+    if p.kind == PPaste { return a.Fmt("P/{n} ").Must() }
+    if p.kind != PKey { return a.Fmt("-/{n} ").Must() }
     name := KeyName(p.key)
     ch := match p.key {
-        .Char { a.Fmt("[{c}]", (c: p.ch)).Must() }
+        .Char { a.Fmt("[{p.ch}]").Must() }
         _ { "" }
     }
     s := if p.mods.shift { "+s" } else { "" }
     al := if p.mods.alt { "+a" } else { "" }
     c := if p.mods.ctrl { "+c" } else { "" }
-    return a.Fmt("{name}{ch}{s}{al}{c}/{n} ", (name, ch, s, al, c, n)).Must()
+    return a.Fmt("{name}{ch}{s}{al}{c}/{n} ").Must()
 }
 
 KeyName(k: Key): str {
@@ -250,10 +250,7 @@ test "Lossy: ill-formed UTF-8 in a paste becomes U+FFFD" (sys: &System) {
 }
 
 IsEscape(k: Key): bool {
-    return match k {
-        .Escape { true }
-        _ { false }
-    }
+    return k is .Escape
 }
 
 test "a string opener followed by keys and then an escape that starts something else is the key typed with alt, and the keys after it are kept" (sys: &System) {

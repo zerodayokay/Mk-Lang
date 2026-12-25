@@ -79,10 +79,7 @@ test "x509.VerifyClient accepts clientAuth chains and rejects serverAuth-only an
     // A clientAuth-only certificate must fail server authentication.
     var saw_bad_usage := false
     Verify(a, io, ok_chain[..], &pool, now, "") else e {
-        saw_bad_usage = match e {
-            BadUsage { true }
-            _ { false }
-        }
+        saw_bad_usage = e is BadUsage
     }
     Assert(saw_bad_usage)
 
@@ -91,10 +88,7 @@ test "x509.VerifyClient accepts clientAuth chains and rejects serverAuth-only an
     wrong_chain := wrong_list.Done()
     var wrong_eku := false
     VerifyClient(a, io, wrong_chain[..], &pool, now) else e {
-        wrong_eku = match e {
-            BadUsage { true }
-            _ { false }
-        }
+        wrong_eku = e is BadUsage
     }
     Assert(wrong_eku)
 
@@ -103,10 +97,7 @@ test "x509.VerifyClient accepts clientAuth chains and rejects serverAuth-only an
     rogue_chain := rogue_list.Done()
     var untrusted := false
     VerifyClient(a, io, rogue_chain[..], &pool, now) else e {
-        untrusted = match e {
-            UnknownAuthority { true }
-            _ { false }
-        }
+        untrusted = e is UnknownAuthority
     }
     Assert(untrusted)
 }

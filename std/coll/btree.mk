@@ -709,13 +709,13 @@ export BTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self {
 /// including, hi. Empty unless lo < hi. O(log n) to start, then O(1)
 /// amortized a step.
 export BTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self {
-    return self.RangeBounds(Bound.Included(key: lo), Bound.Excluded(key: hi))
+    return self.RangeBounds(.Included(key: lo), .Excluded(key: hi))
 }
 
 /// The entries with lo <= key < hi in ascending order with mutable values.
 /// Empty unless lo < hi. O(log n) to start, then O(1) amortized a step.
 export BTree[K, V].RangeMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self {
-    return self.RangeBoundsMut(Bound.Included(key: lo), Bound.Excluded(key: hi))
+    return self.RangeBoundsMut(.Included(key: lo), .Excluded(key: hi))
 }
 
 // BtStep is the in-order position after key i of n. It reads only the
@@ -899,13 +899,13 @@ export HeapBTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self {
 
 /// The entries with lo <= key < hi in ascending order, as BTree.Range.
 export HeapBTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self {
-    return self.RangeBounds(Bound.Included(key: lo), Bound.Excluded(key: hi))
+    return self.RangeBounds(.Included(key: lo), .Excluded(key: hi))
 }
 
 /// The entries with lo <= key < hi in ascending order with mutable values,
 /// as BTree.RangeMut.
 export HeapBTree[K, V].RangeMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self {
-    return self.RangeBoundsMut(Bound.Included(key: lo), Bound.Excluded(key: hi))
+    return self.RangeBoundsMut(.Included(key: lo), .Excluded(key: hi))
 }
 
 // TreeFreeNodes gives every node and every spare back to a: O(nodes).

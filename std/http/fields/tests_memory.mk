@@ -37,14 +37,14 @@ test "scratch for one field stays within the list budget, and a block that grew 
     defer got.Free(ca)
     // 200,000 coded bytes a string, 320,000 decoded: each alone passes the
     // budget, so only the name is ever reserved for, within the budget.
-    Assert(try dec.Decode(ca, mut got, try HuffZeros(a, 200000)) == Outcome.TooLarge)
+    Assert(try dec.Decode(ca, mut got, try HuffZeros(a, 200000)) == .TooLarge)
     Assert(got.Len() == 0)
     Assert(c.Peak() < 2 * list)
     // The block grew scratch past ScratchKeep: it is back to ScratchStart.
     Assert(dec.scratch.Len() == ScratchStart && c.Bytes() < ScratchKeep)
     // A long field within the budget reaches the sink, and scratch is
     // given back after it too: 50,000 coded bytes, 80,000 decoded apiece.
-    Assert(try dec.Decode(ca, mut got, try HuffZeros(a, 50000)) == Outcome.Fits)
+    Assert(try dec.Decode(ca, mut got, try HuffZeros(a, 50000)) == .Fits)
     Assert(got.Len() == 1 && got.Get(0).name.Len() == 80000 && got.Get(0).value.Len() == 80000)
     Assert(dec.scratch.Len() == ScratchStart)
 }
@@ -75,9 +75,9 @@ test "an OutOfMemory at any allocation leaves the decoder Unusable, and never a 
                     ok(o) {
                         Assert(!broken)
                         if i < 3 {
-                            Assert(o == Outcome.Fits && PairsAre(&got, L6[i]))
+                            Assert(o == .Fits && PairsAre(&got, L6[i]))
                         } else {
-                            Assert(o == Outcome.Fits && got.Len() == 1 && got.Get(0).value.Len() == 8000)
+                            Assert(o == .Fits && got.Len() == 1 && got.Get(0).value.Len() == 8000)
                         }
                     }
                     err(e) {
@@ -132,7 +132,7 @@ test "a warm decoder into a reused FieldBlock and a warm encoder allocate nothin
         enc.table.SetCap(256)
         for i in 0..3 {
             got.Reset()
-            Assert(try dec.Decode(fa, mut got, wires[i]) == Outcome.Fits)
+            Assert(try dec.Decode(fa, mut got, wires[i]) == .Fits)
             _ = try enc.Encode(out, lists[i])
             _ = try enc.EncodeBlock(out, &got)
         }

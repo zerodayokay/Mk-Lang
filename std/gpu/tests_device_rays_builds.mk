@@ -30,7 +30,7 @@ MoveRig.New(sys: &System, dev: mut Device): Error!MoveRig {
         dev,
         ShiftCsSpirvZ,
         ShiftCsDxilZ,
-        Stage.Compute,
+        .Compute,
         "CsMain",
         "move_cs",
     )
@@ -54,7 +54,7 @@ MoveRig.Close(self, dev: mut Device) {
 MoveRig.Bind(&self, dev: mut Device, mesh: &TestMesh): Error!BindGroup {
     return try dev.NewBindGroup(&self.bgl, &[BindEntry(
         binding: 0,
-        bound: Bound.Buffer(b: &mesh.vb, offset: 0, size: mesh.vertices * 12),
+        bound: .Buffer(b: &mesh.vb, offset: 0, size: mesh.vertices * 12),
     )], "move_bg")
 }
 
@@ -313,7 +313,7 @@ test "device rays: a build may change the connectivity and the number of geometr
 test "device rays: builds stay inside the sizes reported, at an offset, for either preference" (sys: &System) {
     adapters := RayAdapters(sys)
     for ai in 0..adapters.Len() {
-        for prefer in [BuildPreference.FastTrace, BuildPreference.FastBuild] {
+        for prefer in [BuildPreference.FastTrace, .FastBuild] {
             var dev := try OpenRayDevice(sys, sys.heap, adapters[ai].id)
             defer AssertCleanLeaks(sys, dev)
             rig := try RayRig.New(sys, mut dev)
@@ -412,10 +412,7 @@ test "device rays: two million triangles fit in one structure and its scratch" (
         var d := DefaultBottomLevelDesc
         d.geometries = &counts
         sizes := try dev.BottomLevelSizes(d)
-        _ = sys.Print(
-            "result {r}, scratch {s}\n",
-            (r: sizes.result, s: sizes.build_scratch),
-        ) else {}
+        _ = sys.Print("result {sizes.result}, scratch {sizes.build_scratch}\n") else {}
         bottom := try dev.NewBottomLevel(d)
         defer bottom.Close(mut dev)
         scratch := try NewScratch(mut dev, sizes.build_scratch)

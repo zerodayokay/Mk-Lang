@@ -5,13 +5,11 @@
 // How: std.sys's test points 11 to 14 (testhook.mk) count the costs, each
 // block in a child process of its own, over a scaled-down fs-mkrm tree.
 
-import std.core
 import std.raw
 import std.sys
 
 // TfdNop is the test points' callback: the points only count.
 TfdNop(arg: *u8) {
-    _ = arg
 }
 
 // TfdOn turns point p on and returns its count so far; TfdOff turns it
@@ -26,9 +24,9 @@ TfdOff(p: u32): u64 {
 
 // TfdRoot is where a block makes its tree named name.
 TfdRoot(a: &Arena, io: Io, name: str): str from a, name {
-    if Target.os != core.Os.Linux { return name }
+    if Target.os != .Linux { return name }
     t := TempDir(a, io).Must()
-    return a.Fmt("{t}/{name}", (t, name)).Must()
+    return a.Fmt("{t}/{name}").Must()
 }
 
 // TfdTree makes the tree under root.
@@ -37,10 +35,10 @@ TfdTree(h: &Heap, io: Io, root: str) {
     defer a.Free()
     for i in 0..5 {
         for j in 0..5 {
-            d := a.Fmt("{root}/d{i}/s{j}", (root, i, j)).Must()
+            d := a.Fmt("{root}/d{i}/s{j}").Must()
             MakeDirAll(io, d).Must()
             for k in 0..4 {
-                WriteAll(io, a.Fmt("{d}/f{k}", (d, k)).Must(), "x".AsBytes()).Must()
+                WriteAll(io, a.Fmt("{d}/f{k}").Must(), "x".AsBytes()).Must()
             }
         }
         a.Reset()
@@ -57,7 +55,7 @@ TfdWalk(h: &Heap, io: Io, root: str): int {
     var dirs := 0
     var files := 0
     for e := w.Next(&a, io).Must() {
-        if e.kind == Kind.Dir {
+        if e.kind == .Dir {
             dirs += 1
         } else {
             files += 1
@@ -79,7 +77,7 @@ test "Walk of an fs-mkrm-shaped tree reads each directory in one fill on Windows
     fills := TfdOff(12) - p12
     stats := TfdOff(13) - p13
     Assert(got == 31 * 1_000_000 + 100)
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         // One fill per directory, made in its open's job, which also
         // finds the listing's end (14b); one final path, the root's (20).
         Assert(fills <= 31 && paths <= 1)
@@ -88,7 +86,7 @@ test "Walk of an fs-mkrm-shaped tree reads each directory in one fill on Windows
         Assert(stats <= 31 && paths == 0)
     }
     // fs.Dir keeps every entry's lstat facts: each f<k> is 1 byte.
-    var d := Dir.Open(io, sys.arena.Fmt("{root}/d3/s4", (root)).Must()).Must()
+    var d := Dir.Open(io, sys.arena.Fmt("{root}/d3/s4").Must()).Must()
     var n := 0
     for e := d.Next(sys.arena, io).Must() {
         Assert(!e.is_dir && e.size == 1)
@@ -113,7 +111,7 @@ test "RemoveAll of an fs-mkrm-shaped tree reads no final path per entry on Windo
     stats := TfdOff(13) - p13
     _ = Stat(io, root) else e {
         Assert(TfsName(sys.arena, e) == "NotFound")
-        if Target.os == core.Os.Windows {
+        if Target.os == .Windows {
             // The root's parent, held by the open-dir entry (which pins
             // nothing), is asked twice: the root's open and its removal.
             // The root keeps its own final path, read once after its open
@@ -135,7 +133,7 @@ const TfdPad = "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
 
 // TfdLong is a name of 200 bytes ending in i's digits.
 TfdLong(a: &Arena, i: int): str from a {
-    return a.Fmt("{TfdPad}{i:010}", (TfdPad, i)).Must()
+    return a.Fmt("{TfdPad}{i:010}").Must()
 }
 
 // TfdIndex is the number the last 10 bytes of b spell.
@@ -155,10 +153,10 @@ test "Walk lists directories of 0, 1, 5 and 120 long names, the last over severa
     defer a.Free()
     counts := [0, 1, 5, 120]
     for c in counts {
-        d := a.Fmt("{root}/e{c}", (root, c)).Must()
+        d := a.Fmt("{root}/e{c}").Must()
         MakeDirAll(io, d).Must()
         for i in 0..c {
-            WriteAll(io, a.Fmt("{d}/{n}", (d, n: TfdLong(&a, i))).Must(), "y".AsBytes()).Must()
+            WriteAll(io, a.Fmt("{d}/{n}", (n: TfdLong(&a, i))).Must(), "y".AsBytes()).Must()
         }
         a.Reset()
     }
@@ -172,10 +170,10 @@ test "Walk lists directories of 0, 1, 5 and 120 long names, the last over severa
         for c in counts {
             var seen: [120]bool = [false; 120]
             var n := 0
-            var w := Walk(sys.heap, io, a.Fmt("{root}/e{c}", (root, c)).Must()).Must()
+            var w := Walk(sys.heap, io, a.Fmt("{root}/e{c}").Must()).Must()
             for e := w.Next(&a, io).Must() {
                 if e.depth == 1 {
-                    Assert(e.kind == Kind.File)
+                    Assert(e.kind == .File)
                     k := TfdIndex(e.path.AsBytes())
                     Assert(k < c && !seen[k])
                     seen[k] = true
@@ -190,7 +188,7 @@ test "Walk lists directories of 0, 1, 5 and 120 long names, the last over severa
             chained = TfdOff(14) - p14
         }
     }
-    Assert(Target.os != core.Os.Windows || chained > 0)
+    Assert(Target.os != .Windows || chained > 0)
     RemoveAll(io, root).Must()
 }
 
@@ -204,18 +202,17 @@ test "Walk and RemoveAll inside directories whose paths are too long to keep rea
     // macOS takes no path of 1,024 bytes or more (PATH_MAX, the kernel's
     // limit on every path argument), so there the tree is 15 levels deep
     // (911 bytes) and checks only the walk and the removal.
-    levels := if Target.os == core.Os.Macos { 15 } else { 40 }
+    levels := if Target.os == .Macos { 15 } else { 40 }
     var t := Text.New(sys.arena)
     t.Push(root).Must()
     for i in 0..levels {
         t.Push(sys.arena.Fmt(
             "/{i:02}ddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-            (i),
         ).Must()).Must()
     }
     deep := t.Str()
     MakeDirAll(io, deep).Must()
-    WriteAll(io, sys.arena.Fmt("{deep}/leaf", (deep)).Must(), "z".AsBytes()).Must()
+    WriteAll(io, sys.arena.Fmt("{deep}/leaf").Must(), "z".AsBytes()).Must()
     p11 := TfdOn(11)
     got := TfdWalk(sys.heap, io, root)
     walked := TfdOff(11) - p11
@@ -223,7 +220,7 @@ test "Walk and RemoveAll inside directories whose paths are too long to keep rea
     q11 := TfdOn(11)
     RemoveAll(io, root).Must()
     removed := TfdOff(11) - q11
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         Assert(walked > 1 && removed > 2)
     }
     _ = Stat(io, root) else e {

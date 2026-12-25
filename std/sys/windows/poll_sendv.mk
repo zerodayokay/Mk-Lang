@@ -8,7 +8,6 @@
 // batch byte length to MaxIo so the u32 completion count never overflows, and
 // calls overlapped WSASend on op.h with SkipSockets fast-path handling.
 
-import std.core
 import std.raw
 
 // MaxSendVBufs caps the stack WSABUF batch per WSASend call.
@@ -50,7 +49,7 @@ BuildWsaBufs(iov: *u8, nbufs: int, wb: mut [128]u64): int {
 SubmitSendV(op: *Op, o: *u8): bool {
     unsafe "op is the caller's pending operation; op.buf holds op.len (base, len) u64 pairs" {
         if !WinsockReady() {
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
         if (*op).len <= 0 {

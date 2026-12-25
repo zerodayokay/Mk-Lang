@@ -76,7 +76,7 @@ KcRun(j: KcJob): KcJob {
 // OutOfMemory. O(records x user and admin records); allocates the
 // trusted certificates' DER in a, the records in a sub-arena freed after.
 KcAdd(a: &Arena into out, io: Io, out: mut List[Certificate]): Canceled|OutOfMemory!bool {
-    if Target.os != core.Os.Macos || Simulated(io) { return false }
+    if Target.os != .Macos || Simulated(io) { return false }
     var scratch := try a.Sub()
     defer scratch.Free()
     got := try KcLoad(&scratch, io)
@@ -95,11 +95,11 @@ KcLoad(a: &Arena, io: Io): Canceled|OutOfMemory!?[]u8 from a {
         var buf := try a.Slice[u8](room)
         j := try runtime.Blocking(
             io,
-            KcJob(out: mut buf[..], value: 0, err: core.SysErr.None),
+            KcJob(out: mut buf[..], value: 0, err: .None),
             KcRun,
         )
-        if j.err != core.SysErr.None || j.value < 0 || j.value > MaxBundle { return none }
-        if j.value <= i64(room) { return some(buf[0..int(j.value)]) }
+        if j.err != .None || j.value < 0 || j.value > MaxBundle { return none }
+        if j.value <= i64(room) { return some(buf[0..j.value]) }
         room = int(j.value) + KcRoom / 4
     }
     return none

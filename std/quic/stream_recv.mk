@@ -268,7 +268,7 @@ linear struct StreamRecv {
 // Credit) and true for client and unidirectional streams. O(1).
 StreamRecv.New(a: &Alloc, initial_window: u64, auto_credit: bool): StreamRecv {
     return StreamRecv(
-        state: RecvState.Recv,
+        state: .Recv,
         contig: ByteRing.New(a),
         ooo: OooBuf.New(a),
         credit: Credit.New(initial_window),
@@ -286,8 +286,8 @@ StreamRecv.Free(self, a: &Alloc) {
 
 // Reports whether no more bytes can arrive. A released stream need not be read.
 StreamRecv.IsFinished(&self): bool {
-    return self.state == RecvState.DataRecvd || self.state == RecvState.DataRead ||
-        self.state == RecvState.ResetRecvd || self.state == RecvState.ResetRead
+    return self.state == .DataRecvd || self.state == .DataRead ||
+        self.state == .ResetRecvd || self.state == .ResetRead
 }
 
 // Processes a received STREAM frame (RFC 9000 3.2, 4.1, 4.5).
@@ -325,7 +325,7 @@ StreamRecv.OnStream(
         fail TransportError(code: ErrFlowControl, frame: FrameStreamBase)
     }
 
-    discard := self.stop_sent || self.state == RecvState.DataRecvd || self.state == RecvState.DataRead || self.state == RecvState.ResetRecvd || self.state == RecvState.ResetRead
+    discard := self.stop_sent || self.state == .DataRecvd || self.state == .DataRead || self.state == .ResetRecvd || self.state == .ResetRead
     if discard {
         try conn_flow.AccountRecv(new_bytes)
         if end > self.largest_rcvd {
@@ -334,14 +334,14 @@ StreamRecv.OnStream(
         if fin && self.final_size.IsNone() {
             self.final_size = some(end)
         }
-        if self.stop_sent && (self.state == RecvState.Recv || self.state == RecvState.SizeKnown) {
+        if self.stop_sent && (self.state == .Recv || self.state == .SizeKnown) {
             if fin {
-                self.state = RecvState.SizeKnown
+                self.state = .SizeKnown
             }
             match self.final_size {
                 some(fs) {
                     if self.largest_rcvd == fs {
-                        self.state = RecvState.DataRecvd
+                        self.state = .DataRecvd
                         self.stop_pending = false
                     }
                 }
@@ -374,10 +374,10 @@ StreamRecv.OnStream(
     match self.final_size {
         some(fs) {
             if self.contig_offset == fs {
-                self.state = RecvState.DataRecvd
+                self.state = .DataRecvd
                 self.stop_pending = false
-            } else if self.state == RecvState.Recv {
-                self.state = RecvState.SizeKnown
+            } else if self.state == .Recv {
+                self.state = .SizeKnown
             }
         }
         none {}
@@ -409,9 +409,9 @@ StreamRecv.OnReset(mut self, conn_flow: mut ConnFlow, code: u64, final_size: u64
     if self.final_size.IsNone() {
         self.final_size = some(final_size)
     }
-    if self.state == RecvState.DataRecvd || self.state == RecvState.DataRead { return }
-    if self.state == RecvState.ResetRecvd || self.state == RecvState.ResetRead { return }
-    self.state = RecvState.ResetRecvd
+    if self.state == .DataRecvd || self.state == .DataRead { return }
+    if self.state == .ResetRecvd || self.state == .ResetRead { return }
+    self.state = .ResetRecvd
     self.reset_code = code
     self.stop_pending = false
     self.contig.Clear()
@@ -421,7 +421,7 @@ StreamRecv.OnReset(mut self, conn_flow: mut ConnFlow, code: u64, final_size: u64
 // Aborts reading on this stream, queuing STOP_SENDING while in Recv or
 // SizeKnown (RFC 9000 3.5). O(1).
 StreamRecv.Stop(mut self, code: u64) {
-    if self.state != RecvState.Recv && self.state != RecvState.SizeKnown { return }
+    if self.state != .Recv && self.state != .SizeKnown { return }
     if !self.stop_sent {
         self.stop_sent = true
         self.stop_code = code
@@ -435,39 +435,39 @@ StreamRecv.Stop(mut self, code: u64) {
 // are read, some(0) at clean EOF, none when empty and waiting for more data,
 // or fails with net.StreamReset when reset by the peer. O(n).
 StreamRecv.Read(mut self, buf: mut []u8): Error!?int {
-    if self.state == RecvState.ResetRecvd {
-        self.state = RecvState.ResetRead
+    if self.state == .ResetRecvd {
+        self.state = .ResetRead
         fail net.StreamReset(code: self.reset_code)
     }
-    if self.state == RecvState.ResetRead { fail net.StreamReset(code: self.reset_code) }
+    if self.state == .ResetRead { fail net.StreamReset(code: self.reset_code) }
     if self.contig.len > 0 {
         n := self.contig.PopInto(buf)
         self.read_offset += Cast[u64](n)
-        if self.auto_credit && self.state == RecvState.Recv {
+        if self.auto_credit && self.state == .Recv {
             self.credit.Consumed(Cast[u64](n))
         }
-        if self.state == RecvState.DataRecvd && self.contig.len == 0 {
-            self.state = RecvState.DataRead
+        if self.state == .DataRecvd && self.contig.len == 0 {
+            self.state = .DataRead
         }
         return some(n)
     }
-    if self.state == RecvState.DataRecvd {
-        self.state = RecvState.DataRead
+    if self.state == .DataRecvd {
+        self.state = .DataRead
         return some(0)
     }
-    if self.state == RecvState.DataRead { return some(0) }
+    if self.state == .DataRead { return some(0) }
     return none
 }
 
 // Returns whether MAX_STREAM_DATA may still be sent (only in Recv state,
 // RFC 9000 13.3).
 StreamRecv.CanSendMaxStreamData(&self): bool {
-    return self.state == RecvState.Recv && !self.stop_sent
+    return self.state == .Recv && !self.stop_sent
 }
 
 // Re-queues STOP_SENDING on loss only while in Recv or SizeKnown (RFC 9000 13.3).
 StreamRecv.OnStopLost(mut self) {
-    if self.state == RecvState.Recv || self.state == RecvState.SizeKnown {
+    if self.state == .Recv || self.state == .SizeKnown {
         self.stop_pending = true
     }
 }

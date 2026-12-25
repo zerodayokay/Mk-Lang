@@ -13,7 +13,6 @@
 // switch changes nothing there. The code written is tests_vm.mk's `return v`
 // (WriteRet, CallAt).
 
-import std.core
 import std.raw
 import std.sys
 
@@ -79,7 +78,7 @@ StartHolders(h: &Holders) {
     unsafe "each holder gets h's address; EndHolders waits for every holder before h goes" {
         arg := raw.PtrCast[Holders, u8](raw.Of(h))
         for _ in 0..HolderCount {
-            Assert(sys.ThreadStart(HolderRun, arg, 1 << 16).err == core.SysErr.None)
+            Assert(sys.ThreadStart(HolderRun, arg, 1 << 16).err == .None)
         }
     }
     for h.started.Load() < HolderCount {
@@ -154,7 +153,7 @@ test "VM a thread the full JIT write table cannot record gets Os(12) from Edit, 
     // Where the table is not used the switch changes nothing: want is 0.
     want: i64 = if jit { 12 } else { 0 }
     grows := sys.VmCodeTestGrowFault(true)
-    Assert(grows == (Target.os == core.Os.Macos && Target.arch == Arch.Arm64))
+    Assert(grows == (Target.os == .Macos && Target.arch == .Arm64))
     Assert(EditCode(mut a, 5) == want)
     Assert(EditRangeCode(mut a, 6) == want)
     Assert(SliceEditCode(&a, 7) == want)

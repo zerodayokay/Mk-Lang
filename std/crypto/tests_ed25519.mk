@@ -60,10 +60,7 @@ TxEdAgree(public: &[32]u8, msg: []u8, sig: &[64]u8, ok: mut bool): bool {
     plain := Ed25519.Verify(public, msg, sig)
     *ok = plain
     key := Ed25519Public.New(public) else e {
-        bad := match e {
-            BadKey { true }
-            _ { false }
-        }
+        bad := e is BadKey
         return bad && !plain && PtFromBytes(public).IsNone()
     }
     return PtFromBytes(public).IsSome() && key.Verify(msg, sig) == plain

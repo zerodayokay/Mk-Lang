@@ -74,7 +74,7 @@ AssertInvalidWhy(a: &Arena, bytes: []u8, limits: DecodeLimits, want: Why) {
 test "PNG round-trip for Gray8, Rgb8 and Rgba8" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
-    for px in [Pixels.Gray8, Pixels.Rgb8, Pixels.Rgba8] {
+    for px in [Pixels.Gray8, .Rgb8, .Rgba8] {
         bpp := BytesPerPixel(px)
         for dim in [[1, 1], [3, 5], [17, 13], [32, 24]] {
             w := dim[0]
@@ -150,7 +150,7 @@ test "DecodePng enforces DecodeLimits exactly" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     px_data := try ar.Slice[u8](4 * 3 * 4)
-    png := try EncodePng(&ar, Image(width: 4, height: 3, pixels: Pixels.Rgba8, data: px_data[..]))
+    png := try EncodePng(&ar, Image(width: 4, height: 3, pixels: .Rgba8, data: px_data[..]))
     // Exact byte limit succeeds.
     exact := DecodeLimits(max_width: 4, max_height: 3, max_bytes: 48, sealed: 0)
     dec := try DecodePng(&ar, png, exact)
@@ -176,25 +176,25 @@ test "DecodePng refuses malformed and unsupported PNG inputs" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     var raw: [4]u8 = [10, 20, 30, 40]
-    good := try EncodePng(&ar, Image(width: 1, height: 1, pixels: Pixels.Rgba8, data: &raw))
+    good := try EncodePng(&ar, Image(width: 1, height: 1, pixels: .Rgba8, data: &raw))
 
     // Truncated prefixes.
     var empty: [0]u8 = []
-    AssertInvalidWhy(&ar, &empty, DefaultDecodeLimits, Why.Truncated)
-    AssertInvalidWhy(&ar, good[0..5], DefaultDecodeLimits, Why.Truncated)
-    AssertInvalidWhy(&ar, good[0..good.Len() - 4], DefaultDecodeLimits, Why.Truncated)
+    AssertInvalidWhy(&ar, &empty, DefaultDecodeLimits, .Truncated)
+    AssertInvalidWhy(&ar, good[0..5], DefaultDecodeLimits, .Truncated)
+    AssertInvalidWhy(&ar, good[0..good.Len() - 4], DefaultDecodeLimits, .Truncated)
 
     // Bad signature.
     bad_sig := try ar.Slice[u8](good.Len())
     bad_sig.CopyFrom(good)
     bad_sig[0] = 0
-    AssertInvalidWhy(&ar, bad_sig[..], DefaultDecodeLimits, Why.BadSignature)
+    AssertInvalidWhy(&ar, bad_sig[..], DefaultDecodeLimits, .BadSignature)
 
     // Bad CRC.
     bad_crc := try ar.Slice[u8](good.Len())
     bad_crc.CopyFrom(good)
     bad_crc[32] = bad_crc[32] ^ 1
-    AssertInvalidWhy(&ar, bad_crc[..], DefaultDecodeLimits, Why.BadCrc)
+    AssertInvalidWhy(&ar, bad_crc[..], DefaultDecodeLimits, .BadCrc)
 
     // Unsupported: a critical chunk that nobody knows, here "ABCD".
     var z0_in: [2]u8 = [0, 1]
@@ -204,10 +204,7 @@ test "DecodePng refuses malformed and unsupported PNG inputs" (sys: &System) {
     unknown := try BuildTestPng(&ar, 1, 1, 8, 0, 0, 0, 0, &p0, 0x41424344, &no_extra)
     var is_unsupported := false
     _ = DecodePng(&ar, unknown, DefaultDecodeLimits) else e {
-        is_unsupported = match e {
-            Unsupported { true }
-            _ { false }
-        }
+        is_unsupported = e is Unsupported
     }
     Assert(is_unsupported)
 
@@ -226,7 +223,7 @@ test "DecodePng refuses malformed and unsupported PNG inputs" (sys: &System) {
             0,
             &no_extra,
         )
-        AssertInvalidWhy(&ar, bh, DefaultDecodeLimits, Why.BadHeader)
+        AssertInvalidWhy(&ar, bh, DefaultDecodeLimits, .BadHeader)
     }
 
     // Bad filter byte (5).
@@ -234,34 +231,34 @@ test "DecodePng refuses malformed and unsupported PNG inputs" (sys: &System) {
     bad_f_zlib := try compress.Zlib(&ar, &bad_f_in)
     pf := [bad_f_zlib]
     bf := try BuildTestPng(&ar, 1, 1, 8, 6, 0, 0, 0, &pf, 0, &no_extra)
-    AssertInvalidWhy(&ar, bf, DefaultDecodeLimits, Why.BadFilter)
+    AssertInvalidWhy(&ar, bf, DefaultDecodeLimits, .BadFilter)
 
     // Bad zlib (too long or corrupt).
     var long_in: [7]u8 = [0, 1, 2, 3, 4, 5, 6]
     long_zlib := try compress.Zlib(&ar, &long_in)
     pl := [long_zlib]
     bl := try BuildTestPng(&ar, 1, 1, 8, 6, 0, 0, 0, &pl, 0, &no_extra)
-    AssertInvalidWhy(&ar, bl, DefaultDecodeLimits, Why.BadZlib)
+    AssertInvalidWhy(&ar, bl, DefaultDecodeLimits, .BadZlib)
 
     var bad_z: [4]u8 = [0x78, 0x9C, 0xFF, 0x00]
     pz := [bad_z[..]]
     bz := try BuildTestPng(&ar, 1, 1, 8, 6, 0, 0, 0, &pz, 0, &no_extra)
-    AssertInvalidWhy(&ar, bz, DefaultDecodeLimits, Why.BadZlib)
+    AssertInvalidWhy(&ar, bz, DefaultDecodeLimits, .BadZlib)
 }
 
 test "EncodePng validates Image dimensions and data length" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     var d: [4]u8 = [0; 4]
-    _ = EncodePng(&ar, Image(width: 0, height: 1, pixels: Pixels.Rgba8, data: d[0..0])) else e {
+    _ = EncodePng(&ar, Image(width: 0, height: 1, pixels: .Rgba8, data: d[0..0])) else e {
         match e {
-            Invalid(why: w) { Assert(WhyCode(w) == WhyCode(Why.BadImage)) }
+            Invalid(why: w) { Assert(WhyCode(w) == WhyCode(.BadImage)) }
             _ { Assert(false) }
         }
     }
-    _ = EncodePng(&ar, Image(width: 1, height: 1, pixels: Pixels.Rgba8, data: d[0..3])) else e {
+    _ = EncodePng(&ar, Image(width: 1, height: 1, pixels: .Rgba8, data: d[0..3])) else e {
         match e {
-            Invalid(why: w) { Assert(WhyCode(w) == WhyCode(Why.BadImage)) }
+            Invalid(why: w) { Assert(WhyCode(w) == WhyCode(.BadImage)) }
             _ { Assert(false) }
         }
     }

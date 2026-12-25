@@ -15,7 +15,7 @@ import std.time
 // shutdown wake of a parked Read or WriteAll, not yet made, unless
 // MK_NET3_BLOCKED is set and not empty.
 AsyncAsserts(sys: &System): bool {
-    if Target.os != core.Os.Windows { return true }
+    if Target.os != .Windows { return true }
     v := sys.Env("MK_NET3_BLOCKED") else return false
     return v.Len() > 0
 }
@@ -72,14 +72,10 @@ ShutWakesRead(io: Io, how: Shutdown): Error!str {
 
 test "a local Conn.Shutdown(Read) or Shutdown(Both) ends a Conn.Read parked in another task with the end of the stream" (sys: &System) {
     if !AsyncAsserts(sys) { return }
-    r := try ShutWakesRead(sys.io, Shutdown.Read)
-    b := try ShutWakesRead(sys.io, Shutdown.Both)
+    r := try ShutWakesRead(sys.io, .Read)
+    b := try ShutWakesRead(sys.io, .Both)
     var out := sys.Stdout()
-    _ = Print(
-        mut out,
-        "NET3-ASYNC-1 read: Shutdown(Read) {r}, Shutdown(Both) {b}\n",
-        (r, b),
-    ) else {}
+    _ = Print(mut out, "NET3-ASYNC-1 read: Shutdown(Read) {r}, Shutdown(Both) {b}\n") else {}
     _ = out.Flush() else {}
     Assert(r == "eof")
     Assert(b == "eof")
@@ -135,7 +131,7 @@ test "a local Conn.Shutdown(Both) ends a Conn.WriteAll parked in another task wi
             }
         }
         waited = time.Now(io).Since(t0).Nanos() / 1_000_000
-        conn.Shutdown(io, Shutdown.Both) else e {
+        conn.Shutdown(io, .Both) else e {
             shut = AsyncName(e)
         }
         // The scope's join waits for the writer.
@@ -145,7 +141,6 @@ test "a local Conn.Shutdown(Both) ends a Conn.WriteAll parked in another task wi
     _ = Print(
         mut out,
         "NET3-ASYNC-1 write: parked after {waited} ms, shutdown {shut}, the WriteAll ended with {what}\n",
-        (waited, shut, what),
     ) else {}
     _ = out.Flush() else {}
     Assert(shut == "ok")
@@ -162,7 +157,7 @@ test "after a local Shutdown(Read), a Read of the Conn, of the Stream and of its
     defer l.Close()
     (c, s) := try TnPair(io, &l)
     defer s.Close()
-    c.Shutdown(io, Shutdown.Read) else e {
+    c.Shutdown(io, .Read) else e {
         c.Close()
         fail e
     }
@@ -202,11 +197,7 @@ test "after a local Shutdown(Read), a Read of the Conn, of the Stream and of its
     }
     conn.Abandon()
     var out := sys.Stdout()
-    _ = Print(
-        mut out,
-        "NET3-ASYNC-5: Stream.Read {st}, its Reader {rd}, Conn.Read {cv}\n",
-        (st, rd, cv),
-    ) else {}
+    _ = Print(mut out, "NET3-ASYNC-5: Stream.Read {st}, its Reader {rd}, Conn.Read {cv}\n") else {}
     _ = out.Flush() else {}
     Assert(st == "eof")
     Assert(rd == "eof")
@@ -234,7 +225,7 @@ StashDrop() {
 // for none.
 LoseInherit(io: Io, want: int, got: mut int) {
     InheritBegin()
-    if l := InheritSettle(io, want, core.IoResult(value: 0, err: core.SysErr.NotFound, os: 0)) {
+    if l := InheritSettle(io, want, core.IoResult(value: 0, err: .NotFound, os: 0)) {
         *got = l.Port()
         l.Close()
         return
@@ -261,7 +252,7 @@ test "a Listen that loses the inherited listener to a concurrent Listen of anoth
         b := InheritSettle(
             io,
             port + 1,
-            core.IoResult(value: Cast[i64](h), err: core.SysErr.None, os: i64(port)),
+            core.IoResult(value: Cast[i64](h), err: .None, os: i64(port)),
         )
         if l := b {
             l.Close()
@@ -272,7 +263,6 @@ test "a Listen that loses the inherited listener to a concurrent Listen of anoth
     _ = Print(
         mut out,
         "NET3-ASYNC-2: the losing Listen settled on port {got} (the parent's is {port})\n",
-        (got, port),
     ) else {}
     _ = out.Flush() else {}
     StashDrop()
@@ -319,7 +309,6 @@ test "Listen and ListenWith in a cancelled scope are Canceled and leave a stashe
     _ = Print(
         mut out,
         "NET3-ASYNC-4: Listen {plain}, ListenWith {with}, stash still held {held}\n",
-        (plain, with, held),
     ) else {}
     _ = out.Flush() else {}
     Assert(plain == "Canceled")

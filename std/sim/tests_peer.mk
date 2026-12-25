@@ -78,10 +78,7 @@ test "SIM-Dial-Unknown net.Dial of a host name the Sim does not know is InvalidA
     }
     defer s.Free()
     c := net.Dial(s.Io(), "nowhere.test:80") else e {
-        Assert(match e {
-            net.InvalidAddress { true }
-            _ { false }
-        })
+        Assert(e is net.InvalidAddress)
         return
     }
     c.Close()

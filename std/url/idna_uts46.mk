@@ -152,7 +152,7 @@ Uts46Labels(
     // Step 1, Map.
     mapped := try IdnaMap(a, domain)
     // Step 2, Normalize.
-    normal := try text.Normalize(a, mapped, text.Form.Nfc)
+    normal := try text.Normalize(a, mapped, .Nfc)
     // Step 3, Break, and step 4's conversion of each "xn--" label.
     var labels := List[str].New(a)
     var decoded := List[bool].New(a)
@@ -206,7 +206,7 @@ Uts46Labels(
         // Criterion 1: only a decoded label can be out of NFC (UTS 46
         // section 4.5).
         if decoded[i] {
-            nfc := try text.Normalize(a, label, text.Form.Nfc)
+            nfc := try text.Normalize(a, label, .Nfc)
             if nfc != label { return (labels, ok: false) }
         }
         if !IsValidLabel(label, strict, bidi, scalars) { return (labels, ok: false) }
@@ -325,14 +325,14 @@ BidiAllowed(s: []char): bool {
 
 // IdnaValue is c's value in the IDNA mapping table (idna_tables.mk).
 IdnaValue(c: u32): u16 {
-    b2 := u32(IdnaIndex1[int(c >> (IdnaShift2 + IdnaShift3))])
-    b3 := u32(IdnaIndex2[int((b2 << IdnaShift2) | ((c >> IdnaShift3) & ((u32(1) << IdnaShift2) - 1)))])
-    return IdnaData[int((b3 << IdnaShift3) | (c & ((u32(1) << IdnaShift3) - 1)))]
+    b2 := u32(IdnaIndex1[c >> (IdnaShift2 + IdnaShift3)])
+    b3 := u32(IdnaIndex2[(b2 << IdnaShift2) | ((c >> IdnaShift3) & ((u32(1) << IdnaShift2) - 1))])
+    return IdnaData[(b3 << IdnaShift3) | (c & ((u32(1) << IdnaShift3) - 1))]
 }
 
 // IdnaMapping is mapping k's text, UTF-8.
 IdnaMapping(k: int): []u8 {
-    return IdnaMapBytes[int(IdnaMapEnd[k])..int(IdnaMapEnd[k + 1])]
+    return IdnaMapBytes[IdnaMapEnd[k]..IdnaMapEnd[k + 1]]
 }
 
 // IdnaMap is section 4's step 1 on s: an ignored code point removed, a

@@ -8,7 +8,6 @@
 // install callbacks on the GLFW view, and query its screen directly.
 
 import std.atomic
-import std.core
 import std.raw
 import std.rt
 import std.sys
@@ -545,11 +544,11 @@ MacFail(): bool {
 }
 
 EnsureMacApi(): bool {
-    if Target.os != core.Os.Macos { return false }
+    if Target.os != .Macos { return false }
     if MacPtr.Load(atomic.Acquire) != 0 { return true }
     if MacFailed.Load(atomic.Acquire) != 0 { return false }
     lib := sys.DlOpen("/usr/lib/libobjc.A.dylib", 0)
-    if lib.err != core.SysErr.None { return MacFail() }
+    if lib.err != .None { return MacFail() }
     h := Trunc[uint](lib.value)
     s_send := MacSym(h, "objc_msgSend") else return MacFail()
     s_cls := MacSym(h, "objc_getClass") else return MacFail()
@@ -773,7 +772,7 @@ MacOnInsertText(self_view: uint, sel: uint, str_obj: uint, rep_range: NsRange) {
 MacMsgRect(obj: uint, sel: uint): NsRect {
     unsafe "Mac() msg_send / msg_send_stret matches target C ABI for NsRect" {
         mc := Mac()
-        if Target.arch == core.Arch.Arm64 {
+        if Target.arch == .Arm64 {
             return raw.FnFromAddr[fn(uint, uint): NsRect]((*mc).msg_send)(obj, sel)
         }
         return raw.FnFromAddr[fn(uint, uint): NsRect]((*mc).msg_send_stret)(obj, sel)
@@ -783,7 +782,7 @@ MacMsgRect(obj: uint, sel: uint): NsRect {
 MacConvRectToScreen(win: uint, rect: NsRect): NsRect {
     unsafe "Mac() msg_send / msg_send_stret matches target C ABI for NsRect" {
         mc := Mac()
-        if Target.arch == core.Arch.Arm64 {
+        if Target.arch == .Arm64 {
             return raw.FnFromAddr[fn(uint, uint, NsRect): NsRect]((*mc).msg_send)(
                 win,
                 (*mc).sel_conv_to_screen,
@@ -838,10 +837,7 @@ MacMapTouchId(ts: *MacTouchState, identity: uint, phase: TouchPhase): u32 {
         for i in 0..32 {
             if (*ts).slots[i].used && (*ts).slots[i].identity == identity {
                 tid := (*ts).slots[i].id
-                match phase {
-                    TouchPhase.End | TouchPhase.Cancel { (*ts).slots[i].used = false }
-                    _ {}
-                }
+                if phase is TouchPhase.End | TouchPhase.Cancel { (*ts).slots[i].used = false }
                 return tid
             }
         }
@@ -911,13 +907,13 @@ MacDispatchTouchEvent(self_view: uint, ns_event: uint, phase: TouchPhase, ns_pha
             px := Cast[f32](pt.x * (*r).unix_pixel_scale[0])
             py := Cast[f32](ly * (*r).unix_pixel_scale[1])
             tid := MacMapTouchId(ts, ident, phase)
-            EmitEvent(r, at, EventKind.Touch(phase, x: px, y: py, id: tid), immediate)
+            EmitEvent(r, at, .Touch(phase, x: px, y: py, id: tid), immediate)
         }
     }
 }
 
 MacOnTouchesBegan(self_view: uint, sel: uint, ev: uint) {
-    MacDispatchTouchEvent(self_view, ev, TouchPhase.Begin, 1)
+    MacDispatchTouchEvent(self_view, ev, .Begin, 1)
     unsafe "calls saved AppKit IMP on carrier zero" {
         orig := (*Mac()).orig_touches_began
         if orig != 0 {
@@ -927,7 +923,7 @@ MacOnTouchesBegan(self_view: uint, sel: uint, ev: uint) {
 }
 
 MacOnTouchesMoved(self_view: uint, sel: uint, ev: uint) {
-    MacDispatchTouchEvent(self_view, ev, TouchPhase.Move, 2)
+    MacDispatchTouchEvent(self_view, ev, .Move, 2)
     unsafe "calls saved AppKit IMP on carrier zero" {
         orig := (*Mac()).orig_touches_moved
         if orig != 0 {
@@ -937,7 +933,7 @@ MacOnTouchesMoved(self_view: uint, sel: uint, ev: uint) {
 }
 
 MacOnTouchesEnded(self_view: uint, sel: uint, ev: uint) {
-    MacDispatchTouchEvent(self_view, ev, TouchPhase.End, 8)
+    MacDispatchTouchEvent(self_view, ev, .End, 8)
     unsafe "calls saved AppKit IMP on carrier zero" {
         orig := (*Mac()).orig_touches_ended
         if orig != 0 {
@@ -947,7 +943,7 @@ MacOnTouchesEnded(self_view: uint, sel: uint, ev: uint) {
 }
 
 MacOnTouchesCancelled(self_view: uint, sel: uint, ev: uint) {
-    MacDispatchTouchEvent(self_view, ev, TouchPhase.Cancel, 16)
+    MacDispatchTouchEvent(self_view, ev, .Cancel, 16)
     unsafe "calls saved AppKit IMP on carrier zero" {
         orig := (*Mac()).orig_touches_cancelled
         if orig != 0 {
@@ -1044,7 +1040,7 @@ MacInstallSwizzles() {
 }
 
 MacInitWindow(r: *WindowRec, w: uint) {
-    if Target.os != core.Os.Macos { return }
+    if Target.os != .Macos { return }
     unsafe "Glfw() is live on carrier zero" {
         g := Glfw()
         if (*g).get_cocoa_window == 0 || !EnsureMacApi() { return }
@@ -1082,7 +1078,7 @@ MacCleanupWindow(r: *WindowRec) {
 }
 
 MacRefineMonitorInfo(w: uint, scale: mut f32, hz: mut int, mw: mut int, mh: mut int) {
-    if Target.os != core.Os.Macos { return }
+    if Target.os != .Macos { return }
     unsafe "Glfw() and Mac API run on carrier zero" {
         g := Glfw()
         if (*g).get_cocoa_window == 0 || !EnsureMacApi() { return }

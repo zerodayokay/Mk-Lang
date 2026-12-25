@@ -462,7 +462,7 @@ XxLongBase(data: []u8): u64 {
 /// allocates nothing.
 export XxLongKernel(data: []u8): u64 {
     if data.Len() <= 240 { return 0 }
-    if Target.os != Os.Freestanding {
+    if Target.os != .Freestanding {
         if simd.Cpu().Has("avx512f") {
             unsafe "Cpu() reports avx512f, which XxLongAvx512 requires" {
                 return XxLongAvx512(data)

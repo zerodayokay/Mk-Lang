@@ -60,7 +60,7 @@ SingleRun(t: []u16, b: []u8, stop: int, out: mut []u8, write: bool, strict: bool
                 o += 1
                 continue
             }
-            e := enc[int(x)]
+            e := enc[x]
             if e < 0x03000000 {
                 var d := mut out[o..o + 2]
                 d[0] = Trunc[u8](e)

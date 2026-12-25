@@ -146,7 +146,6 @@ test "HeapPool supports linear T via Take, Replace, FreeWith, SweepWith, FreeEac
     h4 := try HpAddMust(mut hp, a, 50, &closed)
     removed := hp.SweepWith(
         fn(h: Handle[HpToken], t: &HpToken): bool {
-            _ = h
             return t.id > 60
         },
         fn(t: HpToken) { HpClose(t) },
@@ -265,13 +264,13 @@ test "HeapPool GetManyMut writes linear values without consuming them" (sys: &Sy
     // These four handles name distinct live tokens.
     refs := p.GetManyMut([h3, h1, h0, h2]).Must()
     for i in 0..4 {
-        (*refs[i]).id += (i + 1) * 10
+        refs[i].id += (i + 1) * 10
     }
     Assert(p.Get(h0).Must().id == 31 && p.Get(h1).Must().id == 22)
     Assert(p.Get(h2).Must().id == 43 && p.Get(h3).Must().id == 14)
     // h3 is still live after those writes.
     one := p.GetManyMut[1]([h3]).Must()
-    (*one[0]).id = 99
+    one[0].id = 99
     Assert(p.Get(h3).Must().id == 99 && closed.Load() == 0)
     p.FreeEach(a, fn(t: HpToken) { HpClose(t) })
     Assert(closed.Load() == 4)
@@ -361,7 +360,6 @@ test "HeapPool Sweep drops non-linear values and frees slots" (sys: &System) {
         try hs.Push(try hp.Add(a, i))
     }
     dropped := hp.Sweep(fn(h: Handle[int], v: &int): bool {
-        _ = h
         return *v % 2 == 0
     })
     Assert(dropped == 15 && hp.Len() == 15)

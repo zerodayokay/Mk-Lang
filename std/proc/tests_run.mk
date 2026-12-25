@@ -184,7 +184,7 @@ PtChild(sys: &System): never {
             pid: 0,
         )
         r := core.IoSpawn(sys.io, &g, mut c)
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             Exit(95)
         }
         _ = core.IoClose(sys.io, Trunc[uint](r.value))
@@ -484,7 +484,6 @@ PtNoLeak(sys: &System, before: int, slack: int, threads: int) {
     _ = Print(
         mut o,
         "handles moved by {d}, at most {slack}; {pool} pool threads, at most {threads}\n",
-        (d, slack, pool, threads),
     ) else {
     }
     _ = o.Flush() else {

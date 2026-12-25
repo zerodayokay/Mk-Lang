@@ -167,7 +167,7 @@ VdsoStrAt(img: []u8, t: &VdsoTables, want: str): int {
 }
 
 test "Vdso the live vDSO defines clock_gettime, rt.Init's ClockInit took it, and without it the clock is the system call's" {
-    if Target.arch != Arch.X64 { return }
+    if Target.arch != .X64 { return }
     ehdr := VdsoProcEhdr()
     Assert(ehdr != 0)
     a := VdsoClock(ehdr)
@@ -225,7 +225,7 @@ test "Vdso Now lies between system-call readings, and WallNow next to them" {
 }
 
 test "Vdso a copy of the live image with one field broken, or cut short, resolves to nothing" {
-    if Target.arch != Arch.X64 { return }
+    if Target.arch != .X64 { return }
     ehdr := VdsoProcEhdr()
     span := VdsoLiveSpan(ehdr)
     Assert(span > 0 && span <= VdsoCopyBytes)
@@ -362,7 +362,7 @@ test "Vdso a copy of the live image with one field broken, or cut short, resolve
 }
 
 test "Vdso a copy of the live image without DT_HASH, or without version tables, still resolves" {
-    if Target.arch != Arch.X64 { return }
+    if Target.arch != .X64 { return }
     ehdr := VdsoProcEhdr()
     span := VdsoLiveSpan(ehdr)
     Assert(span > 0 && span <= VdsoCopyBytes)

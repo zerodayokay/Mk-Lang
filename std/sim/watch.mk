@@ -143,17 +143,17 @@ WatchCloseHand(w: mut World, h: uint): bool {
 
 // CallWatchOpen opens a simulated watcher on path p.
 CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
-    s := str.From(p) else return Fail(core.SysErr.Unsupported)
+    s := str.From(p) else return Fail(.Unsupported)
     var e := NoEntry()
     g := Begin(io, FOpen, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     var buf: [4096]u8 = [0; 4096]
     pl := CleanPath(s, mut buf)
     if pl < 0 {
         Leave(&e)
-        return Fail(core.SysErr.InvalidPath)
+        return Fail(.InvalidPath)
     }
     cp := buf[0..pl]
     var is_file := false
@@ -161,7 +161,7 @@ CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
         ni := FindNode(&w, cp)
         if ni < 0 {
             Leave(&e)
-            return Fail(core.SysErr.NotFound)
+            return Fail(.NotFound)
         }
         is_file = w.nodes.Get(ni).kind != NDir
     }
@@ -169,7 +169,7 @@ CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
     if !AppendBytes(mut root, cp) {
         root.Free()
         Leave(&e)
-        return Fail(core.SysErr.NoSpace)
+        return Fail(.NoSpace)
     }
     var idx := -1
     for i in 0..w.watches.Len() {
@@ -184,14 +184,14 @@ CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
         if !w.watches.Push(sw) {
             root.Free()
             Leave(&e)
-            return Fail(core.SysErr.NoSpace)
+            return Fail(.NoSpace)
         }
         idx = w.watches.Len() - 1
     } else {
         w.watches.Set(idx, sw)
     }
     r := NewHand(w, HWatch, idx, false)
-    if r.err != core.SysErr.None {
+    if r.err != .None {
         WatchFreeSlot(w.watches.Mut(idx))
     }
     Leave(&e)
@@ -203,13 +203,11 @@ CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
 // err Canceled: queue empty (caller waits).
 PopWatchEvent(w: mut World, h: uint, out: mut []u8, words: mut core.IoWords): core.IoResult {
     hi := FindHand(&w, h, HWatch)
-    if hi < 0 { return Fail(core.SysErr.Closed) }
+    if hi < 0 { return Fail(.Closed) }
     wi := w.handles.Get(hi).obj
-    if wi < 0 || wi >= w.watches.Len() || !w.watches.Get(wi).alive {
-        return Fail(core.SysErr.Closed)
-    }
+    if wi < 0 || wi >= w.watches.Len() || !w.watches.Get(wi).alive { return Fail(.Closed) }
     sw := w.watches.Mut(wi)
-    if sw.events.Len() == 0 { return Fail(core.SysErr.Canceled) }
+    if sw.events.Len() == 0 { return Fail(.Canceled) }
     ev := sw.events.Get(0)
     plen := ev.path.Len()
     if plen > out.Len() {
@@ -229,14 +227,14 @@ PopWatchEvent(w: mut World, h: uint, out: mut []u8, words: mut core.IoWords): co
 
 // CallWatchNext waits deterministically for the next event on watch handle h.
 CallWatchNext(io: Io, h: uint, out: mut []u8, words: mut core.IoWords): core.IoResult {
-    if Halted(io) { return Fail(core.SysErr.Canceled) }
+    if Halted(io) { return Fail(.Canceled) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     var r := PopWatchEvent(WorldOf(&e), h, out, words)
-    for r.err == core.SysErr.Canceled && IsHolder(&WorldOf(&e)) {
+    for r.err == .Canceled && IsHolder(&WorldOf(&e)) {
         var cut: i64 = -1
-        if NetBlock(io, mut e, false, -1, mut cut) != core.SysErr.None {
+        if NetBlock(io, mut e, false, -1, mut cut) != .None {
             if e.ok {
                 Leave(&e)
             }
@@ -244,21 +242,21 @@ CallWatchNext(io: Io, h: uint, out: mut []u8, words: mut core.IoWords): core.IoR
         }
         if Halted(io) {
             Leave(&e)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         r = PopWatchEvent(WorldOf(&e), h, out, words)
     }
-    for r.err == core.SysErr.Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
+    for r.err == .Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
         st := MainWait(io, mut e, -1)
         if !e.ok { return Dead() }
         if Halted(io) {
             Leave(&e)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         r = PopWatchEvent(WorldOf(&e), h, out, words)
-        if st != core.SysErr.None { break }
+        if st != .None { break }
     }
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         MainAloneCut(WorldOf(&e))
     }
     Leave(&e)

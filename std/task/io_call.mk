@@ -55,7 +55,7 @@ NativeCall(io: Io, a: *core.IoCallArgs): core.IoResult {
             job(a)
             return (*a).res
         }
-        if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+        if Stop(io) { return ErrOf(.Canceled) }
         if route == core.IoRouteChecked {
             job := (*a).job
             job(a)
@@ -71,11 +71,11 @@ NativeCall(io: Io, a: *core.IoCallArgs): core.IoResult {
         if route == core.IoRouteSendV {
             // A vectored socket write on the poller (sys.OpSendV): p holds
             // pn (base, len) u64 pairs live in the caller's frame until return.
-            if Target.os == Os.Linux && sys.SkipSockets() &&
+            if Target.os == .Linux && sys.SkipSockets() &&
                 ((*a).h == 0 || !(*rt.Rec((*a).h)).no_sendbuf) {
-                if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+                if Stop(io) { return ErrOf(.Canceled) }
                 res := sys.SocketSendVNow((*a).os, (*a).p, (*a).pn)
-                if res.err != core.SysErr.None {
+                if res.err != .None {
                     CoopCheckFromTask()
                     return rt.IoOf(res)
                 }
@@ -87,12 +87,12 @@ NativeCall(io: Io, a: *core.IoCallArgs): core.IoResult {
             var v := sys.NewOp(sys.OpSendV, (*a).os)
             v.buf = (*a).p
             v.len = (*a).pn
-            if Target.os == Os.Windows { return PortTransfer(io, (*a).h, mut v) }
+            if Target.os == .Windows { return PortTransfer(io, (*a).h, mut v) }
             return OnPoller(io, mut v)
         }
         if route == core.IoRouteReady {
             if (*a).op == core.IoOpObjectWait {
-                if Target.os != Os.Windows { return ErrOf(core.SysErr.Unsupported) }
+                if Target.os != .Windows { return ErrOf(.Unsupported) }
                 var w := sys.NewOp(sys.OpReady, (*a).os)
                 w.pos = (*a).w.a
                 r := OnPoller(io, mut w)
@@ -104,8 +104,8 @@ NativeCall(io: Io, a: *core.IoCallArgs): core.IoResult {
             }
             // A readiness wait on the poller (sys.OpReady): it holds no
             // thread, and a cancel ends it through PollCancel.
-            if (*a).w.a != 0 && Target.os != Os.Linux && Target.os != Os.Macos {
-                return ErrOf(core.SysErr.Unsupported)
+            if (*a).w.a != 0 && Target.os != .Linux && Target.os != .Macos {
+                return ErrOf(.Unsupported)
             }
             var w := sys.NewOp(sys.OpReady, (*a).os)
             w.len = Trunc[int]((*a).w.a)

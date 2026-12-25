@@ -98,7 +98,7 @@ SpanPtr(c: &SharedBytesCore, off: int, width: int, count: int): *u8 {
 
 RawLoad8(p: *u8, const o: u8): u8 {
     var v: u32 = 0
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         if o == 5 {
             unsafe "p is an in-bounds 1-byte address in shared bytes" {
                 asm("ldrb {v:w}, [{p}]", v: lateout(reg) v, p: in(reg) p, options(readonly, nostack, preserves_flags))
@@ -128,7 +128,7 @@ RawLoad8(p: *u8, const o: u8): u8 {
 
 RawStore8(p: *u8, v: u8, const o: u8) {
     var w := u32(v)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         if o == 5 || o == 0 {
             unsafe "p is an in-bounds 1-byte address in shared bytes" {
                 asm("strb {w:w}, [{p}]", p: in(reg) p, w: in(reg) w, options(nostack, preserves_flags))
@@ -162,7 +162,7 @@ export SharedBytesStore8(c: &SharedBytesCore, off: int, v: u8, const o: u8) {
 
 export SharedBytesSwap8(c: &SharedBytesCore, off: int, v: u8): u8 {
     p := ElemPtr(c, off, 1)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var st: u32 = 0
         w := u32(v)
@@ -181,7 +181,7 @@ export SharedBytesSwap8(c: &SharedBytesCore, off: int, v: u8): u8 {
 
 export SharedBytesAdd8(c: &SharedBytesCore, off: int, v: u8): u8 {
     p := ElemPtr(c, off, 1)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -207,7 +207,7 @@ export SharedBytesSub8(c: &SharedBytesCore, off: int, v: u8): u8 {
 export SharedBytesAnd8(c: &SharedBytesCore, off: int, v: u8): u8 {
     p := ElemPtr(c, off, 1)
     m := u32(v)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -230,7 +230,7 @@ export SharedBytesAnd8(c: &SharedBytesCore, off: int, v: u8): u8 {
 export SharedBytesOr8(c: &SharedBytesCore, off: int, v: u8): u8 {
     p := ElemPtr(c, off, 1)
     m := u32(v)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -253,7 +253,7 @@ export SharedBytesOr8(c: &SharedBytesCore, off: int, v: u8): u8 {
 export SharedBytesXor8(c: &SharedBytesCore, off: int, v: u8): u8 {
     p := ElemPtr(c, off, 1)
     m := u32(v)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -276,7 +276,7 @@ export SharedBytesXor8(c: &SharedBytesCore, off: int, v: u8): u8 {
 export SharedBytesCas8(c: &SharedBytesCore, off: int, expected: u8, replacement: u8): u8 {
     p := ElemPtr(c, off, 1)
     rep := u32(replacement)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var st: u32 = 0
         exp := u32(expected)
@@ -297,7 +297,7 @@ export SharedBytesCas8(c: &SharedBytesCore, off: int, expected: u8, replacement:
 
 RawLoad16(p: *u8, const o: u8): u16 {
     var v: u32 = 0
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         if o == 5 {
             unsafe "p is an aligned in-bounds 2-byte address in shared bytes" {
                 asm("ldrh {v:w}, [{p}]", v: lateout(reg) v, p: in(reg) p, options(readonly, nostack, preserves_flags))
@@ -327,7 +327,7 @@ RawLoad16(p: *u8, const o: u8): u16 {
 
 RawStore16(p: *u8, v: u16, const o: u8) {
     var w := u32(v)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         if o == 5 || o == 0 {
             unsafe "p is an aligned in-bounds 2-byte address in shared bytes" {
                 asm("strh {w:w}, [{p}]", p: in(reg) p, w: in(reg) w, options(nostack, preserves_flags))
@@ -361,7 +361,7 @@ export SharedBytesStore16(c: &SharedBytesCore, off: int, v: u16, const o: u8) {
 
 export SharedBytesSwap16(c: &SharedBytesCore, off: int, v: u16): u16 {
     p := ElemPtr(c, off, 2)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var st: u32 = 0
         w := u32(v)
@@ -380,7 +380,7 @@ export SharedBytesSwap16(c: &SharedBytesCore, off: int, v: u16): u16 {
 
 export SharedBytesAdd16(c: &SharedBytesCore, off: int, v: u16): u16 {
     p := ElemPtr(c, off, 2)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -406,7 +406,7 @@ export SharedBytesSub16(c: &SharedBytesCore, off: int, v: u16): u16 {
 export SharedBytesAnd16(c: &SharedBytesCore, off: int, v: u16): u16 {
     p := ElemPtr(c, off, 2)
     m := u32(v)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -429,7 +429,7 @@ export SharedBytesAnd16(c: &SharedBytesCore, off: int, v: u16): u16 {
 export SharedBytesOr16(c: &SharedBytesCore, off: int, v: u16): u16 {
     p := ElemPtr(c, off, 2)
     m := u32(v)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -452,7 +452,7 @@ export SharedBytesOr16(c: &SharedBytesCore, off: int, v: u16): u16 {
 export SharedBytesXor16(c: &SharedBytesCore, off: int, v: u16): u16 {
     p := ElemPtr(c, off, 2)
     m := u32(v)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -475,7 +475,7 @@ export SharedBytesXor16(c: &SharedBytesCore, off: int, v: u16): u16 {
 export SharedBytesCas16(c: &SharedBytesCore, off: int, expected: u16, replacement: u16): u16 {
     p := ElemPtr(c, off, 2)
     rep := u32(replacement)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var st: u32 = 0
         exp := u32(expected)
@@ -496,7 +496,7 @@ export SharedBytesCas16(c: &SharedBytesCore, off: int, expected: u16, replacemen
 
 RawLoad32(p: *u8, const o: u8): u32 {
     var v: u32 = 0
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         if o == 5 {
             unsafe "p is an aligned in-bounds 4-byte address in shared bytes" {
                 asm("ldr {v:w}, [{p}]", v: lateout(reg) v, p: in(reg) p, options(readonly, nostack, preserves_flags))
@@ -526,7 +526,7 @@ RawLoad32(p: *u8, const o: u8): u32 {
 
 RawStore32(p: *u8, v: u32, const o: u8) {
     var w := v
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         if o == 5 || o == 0 {
             unsafe "p is an aligned in-bounds 4-byte address in shared bytes" {
                 asm("str {w:w}, [{p}]", p: in(reg) p, w: in(reg) w, options(nostack, preserves_flags))
@@ -560,7 +560,7 @@ export SharedBytesStore32(c: &SharedBytesCore, off: int, v: u32, const o: u8) {
 
 export SharedBytesSwap32(c: &SharedBytesCore, off: int, v: u32): u32 {
     p := ElemPtr(c, off, 4)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var st: u32 = 0
         unsafe "p is an aligned in-bounds 4-byte address in shared bytes" {
@@ -578,7 +578,7 @@ export SharedBytesSwap32(c: &SharedBytesCore, off: int, v: u32): u32 {
 
 export SharedBytesAdd32(c: &SharedBytesCore, off: int, v: u32): u32 {
     p := ElemPtr(c, off, 4)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -602,7 +602,7 @@ export SharedBytesSub32(c: &SharedBytesCore, off: int, v: u32): u32 {
 
 export SharedBytesAnd32(c: &SharedBytesCore, off: int, v: u32): u32 {
     p := ElemPtr(c, off, 4)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -624,7 +624,7 @@ export SharedBytesAnd32(c: &SharedBytesCore, off: int, v: u32): u32 {
 
 export SharedBytesOr32(c: &SharedBytesCore, off: int, v: u32): u32 {
     p := ElemPtr(c, off, 4)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -646,7 +646,7 @@ export SharedBytesOr32(c: &SharedBytesCore, off: int, v: u32): u32 {
 
 export SharedBytesXor32(c: &SharedBytesCore, off: int, v: u32): u32 {
     p := ElemPtr(c, off, 4)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var tmp: u32 = 0
         var st: u32 = 0
@@ -668,7 +668,7 @@ export SharedBytesXor32(c: &SharedBytesCore, off: int, v: u32): u32 {
 
 export SharedBytesCas32(c: &SharedBytesCore, off: int, expected: u32, replacement: u32): u32 {
     p := ElemPtr(c, off, 4)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u32 = 0
         var st: u32 = 0
         unsafe "p is an aligned in-bounds 4-byte address in shared bytes" {
@@ -688,7 +688,7 @@ export SharedBytesCas32(c: &SharedBytesCore, off: int, expected: u32, replacemen
 
 RawLoad64(p: *u8, const o: u8): u64 {
     var v: u64 = 0
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         if o == 5 {
             unsafe "p is an aligned in-bounds 8-byte address in shared bytes" {
                 asm("ldr {v:x}, [{p}]", v: lateout(reg) v, p: in(reg) p, options(readonly, nostack, preserves_flags))
@@ -718,7 +718,7 @@ RawLoad64(p: *u8, const o: u8): u64 {
 
 RawStore64(p: *u8, v: u64, const o: u8) {
     var w := v
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         if o == 5 || o == 0 {
             unsafe "p is an aligned in-bounds 8-byte address in shared bytes" {
                 asm("str {w:x}, [{p}]", p: in(reg) p, w: in(reg) w, options(nostack, preserves_flags))
@@ -752,7 +752,7 @@ export SharedBytesStore64(c: &SharedBytesCore, off: int, v: u64, const o: u8) {
 
 export SharedBytesSwap64(c: &SharedBytesCore, off: int, v: u64): u64 {
     p := ElemPtr(c, off, 8)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u64 = 0
         var st: u32 = 0
         unsafe "p is an aligned in-bounds 8-byte address in shared bytes" {
@@ -770,7 +770,7 @@ export SharedBytesSwap64(c: &SharedBytesCore, off: int, v: u64): u64 {
 
 export SharedBytesAdd64(c: &SharedBytesCore, off: int, v: u64): u64 {
     p := ElemPtr(c, off, 8)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u64 = 0
         var tmp: u64 = 0
         var st: u32 = 0
@@ -794,7 +794,7 @@ export SharedBytesSub64(c: &SharedBytesCore, off: int, v: u64): u64 {
 
 export SharedBytesAnd64(c: &SharedBytesCore, off: int, v: u64): u64 {
     p := ElemPtr(c, off, 8)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u64 = 0
         var tmp: u64 = 0
         var st: u32 = 0
@@ -816,7 +816,7 @@ export SharedBytesAnd64(c: &SharedBytesCore, off: int, v: u64): u64 {
 
 export SharedBytesOr64(c: &SharedBytesCore, off: int, v: u64): u64 {
     p := ElemPtr(c, off, 8)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u64 = 0
         var tmp: u64 = 0
         var st: u32 = 0
@@ -838,7 +838,7 @@ export SharedBytesOr64(c: &SharedBytesCore, off: int, v: u64): u64 {
 
 export SharedBytesXor64(c: &SharedBytesCore, off: int, v: u64): u64 {
     p := ElemPtr(c, off, 8)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u64 = 0
         var tmp: u64 = 0
         var st: u32 = 0
@@ -860,7 +860,7 @@ export SharedBytesXor64(c: &SharedBytesCore, off: int, v: u64): u64 {
 
 export SharedBytesCas64(c: &SharedBytesCore, off: int, expected: u64, replacement: u64): u64 {
     p := ElemPtr(c, off, 8)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var old: u64 = 0
         var st: u32 = 0
         unsafe "p is an aligned in-bounds 8-byte address in shared bytes" {

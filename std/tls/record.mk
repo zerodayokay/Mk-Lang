@@ -70,7 +70,7 @@ struct Aead {
 
 // Aead.Off is the protection of a direction with no keys yet.
 Aead.Off(): Aead {
-    return Aead(suite: Suite.Aes128Gcm, ..zero)
+    return Aead(suite: .Aes128Gcm, ..zero)
 }
 
 // Aead.New is the protection under the traffic key k, from sequence

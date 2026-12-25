@@ -14,7 +14,7 @@ PrintOptions(g: mut Gen, t: Type, fs: []Field, rules: []Option) {
         out.Push("  ").Must()
         if r.command {
             out.Push("<command>").Must()
-        } else if k == Kind.Positionals {
+        } else if k == .Positionals {
             out.Push(LeftCell(&g, &f)).Must()
         } else {
             if r.short != 0 {
@@ -28,16 +28,16 @@ PrintOptions(g: mut Gen, t: Type, fs: []Field, rules: []Option) {
             out.Push(name).Must()
             words.Push(name).Must()
             words.Push("\n").Must()
-            if k == Kind.IntOpt || k == Kind.MaybeInt || k == Kind.ManyInt {
+            if k == .IntOpt || k == .MaybeInt || k == .ManyInt {
                 out.Push(" <int>").Must()
-            } else if k != Kind.Flag {
+            } else if k != .Flag {
                 out.Push(" <str>").Must()
             }
-            if k == Kind.ManyInt || k == Kind.ManyStr {
+            if k == .ManyInt || k == .ManyStr {
                 out.Push(" (repeatable)").Must()
             }
         }
-        if (k == Kind.StrOpt || k == Kind.IntOpt) && r.fallback.IsNone() {
+        if (k == .StrOpt || k == .IntOpt) && r.fallback.IsNone() {
             out.Push(" (required)").Must()
         }
         if choices := r.choices {
@@ -55,19 +55,19 @@ PrintOptions(g: mut Gen, t: Type, fs: []Field, rules: []Option) {
             out.Push("]").Must()
         }
         if min := r.min {
-            out.Push(a.Fmt(" (min {min})", (min)).Must()).Must()
+            out.Push(a.Fmt(" (min {min})").Must()).Must()
         }
         if max := r.max {
-            out.Push(a.Fmt(" (max {max})", (max)).Must()).Must()
+            out.Push(a.Fmt(" (max {max})").Must()).Must()
         }
         if value := r.fallback {
-            out.Push(a.Fmt(" (default {value})", (value)).Must()).Must()
+            out.Push(a.Fmt(" (default {value})").Must()).Must()
         }
         if name := r.env {
-            out.Push(a.Fmt(" (env {name})", (name)).Must()).Must()
+            out.Push(a.Fmt(" (env {name})").Must()).Must()
         }
         if group := r.group {
-            out.Push(a.Fmt(" (one of {group})", (group)).Must()).Must()
+            out.Push(a.Fmt(" (one of {group})").Must()).Must()
         }
         out.Push("\n").Must()
         if f.Doc() != "" {

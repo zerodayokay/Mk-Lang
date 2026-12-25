@@ -24,7 +24,7 @@
 StreamDec(g: mut Gen, ty: Type, not_null: bool): (code: Code, x: Code) {
     x := g.Fresh("x")
     k := ty.Kind()
-    if k == TypeKind.Scalar {
+    if k == .Scalar {
         s := ty.Text()
         if s == "str" {
             return (code: quote {
@@ -67,7 +67,7 @@ StreamDec(g: mut Gen, ty: Type, not_null: bool): (code: Code, x: Code) {
             $x := Cast[$(ty.Name())](try d.ReadI64())
         }, x)
     }
-    if k == TypeKind.Optional {
+    if k == .Optional {
         d := StreamDec(g, ty.Elem(), false)
         if not_null {
             return (code: quote {
@@ -85,7 +85,7 @@ StreamDec(g: mut Gen, ty: Type, not_null: bool): (code: Code, x: Code) {
             }
         }, x)
     }
-    if k == TypeKind.Slice || IsList(ty) {
+    if k == .Slice || IsList(ty) {
         l := g.Fresh("l")
         c := g.Fresh("c")
         more := g.Fresh("more")
@@ -96,7 +96,7 @@ StreamDec(g: mut Gen, ty: Type, not_null: bool): (code: Code, x: Code) {
         var done := quote {
             $x := $l
         }
-        if k == TypeKind.Slice {
+        if k == .Slice {
             make = quote {
                 var $l := List[$(ty.Elem().Name())].New(a)
             }
@@ -155,7 +155,7 @@ StreamFields(g: mut Gen, fs: []Field, make: Code): Code {
         decls.Add(quote {
             var $seen := false
         })
-        if ft.Kind() == TypeKind.Optional {
+        if ft.Kind() == .Optional {
             decls.Add(quote {
                 var $x: $(ft.Name()) = none
             })

@@ -181,8 +181,8 @@ test "SIM namespace: mkdir, rename over, remove, stat and errors" (sys: &System)
     io := s.Io()
     Assert(WriteAllErr(io, "d/x", "1") == "NotFound")
     // the mkdir entry directly, so the block sees the Sim's own answer codes
-    Assert(SimMkdir(io, "d").err == core.SysErr.None)
-    Assert(SimMkdir(io, "d").err == core.SysErr.Exists)
+    Assert(SimMkdir(io, "d").err == .None)
+    Assert(SimMkdir(io, "d").err == .Exists)
     try {
         fs.WriteAll(io, "d/x", "1".AsBytes())
         fs.WriteAll(io, "./d//y", "22".AsBytes())
@@ -208,33 +208,18 @@ test "SIM namespace: a private directory is a directory, and who reaches it is n
     }
     try fs.WriteAll(io, "/mine/x", b"1")
     for p in ["/mine", "/mine/x"] {
-        Assert(match try fs.ReachOf(io, p) {
-            .Unknown { true }
-            _ { false }
-        })
-        Assert(match try fs.OwnerOf(io, p) {
-            .Unknown { true }
-            _ { false }
-        })
+        Assert((try fs.ReachOf(io, p)) is .Unknown)
+        Assert((try fs.OwnerOf(io, p)) is .Unknown)
     }
     held := try fs.HeldDir.MakePrivate(io, "/mine/new")
     defer held.Close()
     Assert(try held.Path(sys.arena, io) == "/mine/new")
-    Assert(match try held.Reach(io) {
-        .Unknown { true }
-        _ { false }
-    })
-    Assert(match try held.Owner(io) {
-        .Unknown { true }
-        _ { false }
-    })
+    Assert((try held.Reach(io)) is .Unknown)
+    Assert((try held.Owner(io)) is .Unknown)
     try fs.WriteAll(io, "/mine/new/x", b"1")
     x := try held.Entry(io, "x")
-    Assert(x.kind == fs.Kind.File && x.names == 1)
-    Assert(match x.owner {
-        .Unknown { true }
-        _ { false }
-    })
+    Assert(x.kind == .File && x.names == 1)
+    Assert(x.owner is .Unknown)
     _ = held.Entry(io, "y") else e {
         Assert(SfName(e) == "NotFound")
         x
@@ -265,15 +250,15 @@ test "SIM FailNext fails the next operation of its kind once" (sys: &System) {
     defer s.Free()
     io := s.Io()
     // each armed call must fail (the name is "" on success).
-    s.FailNext(Op.Open, Fault.Denied)
+    s.FailNext(.Open, .Denied)
     Assert(WriteAllErr(io, "a", "x") == "Denied")
     try fs.WriteAll(io, "a", "x".AsBytes())
-    s.FailNext(Op.Write, Fault.NoSpace)
+    s.FailNext(.Write, .NoSpace)
     Assert(WriteAllErr(io, "b", "y") == "NoSpace")
-    s.FailNext(Op.Sync, Fault.NoSpace)
+    s.FailNext(.Sync, .NoSpace)
     Assert(PutErr(io, "c", "z") == "NoSpace")
     try Put(io, "c", "z")
-    s.FailNext(Op.Read, Fault.Denied)
+    s.FailNext(.Read, .Denied)
     Assert(ReadErr(sys.arena, io, "c") == "Denied")
     Assert(try fs.ReadText(sys.arena, io, "c") == "z")
 }
@@ -408,7 +393,7 @@ test "SIM an injected Reset breaks the connection both ways" (sys: &System) {
     defer c.Close()
     srv := try l.Accept(io)
     defer srv.Close()
-    s.FailNext(Op.Write, Fault.Reset)
+    s.FailNext(.Write, .Reset)
     _ = c.Write(io, "x".AsBytes()) else e {
         Assert(SnName(e) == "Reset")
     }
@@ -534,7 +519,7 @@ test "SIM datagrams arrive whole, may reorder, and a long one is cut" (sys: &Sys
     io := s.Io()
     a := SimUdp(io, Loop(0))
     b := SimUdp(io, Loop(0))
-    Assert(a.err == core.SysErr.None && b.err == core.SysErr.None && a.os != b.os)
+    Assert(a.err == .None && b.err == .None && a.os != b.os)
     ha := Cast[uint](a.value)
     hb := Cast[uint](b.value)
     var one: [1]u8 = [0; 1]
@@ -547,9 +532,9 @@ test "SIM datagrams arrive whole, may reorder, and a long one is cut" (sys: &Sys
     var from := Loop(0)
     for i in 0..20 {
         r := SimRecvFrom(io, hb, mut one, mut from)
-        Assert(r.err == core.SysErr.None && r.value == 1 && r.os == 0)
+        Assert(r.err == .None && r.value == 1 && r.os == 0)
         Assert(int(from.port) == Cast[int](a.os))
-        seen[int(one[0])] = true
+        seen[one[0]] = true
         if int(one[0]) != i {
             inorder = false
         }
@@ -564,8 +549,8 @@ test "SIM datagrams arrive whole, may reorder, and a long one is cut" (sys: &Sys
     r := SimRecvFrom(io, hb, mut four, mut from)
     Assert(r.value == 4 && r.os == 1 && four[3] == 9)
     empty := SimRecvFrom(io, hb, mut four, mut from)
-    Assert(empty.err == core.SysErr.Canceled)
-    Assert(SimClose(io, ha).err == core.SysErr.None && SimClose(io, hb).err == core.SysErr.None)
+    Assert(empty.err == .Canceled)
+    Assert(SimClose(io, ha).err == .None && SimClose(io, hb).err == .None)
 }
 
 test "SIM Run delivers what is in flight, and resolve knows one host" (sys: &System) {
@@ -593,35 +578,35 @@ test "SIM Run delivers what is in flight, and resolve knows one host" (sys: &Sys
     var out: [2]core.IoAddr = [Loop(0), Loop(0)]
     r := SimResolve(io, "localhost", mut out)
     Assert(r.value == 1 && out[0].ip[0] == 127)
-    Assert(SimResolve(io, "example.com", mut out).err == core.SysErr.NotFound)
+    Assert(SimResolve(io, "example.com", mut out).err == .NotFound)
 }
 
 test "SIM a directory lists its children once, in creation order" (sys: &System) {
     var s := try Sim.New(sys.arena, 14)
     defer s.Free()
     io := s.Io()
-    Assert(SimMkdir(io, "d").err == core.SysErr.None)
+    Assert(SimMkdir(io, "d").err == .None)
     try {
         fs.WriteAll(io, "d/alpha", "1".AsBytes())
         fs.WriteAll(io, "d/b", "22".AsBytes())
         fs.WriteAll(io, "top", "3".AsBytes())
     }
     d := SimOpenDir(io, "d")
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     h := Cast[uint](d.value)
     var st := Zero[core.IoStat]()
     var small: [2]u8 = [0; 2]
     short := SimReadDir(io, h, mut small, mut st)
-    Assert(short.err == core.SysErr.NoSpace && short.value == 5)
+    Assert(short.err == .NoSpace && short.value == 5)
     var name: [16]u8 = [0; 16]
     r1 := SimReadDir(io, h, mut name, mut st)
     Assert(r1.value == 5 && str.From(name[0..5]).Must() == "alpha" && st.kind == core.IoKindFile && st.size == 1)
     r2 := SimReadDir(io, h, mut name, mut st)
     Assert(r2.value == 1 && name[0] == b'b' && st.size == 2)
     Assert(SimReadDir(io, h, mut name, mut st).value == 0)
-    Assert(SimClose(io, h).err == core.SysErr.None)
-    Assert(SimOpenDir(io, "top").err == core.SysErr.NotDirectory)
-    Assert(SimOpenDir(io, "nope").err == core.SysErr.NotFound)
+    Assert(SimClose(io, h).err == .None)
+    Assert(SimOpenDir(io, "top").err == .NotDirectory)
+    Assert(SimOpenDir(io, "nope").err == .NotFound)
 }
 
 // A close with no Io (Stream.Close, Listener.Close, File.Abandon)
@@ -745,7 +730,7 @@ test "SIM a recording that ran out of memory is reported by Log, cut on a record
     unsafe "the slice is only measured: the failed reserve reads none of it" {
         huge = raw.Slice(raw.Data(whole), MaxVecBytes)
     }
-    r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    r := core.IoResult(value: 0, err: .None, os: 0)
     Post2(rec.Io(), NoMode(), OWrite, 0, FnvSeed, r, whole[0..0], huge)
     // Nothing of the record that failed was appended.
     Assert(RecLen(&rec) == whole.Len())
@@ -803,7 +788,7 @@ test "SIM a TCP listener saves its bound IPv6 address and port for UDP on the sa
     defer l.Close()
     a := l.Addr()
     Assert(a.v6 && a.ip[15] == 1 && int(a.port) == l.Port())
-    udp := try net.Bind(io, try sys.arena.Fmt("{a}", (a)))
+    udp := try net.Bind(io, try sys.arena.Fmt("{a}"))
     defer udp.Close()
     Assert(udp.Port() == l.Port())
 }

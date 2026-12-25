@@ -103,7 +103,7 @@ Encoder.RecordBottomLevel(
     }
     try StartBuild(a, st, b.slot)
     bstart := st.stream.barriers.Len()
-    onerr self.RecordMisuse(Misuse.LimitExceeded)
+    onerr self.RecordMisuse(.LimitExceeded)
 
     for i in 0..geometries.Len() {
         g := &geometries[i]
@@ -164,7 +164,7 @@ export Encoder.BuildTopLevel(
         try st.instance_records.Push(a, Zero[InstanceRecord]())
     }
     records := try self.dev.NativeStageInstances()
-    onerr self.RecordMisuse(Misuse.LimitExceeded)
+    onerr self.RecordMisuse(.LimitExceeded)
     now := self.dev.state.Mut()
     try StartBuild(a, now, t.slot)
     build := now.build_count
@@ -299,7 +299,7 @@ UseAccelMemory(a: &Alloc, st: mut DeviceState, buf_slot: u32, need: u16) {
         mut st.stream.barriers,
         mut st.stream.undo,
     ) else {
-        st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+        st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
     }
 }
 
@@ -332,11 +332,11 @@ TraceTopLevels(a: &Alloc, st: mut DeviceState): bool {
 
 UntraceableBecause(st: &DeviceState, top: u32): ?Misuse {
     e := st.accels.Get(top)
-    if e.build == 0 { return some(Misuse.NotBuilt) }
+    if e.build == 0 { return some(.NotBuilt) }
     // Nothing was built since the last look.
     if e.checked == st.build_count { return none }
     for i in 0..e.bottoms.Len() {
-        if st.accels.Get(e.bottoms[i]).build > e.build { return some(Misuse.StaleTopLevel) }
+        if st.accels.Get(e.bottoms[i]).build > e.build { return some(.StaleTopLevel) }
     }
     return none
 }
@@ -351,16 +351,16 @@ CheckBottomBuild(
     update: bool,
 ): Invalid!void {
     if b.device != serial || !st.accels.IsLive(b.slot, b.generation) {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
+        fail Invalid(misuse: .StaleHandle, at: -1)
     }
     e := st.accels.Get(b.slot)
     n := geometries.Len()
     if update {
-        if !e.kind.updatable { fail Invalid(misuse: Misuse.NotUpdatable, at: -1) }
-        if e.build == 0 { fail Invalid(misuse: Misuse.NotBuilt, at: -1) }
-        if n != e.built.Len() { fail Invalid(misuse: Misuse.GeometryMismatch, at: -1) }
+        if !e.kind.updatable { fail Invalid(misuse: .NotUpdatable, at: -1) }
+        if e.build == 0 { fail Invalid(misuse: .NotBuilt, at: -1) }
+        if n != e.built.Len() { fail Invalid(misuse: .GeometryMismatch, at: -1) }
     } else if n < 1 || n > e.reserved.Len() {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        fail Invalid(misuse: .LimitExceeded, at: -1)
     }
     for i in 0..n {
         g := &geometries[i]
@@ -368,10 +368,10 @@ CheckBottomBuild(
         if update {
             last := e.built[i]
             if counts.vertices != last.vertices || counts.indices != last.indices {
-                fail Invalid(misuse: Misuse.GeometryMismatch, at: i)
+                fail Invalid(misuse: .GeometryMismatch, at: i)
             }
         } else if !CountsFit(counts, e.reserved[i]) {
-            fail Invalid(misuse: Misuse.LimitExceeded, at: i)
+            fail Invalid(misuse: .LimitExceeded, at: i)
         }
         CheckGeometryBuffers(st, serial, g) else m fail Invalid(misuse: m.misuse, at: i)
     }
@@ -384,17 +384,17 @@ CheckGeometryBuffers(st: &DeviceState, serial: u32, g: &TriangleGeometry): Inval
     vsize := try CheckAccelBuffer(st, serial, g.vertices, false)
     isize := try CheckAccelBuffer(st, serial, g.indices, false)
     if g.vertex_offset % 4 != 0 || g.index_offset % 4 != 0 {
-        fail Invalid(misuse: Misuse.AlignmentOffset, at: -1)
+        fail Invalid(misuse: .AlignmentOffset, at: -1)
     }
     if g.vertex_stride < 12 || g.vertex_stride % 4 != 0 || g.vertex_stride > st.limits.max_buffer_size {
-        fail Invalid(misuse: Misuse.BadLayout, at: -1)
+        fail Invalid(misuse: .BadLayout, at: -1)
     }
     if g.vertex_offset < 0 || g.index_offset < 0 || g.vertex_offset > vsize - 12 || g.index_offset > isize {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+        fail Invalid(misuse: .RangeOutOfBounds, at: -1)
     }
     last := (vsize - 12 - g.vertex_offset) / g.vertex_stride
     if g.vertex_count - 1 > last || g.index_count > (isize - g.index_offset) / 4 {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+        fail Invalid(misuse: .RangeOutOfBounds, at: -1)
     }
 }
 
@@ -407,19 +407,19 @@ CheckTopBuild(
     scratch_at: int,
 ): Invalid!void {
     if t.device != serial || !st.accels.IsLive(t.slot, t.generation) {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
+        fail Invalid(misuse: .StaleHandle, at: -1)
     }
     e := st.accels.Get(t.slot)
-    if instances.Len() > e.max_instances { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+    if instances.Len() > e.max_instances { fail Invalid(misuse: .LimitExceeded, at: -1) }
     for i in 0..instances.Len() {
         inst := &instances[i]
         b := inst.bottom
         if b.device != serial || !st.accels.IsLive(b.slot, b.generation) {
-            fail Invalid(misuse: Misuse.StaleHandle, at: i)
+            fail Invalid(misuse: .StaleHandle, at: i)
         }
-        if st.accels.Get(b.slot).build == 0 { fail Invalid(misuse: Misuse.NotBuilt, at: i) }
-        if inst.index > 0xFFFFFF { fail Invalid(misuse: Misuse.LimitExceeded, at: i) }
-        if !IsPlacement(&inst.transform) { fail Invalid(misuse: Misuse.BadTransform, at: i) }
+        if st.accels.Get(b.slot).build == 0 { fail Invalid(misuse: .NotBuilt, at: i) }
+        if inst.index > 0xFFFFFF { fail Invalid(misuse: .LimitExceeded, at: i) }
+        if !IsPlacement(&inst.transform) { fail Invalid(misuse: .BadTransform, at: i) }
     }
     try CheckScratch(st, serial, scratch, scratch_at, e.sizes.build_scratch)
 }
@@ -432,20 +432,18 @@ CheckScratch(
     need: int,
 ): Invalid!void {
     size := try CheckAccelBuffer(st, serial, scratch, true)
-    if at % AccelAlignment != 0 { fail Invalid(misuse: Misuse.AlignmentOffset, at: -1) }
-    if at < 0 || at > size || need > size - at {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
-    }
+    if at % AccelAlignment != 0 { fail Invalid(misuse: .AlignmentOffset, at: -1) }
+    if at < 0 || at > size || need > size - at { fail Invalid(misuse: .RangeOutOfBounds, at: -1) }
 }
 
 // The size of b, which is a build's scratch or one of its inputs.
 CheckAccelBuffer(st: &DeviceState, serial: u32, b: &Buffer, scratch: bool): Invalid!int {
     if b.device != serial || !st.buffers.IsLive(b.slot, b.generation) {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
+        fail Invalid(misuse: .StaleHandle, at: -1)
     }
     e := st.buffers.Get(b.slot)
     ok := if scratch { e.usage.accel_scratch } else { e.usage.accel_input }
-    if !ok { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if !ok { fail Invalid(misuse: .BadUsage, at: -1) }
     return e.size
 }
 

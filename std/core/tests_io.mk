@@ -142,7 +142,7 @@ test "ScopeWith keeps at most tasks live and runs every spawn" (sys: &System) {
     live := raw.Atomic[i64].New(0)
     peak := raw.Atomic[i64].New(0)
     done := raw.Atomic[i64].New(0)
-    scope s := io.ScopeWith(Limits(tasks: 3, stack: StackSize.Default)) {
+    scope s := io.ScopeWith(Limits(tasks: 3, stack: .Default)) {
         for _ in 0..20 {
             s.go TioCounted(io, &live, &peak, &done)
         }

@@ -118,10 +118,10 @@ test "native scene: draw_corners, draw_identities (Rg32Uint + FragDepth), and me
     sh_p := try dev.NewShaderFrom(&ps, "scene_p")
     defer sh_p.Close(mut dev)
 
-    scene_tgts := [ColorOf(TextureFormat.Rg32Uint)]
+    scene_tgts := [ColorOf(.Rg32Uint)]
     var rpd := DefaultRenderPipeline
     rpd.targets = &scene_tgts
-    rpd.depth = some(DepthOf(TextureFormat.Depth32Float, Compare.Greater))
+    rpd.depth = some(DepthOf(.Depth32Float, .Greater))
     rpd.label = "scene_rp"
     rp_pipe := try dev.NewRenderPipeline(sys.io, &pl_gfx, &sh_v, some(&sh_p), rpd)
     defer rp_pipe.Close(mut dev)
@@ -153,19 +153,19 @@ test "native scene: draw_corners, draw_identities (Rg32Uint + FragDepth), and me
     td_id.width = 8
     td_id.height = 8
     td_id.layers = 2
-    td_id.format = TextureFormat.Rg32Uint
+    td_id.format = .Rg32Uint
     td_id.usage.render_target = true
     td_id.usage.sampled = true
     t_id := try dev.NewTexture(td_id)
     defer t_id.Close(mut dev)
     var vd_rt := DefaultViewDesc
-    vd_rt.dimension = some(ViewDimension.D2)
+    vd_rt.dimension = some(.D2)
     vd_rt.first_layer = 0
     vd_rt.layers = some(1)
     v_id_rt := try dev.NewView(&t_id, vd_rt)
     defer v_id_rt.Close(mut dev)
     var vd_arr := DefaultViewDesc
-    vd_arr.dimension = some(ViewDimension.D2Array)
+    vd_arr.dimension = some(.D2Array)
     vd_arr.first_layer = 0
     vd_arr.layers = some(2)
     v_id_arr := try dev.NewView(&t_id, vd_arr)
@@ -175,17 +175,17 @@ test "native scene: draw_corners, draw_identities (Rg32Uint + FragDepth), and me
     td_dep.width = 8
     td_dep.height = 8
     td_dep.layers = 2
-    td_dep.format = TextureFormat.Depth32Float
+    td_dep.format = .Depth32Float
     td_dep.usage.render_target = true
     td_dep.usage.sampled = true
     t_dep := try dev.NewTexture(td_dep)
     defer t_dep.Close(mut dev)
     var vd_drt := vd_rt
-    vd_drt.aspect = Aspect.Depth
+    vd_drt.aspect = .Depth
     v_dep_rt := try dev.NewView(&t_dep, vd_drt)
     defer v_dep_rt.Close(mut dev)
     var vd_darr := vd_arr
-    vd_darr.aspect = Aspect.Depth
+    vd_darr.aspect = .Depth
     v_dep_arr := try dev.NewView(&t_dep, vd_darr)
     defer v_dep_arr.Close(mut dev)
 
@@ -196,8 +196,8 @@ test "native scene: draw_corners, draw_identities (Rg32Uint + FragDepth), and me
     )
     defer bg_vs.Close(mut dev)
     bg_cs := try dev.NewBindGroup(&bgl_cs, &[
-        BindEntry(binding: 0, bound: Bound.View(v: &v_dep_arr)),
-        BindEntry(binding: 1, bound: Bound.View(v: &v_id_arr)),
+        BindEntry(binding: 0, bound: .View(v: &v_dep_arr)),
+        BindEntry(binding: 1, bound: .View(v: &v_id_arr)),
         BindEntry(binding: 2, bound: b_out.Bound()),
     ], "scene_cs_bg")
     defer bg_cs.Close(mut dev)
@@ -210,15 +210,15 @@ test "native scene: draw_corners, draw_identities (Rg32Uint + FragDepth), and me
             cols := [ColorAttachment(
                 target: &v_id_rt,
                 resolve: none,
-                load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
-                store: Store.Store,
+                load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
+                store: .Store,
             )]
             dep := DepthAttachment(
                 target: &v_dep_rt,
-                depth_load: LoadDepth.Clear(depth: 0.0),
-                depth_store: Store.Store,
-                stencil_load: LoadStencil.DontCare,
-                stencil_store: Store.Discard,
+                depth_load: .Clear(depth: 0.0),
+                depth_store: .Store,
+                stencil_load: .DontCare,
+                stencil_store: .Discard,
                 read_only: false,
             )
             var rp := enc.RenderPass(&PassDesc(
@@ -601,10 +601,10 @@ test "native scene: RayQuery capability and hardware intersections" (sys: &Syste
     }
     if kind.Eq(&"warp") {
         // A software adapter must never advertise hardware traversal.
-        ads := try Adapters(sys.arena, sys.io, Backend.D3d12)
+        ads := try Adapters(sys.arena, sys.io, .D3d12)
         var checked := false
         for i in 0..ads.Len() {
-            if ads[i].kind == AdapterKind.Software {
+            if ads[i].kind == .Software {
                 Assert(!ads[i].features.ray_query)
                 checked = true
             }
@@ -668,13 +668,13 @@ CheckNativeRayDevice(
     defer b_out2.Close(mut dev)
 
     bg1 := try dev.NewBindGroup(&bgl, &[
-        BindEntry(binding: 0, bound: Bound.TopLevel(t: &top)),
+        BindEntry(binding: 0, bound: .TopLevel(t: &top)),
         BindEntry(binding: 1, bound: b_rays.Bound()),
         BindEntry(binding: 2, bound: b_out1.Bound()),
     ], "nrq_bg1")
     defer bg1.Close(mut dev)
     bg2 := try dev.NewBindGroup(&bgl, &[
-        BindEntry(binding: 0, bound: Bound.TopLevel(t: &top)),
+        BindEntry(binding: 0, bound: .TopLevel(t: &top)),
         BindEntry(binding: 1, bound: b_rays.Bound()),
         BindEntry(binding: 2, bound: b_out2.Bound()),
     ], "nrq_bg2")
@@ -881,11 +881,11 @@ test "native gpu: adversarial regressions (NaN !=, neg i32 match, BallotFindLsb,
     Assert(fa.Fma(fb, fc).ToBits() == 0x3C01)
 
     // 2. SpvImageFormatToTextureFormat exact Khronos values.
-    Assert(SpvImageFormatToTextureFormat(15).Must() == TextureFormat.R8Unorm)
-    Assert(SpvImageFormatToTextureFormat(18).Must() == TextureFormat.Rg8Snorm)
-    Assert(SpvImageFormatToTextureFormat(20).Must() == TextureFormat.R8Snorm)
-    Assert(SpvImageFormatToTextureFormat(28).Must() == TextureFormat.R16Sint)
-    Assert(SpvImageFormatToTextureFormat(29).Must() == TextureFormat.R8Sint)
+    Assert(SpvImageFormatToTextureFormat(15).Must() == .R8Unorm)
+    Assert(SpvImageFormatToTextureFormat(18).Must() == .Rg8Snorm)
+    Assert(SpvImageFormatToTextureFormat(20).Must() == .R8Snorm)
+    Assert(SpvImageFormatToTextureFormat(28).Must() == .R16Sint)
+    Assert(SpvImageFormatToTextureFormat(29).Must() == .R8Sint)
     Assert(SpvImageFormatToTextureFormat(14).IsNone())
 
     kind := ActiveAdapterKind(sys.arena, sys.io) else {
@@ -979,7 +979,7 @@ test "native gpu: adversarial regressions (NaN !=, neg i32 match, BallotFindLsb,
         layers: 1,
         mips: 1,
         samples: 1,
-        format: TextureFormat.Rgba8Unorm,
+        format: .Rgba8Unorm,
         usage: t3u,
         view_formats: &empty_fmts,
         label: "adv_t3d",
@@ -990,8 +990,8 @@ test "native gpu: adversarial regressions (NaN !=, neg i32 match, BallotFindLsb,
         var enc := try dev.Encoder("adv_3d_self")
         onerr enc.Abandon()
         enc.CopyTexture(
-            TextureRegion(texture: &t3, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
-            TextureRegion(texture: &t3, mip: 0, layer: 1, x: 0, y: 0, aspect: Aspect.All),
+            TextureRegion(texture: &t3, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
+            TextureRegion(texture: &t3, mip: 0, layer: 1, x: 0, y: 0, aspect: .All),
             Extent(width: 4, height: 4, layers: 1),
         )
         var copy_ok := true

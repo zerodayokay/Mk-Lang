@@ -279,9 +279,9 @@ export BidiLevels(a: &Arena, s: str, dir: Direction): OutOfMemory!Levels from a,
             top = 0
         }
     }
-    base: u8 = if dir == Direction.Rtl {
+    base: u8 = if dir == .Rtl {
         1
-    } else if dir == Direction.Ltr {
+    } else if dir == .Ltr {
         0
     } else if FirstStrong(orig[..], link[..], 0, false) == BcR {
         1

@@ -45,17 +45,17 @@ struct Suite12 {
 Suite12Of(code: u16): ?Suite12 {
     return match code {
         // TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
-        0xc02b { some(Suite12(aead: Suite.Aes128Gcm, ecdsa: true)) }
+        0xc02b { some(Suite12(aead: .Aes128Gcm, ecdsa: true)) }
         // TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
-        0xc02f { some(Suite12(aead: Suite.Aes128Gcm, ecdsa: false)) }
+        0xc02f { some(Suite12(aead: .Aes128Gcm, ecdsa: false)) }
         // TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
-        0xc02c { some(Suite12(aead: Suite.Aes256Gcm, ecdsa: true)) }
+        0xc02c { some(Suite12(aead: .Aes256Gcm, ecdsa: true)) }
         // TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
-        0xc030 { some(Suite12(aead: Suite.Aes256Gcm, ecdsa: false)) }
+        0xc030 { some(Suite12(aead: .Aes256Gcm, ecdsa: false)) }
         // TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256
-        0xcca9 { some(Suite12(aead: Suite.Chacha20Poly1305, ecdsa: true)) }
+        0xcca9 { some(Suite12(aead: .Chacha20Poly1305, ecdsa: true)) }
         // TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256
-        0xcca8 { some(Suite12(aead: Suite.Chacha20Poly1305, ecdsa: false)) }
+        0xcca8 { some(Suite12(aead: .Chacha20Poly1305, ecdsa: false)) }
         _ { none }
     }
 }
@@ -277,9 +277,9 @@ VerifySignature12(
             if scheme != SchemeEcdsaP256 && scheme != SchemeEcdsaP384 {
                 try Bad(alert, AlertIllegalParameter)
             }
-            h := if scheme == SchemeEcdsaP256 { crypto.HashKind.Sha256 } else { crypto.HashKind.Sha384 }
+            h := if scheme == SchemeEcdsaP256 { crypto.HashKind.Sha256 } else { .Sha384 }
             n := Digest(h, content, mut d)
-            crypto.EcdsaVerify(*point, *curve, d[0..n], crypto.SigFormat.Der, sig)
+            crypto.EcdsaVerify(*point, *curve, d[0..n], .Der, sig)
         }
         .Rsa(key: rsa) {
             if ecdsa {
@@ -513,7 +513,7 @@ ClientFlights12(
         try crypto.Random(io, mut shares.x25519)
         shares.x25519_pub = crypto.X25519(&shares.x25519, &X25519Base)
     } else {
-        sec := crypto.EcSecret.Generate(io, crypto.Curve.P256) else e {
+        sec := crypto.EcSecret.Generate(io, .P256) else e {
             match e {
                 Canceled {
                     fail Canceled

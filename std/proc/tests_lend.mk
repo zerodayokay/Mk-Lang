@@ -57,7 +57,7 @@ test "Pipe: lend: a Read already waiting on the read end when the write end is l
         var a: [6]str = [sys.args[0], sys.args[1], "gen", "200000", "0", "0"]
         var c := DefaultCommand
         c.args = &a
-        c.stdout = Stdio.Writer(w: &w)
+        c.stdout = .Writer(w: &w)
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
         SpCloseEnds(stdin, stdout, stderr)
         code = SpCode(child.Wait(io).Must())
@@ -88,9 +88,9 @@ test "Pipe: lend with descriptor 0 free (Linux): the end opened again for the ch
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "1000", "0", "0"]
     var c := DefaultCommand
     c.args = &a
-    c.stdin = Stdio.Null
-    c.stdout = Stdio.Writer(w: &w)
-    c.stderr = Stdio.Null
+    c.stdin = .Null
+    c.stdout = .Writer(w: &w)
+    c.stderr = .Null
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
     SpCloseEnds(stdin, stdout, stderr)
     Assert(SpCode(child.Wait(io).Must()) == 0)
@@ -129,9 +129,9 @@ test "Pipe: lend: a read end lent to a cat child while a task of the parent wait
         var a: [3]str = [sys.args[0], sys.args[1], "cat"]
         var c := DefaultCommand
         c.args = &a
-        c.stdin = Stdio.Reader(r: &r)
-        c.stdout = Stdio.Pipe
-        c.stderr = Stdio.Null
+        c.stdin = .Reader(r: &r)
+        c.stdout = .Pipe
+        c.stderr = .Null
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
         SpCloseEnds(stdin, none, stderr)
         out := stdout.Must()

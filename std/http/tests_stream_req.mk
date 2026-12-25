@@ -53,7 +53,6 @@ StreamReqHandler(
     res: mut Response,
     link: &Link,
 ): Error!void {
-    _ = a
     _ = rec.calls.Add(1)
     rec.req_body_len.Store(req.body.Len())
     if req.path == "/after" {
@@ -87,11 +86,8 @@ StreamReqHandler(
         var chunk: [16384]u8 = [0; 16384]
         for {
             n := link.ReadBody(io, mut chunk) else e {
-                match e {
-                    TooLarge {
-                        rec.too_large.Store(1)
-                    }
-                    _ {}
+                if e is TooLarge {
+                    rec.too_large.Store(1)
                 }
                 fail e
             }
@@ -562,9 +558,6 @@ PoolHandler(
     res: mut Response,
     link: &Link,
 ): Error!void {
-    _ = a
-    _ = req
-    _ = link
     if st.want_wait {
         _ = st.in_flight.Add(1)
         st.gate.Acquire(io, 1) else {}
@@ -727,8 +720,6 @@ StreamTakeoverHandler(
     res: mut Response,
     link: &Link,
 ): Error!void {
-    _ = rec
-    _ = res
     var body := List[u8].New(a)
     if req.path != "/upgrade" {
         var chunk: [256]u8 = [0; 256]
@@ -845,7 +836,6 @@ PeerCapHandler(
     res: mut Response,
     link: &Link,
 ): Error!void {
-    _ = a
     if p := link.PeerAddr() {
         if !p.v6 && p.ip[0] == 127 && p.ip[1] == 0 && p.ip[2] == 0 && p.ip[3] == 1 {
             rec.peer_ok.Store(1)
@@ -864,12 +854,9 @@ PeerCapHandler(
     var got: i64 = 0
     for {
         n := link.ReadBody(io, mut buf) else e {
-            match e {
-                TooLarge {
-                    rec.too_large.Store(1)
-                    rec.read_bytes.Store(got)
-                }
-                _ {}
+            if e is TooLarge {
+                rec.too_large.Store(1)
+                rec.read_bytes.Store(got)
             }
             fail e
         }

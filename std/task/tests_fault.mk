@@ -39,7 +39,7 @@ test "RT-Fault-StackTaskMN tasks overflow on several carriers [exit 101: panic: 
 }
 
 test "RT-R17-LimitsZero Limits.tasks 0 panics at the scope [exit 101: panic: Limits.tasks must be at least 1 at std/task/tests_fault.mk:]" (sys: &System) {
-    scope s := sys.io.ScopeWith(Limits(tasks: 0, stack: StackSize.Default)) {
+    scope s := sys.io.ScopeWith(Limits(tasks: 0, stack: .Default)) {
         s.Cancel()
     }
     Assert(false)

@@ -16,7 +16,6 @@
 // is gone, so the number the frame names never comes to name another
 // handle the peer could take.
 
-import std.core
 import std.sys
 
 const SentMaxFrames: int = 16
@@ -108,7 +107,7 @@ SentSettle(s: mut WinSent, p: uint, t: uint, hs: []uint, wrote: bool) {
         sys.WinCloseHandle(p)
         return
     }
-    won := sys.WinClaim(p).err == core.SysErr.None
+    won := sys.WinClaim(p).err == .None
     sys.WinCloseHandle(p)
     if won {
         for h in hs {
@@ -130,7 +129,7 @@ SentFinish(s: mut WinSent, gone: bool) {
         if gone {
             if s.p[i] == 0 {
                 sys.WinCloseHandle(s.t[i])
-            } else if sys.WinClaim(s.p[i]).err == core.SysErr.None {
+            } else if sys.WinClaim(s.p[i]).err == .None {
                 for j in off..off + kk {
                     sys.WinCloseHandle(s.h[j])
                 }

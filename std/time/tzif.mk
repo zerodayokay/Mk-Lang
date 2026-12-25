@@ -85,7 +85,6 @@ Tzif.BlockLen(&self, tb: int): int {
 /// 1 MiB; OutOfMemory when a cannot hold 12 bytes per transition. O(n) in
 /// the bytes; allocates the transition table in a.
 export Zone.FromTzif(a: &Arena, name: str, data: []u8): Error|OutOfMemory!Zone from a {
-    _ = name
     if data.Len() > MaxTzif { fail BadData }
     h1 := ReadHeader(data, 0) else fail BadData
     if h1.version == 0 {

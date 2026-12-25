@@ -384,14 +384,14 @@ test "RFC 9000 9.4, RFC 9002: IP change resets congestion window/RTT while port-
     defer rec.Free(a)
     // Establish an RTT sample of 40 ms and grow cwnd.
     f0: [0]SentFrame = []
-    pn0 := rec.NextPn(Space.App)
-    try rec.OnSent(a, Space.App, pn0, 1200, true, true, &f0, now)
+    pn0 := rec.NextPn(.App)
+    try rec.OnSent(a, .App, pn0, 1200, true, true, &f0, now)
     try io.Sleep(time.Millis(40))
     now = time.Now(io)
     r0: [1]AckRange = [AckRange(lo: pn0, hi: pn0)]
-    var acked: [4]SentFrame = [SentFrame(kind: SentKind.Control(index: 0)); 4]
-    var lost: [4]SentFrame = [SentFrame(kind: SentKind.Control(index: 0)); 4]
-    _ = try rec.OnAck(Space.App, &r0, time.Nanos(0), now, mut acked, mut lost)
+    var acked: [4]SentFrame = [SentFrame(kind: .Control(index: 0)); 4]
+    var lost: [4]SentFrame = [SentFrame(kind: .Control(index: 0)); 4]
+    _ = try rec.OnAck(.App, &r0, time.Nanos(0), now, mut acked, mut lost)
     Assert(rec.has_rtt_sample)
     Assert(rec.latest_rtt >= 39_000_000 && rec.latest_rtt <= 41_000_000)
 

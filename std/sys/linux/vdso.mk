@@ -409,7 +409,7 @@ VdsoSym(img: []u8, base: uint, machine: u16, name: str, version: str): uint {
 // caller then makes the system call. Reads only the mapped image, so it is
 // async-signal-safe. O(image bytes); allocates nothing.
 VdsoClock(ehdr: uint): uint {
-    if ehdr == 0 || ehdr % Trunc[uint](VdsoHeadBytes) != 0 || Target.arch != Arch.X64 { return 0 }
+    if ehdr == 0 || ehdr % Trunc[uint](VdsoHeadBytes) != 0 || Target.arch != .X64 { return 0 }
     unsafe "the kernel maps the vDSO from the page-aligned ehdr for the process's life, at least one page, and VdsoSpan's length is its loadable segment, all mapped" {
         p := raw.FromAddr[u8](ehdr)
         span := VdsoSpan(raw.Slice(p, VdsoHeadBytes), ElfMachineX64)

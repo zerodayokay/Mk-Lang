@@ -105,7 +105,7 @@ IsProgram(io: Io, p: []u8): Error!bool {
             _ { return false }
         }
     }
-    return info.kind != fs.Kind.Dir
+    return info.kind != .Dir
 }
 
 // AddExt writes the PATHEXT entry e after the n bytes of a candidate in

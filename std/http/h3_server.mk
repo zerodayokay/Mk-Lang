@@ -76,10 +76,7 @@ ServeH3[C: Share, T: Send](
             active.Acquire(io, 1) else break
             ex := h3.Exchange.Accept(sess, io) else e {
                 active.Release(1)
-                match e {
-                    h3.Violation(code, ..) { close_code = code }
-                    _ {}
-                }
+                if e is h3.Violation(code, ..) { close_code = code }
                 break
             }
             last = ex.Id() + 4
@@ -255,7 +252,7 @@ ServeH3Request[C: Share, T: Send](
     }
     var res := Response.New(&arena)
     res.head = req.method == "HEAD"
-    res.version = HttpVersion.Http3
+    res.version = .Http3
     res.secure = true
     declared: i64 = if has_cl { i64(size) } else { -1 }
     h3_body_state := Mutex[H3BodyState].New(H3BodyState(
@@ -266,7 +263,7 @@ ServeH3Request[C: Share, T: Send](
     ))
     h3_body: ?&Mutex[H3BodyState] = if o.stream_bodies { some(&h3_body_state) } else { none }
     link := Link(
-        version: HttpVersion.Http3,
+        version: .Http3,
         peer: sess.PeerAddr(),
         h3: some(&ex),
         h3_body,

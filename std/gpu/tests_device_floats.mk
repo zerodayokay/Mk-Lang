@@ -42,16 +42,16 @@ InfNanModule(a: &Arena, width: u32): List[u8] from a {
 test "spirv that keeps infinities: only for 32 bits" (sys: &System) {
     h := sys.heap.Alloc()
     m := InfNanModule(sys.arena, 32)
-    refl := try ReflectSpirv(h, m.Items(), Stage.Compute, "main")
+    refl := try ReflectSpirv(h, m.Items(), .Compute, "main")
     defer refl.Free(h)
     Assert(refl.uses_inf_nan)
     half := InfNanModule(sys.arena, 16)
-    ExpectBadSpirv(half.Items(), Misuse.BadShader)
+    ExpectBadSpirv(half.Items(), .BadShader)
 }
 
 ExpectNoInfNan(e: Error) {
     match e {
-        Missing(feature) { Assert(feature == Feature.Float32InfNan) }
+        Missing(feature) { Assert(feature == .Float32InfNan) }
         _ { Assert(false) }
     }
 }
@@ -79,7 +79,7 @@ test "a shader that keeps infinities needs the feature" (sys: &System) {
 }
 
 TryShader(dev: mut Device, code: ShaderCode): Error!void {
-    s := try dev.NewShader(code, Stage.Compute, "main", "keep")
+    s := try dev.NewShader(code, .Compute, "main", "keep")
     s.Close(dev)
 }
 
@@ -89,8 +89,8 @@ test "device floats: infinities and NaN are kept where the adapter says so" (sys
         none { return }
     }
     var o := DefaultDeviceOptions
-    o.backend = if kind.Eq(&"vulkan") { Backend.Vulkan } else { Backend.D3d12 }
-    o.debug = DebugMode.Validate
+    o.backend = if kind.Eq(&"vulkan") { .Vulkan } else { .D3d12 }
+    o.debug = .Validate
     o.features.float32_inf_nan = true
     all := try Adapters(sys.arena, sys.io, o.backend)
     for i in 0..all.Len() {
@@ -116,7 +116,7 @@ CheckQuotients(sys: &System, dev: mut Device): Error!void {
         dev,
         FiniteCsSpirvZ,
         FiniteCsDxilZ,
-        Stage.Compute,
+        .Compute,
         "CsMain",
         "finite",
     ) else e fail e
@@ -126,7 +126,7 @@ CheckQuotients(sys: &System, dev: mut Device): Error!void {
         LayoutEntry(
             binding: 0,
             visibility: Visibility(vertex: false, fragment: false, compute: true),
-            kind: BindingKind.Storage(read_only: true, min_size: n * 8, stride: 8),
+            kind: .Storage(read_only: true, min_size: n * 8, stride: 8),
         ),
         StorageEntry(1, false, n * 4),
     ], "finite")
@@ -149,8 +149,8 @@ CheckQuotients(sys: &System, dev: mut Device): Error!void {
     }
     try dev.WriteBuffer(&pairs, 0, bytes[..])
     bg := try dev.NewBindGroup(&bgl, &[
-        BindEntry(binding: 0, bound: Bound.Buffer(b: &pairs, offset: 0, size: n * 8)),
-        BindEntry(binding: 1, bound: Bound.Buffer(b: &said, offset: 0, size: n * 4)),
+        BindEntry(binding: 0, bound: .Buffer(b: &pairs, offset: 0, size: n * 8)),
+        BindEntry(binding: 1, bound: .Buffer(b: &said, offset: 0, size: n * 4)),
     ], "finite")
     defer bg.Close(dev)
 
@@ -169,7 +169,7 @@ CheckQuotients(sys: &System, dev: mut Device): Error!void {
     for i in 0..n {
         got := ReadLeU32(mr.Bytes(), i)
         if got != Quotients[i].said {
-            _ = sys.Print("quotient {i}: the kernel says {got}\n", (i, got)) else {}
+            _ = sys.Print("quotient {i}: the kernel says {got}\n") else {}
             same = false
         }
     }

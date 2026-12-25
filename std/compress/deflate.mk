@@ -104,7 +104,7 @@ Lits(e: mut Enc, out: mut []u8, data: []u8, syms: mut []u32, from: int, to: int)
         var nsym := e.nsym
         for p < end {
             c := data[p]
-            e.litf[int(c)] += 1
+            e.litf[c] += 1
             syms[nsym] = u32(c)
             nsym += 1
             p += 1
@@ -344,7 +344,7 @@ Plan(h: mut HeaderPlan) {
     h.nr = nr
     var pf: [19]int = [0; 19]
     for j in 0..nr {
-        pf[int(h.rsym[j])] += 1
+        pf[h.rsym[j]] += 1
     }
     Lengths(&pf, mut h.plen, 7)
     Codes(&h.plen, mut h.pcode)

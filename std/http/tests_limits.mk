@@ -68,7 +68,7 @@ impl net.Transport for SlowClose {
     }
     Close(&self, io: Io): net.Error!void {
         try io.Sleep(time.Millis(self.delay))
-        try self.inner.Shutdown(io, net.Shutdown.Both)
+        try self.inner.Shutdown(io, .Both)
     }
     Abandon(self) {
         SlowClose(inner, ..) := self

@@ -66,7 +66,7 @@ export view struct Logger {
 /// `INFO listening on 8080`, and drops calls below level. O(1); allocates
 /// nothing.
 export Logger.New(w: mut Writer, level: Level): Logger from w {
-    return Logger(w, level, clock: none, start: 0, format: LogFormat.Text)
+    return Logger(w, level, clock: none, start: 0, format: .Text)
 }
 
 /// A logger whose lines start with the time since it was made, in seconds
@@ -75,7 +75,7 @@ export Logger.New(w: mut Writer, level: Level): Logger from w {
 /// clock, so it is relative, never the time of day. O(1); allocates
 /// nothing.
 export Logger.NewTimed(io: Io, w: mut Writer, level: Level): Logger from w {
-    return Logger(w, level, clock: some(io), start: core.IoNow(io).value, format: LogFormat.Text)
+    return Logger(w, level, clock: some(io), start: core.IoNow(io).value, format: .Text)
 }
 
 /// Writes one line at level, unless level is below the logger's: the
@@ -92,7 +92,7 @@ export Logger.Log[A: Fields[Format] + Plain](
     args: A,
 ): WriteError!void {
     if Rank(level) < Rank(self.level) { return }
-    if self.format == LogFormat.Json {
+    if self.format == .Json {
         try JsonPrintLine(mut self.w, self.clock, self.start, level, f, args)
         return
     }
@@ -102,25 +102,25 @@ export Logger.Log[A: Fields[Format] + Plain](
 /// Log at Debug: dropped unless the logger's level is Debug. Fails with
 /// the Writer's error. O(length of the line); allocates nothing.
 export Logger.Debug[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void {
-    try self.Log(Level.Debug, f, args)
+    try self.Log(.Debug, f, args)
 }
 
 /// Log at Info: dropped when the logger's level is Warn or Error. Fails
 /// with the Writer's error. O(length of the line); allocates nothing.
 export Logger.Info[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void {
-    try self.Log(Level.Info, f, args)
+    try self.Log(.Info, f, args)
 }
 
 /// Log at Warn: dropped when the logger's level is Error. Fails with the
 /// Writer's error. O(length of the line); allocates nothing.
 export Logger.Warn[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void {
-    try self.Log(Level.Warn, f, args)
+    try self.Log(.Warn, f, args)
 }
 
 /// Log at Error, which no logger drops. Fails with the Writer's error.
 /// O(length of the line); allocates nothing.
 export Logger.Error[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void {
-    try self.Log(Level.Error, f, args)
+    try self.Log(.Error, f, args)
 }
 
 // Rank orders the levels: Debug 0 to Error 3.
@@ -208,7 +208,6 @@ const LinePort = core.WritePortMut[LineOut].New(LineWrite, LineFlush)
 // on after the last run. A run of bytes that are not UTF-8 is handed on as
 // it is, and a Writer that judges runs refuses it.
 LineWrite(s: mut LineOut, io: Io, b: []u8): WriteError!void {
-    _ = io
     n := b.Len()
     if s.n == 0 && (n == 0 || b[n - 1] < 0x80) {
         // Nothing held and b ends in ASCII, so it ends a character: the
@@ -250,8 +249,6 @@ LineWrite(s: mut LineOut, io: Io, b: []u8): WriteError!void {
 }
 
 LineFlush(s: mut LineOut, io: Io): WriteError!void {
-    _ = s
-    _ = io
 }
 
 // LeadLen is the length of the character whose first byte is c by UTF-8's

@@ -8,7 +8,6 @@
 // O_RDWR | O_CREAT | O_EXCL, unlinks immediately so no entry persists on exit,
 // sets FD_CLOEXEC via fcntl, sizes with ftruncate, and maps MAP_SHARED.
 
-import std.core
 import std.raw
 import std.sys.lc
 
@@ -145,7 +144,7 @@ export VmShmCreateFile(path: str, size: int): VmShm {
     var c: [1024]u8 = [0; 1024]
     if !CPath(path, mut c) { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 63) }
     r := OpenPath(&c, ORdWr | OCreat | OTrunc | OCloExec, i32(0o600))
-    if r.err != core.SysErr.None {
+    if r.err != .None {
         return VmShm(
             base: raw.Null[u8](),
             size: 0,

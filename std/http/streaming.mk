@@ -141,7 +141,7 @@ StreamOut(w: mut Writer, io: Io, st: mut Stream): Error!void {
                 for left > 0 {
                     top := if left > i64(StreamPiece) { StreamPiece } else { int(left) }
                     st.took = true
-                    k := (*r).Read(mut buf[0..top]) else fail ReadError
+                    k := r.Read(mut buf[0..top]) else fail ReadError
                     if k == 0 { fail ReadError }
                     try StreamPut(w, io, buf[0..k])
                     left -= i64(k)
@@ -149,7 +149,7 @@ StreamOut(w: mut Writer, io: Io, st: mut Stream): Error!void {
             } else {
                 for {
                     st.took = true
-                    k := (*r).Read(mut buf[SizeRoom..SizeRoom + StreamPiece]) else fail ReadError
+                    k := r.Read(mut buf[SizeRoom..SizeRoom + StreamPiece]) else fail ReadError
                     if k == 0 { break }
                     // The size line, right-aligned before the piece: hex
                     // digits, CRLF; then the CRLF after the piece.

@@ -96,7 +96,7 @@ QuietMany(env: &System, cap: int, channels: int) {
             arg := raw.PtrCast[QuietRun, u8](raw.OfMut(mut c))
             for t in 0..QuietThreads {
                 r := sys.ThreadStartJoin(QuietThread, arg, 1 << 20)
-                Assert(r.err == core.SysErr.None)
+                Assert(r.err == .None)
                 hs[t] = r.value
             }
         }

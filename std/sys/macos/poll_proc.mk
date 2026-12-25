@@ -10,7 +10,6 @@
 // child is reaped with waitpid (after a group kill for a group leader), and
 // its status becomes the exit code: 0 to 255, or minus the signal.
 
-import std.core
 import std.raw
 
 // ProcLock and ProcUnlock take and release the child-wait list's lock.
@@ -105,7 +104,7 @@ ProcFinish(op: *Op, have: bool, status: i64) {
                 return
             }
             if r != -1 {
-                (*op).res = FailWith(core.SysErr.Other)
+                (*op).res = FailWith(.Other)
                 return
             }
             e := Errno()
@@ -150,7 +149,7 @@ ProcSubmit(op: *Op): bool {
     unsafe "op is the caller's operation; the list under its lock" {
         pid := u64((*op).h)
         if pid == 0 || pid > 0x7FFF_FFFF {
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
         ProcLock()
@@ -202,7 +201,7 @@ ProcCancel(op: *Op) {
             _ = KqChange(Kq(), pid, FiltProc, EvDelete, 0)
         }
         ProcUnlock()
-        (*op).res = FailWith(core.SysErr.Canceled)
+        (*op).res = FailWith(.Canceled)
         PushDone(op)
         PollWake()
     }

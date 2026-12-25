@@ -8,19 +8,18 @@
 
 import c.windows
 import std.atomic
-import std.core
 import std.raw
 import std.time
 
 PostWinMsg(hwnd: uint, msg: i32, wp: u64, lp: i64) {
-    if Target.os != core.Os.Windows || hwnd == 0 { return }
+    if Target.os != .Windows || hwnd == 0 { return }
     unsafe "hwnd is a live Win32 window handle" {
         _ = windows.PostMessageW(raw.FromAddr[windows.HwndStruct](hwnd), Trunc[u32](msg), wp, lp)
     }
 }
 
 SendWinMsg(hwnd: uint, msg: i32, wp: u64, lp: i64) {
-    if Target.os != core.Os.Windows || hwnd == 0 { return }
+    if Target.os != .Windows || hwnd == 0 { return }
     unsafe "hwnd is a live Win32 window handle" {
         _ = windows.SendMessageW(raw.FromAddr[windows.HwndStruct](hwnd), Trunc[u32](msg), wp, lp)
     }
@@ -41,13 +40,13 @@ WaitNextMsg(io: Io, w: mut Window, ms: i64): Error!Event {
 }
 
 test "Synthesised Win32 messages deliver in order with monotonic stamps, surrogates, wheel and WM_CLOSE latch" (sys: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     var w := try Open(sys.io, WindowOptions(
         title: "mk-w2-msgs",
         width: 300,
         height: 200,
         resizable: true,
-        fullscreen: Fullscreen.Windowed,
+        fullscreen: .Windowed,
         visible: false,
         focus: false,
         events: 128,
@@ -101,7 +100,7 @@ test "Synthesised Win32 messages deliver in order with monotonic stamps, surroga
         if seen == 0 {
             match ev.kind {
                 EventKind.Key(key, scancode, down, repeat, ..) {
-                    Assert(KeyCode(key) == KeyCode(Key.F1) && scancode == 0x3B && down && !repeat)
+                    Assert(KeyCode(key) == KeyCode(.F1) && scancode == 0x3B && down && !repeat)
                 }
                 _ { Assert(false) }
             }
@@ -121,21 +120,21 @@ test "Synthesised Win32 messages deliver in order with monotonic stamps, surroga
         } else if seen == 3 {
             match ev.kind {
                 EventKind.Key(key, down, ..) {
-                    Assert(KeyCode(key) == KeyCode(Key.F1) && !down)
+                    Assert(KeyCode(key) == KeyCode(.F1) && !down)
                 }
                 _ { Assert(false) }
             }
         } else if seen == 4 {
             match ev.kind {
                 EventKind.Button(button, down, x, y, id, ..) {
-                    Assert(ButtonCode(button) == ButtonCode(Button.Left) && down && x == 10.0 && y == 20.0 && id == 0)
+                    Assert(ButtonCode(button) == ButtonCode(.Left) && down && x == 10.0 && y == 20.0 && id == 0)
                 }
                 _ { Assert(false) }
             }
         } else if seen == 5 {
             match ev.kind {
                 EventKind.Button(button, down, x, y, id, ..) {
-                    Assert(ButtonCode(button) == ButtonCode(Button.Left) && !down && x == 12.0 && y == 22.0 && id == 0)
+                    Assert(ButtonCode(button) == ButtonCode(.Left) && !down && x == 12.0 && y == 22.0 && id == 0)
                 }
                 _ { Assert(false) }
             }
@@ -165,10 +164,7 @@ test "Synthesised Win32 messages deliver in order with monotonic stamps, surroga
         Assert(false)
         return
     }
-    match close_ev.kind {
-        EventKind.CloseRequested {}
-        _ { Assert(false) }
-    }
+    if !(close_ev.kind is EventKind.CloseRequested) { Assert(false) }
     Assert(!w.CloseRequested())
 }
 
@@ -180,13 +176,13 @@ WaitBound(io: Io, w: &Window, ms: i64): Error!void {
 }
 
 test "Full ring never drops key-up in 25 percent reserve and Held bitmap stays accurate" (sys: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     var w := try Open(sys.io, WindowOptions(
         title: "mk-w2-ring-full",
         width: 240,
         height: 180,
         resizable: true,
-        fullscreen: Fullscreen.Windowed,
+        fullscreen: .Windowed,
         visible: false,
         focus: false,
         events: 64,
@@ -204,11 +200,11 @@ test "Full ring never drops key-up in 25 percent reserve and Held bitmap stays a
     ev0 := try WaitNextMsg(sys.io, mut w, 2000)
     match ev0.kind {
         EventKind.Key(key, down, ..) {
-            Assert(KeyCode(key) == KeyCode(Key.KeyA) && down)
+            Assert(KeyCode(key) == KeyCode(.KeyA) && down)
         }
         _ { Assert(false) }
     }
-    Assert(w.Held().IsDown(Key.KeyA))
+    Assert(w.Held().IsDown(.KeyA))
 
     // Fill 48/64 (75%) of the ring with alternating Wheel and Move events so they
     // flush into distinct slots, leaving only the 25% reserve (16 slots).
@@ -226,29 +222,26 @@ test "Full ring never drops key-up in 25 percent reserve and Held bitmap stays a
     PostWinMsg(hwnd, windows.WmKeydown, 0x42, i64(0x30) << 16)
     for _ in 0..200 {
         h := w.Held()
-        if !h.IsDown(Key.KeyA) && h.IsDown(Key.KeyB) { break }
+        if !h.IsDown(.KeyA) && h.IsDown(.KeyB) { break }
         sys.io.Sleep(time.Millis(10)) else {}
     }
 
     // Held() bitmap must immediately reflect KeyA up and KeyB down regardless of ring fullness.
     held := w.Held()
-    Assert(!held.IsDown(Key.KeyA))
-    Assert(held.IsDown(Key.KeyB))
+    Assert(!held.IsDown(.KeyA))
+    Assert(held.IsDown(.KeyB))
 
     // Drain ring and verify KeyUp(KeyA) and KeyDown(KeyB) were both delivered.
     var saw_a_up := false
     var saw_b_down := false
     for ev := w.Poll() {
-        match ev.kind {
-            EventKind.Key(key, down, ..) {
-                if KeyCode(key) == KeyCode(Key.KeyA) && !down {
-                    saw_a_up = true
-                }
-                if KeyCode(key) == KeyCode(Key.KeyB) && down {
-                    saw_b_down = true
-                }
+        if ev.kind is EventKind.Key(key, down, ..) {
+            if KeyCode(key) == KeyCode(.KeyA) && !down {
+                saw_a_up = true
             }
-            _ {}
+            if KeyCode(key) == KeyCode(.KeyB) && down {
+                saw_b_down = true
+            }
         }
     }
     Assert(saw_a_up && saw_b_down)
@@ -260,10 +253,10 @@ test "Full ring never drops key-up in 25 percent reserve and Held bitmap stays a
     }
     PostWinMsg(hwnd, windows.WmKeyup, 0x42, (i64(0x30) << 16) | (i64(1) << 31))
     for _ in 0..200 {
-        if !w.Held().IsDown(Key.KeyB) { break }
+        if !w.Held().IsDown(.KeyB) { break }
         sys.io.Sleep(time.Millis(10)) else {}
     }
-    Assert(!w.Held().IsDown(Key.KeyB))
+    Assert(!w.Held().IsDown(.KeyB))
 
     var drained := 0
     for ev := w.Poll() {
@@ -276,12 +269,9 @@ test "Full ring never drops key-up in 25 percent reserve and Held bitmap stays a
     PostWinMsg(hwnd, windows.WmChar, 0x79, 0)
     ev_after := try WaitNextMsg(sys.io, mut w, 2000)
     var saw_dropped := false
-    match ev_after.kind {
-        EventKind.Dropped(count) {
-            Assert(count > 0)
-            saw_dropped = true
-        }
-        _ {}
+    if ev_after.kind is EventKind.Dropped(count) {
+        Assert(count > 0)
+        saw_dropped = true
     }
     Assert(saw_dropped)
     _ = try WaitNextMsg(sys.io, mut w, 2000)
@@ -289,20 +279,20 @@ test "Full ring never drops key-up in 25 percent reserve and Held bitmap stays a
     // Focus(false) clears Held() bitmap.
     PostWinMsg(hwnd, windows.WmKeydown, 0x71, i64(0x3C) << 16)
     _ = try WaitNextMsg(sys.io, mut w, 2000)
-    Assert(w.Held().IsDown(Key.F2))
+    Assert(w.Held().IsDown(.F2))
     PostWinMsg(hwnd, windows.WmKillfocus, 0, 0)
     _ = try WaitNextMsg(sys.io, mut w, 2000)
-    Assert(!w.Held().IsDown(Key.F2))
+    Assert(!w.Held().IsDown(.F2))
 }
 
 test "Modal SC_MOVE loop delivers Resized via doorbell during the loop without stalling" (sys: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     var w := try Open(sys.io, WindowOptions(
         title: "mk-w2-modal",
         width: 160,
         height: 120,
         resizable: true,
-        fullscreen: Fullscreen.Windowed,
+        fullscreen: .Windowed,
         visible: true,
         focus: true,
         events: 128,
@@ -347,18 +337,13 @@ test "Modal SC_MOVE loop delivers Resized via doorbell during the loop without s
     var got_resized_in_loop := false
     for _ in 0..30 {
         ev := WaitNextMsg(sys.io, mut w, 2000) else break
-        match ev.kind {
-            EventKind.Resized(width, height) {
-                if width == 240 && height == 180 {
-                    unsafe "surf.rec is a live WindowRec" {
-                        r := raw.FromAddr[WindowRec](surf.rec)
-                        Assert((*r).in_sizemove_flag.Load(atomic.Acquire) != 0)
-                    }
-                    got_resized_in_loop = true
-                    break
-                }
+        if ev.kind is EventKind.Resized(width, height), width == 240 && height == 180 {
+            unsafe "surf.rec is a live WindowRec" {
+                r := raw.FromAddr[WindowRec](surf.rec)
+                Assert((*r).in_sizemove_flag.Load(atomic.Acquire) != 0)
             }
-            _ {}
+            got_resized_in_loop = true
+            break
         }
     }
 
@@ -382,13 +367,13 @@ test "Modal SC_MOVE loop delivers Resized via doorbell during the loop without s
 }
 
 test "Synthesised Win32 WM_POINTER events preserve pointer and touch IDs and WM_IME messages work cleanly" (sys: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     var w := try Open(sys.io, WindowOptions(
         title: "mk-w2-shell",
         width: 320,
         height: 240,
         resizable: true,
-        fullscreen: Fullscreen.Windowed,
+        fullscreen: .Windowed,
         visible: false,
         focus: false,
         events: 256,
@@ -437,7 +422,7 @@ test "Synthesised Win32 WM_POINTER events preserve pointer and touch IDs and WM_
                 }
             }
             EventKind.Button(button, down, x, y, id, ..) {
-                if button == Button.Left && down && id == 0 && x == 25.0 && y == 40.0 {
+                if button == .Left && down && id == 0 && x == 25.0 && y == 40.0 {
                     saw_mouse_btn = true
                 }
             }
@@ -513,7 +498,7 @@ test "IME heap payloads retire on the next IME event and WM_POINTERCAPTURECHANGE
     r_addr := raw.Addr(r)
     defer ReleaseWindowRecRef(r_addr)
     unsafe "r is an unshared standalone test WindowRec" {
-        if Target.os == core.Os.Windows {
+        if Target.os == .Windows {
             Assert(HandleWinPointerMsg(r, raw.Null[windows.HwndStruct](), 900, 0x024C, u64(43), 0))
             _ = (*r).acc.Flush(&(*r).ring)
             cancel_ev := (*r).ring.RingPop() else { Panic("missing Touch.Cancel") }

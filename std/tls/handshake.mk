@@ -222,7 +222,7 @@ SharedSecret(alert: mut u8, s: &Shares, group: u16, key: []u8, out: mut []u8): P
         try Bad(alert, AlertIllegalParameter)
         return
     }
-    crypto.EcdhShared(crypto.Curve.P256, &secret, key, mut out[0..32]) else {
+    crypto.EcdhShared(.P256, &secret, key, mut out[0..32]) else {
         try Bad(alert, AlertIllegalParameter)
     }
 }
@@ -643,12 +643,12 @@ VerifySignature(
     var d: [64]u8 = [0; 64]
     ok := match key {
         .Ec(curve, point) {
-            if scheme == SchemeEcdsaP256 && *curve == crypto.Curve.P256 {
-                n := Digest(crypto.HashKind.Sha256, content, mut d)
-                crypto.EcdsaVerify(*point, *curve, d[0..n], crypto.SigFormat.Der, sig)
-            } else if scheme == SchemeEcdsaP384 && *curve == crypto.Curve.P384 {
-                n := Digest(crypto.HashKind.Sha384, content, mut d)
-                crypto.EcdsaVerify(*point, *curve, d[0..n], crypto.SigFormat.Der, sig)
+            if scheme == SchemeEcdsaP256 && *curve == .P256 {
+                n := Digest(.Sha256, content, mut d)
+                crypto.EcdsaVerify(*point, *curve, d[0..n], .Der, sig)
+            } else if scheme == SchemeEcdsaP384 && *curve == .P384 {
+                n := Digest(.Sha384, content, mut d)
+                crypto.EcdsaVerify(*point, *curve, d[0..n], .Der, sig)
             } else {
                 try Bad(alert, AlertIllegalParameter)
                 false

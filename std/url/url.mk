@@ -127,7 +127,7 @@ export Url.Password(&self): str from self {
 /// The URL's host; Empty for an empty host and for a URL with none.
 /// O(1); allocates nothing.
 export Url.Host(&self): Host from self {
-    return self.host_value else { Host.Empty }
+    return self.host_value else { .Empty }
 }
 
 /// The URL's host as text, an IPv6 address in brackets, or "" when it has
@@ -194,10 +194,7 @@ export Url.Origin(&self, a: &Arena): OutOfMemory!str from a {
 
 // HasTupleOrigin is whether a URL of scheme has a tuple origin.
 HasTupleOrigin(scheme: str): bool {
-    return match scheme {
-        "http" | "https" | "ws" | "wss" | "ftp" { true }
-        _ { false }
-    }
+    return scheme is "http" | "https" | "ws" | "wss" | "ftp"
 }
 
 // TupleOrigin is the serialized tuple origin of a URL whose scheme has
@@ -208,7 +205,7 @@ Url.TupleOrigin(&self, a: &Arena): OutOfMemory!str from a {
     end := if self.port_value.IsSome() { self.path_start } else { self.host_end }
     head := self.serial[0..self.scheme_end + 3]
     tail := self.serial[self.host_start..end]
-    return try a.Fmt("{head}{tail}", (head, tail))
+    return try a.Fmt("{head}{tail}")
 }
 
 impl Format for Url {

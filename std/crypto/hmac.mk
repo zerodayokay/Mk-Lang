@@ -229,17 +229,17 @@ export HmacState.Write(mut self, data: []u8) {
         .S256(key, cur) {
             var s := cur
             s.Bytes(data)
-            self.core = HmacCore.S256(key, cur: s)
+            self.core = .S256(key, cur: s)
         }
         .S384(key, cur) {
             var s := cur
             s.Bytes(data)
-            self.core = HmacCore.S384(key, cur: s)
+            self.core = .S384(key, cur: s)
         }
         .S512(key, cur) {
             var s := cur
             s.Bytes(data)
-            self.core = HmacCore.S512(key, cur: s)
+            self.core = .S512(key, cur: s)
         }
     }
 }
@@ -275,13 +275,13 @@ export HmacState.Sum(&self, out: mut []u8): BadLength!int {
 export HmacState.Reset(mut self) {
     match self.core {
         .S256(key, ..) {
-            self.core = HmacCore.S256(key, cur: key.inner)
+            self.core = .S256(key, cur: key.inner)
         }
         .S384(key, ..) {
-            self.core = HmacCore.S384(key, cur: key.inner)
+            self.core = .S384(key, cur: key.inner)
         }
         .S512(key, ..) {
-            self.core = HmacCore.S512(key, cur: key.inner)
+            self.core = .S512(key, cur: key.inner)
         }
     }
 }
@@ -292,6 +292,6 @@ export HmacState.Reset(mut self) {
 export HmacState.Wipe(mut self) {
     kernel.WipeVal(mut *self)
     empty := hash.Sha256State.New()
-    self.h = HashKind.Sha256
-    self.core = HmacCore.S256(key: Hmac256Key(inner: empty, outer: empty), cur: empty)
+    self.h = .Sha256
+    self.core = .S256(key: Hmac256Key(inner: empty, outer: empty), cur: empty)
 }

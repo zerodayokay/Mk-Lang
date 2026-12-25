@@ -43,7 +43,7 @@ export struct BottomLevelDesc {
 /// No geometry yet, FastTrace, not updatable.
 export const DefaultBottomLevelDesc: BottomLevelDesc = BottomLevelDesc(
     geometries: [],
-    prefer: BuildPreference.FastTrace,
+    prefer: .FastTrace,
     updatable: false,
     label: "",
     sealed: 0,
@@ -61,7 +61,7 @@ export struct TopLevelDesc {
 /// One instance, FastTrace.
 export const DefaultTopLevelDesc: TopLevelDesc = TopLevelDesc(
     max_instances: 1,
-    prefer: BuildPreference.FastTrace,
+    prefer: .FastTrace,
     label: "",
     sealed: 0,
 )
@@ -164,25 +164,25 @@ CountsFit(c: TriangleCounts, most: TriangleCounts): bool {
 
 ValidateBottomLevelDesc(d: &BottomLevelDesc): Invalid!void {
     n := d.geometries.Len()
-    if n < 1 || n > MaxGeometries { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+    if n < 1 || n > MaxGeometries { fail Invalid(misuse: .LimitExceeded, at: -1) }
     var left := MaxPrimitives
     for i in 0..n {
         most := TriangleCounts(vertices: MaxVertices, indices: left * 3)
-        if !CountsFit(d.geometries[i], most) { fail Invalid(misuse: Misuse.LimitExceeded, at: i) }
+        if !CountsFit(d.geometries[i], most) { fail Invalid(misuse: .LimitExceeded, at: i) }
         left -= d.geometries[i].indices / 3
     }
 }
 
 ValidateTopLevelDesc(d: &TopLevelDesc): Invalid!void {
     if d.max_instances < 1 || d.max_instances > MaxInstances {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        fail Invalid(misuse: .LimitExceeded, at: -1)
     }
 }
 
 BottomKind(d: &BottomLevelDesc): AccelKind {
     return AccelKind(
         top: false,
-        fast_trace: d.prefer == BuildPreference.FastTrace,
+        fast_trace: d.prefer == .FastTrace,
         updatable: d.updatable,
     )
 }
@@ -190,14 +190,14 @@ BottomKind(d: &BottomLevelDesc): AccelKind {
 TopKind(d: &TopLevelDesc): AccelKind {
     return AccelKind(
         top: true,
-        fast_trace: d.prefer == BuildPreference.FastTrace,
+        fast_trace: d.prefer == .FastTrace,
         updatable: false,
     )
 }
 
 Device.CheckRayQuery(&self): Error!void {
     try self.CheckAlive()
-    if !self.Features().ray_query { fail Missing(feature: Feature.RayQuery) }
+    if !self.Features().ray_query { fail Missing(feature: .RayQuery) }
 }
 
 /// The memory a bottom level made with d takes, so a program can hold to a
@@ -305,7 +305,7 @@ Device.SyncDxOnError(mut self, e: Error) {
 
 Device.NewAccelBody(mut self, size: int, top: bool, label: str): Error!AccelBody {
     if size <= 0 || size > self.Limits().max_buffer_size {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        fail Invalid(misuse: .LimitExceeded, at: -1)
     }
     a := self.heap.Alloc()
     buf_nh := try self.NativeCreateAccelBuffer(size, label)
@@ -473,7 +473,7 @@ StubAccelSizes(
 }
 
 Device.NativeCreateAccelBuffer(mut self, size: int, label: str): Error!u64 {
-    self.PassLossPoint(LossPoint.Allocation)
+    self.PassLossPoint(.Allocation)
     a := self.heap.Alloc()
     st := self.state.Mut()
     match mut st.native {

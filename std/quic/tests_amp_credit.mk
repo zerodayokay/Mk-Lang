@@ -31,7 +31,7 @@ AmSeal(k: mut KeyRing, dcid: &Cid, scid: &Cid, pn: i64, out: mut []u8, now: time
     }
     return SealLongTest(
         k,
-        Space.Initial,
+        .Initial,
         dcid,
         scid,
         pn,
@@ -46,7 +46,7 @@ AmSeal(k: mut KeyRing, dcid: &Cid, scid: &Cid, pn: i64, out: mut []u8, now: time
 // until none is allowed; returns the bytes built for dst.
 AmSendAll(e: mut Engine, dst: &net.Addr, now: time.Instant): int {
     var big: [8000]u8 = [0x5a; 8000]
-    e.crypto.Queue(e.h.Alloc(), Space.Initial, &big) else {
+    e.crypto.Queue(e.h.Alloc(), .Initial, &big) else {
         Assert(false)
     }
     return AmBuildAll(e, dst, now)

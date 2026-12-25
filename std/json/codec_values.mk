@@ -17,7 +17,7 @@
 // emitted method's writer.
 Enc(g: mut Gen, ty: Type, e: Code): Code {
     k := ty.Kind()
-    if k == TypeKind.Scalar {
+    if k == .Scalar {
         s := ty.Text()
         if s == "str" {
             return quote {
@@ -48,7 +48,7 @@ Enc(g: mut Gen, ty: Type, e: Code): Code {
             try $e.Format(w)
         }
     }
-    if k == TypeKind.Optional {
+    if k == .Optional {
         x := g.Fresh("x")
         inner := Enc(g, ty.Elem(), x)
         return quote {
@@ -62,12 +62,12 @@ Enc(g: mut Gen, ty: Type, e: Code): Code {
             }
         }
     }
-    if k == TypeKind.Slice || IsList(ty) {
+    if k == .Slice || IsList(ty) {
         xs := g.Fresh("xs")
         i := g.Fresh("i")
         item := quote { (&$xs[$i]) }
         inner := Enc(g, ElemOf(ty), item)
-        seq := if k == TypeKind.Slice { quote { *$e } } else { quote { $e.Items() } }
+        seq := if k == .Slice { quote { *$e } } else { quote { $e.Items() } }
         return quote {
             $xs := $seq
             try w.Str("[")
@@ -111,7 +111,7 @@ SignedRange(s: str): (lo: i64, hi: i64, ok: bool) {
 DomDec(g: mut Gen, ty: Type, src: Code, not_null: bool): (code: Code, x: Code) {
     x := g.Fresh("x")
     k := ty.Kind()
-    if k == TypeKind.Scalar {
+    if k == .Scalar {
         s := ty.Text()
         if s == "str" {
             // A match, not DomValue.Str: the borrow checker refuses the
@@ -206,7 +206,7 @@ DomDec(g: mut Gen, ty: Type, src: Code, not_null: bool): (code: Code, x: Code) {
             $x := Cast[$(ty.Name())]($n)
         }, x)
     }
-    if k == TypeKind.Optional {
+    if k == .Optional {
         d := DomDec(g, ty.Elem(), src, false)
         if not_null {
             return (code: quote {
@@ -224,7 +224,7 @@ DomDec(g: mut Gen, ty: Type, src: Code, not_null: bool): (code: Code, x: Code) {
             }
         }, x)
     }
-    if k == TypeKind.Slice || IsList(ty) {
+    if k == .Slice || IsList(ty) {
         l := g.Fresh("l")
         arr := g.Fresh("arr")
         it := g.Fresh("items")
@@ -237,7 +237,7 @@ DomDec(g: mut Gen, ty: Type, src: Code, not_null: bool): (code: Code, x: Code) {
         var done := quote {
             $x := $l
         }
-        if k == TypeKind.Slice {
+        if k == .Slice {
             make = quote {
                 var $l := List[$(ty.Elem().Name())].New(a)
             }

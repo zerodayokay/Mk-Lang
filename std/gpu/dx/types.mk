@@ -145,11 +145,11 @@ export struct OpenOptions {
 // for IEEE infinities and NaN preservation.
 RefuseAbsentFeatures(o: &OpenOptions): Error!void {
     if o.req_f32_inf_nan {
-        fail DxFail(kind: ErrKind.MissingF32InfNan, code: 0, call: CallCreateDevice, at: -1)
+        fail DxFail(kind: .MissingF32InfNan, code: 0, call: CallCreateDevice, at: -1)
     }
     if o.req_shared_buffers {
         fail DxFail(
-            kind: ErrKind.MissingSharedBuffers,
+            kind: .MissingSharedBuffers,
             code: 0,
             call: CallCreateDevice,
             at: -1,
@@ -783,12 +783,12 @@ IsDeviceLostHr(hr: windows.Hresult): bool {
 }
 
 LossKindFromHr(hr: windows.Hresult): ErrKind {
-    if hr == HresultDxgiErrorDeviceHung { return ErrKind.DeviceLostHung }
-    if hr == HresultDxgiErrorDeviceReset { return ErrKind.DeviceLostReset }
-    if hr == HresultDxgiErrorDeviceRemoved { return ErrKind.DeviceLostRemoved }
-    if hr == HresultDxgiErrorDriverInternal { return ErrKind.DeviceLostInternal }
-    if hr == HresultOutOfMemory { return ErrKind.DeviceLostOom }
-    return ErrKind.DeviceLostUnknown
+    if hr == HresultDxgiErrorDeviceHung { return .DeviceLostHung }
+    if hr == HresultDxgiErrorDeviceReset { return .DeviceLostReset }
+    if hr == HresultDxgiErrorDeviceRemoved { return .DeviceLostRemoved }
+    if hr == HresultDxgiErrorDriverInternal { return .DeviceLostInternal }
+    if hr == HresultOutOfMemory { return .DeviceLostOom }
+    return .DeviceLostUnknown
 }
 
 MapHrError(dev: mut Device, hr: windows.Hresult, call: u8): Error {
@@ -808,7 +808,7 @@ MapHrError(dev: mut Device, hr: windows.Hresult, call: u8): Error {
         return DxFail(kind, code: i64(reason), call, at: -1)
     }
     if hr == HresultOutOfMemory {
-        return DxFail(kind: ErrKind.OutOfDeviceMemory, code: i64(hr), call, at: -1)
+        return DxFail(kind: .OutOfDeviceMemory, code: i64(hr), call, at: -1)
     }
     if !raw.IsNull(dev.dev) {
         unsafe "dev.dev is a live ID3D12Device" {
@@ -821,5 +821,5 @@ MapHrError(dev: mut Device, hr: windows.Hresult, call: u8): Error {
             }
         }
     }
-    return DxFail(kind: ErrKind.Driver, code: i64(hr), call, at: -1)
+    return DxFail(kind: .Driver, code: i64(hr), call, at: -1)
 }

@@ -66,7 +66,7 @@ export Response.New(a: &Arena): Response {
         data: BodyBytes(buf: List[u8].New(a)),
         text: Text.New(a),
         fl: NotFlushed(),
-        version: HttpVersion.Http11,
+        version: .Http11,
         ..zero
     )
 }
@@ -167,7 +167,7 @@ Response.SendHead(&self, w: mut Writer): Error!bool {
     if code < 100 || code > 999 {
         Panic("http.Response: status code outside 100 to 999")
     }
-    try Print(w, "HTTP/1.1 {code} {reason}\r\n", (code, reason: Reason(code)))
+    try Print(w, "HTTP/1.1 {code} {reason}\r\n", (reason: Reason(code)))
     bodyless := code < 200 || code == 204 || code == 304
     hs := self.headers.Items()
     // Send owns the framing (RFC 9112 6.3), so it always matches the bytes
@@ -212,7 +212,7 @@ Response.SendHead(&self, w: mut Writer): Error!bool {
     tb := self.text.Str().AsBytes()
     if !bodyless && !chunked && !user_len {
         n := db.Len() + tb.Len()
-        try Print(w, "Content-Length: {n}\r\n", (n))
+        try Print(w, "Content-Length: {n}\r\n")
     }
     if self.close {
         try w.Str("Connection: close\r\n")

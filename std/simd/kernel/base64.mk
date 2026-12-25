@@ -39,7 +39,7 @@ B64ValidSets(chars: str): [16]u32 {
     var valid: [16]u32 = [0; 16]
     for i in 0..64 {
         c := chars.Byte(i)
-        valid[int(c >> 4)] = valid[int(c >> 4)] | (u32(1) << u32(c & 15))
+        valid[c >> 4] = valid[c >> 4] | (u32(1) << u32(c & 15))
     }
     return valid
 }
@@ -225,7 +225,7 @@ B64EncBase(dst: mut []u8, data: []u8, url: bool, i0: int, o0: int): (read: int, 
 /// Encodes whole SIMD blocks of data into dst using AVX-512BW, AVX2, or
 /// baseline 128-bit shuffles, returning (read, wrote).
 export Base64EncodeKernel(dst: mut []u8, data: []u8, url: bool): (read: int, wrote: int) {
-    if Target.os == Os.Freestanding { return (read: 0, wrote: 0) }
+    if Target.os == .Freestanding { return (read: 0, wrote: 0) }
     var i := 0
     var o := 0
     n := data.Len()
@@ -287,10 +287,10 @@ export Base64EncodeStrKernel(
             b1 := u32(raw.Read(raw.Offset(dp, i +% 1)))
             b2 := u32(raw.Read(raw.Offset(dp, i +% 2)))
             x := (b0 << 16) | (b1 << 8) | b2
-            raw.Write(raw.Offset(op, o), enc[int(x >> 18)])
-            raw.Write(raw.Offset(op, o +% 1), enc[int((x >> 12) & 63)])
-            raw.Write(raw.Offset(op, o +% 2), enc[int((x >> 6) & 63)])
-            raw.Write(raw.Offset(op, o +% 3), enc[int(x & 63)])
+            raw.Write(raw.Offset(op, o), enc[x >> 18])
+            raw.Write(raw.Offset(op, o +% 1), enc[(x >> 12) & 63])
+            raw.Write(raw.Offset(op, o +% 2), enc[(x >> 6) & 63])
+            raw.Write(raw.Offset(op, o +% 3), enc[x & 63])
             i = i +% 3
             o = o +% 4
         }
@@ -300,11 +300,11 @@ export Base64EncodeStrKernel(
             if rest == 2 {
                 x = x | (u32(raw.Read(raw.Offset(dp, i +% 1))) << 8)
             }
-            raw.Write(raw.Offset(op, o), enc[int(x >> 18)])
-            raw.Write(raw.Offset(op, o +% 1), enc[int((x >> 12) & 63)])
+            raw.Write(raw.Offset(op, o), enc[x >> 18])
+            raw.Write(raw.Offset(op, o +% 1), enc[(x >> 12) & 63])
             o = o +% 2
             if rest == 2 {
-                raw.Write(raw.Offset(op, o), enc[int((x >> 6) & 63)])
+                raw.Write(raw.Offset(op, o), enc[(x >> 6) & 63])
                 o = o +% 1
             }
             if pad {
@@ -451,7 +451,7 @@ B64DecBase(dst: mut []u8, b: []u8, url: bool, i0: int, o0: int): (read: int, wro
 /// 128-bit shuffles, stopping before any invalid character so the scalar caller
 /// reports the exact first offending offset.
 export Base64DecodeKernel(dst: mut []u8, b: []u8, url: bool): (read: int, wrote: int) {
-    if Target.os == Os.Freestanding { return (read: 0, wrote: 0) }
+    if Target.os == .Freestanding { return (read: 0, wrote: 0) }
     var i := 0
     var o := 0
     n := b.Len()

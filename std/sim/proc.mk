@@ -121,7 +121,7 @@ FreePair(w: mut World, k: int) {
 // exhausted.
 ConnHand(w: mut World, i: int, write: bool): uint {
     r := NewHand(w, HConn, i, write)
-    return if r.err == core.SysErr.None { Cast[uint](r.value) } else { 0 }
+    return if r.err == .None { Cast[uint](r.value) } else { 0 }
 }
 
 // DropConn drops the connection handle h this file just made.
@@ -135,15 +135,15 @@ DropConn(w: mut World, h: uint) {
 CallPipe(io: Io, a: *core.IoCallArgs): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     w := WorldOf(&e)
-    var r := Fail(core.SysErr.Other)
+    var r := Fail(.Other)
     k := PipePair(w)
     if k >= 0 {
         hw := ConnHand(w, k, true)
         hr := if hw != 0 { ConnHand(w, k + 1, false) } else { 0 }
         if hr != 0 {
-            r = core.IoResult(value: Cast[i64](hr), err: core.SysErr.None, os: Cast[i64](hw))
+            r = core.IoResult(value: Cast[i64](hr), err: .None, os: Cast[i64](hw))
         } else {
             if hw != 0 {
                 DropConn(w, hw)
@@ -179,19 +179,19 @@ IsMissing(args: []str): bool {
 // run's or is closed, and (with os 0) when memory runs out. A cancelled
 // scope ends it before it starts, as the native pool route's does.
 CallSpawn(io: Io, a: *core.IoCallArgs): core.IoResult {
-    if Halted(io) { return Fail(core.SysErr.Canceled) }
+    if Halted(io) { return Fail(.Canceled) }
     unsafe "a is the caller's live record" {
-        if (*a).w.a == 0 { return Fail(core.SysErr.Other) }
+        if (*a).w.a == 0 { return Fail(.Other) }
     }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     w := WorldOf(&e)
-    var r := Fail(core.SysErr.Other)
+    var r := Fail(.Other)
     unsafe "a is the caller's record; w.a the address of its IoSpawnReq and p its arguments, live until the call returns" {
         s := raw.FromAddr[core.IoSpawnReq](Trunc[uint]((*a).w.a))
         args := raw.Slice(raw.PtrCast[u8, str]((*a).p), (*a).pn)
-        r = if IsMissing(args) { Fail(core.SysErr.NotFound) } else { SpawnKid(w, mut *s) }
+        r = if IsMissing(args) { Fail(.NotFound) } else { SpawnKid(w, mut *s) }
     }
     WakeNet(w)
     Settle(io, mut e)
@@ -205,10 +205,10 @@ SpawnKid(w: mut World, s: mut core.IoSpawnReq): core.IoResult {
     var pi := -1
     if s.pty != 0 {
         pi = Cast[int](s.pty) - 1
-        if pi < 0 || pi >= w.ptys.Len() || w.ptys.Get(pi).a < 0 { return Fail(core.SysErr.Other) }
+        if pi < 0 || pi >= w.ptys.Len() || w.ptys.Get(pi).a < 0 { return Fail(.Other) }
     }
     ki := NewKid(w)
-    if ki < 0 { return Fail(core.SysErr.Other) }
+    if ki < 0 { return Fail(.Other) }
     var hs: [3]uint = [0; 3]
     var pairs: [3]int = [-1; 3]
     var ok := true
@@ -247,7 +247,7 @@ SpawnKid(w: mut World, s: mut core.IoSpawnReq): core.IoResult {
     var ph: uint = 0
     if ok {
         hr := NewHand(w, HProc, ki, false)
-        ok = hr.err == core.SysErr.None
+        ok = hr.err == .None
         ph = if ok { Cast[uint](hr.value) } else { 0 }
     }
     if !ok {
@@ -260,7 +260,7 @@ SpawnKid(w: mut World, s: mut core.IoSpawnReq): core.IoResult {
             }
         }
         w.kids.Mut(ki).used = false
-        return Fail(core.SysErr.Other)
+        return Fail(.Other)
     }
     kid.h = ph
     if pi >= 0 {
@@ -363,7 +363,7 @@ KidsInputClosed(w: mut World, i: int) {
 
 // KillCode is how the Sim's target reports a child ended by signal sig.
 KillCode(sig: u32): i64 {
-    return if Target.os == core.Os.Windows { 1 } else { -Cast[i64](sig) }
+    return if Target.os == .Windows { 1 } else { -Cast[i64](sig) }
 }
 
 // KidSignal sends sig (Linux's numbers) to the child of process handle h:
@@ -372,10 +372,10 @@ KillCode(sig: u32): i64 {
 // child of this run. Wakes the network's waiters.
 KidSignal(w: mut World, h: uint, sig: u32): core.IoResult {
     hi := FindHand(&w, h, HProc)
-    if hi < 0 { return Fail(core.SysErr.Closed) }
+    if hi < 0 { return Fail(.Closed) }
     ki := w.handles.Get(hi).obj
-    if Target.os == core.Os.Windows && sig != 9 { return Fail(core.SysErr.Unsupported) }
-    if sig != 1 && sig != 2 && sig != 9 && sig != 15 { return Fail(core.SysErr.Unsupported) }
+    if Target.os == .Windows && sig != 9 { return Fail(.Unsupported) }
+    if sig != 1 && sig != 2 && sig != 9 && sig != 15 { return Fail(.Unsupported) }
     if !w.kids.Get(ki).done {
         KidEnd(w, ki, KillCode(sig))
     }
@@ -387,7 +387,7 @@ KidSignal(w: mut World, h: uint, sig: u32): core.IoResult {
 CallSignal(io: Io, h: uint, sig: u32): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     r := KidSignal(WorldOf(&e), h, sig)
     Settle(io, mut e)
     Leave(&e)
@@ -406,9 +406,9 @@ SimForeignSignal(h: uint, sig: u32): core.IoResult {
         tok = Cast[u64]((*r).pos)
     }
     slot := Cast[int](os >> 58)
-    if slot >= SlotCount || tok == 0 { return Fail(core.SysErr.Closed) }
+    if slot >= SlotCount || tok == 0 { return Fail(.Closed) }
     var e := Enter(IoFor(slot, tok))
-    if !e.ok { return Fail(core.SysErr.Closed) }
+    if !e.ok { return Fail(.Closed) }
     r := KidSignal(WorldOf(&e), h, sig)
     Settle(IoFor(slot, tok), mut e)
     Leave(&e)
@@ -436,9 +436,9 @@ KidClose(w: mut World, h: uint): bool {
 // run.
 KidTry(w: &World, h: uint): core.IoResult {
     hi := FindHand(&w, h, HProc)
-    if hi < 0 { return Fail(core.SysErr.Closed) }
+    if hi < 0 { return Fail(.Closed) }
     k := w.kids.Get(w.handles.Get(hi).obj)
-    return if k.done { Ok(k.code) } else { Fail(core.SysErr.Canceled) }
+    return if k.done { Ok(k.code) } else { Fail(.Canceled) }
 }
 
 // ProcWait is SimTable's procwait: it waits for the child h to end, as
@@ -447,13 +447,13 @@ KidTry(w: &World, h: uint): core.IoResult {
 // one-task run is a deadlock, Canceled. A cancelled scope ends the wait
 // with Canceled and the child running, so the wait can be made again.
 ProcWait(io: Io, h: uint): core.IoResult {
-    if Halted(io) { return Fail(core.SysErr.Canceled) }
+    if Halted(io) { return Fail(.Canceled) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     var r := KidTry(&WorldOf(&e), h)
-    for r.err == core.SysErr.Canceled && IsHolder(&WorldOf(&e)) {
-        if BlockAs(io, mut e, BNet, 0, -1) != core.SysErr.None {
+    for r.err == .Canceled && IsHolder(&WorldOf(&e)) {
+        if BlockAs(io, mut e, BNet, 0, -1) != .None {
             if e.ok {
                 Leave(&e)
             }
@@ -461,17 +461,17 @@ ProcWait(io: Io, h: uint): core.IoResult {
         }
         r = KidTry(&WorldOf(&e), h)
     }
-    for r.err == core.SysErr.Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
+    for r.err == .Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
         st := MainWait(io, mut e, -1)
         if !e.ok { return Dead() }
         if Halted(io) {
             Leave(&e)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         r = KidTry(&WorldOf(&e), h)
-        if st != core.SysErr.None { break }
+        if st != .None { break }
     }
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         MainAloneCut(WorldOf(&e))
     }
     Leave(&e)
@@ -483,18 +483,16 @@ ProcWait(io: Io, h: uint): core.IoResult {
 // left of PipeCap, and the Full marker when there is none.
 PipeSend(w: mut World, i: int, data: []u8): core.IoResult {
     p := Peer(i)
-    if w.ends.Get(i).reset || w.ends.Get(i).wshut || !w.ends.Get(p).open {
-        return Fail(core.SysErr.Closed)
-    }
+    if w.ends.Get(i).reset || w.ends.Get(i).wshut || !w.ends.Get(p).open { return Fail(.Closed) }
     if data.Len() == 0 { return Ok(0) }
     room := PipeCap - (w.ends.Get(p).data.Len() - w.ends.Get(p).head)
-    if room <= 0 { return core.IoResult(value: 0, err: core.SysErr.Canceled, os: Full) }
+    if room <= 0 { return core.IoResult(value: 0, err: .Canceled, os: Full) }
     n := if data.Len() > room { room } else { data.Len() }
     return Deliver(w, p, data[0..n])
 }
 
 IsFull(r: core.IoResult): bool {
-    return r.err == core.SysErr.Canceled && r.os == Full
+    return r.err == .Canceled && r.os == Full
 }
 
 // PipeSendLoop writes data to the pipe end h for the entry e holds,
@@ -504,7 +502,7 @@ IsFull(r: core.IoResult): bool {
 PipeSendLoop(io: Io, e: mut Entry, h: uint, data: []u8): core.IoResult {
     var r := NetSend(WorldOf(&e), h, data)
     for IsFull(r) && IsHolder(&WorldOf(&e)) {
-        if BlockAs(io, e, BNet, 0, -1) != core.SysErr.None {
+        if BlockAs(io, e, BNet, 0, -1) != .None {
             if e.ok {
                 Leave(&e)
             }
@@ -517,14 +515,14 @@ PipeSendLoop(io: Io, e: mut Entry, h: uint, data: []u8): core.IoResult {
         if !e.ok { return Dead() }
         if Halted(io) {
             Leave(&e)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         r = NetSend(WorldOf(&e), h, data)
-        if st != core.SysErr.None { break }
+        if st != .None { break }
     }
     if IsFull(r) {
         // Nothing can drain the pipe: a deadlock of a one-task run.
-        r = Fail(core.SysErr.Canceled)
+        r = Fail(.Canceled)
         MainAloneCut(WorldOf(&e))
     }
     w := WorldOf(&e)
@@ -560,12 +558,12 @@ CallPtyOpen(io: Io, a: *core.IoCallArgs): core.IoResult {
         cols = (*a).w.a
         rows = (*a).w.b
     }
-    if cols < 1 || cols > 32767 || rows < 1 || rows > 32767 { return Fail(core.SysErr.Other) }
+    if cols < 1 || cols > 32767 || rows < 1 || rows > 32767 { return Fail(.Other) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     w := WorldOf(&e)
-    var r := Fail(core.SysErr.Other)
+    var r := Fail(.Other)
     k := PipePair(w)
     if k >= 0 {
         hw := ConnHand(w, k, true)
@@ -595,13 +593,13 @@ CallPtyOpen(io: Io, a: *core.IoCallArgs): core.IoResult {
 // child, cat, reads none). Other for a size outside 1 to 32,767 or a term
 // that is not this run's.
 CallPtyResize(io: Io, term: uint, cols: i64, rows: i64): core.IoResult {
-    if cols < 1 || cols > 32767 || rows < 1 || rows > 32767 { return Fail(core.SysErr.Other) }
+    if cols < 1 || cols > 32767 || rows < 1 || rows > 32767 { return Fail(.Other) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     w := WorldOf(&e)
     pi := Cast[int](term) - 1
-    var r := Fail(core.SysErr.Other)
+    var r := Fail(.Other)
     if pi >= 0 && pi < w.ptys.Len() {
         pt := w.ptys.Mut(pi)
         pt.cols = Trunc[int](cols)

@@ -19,7 +19,7 @@ import std.dl
 /// architectures. No errors. O(1); allocates nothing.
 export ReadMxcsr(): u32 {
     var mx: u32 = 0
-    if Target.arch == Arch.X64 {
+    if Target.arch == .X64 {
         unsafe "stmxcsr stores exactly 4 bytes at its operand, which is the address of the live stack word mx" {
             asm("stmxcsr dword ptr [{p}]", p: in(reg) raw.OfMut(mut mx))
         }
@@ -32,8 +32,8 @@ export ReadMxcsr(): u32 {
 /// version resource cannot be read. No errors. O(size of the version
 /// resource); allocates that resource and the string in a.
 export WarpDllVersion(a: &Arena, io: Io): str from a {
-    if Target.os != Os.Windows { return "" }
-    lib := dl.Open(io, "version.dll", dl.Search.System) else return ""
+    if Target.os != .Windows { return "" }
+    lib := dl.Open(io, "version.dll", .System) else return ""
     defer lib.Close(io)
     s_sz := lib.Symbol("GetFileVersionInfoSizeW") else return ""
     s_get := lib.Symbol("GetFileVersionInfoW") else return ""

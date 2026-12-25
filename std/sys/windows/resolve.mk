@@ -29,7 +29,6 @@
 // (nothing documents that GetAddrInfoExW copies them). Offsets 32 (OsBack) and 56 (the accept handoff word, 0 here) are
 // the dequeuer's.
 
-import std.core
 import std.raw
 
 const OsResolveCancel: int = 40
@@ -49,23 +48,23 @@ const NameNamespaceAll: u32 = 0
 SubmitResolve(op: *Op, o: *u8): bool {
     unsafe "ws2_32's GetAddrInfoExW; op is the caller's pending operation" {
         if !WinsockReady() {
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
         pg := Reserve(4096, 4096)
         if raw.IsNull(pg) {
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
         if !Commit(pg, 4096) {
             Release(pg, 4096)
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
         name := raw.PtrCast[u8, u16](pg)
         if (*op).path.Len() == 0 || Wide((*op).path, raw.SliceMut(name, 512)) < 0 {
             Release(pg, 4096)
-            (*op).res = FailWith(core.SysErr.InvalidAddress)
+            (*op).res = FailWith(.InvalidAddress)
             return false
         }
         // ADDRINFOEXW (72 bytes on x64): ai_socktype at 8, ai_protocol at
@@ -265,9 +264,9 @@ ResolveFinish(op: *Op, o: *u8) {
         (*op).res = if err == 0 {
             Ok(i64(n))
         } else if err == WsaECancelled || (*op).cancel.Load() == 1 {
-            FailWith(core.SysErr.Canceled)
+            FailWith(.Canceled)
         } else if err == 11001 || err == 11004 {
-            OsResult(value: 0, err: core.SysErr.NotFound, os: i64(err))
+            OsResult(value: 0, err: .NotFound, os: i64(err))
         } else {
             Fail(err)
         }
@@ -302,7 +301,7 @@ export ResolveProbe(): u32 {
         done := raw.PtrCast[u8, raw.Atomic[u32]](raw.Offset(pg, 2048))
         (*done).Store(0)
         r := ThreadStart(ResolveProbeEntry, pg, 65536)
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             Release(pg, 4096)
             return 4
         }
@@ -462,7 +461,7 @@ export ResolveRaceProbe(rounds: int): u32 {
         (*gw).Store(0)
         (*dw).Store(0)
         r := ThreadStart(ProbeRoutineEntry, pg, 65536)
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             Release(pg, 4096)
             return 4
         }

@@ -68,7 +68,7 @@ export Fetch(
     auth := url[k..j]
     var dial := auth
     if colon < 0 {
-        dial = try a.Fmt("{auth}:80", (auth))
+        dial = try a.Fmt("{auth}:80")
     } else {
         if colon + 1 == j { fail BadRequest(offset: j) }
         for x in colon + 1..j {
@@ -82,10 +82,7 @@ export Fetch(
         te += 1
     }
     path := url[j..te]
-    target := if path.Len() == 0 || path.Byte(0) == 0x3F { try a.Fmt(
-        "/{path}",
-        (path),
-    ) } else { path }
+    target := if path.Len() == 0 || path.Byte(0) == 0x3F { try a.Fmt("/{path}") } else { path }
     conn := try net.Dial(io, dial)
     defer conn.Close()
     var wb: [4096]u8 = [0; 4096]
@@ -178,7 +175,7 @@ WriteRequest(
     headers: []Header,
     body: []u8,
 ): Error!void {
-    try Print(w, "{method} {target} HTTP/1.1\r\nHost: {auth}\r\n", (method, target, auth))
+    try Print(w, "{method} {target} HTTP/1.1\r\nHost: {auth}\r\n")
     for i in 0..headers.Len() {
         h := headers[i]
         if !IsToken(h.name) || EqFold(h.name, "host") || EqFold(h.name, "connection") || EqFold(
@@ -191,11 +188,11 @@ WriteRequest(
             continue
         }
         v := try CleanValue(a, h.value)
-        try Print(w, "{n}: {v}\r\n", (n: h.name, v))
+        try Print(w, "{h.name}: {v}\r\n")
     }
     if body.Len() > 0 || method == "POST" || method == "PUT" || method == "PATCH" {
         n := body.Len()
-        try Print(w, "Content-Length: {n}\r\n", (n))
+        try Print(w, "Content-Length: {n}\r\n")
     }
     try {
         w.Str("Connection: close\r\n\r\n")

@@ -75,18 +75,18 @@ CallAll(io: Io, sim: bool, tape: bool): bool {
             ),
             res: core.IoResult(
                 value: 0,
-                err: core.SysErr.None,
+                err: .None,
                 os: 0,
             ),
             job: CallMark,
             ..zero
         )
-        var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        var r := core.IoResult(value: 0, err: .None, os: 0)
         unsafe "a is in this frame until IoCall returns" {
             r = core.IoCall(io, raw.OfMut(mut a))
         }
         if sim && Trunc[u32](op) == core.IoOpPathStyle {
-            if r.err != core.SysErr.None || r.value != core.IoPathSim { return false }
+            if r.err != .None || r.value != core.IoPathSim { return false }
             continue
         }
         if sim && (FsOp(Trunc[u32](op)) || Trunc[u32](op) == core.IoOpListen || Trunc[u32](op) == core.IoOpShutdown ||
@@ -96,7 +96,7 @@ CallAll(io: Io, sim: bool, tape: bool): bool {
             // shutdown (rt.SockShutdown), UdpConnect and TryRecvFrom.
             continue
         }
-        want := if sim && Trunc[u32](op) == core.IoOpWall { core.SysErr.None } else { core.SysErr.Unsupported }
+        want := if sim && Trunc[u32](op) == core.IoOpWall { core.SysErr.None } else { .Unsupported }
         if r.err != want { return false }
     }
     // Edge: as in CallMark.
@@ -174,7 +174,7 @@ FsB(s: str): []u8 from s {
 FsHolder(io: Io, h: uint, out: &raw.Atomic[u32]) {
     if rt.FileLock(io, h, true, true).value != 1 { return }
     io.Sleep(time.Millis(3)) else return
-    if rt.FileUnlock(io, h).err == core.SysErr.None {
+    if rt.FileUnlock(io, h).err == .None {
         out.Store(1)
     }
 }
@@ -182,10 +182,10 @@ FsHolder(io: Io, h: uint, out: &raw.Atomic[u32]) {
 // FsRun is the SIM-Call-Fs checks on a task of a Sim; true when each held.
 FsRun(io: Io): bool {
     var ok := true
-    Assert(core.IoMkdir(io, "d").err == core.SysErr.None)
-    Assert(core.IoMkdir(io, "d/sub").err == core.SysErr.None)
+    Assert(core.IoMkdir(io, "d").err == .None)
+    Assert(core.IoMkdir(io, "d/sub").err == .None)
     o := core.IoOpen(io, "d/x", 1)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     h1 := Trunc[uint](o.value)
     Assert(core.IoWrite(io, h1, "abc".AsBytes(), -1).value == 3)
     h2 := Trunc[uint](core.IoOpen(io, "d/x", 0).value)
@@ -195,14 +195,14 @@ FsRun(io: Io): bool {
     ok = ok && rt.FileLock(io, h1, true, true).value == 1
     ok = ok && rt.FileLock(io, h2, false, true).value == 0
     ok = ok && rt.FileLock(io, h2, true, true).value == 0
-    ok = ok && rt.FileUnlock(io, h1).err == core.SysErr.None
+    ok = ok && rt.FileUnlock(io, h1).err == .None
     ok = ok && rt.FileLock(io, h2, false, true).value == 1
     ok = ok && rt.FileLock(io, h1, false, true).value == 1
     ok = ok && rt.FileLock(io, h1, true, true).value == 0
-    ok = ok && rt.FileUnlock(io, h2).err == core.SysErr.None
+    ok = ok && rt.FileUnlock(io, h2).err == .None
     ok = ok && rt.FileLock(io, h1, true, true).value == 1
-    ok = ok && rt.FileUnlock(io, h1).err == core.SysErr.None
-    ok = ok && rt.FileUnlock(io, h1).err == core.SysErr.None
+    ok = ok && rt.FileUnlock(io, h1).err == .None
+    ok = ok && rt.FileUnlock(io, h1).err == .None
     // A waiting Lock gets the lock when its holder drops it at 3 ms, and a
     // deadline ends a waiting Lock with Canceled, the lock not taken.
     held := raw.Atomic[u32].New(0)
@@ -212,7 +212,7 @@ FsRun(io: Io): bool {
         io.Sleep(time.Millis(1)) else {}
         scope d := io.Scope() {
             d.CancelAfter(time.Millis(1))
-            ok = ok && rt.FileLock(io, h2, true, false).err == core.SysErr.Canceled
+            ok = ok && rt.FileLock(io, h2, true, false).err == .Canceled
         }
         ok = ok && rt.FileLock(io, h2, true, false).value == 1
         ok = ok && time.Now(io).Since(t0).Nanos() >= 3_000_000
@@ -221,60 +221,60 @@ FsRun(io: Io): bool {
     // A waiting Lock in a cancelled scope is Canceled before it starts,
     // even on a lock no other handle holds, and takes nothing; TryLock is
     // no cancellation point (RT8-Call-LockCancelFree, as natively).
-    ok = ok && rt.FileUnlock(io, h2).err == core.SysErr.None
+    ok = ok && rt.FileUnlock(io, h2).err == .None
     scope c := io.Scope() {
         c.Cancel()
-        ok = ok && rt.FileLock(io, h2, true, false).err == core.SysErr.Canceled
+        ok = ok && rt.FileLock(io, h2, true, false).err == .Canceled
         ok = ok && rt.FileLock(io, h1, true, true).value == 1
-        ok = ok && rt.FileUnlock(io, h1).err == core.SysErr.None
+        ok = ok && rt.FileUnlock(io, h1).err == .None
     }
     ok = ok && rt.FileLock(io, h2, true, false).value == 1
     ok = ok && rt.FileLock(io, h1, false, true).value == 0
-    Assert(core.IoClose(io, h2).err == core.SysErr.None)
+    Assert(core.IoClose(io, h2).err == .None)
     ok = ok && rt.FileLock(io, h1, true, true).value == 1
-    Assert(core.IoClose(io, h1).err == core.SysErr.None)
+    Assert(core.IoClose(io, h1).err == .None)
     // Stat by a path's bytes.
     var w := Zero[core.IoWords]()
-    ok = ok && rt.StatEx(io, FsB("d/x"), false, mut w).err == core.SysErr.None
+    ok = ok && rt.StatEx(io, FsB("d/x"), false, mut w).err == .None
     ok = ok && w.a == i64(core.IoKindFile) && w.b == 3 && w.d == 0o644 && w.c > 0
     ok = ok && rt.StatEx(
         io,
         FsB("d"),
         true,
         mut w,
-    ).err == core.SysErr.None && w.a == i64(core.IoKindDir)
-    ok = ok && rt.StatEx(io, FsB("d/none"), false, mut w).err == core.SysErr.NotFound
+    ).err == .None && w.a == i64(core.IoKindDir)
+    ok = ok && rt.StatEx(io, FsB("d/none"), false, mut w).err == .NotFound
     var bad: [2]u8 = [b'd', 0xFF]
-    ok = ok && rt.StatEx(io, &bad, false, mut w).err == core.SysErr.Unsupported
+    ok = ok && rt.StatEx(io, &bad, false, mut w).err == .Unsupported
     // A directory opened inside a held one, and entries removed inside it.
     dr := rt.DirOpenAt(io, 0, FsB("d"))
-    ok = ok && dr.err == core.SysErr.None
+    ok = ok && dr.err == .None
     dh := Trunc[uint](dr.value)
     var name: [64]u8 = [0; 64]
     var st := Zero[core.IoStat]()
     var seen := 0
     for {
         r := core.IoReadDir(io, dh, mut name, mut st)
-        if r.err != core.SysErr.None || r.value == 0 { break }
+        if r.err != .None || r.value == 0 { break }
         seen += 1
     }
     ok = ok && seen == 2
     cr := rt.DirOpenAt(io, dh, FsB("sub"))
-    ok = ok && cr.err == core.SysErr.None
-    ok = ok && rt.DirOpenAt(io, dh, FsB("x")).err == core.SysErr.NotDirectory
-    ok = ok && rt.DirOpenAt(io, dh, FsB("sub/y")).err == core.SysErr.InvalidPath
-    ok = ok && rt.DirOpenAt(io, dh, FsB("..")).err == core.SysErr.InvalidPath
-    ok = ok && rt.DirOpenAt(io, dh, FsB("none")).err == core.SysErr.NotFound
-    ok = ok && rt.RemoveAt(io, dh, FsB("x"), true).err == core.SysErr.NotDirectory
-    ok = ok && rt.RemoveAt(io, dh, FsB("sub"), false).err == core.SysErr.IsDirectory
-    ok = ok && rt.RemoveAt(io, dh, FsB("x"), false).err == core.SysErr.None
-    ok = ok && rt.RemoveAt(io, dh, FsB("x"), false).err == core.SysErr.NotFound
+    ok = ok && cr.err == .None
+    ok = ok && rt.DirOpenAt(io, dh, FsB("x")).err == .NotDirectory
+    ok = ok && rt.DirOpenAt(io, dh, FsB("sub/y")).err == .InvalidPath
+    ok = ok && rt.DirOpenAt(io, dh, FsB("..")).err == .InvalidPath
+    ok = ok && rt.DirOpenAt(io, dh, FsB("none")).err == .NotFound
+    ok = ok && rt.RemoveAt(io, dh, FsB("x"), true).err == .NotDirectory
+    ok = ok && rt.RemoveAt(io, dh, FsB("sub"), false).err == .IsDirectory
+    ok = ok && rt.RemoveAt(io, dh, FsB("x"), false).err == .None
+    ok = ok && rt.RemoveAt(io, dh, FsB("x"), false).err == .NotFound
     ok = ok && rt.RemoveNotEmpty(rt.RemoveAt(io, 0, FsB("d"), true))
-    ok = ok && core.IoClose(io, Trunc[uint](cr.value)).err == core.SysErr.None
-    ok = ok && rt.RemoveAt(io, dh, FsB("sub"), true).err == core.SysErr.None
-    ok = ok && core.IoClose(io, dh).err == core.SysErr.None
-    ok = ok && rt.RemoveAt(io, 0, FsB("d"), true).err == core.SysErr.None
-    ok = ok && core.IoStatPath(io, "d", mut st).err == core.SysErr.NotFound
+    ok = ok && core.IoClose(io, Trunc[uint](cr.value)).err == .None
+    ok = ok && rt.RemoveAt(io, dh, FsB("sub"), true).err == .None
+    ok = ok && core.IoClose(io, dh).err == .None
+    ok = ok && rt.RemoveAt(io, 0, FsB("d"), true).err == .None
+    ok = ok && core.IoStatPath(io, "d", mut st).err == .NotFound
     return ok
 }
 
@@ -309,24 +309,24 @@ FoRun(io: Io): bool {
     rw := base | core.IoOpenRead | core.IoOpenWrite
     // No access asked: EINVAL. Missing without create: NotFound.
     ok = ok && core.IoOpen(io, "o", base).os == 22
-    ok = ok && core.IoOpen(io, "o", rw).err == core.SysErr.NotFound
+    ok = ok && core.IoOpen(io, "o", rw).err == .NotFound
     c := core.IoOpen(io, "o", rw | core.IoOpenCreate | core.IoOpenExclusive)
-    ok = ok && c.err == core.SysErr.None
+    ok = ok && c.err == .None
     h := Trunc[uint](c.value)
     ok = ok && core.IoWrite(io, h, "hello".AsBytes(), -1).value == 5
-    ok = ok && core.IoClose(io, h).err == core.SysErr.None
+    ok = ok && core.IoClose(io, h).err == .None
     ok = ok && core.IoOpen(
         io,
         "o",
         rw | core.IoOpenCreate | core.IoOpenExclusive,
-    ).err == core.SysErr.Exists
+    ).err == .Exists
     // Append: each write at the end, whatever position it names.
     a := core.IoOpen(io, "o", base | core.IoOpenAppend)
-    ok = ok && a.err == core.SysErr.None
+    ok = ok && a.err == .None
     ah := Trunc[uint](a.value)
     ok = ok && core.IoWrite(io, ah, "!".AsBytes(), 0).value == 1
     ok = ok && core.IoWrite(io, ah, "?".AsBytes(), -1).value == 1
-    ok = ok && core.IoClose(io, ah).err == core.SysErr.None
+    ok = ok && core.IoClose(io, ah).err == .None
     r := core.IoOpen(io, "o", base | core.IoOpenRead)
     rh := Trunc[uint](r.value)
     var b: [16]u8 = [0; 16]
@@ -337,19 +337,19 @@ FoRun(io: Io): bool {
         0,
     ).value == 7 && b[0] == b'h' && b[5] == b'!' && b[6] == b'?'
     // A read-only handle does not write.
-    ok = ok && core.IoWrite(io, rh, "x".AsBytes(), -1).err == core.SysErr.Denied
-    ok = ok && core.IoClose(io, rh).err == core.SysErr.None
+    ok = ok && core.IoWrite(io, rh, "x".AsBytes(), -1).err == .Denied
+    ok = ok && core.IoClose(io, rh).err == .None
     // Write without truncate keeps the rest; truncate empties the file.
     wv := core.IoOpen(io, "o", base | core.IoOpenWrite)
     wh := Trunc[uint](wv.value)
     ok = ok && core.IoWrite(io, wh, "J".AsBytes(), -1).value == 1
-    ok = ok && core.IoClose(io, wh).err == core.SysErr.None
+    ok = ok && core.IoClose(io, wh).err == .None
     t := core.IoOpen(io, "o", rw | core.IoOpenTruncate)
     th := Trunc[uint](t.value)
     ok = ok && core.IoRead(io, th, mut b, 0).value == 0
-    ok = ok && core.IoClose(io, th).err == core.SysErr.None
+    ok = ok && core.IoClose(io, th).err == .None
     // The legacy mode 2 writes the file as it is.
-    ok = ok && core.IoOpen(io, "none", 2).err == core.SysErr.NotFound
+    ok = ok && core.IoOpen(io, "none", 2).err == .NotFound
     return ok
 }
 
@@ -380,14 +380,12 @@ test "SIM-Call-Open a Sim opens in the options form fs.OpenWith passes: create, 
 // its close; and an address the Sim cannot read is InvalidAddress.
 ListenSimTask(io: Io, out: &raw.Atomic[u32]) {
     l := rt.ListenWith(io, "127.0.0.1:7400", 4, false)
-    if l.err != core.SysErr.None || l.value == 0 || l.os != 7400 { return }
-    if rt.ListenWith(io, "127.0.0.1:7400", 0, true).err != core.SysErr.AddrInUse { return }
-    if rt.CloseRuntimeHandle(Trunc[uint](l.value)).err != core.SysErr.None { return }
+    if l.err != .None || l.value == 0 || l.os != 7400 { return }
+    if rt.ListenWith(io, "127.0.0.1:7400", 0, true).err != .AddrInUse { return }
+    if rt.CloseRuntimeHandle(Trunc[uint](l.value)).err != .None { return }
     m := rt.ListenWith(io, "127.0.0.1:7400", 0, true)
-    if m.err != core.SysErr.None || rt.CloseRuntimeHandle(Trunc[uint](m.value)).err != core.SysErr.None {
-        return
-    }
-    if rt.ListenWith(io, "nowhere", 0, true).err != core.SysErr.InvalidAddress { return }
+    if m.err != .None || rt.CloseRuntimeHandle(Trunc[uint](m.value)).err != .None { return }
+    if rt.ListenWith(io, "nowhere", 0, true).err != .InvalidAddress { return }
     out.Store(1)
 }
 
@@ -424,7 +422,7 @@ CancelEntriesTask(io: Io, out: &raw.Atomic[u32]) {
         ok = ok && core.IoListen(io, "127.0.0.1:7500").err == c
         ok = ok && core.IoDial(io, "127.0.0.1:7500").err == c
     }
-    ok = ok && core.IoOpen(io, "missing", 0).err == core.SysErr.NotFound
+    ok = ok && core.IoOpen(io, "missing", 0).err == .NotFound
     if ok {
         out.Store(1)
     }
@@ -451,7 +449,7 @@ ShutdownRead(io: Io, h: uint, buf: mut []u8, n: int): int {
     var got := 0
     for got < n {
         r := core.IoRecv(io, h, mut buf[got..n])
-        if r.err != core.SysErr.None { return -1 }
+        if r.err != .None { return -1 }
         if r.value == 0 { break }
         got += Trunc[int](r.value)
     }
@@ -465,7 +463,7 @@ ShutdownSimTask(io: Io, out: &raw.Atomic[u32]) {
     l := core.IoListen(io, "127.0.0.1:7410")
     d := core.IoDial(io, "127.0.0.1:7410")
     a := core.IoAccept(io, Trunc[uint](l.value))
-    if l.err != core.SysErr.None || d.err != core.SysErr.None || a.err != core.SysErr.None {
+    if l.err != .None || d.err != .None || a.err != .None {
         out.Store(2)
         return
     }
@@ -478,7 +476,7 @@ ShutdownSimTask(io: Io, out: &raw.Atomic[u32]) {
     // stream.
     if core.IoSend(io, dh, "abc".AsBytes()).value != 3 {
         step = 3
-    } else if rt.SockShutdown(io, dh, 1).err != core.SysErr.None {
+    } else if rt.SockShutdown(io, dh, 1).err != .None {
         step = 4
     } else if ShutdownRead(io, ah, mut buf, 8) != 3 || buf[0] != 0x61 || buf[2] != 0x63 {
         step = 5
@@ -487,20 +485,20 @@ ShutdownSimTask(io: Io, out: &raw.Atomic[u32]) {
         step = 6
     } else if ShutdownRead(io, dh, mut buf, 3) != 3 || buf[0] != 0x78 {
         step = 7
-    } else if core.IoSend(io, dh, "q".AsBytes()).err != core.SysErr.Reset {
+    } else if core.IoSend(io, dh, "q".AsBytes()).err != .Reset {
         // A send on the shut side is Reset; a second shutdown succeeds.
         step = 8
-    } else if rt.SockShutdown(io, dh, 1).err != core.SysErr.None {
+    } else if rt.SockShutdown(io, dh, 1).err != .None {
         step = 9
-    } else if rt.SockShutdown(io, ah, 0).err != core.SysErr.None {
+    } else if rt.SockShutdown(io, ah, 0).err != .None {
         // Read shut: this end's receives answer 0.
         step = 10
     } else if core.IoRecv(io, ah, mut buf).value != 0 {
         step = 11
-    } else if rt.SockShutdown(io, ah, 3).err != core.SysErr.Other {
+    } else if rt.SockShutdown(io, ah, 3).err != .Other {
         // An unknown how is Other; a listener is no stream.
         step = 12
-    } else if rt.SockShutdown(io, lh, 2).err != core.SysErr.Closed {
+    } else if rt.SockShutdown(io, lh, 2).err != .Closed {
         step = 13
     }
     _ = core.IoClose(io, dh)
@@ -528,7 +526,7 @@ test "under a Sim a stream's shutdown ends the peer's reads after the bytes sent
 ShutdownParked(io: Io, h: uint, out: &raw.Atomic[u32]) {
     var buf: [4]u8 = [0; 4]
     r := core.IoRecv(io, h, mut buf)
-    if r.err == core.SysErr.None && r.value == 0 {
+    if r.err == .None && r.value == 0 {
         out.Store(1)
     }
 }
@@ -540,9 +538,7 @@ ShutdownWakeTask(io: Io, out: &raw.Atomic[u32]) {
     l := core.IoListen(io, "127.0.0.1:7411")
     d := core.IoDial(io, "127.0.0.1:7411")
     a := core.IoAccept(io, Trunc[uint](l.value))
-    if l.err != core.SysErr.None || d.err != core.SysErr.None || a.err != core.SysErr.None {
-        return
-    }
+    if l.err != .None || d.err != .None || a.err != .None { return }
     got := raw.Atomic[u32].New(0)
     scope s := io.Scope() {
         s.go ShutdownParked(io, Trunc[uint](a.value), &got)
@@ -577,7 +573,7 @@ MainStatUntilCut(io: Io, p: str, limit: int): int {
     var w := Zero[core.IoWords]()
     for k in 0..limit {
         r := rt.StatEx(io, p.AsBytes(), false, mut w)
-        if r.err == core.SysErr.Canceled { return k }
+        if r.err == .Canceled { return k }
     }
     return -1
 }
@@ -588,13 +584,13 @@ test "under a Sim with main alone, a scope's cancel or deadline cuts stat, readd
         return
     }
     io := s.Io()
-    Assert(core.IoMkdir(io, "d").err == core.SysErr.None)
+    Assert(core.IoMkdir(io, "d").err == .None)
     f := core.IoOpen(io, "d/f", 1)
-    Assert(f.err == core.SysErr.None)
+    Assert(f.err == .None)
     // A cancelled scope: the stat and the directory fill are Canceled
     // before they start.
     dh := core.IoOpenDir(io, "d")
-    Assert(dh.err == core.SysErr.None)
+    Assert(dh.err == .None)
     scope c := io.Scope() {
         c.Cancel()
         Assert(MainStatUntilCut(io, "d/f", 1) == 0)
@@ -605,7 +601,7 @@ test "under a Sim with main alone, a scope's cancel or deadline cuts stat, readd
             Trunc[uint](dh.value),
             mut name,
             mut st,
-        ).err == core.SysErr.Canceled)
+        ).err == .Canceled)
     }
     rt.Abandon(Trunc[uint](dh.value))
     // A 1 ms deadline: the stats run on the simulated disk's clock until
@@ -620,16 +616,16 @@ test "under a Sim with main alone, a scope's cancel or deadline cuts stat, readd
     Assert(took >= 1_000_000 && took < 2_000_000)
     // A waiting Lock against another handle's: cut at its 1 ms deadline.
     g := core.IoOpen(io, "d/f", 0)
-    Assert(g.err == core.SysErr.None)
+    Assert(g.err == .None)
     Assert(rt.FileLock(io, Trunc[uint](f.value), true, true).value == 1)
     t1 := time.Now(io)
-    var lr := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var lr := core.IoResult(value: 0, err: .None, os: 0)
     scope d := io.Scope() {
         d.CancelAfter(time.Millis(1))
         lr = rt.FileLock(io, Trunc[uint](g.value), true, false)
     }
     lt := time.Now(io).Since(t1).Nanos()
-    Assert(lr.err == core.SysErr.Canceled && lt >= 1_000_000 && lt < 2_000_000)
+    Assert(lr.err == .Canceled && lt >= 1_000_000 && lt < 2_000_000)
     // A Sleep: ended at the deadline's clock.
     t2 := time.Now(io)
     var cut := false
@@ -653,29 +649,29 @@ test "under a Sim, File.Truncate shortens and lengthens a file (zeros past the o
     }
     io := s.Io()
     o := core.IoOpen(io, "f.bin", 1)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     h := Trunc[uint](o.value)
     var big: [6000]u8 = [7; 6000]
     Assert(core.IoWrite(io, h, &big, 0).value == 6000)
-    Assert(core.IoSync(io, h).err == core.SysErr.None)
+    Assert(core.IoSync(io, h).err == .None)
     // Shorter: 4,100 bytes, the tail of the second page gone.
-    Assert(rt.FileTruncate(io, h, 4100).err == core.SysErr.None)
+    Assert(rt.FileTruncate(io, h, 4100).err == .None)
     Assert(core.IoSize(io, h).value == 4100)
     // Longer again: zeros past 4,100, not the old sevens.
-    Assert(rt.FileTruncate(io, h, 5000).err == core.SysErr.None)
+    Assert(rt.FileTruncate(io, h, 5000).err == .None)
     var buf: [8]u8 = [0; 8]
     Assert(core.IoRead(io, h, mut buf, 4096).value == 8)
     Assert(buf[0] == 7 && buf[3] == 7 && buf[4] == 0 && buf[7] == 0)
-    Assert(rt.FileTruncate(io, h, 5).err == core.SysErr.None && core.IoSize(io, h).value == 5)
-    Assert(rt.FileTruncate(io, h, -1).err == core.SysErr.Other)
+    Assert(rt.FileTruncate(io, h, 5).err == .None && core.IoSize(io, h).value == 5)
+    Assert(rt.FileTruncate(io, h, -1).err == .Other)
     // Not synced: a restart keeps the synced 6,000 bytes.
     rt.Abandon(h)
     io2 := s.Restart()
     r := core.IoOpen(io2, "f.bin", 0)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     rh := Trunc[uint](r.value)
     Assert(core.IoSize(io2, rh).value == 6000)
-    Assert(rt.FileTruncate(io2, rh, 1).err == core.SysErr.Denied)
+    Assert(rt.FileTruncate(io2, rh, 1).err == .Denied)
     rt.Abandon(rh)
     s.Free()
 }
@@ -687,11 +683,11 @@ RunUdpCallOps(io: Io, a_port: u16, b_port: u16): int {
     la := core.IoAddr(ip, port: a_port, v6: false, zone: 0)
     lb := core.IoAddr(ip, port: b_port, v6: false, zone: 0)
     ra := core.IoUdp(io, la)
-    if ra.err != core.SysErr.None { return -1 }
+    if ra.err != .None { return -1 }
     ha := Trunc[uint](ra.value)
     pa := core.IoAddr(ip, port: Trunc[u16](ra.os), v6: false, zone: 0)
     rb := core.IoUdp(io, lb)
-    if rb.err != core.SysErr.None {
+    if rb.err != .None {
         rt.Abandon(ha)
         return -2
     }
@@ -699,7 +695,7 @@ RunUdpCallOps(io: Io, a_port: u16, b_port: u16): int {
     pb := core.IoAddr(ip, port: Trunc[u16](rb.os), v6: false, zone: 0)
 
     rc := task.NativeUdpConnect(io, ha, pb)
-    if rc.err != core.SysErr.None {
+    if rc.err != .None {
         rt.Abandon(ha)
         rt.Abandon(hb)
         return -3
@@ -708,7 +704,7 @@ RunUdpCallOps(io: Io, a_port: u16, b_port: u16): int {
     var from := Zero[core.IoAddr]()
     // Empty TryRecvFrom -> value -1, err None.
     rt0 := task.NativeTryRecvFrom(io, ha, mut rbuf, mut from)
-    if rt0.err != core.SysErr.None || rt0.value != -1 {
+    if rt0.err != .None || rt0.value != -1 {
         rt.Abandon(ha)
         rt.Abandon(hb)
         return -4
@@ -718,7 +714,7 @@ RunUdpCallOps(io: Io, a_port: u16, b_port: u16): int {
     var got := -1
     for _ in 0..200 {
         rt1 := task.NativeTryRecvFrom(io, ha, mut rbuf, mut from)
-        if rt1.err == core.SysErr.None && rt1.value == 3 {
+        if rt1.err == .None && rt1.value == 3 {
             got = int(rbuf[0]) + int(rbuf[1]) + int(rbuf[2])
             break
         }

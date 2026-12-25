@@ -92,7 +92,7 @@ ClientFlightsWith[W: Wire](
     try crypto.Random(io, mut shares.x25519)
     shares.x25519_pub = crypto.X25519(&shares.x25519, &X25519Base)
     var m := Hello(sni: "", suites, alpn: c.alpn, group: GroupX25519, cookie: b"", ..zero)
-    if !quic && c.min_version == Version.Tls12 {
+    if !quic && c.min_version == .Tls12 {
         // The TLS 1.2 client is on (client12.mk).
         m.suites = try WithSuites12(a, suites)
     }
@@ -210,7 +210,7 @@ ClientFlightsWith[W: Wire](
             try Bad(mut hs.alert, AlertUnexpectedMessage)
         }
         if m.group == GroupP256 {
-            sec := crypto.EcSecret.Generate(io, crypto.Curve.P256) else e {
+            sec := crypto.EcSecret.Generate(io, .P256) else e {
                 match e {
                     Canceled {
                         fail Canceled
@@ -507,10 +507,7 @@ ClientWith(
         s.CancelAfter(c.handshake)
         r := ClientHandshake(h, io, &conn, c, host, suites, b.Ref()) else e {
             FreeHalves(b, h)
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             if task.LimitHit(&s, canceled) { fail time.TimedOut }
             fail e
         }

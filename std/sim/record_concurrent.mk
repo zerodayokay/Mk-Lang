@@ -357,7 +357,6 @@ TaskIsWaitingElsewhere(t: &Tape, key: u64): bool {
 // AdvanceInstantEvents advances t.next_idx across already-consumed events,
 // due OFire records and OTaskEnd markers whose tasks have already exited.
 AdvanceInstantEvents(t: mut Tape, slot: int) {
-    _ = slot
     for !t.diverged && t.next_idx < t.events.Len() {
         ev := t.events.Get(t.next_idx)
         if ev.consumed {
@@ -469,10 +468,10 @@ CompleteConcurrentEvent(
     t.events.Mut(idx).consumed = true
     err := DecodeSysErr(ev.errw)
     var r := core.IoResult(value: ev.value, err, os: ev.os)
-    if err == core.SysErr.None && hfx == HNew {
+    if err == .None && hfx == HNew {
         if ev.value < 0 {
             t.diverged = true
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         live := rt.NewSocketHandle(0, 0)
         DropHandle(t, live)
@@ -481,12 +480,12 @@ CompleteConcurrentEvent(
                 MarkForeign(live, raw.Null[u8](), 0, 0)
                 rt.Abandon(live)
             }
-            return Fail(core.SysErr.NoSpace)
+            return Fail(.NoSpace)
         }
         MarkForeign(live, raw.Null[u8](), 0, 0)
         r = core.IoResult(value: Cast[i64](live), err, os: ev.os)
     }
-    if err == core.SysErr.None && hfx == HClose {
+    if err == .None && hfx == HClose {
         for j in 0..t.hmap.Len() {
             if t.hmap.Get(j).live == h {
                 _ = t.hmap.RemoveAt(j)
@@ -532,23 +531,23 @@ TakeConcurrent(
     rt_id := CurrentRuntimeTaskId()
     for {
         e := EnterTape(io)
-        if !e.ok { return Fail(core.SysErr.Canceled) }
+        if !e.ok { return Fail(.Canceled) }
         t := TapeOf(&e)
         if t.diverged {
             UnlockSlot(e.slot)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         AdvanceInstantEvents(t, e.slot)
         if t.diverged {
             WakeBarrier(e.slot)
             UnlockSlot(e.slot)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         ti := EnsureTaskRec(t, rt_id)
         if ti < 0 || t.diverged {
             WakeBarrier(e.slot)
             UnlockSlot(e.slot)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         rec := RecOf(&t, h)
         full_d := FnvU64(d, u64(rec))
@@ -559,7 +558,7 @@ TakeConcurrent(
                 t.diverged = true
                 WakeBarrier(e.slot)
                 UnlockSlot(e.slot)
-                return Fail(core.SysErr.Canceled)
+                return Fail(.Canceled)
             }
         }
         idx := FindNextTaskEvent(&t, my_key)
@@ -567,21 +566,21 @@ TakeConcurrent(
             t.diverged = true
             WakeBarrier(e.slot)
             UnlockSlot(e.slot)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         ev := t.events.Get(idx)
         if ev.op != op || ev.digest != full_d || ev.n > out.Len() + out2.Len() {
             t.diverged = true
             WakeBarrier(e.slot)
             UnlockSlot(e.slot)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         if ev.errw == u32(core.SysErr.None) && bd.max >= 0 {
             if ev.value < 0 || ev.value > bd.max || (ev.value > 0 || ev.n > 0) && i64(bd.hdr) + ev.value * i64(bd.unit) > i64(ev.n) {
                 t.diverged = true
                 WakeBarrier(e.slot)
                 UnlockSlot(e.slot)
-                return Fail(core.SysErr.Canceled)
+                return Fail(.Canceled)
             }
         }
         if !t.ordered || idx == t.next_idx {
@@ -598,7 +597,7 @@ TakeConcurrent(
             t.diverged = true
             WakeBarrier(e.slot)
             UnlockSlot(e.slot)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         prev_next := t.next_idx
         t.task_map.Mut(ti).waiting = true
@@ -611,7 +610,7 @@ TakeConcurrent(
         timed_out := WaitOnBarrier(e.slot, epoch, timeout_ns)
 
         e2 := EnterTape(io)
-        if !e2.ok { return Fail(core.SysErr.Canceled) }
+        if !e2.ok { return Fail(.Canceled) }
         t2 := TapeOf(&e2)
         ti2 := FindTaskRec(&t2, rt_id)
         if ti2 >= 0 {
@@ -623,7 +622,7 @@ TakeConcurrent(
             t2.diverged = true
             WakeBarrier(e2.slot)
             UnlockSlot(e2.slot)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         UnlockSlot(e2.slot)
     }
@@ -669,11 +668,11 @@ ReplayDeadlineConcurrent(io: Io, a: uint, rec: *u8, nanos: i64): core.IoResult {
         t2.diverged = true
         WakeBarrier(e2.slot)
         UnlockSlot(e2.slot)
-        return Fail(core.SysErr.Canceled)
+        return Fail(.Canceled)
     }
     if t2.diverged {
         UnlockSlot(e2.slot)
-        return Fail(core.SysErr.Canceled)
+        return Fail(.Canceled)
     }
     if r.value >= 0 {
         fire := r.os == 1

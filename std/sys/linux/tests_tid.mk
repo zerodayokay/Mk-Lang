@@ -13,7 +13,6 @@
 // escape, so each frame keeps its stack bytes. Run by `mk test --std=std.sys
 // --target x86_64-linux -run Tid`.
 
-import std.core
 import std.raw
 
 struct TidState {
@@ -103,7 +102,7 @@ test "Tid concurrent threads: ThreadId is gettid at entry, again, and in deeper 
     bad := Tid.bad.Load()
     base := Tid.runs.Load()
     for _ in 0..TidConcurrent {
-        Assert(ThreadStart(TidDeepEntry, raw.Null[u8](), TidDeepStack).err == core.SysErr.None)
+        Assert(ThreadStart(TidDeepEntry, raw.Null[u8](), TidDeepStack).err == .None)
     }
     Assert(TidAwait(base, u64(TidConcurrent)))
     Assert(Tid.bad.Load() == bad)
@@ -113,7 +112,7 @@ test "Tid reused entries and stacks: each new thread gets its own id" {
     bad := Tid.bad.Load()
     for _ in 0..TidSequential {
         base := Tid.runs.Load()
-        Assert(ThreadStart(TidShallowEntry, raw.Null[u8](), TidSmallStack).err == core.SysErr.None)
+        Assert(ThreadStart(TidShallowEntry, raw.Null[u8](), TidSmallStack).err == .None)
         Assert(TidAwait(base, 1))
     }
     Assert(Tid.bad.Load() == bad)

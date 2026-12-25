@@ -97,7 +97,7 @@ enum Kind {
 /// O(fields squared) at compile time (the help column); allocates in the
 /// run's arena.
 export Args(g: mut Gen, t: Type) {
-    if t.Kind() != TypeKind.Struct {
+    if t.Kind() != .Struct {
         g.FailOn(t, "cli.Args: only a struct can describe command-line arguments")
         return
     }
@@ -110,14 +110,14 @@ export Args(g: mut Gen, t: Type) {
             return
         }
         k := KindOf(f.Type())
-        if k == Kind.Refused {
+        if k == .Refused {
             g.FailAt(
                 f,
                 "cli.Args: a field must be bool (a flag), int or str (an option), ?int or ?str (an optional option), or []str (the positionals)",
             )
             return
         }
-        if k == Kind.Positionals {
+        if k == .Positionals {
             npos += 1
             if npos > 1 {
                 g.FailAt(f, "cli.Args: only one []str field can take the positionals")
@@ -138,28 +138,28 @@ export Args(g: mut Gen, t: Type) {
 // KindOf classifies a field's type.
 KindOf(ty: Type): Kind {
     k := ty.Kind()
-    if k == TypeKind.Scalar {
+    if k == .Scalar {
         return match ty.Text() {
-            "bool" { Kind.Flag }
-            "int" { Kind.IntOpt }
-            "str" { Kind.StrOpt }
-            _ { Kind.Refused }
+            "bool" { .Flag }
+            "int" { .IntOpt }
+            "str" { .StrOpt }
+            _ { .Refused }
         }
     }
-    if k == TypeKind.Optional {
+    if k == .Optional {
         e := ty.Elem()
-        if e.Kind() != TypeKind.Scalar { return Kind.Refused }
+        if e.Kind() != .Scalar { return .Refused }
         return match e.Text() {
-            "int" { Kind.MaybeInt }
-            "str" { Kind.MaybeStr }
-            _ { Kind.Refused }
+            "int" { .MaybeInt }
+            "str" { .MaybeStr }
+            _ { .Refused }
         }
     }
-    if k == TypeKind.Slice {
+    if k == .Slice {
         e := ty.Elem()
-        if e.Kind() == TypeKind.Scalar && e.Text() == "str" { return Kind.Positionals }
+        if e.Kind() == .Scalar && e.Text() == "str" { return .Positionals }
     }
-    return Kind.Refused
+    return .Refused
 }
 
 // Both generators borrow a contiguous run of positionals. At the first
@@ -230,19 +230,19 @@ EmitParse(g: mut Gen, t: Type, fs: []Field, takes_pos: bool) {
     // first, since a required option before it in T refers to it.
     var has_help := false
     for f in fs {
-        if f.Name() == "help" && KindOf(f.Type()) == Kind.Flag {
+        if f.Name() == "help" && KindOf(f.Type()) == .Flag {
             has_help = true
         }
     }
     help := g.Fresh("help")
     for f in fs {
         k := KindOf(f.Type())
-        x := if has_help && f.Name() == "help" && k == Kind.Flag { help } else { g.Fresh(f.Name()) }
+        x := if has_help && f.Name() == "help" && k == .Flag { help } else { g.Fresh(f.Name()) }
         name := g.Str(OptionName(&g, f.Name()))
         if n > 0 {
             lit = lit.Then(quote { , })
         }
-        if k == Kind.Flag {
+        if k == .Flag {
             decls.Add(quote {
                 var $x := false
             })
@@ -259,14 +259,14 @@ EmitParse(g: mut Gen, t: Type, fs: []Field, takes_pos: bool) {
             })
             lit = lit.Then(quote { $(f.Name()): $x })
             narms += 1
-        } else if k == Kind.Positionals {
+        } else if k == .Positionals {
             lit = lit.Then(quote { $(f.Name()): $pos })
         } else {
             // After the value is taken, i is its index, `=` form or not.
             var take := quote {
                 $x = some($val)
             }
-            if k == Kind.IntOpt || k == Kind.MaybeInt {
+            if k == .IntOpt || k == .MaybeInt {
                 v := g.Fresh("v")
                 take = quote {
                     $v := $val.ParseInt() else fail cli.Invalid(arg: $i)
@@ -295,12 +295,12 @@ EmitParse(g: mut Gen, t: Type, fs: []Field, takes_pos: bool) {
             // A required option's else block fails with Missing, or gives
             // its zero under --help. The literal's fields are evaluated in
             // order, so the first missing field is the one reported.
-            if k == Kind.MaybeInt || k == Kind.MaybeStr {
+            if k == .MaybeInt || k == .MaybeStr {
                 lit = lit.Then(quote { $(f.Name()): $x })
             } else if !has_help {
                 lit = lit.Then(quote { $(f.Name()): $x else fail cli.Missing(field: $(n)) })
             } else {
-                zero := if k == Kind.IntOpt { quote { 0 } } else { quote { "" } }
+                zero := if k == .IntOpt { quote { 0 } } else { quote { "" } }
                 lit = lit.Then(quote { $(f.Name()): $x else { if $help { $zero } else { fail cli.Missing(field: $(n)) } } })
             }
             narms += 1
@@ -388,7 +388,7 @@ LeftCell(g: &Gen, f: &Field): str from g {
     a := g.Arena()
     k := KindOf(f.Type())
     var t := Text.New(a)
-    if k == Kind.Positionals {
+    if k == .Positionals {
         t.Push("<").Must()
         t.Push(OptionName(g, f.Name())).Must()
         t.Push(">...").Must()
@@ -396,9 +396,9 @@ LeftCell(g: &Gen, f: &Field): str from g {
     }
     t.Push("--").Must()
     t.Push(OptionName(g, f.Name())).Must()
-    if k == Kind.IntOpt || k == Kind.MaybeInt {
+    if k == .IntOpt || k == .MaybeInt {
         t.Push(" <int>").Must()
-    } else if k == Kind.StrOpt || k == Kind.MaybeStr {
+    } else if k == .StrOpt || k == .MaybeStr {
         t.Push(" <str>").Must()
     }
     return a.Dup(t.Str()).Must()
@@ -417,7 +417,7 @@ UsageText(g: &Gen, fs: []Field): str from g {
         if w > width {
             width = w
         }
-        if KindOf(f.Type()) != Kind.Positionals {
+        if KindOf(f.Type()) != .Positionals {
             nopt += 1
         }
     }
@@ -425,7 +425,7 @@ UsageText(g: &Gen, fs: []Field): str from g {
     if nopt > 0 {
         t.Push("Options:\n").Must()
         for f in fs {
-            if KindOf(f.Type()) != Kind.Positionals {
+            if KindOf(f.Type()) != .Positionals {
                 Entry(mut t, g, &f, width + 4)
             }
         }
@@ -433,7 +433,7 @@ UsageText(g: &Gen, fs: []Field): str from g {
     if nopt < fs.Len() {
         t.Push("Arguments:\n").Must()
         for f in fs {
-            if KindOf(f.Type()) == Kind.Positionals {
+            if KindOf(f.Type()) == .Positionals {
                 Entry(mut t, g, &f, width + 4)
             }
         }
@@ -451,12 +451,12 @@ Entry(t: mut Text, g: &Gen, f: &Field, col: int) {
     t.Push(cell).Must()
     k := KindOf(f.Type())
     doc := f.Doc()
-    help := if k != Kind.IntOpt && k != Kind.StrOpt {
+    help := if k != .IntOpt && k != .StrOpt {
         doc
     } else if doc == "" {
         "(required)"
     } else {
-        g.Arena().Fmt("{doc} (required)", (doc)).Must()
+        g.Arena().Fmt("{doc} (required)").Must()
     }
     if help == "" {
         t.Push("\n").Must()

@@ -71,9 +71,8 @@ Reach(
 Tunnel(a: &Arena, io: Io, c: &net.Conn, host: str, port: int, limit: int): Error!void {
     t := if host.Has(":") { try a.Fmt(
         "[{host}]:{port}",
-        (host, port),
-    ) } else { try a.Fmt("{host}:{port}", (host, port)) }
-    req := try a.Fmt("CONNECT {t} HTTP/1.1\r\nHost: {t}\r\n\r\n", (t))
+    ) } else { try a.Fmt("{host}:{port}") }
+    req := try a.Fmt("CONNECT {t} HTTP/1.1\r\nHost: {t}\r\n\r\n")
     try c.WriteAll(io, req.AsBytes())
     var b := try a.Slice[u8](256)
     var e := 0

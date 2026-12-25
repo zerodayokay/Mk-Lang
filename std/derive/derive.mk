@@ -41,11 +41,11 @@ import std.codegen
 /// second Eq for T is E0704. Runs at compile time, O(fields); allocates
 /// the emitted code in the run's arena. The emitted Eq allocates nothing.
 export Eq(g: mut Gen, t: Type) {
-    if t.Kind() == TypeKind.Enum {
+    if t.Kind() == .Enum {
         EqEnum(g, t)
         return
     }
-    if t.Kind() != TypeKind.Struct {
+    if t.Kind() != .Struct {
         g.FailOn(t, "derive.Eq: only a struct or an enum can be derived")
         return
     }
@@ -80,11 +80,11 @@ export Eq(g: mut Gen, t: Type) {
 /// E0903 and E0905 as for Eq. Runs at compile time, O(fields); allocates
 /// the emitted code in the run's arena. The emitted Hash allocates nothing.
 export Hash(g: mut Gen, t: Type) {
-    if t.Kind() == TypeKind.Enum {
+    if t.Kind() == .Enum {
         HashEnum(g, t)
         return
     }
-    if t.Kind() != TypeKind.Struct {
+    if t.Kind() != .Struct {
         g.FailOn(t, "derive.Hash: only a struct or an enum can be derived")
         return
     }
@@ -118,11 +118,11 @@ export Hash(g: mut Gen, t: Type) {
 /// the emitted code in the run's arena. The emitted Format writes to its
 /// Writer and fails only when the Writer does.
 export Format(g: mut Gen, t: Type) {
-    if t.Kind() == TypeKind.Enum {
+    if t.Kind() == .Enum {
         FormatEnum(g, t)
         return
     }
-    if t.Kind() != TypeKind.Struct {
+    if t.Kind() != .Struct {
         g.FailOn(t, "derive.Format: only a struct or an enum can be derived")
         return
     }

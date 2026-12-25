@@ -49,7 +49,7 @@ export File.Seek(mut self, io: Io, pos: i64, from: Whence): Error!i64 {
         // A handle on the poller answers from its record today, so a FIFO
         // there is not found yet.
         probe := rt.FileSeek(io, self.cur.h, 0, 1)
-        if probe.err != core.SysErr.Unsupported {
+        if probe.err != .Unsupported {
             _ = try Check(probe)
         }
         self.flags = self.flags | FileSeeks

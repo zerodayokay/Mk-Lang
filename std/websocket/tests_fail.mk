@@ -153,7 +153,7 @@ SendNote(c: &Conn, io: Io, nap: i64, start: time.Instant, code: &Mutex[int], at:
         io.Sleep(core.DurationOf(nap)) else return
     }
     var got := -1
-    c.Send(io, Kind.Binary, "x".AsBytes()) else e {
+    c.Send(io, .Binary, "x".AsBytes()) else e {
         got = CodeOf(e)
     }
     Note(code, io, got)
@@ -258,7 +258,7 @@ test "a Recv whose pong cannot be written fails with that error and does not del
     Assert(RecvCode(&sv, sys.arena, io) == 0)
     Assert(RecvCode(&sv, sys.arena, io) == 0)
     var later := -9
-    sv.Send(io, Kind.Binary, "x".AsBytes()) else e {
+    sv.Send(io, .Binary, "x".AsBytes()) else e {
         later = CodeOf(e)
     }
     Assert(later == 0)
@@ -272,7 +272,7 @@ CutSend(c: &Conn, io: Io): int {
     var code := -1
     scope inner := io.Scope() {
         inner.go CancelAt(&inner, io, 5_000_000)
-        c.Send(io, Kind.Binary, "x".AsBytes()) else e {
+        c.Send(io, .Binary, "x".AsBytes()) else e {
             code = CodeOf(e)
         }
     }

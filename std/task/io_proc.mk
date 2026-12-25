@@ -60,13 +60,13 @@ ClosePipe(os: uint) {
 // OutOfMemory): a child left running unwatched would keep what it
 // inherited (a Supervise listener) past its caller's end.
 NativeSpawn(io: Io, args: []str, child: mut core.IoChild): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     var a := SpawnArgs(args: raw.Null[str](), n: args.Len(), child: *child, inherit: 0)
     unsafe "args is the caller's for the call" {
         a.args = raw.Data(args)
         if child.inherit != 0 {
             rec := rt.Rec(child.inherit)
-            if (*rec).kind != rt.KindSocket { return ErrOf(core.SysErr.Other) }
+            if (*rec).kind != rt.KindSocket { return ErrOf(.Other) }
             a.inherit = (*rec).os
         }
     }
@@ -82,7 +82,7 @@ NativeSpawn(io: Io, args: []str, child: mut core.IoChild): core.IoResult {
         op.buf = raw.PtrCast[SpawnArgs, u8](raw.OfMut(mut a))
     }
     r := OnPool(io, JobSpawn, mut op)
-    if r.err != core.SysErr.None { return r }
+    if r.err != .None { return r }
     var hs: [3]uint = [0; 3]
     var ok := true
     for i in 0..3 {
@@ -114,7 +114,7 @@ NativeSpawn(io: Io, args: []str, child: mut core.IoChild): core.IoResult {
         } else if rt.ProcHandleIsFd() {
             _ = sys.Close(os)
         }
-        return ErrOf(core.SysErr.Other)
+        return ErrOf(.Other)
     }
     child.pipes = hs
     child.pid = a.child.pid
@@ -128,10 +128,10 @@ NativeSpawn(io: Io, args: []str, child: mut core.IoChild): core.IoResult {
 // Canceled and leaves the child running. The first answer is kept in the
 // record (Linux reaps the child), so a second wait answers it again at once.
 NativeProcWait(io: Io, h: uint): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     rec := rt.Rec(h)
     unsafe "h is a live runtime handle, used by its owner" {
-        if h == 0 || (*rec).kind != rt.KindProcess { return ErrOf(core.SysErr.Other) }
+        if h == 0 || (*rec).kind != rt.KindProcess { return ErrOf(.Other) }
         if (*rec).family == 1 { return NoErr((*rec).pos) }
         var op := sys.NewOp(sys.OpProcWait, (*rec).os)
         // pos 1 marks a group leader (std.rt's Spawn): Linux's poller holds
@@ -141,7 +141,7 @@ NativeProcWait(io: Io, h: uint): core.IoResult {
         // The wait's own resources go only now that no completion or
         // callback can touch op (Windows: the registered wait).
         sys.PollRelease(raw.OfMut(mut op))
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             (*rec).pos = r.value
             (*rec).family = 1
         }
@@ -154,7 +154,7 @@ NativeProcWait(io: Io, h: uint): core.IoResult {
 NativeProcKill(io: Io, h: uint): core.IoResult {
     rec := rt.Rec(h)
     unsafe "h is a live runtime handle" {
-        if h == 0 || (*rec).kind != rt.KindProcess { return ErrOf(core.SysErr.Other) }
+        if h == 0 || (*rec).kind != rt.KindProcess { return ErrOf(.Other) }
         return if (*rec).family == 1 { NoErr(0) } else { rt.IoOf(sys.ProcKill((*rec).os)) }
     }
 }
@@ -173,27 +173,27 @@ var Inherit: InheritState = InheritState(taken: raw.Atomic[u32].New(0))
 NativeInherited(io: Io): core.IoResult {
     // Edge: none beyond the Cas, which gives the socket to one caller
     // (the comment above); nothing else is published by it.
-    if Inherit.taken.Load() != 0 || !Inherit.taken.Cas(0, 1) { return ErrOf(core.SysErr.NotFound) }
+    if Inherit.taken.Load() != 0 || !Inherit.taken.Cas(0, 1) { return ErrOf(.NotFound) }
     var sp := raw.Null[u8]()
     unsafe "the RtState page Init mapped, which lives until exit; init_sp is set once at start" {
         sp = (*rt.R()).init_sp
     }
     r := sys.Inherited(sp)
-    if r.err != core.SysErr.None { return rt.IoOf(r) }
+    if r.err != .None { return rt.IoOf(r) }
     os := Trunc[uint](r.value)
     var a := Zero[sys.SockAddr]()
     n := sys.SocketName(os, mut a)
-    if n.err != core.SysErr.None {
+    if n.err != .None {
         _ = sys.SocketAbortClose(os)
         return rt.IoOf(n)
     }
     h := rt.NewInheritedSocket(os, a.family, r.os)
     if h == 0 {
         _ = sys.SocketAbortClose(os)
-        return ErrOf(core.SysErr.Other)
+        return ErrOf(.Other)
     }
     // The parent and its other children hold the listener too, so a close
     // here releases this copy only.
     rt.PassShared(h)
-    return core.IoResult(value: Trunc[i64](h), err: core.SysErr.None, os: i64(a.port))
+    return core.IoResult(value: Trunc[i64](h), err: .None, os: i64(a.port))
 }

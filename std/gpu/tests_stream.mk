@@ -76,7 +76,7 @@ test "stream enforces MaxStreamCommands bound" (sys: &System) {
     st.cmd_count = MaxStreamCommands
     try st.Write1(a, mut pool, PackHdr(OpPopDebugGroup, 1, 0, 0))
     Assert(st.HasError())
-    Assert(st.first_error.Must().misuse == Misuse.TooManyCommands)
+    Assert(st.first_error.Must().misuse == .TooManyCommands)
 }
 
 test "render pass redundancy removal and BarrierRef patching via stub" (sys: &System) {
@@ -87,14 +87,14 @@ test "render pass redundancy removal and BarrierRef patching via stub" (sys: &Sy
     ps_blob := try DecodeShader(sys.arena, TriPsSpirvZ)
     vs := try dev.NewShader(
         ShaderCode(spirv: vs_blob, dxil: "".AsBytes()),
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "vs",
     )
     defer vs.Close(mut dev)
     ps := try dev.NewShader(
         ShaderCode(spirv: ps_blob, dxil: "".AsBytes()),
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "ps",
     )
@@ -102,7 +102,7 @@ test "render pass redundancy removal and BarrierRef patching via stub" (sys: &Sy
     var no_groups: [0]&BindGroupLayout = []
     pl := try dev.NewPipelineLayout(&no_groups, 0, "empty")
     defer pl.Close(mut dev)
-    targets := [ColorOf(TextureFormat.Rgba8Unorm)]
+    targets := [ColorOf(.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
     pd.targets = &targets
     pipe := try dev.NewRenderPipeline(sys.io, &pl, &vs, some(&ps), pd)
@@ -122,8 +122,8 @@ test "render pass redundancy removal and BarrierRef patching via stub" (sys: &Sy
     colors := [ColorAttachment(
         target: &view_,
         resolve: none,
-        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     desc := PassDesc(colors: &colors, depth: none, label: "p")
     var pass := enc.RenderPass(&desc)

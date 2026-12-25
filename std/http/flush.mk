@@ -181,7 +181,7 @@ Response.FlushTo(mut self, io: Io, w: mut Writer): Error!void {
 // fl.mode in place of the handler's Content-Length and Transfer-Encoding.
 Response.FlushHead(&self, w: mut Writer): WriteError!void {
     code := self.code
-    try Print(w, "HTTP/1.1 {code} {reason}\r\n", (code, reason: Reason(code)))
+    try Print(w, "HTTP/1.1 {code} {reason}\r\n", (reason: Reason(code)))
     for h in self.headers.Items() {
         if !IsToken(h.name) || EqFold(h.name, "content-length") || EqFold(
             h.name,

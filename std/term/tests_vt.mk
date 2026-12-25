@@ -27,11 +27,11 @@ test "UseColor turns on a console's virtual-terminal processing for Stdout and S
     var base: [1]str = [""]
     var nb := 0
     if root := sys.Env("SystemRoot") {
-        base[0] = sys.arena.Fmt("SystemRoot={root}", (root)).Must()
+        base[0] = sys.arena.Fmt("SystemRoot={root}").Must()
         nb = 1
     }
     p := proc.Pty.Open(io, 80, 24).Must()
-    (code, text) := TmOnPtyEnv(sys, &p, "vt", proc.Env.Replace(vars: base[0..nb]))
+    (code, text) := TmOnPtyEnv(sys, &p, "vt", .Replace(vars: base[0..nb]))
     p.Close()
     // 60 to 64: the child could not open, read or clear the modes. 63 is a
     // console that kept a bit the child cleared, which would make the rest
@@ -57,7 +57,7 @@ test "UseColor turns on a console's virtual-terminal processing for Stdout and S
 TmVtChild(sys: &System, path: str): never {
     io := sys.io
     var h: [2]uint = [0; 2]
-    if rt.TermOpen(io, mut h).err != core.SysErr.None {
+    if rt.TermOpen(io, mut h).err != .None {
         proc.Exit(60)
     }
     var old: [64]u8 = [0; 64]
@@ -73,7 +73,7 @@ TmVtChild(sys: &System, path: str): never {
     var ro_off := false
     var conin := "false"
     var echo_kept := false
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         if n != 8 {
             proc.Exit(61)
         }
@@ -89,11 +89,11 @@ TmVtChild(sys: &System, path: str): never {
         if now[0] & 4 != 0 || now[4] & 4 != 0 {
             proc.Exit(63)
         }
-        cin = UseColor(io, Std.Stdin)
+        cin = UseColor(io, .Stdin)
         _ = TmVtGet(io, h, mut now)
         echo_off = now[0] & 4 == 0
         out_off = now[4] & 4 == 0
-        cout = UseColor(io, Std.Stdout)
+        cout = UseColor(io, .Stdout)
         _ = TmVtGet(io, h, mut now)
         on1 = now[4] & 4 != 0
         TmVtSet(io, h, &cleared)
@@ -101,7 +101,7 @@ TmVtChild(sys: &System, path: str): never {
         if now[4] & 4 != 0 {
             proc.Exit(63)
         }
-        cerr = UseColor(io, Std.Stderr)
+        cerr = UseColor(io, .Stderr)
         _ = TmVtGet(io, h, mut now)
         on2 = now[4] & 4 != 0
         // The console refuses the bit: a read-only CONOUT$ handle (no
@@ -121,9 +121,9 @@ TmVtChild(sys: &System, path: str): never {
         echo_kept = now[0] & 4 == 0
         TmVtSet(io, h, old[0..8])
     } else {
-        cin = UseColor(io, Std.Stdin)
-        cout = UseColor(io, Std.Stdout)
-        cerr = UseColor(io, Std.Stderr)
+        cin = UseColor(io, .Stdin)
+        cout = UseColor(io, .Stdout)
+        cerr = UseColor(io, .Stderr)
         var now: [64]u8 = [0; 64]
         same := TmVtGet(io, h, mut now) == n && TmVtSame(old[0..n], now[0..n])
         echo_off = same
@@ -134,8 +134,7 @@ TmVtChild(sys: &System, path: str): never {
         ro_off = same
         echo_kept = same
     }
-    line := sys.arena.Fmt("vt in {cin} echo-off {echo_off} out-off {out_off} out {cout} on {on1} err {cerr} on {on2} ro {ro} ro-off {ro_off} conin {conin} echo-kept {echo_kept}\n",
-        (cin, echo_off, out_off, cout, on1, cerr, on2, ro, ro_off, conin, echo_kept)).Must()
+    line := sys.arena.Fmt("vt in {cin} echo-off {echo_off} out-off {out_off} out {cout} on {on1} err {cerr} on {on2} ro {ro} ro-off {ro_off} conin {conin} echo-kept {echo_kept}\n").Must()
     fs.WriteAll(io, path, line.AsBytes()) else { proc.Exit(74) }
     proc.Exit(0)
 }
@@ -150,12 +149,12 @@ TmVtLend(sys: &System, path: str, name: str, o: fs.Options): int {
     f := fs.OpenWith(io, name, o) else {
         proc.Exit(65)
     }
-    lent := sys.arena.Fmt("{path}.lent", (path)).Must()
+    lent := sys.arena.Fmt("{path}.lent").Must()
     var a: [4]str = [sys.args[0], sys.args[1], "color", lent]
     var c := proc.DefaultCommand
     c.args = &a
-    c.stdout = proc.Stdio.File(f: &f)
-    c.stderr = proc.Stdio.File(f: &f)
+    c.stdout = .File(f: &f)
+    c.stderr = .File(f: &f)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c) else {
         proc.Exit(66)
     }
@@ -182,7 +181,7 @@ TmVtWord(n: int): str {
 TmVtGet(io: Io, h: [2]uint, into: mut []u8): int {
     var none_: [0]u8 = []
     r := rt.TermMode(io, h[0], h[1], core.IoTermGet, &none_, into)
-    if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 {
+    if r.err != .None || r.value <= 0 || r.value > 64 {
         proc.Exit(62)
     }
     return Trunc[int](r.value)
@@ -191,7 +190,7 @@ TmVtGet(io: Io, h: [2]uint, into: mut []u8): int {
 // TmVtSet sets the terminal h's modes to mode; exits 64 when it cannot.
 TmVtSet(io: Io, h: [2]uint, mode: []u8) {
     var back: [64]u8 = [0; 64]
-    if rt.TermMode(io, h[0], h[1], core.IoTermSaved, mode, mut back).err != core.SysErr.None {
+    if rt.TermMode(io, h[0], h[1], core.IoTermSaved, mode, mut back).err != .None {
         proc.Exit(64)
     }
 }

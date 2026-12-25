@@ -481,7 +481,7 @@ test "Values are conserved: 8 senders, 8 receivers, 10,000 linear tokens each, c
 // before tab goes, and Mutex never keeps a table past the call (only Chan
 // stores one, in ChanState.tab, and no channel sees zio).
 SyncZeroNow(io: Io): IoResult {
-    return IoResult(value: 0, err: SysErr.None, os: 0)
+    return IoResult(value: 0, err: .None, os: 0)
 }
 
 SyncHolder(m: &Mutex[int], io: Io) {

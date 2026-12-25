@@ -501,7 +501,7 @@ export QuerySupported(): bool {
 /// holding `addr` without dereferencing `addr`.
 export QueryPage(addr: uint): PageInfo {
     q := sys.VmQuery(addr)
-    p := if q.prot == 2 { Prot.ReadWrite } else if q.prot == 1 { Prot.Read } else { Prot.None }
+    p := if q.prot == 2 { Prot.ReadWrite } else if q.prot == 1 { .Read } else { .None }
     return PageInfo(
         ok: q.ok,
         reserved: q.reserved,

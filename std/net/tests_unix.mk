@@ -18,7 +18,7 @@ import std.time
 
 // UxDir is the directory for socket files.
 UxDir(sys: &System): str from sys {
-    if Target.os == core.Os.Windows { return "." }
+    if Target.os == .Windows { return "." }
     for name in ["MK_LINUX_TMP", "TEMP", "TMPDIR"] {
         if d := sys.Env(name), d.Len() > 0 { return d }
     }
@@ -117,7 +117,7 @@ test "A Unix stream echoes through a Conn, half-closes, and has no address or TC
     path := UxPath(sys, mut pb)
     l := ListenUnix(sys.io, path) else e {
         // Windows before 10 1803 has no Unix sockets; Linux always has.
-        Assert(ErrorName(e) == "Unsupported" && Target.os == core.Os.Windows)
+        Assert(ErrorName(e) == "Unsupported" && Target.os == .Windows)
         return
     }
     defer RemoveSock(sys.io, path)
@@ -146,7 +146,7 @@ test "A Unix stream echoes through a Conn, half-closes, and has no address or TC
         try {
             conn.WriteAll(sys.io, &hdr)
             conn.WriteAll(sys.io, "hello, unix".AsBytes())
-            conn.Shutdown(sys.io, Shutdown.Write)
+            conn.Shutdown(sys.io, .Write)
         }
         var rhdr: [1]u8 = [0]
         var n := -1
@@ -171,7 +171,7 @@ test "ListenUnix refuses a path in use, an empty path and one too long; DialUnix
     var pb: [256]u8 = [0; 256]
     path := UxPath(sys, mut pb)
     l := ListenUnix(sys.io, path) else e {
-        Assert(ErrorName(e) == "Unsupported" && Target.os == core.Os.Windows)
+        Assert(ErrorName(e) == "Unsupported" && Target.os == .Windows)
         return
     }
     defer RemoveSock(sys.io, path)
@@ -273,7 +273,7 @@ UxAcceptOne(l: &Listener, io: Io, n: mut int) {
 // is 1 once it went. It closes tx and f.
 UxSendLater(io: Io, tx: Stream, f: fs.File, sent: mut int) {
     io.Sleep(time.Millis(50)) else {}
-    var one: [1]Pass = [Pass.File(f: &f)]
+    var one: [1]Pass = [.File(f: &f)]
     tx.SendHandles(io, "p".AsBytes(), &one) else {
         tx.Close()
         f.Abandon()
@@ -317,7 +317,7 @@ UxDrainUntil(io: Io, rx: Stream, h: &Heap, n: mut int, z: mut bool, y: mut bool)
 UxFds(sys: &System): int {
     var d := fs.Dir.Open(
         sys.io,
-        if Target.os == core.Os.Macos { "/dev/fd" } else { "/proc/self/fd" },
+        if Target.os == .Macos { "/dev/fd" } else { "/proc/self/fd" },
     ).Must()
     var n := 0
     for {
@@ -342,7 +342,7 @@ test "SendHandles: a file, a listener and a stream sent beside bytes arrive in o
     var pb: [256]u8 = [0; 256]
     path := UxPath(sys, mut pb)
     l := ListenUnix(io, path) else e {
-        Assert(ErrorName(e) == "Unsupported" && Target.os == core.Os.Windows)
+        Assert(ErrorName(e) == "Unsupported" && Target.os == .Windows)
         return
     }
     defer RemoveSock(io, path)
@@ -356,15 +356,15 @@ test "SendHandles: a file, a listener and a stream sent beside bytes arrive in o
     defer f.Abandon()
     tcp := Listen(io, "127.0.0.1:0").Must()
     defer tcp.Close()
-    var ps: [3]Pass = [Pass.File(f: &f), Pass.Listener(l: &tcp), Pass.Stream(s: &tx2)]
+    var ps: [3]Pass = [.File(f: &f), .Listener(l: &tcp), .Stream(s: &tx2)]
     tx.SendHandles(io, "hdr!".AsBytes(), &ps) else e {
         // An AF_UNIX socket on Windows carries no handles.
-        Assert(ErrorName(e) == "Unsupported" && Target.os == core.Os.Windows)
+        Assert(ErrorName(e) == "Unsupported" && Target.os == .Windows)
         tx2.Close()
         rx2.Close()
         return
     }
-    Assert(Target.os != core.Os.Windows)
+    Assert(Target.os != .Windows)
     var got := HeapList[Passed].New(a)
     var buf: [16]u8 = [0; 16]
     var n := rx.RecvHandles(a, io, mut buf, mut got).Must()
@@ -420,7 +420,7 @@ test "RecvHandles: a deadline with nothing queued is Canceled; bytes before the 
     var pb: [256]u8 = [0; 256]
     path := UxPath(sys, mut pb)
     l := ListenUnix(io, path) else e {
-        Assert(ErrorName(e) == "Unsupported" && Target.os == core.Os.Windows)
+        Assert(ErrorName(e) == "Unsupported" && Target.os == .Windows)
         return
     }
     defer RemoveSock(io, path)
@@ -429,7 +429,7 @@ test "RecvHandles: a deadline with nothing queued is Canceled; bytes before the 
     defer rx.Close()
     (file: f, path: fpath) := UxTemp(sys, "x")
     defer RemoveSock(io, fpath)
-    var one: [1]Pass = [Pass.File(f: &f)]
+    var one: [1]Pass = [.File(f: &f)]
     var got := HeapList[Passed].New(a)
     var buf: [16]u8 = [0; 16]
     var why := ""
@@ -440,7 +440,7 @@ test "RecvHandles: a deadline with nothing queued is Canceled; bytes before the 
             0
         }
     }
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         Assert(why == "Unsupported")
         got.FreeEmpty(a)
         tx.Close()
@@ -492,8 +492,8 @@ test "SendHandles refuses an empty message, no handles and 65 handles with Os(0)
     (file: f, path: fpath) := UxTemp(sys, "x")
     defer RemoveSock(io, fpath)
     defer f.Abandon()
-    var one: [1]Pass = [Pass.File(f: &f)]
-    var many: [65]Pass = [Pass.File(f: &f); 65]
+    var one: [1]Pass = [.File(f: &f)]
+    var many: [65]Pass = [.File(f: &f); 65]
     var code: i64 = 1
     c.SendHandles(io, "".AsBytes(), &one) else e {
         code = UxOs(e)
@@ -532,7 +532,7 @@ test "SendHandles refuses an empty message, no handles and 65 handles with Os(0)
 }
 
 test "SendHandles on a full socket buffer: a deadline ends it with Canceled and nothing sent, and the same call then sends once the peer reads (repeatable; Linux)" (sys: &System) {
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         // Unsupported there, before any wait: the first SendHandles block shows it.
         return
     }
@@ -547,7 +547,7 @@ test "SendHandles on a full socket buffer: a deadline ends it with Canceled and 
     (file: f, path: fpath) := UxTemp(sys, "x")
     defer RemoveSock(io, fpath)
     defer f.Abandon()
-    var one: [1]Pass = [Pass.File(f: &f)]
+    var one: [1]Pass = [.File(f: &f)]
     // Fill the socket's buffer: WriteAll until a deadline cuts it.
     var filler: [4096]u8 = [0x61; 4096]
     var why := ""
@@ -588,7 +588,7 @@ test "a Unix Stream.Write cut by its deadline is prefix: the peer reads the coun
     path := UxPath(sys, mut pb)
     l := ListenUnix(sys.io, path) else e {
         // Windows before 10 1803 has no Unix sockets; Linux always has.
-        Assert(ErrorName(e) == "Unsupported" && Target.os == core.Os.Windows)
+        Assert(ErrorName(e) == "Unsupported" && Target.os == .Windows)
         return
     }
     defer RemoveSock(sys.io, path)
@@ -631,7 +631,7 @@ test "Unix stream ready read/write loop yields cleanly under cooperative budget 
     var pb: [256]u8 = [0; 256]
     path := UxPath(sys, mut pb)
     l := ListenUnix(sys.io, path) else e {
-        Assert(ErrorName(e) == "Unsupported" && Target.os == core.Os.Windows)
+        Assert(ErrorName(e) == "Unsupported" && Target.os == .Windows)
         return
     }
     defer RemoveSock(sys.io, path)

@@ -17,7 +17,7 @@ import std.raw
 /// O(n); it allocates nothing. Each step tests four vectors at once, and
 /// the tail is one overlapping load.
 export IsAscii(s: []u8): bool {
-    if Target.os == Os.Freestanding { return IsAsciiScalar(s) }
+    if Target.os == .Freestanding { return IsAsciiScalar(s) }
     if s.Len() >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which IsAsciiAvx512's clause names" {
             return IsAsciiAvx512(s)
@@ -90,7 +90,7 @@ export Utf16Len(s: str): int {
 /// answer on any bytes, so it never depends on the CPU, though on bytes
 /// that are not UTF-8 or WTF-8 it is not a decoder's count.
 export Utf16LenBytes(b: []u8): int {
-    if Target.os == Os.Freestanding { return Utf16LenScalar(b) }
+    if Target.os == .Freestanding { return Utf16LenScalar(b) }
     if b.Len() >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which Utf16LenAvx512's clause names" {
             return Utf16LenAvx512(b)
@@ -186,7 +186,7 @@ Utf16LenScalar(b: []u8): int {
 /// Returns the offset of the last byte of s equal to b, or none. O(n); it
 /// allocates nothing. It works as IndexByte does, from the end of s.
 export LastIndexByte(s: []u8, b: u8): ?int {
-    if Target.os == Os.Freestanding { return LastIndexByteScalar(s, b) }
+    if Target.os == .Freestanding { return LastIndexByteScalar(s, b) }
     if s.Len() >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which LastIndexByteAvx512's clause names" {
             return LastIndexByteAvx512(s, b)
@@ -259,7 +259,7 @@ LastIndexByteScalar(s: []u8, b: u8): ?int {
 /// Windows file names are converted more leniently: that conversion also
 /// takes a lead and trail surrogate written as two three-byte sequences.
 export ValidWtf8(s: []u8): bool {
-    if Target.os == Os.Freestanding { return ValidWtf8Scalar(s) }
+    if Target.os == .Freestanding { return ValidWtf8Scalar(s) }
     if s.Len() >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which ValidWtf8Avx512's clause names" {
             return ValidWtf8Avx512(s)
@@ -321,7 +321,7 @@ ValidWtf8Scalar(s: []u8): bool {
 /// O(prefix length); allocates nothing.
 export AsciiCasePrefix[const upper: bool](dst: mut []u8, src: []u8): int {
     n := if dst.Len() < src.Len() { dst.Len() } else { src.Len() }
-    if Target.os == Os.Freestanding || n < 16 { return AsciiCasePrefixScalar[upper](dst, src, n) }
+    if Target.os == .Freestanding || n < 16 { return AsciiCasePrefixScalar[upper](dst, src, n) }
     if n >= 128 && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which AsciiCasePrefixAvx512's clause names" {
             return AsciiCasePrefixAvx512[upper](dst, src, n)
@@ -413,7 +413,7 @@ AsciiCasePrefixScalar[const upper: bool](dst: mut []u8, src: []u8, n: int): int 
 /// hosted targets. O(n); allocates nothing.
 export ReplaceByte(dst: mut []u8, src: []u8, old: u8, new: u8) {
     n := if dst.Len() < src.Len() { dst.Len() } else { src.Len() }
-    if Target.os == Os.Freestanding || n < 16 {
+    if Target.os == .Freestanding || n < 16 {
         for i in 0..n {
             c := src[i]
             dst[i] = if c == old { new } else { c }

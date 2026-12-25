@@ -12,7 +12,6 @@
 // NT_TIB words, so the loader's exception handling works there; they
 // block the carrier and are not cancellable.
 
-import std.core
 import std.raw
 
 // The LOAD_LIBRARY_SEARCH_* flag sets of DlOpen's searches:
@@ -68,18 +67,16 @@ export DlOpen(name: str, search: int): OsResult {
     if Wide(name, mut name16) < 0 { return DlBadName() }
     unsafe "kernel32; name16 is NUL-terminated and lives across the call" {
         m := LoadLibraryExW(raw.Data(&name16), 0, flags)
-        if m != 0 { return OsResult(value: Trunc[i64](m), err: core.SysErr.None, os: 0) }
+        if m != 0 { return OsResult(value: Trunc[i64](m), err: .None, os: 0) }
         e := GetLastError()
-        if e == ErrorModNotFound {
-            return OsResult(value: 0, err: core.SysErr.NotFound, os: i64(e))
-        }
-        return OsResult(value: 0, err: core.SysErr.Other, os: i64(e))
+        if e == ErrorModNotFound { return OsResult(value: 0, err: .NotFound, os: i64(e)) }
+        return OsResult(value: 0, err: .Other, os: i64(e))
     }
 }
 
 // DlBadName is DlOpen's answer for a name of the wrong form.
 DlBadName(): OsResult {
-    return OsResult(value: 0, err: core.SysErr.InvalidPath, os: 0)
+    return OsResult(value: 0, err: .InvalidPath, os: 0)
 }
 
 // DlNameForm reports whether b has the form its search needs: not empty;

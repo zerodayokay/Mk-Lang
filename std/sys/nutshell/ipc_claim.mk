@@ -7,16 +7,14 @@
 //
 // How: returns Unsupported (the reports false).
 
-import std.core
-
 /// WinClaimNew returns Unsupported outside Windows.
 export WinClaimNew(): OsResult {
-    return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0)
+    return OsResult(value: 0, err: .Unsupported, os: 0)
 }
 
 /// WinClaim returns Unsupported outside Windows.
 export WinClaim(token: uint): OsResult {
-    return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0)
+    return OsResult(value: 0, err: .Unsupported, os: 0)
 }
 
 /// WinClaimTaken is false outside Windows.
@@ -26,7 +24,7 @@ export WinClaimTaken(token: uint): bool {
 
 /// WinCopyRemoteHandle returns Unsupported outside Windows.
 export WinCopyRemoteHandle(proc: uint, remote: uint): OsResult {
-    return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0)
+    return OsResult(value: 0, err: .Unsupported, os: 0)
 }
 
 /// WinPipePeerGone is false outside Windows.

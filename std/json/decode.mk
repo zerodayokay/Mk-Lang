@@ -169,12 +169,12 @@ export Decoder.Peek(mut self): Syntax!Kind {
     self.i = i
     if i >= b.Len() { fail Syntax(offset: i) }
     c := b[i]
-    if c == 0x22 { return Kind.String }
-    if c == 0x7B { return Kind.Object }
-    if c == 0x5B { return Kind.Array }
-    if c == 0x2D || (c -% 0x30) < 10 { return Kind.Number }
-    if c == 0x74 || c == 0x66 { return Kind.Bool }
-    if c == 0x6E { return Kind.Null }
+    if c == 0x22 { return .String }
+    if c == 0x7B { return .Object }
+    if c == 0x5B { return .Array }
+    if c == 0x2D || (c -% 0x30) < 10 { return .Number }
+    if c == 0x74 || c == 0x66 { return .Bool }
+    if c == 0x6E { return .Null }
     fail Syntax(offset: i)
 }
 

@@ -43,17 +43,17 @@ AtomicAbsent(io: Io, path: str): fs.Error!bool {
 }
 
 test "StageAtomic keeps an NTFS short alias private until rename" (sys: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     dir := try AtomicHostDir(sys)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
-    path := try sys.arena.Fmt("{dir}/TMP-00~1", (dir))
-    candidate := try sys.arena.Fmt("{dir}/.tmp-0000000000000000", (dir))
+    path := try sys.arena.Fmt("{dir}/TMP-00~1")
+    candidate := try sys.arena.Fmt("{dir}/.tmp-0000000000000000")
     try fs.WriteAll(sys.io, candidate, b"control")
     enabled := !(try AtomicAbsent(sys.io, path))
     if enabled {
         Assert(try fs.ReadText(sys.arena, sys.io, path) == "control")
     }
-    try sys.Print("8.3 alias observed on this volume: {enabled}\n", (enabled))
+    try sys.Print("8.3 alias observed on this volume: {enabled}\n")
     try fs.Remove(sys.io, candidate)
     io := core.MakeIo(raw.Of(&AtomicHost), 0)
     var buf: [0]u8 = []
@@ -65,7 +65,7 @@ test "StageAtomic keeps an NTFS short alias private until rename" (sys: &System)
         ".tmp-0000000000000000",
         "0tmp-0000000000000000",
     ] {
-        dst := try sys.arena.Fmt("{dir}/{name}", (dir, name))
+        dst := try sys.arena.Fmt("{dir}/{name}")
         Assert(try AtomicAbsent(sys.io, dst))
         var stage := try fs.StageAtomic(sys.arena, io, dst, mut buf)
         onerr stage.Abandon()
@@ -94,7 +94,7 @@ AtomicPosixCall(io: Io, a: *core.IoCallArgs): core.IoResult {
         if (*a).op == core.IoOpPathStyle { return Ok(core.IoPathPosix) }
         if (*a).op == core.IoOpDirSync {
             Assert(raw.Str((*a).p, (*a).pn) == "/root")
-            return Fail(core.SysErr.Denied)
+            return Fail(.Denied)
         }
     }
     return SimCall(io, a)
@@ -121,10 +121,7 @@ AtomicTapeSave(a: &Arena, io: Io, path: str): fs.Error|OutOfMemory|WriteError!fs
 AtomicPosixOutcome(result: fs.CommitResult) {
     match result {
         .Unconfirmed(cause) {
-            match cause {
-                fs.Denied {}
-                _ { Assert(false) }
-            }
+            if !(cause is fs.Denied) { Assert(false) }
         }
         _ { Assert(false) }
     }
@@ -149,10 +146,10 @@ test "StageAtomic records and replays the POSIX parent of a literal backslash" (
 test "StageAtomic records and replays a host backslash in its actual parent" (sys: &System) {
     dir := try AtomicHostDir(sys)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
-    if Target.os == core.Os.Windows {
-        try fs.MakeDir(sys.io, try sys.arena.Fmt("{dir}/a", (dir)))
+    if Target.os == .Windows {
+        try fs.MakeDir(sys.io, try sys.arena.Fmt("{dir}/a"))
     }
-    path := try sys.arena.Fmt("{dir}/a\\name", (dir))
+    path := try sys.arena.Fmt("{dir}/a\\name")
     rec := try Recorder.New(sys.io)
     defer rec.Free()
     AtomicPublished(try AtomicTapeSave(sys.arena, rec.Io(), path))

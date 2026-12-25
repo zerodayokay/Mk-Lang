@@ -117,7 +117,7 @@ export ReadSync(h: uint, buf: mut []u8, pos: i64): OsResult {
         // A console read that a stray CancelSynchronousIo (or, as Rust reads
         // it, a Ctrl+C) ended with no unit is repeated, as Linux ReadSync
         // repeats EINTR; only ReadOnce reports it (ConsoleRead).
-        if r.err != core.SysErr.Canceled || pos >= 0 || !IsConsole(h) { return r }
+        if r.err != .Canceled || pos >= 0 || !IsConsole(h) { return r }
     }
 }
 
@@ -163,8 +163,8 @@ export WriteSync(h: uint, data: []u8, pos: i64): OsResult {
     for off < data.Len() {
         p := if pos >= 0 { pos + i64(off) } else { pos }
         r := WriteOnce(h, data[off..], p)
-        if r.err != core.SysErr.None { return r }
-        if r.value == 0 { return FailWith(core.SysErr.Other) }
+        if r.err != .None { return r }
+        if r.value == 0 { return FailWith(.Other) }
         off += Trunc[int](r.value)
     }
     return Ok(i64(off))
@@ -322,7 +322,7 @@ IsDir(w: *u16): bool {
 export OpenFile(path: str, mode: u32, async: bool): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(path, mut small)
-    if w.err != core.SysErr.None { return FailWith(w.err) }
+    if w.err != .None { return FailWith(w.err) }
     var access := GenericRead
     var disposition := OpenExisting
     var flags := AttributeNormal | FlagBackupSemantics
@@ -355,7 +355,7 @@ export OpenFile(path: str, mode: u32, async: bool): OsResult {
         if h == InvalidHandle {
             e := GetLastError()
             if e == 5 && IsDir(w.p) {
-                r = OsResult(value: 0, err: core.SysErr.IsDirectory, os: i64(e))
+                r = OsResult(value: 0, err: .IsDirectory, os: i64(e))
             } else {
                 r = Fail(e)
             }
@@ -382,13 +382,13 @@ Holdable(h: uint): OsResult {
         }
         attr := Get32(b, 0)
         if LinkTag(attr, Get32(b, 4)) {
-            e = core.SysErr.Unsupported
+            e = .Unsupported
         } else if (attr & AttributeDirectory) != 0 {
-            e = core.SysErr.IsDirectory
+            e = .IsDirectory
         } else if (attr & AttributeReadOnlyOpen) != 0 {
-            e = core.SysErr.Denied
+            e = .Denied
         }
-        if e != core.SysErr.None {
+        if e != .None {
             _ = CloseHandle(h)
             return FailWith(e)
         }
@@ -457,9 +457,7 @@ export FileSize(h: uint): OsResult {
     unsafe "kernel32; info is a FILE_STANDARD_INFO (24 bytes): EndOfFile at 8, Directory at 21" {
         b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
         if GetFileInformationByHandleEx(h, 1, b, 24) == 0 { return LastError() }
-        if raw.Read(raw.Offset(b, 21)) != 0 {
-            return OsResult(value: 0, err: core.SysErr.IsDirectory, os: 0)
-        }
+        if raw.Read(raw.Offset(b, 21)) != 0 { return OsResult(value: 0, err: .IsDirectory, os: 0) }
         return Ok(Trunc[i64](Get64(b, 8)))
     }
 }
@@ -480,7 +478,7 @@ export SyncFile(h: uint): OsResult {
 /// with os 0 and no call.
 /// O(1) system calls; allocates nothing.
 export Truncate(h: uint, size: i64): OsResult {
-    if size < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
+    if size < 0 { return OsResult(value: 0, err: .Other, os: 0) }
     var eof := size
     unsafe "kernel32; eof is a FILE_END_OF_FILE_INFO (one LARGE_INTEGER)" {
         if SetFileInformationByHandle(h, 6, raw.PtrCast[i64, u8](raw.OfMut(mut eof)), 8) == 0 {
@@ -545,7 +543,7 @@ LockLen(n: i64): (low: u32, high: u32) {
 /// For a synchronous handle (sys.OpenFile with async false).
 /// O(1) system calls besides the wait when wait is true; allocates nothing.
 export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResult {
-    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: .Other, os: 0) }
     kind: u32 = if exclusive { LockExclusive } else { 0 }
     flags: u32 = if wait { kind } else { kind | LockFailImmediately }
     l := LockLen(n)
@@ -565,7 +563,7 @@ export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResu
 /// call, as on Linux.
 /// O(1): one system call; allocates nothing.
 export UnlockRange(h: uint, off: i64, n: i64): OsResult {
-    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: .Other, os: 0) }
     l := LockLen(n)
     var ov := Overlapped(off)
     unsafe "kernel32; ov is an OVERLAPPED whose offset is off" {
@@ -602,9 +600,9 @@ RenameTo(src: str, dst: str, replace: bool): OsResult {
     var sa: [1024]u16 = [0; 1024]
     var sb: [1024]u16 = [0; 1024]
     a := WidePath(src, mut sa)
-    if a.err != core.SysErr.None { return FailWith(a.err) }
+    if a.err != .None { return FailWith(a.err) }
     b := WidePath(dst, mut sb)
-    if b.err != core.SysErr.None {
+    if b.err != .None {
         FreePath(a)
         return FailWith(b.err)
     }
@@ -617,7 +615,7 @@ RenameTo(src: str, dst: str, replace: bool): OsResult {
 /// Exchange has std/sys/linux's contract. Windows has no such step, so it
 /// answers Unsupported. O(1); allocates nothing.
 export Exchange(a: []u8, b: []u8): OsResult {
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 // RenamePaths renames the NUL-terminated UTF-16 path a to b.
@@ -655,7 +653,7 @@ IsNameOf(b: *u16, h: uint): bool {
         that := FileId(at, mut there)
         this := FileId(h, mut here)
         _ = CloseHandle(at)
-        if that.err != core.SysErr.None || this.err != core.SysErr.None { return false }
+        if that.err != .None || this.err != .None { return false }
         return there[0] == here[0] && there[1] == here[1]
     }
 }
@@ -709,7 +707,7 @@ RenameHandle(h: uint, b: *u16, replace: bool): u32 {
 // so both targets give one answer (RenameDir checks it). One attribute
 // read, on this error path only.
 RenameFail(e: u32, b: *u16): OsResult {
-    if e == 5 && IsDir(b) { return OsResult(value: 0, err: core.SysErr.IsDirectory, os: i64(e)) }
+    if e == 5 && IsDir(b) { return OsResult(value: 0, err: .IsDirectory, os: i64(e)) }
     return Fail(e)
 }
 
@@ -719,7 +717,7 @@ RenameFail(e: u32, b: *u16): OsResult {
 export Remove(p: str): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(p, mut small)
-    if w.err != core.SysErr.None { return FailWith(w.err) }
+    if w.err != .None { return FailWith(w.err) }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
         if DeleteFileW(w.p) == 0 {
@@ -779,7 +777,7 @@ const MaxUnits: int = 32_767
 // not WTF-8 (Wide) or more than MaxUnits units is InvalidPath; a
 // mapping that fails is Other.
 WidePath(path: str, small: mut []u16): WPath {
-    var r := WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: core.SysErr.InvalidPath)
+    var r := WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: .InvalidPath)
     b := path.AsBytes()
     for x in b {
         if x == 0 { return r }
@@ -789,7 +787,7 @@ WidePath(path: str, small: mut []u16): WPath {
     if n == WideBad { return r }
     if n > 0 && n - 1 < LongPath && ShortFull(small[..]) {
         r.p = raw.DataMut(small)
-        r.err = core.SysErr.None
+        r.err = .None
         return r
     }
     // The UTF-16 source: small, or pages (one unit per byte at most).
@@ -804,7 +802,7 @@ WidePath(path: str, small: mut []u16): WPath {
             smap = Reserve(sbytes, 4096)
             if raw.IsNull(smap) || !Commit(smap, sbytes) {
                 FreeMap(smap, sbytes)
-                r.err = core.SysErr.Other
+                r.err = .Other
                 return r
             }
             src = raw.PtrCast[u8, u16](smap)
@@ -819,7 +817,7 @@ WidePath(path: str, small: mut []u16): WPath {
             r.p = src
             r.map = smap
             r.bytes = sbytes
-            r.err = core.SysErr.None
+            r.err = .None
             return r
         }
         need := GetFullPathNameW(src, 0, raw.Null[u16](), raw.Null[u8]())
@@ -834,7 +832,7 @@ WidePath(path: str, small: mut []u16): WPath {
         if raw.IsNull(omap) || !Commit(omap, obytes) {
             FreeMap(omap, obytes)
             FreeMap(smap, sbytes)
-            r.err = core.SysErr.Other
+            r.err = .Other
             return r
         }
         full := raw.Offset(raw.PtrCast[u8, u16](omap), 8)
@@ -860,7 +858,7 @@ WidePath(path: str, small: mut []u16): WPath {
         r.p = start
         r.map = omap
         r.bytes = obytes
-        r.err = core.SysErr.None
+        r.err = .None
         return r
     }
 }
@@ -941,9 +939,7 @@ IsDirHandle(h: uint): bool {
 // allows it, as Linux does) refuses ReadFile with ERROR_INVALID_FUNCTION,
 // which is IsDirectory there, as EISDIR is on Linux.
 ReadFail(h: uint, e: u32): OsResult {
-    if e == 1 && IsDirHandle(h) {
-        return OsResult(value: 0, err: core.SysErr.IsDirectory, os: i64(e))
-    }
+    if e == 1 && IsDirHandle(h) { return OsResult(value: 0, err: .IsDirectory, os: i64(e)) }
     return Fail(e)
 }
 

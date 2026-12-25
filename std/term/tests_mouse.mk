@@ -26,16 +26,16 @@ PointerAll(a: &Arena, b: []u8): str from a {
             button := p.a
             row := p.b
             col := p.c
-            a.Fmt("M{button}@{row},{col}{s}{al}{c}/{n} ", (button, row, col, s, al, c, n)).Must()
+            a.Fmt("M{button}@{row},{col}{s}{al}{c}/{n} ").Must()
         } else if p.kind == PFocus {
             on := p.a
-            a.Fmt("F{on}/{n} ", (on, n)).Must()
+            a.Fmt("F{on}/{n} ").Must()
         } else if p.kind == PKey {
-            a.Fmt("K/{n} ", (n)).Must()
+            a.Fmt("K/{n} ").Must()
         } else if p.kind == PPaste {
-            a.Fmt("P/{n} ", (n)).Must()
+            a.Fmt("P/{n} ").Must()
         } else {
-            a.Fmt("-/{n} ", (n)).Must()
+            a.Fmt("-/{n} ").Must()
         }
         t.Push(step).Must()
         i += p.n

@@ -65,7 +65,7 @@ Pointer(b: []u8, n: int, p: &Params, f: u8, final: bool): ?Parsed {
         return some(Parsed(
             n,
             kind: PFocus,
-            key: Key.Char,
+            key: .Char,
             ch: '\0',
             mods: NoMods,
             a: on,
@@ -88,5 +88,5 @@ MouseOf(n: int, button: int, cb: int, row: int, col: int): Parsed {
     mods := Mods(shift: cb & 4 != 0, alt: cb & 8 != 0, ctrl: cb & 16 != 0)
     r := if row < 0 { 0 } else { row }
     c := if col < 0 { 0 } else { col }
-    return Parsed(n, kind: PMouse, key: Key.Char, ch: '\0', mods, a: button, b: r, c)
+    return Parsed(n, kind: PMouse, key: .Char, ch: '\0', mods, a: button, b: r, c)
 }

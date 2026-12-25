@@ -36,7 +36,7 @@ TmMs(n: i64): core.Duration {
 TmLineMode(io: Io, h: uint, out: uint, failed: &raw.Atomic[u32]) {
     var old: [64]u8 = [0; 64]
     var none_: [0]u8 = []
-    if rt.TermMode(io, h, out, core.IoTermNoEcho, &none_, mut old).err != core.SysErr.None {
+    if rt.TermMode(io, h, out, core.IoTermNoEcho, &none_, mut old).err != .None {
         failed.Store(1)
     }
 }
@@ -98,10 +98,10 @@ TmChild(sys: &System): never {
     if mode == "color" {
         // What a program on the terminal sees of colour, in the
         // environment the block gave it.
-        color := UseColor(io, Std.Stdout)
-        out := IsTerminal(io, Std.Stdout)
-        input := IsTerminal(io, Std.Stdin)
-        line := sys.arena.Fmt("color {color} out {out} in {input}\n", (color, out, input)).Must()
+        color := UseColor(io, .Stdout)
+        out := IsTerminal(io, .Stdout)
+        input := IsTerminal(io, .Stdin)
+        line := sys.arena.Fmt("color {color} out {out} in {input}\n").Must()
         fs.WriteAll(io, path, line.AsBytes()) else { proc.Exit(74) }
         proc.Exit(0)
     }
@@ -115,9 +115,9 @@ TmChild(sys: &System): never {
         var a: [4]str = [sys.args[0], sys.args[1], "sized", path]
         var c := proc.DefaultCommand
         c.args = &a
-        c.stdin = proc.Stdio.Pipe
-        c.stdout = proc.Stdio.Null
-        c.stderr = proc.Stdio.Null
+        c.stdin = .Pipe
+        c.stdout = .Null
+        c.stderr = .Null
         (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c) else {
             proc.Exit(76)
         }
@@ -216,7 +216,7 @@ TmChild(sys: &System): never {
             proc.Exit(75)
         }
         raw_after := t.is_raw
-        log.Push(sys.arena.Fmt("secret {s} raw {raw_after}\n", (s, raw_after)).Must()).Must()
+        log.Push(sys.arena.Fmt("secret {s} raw {raw_after}\n").Must()).Must()
         fs.WriteAll(io, path, log.Str().AsBytes()) else { proc.Exit(74) }
         t.Close(io)
         proc.Exit(0)
@@ -233,7 +233,7 @@ TmChild(sys: &System): never {
             }
             if line := got {
                 many := cuts >= 2
-                log.Push(sys.arena.Fmt("secret {line} cuts {many}\n", (line, many)).Must()).Must()
+                log.Push(sys.arena.Fmt("secret {line} cuts {many}\n").Must()).Must()
                 break
             }
         }
@@ -297,10 +297,7 @@ TmChild(sys: &System): never {
                 proc.Exit(73)
             }
             if TmIsQuit(e) { break }
-            match e {
-                .Paste(text) { log.Push(text).Must() }
-                _ {}
-            }
+            if e is .Paste(text) { log.Push(text).Must() }
         }
         fs.WriteAll(io, path, log.Str().AsBytes()) else { proc.Exit(74) }
         t.Close(io)
@@ -311,7 +308,7 @@ TmChild(sys: &System): never {
         (cols, rows) := t.Size(io) else {
             proc.Exit(79)
         }
-        log.Push(sys.arena.Fmt("size {cols} {rows}\n", (cols, rows)).Must()).Must()
+        log.Push(sys.arena.Fmt("size {cols} {rows}\n").Must()).Must()
     }
     var cancels := 0
     if mode == "keys" || mode == "cancel" || mode == "sized" || mode == "stopcont" || mode == "stopbusy" || mode == "mouse" || mode == "kitty" {
@@ -368,7 +365,7 @@ TmChild(sys: &System): never {
         }
         if mode == "cancel" {
             many := cancels >= 10
-            log.Push(sys.arena.Fmt("cancels {many}\n", (many)).Must()).Must()
+            log.Push(sys.arena.Fmt("cancels {many}\n").Must()).Must()
             fs.WriteAll(io, path, log.Str().AsBytes()) else { proc.Exit(74) }
         }
         if mode == "mouse" && !t.mouse {
@@ -456,13 +453,13 @@ TmChild(sys: &System): never {
 TmProbe(sys: &System, path: str): never {
     io := sys.io
     var h: [2]uint = [0; 2]
-    if rt.TermOpen(io, mut h).err != core.SysErr.None {
+    if rt.TermOpen(io, mut h).err != .None {
         proc.Exit(60)
     }
     var old: [64]u8 = [0; 64]
     var none_: [0]u8 = []
     r := rt.TermMode(io, h[0], h[1], core.IoTermRaw, &none_, mut old)
-    if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 {
+    if r.err != .None || r.value <= 0 || r.value > 64 {
         proc.Exit(61)
     }
     n := Trunc[int](r.value)
@@ -471,8 +468,8 @@ TmProbe(sys: &System, path: str): never {
     var hex := Text.New(sys.arena)
     digits := "0123456789abcdef".AsBytes()
     for i in 0..n {
-        hex.PushChar(char(digits[int(old[i] >> 4)])).Must()
-        hex.PushChar(char(digits[int(old[i] & 15)])).Must()
+        hex.PushChar(char(digits[old[i] >> 4])).Must()
+        hex.PushChar(char(digits[old[i] & 15])).Must()
     }
     fs.WriteAll(io, path, hex.Str().AsBytes()) else { proc.Exit(62) }
     proc.Exit(0)
@@ -502,23 +499,23 @@ TmDescribe(a: &Arena, e: Event): str from a {
         .Key(key, ch, mods) {
             name := KeyName(key)
             c := match key {
-                .Char { a.Fmt(" {ch}", (ch)).Must() }
+                .Char { a.Fmt(" {ch}").Must() }
                 _ { "" }
             }
             s := if mods.shift { "+s" } else { "" }
             al := if mods.alt { "+a" } else { "" }
             ct := if mods.ctrl { "+c" } else { "" }
-            a.Fmt("key {name}{c}{s}{al}{ct}", (name, c, s, al, ct)).Must()
+            a.Fmt("key {name}{c}{s}{al}{ct}").Must()
         }
-        .Paste(text) { a.Fmt("paste {text}", (text)).Must() }
-        .Resize(cols, rows) { a.Fmt("resize {cols} {rows}", (cols, rows)).Must() }
+        .Paste(text) { a.Fmt("paste {text}").Must() }
+        .Resize(cols, rows) { a.Fmt("resize {cols} {rows}").Must() }
         .Mouse(button, row, col, mods) {
             s := if mods.shift { "+s" } else { "" }
             al := if mods.alt { "+a" } else { "" }
             ct := if mods.ctrl { "+c" } else { "" }
-            a.Fmt("mouse {button} {row} {col}{s}{al}{ct}", (button, row, col, s, al, ct)).Must()
+            a.Fmt("mouse {button} {row} {col}{s}{al}{ct}").Must()
         }
-        .Focus(on) { a.Fmt("focus {on}", (on)).Must() }
+        .Focus(on) { a.Fmt("focus {on}").Must() }
     }
 }
 
@@ -588,7 +585,7 @@ TmRun(sys: &System, mode: str, keys: []str, resize_at: int): (code: int, text: s
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt").Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
@@ -648,7 +645,7 @@ TmRun(sys: &System, mode: str, keys: []str, resize_at: int): (code: int, text: s
 // side is EIO, a sign the child ended early).
 TmType(sys: &System, p: &proc.Pty, keys: str) {
     p.WriteAll(sys.io, keys.AsBytes()) else e {
-        Panic(sys.arena.Fmt("typing into the pty: {e}", (e)).Must())
+        Panic(sys.arena.Fmt("typing into the pty: {e}").Must())
     }
 }
 
@@ -680,7 +677,7 @@ TmModeAfter(sys: &System, mode: str): (before: str, after: str, code: int) from 
     var a: [4]str = [sys.args[0], sys.args[1], "hold", "unused"]
     var c := proc.DefaultCommand
     c.args = &a
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         c.terminal = some(&p)
     }
     (child: hold, stdin: hin, stdout: hout, stderr: herr) := proc.Spawn(sys.arena, io, &c).Must()
@@ -699,10 +696,7 @@ TmModeAfter(sys: &System, mode: str): (before: str, after: str, code: int) from 
 TmOnPty(sys: &System, p: &proc.Pty, mode: str): str from sys {
     (code, text) := TmOnPtyCode(sys, p, mode)
     if code != 0 {
-        Panic(sys.arena.Fmt(
-            "mode {mode} ended with code {code}, transcript: {text}",
-            (mode, code, text),
-        ).Must())
+        Panic(sys.arena.Fmt("mode {mode} ended with code {code}, transcript: {text}").Must())
     }
     return text
 }
@@ -710,7 +704,7 @@ TmOnPty(sys: &System, p: &proc.Pty, mode: str): str from sys {
 // TmOnPtyCode runs mode on p, draining what it shows, and returns its exit
 // code and transcript.
 TmOnPtyCode(sys: &System, p: &proc.Pty, mode: str): (code: int, text: str) from sys {
-    return TmOnPtyEnv(sys, p, mode, proc.Env.Inherit)
+    return TmOnPtyEnv(sys, p, mode, .Inherit)
 }
 
 // TmOnPtyEnv is TmOnPtyCode with the child's environment env.
@@ -720,7 +714,7 @@ TmOnPtyEnv(sys: &System, p: &proc.Pty, mode: str, env: proc.Env): (code: int, te
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt").Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
     c.args = &a
@@ -755,7 +749,7 @@ const TmSeenLeave: u32 = 4
 // on only the mouse modes' resets, so there the check is the last of them,
 // 1000's (measured on this host: 1000, 1006 and 1049 pass, 1004 does not).
 TmDrainOff(io: Io, p: &proc.Pty, mark: str, seen: &raw.Atomic[u32]) {
-    off := if Target.os == core.Os.Windows { "\x1b[?1000l" } else { MouseOff }
+    off := if Target.os == .Windows { "\x1b[?1000l" } else { MouseOff }
     var b: [4096]u8 = [0; 4096]
     var tail: [32]u8 = [0; 32]
     var keep := 0
@@ -809,7 +803,7 @@ TmMouseAfter(
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt").Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
     c.args = &a
@@ -976,7 +970,7 @@ test "proc.Exit with only mouse capture on (turned on again after Restore, no al
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    want := if Target.os == core.Os.Windows { TmSeenReady } else { TmSeenReady | TmSeenOff }
+    want := if Target.os == .Windows { TmSeenReady } else { TmSeenReady | TmSeenOff }
     (before, after, code, seen) := TmMouseAfter(sys, "monly", "again", want)
     Assert(code == 6)
     Assert(before.Len() > 0 && before == after)
@@ -987,7 +981,7 @@ test "On Linux, SIGTERM in raw mode on the alternate screen with mouse capture o
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux {
+    if Target.os != .Linux {
         // Windows delivers no signal to a child (proc.Child.Signal is
         // Unsupported there).
         return
@@ -999,7 +993,7 @@ test "On Linux, SIGTERM in raw mode on the alternate screen with mouse capture o
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-hang-{tag}.txt", (dir, tag)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-hang-{tag}.txt").Must()
     var a: [4]str = [sys.args[0], sys.args[1], "hang", path]
     var c := proc.DefaultCommand
     c.args = &a
@@ -1015,7 +1009,7 @@ test "On Linux, SIGTERM in raw mode on the alternate screen with mouse capture o
         // The child is in raw mode on the alternate screen, with mouse
         // capture on, once its transcript says so.
         seen = TmAwait(sys, path, "raw alt\n")
-        child.Signal(proc.Signal.Terminate).Must()
+        child.Signal(.Terminate).Must()
         st = child.Wait(io).Must()
         for _ in 0..200 {
             if bits.Load() == all { break }
@@ -1031,10 +1025,7 @@ test "On Linux, SIGTERM in raw mode on the alternate screen with mouse capture o
     Assert(st.code.IsNone())
     var by_term := false
     if g := st.signal {
-        by_term = match g {
-            .Terminate { true }
-            _ { false }
-        }
+        by_term = g is .Terminate
     }
     Assert(by_term)
     Assert(before.Len() > 0 && before == after)

@@ -12,7 +12,6 @@
 // made non-blocking and registered on kqueue here. A Darwin sockaddr starts
 // with its length byte (sa_len), then the family byte.
 
-import std.core
 import std.raw
 import std.sys.lc
 
@@ -48,28 +47,19 @@ export SkipSockets(): bool {
 /// SocketRecvNow is Windows' non-blocking WSARecv fast path; unsupported on macOS.
 /// O(1); allocates nothing.
 export SocketRecvNow(h: uint, buf: *u8, len: int): OsResult {
-    _ = h
-    _ = buf
-    _ = len
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// SocketSendNow is Linux's non-blocking sendto fast path; unsupported on macOS.
 /// O(1); allocates nothing.
 export SocketSendNow(h: uint, buf: *u8, len: int): OsResult {
-    _ = h
-    _ = buf
-    _ = len
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// SocketSendVNow is Linux's non-blocking sendmsg fast path; unsupported on macOS.
 /// O(1); allocates nothing.
 export SocketSendVNow(h: uint, iov: *u8, count: int): OsResult {
-    _ = h
-    _ = iov
-    _ = count
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// SocketOpenUdp makes a UDP socket of family for the poller:
@@ -88,7 +78,7 @@ export SocketConnectUdp(h: uint, a: &SockAddr): OsResult {
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     unsafe "sa is the encoded address" {
         if connect(Trunc[i32](h), raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
             return ConnectFail(Errno())
@@ -132,7 +122,7 @@ export SocketBind(h: uint, a: &SockAddr): OsResult {
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     unsafe "sa is the encoded address" {
         if bind(Trunc[i32](h), raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
             return SockFail(Errno())
@@ -152,7 +142,7 @@ SocketMake(family: u16, kind: i32, async: bool): OsResult {
     } else if family == Inet6 {
         i32(AfInet6)
     } else {
-        return FailWith(core.SysErr.InvalidAddress)
+        return FailWith(.InvalidAddress)
     }
     unsafe "libSystem calls; zero is a 4-byte option value in this frame" {
         s := socket(af, kind, 0)
@@ -218,7 +208,7 @@ export SocketListenEx(
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     b := if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[i32](backlog) } else { SoMaxConn }
     s := Trunc[i32](h)
     var one: [1]u32 = [1]
@@ -262,9 +252,7 @@ export SocketName(h: uint, a: mut SockAddr): OsResult {
         ) == -1 {
             return SockFail(Errno())
         }
-        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) {
-            return FailWith(core.SysErr.InvalidAddress)
-        }
+        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) { return FailWith(.InvalidAddress) }
     }
     return Ok(0)
 }
@@ -272,22 +260,13 @@ export SocketName(h: uint, a: mut SockAddr): OsResult {
 /// SocketSendFileNow is Linux's non-blocking sendfile(2); macOS callers fall
 /// back to stack-buffered IoRead/SendAll. O(1); allocates nothing.
 export SocketSendFileNow(sock: uint, file: uint, off: i64, len: i64): OsResult {
-    _ = sock
-    _ = file
-    _ = off
-    _ = len
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// SocketSendFile is Linux's blocking sendfile(2); macOS callers fall back to
 /// stack-buffered IoRead/SendAll. O(1); allocates nothing.
 export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): OsResult {
-    _ = sock
-    _ = file
-    _ = off
-    _ = len
-    _ = stop
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// SocketShutdown shuts down one or both directions of the socket h: how 0
@@ -301,7 +280,7 @@ export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): O
 /// peer.
 /// O(1): one to three system calls; allocates nothing.
 export SocketShutdown(h: uint, how: u32): OsResult {
-    if how > 2 { return FailWith(core.SysErr.Other) }
+    if how > 2 { return FailWith(.Other) }
     s := Trunc[i32](h)
     unsafe "shutdown passes no memory; getpeername writes into sa and n, this frame's, of the size n gives" {
         if shutdown(s, Trunc[i32](how)) == 0 { return Ok(0) }
@@ -359,7 +338,7 @@ export SocketAbortClose(h: uint): OsResult {
 /// (std/task/io_dns.mk); libSystem's resolver is not used.
 /// O(1); allocates nothing.
 export ResolveAll(name: str, out: mut []SockAddr): OsResult {
-    return FailWith(core.SysErr.NotFound)
+    return FailWith(.NotFound)
 }
 
 /// ResolveHost resolves a host name: every name is InvalidAddress here;
@@ -367,7 +346,7 @@ export ResolveAll(name: str, out: mut []SockAddr): OsResult {
 /// Windows variant asks GetAddrInfoW.
 /// O(1); allocates nothing.
 export ResolveHost(name: str, port: u16, out: mut SockAddr): OsResult {
-    return FailWith(core.SysErr.InvalidAddress)
+    return FailWith(.InvalidAddress)
 }
 
 /// ResolveProbe is Windows' regression probe of its lookup routine
@@ -394,7 +373,7 @@ export ResolveRaceProbe(rounds: int): u32 {
 // ConnectFail is SockFail for a connect: a reset that answers the SYN
 // (ECONNRESET) is the peer's refusal, as ECONNREFUSED.
 ConnectFail(errno: i64): OsResult {
-    if errno == 54 { return OsResult(value: 0, err: core.SysErr.Refused, os: errno) }
+    if errno == 54 { return OsResult(value: 0, err: .Refused, os: errno) }
     return SockFail(errno)
 }
 

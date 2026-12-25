@@ -291,7 +291,7 @@ EndpointShared.SetClosingState(
     items[idx].alive = false
     items[idx].closing = true
     items[idx].close_state = CloseState.New()
-    items[idx].close_state.phase = ClosePhase.Closing
+    items[idx].close_state.phase = .Closing
     items[idx].close_state.until = some(until)
     items[idx].close_state.SetKeyless(true)
     if has_val {
@@ -305,7 +305,6 @@ EndpointShared.SetClosingState(
 
 // Releases a ConnSlot when QConn.Abandon runs (keeping it if closing until 3*PTO expires).
 EndpointShared.ReleaseConn(&self, h: &Heap, idx: int, gen_: u32) {
-    _ = h
     nc := self.nc
     var g := self.st.Lock(nc).Must()
     s := g.Mut()
@@ -463,7 +462,7 @@ BuildInvalidTokenClose(
     plen := PadPlain(mut plain, wn, 1, 0)
     hdr := WriteLongHeader(out, PktInitial, client_scid, &scid, b"", plen + 16, 0, 1) else return 0
     return keys.SealPacket(
-        Space.Initial,
+        .Initial,
         0,
         hdr.header_len,
         hdr.pn_offset,
@@ -951,21 +950,16 @@ DispatchWithEp(ep_box: &EpBox[EndpointShared], io: Io, dgram: []u8, from: net.Ad
     // Fast path for non-new-connection packets: delegate directly to DispatchDatagram,
     // except Long PktInitial with unknown DCID which creates QConn with a cloned EpBox.
     var is_new_initial := false
-    match parsed {
-        .Long(hdr, ..) {
-            if hdr.kind == PktInitial && dgram.Len() >= MinInitialDatagramLen {
-                known: bool
-                {
-                    var g := ep_ref.st.Lock(nc).Must()
-                    defer g.Unlock()
-                    known = g.Mut().demux.Lookup(&hdr.dcid).IsSome()
-                }
-                if !known {
-                    is_new_initial = true
-                }
-            }
+    if parsed is .Long(hdr, ..), hdr.kind == PktInitial && dgram.Len() >= MinInitialDatagramLen {
+        known: bool
+        {
+            var g := ep_ref.st.Lock(nc).Must()
+            defer g.Unlock()
+            known = g.Mut().demux.Lookup(&hdr.dcid).IsSome()
         }
-        _ {}
+        if !known {
+            is_new_initial = true
+        }
     }
     if !is_new_initial {
         ep_ref.DispatchDatagram(io, dgram, from)
@@ -974,32 +968,29 @@ DispatchWithEp(ep_box: &EpBox[EndpointShared], io: Io, dgram: []u8, from: net.Ad
 
     // Handle new Initial packet with potential QConn creation (requiring ep_box.Clone()).
     var reply_buf: [MaxSendDatagram]u8 = [0; MaxSendDatagram]
-    match parsed {
-        .Long(hdr, ..) {
-            var g := ep_ref.st.Lock(nc).Must()
-            s := g.Mut()
-            if s.closed {
-                g.Unlock()
-                return
-            }
-            SweepClosingLocked(s, a, now)
-            expired := PopExpiredAcceptLocked(s, now)
-            res := AdmitInitialLocked(s, ep_box, nc, now, &hdr, dgram, from, mut reply_buf)
+    if parsed is .Long(hdr, ..) {
+        var g := ep_ref.st.Lock(nc).Must()
+        s := g.Mut()
+        if s.closed {
             g.Unlock()
-            (out, orphan) := res
-            AbandonUncounted(h, orphan)
-            ep_ref.AbandonExpired(nc, now, expired)
-            if out.wake_slot >= 0 {
-                ep_ref.WakeSlot(out.wake_slot, out.wake_total)
-            }
-            if out.wake_accept {
-                ep_ref.accept_notify.NotifyOne()
-            }
-            if out.reply_len > 0 {
-                ep_ref.SendDatagram(nc, reply_buf[0..out.reply_len], from) else {}
-            }
+            return
         }
-        _ {}
+        SweepClosingLocked(s, a, now)
+        expired := PopExpiredAcceptLocked(s, now)
+        res := AdmitInitialLocked(s, ep_box, nc, now, &hdr, dgram, from, mut reply_buf)
+        g.Unlock()
+        (out, orphan) := res
+        AbandonUncounted(h, orphan)
+        ep_ref.AbandonExpired(nc, now, expired)
+        if out.wake_slot >= 0 {
+            ep_ref.WakeSlot(out.wake_slot, out.wake_total)
+        }
+        if out.wake_accept {
+            ep_ref.accept_notify.NotifyOne()
+        }
+        if out.reply_len > 0 {
+            ep_ref.SendDatagram(nc, reply_buf[0..out.reply_len], from) else {}
+        }
     }
 }
 

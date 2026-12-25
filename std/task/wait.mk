@@ -76,12 +76,12 @@ export WaitWord(addr: *u32, expected: u32, cancellable: bool): core.SysErr {
 
 // WaitWordIn is WaitWord between the task's hooks (hooks.mk).
 WaitWordIn(t: *Task, addr: *u32, expected: u32, cancellable: bool): core.SysErr {
-    if cancellable && Cancelled(t) { return core.SysErr.Canceled }
-    if AtomicAt(addr) != expected { return core.SysErr.None }
+    if cancellable && Cancelled(t) { return .Canceled }
+    if AtomicAt(addr) != expected { return .None }
     var sc := raw.Null[ScopeRec]()
     if cancellable {
         locked := LockScope(t)
-        if locked.cancelled { return core.SysErr.Canceled }
+        if locked.cancelled { return .Canceled }
         sc = locked.sc
     }
     b := BucketOf(addr)
@@ -92,13 +92,13 @@ WaitWordIn(t: *Task, addr: *u32, expected: u32, cancellable: bool): core.SysErr 
             if !raw.IsNull(sc) {
                 rt.Unlock(&(*sc).lock)
             }
-            return core.SysErr.None
+            return .None
         }
         (*t).wait.addr = addr
         // Plain: under the bucket lock, which every reader of the state
         // holds (WakeWordOn, CancelWordWait).
         (*t).wait.state = WaitQueued
-        (*t).wait.result = core.SysErr.None
+        (*t).wait.result = .None
         (*t).link = raw.Null[Task]()
         (*t).wprev = (*b).tail
         if raw.IsNull((*b).tail) {
@@ -142,7 +142,7 @@ CancelWordWait(t: *Task): bool {
             return false
         }
         BucketUnlink(b, t)
-        (*t).wait.result = core.SysErr.Canceled
+        (*t).wait.result = .Canceled
         // Edge: under the bucket lock; WaitWord reads result after its
         // Park returns, which the Ready after this section follows.
         (*t).wait.state = WaitCancelled

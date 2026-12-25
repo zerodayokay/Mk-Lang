@@ -274,7 +274,7 @@ linear struct StreamSend {
 // O(1); allocates nothing until Write.
 StreamSend.New(a: &Alloc, peer_max_data: u64): StreamSend {
     return StreamSend(
-        state: SendState.Ready,
+        state: .Ready,
         ring: ByteRing.New(a),
         acked_ranges: HeapList[ByteRange].New(a),
         lost_ranges: HeapList[ByteRange].New(a),
@@ -293,19 +293,17 @@ StreamSend.Free(self, a: &Alloc) {
 
 // Reports whether the send half has reached a terminal state (DataRecvd or ResetRecvd).
 StreamSend.IsTerminal(&self): bool {
-    return self.state == SendState.DataRecvd || self.state == SendState.ResetRecvd
+    return self.state == .DataRecvd || self.state == .ResetRecvd
 }
 
 // Queues data (and optional FIN) for sending. Fails with net.StreamReset after
 // reset, Closed if FIN was already set, or TransportError(ErrFinalSizeError)
 // past 2^62 - 1 (RFC 9000 4.5). Amortized O(data.Len()).
 StreamSend.Write(mut self, a: &Alloc, data: []u8, fin: bool): Error!int {
-    if self.state == SendState.ResetSent || self.state == SendState.ResetRecvd {
+    if self.state == .ResetSent || self.state == .ResetRecvd {
         fail net.StreamReset(code: self.reset_code)
     }
-    if self.fin_set || self.state == SendState.DataSent || self.state == SendState.DataRecvd {
-        fail Closed
-    }
+    if self.fin_set || self.state == .DataSent || self.state == .DataRecvd { fail Closed }
     dlen := Cast[u64](data.Len())
     if dlen > MaxOffset - self.write_offset {
         fail TransportError(code: ErrFinalSize, frame: FrameStreamBase)
@@ -322,10 +320,8 @@ StreamSend.Write(mut self, a: &Alloc, data: []u8, fin: bool): Error!int {
 // lost STREAM data, and queues RESET_STREAM with final_size = send_offset
 // (RFC 9000 3.3, 13.3). O(1).
 StreamSend.Reset(mut self, code: u64) {
-    if self.state == SendState.DataRecvd || self.state == SendState.ResetSent || self.state == SendState.ResetRecvd {
-        return
-    }
-    self.state = SendState.ResetSent
+    if self.state == .DataRecvd || self.state == .ResetSent || self.state == .ResetRecvd { return }
+    self.state = .ResetSent
     self.reset_code = code
     self.reset_final_size = self.send_offset
     self.reset_pending = true
@@ -339,7 +335,7 @@ StreamSend.Reset(mut self, code: u64) {
 // Handles peer STOP_SENDING: resets the send half with the peer's code in
 // Ready, Send, or DataSent (RFC 9000 3.5). O(1).
 StreamSend.OnStop(mut self, code: u64) {
-    if self.state == SendState.Ready || self.state == SendState.Send || self.state == SendState.DataSent {
+    if self.state == .Ready || self.state == .Send || self.state == .DataSent {
         self.Reset(code)
     }
 }
@@ -362,9 +358,7 @@ StreamSend.TxAvail(&self): u64 {
 
 // Records STREAM_DATA_BLOCKED owed when unsent data exists and TxAvail == 0.
 StreamSend.NoteBlocked(mut self) {
-    if self.state == SendState.ResetSent || self.state == SendState.ResetRecvd || self.state == SendState.DataRecvd {
-        return
-    }
+    if self.state == .ResetSent || self.state == .ResetRecvd || self.state == .DataRecvd { return }
     if self.send_offset >= self.write_offset || self.TxAvail() > 0 { return }
     need := match self.blocked_sent_at {
         none { true }
@@ -379,9 +373,7 @@ StreamSend.NoteBlocked(mut self) {
 // Re-queues STREAM_DATA_BLOCKED on loss only while still blocked at limit
 // and not in a reset/terminal state (RFC 9000 3.3, 13.3).
 StreamSend.OnBlockedLost(mut self, limit: u64) {
-    if self.state == SendState.ResetSent || self.state == SendState.ResetRecvd || self.state == SendState.DataRecvd {
-        return
-    }
+    if self.state == .ResetSent || self.state == .ResetRecvd || self.state == .DataRecvd { return }
     if self.send_offset < self.write_offset && self.TxAvail() == 0 && limit == self.tx_max_stream_data {
         self.blocked_pending = true
     }
@@ -392,9 +384,7 @@ StreamSend.OnBlockedLost(mut self, limit: u64) {
 // or it is recorded but its bytes stay queued as lost and are resent, and the
 // lost ranges never reach below base_offset either way.
 StreamSend.OnStreamAcked(mut self, a: &Alloc, offset: u64, len: int, fin: bool): OutOfMemory!void {
-    if self.state == SendState.ResetSent || self.state == SendState.ResetRecvd || self.state == SendState.DataRecvd {
-        return
-    }
+    if self.state == .ResetSent || self.state == .ResetRecvd || self.state == .DataRecvd { return }
     end := offset + Cast[u64](len)
     var failed := false
     if end > self.base_offset {
@@ -420,7 +410,7 @@ StreamSend.OnStreamAcked(mut self, a: &Alloc, offset: u64, len: int, fin: bool):
         self.fin_lost = false
     }
     if self.fin_acked && self.base_offset == self.write_offset {
-        self.state = SendState.DataRecvd
+        self.state = .DataRecvd
     }
     if failed { fail OutOfMemory }
 }
@@ -431,9 +421,7 @@ StreamSend.OnStreamAcked(mut self, a: &Alloc, offset: u64, len: int, fin: bool):
 // recorded, or it is recorded with some acknowledged bytes in it, which are
 // resent.
 StreamSend.OnStreamLost(mut self, a: &Alloc, offset: u64, len: int, fin: bool): OutOfMemory!void {
-    if self.state == SendState.ResetSent || self.state == SendState.ResetRecvd || self.state == SendState.DataRecvd {
-        return
-    }
+    if self.state == .ResetSent || self.state == .ResetRecvd || self.state == .DataRecvd { return }
     if fin && !self.fin_acked {
         self.fin_lost = true
     }
@@ -447,15 +435,15 @@ StreamSend.OnStreamLost(mut self, a: &Alloc, offset: u64, len: int, fin: bool): 
 
 // Processes acknowledgment of RESET_STREAM.
 StreamSend.OnResetAcked(mut self) {
-    if self.state == SendState.ResetSent {
-        self.state = SendState.ResetRecvd
+    if self.state == .ResetSent {
+        self.state = .ResetRecvd
         self.reset_pending = false
     }
 }
 
 // Processes loss of RESET_STREAM: re-queues with identical code and final size (RFC 9000 13.3).
 StreamSend.OnResetLost(mut self) {
-    if self.state == SendState.ResetSent {
+    if self.state == .ResetSent {
         self.reset_pending = true
     }
 }

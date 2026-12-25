@@ -235,11 +235,11 @@ impl Format for Int {
         if n > FormatWords {
             try w.Str("0x")
             top := x[n - 1]
-            try Print(w, "{top:x}", (top))
+            try Print(w, "{top:x}")
             var i := n - 2
             for i >= 0 {
                 word := x[i]
-                try Print(w, "{word:016x}", (word))
+                try Print(w, "{word:016x}")
                 i -= 1
             }
             return
@@ -261,11 +261,11 @@ impl Format for Int {
             }
         }
         top := chunks[count - 1]
-        try Print(w, "{top}", (top))
+        try Print(w, "{top}")
         var i := count - 2
         for i >= 0 {
             c := chunks[i]
-            try Print(w, "{c:019}", (c))
+            try Print(w, "{c:019}")
             i -= 1
         }
     }

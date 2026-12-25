@@ -64,7 +64,7 @@ test "device inflight: closed buffers go while the program submits, without a wa
         some(k) { k }
         none { return }
     }
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict)
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Strict)
     defer AssertCleanLeaks(sys, dev)
     for _ in 0..8 {
         b := try NewStorageBuffer(mut dev, 256, "closed")

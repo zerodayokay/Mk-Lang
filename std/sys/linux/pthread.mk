@@ -18,7 +18,6 @@
 // sweep joins it with pthread_tryjoin_np and unmaps the mapping
 // (PthreadReap); without pthread_tryjoin_np they are detached and keep it.
 
-import std.core
 import std.raw
 
 // PthreadRec is the new thread's record, in PthreadStart's frame: the
@@ -68,14 +67,14 @@ const PthreadSlack: int = 65536
 // PthreadStackMin is glibc's PTHREAD_STACK_MIN, the smallest stack
 // pthread_attr_setstack takes: 16 KiB on x86_64, 128 KiB on aarch64.
 PthreadStackMin(): int {
-    return if Target.arch == Arch.Arm64 { 131072 } else { 16384 }
+    return if Target.arch == .Arm64 { 131072 } else { 16384 }
 }
 
 // PthreadSym resolves name from the executable's own libc; 0 when missing.
 // Closing this reference leaves libc and the address live until exit.
 PthreadSym(name: str): uint {
     lib := DlOpen("libc.so.6", 0)
-    if lib.err != core.SysErr.None { return 0 }
+    if lib.err != .None { return 0 }
     h := Trunc[uint](lib.value)
     defer DlClose(h)
     p := DlSymbol(h, name) else return 0

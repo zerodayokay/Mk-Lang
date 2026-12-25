@@ -25,7 +25,7 @@ TtJoin(a: &Arena, words: []str, sep: str): OutOfMemory!str from a {
 TtFormatted(a: &Arena, n: int): OutOfMemory!str from a {
     var t := Text.New(a)
     var w := t.Writer()
-    Print(mut w, "n={n};", (n)) else fail OutOfMemory
+    Print(mut w, "n={n};") else fail OutOfMemory
     return t.Done()
 }
 

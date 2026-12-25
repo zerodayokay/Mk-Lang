@@ -804,7 +804,7 @@ FindRunnable(c: *Carrier): *Task {
             }
         }
         if due {
-            if Target.os == Os.Macos && raw.Addr(c) == raw.Addr(C0()) {
+            if Target.os == .Macos && raw.Addr(c) == raw.Addr(C0()) {
                 RunMainService(c)
             }
             unsafe "c is the calling thread's carrier; flush cached slots if any spawner waits" {

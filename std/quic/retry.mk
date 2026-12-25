@@ -138,16 +138,11 @@ RetryTokenKey.Redeem(
     max_age_ns: i64,
 ): RetryTokenResult {
     opened := OpenRetryToken(&self, token, client, now_ns, max_age_ns)
-    match opened.res {
-        .Valid {}
-        _ { return opened.res }
-    }
+    if !(opened.res is .Valid) { return opened.res }
     issued_ns := opened.issued_ns
-    if self.has_floor && issued_ns <= self.floor_ns { return RetryTokenResult.InvalidRetry }
+    if self.has_floor && issued_ns <= self.floor_ns { return .InvalidRetry }
     for i in 0..self.seen_n {
-        if RetryNonceEqual(&self.seen[i].nonce, token[1..13]) {
-            return RetryTokenResult.InvalidRetry
-        }
+        if RetryNonceEqual(&self.seen[i].nonce, token[1..13]) { return .InvalidRetry }
     }
     var entry := RetrySeen(nonce: [0; 12], issued_ns)
     (mut entry.nonce[..]).CopyFrom(token[1..13])
@@ -198,11 +193,11 @@ OpenRetryToken(
     now_ns: i64,
     max_age_ns: i64,
 ): (res: RetryTokenResult, issued_ns: i64) {
-    if token.Len() == 0 { return (res: RetryTokenResult.NotRetry, issued_ns: 0) }
-    if token[0] != RetryTokenMarker { return (res: RetryTokenResult.NotRetry, issued_ns: 0) }
+    if token.Len() == 0 { return (res: .NotRetry, issued_ns: 0) }
+    if token[0] != RetryTokenMarker { return (res: .NotRetry, issued_ns: 0) }
     // Minimum valid length: 1 marker + 12 nonce + 29 min plain + 16 tag = 58.
     if token.Len() < 58 || token.Len() > MaxRetryTokenLen {
-        return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
+        return (res: .InvalidRetry, issued_ns: 0)
     }
     var nonce: [12]u8 = [0; 12]
     (mut nonce[..]).CopyFrom(token[1..13])
@@ -210,23 +205,23 @@ OpenRetryToken(
     var plain: [49]u8 = [0; 49]
     plen := key.gcm.Open(&nonce, &aad, token[13..], mut plain) else {
         crypto.Wipe(mut plain)
-        return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
+        return (res: .InvalidRetry, issued_ns: 0)
     }
     if plen < 29 || plain[0] != RetryTokenMarker {
         crypto.Wipe(mut plain)
-        return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
+        return (res: .InvalidRetry, issued_ns: 0)
     }
     for i in 0..16 {
         if plain[1 + i] != client.ip[i] {
             crypto.Wipe(mut plain)
-            return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
+            return (res: .InvalidRetry, issued_ns: 0)
         }
     }
     port := ReadBe16(&plain, 17)
     v6 := plain[19] != 0
     if port != client.port || v6 != client.v6 {
         crypto.Wipe(mut plain)
-        return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
+        return (res: .InvalidRetry, issued_ns: 0)
     }
     hi := Trunc[u64](ReadBe32(&plain, 20))
     lo := Trunc[u64](ReadBe32(&plain, 24))
@@ -234,16 +229,16 @@ OpenRetryToken(
     age := now_ns - issued_ns
     if age < 0 || age > max_age_ns {
         crypto.Wipe(mut plain)
-        return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
+        return (res: .InvalidRetry, issued_ns: 0)
     }
     odcid_len := int(plain[28])
     if odcid_len > MaxCidLen || 29 + odcid_len != plen {
         crypto.Wipe(mut plain)
-        return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
+        return (res: .InvalidRetry, issued_ns: 0)
     }
     odcid := CidFromSlice(plain[29..29 + odcid_len])
     crypto.Wipe(mut plain)
-    return (res: RetryTokenResult.Valid(odcid), issued_ns)
+    return (res: .Valid(odcid), issued_ns)
 }
 
 // Writes a Retry packet with its 16-byte Retry Integrity Tag into out[0..]

@@ -46,7 +46,7 @@ NativeListen(io: Io, addr: str): core.IoResult {
 // socket wins over a cancel that came after it, so no
 // accepted socket is dropped.
 NativeAccept(io: Io, h: uint): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     r := rt.Rec(h)
     // A Unix listener's accept takes its address area from here (Windows
     // AcceptEx wants 2 x 128 bytes, more than op.os holds; Linux ignores it).
@@ -69,22 +69,22 @@ NativeAccept(io: Io, h: uint): core.IoResult {
             op.pos = (*r).pos
             e := Await(raw.OfMut(mut op), Cancellable(io))
             sys.PollRelease(raw.OfMut(mut op))
-            if e != core.SysErr.None { return ErrOf(e) }
+            if e != .None { return ErrOf(e) }
             // An accept issued before the listener turned shared (a child
             // started meanwhile, rt.PassOn) can fail when the child took its
             // connection under the new O_NONBLOCK; it is asked again on the
             // shared path.
-            if op.res.err != core.SysErr.None && op.pos != sys.SharedPort && (*r).pos == sys.SharedPort {
+            if op.res.err != .None && op.pos != sys.SharedPort && (*r).pos == sys.SharedPort {
                 continue
             }
-            if (*r).pos != sys.SharedPort || op.res.err != core.SysErr.Reset { break }
+            if (*r).pos != sys.SharedPort || op.res.err != .Reset { break }
         }
-        if op.res.err != core.SysErr.None { return rt.IoOf(op.res) }
+        if op.res.err != .None { return rt.IoOf(op.res) }
         s := Trunc[uint](op.res.value)
         nh := rt.NewSocketHandle(s, (*r).family)
         if nh == 0 {
             _ = sys.SocketShutdownClose(s)
-            return ErrOf(core.SysErr.Other)
+            return ErrOf(.Other)
         }
         // The peer's address the accept op returned (std.sys's contract:
         // op.addr is the accept's result on every backend), kept in the
@@ -112,12 +112,12 @@ AcceptedPeer(a: sys.SockAddr): sys.SockAddr {
 // one's error (as Go's dialer), or Canceled. A cancel that wins closes the
 // socket.
 NativeDial(io: Io, addr: str): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     var a := sys.SockAddr(family: sys.Inet4, port: 0, addr: [0; 16], scope_id: 0)
     if DialResolveMine() || !rt.ParseAddr(addr, false, mut a) {
         if PollBackend() != 1 { return DialAll(io, addr) }
         e := Resolve(io, addr, mut a)
-        if e != core.SysErr.None { return ErrOf(e) }
+        if e != .None { return ErrOf(e) }
     }
     return Connect(io, a)
 }
@@ -127,16 +127,16 @@ NativeDial(io: Io, addr: str): core.IoResult {
 DialAll(io: Io, addr: str): core.IoResult {
     var a := sys.SockAddr(family: sys.Inet4, port: 0, addr: [0; 16], scope_id: 0)
     colon := HostPort(addr, mut a)
-    if colon < 0 { return ErrOf(core.SysErr.InvalidAddress) }
+    if colon < 0 { return ErrOf(.InvalidAddress) }
     var out: [MaxAnswers]core.IoAddr = [Zero[core.IoAddr](); MaxAnswers]
     r := NativeResolveAll(io, str.From(addr.AsBytes()[0..colon]).Must(), mut out)
-    if r.err != core.SysErr.None { return r }
-    var first := ErrOf(core.SysErr.NotFound)
+    if r.err != .None { return r }
+    var first := ErrOf(.NotFound)
     for i in 0..Trunc[int](r.value) {
         var s := ToSock(out[i])
         s.port = a.port
         c := Connect(io, s)
-        if c.err == core.SysErr.None || c.err == core.SysErr.Canceled { return c }
+        if c.err == .None || c.err == .Canceled { return c }
         if i == 0 {
             first = c
         }
@@ -147,25 +147,25 @@ DialAll(io: Io, addr: str): core.IoResult {
 // Connect opens a TCP socket and connects it to a.
 Connect(io: Io, a: sys.SockAddr): core.IoResult {
     s := sys.SocketOpen(a.family, true)
-    if s.err != core.SysErr.None { return rt.IoOf(s) }
+    if s.err != .None { return rt.IoOf(s) }
     sh := Trunc[uint](s.value)
     var op := sys.NewOp(sys.OpConnect, sh)
     op.addr = a
     unsafe "op is in this frame until Await returns" {
         e := Await(raw.OfMut(mut op), Cancellable(io))
-        if e != core.SysErr.None {
+        if e != .None {
             _ = sys.SocketShutdownClose(sh)
             return ErrOf(e)
         }
     }
-    if op.res.err != core.SysErr.None {
+    if op.res.err != .None {
         _ = sys.SocketShutdownClose(sh)
         return rt.IoOf(op.res)
     }
     h := rt.NewSocketHandle(sh, a.family)
     if h == 0 {
         _ = sys.SocketShutdownClose(sh)
-        return ErrOf(core.SysErr.Other)
+        return ErrOf(.Other)
     }
     return NoErr(Trunc[i64](h))
 }
@@ -173,7 +173,7 @@ Connect(io: Io, a: sys.SockAddr): core.IoResult {
 // NativeRecv reads at most buf.Len() bytes (at most MaxChunk); 0 is end of
 // stream. An empty buf returns 0 with no call.
 NativeRecv(io: Io, h: uint, buf: mut []u8): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     return if buf.Len() == 0 { NoErr(0) } else { Transfer(
         io,
         sys.OpRecv,
@@ -186,7 +186,7 @@ NativeRecv(io: Io, h: uint, buf: mut []u8): core.IoResult {
 // NativeSend writes at most data.Len() bytes (at most MaxChunk) and returns
 // the count, which may be short. An empty data returns 0 with no call.
 NativeSend(io: Io, h: uint, data: []u8): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     if data.Len() == 0 { return NoErr(0) }
     unsafe "the poller only reads a send buffer" {
         return Transfer(io, sys.OpSend, h, raw.Data(data), data.Len())
@@ -200,11 +200,11 @@ Transfer(io: Io, kind: u32, h: uint, p: *u8, n: int): core.IoResult {
     r := rt.Rec(h)
     len := if n > MaxChunk { MaxChunk } else { n }
     unsafe "h is a live socket record" {
-        if (Target.os == Os.Windows || Target.os == Os.Linux) && kind == sys.OpRecv && len >= RecvNowMin && sys.SkipSockets() {
+        if (Target.os == .Windows || Target.os == .Linux) && kind == sys.OpRecv && len >= RecvNowMin && sys.SkipSockets() {
             res := sys.SocketRecvNow((*r).os, p, len)
-            if res.err != core.SysErr.None {
+            if res.err != .None {
                 CoopCheckFromTask()
-                if Target.os == Os.Windows && res.os == 10058 { return NoErr(0) }
+                if Target.os == .Windows && res.os == 10058 { return NoErr(0) }
                 return rt.IoOf(res)
             }
             if res.value >= 0 {
@@ -212,9 +212,9 @@ Transfer(io: Io, kind: u32, h: uint, p: *u8, n: int): core.IoResult {
                 return NoErr(res.value)
             }
         }
-        if Target.os == Os.Linux && kind == sys.OpSend && sys.SkipSockets() && !(*r).no_sendbuf {
+        if Target.os == .Linux && kind == sys.OpSend && sys.SkipSockets() && !(*r).no_sendbuf {
             res := sys.SocketSendNow((*r).os, p, len)
-            if res.err != core.SysErr.None {
+            if res.err != .None {
                 CoopCheckFromTask()
                 return rt.IoOf(res)
             }
@@ -226,9 +226,9 @@ Transfer(io: Io, kind: u32, h: uint, p: *u8, n: int): core.IoResult {
         var op := sys.NewOp(kind, (*r).os)
         op.buf = p
         op.len = len
-        if Target.os == Os.Windows { return PortTransfer(io, h, mut op) }
+        if Target.os == .Windows { return PortTransfer(io, h, mut op) }
         e := Await(raw.OfMut(mut op), Cancellable(io))
-        return if e != core.SysErr.None { ErrOf(e) } else { rt.IoOf(op.res) }
+        return if e != .None { ErrOf(e) } else { rt.IoOf(op.res) }
     }
 }
 
@@ -245,12 +245,12 @@ PortTransfer(io: Io, h: uint, op: mut sys.Op): core.IoResult {
         e := Await(raw.OfMut(op), Cancellable(io))
         shut := rt.SockUnpark(h, raw.OfMut(mut link))
         recv := op.kind == sys.OpRecv
-        if e != core.SysErr.None && op.cancel.Load() == 0 && op.res.os == 995 {
+        if e != .None && op.cancel.Load() == 0 && op.res.os == 995 {
             if recv && shut & rt.ShutRead != 0 { return NoErr(0) }
-            if !recv && shut & rt.ShutWrite != 0 { return ErrOf(core.SysErr.Reset) }
+            if !recv && shut & rt.ShutWrite != 0 { return ErrOf(.Reset) }
         }
-        if e != core.SysErr.None { return ErrOf(e) }
-        if recv && op.res.err != core.SysErr.None && op.res.os == 10058 { return NoErr(0) }
+        if e != .None { return ErrOf(e) }
+        if recv && op.res.err != .None && op.res.os == 10058 { return NoErr(0) }
         return rt.IoOf(op.res)
     }
 }
@@ -304,7 +304,7 @@ HostPort(addr: str, a: mut sys.SockAddr): int {
 // HostPort refuses is InvalidAddress with no call. No allocation.
 Resolve(io: Io, addr: str, a: mut sys.SockAddr): core.SysErr {
     colon := HostPort(addr, a)
-    if colon < 0 { return core.SysErr.InvalidAddress }
+    if colon < 0 { return .InvalidAddress }
     host := str.From(addr.AsBytes()[0..colon]).Must()
     if sys.PollSupports(sys.OpResolve) {
         // Windows: the lookup on the port, so a cancel ends it at once; the
@@ -318,9 +318,9 @@ Resolve(io: Io, addr: str, a: mut sys.SockAddr): core.SysErr {
             rop.buf = raw.PtrCast[sys.SockAddr, u8](raw.DataMut(mut all))
         }
         r := OnPoller(io, mut rop)
-        if r.err != core.SysErr.None { return r.err }
+        if r.err != .None { return r.err }
         got := Trunc[int](r.value)
-        if got == 0 { return core.SysErr.NotFound }
+        if got == 0 { return .NotFound }
         var pick := 0
         for i in 0..got {
             if all[i].family == sys.Inet4 {
@@ -333,21 +333,21 @@ Resolve(io: Io, addr: str, a: mut sys.SockAddr): core.SysErr {
         a.addr = all[pick].addr
         a.scope_id = all[pick].scope_id
         a.port = port
-        return core.SysErr.None
+        return .None
     }
     var op := sys.NewOp(0, 0)
     op.path = host
     op.pos = i64(a.port)
     unsafe "op is in this frame until Blocking returns" {
         e := Blocking(JobResolve, raw.OfMut(mut op), Cancellable(io))
-        if e != core.SysErr.None { return e }
+        if e != .None { return e }
     }
-    if op.res.err != core.SysErr.None { return op.res.err }
+    if op.res.err != .None { return op.res.err }
     a.family = op.addr.family
     a.port = op.addr.port
     a.addr = op.addr.addr
     a.scope_id = op.addr.scope_id
-    return core.SysErr.None
+    return .None
 }
 
 // JobResolve is the pool's resolver job: op.path the name, op.pos the port,

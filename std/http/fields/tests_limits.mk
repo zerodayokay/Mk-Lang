@@ -20,9 +20,9 @@ RunHex(a: &Arena, h: &Alloc, dec: mut Decoder, hex: str): OutOfMemory!str from a
     wire := try Unhex(a, hex)
     var got := FieldBlock.New(h)
     defer got.Free(h)
-    o := dec.Decode(h, mut got, wire) else e return try a.Fmt("{e} after {n}", (e, n: got.Len()))
-    word := if o == Outcome.Fits { "ok" } else { "too large" }
-    return try a.Fmt("{word} {n}", (word, n: got.Len()))
+    o := dec.Decode(h, mut got, wire) else e return try a.Fmt("{e} after {n}", (n: got.Len()))
+    word := if o == .Fits { "ok" } else { "too large" }
+    return try a.Fmt("{word} {n}", (n: got.Len()))
 }
 
 // RunNew is RunHex on a decoder of its own (a table of 4096 bytes, a list
@@ -162,11 +162,6 @@ impl Sink for FailSink {
         never_index: bool,
         name_index: int,
     ): OutOfMemory!void {
-        _ = a
-        _ = name
-        _ = value
-        _ = never_index
-        _ = name_index
         self.n += 1
         if self.n > self.fail_at { fail OutOfMemory }
     }
@@ -187,10 +182,7 @@ test "an OutOfMemory from the sink leaves the decoder refusing later blocks" (sy
     ) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                OutOfMemory {}
-                _ { Assert(false) }
-            }
+            if !(e is OutOfMemory) { Assert(false) }
         }
     }
     Assert(dec.TableLen() == 0)
@@ -214,7 +206,7 @@ test "a block of 2^16 one-byte fields stops at the budget, reads to its end and 
         var got := FieldBlock.New(h)
         defer got.Free(h)
         // :method GET is 42 bytes of list: 1,560 fit in 64 KiB, none in 0.
-        Assert(try dec.Decode(h, mut got, block[..]) == Outcome.TooLarge)
+        Assert(try dec.Decode(h, mut got, block[..]) == .TooLarge)
         Assert(got.Len() == limit / 42)
         // The literal after the limit is in the table, as in the peer's.
         Assert(dec.TableLen() == 1 && dec.TableSize() == 55)
@@ -301,7 +293,7 @@ test "duplicate dynamic entries are taken, not an error (RFC 7541 2.3.2)" (sys: 
     defer dec.Free(h)
     custom := "400a 6375 7374 6f6d 2d6b 6579 0d63 7573 746f 6d2d 6865 6164 6572"
     Assert(ErrIs(
-        try RunHex(sys.arena, h, mut dec, try sys.arena.Fmt("{custom} {custom} be bf", (custom))),
+        try RunHex(sys.arena, h, mut dec, try sys.arena.Fmt("{custom} {custom} be bf")),
         "ok 4",
     ))
     Assert(dec.TableLen() == 2 && dec.TableSize() == 110)

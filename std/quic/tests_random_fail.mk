@@ -146,7 +146,7 @@ test "a migration whose challenge cannot be drawn does not start and leaves no t
                 step = RfStep(mut ps, io, a2, 3, now)
             }
         }
-        Assert(step == PathStep.Probe)
+        Assert(step == .Probe)
         Assert(AddrEqual(&ps.Destination(), &a1))
         Assert(ps.TakeNewChallenge().IsNone())
         Assert(ps.TakeOldChallenge().IsNone())
@@ -155,7 +155,7 @@ test "a migration whose challenge cannot be drawn does not start and leaves no t
 
         // The failure neither consumed the packet number nor started the
         // 3*PTO rate limit: the same packet with a working source migrates.
-        Assert(RfStep(mut ps, io, a2, 3, now) == PathStep.Migrated)
+        Assert(RfStep(mut ps, io, a2, 3, now) == .Migrated)
         nch := ps.TakeNewChallenge().Must()
         och := ps.TakeOldChallenge().Must()
         Assert(!RfZero8(&nch.data) && !RfZero8(&och.data))
@@ -176,7 +176,7 @@ test "a 1200-byte reprobe whose challenge cannot be drawn keeps the old challeng
     for k in 0..3 {
         var ps := PathState.New(a1)
         ps.SetValidated(a1)
-        Assert(RfStep(mut ps, io, a2, 3, now) == PathStep.Migrated)
+        Assert(RfStep(mut ps, io, a2, 3, now) == .Migrated)
         nch := ps.TakeNewChallenge().Must()
         ps.MarkNewChallengeSent(false)
         due := ps.Due().Must()

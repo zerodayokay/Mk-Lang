@@ -34,7 +34,7 @@ const BackoffMax: i64 = 30_000_000_000
 // Now is the monotonic clock in nanoseconds (0 for a table with none).
 Now(io: Io): i64 {
     r := core.IoNow(io)
-    if r.err != core.SysErr.None { return 0 }
+    if r.err != .None { return 0 }
     return r.value
 }
 
@@ -148,7 +148,7 @@ SlotNote(io: Io, kind: i64, at: i64, arg: i64) {
 // cancel does; anything else is that worker's crash, so one failing wait
 // never stops the other slots.
 WaitEnds(e: core.SysErr): bool {
-    return e == core.SysErr.Canceled
+    return e == .Canceled
 }
 
 // Slot keeps one worker running: start it, wait for it, start it again,
@@ -179,11 +179,11 @@ Slot(io: Io, args: []str, h: uint): Error!void {
             pid: 0,
         )
         r := core.IoSpawn(io, args, mut c)
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             if SlotTraced() {
                 SlotNote(io, SlotSpawnFailed, Now(io), 0)
             }
-            if first || r.err == core.SysErr.Canceled {
+            if first || r.err == .Canceled {
                 _ = try Check(r)
             }
             continue
@@ -193,14 +193,14 @@ Slot(io: Io, args: []str, h: uint): Error!void {
         start := Now(io)
         w := core.IoProcWait(io, ph)
         if SlotTraced() {
-            code: i64 = if w.err == core.SysErr.None {
+            code: i64 = if w.err == .None {
                 w.value
             } else {
                 -1
             }
             SlotNote(io, SlotExited, Now(io), code)
         }
-        if w.err == core.SysErr.None {
+        if w.err == .None {
             _ = core.IoClose(io, ph)
         } else {
             // The child is killed and reaped on every failed wait. A

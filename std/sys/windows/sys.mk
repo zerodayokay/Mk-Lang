@@ -272,7 +272,7 @@ export CpuCount(): int {
 
 // Ok and Fail build OsResults.
 Ok(v: i64): OsResult {
-    return OsResult(value: v, err: core.SysErr.None, os: 0)
+    return OsResult(value: v, err: .None, os: 0)
 }
 
 Fail(code: u32): OsResult {
@@ -301,20 +301,20 @@ LastError(): OsResult {
 // Linux's EPIPE on a pipe.
 MapError(code: u32): core.SysErr {
     return match code {
-        2 | 3 { core.SysErr.NotFound }
-        80 | 183 { core.SysErr.Exists }
-        5 | 32 | 10013 { core.SysErr.Denied }
-        267 { core.SysErr.NotDirectory }
-        39 | 112 { core.SysErr.NoSpace }
-        123 | 161 | 206 { core.SysErr.InvalidPath }
-        995 { core.SysErr.Canceled }
-        109 | 232 { core.SysErr.Closed }
-        10061 | 1225 { core.SysErr.Refused }
-        10054 | 10053 | 10058 | 64 | 1236 { core.SysErr.Reset }
-        10048 { core.SysErr.AddrInUse }
-        10051 | 10065 | 10050 | 1231 | 1232 { core.SysErr.Unreachable }
-        10049 | 11001 | 10047 | 1214 { core.SysErr.InvalidAddress }
-        _ { core.SysErr.Other }
+        2 | 3 { .NotFound }
+        80 | 183 { .Exists }
+        5 | 32 | 10013 { .Denied }
+        267 { .NotDirectory }
+        39 | 112 { .NoSpace }
+        123 | 161 | 206 { .InvalidPath }
+        995 { .Canceled }
+        109 | 232 { .Closed }
+        10061 | 1225 { .Refused }
+        10054 | 10053 | 10058 | 64 | 1236 { .Reset }
+        10048 { .AddrInUse }
+        10051 | 10065 | 10050 | 1231 | 1232 { .Unreachable }
+        10049 | 11001 | 10047 | 1214 { .InvalidAddress }
+        _ { .Other }
     }
 }
 

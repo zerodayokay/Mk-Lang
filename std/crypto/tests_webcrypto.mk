@@ -46,10 +46,7 @@ test "Argon2idAsync and Argon2idVerifyAsync match sync and honor cancellation" (
     scope sc := sys.io.Scope() {
         sc.Cancel()
         Argon2idAsync(sys.heap, sys.io, cost, &pw, &salt, &sec, &ad, mut async_tag) else e {
-            match e {
-                Canceled { canceled = true }
-                _ {}
-            }
+            if e is Canceled { canceled = true }
         }
     }
     Assert(canceled)
@@ -59,7 +56,7 @@ test "HmacState streaming matches Hmac256, Hmac384 and Hmac512 across chunking a
     msg := "The quick brown fox jumps over the lazy dog, streaming across multiple HMAC chunks!"
     var long_key: [140]u8 = [0xAA; 140]
     for key in ["Jefe".AsBytes(), &long_key] {
-        for h in [HashKind.Sha256, HashKind.Sha384, HashKind.Sha512] {
+        for h in [HashKind.Sha256, .Sha384, .Sha512] {
             var st := HmacState.New(h, key)
             mb := msg.AsBytes()
             st.Write(mb[0..7])
@@ -109,29 +106,29 @@ test "HmacState streaming matches Hmac256, Hmac384 and Hmac512 across chunking a
 test "Pbkdf2 matches RFC 6070 / Go SHA-256, SHA-384 and SHA-512 vectors" {
     var out: [64]u8 = [0; 64]
     var want: [64]u8 = [0; 64]
-    Pbkdf2(HashKind.Sha256, "password".AsBytes(), "salt".AsBytes(), 1, mut out[0..32]).Must()
+    Pbkdf2(.Sha256, "password".AsBytes(), "salt".AsBytes(), 1, mut out[0..32]).Must()
     _ = Unhex("120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b", mut want)
     Assert(Equal(out[0..32], want[0..32]))
 
-    Pbkdf2(HashKind.Sha256, "password".AsBytes(), "salt".AsBytes(), 2, mut out[0..32]).Must()
+    Pbkdf2(.Sha256, "password".AsBytes(), "salt".AsBytes(), 2, mut out[0..32]).Must()
     _ = Unhex("ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43", mut want)
     Assert(Equal(out[0..32], want[0..32]))
 
-    Pbkdf2(HashKind.Sha256, "password".AsBytes(), "salt".AsBytes(), 4096, mut out[0..40]).Must()
+    Pbkdf2(.Sha256, "password".AsBytes(), "salt".AsBytes(), 4096, mut out[0..40]).Must()
     _ = Unhex(
         "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134af7ad98c1b458ce3f",
         mut want,
     )
     Assert(Equal(out[0..40], want[0..40]))
 
-    Pbkdf2(HashKind.Sha384, "password".AsBytes(), "salt".AsBytes(), 2, mut out[0..48]).Must()
+    Pbkdf2(.Sha384, "password".AsBytes(), "salt".AsBytes(), 2, mut out[0..48]).Must()
     _ = Unhex(
         "54f775c6d790f21930459162fc535dbf04a939185127016a04176a0730c6f1f4fb48832ad1261baadd2cedd50814b1c8",
         mut want,
     )
     Assert(Equal(out[0..48], want[0..48]))
 
-    Pbkdf2(HashKind.Sha512, "password".AsBytes(), "salt".AsBytes(), 2, mut out[0..64]).Must()
+    Pbkdf2(.Sha512, "password".AsBytes(), "salt".AsBytes(), 2, mut out[0..64]).Must()
     _ = Unhex(
         "e1d9c16aa681708a45f5c7c4e215ceb66e011a2e9f0040713f18aefdb866d53cf76cab2868a39b9f7840edce4fef5a82be67335c77a6068e04112754f27ccf4e",
         mut want,
@@ -139,11 +136,8 @@ test "Pbkdf2 matches RFC 6070 / Go SHA-256, SHA-384 and SHA-512 vectors" {
     Assert(Equal(out[0..64], want[0..64]))
 
     var bad_cost := false
-    Pbkdf2(HashKind.Sha256, "p".AsBytes(), "s".AsBytes(), 0, mut out[0..16]) else e {
-        match e {
-            BadCost { bad_cost = true }
-            _ {}
-        }
+    Pbkdf2(.Sha256, "p".AsBytes(), "s".AsBytes(), 0, mut out[0..16]) else e {
+        if e is BadCost { bad_cost = true }
     }
     Assert(bad_cost)
 }
@@ -183,10 +177,7 @@ test "Aes.Decrypt, AesCbc, AesCtr and AesKeyWrap match FIPS 197, NIST SP 800-38A
     ct[47] ^= 1
     var bad_pad := false
     _ = AesCbcDecrypt(&k128, &iv, ct[0..clen], mut pt) else e {
-        match e {
-            BadTag { bad_pad = true }
-            _ {}
-        }
+        if e is BadTag { bad_pad = true }
         0
     }
     Assert(bad_pad)
@@ -245,10 +236,7 @@ test "Aes.Decrypt, AesCbc, AesCtr and AesKeyWrap match FIPS 197, NIST SP 800-38A
     w256[0] ^= 0x80
     var kw_bad := false
     _ = AesKeyUnwrap(&kek256, &w256, mut uw256) else e {
-        match e {
-            BadTag { kw_bad = true }
-            _ {}
-        }
+        if e is BadTag { kw_bad = true }
         0
     }
     Assert(kw_bad)
@@ -275,19 +263,19 @@ test "P-384 ECDH and ECDSA sign/verify match RFC 6979 and Go elliptic.P384" (sys
 
     digest := hash.Sha384("sample".AsBytes())
     var sig_fixed: [96]u8 = [0; 96]
-    Assert(EcdsaP384Sign(&sa, &digest, SigFormat.Fixed, mut sig_fixed).Must() == 96)
+    Assert(EcdsaP384Sign(&sa, &digest, .Fixed, mut sig_fixed).Must() == 96)
     var want_rs: [96]u8 = [0; 96]
     _ = Unhex(
         "94edbb92a5ecb8aad4736e56c691916b3f88140666ce9fa73d64c4ea95ad133c81a648152e44acf96e36dd1e80fabe4699ef4aeb15f178cea1fe40db2603138f130e740a19624526203b6351d0a3a94fa329c145786e679e7b82c71a38628ac8",
         mut want_rs,
     )
     Assert(Equal(&sig_fixed, &want_rs))
-    Assert(EcdsaP384Verify(&pub_a, &digest, SigFormat.Fixed, &sig_fixed))
+    Assert(EcdsaP384Verify(&pub_a, &digest, .Fixed, &sig_fixed))
     var sig_der: [110]u8 = [0; 110]
-    dlen := EcdsaP384Sign(&sa, &digest, SigFormat.Der, mut sig_der).Must()
-    Assert(EcdsaP384Verify(&pub_a, &digest, SigFormat.Der, sig_der[0..dlen]))
+    dlen := EcdsaP384Sign(&sa, &digest, .Der, mut sig_der).Must()
+    Assert(EcdsaP384Verify(&pub_a, &digest, .Der, sig_der[0..dlen]))
     sig_fixed[0] ^= 1
-    Assert(!EcdsaP384Verify(&pub_a, &digest, SigFormat.Fixed, &sig_fixed))
+    Assert(!EcdsaP384Verify(&pub_a, &digest, .Fixed, &sig_fixed))
 
     // Generated keypair ECDH symmetry.
     var sb := EcP384Secret.Generate(sys.io).Must()
@@ -302,10 +290,7 @@ test "P-384 ECDH and ECDSA sign/verify match RFC 6979 and Go elliptic.P384" (sys
     sb.Wipe()
     var wiped_err := false
     EcdhP384(&sa, &pub_b, mut sh1) else e {
-        match e {
-            BadKey { wiped_err = true }
-            _ {}
-        }
+        if e is BadKey { wiped_err = true }
     }
     Assert(wiped_err)
 }
@@ -327,25 +312,25 @@ test "RsaPrivate OAEP, PSS and PKCS#1 v1.5 match Go crypto/rsa and reject tamper
     // PKCS#1 v1.5 SHA-256 exact match against Go rsa.SignPKCS1v15 + verify.
     d256 := hash.Sha256("hello rsa".AsBytes())
     var sig: [256]u8 = [0; 256]
-    Assert(RsaPkcs1v15Sign(&priv, HashKind.Sha256, &d256, mut sig).Must() == 256)
+    Assert(RsaPkcs1v15Sign(&priv, .Sha256, &d256, mut sig).Must() == 256)
     var want_sig15: [256]u8 = [0; 256]
     _ = Unhex(
         "0f87d34c6fded7b8de0f135d738a3679b289e639f80a0438f80595831b6b4264040efd29622d916766c3b0257b7fe6bd0f360cd9b91366b01d2462e3b1d997aea7a4f7966a4505581899f33b3be923e6d5286ddd29514eda121d262237420d2842a490f1d2443bf453bf1e50019ddbcaf91fc870e82414e4a56eaf9e7a61f5411ed1b7952799302909501d39bc606b459f2c43ba7df7cf296c1b827e55a6af43573826209cbc6e05cdaf7cde09164c8ead07a2a269488bf6ee1a1d08c255e7451458f69a7b1d3d3b9bea810499d7ed154f18671b4460affd47ba93606b631ba63d7eb2672c0a680c4a5d2babf60b55af44971991a38888a1084ffa10a59a3b4e",
         mut want_sig15,
     )
     Assert(Equal(&sig, &want_sig15))
-    Assert(RsaVerifyPkcs1(&pub, HashKind.Sha256, &d256, &sig))
+    Assert(RsaVerifyPkcs1(&pub, .Sha256, &d256, &sig))
     sig[10] ^= 1
-    Assert(!RsaVerifyPkcs1(&pub, HashKind.Sha256, &d256, &sig))
+    Assert(!RsaVerifyPkcs1(&pub, .Sha256, &d256, &sig))
 
     // RSA-PSS SHA-256 and SHA-384 sign + verify.
-    Assert(RsaPssSign(sys.io, &priv, HashKind.Sha256, &d256, mut sig).Must() == 256)
-    Assert(RsaVerifyPss(&pub, HashKind.Sha256, &d256, &sig))
+    Assert(RsaPssSign(sys.io, &priv, .Sha256, &d256, mut sig).Must() == 256)
+    Assert(RsaVerifyPss(&pub, .Sha256, &d256, &sig))
     sig[0] ^= 1
-    Assert(!RsaVerifyPss(&pub, HashKind.Sha256, &d256, &sig))
+    Assert(!RsaVerifyPss(&pub, .Sha256, &d256, &sig))
     d384 := hash.Sha384("hello rsa pss".AsBytes())
-    Assert(RsaPssSign(sys.io, &priv, HashKind.Sha384, &d384, mut sig).Must() == 256)
-    Assert(RsaVerifyPss(&pub, HashKind.Sha384, &d384, &sig))
+    Assert(RsaPssSign(sys.io, &priv, .Sha384, &d384, mut sig).Must() == 256)
+    Assert(RsaVerifyPss(&pub, .Sha384, &d384, &sig))
 
     // RSA-OAEP SHA-256 encrypt + decrypt with label + wrong label / tamper rejection.
     var ct: [256]u8 = [0; 256]
@@ -355,41 +340,32 @@ test "RsaPrivate OAEP, PSS and PKCS#1 v1.5 match Go crypto/rsa and reject tamper
     Assert(RsaOaepEncrypt(
         sys.io,
         &pub,
-        HashKind.Sha256,
+        .Sha256,
         label.AsBytes(),
         secret_msg.AsBytes(),
         mut ct,
     ).Must() == 256)
-    n := RsaOaepDecrypt(&priv, HashKind.Sha256, label.AsBytes(), &ct, mut pt).Must()
+    n := RsaOaepDecrypt(&priv, .Sha256, label.AsBytes(), &ct, mut pt).Must()
     Assert(n == secret_msg.Len() && Equal(pt[0..n], secret_msg.AsBytes()))
     // Wrong label -> BadTag.
     var wrong_lbl := false
-    _ = RsaOaepDecrypt(&priv, HashKind.Sha256, "wrong".AsBytes(), &ct, mut pt) else e {
-        match e {
-            BadTag { wrong_lbl = true }
-            _ {}
-        }
+    _ = RsaOaepDecrypt(&priv, .Sha256, "wrong".AsBytes(), &ct, mut pt) else e {
+        if e is BadTag { wrong_lbl = true }
         0
     }
     Assert(wrong_lbl)
     // Tampered ciphertext -> BadTag.
     ct[128] ^= 0x04
     var tampered := false
-    _ = RsaOaepDecrypt(&priv, HashKind.Sha256, label.AsBytes(), &ct, mut pt) else e {
-        match e {
-            BadTag { tampered = true }
-            _ {}
-        }
+    _ = RsaOaepDecrypt(&priv, .Sha256, label.AsBytes(), &ct, mut pt) else e {
+        if e is BadTag { tampered = true }
         0
     }
     Assert(tampered)
     priv.Wipe()
     var wiped := false
-    _ = RsaPkcs1v15Sign(&priv, HashKind.Sha256, &d256, mut sig) else e {
-        match e {
-            BadKey { wiped = true }
-            _ {}
-        }
+    _ = RsaPkcs1v15Sign(&priv, .Sha256, &d256, mut sig) else e {
+        if e is BadKey { wiped = true }
         0
     }
     Assert(wiped)
@@ -398,20 +374,14 @@ test "RsaPrivate OAEP, PSS and PKCS#1 v1.5 match Go crypto/rsa and reject tamper
     var d_one: [1]u8 = [1]
     var bad_d1 := false
     _ = RsaPrivate.New(&nb, 65537, &d_one) else e {
-        match e {
-            BadKey { bad_d1 = true }
-            _ {}
-        }
+        if e is BadKey { bad_d1 = true }
         Zero()
     }
     Assert(bad_d1)
     var d_zero_one: [4]u8 = [0, 0, 0, 1]
     var bad_d01 := false
     _ = RsaPrivate.New(&nb, 65537, &d_zero_one) else e {
-        match e {
-            BadKey { bad_d01 = true }
-            _ {}
-        }
+        if e is BadKey { bad_d01 = true }
         Zero()
     }
     Assert(bad_d01)
@@ -427,10 +397,7 @@ test "AesCbcDecrypt rejects bad padding into short output with BadTag and wipes 
     var short_out: [16]u8 = [0xCC; 16]
     var got_badlen := false
     _ = AesCbcDecrypt(&key, &iv, &ct, mut short_out) else e {
-        match e {
-            BadLength { got_badlen = true }
-            _ {}
-        }
+        if e is BadLength { got_badlen = true }
         0
     }
     Assert(got_badlen)
@@ -445,10 +412,7 @@ test "AesCbcDecrypt rejects bad padding into short output with BadTag and wipes 
     }
     var got_badtag := false
     _ = AesCbcDecrypt(&key, &iv, &ct, mut short_out) else e {
-        match e {
-            BadTag { got_badtag = true }
-            _ {}
-        }
+        if e is BadTag { got_badtag = true }
         0
     }
     Assert(got_badtag)

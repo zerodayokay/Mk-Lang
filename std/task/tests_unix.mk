@@ -14,7 +14,7 @@ import std.rt
 
 // UxName removes a socket left by an earlier run before listening.
 UxName(io: Io, b: mut [256]u8, tag: str): str from b {
-    name := if Target.os == core.Os.Windows { FlNameAt(b, 0, tag, 0) } else { FlName(b, tag, 0) }
+    name := if Target.os == .Windows { FlNameAt(b, 0, tag, 0) } else { FlName(b, tag, 0) }
     _ = NativeRemove(io, name)
     return name
 }
@@ -35,10 +35,10 @@ UxRecvAll(io: Io, s: uint, dst: mut []u8): core.IoResult {
     var got := 0
     for got < dst.Len() {
         r := NativeRecv(io, s, mut dst[got..])
-        if r.err != core.SysErr.None || r.value <= 0 { return r }
+        if r.err != .None || r.value <= 0 { return r }
         got += Trunc[int](r.value)
     }
-    return core.IoResult(value: i64(got), err: core.SysErr.None, os: 0)
+    return core.IoResult(value: i64(got), err: .None, os: 0)
 }
 
 // UxEcho is NEcho (tests_net.mk) for the Unix block, with its phase kept
@@ -47,14 +47,14 @@ UxRecvAll(io: Io, s: uint, dst: mut []u8): core.IoResult {
 UxEcho(io: Io, l: uint, done: &raw.Atomic[u64], ph: &raw.Atomic[u64], k: int) {
     UxPhase(ph, k, 1)
     a := NativeAccept(io, l)
-    if a.err != core.SysErr.None { return }
+    if a.err != .None { return }
     s := Trunc[uint](a.value)
     var hdr: [1]u8 = [0]
     var buf: [256]u8 = [0; 256]
     for {
         UxPhase(ph, k, 2)
         hr := UxRecvAll(io, s, mut hdr)
-        if hr.err != core.SysErr.None || hr.value <= 0 {
+        if hr.err != .None || hr.value <= 0 {
             UxPhase(ph, k, 6)
             rt.Abandon(s)
             UxPhase(ph, k, 7)
@@ -69,7 +69,7 @@ UxEcho(io: Io, l: uint, done: &raw.Atomic[u64], ph: &raw.Atomic[u64], k: int) {
             return
         }
         r := UxRecvAll(io, s, mut buf[0..n])
-        if r.err != core.SysErr.None || r.value <= 0 {
+        if r.err != .None || r.value <= 0 {
             UxPhase(ph, k, 6)
             rt.Abandon(s)
             UxPhase(ph, k, 7)
@@ -83,7 +83,7 @@ UxEcho(io: Io, l: uint, done: &raw.Atomic[u64], ph: &raw.Atomic[u64], k: int) {
         _ = done.Add(Trunc[u64](n))
     }
     UxPhase(ph, k, 4)
-    Assert(rt.CloseRuntimeHandle(s).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(s).err == .None)
     _ = done.Add(1 << 40)
     UxPhase(ph, k, 5)
 }
@@ -140,7 +140,7 @@ UxClient(
 ) {
     UxPhase(ph, k, 1)
     d := rt.UnixDial(io, path)
-    if d.err != core.SysErr.None {
+    if d.err != .None {
         UxFail(bad, 1, d)
         return
     }
@@ -157,7 +157,7 @@ UxClient(
         UxPhase(ph, k, 2)
         _ = sent.Add(Trunc[u64](n))
         if !NSendAll(io, c, pkt[0..1 + n]) {
-            UxFail(bad, 2, core.IoResult(value: 0, err: core.SysErr.Other, os: 0))
+            UxFail(bad, 2, core.IoResult(value: 0, err: .Other, os: 0))
             rt.Abandon(c)
             return
         }
@@ -165,7 +165,7 @@ UxClient(
         var got := 0
         for got < n {
             r := NativeRecv(io, c, mut back[got..n])
-            if r.err != core.SysErr.None || r.value <= 0 {
+            if r.err != .None || r.value <= 0 {
                 UxFail(bad, 3, r)
                 rt.Abandon(c)
                 return
@@ -174,7 +174,7 @@ UxClient(
         }
         for i in 0..n {
             if back[i] != pkt[1 + i] {
-                UxFail(bad, 4, core.IoResult(value: 0, err: core.SysErr.Other, os: 0))
+                UxFail(bad, 4, core.IoResult(value: 0, err: .Other, os: 0))
                 rt.Abandon(c)
                 return
             }
@@ -182,12 +182,12 @@ UxClient(
     }
     var end: [1]u8 = [0]
     if !NSendAll(io, c, &end) {
-        UxFail(bad, 2, core.IoResult(value: 0, err: core.SysErr.Other, os: 0))
+        UxFail(bad, 2, core.IoResult(value: 0, err: .Other, os: 0))
         rt.Abandon(c)
         return
     }
     UxPhase(ph, k, 4)
-    Assert(rt.CloseRuntimeHandle(c).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(c).err == .None)
     _ = ok.Add(1)
     UxPhase(ph, k, 5)
 }
@@ -203,7 +203,7 @@ test "RT8-Unix-Echo 8 Unix-domain connections at once, 300 round trips each, thr
         Assert(USkipOff())
     }
     l := rt.UnixListen(io, name.AsBytes(), 0)
-    Assert(l.err == core.SysErr.None)
+    Assert(l.err == .None)
     lh := Trunc[uint](l.value)
     done := raw.Atomic[u64].New(0)
     ok := raw.Atomic[u32].New(0)
@@ -251,70 +251,70 @@ test "RT8-Unix-Echo 8 Unix-domain connections at once, 300 round trips each, thr
     Assert((done.Load() >> 40) == 8)
     // Every byte every client sent was echoed.
     Assert((done.Load() & 0xFF_FFFF_FFFF) == sent.Load())
-    Assert(rt.CloseRuntimeHandle(lh).err == core.SysErr.None)
-    Assert(NativeRemove(io, name).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(lh).err == .None)
+    Assert(NativeRemove(io, name).err == .None)
 }
 test "RT8-Unix-Refused bad paths, a cancelled scope, a path in use, nothing listening, and the TCP-only calls on a Unix socket" (sys: &System) {
     io := sys.io
     var nb: [256]u8 = [0; 256]
     name := UxName(io, mut nb, "ux-ref")
     var empty: [1]u8 = [0]
-    Assert(rt.UnixListen(io, empty[0..0], 0).err == core.SysErr.InvalidAddress)
-    Assert(rt.UnixDial(io, empty[0..0]).err == core.SysErr.InvalidAddress)
+    Assert(rt.UnixListen(io, empty[0..0], 0).err == .InvalidAddress)
+    Assert(rt.UnixDial(io, empty[0..0]).err == .InvalidAddress)
     var nul: [4]u8 = [97, 0, 98, 0]
-    Assert(rt.UnixListen(io, nul[0..3], 0).err == core.SysErr.InvalidAddress)
-    Assert(rt.UnixDial(io, nul[0..3]).err == core.SysErr.InvalidAddress)
+    Assert(rt.UnixListen(io, nul[0..3], 0).err == .InvalidAddress)
+    Assert(rt.UnixDial(io, nul[0..3]).err == .InvalidAddress)
     var long: [108]u8 = [97; 108]
-    Assert(rt.UnixListen(io, &long, 0).err == core.SysErr.InvalidAddress)
-    Assert(rt.UnixDial(io, &long).err == core.SysErr.InvalidAddress)
+    Assert(rt.UnixListen(io, &long, 0).err == .InvalidAddress)
+    Assert(rt.UnixDial(io, &long).err == .InvalidAddress)
     // Nothing at the path: refused (Linux: the path does not exist).
     d := rt.UnixDial(io, name.AsBytes())
-    Assert(d.err == core.SysErr.Refused || d.err == core.SysErr.NotFound)
+    Assert(d.err == .Refused || d.err == .NotFound)
     // A cancelled scope's listen and dial are Canceled before any call, as
     // net.Listen's and net.Dial's: no socket and no file is made.
-    var cl := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
-    var cd := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var cl := core.IoResult(value: 0, err: .None, os: 0)
+    var cd := core.IoResult(value: 0, err: .None, os: 0)
     scope s := io.Scope() {
         s.Cancel()
         cl = rt.UnixListen(io, name.AsBytes(), 0)
         cd = rt.UnixDial(io, name.AsBytes())
     }
-    Assert(cl.err == core.SysErr.Canceled && cd.err == core.SysErr.Canceled)
+    Assert(cl.err == .Canceled && cd.err == .Canceled)
     l := rt.UnixListen(io, name.AsBytes(), 0)
-    Assert(l.err == core.SysErr.None)
+    Assert(l.err == .None)
     lh := Trunc[uint](l.value)
-    Assert(rt.UnixListen(io, name.AsBytes(), 0).err == core.SysErr.AddrInUse)
+    Assert(rt.UnixListen(io, name.AsBytes(), 0).err == .AddrInUse)
     c := rt.UnixDial(io, name.AsBytes())
-    Assert(c.err == core.SysErr.None)
+    Assert(c.err == .None)
     ch := Trunc[uint](c.value)
     a := NativeAccept(io, lh)
-    Assert(a.err == core.SysErr.None)
+    Assert(a.err == .None)
     ah := Trunc[uint](a.value)
     var out: [16]u8 = [0; 16]
     var w := Zero[core.IoWords]()
-    Assert(rt.SockAddress(io, ch, true, mut out, mut w).err == core.SysErr.Unsupported)
-    Assert(rt.SockAddress(io, lh, false, mut out, mut w).err == core.SysErr.Unsupported)
-    Assert(rt.SockOption(io, ch, core.IoSockNoDelay, 1, 0).err == core.SysErr.Unsupported)
-    Assert(rt.SockOption(io, ch, core.IoSockKeepAlive, 1, 30).err == core.SysErr.Unsupported)
-    Assert(rt.SockOption(io, ch, core.IoSockSendBuffer, 65536, 0).err == core.SysErr.None)
+    Assert(rt.SockAddress(io, ch, true, mut out, mut w).err == .Unsupported)
+    Assert(rt.SockAddress(io, lh, false, mut out, mut w).err == .Unsupported)
+    Assert(rt.SockOption(io, ch, core.IoSockNoDelay, 1, 0).err == .Unsupported)
+    Assert(rt.SockOption(io, ch, core.IoSockKeepAlive, 1, 30).err == .Unsupported)
+    Assert(rt.SockOption(io, ch, core.IoSockSendBuffer, 65536, 0).err == .None)
     // The dialer's write side closed: the peer reads the end of the stream.
     Assert(NativeSend(io, ch, "unix".AsBytes()).value == 4)
-    Assert(rt.SockShutdown(io, ch, 1).err == core.SysErr.None)
+    Assert(rt.SockShutdown(io, ch, 1).err == .None)
     var b: [8]u8 = [0; 8]
     Assert(NativeRecv(io, ah, mut b).value == 4 && b[0] == 117)
     Assert(NativeRecv(io, ah, mut b).value == 0)
-    Assert(rt.CloseRuntimeHandle(ah).err == core.SysErr.None)
-    Assert(rt.CloseRuntimeHandle(ch).err == core.SysErr.None)
-    Assert(rt.CloseRuntimeHandle(lh).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(ah).err == .None)
+    Assert(rt.CloseRuntimeHandle(ch).err == .None)
+    Assert(rt.CloseRuntimeHandle(lh).err == .None)
     // The listener's close leaves its file; a new listen needs it removed.
-    Assert(rt.UnixListen(io, name.AsBytes(), 0).err == core.SysErr.AddrInUse)
-    Assert(NativeRemove(io, name).err == core.SysErr.None)
+    Assert(rt.UnixListen(io, name.AsBytes(), 0).err == .AddrInUse)
+    Assert(NativeRemove(io, name).err == .None)
 }
 
 // UxDialInto dials path and stores the handle in got (0 on an error).
 UxDialInto(io: Io, path: []u8, got: &raw.Atomic[u64]) {
     d := rt.UnixDial(io, path)
-    if d.err == core.SysErr.None {
+    if d.err == .None {
         got.Store(Trunc[u64](d.value))
     }
 }
@@ -324,12 +324,12 @@ test "RT8-Unix-Backlog a dial waits while the backlog is full, a deadline ends i
     // Darwin's connect to a Unix listener whose queue is full answers
     // ECONNREFUSED, as when nothing listens, where Linux answers EAGAIN;
     // so there the dial cannot wait, and a dial after an accept connects.
-    mac := Target.os == Os.Macos
-    stop := if mac { core.SysErr.Refused } else { core.SysErr.Canceled }
+    mac := Target.os == .Macos
+    stop := if mac { core.SysErr.Refused } else { .Canceled }
     var nb: [256]u8 = [0; 256]
     name := UxName(io, mut nb, "ux-full")
     l := rt.UnixListen(io, name.AsBytes(), 1)
-    Assert(l.err == core.SysErr.None)
+    Assert(l.err == .None)
     lh := Trunc[uint](l.value)
     // Fill the backlog: each dial under a short deadline, until one waits
     // (on macOS, until one is refused).
@@ -337,7 +337,7 @@ test "RT8-Unix-Backlog a dial waits while the backlog is full, a deadline ends i
     var n := 0
     var full := false
     for n < 64 && !full {
-        var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        var r := core.IoResult(value: 0, err: .None, os: 0)
         scope s := io.Scope() {
             s.CancelAfter(core.DurationOf(30 * DlMs))
             r = rt.UnixDial(io, name.AsBytes())
@@ -345,7 +345,7 @@ test "RT8-Unix-Backlog a dial waits while the backlog is full, a deadline ends i
         if r.err == stop {
             full = true
         } else {
-            Assert(r.err == core.SysErr.None)
+            Assert(r.err == .None)
             held[n] = Trunc[uint](r.value)
             n += 1
         }
@@ -360,7 +360,7 @@ test "RT8-Unix-Backlog a dial waits while the backlog is full, a deadline ends i
             io.Sleep(core.DurationOf(20 * DlMs)) else {}
         }
         a := NativeAccept(io, lh)
-        Assert(a.err == core.SysErr.None)
+        Assert(a.err == .None)
         held[n] = Trunc[uint](a.value)
         n += 1
         if mac {
@@ -368,12 +368,12 @@ test "RT8-Unix-Backlog a dial waits while the backlog is full, a deadline ends i
         }
     }
     Assert(got.Load() != 0)
-    Assert(rt.CloseRuntimeHandle(Trunc[uint](got.Load())).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(Trunc[uint](got.Load())).err == .None)
     for i in 0..n {
-        Assert(rt.CloseRuntimeHandle(held[i]).err == core.SysErr.None)
+        Assert(rt.CloseRuntimeHandle(held[i]).err == .None)
     }
-    Assert(rt.CloseRuntimeHandle(lh).err == core.SysErr.None)
-    Assert(NativeRemove(io, name).err == core.SysErr.None)
+    Assert(rt.CloseRuntimeHandle(lh).err == .None)
+    Assert(NativeRemove(io, name).err == .None)
 }
 
 test "RT8-Unix-AcceptCancel a deadline ends a waiting accept on a Unix listener; the next accept takes the next dial" (sys: &System) {
@@ -381,23 +381,23 @@ test "RT8-Unix-AcceptCancel a deadline ends a waiting accept on a Unix listener;
     var nb: [256]u8 = [0; 256]
     name := UxName(io, mut nb, "ux-acc")
     l := rt.UnixListen(io, name.AsBytes(), 0)
-    Assert(l.err == core.SysErr.None)
+    Assert(l.err == .None)
     lh := Trunc[uint](l.value)
     for _ in 0..3 {
-        var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        var r := core.IoResult(value: 0, err: .None, os: 0)
         scope s := io.Scope() {
             s.CancelAfter(core.DurationOf(10 * DlMs))
             r = NativeAccept(io, lh)
         }
-        Assert(r.err == core.SysErr.Canceled)
+        Assert(r.err == .Canceled)
     }
     // Repeatable: nothing was taken, and the listener still serves.
     c := rt.UnixDial(io, name.AsBytes())
-    Assert(c.err == core.SysErr.None)
+    Assert(c.err == .None)
     a := NativeAccept(io, lh)
-    Assert(a.err == core.SysErr.None)
-    Assert(rt.CloseRuntimeHandle(Trunc[uint](a.value)).err == core.SysErr.None)
-    Assert(rt.CloseRuntimeHandle(Trunc[uint](c.value)).err == core.SysErr.None)
-    Assert(rt.CloseRuntimeHandle(lh).err == core.SysErr.None)
-    Assert(NativeRemove(io, name).err == core.SysErr.None)
+    Assert(a.err == .None)
+    Assert(rt.CloseRuntimeHandle(Trunc[uint](a.value)).err == .None)
+    Assert(rt.CloseRuntimeHandle(Trunc[uint](c.value)).err == .None)
+    Assert(rt.CloseRuntimeHandle(lh).err == .None)
+    Assert(NativeRemove(io, name).err == .None)
 }

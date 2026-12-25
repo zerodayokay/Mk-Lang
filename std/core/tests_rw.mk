@@ -1103,7 +1103,7 @@ test "the Until table: every reader shape gives the pinned results, errors, byte
         defer ar.Free()
         var t := Text.New(&ar)
         var w := t.Writer()
-        try Print(mut w, "Until table row {bad} differs; the rows now: [", (bad))
+        try Print(mut w, "Until table row {bad} differs; the rows now: [")
         for i in 0..48 {
             try Print(mut w, "{v}, ", (v: got[i]))
         }

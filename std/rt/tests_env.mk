@@ -95,7 +95,7 @@ test "RT-Env-Snapshot [env MK_ENV_ONE=one MK_ENV_EMPTY=] rt.Env answers each var
     // values themselves.
     if one := Env("MK_ENV_ONE") {
         Assert(one == "one")
-        if Target.os == Os.Windows {
+        if Target.os == .Windows {
             Assert(EnvSame(Env("MK_ENV_EMPTY"), some("")))
             Assert(EnvSame(Env("mk_env_one"), some("one")))
             Assert(EnvSame(Env("Mk_Env_Empty"), some("")))
@@ -140,7 +140,7 @@ test "RT-Env-AfterLive [env MK_INHERIT=4000000] rt.Env answers from the snapshot
     if v := before {
         Assert(v == "4000000")
         live := EnvRawInherit()
-        if Target.os == Os.Windows {
+        if Target.os == .Windows {
             Assert(live == -1)
         } else {
             Assert(live == 7)

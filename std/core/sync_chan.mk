@@ -213,7 +213,7 @@ const ChanOffTab = IoTable(open: InertOpen, read: InertRead, write: InertWrite, 
 
 ChanOffYield(io: Io): IoResult {
     SpinYield()
-    return IoResult(value: 0, err: SysErr.None, os: 0)
+    return IoResult(value: 0, err: .None, os: 0)
 }
 
 // ChanOffIo is a NoCancel Io over ChanOffTab.
@@ -604,7 +604,7 @@ ParkCell[T](st: *ChanState[T], w: *ChanWaiter[T], io: Io, recv: bool): u32 {
         r := IoWait(io, AtomicWord(s), 0)
         state := s.LoadOrd(1)
         if state != 0 { return state }
-        if r.err == SysErr.Canceled {
+        if r.err == .Canceled {
             ChanLock(st, io)
             state2 := s.LoadOrd(1)
             if state2 != 0 {
@@ -921,7 +921,7 @@ export SelParkWait(p: *SelPark): bool {
         if f.Load() != 0 { return false }
         r := IoWait(io, AtomicWord(f), 0)
         if f.Load() != 0 { return false }
-        if r.err == SysErr.Canceled { return true }
+        if r.err == .Canceled { return true }
     }
 }
 
@@ -949,7 +949,7 @@ export SyncCancel(io: Io): Canceled!void {
 /// true when the wait was cancelled. A spurious wake-up returns false, so
 /// the caller re-reads w.
 export SyncWait(io: Io, w: &raw.Atomic[u32], expected: u32): bool {
-    return IoWait(io, AtomicWord(w), expected).err == SysErr.Canceled
+    return IoWait(io, AtomicWord(w), expected).err == .Canceled
 }
 
 /// Wakes one task waiting on w, or every one when all is true.

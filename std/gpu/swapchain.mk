@@ -37,8 +37,8 @@ export struct SwapchainOptions {
 
 /// Bgra8UnormSrgb, Fifo, 3 buffers, no copy_src.
 export const DefaultSwapchainOptions: SwapchainOptions = SwapchainOptions(
-    format: TextureFormat.Bgra8UnormSrgb,
-    mode: PresentMode.Fifo,
+    format: .Bgra8UnormSrgb,
+    mode: .Fifo,
     buffers: 3,
     copy_src: false,
     sealed: 0,
@@ -61,10 +61,7 @@ struct SwapchainEntry {
 }
 
 IsSwapchainFormat(f: TextureFormat): bool {
-    return match f {
-        .Bgra8Unorm | .Bgra8UnormSrgb | .Rgba8Unorm | .Rgba8UnormSrgb { true }
-        _ { false }
-    }
+    return f is .Bgra8Unorm | .Bgra8UnormSrgb | .Rgba8Unorm | .Rgba8UnormSrgb
 }
 
 SwapchainDxgiFormats(f: TextureFormat): (dxgi_res: u32, dxgi_rtv: u32) {
@@ -94,7 +91,7 @@ PresentModeU8(m: PresentMode): u8 {
 }
 
 PresentModeFromU8(m: u8): PresentMode {
-    return if m == 2 { PresentMode.Immediate } else if m == 1 { PresentMode.Mailbox } else { PresentMode.Fifo }
+    return if m == 2 { .Immediate } else if m == 1 { .Mailbox } else { .Fifo }
 }
 
 /// Makes a swapchain on w's client area at its current size. Errors:
@@ -108,11 +105,8 @@ export Device.NewSwapchain(
 ): Error!Swapchain {
     try self.CheckAlive()
     if !IsSwapchainFormat(o.format) { fail Unsupported }
-    if o.buffers < 2 || o.buffers > 3 { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
-    is_stub := match &self.state.Ref().native {
-        .Stub(..) { true }
-        _ { false }
-    }
+    if o.buffers < 2 || o.buffers > 3 { fail Invalid(misuse: .LimitExceeded, at: -1) }
+    is_stub := &self.state.Ref().native is .Stub(..)
     var window_handle: uint = 0
     var window_instance: uint = 0
     var ww := 0
@@ -141,10 +135,7 @@ export Device.NewSwapchain(
         }
         err(e) {
             if !is_stub { fail MapWindowErr(e) }
-            match e {
-                Closed { fail SurfaceLost }
-                _ {}
-            }
+            if e is Closed { fail SurfaceLost }
             sz := w.Size()
             ww = sz.width
             wh = sz.height
@@ -174,10 +165,9 @@ Device.NewSwapchainFromNative(
     wh: int,
     o: SwapchainOptions,
 ): Error!Swapchain {
-    _ = io
     try self.CheckAlive()
     if !IsSwapchainFormat(o.format) { fail Unsupported }
-    if o.buffers < 2 || o.buffers > 3 { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+    if o.buffers < 2 || o.buffers > 3 { fail Invalid(misuse: .LimitExceeded, at: -1) }
     a := self.heap.Alloc()
     sw := if ww > 0 { ww } else { 800 }
     sh := if wh > 0 { wh } else { 600 }
@@ -230,8 +220,8 @@ Device.NewSwapchainFromNative(
                 v_entry := ViewEntry(
                     tex_slot: 0,
                     format: o.format,
-                    dim: ViewDimension.D2,
-                    aspect: Aspect.All,
+                    dim: .D2,
+                    aspect: .All,
                     first_mip: 0,
                     mip_count: 1,
                     first_layer: 0,
@@ -303,8 +293,8 @@ Device.NewSwapchainFromNative(
     var v_entry := ViewEntry(
         tex_slot: 0,
         format: o.format,
-        dim: ViewDimension.D2,
-        aspect: Aspect.All,
+        dim: .D2,
+        aspect: .All,
         first_mip: 0,
         mip_count: 1,
         first_layer: 0,
@@ -340,20 +330,17 @@ Device.NewSwapchainFromNative(
         height: sh,
         images: o.buffers,
     )
-    match &self.state.Ref().native {
-        .Vk(v) {
-            gi := v.GetSwapchainInfo(nh)
-            actual_info = SwapchainInfo(
-                format: o.format,
-                mode: if gi.mode == vk.ModeMailbox { PresentMode.Mailbox } else if gi.mode == vk.ModeImmediate { PresentMode.Immediate } else { PresentMode.Fifo },
-                width: gi.width,
-                height: gi.height,
-                images: gi.images,
-            )
-            self.state.Mut().views.GetMut(vslot).width = gi.width
-            self.state.Mut().views.GetMut(vslot).height = gi.height
-        }
-        _ {}
+    if &self.state.Ref().native is .Vk(v) {
+        gi := v.GetSwapchainInfo(nh)
+        actual_info = SwapchainInfo(
+            format: o.format,
+            mode: if gi.mode == vk.ModeMailbox { .Mailbox } else if gi.mode == vk.ModeImmediate { .Immediate } else { .Fifo },
+            width: gi.width,
+            height: gi.height,
+            images: gi.images,
+        )
+        self.state.Mut().views.GetMut(vslot).width = gi.width
+        self.state.Mut().views.GetMut(vslot).height = gi.height
     }
     entry := SwapchainEntry(
         info: actual_info,
@@ -443,8 +430,8 @@ export struct SwapchainInfo {
 export Device.SwapchainInfo(&self, sc: &Swapchain): SwapchainInfo {
     if sc.device != self.serial {
         return SwapchainInfo(
-            format: TextureFormat.Bgra8UnormSrgb,
-            mode: PresentMode.Fifo,
+            format: .Bgra8UnormSrgb,
+            mode: .Fifo,
             width: 0,
             height: 0,
             images: 0,
@@ -453,8 +440,8 @@ export Device.SwapchainInfo(&self, sc: &Swapchain): SwapchainInfo {
     st := self.state.Ref()
     if !st.swapchains.IsLive(sc.slot, sc.generation) {
         return SwapchainInfo(
-            format: TextureFormat.Bgra8UnormSrgb,
-            mode: PresentMode.Fifo,
+            format: .Bgra8UnormSrgb,
+            mode: .Fifo,
             width: 0,
             height: 0,
             images: 0,
@@ -486,13 +473,11 @@ export enum Acquired {
 /// Canceled (repeatable: nothing taken). Suspends. Allocates nothing.
 export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from sc {
     try self.CheckAlive()
-    if sc.device != self.serial { fail Invalid(misuse: Misuse.StaleHandle, at: -1) }
+    if sc.device != self.serial { fail Invalid(misuse: .StaleHandle, at: -1) }
     try self.FlushPreSubmit()
     a := self.heap.Alloc()
     st := self.state.Mut()
-    if !st.swapchains.IsLive(sc.slot, sc.generation) {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
-    }
+    if !st.swapchains.IsLive(sc.slot, sc.generation) { fail Invalid(misuse: .StaleHandle, at: -1) }
     se := st.swapchains.Get(sc.slot)
     sc_nh := se.native_handle
     vslot := se.view_slot
@@ -515,14 +500,14 @@ export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from 
         .Stub(s) {
             if s.acquire_outdated {
                 s.acquire_outdated = false
-                return Acquired.Outdated
+                return .Outdated
             }
             if s.acquire_hidden {
                 s.acquire_hidden = false
-                return Acquired.Hidden
+                return .Hidden
             }
-            if win_w == 0 || win_h == 0 { return Acquired.Hidden }
-            return Acquired.Ready(frame: SurfaceTexture(
+            if win_w == 0 || win_h == 0 { return .Hidden }
+            return .Ready(frame: SurfaceTexture(
                 sc,
                 target: TextureView(slot: vslot, generation: vgen, device: self.serial),
                 image: 0,
@@ -530,10 +515,10 @@ export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from 
             ))
         }
         .Dx(d) {
-            if win_w == 0 || win_h == 0 { return Acquired.Hidden }
+            if win_w == 0 || win_h == 0 { return .Hidden }
             if handed_out {
                 dx.AbandonSwapchain(sc_nh)
-                return Acquired.Outdated
+                return .Outdated
             }
             ar := d.AcquireSwapchain(io, sc_nh, v_nh, cur_w, cur_h) else e {
                 SyncDxMessages(a, st)
@@ -542,10 +527,10 @@ export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from 
                 fail ge
             }
             SyncDxMessages(a, st)
-            if ar.status == 1 { return Acquired.Outdated }
-            if ar.status == 2 { return Acquired.Hidden }
+            if ar.status == 1 { return .Outdated }
+            if ar.status == 2 { return .Hidden }
             st.swapchains.GetMut(sc.slot).handed_out = true
-            return Acquired.Ready(frame: SurfaceTexture(
+            return .Ready(frame: SurfaceTexture(
                 sc,
                 target: TextureView(slot: vslot, generation: vgen, device: self.serial),
                 image: ar.image_idx,
@@ -554,24 +539,21 @@ export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from 
         }
         .Vk(v) {
             ar := v.SwapchainAcquire(io, sc_nh, win_w, win_h) else e {
-                match e {
-                    vk.DeviceLost(reason: r) {
-                        st.lost = true
-                        st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
-                    }
-                    _ {}
+                if e is vk.DeviceLost(reason: r) {
+                    st.lost = true
+                    st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
                 }
                 fail MapVkErr(e)
             }
-            if ar.status == vk.AcqOutdated { return Acquired.Outdated }
-            if ar.status == vk.AcqHidden { return Acquired.Hidden }
+            if ar.status == vk.AcqOutdated { return .Outdated }
+            if ar.status == vk.AcqHidden { return .Hidden }
             gi := v.GetSwapchainInfo(sc_nh)
             st.views.GetMut(vslot).native_handle = ar.view_id
             st.views.GetMut(vslot).width = gi.width
             st.views.GetMut(vslot).height = gi.height
             st.swapchains.GetMut(sc.slot).info.width = gi.width
             st.swapchains.GetMut(sc.slot).info.height = gi.height
-            return Acquired.Ready(frame: SurfaceTexture(
+            return .Ready(frame: SurfaceTexture(
                 sc,
                 target: TextureView(slot: vslot, generation: vgen, device: self.serial),
                 image: ar.image_idx,
@@ -603,9 +585,7 @@ export struct Presented {
 }
 
 CheckAndPresent(a: &Alloc, st: mut DeviceState, sc: &Swapchain, img_idx: u32): Error!bool {
-    if !st.swapchains.IsLive(sc.slot, sc.generation) {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
-    }
+    if !st.swapchains.IsLive(sc.slot, sc.generation) { fail Invalid(misuse: .StaleHandle, at: -1) }
     sc_nh := st.swapchains.Get(sc.slot).native_handle
     last_sub := st.serials.LastSubmitted()
     match mut st.native {
@@ -626,12 +606,9 @@ CheckAndPresent(a: &Alloc, st: mut DeviceState, sc: &Swapchain, img_idx: u32): E
             s2 := st.serials.Advance()
             sub := v.SwapchainPresent(sc_nh, img_idx, s1, s2) else e {
                 gerr := MapVkErr(e)
-                match e {
-                    vk.DeviceLost(..) {
-                        st.lost = true
-                        st.sticky_err = some(gerr)
-                    }
-                    _ {}
+                if e is vk.DeviceLost(..) {
+                    st.lost = true
+                    st.sticky_err = some(gerr)
                 }
                 fail gerr
             }
@@ -644,9 +621,8 @@ CheckAndPresent(a: &Alloc, st: mut DeviceState, sc: &Swapchain, img_idx: u32): E
 /// DeviceLost, SurfaceLost; on an error t is still the caller's. Not a
 /// cancellation point. O(1) driver calls on the system stack.
 export Device.Present(mut self, io: Io, t: SurfaceTexture): Error!Presented {
-    _ = io
     try self.CheckAlive()
-    if t.sc.device != self.serial { fail Invalid(misuse: Misuse.StaleHandle, at: -1) }
+    if t.sc.device != self.serial { fail Invalid(misuse: .StaleHandle, at: -1) }
     sub := try CheckAndPresent(self.heap.Alloc(), self.state.Mut(), &t.sc, t.image)
     SurfaceTexture(target, ..) := t
     TextureView(..) := target
@@ -658,14 +634,12 @@ export Device.Present(mut self, io: Io, t: SurfaceTexture): Error!Presented {
 /// (repeatable). Suspends.
 export Device.Resize(mut self, io: Io, sc: mut Swapchain, width: int, height: int): Error!void {
     try self.CheckAlive()
-    if sc.device != self.serial { fail Invalid(misuse: Misuse.StaleHandle, at: -1) }
-    if width < 0 || height < 0 { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+    if sc.device != self.serial { fail Invalid(misuse: .StaleHandle, at: -1) }
+    if width < 0 || height < 0 { fail Invalid(misuse: .LimitExceeded, at: -1) }
     try self.FlushPreSubmit()
     a := self.heap.Alloc()
     st := self.state.Mut()
-    if !st.swapchains.IsLive(sc.slot, sc.generation) {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
-    }
+    if !st.swapchains.IsLive(sc.slot, sc.generation) { fail Invalid(misuse: .StaleHandle, at: -1) }
     sc_nh := st.swapchains.Get(sc.slot).native_handle
     view_slot := st.swapchains.Get(sc.slot).view_slot
     v_nh := st.views.Get(view_slot).native_handle
@@ -698,12 +672,9 @@ export Device.Resize(mut self, io: Io, sc: mut Swapchain, width: int, height: in
         .Vk(v) {
             v.SwapchainResize(io, sc_nh, width, height) else e {
                 gerr := MapVkErr(e)
-                match e {
-                    vk.DeviceLost(..) {
-                        st.lost = true
-                        st.sticky_err = some(gerr)
-                    }
-                    _ {}
+                if e is vk.DeviceLost(..) {
+                    st.lost = true
+                    st.sticky_err = some(gerr)
                 }
                 fail gerr
             }

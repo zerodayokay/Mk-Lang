@@ -89,10 +89,10 @@ SpvAddType(s: mut SpvScratch, rec: SpvTypeRec): Invalid|OutOfMemory!void {
         &s,
         rec.id,
     ) >= 0 || SpvFindConst(&s, rec.id).IsSome() || SpvFindVar(&s, rec.id) >= 0 {
-        fail Invalid(misuse: Misuse.BadShader, at: rec.word_pos)
+        fail Invalid(misuse: .BadShader, at: rec.word_pos)
     }
     max_types := if s.dynamic { SpvMaxTypes } else { SpvFixedMaxTypes }
-    if s.type_count >= max_types { fail Invalid(misuse: Misuse.LimitExceeded, at: rec.word_pos) }
+    if s.type_count >= max_types { fail Invalid(misuse: .LimitExceeded, at: rec.word_pos) }
     idx := s.type_count
     if s.dynamic {
         if (idx + 1) * 2 > s.d_type_hash.Len() {
@@ -198,7 +198,7 @@ SpvValidateTypesSlice(
                     has_child = true
                 }
             } else if op == SpvOpTypePointer {
-                if int(types[cur].wc) < 4 { fail Invalid(misuse: Misuse.BadShader, at: word_pos) }
+                if int(types[cur].wc) < 4 { fail Invalid(misuse: .BadShader, at: word_pos) }
                 if cidx == 0 {
                     child_id = types[cur].w2
                     has_child = true
@@ -213,40 +213,36 @@ SpvValidateTypesSlice(
             if has_child {
                 stack[sp].child_idx = cidx + 1
                 ci := SpvFindTypeIn(types[..], th, child_id)
-                if ci < 0 { fail Invalid(misuse: Misuse.BadShader, at: word_pos) }
+                if ci < 0 { fail Invalid(misuse: .BadShader, at: word_pos) }
                 // Logical addressing forbids pointers inside composites or pointers to pointers.
                 if types[ci].op == SpvOpTypePointer {
-                    fail Invalid(misuse: Misuse.BadShader, at: word_pos)
+                    fail Invalid(misuse: .BadShader, at: word_pos)
                 }
                 cf := types[ci].flags
-                if (cf & SpvFlagVisiting) != 0 {
-                    fail Invalid(misuse: Misuse.BadShader, at: word_pos)
-                }
+                if (cf & SpvFlagVisiting) != 0 { fail Invalid(misuse: .BadShader, at: word_pos) }
                 if (cf & SpvFlagDone) != 0 {
                     types[cur].flags |= cf & SpvFlagTaintMask
                     continue
                 }
-                if sp + 1 >= SpirvMaxTypeDepth {
-                    fail Invalid(misuse: Misuse.BadShader, at: word_pos)
-                }
+                if sp + 1 >= SpirvMaxTypeDepth { fail Invalid(misuse: .BadShader, at: word_pos) }
                 types[ci].flags |= SpvFlagVisiting
                 sp += 1
                 stack[sp] = SpvFlagFrame(ti: ci, child_idx: 0)
                 continue
             }
             if op == SpvOpTypeAccelerationStructure {
-                if !uses_ray_query { fail Invalid(misuse: Misuse.BadShader, at: word_pos) }
+                if !uses_ray_query { fail Invalid(misuse: .BadShader, at: word_pos) }
                 types[cur].flags |= SpvFlagAccel | SpvFlagOpaque
             } else if op == SpvOpTypeImage || op == SpvOpTypeSampler {
                 types[cur].flags |= SpvFlagOpaque
             } else if op == SpvOpTypeSampledImage {
                 ci := SpvFindTypeIn(types[..], th, types[cur].w1)
                 if ci < 0 || types[ci].op != SpvOpTypeImage {
-                    fail Invalid(misuse: Misuse.BadShader, at: word_pos)
+                    fail Invalid(misuse: .BadShader, at: word_pos)
                 }
                 types[cur].flags |= SpvFlagOpaque | SpvFlagSampledImg
             } else if op == SpvOpTypeRayQuery {
-                if !uses_ray_query { fail Invalid(misuse: Misuse.BadShader, at: word_pos) }
+                if !uses_ray_query { fail Invalid(misuse: .BadShader, at: word_pos) }
                 types[cur].flags |= SpvFlagRayQuery
             }
             done_taint := types[cur].flags & SpvFlagTaintMask
@@ -261,24 +257,24 @@ SpvValidateTypesSlice(
     for ti in 0..types.Len() {
         t := types[ti]
         if t.op != SpvOpTypePointer { continue }
-        if int(t.wc) < 4 { fail Invalid(misuse: Misuse.BadShader, at: t.word_pos) }
+        if int(t.wc) < 4 { fail Invalid(misuse: .BadShader, at: t.word_pos) }
         sc := t.w1
-        if !SpvAllowedPointerSc(sc) { fail Invalid(misuse: Misuse.BadShader, at: t.word_pos) }
+        if !SpvAllowedPointerSc(sc) { fail Invalid(misuse: .BadShader, at: t.word_pos) }
         pi := SpvFindTypeIn(types[..], th, t.w2)
-        if pi < 0 { fail Invalid(misuse: Misuse.BadShader, at: t.word_pos) }
+        if pi < 0 { fail Invalid(misuse: .BadShader, at: t.word_pos) }
         pflags := types[pi].flags
         // Combined samplers (OpTypeSampledImage) are forbidden behind any pointer.
         if (pflags & SpvFlagSampledImg) != 0 {
-            fail Invalid(misuse: Misuse.ShaderMismatch, at: t.word_pos)
+            fail Invalid(misuse: .ShaderMismatch, at: t.word_pos)
         }
         // Opaque handles (Image, Sampler, Accel) are only valid in UniformConstant.
         if sc != SpvScUniformConstant && (pflags & SpvFlagOpaque) != 0 {
-            fail Invalid(misuse: Misuse.BadShader, at: t.word_pos)
+            fail Invalid(misuse: .BadShader, at: t.word_pos)
         }
         // RayQuery objects may only live in Function or Private storage with RayQuery capability.
         if (pflags & SpvFlagRayQuery) != 0 {
             if !uses_ray_query || (sc != SpvScFunction && sc != SpvScPrivate) {
-                fail Invalid(misuse: Misuse.BadShader, at: t.word_pos)
+                fail Invalid(misuse: .BadShader, at: t.word_pos)
             }
         }
     }
@@ -318,10 +314,10 @@ SpvGrowConstHash(s: mut SpvScratch): OutOfMemory!void {
 
 SpvAddConst(s: mut SpvScratch, id: u32, val: int, at: int): Invalid|OutOfMemory!void {
     if SpvFindConst(&s, id).IsSome() || SpvFindType(&s, id) >= 0 || SpvFindVar(&s, id) >= 0 {
-        fail Invalid(misuse: Misuse.BadShader, at)
+        fail Invalid(misuse: .BadShader, at)
     }
     max_consts := if s.dynamic { SpvMaxIntConsts } else { SpvFixedMaxIntConsts }
-    if s.const_count >= max_consts { fail Invalid(misuse: Misuse.LimitExceeded, at) }
+    if s.const_count >= max_consts { fail Invalid(misuse: .LimitExceeded, at) }
     idx := s.const_count
     rec := SpvConstRec(val, id)
     if s.dynamic {
@@ -357,19 +353,17 @@ SpvAddConst(s: mut SpvScratch, id: u32, val: int, at: int): Invalid|OutOfMemory!
 SpvAddIntConst(s: mut SpvScratch, b: []u8, pos: int, wc: int): Invalid|OutOfMemory!void {
     rid := ReadWord(b, pos + 2)
     if SpvFindType(&s, rid) >= 0 || SpvFindConst(&s, rid).IsSome() || SpvFindVar(&s, rid) >= 0 {
-        fail Invalid(misuse: Misuse.BadShader, at: pos)
+        fail Invalid(misuse: .BadShader, at: pos)
     }
     ti := SpvFindType(&s, ReadWord(b, pos + 1))
-    if ti < 0 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+    if ti < 0 { fail Invalid(misuse: .BadShader, at: pos) }
     ty := s.Types()[ti]
     if ty.op != SpvOpTypeInt { return }
     width := ty.w1
-    if width == 0 || width > 64 || width % 8 != 0 {
-        fail Invalid(misuse: Misuse.BadShader, at: pos)
-    }
+    if width == 0 || width > 64 || width % 8 != 0 { fail Invalid(misuse: .BadShader, at: pos) }
     words := if width > 32 { 2 } else { 1 }
     signed := ty.w2 != 0
-    if wc < 3 + words { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+    if wc < 3 + words { fail Invalid(misuse: .BadShader, at: pos) }
     lo := ReadWord(b, pos + 3)
     hi := if words == 2 { ReadWord(b, pos + 4) } else { u32(0) }
     top := if words == 2 { hi } else { lo }
@@ -422,10 +416,10 @@ SpvAddVar(s: mut SpvScratch, rec: SpvVarRec, at: int): Invalid|OutOfMemory!void 
         &s,
         rec.id,
     ) >= 0 || SpvFindType(&s, rec.id) >= 0 || SpvFindConst(&s, rec.id).IsSome() {
-        fail Invalid(misuse: Misuse.BadShader, at)
+        fail Invalid(misuse: .BadShader, at)
     }
     max_vars := if s.dynamic { SpvMaxGlobals } else { SpvFixedMaxGlobals }
-    if s.var_count >= max_vars { fail Invalid(misuse: Misuse.LimitExceeded, at) }
+    if s.var_count >= max_vars { fail Invalid(misuse: .LimitExceeded, at) }
     idx := s.var_count
     if s.dynamic {
         if (idx + 1) * 2 > s.d_var_hash.Len() {
@@ -505,11 +499,11 @@ SpvCheckSetBinding(
             return
         }
         if vars[slot].set == set && vars[slot].binding == binding {
-            fail Invalid(misuse: Misuse.ShaderMismatch, at: int(binding))
+            fail Invalid(misuse: .ShaderMismatch, at: int(binding))
         }
         h = (h + 1) & mask
     }
-    fail Invalid(misuse: Misuse.LimitExceeded, at: int(binding))
+    fail Invalid(misuse: .LimitExceeded, at: int(binding))
 }
 
 SpvRecordSetBinding(s: mut SpvScratch, vi: int, set: u32, binding: u32): Invalid!void {
@@ -549,7 +543,7 @@ SpvDecLess(a: &SpvDecRec, b: &SpvDecRec): bool {
 SpvAddDec(s: mut SpvScratch, rec: SpvDecRec, at: int): Invalid|OutOfMemory!void {
     if !SpvDecRead(rec.dec) { return }
     max_decs := if s.dynamic { SpvMaxDecorations } else { SpvFixedMaxDecorations }
-    if s.dec_count >= max_decs { fail Invalid(misuse: Misuse.LimitExceeded, at) }
+    if s.dec_count >= max_decs { fail Invalid(misuse: .LimitExceeded, at) }
     var item := rec
     item.order = Cast[u32](s.dec_count)
     if s.dynamic {
@@ -612,13 +606,13 @@ SpvHasMemberDec(s: &SpvScratch, target: u32, member: int, dec: u32): bool {
 
 // x * y for sizes in 0..=SpirvMaxTypeSize, or LimitExceeded past it.
 SpvSizeMul(x: int, y: int, at: int): Invalid!int {
-    if y != 0 && x > SpirvMaxTypeSize / y { fail Invalid(misuse: Misuse.LimitExceeded, at) }
+    if y != 0 && x > SpirvMaxTypeSize / y { fail Invalid(misuse: .LimitExceeded, at) }
     return x * y
 }
 
 // x + y for sizes in 0..=SpirvMaxTypeSize, or LimitExceeded past it.
 SpvSizeAdd(x: int, y: int, at: int): Invalid!int {
-    if x > SpirvMaxTypeSize - y { fail Invalid(misuse: Misuse.LimitExceeded, at) }
+    if x > SpirvMaxTypeSize - y { fail Invalid(misuse: .LimitExceeded, at) }
     return x + y
 }
 
@@ -643,7 +637,7 @@ SpvTypeSize(b: []u8, s: &SpvScratch, sizes: mut []int, root_id: u32): Invalid!in
     types := s.Types()
     for sp >= 0 {
         ti := SpvFindType(s, stack[sp].type_id)
-        if ti < 0 { fail Invalid(misuse: Misuse.BadShader, at: -1) }
+        if ti < 0 { fail Invalid(misuse: .BadShader, at: -1) }
         t := &types[ti]
         if stack[sp].step == 0 && sizes[ti] >= 0 {
             last_result = sizes[ti]
@@ -654,15 +648,11 @@ SpvTypeSize(b: []u8, s: &SpvScratch, sizes: mut []int, root_id: u32): Invalid!in
             last_result = 4
         } else if t.op == SpvOpTypeInt || t.op == SpvOpTypeFloat {
             w := int(t.w1)
-            if w <= 0 || w > 64 || w % 8 != 0 {
-                fail Invalid(misuse: Misuse.BadShader, at: t.word_pos)
-            }
+            if w <= 0 || w > 64 || w % 8 != 0 { fail Invalid(misuse: .BadShader, at: t.word_pos) }
             last_result = w / 8
         } else if t.op == SpvOpTypeVector || t.op == SpvOpTypeMatrix || t.op == SpvOpTypeArray || t.op == SpvOpTypeRuntimeArray {
             if stack[sp].step == 0 {
-                if sp + 1 >= SpirvMaxTypeDepth {
-                    fail Invalid(misuse: Misuse.BadShader, at: t.word_pos)
-                }
+                if sp + 1 >= SpirvMaxTypeDepth { fail Invalid(misuse: .BadShader, at: t.word_pos) }
                 stack[sp].step = 1
                 sp += 1
                 stack[sp] = SpvSizeFrame(type_id: t.w1, step: 0, acc_size: 0, member_idx: 0)
@@ -670,22 +660,22 @@ SpvTypeSize(b: []u8, s: &SpvScratch, sizes: mut []int, root_id: u32): Invalid!in
             }
             if t.op == SpvOpTypeVector {
                 cnt := int(t.w2)
-                if cnt < 2 || cnt > 4 { fail Invalid(misuse: Misuse.BadShader, at: t.word_pos) }
+                if cnt < 2 || cnt > 4 { fail Invalid(misuse: .BadShader, at: t.word_pos) }
                 last_result = try SpvSizeMul(last_result, cnt, t.word_pos)
             } else if t.op == SpvOpTypeMatrix {
                 cols := int(t.w2)
-                if cols < 2 || cols > 4 { fail Invalid(misuse: Misuse.BadShader, at: t.word_pos) }
+                if cols < 2 || cols > 4 { fail Invalid(misuse: .BadShader, at: t.word_pos) }
                 // Conservative 16-byte stride per column/row when not overridden by MatrixStride.
                 col_sz := if last_result < 16 { 16 } else { last_result }
                 last_result = try SpvSizeMul(col_sz, cols, t.word_pos)
             } else if t.op == SpvOpTypeArray {
                 arr_len := match SpvFindConst(s, t.w2) {
                     some(n) { n }
-                    none { fail Invalid(misuse: Misuse.ShaderMismatch, at: t.word_pos) }
+                    none { fail Invalid(misuse: .ShaderMismatch, at: t.word_pos) }
                 }
-                if arr_len < 1 { fail Invalid(misuse: Misuse.BadShader, at: t.word_pos) }
+                if arr_len < 1 { fail Invalid(misuse: .BadShader, at: t.word_pos) }
                 if arr_len > SpirvMaxTypeSize {
-                    fail Invalid(misuse: Misuse.LimitExceeded, at: t.word_pos)
+                    fail Invalid(misuse: .LimitExceeded, at: t.word_pos)
                 }
                 stride := int(SpvGetDecVal(
                     s,
@@ -703,9 +693,7 @@ SpvTypeSize(b: []u8, s: &SpvScratch, sizes: mut []int, root_id: u32): Invalid!in
         } else if t.op == SpvOpTypeStruct {
             mcount := int(t.wc) - 2
             if stack[sp].step == 0 && mcount > 0 {
-                if sp + 1 >= SpirvMaxTypeDepth {
-                    fail Invalid(misuse: Misuse.BadShader, at: t.word_pos)
-                }
+                if sp + 1 >= SpirvMaxTypeDepth { fail Invalid(misuse: .BadShader, at: t.word_pos) }
                 stack[sp].step = 1
                 stack[sp].member_idx = 0
                 stack[sp].acc_size = 0
@@ -724,23 +712,23 @@ SpvTypeSize(b: []u8, s: &SpvScratch, sizes: mut []int, root_id: u32): Invalid!in
                         some(ms_u32) {
                             mstride := int(ms_u32)
                             if mstride <= 0 {
-                                fail Invalid(misuse: Misuse.ShaderMismatch, at: t.word_pos)
+                                fail Invalid(misuse: .ShaderMismatch, at: t.word_pos)
                             }
                             cols := int(types[mti_cur].w2)
                             col_ti := SpvFindType(s, types[mti_cur].w1)
                             if col_ti < 0 || sizes[col_ti] < 0 {
-                                fail Invalid(misuse: Misuse.BadShader, at: t.word_pos)
+                                fail Invalid(misuse: .BadShader, at: t.word_pos)
                             }
                             var major_cnt := cols
                             var major_sz := sizes[col_ti]
                             if SpvHasMemberDec(s, t.id, mi, SpvDecRowMajor) {
                                 if types[col_ti].op != SpvOpTypeVector {
-                                    fail Invalid(misuse: Misuse.BadShader, at: t.word_pos)
+                                    fail Invalid(misuse: .BadShader, at: t.word_pos)
                                 }
                                 rows := int(types[col_ti].w2)
                                 elem_ti := SpvFindType(s, types[col_ti].w1)
                                 if rows < 2 || rows > 4 || elem_ti < 0 || sizes[elem_ti] < 0 {
-                                    fail Invalid(misuse: Misuse.BadShader, at: t.word_pos)
+                                    fail Invalid(misuse: .BadShader, at: t.word_pos)
                                 }
                                 major_cnt = rows
                                 major_sz = try SpvSizeMul(sizes[elem_ti], cols, t.word_pos)
@@ -764,7 +752,7 @@ SpvTypeSize(b: []u8, s: &SpvScratch, sizes: mut []int, root_id: u32): Invalid!in
                 next_mi := mi + 1
                 if next_mi < mcount {
                     if sp + 1 >= SpirvMaxTypeDepth {
-                        fail Invalid(misuse: Misuse.BadShader, at: t.word_pos)
+                        fail Invalid(misuse: .BadShader, at: t.word_pos)
                     }
                     stack[sp].member_idx = next_mi
                     mid := ReadWord(b, t.word_pos + 2 + next_mi)
@@ -788,19 +776,17 @@ SpvTypeSize(b: []u8, s: &SpvScratch, sizes: mut []int, root_id: u32): Invalid!in
 SpvCheckPushConstant(b: []u8, s: &SpvScratch, sizes: mut []int, struct_id: u32): Invalid!int {
     types := s.Types()
     ti := SpvFindType(s, struct_id)
-    if ti < 0 || types[ti].op != SpvOpTypeStruct {
-        fail Invalid(misuse: Misuse.ShaderMismatch, at: -1)
-    }
+    if ti < 0 || types[ti].op != SpvOpTypeStruct { fail Invalid(misuse: .ShaderMismatch, at: -1) }
     t := &types[ti]
     mcount := int(t.wc) - 2
     var max_end := 0
     for mi in 0..mcount {
         mid := ReadWord(b, t.word_pos + 2 + mi)
         mti := SpvFindType(s, mid)
-        if mti < 0 { fail Invalid(misuse: Misuse.BadShader, at: t.word_pos) }
+        if mti < 0 { fail Invalid(misuse: .BadShader, at: t.word_pos) }
         mt := &types[mti]
         if mt.op == SpvOpTypeArray || mt.op == SpvOpTypeRuntimeArray || mt.op == SpvOpTypeStruct {
-            fail Invalid(misuse: Misuse.ShaderMismatch, at: mt.word_pos)
+            fail Invalid(misuse: .ShaderMismatch, at: mt.word_pos)
         }
         off := int(SpvGetMemberDecVal(s, struct_id, mi, SpvDecOffset) else { Trunc[u32](max_end) })
         msz := try SpvTypeSize(b, s, sizes, mid)
@@ -820,25 +806,23 @@ SpvCheckPushConstant(b: []u8, s: &SpvScratch, sizes: mut []int, struct_id: u32):
                 if SpvHasMemberDec(s, struct_id, mi, SpvDecRowMajor) {
                     col_ti := SpvFindType(s, mt.w1)
                     if col_ti < 0 || types[col_ti].op != SpvOpTypeVector {
-                        fail Invalid(misuse: Misuse.BadShader, at: mt.word_pos)
+                        fail Invalid(misuse: .BadShader, at: mt.word_pos)
                     }
                     rows := int(types[col_ti].w2)
-                    if rows < 2 || rows > 4 {
-                        fail Invalid(misuse: Misuse.BadShader, at: mt.word_pos)
-                    }
+                    if rows < 2 || rows > 4 { fail Invalid(misuse: .BadShader, at: mt.word_pos) }
                     elem_sz := try SpvTypeSize(b, s, sizes, types[col_ti].w1)
                     major_cnt = rows
                     major_sz = try SpvSizeMul(elem_sz, cols, mt.word_pos)
                 }
                 if mstride <= 0 || major_sz <= 0 || major_sz > 16 {
-                    fail Invalid(misuse: Misuse.ShaderMismatch, at: mt.word_pos)
+                    fail Invalid(misuse: .ShaderMismatch, at: mt.word_pos)
                 }
                 for c in 0..major_cnt {
                     c_off_rel := try SpvSizeMul(c, mstride, mt.word_pos)
                     coff := try SpvSizeAdd(off, c_off_rel, mt.word_pos)
                     cend := try SpvSizeAdd(coff, major_sz, mt.word_pos)
                     if (coff / 16) != ((cend - 1) / 16) {
-                        fail Invalid(misuse: Misuse.ShaderMismatch, at: mt.word_pos)
+                        fail Invalid(misuse: .ShaderMismatch, at: mt.word_pos)
                     }
                 }
                 span_before_last := try SpvSizeMul(major_cnt - 1, mstride, mt.word_pos)
@@ -846,7 +830,7 @@ SpvCheckPushConstant(b: []u8, s: &SpvScratch, sizes: mut []int, struct_id: u32):
             } else {
                 end_chk := try SpvSizeAdd(off, msz, mt.word_pos)
                 if (off / 16) != ((end_chk - 1) / 16) {
-                    fail Invalid(misuse: Misuse.ShaderMismatch, at: mt.word_pos)
+                    fail Invalid(misuse: .ShaderMismatch, at: mt.word_pos)
                 }
             }
         }
@@ -876,46 +860,42 @@ SpvScalarClass(s: &SpvScratch, type_id: u32): u8 {
 }
 
 SpvImageDim(dim: u32, arrayed: u32): ?ViewDimension {
-    if dim == 1 {
-        return if arrayed != 0 { some(ViewDimension.D2Array) } else { some(ViewDimension.D2) }
-    }
-    if dim == 2 && arrayed == 0 { return some(ViewDimension.D3) }
-    if dim == 3 {
-        return if arrayed != 0 { some(ViewDimension.CubeArray) } else { some(ViewDimension.Cube) }
-    }
+    if dim == 1 { return if arrayed != 0 { some(.D2Array) } else { some(.D2) } }
+    if dim == 2 && arrayed == 0 { return some(.D3) }
+    if dim == 3 { return if arrayed != 0 { some(.CubeArray) } else { some(.Cube) } }
     return none
 }
 
 SpvImageFormatToTextureFormat(fmt: u32): ?TextureFormat {
     return match fmt {
-        1 { some(TextureFormat.Rgba32Float) }
-        2 { some(TextureFormat.Rgba16Float) }
-        3 { some(TextureFormat.R32Float) }
-        4 { some(TextureFormat.Rgba8Unorm) }
-        5 { some(TextureFormat.Rgba8Snorm) }
-        6 { some(TextureFormat.Rg32Float) }
-        7 { some(TextureFormat.Rg16Float) }
-        8 { some(TextureFormat.Rg11b10Ufloat) }
-        9 { some(TextureFormat.R16Float) }
-        11 { some(TextureFormat.Rgb10a2Unorm) }
-        13 { some(TextureFormat.Rg8Unorm) }
-        15 { some(TextureFormat.R8Unorm) }
-        18 { some(TextureFormat.Rg8Snorm) }
-        20 { some(TextureFormat.R8Snorm) }
-        22 { some(TextureFormat.Rgba16Sint) }
-        23 { some(TextureFormat.Rgba8Sint) }
-        24 { some(TextureFormat.R32Sint) }
-        27 { some(TextureFormat.Rg8Sint) }
-        28 { some(TextureFormat.R16Sint) }
-        29 { some(TextureFormat.R8Sint) }
-        30 { some(TextureFormat.Rgba32Uint) }
-        31 { some(TextureFormat.Rgba16Uint) }
-        32 { some(TextureFormat.Rgba8Uint) }
-        33 { some(TextureFormat.R32Uint) }
-        35 { some(TextureFormat.Rg32Uint) }
-        37 { some(TextureFormat.Rg8Uint) }
-        38 { some(TextureFormat.R16Uint) }
-        39 { some(TextureFormat.R8Uint) }
+        1 { some(.Rgba32Float) }
+        2 { some(.Rgba16Float) }
+        3 { some(.R32Float) }
+        4 { some(.Rgba8Unorm) }
+        5 { some(.Rgba8Snorm) }
+        6 { some(.Rg32Float) }
+        7 { some(.Rg16Float) }
+        8 { some(.Rg11b10Ufloat) }
+        9 { some(.R16Float) }
+        11 { some(.Rgb10a2Unorm) }
+        13 { some(.Rg8Unorm) }
+        15 { some(.R8Unorm) }
+        18 { some(.Rg8Snorm) }
+        20 { some(.R8Snorm) }
+        22 { some(.Rgba16Sint) }
+        23 { some(.Rgba8Sint) }
+        24 { some(.R32Sint) }
+        27 { some(.Rg8Sint) }
+        28 { some(.R16Sint) }
+        29 { some(.R8Sint) }
+        30 { some(.Rgba32Uint) }
+        31 { some(.Rgba16Uint) }
+        32 { some(.Rgba8Uint) }
+        33 { some(.R32Uint) }
+        35 { some(.Rg32Uint) }
+        37 { some(.Rg8Uint) }
+        38 { some(.R16Uint) }
+        39 { some(.R8Uint) }
         _ { none }
     }
 }
@@ -933,18 +913,18 @@ SpvSectionOf(op: u16): int {
 }
 
 SpvCheckHeader(b: []u8): Invalid!u32 {
-    if b.Len() < 20 || b.Len() % 4 != 0 { fail Invalid(misuse: Misuse.BadShader, at: -1) }
+    if b.Len() < 20 || b.Len() % 4 != 0 { fail Invalid(misuse: .BadShader, at: -1) }
     magic := ReadWord(b, 0)
-    if magic != SpirvMagic { fail Invalid(misuse: Misuse.BadShader, at: 0) }
+    if magic != SpirvMagic { fail Invalid(misuse: .BadShader, at: 0) }
     ver := ReadWord(b, 1)
     major := (ver >> 16) & 0xFF
     minor := (ver >> 8) & 0xFF
     if major != 1 || minor > 6 || (ver & 0xFF0000FF) != 0 {
-        fail Invalid(misuse: Misuse.BadShader, at: 1)
+        fail Invalid(misuse: .BadShader, at: 1)
     }
     bound := ReadWord(b, 3)
-    if bound == 0 || bound > SpirvMaxBound { fail Invalid(misuse: Misuse.BadShader, at: 3) }
-    if ReadWord(b, 4) != 0 { fail Invalid(misuse: Misuse.BadShader, at: 4) }
+    if bound == 0 || bound > SpirvMaxBound { fail Invalid(misuse: .BadShader, at: 3) }
+    if ReadWord(b, 4) != 0 { fail Invalid(misuse: .BadShader, at: 4) }
     return bound
 }
 
@@ -982,7 +962,7 @@ ValidateSpirvCore(
         opword := ReadWord(b, pos)
         wc := int(opword >> 16)
         op := Trunc[u16](opword & 0xFFFF)
-        if wc == 0 || pos + wc > total_words { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+        if wc == 0 || pos + wc > total_words { fail Invalid(misuse: .BadShader, at: pos) }
 
         // Logical layout ordering: preamble sections 1..4 must precede OpFunction (section 5).
         if op == SpvOpFunction {
@@ -990,15 +970,13 @@ ValidateSpirvCore(
         }
         sec := SpvSectionOf(op)
         is_fn_var := op == SpvOpVariable && wc >= 4 && ReadWord(b, pos + 3) == SpvScFunction
-        if seen_function && sec < 5 && !is_fn_var {
-            fail Invalid(misuse: Misuse.BadShader, at: pos)
-        }
+        if seen_function && sec < 5 && !is_fn_var { fail Invalid(misuse: .BadShader, at: pos) }
         if !seen_function {
             if sec == 1 && max_section > 1 {
                 // OpExecutionMode(16) and OpEntryPoint(15) live in section 1.
-                fail Invalid(misuse: Misuse.BadShader, at: pos)
+                fail Invalid(misuse: .BadShader, at: pos)
             }
-            if sec == 3 && max_section > 3 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if sec == 3 && max_section > 3 { fail Invalid(misuse: .BadShader, at: pos) }
             if sec > max_section {
                 max_section = sec
             }
@@ -1011,23 +989,21 @@ ValidateSpirvCore(
             b,
             pos + 3,
         )))) {
-            fail Invalid(misuse: Misuse.BadShader, at: pos)
+            fail Invalid(misuse: .BadShader, at: pos)
         }
 
         // Check minimum word count and result ID bounds for known preamble ops.
         if SpvHasResultId(op) {
             id_w := SpvResultIdWord(op)
-            if wc <= id_w { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc <= id_w { fail Invalid(misuse: .BadShader, at: pos) }
             rid := ReadWord(b, pos + id_w)
-            if rid == 0 || rid >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if rid == 0 || rid >= bound { fail Invalid(misuse: .BadShader, at: pos) }
         }
 
         if op == SpvOpCapability {
-            if wc < 2 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc < 2 { fail Invalid(misuse: .BadShader, at: pos) }
             capability := ReadWord(b, pos + 1)
-            if SpvCapabilityLeavesBindings(capability) {
-                fail Invalid(misuse: Misuse.BadShader, at: pos)
-            }
+            if SpvCapabilityLeavesBindings(capability) { fail Invalid(misuse: .BadShader, at: pos) }
             if capability == SpvCapDrawParameters {
                 uses_draw_params = true
             } else if capability == SpvCapRayQuery {
@@ -1059,33 +1035,31 @@ ValidateSpirvCore(
             }
         } else if op == SpvOpMemoryModel {
             // Every addressing model but Logical, 0, lets a number be a pointer.
-            if wc < 3 || ReadWord(b, pos + 1) != 0 {
-                fail Invalid(misuse: Misuse.BadShader, at: pos)
-            }
+            if wc < 3 || ReadWord(b, pos + 1) != 0 { fail Invalid(misuse: .BadShader, at: pos) }
         } else if op == SpvOpExtension || op == SpvOpSourceExtension || op == SpvOpModuleProcessed {
             if wc < 2 || SpvReadStringEnd(b, pos + 1, pos + wc) < 0 {
-                fail Invalid(misuse: Misuse.BadShader, at: pos)
+                fail Invalid(misuse: .BadShader, at: pos)
             }
         } else if op == SpvOpExtInstImport || op == SpvOpString || op == SpvOpName {
             if wc < 3 || SpvReadStringEnd(b, pos + 2, pos + wc) < 0 {
-                fail Invalid(misuse: Misuse.BadShader, at: pos)
+                fail Invalid(misuse: .BadShader, at: pos)
             }
             id0 := ReadWord(b, pos + 1)
-            if id0 == 0 || id0 >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if id0 == 0 || id0 >= bound { fail Invalid(misuse: .BadShader, at: pos) }
         } else if op == SpvOpMemberName {
             if wc < 4 || SpvReadStringEnd(b, pos + 3, pos + wc) < 0 {
-                fail Invalid(misuse: Misuse.BadShader, at: pos)
+                fail Invalid(misuse: .BadShader, at: pos)
             }
         } else if op == SpvOpEntryPoint {
-            if wc < 4 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc < 4 { fail Invalid(misuse: .BadShader, at: pos) }
             model := ReadWord(b, pos + 1)
             eid := ReadWord(b, pos + 2)
-            if eid == 0 || eid >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if eid == 0 || eid >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             name_end := SpvReadStringEnd(b, pos + 3, pos + wc)
-            if name_end < 0 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if name_end < 0 { fail Invalid(misuse: .BadShader, at: pos) }
             // Remaining words are interface variable IDs.
             for wi in name_end..(pos + wc) {
-                if ReadWord(b, wi) >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+                if ReadWord(b, wi) >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             }
             seen_any_entry = true
             if model == want_model {
@@ -1096,12 +1070,12 @@ ValidateSpirvCore(
                 }
             }
         } else if op == SpvOpExecutionMode {
-            if wc < 3 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc < 3 { fail Invalid(misuse: .BadShader, at: pos) }
             eid := ReadWord(b, pos + 1)
-            if eid >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if eid >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             mode := ReadWord(b, pos + 2)
             if mode == SpvModeLocalSize {
-                if wc < 6 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+                if wc < 6 { fail Invalid(misuse: .BadShader, at: pos) }
                 if !seen_matching_entry || eid == target_entry_id {
                     local_x = int(ReadWord(b, pos + 3))
                     local_y = int(ReadWord(b, pos + 4))
@@ -1110,38 +1084,38 @@ ValidateSpirvCore(
             } else if mode == SpvModeSignedZeroInfNanPreserve {
                 // Drivers answer for each width; only 32 bits can be asked for.
                 if wc < 4 || ReadWord(b, pos + 3) != 32 {
-                    fail Invalid(misuse: Misuse.BadShader, at: pos)
+                    fail Invalid(misuse: .BadShader, at: pos)
                 }
                 uses_inf_nan = true
             }
         } else if op == SpvOpDecorate {
-            if wc < 3 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc < 3 { fail Invalid(misuse: .BadShader, at: pos) }
             tgt := ReadWord(b, pos + 1)
-            if tgt >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if tgt >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             dec := ReadWord(b, pos + 2)
-            if dec == SpvDecCounterBuffer { fail Invalid(misuse: Misuse.ShaderMismatch, at: pos) }
+            if dec == SpvDecCounterBuffer { fail Invalid(misuse: .ShaderMismatch, at: pos) }
             val := if wc >= 4 { ReadWord(b, pos + 3) } else { u32(0) }
             try SpvAddDec(scr, SpvDecRec(target: tgt, member: -1, dec, val, order: 0), pos)
         } else if op == SpvOpMemberDecorate {
-            if wc < 4 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc < 4 { fail Invalid(misuse: .BadShader, at: pos) }
             tgt := ReadWord(b, pos + 1)
-            if tgt >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if tgt >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             mem_w := ReadWord(b, pos + 2)
-            if mem_w > 0x7FFFFFFF { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if mem_w > 0x7FFFFFFF { fail Invalid(misuse: .BadShader, at: pos) }
             mem := Trunc[i32](mem_w)
             dec := ReadWord(b, pos + 3)
-            if dec == SpvDecCounterBuffer { fail Invalid(misuse: Misuse.ShaderMismatch, at: pos) }
+            if dec == SpvDecCounterBuffer { fail Invalid(misuse: .ShaderMismatch, at: pos) }
             val := if wc >= 5 { ReadWord(b, pos + 4) } else { u32(0) }
             try SpvAddDec(scr, SpvDecRec(target: tgt, member: mem, dec, val, order: 0), pos)
         } else if op == SpvOpDecorateId {
             if wc >= 3 && ReadWord(b, pos + 2) == SpvDecCounterBuffer {
-                fail Invalid(misuse: Misuse.ShaderMismatch, at: pos)
+                fail Invalid(misuse: .ShaderMismatch, at: pos)
             }
-            fail Invalid(misuse: Misuse.BadShader, at: pos)
+            fail Invalid(misuse: .BadShader, at: pos)
         } else if op == SpvOpDecorationGroup || op == SpvOpGroupDecorate || op == SpvOpGroupMemberDecorate {
-            fail Invalid(misuse: Misuse.BadShader, at: pos)
+            fail Invalid(misuse: .BadShader, at: pos)
         } else if SpvTypeIdWord(op) {
-            if wc < 2 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc < 2 { fail Invalid(misuse: .BadShader, at: pos) }
             rid := ReadWord(b, pos + 1)
             w1 := if wc >= 3 { ReadWord(b, pos + 2) } else { u32(0) }
             w2 := if wc >= 4 { ReadWord(b, pos + 3) } else { u32(0) }
@@ -1152,17 +1126,17 @@ ValidateSpirvCore(
             w7 := if wc >= 9 { ReadWord(b, pos + 8) } else { u32(0) }
             // Check type operand ID bounds for pointer, vector, matrix, image, sampled image, array, struct.
             if op == SpvOpTypeVector || op == SpvOpTypeMatrix {
-                if wc < 4 || w1 >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+                if wc < 4 || w1 >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             } else if op == SpvOpTypeRuntimeArray || op == SpvOpTypeSampledImage {
-                if wc < 3 || w1 >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+                if wc < 3 || w1 >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             } else if op == SpvOpTypePointer {
-                if wc < 4 || w2 >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+                if wc < 4 || w2 >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             } else if op == SpvOpTypeImage {
-                if wc < 9 || w1 >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+                if wc < 9 || w1 >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             } else if op == SpvOpTypeArray {
                 if wc < 4 || w1 >= bound || w2 >= bound {
                     fail Invalid(
-                        misuse: Misuse.BadShader,
+                        misuse: .BadShader,
                         at: pos,
                     )
                 }
@@ -1172,7 +1146,7 @@ ValidateSpirvCore(
                         b,
                         pos + wi,
                     ) >= bound {
-                        fail Invalid(misuse: Misuse.BadShader, at: pos)
+                        fail Invalid(misuse: .BadShader, at: pos)
                     }
                 }
             }
@@ -1194,12 +1168,12 @@ ValidateSpirvCore(
                 ),
             )
         } else if op == SpvOpConstant {
-            if wc < 4 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
-            if ReadWord(b, pos + 1) >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc < 4 { fail Invalid(misuse: .BadShader, at: pos) }
+            if ReadWord(b, pos + 1) >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             try SpvAddIntConst(scr, b, pos, wc)
         } else if op == SpvOpConstantTrue || op == SpvOpConstantFalse || op == SpvOpConstantNull || op == SpvOpSpecConstant || op == SpvOpSpecConstantTrue || op == SpvOpSpecConstantFalse || op == SpvOpConstantComposite || op == SpvOpSpecConstantComposite || op == SpvOpSpecConstantOp {
-            if wc < 3 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
-            if ReadWord(b, pos + 1) >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc < 3 { fail Invalid(misuse: .BadShader, at: pos) }
+            if ReadWord(b, pos + 1) >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             if op == SpvOpSpecConstant {
                 try SpvAddIntConst(scr, b, pos, wc)
             } else {
@@ -1208,23 +1182,23 @@ ValidateSpirvCore(
                     &scr,
                     cid,
                 ) >= 0 || SpvFindConst(&scr, cid).IsSome() || SpvFindVar(&scr, cid) >= 0 {
-                    fail Invalid(misuse: Misuse.BadShader, at: pos)
+                    fail Invalid(misuse: .BadShader, at: pos)
                 }
             }
         } else if op == SpvOpVariable {
-            if wc < 4 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc < 4 { fail Invalid(misuse: .BadShader, at: pos) }
             pty := ReadWord(b, pos + 1)
             vid := ReadWord(b, pos + 2)
             sc := ReadWord(b, pos + 3)
-            if pty >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if pty >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             if wc >= 5 && ReadWord(
                 b,
                 pos + 4,
             ) >= bound {
-                fail Invalid(misuse: Misuse.BadShader, at: pos)
+                fail Invalid(misuse: .BadShader, at: pos)
             }
             if !seen_function {
-                if !SpvAllowedGlobalSc(sc) { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+                if !SpvAllowedGlobalSc(sc) { fail Invalid(misuse: .BadShader, at: pos) }
                 set_v := SpvGetDecVal(&scr, vid, SpvDecDescriptorSet)
                 bind_v := SpvGetDecVal(&scr, vid, SpvDecBinding)
                 loc_v := SpvGetDecVal(&scr, vid, SpvDecLocation)
@@ -1254,22 +1228,22 @@ ValidateSpirvCore(
                     &scr,
                     vid,
                 ) >= 0 || SpvFindConst(&scr, vid).IsSome() || SpvFindVar(&scr, vid) >= 0 {
-                    fail Invalid(misuse: Misuse.BadShader, at: pos)
+                    fail Invalid(misuse: .BadShader, at: pos)
                 }
                 fn_pti := SpvFindType(&scr, pty)
                 if fn_pti < 0 || scr.Types()[fn_pti].op != SpvOpTypePointer || scr.Types()[fn_pti].w1 != SpvScFunction {
-                    fail Invalid(misuse: Misuse.BadShader, at: pos)
+                    fail Invalid(misuse: .BadShader, at: pos)
                 }
             }
         } else if op == SpvOpAccessChain || op == SpvOpInBoundsAccessChain || op == SpvOpPtrAccessChain {
-            if wc < 4 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc < 4 { fail Invalid(misuse: .BadShader, at: pos) }
             rty := ReadWord(b, pos + 1)
             base_id := ReadWord(b, pos + 3)
-            if rty >= bound || base_id >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if rty >= bound || base_id >= bound { fail Invalid(misuse: .BadShader, at: pos) }
             first_idx_w := if op == SpvOpPtrAccessChain { 5 } else { 4 }
             if wc > first_idx_w {
                 idx_id := ReadWord(b, pos + first_idx_w)
-                if idx_id >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+                if idx_id >= bound { fail Invalid(misuse: .BadShader, at: pos) }
                 if SpvFindConst(&scr, idx_id).IsNone() {
                     SpvMarkVarNonConst(scr, base_id)
                 }
@@ -1282,9 +1256,9 @@ ValidateSpirvCore(
     // Post-parse transitive taint propagation (with cycle detection) and pointer validation.
     try SpvValidateTypesAndPointers(b, scr, uses_ray_query)
 
-    if !seen_any_entry { fail Invalid(misuse: Misuse.BadShader, at: -1) }
-    if !seen_stage_entry { fail Invalid(misuse: Misuse.StageMismatch, at: -1) }
-    if !seen_matching_entry { fail Invalid(misuse: Misuse.ShaderMismatch, at: -1) }
+    if !seen_any_entry { fail Invalid(misuse: .BadShader, at: -1) }
+    if !seen_stage_entry { fail Invalid(misuse: .StageMismatch, at: -1) }
+    if !seen_matching_entry { fail Invalid(misuse: .ShaderMismatch, at: -1) }
     if !scr.decs_sorted {
         SpvSortDecs(scr)
     }
@@ -1321,23 +1295,23 @@ ValidateSpirvCore(
 
     for vi in 0..scr.var_count {
         v := scr.Vars()[vi]
-        if !SpvAllowedGlobalSc(v.sc) { fail Invalid(misuse: Misuse.BadShader, at: -1) }
+        if !SpvAllowedGlobalSc(v.sc) { fail Invalid(misuse: .BadShader, at: -1) }
         pti := SpvFindType(&scr, v.ptr_type)
         if pti < 0 || scr.Types()[pti].op != SpvOpTypePointer || scr.Types()[pti].w1 != v.sc {
-            fail Invalid(misuse: Misuse.BadShader, at: -1)
+            fail Invalid(misuse: .BadShader, at: -1)
         }
         pointee := scr.Types()[pti].w2
         var elem_ty := pointee
         var is_arr := false
         eti := SpvFindType(&scr, pointee)
-        if eti < 0 { fail Invalid(misuse: Misuse.BadShader, at: -1) }
+        if eti < 0 { fail Invalid(misuse: .BadShader, at: -1) }
         if scr.Types()[eti].op == SpvOpTypeArray || scr.Types()[eti].op == SpvOpTypeRuntimeArray {
             elem_ty = scr.Types()[eti].w1
             is_arr = true
         }
 
         if v.sc == SpvScPushConstant {
-            if seen_push || is_arr { fail Invalid(misuse: Misuse.ShaderMismatch, at: -1) }
+            if seen_push || is_arr { fail Invalid(misuse: .ShaderMismatch, at: -1) }
             seen_push = true
             push_size = try SpvCheckPushConstant(b, &scr, sizes, elem_ty)
             continue
@@ -1347,7 +1321,7 @@ ValidateSpirvCore(
         if v.sc == SpvScPrivate || v.sc == SpvScWorkgroup { continue }
 
         if v.sc == SpvScInput {
-            if stage == Stage.Compute {
+            if stage == .Compute {
                 match SpvGetDecVal(&scr, v.id, SpvDecBuiltIn) {
                     some(bi) {
                         if bi == SpvBuiltInNumWorkgroups {
@@ -1371,7 +1345,7 @@ ValidateSpirvCore(
                     }
                 }
             }
-            if stage == Stage.Vertex && !v.has_builtin && v.location >= 0 {
+            if stage == .Vertex && !v.has_builtin && v.location >= 0 {
                 cls := SpvScalarClass(&scr, pointee)
                 if has_refl {
                     try out_inputs.Push(
@@ -1386,12 +1360,12 @@ ValidateSpirvCore(
         if v.sc == SpvScOutput { continue }
 
         if v.sc == SpvScUniform || v.sc == SpvScStorageBuffer || v.sc == SpvScUniformConstant {
-            if !v.has_set || !v.has_binding { fail Invalid(misuse: Misuse.BadShader, at: -1) }
+            if !v.has_set || !v.has_binding { fail Invalid(misuse: .BadShader, at: -1) }
             // Duplicate (set, binding) check: DXC ignores register class when assigning SPIR-V bindings.
             try SpvRecordSetBinding(scr, vi, v.set, v.binding)
 
             el_idx := SpvFindType(&scr, elem_ty)
-            if el_idx < 0 { fail Invalid(misuse: Misuse.BadShader, at: -1) }
+            if el_idx < 0 { fail Invalid(misuse: .BadShader, at: -1) }
             el := scr.Types()[el_idx]
 
             if v.sc == SpvScUniformConstant {
@@ -1405,10 +1379,10 @@ ValidateSpirvCore(
                                 kind: SpvBindSampler,
                                 read_only: true,
                                 block_size: 0,
-                                dim: ViewDimension.D2,
+                                dim: .D2,
                                 multisampled: false,
                                 sample_class: NumClassFloat,
-                                storage_format: TextureFormat.Rgba8Unorm,
+                                storage_format: .Rgba8Unorm,
                                 is_block_array: false,
                                 non_const_index: false,
                             ),
@@ -1418,16 +1392,16 @@ ValidateSpirvCore(
                     dim_opt := SpvImageDim(el.w2, el.w4)
                     dim := match dim_opt {
                         some(d) { d }
-                        none { fail Invalid(misuse: Misuse.ShaderMismatch, at: el.word_pos) }
+                        none { fail Invalid(misuse: .ShaderMismatch, at: el.word_pos) }
                     }
                     // el.w6 == 1 means sampled image, 2 means storage image.
                     if el.w6 == 2 {
-                        if el.w5 != 0 || dim == ViewDimension.Cube || dim == ViewDimension.CubeArray {
-                            fail Invalid(misuse: Misuse.ShaderMismatch, at: el.word_pos)
+                        if el.w5 != 0 || dim == .Cube || dim == .CubeArray {
+                            fail Invalid(misuse: .ShaderMismatch, at: el.word_pos)
                         }
                         sfmt := match SpvImageFormatToTextureFormat(el.w7) {
                             some(f) { f }
-                            none { fail Invalid(misuse: Misuse.ShaderMismatch, at: el.word_pos) }
+                            none { fail Invalid(misuse: .ShaderMismatch, at: el.word_pos) }
                         }
                         if has_refl {
                             try out_bindings.Push(
@@ -1461,7 +1435,7 @@ ValidateSpirvCore(
                                     dim,
                                     multisampled: el.w5 != 0,
                                     sample_class: scls,
-                                    storage_format: TextureFormat.Rgba8Unorm,
+                                    storage_format: .Rgba8Unorm,
                                     is_block_array: false,
                                     non_const_index: false,
                                 ),
@@ -1469,9 +1443,9 @@ ValidateSpirvCore(
                         }
                     }
                 } else if el.op == SpvOpTypeAccelerationStructure {
-                    if !uses_ray_query { fail Invalid(misuse: Misuse.BadShader, at: el.word_pos) }
+                    if !uses_ray_query { fail Invalid(misuse: .BadShader, at: el.word_pos) }
                     // A binding holds one top level; layouts have no arrays of them.
-                    if is_arr { fail Invalid(misuse: Misuse.ShaderMismatch, at: int(v.binding)) }
+                    if is_arr { fail Invalid(misuse: .ShaderMismatch, at: int(v.binding)) }
                     if has_refl {
                         try out_bindings.Push(
                             out_alloc.Must(),
@@ -1485,7 +1459,7 @@ ValidateSpirvCore(
                         )
                     }
                 } else {
-                    fail Invalid(misuse: Misuse.ShaderMismatch, at: el.word_pos)
+                    fail Invalid(misuse: .ShaderMismatch, at: el.word_pos)
                 }
                 continue
             }
@@ -1499,7 +1473,7 @@ ValidateSpirvCore(
             } else if (v.sc == SpvScUniform && is_buf_block) || (v.sc == SpvScStorageBuffer && is_block) {
                 bind_kind = SpvBindStorage
             } else {
-                fail Invalid(misuse: Misuse.ShaderMismatch, at: el.word_pos)
+                fail Invalid(misuse: .ShaderMismatch, at: el.word_pos)
             }
             blk_sz := try SpvTypeSize(b, &scr, sizes, elem_ty)
             if has_refl {
@@ -1509,10 +1483,10 @@ ValidateSpirvCore(
                     kind: bind_kind,
                     read_only: v.non_writable,
                     block_size: blk_sz,
-                    dim: ViewDimension.D2,
+                    dim: .D2,
                     multisampled: false,
                     sample_class: NumClassFloat,
-                    storage_format: TextureFormat.Rgba8Unorm,
+                    storage_format: .Rgba8Unorm,
                     is_block_array: is_arr,
                     non_const_index: v.non_const_index,
                 ))

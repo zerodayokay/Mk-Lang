@@ -152,8 +152,8 @@ test "CRYPTO reassembly stays within a 64 KiB budget under repeated, overlapping
         var at_600 := 0
         for i in 0..rounds {
             rg := TRbRange(p, i)
-            try TRbCrypto(mut cs, a, Space.Handshake, rg.off, rg.len)
-            ooo := &cs.levels[SpaceIndex(Space.Handshake)].rx_ooo
+            try TRbCrypto(mut cs, a, .Handshake, rg.off, rg.len)
+            ooo := &cs.levels[SpaceIndex(.Handshake)].rx_ooo
             Assert(ooo.buf.Len() <= 2 * ooo.Live())
             if i == 600 {
                 at_600 = lim.Bytes()
@@ -162,8 +162,8 @@ test "CRYPTO reassembly stays within a 64 KiB budget under repeated, overlapping
         if p != 2 {
             Assert(lim.Bytes() == at_600)
         }
-        try TRbCrypto(mut cs, a, Space.Handshake, 0, 1)
-        Assert(TRbDrainCrypto(mut cs, Space.Handshake, 0) == Cast[int](TRbMaxEnd(p, rounds)))
+        try TRbCrypto(mut cs, a, .Handshake, 0, 1)
+        Assert(TRbDrainCrypto(mut cs, .Handshake, 0) == Cast[int](TRbMaxEnd(p, rounds)))
     }
 }
 
@@ -194,16 +194,16 @@ test "a CRYPTO range the reassembly buffer already holds allocates nothing" (sys
     a := f.Alloc()
     var cs := CryptoStreams.New(a)
     defer cs.Free(a)
-    try TRbCrypto(mut cs, a, Space.Initial, 1, 1000)
-    try TRbCrypto(mut cs, a, Space.Initial, 2000, 500)
+    try TRbCrypto(mut cs, a, .Initial, 1, 1000)
+    try TRbCrypto(mut cs, a, .Initial, 2000, 500)
     before := f.Requests()
     for i in 0..2000 {
         k := Cast[u64](i % 400)
         try {
-            TRbCrypto(mut cs, a, Space.Initial, 1, 1000)
-            TRbCrypto(mut cs, a, Space.Initial, 1 + k, 600)
-            TRbCrypto(mut cs, a, Space.Initial, 2000 + k / 4, 400)
-            TRbCrypto(mut cs, a, Space.Initial, 2499, 1)
+            TRbCrypto(mut cs, a, .Initial, 1, 1000)
+            TRbCrypto(mut cs, a, .Initial, 1 + k, 600)
+            TRbCrypto(mut cs, a, .Initial, 2000 + k / 4, 400)
+            TRbCrypto(mut cs, a, .Initial, 2499, 1)
         }
     }
     Assert(f.Requests() == before)
@@ -233,12 +233,12 @@ test "draining in-order CRYPTO data past a held far segment frees the drained by
     a := lim.Alloc()
     var cs := CryptoStreams.New(a)
     defer cs.Free(a)
-    try TRbCrypto(mut cs, a, Space.Initial, 60_000, 10)
+    try TRbCrypto(mut cs, a, .Initial, 60_000, 10)
     var base: u64 = 0
     for _ in 0..55 {
-        try TRbCrypto(mut cs, a, Space.Initial, base + 1, 1000)
-        try TRbCrypto(mut cs, a, Space.Initial, base, 1)
-        Assert(TRbDrainCrypto(mut cs, Space.Initial, base) == 1001)
+        try TRbCrypto(mut cs, a, .Initial, base + 1, 1000)
+        try TRbCrypto(mut cs, a, .Initial, base, 1)
+        Assert(TRbDrainCrypto(mut cs, .Initial, base) == 1001)
         base += 1001
     }
     Assert(lim.Bytes() < 16_384)
@@ -306,10 +306,10 @@ TRbCryptoOomRun(inner: &Alloc, at: int): int {
     defer cs.Free(a)
     for s in 0..TRbSteps {
         rg := TRbScenario(s)
-        TRbCrypto(mut cs, a, Space.Handshake, rg.off, rg.len) else e {
+        TRbCrypto(mut cs, a, .Handshake, rg.off, rg.len) else e {
             match e {
                 OutOfMemory {
-                    TRbCrypto(mut cs, a, Space.Handshake, rg.off, rg.len) else {
+                    TRbCrypto(mut cs, a, .Handshake, rg.off, rg.len) else {
                         Assert(false)
                     }
                 }
@@ -317,13 +317,13 @@ TRbCryptoOomRun(inner: &Alloc, at: int): int {
             }
         }
     }
-    TRbCrypto(mut cs, a, Space.Handshake, 0, 2048) else {
+    TRbCrypto(mut cs, a, .Handshake, 0, 2048) else {
         Assert(false)
     }
-    TRbCrypto(mut cs, a, Space.Handshake, 2048, 952) else {
+    TRbCrypto(mut cs, a, .Handshake, 2048, 952) else {
         Assert(false)
     }
-    Assert(TRbDrainCrypto(mut cs, Space.Handshake, 0) == 3000)
+    Assert(TRbDrainCrypto(mut cs, .Handshake, 0) == 3000)
     return f.Failed()
 }
 
@@ -363,17 +363,17 @@ TRbResumeRun(inner: &Alloc, kind: int, at: int): (got: int, failed: int) {
         TRbCrypto(
             mut cs,
             a,
-            Space.Handshake,
+            .Handshake,
             Cast[u64](100 + 2000 * k),
             2000,
         ) else return (got: -1, failed: f.Failed())
     }
-    TRbCrypto(mut cs, a, Space.Handshake, 0, 100) else {
-        TRbCrypto(mut cs, a, Space.Handshake, 0, 100) else {
+    TRbCrypto(mut cs, a, .Handshake, 0, 100) else {
+        TRbCrypto(mut cs, a, .Handshake, 0, 100) else {
             Assert(false)
         }
     }
-    return (got: TRbDrainCrypto(mut cs, Space.Handshake, 0), failed: f.Failed())
+    return (got: TRbDrainCrypto(mut cs, .Handshake, 0), failed: f.Failed())
 }
 
 test "an in-order frame resent after an allocation failure delivers the out-of-order bytes it reaches" (sys: &System) {

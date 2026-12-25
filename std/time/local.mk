@@ -15,7 +15,6 @@
 // process's TZ, so a simulation's local zone is UTC, with no operation on any
 // target.
 
-import std.core
 import std.rt
 
 // DynamicTzi is the size of DYNAMIC_TIME_ZONE_INFORMATION.
@@ -38,7 +37,7 @@ const DynamicTzi: int = 432
 /// work. It allocates its transitions in a.
 export Zone.Local(a: &Arena, io: Io): Error|OutOfMemory!Zone from a {
     if Simulated(io) { return Zone.Utc() }
-    if Target.os == Os.Windows { return try WindowsZone(a, io) }
+    if Target.os == .Windows { return try WindowsZone(a, io) }
     var tmp := try a.Sub()
     defer tmp.Free()
     match try EnvValue(&tmp, io, "TZ") {
@@ -113,7 +112,7 @@ Le32(b: []u8, i: int): i32 {
 WindowsZone(a: &Arena, io: Io): OutOfMemory!Zone from a {
     var buf: [432]u8 = [0; 432]
     r := rt.TimeZone(io, 0, mut buf)
-    if r.err != core.SysErr.None { return Zone.Utc() }
+    if r.err != .None { return Zone.Utc() }
     now := TziRule(&buf, 0)
     last := CivilFromDays(FloorDiv(Wall(io).Unix(), SecondsPerDay)).year
     if last < AskFirst { return ZoneOf(now) }
@@ -123,7 +122,7 @@ WindowsZone(a: &Arena, io: Io): OutOfMemory!Zone from a {
     recs := try tmp.Slice[u8](years * TziBytes)
     for k in 0..years {
         q := rt.TimeZone(io, AskFirst + Cast[i64](k), mut recs[k * TziBytes..(k + 1) * TziBytes])
-        if q.err != core.SysErr.None { return ZoneOf(now) }
+        if q.err != .None { return ZoneOf(now) }
     }
     return try TziTable(a, AskFirst, recs[..], now)
 }

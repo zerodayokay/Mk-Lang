@@ -128,13 +128,13 @@ const NrA64 = Nr(read: 63, write: 64, close: 57, fstat: 80, mmap: 222, mprotect:
 
 // Nrs is the table of the build's architecture.
 Nrs(): Nr {
-    return if Target.arch == Arch.Arm64 { NrA64 } else { NrX64 }
+    return if Target.arch == .Arm64 { NrA64 } else { NrX64 }
 }
 
 // StatMode and StatSize are the offsets of st_mode and st_size in struct
 // stat (x86_64: 24 and 48; aarch64: 16 and 48).
 StatMode(): int {
-    return if Target.arch == Arch.Arm64 { 16 } else { 24 }
+    return if Target.arch == .Arm64 { 16 } else { 24 }
 }
 
 const StatSize: int = 48

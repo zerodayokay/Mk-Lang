@@ -69,8 +69,8 @@ const RetryNonce: [12]u8 = [0x46, 0x15, 0x99, 0xd3, 0x5d, 0x63, 0x2b, 0xf2, 0x23
 // SuiteHashKind returns the HKDF hash algorithm for s.
 SuiteHashKind(s: Suite): crypto.HashKind {
     return match s {
-        .Aes256Gcm { crypto.HashKind.Sha384 }
-        _ { crypto.HashKind.Sha256 }
+        .Aes256Gcm { .Sha384 }
+        _ { .Sha256 }
     }
 }
 
@@ -107,14 +107,14 @@ Keys.Wipe(mut self) {
 // client's Destination Connection ID (RFC 9001 5.2). O(1); allocates nothing.
 InitialKeys(dcid: &Cid, client: bool): (read: Keys, write: Keys) {
     n := if dcid.n < 0 { 0 } else if dcid.n > MaxCidLen { MaxCidLen } else { dcid.n }
-    var initial_secret := crypto.HkdfExtract(&InitialSalt, dcid.b[0..n], crypto.HashKind.Sha256)
+    var initial_secret := crypto.HkdfExtract(&InitialSalt, dcid.b[0..n], .Sha256)
     var client_secret: [32]u8 = [0; 32]
     var server_secret: [32]u8 = [0; 32]
     crypto.HkdfExpandLabel(&initial_secret, "client in", b"", mut client_secret).Must()
     crypto.HkdfExpandLabel(&initial_secret, "server in", b"", mut server_secret).Must()
     initial_secret.Wipe()
-    ck := KeysFrom(Suite.Aes128Gcm, &client_secret).Must()
-    sk := KeysFrom(Suite.Aes128Gcm, &server_secret).Must()
+    ck := KeysFrom(.Aes128Gcm, &client_secret).Must()
+    sk := KeysFrom(.Aes128Gcm, &server_secret).Must()
     crypto.Wipe(mut client_secret)
     crypto.Wipe(mut server_secret)
     if client { return (read: sk, write: ck) }

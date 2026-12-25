@@ -9,7 +9,6 @@
 // and run the calls at the host's own size. Run by `mk test --std=std.sys
 // --target x86_64-linux` (std/sys-linux_pagesize_test.go).
 
-import std.core
 import std.raw
 
 // PsAux is AuxvPageSize over the first n of the words a, b, c, d, e, f.
@@ -77,7 +76,7 @@ test "PageSize is the kernel's, from /proc/self/auxv and from the mprotect probe
     Assert(PageFind() == ps)
     Assert(PageProbe() == ps)
     Assert(PageSize() == ps)
-    if Target.arch == Arch.X64 {
+    if Target.arch == .X64 {
         Assert(ps == 4096)
     }
 }
@@ -150,7 +149,7 @@ test "PageSize a joined thread's stack is whole pages above a guard page, for si
                 raw.PtrCast[PsBounds, u8](raw.OfMut(mut b)),
                 (stack + 15) / 16 * 16,
             )
-            Assert(r.err == core.SysErr.None)
+            Assert(r.err == .None)
             ThreadJoin(r.value)
         }
         Assert(b.lo != 0 && b.lo % Trunc[uint](ps) == 0 && b.hi % Trunc[uint](ps) == 0)

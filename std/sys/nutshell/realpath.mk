@@ -8,7 +8,5 @@
 /// RealPath has std/sys/linux's contract; this placeholder answers
 /// Unsupported. O(1); allocates nothing.
 export RealPath(p: []u8, out: mut []u8): OsResult {
-    _ = p
-    _ = out
     return NotHere()
 }

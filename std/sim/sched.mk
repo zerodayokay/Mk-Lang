@@ -738,11 +738,11 @@ Block(io: Io, e: mut Entry): bool {
 BlockAs(io: Io, e: mut Entry, kind: u32, key: uint, until: i64): core.SysErr {
     w := WorldOf(&e)
     i := FindT(&w, w.holder)
-    if i < 0 { return core.SysErr.Canceled }
+    if i < 0 { return .Canceled }
     // a cancellable wait in a cancelled scope answers Canceled before
     // it starts, as the native Io's does (task.IsCancelled honours the
     // NoCancel bit).
-    if Halted(io) { return core.SysErr.Canceled }
+    if Halted(io) { return .Canceled }
     _ = ChangePoint(w)
     w.bseq += 1
     r := w.tasks.Mut(i)
@@ -754,15 +754,15 @@ BlockAs(io: Io, e: mut Entry, kind: u32, key: uint, until: i64): core.SysErr {
     r.seq = w.bseq
     r.canceled = false
     w.events += 1
-    if !Block(io, e) { return core.SysErr.Canceled }
+    if !Block(io, e) { return .Canceled }
     w2 := WorldOf(&e)
     j := FindT(&w2, w2.holder)
-    if j < 0 { return core.SysErr.Canceled }
+    if j < 0 { return .Canceled }
     if w2.tasks.Get(j).canceled {
         w2.tasks.Mut(j).canceled = false
-        return core.SysErr.Canceled
+        return .Canceled
     }
-    return core.SysErr.None
+    return .None
 }
 
 // WakeNet makes every task blocked on the network runnable: a send, a

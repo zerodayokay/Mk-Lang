@@ -93,7 +93,7 @@ NewSlot(class: u8, need: int): *rt.SlotHeader {
                         (*c).slot_free = (*h).next_free
                         (*c).slot_count -= 1
                         (*h).next_free = raw.Null[rt.SlotHeader]()
-                        if Target.os != Os.Windows || need <= int((*h).committed_pages) * 4096 || rt.GrowTop(
+                        if Target.os != .Windows || need <= int((*h).committed_pages) * 4096 || rt.GrowTop(
                             h,
                             need,
                         ) {
@@ -116,7 +116,7 @@ NewSlot(class: u8, need: int): *rt.SlotHeader {
                             (*c).slot_free = (*h).next_free
                             (*c).slot_count = Trunc[u32](got - 1)
                             (*h).next_free = raw.Null[rt.SlotHeader]()
-                            if Target.os != Os.Windows || need <= int((*h).committed_pages) * 4096 || rt.GrowTop(
+                            if Target.os != .Windows || need <= int((*h).committed_pages) * 4096 || rt.GrowTop(
                                 h,
                                 need,
                             ) {
@@ -349,7 +349,7 @@ Start1(t: *Task, h: *rt.SlotHeader, top: uint, entry: fn(*u8)) {
 Context1(t: *Task, h: *rt.SlotHeader, top: uint, entry: fn(*u8)) {
     unsafe "t is a fresh task in slot h" {
         InitContext(raw.Of(&(*t).ctx), raw.FromAddr[u8](top), entry, raw.PtrCast[Task, u8](t))
-        if Target.os == Os.Windows {
+        if Target.os == .Windows {
             stop := raw.Addr(h) + Trunc[uint](rt.HeaderBytes)
             (*t).ctx[1] = u64(stop)
             (*t).ctx[2] = u64(stop - Trunc[uint](int((*h).committed_pages) * 4096))

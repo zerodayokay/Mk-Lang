@@ -102,7 +102,7 @@ test "RFC 9000 17.3.1: non-zero reserved bits after decryption are PROTOCOL_VIOL
 
 test "RFC 9000 17.3.1: the short header packet number length is read after header protection" (sys: &System) {
     var secret: [32]u8 = [0x11; 32]
-    k := KeysFrom(Suite.Aes128Gcm, &secret).Must()
+    k := KeysFrom(.Aes128Gcm, &secret).Must()
     dcid := CidFromSlice(b"\x01\x02\x03\x04\x05\x06\x07\x08")
     var pkt: [64]u8 = [0; 64]
     h := WriteShortHeader(mut pkt, &dcid, false, 0x1234, 2).Must()

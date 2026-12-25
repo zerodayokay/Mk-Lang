@@ -40,10 +40,6 @@ ClRejectHandler(
     res: mut Response,
     link: &Link,
 ): Error!void {
-    _ = a
-    _ = io
-    _ = req
-    _ = link
     _ = rec.calls.Add(1)
     res.Status(ClRejectStatus)
 }
@@ -108,8 +104,7 @@ test "keep-alive drain of a trickled body ends at request_header" (sys: &System)
         c := try net.Dial(io, addr)
         defer c.Close()
         head := try sys.arena.Fmt(
-            "POST /reject HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n",
-            (n: ClTrickleBytes),
+            "POST /reject HTTP/1.1\r\nHost: x\r\nContent-Length: {ClTrickleBytes}\r\n\r\n",
         )
         try c.WriteAll(io, head.AsBytes())
         t0 := time.Now(io)

@@ -169,7 +169,7 @@ CommandStream.EnsureSpace(
     words: int,
 ): OutOfMemory!bool {
     if self.cmd_count >= MaxStreamCommands {
-        self.RecordError(Misuse.TooManyCommands, self.cmd_count)
+        self.RecordError(.TooManyCommands, self.cmd_count)
         return false
     }
     if self.cur_chunk < 0 || self.cur_word + words > StreamChunkWords {

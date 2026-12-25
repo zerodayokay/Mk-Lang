@@ -19,16 +19,10 @@ test "Sim recovery refuses reads on write-only files without consuming a byte" (
         var b: [2]u8 = [0xEF; 2]
         var denied := 0
         _ = f.Read(io, mut b) else e {
-            match e {
-                fs.Denied { denied += 1 }
-                _ {}
-            }
+            if e is fs.Denied { denied += 1 }
         }
         _ = f.ReadAt(io, 0, mut b) else e {
-            match e {
-                fs.Denied { denied += 1 }
-                _ {}
-            }
+            if e is fs.Denied { denied += 1 }
         }
         f.WriteAll(io, "V".AsBytes()).Must()
         f.Close(io).Must()
@@ -68,16 +62,13 @@ test "Sim recovery rejects a subtree rename that would lose access to a descenda
     path := str.From(&name).Must()
     var rejected := false
     fs.Rename(io, "a", path) else e {
-        match e {
-            fs.InvalidPath { rejected = true }
-            _ {}
-        }
+        if e is fs.InvalidPath { rejected = true }
     }
     Assert(rejected)
     Assert(fs.ReadText(sys.arena, io, "a/x").Must() == "durable")
     dst := str.From(name[..4094]).Must()
     fs.Rename(io, "a", dst).Must()
-    child := sys.arena.Fmt("{dst}/x", (dst)).Must()
+    child := sys.arena.Fmt("{dst}/x").Must()
     Assert(fs.ReadText(sys.arena, sim.Restart(), child).Must() == "durable")
 }
 

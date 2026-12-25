@@ -12,7 +12,6 @@
 // scans without pause while the test thread cycles a 64 KiB table through
 // register, unregister and sys.Release.
 
-import std.core
 import std.raw
 import std.sys
 
@@ -148,7 +147,7 @@ EhLiveReader(p: *u8) {
 // System, so the module is reached from here).
 EhLiveStart() {
     unsafe "the thread reads only globals and the registry" {
-        Assert(sys.ThreadStart(EhLiveReader, raw.Null[u8](), 1 << 20).err == core.SysErr.None)
+        Assert(sys.ThreadStart(EhLiveReader, raw.Null[u8](), 1 << 20).err == .None)
     }
 }
 

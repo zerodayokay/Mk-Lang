@@ -105,7 +105,7 @@ CloseOnThread(hpc: uint): bool {
             ConsoleCloser,
             raw.FromAddr[u8](hpc),
             CloserStack,
-        ).err == core.SysErr.None
+        ).err == .None
     }
 }
 
@@ -129,20 +129,20 @@ ConsoleSettle(c: *Console) {
 ConsoleSpawnBegin(c: *Console): sys.OsResult {
     unsafe "c is the live Console of the caller's Pty; its read and write records are the Pty's, live while it is" {
         Lock(&(*c).lock)
-        var r := sys.OsResult(value: 0, err: core.SysErr.None, os: 0)
+        var r := sys.OsResult(value: 0, err: .None, os: 0)
         if (*c).closed {
             var ends := Zero[core.IoWords]()
             r = sys.PtyOpen((*c).cols, (*c).rows, mut ends)
-            if r.err == core.SysErr.None {
+            if r.err == .None {
                 (*c).ruses = ConsoleSwap(c, (*c).read, Trunc[uint](ends.a), (*c).ruses)
                 (*c).wuses = ConsoleSwap(c, (*c).write, Trunc[uint](ends.b), (*c).wuses)
                 (*c).hpc = Trunc[uint](r.value)
                 (*c).closed = false
             }
         }
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             (*c).busy += 1
-            r = sys.OsResult(value: Trunc[i64]((*c).hpc), err: core.SysErr.None, os: 0)
+            r = sys.OsResult(value: Trunc[i64]((*c).hpc), err: .None, os: 0)
         }
         Unlock(&(*c).lock)
         return r
@@ -299,14 +299,14 @@ export PtyOpen(io: Io, cols: int, rows: int, p: mut core.IoPty): core.IoResult {
     a.w.a = i64(cols)
     a.w.b = i64(rows)
     r := Run(io, mut a)
-    if r.err != core.SysErr.None { return r }
+    if r.err != .None { return r }
     if !core.IsNative(io) {
         // A simulated Io answers with its own runtime handles and term
         // (std.sim's pty).
         p.read = Trunc[uint](a.w.a)
         p.write = Trunc[uint](a.w.b)
         p.term = Trunc[uint](r.value)
-        return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        return core.IoResult(value: 0, err: .None, os: 0)
     }
     var term := Trunc[uint](r.value)
     ro := Trunc[uint](a.w.a)
@@ -317,10 +317,10 @@ export PtyOpen(io: Io, cols: int, rows: int, p: mut core.IoPty): core.IoResult {
         hw = NewHandle(wo, false)
     }
     var con := raw.Null[u8]()
-    if Target.os == Os.Windows && hr != 0 && hw != 0 {
+    if Target.os == .Windows && hr != 0 && hw != 0 {
         con = HeapAlloc(SizeOf[Console](), AlignOf[Console]())
     }
-    if hr == 0 || hw == 0 || Target.os == Os.Windows && raw.IsNull(con) {
+    if hr == 0 || hw == 0 || Target.os == .Windows && raw.IsNull(con) {
         if hr != 0 {
             _ = CloseRuntimeHandle(hr)
         } else {
@@ -334,9 +334,9 @@ export PtyOpen(io: Io, cols: int, rows: int, p: mut core.IoPty): core.IoResult {
             }
         }
         sys.PtyClose(term)
-        return Fail(core.SysErr.Other)
+        return Fail(.Other)
     }
-    if Target.os == Os.Windows {
+    if Target.os == .Windows {
         unsafe "con is a fresh block of Console's size" {
             raw.Write(raw.PtrCast[
                 u8,
@@ -362,7 +362,7 @@ export PtyOpen(io: Io, cols: int, rows: int, p: mut core.IoPty): core.IoResult {
     p.read = hr
     p.write = hw
     p.term = term
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 PtyResizeJob(a: *core.IoCallArgs) {
@@ -380,21 +380,21 @@ export PtyResize(io: Io, p: &core.IoPty, cols: int, rows: int): core.IoResult {
     var a := CallOf(core.IoOpPtyResize, core.IoRouteInline, 0, PtyResizeJob)
     a.w.a = i64(cols)
     a.w.b = i64(rows)
-    if Target.os != Os.Windows || !core.IsNative(io) {
+    if Target.os != .Windows || !core.IsNative(io) {
         a.w.c = Trunc[i64](p.term)
         return Run(io, mut a)
     }
     c := ConsoleOf(p.term)
     unsafe "c is the live Console of p; the inline call holds the lock only for the resize" {
         Lock(&(*c).lock)
-        var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        var r := core.IoResult(value: 0, err: .None, os: 0)
         if cols < 1 || cols > 32767 || rows < 1 || rows > 32767 {
-            r = Fail(core.SysErr.Other)
+            r = Fail(.Other)
         } else if !(*c).closed {
             a.w.c = Trunc[i64]((*c).hpc)
             r = Run(io, mut a)
         }
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             (*c).cols = cols
             (*c).rows = rows
         }
@@ -411,9 +411,9 @@ export PtyResize(io: Io, p: &core.IoPty, cols: int, rows: int): core.IoResult {
 /// then and its pipe breaks, 109). O(1) besides the read.
 export PtyRead(io: Io, p: &core.IoPty, buf: mut []u8): core.IoResult {
     r := core.IoRead(io, p.read, buf, -1)
-    end: i64 = if Target.os == Os.Windows { 109 } else { 5 }
-    if r.err != core.SysErr.None && r.err != core.SysErr.Canceled && r.os == end {
-        return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    end: i64 = if Target.os == .Windows { 109 } else { 5 }
+    if r.err != .None && r.err != .Canceled && r.os == end {
+        return core.IoResult(value: 0, err: .None, os: 0)
     }
     return r
 }
@@ -421,7 +421,7 @@ export PtyRead(io: Io, p: &core.IoPty, buf: mut []u8): core.IoResult {
 PtyCloseJob(a: *core.IoCallArgs) {
     unsafe "a is the call's live record" {
         sys.PtyClose(Trunc[uint]((*a).w.a))
-        Set(a, sys.OsResult(value: 0, err: core.SysErr.None, os: 0))
+        Set(a, sys.OsResult(value: 0, err: .None, os: 0))
     }
 }
 
@@ -440,11 +440,11 @@ export PtyClose(io: Io, p: core.IoPty): core.IoResult {
     var r := core.IoClose(io, p.read)
     if p.write != p.read {
         w := core.IoClose(io, p.write)
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             r = w
         }
     }
-    if Target.os != Os.Windows || sim { return r }
+    if Target.os != .Windows || sim { return r }
     c := ConsoleOf(p.term)
     var hpc: uint = 0
     unsafe "c is the live Console of p" {

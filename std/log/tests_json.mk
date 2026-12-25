@@ -24,22 +24,19 @@ JsonBool(v: &json.DomValue, key: str): bool {
 
 JsonIsNull(v: &json.DomValue, key: str): bool {
     g := v.Get(key) else return false
-    return match g {
-        .Null { true }
-        _ { false }
-    }
+    return g is .Null
 }
 
 test "Logger.Json writes valid RFC 8259 JSON with all Field kinds and respects level filter" (sys: &System) {
     var t := Text.New(sys.arena)
     var w := t.Writer()
-    var lg := Logger.NewJson(mut w, Level.Info)
+    var lg := Logger.NewJson(mut w, .Info)
     zero := 0.0
     pos_inf := 1.0 / zero
     neg_inf := -1.0 / zero
     nan := zero / zero
     fs_drop: [1]Field = [Field.Int("n", 1)]
-    try lg.Json(Level.Debug, "dropped", fs_drop[..])
+    try lg.Json(.Debug, "dropped", fs_drop[..])
     attrs: [7]Field = [
         Field.Str("service", "gateway"),
         Field.Int("status", 200),
@@ -49,9 +46,9 @@ test "Logger.Json writes valid RFC 8259 JSON with all Field kinds and respects l
         Field.Float("bad_nan", nan),
         Field.Float("bad_inf", pos_inf),
     ]
-    try lg.Json(Level.Warn, "request finished", attrs[..])
+    try lg.Json(.Warn, "request finished", attrs[..])
     f_ninf: [1]Field = [Field.Float("neg_inf", neg_inf)]
-    try lg.Json(Level.Error, "overflow", f_ninf[..])
+    try lg.Json(.Error, "overflow", f_ninf[..])
     try w.Flush()
 
     text := t.Done()
@@ -98,15 +95,15 @@ test "JSON escaping prevents injection on quotes, backslashes, newlines and all 
     ctrl_val := try str.From(&ctrl_bytes)
     var t := Text.New(sys.arena)
     var w := t.Writer()
-    var lg := Logger.NewJson(mut w, Level.Debug)
+    var lg := Logger.NewJson(mut w, .Debug)
     fs_evil: [2]Field = [
         Field.Str("user", evil),
         Field.Str("k\"\\\n", ctrl_val),
     ]
     try {
-        lg.Json(Level.Info, evil, fs_evil[..])
+        lg.Json(.Info, evil, fs_evil[..])
         // Also test Print-formatted Logger.Info in Format.Json against injection.
-        lg.Info("actor={u}", (u: evil))
+        lg.Info("actor={evil}")
         w.Flush()
     }
 
@@ -125,7 +122,7 @@ test "JSON escaping prevents injection on quotes, backslashes, newlines and all 
             Assert(v.Get("user").Must().Str().Must() == evil)
             Assert(v.Get("k\"\\\n").Must().Str().Must() == ctrl_val)
         } else {
-            expected := try sys.arena.Fmt("actor={evil}", (evil))
+            expected := try sys.arena.Fmt("actor={evil}")
             Assert(v.Get("msg").Must().Str().Must() == expected)
         }
         lines += 1
@@ -139,10 +136,10 @@ test "Logger.NewJsonTimed and WithFormat route timestamps deterministically thro
     io := s.Io()
     var t := Text.New(sys.arena)
     var w := t.Writer()
-    var lg := Logger.NewJsonTimed(io, mut w, Level.Info)
+    var lg := Logger.NewJsonTimed(io, mut w, .Info)
     s.Advance(time.Millis(1250))
     fs_ts: [1]Field = [Field.Bool("sim", true)]
-    try lg.Json(Level.Info, "tick", fs_ts[..])
+    try lg.Json(.Info, "tick", fs_ts[..])
     s.Advance(time.Millis(500))
     try lg.Info("second {n}", (n: 2))
     try w.Flush()
@@ -183,11 +180,11 @@ test "Logger JSON handles messages well past 4 KiB without truncation or panics"
 
     var t := Text.New(sys.arena)
     var w := t.Writer()
-    var lg := Logger.New(mut w, Level.Info).WithFormat(LogFormat.Json)
+    var lg := Logger.New(mut w, .Info).WithFormat(.Json)
     extra: [1]Field = [Field.Str("payload", msg)]
     try {
-        lg.Json(Level.Info, msg, extra[..])
-        lg.Info("{m}", (m: msg))
+        lg.Json(.Info, msg, extra[..])
+        lg.Info("{msg}")
         w.Flush()
     }
 
@@ -211,12 +208,12 @@ test "Sink.Json and Format.Json emit atomic RFC 8259 JSON and safely truncate > 
     f := try fs.Create(io, "events.jsonl")
     m := Mutex[fs.File].New(f)
     onerr m.Into().Abandon()
-    sink := ToFile(&m, Level.Info).WithFormat(LogFormat.Json).WithClock(io)
+    sink := ToFile(&m, .Info).WithFormat(.Json).WithClock(io)
 
     // 1) Normal structured record with Io timestamp.
     s.Advance(time.Millis(250))
     ok_fields: [2]Field = [Field.Str("route", "/orders"), Field.Int("code", 201)]
-    try sink.Json(io, Level.Info, "created", ok_fields[..])
+    try sink.Json(io, .Info, "created", ok_fields[..])
 
     // 2) > 4 KiB message containing quotes and multi-byte UTF-8 across boundary.
     var big := Text.New(sys.arena)
@@ -224,14 +221,14 @@ test "Sink.Json and Format.Json emit atomic RFC 8259 JSON and safely truncate > 
         try big.Push("é\"x")
     }
     Assert(big.Str().Len() > 5000)
-    try sink.Json(io, Level.Warn, big.Str(), ok_fields[..])
+    try sink.Json(io, .Warn, big.Str(), ok_fields[..])
 
     // 3) > 4 KiB Print-formatted record in Format.Json.
     try sink.Error(io, "dump={b}", (b: big.Str()))
 
     // 4) Record whose message fits but whose fields exceed 4 KiB.
     many: [120]Field = [Field.Str("field_name_long", "field_value_long_0123456789"); 120]
-    try sink.Json(io, Level.Info, "short msg", many[..])
+    try sink.Json(io, .Info, "short msg", many[..])
 
     var file := m.Into()
     onerr file.Abandon()
@@ -272,7 +269,7 @@ test "Sink.Json emits valid RFC 8259 JSON at every length across the 4 KiB bound
     f := try fs.Create(io, "boundary.jsonl")
     m := Mutex[fs.File].New(f)
     onerr m.Into().Abandon()
-    sink := ToFile(&m, Level.Info).WithFormat(LogFormat.Json)
+    sink := ToFile(&m, .Info).WithFormat(.Json)
 
     var pad := Text.New(sys.arena)
     for _ in 0..4120 {
@@ -285,8 +282,8 @@ test "Sink.Json emits valid RFC 8259 JSON at every length across the 4 KiB bound
     var count := 0
     for n in 4000..4121 {
         msg := full[0..n]
-        try sink.Json(io, Level.Info, msg, empty_fields[..])
-        try sink.Json(io, Level.Info, msg, one_field[..])
+        try sink.Json(io, .Info, msg, empty_fields[..])
+        try sink.Json(io, .Info, msg, one_field[..])
         count += 2
     }
 

@@ -25,14 +25,14 @@ test "RFC 9000 8.2, 9: path migration, 3x amp, 1200-byte reprobe, old-path rever
 
     var ps := PathState.New(a1)
     ps.SetValidated(a1)
-    Assert(ps.OnPacket(io, a1, 100, 1, true, pto, now) == PathStep.Same)
+    Assert(ps.OnPacket(io, a1, 100, 1, true, pto, now) == .Same)
 
     // Probing-only or lower-PN packet from a2 does not migrate.
-    Assert(ps.OnPacket(io, a2, 100, 2, false, pto, now) == PathStep.Probe)
+    Assert(ps.OnPacket(io, a2, 100, 2, false, pto, now) == .Probe)
     Assert(AddrEqual(&ps.Destination(), &a1))
 
     // Non-probing highest-PN packet from a2 starts migration + 3x amp budget.
-    Assert(ps.OnPacket(io, a2, 200, 3, true, pto, now) == PathStep.Migrated)
+    Assert(ps.OnPacket(io, a2, 200, 3, true, pto, now) == .Migrated)
     Assert(AddrEqual(&ps.Destination(), &a2))
     Assert(ps.Allowance(a2) == 600)
     ps.RecordSend(a2, 400)
@@ -59,12 +59,12 @@ test "RFC 9000 8.2, 9: path migration, 3x amp, 1200-byte reprobe, old-path rever
     Assert(AddrEqual(&ps.ValidatedAddr(), &a2))
 
     // Rate-limit: new migration to a3 within 3*PTO is ignored (treated as Probe).
-    Assert(ps.OnPacket(io, a3, 1200, 4, true, pto, now) == PathStep.Probe)
+    Assert(ps.OnPacket(io, a3, 1200, 4, true, pto, now) == .Probe)
     clk.Advance(time.Millis(400))
     now = time.Now(io)
 
     // Migration to new IP a3: old path responds -> reverts migration to a2.
-    Assert(ps.OnPacket(io, a3, 1200, 5, true, pto, now) == PathStep.Migrated)
+    Assert(ps.OnPacket(io, a3, 1200, 5, true, pto, now) == .Migrated)
     och3 := ps.TakeOldChallenge().Must()
     rev := ps.OnResponse(io, &och3.data, pto, now)
     Assert(rev.reverted && !rev.validated)
@@ -73,7 +73,7 @@ test "RFC 9000 8.2, 9: path migration, 3x amp, 1200-byte reprobe, old-path rever
     // Migration to a3 that times out after 3*eff_pto (>= 2997 ms) reverts to a2.
     clk.Advance(time.Seconds(4))
     now = time.Now(io)
-    Assert(ps.OnPacket(io, a3, 1200, 6, true, pto, now) == PathStep.Migrated)
+    Assert(ps.OnPacket(io, a3, 1200, 6, true, pto, now) == .Migrated)
     Assert(ps.Due().IsSome())
     Assert(!ps.OnTimeout(now))
     clk.Advance(time.Seconds(3))

@@ -31,13 +31,13 @@ FwParkWait(io: Io, addr: *u32, expected: u32): core.IoResult {
     c := FwOf(io)
     unsafe "addr is the waited word, live for the call" {
         if (*raw.PtrCast[u32, atomic.Atomic[u32]](addr)).Load(atomic.SeqCst) != expected {
-            return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+            return core.IoResult(value: 0, err: .None, os: 0)
         }
     }
     for c.woke.Swap(0, atomic.AcqRel) == 0 {
-        c.native.Yield() else return core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0)
+        c.native.Yield() else return core.IoResult(value: 0, err: .Canceled, os: 0)
     }
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 // FwParkWake is that table's wake entry: it sets the word FwParkWait waits for.
@@ -106,11 +106,11 @@ FwNativeWait(io: Io, addr: *u32, expected: u32): core.IoResult {
             expected,
         ) else return core.IoResult(
             value: 0,
-            err: core.SysErr.Canceled,
+            err: .Canceled,
             os: 0,
         )
     }
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 FwNativeWake(io: Io, addr: *u32, all: bool) {
@@ -145,10 +145,10 @@ FwPairOne(io: Io) {
 FrSleep(io: Io, ns: i64): core.IoResult {
     FwOf(io).native.Sleep(time.Millis(ns / 1_000_000)) else return core.IoResult(
         value: 0,
-        err: core.SysErr.Canceled,
+        err: .Canceled,
         os: 0,
     )
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 FrSleeper(fio: Io, slept: &atomic.Atomic[i64]) {
@@ -271,7 +271,7 @@ test "Foreign a wake entry in flight keeps its ctx while another task releases i
             raw.PtrCast[atomic.Atomic[u32], u8](raw.Of(&word)),
             1 << 16,
         )
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         scope s := env.io.Scope() {
             s.go RelReleaser(env.io, fg, &c)
         }
@@ -321,7 +321,7 @@ DynRandom(io: Io, buf: mut []u8): core.IoResult {
     for i in 0..buf.Len() {
         buf[i] = c.tag
     }
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 DynWake(io: Io, addr: *u32, all: bool) {

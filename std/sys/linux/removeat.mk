@@ -9,12 +9,11 @@
 // parent's descriptor (as Go's removeall_at.go and Rust's remove_dir_all on
 // Linux do). Each call is one system call on the pool.
 
-import std.core
 import std.raw
 
 // ONoFollowAt is O_NOFOLLOW, which aarch64 numbers apart from x86_64.
 ONoFollowAt(): uint {
-    return if Target.arch == Arch.Arm64 { 0o100000 } else { 0o400000 }
+    return if Target.arch == .Arm64 { 0o100000 } else { 0o400000 }
 }
 
 /// NameAt checks name for an *At call: with a held directory (dir: true) it
@@ -44,9 +43,8 @@ export NameAt(name: []u8, dir: bool): bool {
 /// O(1) system calls; allocates nothing (the name is copied into a stack
 /// buffer).
 export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
-    _ = held
     var c: [4096]u8 = [0; 4096]
-    if !NameAt(name, dir != 0) || !CBytes(name, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !NameAt(name, dir != 0) || !CBytes(name, mut c) { return FailWith(.InvalidPath) }
     base := if dir == 0 { AtFdcwd } else { dir }
     unsafe "system call; c is NUL-terminated" {
         r := Syscall(
@@ -58,9 +56,7 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
             0,
             0,
         )
-        if r == -40 || r == -20 {
-            return OsResult(value: 0, err: core.SysErr.NotDirectory, os: i64(-r))
-        }
+        if r == -40 || r == -20 { return OsResult(value: 0, err: .NotDirectory, os: i64(-r)) }
         if !IsErr(r) {
             DirKindOnly(fresh)
         }
@@ -77,9 +73,8 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
 /// InvalidPath as DirOpenAt; else MapError's. O(1) system calls; allocates
 /// nothing.
 export RemoveAt(dir: uint, held: []u8, name: []u8, is_dir: bool): OsResult {
-    _ = held
     var c: [4096]u8 = [0; 4096]
-    if !NameAt(name, dir != 0) || !CBytes(name, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !NameAt(name, dir != 0) || !CBytes(name, mut c) { return FailWith(.InvalidPath) }
     base := if dir == 0 { AtFdcwd } else { dir }
     flags := if is_dir { AtRemoveDir } else { 0 }
     unsafe "system call; c is NUL-terminated" {

@@ -27,7 +27,7 @@ test "C.2.1: literal header field with indexing decodes and encodes as the RFC s
     entries := ["custom-key: custom-header"]
     Assert(TableIs(&dec.table, &entries, 55))
     var out: [64]u8 = [0; 64]
-    n := try enc.Write(mut out, "custom-key".AsBytes(), "custom-header".AsBytes(), Mode.Index)
+    n := try enc.Write(mut out, "custom-key".AsBytes(), "custom-header".AsBytes(), .Index)
     Assert(BytesEq(out[0..n], wire))
     Assert(enc.TableLen() == dec.TableLen() && enc.TableSize() == dec.TableSize())
 }
@@ -48,7 +48,7 @@ test "C.2.2: literal header field without indexing decodes and encodes as the RF
     Assert(got.Get(0).sensitive == false)
     Assert(dec.TableLen() == 0 && dec.TableSize() == 0)
     var out: [64]u8 = [0; 64]
-    n := try enc.Write(mut out, ":path".AsBytes(), "/sample/path".AsBytes(), Mode.NoIndex)
+    n := try enc.Write(mut out, ":path".AsBytes(), "/sample/path".AsBytes(), .NoIndex)
     Assert(BytesEq(out[0..n], wire))
     Assert(enc.TableLen() == dec.TableLen() && enc.TableSize() == dec.TableSize())
 }
@@ -69,7 +69,7 @@ test "C.2.3: literal header field never indexed decodes and encodes as the RFC s
     Assert(got.Get(0).sensitive == true)
     Assert(dec.TableLen() == 0 && dec.TableSize() == 0)
     var out: [64]u8 = [0; 64]
-    n := try enc.Write(mut out, "password".AsBytes(), "secret".AsBytes(), Mode.Never)
+    n := try enc.Write(mut out, "password".AsBytes(), "secret".AsBytes(), .Never)
     Assert(BytesEq(out[0..n], wire))
     Assert(enc.TableLen() == dec.TableLen() && enc.TableSize() == dec.TableSize())
 }
@@ -90,7 +90,7 @@ test "C.2.4: indexed header field decodes and encodes as the RFC shows" (sys: &S
     Assert(got.Get(0).sensitive == false)
     Assert(dec.TableLen() == 0 && dec.TableSize() == 0)
     var out: [64]u8 = [0; 64]
-    n := try enc.Write(mut out, ":method".AsBytes(), "GET".AsBytes(), Mode.Index)
+    n := try enc.Write(mut out, ":method".AsBytes(), "GET".AsBytes(), .Index)
     Assert(BytesEq(out[0..n], wire))
     Assert(enc.TableLen() == dec.TableLen() && enc.TableSize() == dec.TableSize())
 }

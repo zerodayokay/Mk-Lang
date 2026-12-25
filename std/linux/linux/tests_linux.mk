@@ -28,7 +28,7 @@ test "Linux Nrs matches active target architecture table" {
     Assert(NrA64.write == 64)
     Assert(NrX64.memfd_create == 319)
     Assert(NrA64.memfd_create == 279)
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         Assert(Nrs.getpid == 172 && Nrs.close == 57)
     } else {
         Assert(Nrs.getpid == 39 && Nrs.close == 3)

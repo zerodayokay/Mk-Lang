@@ -35,7 +35,7 @@ TmReadCut(t: mut Term, a: &Arena, io: Io, cancels: mut int): ?Event from a {
 // TmSame is whether got is want, printing both to stderr when not.
 TmSame(sys: &System, got: str, want: str): bool {
     if got == want { return true }
-    sys.PrintErr("transcript:\n{got}\nwant:\n{want}\n", (got, want)) else {}
+    sys.PrintErr("transcript:\n{got}\nwant:\n{want}\n") else {}
     return false
 }
 
@@ -56,7 +56,7 @@ test "Term.Read returns a 10 KiB paste with multi-byte text in pieces whose text
         big.Push("ab\u{e9}\u{20ac}\u{1F600}xyz ").Must()
     }
     body := big.Str()
-    paste := sys.arena.Fmt("\x1b[200~{body}\x1b[201~", (body)).Must()
+    paste := sys.arena.Fmt("\x1b[200~{body}\x1b[201~").Must()
     var keys: [2]str = [paste, "q"]
     (code, text) := TmRun(sys, "bigpaste", &keys, -1)
     Assert(code == 0)
@@ -87,7 +87,7 @@ TmAwait(sys: &System, path: str, want: str): bool {
 // TmStopped waits up to 10 s for Linux process pid to be stopped (state T
 // in /proc/pid/stat) and says whether it was.
 TmStopped(sys: &System, pid: i64): bool {
-    stat := sys.arena.Fmt("/proc/{pid}/stat", (pid)).Must()
+    stat := sys.arena.Fmt("/proc/{pid}/stat").Must()
     for _ in 0..1000 {
         text := fs.ReadText(sys.arena, sys.io, stat) else { "" }
         // The state follows the command's closing parenthesis.
@@ -107,9 +107,9 @@ TmSh(sys: &System, cmd: str): bool {
     var a: [3]str = ["/bin/sh", "-c", cmd]
     var c := proc.DefaultCommand
     c.args = &a
-    c.stdin = proc.Stdio.Null
-    c.stdout = proc.Stdio.Null
-    c.stderr = proc.Stdio.Null
+    c.stdin = .Null
+    c.stdout = .Null
+    c.stderr = .Null
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, sys.io, &c) else return false
     TmCloseEnds(stdin, stdout, stderr)
     st := child.Wait(sys.io).Must()
@@ -121,7 +121,7 @@ test "On Linux, Read sets raw mode again after SIGCONT, when the terminal was pu
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux {
+    if Target.os != .Linux {
         // No SIGSTOP or SIGCONT on Windows.
         return
     }
@@ -132,7 +132,7 @@ test "on Linux, Read sets raw mode again after a stop and a continue that came w
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux { return }
+    if Target.os != .Linux { return }
     // The child works a second outside Read after its "s" line: the stop
     // and the continue land there, and it reads again 1.2 s later.
     TmStopCont(sys, "stopbusy", 1200)
@@ -147,7 +147,7 @@ TmStopCont(sys: &System, mode: str, settle: i64) {
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt").Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
@@ -173,9 +173,9 @@ TmStopCont(sys: &System, mode: str, settle: i64) {
         TmType(sys, &p, "s")
         _ = TmAwait(sys, path, "key Char s\n")
         io.Sleep(TmMs(300)).Must()
-        _ = TmSh(sys, sys.arena.Fmt("kill -STOP {pid}", (pid)).Must())
+        _ = TmSh(sys, sys.arena.Fmt("kill -STOP {pid}").Must())
         stopped = TmStopped(sys, pid)
-        cont = TmSh(sys, sys.arena.Fmt("kill -CONT {pid}", (pid)).Must())
+        cont = TmSh(sys, sys.arena.Fmt("kill -CONT {pid}").Must())
         io.Sleep(TmMs(settle)).Must()
         // In raw mode "a" arrives alone; in line mode it waits for Enter.
         TmType(sys, &p, "a")
@@ -213,15 +213,15 @@ test "UseColor on a terminal is true with NO_COLOR unset or empty and false with
     var base: [1]str = [""]
     var nb := 0
     if root := sys.Env("SystemRoot") {
-        base[0] = sys.arena.Fmt("SystemRoot={root}", (root)).Must()
+        base[0] = sys.arena.Fmt("SystemRoot={root}").Must()
         nb = 1
     }
     var empty: [1]str = ["NO_COLOR="]
     var one: [1]str = ["NO_COLOR=1"]
     p := proc.Pty.Open(io, 80, 24).Must()
-    (code: c0, text: unset) := TmOnPtyEnv(sys, &p, "color", proc.Env.Replace(vars: base[0..nb]))
-    (code: c1, text: blank) := TmOnPtyEnv(sys, &p, "color", proc.Env.Extend(vars: &empty))
-    (code: c2, text: set) := TmOnPtyEnv(sys, &p, "color", proc.Env.Extend(vars: &one))
+    (code: c0, text: unset) := TmOnPtyEnv(sys, &p, "color", .Replace(vars: base[0..nb]))
+    (code: c1, text: blank) := TmOnPtyEnv(sys, &p, "color", .Extend(vars: &empty))
+    (code: c2, text: set) := TmOnPtyEnv(sys, &p, "color", .Extend(vars: &one))
     p.Close()
     Assert(c0 == 0 && c1 == 0 && c2 == 0)
     Assert(TmSame(sys, unset, "color true out true in true\n"))
@@ -239,7 +239,7 @@ TmCutOnce(sys: &System, mode: str): (code: int, text: str) from sys {
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt").Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
@@ -307,15 +307,15 @@ TmModeOf(a: &Arena, io: Io, h: uint, out: uint): str from a {
     var old: [64]u8 = [0; 64]
     var none_: [0]u8 = []
     r := rt.TermMode(io, h, out, core.IoTermRaw, &none_, mut old)
-    if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 { return "" }
+    if r.err != .None || r.value <= 0 || r.value > 64 { return "" }
     n := Trunc[int](r.value)
     var back: [64]u8 = [0; 64]
     _ = rt.TermMode(io, h, out, core.IoTermSaved, old[0..n], mut back)
     var hex := Text.New(a)
     digits := "0123456789abcdef".AsBytes()
     for i in 0..n {
-        hex.PushChar(char(digits[int(old[i] >> 4)])).Must()
-        hex.PushChar(char(digits[int(old[i] & 15)])).Must()
+        hex.PushChar(char(digits[old[i] >> 4])).Must()
+        hex.PushChar(char(digits[old[i] & 15])).Must()
     }
     return hex.Done()
 }
@@ -356,10 +356,7 @@ TmSecretCooked(sys: &System, term: Term, path: str): never {
     fs.WriteAll(
         io,
         path,
-        a.Fmt(
-            "secret {line} cuts {many} kept {kept} back {back}\n",
-            (line, many, kept, back),
-        ).Must().AsBytes(),
+        a.Fmt("secret {line} cuts {many} kept {kept} back {back}\n").Must().AsBytes(),
     ) else {
         proc.Exit(74)
     }
@@ -388,7 +385,7 @@ TmWinch(sys: &System, mode: str): (code: int, text: str) from sys {
     var r: [8]u8 = [0; 8]
     io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
-    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
+    path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt").Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
@@ -429,7 +426,7 @@ test "on Linux, a SIGWINCH that comes after Read compared the size and before it
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux {
+    if Target.os != .Linux {
         // Windows reports a resize as an input record, which no wait can
         // miss.
         return
@@ -443,7 +440,7 @@ test "on Linux, a SIGWINCH that comes after Read compared the size and before it
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux { return }
+    if Target.os != .Linux { return }
     // The signal tasks start their waits 1 s late (SignalLate), as tasks
     // a busy carrier runs late would; the resize comes 300 ms after "pre",
     // inside that second. A task whose baseline is the count at its wait

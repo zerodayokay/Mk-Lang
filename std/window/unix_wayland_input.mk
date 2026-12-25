@@ -7,7 +7,6 @@
 // translate wl_touch and zwp_text_input_v3 callbacks into window events.
 
 import std.atomic
-import std.core
 import std.raw
 import std.rt
 import std.sys
@@ -338,11 +337,11 @@ WlSym(h: uint, name: str): ?uint {
 }
 
 EnsureWlApi(): bool {
-    if Target.os != core.Os.Linux { return false }
+    if Target.os != .Linux { return false }
     if WlPtr.Load(atomic.Acquire) != 0 { return true }
     if WlFailed.Load(atomic.Acquire) != 0 { return false }
     lib := sys.DlOpen("libwayland-client.so.0", 0)
-    if lib.err != core.SysErr.None { return WlFail(0) }
+    if lib.err != .None { return WlFail(0) }
     h := Trunc[uint](lib.value)
     ctor := WlSym(h, "wl_proxy_marshal_array_constructor_versioned") else return WlFail(h)
     marr := WlSym(h, "wl_proxy_marshal_array") else return WlFail(h)
@@ -566,9 +565,6 @@ WlOnRegGlobal(data: uint, reg: uint, name: u32, iface: *u8, ver: u32) {
 }
 
 WlOnRegRemove(data: uint, reg: uint, name: u32) {
-    _ = data
-    _ = reg
-    _ = name
 }
 
 WlOnSeatCaps(data: uint, seat: uint, caps: u32) {
@@ -592,9 +588,6 @@ WlOnSeatCaps(data: uint, seat: uint, caps: u32) {
 }
 
 WlOnSeatName(data: uint, seat: uint, name: *u8) {
-    _ = data
-    _ = seat
-    _ = name
 }
 
 WlFixedToClientX(r: *WindowRec, fx: i32): f32 {
@@ -638,9 +631,6 @@ WlOnTouchDown(
     x: i32,
     y: i32,
 ) {
-    _ = touch
-    _ = serial
-    _ = time_ms
     if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
@@ -651,8 +641,8 @@ WlOnTouchDown(
         EmitEvent(
             r,
             sys.Now(),
-            EventKind.Touch(
-                phase: TouchPhase.Begin,
+            .Touch(
+                phase: .Begin,
                 x: WlFixedToClientX(r, x),
                 y: WlFixedToClientY(r, y),
                 id: tid,
@@ -663,9 +653,6 @@ WlOnTouchDown(
 }
 
 WlOnTouchUp(data: uint, touch: uint, serial: u32, time_ms: u32, id: i32) {
-    _ = touch
-    _ = serial
-    _ = time_ms
     if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
@@ -676,15 +663,13 @@ WlOnTouchUp(data: uint, touch: uint, serial: u32, time_ms: u32, id: i32) {
         EmitEvent(
             r,
             sys.Now(),
-            EventKind.Touch(phase: TouchPhase.End, x: 0.0, y: 0.0, id: 1 + Trunc[u32](id)),
+            .Touch(phase: .End, x: 0.0, y: 0.0, id: 1 + Trunc[u32](id)),
             true,
         )
     }
 }
 
 WlOnTouchMotion(data: uint, touch: uint, time_ms: u32, id: i32, x: i32, y: i32) {
-    _ = touch
-    _ = time_ms
     if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
@@ -693,8 +678,8 @@ WlOnTouchMotion(data: uint, touch: uint, time_ms: u32, id: i32, x: i32, y: i32) 
         EmitEvent(
             r,
             sys.Now(),
-            EventKind.Touch(
-                phase: TouchPhase.Move,
+            .Touch(
+                phase: .Move,
                 x: WlFixedToClientX(r, x),
                 y: WlFixedToClientY(r, y),
                 id: 1 + Trunc[u32](id),
@@ -705,12 +690,9 @@ WlOnTouchMotion(data: uint, touch: uint, time_ms: u32, id: i32, x: i32, y: i32) 
 }
 
 WlOnTouchFrame(data: uint, touch: uint) {
-    _ = data
-    _ = touch
 }
 
 WlOnTouchCancel(data: uint, touch: uint) {
-    _ = touch
     if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
@@ -723,8 +705,8 @@ WlOnTouchCancel(data: uint, touch: uint) {
                 EmitEvent(
                     r,
                     at,
-                    EventKind.Touch(
-                        phase: TouchPhase.Cancel,
+                    .Touch(
+                        phase: .Cancel,
                         x: 0.0,
                         y: 0.0,
                         id: 1 + Trunc[u32]((*st).touch_ids[i]),
@@ -737,18 +719,9 @@ WlOnTouchCancel(data: uint, touch: uint) {
 }
 
 WlOnTouchShape(data: uint, touch: uint, id: i32, major: i32, minor: i32) {
-    _ = data
-    _ = touch
-    _ = id
-    _ = major
-    _ = minor
 }
 
 WlOnTouchOrient(data: uint, touch: uint, id: i32, orient: i32) {
-    _ = data
-    _ = touch
-    _ = id
-    _ = orient
 }
 
 WlSendCursorRect(st: *WlState, r: *WindowRec) {
@@ -823,7 +796,6 @@ WlFreePending(st: *WlState) {
 }
 
 WlOnTiPreedit(data: uint, ti: uint, text: *u8, cursor_begin: i32, cursor_end: i32) {
-    _ = ti
     if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
@@ -843,7 +815,6 @@ WlOnTiPreedit(data: uint, ti: uint, text: *u8, cursor_begin: i32, cursor_end: i3
 }
 
 WlOnTiCommitStr(data: uint, ti: uint, text: *u8) {
-    _ = ti
     if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
@@ -861,15 +832,9 @@ WlOnTiCommitStr(data: uint, ti: uint, text: *u8) {
 }
 
 WlOnTiDelSurr(data: uint, ti: uint, before_len: u32, after_len: u32) {
-    _ = data
-    _ = ti
-    _ = before_len
-    _ = after_len
 }
 
 WlOnTiDone(data: uint, ti: uint, serial: u32) {
-    _ = ti
-    _ = serial
     if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
@@ -913,7 +878,7 @@ WlOnTiDone(data: uint, ti: uint, serial: u32) {
 }
 
 WlTryInitWindow(r: *WindowRec, w: uint): bool {
-    if Target.os != core.Os.Linux { return false }
+    if Target.os != .Linux { return false }
     unsafe "Glfw() is initialized on the Unix window thread" {
         g := Glfw()
         if (*g).get_wayland_display == 0 || (*g).get_wayland_surface == 0 { return false }

@@ -154,7 +154,7 @@ ByLabel(label: str): ?encoding.Encoding {
         } else if c > 0 {
             r = mid
         } else {
-            return some(ById[int(LabelIds[mid])])
+            return some(ById[LabelIds[mid]])
         }
     }
     return none

@@ -43,14 +43,14 @@ export HoldDir(io: Io, p: []u8, made: bool): core.IoResult {
     a.w.a = if made { 1 } else { 0 }
     r := Run(io, mut a)
     // An Io that is not native (std.sim) answers with its own runtime handle.
-    if r.err != core.SysErr.None || !core.IsNative(io) { return r }
+    if r.err != .None || !core.IsNative(io) { return r }
     os := Trunc[uint](r.value)
     h := NewHandle(os, false)
     if h == 0 {
         _ = sys.Close(os)
-        return core.IoResult(value: 0, err: core.SysErr.Other, os: 0)
+        return core.IoResult(value: 0, err: .Other, os: 0)
     }
-    return core.IoResult(value: Trunc[i64](h), err: core.SysErr.None, os: 0)
+    return core.IoResult(value: Trunc[i64](h), err: .None, os: 0)
 }
 
 HoldDirJob(a: *core.IoCallArgs) {
@@ -135,16 +135,16 @@ EntryJob(a: *core.IoCallArgs) {
     }
     var b: [8192]u8 = [0; 8192]
     var r := sys.HandlePath(os, mut b)
-    if r.err != core.SysErr.None {
+    if r.err != .None {
         Set(a, r)
         return
     }
     var n := Trunc[int](r.value)
     if n + 1 + name.Len() > ReachPath {
-        Set(a, sys.OsResult(value: 0, err: core.SysErr.InvalidPath, os: 0))
+        Set(a, sys.OsResult(value: 0, err: .InvalidPath, os: 0))
         return
     }
-    sep := if Target.os == Os.Windows { b'\\' } else { b'/' }
+    sep := if Target.os == .Windows { b'\\' } else { b'/' }
     if n > 0 && b[n - 1] != sep {
         b[n] = sep
         n += 1
@@ -156,7 +156,7 @@ EntryJob(a: *core.IoCallArgs) {
     p := b[0..n]
     var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
     r = sys.EntryAt(os, name, p, mut w)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         w.b = OwnerIn(r.value).value
         r = ReachWalk(p, r.value)
         w.c = r.value
@@ -179,14 +179,14 @@ ReachJob(a: *core.IoCallArgs) {
     }
     var b: [8192]u8 = [0; 8192]
     var r := if open { sys.HandlePath(os, mut b) } else { sys.RealPath(In(a), mut b) }
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         n := Trunc[int](r.value)
         if n >= ReachPath {
             r.value = if owner { core.IoOwnerUnknown } else { core.IoReachUnknown }
         } else {
             p := b[0..n]
             r = if open { sys.OthersOf(os, p, false) } else { sys.OthersAt(p, false) }
-            if r.err == core.SysErr.None {
+            if r.err == .None {
                 r = if owner { OwnerIn(r.value) } else { ReachWalk(p, r.value) }
             }
         }
@@ -203,7 +203,7 @@ OwnerIn(bits: i64): sys.OsResult {
     } else {
         core.IoOwnerOwn
     }
-    return sys.OsResult(value: v, err: core.SysErr.None, os: 0)
+    return sys.OsResult(value: v, err: .None, os: 0)
 }
 
 // ReachWalk is ReachJob for the resolved path p, where OthersAt's bits are own.
@@ -212,7 +212,7 @@ OwnerIn(bits: i64): sys.OsResult {
 // one can hold open, and what others can get to from elsewhere
 // (core.IoOthersUnknown).
 ReachWalk(p: []u8, own: i64): sys.OsResult {
-    var r := sys.OsResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := sys.OsResult(value: 0, err: .None, os: 0)
     var reach := if own == 0 {
         core.IoReachPrivate
     } else if (own & core.IoOthersIn) != 0 {
@@ -224,7 +224,7 @@ ReachWalk(p: []u8, own: i64): sys.OsResult {
     var n := ReachAbove(p)
     for n > 0 && reach != core.IoReachUnknown {
         r = sys.OthersAt(p[0..n], true)
-        if r.err != core.SysErr.None { return r }
+        if r.err != .None { return r }
         if r.value == core.IoOthersOut {
             reach = if closes { core.IoReachPrivate } else { reach }
         } else if (r.value & core.IoOthersIn) != 0 {
@@ -242,7 +242,7 @@ ReachWalk(p: []u8, own: i64): sys.OsResult {
 // ReachAbove is the length of the path of the directory that holds p, 0 when
 // p is a root ("/", "C:\").
 ReachAbove(p: []u8): int {
-    windows := Target.os == Os.Windows
+    windows := Target.os == .Windows
     sep := if windows { b'\\' } else { b'/' }
     root := if windows { 3 } else { 1 }
     var n := p.Len()

@@ -76,13 +76,13 @@ test "native numwg: SPIR-V reflection, Dispatch, same-layout switching, and Disp
     // Verify SPIR-V BuiltIn NumWorkgroups (24) reflection detection.
     {
         a := sys.heap.Alloc()
-        r_dir := try ReflectSpirv(a, cs_dir.code.spirv, Stage.Compute, cs_dir.entry)
+        r_dir := try ReflectSpirv(a, cs_dir.code.spirv, .Compute, cs_dir.entry)
         defer r_dir.Free(a)
         Assert(r_dir.uses_num_workgroups)
-        r_plain := try ReflectSpirv(a, cs_plain.code.spirv, Stage.Compute, cs_plain.entry)
+        r_plain := try ReflectSpirv(a, cs_plain.code.spirv, .Compute, cs_plain.entry)
         defer r_plain.Free(a)
         Assert(!r_plain.uses_num_workgroups)
-        r_only := try ReflectSpirv(a, cs_only.code.spirv, Stage.Compute, cs_only.entry)
+        r_only := try ReflectSpirv(a, cs_only.code.spirv, .Compute, cs_only.entry)
         defer r_only.Free(a)
         Assert(r_only.uses_num_workgroups)
     }
@@ -474,14 +474,13 @@ test "native fma: bit-exact IEEE-754 single-rounding gpu.PreciseFma CPU vs GPU" 
             if !IsNan(BitsToF32(got_b)) {
                 _ = sys.Print(
                     "PreciseFma NaN mismatch at #{i} ({k}): a={a} b={b} c={c} got={g} want=NaN\n",
-                    (i, k: kind, a: c.a, b: c.b, c: c.c, g: got_b),
+                    (k: kind, a: c.a, b: c.b, c: c.c, g: got_b),
                 ) else {}
                 mismatches += 1
             }
         } else if got_b != want_b {
             _ = sys.Print(
-                "PreciseFma mismatch at #{i} ({k}): a={a} b={b} c={c} got={g} want={w}\n",
-                (i, k: kind, a: c.a, b: c.b, c: c.c, g: got_b, w: want_b),
+                "PreciseFma mismatch at #{i} ({kind}): a={c.a} b={c.b} c={c.c} got={got_b} want={want_b}\n",
             ) else {}
             mismatches += 1
         }
@@ -648,7 +647,7 @@ test "native numwg: NewBindGroup enforces max_uniform_binding and max_storage_bi
         LayoutEntry(
             binding: 0,
             visibility: vis_cs,
-            kind: BindingKind.Uniform(dynamic: false, min_size: 256),
+            kind: .Uniform(dynamic: false, min_size: 256),
         ),
     ], "lim_ubgl")
     defer bgl_u.Close(mut dev)
@@ -661,7 +660,7 @@ test "native numwg: NewBindGroup enforces max_uniform_binding and max_storage_bi
 
     // Exact max_uniform_binding succeeds.
     ok_bg := try dev.NewBindGroup(&bgl_u, &[
-        BindEntry(binding: 0, bound: Bound.Buffer(b: &big_u, offset: 0, size: lim.max_uniform_binding)),
+        BindEntry(binding: 0, bound: .Buffer(b: &big_u, offset: 0, size: lim.max_uniform_binding)),
     ], "lim_ok_u")
     ok_bg.Close(mut dev)
 
@@ -670,13 +669,13 @@ test "native numwg: NewBindGroup enforces max_uniform_binding and max_storage_bi
     bad_u := dev.NewBindGroup(&bgl_u, &[
         BindEntry(
             binding: 0,
-            bound: Bound.Buffer(b: &big_u, offset: 0, size: lim.max_uniform_binding * 2),
+            bound: .Buffer(b: &big_u, offset: 0, size: lim.max_uniform_binding * 2),
         ),
     ], "lim_bad_u") else e {
-        CheckInvalidAt(e, Misuse.LimitExceeded, 0)
+        CheckInvalidAt(e, .LimitExceeded, 0)
         u_refused = true
         try dev.NewBindGroup(&bgl_u, &[
-            BindEntry(binding: 0, bound: Bound.Buffer(b: &big_u, offset: 0, size: 256)),
+            BindEntry(binding: 0, bound: .Buffer(b: &big_u, offset: 0, size: 256)),
         ], "lim_fallback_u")
     }
     bad_u.Close(mut dev)
@@ -689,7 +688,7 @@ test "native numwg: NewBindGroup enforces max_uniform_binding and max_storage_bi
             LayoutEntry(
                 binding: 0,
                 visibility: vis_cs,
-                kind: BindingKind.Storage(read_only: true, min_size: 16, stride: 4),
+                kind: .Storage(read_only: true, min_size: 16, stride: 4),
             ),
         ], "lim_sbgl")
         defer bgl_s.Close(mut dev)
@@ -701,12 +700,12 @@ test "native numwg: NewBindGroup enforces max_uniform_binding and max_storage_bi
         defer big_s.Close(mut dev)
         var s_refused := false
         bad_s := dev.NewBindGroup(&bgl_s, &[
-            BindEntry(binding: 0, bound: Bound.Buffer(b: &big_s, offset: 0, size: over_s)),
+            BindEntry(binding: 0, bound: .Buffer(b: &big_s, offset: 0, size: over_s)),
         ], "lim_bad_s") else e {
-            CheckInvalidAt(e, Misuse.LimitExceeded, 0)
+            CheckInvalidAt(e, .LimitExceeded, 0)
             s_refused = true
             try dev.NewBindGroup(&bgl_s, &[
-                BindEntry(binding: 0, bound: Bound.Buffer(b: &big_s, offset: 0, size: 256)),
+                BindEntry(binding: 0, bound: .Buffer(b: &big_s, offset: 0, size: 256)),
             ], "lim_fallback_s")
         }
         bad_s.Close(mut dev)

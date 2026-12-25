@@ -77,8 +77,8 @@ BContextIdL(mode: u8, p1: u8, p2: u8): int {
     m := int(mode)
     if m == 0 { return int(p1 & 0x3F) }
     if m == 1 { return int(p1 >> 2) }
-    if m == 2 { return int(BrLut0[int(p1)] | BrLut1[int(p2)]) }
-    return (int(BrLut2[int(p1)]) << 3) | int(BrLut2[int(p2)])
+    if m == 2 { return int(BrLut0[p1] | BrLut1[p2]) }
+    return (int(BrLut2[p1]) << 3) | int(BrLut2[p2])
 }
 
 BEmitByte(s: mut BState, b: u8, dst: mut []u8, dst_off: int) {

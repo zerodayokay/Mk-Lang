@@ -14,7 +14,6 @@
 // (advapi32.lazy.def), and the descriptor it allocates is released with
 // kernel32's LocalFree (found at run time).
 
-import std.core
 import std.raw
 
 // PROCESS_DUP_HANDLE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, and
@@ -81,13 +80,13 @@ export WinFileTimeNow(): u64 {
 export WinPinProcess(pid: u32, not_after: u64): OsResult {
     if pid == 0 { return Fail(87) }
     f := PinKernel32("GetProcessTimes\u{0}")
-    if raw.IsNull(f) { return FailWith(core.SysErr.Unsupported) }
+    if raw.IsNull(f) { return FailWith(.Unsupported) }
     unsafe "kernel32; the four FILETIMEs are words in this frame" {
         var dup: i64 = 1
         var p := OpenProcess(PinDupAccess, 0, pid)
         if p == 0 {
             e := GetLastError()
-            if e == PinNoProcess { return FailWith(core.SysErr.Reset) }
+            if e == PinNoProcess { return FailWith(.Reset) }
             if e != PinDenied { return Fail(e) }
             dup = 0
             p = OpenProcess(PinQueryAccess, 0, pid)
@@ -112,9 +111,9 @@ export WinPinProcess(pid: u32, not_after: u64): OsResult {
         }
         if created > not_after || WaitForSingleObject(p, 0) == PinExited {
             _ = CloseHandle(p)
-            return FailWith(core.SysErr.Reset)
+            return FailWith(.Reset)
         }
-        return OsResult(value: Trunc[i64](p), err: core.SysErr.None, os: dup)
+        return OsResult(value: Trunc[i64](p), err: .None, os: dup)
     }
 }
 
@@ -211,11 +210,11 @@ export WinStageHandle(handle: uint): OsResult {
 /// system's code for a malformed string. O(sddl.Len()); the descriptor is
 /// allocated by the system.
 export WinPipeSecurity(sddl: str): OsResult {
-    if sddl.Len() == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if sddl.Len() == 0 { return FailWith(.InvalidAddress) }
     var w: [4096]u16 = [0; 4096]
-    if Wide(sddl, mut w) < 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if Wide(sddl, mut w) < 0 { return FailWith(.InvalidAddress) }
     if !LazyPresent(ConvertStringSecurityDescriptorToSecurityDescriptorW) {
-        return FailWith(core.SysErr.Unsupported)
+        return FailWith(.Unsupported)
     }
     var sd: uint = 0
     unsafe "advapi32; w is NUL-terminated in this frame, sd a word in it" {

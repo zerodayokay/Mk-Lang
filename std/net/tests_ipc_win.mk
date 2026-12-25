@@ -10,7 +10,6 @@
 // handles between server and client tasks using task scopes, and verifies
 // errors and deadline cancellation.
 
-import std.core
 import std.sys
 import std.time
 
@@ -72,16 +71,13 @@ WinPipeServeOne(
 }
 
 IpcIsUnsupported(e: Error): bool {
-    return match e {
-        Unsupported { true }
-        _ { false }
-    }
+    return e is Unsupported
 }
 
 test "WinPipe server and client exchange DuplicateHandle payloads and bytes" (sy: &System) {
     io := sy.io
     a := sy.heap.Alloc()
-    if Target.os != core.Os.Windows {
+    if Target.os != .Windows {
         _ = WinCurrentPid() else e {
             Assert(IpcIsUnsupported(e))
             return
@@ -130,7 +126,7 @@ test "WinPipe server and client exchange DuplicateHandle payloads and bytes" (sy
 }
 
 test "WinPipe returns Unsupported off Windows for ListenWinPipe and DialWinPipe" (sy: &System) {
-    if Target.os == core.Os.Windows { return }
+    if Target.os == .Windows { return }
     l := ListenWinPipe(sy.io, "\\\\.\\pipe\\mk-unused") else e {
         Assert(IpcIsUnsupported(e))
         c := DialWinPipe(sy.io, "\\\\.\\pipe\\mk-unused") else e2 {
@@ -146,7 +142,7 @@ test "WinPipe returns Unsupported off Windows for ListenWinPipe and DialWinPipe"
 }
 
 test "WinPipe rejects duplicate listener and malformed paths on Windows" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     var nbuf: [96]u8 = [0; 96]
     pname := IpcTestPipeName(mut nbuf, "dup")
@@ -154,16 +150,10 @@ test "WinPipe rejects duplicate listener and malformed paths on Windows" (sy: &S
     defer srv.Close()
 
     extra := ListenWinPipe(io, pname) else e {
-        dup_err := match e {
-            AddrInUse { true }
-            _ { false }
-        }
+        dup_err := e is AddrInUse
         Assert(dup_err)
         bad := ListenWinPipe(io, "bad-name") else e2 {
-            bad_err := match e2 {
-                InvalidAddress { true }
-                _ { false }
-            }
+            bad_err := e2 is InvalidAddress
             Assert(bad_err)
             return
         }
@@ -176,13 +166,10 @@ test "WinPipe rejects duplicate listener and malformed paths on Windows" (sy: &S
 }
 
 test "WinPipe Refused and Accept cancellation" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     c := DialWinPipe(io, "\\\\.\\pipe\\mk-nonexistent-pipe-999999") else e {
-        ref_err := match e {
-            Refused { true }
-            _ { false }
-        }
+        ref_err := e is Refused
         Assert(ref_err)
         var nbuf: [96]u8 = [0; 96]
         pname := IpcTestPipeName(mut nbuf, "cancel")
@@ -193,10 +180,7 @@ test "WinPipe Refused and Accept cancellation" (sy: &System) {
         scope sc := io.Scope() {
             sc.CancelAfter(time.Millis(20))
             ca := srv.Accept(io) else e2 {
-                can_err = match e2 {
-                    Canceled { true }
-                    _ { false }
-                }
+                can_err = e2 is Canceled
                 Assert(can_err)
                 return
             }

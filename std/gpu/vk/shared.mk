@@ -17,7 +17,6 @@
 // taker reads what the first one read.
 
 import c.vulkan
-import std.core
 import std.raw
 import std.sys
 
@@ -35,7 +34,7 @@ SharedMemoryExtension(): str {
 }
 
 SharedHandleType(): vulkan.VkExternalMemoryHandleTypeFlagBits {
-    return if Target.os == core.Os.Windows { vulkan.VkExternalMemoryHandleTypeOpaqueWin32Bit } else { vulkan.VkExternalMemoryHandleTypeOpaqueFdBit }
+    return if Target.os == .Windows { vulkan.VkExternalMemoryHandleTypeOpaqueWin32Bit } else { vulkan.VkExternalMemoryHandleTypeOpaqueFdBit }
 }
 
 // The memory of buf by sharing, which is not Sharing.None.
@@ -83,7 +82,7 @@ AllocSharedMem(
 }
 
 OpenRawVkMemory(st: mut VkDeviceState, mem: &SharedMemory, buf: u64): Error!u64 {
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         unsafe "the import only reads the handle, which stays the caller's" {
             var take := Zero[vulkan.VkImportMemoryWin32HandleInfoKhr]()
             take.s_type = vulkan.VkStructureTypeImportMemoryWin32HandleInfoKhr
@@ -95,7 +94,7 @@ OpenRawVkMemory(st: mut VkDeviceState, mem: &SharedMemory, buf: u64): Error!u64 
     }
     // An import that succeeds keeps the descriptor it was given.
     dup := sys.VmShmDupFd(Trunc[uint](mem.handle))
-    if dup.err != core.SysErr.None { fail OutOfMemory }
+    if dup.err != .None { fail OutOfMemory }
     var take := Zero[vulkan.VkImportMemoryFdInfoKhr]()
     take.s_type = vulkan.VkStructureTypeImportMemoryFdInfoKhr
     take.handle_type = SharedHandleType()
@@ -118,7 +117,7 @@ export CloseSharedMemory(mem: SharedMemory) {
 /// Creates a zeroed buffer whose memory another device can open, and the
 /// way in, which the caller ends with CloseSharedMemory.
 export Device.CreateSharedBuffer(mut self, d: BufferDesc): Error!(id: u64, mem: SharedMemory) {
-    id := try self.MakeBuffer(d, Sharing.Give)
+    id := try self.MakeBuffer(d, .Give)
     handle := SharedHandleOf(self.state.Mut(), id) else e {
         self.DestroyBuffer(id)
         fail e
@@ -130,14 +129,14 @@ export Device.CreateSharedBuffer(mut self, d: BufferDesc): Error!(id: u64, mem: 
 /// Creates a buffer on memory that CreateSharedBuffer of another device with
 /// this Identity made for an equal d. It takes nothing over; TakeBuffer does.
 export Device.OpenSharedBuffer(mut self, d: BufferDesc, mem: SharedMemory): Error!u64 {
-    return try self.MakeBuffer(d, Sharing.Take(mem))
+    return try self.MakeBuffer(d, .Take(mem))
 }
 
 SharedHandleOf(st: mut VkDeviceState, id: u64): Error!u64 {
     unsafe "st.device is live and the buffer has an exportable allocation of its own" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
         vkmem := HandleFrom[vulkan.VkDeviceMemoryT](st.buffers[Cast[int](id)].alloc.dedicated_mem)
-        if Target.os == core.Os.Windows {
+        if Target.os == .Windows {
             get := st.dev_d.vk_get_memory_win32handle_khr else fail Unsupported
             var info := Zero[vulkan.VkMemoryGetWin32HandleInfoKhr]()
             info.s_type = vulkan.VkStructureTypeMemoryGetWin32HandleInfoKhr

@@ -84,9 +84,9 @@ export Spawn(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsRe
         if !raw.IsNull(pg) {
             Release(pg, total)
         }
-        return FailWith(core.SysErr.Other)
+        return FailWith(.Other)
     }
-    var r := FailWith(core.SysErr.Other)
+    var r := FailWith(.Other)
     unsafe "the call's pages: the list, then the path" {
         path := raw.Offset(pg, list)
         n := ExePath(raw.SliceMut(path, SelfBytes))
@@ -110,17 +110,17 @@ export Spawn(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsRe
 // of stream i (attached to the port), 0 where it is not a pipe; child.pid.
 // The environment is this process's without MK_INHERIT. sp is unused.
 SpawnWith(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResult {
-    if args.Len() == 0 { return FailWith(core.SysErr.InvalidPath) }
+    if args.Len() == 0 { return FailWith(.InvalidPath) }
     var qbytes := 2
     for a in args {
         for b in a.AsBytes() {
-            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
+            if b == 0 { return FailWith(.InvalidPath) }
         }
         qbytes += a.Len() * 2 + 3
     }
     if qbytes > MaxCmdUnits * 4 { return Fail(206) }
     for i in 0..3 {
-        if child.stdio[i] > core.IoStdPipe { return FailWith(core.SysErr.Other) }
+        if child.stdio[i] > core.IoStdPipe { return FailWith(.Other) }
     }
     var envp := raw.Null[u16]()
     var env_units := 0
@@ -143,7 +143,7 @@ SpawnWith(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResul
         unsafe "kernel32; envp is the block GetEnvironmentStringsW returned, freed once here" {
             _ = FreeEnvironmentStringsW(envp)
         }
-        return FailWith(core.SysErr.Other)
+        return FailWith(.Other)
     }
     var r := Ok(0)
     // Fresh pages (Reserve and Commit above), zeroed by the OS: no fill.
@@ -166,7 +166,7 @@ SpawnIn(pg: *u8, args: []str, child: mut core.IoChild, inherit: uint, qbytes: in
     var bm := raw.Null[u8]()
     var bsz := 0
     var r := Line(pg, args, cmd_off, mut cmd, mut bm, mut bsz)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         unsafe "the call's pages hold every region named by the Pg offsets" {
             r = SpawnHandles(
                 pg,
@@ -192,7 +192,7 @@ Line(pg: *u8, args: []str, cmd_off: int, cmd: mut *u16, bm: mut *u8, bsz: mut in
     unsafe "the call's pages hold every region named by the Pg offsets" {
         app := raw.PtrCast[u8, u16](raw.Offset(pg, PgApp))
         f := FindProgram(args[0], app, raw.PtrCast[u8, u16](raw.Offset(pg, PgPath)))
-        if f.err != core.SysErr.None { return f }
+        if f.err != .None { return f }
         // A batch file runs under cmd.exe, which parses its command line
         // by rules of its own: CommandLineToArgvW quoting lets an argument
         // end cmd's quotes and run a command (CVE-2024-24576, "BatBadBut").
@@ -213,13 +213,13 @@ Line(pg: *u8, args: []str, cmd_off: int, cmd: mut *u16, bm: mut *u8, bsz: mut in
             m := Reserve(size, 4096)
             if raw.IsNull(m) || !Commit(m, size) {
                 FreeMap(m, size)
-                return FailWith(core.SysErr.Other)
+                return FailWith(.Other)
             }
             *bm = m
             *bsz = size
             bcmd := raw.PtrCast[u8, u16](raw.Offset(m, line))
             r := BatchLine(full, fl, args, m, bcmd)
-            if r.err != core.SysErr.None { return r }
+            if r.err != .None { return r }
             sl := int(GetSystemDirectoryW(app, Trunc[u32](MaxCmdUnits - 16)))
             if sl == 0 || sl >= MaxCmdUnits - 16 { return LastError() }
             PutUnits(raw.Offset(app, sl), "\\cmd.exe")
@@ -270,9 +270,9 @@ SpawnHandles(
                 u16,
             ](raw.Offset(pg, PgName)), mut theirs[i],
                 mut mine[i])
-            if r.err != core.SysErr.None { break }
+            if r.err != .None { break }
         }
-        if r.err == core.SysErr.None && inherit != 0 {
+        if r.err == .None && inherit != 0 {
             var d: uint = 0
             if DuplicateHandle(GetCurrentProcess(), inherit, GetCurrentProcess(), raw.OfMut(mut d), 0, 1,
                 DuplicateSameAccess) == 0 {
@@ -282,7 +282,7 @@ SpawnHandles(
                 AppendInherit(raw.PtrCast[u8, u16](raw.Offset(pg, env_off)), d)
             }
         }
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             r = Create(pg, app, cmd, raw.PtrCast[u8, u16](raw.Offset(pg, env_off)), theirs)
         }
         for i in 0..4 {
@@ -290,7 +290,7 @@ SpawnHandles(
                 _ = CloseHandle(theirs[i])
             }
         }
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             for i in 0..3 {
                 if mine[i] != 0 {
                     _ = CloseHandle(mine[i])
@@ -593,9 +593,9 @@ IsBatchName(p: *u16, units: int): bool {
 BatchLine(p: *u16, units: int, args: []str, buf: *u8, cmd: *u16): OsResult {
     unsafe "p holds units units; buf was sized by SpawnIn for the worst case" {
         for k in 0..units {
-            if raw.Read(raw.Offset(p, k)) == 34 { return FailWith(core.SysErr.InvalidPath) }
+            if raw.Read(raw.Offset(p, k)) == 34 { return FailWith(.InvalidPath) }
         }
-        if raw.Read(raw.Offset(p, units - 1)) == 92 { return FailWith(core.SysErr.InvalidPath) }
+        if raw.Read(raw.Offset(p, units - 1)) == 92 { return FailWith(.InvalidPath) }
         var n := 0
         for b in "cmd.exe /e:ON /v:OFF /d /c \"\"".AsBytes() {
             raw.Write(raw.Offset(buf, n), b)
@@ -609,7 +609,7 @@ BatchLine(p: *u16, units: int, args: []str, buf: *u8, cmd: *u16): OsResult {
         for i in 1..args.Len() {
             raw.Write(raw.Offset(buf, n), 32)
             n = BatArg(args[i].AsBytes(), buf, n + 1)
-            if n < 0 { return FailWith(core.SysErr.InvalidPath) }
+            if n < 0 { return FailWith(.InvalidPath) }
         }
         raw.Write(raw.Offset(buf, n), 34)
         n += 1
@@ -720,7 +720,7 @@ FindProgram(name: str, app: *u16, path: *u16): OsResult {
             big = Reserve(PageRound(n * 2), 4096)
             if raw.IsNull(big) || !Commit(big, PageRound(n * 2)) {
                 FreeMap(big, PageRound(n * 2))
-                return FailWith(core.SysErr.Other)
+                return FailWith(.Other)
             }
             src = raw.PtrCast[u8, u16](big)
         }
@@ -860,17 +860,17 @@ export ShareListener(fd: uint): OsResult {
 /// socket's registration with the poller.
 export Inherited(sp: *u8): OsResult {
     iv := InheritValue(sp)
-    if iv == -1 { return FailWith(core.SysErr.NotFound) }
-    if iv < 0 { return FailWith(core.SysErr.Other) }
+    if iv == -1 { return FailWith(.NotFound) }
+    if iv < 0 { return FailWith(.Other) }
     v := Trunc[u64](iv)
     var name: [16]u16 = [0; 16]
     _ = Wide("MK_INHERIT", mut name)
     unsafe "kernel32; name is NUL-terminated in this frame" {
         _ = SetEnvironmentVariableW(raw.Data(&name), raw.Null[u16]())
         h := Trunc[uint](v)
-        if h == 0 || HandleKind(h) != 4 { return FailWith(core.SysErr.Other) }
+        if h == 0 || HandleKind(h) != 4 { return FailWith(.Other) }
         _ = SetHandleInformation(h, HandleFlagInherit, 0)
-        return OsResult(value: Trunc[i64](v), err: core.SysErr.None, os: SharedPort)
+        return OsResult(value: Trunc[i64](v), err: .None, os: SharedPort)
     }
 }
 

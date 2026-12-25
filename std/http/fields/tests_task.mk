@@ -20,7 +20,7 @@ DecodeTask(io: Io, dec: Decoder, h: &Heap, block: []u8, out: mut int) {
         Outcome.TooLarge
     }
     d.Free(a)
-    if o != Outcome.Fits {
+    if o != .Fits {
         fb.Free(a)
         return
     }
@@ -60,7 +60,7 @@ SizeTask(dec: &Decoder, out: mut int) {
 EncodeTask(enc: Encoder, h: &Heap, out: mut int) {
     var e := enc
     var buf: [64]u8 = [0; 64]
-    *out = e.Write(mut buf, "custom-key".AsBytes(), "custom-value".AsBytes(), Mode.Index) else {
+    *out = e.Write(mut buf, "custom-key".AsBytes(), "custom-value".AsBytes(), .Index) else {
         0
     }
     *out = *out * 10 + e.TableLen()

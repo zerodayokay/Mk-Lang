@@ -183,18 +183,18 @@ Utf8Subpart(b: []u8, i: int): int {
 // PathIsSep: `/`, and `\` on Windows.
 PathIsSep(c: u8): bool {
     if c == 47 { return true }
-    return Target.os == Os.Windows && c == 92
+    return Target.os == .Windows && c == 92
 }
 
 // PathSep is the separator Join writes: `\` on Windows, `/` elsewhere.
 PathSep(): u8 {
-    if Target.os == Os.Windows { return 92 }
+    if Target.os == .Windows { return 92 }
     return 47
 }
 
 // PathDriveLen is 2 for a Windows path that starts with a drive `X:`, else 0.
 PathDriveLen(b: []u8): int {
-    if Target.os != Os.Windows || b.Len() < 2 || b[1] != 58 { return 0 }
+    if Target.os != .Windows || b.Len() < 2 || b[1] != 58 { return 0 }
     c := b[0] | 0x20
     if c >= 97 && c <= 122 { return 2 }
     return 0

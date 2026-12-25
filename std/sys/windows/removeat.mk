@@ -71,7 +71,7 @@ export NameAt(name: []u8, dir: bool): bool {
 // InvalidPath for a name NameAt refuses or that is not WTF-8; Other when
 // pages cannot be had.
 AtPath(dir: uint, held: []u8, name: []u8, small: mut []u16): WPath {
-    var r := WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: core.SysErr.InvalidPath)
+    var r := WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: .InvalidPath)
     if !NameAt(name, dir != 0) { return r }
     if dir == 0 { return WidePath(PathOf(name), small) }
     if held.Len() >= DirBlockBytes {
@@ -104,7 +104,7 @@ AtPath(dir: uint, held: []u8, name: []u8, small: mut []u16): WPath {
             map := Reserve(bytes, 4096)
             if raw.IsNull(map) || !Commit(map, bytes) {
                 FreeMap(map, bytes)
-                r.err = core.SysErr.Other
+                r.err = .Other
                 return r
             }
             buf = raw.PtrCast[u8, u16](map)
@@ -120,7 +120,7 @@ AtPath(dir: uint, held: []u8, name: []u8, small: mut []u16): WPath {
                     p: raw.Null[u16](),
                     map: raw.Null[u8](),
                     bytes: 0,
-                    err: core.SysErr.Other,
+                    err: .Other,
                 ) }
             }
         }
@@ -136,11 +136,11 @@ AtPath(dir: uint, held: []u8, name: []u8, small: mut []u16): WPath {
                 p: raw.Null[u16](),
                 map: raw.Null[u8](),
                 bytes: 0,
-                err: core.SysErr.InvalidPath,
+                err: .InvalidPath,
             )
         }
         r.p = buf
-        r.err = core.SysErr.None
+        r.err = .None
         return r
     }
 }
@@ -148,7 +148,7 @@ AtPath(dir: uint, held: []u8, name: []u8, small: mut []u16): WPath {
 // AtKept is AtPath's path of name after the n units at kept, a held
 // directory's path with its separator (DirKeep's), in small or in pages.
 AtKept(kept: *u16, n: int, name: []u8, small: mut []u16): WPath {
-    var r := WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: core.SysErr.InvalidPath)
+    var r := WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: .InvalidPath)
     unsafe "kept holds n units; small or the pages hold cap units" {
         var buf := raw.DataMut(small)
         var cap := small.Len()
@@ -158,7 +158,7 @@ AtKept(kept: *u16, n: int, name: []u8, small: mut []u16): WPath {
             map := Reserve(bytes, 4096)
             if raw.IsNull(map) || !Commit(map, bytes) {
                 FreeMap(map, bytes)
-                r.err = core.SysErr.Other
+                r.err = .Other
                 return r
             }
             buf = raw.PtrCast[u8, u16](map)
@@ -176,11 +176,11 @@ AtKept(kept: *u16, n: int, name: []u8, small: mut []u16): WPath {
                 p: raw.Null[u16](),
                 map: raw.Null[u8](),
                 bytes: 0,
-                err: core.SysErr.InvalidPath,
+                err: .InvalidPath,
             )
         }
         r.p = buf
-        r.err = core.SysErr.None
+        r.err = .None
         return r
     }
 }
@@ -275,7 +275,7 @@ TagOf(h: uint): u32 {
 export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := AtPath(dir, held, name, mut small)
-    if w.err != core.SysErr.None { return FailWith(w.err) }
+    if w.err != .None { return FailWith(w.err) }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
         h := CreateFileW(w.p, FileListDirectory | ReadAttributesAt, ShareNoDelete, raw.Null[u8](), OpenExisting,
@@ -289,9 +289,9 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
                 r = Ok(Trunc[i64](h))
             } else {
                 _ = CloseHandle(h)
-                r = if k == 0 { FailWith(core.SysErr.Other) } else { OsResult(
+                r = if k == 0 { FailWith(.Other) } else { OsResult(
                     value: 0,
-                    err: core.SysErr.NotDirectory,
+                    err: .NotDirectory,
                     os: 267,
                 ) }
             }
@@ -317,7 +317,7 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
 export RemoveAt(dir: uint, held: []u8, name: []u8, is_dir: bool): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := AtPath(dir, held, name, mut small)
-    if w.err != core.SysErr.None { return FailWith(w.err) }
+    if w.err != .None { return FailWith(w.err) }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
         h := CreateFileW(w.p, DeleteAccess | ReadAttributesAt, ShareAll, raw.Null[u8](), OpenExisting,
@@ -336,9 +336,9 @@ export RemoveAt(dir: uint, held: []u8, name: []u8, is_dir: bool): OsResult {
 // DeleteHandle deletes the entry open as h at p (RemoveAt's body).
 DeleteHandle(h: uint, p: *u16, is_dir: bool): OsResult {
     k := TagOf(h)
-    if k == 0 { return FailWith(core.SysErr.Other) }
+    if k == 0 { return FailWith(.Other) }
     if (k == core.IoKindDir) != is_dir {
-        return FailWith(if is_dir { core.SysErr.NotDirectory } else { core.SysErr.IsDirectory })
+        return FailWith(if is_dir { .NotDirectory } else { .IsDirectory })
     }
     var flags: u32 = DispositionFlags
     unsafe "kernel32; flags is the 4-byte FILE_DISPOSITION_INFO_EX" {

@@ -9,7 +9,6 @@
 // id, because the harness runs a block at several carrier counts at once
 // in one directory, and is removed on the way out.
 
-import std.core
 import std.raw
 import std.rt
 import std.sys
@@ -51,7 +50,7 @@ FlTmp(b: mut [256]u8): int {
     var n := -1
     unsafe "the RtState page Init mapped, which lives until exit; init_sp is set once at start" {
         sp := (*rt.R()).init_sp
-        if Target.os == Os.Windows {
+        if Target.os == .Windows {
             n = sys.GetEnvRaw(sp, "TEMP", mut b[0..160])
             if n <= 0 || n > 160 {
                 n = sys.GetEnvRaw(sp, "TMP", mut b[0..160])
@@ -61,12 +60,12 @@ FlTmp(b: mut [256]u8): int {
         }
     }
     if n <= 0 || n > 160 {
-        if Target.os == Os.Windows { return 0 }
+        if Target.os == .Windows { return 0 }
         n = FlPut(b, 0, "/tmp")
     }
     if b[n - 1] != 47 && b[n - 1] != 92 {
         b[n] = 47
-        if Target.os == Os.Windows {
+        if Target.os == .Windows {
             b[n] = 92
         }
         n += 1
@@ -121,7 +120,7 @@ FlByte(k: int): u8 {
 // Linux a thread holds no descriptor.
 FlHandles(): int {
     n := sys.HandleCount()
-    if Target.os != Os.Windows { return n }
+    if Target.os != .Windows { return n }
     st := TS()
     var p := 0
     unsafe "the TaskState page; pthreads is read under plock" {
@@ -149,7 +148,7 @@ FlRoute(pool: bool) {
 // FlCreate makes name with size pattern bytes (FlByte) and closes it.
 FlCreate(io: Io, name: str, size: int) {
     o := NativeOpen(io, name, 1)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     h := Trunc[uint](o.value)
     var buf: [4096]u8 = [0; 4096]
     var off := 0
@@ -162,10 +161,10 @@ FlCreate(io: Io, name: str, size: int) {
             buf[i] = FlByte(off + i)
         }
         w := NativeWrite(io, h, buf[0..n], i64(off))
-        Assert(w.err == core.SysErr.None && w.value > 0)
+        Assert(w.err == .None && w.value > 0)
         off += Trunc[int](w.value)
     }
-    Assert(NativeClose(io, h).err == core.SysErr.None)
+    Assert(NativeClose(io, h).err == .None)
 }
 
 // FlStdAttached: whether any standard stream's handle is attached.
@@ -189,16 +188,16 @@ test "RT-File-Route iocp and io_uring attach a disk file, epoll and the pool swi
     for pool in 0..2 {
         FlRoute(pool == 1)
         o := NativeOpen(sys.io, name, 1)
-        Assert(o.err == core.SysErr.None)
+        Assert(o.err == .None)
         h := Trunc[uint](o.value)
         // iocp and io_uring attach a disk file; epoll and the pool switch
         // never do.
         want := pool == 0 && FlBackend() != 3
         Assert(FlAsync(h) == want)
-        Assert(NativeClose(sys.io, h).err == core.SysErr.None)
+        Assert(NativeClose(sys.io, h).err == .None)
     }
     FlRoute(false)
-    Assert(NativeRemove(sys.io, name).err == core.SysErr.None)
+    Assert(NativeRemove(sys.io, name).err == .None)
     Assert(!FlStdAttached())
 }
 
@@ -227,14 +226,14 @@ FlModel(io: Io, tag: str, k: int, seed: u64, kind: int, steps: int) {
     var spos := 0
     var x := FlRng(s: seed)
     var o := NativeOpen(io, name, 1)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     var h := Trunc[uint](o.value)
     for step in 0..steps {
         if step > 0 && step % 40 == 0 {
-            Assert(NativeClose(io, h).err == core.SysErr.None)
-            Assert(NativeRemove(io, name).err == core.SysErr.None)
+            Assert(NativeClose(io, h).err == .None)
+            Assert(NativeRemove(io, name).err == .None)
             o = NativeOpen(io, name, 1)
-            Assert(o.err == core.SysErr.None)
+            Assert(o.err == .None)
             h = Trunc[uint](o.value)
             for i in 0..9216 {
                 model[i] = 0
@@ -263,7 +262,7 @@ FlModel(io: Io, tag: str, k: int, seed: u64, kind: int, steps: int) {
                 buf[i] = Trunc[u8](((r >> 40) + Trunc[u64](i)) & 255)
             }
             w := NativeWrite(io, h, buf[0..n], p)
-            Assert(w.err == core.SysErr.None && w.value == i64(n))
+            Assert(w.err == .None && w.value == i64(n))
             for i in 0..n {
                 model[pos + i] = buf[i]
             }
@@ -282,7 +281,7 @@ FlModel(io: Io, tag: str, k: int, seed: u64, kind: int, steps: int) {
                     want = n
                 }
             }
-            Assert(rd.err == core.SysErr.None && rd.value == i64(want))
+            Assert(rd.err == .None && rd.value == i64(want))
             for i in 0..want {
                 Assert(buf[i] == model[pos + i])
             }
@@ -292,23 +291,23 @@ FlModel(io: Io, tag: str, k: int, seed: u64, kind: int, steps: int) {
         }
         if step % 8 == 0 {
             sz := NativeSize(io, h)
-            Assert(sz.err == core.SysErr.None && sz.value == i64(size))
+            Assert(sz.err == .None && sz.value == i64(size))
         }
     }
     // The whole file, positioned, against the model.
     var off := 0
     for off < size {
         rd := NativeRead(io, h, mut buf, i64(off))
-        Assert(rd.err == core.SysErr.None && rd.value > 0)
+        Assert(rd.err == .None && rd.value > 0)
         for i in 0..Trunc[int](rd.value) {
             Assert(buf[i] == model[off + i])
         }
         off += Trunc[int](rd.value)
     }
     Assert(NativeRead(io, h, mut buf, i64(size)).value == 0)
-    Assert(NativeSync(io, h).err == core.SysErr.None)
-    Assert(NativeClose(io, h).err == core.SysErr.None)
-    Assert(NativeRemove(io, name).err == core.SysErr.None)
+    Assert(NativeSync(io, h).err == .None)
+    Assert(NativeClose(io, h).err == .None)
+    Assert(NativeRemove(io, name).err == .None)
 }
 
 test "RT-File-RouteDiff 48 seeded op sequences per route agree with the model on the poller and on the pool" (sys: &System) {
@@ -322,7 +321,7 @@ test "RT-File-RouteDiff 48 seeded op sequences per route agree with the model on
             s := 0x9E37_79B9_7F4A_7C15 ^ (Trunc[u64](seed + 1) << 20)
             FlModel(sys.io, "model", seed, s, 0, 120)
             FlModel(sys.io, "model", seed, s ^ 0xABCD, 1, 120)
-            if pool == 0 || Target.os == Os.Linux {
+            if pool == 0 || Target.os == .Linux {
                 FlModel(sys.io, "model", seed, s ^ 0x1234_5678, 2, 160)
             }
         }
@@ -364,60 +363,60 @@ FlErrors(io: Io) {
     name2 := FlName(mut nb2, "err", 1)
     var missing: [256]u8 = [0; 256]
     gone := FlName(mut missing, "missing", 0)
-    Assert(NativeOpen(io, gone, 0).err == core.SysErr.NotFound)
-    Assert(NativeRemove(io, gone).err == core.SysErr.NotFound)
-    Assert(NativeRename(io, gone, name2).err == core.SysErr.NotFound)
-    Assert(NativeOpen(io, "a\x00b", 0).err == core.SysErr.InvalidPath)
+    Assert(NativeOpen(io, gone, 0).err == .NotFound)
+    Assert(NativeRemove(io, gone).err == .NotFound)
+    Assert(NativeRename(io, gone, name2).err == .NotFound)
+    Assert(NativeOpen(io, "a\x00b", 0).err == .InvalidPath)
     // A directory opens for reading and its reads are IsDirectory; creating
     // over it is IsDirectory (std.sys's contract, Go's behaviour).
     d := NativeOpen(io, ".", 0)
-    Assert(d.err == core.SysErr.None)
+    Assert(d.err == .None)
     var buf: [16]u8 = [0; 16]
-    Assert(NativeRead(io, Trunc[uint](d.value), mut buf, 0).err == core.SysErr.IsDirectory)
-    Assert(NativeRead(io, Trunc[uint](d.value), mut buf, -1).err == core.SysErr.IsDirectory)
-    Assert(NativeClose(io, Trunc[uint](d.value)).err == core.SysErr.None)
-    Assert(NativeOpen(io, ".", 1).err == core.SysErr.IsDirectory)
+    Assert(NativeRead(io, Trunc[uint](d.value), mut buf, 0).err == .IsDirectory)
+    Assert(NativeRead(io, Trunc[uint](d.value), mut buf, -1).err == .IsDirectory)
+    Assert(NativeClose(io, Trunc[uint](d.value)).err == .None)
+    Assert(NativeOpen(io, ".", 1).err == .IsDirectory)
     // A read-only handle refuses a write; the file is unchanged.
     FlCreate(io, name, 10)
     r := NativeOpen(io, name, 0)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     var one: [1]u8 = [7]
-    Assert(NativeWrite(io, Trunc[uint](r.value), &one, 0).err != core.SysErr.None)
-    Assert(NativeWrite(io, Trunc[uint](r.value), &one, -1).err != core.SysErr.None)
+    Assert(NativeWrite(io, Trunc[uint](r.value), &one, 0).err != .None)
+    Assert(NativeWrite(io, Trunc[uint](r.value), &one, -1).err != .None)
     Assert(NativeSize(io, Trunc[uint](r.value)).value == 10)
     Assert(NativeRead(io, Trunc[uint](r.value), mut buf, -1).value == 10)
     Assert(buf[9] == FlByte(9))
-    Assert(NativeClose(io, Trunc[uint](r.value)).err == core.SysErr.None)
+    Assert(NativeClose(io, Trunc[uint](r.value)).err == .None)
     // Rename replaces; the old name is gone.
     FlCreate(io, name2, 3)
-    Assert(NativeRename(io, name, name2).err == core.SysErr.None)
-    Assert(NativeOpen(io, name, 0).err == core.SysErr.NotFound)
+    Assert(NativeRename(io, name, name2).err == .None)
+    Assert(NativeOpen(io, name, 0).err == .NotFound)
     s := NativeOpen(io, name2, 0)
-    Assert(s.err == core.SysErr.None && NativeSize(io, Trunc[uint](s.value)).value == 10)
-    Assert(NativeClose(io, Trunc[uint](s.value)).err == core.SysErr.None)
+    Assert(s.err == .None && NativeSize(io, Trunc[uint](s.value)).value == 10)
+    Assert(NativeClose(io, Trunc[uint](s.value)).err == .None)
     // A path longer than the scratch buffer works the same.
     var lb: [1600]u8 = [0; 1600]
     long := FlLong(mut lb, 600, name2)
     Assert(long.Len() > 1024)
-    if Target.os == Os.Macos {
+    if Target.os == .Macos {
         // macOS takes no path of 1,024 bytes or more (PATH_MAX, the
         // kernel's limit on every path argument): InvalidPath, with no
         // call, on both routes.
-        Assert(NativeOpen(io, long, 0).err == core.SysErr.InvalidPath)
-        Assert(NativeRemove(io, long).err == core.SysErr.InvalidPath)
-        Assert(NativeRemove(io, name2).err == core.SysErr.None)
-        Assert(NativeOpen(io, name2, 0).err == core.SysErr.NotFound)
+        Assert(NativeOpen(io, long, 0).err == .InvalidPath)
+        Assert(NativeRemove(io, long).err == .InvalidPath)
+        Assert(NativeRemove(io, name2).err == .None)
+        Assert(NativeOpen(io, name2, 0).err == .NotFound)
         return
     }
     l := NativeOpen(io, long, 0)
-    Assert(l.err == core.SysErr.None && NativeSize(io, Trunc[uint](l.value)).value == 10)
-    Assert(NativeClose(io, Trunc[uint](l.value)).err == core.SysErr.None)
+    Assert(l.err == .None && NativeSize(io, Trunc[uint](l.value)).value == 10)
+    Assert(NativeClose(io, Trunc[uint](l.value)).err == .None)
     var lb2: [1600]u8 = [0; 1600]
     longgone := FlLong(mut lb2, 600, gone)
-    Assert(NativeOpen(io, longgone, 0).err == core.SysErr.NotFound)
-    Assert(NativeRemove(io, longgone).err == core.SysErr.NotFound)
-    Assert(NativeRemove(io, long).err == core.SysErr.None)
-    Assert(NativeOpen(io, name2, 0).err == core.SysErr.NotFound)
+    Assert(NativeOpen(io, longgone, 0).err == .NotFound)
+    Assert(NativeRemove(io, longgone).err == .NotFound)
+    Assert(NativeRemove(io, long).err == .None)
+    Assert(NativeOpen(io, name2, 0).err == .NotFound)
 }
 
 test "RT-File-Errors every file entry's errors are the same on the poller and on the pool" (sys: &System) {
@@ -437,19 +436,19 @@ test "RT-File-Leaks 200 rounds of failing, cancelled and normal file entries lea
     var before := -1
     for round in 0..201 {
         FlRoute(round % 2 == 1)
-        Assert(NativeOpen(sys.io, gone, 0).err == core.SysErr.NotFound)
+        Assert(NativeOpen(sys.io, gone, 0).err == .NotFound)
         d := NativeOpen(sys.io, ".", 0)
-        Assert(d.err == core.SysErr.None)
-        Assert(NativeRead(sys.io, Trunc[uint](d.value), mut buf, 0).err == core.SysErr.IsDirectory)
+        Assert(d.err == .None)
+        Assert(NativeRead(sys.io, Trunc[uint](d.value), mut buf, 0).err == .IsDirectory)
         rt.Abandon(Trunc[uint](d.value))
-        Assert(NativeOpen(sys.io, ".", 1).err == core.SysErr.IsDirectory)
+        Assert(NativeOpen(sys.io, ".", 1).err == .IsDirectory)
         FlCreate(sys.io, name, 100)
         // Cancelled before the entry: nothing opened.
         scope s := sys.io.Scope() {
             s.Cancel()
-            Assert(NativeOpen(sys.io, name, 0).err == core.SysErr.Canceled)
+            Assert(NativeOpen(sys.io, name, 0).err == .Canceled)
         }
-        Assert(NativeRemove(sys.io, name).err == core.SysErr.None)
+        Assert(NativeRemove(sys.io, name).err == .None)
         if round == 0 {
             // After one warm-up round: the pool thread and the poller's
             // own handles exist.
@@ -474,8 +473,8 @@ FlReader(io: Io, h: uint, seed: u64, got: &raw.Atomic[u32], bad: &raw.Atomic[u32
     for {
         n := 1 + Trunc[int](x.Next() % 4096)
         r := NativeRead(io, h, mut buf[0..n], -1)
-        if r.err == core.SysErr.Canceled { break }
-        if r.err != core.SysErr.None {
+        if r.err == .Canceled { break }
+        if r.err != .None {
             bad.Store(1)
             break
         }
@@ -500,7 +499,7 @@ test "RT-File-CancelRead a read cancelled at any moment returns data or Canceled
     for round in 0..100 {
         FlRoute(round % 2 == 1)
         o := NativeOpen(sys.io, name, 0)
-        Assert(o.err == core.SysErr.None)
+        Assert(o.err == .None)
         h := Trunc[uint](o.value)
         got := raw.Atomic[u32].New(0)
         bad := raw.Atomic[u32].New(0)
@@ -522,7 +521,7 @@ test "RT-File-CancelRead a read cancelled at any moment returns data or Canceled
         var off := Trunc[int](got.Load())
         for {
             r := NativeRead(sys.io.NoCancel(), h, mut buf, -1)
-            Assert(r.err == core.SysErr.None)
+            Assert(r.err == .None)
             if r.value == 0 { break }
             for i in 0..Trunc[int](r.value) {
                 Assert(buf[i] == FlByte(off + i))
@@ -530,17 +529,17 @@ test "RT-File-CancelRead a read cancelled at any moment returns data or Canceled
             off += Trunc[int](r.value)
         }
         Assert(off == size)
-        Assert(NativeClose(sys.io, h).err == core.SysErr.None)
+        Assert(NativeClose(sys.io, h).err == .None)
         // Every entry of a cancelled scope is Canceled before it starts.
         scope s2 := sys.io.Scope() {
             s2.Cancel()
-            Assert(NativeOpen(sys.io, name, 0).err == core.SysErr.Canceled)
-            Assert(NativeRemove(sys.io, name).err == core.SysErr.Canceled)
-            Assert(NativeRename(sys.io, name, name).err == core.SysErr.Canceled)
+            Assert(NativeOpen(sys.io, name, 0).err == .Canceled)
+            Assert(NativeRemove(sys.io, name).err == .Canceled)
+            Assert(NativeRename(sys.io, name, name).err == .Canceled)
         }
     }
     FlRoute(false)
-    Assert(NativeRemove(sys.io, name).err == core.SysErr.None)
+    Assert(NativeRemove(sys.io, name).err == .None)
 }
 
 // FlWorker writes its own file in random chunks at the stream position,
@@ -552,7 +551,7 @@ FlWorker(io: Io, k: int, ok: &raw.Atomic[u32]) {
     size := 65_536
     var x := FlRng(s: 0xD129_0C4B_F1F4_8E35 ^ (Trunc[u64](k + 1) << 20))
     o := NativeOpen(io, name, 1)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     h := Trunc[uint](o.value)
     var buf: [2048]u8 = [0; 2048]
     var off := 0
@@ -565,7 +564,7 @@ FlWorker(io: Io, k: int, ok: &raw.Atomic[u32]) {
             buf[i] = FlByte(off + i + k)
         }
         w := NativeWrite(io, h, buf[0..n], -1)
-        Assert(w.err == core.SysErr.None && w.value == i64(n))
+        Assert(w.err == .None && w.value == i64(n))
         off += n
     }
     var good := true
@@ -577,7 +576,7 @@ FlWorker(io: Io, k: int, ok: &raw.Atomic[u32]) {
         if want > n {
             want = n
         }
-        if r.err != core.SysErr.None || r.value != i64(want) {
+        if r.err != .None || r.value != i64(want) {
             good = false
         } else {
             for i in 0..want {
@@ -587,15 +586,15 @@ FlWorker(io: Io, k: int, ok: &raw.Atomic[u32]) {
             }
         }
     }
-    Assert(NativeClose(io, h).err == core.SysErr.None)
+    Assert(NativeClose(io, h).err == .None)
     r2 := NativeOpen(io, name, 0)
-    Assert(r2.err == core.SysErr.None)
+    Assert(r2.err == .None)
     h2 := Trunc[uint](r2.value)
     off = 0
     for {
         n := 1 + Trunc[int](x.Next() % 2048)
         r := NativeRead(io, h2, mut buf[0..n], -1)
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             good = false
             break
         }
@@ -607,8 +606,8 @@ FlWorker(io: Io, k: int, ok: &raw.Atomic[u32]) {
         }
         off += Trunc[int](r.value)
     }
-    Assert(NativeClose(io, h2).err == core.SysErr.None)
-    Assert(NativeRemove(io, name).err == core.SysErr.None)
+    Assert(NativeClose(io, h2).err == .None)
+    Assert(NativeRemove(io, name).err == .None)
     if good && off == size {
         _ = ok.Add(1)
     }
@@ -632,7 +631,7 @@ test "RT-MN-FileTasks 32 tasks each write, read back and remove their own file a
 // that is in the page cache, on the current route.
 FlBenchReads(io: Io, name: str, n: int): i64 {
     o := NativeOpen(io, name, 0)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     h := Trunc[uint](o.value)
     var buf: [4096]u8 = [0; 4096]
     for i in 0..256 {
@@ -644,7 +643,7 @@ FlBenchReads(io: Io, name: str, n: int): i64 {
         Assert(r.value == 4096)
     }
     ns := BenchNow() - t0
-    Assert(NativeClose(io, h).err == core.SysErr.None)
+    Assert(NativeClose(io, h).err == .None)
     return ns
 }
 
@@ -657,7 +656,7 @@ test "RT-Bench-File 20,000 cached 4 KiB reads on this backend's file route and o
     FlRoute(true)
     pool := FlBenchReads(sys.io, name, 20_000)
     FlRoute(false)
-    Assert(NativeRemove(sys.io, name).err == core.SysErr.None)
+    Assert(NativeRemove(sys.io, name).err == .None)
     var out := sys.Stdout()
     BenchLine(mut out, "file-read-route", 20_000, poller)
     BenchLine(mut out, "file-read-pool", 20_000, pool)
@@ -676,7 +675,7 @@ test "RT-File-Device the null device opened by name: the port refuses it on iocp
         for mode in 0..2 {
             for _ in 0..50 {
                 o := NativeOpen(sys.io, FlDevice(), Trunc[u32](mode))
-                Assert(o.err == core.SysErr.None)
+                Assert(o.err == .None)
                 h := Trunc[uint](o.value)
                 // io_uring attaches what it opened; iocp's HandleKind is 2
                 // (a character device), so NativeOpen closes and reopens it
@@ -684,13 +683,13 @@ test "RT-File-Device the null device opened by name: the port refuses it on iocp
                 Assert(FlAsync(h) == (pool == 0 && FlBackend() == 2))
                 var buf: [16]u8 = [7; 16]
                 r := NativeRead(sys.io, h, mut buf, -1)
-                Assert(r.err == core.SysErr.None && r.value == 0)
+                Assert(r.err == .None && r.value == 0)
                 Assert(buf[0] == 7)
                 if mode == 1 {
                     w := NativeWrite(sys.io, h, "hello".AsBytes(), -1)
-                    Assert(w.err == core.SysErr.None && w.value == 5)
+                    Assert(w.err == .None && w.value == 5)
                 }
-                Assert(NativeClose(sys.io, h).err == core.SysErr.None)
+                Assert(NativeClose(sys.io, h).err == .None)
             }
         }
     }
@@ -712,7 +711,7 @@ test "RT-File-SameCarrier a task's file reads on the port wake no other carrier:
     FlCreate(sys.io, name, 65_536)
     FlRoute(false)
     o := NativeOpen(sys.io, name, 0)
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     h := Trunc[uint](o.value)
     var buf: [4096]u8 = [0; 4096]
     var moved := 0
@@ -720,7 +719,7 @@ test "RT-File-SameCarrier a task's file reads on the port wake no other carrier:
     for i in 0..2_000 {
         c0 := FlCarrier()
         r := NativeRead(sys.io, h, mut buf, i64(i % 16) * 4096)
-        Assert(r.err == core.SysErr.None && r.value == 4096)
+        Assert(r.err == .None && r.value == 4096)
         Assert(buf[17] == FlByte((i % 16) * 4096 + 17))
         if FlCarrier() != c0 {
             moved += 1
@@ -731,8 +730,8 @@ test "RT-File-SameCarrier a task's file reads on the port wake no other carrier:
     // another carrier, and WakeOne's PollWakes during the reads.
     FNote("same-carrier reads moved", i64(moved))
     FNote("same-carrier wakes posted", wakes)
-    Assert(NativeClose(sys.io, h).err == core.SysErr.None)
-    Assert(NativeRemove(sys.io, name).err == core.SysErr.None)
+    Assert(NativeClose(sys.io, h).err == .None)
+    Assert(NativeRemove(sys.io, name).err == .None)
     // iocp only: every cached overlapped read goes pending (measured), and the port hands a completion to its most recent
     // waiter. The property is no spurious wake: the carrier that
     // dequeues a completion readies the task into its own runnext and wakes

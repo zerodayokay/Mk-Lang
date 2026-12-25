@@ -139,7 +139,7 @@ Lengths(freq: []int, lens: mut []u8, limit: int) {
 Codes(lens: []u8, codes: mut []u16) {
     var cnt: [16]int = [0; 16]
     for s in 0..lens.Len() {
-        cnt[int(lens[s])] += 1
+        cnt[lens[s]] += 1
     }
     cnt[0] = 0
     var next: [16]int = [0; 16]

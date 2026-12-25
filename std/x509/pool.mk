@@ -92,10 +92,10 @@ const MaxBundle: i64 = 67_108_864
 /// (any std.fs wait, or before the Keychain's read starts; nothing is
 /// consumed, so a second call reads the same), and with OutOfMemory.
 export SystemRoots(a: &Arena, io: Io): Error!Pool from a {
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         return Pool(certs: List[Certificate].New(a).Done()[..], system: true)
     }
-    if Target.os != core.Os.Linux && Target.os != core.Os.Macos { fail Unsupported }
+    if Target.os != .Linux && Target.os != .Macos { fail Unsupported }
     var out := List[Certificate].New(a)
     file := try EnvOf(a, io, "SSL_CERT_FILE")
     dirs := try EnvOf(a, io, "SSL_CERT_DIR")
@@ -164,12 +164,7 @@ AddFile(a: &Arena into out, io: Io, p: str, out: mut List[Certificate]): Cancele
     raw := got else return false
     text := try Ascii(&scratch, raw)
     PemCertificates(a, text, false, out) else e {
-        match e {
-            OutOfMemory {
-                fail OutOfMemory
-            }
-            _ {}
-        }
+        if e is OutOfMemory { fail OutOfMemory }
     }
     return true
 }
@@ -264,7 +259,7 @@ AddDir(a: &Arena into out, io: Io, d: str, out: mut List[Certificate]): Canceled
     got := try ListDir(&scratch, io, d)
     names := got else return
     for name in names {
-        p := try scratch.Fmt("{d}/{name}", (d, name))
+        p := try scratch.Fmt("{d}/{name}")
         if try SameDirLink(&scratch, io, p) { continue }
         _ = try AddFile(a, io, p, out)
     }

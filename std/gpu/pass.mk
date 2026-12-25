@@ -16,7 +16,7 @@ ApplyLayoutChangeGroups(
     immediates: int,
 ) {
     sh := mut st.pass_shadow
-    if st.planted_bug == PlantedBug.SkipDirtyGroupOnLayout { return }
+    if st.planted_bug == .SkipDirtyGroupOnLayout { return }
     for gi in 0..4 {
         if gi >= group_count {
             sh.groups[gi] = 0
@@ -32,7 +32,6 @@ ApplyLayoutChangeGroups(
     if immediates > 0 {
         sh.dirty |= DirtyImmediates
     }
-    _ = new_layout
 }
 
 ShadowSetBindGroup(
@@ -44,28 +43,28 @@ ShadowSetBindGroup(
 ): bool {
     if st.stream.HasError() { return false }
     if index < 0 || index >= st.limits.max_bind_groups {
-        st.stream.RecordError(Misuse.GroupIndex, st.stream.cmd_count)
+        st.stream.RecordError(.GroupIndex, st.stream.cmd_count)
         return false
     }
     if g.device != serial || !st.bind_groups.IsLive(g.slot, g.generation) {
-        st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
+        st.stream.RecordError(.StaleHandle, st.stream.cmd_count)
         return false
     }
     bg := st.bind_groups.Get(g.slot)
     if dynamic.Len() != bg.dynamic_count {
-        st.stream.RecordError(Misuse.DynamicOffsetCount, st.stream.cmd_count)
+        st.stream.RecordError(.DynamicOffsetCount, st.stream.cmd_count)
         return false
     }
     for di in 0..bg.dynamic_count {
         off := dynamic[di]
         if off % 256 != 0 {
-            st.stream.RecordError(Misuse.DynamicOffsetAlignment, st.stream.cmd_count)
+            st.stream.RecordError(.DynamicOffsetAlignment, st.stream.cmd_count)
             return false
         }
         bslot := bg.dyn_buf_slots[di]
         bsize := st.buffers.Get(bslot).size
         if i64(off) + i64(bg.dyn_sizes[di]) > i64(bsize) {
-            st.stream.RecordError(Misuse.RangeOutOfBounds, st.stream.cmd_count)
+            st.stream.RecordError(.RangeOutOfBounds, st.stream.cmd_count)
             return false
         }
     }
@@ -95,7 +94,7 @@ ShadowSetBindGroup(
 ShadowSetImmediates(st: mut DeviceState, offset: int, data: []u8): bool {
     if st.stream.HasError() { return false }
     if offset < 0 || offset % 4 != 0 || data.Len() % 4 != 0 || offset + data.Len() > st.limits.max_immediates {
-        st.stream.RecordError(Misuse.ImmediatesRange, st.stream.cmd_count)
+        st.stream.RecordError(.ImmediatesRange, st.stream.cmd_count)
         return false
     }
     sh := mut st.pass_shadow
@@ -138,7 +137,7 @@ EmitSetGroupRecord(
         words[3] = PackU32Pair(w3lo, w3hi)
     }
     _ = stream.WriteSlice(a, pool, words[0..wlen]) else {
-        stream.RecordError(Misuse.LimitExceeded, stream.cmd_count)
+        stream.RecordError(.LimitExceeded, stream.cmd_count)
         return false
     }
     return true
@@ -166,7 +165,7 @@ EmitImmediatesRecord(
         words[1 + wi] = v
     }
     _ = stream.WriteSlice(a, pool, words[0..(1 + wcnt)]) else {
-        stream.RecordError(Misuse.LimitExceeded, stream.cmd_count)
+        stream.RecordError(.LimitExceeded, stream.cmd_count)
         return false
     }
     return true
@@ -175,18 +174,18 @@ EmitImmediatesRecord(
 CheckGroupsBound(st: mut DeviceState): bool {
     sh := &st.pass_shadow
     if sh.pipeline_slot == 0 {
-        st.stream.RecordError(Misuse.NoPipeline, st.stream.cmd_count)
+        st.stream.RecordError(.NoPipeline, st.stream.cmd_count)
         return false
     }
     for gi in 0..sh.layout_group_count {
         gslot := sh.groups[gi]
         if gslot == 0 {
-            st.stream.RecordError(Misuse.GroupMissing, st.stream.cmd_count)
+            st.stream.RecordError(.GroupMissing, st.stream.cmd_count)
             return false
         }
         bg := st.bind_groups.Get(gslot)
         if bg.layout_fp != sh.layout_group_fps[gi] {
-            st.stream.RecordError(Misuse.GroupIncompatible, st.stream.cmd_count)
+            st.stream.RecordError(.GroupIncompatible, st.stream.cmd_count)
             return false
         }
     }
@@ -209,7 +208,7 @@ SetupRenderPassAttachments(
     lim := st.limits
     if d.colors.Len() > lim.max_color_targets || (d.colors.Len() == 0 && d.depth.IsNone()) {
         fail Invalid(
-            misuse: if d.colors.Len() > lim.max_color_targets { Misuse.LimitExceeded } else { Misuse.ExtentMismatch },
+            misuse: if d.colors.Len() > lim.max_color_targets { .LimitExceeded } else { .ExtentMismatch },
             at: -1,
         )
     }
@@ -221,7 +220,7 @@ SetupRenderPassAttachments(
     for ci in 0..d.colors.Len() {
         ca := &d.colors[ci]
         if ca.target.device != serial || !st.views.IsLive(ca.target.slot, ca.target.generation) {
-            fail Invalid(misuse: Misuse.StaleHandle, at: ci)
+            fail Invalid(misuse: .StaleHandle, at: ci)
         }
         ve := st.views.Get(ca.target.slot)
         ve_fmt := ve.format
@@ -237,7 +236,7 @@ SetupRenderPassAttachments(
         ve_h := ve.height
         if !ve.usage.render_target || ve_lc != 1 || IsDepthStencilFormat(ve_fmt) {
             fail Invalid(
-                misuse: if IsDepthStencilFormat(ve_fmt) { Misuse.FormatMismatch } else { Misuse.BadUsage },
+                misuse: if IsDepthStencilFormat(ve_fmt) { .FormatMismatch } else { .BadUsage },
                 at: ci,
             )
         }
@@ -246,9 +245,9 @@ SetupRenderPassAttachments(
             h = ve_h
             samples = ve_samples
         } else if ve_w != w || ve_h != h {
-            fail Invalid(misuse: Misuse.ExtentMismatch, at: ci)
+            fail Invalid(misuse: .ExtentMismatch, at: ci)
         } else if ve_samples != samples {
-            fail Invalid(misuse: Misuse.SamplesMismatch, at: ci)
+            fail Invalid(misuse: .SamplesMismatch, at: ci)
         }
         st.pass_shadow.color_formats[ci] = ve_fmt
         st.pass_shadow.attaches[st.pass_shadow.attach_count] = PassAttachRec(
@@ -287,17 +286,17 @@ SetupRenderPassAttachments(
         match ca.resolve {
             some(rv) {
                 if rv.device != serial || !st.views.IsLive(rv.slot, rv.generation) {
-                    fail Invalid(misuse: Misuse.StaleHandle, at: ci)
+                    fail Invalid(misuse: .StaleHandle, at: ci)
                 }
                 rve := st.views.Get(rv.slot)
                 if ve_samples != 4 || rve.samples != 1 {
-                    fail Invalid(misuse: Misuse.SamplesMismatch, at: ci)
+                    fail Invalid(misuse: .SamplesMismatch, at: ci)
                 }
                 if rve.width != w || rve.height != h {
-                    fail Invalid(misuse: Misuse.ExtentMismatch, at: ci)
+                    fail Invalid(misuse: .ExtentMismatch, at: ci)
                 }
                 if FormatIndex(rve.format) != FormatIndex(ve_fmt) {
-                    fail Invalid(misuse: Misuse.FormatMismatch, at: ci)
+                    fail Invalid(misuse: .FormatMismatch, at: ci)
                 }
                 r_vnh = rve.native_handle
                 if rve.tex_slot != 0 {
@@ -355,21 +354,21 @@ SetupRenderPassAttachments(
                 da.target.slot,
                 da.target.generation,
             ) {
-                fail Invalid(misuse: Misuse.StaleHandle, at: -1)
+                fail Invalid(misuse: .StaleHandle, at: -1)
             }
             dve := st.views.Get(da.target.slot)
             dve_fmt := dve.format
             if !dve.usage.render_target || dve.layer_count != 1 || !IsDepthStencilFormat(dve_fmt) {
                 fail Invalid(
-                    misuse: if !IsDepthStencilFormat(dve_fmt) { Misuse.FormatMismatch } else { Misuse.BadUsage },
+                    misuse: if !IsDepthStencilFormat(dve_fmt) { .FormatMismatch } else { .BadUsage },
                     at: -1,
                 )
             }
             if w >= 0 && (dve.width != w || dve.height != h) {
-                fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
+                fail Invalid(misuse: .ExtentMismatch, at: -1)
             }
             if samples >= 0 && dve.samples != samples {
-                fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
+                fail Invalid(misuse: .SamplesMismatch, at: -1)
             }
             if w < 0 {
                 w = dve.width
@@ -444,7 +443,7 @@ SetupRenderPassAttachments(
     }
     prec.width = w
     prec.height = h
-    st.stream.passes.Push(a, prec) else fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+    st.stream.passes.Push(a, prec) else fail Invalid(misuse: .LimitExceeded, at: -1)
     pidx := Cast[u32](st.stream.passes.Len() - 1)
     st.pass_shadow.pass_idx = pidx
     st.pass_shadow.extent_w = w
@@ -473,14 +472,11 @@ export Encoder.RenderPass(mut self, d: &PassDesc): RenderPass from self {
         return RenderPass(enc: self, pipeline: 0, dirty: 0)
     }
     loc := st.stream.Write2(a, mut st.chunk_pool, PackHdr(OpBarrierRef, 2, 0, 0), 0) else {
-        st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+        st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
         return RenderPass(enc: self, pipeline: 0, dirty: 0)
     }
     st.pass_shadow.barrier_loc = loc
-    is_dx := match &st.native {
-        .Dx(..) { true }
-        _ { false }
-    }
+    is_dx := &st.native is .Dx(..)
     if is_dx {
         _ = st.stream.Write2(
             a,
@@ -488,7 +484,7 @@ export Encoder.RenderPass(mut self, d: &PassDesc): RenderPass from self {
             PackHdr(OpBeginRendering, 2, Cast[u16](d.colors.Len()), pass_idx),
             PackU32Pair(Cast[u32](w), Cast[u32](h)),
         ) else {
-            st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+            st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
         }
         return RenderPass(enc: self, pipeline: 0, dirty: 0)
     }
@@ -582,7 +578,7 @@ export Encoder.RenderPass(mut self, d: &PassDesc): RenderPass from self {
         cur += 2
     }
     _ = st.stream.WriteSlice(a, mut st.chunk_pool, words[0..cur]) else {
-        st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+        st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
     }
     return RenderPass(enc: self, pipeline: 0, dirty: 0)
 }
@@ -593,7 +589,7 @@ export RenderPass.SetPipeline(mut self, p: &RenderPipeline) {
     st := self.enc.dev.state.Mut()
     if st.stream.HasError() { return }
     if p.device != self.enc.dev.serial || !st.render_pipes.IsLive(p.slot, p.generation) {
-        st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
+        st.stream.RecordError(.StaleHandle, st.stream.cmd_count)
         return
     }
     pe := st.render_pipes.Get(p.slot)
@@ -611,14 +607,14 @@ export RenderPass.SetPipeline(mut self, p: &RenderPipeline) {
     sh := mut st.pass_shadow
     if pe_tcnt != sh.color_count || pe_samples != sh.samples {
         st.stream.RecordError(
-            if pe_samples != sh.samples { Misuse.SamplesMismatch } else { Misuse.FormatMismatch },
+            if pe_samples != sh.samples { .SamplesMismatch } else { .FormatMismatch },
             st.stream.cmd_count,
         )
         return
     }
     for ti in 0..pe_tcnt {
         if FormatIndex(pe_tfmts[ti]) != FormatIndex(sh.color_formats[ti]) {
-            st.stream.RecordError(Misuse.FormatMismatch, st.stream.cmd_count)
+            st.stream.RecordError(.FormatMismatch, st.stream.cmd_count)
             return
         }
     }
@@ -627,19 +623,19 @@ export RenderPass.SetPipeline(mut self, p: &RenderPipeline) {
             match sh.depth_format {
                 some(b) {
                     if FormatIndex(a) != FormatIndex(b) {
-                        st.stream.RecordError(Misuse.FormatMismatch, st.stream.cmd_count)
+                        st.stream.RecordError(.FormatMismatch, st.stream.cmd_count)
                         return
                     }
                 }
                 none {
-                    st.stream.RecordError(Misuse.FormatMismatch, st.stream.cmd_count)
+                    st.stream.RecordError(.FormatMismatch, st.stream.cmd_count)
                     return
                 }
             }
         }
         none {
             if sh.depth_format.IsSome() {
-                st.stream.RecordError(Misuse.FormatMismatch, st.stream.cmd_count)
+                st.stream.RecordError(.FormatMismatch, st.stream.cmd_count)
                 return
             }
         }
@@ -694,21 +690,21 @@ export RenderPass.SetVertexBuffer(mut self, slot: int, b: &Buffer, offset: int) 
     st := self.enc.dev.state.Mut()
     if st.stream.HasError() { return }
     if slot < 0 || slot >= st.limits.max_vertex_buffers {
-        st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+        st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
         return
     }
     if b.device != self.enc.dev.serial || !st.buffers.IsLive(b.slot, b.generation) {
-        st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
+        st.stream.RecordError(.StaleHandle, st.stream.cmd_count)
         return
     }
     be := st.buffers.Get(b.slot)
     be_size := be.size
     if !be.usage.vertex {
-        st.stream.RecordError(Misuse.BadUsage, st.stream.cmd_count)
+        st.stream.RecordError(.BadUsage, st.stream.cmd_count)
         return
     }
     if offset < 0 || offset > be_size {
-        st.stream.RecordError(Misuse.RangeOutOfBounds, st.stream.cmd_count)
+        st.stream.RecordError(.RangeOutOfBounds, st.stream.cmd_count)
         return
     }
     UseBuffer(mut st.buffers, mut st.stream, b.slot, st.serials.next)
@@ -728,19 +724,19 @@ export RenderPass.SetIndexBuffer(mut self, b: &Buffer, format: IndexFormat, offs
     st := self.enc.dev.state.Mut()
     if st.stream.HasError() { return }
     if b.device != self.enc.dev.serial || !st.buffers.IsLive(b.slot, b.generation) {
-        st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
+        st.stream.RecordError(.StaleHandle, st.stream.cmd_count)
         return
     }
     be := st.buffers.Get(b.slot)
     be_size := be.size
     if !be.usage.index {
-        st.stream.RecordError(Misuse.BadUsage, st.stream.cmd_count)
+        st.stream.RecordError(.BadUsage, st.stream.cmd_count)
         return
     }
     esz := IndexByteSize(format)
     if offset < 0 || offset > be_size || offset % esz != 0 {
         st.stream.RecordError(
-            if offset % esz != 0 { Misuse.AlignmentOffset } else { Misuse.RangeOutOfBounds },
+            if offset % esz != 0 { .AlignmentOffset } else { .RangeOutOfBounds },
             st.stream.cmd_count,
         )
         return
@@ -769,7 +765,7 @@ export RenderPass.SetViewport(
     st := self.enc.dev.state.Mut()
     if st.stream.HasError() { return }
     if w <= 0.0 || h <= 0.0 || min_depth < 0.0 || max_depth > 1.0 || min_depth > max_depth {
-        st.stream.RecordError(Misuse.ExtentMismatch, st.stream.cmd_count)
+        st.stream.RecordError(.ExtentMismatch, st.stream.cmd_count)
         return
     }
     sh := mut st.pass_shadow
@@ -791,7 +787,7 @@ export RenderPass.SetScissor(mut self, x: int, y: int, w: int, h: int) {
     st := self.enc.dev.state.Mut()
     if st.stream.HasError() { return }
     if x < 0 || y < 0 || w < 0 || h < 0 {
-        st.stream.RecordError(Misuse.ExtentMismatch, st.stream.cmd_count)
+        st.stream.RecordError(.ExtentMismatch, st.stream.cmd_count)
         return
     }
     sh := mut st.pass_shadow
@@ -838,18 +834,18 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
     sh := mut st.pass_shadow
     for vi in 0..sh.pipe_vb_count {
         if sh.vb_slots[vi] == 0 {
-            st.stream.RecordError(Misuse.VertexBufferMissing, st.stream.cmd_count)
+            st.stream.RecordError(.VertexBufferMissing, st.stream.cmd_count)
             return false
         }
     }
     if need_index && sh.ib_slot == 0 {
-        st.stream.RecordError(Misuse.IndexBufferMissing, st.stream.cmd_count)
+        st.stream.RecordError(.IndexBufferMissing, st.stream.cmd_count)
         return false
     }
     if (sh.dirty & DirtyPipeline) != 0 {
         nh := st.render_pipes.Get(sh.pipeline_slot).native_handle
         _ = st.stream.Write2(a, mut st.chunk_pool, PackHdr(OpSetPipeline, 2, 0, 0), nh) else {
-            st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+            st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
             return false
         }
     }
@@ -862,7 +858,7 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
                 for ai in 0..sh.attach_count {
                     att := &sh.attaches[ai]
                     if PassTexUseOverlaps(att, bt) && !att.is_read_only_depth {
-                        st.stream.RecordError(Misuse.AttachmentAlsoBound, st.stream.cmd_count)
+                        st.stream.RecordError(.AttachmentAlsoBound, st.stream.cmd_count)
                         return false
                     }
                 }
@@ -920,7 +916,7 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
                 nh,
                 PackU32Pair(Cast[u32](sh.vb_offsets[vi]), Cast[u32](sh.vb_sizes[vi])),
             ) else {
-                st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+                st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
                 return false
             }
         }
@@ -931,7 +927,7 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
             return false
         }
         nh := st.buffers.Get(sh.ib_slot).native_handle
-        fmt_u := if sh.ib_fmt == IndexFormat.Uint32 { u16(1) } else { u16(0) }
+        fmt_u := if sh.ib_fmt == .Uint32 { u16(1) } else { u16(0) }
         _ = st.stream.Write3(
             a,
             mut st.chunk_pool,
@@ -939,7 +935,7 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
             nh,
             Cast[u64](sh.ib_offset),
         ) else {
-            st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+            st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
             return false
         }
     }
@@ -952,7 +948,7 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
             PackU32Pair(F32ToU32(sh.vp_w), F32ToU32(sh.vp_h)),
             PackU32Pair(F32ToU32(sh.vp_min), F32ToU32(sh.vp_max)),
         ) else {
-            st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+            st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
             return false
         }
     }
@@ -964,7 +960,7 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
             PackU32Pair(Cast[u32](sh.sc_x), Cast[u32](sh.sc_y)),
             PackU32Pair(Cast[u32](sh.sc_w), Cast[u32](sh.sc_h)),
         ) else {
-            st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+            st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
             return false
         }
     }
@@ -976,7 +972,7 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
             PackU32Pair(F32ToU32(sh.blend_r), F32ToU32(sh.blend_g)),
             PackU32Pair(F32ToU32(sh.blend_b), F32ToU32(sh.blend_a)),
         ) else {
-            st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+            st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
             return false
         }
     }
@@ -987,7 +983,7 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
             PackHdr(OpSetStencilRef, 2, 0, sh.stencil_ref),
             0,
         ) else {
-            st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+            st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
             return false
         }
     }
@@ -1008,7 +1004,7 @@ export RenderPass.Draw(
     if self.enc.dev.state.Ref().stream.HasError() { return }
     if (self.dirty != 0 || self.pipeline == 0) && !self.FlushDraw(false) { return }
     if vertices < 0 || instances < 0 || first_vertex < 0 || first_instance < 0 {
-        self.enc.RecordMisuse(Misuse.RangeOutOfBounds)
+        self.enc.RecordMisuse(.RangeOutOfBounds)
         return
     }
     a := self.enc.dev.heap.Alloc()
@@ -1020,7 +1016,7 @@ export RenderPass.Draw(
         PackU32Pair(Cast[u32](instances), Cast[u32](first_vertex)),
         Cast[u64](first_instance),
     ) else {
-        st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+        st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
     }
 }
 
@@ -1043,11 +1039,11 @@ export RenderPass.DrawIndexed(
         if !self.FlushDraw(true) { return }
     }
     if indices < 0 || instances < 0 || first_index < 0 || first_instance < 0 {
-        self.enc.RecordMisuse(Misuse.RangeOutOfBounds)
+        self.enc.RecordMisuse(.RangeOutOfBounds)
         return
     }
     if !IndexRangeFits(&self.enc.dev.state.Ref().pass_shadow, indices, first_index) {
-        self.enc.RecordMisuse(Misuse.RangeOutOfBounds)
+        self.enc.RecordMisuse(.RangeOutOfBounds)
         return
     }
     a := self.enc.dev.heap.Alloc()
@@ -1060,7 +1056,7 @@ export RenderPass.DrawIndexed(
         PackU32Pair(Trunc[u32](base_vertex), Cast[u32](first_instance)),
         0,
     ) else {
-        st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+        st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
     }
 }
 
@@ -1072,23 +1068,23 @@ export RenderPass.DrawIndirect(mut self, args: &Buffer, offset: int) {
     a := self.enc.dev.heap.Alloc()
     st := self.enc.dev.state.Mut()
     if args.device != self.enc.dev.serial || !st.buffers.IsLive(args.slot, args.generation) {
-        st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
+        st.stream.RecordError(.StaleHandle, st.stream.cmd_count)
         return
     }
     be := st.buffers.Get(args.slot)
     if !be.usage.indirect {
-        st.stream.RecordError(Misuse.BadUsage, st.stream.cmd_count)
+        st.stream.RecordError(.BadUsage, st.stream.cmd_count)
         return
     }
     if offset < 0 || offset % 4 != 0 {
         st.stream.RecordError(
-            if offset < 0 { Misuse.RangeOutOfBounds } else { Misuse.AlignmentOffset },
+            if offset < 0 { .RangeOutOfBounds } else { .AlignmentOffset },
             st.stream.cmd_count,
         )
         return
     }
     if i64(be.size) < 16 || i64(offset) > i64(be.size) - 16 {
-        st.stream.RecordError(Misuse.RangeOutOfBounds, st.stream.cmd_count)
+        st.stream.RecordError(.RangeOutOfBounds, st.stream.cmd_count)
         return
     }
     nh := be.native_handle
@@ -1104,7 +1100,7 @@ export RenderPass.DrawIndirect(mut self, args: &Buffer, offset: int) {
         nh,
         Cast[u64](offset),
     ) else {
-        st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+        st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
     }
 }
 
@@ -1119,23 +1115,23 @@ export RenderPass.DrawIndexedIndirect(mut self, args: &Buffer, offset: int) {
     a := self.enc.dev.heap.Alloc()
     st := self.enc.dev.state.Mut()
     if args.device != self.enc.dev.serial || !st.buffers.IsLive(args.slot, args.generation) {
-        st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
+        st.stream.RecordError(.StaleHandle, st.stream.cmd_count)
         return
     }
     be := st.buffers.Get(args.slot)
     if !be.usage.indirect {
-        st.stream.RecordError(Misuse.BadUsage, st.stream.cmd_count)
+        st.stream.RecordError(.BadUsage, st.stream.cmd_count)
         return
     }
     if offset < 0 || offset % 4 != 0 {
         st.stream.RecordError(
-            if offset < 0 { Misuse.RangeOutOfBounds } else { Misuse.AlignmentOffset },
+            if offset < 0 { .RangeOutOfBounds } else { .AlignmentOffset },
             st.stream.cmd_count,
         )
         return
     }
     if i64(be.size) < 20 || i64(offset) > i64(be.size) - 20 {
-        st.stream.RecordError(Misuse.RangeOutOfBounds, st.stream.cmd_count)
+        st.stream.RecordError(.RangeOutOfBounds, st.stream.cmd_count)
         return
     }
     nh := be.native_handle
@@ -1151,7 +1147,7 @@ export RenderPass.DrawIndexedIndirect(mut self, args: &Buffer, offset: int) {
         nh,
         Cast[u64](offset),
     ) else {
-        st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+        st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
     }
 }
 
@@ -1165,7 +1161,7 @@ export RenderPass.PopDebugGroup(mut self) {
     st := self.enc.dev.state.Mut()
     if st.stream.HasError() { return }
     if st.stream.debug_depth <= st.stream.pass_debug_base {
-        st.stream.RecordError(Misuse.DebugGroupUnbalanced, st.stream.cmd_count)
+        st.stream.RecordError(.DebugGroupUnbalanced, st.stream.cmd_count)
         return
     }
     self.enc.PopDebugGroup()
@@ -1177,7 +1173,7 @@ export RenderPass.End(self) {
     a := enc.dev.heap.Alloc()
     st := enc.dev.state.Mut()
     if st.stream.debug_depth != st.stream.pass_debug_base {
-        st.stream.RecordError(Misuse.DebugGroupUnbalanced, st.stream.cmd_count)
+        st.stream.RecordError(.DebugGroupUnbalanced, st.stream.cmd_count)
     }
     if !st.stream.HasError() {
         bstart := st.stream.barriers.Len()
@@ -1200,7 +1196,7 @@ export RenderPass.End(self) {
                 mut st.stream.undo,
                 bug,
             ) else {
-                st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+                st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
                 break
             }
         }
@@ -1217,7 +1213,7 @@ export RenderPass.End(self) {
                 mut st.stream.undo,
                 bug,
             ) else {
-                st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+                st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
                 break
             }
         }
@@ -1234,7 +1230,7 @@ export RenderPass.End(self) {
             mut st.chunk_pool,
             PackHdr(OpEndRendering, 1, 0, st.pass_shadow.pass_idx),
         ) else {
-            st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+            st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
         }
     }
 }

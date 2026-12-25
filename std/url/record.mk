@@ -90,12 +90,7 @@ Credentials(url: &Record): bool {
 
 // IsEmptyHost is whether host is the empty host.
 IsEmptyHost(host: &?HostValue): bool {
-    if h := *host {
-        return match h {
-            .Empty { true }
-            _ { false }
-        }
-    }
+    if h := *host { return h is .Empty }
     return false
 }
 
@@ -357,11 +352,11 @@ SerializeSame(a: &Arena, url: &Record, src: str): OutOfMemory!?Url from a {
 // it.
 PublicHost(h: &HostValue, text: str): Host from text {
     return match *h {
-        .Domain { Host.Domain(name: text) }
-        .Opaque { Host.Opaque(text) }
-        .Ipv4(addr) { Host.Ipv4(addr) }
-        .Ipv6(pieces) { Host.Ipv6(addr: PiecesToBytes(&pieces)) }
-        .Empty { Host.Empty }
+        .Domain { .Domain(name: text) }
+        .Opaque { .Opaque(text) }
+        .Ipv4(addr) { .Ipv4(addr) }
+        .Ipv6(pieces) { .Ipv6(addr: PiecesToBytes(&pieces)) }
+        .Empty { .Empty }
     }
 }
 
@@ -403,11 +398,11 @@ RecordOf(a: &Arena, u: &Url): OutOfMemory!Record from a {
     }
     host: ?HostValue = if h := u.host_value {
         some(match h {
-            .Domain { HostValue.Domain(name: href[u.host_start..u.host_end]) }
-            .Opaque { HostValue.Opaque(text: href[u.host_start..u.host_end]) }
-            .Ipv4(addr) { HostValue.Ipv4(addr) }
-            .Ipv6(addr) { HostValue.Ipv6(pieces: BytesToPieces(&addr)) }
-            .Empty { HostValue.Empty }
+            .Domain { .Domain(name: href[u.host_start..u.host_end]) }
+            .Opaque { .Opaque(text: href[u.host_start..u.host_end]) }
+            .Ipv4(addr) { .Ipv4(addr) }
+            .Ipv6(addr) { .Ipv6(pieces: BytesToPieces(&addr)) }
+            .Empty { .Empty }
         })
     } else {
         none

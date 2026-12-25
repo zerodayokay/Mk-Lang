@@ -105,8 +105,8 @@ Uuid.Encode(&self, dst: mut []u8) {
             pos += 1
         }
         b := self.octets[i]
-        dst[pos] = digits[int(b >> 4)]
-        dst[pos + 1] = digits[int(b & 0x0F)]
+        dst[pos] = digits[b >> 4]
+        dst[pos + 1] = digits[b & 0x0F]
         pos += 2
     }
 }

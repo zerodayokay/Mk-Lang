@@ -8,7 +8,6 @@
 // admin, S system), the verdict digit, the certificate (r the root, l the
 // leaf, x bytes that do not parse), then '|' and the trusted ones in order.
 
-import std.core
 import std.fs
 import std.raw
 import std.runtime
@@ -111,7 +110,7 @@ KtNames(a: &Arena, pool: []Certificate): str from a {
         s = if Same(
             c.data,
             KtDer(a, b'r'),
-        ) { a.Fmt("{s}r", (s)).Must() } else { a.Fmt("{s}l", (s)).Must() }
+        ) { a.Fmt("{s}r").Must() } else { a.Fmt("{s}l").Must() }
     }
     return s
 }
@@ -134,7 +133,7 @@ test "Keychain-Verdict each rule of the trust settings, by table" (sys: &System)
         }
         got := KtNames(a, KtTrusted(a, KtRecords(a, c[0..bar])))
         if got != c[bar + 1..] {
-            sys.Print("case {c}: got {got}\n", (c, got)) else {}
+            sys.Print("case {c}: got {got}\n") else {}
             bad += 1
         }
     }
@@ -190,7 +189,7 @@ test "Keychain-Sim a simulated Io never reaches the Keychain; SystemRoots reads 
     fs.MakeDirAll(io, "/etc/ssl").Must()
     fs.WriteAll(io, "/etc/ssl/cert.pem", SpRoot.AsBytes()).Must()
     pool := SystemRoots(a, io).Must()
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         Assert(pool.system && pool.certs.Len() == 0)
     } else {
         want := ParsePem(a, SpRoot).Must()
@@ -205,23 +204,23 @@ test "Keychain-Native KeychainRoots is Unsupported off macOS; on macOS it names 
     // stack.
     r := runtime.Blocking(
         sys.io,
-        KcJob(out: mut small, value: 0, err: core.SysErr.None),
+        KcJob(out: mut small, value: 0, err: .None),
         KcRun,
     ).Must()
-    if Target.os != core.Os.Macos {
-        Assert(r.err == core.SysErr.Unsupported)
+    if Target.os != .Macos {
+        Assert(r.err == .Unsupported)
         var out := List[Certificate].New(sys.arena)
         Assert(!KcAdd(sys.arena, sys.io, mut out).Must() && out.Len() == 0)
         return
     }
-    Assert(r.err == core.SysErr.None && r.value > 8)
+    Assert(r.err == .None && r.value > 8)
     for b in small {
         Assert(b == 0xAA)
     }
 }
 
 test "Keychain-Native on macOS the records hold Apple's roots, and SystemRoots is their trusted set" (sys: &System) {
-    if Target.os != core.Os.Macos { return }
+    if Target.os != .Macos { return }
     a := sys.arena
     got := KcLoad(a, sys.io).Must()
     recs := got else {
@@ -266,5 +265,5 @@ test "Keychain-Env [env SSL_CERT_FILE=/mk-x509-no-such-file SSL_CERT_DIR=/mk-x50
     file := sys.Env("SSL_CERT_FILE") else return
     if file != "/mk-x509-no-such-file" { return }
     pool := SystemRoots(sys.arena, sys.io).Must()
-    Assert(pool.certs.Len() == 0 && pool.system == (Target.os == core.Os.Windows))
+    Assert(pool.certs.Len() == 0 && pool.system == (Target.os == .Windows))
 }

@@ -28,7 +28,6 @@
 // are Apple's roots and are not asked. Every object copied or created here
 // is released before return; nothing CoreFoundation owns is kept.
 
-import std.core
 import std.raw
 
 // The frameworks' images. Both live in the dyld shared cache, which dlopen
@@ -111,9 +110,9 @@ struct KcKeys {
 /// own.
 export KeychainRoots(out: mut []u8): OsResult {
     sec := DlOpen(KcSecurity, 2)
-    if sec.err != core.SysErr.None { return NotBuilt() }
+    if sec.err != .None { return NotBuilt() }
     cf := DlOpen(KcFoundation, 2)
-    if cf.err != core.SysErr.None {
+    if cf.err != .None {
         DlClose(Trunc[uint](sec.value))
         return NotBuilt()
     }
@@ -126,7 +125,7 @@ export KeychainRoots(out: mut []u8): OsResult {
 // KcRead is KeychainRoots with both frameworks open.
 KcRead(sec: uint, cf: uint, out: mut []u8): OsResult {
     e := KcFind(sec, cf) else return NotBuilt()
-    k := KcMakeKeys(&e) else return OsResult(value: 0, err: core.SysErr.Other, os: 0)
+    k := KcMakeKeys(&e) else return OsResult(value: 0, err: .Other, os: 0)
     var at := 0
     for domain in [KcUser, KcAdmin, KcSystem] {
         (st, arr) := KcCopyCerts(&e, domain)
@@ -134,7 +133,7 @@ KcRead(sec: uint, cf: uint, out: mut []u8): OsResult {
         if st != 0 || arr == 0 {
             if domain == KcSystem {
                 KcFreeKeys(&e, &k)
-                return OsResult(value: 0, err: core.SysErr.Other, os: i64(st))
+                return OsResult(value: 0, err: .Other, os: i64(st))
             }
             continue
         }
@@ -148,7 +147,7 @@ KcRead(sec: uint, cf: uint, out: mut []u8): OsResult {
         KcRelease(&e, arr)
     }
     KcFreeKeys(&e, &k)
-    return OsResult(value: i64(at), err: core.SysErr.None, os: 0)
+    return OsResult(value: i64(at), err: .None, os: 0)
 }
 
 // KcPut appends cert's record at at when it fits in out and is the offset

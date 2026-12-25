@@ -64,7 +64,7 @@ export JsonNextSpecial(b: []u8, from: int): int {
     if from < 0 { return JsonNextSpecial(b, 0) }
     if from >= n { return n }
     var i := from
-    if Target.os != Os.Freestanding {
+    if Target.os != .Freestanding {
         if n -% i >= 64 && Cpu().Has("avx512bw") {
             j := JsonSpecialAvx512(b, i)
             if j +% 64 <= n { return j }
@@ -77,7 +77,7 @@ export JsonNextSpecial(b: []u8, from: int): int {
     }
     unsafe "0 <= i < n and every load is guarded against n" {
         bp := raw.Data(b)
-        if Target.os != Os.Freestanding {
+        if Target.os != .Freestanding {
             vq := Vec[u8, 16].Splat(0x22)
             vb := Vec[u8, 16].Splat(0x5C)
             vc := Vec[u8, 16].Splat(0x20)

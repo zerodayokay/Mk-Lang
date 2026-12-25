@@ -207,50 +207,50 @@ FormatIndex(f: TextureFormat): int {
 
 FormatByIndex(i: int): TextureFormat {
     return match i {
-        0 { TextureFormat.R8Unorm }
-        1 { TextureFormat.R8Snorm }
-        2 { TextureFormat.R8Uint }
-        3 { TextureFormat.R8Sint }
-        4 { TextureFormat.Rg8Unorm }
-        5 { TextureFormat.Rg8Snorm }
-        6 { TextureFormat.Rg8Uint }
-        7 { TextureFormat.Rg8Sint }
-        8 { TextureFormat.Rgba8Unorm }
-        9 { TextureFormat.Rgba8UnormSrgb }
-        10 { TextureFormat.Rgba8Snorm }
-        11 { TextureFormat.Rgba8Uint }
-        12 { TextureFormat.Rgba8Sint }
-        13 { TextureFormat.Bgra8Unorm }
-        14 { TextureFormat.Bgra8UnormSrgb }
-        15 { TextureFormat.Rgb10a2Unorm }
-        16 { TextureFormat.Rg11b10Ufloat }
-        17 { TextureFormat.R16Float }
-        18 { TextureFormat.Rg16Float }
-        19 { TextureFormat.Rgba16Float }
-        20 { TextureFormat.R16Uint }
-        21 { TextureFormat.R16Sint }
-        22 { TextureFormat.Rgba16Uint }
-        23 { TextureFormat.Rgba16Sint }
-        24 { TextureFormat.R32Float }
-        25 { TextureFormat.Rg32Float }
-        26 { TextureFormat.Rgba32Float }
-        27 { TextureFormat.R32Uint }
-        28 { TextureFormat.R32Sint }
-        29 { TextureFormat.Rg32Uint }
-        30 { TextureFormat.Rgba32Uint }
-        31 { TextureFormat.Depth16Unorm }
-        32 { TextureFormat.Depth32Float }
-        33 { TextureFormat.Depth24PlusStencil8 }
-        34 { TextureFormat.Depth32FloatStencil8 }
-        35 { TextureFormat.Bc1Unorm }
-        36 { TextureFormat.Bc1UnormSrgb }
-        37 { TextureFormat.Bc3Unorm }
-        38 { TextureFormat.Bc3UnormSrgb }
-        39 { TextureFormat.Bc4Unorm }
-        40 { TextureFormat.Bc5Unorm }
-        41 { TextureFormat.Bc6hUfloat }
-        42 { TextureFormat.Bc7Unorm }
-        _ { TextureFormat.Bc7UnormSrgb }
+        0 { .R8Unorm }
+        1 { .R8Snorm }
+        2 { .R8Uint }
+        3 { .R8Sint }
+        4 { .Rg8Unorm }
+        5 { .Rg8Snorm }
+        6 { .Rg8Uint }
+        7 { .Rg8Sint }
+        8 { .Rgba8Unorm }
+        9 { .Rgba8UnormSrgb }
+        10 { .Rgba8Snorm }
+        11 { .Rgba8Uint }
+        12 { .Rgba8Sint }
+        13 { .Bgra8Unorm }
+        14 { .Bgra8UnormSrgb }
+        15 { .Rgb10a2Unorm }
+        16 { .Rg11b10Ufloat }
+        17 { .R16Float }
+        18 { .Rg16Float }
+        19 { .Rgba16Float }
+        20 { .R16Uint }
+        21 { .R16Sint }
+        22 { .Rgba16Uint }
+        23 { .Rgba16Sint }
+        24 { .R32Float }
+        25 { .Rg32Float }
+        26 { .Rgba32Float }
+        27 { .R32Uint }
+        28 { .R32Sint }
+        29 { .Rg32Uint }
+        30 { .Rgba32Uint }
+        31 { .Depth16Unorm }
+        32 { .Depth32Float }
+        33 { .Depth24PlusStencil8 }
+        34 { .Depth32FloatStencil8 }
+        35 { .Bc1Unorm }
+        36 { .Bc1UnormSrgb }
+        37 { .Bc3Unorm }
+        38 { .Bc3UnormSrgb }
+        39 { .Bc4Unorm }
+        40 { .Bc5Unorm }
+        41 { .Bc6hUfloat }
+        42 { .Bc7Unorm }
+        _ { .Bc7UnormSrgb }
     }
 }
 
@@ -371,7 +371,7 @@ RowOf(f: TextureFormat): FormatRow {
             dxgi_srv: 28,
             vk_format: 37,
             guaranteed: Caps(true, true, true, true, true, true, false),
-            twin: some(TextureFormat.Rgba8UnormSrgb),
+            twin: some(.Rgba8UnormSrgb),
             ..zero
         ) }
         .Rgba8UnormSrgb { FormatRow(
@@ -386,7 +386,7 @@ RowOf(f: TextureFormat): FormatRow {
             dxgi_srv: 29,
             vk_format: 43,
             guaranteed: Caps(true, true, true, true, true, true, false),
-            twin: some(TextureFormat.Rgba8Unorm),
+            twin: some(.Rgba8Unorm),
             ..zero
         ) }
         .Rgba8Snorm { FormatRow(
@@ -439,7 +439,7 @@ RowOf(f: TextureFormat): FormatRow {
             dxgi_srv: 87,
             vk_format: 44,
             guaranteed: Caps(true, true, true, true, true, true, false),
-            twin: some(TextureFormat.Bgra8UnormSrgb),
+            twin: some(.Bgra8UnormSrgb),
             ..zero
         ) }
         .Bgra8UnormSrgb { FormatRow(
@@ -454,7 +454,7 @@ RowOf(f: TextureFormat): FormatRow {
             dxgi_srv: 91,
             vk_format: 50,
             guaranteed: Caps(true, true, true, true, true, true, false),
-            twin: some(TextureFormat.Bgra8Unorm),
+            twin: some(.Bgra8Unorm),
             ..zero
         ) }
         .Rgb10a2Unorm { FormatRow(
@@ -738,7 +738,7 @@ RowOf(f: TextureFormat): FormatRow {
             dxgi_srv: 71,
             vk_format: 133,
             guaranteed: Caps(true, true, false, false, false, false, false),
-            twin: some(TextureFormat.Bc1UnormSrgb),
+            twin: some(.Bc1UnormSrgb),
             ..zero
         ) }
         .Bc1UnormSrgb { FormatRow(
@@ -754,7 +754,7 @@ RowOf(f: TextureFormat): FormatRow {
             dxgi_srv: 72,
             vk_format: 134,
             guaranteed: Caps(true, true, false, false, false, false, false),
-            twin: some(TextureFormat.Bc1Unorm),
+            twin: some(.Bc1Unorm),
             ..zero
         ) }
         .Bc3Unorm { FormatRow(
@@ -769,7 +769,7 @@ RowOf(f: TextureFormat): FormatRow {
             dxgi_srv: 77,
             vk_format: 137,
             guaranteed: Caps(true, true, false, false, false, false, false),
-            twin: some(TextureFormat.Bc3UnormSrgb),
+            twin: some(.Bc3UnormSrgb),
             ..zero
         ) }
         .Bc3UnormSrgb { FormatRow(
@@ -785,7 +785,7 @@ RowOf(f: TextureFormat): FormatRow {
             dxgi_srv: 78,
             vk_format: 138,
             guaranteed: Caps(true, true, false, false, false, false, false),
-            twin: some(TextureFormat.Bc3Unorm),
+            twin: some(.Bc3Unorm),
             ..zero
         ) }
         .Bc4Unorm { FormatRow(
@@ -842,7 +842,7 @@ RowOf(f: TextureFormat): FormatRow {
             dxgi_srv: 98,
             vk_format: 145,
             guaranteed: Caps(true, true, false, false, false, false, false),
-            twin: some(TextureFormat.Bc7UnormSrgb),
+            twin: some(.Bc7UnormSrgb),
             ..zero
         ) }
         .Bc7UnormSrgb { FormatRow(
@@ -858,7 +858,7 @@ RowOf(f: TextureFormat): FormatRow {
             dxgi_srv: 99,
             vk_format: 146,
             guaranteed: Caps(true, true, false, false, false, false, false),
-            twin: some(TextureFormat.Bc7Unorm),
+            twin: some(.Bc7Unorm),
             ..zero
         ) }
     }

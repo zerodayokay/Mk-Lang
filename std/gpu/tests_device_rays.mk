@@ -70,7 +70,7 @@ RayRig.New(sys: &System, dev: mut Device): Error!RayRig {
         dev,
         RayQueryCsSpirvZ,
         RayQueryCsDxilZ,
-        Stage.Compute,
+        .Compute,
         "CsMain",
         "ray_cs",
     )
@@ -79,16 +79,16 @@ RayRig.New(sys: &System, dev: mut Device): Error!RayRig {
     hit_bytes := SizeOf[TestHit]()
     compute := Visibility(vertex: false, fragment: false, compute: true)
     bgl := try dev.NewBindGroupLayout(&[
-        LayoutEntry(binding: 0, visibility: compute, kind: BindingKind.TopLevel),
+        LayoutEntry(binding: 0, visibility: compute, kind: .TopLevel),
         LayoutEntry(
             binding: 1,
             visibility: compute,
-            kind: BindingKind.Storage(read_only: true, min_size: ray_bytes, stride: ray_bytes),
+            kind: .Storage(read_only: true, min_size: ray_bytes, stride: ray_bytes),
         ),
         LayoutEntry(
             binding: 2,
             visibility: compute,
-            kind: BindingKind.Storage(read_only: false, min_size: hit_bytes, stride: hit_bytes),
+            kind: .Storage(read_only: false, min_size: hit_bytes, stride: hit_bytes),
         ),
     ], "ray_bgl")
     onerr bgl.Close(dev)
@@ -120,14 +120,14 @@ RayRig.Close(self, dev: mut Device) {
 
 RayRig.Bind(&self, dev: mut Device, top: &TopLevel): Error!BindGroup {
     return try dev.NewBindGroup(&self.bgl, &[
-        BindEntry(binding: 0, bound: Bound.TopLevel(t: top)),
+        BindEntry(binding: 0, bound: .TopLevel(t: top)),
         BindEntry(
             binding: 1,
-            bound: Bound.Buffer(b: &self.rays, offset: 0, size: MaxTestRays * SizeOf[TestRay]()),
+            bound: .Buffer(b: &self.rays, offset: 0, size: MaxTestRays * SizeOf[TestRay]()),
         ),
         BindEntry(
             binding: 2,
-            bound: Bound.Buffer(b: &self.hits, offset: 0, size: MaxTestRays * SizeOf[TestHit]()),
+            bound: .Buffer(b: &self.hits, offset: 0, size: MaxTestRays * SizeOf[TestHit]()),
         ),
     ], "ray_bg")
 }

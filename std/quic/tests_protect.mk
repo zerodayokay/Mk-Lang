@@ -341,7 +341,7 @@ test "RFC 9001 A.5: the ChaCha20 short-header packet protects to the RFC bytes" 
         0x9a, 0xc3, 0x12, 0xa7, 0xf8, 0x77, 0x46, 0x8e, 0xbe, 0x69, 0x42, 0x27, 0x48, 0xad, 0x00, 0xa1,
         0x54, 0x43, 0xf1, 0x82, 0x03, 0xa0, 0x7d, 0x60, 0x60, 0xf6, 0x88, 0xf3, 0x0f, 0x21, 0x63, 0x2b,
     ]
-    k := KeysFrom(Suite.Chacha20Poly1305, &secret).Must()
+    k := KeysFrom(.Chacha20Poly1305, &secret).Must()
     want_iv: [12]u8 = [0xe0, 0x45, 0x9b, 0x34, 0x74, 0xbd, 0xd0, 0xe4, 0x4a, 0x41, 0xc1, 0x44]
     AssertBytesEq(&k.iv, &want_iv)
 
@@ -375,7 +375,7 @@ test "RFC 9001 A.5: the ChaCha20 short-header packet protects to the RFC bytes" 
     Assert(dn == 1 && out[0] == 0x01)
 
     // Verify NextKeys ("quic ku") matches A.5's ku vector.
-    _ = NextKeys(Suite.Chacha20Poly1305, mut secret).Must()
+    _ = NextKeys(.Chacha20Poly1305, mut secret).Must()
     want_ku: [32]u8 = [
         0x12, 0x23, 0x50, 0x47, 0x55, 0x03, 0x6d, 0x55, 0x63, 0x42, 0xee, 0x93, 0x61, 0xd2, 0x53, 0x42,
         0x1a, 0x82, 0x6c, 0x9e, 0xcd, 0xf3, 0xc7, 0x14, 0x86, 0x84, 0xb3, 0x6b, 0x71, 0x48, 0x81, 0xf9,
@@ -385,7 +385,7 @@ test "RFC 9001 A.5: the ChaCha20 short-header packet protects to the RFC bytes" 
 
 test "RFC 9001 5.4.2: the header protection sample starts 4 bytes after the packet number offset" (sys: &System) {
     var secret: [32]u8 = [0x22; 32]
-    k := KeysFrom(Suite.Aes128Gcm, &secret).Must()
+    k := KeysFrom(.Aes128Gcm, &secret).Must()
     dcid := CidFromSlice(b"\x10\x20\x30\x40\x50\x60\x70\x80")
     // 1-byte PN at pn_offset=9; sample must come from pkt[13..29].
     var pkt: [40]u8 = [0; 40]
@@ -407,7 +407,7 @@ test "RFC 9001 5.4.2: the header protection sample starts 4 bytes after the pack
 
 test "RFC 9001 5.4.2: a packet too short for a full header protection sample is dropped" (sys: &System) {
     var secret: [32]u8 = [0x33; 32]
-    var k := KeysFrom(Suite.Aes128Gcm, &secret).Must()
+    var k := KeysFrom(.Aes128Gcm, &secret).Must()
     var buf: [28]u8 = [0; 28]
     buf[0] = 0x40
     // pn_offset = 9 needs at least 29 bytes (9 + 4 + 16).
@@ -416,7 +416,7 @@ test "RFC 9001 5.4.2: a packet too short for a full header protection sample is 
 
     // And AES-256-GCM round trip + Wipe behaviour.
     var s48: [48]u8 = [0x44; 48]
-    var k256 := KeysFrom(Suite.Aes256Gcm, &s48).Must()
+    var k256 := KeysFrom(.Aes256Gcm, &s48).Must()
     dcid := CidFromSlice(b"\x01\x02\x03\x04\x05\x06\x07\x08")
     var pkt: [40]u8 = [0; 40]
     h := WriteShortHeader(mut pkt, &dcid, true, 7, 1).Must()

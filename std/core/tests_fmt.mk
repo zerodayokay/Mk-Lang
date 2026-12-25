@@ -28,7 +28,7 @@ struct FmtPair {
 
 impl Format for FmtPair {
     Format(&self, w: mut Writer): WriteError!void {
-        try Print(w, "({a}, {b})", (a: self.a, b: self.b))
+        try Print(w, "({self.a}, {self.b})")
     }
 }
 
@@ -52,25 +52,21 @@ test "every primitive Format" (sys: &System) {
     h: u64 = 18446744073709551615
     i: int = -1
     j: uint = 0
-    Assert(try ar.Fmt(
-        "x{a} {b} {c} {d}",
-        (a, b, c, d),
-    ) == "x-128 -32768 -2147483648 -9223372036854775808")
+    Assert(try ar.Fmt("x{a} {b} {c} {d}") == "x-128 -32768 -2147483648 -9223372036854775808")
     Assert(try ar.Fmt(
         "x{e} {f} {g} {h} {i} {j}",
-        (e, f, g, h, i, j),
     ) == "x255 65535 4294967295 18446744073709551615 -1 0")
     k: f32 = 0.1
     l: f64 = 0.1
     m: f64 = 1e21
     n: f64 = -0.0
-    Assert(try ar.Fmt("x{k} {l} {m} {n}", (k, l, m, n)) == "x0.1 0.1 1e+21 -0")
+    Assert(try ar.Fmt("x{k} {l} {m} {n}") == "x0.1 0.1 1e+21 -0")
     t := true
     u := 'é'
     v := "s\u{E9}"
-    Assert(try ar.Fmt("x{t} {u} {v}", (t, u, v)) == "xtrue \u{E9} s\u{E9}")
+    Assert(try ar.Fmt("x{t} {u} {v}") == "xtrue \u{E9} s\u{E9}")
     r := &a
-    Assert(try ar.Fmt("x{r}", (r)) == "x-128")
+    Assert(try ar.Fmt("x{r}") == "x-128")
 }
 
 test "Print writes through a Text writer" (sys: &System) {
@@ -80,7 +76,7 @@ test "Print writes through a Text writer" (sys: &System) {
     var w := t.Writer()
     x := 42
     try {
-        Print(mut w, "a{x}b\n", (x))
+        Print(mut w, "a{x}b\n")
         Print(mut w, "done\n")
         w.Flush()
     }
@@ -91,7 +87,7 @@ test "a user Format in a hole" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     p := FmtPair(a: 7, b: "seven")
-    Assert(try ar.Fmt("p={p}", (p)) == "p=(7, seven)")
+    Assert(try ar.Fmt("p={p}") == "p=(7, seven)")
 }
 
 test "hex, precision and braces" (sys: &System) {
@@ -101,11 +97,11 @@ test "hex, precision and braces" (sys: &System) {
     b: i8 = -2
     c: u64 = 0xDEADBEEF
     d := 0
-    Assert(try ar.Fmt("x{a:x} {b:x} {c:x} {d:x}", (a, b, c, d)) == "xffffffff fe deadbeef 0")
+    Assert(try ar.Fmt("x{a:x} {b:x} {c:x} {d:x}") == "xffffffff fe deadbeef 0")
     x := 3.14159
     y := 2.5
     z := 0.125
-    Assert(try ar.Fmt("x{x:.2} {y:.0} {z:.2} {x:.0}", (x, y, z)) == "x3.14 2 0.12 3")
+    Assert(try ar.Fmt("x{x:.2} {y:.0} {z:.2} {x:.0}") == "x3.14 2 0.12 3")
     Assert(try ar.Fmt("{{x}} {{") == "{x} {")
     Assert(try ar.Fmt("}}") == "}")
 }
@@ -130,7 +126,7 @@ test "many holes in one call" (sys: &System) {
     f := 6
     g := 7
     h := 8
-    Assert(try ar.Fmt("<{a}{b}{c}{d}{e}{f}{g}{h}>", (a, b, c, d, e, f, g, h)) == "<12345678>")
+    Assert(try ar.Fmt("<{a}{b}{c}{d}{e}{f}{g}{h}>") == "<12345678>")
 }
 
 test "FmtDump writes each field's name and value" (sys: &System) {
@@ -147,7 +143,7 @@ test "a user Format that fails inside Arena.Fmt is OutOfMemory" (sys: &System) {
     defer ar.Free()
     bad := FmtBad(n: 1)
     var got := 0
-    _ = ar.Fmt("x{bad}", (bad)) else e {
+    _ = ar.Fmt("x{bad}") else e {
         match e {
             OutOfMemory {
                 got = 1
@@ -156,7 +152,7 @@ test "a user Format that fails inside Arena.Fmt is OutOfMemory" (sys: &System) {
     }
     Assert(got == 1)
     // The arena still works after the failed call.
-    Assert(try ar.Fmt("y{got}", (got)) == "y1")
+    Assert(try ar.Fmt("y{got}") == "y1")
 }
 
 test "Text.Writer refuses invalid UTF-8" (sys: &System) {
@@ -222,10 +218,7 @@ test "Format for optionals, slices and lists" (sys: &System) {
     arr := ["a", "b c"]
     xs := arr[..]
     ys := arr[0..0]
-    Assert(try ar.Fmt(
-        "{o} {n} {s} {xs} {ys}",
-        (o, n, s, xs, ys),
-    ) == "some(3) none some(x y) [a, b c] []")
+    Assert(try ar.Fmt("{o} {n} {s} {xs} {ys}") == "some(3) none some(x y) [a, b c] []")
     var l := List[?int].New(&ar)
     try l.Push(some(1))
     try l.Push(none)
@@ -233,17 +226,14 @@ test "Format for optionals, slices and lists" (sys: &System) {
     var ll := List[[]str].New(&ar)
     try ll.Push(xs)
     try ll.Push(ys)
-    Assert(try ar.Fmt(
-        "{l} {e} {ll}",
-        (l: &l, e: &e, ll: &ll),
-    ) == "[some(1), none] [] [[a, b c], []]")
+    Assert(try ar.Fmt("{l} {e} {ll}") == "[some(1), none] [] [[a, b c], []]")
     p: ?FmtPair = some(FmtPair(a: 1, b: "q"))
-    Assert(try ar.Fmt("{p}", (p)) == "some((1, q))")
+    Assert(try ar.Fmt("{p}") == "some((1, q))")
     var h := HeapList[i8].New(sys.heap.Alloc())
     defer h.Free(sys.heap.Alloc())
     try h.Push(sys.heap.Alloc(), -128)
     try h.Push(sys.heap.Alloc(), 127)
-    Assert(try ar.Fmt("{h}", (h: &h)) == "[-128, 127]")
+    Assert(try ar.Fmt("{h}") == "[-128, 127]")
 }
 
 // PrintRow is a row printed by field paths.
@@ -266,7 +256,7 @@ impl Format for PrintRow {
 
 impl Format for PrintAt {
     Format(&self, w: mut Writer): WriteError!void {
-        try Print(w, "({x}, {y})", (x: self.x, y: self.y))
+        try Print(w, "({self.x}, {self.y})")
     }
 }
 
@@ -276,14 +266,13 @@ test "Print of field paths, nested, through a reference and through forwarders" 
     r := PrintRow(name: "ann", at: PrintAt(x: 255, y: 0.5), n: -9223372036854775807 - 1)
     Assert(try ar.Fmt(
         "{r.name} {r.at.x} {r.at.y:.2} {r.at} {r} {r.n}",
-        (r),
     ) == "ann 255 0.50 (255, 0.5) ann -9223372036854775808")
     p := &r
-    Assert(try ar.Fmt("{p.at.x:x}|{p.name}|{k}", (p, k: 1)) == "ff|ann|1")
+    Assert(try ar.Fmt("{p.at.x:x}|{p.name}|{k}", (k: 1)) == "ff|ann|1")
     var t := Text.New(sys.arena)
     var w := t.Writer()
     var c := PrintCon(w: mut w)
-    try PrintVia(mut c, "{r.name}={r.at.x}", (r))
+    try PrintVia(mut c, "{r.name}={r.at.x}")
     Assert(t.Str() == "ann=255")
 }
 
@@ -295,24 +284,18 @@ test "format specs: radix, sign and zero at every integer width and limit" (sys:
     c: i32 = -2147483648
     d: i64 = -9223372036854775807 - 1
     e: int = -9223372036854775807 - 1
-    Assert(try ar.Fmt(
-        "{a:x} {a:X} {a:b} {a:o} {a:+} {a:05}",
-        (a),
-    ) == "80 80 10000000 200 -128 -0128")
-    Assert(try ar.Fmt("{b:x} {b:o} {b:+08}", (b)) == "8000 100000 -0032768")
+    Assert(try ar.Fmt("{a:x} {a:X} {a:b} {a:o} {a:+} {a:05}") == "80 80 10000000 200 -128 -0128")
+    Assert(try ar.Fmt("{b:x} {b:o} {b:+08}") == "8000 100000 -0032768")
     Assert(try ar.Fmt(
         "{c:X} {c:o} {c:b}",
-        (c),
     ) == "80000000 20000000000 10000000000000000000000000000000")
     Assert(try ar.Fmt(
         "{d:x} {d:o} {d:+} {d:021}",
-        (d),
     ) == "8000000000000000 1000000000000000000000 -9223372036854775808 -09223372036854775808")
     Assert(try ar.Fmt(
         "{d:b}",
-        (d),
     ) == "1000000000000000000000000000000000000000000000000000000000000000")
-    Assert(try ar.Fmt("{e:X} {e:+}", (e)) == "8000000000000000 -9223372036854775808")
+    Assert(try ar.Fmt("{e:X} {e:+}") == "8000000000000000 -9223372036854775808")
     f: u8 = 255
     g: u16 = 65535
     h: u32 = 4294967295
@@ -320,22 +303,18 @@ test "format specs: radix, sign and zero at every integer width and limit" (sys:
     j: uint = 18446744073709551615
     Assert(try ar.Fmt(
         "{f:x} {f:X} {f:b} {f:o} {f:+} {f:06} {f:+06}",
-        (f),
     ) == "ff FF 11111111 377 +255 000255 +00255")
-    Assert(try ar.Fmt("{g:x} {g:o} {h:X} {h:o}", (g, h)) == "ffff 177777 FFFFFFFF 37777777777")
+    Assert(try ar.Fmt("{g:x} {g:o} {h:X} {h:o}") == "ffff 177777 FFFFFFFF 37777777777")
     Assert(try ar.Fmt(
         "{i:x} {i:o} {i:+} {j:X}",
-        (i, j),
     ) == "ffffffffffffffff 1777777777777777777777 +18446744073709551615 FFFFFFFFFFFFFFFF")
     Assert(try ar.Fmt(
         "{i:b}",
-        (i),
     ) == "1111111111111111111111111111111111111111111111111111111111111111")
     z := 0
     q: i8 = 127
     Assert(try ar.Fmt(
         "{z:x} {z:b} {z:o} {z:+} {z:03} {q:+04} {q:+05}",
-        (z, q),
     ) == "0 0 0 +0 000 +127 +0127")
 }
 
@@ -344,23 +323,20 @@ test "format specs: width, fill and align on any Format" (sys: &System) {
     defer ar.Free()
     u: u8 = 255
     s := "ab"
-    Assert(try ar.Fmt(
-        "{u:6}|{u:<6}|{u:^7}|{u:*^8}|{u:2}",
-        (u),
-    ) == "   255|255   |  255  |**255***|255")
-    Assert(try ar.Fmt("{s:5}|{s:>5}|{s:^5}|{s:-<4}|{s::>3}", (s)) == "ab   |   ab| ab  |ab--|:ab")
-    Assert(try ar.Fmt("{u:#>6x}|{u:#<10b}|{u}{u:x}{u:4}", (u)) == "####ff|11111111##|255ff 255")
-    Assert((try ar.Fmt("{s:255}", (s))).Len() == 255)
+    Assert(try ar.Fmt("{u:6}|{u:<6}|{u:^7}|{u:*^8}|{u:2}") == "   255|255   |  255  |**255***|255")
+    Assert(try ar.Fmt("{s:5}|{s:>5}|{s:^5}|{s:-<4}|{s::>3}") == "ab   |   ab| ab  |ab--|:ab")
+    Assert(try ar.Fmt("{u:#>6x}|{u:#<10b}|{u}{u:x}{u:4}") == "####ff|11111111##|255ff 255")
+    Assert((try ar.Fmt("{s:255}")).Len() == 255)
     a: i8 = -128
-    Assert(try ar.Fmt("{a:6}|{a:06}|{a:<6}|", (a)) == "  -128|-00128|-128  |")
+    Assert(try ar.Fmt("{a:6}|{a:06}|{a:<6}|") == "  -128|-00128|-128  |")
     p := FmtPair(a: 7, b: "seven")
-    Assert(try ar.Fmt("{p:>14}|{p:<14}|{p:3}", (p)) == "    (7, seven)|(7, seven)    |(7, seven)")
+    Assert(try ar.Fmt("{p:>14}|{p:<14}|{p:3}") == "    (7, seven)|(7, seven)    |(7, seven)")
     t := true
     v := "\u{E9}"
     o: ?int = some(3)
-    Assert(try ar.Fmt("{t:^6}|{v:4}|{o:>8}", (t, v, o)) == " true |\u{E9}  | some(3)")
+    Assert(try ar.Fmt("{t:^6}|{v:4}|{o:>8}") == " true |\u{E9}  | some(3)")
     r := PrintRow(name: "ann", at: PrintAt(x: 255, y: 0.5), n: 1)
-    Assert(try ar.Fmt("{r.name:>5}|{r.at.x:04x}|{r.at:<11}|", (r)) == "  ann|00ff|(255, 0.5) |")
+    Assert(try ar.Fmt("{r.name:>5}|{r.at.x:04x}|{r.at:<11}|") == "  ann|00ff|(255, 0.5) |")
 }
 
 test "format specs: floats with sign, zero, width and precision" (sys: &System) {
@@ -369,21 +345,19 @@ test "format specs: floats with sign, zero, width and precision" (sys: &System) 
     x := 3.14159
     n := -2.5
     z: f64 = -0.0
-    Assert(try ar.Fmt("{x:+.2} {n:+} {x:+} {z:+} {z}", (x, n, z)) == "+3.14 -2.5 +3.14159 -0 -0")
+    Assert(try ar.Fmt("{x:+.2} {n:+} {x:+} {z:+} {z}") == "+3.14 -2.5 +3.14159 -0 -0")
     Assert(try ar.Fmt(
         "{x:08.2} {n:08.2} {x:+08.2} {z:05} {z:+08.2}",
-        (x, n, z),
     ) == "00003.14 -0002.50 +0003.14 -0000 -0000.00")
-    Assert(try ar.Fmt("{x:>10.3}|{x:<10.3}|{x:^9.1}", (x)) == "     3.142|3.142     |   3.1   ")
+    Assert(try ar.Fmt("{x:>10.3}|{x:<10.3}|{x:^9.1}") == "     3.142|3.142     |   3.1   ")
     nan := try "nan".ParseFloat()
     inf := try "inf".ParseFloat()
     ninf := try "-inf".ParseFloat()
     Assert(try ar.Fmt(
         "{nan:+08.2}|{inf:+08.2}|{ninf:08}|{nan:+}|{inf:+}|{ninf:<6}|",
-        (nan, inf, ninf),
     ) == "     nan|    +inf|    -inf|nan|+inf|-inf  |")
     k: f32 = 0.1
-    Assert(try ar.Fmt("{k:+} {k:06.2} {k:.3}", (k)) == "+0.1 000.10 0.100")
+    Assert(try ar.Fmt("{k:+} {k:06.2} {k:.3}") == "+0.1 000.10 0.100")
 }
 
 test "format specs through Print and a forwarder" (sys: &System) {
@@ -406,27 +380,18 @@ test "radix by shift and mask, decimal by digit pairs, a shared entry" (sys: &Sy
     f: u64 = 18446744073709551615
     Assert(try ar.Fmt(
         "{a:+} {b:+} {c:+} {d:+} {e:+} {f:+}",
-        (a, b, c, d, e, f),
     ) == "+9 +10 +99 +100 +1000 +18446744073709551615")
-    Assert(try ar.Fmt(
-        "{a:03} {b:03} {c:03} {d:03} {e:03}",
-        (a, b, c, d, e),
-    ) == "009 010 099 100 1000")
+    Assert(try ar.Fmt("{a:03} {b:03} {c:03} {d:03} {e:03}") == "009 010 099 100 1000")
     Assert(try ar.Fmt(
         "{a:x} {b:x} {b:X} {d:x} {f:X} {f:o}",
-        (a, b, d, f),
     ) == "9 a A 64 FFFFFFFFFFFFFFFF 1777777777777777777777")
     Assert(try ar.Fmt(
         "{a:b} {b:b} {c:o} {d:o} {e:o} {e:010b}",
-        (a, b, c, d, e),
     ) == "1001 1010 143 144 1750 1111101000")
     n := -1234567
-    Assert(try ar.Fmt(
-        "{n} {n:x} {n:+} {n:010}",
-        (n),
-    ) == "-1234567 ffffffffffed2979 -1234567 -001234567")
+    Assert(try ar.Fmt("{n} {n:x} {n:+} {n:010}") == "-1234567 ffffffffffed2979 -1234567 -001234567")
     m: i32 = 255
-    Assert(try ar.Fmt("{m}|{m:X}|{m}|{m:o}", (m)) == "255|FF|255|377")
+    Assert(try ar.Fmt("{m}|{m:X}|{m}|{m:o}") == "255|FF|255|377")
 }
 
 // TfDecimalMatches is whether "{v}" writes v's decimal digits as one
@@ -441,7 +406,7 @@ TfDecimalMatches(ar: &Arena, v: u64): OutOfMemory!bool {
         x = x / 10
         if x == 0 { break }
     }
-    got := (try ar.Fmt("{v}", (v))).AsBytes()
+    got := (try ar.Fmt("{v}")).AsBytes()
     if got.Len() != 20 - i { return false }
     for k in 0..got.Len() {
         if got[k] != want[i + k] { return false }
@@ -462,9 +427,9 @@ TfSpecMatches(ar: &Arena, v: u64): OutOfMemory!bool {
         if x == 0 { break }
     }
     nd := 20 - i
-    plus := (try ar.Fmt("{v:+}", (v))).AsBytes()
+    plus := (try ar.Fmt("{v:+}")).AsBytes()
     if plus.Len() != nd + 1 || plus[0] != 0x2b { return false }
-    zero := (try ar.Fmt("{v:021}", (v))).AsBytes()
+    zero := (try ar.Fmt("{v:021}")).AsBytes()
     if zero.Len() != 21 { return false }
     for k in 0..21 - nd {
         if zero[k] != 0x30 { return false }
@@ -553,21 +518,19 @@ test "a hole with the zero flag pads itself, nan and inf with spaces" (sys: &Sys
     x := 3.14159
     Assert(try ar.Fmt(
         "{nan:08}|{inf:010}|{ninf:+08.2}|{inf:+03}|{nan:02}|",
-        (nan, inf, ninf),
     ) == "     nan|       inf|    -inf|+inf|nan|")
     Assert(try ar.Fmt(
         "{x:010}|{x:02.3}|{x:+09.4}|{x:>9.1}|",
-        (x),
     ) == "0003.14159|3.142|+003.1416|      3.1|")
     k: f32 = -1.5
     kn: f32 = 0.0 / 0.0
-    Assert(try ar.Fmt("{k:07.2}|{kn:+06}|", (k, kn)) == "-001.50|   nan|")
+    Assert(try ar.Fmt("{k:07.2}|{kn:+06}|") == "-001.50|   nan|")
     i := 123456
     j: i8 = -5
-    Assert(try ar.Fmt("{i:05}|{i:+09}|{j:04}|{j:4}|", (i, j)) == "123456|+00123456|-005|  -5|")
+    Assert(try ar.Fmt("{i:05}|{i:+09}|{j:04}|{j:4}|") == "123456|+00123456|-005|  -5|")
     var t := Text.New(sys.arena)
     var w := t.Writer()
-    try Print(mut w, "[{x:08.2}|{inf:+06}|{nan:6}]", (x, inf, nan))
+    try Print(mut w, "[{x:08.2}|{inf:+06}|{nan:6}]")
     Assert(t.Str() == "[00003.14|  +inf|   nan]")
 }
 
@@ -649,20 +612,17 @@ test "Print of field paths through a struct with no Format" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     r := FmtRow(name: "bolt", qty: 12, price: 0.25)
-    Assert(try ar.Fmt(
-        "{r.name:<12}{r.qty:>6}{r.price:>10.2}|",
-        (r),
-    ) == "bolt            12      0.25|")
+    Assert(try ar.Fmt("{r.name:<12}{r.qty:>6}{r.price:>10.2}|") == "bolt            12      0.25|")
     s := FmtShelf(row: r, at: 3)
-    Assert(try ar.Fmt("{s.at}:{s.row.name}x{s.row.qty}", (s)) == "3:boltx12")
+    Assert(try ar.Fmt("{s.at}:{s.row.name}x{s.row.qty}") == "3:boltx12")
     q := &r
-    Assert(try ar.Fmt("{q.name} {k}", (q, k: 1)) == "bolt 1")
+    Assert(try ar.Fmt("{q.name} {k}", (k: 1)) == "bolt 1")
     var t := Text.New(sys.arena)
     var w := t.Writer()
-    try Print(mut w, "{r.name}={r.qty};", (r))
+    try Print(mut w, "{r.name}={r.qty};")
     var c := PrintCon(w: mut w)
-    try c.Print("{r.price:.1};", (r))
-    try PrintVia(mut c, "{s.row.name:>5}", (s))
+    try c.Print("{r.price:.1};")
+    try PrintVia(mut c, "{s.row.name:>5}")
     Assert(t.Str() == "bolt=12;0.2; bolt")
     var ob: [64]u8 = [0; 64]
     var eb: [64]u8 = [0; 64]
@@ -676,8 +636,8 @@ test "Print of field paths through a struct with no Format" (sys: &System) {
     )
     unsafe "p outlives y, which only this block uses" {
         y := NewSystem(sys.args, sys.io, sys.arena, sys.heap, raw.OfMut(mut p))
-        try y.Print("{r.name:<6}{r.qty:>4}{r.price:>6.2}\n", (r))
-        try y.PrintErr("{r.qty:03}\n", (r))
+        try y.Print("{r.name:<6}{r.qty:>4}{r.price:>6.2}\n")
+        try y.PrintErr("{r.qty:03}\n")
         Assert(raw.Str(p.stdout.buf, p.stdout.len) == "bolt    12  0.25\n")
         Assert(raw.Str(p.stderr.buf, p.stderr.len) == "012\n")
     }

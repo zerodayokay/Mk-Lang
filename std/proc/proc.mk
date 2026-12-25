@@ -54,8 +54,8 @@ SignalCode(s: Signal): u32 {
 /// io cannot watch s at all. One runtime call; allocates nothing.
 export WaitSignal(io: Io, s: Signal): Canceled!void {
     r := core.IoSignal(io, SignalCode(s))
-    if r.err == core.SysErr.None { return }
-    if r.err == core.SysErr.Canceled { fail Canceled }
+    if r.err == .None { return }
+    if r.err == .Canceled { fail Canceled }
     raw.Fail(8, "proc.WaitSignal: the runtime cannot watch this signal")
 }
 
@@ -92,9 +92,9 @@ export WaitSignal(io: Io, s: Signal): Canceled!void {
 export Inherited(a: &Alloc, io: Io, into: mut HeapList[net.Passed]): Error!int {
     var ps: [64]rt.Passed = [Zero[rt.Passed](); 64]
     r := rt.InheritedFds(io, mut ps)
-    if r.err == core.SysErr.Unsupported { fail Unsupported }
-    if r.err == core.SysErr.Other && r.os == 0 { fail OutOfMemory }
-    if r.err != core.SysErr.None { fail Os(code: r.os) }
+    if r.err == .Unsupported { fail Unsupported }
+    if r.err == .Other && r.os == 0 { fail OutOfMemory }
+    if r.err != .None { fail Os(code: r.os) }
     k := Trunc[int](r.os)
     for i in 0..k {
         p := net.Passed.Adopt(ps[i])
@@ -154,7 +154,7 @@ export Executable(a: &Arena, io: Io): Error!str from a {
 // args[0] for an empty one): Os(0) when the OS gives none, or one that is
 // not UTF-8. One system call; allocates the buffer ExePath fills in x.
 ExeIn(x: &Arena): Error!str from x {
-    n := if Target.os == core.Os.Windows { CandBytes } else { ExePathMax }
+    n := if Target.os == .Windows { CandBytes } else { ExePathMax }
     buf := try x.Slice[u8](n)
     k := sys.ExePath(mut buf[..])
     if k <= 0 { fail Os(code: 0) }

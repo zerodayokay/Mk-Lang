@@ -13,7 +13,6 @@
 
 import std.core
 import std.http.fields
-import std.net
 import std.task
 import std.time
 
@@ -164,7 +163,7 @@ EncodeStatusBlock(a: &Alloc, wr: mut WriteState, code: int): OutOfMemory!int {
         mut wr.hbuf.ItemsMut()[o..],
         ":status".AsBytes(),
         &status_bytes,
-        fields.Mode.Index,
+        .Index,
     ).Must()
     return o
 }
@@ -266,7 +265,7 @@ EncodeResponseBlock[F: fields.Field](
         mut wr.hbuf.ItemsMut()[o..],
         ":status".AsBytes(),
         &status_bytes,
-        fields.Mode.Index,
+        .Index,
     ).Must()
     for f in &list {
         n := f.Name()
@@ -274,7 +273,7 @@ EncodeResponseBlock[F: fields.Field](
         if !fields.Sendable(n) { continue }
         _ = fields.LowerName(n, v, mut wr.lower.ItemsMut()[0..n.Len()])
         ln := wr.lower.Items()[0..n.Len()]
-        mode := if f.Sensitive() || IsSensitiveName(ln) { fields.Mode.Never } else { fields.Mode.Index }
+        mode := if f.Sensitive() || IsSensitiveName(ln) { fields.Mode.Never } else { .Index }
         o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ln, v, mode).Must()
     }
     return o
@@ -294,26 +293,26 @@ EncodeRequestBlock[F: fields.Field](
         mut wr.hbuf.ItemsMut()[o..],
         ":method".AsBytes(),
         pseudo.method.AsBytes(),
-        fields.Mode.Index,
+        .Index,
     ).Must()
     o += wr.enc.Write(
         mut wr.hbuf.ItemsMut()[o..],
         ":scheme".AsBytes(),
         pseudo.scheme.AsBytes(),
-        fields.Mode.Index,
+        .Index,
     ).Must()
     o += wr.enc.Write(
         mut wr.hbuf.ItemsMut()[o..],
         ":path".AsBytes(),
         pseudo.path.AsBytes(),
-        fields.Mode.Index,
+        .Index,
     ).Must()
     if pseudo.authority.Len() > 0 {
         o += wr.enc.Write(
             mut wr.hbuf.ItemsMut()[o..],
             ":authority".AsBytes(),
             pseudo.authority.AsBytes(),
-            fields.Mode.Index,
+            .Index,
         ).Must()
     }
     for f in &list {
@@ -322,7 +321,7 @@ EncodeRequestBlock[F: fields.Field](
         if !fields.Sendable(n) { continue }
         _ = fields.LowerName(n, v, mut wr.lower.ItemsMut()[0..n.Len()])
         ln := wr.lower.Items()[0..n.Len()]
-        mode := if f.Sensitive() || IsSensitiveName(ln) { fields.Mode.Never } else { fields.Mode.Index }
+        mode := if f.Sensitive() || IsSensitiveName(ln) { fields.Mode.Never } else { .Index }
         o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ln, v, mode).Must()
     }
     return o
@@ -462,7 +461,7 @@ Conn.WriteTurnLocked(&self, io: Io, close_mode: bool): Error!bool {
         wg.Unlock()
         wog.Unlock()
         if should_shutdown {
-            self.NetConn().Shutdown(nc, net.Shutdown.Both) else {}
+            self.NetConn().Shutdown(nc, .Both) else {}
         }
         return false
     }
@@ -479,10 +478,7 @@ Conn.WriteTurnLocked(&self, io: Io, close_mode: bool): Error!bool {
         s.CancelAfter(limit)
         self.NetConn().WriteAll(wio, wout.Items()) else e {
             write_err = some(e)
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             expired = task.LimitHit(&s, canceled)
         }
     }
@@ -500,7 +496,7 @@ Conn.WriteTurnLocked(&self, io: Io, close_mode: bool): Error!bool {
         self.LingerAfterGoaway(io)
     }
     if should_shutdown {
-        self.NetConn().Shutdown(nc, net.Shutdown.Both) else {}
+        self.NetConn().Shutdown(nc, .Both) else {}
     }
     return true
 }
@@ -514,7 +510,7 @@ Conn.LingerAfterGoaway(&self, io: Io) {
     var buf: [4096]u8 = [0; 4096]
     scope s := io.Scope() {
         s.CancelAfter(limit)
-        conn.Shutdown(io, net.Shutdown.Write) else return
+        conn.Shutdown(io, .Write) else return
         var remaining := FaultLingerBytes
         for remaining > 0 {
             want := if remaining < buf.Len() { remaining } else { buf.Len() }

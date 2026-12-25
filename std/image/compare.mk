@@ -49,18 +49,18 @@ PixelMaxDiff(a: []u8, b: []u8, x: int, y: int, width: int, bpp: int, is_wide: bo
 /// nothing.
 export Compare(a: &Image, b: &Image, tolerance: int): Error!Difference {
     if a.width != b.width || a.height != b.height || !PixelsEq(a.pixels, b.pixels) {
-        fail Invalid(why: Why.SizeMismatch)
+        fail Invalid(why: .SizeMismatch)
     }
     bpp := BytesPerPixel(a.pixels)
-    if bpp == 0 || a.width <= 0 || a.height <= 0 { fail Invalid(why: Why.BadImage) }
+    if bpp == 0 || a.width <= 0 || a.height <= 0 { fail Invalid(why: .BadImage) }
     max_i64: i64 = 9223372036854775807
     w64 := Cast[i64](a.width)
     h64 := Cast[i64](a.height)
     bpp64 := Cast[i64](bpp)
-    if w64 > max_i64 / bpp64 || h64 > max_i64 / (w64 * bpp64) { fail Invalid(why: Why.BadImage) }
+    if w64 > max_i64 / bpp64 || h64 > max_i64 / (w64 * bpp64) { fail Invalid(why: .BadImage) }
     need := w64 * h64 * bpp64
     if Cast[i64](a.data.Len()) != need || Cast[i64](b.data.Len()) != need {
-        fail Invalid(why: Why.BadImage)
+        fail Invalid(why: .BadImage)
     }
     tol := if tolerance < 0 { 0 } else { tolerance }
     w := a.width

@@ -230,7 +230,6 @@ export QDecoder.Owed(mut self, out: mut []u8): int {
 /// Count Increment fail with BadInstruction (QPACK_DECODER_STREAM_ERROR).
 /// O(bytes); allocates nothing.
 export QEncoder.PeerInstructions(&self, b: []u8): QpackError!int {
-    _ = self
     var at := 0
     n := b.Len()
     for at < n {

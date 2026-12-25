@@ -156,7 +156,7 @@ export ListenWinPipeWith(io: Io, name: str, sddl: str): Error!WinPipeListener {
         sd = Trunc[uint](try CheckSys(sys.WinPipeSecurity(sddl)))
     }
     r := sys.WinPipeCreate(name, true, sd)
-    if r.err != core.SysErr.None {
+    if r.err != .None {
         sys.WinFreeSecurity(sd)
         _ = try CheckSys(r)
     }
@@ -177,15 +177,15 @@ export ListenWinPipeWith(io: Io, name: str, sddl: str): Error!WinPipeListener {
 // pipe works and handle transfer fails with Os(code: 5).
 PinPeer(h: uint, server: bool, at: u64): Error!WinPipe {
     pid := sys.WinPipePeerPid(h, server)
-    if pid.err != core.SysErr.None {
+    if pid.err != .None {
         sys.WinCloseHandle(h)
         _ = try CheckSys(pid)
     }
     pin := sys.WinPinProcess(Trunc[u32](pid.value), at)
     var peer: uint = 0
-    if pin.err == core.SysErr.None {
+    if pin.err == .None {
         peer = Trunc[uint](pin.value)
-    } else if pin.err != core.SysErr.Denied {
+    } else if pin.err != .Denied {
         sys.WinCloseHandle(h)
         _ = try CheckSys(pin)
     }
@@ -230,7 +230,7 @@ export WinPipeListener.Accept(mut self, io: Io): Error!WinPipe {
     }
     var ov: [4]u64 = [0; 4]
     beg := sys.WinPipeConnectBegin(inst, mut ov)
-    if beg.err != core.SysErr.None {
+    if beg.err != .None {
         sys.WinCloseHandle(inst)
         _ = try CheckSys(beg)
     }
@@ -244,20 +244,20 @@ export WinPipeListener.Accept(mut self, io: Io): Error!WinPipe {
             fail OutOfMemory
         }
         w := rt.ReadyHandle(io, ev_h, 0)
-        done := sys.WinPipeConnectEnd(inst, mut ov, w.err != core.SysErr.None)
+        done := sys.WinPipeConnectEnd(inst, mut ov, w.err != .None)
         _ = rt.CloseRuntimeHandle(ev_h)
-        if w.err != core.SysErr.None {
+        if w.err != .None {
             sys.WinCloseHandle(inst)
             _ = try Check(w)
         }
-        if done.err != core.SysErr.None {
+        if done.err != .None {
             sys.WinCloseHandle(inst)
             _ = try CheckSys(done)
         }
     }
     at := sys.WinFileTimeNow()
     nxt := sys.WinPipeCreate(pname, false, self.sd)
-    if nxt.err == core.SysErr.None {
+    if nxt.err == .None {
         self.next = Trunc[uint](nxt.value)
     }
     return try PinPeer(inst, true, at)
@@ -289,10 +289,8 @@ export DialWinPipe(io: Io, name: str): Error!WinPipe {
     for {
         try CancelPoint(io)
         r := sys.WinPipeDialOnce(name)
-        if r.err == core.SysErr.None {
-            return try PinPeer(Trunc[uint](r.value), false, sys.WinFileTimeNow())
-        }
-        if r.err == core.SysErr.Other && r.os == 231 {
+        if r.err == .None { return try PinPeer(Trunc[uint](r.value), false, sys.WinFileTimeNow()) }
+        if r.err == .Other && r.os == 231 {
             io.Sleep(core.DurationOf(5_000_000)) else fail Canceled
             continue
         }
@@ -339,7 +337,7 @@ PipeWriteSome(io: Io, h: uint, data: []u8, wrote: mut bool): Error!void {
     var off := 0
     for off < data.Len() {
         r := core.IoWrite(io, h, data[off..], -1)
-        if r.err == core.SysErr.Canceled {
+        if r.err == .Canceled {
             *wrote = true
         }
         n := try CheckCount(r, data.Len() - off)
@@ -401,7 +399,7 @@ export WinPipe.SendHandles(&self, io: Io, data: []u8, handles: []uint): Error!vo
     tok := try CheckSys(sys.WinClaimNew())
     p := Trunc[uint](tok)
     ts := sys.WinStageHandle(p)
-    if ts.err != core.SysErr.None {
+    if ts.err != .None {
         sys.WinCloseHandle(p)
         _ = try CheckSys(ts)
     }
@@ -411,7 +409,7 @@ export WinPipe.SendHandles(&self, io: Io, data: []u8, handles: []uint): Error!vo
     var count := 0
     for h in handles {
         st := sys.WinStageHandle(h)
-        if st.err != core.SysErr.None {
+        if st.err != .None {
             for j in 0..count + 1 {
                 sys.WinCloseHandle(words[j])
             }
@@ -454,7 +452,7 @@ export WinPipe.PushHandles(&self, io: Io, data: []u8, handles: []uint): Error!vo
     var count := 0
     for h in handles {
         d := sys.WinPushHandle(self.peer, h)
-        if d.err != core.SysErr.None {
+        if d.err != .None {
             for j in 0..count {
                 sys.WinDropRemoteHandle(self.peer, dups[j])
             }
@@ -534,14 +532,14 @@ export WinPipe.RecvHandles(
         // back (or a word naming no token) leaves every word alone.
         tword := Trunc[uint](GetU64LE(&raw_hs, 0))
         tc := sys.WinCopyRemoteHandle(self.peer, tword)
-        if tc.err != core.SysErr.None { fail Reset }
-        claimed := sys.WinClaim(Trunc[uint](tc.value)).err == core.SysErr.None
+        if tc.err != .None { fail Reset }
+        claimed := sys.WinClaim(Trunc[uint](tc.value)).err == .None
         sys.WinCloseHandle(Trunc[uint](tc.value))
         if !claimed { fail Reset }
         sys.WinDropRemoteHandle(self.peer, tword)
         for i in 0..count {
             r := sys.WinPullHandle(self.peer, Trunc[uint](GetU64LE(&raw_hs, (i + 1) * 8)))
-            if r.err != core.SysErr.None {
+            if r.err != .None {
                 for j in 0..i {
                     sys.WinCloseHandle(got[j])
                 }

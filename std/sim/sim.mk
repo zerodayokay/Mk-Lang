@@ -398,7 +398,7 @@ World.NextSeq(mut self): u64 {
 // Results.
 
 Ok(v: i64): core.IoResult {
-    return core.IoResult(value: v, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: v, err: .None, os: 0)
 }
 
 Fail(e: core.SysErr): core.IoResult {
@@ -406,16 +406,16 @@ Fail(e: core.SysErr): core.IoResult {
 }
 
 FailOs(code: i64): core.IoResult {
-    return core.IoResult(value: 0, err: core.SysErr.Other, os: code)
+    return core.IoResult(value: 0, err: .Other, os: code)
 }
 
 // FaultErr is the SysErr a Fault stands for.
 FaultErr(f: Fault): core.SysErr {
     return match f {
-        .NoSpace { core.SysErr.NoSpace }
-        .Denied { core.SysErr.Denied }
-        .Reset { core.SysErr.Reset }
-        .Refused { core.SysErr.Refused }
+        .NoSpace { .NoSpace }
+        .Denied { .Denied }
+        .Reset { .Reset }
+        .Refused { .Refused }
     }
 }
 
@@ -440,23 +440,23 @@ const FConnect: int = 5
 const FNone: int = -1
 
 const ErrCodes: [4]core.SysErr = [
-    core.SysErr.NoSpace,
-    core.SysErr.Denied,
-    core.SysErr.Reset,
-    core.SysErr.Refused,
+    .NoSpace,
+    .Denied,
+    .Reset,
+    .Refused,
 ]
 
 // Gate runs before every counted entry: a crashed run answers Canceled;
 // a crash point reached ends the run here; an armed fault for kind fk is
 // taken and answered. err None means the entry goes ahead.
 World.Gate(mut self, fk: int): core.IoResult {
-    if self.dead { return Fail(core.SysErr.Canceled) }
+    if self.dead { return Fail(.Canceled) }
     if self.crash == 0 {
         self.crash = -1
         if self.choices.Inject() {
             self.dead = true
             self.choices.crashes += 1
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
     }
     if self.crash > 0 {

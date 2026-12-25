@@ -47,7 +47,7 @@ PvOthers(tail: str, above: bool): i64 {
     var p: [96]u8 = [0; 96]
     n := PvPath(mut p, tail)
     r := OthersAt(p[0..n], above)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     return r.value
 }
 
@@ -57,14 +57,14 @@ PvNames(name: str): i64 {
     var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
     r := EntryAt(dir, name.AsBytes(), name.AsBytes(), mut w)
     _ = Close(dir)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     return w.d
 }
 
 test "Private-Links an open file with a second name is within reach from elsewhere" {
     var p: [96]u8 = [0; 96]
     n := PvPath(mut p, "")
-    Assert(MakePrivateDir(p[0..n]).err == core.SysErr.None)
+    Assert(MakePrivateDir(p[0..n]).err == .None)
     Assert(PvOthers("", false) == 0 && PvOthers("", true) == core.IoOthersOut)
     // O_CREAT.
     h := PvDo(Nrs().openat, "/a", 0o100 | OCloExec, 0o600)

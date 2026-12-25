@@ -22,7 +22,7 @@ const GoldenMsaaScene: int = 4
 // Reports whether the scene idx should run on dev: MSAA needs standard sample
 // locations for its result to be comparable, which Vulkan reports per device.
 SceneComparable(dev: &Device, idx: int): bool {
-    if idx != GoldenMsaaScene || dev.Backend() != Backend.Vulkan { return true }
+    if idx != GoldenMsaaScene || dev.Backend() != .Vulkan { return true }
     return dev.state.Ref().standard_sample_locations
 }
 
@@ -43,15 +43,8 @@ CompareScene(
     limit := (d.pixels * budget) / 1000
     ok := d.over <= limit && d.isolated == 0
     _ = sys.Print(
-        "golden {n} {h}: tol={t} max={m} over={o}/{l} isolated={i} {r}\n",
+        "golden {name} {how}: tol={tol} max={d.max} over={d.over}/{limit} isolated={d.isolated} {r}\n",
         (
-            n: name,
-            h: how,
-            t: tol,
-            m: d.max,
-            o: d.over,
-            l: limit,
-            i: d.isolated,
             r: if ok { "ok" } else { "FAIL" },
         ),
     ) else {}
@@ -66,9 +59,9 @@ test "device goldens: 9 scenes verified against WARP baselines" (sys: &System) {
             return
         }
     }
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict)
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Strict)
     defer AssertCleanLeaks(sys, dev)
-    _ = sys.Print("adapter {k}: {n}\n", (k: kind, n: dev.Info().name)) else {}
+    _ = sys.Print("adapter {kind}: {n}\n", (n: dev.Info().name)) else {}
 
     // WARP renders compare byte for byte with the goldens when the
     // d3d10warp.dll version is the one that made them, and within the
@@ -79,8 +72,8 @@ test "device goldens: 9 scenes verified against WARP baselines" (sys: &System) {
     if is_warp {
         Assert(host_ver.Len() >= 7)
         _ = sys.Print(
-            "d3d10warp.dll golden={g} host={h} mode={m}\n",
-            (g: GoldenWarpVersion, h: host_ver, m: if exact { "exact" } else { "tolerance" }),
+            "d3d10warp.dll golden={GoldenWarpVersion} host={host_ver} mode={m}\n",
+            (m: if exact { "exact" } else { "tolerance" }),
         ) else {}
     }
 
@@ -88,7 +81,7 @@ test "device goldens: 9 scenes verified against WARP baselines" (sys: &System) {
     var warp_dev: ?Device = if is_warp {
         none
     } else {
-        some(try OpenDeviceForKind(sys.heap, sys.io, "warp", DebugMode.Strict))
+        some(try OpenDeviceForKind(sys.heap, sys.io, "warp", .Strict))
     }
     defer {
         match warp_dev {
@@ -164,9 +157,9 @@ test "device cross-backend: 9 golden scenes D3D12 vs Vulkan within tolerance 2" 
         _ = sys.Print("skip: requires both hardware D3D12 and Vulkan adapters\n") else {}
         return
     }
-    var dx_dev := try OpenDeviceForKind(sys.heap, sys.io, "d3d12", DebugMode.Strict)
+    var dx_dev := try OpenDeviceForKind(sys.heap, sys.io, "d3d12", .Strict)
     defer AssertCleanLeaks(sys, dx_dev)
-    var vk_dev := try OpenDeviceForKind(sys.heap, sys.io, "vulkan", DebugMode.Validate)
+    var vk_dev := try OpenDeviceForKind(sys.heap, sys.io, "vulkan", .Validate)
     defer AssertCleanLeaks(sys, vk_dev)
     _ = sys.Print(
         "d3d12: {a} (vendor {av}, device {ad}); vulkan: {b} (vendor {bv}, device {bd})\n",
@@ -223,12 +216,12 @@ VerifyPinningOnDevice(
     // bottom-right, top: counter-clockwise on screen. The right triangle runs
     // bottom-left, top, bottom-right: clockwise. Back-face culling keeps the
     // front winding only, so each FrontFace keeps exactly one of the two.
-    ccw := try RenderPinningCullScene(a, io, dev, FrontFace.Ccw)
+    ccw := try RenderPinningCullScene(a, io, dev, .Ccw)
     lo := (32 * 64 + 16) * 4
     ro := (32 * 64 + 48) * 4
     Assert(IsPinOrange(ccw.data[lo..lo + 4]) && IsPinBlack(ccw.data[ro..ro + 4]))
 
-    cw := try RenderPinningCullScene(a, io, dev, FrontFace.Cw)
+    cw := try RenderPinningCullScene(a, io, dev, .Cw)
     Assert(IsPinBlack(cw.data[lo..lo + 4]) && IsPinOrange(cw.data[ro..ro + 4]))
 
     ids := try RenderPinningIdsScene(a, io, dev)
@@ -249,7 +242,7 @@ test "device pinning: CW/CCW culling and base_vertex/first_instance IDs" (sys: &
             return
         }
     }
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict)
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Strict)
     defer AssertCleanLeaks(sys, dev)
     _ = try VerifyPinningOnDevice(sys.arena, sys.io, mut dev)
 
@@ -258,9 +251,9 @@ test "device pinning: CW/CCW culling and base_vertex/first_instance IDs" (sys: &
         sys.arena,
         sys.io,
     ) && HasVulkanAdapter(sys.arena, sys.io) {
-        var dx_dev := try OpenDeviceForKind(sys.heap, sys.io, "d3d12", DebugMode.Strict)
+        var dx_dev := try OpenDeviceForKind(sys.heap, sys.io, "d3d12", .Strict)
         defer AssertCleanLeaks(sys, dx_dev)
-        var vk_dev := try OpenDeviceForKind(sys.heap, sys.io, "vulkan", DebugMode.Validate)
+        var vk_dev := try OpenDeviceForKind(sys.heap, sys.io, "vulkan", .Validate)
         defer AssertCleanLeaks(sys, vk_dev)
 
         r_dx := try VerifyPinningOnDevice(sys.arena, sys.io, mut dx_dev)

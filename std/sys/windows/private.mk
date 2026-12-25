@@ -321,7 +321,7 @@ OnShare(h: uint): bool {
 /// O(1) system calls; the path converts as MakeDir's.
 export MakePrivateDir(p: []u8): OsResult {
     r := HoldPrivateDir(p)
-    if r.err != core.SysErr.None { return r }
+    if r.err != .None { return r }
     _ = Close(Trunc[uint](r.value))
     return Ok(0)
 }
@@ -334,11 +334,11 @@ export MakePrivateDir(p: []u8): OsResult {
 export HoldPrivateDir(p: []u8): OsResult {
     var sid: [68]u8 = [0; 68]
     n := UserSid(mut sid)
-    if n == 0 || !LazyPresent(GetKernelObjectSecurity) { return FailWith(core.SysErr.Unsupported) }
+    if n == 0 || !LazyPresent(GetKernelObjectSecurity) { return FailWith(.Unsupported) }
     me := sid[0..n]
     var small: [1024]u16 = [0; 1024]
     w := WidePath(PathOf(p), mut small)
-    if w.err != core.SysErr.None { return FailWith(w.err) }
+    if w.err != .None { return FailWith(w.err) }
     var rights: [32]u64 = [0; 32]
     OwnRights(me, mut rights)
     var r := Ok(0)
@@ -364,7 +364,7 @@ export HoldPrivateDir(p: []u8): OsResult {
         if ReadOwner(h, me) != core.IoOwnerOwn || got.others != 0 || !got.alone || OnShare(h) {
             _ = CloseHandle(h)
             _ = RemoveDirectoryW(w.p)
-            r = FailWith(core.SysErr.Unsupported)
+            r = FailWith(.Unsupported)
         }
     }
     FreePath(w)
@@ -380,12 +380,12 @@ export HoldPrivateDir(p: []u8): OsResult {
 export HoldDir(p: []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(PathOf(p), mut small)
-    if w.err != core.SysErr.None { return FailWith(w.err) }
+    if w.err != .None { return FailWith(w.err) }
     r := OpenAsking(w.p, FileListDirectory | FileReadAttributes, HoldShare, FlagBackupSemantics)
     FreePath(w)
-    if r.err == core.SysErr.None && TagOf(Trunc[uint](r.value)) != core.IoKindDir {
+    if r.err == .None && TagOf(Trunc[uint](r.value)) != core.IoKindDir {
         _ = Close(Trunc[uint](r.value))
-        return FailWith(core.SysErr.NotDirectory)
+        return FailWith(.NotDirectory)
     }
     return r
 }
@@ -401,7 +401,7 @@ OpenAsking(p: *u16, access: u32, share: u32, flags: u32): OsResult {
             if h != InvalidHandle { return Ok(Trunc[i64](h)) }
             r = LastCall()
         }
-        if r.err != core.SysErr.Denied { break }
+        if r.err != .Denied { break }
     }
     return r
 }
@@ -414,13 +414,11 @@ OpenAsking(p: *u16, access: u32, share: u32, flags: u32): OsResult {
 /// O(1) system calls; the path converts as RemoveAt's.
 export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
     var small: [1024]u16 = [0; 1024]
-    if !NameAt(name, true) { return FailWith(core.SysErr.InvalidPath) }
+    if !NameAt(name, true) { return FailWith(.InvalidPath) }
     units := Wide(PathOf(name), mut small) - 1
-    if units < 0 || !SameWhenPlain(raw.Data(&small), units, 0) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if units < 0 || !SameWhenPlain(raw.Data(&small), units, 0) { return FailWith(.InvalidPath) }
     path := AtPath(dir, "".AsBytes(), name, mut small)
-    if path.err != core.SysErr.None { return FailWith(path.err) }
+    if path.err != .None { return FailWith(path.err) }
     r := OpenAsking(
         path.p,
         FileReadAttributes,
@@ -428,7 +426,7 @@ export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
         FlagBackupSemantics | FlagOpenReparsePoint,
     )
     FreePath(path)
-    if r.err != core.SysErr.None { return r }
+    if r.err != .None { return r }
     h := Trunc[uint](r.value)
     w.a = i64(TagOf(h))
     w.d = NamesOf(h)
@@ -462,7 +460,7 @@ NamesOf(h: uint): i64 {
 export OthersAt(p: []u8, above: bool): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(PathOf(p), mut small)
-    if w.err != core.SysErr.None { return FailWith(w.err) }
+    if w.err != .None { return FailWith(w.err) }
     var h := InvalidHandle
     unsafe "kernel32; w.p is NUL-terminated" {
         h = CreateFileW(
@@ -478,7 +476,7 @@ export OthersAt(p: []u8, above: bool): OsResult {
     if h == InvalidHandle {
         r := LastCall()
         FreePath(w)
-        return if r.err == core.SysErr.Denied { Ok(OthersNothing) } else { r }
+        return if r.err == .Denied { Ok(OthersNothing) } else { r }
     }
     FreePath(w)
     r := OthersOf(h, p, above)

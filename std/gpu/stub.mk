@@ -67,8 +67,8 @@ StubDevice.New(a: &Alloc): StubDevice {
         buf_mems: HeapList[StubBufMem].New(a),
         swap_w: 800,
         swap_h: 600,
-        swap_fmt: TextureFormat.Bgra8UnormSrgb,
-        swap_mode: PresentMode.Fifo,
+        swap_fmt: .Bgra8UnormSrgb,
+        swap_mode: .Fifo,
         ..zero
     )
 }
@@ -87,15 +87,12 @@ StubDevice.FreeHandle(mut self, id: u64) {
 }
 
 StubDevice.CheckLost(&self): Error!void {
-    if self.lost { fail DeviceLost(reason: LossReason.Removed) }
+    if self.lost { fail DeviceLost(reason: .Removed) }
 }
 
 // What RecordNativeVkError is to Vulkan.
 Device.RecordStubLoss(mut self, e: Error): Error {
-    match e {
-        DeviceLost(reason) { self.SetLost(reason) }
-        _ {}
-    }
+    if e is DeviceLost(reason) { self.SetLost(reason) }
     return e
 }
 
@@ -147,7 +144,6 @@ StubDevice.DestroyBuffer(mut self, a: &Alloc, id: u64) {
         self.buf_mems[idx].bytes.Clear()
         self.FreeHandle(id)
     }
-    _ = a
 }
 
 // A structure has the ID of the buffer it lives in.
@@ -166,7 +162,6 @@ StubDevice.SubmitStream(mut self, st: &CommandStream, serial: u64): Error!void {
     try self.CheckLost()
     self.pending_zeros = false
     self.submitted_serial = serial
-    _ = st
 }
 
 StubDevice.RecordStreamOps(mut self, a: &Alloc, st: &CommandStream, pool: &ChunkPool) {
@@ -230,10 +225,10 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
         f := FormatByIndex(i)
         row := RowOf(f)
         caps[i] = row.guaranteed
-        if !row.is_compressed && !row.is_srgb && !IsDepthStencilFormat(f) && f != TextureFormat.Bgra8Unorm && f != TextureFormat.Rgb10a2Unorm && f != TextureFormat.Rg11b10Ufloat {
+        if !row.is_compressed && !row.is_srgb && !IsDepthStencilFormat(f) && f != .Bgra8Unorm && f != .Rgb10a2Unorm && f != .Rg11b10Ufloat {
             caps[i].storage = true
         }
-        if o.features.float32_filterable && (i == FormatIndex(TextureFormat.R32Float) || i == FormatIndex(TextureFormat.Rg32Float) || i == FormatIndex(TextureFormat.Rgba32Float)) {
+        if o.features.float32_filterable && (i == FormatIndex(.R32Float) || i == FormatIndex(.Rg32Float) || i == FormatIndex(.Rgba32Float)) {
             caps[i].filterable = true
         }
     }
@@ -241,11 +236,11 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
         caps[cfg.caps_override_idx] = cfg.caps_override
     }
     info := AdapterInfo(
-        id: AdapterId(backend: Backend.Auto, luid: 1),
+        id: AdapterId(backend: .Auto, luid: 1),
         name: "Stub GPU",
         vendor: 0x1000,
         device: 0x0001,
-        kind: AdapterKind.Software,
+        kind: .Software,
         limits: cfg.limits,
         features: o.features,
         driver_version: 1,
@@ -257,9 +252,9 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
         caps,
         limits: cfg.limits,
         features: o.features,
-        backend: Backend.Auto,
+        backend: .Auto,
         debug: o.debug,
-        native: Native.Stub(s: StubDevice.New(a)),
+        native: .Stub(s: StubDevice.New(a)),
         adapter_name_bytes: HeapList[u8].New(a),
         depth_bias_clamp_ok: cfg.depth_bias_clamp_ok,
         draw_params_ok: cfg.draw_params_ok,
@@ -272,7 +267,7 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
         pass_shadow: PassShadow.New(a),
         messages: HeapList[StoredMessage].New(a),
         msg_bytes: HeapList[u8].New(a),
-        planted_bug: PlantedBug.None,
+        planted_bug: .None,
         buffers: SlotTable[BufferEntry].New(a),
         accels: SlotTable[AccelEntry].New(a),
         shared_readers: SlotTable[SharedReaderEntry].New(a),
@@ -313,7 +308,7 @@ Native.CloseAll(self, a: &Alloc): int {
 }
 
 Device.NativeCreateBuffer(mut self, size: int, u: &BufferUsage, label: str): Error!u64 {
-    self.PassLossPoint(LossPoint.Allocation)
+    self.PassLossPoint(.Allocation)
     a := self.heap.Alloc()
     st := self.state.Mut()
     match mut st.native {
@@ -403,8 +398,6 @@ Device.NativeCreateShader(
     entry: str,
     label: str,
 ): Error!u64 {
-    _ = stage
-    _ = entry
     st := self.state.Mut()
     match mut st.native {
         .Stub(s) { return s.AllocHandle() }
@@ -422,7 +415,7 @@ Native.DestroyShader(mut self, id: u64) {
 }
 
 Device.NativeCreateTexture(mut self, td: &TextureDesc): Error!u64 {
-    self.PassLossPoint(LossPoint.Allocation)
+    self.PassLossPoint(.Allocation)
     a := self.heap.Alloc()
     st := self.state.Mut()
     row := RowOf(td.format)
@@ -585,9 +578,9 @@ Device.NativeCreateSampler(mut self, sd: &SamplerDesc): Error!u64 {
                 none { (has: false, cmp: u8(0)) }
             }
             spec := dx.SamplerSpec(
-                min_linear: sd.min == Filter.Linear,
-                mag_linear: sd.mag == Filter.Linear,
-                mip_linear: sd.mip == Filter.Linear,
+                min_linear: sd.min == .Linear,
+                mag_linear: sd.mag == .Linear,
+                mip_linear: sd.mip == .Linear,
                 addr_u: MapGpuAddr(sd.address_u),
                 addr_v: MapGpuAddr(sd.address_v),
                 addr_w: MapGpuAddr(sd.address_w),
@@ -605,9 +598,9 @@ Device.NativeCreateSampler(mut self, sd: &SamplerDesc): Error!u64 {
                 none { 7 }
             }
             vsd := vk.SamplerDesc(
-                min_linear: sd.min == Filter.Linear,
-                mag_linear: sd.mag == Filter.Linear,
-                mip_linear: sd.mip == Filter.Linear,
+                min_linear: sd.min == .Linear,
+                mag_linear: sd.mag == .Linear,
+                mip_linear: sd.mip == .Linear,
                 addr_u: VkAddressCode(sd.address_u),
                 addr_v: VkAddressCode(sd.address_v),
                 addr_w: VkAddressCode(sd.address_w),
@@ -774,7 +767,6 @@ Device.NativeCreateSwapchain(
 }
 
 Native.DestroySwapchain(mut self, a: &Alloc, id: u64) {
-    _ = a
     match mut self {
         .Stub(s) { s.FreeHandle(id) }
         .Dx(d) { d.DestroySwapchain(id) }

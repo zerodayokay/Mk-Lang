@@ -4,7 +4,6 @@
 // How: each block works on paths named mk_tfs2_<id> in the working
 // directory, removes them before and after, and ends with no leak.
 
-import std.core
 import std.time
 
 // T2Bytes writes n bytes, i % 251 at i, to p.
@@ -41,7 +40,7 @@ test "OpenWith Append writes every Write at the end, ReadWrite keeps the bytes" 
     var f := OpenWith(sys.io, p, Append).Must()
     f.WriteAll(sys.io, "-one".AsBytes()).Must()
     // A Seek to the start does not move where an append write lands.
-    Assert(f.Seek(sys.io, 0, Whence.Start).Must() == 0)
+    Assert(f.Seek(sys.io, 0, .Start).Must() == 0)
     f.WriteAll(sys.io, "-two".AsBytes()).Must()
     f.Close(sys.io).Must()
     Assert(ReadText(sys.arena, sys.io, p).Must() == "head-one-two")
@@ -88,35 +87,35 @@ test "Seek, Size and Truncate move and report as Go's os.File does" (sys: &Syste
     T2Bytes(io, p, 100)
     var f := OpenWith(io, p, ReadWrite).Must()
     Assert(f.Size(io).Must() == 100)
-    Assert(f.Seek(io, -10, Whence.End).Must() == 90)
+    Assert(f.Seek(io, -10, .End).Must() == 90)
     var b: [16]u8 = [0; 16]
     Assert(f.Read(io, mut b).Must() == 10)
     Assert(b[0] == 90)
-    Assert(f.Seek(io, -5, Whence.Current).Must() == 95)
+    Assert(f.Seek(io, -5, .Current).Must() == 95)
     // Before 0 and past i64 fail, and the position stays.
-    _ = f.Seek(io, -1, Whence.Start) else e {
+    _ = f.Seek(io, -1, .Start) else e {
         Assert(TfsName(sys.arena, e) == "Os(code: 0)")
     }
-    _ = f.Seek(io, 9_223_372_036_854_775_807, Whence.Current) else e {
+    _ = f.Seek(io, 9_223_372_036_854_775_807, .Current) else e {
         Assert(TfsName(sys.arena, e) == "Os(code: 0)")
     }
-    Assert(f.Seek(io, 0, Whence.Current).Must() == 95)
+    Assert(f.Seek(io, 0, .Current).Must() == 95)
     // Past the end, a write extends the file with zeros.
-    Assert(f.Seek(io, 120, Whence.Start).Must() == 120)
+    Assert(f.Seek(io, 120, .Start).Must() == 120)
     f.WriteAll(io, "z".AsBytes()).Must()
     Assert(f.Size(io).Must() == 121)
     Assert(f.ReadAt(io, 110, mut b[0..1]).Must() == 1 && b[0] == 0)
     // A Writer after Seek writes at the sought position.
-    Assert(f.Seek(io, 3, Whence.Start).Must() == 3)
+    Assert(f.Seek(io, 3, .Start).Must() == 3)
     var wb: [8]u8 = [0; 8]
     var w := f.Writer(io, mut wb)
     w.Str("XY").Must()
     w.Flush().Must()
-    Assert(f.Seek(io, 0, Whence.Current).Must() == 5)
+    Assert(f.Seek(io, 0, .Current).Must() == 5)
     // Truncate leaves the position where it was.
     f.Truncate(io, 50).Must()
     Assert(f.Size(io).Must() == 50)
-    Assert(f.Seek(io, 0, Whence.Current).Must() == 5)
+    Assert(f.Seek(io, 0, .Current).Must() == 5)
     f.Truncate(io, 200).Must()
     Assert(f.Size(io).Must() == 200)
     Assert(f.ReadAt(io, 150, mut b[0..1]).Must() == 1 && b[0] == 0)
@@ -137,24 +136,24 @@ test "Lock: Exclusive keeps another handle's TryLock out, Shared lets Shared in"
     T2Bytes(io, p, 10)
     a := OpenWith(io, p, ReadWrite).Must()
     b := OpenWith(io, p, ReadWrite).Must()
-    a.Lock(io, LockMode.Exclusive).Must()
-    Assert(!b.TryLock(io, LockMode.Shared).Must())
-    Assert(!b.TryLock(io, LockMode.Exclusive).Must())
+    a.Lock(io, .Exclusive).Must()
+    Assert(!b.TryLock(io, .Shared).Must())
+    Assert(!b.TryLock(io, .Exclusive).Must())
     a.Unlock(io).Must()
-    Assert(b.TryLock(io, LockMode.Shared).Must())
-    Assert(a.TryLock(io, LockMode.Shared).Must())
+    Assert(b.TryLock(io, .Shared).Must())
+    Assert(a.TryLock(io, .Shared).Must())
     // b's Shared lock keeps a's conversion out, on both targets.
-    Assert(!a.TryLock(io, LockMode.Exclusive).Must())
+    Assert(!a.TryLock(io, .Exclusive).Must())
     a.Unlock(io).Must()
     b.Unlock(io).Must()
     // Unlock with nothing held succeeds.
     b.Unlock(io).Must()
     a.Close(io).Must()
     // Close releases the lock.
-    b.Lock(io, LockMode.Exclusive).Must()
+    b.Lock(io, .Exclusive).Must()
     b.Close(io).Must()
     c := OpenWith(io, p, ReadWrite).Must()
-    Assert(c.TryLock(io, LockMode.Exclusive).Must())
+    Assert(c.TryLock(io, .Exclusive).Must())
     c.Close(io).Must()
     Remove(io, p).Must()
 }
@@ -165,20 +164,20 @@ test "Lock: a deadline ends a waiting Lock with Canceled and nothing taken, and 
     T2Bytes(io, p, 10)
     a := OpenWith(io, p, ReadWrite).Must()
     b := OpenWith(io, p, ReadWrite).Must()
-    a.Lock(io, LockMode.Exclusive).Must()
+    a.Lock(io, .Exclusive).Must()
     var got := "none"
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(20))
-        b.Lock(io, LockMode.Exclusive) else e {
+        b.Lock(io, .Exclusive) else e {
             got = TfsName(sys.arena, e)
         }
     }
     Assert(got == "Canceled")
     // a still holds its lock: its own TryLock takes it again.
-    Assert(a.TryLock(io, LockMode.Exclusive).Must())
+    Assert(a.TryLock(io, .Exclusive).Must())
     a.Unlock(io).Must()
-    b.Lock(io, LockMode.Exclusive).Must()
-    Assert(!a.TryLock(io, LockMode.Shared).Must())
+    b.Lock(io, .Exclusive).Must()
+    Assert(!a.TryLock(io, .Shared).Must())
     b.Close(io).Must()
     a.Close(io).Must()
     Remove(io, p).Must()
@@ -191,13 +190,13 @@ test "Stat and StatLink report Info's size, time, kind and permissions" (sys: &S
     MakeDir(io, d).Must()
     T2Bytes(io, "mk_tfs2_stat/f", 33)
     fi := Stat(io, "mk_tfs2_stat/f").Must()
-    Assert(fi.kind == Kind.File && fi.size == 33)
+    Assert(fi.kind == .File && fi.size == 33)
     Assert(fi.modified.UnixNanos() > 0)
     Assert((fi.permissions.mode & 0o200) != 0)
     di := StatLink(io, d).Must()
-    Assert(di.kind == Kind.Dir)
+    Assert(di.kind == .Dir)
     pi := StatPath(io, &Path.New(sys.arena, "mk_tfs2_stat/f".AsBytes()).Must()).Must()
-    Assert(pi.size == 33 && pi.kind == Kind.File)
+    Assert(pi.size == 33 && pi.kind == .File)
     RemoveAll(io, d).Must()
     _ = Stat(io, d) else e {
         Assert(TfsName(sys.arena, e) == "NotFound")
@@ -218,7 +217,7 @@ test "SetModified and SetPermissions are what Stat reads back" (sys: &System) {
     // so it checks the second; the Linux oracle, in /tmp, checks the
     // nanoseconds.
     got := Stat(io, p).Must().modified
-    Assert(got.UnixNanos() == t.UnixNanos() || (Target.os != core.Os.Windows && got.Unix() == t.Unix()))
+    Assert(got.UnixNanos() == t.UnixNanos() || (Target.os != .Windows && got.Unix() == t.Unix()))
     SetPermissions(io, p, Permissions(mode: 0o444)).Must()
     Assert((Stat(io, p).Must().permissions.mode & 0o222) == 0)
     // A read-only file refuses a write open.
@@ -241,13 +240,13 @@ test "Symlink, ReadLink and StatLink: a link reads back its target and is not fo
     T2Bytes(io, "mk_tfs2_ltarget", 7)
     Symlink(io, "mk_tfs2_ltarget", l) else e {
         // Windows without the privilege to make links.
-        Assert(TfsName(sys.arena, e) == "Unsupported" && Target.os == core.Os.Windows)
+        Assert(TfsName(sys.arena, e) == "Unsupported" && Target.os == .Windows)
         Remove(io, "mk_tfs2_ltarget").Must()
         return
     }
     Assert(ReadLink(sys.arena, io, l).Must() == "mk_tfs2_ltarget")
-    Assert(StatLink(io, l).Must().kind == Kind.Link)
-    Assert(Stat(io, l).Must().kind == Kind.File && Stat(io, l).Must().size == 7)
+    Assert(StatLink(io, l).Must().kind == .Link)
+    Assert(Stat(io, l).Must().kind == .File && Stat(io, l).Must().size == 7)
     _ = ReadLink(sys.arena, io, "mk_tfs2_ltarget") else e {
         Assert(TfsName(sys.arena, e) != "ok")
     }
@@ -261,7 +260,7 @@ test "MakeDirAll makes every parent, succeeds again, and is NotDirectory over a 
     io := sys.io
     RemoveAll(io, "mk_tfs2_mda").Must()
     MakeDirAll(io, "mk_tfs2_mda/a/b//c/").Must()
-    Assert(Stat(io, "mk_tfs2_mda/a/b/c").Must().kind == Kind.Dir)
+    Assert(Stat(io, "mk_tfs2_mda/a/b/c").Must().kind == .Dir)
     MakeDirAll(io, "mk_tfs2_mda/a/b/c").Must()
     MakeDirAll(io, "mk_tfs2_mda/a").Must()
     T2Bytes(io, "mk_tfs2_mda/file", 1)
@@ -295,11 +294,11 @@ test "MakeDirAll makes every parent, succeeds again, and is NotDirectory over a 
 T2Tree(a: &Arena, io: Io, root: str, n: int, k: int) {
     MakeDirAll(io, root).Must()
     for i in 0..n {
-        d := a.Fmt("{root}/d{i}", (root, i)).Must()
-        MakeDirAll(io, a.Fmt("{d}/deep", (d)).Must()).Must()
-        T2Bytes(io, a.Fmt("{d}/deep/x", (d)).Must(), 3)
+        d := a.Fmt("{root}/d{i}").Must()
+        MakeDirAll(io, a.Fmt("{d}/deep").Must()).Must()
+        T2Bytes(io, a.Fmt("{d}/deep/x").Must(), 3)
         for j in 0..k {
-            T2Bytes(io, a.Fmt("{d}/f{j}", (d, j)).Must(), j)
+            T2Bytes(io, a.Fmt("{d}/f{j}").Must(), j)
         }
     }
 }
@@ -315,10 +314,10 @@ test "Walk reports the root, then every entry once, a parent before its children
     var max_depth := 0
     for e := w.Next(sys.arena, io).Must() {
         if n == 0 {
-            Assert(e.depth == 0 && e.kind == Kind.Dir && e.path.Str().Must() == root)
+            Assert(e.depth == 0 && e.kind == .Dir && e.path.Str().Must() == root)
         }
         n += 1
-        if e.kind == Kind.Dir {
+        if e.kind == .Dir {
             dirs += 1
         }
         if e.depth > max_depth {
@@ -347,7 +346,7 @@ test "Walk reports the root, then every entry once, a parent before its children
     // A walk of a file is that file alone.
     var f := Walk(sys.heap, io, "mk_tfs2_walk/d0/f2").Must()
     one := f.Next(sys.arena, io).Must().Must()
-    Assert(one.kind == Kind.File && one.depth == 0)
+    Assert(one.kind == .File && one.depth == 0)
     Assert(f.Next(sys.arena, io).Must().IsNone())
     f.Close()
     RemoveAll(io, root).Must()
@@ -394,13 +393,13 @@ test "Walk and RemoveAll take a deep tree, every entry reopened through OpenPath
     }
     deep := t.Str()
     MakeDirAll(io, deep).Must()
-    T2Bytes(io, sys.arena.Fmt("{deep}/leaf", (deep)).Must(), 9)
+    T2Bytes(io, sys.arena.Fmt("{deep}/leaf").Must(), 9)
     var w := Walk(sys.heap, io, root).Must()
     var n := 0
     var files := 0
     for e := w.Next(sys.arena, io).Must() {
         n += 1
-        if e.kind == Kind.File {
+        if e.kind == .File {
             files += 1
             f := OpenPath(io, &e.path, ReadOnly).Must()
             Assert(f.Size(io).Must() == 9 && e.depth == levels + 1)
@@ -478,7 +477,7 @@ test "CreateTemp makes distinct new files with the prefix, TempDir names a direc
     RemoveAll(io, d).Must()
     t := TempDir(sys.arena, io).Must()
     Assert(t.Len() > 0)
-    Assert(Stat(io, t).Must().kind == Kind.Dir)
+    Assert(Stat(io, t).Must().kind == .Dir)
     (file: bad, ..) := CreateTemp(sys.arena, io, d, "a/b") else e {
         Assert(TfsName(sys.arena, e) == "InvalidPath")
         return
@@ -493,13 +492,13 @@ test "Cwd and Absolute: a relative path joins the working directory, cleaned" (s
     Assert(wd.Len() > 0)
     Assert(Absolute(sys.arena, io, "").Must() == wd)
     Assert(Absolute(sys.arena, io, ".").Must() == wd)
-    sep := if Target.os == core.Os.Windows { "\\" } else { "/" }
+    sep := if Target.os == .Windows { "\\" } else { "/" }
     Assert(Absolute(
         sys.arena,
         io,
         "a/./b/../c//",
-    ).Must() == sys.arena.Fmt("{wd}{sep}a{sep}c", (wd, sep)).Must())
-    if Target.os != core.Os.Windows {
+    ).Must() == sys.arena.Fmt("{wd}{sep}a{sep}c").Must())
+    if Target.os != .Windows {
         Assert(Absolute(sys.arena, io, "/x/../../y/.").Must() == "/y")
         Assert(Absolute(sys.arena, io, "//").Must() == "/")
     }
@@ -583,7 +582,7 @@ test "RemoveAll, MakeDirAll and Copy cut by a deadline keep what they did, and a
             cut += 1
         }
         MakeDirAll(io, deep).Must()
-        Assert(Stat(io, deep).Must().kind == Kind.Dir)
+        Assert(Stat(io, deep).Must().kind == .Dir)
         Assert(T2Count(sys.heap, a, io, root).Must() == 31)
         RemoveAll(io, root).Must()
     }

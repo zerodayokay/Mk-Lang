@@ -12,7 +12,6 @@
 // A removal inside a held stream lowers the count of entries its next
 // refill skips (dir.mk reopens the directory at each refill).
 
-import std.core
 import std.raw
 
 // FsAtRemoveDir is Darwin's AT_REMOVEDIR.
@@ -45,11 +44,8 @@ export NameAt(name: []u8, dir: bool): bool {
 /// O(1) system calls; allocates nothing (the name is copied into a stack
 /// buffer).
 export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
-    _ = held
     var c: [1024]u8 = [0; 1024]
-    if !NameAt(name, dir != 0) || !FsCBytes(name, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !NameAt(name, dir != 0) || !FsCBytes(name, mut c) { return FailWith(.InvalidPath) }
     base := if dir == 0 { FsAtFdcwd } else { Trunc[i32](dir) }
     var fd: i32 = -1
     unsafe "c is NUL-terminated" {
@@ -57,7 +53,7 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
     }
     if fd < 0 {
         e := Errno()
-        if e == 62 || e == 20 { return OsResult(value: 0, err: core.SysErr.NotDirectory, os: e) }
+        if e == 62 || e == 20 { return OsResult(value: 0, err: .NotDirectory, os: e) }
         return Fail(e)
     }
     DirKindOnly(fresh)
@@ -79,9 +75,7 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
 /// nothing.
 export RemoveAt(dir: uint, held: []u8, name: []u8, is_dir: bool): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !NameAt(name, dir != 0) || !FsCBytes(name, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !NameAt(name, dir != 0) || !FsCBytes(name, mut c) { return FailWith(.InvalidPath) }
     base := if dir == 0 { FsAtFdcwd } else { Trunc[i32](dir) }
     flags := if is_dir { FsAtRemoveDir } else { 0 }
     var r: i32 = 0
@@ -110,7 +104,7 @@ export RemoveAt(dir: uint, held: []u8, name: []u8, is_dir: bool): OsResult {
             s = FsStatAt(base, raw.Data(&c), FsAtSymlinkNoFollow, mut sb)
         }
         if s == 0 && (StatMode(&sb) & 0o170000) == 0o040000 {
-            return OsResult(value: 0, err: core.SysErr.IsDirectory, os: 21)
+            return OsResult(value: 0, err: .IsDirectory, os: 21)
         }
     }
     return Fail(e)

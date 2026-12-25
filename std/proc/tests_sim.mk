@@ -5,7 +5,6 @@
 // How: under a Sim a child is cat, copying stdin to stdout, and "missing" is
 // NotFound; blocks cut each wait by deadlines on several seeds and replay them.
 
-import std.core
 import std.raw
 import std.sim
 import std.time
@@ -78,7 +77,7 @@ SmAll(io: Io, heap: &Heap, exe: str, name: str, bad: &raw.Atomic[u32]) {
 
 // SmName is a program found in PATH on this target, by name.
 SmName(): str {
-    return if Target.os == core.Os.Windows { "cmd" } else { "sh" }
+    return if Target.os == .Windows { "cmd" } else { "sh" }
 }
 
 // SmOk asserts that no case of SmAll failed, one bit at a time, so the
@@ -248,9 +247,9 @@ test "Sim: a child is cat: what is written to its stdin comes back on its stdout
                 sys.arena,
                 io,
                 args,
-                Stdio.Pipe,
-                Stdio.Pipe,
-                Stdio.Pipe,
+                .Pipe,
+                .Pipe,
+                .Pipe,
             )
             w := SmIn(stdin)
             o := SmOut(stdout)
@@ -272,9 +271,9 @@ test "Sim: a child is cat: what is written to its stdin comes back on its stdout
             sys.arena,
             io,
             &by_name,
-            Stdio.Null,
-            Stdio.Pipe,
-            Stdio.JoinStdout,
+            .Null,
+            .Pipe,
+            .JoinStdout,
         )
         Assert(stdin.IsNone() && stderr.IsNone())
         SpCloseEnds(stdin, none, stderr)
@@ -457,7 +456,7 @@ SmWaitRun(a: &Arena, seed: int): i64 {
     var s := SmNew(a, seed)
     io := s.Io()
     t0 := time.Now(io)
-    (child, stdin, stdout, stderr) := SmCat(a, io, &by_name, Stdio.Pipe, Stdio.Null, Stdio.Null)
+    (child, stdin, stdout, stderr) := SmCat(a, io, &by_name, .Pipe, .Null, .Null)
     SpCloseEnds(none, stdout, stderr)
     w := SmIn(stdin)
     (st, back) := SpWaitCut(io, child, 1)
@@ -479,7 +478,7 @@ SmWaitRun(a: &Arena, seed: int): i64 {
         stdin: stdin2,
         stdout: stdout2,
         stderr: stderr2,
-    ) := SmCat(a, io, &by_name, Stdio.Pipe, Stdio.Pipe, Stdio.Null)
+    ) := SmCat(a, io, &by_name, .Pipe, .Pipe, .Null)
     SpCloseEnds(none, none, stderr2)
     (st: st2, back: back2) := SpWaitCut(io, child2, 1)
     Assert(st2.IsNone())
@@ -534,7 +533,7 @@ SmReadRun(a: &Arena, seed: int): i64 {
     }
     Assert(got == 300 && PtIsPattern(b[0..300]) && cuts >= 1)
     r.Close()
-    (child, stdin, stdout, stderr) := SmCat(a, io, &by_name, Stdio.Pipe, Stdio.Pipe, Stdio.Null)
+    (child, stdin, stdout, stderr) := SmCat(a, io, &by_name, .Pipe, .Pipe, .Null)
     SpCloseEnds(none, none, stderr)
     w2 := SmIn(stdin)
     o := SmOut(stdout)
@@ -633,9 +632,9 @@ test "Sim: PipeWriter.WriteAll and Pty.WriteAll cut by a deadline on a full stre
             sys.arena,
             io,
             &by_name,
-            Stdio.Pipe,
-            Stdio.Pipe,
-            Stdio.Null,
+            .Pipe,
+            .Pipe,
+            .Null,
         )
         SpCloseEnds(none, none, stderr)
         w := SmIn(stdin)
@@ -715,9 +714,9 @@ test "Sim: Spawn and Run in a cancelled scope under a Sim are Canceled and start
             sys.arena,
             io,
             &by_name,
-            Stdio.Null,
-            Stdio.Null,
-            Stdio.Null,
+            .Null,
+            .Null,
+            .Null,
         )
         SpCloseEnds(stdin, stdout, stderr)
         Assert(SpCode(child.Wait(io).Must()) == 0)
@@ -735,7 +734,7 @@ SmSigRun(a: &Arena, seed: int): i64 {
     t0 := time.Now(io)
     var cuts := 0
     for _ in 0..3 {
-        WaitSignal(io, Signal.Hangup) else {
+        WaitSignal(io, .Hangup) else {
             cuts += 1
         }
     }
@@ -743,7 +742,7 @@ SmSigRun(a: &Arena, seed: int): i64 {
         g.go SmNap(io, 10)
         scope d := io.Scope() {
             d.CancelAfter(time.Millis(2))
-            WaitSignal(io, Signal.Interrupt) else {
+            WaitSignal(io, .Interrupt) else {
                 cuts += 1
             }
         }

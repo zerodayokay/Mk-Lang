@@ -37,7 +37,7 @@ MaxBufferSizeFromDesc(desc: &dxgi.DxgiAdapterDesc1): int {
 QueryD3d12ExtendedCaps(
     dev: *d3d12.ID3D12Device,
 ): (wave_ops: bool, wave_min: int, wave_max: int, shader_f16: bool, ray_query: bool) {
-    if Target.os != Os.Windows || raw.IsNull(dev) {
+    if Target.os != .Windows || raw.IsNull(dev) {
         return (wave_ops: false, wave_min: 0, wave_max: 0, shader_f16: false, ray_query: false)
     }
     var wave_ops := false
@@ -80,19 +80,19 @@ CheckDxRequestedExtFeatures(
     shader_f16: bool,
     ray_query: bool,
 ): ?ErrKind {
-    if opts.req_ray_query && !ray_query { return some(ErrKind.MissingRayQuery) }
-    if opts.req_shader_f16 && !shader_f16 { return some(ErrKind.MissingShaderF16) }
-    if opts.req_storage_16bit && !shader_f16 { return some(ErrKind.MissingStorage16Bit) }
-    if opts.req_subgroup_basic && !wave_ops { return some(ErrKind.MissingSubgroupBasic) }
-    if opts.req_subgroup_vote && !wave_ops { return some(ErrKind.MissingSubgroupVote) }
-    if opts.req_subgroup_arithmetic && !wave_ops { return some(ErrKind.MissingSubgroupArithmetic) }
-    if opts.req_subgroup_ballot && !wave_ops { return some(ErrKind.MissingSubgroupBallot) }
-    if opts.req_subgroup_shuffle && !wave_ops { return some(ErrKind.MissingSubgroupShuffle) }
+    if opts.req_ray_query && !ray_query { return some(.MissingRayQuery) }
+    if opts.req_shader_f16 && !shader_f16 { return some(.MissingShaderF16) }
+    if opts.req_storage_16bit && !shader_f16 { return some(.MissingStorage16Bit) }
+    if opts.req_subgroup_basic && !wave_ops { return some(.MissingSubgroupBasic) }
+    if opts.req_subgroup_vote && !wave_ops { return some(.MissingSubgroupVote) }
+    if opts.req_subgroup_arithmetic && !wave_ops { return some(.MissingSubgroupArithmetic) }
+    if opts.req_subgroup_ballot && !wave_ops { return some(.MissingSubgroupBallot) }
+    if opts.req_subgroup_shuffle && !wave_ops { return some(.MissingSubgroupShuffle) }
     if opts.req_subgroup_shuffle_relative && !wave_ops {
-        return some(ErrKind.MissingSubgroupShuffleRelative)
+        return some(.MissingSubgroupShuffleRelative)
     }
-    if opts.req_subgroup_clustered && !wave_ops { return some(ErrKind.MissingSubgroupClustered) }
-    if opts.req_subgroup_quad && !wave_ops { return some(ErrKind.MissingSubgroupQuad) }
+    if opts.req_subgroup_clustered && !wave_ops { return some(.MissingSubgroupClustered) }
+    if opts.req_subgroup_quad && !wave_ops { return some(.MissingSubgroupQuad) }
     return none
 }
 
@@ -101,9 +101,7 @@ MakeCmdSig(
     arg_type: d3d12.D3d12IndirectArgumentType,
     stride: windows.Uint,
 ): *d3d12.ID3D12CommandSignature {
-    if Target.os != Os.Windows || raw.IsNull(dev) {
-        return raw.Null[d3d12.ID3D12CommandSignature]()
-    }
+    if Target.os != .Windows || raw.IsNull(dev) { return raw.Null[d3d12.ID3D12CommandSignature]() }
     unsafe "dev is a live ID3D12Device" {
         var ad := Zero[d3d12.D3d12IndirectArgumentDesc]()
         ad.type_ = arg_type
@@ -236,7 +234,7 @@ UnpackLuid(v: u64): windows.Luid {
 }
 
 CheckD3d12BaseCaps(dev: *d3d12.ID3D12Device): bool {
-    if Target.os != Os.Windows || raw.IsNull(dev) { return false }
+    if Target.os != .Windows || raw.IsNull(dev) { return false }
     unsafe "dev is a live ID3D12Device" {
         var sm := Zero[d3d12.D3d12FeatureDataShaderModel]()
         sm.highest_shader_model = d3d12.D3dShaderModel60
@@ -267,7 +265,7 @@ QueryFormatCapsRow(
     f32_filter: bool,
 ): FormatRowCaps {
     var out := Zero[FormatRowCaps]()
-    if Target.os != Os.Windows || raw.IsNull(dev) { return out }
+    if Target.os != .Windows || raw.IsNull(dev) { return out }
     unsafe "dev is a live ID3D12Device" {
         if dxgi_srv != 0 {
             var fs := Zero[d3d12.D3d12FeatureDataFormatSupport]()
@@ -348,7 +346,7 @@ ProbeAdapterCandidate(
     format_dxgi: []u32,
     format_guar: []FormatRowCaps,
 ): ?RawAdapterRec {
-    if Target.os != Os.Windows || raw.IsNull(ad) { return none }
+    if Target.os != .Windows || raw.IsNull(ad) { return none }
     var desc := Zero[dxgi.DxgiAdapterDesc1]()
     var versions := Zero[AdapterVersions]()
     var ext_wave := false
@@ -422,7 +420,7 @@ struct ListJobState {
 }
 
 ListAdaptersJob(addr: uint): uint {
-    if Target.os != Os.Windows { return addr }
+    if Target.os != .Windows { return addr }
     unsafe "addr points to live ListJobState on caller frame" {
         p := raw.FromAddr[ListJobState](addr)
         var fac_ptr: *void = raw.Null[void]()
@@ -486,7 +484,7 @@ export Adapters(
     format_dxgi_triples: []u32,
     format_guaranteed: []FormatRowCaps,
 ): Error!List[AdapterInfo] from a {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if !dl.Present(io, dxgi.CreateDXGIFactory2) || !dl.Present(io, d3d12.D3D12CreateDevice) {
         fail Unsupported
     }
@@ -500,9 +498,7 @@ export Adapters(
         hr: 0,
     )
     _ = try runtime.Blocking(io, raw.Addr(raw.OfMut(mut st)), ListAdaptersJob)
-    if st.hr < 0 {
-        fail DxFail(kind: ErrKind.Driver, code: i64(st.hr), call: CallCreateFactory, at: -1)
-    }
+    if st.hr < 0 { fail DxFail(kind: .Driver, code: i64(st.hr), call: CallCreateFactory, at: -1) }
     var out := List[AdapterInfo].New(a)
     for i in 0..st.rec_count {
         r := &st.recs[i]
@@ -567,7 +563,7 @@ TryCreateDeviceOnAdapter(
     out_rec: mut RawAdapterRec,
     out_missing: mut ?ErrKind,
 ): bool {
-    if Target.os != Os.Windows || raw.IsNull(ad) { return false }
+    if Target.os != .Windows || raw.IsNull(ad) { return false }
     var desc := Zero[dxgi.DxgiAdapterDesc1]()
     unsafe "ad is a live IDXGIAdapter1" {
         if (*ad).GetDesc1(raw.OfMut(mut desc)) < 0 { return false }
@@ -635,7 +631,7 @@ TryCreateDeviceOnAdapter(
 }
 
 CleanupOpenPartial(p: *OpenJobState) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "cleanup partially created COM objects in OpenJobState" {
         if !raw.IsNull((*p).cmd_sig_dispatch) { _ = (*(*p).cmd_sig_dispatch).Release() }
         if !raw.IsNull((*p).cmd_sig_draw_indexed) { _ = (*(*p).cmd_sig_draw_indexed).Release() }
@@ -656,7 +652,7 @@ CleanupOpenPartial(p: *OpenJobState) {
 }
 
 InitZeroBuffer(p: *OpenJobState): bool {
-    if Target.os != Os.Windows { return false }
+    if Target.os != .Windows { return false }
     unsafe "p.dev, p.queue, p.cmd_alloc, p.cmd_list, p.fence are live" {
         hp_def := DefaultHeapProps(d3d12.D3d12HeapTypeDefault)
         desc := BufferResourceDesc(Cast[u64](DefaultZeroBufBytes), d3d12.D3d12ResourceFlagNone)
@@ -672,7 +668,7 @@ InitZeroBuffer(p: *OpenJobState): bool {
         )
         if hr < 0 || raw.IsNull(z_ptr) {
             (*p).has_err = true
-            (*p).err_kind = if hr == HresultOutOfMemory { ErrKind.OutOfDeviceMemory } else { ErrKind.Driver }
+            (*p).err_kind = if hr == HresultOutOfMemory { .OutOfDeviceMemory } else { .Driver }
             (*p).hr = hr
             (*p).call = CallCreateResource
             return false
@@ -693,7 +689,7 @@ InitZeroBuffer(p: *OpenJobState): bool {
         )
         if nwhr < 0 || raw.IsNull(nw_ptr) {
             (*p).has_err = true
-            (*p).err_kind = if nwhr == HresultOutOfMemory { ErrKind.OutOfDeviceMemory } else { ErrKind.Driver }
+            (*p).err_kind = if nwhr == HresultOutOfMemory { .OutOfDeviceMemory } else { .Driver }
             (*p).hr = nwhr
             (*p).call = CallCreateResource
             return false
@@ -713,7 +709,7 @@ InitZeroBuffer(p: *OpenJobState): bool {
         )
         if uhr < 0 || raw.IsNull(u_ptr) {
             (*p).has_err = true
-            (*p).err_kind = if uhr == HresultOutOfMemory { ErrKind.OutOfDeviceMemory } else { ErrKind.Driver }
+            (*p).err_kind = if uhr == HresultOutOfMemory { .OutOfDeviceMemory } else { .Driver }
             (*p).hr = uhr
             (*p).call = CallCreateResource
             return false
@@ -724,7 +720,7 @@ InitZeroBuffer(p: *OpenJobState): bool {
         if mhr < 0 || raw.IsNull(mp) {
             _ = (*ubuf).Release()
             (*p).has_err = true
-            (*p).err_kind = ErrKind.Driver
+            (*p).err_kind = .Driver
             (*p).hr = mhr
             (*p).call = CallMap
             return false
@@ -738,7 +734,7 @@ InitZeroBuffer(p: *OpenJobState): bool {
         if rhr1 < 0 {
             _ = (*ubuf).Release()
             (*p).has_err = true
-            (*p).err_kind = ErrKind.Driver
+            (*p).err_kind = .Driver
             (*p).hr = rhr1
             (*p).call = CallExecuteCommandLists
             return false
@@ -747,7 +743,7 @@ InitZeroBuffer(p: *OpenJobState): bool {
         if rhr2 < 0 {
             _ = (*ubuf).Release()
             (*p).has_err = true
-            (*p).err_kind = ErrKind.Driver
+            (*p).err_kind = .Driver
             (*p).hr = rhr2
             (*p).call = CallExecuteCommandLists
             return false
@@ -764,7 +760,7 @@ InitZeroBuffer(p: *OpenJobState): bool {
         if chr < 0 {
             _ = (*ubuf).Release()
             (*p).has_err = true
-            (*p).err_kind = ErrKind.Driver
+            (*p).err_kind = .Driver
             (*p).hr = chr
             (*p).call = CallExecuteCommandLists
             return false
@@ -778,7 +774,7 @@ InitZeroBuffer(p: *OpenJobState): bool {
         if shr < 0 {
             _ = (*ubuf).Release()
             (*p).has_err = true
-            (*p).err_kind = if IsDeviceLostHr(shr) { LossKindFromHr(shr) } else { ErrKind.Driver }
+            (*p).err_kind = if IsDeviceLostHr(shr) { LossKindFromHr(shr) } else { .Driver }
             (*p).hr = shr
             (*p).call = CallSignal
             return false
@@ -790,7 +786,7 @@ InitZeroBuffer(p: *OpenJobState): bool {
             if ehr < 0 {
                 _ = (*ubuf).Release()
                 (*p).has_err = true
-                (*p).err_kind = if IsDeviceLostHr(ehr) { LossKindFromHr(ehr) } else { ErrKind.Driver }
+                (*p).err_kind = if IsDeviceLostHr(ehr) { LossKindFromHr(ehr) } else { .Driver }
                 (*p).hr = ehr
                 (*p).call = CallSignal
                 return false
@@ -803,7 +799,7 @@ InitZeroBuffer(p: *OpenJobState): bool {
 }
 
 OpenDeviceJob(addr: uint): uint {
-    if Target.os != Os.Windows { return addr }
+    if Target.os != .Windows { return addr }
     unsafe "addr points to live OpenJobState on caller frame" {
         p := raw.FromAddr[OpenJobState](addr)
         fac_flags: windows.Uint = if (*p).opts.debug != DebugModeOff { DxgiCreateFactoryDebug } else { 0 }
@@ -818,7 +814,7 @@ OpenDeviceJob(addr: uint): uint {
         }
         if fhr < 0 || raw.IsNull(fac_ptr) {
             (*p).has_err = true
-            (*p).err_kind = ErrKind.Driver
+            (*p).err_kind = .Driver
             (*p).hr = fhr
             (*p).call = CallCreateFactory
             return addr
@@ -948,7 +944,7 @@ OpenDeviceJob(addr: uint): uint {
             (*p).has_err = true
             (*p).err_kind = match missing_feat {
                 some(k) { k }
-                none { ErrKind.NoAdapter }
+                none { .NoAdapter }
             }
             (*p).hr = 0
             (*p).call = CallCreateDevice
@@ -968,7 +964,7 @@ OpenDeviceJob(addr: uint): uint {
         if qhr < 0 || raw.IsNull(q_ptr) {
             CleanupOpenPartial(p)
             (*p).has_err = true
-            (*p).err_kind = ErrKind.Driver
+            (*p).err_kind = .Driver
             (*p).hr = qhr
             (*p).call = CallCreateDevice
             return addr
@@ -984,7 +980,7 @@ OpenDeviceJob(addr: uint): uint {
         if ahr < 0 || raw.IsNull(ca_ptr) {
             CleanupOpenPartial(p)
             (*p).has_err = true
-            (*p).err_kind = ErrKind.Driver
+            (*p).err_kind = .Driver
             (*p).hr = ahr
             (*p).call = CallCreateDevice
             return addr
@@ -1003,7 +999,7 @@ OpenDeviceJob(addr: uint): uint {
         if lhr < 0 || raw.IsNull(cl_ptr) {
             CleanupOpenPartial(p)
             (*p).has_err = true
-            (*p).err_kind = ErrKind.Driver
+            (*p).err_kind = .Driver
             (*p).hr = lhr
             (*p).call = CallCreateDevice
             return addr
@@ -1017,7 +1013,7 @@ OpenDeviceJob(addr: uint): uint {
                 if (*p).opts.req_ray_query {
                     CleanupOpenPartial(p)
                     (*p).has_err = true
-                    (*p).err_kind = ErrKind.MissingRayQuery
+                    (*p).err_kind = .MissingRayQuery
                     (*p).hr = 0
                     (*p).call = CallCreateDevice
                     return addr
@@ -1035,7 +1031,7 @@ OpenDeviceJob(addr: uint): uint {
         if fnhr < 0 || raw.IsNull(fn_ptr) {
             CleanupOpenPartial(p)
             (*p).has_err = true
-            (*p).err_kind = ErrKind.Driver
+            (*p).err_kind = .Driver
             (*p).hr = fnhr
             (*p).call = CallCreateDevice
             return addr
@@ -1051,7 +1047,7 @@ OpenDeviceJob(addr: uint): uint {
         if raw.IsNull(ev) {
             CleanupOpenPartial(p)
             (*p).has_err = true
-            (*p).err_kind = ErrKind.Driver
+            (*p).err_kind = .Driver
             (*p).hr = 0
             (*p).call = CallCreateDevice
             return addr
@@ -1072,7 +1068,7 @@ OpenDeviceJob(addr: uint): uint {
         if raw.IsNull((*p).cmd_sig_draw) || raw.IsNull((*p).cmd_sig_draw_indexed) || raw.IsNull((*p).cmd_sig_dispatch) {
             CleanupOpenPartial(p)
             (*p).has_err = true
-            (*p).err_kind = ErrKind.Driver
+            (*p).err_kind = .Driver
             (*p).hr = 0
             (*p).call = CallCreateDevice
             return addr
@@ -1089,7 +1085,7 @@ export Open(
     format_dxgi_triples: []u32,
     format_guaranteed: []FormatRowCaps,
 ): Error!(dev: Device, info: AdapterInfo, caps: [44]FormatRowCaps) from heap {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if !dl.Present(io, dxgi.CreateDXGIFactory2) || !dl.Present(io, d3d12.D3D12CreateDevice) {
         fail Unsupported
     }
@@ -1104,7 +1100,7 @@ export Open(
         dxgi_len: format_dxgi_triples.Len(),
         guar_ptr: raw.Data(format_guaranteed),
         guar_len: format_guaranteed.Len(),
-        err_kind: ErrKind.Unsupported,
+        err_kind: .Unsupported,
         ..zero
     )
     _ = runtime.Blocking(io, raw.Addr(raw.OfMut(mut job)), OpenDeviceJob) else e {
@@ -1203,7 +1199,7 @@ export Open(
         frames_in_flight: opts.frames_in_flight,
         tearing_ok: job.tearing_ok,
         ray_query: job.ad_rec.ray_query,
-        loss_reason: ErrKind.DeviceLostUnknown,
+        loss_reason: .DeviceLostUnknown,
         last_submitted: 1,
         cbv_srv_uav_heap: cbv_heap,
         sampler_heap: smp_heap,
@@ -1268,7 +1264,7 @@ struct CloseComArgs {
 }
 
 CloseComSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live CloseComArgs" {
         p := raw.PtrCast[u8, CloseComArgs](arg)
         if !raw.IsNull((*p).cmd_sig_dispatch) { _ = (*(*p).cmd_sig_dispatch).Release() }
@@ -1289,7 +1285,7 @@ CloseComSys(arg: *u8) {
 }
 
 ReleaseCmdAllocSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to *ID3D12CommandAllocator" {
         pp := raw.PtrCast[u8, *d3d12.ID3D12CommandAllocator](arg)
         ca := raw.Read(pp)
@@ -1301,7 +1297,7 @@ ReleaseCmdAllocSys(arg: *u8) {
 
 /// Releases every D3D12/DXGI resource, heap, and command object owned by self.
 export Device.Close(self) {
-    if Target.os != Os.Windows {
+    if Target.os != .Windows {
         Device(
             heap, cmd_allocs,
             cbv_srv_uav_heap, sampler_heap, rtv_heap, dsv_heap,

@@ -116,7 +116,7 @@ test "Fmt formats into the arena" (sys: &System) {
     defer ar.Free()
     s := try ar.Fmt("a{x}b{y}c", (x: -5, y: "q"))
     Assert(s == "a-5bqc")
-    t := try ar.Fmt("{x}{y}", (x: 1, y: true))
+    t := try ar.Fmt("{x}{true}", (x: 1))
     Assert(t == "1true")
 }
 
@@ -630,8 +630,8 @@ const TaStHv = TaHuge(a: 10)
 // except on macOS, where dyld slides the executable by whole pages, so a
 // static keeps at most the OS page (16 KiB on arm64, 4 KiB on x86_64).
 TaStaticAlign(n: uint): uint {
-    if Target.os != Os.Macos { return n }
-    page: uint = if Target.arch == Arch.Arm64 { 16384 } else { 4096 }
+    if Target.os != .Macos { return n }
+    page: uint = if Target.arch == .Arm64 { 16384 } else { 4096 }
     return if n < page { n } else { page }
 }
 

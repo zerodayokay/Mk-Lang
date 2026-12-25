@@ -51,74 +51,74 @@ RefuseBuild(enc: mut Encoder, k: &RefusalKit, n: int): bool {
     match n {
         0 {
             b = k.other_bottom
-            want = Misuse.StaleHandle
+            want = .StaleHandle
             want_at = -1
         }
         1 {
             count = 0
-            want = Misuse.LimitExceeded
+            want = .LimitExceeded
             want_at = -1
         }
         2 {
             count = 3
-            want = Misuse.LimitExceeded
+            want = .LimitExceeded
             want_at = -1
         }
         3 {
             gs[1].vertex_count = 4
-            want = Misuse.LimitExceeded
+            want = .LimitExceeded
         }
         4 {
             gs[1].vertex_count = 0
-            want = Misuse.LimitExceeded
+            want = .LimitExceeded
         }
         5 {
             gs[1].index_count = 6
-            want = Misuse.LimitExceeded
+            want = .LimitExceeded
         }
         6 {
             gs[1].index_count = 2
-            want = Misuse.LimitExceeded
+            want = .LimitExceeded
         }
         7 {
             gs[1].index_count = 0
-            want = Misuse.LimitExceeded
+            want = .LimitExceeded
         }
         8 {
             gs[1].vertices = &k.other_mesh.vb
-            want = Misuse.StaleHandle
+            want = .StaleHandle
         }
         9 {
             gs[1].indices = &k.other_mesh.ib
-            want = Misuse.StaleHandle
+            want = .StaleHandle
         }
         10 {
             gs[1].vertices = k.plain
-            want = Misuse.BadUsage
+            want = .BadUsage
         }
         11 {
             gs[1].indices = k.plain
-            want = Misuse.BadUsage
+            want = .BadUsage
         }
         12 {
             gs[1].vertex_offset = 2
-            want = Misuse.AlignmentOffset
+            want = .AlignmentOffset
         }
         13 {
             gs[1].index_offset = 2
-            want = Misuse.AlignmentOffset
+            want = .AlignmentOffset
         }
         14 {
             gs[1].vertex_stride = 8
-            want = Misuse.BadLayout
+            want = .BadLayout
         }
         15 {
             gs[1].vertex_stride = 14
-            want = Misuse.BadLayout
+            want = .BadLayout
         }
         16 {
             gs[1].vertex_stride = LastOffset
-            want = Misuse.BadLayout
+            want = .BadLayout
         }
         17 { gs[1].vertex_stride = 16 }
         18 { gs[1].vertex_offset = 4 }
@@ -129,17 +129,17 @@ RefuseBuild(enc: mut Encoder, k: &RefusalKit, n: int): bool {
         23 { gs[1].index_offset = LastOffset }
         24 {
             scratch = k.other_scratch
-            want = Misuse.StaleHandle
+            want = .StaleHandle
             want_at = -1
         }
         25 {
             scratch = &k.mesh.vb
-            want = Misuse.BadUsage
+            want = .BadUsage
             want_at = -1
         }
         26 {
             at = 128
-            want = Misuse.AlignmentOffset
+            want = .AlignmentOffset
             want_at = -1
         }
         27 {
@@ -177,11 +177,11 @@ RefuseUpdate(enc: mut Encoder, k: &RefusalKit, n: int): bool {
     match n {
         0 {
             b = k.rigid
-            want = Misuse.NotUpdatable
+            want = .NotUpdatable
         }
         1 {
             b = k.unbuilt
-            want = Misuse.NotBuilt
+            want = .NotBuilt
         }
         2 { count = 1 }
         3 { count = 3 }
@@ -195,21 +195,21 @@ RefuseUpdate(enc: mut Encoder, k: &RefusalKit, n: int): bool {
         }
         6 {
             gs[1].vertices = k.plain
-            want = Misuse.BadUsage
+            want = .BadUsage
             want_at = 1
         }
         7 {
             gs[1].index_offset = 4
-            want = Misuse.RangeOutOfBounds
+            want = .RangeOutOfBounds
             want_at = 1
         }
         8 {
             at = 128
-            want = Misuse.AlignmentOffset
+            want = .AlignmentOffset
         }
         9 {
             b = k.other_bottom
-            want = Misuse.StaleHandle
+            want = .StaleHandle
         }
         _ { return false }
     }
@@ -234,25 +234,25 @@ RefuseTop(enc: mut Encoder, k: &RefusalKit, n: int): bool {
     match n {
         0 {
             t = k.other_top
-            want = Misuse.StaleHandle
+            want = .StaleHandle
             want_at = -1
         }
         1 {
             count = 3
-            want = Misuse.LimitExceeded
+            want = .LimitExceeded
             want_at = -1
         }
         2 {
             placed[1].bottom = k.other_bottom
-            want = Misuse.StaleHandle
+            want = .StaleHandle
         }
         3 {
             placed[1].bottom = k.unbuilt
-            want = Misuse.NotBuilt
+            want = .NotBuilt
         }
         4 {
             placed[1].index = 0x1000000
-            want = Misuse.LimitExceeded
+            want = .LimitExceeded
         }
         5 { placed[1].transform[0] = f32.FromBits(0x7FC00000) }
         6 { placed[1].transform[3] = f32.FromBits(0x7F800000) }
@@ -264,17 +264,17 @@ RefuseTop(enc: mut Encoder, k: &RefusalKit, n: int): bool {
         10 { placed[1].transform = [1.0, 2.0, 3.0, 0.0, 4.0, 5.0, 6.0, 0.0, 7.0, 8.0, 9.0, 0.0] }
         11 {
             scratch = k.plain
-            want = Misuse.BadUsage
+            want = .BadUsage
             want_at = -1
         }
         12 {
             at = 128
-            want = Misuse.AlignmentOffset
+            want = .AlignmentOffset
             want_at = -1
         }
         13 {
             at = LastScratch
-            want = Misuse.RangeOutOfBounds
+            want = .RangeOutOfBounds
             want_at = -1
         }
         _ { return false }
@@ -375,13 +375,13 @@ CheckRefusals(sys: &System, dev: mut Device, other: mut Device, hits: bool): Err
 
     // A top level that was never built.
     idle := try dev.Encoder("never_built")
-    ExpectTraceMisuse(&rig, &idle_bg, idle, Misuse.NotBuilt)
+    ExpectTraceMisuse(&rig, &idle_bg, idle, .NotBuilt)
     // One that is older than its bottom level: moved in the same stream,
     // which is then abandoned with its update, and moved in an earlier one.
     var same := try dev.Encoder("same_stream")
     onerr same.Abandon()
     try same.UpdateBottomLevel(&bottom, &faces, &rig.scratch, 0)
-    ExpectTraceMisuse(&rig, &bg, same, Misuse.StaleTopLevel)
+    ExpectTraceMisuse(&rig, &bg, same, .StaleTopLevel)
     var undone := try dev.Encoder("undone")
     onerr undone.Abandon()
     rig.Trace(mut undone, &bg, 1, 0)
@@ -392,7 +392,7 @@ CheckRefusals(sys: &System, dev: mut Device, other: mut Device, hits: bool): Err
     try moved.BuildBottomLevel(&bottom, &faces, &rig.scratch, 0)
     try moved.Submit()
     late := try dev.Encoder("late")
-    ExpectTraceMisuse(&rig, &bg, late, Misuse.StaleTopLevel)
+    ExpectTraceMisuse(&rig, &bg, late, .StaleTopLevel)
     // Built and traced in a stream that is abandoned, it is still older.
     var dropped := try dev.Encoder("dropped")
     dropped.BuildTopLevel(&top, &[PlaceOnce(&bottom)], &rig.scratch, 0) else {
@@ -401,7 +401,7 @@ CheckRefusals(sys: &System, dev: mut Device, other: mut Device, hits: bool): Err
     rig.Trace(mut dropped, &bg, 1, 0)
     dropped.Abandon()
     later := try dev.Encoder("later")
-    ExpectTraceMisuse(&rig, &bg, later, Misuse.StaleTopLevel)
+    ExpectTraceMisuse(&rig, &bg, later, .StaleTopLevel)
     var built := try dev.Encoder("built_again")
     onerr built.Abandon()
     try built.BuildTopLevel(&top, &[PlaceOnce(&bottom)], &rig.scratch, 0)
@@ -540,12 +540,12 @@ test "validate scratch sizes: a build and an update need what their size says" (
     onerr enc.Abandon()
     var refused := 0
     enc.BuildBottomLevel(&bottom, &geometries, &under_build, 0) else e {
-        CheckInvalidAt(e, Misuse.RangeOutOfBounds, -1)
+        CheckInvalidAt(e, .RangeOutOfBounds, -1)
         refused += 1
     }
     try enc.BuildBottomLevel(&bottom, &geometries, &for_build, 0)
     enc.UpdateBottomLevel(&bottom, &geometries, &under_update, 0) else e {
-        CheckInvalidAt(e, Misuse.RangeOutOfBounds, -1)
+        CheckInvalidAt(e, .RangeOutOfBounds, -1)
         refused += 1
     }
     try enc.UpdateBottomLevel(&bottom, &geometries, &for_update, 0)
@@ -557,9 +557,9 @@ ExpectBadBottom(dev: mut Device, geometries: []TriangleCounts, want_at: int) {
     var d := DefaultBottomLevelDesc
     d.geometries = geometries
     _ = dev.BottomLevelSizes(d) else e {
-        CheckInvalidAt(e, Misuse.LimitExceeded, want_at)
+        CheckInvalidAt(e, .LimitExceeded, want_at)
         b := dev.NewBottomLevel(d) else e2 {
-            CheckInvalidAt(e2, Misuse.LimitExceeded, want_at)
+            CheckInvalidAt(e2, .LimitExceeded, want_at)
             return
         }
         b.Close(dev)
@@ -573,9 +573,9 @@ ExpectBadTop(dev: mut Device, instances: int) {
     var d := DefaultTopLevelDesc
     d.max_instances = instances
     _ = dev.TopLevelSizes(d) else e {
-        CheckInvalidAt(e, Misuse.LimitExceeded, -1)
+        CheckInvalidAt(e, .LimitExceeded, -1)
         t := dev.NewTopLevel(d) else e2 {
-            CheckInvalidAt(e2, Misuse.LimitExceeded, -1)
+            CheckInvalidAt(e2, .LimitExceeded, -1)
             return
         }
         t.Close(dev)
@@ -641,13 +641,13 @@ test "validate top levels in layouts and bind groups" (sys: &System) {
         Assert(other.Close(sys.io).native == 0)
     }
     compute := Visibility(vertex: false, fragment: false, compute: true)
-    traced := LayoutEntry(binding: 0, visibility: compute, kind: BindingKind.TopLevel)
+    traced := LayoutEntry(binding: 0, visibility: compute, kind: .TopLevel)
     drawn := LayoutEntry(
         binding: 1,
         visibility: Visibility(vertex: false, fragment: true, compute: true),
-        kind: BindingKind.TopLevel,
+        kind: .TopLevel,
     )
-    ExpectBadBgl(mut dev, &[traced, drawn], Misuse.BadLayout, 1)
+    ExpectBadBgl(mut dev, &[traced, drawn], .BadLayout, 1)
 
     l := try dev.NewBindGroupLayout(&[traced, StorageEntry(1, true, 4)], "l")
     defer l.Close(mut dev)
@@ -663,24 +663,24 @@ test "validate top levels in layouts and bind groups" (sys: &System) {
         mut dev,
         &l,
         &[BindEntry(binding: 0, bound: as_buffer), BindEntry(binding: 1, bound: as_buffer)],
-        Misuse.BindMismatch,
+        .BindMismatch,
         0,
     )
     ExpectBadBg(
         mut dev,
         &l,
         &[BindEntry(binding: 0, bound: as_top), BindEntry(binding: 1, bound: as_top)],
-        Misuse.BindMismatch,
+        .BindMismatch,
         1,
     )
     ExpectBadBg(
         mut dev,
         &l,
         &[
-            BindEntry(binding: 0, bound: Bound.TopLevel(t: &other_top)),
+            BindEntry(binding: 0, bound: .TopLevel(t: &other_top)),
             BindEntry(binding: 1, bound: as_buffer),
         ],
-        Misuse.StaleHandle,
+        .StaleHandle,
         0,
     )
     g := try dev.NewBindGroup(
@@ -702,7 +702,7 @@ test "validate top levels in layouts and bind groups" (sys: &System) {
     one := try dev.NewBindGroupLayout(&[traced], "one")
     defer one.Close(mut dev)
     over_pl := dev.NewPipelineLayout(&[&full, &one], 0, "over_pl") else e {
-        CheckInvalid(e, Misuse.LimitExceeded)
+        CheckInvalid(e, .LimitExceeded)
         return
     }
     over_pl.Close(mut dev)
@@ -725,7 +725,7 @@ test "device rays: without the feature every way in answers Missing(RayQuery)" (
         some(k) { k }
         none { return }
     }
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict)
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Strict)
     defer AssertCleanLeaks(sys, dev)
     Assert(!dev.Features().ray_query)
     try CheckNoRayQuery(sys, mut dev)
@@ -746,7 +746,7 @@ test "device rays: without the feature every way in answers Missing(RayQuery)" (
 
 CheckMissingRays(e: Error) {
     match e {
-        Missing(feature) { Assert(feature == Feature.RayQuery) }
+        Missing(feature) { Assert(feature == .RayQuery) }
         _ { Assert(false) }
     }
 }
@@ -814,7 +814,7 @@ MissingLayout(dev: mut Device): int {
     l := dev.NewBindGroupLayout(&[LayoutEntry(
         binding: 0,
         visibility: Visibility(vertex: false, fragment: false, compute: true),
-        kind: BindingKind.TopLevel,
+        kind: .TopLevel,
     )], "rays") else e {
         CheckMissingRays(e)
         return 1
@@ -824,7 +824,7 @@ MissingLayout(dev: mut Device): int {
 }
 
 MissingShader(dev: mut Device, code: ShaderCode): int {
-    s := dev.NewShader(code, Stage.Compute, "CsMain", "rays") else e {
+    s := dev.NewShader(code, .Compute, "CsMain", "rays") else e {
         CheckMissingRays(e)
         return 1
     }

@@ -32,9 +32,9 @@ export enum QuicSuite {
 // QuicSuiteOf maps internal Suite to the exported QuicSuite.
 QuicSuiteOf(s: Suite): QuicSuite {
     return match s {
-        .Aes128Gcm { QuicSuite.Aes128Gcm }
-        .Aes256Gcm { QuicSuite.Aes256Gcm }
-        .Chacha20Poly1305 { QuicSuite.Chacha20Poly1305 }
+        .Aes128Gcm { .Aes128Gcm }
+        .Aes256Gcm { .Aes256Gcm }
+        .Chacha20Poly1305 { .Chacha20Poly1305 }
     }
 }
 
@@ -103,7 +103,7 @@ impl[T: QuicTransport] Wire for QuicWire[T] {
     }
 
     Read(mut self, suite: Suite, secret: &Secret, app: bool): Error!void {
-        self.rlevel = if app { QuicLevel.Application } else { QuicLevel.Handshake }
+        self.rlevel = if app { .Application } else { .Handshake }
         self.t.Secret(self.rlevel, false, QuicSuiteOf(suite), secret.Bytes()) else e {
             self.no_alert = true
             fail e
@@ -111,7 +111,7 @@ impl[T: QuicTransport] Wire for QuicWire[T] {
     }
 
     Write(mut self, suite: Suite, secret: &Secret, app: bool): Error!void {
-        self.wlevel = if app { QuicLevel.Application } else { QuicLevel.Handshake }
+        self.wlevel = if app { .Application } else { .Handshake }
         self.t.Secret(self.wlevel, true, QuicSuiteOf(suite), secret.Bytes()) else e {
             self.no_alert = true
             fail e
@@ -171,13 +171,13 @@ export QuicClient[T: QuicTransport](
     }
     var cfg := *c
     cfg.alpn = alpn
-    cfg.min_version = Version.Tls13
+    cfg.min_version = .Tls13
     var a := try Arena.New(h)
     defer a.Free()
     var w := QuicWire[T](
         t: mut t,
-        rlevel: QuicLevel.Initial,
-        wlevel: QuicLevel.Initial,
+        rlevel: .Initial,
+        wlevel: .Initial,
         no_alert: false,
     )
     var alert: u8 = 0
@@ -200,10 +200,7 @@ export QuicClient[T: QuicTransport](
             mut no_alert,
             mut res,
         ) else e {
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             if task.LimitHit(&s, canceled) { fail time.TimedOut }
             if !w.no_alert && !no_alert {
                 code := AlertFor(&e, alert)
@@ -241,8 +238,8 @@ export QuicServer[T: QuicTransport](
     defer a.Free()
     var w := QuicWire[T](
         t: mut t,
-        rlevel: QuicLevel.Initial,
-        wlevel: QuicLevel.Initial,
+        rlevel: .Initial,
+        wlevel: .Initial,
         no_alert: false,
     )
     var alert: u8 = 0
@@ -261,10 +258,7 @@ export QuicServer[T: QuicTransport](
             mut no_alert,
             mut resumed,
         ) else e {
-            canceled := match e {
-                Canceled { true }
-                _ { false }
-            }
+            canceled := e is Canceled
             if task.LimitHit(&s, canceled) { fail time.TimedOut }
             if !w.no_alert && !no_alert {
                 code := AlertFor(&e, alert)

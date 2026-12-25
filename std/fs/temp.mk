@@ -25,7 +25,7 @@ const SimBits: uint = 0xFFFF_0000_FFFF_FFFE
 // with a native Io. Under a simulated Io (SimBits) they take the Linux
 // form on every target, `/` the only separator, so a seed gives one run.
 PathWin(io: Io): bool {
-    return Target.os == core.Os.Windows && (core.IsNative(io) || (core.IoFlags(io) & SimBits) == 0)
+    return Target.os == .Windows && (core.IsNative(io) || (core.IoFlags(io) & SimBits) == 0)
 }
 
 /// Creates a new file in dir and returns it, open for reading and writing,
@@ -60,7 +60,7 @@ export CreateTemp(
     for c in prefix.AsBytes() {
         if IsSep(
             c,
-            Target.os == core.Os.Windows || (!core.IsNative(io) && (core.IoFlags(io) & SimBits) != 0),
+            Target.os == .Windows || (!core.IsNative(io) && (core.IoFlags(io) & SimBits) != 0),
         ) {
             fail InvalidPath
         }
@@ -136,7 +136,7 @@ HexDigit(v: u8): u8 {
 /// system reads as `\tmp` on the working drive.
 export TempDir(a: &Arena, io: Io): Error|OutOfMemory!str from a {
     if (!core.IsNative(io) && (core.IoFlags(io) & SimBits) != 0) { return "/tmp" }
-    if Target.os != core.Os.Windows {
+    if Target.os != .Windows {
         t := try EnvIn(a, "TMPDIR")
         return if t.Len() > 0 { t } else { "/tmp" }
     }

@@ -933,7 +933,7 @@ Session.StopServing(&self, io: Io) {
 // SetServing updates st.serving under state_mu.
 Session.SetServing(&self, val: bool) {
     var g := self.state_mu.Lock(core.IoMasked(rt.NativeIo())).Must()
-    (*g.Mut()).serving = val
+    g.Mut().serving = val
     g.Unlock()
 }
 

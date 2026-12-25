@@ -47,14 +47,14 @@ test "Style.Format writes a reset then each attribute, in the 16-colour, 256-col
     plain := Zero[Style]()
     plain.Format(mut w).Must()
     s1 := Style(
-        fg: some(Color.Ansi(n: 1)),
-        bg: some(Color.Ansi(n: 12)),
+        fg: some(.Ansi(n: 1)),
+        bg: some(.Ansi(n: 12)),
         bold: true,
         underline: true,
         reverse: true,
     )
     s1.Format(mut w).Must()
-    s2 := Style(fg: some(Color.Ansi(n: 208)), bg: some(Color.Rgb(r: 255, g: 0, b: 7)), ..zero)
+    s2 := Style(fg: some(.Ansi(n: 208)), bg: some(.Rgb(r: 255, g: 0, b: 7)), ..zero)
     s2.Format(mut w).Must()
     w.Flush().Must()
     Assert(t.Str() == "\x1b[0m\x1b[0;1;4;7;31;104m\x1b[0;38;5;208;48;2;255;0;7m")
@@ -62,7 +62,7 @@ test "Style.Format writes a reset then each attribute, in the 16-colour, 256-col
 
 test "UseColor is false for a stream that is no terminal" (sys: &System) {
     // The test runner's streams are pipes.
-    Assert(!UseColor(sys.io, Std.Stdout) || IsTerminal(sys.io, Std.Stdout))
+    Assert(!UseColor(sys.io, .Stdout) || IsTerminal(sys.io, .Stdout))
 }
 
 test "AltScan follows the alternate screen across writes, split anywhere" {
@@ -181,8 +181,8 @@ test "NoColor reads NO_COLOR through rt.Env, with no arena, and agrees with Syst
     want := ColorRefused(sys.Env("NO_COLOR"))
     Assert(NoColor() == want)
     if want {
-        Assert(!UseColor(sys.io, Std.Stdout))
-        Assert(!UseColor(sys.io, Std.Stderr))
-        Assert(!UseColor(sys.io, Std.Stdin))
+        Assert(!UseColor(sys.io, .Stdout))
+        Assert(!UseColor(sys.io, .Stderr))
+        Assert(!UseColor(sys.io, .Stdin))
     }
 }

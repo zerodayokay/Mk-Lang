@@ -99,11 +99,11 @@ struct PassShadow {
 PassShadow.New(a: &Alloc): PassShadow {
     return PassShadow(
         barrier_loc: StreamLoc(chunk_idx: -1, word_idx: -1),
-        color_formats: [TextureFormat.Rgba8Unorm; 8],
+        color_formats: [.Rgba8Unorm; 8],
         samples: 1,
         tex_uses: HeapList[PassTexUse].New(a),
         buf_uses: HeapList[PassBufUse].New(a),
-        ib_fmt: IndexFormat.Uint16,
+        ib_fmt: .Uint16,
         vp_max: 1.0,
         ..zero
     )
@@ -173,7 +173,7 @@ PassShadow.RecordBufUse(mut self, a: &Alloc, slot: u32, state: u16): Invalid!voi
     self.buf_uses.Push(
         a,
         PassBufUse(buf_slot: slot, state),
-    ) else fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+    ) else fail Invalid(misuse: .LimitExceeded, at: -1)
 }
 
 RangesOverlap(a0: int, ac: int, b0: int, bc: int): bool {
@@ -210,12 +210,12 @@ PassShadow.RecordTexUse(mut self, a: &Alloc, u: PassTexUse): Invalid!void {
                     ex.state = m
                     return
                 }
-                if ex.state != u.state { fail Invalid(misuse: Misuse.AttachmentAlsoBound, at: -1) }
+                if ex.state != u.state { fail Invalid(misuse: .AttachmentAlsoBound, at: -1) }
             }
             none {
-                fail Invalid(misuse: Misuse.AttachmentAlsoBound, at: -1)
+                fail Invalid(misuse: .AttachmentAlsoBound, at: -1)
             }
         }
     }
-    self.tex_uses.Push(a, u) else fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+    self.tex_uses.Push(a, u) else fail Invalid(misuse: .LimitExceeded, at: -1)
 }

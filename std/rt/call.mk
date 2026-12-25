@@ -41,7 +41,7 @@ CallOf(op: u32, route: u32, h: uint, job: fn(*core.IoCallArgs)): core.IoCallArgs
         route,
         h,
         w: core.IoWords(a: 0, b: 0, c: 0, d: 0),
-        res: core.IoResult(value: 0, err: core.SysErr.None, os: 0),
+        res: core.IoResult(value: 0, err: .None, os: 0),
         job,
         ..zero
     )
@@ -99,14 +99,14 @@ SeekJob(a: *core.IoCallArgs) {
     unsafe "a is the call's live record; h is the owner's handle (File.Seek takes mut self)" {
         w := (*a).w
         if w.b < 0 || w.b > 2 {
-            Set(a, sys.OsResult(value: 0, err: core.SysErr.Other, os: 0))
+            Set(a, sys.OsResult(value: 0, err: .Other, os: 0))
             return
         }
         r := Rec((*a).h)
         // A pipe, FIFO or socket on the Linux poller has no position to
         // keep: the OS answers (ESPIPE), as lseek does for every Linux
         // program.
-        if !(*r).async || Target.os == Os.Linux && ((*r).kind == KindPipe || (*r).kind == KindSocket) {
+        if !(*r).async || Target.os == .Linux && ((*r).kind == KindPipe || (*r).kind == KindSocket) {
             Set(a, sys.Seek((*a).os, w.a, Trunc[u32](w.b)))
             return
         }
@@ -115,7 +115,7 @@ SeekJob(a: *core.IoCallArgs) {
             from = (*r).pos
         } else if w.b == 2 {
             s := sys.FileSize((*a).os)
-            if s.err != core.SysErr.None {
+            if s.err != .None {
                 Set(a, s)
                 return
             }
@@ -123,11 +123,11 @@ SeekJob(a: *core.IoCallArgs) {
         }
         pos := from +% w.a
         if (w.a > 0 && pos < from) || (w.a < 0 && pos > from) || pos < 0 {
-            Set(a, sys.OsResult(value: 0, err: core.SysErr.Other, os: 0))
+            Set(a, sys.OsResult(value: 0, err: .Other, os: 0))
             return
         }
         (*r).pos = pos
-        Set(a, sys.OsResult(value: pos, err: core.SysErr.None, os: 0))
+        Set(a, sys.OsResult(value: pos, err: .None, os: 0))
     }
 }
 
@@ -187,8 +187,8 @@ export PathStyle(io: Io): core.IoResult {
 }
 
 PathStyleJob(a: *core.IoCallArgs) {
-    style := if Target.os == core.Os.Windows { core.IoPathWindows } else { core.IoPathPosix }
-    Set(a, sys.OsResult(value: style, err: core.SysErr.None, os: 0))
+    style := if Target.os == .Windows { core.IoPathWindows } else { core.IoPathPosix }
+    Set(a, sys.OsResult(value: style, err: .None, os: 0))
 }
 
 /// FileLock takes the whole-file advisory lock of h, shared or exclusive.
@@ -221,10 +221,10 @@ export FileLock(io: Io, h: uint, exclusive: bool, once: bool): core.IoResult {
         route = core.IoRouteInline
         a.w.a = if exclusive { 2 } else { 1 }
         r := Run(io, mut a)
-        if r.err != core.SysErr.None || r.value == 1 || once { return r }
+        if r.err != .None || r.value == 1 || once { return r }
         io.Sleep(core.DurationOf(wait)) else return core.IoResult(
             value: 0,
-            err: core.SysErr.Canceled,
+            err: .Canceled,
             os: 0,
         )
         wait = if wait >= LockPollMax / 2 { LockPollMax } else { wait * 2 }
@@ -275,7 +275,7 @@ MapJob(a: *core.IoCallArgs) {
     unsafe "a is the call's live record" {
         n := (*a).w.b
         if n <= 0 || n > 0x7FFF_FFFF_FFFF {
-            Set(a, sys.OsResult(value: 0, err: core.SysErr.Other, os: 0))
+            Set(a, sys.OsResult(value: 0, err: .Other, os: 0))
             return
         }
         Set(a, sys.MapFile((*a).os, (*a).w.a, Trunc[int](n), mut (*a).w))
@@ -402,7 +402,7 @@ ExchangeJob(a: *core.IoCallArgs) {
 /// cancellable before the call starts; O(1) system calls; allocates nothing.
 export Supersede(io: Io, held: uint, fresh: uint, aside: []u8, path: []u8): core.IoResult {
     if !IsNativeRegularFile(held) || !IsNativeRegularFile(fresh) {
-        return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
+        return core.IoResult(value: 0, err: .Unsupported, os: 0)
     }
     var a := CallOf(core.IoOpSupersede, core.IoRoutePool, held, SupersedeJob)
     unsafe "fresh is a live native regular-file handle" {
@@ -522,15 +522,15 @@ SockOptJob(a: *core.IoCallArgs) {
         w := (*a).w
         // TCP's options have no meaning on a Unix-domain socket (unix.mk).
         if (w.a == core.IoSockNoDelay || w.a == core.IoSockKeepAlive) && IsUnix((*a).h) {
-            Set(a, sys.OsResult(value: 0, err: core.SysErr.Unsupported, os: 0))
+            Set(a, sys.OsResult(value: 0, err: .Unsupported, os: 0))
             return
         }
         r := sys.SocketOption((*a).os, w.a, w.b, w.c)
-        if r.err == core.SysErr.None && w.a == core.IoSockLinger {
+        if r.err == .None && w.a == core.IoSockLinger {
             // The close of a socket set to reset skips the shutdown
             // (HandleRec.abort); the job runs on the owner's task.
             (*Rec((*a).h)).abort = w.b == 1 && w.c == 0
-        } else if r.err == core.SysErr.None && Target.os == Os.Windows && w.a == core.IoSockSendBuffer {
+        } else if r.err == .None && Target.os == .Windows && w.a == core.IoSockSendBuffer {
             (*Rec((*a).h)).no_sendbuf = w.b == 0
         }
         Set(a, r)
@@ -555,7 +555,7 @@ SockOptGetJob(a: *core.IoCallArgs) {
     unsafe "a is the call's live record" {
         w := (*a).w
         if (w.a == core.IoSockNoDelay || w.a == core.IoSockKeepAlive) && IsUnix((*a).h) {
-            Set(a, sys.OsResult(value: 0, err: core.SysErr.Unsupported, os: 0))
+            Set(a, sys.OsResult(value: 0, err: .Unsupported, os: 0))
             return
         }
         Set(a, sys.SocketOptionGet((*a).os, w.a))
@@ -580,7 +580,7 @@ ShutdownJob(a: *core.IoCallArgs) {
     unsafe "a is the call's live record" {
         how := Trunc[u32]((*a).w.a)
         r := sys.SocketShutdown((*a).os, how)
-        if Target.os == Os.Windows && r.err == core.SysErr.None && how <= 2 && (*Rec((*a).h)).kind == KindSocket {
+        if Target.os == .Windows && r.err == .None && how <= 2 && (*Rec((*a).h)).kind == KindSocket {
             ShutWake((*a).h, how)
         }
         Set(a, r)
@@ -611,14 +611,14 @@ export SockAddress(io: Io, h: uint, peer: bool, out: mut []u8, w: mut core.IoWor
 AddrJob(a: *core.IoCallArgs) {
     out := Out(a)
     if out.Len() < 16 {
-        Set(a, sys.OsResult(value: 0, err: core.SysErr.Other, os: 0))
+        Set(a, sys.OsResult(value: 0, err: .Other, os: 0))
         return
     }
     var s := Zero[sys.SockAddr]()
     unsafe "a is the call's live record" {
         // A Unix-domain socket's address is a path (unix.mk).
         if IsUnix((*a).h) {
-            Set(a, sys.OsResult(value: 0, err: core.SysErr.Unsupported, os: 0))
+            Set(a, sys.OsResult(value: 0, err: .Unsupported, os: 0))
             return
         }
         // An accepted socket's peer is the address its accept returned
@@ -632,7 +632,7 @@ AddrJob(a: *core.IoCallArgs) {
                 (*a).os,
                 mut s,
             ) } else { sys.SocketPeer((*a).os, mut s) }
-            if r.err != core.SysErr.None {
+            if r.err != .None {
                 Set(a, r)
                 return
             }
@@ -643,7 +643,7 @@ AddrJob(a: *core.IoCallArgs) {
         (*a).w.a = i64(s.port)
         (*a).w.b = if s.family == sys.Inet6 { 1 } else { 0 }
         (*a).w.c = i64(s.scope_id)
-        Set(a, sys.OsResult(value: 0, err: core.SysErr.None, os: 0))
+        Set(a, sys.OsResult(value: 0, err: .None, os: 0))
     }
 }
 
@@ -660,11 +660,11 @@ IsTerminalJob(a: *core.IoCallArgs) {
     unsafe "a is the call's live record" {
         s := (*a).w.a
         if s < 0 || s > 2 {
-            Set(a, sys.OsResult(value: 0, err: core.SysErr.Other, os: 0))
+            Set(a, sys.OsResult(value: 0, err: .Other, os: 0))
             return
         }
         yes := sys.IsTerminal(sys.StdHandle(Trunc[int](s)))
-        Set(a, sys.OsResult(value: if yes { 1 } else { 0 }, err: core.SysErr.None, os: 0))
+        Set(a, sys.OsResult(value: if yes { 1 } else { 0 }, err: .None, os: 0))
     }
 }
 
@@ -682,7 +682,7 @@ TermSizeJob(a: *core.IoCallArgs) {
     unsafe "a is the call's live record" {
         s := (*a).w.a
         if s < 0 || s > 2 {
-            Set(a, sys.OsResult(value: 0, err: core.SysErr.Other, os: 0))
+            Set(a, sys.OsResult(value: 0, err: .Other, os: 0))
             return
         }
         Set(a, sys.TermSize(sys.StdHandle(Trunc[int](s)), mut (*a).w))
@@ -717,7 +717,7 @@ export WallClock(io: Io): core.IoResult {
 }
 
 WallJob(a: *core.IoCallArgs) {
-    Set(a, sys.OsResult(value: sys.WallNow(), err: core.SysErr.None, os: 0))
+    Set(a, sys.OsResult(value: sys.WallNow(), err: .None, os: 0))
 }
 
 /// MapBytes is the bytes of a live mapping FileMap made: addr its value,

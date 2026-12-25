@@ -35,12 +35,12 @@ ParseHost(a: &Arena, input: []u8, opaque: bool): Error|OutOfMemory!HostValue fro
     if n > 0 && input[0] == b'[' {
         if n < 2 || input[n - 1] != b']' { fail BadHost }
         pieces := ParseIpv6(input[1..n - 1]) else fail BadHost
-        return HostValue.Ipv6(pieces)
+        return .Ipv6(pieces)
     }
     // Step 2: a non-special URL's host is opaque; an empty one is the
     // empty host.
-    if opaque && n == 0 { return HostValue.Empty }
-    if opaque { return HostValue.Opaque(text: try ParseOpaqueHost(a, input)) }
+    if opaque && n == 0 { return .Empty }
+    if opaque { return .Opaque(text: try ParseOpaqueHost(a, input)) }
     // Steps 4 to 7. A host with no '%', no capital, no byte above 0x7F and
     // no forbidden domain code point is its own percent-decoding and its
     // own domain: one pass over a table decides it, and the passes of the
@@ -57,10 +57,10 @@ ParseHost(a: &Arena, input: []u8, opaque: bool): Error|OutOfMemory!HostValue fro
     // Step 8: a domain ending in a number is an IPv4 address or nothing.
     if EndsInNumber(domain_bytes) {
         addr := ParseIpv4(domain_bytes) else fail BadHost
-        return HostValue.Ipv4(addr)
+        return .Ipv4(addr)
     }
     // Step 9.
-    return HostValue.Domain(name: domain_bytes)
+    return .Domain(name: domain_bytes)
 }
 
 // IsPlainDomain is whether input is non-empty and holds no '%', no ASCII
@@ -70,7 +70,7 @@ ParseHost(a: &Arena, input: []u8, opaque: bool): Error|OutOfMemory!HostValue fro
 IsPlainDomain(input: []u8): bool {
     var bad: u8 = 0
     for c in input {
-        bad |= NotPlain[int(c)]
+        bad |= NotPlain[c]
     }
     return bad == 0 && input.Len() > 0
 }
@@ -402,7 +402,7 @@ PutHex(out: mut []u8, o: int, n: u16): int {
     }
     var at := o
     for shift >= 0 {
-        out[at] = hex[int((n >> Cast[u16](shift)) & 15)]
+        out[at] = hex[(n >> Cast[u16](shift)) & 15]
         at += 1
         shift -= 4
     }

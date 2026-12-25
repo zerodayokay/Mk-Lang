@@ -359,11 +359,6 @@ SwAddrHandler(
     res: mut Response,
     link: &Link,
 ): Error!void {
-    _ = c
-    _ = io
-    _ = req
-    _ = link
-    _ = a
     try res.Body(b"ephemeral-ok")
 }
 
@@ -385,7 +380,7 @@ SwBadAddrTask(h: &Heap, io: Io, bound: &Chan[net.Addr], c: &SwApp) {
 SwCheckEphemeralGet(h: &Heap, io: Io, port: int): bool {
     var ar := Arena.New(h) else return false
     defer ar.Free()
-    u_s := ar.Fmt("http://127.0.0.1:{port}/ok", (port)) else return false
+    u_s := ar.Fmt("http://127.0.0.1:{port}/ok") else return false
     pu := url.Parse(&ar, u_s, none) else return false
     var no_hs: [0]Header = []
     req := ClientRequest(method: "GET", url: &pu, headers: &no_hs, body: "".AsBytes())
@@ -413,7 +408,7 @@ SwServerEphemeralSim(io: Io, h: &Heap): bool {
 
 SwServeWithAddrSim(io: Io, h: &Heap): bool {
     var bound := Chan[net.Addr].New(h.Alloc(), 1).Must()
-    defer bound.FreeEach(h.Alloc(), fn(x: net.Addr) { _ = x })
+    defer bound.FreeEach(h.Alloc(), fn(x: net.Addr) {})
     app := SwApp(n: 0)
     var ok := false
     scope sc := io.Scope() {
@@ -435,10 +430,7 @@ SwServeWithAddrSim(io: Io, h: &Heap): bool {
     scope bsc := io.Scope() {
         bsc.go SwBadAddrTask(h, io, &bad_ch, &app)
         _ = bad_ch.Recv(io) else e {
-            match e {
-                Closed { closed_on_err = true }
-                _ {}
-            }
+            if e is Closed { closed_on_err = true }
         }
         bsc.Cancel()
     }
@@ -477,17 +469,14 @@ const SwBigSizes: [8]int = [0, 1, 3900, 4096, 35219, 65000, 65536, 70000]
 SwBigClient(io: Io, a: &Arena, port: str, n: int): bool {
     c := net.Dial(io, port) else return false
     defer c.Close()
-    head := a.Fmt(
-        "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n",
-        (n),
-    ) else return false
+    head := a.Fmt("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n") else return false
     var body := a.Slice[u8](n) else return false
     for i in 0..n {
         body[i] = Trunc[u8](i % 251)
     }
     if !CtSend(io, &c, head) { return false }
     c.WriteAll(io, body[..]) else return false
-    want := a.Fmt("Content-Length: {n}\r\n", (n)) else return false
+    want := a.Fmt("Content-Length: {n}\r\n") else return false
     var got := a.Slice[u8](n + 4096) else return false
     var k := 0
     var hend := -1

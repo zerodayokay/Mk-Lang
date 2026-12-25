@@ -60,7 +60,7 @@ export DirOpenAt(io: Io, dir: uint, name: []u8): core.IoResult {
         a.outn = if raw.IsNull(a.out) { 0 } else { sys.DirBlockBytes }
     }
     r := Run(io, mut a)
-    if r.err != core.SysErr.None || !native {
+    if r.err != .None || !native {
         // An Io that is not native (std.sim) answers with its own runtime
         // handle, which needs no wrapping.
         if !raw.IsNull(blk) {
@@ -72,9 +72,9 @@ export DirOpenAt(io: Io, dir: uint, name: []u8): core.IoResult {
     h := if raw.IsNull(blk) { NewDirHandle(os) } else { DirHandleWith(os, blk) }
     if h == 0 {
         _ = sys.Close(os)
-        return core.IoResult(value: 0, err: core.SysErr.Other, os: 0)
+        return core.IoResult(value: 0, err: .Other, os: 0)
     }
-    return core.IoResult(value: Trunc[i64](h), err: core.SysErr.None, os: 0)
+    return core.IoResult(value: Trunc[i64](h), err: .None, os: 0)
 }
 
 // HeldBlock is the stream block of dir, a runtime handle of a native Io
@@ -96,7 +96,7 @@ DirOpenAtJob(a: *core.IoCallArgs) {
         fresh := raw.SliceMut((*a).q, (*a).qn)
         r := sys.DirOpenAt((*a).os, raw.Slice((*a).out, (*a).outn), In(a), fresh)
         Set(a, r)
-        if r.err == core.SysErr.None && sys.DirFillOnOpen && (*a).qn == sys.DirBlockBytes {
+        if r.err == .None && sys.DirFillOnOpen && (*a).qn == sys.DirBlockBytes {
             // The first fill's own error is left for the first read: the
             // block stays unfilled, so that read fills again and reports it.
             _ = sys.DirFill(Trunc[uint](r.value), raw.SliceMut((*a).q, (*a).qn))
@@ -141,5 +141,5 @@ export const NotEmptyOs: i64 = sys.NotEmptyCode
 /// empty (Linux ENOTEMPTY, Windows ERROR_DIR_NOT_EMPTY), which RemoveAll
 /// meets when an entry was added during its walk. O(1); allocates nothing.
 export RemoveNotEmpty(r: core.IoResult): bool {
-    return r.err == core.SysErr.Other && r.os == sys.NotEmptyCode
+    return r.err == .Other && r.os == sys.NotEmptyCode
 }

@@ -505,7 +505,7 @@ ErrorReply(conn: &net.Stream, io: Io, wb: mut [4096]u8, a: &Arena, code: int) {
     var w := conn.Writer(io, wb)
     res.Send(io, mut w) else return
     if code != 413 && code != 431 { return }
-    conn.Shutdown(io, net.Shutdown.Write) else return
+    conn.Shutdown(io, .Write) else return
     var buf: [4096]u8 = [0; 4096]
     var total := 0
     t0 := time.Now(io)

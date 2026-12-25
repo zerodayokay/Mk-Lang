@@ -11,7 +11,6 @@
 // one that took it over both restore). The end-to-end case on proc.Pty is
 // std.term's.
 
-import std.core
 import std.raw
 import std.sys
 
@@ -216,7 +215,7 @@ TermCwRun(p: *u8) {
 // System, so the module is reached from here).
 TermCwStart() {
     unsafe "the thread reads only globals" {
-        Assert(sys.ThreadStart(TermCwRun, raw.Null[u8](), 1 << 20).err == core.SysErr.None)
+        Assert(sys.ThreadStart(TermCwRun, raw.Null[u8](), 1 << 20).err == .None)
     }
 }
 
@@ -243,7 +242,7 @@ TermCwStep(n: u32) {
 // s for its count, which the handler moves after the hook ran; elsewhere
 // it calls the hook as the handler would.
 TermContSignal() {
-    if Target.os != core.Os.Linux {
+    if Target.os != .Linux {
         TermContinue()
         return
     }
@@ -314,7 +313,7 @@ TermCcRun(p: *u8) {
 // from here).
 TermCcStart() {
     unsafe "the thread reads only globals" {
-        Assert(sys.ThreadStart(TermCcRun, raw.Null[u8](), 1 << 20).err == core.SysErr.None)
+        Assert(sys.ThreadStart(TermCcRun, raw.Null[u8](), 1 << 20).err == .None)
     }
     for TermCcUp.Load() == 0 {
         sys.ThreadYield()
@@ -480,7 +479,7 @@ test "RT8-Term-HeldWriteOneWay [exit 13: TERMY]" {
 // here).
 TermOneWayStart() {
     unsafe "the thread reads only globals" {
-        Assert(sys.ThreadStart(TermOneWayFill, raw.Null[u8](), 1 << 20).err == core.SysErr.None)
+        Assert(sys.ThreadStart(TermOneWayFill, raw.Null[u8](), 1 << 20).err == .None)
     }
     for TermOneWay.Load() == 0 {
         sys.ThreadYield()
@@ -789,7 +788,7 @@ TermStUntil(c: &raw.Atomic[u32], n: u32) {
 
 TermStStart(f: fn(*u8)) {
     unsafe "the threads read only globals" {
-        Assert(sys.ThreadStart(f, raw.Null[u8](), 1 << 20).err == core.SysErr.None)
+        Assert(sys.ThreadStart(f, raw.Null[u8](), 1 << 20).err == .None)
     }
 }
 

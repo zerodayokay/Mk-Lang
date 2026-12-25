@@ -546,7 +546,7 @@ impl net.MuxEngine for PipeMux {
                 idx := FindStreamById(st, ids[k])
                 if idx >= 0 && ss[idx].IsReadable(me) {
                     g.Unlock()
-                    return net.MuxReady.Readable(index: k)
+                    return .Readable(index: k)
                 }
             }
             if incoming {
@@ -554,7 +554,7 @@ impl net.MuxEngine for PipeMux {
                     if ss[i].initiator != me && !ss[i].accepted {
                         uni := ss[i].uni
                         g.Unlock()
-                        return net.MuxReady.Incoming(uni)
+                        return .Incoming(uni)
                     }
                 }
             }
@@ -660,7 +660,6 @@ impl net.MuxEngine for PipeMux {
     }
 
     Usable(&self, io: Io): bool {
-        _ = io
         sh := self.shared.Ref()
         ok_: bool
         {

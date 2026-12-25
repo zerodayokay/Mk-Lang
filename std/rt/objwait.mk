@@ -32,9 +32,9 @@ ObjWaitJob(a: *core.IoCallArgs) {
 /// forever), or io's scope cancels. Unsupported outside Windows or on a
 /// non-native Io. O(1) system calls; allocates nothing.
 export ObjectWait(io: Io, h: uint, timeout_ns: i64): ObjectWaitResult {
-    if Target.os != Os.Windows {
+    if Target.os != .Windows {
         return ObjectWaitResult(
-            err: core.SysErr.Unsupported,
+            err: .Unsupported,
             timed_out: false,
             fired_after_cancel: false,
         )
@@ -43,18 +43,18 @@ export ObjectWait(io: Io, h: uint, timeout_ns: i64): ObjectWaitResult {
     a.os = h
     a.w.a = timeout_ns
     r := Run(io, mut a)
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         return ObjectWaitResult(
-            err: core.SysErr.Canceled,
+            err: .Canceled,
             timed_out: false,
             fired_after_cancel: a.w.b != 0,
         )
     }
-    if r.err != core.SysErr.None {
+    if r.err != .None {
         return ObjectWaitResult(err: r.err, timed_out: false, fired_after_cancel: false)
     }
     return ObjectWaitResult(
-        err: core.SysErr.None,
+        err: .None,
         timed_out: r.value != 0,
         fired_after_cancel: false,
     )

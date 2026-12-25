@@ -224,23 +224,23 @@ CheckFieldCommon(
     cl: mut ?i64,
 ): MalformedField!(name: str, value: str, pseudo: bool) from b {
     raw := b.Get(i)
-    if !ValidNameBytes(raw.name) { fail MalformedField(why: Malformed.NameByte) }
-    if !ValidValueBytes(raw.value) { fail MalformedField(why: Malformed.ValueByte) }
-    t := b.Text(i) else fail MalformedField(why: Malformed.NotText)
+    if !ValidNameBytes(raw.name) { fail MalformedField(why: .NameByte) }
+    if !ValidValueBytes(raw.value) { fail MalformedField(why: .ValueByte) }
+    t := b.Text(i) else fail MalformedField(why: .NotText)
     if raw.name[0] == b':' {
-        if *saw_regular { fail MalformedField(why: Malformed.PseudoAfter) }
-        if role == Role.Trailers { fail MalformedField(why: Malformed.PseudoUnknown) }
+        if *saw_regular { fail MalformedField(why: .PseudoAfter) }
+        if role == .Trailers { fail MalformedField(why: .PseudoUnknown) }
         return (name: t.name, value: t.value, pseudo: true)
     }
     *saw_regular = true
-    if IsConnectionField(t.name) { fail MalformedField(why: Malformed.Connection) }
-    if t.name == "te" && (role != Role.Request || t.value != "trailers") {
-        fail MalformedField(why: Malformed.Te)
+    if IsConnectionField(t.name) { fail MalformedField(why: .Connection) }
+    if t.name == "te" && (role != .Request || t.value != "trailers") {
+        fail MalformedField(why: .Te)
     }
     if t.name == "content-length" {
-        v := ParseContentLength(t.value) else fail MalformedField(why: Malformed.ContentLength)
+        v := ParseContentLength(t.value) else fail MalformedField(why: .ContentLength)
         if prev := *cl {
-            if prev != v { fail MalformedField(why: Malformed.ContentLength) }
+            if prev != v { fail MalformedField(why: .ContentLength) }
         } else {
             *cl = some(v)
         }
@@ -265,48 +265,46 @@ export CheckRequest(b: &FieldBlock): MalformedField!RequestHead from b {
     var host: ?str = none
     var cl: ?i64 = none
     for i in 0..b.Len() {
-        f := try CheckFieldCommon(b, i, Role.Request, mut saw_regular, mut cl)
+        f := try CheckFieldCommon(b, i, .Request, mut saw_regular, mut cl)
         if f.pseudo {
             if f.name == ":method" {
-                if seen_method { fail MalformedField(why: Malformed.PseudoRepeated) }
+                if seen_method { fail MalformedField(why: .PseudoRepeated) }
                 seen_method = true
                 method = f.value
             } else if f.name == ":scheme" {
-                if seen_scheme { fail MalformedField(why: Malformed.PseudoRepeated) }
+                if seen_scheme { fail MalformedField(why: .PseudoRepeated) }
                 seen_scheme = true
                 scheme = f.value
             } else if f.name == ":authority" {
-                if seen_auth { fail MalformedField(why: Malformed.PseudoRepeated) }
+                if seen_auth { fail MalformedField(why: .PseudoRepeated) }
                 seen_auth = true
                 authority = f.value
             } else if f.name == ":path" {
-                if seen_path { fail MalformedField(why: Malformed.PseudoRepeated) }
+                if seen_path { fail MalformedField(why: .PseudoRepeated) }
                 seen_path = true
                 path = f.value
             } else {
-                fail MalformedField(why: Malformed.PseudoUnknown)
+                fail MalformedField(why: .PseudoUnknown)
             }
         } else if f.name == "host" {
             if prev := host {
                 if !SameAuthority(prev, f.value, if seen_scheme { scheme } else { "" }) {
-                    fail MalformedField(why: Malformed.HostMismatch)
+                    fail MalformedField(why: .HostMismatch)
                 }
             } else {
                 host = some(f.value)
             }
         }
     }
-    if !seen_method || method == "" { fail MalformedField(why: Malformed.PseudoMissing) }
+    if !seen_method || method == "" { fail MalformedField(why: .PseudoMissing) }
     for c in method.AsBytes() {
-        if !TokenByte(c) { fail MalformedField(why: Malformed.ValueByte) }
+        if !TokenByte(c) { fail MalformedField(why: .ValueByte) }
     }
     if method == "CONNECT" {
-        if seen_scheme || seen_path { fail MalformedField(why: Malformed.PseudoUnknown) }
-        if !seen_auth || authority == "" { fail MalformedField(why: Malformed.PseudoMissing) }
-        if HasAtSign(authority) { fail MalformedField(why: Malformed.PseudoUnknown) }
-        if hv := host, !SameAuthority(authority, hv, "") {
-            fail MalformedField(why: Malformed.HostMismatch)
-        }
+        if seen_scheme || seen_path { fail MalformedField(why: .PseudoUnknown) }
+        if !seen_auth || authority == "" { fail MalformedField(why: .PseudoMissing) }
+        if HasAtSign(authority) { fail MalformedField(why: .PseudoUnknown) }
+        if hv := host, !SameAuthority(authority, hv, "") { fail MalformedField(why: .HostMismatch) }
         return RequestHead(
             method,
             scheme: "",
@@ -316,18 +314,18 @@ export CheckRequest(b: &FieldBlock): MalformedField!RequestHead from b {
             connect: true,
         )
     }
-    if !seen_scheme || !seen_path { fail MalformedField(why: Malformed.PseudoMissing) }
-    if scheme != "http" && scheme != "https" { fail MalformedField(why: Malformed.BadScheme) }
-    if path == "" { fail MalformedField(why: Malformed.BadPath) }
+    if !seen_scheme || !seen_path { fail MalformedField(why: .PseudoMissing) }
+    if scheme != "http" && scheme != "https" { fail MalformedField(why: .BadScheme) }
+    if path == "" { fail MalformedField(why: .BadPath) }
     if path == "*" {
-        if method != "OPTIONS" { fail MalformedField(why: Malformed.BadPath) }
+        if method != "OPTIONS" { fail MalformedField(why: .BadPath) }
     } else if path.AsBytes()[0] != b'/' {
-        fail MalformedField(why: Malformed.BadPath)
+        fail MalformedField(why: .BadPath)
     }
     if seen_auth {
-        if HasAtSign(authority) { fail MalformedField(why: Malformed.PseudoUnknown) }
+        if HasAtSign(authority) { fail MalformedField(why: .PseudoUnknown) }
         if hv := host, !SameAuthority(authority, hv, scheme) {
-            fail MalformedField(why: Malformed.HostMismatch)
+            fail MalformedField(why: .HostMismatch)
         }
     }
     return RequestHead(method, scheme, authority, path, content_length: cl, connect: false)
@@ -342,18 +340,18 @@ export CheckResponse(b: &FieldBlock): MalformedField!(status: int, content_lengt
     var status := 0
     var cl: ?i64 = none
     for i in 0..b.Len() {
-        f := try CheckFieldCommon(b, i, Role.Response, mut saw_regular, mut cl)
+        f := try CheckFieldCommon(b, i, .Response, mut saw_regular, mut cl)
         if f.pseudo {
             if f.name == ":status" {
-                if seen_status { fail MalformedField(why: Malformed.PseudoRepeated) }
+                if seen_status { fail MalformedField(why: .PseudoRepeated) }
                 seen_status = true
-                status = ParseStatus(f.value) else fail MalformedField(why: Malformed.Status)
+                status = ParseStatus(f.value) else fail MalformedField(why: .Status)
             } else {
-                fail MalformedField(why: Malformed.PseudoUnknown)
+                fail MalformedField(why: .PseudoUnknown)
             }
         }
     }
-    if !seen_status { fail MalformedField(why: Malformed.PseudoMissing) }
+    if !seen_status { fail MalformedField(why: .PseudoMissing) }
     return (status, content_length: cl)
 }
 
@@ -364,7 +362,7 @@ export CheckTrailers(b: &FieldBlock): MalformedField!void {
     var saw_regular := false
     var cl: ?i64 = none
     for i in 0..b.Len() {
-        _ = try CheckFieldCommon(b, i, Role.Trailers, mut saw_regular, mut cl)
+        _ = try CheckFieldCommon(b, i, .Trailers, mut saw_regular, mut cl)
     }
 }
 

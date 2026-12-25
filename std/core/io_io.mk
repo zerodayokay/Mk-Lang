@@ -114,21 +114,21 @@ export Io.NoCancel(self): Io {
 /// A zero or negative d returns at once and is still a cancellation point.
 /// A sleep ended by a cancel can be repeated: it consumed nothing.
 export Io.Sleep(self, d: Duration): Canceled!void {
-    if IoSleep(self, d.Nanos()).err != SysErr.None { fail Canceled }
+    if IoSleep(self, d.Nanos()).err != .None { fail Canceled }
 }
 
 /// Fills buf with bytes from the OS random source. Fails with Canceled when
 /// the scope is cancelled, or on an Io with no OS behind it; buf may then
 /// hold anything and must not be used. O(buf.Len()); it allocates nothing.
 export Io.Random(self, buf: mut []u8): Canceled!void {
-    if IoRandom(self, buf).err != SysErr.None { fail Canceled }
+    if IoRandom(self, buf).err != .None { fail Canceled }
 }
 
 /// Lets other tasks run before this one continues. Fails with Canceled
 /// when the scope is cancelled. O(1) here: one runtime call; it allocates
 /// nothing.
 export Io.Yield(self): Canceled!void {
-    if IoYield(self).err != SysErr.None { fail Canceled }
+    if IoYield(self).err != .None { fail Canceled }
 }
 
 /// Makes a random hash key for NewKeyed tables from 16 bytes of Io.Random,

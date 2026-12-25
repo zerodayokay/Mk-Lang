@@ -8,7 +8,7 @@
 // T23ReadVarint to verify both state transitions and wire output.
 
 T3DummyFrame(): SentFrame {
-    return SentFrame(kind: SentKind.Control(index: 0))
+    return SentFrame(kind: .Control(index: 0))
 }
 
 T3Eq(a: []u8, b: []u8): bool {

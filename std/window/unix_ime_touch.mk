@@ -7,7 +7,6 @@
 // selects Wayland or X11 on Linux and Cocoa on macOS.
 
 import std.atomic
-import std.core
 import std.raw
 import std.rt
 import std.sys
@@ -144,7 +143,7 @@ ExecuteUnixRpc(r: *WindowRec, p: *RpcPacket) {
                 mw = int((*mode).width)
                 mh = int((*mode).height)
             }
-            if Target.os == core.Os.Macos {
+            if Target.os == .Macos {
                 MacRefineMonitorInfo(w, mut scale, mut hz, mut mw, mut mh)
             }
             dpi := Cast[int](Cast[f64](scale) * 96.0 + 0.5)
@@ -157,33 +156,33 @@ ExecuteUnixRpc(r: *WindowRec, p: *RpcPacket) {
 
 // UnixInitWindowImeTouch attaches Wayland, X11 or Cocoa IME and touch hooks to w.
 UnixInitWindowImeTouch(r: *WindowRec, w: uint) {
-    if Target.os == core.Os.Linux {
+    if Target.os == .Linux {
         if WlTryInitWindow(r, w) { return }
         X11TryInitWindow(r, w)
         return
     }
-    if Target.os == core.Os.Macos {
+    if Target.os == .Macos {
         MacInitWindow(r, w)
     }
 }
 
 UnixCleanupWindowImeTouch(r: *WindowRec) {
-    if Target.os == core.Os.Linux {
+    if Target.os == .Linux {
         WlCleanupWindow(r)
         X11CleanupWindow(r)
         return
     }
-    if Target.os == core.Os.Macos {
+    if Target.os == .Macos {
         MacCleanupWindow(r)
     }
 }
 
 UnixImeFocus(r: *WindowRec, focused: bool) {
-    if Target.os == core.Os.Linux {
+    if Target.os == .Linux {
         X11FocusWindow(r, focused)
         return
     }
-    if Target.os == core.Os.Macos {
+    if Target.os == .Macos {
         unsafe "r is owned on the Unix thread" {
             if !focused && (*r).unix_marked {
                 (*r).unix_marked = false
@@ -195,8 +194,7 @@ UnixImeFocus(r: *WindowRec, focused: bool) {
 }
 
 ApplyUnixImeRect(r: *WindowRec, w: uint) {
-    _ = w
-    if Target.os == core.Os.Linux {
+    if Target.os == .Linux {
         WlUpdateImeRect(r)
         X11UpdateImeRect(r)
         return

@@ -86,10 +86,7 @@ test "VM CodeRegion.ReserveAligned refuses a size or align of the wrong form" {
     var oom := false
     match AlignedErr(ps, 1 << 62) {
         some(e) {
-            oom = match e {
-                OutOfMemory { true }
-                _ { false }
-            }
+            oom = e is OutOfMemory
         }
         none {}
     }

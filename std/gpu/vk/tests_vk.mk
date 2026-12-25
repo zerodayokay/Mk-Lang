@@ -14,7 +14,6 @@
 // and asserts Device.Close() == 0 on every normal test.
 
 import c.vulkan
-import std.core
 import std.rt
 
 DefaultVkOpenOpts(dbg: int): OpenOptions {
@@ -87,7 +86,7 @@ VkSkipReason(sys: &System): ?str {
     match rt.Env("MK_GPU_ADAPTER") {
         some(v) {
             if v.Eq(&"warp") || v.Eq(&"d3d12") {
-                return some(sys.arena.Fmt("MK_GPU_ADAPTER={v}", (v)) else { "MK_GPU_ADAPTER" })
+                return some(sys.arena.Fmt("MK_GPU_ADAPTER={v}") else { "MK_GPU_ADAPTER" })
             }
         }
         none {}
@@ -102,7 +101,7 @@ VkSkipReason(sys: &System): ?str {
 
 test "vk IsAvailable and EnumAdapters report hardware caps" (sys: &System) {
     if r := VkSkipReason(sys) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     io := sys.io
@@ -120,7 +119,7 @@ test "vk IsAvailable and EnumAdapters report hardware caps" (sys: &System) {
 
 test "vk Open, TLSF + dedicated memory, zeroing, and Close zero leaks" (sys: &System) {
     if r := VkSkipReason(sys) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     io := sys.io
@@ -210,7 +209,7 @@ test "vk Open, TLSF + dedicated memory, zeroing, and Close zero leaks" (sys: &Sy
 
 test "vk waiter thread completion, retarget, and injected device loss" (sys: &System) {
     if r := VkSkipReason(sys) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     io := sys.io
@@ -252,7 +251,7 @@ test "vk waiter thread completion, retarget, and injected device loss" (sys: &Sy
 
 test "vk Test-profile layout tracker clean pass and BugSkipGlobalBarrier" (sys: &System) {
     if r := VkSkipReason(sys) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     io := sys.io
@@ -360,11 +359,11 @@ test "vk Test-profile layout tracker clean pass and BugSkipGlobalBarrier" (sys: 
 
 test "vk swapchain 10x frames, present-no-submit, resize, 0x0 hidden, and zero leaks" (sys: &System) {
     if r := VkSkipReason(sys) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     io := sys.io
-    if Target.os != core.Os.Windows {
+    if Target.os != .Windows {
         _ = sys.Print("skip: requires Windows HWND\n") else {}
         return
     }
@@ -481,11 +480,11 @@ test "vk swapchain 10x frames, present-no-submit, resize, 0x0 hidden, and zero l
 
 test "vk two concurrent swapchains presenting 10x frames" (sys: &System) {
     if r := VkSkipReason(sys) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     io := sys.io
-    if Target.os != core.Os.Windows {
+    if Target.os != .Windows {
         _ = sys.Print("skip: requires Windows HWND\n") else {}
         return
     }
@@ -536,10 +535,10 @@ test "vk two concurrent swapchains presenting 10x frames" (sys: &System) {
 
 test "vk submit waits for every acquired swapchain" (sys: &System) {
     if r := VkSkipReason(sys) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sys.io
     VkOpenResult(dev: d0, adapter) := try Open(sys.heap, io, DefaultVkOpenOpts(DebugOff))
     var d := d0
@@ -577,9 +576,9 @@ test "vk submit waits for every acquired swapchain" (sys: &System) {
     last := chains[chains.Len() - 1]
     si := Cast[int](last)
     img := d.state.Ref().swapchains[si].handed_image
-    Assert(d.state.Ref().swapchains[si].images[int(img)].tracked_layout == vulkan.VkImageLayoutUndefined)
+    Assert(d.state.Ref().swapchains[si].images[img].tracked_layout == vulkan.VkImageLayoutUndefined)
     _ = try d.SwapchainPresent(last, img, 2, 3)
-    Assert(d.state.Ref().swapchains[si].images[int(img)].tracked_layout == vulkan.VkImageLayoutPresentSrcKhr)
+    Assert(d.state.Ref().swapchains[si].images[img].tracked_layout == vulkan.VkImageLayoutPresentSrcKhr)
 }
 
 test "vk a read-only depth attachment is written by neither its load nor its store" {
@@ -605,7 +604,7 @@ test "vk a build names the highest index of its vertices, not their number" {
 
 test "vk 16 unfinished submissions fit in the room reserved, and more still work" (sys: &System) {
     if r := VkSkipReason(sys) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
     VkOpenResult(dev: d0, adapter) := try Open(sys.heap, sys.io, DefaultVkOpenOpts(DebugOff))

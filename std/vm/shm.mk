@@ -14,7 +14,6 @@
 // 1-byte raw.AtomicCopy loops, never constructing Mk slice views of peer pages.
 
 import std.atomic
-import std.core
 import std.fs
 import std.raw
 import std.rt
@@ -23,7 +22,7 @@ import std.sys
 // ShmMapErr turns an OS shm error code into vm.Error cleanly across targets.
 ShmMapErr(err: i64): Error {
     if err == 38 { return Unsupported }
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         if err == 8 || err == 14 || err == 1455 { return OutOfMemory }
         if err == 50 { return Unsupported }
         return Os(code: err)
@@ -138,7 +137,6 @@ export SharedRegion.New(size: int): Error!SharedRegion {
 /// external truncation of the backing file can raise SIGBUS on mapped loads.
 /// Linear: end with `Release`.
 export SharedRegion.CreateFile(io: Io, path: str, size: int): Error!SharedRegion {
-    _ = io
     if size <= 0 || path.Len() == 0 { fail Misaligned }
     s := sys.VmShmCreateFile(path, size)
     if s.err != 0 { fail ShmMapErr(s.err) }
@@ -169,8 +167,8 @@ export SharedRegion.FromFile(f: &fs.File): Error!SharedRegion {
         os_fd = (*rt.Rec(rh)).os
     }
     d := sys.VmShmDupFd(os_fd)
-    if d.err != core.SysErr.None {
-        if d.err == core.SysErr.Unsupported { fail Unsupported }
+    if d.err != .None {
+        if d.err == .Unsupported { fail Unsupported }
         fail ShmMapErr(d.os)
     }
     dup_fd := Trunc[uint](d.value)
@@ -186,8 +184,8 @@ export SharedRegion.FromFile(f: &fs.File): Error!SharedRegion {
 /// Fails with `Unsupported` on Windows and Nutshell.
 export SharedRegion.AsFile(&self): Error!fs.File {
     d := sys.VmShmDupFd(self.h)
-    if d.err != core.SysErr.None {
-        if d.err == core.SysErr.Unsupported { fail Unsupported }
+    if d.err != .None {
+        if d.err == .Unsupported { fail Unsupported }
         fail ShmMapErr(d.os)
     }
     dup_fd := Trunc[uint](d.value)

@@ -120,7 +120,7 @@ ShForgeZeroTicket(sni: []u8, out: mut []u8): int {
     var plain: [128]u8 = [0; 128]
     var w := Out.New(mut plain)
     w.U8(TicketVersionV2)
-    w.U16(SuiteCode(Suite.Aes128Gcm))
+    w.U16(SuiteCode(.Aes128Gcm))
     issued: i64 = 1_767_225_600_000
     w.U32(Trunc[u32](issued >> 32))
     w.U32(Trunc[u32](issued))
@@ -154,7 +154,7 @@ ShBuildHelloWithSniExt(a: &Arena, sni_ext_data: []u8): OutOfMemory![]u8 from a {
     w.Vec8(b"")
     // Cipher suites: TLS_AES_128_GCM_SHA256
     cs := w.Open(2)
-    w.U16(SuiteCode(Suite.Aes128Gcm))
+    w.U16(SuiteCode(.Aes128Gcm))
     w.Close(cs, 2)
     // Compression methods: null
     w.U8(1)
@@ -314,7 +314,7 @@ test "Expired mTLS client certificate cannot resume past its NotAfter" (sys: &Sy
     ccfg.resume = true
     ccfg.client_identity = some(CertIdentity(
         chain: short_chain,
-        key: SigningKey.Standard(key: &short_key),
+        key: .Standard(key: &short_key),
     ))
 
     // t = 0s: initial full mTLS handshake succeeds and yields a session ticket.
@@ -426,7 +426,7 @@ test "Backward clock skew clamps ticket lifetime and negative issued rejects cle
     var neg_v2: [128]u8 = [0; 128]
     var w2 := Out.New(mut neg_v2)
     w2.U8(TicketVersionV2)
-    w2.U16(SuiteCode(Suite.Aes128Gcm))
+    w2.U16(SuiteCode(.Aes128Gcm))
     // issued = i64::MIN (0x80000000_00000000) — subtracting from positive now would overflow!
     w2.U32(0x8000_0000)
     w2.U32(0x0000_0000)
@@ -442,7 +442,7 @@ test "Backward clock skew clamps ticket lifetime and negative issued rejects cle
     var neg_v1: [64]u8 = [0; 64]
     var w1 := Out.New(mut neg_v1)
     w1.U8(TicketVersion)
-    w1.U16(SuiteCode(Suite.Aes128Gcm))
+    w1.U16(SuiteCode(.Aes128Gcm))
     w1.U32(0x8000_0000)
     w1.U32(0x0000_0000)
     w1.U32(1)
@@ -458,7 +458,7 @@ test "Backward clock skew clamps ticket lifetime and negative issued rejects cle
     var scfg := DefaultConfig
     scfg.ticket_keys = &tkeys
     scfg.ticket_lifetime = time.Seconds(60)
-    var res := Secret(kind: crypto.HashKind.Sha256, b: [0x22; 48])
+    var res := Secret(kind: .Sha256, b: [0x22; 48])
     defer res.Wipe()
     var peer := PeerInfo.New()
     now_ms := time.Wall(io).UnixNanos() / 1_000_000
@@ -468,7 +468,7 @@ test "Backward clock skew clamps ticket lifetime and negative issued rejects cle
         io,
         mut cw,
         &scfg,
-        Suite.Aes128Gcm,
+        .Aes128Gcm,
         &res,
         skewed_issued,
         b"api.example.test",
@@ -480,7 +480,7 @@ test "Backward clock skew clamps ticket lifetime and negative issued rejects cle
 
     // Same check on v1 SendTicket: backward skew must clamp to MaxLifetime (604800s).
     var cw1 := ShCaptureWire(buf: [0; 1024], len: 0)
-    try SendTicket(io, mut cw1, &tk, Suite.Aes128Gcm, &res, skewed_issued)
+    try SendTicket(io, mut cw1, &tk, .Aes128Gcm, &res, skewed_issued)
     Assert(cw1.len > 4)
     nt1 := try ParseNewTicket(cw1.buf[4..cw1.len])
     Assert(nt1.lifetime <= Trunc[u32](MaxLifetime) && nt1.lifetime > 0)

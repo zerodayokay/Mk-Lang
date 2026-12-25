@@ -91,11 +91,11 @@ test "RT14-Trim-Slots after 1,000 tasks of 64 KiB, idle carriers give back the s
     maps2 := IdleScan("/proc/self/maps", 1)
     (free, cold, cold_pages) := rt.SlotCounts(rt.ClassDefault)
     Assert(cold >= TrimTasks - rt.TrimKeep)
-    if Target.os == Os.Windows {
+    if Target.os == .Windows {
         // Every cold slot commits its top page alone (and the guard pages
         // below it, which the count leaves out), as a fresh one does.
         Assert(cold_pages == cold)
-    } else if Target.os == Os.Linux {
+    } else if Target.os == .Linux {
         // 1,000 frames of 64 KiB were resident at the peak; after the trim
         // only the kept slots' are, at most 256 x 68 KiB (17.4 MB) of the
         // 65.5 MB.
@@ -123,9 +123,9 @@ test "RT14-Trim-Quiet after a burst, a class asked for no slot for a purge perio
     m2 := IdleMem()
     (free, cold, cold_pages) := rt.SlotCounts(rt.ClassDefault)
     Assert(free <= rt.IdleKeep && free + cold >= TrimTasks)
-    if Target.os == Os.Windows {
+    if Target.os == .Windows {
         Assert(cold_pages == cold)
-    } else if Target.os == Os.Linux {
+    } else if Target.os == .Linux {
         // rt.TrimKeep kept slots would keep 256 x 68 KiB (17.4 MB)
         // resident; rt.IdleKeep keeps 16 (1.1 MB).
         Assert(m2 - m0 < TrimTasks * TrimFrame / 8)
@@ -170,7 +170,7 @@ test "RT14-Trim-Heap after 60 blocks of 1 MiB are freed, idle carriers decommit 
         Assert(settled)
         e1 := rt.HeapEmptySegments()
         m2 := IdleMem()
-        if Target.os == Os.Linux {
+        if Target.os == .Linux {
             FNote(
                 "trim heap resident KiB at the peak and after the trim, above the start",
                 i64((m1 - m0) / 1024 * 1_000_000 + (m2 - m0) / 1024),
@@ -352,7 +352,7 @@ test "RT14-Trim-RaceGate a spawn that finds no slot while a trim holds its batch
 test "RT14-Trim-Refused a trimmed slot whose read-write step the kernel refuses stays usable: it is made ready before its next task [env MK_TEST_SLOTS=296]" (sys: &System) {
     // Linux only refuses there (Windows' trim has no step that can fail
     // for want of memory); the block still runs the bursts on Windows.
-    if Target.os == Os.Linux {
+    if Target.os == .Linux {
         // Every trim of the 40 slots beyond TrimKeep is refused.
         rt.TrimRefuse(40)
     }

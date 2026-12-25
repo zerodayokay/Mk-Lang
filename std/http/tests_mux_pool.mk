@@ -77,7 +77,6 @@ test "MuxSlot word bitfield round-trip and Dead 1->0 exclusive teardown" (sys: &
 }
 
 MuxWorkerClaim(io: Io, h: &Heap, s: &MuxSlot, gen_: u64, tears: &raw.Atomic[int]) {
-    _ = io
     a := h.Alloc()
     for _ in 0..64 {
         if cg := s.ClaimRef() {
@@ -131,9 +130,6 @@ MuxGateHandler(
     res: mut Response,
     link: &Link,
 ): Error!void {
-    _ = a
-    _ = req
-    _ = link
     _ = cnt.Add(1)
     io.Sleep(time.Millis(40)) else {}
     res.code = 200
@@ -206,7 +202,7 @@ test "H2 client cold-start coalesces 16 concurrent first requests onto 1 connect
 
     var uar := Arena.New(h).Must()
     defer uar.Free()
-    url_str := uar.Fmt("http://{addr}/coalesce", (addr)).Must()
+    url_str := uar.Fmt("http://{addr}/coalesce").Must()
     var ok := raw.Atomic[int].New(0)
 
     scope s := io.Scope() {
@@ -245,7 +241,7 @@ test "H2 client overflows h2_streams=2 across multiple MuxSlots" (sys: &System) 
 
     var uar := Arena.New(h).Must()
     defer uar.Free()
-    url_str := uar.Fmt("http://{addr}/fanout", (addr)).Must()
+    url_str := uar.Fmt("http://{addr}/fanout").Must()
     var ok := raw.Atomic[int].New(0)
 
     scope s := io.Scope() {
@@ -338,7 +334,7 @@ test "H2 client retires GOAWAY slot and dials fresh MuxSlot for next request" (s
 
     var uar := Arena.New(h).Must()
     defer uar.Free()
-    url_str := uar.Fmt("http://{addr}/goaway", (addr)).Must()
+    url_str := uar.Fmt("http://{addr}/goaway").Must()
 
     scope s := io.Scope() {
         s.CancelAfter(time.Seconds(10))
@@ -397,7 +393,7 @@ test "Client.Drive drives a pooled h2c connection, returns after Stop, and the c
 
     var uar := Arena.New(h).Must()
     defer uar.Free()
-    url_str := uar.Fmt("http://{addr}/drive", (addr)).Must()
+    url_str := uar.Fmt("http://{addr}/drive").Must()
     var ok := raw.Atomic[int].New(0)
 
     scope s := io.Scope() {

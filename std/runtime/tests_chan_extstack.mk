@@ -134,7 +134,7 @@ ExtChanRun(
         arg := raw.PtrCast[OffChan, u8](raw.OfMut(mut c))
         for t in 0..threads {
             r := sys.ThreadStartJoin(OffChanThread, arg, 1 << 20)
-            Assert(r.err == core.SysErr.None)
+            Assert(r.err == .None)
             hs[t] = r.value
         }
     }
@@ -163,7 +163,7 @@ ExtChanRun(
 
 // ExtChanArchOk: CallOnCustomStack switches stacks on x64 and arm64 only.
 ExtChanArchOk(): bool {
-    return Target.arch == Arch.X64 || Target.arch == Arch.Arm64
+    return Target.arch == .X64 || Target.arch == .Arm64
 }
 
 test "Chan lock taken from a task on an external stack, rendezvous, against tasks and two threads [env MK_CARRIERS=1]" (env: &System) {
@@ -214,7 +214,7 @@ test "Chan lock taken by Main in no scope from an external stack, against two th
         arg := raw.PtrCast[OffChan, u8](raw.OfMut(mut c))
         for t in 0..2 {
             r := sys.ThreadStartJoin(OffChanThread, arg, 1 << 20)
-            Assert(r.err == core.SysErr.None)
+            Assert(r.err == .None)
             hs[t] = r.value
         }
     }

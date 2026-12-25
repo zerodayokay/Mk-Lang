@@ -307,10 +307,7 @@ Conn.ReadAndDispatch(
                 s.CancelAfter(dl)
                 n = self.NetConn().Read(io, mut rd.rbuf.buf.ItemsMut()[rd.rbuf.end..cap]) else e {
                     rerr = some(e)
-                    canceled := match e {
-                        Canceled { true }
-                        _ { false }
-                    }
+                    canceled := e is Canceled
                     expired = task.LimitHit(&s, canceled)
                     0
                 }

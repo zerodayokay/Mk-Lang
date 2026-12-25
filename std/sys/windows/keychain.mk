@@ -5,10 +5,8 @@
 //
 // How: it answers Unsupported; std.x509 asks only on macOS.
 
-import std.core
-
 /// KeychainRoots has std/sys/macos' contract; Windows has no Keychain and
 /// answers Unsupported. O(1); allocates nothing.
 export KeychainRoots(out: mut []u8): OsResult {
-    return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0)
+    return OsResult(value: 0, err: .Unsupported, os: 0)
 }

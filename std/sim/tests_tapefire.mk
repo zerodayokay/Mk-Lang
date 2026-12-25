@@ -181,7 +181,7 @@ test "SIM-Tape-CancelRace a Cancel between a fire and the next call, which the r
 
 // TfErr is e's name.
 TfErr(a: &Arena, e: fs.Error | OutOfMemory): str from a {
-    return a.Fmt("{e}", (e)).Must()
+    return a.Fmt("{e}").Must()
 }
 
 // TfSimOps makes call ops a Sim does not simulate (Cwd, SetModified,
@@ -192,19 +192,19 @@ TfSimOps(a: &Arena, io: Io): str from a {
     cwd := fs.Cwd(a, io) else e {
         TfErr(a, e)
     }
-    s = a.Fmt("{s} cwd={cwd}", (s, cwd)).Must()
+    s = a.Fmt("{s} cwd={cwd}").Must()
     fs.SetModified(io, "f", time.FromUnix(1_700_000_000, 0)) else e {
-        s = a.Fmt("{s} setmod={e}", (s, e)).Must()
+        s = a.Fmt("{s} setmod={e}").Must()
     }
     fs.SetPermissions(io, "f", fs.Permissions(mode: 0o444)) else e {
-        s = a.Fmt("{s} setperm={e}", (s, e)).Must()
+        s = a.Fmt("{s} setperm={e}").Must()
     }
     _ = fs.Copy(io, "f", "g") else e {
-        s = a.Fmt("{s} copy={e}", (s, e)).Must()
+        s = a.Fmt("{s} copy={e}").Must()
         0
     }
     fs.Symlink(io, "f", "l") else e {
-        s = a.Fmt("{s} symlink={e}", (s, e)).Must()
+        s = a.Fmt("{s} symlink={e}").Must()
     }
     return s
 }

@@ -14,7 +14,6 @@
 // records of 64 bytes, one cache line each), mapped read-write with
 // MAP_NORESERVE once, so untouched records cost nothing.
 
-import std.core
 import std.raw
 
 const EpollCloExec: uint = 0x80000
@@ -55,7 +54,7 @@ const DHeadBoth: int = 48
 // EvBytes and EvData: struct epoll_event is packed on x86_64 (12 bytes,
 // data at 4) and naturally aligned on aarch64 (16 bytes, data at 8).
 EvBytes(): int {
-    return if Target.arch == Arch.Arm64 { 16 } else { 12 }
+    return if Target.arch == .Arm64 { 16 } else { 12 }
 }
 
 // EventWords is the size of EpollReap's event buffer in u64 words, and
@@ -70,7 +69,7 @@ EvMax(): int {
 }
 
 EvData(): int {
-    return if Target.arch == Arch.Arm64 { 8 } else { 4 }
+    return if Target.arch == .Arm64 { 8 } else { 4 }
 }
 
 // EpollInit makes the set, the descriptor table and the wake eventfd
@@ -326,7 +325,7 @@ Try(op: *Op): bool {
             } else if k == OpSendTo {
                 n := EncodeAddr(&(*op).addr, raw.Offset(o, OsAddr))
                 if n == 0 {
-                    (*op).res = FailWith(core.SysErr.InvalidAddress)
+                    (*op).res = FailWith(.InvalidAddress)
                     return true
                 }
                 r = Syscall(Nrs().sendto, fd, raw.Addr((*op).buf), Clip((*op).len), MsgNoSignal,
@@ -420,7 +419,7 @@ Record(op: *Op, seq: u32): u32 {
         // that finds the recorded op.
         if (*op).cancel.Load() == 1 {
             SpinUnlock(DescLock(d))
-            (*op).res = FailWith(core.SysErr.Canceled)
+            (*op).res = FailWith(.Canceled)
             return 2
         }
         Append(d, OpHeadOff(op), op)
@@ -489,7 +488,7 @@ EpollTempAdd(op: *Op): bool {
                 r := Syscall(Nrs().epoll_ctl, (*PP()).epfd, EpollCtlAdd, fd, raw.Addr(ep8), 0, 0)
                 if IsErr(r) && r != -17 {
                     SpinUnlock(DescLock(d))
-                    (*op).res = if r == -1 { FailWith(core.SysErr.Unsupported) } else { Result(r) }
+                    (*op).res = if r == -1 { FailWith(.Unsupported) } else { Result(r) }
                     return false
                 }
             }
@@ -547,14 +546,14 @@ EpollSubmit(op: *Op): bool {
     unsafe "op is the caller's operation" {
         fd := (*op).h
         if fd >= Trunc[uint](MaxFds) {
-            (*op).res = FailWith(core.SysErr.Other)
+            (*op).res = FailWith(.Other)
             return false
         }
         if (*op).kind == OpConnect {
             o := OsArea(op)
             n := EncodeAddr(&(*op).addr, raw.Offset(o, OsAddr))
             if n == 0 {
-                (*op).res = FailWith(core.SysErr.InvalidAddress)
+                (*op).res = FailWith(.InvalidAddress)
                 return false
             }
             seq := ReadSeq(op)
@@ -639,7 +638,7 @@ EpollCancel(op: *Op) {
         }
         SpinUnlock(DescLock(d))
         if found {
-            (*op).res = FailWith(core.SysErr.Canceled)
+            (*op).res = FailWith(.Canceled)
             PushDone(op)
             PollWake()
         }

@@ -18,7 +18,6 @@
 // GlobalPush and timers to C0's heap, linger briefly until stuck extern calls
 // finish, and are joined by the monitor once done.
 
-import std.core
 import std.raw
 import std.rt
 import std.sys
@@ -44,7 +43,7 @@ MonitorEnsure() {
                 return
             }
             r := sys.ThreadStartJoin(MonitorMain, raw.Null[u8](), 256 << 10)
-            if r.err == core.SysErr.None {
+            if r.err == .None {
                 // Edge: publishes mon_thr before setting mon_started=2 so MonitorStop joins it.
                 (*st).mon_thr.Store(r.value)
                 (*st).mon_started.Store(2)
@@ -176,7 +175,7 @@ SpawnStandIn(st: *TaskState) {
         lo := (idx * size) / 4096 * 4096
         hi := ((idx + 1) * size + 4095) / 4096 * 4096
         base := raw.PtrCast[Carrier, u8]((*st).carriers)
-        ok := if Target.os == Os.Linux { sys.CommitStack(
+        ok := if Target.os == .Linux { sys.CommitStack(
             raw.Offset(base, lo),
             hi - lo,
         ) } else { sys.Commit(raw.Offset(base, lo), hi - lo) }
@@ -206,7 +205,7 @@ SpawnStandIn(st: *TaskState) {
         // Edge: none; stand-in thread count for leak tests.
         _ = (*st).stand_in_live.Add(1)
         r := sys.ThreadStartJoin(StandInMain, raw.PtrCast[Carrier, u8](c), CarrierStackBytes())
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             (*st).stand_in_thr[slot_k] = r.value
         } else {
             // Edge: roll back stand_in_live count before freeing record.

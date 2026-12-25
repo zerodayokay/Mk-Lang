@@ -16,7 +16,7 @@ import std.sys
 PBlock(op: *sys.Op) {
     unsafe "op.buf is the block's semaphore" {
         ok := sys.SemWait(&(*raw.PtrCast[u8, sys.Sem]((*op).buf)), 10_000_000_000)
-        (*op).res = sys.OsResult(value: 7, err: core.SysErr.None, os: 0)
+        (*op).res = sys.OsResult(value: 7, err: .None, os: 0)
         if !ok {
             (*op).res.value = -1
         }
@@ -26,7 +26,7 @@ PBlock(op: *sys.Op) {
 // PQuick is a job that returns at once: op.res.value = op.pos * 3.
 PQuick(op: *sys.Op) {
     unsafe "op is the caller's" {
-        (*op).res = sys.OsResult(value: (*op).pos * 3, err: core.SysErr.None, os: 0)
+        (*op).res = sys.OsResult(value: (*op).pos * 3, err: .None, os: 0)
     }
 }
 
@@ -38,7 +38,7 @@ PRun(job: fn(*sys.Op), sem: *sys.Sem, pos: i64, cancellable: bool): i64 {
     unsafe "op is in this frame until Blocking returns" {
         op.buf = raw.PtrCast[sys.Sem, u8](sem)
         e := Blocking(job, raw.OfMut(mut op), cancellable)
-        if e == core.SysErr.Canceled { return -2 }
+        if e == .Canceled { return -2 }
     }
     return op.res.value
 }

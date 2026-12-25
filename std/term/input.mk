@@ -147,7 +147,7 @@ KeyOf(n: int, key: Key, ch: char, mods: Mods): Parsed {
 // Dropped is a step that used n bytes and found no event; Dropped(0) asks
 // for more bytes.
 Dropped(n: int): Parsed {
-    return Parsed(n, kind: PNone, key: Key.Char, ..zero)
+    return Parsed(n, kind: PNone, key: .Char, ..zero)
 }
 
 // Step is one step of the decoder over b (not empty) in the state skip (0,
@@ -201,7 +201,7 @@ Skip(b: []u8, state: u8, final: bool): Parsed {
 
 // Skipping is a step that drops n bytes of a sequence that goes on.
 Skipping(n: int, kind: u8): Parsed {
-    return Parsed(n, kind, key: Key.Char, ..zero)
+    return Parsed(n, kind, key: .Char, ..zero)
 }
 
 // IsStringStart is whether c after an escape opens a control string: OSC
@@ -255,23 +255,23 @@ Single(b: []u8, final: bool): Parsed {
     if c >= 0x80 {
         (u, n) := Utf8At(b, final)
         if n == 0 { return Dropped(0) }
-        return KeyOf(n, Key.Char, Cast[char](u), NoMods)
+        return KeyOf(n, .Char, Cast[char](u), NoMods)
     }
-    if c >= 0x20 && c != 0x7F { return KeyOf(1, Key.Char, char(c), NoMods) }
+    if c >= 0x20 && c != 0x7F { return KeyOf(1, .Char, char(c), NoMods) }
     ctrl := Mods(shift: false, alt: false, ctrl: true)
     return match c {
-        0x0D { KeyOf(1, Key.Enter, '\0', NoMods) }
-        0x09 { KeyOf(1, Key.Tab, '\0', NoMods) }
-        0x7F { KeyOf(1, Key.Backspace, '\0', NoMods) }
-        0x00 { KeyOf(1, Key.Char, ' ', ctrl) }
+        0x0D { KeyOf(1, .Enter, '\0', NoMods) }
+        0x09 { KeyOf(1, .Tab, '\0', NoMods) }
+        0x7F { KeyOf(1, .Backspace, '\0', NoMods) }
+        0x00 { KeyOf(1, .Char, ' ', ctrl) }
         _ {
             if c <= 0x1A {
                 // Ctrl+A to Ctrl+Z (0x08 is Ctrl+H, 0x0A Ctrl+J: raw mode
                 // gives Enter as CR).
-                KeyOf(1, Key.Char, char(0x60 + c), ctrl)
+                KeyOf(1, .Char, char(0x60 + c), ctrl)
             } else {
                 // 0x1C to 0x1F: Ctrl+4 to Ctrl+7.
-                KeyOf(1, Key.Char, char(0x34 + c - 0x1C), ctrl)
+                KeyOf(1, .Char, char(0x34 + c - 0x1C), ctrl)
             }
         }
     }
@@ -281,7 +281,7 @@ Single(b: []u8, final: bool): Parsed {
 // sequence, a control string (dropped), a key with alt (an escape, then the
 // key), or the escape alone.
 Escaped(b: []u8, final: bool): Parsed {
-    if b.Len() == 1 { return if final { KeyOf(1, Key.Escape, '\0', NoMods) } else { Dropped(0) } }
+    if b.Len() == 1 { return if final { KeyOf(1, .Escape, '\0', NoMods) } else { Dropped(0) } }
     d := b[1]
     if d == b'[' { return Csi(b, final) }
     if d == b'O' { return Ss3(b, final) }
@@ -291,7 +291,7 @@ Escaped(b: []u8, final: bool): Parsed {
         // the Escape key before a control string, else Alt+Escape. Never
         // deeper, so no input recurses.
         if b.Len() == 2 {
-            return if final { KeyOf(2, Key.Escape, '\0', AltMods(NoMods)) } else { Dropped(0) }
+            return if final { KeyOf(2, .Escape, '\0', AltMods(NoMods)) } else { Dropped(0) }
         }
         if b[2] == b'[' || b[2] == b'O' || IsStringStart(b[2]) {
             p := if b[2] == b'[' {
@@ -305,20 +305,20 @@ Escaped(b: []u8, final: bool): Parsed {
             if p.n == 1 {
                 // The inner escape began no sequence (final, unfinished):
                 // the outer one is Alt+Escape.
-                return KeyOf(2, Key.Escape, '\0', AltMods(NoMods))
+                return KeyOf(2, .Escape, '\0', AltMods(NoMods))
             }
             if p.kind != PKey {
                 // A paste's start, a report or a dropped sequence takes no
                 // alt: the outer escape is the Escape key, and the
                 // sequence is decoded afresh after it.
-                return KeyOf(1, Key.Escape, '\0', NoMods)
+                return KeyOf(1, .Escape, '\0', NoMods)
             }
             return KeyOf(p.n + 1, p.key, p.ch, AltMods(p.mods))
         }
-        return KeyOf(2, Key.Escape, '\0', AltMods(NoMods))
+        return KeyOf(2, .Escape, '\0', AltMods(NoMods))
     }
     p := Single(b[1..], final)
-    if p.n == 0 { return if final { KeyOf(1, Key.Escape, '\0', NoMods) } else { p } }
+    if p.n == 0 { return if final { KeyOf(1, .Escape, '\0', NoMods) } else { p } }
     return KeyOf(p.n + 1, p.key, p.ch, AltMods(p.mods))
 }
 
@@ -344,16 +344,16 @@ Ss3(b: []u8, final: bool): Parsed {
     }
     key := match b[2] {
         b'A' { Key.Up }
-        b'B' { Key.Down }
-        b'C' { Key.Right }
-        b'D' { Key.Left }
-        b'H' { Key.Home }
-        b'F' { Key.End }
-        b'P' { Key.F(n: 1) }
-        b'Q' { Key.F(n: 2) }
-        b'R' { Key.F(n: 3) }
-        b'S' { Key.F(n: 4) }
-        b'M' { Key.Enter }
+        b'B' { .Down }
+        b'C' { .Right }
+        b'D' { .Left }
+        b'H' { .Home }
+        b'F' { .End }
+        b'P' { .F(n: 1) }
+        b'Q' { .F(n: 2) }
+        b'R' { .F(n: 3) }
+        b'S' { .F(n: 4) }
+        b'M' { .Enter }
         _ { return Dropped(3) }
     }
     return KeyOf(3, key, '\0', NoMods)
@@ -380,7 +380,7 @@ Csi(b: []u8, final: bool): Parsed {
             if !final { return Dropped(0) }
             // ESC [ alone is Alt+[ (an escape before a key adds alt);
             // a longer start of a sequence is the Escape key.
-            return if b.Len() == 2 { AltKey(b) } else { KeyOf(1, Key.Escape, '\0', NoMods) }
+            return if b.Len() == 2 { AltKey(b) } else { KeyOf(1, .Escape, '\0', NoMods) }
         }
         c := b[i]
         if c >= b'0' && c <= b'9' {
@@ -434,9 +434,7 @@ DropTo(b: []u8, i: int, final: bool): Parsed {
     var k := i
     for {
         if k >= CsiMax { return Skipping(k, PSkipCsi) }
-        if k >= b.Len() {
-            return if final { KeyOf(1, Key.Escape, '\0', NoMods) } else { Dropped(0) }
-        }
+        if k >= b.Len() { return if final { KeyOf(1, .Escape, '\0', NoMods) } else { Dropped(0) } }
         c := b[k]
         if c >= 0x40 && c <= 0x7E { return Dropped(k + 1) }
         if c < 0x20 || c > 0x7E { return Dropped(k) }
@@ -456,23 +454,23 @@ CsiFinal(b: []u8, n: int, p: &Params, f: u8): Parsed {
     mods := if p.count >= 2 { ModsOf(p.v[1]) } else { NoMods }
     key := match f {
         b'A' { Key.Up }
-        b'B' { Key.Down }
-        b'C' { Key.Right }
-        b'D' { Key.Left }
-        b'H' { Key.Home }
-        b'F' { Key.End }
-        b'P' { Key.F(n: 1) }
-        b'Q' { Key.F(n: 2) }
-        b'S' { Key.F(n: 4) }
+        b'B' { .Down }
+        b'C' { .Right }
+        b'D' { .Left }
+        b'H' { .Home }
+        b'F' { .End }
+        b'P' { .F(n: 1) }
+        b'Q' { .F(n: 2) }
+        b'S' { .F(n: 4) }
         b'R' {
             // CSI 1 ; m R is F3 with modifiers; CSI row ; col R is a cursor
             // position report, which std.term never asks for.
             if p.count == 2 && p.v[0] != 1 { return Dropped(n) }
             Key.F(n: 3)
         }
-        b'Z' { return KeyOf(n, Key.Tab, '\0', Mods(shift: true, alt: false, ctrl: false)) }
+        b'Z' { return KeyOf(n, .Tab, '\0', Mods(shift: true, alt: false, ctrl: false)) }
         b'~' {
-            if p.v[0] == 200 { return Parsed(n, kind: PPaste, key: Key.Char, ..zero) }
+            if p.v[0] == 200 { return Parsed(n, kind: PPaste, key: .Char, ..zero) }
             Tilde(p.v[0]) else return Dropped(n)
         }
         _ { return Dropped(n) }
@@ -484,17 +482,17 @@ CsiFinal(b: []u8, n: int, p: &Params, f: u8): Parsed {
 // or none.
 Tilde(v: int): ?Key {
     return match v {
-        1 | 7 { some(Key.Home) }
-        2 { some(Key.Insert) }
-        3 { some(Key.Delete) }
-        4 | 8 { some(Key.End) }
-        5 { some(Key.PageUp) }
-        6 { some(Key.PageDown) }
-        11 | 12 | 13 | 14 | 15 { some(Key.F(n: v - 10)) }
-        17 | 18 | 19 | 20 | 21 { some(Key.F(n: v - 11)) }
-        23 | 24 | 25 | 26 { some(Key.F(n: v - 12)) }
-        28 | 29 { some(Key.F(n: v - 13)) }
-        31 | 32 | 33 | 34 { some(Key.F(n: v - 14)) }
+        1 | 7 { some(.Home) }
+        2 { some(.Insert) }
+        3 { some(.Delete) }
+        4 | 8 { some(.End) }
+        5 { some(.PageUp) }
+        6 { some(.PageDown) }
+        11 | 12 | 13 | 14 | 15 { some(.F(n: v - 10)) }
+        17 | 18 | 19 | 20 | 21 { some(.F(n: v - 11)) }
+        23 | 24 | 25 | 26 { some(.F(n: v - 12)) }
+        28 | 29 { some(.F(n: v - 13)) }
+        31 | 32 | 33 | 34 { some(.F(n: v - 14)) }
         _ { none }
     }
 }

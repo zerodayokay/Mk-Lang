@@ -70,7 +70,7 @@ Recovery.New(a: &Alloc): OutOfMemory!Recovery {
         smoothed_rtt: InitialRttNs,
         rttvar: InitialRttNs / 2,
         peer_max_ack_delay: DefaultMaxAckDelayNs,
-        pto_space: Space.Initial,
+        pto_space: .Initial,
         ..zero
     )
 }
@@ -211,10 +211,10 @@ Recovery.GetPtoTimeAndSpace(&self, now_ns: i64): (t_ns: ?i64, space: Space, anti
     dur := self.BasePtoNs()
     if !self.AnyAckElicitingInFlight() {
         if !self.PeerCompletedAddressValidation() {
-            sp := if self.has_handshake_keys { Space.Handshake } else { Space.Initial }
+            sp := if self.has_handshake_keys { Space.Handshake } else { .Initial }
             return (t_ns: some(now_ns + dur), space: sp, anti_deadlock: true)
         }
-        return (t_ns: none, space: Space.Initial, anti_deadlock: false)
+        return (t_ns: none, space: .Initial, anti_deadlock: false)
     }
     var earliest: ?i64 = none
     var best := Space.Initial
@@ -222,7 +222,7 @@ Recovery.GetPtoTimeAndSpace(&self, now_ns: i64): (t_ns: ?i64, space: Space, anti
         if self.spaces[i].ack_eliciting_in_flight == 0 { continue }
         sp := IndexToSpace(i)
         var space_dur := dur
-        if sp == Space.App {
+        if sp == .App {
             if !self.handshake_confirmed {
                 return (t_ns: earliest, space: best, anti_deadlock: false)
             }
@@ -526,7 +526,7 @@ Recovery.OnAck(
     }
     self.last_acked_pkts = acked_pkts
     if acked_pkts == 0 { return (acked: 0, lost: 0) }
-    if space == Space.Handshake && !self.is_server {
+    if space == .Handshake && !self.is_server {
         self.received_handshake_ack = true
     }
     pcap := self.spaces[si].pkts.Len()
@@ -586,7 +586,7 @@ Recovery.OnTimeout(mut self, now: time.Instant, lost: mut []SentFrame): (lost: i
     }
     if !self.AnyAckElicitingInFlight() {
         self.anti_deadlock = true
-        self.pto_space = if self.has_handshake_keys { Space.Handshake } else { Space.Initial }
+        self.pto_space = if self.has_handshake_keys { .Handshake } else { .Initial }
         self.pto_count += 1
         self.SetLossDetectionTimer(now_ns)
         return (lost: 0, probes: 1)
@@ -625,7 +625,7 @@ Recovery.OnDatagramReceived(
 // (RFC 9002 6.2.2, A.11, B.9): removes its bytes from flight, resets
 // pto_count, and rearms the loss/PTO timer. O(1).
 Recovery.Discard(mut self, space: Space) {
-    if space == Space.App { return }
+    if space == .App { return }
     si := SpaceIndex(space)
     self.cc.RemoveDiscarded(self.spaces[si].bytes_in_flight)
     self.spaces[si].Clear(false)

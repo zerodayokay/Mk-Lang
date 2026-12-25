@@ -205,7 +205,7 @@ export RegexFindPair(b: []u8, p: []u8, lo: int, hi: int, from: int): int {
     if from < 0 || m < 2 || lo < 0 || hi < 0 || lo >= m || hi >= m || m > n - from { return -1 }
     l := n - m + 1
     rem := l - from
-    if Target.os == Os.Freestanding || rem < 16 { return -2 - from }
+    if Target.os == .Freestanding || rem < 16 { return -2 - from }
     if rem >= 64 && Cpu().Has("avx512bw") { return FindPairAvx512(b, p, lo, hi, from) }
     if rem >= 32 && Cpu().Has("avx2") { return FindPairAvx2(b, p, lo, hi, from) }
     return FindPairBase(b, p, lo, hi, from)
@@ -497,7 +497,7 @@ export RegexFindPreAlt2(
     b_off: [8]u8,
     b_want: [8]u8,
 ): int {
-    if Target.os == Os.Freestanding || from < 0 || max_off < 0 || a_len < 1 || a_len > 8 || b_len < 1 || b_len > 8 || from + max_off + 16 > b.Len() {
+    if Target.os == .Freestanding || from < 0 || max_off < 0 || a_len < 1 || a_len > 8 || b_len < 1 || b_len > 8 || from + max_off + 16 > b.Len() {
         return from
     }
     for k in 0..8 {
@@ -743,7 +743,7 @@ export RegexFindPreAltN(
     wants: [16]u8,
     folds: [16]u8,
 ): int {
-    if Target.os == Os.Freestanding || from < 0 || max_off < 0 || nb < 1 || nb > 4 || from + max_off + 16 > b.Len() {
+    if Target.os == .Freestanding || from < 0 || max_off < 0 || nb < 1 || nb > 4 || from + max_off + 16 > b.Len() {
         return from
     }
     for k in 0..nb {
@@ -768,7 +768,7 @@ export RegexFindPreAltN(
 
 // MaxCls256 returns the maximum byte class in cls[0..256].
 MaxCls256(cls: []u8): int {
-    if Target.os != Os.Freestanding {
+    if Target.os != .Freestanding {
         var mx := Vec[u8, 16].Zero()
         unsafe "caller checked cls.Len() == 256" {
             cp := raw.Data(cls)

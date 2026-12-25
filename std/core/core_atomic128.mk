@@ -64,7 +64,7 @@ export Atomic128Cas(
     p := Atomic128Block(wlo, whi)
     var lo := olo
     var hi := ohi
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var vlo: u64 = 0
         var vhi: u64 = 0
         var st: u32 = 0

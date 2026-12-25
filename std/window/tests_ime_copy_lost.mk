@@ -18,7 +18,7 @@ test "Accumulator.Drop puts a pending motion event before the Dropped marker it 
     defer ring.RingClose(sys.heap)
     var acc := AccumulatorNew()
     // A pending pointer move, then a lost event.
-    _ = acc.Record(&ring, PackEventKind(100, EventKind.Pointer(x: 1.0, y: 2.0, id: 0)))
+    _ = acc.Record(&ring, PackEventKind(100, .Pointer(x: 1.0, y: 2.0, id: 0)))
     acc.Drop(&ring, 200)
     _ = acc.Flush(&ring)
     a := ring.RingPop() else { Panic("the pending pointer move is missing") }
@@ -37,10 +37,10 @@ test "Accumulator.Drop puts a pending motion event before the Dropped marker it 
     for k in 0..64 {
         Assert(acc.Record(
             &ring,
-            PackEventKind(400 + Cast[i64](k), EventKind.Text(ch: Cast[char](0x61))),
+            PackEventKind(400 + Cast[i64](k), .Text(ch: Cast[char](0x61))),
         ))
     }
-    _ = acc.Record(&ring, PackEventKind(500, EventKind.Pointer(x: 3.0, y: 4.0, id: 0)))
+    _ = acc.Record(&ring, PackEventKind(500, .Pointer(x: 3.0, y: 4.0, id: 0)))
     acc.Drop(&ring, 600)
     Assert(!acc.Flush(&ring))
     for k in 0..64 {
@@ -71,7 +71,7 @@ test "an IME text whose copy could not be allocated is counted after older event
         width: 0,
         height: 0,
         resizable: true,
-        fullscreen: Fullscreen.Windowed,
+        fullscreen: .Windowed,
         visible: false,
         focus: false,
         events: 64,
@@ -81,7 +81,7 @@ test "an IME text whose copy could not be allocated is counted after older event
     r := try AllocWindowRec(o, tbuf, 0, 1)
     var w := Window(rec: Cell[uint].New(raw.Addr(r)))
     // A pending pointer move, a commit whose copy failed, a commit copied.
-    EmitEvent(r, 100, EventKind.Pointer(x: 1.0, y: 2.0, id: 0), false)
+    EmitEvent(r, 100, .Pointer(x: 1.0, y: 2.0, id: 0), false)
     unsafe "r is unshared; the test task stands in for the window thread" {
         EmitImeCopy(r, 200, TagImeCommit, raw.Null[u8](), "lost".AsBytes(), 0, 0)
         EmitImeBytes(r, 300, TagImeCommit, "kept".AsBytes(), 0, 0)
@@ -111,9 +111,9 @@ test "an IME text whose copy could not be allocated is counted after older event
     // A full ring: the pending move is lost with the text; one marker,
     // stamped with the text's loss, counts both once the ring has room.
     for k in 0..64 {
-        EmitEvent(r, 500 + Cast[i64](k), EventKind.Text(ch: Cast[char](0xE9)), true)
+        EmitEvent(r, 500 + Cast[i64](k), .Text(ch: Cast[char](0xE9)), true)
     }
-    EmitEvent(r, 600, EventKind.Pointer(x: 3.0, y: 4.0, id: 0), false)
+    EmitEvent(r, 600, .Pointer(x: 3.0, y: 4.0, id: 0), false)
     unsafe "r is unshared; the test task stands in for the window thread" {
         EmitImeCopy(r, 700, TagImeCommit, raw.Null[u8](), "lost".AsBytes(), 0, 0)
     }

@@ -61,30 +61,30 @@ export struct DeviceLimits {
 
 MapDxCall(c: u8): Call {
     return match c {
-        0 { Call.CreateFactory }
-        1 { Call.EnumAdapters }
-        2 { Call.CreateDevice }
-        3 { Call.CreateHeap }
-        4 { Call.CreateResource }
-        5 { Call.CreateRootSignature }
-        6 { Call.CreatePipeline }
-        7 { Call.CreateSwapchain }
-        8 { Call.ResizeBuffers }
-        9 { Call.Present }
-        10 { Call.ExecuteCommandLists }
-        11 { Call.Signal }
-        _ { Call.Map }
+        0 { .CreateFactory }
+        1 { .EnumAdapters }
+        2 { .CreateDevice }
+        3 { .CreateHeap }
+        4 { .CreateResource }
+        5 { .CreateRootSignature }
+        6 { .CreatePipeline }
+        7 { .CreateSwapchain }
+        8 { .ResizeBuffers }
+        9 { .Present }
+        10 { .ExecuteCommandLists }
+        11 { .Signal }
+        _ { .Map }
     }
 }
 
 MapDxErrKindToLoss(k: dx.ErrKind): LossReason {
     return match k {
-        .DeviceLostHung { LossReason.Hung }
-        .DeviceLostReset { LossReason.Reset }
-        .DeviceLostRemoved { LossReason.Removed }
-        .DeviceLostInternal { LossReason.DriverInternal }
-        .DeviceLostOom { LossReason.OutOfMemory }
-        _ { LossReason.Unknown }
+        .DeviceLostHung { .Hung }
+        .DeviceLostReset { .Reset }
+        .DeviceLostRemoved { .Removed }
+        .DeviceLostInternal { .DriverInternal }
+        .DeviceLostOom { .OutOfMemory }
+        _ { .Unknown }
     }
 }
 
@@ -94,56 +94,56 @@ MapDxError(e: dx.Error): Error {
         OutOfMemory { OutOfMemory }
         Canceled { Canceled }
         dx.DxFail(kind, code, call, at) {
-            if kind == dx.ErrKind.Unsupported {
+            if kind == .Unsupported {
                 Unsupported
-            } else if kind == dx.ErrKind.NoAdapter {
+            } else if kind == .NoAdapter {
                 NoAdapter
-            } else if kind == dx.ErrKind.MissingBc {
-                Missing(feature: Feature.TextureCompressionBc)
-            } else if kind == dx.ErrKind.MissingDepthClip {
-                Missing(feature: Feature.DepthClipControl)
-            } else if kind == dx.ErrKind.MissingF32Filter {
-                Missing(feature: Feature.Float32Filterable)
-            } else if kind == dx.ErrKind.MissingAniso {
-                Missing(feature: Feature.SamplerAnisotropy)
-            } else if kind == dx.ErrKind.MissingRayQuery {
-                Missing(feature: Feature.RayQuery)
-            } else if kind == dx.ErrKind.MissingF32InfNan {
-                Missing(feature: Feature.Float32InfNan)
-            } else if kind == dx.ErrKind.MissingSharedBuffers {
-                Missing(feature: Feature.SharedBuffers)
-            } else if kind == dx.ErrKind.MissingShaderF16 {
-                Missing(feature: Feature.ShaderF16)
-            } else if kind == dx.ErrKind.MissingStorage16Bit {
-                Missing(feature: Feature.Storage16Bit)
-            } else if kind == dx.ErrKind.MissingSubgroupBasic {
-                Missing(feature: Feature.SubgroupBasic)
-            } else if kind == dx.ErrKind.MissingSubgroupVote {
-                Missing(feature: Feature.SubgroupVote)
-            } else if kind == dx.ErrKind.MissingSubgroupArithmetic {
-                Missing(feature: Feature.SubgroupArithmetic)
-            } else if kind == dx.ErrKind.MissingSubgroupBallot {
-                Missing(feature: Feature.SubgroupBallot)
-            } else if kind == dx.ErrKind.MissingSubgroupShuffle {
-                Missing(feature: Feature.SubgroupShuffle)
-            } else if kind == dx.ErrKind.MissingSubgroupShuffleRelative {
-                Missing(feature: Feature.SubgroupShuffleRelative)
-            } else if kind == dx.ErrKind.MissingSubgroupClustered {
-                Missing(feature: Feature.SubgroupClustered)
-            } else if kind == dx.ErrKind.MissingSubgroupQuad {
-                Missing(feature: Feature.SubgroupQuad)
-            } else if kind == dx.ErrKind.MissingDebugLayer {
-                Missing(feature: Feature.DebugLayer)
-            } else if kind == dx.ErrKind.DeviceLostHung || kind == dx.ErrKind.DeviceLostReset || kind == dx.ErrKind.DeviceLostRemoved || kind == dx.ErrKind.DeviceLostInternal || kind == dx.ErrKind.DeviceLostOom || kind == dx.ErrKind.DeviceLostUnknown {
+            } else if kind == .MissingBc {
+                Missing(feature: .TextureCompressionBc)
+            } else if kind == .MissingDepthClip {
+                Missing(feature: .DepthClipControl)
+            } else if kind == .MissingF32Filter {
+                Missing(feature: .Float32Filterable)
+            } else if kind == .MissingAniso {
+                Missing(feature: .SamplerAnisotropy)
+            } else if kind == .MissingRayQuery {
+                Missing(feature: .RayQuery)
+            } else if kind == .MissingF32InfNan {
+                Missing(feature: .Float32InfNan)
+            } else if kind == .MissingSharedBuffers {
+                Missing(feature: .SharedBuffers)
+            } else if kind == .MissingShaderF16 {
+                Missing(feature: .ShaderF16)
+            } else if kind == .MissingStorage16Bit {
+                Missing(feature: .Storage16Bit)
+            } else if kind == .MissingSubgroupBasic {
+                Missing(feature: .SubgroupBasic)
+            } else if kind == .MissingSubgroupVote {
+                Missing(feature: .SubgroupVote)
+            } else if kind == .MissingSubgroupArithmetic {
+                Missing(feature: .SubgroupArithmetic)
+            } else if kind == .MissingSubgroupBallot {
+                Missing(feature: .SubgroupBallot)
+            } else if kind == .MissingSubgroupShuffle {
+                Missing(feature: .SubgroupShuffle)
+            } else if kind == .MissingSubgroupShuffleRelative {
+                Missing(feature: .SubgroupShuffleRelative)
+            } else if kind == .MissingSubgroupClustered {
+                Missing(feature: .SubgroupClustered)
+            } else if kind == .MissingSubgroupQuad {
+                Missing(feature: .SubgroupQuad)
+            } else if kind == .MissingDebugLayer {
+                Missing(feature: .DebugLayer)
+            } else if kind == .DeviceLostHung || kind == .DeviceLostReset || kind == .DeviceLostRemoved || kind == .DeviceLostInternal || kind == .DeviceLostOom || kind == .DeviceLostUnknown {
                 DeviceLost(reason: MapDxErrKindToLoss(kind))
-            } else if kind == dx.ErrKind.OutOfDeviceMemory {
+            } else if kind == .OutOfDeviceMemory {
                 OutOfDeviceMemory
-            } else if kind == dx.ErrKind.LimitExceeded {
-                Invalid(misuse: Misuse.LimitExceeded, at)
-            } else if kind == dx.ErrKind.SurfaceLost {
+            } else if kind == .LimitExceeded {
+                Invalid(misuse: .LimitExceeded, at)
+            } else if kind == .SurfaceLost {
                 SurfaceLost
-            } else if kind == dx.ErrKind.DebugLayer {
-                Invalid(misuse: Misuse.DebugLayer, at)
+            } else if kind == .DebugLayer {
+                Invalid(misuse: .DebugLayer, at)
             } else {
                 Driver(code, call: MapDxCall(call))
             }
@@ -161,9 +161,9 @@ RecordDxFailure(st: mut DeviceState, err: Error) {
             }
         }
         Invalid(misuse, at) {
-            if misuse == Misuse.DebugLayer {
+            if misuse == .DebugLayer {
                 match st.sticky_err {
-                    none { st.sticky_err = some(Invalid(misuse: Misuse.DebugLayer, at)) }
+                    none { st.sticky_err = some(Invalid(misuse: .DebugLayer, at)) }
                     some(_) {}
                 }
             }
@@ -201,8 +201,8 @@ SyncDxMessages(a: &Alloc, st: mut DeviceState) {
                     ) else break
                 }
             }
-            if errs > 0 || (st.debug == DebugMode.Strict && warns > 0) {
-                RecordDxFailure(st, Invalid(misuse: Misuse.DebugLayer, at: -1))
+            if errs > 0 || (st.debug == .Strict && warns > 0) {
+                RecordDxFailure(st, Invalid(misuse: .DebugLayer, at: -1))
             }
         }
         .Stub(..) | .Vk(..) {}
@@ -259,12 +259,12 @@ DxAdapterFeatures(ad: &dx.AdapterInfo): Features {
 /// the list and the names in a.
 export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] from a {
     var out := List[AdapterInfo].New(a)
-    if backend == Backend.D3d12 || backend == Backend.Auto {
+    if backend == .D3d12 || backend == .Auto {
         var triples: [132]u32 = [0; 132]
         var guar: [44]dx.FormatRowCaps = [Zero[dx.FormatRowCaps](); 44]
         BuildFormatTables(mut triples, mut guar)
         dxs := dx.Adapters(a, io, &triples, &guar) else e {
-            if backend == Backend.D3d12 { fail MapDxError(e) }
+            if backend == .D3d12 { fail MapDxError(e) }
             List[dx.AdapterInfo].New(a)
         }
         for i in 0..dxs.Len() {
@@ -278,11 +278,11 @@ export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] fr
             lim.subgroup_stages_mask = if ad.wave_ops { u32(7) } else { u32(0) }
             lim.subgroup_ops_mask = if ad.wave_ops { u32(0xFF) } else { u32(0) }
             try out.Push(AdapterInfo(
-                id: AdapterId(backend: Backend.D3d12, luid: ad.luid),
+                id: AdapterId(backend: .D3d12, luid: ad.luid),
                 name: ad.name,
                 vendor: ad.vendor,
                 device: ad.device,
-                kind: if ad.is_software { AdapterKind.Software } else { AdapterKind.Discrete },
+                kind: if ad.is_software { .Software } else { .Discrete },
                 limits: lim,
                 features: DxAdapterFeatures(ad),
                 driver_version: ad.versions.driver,
@@ -291,16 +291,16 @@ export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] fr
             ))
         }
     }
-    if backend == Backend.Vulkan || backend == Backend.Auto {
+    if backend == .Vulkan || backend == .Auto {
         if vk.IsAvailable(io) {
             vk_list := vk.EnumAdapters(a, io) else e {
-                if backend == Backend.Vulkan { fail MapVkErr(e) }
+                if backend == .Vulkan { fail MapVkErr(e) }
                 List[vk.AdapterDesc].New(a)
             }
             for i in 0..vk_list.Len() {
-                try out.Push(AdapterInfoFromVk(&vk_list[i], Backend.Vulkan))
+                try out.Push(AdapterInfoFromVk(&vk_list[i], .Vulkan))
             }
-        } else if backend == Backend.Vulkan {
+        } else if backend == .Vulkan {
             fail Unsupported
         }
     }
@@ -313,7 +313,7 @@ OpenVkDevice(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
     vkres := vk.Open(heap, io, vopts) else e fail MapVkErr(e)
     vk.VkOpenResult(dev: vdev, adapter: vad) := vkres
     a := heap.Alloc()
-    info := AdapterInfoFromVk(&vad, Backend.Vulkan)
+    info := AdapterInfoFromVk(&vad, .Vulkan)
     caps := CapsFromVk(&vad.caps)
     limits := LimitsFromVk(&vad.limits)
     sg_quad_all := vdev.SubgroupQuadAllStages()
@@ -322,9 +322,9 @@ OpenVkDevice(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         caps,
         limits,
         features: o.features,
-        backend: Backend.Vulkan,
+        backend: .Vulkan,
         debug: o.debug,
-        native: Native.Vk(v: vdev),
+        native: .Vk(v: vdev),
         adapter_name_bytes: HeapList[u8].New(a),
         depth_bias_clamp_ok: vad.depth_bias_clamp_ok,
         draw_params_ok: vad.draw_params_ok,
@@ -338,7 +338,7 @@ OpenVkDevice(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         pass_shadow: PassShadow.New(a),
         messages: HeapList[StoredMessage].New(a),
         msg_bytes: HeapList[u8].New(a),
-        planted_bug: PlantedBug.None,
+        planted_bug: .None,
         buffers: SlotTable[BufferEntry].New(a),
         accels: SlotTable[AccelEntry].New(a),
         shared_readers: SlotTable[SharedReaderEntry].New(a),
@@ -483,9 +483,9 @@ const DefaultPortableLimits: DeviceLimits = DeviceLimits(
 
 ValidateDeviceOptions(o: &DeviceOptions): Error!void {
     if o.frames_in_flight < 1 || o.frames_in_flight > 3 {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        fail Invalid(misuse: .LimitExceeded, at: -1)
     }
-    if o.descriptors <= 0 { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+    if o.descriptors <= 0 { fail Invalid(misuse: .LimitExceeded, at: -1) }
 }
 
 OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
@@ -497,7 +497,7 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
 
     (has: has_luid, luid: target_luid) := match o.adapter {
         some(aid) {
-            if aid.backend != Backend.D3d12 && aid.backend != Backend.Auto { fail NoAdapter }
+            if aid.backend != .D3d12 && aid.backend != .Auto { fail NoAdapter }
             (has: true, luid: aid.luid)
         }
         none { (has: false, luid: u64(0)) }
@@ -570,11 +570,11 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
     lim.subgroup_stages_mask = if dx_info.wave_ops { u32(7) } else { u32(0) }
     lim.subgroup_ops_mask = if dx_info.wave_ops { u32(0xFF) } else { u32(0) }
     info := AdapterInfo(
-        id: AdapterId(backend: Backend.D3d12, luid: dx_info.luid),
+        id: AdapterId(backend: .D3d12, luid: dx_info.luid),
         name: dx_info.name,
         vendor: dx_info.vendor,
         device: dx_info.device,
-        kind: if dx_info.is_software { AdapterKind.Software } else { AdapterKind.Discrete },
+        kind: if dx_info.is_software { .Software } else { .Discrete },
         limits: lim,
         features: DxAdapterFeatures(&dx_info),
         driver_version: dx_info.versions.driver,
@@ -586,9 +586,9 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         caps,
         limits: lim,
         features: o.features,
-        backend: Backend.D3d12,
+        backend: .D3d12,
         debug: o.debug,
-        native: Native.Dx(d: dx_dev),
+        native: .Dx(d: dx_dev),
         adapter_name_bytes: HeapList[u8].New(a),
         depth_bias_clamp_ok: true,
         draw_params_ok: true,
@@ -601,7 +601,7 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         pass_shadow: PassShadow.New(a),
         messages: HeapList[StoredMessage].New(a),
         msg_bytes: HeapList[u8].New(a),
-        planted_bug: PlantedBug.None,
+        planted_bug: .None,
         buffers: SlotTable[BufferEntry].New(a),
         accels: SlotTable[AccelEntry].New(a),
         shared_readers: SlotTable[SharedReaderEntry].New(a),
@@ -690,7 +690,7 @@ export Device.FormatCaps(&self, f: TextureFormat): FormatCaps {
 export Device.WaitIdle(mut self, io: Io): Error!void {
     try self.CheckAlive()
     try self.FlushPreSubmit()
-    self.PassLossPoint(LossPoint.Completion)
+    self.PassLossPoint(.Completion)
     st := self.state.Mut()
     var last := st.serials.LastSubmitted()
     match mut st.native {
@@ -707,12 +707,9 @@ export Device.WaitIdle(mut self, io: Io): Error!void {
         }
         .Vk(v) {
             last = v.WaitQueuedSerial(io, last) else e {
-                match e {
-                    vk.DeviceLost(reason: r) {
-                        st.lost = true
-                        st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
-                    }
-                    _ {}
+                if e is vk.DeviceLost(reason: r) {
+                    st.lost = true
+                    st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
                 }
                 fail MapVkErr(e)
             }
@@ -752,23 +749,20 @@ export Device.TakeMessages(mut self, a: &Arena): OutOfMemory!List[Message] from 
     }
     st.messages.Clear()
     st.msg_bytes.Clear()
-    match mut st.native {
-        .Vk(v) {
-            var vmsgs := List[vk.DebugMessage].New(a)
-            var errs := 0
-            var warns := 0
-            try v.DrainDebugMessages(a, mut vmsgs, mut errs, mut warns)
-            for vi in 0..vmsgs.Len() {
-                vm := vmsgs[vi]
-                sev := match vm.severity {
-                    2 { Severity.Error }
-                    1 { Severity.Warning }
-                    _ { Severity.Info }
-                }
-                try out.Push(Message(severity: sev, id: vm.id, text: vm.text))
+    if mut st.native is .Vk(v) {
+        var vmsgs := List[vk.DebugMessage].New(a)
+        var errs := 0
+        var warns := 0
+        try v.DrainDebugMessages(a, mut vmsgs, mut errs, mut warns)
+        for vi in 0..vmsgs.Len() {
+            vm := vmsgs[vi]
+            sev := match vm.severity {
+                2 { Severity.Error }
+                1 { .Warning }
+                _ { .Info }
             }
+            try out.Push(Message(severity: sev, id: vm.id, text: vm.text))
         }
-        _ {}
     }
     return out
 }
@@ -977,10 +971,7 @@ DeviceState.FreeAll(self, a: &Alloc): int {
 
 WaitBeforeClose(dev: mut Device, io: Io) {
     st := dev.state.Mut()
-    match mut st.native {
-        .Vk(v) { _ = v.WaitQueueIdle(io) else {} }
-        _ {}
-    }
+    if mut st.native is .Vk(v) { _ = v.WaitQueueIdle(io) else {} }
     if !st.lost {
         last := st.serials.LastSubmitted()
         match mut st.native {
@@ -1007,15 +998,12 @@ export Device.Close(self, io: Io): Leaks {
     var warns := st.warn_count
     var aname := ""
     var is_vk := false
-    match &st.native {
-        .Vk(v) {
-            is_vk = true
-            aname = st.info.name
-            cnts := v.DrainDebugCounts()
-            errs += cnts.errs
-            warns += cnts.warns
-        }
-        _ {}
+    if &st.native is .Vk(v) {
+        is_vk = true
+        aname = st.info.name
+        cnts := v.DrainDebugCounts()
+        errs += cnts.errs
+        warns += cnts.warns
     }
     native_leaks := st.FreeAll(a)
     if is_vk {
@@ -1035,7 +1023,7 @@ Device.CheckAlive(&self): Error!void {
         some(e) { fail e }
         none {}
     }
-    if st.lost { fail DeviceLost(reason: LossReason.Unknown) }
+    if st.lost { fail DeviceLost(reason: .Unknown) }
 }
 
 Device.SetLost(mut self, reason: LossReason) {
@@ -1068,12 +1056,9 @@ Device.FlushPreSubmit(mut self): Error!void {
         }
         .Vk(v) {
             v.FlushPreSubmit(serial) else e {
-                match e {
-                    vk.DeviceLost(reason: r) {
-                        st.lost = true
-                        st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
-                    }
-                    _ {}
+                if e is vk.DeviceLost(reason: r) {
+                    st.lost = true
+                    st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
                 }
                 fail MapVkErr(e)
             }
@@ -1214,8 +1199,5 @@ Device.SetPlantedBug(mut self, bug: PlantedBug) {
         .SkipComputeUavBarrier { vk.BugSkipGlobalBarrier }
         .SkipDecay | .SkipDirtyGroupOnLayout { vk.BugNone }
     }
-    match mut st.native {
-        .Vk(v) { v.SetPlantedBug(vbug) }
-        _ {}
-    }
+    if mut st.native is .Vk(v) { v.SetPlantedBug(vbug) }
 }

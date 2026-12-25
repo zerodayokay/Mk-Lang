@@ -37,7 +37,7 @@ UnixOnClose(w: uint) {
         (*Glfw()).set_window_should_close(w, 0)
         (*r).close_requested.Store(1, atomic.Release)
     }
-    EmitEvent(r, sys.Now(), EventKind.CloseRequested, true)
+    EmitEvent(r, sys.Now(), .CloseRequested, true)
 }
 
 UnixOnFramebuffer(w: uint, width: i32, height: i32) {
@@ -49,15 +49,14 @@ UnixOnFramebuffer(w: uint, width: i32, height: i32) {
         (*r).width.Store(int(width), atomic.Release)
         (*r).height.Store(int(height), atomic.Release)
     }
-    EmitEvent(r, sys.Now(), EventKind.Resized(width: int(width), height: int(height)), true)
+    EmitEvent(r, sys.Now(), .Resized(width: int(width), height: int(height)), true)
 }
 
 UnixOnPosition(w: uint, x: i32, y: i32) {
-    EmitEvent(UnixCallbackRec(w), sys.Now(), EventKind.Moved(x: int(x), y: int(y)), false)
+    EmitEvent(UnixCallbackRec(w), sys.Now(), .Moved(x: int(x), y: int(y)), false)
 }
 
 UnixOnScale(w: uint, x: f32, y: f32) {
-    _ = y
     if x <= 0.0 { return }
     r := UnixCallbackRec(w)
     unsafe "the callback owns the live window and its record" {
@@ -65,7 +64,7 @@ UnixOnScale(w: uint, x: f32, y: f32) {
         (*r).unix_pixel_scale = [px, py]
         (*r).scale_bits.Store(x.Bits(), atomic.Release)
     }
-    EmitEvent(r, sys.Now(), EventKind.ScaleChanged(scale: x), true)
+    EmitEvent(r, sys.Now(), .ScaleChanged(scale: x), true)
 }
 
 UnixOnFocus(w: uint, focused: i32) {
@@ -74,7 +73,7 @@ UnixOnFocus(w: uint, focused: i32) {
         ClearHeld(r)
     }
     UnixImeFocus(r, focused != 0)
-    EmitEvent(r, sys.Now(), EventKind.Focus(on: focused != 0), true)
+    EmitEvent(r, sys.Now(), .Focus(on: focused != 0), true)
 }
 
 UnixOnIconify(w: uint, iconified: i32) {
@@ -85,11 +84,11 @@ UnixOnIconify(w: uint, iconified: i32) {
         if iconified != 0 {
             (*r).width.Store(0, atomic.Release)
             (*r).height.Store(0, atomic.Release)
-            EmitEvent(r, at, EventKind.Minimized, true)
+            EmitEvent(r, at, .Minimized, true)
             return
         }
     }
-    EmitEvent(r, at, EventKind.Restored, true)
+    EmitEvent(r, at, .Restored, true)
     (width, height) := UnixFramebuffer(w)
     UnixOnFramebuffer(w, width, height)
 }
@@ -104,7 +103,7 @@ UnixOnKey(w: uint, code: i32, scancode: i32, action: i32, mods: i32) {
     layout := UnixKeyLayout(key, code, scancode)
     down := action != 0
     SetHeldKey(r, key, down)
-    EmitEvent(r, sys.Now(), EventKind.Key(
+    EmitEvent(r, sys.Now(), .Key(
         key,
         layout,
         scancode: if scancode >= 0 { Trunc[u32](scancode) } else { 0 },
@@ -118,7 +117,7 @@ UnixOnChar(w: uint, code: u32) {
     if code < 32 || (code >= 127 && code <= 159) || (code >= 0xD800 && code <= 0xDFFF) || code > 0x10FFFF {
         return
     }
-    EmitEvent(UnixCallbackRec(w), sys.Now(), EventKind.Text(ch: Cast[char](code)), true)
+    EmitEvent(UnixCallbackRec(w), sys.Now(), .Text(ch: Cast[char](code)), true)
 }
 
 UnixOnButton(w: uint, button: i32, action: i32, mods: i32) {
@@ -137,7 +136,7 @@ UnixOnButton(w: uint, button: i32, action: i32, mods: i32) {
     EmitEvent(
         r,
         sys.Now(),
-        EventKind.Button(
+        .Button(
             button: b,
             down,
             x: Cast[f32](x),
@@ -152,7 +151,7 @@ UnixOnButton(w: uint, button: i32, action: i32, mods: i32) {
 UnixOnPointer(w: uint, x: f64, y: f64) {
     r := UnixCallbackRec(w)
     unsafe "this callback owns the cached framebuffer-to-window ratio" {
-        EmitEvent(r, sys.Now(), EventKind.Pointer(
+        EmitEvent(r, sys.Now(), .Pointer(
             x: Cast[f32](x * (*r).unix_pixel_scale[0]),
             y: Cast[f32](y * (*r).unix_pixel_scale[1]),
             id: 0,
@@ -164,11 +163,11 @@ UnixOnScroll(w: uint, x: f64, y: f64) {
     EmitEvent(
         UnixCallbackRec(w),
         sys.Now(),
-        EventKind.Wheel(dx: Cast[f32](x), dy: Cast[f32](y)),
+        .Wheel(dx: Cast[f32](x), dy: Cast[f32](y)),
         false,
     )
 }
 
 UnixOnHover(w: uint, inside: i32) {
-    EmitEvent(UnixCallbackRec(w), sys.Now(), EventKind.Hover(inside: inside != 0), false)
+    EmitEvent(UnixCallbackRec(w), sys.Now(), .Hover(inside: inside != 0), false)
 }

@@ -62,7 +62,7 @@ CheckSig(child: &Certificate, issuer: &Certificate): Unsupported|BadSignature!vo
                     point,
                     curve,
                     d.sum[..d.n],
-                    crypto.SigFormat.Der,
+                    .Der,
                     child.Signature(),
                 )
             }

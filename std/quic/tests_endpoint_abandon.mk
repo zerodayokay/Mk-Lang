@@ -135,7 +135,7 @@ QaInitial(tag: u8, out: mut []u8, now: time.Instant) {
     var k := KeyRing.New(&odcid, true)
     _ = SealLongTest(
         mut k,
-        Space.Initial,
+        .Initial,
         &odcid,
         &scid,
         0,

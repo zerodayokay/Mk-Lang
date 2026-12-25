@@ -87,12 +87,7 @@ TxBlNewWhy(n: int): str {
 
 // TxBlBadKey reports whether c.Encrypt(b) fails with BadKey.
 TxBlBadKey(c: &Aes, b: &[16]u8): bool {
-    _ = c.Encrypt(b) else e {
-        return match e {
-            BadKey { true }
-            _ { false }
-        }
-    }
+    _ = c.Encrypt(b) else e return e is BadKey
     return false
 }
 
@@ -131,7 +126,7 @@ TxBlSecret(prk: &Prk, label: str, n: int): Prk {
 TxBlInitial(a: &Arena): Prk {
     salt := encoding.HexDecode(a, "38762cf7f55934b34d179ae6a4c80cadccbb7f0a").Must() // valid hex
     cid := encoding.HexDecode(a, "8394c8f03e515708").Must()                          // valid hex
-    return HkdfExtract(salt, cid, HashKind.Sha256)
+    return HkdfExtract(salt, cid, .Sha256)
 }
 
 // TxBlMask applies RFC 9001 5.4.1's header protection to pkt in place: the
@@ -225,10 +220,10 @@ TxBlEvalBlocks(): [64]u8 {
         0x0a,
     ]
     cid: [8]u8 = [0x83, 0x94, 0xc8, 0xf0, 0x3e, 0x51, 0x57, 0x08]
-    init := HkdfExtract(&salt, &cid, HashKind.Sha256)
+    init := HkdfExtract(&salt, &cid, .Sha256)
     var cs: [32]u8 = [0; 32]
     HkdfExpandLabel(&init, "client in", "".AsBytes(), mut cs).Must()   // a valid label and length
-    p := Prk.FromBytes(HashKind.Sha256, &cs).Must()                    // 32 bytes
+    p := Prk.FromBytes(.Sha256, &cs).Must()                            // 32 bytes
     HkdfExpandLabel(&p, "quic hp", "".AsBytes(), mut r[48..64]).Must() // a valid label and length
     return r
 }
@@ -469,7 +464,7 @@ test "Block: RFC 9001 A.5's short header packet protects to the printed packet t
     a := sys.arena
     var sec: [32]u8 = [0; 32]
     TxBlFill(a, "9ac312a7f877468ebe69422748ad00a15443f18203a07d6060f688f30f21632b", mut sec)
-    var p := Prk.FromBytes(HashKind.Sha256, &sec).Must() // 32 bytes
+    var p := Prk.FromBytes(.Sha256, &sec).Must() // 32 bytes
     k := TxBlKeys(&p, 32)
     nonce := TxBlNonce(&k.iv, 654360564)
     Assert(TxA2Hex(a, &nonce) == "e0459b3474bdd0e46d417eb0")
@@ -521,7 +516,7 @@ test "Block: HkdfExpandLabel derives RFC 9001 A.5's key, iv, hp and ku, and matc
     a := sys.arena
     var sec: [32]u8 = [0; 32]
     TxBlFill(a, "9ac312a7f877468ebe69422748ad00a15443f18203a07d6060f688f30f21632b", mut sec)
-    p := Prk.FromBytes(HashKind.Sha256, &sec).Must() // 32 bytes
+    p := Prk.FromBytes(.Sha256, &sec).Must() // 32 bytes
     Assert(TxBlLabel(
         a,
         &p,
@@ -567,7 +562,7 @@ test "Block: HkdfExpandLabel derives RFC 9001 A.5's key, iv, hp and ku, and matc
     Assert(TxA2Hex(a, full[255 * 32 - 16..255 * 32]) == "b9ee163d94ee663eeecec808140bc834")
     salt := encoding.HexDecode(a, "38762cf7f55934b34d179ae6a4c80cadccbb7f0a").Must() // valid hex
     cid := encoding.HexDecode(a, "8394c8f03e515708").Must()                          // valid hex
-    p3 := HkdfExtract(salt, cid, HashKind.Sha384)
+    p3 := HkdfExtract(salt, cid, .Sha384)
     Assert(TxA2Hex(
         a,
         p3.key[0..48],

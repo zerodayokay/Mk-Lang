@@ -96,8 +96,8 @@ const ChEventBytes: int = 32
 export Pipe(): OsResult {
     var fds: [2]i32 = [0, 0]
     p := PipeCloExec(mut fds)
-    if p.err != core.SysErr.None { return p }
-    return OsResult(value: i64(fds[0]), err: core.SysErr.None, os: i64(fds[1]))
+    if p.err != .None { return p }
+    return OsResult(value: i64(fds[0]), err: .None, os: i64(fds[1]))
 }
 
 /// PipeAttach readies an end Pipe made (fd) for the poller: on macOS it
@@ -115,7 +115,7 @@ export PipeAttach(fd: uint): bool {
 /// since PipeAttach never makes an end non-blocking. O(1); allocates
 /// nothing.
 export PipeLend(fd: uint): OsResult {
-    return OsResult(value: Trunc[i64](fd), err: core.SysErr.None, os: 0)
+    return OsResult(value: Trunc[i64](fd), err: .None, os: 0)
 }
 
 // NameLen is the length of an environment entry's name: the bytes before
@@ -196,32 +196,32 @@ Shadowed(env: []str, i: int): bool {
 /// env squared); the pages it maps are given back before it returns.
 export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnReq, src: [3]uint, pty: uint,
     named: []uint, reopen: u64): OsResult {
-    if args.Len() == 0 || args[0].Len() == 0 { return FailWith(core.SysErr.InvalidPath) }
-    if named.Len() > PassMax { return FailWith(core.SysErr.Other) }
+    if args.Len() == 0 || args[0].Len() == 0 { return FailWith(.InvalidPath) }
+    if named.Len() > PassMax { return FailWith(.Other) }
     // MK_HANDLES=3,4,...: 11 bytes, then at most two digits and a comma per
     // handle (PassMax keeps each below 100), then the NUL.
     var strbytes := dir.Len() + 1 + 12 + named.Len() * 3
     for a in args {
         for b in a.AsBytes() {
-            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
+            if b == 0 { return FailWith(.InvalidPath) }
         }
         strbytes += a.Len() + 1
     }
     for e in env {
         for b in e.AsBytes() {
-            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
+            if b == 0 { return FailWith(.InvalidPath) }
         }
         strbytes += e.Len() + 1
     }
     for b in dir.AsBytes() {
-        if b == 0 { return FailWith(core.SysErr.InvalidPath) }
+        if b == 0 { return FailWith(.InvalidPath) }
     }
     for i in 0..3 {
         if s.stdio[i] > core.IoStdJoin || (s.stdio[i] == core.IoStdJoin && i != 2) {
-            return FailWith(core.SysErr.Other)
+            return FailWith(.Other)
         }
     }
-    if s.env_mode > core.IoEnvExtend { return FailWith(core.SysErr.Other) }
+    if s.env_mode > core.IoEnvExtend { return FailWith(.Other) }
     envc := EnvCount(sp)
     var empty: [1]u8 = [0]
     var pathlen := GetEnvRaw(sp, "PATH", mut empty[0..0])
@@ -308,7 +308,7 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
             raw.Offset(pg, PgCand),
             raw.Slice(raw.Offset(pg, path_off), pathlen),
         )
-        if f.err != core.SysErr.None {
+        if f.err != .None {
             r = f
         } else {
             r = SpawnExIn(pg, mut p, s, src, pty, named)
@@ -349,7 +349,7 @@ SpawnExIn(
         }
     }
     p.nnamed = made
-    if r.err == core.SysErr.None && pty != 0 {
+    if r.err == .None && pty != 0 {
         // The peer's name, NUL-terminated in 128 bytes; the child opens it.
         unsafe "ioctl writes at most 128 bytes at PgTty in the call's pages" {
             tty := raw.Offset(pg, PgTty)
@@ -359,7 +359,7 @@ SpawnExIn(
                 p.tty = tty
             }
         }
-    } else if r.err == core.SysErr.None {
+    } else if r.err == .None {
         for i in 0..3 {
             mode := s.stdio[i]
             if mode == core.IoStdHandle {
@@ -374,15 +374,15 @@ SpawnExIn(
             } else if mode == core.IoStdNull || mode == core.IoStdPipe {
                 r = ChildStream(i, mode, mut own[i], mut mine[i])
             }
-            if r.err != core.SysErr.None { break }
+            if r.err != .None { break }
             p.fds[i] = Trunc[i32](own[i])
         }
     }
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         r = RunSpawn(*p)
-        if r.err == core.SysErr.None && pty != 0 {
+        if r.err == .None && pty != 0 {
             z := PtyStart(pty, Trunc[i32](r.os))
-            if z.err != core.SysErr.None {
+            if z.err != .None {
                 ReapKilled(Trunc[i32](r.os))
                 r = z
             }
@@ -396,7 +396,7 @@ SpawnExIn(
     for i in 0..made {
         _ = lc.CloseFd(PxGet32(p.named, i * 4))
     }
-    if r.err != core.SysErr.None {
+    if r.err != .None {
         for i in 0..3 {
             if mine[i] >= 0 {
                 PollDetach(Trunc[uint](mine[i]))
@@ -432,7 +432,7 @@ PtyStart(pty: uint, pid: i32): OsResult {
         }
     }
     unsafe "kill passes no memory" {
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             _ = kill(pid, 9)
         }
         _ = kill(pid, ChSigCont)
@@ -484,7 +484,7 @@ DarwinSignal(sig: u32): i32 {
 /// Darwin lacks is Other. O(1): one system call; allocates nothing.
 export ChildSignal(h: uint, group: bool, pid: i64, job: uint, sig: u32): OsResult {
     d := DarwinSignal(sig)
-    if d == 0 || (group && pid <= 0) { return FailWith(core.SysErr.Other) }
+    if d == 0 || (group && pid <= 0) { return FailWith(.Other) }
     target: i32 = if group { -Trunc[i32](pid) } else { Trunc[i32](h) }
     unsafe "kill passes no memory" {
         if kill(target, d) != 0 {
@@ -552,7 +552,7 @@ SizeSlot(fd: uint): *raw.Atomic[u32] {
 // WinSize writes cols and rows to fd's terminal (TIOCSWINSZ); Other when
 // either is outside 1 to 65,535.
 WinSize(fd: uint, cols: int, rows: int): OsResult {
-    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 { return FailWith(core.SysErr.Other) }
+    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 { return FailWith(.Other) }
     var ws: [4]u16 = [Trunc[u16](rows), Trunc[u16](cols), 0, 0]
     unsafe "ioctl reads a struct winsize: rows, columns, then two unused u16" {
         if ioctl(Trunc[i32](fd), ChTiocswinsz, raw.PtrCast[u16, u8](raw.Data(&ws))) == -1 {
@@ -571,7 +571,7 @@ WinSize(fd: uint, cols: int, rows: int): OsResult {
 /// size table that cannot be mapped, is EMFILE's answer (24). O(1) system
 /// calls; the master is closed on every failure.
 export PtyOpen(cols: int, rows: int, w: mut core.IoWords): OsResult {
-    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 { return FailWith(core.SysErr.Other) }
+    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 { return FailWith(.Other) }
     unsafe "open's path is a NUL-terminated constant; the ioctls pass no memory" {
         fd := open(raw.StrData("/dev/ptmx\u{0}"), ORdWr | PxONoCtty | OCloExec)
         if fd < 0 { return Fail(Errno()) }
@@ -603,7 +603,7 @@ export PtyOpen(cols: int, rows: int, w: mut core.IoWords): OsResult {
 /// opened (ENOTTY) takes it then. Other for a size outside 1 to 65,535.
 /// O(1): one system call; allocates nothing.
 export PtyResize(fd: uint, cols: int, rows: int): OsResult {
-    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 { return FailWith(core.SysErr.Other) }
+    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 { return FailWith(.Other) }
     slot := SizeSlot(fd)
     if !raw.IsNull(slot) {
         unsafe "slot is fd's word in the table" {
@@ -611,7 +611,7 @@ export PtyResize(fd: uint, cols: int, rows: int): OsResult {
         }
     }
     r := WinSize(fd, cols, rows)
-    if r.err != core.SysErr.None && r.os == ChEnotty && !raw.IsNull(slot) { return Ok(0) }
+    if r.err != .None && r.os == ChEnotty && !raw.IsNull(slot) { return Ok(0) }
     return r
 }
 
@@ -640,7 +640,7 @@ export TermOpen(): OsResult {
         fd := open(raw.StrData("/dev/tty\u{0}"), ORdWr | PxONoCtty | OCloExec)
         if fd < 0 {
             e := Errno()
-            if e == ChEnxio { return OsResult(value: 0, err: core.SysErr.NotFound, os: ChEnxio) }
+            if e == ChEnxio { return OsResult(value: 0, err: .NotFound, os: ChEnxio) }
             return Fail(e)
         }
         // OpReady waits for the terminal on the poller.
@@ -648,7 +648,7 @@ export TermOpen(): OsResult {
             _ = lc.CloseFd(fd)
             return Fail(24)
         }
-        return OsResult(value: i64(fd), err: core.SysErr.None, os: i64(fd))
+        return OsResult(value: i64(fd), err: .None, os: i64(fd))
     }
 }
 
@@ -664,7 +664,7 @@ export TermOpen(): OsResult {
 export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsResult {
     if old.Len() < ChTermSaved || mode < 0 || mode > core.IoTermGet ||
         (mode == core.IoTermSaved && saved.Len() < ChTermSaved) {
-        return FailWith(core.SysErr.Other)
+        return FailWith(.Other)
     }
     var t: [9]u64 = [0; 9]
     unsafe "the ioctls read and write t, a 72-byte struct termios" {

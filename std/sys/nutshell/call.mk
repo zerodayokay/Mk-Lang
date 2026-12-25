@@ -13,7 +13,7 @@ import std.core
 
 // NotHere is the answer of every export here.
 NotHere(): OsResult {
-    return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0)
+    return OsResult(value: 0, err: .Unsupported, os: 0)
 }
 
 /// Seek has std/sys/linux's contract; this placeholder answers

@@ -11,7 +11,7 @@ import std.raw
 
 // DOther: r is the direct table's refusal.
 DOther(r: core.IoResult): bool {
-    return r.err == core.SysErr.Other && r.value == 0 && r.os == 0
+    return r.err == .Other && r.value == 0 && r.os == 0
 }
 
 test "RT-Direct-Table every direct entry answers without suspending: write writes, wait returns, the rest are Other" {
@@ -36,14 +36,14 @@ test "RT-Direct-Table every direct entry answers without suspending: write write
         // The word still holds the expected value: a real wait would park;
         // the direct one returns at once.
         r := DirectWait(io, raw.PtrCast[raw.Atomic[u32], u32](raw.Of(&w)), 5)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         DirectWake(io, raw.PtrCast[raw.Atomic[u32], u32](raw.Of(&w)), true)
     }
     // An empty write through the runtime's standard error handle.
     unsafe "the RtState page" {
         e := (*Proc()).stderr.h
         r := DirectWrite(io, e, b[0..0], -1)
-        Assert(r.err == core.SysErr.None && r.value == 0)
+        Assert(r.err == .None && r.value == 0)
     }
     Assert(DOther(OtherResult()))
 }

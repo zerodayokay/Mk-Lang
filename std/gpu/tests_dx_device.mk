@@ -13,7 +13,7 @@ import std.rt
 import std.window
 
 DxTestSkipReason(a: &Arena, io: Io): ?str {
-    if Target.os != Os.Windows { return some("requires Windows") }
+    if Target.os != .Windows { return some("requires Windows") }
     match rt.Env("MK_GPU_ADAPTER") {
         some(v) {
             if v.Eq(&"vulkan") { return some("MK_GPU_ADAPTER=vulkan") }
@@ -21,9 +21,9 @@ DxTestSkipReason(a: &Arena, io: Io): ?str {
         }
         none {}
     }
-    ads := Adapters(a, io, Backend.D3d12) else return some("no d3d12 adapter")
+    ads := Adapters(a, io, .D3d12) else return some("no d3d12 adapter")
     for i in 0..ads.Len() {
-        if ads[i].kind != AdapterKind.Software { return none }
+        if ads[i].kind != .Software { return none }
     }
     return some("no hardware d3d12 adapter")
 }
@@ -41,7 +41,7 @@ DxTestWantsSoftware(): bool {
 
 OpenDxPortable(heap: &Heap, io: Io, dbg: DebugMode): Error!Device from heap {
     var o := DefaultDeviceOptions
-    o.backend = Backend.D3d12
+    o.backend = .D3d12
     o.software = DxTestWantsSoftware()
     o.debug = dbg
     return try Open(heap, io, o)
@@ -87,8 +87,8 @@ AssertCleanLeaks(sys: &System, dev_in: Device) {
     msgs := dev.TakeMessages(sys.arena) else { List[Message].New(sys.arena) }
     for i in 0..msgs.Len() {
         m := &msgs[i]
-        if m.severity != Severity.Info {
-            _ = sys.PrintErr("GPUMSG: {t}\n", (t: m.text)) else {}
+        if m.severity != .Info {
+            _ = sys.PrintErr("GPUMSG: {m.text}\n") else {}
         }
     }
     l := dev.Close(sys.io)
@@ -115,29 +115,29 @@ CheckWindowSwapchain(io: Io, dev: mut Device) {
 
 test "dx portable: Adapters, Open Strict, FormatCaps, Limits, and zero leaks" (sys: &System) {
     if r := DxTestSkipReason(sys.arena, sys.io) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
-    ads := try Adapters(sys.arena, sys.io, Backend.D3d12)
+    ads := try Adapters(sys.arena, sys.io, .D3d12)
     Assert(ads.Len() >= 1)
 
-    var dev := try OpenDxPortable(sys.heap, sys.io, DebugMode.Strict)
+    var dev := try OpenDxPortable(sys.heap, sys.io, .Strict)
     defer AssertCleanLeaks(sys, dev)
 
     if DxTestWantsSoftware() {
-        Assert(dev.Info().kind == AdapterKind.Software)
+        Assert(dev.Info().kind == .Software)
     } else {
-        Assert(dev.Info().kind != AdapterKind.Software)
+        Assert(dev.Info().kind != .Software)
     }
 
     lim := dev.Limits()
     Assert(lim.max_texture_size >= 16384 && lim.max_bind_groups == 4 && lim.uniform_offset_align == 256)
 
-    c_rgba := dev.FormatCaps(TextureFormat.Rgba8Unorm)
+    c_rgba := dev.FormatCaps(.Rgba8Unorm)
     Assert(c_rgba.sampled && c_rgba.filterable && c_rgba.render_target && c_rgba.blendable)
-    c_bgra_s := dev.FormatCaps(TextureFormat.Bgra8UnormSrgb)
+    c_bgra_s := dev.FormatCaps(.Bgra8UnormSrgb)
     Assert(c_bgra_s.sampled && c_bgra_s.render_target && c_bgra_s.blendable)
-    c_d32 := dev.FormatCaps(TextureFormat.Depth32Float)
+    c_d32 := dev.FormatCaps(.Depth32Float)
     Assert(c_d32.sampled && c_d32.depth_stencil)
 
     // W2 window.Open + NewSwapchain works cleanly through portable std.gpu.
@@ -149,10 +149,10 @@ test "dx portable: Adapters, Open Strict, FormatCaps, Limits, and zero leaks" (s
 
 test "dx portable zeroing: NewBuffer and NewTexture color + depth start zeroed" (sys: &System) {
     if r := DxTestSkipReason(sys.arena, sys.io) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
-    var dev := try OpenDxPortable(sys.heap, sys.io, DebugMode.Strict)
+    var dev := try OpenDxPortable(sys.heap, sys.io, .Strict)
     defer AssertCleanLeaks(sys, dev)
 
     var su := NoBufferUsage
@@ -197,7 +197,7 @@ test "dx portable zeroing: NewBuffer and NewTexture color + depth start zeroed" 
     col_px := try dev.ReadTexture(
         sys.arena,
         sys.io,
-        TextureRegion(texture: &t_col, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: &t_col, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 8, height: 8, layers: 1),
     )
     Assert(col_px.Len() == 8 * 8 * 4)
@@ -206,7 +206,7 @@ test "dx portable zeroing: NewBuffer and NewTexture color + depth start zeroed" 
     }
 
     var dd := DefaultTextureDesc
-    dd.format = TextureFormat.Depth32Float
+    dd.format = .Depth32Float
     dd.width = 8
     dd.height = 8
     dd.usage = TextureUsage(
@@ -222,20 +222,20 @@ test "dx portable zeroing: NewBuffer and NewTexture color + depth start zeroed" 
     d32_px := try dev.ReadTexture(
         sys.arena,
         sys.io,
-        TextureRegion(texture: &t_d32, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.Depth),
+        TextureRegion(texture: &t_d32, mip: 0, layer: 0, x: 0, y: 0, aspect: .Depth),
         Extent(width: 8, height: 8, layers: 1),
     )
     for i in 0..d32_px.Len() {
         Assert(d32_px[i] == 0)
     }
 
-    dd.format = TextureFormat.Depth24PlusStencil8
+    dd.format = .Depth24PlusStencil8
     t_d24 := try dev.NewTexture(dd)
     defer t_d24.Close(mut dev)
     d24_px := try dev.ReadTexture(
         sys.arena,
         sys.io,
-        TextureRegion(texture: &t_d24, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.Stencil),
+        TextureRegion(texture: &t_d24, mip: 0, layer: 0, x: 0, y: 0, aspect: .Stencil),
         Extent(width: 8, height: 8, layers: 1),
     )
     for i in 0..d24_px.Len() {
@@ -245,10 +245,10 @@ test "dx portable zeroing: NewBuffer and NewTexture color + depth start zeroed" 
 
 test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &System) {
     if r := DxTestSkipReason(sys.arena, sys.io) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
-    var dev := try OpenDxPortable(sys.heap, sys.io, DebugMode.Strict)
+    var dev := try OpenDxPortable(sys.heap, sys.io, .Strict)
     defer AssertCleanLeaks(sys, dev)
 
     var rt_desc := DefaultTextureDesc
@@ -273,7 +273,7 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
         mut dev,
         TriVsSpirvZ,
         TriVsDxilZ,
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "tri_vs",
     )
@@ -283,7 +283,7 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
         mut dev,
         TriPsSpirvZ,
         TriPsDxilZ,
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "tri_ps",
     )
@@ -291,7 +291,7 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     var empty_bgls: [0]&BindGroupLayout = []
     tri_pl := try dev.NewPipelineLayout(&empty_bgls, 0, "tri_pl")
     defer tri_pl.Close(mut dev)
-    targets := [ColorOf(TextureFormat.Rgba8Unorm)]
+    targets := [ColorOf(.Rgba8Unorm)]
     var tri_pd := DefaultRenderPipeline
     tri_pd.targets = &targets
     tri_pipe := try dev.NewRenderPipeline(sys.io, &tri_pl, &tri_vs, some(&tri_ps), tri_pd)
@@ -302,8 +302,8 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     c_clear := [ColorAttachment(
         target: &rt_v,
         resolve: none,
-        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     var rp := enc.RenderPass(&PassDesc(colors: &c_clear, depth: none, label: "tri"))
     rp.SetPipeline(&tri_pipe)
@@ -314,7 +314,7 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     tri_px := try dev.ReadTexture(
         sys.arena,
         sys.io,
-        TextureRegion(texture: &rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: &rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 16, height: 16, layers: 1),
     )
     // Top-left (0,0) is outside triangle -> black clear (0,0,0,255); center (8,10) is inside -> non-zero color.
@@ -328,7 +328,7 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
         mut dev,
         QuadVsSpirvZ,
         QuadVsDxilZ,
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "q_vs",
     )
@@ -338,20 +338,20 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
         mut dev,
         QuadPsSpirvZ,
         QuadPsDxilZ,
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "q_ps",
     )
     defer q_ps.Close(mut dev)
     q_bgl := try dev.NewBindGroupLayout(&[
-        LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Uniform(dynamic: true, min_size: 16)),
+        LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: .Uniform(dynamic: true, min_size: 16)),
     ], "q_bgl")
     defer q_bgl.Close(mut dev)
     q_bgls := [&q_bgl]
     q_pl := try dev.NewPipelineLayout(&q_bgls, 0, "q_pl")
     defer q_pl.Close(mut dev)
-    q_attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    q_vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &q_attrs)]
+    q_attrs := [VertexAttribute(location: 0, format: .Float32x2, offset: 0)]
+    q_vls := [VertexLayout(stride: 8, step: .Vertex, attributes: &q_attrs)]
     var q_pd := DefaultRenderPipeline
     q_pd.vertex_layouts = &q_vls
     q_pd.targets = &targets
@@ -388,7 +388,7 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     try dev.WriteBuffer(&q_ub, 0, q_udata[..])
 
     q_bg := try dev.NewBindGroup(&q_bgl, &[
-        BindEntry(binding: 0, bound: Bound.Buffer(b: &q_ub, offset: 0, size: 16)),
+        BindEntry(binding: 0, bound: .Buffer(b: &q_ub, offset: 0, size: 16)),
     ], "q_bg")
     defer q_bg.Close(mut dev)
 
@@ -408,7 +408,7 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     q_px := try dev.ReadTexture(
         sys.arena,
         sys.io,
-        TextureRegion(texture: &rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: &rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 16, height: 16, layers: 1),
     )
     // Left half (x=2, y=2) is red (255,0,0,255); right half (x=12, y=2) is green (0,255,0,255).
@@ -423,7 +423,7 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
         mut dev,
         TexturedQuadVsSpirvZ,
         TexturedQuadVsDxilZ,
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "tq_vs",
     )
@@ -433,25 +433,25 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
         mut dev,
         TexturedQuadPsSpirvZ,
         TexturedQuadPsDxilZ,
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "tq_ps",
     )
     defer tq_ps.Close(mut dev)
     tq_bgl := try dev.NewBindGroupLayout(&[
-        LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Uniform(dynamic: false, min_size: 16)),
-        LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Texture(sample: SampleType.Float, dimension: ViewDimension.D2, multisampled: false)),
-        LayoutEntry(binding: 2, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Sampler(comparison: false)),
+        LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: .Uniform(dynamic: false, min_size: 16)),
+        LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: .Texture(sample: .Float, dimension: .D2, multisampled: false)),
+        LayoutEntry(binding: 2, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: .Sampler(comparison: false)),
     ], "tq_bgl")
     defer tq_bgl.Close(mut dev)
     tq_bgls := [&tq_bgl]
     tq_pl := try dev.NewPipelineLayout(&tq_bgls, 0, "tq_pl")
     defer tq_pl.Close(mut dev)
-    tq_a0 := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    tq_a1 := [VertexAttribute(location: 1, format: VertexFormat.Float32x2, offset: 0)]
+    tq_a0 := [VertexAttribute(location: 0, format: .Float32x2, offset: 0)]
+    tq_a1 := [VertexAttribute(location: 1, format: .Float32x2, offset: 0)]
     tq_vls := [
-        VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &tq_a0),
-        VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &tq_a1),
+        VertexLayout(stride: 8, step: .Vertex, attributes: &tq_a0),
+        VertexLayout(stride: 8, step: .Vertex, attributes: &tq_a1),
     ]
     var tq_pd := DefaultRenderPipeline
     tq_pd.vertex_layouts = &tq_vls
@@ -472,7 +472,7 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
         src_px[pi * 4 + 3] = 255
     }
     try dev.WriteTexture(
-        TextureRegion(texture: &src_tex, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: &src_tex, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         src_px[..],
         Extent(width: 4, height: 4, layers: 1),
     )
@@ -480,9 +480,9 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     defer src_v.Close(mut dev)
 
     var sd := DefaultSamplerDesc
-    sd.min = Filter.Nearest
-    sd.mag = Filter.Nearest
-    sd.mip = Filter.Nearest
+    sd.min = .Nearest
+    sd.mag = .Nearest
+    sd.mip = .Nearest
     smp := try dev.NewSampler(sd)
     defer smp.Close(mut dev)
 
@@ -513,9 +513,9 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     try dev.WriteBuffer(&tq_ub, 0, tq_tint[..])
 
     tq_bg := try dev.NewBindGroup(&tq_bgl, &[
-        BindEntry(binding: 0, bound: Bound.Buffer(b: &tq_ub, offset: 0, size: 16)),
-        BindEntry(binding: 1, bound: Bound.View(v: &src_v)),
-        BindEntry(binding: 2, bound: Bound.Sampler(s: &smp)),
+        BindEntry(binding: 0, bound: .Buffer(b: &tq_ub, offset: 0, size: 16)),
+        BindEntry(binding: 1, bound: .View(v: &src_v)),
+        BindEntry(binding: 2, bound: .Sampler(s: &smp)),
     ], "tq_bg")
     defer tq_bg.Close(mut dev)
 
@@ -534,7 +534,7 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     tq_px := try dev.ReadTexture(
         sys.arena,
         sys.io,
-        TextureRegion(texture: &rt, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: &rt, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 16, height: 16, layers: 1),
     )
     Assert(tq_px[left] == 0 && tq_px[left + 1] == 0 && tq_px[left + 2] == 255 && tq_px[left + 3] == 255)
@@ -542,10 +542,10 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
 
 test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanced + copies + debug groups" (sys: &System) {
     if r := DxTestSkipReason(sys.arena, sys.io) {
-        _ = sys.Print("skip: {s}\n", (s: r)) else {}
+        _ = sys.Print("skip: {r}\n") else {}
         return
     }
-    var dev := try OpenDxPortable(sys.heap, sys.io, DebugMode.Strict)
+    var dev := try OpenDxPortable(sys.heap, sys.io, .Strict)
     defer AssertCleanLeaks(sys, dev)
 
     // 1. depth_cube + depth_sample.
@@ -566,7 +566,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     defer col_v.Close(mut dev)
 
     var dep_td := DefaultTextureDesc
-    dep_td.format = TextureFormat.Depth32Float
+    dep_td.format = .Depth32Float
     dep_td.width = 8
     dep_td.height = 8
     dep_td.usage = TextureUsage(
@@ -580,7 +580,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     dep_t := try dev.NewTexture(dep_td)
     defer dep_t.Close(mut dev)
     var dv_d := DefaultViewDesc
-    dv_d.aspect = Aspect.Depth
+    dv_d.aspect = .Depth
     dep_v := try dev.NewView(&dep_t, dv_d)
     defer dep_v.Close(mut dev)
 
@@ -589,7 +589,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
         mut dev,
         DepthCubeVsSpirvZ,
         DepthCubeVsDxilZ,
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "dc_vs",
     )
@@ -599,30 +599,30 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
         mut dev,
         DepthCubePsSpirvZ,
         DepthCubePsDxilZ,
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "dc_ps",
     )
     defer dc_ps.Close(mut dev)
     dc_bgl := try dev.NewBindGroupLayout(&[
-        LayoutEntry(binding: 0, visibility: Visibility(vertex: true, fragment: false, compute: false), kind: BindingKind.Uniform(dynamic: false, min_size: 64)),
+        LayoutEntry(binding: 0, visibility: Visibility(vertex: true, fragment: false, compute: false), kind: .Uniform(dynamic: false, min_size: 64)),
     ], "dc_bgl")
     defer dc_bgl.Close(mut dev)
     dc_bgls := [&dc_bgl]
     dc_pl := try dev.NewPipelineLayout(&dc_bgls, 16, "dc_pl")
     defer dc_pl.Close(mut dev)
 
-    targets := [ColorOf(TextureFormat.Rgba8Unorm)]
-    dc_a0 := [VertexAttribute(location: 0, format: VertexFormat.Float32x3, offset: 0)]
-    dc_a1 := [VertexAttribute(location: 1, format: VertexFormat.Float32x3, offset: 0)]
+    targets := [ColorOf(.Rgba8Unorm)]
+    dc_a0 := [VertexAttribute(location: 0, format: .Float32x3, offset: 0)]
+    dc_a1 := [VertexAttribute(location: 1, format: .Float32x3, offset: 0)]
     dc_vls := [
-        VertexLayout(stride: 12, step: StepMode.Vertex, attributes: &dc_a0),
-        VertexLayout(stride: 12, step: StepMode.Vertex, attributes: &dc_a1),
+        VertexLayout(stride: 12, step: .Vertex, attributes: &dc_a0),
+        VertexLayout(stride: 12, step: .Vertex, attributes: &dc_a1),
     ]
     var dc_pd := DefaultRenderPipeline
     dc_pd.vertex_layouts = &dc_vls
     dc_pd.targets = &targets
-    dc_pd.depth = some(DepthOf(TextureFormat.Depth32Float, Compare.Less))
+    dc_pd.depth = some(DepthOf(.Depth32Float, .Less))
     dc_pipe := try dev.NewRenderPipeline(sys.io, &dc_pl, &dc_vs, some(&dc_ps), dc_pd)
     defer dc_pipe.Close(mut dev)
 
@@ -709,7 +709,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     try dev.WriteBuffer(&dc_ub, 0, mvp[..])
     dc_bg := try dev.NewBindGroup(
         &dc_bgl,
-        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &dc_ub, offset: 0, size: 64))],
+        &[BindEntry(binding: 0, bound: .Buffer(b: &dc_ub, offset: 0, size: 64))],
         "dc_bg",
     )
     defer dc_bg.Close(mut dev)
@@ -727,15 +727,15 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     dc_ca := [ColorAttachment(
         target: &col_v,
         resolve: none,
-        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     dc_da := DepthAttachment(
         target: &dep_v,
-        depth_load: LoadDepth.Clear(depth: 1.0),
-        depth_store: Store.Store,
-        stencil_load: LoadStencil.DontCare,
-        stencil_store: Store.Discard,
+        depth_load: .Clear(depth: 1.0),
+        depth_store: .Store,
+        stencil_load: .DontCare,
+        stencil_store: .Discard,
         read_only: false,
     )
     var rp := enc.RenderPass(&PassDesc(colors: &dc_ca, depth: some(dc_da), label: "dc"))
@@ -753,7 +753,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     dc_px := try dev.ReadTexture(
         sys.arena,
         sys.io,
-        TextureRegion(texture: &col_t, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: &col_t, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 8, height: 8, layers: 1),
     )
     // Near quad (green) kept over far quad (red) by Depth32Float Less test.
@@ -765,7 +765,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
         mut dev,
         DepthSampleVsSpirvZ,
         DepthSampleVsDxilZ,
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "ds_vs",
     )
@@ -775,14 +775,14 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
         mut dev,
         DepthSamplePsSpirvZ,
         DepthSamplePsDxilZ,
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "ds_ps",
     )
     defer ds_ps.Close(mut dev)
     ds_bgl := try dev.NewBindGroupLayout(&[
-        LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Texture(sample: SampleType.Depth, dimension: ViewDimension.D2, multisampled: false)),
-        LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Sampler(comparison: false)),
+        LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: .Texture(sample: .Depth, dimension: .D2, multisampled: false)),
+        LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: .Sampler(comparison: false)),
     ], "ds_bgl")
     defer ds_bgl.Close(mut dev)
     ds_bgls := [&ds_bgl]
@@ -793,14 +793,14 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     ds_pipe := try dev.NewRenderPipeline(sys.io, &ds_pl, &ds_vs, some(&ds_ps), ds_pd)
     defer ds_pipe.Close(mut dev)
     var smp_d := DefaultSamplerDesc
-    smp_d.min = Filter.Nearest
-    smp_d.mag = Filter.Nearest
-    smp_d.mip = Filter.Nearest
+    smp_d.min = .Nearest
+    smp_d.mag = .Nearest
+    smp_d.mip = .Nearest
     ds_smp := try dev.NewSampler(smp_d)
     defer ds_smp.Close(mut dev)
     ds_bg := try dev.NewBindGroup(&ds_bgl, &[
-        BindEntry(binding: 0, bound: Bound.View(v: &dep_v)),
-        BindEntry(binding: 1, bound: Bound.Sampler(s: &ds_smp)),
+        BindEntry(binding: 0, bound: .View(v: &dep_v)),
+        BindEntry(binding: 1, bound: .Sampler(s: &ds_smp)),
     ], "ds_bg")
     defer ds_bg.Close(mut dev)
 
@@ -816,7 +816,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     ds_px := try dev.ReadTexture(
         sys.arena,
         sys.io,
-        TextureRegion(texture: &col_t, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: &col_t, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 8, height: 8, layers: 1),
     )
     // Depth 0.25 -> ~64 in UNORM8.
@@ -840,11 +840,11 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     ms_col_v := try dev.NewView(&ms_col, DefaultViewDesc)
     defer ms_col_v.Close(mut dev)
 
-    ms_td.format = TextureFormat.Depth32Float
+    ms_td.format = .Depth32Float
     ms_dep := try dev.NewTexture(ms_td)
     defer ms_dep.Close(mut dev)
     var ms_dv_d := DefaultViewDesc
-    ms_dv_d.aspect = Aspect.Depth
+    ms_dv_d.aspect = .Depth
     ms_dep_v := try dev.NewView(&ms_dep, ms_dv_d)
     defer ms_dep_v.Close(mut dev)
 
@@ -853,7 +853,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
         mut dev,
         BlendMsaaVsSpirvZ,
         BlendMsaaVsDxilZ,
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "bm_vs",
     )
@@ -863,7 +863,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
         mut dev,
         BlendMsaaPsSpirvZ,
         BlendMsaaPsDxilZ,
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "bm_ps",
     )
@@ -872,18 +872,18 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     bm_pl := try dev.NewPipelineLayout(&empty_bgls, 16, "bm_pl")
     defer bm_pl.Close(mut dev)
     bm_tgts := [ColorTarget(
-        format: TextureFormat.Rgba8Unorm,
+        format: .Rgba8Unorm,
         blend: some(BlendOver),
         write: WriteAll,
         sealed: 0,
     )]
-    bm_attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    bm_vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &bm_attrs)]
+    bm_attrs := [VertexAttribute(location: 0, format: .Float32x2, offset: 0)]
+    bm_vls := [VertexLayout(stride: 8, step: .Vertex, attributes: &bm_attrs)]
     var bm_pd := DefaultRenderPipeline
     bm_pd.vertex_layouts = &bm_vls
     bm_pd.targets = &bm_tgts
     bm_pd.samples = 4
-    var ro_ds := DepthOf(TextureFormat.Depth32Float, Compare.Always)
+    var ro_ds := DepthOf(.Depth32Float, .Always)
     ro_ds.write = false
     bm_pd.depth = some(ro_ds)
     bm_pipe := try dev.NewRenderPipeline(sys.io, &bm_pl, &bm_vs, some(&bm_ps), bm_pd)
@@ -909,15 +909,15 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     bm_ca := [ColorAttachment(
         target: &ms_col_v,
         resolve: some(&col_v),
-        load: Load.Clear(r: 0.0, g: 0.0, b: 1.0, a: 1.0),
-        store: Store.Discard,
+        load: .Clear(r: 0.0, g: 0.0, b: 1.0, a: 1.0),
+        store: .Discard,
     )]
     bm_da := DepthAttachment(
         target: &ms_dep_v,
-        depth_load: LoadDepth.Keep,
-        depth_store: Store.Store,
-        stencil_load: LoadStencil.DontCare,
-        stencil_store: Store.Discard,
+        depth_load: .Keep,
+        depth_store: .Store,
+        stencil_load: .DontCare,
+        stencil_store: .Discard,
         read_only: true,
     )
     var rp_bm := enc_bm.RenderPass(&PassDesc(colors: &bm_ca, depth: some(bm_da), label: "bm"))
@@ -931,7 +931,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     bm_px := try dev.ReadTexture(
         sys.arena,
         sys.io,
-        TextureRegion(texture: &col_t, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All),
+        TextureRegion(texture: &col_t, mip: 0, layer: 0, x: 0, y: 0, aspect: .All),
         Extent(width: 8, height: 8, layers: 1),
     )
     // Premultiplied over (0.5, 0, 0, 0.5) on (0, 0, 1, 1) -> (~0.5, 0, ~0.5, 1.0).
@@ -943,7 +943,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
         mut dev,
         InstancedVsSpirvZ,
         InstancedVsDxilZ,
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "in_vs",
     )
@@ -953,13 +953,13 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
         mut dev,
         InstancedPsSpirvZ,
         InstancedPsDxilZ,
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "in_ps",
     )
     defer in_ps.Close(mut dev)
     in_bgl := try dev.NewBindGroupLayout(&[
-        LayoutEntry(binding: 0, visibility: Visibility(vertex: true, fragment: false, compute: false), kind: BindingKind.Storage(read_only: true, min_size: 16, stride: 16)),
+        LayoutEntry(binding: 0, visibility: Visibility(vertex: true, fragment: false, compute: false), kind: .Storage(read_only: true, min_size: 16, stride: 16)),
     ], "in_bgl")
     defer in_bgl.Close(mut dev)
     in_bgls := [&in_bgl]
@@ -967,7 +967,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     defer in_pl.Close(mut dev)
     var in_pd := DefaultRenderPipeline
     in_pd.targets = &targets
-    in_pd.topology = Topology.TriangleStrip
+    in_pd.topology = .TriangleStrip
     in_pipe := try dev.NewRenderPipeline(sys.io, &in_pl, &in_vs, some(&in_ps), in_pd)
     defer in_pipe.Close(mut dev)
 
@@ -978,7 +978,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     defer in_sb.Close(mut dev)
     in_bg := try dev.NewBindGroup(
         &in_bgl,
-        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &in_sb, offset: 0, size: 32))],
+        &[BindEntry(binding: 0, bound: .Buffer(b: &in_sb, offset: 0, size: 32))],
         "in_bg",
     )
     defer in_bg.Close(mut dev)
@@ -1016,8 +1016,8 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     rp_in.PopDebugGroup()
     rp_in.End()
 
-    src_reg := TextureRegion(texture: &col_t, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All)
-    dst_reg := TextureRegion(texture: &col2_t, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All)
+    src_reg := TextureRegion(texture: &col_t, mip: 0, layer: 0, x: 0, y: 0, aspect: .All)
+    dst_reg := TextureRegion(texture: &col2_t, mip: 0, layer: 0, x: 0, y: 0, aspect: .All)
     lay := DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: 8)
     ext := Extent(width: 8, height: 8, layers: 1)
     enc_c.CopyTextureToBuffer(src_reg, &stg_b, lay, ext)

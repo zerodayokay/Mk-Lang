@@ -129,11 +129,11 @@ FindUnquoted(b: []u8, at: int, delim: u8): int {
 // and returns the compatible RFC 7692 server response mode (Off when declined).
 OfferElementMode(elem: []u8): DeflateMode {
     e := TrimOws(elem)
-    if e.Len() == 0 { return DeflateMode.Off }
+    if e.Len() == 0 { return .Off }
     semi := FindUnquoted(e, 0, ByteSemicolon)
-    if semi < 0 { return DeflateMode.Off }
+    if semi < 0 { return .Off }
     name := TrimOws(e[0..semi])
-    if !SameBytes(name, DeflateExtName.AsBytes()) { return DeflateMode.Off }
+    if !SameBytes(name, DeflateExtName.AsBytes()) { return .Off }
     var seen_snc := false
     var seen_cnc := false
     var seen_smw := false
@@ -141,35 +141,35 @@ OfferElementMode(elem: []u8): DeflateMode {
     var at := semi + 1
     for at <= e.Len() {
         next := FindUnquoted(e, at, ByteSemicolon)
-        if next < 0 { return DeflateMode.Off }
+        if next < 0 { return .Off }
         part := TrimOws(e[at..next])
         at = next + 1
-        if part.Len() == 0 { return DeflateMode.Off }
+        if part.Len() == 0 { return .Off }
         eq := FindUnquoted(part, 0, ByteEquals)
-        if eq < 0 { return DeflateMode.Off }
+        if eq < 0 { return .Off }
         pname := TrimOws(part[0..eq])
         has_val := eq < part.Len()
         pval := if has_val { TrimOws(part[eq + 1..]) } else { part[0..0] }
         if SameBytes(pname, ParamServerNoCtx.AsBytes()) {
-            if seen_snc || has_val { return DeflateMode.Off }
+            if seen_snc || has_val { return .Off }
             seen_snc = true
         } else if SameBytes(pname, ParamClientNoCtx.AsBytes()) {
-            if seen_cnc || has_val { return DeflateMode.Off }
+            if seen_cnc || has_val { return .Off }
             seen_cnc = true
         } else if SameBytes(pname, ParamServerMaxWin.AsBytes()) {
-            if seen_smw || !has_val { return DeflateMode.Off }
+            if seen_smw || !has_val { return .Off }
             // Encoder uses a 15-bit window; accept 15 (echoed in 101 per RFC 7692 7.1.2.1).
-            if ParseWindowBits(pval) != DeflateMaxWindowBits { return DeflateMode.Off }
+            if ParseWindowBits(pval) != DeflateMaxWindowBits { return .Off }
             seen_smw = true
         } else if SameBytes(pname, ParamClientMaxWin.AsBytes()) {
-            if seen_cmw { return DeflateMode.Off }
-            if has_val && ParseWindowBits(pval) < 0 { return DeflateMode.Off }
+            if seen_cmw { return .Off }
+            if has_val && ParseWindowBits(pval) < 0 { return .Off }
             seen_cmw = true
         } else {
-            return DeflateMode.Off
+            return .Off
         }
     }
-    return if seen_smw { DeflateMode.ServerMaxWin15 } else { DeflateMode.Plain }
+    return if seen_smw { .ServerMaxWin15 } else { .Plain }
 }
 
 // OfferDeflate selects the first compatible RFC 7692 permessage-deflate offer
@@ -183,11 +183,11 @@ OfferDeflate(req: &http.Request): DeflateMode {
             end := FindUnquoted(v, at, ByteComma)
             if end < 0 { break }
             mode := OfferElementMode(v[at..end])
-            if mode != DeflateMode.Off { return mode }
+            if mode != .Off { return mode }
             at = end + 1
         }
     }
-    return DeflateMode.Off
+    return .Off
 }
 
 // ParseDeflateReply validates a server's 101 Sec-WebSocket-Extensions field
@@ -247,15 +247,12 @@ view struct SliceOut {
 const SliceOutPort = core.WritePortMut[SliceOut].New(SliceOutWrite, SliceOutFlush)
 
 SliceOutWrite(s: mut SliceOut, io: Io, b: []u8): WriteError!void {
-    _ = io
     if b.Len() > s.dst.Len() - s.n { fail WriteError }
     (mut s.dst[s.n..s.n + b.Len()]).CopyFrom(b)
     s.n += b.Len()
 }
 
 SliceOutFlush(s: mut SliceOut, io: Io): WriteError!void {
-    _ = s
-    _ = io
 }
 
 // DeflateMessage compresses data with raw DEFLATE + sync flush and strips the
@@ -266,7 +263,7 @@ DeflateMessage(a: &Arena, io: Io, data: []u8): OutOfMemory![]u8 from a {
     buf := try a.Slice[u8](bound)
     var scratch := try a.Sub()
     defer scratch.Free()
-    var enc := try compress.Encoder.New(&scratch, compress.Framing.Raw, DeflateLevel)
+    var enc := try compress.Encoder.New(&scratch, .Raw, DeflateLevel)
     var sink := SliceOut(dst: buf, n: 0)
     var wb: [DeflateWriteBufLen]u8 = [0; DeflateWriteBufLen]
     var w := (&SliceOutPort).Writer(io, mut sink, mut wb)

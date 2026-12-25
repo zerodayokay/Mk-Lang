@@ -111,45 +111,45 @@ test "validate buffer, texture, view, sampler creation rules" (sys: &System) {
         Assert(dev.Close(sys.io).native == 0)
     }
 
-    ExpectBadBuf(mut dev, 64, NoBufferUsage, Misuse.BadUsage)
+    ExpectBadBuf(mut dev, 64, NoBufferUsage, .BadUsage)
     var bad_mr := NoBufferUsage
     bad_mr.map_read = true
-    ExpectBadBuf(mut dev, 64, bad_mr, Misuse.BadUsage)
+    ExpectBadBuf(mut dev, 64, bad_mr, .BadUsage)
     bad_mr.copy_dst = true
     bad_mr.uniform = true
-    ExpectBadBuf(mut dev, 64, bad_mr, Misuse.BadUsage)
+    ExpectBadBuf(mut dev, 64, bad_mr, .BadUsage)
 
     var vu := NoBufferUsage
     vu.vertex = true
-    ExpectBadBuf(mut dev, 0, vu, Misuse.LimitExceeded)
+    ExpectBadBuf(mut dev, 0, vu, .LimitExceeded)
 
     var bc_td := DefaultTextureDesc
-    bc_td.format = TextureFormat.Bc1Unorm
+    bc_td.format = .Bc1Unorm
     bc_td.width = 4
     bc_td.height = 4
-    ExpectBadTex(mut dev, bc_td, Misuse.FormatCapability)
+    ExpectBadTex(mut dev, bc_td, .FormatCapability)
 
     var ms_td := DefaultTextureDesc
     ms_td.samples = 2
-    ExpectBadTex(mut dev, ms_td, Misuse.SamplesMismatch)
+    ExpectBadTex(mut dev, ms_td, .SamplesMismatch)
 
     var twin_td := DefaultTextureDesc
     vfs := [TextureFormat.Bgra8Unorm]
     twin_td.view_formats = &vfs
-    ExpectBadTex(mut dev, twin_td, Misuse.FormatMismatch)
+    ExpectBadTex(mut dev, twin_td, .FormatMismatch)
 
     tex := try dev.NewTexture(DefaultTextureDesc)
     defer tex.Close(mut dev)
     var vd := DefaultViewDesc
-    vd.format = some(TextureFormat.Rgba8UnormSrgb)
-    ExpectBadView(mut dev, &tex, vd, Misuse.ViewFormatNotListed)
+    vd.format = some(.Rgba8UnormSrgb)
+    ExpectBadView(mut dev, &tex, vd, .ViewFormatNotListed)
     var bvd := DefaultViewDesc
     bvd.first_mip = 5
-    ExpectBadView(mut dev, &tex, bvd, Misuse.BadView)
+    ExpectBadView(mut dev, &tex, bvd, .BadView)
 
     var sd := DefaultSamplerDesc
     sd.anisotropy = 4
-    ExpectBadSampler(mut dev, sd, Misuse.BadUsage)
+    ExpectBadSampler(mut dev, sd, .BadUsage)
 }
 
 test "validate bind group layout, pipeline layout, bind group, and pipeline rules" (sys: &System) {
@@ -162,24 +162,24 @@ test "validate bind group layout, pipeline layout, bind group, and pipeline rule
     w_entries := [LayoutEntry(
         binding: 0,
         visibility: v_frag,
-        kind: BindingKind.Storage(read_only: false, min_size: 4, stride: 4),
+        kind: .Storage(read_only: false, min_size: 4, stride: 4),
     )]
-    ExpectBadBgl(mut dev, &w_entries, Misuse.StorageWriteInRender, 0)
+    ExpectBadBgl(mut dev, &w_entries, .StorageWriteInRender, 0)
 
     dup_entries := [
         LayoutEntry(
             binding: 1,
             visibility: v_frag,
-            kind: BindingKind.Uniform(dynamic: false, min_size: 16),
+            kind: .Uniform(dynamic: false, min_size: 16),
         ),
-        LayoutEntry(binding: 1, visibility: v_frag, kind: BindingKind.Sampler(comparison: false)),
+        LayoutEntry(binding: 1, visibility: v_frag, kind: .Sampler(comparison: false)),
     ]
-    ExpectBadBgl(mut dev, &dup_entries, Misuse.BadLayout, 1)
+    ExpectBadBgl(mut dev, &dup_entries, .BadLayout, 1)
 
     bgl_entries := [LayoutEntry(
         binding: 0,
         visibility: v_frag,
-        kind: BindingKind.Uniform(dynamic: false, min_size: 16),
+        kind: .Uniform(dynamic: false, min_size: 16),
     )]
     bgl := try dev.NewBindGroupLayout(&bgl_entries, "u")
     defer bgl.Close(mut dev)
@@ -188,21 +188,21 @@ test "validate bind group layout, pipeline layout, bind group, and pipeline rule
     vu.vertex = true
     vbuf := try dev.NewBuffer(256, vu, "vb")
     defer vbuf.Close(mut dev)
-    bad_bind := [BindEntry(binding: 0, bound: Bound.Buffer(b: &vbuf, offset: 0, size: 16))]
-    ExpectBadBg(mut dev, &bgl, &bad_bind, Misuse.BindMismatch, 0)
+    bad_bind := [BindEntry(binding: 0, bound: .Buffer(b: &vbuf, offset: 0, size: 16))]
+    ExpectBadBg(mut dev, &bgl, &bad_bind, .BindMismatch, 0)
 
     vs_blob := try DecodeShader(sys.arena, QuadVsSpirvZ)
     ps_blob := try DecodeShader(sys.arena, QuadPsSpirvZ)
     vs := try dev.NewShader(
         ShaderCode(spirv: vs_blob, dxil: "".AsBytes()),
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "vs",
     )
     defer vs.Close(mut dev)
     ps := try dev.NewShader(
         ShaderCode(spirv: ps_blob, dxil: "".AsBytes()),
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "ps",
     )
@@ -211,21 +211,21 @@ test "validate bind group layout, pipeline layout, bind group, and pipeline rule
     small_entries := [LayoutEntry(
         binding: 0,
         visibility: v_frag,
-        kind: BindingKind.Uniform(dynamic: false, min_size: 8),
+        kind: .Uniform(dynamic: false, min_size: 8),
     )]
     small_bgl := try dev.NewBindGroupLayout(&small_entries, "small")
     defer small_bgl.Close(mut dev)
     small_gs := [&small_bgl]
     small_pl := try dev.NewPipelineLayout(&small_gs, 0, "small")
     defer small_pl.Close(mut dev)
-    targets := [ColorOf(TextureFormat.Rgba8Unorm)]
-    attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &attrs)]
+    targets := [ColorOf(.Rgba8Unorm)]
+    attrs := [VertexAttribute(location: 0, format: .Float32x2, offset: 0)]
+    vls := [VertexLayout(stride: 8, step: .Vertex, attributes: &attrs)]
     var pd := DefaultRenderPipeline
     pd.vertex_layouts = &vls
     pd.targets = &targets
-    ExpectBadPipe(mut dev, sys.io, &small_pl, &vs, some(&ps), pd, Misuse.BlockTooLarge)
-    ExpectBadPipe(mut dev, sys.io, &small_pl, &ps, none, pd, Misuse.StageMismatch)
+    ExpectBadPipe(mut dev, sys.io, &small_pl, &vs, some(&ps), pd, .BlockTooLarge)
+    ExpectBadPipe(mut dev, sys.io, &small_pl, &ps, none, pd, .StageMismatch)
 }
 
 test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->WaitIdle, and deferred close" (sys: &System) {
@@ -238,14 +238,14 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     ps_blob := try DecodeShader(sys.arena, TriPsSpirvZ)
     vs := try dev.NewShader(
         ShaderCode(spirv: vs_blob, dxil: "".AsBytes()),
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "vs",
     )
     defer vs.Close(mut dev)
     ps := try dev.NewShader(
         ShaderCode(spirv: ps_blob, dxil: "".AsBytes()),
-        Stage.Fragment,
+        .Fragment,
         "PsMain",
         "ps",
     )
@@ -253,7 +253,7 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     var no_groups: [0]&BindGroupLayout = []
     pl := try dev.NewPipelineLayout(&no_groups, 0, "empty")
     defer pl.Close(mut dev)
-    targets := [ColorOf(TextureFormat.Rgba8Unorm)]
+    targets := [ColorOf(.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
     pd.targets = &targets
     pipe := try dev.NewRenderPipeline(sys.io, &pl, &vs, some(&ps), pd)
@@ -274,19 +274,19 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     colors := [ColorAttachment(
         target: &view_,
         resolve: none,
-        load: Load.DontCare,
-        store: Store.Store,
+        load: .DontCare,
+        store: .Store,
     )]
     desc := PassDesc(colors: &colors, depth: none, label: "p")
     var p1 := e1.RenderPass(&desc)
     p1.Draw(3, 1, 0, 0)
     p1.End()
-    ExpectSubmitMisuse(e1, Misuse.NoPipeline)
+    ExpectSubmitMisuse(e1, .NoPipeline)
 
     // 2. DebugGroupUnbalanced
     var e2 := try dev.Encoder("e2")
     e2.PushDebugGroup("unclosed")
-    ExpectSubmitMisuse(e2, Misuse.DebugGroupUnbalanced)
+    ExpectSubmitMisuse(e2, .DebugGroupUnbalanced)
 
     // 3. ExtentMismatch in RenderPass
     var td2 := DefaultTextureDesc
@@ -299,13 +299,13 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     defer view2.Close(mut dev)
     var e3 := try dev.Encoder("e3")
     bad_colors := [
-        ColorAttachment(target: &view_, resolve: none, load: Load.DontCare, store: Store.Store),
-        ColorAttachment(target: &view2, resolve: none, load: Load.DontCare, store: Store.Store),
+        ColorAttachment(target: &view_, resolve: none, load: .DontCare, store: .Store),
+        ColorAttachment(target: &view2, resolve: none, load: .DontCare, store: .Store),
     ]
     bad_desc := PassDesc(colors: &bad_colors, depth: none, label: "bad")
     var p3 := e3.RenderPass(&bad_desc)
     p3.End()
-    ExpectSubmitMisuse(e3, Misuse.ExtentMismatch)
+    ExpectSubmitMisuse(e3, .ExtentMismatch)
 
     // 4. WriteBuffer -> MapRead with no Submit, and Abandon -> WaitIdle
     var rwu := NoBufferUsage
@@ -331,9 +331,9 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     t_entries := [LayoutEntry(
         binding: 0,
         visibility: v_all,
-        kind: BindingKind.Texture(
-            sample: SampleType.Float,
-            dimension: ViewDimension.D2,
+        kind: .Texture(
+            sample: .Float,
+            dimension: .D2,
             multisampled: false,
         ),
     )]
@@ -342,7 +342,7 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     tgs := [&tbgl]
     tpl := try dev.NewPipelineLayout(&tgs, 0, "tpl")
     defer tpl.Close(mut dev)
-    tbinds := [BindEntry(binding: 0, bound: Bound.View(v: &view_))]
+    tbinds := [BindEntry(binding: 0, bound: .View(v: &view_))]
     tbg := try dev.NewBindGroup(&tbgl, &tbinds, "tbg")
     defer tbg.Close(mut dev)
     tpipe := try dev.NewRenderPipeline(sys.io, &tpl, &vs, some(&ps), pd)
@@ -355,13 +355,13 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     p5.SetBindGroup(0, &tbg, &no_dyn)
     p5.Draw(3, 1, 0, 0)
     p5.End()
-    ExpectSubmitMisuse(e5, Misuse.AttachmentAlsoBound)
+    ExpectSubmitMisuse(e5, .AttachmentAlsoBound)
 
     // 6. WriteReadConflict in ComputePass
     cs_blob := try DecodeShader(sys.arena, DoubleCsSpirvZ)
     cs := try dev.NewShader(
         ShaderCode(spirv: cs_blob, dxil: "".AsBytes()),
-        Stage.Compute,
+        .Compute,
         "CsMain",
         "cs",
     )
@@ -371,12 +371,12 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
         LayoutEntry(
             binding: 0,
             visibility: v_comp,
-            kind: BindingKind.Storage(read_only: false, min_size: 4, stride: 4),
+            kind: .Storage(read_only: false, min_size: 4, stride: 4),
         ),
         LayoutEntry(
             binding: 1,
             visibility: v_comp,
-            kind: BindingKind.Storage(read_only: true, min_size: 4, stride: 4),
+            kind: .Storage(read_only: true, min_size: 4, stride: 4),
         ),
     ]
     cbgl := try dev.NewBindGroupLayout(&c_entries, "c")
@@ -389,8 +389,8 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     sbuf := try dev.NewBuffer(256, su, "sb")
     defer sbuf.Close(mut dev)
     cbinds := [
-        BindEntry(binding: 0, bound: Bound.Buffer(b: &sbuf, offset: 0, size: 256)),
-        BindEntry(binding: 1, bound: Bound.Buffer(b: &sbuf, offset: 0, size: 256)),
+        BindEntry(binding: 0, bound: .Buffer(b: &sbuf, offset: 0, size: 256)),
+        BindEntry(binding: 1, bound: .Buffer(b: &sbuf, offset: 0, size: 256)),
     ]
     cbg := try dev.NewBindGroup(&cbgl, &cbinds, "cbg")
     defer cbg.Close(mut dev)
@@ -403,7 +403,7 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     cp.SetBindGroup(0, &cbg, &no_dyn)
     cp.Dispatch(1, 1, 1)
     cp.End()
-    ExpectSubmitMisuse(e6, Misuse.WriteReadConflict)
+    ExpectSubmitMisuse(e6, .WriteReadConflict)
 }
 
 test "a buffer or texture closed before its zeroing has run waits for it" (sys: &System) {
@@ -457,7 +457,7 @@ test "device loss sticky error and deferred close release" (sys: &System) {
     vs_blob := try DecodeShader(sys.arena, TriVsSpirvZ)
     vs := try dev.NewShader(
         ShaderCode(spirv: vs_blob, dxil: "".AsBytes()),
-        Stage.Vertex,
+        .Vertex,
         "VsMain",
         "vs",
     )
@@ -473,7 +473,7 @@ test "device loss sticky error and deferred close release" (sys: &System) {
     defer tex.Close(mut dev)
     view_ := try dev.NewView(&tex, DefaultViewDesc)
     defer view_.Close(mut dev)
-    targets := [ColorOf(TextureFormat.Rgba8Unorm)]
+    targets := [ColorOf(.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
     pd.targets = &targets
     pipe := try dev.NewRenderPipeline(sys.io, &pl, &vs, none, pd)
@@ -487,8 +487,8 @@ test "device loss sticky error and deferred close release" (sys: &System) {
     colors := [ColorAttachment(
         target: &view_,
         resolve: none,
-        load: Load.DontCare,
-        store: Store.Store,
+        load: .DontCare,
+        store: .Store,
     )]
     desc := PassDesc(colors: &colors, depth: none, label: "p")
     var pass := enc.RenderPass(&desc)
@@ -503,10 +503,10 @@ test "device loss sticky error and deferred close release" (sys: &System) {
     try dev.WaitIdle(sys.io)
     Assert(dev.state.Ref().deferred.Len() == 0)
 
-    dev.SetLost(LossReason.Removed)
+    dev.SetLost(.Removed)
     after := dev.NewBuffer(64, vu, "after-loss") else e {
         match e {
-            DeviceLost(reason) { Assert(reason == LossReason.Removed) }
+            DeviceLost(reason) { Assert(reason == .Removed) }
             _ { Assert(false) }
         }
         return
@@ -518,13 +518,13 @@ test "device loss sticky error and deferred close release" (sys: &System) {
 // The stub in a mode that LoseAt accepts.
 OpenLossStub(sys: &System): Error!Device from sys.heap {
     var o := DefaultDeviceOptions
-    o.debug = DebugMode.Validate
+    o.debug = .Validate
     return try OpenStub(sys.heap, o)
 }
 
 ExpectRemoved(e: Error) {
     match e {
-        DeviceLost(reason) { Assert(reason == LossReason.Removed) }
+        DeviceLost(reason) { Assert(reason == .Removed) }
         _ { Assert(false) }
     }
 }
@@ -533,7 +533,7 @@ test "a device is lost where LoseAt says, and nowhere before" (sys: &System) {
     var usage := NoBufferUsage
     usage.copy_dst = true
     usage.map_read = true
-    for point in [LossPoint.Allocation, LossPoint.Submit, LossPoint.Completion] {
+    for point in [LossPoint.Allocation, .Submit, .Completion] {
         var dev := try OpenLossStub(sys)
         defer {
             Assert(dev.Close(sys.io).native == 0)
@@ -541,13 +541,13 @@ test "a device is lost where LoseAt says, and nowhere before" (sys: &System) {
         rb := try dev.NewBuffer(16, usage, "rb")
         defer rb.Close(mut dev)
         // The last call counts.
-        try dev.LoseAt(LossPoint.Allocation)
+        try dev.LoseAt(.Allocation)
         try dev.LoseAt(point)
-        if point != LossPoint.Allocation {
+        if point != .Allocation {
             more := try dev.NewBuffer(16, usage, "more")
             more.Close(mut dev)
         }
-        if point != LossPoint.Completion {
+        if point != .Completion {
             try dev.WaitIdle(sys.io)
         }
         var met := false
@@ -565,7 +565,7 @@ test "a device is lost where LoseAt says, and nowhere before" (sys: &System) {
 }
 
 LoseHere(sys: &System, dev: mut Device, rb: &Buffer, point: LossPoint): Error!void {
-    if point == LossPoint.Allocation {
+    if point == .Allocation {
         var td := DefaultTextureDesc
         td.usage.sampled = true
         t := try dev.NewTexture(td)
@@ -575,7 +575,7 @@ LoseHere(sys: &System, dev: mut Device, rb: &Buffer, point: LossPoint): Error!vo
     var enc := try dev.Encoder("last")
     onerr enc.Abandon()
     try enc.Submit()
-    if point == LossPoint.Submit {
+    if point == .Submit {
         // Submit left the report to the next call.
         try dev.CheckAlive()
         return
@@ -585,12 +585,12 @@ LoseHere(sys: &System, dev: mut Device, rb: &Buffer, point: LossPoint): Error!vo
 }
 
 test "a device without a debug mode refuses to be lost" (sys: &System) {
-    Assert(DefaultDeviceOptions.debug == DebugMode.Off)
+    Assert(DefaultDeviceOptions.debug == .Off)
     var dev := try OpenStub(sys.heap, DefaultDeviceOptions)
     defer dev.Abandon(sys.io)
     var refused := false
-    dev.LoseAt(LossPoint.Submit) else e {
-        CheckInvalid(e, Misuse.BadUsage)
+    dev.LoseAt(.Submit) else e {
+        CheckInvalid(e, .BadUsage)
         refused = true
     }
     Assert(refused)
@@ -601,11 +601,11 @@ test "a device without a debug mode refuses to be lost" (sys: &System) {
 }
 
 test "a feature a Vulkan adapter lacks is refused by its own name" {
-    Assert(MapVkFeature(vk.FeatTextureCompressionBc) == Feature.TextureCompressionBc)
-    Assert(MapVkFeature(vk.FeatDepthClipControl) == Feature.DepthClipControl)
-    Assert(MapVkFeature(vk.FeatFloat32Filterable) == Feature.Float32Filterable)
-    Assert(MapVkFeature(vk.FeatSamplerAnisotropy) == Feature.SamplerAnisotropy)
-    Assert(MapVkFeature(vk.FeatDebugLayer) == Feature.DebugLayer)
-    Assert(MapVkFeature(vk.FeatRayQuery) == Feature.RayQuery)
-    Assert(MapVkFeature(vk.FeatFloat32InfNan) == Feature.Float32InfNan)
+    Assert(MapVkFeature(vk.FeatTextureCompressionBc) == .TextureCompressionBc)
+    Assert(MapVkFeature(vk.FeatDepthClipControl) == .DepthClipControl)
+    Assert(MapVkFeature(vk.FeatFloat32Filterable) == .Float32Filterable)
+    Assert(MapVkFeature(vk.FeatSamplerAnisotropy) == .SamplerAnisotropy)
+    Assert(MapVkFeature(vk.FeatDebugLayer) == .DebugLayer)
+    Assert(MapVkFeature(vk.FeatRayQuery) == .RayQuery)
+    Assert(MapVkFeature(vk.FeatFloat32InfNan) == .Float32InfNan)
 }

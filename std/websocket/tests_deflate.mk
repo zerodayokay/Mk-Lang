@@ -96,7 +96,6 @@ DeflateEchoHandler(
     res: mut http.Response,
     link: &http.Link,
 ): http.Error!void {
-    _ = res
     t := link.Takeover() else return
     ws := AcceptWith(app.heap, io, req, t, DefaultOptions.protocols, app.opts, AllowAll) else {
         t.Abandon()
@@ -142,15 +141,15 @@ test "permessage-deflate negotiates via Dial and AcceptWith and round-trips text
         Assert(ws.box.Ref().deflate)
 
         // 1) Empty text message.
-        try ws.Send(io, Kind.Text, "".AsBytes())
+        try ws.Send(io, .Text, "".AsBytes())
         m0 := try ws.Recv(sys.arena, io)
-        Assert(m0.kind == Kind.Text && m0.data.Len() == 0)
+        Assert(m0.kind == .Text && m0.data.Len() == 0)
 
         // 2) Short UTF-8 text message.
         msg1 := "hello compressed websocket 🚀 日本語"
-        try ws.Send(io, Kind.Text, msg1.AsBytes())
+        try ws.Send(io, .Text, msg1.AsBytes())
         m1 := try ws.Recv(sys.arena, io)
-        Assert(m1.kind == Kind.Text && SameBytes(m1.data, msg1.AsBytes()))
+        Assert(m1.kind == .Text && SameBytes(m1.data, msg1.AsBytes()))
 
         // 3) Large repetitive 32 KiB JSON text payload.
         var big_txt := Text.New(sys.arena)
@@ -158,18 +157,18 @@ test "permessage-deflate negotiates via Dial and AcceptWith and round-trips text
             try big_txt.Push("{\"event\":\"order_created\",\"status\":\"ok\",\"amount\":4200}\n")
         }
         txt_bytes := big_txt.Str().AsBytes()
-        try ws.Send(io, Kind.Text, txt_bytes)
+        try ws.Send(io, .Text, txt_bytes)
         m2 := try ws.Recv(sys.arena, io)
-        Assert(m2.kind == Kind.Text && SameBytes(m2.data, txt_bytes))
+        Assert(m2.kind == .Text && SameBytes(m2.data, txt_bytes))
 
         // 4) Binary payload covering all 256 byte values repeated.
         bin := try sys.arena.Slice[u8](4096)
         for i in 0..4096 {
             bin[i] = Trunc[u8](i & 0xFF)
         }
-        try ws.Send(io, Kind.Binary, bin[..])
+        try ws.Send(io, .Binary, bin[..])
         m3 := try ws.Recv(sys.arena, io)
-        Assert(m3.kind == Kind.Binary && SameBytes(m3.data, bin[..]))
+        Assert(m3.kind == .Binary && SameBytes(m3.data, bin[..]))
 
         try ws.Close(io, CloseNormal, "done")
         s.Cancel()
@@ -210,7 +209,7 @@ test "permessage-deflate sets RSV1 on compressed wire frames and shrinks repetit
     // and wire payload dramatically smaller than 4,096 bytes.
     raw_msg := try sys.arena.Slice[u8](4096)
     (mut raw_msg[..]).Fill(0x41)
-    try sv.Send(io, Kind.Text, raw_msg[..])
+    try sv.Send(io, .Text, raw_msg[..])
 
     var wire: [512]u8 = [0; 512]
     var wn := 0
@@ -272,7 +271,7 @@ test "permessage-deflate reassembles fragmented compressed messages with interle
         }
 
         m := try sv.Recv(sys.arena, io)
-        Assert(m.kind == Kind.Text && SameBytes(m.data, plain.AsBytes()))
+        Assert(m.kind == .Text && SameBytes(m.data, plain.AsBytes()))
 
         // Verify server answered the interleaved Ping with a Pong ("hi").
         var pong: [16]u8 = [0; 16]
@@ -314,7 +313,7 @@ CheckFallback(
         var ws := try Dial(sys.heap, sys.arena, io, &u, &cli_opts)
         onerr ws.Abandon()
         Assert(!ws.box.Ref().deflate)
-        try ws.Send(io, Kind.Text, "plain-fallback".AsBytes())
+        try ws.Send(io, .Text, "plain-fallback".AsBytes())
         m := try ws.Recv(sys.arena, io)
         Assert(SameBytes(m.data, "plain-fallback".AsBytes()))
         try ws.Close(io, CloseNormal, "")
@@ -608,7 +607,7 @@ test "permessage-deflate decodes RFC 7692 7.2.3.4 BFINAL=1 vector and rejects tr
         key: [4]u8 = [0x11, 0x22, 0x33, 0x44]
         try WriteRawFrame(&c, io, BitFin | BitRsv1 | OpText, &bfinal_hello, true, key)
         msg := try sv.Recv(sys.arena, io)
-        Assert(msg.kind == Kind.Text)
+        Assert(msg.kind == .Text)
         Assert(try str.From(msg.data) == "Hello")
     }
     c.Abandon()

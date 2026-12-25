@@ -36,7 +36,7 @@ SsNote(why: u64, i: u64, lo: u64, hi: u64, ssp: u64, me: u64) {
 // stack too.
 SsSizeOk(n: uint): bool {
     size := Trunc[uint](SystemStackSize)
-    if Target.os == Os.Macos { return n >= size && n < size + Trunc[uint](sys.PageSize()) }
+    if Target.os == .Macos { return n >= size && n < size + Trunc[uint](sys.PageSize()) }
     return n == size
 }
 
@@ -72,7 +72,7 @@ SsCheck(io: Io, bad: &raw.Atomic[u32], seen: &raw.Atomic[u64], read: &raw.Atomic
             _ = bad.Add(1)
             SsNote(why, Trunc[u64]((*c).index), u64(lo), u64(hi), u64(ssp), u64(me))
         }
-        if Target.os == Os.Linux {
+        if Target.os == .Linux {
             // The lowest byte of the recorded range is readable: with
             // RT-SysStack-GuardFault (the byte below faults) this pins the
             // derived sys_lo to the real guard page from both sides.
@@ -106,7 +106,7 @@ test "RT-SysStack-Bounds every started carrier's system stack is 8 MiB and holds
     }
     Assert(bad.Load() == 0)
     // On Linux each of the 32 tasks read its carrier's lowest byte.
-    Assert(Target.os != Os.Linux || read.Load() >= 32)
+    Assert(Target.os != .Linux || read.Load() >= 32)
     // Carrier 0 ran at least the body; when more carriers exist some ran
     // tasks too (RT-MN-Carriers shows the spread itself).
     Assert(seen.Load() != 0)
@@ -127,7 +127,7 @@ test "RT-SysStack-Bounds every started carrier's system stack is 8 MiB and holds
 // a system-stack overflow is the kernel's EXCEPTION_STACK_OVERFLOW and the
 // page below the reservation is not a guard). It never returns.
 SsTouchGuard(): int {
-    if Target.os == Os.Linux {
+    if Target.os == .Linux {
         t := Current()
         unsafe "a read of the guard page below this carrier's system stack, on purpose" {
             c := (*t).carrier

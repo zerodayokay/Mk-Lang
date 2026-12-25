@@ -282,10 +282,10 @@ StartCarrier() {
             start = sys.ThreadStartJoin
         }
         r := start(CarrierMain, raw.PtrCast[Carrier, u8](c), CarrierStackBytes())
-        if r.err == core.SysErr.None && (*st).lib {
-            (*st).cthr[int(i)] = Trunc[u64](r.value)
+        if r.err == .None && (*st).lib {
+            (*st).cthr[i] = Trunc[u64](r.value)
         }
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             // A configured library count is a start contract. Refusing a
             // later, on-demand thread still follows the executable policy.
             // Edge: LibCarrier0 stores ready before admitting calls.
@@ -343,7 +343,7 @@ CarrierStack(c: *Carrier) {
         (lo, hi) := sys.ThreadStackBounds()
         (*c).sys_lo = lo
         (*c).sys_hi = hi
-        if hi == 0 && Target.os == Os.Linux {
+        if hi == 0 && Target.os == .Linux {
             // A fallback only: Linux's ThreadStackBounds answers
             // [base + 4 KiB, base + 4 KiB + stack) for a thread
             // sys.ThreadStart made, and (0, 0) only when 512
@@ -543,7 +543,7 @@ PinClaim(kind: u32): *Carrier {
         lo := (i * size) / 4096 * 4096
         hi := ((i + 1) * size + 4095) / 4096 * 4096
         base := raw.PtrCast[Carrier, u8]((*st).carriers)
-        ok := if Target.os == Os.Linux { sys.CommitStack(
+        ok := if Target.os == .Linux { sys.CommitStack(
             raw.Offset(base, lo),
             hi - lo,
         ) } else { sys.Commit(raw.Offset(base, lo), hi - lo) }
@@ -861,7 +861,7 @@ PinAfter(c: *Carrier, d: *PinRec) {
             ReadyOn(raw.Null[Carrier](), a.task)
         } else if a.kind == AfterFree {
             h := HeaderOf(a.task)
-            if Target.os == Os.Windows {
+            if Target.os == .Windows {
                 top := raw.Addr(h) + Trunc[uint](rt.HeaderBytes)
                 (*h).committed_pages = Trunc[u16]((top - Trunc[uint]((*a.task).ctx[2])) / 4096)
             }
@@ -947,10 +947,10 @@ export PinDedicated(io: Io): Io {
         arg := raw.PtrCast[Carrier, u8](c)
         if (*TS()).lib {
             r := sys.ThreadStartJoin(PinMain, arg, SystemStackSize)
-            ok = r.err == core.SysErr.None
+            ok = r.err == .None
             (*PinOf(c)).thread = r.value
         } else {
-            ok = sys.ThreadStart(PinMain, arg, SystemStackSize).err == core.SysErr.None
+            ok = sys.ThreadStart(PinMain, arg, SystemStackSize).err == .None
         }
     }
     if !ok {
@@ -1040,7 +1040,7 @@ PinThreadWith(f: fn(Io), wait: bool, stack: int): PinRefused!int {
         (*t).state.Store(TaskRunnable)
         (*c).runnext.Store(AddrOf(t))
         r := sys.ThreadStartJoin(PinMain, raw.PtrCast[Carrier, u8](c), stack)
-        if r.err != core.SysErr.None {
+        if r.err != .None {
             // Edge: none; no thread ever read the record.
             (*c).runnext.Store(0)
             rt.FreeSlot(h)

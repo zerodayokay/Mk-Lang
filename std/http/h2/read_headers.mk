@@ -235,7 +235,7 @@ Conn.DispatchServerHeaders(
     if mode == 2 {
         rp.scratch_block.Reset()
         out := try DecodeInto(mut rp.dec, a, mut rp.scratch_block, block)
-        var ok := end_stream && out == fields.Outcome.Fits
+        var ok := end_stream && out == .Fits
         if ok {
             fields.CheckTrailers(&rp.scratch_block) else {
                 ok = false
@@ -311,7 +311,7 @@ Conn.DispatchServerHeaders(
         head_blk.Free(a)
         fail e
     }
-    if out == fields.Outcome.TooLarge {
+    if out == .TooLarge {
         head_blk.Free(a)
         try self.RejectWithStatus(nc, stream, 431, end_stream, now)
         return
@@ -640,7 +640,7 @@ Conn.DispatchClientHeaders(
     if is_trailer {
         rp.scratch_block.Reset()
         out := try DecodeInto(mut rp.dec, a, mut rp.scratch_block, block)
-        var ok := end_stream && out == fields.Outcome.Fits
+        var ok := end_stream && out == .Fits
         if ok {
             fields.CheckTrailers(&rp.scratch_block) else {
                 ok = false
@@ -687,7 +687,7 @@ Conn.DispatchClientHeaders(
     var status := 0
     var cl: ?i64 = none
     var malformed := false
-    if out == fields.Outcome.Fits {
+    if out == .Fits {
         match fields.CheckResponse(&blk) {
             ok(resp) {
                 status = resp.status
@@ -714,7 +714,7 @@ Conn.DispatchClientHeaders(
         blk.Free(a)
         return
     }
-    if out == fields.Outcome.TooLarge || (!malformed && !interim && st.retained_head_bytes + blk_bytes > 4 * self.lim.header_bytes) {
+    if out == .TooLarge || (!malformed && !interim && st.retained_head_bytes + blk_bytes > 4 * self.lim.header_bytes) {
         MarkClientHeadTooLarge(st, idx, stream)
         self.WakeStream(idx)
         sg.Unlock()

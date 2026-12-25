@@ -60,9 +60,7 @@ const CopyBuffer: int = 65536
 // Unsupported (a file system or kernel without the call), the rest
 // MapError's.
 FailCall(errno: i64): OsResult {
-    if errno == 95 || errno == 38 {
-        return OsResult(value: 0, err: core.SysErr.Unsupported, os: errno)
-    }
+    if errno == 95 || errno == 38 { return OsResult(value: 0, err: .Unsupported, os: errno) }
     return Fail(errno)
 }
 
@@ -89,7 +87,7 @@ CBytes(p: []u8, buf: mut []u8): bool {
 /// 2 is Other with no call; a result before 0 is the OS's EINVAL.
 /// O(1): one system call; allocates nothing.
 export Seek(h: uint, off: i64, whence: u32): OsResult {
-    if whence > 2 { return FailWith(core.SysErr.Other) }
+    if whence > 2 { return FailWith(.Other) }
     unsafe "a system call that passes no memory, only values and handles" {
         return ResultCall(Syscall(Nrs().lseek, h, Trunc[uint](off), uint(whence), 0, 0, 0))
     }
@@ -133,12 +131,12 @@ export FileUnlock(h: uint): OsResult {
 /// table).
 /// O(1): one system call; allocates nothing but the mapping.
 export MapFile(h: uint, off: i64, len: int, w: mut core.IoWords): OsResult {
-    if off < 0 || len <= 0 { return FailWith(core.SysErr.Other) }
+    if off < 0 || len <= 0 { return FailWith(.Other) }
     page := i64(PageSize())
     base := off - (off % page)
     delta := off - base
     total := i64(len) + delta
-    if total < i64(len) { return FailWith(core.SysErr.Other) }
+    if total < i64(len) { return FailWith(.Other) }
     unsafe "a system call that maps new pages; nothing of the caller's is passed" {
         r := Syscall(Nrs().mmap, 0, Trunc[uint](total), ProtRead, MapPrivate, h, Trunc[uint](base))
         if IsErr(r) { return FailCall(i64(-r)) }
@@ -165,7 +163,7 @@ export UnmapFile(base: uint, len: int): OsResult {
 /// stack buffer).
 export StatEx(p: []u8, nofollow: bool, w: mut core.IoWords): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(p, mut c) { return FailWith(.InvalidPath) }
     var b: [32]u64 = [0; 32]
     flags := if nofollow { AtSymlinkNoFollowCall | AtNoAutomountCall } else { AtNoAutomountCall }
     unsafe "system call; b holds 256 bytes, c is NUL-terminated" {
@@ -208,7 +206,7 @@ export StatEx(p: []u8, nofollow: bool, w: mut core.IoWords): OsResult {
 /// stack buffer).
 export SetModified(p: []u8, nanos: i64): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(p, mut c) { return FailWith(.InvalidPath) }
     var sec := nanos / 1_000_000_000
     var ns := nanos % 1_000_000_000
     if ns < 0 {
@@ -227,7 +225,7 @@ export SetModified(p: []u8, nanos: i64): OsResult {
 /// stack buffer).
 export SetMode(p: []u8, mode: u32): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "system call; c is NUL-terminated" {
         return ResultCall(Syscall(
             Nrs().fchmodat,
@@ -248,7 +246,7 @@ export SetMode(p: []u8, mode: u32): OsResult {
 export Symlink(target: []u8, link: []u8): OsResult {
     var t: [4096]u8 = [0; 4096]
     var l: [4096]u8 = [0; 4096]
-    if !CBytes(target, mut t) || !CBytes(link, mut l) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(target, mut t) || !CBytes(link, mut l) { return FailWith(.InvalidPath) }
     unsafe "system call; t and l are NUL-terminated" {
         return ResultCall(Syscall(Nrs().symlinkat, raw.Addr(raw.Data(&t)), AtFdcwd, raw.Addr(raw.Data(&l)), 0, 0,
             0))
@@ -265,14 +263,14 @@ export Symlink(target: []u8, link: []u8): OsResult {
 export RenameNew(src: []u8, dst: []u8): OsResult {
     var s: [4096]u8 = [0; 4096]
     var d: [4096]u8 = [0; 4096]
-    if !CBytes(src, mut s) || !CBytes(dst, mut d) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(src, mut s) || !CBytes(dst, mut d) { return FailWith(.InvalidPath) }
     unsafe "system calls; s and d are NUL-terminated" {
         from := raw.Addr(raw.Data(&s))
         to := raw.Addr(raw.Data(&d))
         r := Syscall(Nrs().renameat2, AtFdcwd, from, AtFdcwd, to, RenameNoReplace, 0)
         if r != -22 { return ResultCall(r) }
         l := Syscall(Nrs().linkat, AtFdcwd, from, AtFdcwd, to, 0, 0)
-        if l == -1 { return FailWith(core.SysErr.Unsupported) }
+        if l == -1 { return FailWith(.Unsupported) }
         if l == 0 {
             // dst is there now, whatever becomes of the other name.
             _ = Syscall(Nrs().unlinkat, AtFdcwd, from, 0, 0, 0, 0)
@@ -289,7 +287,7 @@ export RenameNew(src: []u8, dst: []u8): OsResult {
 export Exchange(a: []u8, b: []u8): OsResult {
     var s: [4096]u8 = [0; 4096]
     var d: [4096]u8 = [0; 4096]
-    if !CBytes(a, mut s) || !CBytes(b, mut d) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(a, mut s) || !CBytes(b, mut d) { return FailWith(.InvalidPath) }
     unsafe "system call; s and d are NUL-terminated" {
         r := Syscall(
             Nrs().renameat2,
@@ -300,14 +298,14 @@ export Exchange(a: []u8, b: []u8): OsResult {
             RenameExchange,
             0,
         )
-        return if r == -22 { FailWith(core.SysErr.Unsupported) } else { ResultCall(r) }
+        return if r == -22 { FailWith(.Unsupported) } else { ResultCall(r) }
     }
 }
 
 /// Supersede has std/sys/windows's contract. Here nobody can hold a file, and
 /// Exchange is the step to use, so it answers Unsupported. O(1).
 export Supersede(held: uint, fresh: uint, aside: []u8, path: []u8): OsResult {
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 /// ReadLink writes the target of the symbolic link p into out: value is
@@ -318,7 +316,7 @@ export Supersede(held: uint, fresh: uint, aside: []u8, path: []u8): OsResult {
 /// stack buffer).
 export ReadLink(p: []u8, out: mut []u8): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "system call; c is NUL-terminated, out holds out.Len() bytes" {
         return ResultCall(Syscall(Nrs().readlinkat, AtFdcwd, raw.Addr(raw.Data(&c)), raw.Addr(raw.DataMut(out)),
             Trunc[uint](out.Len()), 0, 0))
@@ -348,7 +346,7 @@ export Absolute(p: []u8, out: mut []u8): OsResult {
     var n := 0
     if p.Len() == 0 || p[0] != 47 {
         r := Cwd(out)
-        if r.err != core.SysErr.None || r.value >= i64(out.Len()) { return r }
+        if r.err != .None || r.value >= i64(out.Len()) { return r }
         n = Trunc[int](r.value)
         if n == 0 || out[n - 1] != 47 {
             out[n] = 47
@@ -386,13 +384,13 @@ export Absolute(p: []u8, out: mut []u8): OsResult {
 export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     var a: [4096]u8 = [0; 4096]
     var b: [4096]u8 = [0; 4096]
-    if !CBytes(src, mut a) || !CBytes(dst, mut b) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(src, mut a) || !CBytes(dst, mut b) { return FailWith(.InvalidPath) }
     var from: uint = 0
     var to: uint = 0
     unsafe "system calls; a and b are NUL-terminated" {
         var r := 0
         for {
-            if Stopped(stop) { return FailWith(core.SysErr.Canceled) }
+            if Stopped(stop) { return FailWith(.Canceled) }
             r = Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&a)), ORdOnly | OCloExec, 0, 0, 0)
             if r != -4 { break }
         }
@@ -404,22 +402,22 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
         var ss: [18]u64 = [0; 18]
         if !Stat(from, mut ss) {
             _ = Close(from)
-            return FailWith(core.SysErr.Other)
+            return FailWith(.Other)
         }
         kind := Get32(raw.PtrCast[u64, u8](raw.Data(&ss)), StatMode()) & 0o170000
         if kind != 0o100000 {
             _ = Close(from)
             return if kind == 0o040000 { OsResult(
                 value: 0,
-                err: core.SysErr.IsDirectory,
+                err: .IsDirectory,
                 os: 21,
-            ) } else { OsResult(value: 0, err: core.SysErr.Other, os: 22) }
+            ) } else { OsResult(value: 0, err: .Other, os: 22) }
         }
         var r2 := 0
         for {
             if Stopped(stop) {
                 _ = Close(from)
-                return FailWith(core.SysErr.Canceled)
+                return FailWith(.Canceled)
             }
             r2 = Syscall(
                 Nrs().openat,
@@ -442,11 +440,11 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     var ia: [2]u64 = [0; 2]
     var sb: [18]u64 = [0; 18]
     var bad := FileId(from, mut ia)
-    if bad.err == core.SysErr.None && !Stat(to, mut sb) {
-        bad = FailWith(core.SysErr.Other)
+    if bad.err == .None && !Stat(to, mut sb) {
+        bad = FailWith(.Other)
     }
-    if bad.err == core.SysErr.None && ia[0] == sb[0] && ia[1] == sb[1] {
-        bad = FailWith(core.SysErr.Denied)
+    if bad.err == .None && ia[0] == sb[0] && ia[1] == sb[1] {
+        bad = FailWith(.Denied)
     }
     // Only a regular file is truncated: O_TRUNC left a device or a FIFO
     // (/dev/null) as it was, and ftruncate refuses one (EINVAL).
@@ -454,7 +452,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     unsafe "sb is the struct stat fstat filled" {
         regular = (Get32(raw.PtrCast[u64, u8](raw.Data(&sb)), StatMode()) & 0o170000) == 0o100000
     }
-    if bad.err == core.SysErr.None && regular {
+    if bad.err == .None && regular {
         unsafe "system call on the descriptor opened above" {
             for {
                 t := Syscall(Nrs().ftruncate, to, 0, 0, 0, 0, 0)
@@ -466,7 +464,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
             }
         }
     }
-    if bad.err != core.SysErr.None {
+    if bad.err != .None {
         _ = Close(from)
         _ = Close(to)
         return bad
@@ -474,7 +472,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     res := CopyFds(from, to, stop)
     _ = Close(from)
     c := Close(to)
-    if res.err == core.SysErr.None && c.err != core.SysErr.None { return c }
+    if res.err == .None && c.err != .None { return c }
     return res
 }
 
@@ -494,7 +492,7 @@ CopyFds(from: uint, to: uint, stop: *u32): OsResult {
     var total: i64 = 0
     var fast := true
     for fast {
-        if Stopped(stop) { return FailWith(core.SysErr.Canceled) }
+        if Stopped(stop) { return FailWith(.Canceled) }
         var r := 0
         unsafe "a system call with null offsets: both descriptors' own offsets move" {
             r = Syscall(Nrs().copy_file_range, from, 0, to, 0, CopyChunk, 0)
@@ -512,7 +510,7 @@ CopyFds(from: uint, to: uint, stop: *u32): OsResult {
     }
     var buf: [65536]u8 = [0; 65536]
     for {
-        if Stopped(stop) { return FailWith(core.SysErr.Canceled) }
+        if Stopped(stop) { return FailWith(.Canceled) }
         var n := 0
         unsafe "system call; buf holds CopyBuffer bytes" {
             n = Syscall(
@@ -558,7 +556,7 @@ CopyFds(from: uint, to: uint, stop: *u32): OsResult {
 /// value outside an i32, is Other with no call.
 /// O(1): one or two system calls; allocates nothing.
 export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
-    if b < 0 || b > 0x7FFF_FFFF || c < 0 || c > 0x7FFF_FFFF { return FailWith(core.SysErr.Other) }
+    if b < 0 || b > 0x7FFF_FFFF || c < 0 || c > 0x7FFF_FFFF { return FailWith(.Other) }
     var v: [2]i32 = [Trunc[i32](b), 0]
     var level := SolSocketCall
     var name: uint = 0
@@ -587,7 +585,7 @@ export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
         name = Ipv6MtuDiscover
         v[0] = if b != 0 { IpPmtudiscDo } else { 0 }
     } else {
-        return FailWith(core.SysErr.Other)
+        return FailWith(.Other)
     }
     unsafe "system call; v holds size bytes" {
         r := Syscall(Nrs().setsockopt, h, level, name, raw.Addr(raw.DataMut(mut v)), size, 0)
@@ -638,7 +636,7 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
         level = IpProtoIpv6
         name = Ipv6MtuDiscover
     } else {
-        return FailWith(core.SysErr.Other)
+        return FailWith(.Other)
     }
     var v: [2]i32 = [0, 0]
     var n: [1]u32 = [8]
@@ -649,7 +647,7 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
         if opt == core.IoSockLinger {
             return OsResult(
                 value: if v[0] != 0 { 1 } else { 0 },
-                err: core.SysErr.None,
+                err: .None,
                 os: i64(v[1]),
             )
         }
@@ -664,7 +662,7 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
                 idle = i64(w[0])
             }
         }
-        return OsResult(value, err: core.SysErr.None, os: idle)
+        return OsResult(value, err: .None, os: idle)
     }
 }
 
@@ -678,9 +676,7 @@ export SocketPeer(h: uint, a: mut SockAddr): OsResult {
         r := Syscall(Nrs().getpeername, h, raw.Addr(raw.DataMut(mut sa)), raw.Addr(raw.DataMut(mut n)), 0, 0,
             0)
         if IsErr(r) { return SockFail(i64(-r)) }
-        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) {
-            return FailWith(core.SysErr.InvalidAddress)
-        }
+        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) { return FailWith(.InvalidAddress) }
     }
     return Ok(0)
 }
@@ -714,7 +710,7 @@ export TermSize(h: uint, w: mut core.IoWords): OsResult {
 /// std.time reads from TZ and /etc/localtime.
 /// O(1); allocates nothing.
 export TimeZone(year: i64, out: mut []u8): OsResult {
-    return FailWith(core.SysErr.Unsupported)
+    return FailWith(.Unsupported)
 }
 
 // V9fsMagic is statfs's f_type of a 9p mount (V9FS_MAGIC, include/uapi/

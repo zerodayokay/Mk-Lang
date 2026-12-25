@@ -58,7 +58,7 @@ TStdio(io: Io, i: u32, data: []u8): core.IoResult {
     if core.StdWriteHere(rt.Proc(), i, rt.DirectIo(), rt.NativeIo(), data) {
         return Ok(i64(data.Len()))
     }
-    return Fail(core.SysErr.Other)
+    return Fail(.Other)
 }
 
 // TDeadline is the tape's deadline entry. A Recorder arms and
@@ -104,7 +104,7 @@ TDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
         if !t.diverged && (r.value < -1 || r.value > TapeMaxInstant || r.os < 0 || r.os > 1) {
             // An instant no clock gives (Remaining would overflow on it).
             t.diverged = true
-            r = Fail(core.SysErr.Canceled)
+            r = Fail(.Canceled)
         }
         if t.diverged {
             UnlockSlot(e.slot)
@@ -336,7 +336,7 @@ TCall(io: Io, a: *core.IoCallArgs): core.IoResult {
             unit: 1,
         ) } else { Bound(max: -1, hdr: 0, unit: 0) }
         var n := 0
-        var r := Fail(core.SysErr.Canceled)
+        var r := Fail(.Canceled)
         unsafe "out and outn are the caller's slice, live until this returns" {
             out := if outn > 0 { raw.SliceMut((*a).out, outn) } else { mut empty[..] }
             r = TakeV2(io, tag, h, d, mut wb, out, hfx, bd, mut n)
@@ -349,7 +349,7 @@ TCall(io: Io, a: *core.IoCallArgs): core.IoResult {
         }
         return r
     }
-    var r := Fail(core.SysErr.Other)
+    var r := Fail(.Other)
     if op == core.IoOpDirOpenAt {
         unsafe "p and pn are the caller's slice, live until this returns" {
             r = rt.DirOpenAt(m.inner, h, raw.Slice((*a).p, (*a).pn))
@@ -362,7 +362,7 @@ TCall(io: Io, a: *core.IoCallArgs): core.IoResult {
         r = core.IoCall(m.inner, a)
     }
     var k := 0
-    if CountOp(op) && r.err == core.SysErr.None && r.value > 0 && r.value <= i64(outn) {
+    if CountOp(op) && r.err == .None && r.value > 0 && r.value <= i64(outn) {
         k = Cast[int](r.value)
     }
     unsafe "a is the caller's record, live until this returns; out holds outn bytes" {
@@ -438,7 +438,7 @@ THandle(io: Io, op: u8, h: uint, hfx: int): core.IoResult {
     var nil := NoOut()
     if !m.ok { return Dead() }
     if m.replay { return Take(io, op, h, FnvSeed, mut nil, hfx) }
-    var r := Fail(core.SysErr.Other)
+    var r := Fail(.Other)
     if op == OSize {
         r = core.IoSize(m.inner, h)
     } else if op == OSync {
@@ -498,7 +498,7 @@ TPath(io: Io, op: u8, p: str, hfx: int): core.IoResult {
     var nil := NoOut()
     if !m.ok { return Dead() }
     if m.replay { return Take(io, op, 0, d, mut nil, hfx) }
-    var r := Fail(core.SysErr.Other)
+    var r := Fail(.Other)
     if op == ORemove {
         r = core.IoRemove(m.inner, p)
     } else if op == OListen {
@@ -585,7 +585,7 @@ TNow(io: Io): core.IoResult {
 // IoRandom and IoYield are not exported), so their result is None or
 // Canceled, as those methods map it.
 CanceledOr(failed: bool): core.IoResult {
-    if failed { return Fail(core.SysErr.Canceled) }
+    if failed { return Fail(.Canceled) }
     return Ok(0)
 }
 
@@ -734,7 +734,7 @@ TWait(io: Io, addr: *u32, expected: u32): core.IoResult {
         // m.inner carries the caller's NoCancel bit (ModeOf).
         if core.SyncWait(m.inner, WordAt(addr), expected) {
             NoteFires(io)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         return Ok(0)
     }
@@ -746,7 +746,7 @@ TWait(io: Io, addr: *u32, expected: u32): core.IoResult {
     }
     // As the native table's wait: cancellable unless io is NoCancel.
     e := task.WaitWord(addr, expected, task.Cancellable(io))
-    return if e == core.SysErr.None { Ok(0) } else { Fail(e) }
+    return if e == .None { Ok(0) } else { Fail(e) }
 }
 
 // NoteFires logs a Recorder's fires not logged yet (LogFires), for a wait
@@ -820,13 +820,13 @@ TStat(io: Io, p: str, st: mut core.IoStat): core.IoResult {
     if !m.ok { return Dead() }
     if m.replay {
         r := Take(io, OStat, 0, d, mut out, HNone)
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             *st = GetStat(&out, 0)
         }
         return r
     }
     r := core.IoStatPath(m.inner, p, st)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         PutStat(mut out, 0, *st)
         Post(io, m, OStat, 0, d, r, &out)
     } else {
@@ -852,7 +852,7 @@ TReadDir(io: Io, h: uint, name: mut []u8, st: mut core.IoStat): core.IoResult {
             HNone,
             Bound(max: i64(name.Len()), hdr: StatSize, unit: 1),
         )
-        if r.err == core.SysErr.None && r.value > 0 {
+        if r.err == .None && r.value > 0 {
             *st = GetStat(&buf, 0)
             n := Cast[int](r.value)
             unsafe "TakeV bounds n by name.Len() and the payload by StatSize + n <= buf.Len()" {
@@ -862,7 +862,7 @@ TReadDir(io: Io, h: uint, name: mut []u8, st: mut core.IoStat): core.IoResult {
         return r
     }
     r := core.IoReadDir(m.inner, h, name, st)
-    if r.err == core.SysErr.None && r.value > 0 && r.value <= 4096 && Cast[int](r.value) <= name.Len() {
+    if r.err == .None && r.value > 0 && r.value <= 4096 && Cast[int](r.value) <= name.Len() {
         var sb: [20]u8 = [0; 20]
         PutStat(mut sb, 0, *st)
         Post2(io, m, OReadDir, h, d, r, sb[0..StatSize], name[0..Cast[int](r.value)])
@@ -882,7 +882,7 @@ TSpawn(io: Io, args: []str, child: mut core.IoChild): core.IoResult {
     m := ModeOf(io)
     var nil := NoOut()
     if !m.ok { return Dead() }
-    if m.replay { return Fail(core.SysErr.Denied) }
+    if m.replay { return Fail(.Denied) }
     r := core.IoSpawn(m.inner, args, child)
     Post(io, m, OSpawn, 0, d, r, &nil)
     return r

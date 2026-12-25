@@ -32,17 +32,17 @@ test "vm sparse 1 TiB Region commit, AsSharedBytes, QueryPage, protect, decommit
     try r.Commit(off, ps)
     if QuerySupported() {
         q1 := r.QueryPage(off)
-        Assert(q1.ok && q1.committed && q1.prot == Prot.ReadWrite)
+        Assert(q1.ok && q1.committed && q1.prot == .ReadWrite)
     }
 
     sb := r.AsSharedBytes(off, ps)
     sb.Store64(0, 0x1122_3344_5566_7788, atomic.SeqCst)
     Assert(sb.Load64(0, atomic.SeqCst) == 0x1122_3344_5566_7788)
 
-    try r.Protect(off, ps, Prot.Read)
+    try r.Protect(off, ps, .Read)
     if QuerySupported() {
         q2 := r.QueryPage(off)
-        Assert(q2.ok && q2.committed && q2.prot == Prot.Read)
+        Assert(q2.ok && q2.committed && q2.prot == .Read)
     }
     Assert(sb.Load64(0, atomic.SeqCst) == 0x1122_3344_5566_7788)
 
@@ -66,10 +66,10 @@ test "vm SharedRegion.CreateFile and AsSharedBytes" (sys: &System) {
         hex[2 * i + 1] = digits[Cast[int](rnd[i] & 15)]
     }
     hstr := str.From(&hex).Must()
-    dir := try ar.Fmt("{t}/mk-vm-perimeter-{h}", (t: tmp, h: hstr))
+    dir := try ar.Fmt("{tmp}/mk-vm-perimeter-{hstr}")
     try fs.MakeDirAll(sys.io, dir)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
-    path := try ar.Fmt("{p}/crash.bin", (p: dir))
+    path := try ar.Fmt("{dir}/crash.bin")
     unsafe "crash.bin is private to this temp dir and never truncated externally" {
         var sr := try SharedRegion.CreateFile(sys.io, path, 4096)
         Assert(sr.Size() == 4096)

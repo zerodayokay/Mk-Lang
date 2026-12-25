@@ -29,7 +29,7 @@ NewRemovalObjects(dev: mut Device): Error!RemovalObjects {
     upload := try dev.NewBuffer(256, u, "upload")
     onerr upload.Close(dev)
     var d := DefaultTextureDesc
-    d.format = TextureFormat.Rgba8Unorm
+    d.format = .Rgba8Unorm
     d.width = 4
     d.height = 4
     d.usage.copy_src = true
@@ -82,7 +82,7 @@ AskRemoved(sys: &System, dev: mut Device, o: &RemovalObjects, way: int): Error!v
                     layer: 0,
                     x: 0,
                     y: 0,
-                    aspect: Aspect.All,
+                    aspect: .All,
                 ),
                 Extent(width: 4, height: 4, layers: 1),
             )
@@ -179,7 +179,7 @@ test "device removal: whoever asks first meets it, and everyone after" (sys: &Sy
         none { return }
     }
     for first in 0..RemovalWays {
-        var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Validate)
+        var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Validate)
         onerr dev.Abandon(sys.io)
         o := try NewRemovalObjects(mut dev)
         onerr o.Close(mut dev)
@@ -192,7 +192,7 @@ test "device removal: whoever asks first meets it, and everyone after" (sys: &Sy
         dev.state.Mut().native.Remove()
         ExpectAllRemoved(sys, mut dev, &o, first)
         o.Close(mut dev)
-        vulkan := dev.Backend() == Backend.Vulkan
+        vulkan := dev.Backend() == .Vulkan
         l := dev.Close(sys.io)
         Assert(l.native == 0)
         // The work was real, and Close waited for it.

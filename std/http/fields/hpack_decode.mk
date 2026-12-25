@@ -261,7 +261,7 @@ Run[S: Sink](
         }
     }
     if lim.need_update { fail MissingSizeUpdate }
-    return if budget.over { Outcome.TooLarge } else { Outcome.Fits }
+    return if budget.over { .TooLarge } else { .Fits }
 }
 
 // IndexSrc is the name (part 0) or value (part 1) of the entry of HPACK

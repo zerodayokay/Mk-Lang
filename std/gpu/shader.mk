@@ -61,7 +61,7 @@ export Device.NewShader(
     label: str,
 ): Error!Shader {
     try self.CheckAlive()
-    if code.spirv.Len() == 0 { fail Invalid(misuse: Misuse.MissingSpirv, at: -1) }
+    if code.spirv.Len() == 0 { fail Invalid(misuse: .MissingSpirv, at: -1) }
     a := self.heap.Alloc()
     refl := try ReflectSpirv(a, code.spirv, stage, entry)
     if refl.uses_draw_parameters && !self.state.Ref().draw_params_ok {
@@ -70,55 +70,55 @@ export Device.NewShader(
     }
     if refl.uses_ray_query && !self.state.Ref().features.ray_query {
         refl.Free(a)
-        fail Missing(feature: Feature.RayQuery)
+        fail Missing(feature: .RayQuery)
     }
     if refl.uses_inf_nan && !self.state.Ref().features.float32_inf_nan {
         refl.Free(a)
-        fail Missing(feature: Feature.Float32InfNan)
+        fail Missing(feature: .Float32InfNan)
     }
     feats := self.state.Ref().features
     if refl.uses_f16_arith && !feats.shader_f16 {
         refl.Free(a)
-        fail Missing(feature: Feature.ShaderF16)
+        fail Missing(feature: .ShaderF16)
     }
     if (refl.uses_f16_storage || refl.uses_f16_uniform) && !feats.storage_16bit {
         refl.Free(a)
-        fail Missing(feature: Feature.Storage16Bit)
+        fail Missing(feature: .Storage16Bit)
     }
     if (refl.subgroup_ops & SubgroupOpBasic) != 0 && !feats.subgroup_basic {
         refl.Free(a)
-        fail Missing(feature: Feature.SubgroupBasic)
+        fail Missing(feature: .SubgroupBasic)
     }
     if (refl.subgroup_ops & SubgroupOpVote) != 0 && !feats.subgroup_vote {
         refl.Free(a)
-        fail Missing(feature: Feature.SubgroupVote)
+        fail Missing(feature: .SubgroupVote)
     }
     if (refl.subgroup_ops & SubgroupOpArithmetic) != 0 && !feats.subgroup_arithmetic {
         refl.Free(a)
-        fail Missing(feature: Feature.SubgroupArithmetic)
+        fail Missing(feature: .SubgroupArithmetic)
     }
     if (refl.subgroup_ops & SubgroupOpBallot) != 0 && !feats.subgroup_ballot {
         refl.Free(a)
-        fail Missing(feature: Feature.SubgroupBallot)
+        fail Missing(feature: .SubgroupBallot)
     }
     if (refl.subgroup_ops & SubgroupOpShuffle) != 0 && !feats.subgroup_shuffle {
         refl.Free(a)
-        fail Missing(feature: Feature.SubgroupShuffle)
+        fail Missing(feature: .SubgroupShuffle)
     }
     if (refl.subgroup_ops & SubgroupOpShuffleRelative) != 0 && !feats.subgroup_shuffle_relative {
         refl.Free(a)
-        fail Missing(feature: Feature.SubgroupShuffleRelative)
+        fail Missing(feature: .SubgroupShuffleRelative)
     }
     if (refl.subgroup_ops & SubgroupOpClustered) != 0 && !feats.subgroup_clustered {
         refl.Free(a)
-        fail Missing(feature: Feature.SubgroupClustered)
+        fail Missing(feature: .SubgroupClustered)
     }
     if (refl.subgroup_ops & SubgroupOpQuad) != 0 {
         if !feats.subgroup_quad {
             refl.Free(a)
-            fail Missing(feature: Feature.SubgroupQuad)
+            fail Missing(feature: .SubgroupQuad)
         }
-        if stage == Stage.Vertex && !self.state.Ref().subgroup_quad_all_stages {
+        if stage == .Vertex && !self.state.Ref().subgroup_quad_all_stages {
             refl.Free(a)
             fail Unsupported
         }
@@ -134,7 +134,7 @@ export Device.NewShader(
             fail Unsupported
         }
     }
-    if self.Backend() == Backend.D3d12 {
+    if self.Backend() == .D3d12 {
         if code.dxil.Len() == 0 {
             refl.Free(a)
             fail Unsupported
@@ -208,7 +208,7 @@ Device.DestroyShaderSlot(mut self, slot: u32) {
 /// Invalid(StageMismatch), Invalid(LimitExceeded), Invalid(UnsignedDxil).
 /// O(words + decs log decs); allocates nothing.
 export CheckShader(code: ShaderCode, stage: Stage, entry: str): Error!void {
-    if code.spirv.Len() == 0 { fail Invalid(misuse: Misuse.MissingSpirv, at: -1) }
+    if code.spirv.Len() == 0 { fail Invalid(misuse: .MissingSpirv, at: -1) }
     try CheckSpirv(code.spirv, stage, entry)
     if code.dxil.Len() > 0 {
         try CheckDxil(code.dxil, stage)
@@ -224,7 +224,7 @@ export CheckShader(code: ShaderCode, stage: Stage, entry: str): Error!void {
 /// OutOfMemory.
 /// O(words + decs log decs); frees all temporary scratch before returning.
 export CheckShaderWith(a: &Arena, code: ShaderCode, stage: Stage, entry: str): Error!void {
-    if code.spirv.Len() == 0 { fail Invalid(misuse: Misuse.MissingSpirv, at: -1) }
+    if code.spirv.Len() == 0 { fail Invalid(misuse: .MissingSpirv, at: -1) }
     try CheckSpirvWith(a, code.spirv, stage, entry)
     if code.dxil.Len() > 0 {
         try CheckDxil(code.dxil, stage)

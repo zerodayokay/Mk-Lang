@@ -112,7 +112,7 @@ SetWalk[T](t: &Tree[T, [0]u8]): BTreeSetIter[T] {
 
 // [lo, hi): empty unless lo < hi.
 SetRange[T: Ord](t: &Tree[T, [0]u8], lo: &T, hi: &T): BTreeSetIter[T] from t {
-    (start: s, end: e) := TreeSpan(t, Bound.Included(key: lo), Bound.Excluded(key: hi))
+    (start: s, end: e) := TreeSpan(t, .Included(key: lo), .Excluded(key: hi))
     return BTreeSetIter[T](tree: t, node: s.node, idx: s.idx, end: e.node, eidx: e.idx)
 }
 

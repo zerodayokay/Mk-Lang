@@ -72,7 +72,7 @@ COut(io: Io, win: str, lin: str, env: []str, mode: u32, dir: str, buf: mut []u8,
     var s := CSpec(core.IoStdNull, core.IoStdPipe, core.IoStdJoin)
     s.env_mode = mode
     r := CSh(io, win, lin, env, dir, mut s)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     h := Trunc[uint](r.value)
     n := PRead(io, s.pipes[1], buf)
     Assert(rt.ChildWait(io, h, s.job).value == code)
@@ -84,18 +84,18 @@ COut(io: Io, win: str, lin: str, env: []str, mode: u32, dir: str, buf: mut []u8,
 test "RT8-Child-Pipe a pipe carries bytes, reads 0 after its writer closes, and a write is Closed after its reader closes" (sys: &System) {
     io := sys.io
     var e: [2]uint = [0; 2]
-    Assert(rt.PipeOpen(io, mut e).err == core.SysErr.None)
+    Assert(rt.PipeOpen(io, mut e).err == .None)
     Assert(NativeWrite(io, e[1], "hello".AsBytes(), -1).value == 5)
     var b: [16]u8 = [0; 16]
     Assert(NativeRead(io, e[0], mut b, -1).value == 5)
     Assert(b[0] == 104 && b[4] == 111)
     PClose(io, e[1])
     r := NativeRead(io, e[0], mut b, -1)
-    Assert(r.err == core.SysErr.None && r.value == 0)
+    Assert(r.err == .None && r.value == 0)
     PClose(io, e[0])
-    Assert(rt.PipeOpen(io, mut e).err == core.SysErr.None)
+    Assert(rt.PipeOpen(io, mut e).err == .None)
     PClose(io, e[0])
-    Assert(NativeWrite(io, e[1], "x".AsBytes(), -1).err == core.SysErr.Closed)
+    Assert(NativeWrite(io, e[1], "x".AsBytes(), -1).err == .Closed)
     PClose(io, e[1])
 }
 
@@ -103,11 +103,11 @@ test "RT8-Child-Lend a pipe end lent as a child's stdout: the parent reads what 
     io := sys.io
     var noenv: [1]str = [""]
     var e: [2]uint = [0; 2]
-    Assert(rt.PipeOpen(io, mut e).err == core.SysErr.None)
+    Assert(rt.PipeOpen(io, mut e).err == .None)
     var s := CSpec(core.IoStdNull, core.IoStdHandle, core.IoStdInherit)
     s.src[1] = e[1]
     r := CSh(io, "echo lent", "echo lent", noenv[0..0], "", mut s)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     Assert(r.os == s.pid && s.pid > 0)
     PClose(io, e[1])
     var b: [64]u8 = [0; 64]
@@ -119,7 +119,7 @@ test "RT8-Child-Lend a pipe end lent as a child's stdout: the parent reads what 
     PClose(io, e[0])
     // A lent stream with no handle is refused before any child.
     var bad := CSpec(core.IoStdNull, core.IoStdHandle, core.IoStdInherit)
-    Assert(CSh(io, "echo x", "echo x", noenv[0..0], "", mut bad).err == core.SysErr.Other)
+    Assert(CSh(io, "echo x", "echo x", noenv[0..0], "", mut bad).err == .Other)
 }
 
 test "RT8-Child-Env the environment inherited, extended (an override ignores case on Windows) and replaced" (sys: &System) {
@@ -151,7 +151,7 @@ test "RT8-Child-Env the environment inherited, extended (an override ignores cas
     var nul: [1]str = ["MK_RT8_C=a\u{0}b"]
     var s := CSpec(core.IoStdNull, core.IoStdNull, core.IoStdNull)
     s.env_mode = core.IoEnvExtend
-    Assert(CSh(io, "echo x", "echo x", &nul, "", mut s).err == core.SysErr.InvalidPath)
+    Assert(CSh(io, "echo x", "echo x", &nul, "", mut s).err == .InvalidPath)
 }
 
 test "RT8-Child-Dir the child runs in the directory given; a missing one fails with no child" (sys: &System) {
@@ -169,9 +169,9 @@ test "RT8-Child-Dir the child runs in the directory given; a missing one fails w
     var s := CSpec(core.IoStdNull, core.IoStdNull, core.IoStdNull)
     missing := if PWin() { "C:\\rt8-no-such-dir" } else { "/rt8-no-such-dir" }
     r := CSh(io, "cd", "pwd", noenv[0..0], missing, mut s)
-    Assert(r.err != core.SysErr.None)
+    Assert(r.err != .None)
     if !PWin() {
-        Assert(r.err == core.SysErr.NotFound)
+        Assert(r.err == .NotFound)
     }
 }
 
@@ -207,7 +207,7 @@ test "RT8-Child-Group a group leader's wait kills what remains of its group: a g
         "",
         mut s,
     )
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     h := Trunc[uint](r.value)
     if PWin() {
         Assert(s.job != 0)
@@ -218,7 +218,7 @@ test "RT8-Child-Group a group leader's wait kills what remains of its group: a g
     var b: [4096]u8 = [0; 4096]
     _ = PRead(io, s.pipes[1], mut b)
     // A signal after the wait answered reaches nothing and succeeds.
-    Assert(rt.ChildSignal(io, h, true, s.pid, 0, 9).err == core.SysErr.None)
+    Assert(rt.ChildSignal(io, h, true, s.pid, 0, 9).err == .None)
     PClose(io, s.pipes[1])
     PClose(io, h)
 }
@@ -230,27 +230,27 @@ test "RT8-Child-Signal kill and terminate a child and a group; Windows delivers 
         var s := CSpec(core.IoStdNull, core.IoStdNull, core.IoStdNull)
         s.group = group == 1
         r := CLong(io, mut s)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         h := Trunc[uint](r.value)
         if PWin() {
-            Assert(rt.ChildSignal(io, h, s.group, s.pid, s.job, 15).err == core.SysErr.Unsupported)
-            Assert(rt.ChildSignal(io, h, s.group, s.pid, s.job, 9).err == core.SysErr.None)
+            Assert(rt.ChildSignal(io, h, s.group, s.pid, s.job, 15).err == .Unsupported)
+            Assert(rt.ChildSignal(io, h, s.group, s.pid, s.job, 9).err == .None)
             Assert(rt.ChildWait(io, h, s.job).value == 1)
         } else {
             sig: u32 = if group == 1 { 9 } else { 15 }
-            Assert(rt.ChildSignal(io, h, s.group, s.pid, s.job, sig).err == core.SysErr.None)
+            Assert(rt.ChildSignal(io, h, s.group, s.pid, s.job, sig).err == .None)
             v := rt.ChildWait(io, h, s.job).value
             // sh -c with one command may exec it, so the signal ends sleep
             // or the shell; either way the leader ends by it.
             Assert(v == -i64(sig))
         }
-        Assert(rt.ChildSignal(io, h, s.group, s.pid, s.job, 9).err == core.SysErr.None)
+        Assert(rt.ChildSignal(io, h, s.group, s.pid, s.job, 9).err == .None)
         PClose(io, h)
     }
     var s := CSpec(core.IoStdNull, core.IoStdNull, core.IoStdNull)
     r := CSh(io, "exit 0", "exit 0", noenv[0..0], "", mut s)
     h := Trunc[uint](r.value)
-    Assert(rt.ChildSignal(io, h, false, s.pid, 0, 0).err == core.SysErr.Other || PWin())
+    Assert(rt.ChildSignal(io, h, false, s.pid, 0, 0).err == .Other || PWin())
     Assert(rt.ChildWait(io, h, 0).value == 0)
     PClose(io, h)
 }
@@ -262,14 +262,14 @@ test "RT8-Child-KillTwice a second kill sent while the first one's termination r
     for _ in 0..20 {
         var s := CSpec(core.IoStdNull, core.IoStdNull, core.IoStdNull)
         r := CLong(io, mut s)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         h := Trunc[uint](r.value)
-        Assert(rt.ChildSignal(io, h, false, s.pid, s.job, 9).err == core.SysErr.None)
-        Assert(rt.ChildSignal(io, h, false, s.pid, s.job, 9).err == core.SysErr.None)
-        Assert(rt.ChildSignal(io, h, false, s.pid, s.job, 9).err == core.SysErr.None)
+        Assert(rt.ChildSignal(io, h, false, s.pid, s.job, 9).err == .None)
+        Assert(rt.ChildSignal(io, h, false, s.pid, s.job, 9).err == .None)
+        Assert(rt.ChildSignal(io, h, false, s.pid, s.job, 9).err == .None)
         v := rt.ChildWait(io, h, s.job).value
         Assert(v == 1 || (!PWin() && v == -9))
-        Assert(rt.ChildSignal(io, h, false, s.pid, s.job, 9).err == core.SysErr.None)
+        Assert(rt.ChildSignal(io, h, false, s.pid, s.job, 9).err == .None)
         PClose(io, h)
     }
 }
@@ -281,8 +281,8 @@ test "RT8-Child-Detach a detached child runs on and is reaped by the next spawn 
         var s := CSpec(core.IoStdNull, core.IoStdNull, core.IoStdNull)
         s.group = group == 1
         r := CSh(io, "exit 0", "exit 0", noenv[0..0], "", mut s)
-        Assert(r.err == core.SysErr.None)
-        Assert(rt.ChildDetach(io, Trunc[uint](r.value), s.job).err == core.SysErr.None)
+        Assert(r.err == .None)
+        Assert(rt.ChildDetach(io, Trunc[uint](r.value), s.job).err == .None)
     }
     io.Sleep(core.DurationOf(200 * DlMs)) else {}
     var s := CSpec(core.IoStdNull, core.IoStdNull, core.IoStdNull)
@@ -299,7 +299,7 @@ CPtyRead(io: Io, p: &core.IoPty, buf: mut []u8, want: str): int {
     var n := 0
     for n < buf.Len() && !CHas(buf[0..n], want) {
         r := rt.PtyRead(io, p, mut buf[n..])
-        if r.err != core.SysErr.None || r.value == 0 { return n }
+        if r.err != .None || r.value == 0 { return n }
         n += Trunc[int](r.value)
     }
     return n
@@ -309,13 +309,13 @@ test "RT8-Child-Pty a child on a pseudo-terminal: its size, a resize, its output
     io := sys.io
     var noenv: [1]str = [""]
     var p := Zero[core.IoPty]()
-    Assert(rt.PtyOpen(io, 0, 24, mut p).err == core.SysErr.Other)
-    Assert(rt.PtyOpen(io, 80, 24, mut p).err == core.SysErr.None)
-    Assert(rt.PtyResize(io, &p, 100, 30).err == core.SysErr.None)
+    Assert(rt.PtyOpen(io, 0, 24, mut p).err == .Other)
+    Assert(rt.PtyOpen(io, 80, 24, mut p).err == .None)
+    Assert(rt.PtyResize(io, &p, 100, 30).err == .None)
     var s := CSpec(core.IoStdInherit, core.IoStdInherit, core.IoStdInherit)
     s.pty = p.term
     r := CSh(io, "echo pty-ok", "stty size; echo pty-ok", noenv[0..0], "", mut s)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     h := Trunc[uint](r.value)
     var b: [4096]u8 = [0; 4096]
     n := CPtyRead(io, &p, mut b, "pty-ok")
@@ -337,11 +337,11 @@ test "RT8-Child-Pty a child on a pseudo-terminal: its size, a resize, its output
             core.IoTermRaw,
             none8[0..0],
             mut old,
-        ).err != core.SysErr.None)
+        ).err != .None)
     } else {
         // The master's mode is its terminal's: raw, then the saved mode back.
         m := rt.TermMode(io, p.read, p.write, core.IoTermRaw, none8[0..0], mut old)
-        Assert(m.err == core.SysErr.None && m.value == i64(TermModeLen()))
+        Assert(m.err == .None && m.value == i64(TermModeLen()))
         Assert(rt.TermMode(
             io,
             p.read,
@@ -349,7 +349,7 @@ test "RT8-Child-Pty a child on a pseudo-terminal: its size, a resize, its output
             core.IoTermSaved,
             old[0..TermModeLen()],
             mut again,
-        ).err == core.SysErr.None)
+        ).err == .None)
         Assert(rt.TermMode(
             io,
             p.read,
@@ -357,7 +357,7 @@ test "RT8-Child-Pty a child on a pseudo-terminal: its size, a resize, its output
             core.IoTermNoEcho,
             none8[0..0],
             mut again,
-        ).err == core.SysErr.None)
+        ).err == .None)
         for i in 0..TermModeLen() {
             Assert(again[i] == old[i])
         }
@@ -395,12 +395,12 @@ test "RT8-Child-Pty a child on a pseudo-terminal: its size, a resize, its output
             core.IoTermSaved,
             old[0..3],
             mut again,
-        ).err == core.SysErr.Other)
+        ).err == .Other)
     }
-    Assert(rt.PtyClose(io, p).err == core.SysErr.None)
+    Assert(rt.PtyClose(io, p).err == .None)
     // A pipe is not a terminal.
     var e: [2]uint = [0; 2]
-    Assert(rt.PipeOpen(io, mut e).err == core.SysErr.None)
+    Assert(rt.PipeOpen(io, mut e).err == .None)
     Assert(rt.TermMode(
         io,
         e[0],
@@ -408,7 +408,7 @@ test "RT8-Child-Pty a child on a pseudo-terminal: its size, a resize, its output
         core.IoTermRaw,
         none8[0..0],
         mut old,
-    ).err != core.SysErr.None)
+    ).err != .None)
     PClose(io, e[0])
     PClose(io, e[1])
 }
@@ -417,17 +417,17 @@ test "RT8-Child-TermOpen the controlling terminal opens, or is NotFound when the
     io := sys.io
     var t: [2]uint = [0; 2]
     r := rt.TermOpen(io, mut t)
-    Assert(r.err == core.SysErr.None || r.err == core.SysErr.NotFound)
+    Assert(r.err == .None || r.err == .NotFound)
     // Linux sets no mode here: a process outside its terminal's
     // foreground group that sets one is stopped by SIGTTOU (the harness
     // runs blocks so); the pty block tests the modes.
-    if r.err == core.SysErr.None && PWin() {
+    if r.err == .None && PWin() {
         var old: [64]u8 = [0; 64]
         var cur: [64]u8 = [0; 64]
         var none8: [1]u8 = [0]
         // Read the mode by setting it to itself: nothing changes.
         m := rt.TermMode(io, t[0], t[1], core.IoTermNoEcho, none8[0..0], mut old)
-        if m.err == core.SysErr.None {
+        if m.err == .None {
             k := Trunc[int](m.value)
             Assert(rt.TermMode(
                 io,
@@ -436,10 +436,10 @@ test "RT8-Child-TermOpen the controlling terminal opens, or is NotFound when the
                 core.IoTermSaved,
                 old[0..k],
                 mut cur,
-            ).err == core.SysErr.None)
+            ).err == .None)
         }
     }
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         PClose(io, t[0])
         if t[1] != t[0] {
             PClose(io, t[1])
@@ -453,52 +453,52 @@ test "RT8-Child-Ready a terminal wait consumes nothing: a deadline ends it with 
     if !PWin() {
         // A pty's master: no output until the child writes.
         var p := Zero[core.IoPty]()
-        Assert(rt.PtyOpen(io, 80, 24, mut p).err == core.SysErr.None)
+        Assert(rt.PtyOpen(io, 80, 24, mut p).err == .None)
         var s := CSpec(core.IoStdInherit, core.IoStdInherit, core.IoStdInherit)
         s.pty = p.term
         r := CSh(io, "", "sleep 0.3; echo rdy", noenv[0..0], "", mut s)
-        Assert(r.err == core.SysErr.None)
-        var w := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        Assert(r.err == .None)
+        var w := core.IoResult(value: 0, err: .None, os: 0)
         scope d := io.Scope() {
             d.CancelAfter(core.DurationOf(50 * DlMs))
             w = rt.TermWait(io, p.read)
         }
-        Assert(w.err == core.SysErr.Canceled)
+        Assert(w.err == .Canceled)
         // Repeatable: the same wait again ends when the bytes come,
         // and the read that follows has every one of them.
-        Assert(rt.TermWait(io, p.read).err == core.SysErr.None)
+        Assert(rt.TermWait(io, p.read).err == .None)
         // What is there now reads without a wait; the rest by PtyRead.
         var b: [256]u8 = [0; 256]
         k := rt.TermRead(io, p.read, mut b)
-        Assert(k.err == core.SysErr.None && k.value > 0)
+        Assert(k.err == .None && k.value > 0)
         n := Trunc[int](k.value) + CPtyRead(io, &p, mut b[Trunc[int](k.value)..], "rdy")
         Assert(CHas(b[0..n], "rdy"))
         h := Trunc[uint](r.value)
         Assert(rt.ChildWait(io, h, 0).value == 0)
         PClose(io, h)
-        Assert(rt.PtyClose(io, p).err == core.SysErr.None)
+        Assert(rt.PtyClose(io, p).err == .None)
         return
     }
     // Windows: the console's input handle, when this process has a console.
     var t: [2]uint = [0; 2]
-    if rt.TermOpen(io, mut t).err != core.SysErr.None { return }
-    var w := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    if rt.TermOpen(io, mut t).err != .None { return }
+    var w := core.IoResult(value: 0, err: .None, os: 0)
     scope d := io.Scope() {
         d.CancelAfter(core.DurationOf(50 * DlMs))
         w = rt.TermWait(io, t[0])
     }
     // Records already queued (focus, a size) end it at once.
-    Assert(w.err == core.SysErr.Canceled || w.err == core.SysErr.None)
+    Assert(w.err == .Canceled || w.err == .None)
     var ab: [2]u16 = [97, 98]
     if CType(&ab) >= 0 {
-        Assert(rt.TermWait(io, t[0]).err == core.SysErr.None)
+        Assert(rt.TermWait(io, t[0]).err == .None)
         // Each typed unit is a key-down and a key-up record.
         var rec: [400]u8 = [0; 400]
         k := rt.TermRead(io, t[0], mut rec)
-        Assert(k.err == core.SysErr.None && k.value >= 40 && k.value % 20 == 0)
+        Assert(k.err == .None && k.value >= 40 && k.value % 20 == 0)
     }
     var tiny: [8]u8 = [0; 8]
-    Assert(rt.TermRead(io, t[0], mut tiny).err == core.SysErr.Other)
+    Assert(rt.TermRead(io, t[0], mut tiny).err == .Other)
     PClose(io, t[0])
     PClose(io, t[1])
 }
@@ -539,12 +539,12 @@ CKeys(rec: []u8, seen: u32): u32 {
 // assert's 101.
 CConsoleChild(io: Io) {
     var t: [2]uint = [0; 2]
-    Assert(rt.TermOpen(io, mut t).err == core.SysErr.None)
+    Assert(rt.TermOpen(io, mut t).err == .None)
     var old: [64]u8 = [0; 64]
     var cur: [64]u8 = [0; 64]
     var none8: [1]u8 = [0]
     m := rt.TermMode(io, t[0], t[1], core.IoTermRaw, none8[0..0], mut old)
-    Assert(m.err == core.SysErr.None && m.value > 0)
+    Assert(m.err == .None && m.value > 0)
     k := Trunc[int](m.value)
     var rec: [800]u8 = [0; 800]
     var seen: u32 = 0
@@ -552,31 +552,31 @@ CConsoleChild(io: Io) {
     // nothing (the wait is repeatable).
     var quiet := false
     for _ in 0..50 {
-        var w := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        var w := core.IoResult(value: 0, err: .None, os: 0)
         scope d := io.Scope() {
             d.CancelAfter(core.DurationOf(200 * DlMs))
             w = rt.TermWait(io, t[0])
         }
-        if w.err == core.SysErr.Canceled {
+        if w.err == .Canceled {
             quiet = true
             break
         }
-        Assert(w.err == core.SysErr.None)
+        Assert(w.err == .None)
         r := rt.TermRead(io, t[0], mut rec)
-        Assert(r.err == core.SysErr.None && r.value % 20 == 0)
+        Assert(r.err == .None && r.value % 20 == 0)
         seen = CKeys(rec[0..Trunc[int](r.value)], seen)
     }
     Assert(quiet && seen == 0)
-    Assert(core.IoStdio(io, 0, "rt8-ready\r\n".AsBytes()).err == core.SysErr.None)
+    Assert(core.IoStdio(io, 0, "rt8-ready\r\n".AsBytes()).err == .None)
     var waits := 0
     scope d := io.Scope() {
         d.CancelAfter(core.DurationOf(10_000 * DlMs))
         for seen != 3 {
             w := rt.TermWait(io, t[0])
-            if w.err != core.SysErr.None { break }
+            if w.err != .None { break }
             waits += 1
             r := rt.TermRead(io, t[0], mut rec)
-            Assert(r.err == core.SysErr.None && r.value % 20 == 0)
+            Assert(r.err == .None && r.value % 20 == 0)
             seen = CKeys(rec[0..Trunc[int](r.value)], seen)
         }
     }
@@ -587,9 +587,9 @@ CConsoleChild(io: Io) {
         core.IoTermSaved,
         old[0..k],
         mut cur,
-    ).err == core.SysErr.None)
+    ).err == .None)
     Assert(seen == 3 && waits >= 1)
-    Assert(core.IoStdio(io, 0, "rt8-done\r\n".AsBytes()).err == core.SysErr.None)
+    Assert(core.IoStdio(io, 0, "rt8-done\r\n".AsBytes()).err == .None)
 }
 
 test "RT8-Con-Console a child on a pseudo-console: raw mode on a real console, a wait ended by typed input, its key records, the mode restored" (sys: &System) {
@@ -603,7 +603,7 @@ test "RT8-Con-Console a child on a pseudo-console: raw mode on a real console, a
         return
     }
     var p := Zero[core.IoPty]()
-    if rt.PtyOpen(io, 80, 24, mut p).err != core.SysErr.None {
+    if rt.PtyOpen(io, 80, 24, mut p).err != .None {
         // Before Windows 10 1809: no pseudo-console.
         return
     }
@@ -612,7 +612,7 @@ test "RT8-Con-Console a child on a pseudo-console: raw mode on a real console, a
     var noenv: [1]str = [""]
     var a: [3]str = [sys.args[0], sys.args[1], "rt8-console-child"]
     r := rt.Spawn(io, &a, noenv[0..0], "", mut s)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     h := Trunc[uint](r.value)
     var b: [16384]u8 = [0; 16384]
     var n := 0
@@ -629,7 +629,7 @@ test "RT8-Con-Console a child on a pseudo-console: raw mode on a real console, a
     }
     code := rt.ChildWait(io, h, 0).value
     PClose(io, h)
-    Assert(rt.PtyClose(io, p).err == core.SysErr.None)
+    Assert(rt.PtyClose(io, p).err == .None)
     if code != 0 || !typed {
         // The child's report went to the pseudo-console: show its printable
         // bytes.
@@ -639,8 +639,7 @@ test "RT8-Con-Console a child on a pseudo-console: raw mode on a real console, a
             }
         }
         out := str.From(b[0..n]) else { "?" }
-        sys.PrintErr("console child: exit {code}, typed and done {typed}; it wrote: {out}\n",
-            (code, typed, out)) else {}
+        sys.PrintErr("console child: exit {code}, typed and done {typed}; it wrote: {out}\n") else {}
     }
     Assert(code == 0 && typed)
 }

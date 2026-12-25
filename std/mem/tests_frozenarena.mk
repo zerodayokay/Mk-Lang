@@ -58,7 +58,6 @@ struct Probe {
 
 // Has records whether name i is want, how many names there are, and the epoch.
 Has(v: &Names, side: int, p: mut Probe) *p into p {
-    _ = side
     p.out = Seen(
         ok: p.i < v.names.Len() && v.names[p.i] == p.want,
         n: v.names.Len(),
@@ -316,14 +315,12 @@ struct Kernel {
 
 // BuildKernel makes a kernel at Tier0 over the range in r.
 BuildKernel(a: &Arena, r: mut [2]int): OutOfMemory!Kernel from a {
-    _ = a
     return Kernel(state: atomic.Atomic[u8].New(0), lo: r[0], len: r[1])
 }
 
 // Promote moves the kernel from Tier0 to Compiling and on to Ready if this
 // caller wins the CAS, and copies the plain range out.
 Promote(k: &Kernel, side: int, out: mut [3]int) *out into out {
-    _ = side
     if k.state.CompareExchange(0, 1, atomic.AcqRel, atomic.Acquire).ok {
         out[0] = 1
         Assert(k.state.CompareExchange(1, 2, atomic.AcqRel, atomic.Acquire).ok)

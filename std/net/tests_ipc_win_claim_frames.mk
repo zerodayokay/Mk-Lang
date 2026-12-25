@@ -15,7 +15,6 @@
 // written with WriteAll; ClaimCountLive compares this process's open
 // handles before and after.
 
-import std.core
 import std.sys
 
 // FramesRound sends one frame of k copies of v from conn to cli, takes it
@@ -54,7 +53,7 @@ FramesRound(
 }
 
 test "WinPipe frames of 3 and 64 handles arrive whole and leave no handle behind" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]
@@ -123,7 +122,7 @@ FramesBacklog(
 }
 
 test "WinPipe frames beyond the sender's record are still taken, by frame count and by handle count" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]
@@ -154,7 +153,7 @@ test "WinPipe frames beyond the sender's record are still taken, by frame count 
 }
 
 test "WinPipe sends whose staging fails part way close every copy they made" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]
@@ -219,7 +218,7 @@ FramesRawPull(
 }
 
 test "WinPipe.RecvHandles that wins a token but meets a word naming no handle closes all it took" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]
@@ -278,7 +277,7 @@ test "WinPipe.RecvHandles that wins a token but meets a word naming no handle cl
 }
 
 test "WinPinProcess answers Reset for a PID no process holds" (sy: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     gone := sys.WinPinProcess(0xFFFF_FFF8, sys.WinFileTimeNow())
-    Assert(gone.err == core.SysErr.Reset && gone.value == 0)
+    Assert(gone.err == .Reset && gone.value == 0)
 }

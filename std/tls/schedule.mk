@@ -38,9 +38,9 @@ SuiteCode(s: Suite): u16 {
 // build.
 SuiteOf(code: u16): ?Suite {
     return match code {
-        0x1301 { some(Suite.Aes128Gcm) }
-        0x1302 { some(Suite.Aes256Gcm) }
-        0x1303 { some(Suite.Chacha20Poly1305) }
+        0x1301 { some(.Aes128Gcm) }
+        0x1302 { some(.Aes256Gcm) }
+        0x1303 { some(.Chacha20Poly1305) }
         _ { none }
     }
 }
@@ -48,8 +48,8 @@ SuiteOf(code: u16): ?Suite {
 // SuiteHash is the suite's transcript and HKDF hash.
 SuiteHash(s: Suite): crypto.HashKind {
     return match s {
-        .Aes256Gcm { crypto.HashKind.Sha384 }
-        _ { crypto.HashKind.Sha256 }
+        .Aes256Gcm { .Sha384 }
+        _ { .Sha256 }
     }
 }
 
@@ -292,17 +292,17 @@ Transcript.New(): Transcript {
         s256: hash.Sha256State.New(),
         s384: hash.Sha384State.New(),
         known: false,
-        kind: crypto.HashKind.Sha256,
+        kind: .Sha256,
     )
 }
 
 // Transcript.Add absorbs one handshake message, its four-byte header
 // included.
 Transcript.Add(mut self, msg: []u8) {
-    if !self.known || self.kind == crypto.HashKind.Sha256 {
+    if !self.known || self.kind == .Sha256 {
         self.s256.Bytes(msg)
     }
-    if !self.known || self.kind == crypto.HashKind.Sha384 {
+    if !self.known || self.kind == .Sha384 {
         self.s384.Bytes(msg)
     }
 }

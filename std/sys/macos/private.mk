@@ -37,7 +37,7 @@ OwnerIs(st: &[18]u64, root: bool): bool {
 /// buffer).
 export MakePrivateDir(p: []u8): OsResult {
     r := HoldPrivateDir(p)
-    if r.err != core.SysErr.None { return r }
+    if r.err != .None { return r }
     _ = Close(Trunc[uint](r.value))
     return Ok(0)
 }
@@ -46,7 +46,7 @@ export MakePrivateDir(p: []u8): OsResult {
 /// be read.
 export HoldPrivateDir(p: []u8): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !FsCBytes(p, mut c) { return FailWith(.InvalidPath) }
     var st: [18]u64 = [0; 18]
     unsafe "c is NUL-terminated" {
         if mkdir(raw.Data(&c), Trunc[u16](OwnerAll)) != 0 { return FsFailCall(Errno()) }
@@ -56,13 +56,13 @@ export HoldPrivateDir(p: []u8): OsResult {
             _ = chmod(raw.Data(&c), Trunc[u16](OwnerAll))
         }
         var r := OpenPath(&c, ORdOnly | ODirectory | ONoFollow | OCloExec, 0)
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             if StatFd(Trunc[uint](r.value), mut st) == 0 && OwnerIs(&st, false) &&
                 (StatMode(&st) & 0o777) == OwnerAll {
                 return r
             }
             _ = Close(Trunc[uint](r.value))
-            r = FailWith(core.SysErr.Unsupported)
+            r = FailWith(.Unsupported)
         }
         _ = rmdir(raw.Data(&c))
         return r
@@ -73,7 +73,7 @@ export HoldPrivateDir(p: []u8): OsResult {
 /// read, so p must be readable.
 export HoldDir(p: []u8): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !FsCBytes(p, mut c) { return FailWith(.InvalidPath) }
     return OpenPath(&c, ORdOnly | ODirectory | OCloExec, 0)
 }
 
@@ -88,7 +88,7 @@ export HoldDir(p: []u8): OsResult {
 /// buffer).
 export OthersAt(p: []u8, above: bool): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !FsCBytes(p, mut c) { return FailWith(.InvalidPath) }
     var st: [18]u64 = [0; 18]
     if PathStat(&c, false, mut st) != 0 { return FsFailCall(Errno()) }
     return OthersIn(&st, above)
@@ -105,7 +105,7 @@ export OthersOf(h: uint, p: []u8, above: bool): OsResult {
 /// EntryAt has std/sys/linux's contract.
 export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !NameAt(name, true) || !FsCBytes(name, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !NameAt(name, true) || !FsCBytes(name, mut c) { return FailWith(.InvalidPath) }
     var st: [18]u64 = [0; 18]
     if FsStatAt(Trunc[i32](dir), raw.Data(&c), FsAtSymlinkNoFollow, mut st) != 0 {
         return FsFailCall(Errno())

@@ -93,7 +93,7 @@ PvMake(tail: str, sddl: str) {
     var sd: uint = 0
     if sddl.Len() > 0 {
         s := WinPipeSecurity(sddl)
-        Assert(s.err == core.SysErr.None)
+        Assert(s.err == .None)
         sd = Trunc[uint](s.value)
     }
     unsafe "kernel32; w is NUL-terminated and sd lives until it is freed below" {
@@ -127,7 +127,7 @@ PvOthers(tail: str, above: bool): i64 {
     var b: [600]u8 = [0; 600]
     n := PvPath(mut b, tail)
     r := OthersAt(b[0..n], above)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     return r.value
 }
 
@@ -177,8 +177,8 @@ test "Private-Stranger another account is refused in a private directory and let
     // made here.
     PvList("", "(A;OICI;0x1301bf;;;AU)")
     PvMake("\\plain", "")
-    Assert(PvPrivate("\\closed") == core.SysErr.None)
-    Assert(PvPrivate("\\closed") == core.SysErr.Exists)
+    Assert(PvPrivate("\\closed") == .None)
+    Assert(PvPrivate("\\closed") == .Exists)
     PvMake("\\closed\\sub", "")
     PvMake("\\plain\\sub", "")
     var plain: u32 = 0

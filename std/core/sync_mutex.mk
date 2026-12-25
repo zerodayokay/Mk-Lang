@@ -195,7 +195,7 @@ export Mutex[T].Lock(&self, io: Io): Canceled!Guard[T] {
 // (SimSleep, TSleep).
 CancelPoint(io: Io): Canceled!void {
     if CancelClear(io) { return }
-    if IoSleep(io, 0).err == SysErr.Canceled { fail Canceled }
+    if IoSleep(io, 0).err == .Canceled { fail Canceled }
 }
 
 /// True when io is the native one and no live scope is cancelled, so a
@@ -318,7 +318,7 @@ MutexLockSlow(w: &raw.Atomic[u64], io: Io, clock: bool): Canceled!void {
             st := MWStateAt(c).Load()
             if st == 2 { return }
             if st == 1 { break }
-            if r.err == SysErr.Canceled {
+            if r.err == .Canceled {
                 MutexCancel(w, c, io)
                 fail Canceled
             }
@@ -601,7 +601,7 @@ LockWordSlow(lock: &raw.Atomic[u32], io: Io): Canceled!void {
         // A Swap(2) that returns 1 or 2 marks the word contended, so the
         // holder's Swap(0) sees 2 and wakes one waiter.
         if state != 2 && lock.Swap(2) == 0 { return }
-        if IoWait(io, AtomicWord(lock), 2).err == SysErr.Canceled {
+        if IoWait(io, AtomicWord(lock), 2).err == .Canceled {
             IoWake(IoMasked(io), AtomicWord(lock), false)
             fail Canceled
         }

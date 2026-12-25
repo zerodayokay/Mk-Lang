@@ -66,7 +66,7 @@ UseBuffer(
     serial: u64,
 ) {
     if buffers.Get(slot).away {
-        stream.RecordError(Misuse.NotHeld, stream.cmd_count)
+        stream.RecordError(.NotHeld, stream.cmd_count)
     }
     buffers.StampUse(slot, serial)
 }
@@ -74,15 +74,15 @@ UseBuffer(
 ValidateBufferUsage(u: &BufferUsage): Invalid!void {
     others := u.vertex || u.index || u.uniform || u.uniform_dynamic || u.storage || u.indirect || u.copy_src || u.copy_dst || u.map_read || u.map_write || u.accel_input
     // No usage at all, or accel_scratch with company.
-    if others == u.accel_scratch { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if others == u.accel_scratch { fail Invalid(misuse: .BadUsage, at: -1) }
     if u.map_read {
         if !u.copy_dst || u.vertex || u.index || u.uniform || u.uniform_dynamic || u.storage || u.indirect || u.copy_src || u.map_write || u.accel_input {
-            fail Invalid(misuse: Misuse.BadUsage, at: -1)
+            fail Invalid(misuse: .BadUsage, at: -1)
         }
     }
     if u.map_write {
         if !u.copy_src || u.vertex || u.index || u.uniform || u.uniform_dynamic || u.storage || u.indirect || u.copy_dst || u.map_read || u.accel_input {
-            fail Invalid(misuse: Misuse.BadUsage, at: -1)
+            fail Invalid(misuse: .BadUsage, at: -1)
         }
     }
 }
@@ -96,10 +96,10 @@ export Device.NewBuffer(mut self, size: int, usage: BufferUsage, label: str): Er
     try self.CheckAlive()
     try ValidateBufferUsage(&usage)
     if (usage.accel_input || usage.accel_scratch) && !self.Features().ray_query {
-        fail Missing(feature: Feature.RayQuery)
+        fail Missing(feature: .RayQuery)
     }
     if size <= 0 || size > self.Limits().max_buffer_size {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        fail Invalid(misuse: .LimitExceeded, at: -1)
     }
     nh := try self.NativeCreateBuffer(size, &usage, label)
     fixed := usage.map_read || usage.map_write
@@ -203,7 +203,7 @@ export struct TextureDesc {
 /// A 1 by 1 Rgba8Unorm texture, one layer, one mip, one sample, sampled
 /// and copy_dst.
 export const DefaultTextureDesc: TextureDesc = TextureDesc(
-    format: TextureFormat.Rgba8Unorm,
+    format: .Rgba8Unorm,
     width: 1,
     height: 1,
     layers: 1,
@@ -280,7 +280,7 @@ export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
     try self.CheckAlive()
     lim := self.Limits()
     if d.width <= 0 || d.height <= 0 || d.depth < 0 || d.layers <= 0 || d.mips <= 0 {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        fail Invalid(misuse: .LimitExceeded, at: -1)
     }
     depth := if d.depth == 0 { 1 } else { d.depth }
     is_3d := depth > 1
@@ -290,54 +290,50 @@ export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
             d.height,
             depth,
         ) {
-            fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+            fail Invalid(misuse: .LimitExceeded, at: -1)
         }
     } else if d.width > lim.max_texture_size || d.height > lim.max_texture_size || d.layers > lim.max_texture_layers || d.mips > 15 || d.mips > MaxMipsFor(
         d.width,
         d.height,
     ) {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        fail Invalid(misuse: .LimitExceeded, at: -1)
     }
-    if d.samples != 1 && d.samples != 4 { fail Invalid(misuse: Misuse.SamplesMismatch, at: -1) }
+    if d.samples != 1 && d.samples != 4 { fail Invalid(misuse: .SamplesMismatch, at: -1) }
     if d.samples == 4 && (d.mips != 1 || d.layers != 1 || is_3d) {
-        fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
+        fail Invalid(misuse: .SamplesMismatch, at: -1)
     }
     u := &d.usage
     if !u.copy_src && !u.copy_dst && !u.sampled && !u.render_target && !u.storage {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
+        fail Invalid(misuse: .BadUsage, at: -1)
     }
-    if is_3d && u.render_target { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if is_3d && u.render_target { fail Invalid(misuse: .BadUsage, at: -1) }
     row := RowOf(d.format)
     if row.needs_bc && !self.Features().texture_compression_bc {
-        fail Invalid(misuse: Misuse.FormatCapability, at: -1)
+        fail Invalid(misuse: .FormatCapability, at: -1)
     }
     if row.is_compressed {
-        if d.samples != 1 || is_3d || u.storage {
-            fail Invalid(misuse: Misuse.FormatCapability, at: -1)
-        }
+        if d.samples != 1 || is_3d || u.storage { fail Invalid(misuse: .FormatCapability, at: -1) }
         if d.width % int(row.block_w) != 0 || d.height % int(row.block_h) != 0 {
-            fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
+            fail Invalid(misuse: .ExtentMismatch, at: -1)
         }
     }
-    if is_3d && IsDepthStencilFormat(d.format) {
-        fail Invalid(misuse: Misuse.FormatCapability, at: -1)
-    }
+    if is_3d && IsDepthStencilFormat(d.format) { fail Invalid(misuse: .FormatCapability, at: -1) }
     caps := self.FormatCaps(d.format)
-    if u.sampled && !caps.sampled { fail Invalid(misuse: Misuse.FormatCapability, at: -1) }
+    if u.sampled && !caps.sampled { fail Invalid(misuse: .FormatCapability, at: -1) }
     if u.storage && (d.samples != 1 || IsDepthStencilFormat(d.format) || !caps.storage) {
-        fail Invalid(misuse: Misuse.FormatCapability, at: -1)
+        fail Invalid(misuse: .FormatCapability, at: -1)
     }
     if u.render_target {
         if IsDepthStencilFormat(d.format) {
-            if !caps.depth_stencil { fail Invalid(misuse: Misuse.FormatCapability, at: -1) }
+            if !caps.depth_stencil { fail Invalid(misuse: .FormatCapability, at: -1) }
         } else if !caps.render_target {
-            fail Invalid(misuse: Misuse.FormatCapability, at: -1)
+            fail Invalid(misuse: .FormatCapability, at: -1)
         }
     }
-    if d.samples == 4 && !caps.multisample { fail Invalid(misuse: Misuse.FormatCapability, at: -1) }
+    if d.samples == 4 && !caps.multisample { fail Invalid(misuse: .FormatCapability, at: -1) }
     for i in 0..d.view_formats.Len() {
         if !IsTwinFormat(d.format, d.view_formats[i]) {
-            fail Invalid(misuse: Misuse.FormatMismatch, at: i)
+            fail Invalid(misuse: .FormatMismatch, at: i)
         }
     }
 
@@ -444,7 +440,7 @@ export struct ViewDesc {
 
 /// The whole texture in its own format.
 export const DefaultViewDesc: ViewDesc = ViewDesc(
-    aspect: Aspect.All,
+    aspect: .All,
     ..zero
 )
 
@@ -479,13 +475,13 @@ AspectMaskFor(fmt: TextureFormat, aspect: Aspect): Invalid!u8 {
     if !IsDepthStencilFormat(fmt) {
         match aspect {
             .All { return 1 }
-            _ { fail Invalid(misuse: Misuse.BadView, at: -1) }
+            _ { fail Invalid(misuse: .BadView, at: -1) }
         }
     }
     if (row.aspects & AspectBitStencil) == 0 {
         match aspect {
             .All | .Depth { return 1 }
-            .Stencil { fail Invalid(misuse: Misuse.BadView, at: -1) }
+            .Stencil { fail Invalid(misuse: .BadView, at: -1) }
         }
     }
     return match aspect {
@@ -496,9 +492,7 @@ AspectMaskFor(fmt: TextureFormat, aspect: Aspect): Invalid!u8 {
 }
 
 ValidateViewDesc(st: &DeviceState, t: &Texture, d: &ViewDesc): Invalid!ViewEntry {
-    if !st.textures.IsLive(t.slot, t.generation) {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
-    }
+    if !st.textures.IsLive(t.slot, t.generation) { fail Invalid(misuse: .StaleHandle, at: -1) }
     tex := st.textures.Get(t.slot)
     view_fmt := match d.format {
         none { tex.format }
@@ -509,27 +503,25 @@ ValidateViewDesc(st: &DeviceState, t: &Texture, d: &ViewDesc): Invalid!ViewEntry
                     listed = true
                 }
             }
-            if !listed { fail Invalid(misuse: Misuse.ViewFormatNotListed, at: -1) }
+            if !listed { fail Invalid(misuse: .ViewFormatNotListed, at: -1) }
             f
         }
     }
-    if d.first_mip < 0 || d.first_mip >= tex.mips { fail Invalid(misuse: Misuse.BadView, at: -1) }
+    if d.first_mip < 0 || d.first_mip >= tex.mips { fail Invalid(misuse: .BadView, at: -1) }
     mip_count := match d.mips {
         some(m) { m }
         none { tex.mips - d.first_mip }
     }
     if mip_count <= 0 || d.first_mip + mip_count > tex.mips {
-        fail Invalid(misuse: Misuse.BadView, at: -1)
+        fail Invalid(misuse: .BadView, at: -1)
     }
-    if d.first_layer < 0 || d.first_layer >= tex.layers {
-        fail Invalid(misuse: Misuse.BadView, at: -1)
-    }
+    if d.first_layer < 0 || d.first_layer >= tex.layers { fail Invalid(misuse: .BadView, at: -1) }
     layer_count := match d.layers {
         some(l) { l }
         none { tex.layers - d.first_layer }
     }
     if layer_count <= 0 || d.first_layer + layer_count > tex.layers {
-        fail Invalid(misuse: Misuse.BadView, at: -1)
+        fail Invalid(misuse: .BadView, at: -1)
     }
     dim := match d.dimension {
         some(dm) { dm }
@@ -545,24 +537,24 @@ ValidateViewDesc(st: &DeviceState, t: &Texture, d: &ViewDesc): Invalid!ViewEntry
     }
     match dim {
         .D2 {
-            if tex.depth > 1 || layer_count != 1 { fail Invalid(misuse: Misuse.BadView, at: -1) }
+            if tex.depth > 1 || layer_count != 1 { fail Invalid(misuse: .BadView, at: -1) }
         }
         .D2Array {
-            if tex.depth > 1 || tex.samples != 1 { fail Invalid(misuse: Misuse.BadView, at: -1) }
+            if tex.depth > 1 || tex.samples != 1 { fail Invalid(misuse: .BadView, at: -1) }
         }
         .Cube {
             if tex.depth > 1 || tex.width != tex.height || layer_count != 6 || tex.samples != 1 {
-                fail Invalid(misuse: Misuse.BadView, at: -1)
+                fail Invalid(misuse: .BadView, at: -1)
             }
         }
         .CubeArray {
             if tex.depth > 1 || tex.width != tex.height || layer_count < 6 || layer_count % 6 != 0 || tex.samples != 1 {
-                fail Invalid(misuse: Misuse.BadView, at: -1)
+                fail Invalid(misuse: .BadView, at: -1)
             }
         }
         .D3 {
             if tex.depth <= 1 || layer_count != 1 || tex.samples != 1 {
-                fail Invalid(misuse: Misuse.BadView, at: -1)
+                fail Invalid(misuse: .BadView, at: -1)
             }
         }
     }
@@ -591,7 +583,7 @@ ValidateViewDesc(st: &DeviceState, t: &Texture, d: &ViewDesc): Invalid!ViewEntry
 /// StaleHandle. O(1); writes descriptors.
 export Device.NewView(mut self, t: &Texture, d: ViewDesc): Error!TextureView {
     try self.CheckAlive()
-    if t.device != self.serial { fail Invalid(misuse: Misuse.StaleHandle, at: -1) }
+    if t.device != self.serial { fail Invalid(misuse: .StaleHandle, at: -1) }
     var entry := try ValidateViewDesc(self.state.Ref(), t, &d)
     nh := try self.NativeCreateView(&entry)
     entry.native_handle = nh
@@ -702,12 +694,12 @@ export struct SamplerDesc {
 
 /// Linear filtering, clamp to edge, every mip, no anisotropy, no compare.
 export const DefaultSamplerDesc: SamplerDesc = SamplerDesc(
-    min: Filter.Linear,
-    mag: Filter.Linear,
-    mip: Filter.Linear,
-    address_u: Address.ClampToEdge,
-    address_v: Address.ClampToEdge,
-    address_w: Address.ClampToEdge,
+    min: .Linear,
+    mag: .Linear,
+    mip: .Linear,
+    address_u: .ClampToEdge,
+    address_v: .ClampToEdge,
+    address_w: .ClampToEdge,
     lod_min: 0.0,
     lod_max: 32.0,
     anisotropy: 1,
@@ -731,15 +723,15 @@ struct SamplerEntry {
 /// Invalid(LimitExceeded) (the 2,048 sampler descriptors). O(1).
 export Device.NewSampler(mut self, d: SamplerDesc): Error!Sampler {
     try self.CheckAlive()
-    if d.anisotropy < 1 || d.anisotropy > 16 { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if d.anisotropy < 1 || d.anisotropy > 16 { fail Invalid(misuse: .BadUsage, at: -1) }
     if d.anisotropy > 1 {
-        if d.min != Filter.Linear || d.mag != Filter.Linear || d.mip != Filter.Linear || !self.Features().sampler_anisotropy {
-            fail Invalid(misuse: Misuse.BadUsage, at: -1)
+        if d.min != .Linear || d.mag != .Linear || d.mip != .Linear || !self.Features().sampler_anisotropy {
+            fail Invalid(misuse: .BadUsage, at: -1)
         }
     }
-    if d.lod_min < 0.0 || d.lod_max < d.lod_min { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if d.lod_min < 0.0 || d.lod_max < d.lod_min { fail Invalid(misuse: .BadUsage, at: -1) }
     if self.state.Ref().samplers.LiveCount() >= self.Limits().max_sampler_descriptors {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        fail Invalid(misuse: .LimitExceeded, at: -1)
     }
     nh := try self.NativeCreateSampler(&d)
     a := self.heap.Alloc()

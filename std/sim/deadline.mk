@@ -205,7 +205,7 @@ SimStdio(io: Io, i: u32, data: []u8): core.IoResult {
     Leave(&e)
     ok := core.StdWriteHere(rt.Proc(), i, rt.DirectIo(), rt.NativeIo(), data)
     if ok { return Ok(i64(data.Len())) }
-    return core.IoResult(value: 0, err: core.SysErr.Other, os: 0)
+    return core.IoResult(value: 0, err: .Other, os: 0)
 }
 
 // SimCall is SimTable's call entry: the simulated
@@ -231,8 +231,8 @@ SimCall(io: Io, a: *core.IoCallArgs): core.IoResult {
         if (*a).op == core.IoOpShutdown { return SimShutdown(io, (*a).h, (*a).w.a) }
         if (*a).op == core.IoOpUdpConnect {
             if (*a).pn < SizeOf[core.IoAddr]() {
-                if Halted(io) { return Fail(core.SysErr.Canceled) }
-                return Fail(core.SysErr.InvalidAddress)
+                if Halted(io) { return Fail(.Canceled) }
+                return Fail(.InvalidAddress)
             }
             to := raw.Read(raw.PtrCast[u8, core.IoAddr]((*a).p))
             return SimUdpConnect(io, (*a).h, to)
@@ -242,7 +242,7 @@ SimCall(io: Io, a: *core.IoCallArgs): core.IoResult {
             var from := Zero[core.IoAddr]()
             buf := if (*a).outn > 0 { raw.SliceMut((*a).out, (*a).outn) } else { mut empty[..] }
             r := SimTryRecvFrom(io, (*a).h, buf, mut from)
-            if r.err == core.SysErr.None && r.value >= 0 && (*a).qn >= SizeOf[core.IoAddr]() {
+            if r.err == .None && r.value >= 0 && (*a).qn >= SizeOf[core.IoAddr]() {
                 raw.Write(raw.PtrCast[u8, core.IoAddr]((*a).q), from)
             }
             return r
@@ -251,5 +251,5 @@ SimCall(io: Io, a: *core.IoCallArgs): core.IoResult {
     if r := FsCall(io, a) { return r }
     if r := ProcCall(io, a) { return r }
     if r := TermCall(io, a) { return r }
-    return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
+    return core.IoResult(value: 0, err: .Unsupported, os: 0)
 }

@@ -154,7 +154,7 @@ StartWaiterThread(a: &Alloc, st: mut VkDeviceState): Error!void {
         raw.Forget(box)
 
         res := sys.ThreadStartJoin(WaiterThreadMain, raw.FromAddr[u8](sh_addr), WaiterStackBytes)
-        if res.err != core.SysErr.None {
+        if res.err != .None {
             core.FreeBytes(
                 a,
                 raw.FromAddr[u8](sh_addr),

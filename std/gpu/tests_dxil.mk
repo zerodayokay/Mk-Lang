@@ -9,29 +9,29 @@
 test "all 23 compiled DXIL containers pass CheckDxil for their stages" (sys: &System) {
     a := sys.arena
     try {
-        CheckDxil(try DecodeShader(a, TriVsDxilZ), Stage.Vertex)
-        CheckDxil(try DecodeShader(a, TriPsDxilZ), Stage.Fragment)
-        CheckDxil(try DecodeShader(a, QuadVsDxilZ), Stage.Vertex)
-        CheckDxil(try DecodeShader(a, QuadPsDxilZ), Stage.Fragment)
-        CheckDxil(try DecodeShader(a, TexturedQuadVsDxilZ), Stage.Vertex)
-        CheckDxil(try DecodeShader(a, TexturedQuadPsDxilZ), Stage.Fragment)
-        CheckDxil(try DecodeShader(a, DepthCubeVsDxilZ), Stage.Vertex)
-        CheckDxil(try DecodeShader(a, DepthCubePsDxilZ), Stage.Fragment)
-        CheckDxil(try DecodeShader(a, InstancedVsDxilZ), Stage.Vertex)
-        CheckDxil(try DecodeShader(a, InstancedPsDxilZ), Stage.Fragment)
-        CheckDxil(try DecodeShader(a, BlendMsaaVsDxilZ), Stage.Vertex)
-        CheckDxil(try DecodeShader(a, BlendMsaaPsDxilZ), Stage.Fragment)
-        CheckDxil(try DecodeShader(a, DepthSampleVsDxilZ), Stage.Vertex)
-        CheckDxil(try DecodeShader(a, DepthSamplePsDxilZ), Stage.Fragment)
-        CheckDxil(try DecodeShader(a, DoubleCsDxilZ), Stage.Compute)
-        CheckDxil(try DecodeShader(a, PostInvertCsDxilZ), Stage.Compute)
-        CheckDxil(try DecodeShader(a, PrefixSumCsDxilZ), Stage.Compute)
-        CheckDxil(try DecodeShader(a, PinningIdsVsDxilZ), Stage.Vertex)
-        CheckDxil(try DecodeShader(a, PinningIdsPsDxilZ), Stage.Fragment)
-        CheckDxil(try DecodeShader(a, HistogramCsDxilZ), Stage.Compute)
-        CheckDxil(try DecodeShader(a, BitonicSortCsDxilZ), Stage.Compute)
-        CheckDxil(try DecodeShader(a, RayQueryCsDxilZ), Stage.Compute)
-        CheckDxil(try DecodeShader(a, ShiftCsDxilZ), Stage.Compute)
+        CheckDxil(try DecodeShader(a, TriVsDxilZ), .Vertex)
+        CheckDxil(try DecodeShader(a, TriPsDxilZ), .Fragment)
+        CheckDxil(try DecodeShader(a, QuadVsDxilZ), .Vertex)
+        CheckDxil(try DecodeShader(a, QuadPsDxilZ), .Fragment)
+        CheckDxil(try DecodeShader(a, TexturedQuadVsDxilZ), .Vertex)
+        CheckDxil(try DecodeShader(a, TexturedQuadPsDxilZ), .Fragment)
+        CheckDxil(try DecodeShader(a, DepthCubeVsDxilZ), .Vertex)
+        CheckDxil(try DecodeShader(a, DepthCubePsDxilZ), .Fragment)
+        CheckDxil(try DecodeShader(a, InstancedVsDxilZ), .Vertex)
+        CheckDxil(try DecodeShader(a, InstancedPsDxilZ), .Fragment)
+        CheckDxil(try DecodeShader(a, BlendMsaaVsDxilZ), .Vertex)
+        CheckDxil(try DecodeShader(a, BlendMsaaPsDxilZ), .Fragment)
+        CheckDxil(try DecodeShader(a, DepthSampleVsDxilZ), .Vertex)
+        CheckDxil(try DecodeShader(a, DepthSamplePsDxilZ), .Fragment)
+        CheckDxil(try DecodeShader(a, DoubleCsDxilZ), .Compute)
+        CheckDxil(try DecodeShader(a, PostInvertCsDxilZ), .Compute)
+        CheckDxil(try DecodeShader(a, PrefixSumCsDxilZ), .Compute)
+        CheckDxil(try DecodeShader(a, PinningIdsVsDxilZ), .Vertex)
+        CheckDxil(try DecodeShader(a, PinningIdsPsDxilZ), .Fragment)
+        CheckDxil(try DecodeShader(a, HistogramCsDxilZ), .Compute)
+        CheckDxil(try DecodeShader(a, BitonicSortCsDxilZ), .Compute)
+        CheckDxil(try DecodeShader(a, RayQueryCsDxilZ), .Compute)
+        CheckDxil(try DecodeShader(a, ShiftCsDxilZ), .Compute)
     }
 }
 
@@ -40,8 +40,8 @@ test "dxil refuses unsigned zero hash, wrong stage, truncated header, and bad pa
     base := try DecodeShader(a, TriVsDxilZ)
 
     // Wrong stage
-    CheckDxil(base, Stage.Fragment) else e {
-        Assert(e.misuse == Misuse.StageMismatch)
+    CheckDxil(base, .Fragment) else e {
+        Assert(e.misuse == .StageMismatch)
     }
 
     // Unsigned (zeroed 16-byte digest)
@@ -50,27 +50,27 @@ test "dxil refuses unsigned zero hash, wrong stage, truncated header, and bad pa
     for i in 4..20 {
         unsigned[i] = 0
     }
-    CheckDxil(unsigned[..], Stage.Vertex) else e {
-        Assert(e.misuse == Misuse.UnsignedDxil)
+    CheckDxil(unsigned[..], .Vertex) else e {
+        Assert(e.misuse == .UnsignedDxil)
     }
 
     // Size mismatch
     var bad_len := try a.Slice[u8](base.Len() - 4)
     (mut bad_len).CopyFrom(base[0..(base.Len() - 4)])
-    CheckDxil(bad_len[..], Stage.Vertex) else e {
-        Assert(e.misuse == Misuse.BadShader)
+    CheckDxil(bad_len[..], .Vertex) else e {
+        Assert(e.misuse == .BadShader)
     }
 
     // Bad magic
     var bad_magic := try a.Slice[u8](base.Len())
     (mut bad_magic).CopyFrom(base)
     bad_magic[0] = 0
-    CheckDxil(bad_magic[..], Stage.Vertex) else e {
-        Assert(e.misuse == Misuse.BadShader)
+    CheckDxil(bad_magic[..], .Vertex) else e {
+        Assert(e.misuse == .BadShader)
     }
 
     // Truncated short buffer
-    CheckDxil(base[0..16], Stage.Vertex) else e {
-        Assert(e.misuse == Misuse.BadShader)
+    CheckDxil(base[0..16], .Vertex) else e {
+        Assert(e.misuse == .BadShader)
     }
 }

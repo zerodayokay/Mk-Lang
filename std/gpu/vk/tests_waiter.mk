@@ -148,10 +148,7 @@ test "vk waiter: a wait ends with its serial, and a cancelled one can be repeate
     scope s := sys.io.Scope() {
         s.CancelAfter(time.Millis(5))
         WaitForSerial(mut st, sys.io, 3) else e {
-            match e {
-                Canceled { canceled = true }
-                _ {}
-            }
+            if e is Canceled { canceled = true }
         }
     }
     Assert(canceled)

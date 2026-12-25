@@ -46,7 +46,6 @@ EpBox[T].New(h: &Heap, x: T): OutOfMemory!EpBox[T] from h, x {
 
 // Returns another handle on the same box. O(1); allocates nothing.
 EpBox[T].Clone(&self, h: &Heap): EpBox[T] from h {
-    _ = h
     c := EpCount(self.ptr)
     if c.Add(1) == EpMaxCount {
         _ = c.Add(-1)

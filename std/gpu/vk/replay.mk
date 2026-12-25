@@ -165,7 +165,7 @@ ReplayBeginRendering(
             vrec := st.views[Cast[int](view_id)]
             if vrec.is_swapchain {
                 sc := &st.swapchains[Cast[int](vrec.sc_id)]
-                img := &sc.images[int(vrec.sc_img_idx)]
+                img := &sc.images[vrec.sc_img_idx]
                 vk_img := img.vk_image
                 old_lay := if !img.ever_rendered || cload != 1 { vulkan.VkImageLayoutUndefined } else { vulkan.VkImageLayoutPresentSrcKhr }
                 if TrackerEnabled() && old_lay != vulkan.VkImageLayoutUndefined && img.tracked_layout != old_lay {
@@ -179,7 +179,7 @@ ReplayBeginRendering(
                     src_st, 0,
                     vulkan.VkPipelineStage2ColorAttachmentOutputBit, vulkan.VkAccess2ColorAttachmentReadBit | vulkan.VkAccess2ColorAttachmentWriteBit,
                 )
-                st.swapchains[Cast[int](vrec.sc_id)].images[int(vrec.sc_img_idx)].tracked_layout = vulkan.VkImageLayoutColorAttachmentOptimal
+                st.swapchains[Cast[int](vrec.sc_id)].images[vrec.sc_img_idx].tracked_layout = vulkan.VkImageLayoutColorAttachmentOptimal
                 rs.active_swap_views[rs.active_swap_cnt] = view_id
                 rs.active_swap_cnt += 1
             } else {
@@ -326,7 +326,7 @@ ReplayEndRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkCom
         st.dev_d.vk_cmd_end_rendering.Must()(cmd)
         for si in 0..rs.active_swap_cnt {
             vrec := st.views[Cast[int](rs.active_swap_views[si])]
-            vk_img := st.swapchains[Cast[int](vrec.sc_id)].images[int(vrec.sc_img_idx)].vk_image
+            vk_img := st.swapchains[Cast[int](vrec.sc_id)].images[vrec.sc_img_idx].vk_image
             EmitSingleImageBarrier(
                 &st, cmd, HandleFrom[vulkan.VkImageT](vk_img), Cast[u32](vulkan.VkImageAspectColorBit),
                 0, 1, 0, 1,
@@ -334,8 +334,8 @@ ReplayEndRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkCom
                 vulkan.VkPipelineStage2ColorAttachmentOutputBit, vulkan.VkAccess2ColorAttachmentWriteBit,
                 vulkan.VkPipelineStage2None, 0,
             )
-            st.swapchains[Cast[int](vrec.sc_id)].images[int(vrec.sc_img_idx)].ever_rendered = true
-            st.swapchains[Cast[int](vrec.sc_id)].images[int(vrec.sc_img_idx)].tracked_layout = vulkan.VkImageLayoutPresentSrcKhr
+            st.swapchains[Cast[int](vrec.sc_id)].images[vrec.sc_img_idx].ever_rendered = true
+            st.swapchains[Cast[int](vrec.sc_id)].images[vrec.sc_img_idx].tracked_layout = vulkan.VkImageLayoutPresentSrcKhr
         }
     }
     rs.active_swap_cnt = 0
@@ -395,7 +395,7 @@ ReplayStreamChunks(
                         gi := Cast[u32](UnpackOpFlags(w0))
                         dc := Cast[int](UnpackOpArg(w0))
                         bg_id := words[wi + 1]
-                        rs.bound_bgs[int(gi)] = bg_id
+                        rs.bound_bgs[gi] = bg_id
                         bg := &st.bind_groups[Cast[int](bg_id)]
                         if TrackerEnabled() {
                             for vi in 0..bg.tex_views.Len() {

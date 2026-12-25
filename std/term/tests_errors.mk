@@ -33,12 +33,12 @@ CheckName(r: core.IoResult): str {
 }
 
 test "Open's runtime answer of Other with no OS code (a refused handle record) is OutOfMemory, and Check keeps Device for TermMode's short buffer" {
-    refused := core.IoResult(value: 0, err: core.SysErr.Other, os: 0)
+    refused := core.IoResult(value: 0, err: .Other, os: 0)
     Assert(OpenName(refused) == "OutOfMemory")
     Assert(CheckName(refused) == "Device0")
     // An OS code is the terminal's refusal, and no terminal stays
     // NotTerminal.
-    Assert(OpenName(core.IoResult(value: 0, err: core.SysErr.Other, os: 13)) == "Device")
-    Assert(OpenName(core.IoResult(value: 0, err: core.SysErr.NotFound, os: 6)) == "NotTerminal")
-    Assert(OpenName(core.IoResult(value: 3, err: core.SysErr.None, os: 0)) == "ok")
+    Assert(OpenName(core.IoResult(value: 0, err: .Other, os: 13)) == "Device")
+    Assert(OpenName(core.IoResult(value: 0, err: .NotFound, os: 6)) == "NotTerminal")
+    Assert(OpenName(core.IoResult(value: 3, err: .None, os: 0)) == "ok")
 }

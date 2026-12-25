@@ -120,10 +120,7 @@ QConn.DrainIncomingNonBlocking(&self, nc: Io) {
 // Handles a socket receive error on the client UDP socket (ICMP Refused fails
 // dial only during handshake, ignored after, Section 3.6.7).
 QConn.HandleRecvError(&self, nc: Io, err_rx: &net.Error) {
-    is_icmp := match *err_rx {
-        net.Refused | net.Reset | net.Unreachable { true }
-        _ { false }
-    }
+    is_icmp := *err_rx is net.Refused | net.Reset | net.Unreachable
     var g := self.eng.Lock(nc).Must()
     e := g.Mut()
     if is_icmp && e.hs_state >= HsComplete {
@@ -145,7 +142,7 @@ QConn.BuildEndpointCloseState(
 ): ?(len: int, until: time.Instant, val_addr: net.Addr, has_val: bool) {
     var g := self.eng.Lock(nc).Must()
     e := g.Mut()
-    if e.close.phase != ClosePhase.Closing {
+    if e.close.phase != .Closing {
         g.Unlock()
         return none
     }
@@ -193,7 +190,7 @@ impl lead.Driven for QConn {
         e := g.Mut()
         if e.PartyReady(p) {
             g.Unlock()
-            return lead.Step.Done
+            return .Done
         }
         if e.tok.Enter(p) {
             var dl := e.next_timer
@@ -208,11 +205,11 @@ impl lead.Driven for QConn {
                 dl = EarliestInstant(dl, some(cap))
             }
             g.Unlock()
-            return lead.Step.Lead(deadline: dl)
+            return .Lead(deadline: dl)
         }
         dl := e.next_timer
         g.Unlock()
-        return lead.Step.Wait(deadline: dl)
+        return .Wait(deadline: dl)
     }
 
     Lead(&self, io: Io, nc: Io, deadline: ?time.Instant): Canceled!void {

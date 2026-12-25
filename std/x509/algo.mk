@@ -166,11 +166,7 @@ PssOf(der: []u8, p: &El): Malformed!u8 {
 
 // AlgHash is the hash an algorithm signs with.
 AlgHash(code: u8): crypto.HashKind {
-    if code == AlgRsaSha384 || code == AlgPssSha384 || code == AlgEcdsaSha384 {
-        return crypto.HashKind.Sha384
-    }
-    if code == AlgRsaSha512 || code == AlgPssSha512 || code == AlgEcdsaSha512 {
-        return crypto.HashKind.Sha512
-    }
-    return crypto.HashKind.Sha256
+    if code == AlgRsaSha384 || code == AlgPssSha384 || code == AlgEcdsaSha384 { return .Sha384 }
+    if code == AlgRsaSha512 || code == AlgPssSha512 || code == AlgEcdsaSha512 { return .Sha512 }
+    return .Sha256
 }

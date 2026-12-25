@@ -204,8 +204,8 @@ test "Set adds, finds and removes members" (sys: &System) {
 // TmFreeKey is key i of the free test: "the long key number i" when 3
 // divides i, else "k" and i.
 TmFreeKey(ar: &Arena, i: int): OutOfMemory!str from ar {
-    if i % 3 == 0 { return try ar.Fmt("the long key number {i}", (i)) }
-    return try ar.Fmt("k{i}", (i))
+    if i % 3 == 0 { return try ar.Fmt("the long key number {i}") }
+    return try ar.Fmt("k{i}")
 }
 
 test "HeapMap and TextMap free every byte" (sys: &System) {
@@ -397,7 +397,7 @@ test "NewKeyed maps hold their keys through growth and removal" (sys: &System) {
             _ = st.Add(i)
             h.Set(a, i, i)
         }
-        k := try sys.arena.Fmt("{i}", (i))
+        k := try sys.arena.Fmt("{i}")
         _ = try t.Ensure(a, k, i)
     }
     for i in 0..4_000 {
@@ -405,12 +405,12 @@ test "NewKeyed maps hold their keys through growth and removal" (sys: &System) {
             _ = m.Remove(&i)
             _ = st.Remove(&i)
             _ = h.Remove(&i)
-            k := try sys.arena.Fmt("{i}", (i))
+            k := try sys.arena.Fmt("{i}")
             _ = t.Remove(a, k)
         }
     }
     for i in 0..4_000 {
-        k := try sys.arena.Fmt("{i}", (i))
+        k := try sys.arena.Fmt("{i}")
         p := i % 4 == 0
         Assert(m.Has(&i) == p && st.Has(&i) == p && h.Get(&i).IsSome() == p && t.Get(k).IsSome() == p)
     }

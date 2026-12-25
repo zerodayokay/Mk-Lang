@@ -73,35 +73,35 @@ export struct Field {
 
 /// A string-valued structured log field. O(1); allocates nothing.
 export Field.Str(key: str, value: str): Field from key, value {
-    return Field(key, value: FieldValue.Str(s: value))
+    return Field(key, value: .Str(s: value))
 }
 
 /// A signed 64-bit integer structured log field. O(1); allocates nothing.
 export Field.Int(key: str, value: i64): Field from key {
-    return Field(key, value: FieldValue.Int(i: value))
+    return Field(key, value: .Int(i: value))
 }
 
 /// A boolean structured log field. O(1); allocates nothing.
 export Field.Bool(key: str, value: bool): Field from key {
-    return Field(key, value: FieldValue.Bool(b: value))
+    return Field(key, value: .Bool(b: value))
 }
 
 /// A floating-point structured log field (NaN and infinities serialize as
 /// JSON null to preserve RFC 8259 validity). O(1); allocates nothing.
 export Field.Float(key: str, value: f64): Field from key {
-    return Field(key, value: FieldValue.Float(f: value))
+    return Field(key, value: .Float(f: value))
 }
 
 /// A logger that writes compact RFC 8259 JSON lines to w and drops calls below
 /// level. O(1); allocates nothing.
 export Logger.NewJson(w: mut Writer, level: Level): Logger from w {
-    return Logger(w, level, clock: none, start: 0, format: LogFormat.Json)
+    return Logger(w, level, clock: none, start: 0, format: .Json)
 }
 
 /// A JSON logger whose records start with `"ts":S.UUUUUU` read from io's
 /// monotonic clock relative to creation time. O(1); allocates nothing.
 export Logger.NewJsonTimed(io: Io, w: mut Writer, level: Level): Logger from w {
-    return Logger(w, level, clock: some(io), start: core.IoNow(io).value, format: LogFormat.Json)
+    return Logger(w, level, clock: some(io), start: core.IoNow(io).value, format: .Json)
 }
 
 /// Returns this logger configured to emit lines in format (LogFormat.Text or
@@ -204,8 +204,8 @@ WriteJsonEscape(w: mut Writer, c: u8): WriteError!void {
             0x75,
             AsciiZero,
             AsciiZero,
-            hex[int(c >> 4)],
-            hex[int(c & 0x0F)],
+            hex[c >> 4],
+            hex[c & 0x0F],
         ]
         try w.Bytes(&u)
     }
@@ -251,7 +251,7 @@ WriteJsonField(w: mut Writer, f: &Field): WriteError!void {
             try WriteJsonQuoted(w, *s)
         }
         .Int(i) {
-            try (*i).Format(w)
+            try i.Format(w)
         }
         .Bool(b) {
             try w.Str(if *b { "true" } else { "false" })
@@ -276,13 +276,10 @@ view struct JsonEscOut {
 const JsonEscPort = core.WritePortMut[JsonEscOut].New(JsonEscWrite, JsonEscFlush)
 
 JsonEscWrite(s: mut JsonEscOut, io: Io, b: []u8): WriteError!void {
-    _ = io
     try WriteJsonEscapedBytes(mut s.w, b)
 }
 
 JsonEscFlush(s: mut JsonEscOut, io: Io): WriteError!void {
-    _ = s
-    _ = io
 }
 
 // JsonPrintLine formats Logger.Log in Format.Json through LinePort so lines of
@@ -426,8 +423,8 @@ JsonBuf.PutEscByte(mut self, c: u8): bool {
         0x75,
         AsciiZero,
         AsciiZero,
-        hex[int(c >> 4)],
-        hex[int(c & 0x0F)],
+        hex[c >> 4],
+        hex[c & 0x0F],
     ]
     return self.PutBytes(&u)
 }
@@ -466,13 +463,13 @@ PutFieldBuf(jb: mut JsonBuf, f: &Field) {
     if ok {
         match &f.value {
             .Str(s) {
-                ok = jb.PutStr("\"") && jb.PutEscaped((*s).AsBytes()) && jb.PutStr("\"")
+                ok = jb.PutStr("\"") && jb.PutEscaped(s.AsBytes()) && jb.PutStr("\"")
             }
             .Int(i) {
                 var tmp: [32]u8 = [0; 32]
                 var c := core.Capped.New(mut tmp)
                 var w := c.Writer()
-                (*i).Format(mut w) else {
+                i.Format(mut w) else {
                     ok = false
                 }
                 if ok {
@@ -548,13 +545,10 @@ FormatSinkJsonFields(
 const SinkJsonEscPort = core.WritePortMut[JsonBuf].New(SinkJsonEscWrite, SinkJsonEscFlush)
 
 SinkJsonEscWrite(s: mut JsonBuf, io: Io, b: []u8): WriteError!void {
-    _ = io
     _ = s.PutEscaped(b)
 }
 
 SinkJsonEscFlush(s: mut JsonBuf, io: Io): WriteError!void {
-    _ = s
-    _ = io
 }
 
 // FormatSinkJsonPrint formats Sink.Log in LogFormat.Json into buf (<= RecordMax)

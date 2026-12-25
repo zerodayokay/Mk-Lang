@@ -320,7 +320,7 @@ Client.ClaimMuxOrDial(
 ): Error!MuxClaimKind {
     nc := io.NoCancel()
     a := self.heap.Alloc()
-    if key.n < 0 { return MuxClaimKind.MuxFull }
+    if key.n < 0 { return .MuxFull }
     for {
         try CancelCheck(io)
         now := time.Now(nc)
@@ -348,7 +348,7 @@ Client.ClaimMuxOrDial(
                 }
                 if matches && !draining && idle_ok {
                     mg.Unlock()
-                    return MuxClaimKind.MuxGot(idx: i, gen_)
+                    return .MuxGot(idx: i, gen_)
                 }
                 if matches && !idle_ok && !draining {
                     m.draining = true
@@ -419,7 +419,7 @@ Client.ClaimMuxOrDial(
             sl := MuxSlotAt(&self.mux, i)
             if gen_ := sl.TryStartDial(key, now) {
                 dg.Unlock()
-                return MuxClaimKind.MuxDial(idx: i, gen_)
+                return .MuxDial(idx: i, gen_)
             }
         }
         dg.Unlock()
@@ -450,6 +450,6 @@ Client.ClaimMuxOrDial(
             }
         }
         if evicted { continue }
-        return MuxClaimKind.MuxFull
+        return .MuxFull
     }
 }

@@ -49,7 +49,7 @@ const ZoneBytes: int = 172
 // FailCall is Fail for the calls of this file: ERROR_NOT_SUPPORTED and
 // ERROR_CALL_NOT_IMPLEMENTED are Unsupported, the rest MapError's.
 FailCall(e: u32): OsResult {
-    if e == 50 || e == 120 { return OsResult(value: 0, err: core.SysErr.Unsupported, os: i64(e)) }
+    if e == 50 || e == 120 { return OsResult(value: 0, err: .Unsupported, os: i64(e)) }
     return Fail(e)
 }
 
@@ -92,7 +92,7 @@ Narrowed(p: *u16, units: int, out: mut []u8): int {
 /// position), so std.task calls this only for a synchronous handle.
 /// O(1): one system call; allocates nothing.
 export Seek(h: uint, off: i64, whence: u32): OsResult {
-    if whence > 2 { return FailWith(core.SysErr.Other) }
+    if whence > 2 { return FailWith(.Other) }
     var pos: i64 = 0
     unsafe "kernel32; pos is in this frame" {
         if SetFilePointerEx(h, off, raw.OfMut(mut pos), whence) == 0 { return LastCall() }
@@ -174,11 +174,11 @@ export FileUnlock(h: uint): OsResult {
 /// with a view open, so the view cannot fault that way.
 /// O(1) system calls; allocates nothing but the view.
 export MapFile(h: uint, off: i64, len: int, w: mut core.IoWords): OsResult {
-    if off < 0 || len <= 0 { return FailWith(core.SysErr.Other) }
+    if off < 0 || len <= 0 { return FailWith(.Other) }
     base := off - (off % MapGranularity)
     delta := off - base
     total := i64(len) + delta
-    if total < i64(len) { return FailWith(core.SysErr.Other) }
+    if total < i64(len) { return FailWith(.Other) }
     unsafe "kernel32; the section handle is closed on every path" {
         m := CreateFileMappingW(h, raw.Null[u8](), PageReadOnly, 0, 0, raw.Null[u16]())
         if m == 0 { return LastCall() }
@@ -233,7 +233,7 @@ ModeOf(attr: u32): i64 {
 export StatEx(p: []u8, nofollow: bool, w: mut core.IoWords): OsResult {
     var small: [1024]u16 = [0; 1024]
     wp := WidePath(PathOf(p), mut small)
-    if wp.err != core.SysErr.None { return FailWith(wp.err) }
+    if wp.err != .None { return FailWith(wp.err) }
     var r := Ok(0)
     if !AttributesStep(p) {
         r = StatExOpen(wp.p, nofollow, w)
@@ -404,10 +404,10 @@ export SetModified(p: []u8, nanos: i64): OsResult {
         ticks -= 1
     }
     ft := ticks +% UnixEpoch
-    if ft <= 0 { return FailWith(core.SysErr.Other) }
+    if ft <= 0 { return FailWith(.Other) }
     var small: [1024]u16 = [0; 1024]
     wp := WidePath(PathOf(p), mut small)
-    if wp.err != core.SysErr.None { return FailWith(wp.err) }
+    if wp.err != .None { return FailWith(wp.err) }
     var r := Ok(0)
     var basic: [5]u64 = [0, 0, Trunc[u64](ft), 0, 0]
     unsafe "kernel32; wp.p is NUL-terminated, basic is a FILE_BASIC_INFO, the handle is closed below" {
@@ -442,7 +442,7 @@ export SetModified(p: []u8, nanos: i64): OsResult {
 export SetMode(p: []u8, mode: u32): OsResult {
     var small: [1024]u16 = [0; 1024]
     wp := WidePath(PathOf(p), mut small)
-    if wp.err != core.SysErr.None { return FailWith(wp.err) }
+    if wp.err != .None { return FailWith(wp.err) }
     var r := Ok(0)
     unsafe "kernel32; wp.p is NUL-terminated" {
         a := GetFileAttributesW(wp.p)
@@ -493,9 +493,9 @@ export Symlink(target: []u8, link: []u8): OsResult {
         PathOf(target),
         mut ts,
     ) } else { WideGrown(PathOf(target), mut ts) }
-    if t.err != core.SysErr.None { return FailWith(t.err) }
+    if t.err != .None { return FailWith(t.err) }
     l := WidePath(PathOf(link), mut ls)
-    if l.err != core.SysErr.None {
+    if l.err != .None {
         FreePath(t)
         return FailWith(l.err)
     }
@@ -518,7 +518,7 @@ export Symlink(target: []u8, link: []u8): OsResult {
             e := GetLastError()
             r = if e == 1314 { OsResult(
                 value: 0,
-                err: core.SysErr.Unsupported,
+                err: .Unsupported,
                 os: i64(e),
             ) } else { FailCall(e) }
         }
@@ -612,7 +612,7 @@ LinkIsDir(target: []u8, link: []u8): bool {
 // long path, given back.
 WideIsDir(path: str, small: mut []u16): bool {
     w := WidePath(path, small)
-    if w.err != core.SysErr.None { return false }
+    if w.err != .None { return false }
     dir := IsDir(w.p)
     FreePath(w)
     return dir
@@ -627,7 +627,7 @@ WideIsDir(path: str, small: mut []u16): bool {
 // unless small is too short; the pages are written, so the caller may
 // rewrite units in place (Symlink's '/').
 WideGrown(path: str, small: mut []u16): WPath {
-    var r := WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: core.SysErr.InvalidPath)
+    var r := WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: .InvalidPath)
     b := path.AsBytes()
     for x in b {
         if x == 0 { return r }
@@ -637,7 +637,7 @@ WideGrown(path: str, small: mut []u16): WPath {
     if n == WideBad { return r }
     if n > 0 {
         r.p = raw.DataMut(small)
-        r.err = core.SysErr.None
+        r.err = .None
         return r
     }
     unsafe "the pages mapped here hold a unit per byte and the NUL" {
@@ -645,7 +645,7 @@ WideGrown(path: str, small: mut []u16): WPath {
         m := Reserve(bytes, 4096)
         if raw.IsNull(m) || !Commit(m, bytes) {
             FreeMap(m, bytes)
-            r.err = core.SysErr.Other
+            r.err = .Other
             return r
         }
         p := raw.PtrCast[u8, u16](m)
@@ -658,7 +658,7 @@ WideGrown(path: str, small: mut []u16): WPath {
         r.p = p
         r.map = m
         r.bytes = bytes
-        r.err = core.SysErr.None
+        r.err = .None
         return r
     }
 }
@@ -674,7 +674,7 @@ WideGrown(path: str, small: mut []u16): WPath {
 export ReadLink(p: []u8, out: mut []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
     wp := WidePath(PathOf(p), mut small)
-    if wp.err != core.SysErr.None { return FailWith(wp.err) }
+    if wp.err != .None { return FailWith(wp.err) }
     var data: [2048]u64 = [0; 2048]
     var r := Ok(0)
     unsafe "kernel32; wp.p is NUL-terminated, data holds ReparseBytes bytes, the handle is closed below" {
@@ -717,16 +717,16 @@ ReparseTarget(d: *u8, n: int, out: mut []u8): OsResult {
     } else if tag == TagMountPoint {
         start = 16
     } else {
-        return OsResult(value: 0, err: core.SysErr.Other, os: i64(NoReparsePoint))
+        return OsResult(value: 0, err: .Other, os: i64(NoReparsePoint))
     }
-    if n < start { return FailWith(core.SysErr.Other) }
+    if n < start { return FailWith(.Other) }
     var off := int(Get16(d, 8))
     var len := int(Get16(d, 10))
     if len == 0 {
         off = int(Get16(d, 12))
         len = int(Get16(d, 14))
     }
-    if start + off + len > n || len % 2 != 0 { return FailWith(core.SysErr.Other) }
+    if start + off + len > n || len % 2 != 0 { return FailWith(.Other) }
     unsafe "the name lies inside the n bytes the call filled" {
         var q := raw.PtrCast[u8, u16](raw.Offset(d, start + off))
         var units := len / 2
@@ -778,7 +778,7 @@ export Cwd(out: mut []u8): OsResult {
     unsafe "kernel32; buf holds MaxPathUnits units" {
         n := GetCurrentDirectoryW(Trunc[u32](MaxPathUnits), raw.DataMut(mut buf))
         if n == 0 { return LastCall() }
-        if int(n) >= MaxPathUnits { return FailWith(core.SysErr.Other) }
+        if int(n) >= MaxPathUnits { return FailWith(.Other) }
         return Ok(i64(Narrowed(raw.Data(&buf), int(n), out)))
     }
 }
@@ -793,12 +793,12 @@ export Cwd(out: mut []u8): OsResult {
 export Absolute(p: []u8, out: mut []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WideGrown(PathOf(p), mut small)
-    if w.err != core.SysErr.None { return FailWith(w.err) }
+    if w.err != .None { return FailWith(w.err) }
     var r := Ok(0)
     var buf: [32768]u16 = [0; 32768]
     unsafe "kernel32; w.p is NUL-terminated, buf holds MaxPathUnits units" {
         n := GetFullPathNameW(w.p, Trunc[u32](MaxPathUnits), raw.DataMut(mut buf), raw.Null[u8]())
-        r = if n == 0 { LastCall() } else if int(n) >= MaxPathUnits { FailWith(core.SysErr.Other) } else { Ok(i64(Narrowed(
+        r = if n == 0 { LastCall() } else if int(n) >= MaxPathUnits { FailWith(.Other) } else { Ok(i64(Narrowed(
             raw.Data(&buf),
             int(n),
             out,
@@ -826,9 +826,9 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     var sa: [1024]u16 = [0; 1024]
     var sb: [1024]u16 = [0; 1024]
     a := WidePath(PathOf(src), mut sa)
-    if a.err != core.SysErr.None { return FailWith(a.err) }
+    if a.err != .None { return FailWith(a.err) }
     b := WidePath(PathOf(dst), mut sb)
-    if b.err != core.SysErr.None {
+    if b.err != .None {
         FreePath(a)
         return FailWith(b.err)
     }
@@ -847,7 +847,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
             // 1235 ERROR_REQUEST_ABORTED (pbCancel), 995
             // ERROR_OPERATION_ABORTED (CancelSynchronousIo): Canceled once
             // the word is set; a stray abort is the OS's error.
-            r = if (e == 1235 || e == 995) && CopyStopped(stop) { FailWith(core.SysErr.Canceled) } else { FailCall(e) }
+            r = if (e == 1235 || e == 995) && CopyStopped(stop) { FailWith(.Canceled) } else { FailCall(e) }
         } else {
             d := raw.PtrCast[u64, u8](raw.DataMut(mut fa))
             if GetFileAttributesExW(b.p, 0, d) == 0 {
@@ -880,8 +880,8 @@ CopyStopped(stop: *u32): bool {
 /// option, or a value outside its field, is Other with no call.
 /// O(1): one or two calls; allocates nothing.
 export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
-    if b < 0 || b > 0x7FFF_FFFF || c < 0 || c > 0x7FFF_FFFF { return FailWith(core.SysErr.Other) }
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if b < 0 || b > 0x7FFF_FFFF || c < 0 || c > 0x7FFF_FFFF { return FailWith(.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     if opt == core.IoSockReuseAddr { return Ok(0) }
     var v: [1]u32 = [Trunc[u32](b)]
     var level := SolSocket
@@ -896,7 +896,7 @@ export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
     } else if opt == core.IoSockSendBuffer {
         name = SoSndBufWin
     } else if opt == core.IoSockLinger {
-        if c > 0xFFFF { return FailWith(core.SysErr.Other) }
+        if c > 0xFFFF { return FailWith(.Other) }
         name = SoLingerWin
         v[0] = (Trunc[u32](c) << 16) | (Trunc[u32](b) & 0xFFFF)
     } else if opt == core.IoSockDontFrag {
@@ -906,7 +906,7 @@ export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
         level = IpProtoIpv6Win
         name = Ipv6DontFragWin
     } else {
-        return FailWith(core.SysErr.Other)
+        return FailWith(.Other)
     }
     unsafe "Winsock; v holds 4 bytes" {
         if SetSockOpt(h, level, name, raw.PtrCast[u32, u8](raw.DataMut(mut v)), 4) != 0 {
@@ -935,7 +935,7 @@ export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
 /// its seconds). ReuseAddr, or an unknown option, is Other with no call.
 /// O(1): one or two calls; allocates nothing.
 export SocketOptionGet(h: uint, opt: i64): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     var level := SolSocket
     var name: i32 = 0
     if opt == core.IoSockNoDelay {
@@ -956,7 +956,7 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
         level = IpProtoIpv6Win
         name = Ipv6DontFragWin
     } else {
-        return FailWith(core.SysErr.Other)
+        return FailWith(.Other)
     }
     var v: [1]u32 = [0]
     var n: i32 = 4
@@ -973,7 +973,7 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
         if opt == core.IoSockLinger {
             return OsResult(
                 value: if (v[0] & 0xFFFF) != 0 { 1 } else { 0 },
-                err: core.SysErr.None,
+                err: .None,
                 os: i64(v[0] >> 16),
             )
         }
@@ -994,7 +994,7 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
                 idle = i64(w[0])
             }
         }
-        return OsResult(value, err: core.SysErr.None, os: idle)
+        return OsResult(value, err: .None, os: idle)
     }
 }
 
@@ -1002,16 +1002,14 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
 /// that is not connected is WSAENOTCONN, Other.
 /// O(1): one call; allocates nothing.
 export SocketPeer(h: uint, a: mut SockAddr): OsResult {
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if !WinsockReady() { return FailWith(.Other) }
     var sa: [4]u64 = [0; 4]
     var n: i32 = 32
     unsafe "sa holds 32 bytes" {
         if GetPeerNameRaw(h, raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.OfMut(mut n)) != 0 {
             return WsaFail()
         }
-        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) {
-            return FailWith(core.SysErr.InvalidAddress)
-        }
+        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) { return FailWith(.InvalidAddress) }
     }
     return Ok(0)
 }
@@ -1055,13 +1053,13 @@ export TermSize(h: uint, w: mut core.IoWords): OsResult {
 /// O(1): one system call; allocates nothing.
 export TimeZone(year: i64, out: mut []u8): OsResult {
     if year == 0 {
-        if out.Len() < DynamicZoneBytes { return FailWith(core.SysErr.Other) }
+        if out.Len() < DynamicZoneBytes { return FailWith(.Other) }
         unsafe "kernel32; out holds the record" {
             if GetDynamicTimeZoneInformation(raw.DataMut(out)) == 0xFFFF_FFFF { return LastCall() }
         }
         return Ok(i64(DynamicZoneBytes))
     }
-    if year < 1601 || year > 30827 || out.Len() < ZoneBytes { return FailWith(core.SysErr.Other) }
+    if year < 1601 || year > 30827 || out.Len() < ZoneBytes { return FailWith(.Other) }
     unsafe "kernel32; out holds the record" {
         if GetTimeZoneInformationForYear(Trunc[u16](year), raw.Null[u8](), raw.DataMut(out)) == 0 {
             return LastCall()

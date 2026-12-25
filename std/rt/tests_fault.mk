@@ -31,7 +31,7 @@ test "RT-FaultKind-SysGuard the system-stack guard page, the stack and their edg
     lo := raw.Addr(p) + g
     Assert(SlotTop(lo) == 0 && SlotTop(lo - g) == 0)
     SetSysStack(255, lo, lo + 4096)
-    if Target.os == Os.Linux || Target.os == Os.Macos {
+    if Target.os == .Linux || Target.os == .Macos {
         Assert(FkOf(2, lo - g) == 1)
         Assert(FkOf(2, lo - 1) == 1)
     } else {

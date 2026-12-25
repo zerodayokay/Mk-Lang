@@ -115,7 +115,7 @@ export Walk(h: &Heap, io: Io, root: str): Error|OutOfMemory!Walker from h {
 export Walker.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!?WalkEntry from a {
     if self.state == RootNext {
         path := try Path.New(a, self.buf[0..self.plen])
-        self.state = if self.root_kind == Kind.Dir { DirNext } else { Listing }
+        self.state = if self.root_kind == .Dir { DirNext } else { Listing }
         return some(WalkEntry(path, kind: self.root_kind, depth: 0))
     }
     if self.state == Pending { return some(try self.Deliver(a)) }
@@ -127,8 +127,8 @@ export Walker.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!?WalkEntry fr
         start := try self.NameStart(top.plen, PathWin(io))
         var st := Zero[core.IoStat]()
         r := core.IoReadDir(io, top.h, mut self.buf[start..start + NameRoom], mut st)
-        long := r.err == core.SysErr.NoSpace && r.value > i64(NameRoom)
-        if !long && r.err != core.SysErr.None && r.err != core.SysErr.Canceled {
+        long := r.err == .NoSpace && r.value > i64(NameRoom)
+        if !long && r.err != .None && r.err != .Canceled {
             // A directory that cannot be read: the walk goes on after it.
             self.Leave()
         }
@@ -155,7 +155,7 @@ export Walker.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!?WalkEntry fr
 Walker.Deliver(mut self, a: &Arena): OutOfMemory!WalkEntry from a {
     k := self.pending
     path := try Path.New(a, self.buf[0..self.plen])
-    self.state = if k == Kind.Dir { DirNext } else { Listing }
+    self.state = if k == .Dir { DirNext } else { Listing }
     return WalkEntry(path, kind: k, depth: self.levels.Len())
 }
 
@@ -169,8 +169,8 @@ Walker.Enter(mut self, io: Io): Error|OutOfMemory!void {
         top := self.levels[self.levels.Len() - 1]
         rt.DirOpenAt(io, top.h, self.buf[self.NameFrom(top.plen, PathWin(io))..self.plen])
     }
-    if r.err == core.SysErr.Canceled { fail Canceled }
-    if r.err != core.SysErr.None {
+    if r.err == .Canceled { fail Canceled }
+    if r.err != .None {
         self.state = Listing
         _ = try Check(r)
     }

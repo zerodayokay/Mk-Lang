@@ -36,10 +36,7 @@ export Matcher(g: mut Gen, t: Type, pattern: str) {
     re := CompileIn(a, pattern, MaxGenStates) else e {
         match e {
             Syntax(offset) {
-                msg := a.Fmt(
-                    "regex.Matcher: syntax error at byte {offset} of the pattern",
-                    (offset),
-                ) else {
+                msg := a.Fmt("regex.Matcher: syntax error at byte {offset} of the pattern") else {
                     g.FailOn(t, "regex.Matcher: syntax error in the pattern")
                     return
                 }

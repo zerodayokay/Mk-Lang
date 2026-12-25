@@ -468,7 +468,6 @@ CtEchoHandler(
     res: mut Response,
     link: &Link,
 ): Error!void {
-    _ = a
     if req.path == "/echo-ae" {
         ae := Lookup(req.headers, "accept-encoding") else { "" }
         try res.Body(ae.AsBytes())
@@ -515,7 +514,7 @@ CtEchoHandler(
     }
     if req.path == "/r-away" {
         res.Status(302)
-        try res.Header("Location", try a.Fmt("{alt}/hop", (alt: ctx.alt_base)))
+        try res.Header("Location", try a.Fmt("{ctx.alt_base}/hop"))
         return
     }
     if req.path == "/hop" {
@@ -529,10 +528,7 @@ CtEchoHandler(
         tr := Lookup(req.headers, "x-trace") else { "" }
         try res.Header(
             "Location",
-            try a.Fmt(
-                "{alt}/inspect?b={auth}{ck}{ck2}{pa}{wa}{pra}&tr={tr}",
-                (alt: ctx.alt_base, auth, ck, ck2, pa, wa, pra, tr),
-            ),
+            try a.Fmt("{ctx.alt_base}/inspect?b={auth}{ck}{ck2}{pa}{wa}{pra}&tr={tr}"),
         )
         return
     }
@@ -567,7 +563,7 @@ CtEchoHandler(
         acc := Lookup(req.headers, "accept") else { "-" }
         var buf := List[u8].New(a)
         head := try a.Fmt("m={m}|q={q}|auth={auth}|ck={ck}|ct={ct}|ce={ce}|cl={cl}|loc={loc}|tr={tr}|acc={acc}|b=",
-            (m: req.method, q: req.query, auth, ck, ct, ce, cl, loc, tr, acc))
+            (m: req.method, q: req.query))
         try {
             buf.Extend(head.AsBytes())
             buf.Extend(req.body)
@@ -687,10 +683,7 @@ CtBrRun(io: Io, h: &Heap, h2c: bool): bool {
         req := ClientRequest(method: "GET", url: &pu, headers: &no_hs, body: "".AsBytes())
         var got_err := false
         _ = c_def.Fetch(&ar, io, &req) else e {
-            match e {
-                ReadError { got_err = true }
-                _ {}
-            }
+            if e is ReadError { got_err = true }
         }
         ok = ok && got_err
         srv.Cancel()

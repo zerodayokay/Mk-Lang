@@ -9,7 +9,7 @@
 // error codes.
 
 TFlDummy(): SentFrame {
-    return SentFrame(kind: SentKind.Control(index: 0))
+    return SentFrame(kind: .Control(index: 0))
 }
 
 TFlCode(e: Error): u64 {

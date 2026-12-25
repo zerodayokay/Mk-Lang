@@ -168,16 +168,16 @@ Pump(
         free := cur.Len() - used
         w := if rem < free { rem + 1 } else { free }
         r := core.IoRead(io, st.h, mut cur[used..used + w], -1)
-        if r.err == core.SysErr.Canceled {
+        if r.err == .Canceled {
             st.canceled = true
             break
         }
-        if r.err == core.SysErr.Closed || r.err == core.SysErr.None && r.value == 0 {
+        if r.err == .Closed || r.err == .None && r.value == 0 {
             st.done = true
             break
         }
-        if r.err != core.SysErr.None || r.value < 0 || r.value > i64(w) {
-            os: i64 = if r.err != core.SysErr.None { r.os } else { 0 }
+        if r.err != .None || r.value < 0 || r.value > i64(w) {
+            os: i64 = if r.err != .None { r.os } else { 0 }
             Stop(s, io, c, FailOs, os)
             break
         }
@@ -205,13 +205,13 @@ Pump(
 Feed(s: &Scope, io: Io, data: []u8, st: mut In, c: &Ctl) {
     for st.n < data.Len() {
         r := core.IoWrite(io, st.h, data[st.n..], -1)
-        if r.err == core.SysErr.Canceled {
+        if r.err == .Canceled {
             st.canceled = true
             return
         }
-        if r.err == core.SysErr.Closed { break }
-        if r.err != core.SysErr.None || r.value <= 0 || r.value > i64(data.Len() - st.n) {
-            os: i64 = if r.err != core.SysErr.None { r.os } else { 0 }
+        if r.err == .Closed { break }
+        if r.err != .None || r.value <= 0 || r.value > i64(data.Len() - st.n) {
+            os: i64 = if r.err != .None { r.os } else { 0 }
             Stop(s, io, c, FailOs, os)
             return
         }
@@ -299,9 +299,9 @@ export Run(a: &Arena, io: Io, args: []str, input: []u8, limit: int): Error!Outpu
     if args.Len() == 0 { fail NotFound }
     var cmd := DefaultCommand
     cmd.args = args
-    cmd.stdin = if input.Len() == 0 { Stdio.Null } else { Stdio.Pipe }
-    cmd.stdout = Stdio.Pipe
-    cmd.stderr = Stdio.Pipe
+    cmd.stdin = if input.Len() == 0 { .Null } else { .Pipe }
+    cmd.stdout = .Pipe
+    cmd.stderr = .Pipe
     (child, stdin, stdout, stderr) := try Spawn(a, io, &cmd)
     // From here Run holds the handles itself: every path below closes
     // each end and reaps or waits for the child.

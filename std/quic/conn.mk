@@ -56,7 +56,7 @@ linear struct PartyInfo {
 }
 
 PartyInfo.New(a: &Alloc): PartyInfo {
-    return PartyInfo(want: PartyWant.Free, wait_ids: HeapList[i64].New(a), ready: none)
+    return PartyInfo(want: .Free, wait_ids: HeapList[i64].New(a), ready: none)
 }
 
 PartyInfo.Free(self, a: &Alloc) {
@@ -388,7 +388,7 @@ Engine.AllocParty(mut self, want: PartyWant): OutOfMemory!int {
 Engine.FreeParty(mut self, p: int) {
     if p < 0 || p >= self.parties.Len() { return }
     items := self.parties.ItemsMut()
-    items[p].want = PartyWant.Free
+    items[p].want = .Free
     items[p].ready = none
     items[p].wait_ids.Clear()
     if self.bucket_counts[p % NotifyBuckets] > 0 {
@@ -406,10 +406,10 @@ Engine.IsDead(&self): bool {
 Engine.ClosedError(&self): net.Error {
     if e := self.hs_net_err { return e }
     if e := self.hs_fault { return MapQuicError(&e, false) }
-    if self.close.phase == ClosePhase.Draining {
+    if self.close.phase == .Draining {
         return net.MuxClosed(code: self.close.code, app: self.close.app, peer: true)
     }
-    if self.close.phase == ClosePhase.Closing {
+    if self.close.phase == .Closing {
         return net.MuxClosed(code: self.close.code, app: self.close.app, peer: false)
     }
     return Closed
@@ -511,19 +511,19 @@ Engine.PartyReady(mut self, p: int): bool {
                 wid := self.parties[p].wait_ids[i]
                 if self.streams.IsReadable(wid) {
                     items := self.parties.ItemsMut()
-                    items[p].ready = some(net.MuxReady.Readable(index: i))
+                    items[p].ready = some(.Readable(index: i))
                     return true
                 }
             }
             if incoming {
                 if self.streams.HasAccept(false) {
                     items := self.parties.ItemsMut()
-                    items[p].ready = some(net.MuxReady.Incoming(uni: false))
+                    items[p].ready = some(.Incoming(uni: false))
                     return true
                 }
                 if self.streams.HasAccept(true) {
                     items := self.parties.ItemsMut()
-                    items[p].ready = some(net.MuxReady.Incoming(uni: true))
+                    items[p].ready = some(.Incoming(uni: true))
                     return true
                 }
             }
@@ -783,7 +783,7 @@ QConn.BeginHandshake(
         fail err
     }
     e.hs_state = HsRunning
-    party := e.AllocParty(PartyWant.Handshake(level: Space.Initial)) else {
+    party := e.AllocParty(.Handshake(level: .Initial)) else {
         g.Unlock()
         fail OutOfMemory
     }
@@ -886,9 +886,9 @@ QConn.FinishHandshakeSuccess(&self, nc: Io, party: int): net.Error!void {
         e.hs_done_pending = true
         e.keys.SetHandshakeConfirmed()
         e.keys.DiscardHandshake()
-        e.rec.Discard(Space.Handshake)
-        e.crypto.Discard(Space.Handshake)
-        e.acks.ClearSpace(Space.Handshake)
+        e.rec.Discard(.Handshake)
+        e.crypto.Discard(.Handshake)
+        e.acks.ClearSpace(.Handshake)
         e.rec.SetHandshakeConfirmed(true, now)
         if ep_q := &self.ep {
             if !e.ep_half_open_cleared {
@@ -992,7 +992,7 @@ QConn.TryReadCrypto(&self, nc: Io, party: int, level: Space, buf: mut []u8): net
         return n
     }
     items := e.parties.ItemsMut()
-    items[party].want = PartyWant.Handshake(level)
+    items[party].want = .Handshake(level)
     g.Unlock()
     return 0
 }
@@ -1042,22 +1042,22 @@ QConn.HsSecret(&self, level: Space, write: bool, suite: Suite, secret: []u8): ne
         // RFC 9001 4.1.3: reject unread CRYPTO bytes at the previous level.
         prev := match level {
             .Handshake { Space.Initial }
-            .App { Space.Handshake }
-            .Initial { Space.Initial }
+            .App { .Handshake }
+            .Initial { .Initial }
         }
-        if level != Space.Initial && e.crypto.UnreadBytes(prev) > 0 {
+        if level != .Initial && e.crypto.UnreadBytes(prev) > 0 {
             e.FailTransport(ErrProtocolViolation, 0, now)
-            e.hs_net_err = some(net.SecureFailed(why: net.SecureFailure.Protocol))
+            e.hs_net_err = some(net.SecureFailed(why: .Protocol))
             g.Unlock()
-            fail net.SecureFailed(why: net.SecureFailure.Protocol)
+            fail net.SecureFailed(why: .Protocol)
         }
     }
     e.keys.InstallSecret(e.h.Alloc(), level, write, suite, secret) else {
         e.FailTransport(ErrInternal, 0, now)
         g.Unlock()
-        fail net.SecureFailed(why: net.SecureFailure.Handshake)
+        fail net.SecureFailed(why: .Handshake)
     }
-    if level == Space.Handshake {
+    if level == .Handshake {
         e.rec.SetHandshakeKeys(true)
     }
     g.Unlock()
@@ -1116,7 +1116,7 @@ QConn.RecordHsAlert(&self, nc: Io, code: u8, now: time.Instant) {
     e := g.Mut()
     qcode := ErrCryptoBase + Cast[u64](code)
     e.FailTransport(qcode, 0, now)
-    e.hs_net_err = some(net.SecureFailed(why: net.SecureFailure.Handshake))
+    e.hs_net_err = some(net.SecureFailed(why: .Handshake))
     self.WakeSatisfied(e)
     g.Unlock()
 }

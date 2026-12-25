@@ -12,7 +12,6 @@
 
 import std.core
 import std.simd
-import std.text
 
 MustWtf8(bytes: []u8): Wtf8 from bytes {
     return Wtf8.From(bytes) else {
@@ -113,7 +112,7 @@ test "FromUtf16 and ToUtf16 lossless round-trip and CodePoints" (sys: &System) {
 
     var txt := Text.New(&ar)
     var tw := txt.Writer()
-    try Print(mut tw, "{w}", (w))
+    try Print(mut tw, "{w}")
     Assert(txt.Done() == lossy)
 
     var h1 := core.NewHasher()
@@ -172,13 +171,13 @@ test "NormalizeWtf8 follows ECMA-262 surrogate isolation across Nfc/Nfd/Nfkc/Nfk
     in_units := [u16(0x0065), u16(0x0301), u16(0xD800), u16(0x00E9), u16(0xDC00), u16(0xFB01)]
     w := try FromUtf16(&ar, &in_units)
 
-    w_nfc := try NormalizeWtf8(&ar, w, text.Form.Nfc)
+    w_nfc := try NormalizeWtf8(&ar, w, .Nfc)
     Assert(simd.Equal16(
         try ToUtf16(&ar, w_nfc),
         &[u16(0x00E9), u16(0xD800), u16(0x00E9), u16(0xDC00), u16(0xFB01)],
     ))
 
-    w_nfd := try NormalizeWtf8(&ar, w, text.Form.Nfd)
+    w_nfd := try NormalizeWtf8(&ar, w, .Nfd)
     Assert(simd.Equal16(
         try ToUtf16(&ar, w_nfd),
         &[
@@ -192,13 +191,13 @@ test "NormalizeWtf8 follows ECMA-262 surrogate isolation across Nfc/Nfd/Nfkc/Nfk
         ],
     ))
 
-    w_nfkc := try NormalizeWtf8(&ar, w, text.Form.Nfkc)
+    w_nfkc := try NormalizeWtf8(&ar, w, .Nfkc)
     Assert(simd.Equal16(
         try ToUtf16(&ar, w_nfkc),
         &[u16(0x00E9), u16(0xD800), u16(0x00E9), u16(0xDC00), u16(0x0066), u16(0x0069)],
     ))
 
-    w_nfkd := try NormalizeWtf8(&ar, w, text.Form.Nfkd)
+    w_nfkd := try NormalizeWtf8(&ar, w, .Nfkd)
     Assert(simd.Equal16(
         try ToUtf16(&ar, w_nfkd),
         &[
@@ -218,7 +217,7 @@ test "NormalizeWtf8 follows ECMA-262 surrogate isolation across Nfc/Nfd/Nfkc/Nfk
         &ar,
         &[u16(0x0065), u16(0xD800), u16(0x0301), u16(0x1100), u16(0xDC00), u16(0x1161)],
     )
-    sep_nfc := try NormalizeWtf8(&ar, sep_acc, text.Form.Nfc)
+    sep_nfc := try NormalizeWtf8(&ar, sep_acc, .Nfc)
     Assert(simd.Equal16(
         try ToUtf16(&ar, sep_nfc),
         &[u16(0x0065), u16(0xD800), u16(0x0301), u16(0x1100), u16(0xDC00), u16(0x1161)],
@@ -226,7 +225,7 @@ test "NormalizeWtf8 follows ECMA-262 surrogate isolation across Nfc/Nfd/Nfkc/Nfk
 
     // Fast path (valid UTF-8) matches text.Normalize exactly.
     pure := Wtf8.FromStr("e\u{0301}\u{FB01}")
-    pure_nfkc := try NormalizeWtf8(&ar, pure, text.Form.Nfkc)
+    pure_nfkc := try NormalizeWtf8(&ar, pure, .Nfkc)
     pns := pure_nfkc.Str() else { "" }
     Assert(pns == "\u{00E9}fi")
 }

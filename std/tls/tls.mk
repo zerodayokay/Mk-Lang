@@ -168,7 +168,7 @@ export struct Config {
 /// a 5-second close limit, no server identities, no resumption and no mTLS.
 export const DefaultConfig: Config = Config(
     alpn: [],
-    min_version: Version.Tls13,
+    min_version: .Tls13,
     handshake: time.Seconds(10),
     close: time.Seconds(5),
     identities: [],

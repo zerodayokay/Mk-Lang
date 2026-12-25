@@ -37,7 +37,7 @@ const Espipe: i64 = 29
 // call already works there. Nothing was read or written (pread and pwrite
 // check the descriptor first), so the call may be made again at -1.
 NoSeek(r: IoResult, pos: i64): bool {
-    return pos >= 0 && Target.os != Os.Windows && r.err == SysErr.Other && r.os == Espipe
+    return pos >= 0 && Target.os != .Windows && r.err == .Other && r.os == Espipe
 }
 
 /// Makes one read at c's position, or at the stream position when c has
@@ -85,9 +85,7 @@ CursorWrite(w: mut Writer, b: []u8): WriteError!void {
         var off := 0
         for off < b.Len() {
             r := CursorPut(io, mut *c, b[off..])
-            if r.err != SysErr.None || r.value <= 0 || r.value > i64(b.Len() - off) {
-                fail WriteError
-            }
+            if r.err != .None || r.value <= 0 || r.value > i64(b.Len() - off) { fail WriteError }
             if (*c).pos >= 0 {
                 (*c).pos += r.value
             }
@@ -123,7 +121,7 @@ CursorReaderRead(r: mut Reader, buf: mut []u8): ReadError!int {
     unsafe "a cursor reader's ctx is the live FileCursor its loan covers (NewCursorReader)" {
         c := raw.PtrCast[u8, FileCursor](r.ctx)
         res := CursorRead(io, mut *c, buf)
-        if res.err != SysErr.None || res.value < 0 || res.value > i64(buf.Len()) { fail ReadError }
+        if res.err != .None || res.value < 0 || res.value > i64(buf.Len()) { fail ReadError }
         if (*c).pos >= 0 {
             (*c).pos += res.value
         }
@@ -240,7 +238,7 @@ export ReadToEnd(
 ReadSome(io: Io, h: uint, buf: mut []u8, bad: mut IoResult): ReadError!int {
     max := buf.Len()
     r := IoRead(io, h, buf, -1)
-    if r.err != SysErr.None || r.value < 0 || r.value > i64(max) {
+    if r.err != .None || r.value < 0 || r.value > i64(max) {
         bad.value = r.value
         bad.err = r.err
         bad.os = r.os

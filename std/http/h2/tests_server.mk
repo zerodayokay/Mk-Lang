@@ -77,7 +77,7 @@ TestEncodeHeaders(
             mut tmp.ItemsMut()[off..],
             p.name.AsBytes(),
             p.val.AsBytes(),
-            fields.Mode.Index,
+            .Index,
         ).Must()
     }
     var out := HeapList[u8].New(a)

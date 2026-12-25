@@ -7,7 +7,6 @@
 // handles on the window record until cleanup.
 
 import std.atomic
-import std.core
 import std.raw
 import std.rt
 import std.sys
@@ -81,11 +80,11 @@ X11Sym(h: uint, name: str): ?uint {
 }
 
 EnsureX11Api(): bool {
-    if Target.os != core.Os.Linux { return false }
+    if Target.os != .Linux { return false }
     if X11Ptr.Load(atomic.Acquire) != 0 { return true }
     if X11Failed.Load(atomic.Acquire) != 0 { return false }
     lib := sys.DlOpen("libX11.so.6", 0)
-    if lib.err != core.SysErr.None { return X11Fail(0) }
+    if lib.err != .None { return X11Fail(0) }
     h := Trunc[uint](lib.value)
     s_open := X11Sym(h, "XOpenIM") else return X11Fail(h)
     s_close := X11Sym(h, "XCloseIM") else return X11Fail(h)
@@ -117,7 +116,7 @@ EnsureX11Api(): bool {
 }
 
 X11TryInitWindow(r: *WindowRec, w: uint) {
-    if Target.os != core.Os.Linux { return }
+    if Target.os != .Linux { return }
     unsafe "Glfw() is live on the Linux window thread" {
         g := Glfw()
         if (*g).get_x11_display == 0 || (*g).get_x11_window == 0 { return }

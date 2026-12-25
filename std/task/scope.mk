@@ -471,7 +471,7 @@ export Remaining(s: &Scope): ?core.Duration {
                 // The clock is read outside the lock: a Sim's now entry is
                 // one of its operations.
                 now := core.IoNow(io)
-                if now.err == core.SysErr.None {
+                if now.err == .None {
                     // Both are clock readings (at is saturated below
                     // MaxDeadline), so the difference does not overflow.
                     var left := at - now.value
@@ -509,7 +509,7 @@ export LimitPassed(s: &Scope): bool {
         if !set { return false }
         // The clock is read outside the lock, as Remaining's.
         now := core.IoNow(io)
-        return now.err == core.SysErr.None && now.value >= at
+        return now.err == .None && now.value >= at
     }
 }
 

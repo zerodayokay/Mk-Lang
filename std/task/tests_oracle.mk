@@ -44,18 +44,18 @@ test "RT8-Oracle-Wtf8 names listed as WTF-8 reopen: stat, a directory opened ins
     dir := sys.Env("MK_RT8_WTF8") else { "" }
     if dir.Len() == 0 || dir.Len() > 400 { return }
     o := rt.DirOpenAt(io, 0, dir.AsBytes())
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     d := Trunc[uint](o.value)
     var name: [256]u8 = [0; 256]
     var st := Zero[core.IoStat]()
     for {
         r := NativeReadDir(io, d, mut name, mut st)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         if r.value == 0 { break }
         nm := name[0..Trunc[int](r.value)]
         var hb: [1024]u8 = [0; 1024]
         h := OrHex(mut hb, nm)
-        sys.PrintErr("N {h} {k}\n", (h, k: st.kind)) else {}
+        sys.PrintErr("N {h} {st.kind}\n") else {}
         // The whole path in bytes: the directory, the separator, the name.
         var pb: [1024]u8 = [0; 1024]
         var n := 0
@@ -71,37 +71,37 @@ test "RT8-Oracle-Wtf8 names listed as WTF-8 reopen: stat, a directory opened ins
         }
         var w := Zero[core.IoWords]()
         s := rt.StatEx(io, pb[0..n], true, mut w)
-        ok := if s.err == core.SysErr.None && w.a == i64(st.kind) { 1 } else { 0 }
-        sys.PrintErr("S {h} {ok}\n", (h, ok)) else {}
+        ok := if s.err == .None && w.a == i64(st.kind) { 1 } else { 0 }
+        sys.PrintErr("S {h} {ok}\n") else {}
         if st.kind == core.IoKindDir {
             c := rt.DirOpenAt(io, d, nm)
-            Assert(c.err == core.SysErr.None)
+            Assert(c.err == .None)
             ch := Trunc[uint](c.value)
             var inner: [256]u8 = [0; 256]
             var ist := Zero[core.IoStat]()
             for {
                 q := NativeReadDir(io, ch, mut inner, mut ist)
-                Assert(q.err == core.SysErr.None)
+                Assert(q.err == .None)
                 if q.value == 0 { break }
                 var ib: [1024]u8 = [0; 1024]
                 ih := OrHex(mut ib, inner[0..Trunc[int](q.value)])
-                sys.PrintErr("I {h} {ih}\n", (h, ih)) else {}
+                sys.PrintErr("I {h} {ih}\n") else {}
             }
-            Assert(NativeClose(io, ch).err == core.SysErr.None)
+            Assert(NativeClose(io, ch).err == .None)
         } else {
             // OpenBytes reopens the file from its whole path's bytes.
             ob := rt.OpenBytes(io, pb[0..n], 0)
-            ook := if ob.err == core.SysErr.None && NativeClose(
+            ook := if ob.err == .None && NativeClose(
                 io,
                 Trunc[uint](ob.value),
-            ).err == core.SysErr.None { 1 } else { 0 }
-            sys.PrintErr("O {h} {ook}\n", (h, ook)) else {}
+            ).err == .None { 1 } else { 0 }
+            sys.PrintErr("O {h} {ook}\n") else {}
             rm := rt.RemoveAt(io, d, nm, false)
-            rok := if rm.err == core.SysErr.None { 1 } else { 0 }
-            sys.PrintErr("R {h} {rok}\n", (h, rok)) else {}
+            rok := if rm.err == .None { 1 } else { 0 }
+            sys.PrintErr("R {h} {rok}\n") else {}
         }
     }
-    Assert(NativeClose(io, d).err == core.SysErr.None)
+    Assert(NativeClose(io, d).err == .None)
 }
 
 test "RT8-Oracle-Calls StatEx, ReadLink, Cwd, Absolute and SetModified print what Go's os and filepath check (MK_RT8_ORACLE, set by TestRt_CallOracle)" (sys: &System) {
@@ -116,34 +116,33 @@ test "RT8-Oracle-Calls StatEx, ReadLink, Cwd, Absolute and SetModified print wha
             p := OrJoin(mut b, dir, name)
             var w := Zero[core.IoWords]()
             r := rt.StatEx(io, p, follow == 0, mut w)
-            ok := if r.err == core.SysErr.None { 1 } else { 0 }
-            sys.PrintErr("S {name} {follow} {ok} {kind} {size} {mtime} {mode}\n",
-                (name, follow, ok, kind: w.a, size: w.b, mtime: w.c, mode: w.d)) else {}
+            ok := if r.err == .None { 1 } else { 0 }
+            sys.PrintErr("S {name} {follow} {ok} {w.a} {w.b} {w.c} {w.d}\n") else {}
         }
     }
     var b: [512]u8 = [0; 512]
     var out: [512]u8 = [0; 512]
     r := rt.ReadLink(io, OrJoin(mut b, dir, "l"), mut out)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         t := str.From(out[0..Trunc[int](r.value)]) else { "?" }
-        sys.PrintErr("L {t}\n", (t)) else {}
+        sys.PrintErr("L {t}\n") else {}
     }
     c := rt.Cwd(io, mut out)
-    Assert(c.err == core.SysErr.None && Trunc[int](c.value) < out.Len())
+    Assert(c.err == .None && Trunc[int](c.value) < out.Len())
     cw := str.From(out[0..Trunc[int](c.value)]) else { "?" }
-    sys.PrintErr("C {cw}\n", (cw)) else {}
+    sys.PrintErr("C {cw}\n") else {}
     var ins: [3]str = ["rel", ".", dir]
     for input in ins[..] {
         var o2: [512]u8 = [0; 512]
         a := rt.Absolute(io, input.AsBytes(), mut o2)
-        Assert(a.err == core.SysErr.None && Trunc[int](a.value) < o2.Len())
+        Assert(a.err == .None && Trunc[int](a.value) < o2.Len())
         ab := str.From(o2[0..Trunc[int](a.value)]) else { "?" }
-        sys.PrintErr("A {input} {ab}\n", (input, ab)) else {}
+        sys.PrintErr("A {input} {ab}\n") else {}
     }
     // 2020-02-03T04:05:06.7Z, a multiple of Windows' 100 ns.
     nanos: i64 = 1_580_702_706_700_000_000
-    Assert(rt.SetModified(io, OrJoin(mut b, dir, "g"), nanos).err == core.SysErr.None)
-    sys.PrintErr("T g {nanos}\n", (nanos)) else {}
+    Assert(rt.SetModified(io, OrJoin(mut b, dir, "g"), nanos).err == .None)
+    sys.PrintErr("T g {nanos}\n") else {}
 }
 
 // OrI32 is the little-endian i32 at b[at..at + 4].
@@ -155,7 +154,7 @@ OrI32(b: []u8, at: int): i64 {
 test "RT8-Oracle-Zone TimeZone's biases and DST months print what Go's time.Local checks (MK_RT8_ZONE, set by TestRt_ZoneOracle)" (sys: &System) {
     io := sys.io
     year := sys.Env("MK_RT8_ZONE") else { "" }
-    if year.Len() != 4 || Target.os != Os.Windows { return }
+    if year.Len() != 4 || Target.os != .Windows { return }
     var y: i64 = 0
     for c in year.AsBytes() {
         y = y * 10 + i64(c - 48)
@@ -164,12 +163,12 @@ test "RT8-Oracle-Zone TimeZone's biases and DST months print what Go's time.Loca
     for want in ys[..] {
         var tz: [432]u8 = [0; 432]
         z := rt.TimeZone(io, want, mut tz)
-        Assert(z.err == core.SysErr.None)
+        Assert(z.err == .None)
         // TIME_ZONE_INFORMATION: Bias at 0, StandardDate at 68 (wMonth at
         // 70), StandardBias at 84, DaylightDate at 152 (wMonth at 154),
         // DaylightBias at 168; DYNAMIC_ adds DynamicDaylightTimeDisabled at 428.
         off := if want == 0 { tz[428] } else { 0 }
-        sys.PrintErr("Z {want} {b} {sb} {db} {sm} {dm} {off}\n", (want, b: OrI32(&tz, 0),
+        sys.PrintErr("Z {want} {b} {sb} {db} {sm} {dm} {off}\n", (b: OrI32(&tz, 0),
             sb: OrI32(&tz, 84), db: OrI32(&tz, 168), sm: u32(tz[70]) | (u32(tz[71]) << 8),
             dm: u32(tz[154]) | (u32(tz[155]) << 8), off)) else {}
     }
@@ -192,16 +191,16 @@ test "RT8-Oracle-Env an extended environment's child sees what Go's os/exec give
     var s := CSpec(core.IoStdNull, core.IoStdPipe, core.IoStdJoin)
     s.env_mode = core.IoEnvExtend
     r := CSh(io, "set", "env", &add, "", mut s)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     h := Trunc[uint](r.value)
     var chunk: [512]u8 = [0; 512]
     for {
         q := NativeRead(io, s.pipes[1], mut chunk, -1)
-        Assert(q.err == core.SysErr.None)
+        Assert(q.err == .None)
         if q.value == 0 { break }
         var hb: [1024]u8 = [0; 1024]
         hx := OrHex(mut hb, chunk[0..Trunc[int](q.value)])
-        sys.PrintErr("E {hx}\n", (hx)) else {}
+        sys.PrintErr("E {hx}\n") else {}
     }
     Assert(rt.ChildWait(io, h, s.job).value == 0)
     PClose(io, s.pipes[1])
@@ -217,12 +216,12 @@ test "RT8-Oracle-ReadLink ReadLink answers a link's substitute name, never its p
         var b: [512]u8 = [0; 512]
         var out: [1024]u8 = [0; 1024]
         r := rt.ReadLink(io, OrJoin(mut b, dir, name), mut out)
-        if r.err == core.SysErr.None {
+        if r.err == .None {
             var hb: [1024]u8 = [0; 1024]
             h := OrHex(mut hb, out[0..Trunc[int](r.value)])
-            sys.PrintErr("R {name} {h}\n", (name, h)) else {}
+            sys.PrintErr("R {name} {h}\n") else {}
         } else {
-            sys.PrintErr("R {name} -\n", (name)) else {}
+            sys.PrintErr("R {name} -\n") else {}
         }
     }
 }

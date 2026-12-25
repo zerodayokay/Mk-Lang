@@ -120,7 +120,7 @@ RequestHead(a: &Arena, u: &url.Url, host: str, key: []u8, o: &Options): OutOfMem
     try t.Push(" HTTP/1.1\r\nHost: ")
     try t.Push(host)
     if p := u.Port() {
-        try t.Push(try a.Fmt(":{p}", (p)))
+        try t.Push(try a.Fmt(":{p}"))
     }
     try {
         t.Push("\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ")
@@ -162,7 +162,7 @@ Connect(a: &Arena, io: Io, host: str, port: int): Error!net.Conn from io {
     for x in addrs.Items() {
         var ad := x
         ad.port = Trunc[u16](port)
-        st := net.Dial(io, try a.Fmt("{ad}", (ad))) else e {
+        st := net.Dial(io, try a.Fmt("{ad}")) else e {
             match e {
                 Canceled {
                     fail e

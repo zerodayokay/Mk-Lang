@@ -40,7 +40,7 @@ export Millis(n: i64): Duration {
 /// is the simulated clock. O(1): one clock read; allocates nothing.
 export Now(io: Io): Instant {
     r := core.IoNow(io)
-    return if r.err != core.SysErr.None { Instant(nanos: 0) } else { Instant(nanos: r.value) }
+    return if r.err != .None { Instant(nanos: 0) } else { Instant(nanos: r.value) }
 }
 
 /// The time from earlier to self, negative when earlier is later. Panics

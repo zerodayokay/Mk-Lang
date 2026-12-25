@@ -97,7 +97,7 @@ test "Linux: 200 Reads waiting on proc.Pipe ends at once start no thread for the
     // false: a pool end, each waiting Read a wait job with a thread of its
     // own), which the 72-waiter block below cannot see on Linux, since
     // wait jobs keep the pool free there too.
-    if SpWin() || Target.os == core.Os.Macos { return }
+    if SpWin() || Target.os == .Macos { return }
     io := sys.io
     before := SpThreads(sys)
     Assert(before > 0)
@@ -165,8 +165,8 @@ test "a Linux child given Stdio.Pipe opens its stdin and stdout again by name (/
     var a: [3]str = ["/bin/sh", "-c", "cat /dev/stdin > /dev/stdout"]
     var c := DefaultCommand
     c.args = &a
-    c.stdin = Stdio.Pipe
-    c.stdout = Stdio.Pipe
+    c.stdin = .Pipe
+    c.stdout = .Pipe
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
     SpCloseEnds(none, none, stderr)
     SpFeed(io, stdin.Must(), "hi\n".AsBytes())
@@ -232,7 +232,7 @@ test "a relative program path with a separator is taken in Command.dir on both t
     var a: [3]str = [rel, sys.args[1], "cwd"]
     var c := DefaultCommand
     c.args = &a
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     c.dir = some(dir)
     var b: [4096]u8 = [0; 4096]
     var n := SpOut(sys, &c, mut b)
@@ -315,9 +315,9 @@ test "Spawn in a scope cancelled at 0, 1, 50, 200 and 1000 us is Canceled with n
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "0", "0", "0"]
     var c := DefaultCommand
     c.args = &a
-    c.stdin = Stdio.Pipe
-    c.stdout = Stdio.Pipe
-    c.stderr = Stdio.Pipe
+    c.stdin = .Pipe
+    c.stdout = .Pipe
+    c.stderr = .Pipe
     var delays: [5]i64 = [0, 1, 50, 200, 1000]
     // Rounds 0 to 9 warm up; then two windows of 60 rounds are counted,
     // rounds 10 to 69 and 70 to 129, 12 rounds of each cut at 0 us. The
@@ -398,11 +398,11 @@ test "a descriptor a Linux process holds without close-on-exec does not reach th
     }
     // Linux only, as its title says: the child counts its descriptors in
     // /proc/self/fd, which macOS does not have.
-    if SpWin() || Target.os == core.Os.Macos { return }
+    if SpWin() || Target.os == .Macos { return }
     var f: [3]str = [sys.args[0], sys.args[1], "fds"]
     var c := DefaultCommand
     c.args = &f
-    c.stdout = Stdio.Pipe
+    c.stdout = .Pipe
     var b0: [64]u8 = [0; 64]
     n0 := SpOut(sys, &c, mut b0)
     base := PtInt(str.From(b0[0..n0 - 1]) else { "0" })
@@ -437,20 +437,20 @@ SpCheckErr(r: core.IoResult): Error {
 
 test "a spawn's Other with no OS code is OutOfMemory, Other with a code is Os with it, and DirFailure keeps OutOfMemory" (sys: &System) {
     Assert(PtSame(
-        PtName(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.Other, os: 0))),
+        PtName(SpCheckErr(core.IoResult(value: 0, err: .Other, os: 0))),
         "OutOfMemory",
     ))
-    Assert(SpIsOs(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.Other, os: 1455)), 1455))
-    Assert(SpIsOs(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.InvalidPath, os: 0)), 0))
+    Assert(SpIsOs(SpCheckErr(core.IoResult(value: 0, err: .Other, os: 1455)), 1455))
+    Assert(SpIsOs(SpCheckErr(core.IoResult(value: 0, err: .InvalidPath, os: 0)), 0))
     Assert(PtSame(
-        PtName(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.NotFound, os: 2))),
+        PtName(SpCheckErr(core.IoResult(value: 0, err: .NotFound, os: 2))),
         "NotFound",
     ))
     Assert(PtSame(
-        PtName(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0))),
+        PtName(SpCheckErr(core.IoResult(value: 0, err: .Canceled, os: 0))),
         "Canceled",
     ))
-    Assert(SpIsOs(SpCheckErr(core.IoResult(value: 7, err: core.SysErr.None, os: 0)), 1000007))
+    Assert(SpIsOs(SpCheckErr(core.IoResult(value: 7, err: .None, os: 0)), 1000007))
     // A failed start with a missing dir is NotFound, but not when
     // the failure was memory.
     Assert(PtSame(PtName(DirFailure(sys.io, "mk-proc-no-such-dir", OutOfMemory)), "OutOfMemory"))
@@ -554,9 +554,9 @@ test "two tasks' WriteAll of 1 MiB each to one PipeWriter never interleave, on a
     for _ in 0..3 {
         var c := DefaultCommand
         c.args = &a
-        c.stdin = Stdio.Pipe
-        c.stdout = Stdio.Pipe
-        c.stderr = Stdio.Null
+        c.stdin = .Pipe
+        c.stdout = .Pipe
+        c.stderr = .Null
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
         SpCloseEnds(none, none, stderr)
         w := stdin.Must()
@@ -618,7 +618,7 @@ test "Child.Signal sends Interrupt as SIGINT and Hangup as SIGHUP, and a child e
         c.args = &a
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
         SpCloseEnds(stdin, stdout, stderr)
-        for sig in [Signal.Interrupt, Signal.Hangup] {
+        for sig in [Signal.Interrupt, .Hangup] {
             var failed := false
             child.Signal(sig) else e {
                 failed = PtSame(PtName(e), "Unsupported")
@@ -638,11 +638,11 @@ test "Child.Signal sends Interrupt as SIGINT and Hangup as SIGHUP, and a child e
     var selfhup: [3]str = ["/bin/sh", "-c", "kill -HUP $$; sleep 5"]
     for group in [false, true] {
         for which in 0..2 {
-            sig := if which == 0 { Signal.Interrupt } else { Signal.Hangup }
+            sig := if which == 0 { Signal.Interrupt } else { .Hangup }
             var c := DefaultCommand
             c.args = &sh
-            c.stdin = Stdio.Null
-            c.stdout = Stdio.Pipe
+            c.stdin = .Null
+            c.stdout = .Pipe
             c.group = group
             (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
             SpCloseEnds(stdin, none, stderr)
@@ -660,11 +660,11 @@ test "Child.Signal sends Interrupt as SIGINT and Hangup as SIGHUP, and a child e
             r.Close()
             Assert(SpCode(SpWaitWithin(io, child, 10000)) == 0)
             c.args = if which == 0 { &selfint } else { &selfhup }
-            c.stdout = Stdio.Null
+            c.stdout = .Null
             (child: k, stdin: ki, stdout: ko, stderr: ke) := Spawn(sys.arena, io, &c).Must()
             SpCloseEnds(ki, ko, ke)
             st := SpWaitWithin(io, k, 10000)
-            got := st.signal else { Signal.Terminate }
+            got := st.signal else { .Terminate }
             Assert(st.code.IsNone() && got == sig)
         }
     }
@@ -676,7 +676,7 @@ test "WaitSignal cut by a deadline is Canceled with the scope expired, and the s
         var cut := false
         scope s := io.Scope() {
             s.CancelAfter(time.Millis(20))
-            WaitSignal(io, Signal.Hangup) else {
+            WaitSignal(io, .Hangup) else {
                 cut = s.Expired()
             }
         }
@@ -762,7 +762,7 @@ SpPoolHold(io: Io) {
         ),
         res: core.IoResult(
             value: 0,
-            err: core.SysErr.None,
+            err: .None,
             os: 0,
         ),
         job: SpHoldJob,

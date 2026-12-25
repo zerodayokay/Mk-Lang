@@ -27,35 +27,35 @@ FromSock(a: &sys.SockAddr): core.IoAddr {
 // the bound port (as NativeListen), so port 0 tells the caller the port the
 // OS chose. Every error path closes the socket.
 NativeUdp(io: Io, addr: core.IoAddr): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     a := ToSock(addr)
     s := sys.SocketOpenUdp(a.family)
-    if s.err != core.SysErr.None { return rt.IoOf(s) }
+    if s.err != .None { return rt.IoOf(s) }
     sh := Trunc[uint](s.value)
     b := sys.SocketBind(sh, &a)
-    if b.err != core.SysErr.None {
+    if b.err != .None {
         _ = sys.SocketShutdownClose(sh)
         return rt.IoOf(b)
     }
     var bound := a
     n := sys.SocketName(sh, mut bound)
-    if n.err != core.SysErr.None {
+    if n.err != .None {
         _ = sys.SocketShutdownClose(sh)
         return rt.IoOf(n)
     }
     h := rt.NewSocketHandle(sh, a.family)
     if h == 0 {
         _ = sys.SocketShutdownClose(sh)
-        return ErrOf(core.SysErr.Other)
+        return ErrOf(.Other)
     }
-    return core.IoResult(value: Trunc[i64](h), err: core.SysErr.None, os: i64(bound.port))
+    return core.IoResult(value: Trunc[i64](h), err: .None, os: i64(bound.port))
 }
 
 // NativeSendTo sends data as one datagram to to: value the bytes sent (all
 // of data, or an error: a datagram is never sent in part). An empty data is
 // an empty datagram.
 NativeSendTo(io: Io, h: uint, data: []u8, to: core.IoAddr): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     r := rt.Rec(h)
     unsafe "h is a live socket record; the poller only reads a send buffer" {
         var op := sys.NewOp(sys.OpSendTo, (*r).os)
@@ -63,7 +63,7 @@ NativeSendTo(io: Io, h: uint, data: []u8, to: core.IoAddr): core.IoResult {
         op.len = data.Len()
         op.addr = ToSock(to)
         e := Await(raw.OfMut(mut op), Cancellable(io))
-        return if e != core.SysErr.None { ErrOf(e) } else { rt.IoOf(op.res) }
+        return if e != .None { ErrOf(e) } else { rt.IoOf(op.res) }
     }
 }
 
@@ -71,15 +71,15 @@ NativeSendTo(io: Io, h: uint, data: []u8, to: core.IoAddr): core.IoResult {
 // source; a datagram longer than buf is cut to it and os is 1. from is
 // written only on success.
 NativeRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     r := rt.Rec(h)
     unsafe "h is a live socket record; buf is the caller's until Await returns" {
         var op := sys.NewOp(sys.OpRecvFrom, (*r).os)
         op.buf = raw.DataMut(buf)
         op.len = buf.Len()
         e := Await(raw.OfMut(mut op), Cancellable(io))
-        if e != core.SysErr.None { return ErrOf(e) }
-        if op.res.err == core.SysErr.None {
+        if e != .None { return ErrOf(e) }
+        if op.res.err == .None {
             *from = FromSock(&op.addr)
         }
         return rt.IoOf(op.res)
@@ -89,7 +89,7 @@ NativeRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoRe
 UdpConnectJob(a: *core.IoCallArgs) {
     unsafe "a is the call's live record; p holds core.IoAddr" {
         if (*a).pn < SizeOf[core.IoAddr]() {
-            (*a).res = ErrOf(core.SysErr.InvalidAddress)
+            (*a).res = ErrOf(.InvalidAddress)
             return
         }
         addr := raw.Read(raw.PtrCast[u8, core.IoAddr]((*a).p))
@@ -107,7 +107,7 @@ export NativeUdpConnect(io: Io, h: uint, to: core.IoAddr): core.IoResult {
         route: core.IoRouteChecked,
         h,
         w: core.IoWords(a: 0, b: 0, c: 0, d: 0),
-        res: core.IoResult(value: 0, err: core.SysErr.None, os: 0),
+        res: core.IoResult(value: 0, err: .None, os: 0),
         job: UdpConnectJob,
         ..zero
     )
@@ -122,7 +122,7 @@ TryRecvFromJob(a: *core.IoCallArgs) {
     unsafe "a is the call's live record; out and q live until return" {
         var s := Zero[sys.SockAddr]()
         r := sys.SocketRecvFromNow((*a).os, (*a).out, (*a).outn, mut s)
-        if r.err == core.SysErr.None && r.value >= 0 && (*a).qn >= SizeOf[core.IoAddr]() {
+        if r.err == .None && r.value >= 0 && (*a).qn >= SizeOf[core.IoAddr]() {
             raw.Write(raw.PtrCast[u8, core.IoAddr]((*a).q), FromSock(&s))
         }
         (*a).res = rt.IoOf(r)
@@ -139,7 +139,7 @@ export NativeTryRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr):
         route: core.IoRouteChecked,
         h,
         w: core.IoWords(a: 0, b: 0, c: 0, d: 0),
-        res: core.IoResult(value: 0, err: core.SysErr.None, os: 0),
+        res: core.IoResult(value: 0, err: .None, os: 0),
         job: TryRecvFromJob,
         ..zero
     )

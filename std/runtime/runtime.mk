@@ -123,7 +123,7 @@ export Blocking[T: Send](io: Io, state: T, f: fn(T): T): Canceled!T {
         rec.state = raw.Of(&state)
         op.buf = raw.PtrCast[BlockingRec[T], u8](raw.OfMut(mut rec))
         e := task.BlockingWhole(BlockingJob[T], raw.OfMut(mut op), task.Cancellable(io))
-        if e != core.SysErr.Canceled {
+        if e != .Canceled {
             out := raw.Read(rec.state)
             raw.Forget(state)
             return out
@@ -219,7 +219,7 @@ export const ReadyWrite: u32 = core.IoReadyWrite
 /// waiting is panic 16. O(1) system calls besides the wait; allocates nothing.
 export Ready(io: Io, fd: uint, events: u32): Canceled|Error!u32 {
     try io.Sleep(core.DurationOf(0))
-    if (Target.os != Os.Linux && Target.os != Os.Macos) || !core.IsNative(io) { fail Unsupported }
+    if (Target.os != .Linux && Target.os != .Macos) || !core.IsNative(io) { fail Unsupported }
     if events == 0 || (events & ~(ReadyRead | ReadyWrite)) != 0 { fail Unsupported }
     r := rt.ReadyFd(io, fd, events)
     match r.err {
@@ -477,10 +477,7 @@ export WithForeignThread[T: Share, C: Plain](
             raw.PtrCast[ForeignThreadBox[T], u8](raw.OfMut(mut box)),
             1_048_576,
         )
-        if r.err != core.SysErr.None {
-            _ = ctx
-            return false
-        }
+        if r.err != .None { return false }
         h = r.value
     }
     local_body(arg, ctx)

@@ -75,7 +75,7 @@ SharedReaderEntry.End(self) {
 ValidateSharedUsage(u: &BufferUsage): Invalid!void {
     try ValidateBufferUsage(u)
     if u.map_read || u.map_write || u.accel_input || u.accel_scratch {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
+        fail Invalid(misuse: .BadUsage, at: -1)
     }
 }
 
@@ -114,10 +114,10 @@ export Device.NewSharedBuffer(
     label: str,
 ): Error!(writer: SharedWriter, key: SharedKey) {
     try self.CheckAlive()
-    if !self.Features().shared_buffers { fail Missing(feature: Feature.SharedBuffers) }
+    if !self.Features().shared_buffers { fail Missing(feature: .SharedBuffers) }
     try ValidateSharedUsage(&usage)
     if size <= 0 || size > self.Limits().max_buffer_size {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
+        fail Invalid(misuse: .LimitExceeded, at: -1)
     }
     turns := try Turns.New()
     onerr turns.Free()
@@ -180,7 +180,7 @@ Device.KeepShared(
 
 Device.CheckHandle(&self, b: &Buffer): Invalid!void {
     if b.device != self.serial || !self.state.Ref().buffers.IsLive(b.slot, b.generation) {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
+        fail Invalid(misuse: .StaleHandle, at: -1)
     }
 }
 
@@ -222,7 +222,7 @@ export SharedWriter.Target(mut self, dev: mut Device): Invalid!int {
 /// reader keeps what was published before. Suspends.
 export SharedWriter.Publish(mut self, io: Io, dev: mut Device): Error!u64 {
     try dev.CheckHandle(&self.buffers[0])
-    if self.target < 0 { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if self.target < 0 { fail Invalid(misuse: .BadUsage, at: -1) }
     try dev.CheckAlive()
     b := &self.buffers[self.target]
     try dev.NativeGiveShared(b)
@@ -272,12 +272,12 @@ export Device.OpenSharedBuffer(
     label: str,
 ): Error!SharedReader {
     try self.CheckAlive()
-    if !self.Features().shared_buffers { fail Missing(feature: Feature.SharedBuffers) }
+    if !self.Features().shared_buffers { fail Missing(feature: .SharedBuffers) }
     here := self.NativeIdentity()
     if key.backend != self.Backend() || !core.BytesEqual(&key.identity, 0, &here) {
-        fail Invalid(misuse: Misuse.AdapterMismatch, at: -1)
+        fail Invalid(misuse: .AdapterMismatch, at: -1)
     }
-    if !key.turns.Open() { fail Invalid(misuse: Misuse.ReaderOpen, at: -1) }
+    if !key.turns.Open() { fail Invalid(misuse: .ReaderOpen, at: -1) }
     onerr key.turns.Shut()
     ids := try self.NativeOpenShared(key, label)
     buffers := try self.KeepShared(ids, key.size, key.usage)
@@ -415,7 +415,7 @@ Device.NativeCreateShared(
     usage: &BufferUsage,
     label: str,
 ): Error!NativeShared {
-    self.PassLossPoint(LossPoint.Allocation)
+    self.PassLossPoint(.Allocation)
     a := self.heap.Alloc()
     var ids: [3]u64 = [0; 3]
     match mut self.state.Mut().native {
@@ -445,12 +445,12 @@ Device.NativeCreateShared(
             }
             return NativeShared(ids, memory: some(mems))
         }
-        .Dx(..) { fail Missing(feature: Feature.SharedBuffers) }
+        .Dx(..) { fail Missing(feature: .SharedBuffers) }
     }
 }
 
 Device.NativeOpenShared(mut self, key: &SharedKey, label: str): Error![3]u64 {
-    self.PassLossPoint(LossPoint.Allocation)
+    self.PassLossPoint(.Allocation)
     a := self.heap.Alloc()
     var ids: [3]u64 = [0; 3]
     match mut self.state.Mut().native {
@@ -476,7 +476,7 @@ Device.NativeOpenShared(mut self, key: &SharedKey, label: str): Error![3]u64 {
                 }
             }
         }
-        .Dx(..) { fail Missing(feature: Feature.SharedBuffers) }
+        .Dx(..) { fail Missing(feature: .SharedBuffers) }
     }
     return ids
 }

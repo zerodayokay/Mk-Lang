@@ -31,7 +31,7 @@ RaJoin(b: mut [512]u8, dir: str, name: str): str from b {
 // RaMkdir makes dir/name.
 RaMkdir(io: Io, dir: str, name: str) {
     var b: [512]u8 = [0; 512]
-    Assert(NativeMkdir(io, RaJoin(mut b, dir, name)).err == core.SysErr.None)
+    Assert(NativeMkdir(io, RaJoin(mut b, dir, name)).err == .None)
 }
 
 // RaFile makes dir/name holding n bytes.
@@ -43,7 +43,7 @@ RaFile(io: Io, dir: str, name: str, n: int) {
 // RaExists: p is there (a link counts, not followed).
 RaExists(io: Io, p: str): bool {
     var w := Zero[core.IoWords]()
-    return rt.StatEx(io, p.AsBytes(), true, mut w).err == core.SysErr.None
+    return rt.StatEx(io, p.AsBytes(), true, mut w).err == .None
 }
 
 // RaRemoveTree removes everything the directory stream d lists from where
@@ -59,18 +59,18 @@ RaRemoveTree(io: Io, d: uint, depth: int): int {
     var st := Zero[core.IoStat]()
     for {
         r := NativeReadDir(io, d, mut name, mut st)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         if r.value == 0 { return removed }
         nm := name[0..Trunc[int](r.value)]
         if st.kind == core.IoKindDir {
             o := rt.DirOpenAt(io, d, nm)
-            Assert(o.err == core.SysErr.None)
+            Assert(o.err == .None)
             c := Trunc[uint](o.value)
             removed += RaRemoveTree(io, c, depth + 1)
-            Assert(NativeClose(io, c).err == core.SysErr.None)
-            Assert(rt.RemoveAt(io, d, nm, true).err == core.SysErr.None)
+            Assert(NativeClose(io, c).err == .None)
+            Assert(rt.RemoveAt(io, d, nm, true).err == .None)
         } else {
-            Assert(rt.RemoveAt(io, d, nm, false).err == core.SysErr.None)
+            Assert(rt.RemoveAt(io, d, nm, false).err == .None)
         }
         removed += 1
     }
@@ -82,13 +82,13 @@ test "RT8-RemoveAt a tree with a read-only file, nested directories and a link t
     var kb: [256]u8 = [0; 256]
     root := FlName(mut rb, "rmat", 0)
     keep := FlName(mut kb, "rmatk", 0)
-    Assert(NativeMkdir(io, root).err == core.SysErr.None)
-    Assert(NativeMkdir(io, keep).err == core.SysErr.None)
+    Assert(NativeMkdir(io, root).err == .None)
+    Assert(NativeMkdir(io, keep).err == .None)
     RaFile(io, keep, "k", 7)
     RaFile(io, root, "f", 100)
     RaFile(io, root, "ro", 10)
     var pb: [512]u8 = [0; 512]
-    Assert(rt.SetMode(io, RaJoin(mut pb, root, "ro").AsBytes(), 0o444).err == core.SysErr.None)
+    Assert(rt.SetMode(io, RaJoin(mut pb, root, "ro").AsBytes(), 0o444).err == .None)
     RaMkdir(io, root, "sub")
     var sb: [512]u8 = [0; 512]
     sub := RaJoin(mut sb, root, "sub")
@@ -98,59 +98,59 @@ test "RT8-RemoveAt a tree with a read-only file, nested directories and a link t
     RaFile(io, RaJoin(mut db, sub, "deep"), "h", 3)
     var lb: [512]u8 = [0; 512]
     link := RaJoin(mut lb, root, "lnk")
-    linked := rt.Symlink(io, keep.AsBytes(), link.AsBytes()).err == core.SysErr.None
+    linked := rt.Symlink(io, keep.AsBytes(), link.AsBytes()).err == .None
     if !linked {
         Assert(PWin())
     }
     // The root by its whole path; a link is never opened as a directory.
     o := rt.DirOpenAt(io, 0, root.AsBytes())
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     d := Trunc[uint](o.value)
     if linked {
-        Assert(rt.DirOpenAt(io, 0, link.AsBytes()).err == core.SysErr.NotDirectory)
-        Assert(rt.DirOpenAt(io, d, "lnk".AsBytes()).err == core.SysErr.NotDirectory)
+        Assert(rt.DirOpenAt(io, 0, link.AsBytes()).err == .NotDirectory)
+        Assert(rt.DirOpenAt(io, d, "lnk".AsBytes()).err == .NotDirectory)
     }
-    Assert(rt.DirOpenAt(io, d, "f".AsBytes()).err == core.SysErr.NotDirectory)
-    Assert(rt.DirOpenAt(io, d, "missing".AsBytes()).err == core.SysErr.NotFound)
+    Assert(rt.DirOpenAt(io, d, "f".AsBytes()).err == .NotDirectory)
+    Assert(rt.DirOpenAt(io, d, "missing".AsBytes()).err == .NotFound)
     // Names that would leave the held directory, refused before any call.
     var bad: [5]str = ["", ".", "..", "sub/deep", "../x"]
     for n in bad[..] {
-        Assert(rt.DirOpenAt(io, d, n.AsBytes()).err == core.SysErr.InvalidPath)
-        Assert(rt.RemoveAt(io, d, n.AsBytes(), false).err == core.SysErr.InvalidPath)
+        Assert(rt.DirOpenAt(io, d, n.AsBytes()).err == .InvalidPath)
+        Assert(rt.RemoveAt(io, d, n.AsBytes(), false).err == .InvalidPath)
     }
     var nul: [3]u8 = [97, 0, 98]
-    Assert(rt.DirOpenAt(io, d, &nul).err == core.SysErr.InvalidPath)
-    Assert(rt.RemoveAt(io, d, &nul, false).err == core.SysErr.InvalidPath)
+    Assert(rt.DirOpenAt(io, d, &nul).err == .InvalidPath)
+    Assert(rt.RemoveAt(io, d, &nul, false).err == .InvalidPath)
     // Bytes that are not WTF-8 (a truncated sequence, a lone continuation
     // byte): InvalidPath on Windows, never read past their end; any bytes
     // but NUL and '/' name a Linux entry (here none such exists).
     var trunc: [2]u8 = [97, 0xC3]
     var cont: [2]u8 = [0x80, 97]
     if PWin() {
-        Assert(rt.RemoveAt(io, d, &trunc, false).err == core.SysErr.InvalidPath)
-        Assert(rt.RemoveAt(io, d, &cont, false).err == core.SysErr.InvalidPath)
-        Assert(rt.DirOpenAt(io, 0, &trunc).err == core.SysErr.InvalidPath)
+        Assert(rt.RemoveAt(io, d, &trunc, false).err == .InvalidPath)
+        Assert(rt.RemoveAt(io, d, &cont, false).err == .InvalidPath)
+        Assert(rt.DirOpenAt(io, 0, &trunc).err == .InvalidPath)
     } else {
-        Assert(rt.RemoveAt(io, d, &trunc, false).err == core.SysErr.NotFound)
+        Assert(rt.RemoveAt(io, d, &trunc, false).err == .NotFound)
     }
     if PWin() {
-        Assert(rt.RemoveAt(io, d, "sub\\deep".AsBytes(), true).err == core.SysErr.InvalidPath)
-        Assert(rt.RemoveAt(io, d, "f:s".AsBytes(), false).err == core.SysErr.InvalidPath)
+        Assert(rt.RemoveAt(io, d, "sub\\deep".AsBytes(), true).err == .InvalidPath)
+        Assert(rt.RemoveAt(io, d, "f:s".AsBytes(), false).err == .InvalidPath)
     }
-    Assert(rt.RemoveAt(io, 0, "".AsBytes(), false).err == core.SysErr.InvalidPath)
+    Assert(rt.RemoveAt(io, 0, "".AsBytes(), false).err == .InvalidPath)
     // The kind must match what the caller listed.
-    Assert(rt.RemoveAt(io, d, "sub".AsBytes(), false).err == core.SysErr.IsDirectory)
-    Assert(rt.RemoveAt(io, d, "f".AsBytes(), true).err == core.SysErr.NotDirectory)
-    Assert(rt.RemoveAt(io, d, "missing".AsBytes(), false).err == core.SysErr.NotFound)
+    Assert(rt.RemoveAt(io, d, "sub".AsBytes(), false).err == .IsDirectory)
+    Assert(rt.RemoveAt(io, d, "f".AsBytes(), true).err == .NotDirectory)
+    Assert(rt.RemoveAt(io, d, "missing".AsBytes(), false).err == .NotFound)
     nonempty := rt.RemoveAt(io, d, "sub".AsBytes(), true)
     Assert(rt.RemoveNotEmpty(nonempty))
     // A cancelled scope removes nothing.
-    var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := core.IoResult(value: 0, err: .None, os: 0)
     scope s := io.Scope() {
         s.Cancel()
         r = rt.RemoveAt(io, d, "f".AsBytes(), false)
     }
-    Assert(r.err == core.SysErr.Canceled)
+    Assert(r.err == .Canceled)
     var fb: [512]u8 = [0; 512]
     Assert(RaExists(io, RaJoin(mut fb, root, "f")))
     // Windows: a directory held by DirOpenAt cannot be removed until closed.
@@ -158,31 +158,31 @@ test "RT8-RemoveAt a tree with a read-only file, nested directories and a link t
         var eb: [512]u8 = [0; 512]
         RaMkdir(io, root, "held")
         ho := rt.DirOpenAt(io, d, "held".AsBytes())
-        Assert(ho.err == core.SysErr.None)
-        Assert(rt.RemoveAt(io, d, "held".AsBytes(), true).err == core.SysErr.Denied)
-        Assert(NativeClose(io, Trunc[uint](ho.value)).err == core.SysErr.None)
-        Assert(rt.RemoveAt(io, d, "held".AsBytes(), true).err == core.SysErr.None)
+        Assert(ho.err == .None)
+        Assert(rt.RemoveAt(io, d, "held".AsBytes(), true).err == .Denied)
+        Assert(NativeClose(io, Trunc[uint](ho.value)).err == .None)
+        Assert(rt.RemoveAt(io, d, "held".AsBytes(), true).err == .None)
         Assert(!RaExists(io, RaJoin(mut eb, root, "held")))
     }
     n := RaRemoveTree(io, d, 0)
     // f, ro, sub, sub/g, sub/deep, sub/deep/h, and the link.
     want := if linked { 7 } else { 6 }
     Assert(n == want)
-    Assert(NativeClose(io, d).err == core.SysErr.None)
+    Assert(NativeClose(io, d).err == .None)
     // The emptied root by its whole path.
-    Assert(rt.RemoveAt(io, 0, root.AsBytes(), true).err == core.SysErr.None)
+    Assert(rt.RemoveAt(io, 0, root.AsBytes(), true).err == .None)
     Assert(!RaExists(io, root))
     var kk: [512]u8 = [0; 512]
     Assert(RaExists(io, RaJoin(mut kk, keep, "k")))
-    Assert(NativeRemove(io, RaJoin(mut kk, keep, "k")).err == core.SysErr.None)
-    Assert(NativeRemove(io, keep).err == core.SysErr.None)
+    Assert(NativeRemove(io, RaJoin(mut kk, keep, "k")).err == .None)
+    Assert(NativeRemove(io, keep).err == .None)
 }
 
 test "RT8-RemoveAt a large tree: 3 levels of 40 entries are removed through held directories, and a directory listed then filled again is not empty" (sys: &System) {
     io := sys.io
     var rb: [256]u8 = [0; 256]
     root := FlName(mut rb, "rmatl", 0)
-    Assert(NativeMkdir(io, root).err == core.SysErr.None)
+    Assert(NativeMkdir(io, root).err == .None)
     var made := 0
     for i in 0..40 {
         var nb: [8]u8 = [0; 8]
@@ -203,14 +203,14 @@ test "RT8-RemoveAt a large tree: 3 levels of 40 entries are removed through held
         }
     }
     o := rt.DirOpenAt(io, 0, root.AsBytes())
-    Assert(o.err == core.SysErr.None)
+    Assert(o.err == .None)
     d := Trunc[uint](o.value)
     var removed := RaRemoveTree(io, d, 0)
     // A listing that removes as it reads can skip on some file systems: a
     // second stream over the same directory finishes it.
-    Assert(NativeClose(io, d).err == core.SysErr.None)
+    Assert(NativeClose(io, d).err == .None)
     o2 := rt.DirOpenAt(io, 0, root.AsBytes())
-    Assert(o2.err == core.SysErr.None)
+    Assert(o2.err == .None)
     d2 := Trunc[uint](o2.value)
     removed += RaRemoveTree(io, d2, 0)
     Assert(removed == made)
@@ -218,13 +218,13 @@ test "RT8-RemoveAt a large tree: 3 levels of 40 entries are removed through held
     // Held, the root cannot be removed on Windows (its pin); closed, it is
     // not empty on both targets.
     if PWin() {
-        Assert(rt.RemoveAt(io, 0, root.AsBytes(), true).err == core.SysErr.Denied)
+        Assert(rt.RemoveAt(io, 0, root.AsBytes(), true).err == .Denied)
     } else {
         Assert(rt.RemoveNotEmpty(rt.RemoveAt(io, 0, root.AsBytes(), true)))
     }
-    Assert(NativeClose(io, d2).err == core.SysErr.None)
+    Assert(NativeClose(io, d2).err == .None)
     Assert(rt.RemoveNotEmpty(rt.RemoveAt(io, 0, root.AsBytes(), true)))
     var lb: [512]u8 = [0; 512]
-    Assert(rt.RemoveAt(io, 0, RaJoin(mut lb, root, "late").AsBytes(), true).err == core.SysErr.None)
-    Assert(rt.RemoveAt(io, 0, root.AsBytes(), true).err == core.SysErr.None)
+    Assert(rt.RemoveAt(io, 0, RaJoin(mut lb, root, "late").AsBytes(), true).err == .None)
+    Assert(rt.RemoveAt(io, 0, root.AsBytes(), true).err == .None)
 }

@@ -26,9 +26,9 @@ const NoConfLimit: u64 = 4_611_686_018_427_387_903  // 2^62 - 1 (none for ChaCha
 // Maps tls.QuicSuite to std.quic's protect.mk Suite. O(1).
 KeySuiteOf(s: tls.QuicSuite): Suite {
     return match s {
-        .Aes128Gcm { Suite.Aes128Gcm }
-        .Aes256Gcm { Suite.Aes256Gcm }
-        .Chacha20Poly1305 { Suite.Chacha20Poly1305 }
+        .Aes128Gcm { .Aes128Gcm }
+        .Aes256Gcm { .Aes256Gcm }
+        .Chacha20Poly1305 { .Chacha20Poly1305 }
     }
 }
 
@@ -77,7 +77,7 @@ linear struct AppKeyState {
 }
 
 AppKeyState.New(): AppKeyState {
-    return AppKeyState(app_suite: Suite.Aes128Gcm, ..zero)
+    return AppKeyState(app_suite: .Aes128Gcm, ..zero)
 }
 
 AppKeyState.Wipe(self) {
@@ -479,7 +479,7 @@ KeyRing.SealPacket(
     now: time.Instant,
     pto: time.Duration,
 ): Error!int {
-    if space == Space.App && self.sealed_in_phase >= self.ConfLimit() {
+    if space == .App && self.sealed_in_phase >= self.ConfLimit() {
         if self.CanInitiateUpdate(now, pto, true) {
             try self.InitiateKeyUpdate(pn, now, pto, true)
             // Caller must update header's key_phase bit before calling or
@@ -516,7 +516,7 @@ KeyRing.SealPacket(
     if ct_len == 0 { fail TransportError(code: ErrInternal, frame: 0) }
     total := header_len + ct_len
     Protect(&k, mut out_pkt[0..total], pn_offset, pn_len)
-    if space == Space.App {
+    if space == .App {
         self.sealed_in_phase += 1
     }
     return total

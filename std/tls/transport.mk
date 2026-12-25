@@ -65,9 +65,9 @@ impl net.BufferedTransport for Secured {
 // SecureFailed(Protocol).
 NetError(e: &Error): net.Error {
     return match *e {
-        Alert | Protocol | Unsupported { net.SecureFailed(why: net.SecureFailure.Protocol) }
+        Alert | Protocol | Unsupported { net.SecureFailed(why: .Protocol) }
         x509.Malformed | x509.UnknownAuthority | x509.Expired | x509.NameMismatch | x509.BadSignature | x509.BadUsage | x509.TooComplex | x509.Unsupported {
-            net.SecureFailed(why: net.SecureFailure.BadCertificate)
+            net.SecureFailed(why: .BadCertificate)
         }
         OutOfMemory { OutOfMemory }
         net.Refused { net.Refused }
@@ -90,12 +90,12 @@ NetError(e: &Error): net.Error {
 // as net.SecureFailure says it, since no connection exists to ask.
 HandshakeError(e: &Error): net.Error {
     return match *e {
-        Alert | Protocol | Unsupported { net.SecureFailed(why: net.SecureFailure.Handshake) }
-        x509.UnknownAuthority { net.SecureFailed(why: net.SecureFailure.UnknownAuthority) }
-        x509.Expired { net.SecureFailed(why: net.SecureFailure.Expired) }
-        x509.NameMismatch { net.SecureFailed(why: net.SecureFailure.NameMismatch) }
+        Alert | Protocol | Unsupported { net.SecureFailed(why: .Handshake) }
+        x509.UnknownAuthority { net.SecureFailed(why: .UnknownAuthority) }
+        x509.Expired { net.SecureFailed(why: .Expired) }
+        x509.NameMismatch { net.SecureFailed(why: .NameMismatch) }
         x509.Malformed | x509.BadSignature | x509.BadUsage | x509.TooComplex | x509.Unsupported {
-            net.SecureFailed(why: net.SecureFailure.BadCertificate)
+            net.SecureFailed(why: .BadCertificate)
         }
         _ { NetError(e) }
     }

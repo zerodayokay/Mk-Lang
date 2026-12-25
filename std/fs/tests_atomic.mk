@@ -9,10 +9,7 @@
 import std.mem
 
 CheckAtomicPublished(r: CommitResult) {
-    match r {
-        .Published {}
-        _ { Assert(false) }
-    }
+    if !(r is .Published) { Assert(false) }
 }
 
 test "StageAtomic leaves the old file until commit, cleans up on abandon and replaces with an empty file" (sys: &System) {
@@ -97,7 +94,7 @@ AtomicStorage(sys: &System, p: str, blocks: int, streaming: bool): int {
     Assert(pos == n)
     sys.Print(
         "bytes {n}, streaming {streaming}, peak {peak}, requests {count}\n",
-        (n, streaming, peak: c.Peak(), count: requests.Requests()),
+        (peak: c.Peak(), count: requests.Requests()),
     ).Must()
     return c.Peak()
 }

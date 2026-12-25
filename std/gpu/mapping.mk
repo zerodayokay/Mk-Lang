@@ -26,13 +26,13 @@ PrepMapCheck(
     n: int,
 ): Invalid!u64 {
     if b.device != serial || !st.buffers.IsLive(b.slot, b.generation) {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
+        fail Invalid(misuse: .StaleHandle, at: -1)
     }
     be := st.buffers.Get(b.slot)
     ok_u := if want_write { be.usage.map_write } else { be.usage.map_read }
-    if !ok_u { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if !ok_u { fail Invalid(misuse: .BadUsage, at: -1) }
     if at < 0 || n < 0 || i64(at) + i64(n) > i64(be.size) {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+        fail Invalid(misuse: .RangeOutOfBounds, at: -1)
     }
     return st.buffers.LastUse(b.slot)
 }
@@ -44,7 +44,7 @@ export Device.MapRead(mut self, io: Io, b: &Buffer, at: int, n: int): Error!Mapp
     try self.CheckAlive()
     last_use := try PrepMapCheck(self.state.Ref(), self.serial, b, false, at, n)
     try self.FlushPreSubmit()
-    self.PassLossPoint(LossPoint.Completion)
+    self.PassLossPoint(.Completion)
     st := self.state.Mut()
     wait_target := st.serials.ClampWait(last_use)
     match mut st.native {
@@ -62,12 +62,9 @@ export Device.MapRead(mut self, io: Io, b: &Buffer, at: int, n: int): Error!Mapp
         }
         .Vk(v) {
             waited := v.WaitQueuedSerial(io, wait_target) else e {
-                match e {
-                    vk.DeviceLost(reason: r) {
-                        st.lost = true
-                        st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
-                    }
-                    _ {}
+                if e is vk.DeviceLost(reason: r) {
+                    st.lost = true
+                    st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
                 }
                 fail MapVkErr(e)
             }
@@ -121,7 +118,7 @@ export Device.MapWrite(
     try self.CheckAlive()
     last_use := try PrepMapCheck(self.state.Ref(), self.serial, b, true, at, n)
     try self.FlushPreSubmit()
-    self.PassLossPoint(LossPoint.Completion)
+    self.PassLossPoint(.Completion)
     st := self.state.Mut()
     wait_target := st.serials.ClampWait(last_use)
     match mut st.native {
@@ -139,12 +136,9 @@ export Device.MapWrite(
         }
         .Vk(v) {
             waited := v.WaitQueuedSerial(io, wait_target) else e {
-                match e {
-                    vk.DeviceLost(reason: r) {
-                        st.lost = true
-                        st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
-                    }
-                    _ {}
+                if e is vk.DeviceLost(reason: r) {
+                    st.lost = true
+                    st.sticky_err = some(DeviceLost(reason: MapVkLossReason(r)))
                 }
                 fail MapVkErr(e)
             }
@@ -178,8 +172,5 @@ export MappedMut.Unmap(self) {
     MappedMut(dev, buf, ..) := self
     st := dev.state.Mut()
     nh := st.buffers.Get(buf.slot).native_handle
-    match mut st.native {
-        .Vk(v) { v.FlushMapped(nh) }
-        _ {}
-    }
+    if mut st.native is .Vk(v) { v.FlushMapped(nh) }
 }

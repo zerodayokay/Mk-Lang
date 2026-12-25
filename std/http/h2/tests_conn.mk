@@ -196,25 +196,25 @@ TestEncodeSimpleGet(a: &Alloc, path: str): HeapList[u8] from a {
         mut out.ItemsMut()[off..],
         ":method".AsBytes(),
         "GET".AsBytes(),
-        fields.Mode.Index,
+        .Index,
     ).Must()
     off += enc.Write(
         mut out.ItemsMut()[off..],
         ":scheme".AsBytes(),
         "https".AsBytes(),
-        fields.Mode.Index,
+        .Index,
     ).Must()
     off += enc.Write(
         mut out.ItemsMut()[off..],
         ":authority".AsBytes(),
         "example.com".AsBytes(),
-        fields.Mode.Index,
+        .Index,
     ).Must()
     off += enc.Write(
         mut out.ItemsMut()[off..],
         ":path".AsBytes(),
         path.AsBytes(),
-        fields.Mode.Index,
+        .Index,
     ).Must()
     var res := HeapList[u8].New(a)
     res.Extend(a, out.Items()[0..off]).Must()
@@ -302,7 +302,7 @@ test "H2 server half closes after a fault GOAWAY and drains pending input" (sys:
             Assert(peer.Read(io, mut eof).Must() == 0)
             if peer_finishes {
                 peer.WriteAll(io, "pending".AsBytes()).Must()
-                peer.Shutdown(io, net.Shutdown.Write).Must()
+                peer.Shutdown(io, .Write).Must()
             }
         }
         if !peer_finishes {

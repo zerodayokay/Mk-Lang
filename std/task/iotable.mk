@@ -35,7 +35,7 @@ NativeIo(): Io {
 
 // Result values every entry returns.
 NoErr(v: i64): core.IoResult {
-    return core.IoResult(value: v, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: v, err: .None, os: 0)
 }
 
 ErrOf(e: core.SysErr): core.IoResult {
@@ -66,5 +66,5 @@ export PollBackend(): u32 {
 // i other than 0 and 1.
 NativeStdio(io: Io, i: u32, data: []u8): core.IoResult {
     if core.StdWrite(rt.Proc(), i, io, data) { return NoErr(i64(data.Len())) }
-    return ErrOf(core.SysErr.Other)
+    return ErrOf(.Other)
 }

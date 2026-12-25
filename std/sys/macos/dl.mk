@@ -9,7 +9,6 @@
 // dlopen blocks the carrier and is not cancellable. Every macOS program
 // links libSystem, so loading is always available.
 
-import std.core
 import std.raw
 import std.sys.lc
 
@@ -66,7 +65,7 @@ export DlOpen(name: str, search: int): OsResult {
         for n > 0 && buf[n - 1] != b'/' {
             n -= 1
         }
-        if n == 0 { return OsResult(value: 0, err: core.SysErr.NotFound, os: 0) }
+        if n == 0 { return OsResult(value: 0, err: .NotFound, os: 0) }
     }
     for c in b {
         buf[n] = c
@@ -75,20 +74,16 @@ export DlOpen(name: str, search: int): OsResult {
     buf[n] = 0
     unsafe "buf is NUL-terminated and lives across the call" {
         h := lc.DynOpen(raw.Data(&buf), DlRtldNowLocal)
-        if !raw.IsNull(h) {
-            return OsResult(value: Trunc[i64](raw.Addr(h)), err: core.SysErr.None, os: 0)
-        }
+        if !raw.IsNull(h) { return OsResult(value: Trunc[i64](raw.Addr(h)), err: .None, os: 0) }
         _ = dlerror() // dlopen's message names no cause std.dl reports; this clears it
     }
-    if search == 0 || DlAbsent(buf[..n + 1]) {
-        return OsResult(value: 0, err: core.SysErr.NotFound, os: 0)
-    }
-    return OsResult(value: 0, err: core.SysErr.Other, os: DlInvalid)
+    if search == 0 || DlAbsent(buf[..n + 1]) { return OsResult(value: 0, err: .NotFound, os: 0) }
+    return OsResult(value: 0, err: .Other, os: DlInvalid)
 }
 
 // DlBadName is DlOpen's answer for a name of the wrong form.
 DlBadName(): OsResult {
-    return OsResult(value: 0, err: core.SysErr.InvalidPath, os: 0)
+    return OsResult(value: 0, err: .InvalidPath, os: 0)
 }
 
 // DlNameForm reports whether b has the form its search needs: not empty,

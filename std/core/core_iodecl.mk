@@ -483,7 +483,7 @@ export const InertIo = IoTable(open: InertOpen, read: InertRead, write: InertWri
 
 // InertResult is what every inert entry returns.
 InertResult(): IoResult {
-    return IoResult(value: 0, err: SysErr.Other, os: 0)
+    return IoResult(value: 0, err: .Other, os: 0)
 }
 
 InertOpen(io: Io, p: str, mode: u32): IoResult {
@@ -562,7 +562,7 @@ export InertStdio(io: Io, i: u32, data: []u8): IoResult {
 /// The call entry of a table that reaches no OS: every op answers
 /// Unsupported. O(1); it allocates nothing.
 export InertCall(io: Io, a: *IoCallArgs): IoResult {
-    return IoResult(value: 0, err: SysErr.Unsupported, os: 0)
+    return IoResult(value: 0, err: .Unsupported, os: 0)
 }
 
 // NativeState is the fast path of CancelPoint (sync_mutex.mk) and of

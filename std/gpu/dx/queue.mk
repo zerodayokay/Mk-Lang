@@ -12,7 +12,6 @@
 import c.windows
 import c.dxgi
 import c.d3d12
-import std.core
 import std.raw
 import std.rt
 
@@ -25,7 +24,7 @@ struct FenceReadArgs {
 }
 
 FenceReadSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live FenceReadArgs with live ID3D12Fence" {
         p := raw.PtrCast[u8, FenceReadArgs](arg)
         (*p).val = (*(*p).fence).GetCompletedValue()
@@ -40,7 +39,7 @@ struct FenceEventArgs {
 }
 
 FenceSetEventSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live FenceEventArgs" {
         p := raw.PtrCast[u8, FenceEventArgs](arg)
         _ = windows.ResetEvent((*p).ev)
@@ -55,7 +54,7 @@ FenceSetEventSys(arg: *u8) {
 /// reports, and from then on every time.
 export Device.CompletedFenceValue(mut self): Error!u64 {
     if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallSignal, at: -1) }
-    if Target.os != Os.Windows || raw.IsNull(self.fence) { return 0 }
+    if Target.os != .Windows || raw.IsNull(self.fence) { return 0 }
     var args := FenceReadArgs(fence: self.fence, val: 0)
     SysRun(mut args, FenceReadSys)
     if args.val > self.last_submitted {
@@ -72,7 +71,7 @@ export Device.CompletedFenceValue(mut self): Error!u64 {
 /// GetCompletedValue after every wake. Repeatable on Canceled; returns DeviceLost
 /// immediately if the device was removed.
 export Device.WaitSerial(mut self, io: Io, target: u64): Error!void {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     for {
         if (try self.CompletedFenceValue()) >= target { return }
         var ev_h: windows.Handle = raw.Null[void]()
@@ -88,10 +87,8 @@ export Device.WaitSerial(mut self, io: Io, target: u64): Error!void {
         // Re-check before parking in case the GPU completed concurrently.
         if (try self.CompletedFenceValue()) >= target { return }
         r := rt.ObjectWait(io, self.fence_event, -1)
-        if r.err == core.SysErr.Canceled { fail Canceled }
-        if r.err != core.SysErr.None {
-            fail DxFail(kind: ErrKind.Driver, code: i64(0), call: CallSignal, at: -1)
-        }
+        if r.err == .Canceled { fail Canceled }
+        if r.err != .None { fail DxFail(kind: .Driver, code: i64(0), call: CallSignal, at: -1) }
     }
 }
 
@@ -103,7 +100,7 @@ struct QueueSignalArgs {
 }
 
 QueueSignalSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live QueueSignalArgs" {
         p := raw.PtrCast[u8, QueueSignalArgs](arg)
         (*p).hr = (*(*p).queue).Signal((*p).fence, (*p).serial)
@@ -114,7 +111,7 @@ QueueSignalSys(arg: *u8) {
 /// so post-command-list queue operations like DXGI Present have completed.
 /// The signal reserves its serial from the caller's submission sequence.
 export Device.WaitQueueIdle(mut self, io: Io, next_serial: mut u64): Error!void {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallSignal, at: -1) }
     if self.present_pending {
         ser := *next_serial
@@ -136,7 +133,7 @@ struct CreateCmdAllocArgs {
 }
 
 CreateCmdAllocSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live CreateCmdAllocArgs" {
         p := raw.PtrCast[u8, CreateCmdAllocArgs](arg)
         var ap: *void = raw.Null[void]()
@@ -167,7 +164,7 @@ NewCmdAllocs(
 }
 
 AcquireCmdAllocator(dev: mut Device): Error!int {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     comp := try dev.CompletedFenceValue()
     for i in 0..dev.cmd_allocs.Len() {
         if dev.cmd_allocs[i].serial <= comp { return i }
@@ -219,7 +216,7 @@ Device.AllocUploadSpan(
     align: u64,
     from_encoder: bool,
 ): Error!(res: *d3d12.ID3D12Resource, cpu: *u8, off: u64, gpu_va: u64) {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     al := if align > 1 { align } else { u64(1) }
     mask := al - 1
     comp := try self.CompletedFenceValue()
@@ -396,7 +393,7 @@ Device.RecordPreSubmitSubmission(
 /// Copies data into the upload ring now and returns (ID3D12Resource ptr, offset)
 /// for an in-stream Encoder.WriteBuffer record.
 export Device.StageUploadData(mut self, data: []u8): Error!(res_ptr: u64, off: u64) {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallMap, at: -1) }
     n := data.Len()
     if n == 0 { return (res_ptr: 0, off: 0) }
@@ -409,7 +406,7 @@ export Device.StageUploadData(mut self, data: []u8): Error!(res_ptr: u64, off: u
 
 /// Stages a Device.WriteBuffer copy in the pre-submit queue.
 export Device.QueueWriteBuffer(mut self, dst_nh: u64, dst_off: int, data: []u8): Error!void {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallMap, at: -1) }
     if data.Len() == 0 { return }
     (
@@ -482,7 +479,7 @@ export Device.QueueWriteTextureSlices(
     states: []u16,
     data: []u8,
 ): Error!void {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallMap, at: -1) }
     var dst_res := raw.Null[d3d12.ID3D12Resource]()
     var dxgi_fmt: u32 = 0
@@ -567,7 +564,7 @@ export Device.QueueWriteTextureSlices(
 }
 
 RecordPendingZerosAndUploads(dev: *Device, cmd: *d3d12.ID3D12GraphicsCommandList) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "dev points to live dx.Device" {
         // 1. Creation zeroing.
         for i in 0..(*dev).pending_zeros.Len() {
@@ -880,7 +877,7 @@ struct ExecListArgs {
 }
 
 ExecListSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live ExecListArgs" {
         p := raw.PtrCast[u8, ExecListArgs](arg)
         hr := (*(*p).cmd).Close()
@@ -904,7 +901,7 @@ struct ResetListArgs {
 }
 
 ResetListSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live ResetListArgs" {
         p := raw.PtrCast[u8, ResetListArgs](arg)
         hr := (*(*p).alloc).Reset()
@@ -930,7 +927,7 @@ struct FlushPreArgs {
 }
 
 FlushPreSys(arg: *u8) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     unsafe "arg points to live FlushPreArgs" {
         p := raw.PtrCast[u8, FlushPreArgs](arg)
         d := (*p).dev
@@ -971,7 +968,7 @@ export Device.HasPendingPreSubmit(&self): bool {
 
 /// Submits queued creation zeroing and Device.Write* uploads under serial.
 export Device.FlushPreSubmit(mut self, serial: u64): Error!void {
-    if Target.os != Os.Windows { fail Unsupported }
+    if Target.os != .Windows { fail Unsupported }
     if !self.HasPendingPreSubmit() { return }
     if self.lost {
         self.pending_zeros.Clear()
@@ -996,6 +993,6 @@ export Device.FlushPreSubmit(mut self, serial: u64): Error!void {
     has_dbg_err := self.DrainInfoQueue()
     if args.hr < 0 { fail MapHrError(self, args.hr, CallExecuteCommandLists) }
     if has_dbg_err {
-        fail DxFail(kind: ErrKind.DebugLayer, code: 0, call: CallExecuteCommandLists, at: -1)
+        fail DxFail(kind: .DebugLayer, code: 0, call: CallExecuteCommandLists, at: -1)
     }
 }

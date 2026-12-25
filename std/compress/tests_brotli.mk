@@ -19,7 +19,6 @@ struct BrPieceSrc {
 }
 
 BrPieceFill(s: mut BrPieceSrc, io: Io, dst: mut []u8): ReadError!int {
-    _ = io
     if s.off >= s.data.Len() { return 0 }
     rem := s.data.Len() - s.off
     var take := if s.step < rem { s.step } else { rem }

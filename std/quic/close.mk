@@ -65,7 +65,7 @@ const QuicZeroAddr = Zero[net.Addr]()
 
 // Creates an open CloseState. O(1).
 CloseState.New(): CloseState {
-    return CloseState(phase: ClosePhase.Open, ..zero)
+    return CloseState(phase: .Open, ..zero)
 }
 
 // Enters the Closing state for 3*PTO (RFC 9000 10.2.1). O(1).
@@ -77,8 +77,8 @@ CloseState.Close(
     now: time.Instant,
     pto: time.Duration,
 ) {
-    if self.phase != ClosePhase.Open { return }
-    self.phase = ClosePhase.Closing
+    if self.phase != .Open { return }
+    self.phase = .Closing
     self.code = code
     self.app = app
     self.frame_type = frame_type
@@ -102,8 +102,8 @@ CloseState.SetKeyless(mut self, keyless: bool) {
 // Enters the silent Draining state for 3*PTO upon receiving CONNECTION_CLOSE or
 // a stateless reset (RFC 9000 10.2.2, 10.3.1). O(1).
 CloseState.OnPeerClose(mut self, code: u64, app: bool, now: time.Instant, pto: time.Duration) {
-    if self.phase == ClosePhase.Draining { return }
-    self.phase = ClosePhase.Draining
+    if self.phase == .Draining { return }
+    self.phase = .Draining
     self.code = code
     self.app = app
     dur := if pto.Nanos() > 0 { 3 * pto.Nanos() } else { 3 * InitialPathPtoNs }
@@ -112,7 +112,7 @@ CloseState.OnPeerClose(mut self, code: u64, app: bool, now: time.Instant, pto: t
 
 // Reports whether the connection is in Closing or Draining. O(1).
 CloseState.IsClosed(&self): bool {
-    return self.phase != ClosePhase.Open
+    return self.phase != .Open
 }
 
 // Returns the end of the Closing/Draining period, or none if Open. O(1).
@@ -131,7 +131,7 @@ CloseState.Expired(&self, now: time.Instant): bool {
 // Rate-limited to at most 1 reply per 2 packets, discards unvalidated addresses,
 // and respects 3x amplification when keyless. O(1).
 CloseState.Answer(mut self, from: &net.Addr, pkt_bytes: int, reply_size: int): bool {
-    if self.phase != ClosePhase.Closing { return false }
+    if self.phase != .Closing { return false }
     if self.has_validated && !AddrEqual(from, &self.validated_addr) { return false }
     self.rx_count += 1
     self.rx_bytes += i64(pkt_bytes)

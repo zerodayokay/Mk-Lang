@@ -8,8 +8,6 @@
 // machine's business, so what a path in it is allowed to answer is taken from
 // a first private directory: Private or Movable, never Others.
 
-import std.core
-
 PrivateReach(a: &Arena, io: Io, p: str): str {
     r := ReachOf(io, p) else e return TfsName(a, e)
     return ReachName(r)
@@ -48,7 +46,7 @@ test "MakePrivateDir closes a directory and everything made inside, and leaves w
     Assert(closed == "private" || closed == "movable")
     Assert(PrivateOwner(a, io, mine) == "own")
     // The system's directories are nobody else's.
-    system := if Target.os == core.Os.Windows { "C:/Windows/System32" } else { "/" }
+    system := if Target.os == .Windows { "C:/Windows/System32" } else { "/" }
     Assert(PrivateOwner(a, io, system) == "own" || PrivateOwner(a, io, system) == "NotFound")
     // Taken by a directory and by a file, and no directory to make it in.
     Assert(CommitName(a, MakePrivateDir(io, mine)) == "Exists")
@@ -118,13 +116,13 @@ HeldWork(a: &Arena, io: Io, dir: str, mine: str): Error|OutOfMemory!void {
     sub := try TestJoinPath(a, mine, "sub")
     try MakeDir(io, sub)
     try Rename(io, sub, try TestJoinPath(a, mine, "sub2"))
-    Assert(try HeldPath(a, io, try a.Fmt("{mine}/sub2/..", (mine))) == at)
+    Assert(try HeldPath(a, io, try a.Fmt("{mine}/sub2/..")) == at)
     // On Windows neither it nor the directory above can move. Elsewhere the
     // answers go with it.
     other := try TestJoinPath(a, dir, "other")
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         Assert(CommitName(a, Rename(io, mine, other)) == "Denied")
-        Assert(CommitName(a, Rename(io, dir, try a.Fmt("{dir}-2", (dir)))) == "Denied")
+        Assert(CommitName(a, Rename(io, dir, try a.Fmt("{dir}-2"))) == "Denied")
         Assert(CommitName(a, RemoveAll(io, mine)) == "Denied")
         try WriteAll(io, file, b"2")
         return
@@ -135,7 +133,7 @@ HeldWork(a: &Arena, io: Io, dir: str, mine: str): Error|OutOfMemory!void {
     Assert(OwnerName(try d.Owner(io)) == "own")
     try Remove(io, mine)
     try Rename(io, other, mine)
-    if Target.os == core.Os.Linux {
+    if Target.os == .Linux {
         gone := try TestJoinPath(a, mine, "gone")
         g := try HeldDir.MakePrivate(io, gone)
         defer g.Close()
@@ -169,8 +167,8 @@ test "HeldDir answers for the directory it opened, wherever that is" (sys: &Syst
     Assert(HeldFails(a, io, try TestJoinPath(a, dir, "none/x"), true) == "NotFound")
     Assert(HeldFails(a, io, "a\u{0}b", true) == "InvalidPath")
     // A separator behind the name, and a path that Windows calls long.
-    Assert(HeldFails(a, io, try a.Fmt("{dir}/slash/", (dir)), true) == "")
-    Assert((try Stat(io, try TestJoinPath(a, dir, "slash"))).kind == Kind.Dir)
+    Assert(HeldFails(a, io, try a.Fmt("{dir}/slash/"), true) == "")
+    Assert((try Stat(io, try TestJoinPath(a, dir, "slash"))).kind == .Dir)
     var deep := dir
     for _ in 0..4 {
         deep = try TestJoinPath(
@@ -184,27 +182,27 @@ test "HeldDir answers for the directory it opened, wherever that is" (sys: &Syst
 }
 
 test "HeldDir.Path and RealPath lead to the directory and not to one whose name Windows confuses with its" (sys: &System) {
-    if Target.os != core.Os.Windows { return }
+    if Target.os != .Windows { return }
     io := sys.io
     a := sys.arena
     dir := try RealPath(a, io, try TestMakeTempDir(a, io, "mk-names-"))
     defer RemoveAll(io.NoCancel(), dir) else {}
     // Beside each stands x, closed and planted: where the plain path leads.
-    planted := try a.Fmt("{dir}\\x", (dir))
+    planted := try a.Fmt("{dir}\\x")
     try {
         MakePrivateDir(io, planted)
-        MakeDir(io, try a.Fmt("{planted}\\in", (planted)))
-        WriteAll(io, try a.Fmt("{planted}\\in\\file", (planted)), b"planted")
+        MakeDir(io, try a.Fmt("{planted}\\in"))
+        WriteAll(io, try a.Fmt("{planted}\\in\\file"), b"planted")
     }
     for name in ["x.", "x..", "x ", "nul"] {
-        up := try a.Fmt("\\\\?\\{dir}\\{name}", (dir, name))
+        up := try a.Fmt("\\\\?\\{dir}\\{name}")
         try MakeDir(io, up)
-        p := try a.Fmt("{up}\\in", (up))
+        p := try a.Fmt("{up}\\in")
         d := try HeldDir.MakePrivate(io, p)
         defer d.Close()
-        try WriteAll(io, try a.Fmt("{p}\\file", (p)), b"held")
+        try WriteAll(io, try a.Fmt("{p}\\file"), b"held")
         at := try d.Path(a, io)
-        Assert(try ReadText(a, io, try a.Fmt("{at}\\file", (at))) == "held")
+        Assert(try ReadText(a, io, try a.Fmt("{at}\\file")) == "held")
         Assert(at == try RealPath(a, io, p) && at == p)
         // Nothing is said about a directory above that could be the wrong one.
         Assert(ReachName(try d.Reach(io)) == "unknown" && PrivateReach(a, io, p) == "unknown")
@@ -212,22 +210,22 @@ test "HeldDir.Path and RealPath lead to the directory and not to one whose name 
     }
     // Newer versions of Windows take only the bare NUL for a device.
     for name in ["con", "aux.txt", "com1.x"] {
-        up := try a.Fmt("\\\\?\\{dir}\\{name}", (dir, name))
+        up := try a.Fmt("\\\\?\\{dir}\\{name}")
         try MakeDir(io, up)
-        try WriteAll(io, try a.Fmt("{up}\\file", (up)), name.AsBytes())
+        try WriteAll(io, try a.Fmt("{up}\\file"), name.AsBytes())
         at := try RealPath(a, io, up)
-        Assert(try ReadText(a, io, try a.Fmt("{at}\\file", (at))) == name)
+        Assert(try ReadText(a, io, try a.Fmt("{at}\\file")) == name)
     }
     // Another spelling of a name never comes back: not a stream of the
     // directory, nor its short name on a drive that makes them.
-    long := try a.Fmt("{dir}\\a long directory name", (dir))
+    long := try a.Fmt("{dir}\\a long directory name")
     try MakeDir(io, long)
-    Assert(try RealPath(a, io, try a.Fmt("{long}::$INDEX_ALLOCATION", (long))) == long)
-    short := RealPath(a, io, try a.Fmt("{dir}\\ALONGD~1", (dir))) else { long }
+    Assert(try RealPath(a, io, try a.Fmt("{long}::$INDEX_ALLOCATION")) == long)
+    short := RealPath(a, io, try a.Fmt("{dir}\\ALONGD~1")) else { long }
     Assert(short == long)
     // Dots and spaces anywhere else are names like all others.
     for name in [".x", "x.y", "x y", " x"] {
-        p := try a.Fmt("{dir}\\{name}", (dir, name))
+        p := try a.Fmt("{dir}\\{name}")
         try MakeDir(io, p)
         Assert(try RealPath(a, io, p) == p)
     }
@@ -261,7 +259,7 @@ EntryText(a: &Arena, io: Io, d: &HeldDir, name: str): str {
     }
     return a.Fmt(
         "{kind} {o} {r} {n}",
-        (kind, o: OwnerName(e.owner), r: ReachName(e.reach), n: e.names),
+        (o: OwnerName(e.owner), r: ReachName(e.reach), n: e.names),
     ).Must()
 }
 
@@ -276,13 +274,13 @@ test "HeldDir.Entry answers for an entry and not for what a link leads to" (sys:
     try WriteAll(io, try TestJoinPath(a, mine, "file"), b"1")
     try MakeDir(io, try TestJoinPath(a, mine, "sub"))
     own := try a.Fmt("own {r} 1", (r: PrivateReach(a, io, mine)))
-    Assert(EntryText(a, io, &d, "file") == try a.Fmt("file {own}", (own)))
-    Assert(EntryText(a, io, &d, "sub") == try a.Fmt("dir {own}", (own)))
+    Assert(EntryText(a, io, &d, "file") == try a.Fmt("file {own}"))
+    Assert(EntryText(a, io, &d, "sub") == try a.Fmt("dir {own}"))
     Assert(EntryText(a, io, &d, "none") == "NotFound")
     for name in ["", ".", "..", "sub/x", "a\u{0}b"] {
         Assert(EntryText(a, io, &d, name) == "InvalidPath")
     }
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         Assert(EntryText(a, io, &d, "sub\\x") == "InvalidPath")
         Assert(EntryText(a, io, &d, "file:x") == "InvalidPath")
         // Windows opens the file for the first two and a device for the last.
@@ -292,14 +290,14 @@ test "HeldDir.Entry answers for an entry and not for what a link leads to" (sys:
     }
     // Windows lets not every account make links.
     for i, target in ["file", "sub", "nowhere", dir] {
-        name := try a.Fmt("link{i}", (i))
+        name := try a.Fmt("link{i}")
         Symlink(io, target, try TestJoinPath(a, mine, name)) else return
-        Assert(EntryText(a, io, &d, name) == try a.Fmt("link {own}", (own)))
+        Assert(EntryText(a, io, &d, name) == try a.Fmt("link {own}"))
     }
 }
 
 test "ReachOf and OwnerOf trust no mode of a file system without owners of its own" (sys: &System) {
-    if Target.os != core.Os.Linux { return }
+    if Target.os != .Linux { return }
     // The system's file, mode 0o400 and of this user, in a directory that
     // nobody else can change.
     p := "/proc/self/environ"
@@ -310,7 +308,7 @@ test "ReachOf and OwnerOf trust no mode of a file system without owners of its o
 }
 
 test "ReachOf follows the mode of a path and of every directory above it" (sys: &System) {
-    if Target.os == core.Os.Windows { return }
+    if Target.os == .Windows { return }
     io := sys.io
     a := sys.arena
     dir := try TestMakeTempDir(a, io, "mk-reach-")

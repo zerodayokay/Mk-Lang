@@ -91,14 +91,14 @@ TermClose(w: mut World, h: uint): bool {
 CallTermOpen(io: Io): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     w := WorldOf(&e)
-    var r := Fail(core.SysErr.Other)
+    var r := Fail(.Other)
     hi := NewHand(w, HTerm, 0, false)
-    if hi.err == core.SysErr.None {
+    if hi.err == .None {
         ho := NewHand(w, HTerm, 1, true)
-        if ho.err == core.SysErr.None {
-            r = core.IoResult(value: hi.value, err: core.SysErr.None, os: ho.value)
+        if ho.err == .None {
+            r = core.IoResult(value: hi.value, err: .None, os: ho.value)
         } else {
             _ = TermClose(w, Cast[uint](hi.value))
         }
@@ -110,7 +110,7 @@ CallTermOpen(io: Io): core.IoResult {
 // ModeBytes is the length of a saved mode on this target: a Linux termios
 // (36) or Windows' two console modes (8).
 ModeBytes(): int {
-    return if Target.os == core.Os.Windows { 8 } else { 36 }
+    return if Target.os == .Windows { 8 } else { 36 }
 }
 
 // CallTermMode is rt.TermMode under a Sim, on the input handle h: old gets
@@ -123,12 +123,12 @@ ModeBytes(): int {
 CallTermMode(io: Io, h: uint, mode: i64, saved: []u8, old: mut []u8): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     w := WorldOf(&e)
     r := if TermSide(
         &w,
         h,
-    ) == 0 { SetTermMode(w, mode, saved, old) } else { Fail(core.SysErr.Closed) }
+    ) == 0 { SetTermMode(w, mode, saved, old) } else { Fail(.Closed) }
     Leave(&e)
     return r
 }
@@ -138,16 +138,16 @@ SetTermMode(w: mut World, mode: i64, saved: []u8, old: mut []u8): core.IoResult 
     n := ModeBytes()
     var next: u8 = 0
     if mode == core.IoTermSaved {
-        if saved.Len() != n || saved[0] > 2 { return Fail(core.SysErr.Other) }
+        if saved.Len() != n || saved[0] > 2 { return Fail(.Other) }
         next = saved[0]
     } else if mode == core.IoTermRaw || mode == core.IoTermNoEcho {
         next = Trunc[u8](mode)
     } else if mode == core.IoTermGet {
         next = w.tmode
     } else {
-        return Fail(core.SysErr.Other)
+        return Fail(.Other)
     }
-    if old.Len() < n { return Fail(core.SysErr.Other) }
+    if old.Len() < n { return Fail(.Other) }
     old[0] = w.tmode
     for i in 1..n {
         old[i] = 0
@@ -161,8 +161,8 @@ SetTermMode(w: mut World, mode: i64, saved: []u8, old: mut []u8): core.IoResult 
 CallTermSize(io: Io, a: *core.IoCallArgs): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
-    var r := Fail(core.SysErr.Closed)
+    if g.err != .None { return g }
+    var r := Fail(.Closed)
     unsafe "a is the caller's live record" {
         if TermSide(&WorldOf(&e), (*a).h) >= 0 {
             (*a).w.a = TermCols
@@ -198,13 +198,13 @@ TermDue(w: &World): i64 {
 // the wait is a deadlock, Canceled (main alone: at the earliest armed
 // deadline, which fires, MainAloneCut). Closed when h is not the input.
 TermReady(io: Io, h: uint): core.IoResult {
-    if Halted(io) { return Fail(core.SysErr.Canceled) }
+    if Halted(io) { return Fail(.Canceled) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     if TermSide(&WorldOf(&e), h) != 0 {
         Leave(&e)
-        return Fail(core.SysErr.Closed)
+        return Fail(.Closed)
     }
     for {
         w := WorldOf(&e)
@@ -214,7 +214,7 @@ TermReady(io: Io, h: uint): core.IoResult {
             return Ok(0)
         }
         if IsHolder(&w) {
-            if BlockAs(io, mut e, BNet, 0, at) != core.SysErr.None {
+            if BlockAs(io, mut e, BNet, 0, at) != .None {
                 if e.ok {
                     Leave(&e)
                 }
@@ -227,23 +227,23 @@ TermReady(io: Io, h: uint): core.IoResult {
             // may have ended meanwhile, leaving main alone.
             st := MainWait(io, mut e, at)
             if !e.ok { return Dead() }
-            if Halted(io) || st != core.SysErr.None {
+            if Halted(io) || st != .None {
                 MainAloneCut(WorldOf(&e))
                 Leave(&e)
-                return Fail(core.SysErr.Canceled)
+                return Fail(.Canceled)
             }
             continue
         }
         if at < 0 {
             MainAloneCut(w)
             Leave(&e)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         // Main alone: a deadline at or before the arrival fires first, as
         // a sleep's does.
         if MainAloneUntil(io, w, at) {
             Leave(&e)
-            return Fail(core.SysErr.Canceled)
+            return Fail(.Canceled)
         }
         w.clock = at
     }
@@ -255,12 +255,12 @@ TermReady(io: Io, h: uint): core.IoResult {
 CallTermRead(io: Io, h: uint, out: mut []u8): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None { return g }
+    if g.err != .None { return g }
     w := WorldOf(&e)
     r := if TermSide(
         &w,
         h,
-    ) == 0 { TakeInput(w, out, Target.os == core.Os.Windows) } else { Fail(core.SysErr.Closed) }
+    ) == 0 { TakeInput(w, out, Target.os == .Windows) } else { Fail(.Closed) }
     Leave(&e)
     return r
 }
@@ -270,7 +270,7 @@ CallTermRead(io: Io, h: uint, out: mut []u8): core.IoResult {
 // and only whole ones are taken; an out shorter than one is Other, as
 // natively.
 TakeInput(w: mut World, out: mut []u8, records: bool): core.IoResult {
-    if records && out.Len() < KeyRecord { return Fail(core.SysErr.Other) }
+    if records && out.Len() < KeyRecord { return Fail(.Other) }
     var n := Arrived(&w.term, w.clock)
     if n > out.Len() {
         n = out.Len()
@@ -302,7 +302,7 @@ export Sim.TermInput(mut self, data: []u8, after: time.Duration): OutOfMemory!vo
     var e := Enter(io)
     if !e.ok { fail OutOfMemory }
     w := WorldOf(&e)
-    ok := QueueInput(w, data, after.Nanos(), Target.os == core.Os.Windows)
+    ok := QueueInput(w, data, after.Nanos(), Target.os == .Windows)
     // A reader waiting with nothing queued waits for this.
     WakeNet(w)
     Settle(io, mut e)

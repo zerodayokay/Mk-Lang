@@ -27,17 +27,17 @@
 /// copied into a first, an Href's too, so the result holds no loan of
 /// value.
 export Url.Set(&self, a: &Arena, part: Part, value: str): Error|OutOfMemory!Url from a {
-    if part == Part.Href { return try Parse(a, try a.Dup(value), none) }
+    if part == .Href { return try Parse(a, try a.Dup(value), none) }
     // A copy in a: the record's path list lives in a, and holds views of
     // what the setter parses.
     v := (try a.Dup(value)).AsBytes()
-    var parser := NewParser(a, v, v, 0, State.SchemeStart, try RecordOf(a, self))
+    var parser := NewParser(a, v, v, 0, .SchemeStart, try RecordOf(a, self))
     match part {
         .Protocol {
             // value followed by ':', from the scheme start state.
-            input := try a.Fmt("{value}:", (value))
+            input := try a.Fmt("{value}:")
             parser.text = try RemoveTabs(a, input.AsBytes())
-            try parser.Override(State.SchemeStart)
+            try parser.Override(.SchemeStart)
         }
         .Username {
             if !CannotHaveCredentials(&parser.url) {
@@ -52,13 +52,13 @@ export Url.Set(&self, a: &Arena, part: Part, value: str): Error|OutOfMemory!Url 
         .Host {
             if !parser.url.opaque {
                 parser.text = try RemoveTabs(a, v)
-                try parser.Override(State.Host)
+                try parser.Override(.Host)
             }
         }
         .Hostname {
             if !parser.url.opaque {
                 parser.text = try RemoveTabs(a, v)
-                try parser.Override(State.Hostname)
+                try parser.Override(.Hostname)
             }
         }
         .Port {
@@ -67,7 +67,7 @@ export Url.Set(&self, a: &Arena, part: Part, value: str): Error|OutOfMemory!Url 
                     parser.url.port = none
                 } else {
                     parser.text = try RemoveTabs(a, v)
-                    try parser.Override(State.Port)
+                    try parser.Override(.Port)
                 }
             }
         }
@@ -75,7 +75,7 @@ export Url.Set(&self, a: &Arena, part: Part, value: str): Error|OutOfMemory!Url 
             if !parser.url.opaque {
                 parser.url.path.Clear()
                 parser.text = try RemoveTabs(a, v)
-                try parser.Override(State.PathStart)
+                try parser.Override(.PathStart)
             }
         }
         .Search {
@@ -84,7 +84,7 @@ export Url.Set(&self, a: &Arena, part: Part, value: str): Error|OutOfMemory!Url 
             } else {
                 parser.url.query = some("".AsBytes())
                 parser.text = try RemoveTabs(a, if v[0] == b'?' { v[1..] } else { v })
-                try parser.Override(State.Query)
+                try parser.Override(.Query)
             }
         }
         .Hash {
@@ -93,7 +93,7 @@ export Url.Set(&self, a: &Arena, part: Part, value: str): Error|OutOfMemory!Url 
             } else {
                 parser.url.fragment = some("".AsBytes())
                 parser.text = try RemoveTabs(a, if v[0] == b'#' { v[1..] } else { v })
-                try parser.Override(State.Fragment)
+                try parser.Override(.Fragment)
             }
         }
         .Href {}

@@ -451,11 +451,7 @@ test "Wait-SIM Sem handoff mode is reached and nothing barges in it, seeds 1 to 
         }
     }
     var out := sys.Stdout()
-    Print(
-        mut out,
-        "Sem: handoff mode seen by the prober in {r} of 300 seeds\n",
-        (r: reached),
-    ) else {}
+    Print(mut out, "Sem: handoff mode seen by the prober in {reached} of 300 seeds\n") else {}
     out.Flush() else {}
     Assert(reached >= 150)
 }
@@ -1000,7 +996,7 @@ test "Wait-SIM Sem-cancel: a cancel racing three releases keeps every permit, se
         }
     }
     var out := sys.Stdout()
-    Print(mut out, "Sem: took {t}, Canceled {c} of 300 seeds\n", (t: took, c: gave_up)) else {}
+    Print(mut out, "Sem: took {took}, Canceled {gave_up} of 300 seeds\n") else {}
     out.Flush() else {}
     Assert(took > 0 && gave_up > 0)
 }
@@ -1048,7 +1044,7 @@ test "Wait-SIM Notify-cancel: a cancelled Wait racing NotifyOne loses no notific
         }
     }
     var out := sys.Stdout()
-    Print(mut out, "Notify: woken {w}, stored {s} of 300 seeds\n", (w: woke, s: stored)) else {}
+    Print(mut out, "Notify: woken {woke}, stored {stored} of 300 seeds\n") else {}
     out.Flush() else {}
     Assert(woke > 0 && stored > 0)
 }
@@ -1120,11 +1116,7 @@ test "Wait-SIM Barrier-cancel: a cancel racing the last arrival leaves the barri
         Assert(r2.Load() == 1 + 1 + 2)
     }
     var out := sys.Stdout()
-    Print(
-        mut out,
-        "Barrier: completed {c}, taken back {t} of 300 seeds\n",
-        (c: completed, t: taken_back),
-    ) else {}
+    Print(mut out, "Barrier: completed {completed}, taken back {taken_back} of 300 seeds\n") else {}
     out.Flush() else {}
     Assert(completed > 0 && taken_back > 0)
 }

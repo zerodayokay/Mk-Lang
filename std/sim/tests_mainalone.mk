@@ -29,10 +29,10 @@ test "main alone in a Sim: a datagram receive with nothing sent ends Canceled at
     }
     io := w.Io()
     u := core.IoUdp(io, SdLoop(7310))
-    Assert(u.err == core.SysErr.None)
+    Assert(u.err == .None)
     start := time.Now(io)
     var expired := false
-    var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := core.IoResult(value: 0, err: .None, os: 0)
     var b: [8]u8 = [0; 8]
     var from := SdLoop(0)
     scope s := io.Scope() {
@@ -43,7 +43,7 @@ test "main alone in a Sim: a datagram receive with nothing sent ends Canceled at
     took := time.Now(io).Since(start).Nanos()
     rt.Abandon(Trunc[uint](u.value))
     w.Free()
-    Assert(r.err == core.SysErr.Canceled && expired && took >= 20_000_000 && took < 20_010_000)
+    Assert(r.err == .Canceled && expired && took >= 20_000_000 && took < 20_010_000)
 }
 
 test "main alone in a Sim: a datagram receive whose datagram arrives after its scope's 5 us deadline ends Canceled at the deadline, the scope Expired; the next receive takes the datagram" (sys: &System) {
@@ -53,14 +53,14 @@ test "main alone in a Sim: a datagram receive whose datagram arrives after its s
     }
     io := w.Io()
     u := core.IoUdp(io, SdLoop(7311))
-    Assert(u.err == core.SysErr.None)
+    Assert(u.err == .None)
     v := core.IoUdp(io, SdLoop(7312))
-    Assert(v.err == core.SysErr.None)
+    Assert(v.err == .None)
     // The datagram arrives 20 to 500 us after the send (net.mk's latency).
     Assert(core.IoSendTo(io, Trunc[uint](v.value), "hi".AsBytes(), SdLoop(7311)).value == 2)
     start := time.Now(io)
     var expired := false
-    var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := core.IoResult(value: 0, err: .None, os: 0)
     var b: [8]u8 = [0; 8]
     var from := SdLoop(0)
     scope s := io.Scope() {
@@ -69,9 +69,9 @@ test "main alone in a Sim: a datagram receive whose datagram arrives after its s
         expired = s.Expired()
     }
     took := time.Now(io).Since(start).Nanos()
-    Assert(r.err == core.SysErr.Canceled && expired && took < 20_000)
+    Assert(r.err == .Canceled && expired && took < 20_000)
     r2 := core.IoRecvFrom(io, Trunc[uint](u.value), mut b, mut from)
-    Assert(r2.err == core.SysErr.None && r2.value == 2 && b[0] == b'h' && b[1] == b'i' && from.port == 7312)
+    Assert(r2.err == .None && r2.value == 2 && b[0] == b'h' && b[1] == b'i' && from.port == 7312)
     rt.Abandon(Trunc[uint](v.value))
     rt.Abandon(Trunc[uint](u.value))
     w.Free()
@@ -199,15 +199,15 @@ test "main alone in a Sim: a yield loop, loops that read the clock or the wall c
     // A dial's round trip (40 us at least) passes a 10 us deadline: the
     // dial returns its connection and the scope is Expired.
     l := core.IoListen(io, "127.0.0.1:7330")
-    Assert(l.err == core.SysErr.None)
-    var d := core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0)
+    Assert(l.err == .None)
+    var d := core.IoResult(value: 0, err: .Canceled, os: 0)
     expired = false
     scope s := io.Scope() {
         s.CancelAfter(time.Micros(10))
         d = core.IoDial(io, "127.0.0.1:7330")
         expired = s.Expired()
     }
-    Assert(d.err == core.SysErr.None && expired)
+    Assert(d.err == .None && expired)
     rt.Abandon(Trunc[uint](d.value))
     rt.Abandon(Trunc[uint](l.value))
     // Sim.Advance past the deadline.

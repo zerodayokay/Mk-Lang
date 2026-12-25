@@ -5,7 +5,7 @@
 
 LongName(g: &Gen, f: &Field): str from g {
     name := OptionName(g, f.Name())
-    return g.Arena().Fmt("--{name}", (name)).Must()
+    return g.Arena().Fmt("--{name}").Must()
 }
 
 ShortName(g: &Gen, b: u8): str from g {
@@ -27,7 +27,7 @@ Accepts(g: mut Gen, choices: []str, value: Code): Code {
 // Convert before replacing the previous value, even when the same
 // option occurs again. Repeatable fields own copies of their strings.
 Assign(g: mut Gen, k: Kind, r: &Option, dst: Code, value: Code, bad: Code): Code {
-    if k == Kind.Flag {
+    if k == .Flag {
         return quote {
             if $value != "true" && $value != "false" {
                 fail $bad
@@ -35,7 +35,7 @@ Assign(g: mut Gen, k: Kind, r: &Option, dst: Code, value: Code, bad: Code): Code
             $dst = some($value == "true")
         }
     }
-    if k == Kind.IntOpt || k == Kind.MaybeInt || k == Kind.ManyInt {
+    if k == .IntOpt || k == .MaybeInt || k == .ManyInt {
         n := g.Fresh("n")
         var check := g.Block()
         if lo := r.min {
@@ -44,7 +44,7 @@ Assign(g: mut Gen, k: Kind, r: &Option, dst: Code, value: Code, bad: Code): Code
         if hi := r.max {
             check.Add(quote { if $n > i64($hi) { fail $bad } })
         }
-        store := if k == Kind.ManyInt {
+        store := if k == .ManyInt {
             quote { try $dst.Push(Cast[int]($n)) }
         } else {
             quote { $dst = some(Cast[int]($n)) }
@@ -60,7 +60,7 @@ Assign(g: mut Gen, k: Kind, r: &Option, dst: Code, value: Code, bad: Code): Code
         yes := Accepts(g, list, value)
         filter = quote { if !($yes) { fail $bad } }
     }
-    store := if k == Kind.ManyStr {
+    store := if k == .ManyStr {
         quote { try $dst.Push(try a.Dup($value)) }
     } else {
         quote { $dst = some($value) }
@@ -93,7 +93,7 @@ EmitOptions(g: mut Gen, t: Type, fs: []Field, rules: []Option) {
     var has_help := false
     var named := false
     for f in fs {
-        if f.Name() == "help" && KindOf(f.Type()) == Kind.Flag {
+        if f.Name() == "help" && KindOf(f.Type()) == .Flag {
             has_help = true
         }
     }
@@ -106,7 +106,7 @@ EmitOptions(g: mut Gen, t: Type, fs: []Field, rules: []Option) {
             lit = lit.Then(quote { , })
         }
         lit = lit.Then(quote { $(f.Name()): })
-        if k == Kind.Positionals {
+        if k == .Positionals {
             positions := PositionalCode(g, quote { arg }, quote { i })
             decls.Add(positions.decl)
             words = positions.step
@@ -114,27 +114,27 @@ EmitOptions(g: mut Gen, t: Type, fs: []Field, rules: []Option) {
             lit = lit.Then(positions.pos)
             continue
         }
-        if k == Kind.ManyInt || k == Kind.ManyStr {
-            elem := if k == Kind.ManyInt { quote { int } } else { quote { str } }
+        if k == .ManyInt || k == .ManyStr {
+            elem := if k == .ManyInt { quote { int } } else { quote { str } }
             decls.Add(quote { var $dst := List[$elem].New(a) })
             lit = lit.Then(quote { $dst.Done()[..] })
         } else {
-            elem := if k == Kind.Flag {
+            elem := if k == .Flag {
                 quote { bool }
-            } else if k == Kind.IntOpt || k == Kind.MaybeInt {
+            } else if k == .IntOpt || k == .MaybeInt {
                 quote { int }
             } else {
                 quote { str }
             }
             decls.Add(quote { var $dst: ?$elem = none })
-            if k == Kind.Flag {
+            if k == .Flag {
                 lit = lit.Then(quote { $dst else { false } })
-            } else if k == Kind.MaybeInt || k == Kind.MaybeStr {
+            } else if k == .MaybeInt || k == .MaybeStr {
                 lit = lit.Then(quote { $dst })
             } else {
                 missing := quote { cli.UsageError(reason: cli.Reason.MissingOption, field: $j, option: -1, arg: -1) }
                 if has_help {
-                    zero := if k == Kind.IntOpt { quote { 0 } } else { quote { "" } }
+                    zero := if k == .IntOpt { quote { 0 } } else { quote { "" } }
                     lit = lit.Then(quote { $dst else { if ($help else { false }) { $zero } else { fail $missing } } })
                 } else {
                     lit = lit.Then(quote { $dst else fail $missing })
@@ -145,7 +145,7 @@ EmitOptions(g: mut Gen, t: Type, fs: []Field, rules: []Option) {
             yes := Accepts(g, r.choices.Must(), quote { arg })
             decls.Add(quote { var first := true })
             var unknown := quote {}
-            if k == Kind.StrOpt {
+            if k == .StrOpt {
                 unknown = quote { fail cli.UsageError(reason: cli.Reason.InvalidValue, field: $j, option: i, arg: i) }
             }
             command = quote {
@@ -180,7 +180,7 @@ EmitOptions(g: mut Gen, t: Type, fs: []Field, rules: []Option) {
             }
         }
         var take := quote { if !has { value = "true" } }
-        if k != Kind.Flag {
+        if k != .Flag {
             take = quote {
                 if !has {
                     if i + 1 == args.Len() {
@@ -219,9 +219,9 @@ EmitOptions(g: mut Gen, t: Type, fs: []Field, rules: []Option) {
         if fallback := r.fallback {
             // RuleProblem has already checked the fallback.
             var constant := g.Str(fallback)
-            if k == Kind.Flag {
+            if k == .Flag {
                 constant = quote { $(fallback == "true") }
-            } else if k == Kind.IntOpt || k == Kind.MaybeInt {
+            } else if k == .IntOpt || k == .MaybeInt {
                 constant = quote { $(Cast[int](fallback.ParseInt().Must())) }
             }
             finish.Add(quote { if $dst.IsNone() { $dst = some($constant) } })

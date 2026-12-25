@@ -23,7 +23,7 @@ import std.rt
 /// stay. O(len(p)), with at most two runtime calls per element of p, one
 /// when p's parent exists; allocates nothing.
 export MakeDirAll(io: Io, p: str): Error!void {
-    win := Target.os == core.Os.Windows
+    win := Target.os == .Windows
     b := p.AsBytes()
     end := TrimSeps(b, b.Len(), win)
     if end == 0 {
@@ -72,7 +72,7 @@ MakeOne(io: Io, p: str, k: int): Error!int {
                         }
                     }
                 }
-                if st.kind != Kind.Dir { fail NotDirectory }
+                if st.kind != .Dir { fail NotDirectory }
                 return MadeDir
             }
             _ {
@@ -169,7 +169,7 @@ const RmRelists = 256
 /// have returned removes what is left, unless another handle holds an
 /// entry of it open.
 export RemoveAll(io: Io, p: str): Error!void {
-    win := Target.os == core.Os.Windows
+    win := Target.os == .Windows
     b := p.AsBytes()
     if b.Len() == 0 { return }
     if DotTail(b, win) { fail InvalidPath }
@@ -180,14 +180,14 @@ export RemoveAll(io: Io, p: str): Error!void {
     // with one or two calls, an empty directory that cannot be listed
     // included.
     first := rt.RemoveAt(io, 0, q, false)
-    if first.err == core.SysErr.None || first.err == core.SysErr.NotFound { return }
-    if first.err == core.SysErr.Canceled || first.err == core.SysErr.Unsupported {
+    if first.err == .None || first.err == .NotFound { return }
+    if first.err == .Canceled || first.err == .Unsupported {
         _ = try Check(first)
     }
-    if first.err == core.SysErr.IsDirectory {
+    if first.err == .IsDirectory {
         empty := rt.RemoveAt(io, 0, q, true)
-        if empty.err == core.SysErr.None || empty.err == core.SysErr.NotFound { return }
-        if empty.err == core.SysErr.Canceled {
+        if empty.err == .None || empty.err == .NotFound { return }
+        if empty.err == .Canceled {
             _ = try Check(empty)
         }
     }
@@ -201,16 +201,16 @@ export RemoveAll(io: Io, p: str): Error!void {
         s -= 1
     }
     pr := core.IoOpenDir(io, if s == 0 { "." } else { p[0..s] })
-    if pr.err == core.SysErr.NotFound { return }
+    if pr.err == .NotFound { return }
     ph := Trunc[uint](try Check(pr))
     defer rt.Abandon(ph)
     base := b[s..end]
     r := rt.DirOpenAt(io, ph, base)
-    if r.err == core.SysErr.NotFound { return }
-    if r.err == core.SysErr.NotDirectory {
+    if r.err == .NotFound { return }
+    if r.err == .NotDirectory {
         // Not a directory now (a link, or a file put in its place).
         gone := rt.RemoveAt(io, ph, base, false)
-        if gone.err != core.SysErr.NotFound {
+        if gone.err != .NotFound {
             _ = try Check(gone)
         }
         return
@@ -225,14 +225,14 @@ export RemoveAll(io: Io, p: str): Error!void {
         off := ends[depth]
         var st := Zero[core.IoStat]()
         rd := core.IoReadDir(io, hs[depth], mut names[off..], mut st)
-        if rd.err == core.SysErr.NoSpace {
+        if rd.err == .NoSpace {
             RmRelease(&hs, depth)
             fail InvalidPath
         }
         // A directory another remover removed while it was held lists
         // nothing more (Linux's getdents answers ENOENT): its listing ends.
         var n := 0
-        if rd.err != core.SysErr.NotFound {
+        if rd.err != .NotFound {
             n = CheckCount(rd, RmNames - off) else e {
                 RmRelease(&hs, depth)
                 fail e
@@ -243,8 +243,8 @@ export RemoveAll(io: Io, p: str): Error!void {
             listed_dir := st.kind == core.IoKindDir
             if !listed_dir {
                 gone := rt.RemoveAt(io, hs[depth], name, false)
-                if gone.err == core.SysErr.None || gone.err == core.SysErr.NotFound { continue }
-                if gone.err != core.SysErr.IsDirectory {
+                if gone.err == .None || gone.err == .NotFound { continue }
+                if gone.err != .IsDirectory {
                     _ = Check(gone) else e {
                         RmRelease(&hs, depth)
                         fail e
@@ -258,13 +258,13 @@ export RemoveAll(io: Io, p: str): Error!void {
                 fail InvalidPath
             }
             c := rt.DirOpenAt(io, hs[depth], name)
-            if c.err == core.SysErr.NotFound { continue }
-            if c.err == core.SysErr.NotDirectory && listed_dir {
+            if c.err == .NotFound { continue }
+            if c.err == .NotDirectory && listed_dir {
                 // Listed as a directory, opened as none: a link or a
                 // junction (DirOpenAt follows neither) or a file put in
                 // its place. It is removed as an entry, its target kept.
                 gone := rt.RemoveAt(io, hs[depth], name, false)
-                if gone.err == core.SysErr.None || gone.err == core.SysErr.NotFound { continue }
+                if gone.err == .None || gone.err == .NotFound { continue }
                 RmRelease(&hs, depth)
                 _ = try Check(gone)
                 fail NotDirectory
@@ -288,7 +288,7 @@ export RemoveAll(io: Io, p: str): Error!void {
         above := if depth == 0 { ph } else { hs[depth - 1] }
         own := if depth == 0 { base } else { names[ends[depth - 1]..ends[depth]] }
         gone := rt.RemoveAt(io, above, own, true)
-        if gone.err == core.SysErr.None || gone.err == core.SysErr.NotFound {
+        if gone.err == .None || gone.err == .NotFound {
             if depth == 0 { return }
             depth -= 1
             continue
@@ -302,7 +302,7 @@ export RemoveAll(io: Io, p: str): Error!void {
         // system that skipped entries removed meanwhile: list it again.
         relists += 1
         o := rt.DirOpenAt(io, above, own)
-        if o.err == core.SysErr.NotFound {
+        if o.err == .NotFound {
             // Removed meanwhile by another remover: done with it.
             if depth == 0 { return }
             depth -= 1

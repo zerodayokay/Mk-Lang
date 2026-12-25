@@ -11,12 +11,11 @@
 // A task that changes a file again first waits until the change before was
 // reported: a system may report two quick changes as one.
 
-import std.core
 import std.raw
 import std.time
 
 TestJoinPath(a: &Arena, dir: str, name: str): OutOfMemory!str from a {
-    return try a.Fmt("{d}/{n}", (d: dir, n: name))
+    return try a.Fmt("{dir}/{name}")
 }
 
 TestMakeTempDir(a: &Arena, io: Io, prefix: str): Error|OutOfMemory!str from a {
@@ -29,7 +28,7 @@ TestMakeTempDir(a: &Arena, io: Io, prefix: str): Error|OutOfMemory!str from a {
         hex[2 * i + 1] = HexDigit(r[i] & 15)
     }
     hstr := str.From(&hex).Must()
-    dir := try a.Fmt("{t}/{p}{h}", (t: tmp, p: prefix, h: hstr))
+    dir := try a.Fmt("{tmp}/{prefix}{hstr}")
     try MakeDir(io, dir)
     return dir
 }
@@ -69,19 +68,13 @@ test "fs.WriteAtomic creates, replaces and leaves no temporary files behind" (sy
     Assert(count == 1)
     // Error paths: empty path and missing parent directory.
     WriteAtomic(&ar, sys.io, "", "x".AsBytes()) else e {
-        match e {
-            InvalidPath {}
-            _ { Assert(false) }
-        }
+        if !(e is InvalidPath) { Assert(false) }
     }
     missing := TestJoinPath(&ar, dir, "no-such-dir/file.txt").Must()
     var failed := false
     WriteAtomic(&ar, sys.io, missing, "x".AsBytes()) else e {
         failed = true
-        match e {
-            NotFound {}
-            _ { Assert(false) }
-        }
+        if !(e is NotFound) { Assert(false) }
     }
     Assert(failed)
 }
@@ -98,12 +91,12 @@ test "fs.RealPath resolves dot segments and symlinks to canonical absolute path"
     direct := RealPath(&ar, sys.io, target).Must()
     Assert(direct.Len() > 0)
     // Windows drive paths must not retain the \\?\ extended prefix.
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         Assert(!direct.StartsWith("\\\\?\\"))
     } else {
         Assert(direct.StartsWith("/"))
     }
-    messy := ar.Fmt("{d}/sub/../sub/./hello.txt", (d: dir)).Must()
+    messy := ar.Fmt("{dir}/sub/../sub/./hello.txt").Must()
     resolved := RealPath(&ar, sys.io, messy).Must()
     Assert(resolved == direct)
     // Symlink resolution (always supported on Linux/macOS, conditional on Windows privileges).
@@ -120,10 +113,7 @@ test "fs.RealPath resolves dot segments and symlinks to canonical absolute path"
     missing := TestJoinPath(&ar, dir, "does-not-exist").Must()
     var not_found := false
     _ = RealPath(&ar, sys.io, missing) else e {
-        match e {
-            NotFound { not_found = true }
-            _ {}
-        }
+        if e is NotFound { not_found = true }
         ""
     }
     Assert(not_found)
@@ -219,11 +209,8 @@ test "fs.Watch respects Scope cancellation cleanly" (sys: &System) {
     scope sc := sys.io.Scope() {
         sc.CancelAfter(time.Millis(40))
         _ = w.Next(&ar, sys.io) else e {
-            match e {
-                Canceled { got_canceled = true }
-                _ {}
-            }
-            WatchEvent(kind: WatchKind.Overflow, path: "")
+            if e is Canceled { got_canceled = true }
+            WatchEvent(kind: .Overflow, path: "")
         }
     }
     Assert(got_canceled)
@@ -290,7 +277,7 @@ test "fs.Watch handles long Unicode single-file names and never emits NUL-filled
     // Build a 190-scalar CJK basename on Windows (570 UTF-8 bytes > 512) or
     // 70-scalar CJK basename on POSIX (210 UTF-8 bytes < NAME_MAX 255).
     var t := Text.New(&ar)
-    reps := if Target.os == core.Os.Windows { 190 } else { 70 }
+    reps := if Target.os == .Windows { 190 } else { 70 }
     for _ in 0..reps {
         t.Push("漢").Must()
     }
@@ -333,7 +320,7 @@ test "fs.Watch reports an error instead of hanging when the watched root directo
                 }
                 break
             }
-            Assert(ev.path.Len() > 0 || ev.kind == WatchKind.Overflow)
+            Assert(ev.path.Len() > 0 || ev.kind == .Overflow)
         }
     }
     Assert(got_err && !got_canceled)

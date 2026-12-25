@@ -242,7 +242,7 @@ TransitionTexture(
     undo: mut HeapList[UndoOp],
     bug: PlantedBug,
 ): OutOfMemory!void {
-    skip_emit := bug == PlantedBug.SkipPassBarrier
+    skip_emit := bug == .SkipPassBarrier
     all_planes := if int(tex.planes) == 1 { true } else { plane_mask == 3 }
     covers_all := first_mip == 0 && mip_count == int(tex.mips) && first_layer == 0 && layer_count == int(tex.layers) && all_planes
     if tex.uniform && covers_all {
@@ -252,7 +252,7 @@ TransitionTexture(
             if !is_uav && !vk_waw {
                 try PushTexUndo(a, undo, slot, true, -1, tex.uni_state)
             }
-            if !skip_emit && !(is_uav && bug == PlantedBug.SkipComputeUavBarrier) {
+            if !skip_emit && !(is_uav && bug == .SkipComputeUavBarrier) {
                 try barriers.Push(a, BarrierItem(
                     is_tex: true,
                     tex: TexBarrier(
@@ -310,7 +310,7 @@ TransitionTexture(
                         tex.sub_states[kidx] = need_state
                     }
                 }
-                if !skip_emit && !(is_uav && bug == PlantedBug.SkipComputeUavBarrier) {
+                if !skip_emit && !(is_uav && bug == .SkipComputeUavBarrier) {
                     try barriers.Push(a, BarrierItem(
                         is_tex: true,
                         tex: TexBarrier(
@@ -349,7 +349,7 @@ TransitionBuffer(
     if buf.fixed { return }
     try PushBufUndo(a, undo, slot, &buf)
     var decayed := buf.list_serial != cur_serial
-    if bug == PlantedBug.SkipDecay {
+    if bug == .SkipDecay {
         decayed = false
     }
     if decayed {
@@ -538,7 +538,7 @@ ApplyTexUndo(tex: mut TexState, op: &UndoOp) {
         tex.uni_state = op.old_state
     } else if op.sub_idx >= 0 && int(op.sub_idx) < tex.sub_states.Len() {
         tex.uniform = false
-        tex.sub_states[int(op.sub_idx)] = op.old_state
+        tex.sub_states[op.sub_idx] = op.old_state
     }
 }
 

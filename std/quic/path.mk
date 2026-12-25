@@ -174,26 +174,26 @@ PathState.OnPacket(
         if non_probing && pn > self.largest_non_probing_pn {
             self.largest_non_probing_pn = pn
         }
-        return PathStep.Same
+        return .Same
     }
-    if !non_probing || pn <= self.largest_non_probing_pn { return PathStep.Probe }
+    if !non_probing || pn <= self.largest_non_probing_pn { return .Probe }
     if AddrEqual(&from, &self.validated) {
         self.largest_non_probing_pn = pn
         self.current = from
         self.probing = none
-        return PathStep.Same
+        return .Same
     }
     // Rate-limit new path validation starts to at most 1 per 3*PTO (Section 3.7.3).
     if t := self.last_new_path_at, now.Since(t).Nanos() < 3 * pto.Nanos() {
         self.largest_non_probing_pn = pn
-        return PathStep.Probe
+        return .Probe
     }
     // Challenges that cannot be drawn would be guessable: start nothing and
     // leave the state as it was, so the next non-probing packet tries again.
     var ch: [8]u8 = [0; 8]
     var old_ch: [8]u8 = [0; 8]
-    crypto.Random(io, mut ch) else return PathStep.Probe
-    crypto.Random(io, mut old_ch) else return PathStep.Probe
+    crypto.Random(io, mut ch) else return .Probe
+    crypto.Random(io, mut old_ch) else return .Probe
     self.largest_non_probing_pn = pn
     eff_pto := if pto.Nanos() > InitialPathPtoNs { pto.Nanos() } else { InitialPathPtoNs }
     deadline := InstantAdd(now, time.Nanos(3 * eff_pto))
@@ -210,7 +210,7 @@ PathState.OnPacket(
         has_old_challenge: true,
         ..zero
     ))
-    return PathStep.Migrated
+    return .Migrated
 }
 
 // Processes a received PATH_RESPONSE frame (RFC 9000 8.2.2, 8.2.3, 9.3.3, 9.4).

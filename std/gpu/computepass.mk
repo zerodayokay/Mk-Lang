@@ -18,7 +18,6 @@ export linear view struct ComputePass {
 
 /// Begins a compute pass. O(1).
 export Encoder.ComputePass(mut self, label: str): ComputePass from self {
-    _ = label
     st := self.dev.state.Mut()
     st.pass_shadow.Reset(0, 0)
     st.stream.pass_debug_base = st.stream.debug_depth
@@ -30,7 +29,7 @@ export ComputePass.SetPipeline(mut self, p: &ComputePipeline) {
     st := self.enc.dev.state.Mut()
     if st.stream.HasError() { return }
     if p.device != self.enc.dev.serial || !st.compute_pipes.IsLive(p.slot, p.generation) {
-        st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
+        st.stream.RecordError(.StaleHandle, st.stream.cmd_count)
         return
     }
     ce := st.compute_pipes.Get(p.slot)
@@ -143,7 +142,7 @@ ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
     for wi in 0..w_count {
         for ri in 0..r_count {
             if w_slots[wi] == r_slots[ri] {
-                st.stream.RecordError(Misuse.WriteReadConflict, st.stream.cmd_count)
+                st.stream.RecordError(.WriteReadConflict, st.stream.cmd_count)
                 return false
             }
         }
@@ -151,7 +150,7 @@ ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
     for wi in 0..w_tex_count {
         for ri in 0..r_tex_count {
             if BoundTexOverlaps(&w_texs[wi], &r_texs[ri]) {
-                st.stream.RecordError(Misuse.WriteReadConflict, st.stream.cmd_count)
+                st.stream.RecordError(.WriteReadConflict, st.stream.cmd_count)
                 return false
             }
         }
@@ -162,7 +161,7 @@ ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
                 &r_texs[i],
                 &r_texs[j],
             ) {
-                st.stream.RecordError(Misuse.WriteReadConflict, st.stream.cmd_count)
+                st.stream.RecordError(.WriteReadConflict, st.stream.cmd_count)
                 return false
             }
         }
@@ -170,7 +169,7 @@ ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
 
     serial := st.serials.next
     bug := st.planted_bug
-    skip_uav := bug == PlantedBug.SkipComputeUavBarrier
+    skip_uav := bug == .SkipComputeUavBarrier
     var buf_slots: [65]u32 = [0; 65]
     var buf_needs: [65]u16 = [0; 65]
     var buf_cnt := 0
@@ -202,7 +201,7 @@ ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
                     mut st.stream.undo,
                     bug,
                 ) else {
-                    st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+                    st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
                     return false
                 }
             }
@@ -228,7 +227,7 @@ ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
     }
     if indirect_slot != 0 {
         UseBuffer(mut st.buffers, mut st.stream, indirect_slot, serial)
-        need_ind := if st.backend == Backend.D3d12 && sh.pipeline_uses_nw {
+        need_ind := if st.backend == .D3d12 && sh.pipeline_uses_nw {
             ResCopySrc
         } else {
             ResIndirect
@@ -262,7 +261,7 @@ ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
                 mut st.stream.undo,
                 bug,
             ) else {
-                st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+                st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
                 return false
             }
         }
@@ -275,7 +274,7 @@ ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
             PackHdr(OpBarrierRef, 2, 0, Cast[u32](bstart)),
             PackU32Pair(Cast[u32](bcnt), 0),
         ) else {
-            st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+            st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
             return false
         }
     }
@@ -283,7 +282,7 @@ ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
     if (sh.dirty & DirtyPipeline) != 0 {
         nh := st.compute_pipes.Get(sh.pipeline_slot).native_handle
         _ = st.stream.Write2(a, mut st.chunk_pool, PackHdr(OpSetPipeline, 2, 1, 0), nh) else {
-            st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+            st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
             return false
         }
     }
@@ -312,7 +311,7 @@ export ComputePass.Dispatch(mut self, x: int, y: int, z: int) {
     if st.stream.HasError() { return }
     lim := st.limits
     if x < 0 || y < 0 || z < 0 || x > lim.max_workgroups_per_dimension || y > lim.max_workgroups_per_dimension || z > lim.max_workgroups_per_dimension {
-        st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
+        st.stream.RecordError(.LimitExceeded, st.stream.cmd_count)
         return
     }
     if !self.PrepareDispatch(0) { return }
@@ -324,7 +323,7 @@ export ComputePass.Dispatch(mut self, x: int, y: int, z: int) {
         PackU32Pair(Cast[u32](y), Cast[u32](z)),
         0,
     ) else {
-        st2.stream.RecordError(Misuse.LimitExceeded, st2.stream.cmd_count)
+        st2.stream.RecordError(.LimitExceeded, st2.stream.cmd_count)
     }
 }
 
@@ -336,23 +335,23 @@ export ComputePass.DispatchIndirect(mut self, args: &Buffer, offset: int) {
     st := self.enc.dev.state.Mut()
     if st.stream.HasError() { return }
     if args.device != self.enc.dev.serial || !st.buffers.IsLive(args.slot, args.generation) {
-        st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
+        st.stream.RecordError(.StaleHandle, st.stream.cmd_count)
         return
     }
     be := st.buffers.Get(args.slot)
     if !be.usage.indirect {
-        st.stream.RecordError(Misuse.BadUsage, st.stream.cmd_count)
+        st.stream.RecordError(.BadUsage, st.stream.cmd_count)
         return
     }
     if offset < 0 || offset % 4 != 0 {
         st.stream.RecordError(
-            if offset < 0 { Misuse.RangeOutOfBounds } else { Misuse.AlignmentOffset },
+            if offset < 0 { .RangeOutOfBounds } else { .AlignmentOffset },
             st.stream.cmd_count,
         )
         return
     }
     if i64(be.size) < 12 || i64(offset) > i64(be.size) - 12 {
-        st.stream.RecordError(Misuse.RangeOutOfBounds, st.stream.cmd_count)
+        st.stream.RecordError(.RangeOutOfBounds, st.stream.cmd_count)
         return
     }
     nh := be.native_handle
@@ -365,7 +364,7 @@ export ComputePass.DispatchIndirect(mut self, args: &Buffer, offset: int) {
         nh,
         Cast[u64](offset),
     ) else {
-        st2.stream.RecordError(Misuse.LimitExceeded, st2.stream.cmd_count)
+        st2.stream.RecordError(.LimitExceeded, st2.stream.cmd_count)
     }
 }
 
@@ -379,7 +378,7 @@ export ComputePass.PopDebugGroup(mut self) {
     st := self.enc.dev.state.Mut()
     if st.stream.HasError() { return }
     if st.stream.debug_depth <= st.stream.pass_debug_base {
-        st.stream.RecordError(Misuse.DebugGroupUnbalanced, st.stream.cmd_count)
+        st.stream.RecordError(.DebugGroupUnbalanced, st.stream.cmd_count)
         return
     }
     self.enc.PopDebugGroup()
@@ -390,6 +389,6 @@ export ComputePass.End(self) {
     ComputePass(enc, ..) := self
     st := enc.dev.state.Mut()
     if st.stream.debug_depth != st.stream.pass_debug_base {
-        st.stream.RecordError(Misuse.DebugGroupUnbalanced, st.stream.cmd_count)
+        st.stream.RecordError(.DebugGroupUnbalanced, st.stream.cmd_count)
     }
 }

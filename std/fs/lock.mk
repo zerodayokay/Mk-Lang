@@ -9,7 +9,6 @@
 // On Windows the lock is mandatory for other handles' reads and writes of
 // the locked range; on Linux it binds only other lockers.
 
-import std.core
 import std.rt
 
 /// The kind of lock File.Lock and File.TryLock take.
@@ -40,7 +39,7 @@ export enum LockMode {
 /// can be taken up to 64 ms after its release.
 export File.Lock(&self, io: Io, mode: LockMode): Error!void {
     try self.Release(io)
-    _ = try Check(rt.FileLock(io, self.cur.h, mode == LockMode.Exclusive, false))
+    _ = try Check(rt.FileLock(io, self.cur.h, mode == .Exclusive, false))
 }
 
 /// Takes the lock on the whole file in mode if no other holder's lock
@@ -51,7 +50,7 @@ export File.Lock(&self, io: Io, mode: LockMode): Error!void {
 /// system call (two on Windows); allocates nothing.
 export File.TryLock(&self, io: Io, mode: LockMode): Error!bool {
     try self.Release(io)
-    got := try Check(rt.FileLock(io, self.cur.h, mode == LockMode.Exclusive, true))
+    got := try Check(rt.FileLock(io, self.cur.h, mode == .Exclusive, true))
     return got == 1
 }
 
@@ -62,7 +61,7 @@ export File.TryLock(&self, io: Io, mode: LockMode): Error!bool {
 // target: the extra call would count as an operation of the Sim on one
 // target only, and a seed must give one run whatever the target.
 File.Release(&self, io: Io): Error!void {
-    if Target.os == core.Os.Windows && !rt.IsForeign(self.cur.h) {
+    if Target.os == .Windows && !rt.IsForeign(self.cur.h) {
         _ = try Check(rt.FileUnlock(io, self.cur.h))
     }
 }

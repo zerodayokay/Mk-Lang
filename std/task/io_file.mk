@@ -154,7 +154,7 @@ JobRemove(op: *sys.Op) {
 OnPool(io: Io, job: fn(*sys.Op), op: mut sys.Op): core.IoResult {
     unsafe "op is in the caller's frame until Blocking returns" {
         e := Blocking(job, raw.OfMut(op), Cancellable(io))
-        if e != core.SysErr.None { return ErrOf(e) }
+        if e != .None { return ErrOf(e) }
     }
     return rt.IoOf(op.res)
 }
@@ -166,7 +166,7 @@ OnPool(io: Io, job: fn(*sys.Op), op: mut sys.Op): core.IoResult {
 OnPoolWait(io: Io, job: fn(*sys.Op), op: mut sys.Op): core.IoResult {
     unsafe "op is in the caller's frame until BlockingWait returns" {
         e := BlockingWait(job, raw.OfMut(op), Cancellable(io))
-        if e != core.SysErr.None { return ErrOf(e) }
+        if e != .None { return ErrOf(e) }
     }
     return rt.IoOf(op.res)
 }
@@ -188,7 +188,7 @@ OnPoolIo(io: Io, r: *rt.HandleRec, job: fn(*sys.Op), op: mut sys.Op): core.IoRes
 OnPoolWhole(io: Io, job: fn(*sys.Op), op: mut sys.Op): core.IoResult {
     unsafe "op is in the caller's frame until BlockingWhole returns" {
         e := BlockingWhole(job, raw.OfMut(op), Cancellable(io))
-        if e != core.SysErr.None { return ErrOf(e) }
+        if e != .None { return ErrOf(e) }
     }
     return rt.IoOf(op.res)
 }
@@ -199,7 +199,7 @@ OnPoolWhole(io: Io, job: fn(*sys.Op), op: mut sys.Op): core.IoResult {
 OnPoller(io: Io, op: mut sys.Op): core.IoResult {
     unsafe "op is in the caller's frame until Await returns" {
         e := Await(raw.OfMut(op), Cancellable(io))
-        if e != core.SysErr.None { return ErrOf(e) }
+        if e != .None { return ErrOf(e) }
     }
     return rt.IoOf(op.res)
 }
@@ -213,7 +213,7 @@ Wrap(os: uint, async: bool): core.IoResult {
             sys.PollDetach(os)
         }
         _ = sys.Close(os)
-        return ErrOf(core.SysErr.Other)
+        return ErrOf(.Other)
     }
     return NoErr(Trunc[i64](h))
 }
@@ -222,7 +222,7 @@ Wrap(os: uint, async: bool): core.IoResult {
 // completion that carries a descriptor wins over a cancel that came after
 // it, so no descriptor is dropped.
 NativeOpen(io: Io, path: str, mode: u32): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     if OnRing(sys.OpOpen) && path.Len() < PathScratch {
         var scratch: [1024]u8 = [0; 1024]
         var op := sys.NewOp(sys.OpOpen, 0)
@@ -233,7 +233,7 @@ NativeOpen(io: Io, path: str, mode: u32): core.IoResult {
         }
         op.len = PathScratch
         r := OnPoller(io, mut op)
-        if r.err != core.SysErr.None { return r }
+        if r.err != .None { return r }
         os := Trunc[uint](r.value)
         // A file on a 9p mount stays off the ring,
         // so its reads and writes are the pool's blocking calls, which drop
@@ -255,10 +255,10 @@ NativeOpen(io: Io, path: str, mode: u32): core.IoResult {
     off_port := (mode & core.IoOpenOptions) != 0 && (mode & (core.IoOpenAppend | core.IoOpenHeld)) != 0
     if !AttachFiles() || off_port {
         r := OnPool(io, JobOpen, mut op)
-        return if r.err != core.SysErr.None { r } else { Wrap(Trunc[uint](r.value), false) }
+        return if r.err != .None { r } else { Wrap(Trunc[uint](r.value), false) }
     }
     r := OnPool(io, JobOpenAsync, mut op)
-    if r.err != core.SysErr.None { return r }
+    if r.err != .None { return r }
     os := Trunc[uint](r.value)
     // Only a disk file goes on the port: a console, pipe or device opened
     // by name keeps the pool's synchronous calls (and the console's
@@ -274,7 +274,7 @@ NativeOpen(io: Io, path: str, mode: u32): core.IoResult {
     again.path = path
     again.pos = i64(mode)
     r2 := OnPool(io.NoCancel(), JobOpen, mut again)
-    return if r2.err != core.SysErr.None { r2 } else { Wrap(Trunc[uint](r2.value), false) }
+    return if r2.err != .None { r2 } else { Wrap(Trunc[uint](r2.value), false) }
 }
 
 // Positioned is one read or write of an attached handle on the poller. At
@@ -296,9 +296,9 @@ Positioned(io: Io, kind: u32, r: *rt.HandleRec, p: *u8, n: int, pos: i64): core.
         op.len = if n > MaxFileChunk { MaxFileChunk } else { n }
         // 0 spares the port the file-type check it makes for a negative
         // offset.
-        op.pos = if stream { (*r).pos } else if pos < 0 && unpositioned && Target.os == Os.Windows { 0 } else { pos }
+        op.pos = if stream { (*r).pos } else if pos < 0 && unpositioned && Target.os == .Windows { 0 } else { pos }
         res := OnPoller(io, mut op)
-        if stream && res.err == core.SysErr.None && res.value > 0 {
+        if stream && res.err == .None && res.value > 0 {
             (*r).pos += res.value
         }
         return res
@@ -306,7 +306,7 @@ Positioned(io: Io, kind: u32, r: *rt.HandleRec, p: *u8, n: int, pos: i64): core.
 }
 
 NativeRead(io: Io, h: uint, buf: mut []u8, pos: i64): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     r := rt.Rec(h)
     unsafe "h is a live runtime handle" {
         // A socket on the poller reads as recv. A socket wrapped by rt.NewHandle (async false: not on the
@@ -324,7 +324,7 @@ NativeRead(io: Io, h: uint, buf: mut []u8, pos: i64): core.IoResult {
         }
         // A Windows Pty end's OS handle is the Console's (a Spawn may
         // replace it): held from before the job is queued until it ends.
-        pty := Target.os == Os.Windows && (*r).kind == rt.KindPty
+        pty := Target.os == .Windows && (*r).kind == rt.KindPty
         os := if pty { rt.PtyUseBegin(h) } else { (*r).os }
         var op := sys.NewOp(sys.OpRead, os)
         op.buf = raw.DataMut(buf)
@@ -339,7 +339,7 @@ NativeRead(io: Io, h: uint, buf: mut []u8, pos: i64): core.IoResult {
 }
 
 NativeWrite(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     r := rt.Rec(h)
     unsafe "h is a live runtime handle; the write only reads the data" {
         // As NativeRead: only a socket on the poller writes as send.
@@ -368,7 +368,7 @@ NativeWrite(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
             }
             return Positioned(io, sys.OpWrite, r, raw.Data(data), n, pos)
         }
-        if Target.os == Os.Windows && (*r).kind == rt.KindPty {
+        if Target.os == .Windows && (*r).kind == rt.KindPty {
             // As NativeRead's Pty end; the job writes to the held OS
             // handle, not to the record's.
             os := rt.PtyUseBegin(h)
@@ -395,7 +395,7 @@ NativeSize(io: Io, h: uint): core.IoResult {
 }
 
 NativeSync(io: Io, h: uint): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     unsafe "h is a live runtime handle" {
         r := rt.Rec(h)
         var op := sys.NewOp(sys.OpSync, (*r).os)
@@ -410,7 +410,7 @@ NativeClose(io: Io, h: uint): core.IoResult {
 }
 
 NativeRename(io: Io, src: str, dst: str): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     var op := sys.NewOp(sys.OpRename, 0)
     op.path = src
     op.path2 = dst
@@ -426,7 +426,7 @@ NativeRename(io: Io, src: str, dst: str): core.IoResult {
 }
 
 NativeRemove(io: Io, path: str): core.IoResult {
-    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if Stop(io) { return ErrOf(.Canceled) }
     var op := sys.NewOp(sys.OpRemove, 0)
     op.path = path
     if OnRing(sys.OpRemove) && path.Len() < PathScratch {

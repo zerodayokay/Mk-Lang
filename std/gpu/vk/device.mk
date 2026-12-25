@@ -150,25 +150,25 @@ CreateVkDeviceRaw(ic: &VkInstCreated, pr: &PdProbe, opts: &OpenOptions): Error!V
         var ext_ptrs: [7]*u8 = [raw.Null[u8](); 7]
         var ext_cnt: u32 = 0
         if pr.has_swapchain {
-            ext_ptrs[int(ext_cnt)] = raw.StrData("VK_KHR_swapchain\x00")
+            ext_ptrs[ext_cnt] = raw.StrData("VK_KHR_swapchain\x00")
             ext_cnt += 1
         }
         if opts.features.depth_clip_control {
-            ext_ptrs[int(ext_cnt)] = raw.StrData("VK_EXT_depth_clip_control\x00")
+            ext_ptrs[ext_cnt] = raw.StrData("VK_EXT_depth_clip_control\x00")
             ext_cnt += 1
         }
         if pr.portability {
-            ext_ptrs[int(ext_cnt)] = raw.StrData("VK_KHR_portability_subset\x00")
+            ext_ptrs[ext_cnt] = raw.StrData("VK_KHR_portability_subset\x00")
             ext_cnt += 1
         }
         if opts.features.ray_query {
-            ext_ptrs[int(ext_cnt)] = raw.StrData("VK_KHR_acceleration_structure\x00")
+            ext_ptrs[ext_cnt] = raw.StrData("VK_KHR_acceleration_structure\x00")
             ext_ptrs[int(ext_cnt) + 1] = raw.StrData("VK_KHR_ray_query\x00")
             ext_ptrs[int(ext_cnt) + 2] = raw.StrData("VK_KHR_deferred_host_operations\x00")
             ext_cnt += 3
         }
         if opts.features.shared_buffers {
-            ext_ptrs[int(ext_cnt)] = raw.StrData(SharedMemoryExtension())
+            ext_ptrs[ext_cnt] = raw.StrData(SharedMemoryExtension())
             ext_cnt += 1
         }
 
@@ -704,8 +704,6 @@ JumpedCounter(
     semaphore: *vulkan.VkSemaphoreT,
     value: *u64,
 ): vulkan.VkResult {
-    _ = device
-    _ = semaphore
     unsafe "value is the caller's local" {
         raw.Write(value, 0xFFFFFFFFFFFFFFFF)
     }

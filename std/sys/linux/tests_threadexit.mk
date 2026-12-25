@@ -13,7 +13,6 @@
 // (TeSettle). Run by `mk test --std=std.sys --target x86_64-linux -run
 // ThreadExit` (std/sys-threadexit_test.go).
 
-import std.core
 import std.raw
 
 struct TeState {
@@ -57,7 +56,7 @@ TeSettle(before: u64, bound: u64): u64 {
     for {
         threads := TeThreads()
         base := Te.done.Load()
-        Assert(ThreadStart(TeBump, raw.Null[u8](), 1 << 16).err == core.SysErr.None)
+        Assert(ThreadStart(TeBump, raw.Null[u8](), 1 << 16).err == .None)
         Assert(TeAwait(base, 1))
         TeQuiet(threads)
         m := TeMapped()
@@ -72,7 +71,7 @@ TeSettle(before: u64, bound: u64): u64 {
 // thread stack, alternate signal stack, and join record.
 TeMapped(): u64 {
     o := OpenFile("/proc/self/maps", 0, false)
-    if o.err != core.SysErr.None { return 0 }
+    if o.err != .None { return 0 }
     var buf: [65536]u8 = [0; 65536]
     var total: u64 = 0
     var lo: u64 = 0
@@ -82,7 +81,7 @@ TeMapped(): u64 {
     var pos: i64 = 0
     for {
         r := ReadSync(Trunc[uint](o.value), mut buf, pos)
-        if r.err != core.SysErr.None || r.value <= 0 { break }
+        if r.err != .None || r.value <= 0 { break }
         n := Trunc[int](r.value)
         pos += r.value
         for i in 0..n {
@@ -118,11 +117,11 @@ TeMapped(): u64 {
 // TeThreads is the Threads line of /proc/self/status; 0 when unread.
 TeThreads(): u64 {
     o := OpenFile("/proc/self/status", 0, false)
-    if o.err != core.SysErr.None { return 0 }
+    if o.err != .None { return 0 }
     var buf: [8192]u8 = [0; 8192]
     r := ReadSync(Trunc[uint](o.value), mut buf, 0)
     _ = Close(Trunc[uint](o.value))
-    if r.err != core.SysErr.None || r.value <= 0 { return 0 }
+    if r.err != .None || r.value <= 0 { return 0 }
     n := Trunc[int](r.value)
     key := "\nThreads:"
     for i in 0..n - key.Len() {
@@ -156,11 +155,11 @@ TeRound(n: int, stack: int) {
     threads := TeThreads()
     base := Te.done.Load()
     for _ in 0..n {
-        Assert(ThreadStart(TeBump, raw.Null[u8](), stack).err == core.SysErr.None)
+        Assert(ThreadStart(TeBump, raw.Null[u8](), stack).err == .None)
     }
     Assert(TeAwait(base, Trunc[u64](i64(n))))
     TeQuiet(threads)
-    Assert(ThreadStart(TeBump, raw.Null[u8](), stack).err == core.SysErr.None)
+    Assert(ThreadStart(TeBump, raw.Null[u8](), stack).err == .None)
     Assert(TeAwait(base, Trunc[u64](i64(n + 1))))
     TeQuiet(threads)
 }
@@ -197,13 +196,13 @@ test "ThreadExit 256 detached threads at once give back their stacks and alterna
 test "ThreadExit 128 joined threads give back their stacks and alternate stacks" {
     for _ in 0..4 {
         r := ThreadStartJoin(TeBump, raw.Null[u8](), 1 << 16)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         ThreadJoin(r.value)
     }
     before := TeMapped()
     for _ in 0..128 {
         r := ThreadStartJoin(TeBump, raw.Null[u8](), 1 << 16)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         ThreadJoin(r.value)
     }
     after := TeMapped()
@@ -215,7 +214,7 @@ test "ThreadExit detached and joined threads mixed give back everything" {
     before := TeMapped()
     for _ in 0..16 {
         r := ThreadStartJoin(TeBump, raw.Null[u8](), 1 << 16)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         TeRound(8, 1 << 16)
         ThreadJoin(r.value)
     }

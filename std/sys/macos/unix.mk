@@ -17,7 +17,6 @@
 // and ENOTSUP (45) are Unsupported. Every path that made a descriptor
 // closes it on every error path.
 
-import std.core
 import std.raw
 import std.sys.lc
 
@@ -78,7 +77,7 @@ UxPut64(p: *u8, off: int, v: u64) {
 // UnixFail is SockFail with the address family's absence as Unsupported.
 UnixFail(errno: i64): OsResult {
     if errno == 47 || errno == 43 || errno == 102 || errno == 45 {
-        return OsResult(value: 0, err: core.SysErr.Unsupported, os: errno)
+        return OsResult(value: 0, err: .Unsupported, os: errno)
     }
     return SockFail(errno)
 }
@@ -150,9 +149,9 @@ export UnixListen(path: []u8, backlog: int): OsResult {
     unsafe "sa holds UxAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     s := UnixSocket()
-    if s.err != core.SysErr.None { return s }
+    if s.err != .None { return s }
     fd := Trunc[i32](s.value)
     b: i32 = if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[i32](backlog) } else { UxSoMaxConn }
     unsafe "bind reads the encoded address in sa; listen passes no memory" {
@@ -203,9 +202,9 @@ export UnixConnect(path: []u8): OsResult {
     unsafe "sa holds UxAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if n == 0 { return FailWith(.InvalidAddress) }
     s := UnixSocket()
-    if s.err != core.SysErr.None { return s }
+    if s.err != .None { return s }
     fd := Trunc[uint](s.value)
     unsafe "connect reads the encoded address in sa" {
         if connect(Trunc[i32](s.value), raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {

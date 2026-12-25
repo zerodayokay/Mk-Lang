@@ -70,9 +70,9 @@ PushFrame(fl: mut HeapList[ServerFrame], h: &Heap, io: Io, deflate: bool, m: []u
     f := if deflate { try FrameServerDeflated(
         h,
         io,
-        Kind.Text,
+        .Text,
         m,
-    ) } else { try FrameServer(h, Kind.Text, m) }
+    ) } else { try FrameServer(h, .Text, m) }
     fl.Push(h.Alloc(), f) else e {
         f.Free()
         fail e
@@ -99,11 +99,11 @@ Sent(c: &Conn, h: &Heap, io: Io, w: Way, msgs: [][]u8): int {
     match w {
         .Each {
             for m in msgs {
-                c.Send(io, Kind.Text, m) else e return CodeOf(e)
+                c.Send(io, .Text, m) else e return CodeOf(e)
             }
         }
         .Many {
-            c.SendMany(io, Kind.Text, msgs) else e return CodeOf(e)
+            c.SendMany(io, .Text, msgs) else e return CodeOf(e)
         }
         .Framed {
             var fl := HeapList[ServerFrame].New(h.Alloc())
@@ -127,7 +127,7 @@ Sent(c: &Conn, h: &Heap, io: Io, w: Way, msgs: [][]u8): int {
 // peer reads to the end, and notes Sent's result in code.
 SendWay(c: &Conn, h: &Heap, io: Io, w: Way, msgs: [][]u8, code: &Mutex[int]) {
     r := Sent(c, h, io, w, msgs)
-    c.conn.Shutdown(io, net.Shutdown.Write) else {}
+    c.conn.Shutdown(io, .Write) else {}
     Note(code, io, r)
 }
 
@@ -181,11 +181,11 @@ test "SendMany and SendFramed put on the wire the bytes of one Send per message:
     other := try sys.arena.Slice[u8](WireRoom)
     for client in [false, true] {
         for deflate in [false, true] {
-            (n: ne, code: ce) := try Wire(sys, 70, client, deflate, Way.Each, msgs, mut each[..])
+            (n: ne, code: ce) := try Wire(sys, 70, client, deflate, .Each, msgs, mut each[..])
             Assert(ce == -1 && ne > 0 && ne < WireRoom)
-            (n: nm, code: cm) := try Wire(sys, 70, client, deflate, Way.Many, msgs, mut other[..])
+            (n: nm, code: cm) := try Wire(sys, 70, client, deflate, .Many, msgs, mut other[..])
             Assert(cm == -1 && nm == ne && SameBytes(other[0..nm], each[0..ne]))
-            (n: nf, code: cf) := try Wire(sys, 70, client, deflate, Way.Framed, msgs, mut other[..])
+            (n: nf, code: cf) := try Wire(sys, 70, client, deflate, .Framed, msgs, mut other[..])
             if client {
                 // A client's frames must be masked: refused, nothing sent.
                 Assert(cf == int(CloseProtocol) && nf == 0)
@@ -225,21 +225,21 @@ test "a batch of small frames goes out in one write, and a long batch in as few 
     small := try Msgs(sys.arena, &none_sized, 100)
     long := try Msgs(sys.arena, &none_sized, 3000)
     for client in [false, true] {
-        Assert(Is(try Writes(sys, io, client, Way.Each, small), 100, -1))
-        Assert(Is(try Writes(sys, io, client, Way.Many, small), 1, -1))
+        Assert(Is(try Writes(sys, io, client, .Each, small), 100, -1))
+        Assert(Is(try Writes(sys, io, client, .Many, small), 1, -1))
         // 3000 frames of 52 or 56 bytes: 156,000 or 168,000 bytes, 10 or
         // 11 full buffers and the rest.
-        (calls, code) := try Writes(sys, io, client, Way.Many, long)
+        (calls, code) := try Writes(sys, io, client, .Many, long)
         Assert(code == -1 && calls == (if client { 11 } else { 10 }))
     }
-    Assert(Is(try Writes(sys, io, false, Way.Framed, small), 1, -1))
-    Assert(Is(try Writes(sys, io, false, Way.Framed, long), 10, -1))
+    Assert(Is(try Writes(sys, io, false, .Framed, small), 1, -1))
+    Assert(Is(try Writes(sys, io, false, .Framed, long), 10, -1))
     // A long payload goes out with the staged bytes in one vectored write,
     // which a Cut sees as one write per part.
     sizes: [3]int = [100, 100000, 100]
     mixed := try Msgs(sys.arena, &sizes, 0)
-    Assert(Is(try Writes(sys, io, false, Way.Many, mixed), 3, -1))
-    Assert(Is(try Writes(sys, io, true, Way.Many, mixed), 7, -1))
+    Assert(Is(try Writes(sys, io, false, .Many, mixed), 3, -1))
+    Assert(Is(try Writes(sys, io, true, .Many, mixed), 7, -1))
 }
 
 test "SendMany refuses a batch with a text message that is not UTF-8, FrameServer refuses such text, and SendFramed refuses a client connection and a deflated frame on a plain one, each sending nothing and leaving the connection usable" (sys: &System) {
@@ -258,12 +258,12 @@ test "SendMany refuses a batch with a text message that is not UTF-8, FrameServe
         }
         onerr ws.Abandon()
         var code := -1
-        ws.SendMany(io, Kind.Text, &msgs) else e {
+        ws.SendMany(io, .Text, &msgs) else e {
             code = CodeOf(e)
         }
         Assert(code == int(CloseBadData) && Seen(&count, io) == 0)
         // As bytes the same batch is fine, in one write.
-        try ws.SendMany(io, Kind.Binary, &msgs)
+        try ws.SendMany(io, .Binary, &msgs)
         Assert(Seen(&count, io) == 1)
         var fl := HeapList[ServerFrame].New(sys.heap.Alloc())
         var ok := true
@@ -288,11 +288,11 @@ test "SendMany refuses a batch with a text message that is not UTF-8, FrameServe
         }
         fl.FreeEach(sys.heap.Alloc(), FreeFrame)
         Assert(ok)
-        try ws.Send(io, Kind.Text, "ok".AsBytes())
+        try ws.Send(io, .Text, "ok".AsBytes())
         Assert(Seen(&count, io) == (if client { 2 } else { 3 }))
         ws.Abandon()
     }
-    f := FrameServer(sys.heap, Kind.Text, &bad) else e {
+    f := FrameServer(sys.heap, .Text, &bad) else e {
         Assert(CodeOf(e) == int(CloseBadData))
         return
     }
@@ -305,9 +305,9 @@ test "an empty SendMany or SendFramed sends nothing and succeeds; on a failed co
     defer sm.Free()
     io := sm.Io()
     none_msgs: [0][]u8 = []
-    Assert(Is(try Writes(sys, io, true, Way.Many, &none_msgs), 0, -1))
-    Assert(Is(try Writes(sys, io, false, Way.Many, &none_msgs), 0, -1))
-    Assert(Is(try Writes(sys, io, false, Way.Framed, &none_msgs), 0, -1))
+    Assert(Is(try Writes(sys, io, true, .Many, &none_msgs), 0, -1))
+    Assert(Is(try Writes(sys, io, false, .Many, &none_msgs), 0, -1))
+    Assert(Is(try Writes(sys, io, false, .Framed, &none_msgs), 0, -1))
     // A connection failed by a cut write reports it, empty batch or not.
     count := Mutex[int].New(0)
     o := DefaultOptions
@@ -319,11 +319,11 @@ test "an empty SendMany or SendFramed sends nothing and succeeds; on a failed co
     onerr ws.Abandon()
     scope s := io.Scope() {
         s.go CutAt(&s, io, &count, 1)
-        ws.Send(io, Kind.Text, "x".AsBytes()) else {}
+        ws.Send(io, .Text, "x".AsBytes()) else {}
         s.Cancel()
     }
-    Assert(Sent(&ws, sys.heap, io, Way.Many, &none_msgs) == 3)
-    Assert(Sent(&ws, sys.heap, io, Way.Framed, &none_msgs) == 3)
+    Assert(Sent(&ws, sys.heap, io, .Many, &none_msgs) == 3)
+    Assert(Sent(&ws, sys.heap, io, .Framed, &none_msgs) == 3)
     Assert(Seen(&count, io) == 1)
     ws.Abandon()
 }
@@ -335,8 +335,8 @@ test "a SendMany or SendFramed cancelled while it waits for the write lock sends
     o := DefaultOptions
     msgs: [3][]u8 = ["x".AsBytes(), "y".AsBytes(), "z".AsBytes()]
     for client in [true, false] {
-        for w in [Way.Many, Way.Framed] {
-            if client && w == Way.Framed { continue }
+        for w in [Way.Many, .Framed] {
+            if client && w == .Framed { continue }
             count := Mutex[int].New(0)
             c := try SinkConn(sys.heap, &count, Never)
             ws := Wrap(sys.heap, c, client, &o, "".AsBytes()) else e {
@@ -398,8 +398,8 @@ test "SendMany and SendFramed interrupted at each write they make fail with Canc
     sizes: [4]int = [16000, 16000, 40000, 16000]
     msgs := try Msgs(sys.arena, &sizes, 3)
     for client in [true, false] {
-        for w in [Way.Many, Way.Framed] {
-            if client && w == Way.Framed { continue }
+        for w in [Way.Many, .Framed] {
+            if client && w == .Framed { continue }
             (code, calls: want, ..) := try SentAt(sys, io, client, w, msgs, Never)
             Assert(code == -1 && want >= 4)
             var cuts := 0
@@ -424,14 +424,14 @@ test "a peer gone before a batch fails SendMany and SendFramed with the transpor
     o := DefaultOptions
     none_sized: [0]int = []
     msgs := try Msgs(sys.arena, &none_sized, 20000)
-    for w in [Way.Each, Way.Many, Way.Framed] {
+    for w in [Way.Each, .Many, .Framed] {
         (ws, raw) := try RawPair(sys.heap, io, false, &o)
         onerr ws.Abandon()
         raw.Abandon()
         first := Sent(&ws, sys.heap, io, w, msgs)
         Assert(first != -1)
-        Assert(Sent(&ws, sys.heap, io, Way.Many, msgs) == first)
-        Assert(Sent(&ws, sys.heap, io, Way.Each, msgs) == first)
+        Assert(Sent(&ws, sys.heap, io, .Many, msgs) == first)
+        Assert(Sent(&ws, sys.heap, io, .Each, msgs) == first)
         Assert(RecvCode(&ws, sys.arena, io) == first)
         ws.Abandon()
     }
@@ -479,7 +479,7 @@ test "SendMany between two connections delivers every message whole and in order
         onerr sv.Abandon()
         cl.box.Mut().deflate = deflate
         sv.box.Mut().deflate = deflate
-        for kind in [Kind.Text, Kind.Binary] {
+        for kind in [Kind.Text, .Binary] {
             scope s := io.Scope() {
                 s.go Pump(&sv, sys.heap, io, kind, 60, 12)
                 s.go Pump(&cl, sys.heap, io, kind, 60, 12)
@@ -540,7 +540,7 @@ test "one ServerFrame cloned to sixteen connections on sixteen tasks reaches eve
     io := sm.Io()
     o := DefaultOptions
     text := "a frame encoded once".AsBytes()
-    f := try FrameServer(sys.heap, Kind.Text, text)
+    f := try FrameServer(sys.heap, .Text, text)
     onerr f.Free()
     var want: [64]u8 = [0; 64]
     hn := PutHead(mut want, OpText, text.Len(), false, [0; 4])
@@ -572,7 +572,6 @@ const HeldEdges: [24]int = [0, 1, 2, 125, 126, 4001, 4002, 4003, 4081, 4082, 408
 
 // Asked is a block size rule that counts the bytes asked, no more.
 Asked(size: int, align: int): int {
-    _ = align
     return size
 }
 
@@ -580,7 +579,7 @@ test "ServerFrame.HeldBytes is what HeldFor predicts at every edge of the arena'
     for n in HeldEdges {
         data := try sys.arena.Slice[u8](n)
         before := rt.LiveAllocations()
-        f := try FrameServer(sys.heap, Kind.Binary, data[..])
+        f := try FrameServer(sys.heap, .Binary, data[..])
         after := rt.LiveAllocations()
         held := f.HeldBytes()
         Assert(held == ServerFrame.HeldFor(n))
@@ -597,13 +596,13 @@ test "ServerFrame.HeldBytes is what HeldFor predicts at every edge of the arena'
         f.Free()
     }
     // Empty and deflated ServerFrame.PayloadLen checks.
-    empty := try FrameServer(sys.heap, Kind.Binary, "".AsBytes())
+    empty := try FrameServer(sys.heap, .Binary, "".AsBytes())
     Assert(empty.PayloadLen() == 0 && empty.Len() == 2)
     empty.Free()
     def := try FrameServerDeflated(
         sys.heap,
         sys.io,
-        Kind.Text,
+        .Text,
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".AsBytes(),
     )
     Assert(def.PayloadLen() > 0 && def.PayloadLen() < def.Len())

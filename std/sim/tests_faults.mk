@@ -54,10 +54,10 @@ NetWant(f: Fault): str {
 
 // FaultAt is the k-th Fault.
 FaultAt(k: int): Fault {
-    if k == 0 { return Fault.NoSpace }
-    if k == 1 { return Fault.Denied }
-    if k == 2 { return Fault.Reset }
-    return Fault.Refused
+    if k == 0 { return .NoSpace }
+    if k == 1 { return .Denied }
+    if k == 2 { return .Reset }
+    return .Refused
 }
 
 // FileFault checks one file Op with fault f: the armed call fails with f's
@@ -141,8 +141,8 @@ NetFault(s: mut Sim, op: Op, f: Fault): net.Error!void {
 }
 
 test "SIM FailNext fails each Op with each Fault once, changing nothing" (sys: &System) {
-    ops: [4]Op = [Op.Open, Op.Read, Op.Write, Op.Sync]
-    nops: [2]Op = [Op.Accept, Op.Connect]
+    ops: [4]Op = [.Open, .Read, .Write, .Sync]
+    nops: [2]Op = [.Accept, .Connect]
     for k in 0..4 {
         for i in 0..4 {
             var s := try Sim.New(sys.arena, Cast[u64](100 + k * 4 + i))

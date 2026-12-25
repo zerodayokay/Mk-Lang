@@ -4,7 +4,6 @@
 // library open for the whole process.
 
 import std.atomic
-import std.core
 import std.raw
 import std.sys
 
@@ -92,17 +91,17 @@ Glfw(): *GlfwDispatch {
 }
 
 GlfwLibrary(): sys.OsResult {
-    if Target.os == core.Os.Linux { return sys.DlOpen("libglfw.so.3", 0) }
+    if Target.os == .Linux { return sys.DlOpen("libglfw.so.3", 0) }
     app := sys.DlOpen("libglfw.3.dylib", 1)
-    if app.err == core.SysErr.None { return app }
+    if app.err == .None { return app }
     system := sys.DlOpen("libglfw.3.dylib", 0)
-    if system.err == core.SysErr.None { return system }
+    if system.err == .None { return system }
     for path in [
         "/opt/homebrew/opt/glfw/lib/libglfw.3.dylib",
         "/usr/local/opt/glfw/lib/libglfw.3.dylib",
     ] {
         r := sys.DlOpen(path, 2)
-        if r.err == core.SysErr.None { return r }
+        if r.err == .None { return r }
     }
     return system
 }

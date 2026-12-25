@@ -30,7 +30,6 @@
 // last whole counts. A runner a test re-executes as its own child finds
 // the file's .owner mark and counts nothing.
 
-import std.core
 import std.raw
 import std.sys
 
@@ -276,7 +275,7 @@ export CoverFlush() {
         // the counts' size, so a kill during a write leaves the earlier
         // counts in place, never an empty file.
         f := sys.OpenFile(raw.Str(raw.Data(&path), np), 2, false)
-        if f.err != core.SysErr.None { return }
+        if f.err != .None { return }
         h := Trunc[uint](f.value)
         // Edge: CoverOn's Load of 1 above, after CoverStart's stores.
         _ = sys.WriteSync(
@@ -299,7 +298,7 @@ CoverExists(suffix: str): bool {
     if np == 0 { return false }
     unsafe "path holds np bytes of UTF-8" {
         f := sys.OpenFile(raw.Str(raw.Data(&path), np), 0, false)
-        if f.err != core.SysErr.None { return false }
+        if f.err != .None { return false }
         _ = sys.Close(Trunc[uint](f.value))
         return true
     }
@@ -312,7 +311,7 @@ CoverMark(suffix: str) {
     if np == 0 { return }
     unsafe "path holds np bytes of UTF-8" {
         f := sys.OpenFile(raw.Str(raw.Data(&path), np), 1, false)
-        if f.err == core.SysErr.None {
+        if f.err == .None {
             _ = sys.Close(Trunc[uint](f.value))
         }
     }
@@ -323,7 +322,6 @@ CoverMark(suffix: str) {
 // a request it writes nothing more and ends: the driver kills the process
 // next, and a write it could cut is one write fewer.
 CoverLoop(arg: *u8) {
-    _ = arg
     var tick := 0
     for {
         sys.SleepNanos(20_000_000)

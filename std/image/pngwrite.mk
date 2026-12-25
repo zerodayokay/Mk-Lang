@@ -117,17 +117,17 @@ export EncodePng(a: &Arena, img: Image): Error![]u8 from a {
     bpp := BytesPerPixel(img.pixels)
     ctype := PngColorType(img.pixels)
     if bpp == 0 || img.width <= 0 || img.height <= 0 || img.width > 2147483647 || img.height > 2147483647 {
-        fail Invalid(why: Why.BadImage)
+        fail Invalid(why: .BadImage)
     }
     max_i64: i64 = 9223372036854775807
     w64 := Cast[i64](img.width)
     h64 := Cast[i64](img.height)
     bpp64 := Cast[i64](bpp)
-    if w64 > max_i64 / bpp64 { fail Invalid(why: Why.BadImage) }
+    if w64 > max_i64 / bpp64 { fail Invalid(why: .BadImage) }
     row64 := w64 * bpp64
-    if h64 > max_i64 / (row64 + 1) { fail Invalid(why: Why.BadImage) }
+    if h64 > max_i64 / (row64 + 1) { fail Invalid(why: .BadImage) }
     need64 := row64 * h64
-    if Cast[i64](img.data.Len()) != need64 { fail Invalid(why: Why.BadImage) }
+    if Cast[i64](img.data.Len()) != need64 { fail Invalid(why: .BadImage) }
     row_bytes := img.width * bpp
     raw_len := img.height * (1 + row_bytes)
     var tmp := try a.Sub()
@@ -141,7 +141,7 @@ export EncodePng(a: &Arena, img: Image): Error![]u8 from a {
         FilterRow(data, y, row_bytes, bpp, scratch, raw, y * stride)
     }
     z := try compress.Zlib(&tmp, raw[..])
-    if Cast[i64](z.Len()) > 2147483647 { fail Invalid(why: Why.BadImage) }
+    if Cast[i64](z.Len()) > 2147483647 { fail Invalid(why: .BadImage) }
     // Signature (8) + IHDR (12 + 13 = 25) + IDAT (12 + z.Len()) + IEND (12).
     total := 8 + 25 + 12 + z.Len() + 12
     out := try a.Slice[u8](total)

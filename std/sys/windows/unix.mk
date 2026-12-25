@@ -13,7 +13,6 @@
 // Errors: WSAEAFNOSUPPORT (10047, before 1803) is Unsupported, the rest
 // MapError's. Each path that made a socket closes it on every error path.
 
-import std.core
 import std.raw
 
 /// Unix is the SockAddr family recorded for a Unix-domain socket's runtime
@@ -36,7 +35,7 @@ const WsaeAfNoSupport: u32 = 10047
 // UnixWsaFail is WsaFail with the address family's absence as Unsupported.
 UnixWsaFail(): OsResult {
     e := WsaError()
-    if e == WsaeAfNoSupport { return OsResult(value: 0, err: core.SysErr.Unsupported, os: i64(e)) }
+    if e == WsaeAfNoSupport { return OsResult(value: 0, err: .Unsupported, os: i64(e)) }
     return Fail(e)
 }
 
@@ -76,8 +75,8 @@ export UnixListen(path: []u8, backlog: int): OsResult {
     unsafe "sa holds UnixAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if n == 0 { return FailWith(.InvalidAddress) }
+    if !WinsockReady() { return FailWith(.Other) }
     s := NewSocket(AfUnixOs)
     if s == InvalidSocket { return UnixWsaFail() }
     b := if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[i32](backlog) } else { SoMaxConn }
@@ -123,8 +122,8 @@ export UnixConnect(path: []u8): OsResult {
     unsafe "sa holds UnixAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
-    if !WinsockReady() { return FailWith(core.SysErr.Other) }
+    if n == 0 { return FailWith(.InvalidAddress) }
+    if !WinsockReady() { return FailWith(.Other) }
     s := NewSocket(AfUnixOs)
     if s == InvalidSocket { return UnixWsaFail() }
     unsafe "sa is the encoded address" {
@@ -132,7 +131,7 @@ export UnixConnect(path: []u8): OsResult {
             e := WsaError()
             if e == WsaeNoBufs { return UnixClose(s, Ok(-1)) }
             return UnixClose(s, if e == WsaeAfNoSupport {
-                OsResult(value: 0, err: core.SysErr.Unsupported, os: i64(e))
+                OsResult(value: 0, err: .Unsupported, os: i64(e))
             } else {
                 Fail(e)
             })

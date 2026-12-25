@@ -49,7 +49,7 @@ PStarting(): bool {
         var starting := false
         for i in 0..PoolSlots {
             taken := ((*st).pslots[int(i) / 64] >> (Trunc[u64](i) % 64)) & 1
-            if taken != 0 && (*st).pthr[int(i)] == 0 {
+            if taken != 0 && (*st).pthr[i] == 0 {
                 starting = true
             }
         }
@@ -92,7 +92,7 @@ PWin(): bool {
 // TermModeLen is the bytes of a saved terminal mode: Linux's 36-byte
 // termios, the first 64 bytes of macOS's 72-byte one.
 TermModeLen(): int {
-    return if Target.os == Os.Macos { 64 } else { 36 }
+    return if Target.os == .Macos { 64 } else { 36 }
 }
 
 // PStdio is a child's request with the three modes given.
@@ -113,14 +113,14 @@ PShell(io: Io, c: str, child: mut core.IoChild): core.IoResult {
 // PWait is procwait that must succeed: the exit code.
 PWait(io: Io, h: uint): i64 {
     r := NativeProcWait(io, h)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     return r.value
 }
 
 PClose(io: Io, h: uint) {
     if h != 0 {
         r := NativeClose(io, h)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
     }
 }
 
@@ -130,13 +130,13 @@ PRead(io: Io, h: uint, buf: mut []u8): int {
     var n := 0
     var sink: [4096]u8 = [0; 4096]
     for {
-        var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        var r := core.IoResult(value: 0, err: .None, os: 0)
         if n < buf.Len() {
             r = NativeRead(io, h, mut buf[n..], -1)
         } else {
             r = NativeRead(io, h, mut sink, -1)
         }
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         if r.value == 0 { return n }
         if n < buf.Len() {
             n += Trunc[int](r.value)
@@ -150,7 +150,7 @@ PCount(io: Io, h: uint, got: &raw.Atomic[u64]) {
     var n: u64 = 0
     for {
         r := NativeRead(io, h, mut buf, -1)
-        if r.err != core.SysErr.None || r.value == 0 { break }
+        if r.err != .None || r.value == 0 { break }
         n += Trunc[u64](r.value)
     }
     got.Store(n)
@@ -179,7 +179,7 @@ test "RT-Os-Spawn-Exit exit codes 0, 7 and 255 with every stream null" (sys: &Sy
     for k in 0..3 {
         var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
         r := PShell(sys.io, cmds[k], mut c)
-        Assert(r.err == core.SysErr.None && r.value != 0 && c.pid > 0)
+        Assert(r.err == .None && r.value != 0 && c.pid > 0)
         Assert(c.pipes[0] == 0 && c.pipes[1] == 0 && c.pipes[2] == 0)
         h := Trunc[uint](r.value)
         Assert(PWait(sys.io, h) == codes[k])
@@ -193,7 +193,7 @@ test "RT-Os-Spawn-Out stdout and stderr through pipes" (sys: &System) {
     var c := PStdio(core.IoStdNull, core.IoStdPipe, core.IoStdPipe)
     cmd := if PWin() { "echo hello& echo oops 1>&2" } else { "echo hello; echo oops 1>&2" }
     r := PShell(sys.io, cmd, mut c)
-    Assert(r.err == core.SysErr.None && c.pipes[0] == 0 && c.pipes[1] != 0 && c.pipes[2] != 0)
+    Assert(r.err == .None && c.pipes[0] == 0 && c.pipes[1] != 0 && c.pipes[2] != 0)
     var out: [64]u8 = [0; 64]
     var err: [64]u8 = [0; 64]
     no := PRead(sys.io, c.pipes[1], mut out)
@@ -211,7 +211,7 @@ PFeed(io: Io, h: uint, data: []u8, got: &raw.Atomic[u32]) {
     var n := 0
     for n < data.Len() {
         r := NativeWrite(io, h, data[n..], -1)
-        if r.err != core.SysErr.None || r.value <= 0 { break }
+        if r.err != .None || r.value <= 0 { break }
         n += Trunc[int](r.value)
     }
     _ = NativeClose(io, h)
@@ -230,7 +230,7 @@ PFeedRaw(io: Io, h: uint, p: uint, n: int, got: &raw.Atomic[u32]) {
 
 test "RT-Os-Spawn-In stdin fed through a pipe and closed, the child's answer read back" (sys: &System) {
     var c := PStdio(core.IoStdPipe, core.IoStdPipe, core.IoStdNull)
-    var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := core.IoResult(value: 0, err: .None, os: 0)
     if PWin() {
         // By its full path: PATH may name another sort.exe first (Git's
         // usr/bin does in Git for Windows shells).
@@ -240,7 +240,7 @@ test "RT-Os-Spawn-In stdin fed through a pipe and closed, the child's answer rea
         var a: [1]str = ["cat"]
         r = NativeSpawn(sys.io, &a, mut c)
     }
-    Assert(r.err == core.SysErr.None && c.pipes[0] != 0 && c.pipes[1] != 0 && c.pipes[2] == 0)
+    Assert(r.err == .None && c.pipes[0] != 0 && c.pipes[1] != 0 && c.pipes[2] == 0)
     // 200 KiB of input, past every pipe buffer, while the answer is read:
     // a feeder task and this one, or both pipes would fill.
     p := rt.HeapAlloc(204800, 16)
@@ -275,7 +275,7 @@ test "RT-Os-Spawn-In stdin fed through a pipe and closed, the child's answer rea
 
 test "RT-Os-Spawn-Both stdout and stderr past the pipe buffer, drained at once" (sys: &System) {
     var c := PStdio(core.IoStdNull, core.IoStdPipe, core.IoStdPipe)
-    var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := core.IoResult(value: 0, err: .None, os: 0)
     var want: u64 = 0
     if PWin() {
         // 2,000 lines of 64 bytes and CR LF on each stream (132 KB each).
@@ -289,7 +289,7 @@ test "RT-Os-Spawn-Both stdout and stderr past the pipe buffer, drained at once" 
         r = PShell(sys.io, "head -c 1048576 /dev/zero; head -c 1048576 /dev/zero 1>&2", mut c)
         want = 1048576
     }
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     o := raw.Atomic[u64].New(0)
     e := raw.Atomic[u64].New(0)
     scope s := sys.io.Scope() {
@@ -313,7 +313,7 @@ test "RT-Os-Spawn-Missing a program that is not there is NotFound, and nothing l
             before = PHandles()
         }
         var c := PStdio(core.IoStdPipe, core.IoStdPipe, core.IoStdPipe)
-        var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+        var r := core.IoResult(value: 0, err: .None, os: 0)
         if k % 3 == 0 {
             var a: [2]str = ["mkx-no-such-program", "x"]
             r = NativeSpawn(sys.io, &a, mut c)
@@ -324,21 +324,21 @@ test "RT-Os-Spawn-Missing a program that is not there is NotFound, and nothing l
             var a: [1]str = ["/mkx-nope/x"]
             r = NativeSpawn(sys.io, &a, mut c)
         }
-        Assert(r.err == core.SysErr.NotFound)
+        Assert(r.err == .NotFound)
         Assert(c.pipes[0] == 0 && c.pipes[1] == 0 && c.pipes[2] == 0)
     }
     var noargs: [0]str = []
     var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
-    Assert(NativeSpawn(sys.io, &noargs, mut c).err == core.SysErr.InvalidPath)
+    Assert(NativeSpawn(sys.io, &noargs, mut c).err == .InvalidPath)
     var nul: [2]str = ["a\u{0}b", "x"]
-    Assert(NativeSpawn(sys.io, &nul, mut c).err == core.SysErr.InvalidPath)
+    Assert(NativeSpawn(sys.io, &nul, mut c).err == .InvalidPath)
     Assert(PHandles() == before)
 }
 
 // PWaitCancel waits for h; got: 1 Canceled, 2 another answer.
 PWaitCancel(io: Io, h: uint, got: &raw.Atomic[u32]) {
     r := NativeProcWait(io, h)
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         got.Store(1)
     } else {
         got.Store(2)
@@ -347,7 +347,7 @@ PWaitCancel(io: Io, h: uint, got: &raw.Atomic[u32]) {
 
 test "RT-Os-Spawn-Kill a cancelled procwait, then prockill, then the exit code" (sys: &System) {
     var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
-    var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := core.IoResult(value: 0, err: .None, os: 0)
     if PWin() {
         var a: [4]str = ["ping.exe", "-n", "60", "127.0.0.1"]
         r = NativeSpawn(sys.io, &a, mut c)
@@ -355,7 +355,7 @@ test "RT-Os-Spawn-Kill a cancelled procwait, then prockill, then the exit code" 
         var a: [2]str = ["sleep", "60"]
         r = NativeSpawn(sys.io, &a, mut c)
     }
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     h := Trunc[uint](r.value)
     for round in 0..5 {
         g := raw.Atomic[u32].New(0)
@@ -369,7 +369,7 @@ test "RT-Os-Spawn-Kill a cancelled procwait, then prockill, then the exit code" 
         Assert(g.Load() == 1)
     }
     k := NativeProcKill(sys.io, h)
-    Assert(k.err == core.SysErr.None)
+    Assert(k.err == .None)
     code := PWait(sys.io, h)
     if PWin() {
         Assert(code == 1)
@@ -377,7 +377,7 @@ test "RT-Os-Spawn-Kill a cancelled procwait, then prockill, then the exit code" 
         Assert(code == -9)
     }
     // Killing a child that ended is success.
-    Assert(NativeProcKill(sys.io, h).err == core.SysErr.None)
+    Assert(NativeProcKill(sys.io, h).err == .None)
     PClose(sys.io, h)
 }
 
@@ -389,7 +389,7 @@ test "RT-Os-Spawn-Leak 100 spawns with pipes leave the handle count as it was" (
         for _ in 0..times {
             var c := PStdio(core.IoStdPipe, core.IoStdPipe, core.IoStdNull)
             r := PShell(sys.io, "exit 3", mut c)
-            Assert(r.err == core.SysErr.None)
+            Assert(r.err == .None)
             PClose(sys.io, c.pipes[0])
             var buf: [16]u8 = [0; 16]
             Assert(PRead(sys.io, c.pipes[1], mut buf) == 0)
@@ -416,7 +416,7 @@ PExit(code: i32): never {
 PServe(io: Io, l: uint, tag: u8, port: i64) {
     for {
         a := NativeAccept(io, l)
-        if a.err != core.SysErr.None {
+        if a.err != .None {
             sys.Exit(3)
         }
         s := Trunc[uint](a.value)
@@ -440,7 +440,7 @@ PAsk(io: Io, port: i64): u8 {
 PHold(io: Io, port: i64): uint {
     var ab: [32]u8 = [0; 32]
     d := NativeDial(io, NAddr(mut ab, port))
-    return if d.err != core.SysErr.None { 0 } else { Trunc[uint](d.value) }
+    return if d.err != .None { 0 } else { Trunc[uint](d.value) }
 }
 
 // PAnswer sends a byte on s, a connection PHold made, aborts it and returns
@@ -453,7 +453,7 @@ PAnswer(io: Io, s: uint, port: i64): u8 {
     if NSendAll(io, s, &q) {
         for n < 3 {
             r := NativeRecv(io, s, mut got[n..])
-            if r.err != core.SysErr.None || r.value <= 0 { break }
+            if r.err != .None || r.value <= 0 { break }
             n += Trunc[int](r.value)
         }
     }
@@ -469,7 +469,7 @@ PChild(sys: &System, l: uint, tag: str): core.IoResult {
     c.inherit = l
     var a: [3]str = ["", sys.args[1], tag]
     r := NativeSpawn(sys.io, &a, mut c)
-    Assert(r.err == core.SysErr.None && c.pid > 0)
+    Assert(r.err == .None && c.pid > 0)
     return r
 }
 
@@ -480,15 +480,15 @@ test "RT-Os-Inherit a listener inherited by two children, one killed, the other 
         var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
         var a: [3]str = ["/bin/sh", "-c", "test -e /proc/self/fd/3"]
         r := NativeSpawn(sys.io, &a, mut c)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         Assert(PWait(sys.io, Trunc[uint](r.value)) == 1)
         PClose(sys.io, Trunc[uint](r.value))
     }
     i := NativeInherited(sys.io)
-    if i.err == core.SysErr.None {
+    if i.err == .None {
         // The child: serve the inherited listener until killed. A second
         // ask is NotFound (at most once); args[0] is this program's path.
-        Assert(NativeInherited(sys.io).err == core.SysErr.NotFound)
+        Assert(NativeInherited(sys.io).err == .NotFound)
         Assert(sys.args.Len() == 3 && sys.args[0].Len() > 0)
         // A child whose parent failed is never killed: it ends itself
         // after 60 s (exit 4), so a red run leaves no server behind.
@@ -499,7 +499,7 @@ test "RT-Os-Inherit a listener inherited by two children, one killed, the other 
         }
         return
     }
-    Assert(i.err == core.SysErr.NotFound)
+    Assert(i.err == .NotFound)
     l := NListen(sys.io)
     lh := Trunc[uint](l.value)
     a := PChild(sys, lh, "A")
@@ -518,13 +518,13 @@ test "RT-Os-Inherit a listener inherited by two children, one killed, the other 
     Assert(na + nb == 40)
     // A killed: B serves every later connection, and the parent's own
     // poller (dialing here) is untouched by the children's accepts.
-    Assert(NativeProcKill(sys.io, Trunc[uint](a.value)).err == core.SysErr.None)
+    Assert(NativeProcKill(sys.io, Trunc[uint](a.value)).err == .None)
     ca := PWait(sys.io, Trunc[uint](a.value))
     Assert(ca == 1 || ca == -9)
     for _ in 0..20 {
         Assert(PAsk(sys.io, l.os) == 66)
     }
-    Assert(NativeProcKill(sys.io, Trunc[uint](b.value)).err == core.SysErr.None)
+    Assert(NativeProcKill(sys.io, Trunc[uint](b.value)).err == .None)
     cb := PWait(sys.io, Trunc[uint](b.value))
     Assert(cb == 1 || cb == -9)
     PClose(sys.io, Trunc[uint](a.value))
@@ -534,13 +534,13 @@ test "RT-Os-Inherit a listener inherited by two children, one killed, the other 
 
 test "RT-Os-Inherit-Close a holder's close of an inherited listener leaves the other holders serving" (sys: &System) {
     i := NativeInherited(sys.io)
-    if i.err == core.SysErr.None {
+    if i.err == .None {
         // Child C closes its copy and ends; child B serves until killed
         // (or for 60 s, as in the Inherit block).
         h := Trunc[uint](i.value)
         tag := sys.args[2].AsBytes()[0]
         if tag == 67 {
-            PExit(if NativeClose(sys.io, h).err == core.SysErr.None { 0 } else { 5 })
+            PExit(if NativeClose(sys.io, h).err == .None { 0 } else { 5 })
         }
         scope s := sys.io.Scope() {
             s.go PServe(sys.io, h, tag, i.os)
@@ -549,7 +549,7 @@ test "RT-Os-Inherit-Close a holder's close of an inherited listener leaves the o
         }
         return
     }
-    Assert(i.err == core.SysErr.NotFound)
+    Assert(i.err == .NotFound)
     l := NListen(sys.io)
     lh := Trunc[uint](l.value)
     c := PChild(sys, lh, "C")
@@ -578,7 +578,7 @@ test "RT-Os-Inherit-Close a holder's close of an inherited listener leaves the o
     for _ in 0..5 {
         Assert(PAsk(sys.io, l.os) == 66)
     }
-    Assert(NativeProcKill(sys.io, Trunc[uint](b.value)).err == core.SysErr.None)
+    Assert(NativeProcKill(sys.io, Trunc[uint](b.value)).err == .None)
     cb := PWait(sys.io, Trunc[uint](b.value))
     Assert(cb == 1 || cb == -9)
     PClose(sys.io, Trunc[uint](b.value))
@@ -588,7 +588,7 @@ test "RT-Os-Inherit-Close a holder's close of an inherited listener leaves the o
 // when it did, 2 when the accept failed (the block's cancel).
 PServeOne(io: Io, l: uint, tag: u8, port: i64, got: &raw.Atomic[u32]) {
     a := NativeAccept(io, l)
-    if a.err != core.SysErr.None {
+    if a.err != .None {
         got.Store(2)
         return
     }
@@ -604,7 +604,7 @@ PServeOne(io: Io, l: uint, tag: u8, port: i64, got: &raw.Atomic[u32]) {
 // PWaitOne waits for h and counts it in got when it was killed.
 PWaitOne(io: Io, h: uint, got: &raw.Atomic[u32]) {
     r := NativeProcWait(io, h)
-    if r.err == core.SysErr.None && (r.value == 1 || r.value == -9) {
+    if r.err == .None && (r.value == 1 || r.value == -9) {
         _ = got.Add(1)
     }
 }
@@ -612,7 +612,7 @@ PWaitOne(io: Io, h: uint, got: &raw.Atomic[u32]) {
 // PSleeper starts a child that sleeps for a minute.
 PSleeper(io: Io): uint {
     var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
-    var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := core.IoResult(value: 0, err: .None, os: 0)
     if PWin() {
         var a: [4]str = ["ping.exe", "-n", "60", "127.0.0.1"]
         r = NativeSpawn(io, &a, mut c)
@@ -620,7 +620,7 @@ PSleeper(io: Io): uint {
         var a: [2]str = ["sleep", "60"]
         r = NativeSpawn(io, &a, mut c)
     }
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     return Trunc[uint](r.value)
 }
 
@@ -639,11 +639,11 @@ test "RT-Os-Spawn-Many 80 children waited for at once, more than the pool's 64 t
         CAwaitBlocked(&s, 80)
         var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
         r := PShell(sys.io, "exit 5", mut c)
-        Assert(r.err == core.SysErr.None)
+        Assert(r.err == .None)
         Assert(PWait(sys.io, Trunc[uint](r.value)) == 5)
         PClose(sys.io, Trunc[uint](r.value))
         for k in 0..80 {
-            Assert(NativeProcKill(sys.io, hs[k]).err == core.SysErr.None)
+            Assert(NativeProcKill(sys.io, hs[k]).err == .None)
         }
     }
     Assert(got.Load() == 80)

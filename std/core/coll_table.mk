@@ -233,7 +233,7 @@ StrEq[K](a: str, b: str): bool {
 // an empty byte in a group ends the probe.
 TableFind[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): int {
     if t.cap == 0 { return -1 }
-    if Target.os != Os.Freestanding { return TableFindSimd(t, hash, k) }
+    if Target.os != .Freestanding { return TableFindSimd(t, hash, k) }
     mask := t.cap -% 1
     h2 := H2(hash)
     var pos := H1(hash) & mask
@@ -289,7 +289,7 @@ TableFindSimd[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): int {
 // FirstFree is the first empty or deleted slot on hash's probe path; the
 // table has capacity and, by the growth rule, at least one empty slot.
 FirstFree[K, V](t: &Table[K, V], hash: u64): int {
-    if Target.os != Os.Freestanding { return FirstFreeSimd(t, hash) }
+    if Target.os != .Freestanding { return FirstFreeSimd(t, hash) }
     mask := t.cap -% 1
     var pos := H1(hash) & mask
     var stride := 0
@@ -321,7 +321,7 @@ FirstFreeSimd[K, V](t: &Table[K, V], hash: u64): int {
 // slot on its probe path, or -1 at capacity 0.
 TableLookup[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): (at: int, free: int) {
     if t.cap == 0 { return (at: -1, free: -1) }
-    if Target.os != Os.Freestanding { return TableLookupSimd(t, hash, k) }
+    if Target.os != .Freestanding { return TableLookupSimd(t, hash, k) }
     mask := t.cap -% 1
     h2 := H2(hash)
     var pos := H1(hash) & mask
@@ -483,7 +483,7 @@ TableClaim[K, V](t: mut Table[K, V], hash: u64): int {
 TableErase[K, V](t: mut Table[K, V], i: int) {
     mask := t.cap -% 1
     before := (i -% TableGroupWidth) & mask
-    empty := if Target.os != Os.Freestanding {
+    empty := if Target.os != .Freestanding {
         TableEraseShortSimd(t.ctrl, i, before)
     } else {
         lo_a := EmptyMask(GroupAt(t.ctrl, i))

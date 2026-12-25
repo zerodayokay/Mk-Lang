@@ -91,13 +91,13 @@ test "ParseFloat round-trips formatted output" (sys: &System) {
         x := raw.F64From(b)
         if x != x { continue }
         if i % 2 == 0 {
-            t := try ar.Fmt("{x}", (x))
+            t := try ar.Fmt("{x}")
             Assert(ParseFloatBits(t, b))
         } else {
             // The 17-digit fixed form is exact enough to round-trip only
             // for magnitudes it can hold; the shortest form always is.
             y := raw.F64From((b & 0x000FFFFFFFFFFFFF) | 0x3FF0000000000000)
-            t := try ar.Fmt("{y:.17}", (y))
+            t := try ar.Fmt("{y:.17}")
             Assert(ParseFloatBits(t, raw.F64Bits(y)))
         }
         checked += 1
@@ -116,7 +116,7 @@ test "ParseInt round-trips formatted output" (sys: &System) {
         s = s +% 0x9E3779B97F4A7C15
         v := Cast[i64](ParseMix(s) >> Cast[u64](i % 63 + 1))
         w := -v
-        t := try ar.Fmt("{v} {w}", (v, w))
+        t := try ar.Fmt("{v} {w}")
         sp := t.Find(" ").Must()
         Assert(ParseIntIs(t[0..sp], v))
         Assert(ParseIntIs(t[sp + 1..], w))

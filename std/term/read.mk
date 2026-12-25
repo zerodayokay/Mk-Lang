@@ -86,7 +86,7 @@ Term.Next(mut self, a: &Arena, io: Io, secret: bool): Error!Event from a {
                 // event.
                 self.cols = cols
                 self.rows = rows
-                return Event.Resize(cols, rows)
+                return .Resize(cols, rows)
             }
         }
         if e := try self.Decode(a, secret, false) { return e }
@@ -139,7 +139,7 @@ Term.Decode(mut self, a: &Arena, secret: bool, final: bool): OutOfMemory!?Event 
 // Now is io's clock in nanoseconds, 0 when it has none.
 Now(io: Io): i64 {
     r := core.IoNow(io)
-    return if r.err == core.SysErr.None { r.value } else { 0 }
+    return if r.err == .None { r.value } else { 0 }
 }
 
 // Use drops the first n bytes held: they were decoded. They are zeroed,
@@ -162,9 +162,9 @@ Term.Take(mut self, a: &Arena, p: Parsed): ?Event from a {
         self.pasting = true
         return none
     }
-    if p.kind == PKey { return some(Event.Key(key: p.key, ch: p.ch, mods: p.mods)) }
-    if p.kind == PMouse { return some(Event.Mouse(button: p.a, row: p.b, col: p.c, mods: p.mods)) }
-    if p.kind == PFocus { return some(Event.Focus(on: p.a != 0)) }
+    if p.kind == PKey { return some(.Key(key: p.key, ch: p.ch, mods: p.mods)) }
+    if p.kind == PMouse { return some(.Mouse(button: p.a, row: p.b, col: p.c, mods: p.mods)) }
+    if p.kind == PFocus { return some(.Focus(on: p.a != 0)) }
     return none
 }
 
@@ -215,10 +215,10 @@ Term.PasteText(mut self, a: &Arena, k: int, secret: bool): OutOfMemory!Event fro
             self.secret_len,
             self.in_buf[self.head..self.head + k],
         )
-        return Event.Paste(text: "")
+        return .Paste(text: "")
     }
     text := try Lossy(a, self.in_buf[self.head..self.head + k])
-    return Event.Paste(text)
+    return .Paste(text)
 }
 
 // Find is the index of the first n in b, or none. O(len(b) x len(n)).
@@ -276,13 +276,13 @@ Term.Fill(mut self, io: Io, bounded: bool, left: i64): Error!bool {
         fail Device(code: 0)
     }
     native := !rt.IsForeign(self.input)
-    posix := (Target.os == core.Os.Linux || Target.os == core.Os.Macos) && native
+    posix := (Target.os == .Linux || Target.os == .Macos) && native
     var expired := false
     var resize := raw.Atomic[u32].New(0)
     var cont := raw.Atomic[u32].New(0)
     var armed := raw.Atomic[u32].New(0)
-    var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
-    var before := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    var r := core.IoResult(value: 0, err: .None, os: 0)
+    var before := core.IoResult(value: 0, err: .None, os: 0)
     var sized := false
     scope sc := io.Scope() {
         if bounded {
@@ -301,14 +301,14 @@ Term.Fill(mut self, io: Io, bounded: bool, left: i64): Error!bool {
             late := if SignalLate.Load() == 0 { 0 } else { SignalLate.Swap(0) }
             var plain: u32 = 0
             m3 := core.IoSignalMark(io, 3)
-            if m3.err == core.SysErr.None {
+            if m3.err == .None {
                 sc.go Marked(&sc, io, 3, Trunc[u64](m3.value), late, &resize)
             } else {
                 plain += 1
                 sc.go Signalled(&sc, io, 3, &resize, &armed)
             }
             m4 := core.IoSignalMark(io, 4)
-            if m4.err == core.SysErr.None {
+            if m4.err == .None {
                 sc.go Marked(&sc, io, 4, Trunc[u64](m4.value), late, &cont)
             } else {
                 plain += 1
@@ -319,7 +319,7 @@ Term.Fill(mut self, io: Io, bounded: bool, left: i64): Error!bool {
             }
             before = self.Compare(io, mut sized)
         }
-        if before.err == core.SysErr.None && !sized {
+        if before.err == .None && !sized {
             r = rt.TermWait(io, self.input)
         }
         expired = sc.Expired()
@@ -340,7 +340,7 @@ Term.Fill(mut self, io: Io, bounded: bool, left: i64): Error!bool {
         self.resized = true
         return true
     }
-    if r.err == core.SysErr.Canceled {
+    if r.err == .Canceled {
         // The caller's cancel or deadline, or this wait's own bound: std's
         // one check (core.SyncCancel) tells them apart.
         core.SyncCancel(io) else fail Canceled
@@ -357,7 +357,7 @@ Term.Fill(mut self, io: Io, bounded: bool, left: i64): Error!bool {
     // this process is stopped) does not end it: rt's wait goes on
     // (std/sys/linux/poll_uring.mk).
     _ = try Check(r)
-    if Target.os == core.Os.Windows {
+    if Target.os == .Windows {
         try self.ReadRecords(io)
     } else {
         n := try Check(rt.TermRead(io, self.input, mut self.in_buf[self.tail..]))
@@ -404,7 +404,7 @@ Term.Between(mut self, io: Io, sized: mut bool): core.IoResult {
         var old: [64]u8 = [0; 64]
         var empty: [0]u8 = []
         r := rt.TermMode(io, self.input, self.out, core.IoTermRaw, &empty, mut old)
-        if r.err != core.SysErr.None { return r }
+        if r.err != .None { return r }
     }
     if self.cols > 0 {
         (cols, rows) := self.Size(io) else {
@@ -412,7 +412,7 @@ Term.Between(mut self, io: Io, sized: mut bool): core.IoResult {
         }
         *sized = cols != self.cols || rows != self.rows
     }
-    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+    return core.IoResult(value: 0, err: .None, os: 0)
 }
 
 // FillPause is a test hook (tests_pty.mk's "winchpause" child):
@@ -447,7 +447,7 @@ Marked(sc: &Scope, io: Io, s: u32, mark: u64, late: i64, got: &raw.Atomic[u32]) 
         io.Sleep(core.DurationOf(late * 1_000_000)) else return
     }
     r := core.IoSignalFrom(io, s, mark)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         got.Store(1)
         sc.Cancel()
     }
@@ -460,7 +460,7 @@ Marked(sc: &Scope, io: Io, s: u32, mark: u64, late: i64, got: &raw.Atomic[u32]) 
 Signalled(sc: &Scope, io: Io, s: u32, got: &raw.Atomic[u32], armed: &raw.Atomic[u32]) {
     _ = armed.Add(1)
     r := core.IoSignal(io, s)
-    if r.err == core.SysErr.None {
+    if r.err == .None {
         got.Store(1)
         sc.Cancel()
     }
@@ -621,10 +621,7 @@ export Term.ReadSecret(mut self, a: &Arena, io: Io): Error!str from a {
         // Ctrl+C ended the line and wiped it; a cancel, a deadline or a
         // failed read keeps it for the next call or Close. A cancel or a
         // deadline also keeps the raw mode this line set.
-        canceled := match e {
-            Canceled { true }
-            _ { false }
-        }
+        canceled := e is Canceled
         if canceled && !ended && !was_raw {
             self.secret_raw = true
         } else {
@@ -667,41 +664,38 @@ Term.WipeSecret(mut self) {
 Term.SecretLine(mut self, a: &Arena, io: Io, ended: mut bool): Error!void {
     for {
         e := try self.Next(a, io, true)
-        match e {
-            .Key(key, ch, mods) {
-                match key {
-                    .Enter {
+        if e is .Key(key, ch, mods) {
+            match key {
+                .Enter {
+                    *ended = true
+                    return
+                }
+                .Backspace {
+                    self.secret_len = Back(self.secret[0..self.secret_len])
+                }
+                .Char {
+                    if mods.ctrl && ch == 'c' {
+                        self.WipeSecret()
+                        *ended = true
+                        fail Canceled
+                    }
+                    if mods.ctrl && ch == 'j' {
+                        // A line feed: raw mode gives Enter as
+                        // CR, but input fed as text lines ("pw\n") ends
+                        // them with LF.
                         *ended = true
                         return
                     }
-                    .Backspace {
+                    if mods.ctrl && ch == 'u' {
+                        self.WipeSecret()
+                    } else if mods.ctrl && ch == 'h' {
                         self.secret_len = Back(self.secret[0..self.secret_len])
+                    } else if !mods.ctrl && !mods.alt {
+                        self.secret_len = Append(mut self.secret, self.secret_len, ch)
                     }
-                    .Char {
-                        if mods.ctrl && ch == 'c' {
-                            self.WipeSecret()
-                            *ended = true
-                            fail Canceled
-                        }
-                        if mods.ctrl && ch == 'j' {
-                            // A line feed: raw mode gives Enter as
-                            // CR, but input fed as text lines ("pw\n") ends
-                            // them with LF.
-                            *ended = true
-                            return
-                        }
-                        if mods.ctrl && ch == 'u' {
-                            self.WipeSecret()
-                        } else if mods.ctrl && ch == 'h' {
-                            self.secret_len = Back(self.secret[0..self.secret_len])
-                        } else if !mods.ctrl && !mods.alt {
-                            self.secret_len = Append(mut self.secret, self.secret_len, ch)
-                        }
-                    }
-                    _ {}
                 }
+                _ {}
             }
-            _ {}
         }
     }
 }

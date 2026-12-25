@@ -12,7 +12,6 @@
 // since the domain parser lower-cases an ASCII domain whatever ToASCII
 // says (step 5).
 IdnaAsciiAllowed(domain: []u8): bool {
-    _ = domain
     return true
 }
 

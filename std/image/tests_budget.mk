@@ -47,6 +47,6 @@ test "PNG invalid final filter leaves no retained pixel allocation" (sys: &Syste
     var dst := try Arena.NewIn(counted.Alloc())
     defer dst.Free()
     before := counted.Bytes()
-    AssertInvalidWhy(&dst, png, DefaultDecodeLimits, Why.BadFilter)
+    AssertInvalidWhy(&dst, png, DefaultDecodeLimits, .BadFilter)
     Assert(counted.Bytes() == before)
 }

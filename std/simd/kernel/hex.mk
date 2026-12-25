@@ -116,7 +116,7 @@ export HexEncodeKernel(dst: mut []u8, data: []u8): int {
     if dst.Len() < 2 * n {
         raw.Fail(2, "HexEncodeKernel: dst too short")
     }
-    if Target.os == Os.Freestanding { return 0 }
+    if Target.os == .Freestanding { return 0 }
     var i := 0
     if n >= 64 {
         if simd.Cpu().Has("avx512bw") {
@@ -157,8 +157,8 @@ export HexEncodeStrKernel(dst: mut []u8, data: []u8): str from dst {
         op := raw.DataMut(dst)
         for i < n {
             x := raw.Read(raw.Offset(dp, i))
-            raw.Write(raw.Offset(op, 2 *% i), dig[int(x >> 4)])
-            raw.Write(raw.Offset(op, 2 *% i +% 1), dig[int(x & 15)])
+            raw.Write(raw.Offset(op, 2 *% i), dig[x >> 4])
+            raw.Write(raw.Offset(op, 2 *% i +% 1), dig[x & 15])
             i = i +% 1
         }
         return raw.Str(op, total)
@@ -276,7 +276,7 @@ HexDecBase(dst: mut []u8, b: []u8, o0: int): int {
 /// Decodes valid SIMD hex blocks of b into dst using AVX-512BW, AVX2, or
 /// baseline 128-bit SIMD, returning the number of bytes written.
 export HexDecodeKernel(dst: mut []u8, b: []u8): int {
-    if Target.os == Os.Freestanding { return 0 }
+    if Target.os == .Freestanding { return 0 }
     var o := 0
     n := b.Len()
     m := dst.Len()

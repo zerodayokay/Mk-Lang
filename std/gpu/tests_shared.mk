@@ -15,7 +15,7 @@ OpenSharedStub(heap: &Heap): Error!Device from heap {
     var o := DefaultDeviceOptions
     o.features = SharedFeatures()
     // LoseAt needs it.
-    o.debug = DebugMode.Validate
+    o.debug = .Validate
     return try OpenStub(heap, o)
 }
 
@@ -43,14 +43,14 @@ ExpectRefused(dev: mut Device, b: &Buffer, rb: &Buffer) {
     }
     var enc := enc_ok
     enc.CopyBuffer(b, 0, rb, 0, 256)
-    ExpectSubmitMisuse(enc, Misuse.NotHeld)
+    ExpectSubmitMisuse(enc, .NotHeld)
 }
 
 // Whether the device may write to b through the queue now.
 WriteHeld(dev: mut Device, b: &Buffer): bool {
     bytes: [4]u8 = [1, 2, 3, 4]
     dev.WriteBuffer(b, 0, &bytes) else e {
-        CheckInvalid(e, Misuse.NotHeld)
+        CheckInvalid(e, .NotHeld)
         return false
     }
     return true
@@ -93,7 +93,7 @@ test "shared: each end uses only the buffer it holds" (sys: &System) {
         ExpectRefused(mut b, r.Buffer(i), &brb)
     }
     Assert((try r.Latest(mut b)).IsNone())
-    ExpectPublishRefused(sys, mut a, mut w, Misuse.BadUsage)
+    ExpectPublishRefused(sys, mut a, mut w, .BadUsage)
     i := try w.Target(mut a)
     // It stays the same until Publish.
     Assert(try w.Target(mut a) == i)
@@ -188,7 +188,7 @@ ExpectOpenRefused(dev: mut Device, key: &SharedKey, want: Misuse) {
 
 IsMissingShared(e: Error): bool {
     return match e {
-        Missing(feature) { feature == Feature.SharedBuffers }
+        Missing(feature) { feature == .SharedBuffers }
         _ { false }
     }
 }
@@ -202,9 +202,9 @@ test "shared: refusals of size, usage, feature, adapter, second reader and devic
     defer Assert(plain.Close(sys.io).native == 0)
 
     good := SharedTestUsage()
-    ExpectShareRefused(mut a, 0, good, Misuse.LimitExceeded)
-    ExpectShareRefused(mut a, a.Limits().max_buffer_size + 1, good, Misuse.LimitExceeded)
-    ExpectShareRefused(mut a, 64, NoBufferUsage, Misuse.BadUsage)
+    ExpectShareRefused(mut a, 0, good, .LimitExceeded)
+    ExpectShareRefused(mut a, a.Limits().max_buffer_size + 1, good, .LimitExceeded)
+    ExpectShareRefused(mut a, 64, NoBufferUsage, .BadUsage)
     for n in 0..4 {
         var u := good
         match n {
@@ -213,7 +213,7 @@ test "shared: refusals of size, usage, feature, adapter, second reader and devic
             2 { u.accel_input = true }
             _ { u.accel_scratch = true }
         }
-        ExpectShareRefused(mut a, 64, u, Misuse.BadUsage)
+        ExpectShareRefused(mut a, 64, u, .BadUsage)
     }
 
     (writer: w0, key: key0) := try a.NewSharedBuffer(SharedStubBytes, good, "s")
@@ -225,22 +225,22 @@ test "shared: refusals of size, usage, feature, adapter, second reader and devic
     Assert(IsMissingShared(OpenError(mut plain, &key)))
 
     key.identity[31] ^= 1
-    ExpectOpenRefused(mut b, &key, Misuse.AdapterMismatch)
+    ExpectOpenRefused(mut b, &key, .AdapterMismatch)
     key.identity[31] ^= 1
-    key.backend = Backend.D3d12
-    ExpectOpenRefused(mut b, &key, Misuse.AdapterMismatch)
+    key.backend = .D3d12
+    ExpectOpenRefused(mut b, &key, .AdapterMismatch)
     key.backend = b.Backend()
     var r := try b.OpenSharedBuffer(&key, "s")
     defer r.Close(mut b)
-    ExpectOpenRefused(mut b, &key, Misuse.ReaderOpen)
-    ExpectOpenRefused(mut a, &key, Misuse.ReaderOpen)
+    ExpectOpenRefused(mut b, &key, .ReaderOpen)
+    ExpectOpenRefused(mut a, &key, .ReaderOpen)
 
     // Each end with the device of the other.
     _ = try w.Target(mut a)
-    ExpectPublishRefused(sys, mut b, mut w, Misuse.StaleHandle)
-    ExpectLatestRefused(mut a, mut r, Misuse.StaleHandle)
+    ExpectPublishRefused(sys, mut b, mut w, .StaleHandle)
+    ExpectLatestRefused(mut a, mut r, .StaleHandle)
     got := w.Target(mut b) else e {
-        Assert(e.misuse == Misuse.StaleHandle)
+        Assert(e.misuse == .StaleHandle)
         -1
     }
     Assert(got == -1)
@@ -365,7 +365,7 @@ test "shared: a lost reader gives its buffers back, and a new one goes on" (sys:
         }
         lose := round < 2
         if lose {
-            try b.LoseAt(LossPoint.Submit)
+            try b.LoseAt(.Submit)
             // The loss shows here or at the next call.
             UseShared(mut b, r.Buffer(index), &rb) else {}
             Assert(WaitIdleLost(mut b, sys.io))
@@ -377,7 +377,7 @@ test "shared: a lost reader gives its buffers back, and a new one goes on" (sys:
         r.Close(mut b)
         // The GPU of a device that lives may still read.
         if !lose {
-            ExpectOpenRefused(mut b, &key, Misuse.ReaderOpen)
+            ExpectOpenRefused(mut b, &key, .ReaderOpen)
             try b.WaitIdle(sys.io)
         }
         rb.Close(mut b)
@@ -404,7 +404,7 @@ test "shared: a writer lost while it publishes leaves the content before" (sys: 
     var r := try b.OpenSharedBuffer(&key, "s")
     defer r.Close(mut b)
     _ = try PublishStub(sys, mut a, mut w)
-    try a.LoseAt(LossPoint.Completion)
+    try a.LoseAt(.Completion)
     var lost := 0
     for _ in 0..2 {
         _ = PublishStub(sys, mut a, mut w) else e {

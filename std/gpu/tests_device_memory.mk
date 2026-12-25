@@ -29,7 +29,7 @@ test "device memory: blocks stay, large objects give theirs back" (sys: &System)
         some(k) { k }
         none { return }
     }
-    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, DebugMode.Strict)
+    var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Strict)
     defer AssertCleanLeaks(sys, dev)
     var usage := NoBufferUsage
     usage.copy_dst = true
@@ -63,7 +63,7 @@ test "device memory: blocks stay, large objects give theirs back" (sys: &System)
     Assert(four.local.used + four.shared.used >= three.local.used + three.shared.used + Mib)
 
     var td := DefaultTextureDesc
-    td.format = TextureFormat.Rgba8Unorm
+    td.format = .Rgba8Unorm
     td.width = 4096
     td.height = 4096
     td.usage.sampled = true

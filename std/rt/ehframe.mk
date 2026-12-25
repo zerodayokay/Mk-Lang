@@ -820,19 +820,19 @@ const MacDwX64: [17]int = [0, 3, 2, 1, 5, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
 LoadFaultRegs(ctx_addr: uint, regs: mut []u64): uint {
     unsafe "ctx_addr is Linux ucontext_t or macOS thread state saved by SigFault" {
         ctx := raw.FromAddr[u8](ctx_addr)
-        if Target.arch == Arch.Arm64 {
-            base := if Target.os == Os.Macos { 16 } else { 184 }
+        if Target.arch == .Arm64 {
+            base := if Target.os == .Macos { 16 } else { 184 }
             for i in 0..31 {
                 regs[i] = raw.Read(raw.PtrCast[u8, u64](raw.Offset(ctx, base + i * 8)))
             }
-            sp_off := if Target.os == Os.Macos { 264 } else { 432 }
-            pc_off := if Target.os == Os.Macos { 272 } else { 440 }
+            sp_off := if Target.os == .Macos { 264 } else { 432 }
+            pc_off := if Target.os == .Macos { 272 } else { 440 }
             regs[31] = raw.Read(raw.PtrCast[u8, u64](raw.Offset(ctx, sp_off)))
             return raw.Read(raw.PtrCast[u8, uint](raw.Offset(ctx, pc_off)))
         }
-        base := if Target.os == Os.Macos { 16 } else { 40 }
+        base := if Target.os == .Macos { 16 } else { 40 }
         for d in 0..17 {
-            idx := if Target.os == Os.Macos { MacDwX64[d] } else { LinDwX64[d] }
+            idx := if Target.os == .Macos { MacDwX64[d] } else { LinDwX64[d] }
             regs[d] = raw.Read(raw.PtrCast[u8, u64](raw.Offset(ctx, base + idx * 8)))
         }
         return Trunc[uint](regs[16])
@@ -840,7 +840,7 @@ LoadFaultRegs(ctx_addr: uint, regs: mut []u64): uint {
 }
 
 JitBacktraceWalk(pcs: mut []uint): int {
-    is_arm64 := Target.arch == Arch.Arm64
+    is_arm64 := Target.arch == .Arm64
     sp_idx := if is_arm64 { 31 } else { 7 }
     fp_idx := if is_arm64 { 29 } else { 6 }
     var regs: [33]u64 = [0; 33]

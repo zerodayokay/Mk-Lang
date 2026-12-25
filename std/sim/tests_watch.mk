@@ -25,13 +25,10 @@ test "Sim File.SyncData makes writes durable across Restart and honors Sync faul
     io := s.Io()
     var f := fs.Create(io, "/log.dat").Must()
     f.WriteAll(io, "committed".AsBytes()).Must()
-    s.FailNext(Op.Sync, Fault.NoSpace)
+    s.FailNext(.Sync, .NoSpace)
     var saw_nospace := false
     f.SyncData(io) else e {
-        match e {
-            fs.NoSpace { saw_nospace = true }
-            _ {}
-        }
+        if e is fs.NoSpace { saw_nospace = true }
     }
     Assert(saw_nospace)
     f.SyncData(io).Must()
@@ -49,13 +46,10 @@ test "Sim fs.WriteAtomic survives Restart and cleans up on write fault" (sys: &S
     fs.WriteAtomic(sys.arena, io, "/cfg/app.toml", "v=1".AsBytes()).Must()
     // Inject write fault on atomic replacement: original content stays intact
     // and temp file is removed.
-    s.FailNext(Op.Write, Fault.NoSpace)
+    s.FailNext(.Write, .NoSpace)
     var failed := false
     fs.WriteAtomic(sys.arena, io, "/cfg/app.toml", "v=2".AsBytes()) else e {
-        match e {
-            fs.NoSpace { failed = true }
-            _ {}
-        }
+        if e is fs.NoSpace { failed = true }
     }
     Assert(failed)
     // Verify no stale .tmp- file remains in /cfg.
@@ -87,10 +81,7 @@ test "Sim fs.RealPath resolves dot segments and missing paths deterministically"
     Assert(root == "/")
     var not_found := false
     _ = fs.RealPath(sys.arena, io, "/a/missing") else e {
-        match e {
-            fs.NotFound { not_found = true }
-            _ {}
-        }
+        if e is fs.NotFound { not_found = true }
         ""
     }
     Assert(not_found)
@@ -110,51 +101,30 @@ test "Sim fs.Watch delivers deterministic events across tasks and respects cance
         sc.go SimWatchWriterTask(io)
         e1 := w.Next(sys.arena, io).Must()
         Assert(e1.path == "a.txt")
-        match e1.kind {
-            .Create {}
-            _ { Assert(false) }
-        }
+        if !(e1.kind is .Create) { Assert(false) }
         e2 := w.Next(sys.arena, io).Must()
         Assert(e2.path == "a.txt")
-        match e2.kind {
-            .Modify {}
-            _ { Assert(false) }
-        }
+        if !(e2.kind is .Modify) { Assert(false) }
         e3 := w.Next(sys.arena, io).Must()
         Assert(e3.path == "sub/b.txt")
-        match e3.kind {
-            .Create {}
-            _ { Assert(false) }
-        }
+        if !(e3.kind is .Create) { Assert(false) }
         e4 := w.Next(sys.arena, io).Must()
         Assert(e4.path == "sub/b.txt")
-        match e4.kind {
-            .Modify {}
-            _ { Assert(false) }
-        }
+        if !(e4.kind is .Modify) { Assert(false) }
         e5 := w.Next(sys.arena, io).Must()
         Assert(e5.path == "c.txt")
-        match e5.kind {
-            .Rename {}
-            _ { Assert(false) }
-        }
+        if !(e5.kind is .Rename) { Assert(false) }
         e6 := w.Next(sys.arena, io).Must()
         Assert(e6.path == "c.txt")
-        match e6.kind {
-            .Remove {}
-            _ { Assert(false) }
-        }
+        if !(e6.kind is .Remove) { Assert(false) }
     }
     // Cancelled timeout on quiet watcher fails with Canceled.
     var canceled := false
     scope tsc := io.Scope() {
         tsc.CancelAfter(time.Millis(25))
         _ = w.Next(sys.arena, io) else e {
-            match e {
-                Canceled { canceled = true }
-                _ {}
-            }
-            fs.WatchEvent(kind: fs.WatchKind.Overflow, path: "")
+            if e is Canceled { canceled = true }
+            fs.WatchEvent(kind: .Overflow, path: "")
         }
     }
     Assert(canceled)

@@ -40,28 +40,28 @@ PcSlot(t: *u8, i: int): *uint {
 // test block's sys names its System): 0 when every pipe still works, else
 // how many do not, or 1,000,000 + the step that failed.
 PcRun(): int {
-    if Target.os != core.Os.Windows { return 0 }
+    if Target.os != .Windows { return 0 }
     var hpc: [8]uint = [0; 8]
     var opened := 0
     for i in 0..PcConsoles {
         var ends := Zero[core.IoWords]()
         r := sys.PtyOpen(80, 25, mut ends)
-        if r.err == core.SysErr.Unsupported { break }
-        if r.err != core.SysErr.None { return 1_000_001 }
+        if r.err == .Unsupported { break }
+        if r.err != .None { return 1_000_001 }
         _ = sys.Close(Trunc[uint](ends.a))
         _ = sys.Close(Trunc[uint](ends.b))
         hpc[i] = Trunc[uint](r.value)
         opened += 1
     }
     probe := sys.ThreadStart(PcIdle, raw.Null[u8](), 65536)
-    if probe.err != core.SysErr.None { return 1_000_002 }
+    if probe.err != .None { return 1_000_002 }
     top := Trunc[uint](probe.value) + PcPast
     t := HeapAlloc(2 * PcMaxPipes * SizeOf[uint](), AlignOf[uint]())
     if raw.IsNull(t) { return 1_000_003 }
     var n := 0
     for n < PcMaxPipes {
         p := sys.Pipe()
-        if p.err != core.SysErr.None { break }
+        if p.err != .None { break }
         unsafe "slots 2n and 2n + 1 are in the table" {
             raw.Write(PcSlot(t, 2 * n), Trunc[uint](p.value))
             raw.Write(PcSlot(t, 2 * n + 1), Trunc[uint](p.os))
@@ -85,11 +85,11 @@ PcRun(): int {
         one: [1]u8 = [Trunc[u8](i % 251)]
         var got: [1]u8 = [0]
         wr := sys.WriteSync(w, &one, -1)
-        if wr.err != core.SysErr.None || wr.value != 1 {
+        if wr.err != .None || wr.value != 1 {
             bad += 1
         } else {
             rd := sys.ReadOnce(r, mut got, -1)
-            if rd.err != core.SysErr.None || rd.value != 1 || got[0] != one[0] {
+            if rd.err != .None || rd.value != 1 || got[0] != one[0] {
                 bad += 1
             }
         }

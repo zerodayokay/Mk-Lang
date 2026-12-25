@@ -167,7 +167,7 @@ RangeAlloc.Free(self, a: &Alloc) {
 RangeAlloc.AllocNode(mut self, a: &Alloc, n: TlsfNode): OutOfMemory!i32 {
     if self.free_nodes.Len() > 0 {
         id := self.free_nodes.Pop().Must()
-        self.nodes[int(id)] = n
+        self.nodes[id] = n
         return id
     }
     id := Cast[i32](self.nodes.Len())
@@ -176,19 +176,19 @@ RangeAlloc.AllocNode(mut self, a: &Alloc, n: TlsfNode): OutOfMemory!i32 {
 }
 
 RangeAlloc.ReleaseNode(mut self, a: &Alloc, id: i32) {
-    self.nodes[int(id)].alive = false
+    self.nodes[id].alive = false
     self.free_nodes.Push(a, id) else {}
 }
 
 RangeAlloc.InsertFree(mut self, id: i32) {
-    sz := self.nodes[int(id)].size
+    sz := self.nodes[id].size
     (fl, sl) := TlsfMapping(sz)
     idx := fl * TlsfSlCount + sl
     cur := self.heads[idx]
-    self.nodes[int(id)].prev_free = -1
-    self.nodes[int(id)].next_free = cur
+    self.nodes[id].prev_free = -1
+    self.nodes[id].next_free = cur
     if cur >= 0 {
-        self.nodes[int(cur)].prev_free = id
+        self.nodes[cur].prev_free = id
     }
     self.heads[idx] = id
     self.fl_bitmap |= u64(1) << Cast[u64](fl)
@@ -196,21 +196,21 @@ RangeAlloc.InsertFree(mut self, id: i32) {
 }
 
 RangeAlloc.RemoveFree(mut self, id: i32) {
-    sz := self.nodes[int(id)].size
+    sz := self.nodes[id].size
     (fl, sl) := TlsfMapping(sz)
     idx := fl * TlsfSlCount + sl
-    prev := self.nodes[int(id)].prev_free
-    next := self.nodes[int(id)].next_free
+    prev := self.nodes[id].prev_free
+    next := self.nodes[id].next_free
     if prev >= 0 {
-        self.nodes[int(prev)].next_free = next
+        self.nodes[prev].next_free = next
     } else {
         self.heads[idx] = next
     }
     if next >= 0 {
-        self.nodes[int(next)].prev_free = prev
+        self.nodes[next].prev_free = prev
     }
-    self.nodes[int(id)].prev_free = -1
-    self.nodes[int(id)].next_free = -1
+    self.nodes[id].prev_free = -1
+    self.nodes[id].next_free = -1
     if self.heads[idx] < 0 {
         self.sl_bitmap[fl] &= ~(u16(1) << Cast[u16](sl))
         if self.sl_bitmap[fl] == 0 {
@@ -254,11 +254,11 @@ RangeAlloc.FindAligned(mut self, size: u64, align: u64): i32 {
             var cur := self.heads[fl * TlsfSlCount + sl]
             var steps := 0
             for cur >= 0 && steps < 16 {
-                off := self.nodes[int(cur)].offset
+                off := self.nodes[cur].offset
                 aligned := AlignUpU64(off, align)
                 pad := aligned - off
-                if self.nodes[int(cur)].size >= size + pad { return cur }
-                cur = self.nodes[int(cur)].next_free
+                if self.nodes[cur].size >= size + pad { return cur }
+                cur = self.nodes[cur].next_free
                 steps += 1
             }
             m &= ~(u16(1) << Cast[u16](sl))
@@ -275,14 +275,14 @@ RangeAlloc.Alloc(mut self, a: &Alloc, size: u64, align: u64): OutOfMemory!?Range
     blk := self.FindAligned(size, eff_align)
     if blk < 0 { return none }
     self.RemoveFree(blk)
-    off := self.nodes[int(blk)].offset
-    blk_size := self.nodes[int(blk)].size
+    off := self.nodes[blk].offset
+    blk_size := self.nodes[blk].size
     aligned := AlignUpU64(off, eff_align)
     front_pad := aligned - off
     var target := blk
     if front_pad > 0 {
         // Split off leading unaligned padding as a free block.
-        prev := self.nodes[int(blk)].prev_phys
+        prev := self.nodes[blk].prev_phys
         pad_id := self.AllocNode(a, TlsfNode(
             offset: off,
             size: front_pad,
@@ -297,16 +297,16 @@ RangeAlloc.Alloc(mut self, a: &Alloc, size: u64, align: u64): OutOfMemory!?Range
             fail e
         }
         if prev >= 0 {
-            self.nodes[int(prev)].next_phys = pad_id
+            self.nodes[prev].next_phys = pad_id
         }
-        self.nodes[int(blk)].prev_phys = pad_id
-        self.nodes[int(blk)].offset = aligned
-        self.nodes[int(blk)].size = blk_size - front_pad
+        self.nodes[blk].prev_phys = pad_id
+        self.nodes[blk].offset = aligned
+        self.nodes[blk].size = blk_size - front_pad
         self.InsertFree(pad_id)
     }
-    rem := self.nodes[int(target)].size - size
+    rem := self.nodes[target].size - size
     if rem > 0 {
-        next := self.nodes[int(target)].next_phys
+        next := self.nodes[target].next_phys
         tail_id := self.AllocNode(a, TlsfNode(
             offset: aligned + size,
             size: rem,
@@ -321,43 +321,43 @@ RangeAlloc.Alloc(mut self, a: &Alloc, size: u64, align: u64): OutOfMemory!?Range
             fail e
         }
         if next >= 0 {
-            self.nodes[int(next)].prev_phys = tail_id
+            self.nodes[next].prev_phys = tail_id
         }
-        self.nodes[int(target)].next_phys = tail_id
-        self.nodes[int(target)].size = size
+        self.nodes[target].next_phys = tail_id
+        self.nodes[target].size = size
         self.InsertFree(tail_id)
     }
-    self.nodes[int(target)].used = true
+    self.nodes[target].used = true
     self.free_bytes -= size
     return some(RangeSpan(offset: aligned, size, id: target))
 }
 
 RangeAlloc.FreeSpan(mut self, a: &Alloc, id: i32) {
     if id < 0 || int(id) >= self.nodes.Len() { return }
-    if !self.nodes[int(id)].alive || !self.nodes[int(id)].used { return }
-    self.nodes[int(id)].used = false
-    self.free_bytes += self.nodes[int(id)].size
+    if !self.nodes[id].alive || !self.nodes[id].used { return }
+    self.nodes[id].used = false
+    self.free_bytes += self.nodes[id].size
     var cur := id
-    prev := self.nodes[int(cur)].prev_phys
-    if prev >= 0 && !self.nodes[int(prev)].used {
+    prev := self.nodes[cur].prev_phys
+    if prev >= 0 && !self.nodes[prev].used {
         self.RemoveFree(prev)
-        self.nodes[int(prev)].size += self.nodes[int(cur)].size
-        next := self.nodes[int(cur)].next_phys
-        self.nodes[int(prev)].next_phys = next
+        self.nodes[prev].size += self.nodes[cur].size
+        next := self.nodes[cur].next_phys
+        self.nodes[prev].next_phys = next
         if next >= 0 {
-            self.nodes[int(next)].prev_phys = prev
+            self.nodes[next].prev_phys = prev
         }
         self.ReleaseNode(a, cur)
         cur = prev
     }
-    next := self.nodes[int(cur)].next_phys
-    if next >= 0 && !self.nodes[int(next)].used {
+    next := self.nodes[cur].next_phys
+    if next >= 0 && !self.nodes[next].used {
         self.RemoveFree(next)
-        self.nodes[int(cur)].size += self.nodes[int(next)].size
-        after := self.nodes[int(next)].next_phys
-        self.nodes[int(cur)].next_phys = after
+        self.nodes[cur].size += self.nodes[next].size
+        after := self.nodes[next].next_phys
+        self.nodes[cur].next_phys = after
         if after >= 0 {
-            self.nodes[int(after)].prev_phys = cur
+            self.nodes[after].prev_phys = cur
         }
         self.ReleaseNode(a, next)
     }

@@ -5,7 +5,6 @@
 // How: a child is this test executable run again with SpChild's modes
 // (tests_spawn.mk); run by std/std-proc_spawnblocks_test.go and TestStdIo_TestBlocks.
 
-import std.core
 import std.raw
 import std.time
 
@@ -80,7 +79,7 @@ test "Pty.Read after its only child was waited for returns its output, then the 
     // waits at most 60 ticks for the master to read and then discards the
     // output left (XNU's ptsclose and ttyclose), so a read after the wait
     // finds only the end.
-    if Target.os == core.Os.Macos { return }
+    if Target.os == .Macos { return }
     io := sys.io
     p := Pty.Open(io, 80, 24).Must()
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "5", "0", "0"]
@@ -176,7 +175,7 @@ test "Pty.Read cut by deadlines of 0 to 6 ms, round after round, loses no byte: 
         // macOS reads before the wait: there the last close of a pty's
         // peer, at the child's exit, waits at most 60 ticks for the master
         // to read and then discards the output left (XNU's ptsclose).
-        if Target.os == core.Os.Macos {
+        if Target.os == .Macos {
             totals[pass] = SpPtyPass(io, &p, pass)
             Assert(SpCode(child.Wait(io).Must()) == 0)
         } else {

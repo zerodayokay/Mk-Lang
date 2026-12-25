@@ -11,7 +11,6 @@
 // zone /etc/localtime links to, read from the link's path after "zoneinfo/".
 // A simulated Io has none.
 
-import std.core
 import std.rt
 
 /// The IANA name of the zone the system is set to, as "Europe/Paris", for
@@ -28,10 +27,10 @@ import std.rt
 /// before it returns.
 export LocalName(a: &Arena, io: Io): ?str from a {
     if Simulated(io) { return none }
-    if Target.os == Os.Windows {
+    if Target.os == .Windows {
         var buf: [432]u8 = [0; 432]
         r := rt.TimeZone(io, 0, mut buf)
-        if r.err != core.SysErr.None { return none }
+        if r.err != .None { return none }
         // TimeZoneKeyName: 128 UTF-16 units at 172, NUL-terminated; every
         // key name is ASCII.
         var key: [128]u8 = [0; 128]
@@ -58,7 +57,7 @@ export LocalName(a: &Arena, io: Io): ?str from a {
     }
     var link: [4096]u8 = [0; 4096]
     l := rt.ReadLink(io, "/etc/localtime".AsBytes(), mut link)
-    if l.err != core.SysErr.None || l.value <= 0 || l.value >= 4096 { return none }
+    if l.err != .None || l.value <= 0 || l.value >= 4096 { return none }
     target := str.From(link[0..Cast[int](l.value)]) else return none
     at := target.Find("zoneinfo/") else return none
     name := target[at + 9..]
@@ -91,10 +90,10 @@ IanaOf(win: str): ?str {
     for lo < hi {
         mid := lo + (hi - lo) / 2
         start := if mid == 0 { 0 } else { int(WinEnd[mid - 1]) }
-        c := CompareBytes(t[start..int(WinEnd[mid])], w)
+        c := CompareBytes(t[start..WinEnd[mid]], w)
         if c == 0 {
             from := if mid == 0 { 0 } else { int(IanaEnd[mid - 1]) }
-            return some(IanaText[from..int(IanaEnd[mid])])
+            return some(IanaText[from..IanaEnd[mid]])
         }
         if c < 0 {
             lo = mid + 1

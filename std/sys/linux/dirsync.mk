@@ -7,7 +7,6 @@
 // How: openat with O_RDONLY | O_DIRECTORY, fsync of that descriptor, and
 // close, run on the pool (rt.DirSync).
 
-import std.core
 import std.raw
 
 /// SyncDir makes the entries of the directory p durable: openat(O_RDONLY |
@@ -18,7 +17,7 @@ import std.raw
 /// path is copied into a stack buffer).
 export SyncDir(p: []u8): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
+    if !CBytes(p, mut c) { return FailWith(.InvalidPath) }
     unsafe "system calls; c is NUL-terminated, fd the descriptor openat returned" {
         fd := Syscall(
             Nrs().openat,

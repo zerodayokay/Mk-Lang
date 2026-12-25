@@ -18,10 +18,10 @@ test "TermSizeOf on a pipe is the OS's error, and asks no standard stream" (sys:
     io := sys.io
     var p: [2]uint = [0; 2]
     r := PipeOpen(io, mut p)
-    Assert(r.err == core.SysErr.None)
+    Assert(r.err == .None)
     var w := Zero[core.IoWords]()
     z := TermSizeOf(io, p[0], p[1], mut w)
-    Assert(z.err != core.SysErr.None)
+    Assert(z.err != .None)
     _ = CloseRuntimeHandle(p[0])
     _ = CloseRuntimeHandle(p[1])
 }

@@ -28,12 +28,7 @@ NcCheck(io: Io): int {
 
 // NcDead: a counted operation answers Canceled (the run crashed).
 NcDead(io: Io): bool {
-    fs.Remove(io, "mk_nocancel_none") else e {
-        return match e {
-            Canceled { true }
-            _ { false }
-        }
-    }
+    fs.Remove(io, "mk_nocancel_none") else e return e is Canceled
     return false
 }
 

@@ -16,29 +16,29 @@ DiskRename(w: mut World, src: str, dst: str, replace: bool): core.IoResult {
     var db: [4096]u8 = [0; 4096]
     sl := CleanPath(src, mut sb)
     dl := CleanPath(dst, mut db)
-    if sl < 0 || dl < 0 { return Fail(core.SysErr.InvalidPath) }
+    if sl < 0 || dl < 0 { return Fail(.InvalidPath) }
     sp := sb[0..sl]
     dp := db[0..dl]
     si := FindNode(&w, sp)
-    if si < 0 { return Fail(core.SysErr.NotFound) }
-    if IsRoot(dp) { return Fail(core.SysErr.Denied) }
+    if si < 0 { return Fail(.NotFound) }
+    if IsRoot(dp) { return Fail(.Denied) }
     e := ParentErr(&w, dp)
-    if e != core.SysErr.None { return Fail(e) }
-    if !replace && FindNode(&w, dp) >= 0 { return Fail(core.SysErr.Exists) }
+    if e != .None { return Fail(e) }
+    if !replace && FindNode(&w, dp) >= 0 { return Fail(.Exists) }
     if BytesEq(sp, dp) { return Ok(0) }
     skind := w.nodes.Get(si).kind
     di := FindNode(&w, dp)
     if di >= 0 {
         dkind := w.nodes.Get(di).kind
-        if dkind == NDir && skind == NFile { return Fail(core.SysErr.IsDirectory) }
-        if dkind == NFile && skind == NDir { return Fail(core.SysErr.NotDirectory) }
+        if dkind == NDir && skind == NFile { return Fail(.IsDirectory) }
+        if dkind == NFile && skind == NDir { return Fail(.NotDirectory) }
         if dkind == NDir && HasChild(&w, dp) { return FailOs(39) }
     }
     // A regular file has no subtree. Reserve before touching either
     // name, then reuse the path buffer for same-size or shorter names.
     if skind == NFile {
         path := mut w.nodes.Mut(si).path
-        if !path.Reserve(dp.Len()) { return Fail(core.SysErr.NoSpace) }
+        if !path.Reserve(dp.Len()) { return Fail(.NoSpace) }
         path.Truncate(0)
         _ = AppendBytes(path, dp)
         if di >= 0 {
@@ -75,7 +75,7 @@ DiskRename(w: mut World, src: str, dst: str, replace: bool): core.IoResult {
             }
             fresh.Free()
             moved.Free()
-            return Fail(if fits { core.SysErr.NoSpace } else { core.SysErr.InvalidPath })
+            return Fail(if fits { .NoSpace } else { .InvalidPath })
         }
     }
     if di >= 0 {
@@ -99,15 +99,13 @@ DiskExchange(w: mut World, a: str, b: str): core.IoResult {
     var bb: [4096]u8 = [0; 4096]
     al := CleanPath(a, mut ab)
     bl := CleanPath(b, mut bb)
-    if al < 0 || bl < 0 { return Fail(core.SysErr.InvalidPath) }
+    if al < 0 || bl < 0 { return Fail(.InvalidPath) }
     ap := ab[0..al]
     bp := bb[0..bl]
     ai := FindNode(&w, ap)
     bi := FindNode(&w, bp)
-    if ai < 0 || bi < 0 { return Fail(core.SysErr.NotFound) }
-    if w.nodes.Get(ai).kind != NFile || w.nodes.Get(bi).kind != NFile {
-        return Fail(core.SysErr.Unsupported)
-    }
+    if ai < 0 || bi < 0 { return Fail(.NotFound) }
+    if w.nodes.Get(ai).kind != NFile || w.nodes.Get(bi).kind != NFile { return Fail(.Unsupported) }
     if ai == bi { return Ok(0) }
     x := w.nodes.Get(ai).path
     w.nodes.Mut(ai).path = w.nodes.Get(bi).path
