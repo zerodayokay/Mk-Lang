@@ -6127,6 +6127,7 @@ Quiet(sys: &System, id: i64): int {
 | `E!T` | A `T`, or an error from the set `E` |
 | `fail e` | Return the error `e` |
 | `try e` | The value of `e`, or return its error to the caller |
+| `try { ... }` | Its lines, each with `try` in front of its call |
 | `e else { ... }` | The value of `e`, or run the block |
 | `e else x { ... }` | The same, with the error bound to `x` |
 | `match e { ok(v) { ... } err(x) { ... } }` | Handle both cases, or each error separately |
@@ -6603,6 +6604,105 @@ Find(xs: []int, v: int): ?int {
 
 At(xs: []int): int {
     return try Find(xs, 3) // <- E0804
+}
+```
+
+#### Try blocks
+
+`try { ... }` puts `try` in front of every line in it. The block below is the four lines `try w.Str(...)`, `row.size = try ...`, `row.total += try ...` and `_ = try ...`:
+
+```mk
+// verdict: ok
+error Short
+
+struct Row {
+    size: int
+    total: int
+}
+
+Size(line: str): Short!int {
+    if line.Len() < 2 {
+        fail Short
+    }
+    return line.Len()
+}
+
+Read(w: mut Writer, line: str): Short|WriteError!int {
+    var row := Row(size: 0, total: 1)
+    try {
+        w.Str("reading\n")
+        row.size = Size(line)
+        row.total += Size(line)
+        _ = Size("ab")
+    }
+    return row.total + row.size
+}
+
+export Main(sys: &System): Short|WriteError!void {
+    var out := sys.Stdout()
+    n := try Read(mut out, "abc")
+    try sys.Print("{n}\n", (n))
+}
+```
+
+```text
+reading
+7
+```
+
+- A line is a call that can fail, or an assignment from one: `x = F()`, `x += F()` or `_ = F()`. Anything else is E0101: a new name, an `if`, a loop, a `return`, a line with its own `try` or `else`, a nested block. Bind new names outside the block, with their own `try`.
+- Only the line's outermost call is covered. A call among its arguments that can fail needs its own `try` (E0802 otherwise): `Put(try Get(1))`.
+- Each line is judged as it is with its own `try`: the first that fails returns its error and runs the pending `defer`s and `onerr`s, a dropped value is E0209, a call that cannot fail is E0804, and an error the function's set lacks is E0801.
+- The block opens no scope, has no value and has no handler. `catch` or `else` after it is E1210: the caller handles the errors, once.
+- `mk fmt` writes three or more such lines in a row as a block, and a shorter block as lines.
+
+```mk
+// verdict: reject E0101
+error Bad
+
+Get(i: int): Bad!int {
+    if i > 9 {
+        fail Bad
+    }
+    return i
+}
+
+Sum(): Bad!int {
+    var sum := 0
+    try {
+        sum += Get(1)
+        x := Get(2) // <- E0101
+        sum += x
+    }
+    return sum
+}
+```
+
+A line whose argument can fail:
+
+```mk
+// verdict: reject E0802
+error Bad
+
+Get(i: int): Bad!int {
+    if i > 9 {
+        fail Bad
+    }
+    return i
+}
+
+Put(i: int): Bad!void {
+    if i > 9 {
+        fail Bad
+    }
+}
+
+Copy(): Bad!void {
+    try {
+        Put(1)
+        Put(Get(2)) // <- E0802
+        Put(try Get(3))
+    }
 }
 ```
 

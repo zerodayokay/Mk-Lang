@@ -233,7 +233,7 @@ var catalogue = [...]Entry{
 	{E0801, "error-not-in-set", "Alternatives: widen or handle"},
 	{E0802, "error-unhandled", "Compiles: add `try`"},
 	{E0803, "else-falls-through", "Alternatives: the value on its last line, or `return`"},
-	{E0804, "try-on-non-error", "Proven: remove"},
+	{E0804, "try-on-non-error", "Proven: remove `try`; alternative in a `try` block: move the line out"},
 	{E0805, "missing-return", "Proven for a tail expression; Compiles for a last `if` or `match` whose arms end in values: `return` before it"},
 	{E0806, "try-in-defer", "Alternatives"},
 	{E0807, "onerr-two-values", "Proven: split it"},

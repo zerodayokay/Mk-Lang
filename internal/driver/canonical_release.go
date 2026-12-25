@@ -76,6 +76,9 @@ func (s *Session) releaseFixes(res Result, ov *overlay) []fixCand {
 			if !ok || blk == nil {
 				return n != nil
 			}
+			if blk.Try {
+				return true // the rewrite binds names, which no try block holds
+			}
 			for _, st := range blk.Stmts {
 				es, ok := st.(*ast.ExprStmt)
 				if !ok {

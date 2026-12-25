@@ -145,7 +145,7 @@ For the borrow and flow codes, [the memory model](memory.md) explains the rules 
 | E0801 | error-not-in-set | A `fail` or `try` whose error is not in the function's error set | Alternatives: widen or handle |
 | E0802 | error-unhandled | An `E!T` used without `try`, `else` or `match`, passed, or stored anywhere but a binding that writes its type (a field or element, assigned or constructed), or a `scope` over a `Scope[E]` without `try`. Also an `E!T` assigned inside a `fn` literal to a binding it captures, and a binding that writes an `E!T` type assigned again, borrowed `mut`, or ending its scope on some path while the value it holds may be unread. Taking a shared reference alone leaves it unread | Compiles: add `try` |
 | E0803 | else-falls-through | An `else` block where a value is needed whose last line is not a value | Alternatives: the value on its last line, or `return` |
-| E0804 | try-on-non-error | `try` on a value that is not an `E!T` | Proven: remove |
+| E0804 | try-on-non-error | `try` on a value that is not an `E!T`, also as a line of a `try` block | Proven: remove `try`; alternative in a `try` block: move the line out |
 | E0805 | missing-return | A path through the function reaches its end with no `return` | Proven for a tail expression; Compiles for a last `if` or `match` whose arms end in values: `return` before it |
 | E0806 | try-in-defer | A `defer` or `onerr` body that exits through `try`, `fail`, `return`, `become`, or a `break` or `continue` to a loop outside it | Alternatives |
 | E0807 | onerr-two-values | One `onerr` body consumes two linear values | Proven: split it |
@@ -179,7 +179,7 @@ For the borrow and flow codes, [the memory model](memory.md) explains the rules 
 | E1207 | let-keyword | `let` | Proven |
 | E1208 | postfix-question | `?` after an expression, or C's `c ? a : b` | Proven after a call; alternatives otherwise |
 | E1209 | null-word | `null` or `nil` as a value. `None` is E0207 | Proven |
-| E1210 | exception-words | `throw`, `catch` or `panic!` | Alternatives |
+| E1210 | exception-words | `throw`, `panic!`, or a handler (`catch`, `else`, `finally`) after a `try` block | Alternatives |
 | E1211 | arrow-return | `->` | Proven |
 | E1212 | ampersand-mut | `&mut` | Proven |
 | E1213 | double-colon | `::` | Proven |
