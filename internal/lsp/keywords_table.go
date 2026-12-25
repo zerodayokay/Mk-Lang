@@ -247,7 +247,7 @@ var keywordDocs = map[string][]keywordDoc{
 		{Section: "reference: Contracts and tests", Text: "`invariant c`: A condition on the struct's fields, checked when a value is built and when the struct's own module returns or changes one"},
 	},
 	"is": {
-		{Section: "reference: Generics and interfaces", Text: "`if T is u8 { ... }`: A branch for one type argument"},
+		{Section: "reference: Types and kinds", Text: "`o is some(3)`: Test the value against a pattern"},
 	},
 	"kreg": {
 		{Section: "reference: Unsafe and C", Text: "`kreg`: AVX-512 mask registers"},
