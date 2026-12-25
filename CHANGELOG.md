@@ -72,9 +72,9 @@ Development, test and checked builds show the condition and both sides of a comp
 ### Changed: `mk fmt` and `mk fix --canonical` upgrade code
 
 - `mk fmt` writes try blocks for three or more `try` lines in a row (and turns shorter blocks back into lines), joins an `if` that stands alone inside another, puts a guard such as `if c { return x }` on one line when it fits, and writes `P(x)` for `P(x: x)` and `else return` for `else { return }`. The [table of rewrites](doc/tools.md#mk-fmt) has them all.
-- `mk fix --canonical` does what needs types: `.Variant` for `Type.Variant`, format records into holes, a one-pattern `match` into `is`. Every rewrite is checked by the compiler before it is written, and the result is formatted.
-- Both write a form only where the package's `mk` version has it. To upgrade a package, set `mk: "0.16"` in its `pkg.mk` and run the two commands.
-- `mk fix --canonical` also works on the standard library.
+- `mk fix --canonical` does what needs types: `.Variant` for `Type.Variant`, format records into holes, a one-pattern `match` into `is`, `p.f` for `(*p).f`, `xs[i]` for `xs[int(i)]`, and no `_ = param` that only silenced an old rule. The compiler checks every rewrite before it is written, and the result is formatted.
+- Both write a form only where the package's `mk` version has it. To upgrade a package, run `mk fix --canonical --all-targets --mk 0.16`: it raises the version in `pkg.mk`, covers the files of every target, and ends with `mk fmt`. The old spellings go on working, so a package can stay where it is.
+- `mk fix --canonical --std` works on the standard library itself.
 
 ### Changed: smaller repairs
 
