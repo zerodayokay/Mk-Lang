@@ -80,10 +80,20 @@ Development, test and checked builds show the condition and both sides of a comp
 
 - `const Z: []u8 = [0; 64]` and `&[v; n]` work in a constant (it was E0603).
 - `==` on slices, errors and enum variants names the test to write instead (E0308).
+- Shaders with long `&&` conditions and `else if` chains are usually smaller.
+
+### Fixed
+
+- `match` on an `E!T` that binds one name on both sides, and `match` on `&F()` where `F` returns a reference, crashed the compiler (E0000).
+- The trace of an error that reaches `Main` showed old line numbers after an edit above it, until the function itself changed.
+- "Format selection" in an editor could put a line in place of another one when the selection held extra blank lines beside a call that had to be wrapped.
+- `mk fmt` on a directory no longer enters the `vendor` directory of a package. It rewrote dependencies whose content is checked against `pkg.sum`.
+- `mk fix` keeps the locals and imports that a format string with a mistake in it names. It saw them as unused and removed them.
 
 ### Compatibility
 
 - **`onerr` runs only when an error leaves its block**, through `try` or `fail`. `else break` and `else continue` no longer run it: their handler has dealt with the error. Close the value in the handler, or use `defer`. The compiler reports a linear value that such an exit now leaves open (E0402). A sweep of std, the kits and the example programs found one place that relied on the old rule, and its behaviour did not change.
+- **`some` without `(_)`, or the name of a built-in type, as a `match` arm** is E0101. `match o { some { ... } none { ... } }` took the first arm for every value, `none` included: the word was read as a new name. Write `some(_)`.
 - **`==` between two error sets** is E0308. With a union on one side it was E0301.
 - **A name in a hole is looked up in scope.** `Print("{n}")` without a record was E0706; it prints `n` now, or is E0201 when there is no `n`.
 - **`mk fmt` changes more than layout.** A `mk fmt --check` in your CI can fail on code it accepted before. Format once and commit the result on its own.
