@@ -142,7 +142,7 @@ func TestFormatV014AdversarialFixes(t *testing.T) {
 	// [H2] Long `from (...)` continuation line and depth-0 continuation single-arg call must not be wrapped as signatures.
 	checkFormatCase(t, "long from clause and depth-0 continuation call not wrapped as signature",
 		"export Build(a: &int, b: &int): Pair\n    from (first_field_value: a, second_field_value: b, third_field_value: a, fourth_field_value: b, fifth_field_value: a)\n{\n    return Pair(a: a, b: b)\n}\n\nconst LongVal: str =\n    Wrap(\"this is a very very very very very very very very very very very very very very long single argument string\")\n",
-		"export Build(a: &int, b: &int): Pair\n    from (first_field_value: a, second_field_value: b, third_field_value: a, fourth_field_value: b, fifth_field_value: a)\n{\n    return Pair(a: a, b: b)\n}\n\nconst LongVal: str =\n    Wrap(\"this is a very very very very very very very very very very very very very very long single argument string\")\n",
+		"export Build(a: &int, b: &int): Pair\n    from (first_field_value: a, second_field_value: b, third_field_value: a, fourth_field_value: b, fifth_field_value: a)\n{\n    return Pair(a, b)\n}\n\nconst LongVal: str =\n    Wrap(\"this is a very very very very very very very very very very very very very very long single argument string\")\n",
 	)
 	// [M2] Multiline `..zero,` converges canonically to `..zero` (no trailing comma).
 	checkFormatCase(t, "multiline rest zero strips trailing comma",

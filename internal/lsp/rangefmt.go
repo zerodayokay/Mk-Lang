@@ -3,8 +3,10 @@
 //
 // What: rangeFormatting and lineHunks.
 //
-// How: format.Source formats the whole buffer, a Myers line diff splits the
-// change into hunks, and only the hunks inside the range become edits.
+// How: format.Layout lays out the whole buffer, a Myers line diff splits the
+// change into hunks, and only the hunks inside the range become edits. The
+// short forms are left to formatting the document: half of a rewrite, a `try {`
+// whose brace closes outside the range, would not parse.
 
 package lsp
 
@@ -29,7 +31,7 @@ func (s *Server) rangeFormatting(p rangeFormattingParams) (any, *rpcError) {
 	if err != nil {
 		return nil, invalid(err)
 	}
-	out, err := format.Source(path, raw)
+	out, err := format.Layout(path, raw)
 	if err != nil || string(out) == string(raw) {
 		return []textEdit{}, nil
 	}
