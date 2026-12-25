@@ -203,7 +203,7 @@ var cr2CtAllow = map[string]int{
 	"mk.std.simd.kernel.Encrypt":          0,
 	"mk.std.simd.kernel.Encrypt8":         0,
 	"mk.std.simd.kernel.GhashBlocks":      0, // no build reads more than 0
-	"mk.std.simd.kernel.GhashKey":         4,
+	"mk.std.simd.kernel.GhashKey":         0, // inlined in every build (cr2CtAbsent): its guard is read in AesGcm:New (read at 4 out of line)
 	"mk.std.simd.kernel.GhashNi":          3,
 	"mk.std.simd.kernel.KeyNi":            0,
 	"mk.std.simd.kernel.Keys":             0,
@@ -258,13 +258,12 @@ var cr2CtBack = ctBackTable{
 var cr2CtByBuild = ctByBuild{
 	"mk.main.Main":             {"kernel": 58, "masked": 56},
 	"mk.std.crypto.AesGcm:Ctr": {"masked": 10, "kernel-pgo": 7, "masked-pgo": 7},
-	// kernel-pgo from mk 0.16 on: the table's 6, New's 2 key lengths and the
-	// 4 of GhashKey's guard (the Cpu() cache tests, pclmul and aes), which
-	// moved here from GhashKey's own body.
-	"mk.std.crypto.AesGcm:New":    {"masked-pgo": 2},
-	"mk.std.crypto.AesGcm:Tag":    {"kernel": 6, "masked": 2, "masked-pgo": 9},
-	"mk.std.simd.kernel.Wipe":     {"kernel": 0, "masked": 0},
-	"mk.std.simd.kernel.GhashKey": {"kernel-pgo": 0, "masked-pgo": 0},
+	// kernel-pgo reads the table's 6 from mk 0.16 on: New's 2 key lengths and
+	// the 4 of GhashKey's guard (the Cpu() cache tests, pclmul and aes),
+	// inlined here in every build.
+	"mk.std.crypto.AesGcm:New": {"masked-pgo": 2},
+	"mk.std.crypto.AesGcm:Tag": {"kernel": 6, "masked": 2, "masked-pgo": 9},
+	"mk.std.simd.kernel.Wipe":  {"kernel": 0, "masked": 0},
 	// kernel-pgo 2 with frame pointers on (the default; read on the
 	// release disassembly): cmpq $0x40, %rcx (the block count
 	// against 64) and cmpq %r8, %rdi (the index against the length), both
@@ -324,7 +323,7 @@ var cr2CtAbsent = map[string][]string{
 	"mk.std.simd.kernel.Encrypt":          {"kernel", "masked", "masked-pgo"},
 	"mk.std.simd.kernel.Encrypt8":         {"kernel", "masked", "masked-pgo"},
 	"mk.std.simd.kernel.GhashBlocks":      {"kernel", "kernel-pgo", "masked"},
-	"mk.std.simd.kernel.GhashKey":         {"kernel", "masked"},
+	"mk.std.simd.kernel.GhashKey":         {"*"}, // AesGcm:New
 	"mk.std.simd.kernel.GhashNi":          {"masked", "masked-pgo"},
 	"mk.std.simd.kernel.Join":             {"*"},
 	"mk.std.simd.kernel.KeyNi":            {"masked", "masked-pgo"},
@@ -485,8 +484,8 @@ func cr2CtBuild(t *testing.T, objdump string, forces []sdForce, pgo bool) ([]ctI
 // cr2CtUnrecorded are the cr2CtAbsent functions whose build's DWARF records
 // no copy, by build (ctRequirePresent): in the masked builds the AES and GHASH instruction path
 // s8AesOff leaves out (the kernel's Ni functions, their helpers and
-// callers; GhashBlocks and GhashKey only without PGO, which keeps their
-// guard). Under kernel-pgo, AesMixColumns has no out-of-line call or
+// callers; GhashBlocks only without PGO, which keeps its guard; GhashKey
+// folds to false in both). Under kernel-pgo, AesMixColumns has no out-of-line call or
 // inline DIE. Its only source caller is AesEncrypt4, which applies the
 // straight-line transform in every non-final round. cr2CtMust requires
 // that caller's emitted body, and its jump allowance covers the loop;
@@ -502,7 +501,7 @@ var cr2CtUnrecorded = map[string][]string{
 	"mk.std.simd.kernel.Encrypt":     {"kernel", "masked", "masked-pgo"},
 	"mk.std.simd.kernel.Encrypt8":    {"kernel", "masked", "masked-pgo"},
 	"mk.std.simd.kernel.GhashBlocks": {"masked"},
-	"mk.std.simd.kernel.GhashKey":    {"masked"},
+	"mk.std.simd.kernel.GhashKey":    {"masked", "masked-pgo"},
 	"mk.std.simd.kernel.GhashNi":     {"masked", "masked-pgo"},
 	"mk.std.simd.kernel.Join":        {"masked", "masked-pgo"},
 	"mk.std.simd.kernel.KeyNi":       {"masked", "masked-pgo"},
