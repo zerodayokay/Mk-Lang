@@ -365,6 +365,9 @@ func (u *unit) arrayLit(e *ast.ArrayLit, want types.TypeID) types.TypeID {
 				elem, static = u.tab.Get(want).Elem, true
 			}
 		}
+		if sl := u.tab.Get(want); elem == types.NoType && (sl.Kind == types.KSlice || sl.Kind == types.KMutSlice) && u.awaitsEnum(e) {
+			elem = sl.Elem // the missing `&` is the one report
+		}
 	}
 	if len(e.Elems) == 0 {
 		if elem == types.NoType {

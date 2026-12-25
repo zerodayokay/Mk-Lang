@@ -180,8 +180,18 @@ func (in *infer) lateArgs() {
 			later = append(later, l)
 		}
 	}
+	unknown := false // a `.Name` argument's enum was reported missing
 	for i, l := range later {
-		if i < len(in.later) && in.u.awaitsEnum(l.e) {
+		if in.u.awaitsEnum(l.e) {
+			if i < len(in.later) {
+				continue
+			}
+			if w := in.at(l.p); unknown && in.open(w) {
+				in.u.expr(l.e, types.Poison)
+				in.poison(w)
+				continue
+			}
+			unknown = in.arg(l.e, l.p) == types.Poison
 			continue
 		}
 		if in.u.untypedLit(l.e) && !in.u.numericLit(l.e) && in.openDecl(l.p) {

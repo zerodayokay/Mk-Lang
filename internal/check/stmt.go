@@ -465,7 +465,11 @@ func (u *unit) assign(s *ast.AssignStmt) {
 	// only; a shift amount is any integer type.
 	intOnly, shift := compoundKind(s.Op)
 	if t != types.Poison && !(u.isNum(t) && (!intOnly || u.isInt(t))) {
-		u.expr(s.Value, types.NoType)
+		w := types.NoType
+		if u.awaitsEnum(s.Value) {
+			w = types.Poison // E0308 is the one report
+		}
+		u.expr(s.Value, w)
 		u.noOperator(s.Span(), s.Op, t)
 		return
 	}

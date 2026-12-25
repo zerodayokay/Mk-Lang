@@ -38,9 +38,10 @@ func (b *Body) VariantGiven(id ast.NodeID) bool { return b.variantGiven.Has(id, 
 
 // markGiven records fe, a variant of the enum of t written `T.Name`, when
 // want is that same type (VariantGiven). A fields-loop copy marks nothing:
-// its types differ from copy to copy.
+// its types differ from copy to copy. Nor does a contract clause: a caller
+// that passes its own const parameter on restates the clause as it is spelled.
 func (u *unit) markGiven(fe ast.Expr, t, want types.TypeID) {
-	if want == types.NoType || t != want || u.copyAt >= 0 {
+	if want == types.NoType || t != want || u.copyAt >= 0 || u.inContract {
 		return
 	}
 	if h, _, ok := u.enumOf(want); !ok || u.tab.Get(t).Item != h.it.ID {

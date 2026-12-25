@@ -623,7 +623,7 @@ func (w *walker) fnType(t *ast.FnType) {
 // expr walks an expression in value position.
 func (w *walker) expr(e ast.Expr) {
 	switch e := e.(type) {
-	case nil, *ast.BasicLit, *ast.BadExpr:
+	case nil, *ast.BasicLit, *ast.BadExpr, *ast.VariantExpr: // check names a `.Variant` by its expected type
 	case *ast.Ident:
 		w.name(e, posValue)
 	case *ast.IfStmt:
