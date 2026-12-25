@@ -226,7 +226,10 @@ func (s *Session) refOf(fi *resolve.FileInfo, id ast.NodeID) resolve.Ref {
 	if fi == nil || int(id) >= len(fi.Refs) {
 		return resolve.Ref{}
 	}
-	return fi.Refs[id]
+	if r := fi.Refs[id]; r.Kind != resolve.RefNone {
+		return r
+	}
+	return s.holeRef(fi, id)
 }
 
 func (s *Session) spanPos(sp source.Span) (source.Position, source.Position) {

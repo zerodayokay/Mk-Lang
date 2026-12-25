@@ -677,6 +677,10 @@ func (w *semTokWalker) walk(n ast.Node) {
 		}
 		return
 
+	case *ast.BasicLit:
+		w.walkHoles(n)
+		return
+
 	case *ast.FieldExpr:
 		if n == nil {
 			return

@@ -62,6 +62,8 @@ type lspMemo struct {
 	nodes      map[*ast.File][]ast.Node
 	bodies     map[types.ItemID]*checker.Body
 	early      map[types.ItemID]*checker.Body
+	refs       map[*resolve.FileInfo][]resolve.Ref // resolve's, with the committed holes'
+	holeItems  map[*resolve.FileInfo]map[ast.NodeID]types.ItemID
 	uses       map[types.ItemID][]source.Position
 	shadowKey  string
 	shadowSess *Session
@@ -426,7 +428,7 @@ func (s *Session) walkResolvedUses(mm *lspMemo, m *modNode, only types.ItemID, a
 	}
 	for _, fi := range m.info.Files {
 		nodes := mm.nodesOf(fi.File)
-		for nid, r := range fi.Refs {
+		for nid, r := range s.refs(fi) {
 			id := types.ItemID(r.A)
 			if r.Kind != resolve.RefItem || id == types.NoItem || only != types.NoItem && only != id || nid >= len(nodes) || nodes[nid] == nil {
 				continue

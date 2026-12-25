@@ -54,6 +54,9 @@ func (s *Server) cursorAt(uri string, p Position) (cursor, bool, *rpcError) {
 	off := f.text.off(p, s.utf8.Load())
 	i := tokenAt(ct, off)
 	if i < 0 {
+		if c, ok := s.holeCursor(f, ct, off); ok {
+			return c, true, nil
+		}
 		return cursor{f: f, ct: ct}, false, nil
 	}
 	c := cursor{f: f, ct: ct, i: i, name: word(f.text.s, ct, i)}

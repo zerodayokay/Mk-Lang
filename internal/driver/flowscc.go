@@ -168,7 +168,7 @@ func (b *build) coldCheckAndLowerNode(cm *checker.Module, node *sccNode) {
 		node.res.diags = node.body.Diags
 	}
 	node.res.poisonReads = node.body.PoisonReads
-	if len(node.body.Diags) > 0 || s.module(node.it.Module).leavesOut(node.it) {
+	if b.blocks(node.body.Diags) || s.module(node.it.Module).leavesOut(node.it) {
 		node.hasDraftErr = true
 		s.finishBody(node.id, &bodyEntry{state: eval.BodyPoisoned})
 		return

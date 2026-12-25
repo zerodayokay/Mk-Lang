@@ -520,6 +520,9 @@ func (s *Server) compilerRenameChecked(r *root, c cursor, newName string) (works
 				return workspaceEdit{}, true, fmt.Errorf("cannot rename %s to %s: %s is already used in %s", c.name, newName, newName, itemName(text, c.ct, a))
 			}
 		}
+		if holesSpell(text, c.ct[a:b+1], newName) {
+			return workspaceEdit{}, true, fmt.Errorf("cannot rename %s to %s: %s is already used in %s", c.name, newName, newName, itemName(text, c.ct, a))
+		}
 	} else if hit.Kind == driver.SymItem || hit.Kind == driver.SymError {
 		if path := s.usesName([]*root{owner}, newName); path != "" {
 			return workspaceEdit{}, true, fmt.Errorf("cannot rename %s to %s: %s already uses %s", c.name, newName, filepath.Base(path), newName)
