@@ -3826,7 +3826,7 @@ true false false true
 - An [`E!T`](#results-et) is tested for one error or one value: `F() is err(Missing)`, `F() is ok(0)`. `ok(_)`, `ok(v)`, `err(_)` and `err(e)` say only whether there was an error: they are E0101, and `F() else e { }` handles it.
 - A pattern that takes every value is E0306. A name in a pattern is a new name, so `x is y` is always true: write `x == y` to compare. So are alternatives that leave nothing out: `b is true | false`, `o is some(_) | none`.
 - An open range may end the line: `late := hour is 22..`.
-- `if K is X { }` with a capitalized name `K` alone on the left asks for the type of a [type parameter](#specialization-if-t-is). To test a const's value, put the test in parentheses: `if (Mode is .Fast) { }`.
+- `if K is X { }` with a capitalized name `K` alone on the left asks for the type of a [type parameter](#specialization-if-t-is). To test a const's value, put the test in parentheses: `if (K is Mode.Fast) { }`.
 
 ```mk
 // verdict: reject E0306
