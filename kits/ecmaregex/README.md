@@ -15,7 +15,7 @@ Or declare it in `pkg.mk`:
 ```mk
 const Package = pkg.Package(
     name: "parser",
-    mk: "0.14",
+    mk: "0.16",
     bins: [pkg.Bin(name: "parser", root: "src", subsystem: "console")],
     deps: [pkg.Dep(name: "ecmaregex", kit: "ecmaregex")],
 )
@@ -51,7 +51,7 @@ export Main(sys: &System): ecmaregex.Error|WriteError!void {
         full := full_w.Str() else continue
         year := year_w.Str() else continue
         month := month_w.Str() else continue
-        try sys.Print("{full} => year={year}, month={month}\n", (full, year, month))
+        try sys.Print("{full} => year={year}, month={month}\n")
     }
 }
 ```

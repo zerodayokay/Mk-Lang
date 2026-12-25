@@ -31,8 +31,20 @@ gen config.Settings(Server)
 export Resolve(a: &Arena, file: toml.Value, env: ?str, flag: ?int): config.Error!Server from a {
     environment := [config.Bind.Text("workers", env)]
     arguments := [config.Bind.Int("workers", flag)]
-    layers := config.Layers(file: some(file), environment: &environment, arguments: &arguments, unknown: config.Unknown.Reject)
-    defaults := Server(name: "local", workers: 2, level: "info", enabled: true, backup: none, factor: 1.0)
+    layers := config.Layers(
+        file: some(file),
+        environment: &environment,
+        arguments: &arguments,
+        unknown: config.Unknown.Reject,
+    )
+    defaults := Server(
+        name: "local",
+        workers: 2,
+        level: "info",
+        enabled: true,
+        backup: none,
+        factor: 1.0,
+    )
     return try Server.Resolve(a, &layers, &defaults)
 }
 ```
