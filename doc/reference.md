@@ -2675,7 +2675,7 @@ quit
 true
 ```
 
-- A value names its enum: `Cmd.Quit`, `Cmd.Move(dx: 1, dy: 0)`. A pattern may leave the enum out, `.Quit`, because the type of the scrutinee is known. An expression may not: `return .Quit` is E0101.
+- A value names its enum: `Cmd.Quit`, `Cmd.Move(dx: 1, dy: 0)`. Where the enum is already known, a pattern and an expression may leave it out: `.Quit`, `.Move(dx: 1, dy: 0)` ([below](#variants-without-the-enums-name)).
 - A variant with fields is built like a struct: every field named (or using field shorthand `Cmd.Move(dx, dy)` or trailing `..zero` for zero-valid omitted fields, E0305).
 - Its fields are reached only through a pattern. `c.dx` is E0203.
 - Methods are declared as for a struct ([methods](#methods)).
@@ -2712,6 +2712,83 @@ Dx(c: Cmd): int {
 
 Code(d: Dir): int {
     return int(d) // <- E0302
+}
+```
+
+#### Variants without the enum's name
+
+`.Red` means `Color.Red`, and compiles to the same code, wherever the expected type is `Color`: an argument, a named field, an array element, `return`, an assignment, a declaration with a type, a const argument, a value arm, and the other side of `==` or `!=`. The enum needs no import, only to be visible.
+
+```mk
+// verdict: ok
+enum Color {
+    Red
+    Green
+}
+
+enum Shape {
+    Circle(r: int, c: Color)
+    Dot
+}
+
+struct Cell {
+    c: Color
+    s: Shape
+}
+
+const Start: Color = .Green
+
+Next(c: Color): Color {
+    return if c == .Red { .Green } else { .Red }
+}
+
+Find(on: bool): ?Color {
+    if on {
+        return some(.Red) // through `some`, as the enum's value is
+    }
+    return none
+}
+
+Second[T: Plain](a: T, b: T): T {
+    return b
+}
+
+export Main(sys: &System): int {
+    var cell := Cell(c: .Red, s: .Circle(r: 2, c: .Green))
+    cell.s = .Dot
+    row: [2]Color = [.Red, Start]
+    c := Second(.Red, cell.c) // the other argument decides T
+    found := Find(true) else { .Green }
+    return if Next(row[0]) == .Green && c == found { 0 } else { 1 }
+}
+```
+
+- Nothing is converted. Where `Color.Red` is a type error, `.Red` is the same one: a `?Color` takes `some(.Red)`, and a `&Color` takes `&.Red`, a borrow of a temporary like `&Color.Red`.
+- In a call, an operator, an array without an expected type and a value `if` or `match`, the parts that have a type of their own are read first, and give it to the `.Variant` ones, in any order. When every part is a `.Variant`, nothing gives the enum (E0711).
+- Only variants are named this way. A function of the enum keeps its name: `Color.Default()`.
+- No statement starts with a dot, because `.F()` on a new line would read as a continued chain (E0101). A value alone on its line, such as the last line of a value `if`'s block, keeps the full name; `{ .Red }` on one line does not need it.
+- A `requires` clause that a caller restates is compared as it is spelled, so both write `.Red` or both write `Color.Red` (E0706).
+
+```mk
+// verdict: reject E0203 E0301 E0711
+enum Color {
+    Red
+    Green
+}
+
+Paint(c: Color) {
+}
+
+Maybe(c: ?Color) {
+}
+
+F() {
+    x := .Red // <- E0711
+    _ = x
+    n: int = .Red // <- E0301
+    _ = n
+    Maybe(.Red) // <- E0301
+    Paint(.Blue) // <- E0203
 }
 ```
 
@@ -5696,7 +5773,7 @@ export Main(sys: &System): WriteError!void {
 | `Point(x: 1, y: 2)`, `Point(x, y: e)` | A struct. Fields are named, with shorthand `x` for `x: x` when the value is an identifier of the same name (E0305 for missing or non-identifier positional args). See [structs](#structs) |
 | `Point(x: 1, ..zero)`, `Point(..zero)` | A struct with omitted zero-valid fields filled with zero bytes ([zero-valid types](#zero-valid-types)) |
 | `Zero[T]()`, `Zero()` | The all-zero value of a zero-valid type `T` ([zero-valid types](#zero-valid-types)) |
-| `Shape.Circle(r: 1.0)`, `Shape.Circle(r)`, `Color.Red` | An enum value (supports field shorthand and `..zero` too) |
+| `Shape.Circle(r: 1.0)`, `Shape.Circle(r)`, `Color.Red` | An enum value (supports field shorthand and `..zero` too). `.Circle(r: 1.0)` and `.Red` where the enum is [already known](#variants-without-the-enums-name) |
 | `(a: 1, b: x)` | A record. Fields are named |
 | `(a, b: e)` | A bare name `a` is short for `a: a`. So `(x)` is the record `(x: x)` |
 

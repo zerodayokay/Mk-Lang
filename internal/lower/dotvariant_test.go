@@ -1,7 +1,9 @@
 // Why: `.Red` means exactly `Color.Red`, so nothing after check may tell the
 // two apart: not the instructions, not the order of reads, not a value.
 //
-// What: TestDotVariantTwins, the printed MIR of twin programs.
+// What: TestDotVariantTwins, the printed MIR of twin programs, and
+// TestVariantGiven: dropping every name check says the place already gives
+// (what mk fix does) leaves the MIR as it was.
 //
 // How: one source with every full name in brackets, `<Color>.Red`; the long
 // twin drops the brackets, the short one the name.
@@ -10,8 +12,11 @@ package lower
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"mk/internal/ast"
 )
 
 const dotTwinSrc = `enum Color {
@@ -221,7 +226,11 @@ func dotTwins() (long, short string) {
 func TestDotVariantTwins(t *testing.T) {
 	t.Parallel()
 	long, short := dotTwins()
-	a, b := lowerSrc(t, long), lowerSrc(t, short)
+	sameMIR(t, lowerSrc(t, long), lowerSrc(t, short))
+}
+
+func sameMIR(t *testing.T, a, b *lowered) {
+	t.Helper()
 	if len(a.keys) != len(b.keys) || len(a.keys) < 20 {
 		t.Fatalf("units: %v and %v", a.keys, b.keys)
 	}
@@ -235,4 +244,41 @@ func TestDotVariantTwins(t *testing.T) {
 			t.Errorf("%s: long\n%s\nshort\n%s", k, x, y)
 		}
 	}
+}
+
+func TestVariantGiven(t *testing.T) {
+	t.Parallel()
+	long, _ := dotTwins()
+	w := newWorld(t, true)
+	b := w.add("m", opt{}, long)
+	b.wantClean(t)
+	cut := map[uint32]uint32{}
+	for _, id := range b.m.Units() {
+		body := w.c.Check(b.m, id)
+		ast.Inspect(body.Node, func(n ast.Node) bool {
+			if fe, ok := n.(*ast.FieldExpr); ok && body.VariantGiven(fe.ID()) {
+				cut[fe.X.Span().Start] = fe.X.Span().End
+			}
+			return n != nil
+		})
+	}
+	var at []uint32
+	for p := range cut {
+		at = append(at, p)
+	}
+	slices.Sort(at)
+	var out strings.Builder
+	end := uint32(0)
+	for _, p := range at {
+		out.WriteString(long[end:p])
+		end = cut[p]
+	}
+	out.WriteString(long[end:])
+	short := out.String()
+	left := regexp.MustCompile(`\w+\.(Red|Green|Blue|Circle|Rect|Dot|Leaf|Pair|None)\b.*`).FindAllString(short, -1)
+	t.Logf("%d names dropped; left:\n%s", len(at), strings.Join(left, "\n"))
+	if len(at) < 50 {
+		t.Errorf("only %d places are marked", len(at))
+	}
+	sameMIR(t, lowerSrc(t, long), lowerSrc(t, short))
 }

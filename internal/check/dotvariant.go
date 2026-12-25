@@ -146,11 +146,11 @@ func (u *unit) dotVariant(e *ast.VariantExpr, call *ast.CallExpr, want types.Typ
 // an exported signature or field can hold one, and `lib.Hidden.A` is refused
 // where it stands.
 func (u *unit) enumVisible(e *ast.VariantExpr, it *types.Item) bool {
+	u.x.rec.signature(it.Key)
 	access := u.c.canSee(u.accessFrom(), it)
 	if access == accessAllowed {
 		return true
 	}
-	u.x.rec.signature(it.Key)
 	name := u.c.cfg.Interner.Str(it.Name)
 	if access == accessSealed {
 		u.sealedName(e.Span(), it, name)
@@ -355,7 +355,7 @@ func armValues(n ast.Node, out []ast.Expr) []ast.Expr {
 // hintEnums records, for the variants of e, the enums that w names where its
 // generic arguments are still open (`Tree[T]` for `.Leaf(v: 1)`). all is
 // true when every variant got one, payload when one of them is constructed
-// with fields, which can bind those arguments.
+// with a field that does not wait itself, which can bind those arguments.
 func (u *unit) hintEnums(e ast.Expr, w types.TypeID) (all, payload bool) {
 	ty := u.tab.Get(w)
 	elem := func(x ast.Expr, kinds ...types.TypeKind) (bool, bool) {
@@ -378,7 +378,10 @@ func (u *unit) hintEnums(e ast.Expr, w types.TypeID) (all, payload bool) {
 		return elem(e.X, types.KMut)
 	case *ast.CallExpr:
 		if v, ok := e.Fun.(*ast.VariantExpr); ok {
-			return u.hintEnum(v, w), len(e.Args) > 0
+			for _, a := range e.Args {
+				payload = payload || a != nil && a.Value != nil && !u.awaitsEnum(a.Value)
+			}
+			return u.hintEnum(v, w), payload
 		}
 		if x := u.someArg(e); x != nil {
 			return elem(x, types.KOptional)

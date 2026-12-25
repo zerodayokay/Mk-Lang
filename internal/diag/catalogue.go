@@ -229,7 +229,7 @@ var catalogue = [...]Entry{
 	{E0707, "impl-signature", "Proven: copy signature; alternatives for a method that fails where its interface method cannot"},
 	{E0708, "instantiation-limit", "Alternatives"},
 	{E0709, "const-arithmetic", "Alternatives: use a slice"},
-	{E0711, "cannot-infer", "Proven when one type fits"},
+	{E0711, "cannot-infer", "Proven when one type fits; compiles: the enum's name before a `.Variant` that one enum in scope has"},
 	{E0801, "error-not-in-set", "Alternatives: widen or handle"},
 	{E0802, "error-unhandled", "Compiles: add `try`"},
 	{E0803, "else-falls-through", "Alternatives: the value on its last line, or `return`"},
