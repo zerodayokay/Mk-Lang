@@ -160,6 +160,8 @@ type funcLower struct {
 	outPlan       entryOutputPlan
 	locals        []localBinding
 	aliasAssigned []bool
+	inlined       bool       // the body is emitted in its caller's
+	pending       []pendJoin // shared blocks emitted after an open switch
 }
 
 func (fl *funcLower) span(id mir.SpanID) source.Span {
