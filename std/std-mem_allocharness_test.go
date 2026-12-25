@@ -270,13 +270,13 @@ var memStdKeep = map[string]bool{
 	"mem": true, "memfix": true,
 	// pkg.mk selects free/sys for the freestanding target, std.rt imports
 	// std.simd, and std.sync's test blocks import std.sim, which imports
-	// std.hash.
-	"free": true, "simd": true, "sim": true, "hash": true,
+	// std.hash, and std.uuid in its tests.
+	"free": true, "simd": true, "sim": true, "hash": true, "uuid": true,
 	// std.core imports std.dyn.erased (core_conn.mk) and std.simd's
 	// kernel imports std.mmio (wipe.mk); std.derive and std.dyn import
 	// std.codegen.
 	"codegen": true, "dyn": true, "mmio": true,
-	// std.core and std.simd import std.target.
+	// std.core imports std.target.
 	"target": true,
 	// pkg.mk selects std.linux's directory on every target, std.sim's
 	// test blocks import std.runtime, whose test blocks import std.vm.
