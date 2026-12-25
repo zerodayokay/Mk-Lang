@@ -663,6 +663,42 @@ Pick(a: ?int, s: Shape, n: int): int {
     }
 }
 
+Rect(n: int): Bad|Worse!Shape {
+    if n == 0 { fail Bad(need: 7) }
+    if n == 1 { fail Worse }
+    return if n == 2 { Shape.Empty } else { Shape.Rect(w: n, h: 1) }
+}
+
+// A name bound on both sides of an E!T.
+Both(n: int): int {
+    match Rect(n) {
+        err(Bad(need: k)) | ok(.Rect(w: k, h: _)) { return k }
+        _ { return -1 }
+    }
+}
+
+Same(s: &Shape): &Shape {
+    return s
+}
+
+SameMut(s: mut Shape): mut Shape {
+    return s
+}
+
+// A call that returns a reference, borrowed again by the subject.
+Through(n: int): int {
+    var s := Shape.Rect(w: n, h: 2)
+    if mut SameMut(mut s) is .Rect(w, h: _) {
+        *w += 10
+    }
+    big := &Same(&s) is .Rect(w: 13.., h: _)
+    r := match &Same(&s) {
+        .Rect(w, h: 2) { *w }
+        _ { 0 }
+    }
+    return if big { r * 100 } else { r }
+}
+
 export Main(sys: &System): WriteError!void {
     try Rows(sys)
     try sys.Print("the evaluator agrees: {ok}\n", (ok: Sum() == Table))
@@ -673,4 +709,6 @@ export Main(sys: &System): WriteError!void {
     try sys.Print("unload {a} {b} {c}\n", (a: Unload(a, 0), b: Unload(a, 2), c: Unload(a, 7)))
     try sys.Print("pick {a} {b} {c}", (a: Pick(some(5), Shape.Rect(w: 2, h: 3), -4), b: Pick(some(5), Shape.Rect(w: 2, h: 3), -9), c: Pick(some(6), Shape.Rect(w: 2, h: 3), -4)))
     try sys.Print(" {a} {b} {c}\n", (a: Pick(none, Shape.Circle(r: 3), 1), b: Pick(some(5), Shape.Circle(r: 2), 1), c: Pick(none, Shape.Empty, 1)))
+    try sys.Print("both {a} {b} {c} {d}", (a: Both(0), b: Both(1), c: Both(2), d: Both(3)))
+    try sys.Print(" through {a} {b}\n", (a: Through(2), b: Through(3)))
 }

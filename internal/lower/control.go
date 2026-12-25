@@ -98,6 +98,13 @@ func (bl *builder) bindTo(id *ast.Ident, p mir.Place, mode BindMode, at source.S
 	}
 	if l == mir.NoLocal {
 		l = bl.declare(id)
+		// The other side of an E!T holds the first alternative of the name,
+		// `err(A(k)) | ok(k)`, which the arm's code reads.
+		if bd.OK && bd.Node != ast.NoNode && bd.Node != id.ID() {
+			if i := int(bd.Node) - int(bl.nodeBase); i >= 0 && i < len(bl.locals) {
+				bl.locals[i] = l
+			}
+		}
 	}
 	switch mode {
 	case ByValue:
