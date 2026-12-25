@@ -1,0 +1,4 @@
+# `x is P` against `match` over many patterns and subjects, at run time and in a constant, and the
+# order, else and temporaries of comma conditions. Both profiles, both targets.
+case ok
+stdout patterntest.out
