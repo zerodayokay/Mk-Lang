@@ -30,6 +30,19 @@ import (
 var renamePrograms = []struct {
 	name, src, want, left, says string
 }{
+	{name: "names in a format that does not read", src: `import std.math
+
+export Main(sys: &System): WriteError!void {
+    count := 5
+    total := 9
+    try sys.Print("{count} items { total } {math.Pi * 2}\n")
+}
+`, left: "E0706"},
+	{name: "a misspelled hole", src: `export Main(sys: &System): WriteError!void {
+    unit := "kg"
+    try sys.Print("{amount}\n")
+}
+`, left: "E0201"},
 	{name: "keyword before a brace", src: `F(n: int): int {
     gen := 3
     if gen > 2 && n != gen {

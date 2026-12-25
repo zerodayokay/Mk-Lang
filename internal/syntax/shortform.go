@@ -216,38 +216,44 @@ func (p *parser) destructureAhead() bool {
 }
 
 // formatHoles hangs the names in the holes of a call's format on its string
-// literal: the last argument, or the one before a record literal.
+// literal: the last argument, or the one before a record literal. A string
+// that is another argument is no format, though it may be one that is out of
+// place: its names are only noted, as those of a hole that does not read are.
 func (p *parser) formatHoles(call *ast.CallExpr) {
 	k := len(call.Args) - 1
-	if k >= 1 && call.Args[k].Name == nil {
+	if k >= 1 {
 		if _, ok := call.Args[k].Value.(*ast.RecordLit); ok {
 			k--
 		}
 	}
-	if k < 0 || call.Args[k].Name != nil || call.RestZero {
+	if call.RestZero {
 		return
 	}
-	lit, ok := call.Args[k].Value.(*ast.BasicLit)
-	if !ok || lit.Holes != nil || strings.IndexByte(lit.Raw, '{') < 0 {
-		return
-	}
-	text, at := stringOffsets(lit.Kind, lit.Raw)
-	holes, _, problem := fmtspec.Scan(text)
-	if problem != "" {
-		return // check reports it for a call that formats
-	}
-	for _, h := range holes {
-		if x := p.holeExpr(lit, at, h); x != nil {
-			lit.Holes = append(lit.Holes, x)
-		} else {
-			lit.Holes = nil
-			return
+	for i, a := range call.Args {
+		lit, ok := a.Value.(*ast.BasicLit)
+		if !ok || strings.IndexAny(lit.Raw, "{}") < 0 {
+			continue
 		}
-	}
-	if len(lit.Holes) > 0 {
-		// The literal is higher now than when it was finished.
-		p.open++
-		p.finishAt(lit, &lit.Base, lit.Sp.End)
+		text, at := stringOffsets(lit.Kind, lit.Raw)
+		holes, words, open := fmtspec.Recover(text)
+		lit.Holes, lit.HoleWords, lit.HoleOpen = nil, nil, open
+		for _, h := range holes {
+			if i == k {
+				if x := p.holeExpr(lit, at, h); x != nil {
+					lit.Holes = append(lit.Holes, x)
+					continue
+				}
+			}
+			words = append(words, h.Path[0])
+		}
+		for _, w := range words {
+			lit.HoleWords = append(lit.HoleWords, p.in.Intern(w))
+		}
+		if len(lit.Holes) > 0 {
+			// The literal is higher now than when it was finished.
+			p.open++
+			p.finishAt(lit, &lit.Base, lit.Sp.End)
+		}
 	}
 }
 
@@ -324,7 +330,7 @@ func stringOffsets(kind ast.TokenKind, raw string) (val []byte, at []uint32) {
 	default:
 		return nil, nil
 	}
-	if len(at) != len(val) || bytes.IndexByte(val, '{') < 0 {
+	if len(at) != len(val) || bytes.IndexAny(val, "{}") < 0 {
 		return nil, nil
 	}
 	return val, at

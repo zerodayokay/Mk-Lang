@@ -1,6 +1,6 @@
 // Why: the editor shows a hole's name as a name, and a rename that missed one
 // would break the program.
-// What: TestLSPHoles, TestHoleTokens.
+// What: TestLSPHoles, TestLSPHoleTyping, TestLSPHoleRenameText, TestHoleTokens.
 // How: one checked file through the server; the scan on its own.
 
 package lsp
@@ -108,6 +108,59 @@ func TestLSPHoles(t *testing.T) {
 	}
 	if got := strings.Join(classes, " "); !strings.HasSuffix(got, "string variable string variable string property string") {
 		t.Errorf("tokens of the format's line: %s", got)
+	}
+	c.shutdown()
+}
+
+// TestLSPHoleTyping: while a hole is typed, no name counts as unused.
+func TestLSPHoleTyping(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "main.mk")
+	src := "import std.math\n\nexport Main(sys: &System): WriteError!void {\n    name := 3\n    try sys.Print(\"HOLE\")\n}\n"
+	must(t, writeFile(path, src))
+	uri := pathURI(path)
+	c := start(t)
+	c.init(true)
+	c.open(uri, strings.Replace(src, "HOLE", "{name} {math.Pi}", 1))
+	if d := c.diagnostics(uri); len(d.Diagnostics) != 0 {
+		t.Fatalf("fixture does not check: %+v", d.Diagnostics)
+	}
+	for i, x := range []struct{ hole, want string }{
+		{"{", "E0706"}, {"{na", "E0706"}, {"{name", "E0706"}, {"{name:", "E0706"}, {"{}", "E0706"}, {"{na}", "E0201"},
+		{"{name.} {math.Pi + 1}", "E0706"}, {"{name} {", "E0706"}, {"{name} {math.", "E0706"}, {"text", "E0208 E0208"},
+	} {
+		c.notify("textDocument/didChange", map[string]any{
+			"textDocument":   map[string]any{"uri": uri, "version": i + 2},
+			"contentChanges": []any{map[string]any{"text": strings.Replace(src, "HOLE", x.hole, 1)}}})
+		var got []string
+		for _, d := range c.diagnostics(uri).Diagnostics {
+			got = append(got, d.Code)
+		}
+		if g := strings.Join(got, " "); g != x.want {
+			t.Errorf("%s: %q, want %q", x.hole, g, x.want)
+		}
+	}
+	c.shutdown()
+}
+
+// TestLSPHoleRenameText: a rename that goes by the text says why it stops at
+// a name in a string.
+func TestLSPHoleRenameText(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "main.mk")
+	src := "export Main(sys: &System): WriteError!void {\n    r := (x: 5)\n    try sys.Print(\"{r.x}\")\n}\n"
+	must(t, writeFile(path, src))
+	uri := pathURI(path)
+	c := start(t)
+	c.init(true)
+	c.open(uri, src)
+	if d := c.diagnostics(uri); len(d.Diagnostics) != 0 {
+		t.Fatalf("fixture does not check: %+v", d.Diagnostics)
+	}
+	p := at(uri, 1, 10)
+	p["newName"] = "q"
+	if m := c.call("textDocument/rename", p); m.Error == nil || !strings.Contains(m.Error.Message, "an import or a record field does not edit strings") {
+		t.Errorf("rename: %s %+v", m.Result, m.Error)
 	}
 	c.shutdown()
 }

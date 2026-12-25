@@ -15,6 +15,8 @@
 package resolve
 
 import (
+	"slices"
+
 	"mk/internal/ast"
 	"mk/internal/diag"
 	"mk/internal/source"
@@ -37,6 +39,8 @@ type HoleLit struct {
 	Captures []source.Symbol
 
 	imports []int
+	// open is set when the string may mean any name.
+	open bool
 	// certain is set when the callee is known here to print, so a rename may
 	// edit the names in the string.
 	certain bool
@@ -133,7 +137,7 @@ func (w *walker) holes(e *ast.CallExpr) {
 			continue
 		}
 		lit, ok := a.Value.(*ast.BasicLit)
-		if !ok || len(lit.Holes) == 0 {
+		if !ok || !HasHoles(lit) {
 			continue
 		}
 		var rec *ast.RecordLit
@@ -148,7 +152,43 @@ func (w *walker) holes(e *ast.CallExpr) {
 				w.expr(x)
 			}
 		}
+		for _, name := range lit.HoleWords {
+			if !RecordHas(rec, name) {
+				w.holeWord(name)
+			}
+		}
+		// A misspelled name may stand for any of them too.
+		if h.open = lit.HoleOpen || len(h.Diags) > 0; h.open {
+			for i := range w.locals {
+				w.mentionLocal(&w.locals[i])
+			}
+		}
 		w.hole = nil
+	}
+}
+
+// HasHoles reports whether a string literal mentions names.
+func HasHoles(lit *ast.BasicLit) bool {
+	return len(lit.Holes) > 0 || len(lit.HoleWords) > 0 || lit.HoleOpen
+}
+
+// holeWord mentions what a name of HoleWords stands for, a local or an
+// import. A name that stands for nothing is no error here: the string has its
+// own, or is text.
+func (w *walker) holeWord(name source.Symbol) {
+	switch h, ok := w.find(name); {
+	case ok && h.step == 1:
+		w.mentionLocal(h.local)
+	case ok && h.step == 4:
+		w.useBinding(h.binding)
+	}
+}
+
+// mentionLocal is mention for a local no use has been seen of.
+func (w *walker) mentionLocal(sc *scoped) {
+	f := w.bodies[sc.body]
+	if !f.body.Locals[sc.local].Used {
+		w.mention(Ref{Kind: RefLocal, Segs: 1, A: uint32(sc.local), B: uint32(f.rec.item.ID)})
 	}
 }
 
@@ -246,11 +286,8 @@ func (m *Module) importHoles(idx, i int) []HoleUse {
 			continue
 		}
 		for _, h := range r.info.Holes {
-			for _, k := range h.imports {
-				if k == i {
-					out = append(out, HoleUse{r.item.ID, h.Lit.ID()})
-					break
-				}
+			if h.open || slices.Contains(h.imports, i) {
+				out = append(out, HoleUse{r.item.ID, h.Lit.ID()})
 			}
 		}
 	}
