@@ -283,6 +283,9 @@ func (bl *builder) arraySliceConv(e ast.Expr, to types.TypeID) mir.Rvalue {
 	if bl.tab.Kind(to) == types.KMutSlice {
 		kind = mir.Exclusive
 	}
+	if x, ok := unparen(e).(*ast.RepeatLit); ok { // check allows one only in a const initializer
+		return bl.staticRepeat(x, to)
+	}
 	if x, ok := e.(*ast.UnaryExpr); ok && (x.Op == ast.TokAmp || x.Op == ast.TokMut) {
 		return bl.arraySliceUnary(x, kind, to)
 	}
@@ -323,6 +326,9 @@ func (bl *builder) arraySliceUnary(x *ast.UnaryExpr, kind mir.BorrowKind, to typ
 				ops := bl.operandsInOrder(al.Elems)
 				return mir.Rvalue{Kind: mir.RvAggregate, Agg: mir.AggArray, Type: to, Ops: bl.b.AddOperands(ops...)}
 			}
+			if r, ok := unparen(x.X).(*ast.RepeatLit); ok {
+				return bl.staticRepeat(r, to)
+			}
 		}
 	}
 	var p mir.Place
@@ -343,12 +349,21 @@ func (bl *builder) arraySliceArg(rv mir.Rvalue, to types.TypeID, site, at source
 	return op, bl.argMode(op, at)
 }
 
+// staticRepeat is `[v; n]` as the static slice to of a const initializer: an
+// RvRepeat whose type is the slice.
+func (bl *builder) staticRepeat(x *ast.RepeatLit, to types.TypeID) mir.Rvalue {
+	return mir.Rvalue{Kind: mir.RvRepeat, A: bl.operand(x.Value), Len: bl.tab.Get(bl.typeOf(x)).Len, Type: to}
+}
+
 func (bl *builder) isConstArrayLitSlice(u *ast.UnaryExpr) bool {
 	if bl.kind != BodyConst || u.Op != ast.TokAmp || bl.in.Convert(u.ID()).Kind != ConvArraySlice {
 		return false
 	}
-	_, ok := unparen(u.X).(*ast.ArrayLit)
-	return ok
+	switch unparen(u.X).(type) {
+	case *ast.ArrayLit, *ast.RepeatLit:
+		return true
+	}
+	return false
 }
 
 // literal is a literal's operand: OpImm for scalars, OpConst

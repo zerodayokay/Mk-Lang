@@ -288,7 +288,7 @@ func (u *unit) expr(e ast.Expr, want types.TypeID) types.TypeID {
 		adj.Kind, adj.To = AdjWiden, want
 		return t
 	}
-	if want != types.NoType && !u.assignable(want, t) && u.coercesToSlice(want, t) {
+	if want != types.NoType && !u.assignable(want, t) && u.toSlice(e, want, t) {
 		adj := u.b.adjust(e.ID())
 		adj.Kind, adj.To = AdjArraySlice, want
 		return t
@@ -329,6 +329,22 @@ func (u *unit) coercesToSlice(want, got types.TypeID) bool {
 		return ge.Kind == types.KArray && ge.Elem == w.Elem
 	}
 	return false
+}
+
+// toSlice reports whether e, of type got, becomes the slice want.
+func (u *unit) toSlice(e ast.Expr, want, got types.TypeID) bool {
+	return u.coercesToSlice(want, got) || u.staticRepeat(e, want, got)
+}
+
+// staticRepeat reports whether e is `[v; n]` of type got in a const
+// initializer where the slice want of its elements is expected: static data,
+// as an array literal is there (arrayLit).
+func (u *unit) staticRepeat(e ast.Expr, want, got types.TypeID) bool {
+	if _, ok := unparenExpr(e).(*ast.RepeatLit); !ok {
+		return false
+	}
+	w, g := u.tab.Get(want), u.tab.Get(got)
+	return w.Kind == types.KSlice && g.Kind == types.KArray && g.Elem == w.Elem && u.constInit()
 }
 
 // setArraySliceAdjust records AdjArraySlice on the unparenthesized inner
@@ -560,7 +576,7 @@ func (u *unit) exprInner(e ast.Expr, want types.TypeID) types.TypeID {
 				u.setTargetConst(e, x)
 			}
 		}
-		if want != types.NoType && u.coercesToSlice(want, t) {
+		if want != types.NoType && u.toSlice(e.X, want, t) {
 			return want
 		}
 		return t

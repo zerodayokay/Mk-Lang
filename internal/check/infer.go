@@ -409,7 +409,7 @@ func (in *infer) recheck() {
 			adj.Kind, adj.To = AdjWiden, w
 			continue
 		}
-		if u.coercesToSlice(w, a.t) {
+		if u.toSlice(a.e, w, a.t) {
 			u.setArraySliceAdjust(a.e, w)
 			continue
 		}

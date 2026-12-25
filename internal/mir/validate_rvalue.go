@@ -327,6 +327,9 @@ func (v *validator) rvalue(r *Rvalue, holders []int, destPlace Place, dest types
 		el := v.operand(r.A)
 		v.constArgOK(r.Len)
 		dt := tab.Get(dest)
+		if r.Type == dest && dt.Kind == types.KSlice && dt.Elem == el {
+			return dest // the static slice of a const initializer
+		}
 		if dt.Kind != types.KArray || dt.Elem != el || dt.Len != r.Len {
 			v.fail("M4", "repeat of %s into %s", v.ts(el), v.ts(dest))
 		}

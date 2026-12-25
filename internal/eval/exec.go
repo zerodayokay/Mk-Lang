@@ -97,6 +97,10 @@ func (m *Machine) assign(f *frame, p mir.Place, r *mir.Rvalue) {
 	case mir.RvAggregate:
 		m.aggregate(f, dst, r)
 	case mir.RvRepeat:
+		if dst.ti.ty.Kind == types.KSlice {
+			m.staticRepeat(f, dst, r)
+			return
+		}
 		m.repeat(f, dst, r)
 	case mir.RvLen:
 		l := m.place(f, r.Place)
@@ -1017,6 +1021,33 @@ func (m *Machine) staticSlice(f *frame, dst loc, ops []mir.Operand) {
 	} else {
 		w = m.emptyDataWord()
 	}
+	m.storeSlice(dst, w, n)
+}
+
+// staticRepeat is staticSlice for `[v; n]`: n copies of one operand.
+func (m *Machine) staticRepeat(f *frame, dst loc, r *mir.Rvalue) {
+	elem := m.ti(dst.ti.ty.Elem)
+	n := m.constArg(r.Len)
+	if n == 0 {
+		m.storeSlice(dst, m.emptyDataWord(), 0)
+		return
+	}
+	if elem.size > 0 && n > maxAlloc/elem.size {
+		refuse(types.RefuseRawAccess, "allocation too large")
+	}
+	total := n * elem.size
+	a := m.mem.newAlloc(allocOwn, max(total, 1))
+	m.writeOp(f, &r.A, loc{a: a, ti: elem})
+	for done := elem.size; done < total; {
+		k := min(done, total-done)
+		m.mem.copyBytes(a, uint32(done), a, 0, k)
+		done += k
+	}
+	m.storeSlice(dst, ptrWord(a, 0), n)
+}
+
+// storeSlice writes the static slice of n elements at word w to dst.
+func (m *Machine) storeSlice(dst loc, w, n uint64) {
 	if m.tg != nil {
 		m.tacc(dst.a, dst.off, 16, dst.tag, accWrite) // the elements are owner memory
 	}

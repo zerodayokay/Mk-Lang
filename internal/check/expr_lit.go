@@ -324,7 +324,7 @@ func (u *unit) recordLit(e *ast.RecordLit, want types.TypeID) types.TypeID {
 			// Preserve conversions u.expr accepted for the field (error widening,
 			// borrowed-array-to-slice coercion, or fn-flow subsumption) so the
 			// enclosing record matches want.
-			if u.widens(w, t) || u.coercesToSlice(w, t) {
+			if u.widens(w, t) || u.toSlice(f.Value, w, t) {
 				t = w
 			} else if wt, gt := u.tab.Get(w), u.tab.Get(t); wt.Kind == types.KFn && gt.Kind == types.KFn && types.SameFnShape(wt.Fn, gt.Fn) {
 				t = w
@@ -399,15 +399,18 @@ func (u *unit) constInit() bool { return constValueNode(u) != nil }
 // evaluation is reported at the const, and the body lists it in
 // PoisonReads. Before initEarly (a declaration's type in step 4) a
 // same-module early const cannot be evaluated; typeConsts types such a
-// const again (untypeProvisional).
+// const again (untypeProvisional). In a const initializer an expected `[]T`
+// types e, and expr makes the array a static slice (staticRepeat).
 func (u *unit) repeatLit(e *ast.RepeatLit, want types.TypeID) types.TypeID {
 	elem := types.NoType
-	if want != types.NoType && want != types.Poison && u.tab.Kind(want) == types.KArray {
-		elem = u.tab.Get(want).Elem
+	if want != types.NoType && want != types.Poison {
+		if k := u.tab.Kind(want); k == types.KArray || k == types.KSlice && u.constInit() {
+			elem = u.tab.Get(want).Elem
+		}
 	}
 	t := u.expr(e.Value, elem)
 	if elem != types.NoType && elem != types.Poison && !u.assignable(elem, t) {
-		if u.widens(elem, t) || u.coercesToSlice(elem, t) {
+		if u.widens(elem, t) || u.toSlice(e.Value, elem, t) {
 			t = elem
 		} else if wt, gt := u.tab.Get(elem), u.tab.Get(t); wt.Kind == types.KFn && gt.Kind == types.KFn && types.SameFnShape(wt.Fn, gt.Fn) {
 			t = elem

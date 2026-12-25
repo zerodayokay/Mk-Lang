@@ -118,3 +118,29 @@ func TestEvalArraySliceConsts(t *testing.T) {
 		}
 	}
 }
+
+// TestEvalStaticRepeat: `[v; n]` as a static slice holds n copies, of
+// scalars, structs and slices, in a const read at compile time and by H.
+func TestEvalStaticRepeat(t *testing.T) {
+	t.Parallel()
+	v, err := evalH(t, `struct P {
+	a: u8
+	b: u32
+}
+const Bytes: []u8 = [7; 5]
+const Structs: []P = &[P(a: 1, b: 9); 3]
+const Rows: [][]u8 = [[6; 2]; 3]
+const Kept: ?[]u8 = some(([8; 1]))
+const Nil: []P = [P(a: 1, b: 9); 0]
+const Early: int = int(Bytes[4]) + int(Structs[2].b)
+H(): int {
+	k := Kept else {
+		return 0
+	}
+	return Early + int(Rows[2][1]) + int(k[0]) + Bytes.Len() + Nil.Len()
+}
+`)
+	if err != nil || v != 16+6+8+5 {
+		t.Fatalf("got %d (%+v), want 35", v, err)
+	}
+}

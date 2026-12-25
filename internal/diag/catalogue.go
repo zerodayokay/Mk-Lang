@@ -183,7 +183,7 @@ var catalogue = [...]Entry{
 	{E0305, "field-names", "Compiles: stubs (a `std.pkg` field a manifest leaves out is supplied empty)"},
 	{E0306, "non-exhaustive", "Compiles: stubs; proven for `reason: open`, a `_` arm that panics"},
 	{E0307, "not-optional", "Alternatives"},
-	{E0308, "no-operator", "Proven for listed mappings; compiles for the vector mappings, which choose wrapping; alternatives for an index on a `str`"},
+	{E0308, "no-operator", "Proven for listed mappings; compiles for the vector mappings, which choose wrapping; alternatives for an index on a `str` and for `==` on bytes, an error or a variant"},
 	{E0309, "record-names", "Proven: rename"},
 	{E0310, "arm-without-value", "Alternatives: the value on the arm's last line, or the statement form"},
 	{E0311, "value-if-without-else", "Alternatives: add the `else`, or the statement form"},

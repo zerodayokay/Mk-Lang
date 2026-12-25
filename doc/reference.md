@@ -1561,7 +1561,7 @@ backtrace:
 ```
 
 - Declaring enums, their variants and tag types, and `open enum`: [enums](#enums), [enum tags](#enum-tags). A pattern may leave the type out: `.North` ([section 6](#6-patterns)).
-- To compare enums whose variants carry fields, use `match`: `==` on them is E0308.
+- To compare enums whose variants carry fields, test the pattern, `s is Shape.Empty`, or use `match`: `==` on them is E0308.
 - An enum has no built-in `Format`; using one in a format string is E0706. Convert it, `match` it, or implement `Format`.
 - An enum's kind is the worst kind among its variants' fields. Its size is normally the tag plus the largest variant, padded for alignment; a non-tagged two-variant enum where one variant has no fields and the other carries a single `&T`, `mut T`, `fn(...)`, `str`, `[]T` or `mut []T` packs with zero tag bytes (`8` or `16` bytes), storing the null address for the empty variant.
 
@@ -5504,9 +5504,9 @@ true true true true false
 ada-3
 ```
 
-- Structs, records, arrays, slices, optionals, references, enums with payloads, `fn` values and raw pointers have no `==` (E0308). Compare raw pointers with `raw.Same`. A type with an `impl Eq` compares with `a.Eq(&b)`, and one with `impl Ord` orders with `a.Less(&b)`. See [interfaces in the library](#interfaces-in-the-library).
+- Structs, records, arrays, slices, optionals, references, enums with payloads, `fn` values and raw pointers have no `==` (E0308). Compare raw pointers with `raw.Same`, and bytes with `simd.Equal(a, b)` of `std.simd`. A type with an `impl Eq` compares with `a.Eq(&b)`, and one with `impl Ord` orders with `a.Less(&b)`. See [interfaces in the library](#interfaces-in-the-library).
 - Optionals have no `==`: test one with `if x := o` or `o.IsNone()` ([optionals](#optionals-t)).
-- Errors have no `==` either: test for one with `match` ([section 9](#match-on-a-result)).
+- Errors have no `==` either (E0308): test for one with `e is Busy` or `match` ([section 9](#match-on-a-result)).
 - Enums and `bool` have no order (E0308).
 - A float `==` is IEEE equality: NaN is not equal to itself, and `0.0 == -0.0`.
 
@@ -6911,15 +6911,15 @@ Denied is denied
 
 - A `match` on a result or on an error set must cover every case (E0306). An `err(x)` arm covers every error.
 - An arm that binds the whole scrutinee, `x { }`, holds the `E!T` itself, not its value or its error: handle it with `try`, `else`, `match` or `.Must()` (E0802).
-- Errors have no `==`: `e == Denied` is E0301. Test for a member with `match`.
+- Errors have no `==`: `e == Denied` is E0308. Test for a member with `e is Denied` or `match`.
 
 ```mk
-// verdict: reject E0301
+// verdict: reject E0308
 error Busy
 error Gone
 
 IsBusy(e: Busy | Gone): bool {
-    return e == Busy // <- E0301
+    return e == Busy // <- E0308
 }
 ```
 
@@ -8930,7 +8930,7 @@ Scratch(): &Arena {
 }
 ```
 
-**Static slices.** In a `const` initializer, an array literal (`[...]` or `&[...]`) whose expected type is `[]T` is a `[]T` over static data, as a string literal is a `str` over static bytes. `[]` and `&[]` there are the empty `[]T`, and `&ConstArr` on a `const ConstArr: [N]T` coerces to a static `[]T` pointing at `ConstArr`'s data.
+**Static slices.** In a `const` initializer, an array literal (`[...]`, `[e; N]`, or either after `&`) whose expected type is `[]T` is a `[]T` over static data, as a string literal is a `str` over static bytes. `[]` and `&[]` there are the empty `[]T`, and `&ConstArr` on a `const ConstArr: [N]T` coerces to a static `[]T` pointing at `ConstArr`'s data.
 
 ```mk
 // verdict: ok
@@ -8945,6 +8945,8 @@ const Routes: []Route = [
     Route(path: "/notes", methods: ["GET", "POST"]),
     Route(path: "/health", methods: []),
 ]
+
+const Blank: []u8 = [b' '; 64] // 64 spaces
 
 Second(): str {
     return Routes[1].path
