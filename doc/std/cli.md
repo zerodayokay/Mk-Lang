@@ -117,7 +117,7 @@ export Main(sys: &System): cli.UsageError|OutOfMemory|WriteError!void {
         try out.Flush()
         return
     }
-    try sys.Print("{action} up to {n} rows\n", (action: args.action, n: args.limit))
+    try sys.Print("{args.action} up to {args.limit} rows\n")
 }
 ```
 
@@ -178,10 +178,10 @@ gen cli.Args(Opts) // writes Opts.Parse and Opts.Usage
 export Main(sys: &System): cli.Error|WriteError!void {
     o := try Opts.Parse(sys.arena, sys.args[1..]) // args[0] is the program
     jobs := o.jobs else { 1 }                     // an optional option not given is none
-    try sys.Print("build {name} with {jobs} jobs\n", (name: o.name, jobs))
+    try sys.Print("build {o.name} with {jobs} jobs\n")
     for f in o.files {
         if o.verbose {
-            try sys.Print("  {f}\n", (f))
+            try sys.Print("  {f}\n")
         }
     }
 }
@@ -222,19 +222,23 @@ gen cli.Args(Opts)
 export Main(sys: &System): WriteError!void {
     o := Opts.Parse(sys.arena, sys.args[1..]) else {
         var err := sys.Stderr()
-        try err.Str("usage: tidy [options] files...\n")
-        try Opts.Usage(mut err)
-        try err.Flush()
+        try {
+            err.Str("usage: tidy [options] files...\n")
+            Opts.Usage(mut err)
+            err.Flush()
+        }
         proc.Exit(2)
     }
     if o.help { // --help skips the check for the required --out
         var out := sys.Stdout()
-        try out.Str("usage: tidy [options] files...\n")
-        try Opts.Usage(mut out)
-        try out.Flush()
+        try {
+            out.Str("usage: tidy [options] files...\n")
+            Opts.Usage(mut out)
+            out.Flush()
+        }
         return
     }
-    try sys.Print("{n} files to {out}\n", (n: o.files.Len(), out: o.out))
+    try sys.Print("{n} files to {o.out}\n", (n: o.files.Len()))
 }
 ```
 
@@ -285,10 +289,10 @@ Explain(a: &Arena, args: []str, e: cli.Error): OutOfMemory!str from a, args {
 Show(sys: &System, args: []str): OutOfMemory|WriteError!void {
     o := Opts.Parse(sys.arena, args) else e {
         msg := try Explain(sys.arena, args, e)
-        try sys.Print("error: {msg}\n", (msg))
+        try sys.Print("error: {msg}\n")
         return
     }
-    try sys.Print("name={name} jobs={jobs}\n", (name: o.name, jobs: o.jobs))
+    try sys.Print("name={o.name} jobs={o.jobs}\n")
 }
 
 export Main(sys: &System): OutOfMemory|WriteError!void {

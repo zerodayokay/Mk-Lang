@@ -4,7 +4,7 @@
     "description": "The program's entry point",
     "body": [
       "export Main(sys: &System): WriteError!void {",
-      "\t${0:try sys.Print(\"hello {name}\\n\", (name: \"world\"))}",
+      "\t${0:try sys.Print(\"hello world\\n\")}",
       "}"
     ]
   },
@@ -98,6 +98,24 @@
     "description": "Loop while an optional yields a value",
     "body": [
       "for ${1:x} := ${2:it.Next()} {",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Try block": {
+    "prefix": "tryb",
+    "description": "try in front of each line of the block",
+    "body": [
+      "try {",
+      "\t${0:sys.Print(\"hello world\\n\")}",
+      "}"
+    ]
+  },
+  "If is": {
+    "prefix": "ifis",
+    "description": "Ask about one pattern; the names it binds are for the body",
+    "body": [
+      "if ${1:e} is ${2:some(x)} {",
       "\t$0",
       "}"
     ]

@@ -152,9 +152,8 @@ export Main(sys: &System): WriteError!void {
     needle := [u16(0xD83D), u16(0xDE00)]
     Assert(simd.Equal16(hay[1..3], needle[..]))
     Assert(simd.Count16(hay[..], u16(0x0041)) == 1)
-    idx := simd.IndexSub16(hay[..], needle[..]) else { return }
+    idx := simd.IndexSub16(hay[..], needle[..]) else return
     Assert(idx == 1)
-    _ = sys
 }
 ```
 
@@ -245,9 +244,7 @@ FirstEscape(s: []u8): ?int {
         i += 16
     }
     for j in i..s.Len() { // the tail, one byte at a time
-        if s[j] < 0x20 || s[j] == b'"' || s[j] == b'\\' {
-            return some(j)
-        }
+        if s[j] < 0x20 || s[j] == b'"' || s[j] == b'\\' { return some(j) }
     }
     return none
 }
@@ -259,7 +256,7 @@ export Main(sys: &System): WriteError!void {
         "tab\there",
     ] {
         k := FirstEscape(text.AsBytes()) else { -1 }
-        try sys.Print("{k}\n", (k))
+        try sys.Print("{k}\n")
     }
 }
 ```
@@ -285,24 +282,26 @@ export Main(sys: &System): WriteError!void {
     sp := simd.IndexByte(line, b' ') else { -1 } // none when absent
     last := simd.LastIndexByte(line, b' ') else { -1 }
     slashes := simd.Count(line, b'/')
-    try sys.Print("first space {sp}, last space {last}, {slashes} slashes\n", (sp, last, slashes))
+    try sys.Print("first space {sp}, last space {last}, {slashes} slashes\n")
     q := simd.IndexAny(line, "?#".AsBytes()) else { -1 }
-    try sys.Print("query or fragment at {q}\n", (q))
-    try sys.Print(
-        "equal {e}, compare {c}\n",
-        (
-            e: simd.Equal(line[0..3], "GET".AsBytes()),
-            c: simd.Compare("abc".AsBytes(), "abd".AsBytes()),
-        ),
-    )
-    try sys.Print(
-        "ascii {a}, utf-8 {u}, utf-16 units {n}\n",
-        (
-            a: simd.IsAscii("héllo".AsBytes()),
-            u: simd.ValidUtf8("héllo".AsBytes()),
-            n: simd.Utf16Len("héllo 😀"),
-        ),
-    )
+    try {
+        sys.Print("query or fragment at {q}\n")
+        sys.Print(
+            "equal {e}, compare {c}\n",
+            (
+                e: simd.Equal(line[0..3], "GET".AsBytes()),
+                c: simd.Compare("abc".AsBytes(), "abd".AsBytes()),
+            ),
+        )
+        sys.Print(
+            "ascii {a}, utf-8 {u}, utf-16 units {n}\n",
+            (
+                a: simd.IsAscii("héllo".AsBytes()),
+                u: simd.ValidUtf8("héllo".AsBytes()),
+                n: simd.Utf16Len("héllo 😀"),
+            ),
+        )
+    }
 }
 ```
 
@@ -331,7 +330,7 @@ export Main(sys: &System): WriteError!void {
     }
     d := simd.Dot(xs[..], ys[..]) // the same bits on every CPU
     s := simd.Sum(xs[..])
-    try sys.Print("dot {d}, sum {s}\n", (d, s))
+    try sys.Print("dot {d}, sum {s}\n")
 
     neg: [3]f32 = [-0.0, -0.0, -0.0]
     try sys.Print("sum of -0.0s: {z}\n", (z: simd.Sum(neg[..]))) // starts at +0.0

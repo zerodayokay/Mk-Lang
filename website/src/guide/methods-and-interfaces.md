@@ -70,7 +70,7 @@ impl Shape for Square {
 
 impl Format for Square { // how a Square prints in a {hole}
     Format(&self, w: mut Writer): WriteError!void {
-        try Print(w, "square({s})", (s: self.side))
+        try Print(w, "square({self.side})")
     }
 }
 
@@ -81,7 +81,7 @@ Larger[T: Shape](a: &T, b: &T): bool {
 export Main(sys: &System): WriteError!void {
     a := Square(side: 2.0)
     b := Square(side: 3.0)
-    try sys.Print("{a} larger than {b}: {x}\n", (a, b, x: Larger(&a, &b))) // prints square(2) larger than square(3): false
+    try sys.Print("{a} larger than {b}: {x}\n", (x: Larger(&a, &b))) // prints square(2) larger than square(3): false
 }
 ```
 
@@ -149,7 +149,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     for s in &shapes {
         total += s.Area()
     }
-    try sys.Print("{total}\n", (total)) // prints 7
+    try sys.Print("{total}\n") // prints 7
 }
 ```
 

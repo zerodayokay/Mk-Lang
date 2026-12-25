@@ -55,7 +55,7 @@ A raw pointer has no arithmetic: `p + 1` is E0301. Move a pointer by `n` element
 // verdict: parse
 const Package = pkg.Package(
     name: "ring",
-    mk: "0.1",
+    mk: "0.16",
     bins: [pkg.Bin(name: "ring", root: "src", subsystem: "console")],
     unsafe_modules: ["src"], // src may import std.raw and write unsafe blocks
 )
@@ -146,9 +146,9 @@ export Main(sys: &System): WriteError!void {
     )
     try sys.Print("rotl {r:x}\n", (r: raw.RotL64(0x8000_0000_0000_0001, 4)))
     bits := raw.F64Bits(-1.5)
-    try sys.Print("-1.5 is {bits:x}, back {f}\n", (bits, f: raw.F64From(bits)))
+    try sys.Print("-1.5 is {bits:x}, back {f}\n", (f: raw.F64From(bits)))
     p := raw.Mul128(0xFFFF_FFFF_FFFF_FFFF, 3) // the full product: 3 * (2^64 - 1)
-    try sys.Print("hi {hi} lo {lo:x}\n", (hi: p.hi, lo: p.lo))
+    try sys.Print("hi {p.hi} lo {p.lo:x}\n")
 }
 ```
 
@@ -247,9 +247,7 @@ SetMax(max: &raw.Atomic[u64], x: u64) {
     var cur := max.LoadOrd(0) // relaxed
     for cur < x {
         r := max.CasOrd(cur, x, 4, 0, true) // weak: may fail spuriously, so loop
-        if r.ok {
-            return
-        }
+        if r.ok { return }
         cur = r.value // what the word held instead
     }
 }
@@ -262,7 +260,7 @@ export Main(sys: &System): WriteError!void {
     for x in xs {
         SetMax(&max, x)
     }
-    try sys.Print("ids {a} {b}, max {m}\n", (a, b, m: max.Load()))
+    try sys.Print("ids {a} {b}, max {m}\n", (m: max.Load()))
 }
 ```
 
@@ -296,11 +294,11 @@ export Main(sys: &System): WriteError!void {
     max: u64 = 0xFFFF_FFFF_FFFF_FFFF
     r := Add256([max, max, 0, 0], [1, 0, 0, 0])
     try sys.Print(
-        "{a} {b} {c} {d}, carry {k}\n",
-        (a: r.sum[0], b: r.sum[1], c: r.sum[2], d: r.sum[3], k: r.carry),
+        "{a} {b} {c} {d}, carry {r.carry}\n",
+        (a: r.sum[0], b: r.sum[1], c: r.sum[2], d: r.sum[3]),
     )
     d := raw.SubBorrow64(0, 1, 0)
-    try sys.Print("0 - 1 = {v:x}, borrow {b}\n", (v: d.diff, b: d.borrow))
+    try sys.Print("0 - 1 = {d.diff:x}, borrow {d.borrow}\n")
 }
 ```
 

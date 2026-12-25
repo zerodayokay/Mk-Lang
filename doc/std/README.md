@@ -185,7 +185,7 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
     // the file's text lives in sys.arena; sys.io reads it
     text := try fs.ReadText(sys.arena, sys.io, "notes.txt")
     n := Count(text) // Count takes no Io, so it cannot touch the OS
-    try sys.Print("{n} lines\n", (n))
+    try sys.Print("{n} lines\n")
 }
 ```
 
@@ -218,7 +218,7 @@ Size(a: &Arena, io: Io, path: str): fs.Error|OutOfMemory!?int {
 
 export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
     if n := try Size(sys.arena, sys.io, "notes.txt") {
-        try sys.Print("{n} bytes\n", (n))
+        try sys.Print("{n} bytes\n")
     } else {
         try sys.Print("no notes yet\n")
     }

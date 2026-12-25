@@ -25,8 +25,8 @@ export Main(sys: &System): WriteError!void {
     scope s := sys.io.Scope() {
         s.go Sum(data[..4], mut left) // each task gets its own exclusive loan
         s.go Sum(data[4..], mut right)
-    }                                 // both tasks have finished here
-    try sys.Print("{left} + {right} = {t}\n", (left, right, t: left + right)) // prints 10 + 26 = 36
+    }                                                            // both tasks have finished here
+    try sys.Print("{left} + {right} = {t}\n", (t: left + right)) // prints 10 + 26 = 36
 }
 ```
 
@@ -61,9 +61,7 @@ A `Chan[T]` passes values between tasks. It is shared, so it comes from a heap a
 // verdict: ok
 Produce(io: Io, ch: &Chan[int], n: int) {
     for i in 0..n {
-        ch.Send(io, i * i) else {
-            return
-        }
+        ch.Send(io, i * i) else return
     }
     ch.Close()
 }
@@ -82,7 +80,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
             total += x
         }
     }
-    try sys.Print("{total}\n", (total)) // prints 285
+    try sys.Print("{total}\n") // prints 285
 }
 ```
 
@@ -99,9 +97,7 @@ Shared state goes behind a `Mutex[T]`. `Lock` returns a guard, which is linear, 
 ```mk
 // verdict: ok
 Add(io: Io, total: &Mutex[int], k: int) {
-    var g := total.Lock(io) else {
-        return
-    }
+    var g := total.Lock(io) else return
     *g.Mut() += k
     g.Unlock()
 }

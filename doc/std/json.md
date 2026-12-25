@@ -168,17 +168,17 @@ export Main(sys: &System): json.Error|WriteError!void {
 
     // ParseDom refuses the lone surrogate escape at its backslash.
     _ = json.ParseDom(sys.arena, text) else e {
-        try sys.Print("ParseDom: {e}\n", (e))
+        try sys.Print("ParseDom: {e}\n")
     }
 
     // ParseDomWtf8 keeps it: the string is WTF-8, 4 bytes, and not a str.
     v := try json.ParseDomWtf8(sys.arena, text)
-    lone := v.Get("lone") else { return }
-    s := lone.Str() else { return }
+    lone := v.Get("lone") else return
+    s := lone.Str() else return
     try sys.Print("lone: {n} bytes, a str: {u}\n", (n: s.Len(), u: s.Str().IsSome()))
 
     // Format writes the lone surrogate back as an escape, the pair as its scalar.
-    try sys.Print("{v}\n", (v: &v))
+    try sys.Print("{v}\n")
 }
 ```
 
@@ -244,11 +244,11 @@ gen json.Codec(Item)
 export Main(sys: &System): json.Error|WriteError!void {
     var tags := List[str].New(sys.arena)
     try tags.Push("red")
-    item := Item(name: "dot", count: 3, shape: Shape.Circle(r: 1.5), note: none, tags: tags)
+    item := Item(name: "dot", count: 3, shape: .Circle(r: 1.5), note: none, tags)
 
     var out := sys.Stdout()
     try item.FormatJson(mut out) // fields in declaration order, compact
-    try sys.Print("\n", ())
+    try sys.Print("\n")
 
     // ParseJson reads the text straight into Item: unknown members are
     // skipped, and a missing ?T member is none.
@@ -256,18 +256,15 @@ export Main(sys: &System): json.Error|WriteError!void {
         sys.arena,
         "{\"name\":\"box\",\"count\":7,\"shape\":\"Point\",\"tags\":[],\"extra\":1}",
     )
-    try sys.Print(
-        "{name} x{count}, note is none: {none}\n",
-        (name: back.name, count: back.count, none: back.note.IsNone()),
-    )
+    try sys.Print("{back.name} x{back.count}, note is none: {none}\n", (none: back.note.IsNone()))
 
     // A missing member that is not ?T is Mismatch at the object's '{', and
     // a value out of its field's range is Mismatch at its first byte.
     _ = Item.ParseJson(sys.arena, "{\"name\":\"box\"}") else e {
-        try sys.Print("{e}\n", (e))
+        try sys.Print("{e}\n")
     }
     _ = Item.ParseJson(sys.arena, "{\"name\":\"box\",\"count\":-1}") else e {
-        try sys.Print("{e}\n", (e))
+        try sys.Print("{e}\n")
     }
 }
 ```
@@ -311,10 +308,10 @@ export Main(sys: &System): WriteError!void {
     for k in 0..4 {
         match Login.ParseJsonWith(sys.arena, texts[k], opts) {
             ok(l) {
-                try sys.Print("ok {u}\n", (u: l.user))
+                try sys.Print("ok {l.user}\n")
             }
             err(e) {
-                try sys.Print("{e}\n", (e))
+                try sys.Print("{e}\n")
             }
         }
     }
@@ -351,21 +348,17 @@ impl json.Decode for Audience {
         match kind {
             .String {
                 try names.Push(try d.ReadStr(a))
-                return Audience(names: names)
+                return Audience(names)
             }
             .Array {
                 var c := try d.BeginArray()
                 for {
                     more := try d.NextElem(mut c)
-                    if !more {
-                        break
-                    }
+                    if !more { break }
                     try names.Push(try d.ReadStr(a))
                 }
-                if c.Count() == 0 {
-                    fail json.Mismatch(offset: at)
-                }
-                return Audience(names: names)
+                if c.Count() == 0 { fail json.Mismatch(offset: at) }
+                return Audience(names)
             }
             _ {}
         }
@@ -399,12 +392,12 @@ export Main(sys: &System): json.Error|WriteError!void {
     var out := sys.Stdout()
     one := try Token.ParseJson(sys.arena, "{\"sub\":\"u1\",\"aud\":\"api\"}")
     try one.FormatJson(mut out)
-    try sys.Print("\n", ())
+    try sys.Print("\n")
     two := try Token.ParseJson(sys.arena, "{\"sub\":\"u1\",\"aud\":[\"api\",\"web\"]}")
     try two.FormatJson(mut out)
-    try sys.Print("\n", ())
+    try sys.Print("\n")
     _ = Token.ParseJson(sys.arena, "{\"sub\":\"u1\",\"aud\":[]}") else e {
-        try sys.Print("{e}\n", (e))
+        try sys.Print("{e}\n")
     }
 }
 ```
@@ -427,31 +420,28 @@ export Main(sys: &System): json.Error|WriteError!void {
     v := try json.ParseDom(sys.arena, text) // strings without escapes are views of text
 
     // Get finds a member; Str, Int and Float read a leaf, none for another variant.
-    name := v.Get("name") else { return }
-    stars := v.Get("stars") else { return }
+    name := v.Get("name") else return
+    stars := v.Get("stars") else return
     try sys.Print(
         "{name} has {stars} stars\n",
         (name: name.Str() else { "?" }, stars: stars.Int() else { 0 }),
     )
 
     // An Array holds a List of DomValues; DomValue has no Bool method, so match on .Bool.
-    tags := v.Get("tags") else { return }
-    match tags {
-        .Array(items) {
-            for t in &items.Items() {
-                try sys.Print("tag {t}\n", (t: t.Str() else { "?" }))
-            }
+    tags := v.Get("tags") else return
+    if tags is .Array(items) {
+        for t in &items.Items() {
+            try sys.Print("tag {t}\n", (t: t.Str() else { "?" }))
         }
-        _ {}
     }
-    public := v.Get("public") else { return }
+    public := v.Get("public") else return
     match public {
         .Bool(b) { try sys.Print("public: {b}\n", (b: *b)) }
-        _ { try sys.Print("public is not a bool\n", ()) }
+        _ { try sys.Print("public is not a bool\n") }
     }
 
     // A DomValue prints as compact JSON.
-    try sys.Print("{v}\n", (v: &v))
+    try sys.Print("{v}\n")
 }
 ```
 
@@ -477,18 +467,20 @@ import std.json
 // hold views of text, so text must live as long as sys's arena: into sys.
 Check(sys: &System, text: str into sys): WriteError!void {
     v := json.ParseDom(sys.arena, text) else e {
-        try sys.Print("{text}  {e}\n", (text, e))
+        try sys.Print("{text}  {e}\n")
         return
     }
-    try sys.Print("{text}  ok: {v}\n", (text, v: &v))
+    try sys.Print("{text}  ok: {v}\n")
 }
 
 export Main(sys: &System): WriteError!void {
-    try Check(sys, "[1, 2,]")                  // no trailing commas
-    try Check(sys, "{\"a\": 01}")              // no leading zeros
-    try Check(sys, "\"\\ud800\"")              // a lone surrogate escape
-    try Check(sys, "[1.50, 1e2, \"\\u00e9\"]") // numbers keep their text
-    try Check(sys, "{\"k\": 1, \"k\": 2}")     // duplicates are kept; Get takes the last
+    try {
+        Check(sys, "[1, 2,]")                  // no trailing commas
+        Check(sys, "{\"a\": 01}")              // no leading zeros
+        Check(sys, "\"\\ud800\"")              // a lone surrogate escape
+        Check(sys, "[1.50, 1e2, \"\\u00e9\"]") // numbers keep their text
+        Check(sys, "{\"k\": 1, \"k\": 2}")     // duplicates are kept; Get takes the last
+    }
 }
 ```
 
@@ -534,7 +526,7 @@ export Main(sys: &System): OutOfMemory|WriteError|json.Error!void {
     var out := Text.New(sys.arena)
     var w := out.Writer()
     try h.FormatJson(mut w)
-    try sys.Print("{s} {seen}\n", (s: out.Str(), seen: h.seen_at))
+    try sys.Print("{s} {h.seen_at}\n", (s: out.Str()))
     st := try Status.ParseJson(sys.arena, "\"ok\"")
     var sout := Text.New(sys.arena)
     var sw := sout.Writer()

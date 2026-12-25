@@ -111,9 +111,11 @@ import std.binary
 
 Record(a: &Arena, name: str, weight: f64): binary.Bounds|OutOfMemory![]u8 from a {
     var b := binary.Builder.New(a, binary.Little, 1 << 20)
-    try b.Bytes(b"REC1")
-    try b.SizedU32(name.AsBytes())
-    try b.PutF64(weight)
+    try {
+        b.Bytes(b"REC1")
+        b.SizedU32(name.AsBytes())
+        b.PutF64(weight)
+    }
     return b.Done()
 }
 

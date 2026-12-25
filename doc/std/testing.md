@@ -107,8 +107,9 @@ import std.mem
 import std.testing
 
 test "rebuild the buffer under allocation refusal" (sys: &System) {
+    a := sys.heap.Alloc()
     for persistent in [false, true] {
-        result := try testing.CheckAllocations(sys.heap.Alloc(), 0, 8, persistent, fn(f: &mem.Failing, at: int) {
+        result := try testing.CheckAllocations(a, 0, 8, persistent, fn(f: &mem.Failing, at: int) {
             alloc := f.Alloc()
             var bytes := HeapList[u8].WithCapacity(alloc, 64) else {
                 Assert(at == 0 && f.Failed() == 1)
@@ -145,19 +146,13 @@ import std.testing
 
 // ParsePort reads a decimal port number, 1 to 65535.
 ParsePort(b: []u8): ?int {
-    if b.Len() == 0 || b.Len() > 5 {
-        return none
-    }
+    if b.Len() == 0 || b.Len() > 5 { return none }
     var n := 0
     for c in b {
-        if c < b'0' || c > b'9' {
-            return none
-        }
+        if c < b'0' || c > b'9' { return none }
         n = n * 10 + int(c - b'0')
     }
-    if n == 0 || n > 65535 {
-        return none
-    }
+    if n == 0 || n > 65535 { return none }
     return some(n)
 }
 
@@ -191,9 +186,7 @@ import std.testing
 Digits(b: []u8): ?int {
     var n := 0
     for c in b {
-        if c < b'0' || c > b'9' {
-            return none
-        }
+        if c < b'0' || c > b'9' { return none }
         n = n * 10 + int(c - b'0') // overflows past 19 digits: a panic
     }
     return some(n)
@@ -215,7 +208,7 @@ $ mk test
 FAIL main "digits": panic (exit 101)
     fuzz input small
     fuzz input twenty-nines
-    panic: overflow at digits.mk:11:13
+    panic: overflow at digits.mk:9:13
     backtrace:
       Digits (digits.mk)
       Check (digits.mk)
@@ -232,9 +225,7 @@ import std.testing
 // Payload returns the bytes after a three-byte header: "MK" and a length.
 // It has a bug: it trusts the length.
 Payload(b: []u8): ?[]u8 {
-    if b.Len() < 3 || b[0] != b'M' || b[1] != b'K' {
-        return none
-    }
+    if b.Len() < 3 || b[0] != b'M' || b[1] != b'K' { return none }
     n := int(b[2])
     return some(b[3..3 + n]) // out of bounds when the length lies
 }
@@ -254,8 +245,8 @@ With no saved inputs, plain `mk test` passes. The mutation loop finds the bug: `
 $ mk test --fuzz payload --fuzztime 5s
 FAIL main "payload": fuzz: 20 failing runs, 1 input saved to testdata/fuzz/payload/
     seed 1: panic after 18 calls: saved testdata/fuzz/payload/1b51a40d66121bdc
-    seed 2: panic after 1 call: the failure of testdata/fuzz/payload/1b51a40d66121bdc (panic: bounds at header.mk:11:17), not saved again
-    seed 3: panic after 151 calls: the failure of testdata/fuzz/payload/1b51a40d66121bdc (panic: bounds at header.mk:11:17), not saved again
+    seed 2: panic after 1 call: the failure of testdata/fuzz/payload/1b51a40d66121bdc (panic: bounds at header.mk:9:17), not saved again
+    seed 3: panic after 151 calls: the failure of testdata/fuzz/payload/1b51a40d66121bdc (panic: bounds at header.mk:9:17), not saved again
 ```
 
 Seeds 4 to 20 each print a line like those of seeds 2 and 3, and a last line counts the calls; those lines are cut here. The saved input is the six bytes `4d4bb2df8196`: `MK`, then a length of 178 that the input does not have. Every later plain `mk test` replays it:
@@ -264,7 +255,7 @@ Seeds 4 to 20 each print a line like those of seeds 2 and 3, and a last line cou
 $ mk test
 FAIL main "payload": panic (exit 101)
     fuzz input 1b51a40d66121bdc
-    panic: bounds at header.mk:11:17
+    panic: bounds at header.mk:9:17
 ```
 
 The backtrace and the summary line that follow are cut here.

@@ -155,16 +155,13 @@ import std.compress
 // Decode unpacks a zlib stream and says what happened.
 Decode(sys: &System, what: str, data: []u8, limit: int): WriteError!void {
     match compress.Unzlib(sys.arena, data, limit) {
-        ok(out) { try sys.Print("{what}: {n} bytes\n", (what, n: out.Len())) }
+        ok(out) { try sys.Print("{what}: {n} bytes\n", (n: out.Len())) }
         err(e) {
             match e {
-                compress.Corrupt(offset) { try sys.Print(
-                    "{what}: Corrupt at byte {offset}\n",
-                    (what, offset),
-                ) }
-                compress.Truncated { try sys.Print("{what}: Truncated\n", (what)) }
-                compress.TooLarge { try sys.Print("{what}: TooLarge\n", (what)) }
-                _ { try sys.Print("{what}: {e}\n", (what, e)) } // OutOfMemory, or a member added later
+                compress.Corrupt(offset) { try sys.Print("{what}: Corrupt at byte {offset}\n") }
+                compress.Truncated { try sys.Print("{what}: Truncated\n") }
+                compress.TooLarge { try sys.Print("{what}: TooLarge\n") }
+                _ { try sys.Print("{what}: {e}\n") } // OutOfMemory, or a member added later
             }
         }
     }
@@ -172,9 +169,11 @@ Decode(sys: &System, what: str, data: []u8, limit: int): WriteError!void {
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     data := try compress.Zlib(sys.arena, "a line of text\n".AsBytes())
-    try Decode(sys, "whole", data, 1024)
-    try Decode(sys, "limit 4", data, 4) // at most 4 bytes of output
-    try Decode(sys, "cut short", data[0..data.Len() - 3], 1024)
+    try {
+        Decode(sys, "whole", data, 1024)
+        Decode(sys, "limit 4", data, 4) // at most 4 bytes of output
+        Decode(sys, "cut short", data[0..data.Len() - 3], 1024)
+    }
     var bad := try sys.arena.Slice[u8](data.Len())
     (mut bad[..]).CopyFrom(data)
     bad[bad.Len() - 1] ^= 0xFF // spoil the Adler-32 trailer
@@ -204,7 +203,7 @@ export Main(sys: &System): compress.Error|ReadError|OutOfMemory|WriteError!void 
     var space: [4096]u8 = [0; 4096]
     var sink := text.Capped.New(mut space[..])
     var w := sink.Writer()
-    var enc := try compress.Encoder.New(sys.arena, compress.Framing.Gzip, 6)
+    var enc := try compress.Encoder.New(sys.arena, .Gzip, 6)
     onerr enc.Abandon() // runs only if a later line fails
     for line in ["first", "second", "third"] {
         try enc.Write(mut w, line.AsBytes())
@@ -220,7 +219,7 @@ export Main(sys: &System): compress.Error|ReadError|OutOfMemory|WriteError!void 
     var buf: [256]u8 = [0; 256]
     var lines := z.Reader(mut src, mut buf[..])
     for line := try lines.Line(sys.arena) {
-        try sys.Print("read: {line}\n", (line))
+        try sys.Print("read: {line}\n")
     }
 }
 ```
@@ -265,7 +264,7 @@ export Main(sys: &System): compress.Error|ReadError|Utf8Error|OutOfMemory|WriteE
         calls += 1
         try t.Push(try str.From(out[0..n]))
     }
-    try sys.Print("{calls} reads: {text}", (calls, text: t.Str()))
+    try sys.Print("{calls} reads: {text}", (text: t.Str()))
 }
 ```
 

@@ -28,15 +28,12 @@ gen json.Codec(User)
 Welcome(a: &Arena, raw: str): json.Error!str from a {
     user := try User.ParseJson(a, raw)
     role := user.role else { "guest" }
-    return try a.Fmt(
-        "hello {name} ({role}), visit #{n}",
-        (name: user.name, role, n: user.visits + 1),
-    )
+    return try a.Fmt("hello {user.name} ({role}), visit #{n}", (n: user.visits + 1))
 }
 
 export Main(sys: &System): json.Error|WriteError!void {
     msg := try Welcome(sys.arena, "{\"name\":\"Ada\",\"role\":\"admin\",\"visits\":41}")
-    try sys.Print("{msg}\n", (msg))
+    try sys.Print("{msg}\n")
 }
 ```
 
@@ -131,7 +128,7 @@ RunScale(a: &Arena, io: Io, dev: mut gpu.Device, input: []f32): gpu.Error![]f32 
     cp.End()
     try enc.Submit()
 
-    out := a.Slice[f32](input.Len()) else { fail OutOfMemory }
+    out := a.Slice[f32](input.Len()) else fail OutOfMemory
     try dev.ReadTyped(io, &out_buf, 0, out)
     return out[..]
 }
@@ -153,7 +150,10 @@ struct VsVary {
     col: gpu.Vec4f
 }
 
-shader vertex TriVs(v: gpu.Vertex[0, VertexIn], mvp: gpu.Immediate[gpu.Mat4f]): gpu.VertexOut[VsVary] {
+shader vertex TriVs(
+    v: gpu.Vertex[0, VertexIn],
+    mvp: gpu.Immediate[gpu.Mat4f],
+): gpu.VertexOut[VsVary] {
     clip := mvp.Get().MulVec(gpu.Vec4f.FromV3(v.val.pos.val, 1.0))
     return gpu.VertexOut[VsVary](pos: clip, out: VsVary(col: v.val.col.val))
 }

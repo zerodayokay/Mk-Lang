@@ -98,9 +98,7 @@ import std.sim
 
 // Save writes a file and reports which step failed.
 Save(io: Io, path: str): str {
-    var f := fs.Create(io, path) else {
-        return "create failed"
-    }
+    var f := fs.Create(io, path) else return "create failed"
     f.WriteAll(io, "data".AsBytes()) else e {
         f.Abandon()
         return match e {
@@ -120,7 +118,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     onerr s.Free()
     io := s.Io()
     try sys.Print("{r}\n", (r: Save(io, "a.txt")))
-    s.FailNext(sim.Op.Write, sim.Fault.NoSpace) // the next write fails
+    s.FailNext(.Write, .NoSpace) // the next write fails
     try sys.Print("{r}\n", (r: Save(io, "b.txt")))
     try sys.Print("{r}\n", (r: Save(io, "c.txt"))) // the fault was used up
     s.Free()
@@ -222,13 +220,9 @@ import std.sim
 
 Worker(io: Io, ch: &Chan[int], id: int) {
     for _ in 0..3 {
-        ch.Send(io, id) else {
-            return
-        }
+        ch.Send(io, id) else return
         // give the scheduler a choice of the next task
-        io.Yield() else {
-            return
-        }
+        io.Yield() else return
     }
 }
 
@@ -248,9 +242,7 @@ Order(a: &Arena, seed: u64): OutOfMemory!Text from a {
     names := ["a", "b", "c"]
     var order := Text.New(a)
     for _ in 0..9 {
-        id := ch.Recv(io) else {
-            break
-        }
+        id := ch.Recv(io) else break
         try order.Push(names[id])
     }
     ch.Free(h)
@@ -261,7 +253,7 @@ Order(a: &Arena, seed: u64): OutOfMemory!Text from a {
 export Main(sys: &System): OutOfMemory|WriteError!void {
     for seed in [1, 2, 1] {
         order := try Order(sys.arena, Cast[u64](seed))
-        try sys.Print("seed {seed}: {order}\n", (seed, order: order.Str()))
+        try sys.Print("seed {seed}: {order}\n", (order: order.Str()))
     }
 }
 ```
@@ -295,7 +287,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         expired = sc.Expired()
     }
     waited := time.Now(io).Since(start)
-    try sys.Print("expired: {expired}, waited {waited} of simulated time\n", (expired, waited))
+    try sys.Print("expired: {expired}, waited {waited} of simulated time\n")
     try sys.Print("wall clock: {t}\n", (t: time.Wall(io)))
     s.Free()
 }
@@ -326,9 +318,7 @@ Echo(l: &net.Listener, io: Io): net.Error!void {
     var buf: [64]u8 = [0; 64]
     for {
         n := try conn.Read(io, mut buf[..])
-        if n == 0 {
-            return
-        }
+        if n == 0 { return }
         try conn.WriteAll(io, buf[..n])
     }
 }
@@ -348,13 +338,13 @@ export Main(sys: &System): net.Error|Utf8Error|OutOfMemory|WriteError!void {
         c := try net.Dial(io, "127.0.0.1:7000")
         defer c.Close()
         try c.WriteAll(io, msg.AsBytes())
-        try c.Shutdown(io, net.Shutdown.Write)
+        try c.Shutdown(io, .Write)
         for {
             got := try c.Read(io, mut reply[n..])
             if got == 0 {
                 break // the echo is whole
             }
-            try sys.Print("read {got} bytes\n", (got))
+            try sys.Print("read {got} bytes\n")
             n += got
         }
     }
@@ -395,10 +385,10 @@ Save(io: Io, path: str, text: str, sync: bool): fs.Error!void {
 // Show prints what the run behind io finds at path.
 Show(sys: &System, io: Io, path: str): OutOfMemory|WriteError!void {
     text := fs.ReadText(sys.arena, io, path) else {
-        try sys.Print("{path}: missing\n", (path))
+        try sys.Print("{path}: missing\n")
         return
     }
-    try sys.Print("{path}: {n} bytes\n", (path, n: text.Len()))
+    try sys.Print("{path}: {n} bytes\n", (n: text.Len()))
 }
 
 export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {

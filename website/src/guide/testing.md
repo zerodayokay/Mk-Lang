@@ -14,12 +14,8 @@ Clamp(x: int, lo: int, hi: int): int
     requires lo <= hi
     ensures result >= lo && result <= hi
 {
-    if x < lo {
-        return lo
-    }
-    if x > hi {
-        return hi
-    }
+    if x < lo { return lo }
+    if x > hi { return hi }
     return x
 }
 
@@ -44,7 +40,7 @@ PASS main "a list on the heap"
 2 passed, 0 failed
 ```
 
-- `Assert(cond)` panics when `cond` is false, which fails the test.
+- `Assert(cond)` panics when `cond` is false, which fails the test. The report shows both sides of a comparison, so write `Assert(got == want)`. To check for an error, write `Assert(F() is err(NotFound))`.
 - `testing.ExpectPanic(want)` lets a test assert that code panics with a message containing `want`, and `testing.LiveHeap()` reports live heap blocks and bytes.
 - A test may take `(sys: &System)` to get memory and I/O. It may use `try`: an error fails it.
 - A test's heap reports leaks. Pass `--show-output` to `mk test` to print passing tests' output too.

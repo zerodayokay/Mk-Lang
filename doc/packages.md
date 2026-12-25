@@ -18,7 +18,7 @@ It writes two files. The manifest:
 // verdict: parse
 const Package = pkg.Package(
     name: "notes",
-    mk: "0.8",
+    mk: "0.16",
     bins: [pkg.Bin(name: "notes", root: "src", subsystem: "console")],
 )
 ```
@@ -101,7 +101,7 @@ import src.text
 
 export Main(sys: &System): WriteError!void {
     title := text.Title()
-    try sys.Print("{title}\n", (title))
+    try sys.Print("{title}\n")
 }
 ```
 
@@ -125,7 +125,7 @@ A `pkg.Dep` names a package by one of five sources:
 // verdict: parse
 const Package = pkg.Package(
     name: "notes",
-    mk: "0.1",
+    mk: "0.16",
     bins: [pkg.Bin(name: "notes", root: "src", subsystem: "console")],
     collections: [pkg.Collection(name: "team", path: "../libraries")],
     deps: [
@@ -188,7 +188,7 @@ import textutil
 
 export Main(sys: &System): WriteError!void {
     for i in 0..textutil.Repeat(2) {
-        try sys.Print("line {i}\n", (i))
+        try sys.Print("line {i}\n")
     }
 }
 ```

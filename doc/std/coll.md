@@ -87,7 +87,7 @@ export Main(sys: &System): WriteError!void {
     parts := q.AsSlices()
     for run in [parts.front, parts.back] {
         for word in run {
-            try sys.Print("{word}\n", (word))
+            try sys.Print("{word}\n")
         }
     }
     Assert(q.PopFront().Must() == "b")
@@ -355,15 +355,17 @@ import std.coll
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     var q := coll.Deque[int].New(sys.arena)
-    try q.Push(2) // back
-    try q.Push(3)
-    try q.PushFront(1) // front
-    try sys.Print("len {n}, first {f}\n", (n: q.Len(), f: *q.Get(0).Must()))
+    try {
+        q.Push(2) // back
+        q.Push(3)
+        q.PushFront(1) // front
+        sys.Print("len {n}, first {f}\n", (n: q.Len(), f: *q.Get(0).Must()))
+    }
     if x := q.GetMut(2) {
         *x = 30 // change the back value in place
     }
     for x := q.PopFront() {
-        try sys.Print("{x}\n", (x))
+        try sys.Print("{x}\n")
     }
 }
 ```
@@ -404,14 +406,16 @@ impl Ord for Job {
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     var q := coll.PriorityQueue[Job].New(sys.arena)
-    try q.Push(Job(due: 30, name: "deploy"))
-    try q.Push(Job(due: 10, name: "build"))
-    try q.Push(Job(due: 20, name: "test"))
+    try {
+        q.Push(Job(due: 30, name: "deploy"))
+        q.Push(Job(due: 10, name: "build"))
+        q.Push(Job(due: 20, name: "test"))
+    }
     if next := q.Peek() {
-        try sys.Print("next: {name}\n", (name: next.name))
+        try sys.Print("next: {next.name}\n")
     }
     for job := q.Pop() {
-        try sys.Print("{due} {name}\n", (due: job.due, name: job.name))
+        try sys.Print("{job.due} {job.name}\n")
     }
 }
 ```
@@ -531,7 +535,7 @@ export Main(sys: &System): OutOfMemory!void {
     var top := counts.RangeInclusive(&MaxTick, &MaxTick)
     Assert(*top.Next().Must().key == MaxTick && top.Next().IsNone())
     var cut: i64 = 5
-    var higher := counts.RangeBounds(coll.Bound.Excluded(key: &cut), coll.Bound[i64].Unbounded)
+    var higher := counts.RangeBounds(.Excluded(key: &cut), .Unbounded)
     cut = 0
     Assert(*higher.Next().Must().key == MaxTick && higher.Next().IsNone())
 }
@@ -574,8 +578,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         try scores.Set(p.name, p.n)
     }
     try scores.Set("ben", 12) // a present key gets the new value
-    var all := scores.Iter()
-    for e := all.Next() { // in key order
+    for e in scores.Iter() {  // in key order
         try sys.Print("{k} = {v}\n", (k: *e.key, v: *e.value))
     }
     var mid := scores.Range(&"b", &"n") // from "b" up to, not including, "n"
@@ -620,8 +623,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     try props.Set("height", 400) // a present key keeps its place
     _ = props.Remove(&"depth")
     try props.Set("depth", 32) // a removed key set again comes last
-    var all := props.Iter()
-    for e := all.Next() { // in insertion order
+    for e in props.Iter() {    // in insertion order
         try sys.Print("{k} = {v}\n", (k: *e.key, v: *e.value))
     }
 }
@@ -701,10 +703,8 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     var composite := try coll.Bitset.New(sys.arena, n) // all clear
     var sep := ""
     for i in 2..n {
-        if composite.Has(i) {
-            continue
-        }
-        try sys.Print("{sep}{i}", (sep, i))
+        if composite.Has(i) { continue }
+        try sys.Print("{sep}{i}")
         sep = " "
         var j := i * i
         for j < n {
@@ -741,8 +741,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         try t.Push(a, u.name)
         try names.Set(a, u.id, t) // the tree owns t from here
     }
-    var it := names.Iter()
-    for e := it.Next() {
+    for e in names.Iter() {
         try sys.Print("{k}: {v}\n", (k: *e.key, v: e.value.Str()))
     }
 }
@@ -766,23 +765,27 @@ import std.coll
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     var tiny := coll.SmallList[int, 4].New(sys.arena)
-    try tiny.Push(1)
-    try tiny.Push(2)
-    try tiny.Push(3)
-    try sys.Print("inline: len={n}, spilled={s}\n", (n: tiny.Len(), s: tiny.IsSpilled()))
+    try {
+        tiny.Push(1)
+        tiny.Push(2)
+        tiny.Push(3)
+        sys.Print("inline: len={n}, spilled={s}\n", (n: tiny.Len(), s: tiny.IsSpilled()))
+    }
 
     for x in tiny.IterMut() {
         *x *= 10
     }
-    try tiny.Push(40)
-    try tiny.Push(50) // passes N = 4 and spills to sys.arena
-    try sys.Print("spilled={s}, cap={c}, elems=", (s: tiny.IsSpilled(), c: tiny.Cap()))
+    try {
+        tiny.Push(40)
+        tiny.Push(50) // passes N = 4 and spills to sys.arena
+        sys.Print("spilled={s}, cap={c}, elems=", (s: tiny.IsSpilled(), c: tiny.Cap()))
+    }
     for i in 0..tiny.Len() {
         var sep := ""
         if i > 0 {
             sep = ","
         }
-        try sys.Print("{sep}{v}", (sep, v: tiny.AsSlice()[i]))
+        try sys.Print("{sep}{v}", (v: tiny.AsSlice()[i]))
     }
     try sys.Print("\n")
 }
@@ -808,11 +811,13 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
 
     var pq := coll.HeapPriorityQueue[int].New(a)
     defer pq.Free(a)
-    try pq.Push(a, 30)
-    try pq.Push(a, 10)
-    try pq.Push(a, 20)
+    try {
+        pq.Push(a, 30)
+        pq.Push(a, 10)
+        pq.Push(a, 20)
+    }
     for x := pq.Pop() {
-        try sys.Print("pop {x}\n", (x))
+        try sys.Print("pop {x}\n")
     }
 
     var flags := coll.HeapBitset.New(a)
@@ -821,15 +826,17 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     defer extra.Free(a)
     try flags.Reserve(a, 131)
     Assert(flags.Cap() >= 131 && flags.Len() == 0)
-    try flags.Set(a, 2)
-    try flags.Set(a, 70)
-    try extra.Set(a, 70)
-    try extra.Set(a, 130)
-    try flags.Union(a, &extra)
+    try {
+        flags.Set(a, 2)
+        flags.Set(a, 70)
+        extra.Set(a, 70)
+        extra.Set(a, 130)
+        flags.Union(a, &extra)
+    }
 
     var sep := ""
     for bit in flags.IterOnes() {
-        try sys.Print("{sep}{bit}", (sep, bit))
+        try sys.Print("{sep}{bit}")
         sep = " "
     }
     try sys.Print("\ncount={c}, len={n}\n", (c: flags.Count(), n: flags.Len()))
@@ -861,18 +868,15 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         _ = try b.Add(x)
     }
     again := try a.Add(9) // already a member
-    try sys.Print("{n} members, added 9 again: {again}\n", (n: a.Len(), again))
+    try sys.Print("{n} members, added 9 again: {again}\n", (n: a.Len()))
     try sys.Print("least {lo}, greatest {hi}\n", (lo: *a.First().Must(), hi: *a.Last().Must()))
-    var both := a.Intersection(&b)
-    for x := both.Next() {
+    for x in a.Intersection(&b) {
         try sys.Print("in both: {x}\n", (x: *x))
     }
-    var only := a.Difference(&b)
-    for x := only.Next() {
+    for x in a.Difference(&b) {
         try sys.Print("only in a: {x}\n", (x: *x))
     }
-    var mid := a.Range(&2, &8)
-    for x := mid.Next() {
+    for x in a.Range(&2, &8) {
         try sys.Print("in 2..8: {x}\n", (x: *x))
     }
     try sys.Print("disjoint: {d}\n", (d: a.IsDisjoint(&b)))

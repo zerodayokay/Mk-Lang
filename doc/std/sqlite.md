@@ -57,7 +57,7 @@ import std.db.sqlite
 // verdict: parse
 const Package = pkg.Package(
     name: "shop",
-    mk: "0.1",
+    mk: "0.16",
     bins: [pkg.Bin(name: "shop", root: "src", subsystem: "console")],
     c_sources: [
         pkg.CSource(path: "lib/sqlite3.c", flags: ["-DSQLITE_OS_OTHER=1", "-DSQLITE_THREADSAFE=2", "-DSQLITE_OMIT_LOCALTIME", "-DSQLITE_DEFAULT_MEMSTATUS=0", "-DSQLITE_TEMP_STORE=3", "-DSQLITE_WITHOUT_MSIZE", "-DSQLITE_DISABLE_INTRINSIC", "-DSQLITE_OMIT_SEH"]),
@@ -212,10 +212,12 @@ export Main(sys: &System): sqlite.Error|WriteError!void {
     names := ["apple", "pear", "plum"]
     prices: [3]i64 = [30, 45, 20]
     for i in 0..3 {
-        try ins.BindText(1, names[i]) // sqlite keeps a copy
-        try ins.BindInt(2, prices[i])
-        _ = try ins.Step(sys.io) // false: an insert returns no row
-        ins.Reset()              // run it again; the bindings stay
+        try {
+            ins.BindText(1, names[i]) // sqlite keeps a copy
+            ins.BindInt(2, prices[i])
+            _ = ins.Step(sys.io) // false: an insert returns no row
+        }
+        ins.Reset() // run it again; the bindings stay
     }
 
     var q := try db.Prepare(
@@ -275,7 +277,7 @@ export Main(sys: &System): sqlite.Error|WriteError!void {
     }
     db.Exec(sys.io, "selct 1") else e {
         match e {
-            sqlite.Sqlite(code) { try sys.Print("syntax error: Sqlite({code})\n", (code)) }
+            sqlite.Sqlite(code) { try sys.Print("syntax error: Sqlite({code})\n") }
             _ { fail e }
         }
     }
@@ -311,7 +313,7 @@ Titles(db: &sqlite.Db, a: &Arena, io: Io): sqlite.Error!List[Note] from a {
     defer st.Close()
     for try st.Step(io) {
         title := try a.Dup(st.Str(1)) // st.Str(1) lasts only until the next Step
-        try out.Push(Note(id: st.Int(0), title: title))
+        try out.Push(Note(id: st.Int(0), title))
     }
     return out
 }
@@ -325,7 +327,7 @@ export Main(sys: &System): sqlite.Error|WriteError!void {
     )
     notes := try Titles(&db, sys.arena, sys.io)
     for n in notes {
-        try sys.Print("{id} [{title}]\n", (id: n.id, title: n.title))
+        try sys.Print("{n.id} [{n.title}]\n")
     }
 }
 ```
@@ -374,7 +376,7 @@ TwoConnections(sys: &System): sqlite.Error|WriteError!void {
         }
         return
     }
-    try sys.Print("{n} rows\n", (n))
+    try sys.Print("{n} rows\n")
 }
 
 // Rows counts the rows a new connection sees.
@@ -385,10 +387,12 @@ Rows(sys: &System): sqlite.Error!i64 {
 }
 
 export Main(sys: &System): sqlite.Error|fs.Error|WriteError!void {
-    try Create(sys)
-    try TwoConnections(sys)
-    try sys.Print("{n} row after the rollback\n", (n: try Rows(sys)))
-    try fs.Remove(sys.io, "app.db")
+    try {
+        Create(sys)
+        TwoConnections(sys)
+        sys.Print("{n} row after the rollback\n", (n: try Rows(sys)))
+        fs.Remove(sys.io, "app.db")
+    }
 }
 ```
 
@@ -410,18 +414,22 @@ import std.fs
 
 // Move takes cents from one account and gives them to another, or changes nothing.
 Move(db: &sqlite.Db, a: &Arena, io: Io, from_id: i64, to_id: i64, cents: i64): sqlite.Error!void {
-    tx := try db.BeginTx(io, sqlite.TxKind.Immediate)
+    tx := try db.BeginTx(io, .Immediate)
     onerr tx.Abandon()
     {
         var st := try db.Prepare(a, io, "update account set cents = cents + ?2 where id = ?1")
         defer st.Close()
-        try st.BindInt(1, from_id)
-        try st.BindInt(2, -cents)
-        _ = try st.Step(io)
+        try {
+            st.BindInt(1, from_id)
+            st.BindInt(2, -cents)
+            _ = st.Step(io)
+        }
         st.Reset()
-        try st.BindInt(1, to_id)
-        try st.BindInt(2, cents)
-        _ = try st.Step(io)
+        try {
+            st.BindInt(1, to_id)
+            st.BindInt(2, cents)
+            _ = st.Step(io)
+        }
     }
     try tx.Commit(io)
 }
@@ -431,24 +439,38 @@ type Failure = sqlite.Error | sqlite.WrongType | Utf8Error | fs.Error | WriteErr
 export Main(sys: &System): Failure!void {
     db := try sqlite.Open(sys.arena, sys.io, "bank.db")
     onerr db.Close()
-    try db.Exec(sys.io, "create table account(id integer primary key, owner text, cents integer not null check (cents >= 0))")
-    try db.Exec(sys.io, "insert into account values (1, 'Ada', 500), (2, null, 0)")
-    try Move(&db, sys.arena, sys.io, 1, 2, 200)
+    try {
+        db.Exec(
+            sys.io,
+            "create table account(id integer primary key, owner text, cents integer not null check (cents >= 0))",
+        )
+        db.Exec(sys.io, "insert into account values (1, 'Ada', 500), (2, null, 0)")
+        Move(&db, sys.arena, sys.io, 1, 2, 200)
+    }
     Move(&db, sys.arena, sys.io, 1, 2, 900) else e {
-        try sys.Print("refused: {e}\n", (e))
+        try sys.Print("refused: {e}\n")
     }
     {
-        var st := try db.Prepare(sys.arena, sys.io, "select id, owner, cents from account order by id")
+        var st := try db.Prepare(
+            sys.arena,
+            sys.io,
+            "select id, owner, cents from account order by id",
+        )
         defer st.Close()
         for try st.Step(sys.io) {
             owner := if st.IsNull(1) { "nobody" } else { try st.ExactStr(1) }
-            try sys.Print("{id} {owner} {cents}\n", (id: try st.ExactInt(0), owner, cents: try st.ExactInt(2)))
+            try sys.Print(
+                "{id} {owner} {cents}\n",
+                (id: try st.ExactInt(0), owner, cents: try st.ExactInt(2)),
+            )
         }
     }
-    try db.BackupTo(sys.arena, sys.io, "copy.db", &sqlite.DefaultBackupOptions)
-    try db.TryClose(sys.io)
-    try fs.Remove(sys.io, "copy.db")
-    try fs.Remove(sys.io, "bank.db")
+    try {
+        db.BackupTo(sys.arena, sys.io, "copy.db", &sqlite.DefaultBackupOptions)
+        db.TryClose(sys.io)
+        fs.Remove(sys.io, "copy.db")
+        fs.Remove(sys.io, "bank.db")
+    }
 }
 ```
 

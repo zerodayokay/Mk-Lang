@@ -34,9 +34,7 @@ Load(db: &sqlite.Db, a: &Arena, io: Io, id: i64): LoadError!Note from a {
     defer stmt.Close()
     try stmt.BindInt(1, id)
     found := try stmt.Step(io)
-    if !found {
-        fail NotFound(id)
-    }
+    if !found { fail NotFound(id) }
     title := try a.Dup(stmt.Str(0))
     body := try a.Dup(stmt.Str(1))
     return Note(id, title, body)
@@ -105,7 +103,7 @@ Content-Length: 47
 - `http.Serve` runs each connection in its own task, with an arena that is reset after every reply. A handler allocates in it and never frees.
 - `Load` returns a `Note` that borrows only `a`, as `from a` says. It copies the row's text into the arena, so the note outlives the statement.
 - `stmt` is linear: `defer stmt.Close()` closes it on every path, so no `try` can leak it.
-- A handler fails with `http.Status` to answer with that status. `match e` turns each error of `Load` into one.
+- A handler fails with `http.Status` to answer with that status. The steps of `Load` fail with `try`, and `GetNote` handles the error once: `match e` turns each one into a status.
 - `App` holds `&sqlite.Db`, which is `Share`, so every connection's task can use it.
 - One process owns the database file ([files, locks and simulation](std/sqlite.md#files-locks-and-simulation)).
 
@@ -152,9 +150,7 @@ ReadRecord(log: &fs.File, io: Io, pos: i64, rec: mut []u8): fs.Error!bool {
     var got := 0
     for got < rec.Len() {
         n := try log.ReadAt(io, pos + i64(got), mut rec[got..])
-        if n == 0 {
-            return false
-        }
+        if n == 0 { return false }
         got += n
     }
     return true
@@ -180,14 +176,12 @@ Store.Open(a: &Arena, io: Io, path: str): Error!Store from a {
     var end: i64 = 0
     for {
         whole := try ReadRecord(&log, io, end, mut rec[..])
-        if !whole || u64(hash.Crc32(rec[..16])) != Get(rec[..], 16, 4) {
-            break
-        }
+        if !whole || u64(hash.Crc32(rec[..16])) != Get(rec[..], 16, 4) { break }
         try index.Set(Get(rec[..], 0, 8), Get(rec[..], 8, 8))
         end += i64(RecordSize)
     }
     try log.Truncate(io, end)
-    return Store(log: log, end: end, index: index)
+    return Store(log, end, index)
 }
 
 // Put returns only once the record is on disk.
@@ -203,9 +197,7 @@ Store.Put(mut self, io: Io, key: u64, value: u64): Error!void {
 }
 
 Store.Get(&self, key: u64): ?u64 {
-    if v := self.index.Get(&key) {
-        return some(*v)
-    }
+    if v := self.index.Get(&key) { return some(*v) }
     return none
 }
 
@@ -224,14 +216,10 @@ test "an acknowledged write survives any crash" (sys: &System) {
         var a := try sys.arena.Sub()
         defer a.Free()
         var acked: u64 = 0
-        var store := Store.Open(&a, world.Io(), "kv") else {
-            continue
-        }
+        var store := Store.Open(&a, world.Io(), "kv") else continue
         world.CrashAfterRandomOps()
         for k in 0..50 {
-            store.Put(world.Io(), Cast[u64](k), Cast[u64](k * 10)) else {
-                break
-            }
+            store.Put(world.Io(), Cast[u64](k), Cast[u64](k * 10)) else break
             acked += 1
         }
         store.Close(world.Io())
@@ -459,9 +447,7 @@ struct Vm {
 }
 
 Step(vm: &Vm, pc: int, acc: i64): i64 {
-    if pc >= vm.code.Len() {
-        return acc
-    }
+    if pc >= vm.code.Len() { return acc }
     become Dispatch[vm.code[pc]](vm, pc + 1, acc)
 }
 
@@ -547,9 +533,7 @@ Log(n: int) {
 
 Down(n: int): int {
     defer Log(n)
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     become Down(n - 1) // <- E0406
 }
 ```
@@ -567,9 +551,7 @@ Spend(t: Token): int {
 
 Hold(n: int): int {
     t := Token(id: n)
-    if n == 0 {
-        return Spend(t)
-    }
+    if n == 0 { return Spend(t) }
     become Hold(n - 1) // <- E0402
 }
 ```
@@ -579,9 +561,7 @@ No argument may borrow the caller's frame, which is gone when the callee runs.
 ```mk
 // verdict: reject E0603
 Sum(x: &int, n: int): int {
-    if n == 0 {
-        return *x
-    }
+    if n == 0 { return *x }
     v := *x + n
     become Sum(&v, n - 1) // <- E0603
 }
@@ -598,9 +578,7 @@ struct Acc {
 }
 
 Fold(a: Acc, n: int): Acc {
-    if n == 0 {
-        return a
-    }
+    if n == 0 { return a }
     become Fold(Acc(sum: a.sum + n, count: a.count + 1, last: n), n - 1) // <- E0313
 }
 ```
@@ -702,9 +680,7 @@ Size(n: u16): int {
         0..256 { 1 }
         200..300 { 2 }
         256.. {
-            if n > 1000 {
-                return 4
-            }
+            if n > 1000 { return 4 }
             3
         }
     }

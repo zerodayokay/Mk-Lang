@@ -228,16 +228,14 @@ import std.proc
 
 // Shell is the argument list that runs line in the system's shell.
 Shell(line: str): [3]str {
-    if Target.os == Os.Windows {
-        return ["cmd", "/c", line]
-    }
+    if Target.os == .Windows { return ["cmd", "/c", line] }
     return ["sh", "-c", line]
 }
 
 export Main(sys: &System): proc.Error|WriteError!void {
     args := Shell("echo hello&& exit 3")
     out := try proc.Run(sys.arena, sys.io, args[..], b"", 1 << 16) // at most 64 KiB of output
-    try sys.Print("exit code {code}, {n} bytes on stderr\n", (code: out.code, n: out.stderr.Len()))
+    try sys.Print("exit code {out.code}, {n} bytes on stderr\n", (n: out.stderr.Len()))
     var w := sys.Stdout()
     try w.Bytes(out.stdout) // the child's output, in sys.arena
 }
@@ -266,8 +264,8 @@ Sort(a: &Arena, io: Io, input: []u8, out: mut Writer): proc.Error|WriteError!pro
     var c := proc.DefaultCommand
     args := ["sort"]
     c.args = args[..]
-    c.stdin = proc.Stdio.Pipe
-    c.stdout = proc.Stdio.Pipe
+    c.stdin = .Pipe
+    c.stdout = .Pipe
     (child, stdin, stdout, stderr) := try proc.Spawn(a, io, &c)
     onerr child.Detach() // let it go if a later line fails
     if e := stderr {     // none here: stderr is inherited, not a pipe
@@ -284,9 +282,7 @@ Sort(a: &Arena, io: Io, input: []u8, out: mut Writer): proc.Error|WriteError!pro
     var buf: [512]u8 = [0; 512]
     for {
         n := try r.Read(io, mut buf[..]) // 0 at the end
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         var from := 0
         for i in 0..n {
             if buf[i] == 13 { // a carriage return, which sort writes on Windows
@@ -304,7 +300,7 @@ export Main(sys: &System): proc.Error|WriteError!void {
     var out := sys.Stdout()
     st := try Sort(sys.arena, sys.io, b"pears\napples\nplums\n", mut out)
     if code := st.code { // none when a signal ended the child (Linux)
-        try sys.Print("sort exited with code {code}\n", (code))
+        try sys.Print("sort exited with code {code}\n")
     }
 }
 ```
@@ -348,7 +344,7 @@ export Main(sys: &System): proc.Error|WriteError!void {
     var c := proc.DefaultCommand
     args := ["sort"]
     c.args = args[..]
-    c.stdin = proc.Stdio.Pipe // sort reads until its input ends
+    c.stdin = .Pipe // sort reads until its input ends
     (child, stdin, stdout, stderr) := try proc.Spawn(sys.arena, sys.io, &c)
     onerr child.Detach() // if a later line fails, let the child run on
     if r := stdout {     // none: only a Pipe stream returns an end
@@ -361,7 +357,7 @@ export Main(sys: &System): proc.Error|WriteError!void {
     onerr w.Close()
     killed := try WaitOrKill(sys.io, child, time.Millis(200)) // stdin is still open
     w.Close()
-    try sys.Print("killed at the deadline: {killed}\n", (killed))
+    try sys.Print("killed at the deadline: {killed}\n")
 }
 ```
 
@@ -383,10 +379,10 @@ import std.proc
 // Main counts Ctrl+C presses; the third one ends the program with code 130.
 export Main(sys: &System): Canceled|WriteError!void {
     for n in 1..4 {
-        try proc.WaitSignal(sys.io, proc.Signal.Interrupt) // from here on, Ctrl+C does not end the process
-        try sys.Print("interrupt {n}\n", (n))
+        try proc.WaitSignal(sys.io, .Interrupt) // from here on, Ctrl+C does not end the process
+        try sys.Print("interrupt {n}\n")
     }
-    try sys.Print("bye\n", ())
+    try sys.Print("bye\n")
     proc.Exit(130) // flushes stdout and stderr, then ends at once
 }
 ```

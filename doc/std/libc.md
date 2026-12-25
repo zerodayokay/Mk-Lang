@@ -69,7 +69,7 @@ export Main(sys: &System): WriteError!void {
     unsafe "getppid takes no arguments and returns the parent process ID" {
         parent = posix.getppid()
     }
-    try sys.Print("{parent}\n", (parent))
+    try sys.Print("{parent}\n")
 }
 ```
 
@@ -150,7 +150,7 @@ export Main(sys: &System): WriteError!void {
             return
         }
         word := raw.Str(p, Cast[int](len)) // ASCII, so valid UTF-8
-        try sys.Print("longest word: {word}\n", (word))
+        try sys.Print("longest word: {word}\n")
         release(p) // free, through std.libc's allocator
     }
 }

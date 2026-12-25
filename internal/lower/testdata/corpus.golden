@@ -1,4 +1,140 @@
 == agents.md, ok block 1
+body m.Export generics=0 params=3 {
+  let _0: NotFound|Other!void // return
+  let _1: Io // param 1 io
+  let _2: str // param 2 path
+  let _3: []u8 // param 3 data
+  let _4: NotFound|Other // temp
+  let _5: File // temp
+  let _6: File // var f
+  let _7: NotFound|Other // temp
+  let _8: mut File // temp
+  let _9: void // temp
+  let _10: void // temp
+  let _11: NotFound|Other // temp
+  let _12: mut File // temp
+  let _13: void // temp
+  let _14: void // temp
+  let _15: NotFound|Other // temp
+  let _16: void // temp
+  let _17: void // temp
+  bb0:
+    _5 = call std.fs.Create(copy _1, copy _2) -> bb2 err try _4 -> bb1
+  bb1:
+    _0 = err(copy _4)
+    scope_end _5
+    scope_end _4
+    return try
+  bb2:
+    _6 = move _5
+    scope_end _5
+    scope_end _4
+    _8 = mut _6
+    _9 = call std.fs.File:WriteAll(move _8, copy _1, copy _3) -> bb4 err try _7 -> bb3
+  bb3:
+    _0 = err(copy _7)
+    onerr_guard _6 -> bb6, bb5
+  bb4:
+    scope_end _9
+    scope_end _8
+    scope_end _7
+    _12 = mut _6
+    _13 = call std.fs.File:Sync(move _12, copy _1) -> bb9 err try _11 -> bb8
+  bb5:
+    scope_end _9
+    scope_end _8
+    scope_end _7
+    scope_end _6
+    return try
+  bb6 (onerr 0):
+    _10 = call std.fs.File:Abandon(move _6) -> bb7
+  bb7 (onerr 0):
+    scope_end _10
+    goto bb5
+  bb8:
+    _0 = err(copy _11)
+    onerr_guard _6 -> bb11, bb10
+  bb9:
+    scope_end _13
+    scope_end _12
+    scope_end _11
+    _16 = call std.fs.File:Close(move _6, copy _1) -> bb14 err try _15 -> bb13
+  bb10:
+    scope_end _13
+    scope_end _12
+    scope_end _11
+    scope_end _6
+    return try
+  bb11 (onerr 0):
+    _14 = call std.fs.File:Abandon(move _6) -> bb12
+  bb12 (onerr 0):
+    scope_end _14
+    goto bb10
+  bb13:
+    _0 = err(copy _15)
+    onerr_guard _6 -> bb16, bb15
+  bb14:
+    scope_end _16
+    scope_end _15
+    _0 = ok()
+    scope_end _6
+    return normal
+  bb15:
+    scope_end _16
+    scope_end _15
+    scope_end _6
+    return try
+  bb16 (onerr 0):
+    _17 = call std.fs.File:Abandon(move _6) -> bb17
+  bb17 (onerr 0):
+    scope_end _17
+    goto bb15
+}
+body m.Run generics=0 params=3 {
+  let _0: int // return
+  let _1: &System // param 1 sys
+  let _2: str // param 2 path
+  let _3: []u8 // param 3 data
+  let _4: NotFound|Other // e
+  let _5: void // temp
+  let _6: WriteError // temp
+  let _7: (e: NotFound|Other, path: str) // temp
+  let _8: void // temp
+  bb0:
+    _5 = call m.Export(copy (*_1).1, copy _2, copy _3) -> bb2 err else _4 -> bb1
+  bb1:
+    _7 = (e: NotFound|Other, path: str)(copy _4, copy _2)
+    _8 = call std.core.System:PrintErr[(e: NotFound|Other, path: str)](copy _1, const str "cannot write {path}: {e}\n", copy _7) -> bb4 err else _6 -> bb3
+  bb2:
+    scope_end _5
+    _0 = int 0
+    return normal
+  bb3:
+    goto bb5
+  bb4:
+    goto bb5
+  bb5:
+    scope_end _8
+    scope_end _7
+    scope_end _6
+    _0 = int 1
+    scope_end _4
+    scope_end _5
+    return else
+}
+body m.Use generics=1 params=1 {
+  let _0: void // return
+  let _1: &$0 // param 1 x
+  bb0:
+    return normal
+}
+body m.UseMut generics=1 params=1 {
+  let _0: void // return
+  let _1: mut $0 // param 1 x
+  bb0:
+    return normal
+}
+== agents.md, ok block 2
 body m#impl(std.core.Format for m.Bad):Format generics=0 params=2 {
   let _0: WriteError!void // return
   let _1: &Bad // param 1 self
@@ -103,7 +239,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== agents.md, ok block 2
+== agents.md, ok block 3
 body m#impl(std.core.Format for m.BadTag):Format generics=0 params=2 {
   let _0: WriteError!void // return
   let _1: &BadTag // param 1 self
@@ -385,7 +521,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== agents.md, ok block 3
+== agents.md, ok block 4
 body m#impl(m.Sink for m.ByRef):Put generics=1 params=2 {
   let _0: void // return
   let _1: mut ByRef[$0] // param 1 self
@@ -469,7 +605,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== agents.md, ok block 4
+== agents.md, ok block 5
 body m.Check generics=0 params=0 {
   let _0: int // return
   let _1: []u8 // temp
@@ -665,7 +801,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== agents.md, ok block 6
+== agents.md, ok block 7
 body m.Progress:Advance generics=0 params=2 {
   let _0: void // return
   let _1: &Progress // param 1 self
@@ -2622,7 +2758,7 @@ body m.Main generics=0 params=1 {
   let _16: Entry // e
   let _17: bool // temp
   let _18: WriteError // temp
-  let _19: (count: int, word: str) // temp
+  let _19: (e.count: int, e.word: str) // temp
   let _20: void // temp
   let _21: OutOfMemory|WriteError|NotFound|Other // temp
   bb0:
@@ -2688,8 +2824,8 @@ body m.Main generics=0 params=1 {
     goto bb12
   bb12:
     scope_end _17
-    _19 = (count: int, word: str)(copy _16.1, copy _16.0)
-    _20 = call std.core.System:Print[(count: int, word: str)](copy _1, const str "{word} {count}\n", copy _19) -> bb14 err try _18 -> bb13
+    _19 = (e.count: int, e.word: str)(copy _16.1, copy _16.0)
+    _20 = call std.core.System:Print[(e.count: int, e.word: str)](copy _1, const str "{e.word} {e.count}\n", copy _19) -> bb14 err try _18 -> bb13
   bb13:
     _21 = WidenErrors[OutOfMemory|WriteError|NotFound|Other](copy _18)
     _0 = err(move _21)
@@ -3411,7 +3547,7 @@ body m.Main generics=0 params=1 {
   let _11: bool // temp
   let _12: Row // r
   let _13: WriteError // temp
-  let _14: (r: Row) // temp
+  let _14: (r.name: str, r.price: f64, r.qty: int) // temp
   let _15: void // temp
   bb0:
     _2 = m.Row(const str "bolt", int 12, const f64 0.25)
@@ -3441,8 +3577,8 @@ body m.Main generics=0 params=1 {
     switch copy _11 [0: bb6, _: bb4]
   bb4:
     _12 = copy _8[_10]
-    _14 = (r: Row)(copy _12)
-    _15 = call std.core.System:Print[(r: Row)](copy _1, const str "{r.name:<12}{r.qty:>6}{r.price:>10.2}\n", copy _14) -> bb8 err try _13 -> bb7
+    _14 = (r.name: str, r.price: f64, r.qty: int)(copy _12.0, copy _12.2, copy _12.1)
+    _15 = call std.core.System:Print[(r.name: str, r.price: f64, r.qty: int)](copy _1, const str "{r.name:<12}{r.qty:>6}{r.price:>10.2}\n", copy _14) -> bb8 err try _13 -> bb7
   bb5:
     _10 = AddNoWrap(copy _10, int 1)
     goto bb3
@@ -3801,211 +3937,237 @@ body m.UseMut generics=1 params=1 {
     return normal
 }
 == cookbook.md, ok block 16
+body m.Answer generics=0 params=3 {
+  let _0: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut!void // return
+  let _1: &Stream // param 1 conn
+  let _2: &Heap // param 2 heap
+  let _3: Io // param 3 io
+  let _4: OutOfMemory // temp
+  let _5: Arena // temp
+  let _6: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _7: Arena // var arena
+  let _8: [4096]u8 // var buf
+  let _9: Io // temp
+  let _10: mut []u8 // temp
+  let _11: Reader // temp
+  let _12: Reader // var input
+  let _13: OutOfMemory|ReadError // temp
+  let _14: mut Reader // temp
+  let _15: &Arena // temp
+  let _16: ?str // temp
+  let _17: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _18: void // temp
+  let _19: u64 // temp
+  let _20: str // line
+  let _21: OutOfMemory // temp
+  let _22: int // temp
+  let _23: (n: int) // temp
+  let _24: &Arena // temp
+  let _25: str // temp
+  let _26: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _27: void // temp
+  let _28: str // reply
+  let _29: Canceled|Closed|OutOfMemory|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _30: Io // temp
+  let _31: []u8 // temp
+  let _32: void // temp
+  let _33: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _34: void // temp
+  let _35: mut Arena // temp
+  let _36: void // temp
+  let _37: void // temp
+  bb0:
+    _5 = call std.core.Arena:New(copy _2) -> bb2 err try _4 -> bb1
+  bb1:
+    _6 = WidenErrors[Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut](copy _4)
+    _0 = err(move _6)
+    scope_end _6
+    scope_end _5
+    scope_end _4
+    return try
+  bb2:
+    _7 = move _5
+    scope_end _6
+    scope_end _5
+    scope_end _4
+    _8 = [u8 0; 4096]
+    _9 = copy _3
+    _10 = mut _8[..]
+    _11 = call std.net.Stream:Reader(copy _1, copy _9, move _10) -> bb3
+  bb3:
+    _12 = copy _11
+    scope_end _11
+    scope_end _10
+    scope_end _9
+    goto bb4
+  bb4:
+    _14 = mut _12
+    _15 = &_7
+    _16 = call std.core.Reader:Line(move _14, copy _15) -> bb7 err try _13 -> bb6
+  bb5:
+    _0 = ok()
+    goto bb26
+  bb6:
+    _17 = WidenErrors[Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut](copy _13)
+    _0 = err(move _17)
+    goto bb9
+  bb7:
+    _19 = Discriminant(_16)
+    switch copy _19 [1: bb11, _: bb12]
+  bb8:
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    scope_end _13
+    scope_end _12
+    scope_end _8
+    scope_end _7
+    return try
+  bb9 (defer 0):
+    _18 = call std.core.Arena:Free(move _7) -> bb10
+  bb10 (defer 0):
+    scope_end _18
+    goto bb8
+  bb11:
+    _20 = copy (_16 as some).0
+    _22 = Len(_20)
+    _23 = (n: int)(copy _22)
+    _24 = &_7
+    _25 = call std.core.Arena:Fmt[(n: int)](copy _24, const str "{n} bytes\n", copy _23) -> bb14 err try _21 -> bb13
+  bb12:
+    scope_end _19
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    scope_end _13
+    goto bb5
+  bb13:
+    _26 = WidenErrors[Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut](copy _21)
+    _0 = err(move _26)
+    scope_end _26
+    scope_end _25
+    scope_end _24
+    scope_end _23
+    scope_end _22
+    scope_end _21
+    scope_end _20
+    goto bb16
+  bb14:
+    _28 = copy _25
+    scope_end _26
+    scope_end _25
+    scope_end _24
+    scope_end _23
+    scope_end _22
+    scope_end _21
+    _30 = copy _3
+    _31 = call std.core.str:AsBytes(copy _28) -> bb19
+  bb15:
+    scope_end _19
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    scope_end _13
+    scope_end _12
+    scope_end _8
+    scope_end _7
+    return try
+  bb16 (defer 0):
+    _27 = call std.core.Arena:Free(move _7) -> bb17
+  bb17 (defer 0):
+    scope_end _27
+    goto bb15
+  bb18:
+    _33 = WidenErrors[Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut](copy _29)
+    _0 = err(move _33)
+    scope_end _33
+    scope_end _32
+    scope_end _31
+    scope_end _30
+    scope_end _29
+    scope_end _28
+    scope_end _20
+    goto bb22
+  bb19:
+    _32 = call std.net.Stream:WriteAll(copy _1, copy _30, copy _31) -> bb20 err try _29 -> bb18
+  bb20:
+    scope_end _33
+    scope_end _32
+    scope_end _31
+    scope_end _30
+    scope_end _29
+    _35 = mut _7
+    _36 = call std.core.Arena:Reset(move _35) -> bb24
+  bb21:
+    scope_end _19
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    scope_end _13
+    scope_end _12
+    scope_end _8
+    scope_end _7
+    return try
+  bb22 (defer 0):
+    _34 = call std.core.Arena:Free(move _7) -> bb23
+  bb23 (defer 0):
+    scope_end _34
+    goto bb21
+  bb24:
+    scope_end _36
+    scope_end _35
+    scope_end _28
+    scope_end _20
+    scope_end _19
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    scope_end _13
+    goto bb4
+  bb25:
+    scope_end _12
+    scope_end _8
+    scope_end _7
+    return normal
+  bb26 (defer 0):
+    _37 = call std.core.Arena:Free(move _7) -> bb27
+  bb27 (defer 0):
+    scope_end _37
+    goto bb25
+}
 body m.Serve generics=0 params=3 {
   let _0: void // return
   let _1: Stream // param 1 conn
   let _2: &Heap // param 2 heap
   let _3: Io // param 3 io
-  let _4: OutOfMemory // temp
-  let _5: Arena // temp
-  let _6: u32 // temp
+  let _4: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _5: &Stream // temp
+  let _6: void // temp
   let _7: void // temp
-  let _8: Arena // var arena
-  let _9: [4096]u8 // var buf
-  let _10: Io // temp
-  let _11: &Stream // temp
-  let _12: mut []u8 // temp
-  let _13: Reader // temp
-  let _14: Reader // var input
-  let _15: OutOfMemory|ReadError // temp
-  let _16: mut Reader // temp
-  let _17: &Arena // temp
-  let _18: ?str // temp
-  let _19: u32 // temp
-  let _20: void // temp
-  let _21: void // temp
-  let _22: ?str // read
-  let _23: ?str // temp
-  let _24: u64 // temp
-  let _25: str // line
-  let _26: OutOfMemory // temp
-  let _27: int // temp
-  let _28: (n: int) // temp
-  let _29: &Arena // temp
-  let _30: str // temp
-  let _31: str // reply
-  let _32: Canceled|Closed|OutOfMemory|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
-  let _33: Io // temp
-  let _34: []u8 // temp
-  let _35: &Stream // temp
-  let _36: void // temp
-  let _37: mut Arena // temp
-  let _38: void // temp
   bb0:
-    _5 = call std.core.Arena:New(copy _2) -> bb2 err else _4 -> bb1
+    _5 = &_1
+    _6 = call m.Answer(copy _5, copy _2, copy _3) -> bb2 err else _4 -> bb1
   bb1:
-    _6 = u32 0
-    goto bb4
+    goto bb3
   bb2:
-    _8 = move _5
+    goto bb3
+  bb3:
+    scope_end _6
     scope_end _5
     scope_end _4
-    _9 = [u8 0; 4096]
-    _10 = copy _3
-    _11 = &_1
-    _12 = mut _9[..]
-    _13 = call std.net.Stream:Reader(copy _11, copy _10, move _12) -> bb8
-  bb3:
-    goto bb7
-  bb4:
     goto bb5
+  bb4:
+    return normal
   bb5 (defer 0):
     _7 = call std.net.Stream:Close(move _1) -> bb6
   bb6 (defer 0):
     scope_end _7
-    goto bb3
-  bb7:
-    scope_end _5
-    scope_end _4
-    scope_end _6
-    return else
-  bb8:
-    _14 = copy _13
-    scope_end _13
-    scope_end _12
-    scope_end _11
-    scope_end _10
-    goto bb9
-  bb9:
-    goto bb10
-  bb10:
-    _16 = mut _14
-    _17 = &_8
-    _18 = call std.core.Reader:Line(move _16, copy _17) -> bb13 err else _15 -> bb12
-  bb11:
-    unreachable
-  bb12:
-    scope_end _18
-    scope_end _17
-    scope_end _16
-    scope_end _15
-    _19 = u32 0
-    goto bb18
-  bb13:
-    _22 = copy _18
-    scope_end _18
-    scope_end _17
-    scope_end _16
-    scope_end _15
-    _23 = copy _22
-    _24 = Discriminant(_23)
-    switch copy _24 [1: bb22, _: bb23]
-  bb14:
-    switch copy _19 [0: bb21, 1: bb24, 2: bb27, _: bb31]
-  bb15:
-    goto bb16
-  bb16 (defer 0):
-    _20 = call std.net.Stream:Close(move _1) -> bb17
-  bb17 (defer 0):
-    scope_end _20
-    goto bb14
-  bb18:
-    goto bb19
-  bb19 (defer 1):
-    _21 = call std.core.Arena:Free(move _8) -> bb20
-  bb20 (defer 1):
-    scope_end _21
-    goto bb15
-  bb21:
-    scope_end _19
-    scope_end _14
-    scope_end _9
-    scope_end _8
-    scope_end _6
-    return else
-  bb22:
-    _25 = copy (_23 as some).0
-    scope_end _24
-    scope_end _23
-    _27 = Len(_25)
-    _28 = (n: int)(copy _27)
-    _29 = &_8
-    _30 = call std.core.Arena:Fmt[(n: int)](copy _29, const str "{n} bytes\n", copy _28) -> bb26 err else _26 -> bb25
-  bb23:
-    scope_end _24
-    scope_end _23
-    scope_end _22
-    _19 = u32 1
-    goto bb18
-  bb24:
-    scope_end _19
-    scope_end _14
-    scope_end _9
-    scope_end _8
-    scope_end _6
-    return normal
-  bb25:
-    scope_end _30
-    scope_end _29
-    scope_end _28
-    scope_end _27
-    scope_end _26
-    scope_end _25
-    scope_end _22
-    _19 = u32 2
-    goto bb18
-  bb26:
-    _31 = copy _30
-    scope_end _30
-    scope_end _29
-    scope_end _28
-    scope_end _27
-    scope_end _26
-    _33 = copy _3
-    _34 = call std.core.str:AsBytes(copy _31) -> bb29
-  bb27:
-    scope_end _19
-    scope_end _14
-    scope_end _9
-    scope_end _8
-    scope_end _6
-    return else
-  bb28:
-    scope_end _36
-    scope_end _35
-    scope_end _34
-    scope_end _33
-    scope_end _32
-    scope_end _31
-    scope_end _25
-    scope_end _22
-    _19 = u32 3
-    goto bb18
-  bb29:
-    _35 = &_1
-    _36 = call std.net.Stream:WriteAll(copy _35, copy _33, copy _34) -> bb30 err else _32 -> bb28
-  bb30:
-    scope_end _36
-    scope_end _35
-    scope_end _34
-    scope_end _33
-    scope_end _32
-    _37 = mut _8
-    _38 = call std.core.Arena:Reset(move _37) -> bb32
-  bb31:
-    scope_end _19
-    scope_end _14
-    scope_end _9
-    scope_end _8
-    scope_end _6
-    return else
-  bb32:
-    scope_end _38
-    scope_end _37
-    scope_end _31
-    scope_end _25
-    scope_end _22
-    goto bb9
+    goto bb4
 }
 body m.Use generics=1 params=1 {
   let _0: void // return
@@ -6099,6 +6261,242 @@ body m.UseMut generics=1 params=1 {
     return normal
 }
 == cookbook.md, ok block 29
+body m.Answer generics=0 params=4 {
+  let _0: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut!void // return
+  let _1: &Stream // param 1 conn
+  let _2: &Heap // param 2 heap
+  let _3: Io // param 3 io
+  let _4: &Mutex[TextMap[int]] // param 4 counts
+  let _5: OutOfMemory // temp
+  let _6: Arena // temp
+  let _7: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _8: Arena // arena
+  let _9: [4096]u8 // var buf
+  let _10: Io // temp
+  let _11: mut []u8 // temp
+  let _12: Reader // temp
+  let _13: Reader // var input
+  let _14: OutOfMemory|ReadError // temp
+  let _15: mut Reader // temp
+  let _16: &Arena // temp
+  let _17: ?str // temp
+  let _18: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _19: void // temp
+  let _20: u64 // temp
+  let _21: str // word
+  let _22: Canceled|OutOfMemory // temp
+  let _23: &Alloc // temp
+  let _24: int // temp
+  let _25: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _26: void // temp
+  let _27: int // n
+  let _28: OutOfMemory // temp
+  let _29: (n: int) // temp
+  let _30: &Arena // temp
+  let _31: str // temp
+  let _32: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _33: void // temp
+  let _34: str // reply
+  let _35: Canceled|Closed|OutOfMemory|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _36: Io // temp
+  let _37: []u8 // temp
+  let _38: void // temp
+  let _39: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _40: void // temp
+  let _41: void // temp
+  bb0:
+    _6 = call std.core.Arena:New(copy _2) -> bb2 err try _5 -> bb1
+  bb1:
+    _7 = WidenErrors[Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut](copy _5)
+    _0 = err(move _7)
+    scope_end _7
+    scope_end _6
+    scope_end _5
+    return try
+  bb2:
+    _8 = move _6
+    scope_end _7
+    scope_end _6
+    scope_end _5
+    _9 = [u8 0; 4096]
+    _10 = copy _3
+    _11 = mut _9[..]
+    _12 = call std.net.Stream:Reader(copy _1, copy _10, move _11) -> bb3
+  bb3:
+    _13 = copy _12
+    scope_end _12
+    scope_end _11
+    scope_end _10
+    goto bb4
+  bb4:
+    _15 = mut _13
+    _16 = &_8
+    _17 = call std.core.Reader:Line(move _15, copy _16) -> bb7 err try _14 -> bb6
+  bb5:
+    _0 = ok()
+    goto bb31
+  bb6:
+    _18 = WidenErrors[Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut](copy _14)
+    _0 = err(move _18)
+    goto bb9
+  bb7:
+    _20 = Discriminant(_17)
+    switch copy _20 [1: bb11, _: bb12]
+  bb8:
+    scope_end _18
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    scope_end _13
+    scope_end _9
+    scope_end _8
+    return try
+  bb9 (defer 0):
+    _19 = call std.core.Arena:Free(move _8) -> bb10
+  bb10 (defer 0):
+    scope_end _19
+    goto bb8
+  bb11:
+    _21 = copy (_17 as some).0
+    _23 = call std.core.Heap:Alloc(copy _2) -> bb14
+  bb12:
+    scope_end _20
+    scope_end _18
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    goto bb5
+  bb13:
+    _25 = WidenErrors[Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut](copy _22)
+    _0 = err(move _25)
+    scope_end _25
+    scope_end _24
+    scope_end _23
+    scope_end _22
+    scope_end _21
+    goto bb17
+  bb14:
+    _24 = call m.Bump(copy _23, copy _3, copy _4, copy _21) -> bb15 err try _22 -> bb13
+  bb15:
+    _27 = copy _24
+    scope_end _25
+    scope_end _24
+    scope_end _23
+    scope_end _22
+    _29 = (n: int)(copy _27)
+    _30 = &_8
+    _31 = call std.core.Arena:Fmt[(n: int)](copy _30, const str "{n}\n", copy _29) -> bb20 err try _28 -> bb19
+  bb16:
+    scope_end _20
+    scope_end _18
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    scope_end _13
+    scope_end _9
+    scope_end _8
+    return try
+  bb17 (defer 0):
+    _26 = call std.core.Arena:Free(move _8) -> bb18
+  bb18 (defer 0):
+    scope_end _26
+    goto bb16
+  bb19:
+    _32 = WidenErrors[Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut](copy _28)
+    _0 = err(move _32)
+    scope_end _32
+    scope_end _31
+    scope_end _30
+    scope_end _29
+    scope_end _28
+    scope_end _27
+    scope_end _21
+    goto bb22
+  bb20:
+    _34 = copy _31
+    scope_end _32
+    scope_end _31
+    scope_end _30
+    scope_end _29
+    scope_end _28
+    _36 = copy _3
+    _37 = call std.core.str:AsBytes(copy _34) -> bb25
+  bb21:
+    scope_end _20
+    scope_end _18
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    scope_end _13
+    scope_end _9
+    scope_end _8
+    return try
+  bb22 (defer 0):
+    _33 = call std.core.Arena:Free(move _8) -> bb23
+  bb23 (defer 0):
+    scope_end _33
+    goto bb21
+  bb24:
+    _39 = WidenErrors[Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut](copy _35)
+    _0 = err(move _39)
+    scope_end _39
+    scope_end _38
+    scope_end _37
+    scope_end _36
+    scope_end _35
+    scope_end _34
+    scope_end _27
+    scope_end _21
+    goto bb28
+  bb25:
+    _38 = call std.net.Stream:WriteAll(copy _1, copy _36, copy _37) -> bb26 err try _35 -> bb24
+  bb26:
+    scope_end _39
+    scope_end _38
+    scope_end _37
+    scope_end _36
+    scope_end _35
+    scope_end _34
+    scope_end _27
+    scope_end _21
+    scope_end _20
+    scope_end _18
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    goto bb4
+  bb27:
+    scope_end _20
+    scope_end _18
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    scope_end _13
+    scope_end _9
+    scope_end _8
+    return try
+  bb28 (defer 0):
+    _40 = call std.core.Arena:Free(move _8) -> bb29
+  bb29 (defer 0):
+    scope_end _40
+    goto bb27
+  bb30:
+    scope_end _13
+    scope_end _9
+    scope_end _8
+    return normal
+  bb31 (defer 0):
+    _41 = call std.core.Arena:Free(move _8) -> bb32
+  bb32 (defer 0):
+    scope_end _41
+    goto bb30
+}
 body m.Bump generics=0 params=4 {
   let _0: Canceled|OutOfMemory!int // return
   let _1: &Alloc // param 1 a
@@ -6304,231 +6702,29 @@ body m.Serve generics=0 params=4 {
   let _2: &Heap // param 2 heap
   let _3: Io // param 3 io
   let _4: &Mutex[TextMap[int]] // param 4 counts
-  let _5: OutOfMemory // temp
-  let _6: Arena // temp
-  let _7: u32 // temp
+  let _5: Canceled|Closed|OutOfMemory|ReadError|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
+  let _6: &Stream // temp
+  let _7: void // temp
   let _8: void // temp
-  let _9: Arena // arena
-  let _10: &Alloc // temp
-  let _11: &Alloc // a
-  let _12: [4096]u8 // var buf
-  let _13: Io // temp
-  let _14: &Stream // temp
-  let _15: mut []u8 // temp
-  let _16: Reader // temp
-  let _17: Reader // var input
-  let _18: OutOfMemory|ReadError // temp
-  let _19: mut Reader // temp
-  let _20: &Arena // temp
-  let _21: ?str // temp
-  let _22: u32 // temp
-  let _23: void // temp
-  let _24: void // temp
-  let _25: ?str // line
-  let _26: ?str // temp
-  let _27: u64 // temp
-  let _28: str // word
-  let _29: Canceled|OutOfMemory // temp
-  let _30: int // temp
-  let _31: int // n
-  let _32: OutOfMemory // temp
-  let _33: (n: int) // temp
-  let _34: &Arena // temp
-  let _35: str // temp
-  let _36: str // reply
-  let _37: Canceled|Closed|OutOfMemory|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
-  let _38: Io // temp
-  let _39: []u8 // temp
-  let _40: &Stream // temp
-  let _41: void // temp
   bb0:
-    _6 = call std.core.Arena:New(copy _2) -> bb2 err else _5 -> bb1
+    _6 = &_1
+    _7 = call m.Answer(copy _6, copy _2, copy _3, copy _4) -> bb2 err else _5 -> bb1
   bb1:
-    _7 = u32 0
-    goto bb4
+    goto bb3
   bb2:
-    _9 = move _6
+    goto bb3
+  bb3:
+    scope_end _7
     scope_end _6
     scope_end _5
-    _10 = call std.core.Heap:Alloc(copy _2) -> bb8
-  bb3:
-    goto bb7
-  bb4:
     goto bb5
+  bb4:
+    return normal
   bb5 (defer 0):
     _8 = call std.net.Stream:Close(move _1) -> bb6
   bb6 (defer 0):
     scope_end _8
-    goto bb3
-  bb7:
-    scope_end _6
-    scope_end _5
-    scope_end _7
-    return else
-  bb8:
-    _11 = copy _10
-    scope_end _10
-    _12 = [u8 0; 4096]
-    _13 = copy _3
-    _14 = &_1
-    _15 = mut _12[..]
-    _16 = call std.net.Stream:Reader(copy _14, copy _13, move _15) -> bb9
-  bb9:
-    _17 = copy _16
-    scope_end _16
-    scope_end _15
-    scope_end _14
-    scope_end _13
-    goto bb10
-  bb10:
-    goto bb11
-  bb11:
-    _19 = mut _17
-    _20 = &_9
-    _21 = call std.core.Reader:Line(move _19, copy _20) -> bb14 err else _18 -> bb13
-  bb12:
-    unreachable
-  bb13:
-    scope_end _21
-    scope_end _20
-    scope_end _19
-    scope_end _18
-    _22 = u32 0
-    goto bb19
-  bb14:
-    _25 = copy _21
-    scope_end _21
-    scope_end _20
-    scope_end _19
-    scope_end _18
-    _26 = copy _25
-    _27 = Discriminant(_26)
-    switch copy _27 [1: bb23, _: bb24]
-  bb15:
-    switch copy _22 [0: bb22, 1: bb25, 2: bb28, 3: bb31, _: bb35]
-  bb16:
-    goto bb17
-  bb17 (defer 0):
-    _23 = call std.net.Stream:Close(move _1) -> bb18
-  bb18 (defer 0):
-    scope_end _23
-    goto bb15
-  bb19:
-    goto bb20
-  bb20 (defer 1):
-    _24 = call std.core.Arena:Free(move _9) -> bb21
-  bb21 (defer 1):
-    scope_end _24
-    goto bb16
-  bb22:
-    scope_end _22
-    scope_end _17
-    scope_end _12
-    scope_end _11
-    scope_end _9
-    scope_end _7
-    return else
-  bb23:
-    _28 = copy (_26 as some).0
-    scope_end _27
-    scope_end _26
-    _30 = call m.Bump(copy _11, copy _3, copy _4, copy _28) -> bb27 err else _29 -> bb26
-  bb24:
-    scope_end _27
-    scope_end _26
-    scope_end _25
-    _22 = u32 1
-    goto bb19
-  bb25:
-    scope_end _22
-    scope_end _17
-    scope_end _12
-    scope_end _11
-    scope_end _9
-    scope_end _7
-    return normal
-  bb26:
-    scope_end _30
-    scope_end _29
-    scope_end _28
-    scope_end _25
-    _22 = u32 2
-    goto bb19
-  bb27:
-    _31 = copy _30
-    scope_end _30
-    scope_end _29
-    _33 = (n: int)(copy _31)
-    _34 = &_9
-    _35 = call std.core.Arena:Fmt[(n: int)](copy _34, const str "{n}\n", copy _33) -> bb30 err else _32 -> bb29
-  bb28:
-    scope_end _22
-    scope_end _17
-    scope_end _12
-    scope_end _11
-    scope_end _9
-    scope_end _7
-    return else
-  bb29:
-    scope_end _35
-    scope_end _34
-    scope_end _33
-    scope_end _32
-    scope_end _31
-    scope_end _28
-    scope_end _25
-    _22 = u32 3
-    goto bb19
-  bb30:
-    _36 = copy _35
-    scope_end _35
-    scope_end _34
-    scope_end _33
-    scope_end _32
-    _38 = copy _3
-    _39 = call std.core.str:AsBytes(copy _36) -> bb33
-  bb31:
-    scope_end _22
-    scope_end _17
-    scope_end _12
-    scope_end _11
-    scope_end _9
-    scope_end _7
-    return else
-  bb32:
-    scope_end _41
-    scope_end _40
-    scope_end _39
-    scope_end _38
-    scope_end _37
-    scope_end _36
-    scope_end _31
-    scope_end _28
-    scope_end _25
-    _22 = u32 4
-    goto bb19
-  bb33:
-    _40 = &_1
-    _41 = call std.net.Stream:WriteAll(copy _40, copy _38, copy _39) -> bb34 err else _37 -> bb32
-  bb34:
-    scope_end _41
-    scope_end _40
-    scope_end _39
-    scope_end _38
-    scope_end _37
-    scope_end _36
-    scope_end _31
-    scope_end _28
-    scope_end _25
-    goto bb10
-  bb35:
-    scope_end _22
-    scope_end _17
-    scope_end _12
-    scope_end _11
-    scope_end _9
-    scope_end _7
-    return else
+    goto bb4
 }
 body m.Use generics=1 params=1 {
   let _0: void // return
@@ -7221,7 +7417,7 @@ body m.Hello generics=0 params=5 {
   let _11: Writer // temp
   let _12: Writer // var w
   let _13: WriteError // temp
-  let _14: (greeting: str, name: str) // temp
+  let _14: (c.greeting: str, name: str) // temp
   let _15: mut Writer // temp
   let _16: void // temp
   let _17: Canceled|Closed|OutOfMemory|ReadError|WriteError|BadRequest|Status|TooLarge|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut // temp
@@ -7247,9 +7443,9 @@ body m.Hello generics=0 params=5 {
   bb4:
     _12 = copy _11
     scope_end _11
-    _14 = (greeting: str, name: str)(copy (*_1).0, copy _10)
+    _14 = (c.greeting: str, name: str)(copy (*_1).0, copy _10)
     _15 = mut _12
-    _16 = call std.core.Print[(greeting: str, name: str)](move _15, const str "{greeting}, {name}\n", copy _14) -> bb6 err try _13 -> bb5
+    _16 = call std.core.Print[(c.greeting: str, name: str)](move _15, const str "{c.greeting}, {name}\n", copy _14) -> bb6 err try _13 -> bb5
   bb5:
     _17 = WidenErrors[Canceled|Closed|OutOfMemory|ReadError|WriteError|BadRequest|Status|TooLarge|AddrInUse|InvalidAddress|Os|Refused|Reset|Unreachable|Unsupported|TimedOut](copy _13)
     _0 = err(move _17)
@@ -9178,49 +9374,50 @@ body m.EventLoop generics=0 params=1 {
   let _27: u32 // temp
   let _28: void // temp
   let _29: Event // ev
-  let _30: bool // done
-  let _31: Event // temp
-  let _32: u64 // temp
-  let _33: Key // key
-  let _34: char // ch
-  let _35: Mods // mods
-  let _36: Key // temp
-  let _37: u64 // temp
-  let _38: bool // temp
+  let _30: Event // temp
+  let _31: u64 // temp
+  let _32: Key // key
+  let _33: char // ch
+  let _34: Mods // mods
+  let _35: bool // temp
+  let _36: bool // temp
+  let _37: Key // temp
+  let _38: u64 // temp
   let _39: bool // temp
-  let _40: Io // temp
-  let _41: mut Term // temp
-  let _42: mut []u8 // temp
-  let _43: Writer // temp
-  let _44: Writer // var w
-  let _45: WriteError // temp
-  let _46: mut Writer // temp
-  let _47: void // temp
-  let _48: Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported // temp
-  let _49: void // temp
-  let _50: WriteError // temp
-  let _51: mut Writer // temp
-  let _52: void // temp
-  let _53: Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported // temp
-  let _54: void // temp
-  let _55: WriteError // temp
-  let _56: (keys: int) // temp
-  let _57: mut Writer // temp
-  let _58: void // temp
-  let _59: Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported // temp
-  let _60: void // temp
-  let _61: WriteError // temp
-  let _62: mut Writer // temp
-  let _63: void // temp
-  let _64: Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported // temp
-  let _65: void // temp
-  let _66: Canceled|OutOfMemory|Device|NotTerminal|Unsupported // temp
-  let _67: mut Term // temp
-  let _68: void // temp
-  let _69: Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported // temp
-  let _70: void // temp
+  let _40: bool // temp
+  let _41: Io // temp
+  let _42: mut Term // temp
+  let _43: mut []u8 // temp
+  let _44: Writer // temp
+  let _45: Writer // var w
+  let _46: WriteError // temp
+  let _47: mut Writer // temp
+  let _48: void // temp
+  let _49: Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported // temp
+  let _50: void // temp
+  let _51: WriteError // temp
+  let _52: mut Writer // temp
+  let _53: void // temp
+  let _54: Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported // temp
+  let _55: void // temp
+  let _56: WriteError // temp
+  let _57: (keys: int) // temp
+  let _58: mut Writer // temp
+  let _59: void // temp
+  let _60: Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported // temp
+  let _61: void // temp
+  let _62: WriteError // temp
+  let _63: mut Writer // temp
+  let _64: void // temp
+  let _65: Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported // temp
+  let _66: void // temp
+  let _67: Canceled|OutOfMemory|Device|NotTerminal|Unsupported // temp
+  let _68: mut Term // temp
+  let _69: void // temp
+  let _70: Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported // temp
   let _71: void // temp
   let _72: void // temp
+  let _73: void // temp
   bb0:
     _2 = copy (*_1).1
     _4 = call std.term.Open(copy _2) -> bb2 err try _3 -> bb1
@@ -9299,8 +9496,8 @@ body m.EventLoop generics=0 params=1 {
     _19 = mut _16
     _20 = call std.core.Arena:Reset(move _19) -> bb18
   bb17:
-    _67 = mut _6
-    _68 = call std.term.Term:Restore(move _67, copy _2) -> bb72 err try _66 -> bb71
+    _68 = mut _6
+    _69 = call std.term.Term:Restore(move _68, copy _2) -> bb75 err try _67 -> bb74
   bb18:
     scope_end _20
     scope_end _19
@@ -9323,9 +9520,9 @@ body m.EventLoop generics=0 params=1 {
     scope_end _23
     scope_end _22
     scope_end _21
-    _31 = copy _29
-    _32 = Discriminant(_31)
-    switch copy _32 [0: bb31, _: bb32]
+    _30 = copy _29
+    _31 = Discriminant(_30)
+    switch copy _31 [0: bb31, _: bb32]
   bb21:
     _27 = u32 0
     onerr_guard _6 -> bb29, bb24
@@ -9335,7 +9532,7 @@ body m.EventLoop generics=0 params=1 {
     scope_end _26
     goto bb21
   bb24:
-    switch copy _27 [0: bb28, 1: bb48, 2: bb55, 3: bb62, 4: bb69, _: bb76]
+    switch copy _27 [0: bb28, 1: bb51, 2: bb58, 3: bb65, 4: bb72, _: bb79]
   bb25:
     goto bb26
   bb26 (onerr 0):
@@ -9355,167 +9552,145 @@ body m.EventLoop generics=0 params=1 {
   bb29 (onerr 0):
     goto bb25
   bb30:
-    scope_end _32
     scope_end _31
-    switch copy _30 [0: bb40, _: bb39]
+    scope_end _30
+    _18 = Add(copy _18, int 1)
+    _41 = copy _2
+    _42 = mut _6
+    _43 = mut _17[..]
+    _44 = call std.term.Term:Writer(move _42, copy _41, move _43) -> bb45
   bb31:
-    _33 = copy (_31 as variant0).0
-    _34 = copy (_31 as variant0).1
-    _35 = copy (_31 as variant0).2
-    _36 = copy _33
-    _37 = Discriminant(_36)
-    switch copy _37 [2: bb34, _: bb35]
+    _32 = copy (_30 as variant0).0
+    _33 = copy (_30 as variant0).1
+    _34 = copy (_30 as variant0).2
+    _37 = copy _32
+    _38 = Discriminant(_37)
+    switch copy _38 [2: bb34, _: bb35]
   bb32:
-    _30 = bool 0
     goto bb30
   bb33:
+    switch copy _36 [0: bb36, _: bb37]
+  bb34:
+    _36 = bool 1
+    goto bb33
+  bb35:
+    _36 = bool 0
+    goto bb33
+  bb36:
+    switch copy _34.2 [0: bb40, _: bb39]
+  bb37:
+    _35 = bool 1
+    goto bb38
+  bb38:
+    switch copy _35 [0: bb43, _: bb42]
+  bb39:
+    _40 = Eq(copy _33, char 113)
+    _39 = copy _40
+    goto bb41
+  bb40:
+    _39 = bool 0
+    goto bb41
+  bb41:
+    _35 = copy _39
+    goto bb38
+  bb42:
+    scope_end _40
+    scope_end _39
+    scope_end _38
     scope_end _37
     scope_end _36
     scope_end _35
     scope_end _34
     scope_end _33
-    goto bb30
-  bb34:
-    _30 = bool 1
-    goto bb33
-  bb35:
-    switch copy _35.2 [0: bb37, _: bb36]
-  bb36:
-    _39 = Eq(copy _34, char 113)
-    _38 = copy _39
-    goto bb38
-  bb37:
-    _38 = bool 0
-    goto bb38
-  bb38:
-    _30 = copy _38
-    scope_end _39
-    scope_end _38
-    goto bb33
-  bb39:
+    scope_end _32
+    scope_end _31
     scope_end _30
     scope_end _29
     goto bb17
-  bb40:
-    goto bb41
-  bb41:
-    _18 = Add(copy _18, int 1)
-    _40 = copy _2
-    _41 = mut _6
-    _42 = mut _17[..]
-    _43 = call std.term.Term:Writer(move _41, copy _40, move _42) -> bb42
-  bb42:
-    _44 = copy _43
+  bb43:
+    goto bb44
+  bb44:
+    scope_end _40
+    scope_end _39
+    scope_end _38
+    scope_end _37
+    scope_end _36
+    scope_end _35
+    scope_end _34
+    scope_end _33
+    scope_end _32
+    goto bb30
+  bb45:
+    _45 = copy _44
+    scope_end _44
     scope_end _43
     scope_end _42
     scope_end _41
-    scope_end _40
-    _46 = mut _44
-    _47 = call std.term.Clear(move _46) -> bb44 err try _45 -> bb43
-  bb43:
-    _48 = WidenErrors[Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported](copy _45)
-    _0 = err(move _48)
-    scope_end _48
-    scope_end _47
-    scope_end _46
-    scope_end _45
-    scope_end _44
-    scope_end _30
-    scope_end _29
-    goto bb46
-  bb44:
-    scope_end _48
-    scope_end _47
-    scope_end _46
-    scope_end _45
-    _51 = mut _44
-    _52 = call std.term.MoveTo(move _51, int 1, int 1) -> bb51 err try _50 -> bb50
-  bb45:
-    _27 = u32 1
-    onerr_guard _6 -> bb49, bb24
-  bb46 (onerr 1):
-    _49 = call std.core.Arena:Free(move _16) -> bb47
-  bb47 (onerr 1):
+    _47 = mut _45
+    _48 = call std.term.Clear(move _47) -> bb47 err try _46 -> bb46
+  bb46:
+    _49 = WidenErrors[Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported](copy _46)
+    _0 = err(move _49)
     scope_end _49
-    goto bb45
+    scope_end _48
+    scope_end _47
+    scope_end _46
+    scope_end _45
+    scope_end _29
+    goto bb49
+  bb47:
+    scope_end _49
+    scope_end _48
+    scope_end _47
+    scope_end _46
+    _52 = mut _45
+    _53 = call std.term.MoveTo(move _52, int 1, int 1) -> bb54 err try _51 -> bb53
   bb48:
-    scope_end _27
-    scope_end _18
-    scope_end _17
-    scope_end _16
-    scope_end _11
-    scope_end _6
-    scope_end _2
-    return try
-  bb49 (onerr 0):
-    goto bb25
-  bb50:
-    _53 = WidenErrors[Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported](copy _50)
-    _0 = err(move _53)
-    scope_end _53
-    scope_end _52
-    scope_end _51
+    _27 = u32 1
+    onerr_guard _6 -> bb52, bb24
+  bb49 (onerr 1):
+    _50 = call std.core.Arena:Free(move _16) -> bb50
+  bb50 (onerr 1):
     scope_end _50
-    scope_end _44
-    scope_end _30
-    scope_end _29
-    goto bb53
+    goto bb48
   bb51:
+    scope_end _27
+    scope_end _18
+    scope_end _17
+    scope_end _16
+    scope_end _11
+    scope_end _6
+    scope_end _2
+    return try
+  bb52 (onerr 0):
+    goto bb25
+  bb53:
+    _54 = WidenErrors[Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported](copy _51)
+    _0 = err(move _54)
+    scope_end _54
     scope_end _53
     scope_end _52
     scope_end _51
-    scope_end _50
-    _56 = (keys: int)(copy _18)
-    _57 = mut _44
-    _58 = call std.core.Print[(keys: int)](move _57, const str "{keys} events; Esc quits\r\n", copy _56) -> bb58 err try _55 -> bb57
-  bb52:
-    _27 = u32 2
-    onerr_guard _6 -> bb56, bb24
-  bb53 (onerr 1):
-    _54 = call std.core.Arena:Free(move _16) -> bb54
-  bb54 (onerr 1):
+    scope_end _45
+    scope_end _29
+    goto bb56
+  bb54:
     scope_end _54
-    goto bb52
+    scope_end _53
+    scope_end _52
+    scope_end _51
+    _57 = (keys: int)(copy _18)
+    _58 = mut _45
+    _59 = call std.core.Print[(keys: int)](move _58, const str "{keys} events; Esc quits\r\n", copy _57) -> bb61 err try _56 -> bb60
   bb55:
-    scope_end _27
-    scope_end _18
-    scope_end _17
-    scope_end _16
-    scope_end _11
-    scope_end _6
-    scope_end _2
-    return try
-  bb56 (onerr 0):
-    goto bb25
-  bb57:
-    _59 = WidenErrors[Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported](copy _55)
-    _0 = err(move _59)
-    scope_end _59
-    scope_end _58
-    scope_end _57
-    scope_end _56
+    _27 = u32 2
+    onerr_guard _6 -> bb59, bb24
+  bb56 (onerr 1):
+    _55 = call std.core.Arena:Free(move _16) -> bb57
+  bb57 (onerr 1):
     scope_end _55
-    scope_end _44
-    scope_end _30
-    scope_end _29
-    goto bb60
+    goto bb55
   bb58:
-    scope_end _59
-    scope_end _58
-    scope_end _57
-    scope_end _56
-    scope_end _55
-    _62 = mut _44
-    _63 = call std.core.Writer:Flush(move _62) -> bb65 err try _61 -> bb64
-  bb59:
-    _27 = u32 3
-    onerr_guard _6 -> bb63, bb24
-  bb60 (onerr 1):
-    _60 = call std.core.Arena:Free(move _16) -> bb61
-  bb61 (onerr 1):
-    scope_end _60
-    goto bb59
-  bb62:
     scope_end _27
     scope_end _18
     scope_end _17
@@ -9524,70 +9699,73 @@ body m.EventLoop generics=0 params=1 {
     scope_end _6
     scope_end _2
     return try
-  bb63 (onerr 0):
+  bb59 (onerr 0):
     goto bb25
-  bb64:
-    _64 = WidenErrors[Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported](copy _61)
-    _0 = err(move _64)
-    scope_end _64
-    scope_end _63
-    scope_end _62
-    scope_end _61
-    scope_end _44
-    scope_end _30
+  bb60:
+    _60 = WidenErrors[Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported](copy _56)
+    _0 = err(move _60)
+    scope_end _60
+    scope_end _59
+    scope_end _58
+    scope_end _57
+    scope_end _56
+    scope_end _45
     scope_end _29
-    goto bb67
+    goto bb63
+  bb61:
+    scope_end _60
+    scope_end _59
+    scope_end _58
+    scope_end _57
+    scope_end _56
+    _63 = mut _45
+    _64 = call std.core.Writer:Flush(move _63) -> bb68 err try _62 -> bb67
+  bb62:
+    _27 = u32 3
+    onerr_guard _6 -> bb66, bb24
+  bb63 (onerr 1):
+    _61 = call std.core.Arena:Free(move _16) -> bb64
+  bb64 (onerr 1):
+    scope_end _61
+    goto bb62
   bb65:
+    scope_end _27
+    scope_end _18
+    scope_end _17
+    scope_end _16
+    scope_end _11
+    scope_end _6
+    scope_end _2
+    return try
+  bb66 (onerr 0):
+    goto bb25
+  bb67:
+    _65 = WidenErrors[Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported](copy _62)
+    _0 = err(move _65)
+    scope_end _65
     scope_end _64
     scope_end _63
     scope_end _62
-    scope_end _61
-    scope_end _44
-    scope_end _30
+    scope_end _45
+    scope_end _29
+    goto bb70
+  bb68:
+    scope_end _65
+    scope_end _64
+    scope_end _63
+    scope_end _62
+    scope_end _45
     scope_end _29
     goto bb15
-  bb66:
-    _27 = u32 4
-    onerr_guard _6 -> bb70, bb24
-  bb67 (onerr 1):
-    _65 = call std.core.Arena:Free(move _16) -> bb68
-  bb68 (onerr 1):
-    scope_end _65
-    goto bb66
   bb69:
-    scope_end _27
-    scope_end _18
-    scope_end _17
-    scope_end _16
-    scope_end _11
-    scope_end _6
-    scope_end _2
-    return try
-  bb70 (onerr 0):
-    goto bb25
-  bb71:
-    _69 = WidenErrors[Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported](copy _66)
-    _0 = err(move _69)
-    goto bb74
+    _27 = u32 4
+    onerr_guard _6 -> bb73, bb24
+  bb70 (onerr 1):
+    _66 = call std.core.Arena:Free(move _16) -> bb71
+  bb71 (onerr 1):
+    scope_end _66
+    goto bb69
   bb72:
-    scope_end _69
-    scope_end _68
-    scope_end _67
-    scope_end _66
-    _71 = call std.term.Term:Close(move _6, copy _2) -> bb78
-  bb73:
-    _27 = u32 5
-    onerr_guard _6 -> bb77, bb24
-  bb74 (onerr 1):
-    _70 = call std.core.Arena:Free(move _16) -> bb75
-  bb75 (onerr 1):
-    scope_end _70
-    goto bb73
-  bb76:
-    scope_end _69
-    scope_end _68
-    scope_end _67
-    scope_end _66
     scope_end _27
     scope_end _18
     scope_end _17
@@ -9596,13 +9774,46 @@ body m.EventLoop generics=0 params=1 {
     scope_end _6
     scope_end _2
     return try
-  bb77 (onerr 0):
+  bb73 (onerr 0):
     goto bb25
-  bb78:
+  bb74:
+    _70 = WidenErrors[Canceled|OutOfMemory|WriteError|Device|NotTerminal|Unsupported](copy _67)
+    _0 = err(move _70)
+    goto bb77
+  bb75:
+    scope_end _70
+    scope_end _69
+    scope_end _68
+    scope_end _67
+    _72 = call std.term.Term:Close(move _6, copy _2) -> bb81
+  bb76:
+    _27 = u32 5
+    onerr_guard _6 -> bb80, bb24
+  bb77 (onerr 1):
+    _71 = call std.core.Arena:Free(move _16) -> bb78
+  bb78 (onerr 1):
     scope_end _71
-    _72 = call std.core.Arena:Free(move _16) -> bb79
+    goto bb76
   bb79:
+    scope_end _70
+    scope_end _69
+    scope_end _68
+    scope_end _67
+    scope_end _27
+    scope_end _18
+    scope_end _17
+    scope_end _16
+    scope_end _11
+    scope_end _6
+    scope_end _2
+    return try
+  bb80 (onerr 0):
+    goto bb25
+  bb81:
     scope_end _72
+    _73 = call std.core.Arena:Free(move _16) -> bb82
+  bb82:
+    scope_end _73
     _0 = ok()
     scope_end _27
     scope_end _18
@@ -10526,63 +10737,60 @@ body m.UseMut generics=1 params=1 {
 body m.Main generics=0 params=1 {
   let _0: void // return
   let _1: &System // param 1 sys
-  let _2: &System // temp
-  let _3: i64 // key
-  let _4: [4]i64 // prices
-  let _5: &[4]i64 // temp
-  let _6: &i64 // temp
-  let _7: int // temp
-  let _8: int // lo
-  let _9: &[4]i64 // temp
-  let _10: &i64 // temp
-  let _11: int // temp
-  let _12: int // hi
+  let _2: i64 // key
+  let _3: [4]i64 // prices
+  let _4: &[4]i64 // temp
+  let _5: &i64 // temp
+  let _6: int // temp
+  let _7: int // lo
+  let _8: &[4]i64 // temp
+  let _9: &i64 // temp
+  let _10: int // temp
+  let _11: int // hi
+  let _12: bool // temp
   let _13: bool // temp
-  let _14: bool // temp
-  let _15: int // temp
-  let _16: bool // temp
+  let _14: int // temp
+  let _15: bool // temp
   bb0:
-    _2 = copy _1
-    scope_end _2
-    _3 = i64 9223372036854775807
-    _4 = [4]i64(i64 100, i64 101, copy _3, copy _3)
-    _5 = &_4
-    _6 = &_3
-    _7 = call std.core.Slice:Search[i64, i64](copy _5, copy _6, const fn(&i64, &i64): bool fn(&i64, &i64): bool{align 8 0x0000000000000000, @0 fn m.Main#fn0}) -> bb1
+    _2 = i64 9223372036854775807
+    _3 = [4]i64(i64 100, i64 101, copy _2, copy _2)
+    _4 = &_3
+    _5 = &_2
+    _6 = call std.core.Slice:Search[i64, i64](copy _4, copy _5, const fn(&i64, &i64): bool fn(&i64, &i64): bool{align 8 0x0000000000000000, @0 fn m.Main#fn0}) -> bb1
   bb1:
-    _8 = copy _7
-    scope_end _7
+    _7 = copy _6
     scope_end _6
     scope_end _5
-    _9 = &_4
-    _10 = &_3
-    _11 = call std.core.Slice:Search[i64, i64](copy _9, copy _10, const fn(&i64, &i64): bool fn(&i64, &i64): bool{align 8 0x0000000000000000, @0 fn m.Main#fn1}) -> bb2
+    scope_end _4
+    _8 = &_3
+    _9 = &_2
+    _10 = call std.core.Slice:Search[i64, i64](copy _8, copy _9, const fn(&i64, &i64): bool fn(&i64, &i64): bool{align 8 0x0000000000000000, @0 fn m.Main#fn1}) -> bb2
   bb2:
-    _12 = copy _11
-    scope_end _11
+    _11 = copy _10
     scope_end _10
     scope_end _9
-    _14 = Eq(copy _8, int 2)
-    switch copy _14 [0: bb4, _: bb3]
+    scope_end _8
+    _13 = Eq(copy _7, int 2)
+    switch copy _13 [0: bb4, _: bb3]
   bb3:
-    _15 = Len(_4)
-    _16 = Eq(copy _12, copy _15)
-    _13 = copy _16
+    _14 = Len(_3)
+    _15 = Eq(copy _11, copy _14)
+    _12 = copy _15
     goto bb5
   bb4:
-    _13 = bool 0
+    _12 = bool 0
     goto bb5
   bb5:
-    switch copy _13 [0: bb7, _: bb6]
+    switch copy _12 [0: bb7, _: bb6]
   bb6:
-    scope_end _16
     scope_end _15
     scope_end _14
     scope_end _13
     scope_end _12
-    scope_end _8
-    scope_end _4
+    scope_end _11
+    scope_end _7
     scope_end _3
+    scope_end _2
     return normal
   bb7:
     panic assert
@@ -16433,7 +16641,7 @@ body m.Main generics=0 params=1 {
   let _11: bool // temp
   let _12: Item // it
   let _13: WriteError // temp
-  let _14: (it: Item) // temp
+  let _14: (it.name: str, it.price: f64, it.qty: int) // temp
   let _15: void // temp
   let _16: int // flags
   let _17: WriteError // temp
@@ -16467,8 +16675,8 @@ body m.Main generics=0 params=1 {
     switch copy _11 [0: bb6, _: bb4]
   bb4:
     _12 = copy _8[_10]
-    _14 = (it: Item)(copy _12)
-    _15 = call std.core.System:Print[(it: Item)](copy _1, const str "{it.name:<8}{it.qty:>5}{it.price:>8.2}\n", copy _14) -> bb8 err try _13 -> bb7
+    _14 = (it.name: str, it.price: f64, it.qty: int)(copy _12.0, copy _12.2, copy _12.1)
+    _15 = call std.core.System:Print[(it.name: str, it.price: f64, it.qty: int)](copy _1, const str "{it.name:<8}{it.qty:>5}{it.price:>8.2}\n", copy _14) -> bb8 err try _13 -> bb7
   bb5:
     _10 = AddNoWrap(copy _10, int 1)
     goto bb3
@@ -17599,6 +17807,78 @@ body m.UseMut generics=1 params=1 {
     return normal
 }
 == overview.md, ok block 16
+body m.IsDigit generics=0 params=1 {
+  let _0: bool // return
+  let _1: char // param 1 c
+  let _2: bool // temp
+  let _3: char // temp
+  let _4: bool // temp
+  let _5: u32 // temp
+  let _6: u32 // temp
+  bb0:
+    _3 = copy _1
+    _5 = Trunc[u32](copy _3)
+    _6 = SubWrap(copy _5, u32 48)
+    _4 = Lt(copy _6, u32 10)
+    switch copy _4 [0: bb2, _: bb3]
+  bb1:
+    _0 = copy _2
+    scope_end _6
+    scope_end _5
+    scope_end _4
+    scope_end _3
+    scope_end _2
+    return normal
+  bb2:
+    _2 = bool 0
+    goto bb1
+  bb3:
+    _2 = bool 1
+    goto bb1
+  bb4:
+    unreachable
+}
+body m.IsSafe generics=0 params=1 {
+  let _0: bool // return
+  let _1: str // param 1 name
+  let _2: bool // temp
+  let _3: str // temp
+  let _4: bool // temp
+  let _5: bool // temp
+  bb0:
+    _3 = copy _1
+    _4 = Eq(copy _3, const str "GET")
+    switch copy _4 [0: bb3, _: bb2]
+  bb1:
+    _0 = copy _2
+    scope_end _5
+    scope_end _4
+    scope_end _3
+    scope_end _2
+    return normal
+  bb2:
+    _2 = bool 1
+    goto bb1
+  bb3:
+    _5 = Eq(copy _3, const str "HEAD")
+    switch copy _5 [0: bb4, _: bb2]
+  bb4:
+    _2 = bool 0
+    goto bb1
+}
+body m.Use generics=1 params=1 {
+  let _0: void // return
+  let _1: &$0 // param 1 x
+  bb0:
+    return normal
+}
+body m.UseMut generics=1 params=1 {
+  let _0: void // return
+  let _1: mut $0 // param 1 x
+  bb0:
+    return normal
+}
+== overview.md, ok block 17
 body m.Main generics=0 params=1 {
   let _0: void // return
   let _1: &System // param 1 sys
@@ -17664,7 +17944,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 17
+== overview.md, ok block 18
 body m.Add generics=0 params=2 {
   let _0: int // return
   let _1: int // param 1 a
@@ -17772,7 +18052,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 18
+== overview.md, ok block 19
 body m.ByDistance generics=0 params=2 {
   let _0: int // return
   let _1: mut []int // param 1 xs
@@ -17843,7 +18123,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 19
+== overview.md, ok block 20
 body m.Origin generics=0 params=0 {
   let _0: Vec2 // return
   let _1: Vec2 // temp
@@ -17916,7 +18196,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 20
+== overview.md, ok block 21
 body m.Area generics=0 params=1 {
   let _0: f64 // return
   let _1: Shape // param 1 s
@@ -17955,12 +18235,25 @@ body m.Area generics=0 params=1 {
     _2 = const f64 0
     goto bb1
 }
-body m.Unit generics=0 params=0 {
+body m.Six generics=0 params=0 {
   let _0: f64 // return
   let _1: Shape // temp
   let _2: f64 // temp
   bb0:
     _1 = m.Shape.variant1(const f64 2, const f64 3)
+    _2 = call m.Area(copy _1) -> bb1
+  bb1:
+    _0 = copy _2
+    scope_end _2
+    scope_end _1
+    return normal
+}
+body m.Unit generics=0 params=0 {
+  let _0: f64 // return
+  let _1: Shape // s
+  let _2: f64 // temp
+  bb0:
+    _1 = m.Shape.variant1(const f64 1, const f64 1)
     _2 = call m.Area(copy _1) -> bb1
   bb1:
     _0 = copy _2
@@ -17980,7 +18273,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 21
+== overview.md, ok block 22
 body m.Use generics=1 params=1 {
   let _0: void // return
   let _1: &$0 // param 1 x
@@ -18029,7 +18322,7 @@ body m.Width generics=0 params=1 {
     scope_end _3
     return normal
 }
-== overview.md, ok block 22
+== overview.md, ok block 23
 body m.Counter:Add generics=0 params=2 {
   let _0: void // return
   let _1: mut Counter // param 1 self
@@ -18119,7 +18412,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 23
+== overview.md, ok block 24
 body m#impl(m.Shape for m.Square):Area generics=0 params=1 {
   let _0: f64 // return
   let _1: &Square // param 1 self
@@ -18135,11 +18428,11 @@ body m#impl(std.core.Format for m.Square):Format generics=0 params=2 {
   let _1: &Square // param 1 self
   let _2: mut Writer // param 2 w
   let _3: WriteError // temp
-  let _4: (s: f64) // temp
+  let _4: (self.side: f64) // temp
   let _5: void // temp
   bb0:
-    _4 = (s: f64)(copy (*_1).0)
-    _5 = call std.core.Print[(s: f64)](reborrow copy _2, const str "square({s})", copy _4) -> bb2 err try _3 -> bb1
+    _4 = (self.side: f64)(copy (*_1).0)
+    _5 = call std.core.Print[(self.side: f64)](reborrow copy _2, const str "square({self.side})", copy _4) -> bb2 err try _3 -> bb1
   bb1:
     _0 = err(copy _3)
     scope_end _5
@@ -18235,7 +18528,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 25
+== overview.md, ok block 26
 body m.Max generics=1 params=1 {
   let _0: ?$0 // return
   let _1: []$0 // param 1 xs
@@ -18469,7 +18762,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 26
+== overview.md, ok block 27
 body m.Find generics=0 params=2 {
   let _0: ?int // return
   let _1: []int // param 1 xs
@@ -18602,7 +18895,133 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 27
+== overview.md, ok block 28
+body m.First generics=0 params=1 {
+  let _0: ?Shape // return
+  let _1: []Shape // param 1 shapes
+  let _2: int // temp
+  let _3: bool // temp
+  let _4: ?Shape // temp
+  let _5: int // temp
+  let _6: uint // temp
+  let _7: int // temp
+  let _8: uint // temp
+  let _9: bool // temp
+  let _10: ?Shape // temp
+  bb0:
+    _2 = Len(_1)
+    _3 = Eq(copy _2, int 0)
+    switch copy _3 [0: bb2, _: bb1]
+  bb1:
+    _4 = none()
+    _0 = copy _4
+    scope_end _4
+    scope_end _3
+    scope_end _2
+    return normal
+  bb2:
+    goto bb3
+  bb3:
+    scope_end _3
+    scope_end _2
+    _5 = int 0
+    _6 = Trunc[uint](copy _5)
+    _7 = Len(_1)
+    _8 = Trunc[uint](copy _7)
+    _9 = Lt(copy _6, copy _8)
+    switch copy _9 [0: bb4, _: bb5]
+  bb4:
+    panic bounds
+  bb5:
+    _10 = some(copy _1[_5])
+    _0 = copy _10
+    scope_end _10
+    scope_end _9
+    scope_end _8
+    scope_end _7
+    scope_end _6
+    scope_end _5
+    return normal
+}
+body m.Use generics=1 params=1 {
+  let _0: void // return
+  let _1: &$0 // param 1 x
+  bb0:
+    return normal
+}
+body m.UseMut generics=1 params=1 {
+  let _0: void // return
+  let _1: mut $0 // param 1 x
+  bb0:
+    return normal
+}
+body m.WideFirst generics=0 params=1 {
+  let _0: int // return
+  let _1: []Shape // param 1 shapes
+  let _2: ?Shape // temp
+  let _3: u64 // temp
+  let _4: Shape // s
+  let _5: Shape // temp
+  let _6: u64 // temp
+  let _7: int // w
+  let _8: int // h
+  let _9: bool // temp
+  bb0:
+    _2 = call m.First(copy _1) -> bb3
+  bb1:
+    _0 = int 0
+    scope_end _3
+    scope_end _2
+    return normal
+  bb2:
+    unreachable
+  bb3:
+    _3 = Discriminant(_2)
+    switch copy _3 [1: bb4, _: bb5]
+  bb4:
+    _4 = copy (_2 as some).0
+    _5 = copy _4
+    _6 = Discriminant(_5)
+    switch copy _6 [1: bb8, _: bb9]
+  bb5:
+    goto bb1
+  bb6:
+    unreachable
+  bb7:
+    unreachable
+  bb8:
+    _7 = copy (_5 as variant1).0
+    _8 = copy (_5 as variant1).1
+    _9 = Gt(copy _7, copy _8)
+    switch copy _9 [0: bb11, _: bb10]
+  bb9:
+    scope_end _6
+    scope_end _5
+    scope_end _4
+    goto bb1
+  bb10:
+    _0 = copy _7
+    scope_end _9
+    scope_end _8
+    scope_end _7
+    scope_end _6
+    scope_end _5
+    scope_end _4
+    scope_end _3
+    scope_end _2
+    return normal
+  bb11:
+    scope_end _9
+    scope_end _8
+    scope_end _7
+    scope_end _6
+    scope_end _5
+    scope_end _4
+    goto bb1
+  bb12:
+    unreachable
+}
+== overview.md, ok block 29
 body m#impl(std.core.Format for m.Denied):Format generics=0 params=2 {
   let _0: WriteError!void // return
   let _1: &Denied // param 1 self
@@ -18890,7 +19309,111 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 28
+== overview.md, ok block 30
+body m.Save generics=0 params=3 {
+  let _0: NotFound|Other!void // return
+  let _1: Io // param 1 io
+  let _2: str // param 2 path
+  let _3: []u8 // param 3 data
+  let _4: NotFound|Other // temp
+  let _5: File // temp
+  let _6: File // var f
+  let _7: NotFound|Other // temp
+  let _8: mut File // temp
+  let _9: void // temp
+  let _10: void // temp
+  let _11: NotFound|Other // temp
+  let _12: mut File // temp
+  let _13: void // temp
+  let _14: void // temp
+  let _15: NotFound|Other // temp
+  let _16: void // temp
+  let _17: void // temp
+  bb0:
+    _5 = call std.fs.Create(copy _1, copy _2) -> bb2 err try _4 -> bb1
+  bb1:
+    _0 = err(copy _4)
+    scope_end _5
+    scope_end _4
+    return try
+  bb2:
+    _6 = move _5
+    scope_end _5
+    scope_end _4
+    _8 = mut _6
+    _9 = call std.fs.File:WriteAll(move _8, copy _1, copy _3) -> bb4 err try _7 -> bb3
+  bb3:
+    _0 = err(copy _7)
+    onerr_guard _6 -> bb6, bb5
+  bb4:
+    scope_end _9
+    scope_end _8
+    scope_end _7
+    _12 = mut _6
+    _13 = call std.fs.File:Sync(move _12, copy _1) -> bb9 err try _11 -> bb8
+  bb5:
+    scope_end _9
+    scope_end _8
+    scope_end _7
+    scope_end _6
+    return try
+  bb6 (onerr 0):
+    _10 = call std.fs.File:Abandon(move _6) -> bb7
+  bb7 (onerr 0):
+    scope_end _10
+    goto bb5
+  bb8:
+    _0 = err(copy _11)
+    onerr_guard _6 -> bb11, bb10
+  bb9:
+    scope_end _13
+    scope_end _12
+    scope_end _11
+    _16 = call std.fs.File:Close(move _6, copy _1) -> bb14 err try _15 -> bb13
+  bb10:
+    scope_end _13
+    scope_end _12
+    scope_end _11
+    scope_end _6
+    return try
+  bb11 (onerr 0):
+    _14 = call std.fs.File:Abandon(move _6) -> bb12
+  bb12 (onerr 0):
+    scope_end _14
+    goto bb10
+  bb13:
+    _0 = err(copy _15)
+    onerr_guard _6 -> bb16, bb15
+  bb14:
+    scope_end _16
+    scope_end _15
+    _0 = ok()
+    scope_end _6
+    return normal
+  bb15:
+    scope_end _16
+    scope_end _15
+    scope_end _6
+    return try
+  bb16 (onerr 0):
+    _17 = call std.fs.File:Abandon(move _6) -> bb17
+  bb17 (onerr 0):
+    scope_end _17
+    goto bb15
+}
+body m.Use generics=1 params=1 {
+  let _0: void // return
+  let _1: &$0 // param 1 x
+  bb0:
+    return normal
+}
+body m.UseMut generics=1 params=1 {
+  let _0: void // return
+  let _1: mut $0 // param 1 x
+  bb0:
+    return normal
+}
+== overview.md, ok block 31
 body m.Main generics=0 params=1 {
   let _0: OutOfMemory|WriteError!void // return
   let _1: &System // param 1 sys
@@ -19114,7 +19637,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 29
+== overview.md, ok block 32
 body m.Redeemed generics=0 params=0 {
   let _0: int // return
   let _1: Ticket // t
@@ -19156,7 +19679,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 30
+== overview.md, ok block 33
 body m.Borrows generics=0 params=0 {
   let _0: int // return
   let _1: [3]int // var xs
@@ -19361,7 +19884,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 31
+== overview.md, ok block 34
 body m.Longest generics=0 params=2 {
   let _0: str // return
   let _1: str // param 1 a
@@ -19424,7 +19947,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 32
+== overview.md, ok block 35
 body m.Rises generics=0 params=1 {
   let _0: int // return
   let _1: []int // param 1 xs
@@ -19591,7 +20114,7 @@ body m.Window:Next generics=0 params=1 {
     scope_end _6
     return normal
 }
-== overview.md, ok block 33
+== overview.md, ok block 36
 body m.Main generics=0 params=1 {
   let _0: WriteError!void // return
   let _1: &System // param 1 sys
@@ -19738,7 +20261,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 34
+== overview.md, ok block 37
 body m.Main generics=0 params=1 {
   let _0: OutOfMemory|WriteError!void // return
   let _1: &System // param 1 sys
@@ -19917,7 +20440,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 35
+== overview.md, ok block 38
 body m.Add generics=0 params=3 {
   let _0: void // return
   let _1: Io // param 1 io
@@ -20033,7 +20556,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 36
+== overview.md, ok block 39
 body m.Use generics=1 params=1 {
   let _0: void // return
   let _1: &$0 // param 1 x
@@ -20063,7 +20586,7 @@ body m.Vec2:Dot generics=0 params=2 {
     scope_end _3
     return normal
 }
-== overview.md, ok block 37
+== overview.md, ok block 40
 body m#test("a list on the heap") generics=0 params=1 {
   let _0: OutOfMemory!void // return
   let _1: &System // param 1 sys
@@ -20306,7 +20829,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 38
+== overview.md, ok block 41
 body m.Crc32 generics=0 params=0 {
   let _0: [256]u32 // return
   let _1: [256]u32 // temp
@@ -20443,7 +20966,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 39
+== overview.md, ok block 42
 body m.Dump generics=2 params=2 {
   let _0: WriteError!void // return
   let _1: mut Writer // param 1 w
@@ -20564,7 +21087,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== overview.md, ok block 41
+== overview.md, ok block 44
 body m.Main generics=0 params=1 {
   let _0: WriteError!void // return
   let _1: &System // param 1 sys
@@ -22070,7 +22593,7 @@ body m.Main generics=0 params=1 {
   let _9: ?int // o
   let _10: WriteError // temp
   let _11: int // temp
-  let _12: (c: char, len: int, lo: int, n: u8, o: ?int, ok: bool, s: str, x: f64) // temp
+  let _12: (c: char, len: int, n: u8, o: ?int, ok: bool, r.lo: int, s: str, x: f64) // temp
   let _13: void // temp
   bb0:
     _2 = u8 200
@@ -22082,8 +22605,8 @@ body m.Main generics=0 params=1 {
     _8 = (hi: int, lo: int)(int 9, int 1)
     _9 = some(int 4)
     _11 = Len(_7)
-    _12 = (c: char, len: int, lo: int, n: u8, o: ?int, ok: bool, s: str, x: f64)(copy _5, copy _11, copy _8.1, copy _2, copy _9, copy _4, copy _6, copy _3)
-    _13 = call std.core.System:Print[(c: char, len: int, lo: int, n: u8, o: ?int, ok: bool, s: str, x: f64)](copy _1, const str "{n} {x} {ok} {c} {s} {len} {lo} {o}\n", copy _12) -> bb2 err try _10 -> bb1
+    _12 = (c: char, len: int, n: u8, o: ?int, ok: bool, r.lo: int, s: str, x: f64)(copy _5, copy _11, copy _2, copy _9, copy _4, copy _8.1, copy _6, copy _3)
+    _13 = call std.core.System:Print[(c: char, len: int, n: u8, o: ?int, ok: bool, r.lo: int, s: str, x: f64)](copy _1, const str "{n} {x} {ok} {c} {s} {len} {r.lo} {o}\n", copy _12) -> bb2 err try _10 -> bb1
   bb1:
     _0 = err(copy _10)
     scope_end _13
@@ -23961,7 +24484,7 @@ body m.Main generics=0 params=1 {
   let _8: str // title
   let _9: Size // size
   let _10: WriteError // temp
-  let _11: (c: Size, size: Size, title: str) // temp
+  let _11: (before.size.w: int, size.h: int, size.w: int, title: str) // temp
   let _12: void // temp
   bb0:
     _2 = m.Size(int 640, int 480)
@@ -23977,8 +24500,8 @@ body m.Main generics=0 params=1 {
     _8 = copy _7.0
     _9 = copy _7.1
     scope_end _7
-    _11 = (c: Size, size: Size, title: str)(copy _4.1, copy _9, copy _8)
-    _12 = call std.core.System:Print[(c: Size, size: Size, title: str)](copy _1, const str "{title} {size.w}x{size.h}, before {c.w}\n", copy _11) -> bb3 err try _10 -> bb2
+    _11 = (before.size.w: int, size.h: int, size.w: int, title: str)(copy _4.1.0, copy _9.1, copy _9.0, copy _8)
+    _12 = call std.core.System:Print[(before.size.w: int, size.h: int, size.w: int, title: str)](copy _1, const str "{title} {size.w}x{size.h}, before {before.size.w}\n", copy _11) -> bb3 err try _10 -> bb2
   bb2:
     _0 = err(copy _10)
     scope_end _12
@@ -24635,7 +25158,7 @@ body m.Main generics=0 params=1 {
   let _12: int // n
   let _13: Tally // snapshot
   let _14: WriteError // temp
-  let _15: (c: int, n: int, v: int) // temp
+  let _15: (n: int, snapshot.n: int, v: int) // temp
   let _16: void // temp
   bb0:
     _2 = m.Tally(int 0)
@@ -24661,8 +25184,8 @@ body m.Main generics=0 params=1 {
     _12 = copy _11
     scope_end _11
     _13 = copy (*_10)
-    _15 = (c: int, n: int, v: int)(copy _13.0, copy _12, copy _7)
-    _16 = call std.core.System:Print[(c: int, n: int, v: int)](copy _1, const str "{n} {c} {v}\n", copy _15) -> bb6 err try _14 -> bb5
+    _15 = (n: int, snapshot.n: int, v: int)(copy _12, copy _13.0, copy _7)
+    _16 = call std.core.System:Print[(n: int, snapshot.n: int, v: int)](copy _1, const str "{n} {snapshot.n} {v}\n", copy _15) -> bb6 err try _14 -> bb5
   bb5:
     _0 = err(copy _14)
     scope_end _16
@@ -25118,7 +25641,7 @@ body m.Main generics=0 params=1 {
   let _14: int // temp
   let _15: int // r
   let _16: WriteError // temp
-  let _17: (op: Op, r: int) // temp
+  let _17: (op.name: str, r: int) // temp
   let _18: void // temp
   let _19: fn(int): int // square
   let _20: ?fn(int): int // var hook
@@ -25168,8 +25691,8 @@ body m.Main generics=0 params=1 {
     _15 = copy _14
     scope_end _14
     scope_end _13
-    _17 = (op: Op, r: int)(copy _12, copy _15)
-    _18 = call std.core.System:Print[(op: Op, r: int)](copy _1, const str "{op.name}: {r}\n", copy _17) -> bb7 err try _16 -> bb6
+    _17 = (op.name: str, r: int)(copy _12.0, copy _15)
+    _18 = call std.core.System:Print[(op.name: str, r: int)](copy _1, const str "{op.name}: {r}\n", copy _17) -> bb7 err try _16 -> bb6
   bb6:
     _0 = err(copy _16)
     scope_end _18
@@ -25297,7 +25820,7 @@ body m.Main generics=0 params=1 {
   let _10: bool // w
   let _11: WriteError // temp
   let _12: int // temp
-  let _13: (d: f64, n: int, p: (first: int, second: int), w: bool) // temp
+  let _13: (d: f64, n: int, p.first: int, w: bool) // temp
   let _14: void // temp
   bb0:
     _2 = call m.Total(const f64 1.5, const f64 2) -> bb1
@@ -25318,8 +25841,8 @@ body m.Main generics=0 params=1 {
     scope_end _9
     scope_end _8
     _12 = Len(_7)
-    _13 = (d: f64, n: int, p: (first: int, second: int), w: bool)(copy _3, copy _12, copy _6, copy _10)
-    _14 = call std.core.System:Print[(d: f64, n: int, p: (first: int, second: int), w: bool)](copy _1, const str "{d} {p.first} {n} {w}\n", copy _13) -> bb5 err try _11 -> bb4
+    _13 = (d: f64, n: int, p.first: int, w: bool)(copy _3, copy _12, copy _6.0, copy _10)
+    _14 = call std.core.System:Print[(d: f64, n: int, p.first: int, w: bool)](copy _1, const str "{d} {p.first} {n} {w}\n", copy _13) -> bb5 err try _11 -> bb4
   bb4:
     _0 = err(copy _11)
     scope_end _14
@@ -25410,9 +25933,10 @@ body m.Main generics=0 params=1 {
   let _15: int // temp
   let _16: int // temp
   let _17: int // temp
-  let _18: (ax: int, bx: int, id: int, n: int) // temp
-  let _19: void // temp
-  let _20: OutOfMemory|WriteError // temp
+  let _18: int // temp
+  let _19: (a.x: int, b.x: int, id: int, n: int) // temp
+  let _20: void // temp
+  let _21: OutOfMemory|WriteError // temp
   bb0:
     _2 = m.Spot(int 1, int 2)
     _3 = copy _2
@@ -25446,10 +25970,12 @@ body m.Main generics=0 params=1 {
     scope_end _12
     _15 = copy _2.0
     _16 = copy _3.0
-    _17 = call m.Count(move _10) -> bb6
+    _17 = copy _13
+    _18 = call m.Count(move _10) -> bb6
   bb5:
-    _20 = WidenErrors[OutOfMemory|WriteError](copy _14)
-    _0 = err(move _20)
+    _21 = WidenErrors[OutOfMemory|WriteError](copy _14)
+    _0 = err(move _21)
+    scope_end _21
     scope_end _20
     scope_end _19
     scope_end _18
@@ -25465,9 +25991,10 @@ body m.Main generics=0 params=1 {
     scope_end _2
     return try
   bb6:
-    _18 = (ax: int, bx: int, id: int, n: int)(copy _15, copy _16, copy _13, copy _17)
-    _19 = call std.core.System:Print[(ax: int, bx: int, id: int, n: int)](copy _1, const str "{ax} {bx} {n} {id}\n", copy _18) -> bb7 err try _14 -> bb5
+    _19 = (a.x: int, b.x: int, id: int, n: int)(copy _15, copy _16, copy _17, copy _18)
+    _20 = call std.core.System:Print[(a.x: int, b.x: int, id: int, n: int)](copy _1, const str "{a.x} {b.x} {n} {id}\n", copy _19) -> bb7 err try _14 -> bb5
   bb7:
+    scope_end _21
     scope_end _20
     scope_end _19
     scope_end _18
@@ -25915,7 +26442,7 @@ body m.Main generics=0 params=1 {
   let _4: Vec2 // c
   let _5: Line // l
   let _6: WriteError // temp
-  let _7: (a: Vec2, c: Vec2, l: Line) // temp
+  let _7: (a.x: int, a.y: int, c.y: int, l.label: str, l.stop.x: int) // temp
   let _8: void // temp
   bb0:
     _2 = m.Vec2(int 1, int 2)
@@ -25924,8 +26451,8 @@ body m.Main generics=0 params=1 {
     _4 = copy _2
     _2.1 = int 0
     _5 = m.Line(copy _4, copy _3, const str "diagonal")
-    _7 = (a: Vec2, c: Vec2, l: Line)(copy _2, copy _4, copy _5)
-    _8 = call std.core.System:Print[(a: Vec2, c: Vec2, l: Line)](copy _1, const str "{a.x} {a.y} {c.y} {l.stop.x} {l.label}\n", copy _7) -> bb2 err try _6 -> bb1
+    _7 = (a.x: int, a.y: int, c.y: int, l.label: str, l.stop.x: int)(copy _2.0, copy _2.1, copy _4.1, copy _5.2, copy _5.1.0)
+    _8 = call std.core.System:Print[(a.x: int, a.y: int, c.y: int, l.label: str, l.stop.x: int)](copy _1, const str "{a.x} {a.y} {c.y} {l.stop.x} {l.label}\n", copy _7) -> bb2 err try _6 -> bb1
   bb1:
     _0 = err(copy _6)
     scope_end _8
@@ -26027,7 +26554,7 @@ body m.Main generics=0 params=1 {
   let _4: Both[i64] // temp
   let _5: Both[i64] // q
   let _6: WriteError // temp
-  let _7: (p: Both[int], q: Both[i64]) // temp
+  let _7: (p.first: int, q.first: i64) // temp
   let _8: void // temp
   bb0:
     _2 = m.Both(int 1, int 2)
@@ -26037,8 +26564,8 @@ body m.Main generics=0 params=1 {
     _5 = copy _4
     scope_end _4
     scope_end _3
-    _7 = (p: Both[int], q: Both[i64])(copy _2, copy _5)
-    _8 = call std.core.System:Print[(p: Both[int], q: Both[i64])](copy _1, const str "{p.first} {q.first}\n", copy _7) -> bb3 err try _6 -> bb2
+    _7 = (p.first: int, q.first: i64)(copy _2.0, copy _5.0)
+    _8 = call std.core.System:Print[(p.first: int, q.first: i64)](copy _1, const str "{p.first} {q.first}\n", copy _7) -> bb3 err try _6 -> bb2
   bb2:
     _0 = err(copy _6)
     scope_end _8
@@ -26171,7 +26698,7 @@ body m.Main generics=0 params=1 {
   let _16: int // temp
   let _17: int // ec
   let _18: WriteError // temp
-  let _19: (area: int, ec: int, p: Vec2, q: Vec2) // temp
+  let _19: (area: int, ec: int, p.x: int, p.y: int, q.y: int) // temp
   let _20: void // temp
   bb0:
     _2 = int 3
@@ -26210,8 +26737,8 @@ body m.Main generics=0 params=1 {
     _17 = copy _14
     scope_end _16
     scope_end _14
-    _19 = (area: int, ec: int, p: Vec2, q: Vec2)(copy _9, copy _17, copy _4, copy _6)
-    _20 = call std.core.System:Print[(area: int, ec: int, p: Vec2, q: Vec2)](copy _1, const str "{p.x} {p.y} {q.y} {area} {ec}\n", copy _19) -> bb9 err try _18 -> bb8
+    _19 = (area: int, ec: int, p.x: int, p.y: int, q.y: int)(copy _9, copy _17, copy _4.0, copy _4.1, copy _6.1)
+    _20 = call std.core.System:Print[(area: int, ec: int, p.x: int, p.y: int, q.y: int)](copy _1, const str "{p.x} {p.y} {q.y} {area} {ec}\n", copy _19) -> bb9 err try _18 -> bb8
   bb8:
     _0 = err(copy _18)
     scope_end _20
@@ -33002,7 +33529,7 @@ body m.Main generics=0 params=1 {
   let _18: int // sx
   let _19: Vec2 // stop
   let _20: WriteError // temp
-  let _21: (q: int, r: int, rest: int, stop: Vec2, sx: int, vx: int, whole: int, x: int, y: int) // temp
+  let _21: (q: int, r: int, rest: int, stop.x: int, sx: int, vx: int, whole: int, x: int, y: int) // temp
   let _22: void // temp
   bb0:
     _2 = call m.Divide(int 17, int 5) -> bb1
@@ -33033,8 +33560,8 @@ body m.Main generics=0 params=1 {
     _18 = copy _17.0.0
     _19 = copy _17.1
     scope_end _17
-    _21 = (q: int, r: int, rest: int, stop: Vec2, sx: int, vx: int, whole: int, x: int, y: int)(copy _3, copy _4, copy _6, copy _19, copy _18, copy _13, copy _7, copy _10, copy _11)
-    _22 = call std.core.System:Print[(q: int, r: int, rest: int, stop: Vec2, sx: int, vx: int, whole: int, x: int, y: int)](copy _1, const str "{q} {r} {whole} {rest} {x} {y} {vx} {sx} {stop.x}\n", copy _21) -> bb4 err try _20 -> bb3
+    _21 = (q: int, r: int, rest: int, stop.x: int, sx: int, vx: int, whole: int, x: int, y: int)(copy _3, copy _4, copy _6, copy _19.0, copy _18, copy _13, copy _7, copy _10, copy _11)
+    _22 = call std.core.System:Print[(q: int, r: int, rest: int, stop.x: int, sx: int, vx: int, whole: int, x: int, y: int)](copy _1, const str "{q} {r} {whole} {rest} {x} {y} {vx} {sx} {stop.x}\n", copy _21) -> bb4 err try _20 -> bb3
   bb3:
     _0 = err(copy _20)
     scope_end _22
@@ -34534,7 +35061,7 @@ body m.Main generics=0 params=1 {
   let _12: int // n
   let _13: int // w
   let _14: WriteError // temp
-  let _15: (n: int, r: (from: int, len: int), w: int) // temp
+  let _15: (n: int, r.from: int, r.len: int, w: int) // temp
   let _16: void // temp
   bb0:
     _2 = [4]int(int 2, int 3, int 5, int 7)
@@ -34553,8 +35080,8 @@ body m.Main generics=0 params=1 {
     scope_end _9
     scope_end _8
     _13 = Sub(copy _5.1, copy _5.0)
-    _15 = (n: int, r: (from: int, len: int), w: int)(copy _12, copy _7, copy _13)
-    _16 = call std.core.System:Print[(n: int, r: (from: int, len: int), w: int)](copy _1, const str "{n} {w} {r.from} {r.len}\n", copy _15) -> bb2 err try _14 -> bb1
+    _15 = (n: int, r.from: int, r.len: int, w: int)(copy _12, copy _7.0, copy _7.1, copy _13)
+    _16 = call std.core.System:Print[(n: int, r.from: int, r.len: int, w: int)](copy _1, const str "{n} {w} {r.from} {r.len}\n", copy _15) -> bb2 err try _14 -> bb1
   bb1:
     _0 = err(copy _14)
     scope_end _16
@@ -35126,7 +35653,7 @@ body m.Main generics=0 params=1 {
   let _34: str // temp
   let _35: str // w
   let _36: WriteError // temp
-  let _37: (c: int, l: int, n: int, w: str) // temp
+  let _37: (n: int, p.line: int, q.col: int, w: str) // temp
   let _38: void // temp
   let _39: OutOfMemory|WriteError // temp
   bb0:
@@ -35229,8 +35756,8 @@ body m.Main generics=0 params=1 {
     scope_end _21
     scope_end _20
     scope_end _19
-    _37 = (c: int, l: int, n: int, w: str)(copy _3.1, copy _2.0, copy _7, copy _35)
-    _38 = call std.core.System:Print[(c: int, l: int, n: int, w: str)](copy _1, const str "{l} {c} {n} {w}\n", copy _37) -> bb15 err try _36 -> bb14
+    _37 = (n: int, p.line: int, q.col: int, w: str)(copy _7, copy _2.0, copy _3.1, copy _35)
+    _38 = call std.core.System:Print[(n: int, p.line: int, q.col: int, w: str)](copy _1, const str "{p.line} {q.col} {n} {w}\n", copy _37) -> bb15 err try _36 -> bb14
   bb14:
     _39 = WidenErrors[OutOfMemory|WriteError](copy _36)
     _0 = err(move _39)
@@ -39684,11 +40211,12 @@ body m.Main generics=0 params=1 {
   let _20: WriteError // temp
   let _21: str // temp
   let _22: int // temp
-  let _23: &Tree[int] // temp
-  let _24: int // temp
-  let _25: (f: str, front: str, n: int, v: int) // temp
-  let _26: void // temp
-  let _27: OutOfMemory|WriteError // temp
+  let _23: str // temp
+  let _24: &Tree[int] // temp
+  let _25: int // temp
+  let _26: (front: str, p.first: str, p.second: int, v: int) // temp
+  let _27: void // temp
+  let _28: OutOfMemory|WriteError // temp
   bb0:
     _2 = m.Pair(int 1, const str "one")
     _3 = call m.Pair:Swap[int, str](copy _2) -> bb1
@@ -39749,13 +40277,15 @@ body m.Main generics=0 params=1 {
     scope_end _16
     _21 = copy _4.0
     _22 = copy _4.1
-    _23 = &_5
-    _24 = call m.Tree:Or[int](copy _23, int 0) -> bb11
+    _23 = copy _19
+    _24 = &_5
+    _25 = call m.Tree:Or[int](copy _24, int 0) -> bb11
   bb9:
     panic must
   bb10:
-    _27 = WidenErrors[OutOfMemory|WriteError](copy _20)
-    _0 = err(move _27)
+    _28 = WidenErrors[OutOfMemory|WriteError](copy _20)
+    _0 = err(move _28)
+    scope_end _28
     scope_end _27
     scope_end _26
     scope_end _25
@@ -39770,9 +40300,10 @@ body m.Main generics=0 params=1 {
     scope_end _4
     return try
   bb11:
-    _25 = (f: str, front: str, n: int, v: int)(copy _21, copy _19, copy _22, copy _24)
-    _26 = call std.core.System:Print[(f: str, front: str, n: int, v: int)](copy _1, const str "{f} {n} {v} {front}\n", copy _25) -> bb12 err try _20 -> bb10
+    _26 = (front: str, p.first: str, p.second: int, v: int)(copy _23, copy _21, copy _22, copy _25)
+    _27 = call std.core.System:Print[(front: str, p.first: str, p.second: int, v: int)](copy _1, const str "{p.first} {p.second} {v} {front}\n", copy _26) -> bb12 err try _20 -> bb10
   bb12:
+    scope_end _28
     scope_end _27
     scope_end _26
     scope_end _25
@@ -40091,7 +40622,7 @@ body m.Main generics=0 params=1 {
   let _11: Span // temp
   let _12: Span // s
   let _13: WriteError // temp
-  let _14: (hi: int, lo: int, total: int) // temp
+  let _14: (s.hi: int, s.lo: int, total: int) // temp
   let _15: void // temp
   bb0:
     _2 = m.Count(int 0, int 4)
@@ -40114,8 +40645,8 @@ body m.Main generics=0 params=1 {
     _12 = copy _11
     scope_end _11
     scope_end _10
-    _14 = (hi: int, lo: int, total: int)(copy _12.1, copy _12.0, copy _5)
-    _15 = call std.core.System:Print[(hi: int, lo: int, total: int)](copy _1, const str "{total} {lo}..{hi}\n", copy _14) -> bb4 err try _13 -> bb3
+    _14 = (s.hi: int, s.lo: int, total: int)(copy _12.1, copy _12.0, copy _5)
+    _15 = call std.core.System:Print[(s.hi: int, s.lo: int, total: int)](copy _1, const str "{total} {s.lo}..{s.hi}\n", copy _14) -> bb4 err try _13 -> bb3
   bb3:
     _0 = err(copy _13)
     scope_end _15
@@ -40148,27 +40679,25 @@ body m.Sum generics=1 params=1 {
     _2 = int 0
     goto bb1
   bb1:
-    goto bb2
+    _3 = call m.Source.method0[$0](reborrow copy _1) -> bb3
   bb2:
-    _3 = call m.Source.method0[$0](reborrow copy _1) -> bb4
-  bb3:
     _0 = copy _2
     scope_end _2
     return normal
-  bb4:
+  bb3:
     _4 = Discriminant(_3)
-    switch copy _4 [1: bb5, _: bb6]
-  bb5:
+    switch copy _4 [1: bb4, _: bb5]
+  bb4:
     _5 = copy (_3 as some).0
-    scope_end _4
-    scope_end _3
     _2 = Add(copy _2, copy _5)
     scope_end _5
-    goto bb1
-  bb6:
     scope_end _4
     scope_end _3
-    goto bb3
+    goto bb1
+  bb5:
+    scope_end _4
+    scope_end _3
+    goto bb2
 }
 body m.Use generics=1 params=1 {
   let _0: void // return
@@ -40198,11 +40727,11 @@ body m#impl(std.core.Format for m.Box):Format generics=1 params=2 {
   let _1: &Box[$0] // param 1 self
   let _2: mut Writer // param 2 w
   let _3: WriteError // temp
-  let _4: (v: $0) // temp
+  let _4: (self.v: $0) // temp
   let _5: void // temp
   bb0:
-    _4 = (v: $0)(copy (*_1).0)
-    _5 = call std.core.Print[(v: $0)](reborrow copy _2, const str "box({v})", copy _4) -> bb2 err try _3 -> bb1
+    _4 = (self.v: $0)(copy (*_1).0)
+    _5 = call std.core.Print[(self.v: $0)](reborrow copy _2, const str "box({self.v})", copy _4) -> bb2 err try _3 -> bb1
   bb1:
     _0 = err(copy _3)
     scope_end _5
@@ -40294,7 +40823,7 @@ body m.Main generics=0 params=1 {
   let _3: mut Metrics // temp
   let _4: void // temp
   let _5: WriteError // temp
-  let _6: (m: Metrics) // temp
+  let _6: (m.hits: u64, m.misses: u64) // temp
   let _7: void // temp
   bb0:
     _2 = m.Metrics(u64 5, u64 2)
@@ -40303,8 +40832,8 @@ body m.Main generics=0 params=1 {
   bb1:
     scope_end _4
     scope_end _3
-    _6 = (m: Metrics)(copy _2)
-    _7 = call std.core.System:Print[(m: Metrics)](copy _1, const str "{m.hits} {m.misses}\n", copy _6) -> bb3 err try _5 -> bb2
+    _6 = (m.hits: u64, m.misses: u64)(copy _2.0, copy _2.1)
+    _7 = call std.core.System:Print[(m.hits: u64, m.misses: u64)](copy _1, const str "{m.hits} {m.misses}\n", copy _6) -> bb3 err try _5 -> bb2
   bb2:
     _0 = err(copy _5)
     scope_end _7
@@ -41859,7 +42388,7 @@ body m.Main generics=0 params=1 {
   let _13: void // temp
   let _14: WriteError // temp
   let _15: TargetInfo // temp
-  let _16: (p: int) // temp
+  let _16: (Target.pointer_bytes: int) // temp
   let _17: void // temp
   bb0:
     _2 = int 8
@@ -41883,8 +42412,8 @@ body m.Main generics=0 params=1 {
     scope_end _3
     scope_end _2
     _15 = const std.core.Target
-    _16 = (p: int)(copy _15.2)
-    _17 = call std.core.System:Print[(p: int)](copy _1, const str "\n{p}-byte pointers\n", copy _16) -> bb10 err try _14 -> bb9
+    _16 = (Target.pointer_bytes: int)(copy _15.2)
+    _17 = call std.core.System:Print[(Target.pointer_bytes: int)](copy _1, const str "\n{Target.pointer_bytes}-byte pointers\n", copy _16) -> bb10 err try _14 -> bb9
   bb5:
     _0 = err(copy _6)
     scope_end _13
@@ -42067,14 +42596,14 @@ body m.Main generics=0 params=1 {
   let _3: int // temp
   let _4: int // temp
   let _5: &int // temp
-  let _6: (a: int, f: int, s: int) // temp
+  let _6: (Answer: int, Fib40: int, PacketSize: int) // temp
   let _7: void // temp
   bb0:
     _3 = const m.Fib40
     _4 = const m.PacketSize
     _5 = &global m.Answer
-    _6 = (a: int, f: int, s: int)(copy (*_5), copy _3, copy _4)
-    _7 = call std.core.System:Print[(a: int, f: int, s: int)](copy _1, const str "{f} {s} {a}\n", copy _6) -> bb2 err try _2 -> bb1
+    _6 = (Answer: int, Fib40: int, PacketSize: int)(copy (*_5), copy _3, copy _4)
+    _7 = call std.core.System:Print[(Answer: int, Fib40: int, PacketSize: int)](copy _1, const str "{Fib40} {PacketSize} {Answer}\n", copy _6) -> bb2 err try _2 -> bb1
   bb1:
     _0 = err(copy _2)
     scope_end _7
@@ -42151,12 +42680,12 @@ body m.Main generics=0 params=1 {
   let _1: &System // param 1 sys
   let _2: WriteError // temp
   let _3: int // temp
-  let _4: (t: int) // temp
+  let _4: (Total: int) // temp
   let _5: void // temp
   bb0:
     _3 = const m.Total
-    _4 = (t: int)(copy _3)
-    _5 = call std.core.System:Print[(t: int)](copy _1, const str "{t}\n", copy _4) -> bb2 err try _2 -> bb1
+    _4 = (Total: int)(copy _3)
+    _5 = call std.core.System:Print[(Total: int)](copy _1, const str "{Total}\n", copy _4) -> bb2 err try _2 -> bb1
   bb1:
     _0 = err(copy _2)
     scope_end _5
@@ -42791,13 +43320,14 @@ body m.Main generics=0 params=1 {
   let _0: WriteError!void // return
   let _1: &System // param 1 sys
   let _2: WriteError // temp
-  let _3: str // temp
-  let _4: bool // temp
+  let _3: bool // temp
+  let _4: str // temp
   let _5: bool // temp
-  let _6: (has: bool, os: str, w: bool) // temp
+  let _6: (Wide: bool, has: bool, os: str) // temp
   let _7: void // temp
   bb0:
-    _3 = call m.OsName() -> bb2
+    _3 = const m.Wide
+    _4 = call m.OsName() -> bb2
   bb1:
     _0 = err(copy _2)
     scope_end _7
@@ -42808,11 +43338,10 @@ body m.Main generics=0 params=1 {
     scope_end _2
     return try
   bb2:
-    _4 = call m.HasOs() -> bb3
+    _5 = call m.HasOs() -> bb3
   bb3:
-    _5 = const m.Wide
-    _6 = (has: bool, os: str, w: bool)(copy _4, copy _3, copy _5)
-    _7 = call std.core.System:Print[(has: bool, os: str, w: bool)](copy _1, const str "{os} {has} {w}\n", copy _6) -> bb4 err try _2 -> bb1
+    _6 = (Wide: bool, has: bool, os: str)(copy _3, copy _5, copy _4)
+    _7 = call std.core.System:Print[(Wide: bool, has: bool, os: str)](copy _1, const str "{os} {has} {Wide}\n", copy _6) -> bb4 err try _2 -> bb1
   bb4:
     scope_end _7
     scope_end _6
@@ -43005,7 +43534,7 @@ body m.Main generics=0 params=1 {
   let _15: &Pair // temp
   let _16: void // temp
   let _17: WriteError // temp
-  let _18: (f: int, s: int) // temp
+  let _18: (p.first: int, p.second: int) // temp
   let _19: void // temp
   bb0:
     _2 = m.Config(int 8080, const str "localhost", bool 0)
@@ -43053,8 +43582,8 @@ body m.Main generics=0 params=1 {
     scope_end _16
     scope_end _15
     scope_end _14
-    _18 = (f: int, s: int)(copy _12.0, copy _12.1)
-    _19 = call std.core.System:Print[(f: int, s: int)](copy _1, const str "{f} {s}\n", copy _18) -> bb8 err try _17 -> bb7
+    _18 = (p.first: int, p.second: int)(copy _12.0, copy _12.1)
+    _19 = call std.core.System:Print[(p.first: int, p.second: int)](copy _1, const str "{p.first} {p.second}\n", copy _18) -> bb8 err try _17 -> bb7
   bb7:
     _0 = err(copy _17)
     scope_end _19
@@ -46840,12 +47369,12 @@ body m.Main generics=0 params=1 {
   let _5: mut Span // temp
   let _6: void // temp
   let _7: WriteError // temp
-  let _8: (hi: int, lo: int) // temp
+  let _8: (s.hi: int, s.lo: int) // temp
   let _9: void // temp
   let _10: mut Span // temp
   let _11: void // temp
   let _12: WriteError // temp
-  let _13: (hi: int, lo: int) // temp
+  let _13: (s.hi: int, s.lo: int) // temp
   let _14: void // temp
   bb0:
     _2 = m.Span(int 1, int 4)
@@ -46863,8 +47392,8 @@ body m.Main generics=0 params=1 {
   bb4:
     scope_end _6
     scope_end _5
-    _8 = (hi: int, lo: int)(copy _2.1, copy _2.0)
-    _9 = call std.core.System:Print[(hi: int, lo: int)](copy _1, const str "{lo} {hi}\n", copy _8) -> bb6 err try _7 -> bb5
+    _8 = (s.hi: int, s.lo: int)(copy _2.1, copy _2.0)
+    _9 = call std.core.System:Print[(s.hi: int, s.lo: int)](copy _1, const str "{s.lo} {s.hi}\n", copy _8) -> bb6 err try _7 -> bb5
   bb5:
     _0 = err(copy _7)
     scope_end _9
@@ -46881,8 +47410,8 @@ body m.Main generics=0 params=1 {
   bb7:
     scope_end _11
     scope_end _10
-    _13 = (hi: int, lo: int)(copy _2.1, copy _2.0)
-    _14 = call std.core.System:Print[(hi: int, lo: int)](copy _1, const str "{lo} {hi}\n", copy _13) -> bb9 err try _12 -> bb8
+    _13 = (s.hi: int, s.lo: int)(copy _2.1, copy _2.0)
+    _14 = call std.core.System:Print[(s.hi: int, s.lo: int)](copy _1, const str "{s.lo} {s.hi}\n", copy _13) -> bb9 err try _12 -> bb8
   bb8:
     _0 = err(copy _12)
     scope_end _14

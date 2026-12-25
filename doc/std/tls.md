@@ -197,9 +197,7 @@ const Protocols: []str = ["echo/1"]
 // Echo accepts one connection, makes it a TLS server connection, and
 // sends back what it reads.
 Echo(h: &Heap, io: Io, l: &net.Listener, cfg: &tls.Config) {
-    stream := l.Accept(io) else {
-        return
-    }
+    stream := l.Accept(io) else return
     conn := stream.Conn()
     c := tls.Server(h, io, conn, cfg) else {
         conn.Abandon() // on failure the connection stays ours
@@ -252,7 +250,7 @@ export Main(sys: &System): tls.Error|encoding.Error|crypto.Error|WriteError!void
         var buf: [64]u8 = [0; 64]
         n := try c.Read(sys.io, mut buf[..])
         reply := str.From(buf[..n]) else { "?" }
-        try sys.Print("protocol {proto}\nreply {reply}\n", (proto, reply))
+        try sys.Print("protocol {proto}\nreply {reply}\n")
         try c.Close(sys.io) // sends close_notify
     }
 }
@@ -283,9 +281,9 @@ const Protocols: []str = ["imap"]
 // returns the server's first line, copied into a.
 Greeting(h: &Heap, a: &Arena, io: Io, host: str): tls.Error|ReadError|OutOfMemory!str from a {
     var cfg := tls.DefaultConfig // the system's roots
-    cfg.min_version = tls.Version.Tls12
+    cfg.min_version = .Tls12
     cfg.alpn = Protocols
-    addr := try a.Fmt("{host}:993", (host))
+    addr := try a.Fmt("{host}:993")
     stream := try net.Dial(io, addr)
     conn := stream.Conn()
     c := tls.Client(h, io, conn, &cfg, host) else e {
@@ -331,7 +329,7 @@ Home(
     link: &http.Link,
 ): http.Error!void {
     var w := res.Writer()
-    try Print(mut w, "welcome to {name}\n", (name: c.name))
+    try Print(mut w, "welcome to {c.name}\n")
 }
 
 // Main serves https on port 8443 with the chain in cert.pem and the key in

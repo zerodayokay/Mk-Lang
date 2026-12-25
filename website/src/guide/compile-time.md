@@ -25,7 +25,7 @@ Crc32Table(): [256]u32 {
 const Crc32 = Crc32Table() // computed once, while compiling; the program holds only the table
 
 PageSize(): int {
-    if Target.arch == Arch.Arm64 { // a constant condition: the dead branch emits no code
+    if Target.arch == .Arm64 { // a constant condition: the dead branch emits no code
         return 16384
     }
     return 4096
@@ -50,10 +50,12 @@ struct Config {
 
 Dump[A: Fields[Format] + Plain](w: mut Writer, x: A): WriteError!void {
     for name, value in fields(&x) {
-        try w.Str(name)
-        try w.Str("=")
-        try value.Format(w)
-        try w.Str("\n")
+        try {
+            w.Str(name)
+            w.Str("=")
+            value.Format(w)
+            w.Str("\n")
+        }
     }
 }
 

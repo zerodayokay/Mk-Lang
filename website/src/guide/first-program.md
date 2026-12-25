@@ -25,7 +25,7 @@ export Main(sys: &System): int {
         return 2
     }
     path := sys.args[1]
-    sys.Print("counting words in {path}\n", (path)) else {}
+    sys.Print("counting words in {path}\n") else {}
     return 0
 }
 ```
@@ -41,7 +41,7 @@ counting words in poem.txt
 
 - `Main` returns `int` here, and the value is the process's exit status. Status 2 is the usual signal for a usage error.
 - `Print` and `PrintErr` can fail, because writing can fail. `else {}` handles a failure by doing nothing. In a `Main` that returns `int` there is no error to pass up, so the failure has to be handled here.
-- `{path}` in the format string is a *hole*. The record `(path)` fills it. This is short for `(path: path)`. The compiler checks that every hole has a field and every field has a hole.
+- `{path}` in the format string is a *hole*. It names a value in scope, here the local `path`. An expression goes into a record after the string, as in `sys.Print("{n}\n", (n: xs.Len()))`. The compiler checks that every hole names something and that every field of the record has a hole.
 
 ## Read the file
 
@@ -65,7 +65,7 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
             words += 1
         }
     }
-    try sys.Print("{lines} lines, {words} words\n", (lines, words))
+    try sys.Print("{lines} lines, {words} words\n")
 }
 ```
 
@@ -86,9 +86,9 @@ Try opening a file that does not exist. The error reaches `Main` and the process
 $ mk run step2.mk -- missing.txt
 error: fs.NotFound
     at std/fs/fs.mk:18:21
-    at std/fs/fs.mk:46:10
-    at std/fs/fs.mk:71:10
-    at std/fs/fs.mk:98:10
+    at std/fs/fs.mk:44:10
+    at std/fs/fs.mk:69:10
+    at std/fs/fs.mk:96:10
     at step2.mk:9:13
 $ echo $?
 1
@@ -111,9 +111,7 @@ struct Entry {
 
 /// ByCount orders entries by count, highest first, then by word.
 ByCount(a: &Entry, b: &Entry): bool {
-    if a.count != b.count {
-        return a.count > b.count
-    }
+    if a.count != b.count { return a.count > b.count }
     return a.word < b.word
 }
 
@@ -139,15 +137,13 @@ export Main(sys: &System): OutOfMemory|WriteError!int {
     }
     path := sys.args[1]
     text := fs.ReadText(sys.arena, sys.io, path) else e {
-        try sys.PrintErr("wordfreq: cannot read {path}: {e}\n", (path, e))
+        try sys.PrintErr("wordfreq: cannot read {path}: {e}\n")
         return 1
     }
     entries := try Count(sys.arena, text)
     for i, entry in entries {
-        if i == 3 {
-            break
-        }
-        try sys.Print("{count:>3} {word}\n", (count: entry.count, word: entry.word))
+        if i == 3 { break }
+        try sys.Print("{entry.count:>3} {entry.word}\n")
     }
     return 0
 }

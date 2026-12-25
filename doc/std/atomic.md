@@ -213,9 +213,7 @@ RaiseTo(m: &atomic.Atomic[i64], x: i64) {
     var cur := m.Load(atomic.Relaxed)
     for cur < x {
         r := m.CompareExchangeWeak(cur, x, atomic.AcqRel, atomic.Relaxed)
-        if r.ok {
-            return
-        }
+        if r.ok { return }
         cur = r.value // the value another task wrote; no second load
     }
 }
@@ -273,7 +271,7 @@ export Main(sys: &System): WriteError!void {
         }
     }
     st := s.Into() // no guard is left, so the value comes out
-    try sys.Print("{c} records, total {t}\n", (c: st.count, t: st.total))
+    try sys.Print("{st.count} records, total {st.total}\n")
 }
 ```
 

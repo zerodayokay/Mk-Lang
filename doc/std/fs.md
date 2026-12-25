@@ -186,9 +186,9 @@ SaveSafely(
         .Failed(cause) { fail cause }
         .Left(published, ..) {
             if published {
-                try a.Fmt("saved, and another version is at {aside}", (aside))
+                try a.Fmt("saved, and another version is at {aside}")
             } else {
-                try a.Fmt("not saved, and the earlier version is at {aside}", (aside))
+                try a.Fmt("not saved, and the earlier version is at {aside}")
             }
         }
     }
@@ -276,7 +276,7 @@ import std.fs
 export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
     try fs.WriteAll(sys.io, "greeting.txt", "hello\nworld\n".AsBytes())
     text := try fs.ReadText(sys.arena, sys.io, "greeting.txt") // the text lives in sys.arena
-    try sys.Print("{n} bytes\n{text}", (n: text.Len(), text))
+    try sys.Print("{n} bytes\n{text}", (n: text.Len()))
     try fs.Remove(sys.io, "greeting.txt")
 }
 ```
@@ -314,7 +314,7 @@ export Main(sys: &System): fs.Error|WriteError!void {
     lines := ["apples", "pears", "plums"]
     try Save(sys.io, "fruit.txt", lines[..])
     info := try fs.Stat(sys.io, "fruit.txt")
-    try sys.Print("fruit.txt: {size} bytes\n", (size: info.size))
+    try sys.Print("fruit.txt: {info.size} bytes\n")
     try fs.Remove(sys.io, "fruit.txt")
 }
 ```
@@ -350,7 +350,7 @@ export Main(sys: &System): fs.Error|WriteError!void {
         try f.Close(sys.io)
     }
     info := try fs.Stat(sys.io, "app.log")
-    try sys.Print("app.log: {size} bytes\n", (size: info.size))
+    try sys.Print("app.log: {info.size} bytes\n")
     try fs.Remove(sys.io, "app.log")
 }
 ```
@@ -385,10 +385,7 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
     onerr w.Close()
     for entry := try w.Next(sys.arena, sys.io) {
         name := entry.path.Base() // the last element; Path prints its bytes
-        try sys.Print(
-            "{depth} {kind} {name}\n",
-            (depth: entry.depth, kind: KindName(entry.kind), name: &name),
-        )
+        try sys.Print("{entry.depth} {kind} {name}\n", (kind: KindName(entry.kind)))
     }
     w.Close()
     try fs.RemoveAll(sys.io, "demo")

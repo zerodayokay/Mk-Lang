@@ -28,7 +28,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     words := ["arena", "memory"]
     loud := try Shout(&arena, &words)
     for w in loud {
-        try sys.Print("{w}\n", (w)) // prints ARENA, then MEMORY
+        try sys.Print("{w}\n") // prints ARENA, then MEMORY
     }
 }
 ```
@@ -48,7 +48,7 @@ MEMORY
 export Main(sys: &System): OutOfMemory|WriteError!void {
     var arena := try Arena.New(sys.heap)
     names := List[str].New(&arena) // names borrows the arena
-    arena.Free() // <- E0503
+    arena.Free()                   // <- E0503
     try sys.Print("{n}\n", (n: names.Len()))
 }
 ```
@@ -74,9 +74,11 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     a := sys.heap.Alloc()
     var xs := HeapList[int].New(a)
     defer xs.Free(a) // released on every path out of Main
-    try xs.Push(a, 4)
-    try xs.Push(a, 7)
-    try sys.Print("{n}\n", (n: xs.Len()))
+    try {
+        xs.Push(a, 4)
+        xs.Push(a, 7)
+        sys.Print("{n}\n", (n: xs.Len()))
+    }
 }
 ```
 
@@ -136,9 +138,7 @@ Twice(): int {
 
 Maybe(c: bool): int {
     t := Ticket(id: 7) // <- E0402
-    if c {
-        return t.Redeem()
-    }
+    if c { return t.Redeem() }
     return 0
 }
 ```
@@ -169,11 +169,11 @@ Sum(xs: &[3]int): int {
 
 Borrows(): int {
     var xs: [3]int = [1, 2, 3]
-    total := Sum(&xs)  // a shared loan, ended when Sum returns
-    Bump(mut xs[0])    // an exclusive loan of one element
+    total := Sum(&xs) // a shared loan, ended when Sum returns
+    Bump(mut xs[0])   // an exclusive loan of one element
     first := &xs[0]
-    n := *first        // first's last use: its loan ends here
-    xs[1] = 10         // so this write is allowed
+    n := *first // first's last use: its loan ends here
+    xs[1] = 10  // so this write is allowed
     return total + n + xs[1]
 }
 ```
@@ -209,8 +209,8 @@ ReadSlice(xs: []u8): int {
 }
 
 UseRef(w: mut int, buf: mut []u8): int {
-    a := ReadOne(&w)    // explicit shared reborrow of w (same as &*w)
-    WriteOne(mut w)     // explicit exclusive reborrow of w (same as mut *w)
+    a := ReadOne(&w) // explicit shared reborrow of w (same as &*w)
+    WriteOne(mut w)  // explicit exclusive reborrow of w (same as mut *w)
     return a + ReadSlice(&buf) + *w
 }
 ```
@@ -224,9 +224,7 @@ When a function returns something that holds a loan, the caller must know what t
 ```mk
 // verdict: ok
 export Longest(a: str, b: str): str from a, b {
-    if a.Len() > b.Len() {
-        return a
-    }
+    if a.Len() > b.Len() { return a }
     return b
 }
 
@@ -244,9 +242,7 @@ Without `from a, b`, an exported `Longest` does not compile: callers outside the
 ```mk
 // verdict: reject E0601
 export Longest(a: str, b: str): str { // <- E0601
-    if a.Len() > b.Len() {
-        return a
-    }
+    if a.Len() > b.Len() { return a }
     return b
 }
 ```
@@ -265,9 +261,7 @@ struct Window {
 }
 
 Window.Next(mut self): ?[]int {
-    if self.pos + 2 > self.xs.Len() {
-        return none
-    }
+    if self.pos + 2 > self.xs.Len() { return none }
     start := self.pos
     self.pos += 1
     return some(self.xs[start..start + 2]) // a view of xs, not of the window

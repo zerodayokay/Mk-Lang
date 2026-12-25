@@ -38,9 +38,9 @@ export Main(sys: &System): WriteError!void {
     for n in 1..16 {
         label := Label(n)
         if label.Len() > 0 {
-            try sys.Print("{label}\n", (label))
+            try sys.Print("{label}\n")
         } else {
-            try sys.Print("{n}\n", (n))
+            try sys.Print("{n}\n")
         }
     }
 }
@@ -74,12 +74,12 @@ export Main(sys: &System): WriteError!int {
     var total: i64 = 0
     for arg in sys.args[1..] {
         n := arg.ParseInt() else {
-            try sys.PrintErr("sum: not a number: {arg}\n", (arg))
+            try sys.PrintErr("sum: not a number: {arg}\n")
             return 2
         }
         total += n
     }
-    try sys.Print("{total}\n", (total))
+    try sys.Print("{total}\n")
     return 0
 }
 ```

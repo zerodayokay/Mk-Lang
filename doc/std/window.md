@@ -121,10 +121,10 @@ Run(sys: &System): window.Error!void {
             .CloseRequested { return }
             .Key(key: _, layout: _, scancode, down, repeat, mods: _) {
                 if down && !repeat {
-                    _ = sys.Print("key {s}\n", (s: scancode)) else {}
+                    _ = sys.Print("key {scancode}\n") else {}
                 }
             }
-            .Text(ch) { _ = sys.Print("text {c}\n", (c: ch)) else {} }
+            .Text(ch) { _ = sys.Print("text {ch}\n") else {} }
             _ {}
         }
     }
@@ -146,10 +146,10 @@ Step(win: mut window.Window): int {
     }
     held := win.Held()
     var dx := 0
-    if held.IsDown(window.Key.ArrowLeft) || held.IsDown(window.Key.KeyA) {
+    if held.IsDown(.ArrowLeft) || held.IsDown(.KeyA) {
         dx -= 1
     }
-    if held.IsDown(window.Key.ArrowRight) || held.IsDown(window.Key.KeyD) {
+    if held.IsDown(.ArrowRight) || held.IsDown(.KeyD) {
         dx += 1
     }
     return dx
@@ -174,8 +174,7 @@ HandleShell(sys: &System, win: mut window.Window): window.Error!void {
     clip := try win.GetClipboard(sys.arena.Alloc(), sys.io)
     _ = clip.Len()
     try win.SetClipboard(sys.io, "hello")
-    for {
-        ev := win.Poll() else { break }
+    for ev := win.Poll() {
         match ev.kind {
             .Touch(phase, x, y, id) {
                 _ = phase

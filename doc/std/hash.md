@@ -83,9 +83,11 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     sha := hash.Sha256(data) // a [32]u8, on the stack
     try sys.Print("sha256 {h}\n", (h: try encoding.HexEncode(sys.arena, sha[..])))
     b3 := hash.Blake3(data)
-    try sys.Print("blake3 {h}\n", (h: try encoding.HexEncode(sys.arena, b3[..])))
-    try sys.Print("crc32  {c:x}\n", (c: hash.Crc32(data)))
-    try sys.Print("xxh3   {x:x}\n", (x: hash.Xx(data)))
+    try {
+        sys.Print("blake3 {h}\n", (h: try encoding.HexEncode(sys.arena, b3[..])))
+        sys.Print("crc32  {c:x}\n", (c: hash.Crc32(data)))
+        sys.Print("xxh3   {x:x}\n", (x: hash.Xx(data)))
+    }
 }
 ```
 
@@ -120,8 +122,8 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     a := try encoding.HexEncode(sys.arena, head[..])
     b := try encoding.HexEncode(sys.arena, whole[..])
     c := try encoding.HexEncode(sys.arena, full[..])
-    try sys.Print("pieces   {a}\none shot {b}\nsame: {same}\n", (a, b, same: a == b))
-    try sys.Print("with dot {c}\n", (c))
+    try sys.Print("pieces   {a}\none shot {b}\nsame: {same}\n", (same: a == b))
+    try sys.Print("with dot {c}\n")
 }
 ```
 

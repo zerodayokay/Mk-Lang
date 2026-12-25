@@ -197,7 +197,7 @@ export Main(sys: &System): encoding.Error|OutOfMemory|WriteError!void {
     b64 := try encoding.Base64Encode(sys.arena, data, encoding.Base64)
     url := try encoding.Base64Encode(sys.arena, data, encoding.Base64UrlRaw)
     hex := try encoding.HexEncode(sys.arena, data)
-    try sys.Print("base64 {b64}\nurl    {url}\nhex    {hex}\n", (b64, url, hex))
+    try sys.Print("base64 {b64}\nurl    {url}\nhex    {hex}\n")
 
     back := try encoding.HexDecode(sys.arena, hex)
     try sys.Print("hex round trip: {n} bytes\n", (n: back.Len()))
@@ -205,8 +205,8 @@ export Main(sys: &System): encoding.Error|OutOfMemory|WriteError!void {
     // A decode error names the first byte that cannot be there.
     _ = encoding.Base64Decode(sys.arena, "TWs*", encoding.Base64) else e {
         match e {
-            encoding.BadInput(offset) { try sys.Print("bad base64 at byte {offset}\n", (offset)) }
-            _ { try sys.Print("{e}\n", (e)) }
+            encoding.BadInput(offset) { try sys.Print("bad base64 at byte {offset}\n") }
+            _ { try sys.Print("{e}\n") }
         }
         return
     }
@@ -233,9 +233,9 @@ import std.encoding
 
 export Main(sys: &System): OutOfMemory|Utf8Error|WriteError!void {
     s := "a b/c?é".AsBytes()
-    part := try encoding.PercentEncode(sys.arena, s, encoding.PercentSet.Component)      // one URL component
-    form := try encoding.PercentEncode(sys.arena, s, encoding.PercentSet.FormUrlencoded) // a form body
-    try sys.Print("{part}\n{form}\n", (part, form))
+    part := try encoding.PercentEncode(sys.arena, s, .Component)      // one URL component
+    form := try encoding.PercentEncode(sys.arena, s, .FormUrlencoded) // a form body
+    try sys.Print("{part}\n{form}\n")
 
     // Decoding leaves a % without two hex digits as it is, and + as +.
     back := try encoding.PercentDecode(sys.arena, "50%25+off%zz")
@@ -264,21 +264,21 @@ export Main(sys: &System): encoding.Error|OutOfMemory|WriteError!void {
     enc := try encoding.Lookup(" Latin1 ")
     bytes := b"caf\xe9 \x80 10" // é and € in windows-1252
     text := try enc.Decode(sys.arena, bytes)
-    try sys.Print("{name}: {text}\n", (name: enc.Name(), text))
+    try sys.Print("{name}: {text}\n", (name: enc.Name()))
 
     // Bytes that are not UTF-8 become U+FFFD in Decode, an error in DecodeStrict.
     bad := b"ok\xff"
     loose := try encoding.Utf8.Decode(sys.arena, bad)
-    try sys.Print("lossy: {loose}\n", (loose))
+    try sys.Print("lossy: {loose}\n")
     _ = encoding.Utf8.DecodeStrict(sys.arena, bad) else e {
-        try sys.Print("strict: {e}\n", (e))
+        try sys.Print("strict: {e}\n")
     }
 
     // Encode refuses a character the encoding has no bytes for.
     out := try enc.Encode(sys.arena, "naïve")
     try sys.Print("{n} bytes\n", (n: out.Len()))
     _ = enc.Encode(sys.arena, "日本") else e {
-        try sys.Print("encode: {e}\n", (e))
+        try sys.Print("encode: {e}\n")
     }
 }
 ```
@@ -309,12 +309,12 @@ export Main(sys: &System): encoding.Error|OutOfMemory|WriteError!void {
     var d := sjis.Decoder()
     for i in 0..chunks.Len() {
         part := try d.Push(sys.arena, chunks[i], i == chunks.Len() - 1)
-        try sys.Print("chunk {i}: \"{part}\"\n", (i, part))
+        try sys.Print("chunk {i}: \"{part}\"\n")
     }
 
     // std.encoding's own Lookup knows the label but does not build the encoding.
     _ = encoding.Lookup("shift_jis") else e {
-        try sys.Print("encoding.Lookup: {e}\n", (e))
+        try sys.Print("encoding.Lookup: {e}\n")
     }
 }
 ```
@@ -343,13 +343,13 @@ export Main(sys: &System): encoding.BadInput|encoding.TooLarge|WriteError!void {
     var buf: [8]u8 = [0; 8]
     for chunk in [b"\xef\xbb", b"\xbfA\xe2", b"\x82"] {
         piece := try d.Push(mut buf, chunk)
-        try sys.Print("{piece}", (piece))
+        try sys.Print("{piece}")
     }
     _ = d.Finish(mut buf) else e {
-        try sys.Print("\n{e}\n", (e))
+        try sys.Print("\n{e}\n")
     }
     rest := try d.Push(mut buf, b"\xac")
-    try sys.Print("{rest}\n", (rest))
+    try sys.Print("{rest}\n")
     _ = try d.Finish(mut buf)
 }
 ```
@@ -385,12 +385,14 @@ import std.encoding
 export Main(sys: &System): encoding.Error|OutOfMemory|WriteError!void {
     // SEQUENCE { INTEGER 300, [0] { BOOLEAN true } }
     var w := encoding.DerWriter.New(sys.arena)
-    try w.Begin(0x10)              // SEQUENCE
-    try w.Integer(b"\x01\x2c")     // 300, most significant byte first
-    try w.Begin(0x80000000)        // context-specific [0]
-    try w.Primitive(0x01, b"\xff") // BOOLEAN true
-    try w.End()
-    try w.End()
+    try {
+        w.Begin(0x10)              // SEQUENCE
+        w.Integer(b"\x01\x2c")     // 300, most significant byte first
+        w.Begin(0x80000000)        // context-specific [0]
+        w.Primitive(0x01, b"\xff") // BOOLEAN true
+        w.End()
+        w.End()
+    }
     der := try w.Bytes()
 
     // Write it as PEM; ParsePem reads the same text back.
@@ -399,14 +401,15 @@ export Main(sys: &System): encoding.Error|OutOfMemory|WriteError!void {
     pem := "text around a block is skipped\n-----BEGIN EXAMPLE-----\nMAkCAgEsoAMBAf8=\n-----END EXAMPLE-----\n"
     blocks := try encoding.ParsePem(sys.arena, pem)
     block := blocks[0]
-    try sys.Print("{label}, {n} bytes\n", (label: block.label, n: block.der.Len()))
+    try sys.Print("{block.label}, {n} bytes\n", (n: block.der.Len()))
 
     // Walk the elements.
     top := try encoding.DerRead(block.der)
     var it := top.value.Children()
     for child := try it.Next() {
-        try sys.Print("tag {tag} class {class} constructed {c}, {n} content bytes\n",
-            (tag: child.tag, class: child.class, c: child.constructed, n: child.content.Len()))
+        n := child.content.Len()
+        c := child.constructed
+        try sys.Print("tag {child.tag} class {child.class} constructed {c}, {n} content bytes\n")
     }
 }
 ```

@@ -11,9 +11,7 @@ A zero digit is a valid result. Use the optional result to distinguish it from a
 import std.ascii
 
 Pair(s: []u8): ?u8 {
-    if s.Len() != 2 {
-        return none
-    }
+    if s.Len() != 2 { return none }
     hi := ascii.HexValue(s[0]) else return none
     lo := ascii.HexValue(s[1]) else return none
     return some((hi << 4) | lo)

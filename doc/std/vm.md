@@ -155,9 +155,9 @@ export Main(sys: &System): vm.Error|WriteError!void {
         r.Decommit(0, page) // contents and charge dropped, no access
         try r.Commit(0, page)
         try sys.Print("recommitted page reads {v}\n", (v: raw.Read(p)))
-        match r.Protect(page, page, vm.Prot.Read) { // the second page is not committed
+        match r.Protect(page, page, .Read) { // the second page is not committed
             ok(_) {}
-            err(e) { try sys.Print("Protect of an uncommitted page: {e}\n", (e)) }
+            err(e) { try sys.Print("Protect of an uncommitted page: {e}\n") }
         }
         r.Release()
     }

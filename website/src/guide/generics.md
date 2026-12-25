@@ -9,9 +9,7 @@ Functions and types take type parameters in brackets. A parameter's bounds say w
 ```mk
 // verdict: ok
 Max[T: Ord + Plain](xs: []T): ?T {
-    if xs.Len() == 0 {
-        return none
-    }
+    if xs.Len() == 0 { return none }
     var best := xs[0]
     for x in xs {
         if best.Less(&x) { // Ord's one method
@@ -43,7 +41,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     try s.Push(2)
     nums := [4, 9, 2]
     top := s.Pop().Must() + Max(&nums).Must()
-    try sys.Print("{top}\n", (top))
+    try sys.Print("{top}\n")
 }
 ```
 

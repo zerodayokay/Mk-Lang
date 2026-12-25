@@ -11,15 +11,15 @@ Every value has a type known at compile time. Mk converts nothing implicitly: an
 ```mk
 // verdict: ok
 export Main(sys: &System): WriteError!void {
-    n: u8 = 200 // an integer of the expected type
-    x := 2.5 // a float: f64
-    ok := n > 100 // a bool
-    c := 'λ' // a char
-    s := "Mk" // a str
-    a := [1, 2, 3] // an array: [3]int
+    n: u8 = 200         // an integer of the expected type
+    x := 2.5            // a float: f64
+    ok := n > 100       // a bool
+    c := 'λ'            // a char
+    s := "Mk"           // a str
+    a := [1, 2, 3]      // an array: [3]int
     r := (lo: 1, hi: 9) // a record
-    o: ?int = some(4) // an optional
-    try sys.Print("{n} {x} {ok} {c} {s} {len} {lo} {o}\n", (n, x, ok, c, s, len: a.Len(), lo: r.lo, o))
+    o: ?int = some(4)   // an optional
+    try sys.Print("{n} {x} {ok} {c} {s} {len} {r.lo} {o}\n", (len: a.Len()))
 }
 ```
 
@@ -52,12 +52,12 @@ You declare more with `struct`, `enum` and `error` ([structs and enums](./struct
 ```mk
 // verdict: ok
 export Main(sys: &System): WriteError!void {
-    a: u8 = 250 // a literal takes the type it is expected to have
+    a: u8 = 250    // a literal takes the type it is expected to have
     b := 1_000_000 // nothing expected: int
-    c := a +% 10 // wrapping add: 260 wraps to 4
-    d := -7 / 2 // division truncates toward zero
-    e := -7 % 2 // the remainder has the sign of the dividend
-    try sys.Print("{a} {b} {c} {d} {e}\n", (a, b, c, d, e))
+    c := a +% 10   // wrapping add: 260 wraps to 4
+    d := -7 / 2    // division truncates toward zero
+    e := -7 % 2    // the remainder has the sign of the dividend
+    try sys.Print("{a} {b} {c} {d} {e}\n")
 }
 ```
 
@@ -86,12 +86,12 @@ export Main(sys: &System): WriteError!void {
     c := 'é'
     nl := '\n'
     smile := '\u{1F600}'
-    code := u32(c) // a char widens to any integer of 32 bits or more
-    byte := b'A' // a u8
-    letter := char(byte) // a u8 widens to a char
+    code := u32(c)                 // a char widens to any integer of 32 bits or more
+    byte := b'A'                   // a u8
+    letter := char(byte)           // a u8 widens to a char
     next := Cast[char](u32(c) + 1) // back from an integer: Cast checks the value
-    later := c < 'z' // chars compare by scalar value
-    try sys.Print("{c} {code} {byte} {letter} {next} {later} {smile}{nl}", (c, code, byte, letter, next, later, smile, nl))
+    later := c < 'z'               // chars compare by scalar value
+    try sys.Print("{c} {code} {byte} {letter} {next} {later} {smile}{nl}")
 }
 ```
 
@@ -115,16 +115,16 @@ There are three explicit forms:
 // verdict: ok
 export Main(sys: &System): WriteError!void {
     small: i32 = 300
-    a := i64(small) // widening: every i32 fits an i64
-    b := f64(small) // every i32 is exact in an f64
+    a := i64(small)          // widening: every i32 fits an i64
+    b := f64(small)          // every i32 is exact in an f64
     c := Cast[u8](small / 2) // 150 fits a u8
-    d := Trunc[u8](small) // the low 8 bits: 300 is 0x12C, so 0x2C
-    e := Cast[i32](-2.7) // toward zero
-    f := Cast[f32](0.1) // rounded to the nearest f32
-    g := u8(200) // a constant that fits needs no Cast
-    try sys.Print("{a} {b} {c} {d} {e} {f} {g}\n", (a, b, c, d, e, f, g))
+    d := Trunc[u8](small)    // the low 8 bits: 300 is 0x12C, so 0x2C
+    e := Cast[i32](-2.7)     // toward zero
+    f := Cast[f32](0.1)      // rounded to the nearest f32
+    g := u8(200)             // a constant that fits needs no Cast
+    try sys.Print("{a} {b} {c} {d} {e} {f} {g}\n")
     h := Cast[u8](small) // 300 does not fit a u8
-    try sys.Print("{h}\n", (h))
+    try sys.Print("{h}\n")
 }
 ```
 
