@@ -53,7 +53,7 @@ A comma joins conditions whose names the later ones and the block may use. One `
 if n := Port(s), n > 0, shape is .Rect(w, h) { ... } else { ... }
 ```
 
-Between tests that bind nothing, write `&&`. `if target.os == .windows && x { ... }` now skips its block on other targets, as the nested `if` always did. [Conditions with a comma](doc/reference.md#conditions-with-a-comma).
+Between tests that bind nothing, write `&&`. `if Target.os == .Windows && x { ... }` now skips its block on other targets, as the nested `if` always did. [Conditions with a comma](doc/reference.md#conditions-with-a-comma).
 
 ### Added: `.Variant` in expressions
 
@@ -74,7 +74,7 @@ Development, test and checked builds show the condition and both sides of a comp
 - `mk fmt` writes try blocks for three or more `try` lines in a row (and turns shorter blocks back into lines), joins an `if` that stands alone inside another, puts a guard such as `if c { return x }` on one line when it fits, and writes `P(x)` for `P(x: x)` and `else return` for `else { return }`. The [table of rewrites](doc/tools.md#mk-fmt) has them all.
 - `mk fix --canonical` does what needs types: `.Variant` for `Type.Variant`, format records into holes, a one-pattern `match` into `is`, `p.f` for `(*p).f`, `xs[i]` for `xs[int(i)]`, and no `_ = param` that only silenced an old rule. The compiler checks every rewrite before it is written, and the result is formatted.
 - Both write a form only where the package's `mk` version has it. To upgrade a package, run `mk fix --canonical --all-targets --mk 0.16`: it raises the version in `pkg.mk`, covers the files of every target, and ends with `mk fmt`. The old spellings go on working, so a package can stay where it is.
-- `mk fix --canonical --std` works on the standard library itself.
+- `mk fix --canonical --std std.<module>` works on the standard library itself, for those who work on it.
 
 ### Changed: smaller repairs
 
