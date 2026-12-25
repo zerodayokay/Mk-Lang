@@ -1689,8 +1689,9 @@ backtrace:
 | `match o { some(x) { ... } none { ... } }` | Handle both cases |
 | `o.Must()` | The value, or a panic |
 | `o.IsSome()`, `o.IsNone()` | Test without taking the value |
+| `o is some(3)` | Test the value against a [pattern](#x-is-p) |
 
-- Optionals have no `==`. `o == none` is E0308, and its message names `.IsNone()`.
+- Optionals have no `==`. `o == none` is E0308, and its message names `.IsNone()`. `o is none`, `o is some(_)` and `o is some(x)` are E0101 with `o.IsNone()`, `o.IsSome()` and `if x := o` as the fix.
 - `try` does not work on an optional (E0804): there is no error to pass on. Use `else` or `if x := o`.
 - `?&T`, `?mut T` and `?fn(...)` are pointer-sized (8 bytes), and `?str`, `?[]T` and `?mut []T` keep the 16-byte layout of their inner type: `none` is the null data address, with zero tag bytes. Other optionals add a tag, so `?int` is 16 bytes.
 - `?T` has the kind of `T`, so a `?Res` must be consumed like a `Res`. Optionals nest: `??int` can be `some(none)`.
@@ -3595,7 +3596,9 @@ export Main(sys: &System): WriteError!void {
 - `if pat := e` (and `if var pat := e`) destructures the unwrapped payload with any irrefutable record, struct, or array pattern: `if (a, b) := opt`, `if Point(x, ..) := opt`, `if var [a, b] := opt`. A destructuring condition binds by value only (`&e` and `mut e` are E0306).
 - `if x := &e` binds a `&T` to the payload, and `if x := mut e` a `mut T` through which you change it.
 - `e` must be an optional (E0307). For an `E!T`, use [`else`](#else) or [`match`](#match-on-a-result).
-- `if T is u8 { }` tests a type parameter at compile time. See [specialization](#specialization-if-t-is).
+- A comma joins conditions: `if x := e, x > 0, y := f(x) { }`. The parts run left to right, and the first that fails skips the rest. A later part and the block see the names of the parts before it; the `else` runs whichever part failed, and sees none of them. A part is a `bool` or a binding. See [below](#conditions-with-a-comma).
+- `if x is P { }` tests a value against a pattern, and may name its parts. See [`x is P`](#x-is-p).
+- `if T is u8 { }` tests a type parameter at compile time. It stands alone: it is no part of a comma list (E0101). See [specialization](#specialization-if-t-is).
 - Used as an expression, an `if` with an `else` gives a value, as an operand too. See [below](#if-match-and-else-as-values).
 
 ```mk
@@ -3646,6 +3649,119 @@ Peek(opt: ?Point): int {
         return x
     }
     return 0
+}
+```
+
+#### Conditions with a comma
+
+`,` means what `&&` means, and its parts may also bind names. It replaces an `if` inside an `if`.
+
+```mk
+// verdict: ok
+Port(text: str): ?int {
+    n := text.ParseInt() else { return none }
+    return some(int(n))
+}
+
+Label(text: str, low: int): str {
+    if n := Port(text), n >= low, n < 65536 { // n is in scope from here on
+        return if n < 1024 { "system" } else { "user" }
+    } else { // one else for all three parts, without n
+        return "no port"
+    }
+}
+
+export Main(sys: &System): WriteError!void {
+    try sys.Print("{a}, {b}, {c}\n", (a: Label("80", 1), b: Label("8080", 1), c: Label("x", 1)))
+}
+```
+
+```text
+system, user, no port
+```
+
+- What a part opened ends, in reverse order, when a later part fails. A linear value that a part named is lost there, so it is E0402: ask the other questions first, or name it in the last part.
+- `for` conditions take no comma. Write `for { if a, b { } else { break } }`.
+- Without an `else`, `if a, b { }`, `if a && b { }` and `if a { if b { } }` are one program. A part that is false at compile time, such as `target.os == "windows"` elsewhere, drops the code of the parts after it and of the block.
+
+```mk
+// verdict: reject E0402
+linear struct Lease {
+    n: int
+}
+
+Lease.End(self) {
+    Lease(n: _) := self
+}
+
+Renew(l: ?Lease, now: int) {
+    if held := l, held.n > now { // <- E0402
+        held.End()
+    }
+}
+```
+
+### `x is P`
+
+`x is P` is a `bool`: whether `match x` would take the arm `P`. Every [pattern](#6-patterns) may stand there.
+
+```mk
+// verdict: ok
+enum Shape {
+    Circle(r: int)
+    Rect(w: int, h: int)
+    Empty
+}
+
+error Missing
+error Denied(by: int)
+
+Open(n: int): Missing|Denied!int {
+    if n == 0 { fail Missing }
+    if n < 0 { fail Denied(by: -n) }
+    return n
+}
+
+Area(s: Shape): int {
+    if s is .Rect(w, h), w > 0 { // names its parts, for the later parts and the block
+        return w * h
+    }
+    return if s is .Circle(r) { 3 * r * r } else { 0 }
+}
+
+export Main(sys: &System): WriteError!void {
+    s := Shape.Rect(w: 2, h: 5)
+    round := s is .Circle | .Empty
+    digit := 'x' is '0'..':'
+    denied := Open(-4) is err(Denied(by: 4)) && !(Open(1) is err(Missing))
+    try sys.Print("{a} {round} {digit} {denied}\n", (a: Area(s), round, digit, denied))
+}
+```
+
+```text
+10 false false true
+```
+
+- `is` binds like a comparison and does not chain. `|` after it goes on with the pattern: `x is 1 | 2`.
+- A test that names nothing works wherever a `bool` does. It reads `x` where it stands and moves nothing. A field that a pattern leaves out needs no name: `.Circle` and `.Circle(r: _)` ask the same.
+- A test that names parts must be the whole condition of an `if`, or a part of its comma list, since the names need a block to live in. Elsewhere (after `&&`, `||` or `!`, as an argument, in a `for` condition) it is E0101. After `&&` the fix is a comma. The names move, copy or borrow as an arm of `match x` does, and `&x is P` and `mut x is P` borrow.
+- An [`E!T`](#results-et) is tested for one error or one value: `F() is err(Missing)`, `F() is ok(0)`. `ok(_)`, `ok(v)`, `err(_)` and `err(e)` say only whether there was an error: they are E0101, and `F() else e { }` handles it.
+- A pattern that takes every value is E0306. A name in a pattern is a new name, so `x is y` is always true: write `x == y` to compare.
+
+```mk
+// verdict: reject E0306
+Same(x: int, y: int): bool {
+    return x is y // <- E0306
+}
+```
+
+```mk
+// verdict: reject E0101
+Big(p: ?Point, on: bool): bool {
+    if on && p is some(Point(x, y: 0)) { // <- E0101
+        return x > 9
+    }
+    return false
 }
 ```
 
@@ -4334,13 +4450,13 @@ Pick(c: bool, n: i32): i32 {
 
 | Code | Name | Section |
 |---|---|---|
-| E0101 | syntax | [bindings](#bindings), [assignment](#assignment), [ranges](#counting-with-a-range), [labels](#break-continue-and-labels), [values](#if-match-and-else-as-values) |
+| E0101 | syntax | [bindings](#bindings), [assignment](#assignment), [ranges](#counting-with-a-range), [labels](#break-continue-and-labels), [values](#if-match-and-else-as-values), [conditions](#conditions-with-a-comma), [tests](#x-is-p) |
 | E0201 | unknown-name | [labels](#break-continue-and-labels) |
 | E0206 | duplicate-name | [bindings](#bindings) |
 | E0208 | unused | [bindings](#bindings) |
 | E0209 | unused-result | [expression statements](#expression-statements) |
 | E0301 | type-mismatch | [`if`](#if), [ranges](#counting-with-a-range), [loops over slices](#loops-over-slices), [iterators](#iterators), [`return`](#return) |
-| E0306 | non-exhaustive | [`match`](#match) |
+| E0306 | non-exhaustive | [`match`](#match), [tests](#x-is-p) |
 | E0307 | not-optional | [`if`](#if), [conditional loops](#conditional-loops) |
 | E0310 | arm-without-value | [values](#if-match-and-else-as-values) |
 | E0311 | value-if-without-else | [values](#if-match-and-else-as-values) |
@@ -4362,7 +4478,7 @@ Pick(c: bool, n: i32): i32 {
 
 ## 6. Patterns
 
-A pattern describes the shape of a value and names its parts. Patterns appear in four places: the arms of a `match`, a destructuring binding `p := e`, an optional-binding condition (`if pat := opt`, `for pat := opt`), and the head of a `for ... in` loop (`for pat in xs`). An array pattern `[a, b]` appears in destructuring bindings, optional-binding conditions, and `for ... in` loop heads.
+A pattern describes the shape of a value and names its parts. Patterns appear in five places: the arms of a `match`, a test [`x is P`](#x-is-p), a destructuring binding `p := e`, an optional-binding condition (`if pat := opt`, `for pat := opt`), and the head of a `for ... in` loop (`for pat in xs`). An array pattern `[a, b]` appears in destructuring bindings, optional-binding conditions, and `for ... in` loop heads.
 
 ```mk
 // verdict: ok
@@ -4389,7 +4505,7 @@ Class(c: char): int {
 | `.Empty`, `.Move(dx)`, `.Move(dx, ..)` | A variant. Fields left out (with or without trailing `..`) match anything |
 | `Shape.Rect(w, h)` | A variant, with its enum named |
 | `Vec2(x: 0, y)` | A struct, by its fields |
-| `NotFound(id)`, `NotFound` | An error, in a `match` on an error set |
+| `NotFound(id)`, `NotFound` | An error, of an error set |
 | `some(x)`, `none`, `ok(v)`, `err(e)` | An optional or a result |
 | `1`, `-1`, `true`, `"text"`, `'a'` | A literal |
 | `Limit`, `codes.OpAdd` | A named const, by its value ([literals](#literal-patterns)) |
@@ -5277,7 +5393,7 @@ TagOnly[T](b: Boxed[T]): int {
 | E0208 | unused | A binding that is never used ([bindings](#bindings-and-wildcards)) |
 | E0301 | type-mismatch | A pattern whose type is not the value's, such as `.Move(dx: "x")`; a const of a type a literal cannot have ([literals](#literal-patterns)); an array pattern on a value that is not an array of known length, or a record pattern on an array ([destructuring](#destructuring)) |
 | E0305 | field-names | A destructure that neither names every field nor ends with `..`; an array pattern that does not name every element ([destructuring](#destructuring)) |
-| E0306 | non-exhaustive | A `match` that misses values; a destructure that can fail; a destructuring `if`/`for` condition on `&e` or `mut e` ([exhaustiveness](#exhaustiveness)) |
+| E0306 | non-exhaustive | A `match` that misses values; a test that is [always true](#x-is-p); a destructure that can fail; a destructuring `if`/`for` condition on `&e` or `mut e` ([exhaustiveness](#exhaustiveness)) |
 | E0308 | no-operator | A float literal or a float const as a pattern ([literals](#literal-patterns)) |
 | E0309 | record-names | A field name the type does not have ([variants](#variant-patterns)) |
 | E0315 | empty-range | A range whose low end is not below its high end ([ranges](#range-patterns)) |
@@ -5316,7 +5432,7 @@ Operators bind in this order, tightest first. Operators of one row group left to
 | Prefix | `- ! ~ & mut * try` |
 | Multiply | `* / % *% << >> &` |
 | Add | `+ - +% -% \| ^` |
-| Compare, no chaining | `== != < <= > >=` |
+| Compare, no chaining | `== != < <= > >=`, `x is P` |
 | Logic | `&&`, then `\|\|` |
 | Fallback | `e else { }`, `e else x { }` |
 

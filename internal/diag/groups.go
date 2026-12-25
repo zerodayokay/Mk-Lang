@@ -30,7 +30,7 @@ type GroupForm struct {
 var groupForms = [...]GroupForm{
 	{E0101, PhaseParse, "lexer and parser forms", "syntax"},
 	{E0101, PhaseNames, "forms only resolution decides", "resolve"},
-	{E0101, PhaseTypes, "an index form for i, x in over an iterator, which only the source's type decides", "check"},
+	{E0101, PhaseTypes, "an index form for i, x in over an iterator, and a test `x is P` of an optional or a result, which only the type decides", "check"},
 	{E0204, PhaseNames, "qualified item names", "resolve"},
 	{E0204, PhaseTypes, "members, construction, destructuring", "check"},
 	{E0206, PhaseImports, "case-only file names and two directories with one import path", "driver"},

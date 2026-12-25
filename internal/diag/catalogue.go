@@ -160,7 +160,7 @@ type Entry struct {
 var catalogue = [...]Entry{
 	{E0000, "internal-error", "None"},
 	{E0001, "toolchain", "Alternatives"},
-	{E0101, "syntax", "Alternatives"},
+	{E0101, "syntax", "Alternatives; proven for `o is none`, `o is some(x)`, and for `&&` before a test that names a part"},
 	{E0102, "reserved-word", "Proven: rename, for a keyword-named local or parameter whose every use is certain; alternatives otherwise, as where `return (x)` may be the statement or a call"},
 	{E0201, "unknown-name", "Proven if one export matches: add import"},
 	{E0202, "unknown-module", "Alternatives"},
