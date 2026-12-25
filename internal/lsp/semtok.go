@@ -360,6 +360,18 @@ func (s *Server) semanticData(f srcFile) []uint32 {
 		data = append(data, uint32(dl), uint32(dc), uint32(pe.Character-ps.Character), uint32(cl), uint32(mods))
 		prevLine, prevChar = ps.Line, ps.Character
 	}
+	lines := func(start, end int, cl tokClass, mods int) {
+		for a := start; a < end; {
+			b := a
+			for b < end && text[b] != '\n' {
+				b++
+			}
+			if b > a {
+				emit(a, b, cl, mods)
+			}
+			a = b + 1
+		}
+	}
 	for _, t := range f.toks {
 		cl := class(text, t)
 		mods := 0
@@ -368,18 +380,10 @@ func (s *Server) semanticData(f srcFile) []uint32 {
 				cl, mods = tokClass(nc[0]), nc[1]
 			}
 		}
-		if cl == classNone {
-			continue
-		}
-		for a := t.Start; a < t.End; {
-			b := a
-			for b < t.End && text[b] != '\n' {
-				b++
-			}
-			if b > a {
-				emit(a, b, cl, mods)
-			}
-			a = b + 1
+		if t.Kind == tString {
+			stringPieces(text, t, names, lines)
+		} else if cl != classNone {
+			lines(t.Start, t.End, cl, mods)
 		}
 	}
 	return data

@@ -22,7 +22,7 @@ func TestE0706_FormatString(t *testing.T) {
 		{"fizz", pre + "\ttry Print(mut out, \"fizzbuzz\\n\", ())\n\ttry Print(mut out, \"{i}\\n\", (i))\n}\n", ""},
 		{"wc", pre + "\ttry Print(mut out, \"{word} {count}\\n\", (word: s, count: i))\n}\n", ""},
 		{"braces and specs", pre + "\ttry Print(mut out, \"{{{i:x}}} {x:.2} {i}\", (i, x))\n}\n", ""},
-		{"hole names no field", pre + "\ttry Print(mut out, \"{x} {y}\\n\", (x: 1))\n}\n", "E0706@2:21"},
+		{"hole names no field", pre + "\ttry Print(mut out, \"{x} {y}\\n\", (x: 1))\n}\n", "E0201@2:27"},
 		{"field used by no hole", pre + "\ttry Print(mut out, \"{x}\\n\", (x: 1, z: 2))\n}\n", "E0706@2:21"},
 		{"lone open", pre + "\ttry Print(mut out, \"{i\", (i))\n}\n", "E0706@2:21"},
 		{"lone close", pre + "\ttry Print(mut out, \"i}\", (i))\n}\n", "E0706@2:21"},
@@ -33,11 +33,11 @@ func TestE0706_FormatString(t *testing.T) {
 		{"named const", "const Fmt = \"{i}\"\n" + pre + "\ttry Print(mut out, Fmt, (i))\n}\n", ""},
 		{"named const mismatch", "const Fmt: str = \"{j}\"\n" + pre + "\ttry Print(mut out, Fmt, (i))\n}\n", "E0706@3:21"},
 		{"generic argument", "G[A: Fields[Format] + Plain](var out: Writer, a: A): WriteError!void {\n\ttry Print(mut out, \"{i}\", a)\n}\n", "E0706@2:21"},
-		{"arena fmt", "F(a: &Arena, i: int): OutOfMemory!str {\n\treturn try a.Fmt(\"{i} {j}\", (i))\n}\n", "E0706@2:19"},
+		{"arena fmt", "F(a: &Arena, i: int): OutOfMemory!str {\n\treturn try a.Fmt(\"{i} {j}\", (i))\n}\n", "E0201@2:25"},
 	}
 	runBodyCases(t, cases)
 	w := newWorld(t, true)
-	b := checkBody(t, w, "E0706@2:21", pre+"\ttry Print(mut out, \"{x} {y}\\n\", (x: 1))\n}\n")
+	b := checkBody(t, w, "E0706@3:21", "const Fmt = \"{x} {y}\"\n"+pre+"\ttry Print(mut out, Fmt, (x: 1))\n}\n")
 	d := b.bodyDiags(t)[0]
 	if fact(d, "problem") != "hole names no field: y" || fact(d, "holes") != "[x y]" || fact(d, "fields") != "[x]" {
 		t.Fatalf("facts:\n%s", dump(w, []*diag.Diagnostic{d}))

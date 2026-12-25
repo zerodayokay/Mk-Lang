@@ -19,12 +19,50 @@ import (
 	"mk/internal/types"
 )
 
-// Keys of the trace hooks release drops.
-var traceHooks = map[string]bool{"std.rt.TraceFail": true, "std.rt.TraceTry": true}
+// Keys of the hooks release drops: the trace's, and the two a failing Assert
+// calls (internal/lower assert.go).
+const (
+	keyAssertText  = "std.rt.AssertText"
+	keyAssertSides = "std.rt.AssertSides"
+)
+
+var traceHooks = map[string]bool{"std.rt.TraceFail": true, "std.rt.TraceTry": true, keyAssertText: true, keyAssertSides: true}
+
+// assertHook reports whether item is one of Assert's two hooks.
+func (bl *builder) assertHook(item types.ItemID) bool {
+	k := bl.env.Items().Get(item).Key.String()
+	return k == keyAssertText || k == keyAssertSides
+}
+
+// resolveAssert settles the hook call t that ends blk, a failing Assert's
+// block. Release drops it with the statements that made its arguments, so
+// the block is the bare panic it leads to. Else it stays, and the panic
+// behind it is unreachable: neither hook returns. AssertSides of a T with no
+// Format is AssertText, whose arguments are its first two.
+func (bl *builder) resolveAssert(blk *mir.Block, t *mir.Terminator) {
+	b := bl.b
+	if bl.opt.Profile == types.Release {
+		blk.Stmts = nil
+		*t = mir.Terminator{Kind: mir.TermGoto, Span: t.Span, Target: t.Target}
+		return
+	}
+	if args := b.GenericArgs[t.Callee.Fn.Args.Start:t.Callee.Fn.Args.End()]; len(args) == 1 && !bl.isFormat(args[0].Type) {
+		text, ok := bl.env.Items().ByKey(types.ItemKey("std.rt", "AssertText"))
+		if !ok {
+			ice("std.rt has AssertSides and no AssertText")
+		}
+		blk.Stmts = nil
+		t.Callee.Fn = mir.FnRef{Item: text}
+		t.Args.Len = 2
+	}
+	if p := &b.Blocks[t.Target].Term; p.Kind == mir.TermPanic {
+		*p = mir.Terminator{Kind: mir.TermUnreachable, Span: p.Span}
+	}
+}
 
 // needsRewrite reports whether a non-generic body still holds a construct
-// mono resolves per instance: an onerr guard, or in release a contract check
-// or trace hook call.
+// mono resolves per instance: an onerr guard, an Assert's hook
+// call, or in release a contract check or trace hook call.
 func (bl *builder) needsRewrite() bool {
 	if bl.sig != nil && (bl.sig.IsGPU() || bl.sig.IsShader()) {
 		return true
@@ -44,7 +82,8 @@ func (bl *builder) needsRewrite() bool {
 			if t.Callee.Kind == mir.CallDirect && bl.freeCallOf(t.Callee.Fn.Item) != freeNone {
 				return true // HasFree (release.go)
 			}
-			if bl.opt.Profile == types.Release && t.Callee.Kind == mir.CallDirect && bl.droppedInRelease(t.Callee.Fn.Item) != dropNone {
+			if t.Callee.Kind == mir.CallDirect && (bl.assertHook(t.Callee.Fn.Item) ||
+				bl.opt.Profile == types.Release && bl.droppedInRelease(t.Callee.Fn.Item) != dropNone) {
 				return true
 			}
 		}
@@ -81,7 +120,7 @@ const (
 	// dropContract: a requires, ensures or invariant predicate; its
 	// destination becomes true.
 	dropContract
-	// dropTrace: TraceFail or TraceTry; nothing is assigned.
+	// dropTrace: a trace or Assert hook; nothing is assigned.
 	dropTrace
 )
 
@@ -212,6 +251,10 @@ func (bl *builder) resolve() bool {
 					}
 					continue
 				}
+			}
+			if t.Callee.Kind == mir.CallDirect && bl.assertHook(t.Callee.Fn.Item) {
+				bl.resolveAssert(blk, t)
+				continue
 			}
 			if bl.opt.Profile != types.Release || t.Callee.Kind != mir.CallDirect {
 				continue

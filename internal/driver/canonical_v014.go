@@ -369,7 +369,7 @@ func (s *Session) countModuleAliasUses(file *ast.File, modID types.ModuleID, ali
 	}
 	nodes := mm.nodesOf(fi.File)
 	n := 0
-	for nid, r := range fi.Refs {
+	for nid, r := range s.refs(fi) {
 		if r.Kind != resolve.RefModule || types.ModuleID(r.A) != modID || nid >= len(nodes) {
 			continue
 		}

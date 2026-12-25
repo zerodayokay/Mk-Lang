@@ -228,6 +228,12 @@ async function main() {
   ];
   for (const [src, w, want] of ops) expect(g, src, w, want);
 
+  // The short forms of 0.16: a try block, a test, a variant alone.
+  expect(g, '    try {\n        Step(1)\n    }', 'try', 'keyword.control');
+  expect(g, '    if s is .Rect(w, h), w > h {', 'is', 'keyword.other.contract');
+  expect(g, '    if s is .Rect(w, h), w > h {', 'Rect', 'entity.name.function');
+  expect(g, '    c := Pick(.Red, .Circle(r: 2))', 'Circle', 'entity.name.function');
+
   // 5. Literal and comment forms.
   const lit = [
     ['    x := "a\\n"', 'a', 'string.quoted.double'],
@@ -236,6 +242,8 @@ async function main() {
     ['    x := "\\x41\\u{1F600}"', '\\u{1F600}', 'constant.character.escape'],
     ['    x := "{name:8} {{"', '{name:8}', 'constant.other.placeholder'],
     ['    x := "{name:8} {{"', '{{', 'constant.character.escape'],
+    ['    try sys.Print("{r.name:<8} {n}\\n")', '{r.name:<8}', 'constant.other.placeholder'],
+    ['    try sys.Print("{r.name:<8} {n}\\n")', '{n}', 'constant.other.placeholder'],
     ['    x := r"C:\\no\\escape"', 'C:\\no\\escape', 'string.quoted.raw'],
     ['    x := r"C:\\no\\escape"', 'r', 'storage.type.string'],
     ['    x := b"bytes"', 'bytes', 'string.quoted.double'],

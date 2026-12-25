@@ -68,7 +68,7 @@ func TestMultiLineStringValues(t *testing.T) {
 	pre := "F(var out: Writer, i: int): WriteError!void {\n"
 	runBodyCases(t, []bodyCase{
 		{"multi-line format accepted", pre + "\ttry Print(mut out, \"\"\"\n\t\tcount: {i}\n\t\t\"\"\", (i))\n}\n", ""},
-		{"multi-line format hole names no field", pre + "\ttry Print(mut out, \"\"\"\n\t\t{i} and {j}\n\t\t\"\"\", (i))\n}\n", "E0706@2:21"},
+		{"multi-line format hole names no field", pre + "\ttry Print(mut out, \"\"\"\n\t\t{i} and {j}\n\t\t\"\"\", (i))\n}\n", "E0201@3:12"},
 		{"multi-line named const", "const Fmt = \"\"\"\n\t{j}\n\t\"\"\"\n" + pre + "\ttry Print(mut out, Fmt, (i))\n}\n", "E0706@5:21"},
 	})
 }

@@ -17,6 +17,8 @@
 package resolve
 
 import (
+	"slices"
+
 	"mk/internal/ast"
 	"mk/internal/diag"
 	"mk/internal/source"
@@ -44,7 +46,7 @@ func holderRef(r Ref, covers int) Ref {
 // setHolders records the Refs of a chain's holders.
 func (w *walker) setHolders(r Ref, hs []holder) {
 	for _, h := range hs {
-		w.fs.setRef(h.node, holderRef(r, h.covers))
+		w.setRef(h.node, holderRef(r, h.covers))
 	}
 }
 
@@ -62,7 +64,7 @@ func (w *walker) qualified(segs []*ast.Ident, p pos, hs []holder) Ref {
 	w.setOrigin(root)
 	if r, ok := w.pinned(root); ok {
 		w.clearOrigin()
-		w.fs.setRef(root.ID(), r)
+		w.setRef(root.ID(), r)
 		if r.Kind == RefModule {
 			return w.member(types.ModuleID(r.A), segs[1], p, hs)
 		}
@@ -74,24 +76,24 @@ func (w *walker) qualified(segs []*ast.Ident, p pos, hs []holder) Ref {
 	switch {
 	case ok && h.step == 4:
 		w.useBinding(h.binding)
-		w.fs.setRef(root.ID(), h.ref)
+		w.setRef(root.ID(), h.ref)
 		return w.member(types.ModuleID(h.ref.A), segs[1], p, hs)
 	case ok && h.step == 1:
 		r := w.useLocal(root, h)
-		w.fs.setRef(root.ID(), r)
+		w.setRef(root.ID(), r)
 		return r
 	case ok:
-		w.fs.setRef(root.ID(), h.ref)
+		w.setRef(root.ID(), h.ref)
 		return h.ref
 	}
 	if w.m.str(root.Name) == "fmt" && w.m.str(segs[1].Name) == "Println" {
 		syn, _ := synonymFor("fmt.Println")
 		w.synonym(root.Span().To(segs[1].Span()), "fmt.Println", syn, root.Name)
-		w.fs.setRef(root.ID(), poisonRef)
+		w.setRef(root.ID(), poisonRef)
 		return poisonRef
 	}
 	r := w.miss(root, p, ast.NoNode)
-	w.fs.setRef(root.ID(), r)
+	w.setRef(root.ID(), r)
 	if r.Kind == RefModule {
 		// On a miss the use resolves to the folded match, so a
 		// misspelled module root continues into its tail.
@@ -135,7 +137,7 @@ func (w *walker) patchArgs(r Ref, node ast.NodeID, args []ast.TypeOrExpr, pathTy
 func (w *walker) member(mod types.ModuleID, x *ast.Ident, p pos, hs []holder) Ref {
 	rec := w.m.recordOf(mod)
 	if mod == types.NoModule || rec == nil {
-		w.fs.setRef(x.ID(), poisonRef)
+		w.setRef(x.ID(), poisonRef)
 		return Ref{Kind: RefPoison, Segs: 2}
 	}
 	items := w.m.s.cfg.Items
@@ -145,7 +147,7 @@ func (w *walker) member(mod types.ModuleID, x *ast.Ident, p pos, hs []holder) Re
 		w.read(types.Read{Kind: types.ReadSignature, Key: it.Key})
 		if it.Exported {
 			r := itemRef(id)
-			w.fs.setRef(x.ID(), r)
+			w.setRef(x.ID(), r)
 			r.Segs = 2
 			return r
 		}
@@ -158,17 +160,17 @@ func (w *walker) member(mod types.ModuleID, x *ast.Ident, p pos, hs []holder) Re
 			d.Alt("export `" + spell + "` from `" + rec.path + "`").Alt("use an exported function of `" + rec.path + "`")
 		}
 		w.report(d, source.NoSymbol)
-		w.fs.setRef(x.ID(), poisonRef)
+		w.setRef(x.ID(), poisonRef)
 		return Ref{Kind: RefPoison, Segs: 2}
 	}
 	if w.in().HasGen != nil && w.in().HasGen(mod) && !w.m.settled {
-		w.t.pending = append(w.t.pending, pendingName{file: w.fs.idx, node: x.ID(), id: x, pos: p, mod: mod, item: w.rec})
-		w.fs.setRef(x.ID(), Ref{Kind: RefPending, Segs: 1})
+		w.t.pending = append(w.t.pending, pendingName{file: w.fs.idx, node: x.ID(), id: x, pos: p, mod: mod, item: w.rec, hole: w.hole})
+		w.setRef(x.ID(), Ref{Kind: RefPending, Segs: 1})
 		w.patchPending(Ref{Kind: RefPending}, hs, nil)
 		return Ref{Kind: RefPending, Segs: 2}
 	}
 	r := w.memberMiss(rec, x, p)
-	w.fs.setRef(x.ID(), r)
+	w.setRef(x.ID(), r)
 	if r.Kind == RefItem {
 		r.Segs = 2
 	}
@@ -577,14 +579,14 @@ func (w *walker) fnType(t *ast.FnType) {
 		}
 		for i, fp := range t.Params {
 			if fp != nil && fp.Name != nil && fp.Name.Name == id.Name {
-				w.fs.setRef(id.ID(), Ref{Kind: RefParam, Segs: 1, A: uint32(i + 1)})
+				w.setRef(id.ID(), Ref{Kind: RefParam, Segs: 1, A: uint32(i + 1)})
 				return
 			}
 		}
 		spell := w.m.str(id.Name)
 		d := diag.New(diag.E0201, id.Span(), "`"+spell+"` is not a named parameter of this `fn` type").Text("name", spell).Text("expected", "parameter")
 		w.report(d, id.Name)
-		w.fs.setRef(id.ID(), poisonRef)
+		w.setRef(id.ID(), poisonRef)
 	}
 	for _, fp := range t.Params {
 		if fp != nil {
@@ -665,6 +667,7 @@ func (w *walker) expr(e ast.Expr) {
 				w.expr(a.Value)
 			}
 		}
+		w.holes(e)
 	case *ast.ParenExpr:
 		w.expr(e.X)
 	case *ast.RecordLit:
@@ -727,16 +730,28 @@ func (w *walker) quoteRoots(q *ast.QuoteExpr) {
 			k++
 		}
 		inSplice := k < len(q.Splices) && q.Splices[k] != nil && tk.Start >= q.Splices[k].Span().Start
-		if tk.Kind == ast.TokIdent && !inSplice && prev != ast.TokDot && tk.End() <= src.Len() {
-			if sym, ok := w.m.s.in.Lookup(src.Text[tk.Start:tk.End()]); ok {
-				for _, b := range lit {
-					if b.Name == sym {
-						w.t.quoted = append(w.t.quoted, sym)
-						break
-					}
-				}
+		if inSplice || tk.End() > src.Len() {
+			prev = tk.Kind
+			continue
+		}
+		switch {
+		case tk.Kind == ast.TokIdent && prev != ast.TokDot:
+			w.quoteRoot(lit, src.Text[tk.Start:tk.End()])
+		case tk.Kind == ast.TokStr || tk.Kind == ast.TokRawStr || tk.Kind == ast.TokMultiStr:
+			for _, name := range holeNames(src.Text[tk.Start:tk.End()]) {
+				w.quoteRoot(lit, name)
 			}
 		}
 		prev = tk.Kind
+	}
+}
+
+// quoteRoot marks the import binding a quote names as used. For the name in a
+// hole of a string that is so in any call: which one it is in shows only in
+// the generated code.
+func (w *walker) quoteRoot(lit []Binding, name string) {
+	sym, ok := w.m.s.in.Lookup(name)
+	if ok && slices.ContainsFunc(lit, func(b Binding) bool { return b.Name == sym }) {
+		w.t.quoted = append(w.t.quoted, sym)
 	}
 }

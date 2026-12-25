@@ -164,6 +164,8 @@ type builder struct {
 	preEval map[ast.NodeID]mir.LocalID
 	// trace caches traceInfo (trace.go): nil until the first error return.
 	trace *traceHooks
+	// assert caches assertInfo (assert.go): nil until the first Assert.
+	assert *assertHooks
 	// env is a capturing literal's hidden environment parameter,
 	// NoLocal in every other body.
 	env mir.LocalID

@@ -215,7 +215,8 @@ func (bl *builder) emitCallAt(x *ast.CallExpr, c Call, edge *errEdge, spawn mir.
 	}
 	// The record a short Print or Arena.Fmt leaves out is
 	// lowered as a written () would be, so both forms give one MIR.
-	if len(x.Args) > 0 && len(x.Args) < len(params) && bl.in.ImplicitRecord(x.ID()) {
+	holes := bl.in.FormatArgs(x.ID())
+	if len(x.Args) > 0 && len(x.Args) < len(params) && (len(holes) > 0 || bl.in.ImplicitRecord(x.ID())) {
 		ps = append(ps, pendingArg{e: x.Args[len(x.Args)-1].Value, param: &params[len(x.Args)], implicit: true})
 	}
 	// The callee value is read at its own position, before every operand
@@ -233,6 +234,13 @@ func (bl *builder) emitCallAt(x *ast.CallExpr, c Call, edge *errEdge, spawn mir.
 			continue
 		}
 		switch {
+		case len(holes) > 0 && i == len(ps)-1:
+			rec, _ := pa.e.(*ast.RecordLit)
+			at := pa.e.Span()
+			rv := bl.holeRecord(bl.substArgs(pa.param.Type, c.Args), holes, rec)
+			l := bl.newTemp(rv.Type, at)
+			bl.assign(bl.b.Place(l), rv, at)
+			pa.op = bl.valueOfTemp(l, at)
 		case pa.implicit:
 			pa.op = bl.emptyRecord(pa.e.Span())
 		case pa.recv && c.Recv == RecvValue:
@@ -1012,10 +1020,7 @@ func (bl *builder) builtin(x *ast.CallExpr, c Call) mir.Rvalue {
 	}
 	switch c.Builtin {
 	case BAssert:
-		cond := bl.operand(arg(0))
-		ok := bl.newBlock()
-		bl.boolSwitch(cond, ok, bl.panicBlock(types.PanicAssert, nil, at), at)
-		bl.cur = ok
+		bl.assertCall(arg(0), at)
 		return bl.voidValue(at)
 	case BPanic:
 		msg := bl.operand(arg(0))

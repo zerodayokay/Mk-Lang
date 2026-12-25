@@ -81,6 +81,7 @@ func (u *unit) run() {
 		u.errorFormatPlan(n) // a provided Format method
 	}
 	u.settlePendingFnConvs()
+	u.heldUnused()
 }
 
 // testParam types a test's parameter: `sys: &System`, any other
@@ -297,6 +298,12 @@ func (u *unit) inDefer() bool { return u.deferAt >= 0 }
 // the token.
 func (u *unit) cleanupExit(at source.Span, tok string) {
 	at.End = min(at.End, at.Start+uint32(len(tok)))
+	u.cleanupExitAt(at, tok)
+}
+
+// cleanupExitAt is cleanupExit where the token does not stand at at: the
+// call of a try block's line.
+func (u *unit) cleanupExitAt(at source.Span, tok string) {
 	u.err(diag.E0806, at, "`"+tok+"` cannot leave a `defer` or `onerr` body").Text("token", tok)
 }
 

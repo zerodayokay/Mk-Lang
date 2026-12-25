@@ -14,6 +14,7 @@ package gen
 
 import (
 	"fmt"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -517,7 +518,8 @@ func (r *run) quote(m *eval.Machine, c *eval.Call) *types.EvalError {
 	for i, t := range tmpl {
 		if t.hole < 0 {
 			nt := tok{kind: t.kind, text: t.text, src: src}
-			if t.kind == ast.TokIdent {
+			if t.kind == ast.TokIdent || t.kind == ast.TokStr && strings.Contains(t.text, "{") {
+				// The holes of a format are names too.
 				nt.origin, nt.module = OriginLiteral, r.genModule
 			}
 			out = append(out, nt)

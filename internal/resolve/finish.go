@@ -72,7 +72,7 @@ func (m *Module) reset(t *task) {
 	t.pastModule = map[source.Symbol]bool{}
 	reset := func(r *itemRec) {
 		r.info.Reads = types.ReadSet{}
-		r.info.Literals = nil
+		r.info.Literals, r.info.Holes, r.info.HeldUnused = nil, nil, nil
 		r.litN = 0
 	}
 	reset(t.root)
@@ -245,14 +245,16 @@ func (m *Module) sortInfoItems() {
 func (m *Module) Lookup(name source.Symbol) (types.ItemID, bool) { return m.rec.names.Get(name) }
 
 // importE0208 reports the unused import bindings of every handwritten file:
-// anchored at the import line, fix delete the line.
+// anchored at the import line, fix delete the line. One that only holes name
+// goes to Info.HeldImports.
 func (m *Module) importE0208() []*diag.Diagnostic {
 	var out []*diag.Diagnostic
+	m.info.HeldImports = nil
 	for _, fs := range m.files {
 		if fs.generated || fs.testPrelude {
 			continue
 		}
-		for _, b := range fs.fi.Imports {
+		for i, b := range fs.fi.Imports {
 			if b.Used || b.Node == ast.NoNode || b.Module == types.NoModule {
 				continue
 			}
@@ -263,6 +265,10 @@ func (m *Module) importE0208() []*diag.Diagnostic {
 			name := m.str(b.Name)
 			d := diag.New(diag.E0208, im.Span(), "import `"+b.Path+"` is never used").Text("name", name)
 			d.Fix(diag.Fix{Class: diag.Proven, Edits: []diag.Edit{{Span: lineSpan(fs.fi.File, im.Span())}}, Why: "nothing in the file uses `" + name + "`"})
+			if uses := m.importHoles(fs.idx, i); len(uses) > 0 {
+				m.info.HeldImports = append(m.info.HeldImports, HeldImport{d, uses})
+				continue
+			}
 			out = append(out, d)
 		}
 	}

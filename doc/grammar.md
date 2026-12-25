@@ -218,6 +218,8 @@ Some words are keywords only where the grammar expects them, and plain names els
 
 The `asm` template is kept as written. A hole is `{name}` or `{name:mod}`, naming an operand's label or the local it passes. `{{` and `}}` are literal braces, so AVX-512's `{k1}` is written `{{k1}}`.
 
+A string literal has no inner grammar either. Where a call formats it, a hole is `"{" Name { "." Name } [ ":" spec ] "}"`, and the names are read in the call's scope ([names in holes](std/core.md#names-in-holes)).
+
 `simd.Vec`, `simd.Mask` and their operators need no production: they are generic types of a module, and their operators are the usual ones.
 
 ### Lexical rules

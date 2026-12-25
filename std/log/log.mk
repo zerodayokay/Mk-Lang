@@ -82,8 +82,8 @@ export Logger.NewTimed(io: Io, w: mut Writer, level: Level): Logger from w {
 /// stamp of a NewTimed logger, the level's word (DEBUG, INFO, WARN or
 /// ERROR), a space, the message and a newline (or a compact RFC 8259 JSON
 /// object when configured with LogFormat.Json). f and args are Print's
-/// format and record, checked at the call (E0706); a message with no holes
-/// needs no record. Fails with the Writer's error, or when a field's
+/// format and record, checked at the call (E0706); an empty record may be
+/// left out. Fails with the Writer's error, or when a field's
 /// Format fails. O(length of the line); allocates nothing.
 export Logger.Log[A: Fields[Format] + Plain](
     mut self,

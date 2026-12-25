@@ -196,7 +196,7 @@ See also: [string literals](reference.md#string-literals), [`str`](reference.md#
 
 ### Formatting
 
-`Print`, `PrintErr` and `Fmt` take a format string and a record whose field names match its `{holes}`. The compiler checks each hole against the record. `(x)` is short for `(x: x)`, and a format with no holes needs no record. After a colon, a hole may carry a spec: fill and alignment, width, sign, zero padding, precision and radix.
+`Print`, `PrintErr` and `Fmt` take a format string. Each hole names a value in scope, `{x}` or `{p.x}`, or a field of the record after the string. The record is for expressions: `Print("{x} {n}\n", (n: xs.Len()))`. The compiler checks each hole, and `(x)` is short for `(x: x)`. After a colon, a hole may carry a spec: fill and alignment, width, sign, zero padding, precision and radix.
 
 ```mk
 // verdict: ok

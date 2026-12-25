@@ -253,7 +253,8 @@ func (u *unit) recordOpen(in *infer, p types.TypeID) bool {
 // whose record parameter has type p. With no hole in the text the record
 // is (), bound in in, and e is marked ImplicitRecord so lower supplies the
 // (); a scan problem with no hole is then reported as for a written ().
-// With a hole it is E0706 alone, and with no text formatText's E0705 alone:
+// With a hole that cannot read the scope, in a named const, it is E0706
+// alone (a literal's holes are holeRecord's), and with no text formatText's E0705 alone:
 // the record parameter becomes Poison, so neither E0304 nor E0711 follows,
 // and the call keeps its declared result.
 func (u *unit) shortFormat(e *ast.CallExpr, a *ast.Arg, in *infer, p types.TypeID) {
@@ -283,7 +284,7 @@ func (u *unit) shortFormat(e *ast.CallExpr, a *ast.Arg, in *infer, p types.TypeI
 		return
 	}
 	holes, _, problem := fmtspec.Scan(text)
-	if len(holes) > 0 {
+	if len(holes) > 0 && problem == "" {
 		hn := holeNames(holes)
 		var top, spelled []string
 		for _, h := range holes {
@@ -318,13 +319,12 @@ func dedup(xs []string) []string {
 
 // formatCheck runs after a call of a Print-shaped callee (Print,
 // Arena.Fmt, System.Print, a forwarder) was checked as a generic call: fArg
-// is the format argument, args the argument value, and a the inferred
-// argument type (Poison when inference failed). The text judges the
+// is the format argument and a the inferred argument type (Poison when inference failed). The text judges the
 // callee's Fields[Format] bound hole by hole: each hole's value,
 // the top-level field or a path's last field, implements Format. Print and
 // Arena.Fmt (formatter) also refuse a generic argument type, which lower
 // cannot lay out; a forwarder's instance is laid out by mono.
-func (u *unit) formatCheck(fArg, args ast.Expr, a types.TypeID, formatter bool) {
+func (u *unit) formatCheck(fArg ast.Expr, a types.TypeID, formatter bool) {
 	if fArg == nil || u.forwardedFormat(fArg) {
 		return // a forwarded format: judged per instance (mono), the argument type included
 	}

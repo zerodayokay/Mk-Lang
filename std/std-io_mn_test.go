@@ -406,6 +406,18 @@ func mnCutReport(t *testing.T, what, s string, last bool) string {
 	if !strings.HasPrefix(s[i:e], "panic: assert at main.mk:") {
 		t.Fatalf("%s: panic report %q, want an assert in main.mk", what, s[i:e])
 	}
+	// The two sides of the comparison follow, each on a line of its own.
+	for _, side := range []string{"  left:  ", "  right: "} {
+		if n := strings.Count(s, side); n != 1 {
+			t.Fatalf("%s: %d lines %q, want 1\nstderr tail: %q", what, n, side, stdioTail(s))
+		}
+		a := strings.Index(s, side)
+		z := strings.IndexByte(s[a:], '\n')
+		if a < e || z < 0 {
+			t.Fatalf("%s: the line %q is not whole after the report\nstderr tail: %q", what, side, stdioTail(s))
+		}
+		s = s[:a] + s[a+z+1:]
+	}
 	if last && e != len(s) {
 		t.Fatalf("%s: %d bytes after the panic report, want none (no other writer was left)", what, len(s)-e)
 	}

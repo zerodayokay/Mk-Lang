@@ -170,7 +170,7 @@ func (w *walker) isSubject(id *ast.Ident) {
 			continue
 		}
 		if !g.konst {
-			w.fs.setRef(id.ID(), Ref{Kind: RefTypeParam, Segs: 1, A: uint32(g.idx), B: uint32(g.item)})
+			w.setRef(id.ID(), Ref{Kind: RefTypeParam, Segs: 1, A: uint32(g.idx), B: uint32(g.item)})
 			return
 		}
 		msg = "`" + spell + "` is a const parameter, not a type parameter; `is` tests a type"
@@ -178,7 +178,7 @@ func (w *walker) isSubject(id *ast.Ident) {
 	}
 	d := diag.New(diag.E0201, id.Span(), msg).Text("name", spell).Text("expected", "type parameter")
 	w.report(d, id.Name)
-	w.fs.setRef(id.ID(), poisonRef)
+	w.setRef(id.ID(), poisonRef)
 }
 
 // forStmt walks a loop: its label, its head, then its body. The head runs
@@ -198,7 +198,7 @@ func (w *walker) forStmt(s *ast.ForStmt) {
 				break
 			}
 		}
-		w.fs.setRef(s.Label.ID(), Ref{Kind: RefLabel, Segs: 1, A: uint32(s.ID())})
+		w.setRef(s.Label.ID(), Ref{Kind: RefLabel, Segs: 1, A: uint32(s.ID())})
 	}
 	mark := w.mark()
 	fieldsLoop := false
@@ -253,14 +253,14 @@ func (w *walker) labelUse(id *ast.Ident) {
 	base := w.bodies[len(w.bodies)-1].labelBase
 	for i := len(w.labels) - 1; i >= base; i-- {
 		if w.labels[i].sym == id.Name {
-			w.fs.setRef(id.ID(), Ref{Kind: RefLabel, Segs: 1, A: uint32(w.labels[i].node)})
+			w.setRef(id.ID(), Ref{Kind: RefLabel, Segs: 1, A: uint32(w.labels[i].node)})
 			return
 		}
 	}
 	spell := w.m.str(id.Name)
 	d := diag.New(diag.E0201, id.Span(), "no enclosing loop is labeled `"+spell+"`").Text("name", spell).Text("expected", "label")
 	w.report(d, id.Name)
-	w.fs.setRef(id.ID(), poisonRef)
+	w.setRef(id.ID(), poisonRef)
 }
 
 // recordPat walks a destructuring pattern: its path in type position, then
@@ -332,7 +332,7 @@ func (w *walker) declarePattern(id *ast.Ident) {
 					body:  len(w.bodies) - 1,
 					at:    id.Span(),
 				})
-				w.fs.setRef(id.ID(), w.localRef(lid))
+				w.setRef(id.ID(), w.localRef(lid))
 				b := altBind{sym: id.Name, fold: Fold(name), name: name, id: id, lid: lid}
 				w.alt.inCur[id.Name] = true
 				w.alt.cur = append(w.alt.cur, b)
@@ -489,8 +489,8 @@ func (w *walker) namePattern(p *ast.NamePattern, inAlt bool) {
 		spell := w.m.str(id.Name)
 		d := diag.New(diag.E0101, id.Span(), "write `"+spell+"(_)`").In(diag.PhaseNames).Text("expected", "pattern")
 		w.t.diags = append(w.t.diags, d)
-		w.fs.setRef(id.ID(), poisonRef)
-		w.fs.setRef(p.ID(), poisonRef)
+		w.setRef(id.ID(), poisonRef)
+		w.setRef(p.ID(), poisonRef)
 		return
 	}
 	h, ok := w.find(id.Name)
@@ -505,14 +505,14 @@ func (w *walker) namePattern(p *ast.NamePattern, inAlt bool) {
 			it := w.m.s.cfg.Items.Get(types.ItemID(h.ref.A))
 			switch it.Kind {
 			case types.KindError, types.KindConst:
-				w.fs.setRef(id.ID(), h.ref)
-				w.fs.setRef(p.ID(), h.ref)
+				w.setRef(id.ID(), h.ref)
+				w.setRef(p.ID(), h.ref)
 				return
 			}
 		case RefUniverse:
 			if s := source.Symbol(h.ref.A); s == source.SymTrue || s == source.SymFalse {
-				w.fs.setRef(id.ID(), h.ref)
-				w.fs.setRef(p.ID(), h.ref)
+				w.setRef(id.ID(), h.ref)
+				w.setRef(p.ID(), h.ref)
 				return
 			}
 		}
@@ -521,21 +521,21 @@ func (w *walker) namePattern(p *ast.NamePattern, inAlt bool) {
 			if h.step == 1 {
 				r = w.useLocal(id, h)
 			}
-			w.fs.setRef(id.ID(), r)
-			w.fs.setRef(p.ID(), r)
+			w.setRef(id.ID(), r)
+			w.setRef(p.ID(), r)
 			return
 		}
 	}
 	if inAlt && !IsSnake(w.m.str(id.Name)) {
 		r := w.miss(id, posPattern, p.ID())
-		w.fs.setRef(id.ID(), r)
-		w.fs.setRef(p.ID(), r)
+		w.setRef(id.ID(), r)
+		w.setRef(p.ID(), r)
 		w.patchPending(r, []holder{{node: p.ID(), covers: 1}}, nil)
 		return
 	}
 	shadows := len(w.t.diags)
 	w.declarePattern(id)
-	w.fs.setRef(p.ID(), w.fs.fi.Refs[id.ID()])
+	w.setRef(p.ID(), w.fs.fi.Refs[id.ID()])
 	if w.destr == nil && len(w.t.diags) == shadows {
 		w.patternCase(id, ok && h.step < 4)
 	}

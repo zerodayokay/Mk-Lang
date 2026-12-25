@@ -1,0 +1,1 @@
+{"phase":"types","diagnostics":[{"code":"E0201","name":"unknown-name","phase":"types","root":1,"at":{"file":"m/00.mk","line":2,"col":21,"end_line":2,"end_col":22},"message":"unknown name `y`","facts":{"name":"y"},"fixes":[],"alternatives":["`x`, a field of the record"],"explain":"mk explain E0201"}],"omitted":0}

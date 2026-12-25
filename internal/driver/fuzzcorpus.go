@@ -113,7 +113,10 @@ func (s *Session) fuzzCorpusNote(tc testCase, opt TestOptions) string {
 // fuzzNumRe its numbers, hexadecimal ones first.
 var (
 	fuzzSiteRe = regexp.MustCompile(` at (\S+:\d+:\d+)\s*$`)
-	fuzzNumRe  = regexp.MustCompile(`0[xX][0-9A-Fa-f]+|[0-9]+`)
+	// fuzzAssertRe is a failed Assert's line, whose text stands after the
+	// site: the site alone says which Assert it was.
+	fuzzAssertRe = regexp.MustCompile(`^\s*assert( at \S+:\d+:\d+): `)
+	fuzzNumRe    = regexp.MustCompile(`0[xX][0-9A-Fa-f]+|[0-9]+`)
 )
 
 // fuzzSignature is a failure's identity for deduplication: its reason, and
@@ -134,6 +137,9 @@ func fuzzSignature(r fuzzRun) string {
 		msg, ok := strings.CutPrefix(l, "panic:")
 		if !ok {
 			continue
+		}
+		if m := fuzzAssertRe.FindStringSubmatch(msg); m != nil {
+			return sig + ": assert" + m[1]
 		}
 		site := ""
 		if m := fuzzSiteRe.FindStringSubmatchIndex(msg); m != nil {

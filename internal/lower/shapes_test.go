@@ -260,7 +260,7 @@ F(): E!int {
 	}
 }
 
-func TestBreakLeavingElseRunsOnerr(t *testing.T) {
+func TestBreakLeavingElseSkipsOnerr(t *testing.T) {
 	t.Parallel()
 	l := lowerSrc(t, `error E
 Log() {
@@ -280,7 +280,9 @@ F() {
 Use(v: int) {
 }
 `)
-	wantAll(t, l.print("F"), "(onerr 0):", "else-exit")
+	if f := l.print("F"); strings.Contains(f, "onerr 0") {
+		t.Fatalf("a break from an else handler ran onerr:\n%s", f)
+	}
 }
 
 func TestBreakFromOptionalElse(t *testing.T) {

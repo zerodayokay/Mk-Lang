@@ -20,6 +20,7 @@
 package resolve
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -69,6 +70,8 @@ type occurrence struct {
 	operand *ast.AsmOperand
 	// callee is the called expression of an occArg.
 	callee ast.Expr
+	// hole is the string literal the name is in, nil elsewhere.
+	hole *HoleLit
 }
 
 type occKind uint8
@@ -94,18 +97,25 @@ type Name struct {
 	Ref  Ref
 }
 
-// Names lists the names of the module's file fi in source order, for a tool
+// Names lists the names of the module's file fi in source order, those in the
+// holes of its strings too, for a tool
 // that checks a rename moved a declaration and its uses together.
 func (in *Info) Names(fi *FileInfo, names *source.Interner) []Name {
 	if fi == nil || fi.File == nil {
 		return nil
 	}
 	byID := make(map[types.ItemID]*ItemInfo, len(in.Items))
+	holes := map[ast.NodeID]*HoleLit{}
 	for _, it := range in.Items {
 		byID[it.Item] = it
+		if it.File < len(in.Files) && in.Files[it.File] == fi {
+			for _, h := range it.Holes {
+				holes[h.Lit.ID()] = h
+			}
+		}
 	}
 	of := func(id types.ItemID) *ItemInfo { return byID[id] }
-	occs := occurrences(fi, names, of)
+	occs := occurrences(fi, names, holes, of)
 	out := make([]Name, len(occs))
 	for i, o := range occs {
 		out[i] = Name{Span: o.id.Span(), Ref: o.ref}
@@ -114,7 +124,15 @@ func (in *Info) Names(fi *FileInfo, names *source.Interner) []Name {
 }
 
 func (m *Module) occurrences(fs *fileState) []occurrence {
-	return occurrences(fs.fi, m.s.in, func(id types.ItemID) *ItemInfo {
+	holes := map[ast.NodeID]*HoleLit{}
+	for _, r := range m.recs {
+		if r.info.File == fs.idx {
+			for _, h := range r.info.Holes {
+				holes[h.Lit.ID()] = h
+			}
+		}
+	}
+	return occurrences(fs.fi, m.s.in, holes, func(id types.ItemID) *ItemInfo {
 		if rec := m.byID[id]; rec != nil {
 			return rec.info
 		}
@@ -123,12 +141,17 @@ func (m *Module) occurrences(fs *fileState) []occurrence {
 }
 
 // occurrences lists the names of a file in source order.
-func occurrences(fi *FileInfo, names *source.Interner, item func(types.ItemID) *ItemInfo) []occurrence {
+func occurrences(fi *FileInfo, names *source.Interner, holes map[ast.NodeID]*HoleLit, item func(types.ItemID) *ItemInfo) []occurrence {
 	var out []occurrence
 	refs := fi.Refs
+	var hole *HoleLit // the literal whose holes are being walked
 	add := func(id *ast.Ident, kind occKind, scopeEnd uint32, op *ast.AsmOperand) {
 		if id != nil && int(id.ID()) < len(refs) {
-			out = append(out, occurrence{id: id, ref: captured(refs[id.ID()], item), kind: kind, scopeEnd: scopeEnd, operand: op})
+			r := refs[id.ID()]
+			if hole != nil {
+				r = hole.Ref(id.ID())
+			}
+			out = append(out, occurrence{id: id, ref: captured(r, item), kind: kind, scopeEnd: scopeEnd, operand: op, hole: hole})
 		}
 	}
 	var walk func(n ast.Node, scopeEnd uint32, template string)
@@ -140,6 +163,14 @@ func occurrences(fi *FileInfo, names *source.Interner, item func(types.ItemID) *
 		case *ast.FieldExpr:
 			walk(x.X, scopeEnd, "")
 			add(x.Name, occQualified, scopeEnd, nil)
+			return
+		case *ast.BasicLit:
+			if hole = holes[x.ID()]; hole != nil {
+				for _, h := range x.Holes {
+					walk(h, scopeEnd, "")
+				}
+				hole = nil
+			}
 			return
 		case *ast.Path:
 			for i, id := range x.Names {
@@ -359,6 +390,10 @@ func (r *renamer) apply(fx *fixup) {
 	}
 	if fx.base == "" && r.meansElse(fx, text, at) {
 		fx.d.Alt(fx.alt)
+		return
+	}
+	if i := slices.IndexFunc(uses, func(o occurrence) bool { return o.hole != nil && !o.hole.certain }); i >= 0 {
+		fx.d.Alt("rename this one to `" + text + "` with each use of it (not applied: whether the string at " + m.positions(uses[i:i+1]) + " formats is not known here)")
 		return
 	}
 	if open := m.openArgs(uses, text); len(open) > 0 {

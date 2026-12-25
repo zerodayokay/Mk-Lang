@@ -2,6 +2,92 @@
 
 Every user-visible change to Mk, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). What a 0.x release may change, at each stability level, is in [stability](doc/std/README.md#9-stability).
 
+## 0.16.0 (unreleased)
+
+This release makes everyday Mk shorter to write and easier to read. Six short forms replace longer ones, and each means exactly what the longer one meant. `mk fmt` and `mk fix --canonical` rewrite existing code for you, and the standard library, the kits and the example programs are written in the new forms. A few programs need a change: see [Compatibility](#compatibility).
+
+With this release the syntax of Mk is complete. The longer spellings still compile in 0.16; in the next release they become errors with an automatic fix. After that the syntax changes only to close a soundness hole, and new work goes into the library, the kits and the tools. [Adding to Mk](doc/rationale.md#adding-to-mk) says how that was decided.
+
+### Added: try blocks
+
+A block marked `try` puts `try` in front of each of its lines:
+
+```text
+try {
+    out.Push("GET ")
+    out.Push(path)
+    out.Push(" HTTP/1.1\r\n")
+    out.Flush(io)
+}
+```
+
+Every line is a call that can fail, or an assignment from one, so every line may leave the function. The block has no handler, opens no scope and binds no names: it is not an exception block. [Try blocks](doc/reference.md#try-blocks).
+
+### Added: names in format strings
+
+A hole may name a value in scope or a field of one, so most records disappear:
+
+```text
+sys.Print("{r.name:<8} {width}\n")            // was ("{name:<8} {width}\n", (name: r.name, width))
+sys.Print("{r.name} {n}\n", (n: r.tags.Len())) // the record is for expressions
+```
+
+This works for every function shaped like `Print` when the format is written in the call. Holes are read before the record's expressions, and never move a value. An unknown name is reported inside the string (E0201), and hover, go to definition, references and rename work there.
+
+### Added: `x is P`
+
+A test against a pattern is a `bool`, in place of a `match` with a `true` and a `false` arm:
+
+```text
+Assert(Decode(bytes) is err(Short(need: 2)))
+if c is 'a'..'{' || c is '_' { ... }
+```
+
+Tests that have an older spelling (`o is none`, `o is some(x)`) or are always true (`x is y`) are errors that say what to write. [`x is P`](doc/reference.md#x-is-p).
+
+### Added: several conditions in one `if`
+
+A comma joins conditions whose names the later ones and the block may use. One `else` serves them all:
+
+```text
+if n := Port(s), n > 0, shape is .Rect(w, h) { ... } else { ... }
+```
+
+Between tests that bind nothing, write `&&`. `if target.os == .windows && x { ... }` now skips its block on other targets, as the nested `if` always did. [Conditions with a comma](doc/reference.md#conditions-with-a-comma).
+
+### Added: `.Variant` in expressions
+
+Where the enum is already known, `.Red` and `.Circle(r: 2)` stand for `Color.Red` and `Shape.Circle(r: 2)`: in arguments, fields, elements, `return`, assignments, typed declarations and constants, value arms and the other side of `==`. Where nothing says which enum is meant it is E0711, with a fix when one enum in scope has the variant.
+
+### Added: a failed `Assert` shows its values
+
+```text
+panic: assert at user_test.mk:4:5: name == "bob"
+  left:  "ada"
+  right: "bob"
+```
+
+Development, test and checked builds show the condition and both sides of a comparison. A release build prints the place alone, as before, and carries none of the text. [A failed `Assert`](doc/reference.md#a-failed-assert).
+
+### Changed: `mk fmt` and `mk fix --canonical` upgrade code
+
+- `mk fmt` writes try blocks for three or more `try` lines in a row (and turns shorter blocks back into lines), joins an `if` that stands alone inside another, puts a guard such as `if c { return x }` on one line when it fits, and writes `P(x)` for `P(x: x)` and `else return` for `else { return }`. The [table of rewrites](doc/tools.md#mk-fmt) has them all.
+- `mk fix --canonical` does what needs types: `.Variant` for `Type.Variant`, format records into holes, a one-pattern `match` into `is`. Every rewrite is checked by the compiler before it is written, and the result is formatted.
+- Both write a form only where the package's `mk` version has it. To upgrade a package, set `mk: "0.16"` in its `pkg.mk` and run the two commands.
+- `mk fix --canonical` also works on the standard library.
+
+### Changed: smaller repairs
+
+- `const Z: []u8 = [0; 64]` and `&[v; n]` work in a constant (it was E0603).
+- `==` on slices, errors and enum variants names the test to write instead (E0308).
+
+### Compatibility
+
+- **`onerr` runs only when an error leaves its block**, through `try` or `fail`. `else break` and `else continue` no longer run it: their handler has dealt with the error. Close the value in the handler, or use `defer`. The compiler reports a linear value that such an exit now leaves open (E0402). A sweep of std, the kits and the example programs found one place that relied on the old rule, and its behaviour did not change.
+- **`==` between two error sets** is E0308. With a union on one side it was E0301.
+- **A name in a hole is looked up in scope.** `Print("{n}")` without a record was E0706; it prints `n` now, or is E0201 when there is no `n`.
+- **`mk fmt` changes more than layout.** A `mk fmt --check` in your CI can fail on code it accepted before. Format once and commit the result on its own.
+
 ## 0.15.2 (2026-12-24)
 
 This release makes the borrow checker follow the documented order of evaluation. Code that reads a value before it borrows or writes it no longer needs a local variable to compile. It also closes several ways to use a reference after the value behind it was gone. Some programs that 0.15.1 accepted by mistake are therefore errors now: see [Compatibility](#compatibility).

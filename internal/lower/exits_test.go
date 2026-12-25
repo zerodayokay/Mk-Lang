@@ -279,24 +279,13 @@ G(xs: []int, c: bool): int {
 	return s
 }
 `)
-	b := l.body("G")
 	f := l.print("G")
-	// The break leaves the if block, the else handler and the loop body:
-	// an error exit for the if block, so Log's onerr copy runs, and the
-	// goto carries ElseExit.
-	if count(f, "call m.Log()") != 1 {
-		t.Fatalf("one Log copy, on the break:\n%s", f)
+	// The break leaves the if block, the else handler and the loop body: the
+	// handler took the error, so no error leaves and Log never runs.
+	if count(f, "call m.Log()") != 0 {
+		t.Fatalf("a break out of an else handler runs no onerr:\n%s", f)
 	}
-	elseExits := 0
-	for _, blk := range b.Blocks {
-		if blk.Term.Kind == mir.TermGoto && blk.Term.ElseExit {
-			elseExits++
-		}
-	}
-	if elseExits != 1 {
-		t.Fatalf("one ElseExit goto (the break), got %d:\n%s", elseExits, f)
-	}
-	wantAll(t, f, "call m.Log()", "goto bb4 else-exit")
+	wantIn(t, f, "goto bb4")
 }
 
 func TestR17_ExitOrder(t *testing.T) {

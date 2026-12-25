@@ -28,10 +28,10 @@ import (
 // except in a test.
 func (u *unit) tryExpr(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 	if u.inDefer() {
-		u.cleanupExit(e.Span(), "try")
+		u.cleanupExitAt(u.trySpan(e), "try")
 	}
 	if u.inContract {
-		u.contractForm(keywordSpan(u.fx, e.Span().Start, ast.TokTry), "`try`")
+		u.contractForm(u.trySpan(e), "`try`")
 	}
 	t := u.operand(e.X, types.NoType)
 	if t == types.Poison {
@@ -39,16 +39,28 @@ func (u *unit) tryExpr(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 	}
 	ty := u.tab.Get(t)
 	if ty.Kind != types.KErrorUnion {
-		sp := e.Span()
-		u.err(diag.E0804, keywordSpan(u.fx, sp.Start, ast.TokTry), "`try` needs a value that can fail, found `"+u.str(t)+"`").Text("found", u.str(t)).
-			Fix(diag.Fix{Class: diag.Proven, Edits: []diag.Edit{{Span: between(sp, e.X.Span()), Text: ""}}, Why: "the value cannot fail"})
+		d := u.err(diag.E0804, u.trySpan(e), "`try` needs a value that can fail, found `"+u.str(t)+"`").Text("found", u.str(t))
+		if e.Implicit {
+			d.Alt("move this line out of the `try` block")
+		} else {
+			d.Fix(diag.Fix{Class: diag.Proven, Edits: []diag.Edit{{Span: between(e.Span(), e.X.Span()), Text: ""}}, Why: "the value cannot fail"})
+		}
 		// The `try` failed, so it is Poison: returning the
 		// operand's own type (`?int` for `try o`) cascaded into an E0301
 		// at the next use.
 		return types.Poison
 	}
-	u.setCovers(e.Span(), "try", ty.Errors)
+	u.setCovers(u.trySpan(e), ty.Errors)
 	return ty.Elem
+}
+
+// trySpan is the keyword of `try e`, or the call of a try block's line,
+// where no keyword stands.
+func (u *unit) trySpan(e *ast.UnaryExpr) source.Span {
+	if e.Implicit {
+		return e.Span()
+	}
+	return keywordSpan(u.fx, e.Span().Start, ast.TokTry)
 }
 
 // failStmt is `fail e`: e is an error value (E0301 otherwise)
@@ -69,13 +81,14 @@ func (u *unit) failStmt(s *ast.FailStmt) {
 		u.err(diag.E0301, s.Value.Span(), "`fail` needs an error value, found `"+u.str(t)+"`").Text("expected", "an error").Text("found", u.str(t))
 		return
 	}
-	u.setCovers(s.Span(), "fail", ty.Errors)
+	u.setCovers(keywordSpan(u.fx, s.Span().Start, ast.TokFail), ty.Errors)
 }
 
-// setCovers reports E0801 for errors the enclosing function's set lacks.
+// setCovers reports E0801 at at, the keyword of a try or fail, for errors the
+// enclosing function's set lacks.
 // A test infers its set here, once per checked fields-loop copy and with
 // each fn literal in its own unit. A const or global initializer cannot fail.
-func (u *unit) setCovers(at source.Span, tok string, es types.ErrorSetID) {
+func (u *unit) setCovers(at source.Span, es types.ErrorSetID) {
 	if u.inContract {
 		return // a try or fail in a predicate is E0101 (contractForm)
 	}
@@ -85,7 +98,6 @@ func (u *unit) setCovers(at source.Span, tok string, es types.ErrorSetID) {
 	}
 	if u.sig == nil {
 		missing := u.missingErrors(es, types.EmptyErrors)
-		at.End = min(at.End, at.Start+uint32(len(tok)))
 		if len(missing) > 0 {
 			u.err(diag.E0801, at, "an initializer cannot fail; unhandled error "+strings.Join(missing, ", ")).
 				Fact("missing", diag.TextList(missing...)).
@@ -103,7 +115,6 @@ func (u *unit) setCovers(at source.Span, tok string, es types.ErrorSetID) {
 		return
 	}
 	missing := u.missingErrors(es, u.sig.Errors)
-	at.End = min(at.End, at.Start+uint32(len(tok)))
 	u.err(diag.E0801, at, "the function's error set does not include "+strings.Join(missing, ", ")).Fact("missing", diag.TextList(missing...)).
 		Alt("add them to the result's error set").Alt("handle them with `else`")
 }

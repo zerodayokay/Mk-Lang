@@ -212,7 +212,7 @@ func (s *Session) collectLocalRefs(mm *lspMemo, col *refCollector, hit SymbolHit
 	}
 
 	// Walk resolve.Refs in the file for RefLocal, RefParam, and RefCapture.
-	for nid, r := range fi.Refs {
+	for nid, r := range s.refs(fi) {
 		if nid >= len(nodes) || nodes[nid] == nil {
 			continue
 		}
@@ -365,7 +365,7 @@ func (s *Session) collectLabelRefs(mm *lspMemo, col *refCollector, hit SymbolHit
 			col.add(fs.Label.Span(), true, RefWrite, false, "", "")
 		}
 	}
-	for nid, r := range fi.Refs {
+	for nid, r := range s.refs(fi) {
 		if r.Kind != resolve.RefLabel || ast.NodeID(r.A) != hit.labelNode || nid >= len(nodes) {
 			continue
 		}
@@ -410,7 +410,7 @@ func (s *Session) collectFieldRefs(mm *lspMemo, col *refCollector, hit SymbolHit
 			}
 			nodes := mm.nodesOf(fi.File)
 			// Invariant bare field refs (resolve.RefField).
-			for nid, r := range fi.Refs {
+			for nid, r := range s.refs(fi) {
 				if r.Kind == resolve.RefField && types.ItemID(r.B) == hit.itemID && r.A == hit.memberIdx && varIdx < 0 && nid < len(nodes) && nodes[nid] != nil {
 					col.add(nodes[nid].Span(), false, RefRead, false, "", "")
 				}
@@ -707,7 +707,7 @@ func (s *Session) collectMethodRefs(mm *lspMemo, col *refCollector, hit SymbolHi
 			if m.info != nil {
 				for _, fi := range m.info.Files {
 					nodes := mm.nodesOf(fi.File)
-					for nid, r := range fi.Refs {
+					for nid, r := range s.refs(fi) {
 						if r.Kind == resolve.RefItem && implSet[types.ItemID(r.A)] && nid < len(nodes) && nodes[nid] != nil {
 							if sp, ok := useSpan(nodes[nid], methodSym, int(r.Segs)); ok {
 								col.add(sp, false, RefRead, false, "", "")
@@ -786,7 +786,7 @@ func (s *Session) collectItemRefs(mm *lspMemo, col *refCollector, hit SymbolHit,
 				}
 				nodes := mm.nodesOf(fi.File)
 				var parents map[ast.NodeID]ast.Node
-				for nid, r := range fi.Refs {
+				for nid, r := range s.refs(fi) {
 					if r.Kind != resolve.RefItem || types.ItemID(r.A) != hit.itemID || nid >= len(nodes) || nodes[nid] == nil {
 						continue
 					}
@@ -884,7 +884,7 @@ func (s *Session) collectTypeParamRefs(mm *lspMemo, col *refCollector, hit Symbo
 			continue
 		}
 		nodes := mm.nodesOf(fi.File)
-		for nid, r := range fi.Refs {
+		for nid, r := range s.refs(fi) {
 			if r.Kind != resolve.RefTypeParam || r.A != hit.typeParamI || nid >= len(nodes) || nodes[nid] == nil {
 				continue
 			}
@@ -935,7 +935,7 @@ func (s *Session) collectModuleRefs(mm *lspMemo, col *refCollector, path string,
 		}
 	}
 	nodes := mm.nodesOf(fi.File)
-	for nid, r := range fi.Refs {
+	for nid, r := range s.refs(fi) {
 		if r.Kind != resolve.RefModule || types.ModuleID(r.A) != hit.modID || nid >= len(nodes) || nodes[nid] == nil {
 			continue
 		}

@@ -286,6 +286,11 @@ func silentPoison(w *world, body *Body) []string {
 			if ux, ok := x.X.(*ast.UnaryExpr); ok && (ux.Op == ast.TokAmp || ux.Op == ast.TokMut) {
 				skip[ux.ID()] = true
 			}
+		case *ast.IsExpr:
+			// `&x is P` and `mut x is P` have match's modes.
+			if ux, ok := x.X.(*ast.UnaryExpr); ok && (ux.Op == ast.TokAmp || ux.Op == ast.TokMut) {
+				skip[ux.ID()] = true
+			}
 		}
 		if _, ok := n.(ast.Expr); !ok || skip[n.ID()] {
 			return true

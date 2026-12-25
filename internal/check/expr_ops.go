@@ -449,7 +449,7 @@ func (u *unit) binary(e *ast.BinaryExpr, want types.TypeID) types.TypeID {
 				Text("operator", opText[e.Op]).Text("type", u.str(t)).Alt(".IsNone()")
 			return types.Bool
 		}
-		u.noOperator(e.Span(), e.Op, t)
+		u.noEqual(e, t)
 		return types.Bool
 	case ast.TokLt, ast.TokLtEq, ast.TokGt, ast.TokGtEq:
 		if u.isNum(t) || t == types.Char || t == types.Str {
@@ -492,7 +492,7 @@ func (u *unit) sameOperandsOrGPU(e *ast.BinaryExpr, want types.TypeID) (types.Ty
 			yWant = types.NoType
 		} else if _, _, isMat := u.gpuMatName(x); isMat {
 			yWant = types.NoType
-		} else {
+		} else if !u.errorOperand(e.Op, x) {
 			yWant = adaptTo(u, x)
 		}
 		y = u.unhandledOperand(e.Y, u.operand(e.Y, yWant))
@@ -505,6 +505,9 @@ func (u *unit) sameOperandsOrGPU(e *ast.BinaryExpr, want types.TypeID) (types.Ty
 	}
 	if gt, ok := u.gpuBinaryTyped(e, x, y); ok {
 		return gt, true
+	}
+	if u.errorOperand(e.Op, x) && u.errorOperand(e.Op, y) {
+		return x, false
 	}
 	if x != y {
 		u.mismatch(e.Y.Span(), x, y)

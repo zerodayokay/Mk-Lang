@@ -98,7 +98,7 @@ func TestFuzzOutputOrder(t *testing.T) {
 		want         []string
 	}{
 		{"both", "main both pass", []string{"fuzz input one", "len 3", "err 3", "fuzz input two", "len 5", "err 5"}},
-		{"second", "main second panic", []string{"fuzz input one", "len 3", "fuzz input two", "len 5", "panic: assert at main.mk:12:5"}},
+		{"second", "main second panic", []string{"fuzz input one", "len 3", "fuzz input two", "len 5", "panic: assert at main.mk:12:5: n < 4", "  left:  5", "  right: 4"}},
 		{"plain", "main plain pass", []string{"before", "fuzz input one", "fuzz input two", "after"}},
 		{"partial", "main partial pass", []string{"before", "fuzz input a", "stdout", "fuzz input b", "stderr", "fuzz input c", "flushed", "fuzz input d"}},
 	} {

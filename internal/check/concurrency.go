@@ -73,7 +73,7 @@ func (u *unit) scopeStmt(s *ast.ScopeStmt) bool {
 			u.err(diag.E0804, kw, "`try scope` needs a `Scope[E]`, found `"+u.str(t)+"`").Text("found", u.str(t)).
 				Fix(diag.Fix{Class: diag.Proven, Edits: []diag.Edit{{Span: between(kw, next), Text: ""}}, Why: "the scope's tasks cannot fail"})
 		case isErr && s.Try:
-			u.setCovers(sp, "try", es)
+			u.setCovers(keywordSpan(u.fx, sp.Start, ast.TokTry), es)
 		}
 	}
 	u.bindName(s.Name, t)

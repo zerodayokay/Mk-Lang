@@ -127,6 +127,7 @@ func fakePrelude() string {
 	for _, t := range []string{"str", "u64", "int"} {
 		fmt.Fprintf(&b, "impl Hash for %s {\n\tHash(&self, h: mut Hasher) {\n\t}\n}\n", t)
 	}
+	b.WriteString("impl[T: Format] Format for &T {\n\tFormat(&self, w: mut Writer): WriteError!void {\n\t}\n}\n")
 	b.WriteString("impl[T: Hash] Hash for &T {\n\tHash(&self, h: mut Hasher) {\n\t}\n}\n")
 	b.WriteString("impl[T: Eq] Eq for &T {\n\tEq(&self, other: &&T): bool {\n\t\treturn true\n\t}\n}\n")
 	// Duration.Nanos as std/core declares it (the cookbook's retry doubles

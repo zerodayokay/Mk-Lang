@@ -671,7 +671,6 @@ func (c *collector) structBodyHash(b *mir.Body, cpu []string, refMap map[types.T
 		t := &blk.Term
 		h.Uvarint(uint64(t.Kind))
 		h.Uvarint(uint64(t.Target))
-		h.Bool(t.ElseExit)
 		h.Uvarint(uint64(t.Default))
 		h.Uvarint(uint64(t.Dest.Local))
 		h.Uvarint(uint64(t.Dest.Proj.Start))

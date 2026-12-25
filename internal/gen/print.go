@@ -242,7 +242,7 @@ func (p *printer) tokens(ts []tok) uint32 {
 			if i > 0 && space(prev, t, prevPrefix, closedPrefix) {
 				p.b.WriteByte(' ')
 			}
-			if t.kind == ast.TokIdent && t.origin != 0 {
+			if t.origin != 0 {
 				p.origins = append(p.origins, TokenOrigin{Offset: uint32(p.b.Len()), Kind: t.origin, Module: t.module, Item: t.item})
 			}
 			start := uint32(p.b.Len())

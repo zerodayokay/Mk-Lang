@@ -159,6 +159,9 @@ type Info struct {
 	// Diags are the diagnostics of Begin and Finish, unordered; the driver
 	// orders them (diag.Order).
 	Diags []*diag.Diagnostic
+	// HeldImports are the import bindings only holes use: unused when no
+	// call that formats has one of them.
+	HeldImports []HeldImport
 }
 
 // FileInfo is the side tables of one file, indexed by ast.NodeID and sized
@@ -303,6 +306,10 @@ type ItemInfo struct {
 	// of its environment record's fields); nil when it captures
 	// nothing and for every other item.
 	Captures []Capture
+	// Holes are the item's string literals with names in their holes, in
+	// source order, and HeldUnused its locals that only holes name.
+	Holes      []*HoleLit
+	HeldUnused []HeldUnused
 	// Synth marks an item no source declares: Node is then the
 	// declaration it is made from, which declares another item too.
 	Synth SynthKind
@@ -335,6 +342,9 @@ type Capture struct {
 	// ConstFn is set when the name is a const parameter of fn type of the
 	// function that declares it (E0705).
 	ConstFn bool
+	// Soft is set when only holes name it (HoleLit.Captures): the literal
+	// captures it only if one of them is in a call that formats.
+	Soft bool
 }
 
 // LocalID numbers the locals of one body from 1; parameters come first, in

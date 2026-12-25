@@ -559,6 +559,17 @@ func (m *Module) declContract(it *types.Item, x *tctx, n *ast.Contract) {
 		}
 		return true
 	})
+	// So does one named in the holes of a string: whether the string formats
+	// is not known before the predicate is typed.
+	if ii := m.byItem[it.ID]; ii != nil {
+		for _, h := range ii.Holes {
+			for _, r := range h.Refs {
+				if r.Ref.Kind == resolve.RefParam && types.ItemID(r.Ref.B) == owner.ID {
+					named[r.Ref.A] = true
+				}
+			}
+		}
+	}
 	for i, p := range pd.Sig.Params {
 		if named[uint32(i+1)] {
 			fd.Sig.Params = append(fd.Sig.Params, types.Param{Name: p.Name, Type: x.wrap(tab.Ref, p.Type), Span: p.Span})

@@ -263,6 +263,10 @@ func (qx *queryIndex) checkValidity(e qEntry, b *mir.Body, policy *validityPolic
 			}
 			return validityValue{}
 		}
+		if t := bl.Term; t.Kind == mir.TermCall && t.Callee.Kind == mir.CallDirect && qx.assertHook(t.Callee.Fn.Item) {
+			send(t.Target, s) // a failing Assert's report, no code of e's own
+			continue
+		}
 		for _, st := range bl.Stmts {
 			span = st.Span
 			at, _ = qx.at(b, st.Span)

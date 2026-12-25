@@ -19,6 +19,7 @@
 package check
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -74,6 +75,9 @@ type captureRec struct {
 	// lowered (diag.Order keeps one of the two equal diagnostics).
 	diag  *diag.Diagnostic
 	reads types.ReadSet
+	// caps are the captures the literal has: resolve's without the Soft
+	// ones no committed hole reads (captureUnit).
+	caps []resolve.Capture
 }
 
 func (r *captureRec) close() { r.once.Do(func() { close(r.done) }) }
@@ -203,10 +207,30 @@ func (u *unit) markConstLit(set *Bits, a ast.Expr) {
 
 // literalCaptures types FnLit e of literal item it, which
 // captures ii.Captures: E0609 where it is no const argument, else the
-// environment typed and published.
+// environment typed and published. Which of its Soft captures count is
+// settled first (captureUnit), and a literal left with none is published as
+// one that captures nothing.
 func (u *unit) literalCaptures(e *ast.FnLit, it *types.Item, ii *resolve.ItemInfo) {
 	rec := u.m.captureRecOf(it.ID)
 	caps := ii.Captures
+	var lu *unit
+	var ie *source.InternalError
+	if slices.ContainsFunc(caps, func(c resolve.Capture) bool { return c.Soft }) {
+		if !rec.closed() && !rec.set {
+			lu, rec.caps, ie = u.captureUnit(e, it, ii)
+			u.adoptHoles(lu.b, rec.caps)
+		}
+		caps = rec.caps
+		if len(caps) == 0 {
+			if lu != nil {
+				u.b.Reads.Merge(&lu.b.Reads)
+				rec.set, rec.ok, rec.ice, rec.body = true, true, ie, lu.b
+			}
+			return
+		}
+	} else {
+		u.adoptHoles(nil, caps)
+	}
 	if !u.constLit.Has(e.ID(), u.b.Base) {
 		first := caps[0].First
 		var names []string
@@ -263,9 +287,13 @@ func (u *unit) literalCaptures(e *ast.FnLit, it *types.Item, ii *resolve.ItemInf
 			// Type the literal body eagerly so judgeCaptureUses decides which
 			// captures need mut or reborrow and builds EnvRef before the
 			// enclosing unit is lowered and borrow-checked.
-			lu := u.m.newUnitWithCaptures(it, ii, origins)
-			lu.x.rec.signature(it.Key)
-			ie := source.Guard(it.Key.String(), it.Span, lu.run)
+			if lu == nil {
+				u.m.resetLiterals(it.ID)
+				lu = u.m.newUnitWithCaptures(it, ii, nil, origins)
+				lu.x.rec.signature(it.Key)
+				ie = source.Guard(it.Key.String(), it.Span, lu.run)
+				u.adoptHoles(lu.b, nil)
+			}
 			if ie != nil {
 				modes = make([]CaptureMode, len(caps))
 				ref = envTypeOf(u.tab, caps, origins, modes)
@@ -370,9 +398,10 @@ func (u *unit) captureSource(of resolve.Ref, e *ast.FnLit) (captureOrigin, Use) 
 			return captureOrigin{typ: t, contract: true}, Use{Kind: UseLocal, Local: id}
 		}
 	case resolve.RefCapture:
-		if types.ItemID(of.B) == u.it.ID && int(of.A) < len(u.b.Captures) {
-			id := u.capBase + LocalID(of.A)
-			return u.capOrigins[of.A], Use{Kind: UseLocal, Local: id}
+		if types.ItemID(of.B) == u.it.ID {
+			if id, ok := u.capLocal(of.A); ok {
+				return u.capOrigins[id-u.capBase], Use{Kind: UseLocal, Local: id}
+			}
 		}
 	}
 	source.ICEf(e.Span(), "check: a capture of %s %d of item %d in the unit of %s", of.Kind, of.A, of.B, u.it.Key)
@@ -404,19 +433,33 @@ func (u *unit) constFnSource(of resolve.Ref) bool {
 	return p.Const && u.tab.Kind(p.Type) == types.KFn
 }
 
-// initCaptures installs one capture local per capture of literal item ii from
-// origins (the eager check path, called from literalCaptures).
-func (u *unit) initCaptures(ii *resolve.ItemInfo, origins []captureOrigin) {
+// initCaptures installs one capture local per capture of literal item ii that
+// want has (nil: all) from origins (the eager check path, called from
+// literalCaptures).
+func (u *unit) initCaptures(ii *resolve.ItemInfo, want []bool, origins []captureOrigin) {
 	b := u.b
+	u.capNeeded = make([]bool, len(ii.Captures))
+	u.capIndex = make([]int32, len(ii.Captures))
+	for i, c := range ii.Captures {
+		if want != nil && !want[i] {
+			u.capIndex[i] = -1
+			continue
+		}
+		u.capIndex[i] = int32(len(u.caps))
+		u.caps = append(u.caps, c)
+		u.capOrigins = append(u.capOrigins, origins[i])
+	}
+	if len(u.caps) == 0 {
+		return
+	}
 	if len(b.Locals) == 0 {
 		b.Locals = make([]Local, 1)
 	}
 	u.capBase = LocalID(len(b.Locals))
-	u.capOrigins = origins
 	u.hasCaptures = true
-	for i, c := range ii.Captures {
-		t := origins[i].typ
-		b.Locals = append(b.Locals, Local{Name: c.Name, Type: t, Var: origins[i].isVar, Capture: uint32(i) + 1, Span: c.First})
+	for i, c := range u.caps {
+		t := u.capOrigins[i].typ
+		b.Locals = append(b.Locals, Local{Name: c.Name, Type: t, Var: u.capOrigins[i].isVar, Capture: uint32(i) + 1, Span: c.First})
 		b.Captures = append(b.Captures, CaptureType{Name: c.Name, Type: t})
 	}
 }
@@ -443,7 +486,10 @@ func (u *unit) waitCaptures(ii *resolve.ItemInfo, rec *captureRec) {
 		b.Locals = make([]Local, 1)
 	}
 	u.capBase = LocalID(len(b.Locals))
+	u.caps = ii.Captures
+	u.capNeeded = make([]bool, len(u.caps))
 	for i, c := range ii.Captures {
+		u.capIndex = append(u.capIndex, int32(i))
 		b.Locals = append(b.Locals, Local{Name: c.Name, Type: types.Poison, Capture: uint32(i) + 1, Span: c.First})
 		b.Captures = append(b.Captures, CaptureType{Name: c.Name, Type: types.Poison})
 	}
