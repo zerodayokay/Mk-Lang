@@ -52,6 +52,14 @@ A reference is never null. A value that may be absent is `?T`, and the compiler 
 
 An exception is control flow that no line of the caller shows. In Mk a function that can fail says so in its return type, `E!T`, and the caller handles the error with `try`, `else` or `match` where it can see it. `try` is a prefix, so error paths stay at the left margin.
 
+### Then why is there a `try` block?
+
+It is a spelling of several `try` lines, not a `try` statement from another language. Every line in it is a call that can fail, so every line is an exit, and the brace says so once. It has no handler and no `catch`, it binds no names, and a fallible call inside an argument still needs its own `try`. An error leaves the function exactly as it would without the block.
+
+### Why does `onerr` not run on `else return` or `else continue`?
+
+`onerr` runs when an error leaves the block, through `fail` or `try`. An `else` handler has dealt with the error, so what follows is ordinary control flow. Cleanup that such an exit needs is written in the handler, and the compiler asks for it when the value is linear.
+
 ### Why must every signature list its error set?
 
 If error sets were inferred from bodies, as in Zig, or open, as Go's `error` is, then editing a body could change what callers must handle. In Mk the set is part of the signature, so adding an error is a visible API change that `mk apidiff` reports. A library that wants room to grow declares its set [`open`](codebase.md#open-sets).
@@ -222,3 +230,7 @@ Both mechanisms leave ordinary declarations alone. A changed promise or event pa
 ## Adding to Mk
 
 A language feature gets in only when three unrelated kinds of program need it and no library can provide it. It must be explainable in one paragraph, readable where it is used, and checkable by the compiler. Overloading, default arguments, implicit conversions, inheritance, higher-kinded types, token macros, warnings and formatter options all fail the same way: they save typing and add nothing the compiler can check.
+
+There is one exception, and it is narrow. A shorter spelling gets in only if it means exactly what a longer one means, replaces it everywhere, and the formatter does the replacing. Bare `else return`, try blocks, `.Variant`, names in format holes, `x is P` and commas in `if` came in this way. Each still leaves one way to write a thing, because `mk fmt` or `mk fix --canonical` rewrites the longer one.
+
+With 0.16 the syntax is complete. Longer spellings that 0.16 replaces still compile in that release, and in the next they are errors with a proven fix. After that, syntax changes only to close a soundness hole. New work goes into the library, the kits and the tools.

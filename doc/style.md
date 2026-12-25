@@ -299,6 +299,36 @@ TakeName(input: Input): str {
 }
 ```
 
+### Choosing a form in Mk 0.16
+
+`mk fmt` groups `try` lines, joins nested `if`s and lays out guards. `mk fix --canonical` shortens enum values, format records and one-pattern matches. What is left to you:
+
+- **Let the steps fail and handle the error once.** When several calls in a row need the same kind of handler, move them into a function that fails, and handle its errors in the caller. The steps then read as steps.
+- **Test or match.** `x is P` asks one question. Use `match` when two or more cases have something to do, so that a new variant makes the compiler ask about it.
+- **Names in holes.** Print a name or a field path directly: `"{r.name}"`. The record is for expressions.
+
+```mk
+// verdict: ok
+// the steps fail; the caller handles each error once
+Report(sys: &System, input: mut Reader): ReadError|WriteError|OutOfMemory!void {
+    var piece := try sys.arena.Slice[u8](4096)
+    n := try input.ReadAll(mut piece[..])
+    var out := sys.Stdout()
+    try Print(mut out, "{n} bytes\n")
+}
+
+Run(sys: &System, input: mut Reader): int {
+    Report(sys, input) else e {
+        return match e {
+            OutOfMemory { 3 }
+            ReadError { 1 }
+            WriteError { 2 }
+        }
+    }
+    return 0
+}
+```
+
 ### Close resources on success and failure
 
 Give the caller enough information to decide whether to retry. Opening a file can fail with the shared `Canceled` error. A canceled read through a `Reader` reports `ReadError`, as do invalid UTF-8 and a line that exceeds this example's buffer. Only `none` means end of input. The loop propagates errors so the caller can rely on a successful count covering the entire file. Each line lives in a private scratch arena until the loop resets it. Copy any bytes you need to keep before that reset.
