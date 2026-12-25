@@ -329,6 +329,54 @@ Bump(i: mut int): int {
 	}
 }
 
+// TestNormalBodyForwardedFormats: a record handed on with its text counts by
+// what each hole prints and how, and by its names where they can be read.
+func TestNormalBodyForwardedFormats(t *testing.T) {
+	t.Parallel()
+	const decls = `export struct P {
+    export x: int
+    export y: int
+}
+
+Keys[A: Fields[Format] + Fields[Eq] + Plain](w: mut Writer, const f: str, args: A): WriteError!void {
+    for field, _ in fields(&args) {
+        try w.Str(field)
+    }
+    try Print(w, f, args)
+}
+`
+	const long = `sys.Print("{a}-{b}", (a: r.x, b: r.y))`
+	for _, tc := range []struct {
+		name, a, b string
+		same       bool
+	}{
+		{"names", long, `sys.Print("{d}-{c}", (c: r.y, d: r.x))`, true},
+		{"holes", long, `sys.Print("{r.x}-{r.y}")`, true},
+		{"a whole record", `sys.Print("{r.x}-{r.y}", (r))`, `sys.Print("{r.x}-{r.y}")`, true},
+		{"swapped values", long, `sys.Print("{a}-{b}", (a: r.y, b: r.x))`, false},
+		{"swapped holes", long, `sys.Print("{b}-{a}", (a: r.x, b: r.y))`, false},
+		{"another spec", long, `sys.Print("{r.x:>4}-{r.y}")`, false},
+		{"another literal", long, `sys.Print("{r.x}+{r.y}")`, false},
+		{"names that are read", `Keys(mut w, "{a}", (a: r.x))`, `Keys(mut w, "{b}", (b: r.x))`, false},
+	} {
+		fn := func(name, call string) string {
+			return "\nexport " + name + "(sys: &System, r: P): WriteError!void {\n    var w := sys.Stdout()\n    try w.Str(\"\")\n    try " + call + "\n}\n"
+		}
+		m := bodiesOfDir(t, deadPkg(t, decls+fn("A", tc.a)+fn("B", tc.b), "0.16"))
+		var got [2]string
+		for k, v := range m {
+			for i, name := range []string{"A", "B"} {
+				if strings.HasSuffix(k, "."+name) {
+					got[i] = strings.Replace(v.Normal, "body "+k, "body", 1)
+				}
+			}
+		}
+		if got[0] == "" || (got[0] == got[1]) != tc.same {
+			t.Errorf("%s: same = %t, want %t\n%s\n%s", tc.name, !tc.same, tc.same, got[0], got[1])
+		}
+	}
+}
+
 // TestNormalBodyKeepsChecks: a body whose bounds check compares otherwise, or
 // is gone, has another normal form, although the source cannot write either.
 func TestNormalBodyKeepsChecks(t *testing.T) {

@@ -57,6 +57,8 @@ var holeCases = []struct{ name, sig, body, want string }{
 	{"Path", "(w: mut Writer, r: &Row): WriteError!void", `try Print(w, "{line:03} {line} {name}\n", (line: r.line, name: r.name))`, `try Print(w, "{r.line:03} {r.line} {r.name}\n")`},
 	{"Under", "(w: mut Writer, o: &Out): WriteError!void", `try Print(w, "{r.name}\n", (r: o.row))`, `try Print(w, "{o.row.name}\n")`},
 	{"Whole", "(w: mut Writer, r: Row): WriteError!void", `try Print(w, "{r.name}:{r.line}\n", (r))`, `try Print(w, "{r.name}:{r.line}\n")`},
+	{"Referred", "(w: mut Writer, r: &Row): WriteError!void", `try Print(w, "{r.name}:{r.line} {k}\n", (r, k: 1))`, `try Print(w, "{r.name}:{r.line} {k}\n", (k: 1))`},
+	{"Computed", "(w: mut Writer, s: u64, k: int): WriteError!void", "code := k + 1\n    " + `try Print(w, "{seed} {l} {c}\n", (seed: s, l: k % 2 == 0, c: code))`, "code := k + 1\n    " + `try Print(w, "{s} {l} {code}\n", (l: k % 2 == 0))`},
 	{"Global", "(w: mut Writer): WriteError!void", `try Print(w, "{max}\n", (max: Limit))`, `try Print(w, "{Limit}\n")`},
 	{"Lent", "(w: mut Writer, b: Bag): WriteError!void", `try Print(w, "{b}\n", (b: &b))`, `try Print(w, "{b}\n")`},
 	{"First", "(w: mut Writer, n: int, m: int): WriteError!void", `try Print(w, "{n} {t} {m}\n", (n, t: Twice(n), m))`, `try Print(w, "{n} {t} {m}\n", (t: Twice(n), m))`},
@@ -68,6 +70,7 @@ var holeCases = []struct{ name, sig, body, want string }{
 	{"NoRecord", "(w: mut Writer, n: int): WriteError!void", `try Print(w, "{n}\n", ())`, `try Print(w, "{n}\n")`},
 	{"NoRecordForward", "(sys: &System, n: int): WriteError!void", `try sys.Print("{n:>5}\n", ())`, `try sys.Print("{n:>5}\n")`},
 	{"Padded", "(w: mut Writer, r: &Row): WriteError!void", `try Print(w, "{n:>5}|{l:<4}\n", (n: r.name, l: r.line))`, `try Print(w, "{r.name:>5}|{r.line:<4}\n")`},
+	{"Forwarded", "(sys: &System, r: &Row): WriteError!void", `try sys.Print("{line:>5}|{who}\n", (line: r.line, who: r.name))`, `try sys.Print("{r.line:>5}|{r.name}\n")`},
 	{"Same", "(w: mut Writer, n: int): WriteError!void", `try Keys(w, "{n}\n", (n: n))`, `try Keys(w, "{n}\n")`},
 	// Near misses.
 	// The loan would be formed after the copies: the same, but not provably.

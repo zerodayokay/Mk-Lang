@@ -92,7 +92,7 @@ func (n *bodyLines) holeValue(path []string, fields []types.RecordField, ops []m
 	for i, f := range fields {
 		switch in.Str(f.Name) {
 		case whole:
-			return n.p.OperandString(n.b, ops[i]), true
+			return n.operand(ops[i]), true
 		case path[0]:
 			if ops[i].Kind != mir.OpCopy {
 				return "", false

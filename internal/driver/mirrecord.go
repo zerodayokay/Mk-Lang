@@ -10,7 +10,8 @@
 // field, `&_3.1`, is a list of values: nothing can read a name of it. So a
 // field is called by the value it got, `&_3{copy _2.1}`, the values are listed
 // in the order of their text, a value lent twice once, and a part of a copied
-// field, `&_3.0.1`, is a copy of that part. The address of such a field,
+// field, `&_3.0.1` or `&(*_3.0).1` through a shared reference, which nothing
+// can write to meanwhile, is a copy of that part. The address of such a field,
 // through std.raw's Of and PtrCast, is written where it is used (pointer),
 // since the addresses are taken in the order of the fields. A call that goes
 // through the runner's tables names each value by its place in one of them;
@@ -28,6 +29,7 @@ import (
 	"strings"
 
 	"mk/internal/mir"
+	"mk/internal/types"
 )
 
 func (n *bodyLines) formatRecords() {
@@ -109,7 +111,14 @@ func (n *bodyLines) formatRecords() {
 				break
 			}
 			lent[field] = true
-			v := n.p.OperandString(n.b, ops[field]) + path
+			v := n.operand(ops[field]) + path
+			if rest, through := strings.CutPrefix(path, "*"); through { // of what the field refers to
+				if n.p.Types.Get(n.b.OperandType(ops[field])).Kind != types.KRef {
+					ok = false
+					break
+				}
+				v = "copy (*" + n.p.PlaceString(n.b, ops[field].Place) + ")" + rest
+			}
 			if !slices.Contains(vals, v) {
 				vals = append(vals, v)
 			}
@@ -124,7 +133,7 @@ func (n *bodyLines) formatRecords() {
 		}
 		for i, o := range ops {
 			if !lent[i] {
-				vals = append(vals, n.p.OperandString(n.b, o))
+				vals = append(vals, n.operand(o))
 			}
 		}
 		if whole != nil {
@@ -134,11 +143,25 @@ func (n *bodyLines) formatRecords() {
 	}
 }
 
+// between separates the values of a record; no printed constant holds it.
+const between = "\x00"
+
+// sortRecord puts the values of a record's line in the order of their text,
+// once the locals have the numbers write gives them.
+func sortRecord(line string) string {
+	head, vals, ok := strings.Cut(line, " = record(")
+	if !ok || !strings.Contains(vals, between) {
+		return line
+	}
+	vs := strings.Split(strings.TrimSuffix(vals, ")"), between)
+	slices.Sort(vs)
+	return head + " = record(" + strings.Join(vs, ", ") + ")"
+}
+
 // setRecord writes the statement that makes l as a list of values.
 func (n *bodyLines) setRecord(b, k int, l mir.LocalID, vals []string) {
-	slices.Sort(vals)
 	name := "_" + strconv.Itoa(int(l))
-	n.blocks[b][k] = "    " + name + " = record(" + strings.Join(vals, ", ") + ")"
+	n.blocks[b][k] = "    " + name + " = record(" + strings.Join(vals, between) + ")"
 	n.lets[l] = "  let " + name + ": record // temp"
 }
 
@@ -232,7 +255,7 @@ func (n *bodyLines) formatTables() {
 		for _, p := range pieces {
 			i := index(p)
 			if r, named := rank[i.Bits]; named { // a piece with no value has -1
-				old := n.p.OperandString(n.b, *i)
+				old := n.operand(*i)
 				now := strings.TrimSuffix(old, strconv.FormatUint(i.Bits, 10)) + strconv.Itoa(r)
 				line := n.blocks[p.block][p.line]
 				at := strings.LastIndex(line, ", "+old+", ")
@@ -242,17 +265,30 @@ func (n *bodyLines) formatTables() {
 		ops := n.b.Operands[table.st.Rvalue.Ops.Start:table.st.Rvalue.Ops.End()]
 		var put []string
 		for _, i := range order {
-			put = append(put, n.p.OperandString(n.b, ops[i]))
+			put = append(put, n.operand(ops[i]))
 		}
 		line := n.blocks[table.block][table.line]
 		n.blocks[table.block][table.line] = strings.TrimSuffix(line, strings.Join(n.operandStrings(ops), ", ")+")") + strings.Join(put, ", ") + ")"
 	}
 }
 
+// operand is o as mir.Printer prints it.
+func (n *bodyLines) operand(o mir.Operand) string {
+	switch o.Kind {
+	case mir.OpCopy:
+		return "copy " + n.p.PlaceString(n.b, o.Place)
+	case mir.OpMove:
+		return "move " + n.p.PlaceString(n.b, o.Place)
+	case mir.OpConst:
+		return "const " + n.p.Types.TypeString(o.Type, nil) + " " + n.p.Types.ConstString(o.Const)
+	}
+	return n.p.Types.TypeString(o.Type, nil) + " " + strconv.FormatUint(o.Bits, 10)
+}
+
 func (n *bodyLines) operandStrings(ops []mir.Operand) []string {
 	var out []string
 	for _, o := range ops {
-		out = append(out, n.p.OperandString(n.b, o))
+		out = append(out, n.operand(o))
 	}
 	return out
 }
@@ -298,6 +334,10 @@ func (n *bodyLines) lentPart(st *mir.Statement, l mir.LocalID) (field int, path 
 		return 0, "", false
 	}
 	for i, pr := range n.b.Proj(rv.Place) {
+		if i == 1 && pr.Kind == mir.ProjDeref {
+			path = "*"
+			continue
+		}
 		if pr.Kind != mir.ProjField || pr.FieldLoop {
 			return 0, "", false
 		}

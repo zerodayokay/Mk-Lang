@@ -221,13 +221,12 @@ func (s *Session) bindsName(file *ast.File, p ast.Pattern) bool {
 	if m == nil || m.info == nil || i < 0 || i >= len(m.info.Files) || m.info.Files[i] == nil {
 		return true
 	}
-	refs := m.info.Files[i].Refs
+	fi := m.info.Files[i]
 	found := false
 	ast.Inspect(p, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.NamePattern:
-			id := int(n.ID())
-			found = found || id >= len(refs) || refs[id].Kind == resolve.RefLocal
+			found = found || s.refOf(fi, n.ID()).Kind == resolve.RefLocal
 		case *ast.PatField:
 			found = found || n.Pat == nil
 		}

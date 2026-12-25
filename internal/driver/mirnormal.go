@@ -546,7 +546,7 @@ func (n *bodyLines) write(vals map[mir.LocalID]*carried) string {
 					line = "    goto bb" + strconv.Itoa(int(t.Target))
 				}
 			}
-			body.WriteString(renumber(line, name) + "\n")
+			body.WriteString(sortRecord(renumber(line, name)) + "\n")
 		}
 	}
 	var out strings.Builder
