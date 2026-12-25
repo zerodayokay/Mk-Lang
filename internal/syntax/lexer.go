@@ -97,12 +97,13 @@ func (lx *lexer) stmtMode() bool {
 }
 
 // endsStmt is the newline rule's test on the last significant token: a
-// token that can end a statement, or a TokBad other than a lone '\'.
+// token that can end a statement, the ".." of an open range or the "_" that
+// ends a test (endsTest), or a TokBad other than a lone '\'.
 func (lx *lexer) endsStmt() bool {
 	if lx.last == ast.TokBad {
 		return !lx.lastBackslash
 	}
-	return lx.last.CanEndStatement()
+	return lx.last.CanEndStatement() || (lx.last == ast.TokDotDot || lx.last == ast.TokUnderscore) && endsTest(lx.toks)
 }
 
 func (lx *lexer) term(at uint32) { lx.emit(ast.TokTerm, at, at) }

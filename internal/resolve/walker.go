@@ -59,6 +59,8 @@ type walker struct {
 	destr *destrCtx
 	// alt tracks the active AltPattern so alternatives share bindings.
 	alt *altState
+	// test is the `x is P` whose pattern is being walked.
+	test *ast.IsExpr
 	// origin is the NameOrigin of the token being resolved in generated
 	// code; zero elsewhere.
 	origin NameOrigin
