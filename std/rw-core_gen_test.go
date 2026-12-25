@@ -82,6 +82,11 @@ func TestRwCore_GeneratedCodeIsInTheStandard(t *testing.T) {
 			p := newDynRoot(t, nil)
 			p.write(t, "pkg.mk", rwCoreCanonPkg)
 			p.write(t, "app/app.mk", strings.Join(keep, "\n"))
+			// The lines taken out leave blank lines of the test's own making;
+			// the view's layout was judged above.
+			if out, status := p.mk(t, "fmt", "app/app.mk"); status != 0 {
+				t.Fatalf("mk fmt of the module: exit %d\n%s", status, out)
+			}
 			out, status = p.mk(t, "fix", "-canonical", "-dry-run", "-no-cache", ".")
 			if status != 0 || strings.Contains(out, "would write") || !strings.Contains(out, "stopped: clean") {
 				t.Errorf("mk fix -canonical over the module with its gen view: exit %d\n%s\nview:\n%s", status, out, view)
