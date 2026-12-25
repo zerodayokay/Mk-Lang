@@ -34,7 +34,7 @@ import std.log
 
 `Level` has four members in increasing order of severity: `Debug`, `Info`, `Warn` and `Error`. A logger or sink is made with the least level it writes, and a call below it returns at once and writes nothing. No logger drops `Error`.
 
-Every call takes a format string and a record, as `Print` does, and the compiler checks one against the other at the call (`E0706`). A message with no holes needs no record: `lg.Info("ready")`.
+Every call takes a format string and a record, as `Print` does, and the compiler checks one against the other at the call (`E0706`). A hole of the message may name a value in scope, and then it needs no record: `lg.Info("{n} ready")`.
 
 A text line is the level's word (`DEBUG`, `INFO`, `WARN` or `ERROR`), a space, the message and a newline. With `LogFormat.Json` (`Logger.NewJson`, `Logger.NewJsonTimed`, `WithFormat(LogFormat.Json)`, `Logger.Json`, or `Sink.Json`), each record is one compact RFC 8259 JSON object (`{"level":"INFO","msg":"..."}`) with strict string escaping for quotes, backslashes, and control bytes, optional `Io`-routed `"ts"` timestamps, and structured `Field` members (`Field.Str`, `Field.Int`, `Field.Bool`, `Field.Float`). A `Logger` streams JSON records of any length without truncation; a `Sink` keeps each atomic record within 4,096 bytes and closes overlong JSON records cleanly with `,"truncated":true}` on a UTF-8 boundary.
 
@@ -351,8 +351,8 @@ Writes one line at level, unless level is below the logger's: the
 stamp of a NewTimed logger, the level's word (DEBUG, INFO, WARN or
 ERROR), a space, the message and a newline (or a compact RFC 8259 JSON
 object when configured with LogFormat.Json). f and args are Print's
-format and record, checked at the call (E0706); a message with no holes
-needs no record. Fails with the Writer's error, or when a field's
+format and record, checked at the call (E0706); an empty record may be
+left out. Fails with the Writer's error, or when a field's
 Format fails. O(length of the line); allocates nothing.
 
 ### `Logger.New`

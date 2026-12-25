@@ -98,7 +98,8 @@ func (s *Session) becomeFixes(res Result, ov *overlay, begun bool) []fixCand {
 
 // holeFixes follow the renames of the chain, renamed from old name to new,
 // into text they cannot reach: a format string whose hole names a record
-// field by the old name (E0706: the shorthand `(gen)` is now `(gen_)`), or,
+// field by the old name (E0201, or E0706 in a named format: the shorthand
+// `(gen)` is now `(gen_)`), or,
 // for become, a path through a struct field (`{r.become}`), and an asm
 // template whose hole names an operand passed by the old name (E1104 hole).
 // Only the string a diagnostic points at is edited, and in it only the hole
@@ -116,6 +117,12 @@ func (s *Session) holeFixes(res Result, ov *overlay, renamed map[string][]string
 		switch d.Code {
 		case diag.E0706:
 			old, texts = holeProblem(d, renamed)
+		case diag.E0201:
+			// The hole itself, which reads the scope: the record's field or
+			// the local it named has the new name.
+			if old = holeFactText(d, "name"); renamed[old] != nil && inHole(res, d.At) {
+				texts = renamed[old]
+			}
 		case diag.E1104:
 			if holeFactText(d, "reason") == "hole" {
 				old = holeFactText(d, "operand")
@@ -134,6 +141,9 @@ func (s *Session) holeFixes(res Result, ov *overlay, renamed map[string][]string
 			continue
 		}
 		holes := holesNamed(sf.Text[d.At.Start:d.At.End], old)
+		if d.Code == diag.E0201 {
+			holes = []int{0}
+		}
 		if len(holes) == 0 {
 			continue
 		}
@@ -148,6 +158,16 @@ func (s *Session) holeFixes(res Result, ov *overlay, renamed map[string][]string
 		}
 	}
 	return out
+}
+
+// inHole reports whether at is the first name of a hole: `{name`, then its end,
+// its spec or its path.
+func inHole(res Result, at source.Span) bool {
+	text := res.Sources.File(at.File).Text
+	if at.Start == 0 || text[at.Start-1] != '{' || int(at.End) >= len(text) {
+		return false
+	}
+	return strings.IndexByte("}:.", text[at.End]) >= 0
 }
 
 // holeProblem is the renamed name E0706's problem is about, with the new

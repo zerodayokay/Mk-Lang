@@ -123,12 +123,20 @@ func (p *depPkg) linkedIn(testing bool) bool {
 // testDepUses is E0217 for m: each use, outside a test block, of a name of
 // a module that m's file imports through a test_deps name of m's package.
 func (b *build) testDepUses(m *modNode) []*diag.Diagnostic {
+	if isTest := m.isTestImport(); isTest != nil {
+		return checker.TestDepUses(m.info, b.w.items, isTest)
+	}
+	return nil
+}
+
+// isTestImport tells the import paths of m that go through a test_deps name,
+// nil when its package has none.
+func (m *modNode) isTestImport() func(path string) bool {
 	if m.std || m.info == nil || m.tree == nil || len(m.tree.testNames) == 0 {
 		return nil
 	}
-	names := m.tree.testNames
-	return checker.TestDepUses(m.info, b.w.items, func(p string) bool {
+	return func(p string) bool {
 		first, _, _ := strings.Cut(p, ".")
-		return names[first]
-	})
+		return m.tree.testNames[first]
+	}
 }

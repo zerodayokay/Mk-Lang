@@ -26,8 +26,10 @@ func TestPrintNoRecord(t *testing.T) {
 		{"escaped braces", pre + "\ttry Print(mut out, \"{{}}\")\n}\n", ""},
 		{"record form stays", pre + "\ttry Print(mut out, \"done\\n\", ())\n\ts := try a.Fmt(\"x\", ())\n\t_ = s\n}\n", ""},
 		{"design Done", "Done(w: mut Writer, a: &Arena): WriteError|OutOfMemory!str from a {\n\ttry Print(w, \"done\\n\")\n\treturn try a.Fmt(\"no holes\")\n}\n", ""},
-		{"hole", pre + "\tn := 3\n\ttry Print(mut out, \"{n} items\\n\")\n}\n", "E0706@3:21"},
-		{"hole fmt", pre + "\tn := 3\n\ts := try a.Fmt(\"{n}\")\n\t_ = s\n}\n", "E0706@3:17"},
+		{"hole", pre + "\tn := 3\n\ttry Print(mut out, \"{n} items\\n\")\n}\n", ""},
+		{"hole fmt", pre + "\tn := 3\n\ts := try a.Fmt(\"{n}\")\n\t_ = s\n}\n", ""},
+		{"hole in a const", "const Fmt = \"{n}\"\n\n" + pre + "\tn := 3\n\ttry Print(mut out, Fmt)\n}\n", "E0706@5:21"},
+		{"hole and a problem", pre + "\ttry Print(mut out, \"{a} {\")\n}\n", "E0706@2:21"},
 		{"local format", pre + "\tf := \"x\"\n\ttry Print(mut out, f)\n}\n", "E0705@3:21"},
 		{"lone brace", pre + "\ttry Print(mut out, \"{\")\n}\n", "E0706@2:21"},
 		{"other function", "G(w: mut Writer, f: str, x: int) {\n}\n\nF(var out: Writer) {\n\tG(mut out, \"x\")\n}\n", "E0304@5:2"},
@@ -53,7 +55,7 @@ func TestImplicitRecordMarked(t *testing.T) {
 		t.Fatalf("ImplicitRecord per call %v, want [true false]", marked)
 	}
 	w2 := newWorld(t, true)
-	b2 := checkBody(t, w2, "E0706@2:21", "F(var out: Writer, n: int): WriteError!void {\n\ttry Print(mut out, \"{n}\")\n}\n")
+	b2 := checkBody(t, w2, "E0706@4:21", "const Fmt = \"{n}\"\n\nF(var out: Writer, n: int): WriteError!void {\n\ttry Print(mut out, Fmt)\n}\n")
 	d := b2.bodyDiags(t)[0]
 	if fact(d, "problem") != "no record" || fact(d, "holes") != "[n]" || fact(d, "fields") != "[]" {
 		t.Fatalf("facts:\n%s", dump(w2, []*diag.Diagnostic{d}))

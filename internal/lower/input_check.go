@@ -130,6 +130,9 @@ func (in *checkInput) ImplicitRecord(call ast.NodeID) bool {
 	return in.b.ImplicitRecord.Has(call, in.b.Base)
 }
 
+// FormatArgs is check's Body.Formats.
+func (in *checkInput) FormatArgs(call ast.NodeID) []check.FormatArg { return in.b.Formats[call] }
+
 // iterCall is the Next call check recorded on the source of a for over an
 // iterator, or Call{} for any other source.
 func (in *checkInput) iterCall(rs *ast.RefSource) Call {

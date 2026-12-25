@@ -354,14 +354,14 @@ func (w *walker) flowName(id *ast.Ident, hasSelf bool) {
 			break
 		}
 		if l.Name == id.Name && (l.Kind == LocalParam || hasSelf) {
-			w.fs.setRef(id.ID(), w.localRef(LocalID(i)))
+			w.setRef(id.ID(), w.localRef(LocalID(i)))
 			return
 		}
 	}
 	spell := w.m.str(id.Name)
 	d := diag.New(diag.E0201, id.Span(), "`"+spell+"` is not a parameter of this signature").Text("name", spell).Text("expected", "parameter")
 	w.report(d, id.Name)
-	w.fs.setRef(id.ID(), poisonRef)
+	w.setRef(id.ID(), poisonRef)
 }
 
 // genLine resolves a gen line: the generator path, the arguments' readings
@@ -370,7 +370,7 @@ func (w *walker) genLine(r *itemRec, d *ast.GenItem) {
 	gen := types.NoItem
 	if d.Generator != nil {
 		ref := w.path(d.Generator, posValue)
-		w.fs.setRef(d.Generator.ID(), ref)
+		w.setRef(d.Generator.ID(), ref)
 		if ref.Kind == RefItem {
 			gen = types.ItemID(ref.A)
 		}

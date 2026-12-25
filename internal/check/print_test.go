@@ -33,7 +33,7 @@ func TestShortFormByShape(t *testing.T) {
 		{"hole, no record", say + `F(var out: Writer): WriteError!void {
 	try Say(mut out, "{i}")
 }
-`, "E0706@6:19"},
+`, "E0201@6:21"},
 		{"forwarded twice", say + `T[A: Fields[Format] + Plain](w: mut Writer, const f: str, a: A): WriteError!void {
 	try Say(w, f, a)
 	try Say(w, f)

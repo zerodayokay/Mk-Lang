@@ -44,8 +44,9 @@ export struct FmtArg {
 ///
 /// f is checked against args at compile time: every hole names a field or
 /// a field path of args, every field is used, and every spec is valid, else
-/// E0706. {{ and }} write literal braces. A string with no holes takes no
-/// record: Print(w, "done").
+/// E0706. {{ and }} write literal braces. Where f is a literal in the call,
+/// a hole that names no field reads the name in scope, and args may be left
+/// out when they hold nothing: Print(w, "{n} done").
 export Print[A: Fields[Format] + Plain](w: mut Writer, const f: str, args: A): WriteError!void
 
 /// Formats the T at p for a hole with no radix, precision, sign or zero

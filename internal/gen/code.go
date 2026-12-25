@@ -26,7 +26,7 @@ import (
 )
 
 // TokenOrigin says how resolve must look up the name token at Offset in the
-// generated file.
+// generated file, or the names in the holes of the string token there.
 type TokenOrigin struct {
 	Offset uint32
 	Kind   OriginKind
@@ -71,8 +71,8 @@ func (k OriginKind) String() string {
 }
 
 // tok is one token of a Code or Block. Newlines are kept as
-// TokNewline tokens; trivia is not. origin is set for TokIdent
-// only; module and item qualify it as TokenOrigin does. tight marks the
+// TokNewline tokens; trivia is not. origin is set for TokIdent, and for a
+// TokStr whose holes may be names; module and item qualify it as TokenOrigin does. tight marks the
 // '|' of a spliced error union, printed without spaces as Mk
 // writes types (A|B!T), where an expression's '|' takes them.
 type tok struct {

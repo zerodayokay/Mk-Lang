@@ -91,7 +91,7 @@ func (s *Session) pkgUseSites() []useSite {
 		}
 		for _, fi := range m.info.Files {
 			nodes := mm.nodesOf(fi.File)
-			for nid, r := range fi.Refs {
+			for nid, r := range s.refs(fi) {
 				if r.Kind != resolve.RefItem || nid >= len(nodes) || nodes[nid] == nil {
 					continue
 				}

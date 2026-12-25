@@ -99,8 +99,8 @@ export System.Stderr(&self): Writer {
 /// it allocates nothing.
 ///
 /// f is a const argument: the compiler checks each call's holes against
-/// args at that call, and a mismatch is E0706. With no hole, args may be
-/// left out: sys.Print("done\n").
+/// args at that call, and a mismatch is E0706. A hole of a literal may name
+/// a value in scope, and empty args may be left out: sys.Print("{n}\n").
 export System.Print[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void {
     var w := self.Stdout()
     try Print(mut w, f, args)
@@ -109,7 +109,7 @@ export System.Print[A: Fields[Format] + Plain](&self, const f: str, args: A): Wr
 /// Formats args by f and writes the text to standard error, as Print on
 /// Stderr() does. Fails with WriteError when the stream fails, or with the
 /// error of a user Format. O(output length) plus the Format calls; it
-/// allocates nothing. With no hole, args may be left out, as for Print.
+/// allocates nothing. Empty args may be left out, as for Print.
 export System.PrintErr[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void {
     var w := self.Stderr()
     try Print(mut w, f, args)

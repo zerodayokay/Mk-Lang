@@ -91,6 +91,9 @@ func (s *Server) renameAt(p textDocumentPositionParams) (renameTarget, error) {
 			}
 			t.refs = res.([]Location)
 			t.local = true
+			if holesSpell(text, c.ct[a:b+1], c.name) {
+				return renameTarget{}, errors.New(uncheckedHole(c.name))
+			}
 			return t, nil
 		}
 	}
@@ -102,6 +105,11 @@ func (s *Server) renameAt(p textDocumentPositionParams) (renameTarget, error) {
 	}
 	if err := s.noLocalSpells(owner, c.name); err != nil {
 		return renameTarget{}, err
+	}
+	for _, path := range s.rootFiles(owner) {
+		if f, ok := s.fileOf(path); ok && holesSpell(f.text.s, f.toks, c.name) {
+			return renameTarget{}, errors.New(uncheckedHole(c.name))
+		}
 	}
 	t.refs = s.nameTokens(owner, c.name, nil)
 	if err := s.renameDependants(&t, defs[0]); err != nil {
@@ -161,6 +169,9 @@ func (s *Server) usesName(roots []*root, name string) string {
 					if tk.Kind == tIdent && f.text.s[tk.Start:tk.End] == name {
 						return path
 					}
+				}
+				if holesSpell(f.text.s, f.toks, name) {
+					return path
 				}
 			}
 		}
@@ -251,6 +262,9 @@ func (s *Server) rename(p renameParams) (any, *rpcError) {
 			if word(text, t.c.ct, k) == nn {
 				return fail("cannot rename " + t.c.name + " to " + nn + ": " + nn + " is already used in " + itemName(text, t.c.ct, a))
 			}
+		}
+		if holesSpell(text, t.c.ct[a:b+1], nn) {
+			return fail("cannot rename " + t.c.name + " to " + nn + ": " + nn + " is already used in " + itemName(text, t.c.ct, a))
 		}
 	} else {
 		// A top-level item reaches a dependant only through its import

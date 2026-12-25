@@ -258,7 +258,7 @@ func (m *Module) CommitGenerated(prev *GenPreview, gf GeneratedFile) {
 	}
 	for _, r := range m.recs[prev.baseRec:] {
 		r.info.Reads = types.ReadSet{}
-		r.info.Literals = nil
+		r.info.Literals, r.info.Holes, r.info.HeldUnused = nil, nil, nil
 		r.litN = 0
 		r.task = nil
 	}
@@ -514,7 +514,7 @@ func (m *Module) retry(t *task, p pendingName, causes map[causeKey]source.Span) 
 	fs := m.files[p.file]
 	scratch := &task{root: t.root, file: t.file, used: make([]bool, len(fs.fi.Imports)), pastModule: map[source.Symbol]bool{}}
 	w := newWalker(m, scratch, fs)
-	w.rec = p.item
+	w.rec, w.hole = p.item, p.hole
 	w.causes = causes
 	var r Ref
 	ie := source.Guard("resolve.Settle "+p.item.item.Key.String(), identSpan(p.id), func() {
@@ -531,10 +531,10 @@ func (m *Module) retry(t *task, p pendingName, causes map[causeKey]source.Span) 
 			r = w.member(types.ModuleID(r.A), p.tail, p.pos, nil)
 		}
 		if p.node != p.id.ID() {
-			fs.setRef(p.node, r)
+			w.setRef(p.node, r)
 		}
 		for i, n := range p.outer {
-			fs.setRef(n, holderRef(r, p.covers[i]))
+			w.setRef(n, holderRef(r, p.covers[i]))
 		}
 		if p.args != nil {
 			w.retryArgs(p, r)
@@ -542,7 +542,7 @@ func (m *Module) retry(t *task, p pendingName, causes map[causeKey]source.Span) 
 	})
 	if ie != nil {
 		scratch.diags = append(scratch.diags, diag.FromInternal(ie))
-		fs.setRef(p.id.ID(), poisonRef)
+		w.setRef(p.id.ID(), poisonRef)
 	}
 	m.mergeUsed(scratch)
 	m.fixups = append(m.fixups, scratch.fixups...)
@@ -555,7 +555,7 @@ func (m *Module) retry(t *task, p pendingName, causes map[causeKey]source.Span) 
 // which the prelude module's Settle may have rebuilt, then the rest of
 // the miss path.
 func (w *walker) retryName(p pendingName) Ref {
-	m, fs := w.m, w.fs
+	m := w.m
 	var r Ref
 	if id, ok := m.rec.names.Get(p.id.Name); ok && !w.literalName() {
 		r = itemRef(id)
@@ -568,7 +568,7 @@ func (w *walker) retryName(p pendingName) Ref {
 		w.read(types.Read{Kind: types.ReadNoItem, Key: types.ModuleKey(m.mod.Path), Name: m.str(p.id.Name)})
 		r = w.missWith(p.id, p.pos, p.folded)
 	}
-	fs.setRef(p.id.ID(), r)
+	w.setRef(p.id.ID(), r)
 	return r
 }
 
