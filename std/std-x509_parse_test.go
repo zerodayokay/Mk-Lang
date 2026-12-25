@@ -232,6 +232,9 @@ func x509Summary(c *x509.Certificate) string {
 		if u == x509.ExtKeyUsageAny {
 			flags |= 32
 		}
+		if u == x509.ExtKeyUsageClientAuth {
+			flags |= 512
+		}
 	}
 	if len(c.UnhandledCriticalExtensions) > 0 {
 		flags |= 64
