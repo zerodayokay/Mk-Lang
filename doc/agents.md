@@ -12,7 +12,8 @@ This page is for an agent that writes Mk with priors from Rust, Go or Zig. [Habi
 
 ## 2. Optionals and errors
 
-- **`==` on an optional.** `o == some(1)` and `o == none` are E0308. Bind the value with `if [var] pat := o { ... }`, `for [var] pat := o { ... }`, `x := o else { ... }`, or `x := o else return|break|continue`, or test it with `o.IsNone()` or `o.IsSome()`. [Optionals](reference.md#optionals-t), [`else`](reference.md#else).
+- **`==` on an optional.** `o == some(1)` and `o == none` are E0308. Bind the value with `if [var] pat := o { ... }`, `for [var] pat := o { ... }`, `x := o else { ... }`, or `x := o else return|break|continue`, or test it with `o.IsNone()`, `o.IsSome()` or `o is some(1)`. [Optionals](reference.md#optionals-t), [`else`](reference.md#else).
+- **`x is P` tests, `==` compares.** `s is .Circle(r: 0)` and `F() is err(Bad)` are bools. A test that names a part goes in an `if`, joined by commas: `if s is .Circle(r), r > 3 { }`. After `&&` it is E0101, and `x is y` with a plain name is E0306. [`x is P`](reference.md#x-is-p).
 - **`IsErr()` and `IsOk()`.** They do not exist. `F().IsErr()` is E0802, because the result is used before its error is handled. Handle the error with `try`, `else` or `match`. [Results](reference.md#results-et).
 - **`return F()` does not pass an error on.** In a function with the same result type as `F`, `return F()` is E0802. Write `return try F()`.
 - **`_ =` does not drop an error.** `_ = F()` on an `E!T` is E0802. Write `_ = F() else { 0 }`, or `F() else {}` for an `E!void`. `_ =` drops a value that is neither linear nor an error, such as the `?E` a release call returns. [Expression statements](reference.md#expression-statements).
@@ -51,7 +52,7 @@ Transmit(ok: bool): Bad!void {
 - **A release that can fail does not release on the error path.** A fallible call consumes its by-value argument only when it succeeds. So `onerr Shut(c) else {}`, where `Shut(c: Conn): Bad!void`, leaves `c` unconsumed when `Shut` fails (E0402). Release on an error path with a call that always consumes, such as `f.Abandon()` or a `Close` that returns `?E`. [Fallible calls](reference.md#fallible-calls-consume-only-on-success).
 - **A fallible function leaves its by-value arguments to the caller on failure.** The `onerr` above releases a value the function made. Releasing a linear parameter on an error path is E0411, since after a failure the caller still owns it.
 - **Error sets are closed and named.** There is no `error` interface and no inferred set. A signature names its set, `type LoadError = NotFound | Denied`, and `try` passes on only errors that the caller's set holds (E0801). Mark a set `open` only when a later release may add members. A `match` outside the package then needs a `_` arm (E0306). `open` lists only errors of its own package: an `open` set holding `OutOfMemory` or `Canceled` is E0706 `open-foreign`. Use a closed union there. [Error sets](reference.md#error-sets), [open sets](codebase.md#open-sets).
-- **Asserting a failure in a test.** Errors have no `==` (E0301). Match the result inside `Assert`, or write a helper that turns the error into a `?E`.
+- **Asserting a failure in a test.** Errors have no `==` (E0301). Test the result with `is` inside `Assert`, naming the error or the value.
 
 ```mk
 // verdict: ok
@@ -70,22 +71,11 @@ Decode(b: []u8): DecodeError!u8 {
     return b[1]
 }
 
-DecodeErr(b: []u8): ?DecodeError { // the error Decode reports, or none
-    _ = Decode(b) else e {
-        return some(e)
-    }
-    return none
-}
-
 test "Decode rejects one byte as Short" {
     one: [1]u8 = [7]
-    Assert(match Decode(one[..]) {
-        ok(_) { false }
-        err(Short(need)) { need == 2 }
-        err(_) { false }
-    })
+    Assert(Decode(one[..]) is err(Short(need: 2)))
     two: [2]u8 = [7, 9]
-    Assert(DecodeErr(two[..]).IsNone())
+    Assert(Decode(two[..]) is ok(9))
 }
 ```
 

@@ -367,6 +367,12 @@ climb:
 				return // bindings decide moves in borrow's backstop
 			}
 		}
+	case *ast.IsExpr:
+		if u.tab.Kind(t) == types.KMut && u.patternBinds(x.Pat) {
+			crossedMut = true
+			recordMut("mut-borrow")
+		}
+		return // as a match's scrutinee
 	case *ast.UnaryExpr:
 		switch x.Op {
 		case ast.TokMut:

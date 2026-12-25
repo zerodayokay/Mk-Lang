@@ -94,6 +94,10 @@ type builder struct {
 	// armDest maps each arm block of the value constructs being lowered to
 	// its destination; armStmts reads it.
 	armDest map[*ast.Block]mir.Place
+	// armRun maps an arm block matchTest made to the code of the arm, and
+	// inPlace is a match subject to read where it stands (cond.go).
+	armRun  map[*ast.Block]func()
+	inPlace ast.Expr
 	// dropped is the expression an expression statement is lowering, whose
 	// value is dropped: `o.Must()` and `o else { }` on a ?T move a payload
 	// that is not plain into a T temporary only then (okTemp), so a bound

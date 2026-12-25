@@ -132,10 +132,14 @@ func (w *walker) ifStmt(s *ast.IfStmt) {
 }
 
 // cond walks an if or for condition; a binding is declared in the caller's
-// scope around the block.
+// scope around the block, where the later parts of a comma list see it too.
 func (w *walker) cond(c ast.Node, kind LocalKind) {
 	switch c := c.(type) {
 	case nil:
+	case *ast.CondList:
+		for _, p := range c.Parts {
+			w.cond(p, kind)
+		}
 	case *ast.BindCond:
 		w.expr(c.Value)
 		if c.Name != nil {
@@ -147,7 +151,7 @@ func (w *walker) cond(c ast.Node, kind LocalKind) {
 		w.isSubject(c.Name)
 		w.typ(c.Type)
 	case ast.Expr:
-		w.expr(c)
+		w.condPart(c, kind != LocalLoop)
 	}
 }
 

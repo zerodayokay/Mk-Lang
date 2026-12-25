@@ -553,13 +553,14 @@ func pcReached(b *mir.Body, blk mir.BlockID) bool {
 }
 
 // TestSplitShapes pins which blocks rule 12 takes as split joins: the
-// && join of a lowered condition is one; after its short predecessor is
+// && join of a bool that an if then tests is one (the if's own `&&` is
+// lowered as nested ifs); after its short predecessor is
 // rewritten to reach the join on two edges (a switch whose case and
 // default are both the join, whose out-states may differ) it is none, as
 // it is with the rule's off switch.
 func TestSplitShapes(t *testing.T) {
 	t.Parallel()
-	src := "F(s: []u8, i: int): u8 {\n\tif i >= 0 && i < s.Len() {\n\t\treturn s[i]\n\t}\n\treturn 0\n}\n"
+	src := "F(s: []u8, i: int): u8 {\n\tc := i >= 0 && i < s.Len()\n\tif c {\n\t\treturn s[i]\n\t}\n\treturn 0\n}\n"
 	l := pcLower(t, src, pcOpt{tweak: func(c *Config) { c.NoRanges = true }})
 	b := l.body("F")
 	joins := func(b *mir.Body) []mir.BlockID {
