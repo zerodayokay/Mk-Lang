@@ -29,7 +29,7 @@ CheckNames(a: &Arena, io: Io): StoreError!void {
     defer dir.Close()
     var saw_log := false
     var saw_point := false
-    for entry := (try dir.Next(a, io)) {
+    for entry := try dir.Next(a, io) {
         name := entry.name.Str() else fail Mismatch
         if name == "journal" && !saw_log {
             saw_log = true
