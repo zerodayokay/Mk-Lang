@@ -285,8 +285,8 @@ var cr2EcCtBack = ctBackTable{
 	"mk.std.crypto.EcdsaSign":         {"release": 4, "release-pgo": 18},  // 4 rejection-loop checks (k, r, s; public outcome); PGO adds inlined Wipe loops
 	"mk.std.crypto.HmacPad":           {"release-pgo": 1},                 // key/block length test on public block size (64 or 128)
 	"mk.std.crypto.KeyAlgorithm":      {"release": 1, "release-pgo": 26},  // public DER AlgorithmIdentifier OID bytes, tags, and parameter presence
-	"mk.std.crypto.KeyEc":             {"release": 5, "release-pgo": 3},   // public DER structure, OIDs, curve, and post-loop pad != 0 error test
-	"mk.std.crypto.KeyUint":           {"release": 1, "release-pgo": 4},   // public DER INTEGER minimal encoding and sign checks
+	"mk.std.crypto.KeyEc":             {"release": 6, "release-pgo": 3},   // public DER structure, OIDs, curve, the version INTEGER's first byte (inlined KeyUint), and post-loop pad != 0 error test
+	"mk.std.crypto.KeyUint":           {"release": 2, "release-pgo": 4},   // public DER INTEGER (version, RSA n and e) minimal encoding: its first byte, and the sign checks
 	"mk.std.crypto.ParsePrivateKey":   {"release": 31, "release-pgo": 11}, // public DER TLV parsing, version, OIDs, and algorithm dispatch
 	"mk.std.crypto.PutDerInt":         {"release-pgo": 2},                 // leading zero-byte skips on public signature (r, s)
 	"mk.std.simd.kernel.Wipe":         {"release": 1, "release-pgo": 1},   // word loop i + 8 <= n on buffer length

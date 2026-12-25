@@ -70,8 +70,11 @@ var cr2CtAllow = map[string]int{
 	// and Wipe's alignment-head and word-loop checks), plus Print's write
 	// error tags, decimal u8 formatting (v >= 100, v <= 9), and inlined
 	// Writer.Bytes / stdout stream mutex lock and buffer-capacity checks
-	// (58 in kernel, 56 in masked, 141 in PGO builds).
-	"mk.main.Main": 141,
+	// (58 in kernel, 56 in masked, 160 in PGO builds: from mk 0.16 the PGO
+	// layout reaches as forward jumps 18 of the back edges cr2CtBack held,
+	// and one more copy of the stream unlock tests for a waiter, the lock
+	// word swapped out against 2).
+	"mk.main.Main": 160,
 
 	// aes_ct64 and the key schedule: the round count (nr, from the key's
 	// length) and the schedule's word counters (j == 0, j == 4 for 256-bit
@@ -222,7 +225,7 @@ var cr2CtAllow = map[string]int{
 // non-induction back edges (ctClassifyBack [2]), each read as public (lengths,
 // round counts, CPU feature flags, or Wipe's buffer length/alignment).
 var cr2CtBack = ctBackTable{
-	"mk.main.Main":                        {"kernel": 1, "kernel-pgo": 43, "masked": 1, "masked-pgo": 43}, // non-PGO: inlined Wipe word loop i + 8 <= n; PGO: inlined Print Writer.Bytes / StreamWriteTable lock & flush paths
+	"mk.main.Main":                        {"kernel": 1, "kernel-pgo": 25, "masked": 1, "masked-pgo": 25}, // non-PGO: inlined Wipe word loop i + 8 <= n; PGO: inlined Print Writer.Bytes / StreamWriteTable lock & flush paths
 	"mk.std.crypto.AesEncrypt4":           {"kernel-pgo": 1, "masked-pgo": 1},                             // round loop 1..nr (public key length)
 	"mk.std.crypto.AesGcm:Ctr":            {"kernel": 1, "kernel-pgo": 5, "masked": 1, "masked-pgo": 4},   // block/tail loops on public length n; masked-pgo adds inlined AesEncrypt4 round loop
 	"mk.std.crypto.AesGcm:Ghash":          {"kernel": 6},                                                  // whole == data.Len() and inlined GhashBlocks CPU feature tests (pclmul, aes)
@@ -253,12 +256,15 @@ var cr2CtBack = ctBackTable{
 // read 8 in kernel and 8, 8, 4 under kernel-pgo; the name without its hash
 // takes the most. A build not named keeps the table's count.
 var cr2CtByBuild = ctByBuild{
-	"mk.main.Main":                {"kernel": 58, "masked": 56},
-	"mk.std.crypto.AesGcm:Ctr":    {"masked": 10, "kernel-pgo": 7, "masked-pgo": 7},
-	"mk.std.crypto.AesGcm:New":    {"kernel-pgo": 2, "masked-pgo": 2},
+	"mk.main.Main":             {"kernel": 58, "masked": 56},
+	"mk.std.crypto.AesGcm:Ctr": {"masked": 10, "kernel-pgo": 7, "masked-pgo": 7},
+	// kernel-pgo from mk 0.16 on: the table's 6, New's 2 key lengths and the
+	// 4 of GhashKey's guard (the Cpu() cache tests, pclmul and aes), which
+	// moved here from GhashKey's own body.
+	"mk.std.crypto.AesGcm:New":    {"masked-pgo": 2},
 	"mk.std.crypto.AesGcm:Tag":    {"kernel": 6, "masked": 2, "masked-pgo": 9},
 	"mk.std.simd.kernel.Wipe":     {"kernel": 0, "masked": 0},
-	"mk.std.simd.kernel.GhashKey": {"masked-pgo": 0},
+	"mk.std.simd.kernel.GhashKey": {"kernel-pgo": 0, "masked-pgo": 0},
 	// kernel-pgo 2 with frame pointers on (the default; read on the
 	// release disassembly): cmpq $0x40, %rcx (the block count
 	// against 64) and cmpq %r8, %rdi (the index against the length), both
