@@ -21,7 +21,9 @@
 //     A temporary that stays and is read in such places only is an index,
 //     whatever integer type it has.
 //   - Scope ends of temporaries go, since those of the carried ones would
-//     differ; locals are numbered by where they first appear.
+//     differ: they end a stack slot's lifetime and its debug entry, and the
+//     borrow checker has refused any read after one. Locals are numbered by
+//     where they first appear.
 // Everything else stays, so a check that is missing, a call that moved or a
 // value read later than before still shows.
 

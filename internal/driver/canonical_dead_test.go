@@ -13,6 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"mk/internal/mir"
+	"mk/internal/types"
 )
 
 // deadPkg writes a package of one file that may hold unsafe blocks.
@@ -253,6 +256,7 @@ export B(xs: []int, m: mut []int, i: i32, j: u32, p: mut S): int {
 	}{
 		{"index", "    return xs[int(i)] + n", "    return xs[i] + n", true},
 		{"other index", "    return xs[int(i)] + n", "    return xs[j] + n", false},
+		{"checked cast", "    u := u64(j)\n    return xs[Cast[int](u)] + n", "    u := u64(j)\n    return xs[u] + n", false},
 		{"order of a write", "    k := n\n    n = 2\n    return k + n", "    n = 2\n    k := n\n    return k + n", false},
 		{"load before a store", "    m[0] = xs[1] + m[1]\n    return n", "    m[1] = xs[1] + m[0]\n    return n", false},
 		{"call order", "    return n + Bump(mut n)", "    return Bump(mut n) + n", false},
@@ -271,6 +275,93 @@ export B(xs: []int, m: mut []int, i: i32, j: u32, p: mut S): int {
 		}
 		if (got[0] == got[1]) != tc.same {
 			t.Errorf("%s: same = %t, want %t\n%s\n%s", tc.name, !tc.same, tc.same, got[0], got[1])
+		}
+	}
+}
+
+// TestNormalBodyKeepsChecks: a body whose bounds check compares otherwise, or
+// is gone, has another normal form, although the source cannot write either.
+func TestNormalBodyKeepsChecks(t *testing.T) {
+	t.Parallel()
+	s, err := NewSession(Config{Root: deadPkg(t, "export At(xs: []int, i: i32): int {\n    return xs[i]\n}\n", "0.16")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := s.Check(); len(res.Report.Diags) > 0 {
+		t.Fatal(diagLines(res))
+	}
+	seen := false
+	s.eachBody(func(it *types.Item, p *mir.Printer, b *mir.Body) {
+		was := normalBody(p, b)
+		for i := range b.Blocks {
+			for k := range b.Blocks[i].Stmts {
+				if rv := &b.Blocks[i].Stmts[k].Rvalue; rv.Kind == mir.RvBinary && rv.Bin == mir.Lt {
+					rv.Bin = mir.Le
+					if normalBody(p, b) == was {
+						t.Errorf("`<=` in the check does not show:\n%s", was)
+					}
+					rv.Bin = mir.Lt
+				}
+			}
+			if tm := &b.Blocks[i].Term; tm.Kind == mir.TermSwitch {
+				seen = true
+				keep := *tm
+				*tm = mir.Terminator{Kind: mir.TermGoto, Target: keep.Default}
+				if normalBody(p, b) == was {
+					t.Errorf("a missing check does not show:\n%s", was)
+				}
+				*tm = keep
+			}
+		}
+	})
+	if !seen {
+		t.Error("no bounds check in the body")
+	}
+}
+
+// TestNormalBodyIndexes: a temporary loses its type only when every read of it
+// is an index, a bound or a widening to uint.
+func TestNormalBodyIndexes(t *testing.T) {
+	t.Parallel()
+	n := &bodyLines{p: &mir.Printer{Types: types.NewTable(nil, nil, nil)}, b: &mir.Body{
+		Locals: []mir.Local{{}, {}, {}, {Kind: mir.LocalTemp, Type: types.I32}},
+		Blocks: []mir.Block{{}},
+	}}
+	for _, tc := range []struct {
+		lines []string
+		want  bool
+	}{
+		{[]string{"    _2 = copy _1[_3].2", "    _2 = Lt(Widen[uint](copy _3), copy _1)"}, true},
+		{[]string{"    _2 = copy _1[_3].2", "    _2 = Add(copy _3, copy _1)"}, false},
+		{[]string{"    _2 = copy _1[_3].2", "    _2 = Widen[i64](copy _3)"}, false},
+		{[]string{"    _2 = copy _1[_3].2", "    _2 = call p.F(move _3) -> bb1"}, false},
+		{[]string{"    _2 = copy _1[_3].2", "    _2 = mut _3"}, false},
+	} {
+		if got := n.indexes([][]string{tc.lines}, nil)[3]; got != tc.want {
+			t.Errorf("%q: %t", tc.lines, got)
+		}
+	}
+}
+
+// TestWithoutSites: only the place of a trace hook goes, not the hook, its
+// other arguments or a site passed to other code.
+func TestWithoutSites(t *testing.T) {
+	t.Parallel()
+	site := func(at string) string { return "const &Site &Site{align 8 0x00, @0 &Site{align 8 0x" + at + "}}" }
+	try := "    _1 = call std.rt.TraceTry(" + site("01") + ") -> bb1"
+	for _, tc := range []struct {
+		name, a, b string
+		same       bool
+	}{
+		{"another line", try, strings.Replace(try, "0x01", "0x02", 1), true},
+		{"another hook", try, strings.Replace(try, "TraceTry", "TraceFail", 1), false},
+		{"another edge", try, strings.Replace(try, "bb1", "bb2", 1), false},
+		{"no hook", try, "    goto bb1", false},
+		{"another argument", "    _1 = call std.rt.F(" + site("01") + ", int 1) -> bb1", "    _1 = call std.rt.F(" + site("01") + ", int 2) -> bb1", false},
+		{"not a hook", "    _1 = call p.F(" + site("01") + ") -> bb1", "    _1 = call p.F(" + site("02") + ") -> bb1", false},
+	} {
+		if got := withoutSites(tc.a) == withoutSites(tc.b); got != tc.same {
+			t.Errorf("%s: same = %t", tc.name, got)
 		}
 	}
 }

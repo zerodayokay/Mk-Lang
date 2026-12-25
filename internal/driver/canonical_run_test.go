@@ -286,6 +286,67 @@ func TestProveByDeclaration(t *testing.T) {
 	}
 }
 
+// TestCanonicalLayout: the last round lays out every file of the package, the
+// manifest included, and keeps the comments.
+func TestCanonicalLayout(t *testing.T) {
+	t.Parallel()
+	dir := writeTree(t, map[string]string{
+		"pkg.mk": "const Package = pkg.Package(\n  name: \"p\", // kept\n  mk: \"0.16\",\n)\n",
+		"lib.mk": "export Get(n: int): int {\n  return n // kept too\n}\n",
+	})
+	res, err := fixDir(t, Config{Root: dir}, FixOptions{})
+	if err != nil || len(res.Rounds) != 1 || res.Rounds[0].Phase != layoutPhase || len(res.Rounds[0].Applied) != 2 || len(res.Files) != 2 {
+		t.Fatalf("%v %+v", err, res)
+	}
+	for name, want := range map[string]string{"pkg.mk": "    name: \"p\", // kept\n", "lib.mk": "    return n // kept too\n"} {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantLines(t, string(b), want)
+		if again, err := Format(filepath.Join(dir, name), b); err != nil || string(again) != string(b) {
+			t.Errorf("%s: mk fmt changes it again: %v", name, err)
+		}
+	}
+}
+
+// TestCanonicalNotCheckedFor: a target with errors of its own before the run
+// proves nothing, which a note says; the rewrite stays.
+func TestCanonicalNotCheckedFor(t *testing.T) {
+	t.Parallel()
+	sel := func(os, dir string) string {
+		return "        pkg.Select(os: \"" + os + "\", modules: [pkg.Module(name: \"plat\", dir: \"" + dir + "\")]),\n"
+	}
+	dir := writeTree(t, map[string]string{
+		"pkg.mk":         "const Package = pkg.Package(\n    name: \"p\",\n    targets: [\n" + sel("windows", "plat/w") + sel("linux", "plat/l") + "    ],\n)\n",
+		"plat/w/plat.mk": "export const N = 1\n",
+		"plat/l/plat.mk": "export const N: int = \"one\"\n",
+		"lib.mk":         "import plat\n\nexport Get(xs: []int, i: u8): int {\n    return xs[int(i)] + plat.N\n}\n",
+	})
+	res, err := fixDir(t, Config{Root: dir, Target: types.X86_64Windows}, FixOptions{})
+	if err != nil || res.Stopped != "clean" {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if n := strings.Join(res.Final.Notes, "\n"); !strings.Contains(n, "note: not checked for ") || !strings.Contains(n, "x86_64-linux") {
+		t.Errorf("notes %q", n)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "lib.mk"))
+	wantLines(t, string(b), "    return xs[i] + plat.N\n")
+}
+
+// TestRaiseNeedsAVersion: --mk has nothing to raise without a manifest, or in
+// one that names no `mk`.
+func TestRaiseNeedsAVersion(t *testing.T) {
+	t.Parallel()
+	const src = "export Get(n: int): int {\n    return n\n}\n"
+	dir := writeTree(t, map[string]string{"p/pkg.mk": "const Package = pkg.Package(name: \"p\")\n", "p/lib.mk": src, "one.mk": src})
+	for _, tc := range []struct{ root, want string }{{"p", "names no `mk`"}, {"one.mk", "there is none here"}} {
+		if _, err := fixDir(t, Config{Root: filepath.Join(dir, tc.root)}, FixOptions{Mk: "0.16"}); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", tc.root, err, tc.want)
+		}
+	}
+}
+
 func TestStdPathHint(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ path, want string }{

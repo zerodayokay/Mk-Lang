@@ -194,8 +194,8 @@ mk fix
 `mk fix --canonical` brings a package up to date in one command:
 
 - **It writes only what the package's `mk` allows.** A form newer than the `mk` in `pkg.mk` is held back, and one line says which rounds had something to write and which `--mk` unlocks them. `--mk` refuses a version older than the manifest's, and one this compiler does not know.
-- **A round is kept declaration by declaration.** When a rewrite does not check, the rest of the package still gets its rewrites. `deref-field`, `index-cast` and `unused-param` are also refused where the compiled body would do anything else than before.
-- **Other targets are checked too.** A run rewrites the code its `--target` reads. Before it writes, it checks the result under every other target the manifest selects modules for. A file that no longer checks under one of them keeps its old text, and a `note:` line says so. A target that did not check before the run proves nothing, and a note says that as well.
+- **A round is kept declaration by declaration.** When a rewrite does not check, the rest of the package still gets its rewrites. `deref-field`, `index-cast` and `unused-param` are also refused where the body compiled for the run's `--target` would do anything else than before.
+- **Other targets are checked too.** A run rewrites the code its `--target` reads, also in branches that only another target takes. Before it writes, it checks that the result still compiles under every other target the manifest selects modules for; it does not compare the compiled bodies there. A file that no longer checks under one of them keeps its old text, and a `note:` line says so. A target that did not check before the run proves nothing, and a note says that as well.
 
 ```sh
 mk fix --canonical --mk 0.16 --dry-run      # what an upgrade would change

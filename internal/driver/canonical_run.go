@@ -419,7 +419,7 @@ func (r *canonicalRun) proveTargets(rounds []FixRound, before map[string]string)
 			r.ov.restore(before)
 			clear(r.changed)
 			r.cur, r.res = nil, Result{}
-			return nil, append(notes, "nothing was rewritten: the files left as they were do not check beside the others"), r.clean()
+			return nil, append(notes, "note: nothing was rewritten: the files left as they were do not check beside the others"), r.clean()
 		}
 	}
 	if len(unproven) > 0 {
