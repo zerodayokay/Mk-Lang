@@ -398,7 +398,12 @@ func sanitizeForCursor(text string, off uint32, ca cursorAnalysis, forSig bool) 
 			return san, ca.dotOff + 1 + uint32(len(compPlaceholder)/2), true
 		}
 		// Expression position `Foo(c: .` or `c: Color = .` -> replace `.partial` with compPlaceholder.
+		// A pattern, `x is .` or `x is .A | .`, keeps its dot.
 		before := text[:ca.dotOff]
+		if t := strings.TrimRight(before, " \t"); strings.HasSuffix(t, " is") || strings.HasSuffix(t, "|") {
+			before += "."
+			ca.dotOff++
+		}
 		after := text[off:]
 		suffix := closeUnclosedOnLine(before+compPlaceholder, after)
 		san := before + compPlaceholder + suffix + after
@@ -843,7 +848,7 @@ func (s *Session) evalTypeArgExpr(fi *resolve.FileInfo, b *checker.Body, n ast.N
 }
 
 // expectedTypeAt determines the expected type for a placeholder node in chain
-// (used for leading `.Variant` completion in match arms, call/ctor args,
+// (used for leading `.Variant` completion in match arms, tests, call/ctor args,
 // bindings, assignments, returns, and comparisons).
 func (s *Session) expectedTypeAt(m *modNode, fi *resolve.FileInfo, b *checker.Body, unitID types.ItemID, chain []ast.Node) types.TypeID {
 	if b == nil {
@@ -854,6 +859,16 @@ func (s *Session) expectedTypeAt(m *modNode, fi *resolve.FileInfo, b *checker.Bo
 		case *ast.MatchStmt:
 			if n.X != nil {
 				if t, _, _ := s.bodyLookup(b, n.X.ID()); t != types.NoType && t != types.Poison {
+					return s.derefType(t)
+				}
+			}
+		case *ast.IsExpr:
+			x := n.X
+			if un, ok := x.(*ast.UnaryExpr); ok && (un.Op == ast.TokAmp || un.Op == ast.TokMut) {
+				x = un.X
+			}
+			if i+1 < len(chain) && chain[i+1] != ast.Node(n.X) {
+				if t, _, _ := s.bodyLookup(b, x.ID()); t != types.NoType && t != types.Poison {
 					return s.derefType(t)
 				}
 			}

@@ -35,7 +35,7 @@ func (u *unit) isExpr(e *ast.IsExpr, cond bool) types.TypeID {
 	}
 	u.pat(e.Pat, t, mode)
 	if t != types.Poison && (cond || !binds) {
-		u.refuseTest(e, t)
+		u.refuseTest(e, t, mode)
 	}
 	return types.Bool
 }
@@ -70,7 +70,7 @@ func (u *unit) alwaysHolds(p ast.Pattern) bool {
 }
 
 // refuseTest reports a test that has a plainer spelling or none.
-func (u *unit) refuseTest(e *ast.IsExpr, t types.TypeID) {
+func (u *unit) refuseTest(e *ast.IsExpr, t types.TypeID, mode ast.RefMode) {
 	subj, how := e.X, ""
 	if un, ok := subj.(*ast.UnaryExpr); ok && (un.Op == ast.TokAmp || un.Op == ast.TokMut) {
 		subj = un.X
@@ -103,6 +103,9 @@ func (u *unit) refuseTest(e *ast.IsExpr, t types.TypeID) {
 		}
 		if u.b.adjust(subj.ID()).Deref > 0 {
 			val, plain = "&*"+u.exprName(subj), false
+			if mode == ast.ByMutRef {
+				val = "mut *" + u.exprName(subj)
+			}
 		}
 		d := u.err(diag.E0101, e.Span(), "a condition binds the value of an optional with `"+name+" := "+val+"`").In(diag.PhaseTypes)
 		if !plain {

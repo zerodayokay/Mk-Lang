@@ -705,7 +705,10 @@ func (u *unit) errorTest(p ast.Pattern, it *types.Item, fields []*ast.PatField, 
 	}
 	if !member {
 		name := u.c.cfg.Interner.Str(it.Name)
-		u.err(diag.E0301, p.Span(), "`"+name+"` is not in `"+u.str(t)+"`").Text("expected", u.str(t)).Text("found", name)
+		d := u.err(diag.E0301, p.Span(), "`"+name+"` is not in `"+u.str(t)+"`").Text("expected", u.str(t)).Text("found", name)
+		if ty.Kind == types.KErrorUnion {
+			d.Alt("the error of an `E!T` is `err(" + name + ")`")
+		}
 		u.poisonFields(fields)
 		return
 	}

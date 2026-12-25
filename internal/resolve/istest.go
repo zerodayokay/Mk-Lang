@@ -136,6 +136,9 @@ func (w *walker) isTest(e *ast.IsExpr) []string {
 	f := w.bodies[len(w.bodies)-1]
 	before := len(f.body.Locals)
 	w.pattern(e.Pat, false)
+	if _, ok := e.Pat.(*ast.NamePattern); ok {
+		return nil // a const or an error, or patternCase's E0207
+	}
 	var names []string
 	for _, l := range f.body.Locals[before:] {
 		names = append(names, w.m.str(l.Name))
@@ -154,7 +157,7 @@ func (w *walker) misplacedTest(e *ast.IsExpr, names []string) *diag.Diagnostic {
 			}
 		}
 	}
-	d := diag.New(diag.E0101, e.Pat.Span(), "a test that binds `"+strings.Join(names, "`, `")+"` is the whole condition of an `if`, or a part of its comma list").
+	d := diag.New(diag.E0101, e.Pat.Span(), "a test that binds `"+strings.Join(names, "`, `")+"` must be the whole condition of an `if`, or a part of its comma list").
 		In(diag.PhaseNames).Text("binding", names[0])
 	w.t.diags = append(w.t.diags, d)
 	return d
