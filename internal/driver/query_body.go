@@ -78,6 +78,9 @@ func (qx *queryIndex) callsOf(id types.ItemID) []callSite {
 			if t.Kind != mir.TermCall && t.Kind != mir.TermTailCall {
 				continue // a tail call is a call site too
 			}
+			if t.Callee.Kind == mir.CallDirect && qx.assertHook(t.Callee.Fn.Item) {
+				continue // a failing Assert's report: the panic behind it is the fact
+			}
 			at, line := qx.at(b, t.Span)
 			switch t.Callee.Kind {
 			case mir.CallDirect:
@@ -661,4 +664,14 @@ func (qx *queryIndex) cycle(root types.ItemID, skip func(from, to types.ItemID) 
 		return names(found)
 	}
 	return names(found[i:]) + ", reached by " + names(found[:i+1])
+}
+
+// assertHook reports whether item is a hook a failing Assert calls
+// (internal/lower assert.go).
+func (qx *queryIndex) assertHook(item types.ItemID) bool {
+	switch qx.w.items.Get(item).Key.String() {
+	case "std.rt.AssertText", "std.rt.AssertSides":
+		return true
+	}
+	return false
 }

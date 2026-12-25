@@ -1,3 +1,9 @@
 case panic
+profile dev
 stderr assert.err
+exit 101
+
+case release
+profile release
+stderr assert_release.err
 exit 101

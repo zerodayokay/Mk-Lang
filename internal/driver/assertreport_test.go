@@ -1,0 +1,202 @@
+// Why: a failed Assert's report is what a person reads first; it must show
+// the condition and both sides in dev, and leave nothing in a release binary.
+//
+// What: TestAssertReport, TestAssertReportRelease, TestAssertCompileTime,
+// TestExpectPanicAssertText and TestFuzzSignatureAssert.
+//
+// How: one program with an Assert per argument count is built once per
+// profile and run once per Assert; the rest judge the readers of a report
+// (testing.ExpectPanic, the fuzzer's signature) on texts.
+
+package driver
+
+import (
+	"bytes"
+	"os"
+	"strings"
+	"testing"
+
+	"mk/internal/types"
+)
+
+const assertProgram = `struct P {
+    name: str
+}
+
+enum Bare {
+    A
+    B
+}
+
+enum Loud {
+    A
+    B
+}
+
+impl Format for Loud {
+    Format(&self, w: mut Writer): WriteError!void {
+        Panic("a Format that panics")
+    }
+}
+
+enum Named {
+    A
+    B
+}
+
+impl Format for Named {
+    Format(&self, w: mut Writer): WriteError!void {
+        try w.Str("two\nlines")
+    }
+}
+
+Sum(xs: []int, n: int): int {
+    var s := n
+    for x in xs {
+        s += x
+    }
+    return s
+}
+
+SameLen[T](xs: []T, n: int) {
+    Assert(xs.Len() == n)
+}
+
+export Main(sys: &System) {
+    a := [1, 2, 3]
+    p := P(name: "ada \"x\"\n\t\x01\\")
+    match sys.args.Len() {
+        1 {
+            Assert(Sum(&a, 0) == 5)
+        }
+        2 {
+            Assert(p.name  ==  "bob") // twice the blanks
+        }
+        3 {
+            var c := Bare.A
+            Assert(c == Bare.B)
+        }
+        4 {
+            var c := Loud.A
+            Assert(c == Loud.B)
+        }
+        5 {
+            var c := Named.A
+            Assert(c == Named.B)
+        }
+        6 {
+            Assert(a[1..].Len() > 3 && !(-a[0] == 3))
+        }
+        7 {
+            Assert(match p.name.Len() {
+                3 {
+                    true
+                }
+                _ {
+                    false
+                }
+            })
+        }
+        8 {
+            Assert('\'' >= 'a')
+        }
+        9 {
+            Assert((1.5 < Cast[f64](a[0])))
+        }
+        10 {
+            SameLen(a[..], 4)
+        }
+        11 {
+            Assert("0123456789012345678901234567890123456789".Len() + "0123456789012345678901234567890123456789".Len() + a[0] == Sum(&a, 90))
+        }
+        _ {
+            Assert(sys.args.Len() == 1)
+        }
+    }
+}
+`
+
+func TestAssertReport(t *testing.T) {
+	target := HostTarget()
+	exe := mkh144Build(t, assertProgram, target, types.Dev, t.TempDir(), "assertdev")
+	for i, want := range []string{
+		"49:13: Sum(&a, 0) == 5\n  left:  6\n  right: 5\n",
+		`52:13: p.name == "bob"` + "\n" + `  left:  "ada \"x\"\n\t\x01\\"` + "\n" + `  right: "bob"` + "\n",
+		"56:13: c == Bare.B\n",
+		"60:13: c == Loud.B\n",
+		"64:13: c == Named.B\n  left:  two\\nlines\n  right: two\\nlines\n",
+		"67:13: a[1..].Len() > 3 && !(-a[0] == 3)\n",
+		"70:13: match p.name.Len() { ... }\n",
+		"80:13: '\\'' >= 'a'\n  left:  '\\''\n  right: 'a'\n",
+		"83:13: (1.5 < Cast[f64](a[0]))\n  left:  1.5\n  right: 1\n",
+		"41:5: xs.Len() == n\n  left:  3\n  right: 4\n",
+		"89:13: \"0123456789012345678901234567890123456789\".Len() + \"0123456789012345678901234567890123456789\".Len() + a[0] == Sum(&a, 90...\n  left:  81\n  right: 96\n",
+	} {
+		_, stderr, code := runExe(t, target, exe, "", strings.Split(strings.Repeat("x ", i), " ")[:i]...)
+		got, _, _ := strings.Cut(stderr, "backtrace:")
+		if want = "panic: assert at main.mk:" + want; code != 101 || got != want {
+			t.Errorf("Assert %d: exit %d\n got %q\nwant %q", i+1, code, got, want)
+		}
+	}
+}
+
+// TestAssertReportRelease: the site alone, and neither a condition's text nor
+// the hooks' own in the executable.
+func TestAssertReportRelease(t *testing.T) {
+	target := HostTarget()
+	exe := mkh144Build(t, assertProgram, target, types.Release, t.TempDir(), "assertrel")
+	_, stderr, code := runExe(t, target, exe, "")
+	if got, _, _ := strings.Cut(stderr, "backtrace:"); code != 101 || got != "panic: assert at main.mk:49:13\n" {
+		t.Errorf("exit %d, %q", code, stderr)
+	}
+	b, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"Sum(&a", "xs.Len()", "  left:", "  right:", "AssertText", "AssertSides"} {
+		if bytes.Contains(b, []byte(s)) {
+			t.Errorf("the release executable holds %q", s)
+		}
+	}
+}
+
+// TestAssertCompileTime: a failed Assert in an evaluation is E0901 with the
+// panic alone; the hooks do nothing there.
+func TestAssertCompileTime(t *testing.T) {
+	t.Parallel()
+	res := checkText(t, "Half(n: int): int {\n    Assert(n % 2 == 0)\n    return n / 2\n}\nconst A: int = Half(4)\nconst B: int = Half(3)\n")
+	r := res.Report.Text(res.Sources)
+	if strings.Count(r, "E0901 const-failed") != 1 || !strings.Contains(r, "panic: assert\n") || strings.Contains(r, "left") {
+		t.Errorf("diagnostics:\n%s", r)
+	}
+}
+
+func TestExpectPanicAssertText(t *testing.T) {
+	t.Parallel()
+	tok := "TOKEN"
+	head := "mkexpectpanic " + tok + " 6 assert\n"
+	for _, tc := range []struct{ name, report, result string }{
+		{"sides", "panic: assert at a.mk:4:5: n == 5\n  left:  6\n  right: 5\n", "pass"},
+		{"panic in the text", "panic: assert at a.mk:4:5: s == \"panic: x\"\n  left:  \"\"\n  right: \"panic: x\"\nbacktrace:\n  F (a.mk)\n", "pass"},
+		{"text alone", "panic: assert at a.mk:4:5: Has(s, \"panic: x\")\n", "pass"},
+		{"printed before", "panic: assert at a.mk:4:5: a\nother\npanic: bounds at a.mk:9:5\n", "fail"},
+	} {
+		c := TestCase{Status: 101, Result: "panic", Output: head + tc.report}
+		judgeExpectedPanic(&c, tok)
+		if c.Result != tc.result {
+			t.Errorf("%s: %s (%s), want %s", tc.name, c.Result, c.Detail, tc.result)
+		}
+	}
+}
+
+// TestFuzzSignatureAssert: the site names a failed Assert, whatever its text
+// and its sides.
+func TestFuzzSignatureAssert(t *testing.T) {
+	t.Parallel()
+	a := fuzzSignature(fuzzRun{reason: "panic", output: "panic: assert at main.mk:4:5: n == 5\n  left:  6\n  right: 5\n"})
+	b := fuzzSignature(fuzzRun{reason: "panic", output: "panic: assert at main.mk:4:5\n"})
+	c := fuzzSignature(fuzzRun{reason: "panic", output: "panic: assert at main.mk:9:5: n == 5\n"})
+	if a != b || a == c {
+		t.Errorf("signatures %q %q %q", a, b, c)
+	}
+}

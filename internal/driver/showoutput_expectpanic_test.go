@@ -52,7 +52,9 @@ func TestShowOutputExpectedPanic(t *testing.T) {
 	}
 	shown := "PASS main \"refused\"\n" +
 		"    checked 9\n" +
-		"    panic: assert at t.mk:4:5\n" +
+		"    panic: assert at t.mk:4:5: off & 7 == 0\n" +
+		"      left:  1\n" +
+		"      right: 0\n" +
 		"    backtrace:\n" +
 		"      Load (t.mk)\n" +
 		"      test \"refused\" (t.mk)\n" +

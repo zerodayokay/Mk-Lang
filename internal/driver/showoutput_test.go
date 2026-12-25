@@ -34,7 +34,7 @@ func TestMkTestShowOutput(t *testing.T) {
 	}
 	failing := "FAIL main \"fails\": panic (exit 101)\n" +
 		"    measured: 43 units\n" +
-		"    panic: assert at t.mk:11:5\n" +
+		"    panic: assert at t.mk:11:5: false\n" +
 		"    backtrace:\n" +
 		"      test \"fails\" (t.mk)\n" +
 		"2 passed, 1 failed\n"

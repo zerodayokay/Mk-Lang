@@ -977,8 +977,9 @@ func (m *Machine) ret() {
 }
 
 // traceHook reports whether item is std.rt.TraceFail or TraceTry, the
-// error-return trace's hooks, which lower calls before every error return in
-// every profile. A trace is a run-time record of the running task, which
+// error-return trace's hooks, or AssertText or AssertSides, Assert's; lower
+// calls them before every error return and every failed Assert, in every
+// profile. A trace is a run-time record of the running task, which
 // compile time has not: the evaluator skips the call, charging no step for it
 // (its block's terminator cost is 0), so step counts are those of a body
 // without the calls and the frozen step golden holds.
@@ -988,7 +989,7 @@ func traceHook(items *types.Items, item types.ItemID) bool {
 		return false
 	}
 	switch it.Key.String() {
-	case "std.rt.TraceFail", "std.rt.TraceTry":
+	case "std.rt.TraceFail", "std.rt.TraceTry", "std.rt.AssertText", "std.rt.AssertSides":
 		return true
 	}
 	return false

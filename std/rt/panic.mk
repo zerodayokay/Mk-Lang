@@ -2,7 +2,8 @@
 // report and exit status 101, even when the report itself panics.
 //
 // What: the panic hooks PanicAt, PanicMsg and PanicErr, PanicText, Report,
-// Reporting and the report writer, with the Digits and Put formatting helpers.
+// Reporting with its two halves BeginReport and EndReport, and the report
+// writer, with the Digits and Put formatting helpers.
 //
 // How: the first panicking thread wins a compare-and-swap on Panics and
 // reports; other threads park for good, and a nested panic on the winner's
@@ -158,6 +159,18 @@ export Report(code: u32, site: *Site, text: str, msg: str): never {
 /// written, and exits; any other thread parks for good.
 /// Writes from a fixed buffer and allocates nothing. Never returns.
 export Reporting(site: *Site, a: str, b: str, c: str): never {
+    BeginReport(site, a, b, c)
+    WriteReport(site, a, b, c)
+    // Edge: program order only, as BeginReport's stage 2.
+    Panics.stage.Store(3)
+    EndReport()
+}
+
+/// BeginReport is Reporting up to its report line: it returns on the first
+/// panicking thread alone, at stage 2, after the streams are flushed, the
+/// terminal is put back and the program's hook has run. The caller writes
+/// the line, stores stage 3 and calls EndReport. Allocates nothing.
+export BeginReport(site: *Site, a: str, b: str, c: str) {
     me := sys.ThreadId()
     // Edge: the first reporter wins this compare-and-swap; every
     // other thread sees a nonzero owner and parks. A nested panic on the
@@ -215,9 +228,11 @@ export Reporting(site: *Site, a: str, b: str, c: str): never {
     // panic here, past the Load of panicking == me), so stage 2 is set
     // before the report line and that panic then writes NestedLine.
     Panics.stage.Store(2)
-    WriteReport(site, a, b, c)
-    // Edge: program order only, as above.
-    Panics.stage.Store(3)
+}
+
+/// EndReport writes the backtrace when it is asked for and exits with 101.
+/// Allocates nothing. Never returns.
+export EndReport(): never {
     // The backtrace: the frames after the first line, when
     // MK_BACKTRACE asks (backtrace.mk); a fault in the walk is a nested
     // panic at stage 3, which only exits, after the line above.
