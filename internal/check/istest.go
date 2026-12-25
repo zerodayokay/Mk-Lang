@@ -93,30 +93,7 @@ func (u *unit) refuseTest(e *ast.IsExpr, t types.TypeID, mode ast.RefMode) {
 			u.optionalTest(e, subj, "IsSome", "an optional is tested for a value with `.IsSome()`")
 			return
 		}
-		np, plain := p.Pat.(*ast.NamePattern)
-		val, name := how+u.exprName(subj), "pat"
-		if plain {
-			name = u.c.cfg.Interner.Str(np.Name.Name)
-		}
-		if u.condParen {
-			plain = false
-		}
-		if u.b.adjust(subj.ID()).Deref > 0 {
-			val, plain = "&*"+u.exprName(subj), false
-			if mode == ast.ByMutRef {
-				val = "mut *" + u.exprName(subj)
-			}
-		}
-		d := u.err(diag.E0101, e.Span(), "a condition binds the value of an optional with `"+name+" := "+val+"`").In(diag.PhaseTypes)
-		if !plain {
-			d.Alt("if " + name + " := " + val + " { }")
-			return
-		}
-		sp, xs := e.Span(), e.X.Span()
-		d.Fix(diag.Fix{Class: diag.Proven, Edits: []diag.Edit{
-			{Span: source.Span{File: sp.File, Start: sp.Start, End: sp.Start}, Text: name + " := "},
-			{Span: source.Span{File: sp.File, Start: xs.End, End: sp.End}},
-		}, Why: "a binding condition is this test"})
+		u.someTest(e, p, subj, how, t, mode)
 		return
 	case *ast.OkPattern:
 		if u.tab.Kind(t) == types.KErrorUnion && u.alwaysHolds(p.Pat) {
@@ -157,6 +134,60 @@ func (u *unit) optionalTest(e *ast.IsExpr, subj ast.Expr, method, msg string) {
 		edits = append(edits, diag.Edit{Span: source.Span{File: sp.File, Start: sp.Start, End: xs.Start}})
 	}
 	d.Fix(diag.Fix{Class: diag.Proven, Edits: edits, Why: "`." + method + "()` is this test"})
+}
+
+// someTest is E0101 for `o is some(x)`, and for a struct pattern in the
+// `some` of a value: a binding condition says both. Any other pattern that
+// takes every payload has no older spelling and stands.
+func (u *unit) someTest(e *ast.IsExpr, p *ast.SomePattern, subj ast.Expr, how string, t types.TypeID, mode ast.RefMode) {
+	val, exact := how+u.exprName(subj), !u.condParen
+	if u.b.adjust(subj.ID()).Deref > 0 {
+		val, exact = "&*"+u.exprName(subj), false
+		if mode == ast.ByMutRef {
+			val = "mut *" + u.exprName(subj)
+		}
+	}
+	name := "a pattern"
+	switch q := p.Pat.(type) {
+	case *ast.NamePattern:
+		name = "`" + u.c.cfg.Interner.Str(q.Name.Name) + " := " + val + "`"
+	case *ast.PathPattern:
+		elem := u.tab.Get(u.tab.Get(t).Elem)
+		if elem.Kind != types.KNamed {
+			return // E0301
+		}
+		if _, ok := u.c.declOfItem(u.c.cfg.Items.Get(elem.Item)).(*types.StructDecl); !ok || how != "" || u.b.adjust(subj.ID()).Deref > 0 {
+			return // `if S(a) := &o` is E0306
+		}
+		val = u.exprName(subj)
+		name = "the pattern and `:= " + val + "`"
+		for x := subj; exact; {
+			f, ok := x.(*ast.FieldExpr)
+			if !ok {
+				_, exact = x.(*ast.Ident) // any other text is the message's only
+				break
+			}
+			x = f.X
+		}
+	default:
+		return
+	}
+	d := u.err(diag.E0101, e.Span(), "a condition binds the value of an optional with "+name).In(diag.PhaseTypes)
+	sp, xs, ps := e.Span(), e.X.Span(), p.Pat.Span()
+	at := func(from, to uint32, text string) diag.Edit {
+		return diag.Edit{Span: source.Span{File: sp.File, Start: from, End: to}, Text: text}
+	}
+	np, named := p.Pat.(*ast.NamePattern)
+	switch {
+	case named && exact:
+		d.Fix(diag.Fix{Class: diag.Proven, Edits: []diag.Edit{at(sp.Start, sp.Start, u.c.cfg.Interner.Str(np.Name.Name)+" := "), at(xs.End, sp.End, "")}, Why: "a binding condition is this test"})
+	case exact:
+		d.Fix(diag.Fix{Class: diag.Proven, Edits: []diag.Edit{at(sp.Start, ps.Start, ""), at(ps.End, sp.End, " := "+val)}, Why: "a binding condition is this test"})
+	case named:
+		d.Alt("if " + strings.Trim(name, "`") + " { }")
+	default:
+		d.Alt("leave the parentheses out: `if S(a, b) := " + val + " { }`")
+	}
 }
 
 // unionTest is E0101 for a test of an E!T that asks only which side it is.
