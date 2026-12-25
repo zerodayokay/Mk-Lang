@@ -363,3 +363,85 @@ func TestStdPathHint(t *testing.T) {
 		}
 	}
 }
+
+// TestCanonicalFormatsPerTarget: a function whose body may be another for
+// another target, in a selected module, behind one or written by a gen line,
+// is never taken for one that only formats, under whichever target the fix
+// runs.
+func TestCanonicalFormatsPerTarget(t *testing.T) {
+	t.Parallel()
+	const sig = "Put[A: Fields[Format] + Plain](sys: &System, const f: str, args: A): WriteError!void {\n"
+	const formats, counts = "    try sys.Print(f, args)\n", "    try sys.Print(f, args)\n    try sys.Print(\"{n}\\n\", (n: SizeOf[A]()))\n"
+	const main = `import plat
+import src.near
+import src.wrap
+import src.gens
+
+gen gens.Log()
+
+struct R {
+    line: int
+}
+
+export error Gone
+export error Lost(at: int)
+
+export Main(sys: &System): WriteError!void {
+    r := R(line: 3)
+    try plat.Put(sys, "{line} {b}\n", (line: r.line, b: r.line))
+    try wrap.Put(sys, "{line} {b}\n", (line: r.line, b: r.line))
+    try Made(sys, "{line} {b}\n", (line: r.line, b: r.line))
+    try near.Put(sys, "{line} {b}\n", (line: r.line, b: r.line))
+}
+
+export Tell(sys: &System, e: Gone | Lost): WriteError!void {
+    match e {
+        Gone { try plat.Put(sys, "failed: Gone\n", ()) }
+        Lost(at) { try plat.Put(sys, "failed: Lost(at: {at})\n", (at)) }
+    }
+}
+`
+	files := map[string]string{
+		"pkg.mk": `const Package = pkg.Package(
+    name: "p",
+    mk: "0.16",
+    bins: [pkg.Bin(name: "p", root: "src/main")],
+    targets: [
+        pkg.Select(os: "windows", modules: [pkg.Module(name: "plat", dir: "plat/w")]),
+        pkg.Select(os: "linux", modules: [pkg.Module(name: "plat", dir: "plat/l")]),
+    ],
+)
+`,
+		"plat/w/plat.mk":   "export " + sig + counts + "}\n",
+		"plat/l/plat.mk":   "export " + sig + formats + "}\n",
+		"src/near/near.mk": "export " + sig + formats + "}\n",
+		"src/wrap/wrap.mk": "import plat\n\nexport " + sig + "    try plat.Put(sys, f, args)\n}\n",
+		"src/gens/gens.mk": "export Log(g: mut Gen) {\n    if Target.os == .Windows {\n        g.Emit(quote {\n" +
+			strings.Replace(sig, "Put", "Made", 1) + counts + "}\n        })\n    } else {\n        g.Emit(quote {\n" +
+			strings.Replace(sig, "Put", "Made", 1) + formats + "}\n        })\n    }\n}\n",
+		"src/main/main.mk": main,
+	}
+	for _, tgt := range []types.Target{types.X86_64Windows, types.X86_64Linux} {
+		dir := t.TempDir()
+		for name, text := range files {
+			p := filepath.Join(dir, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		res, err := fixDir(t, Config{Root: dir, Target: tgt}, FixOptions{})
+		if err != nil || res.Stopped != "clean" {
+			t.Fatalf("%s: %v %+v", tgt.Name, err, res)
+		}
+		b, _ := os.ReadFile(filepath.Join(dir, "src", "main", "main.mk"))
+		wantLines(t, string(b),
+			`        plat.Put(sys, "{line} {b}\n", (line: r.line, b: r.line))`+"\n",
+			`        wrap.Put(sys, "{line} {b}\n", (line: r.line, b: r.line))`+"\n",
+			`        Made(sys, "{line} {b}\n", (line: r.line, b: r.line))`+"\n",
+			`        near.Put(sys, "{r.line} {r.line}\n")`+"\n",
+			`        Gone { try plat.Put(`)
+	}
+}

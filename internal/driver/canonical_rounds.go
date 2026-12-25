@@ -14,6 +14,7 @@
 package driver
 
 import (
+	"slices"
 	"strings"
 
 	"mk/internal/ast"
@@ -542,6 +543,9 @@ func (s *Session) errorFormatCall(b *checker.Body, m *ast.MatchStmt, text string
 		if !s.onlyFormats(s.calledItem(b, call.Fun)) {
 			return "", false // the text may be printed as it stands
 		}
+		if namesOneOf(call.Fun, holes, s.w.in) || slices.ContainsFunc(call.Args[:at], func(x *ast.Arg) bool { return namesOneOf(x.Value, holes, s.w.in) }) {
+			return "", false // outside the arm the name is another's, or nobody's
+		}
 		fs := call.Fun.Span()
 		armCallee := prefix + text[fs.Start:fs.End]
 		armLead := text[call.Args[0].Span().Start:call.Args[at].Span().Start]
@@ -585,6 +589,18 @@ func (s *Session) memberText(pp *ast.PathPattern, ed *types.ErrorDecl) (string, 
 		holes = append(holes, n)
 	}
 	return name + "(" + strings.Join(parts, ", ") + ")", holes, true
+}
+
+// namesOneOf reports whether a name in x is one of names.
+func namesOneOf(x ast.Node, names []string, in *source.Interner) bool {
+	found := false
+	ast.Inspect(x, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && slices.Contains(names, in.Str(id.Name)) {
+			found = true
+		}
+		return n != nil && !found
+	})
+	return found
 }
 
 // recordNames reports whether rest (the arguments after the text) is no

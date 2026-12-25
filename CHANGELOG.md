@@ -90,7 +90,7 @@ Development, test and checked builds show the condition and both sides of a comp
 - `mk fmt` on a directory no longer enters the `vendor` directory of a package. It rewrote dependencies whose content is checked against `pkg.sum`.
 - `mk fix` keeps the locals and imports that a format string with a mistake in it names. It saw them as unused and removed them.
 - `mk fix --canonical` wrote `for e in h.Cursor()` for a loop over an iterator that `Cursor` returns by `mut` reference. The loop then moved a copy on, and the program went on with the old position. Such a loop stays as written.
-- `mk fix --canonical` replaced a `match` over errors by one call with `{e}` even when the called function prints its text as it stands. It now asks whether the function formats.
+- `mk fix --canonical` replaced a `match` over errors by one call with `{e}` even when the called function prints its text as it stands. It now asks whether the function formats. It also moved a name out of the arm that bound it, where the name could then mean an import. Such a `match` stays as written.
 - `mk fix` no longer overwrites a file that was changed while it ran. It stops and names the file. Run it again.
 
 ### Compatibility

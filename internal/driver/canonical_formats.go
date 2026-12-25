@@ -13,6 +13,9 @@
 // parameter. Print is where this ends. std's own functions are taken as they
 // are: TestStdOnlyFormats reads them. A function of a dependency, whose body
 // may or may not be there with the cache, and one that calls itself are no.
+// So is one of a module that pkg.Select chose and one that a gen line wrote:
+// for another target its body may be another, and the rewritten call is the
+// same text for all of them.
 
 package driver
 
@@ -27,8 +30,10 @@ func (s *Session) onlyFormats(fn types.ItemID) bool {
 	if s.w == nil || s.w.sem5 == nil || !s.printShaped(fn, s.w.sem5.known.Format) {
 		return false
 	}
-	if m, _ := s.moduleOfFile(s.w.items.Get(fn).Span.File); m != nil && !m.std {
-		return slices.Contains(s.subjectMods(), m) && s.handsOn(m, fn)
+	file := s.w.items.Get(fn).Span.File
+	if m, _ := s.moduleOfFile(file); m != nil && !m.std {
+		written := slices.ContainsFunc(m.files, func(f *fileNode) bool { return f.src != nil && f.src.ID == file })
+		return !m.selected && written && slices.Contains(s.subjectMods(), m) && s.handsOn(m, fn)
 	}
 	return isStdPath(s.w.items.Module(s.w.items.Get(fn).Module).Path)
 }

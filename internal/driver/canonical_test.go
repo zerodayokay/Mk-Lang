@@ -363,6 +363,49 @@ B(w: mut Writer, e: Gone | Lost): WriteError!void {
 	wantLines(t, got, "        Gone { try Track(", "        Gone { try Raw(")
 }
 
+// TestCanonicalErrorFormatHidden: a call that names the arm's binding beside its
+// text stays, since outside the arm the name is the import's.
+func TestCanonicalErrorFormatHidden(t *testing.T) {
+	t.Parallel()
+	src := `import std.math
+
+struct Pos {
+    n: int
+}
+
+Pos.Abs(&self, x: f64): f64 { return x + 1.0 }
+
+impl Format for Pos {
+    Format(&self, w: mut Writer): WriteError!void {
+        try Print(w, "{self.n}")
+    }
+}
+
+error Lost(math: Pos)
+
+Out[A: Fields[Format] + Plain](w: mut Writer, n: f64, const f: str, args: A): WriteError!void {
+    try Print(w, "{n}: ", (n))
+    try Print(w, f, args)
+}
+
+Size(x: f64): f64 { return math.Abs(x) }
+
+A(w: mut Writer, e: Lost): WriteError!void {
+    match e {
+        Lost(math) { try Out(w, math.Abs(7.0), "failed: Lost(math: {math})\n", (math)) }
+    }
+}
+
+B(w: mut Writer, e: Lost): WriteError!void {
+    match e {
+        Lost(math) { try Out(w, 7.0, "failed: Lost(math: {math})\n", (math)) }
+    }
+}
+`
+	got, _ := canonicalFix(t, src)
+	wantLines(t, got, `        Lost(math) { try Out(w, math.Abs(7.0), `, `    try Out(w, 7.0, "failed: {e}\n")`)
+}
+
 // TestCanonicalForInReferred: an iterator reached through a reference is moved
 // on by the loop, which for in over the reference would do to a copy.
 func TestCanonicalForInReferred(t *testing.T) {
