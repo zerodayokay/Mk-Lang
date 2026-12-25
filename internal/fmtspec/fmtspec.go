@@ -2,7 +2,8 @@
 // (judging a forwarded format per instance) must read Print and Arena.Fmt
 // format strings the same way; one shared reader keeps them in step.
 //
-// What: Scan (holes and literal pieces), Spec and parseSpec
+// What: Scan (holes and literal pieces), Recover (the holes of a string with
+// a fault), Spec and parseSpec
 // ([[fill]align][+][0][width][.N][type]), Encode (the FmtPiece.spec word),
 // Match (holes against the argument's fields) and Args (the argument array
 // layout), with Padded and SpecTargets.
@@ -129,6 +130,41 @@ func Scan(f []byte) (holes []Hole, pieces []Piece, problem string) {
 		pieces = append(pieces, Piece{Lit: lit, Hole: -1})
 	}
 	return holes, pieces, ""
+}
+
+// Recover reads what it can of a string Scan may refuse: the holes that
+// read, the words of those that do not, and open when a brace has no partner
+// or a hole no word, so that nothing tells which names the string means. No
+// hole is read past a "{" without a partner. For a string Scan takes, it
+// gives the same holes and nothing else.
+func Recover(f []byte) (holes []Hole, words []string, open bool) {
+	for i := 0; i < len(f); i++ {
+		if f[i] != '{' && f[i] != '}' {
+			continue
+		}
+		if i+1 < len(f) && f[i+1] == f[i] {
+			i++
+			continue
+		}
+		if f[i] == '}' {
+			open = true
+			continue
+		}
+		n := strings.IndexAny(string(f[i+1:]), "{}")
+		if n < 0 || f[i+1+n] == '{' {
+			return holes, words, true
+		}
+		if hs, _, problem := Scan(f[i : i+n+2]); problem == "" {
+			hs[0].Pos += i
+			holes = append(holes, hs[0])
+		} else {
+			ws := strings.FieldsFunc(string(f[i+1:i+1+n]), func(r rune) bool { return !isIdent("_" + string(r)) })
+			words = append(words, ws...)
+			open = open || len(ws) == 0
+		}
+		i += n + 1
+	}
+	return holes, words, open
 }
 
 // parseSpec reads the text after a hole's ":" as

@@ -202,8 +202,13 @@ func (u *unit) holeRecord(hc *holeCall, in *infer, p types.TypeID) {
 	if !hc.failed {
 		t = u.tab.Record(fs)
 	}
-	if w := u.tab.Get(in.at(p)); w.Kind == types.KInfer {
-		in.set(int(w.Index), types.TypeArg(t))
+	w := in.at(p)
+	if ty := u.tab.Get(w); ty.Kind == types.KInfer {
+		in.set(int(ty.Index), types.TypeArg(t))
+	} else if !in.unify(w, t) {
+		// An argument before the format fixed the record's type.
+		u.mismatch(hc.lit.Span(), w, t)
+		in.fmtFailed = true
 	}
 }
 
@@ -214,7 +219,7 @@ func (u *unit) settleHoles(e *ast.CallExpr, t types.TypeID, diags int) {
 		if a == nil {
 			continue
 		}
-		if lit, ok := a.Value.(*ast.BasicLit); ok && len(lit.Holes) > 0 && t != types.Poison && len(u.b.Diags) == diags {
+		if lit, ok := a.Value.(*ast.BasicLit); ok && resolve.HasHoles(lit) && t != types.Poison && len(u.b.Diags) == diags {
 			u.setHoles(resolve.HoleUse{Item: u.it.ID, Lit: lit.ID()}, holesPlain)
 		}
 	}

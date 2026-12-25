@@ -100,7 +100,8 @@ func TestCondList(t *testing.T) {
 	})
 }
 
-// holes parses `F() { stmt }` and gives the text under each hole expression.
+// holes parses `F() { stmt }` and gives the text under each hole expression,
+// then the literal's HoleWords in brackets, and "open" for HoleOpen.
 func holes(t *testing.T, stmt string) []string {
 	t.Helper()
 	r := parse(t, "F() {\n    "+stmt+"\n}\n", Options{})
@@ -113,6 +114,12 @@ func holes(t *testing.T, stmt string) []string {
 			for _, x := range lit.Holes {
 				sp := x.Span()
 				out = append(out, r.src.Text[sp.Start:sp.End])
+			}
+			for _, w := range lit.HoleWords {
+				out = append(out, "("+r.in.Str(w)+")")
+			}
+			if lit.HoleOpen {
+				out = append(out, "open")
 			}
 		}
 		return true
@@ -130,11 +137,14 @@ func TestFormatHoles(t *testing.T) {
 		{"raw", `Print(w, r"\n{y}")`, "y"},
 		{"multi-line", "Print(w, \"\"\"\n        a {x}\n\n          \\t{y.z} \\\"\n        \"\"\")", "x y.z"},
 		{"no hole", `Print(w, "a")`, ""},
-		{"not a format", `Parse("{\"a\": 1}")`, ""},
-		{"a lone brace", `Print(w, "{a} }")`, ""},
-		{"spelled with an escape", `Print(w, "{\x61}")`, ""},
-		{"not the format's place", `Print("{a}", w)`, ""},
-		{"a named argument", `Print(f: "{a}")`, ""},
+		{"not a format", `Parse("{\"a\": 1}")`, "(a) (1)"},
+		{"a lone brace", `Print(w, "{a} } {b}")`, "a b open"},
+		{"a brace being typed", `Print(w, "{a} {b {c}")`, "a open"},
+		{"an empty hole", `Print(w, "{a} {}")`, "a open"},
+		{"a hole that does not read", `Print(w, "{a} {b * c.d} {e:q} { f }")`, "a (b) (c) (d) (e) (q) (f)"},
+		{"spelled with an escape", `Print(w, "{\x61} {b}")`, "b (a)"},
+		{"not the format's place", `Print("{a.b:x}", w)`, "(a)"},
+		{"a named argument", `Print(f: "{a}")`, "a"},
 		{"no call", `x := "{a}"`, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

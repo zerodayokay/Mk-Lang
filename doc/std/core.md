@@ -728,6 +728,7 @@ a.mk: 4 bytes
 - The values of the scope are read before the expressions in the record run. That is why `"{n} {m}"` above prints the old `n`. What a hole borrows stays borrowed while they run, so a record expression that writes to it is E0501.
 - A hole takes part in a `fn` literal's captures like any other use.
 - It works for every function shaped like `Print`: the last two parameters are `const f: str` and a record whose type is bounded by `Fields[Format]`. In any other call the string is text. `Parse("{n}")` uses no `n`, so an `n` with no other use is unused (E0208).
+- While a format has a hole that does not read, such as `{n * 2}`, the names in that hole do not count as unused. While a brace has no partner or a name is misspelled, no name in scope does.
 - A format that is a named constant, or a parameter passed on, reads no names. Its holes name fields of the record only (E0706), and so do the holes of a call whose record is a variable.
 
 ```mk
