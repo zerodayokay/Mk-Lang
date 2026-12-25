@@ -2,7 +2,8 @@
 // the condition and both sides in dev, and leave nothing in a release binary.
 //
 // What: TestAssertReport, TestAssertReportRelease, TestAssertCompileTime,
-// TestAssertQueries, TestExpectPanicAssertText and TestFuzzSignatureAssert.
+// TestAssertOneDiagnostic, TestAssertPanicHook, TestAssertQueries,
+// TestExpectPanicAssertText and TestFuzzSignatureAssert.
 //
 // How: one program with an Assert per argument count is built once per
 // profile and run once per Assert; the rest judge the readers of a report
@@ -13,6 +14,9 @@ package driver
 import (
 	"bytes"
 	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -168,6 +172,78 @@ func TestAssertCompileTime(t *testing.T) {
 	r := res.Report.Text(res.Sources)
 	if strings.Count(r, "E0901 const-failed") != 1 || !strings.Contains(r, "panic: assert\n") || strings.Contains(r, "left") {
 		t.Errorf("diagnostics:\n%s", r)
+	}
+}
+
+// TestAssertOneDiagnostic: the report reads both sides again, and a read the
+// borrow checker refuses is still reported once.
+func TestAssertOneDiagnostic(t *testing.T) {
+	t.Parallel()
+	res := checkText(t, `linear struct L {
+    n: int
+}
+
+L.Close(self) {
+    L(n: _) := self
+}
+
+Unset(c: bool) {
+    var x: int
+    if c {
+        x = 1
+    }
+    Assert(x == 1)
+}
+
+Moved() {
+    l := L(n: 1)
+    l.Close()
+    Assert(l.n == 1)
+}
+`)
+	var got []string
+	for _, e := range res.Report.Diags {
+		got = append(got, e.Diag.Code.String())
+	}
+	slices.Sort(got)
+	if strings.Join(got, " ") != "E0401 E0403" {
+		t.Errorf("codes %v, want E0401 and E0403 once each:\n%s", got, res.Report.Text(res.Sources))
+	}
+}
+
+// TestAssertPanicHook: a program's MkPanicHook hears of a failed comparison
+// once, before the report, as "assert" with the site, in dev and release.
+func TestAssertPanicHook(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("SKIP: the hook writes through Win32")
+	}
+	tools := needTools(t)
+	src := strings.Replace(hookProgram, "    _ = xs[i]\n", "    Assert(xs[0] == i)\n", 1)
+	src = strings.Replace(src, "info.code == 2 && info.line == 30 && info.column == 9", "info.code == 7 && info.line == 30 && info.column == 5", 1)
+	src = strings.Replace(src, "code 2 at 30:9", "code 7 at 30:5", 1)
+	root := writeTree(t, map[string]string{
+		"pkg.mk": manifest(map[string]string{"name": `"hook"`,
+			"bins":           `[pkg.Bin(name: "hook", root: ".", link_script: "", cpu: "", subsystem: "", kind: "", abi: "")]`,
+			"unsafe_modules": `["."]`}),
+		"main.mk": src,
+	})
+	for prof, text := range map[types.Profile]string{types.Dev: ": xs[0] == i\n  left:  1\n  right: 6", types.Release: ""} {
+		s, err := NewSession(Config{Root: root, Target: types.X86_64Windows, Profile: prof, Tools: tools})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, paths, err := s.Build(filepath.Join(t.TempDir(), "hook.exe"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Report.Diags) > 0 || len(paths) != 1 {
+			t.Fatalf("build: %d paths\n%s", len(paths), r.Report.Text(r.Sources))
+		}
+		_, errOut, code := runExe(t, types.X86_64Windows, paths[0], "")
+		want := "hook assert main.mk code 7 at 30:5\npanic: assert at main.mk:30:5" + text + "\n"
+		if got := dropBacktrace(errOut); code != 101 || got != want {
+			t.Errorf("%v: exit %d\n got %q\nwant %q", prof, code, got, want)
+		}
 	}
 }
 

@@ -1,8 +1,7 @@
 // Why: a failing Assert must report what it saw without a cost, a diagnostic
 // or a difference on the path that passes.
 //
-// What: TestAssertHooks, TestAssertPassingPath, TestAssertText and
-// TestAssertEval.
+// What: TestAssertHooks, TestAssertPassingPath and TestAssertText.
 //
 // How: modules lowered beside a stub std.rt with the hooks, and without one.
 
