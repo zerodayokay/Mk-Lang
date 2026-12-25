@@ -2,7 +2,8 @@
 // on, and everything near them (a broken method chain, a destructure, a type
 // test) must keep the reading it had.
 //
-// What: TestTryBlock, TestDotVariant, TestIsExpr, TestCondList, TestFormatHoles
+// What: TestTryBlock, TestDotVariant, TestIsExpr, TestOpenRangeEndsLine,
+// TestCondList, TestFormatHoles
 // and TestHoleOffsets.
 //
 // How: small sources judged by their codes and tree fragments; the hole test
@@ -84,6 +85,28 @@ func TestIsExpr(t *testing.T) {
 	})
 }
 
+// TestOpenRangeEndsLine: a test's open range may end its line, and a range
+// anywhere else still goes on.
+func TestOpenRangeEndsLine(t *testing.T) {
+	t.Parallel()
+	in := func(s string) string { return "F() {\n    " + s + "\n    G()\n}\n" }
+	two := []string{"IsExpr\n", "ExprStmt\n"}
+	runCases(t, []pcase{
+		{name: "binding", src: in("v := n is 5.."), tree: two},
+		{name: "assignment", src: in("v = n is 5.."), tree: two},
+		{name: "alternative", src: in("v := n is 1 | 'a' | m.K | 5.. // x"), tree: append(two, "AltPattern\n")},
+		{name: "after a payload", src: in("v := n is .A(x: 1, ..) | 5.."), tree: two},
+		{name: "negative", src: in("v := n is -5.."), tree: two},
+		{name: "wildcard", src: in("v := n is _"), tree: two},
+		{name: "in a list", src: "F() {\n    G(\n        n is 5..,\n        n is 5..\n    )\n}\n", tree: two[:1]},
+		{name: "one line", src: "F() {\n    if n is 5.. { G() }\n}\n", tree: two},
+		{name: "a const's payload", src: in("if O is some(4) { }"), tree: two},
+		{name: "a const and more", src: in("if K is Mode.Fast && b { }"), tree: two},
+		{name: "a slice goes on", src: in("x := a[1..\n        ]"), tree: []string{"ExprStmt\n"}},
+		{name: "a loop goes on", src: in("for i in 0..\n        9 { }"), tree: []string{"ForStmt"}},
+	})
+}
+
 func TestCondList(t *testing.T) {
 	t.Parallel()
 	in := func(s string) string { return "F() {\n    " + s + "\n}\n" }
@@ -100,7 +123,8 @@ func TestCondList(t *testing.T) {
 	})
 }
 
-// holes parses `F() { stmt }` and gives the text under each hole expression.
+// holes parses `F() { stmt }` and gives the text under each hole expression,
+// then the literal's HoleWords in brackets, and "open" for HoleOpen.
 func holes(t *testing.T, stmt string) []string {
 	t.Helper()
 	r := parse(t, "F() {\n    "+stmt+"\n}\n", Options{})
@@ -113,6 +137,12 @@ func holes(t *testing.T, stmt string) []string {
 			for _, x := range lit.Holes {
 				sp := x.Span()
 				out = append(out, r.src.Text[sp.Start:sp.End])
+			}
+			for _, w := range lit.HoleWords {
+				out = append(out, "("+r.in.Str(w)+")")
+			}
+			if lit.HoleOpen {
+				out = append(out, "open")
 			}
 		}
 		return true
@@ -130,11 +160,14 @@ func TestFormatHoles(t *testing.T) {
 		{"raw", `Print(w, r"\n{y}")`, "y"},
 		{"multi-line", "Print(w, \"\"\"\n        a {x}\n\n          \\t{y.z} \\\"\n        \"\"\")", "x y.z"},
 		{"no hole", `Print(w, "a")`, ""},
-		{"not a format", `Parse("{\"a\": 1}")`, ""},
-		{"a lone brace", `Print(w, "{a} }")`, ""},
-		{"spelled with an escape", `Print(w, "{\x61}")`, ""},
-		{"not the format's place", `Print("{a}", w)`, ""},
-		{"a named argument", `Print(f: "{a}")`, ""},
+		{"not a format", `Parse("{\"a\": 1}")`, "(a) (1)"},
+		{"a lone brace", `Print(w, "{a} } {b}")`, "a b open"},
+		{"a brace being typed", `Print(w, "{a} {b {c}")`, "a open"},
+		{"an empty hole", `Print(w, "{a} {}")`, "a open"},
+		{"a hole that does not read", `Print(w, "{a} {b * c.d} {e:q} { f }")`, "a (b) (c) (d) (e) (q) (f)"},
+		{"spelled with an escape", `Print(w, "{\x61} {b}")`, "b (a)"},
+		{"not the format's place", `Print("{a.b:x}", w)`, "(a)"},
+		{"a named argument", `Print(f: "{a}")`, "a"},
 		{"no call", `x := "{a}"`, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

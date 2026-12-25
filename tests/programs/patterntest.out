@@ -18,3 +18,4 @@ serve 100 34 1067 12
 length 0 1 54 6
 unload 100 5000 6007
 pick 1 500 600 3 500 -1
+both 7 -1 -1 3 through 12 1300

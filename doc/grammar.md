@@ -178,9 +178,13 @@ g: fn(f: fn(a: mut A, b: mut B) *a into b, *u8): int      // `, *u8` is the next
 
 A signature may continue on the next line before a line that begins with `from`, `ends`, `*`, `requires` or `ensures`, or with `cpu` or `section` followed by a string. The parser, not the lexer, skips the `Term` there, because `from := 0` must stay a statement. It skips a `Term` before a line that begins with `{` only when the signature has already continued that way, so an Allman-style `{` after a one-line signature is E0101. The newline rule also ends a statement before `}`.
 
+### Newlines after `..`
+
+A newline after `..` or `_` ends the statement when the tokens before it are, back to an `is`, those of a pattern: names, literals, `.`, `..`, `-`, `|`, `_` and what stands in parentheses. So `v := n is 5..` is a whole line, and a range of a `for` header or a slice still goes on.
+
 ### Other parse rules
 
-- `T is X` is accepted by the parser; name resolution rejects it when `T` is not a type parameter.
+- `T is X` is accepted by the parser; name resolution rejects it when `T` is not a type parameter. It is a type test when a capitalized name stands alone before `is` and what follows can be a whole type: not a `.`, a literal, `..`, `true`, `false`, `none`, or a path followed by `(`, `&&` or `||`.
 - A `RecordPat` or `ArrayPat` in a `ForHead` accepts `Path` and trailing `..` (on `RecordPat`), as in a destructuring binding, and its `ForSource` takes no `&`, `mut`, range or `fields` (E0101). The loop variables take the elements by value or copy.
 - In `RecordPat`, `PatFields`, and `Suffix`: `..` and `..zero` must be the last item (E0101). An unnamed `RecordPat` (`()`, `(..)`) or empty `ArrayPat` (`[]`) binds nothing and is E0101; a named struct pattern `T()` or `T(..)` is allowed. Using `..zero` inside a pattern is E0101, and using `..zero` on a function call, conversion, or `Zero()` is E0305.
 - In `ElseJump`, a bare `return` with no operand stops before a newline or any enclosing delimiter (`,`, `)`, `]`, `{`, `else`, `..`, `;`), and `break` / `continue` read a label only on the same line.

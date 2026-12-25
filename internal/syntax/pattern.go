@@ -105,8 +105,9 @@ func (p *parser) literalPattern(neg bool) ast.Pattern {
 
 // rangePattern reads the rest of a range Alt at "..", lo its low end or
 // nil: ( [ "-" ] Int | Char ) ".." [ [ "-" ] Int | Char ] or
-// ".." ( [ "-" ] Int | Char ). An end of another kind is E0101, and "..=" is
-// the habit E1220, whose fix writes the next value as the high end.
+// ".." ( [ "-" ] Int | Char ). A range whose line ends at the ".." is open.
+// An end of another kind is E0101, and "..=" is the habit E1220, whose fix
+// writes the next value as the high end.
 func (p *parser) rangePattern(lo *ast.LiteralPattern) ast.Pattern {
 	n := &ast.RangePattern{Lo: lo}
 	if lo != nil {
@@ -119,7 +120,9 @@ func (p *parser) rangePattern(lo *ast.LiteralPattern) ast.Pattern {
 	}
 	p.next()
 	eq := p.inclusiveEq()
-	if p.kind().IsLiteral() || p.at(ast.TokMinus) && p.peekKind(1) == ast.TokInt {
+	if lo != nil && p.lineEnd() {
+		// The line ends here, and the range is open.
+	} else if p.kind().IsLiteral() || p.at(ast.TokMinus) && p.peekKind(1) == ast.TokInt {
 		neg := p.at(ast.TokMinus)
 		hi := &ast.LiteralPattern{Neg: neg}
 		p.begin(&hi.Base)

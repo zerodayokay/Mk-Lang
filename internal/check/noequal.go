@@ -29,11 +29,14 @@ func (u *unit) noEqual(e *ast.BinaryExpr, t types.TypeID) {
 		if e.Op == ast.TokNotEq {
 			text = "!" + text
 		}
-		from := ""
-		if strings.Contains(text, "simd.") {
-			from = ", with `import std.simd`"
+		note := ""
+		switch {
+		case strings.Contains(text, "simd."):
+			note = ", with `import std.simd`"
+		case u.withFields(e.X) || u.withFields(e.Y):
+			note = ", which does not compare the fields"
 		}
-		u.b.Diags[n].Alt("`" + text + "`" + from)
+		u.b.Diags[n].Alt("`" + text + "`" + note)
 	}
 }
 
@@ -45,9 +48,9 @@ func (u *unit) equalText(e *ast.BinaryExpr, t types.TypeID) string {
 	view := ""
 	switch ty.Kind {
 	case types.KErrorSet, types.KNamed:
-		of := func(x string, okX bool, pat ast.Expr) string {
+		of := func(v ast.Expr, x string, okX bool, pat ast.Expr) string {
 			p, ok := u.memberName(pat)
-			if !ok || !okX {
+			if !ok || !okX || !u.mayHold(v, pat) {
 				return ""
 			}
 			if e.Op == ast.TokNotEq {
@@ -55,10 +58,10 @@ func (u *unit) equalText(e *ast.BinaryExpr, t types.TypeID) string {
 			}
 			return x + " is " + p
 		}
-		if s := of(x, okX, e.Y); s != "" {
+		if s := of(e.X, x, okX, e.Y); s != "" {
 			return s
 		}
-		return of(y, okY, e.X)
+		return of(e.Y, y, okY, e.X)
 	case types.KArray:
 		view = "[..]"
 	case types.KSlice, types.KMutSlice:
@@ -75,7 +78,36 @@ func (u *unit) equalText(e *ast.BinaryExpr, t types.TypeID) string {
 	if fn == "" || !okX || !okY {
 		return ""
 	}
+	if view != "" {
+		x, y = viewable(e.X, x), viewable(e.Y, y)
+	}
 	return fn + "(" + x + view + ", " + y + view + ")"
+}
+
+// viewable is x's text s as `[..]` may follow it: a prefix operator would
+// take the view for its operand.
+func viewable(x ast.Expr, s string) string {
+	switch x.(type) {
+	case *ast.UnaryExpr, *ast.BinaryExpr:
+		return "(" + s + ")"
+	}
+	return s
+}
+
+// withFields reports whether e makes an error with its fields.
+func (u *unit) withFields(e ast.Expr) bool {
+	_, ok := unparenExpr(e).(*ast.CallExpr)
+	return ok && u.isErrorCall(e)
+}
+
+// mayHold reports whether v's error set has the error that pat names; a
+// test for another one is E0301. An enum's variant always passes.
+func (u *unit) mayHold(v, pat ast.Expr) bool {
+	of, in := u.tab.Get(u.b.TypeOf(pat.ID())), u.tab.Get(u.b.TypeOf(v.ID()))
+	if of.Kind != types.KErrorSet {
+		return true
+	}
+	return in.Kind == types.KErrorSet && u.tab.Subset(of.Errors, in.Errors)
 }
 
 // memberName is the pattern text of an error, with or without its fields, or
@@ -83,19 +115,38 @@ func (u *unit) equalText(e *ast.BinaryExpr, t types.TypeID) string {
 func (u *unit) memberName(e ast.Expr) (string, bool) {
 	e = unparenExpr(e)
 	if call, ok := e.(*ast.CallExpr); ok {
-		r := u.ref(call.Fun)
-		if r.Kind != resolve.RefItem {
-			return "", false
-		}
-		if _, ok := u.c.declOfItem(u.c.cfg.Items.Get(types.ItemID(r.A))).(*types.ErrorDecl); !ok {
+		if !u.isErrorCall(e) {
 			return "", false
 		}
 		return u.shortText(call.Fun)
 	}
-	if k := u.b.use(e.ID()).Kind; k != UseError && k != UseVariant {
+	switch u.b.use(e.ID()).Kind {
+	case UseError:
+	case UseVariant:
+		if s, ok := e.(*ast.FieldExpr); ok {
+			if _, generic := s.X.(*ast.IndexExpr); generic {
+				// A pattern takes no type arguments: G[int].None is .None.
+				return "." + u.c.cfg.Interner.Str(s.Name.Name), true
+			}
+		}
+	default:
 		return "", false
 	}
 	return u.shortText(e)
+}
+
+// isErrorCall reports whether e is an error's constructor call.
+func (u *unit) isErrorCall(e ast.Expr) bool {
+	call, ok := unparenExpr(e).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	r := u.ref(call.Fun)
+	if r.Kind != resolve.RefItem {
+		return false
+	}
+	_, ok = u.c.declOfItem(u.c.cfg.Items.Get(types.ItemID(r.A))).(*types.ErrorDecl)
+	return ok
 }
 
 // errorOperand reports whether x is an error value and op an equality: the

@@ -13,6 +13,11 @@ import (
 
 const noEqualHead = `error Bad
 error Two(i: int)
+error Other
+enum G[T] {
+	None1
+	One(v: T)
+}
 enum Shape {
 	Circle(r: int)
 	Dot
@@ -35,7 +40,13 @@ func TestNoEqualNamesTheTest(t *testing.T) {
 		{"error alone", "e: Bad", "e == Bad", "`e is Bad`"},
 		{"error, not", "e: Bad | Two", "e != Bad", "`!(e is Bad)`"},
 		{"error first", "e: Bad | Two", "Bad == e", "`e is Bad`"},
-		{"error with fields", "e: Bad | Two", "e == Two(i: 1)", "`e is Two`"},
+		{"error with fields", "e: Bad | Two", "e == Two(i: 1)", "`e is Two`, which does not compare the fields"},
+		{"error outside the set", "e: Bad", "e == Two(i: 1)", ""},
+		{"error outside the set, first", "e: Bad", "Two(i: 1) == e", ""},
+		{"error name outside the set", "e: Bad", "e == Other", ""},
+		{"array behind a pointer", "a: &[2]u8, p: &P", "*a == p.b", "`simd.Equal((*a)[..], p.b[..])`, with `import std.simd`"},
+		{"generic variant", "g: G[int]", "g == G[int].None1", "`g is .None1`"},
+		{"generic variant, not", "g: G[int]", "g != G[int].None1", "`!(g is .None1)`"},
 		{"two values", "e: Bad | Two, f: Bad", "e == f", ""},
 		{"variant", "s: Shape", "s == Shape.Dot", "`s is Shape.Dot`"},
 		{"variant with fields", "s: Shape", "s == Shape.Circle(r: 1)", ""},
@@ -61,7 +72,7 @@ func TestNoEqualNamesTheTest(t *testing.T) {
 		})
 	}
 	runBodyCases(t, []bodyCase{
-		{"an error and a number", noEqualHead + "F(e: Bad): bool {\n\treturn e == 1\n}\n", "E0301@11:14"},
+		{"an error and a number", noEqualHead + "F(e: Bad): bool {\n\treturn e == 1\n}\n", "E0301@16:14"},
 	})
 }
 

@@ -16,16 +16,32 @@ func TestManifestVersion(t *testing.T) {
 	for _, c := range []struct {
 		text string
 		want Version
-		ok   bool
 	}{
-		{"const Package = pkg.Package(\n    name: \"a\",\n    mk: \"0.14\",\n)\n", Version{0, 14}, true},
-		{"const Package = pkg.Package(name: \"a\", mk: \"1.2.3\")\n", Version{1, 2}, true},
-		{"// mk: \"0.9\"\nconst Package = pkg.Package(name: \"mk\")\n", Version{}, false},
-		{"const Package = pkg.Package(mk: \"next\")\n", Version{}, false},
-		{"", Version{}, false},
+		{"const Package = pkg.Package(\n    name: \"a\",\n    mk: \"0.14\",\n)\n", Version{0, 14}},
+		{"const Package = pkg.Package(name: \"a\", mk: \"1.2.3\")\n", Version{1, 2}},
+		{"// mk: \"0.9\"\nconst Package = pkg.Package(name: \"mk\")\n", Newest},
+		{"", Newest},
+		{"export struct Package {\n    export mk: str\n}\n", Newest},
+		{"const Package = pkg.Package(\n    name: \"a\",\n    mk: \"\",\n)\n", Newest},
+		{"struct S {\n    mk: str\n}\n\nconst Q = S(mk: \"0.16\")\n\nconst Package = pkg.Package(\n    name: \"a\",\n    mk: \"0.14\",\n)\n", Version{0, 14}},
+		{"const V = \"0.14\"\n\nconst Package = pkg.Package(\n    name: \"a\",\n    mk: V,\n)\n", Version{0, 14}},
+		{"const V = W\n\nconst W = \"0.14\"\n\nconst Package = pkg.Package(\n    name: \"a\",\n    mk: V,\n)\n", Version{0, 14}},
+		{"const mk = \"0.14\"\n\nconst Package = pkg.Package(\n    name: \"a\",\n    mk,\n)\n", Version{0, 14}},
+		{"const V = V\n\nconst Package = pkg.Package(\n    name: \"a\",\n    mk: V,\n)\n", Oldest},
+		{"const P = pkg.Package(mk: \"0.14\")\n\nconst Package = P\n", Version{0, 14}},
+		{"const Package = pkg.Package(\n    name: \"a\",\n    mk: (\"0.14\"),\n)\n", Version{0, 14}},
+		{"const Package = pkg.Package(\n    name: \"a\",\n    mk: r\"0.14\",\n)\n", Version{0, 14}},
+		{"const Package = pkg.Package(\n    name: \"a\",\n    mk: \"0.1\\x34\",\n)\n", Version{0, 14}},
+		{"const Package = pkg.Package(\n    name: \"a\",\n    mk: Ver(),\n)\n", Oldest},
+		{"const Package = pkg.Package(\n    name: \"a\",\n    mk: if true { \"0.14\" } else { \"0.14\" },\n)\n", Oldest},
+		{"const Package = pkg.Package(\n    name: \"a\",\n    mk: \"next\",\n)\n", Oldest},
+		{"const Package = pkg.Package(\n    name: \"a\",\n    mk: \"0.-1\",\n)\n", Oldest},
+		{"const Package = Make()\n", Oldest},
+		{"const Package = pkg.Package(\"a\", \"0.14\")\n", Oldest},
+		{"const Package = pkg.Package(\n    name: \"a\",\n    deps: [\n)\n", Oldest},
 	} {
-		if got, ok := ManifestVersion(c.text); ok != c.ok || ok && got != c.want {
-			t.Errorf("%q: %v %v, want %v %v", c.text, got, ok, c.want, c.ok)
+		if got := ManifestVersion(c.text); got != c.want {
+			t.Errorf("%q: %v, want %v", c.text, got, c.want)
 		}
 	}
 	if !V016.AtLeast(V014) || V014.AtLeast(V016) || !(Version{1, 0}).AtLeast(V016) {

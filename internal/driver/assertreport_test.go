@@ -113,6 +113,12 @@ export Main(sys: &System) {
         11 {
             Assert("0123456789012345678901234567890123456789".Len() + "0123456789012345678901234567890123456789".Len() + a[0] == Sum(&a, 90))
         }
+        12 {
+            Assert("h\u{e9}\u{85}\u{202e}\u{2028}\u{61c}\u{a0}\u{2070}" == "")
+        }
+        13 {
+            Assert(sys.args.Get(99).IsSome())
+        }
         _ {
             Assert(sys.args.Len() == 1)
         }
@@ -135,6 +141,8 @@ func TestAssertReport(t *testing.T) {
 		"83:13: (1.5 < Cast[f64](a[0]))\n  left:  1.5\n  right: 1\n",
 		"41:5: xs.Len() == n\n  left:  3\n  right: 4\n",
 		"89:13: \"0123456789012345678901234567890123456789\".Len() + \"0123456789012345678901234567890123456789\".Len() + a[0] == Sum(&a, 90...\n  left:  81\n  right: 96\n",
+		"92:13: \"h\\u{e9}\\u{85}\\u{202e}\\u{2028}\\u{61c}\\u{a0}\\u{2070}\" == \"\"\n  left:  \"h\u00e9\\u{85}\\u{202e}\\u{2028}\\u{61c}\u00a0\u2070\"\n  right: \"\"\n",
+		"95:13: sys.args.Get(99).IsSome()\n",
 	} {
 		_, stderr, code := runExe(t, target, exe, "", strings.Split(strings.Repeat("x ", i), " ")[:i]...)
 		got, _, _ := strings.Cut(stderr, "backtrace:")

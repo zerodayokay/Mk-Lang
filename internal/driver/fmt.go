@@ -66,8 +66,10 @@ func (r *FmtResult) ExitStatus(check bool) int {
 
 // FormatPath is mk fmt: path is a .mk file or a directory, every .mk file
 // under which is formatted, skipping directories whose name starts with "."
-// (the cache, .git) and gen/ views (generated, E0904). A missing or
-// unusable path is a *UsageError.
+// (the cache, .git), gen/ views (generated, E0904) and a package's vendor/,
+// whose files are other packages' and have their hashes checked. A path inside
+// one of these, given itself, is formatted. A missing or unusable path is a
+// *UsageError.
 func FormatPath(path string, opt FmtOptions) (*FmtResult, error) {
 	if path == "" {
 		path = "."
@@ -89,7 +91,7 @@ func FormatPath(path string, opt FmtOptions) (*FmtResult, error) {
 			}
 			if d.IsDir() {
 				n := d.Name()
-				if p != path && (strings.HasPrefix(n, ".") || n == "gen") {
+				if p != path && (strings.HasPrefix(n, ".") || n == "gen" || n == "vendor" && hasManifest(filepath.Dir(p))) {
 					return filepath.SkipDir
 				}
 				return nil

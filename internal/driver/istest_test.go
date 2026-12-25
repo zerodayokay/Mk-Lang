@@ -36,6 +36,9 @@ struct Holder {
     o: ?int
 }
 
+const K: int = 4
+const O: ?int = some(4)
+
 Get(n: int): Bad|Worse!int {
     if n == 0 { fail Bad }
     return n
@@ -83,6 +86,22 @@ func TestIsRefusals(t *testing.T) {
 		{"return Get(n) is Bad", "E0301", "`Bad` is not in", "", "the error of an `E!T` is `err(Bad)`"},
 		{"if o is some(Pt(x: i, y: _)) { return i > 1 }", "E0301", "the pattern needs `Pt`", "", ""},
 		{"return p is Foo", "E0207", "`Foo` names no const or error in scope", "", "name a const or error in scope, or qualify another module's as `m.Foo`"},
+		{"return o is some", "E0101", "`.IsSome()`", "", "o.IsSome()"},
+		{"return &o is some", "E0101", "`.IsSome()`", "", "o.IsSome()"},
+		{"if (o is some), n > 1 { return true }", "E0101", "`.IsSome()`", "", "o.IsSome()"},
+		{"return n is int", "E0101", "`int` is a type", "", "a value, a range or a variant: `3`, `0..9`, `.Red`"},
+		{"return q is some(int)", "E0101", "`int` is a type", "", ""},
+		{"return n is 1 | char", "E0101", "`char` is a type", "", ""},
+		{"return n is Plain", "E0101", "`Plain` is a predeclared name", "", ""},
+		{"match o {\n some { return true }\n none { return false }\n }", "E0101", "write `some(_)`", "", ""},
+		{"match n {\n int { return true }\n }", "E0101", "`int` is a type", "", ""},
+		{"return o is some(_) | none", "E0306", "always true", "", "leave out an alternative, or the test"},
+		{"return n is 0.. | ..0", "E0306", "always true", "", ""},
+		{"return s is .Circle | .Empty", "E0306", "always true", "", ""},
+		{"return p is Pt(x: 0.. | ..0, ..)", "E0306", "always true", "", ""},
+		{"return s is .Zork | .Empty", "E0203", "Zork", "", ""},
+		{"if K is Shape.Empty { return true }", "E0201", "`K` is not a type parameter", "", "to test the value of `K`, put the test in parentheses: `if (K is …) { }`"},
+		{"if a, K is Shape.Empty { return true }", "E0101", "a type test stands alone", "", "to test a constant's value, put the test in parentheses"},
 		{"return n is .Circle", "E0301", "the pattern needs an enum", "", ""},
 	} {
 		t.Run(c.line, func(t *testing.T) {
@@ -144,6 +163,11 @@ func TestIsAccepted(t *testing.T) {
     if &q is some(Pt(x: i, y: _)), *i > 1 { return true }
     f := Ask(fn(z: int): bool { return if s is .Circle(r: k), k > z { true } else { false } }, n)
     c := if p is Pt(x: 0, y), y > 1 { y } else if q is some(Pt(x, y: 0)) { x } else { 0 }
+    v := n is 5..
+    var w := n is 1 | 5.. // open
+    w = m is 9.. | 3
+    if O is some(4), (K is 4), n is 2.. { return v }
+    if s is .Circle(r: 0 | 1) | .Empty { return w }
     return h.o is some(1..3) || f && c > 0
 }
 

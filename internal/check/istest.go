@@ -33,8 +33,9 @@ func (u *unit) isExpr(e *ast.IsExpr, cond bool) types.TypeID {
 	if mode == ast.ByCopy && !binds && u.isPlace(e.X) {
 		mode = ast.ByRef
 	}
+	before := len(u.b.Diags)
 	u.pat(e.Pat, t, mode)
-	if t != types.Poison && (cond || !binds) {
+	if t != types.Poison && len(u.b.Diags) == before && (cond || !binds) {
 		u.refuseTest(e, t, mode)
 	}
 	return types.Bool
@@ -55,18 +56,25 @@ func (u *unit) patternBinds(p ast.Pattern) bool {
 	return found
 }
 
-// alwaysHolds reports whether p takes every value: an irrefutable pattern,
-// or an alternative of one.
-func (u *unit) alwaysHolds(p ast.Pattern) bool {
-	if a, ok := p.(*ast.AltPattern); ok {
-		for _, q := range a.Alts {
-			if u.alwaysHolds(q) {
-				return true
-			}
-		}
+// alwaysHolds reports whether p takes every value of t: an irrefutable
+// pattern, or alternatives that together leave nothing out, by the search a
+// match's exhaustiveness uses. An open set of another package may gain
+// members, so naming all of today's is a test.
+func (u *unit) alwaysHolds(p ast.Pattern, t types.TypeID) bool {
+	x := &exhaust{u: u}
+	if p == nil || x.irrefutable(p, t) {
+		return true
+	}
+	alts := false
+	ast.Inspect(p, func(n ast.Node) bool {
+		_, alt := n.(*ast.AltPattern)
+		alts = alts || alt
+		return n != nil && !alts
+	})
+	if !alts || t == types.Poison {
 		return false
 	}
-	return p == nil || (&exhaust{u: u}).irrefutable(p, types.Poison)
+	return len(x.witnesses([][]*spat{{x.lower(p, t)}}, []types.TypeID{t})) == 0 && !x.capped
 }
 
 // refuseTest reports a test that has a plainer spelling or none.
@@ -86,7 +94,7 @@ func (u *unit) refuseTest(e *ast.IsExpr, t types.TypeID, mode ast.RefMode) {
 		}
 		return
 	case *ast.SomePattern:
-		if u.tab.Kind(t) != types.KOptional || !u.alwaysHolds(p.Pat) {
+		if u.tab.Kind(t) != types.KOptional || !u.alwaysHolds(p.Pat, u.tab.Get(t).Elem) {
 			return
 		}
 		if !u.patternBinds(p.Pat) {
@@ -96,12 +104,12 @@ func (u *unit) refuseTest(e *ast.IsExpr, t types.TypeID, mode ast.RefMode) {
 		u.someTest(e, p, subj, how, t, mode)
 		return
 	case *ast.OkPattern:
-		if u.tab.Kind(t) == types.KErrorUnion && u.alwaysHolds(p.Pat) {
+		if u.tab.Kind(t) == types.KErrorUnion && u.alwaysHolds(p.Pat, u.tab.Get(t).Elem) {
 			u.unionTest(e, subj, "the value")
 		}
 		return
 	case *ast.ErrPattern:
-		if u.tab.Kind(t) == types.KErrorUnion && u.alwaysHolds(p.Pat) {
+		if u.tab.Kind(t) == types.KErrorUnion && u.alwaysHolds(p.Pat, u.tab.ErrorSetType(u.tab.Get(t).Errors)) {
 			u.unionTest(e, subj, "the error")
 		}
 		return
@@ -112,9 +120,14 @@ func (u *unit) refuseTest(e *ast.IsExpr, t types.TypeID, mode ast.RefMode) {
 	case *ast.BadPattern:
 		return
 	}
-	if u.alwaysHolds(e.Pat) {
-		u.err(diag.E0306, e.Pat.Span(), "this pattern takes every value of `"+u.str(t)+"`, so the test is always true").
-			Text("reason", "always-true").Alt("write `==` to compare two values").Alt("a destructuring binding, `p := e`, to name the parts")
+	if u.alwaysHolds(e.Pat, t) {
+		d := u.err(diag.E0306, e.Pat.Span(), "this pattern takes every value of `"+u.str(t)+"`, so the test is always true").
+			Text("reason", "always-true")
+		if _, alt := e.Pat.(*ast.AltPattern); alt {
+			d.Alt("leave out an alternative, or the test")
+			return
+		}
+		d.Alt("write `==` to compare two values").Alt("a destructuring binding, `p := e`, to name the parts")
 	}
 }
 

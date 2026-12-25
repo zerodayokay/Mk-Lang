@@ -9,7 +9,9 @@
 // Patterns are left alone: there a name may be a case and not a binding. The
 // brackets of an index may hold types, where `(x)` is `x` in parentheses.
 // An else handler that is one jump loses its braces when nothing on the rest
-// of its line could be read as part of the jump.
+// of its line could be read as part of the jump. It keeps them where the line
+// would be hard to read: around a jump that holds an else itself, and in the
+// head of a for.
 
 package format
 
@@ -92,9 +94,13 @@ func jumpHandler(h *ast.Block) bool {
 
 func elseJumps(t tree) []group {
 	var out []group
+	heads := uint32(0) // where the last head of a for ends
 	inspect(t.file, func(n ast.Node) {
+		if l, ok := n.(*ast.ForStmt); ok && l.Body != nil && l.Sp.Start >= heads {
+			heads = l.Body.Sp.Start
+		}
 		e, ok := n.(*ast.ElseExpr)
-		if !ok || !jumpHandler(e.Handler) {
+		if !ok || !jumpHandler(e.Handler) || e.Sp.Start < heads || t.holdsElse(e.Handler.Stmts[0]) {
 			return
 		}
 		h, s := e.Handler.Sp, e.Handler.Stmts[0]
@@ -116,6 +122,17 @@ func elseJumps(t tree) []group {
 		out = append(out, group{"bare else jump", []edit{{h.Start, h.End, jump}}})
 	})
 	return out
+}
+
+// holdsElse reports whether an else stands in s.
+func (t tree) holdsElse(s ast.Stmt) bool {
+	toks := t.file.Tokens
+	for i := tokAt(toks, s.Span().Start); i < len(toks) && toks[i].Start < s.Span().End; i++ {
+		if toks[i].Kind == ast.TokElse {
+			return true
+		}
+	}
+	return false
 }
 
 // codeEnd is where the code of the line after off ends: at its comment, or

@@ -149,14 +149,7 @@ func (w *world) startSemantics(testPrelude bool) {
 		}}
 	s.chk = checker.New(ccfg)
 	s.lcfg = &lower.Config{Types: w.tab, Items: w.items, Consts: consts, Interner: w.in, Known: &s.known,
-		Impls: lower.ImplsOf(s.chk), Sources: w.sm, Validate: true,
-		// A trace site names its file as a panic site does:
-		// package-relative, not the SourceMap path, which is absolute for a
-		// package named by an absolute root. It keeps a dependency's
-		// canonical id, so a module's stored bodies are the same whichever
-		// package uses it; codegen shows the local name
-		// (codegen.displaySite).
-		SitePath: w.sitePath}
+		Impls: lower.ImplsOf(s.chk), Sources: w.sm, Validate: true}
 	// The Hasher reads contract bodies (mk.sig.v1) and fn literal
 	// bodies (mk.fn.v1 tag 2) from the body store.
 	s.hash = iface.NewHasher(w.tab, consts, s.hashBody)

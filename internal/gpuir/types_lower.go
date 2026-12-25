@@ -614,6 +614,7 @@ func (fl *funcLower) inlineHelper(sub *Instance, args []mir.Arg, dest mir.Place,
 		isEntry:       false,
 		locals:        make([]localBinding, len(sb.Locals)),
 		aliasAssigned: make([]bool, len(sb.Locals)),
+		inlined:       true,
 	}
 	var setup []Stmt
 	for i, a := range args {

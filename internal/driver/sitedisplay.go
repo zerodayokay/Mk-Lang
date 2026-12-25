@@ -16,7 +16,7 @@ import "mk/internal/codegen"
 // display map), codegen.DisplaySitePath: a fetched package's "<cid>@<hex>/"
 // prefix becomes "<name>@<hex>/", and a vendored one's "vendor/<cid>/"
 // becomes "vendor/<name>/". Lowered trace sites keep the canonical-id path
-// (lower.Config.SitePath is w.sitePath); codegen maps them with the same
+// (monoEnv.SitePos); codegen maps them with the same
 // function.
 func displaySitePath(p string, names map[string]string) string {
 	return codegen.DisplaySitePath(p, names)

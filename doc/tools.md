@@ -165,7 +165,7 @@ What a test leaves running when it is over ends with `mk` on Windows, and with t
 
 ### `mk fmt`
 
-`mk fmt` formats the `.mk` files under the path in place, and prints the name of each file it changed. There is one format and no options: four-space indentation, deterministic 100-column wrapping for long signatures and multi-element lists, trailing commas on multi-line lists (omitted after `..`, `..zero`, or `...`), and redundant trailing commas stripped from single-line lists.
+`mk fmt` formats the `.mk` files under the path in place, and prints the name of each file it changed. It does not enter `gen`, a directory whose name begins with a dot, or the `vendor` directory of a package, whose files belong to other packages and have their hashes checked. A path inside one of these that you name is formatted. There is one format and no options: four-space indentation, deterministic 100-column wrapping for long signatures and multi-element lists, trailing commas on multi-line lists (omitted after `..`, `..zero`, or `...`), and redundant trailing commas stripped from single-line lists.
 
 It also writes the short form where a longer one means the same:
 
@@ -179,8 +179,14 @@ It also writes the short form where a longer one means the same:
 | `Point(x: x)`, `(x: x)` | `Point(x)`, `(x)` | 0.14 |
 | `F() else { return }` (also `fail`, `break`, `continue`) | `F() else return`, when it fits | 0.14 |
 
-- **Version.** The last column is the language version a form needs. `mk fmt` reads it from the `mk` field of the nearest `pkg.mk` above the file, and writes no form that version lacks. A file with no manifest above it gets the newest forms.
-- **Left as written.** A form stays when a comment would lose its place, when the joined head of two `if`s would pass 100 columns or spans lines, when a condition holds a block (`F() else { false }`), and when the `if` is a type test (`if T is u8`).
+- **Version.** The last column is the language version a form needs. `mk fmt` reads it from the `mk` field of the nearest `pkg.mk` above the file, and writes no form that version lacks. The field may be a string or a constant of that file. When `mk fmt` cannot read the value, as when it is a call, it writes no form that needs a version. A file with no manifest above it, or a manifest with no `mk`, gets the newest forms.
+- **Left as written.** A form stays as it is where the short one would not mean the same or would be harder to read:
+  - a comment would lose its place;
+  - the joined head of two `if`s would pass 100 columns or span lines, or a condition holds a block (`F() else { false }`) or a bare jump (`F() else return`);
+  - the `if` is a type test (`if T is u8`);
+  - a `try` line may be the value of its block, as the last line of an arm or of an `else { }` handler; a `try { }` has no value;
+  - the jump of an `else { }` holds an `else` itself, or stands in the head of a `for`.
+- **Comments.** A comment above the first line of a new `try { }` stays above the block. When another of its lines has a comment above it too, the comment goes inside, with its line.
 - **Safety.** `mk fmt` writes out the long form of its input and of its result and compares the two. It returns nothing when they differ.
 
 ```sh

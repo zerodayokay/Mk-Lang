@@ -69,11 +69,12 @@ var knownDesignConflicts = []struct {
 }{}
 
 // checkE0101Lines are lines, each of one doc block, whose E0101 is check's
-// (a contract's form), not the parser's. The judge waits for parse alone
+// (a contract's form, a test that names a part), not the parser's. The judge waits for parse alone
 // before an E0101 is missing (groupPolicy), so a run through parse or names
 // reports these blocks FAIL; through types they pass.
 var checkE0101Lines = []struct{ doc, line string }{
 	{"doc/reference.md", "    requires Now(io) > 0 // <- E0101"},
+	{"doc/reference.md", "    if on && p is some(Point(x, y: 0)) { // <- E0101"},
 }
 
 // checkE0101 reports whether u is a checkE0101Lines block and the run stops

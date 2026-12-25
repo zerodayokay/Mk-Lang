@@ -92,7 +92,7 @@ func (s *Server) renameAt(p textDocumentPositionParams) (renameTarget, error) {
 			t.refs = res.([]Location)
 			t.local = true
 			if holesSpell(text, c.ct[a:b+1], c.name) {
-				return renameTarget{}, errors.New(uncheckedHole(c.name))
+				return renameTarget{}, errors.New(s.textRenameHole(c))
 			}
 			return t, nil
 		}
@@ -108,7 +108,7 @@ func (s *Server) renameAt(p textDocumentPositionParams) (renameTarget, error) {
 	}
 	for _, path := range s.rootFiles(owner) {
 		if f, ok := s.fileOf(path); ok && holesSpell(f.text.s, f.toks, c.name) {
-			return renameTarget{}, errors.New(uncheckedHole(c.name))
+			return renameTarget{}, errors.New(s.textRenameHole(c))
 		}
 	}
 	t.refs = s.nameTokens(owner, c.name, nil)

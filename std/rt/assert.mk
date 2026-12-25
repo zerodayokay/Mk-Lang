@@ -196,9 +196,50 @@ Side.Value(mut self, c: u8) {
                 self.Add(Hex(c & 15))
             } else {
                 self.Add(c)
+                if c >= 0x80 {
+                    self.Unseen()
+                }
             }
         }
     }
+}
+
+// Unseen writes the character that ends at used as \u{..} when a terminal
+// acts on it instead of showing it: a C1 control, a line or paragraph
+// separator, a mark or override of the text's direction.
+Side.Unseen(mut self) {
+    n := self.used
+    if n < 2 { return }
+    c := u32(self.buf[n - 1])
+    b := u32(self.buf[n - 2])
+    if b == 0xC2 && c < 0xA0 {
+        self.Escape(2, c) // U+0080 to U+009F
+        return
+    }
+    if b == 0xD8 && c == 0x9C {
+        self.Escape(2, 0x61C)
+        return
+    }
+    if n < 3 || self.buf[n - 3] != 0xE2 { return }
+    u := 0x2000 + ((b & 63) << 6) + (c & 63)
+    if u == 0x200E || u == 0x200F || u >= 0x2028 && u <= 0x202E || u >= 0x2066 && u <= 0x2069 {
+        self.Escape(3, u)
+    }
+}
+
+// Escape writes \u{..} of u over the last n bytes.
+Side.Escape(mut self, n: int, u: u32) {
+    self.used -= n
+    self.AddText("\\u{")
+    var shift := u32(12)
+    for shift > 0 {
+        if u >> shift != 0 {
+            self.Add(Hex(Trunc[u8](u >> shift & 15)))
+        }
+        shift -= 4
+    }
+    self.Add(Hex(Trunc[u8](u & 15)))
+    self.Add(b'}')
 }
 
 // DropPartial removes a UTF-8 sequence the cut left without its end.

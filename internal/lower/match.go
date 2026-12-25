@@ -81,6 +81,9 @@ func (bl *builder) scrutineePlace(sx ast.Expr) (mir.Place, BindMode) {
 			p = bl.place(u.X)
 		} else {
 			p = bl.tempOf(u.X)
+			for n := bl.in.Adjust(u.X.ID()).Deref; n > 0; n-- {
+				p = bl.deref(p, x.Span()) // the call returns a reference
+			}
 		}
 	} else if adj := bl.in.Adjust(x.ID()); adj.Deref > 0 {
 		// A reference-typed scrutinee binds references.

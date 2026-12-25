@@ -160,6 +160,14 @@ type BasicLit struct {
 	// literal. The parser does not know the callee, so they mean nothing
 	// until check finds that it formats.
 	Holes []Expr
+	// HoleWords are names the string mentions in no hole of Holes: every
+	// name in a hole that does not read (`{n * 2}`), and the first name of
+	// each hole of a string that is an argument in another place. They have
+	// no node; they only keep what they may mean from counting as unused.
+	HoleWords []source.Symbol
+	// HoleOpen is set when a brace has no partner or a hole no name, as
+	// while it is typed: then the string may mean any name in scope.
+	HoleOpen bool
 }
 
 // Recovery nodes. On a syntax error the parser reports it

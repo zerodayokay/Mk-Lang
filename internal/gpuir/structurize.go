@@ -9,7 +9,8 @@
 // How: panic-only trap blocks (bounds checks, exhaustiveness) are pruned first
 // since GPU ops use branchless/clamped guards instead of trapping. Cooper-
 // Harvey-Kennedy dominators find natural loops and back-edges; forward post-
-// dominators find clean merge points for if/switch/DAG joins. Uniformity runs
+// dominators find the merge of a loop's exits; joins.go places the blocks that
+// branches share. Uniformity runs
 // a fixed-point dataflow analysis on the final structured IR (after inlining)
 // so barriers in divergent branches or after conditional returns report E1305.
 
@@ -39,6 +40,8 @@ type cfgInfo struct {
 	rpo         []mir.BlockID
 	rpoIdx      []int
 	idom        []mir.BlockID
+	// children[b] is the blocks whose immediate dominator is b.
+	children map[mir.BlockID][]mir.BlockID
 	// loopBody[h] is the set of blocks inside the natural loop headed at h.
 	loopBody map[mir.BlockID]map[mir.BlockID]bool
 	// loopExits[h] is the sorted list of blocks outside loopBody[h] targeted
@@ -244,7 +247,7 @@ func analyzeCFG(b *mir.Body) *cfgInfo {
 
 	// 4. Cooper-Harvey-Kennedy immediate dominators.
 	if len(c.rpo) > 0 {
-		c.idom[mir.EntryBlock] = mir.EntryBlock
+		c.idom[entry] = entry
 		intersect := func(a, b mir.BlockID) mir.BlockID {
 			for a != b {
 				for c.rpoIdx[a] > c.rpoIdx[b] {
@@ -275,6 +278,13 @@ func analyzeCFG(b *mir.Body) *cfgInfo {
 					changed = true
 				}
 			}
+		}
+	}
+
+	c.children = map[mir.BlockID][]mir.BlockID{}
+	for _, u := range c.rpo {
+		if d := c.idom[u]; d != u && d != mir.NoBlock {
+			c.children[d] = append(c.children[d], u)
 		}
 	}
 
@@ -495,6 +505,10 @@ func (fl *funcLower) emitRegion(cur, stop mir.BlockID, loops []*loopFrame, inlin
 			return out
 		}
 
+		if st, handled := fl.pendingJoin(cur, fl.blockSpan(cur)); handled {
+			return append(out, st)
+		}
+
 		// If cur is a natural loop header not yet active on the stack, emit StLoop.
 		if body := cfg.loopBody[cur]; body != nil && !isActiveLoopHeader(cur, loops) {
 			primaryExit := mir.NoBlock
@@ -545,7 +559,7 @@ func (fl *funcLower) emitRegion(cur, stop mir.BlockID, loops []*loopFrame, inlin
 						if _, isOuter := fl.tryLoopJump(tgt, loops); isOuter {
 							continue
 						}
-						if tgt != primaryExit && cfg.ipdom[tgt] != primaryExit {
+						if tgt != primaryExit && (cfg.ipdom[tgt] != primaryExit || fl.fallsPast(cur, tgt, primaryExit, loops)) {
 							reconverge = false
 							break
 						}
@@ -754,19 +768,19 @@ func (fl *funcLower) lowerSwitchTerm(bid mir.BlockID, t *mir.Terminator, sp sour
 		return out, liveCases[0].Target, false
 	}
 
-	// Determine structured merge block.
-	merge := cfg.ipdom[bid]
-	if merge == mir.NoBlock {
-		merge = stop
+	// The blocks that several branches share follow the switch.
+	plan := fl.planJoins(bid, loops)
+	if plan.last != mir.NoBlock {
+		stop = plan.last
 	}
-	// If merge lies outside the current innermost loop body, this switch has no
-	// in-loop join point: pass mir.NoBlock as branch stop so exiting branches
-	// reach tryLoopJump and emit StBreak (never falling through to next iteration).
-	if len(loops) > 0 {
-		inner := loops[len(loops)-1]
-		if merge != mir.NoBlock && !inner.body[merge] {
-			merge = mir.NoBlock
-		}
+	base := len(fl.pending)
+	fl.pending = append(fl.pending, plan.flagged...)
+	for _, j := range plan.flagged {
+		out = append(out, fl.setFlag(j.flag, 0, sp))
+	}
+	finish := func() ([]Stmt, mir.BlockID, bool) {
+		out = fl.emitJoins(out, plan, base, stop, loops, inlineRet, hasInlineRet)
+		return out, plan.last, plan.last == mir.NoBlock
 	}
 
 	cond := fl.lowerOperand(t.On)
@@ -776,8 +790,8 @@ func (fl *funcLower) lowerSwitchTerm(bid mir.BlockID, t *mir.Terminator, sp sour
 		if liveCases[0].Value == 0 {
 			thenB, elseB = elseB, thenB
 		}
-		thenStmts := fl.emitRegion(thenB, merge, loops, inlineRet, hasInlineRet)
-		elseStmts := fl.emitRegion(elseB, merge, loops, inlineRet, hasInlineRet)
+		thenStmts := fl.emitRegion(thenB, stop, loops, inlineRet, hasInlineRet)
+		elseStmts := fl.emitRegion(elseB, stop, loops, inlineRet, hasInlineRet)
 		out = append(out, Stmt{
 			Kind: StIf,
 			Span: sp,
@@ -785,10 +799,7 @@ func (fl *funcLower) lowerSwitchTerm(bid mir.BlockID, t *mir.Terminator, sp sour
 			Then: thenStmts,
 			Else: elseStmts,
 		})
-		if merge == stop || merge == mir.NoBlock {
-			return out, mir.NoBlock, true
-		}
-		return out, merge, false
+		return finish()
 	}
 
 	// General integer/enum switch.
@@ -816,12 +827,12 @@ func (fl *funcLower) lowerSwitchTerm(bid mir.BlockID, t *mir.Terminator, sp sour
 				val = int64(int32(cs.Value))
 			}
 		}
-		body := fl.emitRegion(cfg.resolve(cs.Target), merge, loops, inlineRet, hasInlineRet)
+		body := fl.emitRegion(cfg.resolve(cs.Target), stop, loops, inlineRet, hasInlineRet)
 		swCases = append(swCases, SwitchCase{Value: val, Body: body})
 	}
 	var defBody []Stmt
-	if def != mir.NoBlock && cfg.resolve(def) != merge {
-		defBody = fl.emitRegion(cfg.resolve(def), merge, loops, inlineRet, hasInlineRet)
+	if def != mir.NoBlock && cfg.resolve(def) != stop {
+		defBody = fl.emitRegion(cfg.resolve(def), stop, loops, inlineRet, hasInlineRet)
 	}
 	out = append(out, Stmt{
 		Kind:    StSwitch,
@@ -830,8 +841,5 @@ func (fl *funcLower) lowerSwitchTerm(bid mir.BlockID, t *mir.Terminator, sp sour
 		Cases:   swCases,
 		Default: defBody,
 	})
-	if merge == stop || merge == mir.NoBlock {
-		return out, mir.NoBlock, true
-	}
-	return out, merge, false
+	return finish()
 }

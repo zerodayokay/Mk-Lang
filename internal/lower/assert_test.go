@@ -1,7 +1,8 @@
 // Why: a failing Assert must report what it saw without a cost, a diagnostic
 // or a difference on the path that passes.
 //
-// What: TestAssertHooks, TestAssertPassingPath and TestAssertText.
+// What: TestAssertHooks, TestAssertPassingPath, TestAssertText and
+// TestAssertTextStd.
 //
 // How: modules lowered beside a stub std.rt with the hooks, and without one.
 
@@ -9,6 +10,8 @@ package lower
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -38,6 +41,16 @@ Flags(a: bool, b: int) {
 Len[T](xs: []T, n: int) {
 	Assert(xs.Len() == n)
 }
+enum Two {
+	A
+	B
+}
+Calls(o: ?int, t: Two) {
+	Assert(o.IsNone())
+	Assert((o.IsSome()))
+	Assert(t is Two.A)
+	Assert(t is .B)
+}
 `
 
 // TestAssertHooks: a comparison calls AssertSides with both values, any
@@ -56,7 +69,7 @@ func TestAssertHooks(t *testing.T) {
 	for _, tc := range []struct {
 		fn          string
 		sides, text int
-	}{{"Eq2", 3, 0}, {"Str", 1, 0}, {"Flags", 1, 3}, {"Len", 1, 0}} {
+	}{{"Eq2", 3, 0}, {"Str", 1, 0}, {"Flags", 1, 3}, {"Len", 1, 0}, {"Calls", 0, 4}} {
 		s := l.print(tc.fn)
 		if a, b := count(s, "call std.rt.AssertSides["), count(s, "call std.rt.AssertText("); a != tc.sides || b != tc.text {
 			t.Errorf("%s: %d AssertSides and %d AssertText, want %d and %d:\n%s", tc.fn, a, b, tc.sides, tc.text, s)
@@ -105,7 +118,7 @@ func TestAssertPassingPath(t *testing.T) {
 			}
 		}
 	}
-	for _, fn := range []string{"Eq2", "Str", "Flags", "Len"} {
+	for _, fn := range []string{"Eq2", "Str", "Flags", "Len", "Calls"} {
 		if a, b := passing(bare.body(fn)), passing(hooked.body(fn)); a != b {
 			t.Errorf("%s: without the hooks\n%s\nwith them\n%s", fn, a, b)
 		}
@@ -127,6 +140,14 @@ func TestAssertText(t *testing.T) {
 		{"(if c { a } else { b })==1", "(if c { a } else { b }) == 1"},
 		{"[1,2][0]==1&&\n\t\tb", "[1, 2][0] == 1 && b"},
 		{"Zero[int]()==0", "Zero[int]() == 0"},
+		{"c==.Green", "c == .Green"},
+		{"c is.Green", "c is .Green"},
+		{"Has(c,.Red)", "Has(c, .Red)"},
+		{"D(n: 1,..zero)==d", "D(n: 1, ..zero) == d"},
+		{"Put([0;4])==SizeOf[mut [8]u8]()", "Put([0; 4]) == SizeOf[mut [8]u8]()"},
+		{"All(fn(x: &int): bool { return *x>-1 })", "All(fn(x: &int): bool { return *x > -1 })"},
+		{"s==\"h\u00e9\u202e\u2069\"", "s == \"h\u00e9\\u{202e}\\u{2069}\""},
+		{"s==\"a  b\"", "s == \"a  b\""},
 	} {
 		src := "F() {\n\tAssert(" + tc.src + ")\n}\n"
 		sm := source.NewSourceMap()
@@ -145,5 +166,48 @@ func TestAssertText(t *testing.T) {
 		if got := joinTokens(file.Tokens, f.Contents(), arg.Span()); got != tc.want {
 			t.Errorf("%q: %q, want %q", tc.src, got, tc.want)
 		}
+	}
+}
+
+// TestAssertTextStd: the text of every one-line Assert of std.core and
+// std.coll, which mk fmt wrote, is its source.
+func TestAssertTextStd(t *testing.T) {
+	t.Parallel()
+	n := 0
+	for _, dir := range []string{"core", "coll"} {
+		paths, err := filepath.Glob("../../std/" + dir + "/*.mk")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range paths {
+			raw, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f := source.NewSourceMap().Add(filepath.ToSlash(p), raw)
+			file, _ := syntax.ParseFile(f, source.NewInterner(), syntax.Options{AllowBodiless: true})
+			ast.Inspect(file, func(x ast.Node) bool {
+				c, ok := x.(*ast.CallExpr)
+				if !ok || len(c.Args) != 1 {
+					return true
+				}
+				if id, ok := c.Fun.(*ast.Ident); !ok || f.Contents()[id.Span().Start:id.Span().End] != "Assert" {
+					return true
+				}
+				at := c.Args[0].Value.Span()
+				want := f.Contents()[at.Start:at.End]
+				if strings.Contains(want, "\n") {
+					return true
+				}
+				n++
+				if got := joinTokens(file.Tokens, f.Contents(), at); got != want {
+					t.Errorf("%s: %q, want %q", p, got, want)
+				}
+				return true
+			})
+		}
+	}
+	if n < 500 {
+		t.Errorf("%d Asserts read, want 500 or more", n)
 	}
 }

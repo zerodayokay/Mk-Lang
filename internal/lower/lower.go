@@ -42,10 +42,6 @@ type Config struct {
 	// Sources gives the token text of a quote's template. Nil: a quote is
 	// an ICE naming it.
 	Sources *source.SourceMap
-	// SitePath is the path a trace site names for a file: the driver's
-	// package-relative site path, as codegen's panic sites use. Nil:
-	// the SourceMap path.
-	SitePath func(source.FileID) string
 	// Trim enables the trim pass (generic.go's trim); off by default.
 	Trim bool
 	// Validate runs mir.(*Body).Validate on every body before Lower returns.

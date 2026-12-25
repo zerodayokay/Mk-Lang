@@ -497,6 +497,9 @@ func (m *Machine) term(f *frame, t *mir.Terminator) {
 		}
 		panicWith(t.Panic, msg)
 	case mir.TermUnreachable:
+		if f.code.blocks[f.block].assert {
+			panicWith(types.PanicAssert, "")
+		}
 		panicWith(types.PanicUnreachable, "")
 	case mir.TermOnerrGuard:
 		if f.onerr == nil {
@@ -989,7 +992,16 @@ func traceHook(items *types.Items, item types.ItemID) bool {
 		return false
 	}
 	switch it.Key.String() {
-	case "std.rt.TraceFail", "std.rt.TraceTry", "std.rt.AssertText", "std.rt.AssertSides":
+	case "std.rt.TraceFail", "std.rt.TraceTry":
+		return true
+	}
+	return assertHook(items, item)
+}
+
+// assertHook reports whether item is one of Assert's two hooks.
+func assertHook(items *types.Items, item types.ItemID) bool {
+	switch items.Get(item).Key.String() {
+	case "std.rt.AssertText", "std.rt.AssertSides":
 		return true
 	}
 	return false
