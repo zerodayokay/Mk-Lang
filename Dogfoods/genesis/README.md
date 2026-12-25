@@ -4,7 +4,7 @@ Watch dust collect into a molten world, fly over the cooling surface and pull ba
 
 ## Run it
 
-From the repository root with Mk 0.15.1 and a Vulkan 1.3 driver, in PowerShell on Windows run
+From the repository root with Mk 0.16 and a Vulkan 1.3 driver, in PowerShell on Windows run
 
 ```powershell
 mk build --release -o genesis.exe ./Dogfoods/genesis

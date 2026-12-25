@@ -2,7 +2,7 @@
 
 Every user-visible change to Mk, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). What a 0.x release may change, at each stability level, is in [stability](doc/std/README.md#9-stability).
 
-## 0.16.0 (unreleased)
+## 0.16.0 (2026-12-25)
 
 This release makes everyday Mk shorter to write and easier to read. Six short forms replace longer ones, and each means exactly what the longer one meant. `mk fmt` and `mk fix --canonical` rewrite existing code for you, and the standard library, the kits and the example programs are written in the new forms. A few programs need a change: see [Compatibility](#compatibility).
 
