@@ -259,7 +259,7 @@ func (s *Session) unitBodies(ov *overlay, res Result, f func(b *checker.Body, pa
 // apart: a literal, a name, a field path from one, or a negated literal.
 func quietValue(e ast.Expr) bool {
 	switch e := e.(type) {
-	case *ast.BasicLit, *ast.Ident:
+	case *ast.BasicLit, *ast.Ident, *ast.VariantExpr:
 		return true
 	case *ast.FieldExpr:
 		return e.X != nil && quietValue(e.X)

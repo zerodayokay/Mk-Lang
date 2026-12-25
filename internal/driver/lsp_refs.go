@@ -648,6 +648,10 @@ func variantUseSpan(n ast.Node, sym source.Symbol) (source.Span, bool) {
 		if n.Name != nil {
 			return n.Name.Span(), true
 		}
+	case *ast.VariantExpr:
+		if n.Name != nil {
+			return n.Name.Span(), true
+		}
 	case *ast.CallExpr:
 		return variantUseSpan(n.Fun, sym)
 	case *ast.IndexExpr:

@@ -560,7 +560,23 @@ func callInsertText(name string, sig *types.Signature, skipSelf bool) (string, b
 // completeLeadingDot completes enum variants after a leading `.` using the
 // expected type at the cursor (match arm, call/ctor arg, bind, assign, return).
 func (s *Session) completeLeadingDot(col *compCollector, m *modNode, fi *resolve.FileInfo, b *checker.Body, unitID types.ItemID, chain []ast.Node) bool {
-	exp := s.expectedTypeAt(m, fi, b, unitID, chain)
+	exp := types.NoType
+	for i := len(chain) - 1; i > 0 && b != nil; i-- {
+		ve, ok := chain[i].(*ast.VariantExpr)
+		if !ok {
+			continue
+		}
+		// check types an unknown variant as the enum its place expects.
+		n := ast.Node(ve)
+		if ce, ok := chain[i-1].(*ast.CallExpr); ok && ce.Fun == ast.Expr(ve) {
+			n = ce
+		}
+		exp, _, _ = s.bodyLookup(b, n.ID())
+		break
+	}
+	if exp == types.NoType || exp == types.Poison {
+		exp = s.expectedTypeAt(m, fi, b, unitID, chain)
+	}
 	if exp == types.NoType || exp == types.Poison {
 		return false
 	}

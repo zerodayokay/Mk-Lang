@@ -51,6 +51,9 @@ func (m *Module) constValue(it *types.Item, f *folder) (types.ConstID, bool) {
 	// The initializer's own panics are the const's fault, reported by its
 	// own evaluation, never at the use.
 	sub := &folder{m: m, fx: fx, rec: f.rec, depth: f.depth + 1, write: f.write, enums: f.enums}
+	if d.Type != types.NoType && f.enums && m.c.plainEnum(d.Type) {
+		sub.want = d.Type // for `.A`
+	}
 	v, ok, _ := sub.fold(cd.Value)
 	if !ok {
 		return types.NoConst, false

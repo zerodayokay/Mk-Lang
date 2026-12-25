@@ -525,6 +525,10 @@ func useSpanSite(n ast.Node, segs int) (sp source.Span, deferred ast.Node, ok bo
 		return n.Name.Span(), nil, true
 	case *ast.FieldExpr:
 		return n.Name.Span(), nil, true
+	case *ast.VariantExpr:
+		if n.Name != nil {
+			return n.Name.Span(), nil, true
+		}
 	case *ast.CallExpr:
 		if n.Fun != nil {
 			return useSpanSite(n.Fun, 0)

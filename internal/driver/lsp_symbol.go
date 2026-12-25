@@ -318,6 +318,17 @@ func (s *Session) resolveSymbolChain(m *modNode, fi *resolve.FileInfo, b *checke
 		}
 	}
 
+	// VariantExpr `.Variant`, or the callee of `.Variant(..)`.
+	if ve, ok := parent.(*ast.VariantExpr); ok && ve.Name == id {
+		n := ast.Node(ve)
+		if ce, ok := grand.(*ast.CallExpr); ok && ce.Fun == ast.Expr(ve) {
+			n = ce // its use and its type are the call's
+		}
+		if h, ok := s.hitVariantPattern(qx, b, n, id); ok {
+			return h, true
+		}
+	}
+
 	// 5f. FieldExpr `x.Name` (field, method, interface method, variant, builtin, module item, static method).
 	if fe, ok := parent.(*ast.FieldExpr); ok && fe.Name == id {
 		if h, ok := s.hitFieldExpr(qx, m, fi, b, unitID, chain, fe, id); ok {
@@ -950,15 +961,17 @@ func (s *Session) patFieldDecl(qx *queryIndex, b *checker.Body, parent ast.Node,
 	return SymbolHit{}, false
 }
 
-func (s *Session) hitVariantPattern(qx *queryIndex, b *checker.Body, vp *ast.VariantPattern, id *ast.Ident) (SymbolHit, bool) {
+// hitVariantPattern is the variant that n names by id with a leading dot:
+// a VariantPattern, a VariantExpr, or the CallExpr that constructs one.
+func (s *Session) hitVariantPattern(qx *queryIndex, b *checker.Body, n ast.Node, id *ast.Ident) (SymbolHit, bool) {
 	if b == nil {
 		return SymbolHit{}, false
 	}
-	pt, pu, _ := s.bodyLookup(b, vp.ID())
+	pt, pu, _ := s.bodyLookup(b, n.ID())
 	pt = s.derefType(pt)
 	var itemID types.ItemID
 	var instArgs []types.GenericArg
-	if pu.Kind == checker.UseVariant {
+	if pu.Kind == checker.UseVariant || pu.Kind == checker.UseConstruct {
 		itemID = pu.Item
 	}
 	if pt != types.NoType && pt != types.Poison && s.w.tab.Kind(pt) == types.KNamed {

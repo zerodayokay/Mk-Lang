@@ -132,6 +132,11 @@ func (c *Checker) exprTextSub(b *strings.Builder, e ast.Expr, sub map[source.Sym
 		c.exprTextSub(b, e.X, sub, names)
 		b.WriteByte('.')
 		b.WriteString(c.cfg.Interner.Str(e.Name.Name))
+	case *ast.VariantExpr:
+		b.WriteByte('.')
+		if e.Name != nil {
+			b.WriteString(c.cfg.Interner.Str(e.Name.Name))
+		}
 	case *ast.CallExpr:
 		c.exprTextSub(b, e.Fun, sub, names)
 		b.WriteByte('(')

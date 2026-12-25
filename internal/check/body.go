@@ -110,6 +110,9 @@ type Body struct {
 	// dropped under expected-type-directed reborrowing (for `mk fix --canonical`).
 	// Allocated on first use.
 	ElideReborrowDeref Bits
+	// variantGiven marks the FieldExprs of VariantGiven (dotvariant.go).
+	// Allocated on first use.
+	variantGiven Bits
 	// ErrorFormat is set on the unit of a provided Format method; its Node
 	// is the error's *ast.ErrorDecl and it
 	// has no node tables of its own.
