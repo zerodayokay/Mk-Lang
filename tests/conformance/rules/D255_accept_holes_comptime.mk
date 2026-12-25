@@ -1,6 +1,6 @@
 // verdict: ok
 // rule: D-255
-// note: a hole reads the scope in an evaluation, in a fields loop, and of a value lent by a generic function; a reference takes the specs of its value; an escape is no hole
+// note: a hole reads the scope in an evaluation, in a fields loop, and of a value lent by a generic function; an escape is no hole
 const Base = 0x1f
 
 const Label = Join(EvalArena(), 3)
@@ -41,6 +41,5 @@ export Main(sys: &System): WriteError!void {
     try Each(mut out, &p)
     Tok(n: _) := ByValue(mut out, Tok(n: 3))
     r := &p.x
-    try sys.Print("{Label} {r:3}|{r:04x} caf\u{e9} \u{ab}\n")
-    try sys.Print("{r:3}\n", (r))
+    try sys.Print("{Label} {r}|{p.x:04x} caf\u{e9} \u{ab}\n")
 }

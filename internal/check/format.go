@@ -470,9 +470,6 @@ func (u *unit) constStr(it *types.Item, d *types.ConstDecl, at ast.Expr) ([]byte
 func (u *unit) formatFields(a types.TypeID) ([]fmtspec.Field[types.TypeID], bool) {
 	class := func(t types.TypeID) fmtspec.Class {
 		ty := u.tab.Get(t)
-		if ty.Kind == types.KRef {
-			ty = u.tab.Get(ty.Elem) // `&T` formats as T does
-		}
 		switch {
 		case ty.IsInteger():
 			return fmtspec.Int

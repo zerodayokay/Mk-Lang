@@ -754,7 +754,7 @@ A spec is `[[fill]align][+][0][width][.N][type]`. Each part is optional, and the
 | `.N` | `N` from 0 to 99 digits after the point. Float fields only |
 | `type` | `x`, `X`, `b` or `o`: the bits at the declared width in lowercase hex, uppercase hex, binary or octal, with no prefix. Integer fields only, and takes no `+`. `{n:x}` of an `i8` holding -1 is `ff` |
 
-A shared reference takes the specs of the value it refers to, and aligns as it does: `{r:04x}` works on an `r: &int`.
+A spec sees the type of the hole's value, not what a reference refers to. So `{r:3}` of an `r: &int` goes left, and `{r:04x}` is E0706; write the value in the record, `(r: *r)`.
 
 An `align` or a `0` needs a width. There is no `?`, `#` or `e` spec: `derive.Format` is the structural form. Any other spec is E0706 at the format argument.
 

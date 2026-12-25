@@ -15,5 +15,7 @@ Show(w: mut Writer, m: Mode, r: &Raw, o: ?Raw): WriteError!void {
     try Print(mut *w, "{o}\n")    // <- E0706
     try Print(mut *w, "{Show}\n") // <- E0706
     try Print(mut *w, "{r.n:.2}") // <- E0706
+    n := &r.n
+    try Print(mut *w, "{n:x}") // <- E0706
     try Print(w, "{Raw}\n")       // <- E0301
 }
