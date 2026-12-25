@@ -89,8 +89,9 @@ impl I for Tok {
 	{code: diag.E0705, name: "E0705_const_fn_use", src: "Loose(f: fn(&int): bool): bool {\n\treturn true\n}\n\nG(const less: fn(&int): bool): bool {\n\treturn Loose(less)\n}\n"},
 	{code: diag.E0609, name: "E0609_capture_const_not_fn", src: "Keep[F](const f: F): int {\n\treturn 0\n}\n\nF(k: int): int {\n\treturn Keep(fn(x: int): int { return x + k })\n}\n"},
 	{code: diag.E0705, name: "E0705_const_fn_to_const_not_fn", src: "Keep[F](const f: F): int {\n\treturn 0\n}\n\nG(const less: fn(&int): bool): int {\n\treturn Keep(less)\n}\n"},
-	{code: diag.E0706, src: "F(w: mut Writer): WriteError!void {\n\ttry Print(w, \"{x} {y}\\n\", (x: 1))\n}\n"},
-	{code: diag.E0706, name: "E0706_no_record", src: "F(w: mut Writer, n: int): WriteError!void {\n\ttry Print(w, \"{n} items\\n\")\n}\n"},
+	{code: diag.E0201, name: "E0201_hole", src: "F(w: mut Writer): WriteError!void {\n\ttry Print(w, \"{x} {y}\\n\", (x: 1))\n}\n"},
+	{code: diag.E0706, src: "F(w: mut Writer): WriteError!void {\n\ttry Print(w, \"{x}\\n\", (x: 1, y: 2))\n}\n"},
+	{code: diag.E0706, name: "E0706_no_record", src: "const Items: str = \"{n} items\\n\"\n\nF(w: mut Writer): WriteError!void {\n\ttry Print(w, Items)\n}\n"},
 	{code: diag.E0707, src: "interface Shape {\n\tArea(&self): f64\n}\n\nstruct Sq {\n\ts: f64\n}\n\nimpl Shape for Sq {\n}\n"},
 	{code: diag.E0708, setup: func(t *testing.T, w *world) []*diag.Diagnostic {
 		old := fieldsNodeCap

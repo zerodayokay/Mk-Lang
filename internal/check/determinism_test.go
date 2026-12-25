@@ -70,7 +70,7 @@ F5[T](a: T, b: T): T {
 }
 
 F6(w: mut Writer) {
-	try Print(mut w, "{x} {y}\n", (x: 1))
+	try Print(mut w, "{x}\n", (x: 1, y: 2))
 }
 
 F7(p: P): f64 {
