@@ -371,7 +371,7 @@ func (bl *builder) literal(e ast.Expr) (mir.Operand, bool) {
 // expr lowers e to an rvalue computing its value (before Convert).
 func (bl *builder) expr(e ast.Expr) mir.Rvalue {
 	switch x := e.(type) {
-	case *ast.IfStmt, *ast.MatchStmt:
+	case *ast.IfStmt, *ast.MatchStmt, *ast.IsExpr:
 		return bl.valueExpr(x)
 	case *ast.ParenExpr:
 		return bl.exprConv(x.X)

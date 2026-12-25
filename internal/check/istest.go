@@ -1,0 +1,214 @@
+// Why: `x is P` asks whether `match x` would take the arm P, so its subject
+// and its pattern are typed as a match's are; what differs is that a test
+// with nothing to say, or with an older and plainer spelling, is refused, so
+// that each question is written one way.
+//
+// What: isExpr (the test, a bool), patternBinds, refuseTest (the refusals:
+// E0101 for a test of an optional or of either side of an E!T, E0306 for one
+// that is always true), condExpr and condList (the parts of an if
+// condition).
+//
+// How: a test that binds no name reads a place where it stands: it is typed
+// as `match &x` would be, so it leaves no payload behind (E0408) and moves
+// nothing. A test that binds is `match x`, its names declared in the scope
+// resolve opened around the if.
+
+package check
+
+import (
+	"strings"
+
+	"mk/internal/ast"
+	"mk/internal/diag"
+	"mk/internal/resolve"
+	"mk/internal/source"
+	"mk/internal/types"
+)
+
+// isExpr types `x is P`. cond says the test is a part of an if condition,
+// where its names are in scope; resolve reports a name anywhere else.
+func (u *unit) isExpr(e *ast.IsExpr, cond bool) types.TypeID {
+	t, mode := u.scrutinee(e.X)
+	binds := u.patternBinds(e.Pat)
+	if mode == ast.ByCopy && !binds && u.isPlace(e.X) {
+		mode = ast.ByRef
+	}
+	u.pat(e.Pat, t, mode)
+	if t != types.Poison && (cond || !binds) {
+		u.refuseTest(e, t)
+	}
+	return types.Bool
+}
+
+// patternBinds reports whether p binds a name.
+func (u *unit) patternBinds(p ast.Pattern) bool {
+	found := false
+	ast.Inspect(p, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.NamePattern:
+			found = found || u.ref(n).Kind == resolve.RefLocal
+		case *ast.PatField:
+			found = found || n.Pat == nil
+		}
+		return n != nil && !found
+	})
+	return found
+}
+
+// alwaysHolds reports whether p takes every value: an irrefutable pattern,
+// or an alternative of one.
+func (u *unit) alwaysHolds(p ast.Pattern) bool {
+	if a, ok := p.(*ast.AltPattern); ok {
+		for _, q := range a.Alts {
+			if u.alwaysHolds(q) {
+				return true
+			}
+		}
+		return false
+	}
+	return p == nil || (&exhaust{u: u}).irrefutable(p, types.Poison)
+}
+
+// refuseTest reports a test that has a plainer spelling or none.
+func (u *unit) refuseTest(e *ast.IsExpr, t types.TypeID) {
+	subj, how := e.X, ""
+	if un, ok := subj.(*ast.UnaryExpr); ok && (un.Op == ast.TokAmp || un.Op == ast.TokMut) {
+		subj = un.X
+		how = "&"
+		if un.Op == ast.TokMut {
+			how = "mut "
+		}
+	}
+	switch p := e.Pat.(type) {
+	case *ast.NonePattern:
+		if u.tab.Kind(t) == types.KOptional {
+			u.optionalTest(e, subj, "IsNone", "an optional is tested for `none` with `.IsNone()`")
+		}
+		return
+	case *ast.SomePattern:
+		if u.tab.Kind(t) != types.KOptional || !u.alwaysHolds(p.Pat) {
+			return
+		}
+		if !u.patternBinds(p.Pat) {
+			u.optionalTest(e, subj, "IsSome", "an optional is tested for a value with `.IsSome()`")
+			return
+		}
+		np, plain := p.Pat.(*ast.NamePattern)
+		val, name := how+u.exprName(subj), "pat"
+		if plain {
+			name = u.c.cfg.Interner.Str(np.Name.Name)
+		}
+		if u.condParen {
+			plain = false
+		}
+		if u.b.adjust(subj.ID()).Deref > 0 {
+			val, plain = "&*"+u.exprName(subj), false
+		}
+		d := u.err(diag.E0101, e.Span(), "a condition binds the value of an optional with `"+name+" := "+val+"`").In(diag.PhaseTypes)
+		if !plain {
+			d.Alt("if " + name + " := " + val + " { }")
+			return
+		}
+		sp, xs := e.Span(), e.X.Span()
+		d.Fix(diag.Fix{Class: diag.Proven, Edits: []diag.Edit{
+			{Span: source.Span{File: sp.File, Start: sp.Start, End: sp.Start}, Text: name + " := "},
+			{Span: source.Span{File: sp.File, Start: xs.End, End: sp.End}},
+		}, Why: "a binding condition is this test"})
+		return
+	case *ast.OkPattern:
+		if u.tab.Kind(t) == types.KErrorUnion && u.alwaysHolds(p.Pat) {
+			u.unionTest(e, subj, "the value")
+		}
+		return
+	case *ast.ErrPattern:
+		if u.tab.Kind(t) == types.KErrorUnion && u.alwaysHolds(p.Pat) {
+			u.unionTest(e, subj, "the error")
+		}
+		return
+	case *ast.NamePattern:
+		if p.Name == nil || p.Name.Name != source.SymUnderscore {
+			return // resolve's: `x is y`, or a name that is no const
+		}
+	case *ast.BadPattern:
+		return
+	}
+	if u.alwaysHolds(e.Pat) {
+		u.err(diag.E0306, e.Pat.Span(), "this pattern takes every value of `"+u.str(t)+"`, so the test is always true").
+			Text("reason", "always-true").Alt("write `==` to compare two values").Alt("a destructuring binding, `p := e`, to name the parts")
+	}
+}
+
+// optionalTest is E0101 for `o is none` and `o is some(_)`, with the method
+// that asks the same as its fix.
+func (u *unit) optionalTest(e *ast.IsExpr, subj ast.Expr, method, msg string) {
+	d := u.err(diag.E0101, e.Span(), msg).In(diag.PhaseTypes)
+	switch subj.(type) {
+	case *ast.Ident, *ast.FieldExpr, *ast.CallExpr, *ast.IndexExpr, *ast.ParenExpr:
+	default:
+		d.Alt("(" + u.exprName(subj) + ")." + method + "()")
+		return
+	}
+	sp, xs := e.Span(), subj.Span()
+	edits := []diag.Edit{{Span: source.Span{File: sp.File, Start: xs.End, End: sp.End}, Text: "." + method + "()"}}
+	if xs.Start > sp.Start {
+		edits = append(edits, diag.Edit{Span: source.Span{File: sp.File, Start: sp.Start, End: xs.Start}})
+	}
+	d.Fix(diag.Fix{Class: diag.Proven, Edits: edits, Why: "`." + method + "()` is this test"})
+}
+
+// unionTest is E0101 for a test of an E!T that asks only which side it is.
+func (u *unit) unionTest(e *ast.IsExpr, subj ast.Expr, side string) {
+	d := u.err(diag.E0101, e.Pat.Span(), "this asks only whether there was an error; a test of an `E!T` names the error or the value it asks about").
+		In(diag.PhaseTypes)
+	x := u.exprName(subj)
+	if side == "the error" {
+		d.Alt("name the error: `" + x + " is err(Bad)`").Alt("handle every error: `" + x + " else e { … }`")
+		return
+	}
+	d.Alt("name the value: `" + x + " is ok(0)`").Alt("use the value: `v := " + x + " else e { … }`")
+}
+
+// exprName spells e for a message, or `x` when it is no plain path or call.
+func (u *unit) exprName(e ast.Expr) string {
+	var b strings.Builder
+	u.c.exprText(&b, e)
+	if s := b.String(); len(s) <= 60 && !strings.Contains(s, "...") {
+		return s
+	}
+	return "x"
+}
+
+// condExpr checks an expression that is an if condition or a part of one,
+// and gives the CPU features it proves when it holds and when it does not.
+func (u *unit) condExpr(c ast.Expr) (whenTrue, whenFalse []string) {
+	if t, ok := unparenExpr(c).(*ast.IsExpr); ok {
+		u.condTest, u.condParen = t.ID(), ast.Expr(t) != c
+	}
+	before := len(u.b.Diags)
+	if u.expr(c, types.Bool) == types.Bool {
+		u.foldCond(c)
+		whenTrue, whenFalse = u.cpuCondGuards(c)
+	}
+	u.maskCond(c, before) // a Mask condition is E0301
+	return whenTrue, whenFalse
+}
+
+// condList checks the parts of a comma list left to right. Each part, and
+// the block, runs under the CPU features the parts before it proved.
+func (u *unit) condList(c *ast.CondList) []string {
+	saved := len(u.cpuGuard)
+	for _, p := range c.Parts {
+		switch p := p.(type) {
+		case *ast.BindCond:
+			u.bindCond(p)
+		case *ast.IsCond: // the parser reports it
+		case ast.Expr:
+			t, _ := u.condExpr(p)
+			u.cpuGuard = append(u.cpuGuard, t...)
+		}
+	}
+	var proved []string
+	proved = append(proved, u.cpuGuard[saved:]...)
+	u.cpuGuard = u.cpuGuard[:saved]
+	return proved
+}

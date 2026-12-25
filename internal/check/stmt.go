@@ -579,13 +579,10 @@ func (u *unit) ifStmtV(s *ast.IfStmt, v *valueCtx) bool {
 
 	case *ast.BindCond:
 		u.bindCond(c)
+	case *ast.CondList:
+		thenGuard = u.condList(c)
 	case ast.Expr:
-		before := len(u.b.Diags)
-		if u.expr(c, types.Bool) == types.Bool {
-			u.foldCond(c)
-			thenGuard, elseGuard = u.cpuCondGuards(c)
-		}
-		u.maskCond(c, before) // a Mask condition is E0301
+		thenGuard, elseGuard = u.condExpr(c)
 	}
 	savedGuard := len(u.cpuGuard)
 	if len(thenGuard) > 0 {
@@ -806,13 +803,20 @@ func (u *unit) bindName(name *ast.Ident, t types.TypeID) LocalID {
 // foldCond: an if condition that is a constant with no call (bool
 // literals, named consts with a value or a foldable initializer, operators
 // over them) gets its value in Body.Consts, so lower emits only the taken
-// branch. Both branches are still checked. A same-module const that does
-// not fold leaves the condition unfolded.
+// branch. When the whole does not fold, each operand of its top-level `&&`
+// chain is folded by itself, as the conditions of nested ifs are. Both
+// branches are still checked. A same-module const that does not fold leaves
+// the condition unfolded.
 func (u *unit) foldCond(c ast.Expr) {
 	f := &folder{m: u.m, fx: u.fx, rec: u.x.rec, write: u.m.d != nil}
 	if v, ok, _ := f.fold(c); ok && v.isBool {
 		if id, ok := u.c.internFolded(v, types.Bool); ok {
 			u.b.setConst(c.ID(), id)
 		}
+		return
+	}
+	if b, ok := unparenExpr(c).(*ast.BinaryExpr); ok && b.Op == ast.TokAmpAmp {
+		u.foldCond(b.X)
+		u.foldCond(b.Y)
 	}
 }

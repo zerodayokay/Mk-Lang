@@ -86,6 +86,10 @@ type unit struct {
 	// cpuGuard is the closure of CPU features dynamically proved present on
 	// the running CPU by enclosing `if simd.Cpu().Has(...)` guards (simd.go).
 	cpuGuard []string
+	// condTest is the `x is P` that is a part of the if condition being
+	// checked, where its names have a scope (istest.go).
+	condTest  ast.NodeID
+	condParen bool // the test stands in parentheses
 	// liveCpuLocals records immutable locals initialized directly from simd.Cpu().
 	liveCpuLocals map[LocalID]bool
 	scopes        []scopeCtx
@@ -570,6 +574,8 @@ func (u *unit) exprInner(e ast.Expr, want types.TypeID) types.TypeID {
 			u.litFold(e, t)
 		}
 		return t
+	case *ast.IsExpr:
+		return u.isExpr(e, u.condTest == e.ID())
 	case *ast.BinaryExpr:
 		t := u.binary(e, want)
 		u.litFold(e, t)
