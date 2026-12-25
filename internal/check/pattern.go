@@ -44,34 +44,7 @@ func (u *unit) matchStmtV(s *ast.MatchStmt, v *valueCtx) bool {
 	ts := make([]types.TypeID, len(scruts))
 	modes := make([]ast.RefMode, len(scruts))
 	for i, sx := range scruts {
-		mode := ast.ByCopy
-		x := sx
-		if un, ok := x.(*ast.UnaryExpr); ok && (un.Op == ast.TokAmp || un.Op == ast.TokMut) {
-			mode = ast.ByRef
-			if un.Op == ast.TokMut {
-				mode = ast.ByMutRef
-			}
-			x = un.X
-		}
-		t := u.expr(x, types.NoType)
-		if t != types.Poison && mode == ast.ByMutRef {
-			u.constMutation(x, "borrowed mut")
-		}
-		if x != sx {
-			u.setType(sx, types.Poison)
-		}
-		if val, n := u.deref(t); n > 0 {
-			if mode == ast.ByCopy {
-				mode = ast.ByRef
-				if u.tab.Kind(t) == types.KMut {
-					mode = ast.ByMutRef
-				}
-			}
-			*u.b.adjust(x.ID()) = Adjust{Kind: AdjDeref, Deref: uint8(n)}
-			t = val
-		}
-		ts[i] = t
-		modes[i] = mode
+		ts[i], modes[i] = u.scrutinee(sx)
 	}
 	all := len(s.Arms) > 0
 	for _, a := range s.Arms {
@@ -118,6 +91,38 @@ func (u *unit) matchStmtV(s *ast.MatchStmt, v *valueCtx) bool {
 		u.exhaustive(s, ts)
 	}
 	return all
+}
+
+// scrutinee types the subject of a match or of `is`, and gives the mode its
+// patterns bind in: by reference for `&e`, `mut e` and a reference value.
+func (u *unit) scrutinee(sx ast.Expr) (types.TypeID, ast.RefMode) {
+	mode := ast.ByCopy
+	x := sx
+	if un, ok := x.(*ast.UnaryExpr); ok && (un.Op == ast.TokAmp || un.Op == ast.TokMut) {
+		mode = ast.ByRef
+		if un.Op == ast.TokMut {
+			mode = ast.ByMutRef
+		}
+		x = un.X
+	}
+	t := u.expr(x, types.NoType)
+	if t != types.Poison && mode == ast.ByMutRef {
+		u.constMutation(x, "borrowed mut")
+	}
+	if x != sx {
+		u.setType(sx, types.Poison)
+	}
+	if val, n := u.deref(t); n > 0 {
+		if mode == ast.ByCopy {
+			mode = ast.ByRef
+			if u.tab.Kind(t) == types.KMut {
+				mode = ast.ByMutRef
+			}
+		}
+		*u.b.adjust(x.ID()) = Adjust{Kind: AdjDeref, Deref: uint8(n)}
+		t = val
+	}
+	return t, mode
 }
 
 func (u *unit) recordPatBind(name *ast.Ident, t types.TypeID, mode ast.RefMode) {
@@ -700,7 +705,10 @@ func (u *unit) errorTest(p ast.Pattern, it *types.Item, fields []*ast.PatField, 
 	}
 	if !member {
 		name := u.c.cfg.Interner.Str(it.Name)
-		u.err(diag.E0301, p.Span(), "`"+name+"` is not in `"+u.str(t)+"`").Text("expected", u.str(t)).Text("found", name)
+		d := u.err(diag.E0301, p.Span(), "`"+name+"` is not in `"+u.str(t)+"`").Text("expected", u.str(t)).Text("found", name)
+		if ty.Kind == types.KErrorUnion {
+			d.Alt("the error of an `E!T` is `err(" + name + ")`")
+		}
 		u.poisonFields(fields)
 		return
 	}

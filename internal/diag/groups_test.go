@@ -60,6 +60,7 @@ func TestMultiGroupCodes(t *testing.T) {
 		E0204: {PhaseNames, PhaseTypes},
 		E0206: {PhaseImports, PhaseNames},
 		E0207: {PhaseNames, PhaseTypes},
+		E0306: {PhaseNames, PhaseTypes},
 		E0406: {PhaseTypes, PhaseFlow},
 		E0507: {PhaseTypes, PhaseFlow},
 		E0609: {PhaseParse, PhaseTypes, PhaseFlow},

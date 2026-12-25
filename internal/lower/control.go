@@ -3,7 +3,7 @@
 // for the whole loop, element loans, and the check elisions a counted loop
 // allows.
 //
-// What: ifStmt and ifBind (if, if x := e), forStmt, forBind, forIn,
+// What: elseBranch, condSource and bindTo (cond.go has the if), forStmt, forBind, forIn,
 // counterLoop, forSlice, sliceSource and forCounted (for in every form),
 // labels via beginLoop and endLoop, and the write scans reassigned,
 // mayWrite and indexWritten.
@@ -21,43 +21,6 @@ import (
 	"mk/internal/source"
 	"mk/internal/types"
 )
-
-// ifStmt is if: a folded condition lowers only the taken
-// branch; otherwise a bool switch, scoped arms and a join.
-func (bl *builder) ifStmt(s *ast.IfStmt) {
-	switch c := s.Cond.(type) {
-	case *ast.BindCond:
-		bl.ifBind(s, c)
-		return
-	case *ast.IsCond:
-		bl.typeTest(s, c)
-		return
-	case ast.Expr:
-		if l := bl.in.Literal(c.ID()); l.Kind == LitScalar && bl.tab.Kind(l.Type) == types.KBool {
-			if l.Bits != 0 {
-				bl.armBlock(s.Then, scopePlain)
-			} else if s.Else != nil {
-				bl.elseBranch(s.Else)
-			}
-			return
-		}
-		cond := bl.operand(c)
-		then, els, join := bl.newBlock(), bl.newBlock(), bl.newBlock()
-		bl.boolSwitch(cond, then, els, s.Span())
-		reached := false
-		bl.cur = then
-		bl.armBlock(s.Then, scopePlain)
-		reached = bl.joinTo(join, s.Span()) || reached
-		bl.cur = els
-		if s.Else != nil {
-			bl.elseBranch(s.Else)
-		}
-		reached = bl.joinTo(join, s.Span()) || reached
-		bl.continueAt(join, reached)
-		return
-	}
-	source.ICEf(s.Span(), "lower: if condition %T", s.Cond)
-}
 
 func (bl *builder) elseBranch(n ast.Node) {
 	switch e := n.(type) {
@@ -144,30 +107,6 @@ func (bl *builder) bindTo(id *ast.Ident, p mir.Place, mode BindMode, at source.S
 	case ByMut:
 		bl.assign(bl.b.Place(l), mir.Rvalue{Kind: mir.RvRef, Borrow: mir.Exclusive, Place: p, Type: bl.b.Locals[l].Type}, at)
 	}
-}
-
-// ifBind is if x := e.
-func (bl *builder) ifBind(s *ast.IfStmt, c *ast.BindCond) {
-	src := bl.condSource(c.Value)
-	d := bl.discr(src.place, c.Span())
-	some, none, join := bl.newBlock(), bl.newBlock(), bl.newBlock()
-	bl.switchOn(d, []mir.SwitchCase{{Value: 1, Target: some}}, none, c.Span())
-	bl.cur = some
-	bl.openScope(scopePlain)
-	if c.Pat != nil {
-		bl.loopPattern(c.Pat, bl.somePayload(src.place), true, c.Pat.Span())
-	} else {
-		bl.bindTo(c.Name, bl.somePayload(src.place), src.mode, c.Name.Span())
-	}
-	bl.armStmts(s.Then)
-	bl.closeScope(closeBrace(s.Then))
-	reached := bl.joinTo(join, s.Span())
-	bl.cur = none
-	if s.Else != nil {
-		bl.elseBranch(s.Else)
-	}
-	reached = bl.joinTo(join, s.Span()) || reached
-	bl.continueAt(join, reached)
 }
 
 // headerSpan is the for header: from the statement's start to its body.

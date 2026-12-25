@@ -102,6 +102,9 @@ func (bl *builder) scrutineePlace(sx ast.Expr) (mir.Place, BindMode) {
 		p = base
 	} else if bl.isPlaceExpr(x) {
 		src := bl.place(x)
+		if bl.inPlace == sx && !bl.plain(bl.b.PlaceType(src), x.Span()) {
+			return src, ByShared
+		}
 		l := bl.newTemp(bl.b.PlaceType(src), x.Span())
 		bl.assign(bl.b.Place(l), use(bl.valueOf(src, true, x.Span())), x.Span())
 		p = bl.b.Place(l)

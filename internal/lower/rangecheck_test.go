@@ -673,7 +673,7 @@ var pcEdge = []struct{ name, src string }{
 	// r false, so i may be 5.
 	{"split-not", pvV + "H(): int {\n\tvar a: [8]u8 = [1; 8]\n\ts := a[0..5]\n\ti := V(5)\n\tif !(i < s.Len() && i >= 0) {\n\t\treturn int(s[i])\n\t}\n\treturn 0\n}\n"},
 	// The false edge of i < len && i >= 0 is reached with i = 5.
-	{"split-flip", pvV + "H(): int {\n\tvar a: [8]u8 = [1; 8]\n\ts := a[0..5]\n\ti := V(5)\n\tif i < s.Len() && i >= 0 {\n\t\treturn 0\n\t}\n\treturn int(s[i])\n}\n"},
+	{"split-flip", pvV + "H(): int {\n\tvar a: [8]u8 = [1; 8]\n\ts := a[0..5]\n\ti := V(5)\n\tc := i < s.Len() && i >= 0\n\tif c {\n\t\treturn 0\n\t}\n\treturn int(s[i])\n}\n"},
 	// The && joins inside a loop whose counter grows: a kept state never
 	// updated holds i at 0, proves y's add, and wraps at i = 6.
 	{"split-first", pvV + "H(): int {\n\tvar i := 0\n\tvar r := 0\n\tfor i < V(10) && i >= 0 {\n\t\ty: u8 = Cast[u8](i) + 250\n\t\tr = int(y)\n\t\ti += 1\n\t}\n\treturn r\n}\n"},

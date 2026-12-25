@@ -17,11 +17,14 @@ import (
 	"mk/internal/types"
 )
 
-// isValueConstruct reports whether e is an if or match checked as a value.
+// isValueConstruct reports whether e is an if or match checked as a value,
+// or a test `x is P` whose bool needs no conversion.
 func (bl *builder) isValueConstruct(e ast.Expr) bool {
 	switch e.(type) {
 	case *ast.IfStmt, *ast.MatchStmt:
 		return bl.in.IsValue(e.ID())
+	case *ast.IsExpr:
+		return bl.in.Convert(e.ID()).Kind == ConvNone
 	}
 	return false
 }
@@ -57,6 +60,10 @@ func (bl *builder) constructStmt(e ast.Expr) {
 // valueInto lowers construct e with each yielding arm assigning dest
 // the statement form's shape, with armStmts at each arm.
 func (bl *builder) valueInto(e ast.Expr, dest mir.Place) {
+	if x, ok := e.(*ast.IsExpr); ok {
+		bl.testInto(x, dest)
+		return
+	}
 	if bl.armDest == nil {
 		bl.armDest = map[*ast.Block]mir.Place{}
 	}
@@ -114,6 +121,10 @@ func (bl *builder) armBlock(b *ast.Block, k scopeKind) {
 // `dest = v` would be, in a frame of its own, and a last-line value
 // construct lowers into the same destination.
 func (bl *builder) armStmts(b *ast.Block) {
+	if run, ok := bl.armRun[b]; ok {
+		run()
+		return
+	}
 	dest, ok := bl.armDest[b]
 	if !ok {
 		bl.blockStmts(b)

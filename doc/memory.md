@@ -252,6 +252,7 @@ Over() {
 
 - `_ = e` does not consume a linear value (E0402).
 - An arm of a by-value `match`, or a destructuring binding `S(a, ..) := x`, consumes a value by binding its parts. `..` and `_` may skip or discard `Plain` and droppable `Unique` fields (such as `List[int]` or `mut T`), while skipping or `_`-discarding a `Linear` field or an unbounded open generic parameter (which may stand for a `Linear` type) is strictly rejected with E0408. `Foo(..) := x` consumes any struct whose fields are all non-linear (including a `linear struct` holding only `Plain`/`Unique` fields). An arm of alternatives consumes by the side that matched, `some(Res(id: 1)) | none`; an alternative inside a field does so only when its sides have the same shape ([alternatives](reference.md#alternatives)). `_` consumes nothing, also inside a constructor such as `some(_)`, so an arm that leaves a linear part in the value is E0402:
+- A test `x is P` that names parts moves `x` as `match x` does, so a linear `x` is lost where the test fails (E0402). A test that names nothing reads `x` where it stands, as `match &x` does, and moves nothing. In `if a, b { }` a linear value that `a` names is lost where `b` fails: name it in the last part.
 
 ```mk
 // verdict: reject E0402

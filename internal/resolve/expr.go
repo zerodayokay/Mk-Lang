@@ -640,6 +640,8 @@ func (w *walker) expr(e ast.Expr) {
 		}
 		w.block(e.Handler)
 		w.release(mark)
+	case *ast.IsExpr:
+		w.isExpr(e)
 	case *ast.BinaryExpr:
 		w.expr(e.X)
 		w.expr(e.Y)

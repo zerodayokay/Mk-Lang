@@ -583,6 +583,9 @@ func (in *checkInput) calleeFails(c Call, e *ast.CallExpr) bool {
 }
 
 func (in *checkInput) Pattern(id ast.NodeID) Pat {
+	if id == ast.NoNode {
+		return Pat{Kind: PWild} // the fallback arm of `x is P` (matchTest)
+	}
 	n := in.node(id)
 	u := in.use(id)
 	switch p := n.(type) {
@@ -773,6 +776,10 @@ func (in *checkInput) OnerrConsumes(id ast.NodeID) Consumed {
 		case *ast.MatchStmt:
 			for _, scr := range n.AllScrutinees() {
 				consider(scr)
+			}
+		case *ast.IsExpr:
+			if patternBinds(in, n.Pat) {
+				consider(n.X)
 			}
 		case *ast.BindCond:
 			consider(n.Value)
