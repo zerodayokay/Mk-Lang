@@ -10,20 +10,20 @@ const LastTick: i64 = 9_223_372_036_854_775_807
 
 test "price bands include both ends at the last tick" (sys: &System) {
     a := sys.heap.Alloc()
-    for side in [Side.Buy, Side.Sell] {
+    for side in [Side.Buy, .Sell] {
         var e := try Engine.New(a, sys.arena, 3, 0)
         defer e.Free(a)
         for i in 0..2 {
             id := ClientId(account: 1, serial: Cast[u32](i))
             price := LastTick - i64(i)
-            try e.Submit(a, Command.Add(ts: 0, id, side, kind: Kind.Limit, qty: 2, price, stop: 0))
+            try e.Submit(a, .Add(ts: 0, id, side, kind: .Limit, qty: 2, price, stop: 0))
         }
         (bids, asks) := try e.Band(sys.arena, LastTick - 1, LastTick)
         all := try e.Band(sys.arena, -9223372036854775808, LastTick)
         Assert(all.bids.Len() == bids.Len() && all.asks.Len() == asks.Len())
         inverted := try e.Band(sys.arena, LastTick, LastTick - 1)
         Assert(inverted.bids.Len() == 0 && inverted.asks.Len() == 0)
-        if side == Side.Buy {
+        if side == .Buy {
             Assert(bids.Len() == 2 && asks.Len() == 0)
             Assert(bids[0].price == LastTick && bids[1].price == LastTick - 1)
         } else {
@@ -32,7 +32,7 @@ test "price bands include both ends at the last tick" (sys: &System) {
         }
         for i in 0..2 {
             id := ClientId(account: 1, serial: Cast[u32](i))
-            try e.Submit(a, Command.Cancel(ts: 1, id))
+            try e.Submit(a, .Cancel(ts: 1, id))
         }
         empty := try e.Band(sys.arena, LastTick - 1, LastTick)
         Assert(empty.bids.Len() == 0 && empty.asks.Len() == 0)
@@ -62,7 +62,7 @@ test "price bands omit a level whose first order failed, then include the retry"
         c := mem.Counting.New(sys.heap.Alloc())
         f := mem.Failing.New(c.Alloc(), at)
         a := f.Alloc()
-        var side := Ladder.New(a, Side.Sell)
+        var side := Ladder.New(a, .Sell)
         onerr side.Free(a)
         side.Rest(a, 17, 3, h) else {
             Assert(side.LevelCount() == 0 && side.Best().IsNone())

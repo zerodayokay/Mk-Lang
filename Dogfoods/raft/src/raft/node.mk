@@ -87,7 +87,7 @@ export Node.New(
         params,
         term: 0,
         voted_for: -1,
-        role: Role.Follower,
+        role: .Follower,
         leader: -1,
         log: List[Entry].New(a),
         commit: 0,
@@ -169,9 +169,7 @@ export Node.Entries(&self): []Entry {
 
 /// The term of entry i, 0 for index 0 and past the end.
 export Node.TermAt(&self, i: i64): i64 {
-    if i <= 0 || i > self.LastIndex() {
-        return 0
-    }
+    if i <= 0 || i > self.LastIndex() { return 0 }
     return self.log[i - 1].term
 }
 
@@ -187,13 +185,13 @@ export Node.Tick(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], now: i64): O
     // Both can fall due together only on a leader. Rearming the election
     // does not change the heartbeat. Each new deadline runs from now.
     if now >= self.election_at {
-        if self.role == Role.Leader {
+        if self.role == .Leader {
             self.ResetElection(now)
         } else {
             try self.StartElection(a, out, now)
         }
     }
-    if self.role == Role.Leader && now >= self.heartbeat_at {
+    if self.role == .Leader && now >= self.heartbeat_at {
         try self.Broadcast(a, out)
         self.heartbeat_at = now + self.params.heartbeat
     }
@@ -209,7 +207,7 @@ export Node.Handle(
     m: &Msg,
     now: i64,
 ): OutOfMemory!void {
-    if m.kind != Kind.Request && m.kind != Kind.Reply && m.term > self.term {
+    if m.kind != .Request && m.kind != .Reply && m.term > self.term {
         self.term = m.term
         self.voted_for = -1
         self.leader = -1
@@ -238,7 +236,7 @@ export Node.Handle(
 }
 
 Node.StepDown(mut self) {
-    self.role = Role.Follower
+    self.role = .Follower
 }
 
 Node.ResetElection(mut self, now: i64) {
@@ -248,7 +246,7 @@ Node.ResetElection(mut self, now: i64) {
 
 Node.StartElection(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], now: i64): OutOfMemory!void {
     self.term += 1
-    self.role = Role.Candidate
+    self.role = .Candidate
     self.voted_for = self.id
     self.dirty = true
     self.leader = -1
@@ -264,10 +262,8 @@ Node.StartElection(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], now: i64):
     }
     last := self.LastIndex()
     for p in 0..self.size {
-        if p == self.id {
-            continue
-        }
-        var m := Msg.New(Kind.Vote, self.id, p, self.term)
+        if p == self.id { continue }
+        var m := Msg.New(.Vote, self.id, p, self.term)
         m.last_index = last
         m.last_term = self.TermAt(last)
         try out.Push(a, m)
@@ -300,7 +296,7 @@ Node.OnVote(
         self.dirty = true
         self.ResetElection(now)
     }
-    var r := Msg.New(Kind.VoteReply, self.id, from, self.term)
+    var r := Msg.New(.VoteReply, self.id, from, self.term)
     r.ok = granted
     try out.Push(a, r)
 }
@@ -314,9 +310,7 @@ Node.OnVoteReply(
 ): OutOfMemory!void {
     from := int(m.from)
     // a duplicated reply counts once
-    if self.role != Role.Candidate || m.term != self.term || !m.ok || self.votes.Has(from) {
-        return
-    }
+    if self.role != .Candidate || m.term != self.term || !m.ok || self.votes.Has(from) { return }
     self.votes.Set(from)
     if self.votes.Count() >= self.Majority() {
         try self.BecomeLeader(a, out, now)
@@ -326,7 +320,7 @@ Node.OnVoteReply(
 // A new leader appends a no-op of its term, since it may commit entries of
 // earlier terms only by committing one of its own (Raft section 5.4.2).
 Node.BecomeLeader(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], now: i64): OutOfMemory!void {
-    self.role = Role.Leader
+    self.role = .Leader
     self.leader = self.id
     next := self.LastIndex() + 1
     for p in 0..self.size {
@@ -351,7 +345,7 @@ Node.Broadcast(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg]): OutOfMemory!v
 
 Node.SendAppend(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], p: int): OutOfMemory!void {
     prev := self.next[p] - 1
-    var m := Msg.New(Kind.Append, self.id, p, self.term)
+    var m := Msg.New(.Append, self.id, p, self.term)
     m.prev_index = prev
     m.prev_term = self.TermAt(prev)
     m.commit = self.commit
@@ -371,7 +365,7 @@ Node.OnAppend(
     m: &Msg,
     now: i64,
 ): OutOfMemory!void {
-    var r := Msg.New(Kind.AppendReply, self.id, int(m.from), self.term)
+    var r := Msg.New(.AppendReply, self.id, int(m.from), self.term)
     if m.term < self.term {
         try out.Push(a, r)
         return
@@ -388,9 +382,7 @@ Node.OnAppend(
         e := m.entries[i]
         idx := m.prev_index + 1 + i64(i)
         if idx <= self.LastIndex() {
-            if self.TermAt(idx) == e.term {
-                continue
-            }
+            if self.TermAt(idx) == e.term { continue }
             self.Truncate(idx - 1)
         }
         try self.log.Push(e)
@@ -417,9 +409,7 @@ Node.Truncate(mut self, n: i64) {
 }
 
 Node.OnAppendReply(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], m: &Msg): OutOfMemory!void {
-    if self.role != Role.Leader || m.term != self.term {
-        return
-    }
+    if self.role != .Leader || m.term != self.term { return }
     p := int(m.from)
     if m.ok {
         if m.match_index > self.matched[p] {
@@ -467,11 +457,9 @@ Node.Apply(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg]): OutOfMemory!void 
     for self.applied < self.commit {
         self.applied += 1
         cmd := self.log[self.applied - 1].cmd
-        if cmd.op == Op.Noop {
-            continue
-        }
+        if cmd.op == .Noop { continue }
         s := self.Execute(cmd)
-        if self.role == Role.Leader {
+        if self.role == .Leader {
             try self.Answer(a, out, cmd, s)
         }
     }
@@ -480,9 +468,7 @@ Node.Apply(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg]): OutOfMemory!void 
 Node.Execute(mut self, cmd: Command): Session {
     c := int(cmd.client)
     last := self.sessions[c]
-    if cmd.seq <= last.seq {
-        return last
-    }
+    if cmd.seq <= last.seq { return last }
     k := int(cmd.key)
     var s := Session(seq: cmd.seq, value: self.kv[k], ok: true)
     match cmd.op {
@@ -512,10 +498,8 @@ Node.Answer(
     cmd: Command,
     s: Session,
 ): OutOfMemory!void {
-    if cmd.seq != s.seq {
-        return
-    }
-    var r := Msg.New(Kind.Reply, self.id, self.size + int(cmd.client), self.term)
+    if cmd.seq != s.seq { return }
+    var r := Msg.New(.Reply, self.id, self.size + int(cmd.client), self.term)
     r.cmd = cmd
     r.served = true
     r.leader = Trunc[i8](self.id)
@@ -526,28 +510,26 @@ Node.Answer(
 
 Node.OnRequest(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], m: &Msg): OutOfMemory!void {
     cmd := m.cmd
-    if cmd.client < 0 || int(cmd.client) >= MaxClients || int(cmd.key) >= MaxKeys || cmd.op == Op.Noop {
+    if cmd.client < 0 || int(cmd.client) >= MaxClients || int(cmd.key) >= MaxKeys || cmd.op == .Noop {
         return
     }
-    if self.params.stale_reads && cmd.op == Op.Get {
-        try self.Answer(a, out, cmd, Session(seq: cmd.seq, value: self.kv[int(cmd.key)], ok: true))
+    if self.params.stale_reads && cmd.op == .Get {
+        try self.Answer(a, out, cmd, Session(seq: cmd.seq, value: self.kv[cmd.key], ok: true))
         return
     }
-    if self.role != Role.Leader {
-        var r := Msg.New(Kind.Reply, self.id, self.size + int(cmd.client), self.term)
+    if self.role != .Leader {
+        var r := Msg.New(.Reply, self.id, self.size + int(cmd.client), self.term)
         r.cmd = cmd
         r.leader = Trunc[i8](self.leader)
         try out.Push(a, r)
         return
     }
-    last := self.sessions[int(cmd.client)]
+    last := self.sessions[cmd.client]
     if cmd.seq <= last.seq {
         try self.Answer(a, out, cmd, last)
         return
     }
-    if self.Pending(cmd) {
-        return
-    }
+    if self.Pending(cmd) { return }
     try self.log.Push(Entry(term: self.term, cmd))
     self.dirty = true
     self.matched[self.id] = self.LastIndex()
@@ -560,9 +542,7 @@ Node.Pending(&self, cmd: Command): bool {
     var i := self.commit
     for i < self.LastIndex() {
         e := self.log[i].cmd
-        if e.client == cmd.client && e.seq == cmd.seq {
-            return true
-        }
+        if e.client == cmd.client && e.seq == cmd.seq { return true }
         i += 1
     }
     return false

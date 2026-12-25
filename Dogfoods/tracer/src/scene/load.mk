@@ -47,12 +47,8 @@ struct Line {
 Split(line: str, n: int): ?Line {
     var f := Line(words: [""; 16], n: 0, line: n)
     for w in line.Words() {
-        if w.StartsWith("#") {
-            break
-        }
-        if f.n == MaxFields {
-            return none
-        }
+        if w.StartsWith("#") { break }
+        if f.n == MaxFields { return none }
         f.words[f.n] = w
         f.n += 1
     }
@@ -61,17 +57,13 @@ Split(line: str, n: int): ?Line {
 
 Line.Num(&self, i: int): BadField!f64 {
     x := self.words[i].ParseFloat() else fail BadField(line: self.line, field: i + 1)
-    if !math.IsFinite(x) {
-        fail BadField(line: self.line, field: i + 1)
-    }
+    if !math.IsFinite(x) { fail BadField(line: self.line, field: i + 1) }
     return x
 }
 
 Line.Int(&self, i: int, lo: i64, hi: i64): BadField!int {
     x := self.words[i].ParseInt() else fail BadField(line: self.line, field: i + 1)
-    if x < lo || x > hi {
-        fail BadField(line: self.line, field: i + 1)
-    }
+    if x < lo || x > hi { fail BadField(line: self.line, field: i + 1) }
     return Cast[int](x)
 }
 
@@ -81,9 +73,7 @@ Line.Vec(&self, i: int): BadField!geometry.Vec3 {
 
 Line.Color(&self, i: int): BadField!geometry.Vec3 {
     c := try self.Vec(i)
-    if c.x < 0.0 || c.y < 0.0 || c.z < 0.0 {
-        fail BadField(line: self.line, field: i + 1)
-    }
+    if c.x < 0.0 || c.y < 0.0 || c.z < 0.0 { fail BadField(line: self.line, field: i + 1) }
     return c
 }
 
@@ -130,14 +120,14 @@ export Loader.Load(
         n += 1
         self.line = n
         f := Split(raw, n) else fail FieldCount(line: n)
-        if f.n == 0 {
-            continue
-        }
+        if f.n == 0 { continue }
         match f.words[0] {
             "size" {
-                try f.Want(3, 3)
-                s.width = try f.Int(1, 1, 4096)
-                s.height = try f.Int(2, 1, 4096)
+                try {
+                    f.Want(3, 3)
+                    s.width = f.Int(1, 1, 4096)
+                    s.height = f.Int(2, 1, 4096)
+                }
             }
             "samples" {
                 try f.Want(2, 2)
@@ -160,9 +150,11 @@ export Loader.Load(
                 s.background = try f.Color(1)
             }
             "camera" {
-                try f.Want(8, 10)
-                s.camera.eye = try f.Vec(1)
-                s.camera.target = try f.Vec(4)
+                try {
+                    f.Want(8, 10)
+                    s.camera.eye = f.Vec(1)
+                    s.camera.target = f.Vec(4)
+                }
                 // The view direction must have a length and must not be
                 // parallel to +y, the camera's up.
                 look := s.camera.target.Sub(s.camera.eye)
@@ -176,9 +168,7 @@ export Loader.Load(
                 if f.n == 10 {
                     s.camera.aperture = math.Abs(try f.Num(8))
                     s.camera.focus = try f.Num(9)
-                    if !(s.camera.focus > 0.0) {
-                        fail BadField(line: n, field: 10)
-                    }
+                    if !(s.camera.focus > 0.0) { fail BadField(line: n, field: 10) }
                 }
             }
             "light" {
@@ -199,9 +189,7 @@ export Loader.Load(
             "sphere" {
                 try f.Want(6, 6)
                 radius := try f.Num(4)
-                if !(radius > 0.0) {
-                    fail BadField(line: n, field: 5)
-                }
+                if !(radius > 0.0) { fail BadField(line: n, field: 5) }
                 try s.spheres.Push(
                     a,
                     geom.Sphere(
@@ -214,9 +202,7 @@ export Loader.Load(
             "plane" {
                 try f.Want(8, 8)
                 normal := (try f.Vec(4)).Unit()
-                if normal.Len() == 0.0 {
-                    fail BadField(line: n, field: 5)
-                }
+                if normal.Len() == 0.0 { fail BadField(line: n, field: 5) }
                 try s.planes.Push(
                     a,
                     geom.Plane(
@@ -234,7 +220,7 @@ export Loader.Load(
                     offset: try f.Vec(5),
                     material: try Lookup(&names, &f, 2),
                 )
-                mesh := try arena.Fmt("{dir}{name}", (dir, name: f.words[1]))
+                mesh := try arena.Fmt("{dir}{name}", (name: f.words[1]))
                 self.file = mesh
                 self.line = 0
                 try self.Mesh(a, arena, io, mesh, &m, s)
@@ -263,12 +249,8 @@ Loader.Material(
     names: mut Map[str, int],
     s: mut Scene,
 ): Error!void *f into names {
-    if f.n < 3 {
-        fail FieldCount(line: f.line)
-    }
-    if names.Has(&f.words[1]) {
-        fail BadMaterial(line: f.line)
-    }
+    if f.n < 3 { fail FieldCount(line: f.line) }
+    if names.Has(&f.words[1]) { fail BadMaterial(line: f.line) }
     m := match f.words[2] {
         "diffuse" {
             try f.Want(6, 6)
@@ -284,7 +266,7 @@ Loader.Material(
         }
         "texture" {
             try f.Want(4, 4)
-            file := try arena.Fmt("{dir}{name}", (dir, name: f.words[3]))
+            file := try arena.Fmt("{dir}{name}", (name: f.words[3]))
             // A texture's errors are about the texture file, not this line.
             self.file = file
             self.line = 0

@@ -15,13 +15,9 @@ import src.reqs
 // The search for `name`: the one given by --search, else path for a name
 // with a separator, else system.
 SearchFor(o: &Options, name: str): dl.Search {
-    if s := probe.ParseSearch(o.search) {
-        return s
-    }
-    if name.Has("/") || name.Has("\\") {
-        return dl.Search.Path
-    }
-    return dl.Search.System
+    if s := probe.ParseSearch(o.search) { return s }
+    if name.Has("/") || name.Has("\\") { return .Path }
+    return .System
 }
 
 // The exit status for a load that failed with `e`.
@@ -37,7 +33,7 @@ LoadFailed(sys: &System, name: str, search: dl.Search, e: dl.Error): WriteError!
     why := probe.Explain(sys.arena, e) else { "out of memory" }
     try sys.PrintErr(
         "libprobe: {name}: cannot load under {s}: {why} ({e})\n",
-        (name, s: probe.SearchText(search), why, e),
+        (s: probe.SearchText(search), why, e),
     )
     return LoadStatus(e)
 }
@@ -51,28 +47,26 @@ OpenCommand(sys: &System, o: &Options): WriteError!int {
         try sys.PrintErr("libprobe: out of memory\n")
         return ExitFile
     }
-    if e := r.err {
-        return try LoadFailed(sys, name, search, e)
-    }
-    try sys.Print("{name}: loaded ({s})\n", (name, s: probe.SearchText(search)))
+    if e := r.err { return try LoadFailed(sys, name, search, e) }
+    try sys.Print("{name}: loaded ({s})\n", (s: probe.SearchText(search)))
     var missing := 0
     for l in r.symbols {
         if l.found {
-            try sys.Print("  {n}: found\n", (n: l.name))
+            try sys.Print("  {l.name}: found\n")
         } else {
-            try sys.Print("  {n}: missing\n", (n: l.name))
+            try sys.Print("  {l.name}: missing\n")
             missing += 1
         }
     }
     if o.keep {
-        try sys.Print("{name}: kept loaded\n", (name))
+        try sys.Print("{name}: kept loaded\n")
     } else {
-        try sys.Print("{name}: closed\n", (name))
+        try sys.Print("{name}: closed\n")
     }
     if missing > 0 {
         try sys.PrintErr(
             "libprobe: {name}: {missing} of {n} symbols missing\n",
-            (name, missing, n: r.symbols.Len()),
+            (n: r.symbols.Len()),
         )
         return ExitMissing
     }
@@ -80,7 +74,7 @@ OpenCommand(sys: &System, o: &Options): WriteError!int {
 }
 
 // The searches `scan` tries, in its columns' order.
-const Searches: [3]dl.Search = [dl.Search.System, dl.Search.Application, dl.Search.Path]
+const Searches: [3]dl.Search = [.System, .Application, .Path]
 
 // The `scan` command: one row a library, one column a search.
 ScanCommand(sys: &System, o: &Options): WriteError!int {
@@ -112,10 +106,7 @@ ScanCommand(sys: &System, o: &Options): WriteError!int {
         if !any {
             unloadable += 1
         }
-        try sys.Print(
-            "{l:<24} {s:<13} {a:<13} {p}\n",
-            (l: name, s: cells[0], a: cells[1], p: cells[2]),
-        )
+        try sys.Print("{name:<24} {s:<13} {a:<13} {p}\n", (s: cells[0], a: cells[1], p: cells[2]))
     }
     if unsupported {
         try sys.PrintErr("libprobe: this system cannot load libraries at run time\n")
@@ -123,8 +114,8 @@ ScanCommand(sys: &System, o: &Options): WriteError!int {
     }
     if unloadable > 0 {
         try sys.PrintErr(
-            "libprobe: {n} of {m} libraries load under no search\n",
-            (n: unloadable, m: o.positional.Len()),
+            "libprobe: {unloadable} of {m} libraries load under no search\n",
+            (m: o.positional.Len()),
         )
         return ExitMissing
     }
@@ -135,13 +126,13 @@ ScanCommand(sys: &System, o: &Options): WriteError!int {
 CheckCommand(sys: &System, o: &Options): WriteError!int {
     path := o.positional[0]
     text := fs.ReadText(sys.arena, sys.io, path) else e {
-        try sys.PrintErr("libprobe: {path}: {e}\n", (path, e))
+        try sys.PrintErr("libprobe: {path}: {e}\n")
         return ExitFile
     }
     needs := reqs.Parse(sys.arena, text) else e {
         match e {
             reqs.Syntax(line, problem) {
-                try sys.PrintErr("libprobe: {path}:{line}: {p}\n", (path, line, p: problem.Text()))
+                try sys.PrintErr("libprobe: {path}:{line}: {p}\n", (p: problem.Text()))
             }
             OutOfMemory {
                 try sys.PrintErr("libprobe: out of memory\n")
@@ -152,7 +143,7 @@ CheckCommand(sys: &System, o: &Options): WriteError!int {
     var failed := 0
     var unsupported := false
     for need in &needs {
-        search := probe.ParseSearch(need.search) else { dl.Search.System }
+        search := probe.ParseSearch(need.search) else { .System }
         r := probe.Probe(sys.arena, sys.io, need.name, search, need.symbols[..], false) else {
             try sys.PrintErr("libprobe: out of memory\n")
             return ExitFile
@@ -161,10 +152,7 @@ CheckCommand(sys: &System, o: &Options): WriteError!int {
             if probe.IsUnsupported(e) {
                 unsupported = true
             }
-            try sys.Print(
-                "line {n}: {name}: cannot load ({w})\n",
-                (n: need.line, name: need.name, w: probe.Short(e)),
-            )
+            try sys.Print("line {need.line}: {need.name}: cannot load ({w})\n", (w: probe.Short(e)))
             failed += 1
             continue
         }
@@ -178,23 +166,18 @@ CheckCommand(sys: &System, o: &Options): WriteError!int {
             }
         }
         if missing.Len() == 0 {
-            try sys.Print(
-                "line {n}: {name}: ok ({k} found)\n",
-                (n: need.line, name: need.name, k: r.symbols.Len()),
-            )
+            try sys.Print("line {need.line}: {need.name}: ok ({k} found)\n", (k: r.symbols.Len()))
         } else {
-            try sys.Print("line {n}: {name}: missing", (n: need.line, name: need.name))
+            try sys.Print("line {need.line}: {need.name}: missing")
             for m in missing {
-                try sys.Print(" {m}", (m))
+                try sys.Print(" {m}")
             }
             try sys.Print("\n")
             failed += 1
         }
     }
     try sys.Print("{ok} of {all} libraries ready\n", (ok: needs.Len() - failed, all: needs.Len()))
-    if unsupported {
-        return ExitUnsupported
-    }
+    if unsupported { return ExitUnsupported }
     return if failed > 0 { ExitMissing } else { 0 }
 }
 
@@ -206,15 +189,15 @@ CallCommand(sys: &System, o: &Options): WriteError!int {
     var shape := probe.Shape.NoneToU32
     var text := ""
     if o.positional.Len() == 3 {
-        shape = probe.Shape.TextToI32
+        shape = .TextToI32
         text = o.positional[2]
     }
-    lib := dl.Open(sys.io, name, search) else e { return try LoadFailed(sys, name, search, e) }
+    lib := dl.Open(sys.io, name, search) else e return try LoadFailed(sys, name, search, e)
     r := probe.Call(&lib, symbol, shape, text) else e {
         lib.Close(sys.io)
         match e {
             probe.NoSymbol {
-                try sys.PrintErr("libprobe: {name}: no symbol {symbol}\n", (name, symbol))
+                try sys.PrintErr("libprobe: {name}: no symbol {symbol}\n")
                 return ExitMissing
             }
             probe.BadText {
@@ -224,18 +207,16 @@ CallCommand(sys: &System, o: &Options): WriteError!int {
         }
     }
     lib.Close(sys.io)
-    try sys.Print("{symbol} returned {r}\n", (symbol, r))
+    try sys.Print("{symbol} returned {r}\n")
     return 0
 }
 
 // The path a file argument names: as given, or with --system in the
 // system's library directory.
 FilePath(sys: &System, o: &Options, file: str): ?str from sys, file {
-    if !o.system {
-        return some(file)
-    }
-    dir := plat.SystemDir(sys) else { return none }
-    joined := sys.arena.Fmt("{dir}/{file}", (dir, file)) else { return none }
+    if !o.system { return some(file) }
+    dir := plat.SystemDir(sys) else return none
+    joined := sys.arena.Fmt("{dir}/{file}") else return none
     return some(joined)
 }
 
@@ -243,45 +224,41 @@ FilePath(sys: &System, o: &Options, file: str): ?str from sys, file {
 ExportsCommand(sys: &System, o: &Options): WriteError!int {
     file := o.positional[0]
     path := FilePath(sys, o, file) else {
-        try sys.PrintErr("libprobe: --system: no system library directory on {s}\n", (s: plat.Name))
+        try sys.PrintErr("libprobe: --system: no system library directory on {plat.Name}\n")
         return ExitUnsupported
     }
     bytes := fs.ReadBytes(sys.arena, sys.io, path) else e {
-        try sys.PrintErr("libprobe: {file}: {e}\n", (file, e))
+        try sys.PrintErr("libprobe: {file}: {e}\n")
         return ExitFile
     }
     t := pe.Read(sys.arena, bytes) else e {
         why := pe.Describe(sys.arena, e) else { "out of memory" }
-        try sys.PrintErr("libprobe: {file}: {why}\n", (file, why))
+        try sys.PrintErr("libprobe: {file}: {why}\n")
         return ExitFile
     }
     if o.summary {
         try sys.Print(
-            "{dll}: {n} functions, {k} named, ordinal base {b}\n",
-            (dll: t.dll, n: t.exports.Len(), k: t.named, b: t.base),
+            "{t.dll}: {n} functions, {k} named, ordinal base {b}\n",
+            (n: t.exports.Len(), k: t.named, b: t.base),
         )
     }
     var shown := 0
     for x in t.exports {
-        if !x.name.StartsWith(o.filter) {
-            continue
-        }
-        if x.name.Len() == 0 && o.filter.Len() > 0 {
-            continue
-        }
+        if !x.name.StartsWith(o.filter) { continue }
+        if x.name.Len() == 0 && o.filter.Len() > 0 { continue }
         if o.ordinals {
-            try sys.Print("{x:>5}  ", (x: x.ordinal))
+            try sys.Print("{x.ordinal:>5}  ")
         }
         name := if x.name.Len() == 0 { "(by ordinal only)" } else { x.name }
         if x.forward.Len() > 0 {
-            try sys.Print("{name} -> {f}\n", (name, f: x.forward))
+            try sys.Print("{name} -> {x.forward}\n")
         } else {
-            try sys.Print("{name}\n", (name))
+            try sys.Print("{name}\n")
         }
         shown += 1
     }
     if shown == 0 && o.filter.Len() > 0 {
-        try sys.PrintErr("libprobe: {file}: no export starts with {f}\n", (file, f: o.filter))
+        try sys.PrintErr("libprobe: {file}: no export starts with {o.filter}\n")
         return ExitMissing
     }
     return 0
@@ -292,23 +269,17 @@ VersionCommand(sys: &System, o: &Options): WriteError!int {
     var status := 0
     for file in o.positional {
         path := FilePath(sys, o, file) else {
-            try sys.PrintErr(
-                "libprobe: --system: no system library directory on {s}\n",
-                (s: plat.Name),
-            )
+            try sys.PrintErr("libprobe: --system: no system library directory on {plat.Name}\n")
             return ExitUnsupported
         }
         v := plat.FileVersion(sys.arena, sys.io, path) else e {
             match e {
                 plat.NotHere {
-                    try sys.PrintErr(
-                        "libprobe: version resources unavailable on {s}\n",
-                        (s: plat.Name),
-                    )
+                    try sys.PrintErr("libprobe: version resources unavailable on {plat.Name}\n")
                     return ExitUnsupported
                 }
                 plat.NoVersion {
-                    try sys.PrintErr("libprobe: {file}: no version resource\n", (file))
+                    try sys.PrintErr("libprobe: {file}: no version resource\n")
                     status = ExitMissing
                 }
                 OutOfMemory {
@@ -319,9 +290,9 @@ VersionCommand(sys: &System, o: &Options): WriteError!int {
             continue
         }
         if o.summary {
-            try sys.Print("{file}: has a version resource\n", (file))
+            try sys.Print("{file}: has a version resource\n")
         } else {
-            try sys.Print("{file}: {a}.{b}.{c}.{d}\n", (file, a: v[0], b: v[1], c: v[2], d: v[3]))
+            try sys.Print("{file}: {a}.{b}.{c}.{d}\n", (a: v[0], b: v[1], c: v[2], d: v[3]))
         }
     }
     return status

@@ -16,7 +16,7 @@ Repl(s: mut Session, t: mut Term, input: mut Reader): WriteError!int *s into s {
         // An entry lives as long as the program: its functions and strings stay reachable.
         line := input.Line(s.a) else e {
             try t.out.Str("\n")
-            try Print(mut t.err, "lox: standard input: {e}\n", (e))
+            try Print(mut t.err, "lox: standard input: {e}\n")
             return IoError
         }
         entry := line else {
@@ -42,7 +42,7 @@ Command(s: mut Session, t: mut Term, entry: str): WriteError!void {
             lo := words.Next() else { "" }
             hi := words.Next() else { "~" }
             s.vm.ListGlobals(mut t.out, lo, hi) else e {
-                try Print(mut t.err, "lox: {e}\n", (e))
+                try Print(mut t.err, "lox: {e}\n")
             }
         }
         ":forget" {
@@ -51,10 +51,10 @@ Command(s: mut Session, t: mut Term, entry: str): WriteError!void {
                 return
             }
             if !s.vm.Forget(name) {
-                try Print(mut t.err, "no global '{name}'\n", (name))
+                try Print(mut t.err, "no global '{name}'\n")
             }
         }
         ":help" { try t.out.Str(":globals [lo hi]  list globals, or those in [lo, hi)\n:forget name      remove a global\n") }
-        _ { try Print(mut t.err, "unknown command {cmd}; try :help\n", (cmd)) }
+        _ { try Print(mut t.err, "unknown command {cmd}; try :help\n") }
     }
 }

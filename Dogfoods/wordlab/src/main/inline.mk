@@ -10,8 +10,6 @@ Inline(w: Work): Problem!Total {
     ok := host.Inline(fn(io: Io) {
         result = ThreadSum(io, w, false)
     })
-    if !ok {
-        fail Disagree
-    }
+    if !ok { fail Disagree }
     return result
 }

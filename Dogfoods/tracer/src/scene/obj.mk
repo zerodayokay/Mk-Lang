@@ -28,17 +28,11 @@ Resolve(text: str, count: int): int {
 ParseCorner(word: str, verts: int, uvs: int): ?Corner {
     var parts := word.Split("/")
     v := Resolve(parts.Next() else { "" }, verts)
-    if v < 0 {
-        return none
-    }
+    if v < 0 { return none }
     t := parts.Next() else { "" }
-    if t.Len() == 0 {
-        return some(Corner(v, t: -1))
-    }
+    if t.Len() == 0 { return some(Corner(v, t: -1)) }
     k := Resolve(t, uvs)
-    if k < 0 {
-        return none
-    }
+    if k < 0 { return none }
     return some(Corner(v, t: k))
 }
 
@@ -60,26 +54,18 @@ Loader.Mesh(
         n += 1
         self.line = n
         f := Split(raw, n) else fail BadFace(line: n)
-        if f.n == 0 {
-            continue
-        }
+        if f.n == 0 { continue }
         match f.words[0] {
             "v" {
-                if f.n < 4 {
-                    fail FieldCount(line: n)
-                }
+                if f.n < 4 { fail FieldCount(line: n) }
                 try verts.Push(m.Apply(try f.Vec(1)))
             }
             "vt" {
-                if f.n < 3 {
-                    fail FieldCount(line: n)
-                }
+                if f.n < 3 { fail FieldCount(line: n) }
                 try uvs.Push(geometry.V3(try f.Num(1), try f.Num(2), 0.0))
             }
             "f" {
-                if f.n < 4 {
-                    fail BadFace(line: n)
-                }
+                if f.n < 4 { fail BadFace(line: n) }
                 corners.Clear()
                 for i in 1..f.n {
                     c := ParseCorner(

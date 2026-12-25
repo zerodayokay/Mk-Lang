@@ -32,21 +32,15 @@ UploadCommand(sys: &System, args: []str): int {
     Upload(sys, args[2], offset, count, args[1], dir) else e {
         match e {
             net.MuxClosed(code, ..) {
-                sys.PrintErr(
-                    "relay: connection closed before receipt (code {code})\n",
-                    (code),
-                ) else {}
+                sys.PrintErr("relay: connection closed before receipt (code {code})\n") else {}
             }
             UploadIdentity { sys.PrintErr("relay: cannot load upload TLS identity\n") else {} }
             ShortUpload { sys.PrintErr("relay: incomplete or mismatched file range\n") else {} }
-            _ { sys.PrintErr("relay: file transfer failed ({e})\n", (e)) else {} }
+            _ { sys.PrintErr("relay: file transfer failed ({e})\n") else {} }
         }
         return 1
     }
-    sys.Print(
-        "{mode} verified {count} bytes at {offset}\n",
-        (mode: args[1], count, offset),
-    ) else return 1
+    sys.Print("{mode} verified {count} bytes at {offset}\n", (mode: args[1])) else return 1
     return 0
 }
 
@@ -59,9 +53,7 @@ Upload(sys: &System, path: str, offset: i64, count: int, mode: str, dir: str): U
     var f := try fs.Open(io, path)
     defer f.Abandon()
     size := try f.Size(io)
-    if offset > size || i64(count) > size - offset {
-        fail ShortUpload
-    }
+    if offset > size || i64(count) > size - offset { fail ShortUpload }
     buf := try sys.arena.Slice[u8](count)
     var pos := 0
     for pos < count {
@@ -87,8 +79,8 @@ Upload(sys: &System, path: str, offset: i64, count: int, mode: str, dir: str): U
     l := try net.Listen(io, "127.0.0.1:0")
     defer l.Close()
     bound := l.Addr()
-    address := try sys.arena.Fmt("127.0.0.1:{port}", (port: bound.port))
-    length := try sys.arena.Fmt("{count}", (count))
+    address := try sys.arena.Fmt("127.0.0.1:{bound.port}")
+    length := try sys.arena.Fmt("{count}")
     segments := [
         b"POST /range HTTP/1.1\r\nHost: localhost\r\nContent-Length: ",
         length.AsBytes(),
@@ -158,7 +150,6 @@ ReceiveRange(
     res: mut http.Response,
     link: &http.Link,
 ): http.Error!void {
-    _ = a
     peer := link.PeerAddr() else fail http.Status(code: 400)
     if peer.port == 0 || req.path != "/range" || req.method != "POST" || req.body.Len() != 0 {
         fail http.Status(code: 400)
@@ -167,9 +158,7 @@ ReceiveRange(
     link.SetBodyLimit(i64(want.Len()))
     var start: [1]u8 = [0; 1]
     var pos := try link.ReadBody(io, mut start)
-    if pos != 0 && (want.Len() == 0 || start[0] != want[0]) {
-        fail http.Status(code: 422)
-    }
+    if pos != 0 && (want.Len() == 0 || start[0] != want[0]) { fail http.Status(code: 422) }
     var buffer: [256]u8 = [0; 256]
     var r := link.BodyReader(io, mut buffer)
     var block: [CopyBlock]u8 = [0; CopyBlock]

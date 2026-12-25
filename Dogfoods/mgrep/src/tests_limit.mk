@@ -21,10 +21,7 @@ test "stdin limit consumes one excess byte and keeps the following byte" (sys: &
         data[limit + 1] = b'Z'
         var r := Reader.Of(data[..])
         _ = ReadAll(sys.arena, mut r, limit) else e {
-            match e {
-                InputTooLarge {}
-                _ { Panic("unexpected stdin error") }
-            }
+            if !(e is InputTooLarge) { Panic("unexpected stdin error") }
             rest := try ReadAll(sys.arena, mut r, 1)
             Assert(rest.Len() == 1 && rest[0] == b'Z')
             continue
@@ -48,7 +45,7 @@ test "stdin limit preserves read errors and cancellation" (sys: &System) {
             if cancel {
                 s.Cancel()
             } else {
-                machine.FailNext(sim.Op.Read, sim.Fault.Denied)
+                machine.FailNext(.Read, .Denied)
             }
             _ = ReadAll(sys.arena, mut r, 7) else e {
                 match e {

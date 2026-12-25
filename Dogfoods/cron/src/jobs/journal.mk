@@ -19,7 +19,7 @@ export struct Journal {
 /// Makes a journal over a log file the caller owns and closes after its
 /// tasks have joined.
 export Journal.Over(f: &Mutex[fs.File], echo: bool): Journal from f {
-    return Journal(file: log.ToFile(f, log.Level.Info), echo: echo)
+    return Journal(file: log.ToFile(f, .Info), echo)
 }
 
 /// Logs an `INFO` record. A record that cannot be written is reported on
@@ -30,7 +30,7 @@ export Journal.Info[A: Fields[Format] + Plain](&self, io: Io, const f: str, args
         Trouble(io, e)
     }
     if self.echo {
-        log.Stderr(log.Level.Info).Info(io, f, args) else {}
+        log.Stderr(.Info).Info(io, f, args) else {}
     }
 }
 
@@ -40,7 +40,7 @@ export Journal.Warn[A: Fields[Format] + Plain](&self, io: Io, const f: str, args
         Trouble(io, e)
     }
     if self.echo {
-        log.Stderr(log.Level.Info).Warn(io, f, args) else {}
+        log.Stderr(.Info).Warn(io, f, args) else {}
     }
 }
 
@@ -53,5 +53,5 @@ export Journal.FileOnly[A: Fields[Format] + Plain](&self, io: Io, const f: str, 
 
 /// Reports a record the log file refused.
 Trouble(io: Io, e: WriteError) {
-    log.Stderr(log.Level.Error).Error(io, "cron: cannot write the job log: {e}", (e)) else {}
+    log.Stderr(.Error).Error(io, "cron: cannot write the job log: {e}") else {}
 }

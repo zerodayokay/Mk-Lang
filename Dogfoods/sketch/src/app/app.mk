@@ -68,7 +68,7 @@ export NewApp(a: &Arena, width: int, height: int): App from a {
         minimized: false,
         closing: false,
         resizes: 0,
-        dirty: Dirty.Full,
+        dirty: .Full,
     )
 }
 
@@ -85,9 +85,7 @@ export App.ToCanvas(&self, x: f32, y: f32): doc.Point {
 // scales. A cell at least one client pixel wide always contains an integer.
 ClientPixel(p: int, canvas: int, client: int): int {
     centre := (2 * p + 1) * client / (2 * canvas)
-    if client >= canvas && centre * canvas < p * client {
-        return centre + 1
-    }
+    if client >= canvas && centre * canvas < p * client { return centre + 1 }
     return centre
 }
 
@@ -119,11 +117,11 @@ export App.Apply(mut self, a: &Arena into self, k: window.EventKind): OutOfMemor
                 self.held_left = false
                 self.touch = none
                 self.doc.Cancel()
-                self.dirty = Dirty.Full
+                self.dirty = .Full
             }
         }
         .Button(button, down, x, y, mods: _, id: _) {
-            if button == window.Button.Left && self.touch.IsNone() {
+            if button == .Left && self.touch.IsNone() {
                 self.held_left = down
                 if down {
                     try self.doc.Begin(a, self.ToCanvas(x, y))
@@ -145,7 +143,7 @@ export App.Apply(mut self, a: &Arena into self, k: window.EventKind): OutOfMemor
             try self.Contact(a, phase, self.ToCanvas(x, y), id)
         }
         .Key(key, layout: _, scancode: _, down, repeat, mods) {
-            if mods.ctrl && (key == window.Key.KeyC || key == window.Key.KeyV) { return }
+            if mods.ctrl && (key == .KeyC || key == .KeyV) { return }
             if down && !repeat {
                 try self.Key(a, key)
             }
@@ -166,7 +164,7 @@ App.Contact(
     p: doc.Point,
     id: u32,
 ): OutOfMemory!void {
-    if phase == window.TouchPhase.Begin {
+    if phase == .Begin {
         if self.held_left || self.touch.IsSome() { return }
         try self.doc.Begin(a, p)
         self.touch = some(id)
@@ -185,12 +183,12 @@ App.Contact(
             try self.doc.Extend(p)
             self.doc.End()
             self.touch = none
-            self.dirty = Dirty.Full
+            self.dirty = .Full
         }
         .Cancel {
             self.doc.Cancel()
             self.touch = none
-            self.dirty = Dirty.Full
+            self.dirty = .Full
         }
     }
 }
@@ -207,14 +205,14 @@ App.Key(mut self, a: &Arena into self, key: window.Key): OutOfMemory!void {
     match key {
         .Enter { self.typing = true }
         .KeyU {
-            if try self.doc.Undo() { self.dirty = Dirty.Full }
+            if try self.doc.Undo() { self.dirty = .Full }
         }
         .KeyR {
-            if try self.doc.Redo() { self.dirty = Dirty.Full }
+            if try self.doc.Redo() { self.dirty = .Full }
         }
         .KeyC {
             try self.doc.Clear(a)
-            self.dirty = Dirty.Full
+            self.dirty = .Full
         }
         .KeyB { self.doc.SetRadius(self.doc.radius + 1) }
         .KeyV { self.doc.SetRadius(self.doc.radius - 1) }
@@ -236,7 +234,7 @@ App.Key(mut self, a: &Arena into self, key: window.Key): OutOfMemory!void {
 /// O(segment * radius²) for a tail, O(picture) for a full paint; allocates
 /// nothing.
 export App.Sync(mut self, px: mut []u8): bool {
-    d := Replace(mut self.dirty, Dirty.Clean)
+    d := Replace(mut self.dirty, .Clean)
     match d {
         .Clean { return false }
         .Tail { doc.PaintTail(&self.doc, px) }
@@ -247,13 +245,13 @@ export App.Sync(mut self, px: mut []u8): bool {
 
 /// Records that the whole picture must be painted, as after a load. O(1).
 export App.MarkFull(mut self) {
-    self.dirty = Dirty.Full
+    self.dirty = .Full
 }
 
 // MarkTail records that the open stroke grew, unless all is to be painted.
 App.MarkTail(mut self) {
-    if self.dirty == Dirty.Clean {
-        self.dirty = Dirty.Tail
+    if self.dirty == .Clean {
+        self.dirty = .Tail
     }
 }
 
@@ -267,7 +265,7 @@ App.Pick(mut self, i: int) {
 export App.Status(&self, a: &Arena, hash: str): OutOfMemory!str from a {
     n := self.doc.Counts()
     return try a.Fmt(
-        "strokes={s} undone={u} hash={h} caption=\"{c}\"",
-        (s: n.strokes, u: n.undone, h: hash, c: self.doc.CaptionText()),
+        "strokes={n.strokes} undone={n.undone} hash={hash} caption=\"{c}\"",
+        (c: self.doc.CaptionText()),
     )
 }

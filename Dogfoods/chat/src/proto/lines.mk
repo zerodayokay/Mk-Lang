@@ -53,9 +53,7 @@ export LineBuf.Fill(mut self, n: int) {
 /// Finds the next line. Its bytes stay valid until the next `Space`.
 export LineBuf.Next(mut self): Got {
     for i in self.start..self.end {
-        if self.buf[i] != b'\n' {
-            continue
-        }
+        if self.buf[i] != b'\n' { continue }
         var stop := i
         if stop > self.start && self.buf[stop - 1] == b'\r' {
             stop -= 1
@@ -64,11 +62,9 @@ export LineBuf.Next(mut self): Got {
         self.start = i + 1
         if self.skipping {
             self.skipping = false
-            return Got.Overlong
+            return .Overlong
         }
-        if stop - first > MaxLine {
-            return Got.Overlong
-        }
+        if stop - first > MaxLine { return .Overlong }
         // the caller reads the line from `first`, so move it to the front
         n := stop - first
         for k in 0..n {
@@ -81,7 +77,7 @@ export LineBuf.Next(mut self): Got {
         }
         self.start = n + 1
         self.end = n + 1 + rest
-        return Got.Line(len: n)
+        return .Line(len: n)
     }
     if self.end - self.start > MaxLine {
         // drop what is buffered of an overlong line and wait for its end
@@ -89,7 +85,7 @@ export LineBuf.Next(mut self): Got {
         self.end = 0
         self.skipping = true
     }
-    return Got.More
+    return .More
 }
 
 /// The line `Next` returned as `Line(len)`, as text, or `none` when its
@@ -123,10 +119,7 @@ test "LineBuf splits CRLF and LF lines across reads" {
             Assert(false)
         }
     }
-    match lb.Next() {
-        .More {}
-        _ {
-            Assert(false)
-        }
+    if !(lb.Next() is .More) {
+        Assert(false)
     }
 }

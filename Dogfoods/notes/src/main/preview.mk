@@ -36,9 +36,11 @@ struct Footprint {
 }
 
 Stage(db: &sqlite.Db, a: &Arena, io: Io, all: []notes.NoteIn): sqlite.Error!void {
-    try db.SetBusyTimeout(io, 500)
-    try db.Exec(io, StageSchema)
-    try db.Begin(io)
+    try {
+        db.SetBusyTimeout(io, 500)
+        db.Exec(io, StageSchema)
+        db.Begin(io)
+    }
     onerr db.Rollback(io.NoCancel()) else {}
     var insert := try db.Prepare(a, io, StageInsert)
     defer insert.Close()
@@ -75,16 +77,14 @@ InspectRows(db: &sqlite.Db, a: &Arena, io: Io, all: []notes.NoteIn): sqlite.Erro
     }
     var result := Footprint(pairs: none, ..zero)
     for try st.Step(io) {
-        if result.rows == all.Len() || !Typed(&st, 0, sqlite.ValueKind.Float) {
-            fail sqlite.Misuse
-        }
+        if result.rows == all.Len() || !Typed(&st, 0, .Float) { fail sqlite.Misuse }
         body := all[result.rows].body.AsBytes()
         if st.Float(0) != Cast[f64](body.Len()) / 1024.0 { fail sqlite.Misuse }
         if st.IsNull(1) {
-            if !Typed(&st, 1, sqlite.ValueKind.Null) || body.Len() != 0 { fail sqlite.Misuse }
+            if !Typed(&st, 1, .Null) || body.Len() != 0 { fail sqlite.Misuse }
             result.empty += 1
         } else {
-            if !Typed(&st, 1, sqlite.ValueKind.Blob) { fail sqlite.Misuse }
+            if !Typed(&st, 1, .Blob) { fail sqlite.Misuse }
             blob := st.Blob(1)
             if blob.Len() != body.Len() { fail sqlite.Misuse }
             for j in 0..blob.Len() {
@@ -110,7 +110,7 @@ CompareTitles(reader: &sqlite.Db, a: &Arena, io: Io, steps: i64): sqlite.Error!?
             _ { fail e }
         }
     }
-    if !row || !Typed(&st, 0, sqlite.ValueKind.Int) { fail sqlite.Misuse }
+    if !row || !Typed(&st, 0, .Int) { fail sqlite.Misuse }
     return some(st.Int(0))
 }
 
@@ -148,15 +148,12 @@ Analyze(sys: &System, a: &Arena, all: []notes.NoteIn, steps: i64): sqlite.Error!
 
 Preview(sys: &System, a: &Arena, all: []notes.NoteIn, steps: i64): WriteError!int {
     result := Analyze(sys, a, all, steps) else e {
-        try sys.PrintErr("notes: preview failed: {e}\n", (e))
+        try sys.PrintErr("notes: preview failed: {e}\n")
         return Failed
     }
-    try sys.Print(
-        "notes {n} body bytes {size} empty {empty}\n",
-        (n: result.rows, size: result.bytes, empty: result.empty),
-    )
+    try sys.Print("notes {result.rows} body bytes {result.bytes} empty {result.empty}\n")
     if count := result.pairs {
-        try sys.Print("colliding pairs {count}\n", (count))
+        try sys.Print("colliding pairs {count}\n")
         return 0
     }
     try sys.PrintErr("notes: title comparison reached its step limit\n")

@@ -16,17 +16,11 @@ export Inline(const body: fn(Io)): bool {
         host := runtime.ForeignIo(raw.OfMut(mut tag), &table)
         defer host.Release()
         io := host.Io()
-        if raw.Addr(runtime.ForeignContext(io)) != raw.Addr(raw.OfMut(mut tag)) {
-            return false
-        }
-        if runtime.LibraryHeap().IsSome() || runtime.TaskIo().IsNone() {
-            return false
-        }
+        if raw.Addr(runtime.ForeignContext(io)) != raw.Addr(raw.OfMut(mut tag)) { return false }
+        if runtime.LibraryHeap().IsSome() || runtime.TaskIo().IsNone() { return false }
         before := runtime.ThreadId()
         body(io)
-        if before != runtime.ThreadId() || runtime.TaskIo().IsNone() {
-            return false
-        }
+        if before != runtime.ThreadId() || runtime.TaskIo().IsNone() { return false }
         return true
     }
 }

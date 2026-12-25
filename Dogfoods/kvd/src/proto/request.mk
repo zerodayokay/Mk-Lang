@@ -52,63 +52,43 @@ export enum Request {
 
 /// Reports whether `r` changes the store, and so goes to the write-ahead log.
 export Request.Writes(&self): bool {
-    return match *self {
-        .Set | .Del | .Append | .Incr | .GetSet { true }
-        _ { false }
-    }
+    return *self is .Set | .Del | .Append | .Incr | .GetSet
 }
 
 /// Reports whether `r` compacts the log.
 export Request.Compacts(&self): bool {
-    return match *self {
-        .Compact { true }
-        _ { false }
-    }
+    return *self is .Compact
 }
 
 /// Splits `line` at its first space: the word before it and the rest after it.
 /// A line with no space is all word. O(n); allocates nothing.
 SplitWord(line: str): (word: str, rest: str) {
-    i := line.Find(" ") else {
-        return (word: line, rest: "")
-    }
+    i := line.Find(" ") else return (word: line, rest: "")
     return (word: line[..i], rest: line[i + 1..])
 }
 
 /// Checks that a key is non-empty, within `b.max_key` and free of control
 /// bytes and spaces, which the line format cannot carry.
 CheckKey(key: str, b: &Bounds): Error!void {
-    if key.Len() == 0 {
-        fail MissingArgument
-    }
-    if key.Len() > b.max_key {
-        fail KeyTooLong(len: key.Len(), limit: b.max_key)
-    }
+    if key.Len() == 0 { fail MissingArgument }
+    if key.Len() > b.max_key { fail KeyTooLong(len: key.Len(), limit: b.max_key) }
     for i, c in key.AsBytes() {
-        if c <= b' ' || c == 0x7F {
-            fail BadByte(offset: i)
-        }
+        if c <= b' ' || c == 0x7F { fail BadByte(offset: i) }
     }
 }
 
 /// Checks that a value is within `b.max_value` and holds no line break.
 CheckValue(value: str, b: &Bounds): Error!void {
-    if value.Len() > b.max_value {
-        fail ValueTooLong(len: value.Len(), limit: b.max_value)
-    }
+    if value.Len() > b.max_value { fail ValueTooLong(len: value.Len(), limit: b.max_value) }
     for i, c in value.AsBytes() {
-        if c == b'\n' || c == b'\r' {
-            fail BadByte(offset: i)
-        }
+        if c == b'\n' || c == b'\r' { fail BadByte(offset: i) }
     }
 }
 
 /// A command that takes exactly one key.
 KeyOnly(rest: str, b: &Bounds): Error!str from rest {
     (word: key, rest: extra) := SplitWord(rest)
-    if extra.Len() > 0 {
-        fail ExtraArgument
-    }
+    if extra.Len() > 0 { fail ExtraArgument }
     try CheckKey(key, b)
     return key
 }
@@ -118,14 +98,12 @@ KeyValue(rest: str, b: &Bounds): Error!(key: str, value: str) from rest {
     (word: key, rest: value) := SplitWord(rest)
     try CheckKey(key, b)
     try CheckValue(value, b)
-    return (key: key, value: value)
+    return (key, value)
 }
 
 /// A command that takes no argument.
 NoArgument(rest: str): Error!void {
-    if rest.Len() > 0 {
-        fail ExtraArgument
-    }
+    if rest.Len() > 0 { fail ExtraArgument }
 }
 
 /// Parses one request line, without its line break. Fails with `Empty` on a
@@ -138,64 +116,64 @@ export Parse(line: str, b: &Bounds): Error!Request from line {
         }
         "PING" | "ping" {
             try NoArgument(rest)
-            return Request.Ping
+            return .Ping
         }
         "GET" | "get" {
-            return Request.Get(key: try KeyOnly(rest, b))
+            return .Get(key: try KeyOnly(rest, b))
         }
         "SET" | "set" {
             (key, value) := try KeyValue(rest, b)
-            return Request.Set(key: key, value: value)
+            return .Set(key, value)
         }
         "DEL" | "del" {
-            return Request.Del(key: try KeyOnly(rest, b))
+            return .Del(key: try KeyOnly(rest, b))
         }
         "APPEND" | "append" {
             (key, value) := try KeyValue(rest, b)
-            return Request.Append(key: key, value: value)
+            return .Append(key, value)
         }
         "INCR" | "incr" {
-            return Request.Incr(key: try KeyOnly(rest, b))
+            return .Incr(key: try KeyOnly(rest, b))
         }
         "GETSET" | "getset" {
             (key, value) := try KeyValue(rest, b)
-            return Request.GetSet(key: key, value: value)
+            return .GetSet(key, value)
         }
         "KEYS" | "keys" {
-            return Request.Keys(prefix: rest)
+            return .Keys(prefix: rest)
         }
         "DBSIZE" | "dbsize" {
             try NoArgument(rest)
-            return Request.Size
+            return .Size
         }
         "HASH" | "hash" {
-            return Request.Hash(key: try KeyOnly(rest, b))
+            return .Hash(key: try KeyOnly(rest, b))
         }
         "WAIT" | "wait" {
-            return Request.Wait(key: try KeyOnly(rest, b))
+            return .Wait(key: try KeyOnly(rest, b))
         }
         "STATS" | "stats" {
             try NoArgument(rest)
-            return Request.Stats
+            return .Stats
         }
         "NAME" | "name" {
-            return Request.Name(name: try KeyOnly(rest, b))
+            return .Name(name: try KeyOnly(rest, b))
         }
         "CLIENTS" | "clients" {
             try NoArgument(rest)
-            return Request.Clients
+            return .Clients
         }
         "COMPACT" | "compact" {
             try NoArgument(rest)
-            return Request.Compact
+            return .Compact
         }
         "QUIT" | "quit" {
             try NoArgument(rest)
-            return Request.Quit
+            return .Quit
         }
         "SHUTDOWN" | "shutdown" {
             try NoArgument(rest)
-            return Request.Shutdown
+            return .Shutdown
         }
         _ {
             fail UnknownCommand

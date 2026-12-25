@@ -56,21 +56,21 @@ Run(sys: &System): WriteError!int {
     Execute(sys, &limit, &cmd, &cfg, mut out) else e {
         match e {
             Rejected(line, reason) {
-                try sys.PrintErr("ledger: line {line}: {reason}\n", (line, reason))
+                try sys.PrintErr("ledger: line {line}: {reason}\n")
                 return 3
             }
             Discrepancy(total) {
-                try sys.PrintErr("ledger: {total} balance differences\n", (total))
+                try sys.PrintErr("ledger: {total} balance differences\n")
                 return 4
             }
-            Damaged(reason) { try sys.PrintErr("ledger: {reason}\n", (reason)) }
-            DrillFailed(reason) { try sys.PrintErr("ledger: {reason}\n", (reason)) }
+            Damaged(reason) { try sys.PrintErr("ledger: {reason}\n") }
+            DrillFailed(reason) { try sys.PrintErr("ledger: {reason}\n") }
             OutOfMemory { try sys.PrintErr("ledger: out of memory\n") }
             sql.Conflict(
                 reason,
                 index,
-            ) { try sys.PrintErr("ledger: migration {index}: {reason}\n", (index, reason)) }
-            _ { try sys.PrintErr("ledger: {e}\n", (e)) }
+            ) { try sys.PrintErr("ledger: migration {index}: {reason}\n") }
+            _ { try sys.PrintErr("ledger: {e}\n") }
         }
         return 1
     }

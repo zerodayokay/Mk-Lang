@@ -26,7 +26,7 @@ export Main(sys: &System): int {
     var out := sys.Stdout()
     var err := sys.Stderr()
     return Grep(sys, mut out, mut err) else e {
-        sys.PrintErr("mgrep: {e}\n", (e)) else {}
+        sys.PrintErr("mgrep: {e}\n") else {}
         Trouble
     }
 }
@@ -64,7 +64,7 @@ Grep(sys: &System, out: mut Writer, err: mut Writer): WriteError|OutOfMemory|Can
         return Matched
     }
     if opts.version {
-        try Print(out, "{v}\n", (v: Version))
+        try Print(out, "{Version}\n")
         return Matched
     }
     var patterns := List[str].New(a)
@@ -73,9 +73,7 @@ Grep(sys: &System, out: mut Writer, err: mut Writer): WriteError|OutOfMemory|Can
         try patterns.Push(p)
     } else if f := opts.file {
         failed := try ReadPatterns(a, sys, f, mut patterns, err)
-        if failed {
-            return Trouble
-        }
+        if failed { return Trouble }
     } else if paths.Len() > 0 {
         try patterns.Push(try a.Dup(paths[0]))
         paths = paths[1..]
@@ -102,9 +100,7 @@ Grep(sys: &System, out: mut Writer, err: mut Writer): WriteError|OutOfMemory|Can
         try BadPattern(err, &opts, patterns[..], e)
         return Trouble
     }
-    if patterns.Len() == 0 {
-        return NoMatch
-    }
+    if patterns.Len() == 0 { return NoMatch }
     if paths.Len() == 1 && paths[0] == "-" {
         plain := Configure(&opts, opts.with_filename) else return Trouble
         return try SearchStdin(a, sys, &m, &plain, out, err)
@@ -136,9 +132,7 @@ Grep(sys: &System, out: mut Writer, err: mut Writer): WriteError|OutOfMemory|Can
 
 // The exit status: an error wins, except that a quiet search that matched exits 0.
 Status(cfg: &search.Config, problems: int, matched: int): int {
-    if matched > 0 && (cfg.quiet || problems == 0) {
-        return Matched
-    }
+    if matched > 0 && (cfg.quiet || problems == 0) { return Matched }
     return if problems > 0 { Trouble } else { NoMatch }
 }
 
@@ -166,7 +160,7 @@ Problem(err: mut Writer, e: OptionError): WriteError!void {
     match e {
         OutOfRange(option) {
             name := Names[option]
-            try Print(err, "mgrep: {name} is out of range\n", (name))
+            try Print(err, "mgrep: {name} is out of range\n")
         }
         BadColor {
             try err.Str("mgrep: --color takes always or never\n")
@@ -210,22 +204,16 @@ Configure(opts: &Options, names: bool): OptionError!search.Config {
 
 NonNegative(v: ?int, option: int): OutOfRange!int {
     n := v else { 0 }
-    if n < 0 {
-        fail OutOfRange(option)
-    }
+    if n < 0 { fail OutOfRange(option) }
     return n
 }
 
 // How the tasks run: 4 search tasks and 8 open files unless the options say.
 Tune(opts: &Options): OutOfRange!work.Tuning {
     threads := opts.threads else { 4 }
-    if threads < 1 || threads > 256 {
-        fail OutOfRange(option: 5)
-    }
+    if threads < 1 || threads > 256 { fail OutOfRange(option: 5) }
     max_open := opts.max_open else { 8 }
-    if max_open < 1 {
-        fail OutOfRange(option: 6)
-    }
+    if max_open < 1 { fail OutOfRange(option: 6) }
     return work.Tuning(threads, max_open, binary: opts.binary, stats: opts.stats)
 }
 
@@ -234,19 +222,19 @@ Explain(err: mut Writer, args: []str, ex: &Expanded, e: cli.Error): WriteError!v
     match e {
         cli.Unknown(arg) {
             word := args[ex.origin[arg]]
-            try Print(err, "mgrep: unknown option {word}\n", (word))
+            try Print(err, "mgrep: unknown option {word}\n")
         }
         cli.Invalid(arg) {
             word := args[ex.origin[arg]]
             if arg > 0 {
                 option := ex.args[arg - 1]
-                try Print(err, "mgrep: {option} needs a number, not {word}\n", (option, word))
+                try Print(err, "mgrep: {option} needs a number, not {word}\n")
             } else {
-                try Print(err, "mgrep: {word} needs a number\n", (word))
+                try Print(err, "mgrep: {word} needs a number\n")
             }
         }
         cli.Missing(field) {
-            try Print(err, "mgrep: a required option is missing (field {field})\n", (field))
+            try Print(err, "mgrep: a required option is missing (field {field})\n")
         }
         OutOfMemory {
             try err.Str("mgrep: out of memory reading the options\n")
@@ -266,11 +254,11 @@ BadPattern(err: mut Writer, opts: &Options, patterns: []str, e: search.Error): W
             p := patterns[index]
             if opts.file.IsSome() {
                 n := index + 1
-                try Print(err, "mgrep: pattern {n} does not parse at byte {offset}:\n", (n, offset))
+                try Print(err, "mgrep: pattern {n} does not parse at byte {offset}:\n")
             } else {
-                try Print(err, "mgrep: the pattern does not parse at byte {offset}:\n", (offset))
+                try Print(err, "mgrep: the pattern does not parse at byte {offset}:\n")
             }
-            try Print(err, "    {p}\n    ", (p))
+            try Print(err, "    {p}\n    ")
             for i in 0..text.Width(p[..offset]) {
                 _ = i
                 try err.Str(" ")

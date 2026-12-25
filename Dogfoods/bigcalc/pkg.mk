@@ -6,12 +6,5 @@
 
 const Package = pkg.Package(
     name: "bigcalc",
-    bins: [pkg.Bin(name: "bigcalc", root: "src/main", link_script: "", cpu: "", subsystem: "console")],
-    deps: [],
-    c_sources: [],
-    c_imports: [],
-    asm_sources: [],
-    targets: [],
-    unsafe_modules: [],
-    links: [],
+    bins: [pkg.Bin(name: "bigcalc", root: "src/main", subsystem: "console")],
 )

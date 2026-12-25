@@ -9,7 +9,18 @@ import src.store
 
 /// Runs `n` clients side by side, then stops the server with `SHUTDOWN`, as
 /// an operator would, unless a crash stopped it first. Runs as a task.
-Clients(s: &Scope, st: &server.State, heap: &Heap, io: Io, addr: str, seed: u64, n: int, steps: int, partial: bool, outcomes: mut []Outcome) {
+Clients(
+    s: &Scope,
+    st: &server.State,
+    heap: &Heap,
+    io: Io,
+    addr: str,
+    seed: u64,
+    n: int,
+    steps: int,
+    partial: bool,
+    outcomes: mut []Outcome,
+) {
     scope c := io.Scope() {
         var i := 0
         for piece in outcomes.ChunksMut(1) {
@@ -17,9 +28,7 @@ Clients(s: &Scope, st: &server.State, heap: &Heap, io: Io, addr: str, seed: u64,
             i += 1
         }
     }
-    if st.Crashed() {
-        return
-    }
+    if st.Crashed() { return }
     if !Shutdown(io, addr) {
         st.Stop(io)
         s.Cancel()
@@ -28,37 +37,36 @@ Clients(s: &Scope, st: &server.State, heap: &Heap, io: Io, addr: str, seed: u64,
 
 /// Sends `SHUTDOWN`; false when the server could not be told.
 Shutdown(io: Io, addr: str): bool {
-    conn := client.Connect(io, addr, 5) else {
-        return false
-    }
+    conn := client.Connect(io, addr, 5) else return false
     defer conn.Close()
     var inbuf: [256]u8 = [0; 256]
     var outbuf: [256]u8 = [0; 256]
     var r := conn.Reader(io, mut inbuf[..])
     var w := conn.Writer(io, mut outbuf[..])
-    w.Str("SHUTDOWN\n") else {
-        return false
-    }
-    w.Flush() else {
-        return false
-    }
+    w.Str("SHUTDOWN\n") else return false
+    w.Flush() else return false
     var line: [64]u8 = [0; 64]
-    got := r.Until(b'\n', mut line[..]) else {
-        return false
-    }
+    got := r.Until(b'\n', mut line[..]) else return false
     return got > 0 && line[0] == b'+'
 }
 
 /// One client: its steps in order, each answered before the next is sent.
 /// Reads are checked against the client's own model of its keys. Runs as a
 /// task and writes what happened into `out[0]`.
-Client(heap: &Heap, io: Io, addr: str, seed: u64, i: int, steps: int, partial: bool, out: mut []Outcome) {
+Client(
+    heap: &Heap,
+    io: Io,
+    addr: str,
+    seed: u64,
+    i: int,
+    steps: int,
+    partial: bool,
+    out: mut []Outcome,
+) {
     a := heap.Alloc()
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
-    var list: [MaxSteps]Step = [Step(kind: Kind.Get, key: 0); MaxSteps]
+    var list: [MaxSteps]Step = [Step(kind: .Get, key: 0); MaxSteps]
     Steps(seed, i, mut list[..steps])
     conn := client.Connect(io, addr, 5) else e {
         out[0].stopped = some(e)
@@ -81,9 +89,7 @@ Client(heap: &Heap, io: Io, addr: str, seed: u64, i: int, steps: int, partial: b
             return
         }
         step := &list[j]
-        request := Request(&arena, seed, i, j, step) else {
-            return
-        }
+        request := Request(&arena, seed, i, j, step) else return
         out[0].sent = j + 1
         lines := client.Call(&arena, mut r, mut w, request) else e {
             out[0].stopped = some(e)
@@ -98,9 +104,7 @@ Client(heap: &Heap, io: Io, addr: str, seed: u64, i: int, steps: int, partial: b
         if !Agrees(&arena, &model, i, step, reply) && out[0].misread < 0 {
             out[0].misread = j
         }
-        ApplyStep(a, &arena, mut model, seed, i, j, step) else {
-            return
-        }
+        ApplyStep(a, &arena, mut model, seed, i, j, step) else return
     }
     _ = client.Call(&arena, mut r, mut w, "QUIT") else {}
 }
@@ -108,17 +112,8 @@ Client(heap: &Heap, io: Io, addr: str, seed: u64, i: int, steps: int, partial: b
 /// Whether a reply agrees with the client's model: a `GET` must read what
 /// the client last wrote to its key. Other replies are not checked here.
 Agrees(arena: &Arena, model: &store.Store, client: int, step: &Step, reply: str): bool {
-    match step.kind {
-        .Get {}
-        _ {
-            return true
-        }
-    }
-    name := KeyName(arena, client, step.key) else {
-        return true
-    }
-    want := model.Get(name) else {
-        return reply == "_"
-    }
+    if !(step.kind is .Get) { return true }
+    name := KeyName(arena, client, step.key) else return true
+    want := model.Get(name) else return reply == "_"
     return reply.StartsWith("$") && reply[1..] == want
 }

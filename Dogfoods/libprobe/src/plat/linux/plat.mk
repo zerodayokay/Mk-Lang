@@ -10,16 +10,12 @@ export error NotHere
 /// The directory that holds the system's own PE libraries, or none on a
 /// system that has none.
 export SystemDir(sys: &System): ?str {
-    _ = sys
     return none
 }
 
 /// The file version of `path` as four numbers, major first, read from its
 /// version resource. Fails with `NotHere` on Linux.
 export FileVersion(a: &Arena, io: Io, path: str): NotHere|NoVersion|OutOfMemory![4]int {
-    _ = a
-    _ = io
-    _ = path
     fail NotHere
 }
 

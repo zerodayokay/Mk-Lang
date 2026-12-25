@@ -64,7 +64,7 @@ test "ordered output preserves UTF-8 across pages larger than the window" (sys: 
     files := [Source("line", line.Len())]
     c := mem.Counting.New(sys.heap.Alloc())
     got := try Capture(a, c.Alloc(), sys.heap, io, files[..], &m, &cfg, &tune)
-    Assert(got.body == try a.Fmt("{line}\n", (line)))
+    Assert(got.body == try a.Fmt("{line}\n"))
     Assert(got.totals.matched_lines == 1 && got.errors == "")
     Assert(c.Bytes() == 0 && c.Live() == 0)
 }
@@ -132,11 +132,13 @@ test "ordered output bounds dispatch and bytes behind a delayed first file" (sys
     data[0] = b'X'
     for i in 0..129 {
         data[1] = b'a' + Cast[u8](i % 26)
-        path := try a.Fmt("file-{i}", (i))
-        try fs.WriteAll(io, path, data[..])
-        try files.Push(Source(path, data.Len()))
-        try want.Push(str.From(data[..]).Must())
-        try want.Push("\n")
+        path := try a.Fmt("file-{i}")
+        try {
+            fs.WriteAll(io, path, data[..])
+            files.Push(Source(path, data.Len()))
+            want.Push(str.From(data[..]).Must())
+            want.Push("\n")
+        }
     }
     tune := Tuning(threads: 3, max_open: 1, ..zero)
     cfg := search.Config(..zero)
@@ -163,8 +165,8 @@ test "ordered output bounds dispatch and bytes behind a delayed first file" (sys
     Assert(totals.matched_lines == files.Len() && totals.failed == 0)
     Assert(body.Str() == want.Str() && errors.Str() == "")
     try sys.Print(
-        "jobs {jobs}, pending {pending}, waiting bytes {bytes}, window peak {peak}\n",
-        (jobs: high.jobs, pending: high.pending, bytes: high.bytes, peak: count.Peak()),
+        "jobs {high.jobs}, pending {high.pending}, waiting bytes {high.bytes}, window peak {peak}\n",
+        (peak: count.Peak()),
     )
 }
 
@@ -176,11 +178,13 @@ test "ordered output keeps large, empty and failed files in order across schedul
     m := try Needle(a)
     big := try LongLine(a, 7 * PageBytes + 3)
     exact := try LongLine(a, PageBytes - 1)
-    try fs.WriteAll(io, "big", big.AsBytes())
-    try fs.WriteAll(io, "exact", exact.AsBytes())
-    try fs.WriteAll(io, "empty", b"")
-    try fs.WriteAll(io, "bin", b"X\x00")
-    try fs.WriteAll(io, "tail", b"X tail\n")
+    try {
+        fs.WriteAll(io, "big", big.AsBytes())
+        fs.WriteAll(io, "exact", exact.AsBytes())
+        fs.WriteAll(io, "empty", b"")
+        fs.WriteAll(io, "bin", b"X\x00")
+        fs.WriteAll(io, "tail", b"X tail\n")
+    }
     files := [
         Source("missing", 0),
         Source("big", big.Len()),
@@ -198,7 +202,7 @@ test "ordered output keeps large, empty and failed files in order across schedul
         cfg := search.Config(before: 1, ..zero)
         got := try Capture(a, count.Alloc(), sys.heap, io, files[..], &m, &cfg, &tune)
         Assert(count.Live() == 0 && count.Bytes() == 0)
-        Assert(got.body == try a.Fmt("{big}\n--\n{exact}\n--\nX tail\n--\n{big}\n", (big, exact)))
+        Assert(got.body == try a.Fmt("{big}\n--\n{exact}\n--\nX tail\n--\n{big}\n"))
         Assert(got.errors == "mgrep: missing: NotFound\nmgrep: gone: NotFound\n")
         Assert(got.totals.failed == 2 && got.totals.skipped_binary == 1)
         Assert(got.totals.matched_files == 4 && got.totals.matches == 4)
@@ -250,10 +254,7 @@ test "ordered output releases every refused window allocation and retries" (sys:
                 at,
             ) } else { mem.Failing.New(c.Alloc(), at) }
             _ = Capture(a, f.Alloc(), sys.heap, io, files[..], &m, &cfg, &tune) else e {
-                match e {
-                    OutOfMemory {}
-                    _ { Panic("wrong window allocation error") }
-                }
+                if !(e is OutOfMemory) { Panic("wrong window allocation error") }
                 Assert(f.Failed() > 0 && c.Live() == 0 && c.Bytes() == 0)
                 retry := if persistent { c.Alloc() } else { f.Alloc() }
                 got := try Capture(a, retry, sys.heap, io, files[..], &m, &cfg, &tune)
@@ -264,10 +265,7 @@ test "ordered output releases every refused window allocation and retries" (sys:
             Panic("missed window allocation failure")
         }
     }
-    try sys.Print(
-        "window requests {n}, peak {peak}, live {live}\n",
-        (n: requests, peak, live: c.Live()),
-    )
+    try sys.Print("window requests {requests}, peak {peak}, live {live}\n", (live: c.Live()))
 }
 
 // File zero sends two pages. Require file two to be dispatched before

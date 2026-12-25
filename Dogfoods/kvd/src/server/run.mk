@@ -26,7 +26,7 @@ export Accept(st: &State, heap: &Heap into st, cfg: sync.Shared[Config], l: &net
                     }
                     _ {
                         // a failed accept costs that one connection, not the server
-                        st.Report(io, Event.AcceptFailed(cause: e))
+                        st.Report(io, .AcceptFailed(cause: e))
                         continue
                     }
                 }
@@ -51,7 +51,7 @@ export Admin(st: &State, heap: &Heap into st, cfg: &sync.Shared[Config], l: &net
                     return
                 }
                 _ {
-                    st.Report(io, Event.AcceptFailed(cause: e))
+                    st.Report(io, .AcceptFailed(cause: e))
                     continue
                 }
             }
@@ -77,11 +77,8 @@ Tune(st: &State, io: Io, conn: &net.Stream, id: u64) {
 
 /// Reports a socket option that could not be set, unless the system has none.
 Untuned(st: &State, io: Io, id: u64, e: net.Error) {
-    match e {
-        net.Unsupported {}
-        _ {
-            st.Report(io, Event.OptionFailed(id: id, cause: e))
-        }
+    if !(e is net.Unsupported) {
+        st.Report(io, .OptionFailed(id, cause: e))
     }
 }
 
@@ -92,12 +89,10 @@ export Watch(s: &Scope, st: &State, io: Io) {
     var interrupt := false
     var terminate := false
     scope inner := io.Scope() {
-        inner.go WaitFor(&inner, proc.Signal.Interrupt, io, mut interrupt)
-        inner.go WaitFor(&inner, proc.Signal.Terminate, io, mut terminate)
+        inner.go WaitFor(&inner, .Interrupt, io, mut interrupt)
+        inner.go WaitFor(&inner, .Terminate, io, mut terminate)
         for !st.IsStopping() {
-            st.halt.Wait(io) else {
-                break
-            }
+            st.halt.Wait(io) else break
         }
         inner.Cancel()
     }
@@ -112,9 +107,7 @@ export Watch(s: &Scope, st: &State, io: Io) {
 /// Waits for one signal, then ends the other wait. `came` says whether it
 /// came: a wait also ends when the scope is cancelled.
 WaitFor(inner: &Scope, sig: proc.Signal, io: Io, came: mut bool) {
-    proc.WaitSignal(io, sig) else {
-        return
-    }
+    proc.WaitSignal(io, sig) else return
     *came = true
     inner.Cancel()
 }
@@ -125,17 +118,11 @@ WaitFor(inner: &Scope, sig: proc.Signal, io: Io, came: mut bool) {
 /// keeps the records in the order the events were sent. Each record is
 /// formatted in a scratch arena on `heap`.
 export PumpTo(st: &State, heap: &Heap, io: Io, sink: &log.Sink, stamp: bool) {
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
     for {
-        ev := st.events.Recv(io) else {
-            return
-        }
-        Emit(sink, &arena, io, stamp, &ev) else {
-            return
-        }
+        ev := st.events.Recv(io) else return
+        Emit(sink, &arena, io, stamp, &ev) else return
         arena.Reset()
     }
 }
@@ -143,17 +130,11 @@ export PumpTo(st: &State, heap: &Heap, io: Io, sink: &log.Sink, stamp: bool) {
 /// Writes the events still queued once every task has ended, to `sink`.
 export DrainTo(st: &State, heap: &Heap, io: Io, sink: &log.Sink, stamp: bool) {
     st.events.Close()
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
     for {
-        ev := st.events.Recv(io.NoCancel()) else {
-            return
-        }
-        Emit(sink, &arena, io, stamp, &ev) else {
-            return
-        }
+        ev := st.events.Recv(io.NoCancel()) else return
+        Emit(sink, &arena, io, stamp, &ev) else return
         arena.Reset()
     }
 }
@@ -170,16 +151,16 @@ Emit(sink: &log.Sink, arena: &Arena, io: Io, stamp: bool, ev: &Event): WriteErro
     }
     match level {
         .Debug {
-            try sink.Debug(io, "{message}", (message))
+            try sink.Debug(io, "{message}")
         }
         .Info {
-            try sink.Info(io, "{message}", (message))
+            try sink.Info(io, "{message}")
         }
         .Warn {
-            try sink.Warn(io, "{message}", (message))
+            try sink.Warn(io, "{message}")
         }
         .Error {
-            try sink.Error(io, "{message}", (message))
+            try sink.Error(io, "{message}")
         }
     }
 }
@@ -188,17 +169,11 @@ Emit(sink: &log.Sink, arena: &Arena, io: Io, stamp: bool, ev: &Event): WriteErro
 /// keeps in a buffer. Call it last in the body of the scope the server's
 /// tasks run in.
 export Pump(st: &State, heap: &Heap, io: Io, lg: mut log.Logger) {
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
     for {
-        ev := st.events.Recv(io) else {
-            return
-        }
-        Note(lg, &arena, &ev) else {
-            return
-        }
+        ev := st.events.Recv(io) else return
+        Note(lg, &arena, &ev) else return
         arena.Reset()
     }
 }
@@ -206,17 +181,11 @@ export Pump(st: &State, heap: &Heap, io: Io, lg: mut log.Logger) {
 /// Writes the events still queued once every task has ended, to `lg`.
 export Drain(st: &State, heap: &Heap, io: Io, lg: mut log.Logger) {
     st.events.Close()
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
     for {
-        ev := st.events.Recv(io.NoCancel()) else {
-            return
-        }
-        Note(lg, &arena, &ev) else {
-            return
-        }
+        ev := st.events.Recv(io.NoCancel()) else return
+        Note(lg, &arena, &ev) else return
         arena.Reset()
     }
 }
@@ -229,16 +198,16 @@ Note(lg: mut log.Logger, arena: &Arena, ev: &Event): WriteError!void {
     message := t.Str()
     match level {
         .Debug {
-            try lg.Log(level, "{message}", (message))
+            try lg.Log(level, "{message}")
         }
         .Info {
-            try lg.Info("{message}", (message))
+            try lg.Info("{message}")
         }
         .Warn {
-            try lg.Warn("{message}", (message))
+            try lg.Warn("{message}")
         }
         .Error {
-            try lg.Error("{message}", (message))
+            try lg.Error("{message}")
         }
     }
 }
@@ -247,72 +216,72 @@ Note(lg: mut log.Logger, arena: &Arena, ev: &Event): WriteError!void {
 Describe(w: mut Writer, ev: &Event): WriteError!log.Level {
     match *ev {
         .Connected(id) {
-            try Print(w, "client {id} connected", (id))
-            return log.Level.Debug
+            try Print(w, "client {id} connected")
+            return .Debug
         }
         .AdminConnected(id) {
-            try Print(w, "admin client {id} connected", (id))
-            return log.Level.Debug
+            try Print(w, "admin client {id} connected")
+            return .Debug
         }
         .Disconnected(id, commands) {
-            try Print(w, "client {id} left after {commands} commands", (id, commands))
-            return log.Level.Debug
+            try Print(w, "client {id} left after {commands} commands")
+            return .Debug
         }
         .Refused(id) {
-            try Print(w, "client {id} refused: too many clients", (id))
-            return log.Level.Warn
+            try Print(w, "client {id} refused: too many clients")
+            return .Warn
         }
         .Partial(id, bytes) {
-            try Print(w, "client {id} left in the middle of a command ({bytes} bytes dropped)", (id, bytes))
-            return log.Level.Warn
+            try Print(w, "client {id} left in the middle of a command ({bytes} bytes dropped)")
+            return .Warn
         }
         .Dropped(id, cause) {
-            try Print(w, "client {id} dropped: {cause}", (id, cause))
-            return log.Level.Warn
+            try Print(w, "client {id} dropped: {cause}")
+            return .Warn
         }
         .TooLong(id) {
-            try Print(w, "client {id} sent a line over the limit", (id))
-            return log.Level.Warn
+            try Print(w, "client {id} sent a line over the limit")
+            return .Warn
         }
         .Slow(id, micros) {
-            try Print(w, "client {id}: request took {micros} us", (id, micros))
-            return log.Level.Warn
+            try Print(w, "client {id}: request took {micros} us")
+            return .Warn
         }
         .Rejected(id, cause) {
-            try Print(w, "client {id}: change not logged: {cause}", (id, cause))
-            return log.Level.Error
+            try Print(w, "client {id}: change not logged: {cause}")
+            return .Error
         }
         .Compacted(records, bytes, generation) {
-            try Print(w, "log compacted: {records} records, {bytes} bytes, generation {generation}", (records, bytes, generation))
-            return log.Level.Info
+            try Print(w, "log compacted: {records} records, {bytes} bytes, generation {generation}")
+            return .Info
         }
         .CompactFailed(cause) {
-            try Print(w, "compaction failed: {cause}", (cause))
-            return log.Level.Error
+            try Print(w, "compaction failed: {cause}")
+            return .Error
         }
         .Crashed(change) {
-            try Print(w, "simulated crash at log write {change}", (change))
-            return log.Level.Error
+            try Print(w, "simulated crash at log write {change}")
+            return .Error
         }
         .AcceptFailed(cause) {
-            try Print(w, "accept failed: {cause}", (cause))
-            return log.Level.Warn
+            try Print(w, "accept failed: {cause}")
+            return .Warn
         }
         .Stopping(clients) {
-            try Print(w, "shutting down with {clients} clients connected", (clients))
-            return log.Level.Info
+            try Print(w, "shutting down with {clients} clients connected")
+            return .Info
         }
         .IdleTimeout(id) {
-            try Print(w, "client {id} dropped: idle too long", (id))
-            return log.Level.Info
+            try Print(w, "client {id} dropped: idle too long")
+            return .Info
         }
         .RequestTimeout(id) {
-            try Print(w, "client {id}: request timed out", (id))
-            return log.Level.Warn
+            try Print(w, "client {id}: request timed out")
+            return .Warn
         }
         .OptionFailed(id, cause) {
-            try Print(w, "client {id}: socket options not set: {cause}", (id, cause))
-            return log.Level.Warn
+            try Print(w, "client {id}: socket options not set: {cause}")
+            return .Warn
         }
     }
 }

@@ -16,9 +16,7 @@ const DumpWidth: int = 40
 
 /// `kvd wal`: dispatches to its three actions.
 RunWal(sys: &System, rest: []str): int *rest into sys {
-    args := ParseArgs(sys.arena, rest, &WalFlags) else e {
-        return UsageError(sys, e)
-    }
+    args := ParseArgs(sys.arena, rest, &WalFlags) else e return UsageError(sys, e)
     action := args.Arg(0) else { "" }
     path := args.Arg(1) else {
         sys.PrintErr("kvd: wal needs an action and a file; see kvd --help\n") else {}
@@ -28,11 +26,9 @@ RunWal(sys: &System, rest: []str): int *rest into sys {
         sys.PrintErr("kvd: wal takes one file; see kvd --help\n") else {}
         return ExitUsage
     }
-    limit := args.Int("--max-memory", 4096, 0) else e {
-        return UsageError(sys, e)
-    }
+    limit := args.Int("--max-memory", 4096, 0) else e return UsageError(sys, e)
     data := fs.ReadBytes(sys.arena, sys.io, path) else e {
-        sys.PrintErr("kvd: {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("kvd: {path}: {e}\n") else {}
         return ExitFailure
     }
     return match action {
@@ -40,7 +36,7 @@ RunWal(sys: &System, rest: []str): int *rest into sys {
         "check" { Check(sys, path, data, Cast[int](limit), "") }
         "compact" { Check(sys, path, data, Cast[int](limit), args.Str("--out", path)) }
         _ {
-            sys.PrintErr("kvd: unknown wal action {action}; see kvd --help\n", (action)) else {}
+            sys.PrintErr("kvd: unknown wal action {action}; see kvd --help\n") else {}
             ExitUsage
         }
     }
@@ -50,11 +46,11 @@ RunWal(sys: &System, rest: []str): int *rest into sys {
 /// a bad header or damage before the end.
 Dump(sys: &System, path: str, data: []u8): int {
     head := wal.ReadHeader(data) else {
-        sys.PrintErr("kvd: {path}: not a kvd log, or its header is damaged\n", (path)) else {}
+        sys.PrintErr("kvd: {path}: not a kvd log, or its header is damaged\n") else {}
         return ExitCorrupt
     }
     how := if head.clean { "clean shutdown" } else { "not shut down cleanly" }
-    sys.Print("{path}: generation {g}, {how}\n", (path, g: head.generation, how)) else {}
+    sys.Print("{path}: generation {head.generation}, {how}\n") else {}
     var records := wal.Records.New(data)
     for r := records.Next() {
         op := match r.op {
@@ -64,10 +60,10 @@ Dump(sys: &System, path: str, data: []u8): int {
         }
         value := if r.value.Len() > DumpWidth { Cut(r.value) } else { r.value }
         sep := if value.Len() == 0 { "" } else { " " }
-        sys.Print("{r.offset:>8} {op:<6} {r.key}{sep}{value}\n", (r, op, sep, value)) else {}
+        sys.Print("{r.offset:>8} {op:<6} {r.key}{sep}{value}\n") else {}
     }
     end := records.End()
-    sys.Print("end: {end}\n", (end)) else {}
+    sys.Print("end: {end}\n") else {}
     return if wal.CorruptAt(end).IsSome() { ExitCorrupt } else { 0 }
 }
 
@@ -88,9 +84,7 @@ Check(sys: &System, path: str, data: []u8, limit: int, out: str): int {
         counted := mem.Counting.New(sys.heap.Alloc())
         return Measure(sys, path, data, counted.Alloc(), &counted, out)
     }
-    budget := sys.arena.Slice[u8](limit) else {
-        return ExitMemory
-    }
+    budget := sys.arena.Slice[u8](limit) else return ExitMemory
     fixed := mem.Fixed.New(budget)
     counted := mem.Counting.New(fixed.Alloc())
     return Measure(sys, path, data, counted.Alloc(), &counted, out)
@@ -102,24 +96,23 @@ Measure(sys: &System, path: str, data: []u8, a: &Alloc, counted: &mem.Counting, 
     var s := store.Store.NewFixed(a)
     defer s.Free(a)
     got := wal.Load(a, data, mut s) else e {
-        sys.PrintErr("kvd: {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("kvd: {path}: {e}\n") else {}
         return match e {
             OutOfMemory { ExitMemory }
             _ { ExitCorrupt }
         }
     }
     how := if got.clean { "clean shutdown" } else { "not shut down cleanly" }
-    sys.Print("{path}: {n} records, {k} keys, {b} bytes of keys and values\n", (path, n: got.records, k: s.Len(), b: s.Bytes())) else {}
-    sys.Print("generation {g}, {how}, end: {end}\n", (g: got.generation, how, end: got.end)) else {}
+    sys.Print(
+        "{path}: {got.records} records, {k} keys, {b} bytes of keys and values\n",
+        (k: s.Len(), b: s.Bytes()),
+    ) else {}
+    sys.Print("generation {got.generation}, {how}, end: {got.end}\n") else {}
     sys.Print("digest {d:016x}, peak heap {p} bytes\n", (d: s.Digest(), p: counted.Peak())) else {}
-    if out.Len() == 0 {
-        return 0
-    }
-    tmp := sys.arena.Fmt("{out}.tmp", (out)) else {
-        return ExitMemory
-    }
+    if out.Len() == 0 { return 0 }
+    tmp := sys.arena.Fmt("{out}.tmp") else return ExitMemory
     size := wal.WriteLog(sys.io, out, tmp, got.generation + 1, &s) else e {
-        sys.PrintErr("kvd: {out}: {e}\n", (out, e)) else {}
+        sys.PrintErr("kvd: {out}: {e}\n") else {}
         return ExitFailure
     }
     sys.Print("compacted: {n} records, {size} bytes\n", (n: s.Len(), size)) else {}

@@ -49,31 +49,23 @@ ParseArgs(
             try flags.Set(arg, "")
             continue
         }
-        if !accepts.values.Has(&arg) {
-            fail UnknownFlag(arg: i + 1)
-        }
-        if i >= args.Len() {
-            fail MissingValue(arg: i + 1)
-        }
+        if !accepts.values.Has(&arg) { fail UnknownFlag(arg: i + 1) }
+        if i >= args.Len() { fail MissingValue(arg: i + 1) }
         try flags.Set(arg, args[i])
         i += 1
     }
-    return Args(flags: flags, plain: plain)
+    return Args(flags, plain)
 }
 
 /// The value of `--name`, or `fallback` when it was not given.
 Args.Str(&self, name: str, fallback: str): str from self, fallback {
-    v := self.flags.Get(&name) else {
-        return fallback
-    }
+    v := self.flags.Get(&name) else return fallback
     return *v
 }
 
 /// The value of `--name`, or `none` when it was not given.
 Args.Get(&self, name: str): ?str from self {
-    v := self.flags.Get(&name) else {
-        return none
-    }
+    v := self.flags.Get(&name) else return none
     return some(*v)
 }
 
@@ -84,15 +76,9 @@ Args.Has(&self, name: str): bool {
 
 /// The value of `--name` as a number of at least `min`, or `fallback`.
 Args.Int(&self, name: str, min: i64, fallback: i64): BadNumber!i64 {
-    text := self.flags.Get(&name) else {
-        return fallback
-    }
-    n := text.ParseInt() else {
-        fail BadNumber(arg: 0)
-    }
-    if n < min {
-        fail BadNumber(arg: 0)
-    }
+    text := self.flags.Get(&name) else return fallback
+    n := text.ParseInt() else fail BadNumber(arg: 0)
+    if n < min { fail BadNumber(arg: 0) }
     return n
 }
 
@@ -112,16 +98,12 @@ Args.SlowMicros(&self, fallback: i64): BadNumber!i64 {
 
 /// The plain argument at `i`.
 Args.Arg(&self, i: int): ?str from self {
-    if i >= self.plain.Len() {
-        return none
-    }
+    if i >= self.plain.Len() { return none }
     return some(self.plain[i])
 }
 
 /// The plain arguments from `i` on.
 Args.Rest(&self, i: int): []str from self {
-    if i >= self.plain.Len() {
-        return self.plain[self.plain.Len()..]
-    }
+    if i >= self.plain.Len() { return self.plain[self.plain.Len()..] }
     return self.plain[i..]
 }

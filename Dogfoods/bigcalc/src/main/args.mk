@@ -26,7 +26,12 @@ type ArgError = UnknownOption | MissingValue | OutOfMemory
 /// ParseArgs splits args into options and positional arguments. valued
 /// lists the options that take a value, switches those that do not. O(n);
 /// allocates the two lists in a.
-ParseArgs(a: &Arena, args: []str, valued: []str, switches: []str): ArgError!Args from a, args *args into a {
+ParseArgs(
+    a: &Arena,
+    args: []str,
+    valued: []str,
+    switches: []str,
+): ArgError!Args from a, args *args into a {
     var flags := List[Flag].New(a)
     var positional := List[str].New(a)
     var i := 0
@@ -50,25 +55,21 @@ ParseArgs(a: &Arena, args: []str, valued: []str, switches: []str): ArgError!Args
             value = some(arg[eq + 1..])
         }
         if switches.Has(&name) && value.IsNone() {
-            try flags.Push(Flag(name: name, value: ""))
+            try flags.Push(Flag(name, value: ""))
             i += 1
             continue
         }
-        if !valued.Has(&name) {
-            fail UnknownOption(arg: i)
-        }
+        if !valued.Has(&name) { fail UnknownOption(arg: i) }
         if v := value {
-            try flags.Push(Flag(name: name, value: v))
+            try flags.Push(Flag(name, value: v))
             i += 1
             continue
         }
-        if i + 1 >= args.Len() {
-            fail MissingValue(arg: i)
-        }
-        try flags.Push(Flag(name: name, value: args[i + 1]))
+        if i + 1 >= args.Len() { fail MissingValue(arg: i) }
+        try flags.Push(Flag(name, value: args[i + 1]))
         i += 2
     }
-    return Args(flags: flags, positional: positional)
+    return Args(flags, positional)
 }
 
 /// Value is the last value given for name, or none.
@@ -85,9 +86,7 @@ Args.Value(&self, name: str): ?str from self {
 /// Has reports whether the switch or option name was given.
 Args.Has(&self, name: str): bool {
     for f in self.flags {
-        if f.name == name {
-            return true
-        }
+        if f.name == name { return true }
     }
     return false
 }
@@ -97,9 +96,7 @@ Args.Nth(&self, name: str, k: int): ?str from self {
     var seen := 0
     for f in self.flags {
         if f.name == name {
-            if seen == k {
-                return some(f.value)
-            }
+            if seen == k { return some(f.value) }
             seen += 1
         }
     }
@@ -112,14 +109,8 @@ error BadOptionValue
 /// Int is the option name as an integer from lo to hi, or fallback when it
 /// is absent. Fails with BadOptionValue otherwise.
 Args.Int(&self, name: str, fallback: int, lo: int, hi: int): BadOptionValue!int {
-    text := self.Value(name) else {
-        return fallback
-    }
-    n := text.ParseInt() else {
-        fail BadOptionValue
-    }
-    if n < Cast[i64](lo) || n > Cast[i64](hi) {
-        fail BadOptionValue
-    }
+    text := self.Value(name) else return fallback
+    n := text.ParseInt() else fail BadOptionValue
+    if n < Cast[i64](lo) || n > Cast[i64](hi) { fail BadOptionValue }
     return Cast[int](n)
 }

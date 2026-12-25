@@ -2,7 +2,6 @@
 // What: the complete announcement and an error flushing a short line.
 // How: buffer more than the line and inspect the sink before closing it.
 
-import std.http
 import std.text
 
 struct AddressSink {
@@ -27,7 +26,7 @@ test "Relay metrics and origin listeners report their port through a buffered wr
         var dst := AddressSink(sent: 0, refuse)
         var bytes: [256]u8 = Zero()
         var w := (&AddressOut).Writer(mut dst, mut bytes)
-        match WriteAddress(mut w, "http://127.0.0.1:35001", http.HttpVersion.Http11) {
+        match WriteAddress(mut w, "http://127.0.0.1:35001", .Http11) {
             ok(_) { Assert(!refuse && dst.sent == Line.Len()) }
             err(WriteError) { Assert(refuse && dst.sent == 0) }
         }

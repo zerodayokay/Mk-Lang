@@ -19,9 +19,11 @@ DatagramUpload(io: Io, data: []u8): UploadError!void {
     onerr source.Close()
     sink := try net.Bind(io, "127.0.0.1:0")
     onerr sink.Close()
-    try source.SetBuffers(32768, 32768)
-    try sink.SetBuffers(32768, 32768)
-    try source.SetDontFragment()
+    try {
+        source.SetBuffers(32768, 32768)
+        sink.SetBuffers(32768, 32768)
+        source.SetDontFragment()
+    }
     if !(try source.DontFragment()) { fail ShortUpload }
     try source.Connect(io, sink.LocalAddr())
     try sink.Connect(io, source.LocalAddr())

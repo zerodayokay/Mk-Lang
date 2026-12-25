@@ -6,7 +6,6 @@
 import std.fs
 import std.sim
 import std.time
-import src.clock
 import src.ui
 
 // The keys of the scripted session, as a terminal sends them: down, copy
@@ -30,7 +29,7 @@ SelfTest(sys: &System, args: &Args): int {
     defer s.Free()
     io := s.Io()
     Setup(io) else e {
-        sys.PrintErr("fm: selftest: setting up the simulated disk: {e}\n", (e)) else {}
+        sys.PrintErr("fm: selftest: setting up the simulated disk: {e}\n") else {}
         return 1
     }
     s.TermInput(Script.AsBytes(), time.Millis(5)) else {
@@ -38,23 +37,27 @@ SelfTest(sys: &System, args: &Args): int {
         return 1
     }
     // the disk fills up under the scripted copy: its write fails, and fm says so
-    s.FailNext(sim.Op.Write, sim.Fault.NoSpace)
-    o := ui.Options(left: "demo/left", right: "demo/right", zone: clock.ZoneChoice.Utc)
+    s.FailNext(.Write, .NoSpace)
+    o := ui.Options(left: "demo/left", right: "demo/right", zone: .Utc)
     var out := sys.Stdout()
     code := ui.Run(sys.heap, io, &o, mut out) else e {
-        sys.PrintErr("fm: selftest: {e}\n", (e)) else {}
+        sys.PrintErr("fm: selftest: {e}\n") else {}
         return 1
     }
-    sys.Print("selftest: exit {code}\n", (code)) else {
-        return 1
-    }
+    sys.Print("selftest: exit {code}\n") else return 1
     return 0
 }
 
 Setup(io: Io): fs.Error!void {
-    try fs.MakeDirAll(io, "demo/left/docs")
-    try fs.MakeDirAll(io, "demo/right")
-    try fs.WriteAll(io, "demo/left/notes.txt", b"Notes kept on a simulated disk, wrapped by the pager at word boundaries.\n")
-    try fs.WriteAll(io, "demo/left/todo.txt", b"- copy\n- delete\n")
-    try fs.WriteAll(io, "demo/left/docs/readme.txt", b"inside docs\n")
+    try {
+        fs.MakeDirAll(io, "demo/left/docs")
+        fs.MakeDirAll(io, "demo/right")
+        fs.WriteAll(
+            io,
+            "demo/left/notes.txt",
+            b"Notes kept on a simulated disk, wrapped by the pager at word boundaries.\n",
+        )
+        fs.WriteAll(io, "demo/left/todo.txt", b"- copy\n- delete\n")
+        fs.WriteAll(io, "demo/left/docs/readme.txt", b"inside docs\n")
+    }
 }

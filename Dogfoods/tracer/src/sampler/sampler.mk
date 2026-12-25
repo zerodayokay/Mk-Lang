@@ -30,7 +30,12 @@ Mix64(var x: u64): u64 {
 export Sampler.ForPixel(seed: u64, pixel: int, sample: int): Sampler {
     key := Mix64(seed ^ math.RotateLeft64(Cast[u64](pixel), 17))
     salt := Mix64(key ^ 0x9E3779B97F4A7C15)
-    return Sampler(state: Mix64(key +% Cast[u64](sample)), inc: salt | 1, index: Cast[u32](sample), scramble: Trunc[u32](salt >> 32))
+    return Sampler(
+        state: Mix64(key +% Cast[u64](sample)),
+        inc: salt | 1,
+        index: Cast[u32](sample),
+        scramble: Trunc[u32](salt >> 32),
+    )
 }
 
 /// The next 32 random bits: PCG-XSH-RR (O'Neill, "PCG: A Family of Simple Fast
@@ -59,9 +64,7 @@ export Sampler.Stratum(&self): f64 {
 export Sampler.Disk(mut self): (x: f64, y: f64) {
     a := 2.0 * self.Next() - 1.0
     b := 2.0 * self.Next() - 1.0
-    if a == 0.0 && b == 0.0 {
-        return (x: 0.0, y: 0.0)
-    }
+    if a == 0.0 && b == 0.0 { return (x: 0.0, y: 0.0) }
     if math.Abs(a) > math.Abs(b) {
         phi := math.Pi / 4.0 * (b / a)
         return (x: a * math.Cos(phi), y: a * math.Sin(phi))
@@ -75,7 +78,7 @@ export Sampler.Sphere(mut self): (x: f64, y: f64, z: f64) {
     z := 1.0 - 2.0 * self.Next()
     r := math.Sqrt(math.Max(0.0, 1.0 - z * z))
     phi := 2.0 * math.Pi * self.Next()
-    return (x: r * math.Cos(phi), y: r * math.Sin(phi), z: z)
+    return (x: r * math.Cos(phi), y: r * math.Sin(phi), z)
 }
 
 test "a pixel's stream does not depend on what ran before" {

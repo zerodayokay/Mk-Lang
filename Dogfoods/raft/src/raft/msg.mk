@@ -88,7 +88,7 @@ export struct Msg {
 }
 
 /// The command of a no-op entry.
-export const NoCommand: Command = Command(client: 0, seq: 0, op: Op.Noop, key: 0, arg: 0, arg2: 0)
+export const NoCommand: Command = Command(client: 0, seq: 0, op: .Noop, key: 0, arg: 0, arg2: 0)
 
 const NoEntry: Entry = Entry(term: 0, cmd: NoCommand)
 
@@ -96,10 +96,10 @@ const NoEntry: Entry = Entry(term: 0, cmd: NoCommand)
 /// O(1); allocates nothing.
 export Msg.New(kind: Kind, from: int, to: int, term: i64): Msg {
     return Msg(
-        kind: kind,
+        kind,
         from: Trunc[u8](from),
         to: Trunc[u8](to),
-        term: term,
+        term,
         last_index: 0,
         last_term: 0,
         ok: false,

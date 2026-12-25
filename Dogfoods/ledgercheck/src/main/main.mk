@@ -31,71 +31,45 @@ error Usage
 type RunError = Usage | InputError | WriteError
 
 Size(arg: str, minimum: int, maximum: int): Usage!int {
-    n := Decimal(arg) else {
-        fail Usage
-    }
-    if n < i64(minimum) || n > i64(maximum) {
-        fail Usage
-    }
+    n := Decimal(arg) else fail Usage
+    if n < i64(minimum) || n > i64(maximum) { fail Usage }
     return Cast[int](n)
 }
 
 Command(a: &Arena, args: []str): Usage|OutOfMemory!Action {
-    if args.Len() < 1 || args.Len() > 3 {
-        fail Usage
-    }
+    if args.Len() < 1 || args.Len() > 3 { fail Usage }
     match args[0] {
         "check" {
-            if args.Len() != 1 {
-                fail Usage
-            }
-            return Action.Check
+            if args.Len() != 1 { fail Usage }
+            return .Check
         }
         "receipt" {
-            if args.Len() != 1 {
-                fail Usage
-            }
-            return Action.Receipt
+            if args.Len() != 1 { fail Usage }
+            return .Receipt
         }
         "balances" {
-            if args.Len() == 1 {
-                return Action.Balances(code: none)
-            }
-            if args.Len() != 2 {
-                fail Usage
-            }
-            code := Currency(args[1]) else {
-                fail Usage
-            }
-            return Action.Balances(code: some(code))
+            if args.Len() == 1 { return .Balances(code: none) }
+            if args.Len() != 2 { fail Usage }
+            code := Currency(args[1]) else fail Usage
+            return .Balances(code: some(code))
         }
         "verify" {
-            if args.Len() != 2 {
-                fail Usage
-            }
-            expected := try DigestBytes(a, args[1]) else {
-                fail Usage
-            }
-            return Action.Verify(expected: expected)
+            if args.Len() != 2 { fail Usage }
+            expected := try DigestBytes(a, args[1]) else fail Usage
+            return .Verify(expected)
         }
         "sample" {
-            if args.Len() < 2 {
-                fail Usage
-            }
+            if args.Len() < 2 { fail Usage }
             packed := args.Len() == 3
-            if packed && args[2] != "packed" {
-                fail Usage
-            }
+            if packed && args[2] != "packed" { fail Usage }
             n := try Size(args[1], 0, SampleLimit)
-            return Action.Sample(count: n, packed: packed)
+            return .Sample(count: n, packed)
         }
         "stress" {
-            if args.Len() != 3 {
-                fail Usage
-            }
+            if args.Len() != 3 { fail Usage }
             n := try Size(args[1], 0, TransferLimit)
             chunk := try Size(args[2], 1, ChunkLimit)
-            return Action.Stress(count: n, chunk: chunk)
+            return .Stress(count: n, chunk)
         }
         _ { fail Usage }
     }
@@ -149,7 +123,7 @@ Explain(w: mut Writer, error_value: RunError): WriteError!int {
             return 2
         }
         Rejected(line, reason) {
-            try Print(w, "line {line} {reason}\n", (line, reason))
+            try Print(w, "line {line} {reason}\n")
             return 3
         }
         ReadError {

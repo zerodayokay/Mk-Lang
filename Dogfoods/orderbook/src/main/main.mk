@@ -19,7 +19,7 @@ export Main(sys: &System): int {
     var err := sys.Stderr()
     o := ParseArgs(sys.args[1..], mut err) else return 2
     if o.help {
-        sys.Print("{text}", (text: Usage)) else return 4
+        sys.Print("{Usage}") else return 4
         return 0
     }
     Run(sys, &o) else e {
@@ -58,7 +58,7 @@ Run(sys: &System, o: &Options): Exit!void {
 
 /// Writes `error: <msg>` and gives the Exit to fail with.
 Fatal(sys: &System, msg: str, code: int): Exit {
-    sys.PrintErr("error: {msg}\n", (msg)) else {}
+    sys.PrintErr("error: {msg}\n") else {}
     return Exit(code)
 }
 
@@ -67,11 +67,11 @@ Fatal(sys: &System, msg: str, code: int): Exit {
 /// it. Fails, reported, when the file is missing or a directory.
 FeedBound(sys: &System, path: str): Exit!int {
     info := fs.Stat(sys.io, path) else e {
-        sys.PrintErr("error: cannot read {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("error: cannot read {path}: {e}\n") else {}
         fail Exit(code: 4)
     }
-    if info.kind == fs.Kind.Dir { // a directory opens; say why it cannot be read
-        sys.PrintErr("error: cannot read {path}: IsDirectory\n", (path)) else {}
+    if info.kind == .Dir { // a directory opens; say why it cannot be read
+        sys.PrintErr("error: cannot read {path}: IsDirectory\n") else {}
         fail Exit(code: 4)
     }
     return Cast[int](info.size / 3) + 1
@@ -94,11 +94,8 @@ Opening(sys: &System, o: &Options, arena: &Arena): Exit!sheet.Opening from arena
 /// `co`'s limits.
 CsvFailure(sys: &System, path: str, e: csv.Error, co: &csv.Options): Exit {
     var err := sys.Stderr()
-    match e {
-        ReadError {
-            err.Str("error: ") else {}
-        }
-        _ {}
+    if e is ReadError {
+        err.Str("error: ") else {}
     }
     sheet.DescribeCsv(mut err, path, e, co) else {}
     err.Str("\n") else {}
@@ -166,7 +163,7 @@ ReplayFile(
     rbuf := scratch.Slice[u8](64 * 1024) else fail Fatal(sys, "out of memory", 5)
     cbuf := scratch.Slice[u8](64 * 1024) else fail Fatal(sys, "out of memory", 5)
     var f := fs.Open(sys.io, path) else e {
-        sys.PrintErr("error: cannot read {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("error: cannot read {path}: {e}\n") else {}
         fail Exit(code: 4)
     }
     onerr f.Abandon()
@@ -187,7 +184,7 @@ ReplayFile(
         try Step(sys, o, a, engine, cmd, counting, seen, out)
     }
     f.Close(sys.io) else e {
-        sys.PrintErr("error: cannot read {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("error: cannot read {path}: {e}\n") else {}
         fail Exit(code: 4)
     }
 }
@@ -209,19 +206,17 @@ Step(
         limit := o.memory_limit else { 0 }
         sys.PrintErr(
             "error: out of memory at command {n}: the engine's {limit}-byte limit is spent ({used} bytes live)\n",
-            (n, limit, used: counting.Bytes()),
+            (used: counting.Bytes()),
         ) else {}
         fail Exit(code: 5)
     }
-    if !o.trace {
-        return
-    }
+    if !o.trace { return }
     all := engine.Trades().All()
     if *seen > all.Len() {
         *seen = all.Len()
     }
     for f in all[*seen..] {
-        Print(out, "fill {f}\n", (f)) else fail Exit(code: 4)
+        Print(out, "fill {f}\n") else fail Exit(code: 4)
     }
     *seen = all.Len()
 }
@@ -230,9 +225,7 @@ Step(
 Synthesize(sys: &System, o: &Options): Exit!void {
     var out := sys.Stdout()
     n := o.synth else { 0 }
-    Print(mut out, "# orderbook synth --synth {n} --seed {seed}\n", (n, seed: o.seed)) else {
-        fail Exit(code: 4)
-    }
+    Print(mut out, "# orderbook synth --synth {n} --seed {o.seed}\n") else fail Exit(code: 4)
     for cmd in feed.Synth.New(n, o.seed) {
         feed.WriteLine(mut out, &cmd) else fail Exit(code: 4)
     }

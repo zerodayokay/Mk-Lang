@@ -73,8 +73,14 @@ GrayN[const N: int, const M: int](src: []u8, dst: mut []u8)
         kr := simd.Vec[u8, N].Splat(77)
         kg := simd.Vec[u8, N].Splat(150)
         kb := simd.Vec[u8, N].Splat(29)
-        lo := r.MulWidenLo[u16, M](kr) +% g.MulWidenLo[u16, M](kg) +% b.MulWidenLo[u16, M](kb) +% half
-        hi := r.MulWidenHi[u16, M](kr) +% g.MulWidenHi[u16, M](kg) +% b.MulWidenHi[u16, M](kb) +% half
+        lo := r.MulWidenLo[
+            u16,
+            M,
+        ](kr) +% g.MulWidenLo[u16, M](kg) +% b.MulWidenLo[u16, M](kb) +% half
+        hi := r.MulWidenHi[
+            u16,
+            M,
+        ](kr) +% g.MulWidenHi[u16, M](kg) +% b.MulWidenHi[u16, M](kb) +% half
         (lo >> 8).NarrowSat[u8, N](hi >> 8).CopyTo(dst, x)
         x += N
     }
@@ -116,8 +122,14 @@ HalfN[const N: int, const M: int](top: []u8, bottom: []u8, dst: mut []u8, channe
             to := t0.DeinterleaveOdd(t1)
             be := b0.DeinterleaveEven(b1)
             bo := b0.DeinterleaveOdd(b1)
-            lo := te.WidenLo[u16, M]() +% to.WidenLo[u16, M]() +% be.WidenLo[u16, M]() +% bo.WidenLo[u16, M]() +% two
-            hi := te.WidenHi[u16, M]() +% to.WidenHi[u16, M]() +% be.WidenHi[u16, M]() +% bo.WidenHi[u16, M]() +% two
+            lo := te.WidenLo[
+                u16,
+                M,
+            ]() +% to.WidenLo[u16, M]() +% be.WidenLo[u16, M]() +% bo.WidenLo[u16, M]() +% two
+            hi := te.WidenHi[
+                u16,
+                M,
+            ]() +% to.WidenHi[u16, M]() +% be.WidenHi[u16, M]() +% bo.WidenHi[u16, M]() +% two
             (lo >> 2).NarrowSat[u8, N](hi >> 2).CopyTo(dst, x)
             x += N
         }

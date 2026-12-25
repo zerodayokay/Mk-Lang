@@ -33,9 +33,7 @@ struct WordsState {
 /// Runs `textkit words` with `args`. Returns the exit status.
 export Words(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str): int {
     synopsis := "words [--marks | --count] [--hex] [--buffer n] [file...]"
-    if input.WantsHelp(args) {
-        return input.Help(s, synopsis, WordsOptions.Usage)
-    }
+    if input.WantsHelp(args) { return input.Help(s, synopsis, WordsOptions.Usage) }
     opts := WordsOptions.Parse(c.arena, args) else e {
         return input.BadArgs(s, "words", args, &e, WordsOptions.Usage)
     }
@@ -47,16 +45,42 @@ export Words(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str
         return input.Usage
     }
     if opts.marks {
-        var marks := MarksState(unit: Unit.Word, hex: opts.hex, size: size, bad: 0)
-        status := input.ForEach(c, s, stdin, opts.files, size, mut marks, fn(ctx: &input.Ctx, state: mut MarksState, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try MarksInput(ctx, state, streams, reader, name_of) })
+        var marks := MarksState(unit: .Word, hex: opts.hex, size, bad: 0)
+        status := input.ForEach(
+            c,
+            s,
+            stdin,
+            opts.files,
+            size,
+            mut marks,
+            fn(
+                ctx: &input.Ctx,
+                state: mut MarksState,
+                streams: mut input.Streams,
+                reader: mut Reader,
+                name_of: str,
+            ): input.Error!void { try MarksInput(ctx, state, streams, reader, name_of) },
+        )
         return if marks.bad > 0 { input.Worse(status, input.Failed) } else { status }
     }
-    var st := WordsState(count: opts.count, hex: opts.hex, size: size, words: 0, bad: 0)
-    var status := input.ForEach(c, s, stdin, opts.files, size, mut st, fn(ctx: &input.Ctx, state: mut WordsState, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try WordsInput(ctx, state, streams, reader, name_of) })
+    var st := WordsState(count: opts.count, hex: opts.hex, size, words: 0, bad: 0)
+    var status := input.ForEach(
+        c,
+        s,
+        stdin,
+        opts.files,
+        size,
+        mut st,
+        fn(
+            ctx: &input.Ctx,
+            state: mut WordsState,
+            streams: mut input.Streams,
+            reader: mut Reader,
+            name_of: str,
+        ): input.Error!void { try WordsInput(ctx, state, streams, reader, name_of) },
+    )
     if st.count {
-        Print(mut s.out, "{n}\n", (n: st.words)) else {
-            return input.Failed
-        }
+        Print(mut s.out, "{st.words}\n") else return input.Failed
     }
     if st.bad > 0 {
         status = input.Worse(status, input.Failed)
@@ -68,12 +92,17 @@ export Words(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str
 /// them. A word is a segment between two word boundaries that is not white
 /// space alone, so punctuation marks are words too: std.text gives no
 /// letter or digit property to tell them apart.
-WordsInput(c: &input.Ctx, st: mut WordsState, s: mut input.Streams, r: mut Reader, name: str): input.Error!void {
+WordsInput(
+    c: &input.Ctx,
+    st: mut WordsState,
+    s: mut input.Streams,
+    r: mut Reader,
+    name: str,
+): input.Error!void {
     var scratch := try Arena.New(c.heap)
     defer scratch.Free()
     var lines := try input.LineSource.New(c.arena, r, st.size)
-    for {
-        line := try lines.Next(&scratch) else { break }
+    for line := try lines.Next(&scratch) {
         decoded := normal.Decode(&scratch, line, st.hex) else e {
             input.ReportAt(s, name, lines.LineNumber(), &e)
             st.bad += 1
@@ -81,12 +110,10 @@ WordsInput(c: &input.Ctx, st: mut WordsState, s: mut input.Streams, r: mut Reade
             continue
         }
         var start := 0
-        for end in BoundsOf(decoded, Unit.Word) {
+        for end in BoundsOf(decoded, .Word) {
             segment := decoded[start..end]
             start = end
-            if segment.Trim().Len() == 0 {
-                continue
-            }
+            if segment.Trim().Len() == 0 { continue }
             st.words += 1
             if !st.count {
                 try WriteSegment(mut s.out, segment, st.hex)

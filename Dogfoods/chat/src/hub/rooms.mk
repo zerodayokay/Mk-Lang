@@ -47,9 +47,7 @@ export Room.Has(&self, slot: int): bool {
 /// The first member slot after `after`, or `none`. Start at -1. Panics for
 /// smaller values. O(words scanned). Allocates nothing.
 export Room.NextMember(&self, after: int): ?int {
-    if after >= MaxClients - 1 {
-        return none
-    }
+    if after >= MaxClients - 1 { return none }
     return coll.NextSetBit(self.members[..], MaxClients, after + 1)
 }
 
@@ -83,9 +81,7 @@ export Rooms.New(): Rooms {
 /// The index of the room called `name`. O(rooms).
 export Rooms.Find(&self, name: str): ?int {
     for i in 0..self.used {
-        if self.rooms[i].name.Str() == name {
-            return some(i)
-        }
+        if self.rooms[i].name.Str() == name { return some(i) }
     }
     return none
 }
@@ -103,12 +99,8 @@ export Rooms.Len(&self): int {
 /// Makes the room `name` with `topic` if it does not exist, and returns its
 /// index. Fails with `TooManyRooms` past `MaxRooms`.
 export Rooms.Ensure(mut self, name: str, topic: str): TooManyRooms!int {
-    if i := self.Find(name) {
-        return i
-    }
-    if self.used == MaxRooms {
-        fail TooManyRooms
-    }
+    if i := self.Find(name) { return i }
+    if self.used == MaxRooms { fail TooManyRooms }
     i := self.used
     self.rooms[i].name = proto.Name.Of(name)
     self.rooms[i].SetTopic(topic)
@@ -125,9 +117,7 @@ export Rooms.Nick(&self, slot: int): str from self {
 /// holds it. O(clients).
 export Rooms.SetNick(mut self, slot: int, nick: str): NickInUse!void {
     for i, n in &self.nicks {
-        if i != slot && n.Str() == nick {
-            fail NickInUse
-        }
+        if i != slot && n.Str() == nick { fail NickInUse }
     }
     self.nicks[slot] = proto.Name.Of(nick)
 }
@@ -135,27 +125,21 @@ export Rooms.SetNick(mut self, slot: int, nick: str): NickInUse!void {
 /// The slot that holds `nick`. O(clients).
 export Rooms.SlotOf(&self, nick: str): NoSuchNick!int {
     for i, n in &self.nicks {
-        if n.Str() == nick {
-            return i
-        }
+        if n.Str() == nick { return i }
     }
     fail NoSuchNick
 }
 
 /// Adds `slot` to room `i`. Fails with `AlreadyMember`.
 export Rooms.Join(mut self, i: int, slot: int): AlreadyMember!void {
-    if self.rooms[i].Has(slot) {
-        fail AlreadyMember
-    }
+    if self.rooms[i].Has(slot) { fail AlreadyMember }
     self.rooms[i].members[slot / 64] |= Cast[u64](1) << Cast[u64](slot % 64)
     self.rooms[i].count += 1
 }
 
 /// Removes `slot` from room `i`. Fails with `NotMember`.
 export Rooms.Part(mut self, i: int, slot: int): NotMember!void {
-    if !self.rooms[i].Has(slot) {
-        fail NotMember
-    }
+    if !self.rooms[i].Has(slot) { fail NotMember }
     self.rooms[i].members[slot / 64] &= ~(Cast[u64](1) << Cast[u64](slot % 64))
     self.rooms[i].count -= 1
 }

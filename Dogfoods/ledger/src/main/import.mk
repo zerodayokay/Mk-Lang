@@ -19,14 +19,18 @@ struct Receipt {
 }
 
 Receipt.Write(&self, out: mut Writer): WriteError!void {
-    try Print(out, "read {n}, added {a}, duplicates {d}, rounded {r}\n",
-        (n: self.read, a: self.added, d: self.repeated, r: self.rounded))
+    try Print(
+        out,
+        "read {self.read}, added {self.added}, duplicates {self.repeated}, rounded {self.rounded}\n",
+    )
 }
 
 ConfigureWriter(a: &Arena, io: Io, db: &sqlite.Db): StorageError!void {
-    try db.EnableWal(io, sqlite.SyncMode.Full)
-    try db.Exec(io, "PRAGMA cache_size=-512")
-    _ = try MigrateSQLite(a, io, db, &Schema)
+    try {
+        db.EnableWal(io, .Full)
+        db.Exec(io, "PRAGMA cache_size=-512")
+        _ = MigrateSQLite(a, io, db, &Schema)
+    }
 }
 
 // During rehearsal the input is still a real file. Its Io need not

@@ -16,20 +16,20 @@ test "headless sketch contact end includes the last point and ignores unrelated 
         sys,
         mut ap,
         mut px,
-        window.EventKind.Touch(phase: window.TouchPhase.Begin, x: 2.0, y: 2.0, id: 8),
+        .Touch(phase: .Begin, x: 2.0, y: 2.0, id: 8),
     )
     try Feed(
         sys,
         mut ap,
         mut px,
-        window.EventKind.Touch(phase: window.TouchPhase.Cancel, x: 2.0, y: 2.0, id: 7),
+        .Touch(phase: .Cancel, x: 2.0, y: 2.0, id: 7),
     )
     Assert(ap.touch.Must() == 8)
     try Feed(
         sys,
         mut ap,
         mut px,
-        window.EventKind.Touch(phase: window.TouchPhase.End, x: 23.0, y: 2.0, id: 8),
+        .Touch(phase: .End, x: 23.0, y: 2.0, id: 8),
     )
     Assert(ap.touch.IsNone() && ap.doc.Counts().strokes == 1)
     for x in 2..24 { Assert(px[(2 * 32 + x) * 4] == 0) }
@@ -37,9 +37,9 @@ test "headless sketch contact end includes the last point and ignores unrelated 
         sys,
         mut ap,
         mut px,
-        window.EventKind.Touch(phase: window.TouchPhase.Begin, x: 4.0, y: 20.0, id: 10),
+        .Touch(phase: .Begin, x: 4.0, y: 20.0, id: 10),
     )
-    try Feed(sys, mut ap, mut px, window.EventKind.Focus(on: false))
+    try Feed(sys, mut ap, mut px, .Focus(on: false))
     Assert(ap.touch.IsNone() && ap.doc.Counts().strokes == 1)
     Assert(px[(20 * 32 + 4) * 4] == 255)
 }
@@ -47,12 +47,12 @@ test "headless sketch contact end includes the last point and ignores unrelated 
 test "headless sketch copies whole captions and pastes one line on a scalar boundary" (sys: &System) {
     var d := doc.NewDoc(sys.arena, 32, 32)
     var clip := Clipboard.New()
-    try clip.Local(mut d, Edit.Paste)
+    try clip.Local(mut d, .Paste)
     try PasteText(mut d, "a\tbé\r\nnext")
     Assert(d.CaptionText() == "abé")
-    try clip.Local(mut d, Edit.Copy)
+    try clip.Local(mut d, .Copy)
     d.Backspace()
-    try clip.Local(mut d, Edit.Paste)
+    try clip.Local(mut d, .Paste)
     Assert(d.CaptionText() == "ababé")
     for d.caption.Len() < doc.MaxCaption - 1 { try d.Type('x') }
     try PasteText(mut d, "é")
@@ -63,7 +63,7 @@ test "headless sketch copies whole captions and pastes one line on a scalar boun
 
 test "headless sketch shortcuts require a deliberate chord and scale the IME caret" {
     var mods := NoMods
-    for key in [window.Key.KeyC, window.Key.KeyV] {
+    for key in [window.Key.KeyC, .KeyV] {
         mods.ctrl = false
         for down in [false, true] {
             for repeat in [false, true] {

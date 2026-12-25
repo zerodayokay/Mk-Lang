@@ -34,12 +34,8 @@ export SobelAt(f: &Frame, y: int, i: int, mode: int): u8 {
     gy := int(p[down + l]) + 2 * int(p[down + m]) + int(p[down + r]) - int(p[up + l]) - 2 * int(p[up + m]) - int(p[up + r])
     ax := math.Max(gx, -gx)
     ay := math.Max(gy, -gy)
-    if mode == SobelL1 {
-        return Trunc[u8](math.Min(ax + ay, f.maxval))
-    }
-    if mode == SobelMax {
-        return Trunc[u8](math.Min(math.Max(ax, ay), f.maxval))
-    }
+    if mode == SobelL1 { return Trunc[u8](math.Min(ax + ay, f.maxval)) }
+    if mode == SobelMax { return Trunc[u8](math.Min(math.Max(ax, ay), f.maxval)) }
     root := Cast[f32](math.Sqrt(Cast[f64](gx * gx + gy * gy)))
     return RoundSample(math.Min(root, Cast[f32](f.maxval)))
 }
@@ -84,9 +80,7 @@ SobelN[const N: int](f: &Frame, y: int, dst: mut []u8, mode: int)
     ftop := simd.Vec[f32, N].Splat(Cast[f32](f.maxval))
     var i := math.Min(N, row)
     for i < row {
-        if i + N + ch > row {
-            break
-        }
+        if i + N + ch > row { break }
         u := simd.Vec[u8, N].FromSlice(p, up + i)
         m := simd.Vec[u8, N].FromSlice(p, mid + i)
         d := simd.Vec[u8, N].FromSlice(p, down + i)

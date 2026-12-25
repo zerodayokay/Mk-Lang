@@ -60,7 +60,7 @@ export Machine.New(a: &Alloc, settings: Settings): Machine {
         words: HeapList[u64].New(a),
         items: HeapList[Item].New(a),
         vars: TextMap[Kept].New(a),
-        settings: settings,
+        settings,
     )
 }
 
@@ -112,7 +112,7 @@ export Machine.Store(mut self, a: &Alloc into self, name: str, v: &big.Int): Out
     var words := HeapList[u64].New(a)
     onerr words.Free(a)
     try words.Extend(a, v.Words())
-    kept := Kept(neg: v.Sign() < 0, words: words)
+    kept := Kept(neg: v.Sign() < 0, words)
     onerr kept.Free(a)
     try self.vars.Set(a, name, kept)
 }
@@ -120,9 +120,7 @@ export Machine.Store(mut self, a: &Alloc into self, name: str, v: &big.Int): Out
 /// Recall is a copy in a of the variable name, or none when it is not set.
 /// O(words); allocates them in a.
 export Machine.Recall(&self, a: &Arena, name: str): OutOfMemory!?big.Int from a {
-    entry := self.vars.Get(name) else {
-        return none
-    }
+    entry := self.vars.Get(name) else return none
     kept := big.FromWords(entry.words[..], entry.neg)
     return some(try kept.Clone(a))
 }

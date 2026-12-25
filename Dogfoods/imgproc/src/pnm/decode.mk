@@ -55,15 +55,11 @@ Cursor.Decimal(mut self): ?int {
     start := self.pos
     var n := 0
     for self.pos < self.data.Len() && IsDigit(self.data[self.pos]) {
-        if self.pos - start == 9 {
-            return none
-        }
+        if self.pos - start == 9 { return none }
         n = n * 10 + int(self.data[self.pos] - b'0')
         self.pos += 1
     }
-    if self.pos == start {
-        return none
-    }
+    if self.pos == start { return none }
     return some(n)
 }
 
@@ -71,12 +67,8 @@ Cursor.Decimal(mut self): ?int {
 Cursor.Field(mut self): BadHeader!int {
     self.SkipSpace()
     at := self.pos
-    n := self.Decimal() else {
-        fail BadHeader(offset: at)
-    }
-    if n == 0 {
-        fail BadHeader(offset: at)
-    }
+    n := self.Decimal() else fail BadHeader(offset: at)
+    if n == 0 { fail BadHeader(offset: at) }
     return n
 }
 
@@ -84,23 +76,17 @@ Cursor.Field(mut self): BadHeader!int {
 /// Fails with the error naming the first fault found. O(n) in the file size;
 /// allocates the samples from `a`.
 export Decode(a: &Alloc, data: []u8): Error!Image from a {
-    if data.Len() < 2 || data[0] != b'P' {
-        fail BadMagic
-    }
+    if data.Len() < 2 || data[0] != b'P' { fail BadMagic }
     kind := data[1]
-    if kind != b'2' && kind != b'3' && kind != b'5' && kind != b'6' {
-        fail BadMagic
-    }
+    if kind != b'2' && kind != b'3' && kind != b'5' && kind != b'6' { fail BadMagic }
     channels := if kind == b'3' || kind == b'6' { 3 } else { 1 }
-    var c := Cursor(data: data, pos: 2)
+    var c := Cursor(data, pos: 2)
     width := try c.Field()
     height := try c.Field()
     maxval := try c.Field()
-    if maxval > 255 {
-        fail WideSamples(maxval: maxval)
-    }
+    if maxval > 255 { fail WideSamples(maxval) }
     if width > MaxSide || height > MaxSide || width * height * channels > MaxSamples {
-        fail TooLarge(width: width, height: height)
+        fail TooLarge(width, height)
     }
     var img := try Image.New(a, width, height, channels, maxval)
     onerr img.Free(a)
@@ -114,21 +100,15 @@ export Decode(a: &Alloc, data: []u8): Error!Image from a {
 
 /// Copies raw samples, which start after the one whitespace byte at `pos`.
 ReadRaw(data: &[]u8, pos: int, img: mut Image): BadHeader|BadSample|Truncated!void {
-    if pos >= data.Len() || !IsSpace(data[pos]) {
-        fail BadHeader(offset: pos)
-    }
+    if pos >= data.Len() || !IsSpace(data[pos]) { fail BadHeader(offset: pos) }
     start := pos + 1
     maxval := img.maxval
     dst := img.SamplesMut()
     have := data.Len() - start
-    if have < dst.Len() {
-        fail Truncated(expected: dst.Len(), got: have)
-    }
+    if have < dst.Len() { fail Truncated(expected: dst.Len(), got: have) }
     dst.CopyFrom(data[start..start + dst.Len()])
     for i, b in dst {
-        if int(b) > maxval {
-            fail BadSample(offset: start + i)
-        }
+        if int(b) > maxval { fail BadSample(offset: start + i) }
     }
 }
 
@@ -138,16 +118,10 @@ ReadAscii(c: mut Cursor, img: mut Image): BadSample|Truncated!void {
     dst := img.SamplesMut()
     for i in 0..dst.Len() {
         c.SkipSpace()
-        if c.pos >= c.data.Len() {
-            fail Truncated(expected: dst.Len(), got: i)
-        }
+        if c.pos >= c.data.Len() { fail Truncated(expected: dst.Len(), got: i) }
         at := c.pos
-        n := c.Decimal() else {
-            fail BadSample(offset: at)
-        }
-        if n > maxval {
-            fail BadSample(offset: at)
-        }
+        n := c.Decimal() else fail BadSample(offset: at)
+        if n > maxval { fail BadSample(offset: at) }
         dst[i] = Trunc[u8](n)
     }
 }

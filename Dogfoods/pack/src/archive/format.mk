@@ -108,30 +108,18 @@ export EncodeHeader(h: &Header): [12]u8 {
 /// for another version and `BadHeader` for a nonzero reserved byte or a
 /// manifest length past `MaxManifest`. O(1).
 export DecodeHeader(b: []u8): NotArchive|Unsupported|Cut|BadHeader!Header {
-    if b.Len() < 4 || !IsMagic(b) {
-        fail NotArchive
-    }
-    if b.Len() < HeaderLen {
-        fail Cut(section: Section.Header)
-    }
-    if b[4] != Version {
-        fail Unsupported(version: int(b[4]))
-    }
-    if b[5] & ~FlagSigned != 0 || b[6] != 0 || b[7] != 0 {
-        fail BadHeader
-    }
+    if b.Len() < 4 || !IsMagic(b) { fail NotArchive }
+    if b.Len() < HeaderLen { fail Cut(section: .Header) }
+    if b[4] != Version { fail Unsupported(version: int(b[4])) }
+    if b[5] & ~FlagSigned != 0 || b[6] != 0 || b[7] != 0 { fail BadHeader }
     n := int(U32(b[8..12]))
-    if n == 0 || n > MaxManifest {
-        fail BadHeader
-    }
+    if n == 0 || n > MaxManifest { fail BadHeader }
     return Header(signed: b[5] & FlagSigned != 0, manifest_len: n)
 }
 
 IsMagic(b: []u8): bool {
     for i in 0..4 {
-        if b[i] != Magic.Byte(i) {
-            return false
-        }
+        if b[i] != Magic.Byte(i) { return false }
     }
     return true
 }

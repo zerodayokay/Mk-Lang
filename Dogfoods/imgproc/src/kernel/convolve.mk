@@ -27,7 +27,7 @@ struct Span {
 InteriorOf(f: &Frame, k: &Kernel): Span {
     row := f.Row()
     lo := math.Min(k.size / 2 * f.channels, row)
-    return Span(lo: lo, hi: math.Max((f.width - k.size / 2) * f.channels, lo))
+    return Span(lo, hi: math.Max((f.width - k.size / 2) * f.channels, lo))
 }
 
 /// Writes the edge bytes of output row `dy`, outside `s`, by the scalar rule.
@@ -43,7 +43,14 @@ Edges(f: &Frame, k: &Kernel, y0: int, dy: int, s: Span, dst: mut []u8, scratch: 
 
 /// Clamps, rounds and stores N convolved samples at `dst[at..]`, the first
 /// `left` of them when fewer than N remain in the interior.
-Finish[const N: int](acc: simd.Vec[f32, N], k: &Kernel, maxval: int, dst: mut []u8, at: int, left: int)
+Finish[const N: int](
+    acc: simd.Vec[f32, N],
+    k: &Kernel,
+    maxval: int,
+    dst: mut []u8,
+    at: int,
+    left: int,
+)
     requires N == 4 || N == 8 || N == 16
 {
     zero := simd.Vec[f32, N].Zero()
@@ -75,7 +82,11 @@ ConvolveN[const N: int](f: &Frame, k: &Kernel, y0: int, dst: mut []u8, scratch: 
             for ky in 0..k.size {
                 base := f.ClampY(y0 + dy + ky - r) * row + i - s.lo
                 for kx in 0..k.size {
-                    p := simd.Vec[u8, N].FromSliceOr(f.samples, base + kx * f.channels, zero8).Cast[f32]()
+                    p := simd.Vec[u8, N].FromSliceOr(
+                        f.samples,
+                        base + kx * f.channels,
+                        zero8,
+                    ).Cast[f32]()
                     acc = acc + p * simd.Vec[f32, N].Splat(k.weights[ky * k.size + kx])
                 }
             }
@@ -103,7 +114,11 @@ ConvolveFusedN[const N: int](f: &Frame, k: &Kernel, y0: int, dst: mut []u8, scra
             for ky in 0..k.size {
                 base := f.ClampY(y0 + dy + ky - r) * row + i - s.lo
                 for kx in 0..k.size {
-                    p := simd.Vec[u8, N].FromSliceOr(f.samples, base + kx * f.channels, zero8).Cast[f32]()
+                    p := simd.Vec[u8, N].FromSliceOr(
+                        f.samples,
+                        base + kx * f.channels,
+                        zero8,
+                    ).Cast[f32]()
                     acc = p.Fma(simd.Vec[f32, N].Splat(k.weights[ky * k.size + kx]), acc)
                 }
             }

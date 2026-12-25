@@ -21,10 +21,12 @@ WriteAtomic(io: Io, path: str, tmp: str, data: []u8): fs.Error!void {
     var f := try fs.Create(io, tmp)
     onerr f.Abandon()
     onerr fs.Remove(io, tmp) else {}
-    try f.WriteAll(io, data)
-    try f.Sync(io)
-    try f.Close(io)
-    try fs.Rename(io, tmp, path)
+    try {
+        f.WriteAll(io, data)
+        f.Sync(io)
+        f.Close(io)
+        fs.Rename(io, tmp, path)
+    }
 }
 
 /// Writes the image where the options say: standard output for `-`, else
@@ -35,7 +37,7 @@ Save(sys: &System, a: &Arena, path: str, data: []u8): fs.Error|OutOfMemory|Write
         try out.Bytes(data)
         return
     }
-    tmp := try a.Fmt("{path}.tmp", (path))
+    tmp := try a.Fmt("{path}.tmp")
     try WriteAtomic(sys.io, path, tmp, data)
 }
 
@@ -43,12 +45,18 @@ Save(sys: &System, a: &Arena, path: str, data: []u8): fs.Error|OutOfMemory|Write
 /// next write fails with it and the error is returned; without, the disk
 /// crashes after a seeded number of operations and restarts, and the output
 /// must then hold the whole image or nothing (`Torn` otherwise). O(n).
-Simulate(a: &Arena, seed: u64, fault: ?sim.Fault, path: str, data: []u8): Torn|fs.Error|OutOfMemory!void {
+Simulate(
+    a: &Arena,
+    seed: u64,
+    fault: ?sim.Fault,
+    path: str,
+    data: []u8,
+): Torn|fs.Error|OutOfMemory!void {
     var s := try sim.Sim.New(a, seed)
     defer s.Free()
-    tmp := try a.Fmt("{path}.tmp", (path))
+    tmp := try a.Fmt("{path}.tmp")
     if f := fault {
-        s.FailNext(sim.Op.Write, f)
+        s.FailNext(.Write, f)
         try WriteAtomic(s.Io(), path, tmp, data)
         return
     }
@@ -65,12 +73,8 @@ Simulate(a: &Arena, seed: u64, fault: ?sim.Fault, path: str, data: []u8): Torn|f
             }
         }
     }
-    if back.Len() != data.Len() {
-        fail Torn
-    }
+    if back.Len() != data.Len() { fail Torn }
     for i, b in back {
-        if b != data[i] {
-            fail Torn
-        }
+        if b != data[i] { fail Torn }
     }
 }

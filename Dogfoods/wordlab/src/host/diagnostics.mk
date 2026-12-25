@@ -41,7 +41,7 @@ Observe(c: &runtime.FaultContext): runtime.FaultAction {
         runtime.FaultKind.Illegal { 3 }
     }
     Category.Store(n, atomic.Release)
-    return runtime.FaultAction.Pass
+    return .Pass
 }
 
 /// Exercise a copy of a recorded sample. Check the program counter, stack

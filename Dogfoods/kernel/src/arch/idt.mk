@@ -98,10 +98,13 @@ export BreakpointHits(): i64 {
 
 /// The fault that started the current panic, if a CPU fault started it.
 export LastFault(): ?FaultReport {
-    if !Faulted.Load() {
-        return none
-    }
-    return some(FaultReport(vector: FaultVector.Load(atomic.Acquire), code: FaultCode.Load(atomic.Acquire), rip: FaultRip.Load(atomic.Acquire), address: FaultCr2.Load(atomic.Acquire)))
+    if !Faulted.Load() { return none }
+    return some(FaultReport(
+        vector: FaultVector.Load(atomic.Acquire),
+        code: FaultCode.Load(atomic.Acquire),
+        rip: FaultRip.Load(atomic.Acquire),
+        address: FaultCr2.Load(atomic.Acquire),
+    ))
 }
 
 OnTimer() {
@@ -268,7 +271,16 @@ naked FaultEntry() {
 
 /// The addresses of the stubs, in one asm so the IDT is filled from one
 /// read of each.
-StubAddresses(): (timer: u64, serial: u64, breakpoint: u64, spurious: u64, divide: u64, invalid: u64, protection: u64, page: u64) {
+StubAddresses(): (
+    timer: u64,
+    serial: u64,
+    breakpoint: u64,
+    spurious: u64,
+    divide: u64,
+    invalid: u64,
+    protection: u64,
+    page: u64,
+) {
     var t: u64 = 0
     var r: u64 = 0
     var b: u64 = 0
@@ -289,7 +301,16 @@ StubAddresses(): (timer: u64, serial: u64, breakpoint: u64, spurious: u64, divid
             lea {f}, [rip + {fs}]
             """, t: out(reg) t, r: out(reg) r, b: out(reg) b, s: out(reg) s, d: out(reg) d, i: out(reg) i, p: out(reg) p, f: out(reg) f, ts: sym TimerStub, rs: sym SerialStub, bs: sym BreakpointStub, ss: sym SpuriousStub, ds: sym DivideStub, os: sym InvalidOpcodeStub, ps: sym ProtectionStub, fs: sym PageFaultStub, options(pure, nomem, nostack, preserves_flags))
     }
-    return (timer: t, serial: r, breakpoint: b, spurious: s, divide: d, invalid: i, protection: p, page: f)
+    return (
+        timer: t,
+        serial: r,
+        breakpoint: b,
+        spurious: s,
+        divide: d,
+        invalid: i,
+        protection: p,
+        page: f,
+    )
 }
 
 SetGate(base: *u64, vector: u8, stub: u64) {

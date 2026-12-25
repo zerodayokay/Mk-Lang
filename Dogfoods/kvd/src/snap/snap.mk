@@ -63,24 +63,16 @@ export struct Entry {
 /// that every index offset points inside the entries. O(n); allocates
 /// nothing.
 export Check(data: []u8): Error!View from data {
-    if data.Len() < HeaderSize + 4 {
-        fail NotSnapshot
-    }
+    if data.Len() < HeaderSize + 4 { fail NotSnapshot }
     magic := str.From(data[..8]) else fail NotSnapshot
     sum := binary.Little.U32(data, 32) else fail NotSnapshot
-    if magic != Magic || sum != hash.Crc32(data[..32]) {
-        fail NotSnapshot
-    }
+    if magic != Magic || sum != hash.Crc32(data[..32]) { fail NotSnapshot }
     n := binary.Little.U64(data, 24) else fail NotSnapshot
     end := data.Len() - 4
-    if n > Cast[u64](end - HeaderSize) / 8 {
-        fail Damaged(offset: 24)
-    }
+    if n > Cast[u64](end - HeaderSize) / 8 { fail Damaged(offset: 24) }
     count := Cast[int](n)
     trailer := binary.Little.U32(data, end) else fail Damaged(offset: i64(end))
-    if trailer != hash.Crc32(data[HeaderSize..end]) {
-        fail Damaged(offset: i64(end))
-    }
+    if trailer != hash.Crc32(data[HeaderSize..end]) { fail Damaged(offset: i64(end)) }
     first := HeaderSize + 8 * count
     var index := binary.Cursor.New(data[HeaderSize..first], binary.Little)
     for i in 0..count {
@@ -91,9 +83,7 @@ export Check(data: []u8): Error!View from data {
             fail Damaged(offset: slot)
         }
         at := Cast[int](offset)
-        if EntryBytes(data[at..end]).IsNone() {
-            fail Damaged(offset: i64(at))
-        }
+        if EntryBytes(data[at..end]).IsNone() { fail Damaged(offset: i64(at)) }
     }
     return View(data, count)
 }
@@ -133,9 +123,7 @@ View.Offset(&self, i: int): int {
 
 /// Entry i in key order, or none for a missing index or invalid UTF-8.
 export View.Entry(&self, i: int): ?Entry from self.data {
-    if i < 0 || i >= self.count {
-        return none
-    }
+    if i < 0 || i >= self.count { return none }
     at := self.Offset(i)
     bytes := EntryBytes(self.data[at..self.data.Len() - 4]) else return none
     key := str.From(bytes.key) else return none
@@ -151,9 +139,7 @@ export View.Find(&self, key: str): ?str from self.data {
     for lo < hi {
         mid := lo + (hi - lo) / 2
         e := self.Entry(mid) else return none
-        if e.key == key {
-            return some(e.value)
-        }
+        if e.key == key { return some(e.value) }
         if e.key < key {
             lo = mid + 1
         } else {
@@ -175,7 +161,7 @@ export Write(arena: &Arena, io: Io, path: str, generation: u64, s: &store.Store)
     o.truncate = true
     var f := try fs.OpenWith(io, path, o)
     onerr f.Abandon()
-    try f.Lock(io, fs.LockMode.Exclusive)
+    try f.Lock(io, .Exclusive)
     written := time.Wall(io)
     var head: [40]u8 = [0; 40]
     // The first 32 bytes hold the magic and three 64-bit fields.
@@ -204,20 +190,24 @@ export Write(arena: &Arena, io: Io, path: str, generation: u64, s: &store.Store)
         var entry := binary.Writer.New(mut eh[..], binary.Little)
         entry.PutU16(Cast[u16](k.Len())).Must()
         entry.PutU32(Cast[u32](v.Len())).Must()
-        try w.Bytes(eh[..])
-        try w.Str(k)
-        try w.Str(v)
+        try {
+            w.Bytes(eh[..])
+            w.Str(k)
+            w.Str(v)
+        }
         sum.Bytes(eh[..])
         sum.Bytes(k.AsBytes())
         sum.Bytes(v.AsBytes())
     }
     var tail: [4]u8 = [0; 4]
     binary.Little.PutU32(mut tail[..], 0, sum.Sum()).Must()
-    try w.Bytes(tail[..])
-    try w.Flush()
-    try f.Sync(io)
-    try f.Unlock(io)
-    try f.Close(io)
+    try {
+        w.Bytes(tail[..])
+        w.Flush()
+        f.Sync(io)
+        f.Unlock(io)
+        f.Close(io)
+    }
     return Info(generation, written, count: keys.Len(), bytes: i64(at + 4))
 }
 
@@ -251,10 +241,10 @@ OpenLocked(io: Io, path: str, try_lock: bool): fs.Error!?fs.File {
     }
     onerr f.Abandon()
     if !try_lock {
-        try f.Lock(io, fs.LockMode.Shared)
+        try f.Lock(io, .Shared)
         return some(f)
     }
-    if !try f.TryLock(io, fs.LockMode.Shared) {
+    if !try f.TryLock(io, .Shared) {
         Release(f, io)
         return none
     }
@@ -268,9 +258,7 @@ ReadCopy(arena: &Arena, io: Io, f: &fs.File, size: int): Error![]u8 from arena {
     var got := 0
     for got < size {
         n := try f.ReadAt(io, i64(got), mut data[got..])
-        if n == 0 {
-            fail Damaged(offset: i64(got))
-        }
+        if n == 0 { fail Damaged(offset: i64(got)) }
         got += n
     }
     return data[..]
@@ -280,7 +268,7 @@ ReadCopy(arena: &Arena, io: Io, f: &fs.File, size: int): Error![]u8 from arena {
 Fill(a: &Alloc into s, v: &View, s: mut store.Store): Error!Info {
     for i in 0..v.Len() {
         e := v.Entry(i) else fail Damaged(offset: i64(v.Offset(i)))
-        try s.Apply(a, store.Op.Set, e.key, e.value)
+        try s.Apply(a, .Set, e.key, e.value)
     }
     return v.Info()
 }
@@ -352,7 +340,7 @@ export Show(arena: &Arena, io: Io, path: str, key: ?str, out: mut Writer): Error
 Write1(v: &View, key: ?str, out: mut Writer): Error!void {
     if k := key {
         if value := v.Find(k) {
-            try Print(out, "{value}\n", (value))
+            try Print(out, "{value}\n")
         } else {
             try Print(out, "(none)\n")
         }
@@ -362,10 +350,9 @@ Write1(v: &View, key: ?str, out: mut Writer): Error!void {
     try Print(
         out,
         "generation {info.generation}, {info.count} keys, {info.bytes} bytes, written {info.written}\n",
-        (info),
     )
     for i in 0..v.Len() {
         e := v.Entry(i) else fail Damaged(offset: i64(v.Offset(i)))
-        try Print(out, "{e.key} = {e.value}\n", (e))
+        try Print(out, "{e.key} = {e.value}\n")
     }
 }

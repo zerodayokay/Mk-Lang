@@ -15,11 +15,11 @@ Transfer(sys: &System, region: &vm.SharedRegion, push: bool): vm.Error!vm.Shared
     var digits: [32]u8 = [0; 32]
     alphabet := b"0123456789abcdef"
     for i, byte in random {
-        digits[i * 2] = alphabet[int(byte >> 4)]
-        digits[i * 2 + 1] = alphabet[int(byte & 15)]
+        digits[i * 2] = alphabet[byte >> 4]
+        digits[i * 2 + 1] = alphabet[byte & 15]
     }
     tag := str.From(&digits).Must()
-    name := try sys.arena.Fmt("\\\\.\\pipe\\wordlab-{pid}-{tag}", (pid, tag))
+    name := try sys.arena.Fmt("\\\\.\\pipe\\wordlab-{pid}-{tag}")
     var listener := if push {
         net.ListenWinPipeWith(io, name, "D:P(A;;GA;;;SY)(A;;GA;;;OW)") else fail vm.Unsupported
     } else {
@@ -30,9 +30,7 @@ Transfer(sys: &System, region: &vm.SharedRegion, push: bool): vm.Error!vm.Shared
     defer reader.Close()
     var writer := listener.Accept(io) else fail vm.Unsupported
     defer writer.Close()
-    if reader.PeerPid() != pid || writer.PeerPid() != pid {
-        fail vm.Unsupported
-    }
+    if reader.PeerPid() != pid || writer.PeerPid() != pid { fail vm.Unsupported }
     // Request the bank with a one-byte code. Keep both endpoints alive
     // until the receiver owns the new handle.
     reader.WriteAll(io, b"B") else fail vm.Unsupported

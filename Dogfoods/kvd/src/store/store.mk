@@ -17,9 +17,9 @@ export enum Op: u8 {
 /// Parses the byte a log record stores its operation as.
 export Op.FromByte(b: u8): ?Op {
     return match b {
-        1 { some(Op.Set) }
-        2 { some(Op.Del) }
-        3 { some(Op.Append) }
+        1 { some(.Set) }
+        2 { some(.Del) }
+        3 { some(.Append) }
         _ { none }
     }
 }
@@ -54,9 +54,7 @@ export Store.Bytes(&self): int {
 
 /// The value of `key`, as a view that lives while the store is not changed.
 export Store.Get(&self, key: str): ?str from self {
-    v := self.map.Get(key) else {
-        return none
-    }
+    v := self.map.Get(key) else return none
     return some(v.Str())
 }
 
@@ -85,7 +83,12 @@ export Store.Set(mut self, a: &Alloc into self, key: str, value: str): OutOfMemo
 
 /// Sets `key` to `value` and hands back the value it had, for `GETSET`.
 /// The caller frees what it gets.
-export Store.Swap(mut self, a: &Alloc into self, key: str, value: str): OutOfMemory!?HeapText from self {
+export Store.Swap(
+    mut self,
+    a: &Alloc into self,
+    key: str,
+    value: str,
+): OutOfMemory!?HeapText from self {
     t := try NewText(a, value)
     onerr t.Free(a)
     old := try self.map.Replace(a, key, t)
@@ -117,9 +120,7 @@ export Store.Append(mut self, a: &Alloc into self, key: str, value: str): OutOfM
 
 /// Removes `key`; reports whether it was there.
 export Store.Del(mut self, a: &Alloc, key: str): bool {
-    v := self.map.Remove(a, key) else {
-        return false
-    }
+    v := self.map.Remove(a, key) else return false
     self.used -= key.Len() + v.Len()
     v.Free(a)
     return true
@@ -162,10 +163,8 @@ export view struct Entries {
 
 /// The next key and value, as views into the store.
 export Entries.Next(mut self): ?(key: str, value: str) from self {
-    (key, value) := self.it.Next() else {
-        return none
-    }
-    return some((key: key, value: value.Str()))
+    (key, value) := self.it.Next() else return none
+    return some((key, value: value.Str()))
 }
 
 /// Iterates over every entry, in no particular order.

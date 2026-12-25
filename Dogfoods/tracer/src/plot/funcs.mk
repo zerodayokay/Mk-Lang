@@ -109,30 +109,22 @@ export enum Callee {
 /// Finds `name` among the functions and constants. O(number of names).
 export Find(name: str): Callee {
     for i, u in Unaries {
-        if u.name == name {
-            return Callee.Unary(index: i)
-        }
+        if u.name == name { return .Unary(index: i) }
     }
     for i, b in Binaries {
-        if b.name == name {
-            return Callee.Binary(index: i)
-        }
+        if b.name == name { return .Binary(index: i) }
     }
     for i, p in Predicates {
-        if p.name == name {
-            return Callee.Predicate(index: i)
-        }
+        if p.name == name { return .Predicate(index: i) }
     }
     for i, c in Constants {
-        if c.name == name {
-            return Callee.Constant(index: i)
-        }
+        if c.name == name { return .Constant(index: i) }
     }
     return match name {
-        "fma" { Callee.Fma }
-        "ldexp" { Callee.LdExp }
-        "frexp" { Callee.FrExpFrac }
-        "frexpexp" { Callee.FrExpExp }
-        _ { Callee.None }
+        "fma" { .Fma }
+        "ldexp" { .LdExp }
+        "frexp" { .FrExpFrac }
+        "frexpexp" { .FrExpExp }
+        _ { .None }
     }
 }

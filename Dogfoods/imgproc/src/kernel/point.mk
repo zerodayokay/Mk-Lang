@@ -10,9 +10,7 @@ import std.simd
 TailMask[T: simd.Lane, const N: int](left: int): simd.Mask[T, N]
     requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 {
-    if left >= N {
-        return simd.Mask[T, N].FromBits(0xFFFFFFFFFFFFFFFF)
-    }
+    if left >= N { return simd.Mask[T, N].FromBits(0xFFFFFFFFFFFFFFFF) }
     return simd.Mask[T, N].FromBits((u64(1) << left) - 1)
 }
 

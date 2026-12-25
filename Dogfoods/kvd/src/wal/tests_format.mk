@@ -3,12 +3,10 @@
 // How: a whole record, a record cut short, and a damaged one with bytes
 // after it.
 
-import src.store
-
 /// A log of one header and one record, `SET k v`, in `out`; returns its length.
 OneRecord(out: mut []u8): int {
     head := Header(9)
-    start := RecordStart(store.Op.Set, "k", "v")
+    start := RecordStart(.Set, "k", "v")
     var n := 0
     for b in head {
         out[n] = b

@@ -54,7 +54,13 @@ impl Free for Network {
 /// them. Fails as net.Bind does, with the sockets bound so far closed, with
 /// Canceled when io gives no random bytes, and with OutOfMemory when the
 /// socket list cannot grow. O(endpoints).
-Network.Open(a: &Arena, h: &Alloc, io: Io, cfg: &Config, s: &Settings): net.Error|OutOfMemory!Network from h {
+Network.Open(
+    a: &Arena,
+    h: &Alloc,
+    io: Io,
+    cfg: &Config,
+    s: &Settings,
+): net.Error|OutOfMemory!Network from h {
     var socks := HeapList[net.Datagram].New(h)
     onerr socks.FreeEach(h, fn(d: net.Datagram) { d.Close() })
     var addrs := cfg.addrs
@@ -67,9 +73,9 @@ Network.Open(a: &Arena, h: &Alloc, io: Io, cfg: &Config, s: &Settings): net.Erro
     }
     rng := try math.Rng.FromIo(io)
     return Network(
-        socks: socks,
+        socks,
         held: coll.HeapDeque[raft.Msg].New(h),
-        addrs: addrs,
+        addrs,
         pending: [0; MaxEndpoints],
         groups: [0; MaxEndpoints],
         count: cfg.count,
@@ -80,7 +86,7 @@ Network.Open(a: &Arena, h: &Alloc, io: Io, cfg: &Config, s: &Settings): net.Erro
         duplicate: Cast[u64](s.duplicate),
         corrupt: Cast[u64](s.corrupt),
         faults: s.faults,
-        rng: rng,
+        rng,
         buf: [0; wire.MaxSize],
     )
 }
@@ -104,9 +110,7 @@ Network.Partition(mut self) {
         self.groups[i] = 0
     }
     kind := self.rng.Float()
-    if kind < 0.4 {
-        return
-    }
+    if kind < 0.4 { return }
     if kind < 0.7 {
         lone := Cast[int](self.rng.Below(Cast[u64](self.nodes)))
         self.groups[lone] = 1
@@ -124,10 +128,8 @@ Network.Partition(mut self) {
 Network.HeldForNodes(&self): int {
     var n := 0
     for i in 0..self.held.Len() {
-        if m := self.held.Get(i) {
-            if int(m.to) < self.nodes {
-                n += 1
-            }
+        if m := self.held.Get(i), int(m.to) < self.nodes {
+            n += 1
         }
     }
     return n
@@ -138,16 +140,21 @@ Network.HeldForNodes(&self): int {
 /// copy going out next and meeting the same chances. Fails with Canceled,
 /// which ends the run, and with OutOfMemory when a queue cannot grow.
 /// O(messages).
-Network.Flush(mut self, a: &Alloc, io: Io, sm: mut sim.Sim, c: &Counters, outbox: mut coll.HeapDeque[raft.Msg]): net.Error|OutOfMemory!void {
+Network.Flush(
+    mut self,
+    a: &Alloc,
+    io: Io,
+    sm: mut sim.Sim,
+    c: &Counters,
+    outbox: mut coll.HeapDeque[raft.Msg],
+): net.Error|OutOfMemory!void {
     for _ in 0..self.held.Len() {
-        m := self.held.PopFront() else {
-            break
-        }
+        m := self.held.PopFront() else break
         try self.Transmit(io, sm, c, &m)
     }
     for m := outbox.PopFront() {
         Count(&c.sent)
-        if self.groups[int(m.from)] != self.groups[int(m.to)] || self.Roll(self.loss) {
+        if self.groups[m.from] != self.groups[m.to] || self.Roll(self.loss) {
             Count(&c.dropped)
             continue
         }
@@ -177,10 +184,10 @@ Network.Transmit(mut self, io: Io, sm: mut sim.Sim, c: &Counters, m: &raft.Msg):
         Count(&c.corrupted)
     }
     if self.faults && self.Roll(2) {
-        sm.FailNext(sim.Op.Write, sim.Fault.Reset)
+        sm.FailNext(.Write, .Reset)
     }
     to := int(m.to)
-    self.socks[int(m.from)].Send(io, self.buf[..n], self.addrs[to]) else e {
+    self.socks[m.from].Send(io, self.buf[..n], self.addrs[to]) else e {
         match e {
             Canceled {
                 fail e
@@ -199,10 +206,18 @@ Network.Transmit(mut self, io: Io, sm: mut sim.Sim, c: &Counters, m: &raft.Msg):
 /// and dropped; a failed receive leaves the rest for the next step. Fails
 /// with Canceled, which ends the run, and OutOfMemory when the inbox
 /// cannot grow. O(datagrams).
-Network.Receive(mut self, a: &Alloc, io: Io, sm: mut sim.Sim, c: &Counters, i: int, inbox: mut coll.HeapDeque[raft.Msg]): net.Error|OutOfMemory!void {
+Network.Receive(
+    mut self,
+    a: &Alloc,
+    io: Io,
+    sm: mut sim.Sim,
+    c: &Counters,
+    i: int,
+    inbox: mut coll.HeapDeque[raft.Msg],
+): net.Error|OutOfMemory!void {
     for self.pending[i] > 0 {
         if self.faults && self.Roll(2) {
-            sm.FailNext(sim.Op.Read, sim.Fault.Reset)
+            sm.FailNext(.Read, .Reset)
         }
         got := self.socks[i].Recv(io, mut self.buf[..]) else e {
             match e {
@@ -235,7 +250,14 @@ Network.Receive(mut self, a: &Alloc, io: Io, sm: mut sim.Sim, c: &Counters, i: i
 
 /// Lets every datagram in flight arrive, and receives what each endpoint
 /// still has, unhandled: the run is over. Fails as Receive does.
-Network.Drain(mut self, a: &Alloc, io: Io, sm: mut sim.Sim, c: &Counters, inbox: mut coll.HeapDeque[raft.Msg]): net.Error|OutOfMemory!void {
+Network.Drain(
+    mut self,
+    a: &Alloc,
+    io: Io,
+    sm: mut sim.Sim,
+    c: &Counters,
+    inbox: mut coll.HeapDeque[raft.Msg],
+): net.Error|OutOfMemory!void {
     sm.Run()
     for i in 0..self.count {
         try self.Receive(a, io, sm, c, i, inbox)

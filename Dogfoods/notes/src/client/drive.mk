@@ -79,7 +79,6 @@ export Load(heap: &Heap, io: Io, session: mut Session, plan: Plan) {
     }
     text := arena.Fmt(
         "load {plan}: {sum.created} created, {sum.refused} refused, {sum.failed} failed\n",
-        (plan, sum),
     ) else {
         session.code = 1
         return
@@ -108,7 +107,7 @@ Post(heap: &Heap, io: Io, base: str, attempts: int, client: int, requests: int, 
             continue
         }
         defer scratch.Free()
-        title := scratch.Fmt("load {client}-{j}", (client, j)) else {
+        title := scratch.Fmt("load {client}-{j}") else {
             t[0].failed += 1
             continue
         }
@@ -139,15 +138,15 @@ Report(a: &Arena, al: &Alloc, session: mut Session, words: []str, e: Usage | Err
     text := match e {
         Usage(word) {
             if word == 0 {
-                a.Fmt("notes: unknown command {cmd}; see notes --help\n", (cmd)) else { "" }
+                a.Fmt("notes: unknown command {cmd}; see notes --help\n") else { "" }
             } else if word < words.Len() {
-                a.Fmt("notes: {cmd}: bad argument {w}\n", (cmd, w: words[word])) else { "" }
+                a.Fmt("notes: {cmd}: bad argument {w}\n", (w: words[word])) else { "" }
             } else {
-                a.Fmt("notes: {cmd}: missing argument\n", (cmd)) else { "" }
+                a.Fmt("notes: {cmd}: missing argument\n") else { "" }
             }
         }
         _ {
-            a.Fmt("notes: {cmd}: {e}\n", (cmd, e)) else { "" }
+            a.Fmt("notes: {cmd}: {e}\n") else { "" }
         }
     }
     session.Complain(al, text) else {}

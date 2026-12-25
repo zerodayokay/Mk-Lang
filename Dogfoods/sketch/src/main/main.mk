@@ -54,7 +54,7 @@ error StepFailed(line: int, msg: str)
 type Fail = StepFailed | OutOfMemory
 
 UsageErr(sys: &System, msg: str): int {
-    _ = sys.PrintErr("sketch: {m}\n", (m: msg)) else {}
+    _ = sys.PrintErr("sketch: {msg}\n") else {}
     return ExitUsage
 }
 
@@ -62,7 +62,7 @@ UsageErr(sys: &System, msg: str): int {
 Failed(sys: &System, path: str, e: Fail): int {
     match e {
         StepFailed(line, msg) {
-            _ = sys.PrintErr("sketch: {p}:{l}: {m}\n", (p: path, l: line, m: msg)) else {}
+            _ = sys.PrintErr("sketch: {path}:{line}: {msg}\n") else {}
         }
         OutOfMemory {
             _ = sys.PrintErr("sketch: out of memory\n") else {}
@@ -75,7 +75,7 @@ Failed(sys: &System, path: str, e: Fail): int {
 Hash(a: &Arena, d: &doc.Doc): OutOfMemory!str from a {
     px := try a.Slice[u8](d.width * d.height * 4)
     doc.Paint(d, px)
-    return doc.HashHex(a, px[..]) else { fail OutOfMemory }
+    return doc.HashHex(a, px[..]) else fail OutOfMemory
 }
 
 /// Performs a step that needs no window: brush settings, files, checks and
@@ -90,71 +90,80 @@ Common(sys: &System into ap, ap: mut app.App, px: mut []u8, st: &script.Step): F
             c := ap.ToClient(doc.Point(x, y))
             try ap.Apply(
                 sys.arena,
-                window.EventKind.Touch(phase, x: Cast[f32](c.x), y: Cast[f32](c.y), id),
+                .Touch(phase, x: Cast[f32](c.x), y: Cast[f32](c.y), id),
             )
         }
         .Save(path) {
             text := try doc.Save(sys.arena, &ap.doc)
-            fs.WriteAll(sys.io, path, text) else { fail StepFailed(line: line, msg: "cannot write the file") }
+            fs.WriteAll(sys.io, path, text) else fail StepFailed(line, msg: "cannot write the file")
         }
         .Load(path) {
-            text := fs.ReadText(sys.arena, sys.io, path) else { fail StepFailed(line: line, msg: "cannot read the file") }
+            text := fs.ReadText(sys.arena, sys.io, path) else fail StepFailed(
+                line,
+                msg: "cannot read the file",
+            )
             loaded := doc.Load(sys.arena, text) else e {
                 match e {
                     doc.BadFile(line: fl, msg) {
-                        _ = sys.PrintErr("sketch: {p}:{l}: {m}\n", (p: path, l: fl, m: msg)) else {}
-                        fail StepFailed(line: line, msg: "the file is not a sketch file")
+                        _ = sys.PrintErr("sketch: {path}:{fl}: {msg}\n") else {}
+                        fail StepFailed(line, msg: "the file is not a sketch file")
                     }
                     _ { fail OutOfMemory }
                 }
             }
             if loaded.width != ap.doc.width || loaded.height != ap.doc.height {
-                fail StepFailed(line: line, msg: "the file's canvas differs from the script's")
+                fail StepFailed(line, msg: "the file's canvas differs from the script's")
             }
             ap.doc = loaded
             ap.MarkFull()
         }
         .Snapshot(path) {
-            png := image.EncodePng(sys.arena, doc.ToImage(&ap.doc, px[..])) else { fail StepFailed(line: line, msg: "PNG encoding failed") }
-            fs.WriteAll(sys.io, path, png) else { fail StepFailed(line: line, msg: "cannot write the file") }
+            png := image.EncodePng(
+                sys.arena,
+                doc.ToImage(&ap.doc, px[..]),
+            ) else fail StepFailed(line, msg: "PNG encoding failed")
+            fs.WriteAll(sys.io, path, png) else fail StepFailed(line, msg: "cannot write the file")
         }
         .ExpectCounts(strokes, undone) {
             n := ap.doc.Counts()
             if n.strokes != strokes || n.undone != undone {
-                _ = sys.PrintErr("sketch: strokes {s} undone {u}\n", (s: n.strokes, u: n.undone)) else {}
-                fail StepFailed(line: line, msg: "the counts differ")
+                _ = sys.PrintErr("sketch: strokes {n.strokes} undone {n.undone}\n") else {}
+                fail StepFailed(line, msg: "the counts differ")
             }
         }
         .ExpectHash(hex) {
-            got := doc.HashHex(sys.arena, px[..]) else { fail OutOfMemory }
+            got := doc.HashHex(sys.arena, px[..]) else fail OutOfMemory
             if !got.Eq(&hex) {
-                _ = sys.PrintErr("sketch: hash {g}\n", (g: got)) else {}
-                fail StepFailed(line: line, msg: "the hash differs")
+                _ = sys.PrintErr("sketch: hash {got}\n") else {}
+                fail StepFailed(line, msg: "the hash differs")
             }
         }
         .ExpectCaption(text) {
             if !ap.doc.CaptionText().Eq(&text) {
                 _ = sys.PrintErr("sketch: caption \"{c}\"\n", (c: ap.doc.CaptionText())) else {}
-                fail StepFailed(line: line, msg: "the caption differs")
+                fail StepFailed(line, msg: "the caption differs")
             }
         }
         .ExpectSaved(path) {
             // What Save writes now must equal the file byte for byte.
-            want := fs.ReadBytes(sys.arena, sys.io, path) else { fail StepFailed(line: line, msg: "cannot read the file") }
+            want := fs.ReadBytes(sys.arena, sys.io, path) else fail StepFailed(
+                line,
+                msg: "cannot read the file",
+            )
             got := try doc.Save(sys.arena, &ap.doc)
             if !SameBytes(got, want) {
-                fail StepFailed(line: line, msg: "the document saves differently from the file")
+                fail StepFailed(line, msg: "the document saves differently from the file")
             }
         }
         .Print {
             // The picture as painted step by step must equal a fresh paint.
             fresh := try Hash(sys.arena, &ap.doc)
-            got := doc.HashHex(sys.arena, px[..]) else { fail OutOfMemory }
+            got := doc.HashHex(sys.arena, px[..]) else fail OutOfMemory
             if !got.Eq(&fresh) {
-                fail StepFailed(line: line, msg: "the painted picture differs from a repaint")
+                fail StepFailed(line, msg: "the painted picture differs from a repaint")
             }
             s := try ap.Status(sys.arena, got)
-            _ = sys.Print("{s}\n", (s: s)) else {}
+            _ = sys.Print("{s}\n") else {}
         }
         _ { return false }
     }
@@ -163,13 +172,9 @@ Common(sys: &System into ap, ap: mut app.App, px: mut []u8, st: &script.Step): F
 
 // SameBytes reports whether a and b hold the same bytes.
 SameBytes(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -177,28 +182,28 @@ SameBytes(a: []u8, b: []u8): bool {
 // KeyOf is the window key a script key presses.
 KeyOf(k: script.KeyName): window.Key {
     return match k {
-        .Undo { window.Key.KeyU }
-        .Redo { window.Key.KeyR }
-        .Clear { window.Key.KeyC }
-        .Bigger { window.Key.KeyB }
-        .Smaller { window.Key.KeyV }
-        .Type { window.Key.Enter }
-        .Escape { window.Key.Escape }
-        .Backspace { window.Key.Backspace }
+        .Undo { .KeyU }
+        .Redo { .KeyR }
+        .Clear { .KeyC }
+        .Bigger { .KeyB }
+        .Smaller { .KeyV }
+        .Type { .Enter }
+        .Escape { .Escape }
+        .Backspace { .Backspace }
         .Palette(index) { PaletteKey(index) }
     }
 }
 
 PaletteKey(i: int): window.Key {
     return match i {
-        0 { window.Key.Digit1 }
-        1 { window.Key.Digit2 }
-        2 { window.Key.Digit3 }
-        3 { window.Key.Digit4 }
-        4 { window.Key.Digit5 }
-        5 { window.Key.Digit6 }
-        6 { window.Key.Digit7 }
-        _ { window.Key.Digit8 }
+        0 { .Digit1 }
+        1 { .Digit2 }
+        2 { .Digit3 }
+        3 { .Digit4 }
+        4 { .Digit5 }
+        5 { .Digit6 }
+        6 { .Digit7 }
+        _ { .Digit8 }
     }
 }
 
@@ -212,40 +217,63 @@ Feed(sys: &System into ap, ap: mut app.App, px: mut []u8, k: window.EventKind): 
 
 /// Runs st headless: the events a window would report for it, made up.
 /// Errors: Fail. O(1) per event.
-Synth(sys: &System into ap, ap: mut app.App, px: mut []u8, st: &script.Step, last: mut (x: int, y: int)): Fail!void {
+Synth(
+    sys: &System into ap,
+    ap: mut app.App,
+    px: mut []u8,
+    st: &script.Step,
+    last: mut (x: int, y: int),
+): Fail!void {
     match st.kind {
         .Move(x, y) {
-            c := ap.ToClient(doc.Point(x: x, y: y))
+            c := ap.ToClient(doc.Point(x, y))
             *last = c
-            try Feed(sys, ap, px, window.EventKind.Pointer(x: Cast[f32](c.x), y: Cast[f32](c.y), id: 0))
+            try Feed(sys, ap, px, .Pointer(x: Cast[f32](c.x), y: Cast[f32](c.y), id: 0))
         }
         .Down | .Up {
-            down := match st.kind {
-                .Down { true }
-                _ { false }
-            }
-            try Feed(sys, ap, px, window.EventKind.Button(button: window.Button.Left, down: down, x: Cast[f32](last.x), y: Cast[f32](last.y), mods: NoMods, id: 0))
+            down := st.kind is .Down
+            try Feed(
+                sys,
+                ap,
+                px,
+                .Button(
+                    button: .Left,
+                    down,
+                    x: Cast[f32](last.x),
+                    y: Cast[f32](last.y),
+                    mods: NoMods,
+                    id: 0,
+                ),
+            )
         }
         .Key(name) {
             key := KeyOf(name)
-            try Feed(sys, ap, px, window.EventKind.Key(key: key, layout: key, scancode: 0, down: true, repeat: false, mods: NoMods))
-            try Feed(sys, ap, px, window.EventKind.Key(key: key, layout: key, scancode: 0, down: false, repeat: false, mods: NoMods))
+            try Feed(
+                sys,
+                ap,
+                px,
+                .Key(key, layout: key, scancode: 0, down: true, repeat: false, mods: NoMods),
+            )
+            try Feed(
+                sys,
+                ap,
+                px,
+                .Key(key, layout: key, scancode: 0, down: false, repeat: false, mods: NoMods),
+            )
         }
         .Text(s) {
             for ch in s.Scalars() {
-                try Feed(sys, ap, px, window.EventKind.Text(ch: ch))
+                try Feed(sys, ap, px, .Text(ch))
             }
         }
-        .Resize(width, height) { try Feed(sys, ap, px, window.EventKind.Resized(width: width, height: height)) }
-        .Minimize { try Feed(sys, ap, px, window.EventKind.Minimized) }
-        .Restore { try Feed(sys, ap, px, window.EventKind.Restored) }
-        .Focus(on) { try Feed(sys, ap, px, window.EventKind.Focus(on: on)) }
-        .Close { try Feed(sys, ap, px, window.EventKind.CloseRequested) }
+        .Resize(width, height) { try Feed(sys, ap, px, .Resized(width, height)) }
+        .Minimize { try Feed(sys, ap, px, .Minimized) }
+        .Restore { try Feed(sys, ap, px, .Restored) }
+        .Focus(on) { try Feed(sys, ap, px, .Focus(on)) }
+        .Close { try Feed(sys, ap, px, .CloseRequested) }
         // Held is the program's own record when no window keeps one.
         .ExpectHeld(left) {
-            if ap.held_left != left {
-                fail StepFailed(line: st.line, msg: "held state differs")
-            }
+            if ap.held_left != left { fail StepFailed(line: st.line, msg: "held state differs") }
         }
         // A cursor or fullscreen change has nothing to show headless.
         _ {}
@@ -253,32 +281,28 @@ Synth(sys: &System into ap, ap: mut app.App, px: mut []u8, st: &script.Step, las
 }
 
 CmdCheckScript(sys: &System, args: []str): int {
-    if args.Len() != 1 {
-        return UsageErr(sys, "check-script requires SCRIPT")
-    }
+    if args.Len() != 1 { return UsageErr(sys, "check-script requires SCRIPT") }
     path := args[0]
-    sc := LoadScript(sys, path) else { return ExitFail }
+    sc := LoadScript(sys, path) else return ExitFail
     var ap := app.NewApp(sys.arena, sc.width, sc.height)
-    px := sys.arena.Slice[u8](sc.width * sc.height * 4) else { return Failed(sys, path, OutOfMemory) }
+    px := sys.arena.Slice[u8](sc.width * sc.height * 4) else return Failed(sys, path, OutOfMemory)
     _ = ap.Sync(px)
     var last := (x: 0, y: 0)
     var clip := Clipboard.New()
     for i in 0..sc.steps.Len() {
         st := &sc.steps[i]
         if action := ScriptEdit(st) {
-            clip.Local(mut ap.doc, action) else e { return Failed(sys, path, e) }
+            clip.Local(mut ap.doc, action) else e return Failed(sys, path, e)
             continue
         }
-        done := Common(sys, mut ap, px, st) else e { return Failed(sys, path, e) }
+        done := Common(sys, mut ap, px, st) else e return Failed(sys, path, e)
         if done {
             // A load replaces the picture: repaint before the next step.
             _ = ap.Sync(px)
         } else {
-            Synth(sys, mut ap, px, st, mut last) else e { return Failed(sys, path, e) }
+            Synth(sys, mut ap, px, st, mut last) else e return Failed(sys, path, e)
         }
-        if ap.closing {
-            break
-        }
+        if ap.closing { break }
     }
     return ExitOk
 }
@@ -286,13 +310,13 @@ CmdCheckScript(sys: &System, args: []str): int {
 // LoadScript reads and parses path, printing the failure.
 LoadScript(sys: &System, path: str): ?script.Script from sys.arena {
     text := fs.ReadText(sys.arena, sys.io, path) else {
-        _ = sys.PrintErr("sketch: {p}: cannot read the file\n", (p: path)) else {}
+        _ = sys.PrintErr("sketch: {path}: cannot read the file\n") else {}
         return none
     }
     sc := script.Parse(sys.arena, text) else e {
         match e {
             script.BadScript(line, msg) {
-                _ = sys.PrintErr("sketch: {p}:{l}: {m}\n", (p: path, l: line, m: msg)) else {}
+                _ = sys.PrintErr("sketch: {path}:{line}: {msg}\n") else {}
             }
             _ {
                 _ = sys.PrintErr("sketch: out of memory\n") else {}
@@ -304,9 +328,7 @@ LoadScript(sys: &System, path: str): ?script.Script from sys.arena {
 }
 
 CmdExport(sys: &System, args: []str): int {
-    if args.Len() != 2 {
-        return UsageErr(sys, "export requires FILE OUT.png")
-    }
+    if args.Len() != 2 { return UsageErr(sys, "export requires FILE OUT.png") }
     text := fs.ReadText(sys.arena, sys.io, args[0]) else {
         _ = sys.PrintErr("sketch: {p}: cannot read the file\n", (p: args[0])) else {}
         return ExitFail
@@ -314,13 +336,13 @@ CmdExport(sys: &System, args: []str): int {
     d := doc.Load(sys.arena, text) else e {
         match e {
             doc.BadFile(line, msg) {
-                _ = sys.PrintErr("sketch: {p}:{l}: {m}\n", (p: args[0], l: line, m: msg)) else {}
+                _ = sys.PrintErr("sketch: {p}:{line}: {msg}\n", (p: args[0])) else {}
             }
             _ { _ = sys.PrintErr("sketch: out of memory\n") else {} }
         }
         return ExitFail
     }
-    px := sys.arena.Slice[u8](d.width * d.height * 4) else { return Failed(sys, args[0], OutOfMemory) }
+    px := sys.arena.Slice[u8](d.width * d.height * 4) else return Failed(sys, args[0], OutOfMemory)
     doc.Paint(&d, px)
     png := image.EncodePng(sys.arena, doc.ToImage(&d, px[..])) else {
         _ = sys.PrintErr("sketch: PNG encoding failed\n") else {}
@@ -331,7 +353,7 @@ CmdExport(sys: &System, args: []str): int {
         return ExitFail
     }
     n := d.Counts()
-    _ = sys.Print("exported {w}x{h} strokes={s}\n", (w: d.width, h: d.height, s: n.strokes)) else {}
+    _ = sys.Print("exported {d.width}x{d.height} strokes={n.strokes}\n") else {}
     return ExitOk
 }
 
@@ -349,10 +371,10 @@ struct WinOpts {
 // a usage error, which it prints.
 ParseWinOpts(sys: &System, args: []str): ?WinOpts {
     var o := WinOpts(
-        backend: gpu.Backend.Auto,
+        backend: .Auto,
         software: false,
-        debug: gpu.DebugMode.Off,
-        mode: gpu.PresentMode.Fifo,
+        debug: .Off,
+        mode: .Fifo,
         visible: false,
         discard: false,
     )
@@ -363,11 +385,11 @@ ParseWinOpts(sys: &System, args: []str): ?WinOpts {
         if a.Eq(&"--backend") && i < args.Len() {
             b := args[i]
             if b.Eq(&"auto") {
-                o.backend = gpu.Backend.Auto
+                o.backend = .Auto
             } else if b.Eq(&"d3d12") {
-                o.backend = gpu.Backend.D3d12
+                o.backend = .D3d12
             } else if b.Eq(&"vulkan") {
-                o.backend = gpu.Backend.Vulkan
+                o.backend = .Vulkan
             } else {
                 _ = UsageErr(sys, "unknown backend")
                 return none
@@ -376,11 +398,11 @@ ParseWinOpts(sys: &System, args: []str): ?WinOpts {
         } else if a.Eq(&"--mode") && i < args.Len() {
             m := args[i]
             if m.Eq(&"fifo") {
-                o.mode = gpu.PresentMode.Fifo
+                o.mode = .Fifo
             } else if m.Eq(&"mailbox") {
-                o.mode = gpu.PresentMode.Mailbox
+                o.mode = .Mailbox
             } else if m.Eq(&"immediate") {
-                o.mode = gpu.PresentMode.Immediate
+                o.mode = .Immediate
             } else {
                 _ = UsageErr(sys, "unknown present mode")
                 return none
@@ -389,7 +411,7 @@ ParseWinOpts(sys: &System, args: []str): ?WinOpts {
         } else if a.Eq(&"--warp") {
             o.software = true
         } else if a.Eq(&"--validate") {
-            o.debug = gpu.DebugMode.Validate
+            o.debug = .Validate
         } else if a.Eq(&"--discard") {
             o.discard = true
         } else if a.Eq(&"--visible") {
@@ -405,34 +427,28 @@ ParseWinOpts(sys: &System, args: []str): ?WinOpts {
 export Main(sys: &System): int {
     args := sys.args
     if args.Len() < 2 {
-        _ = sys.Print("{h}", (h: HelpText)) else {}
+        _ = sys.Print("{HelpText}") else {}
         return ExitOk
     }
     cmd := args[1]
     rest := args[2..args.Len()]
     if cmd.Eq(&"help") || cmd.Eq(&"--help") || cmd.Eq(&"-h") {
-        _ = sys.Print("{h}", (h: HelpText)) else {}
+        _ = sys.Print("{HelpText}") else {}
         return ExitOk
     }
-    if cmd.Eq(&"check-script") {
-        return CmdCheckScript(sys, rest)
-    }
-    if cmd.Eq(&"export") {
-        return CmdExport(sys, rest)
-    }
+    if cmd.Eq(&"check-script") { return CmdCheckScript(sys, rest) }
+    if cmd.Eq(&"export") { return CmdExport(sys, rest) }
     if cmd.Eq(&"check-shaders") {
         n := shaders.VerifyAll(sys.arena) else {
             _ = sys.PrintErr("sketch: the embedded shaders do not match their hashes, or fail CheckShader\n") else {}
             return ExitFail
         }
-        _ = sys.Print("shaders: {n} ok\n", (n)) else {}
+        _ = sys.Print("shaders: {n} ok\n") else {}
         return ExitOk
     }
     if cmd.Eq(&"script") {
-        if rest.Len() < 1 {
-            return UsageErr(sys, "script requires SCRIPT")
-        }
-        o := ParseWinOpts(sys, rest[1..rest.Len()]) else { return ExitUsage }
+        if rest.Len() < 1 { return UsageErr(sys, "script requires SCRIPT") }
+        o := ParseWinOpts(sys, rest[1..rest.Len()]) else return ExitUsage
         return CmdScript(sys, rest[0], o)
     }
     if cmd.Eq(&"draw") {
@@ -442,7 +458,7 @@ export Main(sys: &System): int {
             file = rest[0]
             from = 1
         }
-        o := ParseWinOpts(sys, rest[from..rest.Len()]) else { return ExitUsage }
+        o := ParseWinOpts(sys, rest[from..rest.Len()]) else return ExitUsage
         if o.discard { return UsageErr(sys, "--discard requires script") }
         return CmdDraw(sys, file, o)
     }

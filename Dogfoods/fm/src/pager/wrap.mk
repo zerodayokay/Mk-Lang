@@ -30,15 +30,13 @@ export view struct Wrapper {
 /// O(1); allocates nothing.
 export Wrap(src: str, width: int): Wrapper {
     w := if width < 1 { 1 } else { width }
-    return Wrapper(src: src, width: w, pos: 0, done: src.Len() == 0)
+    return Wrapper(src, width: w, pos: 0, done: src.Len() == 0)
 }
 
 /// The next display line. O(length of its source line) per call;
 /// allocates nothing.
 export Wrapper.Next(mut self): ?Span {
-    if self.done {
-        return none
-    }
+    if self.done { return none }
     rest := self.src[self.pos..]
     var line_end := rest.Len()
     var next := rest.Len()
@@ -56,12 +54,12 @@ export Wrapper.Next(mut self): ?Span {
         if self.pos >= self.src.Len() {
             self.done = true
         }
-        return some(Span(start: start, end: start + line.Len()))
+        return some(Span(start, end: start + line.Len()))
     }
     (keep, skip) := Break(line, self.width)
     start := self.pos
     self.pos += skip
-    return some(Span(start: start, end: start + TrimEnd(line[..keep]).Len()))
+    return some(Span(start, end: start + TrimEnd(line[..keep]).Len()))
 }
 
 // Where the first display line of `line` ends (`keep`) and where the next
@@ -71,9 +69,7 @@ Break(line: str, width: int): (keep: int, skip: int) {
     var prev := 0
     var used := 0
     for end := b.Next() {
-        if end == 0 {
-            continue
-        }
+        if end == 0 { continue }
         seg := line[prev..end]
         w := text.Width(seg)
         if used + w <= width {
@@ -81,12 +77,8 @@ Break(line: str, width: int): (keep: int, skip: int) {
             prev = end
             continue
         }
-        if IsBlank(seg) {
-            return (keep: prev, skip: end)
-        }
-        if prev > 0 {
-            return (keep: prev, skip: prev)
-        }
+        if IsBlank(seg) { return (keep: prev, skip: end) }
+        if prev > 0 { return (keep: prev, skip: prev) }
         cut := Fit(seg, width)
         return (keep: cut, skip: cut)
     }
@@ -100,9 +92,7 @@ Fit(s: str, width: int): int {
     var n := 0
     for c in text.Graphemes(s) {
         w := text.Width(c)
-        if n > 0 && used + w > width {
-            break
-        }
+        if n > 0 && used + w > width { break }
         used += w
         n += c.Len()
     }
@@ -111,9 +101,7 @@ Fit(s: str, width: int): int {
 
 IsBlank(s: str): bool {
     for c in s.Scalars() {
-        if c != ' ' && c != '\t' {
-            return false
-        }
+        if c != ' ' && c != '\t' { return false }
     }
     return true
 }

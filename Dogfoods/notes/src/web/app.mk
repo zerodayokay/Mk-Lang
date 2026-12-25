@@ -56,16 +56,18 @@ export Reply(
     var sent := body.Len()
     if try PreferGzip(req, body.Len()) {
         packed := try compress.Gzip(a, body.AsBytes())
-        try res.Header("Content-Encoding", "gzip")
-        try res.Header("Vary", "Accept-Encoding")
-        try res.Body(packed)
+        try {
+            res.Header("Content-Encoding", "gzip")
+            res.Header("Vary", "Accept-Encoding")
+            res.Body(packed)
+        }
         sent = packed.Len()
     } else {
         try res.Header("Vary", "Accept-Encoding")
         try res.Body(body.AsBytes())
     }
-    level := if status >= 500 { log.Level.Error } else if status >= 400 { log.Level.Warn } else { log.Level.Info }
-    line := try a.Fmt("{m} {p} {status} {sent}", (m: req.method, p: req.path, status, sent))
+    level := if status >= 500 { log.Level.Error } else if status >= 400 { .Warn } else { .Info }
+    line := try a.Fmt("{req.method} {req.path} {status} {sent}")
     c.Note(a, io, level, line)
 }
 
@@ -114,8 +116,8 @@ export StoreFailed(
     if f.status == 503 {
         try res.Header("Retry-After", "1")
     }
-    line := try a.Fmt("store: {e}", (e))
-    c.Note(a, io, log.Level.Debug, line)
+    line := try a.Fmt("store: {e}")
+    c.Note(a, io, .Debug, line)
     try Problem(c, a, io, req, res, f.status, f.message, none)
 }
 
@@ -183,7 +185,7 @@ export ParseBody(
         }
         return none
     }
-    line := try a.Fmt("body {v}", (v: &v))
-    c.Note(a, io, log.Level.Debug, line)
+    line := try a.Fmt("body {v}")
+    c.Note(a, io, .Debug, line)
     return some(v)
 }

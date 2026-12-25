@@ -60,7 +60,6 @@ export PostMarker(s: &window.Surface, x: int, y: int): bool {
 
 /// Reports false: no window messages on this target. O(1).
 export PostClose(s: &window.Surface): bool {
-    _ = s
     return false
 }
 

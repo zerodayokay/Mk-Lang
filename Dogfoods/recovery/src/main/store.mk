@@ -20,15 +20,15 @@ error Busy
 type StoreError = LedgerError | fs.Error | OutOfMemory | PartialFrame | WrongSize | Busy
 
 Bootstrap(a: &Arena, io: Io): StoreError!void {
-    try fs.MakeDir(io, Directory)
-    try fs.WriteAtomic(a, io, Journal, "".AsBytes())
-    try Checkpoint(a, io, Ledger.New())
+    try {
+        fs.MakeDir(io, Directory)
+        fs.WriteAtomic(a, io, Journal, "".AsBytes())
+        Checkpoint(a, io, Ledger.New())
+    }
 }
 
 Checkpoint(a: &Arena, io: Io, current: Ledger): StoreError!void {
-    if !current.Check() {
-        fail Mismatch
-    }
+    if !current.Check() { fail Mismatch }
     data := current.Encode()
     try fs.WriteAtomic(a, io, Snapshot, &data)
     try fs.SyncDir(io, Directory)
@@ -38,9 +38,7 @@ ReadExact(file: &fs.File, io: Io, at: i64, out: mut []u8): StoreError!void {
     var got := 0
     for got < out.Len() {
         n := try file.ReadAt(io, at + i64(got), mut out[got..])
-        if n == 0 {
-            fail PartialFrame
-        }
+        if n == 0 { fail PartialFrame }
         got += n
     }
 }
@@ -48,9 +46,7 @@ ReadExact(file: &fs.File, io: Io, at: i64, out: mut []u8): StoreError!void {
 ReadSnapshot(io: Io): StoreError!Ledger {
     file := try fs.Open(io, Snapshot)
     defer file.Abandon()
-    if try file.Size(io) != i64(SnapshotBytes) {
-        fail WrongSize
-    }
+    if try file.Size(io) != i64(SnapshotBytes) { fail WrongSize }
     var buf: [SnapshotBytes]u8 = [0; SnapshotBytes]
     try ReadExact(&file, io, 0, mut buf)
     return try Decode(&buf)
@@ -69,13 +65,9 @@ Commit(io: Io, current: mut Ledger, t: Transfer): StoreError!void {
     next := try Prepare(*current, t, mut frame)
     var file := try fs.OpenWith(io, Journal, fs.ReadWrite)
     defer file.Abandon()
-    if !(try file.TryLock(io, fs.LockMode.Exclusive)) {
-        fail Busy
-    }
-    at := try file.Seek(io, 0, fs.Whence.End)
-    if at != i64(current.seq * FrameBytes) {
-        fail OutOfOrder
-    }
+    if !(try file.TryLock(io, .Exclusive)) { fail Busy }
+    at := try file.Seek(io, 0, .End)
+    if at != i64(current.seq * FrameBytes) { fail OutOfOrder }
     try file.WriteAll(io, &frame)
     try file.SyncData(io)
     *current = next
@@ -92,22 +84,19 @@ struct Recovery {
 Recover(io: Io): StoreError!Recovery {
     var file := try fs.OpenWith(io, Journal, fs.ReadWrite)
     defer file.Abandon()
-    if !(try file.TryLock(io, fs.LockMode.Exclusive)) {
-        fail Busy
-    }
+    if !(try file.TryLock(io, .Exclusive)) { fail Busy }
     var current := try ReadSnapshot(io)
     size := try file.Size(io)
-    if size < 0 || size > JournalLimit {
-        fail WrongSize
-    }
+    if size < 0 || size > JournalLimit { fail WrongSize }
     count := int(size) / FrameBytes
     start := current.seq
-    if start > count {
-        fail OutOfOrder
-    }
+    if start > count { fail OutOfOrder }
     if start != 0 {
         base := try ReadFrame(&file, io, start)
-        if !FrameValid(&base) || Word(&base, 4) != Cast[u32](start) || Word(&base, 20) != current.digest {
+        if !FrameValid(&base) || Word(&base, 4) != Cast[u32](start) || Word(
+            &base,
+            20,
+        ) != current.digest {
             fail BadSnapshot
         }
     }
@@ -129,21 +118,13 @@ Recover(io: Io): StoreError!Recovery {
 Audit(io: Io): StoreError!Ledger {
     file := try fs.Open(io, Journal)
     defer file.Abandon()
-    if !(try file.TryLock(io, fs.LockMode.Shared)) {
-        fail Busy
-    }
+    if !(try file.TryLock(io, .Shared)) { fail Busy }
     size := try file.Size(io)
-    if size < 0 || size > JournalLimit {
-        fail WrongSize
-    }
-    if int(size) % FrameBytes != 0 {
-        fail PartialFrame
-    }
+    if size < 0 || size > JournalLimit { fail WrongSize }
+    if int(size) % FrameBytes != 0 { fail PartialFrame }
     point := try ReadSnapshot(io)
     count := int(size) / FrameBytes
-    if point.seq > count {
-        fail OutOfOrder
-    }
+    if point.seq > count { fail OutOfOrder }
     var current := Ledger.New()
     var buf: [64 * FrameBytes]u8 = [0; 64 * FrameBytes]
     for current.seq < count {
@@ -153,21 +134,15 @@ Audit(io: Io): StoreError!Ledger {
         for index in 0..batch {
             off := index * FrameBytes
             try Replay(mut current, buf[off..off + FrameBytes])
-            if current.seq == point.seq && !current.Same(&point) {
-                fail BadSnapshot
-            }
+            if current.seq == point.seq && !current.Same(&point) { fail BadSnapshot }
         }
     }
-    if !current.Check() {
-        fail Mismatch
-    }
+    if !current.Check() { fail Mismatch }
     return current
 }
 
 CheckDisk(io: Io, expected: Ledger): StoreError!void {
     fast := try Recover(io)
     full := try Audit(io)
-    if !expected.Same(&fast.ledger) || !expected.Same(&full) {
-        fail Mismatch
-    }
+    if !expected.Same(&fast.ledger) || !expected.Same(&full) { fail Mismatch }
 }

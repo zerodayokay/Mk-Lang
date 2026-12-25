@@ -33,11 +33,9 @@ const MaxResource: int = 1 << 20
 /// The directory that holds the system's own libraries: `%SystemRoot%`'s
 /// System32, or none when SystemRoot is not set.
 export SystemDir(sys: &System): ?str {
-    root := sys.Env("SystemRoot") else { return none }
-    if root.Len() == 0 {
-        return none
-    }
-    dir := sys.arena.Fmt("{root}/System32", (root)) else { return none }
+    root := sys.Env("SystemRoot") else return none
+    if root.Len() == 0 { return none }
+    dir := sys.arena.Fmt("{root}/System32") else return none
     return some(dir)
 }
 
@@ -84,17 +82,13 @@ export FileVersion(a: &Arena, io: Io, path: str): NotHere|NoVersion|OutOfMemory!
     unsafe "name is NUL-terminated UTF-16 and handle is one word" {
         size = GetFileVersionInfoSizeW(raw.OfMut(mut name[0]), raw.OfMut(mut handle))
     }
-    if size == 0 || int(size) > MaxResource {
-        fail NoVersion
-    }
+    if size == 0 || int(size) > MaxResource { fail NoVersion }
     data := try a.Slice[u8](int(size))
     var ok: i32 = 0
     unsafe "data holds size bytes and name is NUL-terminated UTF-16" {
         ok = GetFileVersionInfoW(raw.OfMut(mut name[0]), 0, size, raw.OfMut(mut data[0]))
     }
-    if ok == 0 {
-        fail NoVersion
-    }
+    if ok == 0 { fail NoVersion }
     // VS_FIXEDFILEINFO starts on a 4-byte boundary with its signature, then
     // the structure version, then the file version's high and low words.
     var at := 0

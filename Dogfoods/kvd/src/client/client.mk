@@ -24,25 +24,15 @@ export Lookup(a: &Arena, io: Io, addr: str): net.Error|OutOfMemory!str from a, a
         for i >= 0 && addr.Byte(i) != b':' {
             i -= 1
         }
-        if i <= 0 {
-            fail net.InvalidAddress
-        }
-        port := addr[i + 1..].ParseInt() else {
-            fail net.InvalidAddress
-        }
-        if port < 0 || port > 65535 {
-            fail net.InvalidAddress
-        }
+        if i <= 0 { fail net.InvalidAddress }
+        port := addr[i + 1..].ParseInt() else fail net.InvalidAddress
+        if port < 0 || port > 65535 { fail net.InvalidAddress }
         found := try net.Resolve(a, io, addr[..i])
-        if found.Len() == 0 {
-            fail net.InvalidAddress
-        }
+        if found.Len() == 0 { fail net.InvalidAddress }
         at := net.Addr(ip: found[0].ip, port: Cast[u16](port), v6: found[0].v6)
         var t := Text.New(a)
         var tw := t.Writer()
-        at.Format(mut tw) else {
-            fail OutOfMemory
-        }
+        at.Format(mut tw) else fail OutOfMemory
         return t.Done()
     }
     return addr
@@ -55,9 +45,7 @@ export Connect(io: Io, addr: str, attempts: int): net.Error|Canceled!net.Stream 
     for {
         conn := net.Dial(io, addr) else e {
             left -= 1
-            if left <= 0 {
-                fail e
-            }
+            if left <= 0 { fail e }
             match e {
                 net.Refused | net.Reset {
                     try io.Sleep(time.Millis(20))
@@ -77,9 +65,7 @@ export Connect(io: Io, addr: str, attempts: int): net.Error|Canceled!net.Stream 
 /// that went quiet. Best effort: where the system has no such options
 /// (std.sim), or one fails, the stream works as it is.
 Tune(conn: &net.Stream) {
-    conn.SetNoDelay(true) else {
-        return
-    }
+    conn.SetNoDelay(true) else return
     conn.SetKeepAlive(some(time.Seconds(30))) else {}
 }
 
@@ -91,9 +77,11 @@ export ConnectAdmin(io: Io, path: str): net.Error!net.Stream {
 /// Sends one request and reads its reply: one line, or for an array its
 /// header and its items. The lines live in `a`. O(reply).
 export Call(a: &Arena, r: mut Reader, w: mut Writer, request: str): Error!List[str] from a {
-    try w.Str(request)
-    try w.Str("\n")
-    try w.Flush()
+    try {
+        w.Str(request)
+        w.Str("\n")
+        w.Flush()
+    }
     var lines := List[str].New(a)
     first := try ReadLine(a, r)
     try lines.Push(first)
@@ -117,8 +105,6 @@ Items(reply: &proto.Reply): ?int {
 /// One reply line; `Disconnected` at the end of the stream.
 ReadLine(a: &Arena, r: mut Reader): ReadError|OutOfMemory|Disconnected!str from a {
     got := try r.Line(a)
-    line := got else {
-        fail Disconnected
-    }
+    line := got else fail Disconnected
     return line
 }

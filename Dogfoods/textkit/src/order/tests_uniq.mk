@@ -37,7 +37,7 @@ CheckDuplicates(sys: &System, args: []str, rows: str, want: str): OutOfMemory|Wr
     }
     once := try GlobalBytes(sys, args, rows, want)
     many := try GlobalBytes(sys, args, data.Str(), want)
-    try sys.Print("arena backing for one group {once}, for 4096 groups {many}\n", (once, many))
+    try sys.Print("arena backing for one group {once}, for 4096 groups {many}\n")
     Assert(once == many)
 }
 
@@ -58,13 +58,15 @@ test "textkit global uniq emits counts in reverse input order through table grow
     var want := Text.New(sys.arena)
     for i in 0..256 {
         row := try sys.arena.Fmt("shared-prefix-{n:03}\n", (n: 255 - i))
-        try data.Push(row)
-        try want.Push("      2 ")
-        try want.Push(row)
+        try {
+            data.Push(row)
+            want.Push("      2 ")
+            want.Push(row)
+        }
     }
     try data.Push("once\n")
     for i in 0..256 {
-        try data.Push(try sys.arena.Fmt("shared-prefix-{i:03}\n", (i)))
+        try data.Push(try sys.arena.Fmt("shared-prefix-{i:03}\n"))
     }
     _ = try GlobalBytes(sys, CountArgs, data.Str(), want.Str())
 }
@@ -74,7 +76,7 @@ test "textkit global uniq can read the next file after refused growth" (sys: &Sy
     defer disk.Free()
     var data := Text.New(sys.arena)
     for i in 0..256 {
-        try data.Push(try sys.arena.Fmt("Straße-{i}\n", (i)))
+        try data.Push(try sys.arena.Fmt("Straße-{i}\n"))
     }
     try fs.WriteAll(disk.Io(), "rows", data.Str().AsBytes())
     // Request zero creates the command arena itself. Refuse each later
@@ -101,7 +103,7 @@ test "textkit global uniq can read the next file after refused growth" (sys: &Sy
                 Assert(at > 1 && status == input.Ok && err.Str() == "" && out.Str() == data.Str())
                 try sys.Print(
                     "refused {n} arena growth requests, persistent {persistent}\n",
-                    (n: at - 1, persistent),
+                    (n: at - 1),
                 )
                 break
             }

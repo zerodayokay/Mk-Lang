@@ -18,9 +18,7 @@ type Problem = binary.Bounds | Invalid | Inconsistent | Sequence | OutOfMemory |
 
 Run(sys: &System, a: &Arena): Problem!void {
     args := sys.args
-    if args.Len() < 3 {
-        fail Invalid
-    }
+    if args.Len() < 3 { fail Invalid }
     match args[1] {
         "read" | "strict" {
             if args.Len() != 3 && args.Len() != 4 { fail Invalid }
@@ -90,7 +88,7 @@ export Main(sys: &System): int {
             json.Mismatch { "record shape" }
             _ { "invalid argument" }
         }
-        sys.PrintErr("readings: {reason}\n", (reason)) else return 4
+        sys.PrintErr("readings: {reason}\n") else return 4
         match e {
             Inconsistent { return 3 }
             OutOfMemory | WriteError { return 4 }

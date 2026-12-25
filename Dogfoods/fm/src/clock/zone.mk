@@ -20,33 +20,19 @@ export error BadZone(text: int)
 /// `-HH:MM` up to 23:59. Fails with `BadZone` holding the value's length
 /// for anything else. O(1); allocates nothing.
 export ParseZone(s: str): BadZone!ZoneChoice {
-    if s == "local" {
-        return ZoneChoice.Local
-    }
-    if s == "utc" || s == "UTC" {
-        return ZoneChoice.Utc
-    }
-    if s.Len() != 6 || s.Byte(3) != b':' {
-        fail BadZone(text: s.Len())
-    }
+    if s == "local" { return .Local }
+    if s == "utc" || s == "UTC" { return .Utc }
+    if s.Len() != 6 || s.Byte(3) != b':' { fail BadZone(text: s.Len()) }
     sign := s.Byte(0)
-    if sign != b'+' && sign != b'-' {
-        fail BadZone(text: s.Len())
-    }
-    hours := s[1..3].ParseInt() else {
-        fail BadZone(text: s.Len())
-    }
-    minutes := s[4..6].ParseInt() else {
-        fail BadZone(text: s.Len())
-    }
-    if hours < 0 || hours > 23 || minutes < 0 || minutes > 59 {
-        fail BadZone(text: s.Len())
-    }
+    if sign != b'+' && sign != b'-' { fail BadZone(text: s.Len()) }
+    hours := s[1..3].ParseInt() else fail BadZone(text: s.Len())
+    minutes := s[4..6].ParseInt() else fail BadZone(text: s.Len())
+    if hours < 0 || hours > 23 || minutes < 0 || minutes > 59 { fail BadZone(text: s.Len()) }
     var offset := Trunc[i32](hours * 3600 + minutes * 60)
     if sign == b'-' {
         offset = -offset
     }
-    return ZoneChoice.Fixed(offset_seconds: offset)
+    return .Fixed(offset_seconds: offset)
 }
 
 /// Makes the zone `c` names: the system's local zone (`time.Zone.Local`),
@@ -75,6 +61,5 @@ export WriteWhen(w: mut Writer, t: time.Time, z: &time.Zone): WriteError!void {
     try Print(
         w,
         "{d.year:04}-{d.month:02}-{d.day:02} {d.hour:02}:{d.minute:02}:{d.second:02} {sign}{oh:02}:{om:02}",
-        (d, sign, oh, om),
     )
 }

@@ -45,9 +45,7 @@ PaintStroke(d: &Doc, s: &Stroke, px: mut []u8) {
         return
     }
     n := s.points.Len()
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     Stamp(d, s, s.points[0], px)
     for k in 1..n {
         Segment(d, s, s.points[k - 1], s.points[k], px)
@@ -74,7 +72,7 @@ Segment(d: &Doc, s: &Stroke, a: Point, b: Point, px: mut []u8) {
             err += dx
             y += sy
         }
-        Stamp(d, s, Point(x: x, y: y), px)
+        Stamp(d, s, Point(x, y), px)
     }
 }
 
@@ -84,14 +82,10 @@ Stamp(d: &Doc, s: &Stroke, c: Point, px: mut []u8) {
     rr := r * r
     for oy in -r..r + 1 {
         y := c.y + oy
-        if y < 0 || y >= d.height {
-            continue
-        }
+        if y < 0 || y >= d.height { continue }
         for ox in -r..r + 1 {
             x := c.x + ox
-            if x < 0 || x >= d.width || ox * ox + oy * oy > rr {
-                continue
-            }
+            if x < 0 || x >= d.width || ox * ox + oy * oy > rr { continue }
             o := (y * d.width + x) * 4
             px[o] = s.r
             px[o + 1] = s.g
@@ -106,9 +100,7 @@ Stamp(d: &Doc, s: &Stroke, c: Point, px: mut []u8) {
 /// is idempotent, so a repeated call changes nothing. O(segment * radius²);
 /// allocates nothing.
 export PaintTail(d: &Doc, px: mut []u8) {
-    if !d.drawing {
-        return
-    }
+    if !d.drawing { return }
     s := &d.strokes[d.strokes.Len() - 1]
     n := s.points.Len()
     if n == 1 {
@@ -127,5 +119,5 @@ export HashHex(a: &Arena, px: []u8): encoding.Error|OutOfMemory!str from a {
 
 /// px as an RGBA8 image of d's size, borrowing px. O(1); allocates nothing.
 export ToImage(d: &Doc, px: []u8): image.Image from px {
-    return image.Image(width: d.width, height: d.height, pixels: image.Pixels.Rgba8, data: px)
+    return image.Image(width: d.width, height: d.height, pixels: .Rgba8, data: px)
 }

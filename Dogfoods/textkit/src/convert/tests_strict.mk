@@ -13,9 +13,11 @@ import src.input
 test "strict conversion withholds a malformed prefix and charges the file against the limit" (sys: &System) {
     var disk := try sim.Sim.New(sys.arena, 11)
     defer disk.Free()
-    try fs.WriteAll(disk.Io(), "broken", b"\xff\xfeA\x00=\xd8\x00")
-    try fs.WriteAll(disk.Io(), "good", b"\xff\xfeA\x00=\xd8\x00\xde")
-    try fs.WriteAll(disk.Io(), "extra", b"B\x00")
+    try {
+        fs.WriteAll(disk.Io(), "broken", b"\xff\xfeA\x00=\xd8\x00")
+        fs.WriteAll(disk.Io(), "good", b"\xff\xfeA\x00=\xd8\x00\xde")
+        fs.WriteAll(disk.Io(), "extra", b"B\x00")
+    }
     for size in ["1", "3", "8"] {
         args := [
             "--strict",
@@ -75,7 +77,7 @@ StrictRun(a: &Arena, alloc: &Alloc, limit: int): input.Error!void {
         strict: true,
         size: 1,
         limit,
-        dump: Dumper.New(DumpKind.Raw),
+        dump: Dumper.New(.Raw),
         bad: 0,
     )
     st.StrictInput(&scratch, alloc, mut streams, mut reader, "-") else e {

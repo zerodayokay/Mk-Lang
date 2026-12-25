@@ -71,16 +71,16 @@ Report.Handle(
         .Started {
             st.runs = ev.run
             st.state = "running"
-            logs.Info("{name}: started (run {run})", (name, run: ev.run))
+            logs.Info("{name}: started (run {ev.run})")
         }
         .Exited {
-            st.last = a.Fmt("exit {code}", (code: ev.code)) else { "exit" }
+            st.last = a.Fmt("exit {ev.code}") else { "exit" }
             st.state = "ended"
             st.failed = ev.code != 0
             try self.Print(a, out, name, ev.stdout.Str())
             try self.Print(a, out, name, ev.stderr.Str())
-            level := if ev.code == 0 { log.Level.Info } else { log.Level.Warn }
-            logs.At(level, "{name}: exited with code {code}", (name, code: ev.code))
+            level := if ev.code == 0 { log.Level.Info } else { .Warn }
+            logs.At(level, "{name}: exited with code {ev.code}")
             self.Keep(ta, logs, i, name, ev)
         }
         .Failed {
@@ -89,32 +89,32 @@ Report.Handle(
             st.last = "failed"
             if e := ev.failure {
                 why := Why(a, e, &self.procs[i])
-                logs.Error("{name}: run {run} failed: {why}", (name, run: ev.run, why))
+                logs.Error("{name}: run {ev.run} failed: {why}")
             }
         }
         .Restarting {
             st.restarts += 1
             st.state = "backoff"
             logs.Warn(
-                "{name}: restarting in {ms}ms (restart {n} of {max})",
-                (name, ms: ev.delay_ms, n: ev.attempt, max: self.procs[i].retries),
+                "{name}: restarting in {ev.delay_ms}ms (restart {ev.attempt} of {max})",
+                (max: self.procs[i].retries),
             )
         }
         .GaveUp {
             st.state = "gave-up"
             st.failed = true
-            logs.Error("{name}: gave up after {runs} runs", (name, runs: st.runs))
+            logs.Error("{name}: gave up after {st.runs} runs")
         }
         .Stopped {
             if st.state == "running" {
                 st.last = "killed"
             }
             st.state = "stopped"
-            logs.Info("{name}: stopped", (name))
+            logs.Info("{name}: stopped")
         }
         .DirFailed {
             if e := ev.dir_failure {
-                logs.Warn("{name}: cannot write the run directory: {e}", (name, e))
+                logs.Warn("{name}: cannot write the run directory: {e}")
             }
         }
     }
@@ -122,9 +122,7 @@ Report.Handle(
 
 // Writes each line of `text` as `name | line`, the names padded to one width.
 Report.Print(&self, a: &Arena, out: mut Writer, name: str, text: str): WriteError!void {
-    if text.Len() == 0 {
-        return
-    }
+    if text.Len() == 0 { return }
     var scratch := Arena.Sub(a) else return
     defer scratch.Free()
     var pad := Text.New(&scratch)
@@ -141,19 +139,17 @@ Report.Print(&self, a: &Arena, out: mut Writer, name: str, text: str): WriteErro
 // budget's allocator frees only its last block, so tails that keep changing
 // fill it; then the process keeps no tail and the summary says so.
 Report.Keep(mut self, ta: &Alloc, logs: mut Logs, i: int, name: str, ev: &manager.Event) {
-    if i >= self.tails.Len() || self.full[i] {
-        return
-    }
+    if i >= self.tails.Len() || self.full[i] { return }
     self.tails[i].Set(ta, ev.stdout.Str()) else {
         self.tails[i].Clear()
         self.full[i] = true
-        logs.Warn("{name}: --tail-memory is full; the summary will not show its output", (name))
+        logs.Warn("{name}: --tail-memory is full; the summary will not show its output")
         return
     }
     self.tails[i].Push(ta, ev.stderr.Str()) else {
         self.tails[i].Clear()
         self.full[i] = true
-        logs.Warn("{name}: --tail-memory is full; the summary will not show its output", (name))
+        logs.Warn("{name}: --tail-memory is full; the summary will not show its output")
     }
 }
 
@@ -161,9 +157,7 @@ Report.Keep(mut self, ta: &Alloc, logs: mut Logs, i: int, name: str, ev: &manage
 /// a run that could not start, or giving up.
 Report.Failed(&self): bool {
     for st in &self.stats {
-        if st.failed {
-            return true
-        }
+        if st.failed { return true }
     }
     return false
 }
@@ -177,27 +171,19 @@ Report.Summary(&self, out: mut Writer): WriteError!void {
     )
     for i, e in self.procs {
         st := &self.stats[i]
-        try Print(
-            out,
-            "{n:<12} {s:<8} {r:>4} {x:>8}  {l}\n",
-            (n: e.name, s: st.state, r: st.runs, x: st.restarts, l: st.last),
-        )
+        try Print(out, "{e.name:<12} {st.state:<8} {st.runs:>4} {st.restarts:>8}  {st.last}\n")
     }
     for i, e in self.procs {
-        if !self.stats[i].failed {
-            continue
-        }
+        if !self.stats[i].failed { continue }
         if i >= self.tails.Len() || self.full[i] {
-            try Print(out, "\n{n}: output not kept (--tail-memory is full)\n", (n: e.name))
+            try Print(out, "\n{e.name}: output not kept (--tail-memory is full)\n")
             continue
         }
         tail := self.tails[i].Str()
-        if tail.Len() == 0 {
-            continue
-        }
-        try Print(out, "\nlast output of {n}:\n", (n: e.name))
+        if tail.Len() == 0 { continue }
+        try Print(out, "\nlast output of {e.name}:\n")
         for line in tail.Lines() {
-            try Print(out, "  {line}\n", (line))
+            try Print(out, "  {line}\n")
         }
     }
 }
@@ -215,10 +201,9 @@ Why(a: &Arena, e: proc.Error, entry: &procfile.Entry): str from a {
         proc.NotFound { a.Fmt("no program `{p}`", (p: entry.argv[0])) else { "no such program" } }
         proc.Denied { "permission denied" }
         proc.TooLarge { a.Fmt(
-            "its output passed the limit of {n} bytes",
-            (n: entry.limit),
+            "its output passed the limit of {entry.limit} bytes",
         ) else { "too much output" } }
-        proc.Os(code) { a.Fmt("the OS refused, code {code}", (code)) else { "the OS refused" } }
+        proc.Os(code) { a.Fmt("the OS refused, code {code}") else { "the OS refused" } }
         proc.Unsupported { "not supported on this system" }
         Canceled { "stopped" }
         OutOfMemory { "out of memory" }

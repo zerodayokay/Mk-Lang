@@ -12,9 +12,9 @@ import src.book
 /// Three live orders, one of each kind that rests.
 SampleOrders(): [3]book.Order {
     return [
-        book.Order(id: book.ClientId(account: 7, serial: 1), seq: 0, side: book.Side.Buy, kind: book.Kind.Limit, price: 10125, stop: 0, qty: 50, left: 40, ts: 3),
-        book.Order(id: book.ClientId(account: 8, serial: 2), seq: 1, side: book.Side.Sell, kind: book.Kind.Stop, price: 0, stop: 9950, qty: 15, left: 15, ts: 4),
-        book.Order(id: book.ClientId(account: 9, serial: 3), seq: 2, side: book.Side.Sell, kind: book.Kind.StopLimit, price: 10030, stop: 10040, qty: 10, left: 10, ts: 5),
+        book.Order(id: book.ClientId(account: 7, serial: 1), seq: 0, side: .Buy, kind: .Limit, price: 10125, stop: 0, qty: 50, left: 40, ts: 3),
+        book.Order(id: book.ClientId(account: 8, serial: 2), seq: 1, side: .Sell, kind: .Stop, price: 0, stop: 9950, qty: 15, left: 15, ts: 4),
+        book.Order(id: book.ClientId(account: 9, serial: 3), seq: 2, side: .Sell, kind: .StopLimit, price: 10030, stop: 10040, qty: 10, left: 10, ts: 5),
     ]
 }
 
@@ -90,7 +90,7 @@ test "a full disk fails the save and keeps the old book" (sys: &System) {
     plain := Opening.Empty(sys.arena)
     tagged := try TaggedOpening(sys.arena)
     try SaveSample(s.Io(), sys.arena, "book.csv", &plain)
-    s.FailNext(sim.Op.Write, sim.Fault.NoSpace)
+    s.FailNext(.Write, .NoSpace)
     var failed := false
     SaveSample(s.Io(), sys.arena, "book.csv", &tagged) else {
         failed = true
@@ -150,8 +150,6 @@ test "repeated book saves release each output buffer before the next" (sys: &Sys
     try sys.Print(
         "64 book saves, base {base}, first peak {one}, peak {peak}, live {live}, requests {n}\n",
         (
-            base,
-            one,
             peak: counted.Peak(),
             live: counted.Bytes(),
             n: final.alloc_requests + final.grow_requests,
@@ -165,7 +163,7 @@ test "repeated book saves release each output buffer before the next" (sys: &Sys
 test "fills are written one record each, tags quoted" (sys: &System) {
     tagged := try TaggedOpening(sys.arena)
     fills: [1]book.Fill = [
-        book.Fill(taker: book.ClientId(account: 1, serial: 1), maker: book.ClientId(account: 7, serial: 1), taker_seq: 3, maker_seq: 0, side: book.Side.Sell, price: 10125, qty: 5, ts: 9),
+        book.Fill(taker: book.ClientId(account: 1, serial: 1), maker: book.ClientId(account: 7, serial: 1), taker_seq: 3, maker_seq: 0, side: .Sell, price: 10125, qty: 5, ts: 9),
     ]
     var text := Text.New(sys.arena)
     var w := text.Writer()

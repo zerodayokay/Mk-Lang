@@ -55,11 +55,11 @@ Import(sys: &System, opts: &Options, level: log.Level): WriteError!int {
     defer arena.Free()
     a := &arena
     text := fs.ReadText(a, sys.io, file) else e {
-        try l.Error("{file}: {e}", (file, e))
+        try l.Error("{file}: {e}")
         return Failed
     }
     v := json.ParseDom(a, text) else e {
-        try l.Error("{file}: not JSON: {e}", (file, e))
+        try l.Error("{file}: not JSON: {e}")
         return Failed
     }
     var batch := List[notes.NoteIn].New(a)
@@ -67,17 +67,17 @@ Import(sys: &System, opts: &Options, level: log.Level): WriteError!int {
         .Array(items) {
             for i, item in &items {
                 n := notes.FromEntry(a, item) else e {
-                    try l.Error("{file}: entry {i}: {e}", (file, i, e))
+                    try l.Error("{file}: entry {i}: {e}")
                     return Failed
                 }
                 notes.Validate(&n) else e {
-                    try l.Error("{file}: entry {i}: {m}", (file, i, m: notes.Explain(e)))
+                    try l.Error("{file}: entry {i}: {m}", (m: notes.Explain(e)))
                     return Failed
                 }
                 if n.body.Len() == 0 {
-                    try l.Warn("{file}: entry {i} has no body", (file, i))
+                    try l.Warn("{file}: entry {i} has no body")
                 }
-                try l.Debug("{file}: entry {i}: {t}", (file, i, t: n.title))
+                try l.Debug("{file}: entry {i}: {n.title}")
                 batch.Push(n) else {
                     try l.Error("out of memory")
                     return Failed
@@ -85,14 +85,12 @@ Import(sys: &System, opts: &Options, level: log.Level): WriteError!int {
             }
         }
         _ {
-            try l.Error("{file}: not a JSON array", (file))
+            try l.Error("{file}: not a JSON array")
             return Failed
         }
     }
     all := batch.Done()
-    if preview {
-        return try Preview(sys, a, all[..], steps)
-    }
+    if preview { return try Preview(sys, a, all[..], steps) }
     return try Store(sys, sys.io, mut l, path, file, all[..])
 }
 
@@ -105,30 +103,22 @@ Store(
     file: str,
     all: []notes.NoteIn,
 ): WriteError!int {
-    db := store.Open(sys.arena, io, path) else e {
-        return try DbFailed(sys, path, e)
-    }
+    db := store.Open(sys.arena, io, path) else e return try DbFailed(sys, path, e)
     defer db.Close()
     s := store.Store.Of(&db)
-    count := s.Insert(sys.arena, io, all) else e {
-        return try StoreFailed(sys, path, e)
-    }
-    try l.Info("{file}: imported {count} notes", (file, count))
+    count := s.Insert(sys.arena, io, all) else e return try StoreFailed(sys, path, e)
+    try l.Info("{file}: imported {count} notes")
     return 0
 }
 
 // export: every note, as a JSON array with one note a line.
 Export(sys: &System, opts: &Options): WriteError!int {
-    path := try NeedDb(sys, opts) else { return BadUsage }
-    db := store.Open(sys.arena, sys.io, path) else e {
-        return try DbFailed(sys, path, e)
-    }
+    path := try NeedDb(sys, opts) else return BadUsage
+    db := store.Open(sys.arena, sys.io, path) else e return try DbFailed(sys, path, e)
     defer db.Close()
     s := store.Store.Of(&db)
     q := store.Query(text: "", tag: "", limit: -1, offset: 0)
-    page := s.List(sys.arena, sys.io, &q) else e {
-        return try StoreFailed(sys, path, e)
-    }
+    page := s.List(sys.arena, sys.io, &q) else e return try StoreFailed(sys, path, e)
     var out := sys.Stdout()
     try out.Str("[")
     for i, n in &page.notes {
@@ -143,22 +133,16 @@ Export(sys: &System, opts: &Options): WriteError!int {
 // source is read holding its write lock, so no writer changes it meanwhile;
 // a destination that is the source itself is then locked (exit 3).
 Backup(sys: &System, opts: &Options): WriteError!int {
-    path := try NeedDb(sys, opts) else { return BadUsage }
+    path := try NeedDb(sys, opts) else return BadUsage
     to := opts.to else {
         try sys.PrintErr("notes: backup needs --to FILE\n")
         return BadUsage
     }
-    src := store.Open(sys.arena, sys.io, path) else e {
-        return try DbFailed(sys, path, e)
-    }
+    src := store.Open(sys.arena, sys.io, path) else e return try DbFailed(sys, path, e)
     defer src.Close()
-    dst := store.Open(sys.arena, sys.io, to) else e {
-        return try DbFailed(sys, to, e)
-    }
+    dst := store.Open(sys.arena, sys.io, to) else e return try DbFailed(sys, to, e)
     defer dst.Close()
-    src.Exec(sys.io, "begin immediate") else e {
-        return try DbFailed(sys, path, e)
-    }
+    src.Exec(sys.io, "begin immediate") else e return try DbFailed(sys, path, e)
     from := store.Store.Of(&src)
     q := store.Query(text: "", tag: "", limit: -1, offset: 0)
     page := from.List(sys.arena, sys.io, &q) else e {
@@ -179,7 +163,7 @@ Backup(sys: &System, opts: &Options): WriteError!int {
         return try StoreFailed(sys, to, e)
     }
     src.Exec(sys.io, "commit") else {}
-    try sys.Print("copied {count} notes into {to}\n", (count, to))
+    try sys.Print("copied {count} notes into {to}\n")
     return 0
 }
 
@@ -197,15 +181,15 @@ Version(sys: &System): WriteError!int {
 StoreFailed(sys: &System, path: str, e: store.Error): WriteError!int {
     match e {
         store.Conflict {
-            try sys.PrintErr("notes: {path}: two notes have the same title\n", (path))
+            try sys.PrintErr("notes: {path}: two notes have the same title\n")
             return Failed
         }
         sqlite.Busy {
-            try sys.PrintErr("notes: {path}: the database is locked\n", (path))
+            try sys.PrintErr("notes: {path}: the database is locked\n")
             return Locked
         }
         _ {
-            try sys.PrintErr("notes: {path}: {e}\n", (path, e))
+            try sys.PrintErr("notes: {path}: {e}\n")
             return Failed
         }
     }
@@ -253,9 +237,7 @@ SplitWords(a: &Arena, line: str): OpenQuote|OutOfMemory![]str from a {
         try word.Push(line[i..i + width])
         i += width
     }
-    if quoted {
-        fail OpenQuote(column: open + 1)
-    }
+    if quoted { fail OpenQuote(column: open + 1) }
     if inside {
         try words.Push(try a.Dup(word.Str()))
     }
@@ -275,8 +257,6 @@ test "SplitWords skips a comment line" (sys: &System) {
 }
 
 test "SplitWords reports an unclosed quote" (sys: &System) {
-    _ = SplitWords(sys.arena, "add \"open") else {
-        return
-    }
+    _ = SplitWords(sys.arena, "add \"open") else return
     Assert(false)
 }

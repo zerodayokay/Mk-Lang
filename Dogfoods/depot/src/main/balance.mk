@@ -11,9 +11,7 @@ Portion(total: int, n: int, i: int): int {
 }
 
 Balance(sys: &System, a: &Alloc, ar: &Arena, weights: []int, picks: []int): Problem!void {
-    if picks.Len() < 2 || picks.Len() > 4 {
-        fail Invalid
-    }
+    if picks.Len() < 2 || picks.Len() > 4 { fail Invalid }
     var local := mem.Pool[int].New(ar)
     var live := mem.HeapPool[int].New(a)
     defer live.Free(a)
@@ -30,9 +28,7 @@ Balance(sys: &System, a: &Alloc, ar: &Arena, weights: []int, picks: []int): Prob
     Assert(local.Len() == live.Len())
     var total := 0
     for k in picks {
-        if k >= weights.Len() {
-            fail Invalid
-        }
+        if k >= weights.Len() { fail Invalid }
         total += weights[k]
     }
     i := picks[0]
@@ -67,7 +63,7 @@ Balance(sys: &System, a: &Alloc, ar: &Arena, weights: []int, picks: []int): Prob
     for id in picks {
         value := *live.Get(dst[id]).Must()
         Assert(value == *local.Get(src[id]).Must())
-        try sys.Print("pallet {id} weight {value}\n", (id, value))
+        try sys.Print("pallet {id} weight {value}\n")
     }
     var check := 0
     for (value, ..) in local.Iter() {
@@ -92,5 +88,5 @@ Balance(sys: &System, a: &Alloc, ar: &Arena, weights: []int, picks: []int): Prob
         ok := live.FreeWith(dst[n], fn(value: int) { moved += value })
         Assert(ok && live.Get(dst[n]).IsNone())
     }
-    try sys.Print("transferred {moved}\n", (moved))
+    try sys.Print("transferred {moved}\n")
 }

@@ -80,28 +80,37 @@ const MatchColor: str = "\x1b[1;31m"
 /// their newlines counted with simd.Count. O(buffer length) for literal patterns,
 /// O(buffer length times pattern states) for a regex; allocates the context
 /// queue and match lists in `a`.
-export Search(a: &Arena, m: &Matcher, cfg: &Config, name: str, buf: []u8 into a, w: mut Writer): WriteError|OutOfMemory!Summary {
-    var scan := Scan(printed: 0, after_left: 0, any: false, stop: false, sum: Summary(matched_lines: 0, matches: 0, lines: 0, invalid_lines: 0))
+export Search(
+    a: &Arena,
+    m: &Matcher,
+    cfg: &Config,
+    name: str,
+    buf: []u8 into a,
+    w: mut Writer,
+): WriteError|OutOfMemory!Summary {
+    var scan := Scan(
+        printed: 0,
+        after_left: 0,
+        any: false,
+        stop: false,
+        sum: Summary(matched_lines: 0, matches: 0, lines: 0, invalid_lines: 0),
+    )
     scan.sum.lines = CountLines(buf)
-    if cfg.count_matches && !cfg.invert {
-        if b := m.SingleByte() {
-            scan.sum.matches = simd.Count(buf, b)
-            scan.sum.matched_lines = scan.sum.matches
-            try Finish(cfg, name, &scan.sum, w)
-            return scan.sum
-        }
+    if cfg.count_matches && !cfg.invert, b := m.SingleByte() {
+        scan.sum.matches = simd.Count(buf, b)
+        scan.sum.matched_lines = scan.sum.matches
+        try Finish(cfg, name, &scan.sum, w)
+        return scan.sum
     }
     var held := coll.Deque[Held].New(a)
     whole := str.From(buf) else { "" }
     valid := whole.Len() == buf.Len()
-    skip := m.mode != Mode.Pattern && !cfg.invert && cfg.before == 0
+    skip := m.mode != .Pattern && !cfg.invert && cfg.before == 0
     var pos := 0
     var num := 1
     for pos < buf.Len() && !scan.stop {
         if skip && scan.after_left == 0 {
-            c := m.Candidate(buf, pos) else {
-                break
-            }
+            c := m.Candidate(buf, pos) else break
             start := LineStart(buf, pos, c)
             num += simd.Count(buf[pos..start], b'\n')
             pos = start
@@ -129,9 +138,7 @@ export Search(a: &Arena, m: &Matcher, cfg: &Config, name: str, buf: []u8 into a,
 /// The number of lines in `buf`, a last line without a newline included.
 export CountLines(buf: []u8): int {
     n := simd.Count(buf, b'\n')
-    if buf.Len() > 0 && buf[buf.Len() - 1] != b'\n' {
-        return n + 1
-    }
+    if buf.Len() > 0 && buf[buf.Len() - 1] != b'\n' { return n + 1 }
     return n
 }
 
@@ -146,9 +153,7 @@ LineStart(buf: []u8, lo: int, c: int): int {
 
 // Writes the per-input totals that the count and file-name modes print.
 Finish(cfg: &Config, name: str, sum: &Summary, w: mut Writer): WriteError!void {
-    if cfg.quiet {
-        return
-    }
+    if cfg.quiet { return }
     if cfg.files_only {
         if sum.matched_lines > 0 {
             try WriteName(cfg, name, w)
@@ -162,20 +167,30 @@ Finish(cfg: &Config, name: str, sum: &Summary, w: mut Writer): WriteError!void {
             try WriteName(cfg, name, w)
             try w.Str(":")
         }
-        try Print(w, "{n}\n", (n))
+        try Print(w, "{n}\n")
     }
 }
 
 WriteName(cfg: &Config, name: str, w: mut Writer): WriteError!void {
     if cfg.color {
-        try Print(w, "{c}{name}{r}", (c: NameColor, name, r: Reset))
+        try Print(w, "{NameColor}{name}{Reset}")
         return
     }
     try w.Str(name)
 }
 
 // Judges one line, and prints it or keeps it as context.
-Scan.Take(mut self, a: &Arena, m: &Matcher, cfg: &Config, name: str, held: mut coll.Deque[Held], num: int, line: str into held, w: mut Writer): WriteError|OutOfMemory!void {
+Scan.Take(
+    mut self,
+    a: &Arena,
+    m: &Matcher,
+    cfg: &Config,
+    name: str,
+    held: mut coll.Deque[Held],
+    num: int,
+    line: str into held,
+    w: mut Writer,
+): WriteError|OutOfMemory!void {
     hit := m.IsMatch(line) != cfg.invert
     if !hit {
         if self.after_left > 0 {
@@ -184,7 +199,7 @@ Scan.Take(mut self, a: &Arena, m: &Matcher, cfg: &Config, name: str, held: mut c
             return
         }
         if cfg.before > 0 {
-            try held.Push(Held(num: num, text: line))
+            try held.Push(Held(num, text: line))
             if held.Len() > cfg.before {
                 _ = held.PopFront()
             }
@@ -205,9 +220,7 @@ Scan.Take(mut self, a: &Arena, m: &Matcher, cfg: &Config, name: str, held: mut c
         return
     }
     for i in 0..held.Len() {
-        h := held.Get(i) else {
-            break
-        }
+        h := held.Get(i) else break
         if h.num > self.printed {
             try self.Emit(a, m, cfg, name, h.num, h.text, false, w)
         }
@@ -221,7 +234,17 @@ Scan.Take(mut self, a: &Arena, m: &Matcher, cfg: &Config, name: str, held: mut c
 }
 
 // Prints one line: a match line when `hit`, else a context line.
-Scan.Emit(mut self, a: &Arena, m: &Matcher, cfg: &Config, name: str, num: int, line: str, hit: bool, w: mut Writer): WriteError|OutOfMemory!void {
+Scan.Emit(
+    mut self,
+    a: &Arena,
+    m: &Matcher,
+    cfg: &Config,
+    name: str,
+    num: int,
+    line: str,
+    hit: bool,
+    w: mut Writer,
+): WriteError|OutOfMemory!void {
     if cfg.heading && !self.any {
         try WriteName(cfg, name, w)
         try w.Str("\n")
@@ -234,9 +257,11 @@ Scan.Emit(mut self, a: &Arena, m: &Matcher, cfg: &Config, name: str, num: int, l
     self.printed = num
     sep := if hit { ":" } else { "-" }
     if !hit || cfg.invert {
-        try Prefix(cfg, name, num, none, sep, w)
-        try w.Str(line)
-        try w.Str("\n")
+        try {
+            Prefix(cfg, name, num, none, sep, w)
+            w.Str(line)
+            w.Str("\n")
+        }
         return
     }
     matches := try m.All(a, line)
@@ -270,20 +295,20 @@ Scan.Emit(mut self, a: &Arena, m: &Matcher, cfg: &Config, name: str, num: int, l
 
 // The text that only-matching prints for one match: the match, or its group.
 Part(m: &Matcher, cfg: &Config, line: str, x: regex.Match): OutOfMemory!str from line {
-    g := cfg.group else {
-        return line[x.lo..x.hi]
-    }
-    re := m.Regex() else {
-        return line[x.lo..x.hi]
-    }
+    g := cfg.group else return line[x.lo..x.hi]
+    re := m.Regex() else return line[x.lo..x.hi]
     return re.Group(line, x, g) else { "" }
 }
 
 // The line with each match replaced; a regex expands `$1` and `$name`.
-Replaced(a: &Arena, m: &Matcher, line: str, matches: []regex.Match, with: str): OutOfMemory!str from a, line {
-    if re := m.Regex() {
-        return try re.Replace(a, line, with)
-    }
+Replaced(
+    a: &Arena,
+    m: &Matcher,
+    line: str,
+    matches: []regex.Match,
+    with: str,
+): OutOfMemory!str from a, line {
+    if re := m.Regex() { return try re.Replace(a, line, with) }
     var out := Text.New(a)
     var at := 0
     for x in matches {
@@ -297,7 +322,7 @@ Replaced(a: &Arena, m: &Matcher, line: str, matches: []regex.Match, with: str): 
 
 Colored(cfg: &Config, s: str, w: mut Writer): WriteError!void {
     if cfg.color && s.Len() > 0 {
-        try Print(w, "{c}{s}{r}", (c: MatchColor, s, r: Reset))
+        try Print(w, "{MatchColor}{s}{Reset}")
         return
     }
     try w.Str(s)
@@ -311,14 +336,12 @@ Prefix(cfg: &Config, name: str, num: int, column: ?int, sep: str, w: mut Writer)
     }
     if cfg.line_number {
         if cfg.color {
-            try Print(w, "{c}{num}{r}{sep}", (c: NumberColor, num, r: Reset, sep))
+            try Print(w, "{NumberColor}{num}{Reset}{sep}")
         } else {
-            try Print(w, "{num}{sep}", (num, sep))
+            try Print(w, "{num}{sep}")
         }
     }
-    if cfg.column {
-        if col := column {
-            try Print(w, "{col}{sep}", (col, sep))
-        }
+    if cfg.column, col := column {
+        try Print(w, "{col}{sep}")
     }
 }

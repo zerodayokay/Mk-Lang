@@ -45,7 +45,7 @@ test "Ledger arena refusals release statements and roll back the file" (sys: &Sy
             if reached {
                 Assert(at > 1)
                 try sys.Print("ledger refusals={n} persistent={persistent} peak={peak}\n",
-                    (n: at - 1, persistent, peak: counted.Peak()))
+                    (n: at - 1, peak: counted.Peak()))
                 break
             }
         }
@@ -66,7 +66,7 @@ test "Ledger arena peak stays bounded when a statement grows and replays" (sys: 
         {
             var w := source.Writer()
             for i in 0..n {
-                try Print(mut w, "T-{i},2024-02-29T12:00:00Z,bank,studio,USD,0.01,memo {i}\n", (i))
+                try Print(mut w, "T-{i},2024-02-29T12:00:00Z,bank,studio,USD,0.01,memo {i}\n")
             }
         }
         file := source.Done()
@@ -92,6 +92,6 @@ test "Ledger arena peak stays bounded when a statement grows and replays" (sys: 
             Assert(counted.Live() == 0 && counted.Bytes() == 0)
         }
         try sys.Print("ledger transfers={n} peak={peak} after cleanup={bytes}\n",
-            (n, peak: counted.Peak(), bytes: counted.Bytes()))
+            (peak: counted.Peak(), bytes: counted.Bytes()))
     }
 }

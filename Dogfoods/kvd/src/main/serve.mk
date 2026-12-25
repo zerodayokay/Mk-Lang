@@ -18,12 +18,7 @@ import src.wal
 /// instance lock is at `lock` when it is given, else in `dir`.
 DataDir(a: &Arena, io: Io, dir: str, lock: ?str): fs.Error|OutOfMemory!wal.Dir from a, lock {
     fs.MakeDir(io, dir) else e {
-        match e {
-            fs.Exists {}
-            _ {
-                fail e
-            }
-        }
+        if !(e is fs.Exists) { fail e }
     }
     return try wal.Dir.In(a, dir, lock)
 }
@@ -31,10 +26,10 @@ DataDir(a: &Arena, io: Io, dir: str, lock: ?str): fs.Error|OutOfMemory!wal.Dir f
 /// The log level a `--log-level` name stands for.
 LevelNamed(name: str): ?log.Level {
     return match name {
-        "debug" { some(log.Level.Debug) }
-        "info" { some(log.Level.Info) }
-        "warn" { some(log.Level.Warn) }
-        "error" { some(log.Level.Error) }
+        "debug" { some(.Debug) }
+        "info" { some(.Info) }
+        "warn" { some(.Warn) }
+        "error" { some(.Error) }
         _ { none }
     }
 }
@@ -43,16 +38,12 @@ LevelNamed(name: str): ?log.Level {
 /// of changes between syncs.
 PolicyNamed(text: str): ?wal.SyncPolicy {
     return match text {
-        "always" { some(wal.SyncPolicy.Always) }
-        "never" { some(wal.SyncPolicy.Never) }
+        "always" { some(.Always) }
+        "never" { some(.Never) }
         _ {
-            n := text.ParseInt() else {
-                return none
-            }
-            if n < 1 || n > 1_000_000 {
-                return none
-            }
-            some(wal.SyncPolicy.Every(n: Cast[int](n)))
+            n := text.ParseInt() else return none
+            if n < 1 || n > 1_000_000 { return none }
+            some(.Every(n: Cast[int](n)))
         }
     }
 }
@@ -111,18 +102,16 @@ ReportRecovery(sys: &System, path: str, r: &wal.Recovered) {
         stale := if r.stale { ", the log's records already in it" } else { "" }
         sys.PrintErr(
             "kvd: snapshot of generation {info.generation}: {info.count} keys{stale}\n",
-            (info, stale),
         ) else {}
     }
     sys.PrintErr(
-        "kvd: recovered {path}: {n} records, generation {g}, {how}, {end}\n",
-        (path, n: r.records, g: r.generation, how, end: r.end),
+        "kvd: recovered {path}: {r.records} records, generation {r.generation}, {how}, {r.end}\n",
     ) else {}
 }
 
 /// Reports a log error with the exit code it maps to.
 LogFailure(sys: &System, what: str, e: wal.Error): int {
-    sys.PrintErr("kvd: {what}: {e}\n", (what, e)) else {}
+    sys.PrintErr("kvd: {what}: {e}\n") else {}
     return match e {
         wal.Corrupt | wal.BadHeader | snap.NotSnapshot | snap.Damaged { ExitCorrupt }
         OutOfMemory { ExitMemory }
@@ -136,7 +125,7 @@ OpenFailure(sys: &System, d: &wal.Dir, e: wal.Error): int {
     return match e {
         snap.NotSnapshot | snap.Damaged { LogFailure(sys, d.snap, e) }
         wal.InUse {
-            sys.PrintErr("kvd: {d.lock}: another server holds this data directory\n", (d)) else {}
+            sys.PrintErr("kvd: {d.lock}: another server holds this data directory\n") else {}
             ExitFailure
         }
         _ { LogFailure(sys, d.log, e) }
@@ -148,12 +137,8 @@ OpenFailure(sys: &System, d: &wal.Dir, e: wal.Error): int {
 RunServe(sys: &System, rest: []str): int *rest into sys {
     io := sys.io
     a := sys.heap.Alloc()
-    args := ParseArgs(sys.arena, rest, &ServeFlags) else e {
-        return UsageError(sys, e)
-    }
-    cfg := ConfigFrom(&args) else e {
-        return UsageError(sys, e)
-    }
+    args := ParseArgs(sys.arena, rest, &ServeFlags) else e return UsageError(sys, e)
+    cfg := ConfigFrom(&args) else e return UsageError(sys, e)
     addr := args.Str("--addr", "127.0.0.1:7379")
     dir := args.Str("--data", "kvd-data")
     level_name := args.Str("--log-level", "info")
@@ -162,11 +147,11 @@ RunServe(sys: &System, rest: []str): int *rest into sys {
         return ExitUsage
     }
     level := LevelNamed(level_name) else {
-        sys.PrintErr("kvd: unknown log level {level_name}\n", (level_name)) else {}
+        sys.PrintErr("kvd: unknown log level {level_name}\n") else {}
         return ExitUsage
     }
     where := net.ParseAddr(addr) else e {
-        sys.PrintErr("kvd: bad address {addr}: {e}\n", (addr, e)) else {}
+        sys.PrintErr("kvd: bad address {addr}: {e}\n") else {}
         return ExitUsage
     }
     policy := PolicyNamed(args.Str("--sync", "always")) else {
@@ -180,24 +165,19 @@ RunServe(sys: &System, rest: []str): int *rest into sys {
     p := DataDir(sys.arena, io, dir, args.Get("--lock")) else e {
         match e {
             fs.Os(code) {
-                sys.PrintErr(
-                    "kvd: data directory {dir}: system error {code}\n",
-                    (dir, code),
-                ) else {}
+                sys.PrintErr("kvd: data directory {dir}: system error {code}\n") else {}
             }
             _ {
-                sys.PrintErr("kvd: data directory {dir}: {e}\n", (dir, e)) else {}
+                sys.PrintErr("kvd: data directory {dir}: {e}\n") else {}
             }
         }
         return ExitFailure
     }
     key := HashKey.New(io) else e {
-        sys.PrintErr("kvd: no random hash key: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: no random hash key: {e}\n") else {}
         return ExitFailure
     }
-    var scratch := sys.arena.Sub() else {
-        return ExitMemory
-    }
+    var scratch := sys.arena.Sub() else return ExitMemory
     opened := server.Open(a, &scratch, io, p, key, policy, wal.NoCrash, cfg.max_clients) else e {
         scratch.Free()
         return OpenFailure(sys, &p, e)
@@ -209,17 +189,17 @@ RunServe(sys: &System, rest: []str): int *rest into sys {
     o.reuse_addr = true
     o.no_delay = true
     l := net.ListenWith(io, addr, o) else e {
-        sys.PrintErr("kvd: listen on {addr}: {e}\n", (addr, e)) else {}
+        sys.PrintErr("kvd: listen on {addr}: {e}\n") else {}
         Discard(sys.heap, io, st)
         return ExitFailure
     }
     bound := net.Addr(ip: where.ip, port: Cast[u16](l.Port()), v6: where.v6)
-    sys.PrintErr("kvd: listening on {bound}\n", (bound)) else {}
+    sys.PrintErr("kvd: listening on {bound}\n") else {}
     if file := args.Get("--port-file") {
         // for scripts that start a server on port 0 and then connect to it
         text := sys.arena.Fmt("{port}\n", (port: l.Port())) else { "" }
         fs.WriteAll(io, file, text.AsBytes()) else e {
-            sys.PrintErr("kvd: {file}: {e}\n", (file, e)) else {}
+            sys.PrintErr("kvd: {file}: {e}\n") else {}
         }
     }
     stamp := args.Has("--log-time")
@@ -247,14 +227,14 @@ RunServe(sys: &System, rest: []str): int *rest into sys {
         return ExitMemory
     }
     al := OpenAdmin(io, path) else e {
-        sys.PrintErr("kvd: admin socket {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("kvd: admin socket {path}: {e}\n") else {}
         ashared.Free(sys.heap)
         shared.Free(sys.heap)
         l.Close()
         Discard(sys.heap, io, st)
         return ExitFailure
     }
-    sys.PrintErr("kvd: admin channel on {path}\n", (path)) else {}
+    sys.PrintErr("kvd: admin channel on {path}\n") else {}
     scope s := io.Scope() {
         s.go server.Accept(&st, sys.heap, shared.Clone(), &l, io)
         s.go server.Compactor(&s, &st, sys.heap, io)
@@ -276,12 +256,7 @@ RunServe(sys: &System, rest: []str): int *rest into sys {
 /// directory's instance lock, so no running server owns it.
 OpenAdmin(io: Io, path: str): fs.Error|net.Error!net.Listener {
     fs.Remove(io, path) else e {
-        match e {
-            fs.NotFound {}
-            _ {
-                fail e
-            }
-        }
+        if !(e is fs.NotFound) { fail e }
     }
     return try net.ListenUnix(io, path)
 }
@@ -305,11 +280,9 @@ Finish(sys: &System, heap: &Heap, io: Io, st: server.State): int {
     server.Closed(store: s, crashed, failure) := closed
     keys := s.Len()
     s.Free(heap.Alloc())
-    if e := failure {
-        return LogFailure(sys, "closing the log", e)
-    }
+    if e := failure { return LogFailure(sys, "closing the log", e) }
     _ = crashed
-    sys.PrintErr("kvd: stopped with {keys} keys; log closed clean\n", (keys)) else {}
+    sys.PrintErr("kvd: stopped with {keys} keys; log closed clean\n") else {}
     return 0
 }
 

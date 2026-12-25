@@ -62,11 +62,11 @@ export Main(sys: &System): int {
             MissingValue(index) { sys.args[index + 1] }
             OutOfMemory { "" }
         }
-        sys.PrintErr("fm: bad option {what}: {e}\nfm: see fm --help\n", (what, e)) else {}
+        sys.PrintErr("fm: bad option {what}: {e}\nfm: see fm --help\n") else {}
         return 2
     }
     if args.help {
-        sys.Print("{Help}", (Help)) else return 1
+        sys.Print("{Help}") else return 1
         return 0
     }
     if args.options || args.completions {
@@ -80,7 +80,7 @@ export Main(sys: &System): int {
         return 0
     }
     choice := clock.ParseZone(args.zone) else {
-        sys.PrintErr("fm: --zone {z}: expected local, utc or +HH:MM\n", (z: args.zone)) else {}
+        sys.PrintErr("fm: --zone {args.zone}: expected local, utc or +HH:MM\n") else {}
         return 2
     }
     match args.Command() {
@@ -95,7 +95,7 @@ export Main(sys: &System): int {
 // with a warning when it cannot be read.
 Zone(sys: &System, choice: clock.ZoneChoice): time.Zone from sys.arena {
     return clock.LoadZone(sys.arena, sys.io, choice) else e {
-        sys.PrintErr("fm: local zone: {e}; showing UTC\n", (e)) else {}
+        sys.PrintErr("fm: local zone: {e}; showing UTC\n") else {}
         time.Zone.Utc()
     }
 }
@@ -114,19 +114,19 @@ One(sys: &System, args: &Args, choice: clock.ZoneChoice): int {
 Report(sys: &System, command: str, e: CmdError): int {
     match e {
         Usage {
-            sys.PrintErr("fm: {command}: wrong arguments; see fm --help\n", (command)) else {}
+            sys.PrintErr("fm: {command}: wrong arguments; see fm --help\n") else {}
             return 2
         }
         Budget {
-            sys.PrintErr("fm: {command}: the --mem budget is too small\n", (command)) else {}
+            sys.PrintErr("fm: {command}: the --mem budget is too small\n") else {}
             return 3
         }
         time.TimedOut {
-            sys.PrintErr("fm: {command}: timed out\n", (command)) else {}
+            sys.PrintErr("fm: {command}: timed out\n") else {}
             return 124
         }
         _ {
-            sys.PrintErr("fm: {command}: {e}\n", (command, e)) else {}
+            sys.PrintErr("fm: {command}: {e}\n") else {}
             return 1
         }
     }
@@ -136,9 +136,7 @@ Report(sys: &System, command: str, e: CmdError): int {
 // blank lines and lines starting with # are skipped, a question reads the
 // next line, and the first failure stops the run with its exit code.
 Batch(sys: &System, args: &Args, choice: clock.ZoneChoice): int {
-    if args.words.Len() > 1 {
-        return Report(sys, "batch", Usage)
-    }
+    if args.words.Len() > 1 { return Report(sys, "batch", Usage) }
     zone := Zone(sys, choice)
     env := Env(arena: sys.arena, heap: sys.heap, io: sys.io, zone: &zone, root: args.root)
     var out := sys.Stdout()
@@ -147,7 +145,7 @@ Batch(sys: &System, args: &Args, choice: clock.ZoneChoice): int {
         return RunLines(sys, &env, mut input, mut out)
     }
     var f := fs.Open(sys.io, args.words[0]) else e {
-        sys.PrintErr("fm: batch: {p}: {e}\n", (p: args.words[0], e)) else {}
+        sys.PrintErr("fm: batch: {p}: {e}\n", (p: args.words[0])) else {}
         return 1
     }
     var buf: [65536]u8 = [0; 65536]
@@ -168,19 +166,17 @@ RunLines(sys: &System, env: &Env, input: mut Reader, out: mut Writer): int {
         text := line else return 0
         n += 1
         t := text.Trim()
-        if t.Len() == 0 || t.StartsWith("#") {
-            continue
-        }
+        if t.Len() == 0 || t.StartsWith("#") { continue }
         words := SplitLine(&line_arena, t) else return Report(sys, "batch", OutOfMemory)
         args := ParseArgs(&line_arena, words[..]) else {
-            sys.PrintErr("fm: batch line {n}: bad option\n", (n)) else {}
+            sys.PrintErr("fm: batch line {n}: bad option\n") else {}
             return 2
         }
         if args.Command().Len() == 0 || args.Command() == "batch" || args.Command() == "selftest" {
-            sys.PrintErr("fm: batch line {n}: not a command: {t}\n", (n, t)) else {}
+            sys.PrintErr("fm: batch line {n}: not a command: {t}\n") else {}
             return 2
         }
-        Print(out, "> {t}\n", (t)) else return 1
+        Print(out, "> {t}\n") else return 1
         line_env := Env(
             arena: &line_arena,
             heap: env.heap,
@@ -190,7 +186,7 @@ RunLines(sys: &System, env: &Env, input: mut Reader, out: mut Writer): int {
         )
         Exec(&line_env, &args, input, out) else e {
             out.Flush() else {}
-            where := line_arena.Fmt("batch line {n}: {c}", (n, c: args.Command())) else {
+            where := line_arena.Fmt("batch line {n}: {c}", (c: args.Command())) else {
                 args.Command()
             }
             return Report(sys, where, e)
@@ -201,21 +197,19 @@ RunLines(sys: &System, env: &Env, input: mut Reader, out: mut Writer): int {
 // The file manager on the terminal. Standard input and output must be a
 // terminal: a program in a pipe uses the commands.
 Interactive(sys: &System, args: &Args, choice: clock.ZoneChoice): int {
-    if !term.IsTerminal(sys.io, term.Std.Stdin) || !term.IsTerminal(sys.io, term.Std.Stdout) {
+    if !term.IsTerminal(sys.io, .Stdin) || !term.IsTerminal(sys.io, .Stdout) {
         sys.PrintErr("fm: standard input and output must be a terminal; for a pipe use a command (fm --help)\n") else {}
         return 2
     }
-    if args.words.Len() > 2 {
-        return Report(sys, "fm", Usage)
-    }
+    if args.words.Len() > 2 { return Report(sys, "fm", Usage) }
     left := if args.words.Len() > 0 { args.words[0] } else { "." }
     right := if args.words.Len() > 1 { args.words[1] } else { left }
     o := ui.Options(left, right, zone: choice)
     path := args.transcript else {
-        if Target.os == Os.Windows { "NUL" } else { "/dev/null" }
+        if Target.os == .Windows { "NUL" } else { "/dev/null" }
     }
     var f := fs.Create(sys.io, path) else e {
-        sys.PrintErr("fm: transcript {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("fm: transcript {path}: {e}\n") else {}
         return 1
     }
     var buf: [4096]u8 = [0; 4096]
@@ -224,18 +218,17 @@ Interactive(sys: &System, args: &Args, choice: clock.ZoneChoice): int {
         f.Abandon()
         match e {
             term.NotTerminal { sys.PrintErr("fm: there is no controlling terminal to open\n") else {} }
-            term.Device { sys.PrintErr("fm: the terminal failed: {e}\n", (e)) else {} }
+            term.Device { sys.PrintErr("fm: the terminal failed: {e}\n") else {} }
             term.Unsupported { sys.PrintErr(
                 "fm: the terminal cannot do what fm needs: {e}\n",
-                (e),
             ) else {} }
-            _ { sys.PrintErr("fm: {e}\n", (e)) else {} }
+            _ { sys.PrintErr("fm: {e}\n") else {} }
         }
         return 1
     }
     f.Close(sys.io) else e {
         f.Abandon()
-        sys.PrintErr("fm: transcript {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("fm: transcript {path}: {e}\n") else {}
         return 1
     }
     if code != 0 {

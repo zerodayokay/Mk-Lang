@@ -28,7 +28,7 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
     cfg := try Settings(sys, o) else return 2
     deadline := try Bounded(sys, o.deadline, 20, 0, 3600, "deadline") else return 2
     level := try Level(sys, o) else return 2
-    if mode == Mode.Load && !o.slow {
+    if mode == .Load && !o.slow {
         clients := o.clients else { 100 }
         rooms := o.rooms else { 10 }
         if clients < 1 || clients + cfg.bots > cfg.max_clients {
@@ -39,25 +39,25 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
             return 2
         }
         if rooms < 1 || rooms > hub.MaxRooms {
-            try sys.PrintErr("chat: --rooms must be from 1 to {m}\n", (m: hub.MaxRooms))
+            try sys.PrintErr("chat: --rooms must be from 1 to {hub.MaxRooms}\n")
             return 2
         }
     }
     var script := ""
-    if mode == Mode.Replay {
+    if mode == .Replay {
         if o.args.Len() != 2 {
             try sys.PrintErr("chat: replay needs one SCRIPT file\n")
             return 2
         }
         script = fs.ReadText(sys.arena, sys.io, o.args[1]) else e {
-            try sys.PrintErr("chat: {p}: {e}\n", (p: o.args[1], e))
+            try sys.PrintErr("chat: {p}: {e}\n", (p: o.args[1]))
             return 1
         }
     }
     var motd := "Welcome to chat."
     if path := o.motd {
         text := fs.ReadText(sys.arena, sys.io, path) else e {
-            try sys.PrintErr("chat: {path}: {e}\n", (path, e))
+            try sys.PrintErr("chat: {path}: {e}\n")
             return 1
         }
         motd = text.Lines().Next() else { "" }
@@ -67,15 +67,15 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
         return 1
     }
     defer CloseLog(sys, hfile)
-    default_addr := if mode == Mode.Serve { "127.0.0.1:7070" } else { "127.0.0.1:0" }
+    default_addr := if mode == .Serve { "127.0.0.1:7070" } else { "127.0.0.1:0" }
     addr := o.addr else { default_addr }
     l := net.Listen(sys.io, addr) else e {
-        try sys.PrintErr("chat: listen {addr}: {e}\n", (addr, e))
+        try sys.PrintErr("chat: listen {addr}: {e}\n")
         return 1
     }
     defer l.Close()
     port := l.Port()
-    local := sys.arena.Fmt("127.0.0.1:{port}", (port)) else {
+    local := sys.arena.Fmt("127.0.0.1:{port}") else {
         try sys.PrintErr("chat: out of memory\n")
         return 1
     }
@@ -102,7 +102,7 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
             chain,
             o.web_tls_key else { "" },
         ) else e {
-            try sys.PrintErr("chat: cannot load web TLS identity: {e}\n", (e))
+            try sys.PrintErr("chat: cannot load web TLS identity: {e}\n")
             return 1
         }
         web_server.secure = some(tls.Acceptor(&web_tls))
@@ -113,11 +113,11 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
     var roots := x509.Pool.New(no_certs[..])
     if path := o.web_cacert {
         pem := fs.ReadText(sys.arena, sys.io, path) else e {
-            try sys.PrintErr("chat: cannot read web roots: {e}\n", (e))
+            try sys.PrintErr("chat: cannot read web roots: {e}\n")
             return 1
         }
         certs := x509.ParsePem(sys.arena, pem) else e {
-            try sys.PrintErr("chat: cannot read web roots: {e}\n", (e))
+            try sys.PrintErr("chat: cannot read web roots: {e}\n")
             return 1
         }
         roots = x509.Pool.New(certs.Done()[..])
@@ -129,7 +129,7 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
         secure: if web_secure { some(tls.Connector(&replay_tls)) } else { none },
     )
     hb := hub.Hub.New(sys.heap, sys.io, cfg, motd, log.Stderr(level)) else {
-        try sys.PrintErr("chat: out of memory for {n} clients\n", (n: cfg.max_clients))
+        try sys.PrintErr("chat: out of memory for {cfg.max_clients} clients\n")
         return 1
     }
     // the accept loop holds one admission permit while it waits, so the web
@@ -137,7 +137,7 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
     bridges := if waddr.Len() > 0 && cfg.max_clients > 1 { cfg.max_clients - 1 } else { 1 }
     front := web.Front.New(sys.heap, &hb, bridges) else {
         _ = hb.Release(sys.io)
-        try sys.PrintErr("chat: out of memory for {n} web clients\n", (n: bridges))
+        try sys.PrintErr("chat: out of memory for {bridges} web clients\n")
         return 1
     }
     var web_failed: ?http.Error = none
@@ -153,7 +153,7 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
     io := sys.io
     // A replay or HTTPS server task may close both a pooled HTTP/2 connection
     // and its TLS state on its task stack. Reserve a larger stack in HTTPS mode.
-    stack := if (mode == Mode.Replay || web_srv.IsSome()) && web_secure { StackSize.Large } else { StackSize.Default }
+    stack := if (mode == .Replay || web_srv.IsSome()) && web_secure { StackSize.Large } else { .Default }
     scope root := io.ScopeWith(Limits(tasks: 16, stack)) {
         root.go server.Stopper(&root, io, &hb)
         root.go server.Serve(&l, io, &hb, &ends)
@@ -162,7 +162,7 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
         if waddr.Len() > 0 {
             root.go web.Admit(io, &front, &hb, &ends)
         }
-        if mode != Mode.Serve && deadline > 0 {
+        if mode != .Serve && deadline > 0 {
             root.go GiveUp(&root, io, deadline, &late)
         }
         for i in 0..cfg.bots {
@@ -172,13 +172,10 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
         match mode {
             .Serve {
                 root.go server.OnSignal(io, &hb)
-                sys.PrintErr("chat: listening on 127.0.0.1:{port}\n", (port)) else {}
+                sys.PrintErr("chat: listening on 127.0.0.1:{port}\n") else {}
                 if waddr.Len() > 0 {
                     scheme := if web_secure { "https" } else { "http" }
-                    sys.PrintErr(
-                        "chat: web front end on {scheme}://{waddr}/rooms\n",
-                        (scheme, waddr),
-                    ) else {}
+                    sys.PrintErr("chat: web front end on {scheme}://{waddr}/rooms\n") else {}
                 }
             }
             .Replay {
@@ -220,7 +217,7 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
     r := hb.Release(io)
     try sys.Print("{t}", (t: transcript.Str()))
     if e := bad {
-        try sys.PrintErr("chat: {p}: {e}\n", (p: o.args[1], e))
+        try sys.PrintErr("chat: {p}: {e}\n", (p: o.args[1]))
         status = 2
     }
     // the web front end logged why it stopped
@@ -228,43 +225,44 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
         status = 1
     }
     if late.Load() {
-        try sys.PrintErr("chat: gave up after {deadline} s\n", (deadline))
+        try sys.PrintErr("chat: gave up after {deadline} s\n")
         status = 1
     }
     if e := failed {
-        try sys.PrintErr("chat: history file: {e}\n", (e))
+        try sys.PrintErr("chat: history file: {e}\n")
         status = 1
     }
-    if mode == Mode.Load && o.slow {
+    if mode == .Load && o.slow {
         try sys.Print(
             "slow consumer: flooder saw it leave={n} it read to the end={c}\n",
             (n: tally.notices.Load(), c: tally.closed.Load()),
         )
-    } else if mode == Mode.Load {
-        try sys.Print(
-            "clients joined={j} failed={f}\n",
-            (j: tally.joined.Load(), f: tally.failed.Load()),
-        )
-        try sys.Print(
-            "messages sent={s} delivered={d} refused={r}\n",
-            (s: tally.sent.Load(), d: tally.delivered.Load(), r: tally.refused.Load()),
-        )
-        try sys.Print(
-            "shutdown notices={n} closed={c}\n",
-            (n: tally.notices.Load(), c: tally.closed.Load()),
-        )
-        try ReportFailure(sys, &tally)
+    } else if mode == .Load {
+        try {
+            sys.Print(
+                "clients joined={j} failed={f}\n",
+                (j: tally.joined.Load(), f: tally.failed.Load()),
+            )
+            sys.Print(
+                "messages sent={s} delivered={d} refused={r}\n",
+                (s: tally.sent.Load(), d: tally.delivered.Load(), r: tally.refused.Load()),
+            )
+            sys.Print(
+                "shutdown notices={n} closed={c}\n",
+                (n: tally.notices.Load(), c: tally.closed.Load()),
+            )
+            ReportFailure(sys, &tally)
+        }
     }
-    if mode == Mode.Serve {
+    if mode == .Serve {
         try sys.PrintErr(
-            "chat: wrote {f} frames, {b} bytes; {u} never delivered\n",
-            (f: r.traffic.frames, b: r.traffic.bytes, u: r.undelivered),
+            "chat: wrote {r.traffic.frames} frames, {r.traffic.bytes} bytes; {r.undelivered} never delivered\n",
         )
     }
-    if mode == Mode.Replay {
+    if mode == .Replay {
         // a replay runs one command at a time, so the history is the same in
         // every run; what the bots were sent as the server stopped is not
-        try sys.Print("-- server: history={h}\n", (h: written))
+        try sys.Print("-- server: history={written}\n")
     }
     try sys.Print("-- endings: quit={q} eof={e} dropped={d} kicked={k} closing={c} broken={b} canceled={x}\n", (
         q: ends.quit.Load(),
@@ -293,10 +291,10 @@ ReportFailure(sys: &System, t: &client.Tally): WriteError!void {
         .Join { "join" }
     }
     if e := first.err {
-        try sys.PrintErr("chat: client {first.client} failed at {stage}: {e}\n", (first, stage, e))
+        try sys.PrintErr("chat: client {first.client} failed at {stage}: {e}\n")
         return
     }
-    try sys.PrintErr("chat: client {first.client} failed at {stage}\n", (first, stage))
+    try sys.PrintErr("chat: client {first.client} failed at {stage}\n")
 }
 
 /// Cancels `root` once `secs` seconds have passed, so a run that hangs
@@ -318,7 +316,7 @@ CloseLog(sys: &System, log: ?fs.File) {
     f := log else return
     f.Close(sys.io) else e {
         f.Abandon()
-        sys.PrintErr("chat: history file: {e}\n", (e)) else {}
+        sys.PrintErr("chat: history file: {e}\n") else {}
     }
 }
 
@@ -327,7 +325,7 @@ CloseLog(sys: &System, log: ?fs.File) {
 Drill(sys: &System): WriteError!int {
     var w := sys.Stdout()
     return drill.Run(sys.heap, sys.io, mut w) else e {
-        try sys.PrintErr("chat: drill: {e}\n", (e))
+        try sys.PrintErr("chat: drill: {e}\n")
         1
     }
 }
@@ -335,9 +333,7 @@ Drill(sys: &System): WriteError!int {
 // Waits up to five seconds until only the bots' connections are left.
 WaitForBots(io: Io, hb: &hub.Hub, bots: int) {
     for _ in 0..500 {
-        if hb.stats.online.Load(atomic.Acquire) <= i64(bots) {
-            return
-        }
+        if hb.stats.online.Load(atomic.Acquire) <= i64(bots) { return }
         io.Sleep(time.Millis(10)) else return
     }
 }

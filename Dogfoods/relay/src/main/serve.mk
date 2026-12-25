@@ -32,20 +32,16 @@ ParseEndpoint(raw: []str): ?Endpoint from raw {
     if args[0] == "origin" && args.Len() <= 4 {
         port := Pos(args[2], 65535) else return none
         dir := if args.Len() == 4 { args[3] } else { "" }
-        if front == http.HttpVersion.Http3 && dir == "" {
-            return none
-        }
+        if front == .Http3 && dir == "" { return none }
         return some(Endpoint(front, back: none, port, origin_port: 0, tls_dir: dir, metrics: false))
     }
-    if args[0] != "serve" || args.Len() < 5 || args.Len() > 6 {
-        return none
-    }
+    if args[0] != "serve" || args.Len() < 5 || args.Len() > 6 { return none }
     back := Wire(args[2]) else return none
     port := Pos(args[3], 65535) else return none
     origin := Pos(args[4], 65535) else return none
     dir := if args.Len() == 6 { args[5] } else { "" }
     if origin == 0 || port == origin ||
-        (front == http.HttpVersion.Http3 || back == http.HttpVersion.Http3) && dir == "" {
+        (front == .Http3 || back == .Http3) && dir == "" {
         return none
     }
     return some(Endpoint(
@@ -60,14 +56,12 @@ ParseEndpoint(raw: []str): ?Endpoint from raw {
 
 ServeEndpoint(sys: &System, o: &Endpoint): http.Error|SamePort|TLSFiles|DriverStopped!void {
     io := sys.io
-    network := try sys.arena.Fmt("127.0.0.1:{port}", (port: o.port))
+    network := try sys.arena.Fmt("127.0.0.1:{o.port}")
     listener := try net.Listen(io, network)
     defer listener.Close()
-    if listener.Port() == o.origin_port {
-        fail SamePort
-    }
+    if listener.Port() == o.origin_port { fail SamePort }
     var server := tls.DefaultConfig
-    if o.front == http.HttpVersion.Http3 {
+    if o.front == .Http3 {
         server.identities = FixtureIdentity(sys.arena, io, o.tls_dir) else fail TLSFiles
     }
     var q := quic.DefaultConfig
@@ -75,8 +69,8 @@ ServeEndpoint(sys: &System, o: &Endpoint): http.Error|SamePort|TLSFiles|DriverSt
     opts := ServeSettings(o.front, &server, &q)
     scope serving := io.Scope() {
         defer serving.Cancel()
-        serving.go StopOnSignal(io, &serving, proc.Signal.Interrupt)
-        serving.go StopOnSignal(io, &serving, proc.Signal.Terminate)
+        serving.go StopOnSignal(io, &serving, .Interrupt)
+        serving.go StopOnSignal(io, &serving, .Terminate)
         if back := o.back {
             try ServeProxy(sys, io, &listener, &opts, o, back)
         } else {
@@ -94,7 +88,7 @@ ServeProxy(
     o: &Endpoint,
     back: http.HttpVersion,
 ): http.Error|TLSFiles|DriverStopped!void {
-    secure := back == http.HttpVersion.Http3
+    secure := back == .Http3
     certs := FixtureCerts(sys.arena, io, o.tls_dir, "root.pem", secure) else fail TLSFiles
     roots := x509.Pool.New(certs)
     var cfg := tls.DefaultConfig
@@ -108,9 +102,7 @@ ServeProxy(
     scope drivers := io.Scope() {
         defer client.Stop()
         drivers.go Drive(io, &client)
-        if !(try client.WaitDriving(io)) {
-            fail DriverStopped
-        }
+        if !(try client.WaitDriving(io)) { fail DriverStopped }
         if o.metrics {
             try ServeMeasured(sys, io, l, opts, &relay)
         } else {
@@ -132,7 +124,7 @@ Announce(sys: &System, v: http.HttpVersion, port: int): OutOfMemory|WriteError!v
 }
 
 WriteAddress(out: mut Writer, address: str, v: http.HttpVersion): WriteError!void {
-    try Print(out, "listening {address} ({version})\n", (address, version: WireName(v)))
+    try Print(out, "listening {address} ({version})\n", (version: WireName(v)))
     // A parent waiting on a pipe needs the chosen port before it can dial.
     try out.Flush()
 }
@@ -147,12 +139,7 @@ Echo(
     res: mut http.Response,
     link: &http.Link,
 ): http.Error!void {
-    _ = c
-    _ = a
-    _ = io
-    if req.path != "/echo" {
-        fail http.Status(code: 404)
-    }
+    if req.path != "/echo" { fail http.Status(code: 404) }
     try res.Header("x-origin-version", WireName(link.Version()))
     try res.Header("content-type", "application/octet-stream")
     body := if req.method == "GET" { "relay origin\n".AsBytes() } else { req.body }

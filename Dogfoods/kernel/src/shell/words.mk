@@ -14,15 +14,9 @@ export error OutOfBounds(value: u64, low: u64, high: u64)
 export type NumberError = NotANumber | OutOfBounds
 
 HexDigit(b: u8): ?u64 {
-    if b >= 0x30 && b <= 0x39 {
-        return some(u64(b - 0x30))
-    }
-    if b >= 0x61 && b <= 0x66 {
-        return some(u64(b - 0x61 + 10))
-    }
-    if b >= 0x41 && b <= 0x46 {
-        return some(u64(b - 0x41 + 10))
-    }
+    if b >= 0x30 && b <= 0x39 { return some(u64(b - 0x30)) }
+    if b >= 0x61 && b <= 0x66 { return some(u64(b - 0x61 + 10)) }
+    if b >= 0x41 && b <= 0x46 { return some(u64(b - 0x41 + 10)) }
     return none
 }
 
@@ -32,26 +26,16 @@ export Number(word: str, low: u64, high: u64): NumberError!u64 {
     var value: u64 = 0
     if word.StartsWith("0x") || word.StartsWith("0X") {
         digits := word[2..]
-        if digits.Len() == 0 || digits.Len() > 16 {
-            fail NotANumber
-        }
+        if digits.Len() == 0 || digits.Len() > 16 { fail NotANumber }
         for b in digits.AsBytes() {
-            d := HexDigit(b) else {
-                fail NotANumber
-            }
+            d := HexDigit(b) else fail NotANumber
             value = value << 4 | d
         }
     } else {
-        n := word.ParseInt() else {
-            fail NotANumber
-        }
-        if n < 0 {
-            fail NotANumber
-        }
+        n := word.ParseInt() else fail NotANumber
+        if n < 0 { fail NotANumber }
         value = Cast[u64](n)
     }
-    if value < low || value > high {
-        fail OutOfBounds(value: value, low: low, high: high)
-    }
+    if value < low || value > high { fail OutOfBounds(value, low, high) }
     return value
 }

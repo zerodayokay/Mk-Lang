@@ -14,7 +14,7 @@ import src.server
 /// does for TCP: a permit, a slot, and the client's bridge as its
 /// connection, until the scope is cancelled.
 export Admit(io: Io, f: &Front, hb: &hub.Hub, ends: &server.Endings) *hb into hb {
-    scope s := io.ScopeWith(Limits(tasks: hb.cfg.max_clients, stack: StackSize.Default)) {
+    scope s := io.ScopeWith(Limits(tasks: hb.cfg.max_clients, stack: .Default)) {
         for {
             arrival := f.arrivals.Recv(io) else break
             b := &f.bridges[arrival.bridge]
@@ -73,11 +73,8 @@ export ServeListener(
 }
 
 RecordStop(io: Io, addr: str, e: http.Error, f: &Front, failed: mut ?http.Error) {
-    match e {
-        Canceled {}
-        _ {
-            f.hb.log.Error(io, "web front end on {addr} stopped: {e}", (addr, e)) else {}
-            *failed = some(e)
-        }
+    if !(e is Canceled) {
+        f.hb.log.Error(io, "web front end on {addr} stopped: {e}") else {}
+        *failed = some(e)
     }
 }

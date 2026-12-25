@@ -56,7 +56,11 @@ export MapKernel() {
         SetEntry(low, i, (Cast[u64](i) << 21) | Present | Writable | Huge)
     }
     apic := Entries(&PdApic)
-    SetEntry(apic, Cast[int]((ApicBase >> 21) & 511), ApicBase | Present | Writable | WriteThrough | NoCache | Huge)
+    SetEntry(
+        apic,
+        Cast[int]((ApicBase >> 21) & 511),
+        ApicBase | Present | Writable | WriteThrough | NoCache | Huge,
+    )
     pdpt := Entries(&Pdpt)
     SetEntry(pdpt, 0, PhysicalAddress(&PdLow) | Present | Writable)
     SetEntry(pdpt, Cast[int](ApicBase >> 30), PhysicalAddress(&PdApic) | Present | Writable)

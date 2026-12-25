@@ -34,7 +34,7 @@ Replay(
 ): Error!Receipt {
     db := try sqlite.Open(a, io, DrillFile)
     defer db.Close()
-    try db.EnableWal(io, sqlite.SyncMode.Full)
+    try db.EnableWal(io, .Full)
     prior := try Audit(a, io, &db)
     if prior.count != expect { fail DrillFailed(reason: "unexpected count after restart") }
     var f := try fs.Open(source, file)
@@ -45,7 +45,9 @@ Replay(
     try f.Close(source)
     try db.Commit(io)
     totals := try Audit(a, io, &db)
-    if totals.count != expect + receipt.added { fail DrillFailed(reason: "unexpected count after replay") }
+    if totals.count != expect + receipt.added {
+        fail DrillFailed(reason: "unexpected count after replay")
+    }
     return receipt
 }
 
@@ -68,7 +70,9 @@ Rehearse(
     if again.added != 0 || again.repeated != first.read {
         fail DrillFailed(reason: "input changed during rehearsal")
     }
-    try Print(out, "interrupted after {after}, recovered 0 transfers\n", (after))
-    try first.Write(out)
-    try Print(out, "restart verified {n} transfers, replay added 0\n", (n: first.added))
+    try {
+        Print(out, "interrupted after {after}, recovered 0 transfers\n")
+        first.Write(out)
+        Print(out, "restart verified {first.added} transfers, replay added 0\n")
+    }
 }

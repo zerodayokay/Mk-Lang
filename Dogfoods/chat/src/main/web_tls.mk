@@ -18,14 +18,10 @@ WebIdentity(
     key: str,
 ): fs.Error|x509.Error|encoding.Error|crypto.Error|BadWebIdentity![]tls.Identity from a {
     certs := try x509.ParsePem(a, try fs.ReadText(a, io, chain))
-    if certs.Len() == 0 {
-        fail BadWebIdentity
-    }
+    if certs.Len() == 0 { fail BadWebIdentity }
     keys := try encoding.ParsePem(a, try fs.ReadText(a, io, key))
     for b in keys {
-        if b.label != "PRIVATE KEY" && b.label != "EC PRIVATE KEY" {
-            continue
-        }
+        if b.label != "PRIVATE KEY" && b.label != "EC PRIVATE KEY" { continue }
         held := try a.Put(try crypto.ParsePrivateKey(b.der))
         var ids := List[tls.Identity].New(a)
         try ids.Push(tls.Identity(chain: certs.Done()[..], key: &*held))

@@ -84,9 +84,7 @@ Rows(io: Io, job: &Job, y0: int, dst: mut []u8): TileError!void {
     }
     scratch.Free(a)
     fixed.Reset()
-    if e := failed {
-        fail e
-    }
+    if e := failed { fail e }
 }
 
 /// The source row `y` of `job`'s frame.
@@ -132,7 +130,12 @@ RowsWith(io: Io, job: &Job, y0: int, dst: mut []u8, scratch: mut []f32): TimedOu
             }
             .Half {
                 bottom := math.Min(2 * y + 1, job.frame.height - 1)
-                job.kernels.half(SourceRow(job, 2 * y), SourceRow(job, bottom), out, job.frame.channels)
+                job.kernels.half(
+                    SourceRow(job, 2 * y),
+                    SourceRow(job, bottom),
+                    out,
+                    job.frame.channels,
+                )
             }
             .Double {
                 job.kernels.double(SourceRow(job, y / 2), out, job.frame.channels)
@@ -178,7 +181,14 @@ Tile(s: &Scope, io: Io, job: &Job, y0: int, dst: mut []u8, slot: mut []?TileErro
 /// the first tile's error, a timeout before a cancellation. O(n) work for a
 /// point operation, O(n * size^2) for a convolution; allocates one slot per
 /// tile in `a`.
-export Apply(a: &Arena, io: Io, s: &Settings, op: &Op, src: &pnm.Image, dst: mut pnm.Image): RunError!void {
+export Apply(
+    a: &Arena,
+    io: Io,
+    s: &Settings,
+    op: &Op,
+    src: &pnm.Image,
+    dst: mut pnm.Image,
+): RunError!void {
     frame := kernel.Frame(
         samples: src.Samples(),
         width: src.width,
@@ -188,26 +198,26 @@ export Apply(a: &Arena, io: Io, s: &Settings, op: &Op, src: &pnm.Image, dst: mut
     )
     var lut: [256]u8 = [0; 256]
     var level: u8 = 0
-    if op.kind == OpKind.Equalize || op.kind == OpKind.Levels || op.kind == OpKind.Threshold {
+    if op.kind == .Equalize || op.kind == .Levels || op.kind == .Threshold {
         h := Histogram(frame.samples)
-        if op.kind == OpKind.Equalize {
+        if op.kind == .Equalize {
             lut = EqualizeLut(&h, src.maxval)
-        } else if op.kind == OpKind.Levels {
+        } else if op.kind == .Levels {
             lut = LevelsLut(&h, src.maxval)
         } else {
             level = Trunc[u8](if op.amount < 0 { Otsu(&h, src.maxval) } else { op.amount })
         }
     }
-    if op.kind == OpKind.Gamma {
+    if op.kind == .Gamma {
         s.kernels.gamma(1000.0 / Cast[f32](op.amount), src.maxval, mut lut[..])
     }
     job := Job(
         kind: op.kind,
         kernels: s.kernels,
-        frame: frame,
+        frame,
         filter: op.filter,
-        lut: lut,
-        level: level,
+        lut,
+        level,
         delta: Trunc[i32](op.amount),
         shifts: [Trunc[u8](op.args[0]), Trunc[u8](op.args[1]), Trunc[u8](op.args[2])],
         out_row: dst.RowBytes(),
@@ -215,7 +225,7 @@ export Apply(a: &Arena, io: Io, s: &Settings, op: &Op, src: &pnm.Image, dst: mut
         start: s.start,
         budget_ms: s.budget_ms,
     )
-    if op.kind == OpKind.Flip {
+    if op.kind == .Flip {
         try FlipHalves(io, &job, dst)
         return
     }
@@ -223,14 +233,12 @@ export Apply(a: &Arena, io: Io, s: &Settings, op: &Op, src: &pnm.Image, dst: mut
     rows := math.Max(s.tile_rows, 1)
     tiles := (dst.height + rows - 1) / rows
     var slots := try a.Slice[?TileError](tiles)
-    stack := if op.filter.size > 7 { StackSize.Large } else { StackSize.Default }
-    scope sc := io.ScopeWith(Limits(tasks: s.tasks, stack: stack)) {
+    stack := if op.filter.size > 7 { StackSize.Large } else { .Default }
+    scope sc := io.ScopeWith(Limits(tasks: s.tasks, stack)) {
         var places := slots.ChunksMut(1)
         var y0 := 0
         for piece in dst.SamplesMut().ChunksMut(rows * row) {
-            slot := places.Next() else {
-                break
-            }
+            slot := places.Next() else break
             sc.go Tile(&sc, io, &job, y0, piece, slot)
             y0 += rows
         }
@@ -240,10 +248,10 @@ export Apply(a: &Arena, io: Io, s: &Settings, op: &Op, src: &pnm.Image, dst: mut
         if e := r {
             match e {
                 TimedOut(ms) {
-                    fail TimedOut(ms: ms)
+                    fail TimedOut(ms)
                 }
                 ScratchFull(bytes) {
-                    fail ScratchFull(bytes: bytes)
+                    fail ScratchFull(bytes)
                 }
                 Canceled {
                     canceled = true
@@ -251,9 +259,7 @@ export Apply(a: &Arena, io: Io, s: &Settings, op: &Op, src: &pnm.Image, dst: mut
             }
         }
     }
-    if canceled {
-        fail Canceled
-    }
+    if canceled { fail Canceled }
 }
 
 /// The vertical flip as two tasks: SplitAt cuts the output at its middle
@@ -271,7 +277,7 @@ FlipHalves(io: Io, job: &Job, dst: mut pnm.Image): TimedOut|Canceled!void {
         if e := r {
             match e {
                 TimedOut(ms) {
-                    fail TimedOut(ms: ms)
+                    fail TimedOut(ms)
                 }
                 Canceled | ScratchFull {
                     fail Canceled

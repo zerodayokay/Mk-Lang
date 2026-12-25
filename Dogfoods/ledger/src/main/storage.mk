@@ -137,23 +137,29 @@ Seen(
     q.Reset()
     try q.BindText(1, item.id)
     old := try ReadTransfer(a, io, q) else return false
-    if !old.Same(item) { fail Rejected(
-        line,
-        reason: "transfer id conflicts with an earlier record",
-    ) }
+    if !old.Same(item) {
+        fail Rejected(
+            line,
+            reason: "transfer id conflicts with an earlier record",
+        )
+    }
     return true
 }
 
 Save(io: Io, db: &sqlite.Db, stmt: mut sqlite.Stmt, item: &Transfer): StorageError!void {
     stmt.Reset()
-    try stmt.BindText(1, item.id)
-    try stmt.BindInt(2, item.posted_ns)
-    try stmt.BindText(3, item.payer)
-    try stmt.BindText(4, item.payee)
-    try stmt.BindText(5, item.currency)
-    try stmt.BindText(6, item.original)
-    try stmt.BindInt(7, item.units)
-    try stmt.BindText(8, item.rule)
-    try stmt.BindText(9, item.memo)
-    if try stmt.Step(io) || db.Changes() != 1 { fail Damaged(reason: "insert did not save one transfer") }
+    try {
+        stmt.BindText(1, item.id)
+        stmt.BindInt(2, item.posted_ns)
+        stmt.BindText(3, item.payer)
+        stmt.BindText(4, item.payee)
+        stmt.BindText(5, item.currency)
+        stmt.BindText(6, item.original)
+        stmt.BindInt(7, item.units)
+        stmt.BindText(8, item.rule)
+        stmt.BindText(9, item.memo)
+    }
+    if try stmt.Step(io) || db.Changes() != 1 {
+        fail Damaged(reason: "insert did not save one transfer")
+    }
 }

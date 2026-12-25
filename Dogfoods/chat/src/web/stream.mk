@@ -22,9 +22,7 @@ export const Protocols: [1]str = ["chat.v1"]
 /// origin (not a browser), or a page served from this machine. A page from
 /// anywhere else could otherwise drive a visitor's browser into the chat.
 LocalOrigin(origin: str): bool {
-    if origin.Len() == 0 {
-        return true
-    }
+    if origin.Len() == 0 { return true }
     address := if origin.StartsWith("https://") { origin[8..] } else if origin.StartsWith("http://") { origin[7..] } else { return false }
     for host in ["127.0.0.1", "localhost", "[::1]"] {
         if address == host || address.StartsWith(host) && address.Byte(host.Len()) == b':' {
@@ -50,7 +48,7 @@ Begin(c: &Front, io: Io, k: int, peer: ?net.Addr, room: str, nick: ?str): Cancel
 
 /// The line `verb` `arg` as a packet.
 Command(verb: str, arg: str): Packet {
-    var f := proto.Frame.Empty(proto.Kind.Line)
+    var f := proto.Frame.Empty(.Line)
     f.Push(verb)
     f.Push(arg)
     f.Push("\n")
@@ -72,9 +70,7 @@ Finish(b: &Bridge, io: Io, ended: bool) {
         b.up.Send(calm, Packet.End()) else {}
         for {
             p := b.down.Recv(calm) else break
-            if p.done {
-                break
-            }
+            if p.done { break }
         }
     }
     b.Let()
@@ -114,7 +110,7 @@ Socket(
     ws := Accept(c, io, req, t, room) else e {
         t.Abandon()
         Unclaim(b)
-        c.hb.log.Warn(io, "web handshake refused: {e}", (e)) else {}
+        c.hb.log.Warn(io, "web handshake refused: {e}") else {}
         return
     }
     Begin(c, io, k, peer, room, nick) else {
@@ -159,11 +155,9 @@ Accept(
 Downstream(ws: &websocket.Conn, io: Io, b: &Bridge): bool {
     for {
         p := b.down.Recv(io) else return false
-        if p.done {
-            return true
-        }
+        if p.done { return true }
         line := p.frame.Bytes()
-        ws.Send(io, websocket.Kind.Text, line[..line.Len() - 1]) else return false
+        ws.Send(io, .Text, line[..line.Len() - 1]) else return false
     }
 }
 
@@ -179,7 +173,7 @@ Upstream(ws: &websocket.Conn, h: &Heap, io: Io, b: &Bridge) {
         text := str.From(m.data) else {
             ""
         }
-        f := proto.Frame.Of(proto.Kind.Line, text.Trim())
+        f := proto.Frame.Of(.Line, text.Trim())
         a.Free()
         b.up.Send(io, Packet.Line(f)) else return
     }
@@ -209,7 +203,7 @@ Events(
     defer c.Leave()
     b := &c.bridges[k]
     who := nick else {
-        try a.Fmt("events-{k}", (k))
+        try a.Fmt("events-{k}")
     }
     Begin(c, io, k, none, room, some(who)) else {
         Finish(b, io, false)
@@ -243,12 +237,12 @@ Events(
     try res.Header("Content-Type", "text/event-stream")
     try res.Header("Cache-Control", "no-cache")
     var w := res.Writer()
-    try Print(mut w, ": {who} joined {room}\n\n", (who, room))
+    try Print(mut w, ": {who} joined {room}\n\n")
     res.Flush(io, link) else e {
         Finish(b, io, false)
         fail e
     }
-    if link.Version() == http.HttpVersion.Http2 {
+    if link.Version() == .Http2 {
         ended := PumpH2(io, res, link, b, count) else e {
             Finish(b, io, false)
             fail e
@@ -278,13 +272,9 @@ PumpH2(io: Io, res: mut http.Response, link: &http.Link, b: &Bridge, count: int)
     var sent := 0
     for count == 0 || sent < count {
         p := b.down.Recv(io) else return false
-        if p.done {
-            return true
-        }
+        if p.done { return true }
         line := p.frame.Text().Trim()
-        if line.StartsWith("OK") || line.StartsWith("ERR") {
-            continue
-        }
+        if line.StartsWith("OK") || line.StartsWith("ERR") { continue }
         var event: [520]u8 = [0; 520]
         var n := 0
         for part in ["data: ", line, "\n\n"] {
@@ -311,9 +301,7 @@ Pump(conn: &net.Conn, io: Io, b: &Bridge, count: int): net.Error!bool {
             break
         }
         line := p.frame.Text()
-        if line.StartsWith("OK") || line.StartsWith("ERR") {
-            continue
-        }
+        if line.StartsWith("OK") || line.StartsWith("ERR") { continue }
         var buf: [600]u8 = [0; 600]
         n := Chunk(line.Trim(), mut buf[..])
         try conn.WriteAll(io, buf[..n])

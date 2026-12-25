@@ -65,9 +65,7 @@ struct BrokenInput {
 BrokenRead(s: mut BrokenInput, io: Io, buf: mut []u8): ReadError!int {
     if s.calls == 0 {
         b := "sequence,account,currency,cents,details\n".AsBytes()
-        if buf.Len() < b.Len() {
-            fail ReadError
-        }
+        if buf.Len() < b.Len() { fail ReadError }
         (mut buf[..b.Len()]).CopyFrom(b)
         s.calls += 1
         return b.Len()
@@ -80,9 +78,7 @@ struct BrokenOutput {
 }
 
 BrokenWrite(sent: mut BrokenOutput, buf: []u8): WriteError!void {
-    if sent.count > 0 {
-        fail WriteError
-    }
+    if sent.count > 0 { fail WriteError }
     sent.count += buf.Len()
 }
 

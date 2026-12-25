@@ -206,25 +206,19 @@ ParseOptions(a: &Arena, args: []str): OptionError!Options from a, args *args int
         // --name=value carries its value; otherwise a value option takes the next argument
         var name := arg
         var value := ""
-        if eq := arg.Find("=") {
-            if arg.StartsWith("--") {
-                name = arg[..eq]
-                value = arg[eq + 1..]
-            }
+        if eq := arg.Find("="), arg.StartsWith("--") {
+            name = arg[..eq]
+            value = arg[eq + 1..]
         }
         at := i - 1
         if ValueOptions.Has(&name) && value.Len() == 0 && name == arg {
-            if i == args.Len() {
-                fail MissingValue(arg: at)
-            }
+            if i == args.Len() { fail MissingValue(arg: at) }
             value = args[i]
             i += 1
         }
         try Set(mut o, name, value, at)
     }
-    if o.urls.Len() == 0 && !o.help {
-        fail NoUrl
-    }
+    if o.urls.Len() == 0 && !o.help { fail NoUrl }
     return o
 }
 
@@ -268,9 +262,7 @@ Set(o: mut Options, name: str, value: str into o, at: int): OptionError!void {
         "--http2-prior-knowledge" { o.h2c = true }
         "--http2-window" {
             n := try Count(value, at)
-            if n == 0 {
-                fail BadValue(arg: at)
-            }
+            if n == 0 { fail BadValue(arg: at) }
             o.h2_window = some(n)
         }
         "--http3" { o.h3 = true }
@@ -296,17 +288,13 @@ Set(o: mut Options, name: str, value: str into o, at: int): OptionError!void {
         }
         "--decode" {
             for d in value.Split(",") {
-                if !KnownDecoders.Has(&d) {
-                    fail BadValue(arg: at)
-                }
+                if !KnownDecoders.Has(&d) { fail BadValue(arg: at) }
                 try o.decoders.Push(d)
             }
         }
         "--deny" {
             for d in value.Split(",") {
-                if !DenyClasses.Has(&d) {
-                    fail BadValue(arg: at)
-                }
+                if !DenyClasses.Has(&d) { fail BadValue(arg: at) }
                 try o.deny.Push(d)
             }
         }
@@ -321,15 +309,11 @@ Set(o: mut Options, name: str, value: str into o, at: int): OptionError!void {
         "--seed" { o.seed = some(Cast[u64](try Count(value, at))) }
         "--udp-loss" {
             n := try Count(value, at)
-            if n > 1000000 {
-                fail BadValue(arg: at)
-            }
+            if n > 1000000 { fail BadValue(arg: at) }
             o.udp_loss = some(Cast[u32](n))
         }
         "--fault" {
-            if !Faults.Has(&value) {
-                fail BadValue(arg: at)
-            }
+            if !Faults.Has(&value) { fail BadValue(arg: at) }
             try o.faults.Push(value)
         }
         "--ws-send" | "--ws-binary" | "--ws-ping" {
@@ -360,9 +344,7 @@ const Faults: []str = ["connect-refused", "read-reset", "accept-denied"]
 // Count reads a non-negative decimal count.
 Count(value: str, at: int): BadValue!int {
     n := value.ParseInt() else fail BadValue(arg: at)
-    if n < 0 || n > 1000000000 {
-        fail BadValue(arg: at)
-    }
+    if n < 0 || n > 1000000000 { fail BadValue(arg: at) }
     return int(n)
 }
 
@@ -371,15 +353,11 @@ Count(value: str, at: int): BadValue!int {
 Seconds(value: str, at: int): BadValue!time.Duration {
     d := match value.ParseInt() {
         ok(n) {
-            if n < 0 || n > 86400 {
-                fail BadValue(arg: at)
-            }
+            if n < 0 || n > 86400 { fail BadValue(arg: at) }
             time.Seconds(n)
         }
         err(_) { time.ParseDuration(value) else fail BadValue(arg: at) }
     }
-    if d.Nanos() < 0 || d.Nanos() > time.Hours(24).Nanos() {
-        fail BadValue(arg: at)
-    }
+    if d.Nanos() < 0 || d.Nanos() > time.Hours(24).Nanos() { fail BadValue(arg: at) }
     return d
 }

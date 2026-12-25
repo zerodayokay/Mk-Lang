@@ -43,13 +43,9 @@ Ledger.New(): Ledger {
 }
 
 Ledger.Same(&self, other: &Ledger): bool {
-    if self.seq != other.seq || self.digest != other.digest {
-        return false
-    }
+    if self.seq != other.seq || self.digest != other.digest { return false }
     for i in 0..Accounts {
-        if self.balances[i] != other.balances[i] {
-            return false
-        }
+        if self.balances[i] != other.balances[i] { return false }
     }
     return true
 }
@@ -59,24 +55,18 @@ Ledger.Check(&self): bool {
     // checkpoint with several balances near the maximum u32.
     var remaining := Supply
     for amount in self.balances {
-        if amount > remaining {
-            return false
-        }
+        if amount > remaining { return false }
         remaining -= amount
     }
     return remaining == 0 && self.seq >= 0 && self.seq <= MaxFrames
 }
 
 Ledger.Apply(mut self, t: Transfer, digest: u32): Rejected|JournalFull!void {
-    if self.seq == MaxFrames {
-        fail JournalFull
-    }
+    if self.seq == MaxFrames { fail JournalFull }
     if t.src < 0 || t.src >= Accounts || t.dst < 0 || t.dst >= Accounts || t.src == t.dst {
         fail Rejected
     }
-    if t.amount == 0 || t.amount > self.balances[t.src] {
-        fail Rejected
-    }
+    if t.amount == 0 || t.amount > self.balances[t.src] { fail Rejected }
     // A valid ledger conserves Supply. The recipient can hold at most
     // Supply minus the sender's balance before this transfer.
     self.balances[t.src] -= t.amount
@@ -134,9 +124,7 @@ FrameValid(frame: []u8): bool {
 // Replay one complete frame. A partial final frame has a distinct repair
 // policy in the storage layer and never reaches this function.
 Replay(current: mut Ledger, frame: []u8): LedgerError!void {
-    if !FrameValid(frame) {
-        fail BadFrame
-    }
+    if !FrameValid(frame) { fail BadFrame }
     if Word(frame, 4) != Cast[u32](current.seq + 1) || Word(frame, 16) != current.digest {
         fail OutOfOrder
     }
@@ -166,11 +154,7 @@ Decode(buf: []u8): BadSnapshot!Ledger {
     for i in 0..Accounts {
         ledger.balances[i] = Word(buf, HeaderBytes + i * 4)
     }
-    if !ledger.Check() {
-        fail BadSnapshot
-    }
-    if ledger.seq == 0 && !ledger.Same(&Ledger.New()) {
-        fail BadSnapshot
-    }
+    if !ledger.Check() { fail BadSnapshot }
+    if ledger.seq == 0 && !ledger.Same(&Ledger.New()) { fail BadSnapshot }
     return ledger
 }

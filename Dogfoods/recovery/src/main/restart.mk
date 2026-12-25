@@ -29,13 +29,8 @@ CheckNames(a: &Arena, io: Io): StoreError!void {
     defer dir.Close()
     var saw_log := false
     var saw_point := false
-    for {
-        entry := (try dir.Next(a, io)) else {
-            break
-        }
-        name := entry.name.Str() else {
-            fail Mismatch
-        }
+    for entry := (try dir.Next(a, io)) {
+        name := entry.name.Str() else fail Mismatch
         if name == "journal" && !saw_log {
             saw_log = true
         } else if name == "checkpoint" && !saw_point {
@@ -44,9 +39,7 @@ CheckNames(a: &Arena, io: Io): StoreError!void {
             fail Mismatch
         }
     }
-    if !saw_log || !saw_point {
-        fail Mismatch
-    }
+    if !saw_log || !saw_point { fail Mismatch }
 }
 
 CheckOpenModes(io: Io): StoreError!void {
@@ -62,9 +55,7 @@ CheckOpenModes(io: Io): StoreError!void {
             _ { fail e }
         }
     }
-    if !denied || out[0] != 0xAA {
-        fail Mismatch
-    }
+    if !denied || out[0] != 0xAA { fail Mismatch }
     // A positioned write through Append could silently append on some
     // systems. The public API must reject it before writing.
     _ = file.WriteAt(io, 0, "x".AsBytes()) else e {
@@ -81,7 +72,7 @@ FaultCommit(a: &Arena, world: mut sim.Sim, op: sim.Op): StoreError!void {
     var state := (try Audit(io))
     prior := state
     transfer := TransferAt(state.seq)
-    world.FailNext(op, sim.Fault.NoSpace)
+    world.FailNext(op, .NoSpace)
     var failed := false
     Commit(io, mut state, transfer) else e {
         match e {
@@ -89,17 +80,17 @@ FaultCommit(a: &Arena, world: mut sim.Sim, op: sim.Op): StoreError!void {
             _ { fail e }
         }
     }
-    if !failed || !prior.Same(&state) {
-        fail Mismatch
-    }
+    if !failed || !prior.Same(&state) { fail Mismatch }
     // A sync failure can leave visible, uncommitted bytes. Only restart
     // resolves this campaign's uncertain outcome.
     fresh := world.Restart()
-    try CheckStale(io)
-    try CheckDisk(fresh, prior)
-    try Commit(fresh, mut state, transfer)
-    try Checkpoint(a, fresh, state)
-    try CheckDisk(world.Restart(), state)
+    try {
+        CheckStale(io)
+        CheckDisk(fresh, prior)
+        Commit(fresh, mut state, transfer)
+        Checkpoint(a, fresh, state)
+        CheckDisk(world.Restart(), state)
+    }
 }
 
 FaultCheckpoint(a: &Arena, world: mut sim.Sim, op: sim.Op): StoreError!void {
@@ -107,7 +98,7 @@ FaultCheckpoint(a: &Arena, world: mut sim.Sim, op: sim.Op): StoreError!void {
     old := try ReadSnapshot(io)
     var state := try Audit(io)
     try Commit(io, mut state, TransferAt(state.seq))
-    world.FailNext(op, sim.Fault.Denied)
+    world.FailNext(op, .Denied)
     var failed := false
     Checkpoint(a, io, state) else e {
         match e {
@@ -115,13 +106,9 @@ FaultCheckpoint(a: &Arena, world: mut sim.Sim, op: sim.Op): StoreError!void {
             _ { fail e }
         }
     }
-    if !failed {
-        fail Mismatch
-    }
+    if !failed { fail Mismatch }
     try CheckNames(a, io)
-    if !old.Same(&(try ReadSnapshot(io))) {
-        fail Mismatch
-    }
+    if !old.Same(&(try ReadSnapshot(io))) { fail Mismatch }
     // The committed log may be ahead of the snapshot.
     fresh := world.Restart()
     try CheckDisk(fresh, state)
@@ -130,7 +117,7 @@ FaultCheckpoint(a: &Arena, world: mut sim.Sim, op: sim.Op): StoreError!void {
 
 FaultMatrix(a: &Arena, world: mut sim.Sim): StoreError!Ledger {
     try Bootstrap(a, world.Io())
-    for op in [sim.Op.Open, sim.Op.Write, sim.Op.Sync] {
+    for op in [sim.Op.Open, .Write, .Sync] {
         try FaultCommit(a, world, op)
         try FaultCheckpoint(a, world, op)
     }
@@ -138,7 +125,7 @@ FaultMatrix(a: &Arena, world: mut sim.Sim): StoreError!Ledger {
     try CheckOpenModes(io)
     // A transient read error is not evidence of corruption. Preserve
     // everything and retry exactly the same operation in the same run.
-    world.FailNext(sim.Op.Read, sim.Fault.Denied)
+    world.FailNext(.Read, .Denied)
     var read_failed := false
     _ = Recover(io) else e {
         match e {
@@ -146,9 +133,7 @@ FaultMatrix(a: &Arena, world: mut sim.Sim): StoreError!Ledger {
             _ { fail e }
         }
     }
-    if !read_failed {
-        fail Mismatch
-    }
+    if !read_failed { fail Mismatch }
     state := try Audit(io)
     try CheckDisk(io, state)
     return state
@@ -183,9 +168,7 @@ CrashTrial(a: &Arena, seed: u64): StoreError!Result {
     fresh := world.Restart()
     try CheckStale(io)
     recovered := try Recover(fresh)
-    if !state.Same(&recovered.ledger) || recovered.repaired != 0 {
-        fail Mismatch
-    }
+    if !state.Same(&recovered.ledger) || recovered.repaired != 0 { fail Mismatch }
     try CheckDisk(fresh, state)
     return Result(commits: state.seq - 1, replayed: recovered.replayed, digest: state.digest)
 }
@@ -209,8 +192,6 @@ RestartSweep(sys: &System, count: int): StoreError!int {
         scratch.Reset()
     }
     // The standard sweep must include both a crash and a complete run.
-    if count >= 64 && (interrupted == 0 || interrupted == count) {
-        fail Mismatch
-    }
+    if count >= 64 && (interrupted == 0 || interrupted == count) { fail Mismatch }
     return interrupted
 }

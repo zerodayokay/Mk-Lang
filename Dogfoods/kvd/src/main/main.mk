@@ -47,13 +47,13 @@ const ExitSim: int = 5
 
 export Main(sys: &System): int {
     if sys.args.Len() < 2 {
-        sys.PrintErr("{h}", (h: Help)) else {}
+        sys.PrintErr("{Help}") else {}
         return ExitUsage
     }
     command := sys.args[1]
     rest := sys.args[2..]
     if command == "--help" || command == "-h" || command == "help" {
-        sys.Print("{h}", (h: Help)) else {}
+        sys.Print("{Help}") else {}
         return 0
     }
     code := match command {
@@ -68,7 +68,7 @@ export Main(sys: &System): int {
         "replay" { RunReplay(sys, rest) }
         "wal" { RunWal(sys, rest) }
         _ {
-            sys.PrintErr("kvd: unknown command {command}; see kvd --help\n", (command)) else {}
+            sys.PrintErr("kvd: unknown command {command}; see kvd --help\n") else {}
             ExitUsage
         }
     }
@@ -77,6 +77,6 @@ export Main(sys: &System): int {
 
 /// Reports a bad command line and returns the usage exit code.
 UsageError(sys: &System, e: ArgError | OutOfMemory): int {
-    sys.PrintErr("kvd: bad arguments: {e}; see kvd --help\n", (e)) else {}
+    sys.PrintErr("kvd: bad arguments: {e}; see kvd --help\n") else {}
     return ExitUsage
 }

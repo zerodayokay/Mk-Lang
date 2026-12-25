@@ -5,7 +5,6 @@
 // canvas with a full repaint, without a window system or a device.
 
 import std.image
-import std.window
 import src.app
 import src.doc
 
@@ -14,7 +13,7 @@ test "headless sketch maps every canvas pixel at fractional scales" (sys: &Syste
         var ap := app.NewApp(sys.arena, side, side)
         for w in [side, side + 1, side + side / 3, 2 * side - 1, 2 * side] {
             h := w + 1
-            ap.Apply(sys.arena, window.EventKind.Resized(width: w, height: h)).Must()
+            ap.Apply(sys.arena, .Resized(width: w, height: h)).Must()
             for i in 0..side {
                 j := side - i - 1
                 client := ap.ToClient(doc.Point(x: i, y: j))
@@ -33,7 +32,12 @@ test "headless sketch focus loss repaints the clipped edge of a partial stroke" 
     var fresh: [16 * 17 * 4]u8 = [0; 16 * 17 * 4]
     Assert(ap.Sync(mut live))
     ap.doc.SetRadius(1)
-    Feed(sys, mut ap, mut live, window.EventKind.Button(button: window.Button.Left, down: true, x: 15.0, y: 16.0, mods: NoMods, id: 0)).Must()
+    Feed(
+        sys,
+        mut ap,
+        mut live,
+        .Button(button: .Left, down: true, x: 15.0, y: 16.0, mods: NoMods, id: 0),
+    ).Must()
     Assert(ap.held_left)
     // A radius-one disc in a corner covers the corner and its two
     // orthogonal neighbours. Its alpha is opaque on the whole canvas.
@@ -46,13 +50,13 @@ test "headless sketch focus loss repaints the clipped edge of a partial stroke" 
         }
     }
     Assert(painted == 3)
-    Feed(sys, mut ap, mut live, window.EventKind.Pointer(x: 0.0, y: 0.0, id: 0)).Must()
-    Feed(sys, mut ap, mut live, window.EventKind.Focus(on: false)).Must()
+    Feed(sys, mut ap, mut live, .Pointer(x: 0.0, y: 0.0, id: 0)).Must()
+    Feed(sys, mut ap, mut live, .Focus(on: false)).Must()
     Assert(!ap.held_left && ap.doc.Counts().strokes == 0)
     Assert(!ap.Sync(mut live))
     doc.Paint(&ap.doc, mut fresh)
-    from_events := image.Image(width: 16, height: 17, pixels: image.Pixels.Rgba8, data: &live)
-    from_doc := image.Image(width: 16, height: 17, pixels: image.Pixels.Rgba8, data: &fresh)
+    from_events := image.Image(width: 16, height: 17, pixels: .Rgba8, data: &live)
+    from_doc := image.Image(width: 16, height: 17, pixels: .Rgba8, data: &fresh)
     diff := image.Compare(&from_events, &from_doc, 0).Must()
     Assert(diff.max == 0 && diff.pixels == 272)
 }

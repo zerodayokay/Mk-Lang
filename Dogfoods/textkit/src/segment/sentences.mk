@@ -36,9 +36,7 @@ struct SentencesState {
 /// Runs `textkit sentences` with `args`. Returns the exit status.
 export Sentences(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str): int {
     synopsis := "sentences [--marks [--hex] [--buffer n]] [--from label] [--limit bytes] [file...]"
-    if input.WantsHelp(args) {
-        return input.Help(s, synopsis, SentencesOptions.Usage)
-    }
+    if input.WantsHelp(args) { return input.Help(s, synopsis, SentencesOptions.Usage) }
     opts := SentencesOptions.Parse(c.arena, args) else e {
         return input.BadArgs(s, "sentences", args, &e, SentencesOptions.Usage)
     }
@@ -47,11 +45,28 @@ export Sentences(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: [
     }
     if opts.marks {
         if opts.from.IsSome() {
-            Print(mut s.err, "textkit sentences: --marks reads UTF-8; --from does not go with it\n") else {}
+            Print(
+                mut s.err,
+                "textkit sentences: --marks reads UTF-8; --from does not go with it\n",
+            ) else {}
             return input.Usage
         }
-        var marks := MarksState(unit: Unit.Sentence, hex: opts.hex, size: size, bad: 0)
-        status := input.ForEach(c, s, stdin, opts.files, size, mut marks, fn(ctx: &input.Ctx, state: mut MarksState, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try MarksInput(ctx, state, streams, reader, name_of) })
+        var marks := MarksState(unit: .Sentence, hex: opts.hex, size, bad: 0)
+        status := input.ForEach(
+            c,
+            s,
+            stdin,
+            opts.files,
+            size,
+            mut marks,
+            fn(
+                ctx: &input.Ctx,
+                state: mut MarksState,
+                streams: mut input.Streams,
+                reader: mut Reader,
+                name_of: str,
+            ): input.Error!void { try MarksInput(ctx, state, streams, reader, name_of) },
+        )
         return if marks.bad > 0 { input.Worse(status, input.Failed) } else { status }
     }
     limit := input.Size(s, "sentences", "--limit", opts.limit, input.WholeLimit, 0) else {
@@ -59,19 +74,37 @@ export Sentences(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: [
     }
     var from: ?encoding.Encoding = none
     if label := opts.from {
-        from = some(input.LookupLabel(s, "sentences", "--from", label) else {
-            return input.Usage
-        })
+        from = some(input.LookupLabel(s, "sentences", "--from", label) else return input.Usage)
     }
-    var st := SentencesState(from: from, limit: limit, wrote: false)
-    return input.ForEach(c, s, stdin, opts.files, input.BufferSize, mut st, fn(ctx: &input.Ctx, state: mut SentencesState, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try SentencesInput(ctx, state, streams, reader, name_of) })
+    var st := SentencesState(from, limit, wrote: false)
+    return input.ForEach(
+        c,
+        s,
+        stdin,
+        opts.files,
+        input.BufferSize,
+        mut st,
+        fn(
+            ctx: &input.Ctx,
+            state: mut SentencesState,
+            streams: mut input.Streams,
+            reader: mut Reader,
+            name_of: str,
+        ): input.Error!void { try SentencesInput(ctx, state, streams, reader, name_of) },
+    )
 }
 
 /// Writes the sentences of one whole input, one a line. A paragraph is a
 /// run of lines that are not blank, joined by single spaces, since UAX 29
 /// breaks a sentence after every line end (SB4); paragraphs are set apart
 /// by a blank line.
-SentencesInput(c: &input.Ctx, st: mut SentencesState, s: mut input.Streams, r: mut Reader, name: str): input.Error!void {
+SentencesInput(
+    c: &input.Ctx,
+    st: mut SentencesState,
+    s: mut input.Streams,
+    r: mut Reader,
+    name: str,
+): input.Error!void {
     var scratch := try c.arena.Sub()
     defer scratch.Free()
     content := if from := st.from {
@@ -102,15 +135,13 @@ SentencesInput(c: &input.Ctx, st: mut SentencesState, s: mut input.Streams, r: m
 /// Writes each sentence of `p` on a line of its own, with the white space
 /// UAX 29 leaves at its end trimmed; an empty `p` writes nothing.
 SentencesState.WriteParagraph(mut self, s: mut input.Streams, p: str): WriteError!void {
-    if p.Len() == 0 {
-        return
-    }
+    if p.Len() == 0 { return }
     if self.wrote {
         try s.out.Str("\n")
     }
     self.wrote = true
     var start := 0
-    for end in BoundsOf(p, Unit.Sentence) {
+    for end in BoundsOf(p, .Sentence) {
         sentence := p[start..end].Trim()
         start = end
         if sentence.Len() > 0 {

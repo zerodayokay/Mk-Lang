@@ -20,10 +20,16 @@ export extern MkPanicHook(info: &free.PanicInfo): never {
     var port := arch.Uart.New(arch.Com1)
     var buf: [64]u8 = [0; 64]
     var w := (&UartSink).Writer(mut port, mut buf[..])
-    Print(mut w, "\npanic: {message} (code {code})\n  at {file}:{line}:{column}\n", (message: info.message, code: info.code, file: info.file, line: info.line, column: info.column)) else {
+    Print(
+        mut w,
+        "\npanic: {info.message} (code {info.code})\n  at {info.file}:{info.line}:{info.column}\n",
+    ) else {
     }
     if fault := arch.LastFault() {
-        Print(mut w, "  cpu fault: vector {vector}, error code 0x{code:x}, address 0x{address:x}\n", (vector: fault.vector, code: fault.code, address: fault.address)) else {
+        Print(
+            mut w,
+            "  cpu fault: vector {fault.vector}, error code 0x{fault.code:x}, address 0x{fault.address:x}\n",
+        ) else {
         }
     }
     w.Flush() else {

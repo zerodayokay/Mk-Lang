@@ -32,7 +32,7 @@ test "options in brackets set the restart policy, retries, back-off, limit and m
         Lookup,
     )
     e := entries[0]
-    Assert(e.restart == Restart.OnFailure)
+    Assert(e.restart == .OnFailure)
     Assert(e.retries == 7)
     Assert(e.backoff_ms == 2000)
     Assert(e.limit == 65536)
@@ -46,7 +46,7 @@ test "a task line declares a task, and comments and blank lines are skipped" (sy
         Lookup,
     )
     Assert(entries.Len() == 2)
-    Assert(entries[0].kind == Kind.Task)
+    Assert(entries[0].kind == .Task)
     Assert(entries[0].line == 3)
     Assert(entries[0].argv.Len() == 2)
     Assert(entries[1].argv[1] == "a#b")

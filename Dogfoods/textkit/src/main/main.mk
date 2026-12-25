@@ -52,15 +52,11 @@ export Main(sys: &System): int {
     command := sys.args[1]
     args := sys.args[2..]
     if command == "--help" || command == "-h" || command == "help" {
-        s.out.Str(Overview) else {
-            return input.Failed
-        }
+        s.out.Str(Overview) else return input.Failed
         return input.Ok
     }
     if command == "--version" {
-        Print(mut s.out, "{v}\n", (v: Version)) else {
-            return input.Failed
-        }
+        Print(mut s.out, "{Version}\n") else return input.Failed
         return input.Ok
     }
     var stdin := sys.Stdin()
@@ -80,7 +76,10 @@ export Main(sys: &System): int {
         "sentences" { segment.Sentences(&c, mut s, mut stdin, args) }
         "convert" { convert.Convert(&c, mut s, mut stdin, args) }
         _ {
-            Print(mut s.err, "textkit: unknown command {command}; textkit --help lists them\n", (command)) else {}
+            Print(
+                mut s.err,
+                "textkit: unknown command {command}; textkit --help lists them\n",
+            ) else {}
             input.Usage
         }
     }

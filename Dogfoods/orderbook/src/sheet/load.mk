@@ -33,7 +33,7 @@ export Opening.Tag(&self, id: &book.ClientId): str from self {
 /// the tags and a 128 KiB scratch.
 export LoadBook(a: &Arena, io: Io, path: str): LoadError!Opening from a {
     info := try fs.Stat(io, path)
-    if info.kind == fs.Kind.Dir { // a directory opens; say why it cannot be read
+    if info.kind == .Dir { // a directory opens; say why it cannot be read
         fail fs.IsDirectory
     }
     var opening := Opening.Empty(a)
@@ -52,9 +52,7 @@ export LoadBook(a: &Arena, io: Io, path: str): LoadError!Opening from a {
         next := try records.Next()
         rec := next else break
         line := rec.Line()
-        if rec.Len() != Columns {
-            fail RowLength(line, got: rec.Len())
-        }
+        if rec.Len() != Columns { fail RowLength(line, got: rec.Len()) }
         var rowa := try scratch.Sub()
         defer rowa.Free()
         row := OrderRow.FromCsv(&rowa, &rec) else e {

@@ -67,16 +67,14 @@ Synth.Fresh(mut self): book.ClientId {
 
 /// An id issued earlier, possibly long since filled or cancelled.
 Synth.Old(mut self): book.ClientId {
-    if self.seen == 0 {
-        return book.ClientId(account: 1, serial: 1)
-    }
+    if self.seen == 0 { return book.ClientId(account: 1, serial: 1) }
     n := if self.seen < Recent { self.seen } else { Recent }
     return self.recent[self.Below(n)]
 }
 
 /// A side, evenly.
 Synth.Side(mut self): book.Side {
-    return if self.Below(2) == 0 { book.Side.Buy } else { book.Side.Sell }
+    return if self.Below(2) == 0 { .Buy } else { .Sell }
 }
 
 /// A quantity: mostly small, sometimes a block.
@@ -87,9 +85,7 @@ Synth.Qty(mut self): i64 {
 
 /// The next command, none after the n-th.
 export Synth.Next(mut self): ?book.Command {
-    if self.left == 0 {
-        return none
-    }
+    if self.left == 0 { return none }
     self.left -= 1
     self.ts += Cast[i64](1 + self.Below(3))
     if self.Below(64) == 0 {
@@ -104,44 +100,42 @@ export Synth.Next(mut self): ?book.Command {
     if roll < 55 {
         side := self.Side()
         off := Cast[i64](self.Below(12))
-        price := if side == book.Side.Buy { self.mid + 2 - off } else { self.mid - 2 + off }
-        return some(book.Command.Add(
+        price := if side == .Buy { self.mid + 2 - off } else { self.mid - 2 + off }
+        return some(.Add(
             ts,
             id: self.Fresh(),
             side,
-            kind: book.Kind.Limit,
+            kind: .Limit,
             qty: self.Qty(),
             price,
             stop: 0,
         ))
     }
     if roll < 61 {
-        return some(book.Command.Add(
+        return some(.Add(
             ts,
             id: self.Fresh(),
             side: self.Side(),
-            kind: book.Kind.Market,
+            kind: .Market,
             qty: self.Qty(),
             price: 0,
             stop: 0,
         ))
     }
-    if roll < 80 {
-        return some(book.Command.Cancel(ts, id: self.Old()))
-    }
+    if roll < 80 { return some(.Cancel(ts, id: self.Old())) }
     if roll < 85 {
         price := self.mid + Cast[i64](self.Below(9)) - 4
-        return some(book.Command.Amend(ts, id: self.Old(), qty: self.Qty(), price))
+        return some(.Amend(ts, id: self.Old(), qty: self.Qty(), price))
     }
     if roll < 90 {
         side := self.Side()
         gap := Cast[i64](3 + self.Below(8))
-        stop := if side == book.Side.Buy { self.mid + gap } else { self.mid - gap }
-        return some(book.Command.Add(
+        stop := if side == .Buy { self.mid + gap } else { self.mid - gap }
+        return some(.Add(
             ts,
             id: self.Fresh(),
             side,
-            kind: book.Kind.Stop,
+            kind: .Stop,
             qty: self.Qty(),
             price: 0,
             stop,
@@ -150,13 +144,13 @@ export Synth.Next(mut self): ?book.Command {
     if roll < 93 {
         side := self.Side()
         gap := Cast[i64](3 + self.Below(8))
-        stop := if side == book.Side.Buy { self.mid + gap } else { self.mid - gap }
-        limit := if side == book.Side.Buy { stop + 2 } else { stop - 2 }
-        return some(book.Command.Add(
+        stop := if side == .Buy { self.mid + gap } else { self.mid - gap }
+        limit := if side == .Buy { stop + 2 } else { stop - 2 }
+        return some(.Add(
             ts,
             id: self.Fresh(),
             side,
-            kind: book.Kind.StopLimit,
+            kind: .StopLimit,
             qty: self.Qty(),
             price: limit,
             stop,
@@ -165,28 +159,26 @@ export Synth.Next(mut self): ?book.Command {
     if roll < 97 {
         side := self.Side()
         off := Cast[i64](20 + self.Below(200))
-        price := if side == book.Side.Buy { self.mid - off } else { self.mid + off }
-        return some(book.Command.Add(
+        price := if side == .Buy { self.mid - off } else { self.mid + off }
+        return some(.Add(
             ts,
             id: self.Fresh(),
             side,
-            kind: book.Kind.Limit,
+            kind: .Limit,
             qty: self.Qty(),
             price,
             stop: 0,
         ))
     }
-    if roll == 97 {
-        return some(book.Command.Bust(ts))
-    }
+    if roll == 97 { return some(.Bust(ts)) }
     // Halts are rare and resumes common, so that few accounts are halted
     // at any one time.
     account := Cast[u32](1 + self.Below(Cast[int](Accounts)))
     halt := roll == 98 && self.Below(8) == 0
-    return some(if halt { book.Command.Halt(
+    return some(if halt { .Halt(
         ts,
         account,
-    ) } else { book.Command.Resume(ts, account) })
+    ) } else { .Resume(ts, account) })
 }
 
 /// Writes `cmd` as one feed line, with its newline. A Trigger, which no
@@ -194,42 +186,44 @@ export Synth.Next(mut self): ?book.Command {
 export WriteLine(w: mut Writer, cmd: &book.Command): WriteError!void {
     match *cmd {
         .Add(ts, id, side, kind, qty, price, stop) {
-            s := if side == book.Side.Buy { "B" } else { "S" }
+            s := if side == .Buy { "B" } else { "S" }
             match kind {
                 .Limit {
-                    try Print(w, "N,{ts},{id},{s},{qty},", (ts, id, s, qty))
+                    try Print(w, "N,{ts},{id},{s},{qty},")
                     try book.WritePrice(w, price)
                 }
                 .Market {
-                    try Print(w, "M,{ts},{id},{s},{qty}", (ts, id, s, qty))
+                    try Print(w, "M,{ts},{id},{s},{qty}")
                 }
                 .Stop {
-                    try Print(w, "S,{ts},{id},{s},{qty},", (ts, id, s, qty))
+                    try Print(w, "S,{ts},{id},{s},{qty},")
                     try book.WritePrice(w, stop)
                 }
                 .StopLimit {
-                    try Print(w, "T,{ts},{id},{s},{qty},", (ts, id, s, qty))
-                    try book.WritePrice(w, stop)
-                    try w.Str(",")
-                    try book.WritePrice(w, price)
+                    try {
+                        Print(w, "T,{ts},{id},{s},{qty},")
+                        book.WritePrice(w, stop)
+                        w.Str(",")
+                        book.WritePrice(w, price)
+                    }
                 }
             }
         }
         .Cancel(ts, id) {
-            try Print(w, "C,{ts},{id}", (ts, id))
+            try Print(w, "C,{ts},{id}")
         }
         .Amend(ts, id, qty, price) {
-            try Print(w, "A,{ts},{id},{qty},", (ts, id, qty))
+            try Print(w, "A,{ts},{id},{qty},")
             try book.WritePrice(w, price)
         }
         .Halt(ts, account) {
-            try Print(w, "H,{ts},{account}", (ts, account))
+            try Print(w, "H,{ts},{account}")
         }
         .Resume(ts, account) {
-            try Print(w, "R,{ts},{account}", (ts, account))
+            try Print(w, "R,{ts},{account}")
         }
         .Bust(ts) {
-            try Print(w, "X,{ts}", (ts))
+            try Print(w, "X,{ts}")
         }
         .Trigger(handle) {
             _ = handle

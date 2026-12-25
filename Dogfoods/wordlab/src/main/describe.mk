@@ -20,9 +20,7 @@ ParseOrder(s: str): Invalid!atomic.Order {
 }
 
 Order(sys: &System): Problem!void {
-    if sys.args.Len() != 3 {
-        fail Invalid
-    }
+    if sys.args.Len() != 3 { fail Invalid }
     order := try ParseOrder(sys.args[2])
     try sys.Print(
         "load {load} store {store} modify {modify} fence {fence}\n",
@@ -36,15 +34,11 @@ Order(sys: &System): Problem!void {
 }
 
 Capacity(sys: &System): Problem!void {
-    if sys.args.Len() != 5 {
-        fail Invalid
-    }
+    if sys.args.Len() != 5 { fail Invalid }
     tasks := try Number(sys.args[2])
     bytes := try Number(sys.args[3])
     registers := try Number(sys.args[4])
-    if tasks == 0 {
-        fail Invalid
-    }
+    if tasks == 0 { fail Invalid }
     cpus := runtime.Processors()
     workers := runtime.Carriers()
     bounds := runtime.StackBounds()
@@ -55,5 +49,5 @@ Capacity(sys: &System): Problem!void {
     parallel := tasks <= Cast[u64](cpus) && tasks <= Cast[u64](workers)
     stack := bytes <= u64(remaining)
     fits := registers <= Cast[u64](runtime.RegCount())
-    try sys.Print("parallel {parallel} stack {stack} registers {fits}\n", (parallel, stack, fits))
+    try sys.Print("parallel {parallel} stack {stack} registers {fits}\n")
 }

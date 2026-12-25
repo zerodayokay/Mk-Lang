@@ -30,9 +30,7 @@ RankPrices(a: &Arena, fills: []book.Fill, vwap: ?i64): OutOfMemory!PriceRanks {
         }
         // The book accepts positive ticks. Fall back before subtracting
         // signed extremes, and require at least four fills per slot.
-        if lo >= 0 && hi - lo < i64(n / 4) {
-            return try CountPrices(a, fills, lo, hi, vwap)
-        }
+        if lo >= 0 && hi - lo < i64(n / 4) { return try CountPrices(a, fills, lo, hi, vwap) }
     }
     var sorted := try a.Slice[i64](n)
     for i, f in fills {
@@ -57,7 +55,7 @@ RankPrices(a: &Arena, fills: []book.Fill, vwap: ?i64): OutOfMemory!PriceRanks {
 CountPrices(a: &Arena, fills: []book.Fill, lo: i64, hi: i64, vwap: ?i64): OutOfMemory!PriceRanks {
     var counts := try a.Slice[int](int(hi - lo) + 1)
     for f in fills {
-        counts[int(f.price - lo)] += 1
+        counts[f.price - lo] += 1
     }
     var total := 0
     for count in mut counts {
@@ -69,7 +67,7 @@ CountPrices(a: &Arena, fills: []book.Fill, lo: i64, hi: i64, vwap: ?i64): OutOfM
         if v >= hi {
             below = total
         } else if v >= lo {
-            below = counts[int(v - lo)]
+            below = counts[v - lo]
         }
     }
     return PriceRanks(

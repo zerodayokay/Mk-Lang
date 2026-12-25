@@ -113,32 +113,24 @@ IsNameByte(b: u8): bool {
 
 /// A nick is 1 to 24 letters, digits, `-` or `_`. O(n).
 export ValidNick(s: str): bool {
-    if s.Len() == 0 || s.Len() > MaxName {
-        return false
-    }
+    if s.Len() == 0 || s.Len() > MaxName { return false }
     for b in s.AsBytes() {
-        if !IsNameByte(b) {
-            return false
-        }
+        if !IsNameByte(b) { return false }
     }
     return true
 }
 
 /// A room is `#` and then 1 to 23 letters, digits, `-` or `_`. O(n).
 export ValidRoom(s: str): bool {
-    if s.Len() < 2 || s.Len() > MaxName || s.Byte(0) != b'#' {
-        return false
-    }
+    if s.Len() < 2 || s.Len() > MaxName || s.Byte(0) != b'#' { return false }
     for b in s.AsBytes()[1..] {
-        if !IsNameByte(b) {
-            return false
-        }
+        if !IsNameByte(b) { return false }
     }
     return true
 }
 
 test "Frame.Push cuts a long text on a scalar boundary and keeps the newline" {
-    var long := Frame.Empty(Kind.Line)
+    var long := Frame.Empty(.Line)
     for _ in 0..300 {
         long.Push("é")
     }

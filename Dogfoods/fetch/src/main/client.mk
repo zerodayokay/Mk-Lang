@@ -68,9 +68,7 @@ Client(sys: &System, o: &Options): int *o into sys {
         o.ws_kinds.Len() > 0 || o.h2 || o.h2c || o.h3 || o.h3_only || o.drive) {
         return Fatal(sys, 2, "--proxy requires HTTP/1.1 transfers without --deny")
     }
-    if o.negotiate && o.deny.Len() > 0 {
-        return Fatal(sys, 2, "--negotiate cannot apply --deny")
-    }
+    if o.negotiate && o.deny.Len() > 0 { return Fatal(sys, 2, "--negotiate cannot apply --deny") }
     if o.negotiate && (o.handshake || o.ws_kinds.Len() > 0) {
         return Fatal(sys, 2, "--negotiate cannot be combined with --handshake or WebSocket")
     }
@@ -81,12 +79,8 @@ Client(sys: &System, o: &Options): int *o into sys {
             "--http3-only cannot be combined with redirects, a TLS handshake check, or WebSocket",
         )
     }
-    if o.udp_loss.IsSome() && o.seed.IsNone() {
-        return Fatal(sys, 2, "--udp-loss needs --seed")
-    }
-    if seed := o.seed {
-        return Simulated(sys, o, seed)
-    }
+    if o.udp_loss.IsSome() && o.seed.IsNone() { return Fatal(sys, 2, "--udp-loss needs --seed") }
+    if seed := o.seed { return Simulated(sys, o, seed) }
     return Session(sys, sys.io, o)
 }
 
@@ -106,9 +100,9 @@ Simulated(sys: &System, o: &Options, seed: u64): int *o into sys {
     }
     for f in o.faults.Items() {
         match f {
-            "connect-refused" { sm.FailNext(sim.Op.Connect, sim.Fault.Refused) }
-            "read-reset" { sm.FailNext(sim.Op.Read, sim.Fault.Reset) }
-            _ { sm.FailNext(sim.Op.Accept, sim.Fault.Denied) }
+            "connect-refused" { sm.FailNext(.Connect, .Refused) }
+            "read-reset" { sm.FailNext(.Read, .Reset) }
+            _ { sm.FailNext(.Accept, .Denied) }
         }
     }
     code := Session(sys, sm.Io(), o)
@@ -127,7 +121,6 @@ Session(sys: &System, io: Io, o: &Options): int *o into sys {
                 26,
                 a.Fmt(
                     "cannot read the cookie file {path}: {e}",
-                    (path, e),
                 ) else { "cannot read the cookie file" },
             )
         }
@@ -139,14 +132,14 @@ Session(sys: &System, io: Io, o: &Options): int *o into sys {
             return Fatal(
                 sys,
                 77,
-                a.Fmt("cannot use the roots in {path}: {e}", (path, e)) else { "bad --cacert" },
+                a.Fmt("cannot use the roots in {path}: {e}") else { "bad --cacert" },
             )
         }
         roots = x509.Pool.New(certs)
         client_cfg.roots = some(&roots)
     }
     client_cfg.alpn = o.alpn.Items()
-    client_cfg.min_version = if o.tls12 { tls.Version.Tls12 } else { tls.Version.Tls13 }
+    client_cfg.min_version = if o.tls12 { .Tls12 } else { .Tls13 }
     decoders := transfer.Decoders(a, o.decoders.Items()) else return Fatal(sys, 1, "out of memory")
     if o.deny.Len() > 0 {
         transfer.Deny(o.deny.Items())
@@ -166,9 +159,7 @@ Session(sys: &System, io: Io, o: &Options): int *o into sys {
         limits.h3 = some(quic.Connector(&qcfg))
         limits.h3_direct = o.h3 || o.h3_only
     }
-    if path := o.origin {
-        return WithOrigin(sys, io, o, limits, &client_cfg, mut jar, path)
-    }
+    if path := o.origin { return WithOrigin(sys, io, o, limits, &client_cfg, mut jar, path) }
     return ConnectClient(sys, io, o, limits, &client_cfg, mut jar, &NoAddrs)
 }
 
@@ -210,9 +201,7 @@ DrivenTransfers(
     jar: mut cookie.Jar,
     addrs: &origin.Addrs,
 ): int *sys into jar {
-    if !o.h3 && !o.h3_only && !o.drive {
-        return Transfers(sys, io, o, c, cfg, jar, addrs)
-    }
+    if !o.h3 && !o.h3_only && !o.drive { return Transfers(sys, io, o, c, cfg, jar, addrs) }
     var result := 0
     scope background := io.Scope() {
         background.go Drive(c, io)
@@ -247,7 +236,7 @@ WithOrigin(
         return Fatal(
             sys,
             26,
-            a.Fmt("cannot load the origin script {path}: {e}", (path, e)) else { "bad --origin" },
+            a.Fmt("cannot load the origin script {path}: {e}") else { "bad --origin" },
         )
     }
     var server_cfg := tls.DefaultConfig
@@ -258,29 +247,26 @@ WithOrigin(
             return Fatal(
                 sys,
                 26,
-                a.Fmt(
-                    "cannot load the TLS identity {chain}: {e}",
-                    (chain, e),
-                ) else { "bad --tls-chain" },
+                a.Fmt("cannot load the TLS identity {chain}: {e}") else { "bad --tls-chain" },
             )
         }
         server_cfg.identities = ids
         server_cfg.alpn = ServerAlpn
     }
     l1 := net.Listen(io, "127.0.0.1:0") else e {
-        return Fatal(sys, 7, a.Fmt("cannot listen on loopback: {e}", (e)) else { "cannot listen" })
+        return Fatal(sys, 7, a.Fmt("cannot listen on loopback: {e}") else { "cannot listen" })
     }
     defer l1.Close()
     l2 := net.Listen(io, "127.0.0.1:0") else e {
-        return Fatal(sys, 7, a.Fmt("cannot listen on loopback: {e}", (e)) else { "cannot listen" })
+        return Fatal(sys, 7, a.Fmt("cannot listen on loopback: {e}") else { "cannot listen" })
     }
     defer l2.Close()
     l3 := net.Listen(io, "127.0.0.1:0") else e {
-        return Fatal(sys, 7, a.Fmt("cannot listen on loopback: {e}", (e)) else { "cannot listen" })
+        return Fatal(sys, 7, a.Fmt("cannot listen on loopback: {e}") else { "cannot listen" })
     }
     defer l3.Close()
     l4 := net.Listen(io, "127.0.0.1:0") else e {
-        return Fatal(sys, 7, a.Fmt("cannot listen on loopback: {e}", (e)) else { "cannot listen" })
+        return Fatal(sys, 7, a.Fmt("cannot listen on loopback: {e}") else { "cannot listen" })
     }
     defer l4.Close()
     addrs := origin.Addrs(
@@ -354,10 +340,7 @@ Transfers(
             Unreadable(which, why) {
                 _ = which
                 path := o.time_cond else { "" }
-                a.Fmt(
-                    "cannot read --time-cond {path}: {why}",
-                    (path, why),
-                ) else { "cannot read --time-cond" }
+                a.Fmt("cannot read --time-cond {path}: {why}") else { "cannot read --time-cond" }
             }
             OutOfMemory { "out of memory" }
         }
@@ -431,7 +414,6 @@ Transfers(
                 23,
                 a.Fmt(
                     "cannot write the cookie jar {path}: {e}",
-                    (path, e),
                 ) else { "cannot write the cookie jar" },
             )
         }
@@ -541,7 +523,7 @@ Shared(a: &Arena, io: Io, o: &Options): Unreadable|OutOfMemory|BadForm|FormFile!
         token := try encoding.Base64Encode(a, user.AsBytes(), encoding.Base64)
         try headers.Push(http.Header(
             name: "Authorization",
-            value: try a.Fmt("Basic {token}", (token)),
+            value: try a.Fmt("Basic {token}"),
         ))
     }
     var body: []u8 = NoBody
@@ -591,9 +573,7 @@ Absorb(
     job: &transfer.Job,
     res: &transfer.Outcome,
 ) *job into a {
-    if res.cookies.Len() == 0 {
-        return
-    }
+    if res.cookies.Len() == 0 { return }
     u := url.Parse(a, job.link, none) else return
     now := time.Wall(io)
     for line in res.cookies.Str().Lines() {
@@ -605,9 +585,9 @@ Absorb(
 // status so far: the first failure's.
 Show(sys: &System, res: &transfer.Outcome, code: int): int {
     out := res.out.Str()
-    sys.Print("{out}", (out)) else {}
+    sys.Print("{out}") else {}
     err := res.err.Str()
-    sys.PrintErr("{err}", (err)) else {}
+    sys.PrintErr("{err}") else {}
     return if code != 0 { code } else { res.code }
 }
 
@@ -615,9 +595,7 @@ Show(sys: &System, res: &transfer.Outcome, code: int): int {
 LoadCerts(a: &Arena, io: Io, path: str): fs.Error|x509.Error|Empty![]x509.Certificate from a {
     text := try fs.ReadText(a, io, path)
     certs := try x509.ParsePem(a, text)
-    if certs.Len() == 0 {
-        fail Empty
-    }
+    if certs.Len() == 0 { fail Empty }
     return certs.Done()[..]
 }
 
@@ -636,9 +614,7 @@ Identity(
     text := try fs.ReadText(a, io, key)
     blocks := try encoding.ParsePem(a, text)
     for b in blocks {
-        if b.label != "PRIVATE KEY" && b.label != "EC PRIVATE KEY" {
-            continue
-        }
+        if b.label != "PRIVATE KEY" && b.label != "EC PRIVATE KEY" { continue }
         k := try crypto.ParsePrivateKey(b.der)
         held := try a.Put(k)
         var ids := List[tls.Identity].New(a)
@@ -650,12 +626,12 @@ Identity(
 
 // Loopback is the address text of a loopback port.
 Loopback(a: &Arena, port: int): str from a {
-    return a.Fmt("127.0.0.1:{port}", (port)) else { "127.0.0.1:0" }
+    return a.Fmt("127.0.0.1:{port}") else { "127.0.0.1:0" }
 }
 
 // Fatal reports a failure that ends the run before or around its
 // transfers, and returns its status.
 Fatal(sys: &System, code: int, text: str): int {
-    sys.PrintErr("fetch: {text}\n", (text)) else {}
+    sys.PrintErr("fetch: {text}\n") else {}
     return code
 }

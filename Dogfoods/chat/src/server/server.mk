@@ -47,7 +47,7 @@ export Endings.New(): Endings {
 /// and serves it in a task of its own, until the scope is cancelled. At most
 /// `max_clients` connections are served, with the tasks to match.
 export Serve(l: &net.Listener, io: Io, hb: &hub.Hub, ends: &Endings) *hb into hb {
-    scope s := io.ScopeWith(Limits(tasks: hb.cfg.max_clients, stack: StackSize.Default)) {
+    scope s := io.ScopeWith(Limits(tasks: hb.cfg.max_clients, stack: .Default)) {
         for {
             hb.admit.Acquire(io, 1) else break
             conn := Accept(l, io, hb, ends) else e {
@@ -104,14 +104,13 @@ Accept(
 /// so a record is the same on every run.
 Opened(sink: &log.Sink, io: Io, id: int, peer: net.Addr, local: net.Addr) {
     if peer.v6 || local.v6 {
-        sink.Info(io, "conn {id} accepted over IPv6", (id)) else {}
+        sink.Info(io, "conn {id} accepted over IPv6") else {}
         return
     }
     sink.Info(
         io,
         "conn {id} accepted from {a}.{b}.{c}.{d} on {e}.{f}.{g}.{h}",
         (
-            id,
             a: peer.ip[0],
             b: peer.ip[1],
             c: peer.ip[2],
@@ -128,17 +127,17 @@ Opened(sink: &log.Sink, io: Io, id: int, peer: net.Addr, local: net.Addr) {
 /// log line is the same on every run.
 Arrived(sink: &log.Sink, io: Io, id: int, peer: ?net.Addr) {
     p := peer else {
-        sink.Info(io, "client {id} connected", (id)) else {}
+        sink.Info(io, "client {id} connected") else {}
         return
     }
     if p.v6 {
-        sink.Info(io, "client {id} connected over IPv6", (id)) else {}
+        sink.Info(io, "client {id} connected over IPv6") else {}
         return
     }
     sink.Info(
         io,
         "client {id} connected from {a}.{b}.{c}.{d}",
-        (id, a: p.ip[0], b: p.ip[1], c: p.ip[2], d: p.ip[3]),
+        (a: p.ip[0], b: p.ip[1], c: p.ip[2], d: p.ip[3]),
     ) else {}
 }
 
@@ -149,7 +148,7 @@ export Client(conn: net.Conn, io: Io, hb: &hub.Hub, id: int, ends: &Endings) *hb
     handoff := Mutex.New(some(conn))
     defer CloseLeft(handoff, io)
     RunClient(&handoff, io, hb, id) else e {
-        hb.log.Info(io, "client {id} left: {why}", (id, why: Why(e))) else {}
+        hb.log.Info(io, "client {id} left: {why}", (why: Why(e))) else {}
         Depart(io, hb, id, e)
         match e {
             Quit {
@@ -224,7 +223,7 @@ Depart(io: Io, hb: &hub.Hub, id: int, why: Ended) *hb into hb {
     g.Unlock()
     if !hb.stats.Draining() {
         for i in 0..n {
-            var f := proto.Frame.Empty(proto.Kind.Line)
+            var f := proto.Frame.Empty(.Line)
             f.Push("* ")
             f.Push(nick.Str())
             f.Push(" left ")
@@ -255,9 +254,7 @@ export Why(e: Ended): str {
 /// The rate refill task: every `refill_ms`, gives back to each client the
 /// permits it used, until cancelled.
 export Refill(io: Io, hb: &hub.Hub) {
-    if hb.cfg.burst == 0 {
-        return
-    }
+    if hb.cfg.burst == 0 { return }
     for {
         io.Sleep(time.Millis(i64(hb.cfg.refill_ms))) else return
         for s in &hb.slots {
@@ -277,7 +274,7 @@ export Stopper(root: &Scope, io: Io, hb: &hub.Hub) *hb into hb {
     if hb.stats.BeginDrain() {
         _ = hb.NoticeAll(
             io,
-            proto.Frame.Of(proto.Kind.Closing, "NOTICE server shutting down"),
+            proto.Frame.Of(.Closing, "NOTICE server shutting down"),
         ) else {}
         for _ in 0..500 {
             if hb.stats.online.Load(atomic.Acquire) == 0 && hb.stats.web.Load(atomic.Acquire) == 0 {
@@ -292,6 +289,6 @@ export Stopper(root: &Scope, io: Io, hb: &hub.Hub) *hb into hb {
 
 /// Begins shutdown on Ctrl-C.
 export OnSignal(io: Io, hb: &hub.Hub) {
-    proc.WaitSignal(io, proc.Signal.Interrupt) else return
+    proc.WaitSignal(io, .Interrupt) else return
     hb.stop.NotifyOne()
 }

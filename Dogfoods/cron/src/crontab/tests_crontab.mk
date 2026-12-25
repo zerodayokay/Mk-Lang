@@ -43,7 +43,13 @@ test "a pipeline splits at one bar" (sys: &System) {
 }
 
 test "every problem is reported with its line" (sys: &System) {
-    tab := try Parse(sys.arena, sys.io, "t", "CRON_TZ=UTC\n61 * * * * a -- x\n\n@daily -- x\n", Host0)
+    tab := try Parse(
+        sys.arena,
+        sys.io,
+        "t",
+        "CRON_TZ=UTC\n61 * * * * a -- x\n\n@daily -- x\n",
+        Host0,
+    )
     Assert(tab.problems.Len() == 2)
     Assert(tab.problems[0].line == 2)
     Assert(tab.problems[1].line == 4)

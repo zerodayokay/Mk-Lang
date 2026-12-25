@@ -80,37 +80,23 @@ export type Error = EmptyTitle | TitleTooLong | BodyTooLong | TooManyTags | BadT
 /// Checks a note against the limits above. A tag is 1 to 32 bytes of `a` to
 /// `z`, `0` to `9` and `-`. O(n) in the note's size; allocates nothing.
 export Validate(n: &NoteIn): Error!void {
-    if n.title.Trim().Len() == 0 {
-        fail EmptyTitle
-    }
-    if n.title.Len() > MaxTitle {
-        fail TitleTooLong(len: n.title.Len())
-    }
-    if n.body.Len() > MaxBody {
-        fail BodyTooLong(len: n.body.Len())
-    }
-    tags := n.tags else { return }
-    if tags.Len() > MaxTags {
-        fail TooManyTags(count: tags.Len())
-    }
+    if n.title.Trim().Len() == 0 { fail EmptyTitle }
+    if n.title.Len() > MaxTitle { fail TitleTooLong(len: n.title.Len()) }
+    if n.body.Len() > MaxBody { fail BodyTooLong(len: n.body.Len()) }
+    tags := n.tags else return
+    if tags.Len() > MaxTags { fail TooManyTags(count: tags.Len()) }
     for i, tag in tags {
-        if !IsTag(tag) {
-            fail BadTag(index: i)
-        }
+        if !IsTag(tag) { fail BadTag(index: i) }
     }
 }
 
 /// Reports whether `s` is a well-formed tag. O(n); allocates nothing.
 export IsTag(s: str): bool {
-    if s.Len() == 0 || s.Len() > MaxTag {
-        return false
-    }
+    if s.Len() == 0 || s.Len() > MaxTag { return false }
     for i in 0..s.Len() {
         b := s.Byte(i)
         ok := (b >= b'a' && b <= b'z') || (b >= b'0' && b <= b'9') || b == b'-'
-        if !ok {
-            return false
-        }
+        if !ok { return false }
     }
     return true
 }

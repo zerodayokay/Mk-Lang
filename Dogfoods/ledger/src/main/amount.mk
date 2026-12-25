@@ -20,9 +20,9 @@ Currency(code: str): ?int {
 
 Rule(name: str): ?decimal.Rounding {
     return match name {
-        "exact" { some(decimal.Rounding.Exact) }
-        "half_even" { some(decimal.Rounding.HalfEven) }
-        "half_away" { some(decimal.Rounding.HalfAway) }
+        "exact" { some(.Exact) }
+        "half_even" { some(.HalfEven) }
+        "half_away" { some(.HalfAway) }
         _ { none }
     }
 }
@@ -52,7 +52,7 @@ Quantize(value: str, scale: int, rounding: str, line: i64): Rejected!Amount {
 Canonical(value: decimal.Decimal, buf: mut [21]u8): str from buf {
     var exact := value
     for exact.Scale() > 0 && exact.Coefficient() % 10 == 0 {
-        exact = exact.Rescale(exact.Scale() - 1, decimal.Rounding.Exact).Must()
+        exact = exact.Rescale(exact.Scale() - 1, .Exact).Must()
     }
     return exact.FormatInto(buf)
 }

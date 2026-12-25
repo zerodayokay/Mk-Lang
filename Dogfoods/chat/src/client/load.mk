@@ -110,7 +110,7 @@ Exchange(
     room := i % spec.rooms
     var got := 0
     for k in 0..spec.messages {
-        msg := arena.Fmt("MSG #r{room} hello from c{i}, number {k}", (room, i, k)) else return got
+        msg := arena.Fmt("MSG #r{room} hello from c{i}, number {k}") else return got
         SendLine(conn, io, msg) else {
             _ = t.failed.Add(1)
             return got
@@ -124,9 +124,7 @@ Exchange(
                 _ = t.refused.Add(1)
                 break
             }
-            if text.StartsWith("OK msg") {
-                break
-            }
+            if text.StartsWith("OK msg") { break }
             if text.StartsWith("<#") {
                 got += 1
             }
@@ -155,7 +153,7 @@ Skip(io: Io, gate: &sync.Barrier, spec: LoadSpec) {
 /// Runs every client of `spec` against `addr` and waits for them all.
 export Load(io: Io, addr: str, hb: &hub.Hub, spec: LoadSpec, t: &Tally) {
     gate := sync.Barrier.New(spec.clients)
-    scope s := io.ScopeWith(Limits(tasks: spec.clients, stack: StackSize.Default)) {
+    scope s := io.ScopeWith(Limits(tasks: spec.clients, stack: .Default)) {
         for i in 0..spec.clients {
             s.go LoadClient(io, addr, hb, spec, i, &gate, t)
         }
@@ -175,13 +173,13 @@ LoadClient(
     t: &Tally,
 ) {
     conn := net.Dial(io, addr) else e {
-        t.Fail(io, i, Stage.Dial, some(e))
+        t.Fail(io, i, .Dial, some(e))
         Skip(io, gate, spec)
         return
     }
     defer conn.Close()
     var arena := Arena.New(hb.heap) else {
-        t.Fail(io, i, Stage.Memory, none)
+        t.Fail(io, i, .Memory, none)
         Skip(io, gate, spec)
         return
     }
@@ -190,11 +188,11 @@ LoadClient(
     var r := conn.Reader(io, mut rbuf[..])
     var line: [600]u8 = [0; 600]
     room := i % spec.rooms
-    nick := arena.Fmt("NICK c{i}", (i)) else {
+    nick := arena.Fmt("NICK c{i}") else {
         Skip(io, gate, spec)
         return
     }
-    join := arena.Fmt("JOIN #r{room}", (room)) else {
+    join := arena.Fmt("JOIN #r{room}") else {
         Skip(io, gate, spec)
         return
     }
@@ -208,7 +206,7 @@ LoadClient(
     if ok {
         t.Arrived(room)
     } else {
-        t.Fail(io, i, Stage.Join, none)
+        t.Fail(io, i, .Join, none)
     }
     _ = gate.Wait(io) else return
     if !ok {
@@ -272,9 +270,7 @@ SlowReader(io: Io, addr: str, gate: &sync.Barrier, done: &sync.Notify, t: &Tally
         "NICK slow",
     ) && Ask(&conn, io, mut r, mut line[..], "JOIN #r0")
     _ = gate.Wait(io) else return
-    if !ok {
-        return
-    }
+    if !ok { return }
     done.Wait(io) else return
     for {
         l := ReadLine(mut r, mut line[..]) else break
@@ -301,9 +297,7 @@ Flooder(io: Io, addr: str, limit: int, gate: &sync.Barrier, done: &sync.Notify, 
         "NICK flood",
     ) && Ask(&conn, io, mut r, mut line[..], "JOIN #r0")
     _ = gate.Wait(io) else return
-    if !ok {
-        return
-    }
+    if !ok { return }
     var text: [400]u8 = [b'x'; 400]
     for i, b in "MSG #r0 ".AsBytes() {
         text[i] = b
@@ -320,9 +314,7 @@ Flooder(io: Io, addr: str, limit: int, gate: &sync.Barrier, done: &sync.Notify, 
                 _ = Ask(&conn, io, mut r, mut line[..], "QUIT")
                 return
             }
-            if Final(got) {
-                break
-            }
+            if Final(got) { break }
         }
     }
 }

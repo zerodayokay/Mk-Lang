@@ -43,9 +43,7 @@ struct ConvertState {
 /// Runs `textkit convert` with `args`. Returns the exit status.
 export Convert(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str): int {
     synopsis := "convert [--from label] [--to label] [--strict] [--dump raw|hex|base64|percent] [--labels] [--buffer n] [--limit bytes] [file...]"
-    if input.WantsHelp(args) {
-        return input.Help(s, synopsis, ConvertOptions.Usage)
-    }
+    if input.WantsHelp(args) { return input.Help(s, synopsis, ConvertOptions.Usage) }
     opts := ConvertOptions.Parse(c.arena, args) else e {
         return input.BadArgs(s, "convert", args, &e, ConvertOptions.Usage)
     }
@@ -161,9 +159,7 @@ ConvertInput(
         next := try st.Emit(&step, s, decoded, name, seen)
         seen = next else return
         step.Reset()
-        if last {
-            return
-        }
+        if last { return }
     }
 }
 
@@ -190,9 +186,7 @@ ConvertState.StrictInput(
     for {
         want := if left < size { left + 1 } else { size }
         n := try r.Read(mut buf[..want])
-        if n > left {
-            fail input.TooLarge(limit: self.limit)
-        }
+        if n > left { fail input.TooLarge(limit: self.limit) }
         left -= n
         if bad < 0 {
             match StrictPart(mut d, dst, buf[..n]) {
@@ -202,9 +196,7 @@ ConvertState.StrictInput(
                 err(encoding.TooLarge) { Panic("strict decoder exceeded its output bound") }
             }
         }
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
     }
     self.limit = left
     if bad >= 0 {
@@ -212,7 +204,7 @@ ConvertState.StrictInput(
         Print(
             mut s.err,
             "textkit: {name}: malformed {f} at byte {bad}\n",
-            (name, f: self.from.Name(), bad),
+            (f: self.from.Name(), bad),
         ) else {}
         self.bad += 1
         return
@@ -230,9 +222,7 @@ StrictPart(
     dst: mut []u8,
     chunk: []u8,
 ): encoding.BadInput|encoding.TooLarge!str from dst {
-    if chunk.Len() == 0 {
-        return try d.Finish(dst)
-    }
+    if chunk.Len() == 0 { return try d.Finish(dst) }
     return try d.Push(dst, chunk)
 }
 
@@ -264,7 +254,7 @@ ConvertState.Emit(
                 Print(
                     mut s.err,
                     "textkit: {name}: U+{code:04X}, scalar {at}, has no bytes in {t}\n",
-                    (name, code, at, t: self.to.Name()),
+                    (t: self.to.Name()),
                 ) else {}
                 self.bad += 1
                 none
@@ -318,13 +308,13 @@ LabelsInput(
             Print(
                 mut s.err,
                 "textkit: {name}:{n}: {label}: {p}\n",
-                (name, n: lines.LineNumber(), label, p: input.Problem(&e)),
+                (n: lines.LineNumber(), label, p: input.Problem(&e)),
             ) else {}
             st.bad += 1
             scratch.Reset()
             continue
         }
-        try Print(mut s.out, "{label}\t{n}\n", (label, n: found.Name()))
+        try Print(mut s.out, "{label}\t{n}\n", (n: found.Name()))
         scratch.Reset()
     }
 }

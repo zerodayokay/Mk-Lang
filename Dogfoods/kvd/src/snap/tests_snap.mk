@@ -66,11 +66,8 @@ test "a flipped byte in the entries fails the trailer's checksum" {
 test "bytes that are no snapshot are refused before anything is read" {
     var buf: [128]u8 = [0; 128]
     _ = Check(buf[..60]) else e {
-        match e {
-            NotSnapshot {}
-            _ {
-                Assert(false)
-            }
+        if !(e is NotSnapshot) {
+            Assert(false)
         }
         return
     }

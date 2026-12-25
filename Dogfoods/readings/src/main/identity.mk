@@ -46,7 +46,9 @@ Identify(sys: &System): Problem!void {
     again := try uuid.Parse(rendered)
     if !parsed.Eq(&again) { fail Inconsistent }
     var out := sys.Stdout()
-    try stored.Format(mut out)
-    try out.Flush()
-    try sys.Print(" nil {nil}\n", (nil: parsed.IsNil()))
+    try {
+        stored.Format(mut out)
+        out.Flush()
+        sys.Print(" nil {nil}\n", (nil: parsed.IsNil()))
+    }
 }

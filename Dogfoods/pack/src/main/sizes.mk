@@ -22,13 +22,9 @@ enum Codec {
 /// Measures a single bounded record. The cap applies only to streamed
 /// output, so the whole-file numbers remain available for comparison.
 Sizes(c: &Ctx, o: &SizesOptions): Error!void {
-    if o.inputs.Len() != 1 {
-        fail c.Usage("sizes", "give one file to compare")
-    }
+    if o.inputs.Len() != 1 { fail c.Usage("sizes", "give one file to compare") }
     cap := o.cap else { MaxStream }
-    if cap < 0 || cap > MaxStream {
-        fail c.Usage("sizes", "--cap takes 0 to 131072 bytes")
-    }
+    if cap < 0 || cap > MaxStream { fail c.Usage("sizes", "--cap takes 0 to 131072 bytes") }
     var scratch := try c.arena.Sub()
     defer scratch.Free()
     a := &scratch
@@ -40,27 +36,27 @@ Sizes(c: &Ctx, o: &SizesOptions): Error!void {
     var src := f.Reader(c.io, mut bp)
     n := src.ReadAll(buf) else e fail c.Fail(path, e)
     f.Close(c.io) else e fail c.Fail(path, e)
-    if n == buf.Len() {
-        fail c.Usage("sizes", "input exceeds 65536 bytes")
-    }
+    if n == buf.Len() { fail c.Usage("sizes", "input exceeds 65536 bytes") }
     data := buf[..n]
-    zlib := try CheckedSize(c, a, Codec.Zlib, data, try compress.Zlib(a, data))
-    zstd := try CheckedSize(c, a, Codec.Zstd, data, try compress.ZstdCompress(a, data))
-    zfast := try CheckedSize(c, a, Codec.Zstd, data, try compress.ZstdCompressLevel(a, data, 1))
-    brotli := try CheckedSize(c, a, Codec.Brotli, data, try compress.BrotliCompress(a, data))
-    bfast := try CheckedSize(c, a, Codec.Brotli, data, try compress.BrotliCompressLevel(a, data, 1))
-    zflush := try StreamSize(c, a, Codec.Zstd, data, cap)
-    bflush := try StreamSize(c, a, Codec.Brotli, data, cap)
-    try c.sys.Print("input {n} bytes, zlib {zlib}, stream cap {cap}\n", (n, zlib, cap))
-    try c.sys.Print("zstd default {zstd}, level 1 {zfast}, flushed ", (zstd, zfast))
-    try ShowStream(c, zflush)
-    try c.sys.Print("brotli default {brotli}, level 1 {bfast}, flushed ", (brotli, bfast))
-    try ShowStream(c, bflush)
+    zlib := try CheckedSize(c, a, .Zlib, data, try compress.Zlib(a, data))
+    zstd := try CheckedSize(c, a, .Zstd, data, try compress.ZstdCompress(a, data))
+    zfast := try CheckedSize(c, a, .Zstd, data, try compress.ZstdCompressLevel(a, data, 1))
+    brotli := try CheckedSize(c, a, .Brotli, data, try compress.BrotliCompress(a, data))
+    bfast := try CheckedSize(c, a, .Brotli, data, try compress.BrotliCompressLevel(a, data, 1))
+    zflush := try StreamSize(c, a, .Zstd, data, cap)
+    bflush := try StreamSize(c, a, .Brotli, data, cap)
+    try {
+        c.sys.Print("input {n} bytes, zlib {zlib}, stream cap {cap}\n")
+        c.sys.Print("zstd default {zstd}, level 1 {zfast}, flushed ")
+        ShowStream(c, zflush)
+        c.sys.Print("brotli default {brotli}, level 1 {bfast}, flushed ")
+        ShowStream(c, bflush)
+    }
 }
 
 ShowStream(c: &Ctx, count: ?int): WriteError!void {
     if n := count {
-        try c.sys.Print("{n}\n", (n))
+        try c.sys.Print("{n}\n")
     } else {
         try c.sys.Print("over\n")
     }
@@ -73,7 +69,7 @@ StreamSize(c: &Ctx, a: &Arena, kind: Codec, data: []u8, cap: int): Error!?int {
     var sink := text.Capped.New(buf)
     var w := sink.Writer()
     mid := data.Len() / 2
-    if kind == Codec.Zstd {
+    if kind == .Zstd {
         var enc := try compress.ZstdEncoder.New(a, 3)
         onerr enc.Abandon()
         try enc.Write(mut w, data[..mid])
@@ -98,9 +94,7 @@ StreamSize(c: &Ctx, a: &Arena, kind: Codec, data: []u8, cap: int): Error!?int {
         try enc.Write(mut tail, data[mid..])
         try enc.Finish(mut tail)
     }
-    if sink.Dropped() > 0 {
-        return none
-    }
+    if sink.Dropped() > 0 { return none }
     return some(try CheckedSize(c, a, kind, data, sink.Bytes()))
 }
 
@@ -119,9 +113,7 @@ CheckedSize(c: &Ctx, a: &Arena, kind: Codec, data: []u8, frame: []u8): Error!int
             rest := dec.Unused() else fail InvalidFrame(c)
             var extra: [1]u8 = [0; 1]
             more := src.Read(mut extra) else fail c.Fail("zlib", ReadError)
-            if rest.Len() != 0 || more != 0 {
-                fail InvalidFrame(c)
-            }
+            if rest.Len() != 0 || more != 0 { fail InvalidFrame(c) }
         }
         .Zstd {
             // Size the history from each small frame instead of
@@ -136,13 +128,9 @@ CheckedSize(c: &Ctx, a: &Arena, kind: Codec, data: []u8, frame: []u8): Error!int
             (mut decoded[..n]).CopyFrom(out)
         }
     }
-    if n != data.Len() {
-        fail InvalidFrame(c)
-    }
+    if n != data.Len() { fail InvalidFrame(c) }
     for i in 0..n {
-        if decoded[i] != data[i] {
-            fail InvalidFrame(c)
-        }
+        if decoded[i] != data[i] { fail InvalidFrame(c) }
     }
     return frame.Len()
 }

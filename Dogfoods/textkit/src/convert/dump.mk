@@ -25,10 +25,10 @@ const Base64Line: int = 76
 /// The dump kind `name` names, or `none`.
 export ParseDump(name: str): ?DumpKind {
     return match name {
-        "raw" { some(DumpKind.Raw) }
-        "hex" { some(DumpKind.Hex) }
-        "base64" { some(DumpKind.Base64) }
-        "percent" { some(DumpKind.Percent) }
+        "raw" { some(.Raw) }
+        "hex" { some(.Hex) }
+        "base64" { some(.Base64) }
+        "percent" { some(.Percent) }
         _ { none }
     }
 }
@@ -47,7 +47,7 @@ export struct Dumper {
 
 /// A dumper of kind `kind` at the start of a stream.
 export Dumper.New(kind: DumpKind): Dumper {
-    return Dumper(kind: kind, column: 0, carry: [0; 2], held: 0)
+    return Dumper(kind, column: 0, carry: [0; 2], held: 0)
 }
 
 /// Writes a piece in O(n). Hex needs 2n bytes in the arena, a URL
@@ -125,7 +125,7 @@ Dumper.Lines(mut self, w: mut Writer, digits: []u8, width: int): WriteError!void
 /// Ends the stream: writes the last base64 group with its padding, and the
 /// newline that ends a dump's last line. O(1); allocates at most 4 bytes in `a`.
 export Dumper.Finish(mut self, a: &Arena, w: mut Writer): OutOfMemory|WriteError!void {
-    if self.kind == DumpKind.Base64 && self.held > 0 {
+    if self.kind == .Base64 && self.held > 0 {
         n := self.held
         last := self.carry
         self.held = 0

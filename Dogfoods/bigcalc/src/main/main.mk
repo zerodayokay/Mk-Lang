@@ -52,7 +52,7 @@ Exit codes: 0 success, 1 error, 2 usage, 3 memory limit, 4 time limit,
 /// code (see Help).
 export Main(sys: &System): int {
     if sys.args.Len() < 2 {
-        sys.PrintErr("{Help}", (Help)) else {}
+        sys.PrintErr("{Help}") else {}
         return ExitUsage
     }
     rest := sys.args[2..]
@@ -69,12 +69,12 @@ export Main(sys: &System): int {
         "decode" { Decode(sys, rest) }
         "run" { Run(sys, rest) }
         "--help" | "-h" | "help" {
-            sys.Print("{Help}", (Help)) else {}
+            sys.Print("{Help}") else {}
             0
         }
         _ {
             cmd := sys.args[1]
-            sys.PrintErr("bigcalc: unknown command {cmd}; see bigcalc --help\n", (cmd)) else {}
+            sys.PrintErr("bigcalc: unknown command {cmd}; see bigcalc --help\n") else {}
             ExitUsage
         }
     }
@@ -85,11 +85,11 @@ Usage(sys: &System, argv: []str, e: ArgError): int {
     match e {
         UnknownOption(arg) {
             name := argv[arg]
-            sys.PrintErr("bigcalc: unknown option {name}\n", (name)) else {}
+            sys.PrintErr("bigcalc: unknown option {name}\n") else {}
         }
         MissingValue(arg) {
             name := argv[arg]
-            sys.PrintErr("bigcalc: {name} needs a value\n", (name)) else {}
+            sys.PrintErr("bigcalc: {name} needs a value\n") else {}
         }
         OutOfMemory {
             sys.PrintErr("bigcalc: out of memory\n") else {}
@@ -100,6 +100,6 @@ Usage(sys: &System, argv: []str, e: ArgError): int {
 
 // Reports what stopped a command and returns its exit code.
 Stop(sys: &System, what: str, code: int): int {
-    sys.PrintErr("bigcalc: {what}\n", (what)) else {}
+    sys.PrintErr("bigcalc: {what}\n") else {}
     return code
 }

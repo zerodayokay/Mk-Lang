@@ -44,7 +44,13 @@ export mut view struct Host {
 
 /// A host over `heap` with an empty registry in `a`.
 export Host.New(a: &Arena, heap: Heap): Host from a, heap {
-    return Host(heap: heap, states: List[dyn.Ref].New(a), keys: Map[u64, int].New(a), scratch: Text.New(a), seen: Set[mem.Handle[code.Object]].New(a))
+    return Host(
+        heap,
+        states: List[dyn.Ref].New(a),
+        keys: Map[u64, int].New(a),
+        scratch: Text.New(a),
+        seen: Set[mem.Handle[code.Object]].New(a),
+    )
 }
 
 /// Registers `x` as the shared state of type `T`, replacing an earlier one.
@@ -60,19 +66,15 @@ export Host.Register[T](mut self, x: mut T into self): OutOfMemory!void {
 
 /// The shared state of type `T`, if one is registered.
 export Host.State[T](mut self): ?mut T from self {
-    i := self.keys.Get(&erased.Key[T]()) else { return none }
-    if !self.states[*i].Is[T]() {
-        return none
-    }
+    i := self.keys.Get(&erased.Key[T]()) else return none
+    if !self.states[*i].Is[T]() { return none }
     return some(self.states[*i].Mut[T]())
 }
 
 /// The shared state of type `T`, for reading.
 export Host.Peek[T](&self): ?&T from self {
-    i := self.keys.Get(&erased.Key[T]()) else { return none }
-    if !self.states[*i].Is[T]() {
-        return none
-    }
+    i := self.keys.Get(&erased.Key[T]()) else return none
+    if !self.states[*i].Is[T]() { return none }
     return some(self.states[*i].Get[T]())
 }
 
@@ -102,11 +104,9 @@ impl Native for Len {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        if s := host.heap.Str(args[0]) {
-            return code.Value.Num(n: Cast[f64](s.Len()))
-        }
-        n := host.heap.ArrayLen(args[0]) else { fail WrongType(arg: 1) }
-        return code.Value.Num(n: Cast[f64](n))
+        if s := host.heap.Str(args[0]) { return .Num(n: Cast[f64](s.Len())) }
+        n := host.heap.ArrayLen(args[0]) else fail WrongType(arg: 1)
+        return .Num(n: Cast[f64](n))
     }
 }
 
@@ -122,9 +122,7 @@ impl Native for ToStr {
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
         host.scratch.Clear()
         var w := host.scratch.Writer()
-        host.heap.Write(mut w, args[0], mut host.seen) else {
-            fail OutOfMemory
-        }
+        host.heap.Write(mut w, args[0], mut host.seen) else fail OutOfMemory
         return try host.heap.NewString(host.scratch.Str())
     }
 }
@@ -139,9 +137,9 @@ impl Native for ToNum {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        s := host.heap.Str(args[0]) else { fail WrongType(arg: 1) }
-        n := s.Trim().ParseFloat() else { return code.Value.Nil }
-        return code.Value.Num(n: n)
+        s := host.heap.Str(args[0]) else fail WrongType(arg: 1)
+        n := s.Trim().ParseFloat() else return .Nil
+        return .Num(n)
     }
 }
 
@@ -155,9 +153,9 @@ impl Native for ToInt {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        s := host.heap.Str(args[0]) else { fail WrongType(arg: 1) }
-        n := s.Trim().ParseInt() else { return code.Value.Nil }
-        return code.Value.Num(n: Cast[f64](n))
+        s := host.heap.Str(args[0]) else fail WrongType(arg: 1)
+        n := s.Trim().ParseInt() else return .Nil
+        return .Num(n: Cast[f64](n))
     }
 }
 
@@ -171,18 +169,12 @@ impl Native for Substr {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        s := host.heap.Str(args[0]) else { fail WrongType(arg: 1) }
-        start := Whole(args[1]) else { fail WrongType(arg: 2) }
-        len := Whole(args[2]) else { fail WrongType(arg: 3) }
-        if start < 0 || start > s.Len() {
-            fail OutOfRange(arg: 2)
-        }
-        if len < 0 || start + len > s.Len() {
-            fail OutOfRange(arg: 3)
-        }
-        if !Boundary(s, start) || !Boundary(s, start + len) {
-            fail OutOfRange(arg: 2)
-        }
+        s := host.heap.Str(args[0]) else fail WrongType(arg: 1)
+        start := Whole(args[1]) else fail WrongType(arg: 2)
+        len := Whole(args[2]) else fail WrongType(arg: 3)
+        if start < 0 || start > s.Len() { fail OutOfRange(arg: 2) }
+        if len < 0 || start + len > s.Len() { fail OutOfRange(arg: 3) }
+        if !Boundary(s, start) || !Boundary(s, start + len) { fail OutOfRange(arg: 2) }
         host.scratch.Clear()
         try host.scratch.Push(s[start..start + len])
         return try host.heap.NewString(host.scratch.Str())
@@ -199,10 +191,8 @@ impl Native for Chr {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        n := Whole(args[0]) else { fail WrongType(arg: 1) }
-        if n < 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF) {
-            fail OutOfRange(arg: 1)
-        }
+        n := Whole(args[0]) else fail WrongType(arg: 1)
+        if n < 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF) { fail OutOfRange(arg: 1) }
         host.scratch.Clear()
         try host.scratch.PushChar(Cast[char](Cast[u32](n)))
         return try host.heap.NewString(host.scratch.Str())
@@ -220,9 +210,9 @@ impl Native for Ord {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        s := host.heap.Str(args[0]) else { fail WrongType(arg: 1) }
-        c := s.Scalars().Next() else { return code.Value.Nil }
-        return code.Value.Num(n: Cast[f64](Cast[u32](c)))
+        s := host.heap.Str(args[0]) else fail WrongType(arg: 1)
+        c := s.Scalars().Next() else return .Nil
+        return .Num(n: Cast[f64](Cast[u32](c)))
     }
 }
 
@@ -251,8 +241,8 @@ impl Native for Push {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        n := try host.heap.ArrayPush(args[0], args[1]) else { fail WrongType(arg: 1) }
-        return code.Value.Num(n: Cast[f64](n))
+        n := try host.heap.ArrayPush(args[0], args[1]) else fail WrongType(arg: 1)
+        return .Num(n: Cast[f64](n))
     }
 }
 
@@ -266,10 +256,8 @@ impl Native for Pop {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        if host.heap.ArrayLen(args[0]).IsNone() {
-            fail WrongType(arg: 1)
-        }
-        return host.heap.ArrayPop(args[0]) else { code.Value.Nil }
+        if host.heap.ArrayLen(args[0]).IsNone() { fail WrongType(arg: 1) }
+        return host.heap.ArrayPop(args[0]) else { .Nil }
     }
 }
 
@@ -283,9 +271,7 @@ impl Native for Extend {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        if !try host.heap.Extend(args[0], args[1]) {
-            fail WrongType(arg: 1)
-        }
+        if !try host.heap.Extend(args[0], args[1]) { fail WrongType(arg: 1) }
         return args[0]
     }
 }
@@ -300,8 +286,8 @@ impl Native for RandomNext {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        r := host.State[Random]() else { fail NoState }
-        return code.Value.Num(n: r.Next())
+        r := host.State[Random]() else fail NoState
+        return .Num(n: r.Next())
     }
 }
 
@@ -315,13 +301,11 @@ impl Native for Seed {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        n := Whole(args[0]) else { fail WrongType(arg: 1) }
-        if n <= 0 {
-            fail OutOfRange(arg: 1)
-        }
-        r := host.State[Random]() else { fail NoState }
+        n := Whole(args[0]) else fail WrongType(arg: 1)
+        if n <= 0 { fail OutOfRange(arg: 1) }
+        r := host.State[Random]() else fail NoState
         r.state = Cast[u64](n)
-        return code.Value.Nil
+        return .Nil
     }
 }
 
@@ -336,7 +320,7 @@ impl Native for Gc {
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
         host.heap.requested = true
-        return code.Value.Nil
+        return .Nil
     }
 }
 
@@ -350,7 +334,7 @@ impl Native for Objects {
     }
 
     Call(mut self, host: mut Host, args: []code.Value): NativeError!code.Value {
-        return code.Value.Num(n: Cast[f64](host.heap.Len()))
+        return .Num(n: Cast[f64](host.heap.Len()))
     }
 }
 
@@ -364,20 +348,22 @@ struct Entry {
 /// life of the VM.
 Install(a: &Arena): OutOfMemory!List[Entry] from a {
     var out := List[Entry].New(a)
-    try out.Push(Entry(name: "len", fun: NativeDyn.Of(try a.Put(Len()))))
-    try out.Push(Entry(name: "str", fun: NativeDyn.Of(try a.Put(ToStr()))))
-    try out.Push(Entry(name: "num", fun: NativeDyn.Of(try a.Put(ToNum()))))
-    try out.Push(Entry(name: "int", fun: NativeDyn.Of(try a.Put(ToInt()))))
-    try out.Push(Entry(name: "substr", fun: NativeDyn.Of(try a.Put(Substr()))))
-    try out.Push(Entry(name: "chr", fun: NativeDyn.Of(try a.Put(Chr()))))
-    try out.Push(Entry(name: "ord", fun: NativeDyn.Of(try a.Put(Ord()))))
-    try out.Push(Entry(name: "push", fun: NativeDyn.Of(try a.Put(Push()))))
-    try out.Push(Entry(name: "pop", fun: NativeDyn.Of(try a.Put(Pop()))))
-    try out.Push(Entry(name: "extend", fun: NativeDyn.Of(try a.Put(Extend()))))
-    try out.Push(Entry(name: "random", fun: NativeDyn.Of(try a.Put(RandomNext()))))
-    try out.Push(Entry(name: "seed", fun: NativeDyn.Of(try a.Put(Seed()))))
-    try out.Push(Entry(name: "gc", fun: NativeDyn.Of(try a.Put(Gc()))))
-    try out.Push(Entry(name: "objects", fun: NativeDyn.Of(try a.Put(Objects()))))
+    try {
+        out.Push(Entry(name: "len", fun: NativeDyn.Of(try a.Put(Len()))))
+        out.Push(Entry(name: "str", fun: NativeDyn.Of(try a.Put(ToStr()))))
+        out.Push(Entry(name: "num", fun: NativeDyn.Of(try a.Put(ToNum()))))
+        out.Push(Entry(name: "int", fun: NativeDyn.Of(try a.Put(ToInt()))))
+        out.Push(Entry(name: "substr", fun: NativeDyn.Of(try a.Put(Substr()))))
+        out.Push(Entry(name: "chr", fun: NativeDyn.Of(try a.Put(Chr()))))
+        out.Push(Entry(name: "ord", fun: NativeDyn.Of(try a.Put(Ord()))))
+        out.Push(Entry(name: "push", fun: NativeDyn.Of(try a.Put(Push()))))
+        out.Push(Entry(name: "pop", fun: NativeDyn.Of(try a.Put(Pop()))))
+        out.Push(Entry(name: "extend", fun: NativeDyn.Of(try a.Put(Extend()))))
+        out.Push(Entry(name: "random", fun: NativeDyn.Of(try a.Put(RandomNext()))))
+        out.Push(Entry(name: "seed", fun: NativeDyn.Of(try a.Put(Seed()))))
+        out.Push(Entry(name: "gc", fun: NativeDyn.Of(try a.Put(Gc()))))
+        out.Push(Entry(name: "objects", fun: NativeDyn.Of(try a.Put(Objects()))))
+    }
     return out
 }
 

@@ -65,8 +65,8 @@ export NewDoc(a: &Arena, width: int, height: int): Doc from a {
         Panic("sketch: canvas side out of range")
     }
     return Doc(
-        width: width,
-        height: height,
+        width,
+        height,
         strokes: List[Stroke].New(a),
         drawing: false,
         redo: List[Stroke].New(a),
@@ -83,13 +83,18 @@ export NewDoc(a: &Arena, width: int, height: int): Doc from a {
 /// Errors: OutOfMemory. O(1) amortised; allocates the stroke's points in a.
 export Doc.Begin(mut self, a: &Arena into self, p: Point): OutOfMemory!void {
     self.End()
-    if self.strokes.Len() >= MaxStrokes {
-        return
-    }
+    if self.strokes.Len() >= MaxStrokes { return }
     var pts := List[Point].New(a)
     try pts.Push(p)
     self.redo.Clear()
-    try self.strokes.Push(Stroke(clear: false, r: self.r, g: self.g, b: self.b, radius: self.radius, points: pts))
+    try self.strokes.Push(Stroke(
+        clear: false,
+        r: self.r,
+        g: self.g,
+        b: self.b,
+        radius: self.radius,
+        points: pts,
+    ))
     self.drawing = true
 }
 
@@ -97,15 +102,11 @@ export Doc.Begin(mut self, a: &Arena into self, p: Point): OutOfMemory!void {
 /// last point, or once the stroke holds MaxPoints. Errors: OutOfMemory.
 /// O(1) amortised; grows the point list.
 export Doc.Extend(mut self, p: Point): OutOfMemory!void {
-    if !self.drawing {
-        return
-    }
+    if !self.drawing { return }
     k := self.strokes.Len() - 1
     n := self.strokes[k].points.Len()
     last := self.strokes[k].points[n - 1]
-    if n >= MaxPoints || (last.x == p.x && last.y == p.y) {
-        return
-    }
+    if n >= MaxPoints || (last.x == p.x && last.y == p.y) { return }
     try self.strokes[k].points.Push(p)
 }
 
@@ -126,11 +127,16 @@ export Doc.Cancel(mut self) {
 /// allocates an empty point list in a.
 export Doc.Clear(mut self, a: &Arena into self): OutOfMemory!void {
     self.End()
-    if self.strokes.Len() >= MaxStrokes {
-        return
-    }
+    if self.strokes.Len() >= MaxStrokes { return }
     self.redo.Clear()
-    try self.strokes.Push(Stroke(clear: true, r: 255, g: 255, b: 255, radius: 0, points: List[Point].New(a)))
+    try self.strokes.Push(Stroke(
+        clear: true,
+        r: 255,
+        g: 255,
+        b: 255,
+        radius: 0,
+        points: List[Point].New(a),
+    ))
 }
 
 /// Moves the last stroke to the redo list; false when there is none.
@@ -172,9 +178,7 @@ export Doc.SetRadius(mut self, radius: int) {
 export Doc.Type(mut self, ch: char): OutOfMemory!void {
     var buf: [4]u8 = [0; 4]
     n := Utf8(ch, mut buf)
-    if self.caption.Len() + n > MaxCaption {
-        return
-    }
+    if self.caption.Len() + n > MaxCaption { return }
     try self.caption.Extend(buf[0..n])
 }
 
@@ -184,9 +188,7 @@ export Doc.Backspace(mut self) {
     for n > 0 {
         n -= 1
         // A UTF-8 continuation byte is 10xxxxxx.
-        if self.caption[n] & 0xC0 != 0x80 {
-            break
-        }
+        if self.caption[n] & 0xC0 != 0x80 { break }
     }
     self.caption.Truncate(n)
 }

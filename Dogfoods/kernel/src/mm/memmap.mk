@@ -71,9 +71,7 @@ export MemoryMap.Len(&self): int {
 
 /// The region at `i`, or none past the end.
 export MemoryMap.Get(&self, i: int): ?Region {
-    if i < 0 || i >= self.count {
-        return none
-    }
+    if i < 0 || i >= self.count { return none }
     return some(self.regions[i])
 }
 
@@ -105,29 +103,23 @@ Read64(address: u64): u64 {
 /// info this kernel cannot read, and TooManyRegions past MaxRegions.
 /// O(regions); allocates nothing.
 export ReadStartInfo(address: u64): BootError!MemoryMap {
-    if address == 0 {
-        fail NoStartInfo
-    }
+    if address == 0 { fail NoStartInfo }
     magic := Read32(address)
-    if magic != StartMagic {
-        fail BadMagic(found: magic)
-    }
+    if magic != StartMagic { fail BadMagic(found: magic) }
     version := Read32(address + 4)
-    if version < 1 {
-        fail NoMemoryMap(version: version)
-    }
+    if version < 1 { fail NoMemoryMap(version) }
     table := Read64(address + 40)
     count := Read32(address + 48)
-    if table == 0 || count == 0 {
-        fail NoMemoryMap(version: version)
-    }
-    if count > Cast[u32](MaxRegions) {
-        fail TooManyRegions(count: count)
-    }
+    if table == 0 || count == 0 { fail NoMemoryMap(version) }
+    if count > Cast[u32](MaxRegions) { fail TooManyRegions(count) }
     var map := MemoryMap(regions: [Region(start: 0, size: 0, kind: 0); 32], count: 0)
     for i in 0..int(count) {
         entry := table + Cast[u64](i) * EntrySize
-        map.regions[i] = Region(start: Read64(entry), size: Read64(entry + 8), kind: Read32(entry + 16))
+        map.regions[i] = Region(
+            start: Read64(entry),
+            size: Read64(entry + 8),
+            kind: Read32(entry + 16),
+        )
     }
     map.count = int(count)
     return map

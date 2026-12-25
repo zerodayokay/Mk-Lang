@@ -61,20 +61,16 @@ export Serve(
     n := st.open.Add(1)
     defer Leave(st)
     if n > i64(cfg.Ref().max_clients) {
-        st.Report(io, Event.Refused(id: id))
+        st.Report(io, .Refused(id))
         conn.WriteAll(io, b"-ERR TooManyClients\n") else {}
         return
     }
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
-    if !Register(st, a, io, id) {
-        return
-    }
+    if !Register(st, a, io, id) { return }
     st.Report(
         io,
-        if cfg.Ref().admin { Event.AdminConnected(id: id) } else { Event.Connected(id: id) },
+        if cfg.Ref().admin { .AdminConnected(id) } else { .Connected(id) },
     )
     var bufs := Box.New(a, Buffers(input: [0; 4096], output: [0; 4096])) else {
         Unregister(st, a, io, id)
@@ -85,12 +81,12 @@ export Serve(
         Unregister(st, a, io, id)
         return
     }
-    c := Conn(io: io, cfg: cfg.Ref(), id: id, heap: heap)
+    c := Conn(io, cfg: cfg.Ref(), id, heap)
     b := bufs.Mut()
     commands := Loop(&c, st, a, &arena, &conn, mut b.input[..], mut b.output[..], line)
     bufs.Free(a)
     Unregister(st, a, io, id)
-    st.Report(io, Event.Disconnected(id: id, commands: commands))
+    st.Report(io, .Disconnected(id, commands))
 }
 
 /// Counts a connection out.
@@ -101,9 +97,7 @@ Leave(st: &State) {
 /// Adds the client to the table; false when the server is out of memory or
 /// stopping.
 Register(st: &State, a: &Alloc into st, io: Io, id: u64): bool {
-    var g := st.sessions.Lock(io) else {
-        return false
-    }
+    var g := st.sessions.Lock(io) else return false
     defer g.Unlock()
     entry := Session(name: HeapText.New(a), commands: 0, since: time.Now(io))
     g.Mut().Set(a, id, entry) else {
@@ -116,9 +110,7 @@ Register(st: &State, a: &Alloc into st, io: Io, id: u64): bool {
 /// Takes the client out of the table. Uses an `Io` that cannot be
 /// cancelled, so a stopping server still empties its table.
 Unregister(st: &State, a: &Alloc, io: Io, id: u64) {
-    var g := st.sessions.Lock(io.NoCancel()) else {
-        return
-    }
+    var g := st.sessions.Lock(io.NoCancel()) else return
     defer g.Unlock()
     if gone := g.Mut().Remove(&id) {
         gone.Free(a)
@@ -138,9 +130,7 @@ Loop(
     output: mut []u8,
     line: mut []u8,
 ): int {
-    var scratch := arena.Sub() else {
-        return 0
-    }
+    var scratch := arena.Sub() else return 0
     defer scratch.Free()
     var r := conn.Reader(c.io, input)
     var w := conn.Writer(c.io, output)
@@ -149,26 +139,24 @@ Loop(
         got := ReadRequest(c, mut r, line) else e {
             match e {
                 time.TimedOut {
-                    st.Report(c.io, Event.IdleTimeout(id: c.id))
+                    st.Report(c.io, .IdleTimeout(id: c.id))
                     conn.WriteAll(c.io, b"-ERR IdleTimeout\n") else {}
                 }
                 _ {
                     if !Goodbye(c, st, conn) {
-                        st.Report(c.io, Event.Dropped(id: c.id, cause: ReadError))
+                        st.Report(c.io, .Dropped(id: c.id, cause: ReadError))
                     }
                 }
             }
             return n
         }
-        if got == 0 {
-            return n
-        }
+        if got == 0 { return n }
         if line[got - 1] != b'\n' {
             if got == line.Len() {
-                st.Report(c.io, Event.TooLong(id: c.id))
+                st.Report(c.io, .TooLong(id: c.id))
                 conn.WriteAll(c.io, b"-ERR LineTooLong\n") else {}
             } else {
-                st.Report(c.io, Event.Partial(id: c.id, bytes: got))
+                st.Report(c.io, .Partial(id: c.id, bytes: got))
             }
             return n
         }
@@ -177,9 +165,7 @@ Loop(
             _ = Goodbye(c, st, conn)
             return n
         }
-        w.Flush() else {
-            return n
-        }
+        w.Flush() else return n
         scratch.Reset()
         match next {
             .More {}
@@ -199,16 +185,12 @@ Loop(
 /// scope. A read cut off part way has taken an unknown prefix of a line, so
 /// the caller closes the connection after either error.
 ReadRequest(c: &Conn, r: mut Reader, line: mut []u8): ReadError|time.TimedOut!int {
-    if c.cfg.idle_millis == 0 {
-        return try r.Until(b'\n', line)
-    }
+    if c.cfg.idle_millis == 0 { return try r.Until(b'\n', line) }
     var n := 0
     scope idle := c.io.Scope() {
         idle.CancelAfter(time.Millis(c.cfg.idle_millis))
         n = r.Until(b'\n', line) else e {
-            if idle.Expired() {
-                fail time.TimedOut
-            }
+            if idle.Expired() { fail time.TimedOut }
             fail e
         }
     }
@@ -219,9 +201,7 @@ ReadRequest(c: &Conn, r: mut Reader, line: mut []u8): ReadError|time.TimedOut!in
 /// failed. Uses an `Io` that cannot be cancelled: the scope already is.
 /// Returns whether the server is stopping.
 Goodbye(c: &Conn, st: &State, conn: &net.Stream): bool {
-    if st.stopping.Load() == 0 {
-        return false
-    }
+    if st.stopping.Load() == 0 { return false }
     if !st.Crashed() {
         conn.WriteAll(c.io.NoCancel(), b"-ERR ShuttingDown\n") else {}
     }
@@ -242,19 +222,19 @@ Answer(
     CountCommand(c, st)
     text := str.From(bytes) else e {
         try proto.Problem(w, e)
-        return Next.More
+        return .More
     }
     b := proto.Bounds(max_key: c.cfg.max_key, max_value: c.cfg.max_value)
     req := proto.Parse(text.Trim(), &b) else e {
         try proto.Problem(w, e)
-        return Next.More
+        return .More
     }
     next := try Within(c, st, a, arena, w, &req)
     took := time.Now(c.io).Since(start).Nanos()
     _ = st.busy_nanos.Add(took)
     micros := took / 1000
     if c.cfg.LogSlow(micros) {
-        st.Report(c.io, Event.Slow(id: c.id, micros: micros))
+        st.Report(c.io, .Slow(id: c.id, micros))
     }
     return next
 }
@@ -279,15 +259,13 @@ Within(
     scope limit := c.io.Scope() {
         limit.CancelAfter(time.Millis(c.cfg.request_millis))
         next = Dispatch(c, st, a, arena, w, req) else e {
-            if !limit.Expired() {
-                fail e
-            }
+            if !limit.Expired() { fail e }
             late = true
             Next.More
         }
     }
     if late {
-        st.Report(c.io, Event.RequestTimeout(id: c.id))
+        st.Report(c.io, .RequestTimeout(id: c.id))
         try proto.Problem(w, time.TimedOut)
     }
     return next
@@ -295,9 +273,7 @@ Within(
 
 /// Counts a command against the client's entry in the table.
 CountCommand(c: &Conn, st: &State) {
-    var g := st.sessions.Lock(c.io) else {
-        return
-    }
+    var g := st.sessions.Lock(c.io) else return
     defer g.Unlock()
     if s := g.Mut().GetMut(&c.id) {
         s.commands += 1
@@ -315,7 +291,7 @@ Dispatch(
 ): Canceled|OutOfMemory|WriteError!Next {
     if req.Writes() {
         try Change(c, st, a, arena, w, req)
-        return Next.More
+        return .More
     }
     match *req {
         .Ping {
@@ -363,7 +339,7 @@ Dispatch(
         .Compact {
             if c.cfg.admin_only {
                 try proto.Problem(w, AdminOnly)
-                return Next.More
+                return .More
             }
             if try Compact(c, st) {
                 try proto.Status(w, "OK")
@@ -373,19 +349,19 @@ Dispatch(
         }
         .Quit {
             try proto.Status(w, "BYE")
-            return Next.Quit
+            return .Quit
         }
         .Shutdown {
             if c.cfg.admin_only {
                 try proto.Problem(w, AdminOnly)
-                return Next.More
+                return .More
             }
             try proto.Status(w, "BYE")
-            return Next.Stop
+            return .Stop
         }
         _ {}
     }
-    return Next.More
+    return .More
 }
 
 /// `WAIT key`: the value of `key` once it has one. Looks again after each
@@ -404,9 +380,7 @@ AwaitKey(c: &Conn, st: &State, w: mut Writer, key: str): Canceled|WriteError!voi
             poll.CancelAfter(time.Millis(50))
             st.changed.Wait(c.io) else {
                 // the poll's own deadline only means: look again
-                if !poll.Expired() {
-                    fail Canceled
-                }
+                if !poll.Expired() { fail Canceled }
             }
         }
     }

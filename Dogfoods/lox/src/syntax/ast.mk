@@ -74,7 +74,13 @@ export struct Ast {
 
 /// An empty tree in `a`.
 export Ast.New(a: &Arena): Ast {
-    return Ast(exprs: List[ExprNode].New(a), stmts: List[StmtNode].New(a), refs: List[int].New(a), names: List[str].New(a), funs: List[FunDecl].New(a))
+    return Ast(
+        exprs: List[ExprNode].New(a),
+        stmts: List[StmtNode].New(a),
+        refs: List[int].New(a),
+        names: List[str].New(a),
+        funs: List[FunDecl].New(a),
+    )
 }
 
 /// The index of the `i`th child of `span`.

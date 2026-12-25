@@ -97,15 +97,11 @@ export Replay(
         for raw in script.Lines() {
             n += 1
             line := raw.Trim()
-            if line.Len() == 0 || line.StartsWith("#") {
-                continue
-            }
+            if line.Len() == 0 || line.StartsWith("#") { continue }
             at := line.Find(": ") else fail BadScript(line: n)
             name := line[..at]
             cmd := line[at + 2..].Trim()
-            if !proto.ValidNick(name) || cmd.Len() == 0 {
-                fail BadScript(line: n)
-            }
+            if !proto.ValidNick(name) || cmd.Len() == 0 { fail BadScript(line: n) }
             if cmd.StartsWith("!get ") {
                 try Get(&arena, io, &web_client, web, name, "GET", cmd[5..], out)
                 continue
@@ -119,15 +115,13 @@ export Replay(
             }
             if k < 0 {
                 if cmd == "!ws-ping" { fail BadScript(line: n) }
-                if clients.Len() == MaxScriptClients {
-                    fail TooManyClients(line: n)
-                }
+                if clients.Len() == MaxScriptClients { fail TooManyClients(line: n) }
                 if cmd.StartsWith("!ws ") || cmd.StartsWith("!events ") {
-                    try Print(out, "{name}> {cmd}\n", (name, cmd))
+                    try Print(out, "{name}> {cmd}\n")
                 }
                 wire := if web.secure.IsSome() && cmd.StartsWith("!events ") {
                     (r, w) := proc.Pipe(io) else e {
-                        try Print(out, "{name}! connect failed: {e}\n", (name, e))
+                        try Print(out, "{name}! connect failed: {e}\n")
                         continue
                     }
                     events.go ReadEvents(h, io, &web_client, web.addr, cmd[8..].Trim(), w)
@@ -138,11 +132,10 @@ export Replay(
                             try Print(
                                 out,
                                 "{name}! connect failed: no web front end; start it with --web\n",
-                                (name),
                             )
                         }
                         _ {
-                            try Print(out, "{name}! connect failed: {e}\n", (name, e))
+                            try Print(out, "{name}! connect failed: {e}\n")
                         }
                     }
                     continue
@@ -154,9 +147,9 @@ export Replay(
                     fail OutOfMemory
                 }
                 k = clients.Len() - 1
-                try Print(out, "{name}! connected\n", (name))
+                try Print(out, "{name}! connected\n")
                 if p := Protocol(&clients[k].wire) {
-                    try Print(out, "{name}! speaks {p}\n", (name, p))
+                    try Print(out, "{name}! speaks {p}\n")
                 }
                 if cmd.StartsWith("!events ") {
                     try Head(h, io, mut clients[k], out)
@@ -176,32 +169,32 @@ export Replay(
                     // The chat reply comes after the control pong on this
                     // connection, so the normal reply reader processes the pong.
                     before := StartPing(io, &clients[k].wire) else fail BadScript(line: n)
-                    try Print(out, "{name}> {cmd}\n", (name, cmd))
+                    try Print(out, "{name}> {cmd}\n")
                     try Upto(h, io, mut clients[k], out)
                     after := Pongs(&clients[k].wire) else fail BadScript(line: n)
                     if after <= before { fail BadScript(line: n) }
-                    try Print(out, "{name}! control pongs {after}\n", (name, after))
+                    try Print(out, "{name}! control pongs {after}\n")
                 }
                 "!eof" {
                     for {
                         got := Next(h, io, mut clients[k]) else e {
-                            try Print(out, "{name}! read failed: {e}\n", (name, e))
+                            try Print(out, "{name}! read failed: {e}\n")
                             break
                         }
                         l := got else {
-                            try Print(out, "{name}! closed by the server\n", (name))
+                            try Print(out, "{name}! closed by the server\n")
                             break
                         }
-                        try Print(out, "{name}< {l}\n", (name, l))
+                        try Print(out, "{name}< {l}\n")
                     }
                     Drop(mut clients, k, io)
                 }
                 "!close" {
-                    try Print(out, "{name}! hangs up\n", (name))
+                    try Print(out, "{name}! hangs up\n")
                     Drop(mut clients, k, io)
                 }
                 "!shutdown" {
-                    try Print(out, "{name}! shuts down its side\n", (name))
+                    try Print(out, "{name}! shuts down its side\n")
                     try Polite(h, io, mut clients[k], out)
                     Drop(mut clients, k, io)
                 }
@@ -210,7 +203,7 @@ export Replay(
                         none
                     }
                     if l := got {
-                        try Print(out, "{name}< {l}\n", (name, l))
+                        try Print(out, "{name}< {l}\n")
                     }
                 }
                 _ {
@@ -225,9 +218,9 @@ export Replay(
                     } else {
                         Frame(cmd, mut bytes[..])
                     }
-                    try Print(out, "{name}> {cmd}\n", (name, cmd))
+                    try Print(out, "{name}> {cmd}\n")
                     Transmit(io, &clients[k].wire, bytes[..len]) else e {
-                        try Print(out, "{name}! write failed: {e}\n", (name, e))
+                        try Print(out, "{name}! write failed: {e}\n")
                         continue
                     }
                     try Upto(h, io, mut clients[k], out)
@@ -262,11 +255,9 @@ Connect(
     cmd: str,
 ): ConnectError!Wire from h {
     if !cmd.StartsWith("!ws ") && !cmd.StartsWith("!events ") {
-        return Wire.Tcp(s: try net.Dial(io, addr))
+        return .Tcp(s: try net.Dial(io, addr))
     }
-    if web.addr.Len() == 0 {
-        fail NoWeb
-    }
+    if web.addr.Len() == 0 { fail NoWeb }
     if cmd.StartsWith("!events ") {
         path := cmd[8..].Trim()
         s := try Dial(io, web.addr)
@@ -274,7 +265,7 @@ Connect(
             s.Close()
             fail net.Reset
         }
-        return Wire.Tcp(s)
+        return .Tcp(s)
     }
     args := cmd[4..].Trim()
     var path := args
@@ -284,7 +275,7 @@ Connect(
         origin = args[sp + 1..].Trim()
     }
     scheme := if web.secure.IsSome() { "wss" } else { "ws" }
-    u := try url.Parse(a, try a.Fmt("{scheme}://{web.addr}{path}", (scheme, web, path)), none)
+    u := try url.Parse(a, try a.Fmt("{scheme}://{web.addr}{path}"), none)
     headers := [http.Header(name: "Origin", value: origin)]
     protocols := ["chat.v1"]
     var o := websocket.DefaultOptions
@@ -310,7 +301,7 @@ Connect(
                     }
                 }
             }
-            return Wire.Ws(c)
+            return .Ws(c)
         }
     }
 }
@@ -323,9 +314,7 @@ Dial(io: Io, web: str): net.Error!net.Stream {
         s.CancelAfter(time.Seconds(5))
         for {
             c := net.Dial(io, web) else e {
-                if s.Expired() {
-                    fail time.TimedOut
-                }
+                if s.Expired() { fail time.TimedOut }
                 match e {
                     net.Refused {
                         io.Sleep(wait) else fail time.TimedOut
@@ -350,7 +339,7 @@ Transmit(io: Io, w: &Wire, data: []u8): websocket.Error|WriteError!void {
             try s.WriteAll(io, data)
         }
         .Ws(c) {
-            kind := if IsText(data) { websocket.Kind.Text } else { websocket.Kind.Binary }
+            kind := if IsText(data) { websocket.Kind.Text } else { .Binary }
             try c.Send(io, kind, data[..data.Len() - 1])
         }
         .Events { fail WriteError }
@@ -369,30 +358,30 @@ Get(
     path: str,
     out: mut Writer,
 ): ScriptError!void {
-    try Print(out, "{name}> {method} {path}\n", (name, method, path))
+    try Print(out, "{name}> {method} {path}\n")
     if web.addr.Len() == 0 {
-        try Print(out, "{name}! GET failed: no web front end; start it with --web\n", (name))
+        try Print(out, "{name}! GET failed: no web front end; start it with --web\n")
         return
     }
     scheme := if web.secure.IsSome() { "https" } else { "http" }
-    text := try a.Fmt("{scheme}://{web.addr}{path}", (scheme, web, path))
+    text := try a.Fmt("{scheme}://{web.addr}{path}")
     u := url.Parse(a, text, none) else e {
-        try Print(out, "{name}! bad URL: {e}\n", (name, e))
+        try Print(out, "{name}! bad URL: {e}\n")
         return
     }
     blank := [http.Header(name: "", value: "")]
     req := http.ClientRequest(method, url: &u, headers: blank[..0], body: b"")
     reply := client.Fetch(a, io, &req) else e {
-        try Print(out, "{name}! GET failed: {e}\n", (name, e))
+        try Print(out, "{name}! GET failed: {e}\n")
         return
     }
-    try Print(out, "{name}< {s}\n", (name, s: reply.status))
+    try Print(out, "{name}< {reply.status}\n")
     body := str.From(reply.body) else {
-        try Print(out, "{name}< (not UTF-8)\n", (name))
+        try Print(out, "{name}< (not UTF-8)\n")
         return
     }
     for l in body.Lines() {
-        try Print(out, "{name}< {l}\n", (name, l))
+        try Print(out, "{name}< {l}\n")
     }
 }
 
@@ -409,9 +398,7 @@ Head(h: &Heap, io: Io, c: mut Scripted, out: mut Writer): WriteError!void {
             return
         }
         try Print(out, "{n}< {l}\n", (n: name.Str(), l))
-        if l.Len() == 0 {
-            return
-        }
+        if l.Len() == 0 { return }
     }
 }
 
@@ -421,7 +408,7 @@ Polite(h: &Heap, io: Io, c: mut Scripted, out: mut Writer): WriteError!void {
     name := c.name
     match &c.wire {
         .Tcp(s) {
-            s.Shutdown(io, net.Shutdown.Write) else e {
+            s.Shutdown(io, .Write) else e {
                 try Print(out, "{n}! shutdown failed: {e}\n", (n: name.Str(), e))
                 return
             }
@@ -446,9 +433,7 @@ Polite(h: &Heap, io: Io, c: mut Scripted, out: mut Writer): WriteError!void {
 /// The index of the client called `name`.
 Find(clients: &HeapList[Scripted], name: str): ?int {
     for i in 0..clients.Len() {
-        if clients[i].name.Str() == name {
-            return some(i)
-        }
+        if clients[i].name.Str() == name { return some(i) }
     }
     return none
 }
@@ -473,9 +458,7 @@ Upto(h: &Heap, io: Io, c: mut Scripted, out: mut Writer): WriteError!void {
             return
         }
         try Print(out, "{n}< {l}\n", (n: name.Str(), l))
-        if Final(l) {
-            return
-        }
+        if Final(l) { return }
     }
 }
 
@@ -494,9 +477,7 @@ Next(h: &Heap, io: Io, c: mut Scripted): websocket.Error|proc.Error!?str from c 
             .More {}
         }
         n := try Fill(h, io, &c.wire, c.lb.Space())
-        if n == 0 {
-            return none
-        }
+        if n == 0 { return none }
         c.lb.Fill(n)
     }
 }
@@ -569,7 +550,6 @@ Request(s: &net.Stream, io: Io, path: str, host: str): bool {
     Print(
         mut w,
         "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n",
-        (path, host),
     ) else return false
     w.Flush() else return false
     return true
@@ -591,7 +571,7 @@ StartPing(io: Io, w: &Wire): ?u64 {
         .Ws(c) {
             n := c.PongCount()
             c.Ping(io, b"chat") else return none
-            c.Send(io, websocket.Kind.Text, b"PING control") else return none
+            c.Send(io, .Text, b"PING control") else return none
             return some(n)
         }
         _ { return none }

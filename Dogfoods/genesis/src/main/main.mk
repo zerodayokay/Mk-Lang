@@ -39,9 +39,7 @@ shader compute(
     s := shot.Get()
     x := id.X()
     y := id.Y()
-    if x >= s.width || y >= s.height {
-        return
-    }
+    if x >= s.width || y >= s.height { return }
     color := Pixel(Cast[f32](x) + 0.5, Cast[f32](y) + 0.5, s)
     dst[y * s.width + x] = gpu.PackUnorm4x8(color)
 }
@@ -61,7 +59,7 @@ Parse(args: []str): ?Job from args {
     if args.Len() != 1 && args.Len() != count && args.Len() != count + 1 { return none }
     var be := gpu.Backend.Vulkan
     if args.Len() == count + 1 {
-        if args[count] == "d3d12" { be = gpu.Backend.D3d12 } else if args[count] != "vulkan" { return none }
+        if args[count] == "d3d12" { be = .D3d12 } else if args[count] != "vulkan" { return none }
     }
     if live { return some(Job(width: 0, height: 0, frames: 0, phase: 0.0, path: "", backend: be)) }
     w := args[3].ParseInt() else return none
@@ -121,7 +119,7 @@ Render(sys: &System, dev: mut gpu.Device, job: Job): gpu.Error!bool {
             img := image.Image(
                 width: job.width,
                 height: job.height,
-                pixels: image.Pixels.Rgba8,
+                pixels: .Rgba8,
                 data: bytes,
             )
             png := image.EncodePng(sys.arena, img) else return false
@@ -136,11 +134,11 @@ Render(sys: &System, dev: mut gpu.Device, job: Job): gpu.Error!bool {
 
 export Main(sys: &System): gpu.Error!int {
     if sys.args.Len() == 2 && sys.args[1] == "--help" {
-        _ = sys.Print("{h}", (h: Help)) else {}
+        _ = sys.Print("{Help}") else {}
         return 0
     }
     job := Parse(sys.args) else {
-        _ = sys.PrintErr("{h}", (h: Help)) else {}
+        _ = sys.PrintErr("{Help}") else {}
         return 2
     }
     var opt := gpu.DefaultDeviceOptions

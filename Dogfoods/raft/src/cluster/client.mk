@@ -37,9 +37,9 @@ export struct Client {
 /// A client that invokes ops operations on keys registers. O(1).
 export Client.New(id: int, nodes: int, keys: int, ops: int, seed: u64): Client {
     return Client(
-        id: id,
-        nodes: nodes,
-        keys: keys,
+        id,
+        nodes,
+        keys,
         left: ops,
         seq: 0,
         busy: false,
@@ -65,39 +65,59 @@ Client.Endpoint(&self): int {
 /// at the next node when it waited too long. hint is the node the client
 /// believes leads, or -1. Fails with OutOfMemory when the history or the
 /// outbox cannot grow. O(1).
-export Client.Tick(mut self, a: &Alloc, out: mut coll.HeapDeque[raft.Msg], h: mut history.History, now: i64, hint: int): OutOfMemory!void {
-    if now < self.due {
-        return
-    }
+export Client.Tick(
+    mut self,
+    a: &Alloc,
+    out: mut coll.HeapDeque[raft.Msg],
+    h: mut history.History,
+    now: i64,
+    hint: int,
+): OutOfMemory!void {
+    if now < self.due { return }
     if self.busy {
         self.target = (self.target + 1) % self.nodes
         try self.Send(a, out, now)
         return
     }
-    if self.left == 0 {
-        return
-    }
+    if self.left == 0 { return }
     self.seq += 1
     key := Cast[int](self.rng.Below(Cast[u64](self.keys)))
     unique := i64(self.id + 1) * 1_000_000 + self.seq
-    var op := history.Op(client: self.id, call: now, ret: -1, kind: history.Kind.Get, key: key, arg: 0, arg2: 0, value: 0, ok: false)
+    var op := history.Op(
+        client: self.id,
+        call: now,
+        ret: -1,
+        kind: .Get,
+        key,
+        arg: 0,
+        arg2: 0,
+        value: 0,
+        ok: false,
+    )
     var code := raft.Op.Get
     match self.rng.Below(3) {
         0 {
         }
         1 {
-            code = raft.Op.Put
-            op.kind = history.Kind.Put
+            code = .Put
+            op.kind = .Put
             op.arg = unique
         }
         _ {
-            code = raft.Op.Cas
-            op.kind = history.Kind.Cas
+            code = .Cas
+            op.kind = .Cas
             op.arg = self.seen[key]
             op.arg2 = unique
         }
     }
-    self.cmd = raft.Command(client: Trunc[i32](self.id), seq: self.seq, op: code, key: Trunc[u8](key), arg: op.arg, arg2: op.arg2)
+    self.cmd = raft.Command(
+        client: Trunc[i32](self.id),
+        seq: self.seq,
+        op: code,
+        key: Trunc[u8](key),
+        arg: op.arg,
+        arg2: op.arg2,
+    )
     self.slot = h.ops.Len()
     try h.ops.Push(op)
     self.busy = true
@@ -106,7 +126,7 @@ export Client.Tick(mut self, a: &Alloc, out: mut coll.HeapDeque[raft.Msg], h: mu
 }
 
 Client.Send(mut self, a: &Alloc, out: mut coll.HeapDeque[raft.Msg], now: i64): OutOfMemory!void {
-    var m := raft.Msg.New(raft.Kind.Request, self.Endpoint(), self.target, 0)
+    var m := raft.Msg.New(.Request, self.Endpoint(), self.target, 0)
     m.cmd = self.cmd
     try out.Push(a, m)
     self.due = now + RetryAfter
@@ -115,18 +135,21 @@ Client.Send(mut self, a: &Alloc, out: mut coll.HeapDeque[raft.Msg], now: i64): O
 /// Takes a reply: the answer completes the operation in flight, and a
 /// refusal sends it again at once to the node the refusal names. Fails with
 /// OutOfMemory when the outbox cannot grow. O(1).
-export Client.Handle(mut self, a: &Alloc, out: mut coll.HeapDeque[raft.Msg], h: mut history.History, m: &raft.Msg, now: i64): OutOfMemory!void {
-    if !self.busy || m.kind != raft.Kind.Reply || m.cmd.seq != self.seq {
-        return
-    }
+export Client.Handle(
+    mut self,
+    a: &Alloc,
+    out: mut coll.HeapDeque[raft.Msg],
+    h: mut history.History,
+    m: &raft.Msg,
+    now: i64,
+): OutOfMemory!void {
+    if !self.busy || m.kind != .Reply || m.cmd.seq != self.seq { return }
     if !m.served {
         self.target = if m.leader >= 0 && int(m.leader) < self.nodes { int(m.leader) } else { (self.target + 1) % self.nodes }
         try self.Send(a, out, now)
         return
     }
-    var op := h.ops.GetMut(self.slot) else {
-        return
-    }
+    var op := h.ops.GetMut(self.slot) else return
     op.ret = now
     op.value = m.value
     op.ok = m.ok

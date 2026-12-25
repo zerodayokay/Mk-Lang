@@ -5,9 +5,7 @@
 // before ordering the candidates by quantity and then by bin number.
 
 Restock(sys: &System, a: &Alloc, arena: &Arena, levels: []int, limits: []int): Problem!void {
-    if limits.Len() != 2 {
-        fail Invalid
-    }
+    if limits.Len() != 2 { fail Invalid }
     target := limits[0]
     capacity := limits[1]
     var ids := HeapList[int].New(a)
@@ -27,9 +25,7 @@ Restock(sys: &System, a: &Alloc, arena: &Arena, levels: []int, limits: []int): P
     }
     k := if capacity < ids.Len() { capacity } else { ids.Len() }
     _ = ids.TopK(k, fn(x: &int, y: &int): bool {
-        if levels[*x] == levels[*y] {
-            return *x < *y
-        }
+        if levels[*x] == levels[*y] { return *x < *y }
         return levels[*x] < levels[*y]
     })
     ids.Truncate(k)
@@ -42,7 +38,7 @@ Restock(sys: &System, a: &Alloc, arena: &Arena, levels: []int, limits: []int): P
         n := target - levels[id]
         total += n
         var w := receipt.Writer()
-        try Print(mut w, "bin {id} add {n}\n", (id, n))
+        try Print(mut w, "bin {id} add {n}\n")
         try w.Flush()
     }
     try sys.Print("{lines}total {total}\n", (lines: receipt.Str(), total))

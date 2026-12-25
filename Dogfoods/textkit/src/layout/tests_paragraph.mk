@@ -2,13 +2,11 @@
 // What: carriage return pairs, trailing whitespace and offset accounting.
 // How: compare the ranges and levels, including the order of visual runs.
 
-import std.text
-
 test "layout keeps a CRLF pair and resets whitespace on the wrapped line" (sys: &System) {
     var rendered := Text.New(sys.arena)
     var w := rendered.Writer()
-    try Paragraph(sys.arena, mut w, "\r\n", 17, text.Direction.Auto, 1)
-    try Paragraph(sys.arena, mut w, "ا 12\n", 19, text.Direction.Auto, 1)
+    try Paragraph(sys.arena, mut w, "\r\n", 17, .Auto, 1)
+    try Paragraph(sys.arena, mut w, "ا 12\n", 19, .Auto, 1)
     expected := """
         paragraph 17..19 base=0
           line 17..19 columns=0 mandatory=true

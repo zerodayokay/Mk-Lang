@@ -22,13 +22,11 @@ linear view struct WebBind {
 /// and rebinding; explicit addresses stay unbound for `http.ServeWith`.
 BindWeb(sys: &System, wanted: ?str): http.Error!WebBind from sys, wanted {
     addr := wanted else return WebBind(srv: none, addr: "")
-    if !addr.EndsWith(":0") {
-        return WebBind(srv: none, addr)
-    }
+    if !addr.EndsWith(":0") { return WebBind(srv: none, addr) }
     srv := try http.Server.Listen(sys, addr)
     port := srv.Port()
     host := addr[..addr.Len() - 2]
-    bound := sys.arena.Fmt("{host}:{port}", (host, port)) else {
+    bound := sys.arena.Fmt("{host}:{port}") else {
         srv.Close()
         fail OutOfMemory
     }

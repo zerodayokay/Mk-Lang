@@ -34,17 +34,15 @@ struct Work {
 /// for the requests, replies and TLS fixture material.
 export Main(sys: &System): int {
     args := sys.args[1..]
-    if args.Len() > 0 && args[0] == "upload" {
-        return UploadCommand(sys, args)
-    }
+    if args.Len() > 0 && args[0] == "upload" { return UploadCommand(sys, args) }
     if args.Len() > 0 && (args[0] == "serve" || args[0] == "origin") {
         o := ParseEndpoint(args) else return Usage(sys)
         ServeEndpoint(sys, &o) else e {
             match e {
                 http.Protocol(code) {
-                    sys.PrintErr("relay: HTTP protocol error {code}\n", (code)) else {}
+                    sys.PrintErr("relay: HTTP protocol error {code}\n") else {}
                 }
-                _ { sys.PrintErr("relay: {e}\n", (e)) else {} }
+                _ { sys.PrintErr("relay: {e}\n") else {} }
             }
             return 1
         }
@@ -52,7 +50,7 @@ export Main(sys: &System): int {
     }
     w := Parse(args) else return Usage(sys)
     Launch(sys, &w) else e {
-        sys.PrintErr("relay: {e}\n", (e)) else {}
+        sys.PrintErr("relay: {e}\n") else {}
         return 1
     }
     return 0
@@ -67,7 +65,7 @@ Usage(sys: &System): int {
 }
 
 Launch(sys: &System, w: &Work): RunFailed|OutOfMemory|WriteError!void {
-    if w.mode == Mode.SimLoss {
+    if w.mode == .SimLoss {
         var network := try sim.Sim.New(sys.arena, 17)
         defer network.Free()
         var faults := sim.DefaultNetFaults
@@ -80,14 +78,12 @@ Launch(sys: &System, w: &Work): RunFailed|OutOfMemory|WriteError!void {
 }
 
 Parse(args: []str): ?Work from args {
-    if args.Len() < 6 || args.Len() > 7 {
-        return none
-    }
+    if args.Len() < 6 || args.Len() > 7 { return none }
     mode := match args[0] {
         "load" { Mode.Load }
-        "slow" { Mode.Slow }
-        "goaway" { Mode.Restart }
-        "sim-loss" { Mode.SimLoss }
+        "slow" { .Slow }
+        "goaway" { .Restart }
+        "sim-loss" { .SimLoss }
         _ { return none }
     }
     front := Wire(args[1]) else return none
@@ -97,18 +93,10 @@ Parse(args: []str): ?Work from args {
     percent := Pos(args[5], 100) else return none
     cancel := streams * percent / 100
     tls_dir := if args.Len() == 7 { args[6] } else { "" }
-    if streams == 0 || (cancel > 0 && (front != http.HttpVersion.Http2 || back != http.HttpVersion.Http2)) {
-        return none
-    }
-    if (front == http.HttpVersion.Http3 || back == http.HttpVersion.Http3) && tls_dir == "" {
-        return none
-    }
-    if mode == Mode.Restart && (streams < 2 || back != http.HttpVersion.Http2 || cancel != 0) {
-        return none
-    }
-    if mode == Mode.SimLoss && front != http.HttpVersion.Http3 && back != http.HttpVersion.Http3 {
-        return none
-    }
+    if streams == 0 || (cancel > 0 && (front != .Http2 || back != .Http2)) { return none }
+    if (front == .Http3 || back == .Http3) && tls_dir == "" { return none }
+    if mode == .Restart && (streams < 2 || back != .Http2 || cancel != 0) { return none }
+    if mode == .SimLoss && front != .Http3 && back != .Http3 { return none }
     return some(Work(
         mode,
         front,
@@ -122,17 +110,15 @@ Parse(args: []str): ?Work from args {
 
 Pos(s: str, max: int): ?int {
     n := s.ParseInt() else return none
-    if n < 0 || n > i64(max) {
-        return none
-    }
+    if n < 0 || n > i64(max) { return none }
     return some(Cast[int](n))
 }
 
 Wire(s: str): ?http.HttpVersion {
     return match s {
-        "h1" { some(http.HttpVersion.Http11) }
-        "h2" { some(http.HttpVersion.Http2) }
-        "h3" { some(http.HttpVersion.Http3) }
+        "h1" { some(.Http11) }
+        "h2" { some(.Http2) }
+        "h3" { some(.Http3) }
         _ { none }
     }
 }

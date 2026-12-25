@@ -80,12 +80,8 @@ const MaxWeight: f64 = 65793.0
 
 /// Parses an integer written in decimal with an optional sign.
 ParseWhole(text: str): BadArgument!int {
-    n := text.ParseInt() else {
-        fail BadArgument
-    }
-    if n < -1_000_000_000 || n > 1_000_000_000 {
-        fail BadArgument
-    }
+    n := text.ParseInt() else fail BadArgument
+    if n < -1_000_000_000 || n > 1_000_000_000 { fail BadArgument }
     return Trunc[int](n)
 }
 
@@ -94,20 +90,21 @@ ParseWhole(text: str): BadArgument!int {
 /// with `BadKernel` unless the count is an odd square of side up to 15, and
 /// `HeavyKernel` when a sum could leave f32's exact integers. O(n);
 /// allocates n floats in `a`.
-export MakeKernel(a: &Arena, weights: []int, divisor: int, bias: int): BadKernel|HeavyKernel|OutOfMemory!kernel.Kernel from a {
+export MakeKernel(
+    a: &Arena,
+    weights: []int,
+    divisor: int,
+    bias: int,
+): BadKernel|HeavyKernel|OutOfMemory!kernel.Kernel from a {
     side := Cast[int](math.Sqrt(Cast[f64](weights.Len())))
-    if side * side != weights.Len() || side % 2 == 0 || side > 15 {
-        fail BadKernel
-    }
+    if side * side != weights.Len() || side % 2 == 0 || side > 15 { fail BadKernel }
     w := try a.Slice[f32](weights.Len())
     var heavy: f64 = 0.0
     for i, x in weights {
         heavy += math.Abs(Cast[f64](x))
         w[i] = Cast[f32](x)
     }
-    if heavy > MaxWeight {
-        fail HeavyKernel
-    }
+    if heavy > MaxWeight { fail HeavyKernel }
     var d := Cast[f32](divisor)
     if divisor == 0 {
         d = simd.Sum(w[..])
@@ -132,9 +129,7 @@ ParseConv(a: &Arena, spec: str): OpError!kernel.Kernel from a {
     var divisor := 0
     if at := body.Find("/") {
         divisor = try ParseWhole(body[at + 1..])
-        if divisor == 0 {
-            fail BadArgument
-        }
+        if divisor == 0 { fail BadArgument }
         body = body[..at]
     }
     var ws := List[int].New(a)
@@ -148,9 +143,7 @@ ParseConv(a: &Arena, spec: str): OpError!kernel.Kernel from a {
 LastMinus(s: str): ?int {
     var i := s.Len() - 1
     for i > 0 {
-        if s.Byte(i) == b'-' && s.Byte(i - 1) >= b'0' && s.Byte(i - 1) <= b'9' {
-            return some(i)
-        }
+        if s.Byte(i) == b'-' && s.Byte(i - 1) >= b'0' && s.Byte(i - 1) <= b'9' { return some(i) }
         i -= 1
     }
     return none
@@ -158,9 +151,7 @@ LastMinus(s: str): ?int {
 
 /// A named kernel.
 Preset(a: &Arena, name: str): OpError!?kernel.Kernel from a {
-    if name == "blur" {
-        return some(try MakeKernel(a, [1, 2, 1, 2, 4, 2, 1, 2, 1][..], 16, 0))
-    }
+    if name == "blur" { return some(try MakeKernel(a, [1, 2, 1, 2, 4, 2, 1, 2, 1][..], 16, 0)) }
     if name == "sharpen" {
         return some(try MakeKernel(a, [0, -1, 0, -1, 5, -1, 0, -1, 0][..], 1, 0))
     }
@@ -189,28 +180,29 @@ export ParseOp(a: &Arena, text: str): OpError!Op from a {
         arg = text[eq + 1..]
     }
     if k := try Preset(a, name) {
-        return Op(kind: OpKind.Convolve, amount: 0, filter: k, args: [0, 0, 0])
+        return Op(kind: .Convolve, amount: 0, filter: k, args: [0, 0, 0])
     }
     if name == "conv" {
-        return Op(kind: OpKind.Convolve, amount: 0, filter: try ParseConv(a, arg), args: [0, 0, 0])
+        return Op(kind: .Convolve, amount: 0, filter: try ParseConv(a, arg), args: [0, 0, 0])
     }
     if name == "box" {
         side := try ParseWhole(arg)
-        if side < 1 || side > 15 || side % 2 == 0 {
-            fail BadKernel
-        }
+        if side < 1 || side > 15 || side % 2 == 0 { fail BadKernel }
         var ws := List[int].New(a)
         for i in 0..side * side {
             _ = i
             try ws.Push(1)
         }
-        return Op(kind: OpKind.Convolve, amount: 0, filter: try MakeKernel(a, ws.Done()[..], 0, 0), args: [0, 0, 0])
+        return Op(
+            kind: .Convolve,
+            amount: 0,
+            filter: try MakeKernel(a, ws.Done()[..], 0, 0),
+            args: [0, 0, 0],
+        )
     }
     plain := try Identity(a)
     if shape := Geometry(name) {
-        if arg != "" {
-            fail BadArgument
-        }
+        if arg != "" { fail BadArgument }
         return Op(kind: shape, amount: 0, filter: plain, args: [0, 0, 0])
     }
     if name == "sobel" {
@@ -223,21 +215,15 @@ export ParseOp(a: &Arena, text: str): OpError!Op from a {
         } else {
             fail BadArgument
         }
-        return Op(kind: OpKind.Sobel, amount: mode, filter: plain, args: [0, 0, 0])
+        return Op(kind: .Sobel, amount: mode, filter: plain, args: [0, 0, 0])
     }
     if name == "gain" {
-        f := arg.ParseFloat() else {
-            fail BadArgument
-        }
-        if !(f >= 1.0 / 256.0 && f < 256.0) {
-            fail BadArgument
-        }
-        return Op(kind: OpKind.Gain, amount: Cast[int](f * 256.0), filter: plain, args: [0, 0, 0])
+        f := arg.ParseFloat() else fail BadArgument
+        if !(f >= 1.0 / 256.0 && f < 256.0) { fail BadArgument }
+        return Op(kind: .Gain, amount: Cast[int](f * 256.0), filter: plain, args: [0, 0, 0])
     }
     if name == "invert" || name == "equalize" || name == "levels" {
-        if arg != "" {
-            fail BadArgument
-        }
+        if arg != "" { fail BadArgument }
         kind := if name == "invert" {
             OpKind.Invert
         } else if name == "equalize" {
@@ -245,30 +231,24 @@ export ParseOp(a: &Arena, text: str): OpError!Op from a {
         } else {
             OpKind.Levels
         }
-        return Op(kind: kind, amount: 0, filter: plain, args: [0, 0, 0])
+        return Op(kind, amount: 0, filter: plain, args: [0, 0, 0])
     }
     if name == "brighten" {
         d := try ParseWhole(arg)
-        if d < -255 || d > 255 {
-            fail BadArgument
-        }
-        return Op(kind: OpKind.Brighten, amount: d, filter: plain, args: [0, 0, 0])
+        if d < -255 || d > 255 { fail BadArgument }
+        return Op(kind: .Brighten, amount: d, filter: plain, args: [0, 0, 0])
     }
     if name == "threshold" {
-        if arg == "" {
-            return Op(kind: OpKind.Threshold, amount: -1, filter: plain, args: [0, 0, 0])
-        }
+        if arg == "" { return Op(kind: .Threshold, amount: -1, filter: plain, args: [0, 0, 0]) }
         t := try ParseWhole(arg)
-        if t < 0 || t > 255 {
-            fail BadArgument
-        }
-        return Op(kind: OpKind.Threshold, amount: t, filter: plain, args: [0, 0, 0])
+        if t < 0 || t > 255 { fail BadArgument }
+        return Op(kind: .Threshold, amount: t, filter: plain, args: [0, 0, 0])
     }
     if name == "resize" {
-        return Op(kind: OpKind.Resize, amount: 0, filter: plain, args: try ParseSize(arg))
+        return Op(kind: .Resize, amount: 0, filter: plain, args: try ParseSize(arg))
     }
     if name == "posterize" {
-        return Op(kind: OpKind.Posterize, amount: 0, filter: plain, args: try ParseBits(arg))
+        return Op(kind: .Posterize, amount: 0, filter: plain, args: try ParseBits(arg))
     }
     if name == "swap" {
         order := if arg == "bgr" {
@@ -280,16 +260,12 @@ export ParseOp(a: &Arena, text: str): OpError!Op from a {
         } else {
             fail BadArgument
         }
-        return Op(kind: OpKind.Swap, amount: order, filter: plain, args: [0, 0, 0])
+        return Op(kind: .Swap, amount: order, filter: plain, args: [0, 0, 0])
     }
     if name == "gamma" {
-        g := arg.ParseFloat() else {
-            fail BadArgument
-        }
-        if !(g >= 0.1 && g <= 10.0) {
-            fail BadArgument
-        }
-        return Op(kind: OpKind.Gamma, amount: Cast[int](g * 1000.0 + 0.5), filter: plain, args: [0, 0, 0])
+        g := arg.ParseFloat() else fail BadArgument
+        if !(g >= 0.1 && g <= 10.0) { fail BadArgument }
+        return Op(kind: .Gamma, amount: Cast[int](g * 1000.0 + 0.5), filter: plain, args: [0, 0, 0])
     }
     fail UnknownOp
 }
@@ -297,14 +273,10 @@ export ParseOp(a: &Arena, text: str): OpError!Op from a {
 /// The width and height after `resize=`, as `WxH`, each up to MaxSide and
 /// not both 0.
 export ParseSize(text: str): BadArgument![3]int {
-    at := text.Find("x") else {
-        fail BadArgument
-    }
+    at := text.Find("x") else fail BadArgument
     w := try ParseWhole(text[..at])
     h := try ParseWhole(text[at + 1..])
-    if w < 0 || h < 0 || w > pnm.MaxSide || h > pnm.MaxSide || w + h == 0 {
-        fail BadArgument
-    }
+    if w < 0 || h < 0 || w > pnm.MaxSide || h > pnm.MaxSide || w + h == 0 { fail BadArgument }
     return [w, h, 0]
 }
 
@@ -315,34 +287,24 @@ ParseBits(text: str): BadArgument![3]int {
     var shifts: [3]int = [0; 3]
     var n := 0
     for part in text.Split(":") {
-        if n == 3 {
-            fail BadArgument
-        }
+        if n == 3 { fail BadArgument }
         bits := try ParseWhole(part)
-        if bits < 1 || bits > 8 {
-            fail BadArgument
-        }
+        if bits < 1 || bits > 8 { fail BadArgument }
         shifts[n] = 8 - bits
         n += 1
     }
-    if n == 1 {
-        return [shifts[0], shifts[0], shifts[0]]
-    }
-    if n != 3 {
-        fail BadArgument
-    }
+    if n == 1 { return [shifts[0], shifts[0], shifts[0]] }
+    if n != 3 { fail BadArgument }
     return shifts
 }
 
 /// Why `op` cannot run on an image of `channels` channels, or `none`.
 export Unsupported(op: &Op, channels: int): ?str {
-    if (op.kind == OpKind.Dilate || op.kind == OpKind.Erode) && channels != 1 {
+    if (op.kind == .Dilate || op.kind == .Erode) && channels != 1 {
         return some("dilate and erode work on gray images; put gray before them")
     }
-    if op.kind == OpKind.Swap && channels != 3 {
-        return some("swap needs a colour image")
-    }
-    if op.kind == OpKind.Posterize && channels != 3 && (op.args[1] != op.args[0] || op.args[2] != op.args[0]) {
+    if op.kind == .Swap && channels != 3 { return some("swap needs a colour image") }
+    if op.kind == .Posterize && channels != 3 && (op.args[1] != op.args[0] || op.args[2] != op.args[0]) {
         return some("posterize with a count per channel needs a colour image")
     }
     return none
@@ -350,50 +312,45 @@ export Unsupported(op: &Op, channels: int): ?str {
 
 /// The operations named by a word alone that move or combine pixels.
 Geometry(name: str): ?OpKind {
-    if name == "mirror" {
-        return some(OpKind.Mirror)
-    }
-    if name == "flip" {
-        return some(OpKind.Flip)
-    }
-    if name == "gray" {
-        return some(OpKind.Gray)
-    }
-    if name == "half" {
-        return some(OpKind.Half)
-    }
-    if name == "double" {
-        return some(OpKind.Double)
-    }
-    if name == "dilate" {
-        return some(OpKind.Dilate)
-    }
-    if name == "erode" {
-        return some(OpKind.Erode)
-    }
+    if name == "mirror" { return some(.Mirror) }
+    if name == "flip" { return some(.Flip) }
+    if name == "gray" { return some(.Gray) }
+    if name == "half" { return some(.Half) }
+    if name == "double" { return some(.Double) }
+    if name == "dilate" { return some(.Dilate) }
+    if name == "erode" { return some(.Erode) }
     return none
 }
 
 /// The shape of the image `op` makes from one of `width` by `height` pixels
 /// of `channels` samples. O(1).
-export OutShape(op: &Op, width: int, height: int, channels: int): (width: int, height: int, channels: int) {
+export OutShape(
+    op: &Op,
+    width: int,
+    height: int,
+    channels: int,
+): (width: int, height: int, channels: int) {
     return match op.kind {
-        .Gray { (width: width, height: height, channels: 1) }
-        .Half { (width: (width + 1) / 2, height: (height + 1) / 2, channels: channels) }
-        .Double { (width: 2 * width, height: 2 * height, channels: channels) }
+        .Gray { (width, height, channels: 1) }
+        .Half { (width: (width + 1) / 2, height: (height + 1) / 2, channels) }
+        .Double { (width: 2 * width, height: 2 * height, channels) }
         .Resize { Resized(op.args[0], op.args[1], width, height, channels) }
-        _ { (width: width, height: height, channels: channels) }
+        _ { (width, height, channels) }
     }
 }
 
 /// The shape `resize=WxH` makes from `width` by `height`: a side of 0 keeps
 /// the aspect ratio, rounded to the nearest pixel and at least 1. O(1).
-Resized(w: int, h: int, width: int, height: int, channels: int): (width: int, height: int, channels: int) {
+Resized(
+    w: int,
+    h: int,
+    width: int,
+    height: int,
+    channels: int,
+): (width: int, height: int, channels: int) {
     if w == 0 {
-        return (width: math.Max((width * h + height / 2) / height, 1), height: h, channels: channels)
+        return (width: math.Max((width * h + height / 2) / height, 1), height: h, channels)
     }
-    if h == 0 {
-        return (width: w, height: math.Max((height * w + width / 2) / width, 1), channels: channels)
-    }
-    return (width: w, height: h, channels: channels)
+    if h == 0 { return (width: w, height: math.Max((height * w + width / 2) / width, 1), channels) }
+    return (width: w, height: h, channels)
 }

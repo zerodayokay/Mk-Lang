@@ -38,10 +38,10 @@ export struct RenderOptions {
 
 /// Default render options (Auto backend, hardware preferred, no debug layer).
 export const DefaultRenderOptions: RenderOptions = RenderOptions(
-    backend: gpu.Backend.Auto,
+    backend: .Auto,
     software: false,
-    debug: gpu.DebugMode.Off,
-    present_mode: gpu.PresentMode.Fifo,
+    debug: .Off,
+    present_mode: .Fifo,
 )
 
 /// Uploaded GPU buffers for one mesh asset.
@@ -309,7 +309,7 @@ UploadTexture(
     td.width = img.width
     td.height = img.height
     td.mips = mips
-    td.format = gpu.TextureFormat.Rgba8Unorm
+    td.format = .Rgba8Unorm
     td.usage.sampled = true
     td.usage.render_target = true
     td.usage.copy_dst = true
@@ -317,7 +317,7 @@ UploadTexture(
     tex := try dev.NewTexture(td)
     onerr tex.Close(dev)
 
-    region := gpu.TextureRegion(texture: &tex, mip: 0, layer: 0, x: 0, y: 0, aspect: gpu.Aspect.All)
+    region := gpu.TextureRegion(texture: &tex, mip: 0, layer: 0, x: 0, y: 0, aspect: .All)
     try dev.WriteTexture(
         region,
         img.data,
@@ -353,9 +353,7 @@ WriteInstances(
     buf: &gpu.Buffer,
     count: int,
 ): gpu.Error|OutOfMemory!void {
-    if count <= 0 {
-        return
-    }
+    if count <= 0 { return }
     bytes := try a.Slice[u8](count * 32)
     // Arrange up to 4,096 instances on a 16x16x16 lattice or 64x64 grid.
     var side := 1
@@ -415,14 +413,14 @@ CreateTargetSet(
     var dd := gpu.DefaultTextureDesc
     dd.width = w
     dd.height = h
-    dd.format = gpu.TextureFormat.Depth32Float
+    dd.format = .Depth32Float
     dd.usage.render_target = true
     dd.usage.sampled = true
     dd.label = "depth"
     dt := try dev.NewTexture(dd)
     onerr dt.Close(dev)
     var dv_d := gpu.DefaultViewDesc
-    dv_d.aspect = gpu.Aspect.Depth
+    dv_d.aspect = .Depth
     dv := try dev.NewView(&dt, dv_d)
     onerr dv.Close(dev)
 
@@ -430,7 +428,7 @@ CreateTargetSet(
     mdd.width = w
     mdd.height = h
     mdd.samples = 4
-    mdd.format = gpu.TextureFormat.Depth32Float
+    mdd.format = .Depth32Float
     mdd.usage.render_target = true
     mdd.label = "msaa_depth"
     mdt := try dev.NewTexture(mdd)
@@ -481,76 +479,76 @@ BuildRenderer(
     }
     sc_fmt := match &swap {
         some(s_obj) { dev.SwapchainInfo(s_obj).format }
-        none { gpu.TextureFormat.Rgba8Unorm }
+        none { .Rgba8Unorm }
     }
 
     // Load and validate all shaders.
     sh_shadow_vs := try dev.NewShader(
         shaders.CodeOf(shaders.ShadowVsSpv, shaders.ShadowVsDxil),
-        gpu.Stage.Vertex,
+        .Vertex,
         "VsMain",
         "shadow_vs",
     )
     onerr sh_shadow_vs.Close(mut dev)
     sh_mip_vs := try dev.NewShader(
         shaders.CodeOf(shaders.MipVsSpv, shaders.MipVsDxil),
-        gpu.Stage.Vertex,
+        .Vertex,
         "VsMain",
         "mip_vs",
     )
     onerr sh_mip_vs.Close(mut dev)
     sh_mip_ps := try dev.NewShader(
         shaders.CodeOf(shaders.MipPsSpv, shaders.MipPsDxil),
-        gpu.Stage.Fragment,
+        .Fragment,
         "PsMain",
         "mip_ps",
     )
     onerr sh_mip_ps.Close(mut dev)
     sh_scene_vs := try dev.NewShader(
         shaders.CodeOf(shaders.SceneVsSpv, shaders.SceneVsDxil),
-        gpu.Stage.Vertex,
+        .Vertex,
         "VsMain",
         "scene_vs",
     )
     onerr sh_scene_vs.Close(mut dev)
     sh_scene_ps := try dev.NewShader(
         shaders.CodeOf(shaders.ScenePsSpv, shaders.ScenePsDxil),
-        gpu.Stage.Fragment,
+        .Fragment,
         "PsMain",
         "scene_ps",
     )
     onerr sh_scene_ps.Close(mut dev)
     sh_inst_vs := try dev.NewShader(
         shaders.CodeOf(shaders.InstancedVsSpv, shaders.InstancedVsDxil),
-        gpu.Stage.Vertex,
+        .Vertex,
         "VsMain",
         "inst_vs",
     )
     onerr sh_inst_vs.Close(mut dev)
     sh_inst_ps := try dev.NewShader(
         shaders.CodeOf(shaders.InstancedPsSpv, shaders.InstancedPsDxil),
-        gpu.Stage.Fragment,
+        .Fragment,
         "PsMain",
         "inst_ps",
     )
     onerr sh_inst_ps.Close(mut dev)
     sh_ov_vs := try dev.NewShader(
         shaders.CodeOf(shaders.OverlayVsSpv, shaders.OverlayVsDxil),
-        gpu.Stage.Vertex,
+        .Vertex,
         "VsMain",
         "ov_vs",
     )
     onerr sh_ov_vs.Close(mut dev)
     sh_ov_ps := try dev.NewShader(
         shaders.CodeOf(shaders.OverlayPsSpv, shaders.OverlayPsDxil),
-        gpu.Stage.Fragment,
+        .Fragment,
         "PsMain",
         "ov_ps",
     )
     onerr sh_ov_ps.Close(mut dev)
     sh_blur_cs := try dev.NewShader(
         shaders.CodeOf(shaders.BlurCsSpv, shaders.BlurCsDxil),
-        gpu.Stage.Compute,
+        .Compute,
         "CsMain",
         "blur_cs",
     )
@@ -563,8 +561,8 @@ BuildRenderer(
 
     // Layouts & pipelines.
     sh_entries := [
-        gpu.LayoutEntry(binding: 0, visibility: v_vert, kind: gpu.BindingKind.Uniform(dynamic: false, min_size: 64)),
-        gpu.LayoutEntry(binding: 1, visibility: v_vert, kind: gpu.BindingKind.Uniform(dynamic: true, min_size: 96)),
+        gpu.LayoutEntry(binding: 0, visibility: v_vert, kind: .Uniform(dynamic: false, min_size: 64)),
+        gpu.LayoutEntry(binding: 1, visibility: v_vert, kind: .Uniform(dynamic: true, min_size: 96)),
     ]
     bgl_shadow := try dev.NewBindGroupLayout(sh_entries[..], "shadow_bgl")
     onerr bgl_shadow.Close(mut dev)
@@ -573,13 +571,13 @@ BuildRenderer(
     onerr pl_shadow.Close(mut dev)
 
     mesh_attrs := [
-        gpu.VertexAttribute(location: 0, format: gpu.VertexFormat.Float32x3, offset: 0),
-        gpu.VertexAttribute(location: 1, format: gpu.VertexFormat.Float32x3, offset: 12),
-        gpu.VertexAttribute(location: 2, format: gpu.VertexFormat.Float32x2, offset: 24),
+        gpu.VertexAttribute(location: 0, format: .Float32x3, offset: 0),
+        gpu.VertexAttribute(location: 1, format: .Float32x3, offset: 12),
+        gpu.VertexAttribute(location: 2, format: .Float32x2, offset: 24),
     ]
     mesh_vls := [gpu.VertexLayout(
         stride: 32,
-        step: gpu.StepMode.Vertex,
+        step: .Vertex,
         attributes: mesh_attrs[..],
     )]
 
@@ -587,23 +585,23 @@ BuildRenderer(
     var pd_shadow := gpu.DefaultRenderPipeline
     pd_shadow.vertex_layouts = mesh_vls[..]
     pd_shadow.targets = no_targets[..]
-    pd_shadow.cull = gpu.Cull.Back
-    pd_shadow.depth = some(gpu.DepthOf(gpu.TextureFormat.Depth32Float, gpu.Compare.Less))
+    pd_shadow.cull = .Back
+    pd_shadow.depth = some(gpu.DepthOf(.Depth32Float, .Less))
     pd_shadow.label = "shadow_pipe"
     pipe_shadow := try dev.NewRenderPipeline(io, &pl_shadow, &sh_shadow_vs, none, pd_shadow)
     onerr pipe_shadow.Close(mut dev)
 
     // Mip pipeline.
     mip_entries := [
-        gpu.LayoutEntry(binding: 0, visibility: v_frag, kind: gpu.BindingKind.Texture(sample: gpu.SampleType.Float, dimension: gpu.ViewDimension.D2, multisampled: false)),
-        gpu.LayoutEntry(binding: 1, visibility: v_frag, kind: gpu.BindingKind.Sampler(comparison: false)),
+        gpu.LayoutEntry(binding: 0, visibility: v_frag, kind: .Texture(sample: .Float, dimension: .D2, multisampled: false)),
+        gpu.LayoutEntry(binding: 1, visibility: v_frag, kind: .Sampler(comparison: false)),
     ]
     bgl_mip := try dev.NewBindGroupLayout(mip_entries[..], "mip_bgl")
     onerr bgl_mip.Close(mut dev)
     mip_groups := [&bgl_mip]
     pl_mip := try dev.NewPipelineLayout(mip_groups[..], 16, "mip_pl")
     onerr pl_mip.Close(mut dev)
-    mip_tgts := [gpu.ColorOf(gpu.TextureFormat.Rgba8Unorm)]
+    mip_tgts := [gpu.ColorOf(.Rgba8Unorm)]
     var pd_mip := gpu.DefaultRenderPipeline
     pd_mip.targets = mip_tgts[..]
     pd_mip.label = "mip_pipe"
@@ -612,12 +610,12 @@ BuildRenderer(
 
     // Scene pipeline (1x and 4x MSAA).
     sc_entries := [
-        gpu.LayoutEntry(binding: 0, visibility: v_vf, kind: gpu.BindingKind.Uniform(dynamic: false, min_size: 176)),
-        gpu.LayoutEntry(binding: 1, visibility: v_vf, kind: gpu.BindingKind.Uniform(dynamic: true, min_size: 96)),
-        gpu.LayoutEntry(binding: 2, visibility: v_frag, kind: gpu.BindingKind.Texture(sample: gpu.SampleType.Float, dimension: gpu.ViewDimension.D2, multisampled: false)),
-        gpu.LayoutEntry(binding: 3, visibility: v_frag, kind: gpu.BindingKind.Sampler(comparison: false)),
-        gpu.LayoutEntry(binding: 4, visibility: v_frag, kind: gpu.BindingKind.Texture(sample: gpu.SampleType.Depth, dimension: gpu.ViewDimension.D2, multisampled: false)),
-        gpu.LayoutEntry(binding: 5, visibility: v_frag, kind: gpu.BindingKind.Sampler(comparison: true)),
+        gpu.LayoutEntry(binding: 0, visibility: v_vf, kind: .Uniform(dynamic: false, min_size: 176)),
+        gpu.LayoutEntry(binding: 1, visibility: v_vf, kind: .Uniform(dynamic: true, min_size: 96)),
+        gpu.LayoutEntry(binding: 2, visibility: v_frag, kind: .Texture(sample: .Float, dimension: .D2, multisampled: false)),
+        gpu.LayoutEntry(binding: 3, visibility: v_frag, kind: .Sampler(comparison: false)),
+        gpu.LayoutEntry(binding: 4, visibility: v_frag, kind: .Texture(sample: .Depth, dimension: .D2, multisampled: false)),
+        gpu.LayoutEntry(binding: 5, visibility: v_frag, kind: .Sampler(comparison: true)),
     ]
     bgl_scene := try dev.NewBindGroupLayout(sc_entries[..], "scene_bgl")
     onerr bgl_scene.Close(mut dev)
@@ -628,8 +626,8 @@ BuildRenderer(
     var pd_scene := gpu.DefaultRenderPipeline
     pd_scene.vertex_layouts = mesh_vls[..]
     pd_scene.targets = sc_tgts[..]
-    pd_scene.cull = gpu.Cull.Back
-    pd_scene.depth = some(gpu.DepthOf(gpu.TextureFormat.Depth32Float, gpu.Compare.Less))
+    pd_scene.cull = .Back
+    pd_scene.depth = some(gpu.DepthOf(.Depth32Float, .Less))
     pd_scene.label = "scene_pipe"
     pipe_scene := try dev.NewRenderPipeline(
         io,
@@ -654,8 +652,8 @@ BuildRenderer(
 
     // Instanced pipeline (4,096 instances from storage buffer).
     inst_entries := [
-        gpu.LayoutEntry(binding: 0, visibility: v_vf, kind: gpu.BindingKind.Uniform(dynamic: false, min_size: 176)),
-        gpu.LayoutEntry(binding: 1, visibility: v_vert, kind: gpu.BindingKind.Storage(read_only: true, min_size: 16, stride: 16)),
+        gpu.LayoutEntry(binding: 0, visibility: v_vf, kind: .Uniform(dynamic: false, min_size: 176)),
+        gpu.LayoutEntry(binding: 1, visibility: v_vert, kind: .Storage(read_only: true, min_size: 16, stride: 16)),
     ]
     bgl_inst := try dev.NewBindGroupLayout(inst_entries[..], "inst_bgl")
     onerr bgl_inst.Close(mut dev)
@@ -665,8 +663,8 @@ BuildRenderer(
     var pd_inst := gpu.DefaultRenderPipeline
     pd_inst.vertex_layouts = mesh_vls[..]
     pd_inst.targets = sc_tgts[..]
-    pd_inst.cull = gpu.Cull.Back
-    pd_inst.depth = some(gpu.DepthOf(gpu.TextureFormat.Depth32Float, gpu.Compare.Less))
+    pd_inst.cull = .Back
+    pd_inst.depth = some(gpu.DepthOf(.Depth32Float, .Less))
     pd_inst.label = "inst_pipe"
     pipe_inst := try dev.NewRenderPipeline(io, &pl_inst, &sh_inst_vs, some(&sh_inst_ps), pd_inst)
     onerr pipe_inst.Close(mut dev)
@@ -692,7 +690,7 @@ BuildRenderer(
     ov_tgts := [ov_t]
     var pd_ov := gpu.DefaultRenderPipeline
     pd_ov.targets = ov_tgts[..]
-    var ro_ds := gpu.DepthOf(gpu.TextureFormat.Depth32Float, gpu.Compare.Always)
+    var ro_ds := gpu.DepthOf(.Depth32Float, .Always)
     ro_ds.write = false
     pd_ov.depth = some(ro_ds)
     pd_ov.label = "ov_pipe"
@@ -707,8 +705,8 @@ BuildRenderer(
 
     // Compute separable blur pipeline.
     blur_entries := [
-        gpu.LayoutEntry(binding: 0, visibility: v_comp, kind: gpu.BindingKind.Storage(read_only: true, min_size: 4, stride: 4)),
-        gpu.LayoutEntry(binding: 1, visibility: v_comp, kind: gpu.BindingKind.Storage(read_only: false, min_size: 4, stride: 4)),
+        gpu.LayoutEntry(binding: 0, visibility: v_comp, kind: .Storage(read_only: true, min_size: 4, stride: 4)),
+        gpu.LayoutEntry(binding: 1, visibility: v_comp, kind: .Storage(read_only: false, min_size: 4, stride: 4)),
     ]
     bgl_blur := try dev.NewBindGroupLayout(blur_entries[..], "blur_bgl")
     onerr bgl_blur.Close(mut dev)
@@ -720,13 +718,13 @@ BuildRenderer(
 
     // Samplers.
     var sd_lin := gpu.DefaultSamplerDesc
-    sd_lin.address_u = gpu.Address.Repeat
-    sd_lin.address_v = gpu.Address.Repeat
+    sd_lin.address_u = .Repeat
+    sd_lin.address_v = .Repeat
     samp_linear := try dev.NewSampler(sd_lin)
     onerr samp_linear.Close(mut dev)
 
     var sd_sh := gpu.DefaultSamplerDesc
-    sd_sh.compare = some(gpu.Compare.LessEqual)
+    sd_sh.compare = some(.LessEqual)
     samp_shadow := try dev.NewSampler(sd_sh)
     onerr samp_shadow.Close(mut dev)
 
@@ -767,14 +765,14 @@ BuildRenderer(
     var std_desc := gpu.DefaultTextureDesc
     std_desc.width = ShadowSize
     std_desc.height = ShadowSize
-    std_desc.format = gpu.TextureFormat.Depth32Float
+    std_desc.format = .Depth32Float
     std_desc.usage.render_target = true
     std_desc.usage.sampled = true
     std_desc.label = "shadow_depth"
     shadow_tex := try dev.NewTexture(std_desc)
     onerr shadow_tex.Close(mut dev)
     var sdv_desc := gpu.DefaultViewDesc
-    sdv_desc.aspect = gpu.Aspect.Depth
+    sdv_desc.aspect = .Depth
     shadow_view := try dev.NewView(&shadow_tex, sdv_desc)
     onerr shadow_view.Close(mut dev)
 
@@ -809,7 +807,7 @@ BuildRenderer(
     }
     if gpu_textures.Len() == 0 {
         var white: [16]u8 = [255; 16]
-        def_img := image.Image(width: 2, height: 2, pixels: image.Pixels.Rgba8, data: white[..])
+        def_img := image.Image(width: 2, height: 2, pixels: .Rgba8, data: white[..])
         gt := try UploadTexture(alloc, mut dev, &def_img, "default_white")
         onerr {
             var GpuTexture(tex, full_view, mip_views, width: _, height: _, mips: _) := gt
@@ -822,29 +820,29 @@ BuildRenderer(
 
     // Bind groups.
     bg_sh_binds := [
-        gpu.BindEntry(binding: 0, bound: gpu.Bound.Buffer(b: &frame_ubo, offset: ShadowUboOffset, size: 64)),
-        gpu.BindEntry(binding: 1, bound: gpu.Bound.Buffer(b: &draw_ubo, offset: 0, size: 96)),
+        gpu.BindEntry(binding: 0, bound: .Buffer(b: &frame_ubo, offset: ShadowUboOffset, size: 64)),
+        gpu.BindEntry(binding: 1, bound: .Buffer(b: &draw_ubo, offset: 0, size: 96)),
     ]
     bg_shadow := try dev.NewBindGroup(&bgl_shadow, bg_sh_binds[..], "bg_shadow")
     onerr bg_shadow.Close(mut dev)
 
     bg_inst_binds := [
-        gpu.BindEntry(binding: 0, bound: gpu.Bound.Buffer(b: &frame_ubo, offset: 0, size: 176)),
-        gpu.BindEntry(binding: 1, bound: gpu.Bound.Buffer(b: &inst_buf, offset: 0, size: inst_cap * 32)),
+        gpu.BindEntry(binding: 0, bound: .Buffer(b: &frame_ubo, offset: 0, size: 176)),
+        gpu.BindEntry(binding: 1, bound: .Buffer(b: &inst_buf, offset: 0, size: inst_cap * 32)),
     ]
     bg_inst := try dev.NewBindGroup(&bgl_inst, bg_inst_binds[..], "bg_inst")
     onerr bg_inst.Close(mut dev)
 
     bg_bh_binds := [
-        gpu.BindEntry(binding: 0, bound: gpu.Bound.Buffer(b: &blur_buf_a, offset: 0, size: blur_bytes)),
-        gpu.BindEntry(binding: 1, bound: gpu.Bound.Buffer(b: &blur_buf_b, offset: 0, size: blur_bytes)),
+        gpu.BindEntry(binding: 0, bound: .Buffer(b: &blur_buf_a, offset: 0, size: blur_bytes)),
+        gpu.BindEntry(binding: 1, bound: .Buffer(b: &blur_buf_b, offset: 0, size: blur_bytes)),
     ]
     bg_blur_h := try dev.NewBindGroup(&bgl_blur, bg_bh_binds[..], "bg_blur_h")
     onerr bg_blur_h.Close(mut dev)
 
     bg_bv_binds := [
-        gpu.BindEntry(binding: 0, bound: gpu.Bound.Buffer(b: &blur_buf_b, offset: 0, size: blur_bytes)),
-        gpu.BindEntry(binding: 1, bound: gpu.Bound.Buffer(b: &blur_buf_a, offset: 0, size: blur_bytes)),
+        gpu.BindEntry(binding: 0, bound: .Buffer(b: &blur_buf_b, offset: 0, size: blur_bytes)),
+        gpu.BindEntry(binding: 1, bound: .Buffer(b: &blur_buf_a, offset: 0, size: blur_bytes)),
     ]
     bg_blur_v := try dev.NewBindGroup(&bgl_blur, bg_bv_binds[..], "bg_blur_v")
     onerr bg_blur_v.Close(mut dev)
@@ -854,12 +852,12 @@ BuildRenderer(
     for i in 0..gpu_textures.Len() {
         gt := &gpu_textures[i]
         sc_binds := [
-            gpu.BindEntry(binding: 0, bound: gpu.Bound.Buffer(b: &frame_ubo, offset: 0, size: 176)),
-            gpu.BindEntry(binding: 1, bound: gpu.Bound.Buffer(b: &draw_ubo, offset: 0, size: 96)),
-            gpu.BindEntry(binding: 2, bound: gpu.Bound.View(v: &gt.full_view)),
-            gpu.BindEntry(binding: 3, bound: gpu.Bound.Sampler(s: &samp_linear)),
-            gpu.BindEntry(binding: 4, bound: gpu.Bound.View(v: &shadow_view)),
-            gpu.BindEntry(binding: 5, bound: gpu.Bound.Sampler(s: &samp_shadow)),
+            gpu.BindEntry(binding: 0, bound: .Buffer(b: &frame_ubo, offset: 0, size: 176)),
+            gpu.BindEntry(binding: 1, bound: .Buffer(b: &draw_ubo, offset: 0, size: 96)),
+            gpu.BindEntry(binding: 2, bound: .View(v: &gt.full_view)),
+            gpu.BindEntry(binding: 3, bound: .Sampler(s: &samp_linear)),
+            gpu.BindEntry(binding: 4, bound: .View(v: &shadow_view)),
+            gpu.BindEntry(binding: 5, bound: .Sampler(s: &samp_shadow)),
         ]
         bg := try dev.NewBindGroup(&bgl_scene, sc_binds[..], "bg_scene")
         onerr bg.Close(mut dev)

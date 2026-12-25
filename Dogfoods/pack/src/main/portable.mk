@@ -32,7 +32,7 @@ StandardArchive(c: &Ctx, o: &ArchiveOptions): Error!void {
     action := args[0]
     format := match args[1] {
         "tar" { archives.Format.Tar }
-        "zip" { archives.Format.Zip }
+        "zip" { .Zip }
         _ { fail c.Usage("archive", "choose tar or zip") }
     }
     match action {
@@ -69,7 +69,7 @@ StandardArchive(c: &Ctx, o: &ArchiveOptions): Error!void {
         ListStandard(c, &a, mut r, format, limits) else e fail c.Fail(src, e)
     } else {
         dest := args[3]
-        mode := if o.times { archives.Metadata.Times } else { archives.Metadata.Ignore }
+        mode := if o.times { archives.Metadata.Times } else { .Ignore }
         archives.Extract(
             &a,
             c.io,
@@ -86,7 +86,7 @@ StandardArchive(c: &Ctx, o: &ArchiveOptions): Error!void {
 InsideSource(root: str, output: str): bool {
     n := root.Len()
     if output.Len() < n { return false }
-    if Target.os == Os.Windows {
+    if Target.os == .Windows {
         if !ascii.EqualFold(root.AsBytes(), output.AsBytes()[..n]) { return false }
         if root.EndsWith("\\") || (output.Len() > n && output.Byte(n) == b'\\') { return true }
     } else if !output.StartsWith(root) { return false }
@@ -113,7 +113,9 @@ CreateStandard(
     if InsideSource(
         base,
         path,
-    ) { fail c.Usage("archive", "create the output outside the source directory") }
+    ) {
+        fail c.Usage("archive", "create the output outside the source directory")
+    }
     var buf: [8192]u8 = Zero()
     var w := file.Writer(c.io, mut buf)
     archives.CreateTree(a, c.io, mut w, format, root, limits) else e fail c.Fail(root, e)
@@ -127,8 +129,8 @@ ListStandard(
     for (try d.Next()).IsSome() { _ = try d.Skip() }
     var i := 0
     for entry := try d.At(i) {
-        kind := if entry.kind == archives.Kind.Directory { "dir" } else { "file" }
-        try c.sys.Print("{kind} {size} {name}\n", (kind, size: entry.size.Must(), name: entry.name))
+        kind := if entry.kind == .Directory { "dir" } else { "file" }
+        try c.sys.Print("{kind} {size} {name}\n", (size: entry.size.Must(), name: entry.name))
         i += 1
     }
 }

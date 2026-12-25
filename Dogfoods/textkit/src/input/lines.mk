@@ -68,13 +68,9 @@ LineSource.NextWith(mut self, a: &Arena, const find: fn(str): ?int): Error!?str 
             self.newlines += 1
             return some(copy)
         }
-        if self.bad > 0 {
-            fail BadUtf8(line: self.bad)
-        }
+        if self.bad > 0 { fail BadUtf8(line: self.bad) }
         if self.eof {
-            if text.Len() == 0 {
-                return none
-            }
+            if text.Len() == 0 { return none }
             copy := try a.Dup(text)
             self.pending.Clear()
             self.start = 0
@@ -109,9 +105,7 @@ LineSource.Fill(mut self): Error!void {
     n := try self.reader.Read(mut self.chunk[self.carried..])
     if n == 0 {
         self.eof = true
-        if self.carried > 0 {
-            fail BadUtf8(line: self.line + 1)
-        }
+        if self.carried > 0 { fail BadUtf8(line: self.line + 1) }
         return
     }
     self.bytes += n

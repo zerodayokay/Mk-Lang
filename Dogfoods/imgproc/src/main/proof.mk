@@ -28,7 +28,7 @@ Proof(sys: &System, opts: &Options, path: str): WriteError!int {
 
 ProofIn(sys: &System, a: &Alloc, path: str): WriteError!int {
     (img: loaded, code: code) := try Load(sys, a, path)
-    src := loaded else { return code }
+    src := loaded else return code
     defer src.Free(a)
     var arena := Arena.NewIn(a) else {
         try sys.PrintErr("imgproc: proof exceeded memory budget\n")
@@ -47,8 +47,8 @@ ProofIn(sys: &System, a: &Alloc, path: str): WriteError!int {
             }
         }
     }
-    try sys.Print("{w}x{h} {n} samples, {levels} levels, crc32 {crc}, exact PNG round trip\n",
-        (w: src.width, h: src.height, n: src.Samples().Len(), levels: stats.levels, crc: stats.crc))
+    try sys.Print("{src.width}x{src.height} {n} samples, {levels} levels, crc32 {crc}, exact PNG round trip\n",
+        (n: src.Samples().Len(), levels: stats.levels, crc: stats.crc))
     return 0
 }
 
@@ -63,8 +63,8 @@ error Changed
 // preserves sample values and makes no claim about display color spaces.
 RoundTrip(a: &Arena, src: &pnm.Image): Changed|image.Error!Stats {
     data := src.Samples()
-    format := if src.channels == 1 { image.Pixels.Gray8 } else { image.Pixels.Rgb8 }
-    original := image.Image(width: src.width, height: src.height, pixels: format, data: data)
+    format := if src.channels == 1 { image.Pixels.Gray8 } else { .Rgb8 }
+    original := image.Image(width: src.width, height: src.height, pixels: format, data)
     compressed := try image.EncodePng(a, original)
     var limits := image.DefaultDecodeLimits
     limits.max_width = src.width
@@ -75,9 +75,7 @@ RoundTrip(a: &Arena, src: &pnm.Image): Changed|image.Error!Stats {
     if diff.max != 0 || diff.over != 0 || diff.isolated != 0 || diff.pixels != src.width * src.height {
         fail Changed
     }
-    if !simd.Equal(data, decoded.data) {
-        fail Changed
-    }
+    if !simd.Equal(data, decoded.data) { fail Changed }
     var seen := try coll.Bitset.New(a, 256)
     for value in decoded.data {
         seen.Set(int(value))

@@ -22,9 +22,7 @@ export V512Needs(): simd.CpuFeatures {
 /// CPU has x86-64-v3. O(1).
 export V256(): ?kernel.Kernels {
     needs := V256Needs()
-    if !simd.Cpu().HasAll(&needs) {
-        return none
-    }
+    if !simd.Cpu().HasAll(&needs) { return none }
     unsafe "Cpu() has every feature of x86-64-v3, the clause of each function named here" {
         return some(V256Table())
     }
@@ -33,9 +31,7 @@ export V256(): ?kernel.Kernels {
 /// The v512 kernels: AVX-512 widths, adding by FMA. `none` unless the
 /// running CPU has x86-64-v4. O(1).
 export V512(): ?kernel.Kernels {
-    if !simd.Cpu().Has("x86-64-v4") {
-        return none
-    }
+    if !simd.Cpu().Has("x86-64-v4") { return none }
     unsafe "Cpu() has x86-64-v4, the clause of each function named here" {
         return some(V512Table())
     }

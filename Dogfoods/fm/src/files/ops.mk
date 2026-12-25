@@ -32,7 +32,7 @@ export struct Copied {
 export CopyTree(a: &Arena, h: &Heap, io: Io, src: str, dst: str): OpError!Copied {
     var done := Copied(files: 0, dirs: 0, bytes: 0)
     info := try fs.StatLink(io, src)
-    if info.kind != fs.Kind.Dir {
+    if info.kind != .Dir {
         try CopyOne(a, io, info.kind, src, dst, mut done)
         return done
     }
@@ -42,15 +42,11 @@ export CopyTree(a: &Arena, h: &Heap, io: Io, src: str, dst: str): OpError!Copied
     var w := try fs.Walk(h, io, src)
     onerr w.Close()
     for e := try w.Next(a, io) {
-        if e.depth == 0 {
-            continue
-        }
+        if e.depth == 0 { continue }
         // a walk of src names every entry as src followed by the rest of its path
-        p := e.path.Str() else {
-            fail fs.InvalidPath
-        }
-        target := try a.Fmt("{dst}{rest}", (dst, rest: p[src.Len()..]))
-        if e.kind == fs.Kind.Dir {
+        p := e.path.Str() else fail fs.InvalidPath
+        target := try a.Fmt("{dst}{rest}", (rest: p[src.Len()..]))
+        if e.kind == .Dir {
             try fs.MakeDirAll(io, target)
             done.dirs += 1
             continue
@@ -62,8 +58,15 @@ export CopyTree(a: &Arena, h: &Heap, io: Io, src: str, dst: str): OpError!Copied
     return done
 }
 
-CopyOne(a: &Arena, io: Io, kind: fs.Kind, src: str, dst: str, done: mut Copied): fs.Error|OutOfMemory!void {
-    if kind == fs.Kind.Link {
+CopyOne(
+    a: &Arena,
+    io: Io,
+    kind: fs.Kind,
+    src: str,
+    dst: str,
+    done: mut Copied,
+): fs.Error|OutOfMemory!void {
+    if kind == .Link {
         target := try fs.ReadLink(a, io, src)
         try fs.Symlink(io, target, dst)
         done.files += 1
@@ -77,14 +80,10 @@ CopyOne(a: &Arena, io: Io, kind: fs.Kind, src: str, dst: str, done: mut Copied):
 RefuseInside(a: &Arena, io: Io, src: str, dst: str): OpError!void {
     s := try fs.Absolute(a, io, src)
     d := try fs.Absolute(a, io, dst)
-    if d == s {
-        fail IntoItself
-    }
+    if d == s { fail IntoItself }
     if d.StartsWith(s) && d.Len() > s.Len() {
         b := d.Byte(s.Len())
-        if b == b'/' || b == b'\\' {
-            fail IntoItself
-        }
+        if b == b'/' || b == b'\\' { fail IntoItself }
     }
 }
 
@@ -97,10 +96,7 @@ RefuseInside(a: &Arena, io: Io, src: str, dst: str): OpError!void {
 export Move(a: &Arena, h: &Heap, io: Io, src: str, dst: str): OpError!void {
     try RefuseInside(a, io, src, dst)
     fs.Rename(io, src, dst) else e {
-        match e {
-            fs.Os {}
-            _ { fail e }
-        }
+        if !(e is fs.Os) { fail e }
         _ = try CopyTree(a, h, io, src, dst)
         try fs.RemoveAll(io, src)
     }
@@ -131,11 +127,9 @@ export TreeUsage(h: &Heap, io: Io, root: str): fs.Error|OutOfMemory!Usage {
             scratch.Reset()
             n = 0
         }
-        e := try w.Next(&scratch, io) else {
-            break
-        }
+        e := try w.Next(&scratch, io) else break
         n += 1
-        if e.kind == fs.Kind.Dir {
+        if e.kind == .Dir {
             u.dirs += 1
             continue
         }

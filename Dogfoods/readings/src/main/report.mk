@@ -35,16 +35,9 @@ Report.Add(mut self, r: &Reading): Problem!void {
 
 Report.Show(&self, sys: &System): WriteError!void {
     try sys.Print(
-        "records {records} streams {streams} active {enabled} days {first}..{last}\n",
-        (
-            records: self.records,
-            streams: self.streams,
-            enabled: self.enabled,
-            first: self.first,
-            last: self.last,
-        ),
+        "records {self.records} streams {self.streams} active {self.enabled} days {self.first}..{self.last}\n",
     )
-    try sys.Print("units {units} charge {charge}\n", (units: self.units, charge: self.charge))
+    try sys.Print("units {self.units} charge {self.charge}\n")
 }
 
 Batch(a: &Arena, heap: &Heap, text: str, strict: bool, limit: int): Problem!Report {
@@ -58,14 +51,14 @@ Batch(a: &Arena, heap: &Heap, text: str, strict: bool, limit: int): Problem!Repo
         reject_unknown_keys: strict,
     )
     var d := json.Decoder.With(text, options)
-    try Need(mut d, json.Kind.Array)
+    try Need(mut d, .Array)
     var rows := try d.BeginArray()
     var report := Zero[Report]()
     for try d.NextElem(mut rows) {
         if rows.Count() > limit { fail json.Mismatch(offset: rows.Open()) }
         start := d.Offset()
         mark := scratch.Mark()
-        try Need(mut d, json.Kind.Object)
+        try Need(mut d, .Object)
         r := try Reading.DecodeJson(&scratch, mut d)
         var e := last.Entry(&r.key)
         if e.Found() {

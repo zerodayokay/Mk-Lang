@@ -23,12 +23,8 @@ export Decode(a: &Arena, line: str): Error!str from a {
     for word in line.Words() {
         token += 1
         digits := if word.StartsWith("U+") || word.StartsWith("u+") { word[2..] } else { word }
-        n := ParseHex(digits) else {
-            fail BadScalar(token: token)
-        }
-        c := ToChar(n) else {
-            fail BadScalar(token: token)
-        }
+        n := ParseHex(digits) else fail BadScalar(token)
+        c := ToChar(n) else fail BadScalar(token)
         try t.PushChar(c)
     }
     return t.Done()
@@ -36,37 +32,25 @@ export Decode(a: &Arena, line: str): Error!str from a {
 
 /// `n` as a `char`, or `none` for a surrogate or a value past 10FFFF.
 export ToChar(n: u32): ?char {
-    if n > MaxScalar || (n >= 0xD800 && n <= 0xDFFF) {
-        return none
-    }
+    if n > MaxScalar || (n >= 0xD800 && n <= 0xDFFF) { return none }
     return some(Cast[char](n))
 }
 
 /// The value of 1 to 8 hex digits, or `none`.
 export ParseHex(s: str): ?u32 {
-    if s.Len() == 0 || s.Len() > 8 {
-        return none
-    }
+    if s.Len() == 0 || s.Len() > 8 { return none }
     var n: u32 = 0
     for i in 0..s.Len() {
-        d := Digit(s.Byte(i)) else {
-            return none
-        }
+        d := Digit(s.Byte(i)) else return none
         n = n * 16 + d
     }
     return some(n)
 }
 
 Digit(b: u8): ?u32 {
-    if b >= b'0' && b <= b'9' {
-        return some(u32(b - b'0'))
-    }
-    if b >= b'a' && b <= b'f' {
-        return some(u32(b - b'a') + 10)
-    }
-    if b >= b'A' && b <= b'F' {
-        return some(u32(b - b'A') + 10)
-    }
+    if b >= b'0' && b <= b'9' { return some(u32(b - b'0')) }
+    if b >= b'a' && b <= b'f' { return some(u32(b - b'a') + 10) }
+    if b >= b'A' && b <= b'F' { return some(u32(b - b'A') + 10) }
     return none
 }
 

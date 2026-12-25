@@ -14,7 +14,14 @@ struct Origin {
     round: atomic.AtomicInt
 }
 
-Backend(c: &Origin, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link): http.Error!void {
+Backend(
+    c: &Origin,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+): http.Error!void {
     _ = c.seen.Add(1)
     _ = c.bytes.Add(i64(req.body.Len()))
     if req.method != "POST" || req.query != "echo=yes%20please" ||
@@ -22,15 +29,17 @@ Backend(c: &Origin, a: &Arena, io: Io, req: &http.Request, res: mut http.Respons
         _ = c.bad.Add(1)
         fail http.Status(code: 400)
     }
-    try res.Header("x-origin-version", WireName(res.Version()))
-    try res.Header("x-origin-secure", if res.Secure() { "yes" } else { "no" })
-    try res.Header("set-cookie", "first=1; Path=/")
-    try res.Header("set-cookie", "second=2; Path=/")
+    try {
+        res.Header("x-origin-version", WireName(res.Version()))
+        res.Header("x-origin-secure", if res.Secure() { "yes" } else { "no" })
+        res.Header("set-cookie", "first=1; Path=/")
+        res.Header("set-cookie", "second=2; Path=/")
+    }
     if c.round.Load() > 0 {
         round := c.round.Load()
-        try res.Header("x-origin-round", try a.Fmt("{round}", (round)))
+        try res.Header("x-origin-round", try a.Fmt("{round}"))
     }
-    if res.Version() == http.HttpVersion.Http11 {
+    if res.Version() == .Http11 {
         try res.Header("Connection", "X-Origin-Local")
         try res.Header("X-Origin-Local", "origin")
     }
@@ -46,9 +55,7 @@ Backend(c: &Origin, a: &Arena, io: Io, req: &http.Request, res: mut http.Respons
         }
         return
     }
-    if req.path != "/echo" {
-        fail http.Status(code: 404)
-    }
+    if req.path != "/echo" { fail http.Status(code: 404) }
     try res.Body(req.body)
 }
 
@@ -58,9 +65,7 @@ PayloadByte(i: int): u8 {
 
 CheckPayload(b: []u8, offset: int): bool {
     for i in 0..b.Len() {
-        if b[i] != PayloadByte(offset + i) {
-            return false
-        }
+        if b[i] != PayloadByte(offset + i) { return false }
     }
     return true
 }

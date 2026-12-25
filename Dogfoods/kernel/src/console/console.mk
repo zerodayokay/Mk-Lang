@@ -92,17 +92,13 @@ export ReadLine(buf: mut [120]u8, ticks: i64): LineError!int {
     var dropped := 0
     var last: u8 = 0
     for {
-        b := ReadByte(ticks) else {
-            fail Silent
-        }
+        b := ReadByte(ticks) else fail Silent
         if b == Newline && last == Return {
             last = 0
             continue
         }
         last = b
-        if b == Newline || b == Return {
-            break
-        }
+        if b == Newline || b == Return { break }
         if b == Backspace || b == Delete {
             if n > 0 {
                 n -= 1
@@ -116,9 +112,7 @@ export ReadLine(buf: mut [120]u8, ticks: i64): LineError!int {
         buf[n] = b
         n += 1
     }
-    if dropped > 0 {
-        fail LineTooLong(length: n + dropped)
-    }
+    if dropped > 0 { fail LineTooLong(length: n + dropped) }
     return n
 }
 
@@ -149,9 +143,7 @@ export Console.New(): Console {
 /// Sends `bytes` and a newline as one unit. Fails with WriteError, sending
 /// nothing, when they are not UTF-8. O(len(bytes)).
 export Console.Echo(mut self, bytes: []u8): WriteError!void {
-    _ = str.From(bytes) else {
-        fail WriteError
-    }
+    _ = str.From(bytes) else fail WriteError
     var guard := Port.Lock()
     guard.Mut().Write(bytes)
     guard.Mut().Write("\n".AsBytes())

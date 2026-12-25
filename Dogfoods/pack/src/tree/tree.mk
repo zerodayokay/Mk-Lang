@@ -46,16 +46,14 @@ WalkDir(
     depth: int,
     out: mut List[Item],
 ): Error!void {
-    full := if rel.Len() == 0 { root } else { try a.Fmt("{root}/{rel}", (root, rel)) }
+    full := if rel.Len() == 0 { root } else { try a.Fmt("{root}/{rel}") }
     var dir := try fs.Dir.Open(io, full)
     defer dir.Close()
     for {
         entry: fs.Entry = try dir.Next(a, io) else break
         name := entry.name.Str() else fail BadName(depth)
-        if name.Has("\n") || name.Has("\\") || name.Has(":") {
-            fail BadName(depth)
-        }
-        path := if rel.Len() == 0 { name } else { try a.Fmt("{rel}/{name}", (rel, name)) }
+        if name.Has("\n") || name.Has("\\") || name.Has(":") { fail BadName(depth) }
+        path := if rel.Len() == 0 { name } else { try a.Fmt("{rel}/{name}") }
         try out.Push(Item(
             path,
             is_dir: entry.is_dir,
@@ -94,15 +92,13 @@ export Gather(
             digest: [0; 32],
         )
         if !it.is_dir {
-            full := try scratch.Fmt("{root}/{p}", (root, p: it.path))
+            full := try scratch.Fmt("{root}/{it.path}")
             var f := try fs.Open(io, full)
             onerr f.Abandon()
             var h := hash.Blake3State.New()
             for {
                 n := try f.Read(io, buf)
-                if n == 0 {
-                    break
-                }
+                if n == 0 { break }
                 h.Bytes(buf[..n])
                 // Push incrementally so capacity steps match the --mem-limit cases
                 for b in buf[..n] {
@@ -111,9 +107,7 @@ export Gather(
             }
             try f.Close(io)
             e.size = i64(data.Len()) - e.offset
-            if e.size != it.size {
-                fail Changed
-            }
+            if e.size != it.size { fail Changed }
             e.digest = h.Sum()
         }
         try out.Push(e)
@@ -126,8 +120,6 @@ export Gather(
 export MakeDir(io: Io, path: str): fs.Error!void {
     fs.MakeDir(io, path) else e {
         info := fs.Stat(io, path) else fail e
-        if info.kind != fs.Kind.Dir {
-            fail e
-        }
+        if info.kind != .Dir { fail e }
     }
 }

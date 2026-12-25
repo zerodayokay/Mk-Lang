@@ -36,28 +36,28 @@ export Run(h: &Heap, io: Io, o: &Options, log: mut Writer): Error!int {
     defer frame.Free()
     left := try Absolute(&frame, io, o.left)
     right := try Absolute(&frame, io, o.right)
-    var app := try NewApp(al, left, right, cols, rows, term.UseColor(io, term.Std.Stdout))
+    var app := try NewApp(al, left, right, cols, rows, term.UseColor(io, .Stdout))
     onerr app.Free(al)
     try t.Raw(io)
     try Screen(mut t, io, true)
-    c := Ctx(frame: &frame, heap: h, al: al, io: io, zone: &zone)
-    try app.Settle(&c)
-    try Draw(mut app, &c, mut t)
-    try Print(log, "start | {s}\n", (s: try Summary(mut app, &c)))
-    try log.Flush()
+    c := Ctx(frame: &frame, heap: h, al, io, zone: &zone)
+    try {
+        app.Settle(&c)
+        Draw(mut app, &c, mut t)
+        Print(log, "start | {s}\n", (s: try Summary(mut app, &c)))
+        log.Flush()
+    }
     for app.quit.IsNone() {
         frame.Reset()
-        c2 := Ctx(frame: &frame, heap: h, al: al, io: io, zone: &zone)
+        c2 := Ctx(frame: &frame, heap: h, al, io, zone: &zone)
         ev := try t.Read(&frame, io)
         what := try Describe(&frame, ev)
-        if !try Handle(mut app, &c2, mut t, log, ev) {
-            continue
-        }
+        if !try Handle(mut app, &c2, mut t, log, ev) { continue }
         try app.Settle(&c2)
         if app.quit.IsNone() {
             try Draw(mut app, &c2, mut t)
         }
-        try Print(log, "{what} | {s}\n", (what, s: try Summary(mut app, &c2)))
+        try Print(log, "{what} | {s}\n", (s: try Summary(mut app, &c2)))
         try log.Flush()
     }
     // the loop above ends only once quit holds a code
@@ -74,17 +74,21 @@ Screen(t: mut term.Term, io: Io, on: bool): term.Error|WriteError!void {
     var buf: [256]u8 = [0; 256]
     var w := t.Writer(io, mut buf[..])
     if on {
-        try term.AltScreen(mut w, true)
-        try term.ShowCursor(mut w, false)
-        try term.BracketedPaste(mut w, true)
-        try term.MouseCapture(mut w, true)
-        try term.KittyKeys(mut w, true)
+        try {
+            term.AltScreen(mut w, true)
+            term.ShowCursor(mut w, false)
+            term.BracketedPaste(mut w, true)
+            term.MouseCapture(mut w, true)
+            term.KittyKeys(mut w, true)
+        }
     } else {
-        try term.KittyKeys(mut w, false)
-        try term.MouseCapture(mut w, false)
-        try term.BracketedPaste(mut w, false)
-        try term.ShowCursor(mut w, true)
-        try term.AltScreen(mut w, false)
+        try {
+            term.KittyKeys(mut w, false)
+            term.MouseCapture(mut w, false)
+            term.BracketedPaste(mut w, false)
+            term.ShowCursor(mut w, true)
+            term.AltScreen(mut w, false)
+        }
     }
     try w.Flush()
 }
@@ -118,8 +122,8 @@ Describe(a: &Arena, ev: term.Event): OutOfMemory!str from a {
             try a.Fmt("key {k}", (k: t.Done()))
         }
         .Paste(text) { try a.Fmt("paste {n} bytes", (n: text.Len())) }
-        .Resize(cols, rows) { try a.Fmt("resize {cols}x{rows}", (cols, rows)) }
-        .Mouse(button, row, col) { try a.Fmt("mouse {button} at {row},{col}", (button, row, col)) }
+        .Resize(cols, rows) { try a.Fmt("resize {cols}x{rows}") }
+        .Mouse(button, row, col) { try a.Fmt("mouse {button} at {row},{col}") }
         .Focus(on) {
             if on { "focus in" } else { "focus out" }
         }
@@ -129,7 +133,7 @@ Describe(a: &Arena, ev: term.Event): OutOfMemory!str from a {
 KeyName(a: &Arena, key: term.Key, ch: char): OutOfMemory!str from a {
     return match key {
         .Char {
-            if ch == ' ' { "space" } else { try a.Fmt("{ch}", (ch)) }
+            if ch == ' ' { "space" } else { try a.Fmt("{ch}") }
         }
         .Enter { "enter" }
         .Escape { "esc" }
@@ -145,7 +149,7 @@ KeyName(a: &Arena, key: term.Key, ch: char): OutOfMemory!str from a {
         .PageDown { "pgdn" }
         .Insert { "insert" }
         .Delete { "delete" }
-        .F(n) { try a.Fmt("f{n}", (n)) }
+        .F(n) { try a.Fmt("f{n}") }
         _ { "other" }
     }
 }
@@ -165,10 +169,16 @@ Summary(app: mut App, c: &Ctx): OutOfMemory!str from c.frame {
             }
         }
         .Prompt {
-            try t.Push(try c.frame.Fmt("prompt {verb} \"{text}\"", (verb: Verb(app.action), text: app.input.Str())))
+            try t.Push(try c.frame.Fmt(
+                "prompt {verb} \"{text}\"",
+                (verb: Verb(app.action), text: app.input.Str()),
+            ))
         }
         .Confirm {
-            try t.Push(try c.frame.Fmt("confirm {verb} \"{name}\"", (verb: Verb(app.action), name: app.subject.Str())))
+            try t.Push(try c.frame.Fmt(
+                "confirm {verb} \"{name}\"",
+                (verb: Verb(app.action), name: app.subject.Str()),
+            ))
         }
         .Pager {
             if app.page_name.Str().StartsWith("$ ") {
@@ -176,7 +186,10 @@ Summary(app: mut App, c: &Ctx): OutOfMemory!str from c.frame {
                 // breaks and padding vary from run to run: only its title and first
                 // line are stable
                 first := shell.FirstLine(app.page.Str())
-                try t.Push(try c.frame.Fmt("output \"{name}\" \"{first}\"", (name: app.page_name.Str(), first)))
+                try t.Push(try c.frame.Fmt(
+                    "output \"{name}\" \"{first}\"",
+                    (name: app.page_name.Str(), first),
+                ))
                 return t.Done()
             }
             lines := try pager.WrapAll(c.frame, app.page.Str(), app.cols)
@@ -203,9 +216,7 @@ PaneText(app: mut App, c: &Ctx, i: int): OutOfMemory!str from c.frame {
     p := app.PaneOf(i)
     rel := try Rel(c.frame, p.root.Str(), p.dir.Str())
     star := if i == app.active { "*" } else { "" }
-    if entries.Len() == 0 {
-        return try c.frame.Fmt("{star}{rel}:-#0/0", (star, rel))
-    }
+    if entries.Len() == 0 { return try c.frame.Fmt("{star}{rel}:-#0/0") }
     e := &entries[p.cursor]
     return try c.frame.Fmt(
         "{star}{rel}:{name}{mark}#{k}/{n}",

@@ -42,10 +42,10 @@ struct NormState {
 export ParseForm(a: &Arena, name: str): OutOfMemory!?text.Form {
     lower := try name.ToLower(a)
     return match lower {
-        "nfc" { some(text.Form.Nfc) }
-        "nfd" { some(text.Form.Nfd) }
-        "nfkc" { some(text.Form.Nfkc) }
-        "nfkd" { some(text.Form.Nfkd) }
+        "nfc" { some(.Nfc) }
+        "nfd" { some(.Nfd) }
+        "nfkc" { some(.Nfkc) }
+        "nfkd" { some(.Nfkd) }
         _ { none }
     }
 }
@@ -64,33 +64,43 @@ export FormName(form: text.Form): str {
 /// Returns the exit status.
 export Norm(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str): int {
     synopsis := "norm [--form nfc|nfd|nfkc|nfkd] [--hex] [--wtf8] [--check] [--buffer n] [file...]"
-    if input.WantsHelp(args) {
-        return input.Help(s, synopsis, NormOptions.Usage)
-    }
+    if input.WantsHelp(args) { return input.Help(s, synopsis, NormOptions.Usage) }
     opts := NormOptions.Parse(c.arena, args) else e {
         return input.BadArgs(s, "norm", args, &e, NormOptions.Usage)
     }
     name := opts.form else { "nfc" }
-    parsed := ParseForm(c.arena, name) else {
-        return input.NoMemory
-    }
+    parsed := ParseForm(c.arena, name) else return input.NoMemory
     form := parsed else {
-        Print(mut s.err, "textkit norm: unknown form {name}: use nfc, nfd, nfkc or nfkd\n", (name)) else {}
+        Print(mut s.err, "textkit norm: unknown form {name}: use nfc, nfd, nfkc or nfkd\n") else {}
         return input.Usage
     }
     size := input.Size(s, "norm", "--buffer", opts.buffer, input.BufferSize, 1) else {
         return input.Usage
     }
     var st := NormState(
-        form: form,
+        form,
         hex: opts.hex,
         wtf8: opts.wtf8,
         check: opts.check,
-        size: size,
+        size,
         unnormal: 0,
         bad: 0,
     )
-    var status := input.ForEach(c, s, stdin, opts.files, st.size, mut st, fn(ctx: &input.Ctx, state: mut NormState, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try NormInput(ctx, state, streams, reader, name_of) })
+    var status := input.ForEach(
+        c,
+        s,
+        stdin,
+        opts.files,
+        st.size,
+        mut st,
+        fn(
+            ctx: &input.Ctx,
+            state: mut NormState,
+            streams: mut input.Streams,
+            reader: mut Reader,
+            name_of: str,
+        ): input.Error!void { try NormInput(ctx, state, streams, reader, name_of) },
+    )
     if st.bad > 0 {
         status = input.Worse(status, input.Failed)
     }
@@ -105,7 +115,7 @@ DecodeWtf8Hex(a: &Arena, line: str): scalar.Error!wtf8.Wtf8 from a, line {
     var i := 0
     for word in line.Words() {
         i += 1
-        cp := scalar.ParseHex(word) else { fail scalar.BadScalar(token: i) }
+        cp := scalar.ParseHex(word) else fail scalar.BadScalar(token: i)
         if cp <= 0xFFFF {
             try units.Push(Trunc[u16](cp))
         } else {
@@ -118,19 +128,15 @@ DecodeWtf8Hex(a: &Arena, line: str): scalar.Error!wtf8.Wtf8 from a, line {
 }
 
 Wtf8EqBytes(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
 
 EncodeWtf8Hex(w: mut Writer, bs: []u8): WriteError!void {
-    wf := wtf8.Wtf8.From(bs) else { return }
+    wf := wtf8.Wtf8.From(bs) else return
     var it := wf.CodePoints()
     var first := true
     for cp := it.Next() {
@@ -138,18 +144,23 @@ EncodeWtf8Hex(w: mut Writer, bs: []u8): WriteError!void {
             try w.Str(" ")
         }
         first = false
-        try Print(w, "{cp:04X}", (cp))
+        try Print(w, "{cp:04X}")
     }
 }
 
 /// Normalizes every line of `r`. A line is copied into a scratch arena that
 /// is reset after it, so memory stays at the longest line.
-NormInput(c: &input.Ctx, st: mut NormState, s: mut input.Streams, r: mut Reader, name: str): input.Error!void {
+NormInput(
+    c: &input.Ctx,
+    st: mut NormState,
+    s: mut input.Streams,
+    r: mut Reader,
+    name: str,
+): input.Error!void {
     var scratch := try Arena.New(c.heap)
     defer scratch.Free()
     var lines := try input.LineSource.New(c.arena, r, st.size)
-    for {
-        line := try lines.Next(&scratch) else { break }
+    for line := try lines.Next(&scratch) {
         if st.wtf8 {
             w := if st.hex {
                 DecodeWtf8Hex(&scratch, line) else e {
@@ -165,7 +176,11 @@ NormInput(c: &input.Ctx, st: mut NormState, s: mut input.Streams, r: mut Reader,
             if st.check {
                 if !Wtf8EqBytes(normal_w.AsBytes(), w.AsBytes()) {
                     st.unnormal += 1
-                    try Print(mut s.out, "{name}:{n}: not {f}\n", (name, n: lines.LineNumber(), f: FormName(st.form)))
+                    try Print(
+                        mut s.out,
+                        "{name}:{n}: not {f}\n",
+                        (n: lines.LineNumber(), f: FormName(st.form)),
+                    )
                 }
             } else if st.hex {
                 try EncodeWtf8Hex(mut s.out, normal_w.AsBytes())
@@ -187,7 +202,11 @@ NormInput(c: &input.Ctx, st: mut NormState, s: mut input.Streams, r: mut Reader,
         if st.check {
             if normal != decoded {
                 st.unnormal += 1
-                try Print(mut s.out, "{name}:{n}: not {f}\n", (name, n: lines.LineNumber(), f: FormName(st.form)))
+                try Print(
+                    mut s.out,
+                    "{name}:{n}: not {f}\n",
+                    (n: lines.LineNumber(), f: FormName(st.form)),
+                )
             }
         } else {
             try Encode(mut s.out, normal, st.hex)
@@ -199,9 +218,7 @@ NormInput(c: &input.Ctx, st: mut NormState, s: mut input.Streams, r: mut Reader,
 
 /// `line` as text: itself, or the scalars its hex notation names.
 export Decode(a: &Arena, line: str, hex: bool): scalar.Error!str from a, line {
-    if hex {
-        return try scalar.Decode(a, line)
-    }
+    if hex { return try scalar.Decode(a, line) }
     return line
 }
 

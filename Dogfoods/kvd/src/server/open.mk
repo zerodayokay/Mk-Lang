@@ -19,7 +19,16 @@ export linear view struct Opened {
 /// `clients` connections at once. Fails with `InUse` when another server
 /// holds the directory. The store's map is keyed with `key`; the log is
 /// read into `arena`.
-export Open(a: &Alloc, arena: &Arena, io: Io, d: wal.Dir, key: HashKey, policy: wal.SyncPolicy, crash: wal.Crash, clients: int): wal.Error!Opened from a, d {
+export Open(
+    a: &Alloc,
+    arena: &Arena,
+    io: Io,
+    d: wal.Dir,
+    key: HashKey,
+    policy: wal.SyncPolicy,
+    crash: wal.Crash,
+    clients: int,
+): wal.Error!Opened from a, d {
     lock := try wal.TakeLock(io, d.lock)
     onerr lock.Abandon()
     var s := store.Store.New(a, key)
@@ -47,23 +56,21 @@ export Close(st: State, heap: &Heap, io: Io): Closed from st {
     Remains(store, wal: log, crashed) := rem
     if crashed {
         log.Abandon()
-        return Closed(store: store, crashed: true, failure: none)
+        return Closed(store, crashed: true, failure: none)
     }
     var w := log
     var failure: ?wal.Error = none
     var arena := Arena.New(heap) else {
         // the log is whole: only the last compaction is missed
         _ = w.Close(io)
-        return Closed(store: store, crashed: false, failure: some(OutOfMemory))
+        return Closed(store, crashed: false, failure: some(OutOfMemory))
     }
     w.Compact(&arena, io, &store) else e {
         failure = some(e)
     }
     arena.Free()
-    if e := w.Close(io) {
-        if failure.IsNone() {
-            failure = some(e)
-        }
+    if e := w.Close(io), failure.IsNone() {
+        failure = some(e)
     }
-    return Closed(store: store, crashed: false, failure: failure)
+    return Closed(store, crashed: false, failure)
 }

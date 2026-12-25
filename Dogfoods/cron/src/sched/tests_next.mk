@@ -26,7 +26,7 @@ test "a local time a spring transition skips resolves to the transition" (sys: &
     z := try time.Zone.Load(sys.arena, sys.io, "Europe/Berlin", some(tzdata.Database))
     date := try time.CivilDate.New(2026, 3, 29)
     f := Resolve(&z, date, 2, 30).Must()
-    Assert(f.fit == Fit.Skipped)
+    Assert(f.fit == .Skipped)
     Assert(f.at.UnixNanos() == 1_774_746_000_000_000_000)
 }
 
@@ -34,7 +34,7 @@ test "a local time an autumn transition repeats resolves to its first occurrence
     z := try time.Zone.Load(sys.arena, sys.io, "Europe/Berlin", some(tzdata.Database))
     date := try time.CivilDate.New(2026, 10, 25)
     f := Resolve(&z, date, 2, 30).Must()
-    Assert(f.fit == Fit.Repeated)
+    Assert(f.fit == .Repeated)
     // 02:30 at +02:00 is 00:30 UTC; the second 02:30, at +01:00, is 01:30
     Assert(f.at.Unix() == 1_792_888_200)
 }
@@ -43,7 +43,7 @@ test "Lord Howe's half-hour transition is found to the second" (sys: &System) {
     z := try time.Zone.Load(sys.arena, sys.io, "Australia/Lord_Howe", some(tzdata.Database))
     date := try time.CivilDate.New(2026, 10, 4)
     f := Resolve(&z, date, 2, 15).Must()
-    Assert(f.fit == Fit.Skipped)
+    Assert(f.fit == .Skipped)
     Assert(f.at.Unix() == 1_791_041_400)
 }
 
@@ -64,7 +64,7 @@ test "an entry fires once when two of its times meet at a transition" (sys: &Sys
     start := time.FromUnix(1_774_742_400, 0)
     first := Next(&spec, &z, start).Must()
     second := Next(&spec, &z, first.at).Must()
-    Assert(first.fit == Fit.Skipped)
+    Assert(first.fit == .Skipped)
     // 03:00 is the transition itself, so the next fire is the next day's 02:00
     Assert(second.at.Unix() == 1_774_828_800)
 }
@@ -89,7 +89,7 @@ test "cron calendar fires at the transition even when a whole day is skipped" (s
     after := try time.ParseRfc3339("2011-12-30T08:00:00Z")
     f := Next(&spec, &z, after).Must()
     want := try time.ParseRfc3339("2011-12-30T10:00:00Z")
-    Assert(f.fit == Fit.Skipped && f.at.Eq(&want))
+    Assert(f.fit == .Skipped && f.at.Eq(&want))
 }
 
 test "cron calendar resolves pre-epoch dates and refuses saturated instants" {

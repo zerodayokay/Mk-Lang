@@ -32,9 +32,7 @@ struct Checked {
 
 /// The one archive a command takes.
 One(c: &Ctx, command: str, args: []str): Failed!str from args {
-    if args.Len() != 1 {
-        fail c.Usage(command, "give exactly one archive")
-    }
+    if args.Len() != 1 { fail c.Usage(command, "give exactly one archive") }
     return args[0]
 }
 
@@ -47,9 +45,7 @@ Signer(c: &Ctx, path: ?str): Failed!?[32]u8 {
 
 /// How a signature check came out, for a person.
 Signed(a: &Arena, signature: []u8): OutOfMemory!str from a {
-    if signature.Len() == 0 {
-        return "unsigned"
-    }
+    if signature.Len() == 0 { return "unsigned" }
     var public: [32]u8 = [0; 32]
     public.CopyFrom(signature[..32])
     return try a.Fmt("signed by {fp}", (fp: hex.Hex(bytes: keys.Fingerprint(&public)[..])))
@@ -64,11 +60,9 @@ ReadWhole(
     plain: mut HeapList[u8],
 ): Failed|OutOfMemory![]u8 from c.arena, plain {
     bytes := fs.ReadBytes(c.arena, c.io, path) else e fail c.Fail(path, e)
-    if !seal.IsSealed(bytes) {
-        return bytes
-    }
+    if !seal.IsSealed(bytes) { return bytes }
     key_path := key else {
-        c.Say("pack: {path}: the archive is sealed; give --key\n", (path))
+        c.Say("pack: {path}: the archive is sealed; give --key\n")
         fail Failed(code: ExitUsage)
     }
     var secret := keys.LoadSecret(c.arena, c.io, key_path) else e fail c.Fail(key_path, e)
@@ -132,11 +126,10 @@ ListArchive(c: &Ctx, o: &ListOptions): Error!void {
     }
     m := &checked.manifest
     signed := try Signed(&scratch, checked.layout.signature)
-    codec := if m.codec == archive.Codec.Gzip { "gzip" } else { "deflate" }
+    codec := if m.codec == .Gzip { "gzip" } else { "deflate" }
     try c.sys.Print(
         "{path}: {f} files, {t} bytes, {codec}, {signed}, manifest {id}\n",
         (
-            path,
             f: m.Files(),
             t: m.total,
             codec,
@@ -150,11 +143,11 @@ ListArchive(c: &Ctx, o: &ListOptions): Error!void {
     }
     for e in &m.entries {
         if e.is_dir {
-            try c.sys.Print("d {s:>10}  {e.path}/\n", (s: "-", e))
+            try c.sys.Print("d {s:>10}  {e.path}/\n", (s: "-"))
         } else if o.long {
-            try c.sys.Print("f {e.size:>10}  {d}  {e.path}\n", (e, d: hex.Hex(bytes: e.digest[..])))
+            try c.sys.Print("f {e.size:>10}  {d}  {e.path}\n", (d: hex.Hex(bytes: e.digest[..])))
         } else {
-            try c.sys.Print("f {e.size:>10}  {e.path}\n", (e))
+            try c.sys.Print("f {e.size:>10}  {e.path}\n")
         }
     }
 }
@@ -179,9 +172,7 @@ ReadAt(c: &Ctx, f: &fs.File, path: str, pos: i64, buf: mut []u8): Failed!int {
     var done := 0
     for done < buf.Len() {
         n := f.ReadAt(c.io, pos + i64(done), mut buf[done..]) else e fail c.Fail(path, e)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         done += n
     }
     return done
@@ -203,23 +194,18 @@ Verify(c: &Ctx, o: &VerifyOptions): Error!void {
     defer scratch.Free()
     raw := archive.Decompress(&scratch, m, checked.layout.data) else e fail c.Fail(path, e)
     for e in &m.entries {
-        if e.is_dir {
-            continue
-        }
+        if e.is_dir { continue }
         start := Trunc[int](e.offset)
         digest := archive.Digest(raw[start..start + Trunc[int](e.size)])
         if !crypto.Equal(digest[..], e.digest[..]) {
-            c.Say(
-                "pack: {path}: {e.path}: the contents do not match the manifest's digest\n",
-                (path, e),
-            )
+            c.Say("pack: {path}: {e.path}: the contents do not match the manifest's digest\n")
             fail Failed(code: ExitBad)
         }
     }
     signed := try Signed(&scratch, checked.layout.signature)
     try c.sys.Print(
         "{path}: ok, {f} files, {t} bytes, {signed}\n",
-        (path, f: m.Files(), t: m.total, signed),
+        (f: m.Files(), t: m.total, signed),
     )
 }
 
@@ -230,18 +216,15 @@ Extract(c: &Ctx, o: &ExtractOptions): Error!void {
     dest := o.dest else { "." }
     tree.MakeDir(c.io, dest) else e fail c.Fail(dest, e)
     signer := try Signer(c, o.signer)
-    (files, dirs) := try Unpack(c, path, o.key, signer, Action.Extract, dest)
-    try c.sys.Print(
-        "pack: extracted {files} files and {dirs} directories into {dest}\n",
-        (files, dirs, dest),
-    )
+    (files, dirs) := try Unpack(c, path, o.key, signer, .Extract, dest)
+    try c.sys.Print("pack: extracted {files} files and {dirs} directories into {dest}\n")
 }
 
 /// Prints the SHA-256, or with `--sha512` the SHA-512, of every file, in
 /// the format sha256sum and sha512sum read.
 Sum(c: &Ctx, o: &SumOptions): Error!void {
     path := try One(c, "sum", o.archives)
-    action := if o.sha512 { Action.Sum512 } else { Action.Sum256 }
+    action := if o.sha512 { Action.Sum512 } else { .Sum256 }
     _ = try Unpack(c, path, o.key, none, action, "")
 }
 
@@ -300,7 +283,7 @@ Stream(
     h := archive.DecodeHeader(lead[..got]) else e fail c.Fail(path, e)
     manifest := try scratch.Slice[u8](h.manifest_len)
     if (r.ReadAll(manifest) else fail c.Fail(path, ReadError)) != h.manifest_len {
-        fail c.Fail(path, archive.Cut(section: archive.Section.Manifest))
+        fail c.Fail(path, archive.Cut(section: .Manifest))
     }
     var signature: [96]u8 = [0; 96]
     signature_len := if h.signed { archive.SignatureLen } else { 0 }
@@ -308,7 +291,7 @@ Stream(
         path,
         ReadError,
     ) }) != signature_len {
-        fail c.Fail(path, archive.Cut(section: archive.Section.Signature))
+        fail c.Fail(path, archive.Cut(section: .Signature))
     }
     m := try Manifest(c, &scratch, path, manifest[..])
     archive.CheckSignature(manifest[..], signature[..signature_len], signer) else e {
@@ -339,9 +322,7 @@ Each[S: archive.Source](
         }
     }
     extra := src.Fill(buf) else e fail c.Fail(path, e)
-    if extra != 0 {
-        fail c.Fail(path, archive.DataSize)
-    }
+    if extra != 0 { fail c.Fail(path, archive.DataSize) }
 }
 
 /// Reads the next piece of entry `e` into `buf`, reporting what stops it.
@@ -368,7 +349,7 @@ ExtractEntry[S: archive.Source](
     buf: mut []u8,
     dest: str,
 ): Error!void {
-    full := try a.Fmt("{dest}/{p}", (dest, p: e.path))
+    full := try a.Fmt("{dest}/{e.path}")
     if e.is_dir {
         tree.MakeDir(c.io, full) else err fail c.Fail(full, err)
         return
@@ -383,10 +364,7 @@ ExtractEntry[S: archive.Source](
         left -= i64(n)
     }
     archive.CheckEntry(e, index, h) else {
-        c.Say(
-            "pack: {path}: {e.path}: the contents do not match the manifest's digest\n",
-            (path, e),
-        )
+        c.Say("pack: {path}: {e.path}: the contents do not match the manifest's digest\n")
         fail Failed(code: ExitBad)
     }
     f.Close(c.io) else err fail c.Fail(full, err)
@@ -402,9 +380,7 @@ SumEntry[S: archive.Source](
     buf: mut []u8,
     wide: bool,
 ): Error!void {
-    if e.is_dir {
-        return
-    }
+    if e.is_dir { return }
     var h := hash.Blake3State.New()
     var narrow_sum := hash.Sha256State.New()
     var wide_sum := hash.Sha512State.New()
@@ -419,10 +395,7 @@ SumEntry[S: archive.Source](
         left -= i64(n)
     }
     archive.CheckEntry(e, index, h) else {
-        c.Say(
-            "pack: {path}: {e.path}: the contents do not match the manifest's digest\n",
-            (path, e),
-        )
+        c.Say("pack: {path}: {e.path}: the contents do not match the manifest's digest\n")
         fail Failed(code: ExitBad)
     }
     if wide {

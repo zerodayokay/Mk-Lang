@@ -18,33 +18,23 @@ struct Traffic {
 const EmptyTraffic = Traffic(streams: 0, messages: 0, body: 0, auth: 0, queries: 0)
 
 Inspect(sys: &System, text: str): int {
-    var scratch := Arena.New(sys.heap) else {
-        return Refuse(sys, "cannot prepare parser")
-    }
+    var scratch := Arena.New(sys.heap) else return Refuse(sys, "cannot prepare parser")
     defer scratch.Free()
     var summary := EmptyTraffic
     var n := 0
     for raw in text.Lines() {
         n += 1
-        if n > MaxLines {
-            return Refuse(sys, "too many lines")
-        }
+        if n > MaxLines { return Refuse(sys, "too many lines") }
         line := raw.Trim()
-        if line == "" || line.StartsWith("#") {
-            continue
-        }
-        data := encoding.HexDecode(sys.arena, line) else {
-            return Refuse(sys, "invalid hex input")
-        }
+        if line == "" || line.StartsWith("#") { continue }
+        data := encoding.HexDecode(sys.arena, line) else return Refuse(sys, "invalid hex input")
         if !Observe(sys.io, mut scratch, mut summary, data) {
-            sys.PrintErr("edgecache: line {n}: rejected stream\n", (n)) else {}
+            sys.PrintErr("edgecache: line {n}: rejected stream\n") else {}
             return 1
         }
     }
-    if summary.messages == 0 {
-        return Refuse(sys, "no complete requests")
-    }
-    sys.Print("streams={streams} requests={messages} body={body} auth={auth} queries={queries}\n", (streams: summary.streams, messages: summary.messages, body: summary.body, auth: summary.auth, queries: summary.queries)) else { return 1 }
+    if summary.messages == 0 { return Refuse(sys, "no complete requests") }
+    sys.Print("streams={summary.streams} requests={summary.messages} body={summary.body} auth={summary.auth} queries={summary.queries}\n") else return 1
     return 0
 }
 
@@ -52,7 +42,7 @@ Observe(io: Io, scratch: mut Arena, summary: mut Traffic, data: []u8): bool {
     var reader := Reader.Of(data)
     var count := 0
     for {
-        req := http.ReadRequest(&*scratch, io, mut reader, RequestBytes) else e {
+        req := http.ReadRequest(&scratch, io, mut reader, RequestBytes) else e {
             match e {
                 Closed {
                     summary.streams += 1
@@ -61,9 +51,7 @@ Observe(io: Io, scratch: mut Arena, summary: mut Traffic, data: []u8): bool {
                 _ { return false }
             }
         }
-        if summary.messages == MaxRequests {
-            return false
-        }
+        if summary.messages == MaxRequests { return false }
         count += 1
         summary.messages += 1
         summary.body += req.body.Len()

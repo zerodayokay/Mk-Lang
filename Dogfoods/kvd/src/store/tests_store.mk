@@ -8,9 +8,11 @@ test "the byte count follows sets, appends, swaps and deletes" (sys: &System) {
     a := sys.heap.Alloc()
     var s := Store.NewFixed(a)
     defer s.Free(a)
-    try s.Set(a, "k", "v1")
-    try s.Set(a, "k", "v22")
-    _ = try s.Append(a, "j", "x")
+    try {
+        s.Set(a, "k", "v1")
+        s.Set(a, "k", "v22")
+        _ = s.Append(a, "j", "x")
+    }
     old := try s.Swap(a, "k", "new")
     if v := old {
         Assert(v.Str() == "v22")
@@ -28,10 +30,12 @@ test "the digest does not depend on the map's hash key or insertion order" (sys:
     defer x.Free(a)
     var y := Store.New(a, HashKey.Of(3, 4))
     defer y.Free(a)
-    try x.Set(a, "a", "1")
-    try x.Set(a, "b", "2")
-    try y.Set(a, "b", "2")
-    try y.Set(a, "a", "1")
+    try {
+        x.Set(a, "a", "1")
+        x.Set(a, "b", "2")
+        y.Set(a, "b", "2")
+        y.Set(a, "a", "1")
+    }
     Assert(x.Digest() == y.Digest())
     try y.Set(a, "a", "3")
     Assert(x.Digest() != y.Digest())

@@ -49,7 +49,9 @@ export WriteBody[S: Sink](
     signature: []u8,
     data: []u8,
 ): WriteError!void {
-    try sink.Put(manifest)
-    try sink.Put(signature)
-    try sink.Put(data)
+    try {
+        sink.Put(manifest)
+        sink.Put(signature)
+        sink.Put(data)
+    }
 }

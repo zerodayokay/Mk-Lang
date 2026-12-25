@@ -18,9 +18,7 @@ SignedRecords(a: &Arena): Error!void {
     (mut key[..]).CopyFrom(public)
     (mut sig[..]).CopyFrom(signature)
     verifier := try crypto.Ed25519Public.New(&key)
-    if !verifier.Verify(b"", &sig) || verifier.Verify(b"different record", &sig) {
-        fail Mismatch
-    }
+    if !verifier.Verify(b"", &sig) || verifier.Verify(b"different record", &sig) { fail Mismatch }
 }
 
 Agreement(a: &Arena, io: Io): Error!void {
@@ -35,9 +33,7 @@ Agreement(a: &Arena, io: Io): Error!void {
     form := crypto.SigFormat.Fixed
     size := try crypto.EcdsaP384Sign(&fixture, &digest, form, mut sig)
     try Expect(a, sig[..size], P384Signature)
-    if !crypto.EcdsaP384Verify(public[..n], &digest, form, sig[..size]) {
-        fail Mismatch
-    }
+    if !crypto.EcdsaP384Verify(public[..n], &digest, form, sig[..size]) { fail Mismatch }
 
     var peer := try crypto.EcP384Secret.Generate(io)
     defer peer.Wipe()

@@ -44,10 +44,10 @@ struct FoldState {
 
 ParseFoldLocale(s: str): ?text.CaseLocale {
     return match s {
-        "default" { some(text.CaseLocale.Default) }
-        "lt" { some(text.CaseLocale.Lithuanian) }
-        "tr" { some(text.CaseLocale.Turkish) }
-        "az" { some(text.CaseLocale.Azeri) }
+        "default" { some(.Default) }
+        "lt" { some(.Lithuanian) }
+        "tr" { some(.Turkish) }
+        "az" { some(.Azeri) }
         _ { none }
     }
 }
@@ -55,9 +55,7 @@ ParseFoldLocale(s: str): ?text.CaseLocale {
 /// Runs `textkit fold` with `args`. Returns the exit status.
 export Fold(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str): int {
     synopsis := "fold [--lower | --upper] [--full] [--locale default|lt|tr|az] [--hex] [--buffer n] [file...]"
-    if input.WantsHelp(args) {
-        return input.Help(s, synopsis, FoldOptions.Usage)
-    }
+    if input.WantsHelp(args) { return input.Help(s, synopsis, FoldOptions.Usage) }
     opts := FoldOptions.Parse(c.arena, args) else e {
         return input.BadArgs(s, "fold", args, &e, FoldOptions.Usage)
     }
@@ -69,7 +67,10 @@ export Fold(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str)
     var full := opts.full
     if lstr := opts.locale {
         parsed_loc := ParseFoldLocale(lstr) else {
-            Print(mut s.err, "textkit fold: unknown locale {lstr}: use default, lt, tr or az\n", (lstr)) else {}
+            Print(
+                mut s.err,
+                "textkit fold: unknown locale {lstr}: use default, lt, tr or az\n",
+            ) else {}
             return input.Usage
         }
         loc = parsed_loc
@@ -79,23 +80,42 @@ export Fold(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str)
         return input.Usage
     }
     var st := FoldState(
-        mapping: if opts.lower { Mapping.Lower } else if opts.upper { Mapping.Upper } else { Mapping.Fold },
-        full: full,
+        mapping: if opts.lower { .Lower } else if opts.upper { .Upper } else { .Fold },
+        full,
         locale: loc,
         hex: opts.hex,
-        size: size,
+        size,
         bad: 0,
     )
-    status := input.ForEach(c, s, stdin, opts.files, st.size, mut st, fn(ctx: &input.Ctx, state: mut FoldState, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try FoldInput(ctx, state, streams, reader, name_of) })
+    status := input.ForEach(
+        c,
+        s,
+        stdin,
+        opts.files,
+        st.size,
+        mut st,
+        fn(
+            ctx: &input.Ctx,
+            state: mut FoldState,
+            streams: mut input.Streams,
+            reader: mut Reader,
+            name_of: str,
+        ): input.Error!void { try FoldInput(ctx, state, streams, reader, name_of) },
+    )
     return if st.bad > 0 { input.Worse(status, input.Failed) } else { status }
 }
 
-FoldInput(c: &input.Ctx, st: mut FoldState, s: mut input.Streams, r: mut Reader, name: str): input.Error!void {
+FoldInput(
+    c: &input.Ctx,
+    st: mut FoldState,
+    s: mut input.Streams,
+    r: mut Reader,
+    name: str,
+): input.Error!void {
     var scratch := try Arena.New(c.heap)
     defer scratch.Free()
     var lines := try input.LineSource.New(c.arena, r, st.size)
-    for {
-        line := try lines.Next(&scratch) else { break }
+    for line := try lines.Next(&scratch) {
         decoded := Decode(&scratch, line, st.hex) else e {
             input.ReportAt(s, name, lines.LineNumber(), &e)
             st.bad += 1

@@ -34,19 +34,19 @@ Missing(
     planned.Difference(&scanned)
     Assert(planned.Count() == missing)
     if first := planned.NextSetBit(0) {
-        try sys.Print("first missing {first}\n", (first))
+        try sys.Print("first missing {first}\n")
     }
     for id in planned.IterOnes() {
         Assert(!actual.Has(id))
-        try sys.Print("missing {id}\n", (id))
+        try sys.Print("missing {id}\n")
     }
     actual.Difference(&mask)
     Assert(actual.Count() == extra)
     if first := actual.NextSetBit(0) {
-        try sys.Print("first new {first}\n", (first))
+        try sys.Print("first new {first}\n")
     }
     for id in actual.IterOnes() {
-        try sys.Print("new {id}\n", (id))
+        try sys.Print("new {id}\n")
     }
     // Put the unplanned locations on the next scan list. Each stop on
     // that list is consumed once when subtracting the original scan.

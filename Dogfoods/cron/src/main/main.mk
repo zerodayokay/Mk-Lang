@@ -93,7 +93,7 @@ export Main(sys: &System): int {
         "zone" { ZoneCommand(&c, arg) }
         "check" | "next" | "run" | "sim" { WithCrontab(&c, command, arg) }
         _ {
-            sys.PrintErr("cron: unknown command {command}; try cron --help\n", (command)) else {}
+            sys.PrintErr("cron: unknown command {command}; try cron --help\n") else {}
             2
         }
     }
@@ -111,7 +111,7 @@ WithCrontab(c: &Ctx, command: str, path: str): int {
     tab := Load(sys, c.pref, path) else return 2
     if tab.problems.Len() > 0 {
         for p in &tab.problems {
-            sys.PrintErr("{path}:{p.line}: {p.message}\n", (path, p)) else {}
+            sys.PrintErr("{path}:{p.line}: {p.message}\n") else {}
         }
         return 2
     }
@@ -126,7 +126,7 @@ WithCrontab(c: &Ctx, command: str, path: str): int {
 /// Reads and parses the crontab at `path`, reporting a file it cannot read.
 Load(sys: &System, pref: &Preferences, path: str): ?crontab.Crontab from sys {
     text := fs.ReadText(sys.arena, sys.io, path) else e {
-        sys.PrintErr("cron: {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("cron: {path}: {e}\n") else {}
         return none
     }
     self_path := sys.args[0]
@@ -136,7 +136,7 @@ Load(sys: &System, pref: &Preferences, path: str): ?crontab.Crontab from sys {
         lock: pref.lock,
     )
     tab := crontab.Parse(sys.arena, sys.io, path, text, host) else {
-        sys.PrintErr("cron: {path}: out of memory\n", (path)) else {}
+        sys.PrintErr("cron: {path}: out of memory\n") else {}
         return none
     }
     return some(tab)
@@ -148,12 +148,12 @@ BadArgs(sys: &System, e: cli.Error) {
     match e {
         cli.Unknown(arg) {
             word := args[arg]
-            sys.PrintErr("cron: unknown option {word}; try cron --help\n", (word)) else {}
+            sys.PrintErr("cron: unknown option {word}; try cron --help\n") else {}
         }
         cli.Invalid(arg) {
             word := args[arg]
-            sys.PrintErr("cron: bad value for {word}; try cron --help\n", (word)) else {}
+            sys.PrintErr("cron: bad value for {word}; try cron --help\n") else {}
         }
-        _ { sys.PrintErr("cron: {e}; try cron --help\n", (e)) else {} }
+        _ { sys.PrintErr("cron: {e}; try cron --help\n") else {} }
     }
 }

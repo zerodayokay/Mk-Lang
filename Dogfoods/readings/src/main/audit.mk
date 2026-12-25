@@ -21,8 +21,8 @@ Numeric(field: log.FieldValue): bool {
 
 Direct(sys: &System, attrs: []log.Field): Problem!void {
     var w := sys.Stdout()
-    var logger := log.Logger.NewJson(mut w, log.Level.Info)
-    try logger.Json(log.Level.Info, "reading", attrs)
+    var logger := log.Logger.NewJson(mut w, .Info)
+    try logger.Json(.Info, "reading", attrs)
     try w.Flush()
 }
 
@@ -31,10 +31,10 @@ Timestamped(sys: &System, world: mut sim.Sim, attrs: []log.Field): Problem!void 
     var logger := log.Logger.NewJsonTimed(
         world.Io(),
         mut w,
-        log.Level.Info,
-    ).WithFormat(log.LogFormat.Json)
+        .Info,
+    ).WithFormat(.Json)
     world.Advance(time.Millis(250))
-    try logger.Json(log.Level.Info, "reading", attrs)
+    try logger.Json(.Info, "reading", attrs)
     try w.Flush()
 }
 
@@ -42,9 +42,9 @@ Stored(sys: &System, a: &Arena, world: mut sim.Sim, attrs: []log.Field, label: s
     io := world.Io()
     file := fs.Create(io, "readings.jsonl") else fail Inconsistent
     lock := Mutex[fs.File].New(file)
-    sink := log.ToFile(&lock, log.Level.Info).WithFormat(log.LogFormat.Json).WithClock(io)
+    sink := log.ToFile(&lock, .Info).WithFormat(.Json).WithClock(io)
     world.Advance(time.Millis(250))
-    sink.Json(io, log.Level.Info, "reading", attrs) else {
+    sink.Json(io, .Info, "reading", attrs) else {
         lock.Into().Abandon()
         fail WriteError
     }
@@ -58,7 +58,7 @@ Stored(sys: &System, a: &Arena, world: mut sim.Sim, attrs: []log.Field, label: s
     source := record.Get("meter") else fail Inconsistent
     decoded := source.Str() else fail Inconsistent
     if decoded != label { fail Inconsistent }
-    try sys.Print("{line}", (line))
+    try sys.Print("{line}")
 }
 
 Audit(sys: &System, a: &Arena): Problem!void {

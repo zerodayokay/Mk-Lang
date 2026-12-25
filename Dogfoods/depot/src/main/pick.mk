@@ -32,7 +32,7 @@ Pick(sys: &System, a: &Alloc, arena: &Arena, jobs: []int, closures: []int): Prob
     )
     Assert(n == rejected && n == dropped.Load())
     Assert(plan.Len() == work.Len() && n + plan.Len() == jobs.Len())
-    try sys.Print("cancelled {n} queued {queued}\n", (n, queued: plan.Len()))
+    try sys.Print("cancelled {n} queued {queued}\n", (queued: plan.Len()))
     if work.Len() == 0 {
         plan.Clear()
         work.Clear()
@@ -47,11 +47,11 @@ Pick(sys: &System, a: &Alloc, arena: &Arena, jobs: []int, closures: []int): Prob
         id := work.Pop().Must()
         Assert(plan.Pop().Must() == id)
         _ = recent.Overwrite(id)
-        try sys.Print("pick {id}\n", (id))
+        try sys.Print("pick {id}\n")
     }
     if recent.Len() > 0 {
         id := recent.PopFront().Must()
-        try sys.Print("resume {id}\n", (id))
+        try sys.Print("resume {id}\n")
     }
     recent.Clear()
     var remaining := 0

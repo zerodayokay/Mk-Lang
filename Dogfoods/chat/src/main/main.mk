@@ -74,7 +74,7 @@ gen cli.Args(Options)
 /// failed file, listener, memory or deadline, and 2 on a usage error.
 export Main(sys: &System): WriteError!int {
     opts := Options.Parse(sys.arena, sys.args[1..]) else e {
-        try sys.PrintErr("chat: {e}\n", (e))
+        try sys.PrintErr("chat: {e}\n")
         try Help(sys)
         return 2
     }
@@ -83,9 +83,9 @@ export Main(sys: &System): WriteError!int {
         return if opts.help { 0 } else { 2 }
     }
     return match opts.args[0] {
-        "serve" { try Run(sys, &opts, Mode.Serve) }
-        "replay" { try Run(sys, &opts, Mode.Replay) }
-        "load" { try Run(sys, &opts, Mode.Load) }
+        "serve" { try Run(sys, &opts, .Serve) }
+        "replay" { try Run(sys, &opts, .Replay) }
+        "load" { try Run(sys, &opts, .Load) }
         "drill" { try Drill(sys) }
         _ {
             try sys.PrintErr("chat: unknown command {c}\n", (c: opts.args[0]))
@@ -96,12 +96,14 @@ export Main(sys: &System): WriteError!int {
 
 Help(sys: &System): WriteError!void {
     var w := sys.Stdout()
-    try w.Str("usage: chat [options] serve | replay SCRIPT | load | drill\n\n")
-    try w.Str("serve    serve clients until Ctrl-C or SHUTDOWN\n")
-    try w.Str("replay   run SCRIPT's clients against an in-process server and print the transcript\n")
-    try w.Str("load     connect many clients at once and print what they saw\n")
-    try w.Str("drill    cancel the server at each of its waits and report how each ended\n\n")
-    try Options.Usage(mut w)
+    try {
+        w.Str("usage: chat [options] serve | replay SCRIPT | load | drill\n\n")
+        w.Str("serve    serve clients until Ctrl-C or SHUTDOWN\n")
+        w.Str("replay   run SCRIPT's clients against an in-process server and print the transcript\n")
+        w.Str("load     connect many clients at once and print what they saw\n")
+        w.Str("drill    cancel the server at each of its waits and report how each ended\n\n")
+        Options.Usage(mut w)
+    }
 }
 
 enum Mode {
@@ -116,16 +118,16 @@ Level(sys: &System, o: &Options): WriteError!?log.Level {
     name := o.log else { "warn" }
     var level := match name {
         "debug" { log.Level.Debug }
-        "info" { log.Level.Info }
-        "warn" { log.Level.Warn }
-        "error" { log.Level.Error }
+        "info" { .Info }
+        "warn" { .Warn }
+        "error" { .Error }
         _ {
-            try sys.PrintErr("chat: --log must be debug, info, warn or error, not {name}\n", (name))
+            try sys.PrintErr("chat: --log must be debug, info, warn or error, not {name}\n")
             return none
         }
     }
-    if o.record && (level == log.Level.Warn || level == log.Level.Error) {
-        level = log.Level.Info
+    if o.record && (level == .Warn || level == .Error) {
+        level = .Info
     }
     return some(level)
 }
@@ -134,7 +136,7 @@ Level(sys: &System, o: &Options): WriteError!?log.Level {
 Bounded(sys: &System, v: ?int, d: int, lo: int, hi: int, flag: str): WriteError!?int {
     x := v else { d }
     if x < lo || x > hi {
-        try sys.PrintErr("chat: --{flag} must be from {lo} to {hi}, not {x}\n", (flag, lo, hi, x))
+        try sys.PrintErr("chat: --{flag} must be from {lo} to {hi}, not {x}\n")
         return none
     }
     return some(x)

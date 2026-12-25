@@ -25,10 +25,8 @@ export Transitions(a: &Arena, z: &time.Zone, year: i32): OutOfMemory!List[Change
     var before := z.PeriodAtSec(start - 1)
     for before.end < end {
         next := z.PeriodAtSec(before.end)
-        if before.off != next.off {
-            if at := WholeSecond(before.end) {
-                try out.Push(Change(at, from_offset: i64(before.off), to_offset: i64(next.off)))
-            }
+        if before.off != next.off, at := WholeSecond(before.end) {
+            try out.Push(Change(at, from_offset: i64(before.off), to_offset: i64(next.off)))
         }
         before = next
     }
@@ -41,5 +39,5 @@ export FormatOffset(a: &Arena, seconds: i64): OutOfMemory!str from a {
     abs := if seconds < 0 { -seconds } else { seconds }
     hours := abs / 3600
     minutes := abs % 3600 / 60
-    return try a.Fmt("{sign}{hours:02}:{minutes:02}", (sign, hours, minutes))
+    return try a.Fmt("{sign}{hours:02}:{minutes:02}")
 }

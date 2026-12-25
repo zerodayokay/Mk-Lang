@@ -8,7 +8,6 @@
 // notes.Validate and reply through app.mk.
 
 import std.http
-import std.log
 import src.notes
 import src.store
 import src.store.cext
@@ -44,12 +43,12 @@ export Handle(
         // Dispatch reports its own 404 and 405 as Status, which Serve sends.
         match e {
             http.Status(code) {
-                line := try a.Fmt("{m} {p} {code} 0", (m: req.method, p: req.path, code))
-                c.Note(a, io, log.Level.Warn, line)
+                line := try a.Fmt("{req.method} {req.path} {code} 0")
+                c.Note(a, io, .Warn, line)
             }
             _ {
-                line := try a.Fmt("{m} {p} failed: {e}", (m: req.method, p: req.path, e))
-                c.Note(a, io, log.Level.Error, line)
+                line := try a.Fmt("{req.method} {req.path} failed: {e}")
+                c.Note(a, io, .Error, line)
             }
         }
         fail e
@@ -149,14 +148,12 @@ CreateNote(
         )
         return
     }
-    if !try Valid(c, a, io, req, res, &n) {
-        return
-    }
+    if !try Valid(c, a, io, req, res, &n) { return }
     note := c.store.Create(a, io, &n) else e {
         try StoreFailed(c, a, io, req, res, e)
         return
     }
-    location := try a.Fmt("/notes/{id}", (id: note.id))
+    location := try a.Fmt("/notes/{note.id}")
     try res.Header("Location", location)
     try Reply(c, a, io, req, res, 201, try Encode(a, &note))
 }
@@ -275,9 +272,7 @@ Save(
     id: i64,
     n: &notes.NoteIn,
 ): http.Error!void {
-    if !try Valid(c, a, io, req, res, n) {
-        return
-    }
+    if !try Valid(c, a, io, req, res, n) { return }
     found := c.store.Update(a, io, id, n) else e {
         try StoreFailed(c, a, io, req, res, e)
         return

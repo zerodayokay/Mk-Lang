@@ -77,13 +77,13 @@ export Store.Create(&self, a: &Arena, io: Io, n: &notes.NoteIn): Error!notes.Not
         "insert into notes (title, body, tags, key) values (?1, ?2, ?3, normtext(?1)) returning id, title, body, tags, rev",
     )
     defer st.Close()
-    try st.BindText(1, n.title)
-    try st.BindText(2, n.body)
-    try st.BindText(3, tags)
-    found := st.Step(io) else e fail Classify(e)
-    if !found {
-        fail sqlite.Misuse
+    try {
+        st.BindText(1, n.title)
+        st.BindText(2, n.body)
+        st.BindText(3, tags)
     }
+    found := st.Step(io) else e fail Classify(e)
+    if !found { fail sqlite.Misuse }
     return try Row(a, &st)
 }
 
@@ -96,9 +96,7 @@ export Store.Get(&self, a: &Arena, io: Io, id: i64): sqlite.Error!?notes.Note fr
     )
     defer st.Close()
     try st.BindInt(1, id)
-    if !try st.Step(io) {
-        return none
-    }
+    if !try st.Step(io) { return none }
     return some(try Row(a, &st))
 }
 
@@ -112,14 +110,14 @@ export Store.Update(&self, a: &Arena, io: Io, id: i64, n: &notes.NoteIn): Error!
         "update notes set title = ?2, body = ?3, tags = ?4, key = normtext(?2), rev = rev + 1 where id = ?1 returning id, title, body, tags, rev",
     )
     defer st.Close()
-    try st.BindInt(1, id)
-    try st.BindText(2, n.title)
-    try st.BindText(3, n.body)
-    try st.BindText(4, tags)
-    found := st.Step(io) else e fail Classify(e)
-    if !found {
-        return none
+    try {
+        st.BindInt(1, id)
+        st.BindText(2, n.title)
+        st.BindText(3, n.body)
+        st.BindText(4, tags)
     }
+    found := st.Step(io) else e fail Classify(e)
+    if !found { return none }
     return some(try Row(a, &st))
 }
 
@@ -152,10 +150,12 @@ export Store.List(&self, a: &Arena, io: Io, q: &Query): sqlite.Error!notes.NoteL
         "select id, title, body, tags, rev from notes where (?1 = '' or instr(key, normtext(?1)) > 0 or instr(normtext(body), normtext(?1)) > 0) and (?2 = '' or instr(' ' || tags || ' ', ' ' || ?2 || ' ') > 0) order by id limit ?3 offset ?4",
     )
     defer st.Close()
-    try st.BindText(1, q.text)
-    try st.BindText(2, q.tag)
-    try st.BindInt(3, i64(q.limit))
-    try st.BindInt(4, i64(q.offset))
+    try {
+        st.BindText(1, q.text)
+        st.BindText(2, q.tag)
+        st.BindInt(3, i64(q.limit))
+        st.BindInt(4, i64(q.offset))
+    }
     var out := List[notes.Note].New(a)
     for try st.Step(io) {
         try out.Push(try Row(a, &st))
@@ -204,9 +204,11 @@ export Store.Insert(&self, a: &Arena, io: Io, batch: []notes.NoteIn): Error!int 
     )
     defer st.Close()
     for n in &batch {
-        try st.BindText(1, n.title)
-        try st.BindText(2, n.body)
-        try st.BindText(3, try JoinTags(a, n.tags))
+        try {
+            st.BindText(1, n.title)
+            st.BindText(2, n.body)
+            st.BindText(3, try JoinTags(a, n.tags))
+        }
         _ = st.Step(io) else e fail Classify(e)
         st.Reset()
     }
@@ -256,9 +258,7 @@ JoinTags(a: &Arena, tags: ?[]str): OutOfMemory!str from a {
     sorted.Sort(fn(x: &str, y: &str): bool { return *x < *y })
     var out := Text.New(a)
     for i, tag in sorted {
-        if i > 0 && tag == sorted[i - 1] {
-            continue
-        }
+        if i > 0 && tag == sorted[i - 1] { continue }
         if out.Str().Len() > 0 {
             try out.Push(" ")
         }

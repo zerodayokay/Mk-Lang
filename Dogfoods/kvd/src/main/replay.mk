@@ -19,7 +19,17 @@ import src.wal
 const RecordFlags: Accepts = Accepts(values: ["--data"], switches: ["--check"])
 
 /// The session run when no command is given.
-const DefaultSession: []str = ["PING", "SET greeting hello", "APPEND greeting  world", "GET greeting", "INCR hits", "INCR hits", "HASH greeting", "KEYS", "QUIT"]
+const DefaultSession: []str = [
+    "PING",
+    "SET greeting hello",
+    "APPEND greeting  world",
+    "GET greeting",
+    "INCR hits",
+    "INCR hits",
+    "HASH greeting",
+    "KEYS",
+    "QUIT",
+]
 
 /// The first line of a recording.
 const RecordMagic: str = "KVDREC1 "
@@ -46,17 +56,11 @@ Commands(args: &Args, first: int): []str from args {
 
 /// Stops the server at `addr` with `SHUTDOWN`; false when it cannot.
 StopServer(io: Io, addr: str): bool {
-    conn := client.Connect(io, addr, 3) else {
-        return false
-    }
+    conn := client.Connect(io, addr, 3) else return false
     defer conn.Close()
-    _ = conn.Write(io, b"SHUTDOWN\n") else {
-        return false
-    }
+    _ = conn.Write(io, b"SHUTDOWN\n") else return false
     var buf: [64]u8 = [0; 64]
-    _ = conn.Read(io, mut buf[..]) else {
-        return false
-    }
+    _ = conn.Read(io, mut buf[..]) else return false
     return true
 }
 
@@ -66,28 +70,26 @@ StopServer(io: Io, addr: str): bool {
 RunRecord(sys: &System, rest: []str): int *rest into sys {
     io := sys.io
     a := sys.heap.Alloc()
-    args := ParseArgs(sys.arena, rest, &RecordFlags) else e {
-        return UsageError(sys, e)
-    }
+    args := ParseArgs(sys.arena, rest, &RecordFlags) else e return UsageError(sys, e)
     path := args.Arg(0) else {
         sys.PrintErr("kvd: record needs a file to write; see kvd --help\n") else {}
         return ExitUsage
     }
     commands := Commands(&args, 1)
     p := DataDir(sys.arena, io, args.Str("--data", "kvd-record"), none) else e {
-        sys.PrintErr("kvd: data directory: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: data directory: {e}\n") else {}
         return ExitFailure
     }
     key := HashKey.New(io) else e {
-        sys.PrintErr("kvd: no random hash key: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: no random hash key: {e}\n") else {}
         return ExitFailure
     }
-    opened := server.Open(a, sys.arena, io, p, key, wal.SyncPolicy.Always, wal.NoCrash, 16) else e {
+    opened := server.Open(a, sys.arena, io, p, key, .Always, wal.NoCrash, 16) else e {
         return OpenFailure(sys, &p, e)
     }
     server.Opened(state: st, ..) := opened
     l := net.Listen(io, "127.0.0.1:0") else e {
-        sys.PrintErr("kvd: listen: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: listen: {e}\n") else {}
         Discard(sys.heap, io, st)
         return ExitFailure
     }
@@ -125,7 +127,7 @@ RunRecord(sys: &System, rest: []str): int *rest into sys {
         }
     }
     var errw := sys.Stderr()
-    var lg := log.Logger.New(mut errw, log.Level.Warn)
+    var lg := log.Logger.New(mut errw, .Warn)
     server.Drain(&st, sys.heap, io, mut lg)
     shared.Free(sys.heap)
     l.Close()
@@ -136,44 +138,35 @@ RunRecord(sys: &System, rest: []str): int *rest into sys {
     }
     recorder.Free()
     if e := failure {
-        sys.PrintErr("kvd: session: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: session: {e}\n") else {}
         return ExitFailure
     }
-    if code != 0 {
-        return code
-    }
+    if code != 0 { return code }
     sys.Print("{t}", (t: said.Str())) else {}
-    if !Save(sys, io, path, addr, bytes) {
-        return ExitFailure
-    }
-    if !args.Has("--check") {
-        return 0
-    }
+    if !Save(sys, io, path, addr, bytes) { return ExitFailure }
+    if !args.Has("--check") { return 0 }
     var again := Text.New(sys.arena)
     var aw := again.Writer()
-    if !Replay(sys, bytes, addr, commands, mut aw) {
-        return ExitFailure
-    }
+    if !Replay(sys, bytes, addr, commands, mut aw) { return ExitFailure }
     if again.Str() != said.Str() {
         sys.PrintErr("kvd: the replay's transcript differs from the recording's\n") else {}
         return ExitFailure
     }
-    sys.Print("replay matched the recording: {n} bytes of transcript\n", (n: said.Str().Len())) else {}
+    sys.Print(
+        "replay matched the recording: {n} bytes of transcript\n",
+        (n: said.Str().Len()),
+    ) else {}
     return 0
 }
 
 /// Writes a recording file: the magic line with the address, then the log.
 Save(sys: &System, io: Io, path: str, addr: str, log: []u8): bool {
-    head := sys.arena.Fmt("{m}{addr}\n", (m: RecordMagic, addr)) else {
-        return false
-    }
-    bytes := sys.arena.Slice[u8](head.Len() + log.Len()) else {
-        return false
-    }
+    head := sys.arena.Fmt("{RecordMagic}{addr}\n") else return false
+    bytes := sys.arena.Slice[u8](head.Len() + log.Len()) else return false
     (mut bytes[..head.Len()]).CopyFrom(head.AsBytes())
     (mut bytes[head.Len()..]).CopyFrom(log)
     fs.WriteAll(io, path, bytes[..]) else e {
-        sys.PrintErr("kvd: {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("kvd: {path}: {e}\n") else {}
         return false
     }
     return true
@@ -182,12 +175,10 @@ Save(sys: &System, io: Io, path: str, addr: str, log: []u8): bool {
 /// Plays a recorded session back and writes its transcript to `out`.
 /// False, with a message, when it diverges or does not use the whole log.
 Replay(sys: &System, log: []u8, addr: str, commands: []str, out: mut Writer): bool {
-    var player := sim.Replayer.New(log) else {
-        return false
-    }
+    var player := sim.Replayer.New(log) else return false
     defer player.Free()
     Session(sys.arena, player.Io(), addr, commands, out) else e {
-        sys.PrintErr("kvd: replay: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: replay: {e}\n") else {}
         return false
     }
     if player.Diverged() {
@@ -203,15 +194,13 @@ Replay(sys: &System, log: []u8, addr: str, commands: []str, out: mut Writer): bo
 
 /// `kvd replay LOG [COMMAND...]`: plays a recording back with no server.
 RunReplay(sys: &System, rest: []str): int *rest into sys {
-    args := ParseArgs(sys.arena, rest, &RecordFlags) else e {
-        return UsageError(sys, e)
-    }
+    args := ParseArgs(sys.arena, rest, &RecordFlags) else e return UsageError(sys, e)
     path := args.Arg(0) else {
         sys.PrintErr("kvd: replay needs a recording; see kvd --help\n") else {}
         return ExitUsage
     }
     data := fs.ReadBytes(sys.arena, sys.io, path) else e {
-        sys.PrintErr("kvd: {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("kvd: {path}: {e}\n") else {}
         return ExitFailure
     }
     var end := 0
@@ -220,13 +209,11 @@ RunReplay(sys: &System, rest: []str): int *rest into sys {
     }
     head := str.From(data[..end]) else { "" }
     if end == data.Len() || !head.StartsWith(RecordMagic) {
-        sys.PrintErr("kvd: {path}: not a kvd recording\n", (path)) else {}
+        sys.PrintErr("kvd: {path}: not a kvd recording\n") else {}
         return ExitFailure
     }
     addr := head[RecordMagic.Len()..]
     var out := sys.Stdout()
-    if !Replay(sys, data[end + 1..], addr, Commands(&args, 1), mut out) {
-        return ExitFailure
-    }
+    if !Replay(sys, data[end + 1..], addr, Commands(&args, 1), mut out) { return ExitFailure }
     return 0
 }

@@ -38,9 +38,9 @@ export error BadText
 /// The search a word names: "system", "application" or "path".
 export ParseSearch(word: str): ?dl.Search {
     return match word {
-        "system" { some(dl.Search.System) }
-        "application" { some(dl.Search.Application) }
-        "path" { some(dl.Search.Path) }
+        "system" { some(.System) }
+        "application" { some(.Application) }
+        "path" { some(.Path) }
         _ { none }
     }
 }
@@ -77,7 +77,7 @@ export Explain(a: &Arena, e: dl.Error): OutOfMemory!str from a {
         dl.InitFailed { "its initializer failed" }
         dl.BadName { "the name does not fit the search (a bare name for system and application, an absolute path for path)" }
         dl.Unsupported { "this system cannot load libraries at run time" }
-        dl.Os(code) { try a.Fmt("the loader failed with system error {code}", (code)) }
+        dl.Os(code) { try a.Fmt("the loader failed with system error {code}") }
         _ {
             Panic("dl.Error gained a member this match does not handle")
         }
@@ -87,8 +87,15 @@ export Explain(a: &Arena, e: dl.Error): OutOfMemory!str from a {
 /// Opens `name` under `search` and looks up each of `symbols`. The library
 /// is closed again, or with `keep` detached, so it stays loaded for the
 /// life of the process. The report is allocated in `a`.
-export Probe(a: &Arena, io: Io, name: str, search: dl.Search, symbols: []str, keep: bool): OutOfMemory!Report from a, name {
-    var r := Report(name: name, search: search, err: none, symbols: List[Lookup].New(a))
+export Probe(
+    a: &Arena,
+    io: Io,
+    name: str,
+    search: dl.Search,
+    symbols: []str,
+    keep: bool,
+): OutOfMemory!Report from a, name {
+    var r := Report(name, search, err: none, symbols: List[Lookup].New(a))
     lib := dl.Open(io, name, search) else e {
         r.err = some(e)
         return r
@@ -101,7 +108,7 @@ export Probe(a: &Arena, io: Io, name: str, search: dl.Search, symbols: []str, ke
             lib.Close(io)
             fail e
         }
-        r.symbols.Push(Lookup(name: copy, found: found)) else e {
+        r.symbols.Push(Lookup(name: copy, found)) else e {
             lib.Close(io)
             fail e
         }
@@ -116,7 +123,7 @@ export Probe(a: &Arena, io: Io, name: str, search: dl.Search, symbols: []str, ke
 
 /// Whether `name` loads under `search`: none when it does, else the error.
 export Loads(io: Io, name: str, search: dl.Search): ?dl.Error {
-    lib := dl.Open(io, name, search) else e { return some(e) }
+    lib := dl.Open(io, name, search) else e return some(e)
     lib.Close(io)
     return none
 }
@@ -136,14 +143,10 @@ CallNone(p: *u8): u32 {
 CallText(p: *u8, text: str): BadText!i32 {
     var buf: [1024]u8 = [0; 1024]
     bytes := text.AsBytes()
-    if bytes.Len() >= buf.Len() {
-        fail BadText
-    }
+    if bytes.Len() >= buf.Len() { fail BadText }
     var i := 0
     for b in bytes {
-        if b == 0 {
-            fail BadText
-        }
+        if b == 0 { fail BadText }
         buf[i] = b
         i += 1
     }
@@ -160,7 +163,7 @@ CallText(p: *u8, text: str): BadText!i32 {
 /// for `TextToI32`). The caller vouches for the shape: a function of
 /// another shape is undefined behaviour.
 export Call(lib: &dl.Library, symbol: str, shape: Shape, text: str): NoSymbol|BadText!i64 {
-    p := lib.Symbol(symbol) else { fail NoSymbol }
+    p := lib.Symbol(symbol) else fail NoSymbol
     return match shape {
         .NoneToU32 { i64(CallNone(p)) }
         .TextToI32 { i64(try CallText(p, text)) }
@@ -169,8 +172,5 @@ export Call(lib: &dl.Library, symbol: str, shape: Shape, text: str): NoSymbol|Ba
 
 /// Whether a loader error says this system loads nothing at run time.
 export IsUnsupported(e: dl.Error): bool {
-    return match e {
-        dl.Unsupported { true }
-        _ { false }
-    }
+    return e is dl.Unsupported
 }

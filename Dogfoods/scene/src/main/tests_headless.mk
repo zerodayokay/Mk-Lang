@@ -47,26 +47,26 @@ test "headless scene rejects mismatched stages in either shader container" (sys:
     dx := shaders.SceneVsDxil
     // A SPIR-V-only build is legal. Supplying DXIL adds its own
     // validation, even if this machine has no D3D12 adapter.
-    gpu.CheckShader(shaders.CodeOf(vs, dx[..0]), gpu.Stage.Vertex, "VsMain").Must()
-    Assert(Refused(vs[..0], dx, gpu.Stage.Vertex, "VsMain", gpu.Misuse.MissingSpirv))
-    Assert(Refused(vs, dx, gpu.Stage.Fragment, "VsMain", gpu.Misuse.StageMismatch))
-    Assert(Refused(vs, dx, gpu.Stage.Vertex, "PsMain", gpu.Misuse.ShaderMismatch))
-    Assert(Refused(vs, shaders.ScenePsDxil, gpu.Stage.Vertex, "VsMain", gpu.Misuse.StageMismatch))
-    Assert(Refused(shaders.BlurCsSpv, dx, gpu.Stage.Compute, "CsMain", gpu.Misuse.StageMismatch))
+    gpu.CheckShader(shaders.CodeOf(vs, dx[..0]), .Vertex, "VsMain").Must()
+    Assert(Refused(vs[..0], dx, .Vertex, "VsMain", .MissingSpirv))
+    Assert(Refused(vs, dx, .Fragment, "VsMain", .StageMismatch))
+    Assert(Refused(vs, dx, .Vertex, "PsMain", .ShaderMismatch))
+    Assert(Refused(vs, shaders.ScenePsDxil, .Vertex, "VsMain", .StageMismatch))
+    Assert(Refused(shaders.BlurCsSpv, dx, .Compute, "CsMain", .StageMismatch))
 }
 
 test "headless scene rejects partial shader headers and short terminal words" {
     vs := shaders.SceneVsSpv
     dx := shaders.SceneVsDxil
     for len in 1..20 {
-        Assert(Refused(vs[..len], dx, gpu.Stage.Vertex, "VsMain", gpu.Misuse.BadShader))
+        Assert(Refused(vs[..len], dx, .Vertex, "VsMain", .BadShader))
     }
     for len in 1..32 {
-        Assert(Refused(vs, dx[..len], gpu.Stage.Vertex, "VsMain", gpu.Misuse.BadShader))
+        Assert(Refused(vs, dx[..len], .Vertex, "VsMain", .BadShader))
     }
     for cut in 1..4 {
-        Assert(Refused(vs[..vs.Len() - cut], dx, gpu.Stage.Vertex, "VsMain", gpu.Misuse.BadShader))
-        Assert(Refused(vs, dx[..dx.Len() - cut], gpu.Stage.Vertex, "VsMain", gpu.Misuse.BadShader))
+        Assert(Refused(vs[..vs.Len() - cut], dx, .Vertex, "VsMain", .BadShader))
+        Assert(Refused(vs, dx[..dx.Len() - cut], .Vertex, "VsMain", .BadShader))
     }
 }
 
@@ -102,7 +102,7 @@ test "headless scene decodes all five goldens within the exact RGBA budget" (sys
         short.max_height -= 1
         Assert(RefusedLimit(sys.arena, png, short))
         frame := image.DecodePng(sys.arena, png, limits).Must()
-        Assert(frame.width == 128 && frame.height == 128 && frame.pixels == image.Pixels.Rgba8)
+        Assert(frame.width == 128 && frame.height == 128 && frame.pixels == .Rgba8)
         Assert(ImageHasContent(&frame))
         encoded := image.EncodePng(sys.arena, frame).Must()
         copy := image.DecodePng(sys.arena, encoded, limits).Must()
@@ -113,7 +113,7 @@ test "headless scene decodes all five goldens within the exact RGBA budget" (sys
 
 test "headless scene applies both comparison thresholds and rejects isolated pixels" {
     blank: [4000]u8 = [0; 4000]
-    original := image.Image(width: 40, height: 25, pixels: image.Pixels.Rgba8, data: &blank)
+    original := image.Image(width: 40, height: 25, pixels: .Rgba8, data: &blank)
     for count in [1, 2, 5, 6] {
         var samples := blank
         // The first and last channels sit exactly at the tolerance.
@@ -123,7 +123,7 @@ test "headless scene applies both comparison thresholds and rejects isolated pix
         for i in 0..count {
             samples[i * 8 + 3] = 3
         }
-        changed := image.Image(width: 40, height: 25, pixels: image.Pixels.Rgba8, data: &samples)
+        changed := image.Image(width: 40, height: 25, pixels: .Rgba8, data: &samples)
         diff := image.Compare(&original, &changed, 2).Must()
         Assert(diff.max == 3 && diff.over == count && diff.isolated == 0)
         Assert(WithinTolerance(diff, 1) == (count <= 1))
@@ -133,7 +133,7 @@ test "headless scene applies both comparison thresholds and rejects isolated pix
     for i in [0, 1, 40] {
         cluster[i * 4] = 255
     }
-    corner := image.Image(width: 40, height: 25, pixels: image.Pixels.Rgba8, data: &cluster)
+    corner := image.Image(width: 40, height: 25, pixels: .Rgba8, data: &cluster)
     diff := image.Compare(&original, &corner, 0).Must()
     Assert(diff.isolated == 1 && diff.over == 3)
     Assert(!WithinTolerance(diff, 4))

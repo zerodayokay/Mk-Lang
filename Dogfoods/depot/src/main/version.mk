@@ -59,9 +59,7 @@ AppendBatch(sys: &System, plan: []int, more: []int): Problem!void {
     var extra := Batch(bins: more)
     n := (plan.Len() + more.Len()) * 2
     bound := mem.FrozenArena[Manifest].HeldForSlice(n, BlockBytes)
-    if bound > 32 * 1024 {
-        fail Invalid
-    }
+    if bound > 32 * 1024 { fail Invalid }
     first := try mem.FrozenArena[Manifest].New[Batch, OutOfMemory](sys.heap, mut input, StartBatch)
     defer { _ = first.Free() }
     reader := first.Clone()
@@ -76,8 +74,5 @@ AppendBatch(sys: &System, plan: []int, more: []int): Problem!void {
     next.WithView(plan.Len(), Tail, binary.Little, mut tail, SumBins)
     next.With(binary.Little, mut current, SumBins)
     Assert(prior + tail == current)
-    try sys.Print(
-        "previous {prior} appended {tail} current {current} bytes {n}\n",
-        (prior, tail, current, n),
-    )
+    try sys.Print("previous {prior} appended {tail} current {current} bytes {n}\n")
 }

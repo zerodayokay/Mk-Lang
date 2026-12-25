@@ -29,29 +29,25 @@ export struct Setting {
 /// arena. Every failure is logged; none is returned.
 export Execute(h: &Heap, io: Io, set: &Setting, e: &crontab.Entry): Outcome {
     var a := Arena.New(h) else {
-        set.journal.Warn(io, "{e.name}: not started: out of memory", (e))
-        return Outcome.NotStarted
+        set.journal.Warn(io, "{e.name}: not started: out of memory")
+        return .NotStarted
     }
     defer a.Free()
-    if e.then.Len() > 0 {
-        return Pipeline(h, &a, io, set, e)
-    }
+    if e.then.Len() > 0 { return Pipeline(h, &a, io, set, e) }
     var c := proc.DefaultCommand
     c.args = Program(&a, e.argv) else {
-        set.journal.Warn(io, "{e.name}: not started: out of memory", (e))
-        return Outcome.NotStarted
+        set.journal.Warn(io, "{e.name}: not started: out of memory")
+        return .NotStarted
     }
-    c.env = proc.Env.Extend(vars: set.env)
+    c.env = .Extend(vars: set.env)
     c.group = true
-    c.stdin = if e.input.IsSome() { proc.Stdio.Pipe } else { proc.Stdio.Null }
-    if e.detach {
-        return Detachable(&a, io, set, e, c)
-    }
-    c.stdout = proc.Stdio.Pipe
-    c.stderr = proc.Stdio.JoinStdout
+    c.stdin = if e.input.IsSome() { .Pipe } else { .Null }
+    if e.detach { return Detachable(&a, io, set, e, c) }
+    c.stdout = .Pipe
+    c.stderr = .JoinStdout
     (child, stdin, stdout, stderr) := proc.Spawn(&a, io, &c) else err {
-        set.journal.Warn(io, "{e.name}: not started: {err}", (e, err))
-        return Outcome.NotStarted
+        set.journal.Warn(io, "{e.name}: not started: {err}")
+        return .NotStarted
     }
     Started(io, set, e, &child)
     CloseReader(stderr)
@@ -61,12 +57,20 @@ export Execute(h: &Heap, io: Io, set: &Setting, e: &crontab.Entry): Outcome {
 /// Logs a start, with the process id in the file only.
 Started(io: Io, set: &Setting, e: &crontab.Entry, child: &proc.Child) {
     pid := child.Pid()
-    set.journal.Info(io, "{e.name}: started", (e))
-    set.journal.FileOnly(io, "{e.name}: process {pid}", (e, pid))
+    set.journal.Info(io, "{e.name}: started")
+    set.journal.FileOnly(io, "{e.name}: process {pid}")
 }
 
 /// Feeds the input, pumps the output and waits, under the entry's timeout.
-Supervise(h: &Heap, io: Io, set: &Setting, e: &crontab.Entry, child: proc.Child, stdin: ?proc.PipeWriter, stdout: ?proc.PipeReader): Outcome {
+Supervise(
+    h: &Heap,
+    io: Io,
+    set: &Setting,
+    e: &crontab.Entry,
+    child: proc.Child,
+    stdin: ?proc.PipeWriter,
+    stdout: ?proc.PipeReader,
+): Outcome {
     out := stdout.Must() // Execute asked for a pipe on stdout
     var outcome := Outcome.NotStarted
     // the pump reads through a masked Io until the job's output ends, so a
@@ -93,7 +97,7 @@ Await(io: Io, set: &Setting, e: &crontab.Entry, child: proc.Child, s: &Scope): O
     st := child.Wait(io) else {
         if s.Expired() {
             _ = Reap(io, child)
-            return Outcome.TimedOut
+            return .TimedOut
         }
         return Stop(io, set, e, child)
     }
@@ -104,19 +108,19 @@ Await(io: Io, set: &Setting, e: &crontab.Entry, child: proc.Child, s: &Scope): O
 /// give it Grace seconds, then kill it.
 Stop(io: Io, set: &Setting, e: &crontab.Entry, child: proc.Child): Outcome {
     q := io.NoCancel()
-    child.Signal(proc.Signal.Interrupt) else err {
-        set.journal.Warn(q, "{e.name}: cannot interrupt: {err}; killing it", (e, err))
+    child.Signal(.Interrupt) else err {
+        set.journal.Warn(q, "{e.name}: cannot interrupt: {err}; killing it")
         _ = Reap(q, child)
-        return Outcome.Interrupted
+        return .Interrupted
     }
     scope s := q.Scope() {
         s.CancelAfter(time.Seconds(Grace))
         _ = child.Wait(q) else {
             _ = Reap(q, child)
-            return Outcome.Interrupted
+            return .Interrupted
         }
     }
-    return Outcome.Interrupted
+    return .Interrupted
 }
 
 /// Kills the child's group and reaps the leader within Grace seconds,
@@ -150,7 +154,7 @@ Feed(io: Io, w: proc.PipeWriter, input: str) {
     var buf: [256]u8 = [0; 256]
     var out := w.Writer(io, mut buf[..])
     for line in input.Split("\\n") {
-        Print(mut out, "{line}\n", (line)) else {}
+        Print(mut out, "{line}\n") else {}
     }
     out.Flush() else {}
     w.Close()
@@ -161,18 +165,21 @@ Ended(io: Io, set: &Setting, e: &crontab.Entry, o: Outcome) {
     match o {
         .Exited(code) {
             if code == 0 {
-                set.journal.Info(io, "{e.name}: done", (e))
+                set.journal.Info(io, "{e.name}: done")
             } else {
-                set.journal.Warn(io, "{e.name}: exited with status {code}", (e, code))
+                set.journal.Warn(io, "{e.name}: exited with status {code}")
             }
         }
-        .Signalled { set.journal.Warn(io, "{e.name}: ended by a signal", (e)) }
+        .Signalled { set.journal.Warn(io, "{e.name}: ended by a signal") }
         .TimedOut {
             d := e.timeout else { time.Seconds(0) }
-            set.journal.Warn(io.NoCancel(), "{e.name}: timed out after {d}; its process group was killed", (e, d))
+            set.journal.Warn(
+                io.NoCancel(),
+                "{e.name}: timed out after {d}; its process group was killed",
+            )
         }
-        .Interrupted { set.journal.Info(io.NoCancel(), "{e.name}: interrupted at shutdown", (e)) }
-        .Detached { set.journal.Info(io.NoCancel(), "{e.name}: left running at shutdown", (e)) }
+        .Interrupted { set.journal.Info(io.NoCancel(), "{e.name}: interrupted at shutdown") }
+        .Detached { set.journal.Info(io.NoCancel(), "{e.name}: left running at shutdown") }
         .NotStarted | .Recorded {}
     }
 }
@@ -188,9 +195,7 @@ CloseReader(r: ?proc.PipeReader) {
 /// path with a separator and no extension gets `.exe`, as CreateProcess's
 /// own search would add it.
 Program(a: &Arena, argv: []str): OutOfMemory![]str from a, argv *argv into a {
-    if Target.os != Os.Windows {
-        return argv
-    }
+    if Target.os != .Windows { return argv }
     first := argv[0]
     var slash := -1
     var dot := -1
@@ -202,11 +207,9 @@ Program(a: &Arena, argv: []str): OutOfMemory![]str from a, argv *argv into a {
             dot = i
         }
     }
-    if slash < 0 || dot > slash {
-        return argv
-    }
+    if slash < 0 || dot > slash { return argv }
     var out := List[str].New(a)
-    try out.Push(try a.Fmt("{first}.exe", (first)))
+    try out.Push(try a.Fmt("{first}.exe"))
     for w in argv[1..] {
         try out.Push(w)
     }

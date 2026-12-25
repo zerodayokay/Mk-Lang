@@ -34,9 +34,7 @@ struct Table {
 /// Runs `textkit columns` with `args`. Returns the exit status.
 export Columns(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str into c): int {
     synopsis := "columns [--separator s] [--gap n] [--right] [--limit bytes] [file...]"
-    if input.WantsHelp(args) {
-        return input.Help(s, synopsis, ColumnsOptions.Usage)
-    }
+    if input.WantsHelp(args) { return input.Help(s, synopsis, ColumnsOptions.Usage) }
     opts := ColumnsOptions.Parse(c.arena, args) else e {
         return input.BadArgs(s, "columns", args, &e, ColumnsOptions.Usage)
     }
@@ -47,17 +45,29 @@ export Columns(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []s
     }
     gap := opts.gap else { 2 }
     if gap < 0 {
-        Print(mut s.err, "textkit columns: --gap must be 0 or more, not {gap}\n", (gap)) else {}
+        Print(mut s.err, "textkit columns: --gap must be 0 or more, not {gap}\n") else {}
         return input.Usage
     }
     limit := input.Size(s, "columns", "--limit", opts.limit, input.WholeLimit, 0) else {
         return input.Usage
     }
-    var table := Table(arena: c.arena, rows: List[List[str]].New(c.arena), limit: limit, separator: separator)
-    status := input.ForEach(c, s, stdin, opts.files, input.BufferSize, mut table, fn(ctx: &input.Ctx, state: mut Table, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try Collect(state, reader) })
-    if status != input.Ok {
-        return status
-    }
+    var table := Table(arena: c.arena, rows: List[List[str]].New(c.arena), limit, separator)
+    status := input.ForEach(
+        c,
+        s,
+        stdin,
+        opts.files,
+        input.BufferSize,
+        mut table,
+        fn(
+            ctx: &input.Ctx,
+            state: mut Table,
+            streams: mut input.Streams,
+            reader: mut Reader,
+            name_of: str,
+        ): input.Error!void { try Collect(state, reader) },
+    )
+    if status != input.Ok { return status }
     Layout(c.arena, mut s.out, &table, gap, opts.right) else e {
         input.Report(s, "columns", &e)
         return match e {

@@ -72,9 +72,7 @@ Words(
         in_word = true
         i += 1
     }
-    if open_quote != 0 {
-        fail UnclosedQuote(line: n, col: col0 + quote_at + 1)
-    }
+    if open_quote != 0 { fail UnclosedQuote(line: n, col: col0 + quote_at + 1) }
     if in_word {
         try out.Push(try a.Dup(word.Str()))
     }
@@ -101,15 +99,11 @@ Expand(
     for end < cmd.Len() && IsVarByte(cmd.Byte(end)) {
         end += 1
     }
-    if end == start {
-        fail Syntax(line: n, col: col0 + i + 1)
-    }
+    if end == start { fail Syntax(line: n, col: col0 + i + 1) }
     if braced && (end == cmd.Len() || cmd.Byte(end) != b'}') {
         fail Syntax(line: n, col: col0 + end + 1)
     }
-    if !try lookup(cmd[start..end], word) {
-        fail UnknownVariable(line: n, col: col0 + i + 1)
-    }
+    if !try lookup(cmd[start..end], word) { fail UnknownVariable(line: n, col: col0 + i + 1) }
     return if braced { end + 1 } else { end }
 }
 

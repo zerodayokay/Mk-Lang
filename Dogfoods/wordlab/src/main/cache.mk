@@ -7,24 +7,16 @@ import std.vm
 
 Cache(sys: &System): Problem!void {
     args := sys.args
-    if args.Len() != 5 {
-        fail Invalid
-    }
+    if args.Len() != 5 { fail Invalid }
     capacity := try Number(args[3])
-    if capacity < 1 || capacity > u64(host.MaxSlots) {
-        fail Invalid
-    }
+    if capacity < 1 || capacity > u64(host.MaxSlots) { fail Invalid }
     kind := args[2]
-    if kind != "sparse" && kind != "eager" && kind != "aligned" {
-        fail Invalid
-    }
+    if kind != "sparse" && kind != "eager" && kind != "aligned" { fail Invalid }
     var keys: [MaxOps]u8 = [0; MaxOps]
     var count := 0
     for token in args[4].Words() {
         value := try Number(token)
-        if value > 254 || count == MaxOps {
-            fail Invalid
-        }
+        if value > 254 || count == MaxOps { fail Invalid }
         keys[count] = Cast[u8](value)
         count += 1
     }
@@ -41,7 +33,6 @@ Cache(sys: &System): Problem!void {
         }
     }
     try sys.Print(
-        "hits {hits} misses {misses} evicted {evictions} live {live}\n",
-        (hits: stats.hits, misses: stats.misses, evictions: stats.evictions, live: stats.live),
+        "hits {stats.hits} misses {stats.misses} evicted {stats.evictions} live {stats.live}\n",
     )
 }

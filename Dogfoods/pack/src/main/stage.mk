@@ -17,9 +17,7 @@ Dir(out: str): str from out {
     for i > 0 {
         i -= 1
         c := out.Byte(i)
-        if c == b'/' || c == b'\\' {
-            return if i == 0 { out[..1] } else { out[..i] }
-        }
+        if c == b'/' || c == b'\\' { return if i == 0 { out[..1] } else { out[..i] } }
     }
     return "."
 }

@@ -16,7 +16,7 @@ test "Open makes the directory the first time and finds it the second" (sys: &Sy
     again := try Open(io, "run")
     Assert(first.path == again.path)
     info := try fs.Stat(io, "run")
-    Assert(info.kind == fs.Kind.Dir)
+    Assert(info.kind == .Dir)
 }
 
 test "Open refuses a file where the directory should be" (sys: &System) {
@@ -53,7 +53,7 @@ test "a write that fails for want of space keeps the old content and no temporar
     io := s.Io()
     dir := try Open(io, "run")
     try dir.Replace(sys.arena, io, "web.state", b"old\n")
-    s.FailNext(sim.Op.Write, sim.Fault.NoSpace)
+    s.FailNext(.Write, .NoSpace)
     failed := match dir.Replace(sys.arena, io, "web.state", b"new\n") {
         ok(_) { false }
         err(e) {
@@ -76,7 +76,7 @@ test "a sync refused by the disk is reported, and the old content stays" (sys: &
     io := s.Io()
     dir := try Open(io, "run")
     try dir.Replace(sys.arena, io, "status.port", b"127.0.0.1:1\n")
-    s.FailNext(sim.Op.Sync, sim.Fault.Denied)
+    s.FailNext(.Sync, .Denied)
     dir.Replace(sys.arena, io, "status.port", b"127.0.0.1:2\n") else {}
     text := try dir.Read(sys.arena, io, "status.port")
     Assert(text.Must() == "127.0.0.1:1\n")
@@ -116,9 +116,11 @@ test "List finds the files with a suffix, sorted" (sys: &System) {
     defer s.Free()
     io := s.Io()
     dir := try Open(io, "run")
-    try dir.Replace(sys.arena, io, "worker.state", b"w\n")
-    try dir.Replace(sys.arena, io, "clock.state", b"c\n")
-    try dir.SaveOutput(sys.arena, io, "clock", b"tick\n")
+    try {
+        dir.Replace(sys.arena, io, "worker.state", b"w\n")
+        dir.Replace(sys.arena, io, "clock.state", b"c\n")
+        dir.SaveOutput(sys.arena, io, "clock", b"tick\n")
+    }
     names := try dir.List(sys.arena, io, ".state")
     Assert(names.Len() == 2)
     Assert(names[0] == "clock.state")
@@ -158,5 +160,5 @@ test "Clean keeps a file procman did not write, and the directory with it" (sys:
     Assert(left.removed == 1)
     Assert(left.kept == 1)
     info := try fs.Stat(io, "run")
-    Assert(info.kind == fs.Kind.Dir)
+    Assert(info.kind == .Dir)
 }

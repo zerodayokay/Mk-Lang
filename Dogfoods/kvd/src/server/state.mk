@@ -135,7 +135,7 @@ export State.New(
         store: sync.RwLock.New(s),
         wal: Mutex.New(w),
         sessions: Mutex.New(HeapMap[u64, Session].New(a)),
-        events: events,
+        events,
         wake: sync.Notify.New(),
         halt: sync.Notify.New(),
         changed: sync.Notify.New(),
@@ -173,7 +173,7 @@ export State.IsStopping(&self): bool {
 /// then cancels it; `Watch` cancels it for the tasks that do not.
 export State.Stop(&self, io: Io) {
     if self.stopping.Add(1) == 1 {
-        self.Report(io, Event.Stopping(clients: Cast[int](self.open.Load())))
+        self.Report(io, .Stopping(clients: Cast[int](self.open.Load())))
     }
     self.wake.NotifyAll()
     self.halt.NotifyOne()

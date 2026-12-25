@@ -126,7 +126,7 @@ export Save(a: &Arena, io: Io, s: &Secret, path: str, public_path: str): fs.Erro
     crypto.Wipe(mut buf[..])
     sign := try encoding.Base64Encode(a, p.sign[..], encoding.Base64)
     box := try encoding.Base64Encode(a, p.box[..], encoding.Base64)
-    public_text := try a.Fmt("pack-public-key 2\nsign {sign}\nbox {box}\n", (sign, box))
+    public_text := try a.Fmt("pack-public-key 2\nsign {sign}\nbox {box}\n")
     try fs.WriteAll(io, public_path, public_text.AsBytes())
 }
 
@@ -146,9 +146,7 @@ export IsSecretFile(io: Io, path: str): fs.Error!bool {
     var n := 0
     for n < head.Len() {
         got := try f.Read(io, mut head[n..])
-        if got == 0 {
-            break
-        }
+        if got == 0 { break }
         n += got
     }
     try f.Close(io)
@@ -159,7 +157,6 @@ export IsSecretFile(io: Io, path: str): fs.Error!bool {
 /// and with the file system's errors. O(1); the file's bytes are read into
 /// `a` and cleared there once parsed.
 export LoadSecret(a: &Arena, io: Io, path: str): Error!Secret {
-    _ = a
     var keys := try Load(io, path, "pack-secret-key")
     s := Secret(sign: crypto.Ed25519.FromSeed(&keys.sign), box: keys.box)
     crypto.Wipe(mut keys.sign[..])
@@ -194,9 +191,7 @@ Load(io: Io, path: str, kind: str): Error!(sign: [32]u8, box: [32]u8) {
             crypto.Wipe(mut buf[..])
             fail e
         }
-        if got == 0 {
-            break
-        }
+        if got == 0 { break }
         n += got
     }
     try f.Close(io)
@@ -206,9 +201,7 @@ Load(io: Io, path: str, kind: str): Error!(sign: [32]u8, box: [32]u8) {
     }
     crypto.Wipe(mut buf[..])
     // three lines that parse and fill the buffer leave more unread
-    if n == MaxKeyFile {
-        fail BadKeyFile(line: 4)
-    }
+    if n == MaxKeyFile { fail BadKeyFile(line: 4) }
     return keys
 }
 
@@ -231,13 +224,9 @@ Parse(bytes: []u8, kind: str): BadKeyFile!(sign: [32]u8, box: [32]u8) {
             3 { KeyLine(line, "box ", version, mut box) }
             _ { false }
         }
-        if !ok {
-            fail BadKeyFile(line: n)
-        }
+        if !ok { fail BadKeyFile(line: n) }
     }
-    if n != 3 {
-        fail BadKeyFile(line: n + 1)
-    }
+    if n != 3 { fail BadKeyFile(line: n + 1) }
     return (sign, box)
 }
 
@@ -253,17 +242,13 @@ Version(rest: str): int {
 /// Reads the key on `line` after `prefix` into `out`: 64 hex digits for
 /// version 1, 44 base64 digits for version 2. Whether it held one key.
 KeyLine(line: str, prefix: str, version: int, out: mut [32]u8): bool {
-    if !line.StartsWith(prefix) {
-        return false
-    }
+    if !line.StartsWith(prefix) { return false }
     digits := line[prefix.Len()..]
     if version == 1 {
         hex.Decode(digits, mut out[..]) else return false
         return true
     }
-    if digits.Len() != encoding.Base64Len(32, encoding.Base64) {
-        return false
-    }
+    if digits.Len() != encoding.Base64Len(32, encoding.Base64) { return false }
     n := encoding.Base64DecodeTo(mut out[..], digits, encoding.Base64) else return false
     return n == 32
 }

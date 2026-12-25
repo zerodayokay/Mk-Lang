@@ -24,12 +24,10 @@ Dispatch(sys: &System): int {
             _ {}
         }
     }
-    o := ParseOptions(sys.arena, args) else e {
-        return BadUsage(sys, args, e)
-    }
+    o := ParseOptions(sys.arena, args) else e return BadUsage(sys, args, e)
     if o.help {
         for line in UsageLines {
-            sys.Print("{line}\n", (line)) else {}
+            sys.Print("{line}\n") else {}
         }
         return 0
     }
@@ -45,7 +43,7 @@ BadUsage(sys: &System, args: []str, e: OptionError): int {
         NoUrl { "no URL given" }
         OutOfMemory { "out of memory" }
     }
-    sys.PrintErr("fetch: {text}\nTry 'fetch --help'.\n", (text)) else {}
+    sys.PrintErr("fetch: {text}\nTry 'fetch --help'.\n") else {}
     return 2
 }
 

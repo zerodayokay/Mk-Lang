@@ -48,7 +48,7 @@ export struct Settings {
 /// step (elections from 150 to 300 ms, heartbeats every 50 ms).
 export Settings.Default(seed: u64): Settings {
     return Settings(
-        seed: seed,
+        seed,
         nodes: raft.MaxNodes,
         clients: 3,
         ops: 12,
@@ -101,19 +101,21 @@ const NoAddr: net.Addr = net.Addr(ip: [0; 16], port: 0, v6: false)
 /// Client c listens on the first node's host at port 7101 + c. Fails with
 /// PeerCount when the list does not name nodes peers, and as net.ParseAddr
 /// or net.Resolve for a bad entry. O(peers); allocates in a.
-export Config.Parse(a: &Arena, io: Io, peers: str, nodes: int, clients: int): PeerCount|OutOfMemory|net.Error!Config {
+export Config.Parse(
+    a: &Arena,
+    io: Io,
+    peers: str,
+    nodes: int,
+    clients: int,
+): PeerCount|OutOfMemory|net.Error!Config {
     var c := Config(addrs: [NoAddr; MaxEndpoints], count: nodes + clients)
     var n := 0
     for part in peers.Split(",") {
-        if n == nodes {
-            fail PeerCount(want: nodes, got: n + 1)
-        }
+        if n == nodes { fail PeerCount(want: nodes, got: n + 1) }
         c.addrs[n] = try Peer(a, io, part.Trim())
         n += 1
     }
-    if n != nodes {
-        fail PeerCount(want: nodes, got: n)
-    }
+    if n != nodes { fail PeerCount(want: nodes, got: n) }
     for k in 0..clients {
         var addr := c.addrs[0]
         addr.port = Trunc[u16](7101 + k)
@@ -130,7 +132,7 @@ export Config.Describe(&self, w: mut Writer, nodes: int): WriteError!void {
             try w.Str(" ")
         }
         if i < nodes {
-            try Print(w, "n{i}=", (i))
+            try Print(w, "n{i}=")
         } else {
             try Print(w, "c{c}=", (c: i - nodes))
         }
@@ -142,19 +144,11 @@ export Config.Describe(&self, w: mut Writer, nodes: int): WriteError!void {
 // A numeric address parses at once; a name is resolved and keeps the port.
 Peer(a: &Arena, io: Io, text: str): OutOfMemory|net.Error!net.Addr {
     addr := net.ParseAddr(text) else e {
-        colon := text.Find(":") else {
-            fail e
-        }
-        port := text[colon + 1..].ParseInt() else {
-            fail e
-        }
-        if port < 0 || port > 65535 {
-            fail e
-        }
+        colon := text.Find(":") else fail e
+        port := text[colon + 1..].ParseInt() else fail e
+        if port < 0 || port > 65535 { fail e }
         found := try net.Resolve(a, io, text[..colon])
-        first := found.Get(0) else {
-            fail e
-        }
+        first := found.Get(0) else fail e
         var resolved := *first
         resolved.port = Trunc[u16](port)
         resolved

@@ -26,13 +26,9 @@ export struct Layout {
 export Split(b: []u8): NotArchive|Unsupported|Cut|BadHeader!Layout from b {
     h := try DecodeHeader(b)
     manifest_end := HeaderLen + h.manifest_len
-    if b.Len() < manifest_end {
-        fail Cut(section: Section.Manifest)
-    }
+    if b.Len() < manifest_end { fail Cut(section: .Manifest) }
     signature_end := if h.signed { manifest_end + SignatureLen } else { manifest_end }
-    if b.Len() < signature_end {
-        fail Cut(section: Section.Signature)
-    }
+    if b.Len() < signature_end { fail Cut(section: .Signature) }
     return Layout(
         header: h,
         manifest: b[HeaderLen..manifest_end],
@@ -52,34 +48,22 @@ export CheckSignature(
     signer: ?[32]u8,
 ): Unsigned|OtherSigner|BadSignature!void {
     if signature.Len() == 0 {
-        if signer.IsSome() {
-            fail Unsigned
-        }
+        if signer.IsSome() { fail Unsigned }
         return
     }
     var public: [32]u8 = [0; 32]
     public.CopyFrom(signature[..32])
-    if want := signer {
-        if !crypto.Equal(want[..], public[..]) {
-            fail OtherSigner
-        }
-    }
+    if want := signer, !crypto.Equal(want[..], public[..]) { fail OtherSigner }
     var sig: [64]u8 = [0; 64]
     sig.CopyFrom(signature[32..96])
-    if !crypto.Ed25519.Verify(&public, manifest, &sig) {
-        fail BadSignature
-    }
+    if !crypto.Ed25519.Verify(&public, manifest, &sig) { fail BadSignature }
 }
 
 /// Checks the compressed data against the manifest's size and digest:
 /// `DataSize`, then `DataDigest`. O(n); allocates nothing.
 export CheckPacked(m: &Manifest, data: []u8): DataSize|DataDigest!void {
-    if i64(data.Len()) != m.packed {
-        fail DataSize
-    }
-    if !crypto.Equal(Digest(data)[..], m.packed_digest[..]) {
-        fail DataDigest
-    }
+    if i64(data.Len()) != m.packed { fail DataSize }
+    if !crypto.Equal(Digest(data)[..], m.packed_digest[..]) { fail DataDigest }
 }
 
 /// Decompresses the whole data, which must hold exactly `m.total` bytes:
@@ -91,9 +75,7 @@ export Decompress(a: &Arena, m: &Manifest, data: []u8): compress.Error|DataSize!
         .Deflate { try compress.Inflate(a, data, limit) }
         .Gzip { try compress.Gunzip(a, data, limit) }
     }
-    if i64(raw.Len()) != m.total {
-        fail DataSize
-    }
+    if i64(raw.Len()) != m.total { fail DataSize }
     return raw
 }
 
@@ -155,16 +137,12 @@ export ReadPiece[S: Source](
 ): Cut|compress.Error|ReadError!int {
     want := if left < i64(buf.Len()) { Trunc[int](left) } else { buf.Len() }
     n := try src.Fill(mut buf[..want])
-    if n == 0 {
-        fail Cut(section: Section.Data)
-    }
+    if n == 0 { fail Cut(section: .Data) }
     h.Bytes(buf[..n])
     return n
 }
 
 /// Checks a finished entry's digest. `EntryDigest` names its index. O(1).
 export CheckEntry(e: &Entry, index: int, h: hash.Blake3State): EntryDigest!void {
-    if !crypto.Equal(h.Sum()[..], e.digest[..]) {
-        fail EntryDigest(index)
-    }
+    if !crypto.Equal(h.Sum()[..], e.digest[..]) { fail EntryDigest(index) }
 }

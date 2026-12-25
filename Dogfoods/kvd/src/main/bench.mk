@@ -16,7 +16,10 @@ import src.server
 import src.wal
 
 /// The flags `kvd bench` takes.
-const BenchFlags: Accepts = Accepts(values: ["--clients", "--requests", "--data"], switches: ["--verbose"])
+const BenchFlags: Accepts = Accepts(
+    values: ["--clients", "--requests", "--data"],
+    switches: ["--verbose"],
+)
 
 /// What the load generator counted.
 struct Load {
@@ -30,13 +33,9 @@ struct Load {
 ReadReply(io: Io, conn: &net.Stream, buf: mut []u8): net.Error|client.Disconnected!str from buf {
     var n := 0
     for n == 0 || buf[n - 1] != b'\n' {
-        if n == buf.Len() {
-            fail client.Disconnected
-        }
+        if n == buf.Len() { fail client.Disconnected }
         got := try conn.Read(io, mut buf[n..])
-        if got == 0 {
-            fail client.Disconnected
-        }
+        if got == 0 { fail client.Disconnected }
         n += got
     }
     return str.From(buf[..n - 1]) else { "" }
@@ -54,11 +53,17 @@ Bucket(micros: i64): i64 {
 /// Sends `requests` rounds over `clients` connections and writes a report
 /// into `out`. Runs as a task, with an `Io` the server's shutdown does not
 /// cancel.
-Generate(heap: &Heap into out, io: Io, addr: str, clients: int, requests: int, verbose: bool, out: mut Load) {
+Generate(
+    heap: &Heap into out,
+    io: Io,
+    addr: str,
+    clients: int,
+    requests: int,
+    verbose: bool,
+    out: mut Load,
+) {
     a := heap.Alloc()
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
     var conns := HeapMap[u64, net.Stream].NewKeyed(a, HashKey.Of(0x6B7664, 0x62656E63))
     defer conns.FreeEach(a, fn(id: u64, c: net.Stream) { c.Close() })
@@ -91,9 +96,7 @@ Generate(heap: &Heap into out, io: Io, addr: str, clients: int, requests: int, v
             Reconnect(a, io, addr, mut conns, mut spares)
         }
         for i in 0..clients {
-            conn := conns.Get(&Cast[u64](i)) else {
-                continue
-            }
+            conn := conns.Get(&Cast[u64](i)) else continue
             request := Request(&arena, i, r) else {
                 out.failed += 1
                 continue
@@ -109,14 +112,10 @@ Generate(heap: &Heap into out, io: Io, addr: str, clients: int, requests: int, v
                 continue
             }
             micros := time.Now(io).Since(start).Nanos() / time.Micros(1).Nanos()
-            n := latency.Ensure(a, Bucket(micros), 0) else {
-                continue
-            }
+            n := latency.Ensure(a, Bucket(micros), 0) else continue
             *n += 1
             kind := if reply.Len() == 0 { "?" } else { reply[..1] }
-            seen := kinds.Ensure(a, kind, 0) else {
-                continue
-            }
+            seen := kinds.Ensure(a, kind, 0) else continue
             *seen += 1
         }
         arena.Reset()
@@ -130,18 +129,16 @@ Generate(heap: &Heap into out, io: Io, addr: str, clients: int, requests: int, v
 /// The request of round `r` for client `i`: writes and reads on its keys.
 Request(a: &Arena, i: int, r: int): OutOfMemory!str from a {
     return match r % 4 {
-        0 { try a.Fmt("SET b{i}:k{r} value-{r}\n", (i, r)) }
-        1 { try a.Fmt("INCR b{i}:n{r}\n", (i, r)) }
-        2 { try a.Fmt("APPEND b{i}:log {r},\n", (i, r)) }
-        _ { try a.Fmt("GET b{i}:k{k}\n", (i, k: r - 3)) }
+        0 { try a.Fmt("SET b{i}:k{r} value-{r}\n") }
+        1 { try a.Fmt("INCR b{i}:n{r}\n") }
+        2 { try a.Fmt("APPEND b{i}:log {r},\n") }
+        _ { try a.Fmt("GET b{i}:k{k}\n", (k: r - 3)) }
     }
 }
 
 /// Opens the spare connection; false when it cannot.
 OpenSpare(a: &Alloc, io: Io, addr: str, spares: mut TextMap[net.Stream]): bool {
-    spare := client.Connect(io, addr, 5) else {
-        return false
-    }
+    spare := client.Connect(io, addr, 5) else return false
     prior := spares.Replace(a, "spare", spare) else {
         spare.Close()
         return false
@@ -153,11 +150,15 @@ OpenSpare(a: &Alloc, io: Io, addr: str, spares: mut TextMap[net.Stream]): bool {
 }
 
 /// Swaps connection 0 for the spare, or a fresh one, and closes the old one.
-Reconnect(a: &Alloc, io: Io, addr: str, conns: mut HeapMap[u64, net.Stream], spares: mut TextMap[net.Stream]) {
+Reconnect(
+    a: &Alloc,
+    io: Io,
+    addr: str,
+    conns: mut HeapMap[u64, net.Stream],
+    spares: mut TextMap[net.Stream],
+) {
     fresh := spares.Remove(a, "spare") else {
-        conn := client.Connect(io, addr, 5) else {
-            return
-        }
+        conn := client.Connect(io, addr, 5) else return
         conn
     }
     old := conns.Replace(a, 0, fresh) else {
@@ -176,17 +177,15 @@ Report(w: mut Writer, a: &Alloc, kinds: TextMap[int], latency: &HeapMap[i64, int
     var left := kinds
     for name in ["+", ":", "$", "_", "-", "?"] {
         n := left.Remove(a, name) else { 0 }
-        Print(w, "replies {name} {n}\n", (name, n)) else {}
+        Print(w, "replies {name} {n}\n") else {}
     }
     left.FreeEmpty(a)
-    if !verbose {
-        return
-    }
+    if !verbose { return }
     var b: i64 = 1
     var shown := 0
     for shown < latency.Len() {
         if n := latency.Get(&b) {
-            Print(w, "latency <= {b} us: {n}\n", (b, n: *n)) else {}
+            Print(w, "latency <= {b} us: {n}\n", (n: *n)) else {}
             shown += 1
         }
         b *= 2
@@ -195,7 +194,17 @@ Report(w: mut Writer, a: &Alloc, kinds: TextMap[int], latency: &HeapMap[i64, int
 
 /// Runs the load generator against an in-process server, then stops it.
 /// Runs as a task.
-Bench(s: &Scope, st: &server.State, heap: &Heap into out, io: Io, addr: str, clients: int, requests: int, verbose: bool, out: mut Load) {
+Bench(
+    s: &Scope,
+    st: &server.State,
+    heap: &Heap into out,
+    io: Io,
+    addr: str,
+    clients: int,
+    requests: int,
+    verbose: bool,
+    out: mut Load,
+) {
     outside := io.NoCancel()
     scope c := outside.Scope() {
         c.go Generate(heap, outside, addr, clients, requests, verbose, out)
@@ -211,29 +220,30 @@ Bench(s: &Scope, st: &server.State, heap: &Heap into out, io: Io, addr: str, cli
 RunBench(sys: &System, rest: []str): int *rest into sys {
     io := sys.io
     a := sys.heap.Alloc()
-    args := ParseArgs(sys.arena, rest, &BenchFlags) else e {
-        return UsageError(sys, e)
-    }
-    clients := args.Int("--clients", 1, 8) else e {
-        return UsageError(sys, e)
-    }
-    requests := args.Int("--requests", 1, 200) else e {
-        return UsageError(sys, e)
-    }
+    args := ParseArgs(sys.arena, rest, &BenchFlags) else e return UsageError(sys, e)
+    clients := args.Int("--clients", 1, 8) else e return UsageError(sys, e)
+    requests := args.Int("--requests", 1, 200) else e return UsageError(sys, e)
     p := DataDir(sys.arena, io, args.Str("--data", "kvd-bench"), none) else e {
-        sys.PrintErr("kvd: data directory: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: data directory: {e}\n") else {}
         return ExitFailure
     }
     key := HashKey.New(io) else e {
-        sys.PrintErr("kvd: no random hash key: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: no random hash key: {e}\n") else {}
         return ExitFailure
     }
-    opened := server.Open(a, sys.arena, io, p, key, wal.SyncPolicy.Always, wal.NoCrash, Cast[int](clients) + 1) else e {
-        return OpenFailure(sys, &p, e)
-    }
+    opened := server.Open(
+        a,
+        sys.arena,
+        io,
+        p,
+        key,
+        .Always,
+        wal.NoCrash,
+        Cast[int](clients) + 1,
+    ) else e return OpenFailure(sys, &p, e)
     server.Opened(state: st, ..) := opened
     l := net.Listen(io, "127.0.0.1:0") else e {
-        sys.PrintErr("kvd: listen: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: listen: {e}\n") else {}
         Discard(sys.heap, io, st)
         return ExitFailure
     }
@@ -252,19 +262,32 @@ RunBench(sys: &System, rest: []str): int *rest into sys {
     }
     var load := Load(sent: 0, failed: 0, report: HeapText.New(a))
     var errw := sys.Stderr()
-    var lg := log.Logger.New(mut errw, log.Level.Warn)
+    var lg := log.Logger.New(mut errw, .Warn)
     scope s := io.Scope() {
         s.go server.Accept(&st, sys.heap, shared.Clone(), &l, io)
         s.go server.Compactor(&s, &st, sys.heap, io)
         s.go server.Watch(&s, &st, io)
-        s.go Bench(&s, &st, sys.heap, io, addr, Cast[int](clients), Cast[int](requests), args.Has("--verbose"), mut load)
+        s.go Bench(
+            &s,
+            &st,
+            sys.heap,
+            io,
+            addr,
+            Cast[int](clients),
+            Cast[int](requests),
+            args.Has("--verbose"),
+            mut load,
+        )
         server.Pump(&st, sys.heap, io, mut lg)
     }
     server.Drain(&st, sys.heap, io, mut lg)
     shared.Free(sys.heap)
     l.Close()
     Load(sent, failed, report) := load
-    sys.Print("bench: {clients} connections, {sent} requests, {failed} failed\n{r}", (clients, sent, failed, r: report.Str())) else {}
+    sys.Print(
+        "bench: {clients} connections, {sent} requests, {failed} failed\n{r}",
+        (r: report.Str()),
+    ) else {}
     report.Free(a)
     code := Finish(sys, sys.heap, io, st)
     return if failed > 0 { ExitFailure } else { code }

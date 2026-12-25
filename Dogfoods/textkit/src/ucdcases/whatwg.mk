@@ -25,14 +25,16 @@ const LabelsPath: str = "$CASES/data/whatwg/labels.txt"
 /// `convert-labels`, every label of encodings.json, the expected name of
 /// each, or the error of each label of a multi-byte CJK encoding; and for
 /// each single-byte encoding a decoding and an encoding case from its index.
-Whatwg(a: &Arena into a, io: Io, dir: str, cases: str): fs.Error|json.Error|BadIndex|OutOfMemory!Written {
-    fs.MakeDir(io, try a.Fmt("{cases}/data/whatwg", (cases))) else e {
-        match e {
-            fs.Exists {}
-            _ { fail e }
-        }
+Whatwg(
+    a: &Arena into a,
+    io: Io,
+    dir: str,
+    cases: str,
+): fs.Error|json.Error|BadIndex|OutOfMemory!Written {
+    fs.MakeDir(io, try a.Fmt("{cases}/data/whatwg")) else e {
+        if !(e is fs.Exists) { fail e }
     }
-    root := try json.ParseDom(a, try fs.ReadText(a, io, try a.Fmt("{dir}/encodings.json", (dir))))
+    root := try json.ParseDom(a, try fs.ReadText(a, io, try a.Fmt("{dir}/encodings.json")))
     var labels := Text.New(a)
     var out := Text.New(a)
     var err := Text.New(a)
@@ -49,14 +51,17 @@ Whatwg(a: &Arena into a, io: Io, dir: str, cases: str): fs.Error|json.Error|BadI
             name := try TextOf(entry, "name")
             names := try Items(try Field(entry, "labels"))
             for l in 0..names.Len() {
-                text := names[l].Str() else { fail json.Mismatch(offset: 0) }
+                text := names[l].Str() else fail json.Mismatch(offset: 0)
                 written.labels += 1
                 try labels.Push(text)
                 try labels.Push("\n")
                 if cjk {
-                    try err.Push(try a.Fmt("textkit: {p}:{n}: {text}: a multi-byte CJK encoding, which textkit does not convert\n", (p: LabelsPath, n: written.labels, text)))
+                    try err.Push(try a.Fmt(
+                        "textkit: {p}:{n}: {text}: a multi-byte CJK encoding, which textkit does not convert\n",
+                        (p: LabelsPath, n: written.labels),
+                    ))
                 } else {
-                    try out.Push(try a.Fmt("{text}\t{name}\n", (text, name)))
+                    try out.Push(try a.Fmt("{text}\t{name}\n"))
                 }
             }
             if heading == SingleByte {
@@ -65,11 +70,25 @@ Whatwg(a: &Arena into a, io: Io, dir: str, cases: str): fs.Error|json.Error|BadI
             }
         }
     }
-    try Write(a, io, cases, "data/whatwg/labels.txt", labels.Str().AsBytes())
-    try Write(a, io, cases, "convert-labels.args", (try a.Fmt("convert\n--labels\n{p}\n", (p: LabelsPath))).AsBytes())
-    try Write(a, io, cases, "convert-labels.out", out.Str().AsBytes())
-    try Write(a, io, cases, "convert-labels.err", err.Str().AsBytes())
-    try Write(a, io, cases, "convert-labels.code", if err.Str().Len() > 0 { b"3\n" } else { b"0\n" })
+    try {
+        Write(a, io, cases, "data/whatwg/labels.txt", labels.Str().AsBytes())
+        Write(
+            a,
+            io,
+            cases,
+            "convert-labels.args",
+            (try a.Fmt("convert\n--labels\n{LabelsPath}\n")).AsBytes(),
+        )
+        Write(a, io, cases, "convert-labels.out", out.Str().AsBytes())
+        Write(a, io, cases, "convert-labels.err", err.Str().AsBytes())
+        Write(
+            a,
+            io,
+            cases,
+            "convert-labels.code",
+            if err.Str().Len() > 0 { b"3\n" } else { b"0\n" },
+        )
+    }
     return written
 }
 
@@ -83,7 +102,7 @@ IndexCases(a: &Arena, io: Io, dir: str, cases: str, name: str): fs.Error|BadInde
     lower := try name.ToLower(a)
     // ISO-8859-8-I decodes with ISO-8859-8's index (section 9)
     file := if lower == "iso-8859-8-i" { "iso-8859-8" } else { lower }
-    index := try Index(a, io, try a.Fmt("{dir}/index-{file}.txt", (dir, file)))
+    index := try Index(a, io, try a.Fmt("{dir}/index-{file}.txt"))
     var all := try a.Slice[u8](256)
     var decoded := Text.New(a)
     var encodable := Text.New(a)
@@ -96,16 +115,32 @@ IndexCases(a: &Arena, io: Io, dir: str, cases: str, name: str): fs.Error|BadInde
             continue
         }
         c := Cast[char](code)
-        try decoded.PushChar(c)
-        try encodable.PushChar(c)
-        try encoded.Push(if b < 0x80 { Trunc[u8](b) } else { Trunc[u8](0x80 + First(index, code)) })
+        try {
+            decoded.PushChar(c)
+            encodable.PushChar(c)
+            encoded.Push(if b < 0x80 { Trunc[u8](b) } else { Trunc[u8](0x80 + First(index, code)) })
+        }
     }
-    try Write(a, io, cases, try a.Fmt("data/whatwg/{lower}.bin", (lower)), all[..])
-    try Write(a, io, cases, try a.Fmt("data/whatwg/{lower}.txt", (lower)), encodable.Str().AsBytes())
-    try Write(a, io, cases, try a.Fmt("whatwg-{lower}-decode.args", (lower)), (try a.Fmt("convert\n--from\n{lower}\n$CASES/data/whatwg/{lower}.bin\n", (lower))).AsBytes())
-    try Write(a, io, cases, try a.Fmt("whatwg-{lower}-decode.out", (lower)), decoded.Str().AsBytes())
-    try Write(a, io, cases, try a.Fmt("whatwg-{lower}-encode.args", (lower)), (try a.Fmt("convert\n--to\n{lower}\n$CASES/data/whatwg/{lower}.txt\n", (lower))).AsBytes())
-    try Write(a, io, cases, try a.Fmt("whatwg-{lower}-encode.out", (lower)), encoded.Done()[..])
+    try {
+        Write(a, io, cases, try a.Fmt("data/whatwg/{lower}.bin"), all[..])
+        Write(a, io, cases, try a.Fmt("data/whatwg/{lower}.txt"), encodable.Str().AsBytes())
+        Write(
+            a,
+            io,
+            cases,
+            try a.Fmt("whatwg-{lower}-decode.args"),
+            (try a.Fmt("convert\n--from\n{lower}\n$CASES/data/whatwg/{lower}.bin\n")).AsBytes(),
+        )
+        Write(a, io, cases, try a.Fmt("whatwg-{lower}-decode.out"), decoded.Str().AsBytes())
+        Write(
+            a,
+            io,
+            cases,
+            try a.Fmt("whatwg-{lower}-encode.args"),
+            (try a.Fmt("convert\n--to\n{lower}\n$CASES/data/whatwg/{lower}.txt\n")).AsBytes(),
+        )
+        Write(a, io, cases, try a.Fmt("whatwg-{lower}-encode.out"), encoded.Done()[..])
+    }
 }
 
 /// The code point of each of the 128 pointers of the index file at `path`,
@@ -117,16 +152,12 @@ Index(a: &Arena, io: Io, path: str): fs.Error|BadIndex|OutOfMemory![]u32 from a 
     var n := 0
     for line in content.Lines() {
         n += 1
-        if line.Trim().Len() == 0 || line.StartsWith("#") {
-            continue
-        }
+        if line.Trim().Len() == 0 || line.StartsWith("#") { continue }
         var columns := line.Trim().Split("\t")
-        pointer := (columns.Next() else { "" }).Trim().ParseInt() else { fail BadIndex(line: n) }
-        code := columns.Next() else { fail BadIndex(line: n) }
-        if pointer < 0 || pointer >= 128 || !code.StartsWith("0x") {
-            fail BadIndex(line: n)
-        }
-        index[pointer] = Hex(code[2..]) else { fail BadIndex(line: n) }
+        pointer := (columns.Next() else { "" }).Trim().ParseInt() else fail BadIndex(line: n)
+        code := columns.Next() else fail BadIndex(line: n)
+        if pointer < 0 || pointer >= 128 || !code.StartsWith("0x") { fail BadIndex(line: n) }
+        index[pointer] = Hex(code[2..]) else fail BadIndex(line: n)
     }
     return index[..]
 }
@@ -134,18 +165,14 @@ Index(a: &Arena, io: Io, path: str): fs.Error|BadIndex|OutOfMemory![]u32 from a 
 /// The first pointer of `index` whose code point is `code`; `code` is in it.
 First(index: []u32, code: u32): int {
     for i, c in index {
-        if c == code {
-            return i
-        }
+        if c == code { return i }
     }
     return 0
 }
 
 /// The value of hex digits.
 Hex(s: str): ?u32 {
-    if s.Len() == 0 || s.Len() > 8 {
-        return none
-    }
+    if s.Len() == 0 || s.Len() > 8 { return none }
     var n: u32 = 0
     for i in 0..s.Len() {
         b := s.Byte(i)
@@ -165,15 +192,15 @@ Items(v: &json.DomValue): json.Error![]json.DomValue from v {
 
 /// The member `key` of the object `v`. Fails with `Mismatch` when it has none.
 Field(v: &json.DomValue, key: str): json.Error!&json.DomValue from v {
-    return v.Get(key) else { fail json.Mismatch(offset: 0) }
+    return v.Get(key) else fail json.Mismatch(offset: 0)
 }
 
 /// The string member `key` of the object `v`.
 TextOf(v: &json.DomValue, key: str): json.Error!str from v {
-    return (try Field(v, key)).Str() else { fail json.Mismatch(offset: 0) }
+    return (try Field(v, key)).Str() else fail json.Mismatch(offset: 0)
 }
 
 /// Writes `data` to `cases/<path>`.
 Write(a: &Arena, io: Io, cases: str, path: str, data: []u8): fs.Error|OutOfMemory!void {
-    try fs.WriteAll(io, try a.Fmt("{cases}/{path}", (cases, path)), data)
+    try fs.WriteAll(io, try a.Fmt("{cases}/{path}"), data)
 }

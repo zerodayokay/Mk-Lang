@@ -23,7 +23,7 @@ ReadPatterns(
         return try PatternLines(a, mut input, path, patterns, err)
     }
     var f := fs.Open(sys.io, path) else e {
-        try Print(err, "mgrep: {path}: {e}\n", (path, e))
+        try Print(err, "mgrep: {path}: {e}\n")
         return true
     }
     defer f.Abandon()
@@ -41,7 +41,7 @@ PatternLines(
 ): WriteError|OutOfMemory!bool {
     for {
         next := input.Line(a) else e {
-            try Print(err, "mgrep: {path}: {e}\n", (path, e))
+            try Print(err, "mgrep: {path}: {e}\n")
             return true
         }
         line := next else return false
@@ -67,7 +67,7 @@ SearchStdin(
                 fail OutOfMemory
             }
             _ {
-                try Print(err, "mgrep: <stdin>: {e}\n", (e))
+                try Print(err, "mgrep: <stdin>: {e}\n")
                 return 2
             }
         }
@@ -77,7 +77,7 @@ SearchStdin(
     sum := try search.Search(a, m, cfg, "<stdin>", data, mut w)
     try out.Str(text.Str())
     if sum.invalid_lines > 0 && !cfg.quiet {
-        try Print(err, "mgrep: <stdin>: lines skipped as not UTF-8: {n}\n", (n: sum.invalid_lines))
+        try Print(err, "mgrep: <stdin>: lines skipped as not UTF-8: {sum.invalid_lines}\n")
     }
     return if sum.matched_lines > 0 { 0 } else { 1 }
 }

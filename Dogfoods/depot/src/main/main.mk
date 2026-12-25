@@ -12,18 +12,12 @@ type Problem = Invalid | OutOfMemory | WriteError
 
 Locations(a: &Arena, s: str): Invalid|OutOfMemory![]int from a {
     var ids := List[int].New(a)
-    if s == "-" {
-        return ids.Done()[..]
-    }
+    if s == "-" { return ids.Done()[..] }
     try ids.Reserve(16)
     for w in s.Words() {
-        if ids.Len() == Limit {
-            fail Invalid
-        }
+        if ids.Len() == Limit { fail Invalid }
         n := w.ParseInt() else fail Invalid
-        if n < 0 || n >= i64(Bins) {
-            fail Invalid
-        }
+        if n < 0 || n >= i64(Bins) { fail Invalid }
         try ids.Push(Cast[int](n))
     }
     Assert(ids.Len() <= ids.Cap())
@@ -32,9 +26,7 @@ Locations(a: &Arena, s: str): Invalid|OutOfMemory![]int from a {
 
 Run(sys: &System, alloc: &Alloc): Problem!void {
     args := sys.args
-    if args.Len() != 4 {
-        fail Invalid
-    }
+    if args.Len() != 4 { fail Invalid }
     var store := try Arena.NewIn(alloc)
     defer store.Free()
     if args[1] == "labels" {

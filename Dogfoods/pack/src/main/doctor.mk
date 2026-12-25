@@ -15,12 +15,12 @@ Doctor(sys: &System, options: &DoctorOptions): Error!void {
             match e {
                 OutOfMemory { fail OutOfMemory }
                 _ {
-                    try sys.PrintErr("pack doctor: {suite} check failed\n", (suite))
+                    try sys.PrintErr("pack doctor: {suite} check failed\n")
                     fail Failed(code: ExitBad)
                 }
             }
         }
-        try sys.Print("{suite} ok\n", (suite))
+        try sys.Print("{suite} ok\n")
     }
     if !known {
         try sys.PrintErr("pack doctor: choose aes, tags, ed25519, p384, rsa, streams or all\n")

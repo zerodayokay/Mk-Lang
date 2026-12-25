@@ -58,7 +58,19 @@ export view struct Compiler {
 /// A compiler of `ast` that appends to `prog`, allocating in `a`. `Finish` gives the
 /// program back.
 export Compiler.New(a: &Arena, ast: syntax.Ast, prog: Program): Compiler from a, ast, prog {
-    return Compiler(ast: ast, prog: prog, found: List[CompileError].New(a), locals: List[Local].New(a), sorted: List[int].New(a), pending: List[Pending].New(a), outer: List[str].New(a), index: 0, depth: 0, in_script: true, enclosing: syntax.Span(start: 0, len: 0))
+    return Compiler(
+        ast,
+        prog,
+        found: List[CompileError].New(a),
+        locals: List[Local].New(a),
+        sorted: List[int].New(a),
+        pending: List[Pending].New(a),
+        outer: List[str].New(a),
+        index: 0,
+        depth: 0,
+        in_script: true,
+        enclosing: syntax.Span(start: 0, len: 0),
+    )
 }
 
 /// The program with the functions compiled so far, and the errors found.
@@ -69,7 +81,7 @@ export Compiler.Finish(self): (prog: Program, errors: List[CompileError]) {
     _ = sorted
     _ = pending
     _ = outer
-    return (prog: prog, errors: found)
+    return (prog, errors: found)
 }
 
 /// Compiles the top-level statements `top` into a new script function, then every function
@@ -95,7 +107,7 @@ export Compiler.Script(mut self, top: syntax.Span): OutOfMemory!int {
 
 /// Takes the next function index for a function named `name`.
 Compiler.Reserve(mut self, name: str into self, arity: int): OutOfMemory!int {
-    try self.prog.funs.Push(Function(name: name, arity: arity, code: 0, len: 0, consts: 0, count: 0))
+    try self.prog.funs.Push(Function(name, arity, code: 0, len: 0, consts: 0, count: 0))
     return self.prog.funs.Len() - 1
 }
 
@@ -121,7 +133,7 @@ Compiler.End(mut self) {
 }
 
 Compiler.Error(mut self, line: int, message: str into self): OutOfMemory!void {
-    try self.found.Push(CompileError(line: line, message: message))
+    try self.found.Push(CompileError(line, message))
 }
 
 /// Appends `op` and returns its index in the program.
@@ -135,8 +147,8 @@ Compiler.Emit(mut self, line: int, op: Op): OutOfMemory!int {
 Compiler.Patch(mut self, at: int) {
     to := self.prog.ops.Len()
     jump := match self.prog.ops[at] {
-        .Jump { Op.Jump(to: to) }
-        .JumpIfFalse { Op.JumpIfFalse(to: to) }
+        .Jump { Op.Jump(to) }
+        .JumpIfFalse { .JumpIfFalse(to) }
         _ { self.prog.ops[at] }
     }
     self.prog.ops[at] = jump
@@ -148,33 +160,32 @@ Compiler.Patch(mut self, at: int) {
 Compiler.Constant(mut self, key: ConstKey into self): OutOfMemory!int {
     base := self.prog.funs[self.index].consts
     consts := self.prog.consts.Items()[base..]
-    pos := self.sorted.Search(&key, fn(i: &int, k: &ConstKey): bool { return KeyLess(&consts[*i].key, k) })
+    pos := self.sorted.Search(
+        &key,
+        fn(i: &int, k: &ConstKey): bool { return KeyLess(&consts[*i].key, k) },
+    )
     if pos < self.sorted.Len() {
         found := self.sorted[pos]
-        if consts[found].key.Eq(&key) {
-            return found
-        }
+        if consts[found].key.Eq(&key) { return found }
     }
     slot := self.prog.consts.Len() - base
-    try self.prog.consts.Push(Constant(key: key, object: Cell.New(none)))
+    try self.prog.consts.Push(Constant(key, object: Cell.New(none)))
     try self.sorted.Insert(pos, slot)
     return slot
 }
 
 Compiler.EmitReturn(mut self, line: int): OutOfMemory!void {
-    _ = try self.Emit(line, Op.Nil)
-    _ = try self.Emit(line, Op.Return)
+    _ = try self.Emit(line, .Nil)
+    _ = try self.Emit(line, .Return)
 }
 
 Compiler.EndScope(mut self, line: int): OutOfMemory!void {
     self.depth -= 1
     for {
         n := self.locals.Len()
-        if n <= 1 || self.locals[n - 1].depth <= self.depth {
-            return
-        }
+        if n <= 1 || self.locals[n - 1].depth <= self.depth { return }
         _ = self.locals.Pop()
-        _ = try self.Emit(line, Op.Pop)
+        _ = try self.Emit(line, .Pop)
     }
 }
 
@@ -185,9 +196,7 @@ Compiler.AtGlobalScope(&self): bool {
 
 /// Declares `name` in the current scope; at the top level of a script it is a global.
 Compiler.Declare(mut self, line: int, name: str into self): OutOfMemory!void {
-    if self.AtGlobalScope() {
-        return
-    }
+    if self.AtGlobalScope() { return }
     var i := self.locals.Len() - 1
     var twice := false
     for i > 0 && self.locals[i].depth == self.depth {
@@ -201,14 +210,14 @@ Compiler.Declare(mut self, line: int, name: str into self): OutOfMemory!void {
         try self.Error(line, "Too many local variables in function.")
         return
     }
-    try self.locals.Push(Local(name: name, depth: self.depth, ready: false))
+    try self.locals.Push(Local(name, depth: self.depth, ready: false))
 }
 
 /// Makes the variable just declared readable, or defines the global.
 Compiler.Define(mut self, line: int, name: str into self): OutOfMemory!void {
     if self.AtGlobalScope() {
-        k := try self.Constant(ConstKey.Str(text: name))
-        _ = try self.Emit(line, Op.DefineGlobal(name: k))
+        k := try self.Constant(.Str(text: name))
+        _ = try self.Emit(line, .DefineGlobal(name: k))
         return
     }
     last := self.locals.Len() - 1
@@ -252,8 +261,8 @@ Compiler.Declared(mut self, decl: int): OutOfMemory!int {
         name := self.locals[i].name
         try self.outer.Push(name)
     }
-    span := syntax.Span(start: start, len: self.outer.Len() - start)
-    try self.pending.Push(Pending(decl: decl, index: index, outer: span))
+    span := syntax.Span(start, len: self.outer.Len() - start)
+    try self.pending.Push(Pending(decl, index, outer: span))
     return index
 }
 
@@ -280,18 +289,18 @@ Compiler.Statement(mut self, at: int): OutOfMemory!void {
     match node.stmt {
         .Expression(expr) {
             try self.Expression(expr)
-            _ = try self.Emit(line, Op.Pop)
+            _ = try self.Emit(line, .Pop)
         }
         .Print(expr) {
             try self.Expression(expr)
-            _ = try self.Emit(line, Op.Print)
+            _ = try self.Emit(line, .Print)
         }
         .Var(name, init) {
             try self.Declare(line, name)
             if e := init {
                 try self.Expression(e)
             } else {
-                _ = try self.Emit(line, Op.Nil)
+                _ = try self.Emit(line, .Nil)
             }
             try self.Define(line, name)
         }
@@ -304,12 +313,12 @@ Compiler.Statement(mut self, at: int): OutOfMemory!void {
         }
         .If(cond, then, otherwise) {
             try self.Expression(cond)
-            skip := try self.Emit(line, Op.JumpIfFalse(to: 0))
-            _ = try self.Emit(line, Op.Pop)
+            skip := try self.Emit(line, .JumpIfFalse(to: 0))
+            _ = try self.Emit(line, .Pop)
             try self.Statement(then)
-            done := try self.Emit(line, Op.Jump(to: 0))
+            done := try self.Emit(line, .Jump(to: 0))
             self.Patch(skip)
-            _ = try self.Emit(line, Op.Pop)
+            _ = try self.Emit(line, .Pop)
             if e := otherwise {
                 try self.Statement(e)
             }
@@ -318,12 +327,14 @@ Compiler.Statement(mut self, at: int): OutOfMemory!void {
         .While(cond, body) {
             start := self.prog.ops.Len()
             try self.Expression(cond)
-            exit := try self.Emit(line, Op.JumpIfFalse(to: 0))
-            _ = try self.Emit(line, Op.Pop)
-            try self.Statement(body)
-            _ = try self.Emit(line, Op.Loop(to: start))
+            exit := try self.Emit(line, .JumpIfFalse(to: 0))
+            try {
+                _ = self.Emit(line, .Pop)
+                self.Statement(body)
+                _ = self.Emit(line, .Loop(to: start))
+            }
             self.Patch(exit)
-            _ = try self.Emit(line, Op.Pop)
+            _ = try self.Emit(line, .Pop)
         }
         .Function(decl) {
             name := self.ast.funs[decl].name
@@ -333,8 +344,8 @@ Compiler.Statement(mut self, at: int): OutOfMemory!void {
                 self.locals[last].ready = true
             }
             fun := try self.Declared(decl)
-            k := try self.Constant(ConstKey.Fun(index: fun))
-            _ = try self.Emit(line, Op.Constant(index: k))
+            k := try self.Constant(.Fun(index: fun))
+            _ = try self.Emit(line, .Constant(index: k))
             try self.Define(line, name)
         }
         .Return(value) {
@@ -343,7 +354,7 @@ Compiler.Statement(mut self, at: int): OutOfMemory!void {
             }
             if e := value {
                 try self.Expression(e)
-                _ = try self.Emit(line, Op.Return)
+                _ = try self.Emit(line, .Return)
             } else {
                 try self.EmitReturn(line)
             }
@@ -353,11 +364,11 @@ Compiler.Statement(mut self, at: int): OutOfMemory!void {
 
 Compiler.Variable(mut self, line: int, name: str into self, set: bool): OutOfMemory!void {
     if slot := try self.Resolve(line, name) {
-        _ = try self.Emit(line, if set { Op.SetLocal(slot: slot) } else { Op.GetLocal(slot: slot) })
+        _ = try self.Emit(line, if set { .SetLocal(slot) } else { .GetLocal(slot) })
         return
     }
-    k := try self.Constant(ConstKey.Str(text: name))
-    _ = try self.Emit(line, if set { Op.SetGlobal(name: k) } else { Op.GetGlobal(name: k) })
+    k := try self.Constant(.Str(text: name))
+    _ = try self.Emit(line, if set { .SetGlobal(name: k) } else { .GetGlobal(name: k) })
 }
 
 Compiler.Expression(mut self, at: int): OutOfMemory!void {
@@ -365,16 +376,16 @@ Compiler.Expression(mut self, at: int): OutOfMemory!void {
     line := node.line
     match node.expr {
         .Number(value) {
-            k := try self.Constant(ConstKey.Num(bits: value.Bits()))
-            _ = try self.Emit(line, Op.Constant(index: k))
+            k := try self.Constant(.Num(bits: value.Bits()))
+            _ = try self.Emit(line, .Constant(index: k))
         }
         .Str(text) {
-            k := try self.Constant(ConstKey.Str(text: text))
-            _ = try self.Emit(line, Op.Constant(index: k))
+            k := try self.Constant(.Str(text))
+            _ = try self.Emit(line, .Constant(index: k))
         }
-        .True { _ = try self.Emit(line, Op.True) }
-        .False { _ = try self.Emit(line, Op.False) }
-        .Nil { _ = try self.Emit(line, Op.Nil) }
+        .True { _ = try self.Emit(line, .True) }
+        .False { _ = try self.Emit(line, .False) }
+        .Nil { _ = try self.Emit(line, .Nil) }
         .Variable(name) { try self.Variable(line, name, false) }
         .Assign(name, value) {
             try self.Expression(value)
@@ -382,25 +393,27 @@ Compiler.Expression(mut self, at: int): OutOfMemory!void {
         }
         .Unary(op, right) {
             try self.Expression(right)
-            _ = try self.Emit(line, if op == syntax.Kind.Bang { Op.Not } else { Op.Negate })
+            _ = try self.Emit(line, if op == .Bang { .Not } else { .Negate })
         }
         .Binary(op, left, right) {
-            try self.Expression(left)
-            try self.Expression(right)
-            try self.Binary(line, op)
+            try {
+                self.Expression(left)
+                self.Expression(right)
+                self.Binary(line, op)
+            }
         }
         .Logical(op, left, right) {
             try self.Expression(left)
-            if op == syntax.Kind.And {
-                skip := try self.Emit(line, Op.JumpIfFalse(to: 0))
-                _ = try self.Emit(line, Op.Pop)
+            if op == .And {
+                skip := try self.Emit(line, .JumpIfFalse(to: 0))
+                _ = try self.Emit(line, .Pop)
                 try self.Expression(right)
                 self.Patch(skip)
             } else {
-                other := try self.Emit(line, Op.JumpIfFalse(to: 0))
-                done := try self.Emit(line, Op.Jump(to: 0))
+                other := try self.Emit(line, .JumpIfFalse(to: 0))
+                done := try self.Emit(line, .Jump(to: 0))
                 self.Patch(other)
-                _ = try self.Emit(line, Op.Pop)
+                _ = try self.Emit(line, .Pop)
                 try self.Expression(right)
                 self.Patch(done)
             }
@@ -410,24 +423,28 @@ Compiler.Expression(mut self, at: int): OutOfMemory!void {
             for i in 0..args.len {
                 try self.Expression(self.ast.Ref(args, i))
             }
-            _ = try self.Emit(line, Op.Call(argc: args.len))
+            _ = try self.Emit(line, .Call(argc: args.len))
         }
         .Array(items) {
             for i in 0..items.len {
                 try self.Expression(self.ast.Ref(items, i))
             }
-            _ = try self.Emit(line, Op.Array(count: items.len))
+            _ = try self.Emit(line, .Array(count: items.len))
         }
         .Index(target, index) {
-            try self.Expression(target)
-            try self.Expression(index)
-            _ = try self.Emit(line, Op.GetIndex)
+            try {
+                self.Expression(target)
+                self.Expression(index)
+                _ = self.Emit(line, .GetIndex)
+            }
         }
         .SetIndex(target, index, value) {
-            try self.Expression(target)
-            try self.Expression(index)
-            try self.Expression(value)
-            _ = try self.Emit(line, Op.SetIndex)
+            try {
+                self.Expression(target)
+                self.Expression(index)
+                self.Expression(value)
+                _ = self.Emit(line, .SetIndex)
+            }
         }
     }
 }
@@ -436,17 +453,14 @@ Compiler.Expression(mut self, at: int): OutOfMemory!void {
 Compiler.Binary(mut self, line: int, op: syntax.Kind): OutOfMemory!void {
     first := match op {
         .Plus { Op.Add }
-        .Minus { Op.Subtract }
-        .Star { Op.Multiply }
-        .Slash { Op.Divide }
-        .Percent { Op.Modulo }
-        .EqualEqual | .BangEqual { Op.Equal }
-        .Greater | .LessEqual { Op.Greater }
-        _ { Op.Less }
+        .Minus { .Subtract }
+        .Star { .Multiply }
+        .Slash { .Divide }
+        .Percent { .Modulo }
+        .EqualEqual | .BangEqual { .Equal }
+        .Greater | .LessEqual { .Greater }
+        _ { .Less }
     }
     _ = try self.Emit(line, first)
-    match op {
-        .BangEqual | .GreaterEqual | .LessEqual { _ = try self.Emit(line, Op.Not) }
-        _ {}
-    }
+    if op is .BangEqual | .GreaterEqual | .LessEqual { _ = try self.Emit(line, .Not) }
 }

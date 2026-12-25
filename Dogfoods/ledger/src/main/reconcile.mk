@@ -16,7 +16,9 @@ ReadBalance(a: &Arena, io: Io, q: mut sqlite.Stmt): StorageError!?Balance from a
         .TooLarge(..) { fail Damaged(reason: "oversized account") }
         .Row(cols, ..) {
             b := try Balance.FromSQLite(&q, cols)
-            if !ValidKey(b.account) || Currency(b.currency).IsNone() { fail Damaged(reason: "invalid account key") }
+            if !ValidKey(b.account) || Currency(b.currency).IsNone() {
+                fail Damaged(reason: "invalid account key")
+            }
             return some(b)
         }
     }
@@ -72,7 +74,7 @@ Expected(row: &csv.Record, last: mut LastKey): Rejected!Balance from row {
         line,
         reason: "invalid closing balance",
     )
-    amount := raw.Rescale(Places[slot], decimal.Rounding.Exact) else {
+    amount := raw.Rescale(Places[slot], .Exact) else {
         fail Rejected(line, reason: "balance is outside the currency range or precision")
     }
     return Balance(currency: code, account, units: amount.Coefficient())
@@ -111,10 +113,12 @@ Reconcile(a: &Arena, io: Io, db: &sqlite.Db, input: mut Reader, out: mut Writer)
     var differences := 0
     var count := 0
     for record := try Next(mut rows) {
-        if count == 2 * MaxEntries { fail Rejected(
-            line: record.Line(),
-            reason: "balance count limit",
-        ) }
+        if count == 2 * MaxEntries {
+            fail Rejected(
+                line: record.Line(),
+                reason: "balance count limit",
+            )
+        }
         want := try Expected(&record, mut last)
         count += 1
         var found := false
@@ -150,6 +154,6 @@ Reconcile(a: &Arena, io: Io, db: &sqlite.Db, input: mut Reader, out: mut Writer)
         row.Reset()
         current = try ReadBalance(&row, io, mut q)
     }
-    if differences == 0 { try Print(out, "matched {count} balances\n", (count)) }
+    if differences == 0 { try Print(out, "matched {count} balances\n") }
     return differences
 }

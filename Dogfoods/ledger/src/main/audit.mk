@@ -70,7 +70,9 @@ Audit(a: &Arena, io: Io, db: &sqlite.Db): StorageError!Turnover {
     {
         var health := try db.Prepare(a, io, "PRAGMA quick_check(1)")
         defer health.Close()
-        if !(try health.Step(io)) || health.Str(0) != "ok" { fail Damaged(reason: "database check failed") }
+        if !(try health.Step(io)) || health.Str(0) != "ok" {
+            fail Damaged(reason: "database check failed")
+        }
     }
     var totals: Turnover = Zero()
     {

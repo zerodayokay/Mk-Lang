@@ -26,13 +26,15 @@ Label(sys: &System, a: &Arena): Problem!void {
     var shared := 0
     var units := 0
     for c in leaf.Scalars() {
-        if text.Has(c, text.Property.Alphabetic) { letters += 1 }
-        if text.CategoryOf(c) == text.Category.DecimalNumber { numbers += 1 }
-        if text.ScriptOf(c) == text.Script.Latin { latin += 1 }
+        if text.Has(c, .Alphabetic) { letters += 1 }
+        if text.CategoryOf(c) == .DecimalNumber { numbers += 1 }
+        if text.ScriptOf(c) == .Latin { latin += 1 }
         if text.ScriptExtensions(c).Len() > 1 { shared += 1 }
         units += if u32(c) >= 65536 { 2 } else { 1 }
     }
-    if simd.Utf16Len(leaf) != units || simd.Utf16LenBytes(leaf.AsBytes()) != units { fail Inconsistent }
+    if simd.Utf16Len(leaf) != units || simd.Utf16LenBytes(leaf.AsBytes()) != units {
+        fail Inconsistent
+    }
     try sys.Print(
         "unicode {version} bytes {size} units {units} ascii {plain}\n",
         (
@@ -42,8 +44,5 @@ Label(sys: &System, a: &Arena): Problem!void {
             plain: simd.IsAscii(leaf.AsBytes()),
         ),
     )
-    try sys.Print(
-        "letters {letters} decimal {numbers} latin {latin} shared {shared}\n",
-        (letters, numbers, latin, shared),
-    )
+    try sys.Print("letters {letters} decimal {numbers} latin {latin} shared {shared}\n")
 }

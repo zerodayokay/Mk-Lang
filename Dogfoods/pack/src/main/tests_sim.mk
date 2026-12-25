@@ -17,10 +17,12 @@ const Small: []str = ["tree/docs/b.txt"]
 
 /// A tree of two files and a directory on the simulated disk behind `io`.
 Plant(io: Io): fs.Error!void {
-    try fs.MakeDir(io, "tree")
-    try fs.MakeDir(io, "tree/docs")
-    try fs.WriteAll(io, "tree/a.txt", b"alpha\n")
-    try fs.WriteAll(io, "tree/docs/b.txt", b"bravo bravo bravo bravo\n")
+    try {
+        fs.MakeDir(io, "tree")
+        fs.MakeDir(io, "tree/docs")
+        fs.WriteAll(io, "tree/a.txt", b"alpha\n")
+        fs.WriteAll(io, "tree/docs/b.txt", b"bravo bravo bravo bravo\n")
+    }
 }
 
 PackOptions(): CreateOptions {
@@ -97,14 +99,14 @@ test "a crash while packing leaves no archive, or one that verifies" (sys: &Syst
 }
 
 test "a write, sync or open that fails leaves no archive and no temporary file" (sys: &System) {
-    ops := [sim.Op.Write, sim.Op.Sync, sim.Op.Open]
+    ops := [sim.Op.Write, .Sync, .Open]
     for op in ops {
         var arena := try Arena.New(sys.heap)
         defer arena.Free()
         var s := try sim.Sim.New(&arena, 7)
         defer s.Free()
         try Plant(s.Io())
-        s.FailNext(op, sim.Fault.NoSpace)
+        s.FailNext(op, .NoSpace)
         counting := mem.Counting.New(sys.heap.Alloc())
         c := Ctx(sys, arena: &arena, io: s.Io(), alloc: counting.Alloc(), limit: 0)
         var failed := false
@@ -123,7 +125,7 @@ test "a denied open of the tree is reported and packs nothing" (sys: &System) {
     var s := try sim.Sim.New(&arena, 11)
     defer s.Free()
     try Plant(s.Io())
-    s.FailNext(sim.Op.Open, sim.Fault.Denied)
+    s.FailNext(.Open, .Denied)
     counting := mem.Counting.New(sys.heap.Alloc())
     c := Ctx(sys, arena: &arena, io: s.Io(), alloc: counting.Alloc(), limit: 0)
     var code := 0
@@ -143,7 +145,7 @@ test "a write that fails while zlib streams abandons the encoder and leaves no f
     var s := try sim.Sim.New(&arena, 13)
     defer s.Free()
     try Plant(s.Io())
-    s.FailNext(sim.Op.Write, sim.Fault.NoSpace)
+    s.FailNext(.Write, .NoSpace)
     c := Ctx(sys, arena: &arena, io: s.Io(), alloc: mem.Null(), limit: 0)
     o := ZlibOptions(out: "out.zz", level: some(6), sync_every: some(1), inputs: Small)
     var code := 0

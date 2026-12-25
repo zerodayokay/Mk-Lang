@@ -32,12 +32,10 @@ export enum Source {
 /// Cipher makes the AES-GCM key object of bits bits (128 or 256) from
 /// source and info. The derived key bytes are wiped before it returns.
 export Cipher(source: Source, info: []u8, bits: int): Error!crypto.AesGcm {
-    if bits != 128 && bits != 256 {
-        fail BadKeySize
-    }
+    if bits != 128 && bits != 256 { fail BadKeySize }
     var prk := match source {
-        .Secret(ikm, salt) { crypto.HkdfExtract(salt, ikm, crypto.HashKind.Sha256) }
-        .Prk(prk) { try crypto.Prk.FromBytes(crypto.HashKind.Sha256, prk) }
+        .Secret(ikm, salt) { crypto.HkdfExtract(salt, ikm, .Sha256) }
+        .Prk(prk) { try crypto.Prk.FromBytes(.Sha256, prk) }
     }
     defer prk.Wipe()
     var key: [32]u8 = [0; 32]
@@ -48,7 +46,13 @@ export Cipher(source: Source, info: []u8, bits: int): Error!crypto.AesGcm {
 
 /// Seal encrypts plain under nonce with aad, into a: the nonce, the
 /// ciphertext and the tag. O(plain); allocates plain.Len() + 28 bytes.
-export Seal(a: &Arena, g: &crypto.AesGcm, nonce: &[12]u8, aad: []u8, plain: []u8): Error![]u8 from a {
+export Seal(
+    a: &Arena,
+    g: &crypto.AesGcm,
+    nonce: &[12]u8,
+    aad: []u8,
+    plain: []u8,
+): Error![]u8 from a {
     var out := try a.Slice[u8](NonceLen + plain.Len() + TagLen)
     (mut out[..NonceLen]).CopyFrom(nonce[..])
     n := try g.Seal(nonce, aad, plain, mut out[NonceLen..])
@@ -59,9 +63,7 @@ export Seal(a: &Arena, g: &crypto.AesGcm, nonce: &[12]u8, aad: []u8, plain: []u8
 /// for an input shorter than 28 bytes and with crypto's BadTag when the
 /// tag does not match (a wrong key, aad or a changed byte), writing nothing.
 export Open(a: &Arena, g: &crypto.AesGcm, aad: []u8, sealed: []u8): Error![]u8 from a {
-    if sealed.Len() < NonceLen + TagLen {
-        fail Truncated
-    }
+    if sealed.Len() < NonceLen + TagLen { fail Truncated }
     var nonce: [12]u8 = [0; 12]
     (mut nonce[..]).CopyFrom(sealed[..NonceLen])
     var out := try a.Slice[u8](sealed.Len() - NonceLen - TagLen)

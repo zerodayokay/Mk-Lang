@@ -20,7 +20,6 @@ SameTask(lo: uint, hi: uint, thread: u64): bool {
 // stack. Registration alone must not change the worker's native bounds.
 // Actual stack switching is a separate std.runtime integration test.
 CheckWorker(io: Io) {
-    _ = io
     bounds := runtime.StackBounds()
     if bounds.hi <= bounds.lo { return }
     thread := runtime.ThreadId()
@@ -42,7 +41,7 @@ CheckReport(): bool {
     runtime.WriteDump("") else e {
         match e {
             runtime.Unsupported { return true }
-            runtime.OsError(code) { return Target.os == Os.Windows && code != 0 }
+            runtime.OsError(code) { return Target.os == .Windows && code != 0 }
             _ { return false }
         }
     }

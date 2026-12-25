@@ -87,8 +87,5 @@ Spool(sys: &System): Problem!void {
         try sys.Print("budget exhausted\n")
         return
     }
-    try sys.Print(
-        "samples {n} bytes {size} crc {crc}\n",
-        (n: receipt.count, size: receipt.bytes, crc: receipt.checksum),
-    )
+    try sys.Print("samples {receipt.count} bytes {receipt.bytes} crc {receipt.checksum}\n")
 }

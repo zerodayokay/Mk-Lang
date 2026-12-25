@@ -159,17 +159,17 @@ Expand(a: &Arena, args: []str): UnknownShort|OutOfMemory!Expanded from a, args *
                 value_next = TakesValue(arg)
                 continue
             }
-            try out.Push(arg[..eq])
-            try out.Push(arg[eq + 1..])
-            try origin.Push(i)
-            try origin.Push(i)
+            try {
+                out.Push(arg[..eq])
+                out.Push(arg[eq + 1..])
+                origin.Push(i)
+                origin.Push(i)
+            }
             continue
         }
         var k := 1
         for k < arg.Len() {
-            s := Lookup(arg.Byte(k)) else {
-                fail UnknownShort(arg: i, at: k)
-            }
+            s := Lookup(arg.Byte(k)) else fail UnknownShort(arg: i, at: k)
             try out.Push(s.long)
             try origin.Push(i)
             k += 1
@@ -184,11 +184,27 @@ Expand(a: &Arena, args: []str): UnknownShort|OutOfMemory!Expanded from a, args *
             }
         }
     }
-    return Expanded(args: out, origin: origin)
+    return Expanded(args: out, origin)
 }
 
 // The long options that take a value, so that a value such as -1 is not read as an option.
-const Valued: []str = ["--after-context", "--before-context", "--context", "--max-count", "--threads", "--max-open", "--regexp", "--file", "--replace", "--group", "--color", "--glob", "--max-depth", "--max-filesize", "--path-separator"]
+const Valued: []str = [
+    "--after-context",
+    "--before-context",
+    "--context",
+    "--max-count",
+    "--threads",
+    "--max-open",
+    "--regexp",
+    "--file",
+    "--replace",
+    "--group",
+    "--color",
+    "--glob",
+    "--max-depth",
+    "--max-filesize",
+    "--path-separator",
+]
 
 TakesValue(long: str): bool {
     return Valued[..].Has(&long)
@@ -196,16 +212,15 @@ TakesValue(long: str): bool {
 
 Lookup(letter: u8): ?Short {
     for s in Shorts {
-        if s.letter == letter {
-            return some(s)
-        }
+        if s.letter == letter { return some(s) }
     }
     return none
 }
 
 // Writes the help: what mgrep does, its options, the short forms and the exit codes.
 Help(w: mut Writer): WriteError!void {
-    try w.Str("""
+    try {
+        w.Str("""
         mgrep: search files for lines that match a pattern
 
         usage: mgrep [OPTIONS] PATTERN [PATH...]
@@ -217,8 +232,8 @@ Help(w: mut Writer): WriteError!void {
         current directory. The output is the same whatever the number of carriers.
 
         """)
-    try Options.Usage(w)
-    try w.Str("""
+        Options.Usage(w)
+        w.Str("""
 
         Short forms: -i -F -w -v -c -l -o -n -N -H -q -a -. -h -V, and -A N -B N -C N
         -m N -j N -e PAT -f FILE -r TEXT -g GLOBS -d N, which group as in -iw or -C2.
@@ -226,4 +241,5 @@ Help(w: mut Writer): WriteError!void {
 
         Exit status: 0 when a line matched, 1 when none did, 2 on an error.
         """)
+    }
 }

@@ -6,9 +6,7 @@
 import std.coll
 
 Loads(sys: &System, a: &Alloc, arena: &Arena, stops: []int, weights: []int): Problem!void {
-    if stops.Len() != weights.Len() {
-        fail Invalid
-    }
+    if stops.Len() != weights.Len() { fail Invalid }
     var boxes := coll.IndexMap[int, int].New(arena)
     var freight := coll.HeapIndexMap[int, int].New(a)
     onerr freight.Free(a)
@@ -37,10 +35,10 @@ Loads(sys: &System, a: &Alloc, arena: &Arena, stops: []int, weights: []int): Pro
         *value = left
     }
     Assert(loaded == stops.Len() && left == 0)
-    try sys.Print("payload {total} stops {n}\n", (total, n: boxes.Len()))
+    try sys.Print("payload {total} stops {n}\n", (n: boxes.Len()))
     for (key, value) in boxes.Iter() {
         remaining := freight.Remove(key).Must()
-        try sys.Print("at {id} boxes {n} remaining {remaining}\n", (id: *key, n: *value, remaining))
+        try sys.Print("at {id} boxes {n} remaining {remaining}\n", (id: *key, n: *value))
     }
     freight.FreeEmpty(a)
 }

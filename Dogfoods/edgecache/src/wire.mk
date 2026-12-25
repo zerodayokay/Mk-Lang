@@ -27,13 +27,9 @@ struct Address {
 // Preserve the distinction between an empty query and no query. Neither
 // the decoded pairs nor the fragment are a substitute for the wire key.
 Address.Parse(a: &Arena, input: str): BadTarget!Address from a {
-    if input.Len() == 0 || input.Len() > TargetBytes {
-        fail BadTarget
-    }
+    if input.Len() == 0 || input.Len() > TargetBytes { fail BadTarget }
     for c in input.AsBytes() {
-        if c <= 32 || c == 127 || c == b'\\' {
-            fail BadTarget
-        }
+        if c <= 32 || c == 127 || c == b'\\' { fail BadTarget }
     }
     copy := a.Dup(input) else fail BadTarget
     u := url.Parse(a, copy, none) else fail BadTarget
@@ -42,9 +38,7 @@ Address.Parse(a: &Arena, input: str): BadTarget!Address from a {
     }
     origin := u.Origin(a) else fail BadTarget
     key := a.Dup(WithoutFragment(u.Href())) else fail BadTarget
-    if key.Len() > TargetBytes || !key.StartsWith(origin) {
-        fail BadTarget
-    }
+    if key.Len() > TargetBytes || !key.StartsWith(origin) { fail BadTarget }
     resource := key[origin.Len()..]
     var path := resource
     var query := ""
@@ -62,9 +56,7 @@ Address.Parse(a: &Arena, input: str): BadTarget!Address from a {
 }
 
 WithoutFragment(input: str): str from input {
-    if split := input.SplitOnce("#") {
-        return split.before
-    }
+    if split := input.SplitOnce("#") { return split.before }
     return input
 }
 
@@ -77,15 +69,9 @@ struct Intent {
 const Ordinary = Intent(authorized: false, refresh: false, validator: 0)
 
 Intent.Headers(&self, a: &Arena): OutOfMemory!str from a {
-    if self.authorized {
-        return "Authorization: Replay local\r\n"
-    }
-    if self.refresh {
-        return "Cache-Control: no-cache\r\n"
-    }
-    if self.validator > 0 {
-        return try a.Fmt("If-None-Match: \"v{v}\"\r\n", (v: self.validator))
-    }
+    if self.authorized { return "Authorization: Replay local\r\n" }
+    if self.refresh { return "Cache-Control: no-cache\r\n" }
+    if self.validator > 0 { return try a.Fmt("If-None-Match: \"v{self.validator}\"\r\n") }
     return ""
 }
 
@@ -103,18 +89,13 @@ Address.Incoming(&self, a: &Arena, io: Io, want: Intent): BrokenWire!Received fr
     extra := want.Headers(a) else fail BrokenWire
     path := self.resource
     host := self.authority
-    msg := a.Fmt(
-        "GET {path} HTTP/1.1\r\nHost: {host}\r\n{extra}\r\n",
-        (path, host, extra),
-    ) else fail BrokenWire
+    msg := a.Fmt("GET {path} HTTP/1.1\r\nHost: {host}\r\n{extra}\r\n") else fail BrokenWire
     var reader := Reader.Of(msg.AsBytes())
     req := http.ReadRequest(a, io, mut reader, RequestBytes) else fail BrokenWire
     if req.method != "GET" || req.path != self.path || req.query != self.query || req.body.Len() != 0 {
         fail BrokenWire
     }
-    if (req.Header("hOsT") else { "" }) != host {
-        fail BrokenWire
-    }
+    if (req.Header("hOsT") else { "" }) != host { fail BrokenWire }
     auth := req.Header("authorization") else { "" }
     control := req.Header("cache-control") else { "" }
     var tags := http.Values(req.headers, "If-None-Match")
@@ -146,7 +127,7 @@ Reply.Outgoing(&self, a: &Arena, req: Received): OutOfMemory|httpkit.Invalid!Out
     var tag := ""
     var control := "no-store"
     if self.status == 200 {
-        tag = try a.Fmt("\"v{v}\"", (v: self.asset.revision))
+        tag = try a.Fmt("\"v{self.asset.revision}\"")
         rep := httpkit.Representation(tag: some(tag), modified: none)
         code = match try httpkit.Preconditions("GET", req.headers, some(rep)) {
             .Proceed { 200 }
@@ -156,7 +137,7 @@ Reply.Outgoing(&self, a: &Arena, req: Received): OutOfMemory|httpkit.Invalid!Out
         if self.remaining == 0 {
             control = "private, no-store"
         } else {
-            control = try a.Fmt("public, max-age={n}", (n: self.remaining))
+            control = try a.Fmt("public, max-age={self.remaining}")
         }
     }
     return Outgoing(status: code, directive: control, tag, content: self.asset.body)
@@ -187,10 +168,8 @@ Outgoing.Check(&self, a: &Arena, wire: str): BrokenWire!int {
     var length := -1
     for line in packet.before.Split("\r\n") {
         if !status {
-            prefix := a.Fmt("HTTP/1.1 {code} ", (code: self.status)) else fail BrokenWire
-            if !line.StartsWith(prefix) {
-                fail BrokenWire
-            }
+            prefix := a.Fmt("HTTP/1.1 {self.status} ") else fail BrokenWire
+            if !line.StartsWith(prefix) { fail BrokenWire }
             status = true
             continue
         }
@@ -205,17 +184,11 @@ Outgoing.Check(&self, a: &Arena, wire: str): BrokenWire!int {
             fail BrokenWire
         }
     }
-    if !status || !policy || validator != (self.tag != "") {
-        fail BrokenWire
-    }
+    if !status || !policy || validator != (self.tag != "") { fail BrokenWire }
     if self.status == 304 {
-        if length != -1 || packet.after != "" {
-            fail BrokenWire
-        }
+        if length != -1 || packet.after != "" { fail BrokenWire }
         return 0
     }
-    if length != self.content.Len() || packet.after != self.content {
-        fail BrokenWire
-    }
+    if length != self.content.Len() || packet.after != self.content { fail BrokenWire }
     return length
 }

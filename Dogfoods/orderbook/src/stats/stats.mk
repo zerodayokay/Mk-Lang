@@ -71,9 +71,7 @@ export Summarize(a: &Arena, io: Io, fills: []book.Fill, per_bar: int): OutOfMemo
 
 /// The value at percentile `p` of `sorted`, nearest rank; none when empty.
 export Percentile(sorted: []i64, p: int): ?i64 {
-    if sorted.Len() == 0 {
-        return none
-    }
+    if sorted.Len() == 0 { return none }
     rank := NearestRank(sorted.Len(), p)
     at := if rank == 0 { 0 } else { rank - 1 }
     v := sorted.Get(at) else return none
@@ -88,9 +86,7 @@ export Vwap(fills: []book.Fill): ?i64 {
         qty += f.qty
         notional += f.qty * f.price
     }
-    if qty == 0 {
-        return none
-    }
+    if qty == 0 { return none }
     return some(notional / qty)
 }
 
@@ -101,7 +97,7 @@ SideVwaps(a: &Arena, fills: []book.Fill): OutOfMemory!(buy: ?i64, sell: ?i64) {
     defer scratch.Free()
     var xs := try scratch.Slice[book.Fill](fills.Len())
     xs.CopyFrom(fills)
-    cut := xs.Partition(fn(f: &book.Fill): bool { return f.side == book.Side.Buy })
+    cut := xs.Partition(fn(f: &book.Fill): bool { return f.side == .Buy })
     (left, right) := xs.SplitAt(cut)
     return (buy: Vwap(left[..]), sell: Vwap(right[..]))
 }
@@ -109,9 +105,7 @@ SideVwaps(a: &Arena, fills: []book.Fill): OutOfMemory!(buy: ?i64, sell: ?i64) {
 /// Bars of `per_bar` trades each, oldest first.
 Bars(a: &Arena, io: Io, fills: []book.Fill, per_bar: int): OutOfMemory!List[Bar] from a {
     var bars := List[Bar].New(a)
-    if fills.Len() == 0 || per_bar < 1 {
-        return bars
-    }
+    if fills.Len() == 0 || per_bar < 1 { return bars }
     n := 1 + (fills.Len() - 1) / per_bar
     try bars.Resize(n, Bar(..zero))
     // Give each task its own output slot and a read-only run of fills.
@@ -162,9 +156,7 @@ Sizes(a: &Arena, fills: []book.Fill): OutOfMemory![]int from a {
     for f in fills {
         var class := 0
         for limit in SizeLimits {
-            if f.qty <= limit {
-                break
-            }
+            if f.qty <= limit { break }
             class += 1
         }
         if c := counts.GetMut(class) {
@@ -178,7 +170,7 @@ Sizes(a: &Arena, fills: []book.Fill): OutOfMemory![]int from a {
 Accounts(a: &Arena, fills: []book.Fill): OutOfMemory!List[AccountRow] from a {
     var by := Map[u32, AccountRow].New(a)
     for f in fills {
-        sides := if f.side == book.Side.Buy { (
+        sides := if f.side == .Buy { (
             buyer: f.taker.account,
             seller: f.maker.account,
         ) } else { (buyer: f.maker.account, seller: f.taker.account) }
@@ -212,9 +204,7 @@ Accounts(a: &Arena, fills: []book.Fill): OutOfMemory!List[AccountRow] from a {
 /// the account did not trade. O(n), with no allocation.
 export Rank(rows: []AccountRow, account: u32): ?int {
     for i, r in rows {
-        if r.account == account {
-            return some(i + 1)
-        }
+        if r.account == account { return some(i + 1) }
     }
     return none
 }
@@ -236,11 +226,11 @@ test "percentiles use the nearest rank" {
 
 test "selection partitions a copy for the two side VWAPs" (sys: &System) {
     fills := [
-        book.Fill(side: book.Side.Sell, price: 9, qty: 2, ..zero),
-        book.Fill(side: book.Side.Buy, price: 10, qty: 2, ..zero),
-        book.Fill(side: book.Side.Buy, price: 20, qty: 3, ..zero),
-        book.Fill(side: book.Side.Sell, price: 7, qty: 1, ..zero),
-        book.Fill(side: book.Side.Buy, price: 40, qty: 1, ..zero),
+        book.Fill(side: .Sell, price: 9, qty: 2, ..zero),
+        book.Fill(side: .Buy, price: 10, qty: 2, ..zero),
+        book.Fill(side: .Buy, price: 20, qty: 3, ..zero),
+        book.Fill(side: .Sell, price: 7, qty: 1, ..zero),
+        book.Fill(side: .Buy, price: 40, qty: 1, ..zero),
     ]
     (buy, sell) := try SideVwaps(sys.arena, fills[..])
     Assert(buy.Must() == 20 && sell.Must() == 8)

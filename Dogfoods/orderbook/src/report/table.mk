@@ -25,14 +25,14 @@ export Depth(
     for i in 0..rows {
         if b := bids.Get(i) {
             bp := try book.PriceText(a, b.price)
-            try Print(w, "{q:>10} {o:>6} {bp:>12}", (q: b.qty, o: b.orders, bp))
+            try Print(w, "{b.qty:>10} {b.orders:>6} {bp:>12}")
         } else {
             try Print(w, "{blank:30}", (blank: ""))
         }
         try w.Str(" | ")
         if s := asks.Get(i) {
             ap := try book.PriceText(a, s.price)
-            try Print(w, "{ap:<12} {q:>10} {o:>6}", (ap, q: s.qty, o: s.orders))
+            try Print(w, "{ap:<12} {s.qty:>10} {s.orders:>6}")
         }
         try w.Str("\n")
     }
@@ -45,19 +45,18 @@ export Fills(
     title: str,
     fills: []book.Fill,
 ): OutOfMemory|WriteError!void {
-    try Print(w, "{title}\n", (title))
+    try Print(w, "{title}\n")
     if fills.Len() == 0 {
         try w.Str("  (none)\n")
         return
     }
     for f in fills {
         price := try book.PriceText(a, f.price)
-        taker := try a.Fmt("{id}", (id: f.taker))
-        maker := try a.Fmt("{id}", (id: f.maker))
+        taker := try a.Fmt("{f.taker}")
+        maker := try a.Fmt("{f.maker}")
         try Print(
             w,
-            "  {ts:>10}  {side:<4} {qty:>7} @ {price:>10}  taker {taker:<9} maker {maker}\n",
-            (ts: f.ts, side: f.side, qty: f.qty, price, taker, maker),
+            "  {f.ts:>10}  {f.side:<4} {f.qty:>7} @ {price:>10}  taker {taker:<9} maker {maker}\n",
         )
     }
 }
@@ -71,9 +70,7 @@ export Bars(w: mut Writer, a: &Arena, bars: []stats.Bar, limit: int): OutOfMemor
     )
     newest := try stats.Newest(a, bars)
     for i, b in newest {
-        if i == limit {
-            break
-        }
+        if i == limit { break }
         o := try book.PriceText(a, b.open)
         h := try book.PriceText(a, b.high)
         l := try book.PriceText(a, b.low)
@@ -94,9 +91,7 @@ export Accounts(w: mut Writer, rows: []stats.AccountRow, limit: int): WriteError
         (r: "rank", acct: "account", b: "bought", s: "sold", f: "fills"),
     )
     for i, row in rows {
-        if i == limit {
-            break
-        }
+        if i == limit { break }
         try Print(
             w,
             "{r:>4} {row.account:>8} {row.bought:>10} {row.sold:>10} {row.fills:>7}\n",
@@ -110,12 +105,12 @@ export Sizes(w: mut Writer, counts: []int): WriteError!void {
     labels: [7]str = ["<=10", "<=50", "<=100", "<=500", "<=1000", "<=5000", ">5000"]
     try w.Str("fill sizes\n")
     for i, c in counts {
-        try Print(w, "  {l:<7}{c:>9}\n", (l: labels[i], c))
+        try Print(w, "  {l:<7}{c:>9}\n", (l: labels[i]))
     }
 }
 
 /// One price line: a label, then the price or a dash.
 export PriceLine(w: mut Writer, a: &Arena, label: str, p: ?i64): OutOfMemory|WriteError!void {
     text := if v := p { try book.PriceText(a, v) } else { "-" }
-    try Print(w, "{label:<18}{text:>12}\n", (label, text))
+    try Print(w, "{label:<18}{text:>12}\n")
 }

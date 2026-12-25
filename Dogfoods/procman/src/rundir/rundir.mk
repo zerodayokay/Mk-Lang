@@ -42,15 +42,13 @@ export Open(io: Io, path: str): Error!RunDir from path {
             _ { fail e }
         }
     }
-    if info.kind != fs.Kind.Dir {
-        fail NotADirectory
-    }
+    if info.kind != .Dir { fail NotADirectory }
     return RunDir(path)
 }
 
 /// The path of `file` inside the run directory, in `a`.
 export RunDir.File(&self, a: &Arena, file: str): OutOfMemory!str from a {
-    return try a.Fmt("{dir}/{file}", (dir: self.path, file))
+    return try a.Fmt("{self.path}/{file}")
 }
 
 /// Writes `data` as the whole content of `file`: to `file.tmp`, synced, then
@@ -61,7 +59,7 @@ export RunDir.Replace(&self, a: &Arena, io: Io, file: str, data: []u8): Error!vo
     var scratch := try a.Sub()
     defer scratch.Free()
     dst := try self.File(&scratch, file)
-    tmp := try scratch.Fmt("{dst}.tmp", (dst))
+    tmp := try scratch.Fmt("{dst}.tmp")
     WriteSynced(io, tmp, data) else e {
         fs.Remove(io.NoCancel(), tmp) else {}
         fail e
@@ -75,9 +73,11 @@ export RunDir.Replace(&self, a: &Arena, io: Io, file: str, data: []u8): Error!vo
 WriteSynced(io: Io, path: str, data: []u8): fs.Error!void {
     var f := try fs.Create(io, path)
     onerr f.Abandon()
-    try f.WriteAll(io, data)
-    try f.Sync(io)
-    try f.Close(io)
+    try {
+        f.WriteAll(io, data)
+        f.Sync(io)
+        f.Close(io)
+    }
 }
 
 /// Keeps the last two outputs of a process: `<name>.out` moves to
@@ -85,14 +85,11 @@ WriteSynced(io: Io, path: str, data: []u8): fs.Error!void {
 export RunDir.SaveOutput(&self, a: &Arena, io: Io, name: str, data: []u8): Error!void {
     var scratch := try a.Sub()
     defer scratch.Free()
-    cur := try scratch.Fmt("{name}.out", (name))
+    cur := try scratch.Fmt("{name}.out")
     path := try self.File(&scratch, cur)
-    old := try scratch.Fmt("{path}.1", (path))
+    old := try scratch.Fmt("{path}.1")
     fs.Rename(io, path, old) else e {
-        match e {
-            fs.NotFound {}
-            _ { fail e }
-        }
+        if !(e is fs.NotFound) { fail e }
     }
     try self.Replace(&scratch, io, cur, data)
 }
@@ -105,9 +102,7 @@ export RunDir.List(&self, a: &Arena, io: Io, suffix: str): Error!List[str] from 
     var d := try fs.Dir.Open(io, self.path)
     defer d.Close()
     for entry := try d.Next(a, io) {
-        if entry.is_dir {
-            continue
-        }
+        if entry.is_dir { continue }
         name := entry.name.Str() else continue
         if name.EndsWith(suffix) {
             try names.Push(name)

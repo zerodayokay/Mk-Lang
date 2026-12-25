@@ -30,18 +30,14 @@ BreakTest(a: &Arena, io: Io, path: str, cases: str, file: &BreakFile): fs.Error|
     var expected := Text.New(a)
     var kept := 0
     for line in content.Lines() {
-        if !line.StartsWith("÷") {
-            continue
-        }
+        if !line.StartsWith("÷") { continue }
         kept += 1
         marks := line[..line.Find("#") else { line.Len() }].Trim()
         try expected.Push(marks)
         try expected.Push("\n")
         var first := true
         for word in marks.Words() {
-            if word == "÷" || word == "×" {
-                continue
-            }
+            if word == "÷" || word == "×" { continue }
             if !first {
                 try source.Push(" ")
             }
@@ -50,7 +46,7 @@ BreakTest(a: &Arena, io: Io, path: str, cases: str, file: &BreakFile): fs.Error|
         }
         try source.Push("\n")
     }
-    try fs.WriteAll(io, try a.Fmt("{cases}/data/{f}", (cases, f: file.source)), source.Str().AsBytes())
-    try fs.WriteAll(io, try a.Fmt("{cases}/{f}", (cases, f: file.expected)), expected.Str().AsBytes())
+    try fs.WriteAll(io, try a.Fmt("{cases}/data/{file.source}"), source.Str().AsBytes())
+    try fs.WriteAll(io, try a.Fmt("{cases}/{file.expected}"), expected.Str().AsBytes())
     return kept
 }

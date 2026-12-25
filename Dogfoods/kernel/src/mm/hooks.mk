@@ -30,9 +30,7 @@ AlignPages(align: int): int {
 /// of the frame allocator; null when none are left, which the Heap reports
 /// as OutOfMemory.
 export extern MkPageAlloc(size: int, align: int): *u8 {
-    address := Allocate(PagesFor(size), AlignPages(align)) else {
-        return raw.Null[u8]()
-    }
+    address := Allocate(PagesFor(size), AlignPages(align)) else return raw.Null[u8]()
     _ = Allocations.Add(1)
     unsafe "the frame allocator just handed out these pages, which lie in the identity-mapped first GiB" {
         return raw.FromAddr[u8](uint(address))

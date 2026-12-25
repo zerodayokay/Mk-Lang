@@ -76,9 +76,11 @@ export MixInt(h: u64, x: i64): u64 {
 /// and folds it into the checksum. Fails with OutOfMemory when a list
 /// cannot grow; nothing is recorded then but what came before the failure.
 export Trades.Record(mut self, a: &Alloc, f: Fill): OutOfMemory!void {
-    try self.fills.Push(a, f)
-    try self.Rank(a, f)
-    try self.tape.Push(f)
+    try {
+        self.fills.Push(a, f)
+        self.Rank(a, f)
+        self.tape.Push(f)
+    }
     if self.tape.Len() > TapeLength {
         _ = self.tape.PopFront()
     }
@@ -103,9 +105,7 @@ export Trades.Record(mut self, a: &Alloc, f: Fill): OutOfMemory!void {
 /// sizes the earlier first.
 Trades.Rank(mut self, a: &Alloc, f: Fill): OutOfMemory!void {
     at := self.top.Search(&f, fn(x: &Fill, k: &Fill): bool { return x.qty >= k.qty })
-    if at >= TopFills {
-        return
-    }
+    if at >= TopFills { return }
     try self.top.Insert(a, at, f)
     if self.top.Len() > TopFills {
         _ = self.top.Remove(TopFills)
@@ -184,9 +184,7 @@ Busier(x: &Depth, y: &Depth): bool {
 /// ties. Empty for n <= 0. For n > 0, O(prices log(n + 1)) worst case and
 /// at most min(prices, 2n) rows in a. OutOfMemory if the buffer cannot fit.
 export Trades.Busiest(&self, a: &Arena, n: int): OutOfMemory!List[Depth] from a {
-    if n <= 0 {
-        return List[Depth].New(a)
-    }
+    if n <= 0 { return List[Depth].New(a) }
     prices := self.Prices()
     capacity := if n > prices / 2 { prices } else { 2 * n }
     var out := try List[Depth].WithCapacity(a, capacity)
@@ -228,9 +226,7 @@ export Trades.Quantity(&self): i64 {
 /// The volume-weighted average price in ticks, rounded down; none before
 /// the first fill.
 export Trades.Vwap(&self): ?i64 {
-    if self.traded == 0 {
-        return none
-    }
+    if self.traded == 0 { return none }
     return some(self.notional / self.traded)
 }
 

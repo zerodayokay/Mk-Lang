@@ -8,9 +8,7 @@ import std.vm
 extern CloseHandle(h: uint): i32
 
 export Mirror(sys: &System, backend: str, region: &vm.SharedRegion): vm.Error!vm.SharedRegion {
-    if backend != "mirror" {
-        return try Transfer(sys, region, backend == "push")
-    }
+    if backend != "mirror" { return try Transfer(sys, region, backend == "push") }
     pid := net.WinCurrentPid() else fail vm.Unsupported
     duplicate := net.DuplicateHandle(region.Handle(), pid) else fail OutOfMemory
     return try Adopt(duplicate)

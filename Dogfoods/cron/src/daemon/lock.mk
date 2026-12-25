@@ -26,17 +26,13 @@ export Lock(io: Io, path: str, wait: ?time.Duration): LockError!fs.File {
     var f := try fs.OpenWith(io, path, o)
     onerr f.Abandon()
     d := wait else {
-        if !try f.TryLock(io, fs.LockMode.Exclusive) {
-            fail Held
-        }
+        if !try f.TryLock(io, .Exclusive) { fail Held }
         return f
     }
     scope s := io.Scope() {
         s.CancelAfter(d)
-        f.Lock(io, fs.LockMode.Exclusive) else e {
-            if s.Expired() {
-                fail Held
-            }
+        f.Lock(io, .Exclusive) else e {
+            if s.Expired() { fail Held }
             fail e
         }
     }

@@ -86,23 +86,17 @@ export const MaxSteps: int = 100000
 
 // Num is the next word as an integer in lo..hi.
 Num(w: mut Words, lo: int, hi: int): ?int {
-    s := w.Next() else { return none }
-    v := s.ParseInt() else { return none }
-    if v < i64(lo) || v > i64(hi) {
-        return none
-    }
+    s := w.Next() else return none
+    v := s.ParseInt() else return none
+    if v < i64(lo) || v > i64(hi) { return none }
     return some(int(v))
 }
 
 OnOff(w: mut Words, line: int): Error!bool {
-    s := w.Next() else { fail BadScript(line: line, msg: "expected on or off") }
-    if s.Eq(&"on") {
-        return true
-    }
-    if s.Eq(&"off") {
-        return false
-    }
-    fail BadScript(line: line, msg: "expected on or off")
+    s := w.Next() else fail BadScript(line, msg: "expected on or off")
+    if s.Eq(&"on") { return true }
+    if s.Eq(&"off") { return false }
+    fail BadScript(line, msg: "expected on or off")
 }
 
 Rest(l: str, head: str): str from l {
@@ -110,36 +104,34 @@ Rest(l: str, head: str): str from l {
 }
 
 ParseKey(s: str, line: int): Error!KeyName {
-    if s.Eq(&"undo") { return KeyName.Undo }
-    if s.Eq(&"redo") { return KeyName.Redo }
-    if s.Eq(&"clear") { return KeyName.Clear }
-    if s.Eq(&"bigger") { return KeyName.Bigger }
-    if s.Eq(&"smaller") { return KeyName.Smaller }
-    if s.Eq(&"type") { return KeyName.Type }
-    if s.Eq(&"escape") { return KeyName.Escape }
-    if s.Eq(&"backspace") { return KeyName.Backspace }
+    if s.Eq(&"undo") { return .Undo }
+    if s.Eq(&"redo") { return .Redo }
+    if s.Eq(&"clear") { return .Clear }
+    if s.Eq(&"bigger") { return .Bigger }
+    if s.Eq(&"smaller") { return .Smaller }
+    if s.Eq(&"type") { return .Type }
+    if s.Eq(&"escape") { return .Escape }
+    if s.Eq(&"backspace") { return .Backspace }
     if s.Len() == 1 && s.Byte(0) >= 49 && s.Byte(0) <= 56 {
-        return KeyName.Palette(index: int(s.Byte(0)) - 49)
+        return .Palette(index: int(s.Byte(0)) - 49)
     }
-    fail BadScript(line: line, msg: "unknown key")
+    fail BadScript(line, msg: "unknown key")
 }
 
 ParseCursor(s: str, line: int): Error!CursorName {
-    if s.Eq(&"arrow") { return CursorName.Arrow }
-    if s.Eq(&"crosshair") { return CursorName.Crosshair }
-    if s.Eq(&"hand") { return CursorName.Hand }
-    if s.Eq(&"text") { return CursorName.Text }
-    if s.Eq(&"hidden") { return CursorName.Hidden }
-    fail BadScript(line: line, msg: "unknown cursor")
+    if s.Eq(&"arrow") { return .Arrow }
+    if s.Eq(&"crosshair") { return .Crosshair }
+    if s.Eq(&"hand") { return .Hand }
+    if s.Eq(&"text") { return .Text }
+    if s.Eq(&"hidden") { return .Hidden }
+    fail BadScript(line, msg: "unknown cursor")
 }
 
 // PathArg is the rest of the line after head: a file name with no spaces,
 // relative to the working directory.
 PathArg(l: str, head: str, line: int): Error!str from l {
     p := Rest(l, head)
-    if p.Len() == 0 || p.Find(" ").IsSome() {
-        fail BadScript(line: line, msg: "expected one file name")
-    }
+    if p.Len() == 0 || p.Find(" ").IsSome() { fail BadScript(line, msg: "expected one file name") }
     return p
 }
 
@@ -155,41 +147,52 @@ export Parse(a: &Arena, text: str into a): Error|OutOfMemory!Script from a, text
             none { raw }
         }
         l := cut.Trim()
-        if l.Len() == 0 {
-            continue
-        }
+        if l.Len() == 0 { continue }
         var w := l.Words()
-        head := w.Next() else { continue }
+        head := w.Next() else continue
         if sc.width == 0 {
             if !head.Eq(&"canvas") {
                 fail BadScript(line: line_no, msg: "the first step is canvas W H")
             }
-            sc.width = Num(mut w, 16, doc.MaxSide) else { fail BadScript(line: line_no, msg: "a canvas side is 16..2048") }
-            sc.height = Num(mut w, 16, doc.MaxSide) else { fail BadScript(line: line_no, msg: "a canvas side is 16..2048") }
+            sc.width = Num(mut w, 16, doc.MaxSide) else fail BadScript(
+                line: line_no,
+                msg: "a canvas side is 16..2048",
+            )
+            sc.height = Num(mut w, 16, doc.MaxSide) else fail BadScript(
+                line: line_no,
+                msg: "a canvas side is 16..2048",
+            )
             continue
         }
-        if sc.steps.Len() >= MaxSteps {
-            fail BadScript(line: line_no, msg: "too many steps")
-        }
+        if sc.steps.Len() >= MaxSteps { fail BadScript(line: line_no, msg: "too many steps") }
         side := doc.MaxSide
         kind := if head.Eq(&"color") {
-            r := Num(mut w, 0, 255) else { fail BadScript(line: line_no, msg: "a colour is 0..255") }
-            g := Num(mut w, 0, 255) else { fail BadScript(line: line_no, msg: "a colour is 0..255") }
-            b := Num(mut w, 0, 255) else { fail BadScript(line: line_no, msg: "a colour is 0..255") }
+            r := Num(mut w, 0, 255) else fail BadScript(line: line_no, msg: "a colour is 0..255")
+            g := Num(mut w, 0, 255) else fail BadScript(line: line_no, msg: "a colour is 0..255")
+            b := Num(mut w, 0, 255) else fail BadScript(line: line_no, msg: "a colour is 0..255")
             StepKind.Color(r: Trunc[u8](r), g: Trunc[u8](g), b: Trunc[u8](b))
         } else if head.Eq(&"brush") {
-            StepKind.Brush(radius: Num(mut w, 1, doc.MaxRadius) else { fail BadScript(line: line_no, msg: "a radius is 1..64") })
+            StepKind.Brush(radius: Num(mut w, 1, doc.MaxRadius) else fail BadScript(
+                line: line_no,
+                msg: "a radius is 1..64",
+            ))
         } else if head.Eq(&"move") {
-            x := Num(mut w, 0, sc.width - 1) else { fail BadScript(line: line_no, msg: "a point lies on the canvas") }
-            y := Num(mut w, 0, sc.height - 1) else { fail BadScript(line: line_no, msg: "a point lies on the canvas") }
-            StepKind.Move(x: x, y: y)
+            x := Num(mut w, 0, sc.width - 1) else fail BadScript(
+                line: line_no,
+                msg: "a point lies on the canvas",
+            )
+            y := Num(mut w, 0, sc.height - 1) else fail BadScript(
+                line: line_no,
+                msg: "a point lies on the canvas",
+            )
+            StepKind.Move(x, y)
         } else if head.Eq(&"touch") {
             action := w.Next() else fail BadScript(line: line_no, msg: "touch PHASE ID X Y")
             phase := match action {
                 "begin" { window.TouchPhase.Begin }
-                "move" { window.TouchPhase.Move }
-                "end" { window.TouchPhase.End }
-                "cancel" { window.TouchPhase.Cancel }
+                "move" { .Move }
+                "end" { .End }
+                "cancel" { .Cancel }
                 _ { fail BadScript(line: line_no, msg: "touch expects begin, move, end or cancel") }
             }
             id := Num(mut w, 0, 65535) else fail BadScript(
@@ -214,17 +217,21 @@ export Parse(a: &Arena, text: str into a): Error|OutOfMemory!Script from a, text
         } else if head.Eq(&"up") {
             StepKind.Up
         } else if head.Eq(&"key") {
-            k := w.Next() else { fail BadScript(line: line_no, msg: "key NAME") }
+            k := w.Next() else fail BadScript(line: line_no, msg: "key NAME")
             StepKind.Key(name: try ParseKey(k, line_no))
         } else if head.Eq(&"text") {
             t := Rest(l, head)
-            if t.Len() == 0 {
-                fail BadScript(line: line_no, msg: "text TEXT")
-            }
+            if t.Len() == 0 { fail BadScript(line: line_no, msg: "text TEXT") }
             StepKind.Text(s: t)
         } else if head.Eq(&"resize") {
-            rw := Num(mut w, 16, side) else { fail BadScript(line: line_no, msg: "a window side is 16..2048") }
-            rh := Num(mut w, 16, side) else { fail BadScript(line: line_no, msg: "a window side is 16..2048") }
+            rw := Num(mut w, 16, side) else fail BadScript(
+                line: line_no,
+                msg: "a window side is 16..2048",
+            )
+            rh := Num(mut w, 16, side) else fail BadScript(
+                line: line_no,
+                msg: "a window side is 16..2048",
+            )
             StepKind.Resize(width: rw, height: rh)
         } else if head.Eq(&"minimize") {
             StepKind.Minimize
@@ -233,7 +240,7 @@ export Parse(a: &Arena, text: str into a): Error|OutOfMemory!Script from a, text
         } else if head.Eq(&"focus") {
             StepKind.Focus(on: try OnOff(mut w, line_no))
         } else if head.Eq(&"cursor") {
-            c := w.Next() else { fail BadScript(line: line_no, msg: "cursor NAME") }
+            c := w.Next() else fail BadScript(line: line_no, msg: "cursor NAME")
             StepKind.Cursor(name: try ParseCursor(c, line_no))
         } else if head.Eq(&"fullscreen") {
             StepKind.Fullscreen(on: try OnOff(mut w, line_no))
@@ -244,23 +251,27 @@ export Parse(a: &Arena, text: str into a): Error|OutOfMemory!Script from a, text
         } else if head.Eq(&"snapshot") {
             StepKind.Snapshot(path: try PathArg(l, head, line_no))
         } else if head.Eq(&"expect") {
-            what := w.Next() else { fail BadScript(line: line_no, msg: "expect WHAT") }
+            what := w.Next() else fail BadScript(line: line_no, msg: "expect WHAT")
             if what.Eq(&"strokes") {
-                n := Num(mut w, 0, doc.MaxStrokes) else { fail BadScript(line: line_no, msg: "expect strokes N undone M") }
-                u := w.Next() else { fail BadScript(line: line_no, msg: "expect strokes N undone M") }
+                n := Num(mut w, 0, doc.MaxStrokes) else fail BadScript(
+                    line: line_no,
+                    msg: "expect strokes N undone M",
+                )
+                u := w.Next() else fail BadScript(line: line_no, msg: "expect strokes N undone M")
                 if !u.Eq(&"undone") {
                     fail BadScript(line: line_no, msg: "expect strokes N undone M")
                 }
-                m := Num(mut w, 0, doc.MaxStrokes) else { fail BadScript(line: line_no, msg: "expect strokes N undone M") }
+                m := Num(mut w, 0, doc.MaxStrokes) else fail BadScript(
+                    line: line_no,
+                    msg: "expect strokes N undone M",
+                )
                 StepKind.ExpectCounts(strokes: n, undone: m)
             } else if what.Eq(&"hash") {
-                hx := w.Next() else { fail BadScript(line: line_no, msg: "expect hash HEX") }
-                if hx.Len() != 64 {
-                    fail BadScript(line: line_no, msg: "a hash is 64 hex digits")
-                }
+                hx := w.Next() else fail BadScript(line: line_no, msg: "expect hash HEX")
+                if hx.Len() != 64 { fail BadScript(line: line_no, msg: "a hash is 64 hex digits") }
                 StepKind.ExpectHash(hex: hx)
             } else if what.Eq(&"held") {
-                h := w.Next() else { fail BadScript(line: line_no, msg: "expect held left|none") }
+                h := w.Next() else fail BadScript(line: line_no, msg: "expect held left|none")
                 if !h.Eq(&"left") && !h.Eq(&"none") {
                     fail BadScript(line: line_no, msg: "expect held left|none")
                 }
@@ -279,10 +290,8 @@ export Parse(a: &Arena, text: str into a): Error|OutOfMemory!Script from a, text
         } else {
             fail BadScript(line: line_no, msg: "unknown step")
         }
-        try sc.steps.Push(Step(line: line_no, kind: kind))
+        try sc.steps.Push(Step(line: line_no, kind))
     }
-    if sc.width == 0 {
-        fail BadScript(line: line_no + 1, msg: "the first step is canvas W H")
-    }
+    if sc.width == 0 { fail BadScript(line: line_no + 1, msg: "the first step is canvas W H") }
     return sc
 }

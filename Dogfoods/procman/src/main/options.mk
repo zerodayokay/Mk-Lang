@@ -103,9 +103,9 @@ Configure(sys: &System, opts: &Options): WriteError!?Config from sys, opts {
             match e {
                 toml.Invalid(problem, line, column, ..) {
                     try sys.PrintErr("procman: {path}:{line}:{column}: {why}\n",
-                        (path, line, column, why: problem.Message()))
+                        (why: problem.Message()))
                 }
-                _ { try sys.PrintErr("procman: {path}: {e}\n", (path, e)) }
+                _ { try sys.PrintErr("procman: {path}: {e}\n") }
             }
             return none
         }
@@ -130,7 +130,7 @@ Configure(sys: &System, opts: &Options): WriteError!?Config from sys, opts {
         file,
         environment: &environment,
         arguments: &arguments,
-        unknown: config.Unknown.Reject,
+        unknown: .Reject,
     )
     defaults := Preferences(procfile: "Procfile", run_dir: ".procman", log_level: "info",
         workers: 2, tail_memory: 65536, stop_after: none, status: none)
@@ -139,20 +139,17 @@ Configure(sys: &System, opts: &Options): WriteError!?Config from sys, opts {
             OutOfMemory { try sys.PrintErr("procman: out of memory\n") }
             config.Invalid(problem, source, field, line, column, ..) {
                 name := Preferences.SettingName(field) else { "setting" }
-                if source == config.Source.File {
+                if source == .File {
                     path := opts.config.Must()
                     try sys.PrintErr("procman: {path}:{line}:{column}: {name}: {why}\n",
-                        (path, line, column, name, why: problem.Message()))
+                        (why: problem.Message()))
                 } else {
                     match name {
                         "log_level" { try sys.PrintErr("procman: --log-level takes debug, info, warn or error\n") }
                         "workers" { try sys.PrintErr("procman: --workers takes 1 to 64\n") }
                         "tail_memory" { try sys.PrintErr("procman: --tail-memory takes 0 to 67108864 bytes\n") }
                         "stop_after" { try sys.PrintErr("procman: --stop-after takes 0 to 9223372036854 milliseconds\n") }
-                        _ { try sys.PrintErr(
-                            "procman: {name}: {why}\n",
-                            (name, why: problem.Message()),
-                        ) }
+                        _ { try sys.PrintErr("procman: {name}: {why}\n", (why: problem.Message())) }
                     }
                 }
             }
@@ -165,9 +162,9 @@ Configure(sys: &System, opts: &Options): WriteError!?Config from sys, opts {
     }
     level := match pref.log_level {
         "debug" { log.Level.Debug }
-        "warn" { log.Level.Warn }
-        "error" { log.Level.Error }
-        _ { log.Level.Info }
+        "warn" { .Warn }
+        "error" { .Error }
+        _ { .Info }
     }
     command := if opts.command.Len() > 0 { opts.command[0] } else { "help" }
     rest := if opts.command.Len() > 0 { opts.command[1..] } else { opts.command }

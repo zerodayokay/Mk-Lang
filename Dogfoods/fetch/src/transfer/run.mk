@@ -63,10 +63,7 @@ export RunIn(
             tries += 1
             Attempt(&a, c, io, job, al, res) else e {
                 if s.Expired() {
-                    text := a.Fmt(
-                        "timed out after {tries} attempt(s)",
-                        (tries),
-                    ) else { "timed out" }
+                    text := a.Fmt("timed out after {tries} attempt(s)") else { "timed out" }
                     Report(al, res, job, 28, text)
                     return
                 }
@@ -79,29 +76,23 @@ export RunIn(
                 }
                 // sleep no longer than the deadline leaves: past it the retry could not run
                 wait := job.retry_delay
-                if left := s.Remaining() {
-                    if left.Nanos() <= wait.Nanos() {
-                        Report(
-                            al,
-                            res,
-                            job,
-                            28,
-                            a.Fmt(
-                                "{text}; giving up after {tries} attempt(s), as the next would start past --max-time",
-                                (text, tries),
-                            ) else { "giving up" },
-                        )
-                        return
-                    }
+                if left := s.Remaining(), left.Nanos() <= wait.Nanos() {
+                    Report(
+                        al,
+                        res,
+                        job,
+                        28,
+                        a.Fmt(
+                            "{text}; giving up after {tries} attempt(s), as the next would start past --max-time",
+                        ) else { "giving up" },
+                    )
+                    return
                 }
                 Note(
                     al,
                     res,
                     job,
-                    a.Fmt(
-                        "attempt {tries} failed: {text}; retrying",
-                        (tries, text),
-                    ) else { "retrying" },
+                    a.Fmt("attempt {tries} failed: {text}; retrying") else { "retrying" },
                 )
                 io.Sleep(wait) else {
                     Report(al, res, job, 28, "timed out while waiting to retry")
@@ -130,13 +121,11 @@ Attempt(
     res: mut Outcome,
 ): Failure!void *job into a {
     var u := try url.Parse(a, job.link, none)
-    if job.h3_only && u.Scheme() != "https" {
-        fail Http3Required
-    }
+    if job.h3_only && u.Scheme() != "https" { fail Http3Required }
     if job.query.Len() > 0 {
         q := u.Query()
-        joined := if q.Len() > 1 { try a.Fmt("{q}&{job.query}", (q, job)) } else { job.query }
-        u = try u.Set(a, url.Part.Search, joined)
+        joined := if q.Len() > 1 { try a.Fmt("{q}&{job.query}") } else { job.query }
+        u = try u.Set(a, .Search, joined)
     }
     var headers := List[http.Header].New(a)
     for h in job.headers {
@@ -149,16 +138,14 @@ Attempt(
         try headers.Push(http.Header(name: "If-Modified-Since", value: v))
     }
     var resume_from: i64 = 0
-    if path := job.output {
-        if job.resume {
-            try headers.Push(http.Header(name: "Accept-Encoding", value: "identity"))
-            resume_from = try Existing(io, path)
-            if resume_from > 0 {
-                try headers.Push(http.Header(
-                    name: "Range",
-                    value: try a.Fmt("bytes={resume_from}-", (resume_from)),
-                ))
-            }
+    if path := job.output, job.resume {
+        try headers.Push(http.Header(name: "Accept-Encoding", value: "identity"))
+        resume_from = try Existing(io, path)
+        if resume_from > 0 {
+            try headers.Push(http.Header(
+                name: "Range",
+                value: try a.Fmt("bytes={resume_from}-"),
+            ))
         }
     }
     method := if job.method.Len() > 0 { job.method } else if job.head { "HEAD" } else if job.body.Len() > 0 || job.data_file.IsSome() { "POST" } else { "GET" }
@@ -188,7 +175,7 @@ Attempt(
         }
     } else {
         reply := try c.Fetch(a, io, &req)
-        try Received(a, al, res, job, http.HttpVersion.Http11, reply.status, reply.headers)
+        try Received(a, al, res, job, .Http11, reply.status, reply.headers)
         if !job.head {
             try PrintBody(a, al, res, job, reply.body)
         }
@@ -203,7 +190,7 @@ Do(
     req: &http.ClientRequest,
 ): Failure!http.Exchange from a, c {
     x := try c.Do(a, io, req)
-    if job.h3_only && x.Version() != http.HttpVersion.Http3 {
+    if job.h3_only && x.Version() != .Http3 {
         x.Abandon()
         fail Http3Required
     }
@@ -231,9 +218,7 @@ Upload(
     var body := f.Reader(io, mut buf[..])
     var x := try c.DoStreaming(a, io, req, mut body, len)
     onerr x.Abandon()
-    if job.h3_only && x.Version() != http.HttpVersion.Http3 {
-        fail Http3Required
-    }
+    if job.h3_only && x.Version() != .Http3 { fail Http3Required }
     try f.Close(io)
     try Received(a, al, res, job, x.Version(), x.status, x.headers)
     data := try Collect(a, mut x, none)
@@ -250,7 +235,6 @@ PrintBody(a: &Arena, al: &Alloc, res: mut Outcome, job: &Job, data: []u8): OutOf
             job,
             a.Fmt(
                 "binary body of {n} bytes not shown; save it with -o FILE",
-                (n),
             ) else { "binary body not shown" },
         )
         return
@@ -271,9 +255,7 @@ Collect(a: &Arena, x: mut http.Exchange, limit: ?int): Failure![]u8 from a {
             if n == max {
                 var extra: [1]u8 = [0]
                 got := try body.Read(mut extra[..])
-                if got > 0 {
-                    fail http.TooLarge
-                }
+                if got > 0 { fail http.TooLarge }
                 break
             }
             bigger := try a.Slice[u8](n + math.Min(n, max - n))
@@ -281,14 +263,10 @@ Collect(a: &Arena, x: mut http.Exchange, limit: ?int): Failure![]u8 from a {
             data = bigger
         }
         got := body.Read(mut data[n..]) else {
-            if limit.IsSome() {
-                fail ReadError
-            }
+            if limit.IsSome() { fail ReadError }
             fail Truncated(got: i64(n))
         }
-        if got == 0 {
-            break
-        }
+        if got == 0 { break }
         n += got
     }
     return data[..n]
@@ -347,7 +325,7 @@ Save(
     }
     var f := try fs.OpenWith(io, path, opts)
     onerr f.Abandon()
-    if expected.IsSome() && (try f.Seek(io, 0, fs.Whence.End)) != from { fail WrongRange }
+    if expected.IsSome() && (try f.Seek(io, 0, .End)) != from { fail WrongRange }
     var buf: [BodyBuffer]u8 = Zero()
     var body := x.Body(mut buf[..])
     CopyResponse(io, mut body, mut f, expected) else e {
@@ -357,9 +335,11 @@ Save(
         try f.Close(io.NoCancel())
         fail e
     }
-    try f.Close(io)
-    try x.Close(io)
-    try Summary(a, io, al, res, job, path, if expected.IsSome() { "resumed" } else { "saved" })
+    try {
+        f.Close(io)
+        x.Close(io)
+        Summary(a, io, al, res, job, path, if expected.IsSome() { "resumed" } else { "saved" })
+    }
 }
 
 // A response without Content-Length can still promise an exact suffix.
@@ -370,15 +350,11 @@ CopyResponse(io: Io, body: mut Reader, f: mut fs.File, expected: ?i64): Failure!
     for {
         n := body.Read(mut chunk[..]) else fail Truncated(got)
         if n == 0 { break }
-        if left := expected {
-            if i64(n) > left - got { fail WrongRange }
-        }
+        if left := expected, i64(n) > left - got { fail WrongRange }
         try f.WriteAll(io, chunk[..n])
         got += i64(n)
     }
-    if want := expected {
-        if got != want { fail Truncated(got) }
-    }
+    if want := expected, got != want { fail Truncated(got) }
 }
 
 // Summary reports a saved file by its size and CRC-32, read back from disk.
@@ -391,9 +367,7 @@ Summary(
     path: str,
     how: str,
 ): fs.Error|OutOfMemory!void {
-    if job.silent {
-        return
-    }
+    if job.silent { return }
     var f := try fs.Open(io, path)
     onerr f.Abandon()
     var crc := hash.Crc32State.New()
@@ -401,9 +375,7 @@ Summary(
     var buf: [BodyBuffer]u8 = [0; BodyBuffer]
     for {
         n := try f.Read(io, mut buf[..])
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         crc.Bytes(buf[..n])
         size += i64(n)
     }
@@ -411,7 +383,7 @@ Summary(
     sum := crc.Sum()
     try res.out.Push(
         al,
-        try a.Fmt("{how} {path}: {size} bytes, crc32 {sum:08x}\n", (how, path, size, sum)),
+        try a.Fmt("{how} {path}: {size} bytes, crc32 {sum:08x}\n"),
     )
 }
 
@@ -429,7 +401,7 @@ Received(
 ): Failure!void {
     for value in http.Values(headers, "Set-Cookie") {
         if value.Len() > cookie.MaxCookieBytes { continue }
-        try res.cookies.Push(al, try a.Fmt("{value}\n", (value)))
+        try res.cookies.Push(al, try a.Fmt("{value}\n"))
     }
     protocol := match version {
         .Http2 { "HTTP/2" }
@@ -437,32 +409,30 @@ Received(
         _ { "HTTP/1.1" }
     }
     if job.include || job.head {
-        try res.out.Push(al, try a.Fmt("{protocol} {status}\n", (protocol, status)))
+        try res.out.Push(al, try a.Fmt("{protocol} {status}\n"))
         for h in headers {
             if !h.name.StartsWith(":") {
-                try res.out.Push(al, try a.Fmt("{h.name}: {h.value}\n", (h)))
+                try res.out.Push(al, try a.Fmt("{h.name}: {h.value}\n"))
             }
         }
         try res.out.Push(al, "\n")
     }
     if job.verbose {
         if job.versioned {
-            try res.err.Push(al, try a.Fmt("< {protocol} {status}\n", (protocol, status)))
+            try res.err.Push(al, try a.Fmt("< {protocol} {status}\n"))
         } else {
-            try res.err.Push(al, try a.Fmt("< {status}\n", (status)))
+            try res.err.Push(al, try a.Fmt("< {status}\n"))
         }
     }
-    if job.fail_status && status >= 400 {
-        fail Refused(status)
-    }
+    if job.fail_status && status >= 400 { fail Refused(status) }
 }
 
 // Verbose writes the request line and headers to res's error text.
 Verbose(a: &Arena, al: &Alloc, res: mut Outcome, req: &http.ClientRequest, path: str) {
-    line := a.Fmt("> {req.method} {path}\n", (req, path)) else return
+    line := a.Fmt("> {req.method} {path}\n") else return
     res.err.Push(al, line) else {}
     for h in req.headers {
-        text := a.Fmt("> {h.name}: {h.value}\n", (h)) else return
+        text := a.Fmt("> {h.name}: {h.value}\n") else return
         res.err.Push(al, text) else {}
     }
 }
@@ -479,9 +449,7 @@ Report(al: &Alloc, res: mut Outcome, job: &Job, code: int, text: str) {
 
 // Note adds an informational line, unless --silent.
 Note(al: &Alloc, res: mut Outcome, job: &Job, text: str) {
-    if job.silent {
-        return
-    }
+    if job.silent { return }
     res.err.Push(al, "fetch: ") else {}
     res.err.Push(al, job.shown) else {}
     res.err.Push(al, ": ") else {}
@@ -499,11 +467,11 @@ Note(al: &Alloc, res: mut Outcome, job: &Job, text: str) {
 /// streamed body a redirect asks for again, 27 a response past
 /// --max-memory.
 Describe(a: &Arena, e: Failure): (code: int, text: str) from a {
-    text := a.Fmt("{e}", (e)) else { "error" }
+    text := a.Fmt("{e}") else { "error" }
     return match e {
         url.BadUrl | url.BadHost | url.IdnaUnsupported | http.BadUrl { (
             code: 3,
-            text: a.Fmt("bad URL: {e}", (e)) else { text },
+            text: a.Fmt("bad URL: {e}") else { text },
         ) }
         net.InvalidAddress { (code: 6, text: "could not resolve or parse the host") }
         net.Refused | net.Unreachable { (code: 7, text: "connection refused") }
@@ -511,22 +479,21 @@ Describe(a: &Arena, e: Failure): (code: int, text: str) from a {
         WrongRange { (code: 33, text: "the response does not match the saved byte range") }
         Truncated(got) { (
             code: 18,
-            text: a.Fmt("transfer closed after {got} body bytes", (got)) else { "transfer closed" },
+            text: a.Fmt("transfer closed after {got} body bytes") else { "transfer closed" },
         ) }
         Refused(status) { (
             code: 22,
-            text: a.Fmt("the server answered {status}", (status)) else { "error status" },
+            text: a.Fmt("the server answered {status}") else { "error status" },
         ) }
         http.ProxyRefused(code) { (
             code: 56,
             text: a.Fmt(
                 "proxy refused CONNECT with HTTP status {code}",
-                (code),
             ) else { "proxy refused CONNECT" },
         ) }
         http.Status(code) { (
             code: 22,
-            text: a.Fmt("the server answered {code}", (code)) else { "error status" },
+            text: a.Fmt("the server answered {code}") else { "error status" },
         ) }
         time.TimedOut { (code: 28, text: "timed out") }
         net.SecureFailed(why) { Secure(why) }
@@ -537,10 +504,7 @@ Describe(a: &Arena, e: Failure): (code: int, text: str) from a {
         ) }
         LocalFile(why) { (
             code: 26,
-            text: a.Fmt(
-                "cannot read the body file: {why}",
-                (why),
-            ) else { "cannot read the body file" },
+            text: a.Fmt("cannot read the body file: {why}") else { "cannot read the body file" },
         ) }
         Closed { (code: 52, text: "the server closed the connection without a reply") }
         net.Reset | ReadError { (code: 56, text: "the connection failed while receiving") }
@@ -551,7 +515,7 @@ Describe(a: &Arena, e: Failure): (code: int, text: str) from a {
         OutOfMemory { (code: 27, text: "out of memory: the response does not fit in --max-memory") }
         fs.NotFound | fs.Denied | fs.IsDirectory | fs.NotDirectory | fs.NoSpace | fs.InvalidPath | fs.Exists { (
             code: 23,
-            text: a.Fmt("cannot write the output file: {e}", (e)) else { text },
+            text: a.Fmt("cannot write the output file: {e}") else { text },
         ) }
         _ { (code: 1, text) }
     }

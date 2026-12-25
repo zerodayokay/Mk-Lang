@@ -179,9 +179,7 @@ ParseArgs(args: []str, err: mut Writer): BadArgs!Options from args {
         }
         o.path = some(arg)
     }
-    if o.help {
-        return o
-    }
+    if o.help { return o }
     if o.command == "" {
         Complain(err, "no command given", "")
         fail BadArgs(at: 0)
@@ -200,54 +198,40 @@ ParseArgs(args: []str, err: mut Writer): BadArgs!Options from args {
 /// Writes `error: <first><second>` and a pointer to --help. A failed write
 /// to standard error leaves nothing else to report to.
 Complain(err: mut Writer, first: str, second: str) {
-    Print(
-        err,
-        "error: {first}{second}\nrun 'orderbook --help' for usage\n",
-        (first, second),
-    ) else {}
+    Print(err, "error: {first}{second}\nrun 'orderbook --help' for usage\n") else {}
 }
 
 Count(s: str, out: mut ?int, min: int): bool {
     n := s.ParseInt() else return false
-    if n < i64(min) || n > 1_000_000_000_000 {
-        return false
-    }
+    if n < i64(min) || n > 1_000_000_000_000 { return false }
     *out = some(Cast[int](n))
     return true
 }
 
 Seed(s: str, out: mut u64): bool {
     n := s.ParseInt() else return false
-    if n < 0 {
-        return false
-    }
+    if n < 0 { return false }
     *out = Cast[u64](n)
     return true
 }
 
 Positive(s: str, out: mut int): bool {
     var v: ?int = none
-    if !Count(s, mut v, 1) {
-        return false
-    }
+    if !Count(s, mut v, 1) { return false }
     *out = v.Must() // Count set it
     return true
 }
 
 NonNegative(s: str, out: mut int): bool {
     var v: ?int = none
-    if !Count(s, mut v, 0) {
-        return false
-    }
+    if !Count(s, mut v, 0) { return false }
     *out = v.Must() // Count set it
     return true
 }
 
 AccountArg(s: str, out: mut ?u32): bool {
     n := s.ParseInt() else return false
-    if n < 0 || n > 0xffffffff {
-        return false
-    }
+    if n < 0 || n > 0xffffffff { return false }
     *out = some(Cast[u32](n))
     return true
 }
@@ -256,9 +240,7 @@ BandArg(s: str, out: mut ?(lo: i64, hi: i64)): bool {
     colon := s.Find(":") else return false
     lo := feed.Price(s[..colon], 0, 0) else return false
     hi := feed.Price(s[colon + 1..], 0, 0) else return false
-    if lo > hi {
-        return false
-    }
+    if lo > hi { return false }
     *out = some((lo, hi))
     return true
 }

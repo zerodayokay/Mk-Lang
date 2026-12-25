@@ -48,9 +48,7 @@ Dups(c: &Ctx, a: &Arena, path: str, m: &archive.Manifest): Error!void {
     // next[i] is the file after entry i with the same contents
     next := try a.Slice[int](entries.Len())
     for i in 0..entries.Len() {
-        if entries[i].is_dir {
-            continue
-        }
+        if entries[i].is_dir { continue }
         g := try groups.Ensure(
             Content(digest: entries[i].digest),
             Group(first: i, last: i, count: 0),
@@ -66,24 +64,20 @@ Dups(c: &Ctx, a: &Arena, path: str, m: &archive.Manifest): Error!void {
     var spare: i64 = 0
     for i in 0..entries.Len() {
         e := &entries[i]
-        if e.is_dir {
-            continue
-        }
+        if e.is_dir { continue }
         g := groups.Get(&Content(digest: e.digest)) else continue
-        if g.first != i || g.count < 2 {
-            continue
-        }
+        if g.first != i || g.count < 2 { continue }
         sets += 1
         copies += g.count - 1
         spare += e.size * i64(g.count - 1)
         try c.sys.Print(
-            "= {n} files of {e.size} bytes, blake3 {d}\n",
-            (n: g.count, e, d: hex.Hex(bytes: e.digest[..8])),
+            "= {g.count} files of {e.size} bytes, blake3 {d}\n",
+            (d: hex.Hex(bytes: e.digest[..8])),
         )
         var j := i
         for _ in 0..g.count {
             f := &entries[j]
-            try c.sys.Print("  {f.path}\n", (f))
+            try c.sys.Print("  {f.path}\n")
             j = next[j]
         }
     }
@@ -93,6 +87,5 @@ Dups(c: &Ctx, a: &Arena, path: str, m: &archive.Manifest): Error!void {
     }
     try c.sys.Print(
         "{sets} sets of files with the same contents; the {copies} copies hold {spare} bytes\n",
-        (sets, copies, spare),
     )
 }

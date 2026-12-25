@@ -4,12 +4,7 @@
 
 /// Whether parsing `line` fails with `KeyTooLong`.
 TooLong(line: str, b: &Bounds): bool {
-    _ = Parse(line, b) else e {
-        return match e {
-            KeyTooLong { true }
-            _ { false }
-        }
-    }
+    _ = Parse(line, b) else e return e is KeyTooLong
     return false
 }
 
@@ -40,9 +35,7 @@ test "ParseReply reads an array header and refuses a bad integer" {
             Assert(false)
         }
     }
-    bad := ParseReply(":x") else {
-        return
-    }
+    bad := ParseReply(":x") else return
     _ = bad
     Assert(false)
 }

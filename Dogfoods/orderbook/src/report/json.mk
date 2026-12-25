@@ -126,11 +126,11 @@ export LevelsJson(a: &Arena, xs: []book.Depth): OutOfMemory!List[LevelJson] from
 export FillsJson(a: &Arena, xs: []book.Fill): OutOfMemory!List[FillJson] from a {
     var out := List[FillJson].New(a)
     for f in xs {
-        side := if f.side == book.Side.Buy { "buy" } else { "sell" }
+        side := if f.side == .Buy { "buy" } else { "sell" }
         try out.Push(FillJson(
             ts: f.ts,
-            taker: try a.Fmt("{id}", (id: f.taker)),
-            maker: try a.Fmt("{id}", (id: f.maker)),
+            taker: try a.Fmt("{f.taker}"),
+            maker: try a.Fmt("{f.maker}"),
             side,
             price: try book.PriceText(a, f.price),
             qty: f.qty,
@@ -163,9 +163,7 @@ export AccountsJson(
 ): OutOfMemory!List[AccountJson] from a {
     var out := List[AccountJson].New(a)
     for i, r in xs {
-        if i == limit {
-            break
-        }
+        if i == limit { break }
         try out.Push(AccountJson(
             account: i64(r.account),
             bought: r.bought,

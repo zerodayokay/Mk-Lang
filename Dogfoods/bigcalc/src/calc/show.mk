@@ -44,7 +44,7 @@ Machine.Show(&self, a: &Arena, out: mut Writer, stack: mut List[big.Int], tok: T
         "i64" {
             try Need(stack.Len(), c, 1)
             if n := stack[stack.Len() - 1].ToI64() {
-                try Print(out, "{n}\n", (n))
+                try Print(out, "{n}\n")
             } else {
                 try Print(out, "does not fit in i64\n")
             }
@@ -53,19 +53,19 @@ Machine.Show(&self, a: &Arena, out: mut Writer, stack: mut List[big.Int], tok: T
             try Need(stack.Len(), c, 1)
             x := stack[stack.Len() - 1].ToF64()
             bits := x.Bits()
-            try Print(out, "{x} (bits {bits:016x})\n", (x, bits))
+            try Print(out, "{x} (bits {bits:016x})\n")
         }
         "bytes" {
             try Need(stack.Len(), c, 1)
             raw := try stack[stack.Len() - 1].Bytes(a)
             hex := try encoding.HexEncode(a, raw)
-            try Print(out, "bytes:{hex}\n", (hex))
+            try Print(out, "bytes:{hex}\n")
         }
         "b64" {
             try Need(stack.Len(), c, 1)
             raw := try stack[stack.Len() - 1].Bytes(a)
             text := try encoding.Base64Encode(a, raw, encoding.Base64)
-            try Print(out, "b64:{text}\n", (text))
+            try Print(out, "b64:{text}\n")
         }
         "der" {
             // the DER INTEGER of the magnitude (X.690 8.3), as a key's modulus is written
@@ -75,24 +75,22 @@ Machine.Show(&self, a: &Arena, out: mut Writer, stack: mut List[big.Int], tok: T
             // one primitive element and nothing left open: Bytes cannot fail
             der := w.Bytes().Must()
             hex := try encoding.HexEncode(a, der)
-            try Print(out, "der:{hex}\n", (hex))
+            try Print(out, "der:{hex}\n")
         }
         "words" {
             try Need(stack.Len(), c, 1)
             top := &stack[stack.Len() - 1]
             sign := if top.Sign() < 0 { "-" } else { "+" }
-            try Print(out, "{sign}", (sign))
+            try Print(out, "{sign}")
             for w in top.Words() {
-                try Print(out, " {w:016x}", (w))
+                try Print(out, " {w:016x}")
             }
             try out.Str("\n")
         }
         "vars" {
             for name in try self.Names(a) {
-                v := try self.Recall(a, name) else {
-                    continue
-                }
-                try Print(out, "{name} = ", (name))
+                v := try self.Recall(a, name) else continue
+                try Print(out, "{name} = ")
                 try PrintValue(a, out, &v, base)
             }
         }

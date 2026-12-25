@@ -105,33 +105,21 @@ export Jar.Header(
 ): OutOfMemory!?str from a {
     var t := Text.New(a)
     for c in self.cookies {
-        if e := c.expires {
-            if e.Unix() <= now.Unix() {
-                continue
-            }
-        }
-        if c.secure && !secure {
-            continue
-        }
-        if c.host_only && !ascii.EqualFold(c.domain.AsBytes(), host.AsBytes()) {
-            continue
-        }
-        if !c.host_only && !httpkit.CookieDomainMatch(host, c.domain) {
-            continue
-        }
-        if !httpkit.CookiePathMatch(path, c.path) {
-            continue
-        }
+        if e := c.expires, e.Unix() <= now.Unix() { continue }
+        if c.secure && !secure { continue }
+        if c.host_only && !ascii.EqualFold(c.domain.AsBytes(), host.AsBytes()) { continue }
+        if !c.host_only && !httpkit.CookieDomainMatch(host, c.domain) { continue }
+        if !httpkit.CookiePathMatch(path, c.path) { continue }
         if t.Str().Len() > 0 {
             try t.Push("; ")
         }
-        try t.Push(c.name)
-        try t.Push("=")
-        try t.Push(c.value)
+        try {
+            t.Push(c.name)
+            t.Push("=")
+            t.Push(c.value)
+        }
     }
-    if t.Str().Len() == 0 {
-        return none
-    }
+    if t.Str().Len() == 0 { return none }
     return some(t.Done())
 }
 
@@ -153,28 +141,18 @@ export Jar.Load(mut self, a: &Arena into self, io: Io, path: str, now: time.Time
             line = line[10..]
             http_only = true
         }
-        if line.Trim().Len() == 0 || line.StartsWith("#") {
-            continue
-        }
+        if line.Trim().Len() == 0 || line.StartsWith("#") { continue }
         var f: [7]str = [""; 7]
         var count := 0
         for field in line.Split("\t") {
-            if count == 7 {
-                fail BadJar(line: n)
-            }
+            if count == 7 { fail BadJar(line: n) }
             f[count] = field
             count += 1
         }
-        if count != 7 {
-            fail BadJar(line: n)
-        }
+        if count != 7 { fail BadJar(line: n) }
         stamp := f[4].ParseInt() else fail BadJar(line: n)
         expires: ?time.Time = if stamp == 0 { none } else { some(time.FromUnix(stamp, 0)) }
-        if t := expires {
-            if t.Unix() <= now.Unix() {
-                continue
-            }
-        }
+        if t := expires, t.Unix() <= now.Unix() { continue }
         domain := if f[0].StartsWith(".") { f[0][1..] } else { f[0] }
         try self.cookies.Push(Cookie(
             name: f[5],
@@ -198,9 +176,7 @@ export Jar.Save(&self, a: &Arena, io: Io, path: str, now: time.Time): fs.Error|O
     for c in self.cookies {
         var stamp: i64 = 0
         if e := c.expires {
-            if e.Unix() <= now.Unix() {
-                continue
-            }
+            if e.Unix() <= now.Unix() { continue }
             stamp = e.Unix()
         }
         prefix := if c.http_only { "#HttpOnly_" } else { "" }

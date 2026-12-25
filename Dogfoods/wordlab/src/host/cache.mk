@@ -48,9 +48,7 @@ CheckDirectory(region: mut vm.CodeRegion, page: int): Problem!void {
         var writer := try region.EditRange(0, page)
         defer writer.Done()
         bytes := writer.Bytes()
-        if bytes.Len() != page || bytes[0] != b'W' || bytes[1] != b'L' {
-            fail Mismatch
-        }
+        if bytes.Len() != page || bytes[0] != b'W' || bytes[1] != b'L' { fail Mismatch }
     }
 }
 
@@ -59,9 +57,7 @@ CheckTag(slot: mut vm.CodeSlice, page: int, tag: u8): Problem!void {
         var reader := try slot.EditRange(0, page)
         defer reader.Done()
         data := reader.Bytes()
-        if data.Len() != page || data[0] != tag {
-            fail Mismatch
-        }
+        if data.Len() != page || data[0] != tag { fail Mismatch }
     }
 }
 
@@ -71,9 +67,7 @@ ReplaceTag(slot: mut vm.CodeSlice, page: int, tag: u8): Problem!void {
         var writer := try slot.Edit()
         defer writer.Done()
         var data := writer.Bytes()
-        if data[0] != 0 {
-            fail Mismatch
-        }
+        if data[0] != 0 { fail Mismatch }
         data[0] = tag
         writer.Flush(0, 1)
     }
@@ -85,9 +79,7 @@ Visit(region: &vm.CodeRegion, index: int, old: u8, tag: u8, stats: mut Stats): P
         offset := page * (index + 1)
         var slot := try region.Split(offset, page)
         defer slot.Done()
-        if slot.Entry(0) != region.Entry(offset) {
-            fail Mismatch
-        }
+        if slot.Entry(0) != region.Entry(offset) { fail Mismatch }
         if old != 0 {
             try CheckTag(mut slot, page, old)
             if old == tag {
@@ -122,9 +114,7 @@ Audit(region: &vm.CodeRegion, tags: []u8): Problem!int {
 
 export Plan(io: Io, kind: str, slots: int, requests: []u8): Problem!Stats {
     unsafe "the region stays private, metadata is never executed and all writers and claims end before decommit" {
-        if slots < 1 || slots > MaxSlots || requests.Len() > 4096 {
-            fail vm.Misaligned
-        }
+        if slots < 1 || slots > MaxSlots || requests.Len() > 4096 { fail vm.Misaligned }
         page := vm.PageSize()
         n := page * (slots + 1)
         var region := try Allocate(kind, n)
@@ -137,9 +127,7 @@ export Plan(io: Io, kind: str, slots: int, requests: []u8): Problem!Stats {
         var stats := Zero[Stats]()
         var count := 0
         for value in requests {
-            if value == 255 {
-                fail vm.Misaligned
-            }
+            if value == 255 { fail vm.Misaligned }
             try runtime.YieldIfNeeded(io)
             tag := value + 1
             index := int(value) % slots
@@ -147,9 +135,7 @@ export Plan(io: Io, kind: str, slots: int, requests: []u8): Problem!Stats {
             tags[index] = tag
             count += 1
         }
-        if count == 0 {
-            fail vm.Misaligned
-        }
+        if count == 0 { fail vm.Misaligned }
         try CheckDirectory(mut region, page)
         actual := try Audit(&region, tags[..slots])
         if actual != stats.live || stats.misses != stats.live + stats.evictions || count != stats.misses + stats.hits {

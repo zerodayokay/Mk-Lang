@@ -33,10 +33,10 @@ Exchange(
 ): client.Error!bool {
     lines := try client.Call(a, r, w, request)
     if echo {
-        try Print(out, "> {request}\n", (request))
+        try Print(out, "> {request}\n")
     }
     for line in lines {
-        try Print(out, "{line}\n", (line))
+        try Print(out, "{line}\n")
     }
     return lines[0].StartsWith("-")
 }
@@ -51,21 +51,19 @@ RunClient(sys: &System, rest: []str): int *rest into sys {
 // Keep the network Io explicit. A fixture can supply an empty simulated
 // network and capture the same diagnostic as the real command.
 ClientCommand(sys: &System, io: Io, rest: []str, err: mut Writer): int *rest into sys {
-    args := ParseArgs(sys.arena, rest, &ClientFlags) else e {
-        return UsageError(sys, e)
-    }
+    args := ParseArgs(sys.arena, rest, &ClientFlags) else e return UsageError(sys, e)
     addr := args.Str("--addr", "127.0.0.1:7379")
     target := client.Lookup(sys.arena, io, addr) else e {
-        Print(err, "kvd: address {addr}: {e}\n", (addr, e)) else {}
+        Print(err, "kvd: address {addr}: {e}\n") else {}
         return ExitFailure
     }
     conn := client.Connect(io, target, 1) else e {
         match e {
             net.Os(code) {
-                Print(err, "kvd: connect to {addr}: system error {code}\n", (addr, code)) else {}
+                Print(err, "kvd: connect to {addr}: system error {code}\n") else {}
             }
             _ {
-                Print(err, "kvd: connect to {addr}: {e}\n", (addr, e)) else {}
+                Print(err, "kvd: connect to {addr}: {e}\n") else {}
             }
         }
         return ExitFailure
@@ -78,33 +76,25 @@ ClientCommand(sys: &System, io: Io, rest: []str, err: mut Writer): int *rest int
     var out := sys.Stdout()
     var failed := false
     if args.plain.Len() > 0 {
-        request := Join(sys.arena, args.plain.Items()) else {
-            return ExitMemory
-        }
+        request := Join(sys.arena, args.plain.Items()) else return ExitMemory
         failed = Exchange(sys.arena, mut r, mut w, request, mut out, false) else e {
-            Print(err, "kvd: {e}\n", (e)) else {}
+            Print(err, "kvd: {e}\n") else {}
             return ExitFailure
         }
         return if failed { ExitFailure } else { 0 }
     }
     var input := sys.Stdin()
-    var scratch := Arena.New(sys.heap) else {
-        return ExitMemory
-    }
+    var scratch := Arena.New(sys.heap) else return ExitMemory
     defer scratch.Free()
     for {
         got := input.Line(&scratch) else e {
-            Print(err, "kvd: reading commands: {e}\n", (e)) else {}
+            Print(err, "kvd: reading commands: {e}\n") else {}
             return ExitFailure
         }
-        line := got else {
-            break
-        }
-        if line.Trim().Len() == 0 {
-            continue
-        }
+        line := got else break
+        if line.Trim().Len() == 0 { continue }
         bad := Exchange(&scratch, mut r, mut w, line, mut out, true) else e {
-            Print(err, "kvd: {e}\n", (e)) else {}
+            Print(err, "kvd: {e}\n") else {}
             return ExitFailure
         }
         failed = failed || bad

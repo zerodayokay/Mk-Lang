@@ -81,18 +81,12 @@ Job.Direct(&self, h: &geom.Hit, smp: mut sampler.Sampler): geometry.Vec3 {
         target := l.center.Add(geometry.V3(d.x, d.y, d.z).Scale(l.radius))
         to := target.Sub(h.point)
         dist := to.Len()
-        if dist == 0.0 {
-            continue
-        }
+        if dist == 0.0 { continue }
         dir := to.Scale(1.0 / dist)
         cos := h.normal.Dot(dir)
-        if cos <= 0.0 {
-            continue
-        }
+        if cos <= 0.0 { continue }
         shadow := geometry.Ray(origin: h.point.Add(h.normal.Scale(Epsilon)), dir)
-        if self.Nearest(&shadow, dist - Epsilon).IsSome() {
-            continue
-        }
+        if self.Nearest(&shadow, dist - Epsilon).IsSome() { continue }
         sum = sum.Add(l.color.Scale(cos / (dist * dist)))
     }
     return sum
@@ -103,21 +97,13 @@ Job.Direct(&self, h: &geom.Hit, smp: mut sampler.Sampler): geometry.Vec3 {
 export Job.Trace(&self, r: geometry.Ray, depth: int, smp: mut sampler.Sampler): geometry.Vec3 {
     h := self.Nearest(&r, math.Inf) else return self.scene.background
     m := self.scene.materials[h.material]
-    if depth <= 0 {
-        return geometry.Splat(0.0)
-    }
-    match m {
-        .Mirror(color, fuzz) {
-            d := smp.Sphere()
-            dir := r.dir.Reflect(h.normal).Add(geometry.V3(d.x, d.y, d.z).Scale(fuzz)).Unit()
-            if dir.Dot(h.normal) <= 0.0 {
-                return geometry.Splat(0.0)
-            }
-            next := geometry.Ray(origin: h.point.Add(h.normal.Scale(Epsilon)), dir)
-            return color.Mul(self.Trace(next, depth - 1, smp))
-        }
-        _ {
-        }
+    if depth <= 0 { return geometry.Splat(0.0) }
+    if m is .Mirror(color, fuzz) {
+        d := smp.Sphere()
+        dir := r.dir.Reflect(h.normal).Add(geometry.V3(d.x, d.y, d.z).Scale(fuzz)).Unit()
+        if dir.Dot(h.normal) <= 0.0 { return geometry.Splat(0.0) }
+        next := geometry.Ray(origin: h.point.Add(h.normal.Scale(Epsilon)), dir)
+        return color.Mul(self.Trace(next, depth - 1, smp))
     }
     albedo := self.Albedo(m, &h)
     direct := self.Direct(&h, smp).Scale(1.0 / math.Pi)
@@ -208,9 +194,7 @@ export Job.Render(
         }
     }
     for st in states {
-        if st != BandDone {
-            return false
-        }
+        if st != BandDone { return false }
     }
     return true
 }

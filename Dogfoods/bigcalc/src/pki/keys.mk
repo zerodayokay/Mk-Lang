@@ -37,10 +37,10 @@ export Load(a: &Arena into a, io: Io, path: str): KeyError!Key from a {
     for b in blocks {
         match b.label {
             "PUBLIC KEY" | "RSA PUBLIC KEY" {
-                return Key.Public(key: try crypto.ParsePublicKey(b.der), der: b.der)
+                return .Public(key: try crypto.ParsePublicKey(b.der), der: b.der)
             }
             "PRIVATE KEY" | "EC PRIVATE KEY" | "ENCRYPTED PRIVATE KEY" | "RSA PRIVATE KEY" {
-                return Key.Private(key: try crypto.ParsePrivateKey(b.der))
+                return .Private(key: try crypto.ParsePrivateKey(b.der))
             }
             "CERTIFICATE" {
                 return try CertKey(a, b.der)
@@ -58,7 +58,7 @@ export Load(a: &Arena into a, io: Io, path: str): KeyError!Key from a {
 FromDer(a: &Arena, der: []u8): KeyError!Key from der {
     match crypto.ParsePrivateKey(der) {
         ok(private) {
-            return Key.Private(key: private)
+            return .Private(key: private)
         }
         err(e) {
             _ = e
@@ -66,7 +66,7 @@ FromDer(a: &Arena, der: []u8): KeyError!Key from der {
     }
     match crypto.ParsePublicKey(der) {
         ok(public) {
-            return Key.Public(key: public, der: der)
+            return .Public(key: public, der)
         }
         err(e) {
             _ = e
@@ -82,7 +82,7 @@ FromDer(a: &Arena, der: []u8): KeyError!Key from der {
 export CertKey(a: &Arena, der: []u8): KeyError!Key from der {
     _ = try x509.Parse(a, der)
     found := try ReadCert(a, der)
-    return Key.Public(key: try crypto.ParsePublicKey(found.spki), der: found.spki)
+    return .Public(key: try crypto.ParsePublicKey(found.spki), der: found.spki)
 }
 
 /// Describe prints what kind of key k is and its public half.
@@ -99,12 +99,12 @@ export Describe(a: &Arena, out: mut Writer, k: &Key): KeyError|WriteError!void {
                     var point: [97]u8 = [0; 97]
                     n := try secret.Public(mut point[..])
                     hex := try encoding.HexEncode(a, point[..n])
-                    try Print(out, "P-256\npoint: {hex}\n", (hex))
+                    try Print(out, "P-256\npoint: {hex}\n")
                 }
                 .Ed25519(seed) {
                     pair := crypto.Ed25519.FromSeed(seed)
                     hex := try encoding.HexEncode(a, pair[32..])
-                    try Print(out, "Ed25519\npoint: {hex}\n", (hex))
+                    try Print(out, "Ed25519\npoint: {hex}\n")
                 }
             }
         }
@@ -112,19 +112,24 @@ export Describe(a: &Arena, out: mut Writer, k: &Key): KeyError|WriteError!void {
 }
 
 // The kind of a public key and its point, or an RSA key's size and exponent.
-DescribePublic(a: &Arena, out: mut Writer, key: &crypto.PublicKey, der: []u8): KeyError|WriteError!void {
+DescribePublic(
+    a: &Arena,
+    out: mut Writer,
+    key: &crypto.PublicKey,
+    der: []u8,
+): KeyError|WriteError!void {
     match key {
         .Ec(curve, point) {
             name := CurveName(*curve)
             hex := try encoding.HexEncode(a, *point)
-            try Print(out, "{name}\npoint: {hex}\n", (name, hex))
+            try Print(out, "{name}\npoint: {hex}\n")
         }
         .Rsa {
             _ = try DescribeRsa(a, out, der)
         }
         .Ed25519(key: point) {
             hex := try encoding.HexEncode(a, point[..])
-            try Print(out, "Ed25519\npoint: {hex}\n", (hex))
+            try Print(out, "Ed25519\npoint: {hex}\n")
         }
     }
 }
@@ -141,36 +146,24 @@ export CurveName(curve: crypto.Curve): str {
 /// DescribeRsa prints an RSA key's modulus size and exponent from its DER,
 /// whether or not std.crypto accepts the key, and returns whether it does.
 export DescribeRsa(a: &Arena, out: mut Writer, der: []u8): KeyError|WriteError!bool {
-    rsa := try RsaKey(a, der) else {
-        fail NoKey
-    }
+    rsa := try RsaKey(a, der) else fail NoKey
     n := try big.FromBytes(a, rsa.modulus)
     e := try big.FromBytes(a, rsa.exponent)
     bits := n.BitLen()
     exponent := try e.Text(a, 10)
-    try Print(out, "RSA {bits} bits, exponent {exponent}\n", (bits, exponent))
-    small := e.ToI64() else {
-        return false
-    }
-    _ = crypto.RsaPublic.New(rsa.modulus, Cast[u64](small)) else {
-        return false
-    }
+    try Print(out, "RSA {bits} bits, exponent {exponent}\n")
+    small := e.ToI64() else return false
+    _ = crypto.RsaPublic.New(rsa.modulus, Cast[u64](small)) else return false
     return true
 }
 
 // A PKCS#1 RSAPublicKey starts with an INTEGER; a SubjectPublicKeyInfo
 // with the algorithm's SEQUENCE.
 IsPkcs1(der: []u8): bool {
-    (value: outer, ..) := encoding.DerRead(der) else {
-        return false
-    }
+    (value: outer, ..) := encoding.DerRead(der) else return false
     var parts := outer.Children()
-    first := parts.Next() else {
-        return false
-    }
-    if v := first {
-        return v.tag == 2
-    }
+    first := parts.Next() else return false
+    if v := first { return v.tag == 2 }
     return false
 }
 
@@ -201,17 +194,21 @@ export PublicPem(a: &Arena, out: mut Writer, k: &Key): KeyError|WriteError!void 
             match key {
                 .Ec(secret) {
                     n := try secret.Public(mut point[1..])
-                    try w.Primitive(TagOid, EcPublicKey[..])
-                    try w.Primitive(TagOid, Prime256v1[..])
-                    try w.End()
-                    try w.Primitive(TagBitString, point[..n + 1])
+                    try {
+                        w.Primitive(TagOid, EcPublicKey[..])
+                        w.Primitive(TagOid, Prime256v1[..])
+                        w.End()
+                        w.Primitive(TagBitString, point[..n + 1])
+                    }
                 }
                 .Ed25519(seed) {
                     pair := crypto.Ed25519.FromSeed(seed)
                     (mut point[1..33]).CopyFrom(pair[32..])
-                    try w.Primitive(TagOid, Ed25519Oid[..])
-                    try w.End()
-                    try w.Primitive(TagBitString, point[..33])
+                    try {
+                        w.Primitive(TagOid, Ed25519Oid[..])
+                        w.End()
+                        w.Primitive(TagBitString, point[..33])
+                    }
                 }
             }
             try w.End()

@@ -38,9 +38,7 @@ const Header: [8]str = ["id", "side", "kind", "qty", "price", "stop", "ts", "tag
 
 /// The name of column `n` of the book file, counted from 1.
 export ColumnName(n: int): str {
-    if n < 1 || n > Columns {
-        return ""
-    }
+    if n < 1 || n > Columns { return "" }
     return Header[n - 1]
 }
 
@@ -69,14 +67,10 @@ export BookOptions(): csv.Options {
 /// Fails with BadHeader unless `r` holds exactly the header's names.
 /// O(header bytes); allocates nothing.
 export CheckHeader(r: &csv.Record): BadHeader!void {
-    if r.Len() != Columns {
-        fail BadHeader(line: r.Line())
-    }
+    if r.Len() != Columns { fail BadHeader(line: r.Line()) }
     for i, name in Header {
         field := r.Field(i) else fail BadHeader(line: r.Line())
-        if field.Trim() != name {
-            fail BadHeader(line: r.Line())
-        }
+        if field.Trim() != name { fail BadHeader(line: r.Line()) }
     }
 }
 
@@ -89,10 +83,10 @@ export RowOf(a: &Arena, o: &book.Order, tag: str): OutOfMemory!OrderRow from a, 
         .Stop { "stop" }
         .StopLimit { "stop-limit" }
     }
-    priced := o.kind == book.Kind.Limit || o.kind == book.Kind.StopLimit
-    stopped := o.kind == book.Kind.Stop || o.kind == book.Kind.StopLimit
+    priced := o.kind == .Limit || o.kind == .StopLimit
+    stopped := o.kind == .Stop || o.kind == .StopLimit
     return OrderRow(
-        id: try a.Fmt("{id}", (id: o.id)),
+        id: try a.Fmt("{o.id}"),
         side: SideLetter(o.side),
         kind,
         qty: o.left,
@@ -105,7 +99,7 @@ export RowOf(a: &Arena, o: &book.Order, tag: str): OutOfMemory!OrderRow from a, 
 
 /// `B` for a buy, `S` for a sell, as the feed writes sides.
 export SideLetter(s: book.Side): str {
-    return if s == book.Side.Buy { "B" } else { "S" }
+    return if s == .Buy { "B" } else { "S" }
 }
 
 /// The client id in `row`, read from line `line`. O(id bytes); allocates
@@ -121,21 +115,19 @@ export IdOf(row: &OrderRow, line: i64): BadColumn!book.ClientId {
 export CommandOf(row: &OrderRow, id: book.ClientId, line: i64): BadColumn!book.Command {
     side := match row.side.Trim() {
         "B" { book.Side.Buy }
-        "S" { book.Side.Sell }
+        "S" { .Sell }
         _ { fail BadColumn(line, column: 2) }
     }
     kind := match row.kind.Trim() {
         "limit" { book.Kind.Limit }
-        "stop" { book.Kind.Stop }
-        "stop-limit" { book.Kind.StopLimit }
+        "stop" { .Stop }
+        "stop-limit" { .StopLimit }
         _ { fail BadColumn(line, column: 3) }
     }
-    if row.qty < 1 {
-        fail BadColumn(line, column: 4)
-    }
-    price := try Ticks(row.price, kind != book.Kind.Stop, line, 5)
-    stop := try Ticks(row.stop, kind != book.Kind.Limit, line, 6)
-    return book.Command.Add(
+    if row.qty < 1 { fail BadColumn(line, column: 4) }
+    price := try Ticks(row.price, kind != .Stop, line, 5)
+    stop := try Ticks(row.stop, kind != .Limit, line, 6)
+    return .Add(
         ts: row.ts,
         id,
         side,
@@ -151,9 +143,7 @@ export CommandOf(row: &OrderRow, id: book.ClientId, line: i64): BadColumn!book.C
 Ticks(text: str, wanted: bool, line: i64, column: int): BadColumn!i64 {
     t := text.Trim()
     if !wanted {
-        if t.Len() > 0 {
-            fail BadColumn(line, column)
-        }
+        if t.Len() > 0 { fail BadColumn(line, column) }
         return 0
     }
     return feed.Price(t, 0, 0) else fail BadColumn(line, column)
@@ -193,8 +183,8 @@ test "a stop-limit row becomes its order" {
     want := book.Command.Add(
         ts: 6,
         id: book.ClientId(account: 9, serial: 2),
-        side: book.Side.Sell,
-        kind: book.Kind.StopLimit,
+        side: .Sell,
+        kind: .StopLimit,
         qty: 10,
         price: 10030,
         stop: 10040,

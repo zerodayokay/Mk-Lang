@@ -53,7 +53,7 @@ test "history shutdown can update recent while a client receives a consistent re
     defer simrun.Free()
     io := simrun.Io()
     cfg := hub.Config(max_clients: 1, queue: 1, ..zero)
-    hb := try hub.Hub.New(sys.heap, io, cfg, "", log.Stderr(log.Level.Warn))
+    hb := try hub.Hub.New(sys.heap, io, cfg, "", log.Stderr(.Warn))
     var g := hb.history.recent.Lock(io).Must()
     g.Mut().Add("#sim", "ann", "one")
     g.Mut().Add("#two", "ann", "skip")

@@ -4,9 +4,7 @@
 // the count table independently from the scratch space for the report.
 
 Labels(sys: &System, a: &Alloc, arena: &Arena, plan: str, scan: str): Problem!void {
-    if plan.Len() > 32_768 || scan.Len() > 32_768 {
-        fail Invalid
-    }
+    if plan.Len() > 32_768 || scan.Len() > 32_768 { fail Invalid }
     var labels := try TextMap[int].WithCapacity(a, 4)
     defer labels.Free(a)
     try labels.Reserve(a, 16)
@@ -40,9 +38,11 @@ Labels(sys: &System, a: &Alloc, arena: &Arena, plan: str, scan: str): Problem!vo
         Assert(labels.Has(id))
         n := *labels.GetHashed(labels.KeyHash(id), id).Must()
         line.Clear()
-        try line.Push(id)
-        try line.PushChar(':')
-        try sys.Print("{size} {tag} {n}\n", (size: line.Len() - 1, tag: line.Str(), n))
+        try {
+            line.Push(id)
+            line.PushChar(':')
+            sys.Print("{size} {tag} {n}\n", (size: line.Len() - 1, tag: line.Str(), n))
+        }
     }
     labels.Clear(a)
 }

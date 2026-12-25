@@ -12,7 +12,7 @@ const Kinds: str = "must, bounds, overflow, divide, opcode, page"
 
 Crash(out: mut console.Console, words: &HeapList[str]): bool {
     if words.Len() != 2 {
-        out.Say("error: crash: one kind is needed: {kinds}\n", (kinds: Kinds))
+        out.Say("error: crash: one kind is needed: {Kinds}\n")
         return false
     }
     kind := words[1]
@@ -39,10 +39,10 @@ Crash(out: mut console.Console, words: &HeapList[str]): bool {
             out.Say("crash: {v}\n", (v: arch.ReadUnmapped()))
         }
         _ {
-            out.Say("error: crash: unknown kind '{kind}'; the kinds are {kinds}\n", (kind, kinds: Kinds))
+            out.Say("error: crash: unknown kind '{kind}'; the kinds are {Kinds}\n")
             return false
         }
     }
-    out.Say("error: crash: {kind} did not panic\n", (kind))
+    out.Say("error: crash: {kind} did not panic\n")
     return false
 }

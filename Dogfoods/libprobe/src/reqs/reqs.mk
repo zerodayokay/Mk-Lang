@@ -61,9 +61,7 @@ Content(line: str): str {
 // Whether `xs` already holds `x`.
 Holds(xs: &List[str], x: str): bool {
     for y in xs.Items() {
-        if y == x {
-            return true
-        }
+        if y == x { return true }
     }
     return false
 }
@@ -75,13 +73,9 @@ export Parse(a: &Arena, text: str into a): Syntax|OutOfMemory!List[Need] from a,
     var n := 0
     for full in text.Lines() {
         n += 1
-        if n > MaxLines {
-            fail Syntax(line: n, problem: Problem.TooManyLines)
-        }
+        if n > MaxLines { fail Syntax(line: n, problem: .TooManyLines) }
         line := Content(full)
-        if line.Len() == 0 {
-            continue
-        }
+        if line.Len() == 0 { continue }
         var need := Need(line: n, name: "", search: "", symbols: List[str].New(a))
         var word := 0
         for w in line.Words() {
@@ -90,24 +84,18 @@ export Parse(a: &Arena, text: str into a): Syntax|OutOfMemory!List[Need] from a,
                 1 {
                     match w {
                         "system" | "application" | "path" { need.search = w }
-                        _ { fail Syntax(line: n, problem: Problem.UnknownSearch) }
+                        _ { fail Syntax(line: n, problem: .UnknownSearch) }
                     }
                 }
                 _ {
-                    if need.symbols.Len() == MaxSymbols {
-                        fail Syntax(line: n, problem: Problem.TooLong)
-                    }
-                    if Holds(&need.symbols, w) {
-                        fail Syntax(line: n, problem: Problem.DuplicateSymbol)
-                    }
+                    if need.symbols.Len() == MaxSymbols { fail Syntax(line: n, problem: .TooLong) }
+                    if Holds(&need.symbols, w) { fail Syntax(line: n, problem: .DuplicateSymbol) }
                     try need.symbols.Push(w)
                 }
             }
             word += 1
         }
-        if word < 2 {
-            fail Syntax(line: n, problem: Problem.NoSearch)
-        }
+        if word < 2 { fail Syntax(line: n, problem: .NoSearch) }
         try out.Push(need)
     }
     return out

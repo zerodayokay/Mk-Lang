@@ -4,12 +4,5 @@
 
 const Package = pkg.Package(
     name: "mgrep",
-    bins: [pkg.Bin(name: "mgrep", root: "src", link_script: "", cpu: "", subsystem: "console")],
-    deps: [],
-    c_sources: [],
-    c_imports: [],
-    asm_sources: [],
-    targets: [],
-    unsafe_modules: [],
-    links: [],
+    bins: [pkg.Bin(name: "mgrep", root: "src", subsystem: "console")],
 )

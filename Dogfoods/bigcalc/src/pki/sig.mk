@@ -35,20 +35,8 @@ export Digest(a: &Arena, h: crypto.HashKind, msg: []u8): OutOfMemory![]u8 from a
 /// DefaultHash is the hash a key signs with when none is named: SHA-384 for
 /// P-384, SHA-256 otherwise.
 export DefaultHash(k: &Key): crypto.HashKind {
-    match k {
-        .Public(key) {
-            match key {
-                .Ec(curve) {
-                    if *curve == crypto.Curve.P384 {
-                        return crypto.HashKind.Sha384
-                    }
-                }
-                _ {}
-            }
-        }
-        _ {}
-    }
-    return crypto.HashKind.Sha256
+    if k is .Public(key), key is .Ec(curve), *curve == .P384 { return .Sha384 }
+    return .Sha256
 }
 
 /// How a signature is checked: the hash, PSS rather than PKCS#1 v1.5 for an
@@ -70,9 +58,7 @@ export Check(a: &Arena, k: &Key, scheme: Scheme, msg: []u8, sig: []u8): OutOfMem
                     return crypto.EcdsaVerify(*point, *curve, digest, scheme.format, sig)
                 }
                 .Rsa(key: rsa) {
-                    if scheme.pss {
-                        return crypto.RsaVerifyPss(rsa, scheme.h, digest, sig)
-                    }
+                    if scheme.pss { return crypto.RsaVerifyPss(rsa, scheme.h, digest, sig) }
                     return crypto.RsaVerifyPkcs1(rsa, scheme.h, digest, sig)
                 }
                 .Ed25519(key: point) {
@@ -84,10 +70,8 @@ export Check(a: &Arena, k: &Key, scheme: Scheme, msg: []u8, sig: []u8): OutOfMem
             match key {
                 .Ec(secret) {
                     var point: [65]u8 = [0; 65]
-                    n := secret.Public(mut point[..]) else {
-                        return false
-                    }
-                    return crypto.EcdsaVerify(point[..n], crypto.Curve.P256, digest, scheme.format, sig)
+                    n := secret.Public(mut point[..]) else return false
+                    return crypto.EcdsaVerify(point[..n], .P256, digest, scheme.format, sig)
                 }
                 .Ed25519(seed) {
                     pair := crypto.Ed25519.FromSeed(seed)
@@ -102,9 +86,7 @@ export Check(a: &Arena, k: &Key, scheme: Scheme, msg: []u8, sig: []u8): OutOfMem
 
 // Ed25519 takes a signature of exactly 64 bytes.
 Ed25519Check(point: &[32]u8, msg: []u8, sig: []u8): bool {
-    if sig.Len() != 64 {
-        return false
-    }
+    if sig.Len() != 64 { return false }
     var fixed: [64]u8 = [0; 64]
     (mut fixed[..]).CopyFrom(sig)
     return crypto.Ed25519.Verify(point, msg, &fixed)
@@ -114,7 +96,14 @@ Ed25519Check(point: &[32]u8, msg: []u8, sig: []u8): bool {
 /// out and returns its length: ECDSA over the digest under h with RFC 6979's
 /// nonce for P-256, Ed25519 over msg itself. Fails with NotPrivate for a
 /// public key, and crypto's BadLength when out is too short.
-export Sign(a: &Arena, k: &Key, h: crypto.HashKind, format: crypto.SigFormat, msg: []u8, out: mut []u8): KeyError!int {
+export Sign(
+    a: &Arena,
+    k: &Key,
+    h: crypto.HashKind,
+    format: crypto.SigFormat,
+    msg: []u8,
+    out: mut []u8,
+): KeyError!int {
     match k {
         .Public {
             fail NotPrivate
@@ -129,9 +118,7 @@ export Sign(a: &Arena, k: &Key, h: crypto.HashKind, format: crypto.SigFormat, ms
                     var pair := crypto.Ed25519.FromSeed(seed)
                     defer crypto.Wipe(mut pair[..])
                     sig := crypto.Ed25519.Sign(&pair, msg)
-                    if out.Len() < 64 {
-                        fail crypto.BadLength
-                    }
+                    if out.Len() < 64 { fail crypto.BadLength }
                     (mut out[..64]).CopyFrom(sig[..])
                     return 64
                 }
@@ -142,17 +129,14 @@ export Sign(a: &Arena, k: &Key, h: crypto.HashKind, format: crypto.SigFormat, ms
 
 /// Wipe clears the secret of a private key.
 export Wipe(k: mut Key) {
-    match mut k {
-        .Private(key) {
-            match mut key {
-                .Ec(secret) {
-                    secret.Wipe()
-                }
-                .Ed25519(seed) {
-                    crypto.Wipe(mut seed[..])
-                }
+    if mut k is .Private(key) {
+        match mut key {
+            .Ec(secret) {
+                secret.Wipe()
+            }
+            .Ed25519(seed) {
+                crypto.Wipe(mut seed[..])
             }
         }
-        _ {}
     }
 }

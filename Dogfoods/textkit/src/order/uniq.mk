@@ -64,9 +64,7 @@ struct UniqState {
 /// Runs `textkit uniq` with `args`. Returns the exit status.
 export Uniq(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str into c): int {
     synopsis := "uniq [--count] [--repeated | --single] [--fold] [--key n [--separator s]] [--global] [--zero] [file...]"
-    if input.WantsHelp(args) {
-        return input.Help(s, synopsis, UniqOptions.Usage)
-    }
+    if input.WantsHelp(args) { return input.Help(s, synopsis, UniqOptions.Usage) }
     opts := UniqOptions.Parse(c.arena, args) else e {
         return input.BadArgs(s, "uniq", args, &e, UniqOptions.Usage)
     }
@@ -132,11 +130,9 @@ export Uniq(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str 
 
 /// Writes one run of `n` equal lines if `f` lets it through.
 EmitRun(w: mut Writer, line: str, n: int, f: &Filter): WriteError!void {
-    if n == 0 || (f.repeated && n < 2) || (f.single && n > 1) {
-        return
-    }
+    if n == 0 || (f.repeated && n < 2) || (f.single && n > 1) { return }
     if f.count {
-        try Print(w, "{n:>7} ", (n))
+        try Print(w, "{n:>7} ")
     }
     try w.Str(line)
     try End(w, f.zero)
@@ -160,9 +156,11 @@ UniqState.Take(mut self, scratch: &Arena, s: mut input.Streams, line: str): inpu
         self.run += 1
         return
     }
-    try EmitRun(mut s.out, self.line.Str(), self.run, &self.filter)
-    try self.line.Set(self.alloc, line)
-    try self.key.Set(self.alloc, key)
+    try {
+        EmitRun(mut s.out, self.line.Str(), self.run, &self.filter)
+        self.line.Set(self.alloc, line)
+        self.key.Set(self.alloc, key)
+    }
     self.run = 1
 }
 

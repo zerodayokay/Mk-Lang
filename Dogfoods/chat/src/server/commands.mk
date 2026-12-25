@@ -27,7 +27,7 @@ Handle(
                 try Reply(w, "ERR 421 unknown command")
             }
             proto.Usage(code) {
-                Print(w, "ERR {code} bad arguments\n", (code)) else fail Broken
+                Print(w, "ERR {code} bad arguments\n") else fail Broken
             }
             proto.BadName {
                 try Reply(w, "ERR 432 bad name")
@@ -83,7 +83,7 @@ Handle(
             )) else fail Broken
         }
         .Ping(tag) {
-            Print(w, "OK pong {tag}\n", (tag)) else fail Broken
+            Print(w, "OK pong {tag}\n") else fail Broken
         }
         .Kick(nick) {
             try Kick(c, hb, me, w, nick)
@@ -114,8 +114,8 @@ Handle(
 
 /// Builds `* <who> <what> <room>` and the like into a frame.
 Event(c: &Ctx, hb: &hub.Hub, f: str, a: str, b: str): Ended!proto.Frame {
-    s := c.arena.Fmt("* {a}{f}{b}", (a, f, b)) else fail Broken
-    return proto.Frame.Of(proto.Kind.Line, s)
+    s := c.arena.Fmt("* {a}{f}{b}") else fail Broken
+    return proto.Frame.Of(.Line, s)
 }
 
 Tell(c: &Ctx, hb: &hub.Hub, room: str, frame: proto.Frame): Ended!int *hb into hb {
@@ -141,7 +141,7 @@ Nick(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, name: str): Ended!void {
     }
     g.Unlock()
     me.nick = proto.Name.Of(name)
-    Print(w, "OK nick {name}\n", (name)) else fail Broken
+    Print(w, "OK nick {name}\n") else fail Broken
 }
 
 Join(
@@ -189,9 +189,7 @@ Join(
     count := g.Ref().At(i).count
     g.Unlock()
     _ = try Tell(c, hb, room, try Event(c, hb, " joined ", me.nick.Str(), room))
-    Print(w, "OK join {room} members={count} topic={topic}\n", (room, count, topic)) else {
-        fail Broken
-    }
+    Print(w, "OK join {room} members={count} topic={topic}\n") else fail Broken
 }
 
 /// Copies `s` into the connection's arena, so it outlives a lock.
@@ -228,7 +226,7 @@ Part(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, room: str): Ended!void *h
     g.Unlock()
     Forget(c, hb, me, room)
     _ = try Tell(c, hb, room, try Event(c, hb, " left ", me.nick.Str(), room))
-    Print(w, "OK part {room}\n", (room)) else fail Broken
+    Print(w, "OK part {room}\n") else fail Broken
 }
 
 /// Whether this connection is in `room`; `none` when there is no such room.
@@ -265,11 +263,11 @@ Say(
         }
         _ = slot.used.FetchAdd(1, atomic.Relaxed)
     }
-    s := c.arena.Fmt("<{room}> {nick}: {text}", (room, nick: me.nick.Str(), text)) else fail Broken
+    s := c.arena.Fmt("<{room}> {nick}: {text}", (nick: me.nick.Str(), text)) else fail Broken
     _ = hb.stats.messages.Add(1)
-    n := try Tell(c, hb, room, proto.Frame.Of(proto.Kind.Line, s))
+    n := try Tell(c, hb, room, proto.Frame.Of(.Line, s))
     hb.history.Record(c.io, room, me.nick.Str(), text) else fail Canceled
-    Print(w, "OK msg {n}\n", (n)) else fail Broken
+    Print(w, "OK msg {n}\n") else fail Broken
 }
 
 Who(c: &Ctx, hb: &hub.Hub, w: mut Writer, room: str): Ended!void {
@@ -281,7 +279,7 @@ Who(c: &Ctx, hb: &hub.Hub, w: mut Writer, room: str): Ended!void {
         try Reply(w, "ERR 403 no such room")
         return
     }
-    Print(w, "MEMBERS {room}", (room)) else fail Broken
+    Print(w, "MEMBERS {room}") else fail Broken
     var at := -1
     for s := rooms.At(i).NextMember(at) {
         at = s
@@ -348,19 +346,17 @@ History(c: &Ctx, hb: &hub.Hub, w: mut Writer, room: str, count: int): Ended!void
     var shown := 0
     for i in 0..ring.Len() {
         e := ring.At(i)
-        if e.room.Str() != room {
-            continue
-        }
+        if e.room.Str() != room { continue }
         if skip > 0 {
             skip -= 1
             continue
         }
-        Print(w, "HIST {room} <{nick}> {text}\n", (room, nick: e.nick.Str(), text: e.Text())) else {
+        Print(w, "HIST {room} <{nick}> {text}\n", (nick: e.nick.Str(), text: e.Text())) else {
             fail Broken
         }
         shown += 1
     }
-    Print(w, "OK history {shown}\n", (shown)) else fail Broken
+    Print(w, "OK history {shown}\n") else fail Broken
 }
 
 Motd(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, text: str): Ended!void *hb into hb {
@@ -389,7 +385,7 @@ Motd(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, text: str): Ended!void *h
     }
     _ = hb.NoticeAll(
         c.io,
-        proto.Frame.Of(proto.Kind.Line, "NOTICE the message of the day changed"),
+        proto.Frame.Of(.Line, "NOTICE the message of the day changed"),
     ) else fail Broken
     try Reply(w, "OK motd set")
 }
@@ -407,6 +403,6 @@ Kick(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, nick: str): Ended!void *h
         return
     }
     g.Unlock()
-    hb.Slot(s).ctl.Send(c.io, hub.Ctl.Kick) else fail Canceled
+    hb.Slot(s).ctl.Send(c.io, .Kick) else fail Canceled
     try Reply(w, "OK kick")
 }

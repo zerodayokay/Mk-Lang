@@ -58,9 +58,7 @@ Consume(io: Io, queue: &Chan[Request], rounds: int): StoreError!Ledger {
     for _ in 0..rounds * Accounts {
         req := queue.Recv(io) else fail Mismatch
         i := req.sender
-        if i < 0 || i >= Accounts || seen[i] != req.serial || seen[i] >= rounds {
-            fail Mismatch
-        }
+        if i < 0 || i >= Accounts || seen[i] != req.serial || seen[i] >= rounds { fail Mismatch }
         seen[i] += 1
         transfer := Transfer(src: i, dst: (i + 1) % Accounts, amount: Cast[u32](i + 1))
         try Commit(io, mut state, transfer)
@@ -70,9 +68,7 @@ Consume(io: Io, queue: &Chan[Request], rounds: int): StoreError!Ledger {
     for i in 0..Accounts {
         debit := Cast[u32]((i + 1) * rounds)
         credit := Cast[u32](((i + Accounts - 1) % Accounts + 1) * rounds)
-        if seen[i] != rounds || state.balances[i] != Opening - debit + credit {
-            fail Mismatch
-        }
+        if seen[i] != rounds || state.balances[i] != Opening - debit + credit { fail Mismatch }
     }
     return state
 }
@@ -126,12 +122,10 @@ CheckCancellation(a: &Arena, world: mut sim.Sim): StoreError!void {
     try Commit(io, mut state, TransferAt(0))
     holder := try fs.OpenWith(io, Journal, fs.ReadWrite)
     defer holder.Abandon()
-    try holder.Lock(io, fs.LockMode.Exclusive)
+    try holder.Lock(io, .Exclusive)
     waiter := try fs.OpenWith(io, Journal, fs.ReadWrite)
     defer waiter.Abandon()
-    if try waiter.TryLock(io, fs.LockMode.Shared) {
-        fail Mismatch
-    }
+    if try waiter.TryLock(io, .Shared) { fail Mismatch }
     // A canceled lock wait, a blocked receiver and a weighted request
     // all share the same scope deadline. No host clock is consulted.
     queue := try Chan[int].New(a.Alloc(), 1)
@@ -145,7 +139,7 @@ CheckCancellation(a: &Arena, world: mut sim.Sim): StoreError!void {
         sc.CancelAfter(time.Millis(5))
         sc.go WaitAdmission(io, &permits, &canceled)
         sc.go WaitQueue(io, &queue, &canceled)
-        waiter.Lock(io, fs.LockMode.Shared) else e {
+        waiter.Lock(io, .Shared) else e {
             match e {
                 Canceled { _ = canceled.Add(1) }
                 _ { fail e }
@@ -166,17 +160,11 @@ CheckCancellation(a: &Arena, world: mut sim.Sim): StoreError!void {
     // The denied receiver must not consume a value sent after the cut.
     queue.Send(io, 37) else fail Mismatch
     value := queue.Recv(io) else fail Mismatch
-    if value != 37 {
-        fail Mismatch
-    }
+    if value != 37 { fail Mismatch }
     try holder.Unlock(io)
-    if !(try waiter.TryLock(io, fs.LockMode.Exclusive)) {
-        fail Mismatch
-    }
+    if !(try waiter.TryLock(io, .Exclusive)) { fail Mismatch }
     try waiter.Unlock(io)
-    if (try ReadSnapshot(io)).seq != 0 {
-        fail Mismatch
-    }
+    if (try ReadSnapshot(io)).seq != 0 { fail Mismatch }
     try CheckNames(a, io)
     try CheckDisk(io, state)
 }

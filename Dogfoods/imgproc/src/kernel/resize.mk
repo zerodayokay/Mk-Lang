@@ -115,8 +115,14 @@ ResizeN[const N: int](f: &Frame, y: int, out_height: int, dst: mut []u8)
         lo := before.Select(zero, fl.Cast[i32]()) *% channels +% c
         hi := s.Ceil().Cast[i32]().Min(last) *% channels +% c
         rest := full -% wx
-        upper := simd.Vec[u8, N].Gather(top, lo).Cast[i32]() *% rest +% simd.Vec[u8, N].Gather(top, hi).Cast[i32]() *% wx
-        lower := simd.Vec[u8, N].Gather(bottom, lo).Cast[i32]() *% rest +% simd.Vec[u8, N].Gather(bottom, hi).Cast[i32]() *% wx
+        upper := simd.Vec[u8, N].Gather(
+            top,
+            lo,
+        ).Cast[i32]() *% rest +% simd.Vec[u8, N].Gather(top, hi).Cast[i32]() *% wx
+        lower := simd.Vec[u8, N].Gather(
+            bottom,
+            lo,
+        ).Cast[i32]() *% rest +% simd.Vec[u8, N].Gather(bottom, hi).Cast[i32]() *% wx
         ((upper *% (full -% wy) +% lower *% wy +% half) >> 16).Trunc[u8]().CopyTo(dst, i)
         i += N
     }

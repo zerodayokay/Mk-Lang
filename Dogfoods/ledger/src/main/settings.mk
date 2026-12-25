@@ -74,9 +74,9 @@ Configure(sys: &System, opts: &Options): WriteError!?Settings from sys {
             match e {
                 toml.Invalid(problem, line, column, ..) {
                     try sys.PrintErr("ledger: {path}:{line}:{column}: {why}\n",
-                        (path, line, column, why: problem.Message()))
+                        (why: problem.Message()))
                 }
-                _ { try sys.PrintErr("ledger: {path}: {e}\n", (path, e)) }
+                _ { try sys.PrintErr("ledger: {path}: {e}\n") }
             }
             return none
         }
@@ -102,7 +102,7 @@ Configure(sys: &System, opts: &Options): WriteError!?Settings from sys {
         file,
         environment: &env,
         arguments: &args,
-        unknown: config.Unknown.Reject,
+        unknown: .Reject,
     )
     defaults := Settings.Default()
     settings := Settings.Resolve(sys.arena, &layers, &defaults) else e {
@@ -110,10 +110,10 @@ Configure(sys: &System, opts: &Options): WriteError!?Settings from sys {
             OutOfMemory { try sys.PrintErr("ledger: settings allocation failed\n") }
             config.Invalid(problem, source, field, line, column, ..) {
                 key := Settings.SettingName(field) else { "setting" }
-                if source == config.Source.File {
+                if source == .File {
                     path := opts.config.Must()
                     try sys.PrintErr("ledger: {path}:{line}:{column}: {key}: {why}\n",
-                        (path, line, column, key, why: problem.Message()))
+                        (why: problem.Message()))
                 } else {
                     try sys.PrintErr("ledger: {layer} {key}: {why}\n",
                         (layer: source.Name(), key, why: problem.Message()))

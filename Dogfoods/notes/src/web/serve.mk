@@ -8,7 +8,6 @@
 // at the first malformed or oversized one.
 
 import std.http
-import std.log
 
 /// Serves the API on `addr`, one task per connection and one arena per
 /// request, until the enclosing scope is cancelled. A request past `limit`
@@ -22,7 +21,14 @@ export Serve(sys: &System, addr: str, limit: int, app: &App): http.Error!void {
 /// past `limit` bytes is answered with 400 or 413 and ends the replay, since
 /// the stream cannot be read past it. Returns how many requests were answered.
 /// Each request gets a sub-arena of `a`, freed after its response.
-export Replay(a: &Arena, io: Io, r: mut Reader, w: mut Writer, limit: int, app: &App): http.Error!int {
+export Replay(
+    a: &Arena,
+    io: Io,
+    r: mut Reader,
+    w: mut Writer,
+    limit: int,
+    app: &App,
+): http.Error!int {
     var n := 0
     for {
         var scratch := try a.Sub()
@@ -66,9 +72,9 @@ Refuse(app: &App, a: &Arena, io: Io, w: mut Writer, status: int, message: str): 
     var res := http.Response.New(a)
     res.Status(status)
     try res.Header("Content-Type", "application/json")
-    body := try a.Fmt("{{\"message\":\"{message}\"}}", (message))
+    body := try a.Fmt("{{\"message\":\"{message}\"}}")
     try res.Body(body.AsBytes())
     try res.Send(io, w)
-    line := try a.Fmt("- - {status} {n}", (status, n: body.Len()))
-    app.Note(a, io, log.Level.Warn, line)
+    line := try a.Fmt("- - {status} {n}", (n: body.Len()))
+    app.Note(a, io, .Warn, line)
 }

@@ -44,9 +44,7 @@ export Deny(classes: []str) {
 /// included. O(1); allocates nothing.
 export Allow(addr: &net.Addr): bool {
     mask := (&DeniedClasses).Load()
-    if mask == 0 {
-        return true
-    }
+    if mask == 0 { return true }
     return mask & Classes(addr) == 0
 }
 
@@ -93,9 +91,7 @@ export Decoders(a: &Arena, names: []str): OutOfMemory![]compress.Content from a 
     var list := List[compress.Content].New(a)
     var seen := Set[str].New(a)
     for name in names {
-        if !try seen.Add(name) {
-            continue
-        }
+        if !try seen.Add(name) { continue }
         c := match name {
             "gzip" { compress.GzipContent }
             "deflate" { compress.DeflateContent }
@@ -109,7 +105,13 @@ export Decoders(a: &Arena, names: []str): OutOfMemory![]compress.Content from a 
 
 /// The client's limits for one run: redirects followed, Fetch's body
 /// limit, the decoders, the --deny filter and the connector for https.
-export Limits(redirects: int, body_bytes: i64, decoders: []compress.Content, deny: bool, secure: ?net.Secure): http.ClientLimits from decoders, secure {
+export Limits(
+    redirects: int,
+    body_bytes: i64,
+    decoders: []compress.Content,
+    deny: bool,
+    secure: ?net.Secure,
+): http.ClientLimits from decoders, secure {
     var l := http.DefaultClientLimits
     l.redirects = redirects
     l.body_bytes = body_bytes

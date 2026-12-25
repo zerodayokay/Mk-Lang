@@ -50,9 +50,7 @@ Row(y: f64, low: f64, high: f64, height: int): int {
 }
 
 Paint(pixels: mut []f64, width: int, height: int, x: int, y: int, c: (r: f64, g: f64, b: f64)) {
-    if x < 0 || x >= width || y < 0 || y >= height {
-        return
-    }
+    if x < 0 || x >= width || y < 0 || y >= height { return }
     i := (y * width + x) * 3
     pixels[i] = c.r
     pixels[i + 1] = c.g
@@ -99,9 +97,7 @@ export Plot(a: &Arena, e: &Expr, o: &Options, pixels: mut []f64): RangeTooWide|O
         lo = low - margin
         hi = high + margin
     }
-    if !math.IsFinite(hi - lo) {
-        fail RangeTooWide(low: lo, high: hi)
-    }
+    if !math.IsFinite(hi - lo) { fail RangeTooWide(low: lo, high: hi) }
     pixels.Fill(1.0)
     // Grid lines, then axes over them, then the curve over everything.
     xstep := GridStep(o.to - o.from)
@@ -110,9 +106,7 @@ export Plot(a: &Arena, e: &Expr, o: &Options, pixels: mut []f64): RangeTooWide|O
     xstart := math.Ceil(o.from / xstep) * xstep
     for k in 0..MaxLines {
         gx := xstart + Cast[f64](k) * xstep
-        if gx > o.to {
-            break
-        }
+        if gx > o.to { break }
         col := Cast[int](math.Floor((gx - o.from) / (o.to - o.from) * Cast[f64](w)))
         for y in 0..h {
             Paint(pixels, w, h, col, y, (r: 0.85, g: 0.85, b: 0.85))
@@ -122,9 +116,7 @@ export Plot(a: &Arena, e: &Expr, o: &Options, pixels: mut []f64): RangeTooWide|O
     ystart := math.Ceil(lo / ystep) * ystep
     for k in 0..MaxLines {
         gy := ystart + Cast[f64](k) * ystep
-        if gy > hi {
-            break
-        }
+        if gy > hi { break }
         row := Row(gy, lo, hi, h)
         for x in 0..w {
             Paint(pixels, w, h, x, row, (r: 0.85, g: 0.85, b: 0.85))
@@ -158,7 +150,7 @@ export Plot(a: &Arena, e: &Expr, o: &Options, pixels: mut []f64): RangeTooWide|O
         }
         prev = some(row)
     }
-    return Summary(low: lo, high: hi, missing: missing, step: ystep)
+    return Summary(low: lo, high: hi, missing, step: ystep)
 }
 
 test "GridStep picks 1, 2 or 5 times a power of ten" {

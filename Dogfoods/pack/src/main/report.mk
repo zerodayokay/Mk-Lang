@@ -27,7 +27,7 @@ Ctx.Say[A: Fields[Format] + Plain](&self, const f: str, args: A) {
 
 /// Reports a usage error.
 Ctx.Usage(&self, command: str, message: str): Failed {
-    self.Say("pack {command}: {message}\n", (command, message))
+    self.Say("pack {command}: {message}\n")
     return Failed(code: ExitUsage)
 }
 
@@ -39,7 +39,7 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
     code := match e {
         OutOfMemory {
             if self.limit > 0 {
-                self.Say("pack: memory budget of {n} bytes exhausted\n", (n: self.limit))
+                self.Say("pack: memory budget of {self.limit} bytes exhausted\n")
             } else {
                 self.Say("pack: out of memory\n")
             }
@@ -55,7 +55,7 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
         fs.Unsupported { self.Files(subject, "not supported by this system") }
         Utf8Error { self.Files(subject, "not valid UTF-8") }
         fs.Os(code) {
-            self.Say("pack: {subject}: the system refused (error {code})\n", (subject, code))
+            self.Say("pack: {subject}: the system refused (error {code})\n")
             ExitFiles
         }
         Canceled { self.Files(subject, "canceled") }
@@ -67,31 +67,25 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
         ) }
         tree.Changed { self.Files(subject, "a file changed while it was read") }
         keys.BadKeyFile(line) {
-            self.Say("pack: {subject}:{line}: not a pack key file\n", (subject, line))
+            self.Say("pack: {subject}:{line}: not a pack key file\n")
             ExitBad
         }
         archive.NotArchive { self.Bad(subject, "not a pack archive") }
         archive.Unsupported(version) {
-            self.Say(
-                "pack: {subject}: archive version {version} is not supported\n",
-                (subject, version),
-            )
+            self.Say("pack: {subject}: archive version {version} is not supported\n")
             ExitBad
         }
         archive.Cut(section) {
-            self.Say("pack: {subject}: the archive ends inside its {section}\n", (subject, section))
+            self.Say("pack: {subject}: the archive ends inside its {section}\n")
             ExitBad
         }
         archive.BadHeader { self.Bad(subject, "the archive header is damaged") }
         archive.BadManifest(line) {
-            self.Say("pack: {subject}: manifest line {line} is damaged\n", (subject, line))
+            self.Say("pack: {subject}: manifest line {line} is damaged\n")
             ExitBad
         }
         archive.UnsafePath(line) {
-            self.Say(
-                "pack: {subject}: manifest line {line} names a path outside the destination\n",
-                (subject, line),
-            )
+            self.Say("pack: {subject}: manifest line {line} names a path outside the destination\n")
             ExitBad
         }
         archive.BadSignature { self.Bad(subject, "the signature does not match the manifest") }
@@ -100,7 +94,7 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
         archive.DataDigest { self.Bad(subject, "the data does not match the manifest's digest") }
         archive.DataSize { self.Bad(subject, "the data is not the size the manifest says") }
         archive.EntryDigest(index) {
-            self.Say("pack: {subject}: entry {index} does not match its digest\n", (subject, index))
+            self.Say("pack: {subject}: entry {index} does not match its digest\n")
             ExitBad
         }
         seal.NotSealed { self.Bad(subject, "not a sealed archive") }
@@ -110,14 +104,13 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
             "the sealed archive is cut short, or has bytes after its end",
         ) }
         seal.BadChunk(index) {
-            self.Say("pack: {subject}: sealed chunk {index} is damaged\n", (subject, index))
+            self.Say("pack: {subject}: sealed chunk {index} is damaged\n")
             ExitBad
         }
         seal.WeakKey { self.Bad(subject, "the key is a weak X25519 point") }
         seal.Version(version, cipher) {
             self.Say(
                 "pack: {subject}: sealed archive version {version}, cipher {cipher}, is not supported\n",
-                (subject, version, cipher),
             )
             ExitBad
         }
@@ -137,31 +130,21 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
             self.Bad(subject, message)
         }
         tar.BadHeader(offset) {
-            self.Say(
-                "pack: {subject}: the tar header at byte {offset} is damaged\n",
-                (subject, offset),
-            )
+            self.Say("pack: {subject}: the tar header at byte {offset} is damaged\n")
             ExitBad
         }
         tar.Cut(offset) {
-            self.Say(
-                "pack: {subject}: the tar archive ends early, at byte {offset}\n",
-                (subject, offset),
-            )
+            self.Say("pack: {subject}: the tar archive ends early, at byte {offset}\n")
             ExitBad
         }
         tar.BadName(offset) {
             self.Say(
                 "pack: {subject}: the tar header at byte {offset} names a path outside the destination\n",
-                (subject, offset),
             )
             ExitBad
         }
         compress.Corrupt(offset) {
-            self.Say(
-                "pack: {subject}: the compressed data is corrupt at byte {offset}\n",
-                (subject, offset),
-            )
+            self.Say("pack: {subject}: the compressed data is corrupt at byte {offset}\n")
             ExitBad
         }
         compress.Truncated { self.Bad(subject, "the compressed data ends early") }
@@ -175,12 +158,12 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
 
 /// Reports a file system problem and gives its status.
 Ctx.Files(&self, subject: str, meaning: str): int {
-    self.Say("pack: {subject}: {meaning}\n", (subject, meaning))
+    self.Say("pack: {subject}: {meaning}\n")
     return ExitFiles
 }
 
 /// Reports a damaged or forged archive and gives its status.
 Ctx.Bad(&self, subject: str, meaning: str): int {
-    self.Say("pack: {subject}: {meaning}\n", (subject, meaning))
+    self.Say("pack: {subject}: {meaning}\n")
     return ExitBad
 }

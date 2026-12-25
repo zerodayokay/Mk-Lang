@@ -83,7 +83,7 @@ export Hub.Greeting(&self, io: Io): Canceled!Msg {
 /// finish with it; the last of them frees it. Fails with `Canceled` or
 /// `OutOfMemory`, keeping the old message.
 export Hub.SetMotd(&self, io: Io, text: str): Canceled|OutOfMemory!void *self into self {
-    m := try sync.Shared[proto.Frame].New(self.heap, proto.Frame.Of(proto.Kind.Line, text))
+    m := try sync.Shared[proto.Frame].New(self.heap, proto.Frame.Of(.Line, text))
     var g := self.motd.Lock(io) else e {
         m.Free(self.heap)
         fail e

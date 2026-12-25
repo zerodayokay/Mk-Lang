@@ -14,7 +14,7 @@ test "whole input retains the bytes read even under a large limit" (sys: &System
     Assert(got.Len() == 4 && got[0] == b'e' && got[3] == b'\n')
     try sys.Print(
         "initial {initial}, retained {bytes}, peak {peak}\n",
-        (initial, bytes: c.Bytes(), peak: c.Peak()),
+        (bytes: c.Bytes(), peak: c.Peak()),
     )
     Assert(c.Bytes() == initial && c.Peak() == initial)
 }

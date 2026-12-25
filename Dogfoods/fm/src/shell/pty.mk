@@ -38,7 +38,17 @@ export const OutputLimit: int = 65536
 /// terminal's and the spawn's; a cancel kills the child. O(output);
 /// allocates the output and the child's argument list in `a`, and each
 /// event of `t` in an arena on `h`.
-export RunOnPty(a: &Arena, h: &Heap, io: Io, t: mut term.Term, log: mut Writer, command: str, dir: str, cols: int, rows: int): proc.Error|WriteError|OutOfMemory!Result from a {
+export RunOnPty(
+    a: &Arena,
+    h: &Heap,
+    io: Io,
+    t: mut term.Term,
+    log: mut Writer,
+    command: str,
+    dir: str,
+    cols: int,
+    rows: int,
+): proc.Error|WriteError|OutOfMemory!Result from a {
     pty := try proc.Pty.Open(io, cols, rows)
     onerr pty.Close()
     var c := proc.DefaultCommand
@@ -48,12 +58,12 @@ export RunOnPty(a: &Arena, h: &Heap, io: Io, t: mut term.Term, log: mut Writer, 
     (child, stdin, stdout, stderr) := try proc.Spawn(a, io, &c)
     onerr child.Detach()
     CloseEnds(stdin, stdout, stderr)
-    try Print(log, "shell started: {command}\n", (command))
+    try Print(log, "shell started: {command}\n")
     try log.Flush()
     var buf := try a.Slice[u8](OutputLimit)
     var n := 0
     var cut := false
-    var size := Size(cols: cols, rows: rows)
+    var size := Size(cols, rows)
     ended := atomic.AtomicBool.New(false)
     var status: ?proc.Status = none
     scope s := io.Scope() {
@@ -63,14 +73,14 @@ export RunOnPty(a: &Arena, h: &Heap, io: Io, t: mut term.Term, log: mut Writer, 
         status = some(st)
         ended.Store(true)
         code := st.code else { -1 }
-        try Print(log, "shell ended: exit {code}; press a key\n", (code))
+        try Print(log, "shell ended: exit {code}; press a key\n")
         try log.Flush()
     }
     pty.Close()
     // the scope set status before it could exit without an error
     st := status.Must()
     output := TrimBlank(try Clean(a, buf[..n]))
-    return Result(code: st.code, output: output, cut: cut, cols: size.cols, rows: size.rows)
+    return Result(code: st.code, output, cut, cols: size.cols, rows: size.rows)
 }
 
 struct Size {
@@ -82,22 +92,23 @@ struct Size {
 // terminal sends them, and resizes the child's with fm's, until the first
 // key after the child ended. It never cancels a terminal read: a key typed
 // after a cancelled read is lost on Windows.
-Forward(h: &Heap, io: Io, t: mut term.Term, pty: &proc.Pty, ended: &atomic.AtomicBool, size: mut Size) {
-    var events := Arena.New(h) else {
-        return
-    }
+Forward(
+    h: &Heap,
+    io: Io,
+    t: mut term.Term,
+    pty: &proc.Pty,
+    ended: &atomic.AtomicBool,
+    size: mut Size,
+) {
+    var events := Arena.New(h) else return
     defer events.Free()
     var one: [8]u8 = [0; 8]
     for {
         events.Reset()
-        ev := t.Read(&events, io) else {
-            return
-        }
+        ev := t.Read(&events, io) else return
         match ev {
             .Key(key, ch, mods) {
-                if ended.Load() {
-                    return
-                }
+                if ended.Load() { return }
                 n := KeyBytes(key, ch, mods.ctrl, mut one)
                 pty.WriteAll(io, one[..n]) else {}
             }
@@ -169,10 +180,12 @@ Utf8(ch: char, out: mut [8]u8): int {
 
 ShellArgs(a: &Arena, command: str): OutOfMemory![]str from a {
     var args := List[str].New(a)
-    if Target.os == Os.Windows {
-        try args.Push("cmd.exe")
-        try args.Push("/d")
-        try args.Push("/c")
+    if Target.os == .Windows {
+        try {
+            args.Push("cmd.exe")
+            args.Push("/d")
+            args.Push("/c")
+        }
     } else {
         try args.Push("/bin/sh")
         try args.Push("-c")
@@ -201,17 +214,11 @@ Drain(io: Io, pty: &proc.Pty, buf: mut []u8, n: mut int, cut: mut bool) {
     var spill: [512]u8 = [0; 512]
     for {
         got := if *n < buf.Len() {
-            pty.Read(io, mut buf[*n..]) else {
-                return
-            }
+            pty.Read(io, mut buf[*n..]) else return
         } else {
-            pty.Read(io, mut spill[..]) else {
-                return
-            }
+            pty.Read(io, mut spill[..]) else return
         }
-        if got == 0 {
-            return
-        }
+        if got == 0 { return }
         if *n < buf.Len() {
             *n += got
         } else {
@@ -236,9 +243,7 @@ export Clean(a: &Arena, raw: []u8): OutOfMemory!str from a {
             continue
         }
         i += 1
-        if b == b'\r' || b == 0x1B {
-            continue
-        }
+        if b == b'\r' || b == 0x1B { continue }
         out[n] = if b < 0x20 && b != b'\n' && b != b'\t' { b' ' } else { b }
         n += 1
     }
@@ -265,12 +270,8 @@ SkipEscape(raw: []u8, i: int): int {
     }
     if kind == b']' || kind == b'P' || kind == b'_' || kind == b'^' || kind == b'X' {
         for j < raw.Len() {
-            if raw[j] == 0x07 {
-                return j + 1
-            }
-            if raw[j] == 0x1B && j + 1 < raw.Len() && raw[j + 1] == b'\\' {
-                return j + 2
-            }
+            if raw[j] == 0x07 { return j + 1 }
+            if raw[j] == 0x1B && j + 1 < raw.Len() && raw[j + 1] == b'\\' { return j + 2 }
             j += 1
         }
         return j
@@ -283,9 +284,7 @@ SkipEscape(raw: []u8, i: int): int {
 export FirstLine(s: str): str {
     for line in s.Lines() {
         t := line.Trim()
-        if t.Len() > 0 {
-            return t
-        }
+        if t.Len() > 0 { return t }
     }
     return ""
 }
@@ -296,9 +295,7 @@ export TrimBlank(s: str): str {
     var start := 0
     var end := s.Len()
     for line in s.Lines() {
-        if line.Trim().Len() > 0 {
-            break
-        }
+        if line.Trim().Len() > 0 { break }
         start += line.Len()
         if start < s.Len() && s.Byte(start) == b'\r' {
             start += 1

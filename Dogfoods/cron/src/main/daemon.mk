@@ -42,30 +42,25 @@ SimCommand(c: &Ctx, tab: &crontab.Crontab): int {
     setup := Prepare(c, tab, true) else return 2
     if fault := c.opts.fault {
         match fault {
-            "log-write" { s.FailNext(sim.Op.Write, sim.Fault.NoSpace) }
-            "lock-open" { s.FailNext(sim.Op.Open, sim.Fault.Denied) }
+            "log-write" { s.FailNext(.Write, .NoSpace) }
+            "lock-open" { s.FailNext(.Open, .Denied) }
             _ {
-                sys.PrintErr(
-                    "cron: --fault {fault}: one of log-write, lock-open\n",
-                    (fault),
-                ) else {}
+                sys.PrintErr("cron: --fault {fault}: one of log-write, lock-open\n") else {}
                 return 2
             }
         }
     }
     io := s.Io()
     code := Operate(c, tab, io, &setup)
-    if code != 0 {
-        return code
-    }
+    if code != 0 { return code }
     text := fs.ReadText(sys.arena, io, setup.log_path) else e {
-        sys.PrintErr("cron: the simulated log: {e}\n", (e)) else {}
+        sys.PrintErr("cron: the simulated log: {e}\n") else {}
         return 1
     }
     for line in text.Lines() {
         moved := line.Has("skipped time") || line.Has("repeated time")
         if moved || c.opts.verbose {
-            sys.Print("{line}\n", (line)) else return 1
+            sys.Print("{line}\n") else return 1
         }
     }
     return 0
@@ -92,14 +87,11 @@ Prepare(c: &Ctx, tab: &crontab.Crontab, simulated: bool): ?Setup from c, tab {
 Duration(sys: &System, name: str, text: ?str): ??time.Duration {
     t := text else return some(none)
     d := time.ParseDuration(t) else e {
-        sys.PrintErr(
-            "cron: {name} {t}: {e}; write a duration such as 30s or 5m\n",
-            (name, t, e),
-        ) else {}
+        sys.PrintErr("cron: {name} {t}: {e}; write a duration such as 30s or 5m\n") else {}
         return none
     }
     if d.Nanos() < 0 {
-        sys.PrintErr("cron: {name} {t}: a duration is not negative\n", (name, t)) else {}
+        sys.PrintErr("cron: {name} {t}: a duration is not negative\n") else {}
         return none
     }
     return some(some(d))
@@ -112,7 +104,7 @@ Operate(c: &Ctx, tab: &crontab.Crontab, io: Io, setup: &Setup): int {
     sys := c.sys
     limit := c.pref.max_memory else return Guarded(c, tab, io, setup, sys.heap.Alloc())
     buf := sys.arena.Slice[u8](limit) else {
-        sys.PrintErr("cron: --max-memory {limit}: out of memory\n", (limit)) else {}
+        sys.PrintErr("cron: --max-memory {limit}: out of memory\n") else {}
         return 4
     }
     fixed := mem.Fixed.New(buf)
@@ -131,18 +123,18 @@ Guarded(c: &Ctx, tab: &crontab.Crontab, io: Io, setup: &Setup, alloc: &Alloc): i
         path := setup.lock_path
         return match e {
             daemon.Held {
-                sys.PrintErr("cron: another instance holds {path}\n", (path)) else {}
+                sys.PrintErr("cron: another instance holds {path}\n") else {}
                 3
             }
             _ {
-                sys.PrintErr("cron: the lock file {path}: {e}\n", (path, e)) else {}
+                sys.PrintErr("cron: the lock file {path}: {e}\n") else {}
                 1
             }
         }
     }
     logf := fs.OpenWith(io, setup.log_path, fs.Append) else e {
         path := setup.log_path
-        sys.PrintErr("cron: the log file {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("cron: the log file {path}: {e}\n") else {}
         daemon.Unlock(io, lock)
         table.Free(alloc)
         return 1
@@ -182,7 +174,7 @@ Guarded(c: &Ctx, tab: &crontab.Crontab, io: Io, setup: &Setup, alloc: &Alloc): i
 Environment(a: &Arena, tab: &crontab.Crontab): OutOfMemory![]str from a {
     var out := List[str].New(a)
     for v in &tab.vars {
-        try out.Push(try a.Fmt("{v.name}={v.value}", (v)))
+        try out.Push(try a.Fmt("{v.name}={v.value}"))
     }
     done := out.Done()
     return done[..]
@@ -197,7 +189,7 @@ Summary(c: &Ctx, tab: &crontab.Crontab, table: &jobs.Table, ending: daemon.Endin
         }
         .Signal { "an interrupt arrived" }
     }
-    sys.Print("cron: stopped: {why}\n", (why)) else return 1
+    sys.Print("cron: stopped: {why}\n") else return 1
     sys.Print("{j:<16} {s:>7} {o:>5} {f:>7} {t:>9} {i:>12} {d:>9} {k:>8}\n", (
         j: "job", s: "started", o: "ok", f: "failed", t: "timed out", i: "interrupted", d: "detached", k: "overlaps",
     )) else return 1
@@ -205,7 +197,6 @@ Summary(c: &Ctx, tab: &crontab.Crontab, table: &jobs.Table, ending: daemon.Endin
         st := table.Get(i)
         sys.Print(
             "{e.name:<16} {st.started:>7} {st.ok:>5} {st.failed:>7} {st.timed_out:>9} {st.interrupted:>12} {st.detached:>9} {st.overlapped:>8}\n",
-            (e, st),
         ) else return 1
     }
     return 0

@@ -23,7 +23,7 @@ Word(o: Outcome): str {
 }
 
 Show(w: mut Writer, point: str, o: Outcome): WriteError!void {
-    try Print(w, "{point:<28} {o}\n", (point, o: Word(o)))
+    try Print(w, "{point:<28} {o}\n", (o: Word(o)))
 }
 
 /// The errors a drill run can stop on.
@@ -103,9 +103,11 @@ export Run(h: &Heap, io: Io, w: mut Writer): DrillError!int {
     }
     full.Free(a)
     empty.FreeEmpty(a)
-    try Show(w, "Chan.Recv", o7)
-    try Show(w, "Chan.Send", o8)
-    try Show(w, "sync.Select", o9)
+    try {
+        Show(w, "Chan.Recv", o7)
+        Show(w, "Chan.Send", o8)
+        Show(w, "sync.Select", o9)
+    }
     // Io.Sleep, as the rate refill waits
     var o10 := Outcome.Skipped
     scope s := io.Scope() {
@@ -145,22 +147,24 @@ export Run(h: &Heap, io: Io, w: mut Writer): DrillError!int {
     if f := log {
         f.Abandon()
     }
-    try Print(w, "{p:<28} stopped, wrote {written}\n", (p: "history writer", written))
+    try Print(w, "{p:<28} stopped, wrote {written}\n", (p: "history writer"))
     for o in [o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12] {
-        if o != Outcome.Canceled {
+        if o != .Canceled {
             bad += 1
         }
     }
-    try Orders(w)
-    try Counters(w)
-    try Print(w, "drill: {n} of 12 waits cancelled\n", (n: 12 - bad))
+    try {
+        Orders(w)
+        Counters(w)
+        Print(w, "drill: {n} of 12 waits cancelled\n", (n: 12 - bad))
+    }
     return if bad == 0 { 0 } else { 1 }
 }
 
 /// The memory orders and what each may do.
 Orders(w: mut Writer): WriteError!void {
     for u in hub.Orders() {
-        try Print(w, "order {u.name:<8} load={u.load} store={u.store} fence={u.fence}\n", (u))
+        try Print(w, "order {u.name:<8} load={u.load} store={u.store} fence={u.fence}\n")
     }
 }
 
@@ -194,13 +198,11 @@ Counters(w: mut Writer): WriteError!void {
     try Print(
         w,
         "stats ids={id1},{id2} conns={conns} renumbered={after} frames={t.frames} bytes={t.bytes} reset={reset.frames}\n",
-        (id1, id2, conns, after, t, reset),
     )
     try Print(
         w,
         "stats toggles={on},{off} drain={first},{again} flags={flags} peak={p1},{p2},{p3}\n",
-        (on, off, first, again, flags, p1, p2, p3),
     )
     final := st.Into()
-    try Print(w, "stats final frames={final.frames}\n", (final))
+    try Print(w, "stats final frames={final.frames}\n")
 }

@@ -93,7 +93,9 @@ Decode(
     if !ValidMemo(
         memo,
         cfg.max_memo,
-    ) { fail Rejected(line, reason: "memo too long or contains NUL") }
+    ) {
+        fail Rejected(line, reason: "memo too long or contains NUL")
+    }
     var buf: [21]u8 = Zero()
     original := try a.Dup(Canonical(amount.original, mut buf))
     rule := if amount.rounded { cfg.rounding } else { "exact" }

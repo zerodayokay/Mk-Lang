@@ -28,9 +28,7 @@ Fill(sys: &System, a: &Alloc, arena: &Arena, plan: []int, scan: []int): Problem!
     var shipped := coll.HeapIndexMap[int, int].New(a)
     defer shipped.Free(a)
     for id in plan {
-        if !pending.Has(&id) || !stock.Has(&id) {
-            continue
-        }
+        if !pending.Has(&id) || !stock.Has(&id) { continue }
         need := *pending.Get(&id).Must()
         have := *stock.Get(&id).Must()
         amount := if need < have { need } else { have }
@@ -62,7 +60,7 @@ Fill(sys: &System, a: &Alloc, arena: &Arena, plan: []int, scan: []int): Problem!
     var over := 0
     try sys.Print(
         "fulfilled {sent} waiting {remaining} excess {extra}\n",
-        (sent, remaining, extra: scan.Len() - sent),
+        (extra: scan.Len() - sent),
     )
     stock.FreeEach(a, fn(id: int, count: int) {
         Assert(!pending.Has(&id))

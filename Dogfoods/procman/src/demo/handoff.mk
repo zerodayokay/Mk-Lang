@@ -15,14 +15,14 @@ error Transfer
 
 Handoff(sys: &System, route: str, path: str): Transfer!int {
     info := fs.Stat(sys.io, path) else fail Transfer
-    if info.kind != fs.Kind.File { fail Transfer }
+    if info.kind != .File { fail Transfer }
     var file := fs.Open(sys.io, path) else fail Transfer
     defer file.Abandon()
     if route == "socket" {
-        if Target.os != Os.Linux { fail Transfer }
+        if Target.os != .Linux { fail Transfer }
         return try Queue(sys, &file)
     }
-    return try Launch(sys, route, proc.Pass.File(f: &file))
+    return try Launch(sys, route, .File(f: &file))
 }
 
 // Both ends are connected and the message is queued before the child
@@ -34,8 +34,8 @@ Queue(sys: &System, file: &fs.File): Transfer!int {
     io.Random(mut nonce) else fail Transfer
     base := fs.TempDir(a, io) else fail Transfer
     token := encoding.HexEncode(a, &nonce) else fail Transfer
-    dir := a.Fmt("{base}/procman-{token}", (base, token)) else fail Transfer
-    path := a.Fmt("{dir}/input", (dir)) else fail Transfer
+    dir := a.Fmt("{base}/procman-{token}") else fail Transfer
+    path := a.Fmt("{dir}/input") else fail Transfer
     fs.MakeDir(io, dir) else fail Transfer
     defer fs.Remove(io.NoCancel(), dir) else {}
     fs.SetPermissions(io, dir, fs.Permissions(mode: 0o700)) else fail Transfer
@@ -54,7 +54,7 @@ Queue(sys: &System, file: &fs.File): Transfer!int {
     listener.Close()
     pass := [net.Pass.File(f: file)]
     tx.SendHandles(io, b"F", &pass) else fail Transfer
-    return try Launch(sys, "socket", proc.Pass.Stream(s: &rx))
+    return try Launch(sys, "socket", .Stream(s: &rx))
 }
 
 Launch(sys: &System, route: str, handle: proc.Pass): Transfer!int {
@@ -92,7 +92,7 @@ Receive(sys: &System, route: str): Transfer!int {
     n := proc.Inherited(a, sys.io, mut items) else fail Transfer
     if route == "count" {
         Discard(a, items)
-        sys.Print("inherited handles {n}\n", (n)) else fail Transfer
+        sys.Print("inherited handles {n}\n") else fail Transfer
         return 0
     }
     if n != 1 { fail Transfer }
@@ -139,7 +139,7 @@ Receive(sys: &System, route: str): Transfer!int {
 // or an authentication tag. Keep the storage bounded across all reads.
 Fingerprint(sys: &System, file: &fs.File): Transfer!void {
     (size, sum) := try Measure(sys.io, file)
-    sys.Print("{size} bytes {sum:x}\n", (size, sum)) else fail Transfer
+    sys.Print("{size} bytes {sum:x}\n") else fail Transfer
 }
 
 Measure(io: Io, file: &fs.File): Transfer!(size: i64, sum: u64) {

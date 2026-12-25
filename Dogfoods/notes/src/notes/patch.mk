@@ -23,21 +23,25 @@ export type ShapeError = NotObject | UnknownField | WrongType | OutOfMemory
 /// Fails with `NotObject` unless `v` is an object, `UnknownField` on any other
 /// member, and `WrongType` on a member of the wrong JSON type. O(n) in the
 /// body; allocates the new tag list in `a`.
-export ApplyPatch(a: &Arena, v: &json.DomValue into v, cur: &Note): ShapeError!NoteIn from a, v, cur {
+export ApplyPatch(
+    a: &Arena,
+    v: &json.DomValue into v,
+    cur: &Note,
+): ShapeError!NoteIn from a, v, cur {
     try CheckMembers(v)
     var title := cur.title
     var body := cur.body
     var tags: ?[]str = some(cur.tags)
     if t := v.Get("title") {
-        title = t.Str() else { fail WrongType(index: try IndexOf(v, "title")) }
+        title = t.Str() else fail WrongType(index: try IndexOf(v, "title"))
     }
     if b := v.Get("body") {
-        body = b.Str() else { fail WrongType(index: try IndexOf(v, "body")) }
+        body = b.Str() else fail WrongType(index: try IndexOf(v, "body"))
     }
     if t := v.Get("tags") {
         tags = try TagsOf(a, t, try IndexOf(v, "tags"))
     }
-    return NoteIn(title: title, body: body, tags: tags)
+    return NoteIn(title, body, tags)
 }
 
 /// Reads one import entry: an object with `title`, `body` and optional
@@ -45,20 +49,20 @@ export ApplyPatch(a: &Arena, v: &json.DomValue into v, cur: &Note): ShapeError!N
 /// ignored, since the store numbers notes itself. Allocates the tag list in `a`.
 export FromEntry(a: &Arena, v: &json.DomValue into v): ShapeError!NoteIn from a, v {
     try CheckMembers(v)
-    t := v.Get("title") else { fail WrongType(index: -1) }
-    title := t.Str() else { fail WrongType(index: try IndexOf(v, "title")) }
+    t := v.Get("title") else fail WrongType(index: -1)
+    title := t.Str() else fail WrongType(index: try IndexOf(v, "title"))
     var body := ""
     if b := v.Get("body") {
-        body = b.Str() else { fail WrongType(index: try IndexOf(v, "body")) }
+        body = b.Str() else fail WrongType(index: try IndexOf(v, "body"))
     }
     if id := v.Get("id") {
-        _ = id.Int() else { fail WrongType(index: try IndexOf(v, "id")) }
+        _ = id.Int() else fail WrongType(index: try IndexOf(v, "id"))
     }
     var tags: ?[]str = none
     if g := v.Get("tags") {
         tags = try TagsOf(a, g, try IndexOf(v, "tags"))
     }
-    return NoteIn(title: title, body: body, tags: tags)
+    return NoteIn(title, body, tags)
 }
 
 // Fails unless v is an object whose members are all known fields.
@@ -67,9 +71,7 @@ CheckMembers(v: &json.DomValue): ShapeError!void {
         .Object(members) {
             for i, m in &members {
                 known := m.key == "title" || m.key == "body" || m.key == "tags" || m.key == "id"
-                if !known {
-                    fail UnknownField(index: i)
-                }
+                if !known { fail UnknownField(index: i) }
             }
         }
         .Null | .Bool | .Number | .Text | .Array {
@@ -105,7 +107,7 @@ TagsOf(a: &Arena, v: &json.DomValue into v, index: int): ShapeError!?[]str from 
         .Array(items) {
             var out := List[str].New(a)
             for item in &items {
-                s := item.Str() else { fail WrongType(index: index) }
+                s := item.Str() else fail WrongType(index)
                 // a copy: the value lives in the handler's scratch arena
                 try out.Push(try a.Dup(s))
             }
@@ -113,7 +115,7 @@ TagsOf(a: &Arena, v: &json.DomValue into v, index: int): ShapeError!?[]str from 
             return some(done[..])
         }
         .Bool | .Number | .Text | .Object {
-            fail WrongType(index: index)
+            fail WrongType(index)
         }
     }
 }

@@ -46,7 +46,17 @@ const Flags: []str = ["--help", "--keep", "--system", "--ordinals", "--summary"]
 /// first wrong argument and what is wrong with it. O(n); the positional
 /// list is allocated in `a`.
 Parse(a: &Arena, args: []str): Usage|OutOfMemory!Options from a, args *args into a {
-    var o := Options(command: "", positional: List[str].New(a), help: false, search: "", keep: false, system: false, ordinals: false, summary: false, filter: "")
+    var o := Options(
+        command: "",
+        positional: List[str].New(a),
+        help: false,
+        search: "",
+        keep: false,
+        system: false,
+        ordinals: false,
+        summary: false,
+        filter: "",
+    )
     var i := 0
     var options := true
     for i < args.Len() {
@@ -75,16 +85,12 @@ Parse(a: &Arena, args: []str): Usage|OutOfMemory!Options from a, args *args into
             value = arg[eq + 1..]
             given = true
         } else if Valued.Has(&arg) {
-            if i == args.Len() {
-                fail Usage(arg: n, problem: Problem.MissingValue)
-            }
+            if i == args.Len() { fail Usage(arg: n, problem: .MissingValue) }
             value = args[i]
             given = true
             i += 1
         }
-        if given && Flags.Has(&name) {
-            fail Usage(arg: n, problem: Problem.UnexpectedValue)
-        }
+        if given && Flags.Has(&name) { fail Usage(arg: n, problem: .UnexpectedValue) }
         match name {
             "--help" { o.help = true }
             "--keep" { o.keep = true }
@@ -94,11 +100,11 @@ Parse(a: &Arena, args: []str): Usage|OutOfMemory!Options from a, args *args into
             "--search" {
                 match value {
                     "system" | "application" | "path" { o.search = value }
-                    _ { fail Usage(arg: n, problem: Problem.BadValue) }
+                    _ { fail Usage(arg: n, problem: .BadValue) }
                 }
             }
             "--filter" { o.filter = value }
-            _ { fail Usage(arg: n, problem: Problem.UnknownOption) }
+            _ { fail Usage(arg: n, problem: .UnknownOption) }
         }
     }
     return o

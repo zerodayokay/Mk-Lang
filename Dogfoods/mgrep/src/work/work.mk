@@ -159,14 +159,10 @@ PrintFiles(
             }
             last := p.end.IsSome()
             g.Unlock()
-            if last {
-                break
-            }
+            if last { break }
             slot.drained.NotifyOne()
         }
-        if cfg.quiet && totals.matched_lines > 0 {
-            break
-        }
+        if cfg.quiet && totals.matched_lines > 0 { break }
     }
     if tune.stats && open_line {
         try out.Str("\n")
@@ -192,12 +188,12 @@ Record(
 ): OutOfMemory|WriteError!void *file into rows {
     sum := match r {
         .NoArena {
-            try Print(err, "mgrep: {file.name}: out of memory\n", (file))
+            try Print(err, "mgrep: {file.name}: out of memory\n")
             totals.failed += 1
             return
         }
         .Failed(e) {
-            try Print(err, "mgrep: {file.name}: {e}\n", (file, e))
+            try Print(err, "mgrep: {file.name}: {e}\n")
             totals.failed += 1
             return
         }
@@ -210,11 +206,7 @@ Record(
     totals.lines += sum.lines
     totals.invalid_lines += sum.invalid_lines
     if sum.invalid_lines > 0 && !cfg.quiet {
-        try Print(
-            err,
-            "mgrep: {file.name}: lines skipped as not UTF-8: {sum.invalid_lines}\n",
-            (file, sum),
-        )
+        try Print(err, "mgrep: {file.name}: lines skipped as not UTF-8: {sum.invalid_lines}\n")
     }
     if sum.matched_lines > 0 {
         totals.matched_files += 1
@@ -240,7 +232,7 @@ Work(
         // Every job still needs a last page, even without scratch space.
         for {
             i := window.jobs.Recv(io) else return
-            window.At(i).Publish(io, b"", some(Report.NoArena)) else return
+            window.At(i).Publish(io, b"", some(.NoArena)) else return
         }
     }
     defer arena.Free()
@@ -267,21 +259,21 @@ One(
     buf: mut []u8,
 ): Canceled!void {
     data := ReadFile(a, io, src, binary, gate) else e {
-        try slot.Publish(io, b"", some(Report.Failed(e)))
+        try slot.Publish(io, b"", some(.Failed(e)))
         return
     }
     bytes := data else {
-        try slot.Publish(io, b"", some(Report.Binary))
+        try slot.Publish(io, b"", some(.Binary))
         return
     }
     var dst := Output(io, slot, buf, n: 0)
     var empty: [0]u8 = []
     var w := (&Pages).Writer(mut dst, mut empty[..])
     sum := search.Search(a, m, cfg, src.name, bytes, mut w) else e {
-        try slot.Publish(io, b"", some(Report.Failed(e)))
+        try slot.Publish(io, b"", some(.Failed(e)))
         return
     }
-    try slot.Publish(io, dst.buf[..dst.n], some(Report.Searched(sum)))
+    try slot.Publish(io, dst.buf[..dst.n], some(.Searched(sum)))
 }
 
 ReadFile(
@@ -309,9 +301,7 @@ Load(
 ): fs.Error|ReadError|Changed|OutOfMemory!?[]u8 from a {
     if src.size <= SmallFile {
         bytes := try fs.ReadBytes(a, io, src.path)
-        if !binary && IsBinary(bytes) {
-            return none
-        }
+        if !binary && IsBinary(bytes) { return none }
         return some(bytes)
     }
     var f := try fs.Open(io, src.path)
@@ -330,9 +320,7 @@ Load(
     var probe: [1]u8 = [0]
     grew := try f.Read(io, mut probe[..])
     try f.Close(io)
-    if grew > 0 || first + rest < data.Len() {
-        fail Changed
-    }
+    if grew > 0 || first + rest < data.Len() { fail Changed }
     return some(data[..first + rest])
 }
 
@@ -356,18 +344,17 @@ Table(rows: []Row, totals: &Totals, out: mut Writer): WriteError!void {
     try out.Str("   lines  matches\n")
     for r in rows {
         try Pad(out, r.name, widest)
-        try Print(out, " {r.lines:>7} {r.matches:>8}\n", (r))
+        try Print(out, " {r.lines:>7} {r.matches:>8}\n")
     }
     try Print(
         out,
         "{totals.matched_files} of {totals.files} files matched, {totals.matched_lines} lines, {totals.matches} matches, {totals.lines} lines searched\n",
-        (totals),
     )
     if totals.skipped_binary > 0 {
-        try Print(out, "binary files skipped: {totals.skipped_binary}\n", (totals))
+        try Print(out, "binary files skipped: {totals.skipped_binary}\n")
     }
     if totals.invalid_lines > 0 {
-        try Print(out, "lines skipped as not UTF-8: {totals.invalid_lines}\n", (totals))
+        try Print(out, "lines skipped as not UTF-8: {totals.invalid_lines}\n")
     }
 }
 

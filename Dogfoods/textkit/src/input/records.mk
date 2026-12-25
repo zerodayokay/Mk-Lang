@@ -17,13 +17,18 @@ export view struct RecordSource {
 
 /// A source over `reader` that splits at `delim`, with a read buffer of
 /// `size` bytes, at least 1. Allocates the buffer in `a`.
-export RecordSource.New(a: &Arena, reader: mut Reader, delim: u8, size: int): OutOfMemory!RecordSource from a, reader {
+export RecordSource.New(
+    a: &Arena,
+    reader: mut Reader,
+    delim: u8,
+    size: int,
+): OutOfMemory!RecordSource from a, reader {
     chunk := try a.Slice[u8](if size < 1 { 1 } else { size })
     return RecordSource(
-        reader: reader,
-        chunk: chunk,
+        reader,
+        chunk,
         pending: List[u8].New(a),
-        delim: delim,
+        delim,
         record: 0,
         eof: false,
     )
@@ -34,17 +39,13 @@ export RecordSource.New(a: &Arena, reader: mut Reader, delim: u8, size: int): Ou
 /// record that is not UTF-8. O(record length); allocates the record in `a`
 /// and grows the pending buffer to the longest record.
 export RecordSource.Next(mut self, a: &Arena): Error!?str from a {
-    if self.eof {
-        return none
-    }
+    if self.eof { return none }
     self.pending.Clear()
     for {
         n := try self.reader.Until(self.delim, mut self.chunk[..])
         if n == 0 {
             self.eof = true
-            if self.pending.Len() == 0 {
-                return none
-            }
+            if self.pending.Len() == 0 { return none }
             break
         }
         ended := self.chunk[n - 1] == self.delim
@@ -52,13 +53,9 @@ export RecordSource.Next(mut self, a: &Arena): Error!?str from a {
         for b in self.chunk[..end] {
             try self.pending.Push(b)
         }
-        if ended {
-            break
-        }
+        if ended { break }
     }
     self.record += 1
-    s := str.From(self.pending.Items()) else {
-        fail BadUtf8(line: self.record)
-    }
+    s := str.From(self.pending.Items()) else fail BadUtf8(line: self.record)
     return some(try a.Dup(s))
 }

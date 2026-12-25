@@ -18,7 +18,7 @@ Quote(sys: &System): Problem!void {
     diff := try after.Sub(before)
     charge := try diff.Mul(price)
     if before.Eq(&after) && charge.Coefficient() != 0 { fail Inconsistent }
-    try sys.Print("delta {diff} charge {charge}\n", (diff, charge))
+    try sys.Print("delta {diff} charge {charge}\n")
 }
 
 Unsigned(s: str): Invalid!u64 {
@@ -69,8 +69,5 @@ ShareOf(sys: &System): Problem!void {
         try Unsigned(args[4]),
         try Unsigned(args[5]),
     )
-    try sys.Print(
-        "quotient {q} remainder {r} wide {wide}\n",
-        (q: result.quotient, r: result.remaining, wide: result.wide),
-    )
+    try sys.Print("quotient {result.quotient} remainder {result.remaining} wide {result.wide}\n")
 }

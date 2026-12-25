@@ -62,5 +62,5 @@ Follow(sys: &System, io: Io, args: []str): RunError!void {
         if !reader.Same(&writer) { fail Mismatch }
     }
     try CheckDisk(io, reader)
-    try sys.Print("transfers {n} credits {total}\n", (n: reader.seq, total: Supply))
+    try sys.Print("transfers {reader.seq} credits {Supply}\n")
 }

@@ -28,7 +28,7 @@ Play(sys: &System, dev: mut gpu.Device): gpu.Error!bool {
     defer win.Close()
     var opts := gpu.DefaultSwapchainOptions
     // Pixel already emits display colours.
-    opts.format = gpu.TextureFormat.Bgra8Unorm
+    opts.format = .Bgra8Unorm
     var sc := try dev.NewSwapchain(sys.io, &win, opts)
     defer sc.Close(sys.io, dev)
     vs := gpu.ShaderOf(Screen)
@@ -83,8 +83,8 @@ Play(sys: &System, dev: mut gpu.Device): gpu.Error!bool {
                 colors := [gpu.ColorAttachment(
                     target: frame.View(),
                     resolve: none,
-                    load: gpu.Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-                    store: gpu.Store.Store,
+                    load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+                    store: .Store,
                 )]
                 pass_desc := gpu.PassDesc(colors: colors[..], depth: none, label: "orbit")
                 var pass := enc.RenderPass(&pass_desc)

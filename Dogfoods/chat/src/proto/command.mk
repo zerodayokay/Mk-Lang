@@ -44,9 +44,7 @@ Cut(s: str): (head: str, rest: str) from s {
 }
 
 RoomArg(s: str): BadName!str from s {
-    if !ValidRoom(s) {
-        fail BadName
-    }
+    if !ValidRoom(s) { fail BadName }
     return s
 }
 
@@ -55,68 +53,60 @@ export Parse(line: str): ParseError!Command from line {
     (head: verb, rest) := Cut(line.Trim())
     match verb {
         "NICK" {
-            if !ValidNick(rest) {
-                fail BadName
-            }
-            return Command.Nick(name: rest)
+            if !ValidNick(rest) { fail BadName }
+            return .Nick(name: rest)
         }
         "JOIN" {
-            return Command.Join(room: try RoomArg(rest))
+            return .Join(room: try RoomArg(rest))
         }
         "PART" {
-            return Command.Part(room: try RoomArg(rest))
+            return .Part(room: try RoomArg(rest))
         }
         "MSG" {
             (head: room, rest: text) := Cut(rest)
-            if text.Len() == 0 {
-                fail Usage(code: 412)
-            }
-            return Command.Say(room: try RoomArg(room), text)
+            if text.Len() == 0 { fail Usage(code: 412) }
+            return .Say(room: try RoomArg(room), text)
         }
         "WHO" {
-            return Command.Who(room: try RoomArg(rest))
+            return .Who(room: try RoomArg(rest))
         }
         "ROOMS" {
-            return Command.Rooms
+            return .Rooms
         }
         "TOPIC" {
             (head: room, rest: text) := Cut(rest)
-            return Command.Topic(room: try RoomArg(room), text)
+            return .Topic(room: try RoomArg(room), text)
         }
         "HISTORY" {
             (head: room, rest: count) := Cut(rest)
             n := count.ParseInt() else fail Usage(code: 461)
-            if n < 1 || n > 100 {
-                fail Usage(code: 461)
-            }
-            return Command.History(room: try RoomArg(room), count: Cast[int](n))
+            if n < 1 || n > 100 { fail Usage(code: 461) }
+            return .History(room: try RoomArg(room), count: Cast[int](n))
         }
         "MOTD" {
-            return Command.Motd(text: rest)
+            return .Motd(text: rest)
         }
         "STATS" {
-            return Command.Stats
+            return .Stats
         }
         "WHOAMI" {
-            return Command.Whoami
+            return .Whoami
         }
         "PING" {
-            return Command.Ping(tag: rest)
+            return .Ping(tag: rest)
         }
         "KICK" {
-            if !ValidNick(rest) {
-                fail BadName
-            }
-            return Command.Kick(nick: rest)
+            if !ValidNick(rest) { fail BadName }
+            return .Kick(nick: rest)
         }
         "OPER" {
-            return Command.Oper(token: rest)
+            return .Oper(token: rest)
         }
         "SHUTDOWN" {
-            return Command.Shutdown(token: rest)
+            return .Shutdown(token: rest)
         }
         "QUIT" {
-            return Command.Quit
+            return .Quit
         }
         _ {
             fail Unknown
@@ -143,11 +133,8 @@ test "Parse refuses a room without a hash and an unknown verb" {
             Assert(false)
         }
         err(e) {
-            match e {
-                BadName {}
-                _ {
-                    Assert(false)
-                }
+            if !(e is BadName) {
+                Assert(false)
             }
         }
     }
@@ -156,11 +143,8 @@ test "Parse refuses a room without a hash and an unknown verb" {
             Assert(false)
         }
         err(e) {
-            match e {
-                Unknown {}
-                _ {
-                    Assert(false)
-                }
+            if !(e is Unknown) {
+                Assert(false)
             }
         }
     }

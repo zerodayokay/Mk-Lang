@@ -2,8 +2,6 @@
 // What: validate dimensions, phase, frame count and backend selection.
 // How: exercise the same parser used by the executable without requiring a GPU.
 
-import std.gpu
-
 test "live, still and stream parameters" {
     tmp := ["genesis"]
     live := Parse(&tmp) else { Panic("expected the live viewer") }
@@ -17,7 +15,7 @@ test "live, still and stream parameters" {
         "d3d12",
     ]
     still := Parse(&tmp1) else { Panic("expected a still") }
-    Assert(still.height == 2160 && still.phase == 1.0 && still.backend == gpu.Backend.D3d12)
+    Assert(still.height == 2160 && still.phase == 1.0 && still.backend == .D3d12)
     tmp2 := ["genesis", "stream", "-", "2560", "1080"]
     clip := Parse(&tmp2) else { Panic("expected a stream") }
     Assert(clip.height == 1440 && clip.frames == 1080)

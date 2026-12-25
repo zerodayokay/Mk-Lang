@@ -60,7 +60,7 @@ Coverage(sys: &System, a: &Alloc, arena: &Arena, plan: []int, scan: []int): Prob
     Assert(delta + both == total)
     try sys.Print(
         "unique {total} common {both} missing {absent} new {extra}\n",
-        (total, both, absent, extra: delta - absent),
+        (extra: delta - absent),
     )
     if first := found.First() {
         last := found.Last().Must()
@@ -72,16 +72,14 @@ Coverage(sys: &System, a: &Alloc, arena: &Arena, plan: []int, scan: []int): Prob
         if expected.Has(last) {
             stops += 1
         }
-        try sys.Print("scan {lo}..{hi} planned inside {stops}\n", (lo: *first, hi: *last, stops))
+        try sys.Print("scan {lo}..{hi} planned inside {stops}\n", (lo: *first, hi: *last))
     }
     try Missing(sys, a, arena, &expected, &have, absent, delta - absent)
 
     // Consume shared bins once, even for repeated scans. Unfilled stops
     // must agree with the independently computed number of missing bins.
     for id in scan {
-        if !found.Remove(&id) {
-            continue
-        }
+        if !found.Remove(&id) { continue }
         Assert(have.Remove(&id))
         if want.Has(&id) {
             Assert(want.Take(&id).Must() == expected.Take(&id).Must())

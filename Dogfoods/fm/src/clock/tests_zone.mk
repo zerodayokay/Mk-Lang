@@ -11,10 +11,7 @@ OffsetOf(c: ZoneChoice): ?i32 {
 }
 
 IsLocal(c: ZoneChoice): bool {
-    return match c {
-        .Local { true }
-        _ { false }
-    }
+    return c is .Local
 }
 
 test "ParseZone reads local, utc and signed offsets" {
@@ -25,15 +22,11 @@ test "ParseZone reads local, utc and signed offsets" {
 }
 
 test "ParseZone refuses an hour past 23, a missing colon and a word" {
-    _ = ParseZone("+24:00") else {
-        return
-    }
+    _ = ParseZone("+24:00") else return
     Panic("+24:00 was accepted")
 }
 
 test "ParseZone refuses a missing colon" {
-    _ = ParseZone("+0530") else {
-        return
-    }
+    _ = ParseZone("+0530") else return
     Panic("+0530 was accepted")
 }

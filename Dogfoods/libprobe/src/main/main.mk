@@ -55,7 +55,7 @@ export Main(sys: &System): WriteError!int {
     o := Parse(sys.arena, sys.args[1..]) else e {
         match e {
             Usage(arg, problem) {
-                try sys.PrintErr("libprobe: argument {arg}: {p}\n", (arg, p: problem.Text()))
+                try sys.PrintErr("libprobe: argument {arg}: {p}\n", (p: problem.Text()))
             }
             OutOfMemory {
                 try sys.PrintErr("libprobe: out of memory\n")
@@ -86,13 +86,13 @@ export Main(sys: &System): WriteError!int {
             return ExitUsage
         }
         _ {
-            try sys.PrintErr("libprobe: unknown command {c}\nrun libprobe --help for usage\n", (c: o.command))
+            try sys.PrintErr("libprobe: unknown command {o.command}\nrun libprobe --help for usage\n")
             return ExitUsage
         }
     }
     count := o.positional.Len()
     if count < least || (most >= 0 && count > most) {
-        try sys.PrintErr("libprobe: wrong number of arguments for {c}\nrun libprobe --help for usage\n", (c: o.command))
+        try sys.PrintErr("libprobe: wrong number of arguments for {o.command}\nrun libprobe --help for usage\n")
         return ExitUsage
     }
     return match o.command {

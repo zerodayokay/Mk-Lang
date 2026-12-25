@@ -35,10 +35,7 @@ test "recovery stale writer fails before modifying state or journal" (sys: &Syst
     Commit(io, mut state, TransferAt(0)).Must()
     var rejected := false
     Commit(io, mut stale, TransferAt(1)) else e {
-        match e {
-            OutOfOrder { rejected = true }
-            _ {}
-        }
+        if e is OutOfOrder { rejected = true }
     }
     initial := Ledger.New()
     Assert(rejected && stale.Same(&initial))
@@ -65,9 +62,11 @@ test "recovery follower catches up after coalesced and redundant notifications" 
     try Bootstrap(sys.arena, io)
     var writer := Ledger.New()
     var copy := Ledger.New()
-    try Commit(io, mut writer, Transfer(src: 0, dst: 1, amount: 55))
-    try Commit(io, mut writer, Transfer(src: 1, dst: 3, amount: 31))
-    try CatchUp(io, mut copy)
+    try {
+        Commit(io, mut writer, Transfer(src: 0, dst: 1, amount: 55))
+        Commit(io, mut writer, Transfer(src: 1, dst: 3, amount: 31))
+        CatchUp(io, mut copy)
+    }
     Assert(copy.seq == 2 && copy.Same(&writer))
     try CatchUp(io, mut copy)
     Assert(copy.Same(&writer))

@@ -180,9 +180,7 @@ Answer(
         Respond(w, 404, "", "not found\n".AsBytes(), 10, false) else return false
         return true
     }
-    if route.websocket {
-        return Upgrade(a, &req, r, w)
-    }
+    if route.websocket { return Upgrade(a, &req, r, w) }
     if route.stall {
         // never answers: the client's deadline or a cancel ends the wait
         io.Sleep(time.Hours(24)) else {}
@@ -199,7 +197,7 @@ Answer(
             w,
             reply.status,
             reply.headers,
-            reply.body[..int(cut)],
+            reply.body[..cut],
             reply.body.Len(),
             false,
         ) else {}
@@ -240,7 +238,7 @@ Shape(
     }
     if t := route.modified {
         stamp := try time.FormatHttpDate(a, t)
-        headers = try a.Fmt("{headers}Last-Modified: {stamp}\r\n", (headers, stamp))
+        headers = try a.Fmt("{headers}Last-Modified: {stamp}\r\n")
     }
     rep := httpkit.Representation(tag: ScriptTag(headers), modified: route.modified)
     if status == 200 {
@@ -258,14 +256,12 @@ Shape(
         .Gzip { try compress.Gzip(a, body) }
         .Zlib { try compress.Zlib(a, body) }
     }
-    if route.coding != Coding.Identity {
-        name := if route.coding == Coding.Gzip { "gzip" } else { "deflate" }
-        headers = try a.Fmt("{headers}Content-Encoding: {name}\r\n", (headers, name))
+    if route.coding != .Identity {
+        name := if route.coding == .Gzip { "gzip" } else { "deflate" }
+        headers = try a.Fmt("{headers}Content-Encoding: {name}\r\n")
     }
-    if !route.ranges {
-        return Reply(status, headers, body)
-    }
-    headers = try a.Fmt("{headers}Accept-Ranges: bytes\r\n", (headers))
+    if !route.ranges { return Reply(status, headers, body) }
+    headers = try a.Fmt("{headers}Accept-Ranges: bytes\r\n")
     if status != 200 || req.method != "GET" || !httpkit.AllowRange(
         req.headers,
         rep,
@@ -278,15 +274,15 @@ Shape(
     match selection {
         .Whole { return Reply(status, headers, body) }
         .Unsatisfied {
-            headers = try a.Fmt("{headers}Content-Range: bytes */{total}\r\n", (headers, total))
+            headers = try a.Fmt("{headers}Content-Range: bytes */{total}\r\n")
             return Reply(status: 416, headers, body: body[..0])
         }
         .Partial(first, end) {
             headers = try a.Fmt(
                 "{headers}Content-Range: bytes {first}-{last}/{total}\r\n",
-                (headers, first, last: end - 1, total),
+                (last: end - 1),
             )
-            return Reply(status: 206, headers, body: body[int(first)..int(end)])
+            return Reply(status: 206, headers, body: body[first..end])
         }
     }
 }
@@ -307,19 +303,19 @@ ScriptTag(headers: str): ?str from headers {
 Echo(a: &Arena, req: &http.Request): OutOfMemory![]u8 from a {
     var t := Text.New(a)
     var out := t.Writer()
-    Print(mut out, "{req.method} {req.path}\n", (req)) else {}
+    Print(mut out, "{req.method} {req.path}\n") else {}
     if req.query.Len() > 0 {
-        Print(mut out, "query {req.query}\n", (req)) else {}
+        Print(mut out, "query {req.query}\n") else {}
     }
     for name in EchoedHeaders {
         if value := req.Header(name) {
-            Print(mut out, "{name}: {value}\n", (name, value)) else {}
+            Print(mut out, "{name}: {value}\n") else {}
         }
     }
     if req.body.Len() > 0 {
         n := req.body.Len()
         crc := hash.Crc32(req.body)
-        Print(mut out, "body {n} bytes, crc32 {crc:08x}\n", (n, crc)) else {}
+        Print(mut out, "body {n} bytes, crc32 {crc:08x}\n") else {}
     }
     return t.Done().AsBytes()
 }
@@ -342,9 +338,7 @@ const EchoedHeaders: []str = [
 Find(script: &Script, method: str, path: str): ?&Route from script {
     for i in 0..script.routes.Len() {
         r := &script.routes[i]
-        if r.path != path {
-            continue
-        }
+        if r.path != path { continue }
         if r.method == "*" || r.method == method || (method == "HEAD" && r.method == "GET") {
             return some(r)
         }
@@ -362,16 +356,18 @@ Respond(
     chunked: bool,
 ): WriteError!void {
     reason := Reason(status)
-    try Print(w, "HTTP/1.1 {status} {reason}\r\n", (status, reason))
+    try Print(w, "HTTP/1.1 {status} {reason}\r\n")
     try w.Str(headers)
     if chunked {
         try w.Str("Transfer-Encoding: chunked\r\n\r\n")
         var rest := body
         for rest.Len() > 0 {
             n := if rest.Len() < ChunkBytes { rest.Len() } else { ChunkBytes }
-            try Print(w, "{n:x}\r\n", (n))
-            try w.Bytes(rest[..n])
-            try w.Str("\r\n")
+            try {
+                Print(w, "{n:x}\r\n")
+                w.Bytes(rest[..n])
+                w.Str("\r\n")
+            }
             rest = rest[n..]
         }
         try w.Str("0\r\n\r\n")
@@ -380,11 +376,13 @@ Respond(
     }
     n := length
     if status != 304 && status != 204 {
-        try Print(w, "Content-Length: {n}\r\n", (n))
+        try Print(w, "Content-Length: {n}\r\n")
     }
-    try w.Str("\r\n")
-    try w.Bytes(body)
-    try w.Flush()
+    try {
+        w.Str("\r\n")
+        w.Bytes(body)
+        w.Flush()
+    }
 }
 
 // Reason is RFC 9110 section 15's reason phrase for the statuses scripts use.

@@ -20,9 +20,7 @@ struct StopEntry {
 
 impl Ord for StopEntry {
     Less(&self, other: &StopEntry): bool {
-        if self.key != other.key {
-            return self.key < other.key
-        }
+        if self.key != other.key { return self.key < other.key }
         return self.seq < other.seq
     }
 }
@@ -67,9 +65,7 @@ Stops.Trigger(
     fired: mut HeapList[mem.Handle[Order]],
 ): OutOfMemory!void {
     for top := self.queue.Peek() {
-        if top.key > key {
-            break
-        }
+        if top.key > key { break }
         handle := top.handle
         if orders.Live(handle).IsSome() {
             // Push before popping so OutOfMemory keeps the stop queued and live.
@@ -131,8 +127,8 @@ export Engine.New(
     first := Snapshot(event: 0, best_bid: none, best_ask: none, last: none, live: 0, fills: 0)
     snapshot := try Box[Snapshot].New(a, first)
     return Engine(
-        bids: Ladder.New(a, Side.Buy),
-        asks: Ladder.New(a, Side.Sell),
+        bids: Ladder.New(a, .Buy),
+        asks: Ladder.New(a, .Sell),
         orders,
         log: Trades.New(a, arena),
         buy_stops: Stops.New(arena),
@@ -266,7 +262,7 @@ Engine.Apply(mut self, a: &Alloc into self, cmd: Command): OutOfMemory!void {
         .Bust(ts) {
             self.now = ts
             if !self.log.Bust() {
-                self.Refuse(Reject.NothingToBust)
+                self.Refuse(.NothingToBust)
             }
         }
         .Trigger(handle) {
@@ -283,20 +279,20 @@ Engine.Refuse(mut self, r: Reject) {
 }
 
 Engine.Add(mut self, a: &Alloc into self, o: Order): OutOfMemory!void {
-    if o.qty <= 0 || (o.kind != Kind.Market && o.kind != Kind.Stop && o.price <= 0) {
-        self.Refuse(Reject.BadQuantity)
+    if o.qty <= 0 || (o.kind != .Market && o.kind != .Stop && o.price <= 0) {
+        self.Refuse(.BadQuantity)
         return
     }
     if self.halted.Has(&o.id.account) {
-        self.Refuse(Reject.Halted)
+        self.Refuse(.Halted)
         return
     }
     if self.orders.Has(&o.id) {
-        self.Refuse(Reject.Duplicate)
+        self.Refuse(.Duplicate)
         return
     }
     h := try self.orders.Add(o)
-    if o.kind == Kind.Stop || o.kind == Kind.StopLimit {
+    if o.kind == .Stop || o.kind == .StopLimit {
         try self.Arm(a, h)
         return
     }
@@ -308,13 +304,13 @@ Engine.Add(mut self, a: &Alloc into self, o: Order): OutOfMemory!void {
 Engine.Arm(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory!void {
     o := *(self.orders.Live(h) else return)
     if last := self.log.Last() {
-        reached := if o.side == Side.Buy { last >= o.stop } else { last <= o.stop }
+        reached := if o.side == .Buy { last >= o.stop } else { last <= o.stop }
         if reached {
             try self.Fire(a, h)
             return
         }
     }
-    if o.side == Side.Buy {
+    if o.side == .Buy {
         try self.buy_stops.Push(StopEntry(key: o.stop, seq: o.seq, handle: h))
     } else {
         try self.sell_stops.Push(StopEntry(key: -o.stop, seq: o.seq, handle: h))
@@ -323,11 +319,9 @@ Engine.Arm(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory!voi
 
 /// Turns the triggered stop `h` into a market or limit order and runs it.
 Engine.Fire(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory!void {
-    if self.orders.Live(h).IsNone() {
-        return
-    }
+    if self.orders.Live(h).IsNone() { return }
     o := self.orders.Mut(h) else return
-    o.kind = if o.kind == Kind.StopLimit { Kind.Limit } else { Kind.Market }
+    o.kind = if o.kind == .StopLimit { .Limit } else { .Market }
     try self.Execute(a, h)
 }
 
@@ -337,7 +331,7 @@ Engine.Fire(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory!vo
 Engine.Execute(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory!void {
     before := self.log.Count()
     side := (self.orders.Live(h) else return).side
-    if side == Side.Buy {
+    if side == .Buy {
         try self.asks.Match(a, mut self.orders, h, self.now, mut self.log)
     } else {
         try self.bids.Match(a, mut self.orders, h, self.now, mut self.log)
@@ -345,8 +339,8 @@ Engine.Execute(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory
     o := *(self.orders.Live(h) else return)
     if o.left == 0 {
         try self.orders.Retire(h)
-    } else if o.kind == Kind.Limit {
-        if side == Side.Buy {
+    } else if o.kind == .Limit {
+        if side == .Buy {
             try self.bids.Rest(a, o.price, o.left, h)
         } else {
             try self.asks.Rest(a, o.price, o.left, h)
@@ -356,7 +350,7 @@ Engine.Execute(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory
         try self.orders.Retire(h)
         if self.log.Count() == before {
             self.orders.Discard(h)
-            self.Refuse(Reject.NoLiquidity)
+            self.Refuse(.NoLiquidity)
         }
     }
     if self.log.Count() > before {
@@ -376,14 +370,14 @@ Engine.Triggers(mut self, a: &Alloc): OutOfMemory!void {
     // order ahead of anything queued before.
     n := self.fired.Len()
     for i in 0..n {
-        try self.work.PushFront(Command.Trigger(handle: self.fired[n - 1 - i]))
+        try self.work.PushFront(.Trigger(handle: self.fired[n - 1 - i]))
     }
     self.fired.Clear()
 }
 
 Engine.Cancel(mut self, a: &Alloc into self, id: ClientId): OutOfMemory!void {
     h := self.orders.Find(&id) else {
-        self.Refuse(if self.orders.WasDone(&id) { Reject.AlreadyDone } else { Reject.Unknown })
+        self.Refuse(if self.orders.WasDone(&id) { .AlreadyDone } else { .Unknown })
         return
     }
     try self.Withdraw(a, h)
@@ -405,18 +399,16 @@ Engine.RemoveResting(
     o: &Order,
     h: mem.Handle[Order],
 ): OutOfMemory!void {
-    if o.kind == Kind.Stop || o.kind == Kind.StopLimit {
-        if o.side == Side.Buy {
+    if o.kind == .Stop || o.kind == .StopLimit {
+        if o.side == .Buy {
             self.buy_stops.Withdraw(&self.orders)
         } else {
             self.sell_stops.Withdraw(&self.orders)
         }
         return
     }
-    if o.kind != Kind.Limit {
-        return
-    }
-    if o.side == Side.Buy {
+    if o.kind != .Limit { return }
+    if o.side == .Buy {
         self.bids.Withdraw(a, o.price, o.left, h)
         try self.bids.Compact(a, o.price, &self.orders)
     } else {
@@ -434,11 +426,11 @@ Engine.Amend(
     price: i64,
 ): OutOfMemory!void {
     h := self.orders.Find(&id) else {
-        self.Refuse(if self.orders.WasDone(&id) { Reject.AlreadyDone } else { Reject.Unknown })
+        self.Refuse(if self.orders.WasDone(&id) { .AlreadyDone } else { .Unknown })
         return
     }
     if qty <= 0 || price <= 0 {
-        self.Refuse(Reject.BadQuantity)
+        self.Refuse(.BadQuantity)
         return
     }
     old := *(self.orders.Live(h) else return)
@@ -447,7 +439,7 @@ Engine.Amend(
     var o := old
     o.qty = qty
     o.left = qty
-    if o.kind == Kind.Stop {
+    if o.kind == .Stop {
         o.stop = price
     } else {
         o.price = price
@@ -455,7 +447,7 @@ Engine.Amend(
     o.ts = ts
     h2 := try self.orders.Reissue(o)
     try self.RemoveResting(a, &old, h)
-    if o.kind == Kind.Stop || o.kind == Kind.StopLimit {
+    if o.kind == .Stop || o.kind == .StopLimit {
         try self.Arm(a, h2)
         return
     }

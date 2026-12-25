@@ -74,15 +74,17 @@ const After: str = """
 export Main(sys: &System): WriteError!int {
     opts := Options.Parse(sys.arena, sys.args[1..]) else e {
         m := CliMessage(sys.arena, sys.args[1..], e) else { "out of memory" }
-        try sys.PrintErr("notes: {m}; see notes --help\n", (m))
+        try sys.PrintErr("notes: {m}; see notes --help\n")
         return BadUsage
     }
     if opts.help {
         var out := sys.Stdout()
-        try out.Str(Help)
-        try out.Str(client.Commands)
-        try out.Str(After)
-        try Options.Usage(mut out)
+        try {
+            out.Str(Help)
+            out.Str(client.Commands)
+            out.Str(After)
+            Options.Usage(mut out)
+        }
         return 0
     }
     if opts.args.Len() == 0 {
@@ -126,10 +128,10 @@ CliMessage(a: &Arena, args: []str, e: cli.Error): OutOfMemory!str from a, args {
 // The log level a --level word names.
 ParseLevel(word: str): ?log.Level {
     return match word {
-        "debug" { some(log.Level.Debug) }
-        "info" { some(log.Level.Info) }
-        "warn" { some(log.Level.Warn) }
-        "error" { some(log.Level.Error) }
+        "debug" { some(.Debug) }
+        "info" { some(.Info) }
+        "warn" { some(.Warn) }
+        "error" { some(.Error) }
         _ { none }
     }
 }

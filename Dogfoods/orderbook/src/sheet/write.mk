@@ -55,12 +55,12 @@ export WriteFills(
         var scratch := try a.Sub()
         defer scratch.Free()
         var values: [8]str = [
-            try scratch.Fmt("{ts}", (ts: f.ts)),
-            try scratch.Fmt("{id}", (id: f.taker)),
-            try scratch.Fmt("{id}", (id: f.maker)),
+            try scratch.Fmt("{f.ts}"),
+            try scratch.Fmt("{f.taker}"),
+            try scratch.Fmt("{f.maker}"),
             SideLetter(f.side),
             try book.PriceText(&scratch, f.price),
-            try scratch.Fmt("{qty}", (qty: f.qty)),
+            try scratch.Fmt("{f.qty}"),
             opening.Tag(&f.taker),
             opening.Tag(&f.maker),
         ]
@@ -104,17 +104,17 @@ export Save(
 export DescribeCsv(w: mut Writer, path: str, e: csv.Error, o: &csv.Options): WriteError!void {
     match e {
         csv.Quote(line, column) {
-            try Print(w, "{path}:{line}:{column}: malformed quoted field", (path, line, column))
+            try Print(w, "{path}:{line}:{column}: malformed quoted field")
         }
         csv.TooLarge(line) {
             try Print(
                 w,
                 "{path}:{line}: record too large: over {n} fields, or a field over {b} bytes",
-                (path, line, n: o.record_fields, b: o.field_bytes),
+                (n: o.record_fields, b: o.field_bytes),
             )
         }
         ReadError {
-            try Print(w, "cannot read {path}: {e}", (path, e))
+            try Print(w, "cannot read {path}: {e}")
         }
         _ {
             Panic("csv.Error gained a member this match does not handle")
@@ -127,30 +127,22 @@ export DescribeCsv(w: mut Writer, path: str, e: csv.Error, o: &csv.Options): Wri
 export DescribeBook(w: mut Writer, path: str, e: BookError): WriteError!void {
     match e {
         BadHeader(line) {
-            try Print(
-                w,
-                "{path}:{line}: expected the header id,side,kind,qty,price,stop,ts,tag",
-                (path, line),
-            )
+            try Print(w, "{path}:{line}: expected the header id,side,kind,qty,price,stop,ts,tag")
         }
         RowLength(line, got) {
-            try Print(
-                w,
-                "{path}:{line}: expected {want} fields, found {got}",
-                (path, line, want: Columns, got),
-            )
+            try Print(w, "{path}:{line}: expected {Columns} fields, found {got}")
         }
         BadNumber(line) {
-            try Print(w, "{path}:{line}: qty and ts must be integers", (path, line))
+            try Print(w, "{path}:{line}: qty and ts must be integers")
         }
         BadText(line) {
-            try Print(w, "{path}:{line}: a field is not valid UTF-8", (path, line))
+            try Print(w, "{path}:{line}: a field is not valid UTF-8")
         }
         BadColumn(line, column) {
             try Print(
                 w,
                 "{path}:{line}: column {column} ({name}) is not valid",
-                (path, line, column, name: ColumnName(column)),
+                (name: ColumnName(column)),
             )
         }
     }
@@ -170,7 +162,7 @@ export DescribeLoad(w: mut Writer, path: str, e: LoadError): WriteError!int {
             return 5
         }
         ReadError {
-            try Print(w, "error: cannot read {path}: {e}", (path, e))
+            try Print(w, "error: cannot read {path}: {e}")
             return 4
         }
         csv.Quote(line, column) {
@@ -195,7 +187,7 @@ export DescribeLoad(w: mut Writer, path: str, e: LoadError): WriteError!int {
             try DescribeBook(w, path, BadColumn(line, column))
         }
         _ {
-            try Print(w, "error: cannot read {path}: {e}", (path, e))
+            try Print(w, "error: cannot read {path}: {e}")
             return 4
         }
     }

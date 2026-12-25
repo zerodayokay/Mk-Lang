@@ -52,9 +52,7 @@ Exp2(z: f32): f32 {
 
 /// The table entry for `v`: 0 for 0, maxval past maxval. O(1).
 GammaAt(v: int, inverse: f32, maxval: int): u8 {
-    if v == 0 {
-        return 0
-    }
+    if v == 0 { return 0 }
     top := Cast[f32](maxval)
     x := Cast[f32](math.Min(v, maxval)) / top
     y := Exp2(Log2(x) * inverse)
@@ -107,7 +105,10 @@ GammaN[const N: int](inverse: f32, maxval: int, lut: mut []u8)
         p := one + u * (one + u * (e2 + u * (e3 + u * (e4 + u * (e5 + u * e6)))))
         scale := ((k.Cast[i32]() +% bias) << 23).Reinterpret[f32, N]()
         y := p * scale
-        out := (y * top + simd.Vec[f32, N].Splat(0.5)).RoundToZero().Cast[i32]().Min(simd.Vec[i32, N].Splat(Trunc[i32](maxval)))
+        out := (y * top + simd.Vec[
+            f32,
+            N,
+        ].Splat(0.5)).RoundToZero().Cast[i32]().Min(simd.Vec[i32, N].Splat(Trunc[i32](maxval)))
         empty.Select(zero, out).Trunc[u8]().CopyTo(lut, v0 * N)
     }
 }

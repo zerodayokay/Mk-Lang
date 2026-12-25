@@ -26,7 +26,7 @@ test "a read fault stops one input's conversion, and the next input is still con
         cafe: [5]u8 = [b'c', b'a', b'f', 0xE9, b'\n']
         try fs.WriteAll(s.Io(), "a.txt", cafe[..])
         try fs.WriteAll(s.Io(), "b.txt", cafe[..])
-        s.FailNext(sim.Op.Read, sim.Fault.Denied)
+        s.FailNext(.Read, .Denied)
         var out := Text.New(sys.arena)
         var err := Text.New(sys.arena)
         args: [6]str = ["--from", "latin1", "--buffer", "2", "a.txt", "b.txt"]
@@ -41,7 +41,7 @@ test "an open fault is reported, and a strict conversion of the next input still
     var s := try sim.Sim.New(sys.arena, 7)
     defer s.Free()
     try fs.WriteAll(s.Io(), "a.txt", "one\n".AsBytes())
-    s.FailNext(sim.Op.Open, sim.Fault.Denied)
+    s.FailNext(.Open, .Denied)
     var out := Text.New(sys.arena)
     var err := Text.New(sys.arena)
     args: [5]str = ["--strict", "--dump", "hex", "a.txt", "a.txt"]

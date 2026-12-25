@@ -16,11 +16,9 @@ import src.origin
 // with status 1000. It returns the exit status.
 Socket(sys: &System, io: Io, o: &Options, cfg: &tls.Config, link: str, addrs: &origin.Addrs): int {
     a := sys.arena
-    expanded := origin.Expand(a, link, addrs) else {
-        return Fatal(sys, 1, "out of memory")
-    }
+    expanded := origin.Expand(a, link, addrs) else return Fatal(sys, 1, "out of memory")
     u := url.Parse(a, expanded, none) else e {
-        return Fatal(sys, 3, a.Fmt("{link}: bad URL: {e}", (link, e)) else { "bad URL" })
+        return Fatal(sys, 3, a.Fmt("{link}: bad URL: {e}") else { "bad URL" })
     }
     var opts := websocket.DefaultOptions
     opts.secure = some(tls.Connector(cfg))
@@ -39,7 +37,7 @@ Socket(sys: &System, io: Io, o: &Options, cfg: &tls.Config, link: str, addrs: &o
             return code
         }
         if chosen := conn.Protocol() {
-            sys.Print("subprotocol {chosen}\n", (chosen)) else {}
+            sys.Print("subprotocol {chosen}\n") else {}
         }
         for i in 0..o.ws_kinds.Len() {
             step := o.ws_kinds.Items()[i]
@@ -49,19 +47,19 @@ Socket(sys: &System, io: Io, o: &Options, cfg: &tls.Config, link: str, addrs: &o
                     conn.Abandon()
                     return Refusal(sys, link, SocketCode(e), e)
                 }
-                sys.Print("> ping {what}\n", (what)) else {}
+                sys.Print("> ping {what}\n") else {}
                 continue
             }
-            kind := if step == b'b' { websocket.Kind.Binary } else { websocket.Kind.Text }
+            kind := if step == b'b' { websocket.Kind.Binary } else { .Text }
             conn.Send(io, kind, what.AsBytes()) else e {
                 conn.Abandon()
                 return Refusal(sys, link, SocketCode(e), e)
             }
-            sys.Print("> {what}\n", (what)) else {}
+            sys.Print("> {what}\n") else {}
             m := conn.Recv(a, io) else e {
                 match e {
                     websocket.PeerClosed(code: status) {
-                        sys.Print("< closed by the server with status {status}\n", (status)) else {}
+                        sys.Print("< closed by the server with status {status}\n") else {}
                         conn.Close(io, 0, "") else {
                             conn.Abandon()
                         }
@@ -90,14 +88,14 @@ Show2(sys: &System, m: &websocket.Message) {
             text := str.From(m.data) else { "(not UTF-8)" }
             n := text.Len()
             if n > 80 {
-                sys.Print("< text of {n} bytes\n", (n)) else {}
+                sys.Print("< text of {n} bytes\n") else {}
                 return
             }
-            sys.Print("< {text}\n", (text)) else {}
+            sys.Print("< {text}\n") else {}
         }
         .Binary {
             n := m.data.Len()
-            sys.Print("< binary of {n} bytes\n", (n)) else {}
+            sys.Print("< binary of {n} bytes\n") else {}
         }
     }
 }
@@ -105,7 +103,7 @@ Show2(sys: &System, m: &websocket.Message) {
 // Refusal reports a failed WebSocket step and returns its status.
 Refusal(sys: &System, link: str, code: int, e: websocket.Error): int {
     a := sys.arena
-    text := if code == 28 { a.Fmt("{link}: timed out", (link)) else { link } } else { a.Fmt("{link}: {e}", (link, e)) else { link } }
+    text := if code == 28 { a.Fmt("{link}: timed out") else { link } } else { a.Fmt("{link}: {e}") else { link } }
     return Fatal(sys, code, text)
 }
 

@@ -35,13 +35,21 @@ export enum Ending {
 
 /// Runs the schedule of `tab` until it is stopped, and says why it stopped.
 /// `a` holds the loop's own state, one fire per entry.
-export Serve(h: &Heap, a: &Arena, io: Io, tab: &crontab.Crontab, table: &Mutex[jobs.Table], set: &jobs.Setting, p: &Plan): OutOfMemory!Ending {
+export Serve(
+    h: &Heap,
+    a: &Arena,
+    io: Io,
+    tab: &crontab.Crontab,
+    table: &Mutex[jobs.Table],
+    set: &jobs.Setting,
+    p: &Plan,
+): OutOfMemory!Ending {
     start := time.Wall(io)
     var next := List[?sched.Fire].New(a)
     for e in &tab.entries {
         zone := &tab.zones[e.zone].zone
         first := match e.schedule {
-            .Reboot { some(sched.Fire(at: start, fit: sched.Fit.Exact)) }
+            .Reboot { some(sched.Fire(at: start, fit: .Exact)) }
             _ { Following(&e.schedule, zone, start) }
         }
         try next.Push(first)
@@ -50,28 +58,20 @@ export Serve(h: &Heap, a: &Arena, io: Io, tab: &crontab.Crontab, table: &Mutex[j
     // the instant `--stop-after` ends the loop: a fire due then is not run,
     // whichever of the sleep and the deadline ends first at that instant
     stop := if d := p.stop_after { some(start.Add(d)) } else { none }
-    scope s := io.ScopeWith(Limits(tasks: p.max_jobs + 2, stack: StackSize.Default)) {
+    scope s := io.ScopeWith(Limits(tasks: p.max_jobs + 2, stack: .Default)) {
         if d := p.stop_after {
             s.CancelAfter(d)
         }
         if !p.simulated {
-            s.go Watch(&s, io, proc.Signal.Interrupt)
-            s.go Watch(&s, io, proc.Signal.Terminate)
+            s.go Watch(&s, io, .Interrupt)
+            s.go Watch(&s, io, .Terminate)
         }
         for {
             now := time.Wall(io)
             for i in 0..next.Len() {
-                f := next[i] else {
-                    continue
-                }
-                if f.at.UnixNanos() > now.UnixNanos() {
-                    continue
-                }
-                if t := stop {
-                    if f.at.UnixNanos() >= t.UnixNanos() {
-                        continue
-                    }
-                }
+                f := next[i] else continue
+                if f.at.UnixNanos() > now.UnixNanos() { continue }
+                if t := stop, f.at.UnixNanos() >= t.UnixNanos() { continue }
                 e := &tab.entries[i]
                 zone := &tab.zones[e.zone].zone
                 if p.simulated {
@@ -85,29 +85,21 @@ export Serve(h: &Heap, a: &Arena, io: Io, tab: &crontab.Crontab, table: &Mutex[j
             }
             wake := Earliest(next[..]) else {
                 // nothing is scheduled: wait to be stopped
-                io.Sleep(time.Hours(24)) else {
-                    break
-                }
+                io.Sleep(time.Hours(24)) else break
                 continue
             }
-            if t := stop {
-                if wake.UnixNanos() >= t.UnixNanos() {
-                    // nothing more runs before the stop: wait for the deadline
-                    io.Sleep(time.Hours(24)) else {
-                        break
-                    }
-                    continue
-                }
+            if t := stop, wake.UnixNanos() >= t.UnixNanos() {
+                // nothing more runs before the stop: wait for the deadline
+                io.Sleep(time.Hours(24)) else break
+                continue
             }
             wait := wake.Sub(now)
             if wait.Nanos() > 0 {
-                io.Sleep(wait) else {
-                    break
-                }
+                io.Sleep(wait) else break
             }
         }
         if s.Expired() {
-            ending = Ending.Deadline
+            ending = .Deadline
         }
     }
     return ending
@@ -118,7 +110,7 @@ export Serve(h: &Heap, a: &Arena, io: Io, tab: &crontab.Crontab, table: &Mutex[j
 export Following(s: &crontab.Schedule, z: &time.Zone, after: time.Time): ?sched.Fire {
     return match s {
         .Cron(spec) { sched.Next(spec, z, after) }
-        .Every(nanos) { some(sched.Fire(at: after.Add(time.Nanos(*nanos)), fit: sched.Fit.Exact)) }
+        .Every(nanos) { some(sched.Fire(at: after.Add(time.Nanos(*nanos)), fit: .Exact)) }
         .Reboot { none }
     }
 }
@@ -131,7 +123,7 @@ Advance(s: &crontab.Schedule, z: &time.Zone, f: sched.Fire, now: time.Time): ?sc
         .Every(nanos) {
             due := f.at.Add(time.Nanos(*nanos))
             if due.UnixNanos() > now.UnixNanos() {
-                some(sched.Fire(at: due, fit: sched.Fit.Exact))
+                some(sched.Fire(at: due, fit: .Exact))
             } else {
                 Following(s, z, now)
             }
@@ -144,9 +136,7 @@ Advance(s: &crontab.Schedule, z: &time.Zone, f: sched.Fire, now: time.Time): ?sc
 Earliest(next: []?sched.Fire): ?time.Time {
     var best: ?time.Time = none
     for f in next {
-        x := f else {
-            continue
-        }
+        x := f else continue
         b := best else {
             best = some(x.at)
             continue
@@ -160,8 +150,6 @@ Earliest(next: []?sched.Fire): ?time.Time {
 
 /// Cancels the loop's scope when `sig` arrives.
 Watch(s: &Scope, io: Io, sig: proc.Signal) {
-    proc.WaitSignal(io, sig) else {
-        return
-    }
+    proc.WaitSignal(io, sig) else return
     s.Cancel()
 }

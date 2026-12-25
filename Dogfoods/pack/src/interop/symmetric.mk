@@ -41,7 +41,7 @@ Blocks(a: &Arena): Error!void {
 Tags(a: &Arena, h: &Heap, io: Io): Error!void {
     // Compare two records using the same prepared HMAC key.
     key := b"public compatibility check"
-    var state := crypto.HmacState.New(crypto.HashKind.Sha256, key)
+    var state := crypto.HmacState.New(.Sha256, key)
     defer state.Wipe()
     records := [b"chapter one", b"chapter two"]
     var tag: [32]u8 = [0; 32]
@@ -56,7 +56,7 @@ Tags(a: &Arena, h: &Heap, io: Io): Error!void {
     }
 
     // Fixed interoperability inputs. These are test costs only.
-    try crypto.Pbkdf2(crypto.HashKind.Sha256, b"password", b"salt", 2, mut tag)
+    try crypto.Pbkdf2(.Sha256, b"password", b"salt", 2, mut tag)
     try Expect(a, &tag, "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43")
     // RFC 9106 section 5.3, including its secret and associated data.
     cost := crypto.Argon2Cost(memory: 32, passes: 3, lanes: 4)
@@ -98,7 +98,7 @@ Streams(a: &Arena): Error!void {
     try Expect(a, block[32..], "d2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e")
     salt := try encoding.HexDecode(a, "38762cf7f55934b34d179ae6a4c80cadccbb7f0a")
     id := try encoding.HexDecode(a, "8394c8f03e515708")
-    var initial := crypto.HkdfExtract(salt, id, crypto.HashKind.Sha256)
+    var initial := crypto.HkdfExtract(salt, id, .Sha256)
     defer initial.Wipe()
     var output: [32]u8 = [0; 32]
     defer crypto.Wipe(mut output)

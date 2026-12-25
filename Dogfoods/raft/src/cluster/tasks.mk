@@ -25,12 +25,19 @@ Report.Send(m: raft.Msg): Report {
 }
 
 Report.EndOf(n: &raft.Node): Report {
-    m := raft.Msg.New(raft.Kind.Reply, 0, 0, 0)
-    return Report(msg: m, done: true, failed: false, term: n.CurrentTerm(), commit: n.CommitIndex(), elections: n.ElectionCount())
+    m := raft.Msg.New(.Reply, 0, 0, 0)
+    return Report(
+        msg: m,
+        done: true,
+        failed: false,
+        term: n.CurrentTerm(),
+        commit: n.CommitIndex(),
+        elections: n.ElectionCount(),
+    )
 }
 
 Report.Failure(): Report {
-    m := raft.Msg.New(raft.Kind.Reply, 0, 0, 0)
+    m := raft.Msg.New(.Reply, 0, 0, 0)
     return Report(msg: m, done: true, failed: true, term: 0, commit: 0, elections: 0)
 }
 
@@ -68,7 +75,7 @@ Lane.New(a: &Alloc): OutOfMemory!Lane {
     tick := try Chan[i64].New(a, 1)
     onerr tick.Free(a)
     out := try Chan[Report].New(a, 64)
-    return Lane(inbox: inbox, tick: tick, out: out)
+    return Lane(inbox, tick, out)
 }
 
 Lanes.New(a: &Alloc, n: int): OutOfMemory!Lanes {
@@ -79,11 +86,18 @@ Lanes.New(a: &Alloc, n: int): OutOfMemory!Lanes {
         onerr lane.Free(a)
         try list.Push(a, lane)
     }
-    return Lanes(list: list)
+    return Lanes(list)
 }
 
 // Hands node i the messages of its step, then the step's time.
-Lanes.Hand(&self, io: Io, c: &Counters, i: int, inbox: mut coll.HeapDeque[raft.Msg], now: i64): Canceled|Closed!void {
+Lanes.Hand(
+    &self,
+    io: Io,
+    c: &Counters,
+    i: int,
+    inbox: mut coll.HeapDeque[raft.Msg],
+    now: i64,
+): Canceled|Closed!void {
     lane := &self.list[i]
     for m := inbox.PopFront() {
         try lane.inbox.Send(io, m)
@@ -93,16 +107,18 @@ Lanes.Hand(&self, io: Io, c: &Counters, i: int, inbox: mut coll.HeapDeque[raft.M
 }
 
 // Takes node i's messages until the end of its step, and returns its state.
-Lanes.Collect(&self, a: &Alloc, io: Io, i: int, outbox: mut coll.HeapDeque[raft.Msg]): Canceled|Closed|OutOfMemory|NodeFailed!Report {
+Lanes.Collect(
+    &self,
+    a: &Alloc,
+    io: Io,
+    i: int,
+    outbox: mut coll.HeapDeque[raft.Msg],
+): Canceled|Closed|OutOfMemory|NodeFailed!Report {
     lane := &self.list[i]
     for {
         r := try lane.out.Recv(io)
-        if r.failed {
-            fail NodeFailed(node: i)
-        }
-        if r.done {
-            return r
-        }
+        if r.failed { fail NodeFailed(node: i) }
+        if r.done { return r }
         try outbox.Push(a, r.msg)
     }
 }
@@ -111,71 +127,56 @@ Lanes.Collect(&self, a: &Alloc, io: Io, i: int, outbox: mut coll.HeapDeque[raft.
 // the messages first, since their channel's name sorts first, then the
 // time, which ends its step. The cluster's timing is made once, by
 // whichever node asks first. It runs until its scope is cancelled.
-NodeTask(h: &Heap, io: Io, lanes: &Lanes, id: int, s: Settings, seed: u64, once: &sync.Once[raft.Params], ready: &sync.Barrier, c: &Counters, hint: &Hint) {
+NodeTask(
+    h: &Heap,
+    io: Io,
+    lanes: &Lanes,
+    id: int,
+    s: Settings,
+    seed: u64,
+    once: &sync.Once[raft.Params],
+    ready: &sync.Barrier,
+    c: &Counters,
+    hint: &Hint,
+) {
     lane := &lanes.list[id]
     var arena := Arena.New(h) else {
-        _ = ready.Wait(io) else {
-            return
-        }
-        lane.out.Send(io, Report.Failure()) else {
-            return
-        }
+        _ = ready.Wait(io) else return
+        lane.out.Send(io, Report.Failure()) else return
         return
     }
     defer arena.Free()
     a := h.Alloc()
-    params := once.Get(io, fn(): raft.Params { return s.params }) else {
-        return
-    }
+    params := once.Get(io, fn(): raft.Params { return s.params }) else return
     var node := raft.Node.New(&arena, id, s.nodes, *params, seed, 0) else {
-        _ = ready.Wait(io) else {
-            return
-        }
-        lane.out.Send(io, Report.Failure()) else {
-            return
-        }
+        _ = ready.Wait(io) else return
+        lane.out.Send(io, Report.Failure()) else return
         return
     }
     var queue := coll.HeapDeque[raft.Msg].New(a)
     defer queue.Free(a)
     var outq := coll.HeapDeque[raft.Msg].New(a)
     defer outq.Free(a)
-    _ = ready.Wait(io) else {
-        return
-    }
+    _ = ready.Wait(io) else return
     for {
-        which := sync.Select(io, (inbox: &lane.inbox, tick: &lane.tick)) else {
-            return
-        }
+        which := sync.Select(io, (inbox: &lane.inbox, tick: &lane.tick)) else return
         if which == 0 {
-            m := lane.inbox.Recv(io) else {
-                return
-            }
+            m := lane.inbox.Recv(io) else return
             _ = c.queued.FetchSub(1, atomic.Relaxed)
             queue.Push(a, m) else {
-                lane.out.Send(io, Report.Failure()) else {
-                    return
-                }
+                lane.out.Send(io, Report.Failure()) else return
                 return
             }
             continue
         }
-        now := lane.tick.Recv(io) else {
-            return
-        }
+        now := lane.tick.Recv(io) else return
         StepNode(mut node, a, mut queue, mut outq, c, hint, now) else {
-            lane.out.Send(io, Report.Failure()) else {
-                return
-            }
+            lane.out.Send(io, Report.Failure()) else return
             return
         }
         for m := outq.PopFront() {
-            lane.out.Send(io, Report.Send(m)) else {
-                return
-            }
+            lane.out.Send(io, Report.Send(m)) else return
         }
-        lane.out.Send(io, Report.EndOf(&node)) else {
-            return
-        }
+        lane.out.Send(io, Report.EndOf(&node)) else return
     }
 }

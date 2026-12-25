@@ -31,9 +31,7 @@ struct Env {
 // A relative path taken from env.root, or `p` as it is.
 Env.At(&self, p: str): OutOfMemory!str from self.arena, p {
     root := self.root else return p
-    if p.StartsWith("/") || p.StartsWith("\\") || (p.Len() >= 2 && p.Byte(1) == b':') {
-        return p
-    }
+    if p.StartsWith("/") || p.StartsWith("\\") || (p.Len() >= 2 && p.Byte(1) == b':') { return p }
     return try files.Join(self.arena, root, p)
 }
 
@@ -57,24 +55,30 @@ Exec(env: &Env, args: &Args, input: mut Reader, out: mut Writer): CmdError!void 
             try CopyCmd(env, args, w, p0, p1, input, out)
         }
         "mv" {
-            try Want(w, 2)
-            try files.Move(env.arena, env.heap, env.io, p0, p1)
-            try Print(out, "moved {src} to {dst}\n", (src: w[0], dst: w[1]))
+            try {
+                Want(w, 2)
+                files.Move(env.arena, env.heap, env.io, p0, p1)
+                Print(out, "moved {src} to {dst}\n", (src: w[0], dst: w[1]))
+            }
         }
         "rm" {
             try Want(w, 1)
             try Remove(env, args, w[0], p0, input, out)
         }
         "mkdir" {
-            try Want(w, 1)
-            try fs.MakeDirAll(env.io, p0)
-            try Print(out, "made {p}\n", (p: w[0]))
+            try {
+                Want(w, 1)
+                fs.MakeDirAll(env.io, p0)
+                Print(out, "made {p}\n", (p: w[0]))
+            }
         }
         "link" {
             // the target is stored as written: a relative one is taken from the link's directory
-            try Want(w, 2)
-            try fs.Symlink(env.io, w[0], p1)
-            try Print(out, "linked {link} -> {target}\n", (link: w[1], target: w[0]))
+            try {
+                Want(w, 2)
+                fs.Symlink(env.io, w[0], p1)
+                Print(out, "linked {link} -> {target}\n", (link: w[1], target: w[0]))
+            }
         }
         "stat" {
             try Want(w, 1)
@@ -85,24 +89,20 @@ Exec(env: &Env, args: &Args, input: mut Reader, out: mut Writer): CmdError!void 
             try Touch(env, args.bytes, w[0], w[1], p1, out)
         }
         "du" {
-            if w.Len() == 0 {
-                fail Usage
-            }
+            if w.Len() == 0 { fail Usage }
             try DiskUsage(env, args, w, out)
         }
         "pwd" {
             try Want(w, 0)
             cwd := try fs.Cwd(env.arena, env.io)
-            try Print(out, "{cwd}\n", (cwd))
+            try Print(out, "{cwd}\n")
         }
         _ { fail Usage }
     }
 }
 
 Want(words: []str, n: int): Usage!void {
-    if words.Len() != n {
-        fail Usage
-    }
+    if words.Len() != n { fail Usage }
 }
 
 // Reads one line for a question and says whether it was yes.
@@ -112,7 +112,7 @@ Confirm(
     input: mut Reader,
     out: mut Writer,
 ): ReadError|WriteError|OutOfMemory!bool {
-    try Print(out, "{question} [y/N] ", (question))
+    try Print(out, "{question} [y/N] ")
     try out.Flush()
     answer := try input.Line(env.arena) else {
         try out.Str("\n")
@@ -134,16 +134,14 @@ ListTree(env: &Env, args: &Args, root: str, out: mut Writer): CmdError!void {
     var w := try fs.Walk(env.heap, env.io, root)
     onerr w.Close()
     for e := try w.Next(env.arena, env.io) {
-        if e.depth == 0 {
-            continue
-        }
+        if e.depth == 0 { continue }
         p := e.path.Str() else {
             // a name that is not UTF-8: shown escaped, stated by its bytes
             base := e.path.Base()
             name := try Escaped(env.arena, base.AsBytes())
             rel := try Escaped(env.arena, e.path.AsBytes()[root.Len()..])
             info := try fs.StatPath(env.io, &e.path)
-            if e.kind == fs.Kind.Dir {
+            if e.kind == .Dir {
                 w.SkipDir()
             }
             try rows.Push(Row(
@@ -156,20 +154,16 @@ ListTree(env: &Env, args: &Args, root: str, out: mut Writer): CmdError!void {
             continue
         }
         name := files.BaseName(p)
-        if e.kind == fs.Kind.Dir {
-            if bound := args.depth {
-                if e.depth >= bound {
-                    w.SkipDir()
-                }
+        if e.kind == .Dir {
+            if bound := args.depth, e.depth >= bound {
+                w.SkipDir()
             }
-            if s := args.skip {
-                if name == s {
-                    w.SkipDir()
-                }
+            if s := args.skip, name == s {
+                w.SkipDir()
             }
         }
         info := try fs.StatLink(env.io, p)
-        target := if info.kind == fs.Kind.Link { try fs.ReadLink(env.arena, env.io, p) } else { "" }
+        target := if info.kind == .Link { try fs.ReadLink(env.arena, env.io, p) } else { "" }
         key := try SortKey(env.arena, p[root.Len()..])
         try rows.Push(Row(key, name, depth: e.depth, info, target))
     }
@@ -180,8 +174,8 @@ ListTree(env: &Env, args: &Args, root: str, out: mut Writer): CmdError!void {
         try Indent(out, r.depth)
         try Print(out, "{r.name}{mark}", (r, mark: files.Mark(r.info.kind)))
         match r.info.kind {
-            .File { try Print(out, "  {size}", (size: r.info.size)) }
-            .Link { try Print(out, " -> {r.target}", (r)) }
+            .File { try Print(out, "  {r.info.size}") }
+            .Link { try Print(out, " -> {r.target}") }
             _ {}
         }
         if args.times {
@@ -254,20 +248,18 @@ CopyCmd(
     input: mut Reader,
     out: mut Writer,
 ): CmdError!void {
-    if !args.yes {
-        if Exists(env.io, p1) {
-            q := try env.arena.Fmt("overwrite {dst}?", (dst: w[1]))
-            if !try Confirm(env, q, input, out) {
-                try out.Str("kept\n")
-                return
-            }
+    if !args.yes && Exists(env.io, p1) {
+        q := try env.arena.Fmt("overwrite {dst}?", (dst: w[1]))
+        if !try Confirm(env, q, input, out) {
+            try out.Str("kept\n")
+            return
         }
     }
     done := try files.CopyTree(env.arena, env.heap, env.io, p0, p1)
     try Print(
         out,
-        "copied {src}: {f} files, {d} directories, {b} bytes\n",
-        (src: w[0], f: done.files, d: done.dirs, b: done.bytes),
+        "copied {src}: {done.files} files, {done.dirs} directories, {done.bytes} bytes\n",
+        (src: w[0]),
     )
 }
 
@@ -283,15 +275,15 @@ Remove(
 ): CmdError!void {
     info := try fs.StatLink(env.io, at)
     if !args.yes {
-        what := if info.kind == fs.Kind.Dir { "directory" } else { "file" }
-        q := try env.arena.Fmt("remove {what} {path}?", (what, path))
+        what := if info.kind == .Dir { "directory" } else { "file" }
+        q := try env.arena.Fmt("remove {what} {path}?")
         if !try Confirm(env, q, input, out) {
             try out.Str("kept\n")
             return
         }
     }
     try fs.RemoveAll(env.io, at)
-    try Print(out, "removed {path}\n", (path))
+    try Print(out, "removed {path}\n")
 }
 
 // stat: what fs.StatLink says of one path, with its absolute name's last
@@ -309,16 +301,18 @@ Stat(env: &Env, path: str, out: mut Writer): CmdError!void {
         }
     }
     writable := if info.permissions.mode & 0o200 != 0 { "yes" } else { "no" }
-    try Print(
-        out,
-        "name: {n}\nkind: {kind}\nsize: {s}\nwritable: {writable}\nmodified: ",
-        (n: files.BaseName(abs), kind, s: info.size, writable),
-    )
-    try clock.WriteWhen(out, info.modified, env.zone)
-    try out.Str("\n")
-    if info.kind == fs.Kind.Link {
+    try {
+        Print(
+            out,
+            "name: {n}\nkind: {kind}\nsize: {s}\nwritable: {writable}\nmodified: ",
+            (n: files.BaseName(abs), kind, s: info.size, writable),
+        )
+        clock.WriteWhen(out, info.modified, env.zone)
+        out.Str("\n")
+    }
+    if info.kind == .Link {
         target := try fs.ReadLink(env.arena, env.io, path)
-        try Print(out, "target: {target}\n", (target))
+        try Print(out, "target: {target}\n")
     }
 }
 
@@ -337,12 +331,14 @@ Touch(env: &Env, bytes: bool, when: str, path: str, at: str, out: mut Writer): C
                 _ { fail e }
             }
         }
-        try fs.SetModified(env.io, at, t)
-        try out.Str("touched ")
-        try out.Str(path)
-        try out.Str(" at ")
-        try clock.WriteWhen(out, t, env.zone)
-        try out.Str("\n")
+        try {
+            fs.SetModified(env.io, at, t)
+            out.Str("touched ")
+            out.Str(path)
+            out.Str(" at ")
+            clock.WriteWhen(out, t, env.zone)
+            out.Str("\n")
+        }
         return
     }
     // at is the directory env.At put before path, then path; only path's
@@ -363,7 +359,7 @@ Touch(env: &Env, bytes: bool, when: str, path: str, at: str, out: mut Writer): C
         f.Abandon()
         fail e
     }
-    try Print(out, "made {path}; its time stays, since std sets one only by a str path\n", (path))
+    try Print(out, "made {path}; its time stays, since std sets one only by a str path\n")
 }
 
 // Where the last element of a path starts: after its last `/`.
@@ -371,9 +367,7 @@ LastElement(path: str): int {
     var i := path.Len()
     for i > 0 {
         c := path.Byte(i - 1)
-        if c == b'/' {
-            return i
-        }
+        if c == b'/' { return i }
         i -= 1
     }
     return 0
@@ -402,15 +396,9 @@ Unescape(a: &Arena, name: str): CmdError![]u8 from a {
 }
 
 HexDigit(c: u8): ?u8 {
-    if c >= b'0' && c <= b'9' {
-        return some(c - b'0')
-    }
-    if c >= b'a' && c <= b'f' {
-        return some(c - b'a' + 10)
-    }
-    if c >= b'A' && c <= b'F' {
-        return some(c - b'A' + 10)
-    }
+    if c >= b'0' && c <= b'9' { return some(c - b'0') }
+    if c >= b'a' && c <= b'f' { return some(c - b'a' + 10) }
+    if c >= b'A' && c <= b'F' { return some(c - b'A' + 10) }
     return none
 }
 
@@ -468,20 +456,14 @@ DiskUsage(env: &Env, args: &Args, dirs: []str, out: mut Writer): CmdError!void {
         }
         expired = s.Expired()
     }
-    if expired {
-        fail time.TimedOut
-    }
+    if expired { fail time.TimedOut }
     for i, d in dirs {
         t := &totals[i]
         if !t.done {
-            try Print(out, "unreadable  {d}\n", (d))
+            try Print(out, "unreadable  {d}\n")
             continue
         }
-        try Print(
-            out,
-            "{b} bytes  {f} files  {n} dirs  {d}\n",
-            (b: t.usage.bytes, f: t.usage.files, n: t.usage.dirs, d),
-        )
+        try Print(out, "{t.usage.bytes} bytes  {t.usage.files} files  {t.usage.dirs} dirs  {d}\n")
     }
 }
 

@@ -40,12 +40,8 @@ BootErrorText(e: mm.BootError): str {
 AddUsableMemory(map: &mm.MemoryMap): int {
     var pages := 0
     for i in 0..map.Len() {
-        r := map.Get(i) else {
-            break
-        }
-        if !r.Usable() || r.End() <= mm.PoolStart {
-            continue
-        }
+        r := map.Get(i) else break
+        if !r.Usable() || r.End() <= mm.PoolStart { continue }
         start := if r.start < mm.PoolStart { mm.PoolStart } else { r.start }
         pages += mm.AddFree(start, r.End())
     }
@@ -63,10 +59,10 @@ SelfTest(out: mut console.Console) {
         BootFailed("the frame allocator has no 8 free pages")
     }
     mm.Release(address, SelfTestPages) else e {
-        out.Say("boot failed: the frame allocator refused its own pages: {e}\n", (e))
+        out.Say("boot failed: the frame allocator refused its own pages: {e}\n")
         arch.Exit(BootFailCode)
     }
-    out.Say("boot: frame allocator: took {pages} pages at 0x{address:x} and gave them back\n", (pages: SelfTestPages, address))
+    out.Say("boot: frame allocator: took {SelfTestPages} pages at 0x{address:x} and gave them back\n")
 }
 
 /// The kernel's entry from the boot path, with the address of the PVH
@@ -90,8 +86,14 @@ export extern KernelMain(start_info: u64): never {
     arch.StartTimer(arch.TenMilliseconds)
     arch.EnableInterrupts()
     var out := console.Console.New()
-    out.Say("boot: {regions} memory regions, {pages} pages managed from 0x{start:x}\n", (regions: map.Len(), pages, start: mm.PoolStart))
-    out.Say("boot: local APIC {id} version 0x{version:x} takes the interrupts\n", (id: arch.ApicId(), version: arch.ApicVersion()))
+    out.Say(
+        "boot: {regions} memory regions, {pages} pages managed from 0x{start:x}\n",
+        (regions: map.Len(), pages, start: mm.PoolStart),
+    )
+    out.Say(
+        "boot: local APIC {id} version 0x{version:x} takes the interrupts\n",
+        (id: arch.ApicId(), version: arch.ApicVersion()),
+    )
     SelfTest(mut out)
     shell.Run(mut out, &map)
 }

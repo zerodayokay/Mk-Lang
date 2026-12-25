@@ -22,16 +22,14 @@ import src.status
 const EventBacklog: int = 256
 
 Start(sys: &System, cfg: &Config): WriteError!int {
-    if proc.IsWorker(sys) {
-        return try ServeAsWorker(sys, cfg)
-    }
+    if proc.IsWorker(sys) { return try ServeAsWorker(sys, cfg) }
     var err := sys.Stderr()
     var console := ConsoleLogs(mut err, cfg.level)
     loaded := try LoadProcfile(sys, cfg, mut console)
     entries := loaded else return 2
     procs := try Select(sys, cfg, entries.Items()) else return 2
     dir := rundir.Open(sys.io, cfg.run_dir) else e {
-        try sys.PrintErr("procman: run directory {d}: {e}\n", (d: cfg.run_dir, e))
+        try sys.PrintErr("procman: run directory {cfg.run_dir}: {e}\n")
         return 3
     }
     log_path := dir.File(sys.arena, "procman.log") else {
@@ -39,7 +37,7 @@ Start(sys: &System, cfg: &Config): WriteError!int {
         return 1
     }
     var f := fs.Create(sys.io, log_path) else e {
-        try sys.PrintErr("procman: {log_path}: {e}\n", (log_path, e))
+        try sys.PrintErr("procman: {log_path}: {e}\n")
         return 3
     }
     onerr f.Abandon()
@@ -54,7 +52,7 @@ Start(sys: &System, cfg: &Config): WriteError!int {
     f.Close(sys.io) else e {
         // A failed Close leaves the file open and owned.
         f.Abandon()
-        try sys.PrintErr("procman: {log_path}: {e}\n", (log_path, e))
+        try sys.PrintErr("procman: {log_path}: {e}\n")
     }
     if cfg.clean {
         try CleanUp(sys, dir)
@@ -65,13 +63,12 @@ Start(sys: &System, cfg: &Config): WriteError!int {
 // `--clean`: what `procman clean` does, once the log is closed.
 CleanUp(sys: &System, dir: rundir.RunDir): WriteError!void {
     left := dir.Clean(sys.arena, sys.io) else e {
-        try sys.PrintErr("procman: run directory {d}: {e}\n", (d: dir.path, e))
+        try sys.PrintErr("procman: run directory {dir.path}: {e}\n")
         return
     }
     if left.kept > 0 {
         try sys.PrintErr(
-            "procman: kept {d}, which holds files procman did not write ({n})\n",
-            (d: dir.path, n: left.kept),
+            "procman: kept {dir.path}, which holds files procman did not write ({left.kept})\n",
         )
     }
 }
@@ -85,28 +82,21 @@ Select(
     var out := List[procfile.Entry].New(sys.arena)
     for name in cfg.args {
         e := procfile.Find(entries, name) else {
-            try sys.PrintErr("procman: {path} has no entry `{name}`\n", (path: cfg.procfile, name))
+            try sys.PrintErr("procman: {cfg.procfile} has no entry `{name}`\n")
             return none
         }
-        if e.kind != procfile.Kind.Process {
-            try sys.PrintErr(
-                "procman: `{name}` is a task: run it with `procman run {name}`\n",
-                (name),
-            )
+        if e.kind != .Process {
+            try sys.PrintErr("procman: `{name}` is a task: run it with `procman run {name}`\n")
             return none
         }
     }
     for e in entries {
-        if e.kind != procfile.Kind.Process {
-            continue
-        }
-        if cfg.args.Len() > 0 && !cfg.args.Has(&e.name) {
-            continue
-        }
+        if e.kind != .Process { continue }
+        if cfg.args.Len() > 0 && !cfg.args.Has(&e.name) { continue }
         out.Push(e) else return none
     }
     if out.Len() == 0 {
-        try sys.PrintErr("procman: {path} has no processes to start\n", (path: cfg.procfile))
+        try sys.PrintErr("procman: {cfg.procfile} has no processes to start\n")
         return none
     }
     return some(out.Done()[..])
@@ -123,17 +113,17 @@ Listen(
 ): WriteError!int {
     addr := cfg.status else return try Supervise(sys, cfg, logs, procs, dir, none)
     l := net.Listen(sys.io, addr) else e {
-        try sys.PrintErr("procman: status port {addr}: {e}\n", (addr, e))
+        try sys.PrintErr("procman: status port {addr}: {e}\n")
         return 4
     }
     defer l.Close()
     host := addr[..addr.Find(":") else { addr.Len() }]
-    port_line := sys.arena.Fmt("{host}:{port}\n", (host, port: l.Port())) else return 1
+    port_line := sys.arena.Fmt("{host}:{port}\n", (port: l.Port())) else return 1
     dir.Replace(sys.arena, sys.io, "status.port", port_line.AsBytes()) else e {
-        try sys.PrintErr("procman: run directory {d}: {e}\n", (d: dir.path, e))
+        try sys.PrintErr("procman: run directory {dir.path}: {e}\n")
         return 3
     }
-    logs.Info("status port open with {n} workers", (n: cfg.workers))
+    logs.Info("status port open with {cfg.workers} workers")
     return try Supervise(sys, cfg, logs, procs, dir, some(&l))
 }
 
@@ -174,9 +164,9 @@ Supervise(
     c := manager.Control.New(procs.Len())
     t0 := time.Now(sys.io)
     scope s := sys.io.Scope() {
-        s.go manager.WatchSignal(&s, sys.io, proc.Signal.Interrupt, &c)
-        s.go manager.WatchSignal(&s, sys.io, proc.Signal.Terminate, &c)
-        s.go manager.WatchSignal(&s, sys.io, proc.Signal.Hangup, &c)
+        s.go manager.WatchSignal(&s, sys.io, .Interrupt, &c)
+        s.go manager.WatchSignal(&s, sys.io, .Terminate, &c)
+        s.go manager.WatchSignal(&s, sys.io, .Hangup, &c)
         if ms := cfg.stop_after {
             s.go manager.StopAfter(&s, sys.io, i64(ms), &c)
         }
@@ -202,7 +192,7 @@ Supervise(
     ms := time.Now(sys.io).Since(t0).Nanos() / 1_000_000
     logs.Debug(
         "ran for {ms}ms; tails peaked at {peak} bytes in {n} allocations",
-        (ms, peak: counting.Peak(), n: counting.Live()),
+        (peak: counting.Peak(), n: counting.Live()),
     )
     if cfg.summary {
         try report.Summary(mut out)
@@ -214,10 +204,7 @@ Supervise(
 // logged and the processes go on without the port.
 ServeStatus(sys: &System, cfg: &Config, logs: mut Logs, l: &net.Listener) {
     RunWorkers(sys, cfg, l) else e {
-        match e {
-            Canceled {}
-            _ { logs.Error("status port: {e}", (e)) }
-        }
+        if !(e is Canceled) { logs.Error("status port: {e}") }
     }
 }
 
@@ -264,6 +251,5 @@ Ending(sys: &System, logs: mut Logs, reason: manager.StopReason, failed: bool): 
         .Hangup { logs.Warn("hung up; stopped every process") }
         .Timeout { logs.Info("--stop-after ran out; stopped every process") }
     }
-    _ = sys
     return code
 }

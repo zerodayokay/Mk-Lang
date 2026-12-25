@@ -22,6 +22,5 @@ export Show(a: &Arena, f: &Fire, z: &time.Zone): OutOfMemory!str from a {
     }
     return try a.Fmt(
         "{d.year}-{d.month:02}-{d.day:02} {d.hour:02}:{d.minute:02}:{d.second:02} {offset} ({utc}){note}",
-        (d, offset, utc, note),
     )
 }

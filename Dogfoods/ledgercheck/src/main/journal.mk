@@ -57,8 +57,8 @@ Journal.New(a: &Arena): OutOfMemory!Journal from a {
         count: 0,
         active: 0,
         totals: [Totals.Zero(); CurrencyCount],
-        cells: cells,
-        digest: digest,
+        cells,
+        digest,
     )
 }
 
@@ -90,9 +90,7 @@ HashTransfer(state: mut hash.Sha256State, debit: &Entry, credit: &Entry) {
 
 SameDigest(a: &[32]u8, b: &[32]u8): bool {
     for i in 0..32 {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -118,15 +116,11 @@ Journal.Record(mut self, entry: &Entry) {
 }
 
 CheckPair(first: &Entry, second: &Entry): Rejected!void {
-    if first.account == second.account {
-        fail Rejected(line: second.line, reason: "same account")
-    }
+    if first.account == second.account { fail Rejected(line: second.line, reason: "same account") }
     if first.currency != second.currency {
         fail Rejected(line: second.line, reason: "mixed currency")
     }
-    if first.cents + second.cents != 0 {
-        fail Rejected(line: second.line, reason: "unbalanced")
-    }
+    if first.cents + second.cents != 0 { fail Rejected(line: second.line, reason: "unbalanced") }
     if first.urgent != second.urgent {
         fail Rejected(line: second.line, reason: "priority differs")
     }
@@ -139,17 +133,11 @@ CheckPair(first: &Entry, second: &Entry): Rejected!void {
 // accepted. Every running sum is at most 10^15 in magnitude. The count
 // also bounds the next sequence and reference before computing them.
 Journal.Accept(mut self, entry: Entry): Rejected!void {
-    if self.count >= TransferLimit {
-        fail Rejected(line: entry.line, reason: "transfer limit")
-    }
+    if self.count >= TransferLimit { fail Rejected(line: entry.line, reason: "transfer limit") }
     reference := i64(self.count) + 1
-    if entry.reference != reference {
-        fail Rejected(line: entry.line, reason: "reference")
-    }
+    if entry.reference != reference { fail Rejected(line: entry.line, reason: "reference") }
     if first := self.pending {
-        if entry.sequence != 2 * reference {
-            fail Rejected(line: entry.line, reason: "sequence")
-        }
+        if entry.sequence != 2 * reference { fail Rejected(line: entry.line, reason: "sequence") }
         try CheckPair(&first, &entry)
         self.Record(&first)
         self.Record(&entry)
@@ -168,19 +156,13 @@ Journal.Accept(mut self, entry: Entry): Rejected!void {
         HashTransfer(mut self.digest, &first, &entry)
         return
     }
-    if entry.sequence != 2 * reference - 1 {
-        fail Rejected(line: entry.line, reason: "sequence")
-    }
-    if entry.cents >= 0 {
-        fail Rejected(line: entry.line, reason: "expected debit")
-    }
+    if entry.sequence != 2 * reference - 1 { fail Rejected(line: entry.line, reason: "sequence") }
+    if entry.cents >= 0 { fail Rejected(line: entry.line, reason: "expected debit") }
     self.pending = some(entry)
 }
 
 Journal.Finish(&self): Rejected!void {
-    if debit := self.pending {
-        fail Rejected(line: debit.line, reason: "missing credit")
-    }
+    if debit := self.pending { fail Rejected(line: debit.line, reason: "missing credit") }
     var transfers := 0
     var active := 0
     for code in 0..CurrencyCount {
@@ -208,8 +190,8 @@ Journal.Finish(&self): Rejected!void {
 NextRecord(rows: mut csv.Records): InputError!?csv.Record from rows {
     return rows.Next() else err {
         match err {
-            csv.Quote(line, column: _) { fail Rejected(line: line, reason: "csv quote") }
-            csv.TooLarge(line) { fail Rejected(line: line, reason: "record limit") }
+            csv.Quote(line, column: _) { fail Rejected(line, reason: "csv quote") }
+            csv.TooLarge(line) { fail Rejected(line, reason: "record limit") }
             _ { fail ReadError }
         }
     }
@@ -227,14 +209,9 @@ Reconcile(a: &Arena, reader: mut Reader): InputError!Journal from a {
     options.field_bytes = FieldBudget
     options.record_fields = Heading.Len()
     var rows := csv.Records.New(reader, buf, &options)
-    header := try NextRecord(mut rows) else {
-        fail Rejected(line: 1, reason: "missing header")
-    }
+    header := try NextRecord(mut rows) else fail Rejected(line: 1, reason: "missing header")
     try Header(&header)
-    for {
-        row := try NextRecord(mut rows) else {
-            break
-        }
+    for row := try NextRecord(mut rows) {
         entry := try DecodeEntry(&scratch, &row)
         try journal.Accept(entry)
         scratch.Reset()

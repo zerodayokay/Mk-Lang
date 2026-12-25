@@ -14,8 +14,7 @@ struct Gather {
 /// Takes every line of `r` into `g`.
 Take(g: mut Gather, r: mut Reader): Error!void {
     var src := try LineSource.New(g.arena, r, 4)
-    for {
-        line := try src.Next(g.arena) else { break }
+    for line := try src.Next(g.arena) {
         try g.lines.Push(line)
     }
 }
@@ -26,7 +25,21 @@ RunOn(sys: &System, s: &sim.Sim, paths: []str, out: mut Text, err: mut Text, g: 
     c := Ctx(arena: sys.arena, heap: sys.heap, io: s.Io())
     var streams := Streams(out: out.Writer(), err: err.Writer())
     var stdin := sys.Stdin()
-    status := ForEach(&c, mut streams, mut stdin, paths, 8, g, fn(ctx: &Ctx, state: mut Gather, out_of: mut Streams, reader: mut Reader, name_of: str): Error!void { try Take(state, reader) })
+    status := ForEach(
+        &c,
+        mut streams,
+        mut stdin,
+        paths,
+        8,
+        g,
+        fn(
+            ctx: &Ctx,
+            state: mut Gather,
+            out_of: mut Streams,
+            reader: mut Reader,
+            name_of: str,
+        ): Error!void { try Take(state, reader) },
+    )
     streams.out.Flush() else {}
     streams.err.Flush() else {}
     return status
@@ -38,7 +51,7 @@ test "a read fault is reported with its file, and the next file is still read" (
         defer s.Free()
         try fs.WriteAll(s.Io(), "a.txt", "one\ntwo\n".AsBytes())
         try fs.WriteAll(s.Io(), "b.txt", "three\n".AsBytes())
-        s.FailNext(sim.Op.Read, sim.Fault.Denied)
+        s.FailNext(.Read, .Denied)
         var out := Text.New(sys.arena)
         var err := Text.New(sys.arena)
         var g := Gather(arena: sys.arena, lines: List[str].New(sys.arena))
@@ -55,7 +68,7 @@ test "an open fault is reported as the file system's error" (sys: &System) {
     var s := try sim.Sim.New(sys.arena, 11)
     defer s.Free()
     try fs.WriteAll(s.Io(), "a.txt", "one\n".AsBytes())
-    s.FailNext(sim.Op.Open, sim.Fault.Denied)
+    s.FailNext(.Open, .Denied)
     var out := Text.New(sys.arena)
     var err := Text.New(sys.arena)
     var g := Gather(arena: sys.arena, lines: List[str].New(sys.arena))

@@ -18,7 +18,7 @@ export Discard(heap: &Heap, io: Io, win: &window.Window, o: ViewOptions): gpu.Er
     var dev := try gpu.Open(heap, io, opts)
     defer dev.Abandon(io)
     var cfg := gpu.DefaultSwapchainOptions
-    cfg.format = gpu.TextureFormat.Bgra8Unorm
+    cfg.format = .Bgra8Unorm
     cfg.mode = o.mode
     var sc := try dev.NewSwapchain(io, win, cfg)
     defer sc.Close(io, mut dev)
@@ -31,8 +31,8 @@ export Discard(heap: &Heap, io: Io, win: &window.Window, o: ViewOptions): gpu.Er
             cols := [gpu.ColorAttachment(
                 target: frame.View(),
                 resolve: none,
-                load: gpu.Load.Clear(r: 1.0, g: 1.0, b: 1.0, a: 1.0),
-                store: gpu.Store.Store,
+                load: .Clear(r: 1.0, g: 1.0, b: 1.0, a: 1.0),
+                store: .Store,
             )]
             desc := gpu.PassDesc(colors: cols[..], depth: none, label: "preview")
             var pass := enc.RenderPass(&desc)

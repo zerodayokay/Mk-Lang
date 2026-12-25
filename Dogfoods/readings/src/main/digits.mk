@@ -28,11 +28,10 @@ Digits(sys: &System): Problem!void {
     for i in 0..compact.len {
         if buf[i] != compact.digits[i] { fail Inconsistent }
     }
-    rounded := math.ExactDigits(x, Cast[int](places), math.DigitMode.Fraction)
+    rounded := math.ExactDigits(x, Cast[int](places), .Fraction)
     try sys.Print(
-        "negative {neg} shortest {s} exp {exp} rounded {r} exp {e}\n",
+        "negative {compact.neg} shortest {s} exp {exp} rounded {r} exp {e}\n",
         (
-            neg: compact.neg,
             s: DigitsText(&compact),
             exp: compact.exp,
             r: DigitsText(&rounded),

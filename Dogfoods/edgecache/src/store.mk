@@ -72,9 +72,7 @@ Store.New(): Store {
 
 Store.Source(&self, key: str): ?int {
     for i in 0..OriginSlots {
-        if self.catalog[i].key == key {
-            return some(i)
-        }
+        if self.catalog[i].key == key { return some(i) }
     }
     return none
 }
@@ -83,7 +81,7 @@ Store.Source(&self, key: str): ?int {
 // deletion. A transition to private or zero lifetime revokes old copies.
 Store.Publish(mut self, asset: Asset into self): bool {
     i := self.Source(asset.key) else {
-        self.Source("") else { return false }
+        self.Source("") else return false
     }
     self.generation += 1
     self.catalog[i] = asset
@@ -96,18 +94,14 @@ Store.Publish(mut self, asset: Asset into self): bool {
 
 Store.Revoke(mut self, key: str): bool {
     self.Purge(key)
-    i := self.Source(key) else {
-        return false
-    }
+    i := self.Source(key) else return false
     self.catalog[i] = EmptyAsset
     return true
 }
 
 Store.Lookup(&self, key: str): ?int {
     for i in 0..CacheSlots {
-        if self.slots[i].asset.key == key {
-            return some(i)
-        }
+        if self.slots[i].asset.key == key { return some(i) }
     }
     return none
 }
@@ -144,9 +138,7 @@ Store.Advance(mut self, seconds: int) {
 Store.Evict(mut self): int {
     var oldest := -1
     for i in 0..CacheSlots {
-        if self.slots[i].asset.key == "" {
-            continue
-        }
+        if self.slots[i].asset.key == "" { continue }
         if oldest < 0 || self.slots[i].touched < self.slots[oldest].touched {
             oldest = i
         }
@@ -169,15 +161,13 @@ Store.Resize(mut self, bytes: int) {
 Store.Insert(mut self, asset: Asset into self) {
     self.Purge(asset.key)
     cost := asset.body.Len()
-    if asset.private || asset.lifetime == 0 || cost > self.limit {
-        return
-    }
+    if asset.private || asset.lifetime == 0 || cost > self.limit { return }
     for self.used > self.limit - cost {
         _ = self.Evict()
     }
     i := self.Lookup("") else { self.Evict() }
     self.used += cost
-    self.slots[i] = Entry(asset: asset, expires: self.now + asset.lifetime, touched: self.stats.requests)
+    self.slots[i] = Entry(asset, expires: self.now + asset.lifetime, touched: self.stats.requests)
 }
 
 struct Reply {
@@ -209,7 +199,12 @@ Store.Request(mut self, key: str, refresh: bool, personalized: bool): Reply from
             self.stats.validations += 1
             self.slots[i].touched = self.stats.requests
             self.slots[i].expires = self.now + current.lifetime
-            return Reply(status: 200, result: "validated", asset: current, remaining: current.lifetime)
+            return Reply(
+                status: 200,
+                result: "validated",
+                asset: current,
+                remaining: current.lifetime,
+            )
         }
     }
     self.stats.misses += 1
@@ -224,9 +219,7 @@ Store.Audit(&self): int {
     var count := 0
     for i in 0..CacheSlots {
         slot := self.slots[i]
-        if slot.asset.key == "" {
-            continue
-        }
+        if slot.asset.key == "" { continue }
         Assert(slot.expires > self.now)
         Assert(slot.touched > 0 && slot.touched <= self.stats.requests)
         Assert(!slot.asset.private && slot.asset.lifetime > 0)

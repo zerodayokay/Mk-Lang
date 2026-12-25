@@ -32,9 +32,7 @@ export Utf8Len(c: char): int {
 /// scalars no boundary separates. An empty `s` writes nothing. O(n);
 /// allocates nothing.
 export WriteMarks(w: mut Writer, s: str, unit: Unit): WriteError!void {
-    if s.Len() == 0 {
-        return
-    }
+    if s.Len() == 0 { return }
     var bounds := BoundsOf(s, unit)
     // the boundary at 0 comes first; -1 stands for none left
     var next := bounds.Next() else { -1 }
@@ -64,12 +62,17 @@ export struct MarksState {
 /// Writes the boundaries of each line of `r` in UAX 29's notation, one
 /// output line per input line. A line of hex that names no scalar is
 /// reported, and the next line is still read.
-export MarksInput(c: &input.Ctx, st: mut MarksState, s: mut input.Streams, r: mut Reader, name: str): input.Error!void {
+export MarksInput(
+    c: &input.Ctx,
+    st: mut MarksState,
+    s: mut input.Streams,
+    r: mut Reader,
+    name: str,
+): input.Error!void {
     var scratch := try Arena.New(c.heap)
     defer scratch.Free()
     var lines := try input.LineSource.New(c.arena, r, st.size)
-    for {
-        line := try lines.Next(&scratch) else { break }
+    for line := try lines.Next(&scratch) {
         decoded := normal.Decode(&scratch, line, st.hex) else e {
             input.ReportAt(s, name, lines.LineNumber(), &e)
             st.bad += 1

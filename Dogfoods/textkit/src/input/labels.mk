@@ -18,7 +18,7 @@ export Problem(e: &(encoding.UnknownLabel | encoding.Unsupported)): str {
 export LookupLabel(s: mut Streams, command: str, flag: str, label: str): ?encoding.Encoding {
     if enc := FixedUnicode(label) { return some(enc) }
     found := encoding.Lookup(label) else e {
-        Print(mut s.err, "textkit {command}: {flag} {label}: {p}\n", (command, flag, label, p: Problem(&e))) else {}
+        Print(mut s.err, "textkit {command}: {flag} {label}: {p}\n", (p: Problem(&e))) else {}
         return none
     }
     return some(found)

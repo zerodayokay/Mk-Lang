@@ -55,7 +55,7 @@ Tex(dev: mut gpu.Device, w: int, h: int, sampled: bool, label: str): gpu.Error!g
     var d := gpu.DefaultTextureDesc
     d.width = w
     d.height = h
-    d.format = gpu.TextureFormat.Rgba8Unorm
+    d.format = .Rgba8Unorm
     d.usage.sampled = sampled
     d.usage.copy_dst = sampled
     d.usage.render_target = !sampled
@@ -68,7 +68,14 @@ Tex(dev: mut gpu.Device, w: int, h: int, sampled: bool, label: str): gpu.Error!g
 /// so the canvas's bytes reach the screen), and the objects that draw a
 /// width by height canvas. Errors: gpu.Error. O(1) device calls; allocates
 /// the device on heap.
-export NewViewer(heap: &Heap, io: Io, win: &window.Window, width: int, height: int, o: ViewOptions): gpu.Error!Viewer from heap {
+export NewViewer(
+    heap: &Heap,
+    io: Io,
+    win: &window.Window,
+    width: int,
+    height: int,
+    o: ViewOptions,
+): gpu.Error!Viewer from heap {
     var dopt := gpu.DefaultDeviceOptions
     dopt.backend = o.backend
     dopt.software = o.software
@@ -76,39 +83,49 @@ export NewViewer(heap: &Heap, io: Io, win: &window.Window, width: int, height: i
     var dev := try gpu.Open(heap, io, dopt)
     onerr dev.Abandon(io)
     var so := gpu.DefaultSwapchainOptions
-    so.format = gpu.TextureFormat.Bgra8Unorm
+    so.format = .Bgra8Unorm
     so.mode = o.mode
     sc := try dev.NewSwapchain(io, win, so)
     onerr sc.Close(io, mut dev)
-    vs := try dev.NewShader(shaders.CodeOf(shaders.BlitVsSpv, shaders.BlitVsDxil), gpu.Stage.Vertex, "VsMain", "blit_vs")
+    vs := try dev.NewShader(
+        shaders.CodeOf(shaders.BlitVsSpv, shaders.BlitVsDxil),
+        .Vertex,
+        "VsMain",
+        "blit_vs",
+    )
     onerr vs.Close(mut dev)
-    ps := try dev.NewShader(shaders.CodeOf(shaders.BlitPsSpv, shaders.BlitPsDxil), gpu.Stage.Fragment, "PsMain", "blit_ps")
+    ps := try dev.NewShader(
+        shaders.CodeOf(shaders.BlitPsSpv, shaders.BlitPsDxil),
+        .Fragment,
+        "PsMain",
+        "blit_ps",
+    )
     onerr ps.Close(mut dev)
     frag := gpu.Visibility(vertex: false, fragment: true, compute: false)
     entries := [
-        gpu.LayoutEntry(binding: 0, visibility: frag, kind: gpu.BindingKind.Texture(sample: gpu.SampleType.Float, dimension: gpu.ViewDimension.D2, multisampled: false)),
-        gpu.LayoutEntry(binding: 1, visibility: frag, kind: gpu.BindingKind.Sampler(comparison: false)),
+        gpu.LayoutEntry(binding: 0, visibility: frag, kind: .Texture(sample: .Float, dimension: .D2, multisampled: false)),
+        gpu.LayoutEntry(binding: 1, visibility: frag, kind: .Sampler(comparison: false)),
     ]
     bgl := try dev.NewBindGroupLayout(entries[..], "canvas_bgl")
     onerr bgl.Close(mut dev)
     groups := [&bgl]
     pl := try dev.NewPipelineLayout(groups[..], 0, "canvas_pl")
     onerr pl.Close(mut dev)
-    on_screen := [gpu.ColorOf(gpu.TextureFormat.Bgra8Unorm)]
+    on_screen := [gpu.ColorOf(.Bgra8Unorm)]
     var pd := gpu.DefaultRenderPipeline
     pd.targets = on_screen[..]
     pd.label = "blit"
     pipe := try dev.NewRenderPipeline(io, &pl, &vs, some(&ps), pd)
     onerr pipe.Close(mut dev)
-    off_screen := [gpu.ColorOf(gpu.TextureFormat.Rgba8Unorm)]
+    off_screen := [gpu.ColorOf(.Rgba8Unorm)]
     pd.targets = off_screen[..]
     pd.label = "blit_offscreen"
     pipe_off := try dev.NewRenderPipeline(io, &pl, &vs, some(&ps), pd)
     onerr pipe_off.Close(mut dev)
     var sd := gpu.DefaultSamplerDesc
-    sd.min = gpu.Filter.Nearest
-    sd.mag = gpu.Filter.Nearest
-    sd.mip = gpu.Filter.Nearest
+    sd.min = .Nearest
+    sd.mag = .Nearest
+    sd.mip = .Nearest
     samp := try dev.NewSampler(sd)
     onerr samp.Close(mut dev)
     tex := try Tex(mut dev, width, height, true, "canvas")
@@ -116,8 +133,8 @@ export NewViewer(heap: &Heap, io: Io, win: &window.Window, width: int, height: i
     tex_view := try dev.NewView(&tex, gpu.DefaultViewDesc)
     onerr tex_view.Close(mut dev)
     binds := [
-        gpu.BindEntry(binding: 0, bound: gpu.Bound.View(v: &tex_view)),
-        gpu.BindEntry(binding: 1, bound: gpu.Bound.Sampler(s: &samp)),
+        gpu.BindEntry(binding: 0, bound: .View(v: &tex_view)),
+        gpu.BindEntry(binding: 1, bound: .Sampler(s: &samp)),
     ]
     bg := try dev.NewBindGroup(&bgl, binds[..], "canvas_bg")
     onerr bg.Close(mut dev)
@@ -125,35 +142,44 @@ export NewViewer(heap: &Heap, io: Io, win: &window.Window, width: int, height: i
     onerr off.Close(mut dev)
     off_view := try dev.NewView(&off, gpu.DefaultViewDesc)
     return Viewer(
-        dev: dev,
-        sc: sc,
-        vs: vs,
-        ps: ps,
-        bgl: bgl,
-        pl: pl,
-        pipe: pipe,
-        pipe_off: pipe_off,
-        samp: samp,
-        tex: tex,
-        tex_view: tex_view,
-        bg: bg,
-        off: off,
-        off_view: off_view,
-        width: width,
-        height: height,
+        dev,
+        sc,
+        vs,
+        ps,
+        bgl,
+        pl,
+        pipe,
+        pipe_off,
+        samp,
+        tex,
+        tex_view,
+        bg,
+        off,
+        off_view,
+        width,
+        height,
     )
 }
 
 /// Writes the whole canvas, width * height * 4 bytes of RGBA8. Errors:
 /// gpu.Error. O(pixels); copies through the device's upload ring.
 export Viewer.Upload(mut self, px: []u8): gpu.Error!void {
-    region := gpu.TextureRegion(texture: &self.tex, mip: 0, layer: 0, x: 0, y: 0, aspect: gpu.Aspect.All)
-    try self.dev.WriteTexture(region, px, gpu.Extent(width: self.width, height: self.height, layers: 1))
+    region := gpu.TextureRegion(texture: &self.tex, mip: 0, layer: 0, x: 0, y: 0, aspect: .All)
+    try self.dev.WriteTexture(
+        region,
+        px,
+        gpu.Extent(width: self.width, height: self.height, layers: 1),
+    )
 }
 
 // Blit records one pass drawing the canvas into target.
-Blit(enc: mut gpu.Encoder, target: &gpu.TextureView, pipe: &gpu.RenderPipeline, bg: &gpu.BindGroup) {
-    cols := [gpu.ColorAttachment(target: target, resolve: none, load: gpu.Load.DontCare, store: gpu.Store.Store)]
+Blit(
+    enc: mut gpu.Encoder,
+    target: &gpu.TextureView,
+    pipe: &gpu.RenderPipeline,
+    bg: &gpu.BindGroup,
+) {
+    cols := [gpu.ColorAttachment(target, resolve: none, load: .DontCare, store: .Store)]
     pd := gpu.PassDesc(colors: cols[..], depth: none, label: "canvas")
     var p := enc.RenderPass(&pd)
     p.SetPipeline(pipe)
@@ -177,10 +203,10 @@ export Viewer.Draw(mut self, io: Io): gpu.Error!Shown {
             enc.PopDebugGroup()
             try enc.Submit()
             _ = try self.dev.Present(io, frame)
-            return Shown.Presented
+            return .Presented
         }
-        .Outdated { return Shown.Outdated }
-        .Hidden { return Shown.Hidden }
+        .Outdated { return .Outdated }
+        .Hidden { return .Hidden }
     }
 }
 
@@ -198,14 +224,36 @@ export Viewer.Readback(mut self, a: &Arena, io: Io): gpu.Error![]u8 from a {
     onerr enc.Abandon()
     Blit(mut enc, &self.off_view, &self.pipe_off, &self.bg)
     try enc.Submit()
-    region := gpu.TextureRegion(texture: &self.off, mip: 0, layer: 0, x: 0, y: 0, aspect: gpu.Aspect.All)
-    return try self.dev.ReadTexture(a, io, region, gpu.Extent(width: self.width, height: self.height, layers: 1))
+    region := gpu.TextureRegion(texture: &self.off, mip: 0, layer: 0, x: 0, y: 0, aspect: .All)
+    return try self.dev.ReadTexture(
+        a,
+        io,
+        region,
+        gpu.Extent(width: self.width, height: self.height, layers: 1),
+    )
 }
 
 /// Releases every object, closes the device and returns its leaks.
 /// O(objects).
 export Viewer.Close(self, io: Io): gpu.Leaks {
-    var Viewer(dev, sc, vs, ps, bgl, pl, pipe, pipe_off, samp, tex, tex_view, bg, off, off_view, width: _, height: _) := self
+    var Viewer(
+        dev,
+        sc,
+        vs,
+        ps,
+        bgl,
+        pl,
+        pipe,
+        pipe_off,
+        samp,
+        tex,
+        tex_view,
+        bg,
+        off,
+        off_view,
+        width: _,
+        height: _,
+    ) := self
     off_view.Close(mut dev)
     off.Close(mut dev)
     bg.Close(mut dev)

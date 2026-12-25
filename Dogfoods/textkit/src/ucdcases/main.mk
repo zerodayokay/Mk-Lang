@@ -39,7 +39,7 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!int {
         }
     }
     opts := Options.Parse(sys.arena, args) else e {
-        try sys.PrintErr("ucdcases: {e}\n", (e))
+        try sys.PrintErr("ucdcases: {e}\n")
         var err := sys.Stderr()
         try Options.Usage(mut err)
         return 2
@@ -51,32 +51,32 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!int {
     }
     ucd := opts.dirs[0]
     cases := opts.dirs[1]
-    fs.MakeDir(sys.io, try sys.arena.Fmt("{cases}/data", (cases))) else e {
-        match e {
-            fs.Exists {}
-            _ { fail e }
-        }
+    fs.MakeDir(sys.io, try sys.arena.Fmt("{cases}/data")) else e {
+        if !(e is fs.Exists) { fail e }
     }
-    norm_path := try sys.arena.Fmt("{ucd}/NormalizationTest.txt", (ucd))
+    norm_path := try sys.arena.Fmt("{ucd}/NormalizationTest.txt")
     norms := Normalization(sys.arena, sys.io, norm_path, cases, every) else e {
-        try sys.PrintErr("ucdcases: {norm_path}: {e}\n", (norm_path, e))
+        try sys.PrintErr("ucdcases: {norm_path}: {e}\n")
         return 1
     }
     var breaks: [3]int = [0; 3]
     for i, break_file in BreakTests {
-        path := try sys.arena.Fmt("{ucd}/auxiliary/{f}", (ucd, f: break_file.file))
+        path := try sys.arena.Fmt("{ucd}/auxiliary/{break_file.file}")
         breaks[i] = BreakTest(sys.arena, sys.io, path, cases, &break_file) else e {
-            try sys.PrintErr("ucdcases: {path}: {e}\n", (path, e))
+            try sys.PrintErr("ucdcases: {path}: {e}\n")
             return 1
         }
     }
-    try sys.Print("wrote {norms} normalization, {g} grapheme, {w} word and {s} sentence break tests under {cases}\n", (norms, g: breaks[0], w: breaks[1], s: breaks[2], cases))
+    try sys.Print(
+        "wrote {norms} normalization, {g} grapheme, {w} word and {s} sentence break tests under {cases}\n",
+        (g: breaks[0], w: breaks[1], s: breaks[2]),
+    )
     if dir := opts.whatwg {
         written := Whatwg(sys.arena, sys.io, dir, cases) else e {
-            try sys.PrintErr("ucdcases: {dir}: {e}\n", (dir, e))
+            try sys.PrintErr("ucdcases: {dir}: {e}\n")
             return 1
         }
-        try sys.Print("wrote {n} labels and {m} single-byte encodings under {cases}\n", (n: written.labels, m: written.encodings, cases))
+        try sys.Print("wrote {written.labels} labels and {written.encodings} single-byte encodings under {cases}\n")
     }
     return 0
 }
@@ -96,13 +96,9 @@ Normalization(a: &Arena, io: Io, path: str, cases: str, every: int): fs.Error|Ou
             n = 0
             continue
         }
-        if line.Len() == 0 || line.StartsWith("#") {
-            continue
-        }
+        if line.Len() == 0 || line.StartsWith("#") { continue }
         n += 1
-        if part.StartsWith("@Part1") && n % every != 1 {
-            continue
-        }
+        if part.StartsWith("@Part1") && n % every != 1 { continue }
         kept += 1
         var column := 0
         for field in line.Split(";") {
@@ -116,9 +112,9 @@ Normalization(a: &Arena, io: Io, path: str, cases: str, every: int): fs.Error|Ou
             column += 1
         }
     }
-    try fs.WriteAll(io, try a.Fmt("{cases}/data/norm-source.txt", (cases)), source.Str().AsBytes())
+    try fs.WriteAll(io, try a.Fmt("{cases}/data/norm-source.txt"), source.Str().AsBytes())
     for i, form in Forms {
-        try fs.WriteAll(io, try a.Fmt("{cases}/ucd-{form}.out", (cases, form)), expected[i].Str().AsBytes())
+        try fs.WriteAll(io, try a.Fmt("{cases}/ucd-{form}.out"), expected[i].Str().AsBytes())
     }
     return kept
 }

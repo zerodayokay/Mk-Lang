@@ -56,9 +56,7 @@ const MaxSeed: i64 = 4_611_686_018_427_387_904
 
 // What settings no option or header may combine, or none.
 Conflict(s: &cluster.Settings): ?str {
-    if s.crash && s.tasks {
-        return some("--crash keeps the nodes in this task: leave out --tasks")
-    }
+    if s.crash && s.tasks { return some("--crash keeps the nodes in this task: leave out --tasks") }
     if s.clients * s.ops > check.MaxOps {
         return some("--clients times --ops must be at most 64, the checker's limit per register")
     }
@@ -66,13 +64,11 @@ Conflict(s: &cluster.Settings): ?str {
 }
 
 Count(sys: &System, name: str, v: ?int, default: int): int {
-    n := v else {
-        return default
-    }
+    n := v else return default
     // every option read here has its bounds in Bounds
     b := Bounds(name).Must()
     if i64(n) < b.lo || i64(n) > b.hi {
-        what := sys.arena.Fmt("--{name} must be from {b.lo} to {b.hi}", (name, b)) else {
+        what := sys.arena.Fmt("--{name} must be from {b.lo} to {b.hi}") else {
             "an option is out of range"
         }
         UsageError(sys, what)
@@ -109,9 +105,7 @@ Configure(sys: &System, o: &Options, seed: u64): cluster.Settings {
 
 SeedRange(sys: &System, o: &Options): (lo: int, hi: int) {
     text := o.seeds else {
-        one := o.seed else {
-            return (lo: 1, hi: 1)
-        }
+        one := o.seed else return (lo: 1, hi: 1)
         if one < 0 || i64(one) > MaxSeed {
             UsageError(sys, "--seed must be from 0 to 2^62")
         }
@@ -146,7 +140,13 @@ HistoryText(a: &Arena, h: &history.History): WriteError|OutOfMemory!str from a {
 // while and restarts from what its nodes made durable, so a seed has two
 // phases. The node tasks and their channels run on sys.io, so a recording
 // holds only the network, the disk and the clock, which one task drives.
-RunSeed(sys: &System, o: &Options, s: &cluster.Settings, peers: str, last: bool): RunError!SeedResult {
+RunSeed(
+    sys: &System,
+    o: &Options,
+    s: &cluster.Settings,
+    peers: str,
+    last: bool,
+): RunError!SeedResult {
     var arena := try Arena.New(sys.heap)
     defer arena.Free()
     var sm := try sim.Sim.New(&arena, s.seed)
@@ -185,26 +185,45 @@ RunSeed(sys: &System, o: &Options, s: &cluster.Settings, peers: str, last: bool)
         try out.Str("peers: ")
         try cfg.Describe(mut out, s.nodes)
         if crashed_at >= 0 {
-            try sys.Print("crashed at {crashed_at} ns, restarted {d} ns later\n", (crashed_at, d: cluster.Downtime.Nanos()))
+            try sys.Print(
+                "crashed at {crashed_at} ns, restarted {d} ns later\n",
+                (d: cluster.Downtime.Nanos()),
+            )
         }
-        try sys.Print("{text}", (text))
+        try sys.Print("{text}")
     }
     saved := if last { try SaveLast(sys, o, s, peers, text, logs.Items()) } else { true }
-    return SeedResult(verdict: verdict, same: same, saved: saved, digest: hash.Xx(text.AsBytes()), ops: phase.history.ops.Len(), answered: answered, phases: phase.count, stats: stats)
+    return SeedResult(
+        verdict,
+        same,
+        saved,
+        digest: hash.Xx(text.AsBytes()),
+        ops: phase.history.ops.Len(),
+        answered,
+        phases: phase.count,
+        stats,
+    )
 }
 
 // One phase under a recorder. A Canceled in the first phase of a --crash
 // run is the crash: the phase ends there, and its log is kept.
-RecordPhase(a: &Arena, sys: &System, io: Io, sm: mut sim.Sim, o: &Options, s: &cluster.Settings, cfg: &cluster.Config, phase: mut cluster.Phase): RunError!(log: []u8, crashed: bool, stats: cluster.Stats) from a {
+RecordPhase(
+    a: &Arena,
+    sys: &System,
+    io: Io,
+    sm: mut sim.Sim,
+    o: &Options,
+    s: &cluster.Settings,
+    cfg: &cluster.Config,
+    phase: mut cluster.Phase,
+): RunError!(log: []u8, crashed: bool, stats: cluster.Stats) from a {
     rec := try sim.Recorder.New(io)
     defer rec.Free()
     var crashed := false
     stats := RunBudget(a, sys, rec.Io(), sm, o, s, cfg, phase) else e {
         match e {
             Canceled {
-                if !s.crash || phase.count > 1 {
-                    fail e
-                }
+                if !s.crash || phase.count > 1 { fail e }
                 crashed = true
                 cluster.Stats.Zero()
             }
@@ -221,7 +240,15 @@ RecordPhase(a: &Arena, sys: &System, io: Io, sm: mut sim.Sim, o: &Options, s: &c
 // replay matches when it gives the same history and uses each recording
 // whole. A phase that ended in the crash may leave its replayer marked
 // diverged: the crash answered its last call.
-ReplayMatches(a: &Arena, sys: &System, logs: [][]u8, o: &Options, s: &cluster.Settings, cfg: &cluster.Config, text: str): OutOfMemory|WriteError!bool {
+ReplayMatches(
+    a: &Arena,
+    sys: &System,
+    logs: [][]u8,
+    o: &Options,
+    s: &cluster.Settings,
+    cfg: &cluster.Config,
+    text: str,
+): OutOfMemory|WriteError!bool {
     // the replay's faults come from the recording; this Sim takes the calls
     var quiet := try sim.Sim.New(a, s.seed)
     defer quiet.Free()
@@ -234,16 +261,23 @@ ReplayMatches(a: &Arena, sys: &System, logs: [][]u8, o: &Options, s: &cluster.Se
         _ = RunBudget(a, sys, rep.Io(), mut quiet, o, s, cfg, mut phase) else {
             failed = true
         }
-        if failed != !last || !rep.Done() || last && rep.Diverged() {
-            return false
-        }
+        if failed != !last || !rep.Done() || last && rep.Diverged() { return false }
     }
     again := try HistoryText(a, &phase.history)
     return again == text
 }
 
 // A phase on the heap, or within --memory bytes of a fixed buffer.
-RunBudget(a: &Arena, sys: &System, io: Io, sm: mut sim.Sim, o: &Options, s: &cluster.Settings, cfg: &cluster.Config, phase: mut cluster.Phase): cluster.Error!cluster.Stats {
+RunBudget(
+    a: &Arena,
+    sys: &System,
+    io: Io,
+    sm: mut sim.Sim,
+    o: &Options,
+    s: &cluster.Settings,
+    cfg: &cluster.Config,
+    phase: mut cluster.Phase,
+): cluster.Error!cluster.Stats {
     if bytes := o.memory {
         buf := try a.Slice[u8](math.Max(bytes, 0))
         fixed := mem.Fixed.New(buf)
@@ -254,16 +288,23 @@ RunBudget(a: &Arena, sys: &System, io: Io, sm: mut sim.Sim, o: &Options, s: &clu
 
 // Writes --history and --record for the last seed; reports a failure and
 // returns false.
-SaveLast(sys: &System, o: &Options, s: &cluster.Settings, peers: str, text: str, logs: [][]u8): WriteError!bool {
+SaveLast(
+    sys: &System,
+    o: &Options,
+    s: &cluster.Settings,
+    peers: str,
+    text: str,
+    logs: [][]u8,
+): WriteError!bool {
     if path := o.history {
         fs.WriteAll(sys.io, path, text.AsBytes()) else e {
-            try sys.PrintErr("raft: {path}: {e}\n", (path, e))
+            try sys.PrintErr("raft: {path}: {e}\n")
             return false
         }
     }
     if path := o.record {
         WriteRecording(sys, s, peers, path, logs) else e {
-            try sys.PrintErr("raft: {path}: {e}\n", (path, e))
+            try sys.PrintErr("raft: {path}: {e}\n")
             return false
         }
     }
@@ -272,7 +313,13 @@ SaveLast(sys: &System, o: &Options, s: &cluster.Settings, peers: str, text: str,
 
 // A recording: the header line, then each phase's log as a line "log N"
 // and N bytes.
-WriteRecording(sys: &System, s: &cluster.Settings, peers: str, path: str, logs: [][]u8): fs.Error|OutOfMemory!void {
+WriteRecording(
+    sys: &System,
+    s: &cluster.Settings,
+    peers: str,
+    path: str,
+    logs: [][]u8,
+): fs.Error|OutOfMemory!void {
     header := try Header(sys.arena, s, peers)
     var f := try fs.Create(sys.io, path)
     onerr f.Abandon()
@@ -304,9 +351,7 @@ Simulate(sys: &System, o: &Options): WriteError!int {
     for seed in range.lo..range.hi + 1 {
         var s := base
         s.seed = Cast[u64](seed)
-        r := RunSeed(sys, o, &s, peers, seed == range.hi) else e {
-            return try Failure(sys, seed, e)
-        }
+        r := RunSeed(sys, o, &s, peers, seed == range.hi) else e return try Failure(sys, seed, e)
         if r.verdict.ok {
             linearizable += 1
         } else if first_bad < 0 {
@@ -320,32 +365,33 @@ Simulate(sys: &System, o: &Options): WriteError!int {
         if o.verbose {
             v := if r.verdict.ok { "linearizable" } else { "NOT linearizable" }
             same := if r.same { "identical" } else { "DIFFERS" }
-            try sys.Print("seed {seed}: {v}, {r.ops} ops, {r.answered} answered, replay {same}\n", (seed, v, r, same))
-            try sys.Print("  raft: {r.stats.elections} elections, term {r.stats.term}, commit {r.stats.commit}, leaders {r.stats.leaders:05b}, leader hint moved {r.stats.repoints} times\n", (r))
-            try sys.Print("  network: {r.stats.steps} steps, {r.stats.partitions} partitions, sent {r.stats.sent}, dropped {r.stats.dropped}, delayed {r.stats.delayed}, duplicated {r.stats.duplicated}, corrupted {r.stats.corrupted}, rejected {r.stats.rejected}, faults {r.stats.faults}, overflowed {r.stats.overflowed}\n", (r))
-            try sys.Print("  delivery: delivered {r.stats.delivered}, handled {r.stats.handled}, late {r.stats.late}, lost {r.stats.lost} ({r.stats.held} for nodes), checksum {r.stats.checksum:016x}\n", (r))
+            try {
+                sys.Print("seed {seed}: {v}, {r.ops} ops, {r.answered} answered, replay {same}\n")
+                sys.Print("  raft: {r.stats.elections} elections, term {r.stats.term}, commit {r.stats.commit}, leaders {r.stats.leaders:05b}, leader hint moved {r.stats.repoints} times\n")
+                sys.Print("  network: {r.stats.steps} steps, {r.stats.partitions} partitions, sent {r.stats.sent}, dropped {r.stats.dropped}, delayed {r.stats.delayed}, duplicated {r.stats.duplicated}, corrupted {r.stats.corrupted}, rejected {r.stats.rejected}, faults {r.stats.faults}, overflowed {r.stats.overflowed}\n")
+                sys.Print("  delivery: delivered {r.stats.delivered}, handled {r.stats.handled}, late {r.stats.late}, lost {r.stats.lost} ({r.stats.held} for nodes), checksum {r.stats.checksum:016x}\n")
+            }
             if s.crash {
-                try sys.Print("  disk: {r.phases} phases, {r.stats.restored} nodes restored, {r.stats.saved} saves, {r.stats.unsaved} failed, {r.stats.muted} messages held back for them\n", (r))
+                try sys.Print("  disk: {r.phases} phases, {r.stats.restored} nodes restored, {r.stats.saved} saves, {r.stats.unsaved} failed, {r.stats.muted} messages held back for them\n")
             }
         }
     }
     count := range.hi - range.lo + 1
-    try sys.Print("seeds {range.lo}..{range.hi}: {linearizable} of {count} linearizable, {identical} replays identical, history digest {digest:016x}\n", (range, linearizable, count, identical, digest))
+    try sys.Print(
+        "seeds {range.lo}..{range.hi}: {linearizable} of {count} linearizable, {identical} replays identical, history digest {digest:016x}\n",
+        (range, linearizable, count, identical, digest),
+    )
     if linearizable != count {
-        try sys.Print("first history not linearizable: seed {first_bad}\n", (first_bad))
+        try sys.Print("first history not linearizable: seed {first_bad}\n")
         return ExitNotLinearizable
     }
-    if identical != count {
-        return ExitReplay
-    }
-    if !saved {
-        return ExitInput
-    }
+    if identical != count { return ExitReplay }
+    if !saved { return ExitInput }
     return ExitOk
 }
 
 Failure(sys: &System, seed: int, e: RunError): WriteError!int {
-    try sys.PrintErr("raft: seed {seed}: {e}\n", (seed, e))
+    try sys.PrintErr("raft: seed {seed}: {e}\n")
     return match e {
         OutOfMemory { ExitMemory }
         cluster.PeerCount { ExitUsage }

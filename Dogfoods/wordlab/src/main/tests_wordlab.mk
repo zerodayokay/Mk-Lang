@@ -25,7 +25,7 @@ test "wordlab byte operations preserve their neighbors at every carry" {
     for i in 0..256 {
         for j in 0..256 {
             data.Store8(3, Cast[u8](i), atomic.Relaxed)
-            got := Apply(&data, 8, 3, Step(op: Op.Add, arg: Cast[u64](j), replacement: 0))
+            got := Apply(&data, 8, 3, Step(op: .Add, arg: Cast[u64](j), replacement: 0))
             Assert(got.before == Cast[u64](i))
             for k in 0..Registers {
                 want := if k == 3 { (i + j) % 256 } else { 23 }

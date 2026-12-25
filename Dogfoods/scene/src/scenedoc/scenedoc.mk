@@ -101,17 +101,13 @@ DirName(path: str): str {
             last = i
         }
     }
-    if last < 0 {
-        return ""
-    }
+    if last < 0 { return "" }
     return path[0..last]
 }
 
 JoinPath(a: &Arena, dir: str, rel: str): OutOfMemory!str from a, rel {
-    if dir.Len() == 0 {
-        return rel
-    }
-    return try a.Fmt("{d}/{r}", (d: dir, r: rel))
+    if dir.Len() == 0 { return rel }
+    return try a.Fmt("{dir}/{rel}")
 }
 
 SplitLine(a: &Arena, line: str into a): OutOfMemory!List[str] from a, line {
@@ -135,17 +131,13 @@ SplitLine(a: &Arena, line: str into a): OutOfMemory!List[str] from a, line {
 /// Uses world up except at the poles, where the view needs another axis.
 /// Returns none when the view is not representable. O(1), no allocation.
 export View(eye: raster.Vec3, target: raster.Vec3): ?raster.Mat4 {
-    if view_mat := raster.LookAt(eye, target, raster.V3(0.0, 1.0, 0.0)) {
-        return some(view_mat)
-    }
+    if view_mat := raster.LookAt(eye, target, raster.V3(0.0, 1.0, 0.0)) { return some(view_mat) }
     return raster.LookAt(eye, target, raster.V3(0.0, 0.0, 1.0))
 }
 
 ParseF(s: str, line_no: int): Error!f32 {
     v := s.ParseFloat() else fail BadScene(line: line_no, msg: "expected number")
-    if math.IsNan(v) || math.IsInf(v) {
-        fail BadScene(line: line_no, msg: "non-finite number")
-    }
+    if math.IsNan(v) || math.IsInf(v) { fail BadScene(line: line_no, msg: "non-finite number") }
     return raster.Narrow(v) else fail BadScene(line: line_no, msg: "number outside f32 range")
 }
 
@@ -155,12 +147,8 @@ ParseI(s: str, line_no: int): Error!int {
 }
 
 ParseBoolWord(s: str, line_no: int): Error!bool {
-    if s.Eq(&"on") || s.Eq(&"true") || s.Eq(&"1") {
-        return true
-    }
-    if s.Eq(&"off") || s.Eq(&"false") || s.Eq(&"0") {
-        return false
-    }
+    if s.Eq(&"on") || s.Eq(&"true") || s.Eq(&"1") { return true }
+    if s.Eq(&"off") || s.Eq(&"false") || s.Eq(&"0") { return false }
     fail BadScene(line: line_no, msg: "expected on|off")
 }
 
@@ -174,7 +162,7 @@ ToRgba8(a: &Arena, img: image.Image, line_no: int): Error|OutOfMemory!image.Imag
             return image.Image(
                 width: img.width,
                 height: img.height,
-                pixels: image.Pixels.Rgba8,
+                pixels: .Rgba8,
                 data: dst[..],
             )
         }
@@ -190,7 +178,7 @@ ToRgba8(a: &Arena, img: image.Image, line_no: int): Error|OutOfMemory!image.Imag
             return image.Image(
                 width: img.width,
                 height: img.height,
-                pixels: image.Pixels.Rgba8,
+                pixels: .Rgba8,
                 data: dst[..],
             )
         }
@@ -207,7 +195,7 @@ ToRgba8(a: &Arena, img: image.Image, line_no: int): Error|OutOfMemory!image.Imag
             return image.Image(
                 width: img.width,
                 height: img.height,
-                pixels: image.Pixels.Rgba8,
+                pixels: .Rgba8,
                 data: dst[..],
             )
         }
@@ -236,7 +224,7 @@ Wide8(a: &Arena, img: image.Image, channels: int): OutOfMemory!image.Image from 
     return image.Image(
         width: img.width,
         height: img.height,
-        pixels: image.Pixels.Rgba8,
+        pixels: .Rgba8,
         data: dst[..],
     )
 }
@@ -291,9 +279,7 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
             none { raw }
         }
         toks := try SplitLine(&sub, line)
-        if toks.Len() == 0 {
-            continue
-        }
+        if toks.Len() == 0 { continue }
         cmd := toks[0]
         if cmd.Eq(&"size") {
             if toks.Len() != 3 { fail BadScene(line: line_no, msg: "size requires W H") }
@@ -327,16 +313,20 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
         } else if cmd.Eq(&"instances") {
             if toks.Len() != 2 { fail BadScene(line: line_no, msg: "instances requires count") }
             n := try ParseI(toks[1], line_no)
-            if n < 0 || n > 16384 { fail BadScene(
-                line: line_no,
-                msg: "instances out of range 0..16384",
-            ) }
+            if n < 0 || n > 16384 {
+                fail BadScene(
+                    line: line_no,
+                    msg: "instances out of range 0..16384",
+                )
+            }
             sc.instances = n
         } else if cmd.Eq(&"camera") {
-            if toks.Len() != 8 { fail BadScene(
-                line: line_no,
-                msg: "camera requires EX EY EZ TX TY TZ FOV",
-            ) }
+            if toks.Len() != 8 {
+                fail BadScene(
+                    line: line_no,
+                    msg: "camera requires EX EY EZ TX TY TZ FOV",
+                )
+            }
             ex := try ParseF(toks[1], line_no)
             ey := try ParseF(toks[2], line_no)
             ez := try ParseF(toks[3], line_no)
@@ -344,10 +334,12 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
             ty := try ParseF(toks[5], line_no)
             tz := try ParseF(toks[6], line_no)
             fov := try ParseF(toks[7], line_no)
-            if fov <= 1.0 || fov >= 179.0 { fail BadScene(
-                line: line_no,
-                msg: "fov out of range (1..179)",
-            ) }
+            if fov <= 1.0 || fov >= 179.0 {
+                fail BadScene(
+                    line: line_no,
+                    msg: "fov out of range (1..179)",
+                )
+            }
             eye := raster.V3(ex, ey, ez)
             target := raster.V3(tx, ty, tz)
             if View(eye, target).IsNone() {
@@ -355,10 +347,12 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
             }
             sc.camera = Camera(eye, target, fov)
         } else if cmd.Eq(&"light") {
-            if toks.Len() != 7 { fail BadScene(
-                line: line_no,
-                msg: "light requires DX DY DZ R G B",
-            ) }
+            if toks.Len() != 7 {
+                fail BadScene(
+                    line: line_no,
+                    msg: "light requires DX DY DZ R G B",
+                )
+            }
             dx := try ParseF(toks[1], line_no)
             dy := try ParseF(toks[2], line_no)
             dz := try ParseF(toks[3], line_no)
@@ -398,10 +392,12 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
             }
             try sc.meshes.Push(MeshAsset(name: mname, mesh: parsed))
         } else if cmd.Eq(&"object") {
-            if toks.Len() != 12 { fail BadScene(
-                line: line_no,
-                msg: "object requires NAME MESH TEX X Y Z ROT SCALE R G B",
-            ) }
+            if toks.Len() != 12 {
+                fail BadScene(
+                    line: line_no,
+                    msg: "object requires NAME MESH TEX X Y Z ROT SCALE R G B",
+                )
+            }
             oname := try a.Fmt("{s}", (s: toks[1]))
             var m_idx := -1
             for i in 0..sc.meshes.Len() {

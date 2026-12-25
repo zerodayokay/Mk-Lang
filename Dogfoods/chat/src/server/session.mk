@@ -108,9 +108,7 @@ ReadOrWake(
         }
         w.Cancel()
     }
-    if e := failed {
-        fail e
-    }
+    if e := failed { fail e }
     // the inner cancel ended with its scope; a cancel still seen is the server's
     try io.Yield()
     return got
@@ -127,7 +125,7 @@ Drain(c: &Ctx, hb: &hub.Hub, w: mut Writer): Ended!void {
     for slot.note.Ready() {
         m := slot.note.Recv(c.io) else break
         f := m.Ref()
-        closing = closing || f.kind == proto.Kind.Closing
+        closing = closing || f.kind == .Closing
         w.Bytes(f.Bytes()) else {
             m.Free(hb.heap)
             fail Broken
@@ -153,9 +151,7 @@ Drain(c: &Ctx, hb: &hub.Hub, w: mut Writer): Ended!void {
         w.Flush() else fail Broken
         hb.stats.Wrote(frames, bytes)
     }
-    if closing {
-        fail Closing
-    }
+    if closing { fail Closing }
 }
 
 /// Serves one connection until it ends; always fails, with the reason. The
@@ -170,10 +166,7 @@ Session(handoff: &Mutex[?net.Conn], io: Io, hb: &hub.Hub, id: int): Ended!void *
     Converse(&conn, io, hb, id) else e {
         // at shutdown every client is told and closed at once: wait for each
         // to close its side, so none is reset before it read the notice
-        linger := match e {
-            Closing { true }
-            _ { false }
-        }
+        linger := e is Closing
         Hangup(conn, io, linger)
         fail e
     }
@@ -206,9 +199,7 @@ Converse(conn: &net.Conn, io: Io, hb: &hub.Hub, id: int): Ended!void *hb into hb
                     fail Canceled
                 }
                 time.TimedOut {
-                    Print(mut w, "NOTICE idle for {s} ms, closing\n", (s: hb.cfg.idle_ms)) else {
-                        fail Broken
-                    }
+                    Print(mut w, "NOTICE idle for {hb.cfg.idle_ms} ms, closing\n") else fail Broken
                     w.Flush() else fail Broken
                     fail Idle
                 }
@@ -217,12 +208,8 @@ Converse(conn: &net.Conn, io: Io, hb: &hub.Hub, id: int): Ended!void *hb into hb
                 }
             }
         }
-        if n == 0 {
-            fail Eof
-        }
-        if n < 0 {
-            continue
-        }
+        if n == 0 { fail Eof }
+        if n < 0 { continue }
         lb.Fill(n)
         for {
             got := lb.Next()
@@ -261,16 +248,14 @@ const LingerMs: i64 = 2000
 Hangup(conn: net.Conn, io: Io, linger: bool) {
     calm := io.NoCancel()
     // the end of the stream first, so the client reads all that was written
-    conn.Shutdown(calm, net.Shutdown.Write) else {}
+    conn.Shutdown(calm, .Write) else {}
     if linger {
         var buf: [512]u8 = [0; 512]
         scope s := calm.Scope() {
             s.CancelAfter(time.Millis(LingerMs))
             for {
                 n := conn.Read(calm, mut buf[..]) else break
-                if n == 0 {
-                    break
-                }
+                if n == 0 { break }
             }
         }
     }
@@ -292,5 +277,5 @@ Greet(c: &Ctx, hb: &hub.Hub, w: mut Writer): Ended!void {
 
 /// Writes one reply line.
 Reply(w: mut Writer, s: str): Ended!void {
-    Print(w, "{s}\n", (s)) else fail Broken
+    Print(w, "{s}\n") else fail Broken
 }

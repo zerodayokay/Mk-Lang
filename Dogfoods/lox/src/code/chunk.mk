@@ -72,7 +72,12 @@ export struct Program {
 
 /// An empty program in `a`.
 export Program.New(a: &Arena): Program {
-    return Program(funs: List[Function].New(a), ops: List[Op].New(a), lines: List[int].New(a), consts: List[Constant].New(a))
+    return Program(
+        funs: List[Function].New(a),
+        ops: List[Op].New(a),
+        lines: List[int].New(a),
+        consts: List[Constant].New(a),
+    )
 }
 
 /// Constant `i` of function `f`.
@@ -83,7 +88,7 @@ export Program.Constant(&self, f: &Function, i: int): &Constant from self {
 /// Writes a listing of function `index`: its constants in key order, then its code.
 export Program.Disassemble(&self, w: mut Writer, index: int): WriteError!void {
     f := self.funs[index]
-    try Print(w, "== {name} ({arity} params) ==\n", (name: f.name, arity: f.arity))
+    try Print(w, "== {f.name} ({f.arity} params) ==\n")
     // The constants are listed in key order, the order the compiler searches them in.
     var order: [256]int = [0; 256]
     n := if f.count < 256 { f.count } else { 256 }
@@ -91,12 +96,15 @@ export Program.Disassemble(&self, w: mut Writer, index: int): WriteError!void {
         order[i] = i
     }
     consts := self.consts.Items()[f.consts..f.consts + f.count]
-    (mut order[..n]).SortStableInPlace(fn(x: &int, y: &int): bool { return KeyLess(&consts[*x].key, &consts[*y].key) })
+    (mut order[..n]).SortStableInPlace(fn(
+        x: &int,
+        y: &int,
+    ): bool { return KeyLess(&consts[*x].key, &consts[*y].key) })
     for i in order[..n] {
         if bits := NumBits(&consts[i].key) {
-            try Print(w, "  const {i:>3} Num({n})\n", (i, n: f64.FromBits(bits)))
+            try Print(w, "  const {i:>3} Num({n})\n", (n: f64.FromBits(bits)))
         } else {
-            try Print(w, "  const {i:>3} {key}\n", (i, key: consts[i].key))
+            try Print(w, "  const {i:>3} {key}\n", (key: consts[i].key))
         }
     }
     var last := -1
@@ -104,9 +112,9 @@ export Program.Disassemble(&self, w: mut Writer, index: int): WriteError!void {
         line := self.lines[i]
         op := self.ops[i]
         if line == last {
-            try Print(w, "{i:04}    | {op}\n", (i, op))
+            try Print(w, "{i:04}    | {op}\n")
         } else {
-            try Print(w, "{i:04} {line:>4} {op}\n", (i, line, op))
+            try Print(w, "{i:04} {line:>4} {op}\n")
         }
         last = line
     }

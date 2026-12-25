@@ -48,9 +48,21 @@ export Table.New(a: &Alloc, n: int): OutOfMemory!Table {
     var jobs := HeapList[JobState].New(a)
     onerr jobs.Free(a)
     for _ in 0..n {
-        try jobs.Push(a, JobState(started: 0, ok: 0, failed: 0, timed_out: 0, interrupted: 0, detached: 0, overlapped: 0, running: false))
+        try jobs.Push(
+            a,
+            JobState(
+                started: 0,
+                ok: 0,
+                failed: 0,
+                timed_out: 0,
+                interrupted: 0,
+                detached: 0,
+                overlapped: 0,
+                running: false,
+            ),
+        )
     }
-    return Table(jobs: jobs)
+    return Table(jobs)
 }
 
 /// Marks entry `i` running; false, counted, when its last run is still
@@ -100,8 +112,6 @@ impl Free for Table {
 
 /// The outcome a child's status means: an exit code, or a signal.
 export FromStatus(st: &proc.Status): Outcome {
-    if code := st.code {
-        return Outcome.Exited(code: code)
-    }
-    return Outcome.Signalled
+    if code := st.code { return .Exited(code) }
+    return .Signalled
 }

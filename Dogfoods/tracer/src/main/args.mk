@@ -59,21 +59,29 @@ Problem.Text(self): str {
 }
 
 // The options that take a value.
-const Valued: []str = ["--band", "--max-time", "--mem-limit", "--seed", "--fault", "--samples", "--size", "--from", "--to", "--ymin", "--ymax"]
+const Valued: []str = [
+    "--band",
+    "--max-time",
+    "--mem-limit",
+    "--seed",
+    "--fault",
+    "--samples",
+    "--size",
+    "--from",
+    "--to",
+    "--ymin",
+    "--ymax",
+]
 
 Int(text: str, arg: int, lo: i64, hi: i64): Usage!int {
-    n := text.ParseInt() else { fail Usage(arg: arg, problem: Problem.BadValue) }
-    if n < lo || n > hi {
-        fail Usage(arg: arg, problem: Problem.BadValue)
-    }
+    n := text.ParseInt() else fail Usage(arg, problem: .BadValue)
+    if n < lo || n > hi { fail Usage(arg, problem: .BadValue) }
     return Cast[int](n)
 }
 
 Real(text: str, arg: int): Usage!f64 {
-    x := text.ParseFloat() else { fail Usage(arg: arg, problem: Problem.BadValue) }
-    if !math.IsFinite(x) {
-        fail Usage(arg: arg, problem: Problem.BadValue)
-    }
+    x := text.ParseFloat() else fail Usage(arg, problem: .BadValue)
+    if !math.IsFinite(x) { fail Usage(arg, problem: .BadValue) }
     return x
 }
 
@@ -81,7 +89,27 @@ Real(text: str, arg: int): Usage!f64 {
 /// first wrong argument and what is wrong with it. O(n); allocates the
 /// positional list in `a`.
 Parse(a: &Arena, args: []str): Usage|OutOfMemory!Options from a, args *args into a {
-    var o := Options(command: "", positional: List[str].New(a), help: false, ascii: false, wide: false, single: false, double: false, band: 4, max_time: none, mem_limit: none, seed: none, fault: none, samples: none, width: none, height: none, from: -5.0, to: 5.0, low: none, high: none)
+    var o := Options(
+        command: "",
+        positional: List[str].New(a),
+        help: false,
+        ascii: false,
+        wide: false,
+        single: false,
+        double: false,
+        band: 4,
+        max_time: none,
+        mem_limit: none,
+        seed: none,
+        fault: none,
+        samples: none,
+        width: none,
+        height: none,
+        from: -5.0,
+        to: 5.0,
+        low: none,
+        high: none,
+    )
     var i := 0
     for i < args.Len() {
         arg := args[i]
@@ -103,9 +131,7 @@ Parse(a: &Arena, args: []str): Usage|OutOfMemory!Options from a, args *args into
             name = arg[..eq]
             value = arg[eq + 1..]
         } else if Valued.Has(&arg) {
-            if i == args.Len() {
-                fail Usage(arg: n, problem: Problem.MissingValue)
-            }
+            if i == args.Len() { fail Usage(arg: n, problem: .MissingValue) }
             value = args[i]
             i += 1
         }
@@ -116,19 +142,24 @@ Parse(a: &Arena, args: []str): Usage|OutOfMemory!Options from a, args *args into
             "--f32" { o.single = true }
             "--f64" { o.double = true }
             "--band" { o.band = try Int(value, n, 1, 4096) }
-            "--max-time" { o.max_time = some(time.Millis(Cast[i64](try Int(value, n, 0, 1 << 40)))) }
+            "--max-time" { o.max_time = some(time.Millis(Cast[i64](try Int(
+                value,
+                n,
+                0,
+                1 << 40,
+            )))) }
             "--mem-limit" { o.mem_limit = some(try Int(value, n, 1, 1 << 32)) }
             "--seed" { o.seed = some(Cast[u64](try Int(value, n, 0, 1 << 62))) }
             "--fault" {
                 o.fault = some(match value {
-                    "nospace" { sim.Fault.NoSpace }
-                    "denied" { sim.Fault.Denied }
-                    _ { fail Usage(arg: n, problem: Problem.BadValue) }
+                    "nospace" { .NoSpace }
+                    "denied" { .Denied }
+                    _ { fail Usage(arg: n, problem: .BadValue) }
                 })
             }
             "--samples" { o.samples = some(try Int(value, n, 1, 4096)) }
             "--size" {
-                x := value.Find("x") else { fail Usage(arg: n, problem: Problem.BadValue) }
+                x := value.Find("x") else fail Usage(arg: n, problem: .BadValue)
                 o.width = some(try Int(value[..x], n, 1, 4096))
                 o.height = some(try Int(value[x + 1..], n, 1, 4096))
             }
@@ -136,7 +167,7 @@ Parse(a: &Arena, args: []str): Usage|OutOfMemory!Options from a, args *args into
             "--to" { o.to = try Real(value, n) }
             "--ymin" { o.low = some(try Real(value, n)) }
             "--ymax" { o.high = some(try Real(value, n)) }
-            _ { fail Usage(arg: n, problem: Problem.UnknownOption) }
+            _ { fail Usage(arg: n, problem: .UnknownOption) }
         }
     }
     return o
@@ -154,7 +185,7 @@ test "a valued option at the end is MissingValue" (sys: &System) {
     _ = Parse(sys.arena, args[..]) else e {
         match e {
             Usage(arg, problem) {
-                Assert(arg == 2 && problem == Problem.MissingValue)
+                Assert(arg == 2 && problem == .MissingValue)
                 return
             }
             _ {

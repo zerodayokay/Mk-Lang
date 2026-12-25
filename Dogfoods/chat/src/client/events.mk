@@ -17,7 +17,7 @@ ReadEvents(h: &Heap, io: Io, client: &http.Client, addr: str, path: str, pipe: p
     var buf: [4096]u8 = [0; 4096]
     var w := pipe.Writer(io, mut buf[..])
     StreamEvents(&a, io, client, addr, path, mut w) else e {
-        Print(mut w, "event stream failed: {e}\n\n", (e)) else {}
+        Print(mut w, "event stream failed: {e}\n\n") else {}
         w.Flush() else {}
     }
 }
@@ -30,14 +30,14 @@ StreamEvents(
     path: str,
     w: mut Writer,
 ): http.Error|url.Error!void {
-    u := try url.Parse(a, try a.Fmt("https://{addr}{path}", (addr, path)), none)
+    u := try url.Parse(a, try a.Fmt("https://{addr}{path}"), none)
     var x := try OpenEvents(a, io, client, &u)
     onerr x.Abandon()
-    version := if x.Version() == http.HttpVersion.Http2 { "HTTP/2" } else { "HTTP/1.1" }
+    version := if x.Version() == .Http2 { "HTTP/2" } else { "HTTP/1.1" }
     try Print(w, "{version} {status}\n", (version, status: x.status))
     for field in x.headers {
         if !field.name.StartsWith(":") {
-            try Print(w, "{field.name}: {field.value}\n", (field))
+            try Print(w, "{field.name}: {field.value}\n")
         }
     }
     try w.Str("\n")

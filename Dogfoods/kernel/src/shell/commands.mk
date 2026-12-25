@@ -13,10 +13,13 @@ import src.console
 import src.mm
 
 Session.Memory(mut self, out: mut console.Console): bool {
-    out.Say("memory map: {count} regions, {usable} bytes usable\n", (count: self.map.Len(), usable: self.map.UsableBytes()))
+    out.Say(
+        "memory map: {count} regions, {usable} bytes usable\n",
+        (count: self.map.Len(), usable: self.map.UsableBytes()),
+    )
     for i in 0..self.map.Len() {
         if r := self.map.Get(i) {
-            out.Say("  {start:016x} - {end:016x}  {kind}\n", (start: r.start, end: r.End(), kind: r.KindName()))
+            out.Say("  {r.start:016x} - {end:016x}  {kind}\n", (end: r.End(), kind: r.KindName()))
         }
     }
     usage := mm.Usage()
@@ -27,28 +30,29 @@ Session.Memory(mut self, out: mut console.Console): bool {
 Pages(out: mut console.Console): bool {
     usage := mm.Usage()
     calls := mm.HookCalls()
-    out.Say("pages: {usage.total} managed, {usage.used} in use, {free} free\n", (usage, free: usage.total - usage.used))
+    out.Say(
+        "pages: {usage.total} managed, {usage.used} in use, {free} free\n",
+        (usage, free: usage.total - usage.used),
+    )
     out.Say("heap hooks: {calls.allocations} runs taken, {calls.releases} given back\n", (calls))
     return true
 }
 
 Session.Alloc(mut self, out: mut console.Console, words: &HeapList[str]): bool {
-    pages := Argument(out, words, 1, 4096) else {
-        return false
-    }
+    pages := Argument(out, words, 1, 4096) else return false
     count := Cast[int](pages)
     address := mm.Allocate(count, 1) else {
-        out.Say("error: alloc: no run of {count} free pages\n", (count))
+        out.Say("error: alloc: no run of {count} free pages\n")
         return false
     }
-    self.blocks.Push(self.heap, Block(address: address, pages: count)) else {
+    self.blocks.Push(self.heap, Block(address, pages: count)) else {
         mm.Release(address, count) else e {
-            out.Say("error: alloc: {e}\n", (e))
+            out.Say("error: alloc: {e}\n")
         }
         out.Say("error: alloc: OutOfMemory while recording the block\n")
         return false
     }
-    out.Say("alloc: {count} pages at 0x{address:x}\n", (count, address))
+    out.Say("alloc: {count} pages at 0x{address:x}\n")
     return true
 }
 
@@ -56,42 +60,35 @@ Session.Free(mut self, out: mut console.Console, words: &HeapList[str]): bool {
     if words.Len() == 2 && words[1] == "all" {
         var pages := 0
         var blocks := 0
-        for {
-            block := self.blocks.Pop() else {
-                break
-            }
+        for block := self.blocks.Pop() {
             mm.Release(block.address, block.pages) else e {
-                out.Say("error: free: {e}\n", (e))
+                out.Say("error: free: {e}\n")
                 return false
             }
             pages += block.pages
             blocks += 1
         }
-        out.Say("free: {pages} pages given back from {blocks} runs\n", (blocks, pages))
+        out.Say("free: {pages} pages given back from {blocks} runs\n")
         return true
     }
-    address := Argument(out, words, 0, 0xFFFFFFFFFFFFFFFF) else {
-        return false
-    }
+    address := Argument(out, words, 0, 0xFFFFFFFFFFFFFFFF) else return false
     for i in 0..self.blocks.Len() {
         if self.blocks[i].address == address {
             block := self.blocks.Remove(i)
             mm.Release(block.address, block.pages) else e {
-                out.Say("error: free: {e}\n", (e))
+                out.Say("error: free: {e}\n")
                 return false
             }
-            out.Say("free: {pages} pages at 0x{address:x}\n", (pages: block.pages, address))
+            out.Say("free: {block.pages} pages at 0x{address:x}\n")
             return true
         }
     }
-    out.Say("error: free: nothing was allocated at 0x{address:x}\n", (address))
+    out.Say("error: free: nothing was allocated at 0x{address:x}\n")
     return false
 }
 
 Session.FillHeap(mut self, out: mut console.Console, words: &HeapList[str]): bool {
-    n := Argument(out, words, 0, 100000000) else {
-        return false
-    }
+    n := Argument(out, words, 0, 100000000) else return false
     before := mm.Usage().used
     var values := HeapList[u64].New(self.heap)
     var sum: u64 = 0
@@ -107,22 +104,23 @@ Session.FillHeap(mut self, out: mut console.Console, words: &HeapList[str]): boo
     }
     taken := mm.Usage().used - before
     values.Free(self.heap)
-    out.Say("heap: {n} values, sum {sum}, {taken} pages at the peak\n", (n, sum, taken))
+    out.Say("heap: {n} values, sum {sum}, {taken} pages at the peak\n")
     return true
 }
 
 Ticks(out: mut console.Console, words: &HeapList[str]): bool {
-    n := Argument(out, words, 1, 100) else {
-        return false
-    }
+    n := Argument(out, words, 1, 100) else return false
     arch.WaitTicks(Cast[i64](n))
 
-    out.Say("timer: {n} interrupts taken\n", (n))
+    out.Say("timer: {n} interrupts taken\n")
     return true
 }
 
 Apic(out: mut console.Console): bool {
-    out.Say("apic: id {id}, version 0x{version:x}\n", (id: arch.ApicId(), version: arch.ApicVersion()))
+    out.Say(
+        "apic: id {id}, version 0x{version:x}\n",
+        (id: arch.ApicId(), version: arch.ApicVersion()),
+    )
     return true
 }
 
@@ -154,7 +152,10 @@ Stat(out: mut console.Console, words: &HeapList[str]): bool {
         return false
     }
     counters := console.Counters()
-    out.Say("serial: {counters.sent} bytes sent, {counters.received} received, {counters.dropped} dropped\n", (counters))
+    out.Say(
+        "serial: {counters.sent} bytes sent, {counters.received} received, {counters.dropped} dropped\n",
+        (counters),
+    )
     return true
 }
 
@@ -162,26 +163,24 @@ Stat(out: mut console.Console, words: &HeapList[str]): bool {
 // frees a HeapList, and bumps a spin-locked tally; the checksum mixes the
 // addresses and sums so a change in any of them shows.
 Session.Bench(mut self, out: mut console.Console, words: &HeapList[str]): bool {
-    rounds := Argument(out, words, 1, 100000) else {
-        return false
-    }
+    rounds := Argument(out, words, 1, 100000) else return false
     tally := atomic.Spin[u64].New(0)
     var check: u64 = 0
     for round in 0..rounds {
         pages := Cast[int](round % 8 + 1)
         address := mm.Allocate(pages, 1) else {
-            out.Say("error: bench: no run of {pages} pages in round {round}\n", (pages, round))
+            out.Say("error: bench: no run of {pages} pages in round {round}\n")
             return false
         }
         mm.Release(address, pages) else e {
-            out.Say("error: bench: {e}\n", (e))
+            out.Say("error: bench: {e}\n")
             return false
         }
         var values := HeapList[u64].New(self.heap)
         for i in 0..64 {
             values.Push(self.heap, round +% Cast[u64](i)) else {
                 values.Free(self.heap)
-                out.Say("error: bench: OutOfMemory in round {round}\n", (round))
+                out.Say("error: bench: OutOfMemory in round {round}\n")
                 return false
             }
         }
@@ -196,6 +195,6 @@ Session.Bench(mut self, out: mut console.Console, words: &HeapList[str]): bool {
         check = (check *% 31) +% (address >> 12) +% sum
     }
     total := tally.Into()
-    out.Say("bench: {rounds} rounds, tally {total}, checksum {check:016x}\n", (rounds, total, check))
+    out.Say("bench: {rounds} rounds, tally {total}, checksum {check:016x}\n")
     return true
 }

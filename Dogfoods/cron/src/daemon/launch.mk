@@ -13,27 +13,37 @@ import src.sched
 /// Starts entry `i` for fire `f`, unless its last run is still going, and
 /// records how the run ended. Under simulation the fire is logged with its
 /// local time and nothing is started.
-Launch(h: &Heap, io: Io, set: &jobs.Setting, table: &Mutex[jobs.Table], i: int, e: &crontab.Entry, f: sched.Fire, z: &time.Zone, simulated: bool) {
+Launch(
+    h: &Heap,
+    io: Io,
+    set: &jobs.Setting,
+    table: &Mutex[jobs.Table],
+    i: int,
+    e: &crontab.Entry,
+    f: sched.Fire,
+    z: &time.Zone,
+    simulated: bool,
+) {
     // the books are kept even while the loop is being stopped
     q := io.NoCancel()
     if !Begin(q, table, i) {
-        set.journal.Warn(io, "{e.name}: still running; this run is skipped", (e))
+        set.journal.Warn(io, "{e.name}: still running; this run is skipped")
         return
     }
     var a := Arena.New(h) else {
-        End(q, table, i, jobs.Outcome.NotStarted)
+        End(q, table, i, .NotStarted)
         return
     }
     defer a.Free()
     shown := sched.Show(&a, &f, z) else { "?" }
     outcome := if simulated {
-        set.journal.Info(io, "{e.name}: {shown}", (e, shown))
+        set.journal.Info(io, "{e.name}: {shown}")
         jobs.Outcome.Recorded
     } else {
-        if f.fit != sched.Fit.Exact {
-            set.journal.Info(io, "{e.name}: due {shown}", (e, shown))
+        if f.fit != .Exact {
+            set.journal.Info(io, "{e.name}: due {shown}")
         } else {
-            set.journal.FileOnly(io, "{e.name}: due {shown}", (e, shown))
+            set.journal.FileOnly(io, "{e.name}: due {shown}")
         }
         jobs.Execute(h, io, set, e)
     }
@@ -41,18 +51,14 @@ Launch(h: &Heap, io: Io, set: &jobs.Setting, table: &Mutex[jobs.Table], i: int, 
 }
 
 Begin(io: Io, table: &Mutex[jobs.Table], i: int): bool {
-    var g := table.Lock(io) else {
-        return false
-    }
+    var g := table.Lock(io) else return false
     ok := g.Mut().Begin(i)
     g.Unlock()
     return ok
 }
 
 End(io: Io, table: &Mutex[jobs.Table], i: int, o: jobs.Outcome) {
-    var g := table.Lock(io) else {
-        return
-    }
+    var g := table.Lock(io) else return
     g.Mut().End(i, o)
     g.Unlock()
 }

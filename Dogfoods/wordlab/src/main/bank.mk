@@ -54,9 +54,7 @@ Bank.Update(mut self, mask: u64, step: Step): Change {
 
 Bank.Check(&self, data: &atomic.SharedBytes, bits: int): Disagree!void {
     for i in 0..Registers {
-        if Read(data, bits, i * (bits / 8)) != self.words[i] {
-            fail Disagree
-        }
+        if Read(data, bits, i * (bits / 8)) != self.words[i] { fail Disagree }
     }
 }
 
@@ -68,9 +66,7 @@ Execute(data: &atomic.SharedBytes, bits: int, q: &sync.SpinQueue[Step]): Disagre
         off := bank.cursor * (bits / 8)
         got := Apply(data, bits, off, step)
         want := bank.Update(Mask(bits), step)
-        if got.before != want.before || got.ok != want.ok {
-            fail Disagree
-        }
+        if got.before != want.before || got.ok != want.ok { fail Disagree }
         bank.observed +%= got.before
         bank.steps += 1
         try bank.Check(data, bits)
@@ -85,12 +81,11 @@ Bank.Cells(&self): []u64 from self {
 
 Bank.Report(&self, sys: &System): WriteError!void {
     try sys.Print(
-        "steps {steps} observed {sum} matched {hits} missed {misses}\n",
-        (steps: self.steps, sum: self.observed, hits: self.hits, misses: self.misses),
+        "steps {self.steps} observed {self.observed} matched {self.hits} missed {self.misses}\n",
     )
     try sys.Print("bank")
     for n in self.Cells() {
-        try sys.Print(" {n}", (n))
+        try sys.Print(" {n}")
     }
     try sys.Print("\n")
 }

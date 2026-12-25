@@ -38,7 +38,7 @@ Output(a: &Arena, io: Io, db: &sqlite.Db, cfg: &Settings, mode: str, out: mut Wr
             for i in 0..Currencies.Len() {
                 if totals.units[i] != 0 {
                     total := decimal.New(totals.units[i], Places[i]).Must()
-                    try Print(out, "{code} {total} each side\n", (code: Currencies[i], total))
+                    try Print(out, "{code} {total} each side\n", (code: Currencies[i]))
                 }
             }
         }
@@ -58,11 +58,11 @@ Statement(a: &Arena, io: Io, db: &sqlite.Db, tag: str, out: mut Writer): Error!v
     defer q.Close()
     var row := try a.Sub()
     defer row.Free()
-    try Print(out, "balances ({tag})\n", (tag))
+    try Print(out, "balances ({tag})\n")
     for b := try ReadBalance(&row, io, mut q) {
         i := Currency(b.currency).Must()
         var opts := number.NumberOptions.Default()
-        opts.style = number.NumberStyle.Currency
+        opts.style = .Currency
         opts.currency = Currencies[i]
         opts.use_frac_digits = true
         opts.min_frac_digits = Places[i]
@@ -71,7 +71,7 @@ Statement(a: &Arena, io: Io, db: &sqlite.Db, tag: str, out: mut Writer): Error!v
         var value := number.DecVal.FromI64(b.units)
         value.ScalePow10(-Places[i])
         shown := try nf.FormatDecimal(&row, value)
-        try Print(out, "{b.currency} {b.account}  {shown}\n", (b, shown))
+        try Print(out, "{b.currency} {b.account}  {shown}\n")
         row.Reset()
     }
 }
@@ -80,21 +80,23 @@ Transfer.WriteJson(&self, out: mut Writer): WriteError!void {
     i := Currency(self.currency).Must()
     amount := decimal.New(self.units, Places[i]).Must()
     instant := time.FromUnix(0, self.posted_ns)
-    try out.Str("{\"id\":")
-    try json.WriteStr(out, self.id)
-    try Print(out, ",\"posted_at\":\"{instant}\",\"from\":", (instant))
-    try json.WriteStr(out, self.payer)
-    try out.Str(",\"to\":")
-    try json.WriteStr(out, self.payee)
-    try out.Str(",\"currency\":")
-    try json.WriteStr(out, self.currency)
-    try Print(out, ",\"amount\":\"{amount}\",\"original\":", (amount))
-    try json.WriteStr(out, self.original)
-    try out.Str(",\"rounding\":")
-    try json.WriteStr(out, self.rule)
-    try out.Str(",\"memo\":")
-    try json.WriteStr(out, self.memo)
-    try out.Str("}\n")
+    try {
+        out.Str("{\"id\":")
+        json.WriteStr(out, self.id)
+        Print(out, ",\"posted_at\":\"{instant}\",\"from\":")
+        json.WriteStr(out, self.payer)
+        out.Str(",\"to\":")
+        json.WriteStr(out, self.payee)
+        out.Str(",\"currency\":")
+        json.WriteStr(out, self.currency)
+        Print(out, ",\"amount\":\"{amount}\",\"original\":")
+        json.WriteStr(out, self.original)
+        out.Str(",\"rounding\":")
+        json.WriteStr(out, self.rule)
+        out.Str(",\"memo\":")
+        json.WriteStr(out, self.memo)
+        out.Str("}\n")
+    }
 }
 
 Export(a: &Arena, io: Io, db: &sqlite.Db, out: mut Writer): Error!void {

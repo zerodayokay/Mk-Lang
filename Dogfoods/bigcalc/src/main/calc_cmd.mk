@@ -53,20 +53,14 @@ MemLimit(sys: &System, args: &Args): int {
 /// Calc evaluates each argument as one line and prints the top of the stack
 /// at the end.
 Calc(sys: &System, argv: []str): int *argv into sys {
-    args := ParseArgs(sys.arena, argv, CalcValued, CalcSwitches) else e {
-        return Usage(sys, argv, e)
-    }
+    args := ParseArgs(sys.arena, argv, CalcValued, CalcSwitches) else e return Usage(sys, argv, e)
     settings := Settings(&args) else {
         sys.PrintErr("bigcalc: a number option is out of range\n") else {}
         return ExitUsage
     }
     limit := MemLimit(sys, &args)
-    if limit < 0 {
-        return ExitUsage
-    }
-    buf := sys.arena.Slice[u8](limit) else {
-        return Stop(sys, "out of memory", ExitMemory)
-    }
+    if limit < 0 { return ExitUsage }
+    buf := sys.arena.Slice[u8](limit) else return Stop(sys, "out of memory", ExitMemory)
     var fixed := mem.Fixed.New(buf)
     a := if limit > 0 { fixed.Alloc() } else { sys.heap.Alloc() }
     return CalcIn(sys, a, settings, args.positional[..])
@@ -83,21 +77,19 @@ CalcIn(sys: &System, a: &Alloc, settings: calc.Settings, lines: []str): int {
 }
 
 CalcLines(sys: &System, a: &Alloc into m, m: mut calc.Machine, lines: []str): int {
-    var arena := Arena.New(sys.heap) else {
-        return Stop(sys, "out of memory", ExitMemory)
-    }
+    var arena := Arena.New(sys.heap) else return Stop(sys, "out of memory", ExitMemory)
     defer arena.Free()
     var out := sys.Stdout()
     for i, line in lines {
         m.Line(a, &arena, sys.io, mut out, line) else e {
-            sys.PrintErr("bigcalc: argument {n}: {e}\n", (n: i + 1, e)) else {}
+            sys.PrintErr("bigcalc: argument {n}: {e}\n", (n: i + 1)) else {}
             return ExitFor(e)
         }
         arena.Reset()
     }
     if m.Depth() > 0 {
         m.Line(a, &arena, sys.io, mut out, "p") else e {
-            sys.PrintErr("bigcalc: {e}\n", (e)) else {}
+            sys.PrintErr("bigcalc: {e}\n") else {}
             return ExitFor(e)
         }
     }
@@ -108,9 +100,7 @@ CalcLines(sys: &System, a: &Alloc into m, m: mut calc.Machine, lines: []str): in
 /// standard input. --keep-going reports a failed line and goes on;
 /// --max-time stops the script after that many milliseconds.
 Run(sys: &System, argv: []str): int *argv into sys {
-    args := ParseArgs(sys.arena, argv, CalcValued, CalcSwitches) else e {
-        return Usage(sys, argv, e)
-    }
+    args := ParseArgs(sys.arena, argv, CalcValued, CalcSwitches) else e return Usage(sys, argv, e)
     if args.positional.Len() != 1 {
         sys.PrintErr("bigcalc: run takes one script, or - for standard input\n") else {}
         return ExitUsage
@@ -124,19 +114,13 @@ Run(sys: &System, argv: []str): int *argv into sys {
         return ExitUsage
     }
     limit := MemLimit(sys, &args)
-    if limit < 0 {
-        return ExitUsage
-    }
+    if limit < 0 { return ExitUsage }
     path := args.positional[0]
-    buf := sys.arena.Slice[u8](65_536) else {
-        return Stop(sys, "out of memory", ExitMemory)
-    }
-    budget := sys.arena.Slice[u8](limit) else {
-        return Stop(sys, "out of memory", ExitMemory)
-    }
+    buf := sys.arena.Slice[u8](65_536) else return Stop(sys, "out of memory", ExitMemory)
+    budget := sys.arena.Slice[u8](limit) else return Stop(sys, "out of memory", ExitMemory)
     var fixed := mem.Fixed.New(budget)
     a := if limit > 0 { fixed.Alloc() } else { sys.heap.Alloc() }
-    job := Job(name: path, keep_going: args.Has("--keep-going"), max_time: max_time)
+    job := Job(name: path, keep_going: args.Has("--keep-going"), max_time)
     return RunIn(sys, a, settings, buf, &job)
 }
 
@@ -151,7 +135,7 @@ RunIn(sys: &System, a: &Alloc, settings: calc.Settings, buf: mut []u8, job: &Job
         return Timed(sys, a, mut m, mut input, job)
     }
     var f := fs.Open(sys.io, path) else e {
-        sys.PrintErr("bigcalc: {path}: {e}\n", (path, e)) else {}
+        sys.PrintErr("bigcalc: {path}: {e}\n") else {}
         return ExitError
     }
     var input := f.Reader(sys.io, buf)
@@ -172,15 +156,13 @@ struct Job {
 
 // Runs the script under a deadline when the job has a time limit.
 Timed(sys: &System, a: &Alloc into m, m: mut calc.Machine, input: mut Reader, job: &Job): int {
-    if job.max_time == 0 {
-        return Script(sys, a, m, input, job)
-    }
+    if job.max_time == 0 { return Script(sys, a, m, input, job) }
     var code := 0
     scope s := sys.io.Scope() {
         s.CancelAfter(time.Millis(Cast[i64](job.max_time)))
         code = Script(sys, a, m, input, job)
         if s.Expired() {
-            sys.PrintErr("bigcalc: {job.name}: stopped after --max-time {job.max_time} ms\n", (job)) else {}
+            sys.PrintErr("bigcalc: {job.name}: stopped after --max-time {job.max_time} ms\n") else {}
         }
     }
     return code
@@ -188,32 +170,24 @@ Timed(sys: &System, a: &Alloc into m, m: mut calc.Machine, input: mut Reader, jo
 
 // Evaluates every line of input; the line arenas are reset after each.
 Script(sys: &System, a: &Alloc into m, m: mut calc.Machine, input: mut Reader, job: &Job): int {
-    var arena := Arena.New(sys.heap) else {
-        return Stop(sys, "out of memory", ExitMemory)
-    }
+    var arena := Arena.New(sys.heap) else return Stop(sys, "out of memory", ExitMemory)
     defer arena.Free()
-    var lines := Arena.New(sys.heap) else {
-        return Stop(sys, "out of memory", ExitMemory)
-    }
+    var lines := Arena.New(sys.heap) else return Stop(sys, "out of memory", ExitMemory)
     defer lines.Free()
     var out := sys.Stdout()
     var n := 0
     var code := 0
     for {
         line := input.Line(&lines) else e {
-            sys.PrintErr("bigcalc: {job.name}: line {n}: {e}\n", (job, n: n + 1, e)) else {}
+            sys.PrintErr("bigcalc: {job.name}: line {n}: {e}\n", (n: n + 1)) else {}
             return ExitError
         }
-        text := line else {
-            break
-        }
+        text := line else break
         n += 1
         m.Line(a, &arena, sys.io, mut out, text) else e {
-            sys.PrintErr("bigcalc: {job.name}:{n}: {e}\n", (job, n, e)) else {}
+            sys.PrintErr("bigcalc: {job.name}:{n}: {e}\n") else {}
             code = ExitFor(e)
-            if !job.keep_going || code != ExitError {
-                return code
-            }
+            if !job.keep_going || code != ExitError { return code }
         }
         arena.Reset()
         lines.Reset()

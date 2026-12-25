@@ -12,30 +12,18 @@ error Usage
 type RunError = Usage | StoreError | WriteError
 
 Number(s: str, lo: int, hi: int): Usage!int {
-    if s.Len() == 0 || s.Len() > 10 {
-        fail Usage
-    }
+    if s.Len() == 0 || s.Len() > 10 { fail Usage }
     for c in s.AsBytes() {
-        if c < b'0' || c > b'9' {
-            fail Usage
-        }
+        if c < b'0' || c > b'9' { fail Usage }
     }
-    n := s.ParseInt() else {
-        fail Usage
-    }
-    if n < i64(lo) || n > i64(hi) {
-        fail Usage
-    }
+    n := s.ParseInt() else fail Usage
+    if n < i64(lo) || n > i64(hi) { fail Usage }
     return int(n)
 }
 
 ParseTransfer(s: str): Usage!Transfer {
-    (before: src, after: rest) := s.SplitOnce(":") else {
-        fail Usage
-    }
-    (before: dst, after: amount) := rest.SplitOnce(":") else {
-        fail Usage
-    }
+    (before: src, after: rest) := s.SplitOnce(":") else fail Usage
+    (before: dst, after: amount) := rest.SplitOnce(":") else fail Usage
     return Transfer(
         src: try Number(src, 0, Accounts - 1),
         dst: try Number(dst, 0, Accounts - 1),
@@ -44,16 +32,14 @@ ParseTransfer(s: str): Usage!Transfer {
 }
 
 Summary(sys: &System, ledger: Ledger): WriteError!void {
-    try sys.Print("commits {seq} digest {digest:08x}\n", (seq: ledger.seq, digest: ledger.digest))
+    try sys.Print("commits {ledger.seq} digest {ledger.digest:08x}\n")
     for i in 0..Accounts {
-        try sys.Print("account {i} = {amount}\n", (i, amount: ledger.balances[i]))
+        try sys.Print("account {i} = {amount}\n", (amount: ledger.balances[i]))
     }
 }
 
 ApplyBatch(sys: &System, world: mut sim.Sim, args: []str): RunError!void {
-    if args.Len() == 0 || args.Len() > MaxFrames {
-        fail Usage
-    }
+    if args.Len() == 0 || args.Len() > MaxFrames { fail Usage }
     for arg in args {
         _ = try ParseTransfer(arg)
     }
@@ -68,19 +54,19 @@ ApplyBatch(sys: &System, world: mut sim.Sim, args: []str): RunError!void {
         }
     }
     fresh := world.Restart()
-    try CheckStale(io)
-    try CheckDisk(fresh, state)
-    try Summary(sys, state)
+    try {
+        CheckStale(io)
+        CheckDisk(fresh, state)
+        Summary(sys, state)
+    }
 }
 
 Run(sys: &System, args: []str): RunError!void {
-    if args.Len() == 0 {
-        fail Usage
-    }
+    if args.Len() == 0 { fail Usage }
     if args[0] == "sweep" && args.Len() == 2 {
         n := try Number(args[1], 1, 512)
         interrupted := try RestartSweep(sys, n)
-        try sys.Print("seeds {n} interrupted {interrupted} replay identical\n", (n, interrupted))
+        try sys.Print("seeds {n} interrupted {interrupted} replay identical\n")
         return
     }
     if args[0] == "workers" && args.Len() == 3 {
@@ -91,7 +77,7 @@ Run(sys: &System, args: []str): RunError!void {
         state := try RunWorkers(sys.arena, mut world, rounds)
         // The cross-producer order may change with the seed. Report
         // checked totals, never the digest of that order.
-        try sys.Print("workers {Accounts} committed {seq} credits {Supply}\n", (seq: state.seq, Accounts, Supply))
+        try sys.Print("workers {Accounts} committed {state.seq} credits {Supply}\n")
         return
     }
     var world := try sim.Sim.New(sys.arena, 7)
@@ -104,9 +90,7 @@ Run(sys: &System, args: []str): RunError!void {
         try ApplyBatch(sys, mut world, args[1..])
         return
     }
-    if args.Len() != 1 {
-        fail Usage
-    }
+    if args.Len() != 1 { fail Usage }
     match args[0] {
         "faults" {
             state := try FaultMatrix(sys.arena, mut world)
@@ -122,10 +106,15 @@ Run(sys: &System, args: []str): RunError!void {
             try sys.Print("repaired all {n} torn tails durably\n", (n: FrameBytes - 1))
         }
         "damage" {
-            try DamageSweep(sys.arena, mut world)
-            try SemanticDamage(sys.arena, world.Io())
-            try StorageLimits(world.Io())
-            try sys.Print("refused {n} byte changes, invalid histories and oversized logs\n", (n: FrameBytes + SnapshotBytes))
+            try {
+                DamageSweep(sys.arena, mut world)
+                SemanticDamage(sys.arena, world.Io())
+                StorageLimits(world.Io())
+                sys.Print(
+                    "refused {n} byte changes, invalid histories and oversized logs\n",
+                    (n: FrameBytes + SnapshotBytes),
+                )
+            }
         }
         _ { fail Usage }
     }
@@ -143,7 +132,7 @@ export Main(sys: &System): WriteError!int {
                 return 3
             }
             _ {
-                try sys.PrintErr("recovery: {e}\n", (e))
+                try sys.PrintErr("recovery: {e}\n")
                 return 1
             }
         }

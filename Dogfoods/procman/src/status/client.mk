@@ -26,7 +26,7 @@ export struct Answer {
 export Get(a: &Arena, io: Io, addr: str, path: str, limit: int): ClientError!Answer from a {
     conn := try net.Dial(io, addr)
     defer conn.Close()
-    request := try a.Fmt("GET {path} HTTP/1.0\r\nHost: procman\r\n\r\n", (path))
+    request := try a.Fmt("GET {path} HTTP/1.0\r\nHost: procman\r\n\r\n")
     try conn.WriteAll(io, request.AsBytes())
     buf := try a.Slice[u8](limit)
     var n := 0
@@ -35,26 +35,18 @@ export Get(a: &Arena, io: Io, addr: str, path: str, limit: int): ClientError!Ans
         // and closes it on another, so any failure to read ends the answer;
         // with nothing read, that is NoReply below.
         got := conn.Read(io, mut buf[n..]) else break
-        if got == 0 {
-            break
-        }
+        if got == 0 { break }
         n += got
     }
-    if n == 0 {
-        fail NoReply
-    }
-    if n == limit {
-        fail BadReply
-    }
+    if n == 0 { fail NoReply }
+    if n == limit { fail BadReply }
     text := str.From(buf[..n]) else fail BadReply
     return try Parse(text)
 }
 
 // Splits an answer into its status code and body.
 Parse(text: str): BadReply!Answer from text {
-    if !text.StartsWith("HTTP/1.") || text.Len() < 12 {
-        fail BadReply
-    }
+    if !text.StartsWith("HTTP/1.") || text.Len() < 12 { fail BadReply }
     code := text[9..12].ParseInt() else fail BadReply
     end := text.Find("\r\n\r\n") else fail BadReply
     return Answer(code: Trunc[int](code), body: text[end + 4..])

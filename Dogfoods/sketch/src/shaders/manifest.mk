@@ -30,7 +30,7 @@ export const BlitPsDxilSha256: str = "6cb9fe2b1aa1bc5e6dfb89e1ed264a0939854fa1d9
 
 /// Returns the ShaderCode pair for a precompiled shader.
 export CodeOf(spv: []u8, dxil: []u8): gpu.ShaderCode from spv, dxil {
-    return gpu.ShaderCode(spirv: spv, dxil: dxil)
+    return gpu.ShaderCode(spirv: spv, dxil)
 }
 
 Sha256Hex(a: &Arena, data: []u8): encoding.Error|OutOfMemory!str from a {
@@ -53,29 +53,55 @@ NormalizeLfSha256(a: &Arena, data: []u8): encoding.Error|OutOfMemory!str from a 
     return try Sha256Hex(a, buf[..])
 }
 
-CheckOne(a: &Arena, name: str, hlsl: []u8, want_hlsl: str, spv: []u8, want_spv: str, dxil: []u8, want_dxil: str, stage: gpu.Stage, entry: str): gpu.Error|encoding.Error|OutOfMemory!void {
+CheckOne(
+    a: &Arena,
+    name: str,
+    hlsl: []u8,
+    want_hlsl: str,
+    spv: []u8,
+    want_spv: str,
+    dxil: []u8,
+    want_dxil: str,
+    stage: gpu.Stage,
+    entry: str,
+): gpu.Error|encoding.Error|OutOfMemory!void {
     got_hlsl := try NormalizeLfSha256(a, hlsl)
-    if !got_hlsl.Eq(&want_hlsl) {
-        _ = name
-        fail gpu.Invalid(misuse: gpu.Misuse.BadShader, at: 0)
-    }
+    if !got_hlsl.Eq(&want_hlsl) { fail gpu.Invalid(misuse: .BadShader, at: 0) }
     got_spv := try Sha256Hex(a, spv)
-    if !got_spv.Eq(&want_spv) {
-        fail gpu.Invalid(misuse: gpu.Misuse.BadShader, at: 1)
-    }
+    if !got_spv.Eq(&want_spv) { fail gpu.Invalid(misuse: .BadShader, at: 1) }
     got_dxil := try Sha256Hex(a, dxil)
-    if !got_dxil.Eq(&want_dxil) {
-        fail gpu.Invalid(misuse: gpu.Misuse.BadShader, at: 2)
-    }
-    try gpu.CheckShader(gpu.ShaderCode(spirv: spv, dxil: dxil), stage, entry)
+    if !got_dxil.Eq(&want_dxil) { fail gpu.Invalid(misuse: .BadShader, at: 2) }
+    try gpu.CheckShader(gpu.ShaderCode(spirv: spv, dxil), stage, entry)
 }
 
 /// Verifies all embedded HLSL sources, SPIR-V/DXIL blob hashes, and shader interfaces. O(total bytes); allocates scratch in a.
 export VerifyAll(a: &Arena): gpu.Error|encoding.Error|OutOfMemory!int {
     var count := 0
-    try CheckOne(a, "BlitVs", BlitHlsl, BlitVsHlslSha256, BlitVsSpv, BlitVsSpvSha256, BlitVsDxil, BlitVsDxilSha256, gpu.Stage.Vertex, "VsMain")
+    try CheckOne(
+        a,
+        "BlitVs",
+        BlitHlsl,
+        BlitVsHlslSha256,
+        BlitVsSpv,
+        BlitVsSpvSha256,
+        BlitVsDxil,
+        BlitVsDxilSha256,
+        .Vertex,
+        "VsMain",
+    )
     count += 1
-    try CheckOne(a, "BlitPs", BlitHlsl, BlitPsHlslSha256, BlitPsSpv, BlitPsSpvSha256, BlitPsDxil, BlitPsDxilSha256, gpu.Stage.Fragment, "PsMain")
+    try CheckOne(
+        a,
+        "BlitPs",
+        BlitHlsl,
+        BlitPsHlslSha256,
+        BlitPsSpv,
+        BlitPsSpvSha256,
+        BlitPsDxil,
+        BlitPsDxilSha256,
+        .Fragment,
+        "PsMain",
+    )
     count += 1
     return count
 }

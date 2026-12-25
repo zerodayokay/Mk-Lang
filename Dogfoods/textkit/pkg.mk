@@ -5,14 +5,7 @@
 const Package = pkg.Package(
     name: "textkit",
     bins: [
-        pkg.Bin(name: "textkit", root: "src/main", link_script: "", cpu: "", subsystem: "console"),
-        pkg.Bin(name: "ucdcases", root: "src/ucdcases", link_script: "", cpu: "", subsystem: "console"),
+        pkg.Bin(name: "textkit", root: "src/main", subsystem: "console"),
+        pkg.Bin(name: "ucdcases", root: "src/ucdcases", subsystem: "console"),
     ],
-    deps: [],
-    c_sources: [],
-    c_imports: [],
-    asm_sources: [],
-    targets: [],
-    unsafe_modules: [],
-    links: [],
 )

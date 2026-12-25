@@ -25,7 +25,7 @@ test "Relay admission releases all slots and payloads on cancellation" (sys: &Sy
     io := sm.Io()
     upstream := http.Client.New(sys.heap, http.DefaultClientLimits)
     defer upstream.Close()
-    relay := NewRelay(&upstream, "", http.HttpVersion.Http2, http.HttpVersion.Http2, false)
+    relay := NewRelay(&upstream, "", .Http2, .Http2, false)
     origin := Origin(
         seen: atomic.AtomicInt.New(0),
         canceled: atomic.AtomicInt.New(0),

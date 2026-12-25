@@ -47,10 +47,7 @@ Dispatch(sys: &System): WriteError!int {
         "demo" { try Demo(sys, &cfg) }
         "help" { try HelpCommand(sys) }
         _ {
-            try sys.PrintErr(
-                "procman: unknown command `{c}`; try `procman help`\n",
-                (c: cfg.command),
-            )
+            try sys.PrintErr("procman: unknown command `{cfg.command}`; try `procman help`\n")
             2
         }
     }
@@ -78,7 +75,7 @@ ArgsError(sys: &System, e: cli.Error): WriteError!void {
             try sys.PrintErr("procman: `{a}` is not a valid value here\n", (a: sys.args[arg + 1]))
         }
         cli.Missing(field) {
-            try sys.PrintErr("procman: option {field} is missing\n", (field))
+            try sys.PrintErr("procman: option {field} is missing\n")
         }
         OutOfMemory {
             try sys.PrintErr("procman: out of memory\n")
@@ -93,7 +90,7 @@ ArgsError(sys: &System, e: cli.Error): WriteError!void {
 Demo(sys: &System, cfg: &Config): WriteError!int {
     if cfg.args.Len() == 1 && cfg.args[0] == "help" {
         for p in demo.Programs {
-            try sys.Print("{p}\n", (p))
+            try sys.Print("{p}\n")
         }
         return 0
     }
@@ -122,13 +119,13 @@ LoadProcfile(
         try ProcfileError(sys, cfg.procfile, text, e)
         return none
     }
-    logs.Debug("read {path}: {n} entries", (path: cfg.procfile, n: entries.Len()))
+    logs.Debug("read {cfg.procfile}: {n} entries", (n: entries.Len()))
     return some(entries)
 }
 
 ReadProcfile(sys: &System, cfg: &Config): ?str from sys {
     text := fs.ReadText(sys.arena, sys.io, cfg.procfile) else e {
-        sys.PrintErr("procman: {path}: {e}\n", (path: cfg.procfile, e)) else {}
+        sys.PrintErr("procman: {cfg.procfile}: {e}\n") else {}
         return none
     }
     return some(text)
@@ -153,7 +150,6 @@ ProcfileError(sys: &System, path: str, text: str, e: procfile.Error): WriteError
         procfile.Duplicate(line, first) {
             try sys.PrintErr(
                 "procman: {path}:{line}: this name is already declared on line {first}\n",
-                (path, line, first),
             )
             return
         }
@@ -166,20 +162,20 @@ ProcfileError(sys: &System, path: str, text: str, e: procfile.Error): WriteError
             what: "unknown variable: set it in the environment, or write $$ for a dollar",
         ) }
         procfile.NoEntries {
-            try sys.PrintErr("procman: {path}: no processes or tasks\n", (path))
+            try sys.PrintErr("procman: {path}: no processes or tasks\n")
             return
         }
         OutOfMemory {
-            try sys.PrintErr("procman: {path}: out of memory\n", (path))
+            try sys.PrintErr("procman: {path}: out of memory\n")
             return
         }
     }
-    try sys.PrintErr("procman: {path}:{line}:{col}: {what}\n", (path, line, col, what))
+    try sys.PrintErr("procman: {path}:{line}:{col}: {what}\n")
     var n := 0
     for l in text.Lines() {
         n += 1
         if n == line {
-            try sys.PrintErr("    {l}\n", (l))
+            try sys.PrintErr("    {l}\n")
             var caret := Text.New(sys.arena)
             for _ in 1..col {
                 caret.Push(" ") else {}

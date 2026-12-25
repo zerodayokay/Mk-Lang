@@ -66,18 +66,12 @@ Operation(token: str): Invalid!Op {
 // Accept the full unsigned range. Reject overflow before either checked
 // arithmetic operation, including on the last digit of a 64-bit number.
 Number(token: str): Invalid!u64 {
-    if token.Len() == 0 || token.Len() > 20 {
-        fail Invalid
-    }
+    if token.Len() == 0 || token.Len() > 20 { fail Invalid }
     var n: u64 = 0
     for b in token.AsBytes() {
-        if b < b'0' || b > b'9' {
-            fail Invalid
-        }
+        if b < b'0' || b > b'9' { fail Invalid }
         v := u64(b - b'0')
-        if n > (~u64(0) - v) / 10 {
-            fail Invalid
-        }
+        if n > (~u64(0) - v) / 10 { fail Invalid }
         n = n * 10 + v
     }
     return n
@@ -94,41 +88,31 @@ Width(s: str): Invalid!int {
 }
 
 Mask(bits: int): u64 {
-    if bits == 64 {
-        return ~u64(0)
-    }
+    if bits == 64 { return ~u64(0) }
     return (u64(1) << bits) - 1
 }
 
 Parse(q: &sync.SpinQueue[Step], bits: int, script: str): Invalid|OutOfMemory!void {
     var words := script.Words()
     for token := words.Next() {
-        if q.Len() == MaxOps {
-            fail Invalid
-        }
+        if q.Len() == MaxOps { fail Invalid }
         op := try Operation(token)
         number := words.Next() else fail Invalid
         arg := try Number(number)
-        if op == Op.At || op == Op.Copy {
-            if arg >= u64(Registers) {
-                fail Invalid
-            }
+        if op == .At || op == .Copy {
+            if arg >= u64(Registers) { fail Invalid }
         } else if arg > Mask(bits) {
             fail Invalid
         }
         var replacement: u64 = 0
-        if op == Op.Cas {
+        if op == .Cas {
             next := words.Next() else fail Invalid
             replacement = try Number(next)
-            if replacement > Mask(bits) {
-                fail Invalid
-            }
+            if replacement > Mask(bits) { fail Invalid }
         }
         try q.Push(Step(op, arg, replacement))
     }
-    if q.IsEmpty() {
-        fail Invalid
-    }
+    if q.IsEmpty() { fail Invalid }
 }
 
 Run(sys: &System): Problem!void {
@@ -161,12 +145,10 @@ Run(sys: &System): Problem!void {
         try Sum(sys)
         return
     }
-    if args.Len() != 5 || args[1] != "run" {
-        fail Invalid
-    }
+    if args.Len() != 5 || args[1] != "run" { fail Invalid }
     bits := try Width(args[2])
     q := try sync.SpinQueue[Step].New(sys.heap)
-    onerr q.CloseEach(fn(pending: Step) { _ = pending })
+    onerr q.CloseEach(fn(pending: Step) {})
     try Parse(&q, bits, args[4])
     bank := try Replay(sys, args[3], bits, &q)
     Assert(q.IsEmpty())
@@ -182,7 +164,7 @@ export Main(sys: &System): int {
         sys.Print("wordlab move word|typed SLAB DELTA FIRST CURSOR END\n") else return 4
         sys.Print("wordlab sum try|thread|foreign|pool|channel|inline FIRST STEP COUNT\n") else return 4
         sys.Print("wordlab run 8|16|32|64 local|region|shared|file|mirror SCRIPT\n") else return 4
-        if Target.os == Os.Windows {
+        if Target.os == .Windows {
             sys.Print("Windows also accepts pipe and push for storage\n") else return 4
         }
         sys.Print("wordlab schema plain|ansi [OPERATION]\n") else return 4

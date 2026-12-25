@@ -12,12 +12,12 @@ Backends(sys: &System, cfg: &Config): WriteError!int {
     names := ["job", "token", "mitigation", "landlock", "seccomp", "seatbelt", "appcontainer"]
     features := [
         sandbox.Facility.Job,
-        sandbox.Facility.Token,
-        sandbox.Facility.Mitigation,
-        sandbox.Facility.Landlock,
-        sandbox.Facility.Seccomp,
-        sandbox.Facility.Seatbelt,
-        sandbox.Facility.AppContainer,
+        .Token,
+        .Mitigation,
+        .Landlock,
+        .Seccomp,
+        .Seatbelt,
+        .AppContainer,
     ]
     if cfg.args.Len() > 1 {
         try sys.PrintErr("usage: procman backends [NAME]\n")
@@ -27,7 +27,7 @@ Backends(sys: &System, cfg: &Config): WriteError!int {
         if cfg.args.Len() == 1 && cfg.args[0] != name { continue }
         built := sandbox.Current.Supports(features[i])
         status := if built { "compiled" } else { "unsupported" }
-        try sys.Print("{name} {status}\n", (name, status))
+        try sys.Print("{name} {status}\n")
         if cfg.args.Len() == 1 { return if built { 0 } else { 1 } }
     }
     if cfg.args.Len() != 0 {

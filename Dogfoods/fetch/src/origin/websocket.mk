@@ -27,27 +27,20 @@ Upgrade(a: &Arena, req: &http.Request, r: mut Reader, w: mut Writer): bool {
         Respond(w, 400, "", "not a WebSocket handshake\n".AsBytes(), 27, false) else {}
         return false
     }
-    digest := hash.Sha1((a.Fmt("{key}{WebSocketGuid}", (key, WebSocketGuid)) else { return false }).AsBytes())
-    accept := encoding.Base64Encode(a, digest[..], encoding.Base64) else {
-        return false
-    }
-    Print(w, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n", (accept)) else {
-        return false
-    }
+    digest := hash.Sha1((a.Fmt("{key}{WebSocketGuid}") else return false).AsBytes())
+    accept := encoding.Base64Encode(a, digest[..], encoding.Base64) else return false
+    Print(
+        w,
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n",
+    ) else return false
     // the first subprotocol the client offers is the one chosen (RFC 6455 section 4.2.2)
     if offered := req.Header("Sec-WebSocket-Protocol") {
         first := offered.Find(",") else { offered.Len() }
         chosen := offered[..first].Trim()
-        Print(w, "Sec-WebSocket-Protocol: {chosen}\r\n", (chosen)) else {
-            return false
-        }
+        Print(w, "Sec-WebSocket-Protocol: {chosen}\r\n") else return false
     }
-    w.Str("\r\n") else {
-        return false
-    }
-    w.Flush() else {
-        return false
-    }
+    w.Str("\r\n") else return false
+    w.Flush() else return false
     EchoFrames(a, r, w) else {}
     return false
 }
@@ -56,7 +49,11 @@ Upgrade(a: &Arena, req: &http.Request, r: mut Reader, w: mut Writer): bool {
 // before it, a binary one as it came, a Ping with a Pong, a Close with a
 // Close. The text commands `big`, `bye` and `drop` answer with a 70,000-byte
 // message, a Close of the origin's own, and a dropped connection.
-EchoFrames(a: &Arena, r: mut Reader, w: mut Writer): BadFrame|ReadError|WriteError|OutOfMemory!void {
+EchoFrames(
+    a: &Arena,
+    r: mut Reader,
+    w: mut Writer,
+): BadFrame|ReadError|WriteError|OutOfMemory!void {
     for {
         var head: [2]u8 = [0; 2]
         try ReadFull(r, mut head[..])
@@ -76,9 +73,7 @@ EchoFrames(a: &Arena, r: mut Reader, w: mut Writer): BadFrame|ReadError|WriteErr
             }
         }
         // a client masks every frame (RFC 6455 section 5.3); the origin reads no more than its limit
-        if !masked || len > FrameLimit {
-            fail BadFrame
-        }
+        if !masked || len > FrameLimit { fail BadFrame }
         var key: [4]u8 = [0; 4]
         try ReadFull(r, mut key[..])
         payload := try a.Slice[u8](int(len))
@@ -88,10 +83,8 @@ EchoFrames(a: &Arena, r: mut Reader, w: mut Writer): BadFrame|ReadError|WriteErr
         }
         match opcode {
             0x1 {
-                text := str.From(payload[..]) else { fail BadFrame }
-                if text == "drop" {
-                    return
-                }
+                text := str.From(payload[..]) else fail BadFrame
+                if text == "drop" { return }
                 if text == "bye" {
                     // status 1000, then the reason (RFC 6455 section 5.5.1)
                     try Frame(w, 0x8, b"\x03\xe8bye")
@@ -103,7 +96,7 @@ EchoFrames(a: &Arena, r: mut Reader, w: mut Writer): BadFrame|ReadError|WriteErr
                     try Frame(w, 0x1, big[..])
                     continue
                 }
-                try Frame(w, 0x1, (try a.Fmt("echo: {text}", (text))).AsBytes())
+                try Frame(w, 0x1, (try a.Fmt("echo: {text}")).AsBytes())
             }
             0x2 { try Frame(w, 0x2, payload[..]) }
             0x8 {
@@ -147,9 +140,7 @@ ReadFull(r: mut Reader, buf: mut []u8): BadFrame|ReadError!void {
     var got := 0
     for got < buf.Len() {
         n := try r.Read(mut buf[got..])
-        if n == 0 {
-            fail BadFrame
-        }
+        if n == 0 { fail BadFrame }
         got += n
     }
 }

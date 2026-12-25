@@ -72,7 +72,7 @@ Examples(g: mut Gen, manual: Type): Code {
     }
     cb := members[1].Type()
     params := cb.FnParams()
-    if params.Len() != 2 || !params[0].Type().IsMut() || cb.FnResult().Kind() != TypeKind.Void ||
+    if params.Len() != 2 || !params[0].Type().IsMut() || cb.FnResult().Kind() != .Void ||
         cb.FnError().IsNone() {
         g.FailAt(members[1], "headings take a mutable writer and text and may fail")
         return quote {}
@@ -86,7 +86,7 @@ Examples(g: mut Gen, manual: Type): Code {
     for raw in text.Lines() {
         line := raw.Trim()
         if line.Len() == 0 { continue }
-        if build.Profile != build.ProfileKind.Release && line.Len() > 80 {
+        if build.Profile != .Release && line.Len() > 80 {
             g.Fail("example exceeds one terminal row")
         }
         out = out.Then(quote { $(g.Str(line)), })
@@ -108,9 +108,9 @@ Layout(g: mut Gen, t: Type): str {
     for m in t.Methods() {
         if m.Name() != "Cells" || !m.HasFlows() { continue }
         for flow in m.Flows() {
-            if flow.Kind() == FlowKind.From && flow.Field() == "" &&
+            if flow.Kind() == .From && flow.Field() == "" &&
                 flow.Param() == "result" && flow.Path() == "self" {
-                return a.Fmt("{size} registers. {doc}", (size, doc: m.Doc())).Must()
+                return a.Fmt("{size} registers. {doc}", (doc: m.Doc())).Must()
             }
         }
     }

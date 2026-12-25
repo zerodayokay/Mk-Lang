@@ -24,16 +24,21 @@ type CheckError = NotHttps | NoReply | tls.Error | url.Error | OutOfMemory
 // with cfg directly, without the HTTP client, sends a HEAD request for the
 // URL's path, and reports the protocol ALPN chose and the reply's status
 // line.
-Handshake(sys: &System, a: &Arena, io: Io, cfg: &tls.Config, link: str into a, shown: str): CheckError!str from a {
+Handshake(
+    sys: &System,
+    a: &Arena,
+    io: Io,
+    cfg: &tls.Config,
+    link: str into a,
+    shown: str,
+): CheckError!str from a {
     u := try url.Parse(a, link, none)
-    if u.Scheme() != "https" {
-        fail NotHttps
-    }
+    if u.Scheme() != "https" { fail NotHttps }
     host := u.Hostname()
     port := u.Port() else { 443 }
     path := u.Path()
-    request := try a.Fmt("HEAD {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n", (path, host))
-    stream := try net.Dial(io, try a.Fmt("{host}:{port}", (host, port)))
+    request := try a.Fmt("HEAD {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")
+    stream := try net.Dial(io, try a.Fmt("{host}:{port}"))
     plain := stream.Conn()
     c := tls.Client(sys.heap, io, plain, cfg, host) else e {
         plain.Abandon()
@@ -50,13 +55,9 @@ Handshake(sys: &System, a: &Arena, io: Io, cfg: &tls.Config, link: str into a, s
             c.Abandon()
             fail e
         }
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         got += n
-        if buf[..got].Has(&b'\n') {
-            break
-        }
+        if buf[..got].Has(&b'\n') { break }
     }
     alpn := c.Alpn() else { "none" }
     proto := a.Dup(alpn) else {
@@ -66,22 +67,24 @@ Handshake(sys: &System, a: &Arena, io: Io, cfg: &tls.Config, link: str into a, s
     c.Close(io) else {
         c.Abandon()
     }
-    head := str.From(buf[..got]) else {
-        fail NoReply
-    }
-    line := head.Lines().Next() else {
-        fail NoReply
-    }
-    return try a.Fmt("{shown}: TLS 1.3, ALPN {proto}, {line}\n", (shown, proto, line))
+    head := str.From(buf[..got]) else fail NoReply
+    line := head.Lines().Next() else fail NoReply
+    return try a.Fmt("{shown}: TLS 1.3, ALPN {proto}, {line}\n")
 }
 
 // Checks runs one --handshake check under --max-time, prints its line or
 // its failure, and returns the run's status so far.
-Checks(sys: &System, io: Io, o: &Options, cfg: &tls.Config, link: str, addrs: &origin.Addrs, code: int): int {
+Checks(
+    sys: &System,
+    io: Io,
+    o: &Options,
+    cfg: &tls.Config,
+    link: str,
+    addrs: &origin.Addrs,
+    code: int,
+): int {
     a := sys.arena
-    expanded := origin.Expand(a, link, addrs) else {
-        return Fatal(sys, 1, "out of memory")
-    }
+    expanded := origin.Expand(a, link, addrs) else return Fatal(sys, 1, "out of memory")
     var result := code
     scope s := io.Scope() {
         if d := o.max_time {
@@ -95,18 +98,18 @@ Checks(sys: &System, io: Io, o: &Options, cfg: &tls.Config, link: str, addrs: &o
             failed := if s.Expired() { 28 } else { CheckCode(e) }
             why := match e {
                 NotHttps { if o.negotiate { "--negotiate needs an https URL" } else { "--handshake needs an https URL" } }
-                net.SecureFailed(why) { a.Fmt("{why}", (why)) else { "TLS negotiation failed" } }
+                net.SecureFailed(why) { a.Fmt("{why}") else { "TLS negotiation failed" } }
                 NoReply { "no HTTP reply" }
-                _ { if failed == 28 { "timed out" } else { a.Fmt("{e}", (e)) else { "failed" } } }
+                _ { if failed == 28 { "timed out" } else { a.Fmt("{e}") else { "failed" } } }
             }
-            text := a.Fmt("{link}: {why}", (link, why)) else { link }
+            text := a.Fmt("{link}: {why}") else { link }
             _ = Fatal(sys, failed, text)
             if result == 0 {
                 result = failed
             }
             return result
         }
-        sys.Print("{line}", (line)) else {}
+        sys.Print("{line}") else {}
     }
     return result
 }
@@ -164,7 +167,7 @@ Offered(
     shown: str,
 ): CheckError!str from a {
     secure := tls.Connector(cfg)
-    stream := try net.Dial(io, try a.Fmt("{host}:{port}", (host, port)))
+    stream := try net.Dial(io, try a.Fmt("{host}:{port}"))
     plain := stream.Conn()
     (conn, chosen) := secure.Negotiate(sys.heap, io, plain, host, cfg.alpn) else e {
         plain.Abandon()
@@ -172,5 +175,5 @@ Offered(
     }
     conn.Close(io) else { conn.Abandon() }
     name := if chosen == -1 { "none" } else { cfg.alpn[chosen] }
-    return try a.Fmt("{shown}: ALPN {name}\n", (shown, name))
+    return try a.Fmt("{shown}: ALPN {name}\n")
 }

@@ -30,102 +30,102 @@ export struct Result {
 
 AcquireOne(io: Io, s: &sync.Semaphore, out: mut Outcome) {
     s.Acquire(io, 1) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
-    *out = Outcome.Done
+    *out = .Done
 }
 
 LockMutex(io: Io, m: &Mutex[int], out: mut Outcome) {
     g := m.Lock(io) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
     g.Unlock()
-    *out = Outcome.Done
+    *out = .Done
 }
 
 LockWrite(io: Io, rw: &sync.RwLock[int], out: mut Outcome) {
     g := rw.Lock(io) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
     g.Unlock()
-    *out = Outcome.Done
+    *out = .Done
 }
 
 LockRead(io: Io, rw: &sync.RwLock[int], out: mut Outcome) {
     g := rw.LockRead(io) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
     g.Unlock()
-    *out = Outcome.Done
+    *out = .Done
 }
 
 WaitNotify(io: Io, n: &sync.Notify, out: mut Outcome) {
     n.Wait(io) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
-    *out = Outcome.Done
+    *out = .Done
 }
 
 WaitBarrier(io: Io, b: &sync.Barrier, out: mut Outcome) {
     _ = b.Wait(io) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
-    *out = Outcome.Done
+    *out = .Done
 }
 
 RecvOne(io: Io, c: &Chan[int], out: mut Outcome) {
     _ = c.Recv(io) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
-    *out = Outcome.Done
+    *out = .Done
 }
 
 SendOne(io: Io, c: &Chan[int], out: mut Outcome) {
     c.Send(io, 7) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
-    *out = Outcome.Done
+    *out = .Done
 }
 
 SelectTwo(io: Io, a: &Chan[int], b: &Chan[int], out: mut Outcome) {
     _ = sync.Select(io, (a, b)) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
-    *out = Outcome.Done
+    *out = .Done
 }
 
 Sleep(io: Io, out: mut Outcome) {
     io.Sleep(time.Millis(60_000)) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
-    *out = Outcome.Done
+    *out = .Done
 }
 
 AcceptOne(io: Io, l: &net.Listener, out: mut Outcome) {
     c := l.Accept(io) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
     c.Close()
-    *out = Outcome.Done
+    *out = .Done
 }
 
 ReadOne(io: Io, c: net.Stream, out: mut Outcome) {
     defer c.Close()
     var buf: [16]u8 = [0; 16]
     _ = c.Read(io, mut buf[..]) else {
-        *out = Outcome.Canceled
+        *out = .Canceled
         return
     }
-    *out = Outcome.Done
+    *out = .Done
 }

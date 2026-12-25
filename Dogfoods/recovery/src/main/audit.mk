@@ -15,9 +15,7 @@ Install(a: &Arena, io: Io, path: str, bytes: []u8): StoreError!void {
 RequireBytes(io: Io, path: str, expected: []u8): StoreError!void {
     file := try fs.Open(io, path)
     defer file.Abandon()
-    if try file.Size(io) != i64(expected.Len()) {
-        fail Mismatch
-    }
+    if try file.Size(io) != i64(expected.Len()) { fail Mismatch }
     var scratch: [128]u8 = [0; 128]
     var at := 0
     for at < expected.Len() {
@@ -25,9 +23,7 @@ RequireBytes(io: Io, path: str, expected: []u8): StoreError!void {
         take := if remain < scratch.Len() { remain } else { scratch.Len() }
         try ReadExact(&file, io, i64(at), mut scratch[..take])
         for i in 0..take {
-            if scratch[i] != expected[at + i] {
-                fail Mismatch
-            }
+            if scratch[i] != expected[at + i] { fail Mismatch }
         }
         at += take
     }
@@ -56,19 +52,13 @@ TailSweep(a: &Arena, world: mut sim.Sim): StoreError!void {
                 _ { fail e }
             }
         }
-        if !rejected {
-            fail Mismatch
-        }
+        if !rejected { fail Mismatch }
         run := try Recover(io)
-        if run.repaired != length || run.replayed != 1 || !run.ledger.Same(&state) {
-            fail Mismatch
-        }
+        if run.repaired != length || run.replayed != 1 || !run.ledger.Same(&state) { fail Mismatch }
         // Repair itself must be durable. Reopening after a second crash
         // cannot find the torn bytes again.
         second := try Recover(world.Restart())
-        if second.repaired != 0 || !second.ledger.Same(&state) {
-            fail Mismatch
-        }
+        if second.repaired != 0 || !second.ledger.Same(&state) { fail Mismatch }
     }
     try Commit(world.Io(), mut state, TransferAt(1))
     try CheckDisk(world.Restart(), state)
@@ -138,9 +128,7 @@ SemanticDamage(a: &Arena, io: Io): StoreError!void {
                 _ { fail e }
             }
         }
-        if !rejected {
-            fail Mismatch
-        }
+        if !rejected { fail Mismatch }
         try RequireBytes(io, Journal, &changed)
     }
     for amount in [u32(0), Opening + 1, u32(0xFFFF_FFFF)] {
@@ -155,21 +143,19 @@ SemanticDamage(a: &Arena, io: Io): StoreError!void {
                 _ { fail e }
             }
         }
-        if !rejected {
-            fail Mismatch
-        }
+        if !rejected { fail Mismatch }
     }
     var unknown_flag := frame
     unknown_flag[10] = 1
     _ = Seal(mut unknown_flag)
-    try Install(a, io, Journal, &unknown_flag)
-    try WriteTail(io, "short".AsBytes())
-    try MustRejectFrame(io)
+    try {
+        Install(a, io, Journal, &unknown_flag)
+        WriteTail(io, "short".AsBytes())
+        MustRejectFrame(io)
+    }
     file := try fs.Open(io, Journal)
     defer file.Abandon()
-    if try file.Size(io) != i64(FrameBytes + 5) {
-        fail Mismatch
-    }
+    if try file.Size(io) != i64(FrameBytes + 5) { fail Mismatch }
     try Install(a, io, Journal, &frame)
     // A snapshot with a conserved, but wrong, split of the same supply
     // passes the cheap checks. The full independent replay must catch it.
@@ -184,16 +170,16 @@ SemanticDamage(a: &Arena, io: Io): StoreError!void {
             _ { fail e }
         }
     }
-    if !bad_point {
-        fail Mismatch
-    }
+    if !bad_point { fail Mismatch }
     var inflated := after.Encode()
     PutWord(mut inflated, HeaderBytes, 0xFFFF_FFFF)
     _ = Seal(mut inflated)
-    try Install(a, io, Snapshot, &inflated)
-    try MustRejectSnapshot(io)
-    try Checkpoint(a, io, after)
-    try CheckDisk(io, after)
+    try {
+        Install(a, io, Snapshot, &inflated)
+        MustRejectSnapshot(io)
+        Checkpoint(a, io, after)
+        CheckDisk(io, after)
+    }
 }
 
 // Use sparse growth to present oversized input without allocating it.
@@ -211,15 +197,11 @@ StorageLimits(io: Io): StoreError!void {
                 _ { fail e }
             }
         }
-        if !rejected || try file.Size(io) != size {
-            fail Mismatch
-        }
+        if !rejected || try file.Size(io) != size { fail Mismatch }
         try file.Truncate(io, size - 1)
         var hole: [4]u8 = [0xFF; 4]
         try ReadExact(&file, io, size - 5, mut hole)
-        if Word(&hole, 0) != 0 {
-            fail Mismatch
-        }
+        if Word(&hole, 0) != 0 { fail Mismatch }
         try file.Truncate(io, original)
     }
     try file.Sync(io)

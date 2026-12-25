@@ -40,24 +40,14 @@ export Next(spec: &crontab.Spec, z: &time.Zone, after: time.Time): ?Fire {
     from := local.hour * 60 + local.minute - 180
     for k in 0..SearchDays {
         date := first.AddDays(k) else return none
-        if !DayMatches(spec, date) {
-            continue
-        }
+        if !DayMatches(spec, date) { continue }
         for h in 0..24 {
-            if spec.hours & (u64(1) << Cast[u64](h)) == 0 {
-                continue
-            }
+            if spec.hours & (u64(1) << Cast[u64](h)) == 0 { continue }
             for m in 0..60 {
-                if spec.minutes & (u64(1) << Cast[u64](m)) == 0 {
-                    continue
-                }
-                if k == 0 && h * 60 + m < from {
-                    continue
-                }
+                if spec.minutes & (u64(1) << Cast[u64](m)) == 0 { continue }
+                if k == 0 && h * 60 + m < from { continue }
                 f := Resolve(z, date, h, m) else continue
-                if f.at.UnixNanos() > after.UnixNanos() {
-                    return some(f)
-                }
+                if f.at.UnixNanos() > after.UnixNanos() { return some(f) }
             }
         }
     }
@@ -68,35 +58,25 @@ export Next(spec: &crontab.Spec, z: &time.Zone, after: time.Time): ?Fire {
 /// otherwise it matches the restricted one.
 DayMatches(spec: &crontab.Spec, date: time.CivilDate): bool {
     day := date.Fields()
-    if spec.months & (u64(1) << Cast[u64](day.month)) == 0 {
-        return false
-    }
+    if spec.months & (u64(1) << Cast[u64](day.month)) == 0 { return false }
     by_day := spec.days & (u64(1) << Cast[u64](day.day)) != 0
     by_weekday := spec.weekdays & (u64(1) << Cast[u64](date.Weekday())) != 0
-    if spec.any_day && spec.any_weekday {
-        return true
-    }
-    if spec.any_day {
-        return by_weekday
-    }
-    if spec.any_weekday {
-        return by_day
-    }
+    if spec.any_day && spec.any_weekday { return true }
+    if spec.any_day { return by_weekday }
+    if spec.any_weekday { return by_day }
     return by_day || by_weekday
 }
 
 /// The instant of a local time in `z`, by the rules above; none when the
 /// date is outside `time.Time`'s range.
 Resolve(z: &time.Zone, date: time.CivilDate, hour: int, minute: int): ?Fire {
-    if hour < 0 || hour > 23 || minute < 0 || minute > 59 {
-        return none
-    }
+    if hour < 0 || hour > 23 || minute < 0 || minute > 59 { return none }
     wall := date.Days() * 86_400 + i64(hour) * 3600 + i64(minute) * 60
     times := z.ResolveAllSec(wall)
     fit := match times.count {
         0 { Fit.Skipped }
-        1 { Fit.Exact }
-        _ { Fit.Repeated }
+        1 { .Exact }
+        _ { .Repeated }
     }
     utc := if times.count == 0 { Transition(z, wall) else return none } else { times.t0 }
     at := WholeSecond(utc) else return none
@@ -106,9 +86,7 @@ Resolve(z: &time.Zone, date: time.CivilDate, hour: int, minute: int): ?Fire {
 WholeSecond(utc: i64): ?time.Time {
     at := time.FromUnix(utc, 0)
     // FromUnix saturates. Neither endpoint is a whole second.
-    if at.UnixNanos() % 1_000_000_000 != 0 {
-        return none
-    }
+    if at.UnixNanos() % 1_000_000_000 != 0 { return none }
     return some(at)
 }
 
@@ -120,9 +98,7 @@ Transition(z: &time.Zone, wall: i64): ?i64 {
     for before.end <= wall + 2 * 86_400 {
         t := before.end
         after := z.PeriodAtSec(t)
-        if t + i64(before.off) <= wall && wall < t + i64(after.off) {
-            return some(t)
-        }
+        if t + i64(before.off) <= wall && wall < t + i64(after.off) { return some(t) }
         before = after
     }
     return none

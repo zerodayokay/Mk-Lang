@@ -34,13 +34,9 @@ TransferLast(data: &atomic.SharedBytes, bits: int, bank: &Bank): Disagree!void {
     width := bits / 8
     start := bank.cursor * width
     dst.Copy8(0, data, start, width)
-    if Read(&dst, bits, 0) != bank.words[bank.cursor] {
-        fail Disagree
-    }
+    if Read(&dst, bits, 0) != bank.words[bank.cursor] { fail Disagree }
     for i in width..dst.Len() {
-        if dst.Load8(i, atomic.Unordered) != 0 {
-            fail Disagree
-        }
+        if dst.Load8(i, atomic.Unordered) != 0 { fail Disagree }
     }
 }
 
@@ -86,38 +82,30 @@ Replay(sys: &System, backend: str, bits: int, q: &sync.SpinQueue[Step]): Problem
 }
 
 CheckPage(info: vm.PageInfo, prot: vm.Prot): Disagree!void {
-    if !info.ok || !info.committed || info.prot != prot || info.executable {
-        fail Disagree
-    }
+    if !info.ok || !info.committed || info.prot != prot || info.executable { fail Disagree }
 }
 
 Reserved(bits: int, q: &sync.SpinQueue[Step]): Problem!Bank {
     page := vm.PageSize()
     var region := try vm.Reserve(3 * page, page)
     defer region.Release()
-    if region.Size() != 3 * page {
-        fail Disagree
-    }
+    if region.Size() != 3 * page { fail Disagree }
     try region.Commit(page, page)
     if vm.QuerySupported() {
-        try CheckPage(vm.QueryPage(region.Base() + Cast[uint](page)), vm.Prot.ReadWrite)
-        if region.QueryPage(0).committed || region.QueryPage(2 * page).committed {
-            fail Disagree
-        }
+        try CheckPage(vm.QueryPage(region.Base() + Cast[uint](page)), .ReadWrite)
+        if region.QueryPage(0).committed || region.QueryPage(2 * page).committed { fail Disagree }
     }
     data := region.AsSharedBytes(page, BankBytes)
     bank := try Execute(&data, bits, q)
-    try region.Protect(page, page, vm.Prot.Read)
+    try region.Protect(page, page, .Read)
     if vm.QuerySupported() {
-        try CheckPage(region.QueryPage(page), vm.Prot.Read)
+        try CheckPage(region.QueryPage(page), .Read)
     }
     try bank.Check(&data, bits)
     region.Decommit(page, page)
     if vm.QuerySupported() {
         info := region.QueryPage(page)
-        if !info.ok || !info.reserved || info.committed {
-            fail Disagree
-        }
+        if !info.ok || !info.reserved || info.committed { fail Disagree }
     }
     return bank
 }
@@ -126,9 +114,7 @@ Reserved(bits: int, q: &sync.SpinQueue[Step]): Problem!Bank {
 // count. A VolatileSlice is copied into private storage before decoding.
 Shared(region: &vm.SharedRegion, bits: int, q: &sync.SpinQueue[Step]): Problem!Bank {
     mapped := region.View()
-    if mapped.Len() != region.Size() || mapped.Len() < BankBytes + 8 {
-        fail Disagree
-    }
+    if mapped.Len() != region.Size() || mapped.Len() < BankBytes + 8 { fail Disagree }
     header := [b'M', b'K', u8(1), Cast[u8](bits), u8(Registers), u8(0), u8(0), u8(0)]
     mapped.CopyOut(0, &header)
     bytes := region.AsSharedBytes()
@@ -156,11 +142,11 @@ Mirror(sys: &System, backend: str, region: &vm.SharedRegion, bits: int, bank: &B
     var reader := try plat.Mirror(sys, backend, region)
     defer reader.Release()
     try ReadBack(&reader, bits, bank)
-    if Target.os != Os.Macos {
+    if Target.os != .Macos {
         var peer := host.FileReader(region) else e {
             match e {
                 vm.Unsupported {
-                    if Target.os == Os.Windows { return }
+                    if Target.os == .Windows { return }
                     fail Unavailable
                 }
                 _ { fail Unavailable }

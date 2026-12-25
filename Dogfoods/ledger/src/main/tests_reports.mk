@@ -55,10 +55,7 @@ test "Ledger exact closing sheet, missing zero, excess and unsorted keys" (sys: 
         var r := Reader.Of(input.AsBytes())
         match Reconcile(a, io, &db, mut r, mut w) {
             ok(_) { Assert(false) }
-            err(e) { match e {
-                Rejected(..) {}
-                _ { Assert(false) }
-            } }
+            err(e) { if !(e is Rejected(..)) { Assert(false) } }
         }
     }
 }
@@ -84,10 +81,7 @@ test "Ledger audit detects damaged amounts, missing postings and migration drift
         try db.Exec(io, edit)
         match Audit(a, io, &db) {
             ok(_) { Assert(false) }
-            err(e) { match e {
-                Damaged(..) {}
-                _ { Assert(false) }
-            } }
+            err(e) { if !(e is Damaged(..)) { Assert(false) } }
         }
     }
     Assert((try Audit(a, io, &db)).count == 2)

@@ -59,14 +59,14 @@ export Manifest.Write(&self, a: &Arena, out: mut Text): OutOfMemory!void {
         .Deflate { "deflate" }
         .Gzip { "gzip" }
     }
-    try out.Push(try a.Fmt("pack-manifest 1\ncodec {codec}\ntotal {t}\n", (codec, t: self.total)))
+    try out.Push(try a.Fmt("pack-manifest 1\ncodec {codec}\ntotal {self.total}\n"))
     try out.Push(try a.Fmt(
-        "packed {n} {d}\n",
-        (n: self.packed, d: hex.Hex(bytes: self.packed_digest[..])),
+        "packed {self.packed} {d}\n",
+        (d: hex.Hex(bytes: self.packed_digest[..])),
     ))
     for e in &self.entries {
         line := if e.is_dir {
-            try a.Fmt("dir {e.path}\n", (e))
+            try a.Fmt("dir {e.path}\n")
         } else {
             try a.Fmt("file {e.size} {d} {e.path}\n", (e, d: hex.Hex(bytes: e.digest[..])))
         }
@@ -92,7 +92,7 @@ export Manifest.Files(&self): int {
 /// holds nothing of `text`.
 export ParseManifest(a: &Arena, text: str): BadManifest|UnsafePath|OutOfMemory!Manifest from a {
     var m := Manifest(
-        codec: Codec.Deflate,
+        codec: .Deflate,
         total: 0,
         packed: 0,
         packed_digest: [0; 32],
@@ -104,15 +104,13 @@ export ParseManifest(a: &Arena, text: str): BadManifest|UnsafePath|OutOfMemory!M
     for line in text.Lines() {
         n += 1
         if n == 1 {
-            if line != "pack-manifest 1" {
-                fail BadManifest(line: n)
-            }
+            if line != "pack-manifest 1" { fail BadManifest(line: n) }
             continue
         }
         if n == 2 {
             m.codec = match line {
-                "codec deflate" { Codec.Deflate }
-                "codec gzip" { Codec.Gzip }
+                "codec deflate" { .Deflate }
+                "codec gzip" { .Gzip }
                 _ { fail BadManifest(line: n) }
             }
             continue
@@ -124,9 +122,7 @@ export ParseManifest(a: &Arena, text: str): BadManifest|UnsafePath|OutOfMemory!M
         if n == 4 {
             rest := Field(line, "packed ") else fail BadManifest(line: n)
             (size, digest, tail) := try SizeAndDigest(rest, n)
-            if tail.Len() != 0 {
-                fail BadManifest(line: n)
-            }
+            if tail.Len() != 0 { fail BadManifest(line: n) }
             m.packed = size
             m.packed_digest = digest
             continue
@@ -139,34 +135,24 @@ export ParseManifest(a: &Arena, text: str): BadManifest|UnsafePath|OutOfMemory!M
             rest := Field(line, "file ") else fail BadManifest(line: n)
             (size, digest, tail) := try SizeAndDigest(rest, n)
             // Check the remaining space before adding two untrusted sizes.
-            if size > m.total - offset {
-                fail BadManifest(line: n)
-            }
+            if size > m.total - offset { fail BadManifest(line: n) }
             e.size = size
             e.digest = digest
             e.path = try a.Dup(tail)
             offset += size
         }
-        if !SafePath(e.path) {
-            fail UnsafePath(line: n)
-        }
-        if m.entries.Len() > 0 && e.path <= prev {
-            fail BadManifest(line: n)
-        }
+        if !SafePath(e.path) { fail UnsafePath(line: n) }
+        if m.entries.Len() > 0 && e.path <= prev { fail BadManifest(line: n) }
         prev = e.path
         try m.entries.Push(e)
     }
-    if n < 4 || offset != m.total {
-        fail BadManifest(line: n)
-    }
+    if n < 4 || offset != m.total { fail BadManifest(line: n) }
     return m
 }
 
 /// The rest of `line` after `prefix`, or none when it does not start so.
 Field(line: str, prefix: str): ?str from line {
-    if !line.StartsWith(prefix) {
-        return none
-    }
+    if !line.StartsWith(prefix) { return none }
     return some(line[prefix.Len()..])
 }
 
@@ -175,9 +161,7 @@ SizeAndDigest(rest: str, n: int): BadManifest!(size: i64, digest: [32]u8, tail: 
     space := rest.Find(" ") else fail BadManifest(line: n)
     size := try Number(rest[..space], n)
     after := rest[space + 1..]
-    if after.Len() < 64 {
-        fail BadManifest(line: n)
-    }
+    if after.Len() < 64 { fail BadManifest(line: n) }
     var digest: [32]u8 = [0; 32]
     hex.Decode(after[..64], mut digest[..]) else fail BadManifest(line: n)
     tail := if after.Len() == 64 {
@@ -192,27 +176,19 @@ SizeAndDigest(rest: str, n: int): BadManifest!(size: i64, digest: [32]u8, tail: 
 
 /// A decimal count with no sign, as the manifest writes it.
 Number(text: str, n: int): BadManifest!i64 {
-    if text.Len() == 0 || text.Len() > 18 {
-        fail BadManifest(line: n)
-    }
+    if text.Len() == 0 || text.Len() > 18 { fail BadManifest(line: n) }
     for i in 0..text.Len() {
         c := text.Byte(i)
-        if c < b'0' || c > b'9' {
-            fail BadManifest(line: n)
-        }
+        if c < b'0' || c > b'9' { fail BadManifest(line: n) }
     }
     return text.ParseInt() else fail BadManifest(line: n)
 }
 
 /// Whether `path` stays inside the directory it is extracted to.
 export SafePath(path: str): bool {
-    if path.Len() == 0 || path.Has("\\") || path.Has(":") {
-        return false
-    }
+    if path.Len() == 0 || path.Has("\\") || path.Has(":") { return false }
     for part in path.Split("/") {
-        if part.Len() == 0 || part == "." || part == ".." {
-            return false
-        }
+        if part.Len() == 0 || part == "." || part == ".." { return false }
     }
     return true
 }
@@ -225,7 +201,7 @@ export Digest(data: []u8): [32]u8 {
 test "a manifest parses back to what was written" (sys: &System) {
     a := sys.arena
     var m := Manifest(
-        codec: Codec.Gzip,
+        codec: .Gzip,
         total: 3,
         packed: 9,
         packed_digest: Digest(b"zzz"),
@@ -242,7 +218,7 @@ test "a manifest parses back to what was written" (sys: &System) {
     var text := Text.New(a)
     try m.Write(a, mut text)
     back := try ParseManifest(a, text.Str())
-    Assert(back.codec == Codec.Gzip && back.total == 3 && back.packed == 9)
+    Assert(back.codec == .Gzip && back.total == 3 && back.packed == 9)
     Assert(back.entries.Len() == 2 && back.entries[1].path == "d/a b")
     Assert(back.entries[1].digest[0] == m.entries[1].digest[0])
 }

@@ -27,7 +27,7 @@ export Packet.Line(f: proto.Frame): Packet {
 
 /// The end of one direction.
 export Packet.End(): Packet {
-    return Packet(done: true, frame: proto.Frame.Empty(proto.Kind.Line))
+    return Packet(done: true, frame: proto.Frame.Empty(.Line))
 }
 
 /// Carries one web client's lines between its handler, which owns the
@@ -65,9 +65,7 @@ export Bridge.Free(self, a: &Alloc) {
 /// once, and empties what an earlier client left queued. Returns false when
 /// it is in use. Lock-free: one compare-exchange.
 export Bridge.Claim(&self, io: Io): bool {
-    if !self.users.CompareExchange(0, 2, atomic.AcqRel, atomic.Acquire).ok {
-        return false
-    }
+    if !self.users.CompareExchange(0, 2, atomic.AcqRel, atomic.Acquire).ok { return false }
     for self.up.Ready() {
         _ = self.up.Recv(io) else break
     }
@@ -114,7 +112,7 @@ Link.Of(b: &Bridge, peer: ?net.Addr): Link from b {
     return Link(
         bridge: b,
         peer,
-        rest: Mutex.New(Rest(frame: proto.Frame.Empty(proto.Kind.Line), at: 0)),
+        rest: Mutex.New(Rest(frame: proto.Frame.Empty(.Line), at: 0)),
         closed: atomic.AtomicBool.New(false),
     )
 }
@@ -139,9 +137,7 @@ impl net.Transport for Link {
                     }
                 }
             }
-            if p.done {
-                return 0
-            }
+            if p.done { return 0 }
             g.Store(Rest(frame: p.frame, at: 0))
         }
         r := g.Mut()
@@ -190,9 +186,7 @@ impl net.Transport for Link {
 /// `Close`. It lets go of the bridge before it sends the end, so the bridge
 /// is free once the web side has read it; the Link touches it no more.
 Link.End(&self, io: Io): net.Error!void {
-    if self.closed.Swap(true) {
-        return
-    }
+    if self.closed.Swap(true) { return }
     self.bridge.Let()
     // the web side ends its client when it reads the end
     try self.bridge.down.Send(io, Packet.End())
@@ -201,12 +195,10 @@ Link.End(&self, io: Io): net.Error!void {
 /// Sends one line, without its newline, as a packet. Fails with `Closed`
 /// after the end was sent.
 Link.Send(&self, io: Io, line: []u8): net.Error!void {
-    if self.closed.Load() {
-        fail Closed
-    }
+    if self.closed.Load() { fail Closed }
     text := str.From(line) else {
         // the session writes only text, so this is a defect of the server
         Panic("a session wrote a line that is not UTF-8")
     }
-    try self.bridge.down.Send(io, Packet.Line(proto.Frame.Of(proto.Kind.Line, text)))
+    try self.bridge.down.Send(io, Packet.Line(proto.Frame.Of(.Line, text)))
 }

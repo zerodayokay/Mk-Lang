@@ -20,9 +20,7 @@ struct Shifted {
 }
 
 NewWords(size: int): runtime.WordRootScope {
-    if size == 0 {
-        return runtime.WordRootScope.New()
-    }
+    if size == 0 { return runtime.WordRootScope.New() }
     return runtime.WordRootScope.NewWithSlab(size)
 }
 
@@ -53,9 +51,7 @@ WordsWindow(w: Window, delta: u64, size: int): Shifted {
 
 Move(sys: &System): Problem!void {
     args := sys.args
-    if args.Len() != 8 {
-        fail Invalid
-    }
+    if args.Len() != 8 { fail Invalid }
     size := try Number(args[3])
     delta := try Number(args[4])
     w := Window(first: try Number(args[5]), current: try Number(args[6]), last: try Number(args[7]))
@@ -78,8 +74,5 @@ Move(sys: &System): Problem!void {
     if r.first != w.first + delta || r.current != w.current + delta || r.last != w.last - 1 + delta {
         fail Disagree
     }
-    try sys.Print(
-        "first {first} cursor {current} last {last} slabs {slabs}\n",
-        (first: r.first, current: r.current, last: r.last, slabs: result.slabs),
-    )
+    try sys.Print("first {r.first} cursor {r.current} last {r.last} slabs {result.slabs}\n")
 }

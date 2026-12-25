@@ -77,13 +77,9 @@ impl Format for Cipher {
 
 /// Whether `b` starts as a sealed archive does.
 export IsSealed(b: []u8): bool {
-    if b.Len() < 4 {
-        return false
-    }
+    if b.Len() < 4 { return false }
     for i in 0..4 {
-        if b[i] != Magic.Byte(i) {
-            return false
-        }
+        if b[i] != Magic.Byte(i) { return false }
     }
     return true
 }
@@ -104,9 +100,7 @@ Keys.Wipe(mut self) {
 /// low-order point gives whatever the scalar.
 Strong(shared: &[32]u8): WeakKey!void {
     var zero: [32]u8 = [0; 32]
-    if crypto.Equal(shared[..], zero[..]) {
-        fail WeakKey
-    }
+    if crypto.Equal(shared[..], zero[..]) { fail WeakKey }
 }
 
 /// The keys of a version 1 stream: SHA-512 of the shared secret and both
@@ -131,7 +125,7 @@ DeriveHkdf(shared: &[32]u8, ephemeral: &[32]u8, recipient: &[32]u8): Keys {
     var salt: [64]u8 = [0; 64]
     (mut salt[..32]).CopyFrom(ephemeral[..])
     (mut salt[32..]).CopyFrom(recipient[..])
-    var prk := crypto.HkdfExtract(salt[..], shared[..], crypto.HashKind.Sha256)
+    var prk := crypto.HkdfExtract(salt[..], shared[..], .Sha256)
     var k := Keys(key: [0; 32], mac: [0; 32])
     // 32 bytes from a key not yet wiped: HkdfExpand fails only past 8,160
     // bytes or after Wipe
@@ -335,19 +329,15 @@ export struct Opened {
 /// is shorter than the header says, `WeakKey`, and `WrongKey` when the MAC
 /// does not verify. O(1). The caller clears the keys with `Wipe`.
 export Open(sealed: []u8, secret: &[32]u8): Error!Opened {
-    if !IsSealed(sealed) {
-        fail NotSealed
-    }
-    if sealed.Len() < HeaderLen {
-        fail Cut
-    }
+    if !IsSealed(sealed) { fail NotSealed }
+    if sealed.Len() < HeaderLen { fail Cut }
     version := sealed[4]
     cipher := match version {
         1 { Cipher.ChaCha20Poly1305 }
         2 {
             match sealed[5] {
-                1 { Cipher.ChaCha20Poly1305 }
-                2 { Cipher.Aes256Gcm }
+                1 { .ChaCha20Poly1305 }
+                2 { .Aes256Gcm }
                 _ { fail Version(version: 2, cipher: int(sealed[5])) }
             }
         }
@@ -422,13 +412,9 @@ export Opened.Decrypt(&self, sealed: []u8, out: mut []u8): Cut|BadChunk!void {
         pos += n + TagLen
         done += n
         index += 1
-        if last {
-            break
-        }
+        if last { break }
     }
-    if pos != sealed.Len() {
-        fail Cut
-    }
+    if pos != sealed.Len() { fail Cut }
 }
 
 test "a sealed header opens with the recipient's key and not another's" {
@@ -439,12 +425,12 @@ test "a sealed header opens with the recipient's key and not another's" {
     other := keys.FromSeed(&seed)
     var e: [32]u8 = [0; 32]
     e[0] = 5
-    (header, keys: k) := try Begin(&e, &keys.BoxPublic(&recipient.box), 3, Cipher.Aes256Gcm)
+    (header, keys: k) := try Begin(&e, &keys.BoxPublic(&recipient.box), 3, .Aes256Gcm)
     _ = k
     var stream: [99]u8 = [0; 99]
     (mut stream[..80]).CopyFrom(header[..])
     o := try Open(stream[..], &recipient.box)
-    Assert(o.plain_len == 3 && o.cipher == Cipher.Aes256Gcm)
+    Assert(o.plain_len == 3 && o.cipher == .Aes256Gcm)
     var wrong := false
     _ = Open(stream[..], &other.box) else {
         wrong = true
@@ -456,7 +442,7 @@ test "both ciphers seal a chunk that opens, and refuse a changed one" {
     var key: [32]u8 = [7; 32]
     nonce := Nonce(0, true)
     plain := b"sealed chunk"
-    for cipher in [Cipher.ChaCha20Poly1305, Cipher.Aes256Gcm] {
+    for cipher in [Cipher.ChaCha20Poly1305, .Aes256Gcm] {
         var sealed: [28]u8 = [0; 28]
         SealChunk(cipher, &key, &nonce, b"aad", plain, mut sealed[..])
         var out: [12]u8 = [0; 12]

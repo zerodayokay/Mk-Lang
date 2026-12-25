@@ -16,7 +16,7 @@ export view struct Lexer {
 
 /// A lexer at the start of `src`, counting lines from `line`.
 export Lexer.New(src: str, line: int): Lexer from src {
-    return Lexer(src: src, start: 0, pos: 0, line: line)
+    return Lexer(src, start: 0, pos: 0, line)
 }
 
 Lexer.AtEnd(&self): bool {
@@ -24,33 +24,27 @@ Lexer.AtEnd(&self): bool {
 }
 
 Lexer.Peek(&self): u8 {
-    if self.AtEnd() {
-        return 0
-    }
+    if self.AtEnd() { return 0 }
     return self.src.Byte(self.pos)
 }
 
 Lexer.PeekNext(&self): u8 {
-    if self.pos + 1 >= self.src.Len() {
-        return 0
-    }
+    if self.pos + 1 >= self.src.Len() { return 0 }
     return self.src.Byte(self.pos + 1)
 }
 
 Lexer.Match(mut self, b: u8): bool {
-    if self.Peek() != b {
-        return false
-    }
+    if self.Peek() != b { return false }
     self.pos += 1
     return true
 }
 
 Lexer.Make(&self, kind: Kind): Token from self.src {
-    return Token(kind: kind, text: self.src[self.start..self.pos], line: self.line)
+    return Token(kind, text: self.src[self.start..self.pos], line: self.line)
 }
 
 Lexer.Fail(&self, message: str): Token from message {
-    return Token(kind: Kind.Error, text: message, line: self.line)
+    return Token(kind: .Error, text: message, line: self.line)
 }
 
 IsDigit(b: u8): bool {
@@ -88,19 +82,15 @@ Lexer.SkipSpace(mut self) {
 Lexer.String(mut self): Token from self.src {
     // A string may hold any scalar, and may span lines; it has no escapes.
     for c in self.src[self.pos..].Scalars() {
-        if c == '"' {
-            break
-        }
+        if c == '"' { break }
         if c == '\n' {
             self.line += 1
         }
         self.pos += Utf8Len(c)
     }
-    if self.AtEnd() {
-        return self.Fail("Unterminated string.")
-    }
+    if self.AtEnd() { return self.Fail("Unterminated string.") }
     self.pos += 1
-    return self.Make(Kind.String)
+    return self.Make(.String)
 }
 
 Lexer.Number(mut self): Token from self.src {
@@ -113,7 +103,7 @@ Lexer.Number(mut self): Token from self.src {
             self.pos += 1
         }
     }
-    return self.Make(Kind.Number)
+    return self.Make(.Number)
 }
 
 Lexer.Identifier(mut self): Token from self.src {
@@ -127,16 +117,10 @@ Lexer.Identifier(mut self): Token from self.src {
 export Lexer.Next(mut self): Token from self.src {
     self.SkipSpace()
     self.start = self.pos
-    if self.AtEnd() {
-        return self.Make(Kind.Eof)
-    }
+    if self.AtEnd() { return self.Make(.Eof) }
     b := self.Peek()
-    if IsAlpha(b) {
-        return self.Identifier()
-    }
-    if IsDigit(b) {
-        return self.Number()
-    }
+    if IsAlpha(b) { return self.Identifier() }
+    if IsDigit(b) { return self.Number() }
     if b >= 0x80 {
         // Step over the whole scalar so the error names one character.
         var it := self.src[self.pos..].Scalars()
@@ -147,23 +131,23 @@ export Lexer.Next(mut self): Token from self.src {
     self.pos += 1
     kind := match b {
         b'(' { Kind.LeftParen }
-        b')' { Kind.RightParen }
-        b'{' { Kind.LeftBrace }
-        b'}' { Kind.RightBrace }
-        b'[' { Kind.LeftBracket }
-        b']' { Kind.RightBracket }
-        b',' { Kind.Comma }
-        b'.' { Kind.Dot }
-        b'-' { Kind.Minus }
-        b'+' { Kind.Plus }
-        b';' { Kind.Semicolon }
-        b'/' { Kind.Slash }
-        b'*' { Kind.Star }
-        b'%' { Kind.Percent }
-        b'!' { if self.Match(b'=') { Kind.BangEqual } else { Kind.Bang } }
-        b'=' { if self.Match(b'=') { Kind.EqualEqual } else { Kind.Equal } }
-        b'<' { if self.Match(b'=') { Kind.LessEqual } else { Kind.Less } }
-        b'>' { if self.Match(b'=') { Kind.GreaterEqual } else { Kind.Greater } }
+        b')' { .RightParen }
+        b'{' { .LeftBrace }
+        b'}' { .RightBrace }
+        b'[' { .LeftBracket }
+        b']' { .RightBracket }
+        b',' { .Comma }
+        b'.' { .Dot }
+        b'-' { .Minus }
+        b'+' { .Plus }
+        b';' { .Semicolon }
+        b'/' { .Slash }
+        b'*' { .Star }
+        b'%' { .Percent }
+        b'!' { if self.Match(b'=') { .BangEqual } else { .Bang } }
+        b'=' { if self.Match(b'=') { .EqualEqual } else { .Equal } }
+        b'<' { if self.Match(b'=') { .LessEqual } else { .Less } }
+        b'>' { if self.Match(b'=') { .GreaterEqual } else { .Greater } }
         b'"' { return self.String() }
         _ { return self.Fail("Unexpected character.") }
     }

@@ -23,10 +23,7 @@ test "bounded note export reports exact bytes and preserves a rejected row" (sys
         .Row(cols, bytes) { Assert(bytes == 0 && cols.Len() == 4 && st.Int(2) == 4) }
         _ { Assert(false) }
     }
-    match try st.StepRow(sys.io, sys.arena, 0) {
-        .Done {}
-        _ { Assert(false) }
-    }
+    if !((try st.StepRow(sys.io, sys.arena, 0)) is .Done) { Assert(false) }
     st.Reset()
     match try st.StepRow(sys.io, sys.arena, 4) {
         .Row(cols, bytes) { Assert(bytes == 4 && cols.Len() == 4) }
@@ -51,10 +48,7 @@ test "failed note export allocation releases the connection and keeps the row" (
     var tiny := try Arena.NewIn(limit.Alloc())
     defer tiny.Free()
     _ = st.StepRow(sys.io, &tiny, 65536) else e {
-        match e {
-            OutOfMemory {}
-            _ { Assert(false) }
-        }
+        if !(e is OutOfMemory) { Assert(false) }
         Assert(st.RowBytes() == 65536)
         row := try st.ReadRow(sys.arena)
         match row[0] {

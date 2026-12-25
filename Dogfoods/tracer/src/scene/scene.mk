@@ -115,9 +115,7 @@ export Scene.Texel(&self, t: int, u: f64, v: f64): geometry.Vec3 {
 // is not finite maps to 0.
 Wrap(u: f64, n: int): int {
     f := math.Fract(u)
-    if !math.IsFinite(f) {
-        return 0
-    }
+    if !math.IsFinite(f) { return 0 }
     // Fract keeps the sign of a negative u, so fold it into [0, 1).
     w := if f < 0.0 { f + 1.0 } else { f }
     k := Cast[int](math.Floor(w * Cast[f64](n)))

@@ -57,18 +57,16 @@ struct Made {
 /// zlib header whose check bits hold (RFC 1950), or else plain tar.
 Detect(head: []u8): Framing {
     if head.Len() >= 4 && head[1] == 0x2a && head[2] == 0x4d && head[3] == 0x18 && head[0] & 0xf0 == 0x50 {
-        return Framing.Zstd
+        return .Zstd
     }
     if head.Len() >= 4 && head[0] == 0x28 && head[1] == 0xb5 && head[2] == 0x2f && head[3] == 0xfd {
-        return Framing.Zstd
+        return .Zstd
     }
-    if head.Len() >= 2 && head[0] == 0x1f && head[1] == 0x8b {
-        return Framing.Gzip
-    }
+    if head.Len() >= 2 && head[0] == 0x1f && head[1] == 0x8b { return .Gzip }
     if head.Len() >= 2 && head[0] & 0x0f == 8 && (int(head[0]) * 256 + int(head[1])) % 31 == 0 {
-        return Framing.Zlib
+        return .Zlib
     }
-    return Framing.Plain
+    return .Plain
 }
 
 /// Lists a tar archive, or with `--dest` extracts it and restores each
@@ -76,9 +74,7 @@ Detect(head: []u8): Framing {
 Untar(c: &Ctx, o: &UntarOptions): Error!void {
     path := try One(c, "untar", o.archives)
     limit := o.window_limit else { 0 }
-    if limit < 0 {
-        fail c.Usage("untar", "--window-limit must be 0 or more")
-    }
+    if limit < 0 { fail c.Usage("untar", "--window-limit must be 0 or more") }
     if dest := o.dest {
         fs.MakeDirAll(c.io, dest) else e fail c.Fail(dest, e)
     }
@@ -104,9 +100,7 @@ Untar(c: &Ctx, o: &UntarOptions): Error!void {
             }
             for {
                 n := fr.Read(buf) else fail c.Fail(path, ReadError)
-                if n == 0 {
-                    break
-                }
+                if n == 0 { break }
             }
             w
         }
@@ -118,23 +112,19 @@ Untar(c: &Ctx, o: &UntarOptions): Error!void {
             }
             for {
                 n := d.Read(mut fr, buf) else e fail Ended(c, path, e, limit)
-                if n == 0 {
-                    break
-                }
+                if n == 0 { break }
             }
             w
         }
         .Gzip | .Zlib {
-            var d := if framing == Framing.Gzip { compress.Inflater.NewGzip(&scratch) } else { compress.Inflater.NewZlib(&scratch) }
+            var d := if framing == .Gzip { compress.Inflater.NewGzip(&scratch) } else { compress.Inflater.NewZlib(&scratch) }
             var r := d.Reader(mut fr, decoded)
             w := Walk(c, &scratch, path, mut r, o.dest) else e {
                 fail Decoded(c, path, e, d.Cause(), limit)
             }
             for {
                 n := d.Read(mut fr, buf) else e fail Ended(c, path, e, limit)
-                if n == 0 {
-                    break
-                }
+                if n == 0 { break }
             }
             w
         }
@@ -144,11 +134,10 @@ Untar(c: &Ctx, o: &UntarOptions): Error!void {
     f.Close(c.io) else e fail c.Fail(path, e)
     verb := if o.dest.IsSome() { "extracted" } else { "holds" }
     try c.sys.Print(
-        "pack: {path} ({framing}) {verb} {f} files, {d} directories, {b} bytes",
-        (path, framing, verb, f: counts.files, d: counts.dirs, b: counts.bytes),
+        "pack: {path} ({framing}) {verb} {counts.files} files, {counts.dirs} directories, {counts.bytes} bytes",
     )
     if counts.skipped > 0 {
-        try c.sys.Print(", skipped {s} links and special files", (s: counts.skipped))
+        try c.sys.Print(", skipped {counts.skipped} links and special files")
     }
     try c.sys.Print("\n")
 }
@@ -162,7 +151,6 @@ WindowTooLarge(c: &Ctx, path: str, limit: int): Failed {
     window := if limit > 0 { limit } else { DefaultWindow }
     c.Say(
         "pack: {path}: a zstd frame needs a window over {window} bytes; raise --window-limit to read it\n",
-        (path, window),
     )
     return Failed(code: ExitBad)
 }
@@ -223,7 +211,7 @@ Walk(c: &Ctx, a: &Arena, path: str, r: mut Reader, dest: ?str): WalkError!Walked
             .Dir { counts.dirs += 1 }
             .Link | .Other {
                 counts.skipped += 1
-                try c.sys.Print("- skipped    {e.path}\n", (e))
+                try c.sys.Print("- skipped    {e.path}\n")
                 continue
             }
         }
@@ -231,15 +219,17 @@ Walk(c: &Ctx, a: &Arena, path: str, r: mut Reader, dest: ?str): WalkError!Walked
             try Show(c, &e)
             continue
         }
-        full := try a.Fmt("{to}/{p}", (to, p: e.path))
-        if e.kind == tar.Kind.Dir {
+        full := try a.Fmt("{to}/{e.path}")
+        if e.kind == .Dir {
             fs.MakeDirAll(c.io, full) else err fail c.Fail(full, err)
             try made.Push(Made(path: full, mode: e.mode, modified: e.modified))
             continue
         }
-        try WriteEntry(c, path, full, &e, mut w, r, buf)
-        try Restore(c, full, e.mode, e.modified)
-        try Shown(c, full, e.path)
+        try {
+            WriteEntry(c, path, full, &e, mut w, r, buf)
+            Restore(c, full, e.mode, e.modified)
+            Shown(c, full, e.path)
+        }
     }
     return Walked(counts, made)
 }
@@ -275,10 +265,10 @@ Show(c: &Ctx, e: &tar.Entry): WriteError!void {
     letters := tar.Letters(e.mode)
     perm := str.From(letters[..]) else { "?????????" }
     t := time.FromUnix(e.modified, 0)
-    if e.kind == tar.Kind.Dir {
-        try c.sys.Print("d {perm} {s:>10}  {t}  {e.path}/\n", (perm, s: "-", t, e))
+    if e.kind == .Dir {
+        try c.sys.Print("d {perm} {s:>10}  {t}  {e.path}/\n", (s: "-"))
     } else {
-        try c.sys.Print("f {perm} {e.size:>10}  {t}  {e.path}\n", (perm, e, t))
+        try c.sys.Print("f {perm} {e.size:>10}  {t}  {e.path}\n")
     }
 }
 
@@ -317,9 +307,7 @@ Parent(p: str): ?str from p {
     var i := p.Len()
     for i > 0 {
         i -= 1
-        if p.Byte(i) == b'/' {
-            return some(p[..i])
-        }
+        if p.Byte(i) == b'/' { return some(p[..i]) }
     }
     return none
 }
@@ -340,18 +328,15 @@ Shown(c: &Ctx, full: str, rel: str): Error!void {
     info := fs.Stat(c.io, full) else e fail c.Fail(full, e)
     letters := tar.Letters(info.permissions.mode & 0o777)
     perm := str.From(letters[..]) else { "?????????" }
-    kind := if info.kind == fs.Kind.Dir { "d" } else { "f" }
-    size := if info.kind == fs.Kind.Dir { 0 } else { info.size }
-    try c.sys.Print(
-        "x {kind} {perm} {size:>10}  {t}  {rel}\n",
-        (kind, perm, size, t: info.modified, rel),
-    )
+    kind := if info.kind == .Dir { "d" } else { "f" }
+    size := if info.kind == .Dir { 0 } else { info.size }
+    try c.sys.Print("x {kind} {perm} {size:>10}  {info.modified}  {rel}\n")
 }
 
 test "Detect tells the framings apart by their first bytes" {
-    Assert(Detect(b"\x28\xb5\x2f\xfd") == Framing.Zstd)
-    Assert(Detect(b"\x50\x2a\x4d\x18") == Framing.Zstd)
-    Assert(Detect(b"\x1f\x8b\x08\x00") == Framing.Gzip)
-    Assert(Detect(b"\x78\x9c\x00\x00") == Framing.Zlib)
-    Assert(Detect(b"docs") == Framing.Plain)
+    Assert(Detect(b"\x28\xb5\x2f\xfd") == .Zstd)
+    Assert(Detect(b"\x50\x2a\x4d\x18") == .Zstd)
+    Assert(Detect(b"\x1f\x8b\x08\x00") == .Gzip)
+    Assert(Detect(b"\x78\x9c\x00\x00") == .Zlib)
+    Assert(Detect(b"docs") == .Plain)
 }

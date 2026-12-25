@@ -71,24 +71,18 @@ export Load(a: &Arena, io: Io, path: str): ScriptError!Script from a {
     for raw in text.Lines() {
         n += 1
         line := raw.Trim()
-        if line.Len() == 0 || line.StartsWith("#") {
-            continue
-        }
+        if line.Len() == 0 || line.StartsWith("#") { continue }
         (word, rest) := SplitWord(line)
         if word == "route" {
             (word: method, rest: target) := SplitWord(rest)
-            if method.Len() == 0 || !target.StartsWith("/") {
-                fail BadLine(line: n)
-            }
+            if method.Len() == 0 || !target.StartsWith("/") { fail BadLine(line: n) }
             if cur.method.Len() > 0 {
                 try routes.Push(cur)
             }
             cur = NewRoute(method, target)
             continue
         }
-        if cur.method.Len() == 0 {
-            fail BadLine(line: n)
-        }
+        if cur.method.Len() == 0 { fail BadLine(line: n) }
         try Apply(a, io, dir, mut cur, n, word, rest)
     }
     if cur.method.Len() > 0 {
@@ -104,7 +98,7 @@ NewRoute(method: str, path: str): Route from method, path {
         status: 200,
         headers: "",
         body: NoBytes,
-        coding: Coding.Identity,
+        coding: .Identity,
         cut: -1,
         cut_unranged: false,
         stall: false,
@@ -138,13 +132,13 @@ Apply(
             name := rest[..colon].Trim()
             value := rest[colon + 1..].Trim()
             prev := r.headers
-            r.headers = try a.Fmt("{prev}{name}: {value}\r\n", (prev, name, value))
+            r.headers = try a.Fmt("{prev}{name}: {value}\r\n")
         }
         "body" {
             r.body = (try Unescape(a, rest)).AsBytes()
         }
         "file" {
-            r.body = try fs.ReadBytes(a, io, try a.Fmt("{dir}{rest}", (dir, rest)))
+            r.body = try fs.ReadBytes(a, io, try a.Fmt("{dir}{rest}"))
         }
         "repeat" {
             (word: count, rest: unit) := SplitWord(rest)
@@ -152,10 +146,10 @@ Apply(
             r.body = try Repeat(a, try Unescape(a, unit), times)
         }
         "gzip" {
-            r.coding = Coding.Gzip
+            r.coding = .Gzip
         }
         "zlib" {
-            r.coding = Coding.Zlib
+            r.coding = .Zlib
         }
         "cut" {
             r.cut = rest.ParseInt() else fail BadLine(line: n)
@@ -209,9 +203,7 @@ export SplitWord(s: str): (word: str, rest: str) {
 
 // Unescape reads the escapes \n, \r, \t and \\ of a script's text.
 Unescape(a: &Arena, s: str): OutOfMemory!str from a {
-    if !s.Has("\\") {
-        return try a.Dup(s)
-    }
+    if !s.Has("\\") { return try a.Dup(s) }
     var t := Text.New(a)
     var i := 0
     for i < s.Len() {

@@ -18,8 +18,8 @@ FormReport(
     a: &Arena, io: Io, req: &http.Request,
 ): form.InputError|OutOfMemory|WriteError![]u8 from a {
     var types := http.Values(req.headers, "Content-Type")
-    line := types.Next() else fail form.Invalid(problem: form.Problem.Header)
-    if types.Next().IsSome() { fail form.Invalid(problem: form.Problem.Header) }
+    line := types.Next() else fail form.Invalid(problem: .Header)
+    if types.Next().IsSome() { fail form.Invalid(problem: .Header) }
     boundary := try form.Boundary(line)
     var limits := form.Limits.Default()
     limits.wire = RequestLimit
@@ -36,7 +36,7 @@ FormReport(
         var block: [1]u8 = Zero()
         var writer := (&DigestSink).Writer(mut crc, mut block[..0])
         n := try form_data.Copy(mut writer)
-        try report.Push(try a.Fmt(" {n} bytes, crc32 {sum:08x}\n", (n, sum: crc.Sum())))
+        try report.Push(try a.Fmt(" {n} bytes, crc32 {sum:08x}\n", (sum: crc.Sum())))
     }
     return report.Done().AsBytes()
 }

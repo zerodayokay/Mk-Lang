@@ -6,7 +6,6 @@ import src.host
 import std.vm
 
 export Mirror(sys: &System, backend: str, region: &vm.SharedRegion): vm.Error!vm.SharedRegion {
-    _ = sys
     if backend != "mirror" { fail vm.Unsupported }
     return try host.FileReader(region)
 }

@@ -6,9 +6,7 @@
 import std.coll
 
 Bands(sys: &System, a: &Alloc, arena: &Arena, jobs: []int, layout: []int): Problem!void {
-    if layout.Len() != 3 || layout[0] > layout[1] || layout[1] > layout[2] {
-        fail Invalid
-    }
+    if layout.Len() != 3 || layout[0] > layout[1] || layout[1] > layout[2] { fail Invalid }
     lo := layout[0]
     mid := layout[1]
     hi := layout[2]
@@ -60,21 +58,21 @@ Bands(sys: &System, a: &Alloc, arena: &Arena, jobs: []int, layout: []int): Probl
         *value *= 2
     }
     for (value, ..) in visits.RangeBoundsMut(
-        coll.Bound.Excluded(key: &mid),
-        coll.Bound.Included(key: &hi),
+        .Excluded(key: &mid),
+        .Included(key: &hi),
     ) {
         *value += 3
     }
     for (value, ..) in units.RangeBoundsMut(
-        coll.Bound.Excluded(key: &mid),
-        coll.Bound.Included(key: &hi),
+        .Excluded(key: &mid),
+        .Included(key: &hi),
     ) {
         *value *= 2
     }
     var travel := 0
     for (value, ..) in visits.RangeBounds(
-        coll.Bound.Included(key: &lo),
-        coll.Bound.Included(key: &hi),
+        .Included(key: &lo),
+        .Included(key: &hi),
     ) {
         travel += *value
     }
@@ -83,10 +81,10 @@ Bands(sys: &System, a: &Alloc, arena: &Arena, jobs: []int, layout: []int): Probl
         labor += *value
     }
     for (value, ..) in units.RangeBounds(
-        coll.Bound.Included(key: &mid),
-        coll.Bound.Included(key: &hi),
+        .Included(key: &mid),
+        .Included(key: &hi),
     ) {
         labor += *value
     }
-    try sys.Print("travel {travel} labor {labor} outside {outside}\n", (travel, labor, outside))
+    try sys.Print("travel {travel} labor {labor} outside {outside}\n")
 }

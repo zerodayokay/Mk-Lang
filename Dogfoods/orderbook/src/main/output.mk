@@ -78,50 +78,48 @@ Write(
             (n: t.events, f: trades.Count(), sum),
         )
     } else {
-        try Print(out, "{l:<18}{v:>12}\n", (l: "commands", v: t.events))
-        try Print(out, "{l:<18}{v:>12}\n", (l: "orders", v: t.orders))
-        try Print(out, "{l:<18}{v:>12}\n", (l: "fills", v: trades.Count()))
-        try Print(out, "{l:<18}{v:>12}\n", (l: "cancels", v: t.cancels))
-        try Print(out, "{l:<18}{v:>12}\n", (l: "busts", v: trades.Busts()))
-        try Print(out, "{l:<18}{v:>12}\n", (l: "live orders", v: t.live))
-        try Print(out, "{l:<18}{v:>12}\n", (l: "stop queue entries", v: t.stops))
-        for r in rejects {
-            try Print(out, "rejected: {r.reason:<14}{r.count:>12}\n", (r))
+        try {
+            Print(out, "{l:<18}{t.events:>12}\n", (l: "commands"))
+            Print(out, "{l:<18}{t.orders:>12}\n", (l: "orders"))
+            Print(out, "{l:<18}{v:>12}\n", (l: "fills", v: trades.Count()))
+            Print(out, "{l:<18}{t.cancels:>12}\n", (l: "cancels"))
+            Print(out, "{l:<18}{v:>12}\n", (l: "busts", v: trades.Busts()))
+            Print(out, "{l:<18}{t.live:>12}\n", (l: "live orders"))
+            Print(out, "{l:<18}{t.stops:>12}\n", (l: "stop queue entries"))
         }
-        try Print(out, "{l:<18}{v:>12}\n", (l: "volume", v: trades.Quantity()))
-        try report.PriceLine(out, arena, "vwap", summary.vwap)
-        try report.PriceLine(out, arena, "vwap, buyers", summary.buy_vwap)
-        try report.PriceLine(out, arena, "vwap, sellers", summary.sell_vwap)
-        try report.PriceLine(out, arena, "median fill", summary.p50)
-        try report.PriceLine(out, arena, "90th percentile", summary.p90)
-        try report.PriceLine(out, arena, "99th percentile", summary.p99)
-        try Print(out, "{l:<18}{v:>12}\n", (l: "fills <= vwap", v: summary.at_or_below_vwap))
-        try report.PriceLine(out, arena, "last", trades.Last())
-        try Print(out, "{l:<18}{v:>12}\n", (l: "traded prices", v: trades.Prices()))
-        try out.Str("\n")
-        try report.Depth(out, arena, bids[..], asks[..])
-        try out.Str("\n")
-        try report.Fills(out, arena, "largest fills", trades.Largest())
+        for r in rejects {
+            try Print(out, "rejected: {r.reason:<14}{r.count:>12}\n")
+        }
+        try {
+            Print(out, "{l:<18}{v:>12}\n", (l: "volume", v: trades.Quantity()))
+            report.PriceLine(out, arena, "vwap", summary.vwap)
+            report.PriceLine(out, arena, "vwap, buyers", summary.buy_vwap)
+            report.PriceLine(out, arena, "vwap, sellers", summary.sell_vwap)
+            report.PriceLine(out, arena, "median fill", summary.p50)
+            report.PriceLine(out, arena, "90th percentile", summary.p90)
+            report.PriceLine(out, arena, "99th percentile", summary.p99)
+            Print(out, "{l:<18}{summary.at_or_below_vwap:>12}\n", (l: "fills <= vwap"))
+            report.PriceLine(out, arena, "last", trades.Last())
+            Print(out, "{l:<18}{v:>12}\n", (l: "traded prices", v: trades.Prices()))
+            out.Str("\n")
+            report.Depth(out, arena, bids[..], asks[..])
+            out.Str("\n")
+            report.Fills(out, arena, "largest fills", trades.Largest())
+        }
         recent := try trades.Recent(arena)
         try report.Fills(out, arena, "recent fills, newest first", recent[..])
         busiest := try trades.Busiest(arena, 3)
         try out.Str("most traded prices\n")
         for d in busiest {
             p := try book.PriceText(arena, d.price)
-            try Print(out, "  {p:>12} {q:>10}\n", (p, q: d.qty))
+            try Print(out, "  {p:>12} {d.qty:>10}\n")
         }
         resting := try engine.Resting(arena)
         try Print(out, "oldest resting orders ({n} live)\n", (n: resting.Len()))
         for i, r in resting {
-            if i == 3 {
-                break
-            }
-            p := try book.PriceText(arena, if r.kind == book.Kind.Stop { r.stop } else { r.price })
-            try Print(
-                out,
-                "  {id:<9} {side:<4} {kind:<9} {left:>7} @ {p:>10}\n",
-                (id: r.id, side: r.side, kind: r.kind, left: r.left, p),
-            )
+            if i == 3 { break }
+            p := try book.PriceText(arena, if r.kind == .Stop { r.stop } else { r.price })
+            try Print(out, "  {r.id:<9} {r.side:<4} {r.kind:<9} {r.left:>7} @ {p:>10}\n")
         }
         if summary.bars.Len() > 0 {
             try report.Bars(out, arena, summary.bars[..], 10)
@@ -131,7 +129,7 @@ Write(
         if band := o.band {
             try Band(out, arena, engine, band.lo, band.hi)
         }
-        try Print(out, "checksum {sum}\n", (sum))
+        try Print(out, "checksum {sum}\n")
     }
     if acct := o.account {
         rank := stats.Rank(summary.accounts[..], acct)
@@ -139,11 +137,11 @@ Write(
             try Print(
                 out,
                 "account {acct} ranks {r} of {n} by volume\n",
-                (acct, r, n: summary.accounts.Len()),
+                (n: summary.accounts.Len()),
             )
         } else {
             try out.Flush()
-            sys.PrintErr("account {acct} did not trade\n", (acct)) else {}
+            sys.PrintErr("account {acct} did not trade\n") else {}
             fail NoTrades
         }
     }
@@ -195,7 +193,7 @@ SourceName(a: &Arena, o: &Options): OutOfMemory!str from a {
         return try a.Dup(path[start..])
     }
     n := o.synth else { 0 }
-    return try a.Fmt("synth:{n}:{seed}", (n, seed: o.seed))
+    return try a.Fmt("synth:{n}:{o.seed}")
 }
 
 /// The book and the traded volume between two prices.
@@ -208,13 +206,13 @@ Band(
 ): OutOfMemory|WriteError!void {
     l := try book.PriceText(arena, lo)
     h := try book.PriceText(arena, hi)
-    try Print(out, "\nband {l} to {h}\n", (l, h))
+    try Print(out, "\nband {l} to {h}\n")
     (bids, asks) := try engine.Band(arena, lo, hi)
     try report.Depth(out, arena, bids[..], asks[..])
     traded := try engine.Trades().VolumeBand(arena, lo, hi)
     for d in traded {
         p := try book.PriceText(arena, d.price)
-        try Print(out, "  traded {p:>12} {q:>10}\n", (p, q: d.qty))
+        try Print(out, "  traded {p:>12} {d.qty:>10}\n")
     }
 }
 
@@ -238,18 +236,11 @@ Closing(
     if !o.quiet {
         Print(
             out,
-            "last snapshot at command {e}: {live} live orders, {f} fills\n",
-            (e: snap.event, live: snap.live, f: snap.fills),
+            "last snapshot at command {snap.event}: {snap.live} live orders, {snap.fills} fills\n",
         ) else fail Exit(code: 4)
         Print(
             out,
-            "expired at close: {bo} bids ({bq}), {ao} asks ({aq})\n",
-            (
-                bo: closed.bids.orders,
-                bq: closed.bids.qty,
-                ao: closed.asks.orders,
-                aq: closed.asks.qty,
-            ),
+            "expired at close: {closed.bids.orders} bids ({closed.bids.qty}), {closed.asks.orders} asks ({closed.asks.qty})\n",
         ) else fail Exit(code: 4)
         Print(
             out,
@@ -282,12 +273,9 @@ SaveJson(io: Io, arena: &Arena, path: str, r: &report.ReportJson): sheet.SaveErr
 SaveFailure(sys: &System, path: str, e: sheet.SaveError): Exit {
     match e {
         sheet.DirectorySync(cause) {
-            sys.PrintErr(
-                "error: saved {path} but could not sync its directory: {cause}\n",
-                (path, cause),
-            ) else {}
+            sys.PrintErr("error: saved {path} but could not sync its directory: {cause}\n") else {}
         }
-        _ { sys.PrintErr("error: cannot write {path}: {e}\n", (path, e)) else {} }
+        _ { sys.PrintErr("error: cannot write {path}: {e}\n") else {} }
     }
     return Exit(code: 4)
 }

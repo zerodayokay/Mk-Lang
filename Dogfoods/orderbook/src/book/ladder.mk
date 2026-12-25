@@ -40,7 +40,7 @@ export struct Depth {
 
 /// An empty side for `side`'s resting orders, on `a`. O(1).
 export Ladder.New(a: &Alloc, side: Side): Ladder {
-    sign: i64 = if side == Side.Buy { -1 } else { 1 }
+    sign: i64 = if side == .Buy { -1 } else { 1 }
     return Ladder(levels: coll.HeapBTree[i64, Level].New(a), sign)
 }
 
@@ -100,10 +100,8 @@ export Ladder.Withdraw(mut self, a: &Alloc, price: i64, qty: i64, h: mem.Handle[
     lvl := self.levels.GetMut(&key) else return
     lvl.qty -= qty
     lvl.live -= 1
-    if last := lvl.orders.Get(lvl.orders.Len() - 1) {
-        if last.Eq(&h) {
-            _ = lvl.orders.Pop()
-        }
+    if last := lvl.orders.Get(lvl.orders.Len() - 1), last.Eq(&h) {
+        _ = lvl.orders.Pop()
     }
     if lvl.qty == 0 {
         self.Drop(a, key)
@@ -117,9 +115,7 @@ export Ladder.Withdraw(mut self, a: &Alloc, price: i64, qty: i64, h: mem.Handle[
 export Ladder.Compact(mut self, a: &Alloc into self, price: i64, book: &Orders): OutOfMemory!void {
     key := price * self.sign
     old := self.levels.Get(&key) else return
-    if old.orders.Len() <= 2 * old.live + CompactSlack {
-        return
-    }
+    if old.orders.Len() <= 2 * old.live + CompactSlack { return }
     var orders := coll.HeapDeque[mem.Handle[Order]].New(a)
     onerr orders.Free(a)
     for i in 0..old.orders.Len() {
@@ -158,7 +154,6 @@ export Ladder.Close(self, a: &Alloc, book: &Orders): Expired {
     count := Cell[int].New(0)
     qty := Cell[i64].New(0)
     levels.FreeEach(a, fn(price: i64, lvl: Level) {
-        _ = price
         qty.Store(qty.Load() + lvl.qty)
         Level(orders, ..) := lvl
         orders.FreeEach(a, fn(h: mem.Handle[Order]) {
@@ -192,16 +187,12 @@ export Ladder.Match(
 ): OutOfMemory!void {
     for {
         t := book.Live(taker) else return
-        if t.left == 0 {
-            return
-        }
-        limited := t.kind == Kind.Limit || t.kind == Kind.StopLimit
+        if t.left == 0 { return }
+        limited := t.kind == .Limit || t.kind == .StopLimit
         limit := t.price
         first := self.levels.First() else return
         key := *first.key
-        if limited && !self.Crosses(key * self.sign, limit) {
-            return
-        }
+        if limited && !self.Crosses(key * self.sign, limit) { return }
         try self.Sweep(a, key, book, taker, now, out)
     }
 }
@@ -221,9 +212,7 @@ Ladder.Sweep(
     lvl := self.levels.GetMut(&key) else return
     for lvl.qty > 0 {
         maker := lvl.orders.PopFront() else break
-        if book.Live(maker).IsNone() {
-            continue
-        }
+        if book.Live(maker).IsNone() { continue }
         pair := book.Pair(taker, maker) else {
             // The taker never rests on this side, so the two handles differ.
             continue
@@ -253,9 +242,7 @@ Ladder.Sweep(
             lvl.live -= 1
             try book.Retire(maker)
         }
-        if taker_left == 0 {
-            break
-        }
+        if taker_left == 0 { break }
     }
     if lvl.qty == 0 {
         self.Drop(a, key)
@@ -266,9 +253,7 @@ Ladder.Sweep(
 export Ladder.Top(&self, a: &Arena, n: int): OutOfMemory!List[Depth] from a {
     var out := List[Depth].New(a)
     for (key, value) in self.levels.Iter() {
-        if out.Len() == n {
-            break
-        }
+        if out.Len() == n { break }
         try out.Push(Depth(price: *key * self.sign, qty: value.qty, orders: value.live))
     }
     return out
@@ -279,9 +264,7 @@ export Ladder.Band(&self, a: &Arena, lo: i64, hi: i64): OutOfMemory!List[Depth] 
     var out := List[Depth].New(a)
     // Prices are positive. Clip before negating so even the minimum i64
     // can serve as a lower bound. Bid keys reverse the two ends.
-    if hi < 0 {
-        return out
-    }
+    if hi < 0 { return out }
     lower := if lo < 0 { i64(0) } else { lo }
     klo := if self.sign > 0 { lower } else { -hi }
     khi := if self.sign > 0 { hi } else { -lower }

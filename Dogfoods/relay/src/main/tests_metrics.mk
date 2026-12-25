@@ -48,7 +48,7 @@ ReadMetrics(
     path: str,
     media: str,
 ): http.Error|url.Error!str from a {
-    full := try a.Fmt("{base}{path}", (base, path))
+    full := try a.Fmt("{base}{path}")
     dest := try url.Parse(a, full, none)
     headers: [0]http.Header = []
     request := http.ClientRequest(method: "GET", url: &dest, headers: headers[..], body: b"")
@@ -90,7 +90,7 @@ test "Relay metrics snapshot borrows no request bytes and excludes scrapes" (sys
         {
             var scratch := try a.Sub()
             defer scratch.Free()
-            target := try scratch.Fmt("{front_base}/echo", (front_base))
+            target := try scratch.Fmt("{front_base}/echo")
             dest := try url.Parse(&scratch, target, none)
             headers := [http.Header(name: "traceparent", value: RequestTrace)]
             req := http.ClientRequest(

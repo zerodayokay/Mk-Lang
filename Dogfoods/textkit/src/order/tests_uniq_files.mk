@@ -35,7 +35,7 @@ test "textkit uniq file storage stays bounded across repeated inputs" (sys: &Sys
     }
     for line in ["elm", long.Str()] {
         for zero in [false, true] {
-            row := try sys.arena.Fmt("{line}{end}", (line, end: if zero { "\0" } else { "\n" }))
+            row := try sys.arena.Fmt("{line}{end}", (end: if zero { "\0" } else { "\n" }))
             try fs.WriteAll(disk.Io(), "rows", row.AsBytes())
             options := if zero { 2 } else { 1 }
             var paths := List[str].New(sys.arena)
@@ -69,14 +69,16 @@ test "textkit uniq file boundaries preserve runs and first spellings after a bad
     var disk := try sim.Sim.New(sys.arena, 19)
     defer disk.Free()
     io := disk.Io()
-    try fs.WriteAll(io, "one", b"Elm\nash")
-    try fs.WriteAll(io, "two", b"ash\noak\nELM\n")
-    try fs.WriteAll(io, "bad", b"cedar\n\xff\n")
-    _ = try FileBytes(sys, io, FileAdjacentArgs,
-        "      1 Elm\n      2 ash\n      1 oak\n      1 ELM\n")
+    try {
+        fs.WriteAll(io, "one", b"Elm\nash")
+        fs.WriteAll(io, "two", b"ash\noak\nELM\n")
+        fs.WriteAll(io, "bad", b"cedar\n\xff\n")
+        _ = FileBytes(sys, io, FileAdjacentArgs,
+            "      1 Elm\n      2 ash\n      1 oak\n      1 ELM\n")
+    }
     for fault in [false, true] {
         if fault {
-            disk.FailNext(sim.Op.Read, sim.Fault.Denied)
+            disk.FailNext(.Read, .Denied)
         }
         ctx := input.Ctx(arena: sys.arena, heap: sys.heap, io)
         var out := Text.New(sys.arena)
@@ -141,7 +143,7 @@ test "textkit uniq file scratch is released on refusal and the next input can re
             Assert(counting.Live() == 0 && counting.Bytes() == 0)
             Assert(out.Len() == data.Len() + 1 && out.Str().StartsWith(data.Str()))
             if !refused {
-                try sys.Print("NUL {zero}, scratch requests {at}\n", (zero, at))
+                try sys.Print("NUL {zero}, scratch requests {at}\n")
                 Assert(at >= 4)
                 break
             }

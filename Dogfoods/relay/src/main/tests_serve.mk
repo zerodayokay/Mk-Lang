@@ -47,8 +47,14 @@ test "standalone echo forwards binary bytes across fixed endpoints" (sys: &Syste
     }
 }
 
-EchoRequest(a: &Arena, io: Io, client: &http.Client, base: str, path: str): http.Error|url.Error!http.Reply from a {
-    text := try a.Fmt("{base}{path}", (base, path))
+EchoRequest(
+    a: &Arena,
+    io: Io,
+    client: &http.Client,
+    base: str,
+    path: str,
+): http.Error|url.Error!http.Reply from a {
+    text := try a.Fmt("{base}{path}")
     dest := try url.Parse(a, text, none)
     body: [3]u8 = [1, 128, 255]
     headers: [0]http.Header = []
@@ -60,8 +66,8 @@ test "standalone endpoint settings reject conflicting ports and missing H3 TLS" 
     valid: [5]str = ["serve", "h2", "h1", "0", "8091"]
     relay := ParseEndpoint(valid[..]).Must()
     Assert(relay.port == 0 && relay.origin_port == 8091)
-    Assert(relay.front == http.HttpVersion.Http2)
-    Assert(relay.back.Must() == http.HttpVersion.Http11)
+    Assert(relay.front == .Http2)
+    Assert(relay.back.Must() == .Http11)
 
     conflicting: [5]str = ["serve", "h1", "h2", "8091", "8091"]
     Assert(ParseEndpoint(conflicting[..]).IsNone())
@@ -74,6 +80,6 @@ test "standalone endpoint settings reject conflicting ports and missing H3 TLS" 
 
     origin_args: [4]str = ["origin", "h3", "8091", "fixtures"]
     origin := ParseEndpoint(origin_args[..]).Must()
-    Assert(origin.front == http.HttpVersion.Http3 && origin.back.IsNone())
+    Assert(origin.front == .Http3 && origin.back.IsNone())
     Assert(origin.tls_dir == "fixtures")
 }

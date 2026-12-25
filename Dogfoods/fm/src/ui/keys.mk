@@ -13,9 +13,7 @@ import std.term
 Handle(app: mut App, c: &Ctx, t: mut term.Term, log: mut Writer, ev: term.Event): Error!bool {
     match ev {
         .Resize(cols, rows) {
-            if cols == app.cols && rows == app.rows {
-                return false
-            }
+            if cols == app.cols && rows == app.rows { return false }
             app.cols = cols
             app.rows = rows
         }
@@ -58,14 +56,14 @@ BrowseKey(app: mut App, c: &Ctx, key: term.Key, ch: char): OutOfMemory!void {
         .Enter | .Right { try Open(app, c) }
         .Backspace | .Left { try UpDir(app, c) }
         .Tab { app.active = 1 - app.active }
-        .Delete { try Ask(app, c, Action.Delete) }
+        .Delete { try Ask(app, c, .Delete) }
         .F(n) {
             match n {
                 3 { try Open(app, c) }
-                5 { try Ask(app, c, Action.Copy) }
-                6 { try Ask(app, c, Action.Move) }
-                7 { try Ask(app, c, Action.MakeDir) }
-                8 { try Ask(app, c, Action.Delete) }
+                5 { try Ask(app, c, .Copy) }
+                6 { try Ask(app, c, .Move) }
+                7 { try Ask(app, c, .MakeDir) }
+                8 { try Ask(app, c, .Delete) }
                 10 { app.quit = some(0) }
                 _ {}
             }
@@ -76,13 +74,13 @@ BrowseKey(app: mut App, c: &Ctx, key: term.Key, ch: char): OutOfMemory!void {
                 'j' { app.Pane(app.active).cursor += 1 }
                 'h' { try UpDir(app, c) }
                 'v' { try Open(app, c) }
-                'c' { try Ask(app, c, Action.Copy) }
-                'm' { try Ask(app, c, Action.Move) }
-                'd' { try Ask(app, c, Action.Delete) }
-                'n' { try Ask(app, c, Action.MakeDir) }
-                'l' { try Ask(app, c, Action.Link) }
-                '!' { try Ask(app, c, Action.Shell) }
-                'g' { try Ask(app, c, Action.Goto) }
+                'c' { try Ask(app, c, .Copy) }
+                'm' { try Ask(app, c, .Move) }
+                'd' { try Ask(app, c, .Delete) }
+                'n' { try Ask(app, c, .MakeDir) }
+                'l' { try Ask(app, c, .Link) }
+                '!' { try Ask(app, c, .Shell) }
+                'g' { try Ask(app, c, .Goto) }
                 's' { try Sizes(app, c) }
                 't' { try GoTemp(app, c) }
                 '=' { try Mirror(app, c) }
@@ -96,7 +94,7 @@ BrowseKey(app: mut App, c: &Ctx, key: term.Key, ch: char): OutOfMemory!void {
 }
 
 PagerKey(app: mut App, c: &Ctx, key: term.Key, ch: char): OutOfMemory!void {
-    (lines, fit) := try PageLines(&*app, c)
+    (lines, fit) := try PageLines(&app, c)
     var top := app.page_top
     match key {
         .Up { top -= 1 }
@@ -105,7 +103,7 @@ PagerKey(app: mut App, c: &Ctx, key: term.Key, ch: char): OutOfMemory!void {
         .PageDown { top += fit }
         .Home { top = 0 }
         .End { top = lines }
-        .Escape | .Left { app.mode = Mode.Browse }
+        .Escape | .Left { app.mode = .Browse }
         .Char {
             match ch {
                 'k' { top -= 1 }
@@ -114,7 +112,7 @@ PagerKey(app: mut App, c: &Ctx, key: term.Key, ch: char): OutOfMemory!void {
                 'b' { top -= fit }
                 'g' { top = 0 }
                 'G' { top = lines }
-                'q' { app.mode = Mode.Browse }
+                'q' { app.mode = .Browse }
                 _ {}
             }
         }
@@ -124,15 +122,23 @@ PagerKey(app: mut App, c: &Ctx, key: term.Key, ch: char): OutOfMemory!void {
     app.page_top = if top > last { last } else if top < 0 { 0 } else { top }
 }
 
-PromptKey(app: mut App, c: &Ctx, t: mut term.Term, log: mut Writer, key: term.Key, ch: char, ctrl: bool): Error!void {
+PromptKey(
+    app: mut App,
+    c: &Ctx,
+    t: mut term.Term,
+    log: mut Writer,
+    key: term.Key,
+    ch: char,
+    ctrl: bool,
+): Error!void {
     match key {
         .Enter {
-            app.mode = Mode.Browse
+            app.mode = .Browse
             input := try c.frame.Dup(app.input.Str())
             try Perform(app, c, t, log, input)
         }
         .Escape {
-            app.mode = Mode.Browse
+            app.mode = .Browse
             try app.Say(c, "cancelled")
         }
         .Backspace {
@@ -153,9 +159,7 @@ PromptKey(app: mut App, c: &Ctx, t: mut term.Term, log: mut Writer, key: term.Ke
 // Where the last scalar of `s` starts, 0 for an empty `s`.
 LastScalar(s: str): int {
     var i := s.Len()
-    if i == 0 {
-        return 0
-    }
+    if i == 0 { return 0 }
     i -= 1
     for i > 0 && s.Byte(i) & 0xC0 == 0x80 {
         i -= 1
@@ -164,7 +168,7 @@ LastScalar(s: str): int {
 }
 
 ConfirmKey(app: mut App, c: &Ctx, t: mut term.Term, log: mut Writer, ch: char): Error!void {
-    app.mode = Mode.Browse
+    app.mode = .Browse
     if ch != 'y' && ch != 'Y' {
         try app.Say(c, "cancelled")
         return
@@ -196,9 +200,9 @@ OnPaste(app: mut App, c: &Ctx, pasted: str): Error!void {
 // A left click selects the row under the pointer in either pane, and the
 // wheel moves the selection or the page by three rows.
 OnMouse(app: mut App, c: &Ctx, button: int, row: int, col: int): OutOfMemory!void {
-    if app.mode == Mode.Pager {
+    if app.mode == .Pager {
         if button == 64 || button == 65 {
-            (lines, fit) := try PageLines(&*app, c)
+            (lines, fit) := try PageLines(&app, c)
             step := if button == 64 { -3 } else { 3 }
             var top := app.page_top + step
             last := if lines > fit { lines - fit } else { 0 }
@@ -209,14 +213,10 @@ OnMouse(app: mut App, c: &Ctx, button: int, row: int, col: int): OutOfMemory!voi
         }
         return
     }
-    if app.mode != Mode.Browse {
-        return
-    }
+    if app.mode != .Browse { return }
     match button {
         0 {
-            if row < 1 || row > app.ListRows() {
-                return
-            }
+            if row < 1 || row > app.ListRows() { return }
             app.active = if col < app.cols / 2 { 0 } else { 1 }
             var p := app.Pane(app.active)
             p.cursor = p.top + row - 1

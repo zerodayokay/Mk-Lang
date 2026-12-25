@@ -86,7 +86,7 @@ export Hub.New(
         // the channel has room for every slot, so this send never waits
         free.Send(io.NoCancel(), i) else {}
     }
-    m := try sync.Shared[proto.Frame].New(h, proto.Frame.Of(proto.Kind.Line, motd))
+    m := try sync.Shared[proto.Frame].New(h, proto.Frame.Of(.Line, motd))
     return Hub(
         cfg,
         heap: h,

@@ -51,9 +51,7 @@ struct Utf16State {
 /// Runs `textkit utf16` with `args`. Returns the exit status.
 export Utf16(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str): int {
     synopsis := "utf16 encode|decode [--big] [--bom] [--hex] [--wtf8] [--find HEX] [--limit bytes] [file...]"
-    if input.WantsHelp(args) {
-        return input.Help(s, synopsis, Utf16Options.Usage)
-    }
+    if input.WantsHelp(args) { return input.Help(s, synopsis, Utf16Options.Usage) }
     opts := Utf16Options.Parse(c.arena, args) else e {
         return input.BadArgs(s, "utf16", args, &e, Utf16Options.Usage)
     }
@@ -66,11 +64,11 @@ export Utf16(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str
     var find_unit: u16 = 0
     if fhex := opts.find {
         fv := scalar.ParseHex(fhex) else {
-            Print(mut s.err, "textkit utf16: invalid --find hex code unit: {fhex}\n", (fhex)) else {}
+            Print(mut s.err, "textkit utf16: invalid --find hex code unit: {fhex}\n") else {}
             return input.Usage
         }
         if fv > 0xFFFF {
-            Print(mut s.err, "textkit utf16: --find unit out of 16-bit range: {fhex}\n", (fhex)) else {}
+            Print(mut s.err, "textkit utf16: --find unit out of 16-bit range: {fhex}\n") else {}
             return input.Usage
         }
         has_find = true
@@ -85,17 +83,37 @@ export Utf16(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str
         bom: opts.bom,
         hex: opts.hex,
         wtf8: opts.wtf8,
-        has_find: has_find,
-        find_unit: find_unit,
-        limit: limit,
+        has_find,
+        find_unit,
+        limit,
         bad: 0,
     )
-    status := input.ForEach(c, s, stdin, opts.args[1..], input.BufferSize, mut st, fn(ctx: &input.Ctx, state: mut Utf16State, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try Utf16Input(ctx, state, streams, reader, name_of) })
+    status := input.ForEach(
+        c,
+        s,
+        stdin,
+        opts.args[1..],
+        input.BufferSize,
+        mut st,
+        fn(
+            ctx: &input.Ctx,
+            state: mut Utf16State,
+            streams: mut input.Streams,
+            reader: mut Reader,
+            name_of: str,
+        ): input.Error!void { try Utf16Input(ctx, state, streams, reader, name_of) },
+    )
     return if st.bad > 0 { input.Worse(status, input.Failed) } else { status }
 }
 
 /// Converts one whole input, which is read with `Reader.ReadAll`.
-Utf16Input(c: &input.Ctx, st: mut Utf16State, s: mut input.Streams, r: mut Reader, name: str): input.Error!void {
+Utf16Input(
+    c: &input.Ctx,
+    st: mut Utf16State,
+    s: mut input.Streams,
+    r: mut Reader,
+    name: str,
+): input.Error!void {
     var scratch := try c.arena.Sub()
     defer scratch.Free()
     if st.encode {
@@ -162,7 +180,13 @@ Utf16Input(c: &input.Ctx, st: mut Utf16State, s: mut input.Streams, r: mut Reade
 
 /// Decodes UTF-16 bytes in the order `st.big` names, or the order a byte
 /// order mark at the start names, which is then dropped.
-Utf16State.DecodeBytes(mut self, a: &Arena, s: mut input.Streams, bytes: []u8, name: str): input.Error!void {
+Utf16State.DecodeBytes(
+    mut self,
+    a: &Arena,
+    s: mut input.Streams,
+    bytes: []u8,
+    name: str,
+): input.Error!void {
     if bytes.Len() % 2 != 0 {
         input.Report(s, name, &OddLength(bytes: bytes.Len()))
         self.bad += 1
@@ -209,7 +233,14 @@ Utf16State.DecodeBytes(mut self, a: &Arena, s: mut input.Streams, bytes: []u8, n
 
 /// Decodes one line of hex code units, such as `D83D DE00`, and writes the
 /// text and a newline. A bad line is reported, and the rest go on.
-Utf16State.DecodeHexLine(mut self, a: &Arena, s: mut input.Streams, line: str, name: str, n: int): input.Error!void {
+Utf16State.DecodeHexLine(
+    mut self,
+    a: &Arena,
+    s: mut input.Streams,
+    line: str,
+    name: str,
+    n: int,
+): input.Error!void {
     var units := List[u16].New(a)
     var i := 0
     for word in line.Words() {
@@ -265,9 +296,7 @@ export FirstUnpaired(units: []u16): int {
             }
             return i
         }
-        if u >= 0xDC00 && u <= 0xDFFF {
-            return i
-        }
+        if u >= 0xDC00 && u <= 0xDFFF { return i }
         i += 1
     }
     return i
@@ -291,7 +320,7 @@ WriteHex(w: mut Writer, units: []u16): WriteError!void {
         if i > 0 {
             try w.Str(" ")
         }
-        try Print(w, "{u:04X}", (u))
+        try Print(w, "{u:04X}")
     }
     try w.Str("\n")
 }

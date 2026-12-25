@@ -18,9 +18,7 @@ export struct Keying {
 /// O(n); allocates the folded key in `a`.
 export KeyOf(a: &Arena, line: str, k: &Keying): OutOfMemory!str from a, line, k.separator {
     field := if k.field > 0 { Field(line, k.field, k.separator) } else { line }
-    if k.fold {
-        return try text.FoldCase(a, field)
-    }
+    if k.fold { return try text.FoldCase(a, field) }
     return field
 }
 
@@ -32,17 +30,13 @@ export Field(line: str, n: int, separator: ?str): str from line, separator {
     if sep := separator {
         for piece in line.Split(sep) {
             i += 1
-            if i == n {
-                return piece
-            }
+            if i == n { return piece }
         }
         return ""
     }
     for word in line.Words() {
         i += 1
-        if i == n {
-            return word
-        }
+        if i == n { return word }
     }
     return ""
 }
@@ -60,18 +54,14 @@ export NumberOf(key: str): Number {
     s := key.Trim()
     match s.ParseInt() {
         ok(n) {
-            return Number.Whole(n: n)
+            return .Whole(n)
         }
         err(_) {}
     }
-    x := s.ParseFloat() else {
-        return Number.None
-    }
+    x := s.ParseFloat() else return .None
     // a NaN has no place in an order, so it sorts with the words
-    if x != x {
-        return Number.None
-    }
-    return Number.Real(x: x)
+    if x != x { return .None }
+    return .Real(x)
 }
 
 /// Whether `a` orders before `b`: words before numbers, and numbers by

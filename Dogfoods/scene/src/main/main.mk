@@ -54,39 +54,39 @@ const HelpText: str = """
     """
 
 PrintUsageErr(sys: &System, msg: str): int {
-    _ = sys.PrintErr("scene: {m}\n", (m: msg)) else {}
+    _ = sys.PrintErr("scene: {msg}\n") else {}
     return ExitUsage
 }
 
 ParseBackend(s: str): ?gpu.Backend {
-    if s.Eq(&"auto") { return some(gpu.Backend.Auto) }
-    if s.Eq(&"d3d12") { return some(gpu.Backend.D3d12) }
-    if s.Eq(&"vulkan") { return some(gpu.Backend.Vulkan) }
+    if s.Eq(&"auto") { return some(.Auto) }
+    if s.Eq(&"d3d12") { return some(.D3d12) }
+    if s.Eq(&"vulkan") { return some(.Vulkan) }
     return none
 }
 
 ParsePresentMode(s: str): ?gpu.PresentMode {
-    if s.Eq(&"fifo") { return some(gpu.PresentMode.Fifo) }
-    if s.Eq(&"mailbox") { return some(gpu.PresentMode.Mailbox) }
-    if s.Eq(&"immediate") { return some(gpu.PresentMode.Immediate) }
+    if s.Eq(&"fifo") { return some(.Fifo) }
+    if s.Eq(&"mailbox") { return some(.Mailbox) }
+    if s.Eq(&"immediate") { return some(.Immediate) }
     return none
 }
 
 FormatSceneError(a: &Arena, e: scenedoc.Error | OutOfMemory): OutOfMemory!str from a {
     match e {
         scenedoc.BadScene(line, msg) {
-            return try a.Fmt("line {l}: {m}", (l: line, m: msg))
+            return try a.Fmt("line {line}: {msg}")
         }
         scenedoc.ObjFail(line, err: oe) {
             match oe {
                 obj.BadObj(line: ol, msg: omsg) {
-                    return try a.Fmt("line {l}: obj line {ol}: {m}", (l: line, ol: ol, m: omsg))
+                    return try a.Fmt("line {line}: obj line {ol}: {omsg}")
                 }
-                _ { return try a.Fmt("line {l}: obj error", (l: line)) }
+                _ { return try a.Fmt("line {line}: obj error") }
             }
         }
         scenedoc.ImageFail(line, err: _) {
-            return try a.Fmt("line {l}: invalid PNG texture", (l: line))
+            return try a.Fmt("line {line}: invalid PNG texture")
         }
         scenedoc.FsFail(err: fe) {
             match fe {
@@ -111,10 +111,10 @@ FormatGpuError(a: &Arena, e: gpu.Error): str from a {
         gpu.OutOfDeviceMemory { return "out of GPU memory" }
         gpu.SurfaceLost { return "window surface lost" }
         gpu.Invalid(misuse, at) {
-            return a.Fmt("invalid GPU use: {m} (at {at})", (m: misuse, at: at)) else { "invalid GPU use" }
+            return a.Fmt("invalid GPU use: {misuse} (at {at})") else { "invalid GPU use" }
         }
         gpu.Driver(code, call: _) {
-            return a.Fmt("GPU driver error {c}", (c: code)) else { "GPU driver error" }
+            return a.Fmt("GPU driver error {code}") else { "GPU driver error" }
         }
         Canceled { return "canceled" }
         OutOfMemory { return "out of memory" }
@@ -127,7 +127,7 @@ FormatCheckError(a: &Arena, e: gpu.Error | encoding.Error | OutOfMemory): str fr
     match e {
         OutOfMemory { return "out of memory" }
         gpu.Invalid(misuse, at) {
-            return a.Fmt("{m} (at {at})", (m: misuse, at: at)) else { "invalid shader" }
+            return a.Fmt("{misuse} (at {at})") else { "invalid shader" }
         }
         gpu.Unsupported { return "unsupported on this target" }
         _ { return "hash encoding failed" }
@@ -136,17 +136,18 @@ FormatCheckError(a: &Arena, e: gpu.Error | encoding.Error | OutOfMemory): str fr
 
 CmdCheckShaders(sys: &System): int {
     n := shaders.VerifyAll(sys.arena) else e {
-        _ = sys.PrintErr("scene: shader verification failed: {e}\n", (e: FormatCheckError(sys.arena, e))) else {}
+        _ = sys.PrintErr(
+            "scene: shader verification failed: {e}\n",
+            (e: FormatCheckError(sys.arena, e)),
+        ) else {}
         return ExitFail
     }
-    _ = sys.Print("shaders: {n} ok\n", (n)) else {}
+    _ = sys.Print("shaders: {n} ok\n") else {}
     return ExitOk
 }
 
 CmdCheck(sys: &System, args: []str): int {
-    if args.Len() != 1 {
-        return PrintUsageErr(sys, "check requires SCENE")
-    }
+    if args.Len() != 1 { return PrintUsageErr(sys, "check requires SCENE") }
     sc := scenedoc.LoadScene(sys.arena, sys.io, args[0]) else e {
         match e {
             OutOfMemory {
@@ -154,7 +155,7 @@ CmdCheck(sys: &System, args: []str): int {
             }
             _ {
                 msg := FormatSceneError(sys.arena, e) else { "scene error" }
-                _ = sys.PrintErr("scene: {p}: {m}\n", (p: args[0], m: msg)) else {}
+                _ = sys.PrintErr("scene: {p}: {msg}\n", (p: args[0])) else {}
             }
         }
         return ExitFail
@@ -189,9 +190,7 @@ CmdProbe(sys: &System, args: []str): int {
     for i < args.Len() {
         a := args[i]
         if a.Eq(&"--backend") {
-            if i + 1 >= args.Len() {
-                return PrintUsageErr(sys, "--backend requires a value")
-            }
+            if i + 1 >= args.Len() { return PrintUsageErr(sys, "--backend requires a value") }
             if b := ParseBackend(args[i + 1]) {
                 backend = b
             } else {
@@ -212,24 +211,27 @@ CmdProbe(sys: &System, args: []str): int {
     ads := gpu.Adapters(sys.arena, sys.io, backend) else e {
         match e {
             gpu.Unsupported {
-                _ = sys.Print("probe: shaders={ns} adapters=unsupported\n", (ns: n_sh)) else {}
+                _ = sys.Print("probe: shaders={n_sh} adapters=unsupported\n") else {}
                 return ExitOk
             }
             _ {
-                _ = sys.PrintErr("scene: probe failed: {m}\n", (m: FormatGpuError(sys.arena, e))) else {}
+                _ = sys.PrintErr(
+                    "scene: probe failed: {m}\n",
+                    (m: FormatGpuError(sys.arena, e)),
+                ) else {}
                 return ExitFail
             }
         }
     }
     // The counts depend on the machine, so they print only with --list.
     word := if ads.Len() > 0 { "available" } else { "none" }
-    _ = sys.Print("probe: shaders={ns} adapters={w}\n", (ns: n_sh, w: word)) else {}
+    _ = sys.Print("probe: shaders={n_sh} adapters={word}\n") else {}
     if list {
         for k in 0..ads.Len() {
             ad := &ads[k]
-            kind := if ad.kind == gpu.AdapterKind.Software { "software" } else { "hardware" }
-            be := if ad.id.backend == gpu.Backend.Vulkan { "vulkan" } else { "d3d12" }
-            _ = sys.Print("  {b} {k} {n}\n", (b: be, k: kind, n: ad.name)) else {}
+            kind := if ad.kind == .Software { "software" } else { "hardware" }
+            be := if ad.id.backend == .Vulkan { "vulkan" } else { "d3d12" }
+            _ = sys.Print("  {be} {kind} {ad.name}\n") else {}
         }
     }
     return ExitOk
@@ -239,9 +241,7 @@ CmdProbe(sys: &System, args: []str): int {
 // tolerance without a neighbour within it, and at most 0.1 % of pixels over
 // it (0.5 % after an MSAA resolve, whose sample positions differ).
 WithinTolerance(diff: image.Difference, msaa: int): bool {
-    if diff.isolated > 0 {
-        return false
-    }
+    if diff.isolated > 0 { return false }
     per_mille_x10 := if msaa > 1 { 5 } else { 1 }
     return diff.over * 1000 <= diff.pixels * per_mille_x10
 }
@@ -262,39 +262,33 @@ RenderAndCompare(
     }
     msgs := try r.TakeMessages(sys.arena)
     for i in 0..msgs.Len() {
-        if msgs[i].severity == gpu.Severity.Error {
+        if msgs[i].severity == .Error {
             _ = sys.PrintErr("gpu msg: {t}\n", (t: msgs[i].text)) else {}
         }
     }
     leaks := r.Close(sys.io)
     if leaks.native != 0 || leaks.errors != 0 {
-        _ = sys.PrintErr("scene: leaks native={n} errors={e} warnings={w}\n", (n: leaks.native, e: leaks.errors, w: leaks.warnings)) else {}
-        fail gpu.Invalid(misuse: gpu.Misuse.DebugLayer, at: leaks.native + leaks.errors)
+        _ = sys.PrintErr("scene: leaks native={leaks.native} errors={leaks.errors} warnings={leaks.warnings}\n") else {}
+        fail gpu.Invalid(misuse: .DebugLayer, at: leaks.native + leaks.errors)
     }
     return img
 }
 
 ImageHasContent(img: &image.Image): bool {
-    if img.width <= 0 || img.height <= 0 || img.data.Len() < 4 {
-        return false
-    }
+    if img.width <= 0 || img.height <= 0 || img.data.Len() < 4 { return false }
     r0 := img.data[0]
     g0 := img.data[1]
     b0 := img.data[2]
     n := img.width * img.height
     for i in 1..n {
         o := i * 4
-        if img.data[o] != r0 || img.data[o + 1] != g0 || img.data[o + 2] != b0 {
-            return true
-        }
+        if img.data[o] != r0 || img.data[o + 1] != g0 || img.data[o + 2] != b0 { return true }
     }
     return false
 }
 
 CmdRender(sys: &System, args: []str): int {
-    if args.Len() < 2 {
-        return PrintUsageErr(sys, "render requires SCENE OUT")
-    }
+    if args.Len() < 2 { return PrintUsageErr(sys, "render requires SCENE OUT") }
     scene_path := args[0]
     out_path := args[1]
     var opts := renderer.DefaultRenderOptions
@@ -308,20 +302,23 @@ CmdRender(sys: &System, args: []str): int {
         a := args[i]
         if a.Eq(&"--backend") {
             if i + 1 >= args.Len() { return PrintUsageErr(sys, "--backend requires a value") }
-            if b := ParseBackend(args[i + 1]) { opts.backend = b } else { return PrintUsageErr(sys, "unknown backend") }
+            if b := ParseBackend(args[i + 1]) { opts.backend = b } else { return PrintUsageErr(
+                sys,
+                "unknown backend",
+            ) }
             i += 2
         } else if a.Eq(&"--warp") {
             opts.software = true
             i += 1
         } else if a.Eq(&"--strict") {
-            opts.debug = gpu.DebugMode.Strict
+            opts.debug = .Strict
             i += 1
         } else if a.Eq(&"--validate") {
-            opts.debug = gpu.DebugMode.Validate
+            opts.debug = .Validate
             i += 1
         } else if a.Eq(&"--frames") {
             if i + 1 >= args.Len() { return PrintUsageErr(sys, "--frames requires N") }
-            n := args[i + 1].ParseInt() else { return PrintUsageErr(sys, "invalid --frames") }
+            n := args[i + 1].ParseInt() else return PrintUsageErr(sys, "invalid --frames")
             if n < 1 || n > 1000 { return PrintUsageErr(sys, "--frames out of range 1..1000") }
             frames = int(n)
             i += 2
@@ -334,7 +331,7 @@ CmdRender(sys: &System, args: []str): int {
             i += 1
         } else if a.Eq(&"--tol") {
             if i + 1 >= args.Len() { return PrintUsageErr(sys, "--tol requires N") }
-            n := args[i + 1].ParseInt() else { return PrintUsageErr(sys, "invalid --tol") }
+            n := args[i + 1].ParseInt() else return PrintUsageErr(sys, "invalid --tol")
             if n < 0 || n > 255 { return PrintUsageErr(sys, "--tol out of range 0..255") }
             tol = int(n)
             i += 2
@@ -345,7 +342,7 @@ CmdRender(sys: &System, args: []str): int {
 
     sc := scenedoc.LoadScene(sys.arena, sys.io, scene_path) else e {
         msg := FormatSceneError(sys.arena, e) else { "scene error" }
-        _ = sys.PrintErr("scene: {p}: {m}\n", (p: scene_path, m: msg)) else {}
+        _ = sys.PrintErr("scene: {scene_path}: {msg}\n") else {}
         return ExitFail
     }
 
@@ -363,7 +360,7 @@ CmdRender(sys: &System, args: []str): int {
         return ExitFail
     }
     fs.WriteAll(sys.io, out_path, png) else {
-        _ = sys.PrintErr("scene: failed writing {p}\n", (p: out_path)) else {}
+        _ = sys.PrintErr("scene: failed writing {out_path}\n") else {}
         return ExitFail
     }
 
@@ -383,11 +380,11 @@ CmdRender(sys: &System, args: []str): int {
 
     if cmp_path.Len() > 0 {
         ref_bytes := fs.ReadBytes(sys.arena, sys.io, cmp_path) else {
-            _ = sys.PrintErr("scene: failed reading reference {p}\n", (p: cmp_path)) else {}
+            _ = sys.PrintErr("scene: failed reading reference {cmp_path}\n") else {}
             return ExitFail
         }
         ref_img := image.DecodePng(sys.arena, ref_bytes, image.DefaultDecodeLimits) else {
-            _ = sys.PrintErr("scene: invalid reference PNG {p}\n", (p: cmp_path)) else {}
+            _ = sys.PrintErr("scene: invalid reference PNG {cmp_path}\n") else {}
             return ExitFail
         }
         diff := image.Compare(&img, &ref_img, tol) else {
@@ -395,17 +392,20 @@ CmdRender(sys: &System, args: []str): int {
             return ExitFail
         }
         if !WithinTolerance(diff, sc.msaa) {
-            _ = sys.PrintErr("scene: compare failed max={m} over={o} isolated={i}\n", (m: diff.max, o: diff.over, i: diff.isolated)) else {}
+            _ = sys.PrintErr("scene: compare failed max={diff.max} over={diff.over} isolated={diff.isolated}\n") else {}
             return ExitFail
         }
     }
 
     if cmp_warp {
         var wopts := renderer.DefaultRenderOptions
-        wopts.backend = gpu.Backend.D3d12
+        wopts.backend = .D3d12
         wopts.software = true
         wimg := RenderAndCompare(sys, &sc, wopts, 1) else e {
-            _ = sys.PrintErr("scene: warp compare failed: {m}\n", (m: FormatGpuError(sys.arena, e))) else {}
+            _ = sys.PrintErr(
+                "scene: warp compare failed: {m}\n",
+                (m: FormatGpuError(sys.arena, e)),
+            ) else {}
             return ExitFail
         }
         diff := image.Compare(&img, &wimg, tol) else {
@@ -413,22 +413,20 @@ CmdRender(sys: &System, args: []str): int {
             return ExitFail
         }
         if !WithinTolerance(diff, sc.msaa) {
-            _ = sys.PrintErr("scene: hw vs warp mismatch max={m} over={o} isolated={i}\n", (m: diff.max, o: diff.over, i: diff.isolated)) else {}
+            _ = sys.PrintErr("scene: hw vs warp mismatch max={diff.max} over={diff.over} isolated={diff.isolated}\n") else {}
             return ExitFail
         }
     }
 
     _ = sys.Print(
-        "rendered {w}x{h} frames={f} msaa={m} shadows={sh} blur={bl} instances={ni}\n",
-        (w: img.width, h: img.height, f: frames, m: sc.msaa, sh: sc.shadows, bl: sc.blur, ni: sc.instances),
+        "rendered {img.width}x{img.height} frames={frames} msaa={sc.msaa} shadows={sc.shadows} blur={sc.blur} instances={ni}\n",
+        (ni: sc.instances),
     ) else {}
     return ExitOk
 }
 
 CmdView(sys: &System, args: []str): int {
-    if args.Len() < 1 {
-        return PrintUsageErr(sys, "view requires SCENE")
-    }
+    if args.Len() < 1 { return PrintUsageErr(sys, "view requires SCENE") }
     scene_path := args[0]
     var opts := renderer.DefaultRenderOptions
     var max_frames := 0
@@ -437,23 +435,31 @@ CmdView(sys: &System, args: []str): int {
         a := args[i]
         if a.Eq(&"--backend") {
             if i + 1 >= args.Len() { return PrintUsageErr(sys, "--backend requires a value") }
-            if b := ParseBackend(args[i + 1]) { opts.backend = b } else { return PrintUsageErr(sys, "unknown backend") }
+            if b := ParseBackend(args[i + 1]) { opts.backend = b } else { return PrintUsageErr(
+                sys,
+                "unknown backend",
+            ) }
             i += 2
         } else if a.Eq(&"--warp") {
             opts.software = true
             i += 1
         } else if a.Eq(&"--validate") {
-            opts.debug = gpu.DebugMode.Validate
+            opts.debug = .Validate
             i += 1
         } else if a.Eq(&"--frames") {
             if i + 1 >= args.Len() { return PrintUsageErr(sys, "--frames requires N") }
-            n := args[i + 1].ParseInt() else { return PrintUsageErr(sys, "invalid --frames") }
+            n := args[i + 1].ParseInt() else return PrintUsageErr(sys, "invalid --frames")
             if n < 1 || n > 100000 { return PrintUsageErr(sys, "--frames out of range 1..100000") }
             max_frames = int(n)
             i += 2
         } else if a.Eq(&"--mode") {
-            if i + 1 >= args.Len() { return PrintUsageErr(sys, "--mode requires fifo|mailbox|immediate") }
-            if pm := ParsePresentMode(args[i + 1]) { opts.present_mode = pm } else { return PrintUsageErr(sys, "unknown present mode") }
+            if i + 1 >= args.Len() {
+                return PrintUsageErr(sys, "--mode requires fifo|mailbox|immediate")
+            }
+            if pm := ParsePresentMode(args[i + 1]) { opts.present_mode = pm } else { return PrintUsageErr(
+                sys,
+                "unknown present mode",
+            ) }
             i += 2
         } else {
             return PrintUsageErr(sys, "unknown view option")
@@ -462,7 +468,7 @@ CmdView(sys: &System, args: []str): int {
 
     sc := scenedoc.LoadScene(sys.arena, sys.io, scene_path) else e {
         msg := FormatSceneError(sys.arena, e) else { "scene error" }
-        _ = sys.PrintErr("scene: {p}: {m}\n", (p: scene_path, m: msg)) else {}
+        _ = sys.PrintErr("scene: {scene_path}: {msg}\n") else {}
         return ExitFail
     }
 
@@ -477,7 +483,10 @@ CmdView(sys: &System, args: []str): int {
     onerr win.Close()
 
     var r := renderer.NewRenderer(sys.heap, sys.io, &sc, opts, some(&win)) else e {
-        _ = sys.PrintErr("scene: renderer init failed: {m}\n", (m: FormatGpuError(sys.arena, e))) else {}
+        _ = sys.PrintErr(
+            "scene: renderer init failed: {m}\n",
+            (m: FormatGpuError(sys.arena, e)),
+        ) else {}
         win.Close()
         return ExitFail
     }
@@ -504,7 +513,7 @@ CmdView(sys: &System, args: []str): int {
                     }
                 }
                 .Button(button, down, x, y, mods: _, id: _) {
-                    if button == window.Button.Left {
+                    if button == .Left {
                         dragging = down
                         last_x = x
                         last_y = y
@@ -524,22 +533,20 @@ CmdView(sys: &System, args: []str): int {
                 }
                 .Key(key, layout: _, scancode: _, down, repeat, mods: _) {
                     if down && !repeat {
-                        if key == window.Key.Escape {
+                        if key == .Escape {
                             running = false
-                        } else if key == window.Key.KeyM {
+                        } else if key == .KeyM {
                             r.ToggleMsaa()
-                        } else if key == window.Key.KeyF {
+                        } else if key == .KeyF {
                             full = !full
-                            _ = win.SetFullscreen(if full { window.Fullscreen.Borderless } else { window.Fullscreen.Windowed }) else {}
+                            _ = win.SetFullscreen(if full { .Borderless } else { .Windowed }) else {}
                         }
                     }
                 }
                 _ {}
             }
         }
-        if !running {
-            break
-        }
+        if !running { break }
         (width, height) := win.Size()
         frame := r.DrawSwapchainFrame(sys.io, width, height, deg) else e {
             _ = sys.PrintErr("scene: frame error: {m}\n", (m: FormatGpuError(sys.arena, e))) else {}
@@ -554,20 +561,20 @@ CmdView(sys: &System, args: []str): int {
                 }
             }
             .Retry {}
-            .Hidden { win.Wait(sys.io) else { break } }
+            .Hidden { win.Wait(sys.io) else break }
         }
         deg += 0.5
     }
 
-    backend := if r.Backend() == gpu.Backend.Vulkan { "vulkan" } else { "d3d12" }
+    backend := if r.Backend() == .Vulkan { "vulkan" } else { "d3d12" }
     leaks := r.Close(sys.io)
     win.Close()
     if leaks.native != 0 || leaks.errors != 0 {
-        _ = sys.PrintErr("scene: leaks native={n} errors={e}\n", (n: leaks.native, e: leaks.errors)) else {}
+        _ = sys.PrintErr("scene: leaks native={leaks.native} errors={leaks.errors}\n") else {}
         return ExitFail
     }
     if max_frames > 0 && status == ExitOk {
-        _ = sys.Print("view: {b} presented {n} frames\n", (b: backend, n: presented)) else {}
+        _ = sys.Print("view: {backend} presented {presented} frames\n") else {}
     }
     return status
 }
@@ -575,29 +582,19 @@ CmdView(sys: &System, args: []str): int {
 export Main(sys: &System): int {
     args := sys.args
     if args.Len() < 2 {
-        _ = sys.Print("{h}", (h: HelpText)) else {}
+        _ = sys.Print("{HelpText}") else {}
         return ExitOk
     }
     cmd := args[1]
     if cmd.Eq(&"help") || cmd.Eq(&"--help") || cmd.Eq(&"-h") {
-        _ = sys.Print("{h}", (h: HelpText)) else {}
+        _ = sys.Print("{HelpText}") else {}
         return ExitOk
     }
     rest := args[2..args.Len()]
-    if cmd.Eq(&"check-shaders") {
-        return CmdCheckShaders(sys)
-    }
-    if cmd.Eq(&"check") {
-        return CmdCheck(sys, rest)
-    }
-    if cmd.Eq(&"probe") {
-        return CmdProbe(sys, rest)
-    }
-    if cmd.Eq(&"render") {
-        return CmdRender(sys, rest)
-    }
-    if cmd.Eq(&"view") {
-        return CmdView(sys, rest)
-    }
+    if cmd.Eq(&"check-shaders") { return CmdCheckShaders(sys) }
+    if cmd.Eq(&"check") { return CmdCheck(sys, rest) }
+    if cmd.Eq(&"probe") { return CmdProbe(sys, rest) }
+    if cmd.Eq(&"render") { return CmdRender(sys, rest) }
+    if cmd.Eq(&"view") { return CmdView(sys, rest) }
     return PrintUsageErr(sys, "unknown command")
 }

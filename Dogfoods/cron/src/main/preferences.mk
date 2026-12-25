@@ -35,9 +35,9 @@ Configure(sys: &System, opts: &Options): WriteError!?Preferences from sys {
             match e {
                 toml.Invalid(problem, line, column, ..) {
                     try sys.PrintErr("cron: {path}:{line}:{column}: {why}\n",
-                        (path, line, column, why: problem.Message()))
+                        (why: problem.Message()))
                 }
-                _ { try sys.PrintErr("cron: {path}: {e}\n", (path, e)) }
+                _ { try sys.PrintErr("cron: {path}: {e}\n") }
             }
             return none
         }
@@ -59,7 +59,7 @@ Configure(sys: &System, opts: &Options): WriteError!?Preferences from sys {
         config.Bind.Int("count", opts.count),
     ]
     layers := config.Layers(file, environment: &environment, arguments: &arguments,
-        unknown: config.Unknown.Reject)
+        unknown: .Reject)
     defaults := Preferences(lock: "cron.lock", log: "cron.log", max_jobs: 16, max_memory: none,
         days: 365, seed: 1, count: 5)
     pref := Preferences.Resolve(sys.arena, &layers, &defaults) else e {
@@ -67,21 +67,18 @@ Configure(sys: &System, opts: &Options): WriteError!?Preferences from sys {
             OutOfMemory { try sys.PrintErr("cron: out of memory\n") }
             config.Invalid(problem, source, field, line, column, ..) {
                 name := Preferences.SettingName(field) else { "setting" }
-                if source == config.Source.File {
+                if source == .File {
                     path := opts.config.Must()
                     try sys.PrintErr("cron: {path}:{line}:{column}: {name}: {why}\n",
-                        (path, line, column, name, why: problem.Message()))
-                } else if source == config.Source.CommandLine {
+                        (why: problem.Message()))
+                } else if source == .CommandLine {
                     match name {
                         "max_jobs" { try sys.PrintErr("cron: --max-jobs is from 1 to 48\n") }
                         "max_memory" { try sys.PrintErr("cron: --max-memory is a number of bytes\n") }
                         "days" { try sys.PrintErr("cron: --days is from 1 to 3660\n") }
                         "count" { try sys.PrintErr("cron: --count is from 1 to 10000\n") }
                         "seed" { try sys.PrintErr("cron: --seed must be nonnegative\n") }
-                        _ { try sys.PrintErr(
-                            "cron: {name}: {why}\n",
-                            (name, why: problem.Message()),
-                        ) }
+                        _ { try sys.PrintErr("cron: {name}: {why}\n", (why: problem.Message())) }
                     }
                 } else {
                     try sys.PrintErr("cron: {layer} {name}: {why}\n",

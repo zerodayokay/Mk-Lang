@@ -100,9 +100,7 @@ export Walker.Next(mut self, a: &Arena, r: mut Reader): Error!?Entry from a {
         try self.Header(r)
         if AllZero(self.block[..]) {
             try self.Header(r)
-            if !AllZero(self.block[..]) {
-                fail BadHeader(offset: at)
-            }
+            if !AllZero(self.block[..]) { fail BadHeader(offset: at) }
             return none
         }
         flag := self.block[156]
@@ -114,28 +112,20 @@ export Walker.Next(mut self, a: &Arena, r: mut Reader): Error!?Entry from a {
             continue
         }
         long = none
-        if flag == b'g' || flag == b'K' {
-            continue
-        }
-        if e.path.Len() > 0 {
-            return some(e)
-        }
+        if flag == b'g' || flag == b'K' { continue }
+        if e.path.Len() > 0 { return some(e) }
     }
 }
 
 /// Reads the data of a pax extended header or a GNU long name header at
 /// `at`, and gives the name it sets for the next entry, if any.
 Walker.Meta(mut self, a: &Arena, r: mut Reader, flag: u8, at: i64): Error!?str from a {
-    if self.left > i64(MaxMeta) {
-        fail BadHeader(offset: at)
-    }
+    if self.left > i64(MaxMeta) { fail BadHeader(offset: at) }
     data := try a.Slice[u8](Trunc[int](self.left))
     n := try r.ReadAll(data)
     self.offset += i64(n)
     self.left = 0
-    if n != data.Len() {
-        fail Cut(offset: self.offset)
-    }
+    if n != data.Len() { fail Cut(offset: self.offset) }
     name := if flag == b'L' { some(Field(data[..])) } else { try PaxPath(data[..], at) }
     bytes := name else return none
     text := str.From(bytes) else fail BadName(offset: at)
@@ -163,9 +153,7 @@ PaxPath(data: []u8, at: i64): BadHeader!?[]u8 from data {
         for eq < record.Len() && record[eq] != b'=' {
             eq += 1
         }
-        if eq == record.Len() {
-            fail BadHeader(offset: at)
-        }
+        if eq == record.Len() { fail BadHeader(offset: at) }
         if (str.From(record[..eq]) else { "" }) == "path" {
             found = some(record[eq + 1..])
         }
@@ -178,14 +166,10 @@ PaxPath(data: []u8, at: i64): BadHeader!?[]u8 from data {
 /// read. Fails with `Cut` when `r` ends first, and with `r`'s `ReadError`.
 /// O(n); allocates nothing.
 export Walker.Read(mut self, r: mut Reader, buf: mut []u8): Cut|ReadError!int {
-    if self.left == 0 || buf.Len() == 0 {
-        return 0
-    }
+    if self.left == 0 || buf.Len() == 0 { return 0 }
     want := if self.left < i64(buf.Len()) { Trunc[int](self.left) } else { buf.Len() }
     n := try r.Read(mut buf[..want])
-    if n == 0 {
-        fail Cut(offset: self.offset)
-    }
+    if n == 0 { fail Cut(offset: self.offset) }
     self.left -= i64(n)
     self.offset += i64(n)
     return n
@@ -196,18 +180,14 @@ Walker.Skip(mut self, r: mut Reader): Cut|ReadError!void {
     for self.left > 0 {
         want := if self.left < i64(BlockLen) { Trunc[int](self.left) } else { BlockLen }
         n := try r.Read(mut self.block[..want])
-        if n == 0 {
-            fail Cut(offset: self.offset)
-        }
+        if n == 0 { fail Cut(offset: self.offset) }
         self.left -= i64(n)
         self.offset += i64(n)
     }
     if self.pad > 0 {
         n := try r.ReadAll(mut self.block[..self.pad])
         self.offset += i64(n)
-        if n != self.pad {
-            fail Cut(offset: self.offset)
-        }
+        if n != self.pad { fail Cut(offset: self.offset) }
         self.pad = 0
     }
 }
@@ -216,17 +196,13 @@ Walker.Skip(mut self, r: mut Reader): Cut|ReadError!void {
 Walker.Header(mut self, r: mut Reader): Cut|ReadError!void {
     n := try r.ReadAll(mut self.block[..])
     self.offset += i64(n)
-    if n != BlockLen {
-        fail Cut(offset: self.offset)
-    }
+    if n != BlockLen { fail Cut(offset: self.offset) }
 }
 
 /// Whether every byte of `b` is zero.
 AllZero(b: []u8): bool {
     for x in b {
-        if x != 0 {
-            return false
-        }
+        if x != 0 { return false }
     }
     return true
 }
@@ -245,14 +221,12 @@ Parse(
     for i, x in b {
         sum += if i >= 148 && i < 156 { u64(b' ') } else { u64(x) }
     }
-    if try Octal(b[148..156], offset) != sum {
-        fail BadHeader(offset)
-    }
+    if try Octal(b[148..156], offset) != sum { fail BadHeader(offset) }
     kind := match b[156] {
         b'0' | 0 | b'7' { Kind.File }
-        b'5' { Kind.Dir }
-        b'1' | b'2' { Kind.Link }
-        _ { Kind.Other }
+        b'5' { .Dir }
+        b'1' | b'2' { .Link }
+        _ { .Other }
     }
     mode := Trunc[u32](try Octal(b[100..108], offset)) & 0o7777
     size := Cast[i64](try Octal(b[124..136], offset))
@@ -265,7 +239,7 @@ Parse(
     } else if prefix.Len() > 0 {
         text := str.From(prefix) else fail BadName(offset)
         rest := str.From(name) else fail BadName(offset)
-        try a.Fmt("{text}/{rest}", (text, rest))
+        try a.Fmt("{text}/{rest}")
     } else {
         text := str.From(name) else fail BadName(offset)
         try a.Dup(text)
@@ -276,15 +250,13 @@ Parse(
     for full.EndsWith("/") {
         full = full[..full.Len() - 1]
     }
-    if full != "." && full.Len() > 0 && !archive.SafePath(full) {
-        fail BadName(offset)
-    }
+    if full != "." && full.Len() > 0 && !archive.SafePath(full) { fail BadName(offset) }
     path := if full == "." { "" } else { full }
     entry := Entry(
         path,
         kind,
         mode,
-        size: if kind == Kind.File { size } else { 0 },
+        size: if kind == .File { size } else { 0 },
         modified,
     )
     return (entry, stored: size)
@@ -293,9 +265,7 @@ Parse(
 /// The bytes of a text field up to its first zero byte.
 Field(b: []u8): []u8 from b {
     for i, x in b {
-        if x == 0 {
-            return b[..i]
-        }
+        if x == 0 { return b[..i] }
     }
     return b
 }
@@ -310,17 +280,13 @@ Octal(b: []u8, offset: i64): BadHeader!u64 {
     var n: u64 = 0
     var digits := 0
     for i < b.Len() && b[i] >= b'0' && b[i] <= b'7' {
-        if digits == 21 {
-            fail BadHeader(offset)
-        }
+        if digits == 21 { fail BadHeader(offset) }
         n = n * 8 + u64(b[i] - b'0')
         digits += 1
         i += 1
     }
     for i < b.Len() {
-        if b[i] != b' ' && b[i] != 0 {
-            fail BadHeader(offset)
-        }
+        if b[i] != b' ' && b[i] != 0 { fail BadHeader(offset) }
         i += 1
     }
     return n

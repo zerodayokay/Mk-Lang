@@ -97,7 +97,14 @@ Apply(a: &Arena into stack, stack: mut List[big.Int], tok: Token, max_bits: int)
 }
 
 // The two-operand words, x below y on the stack.
-Binary(a: &Arena into stack, stack: mut List[big.Int], tok: Token, x: &big.Int, y: &big.Int, max_bits: int): Error!void {
+Binary(
+    a: &Arena into stack,
+    stack: mut List[big.Int],
+    tok: Token,
+    x: &big.Int,
+    y: &big.Int,
+    max_bits: int,
+): Error!void {
     c := tok.column
     match tok.text {
         "+" {
@@ -128,9 +135,7 @@ Binary(a: &Arena into stack, stack: mut List[big.Int], tok: Token, x: &big.Int, 
         }
         "inv" {
             try NonZero(c, y)
-            r := try x.ModInverse(a, y) else {
-                fail NoInverse(column: c)
-            }
+            r := try x.ModInverse(a, y) else fail NoInverse(column: c)
             try stack.Push(r)
         }
         "^" {
@@ -171,7 +176,13 @@ Binary(a: &Arena into stack, stack: mut List[big.Int], tok: Token, x: &big.Int, 
 }
 
 // The one-operand words.
-Unary(a: &Arena into stack, stack: mut List[big.Int], tok: Token, x: &big.Int, max_bits: int): Error!void {
+Unary(
+    a: &Arena into stack,
+    stack: mut List[big.Int],
+    tok: Token,
+    x: &big.Int,
+    max_bits: int,
+): Error!void {
     c := tok.column
     match tok.text {
         "neg" {
@@ -185,9 +196,7 @@ Unary(a: &Arena into stack, stack: mut List[big.Int], tok: Token, x: &big.Int, m
             }
         }
         "sqrt" {
-            if x.Sign() < 0 {
-                fail NegativeSquareRoot(column: c)
-            }
+            if x.Sign() < 0 { fail NegativeSquareRoot(column: c) }
             try stack.Push(try x.Sqrt(a))
         }
         "sign" {
@@ -210,20 +219,22 @@ Unary(a: &Arena into stack, stack: mut List[big.Int], tok: Token, x: &big.Int, m
 
 /// Fits fails with ResultTooLarge when a result of bits bits passes limit.
 Fits(column: int, bits: int, limit: int): ResultTooLarge!void {
-    if bits > limit {
-        fail ResultTooLarge(column: column, bits: bits, limit: limit)
-    }
+    if bits > limit { fail ResultTooLarge(column, bits, limit) }
 }
 
 NonZero(column: int, y: &big.Int): DivisionByZero!void {
-    if y.Sign() == 0 {
-        fail DivisionByZero(column: column)
-    }
+    if y.Sign() == 0 { fail DivisionByZero(column) }
 }
 
 // Nonzero operands with m and n bits produce m + n - 1 or m + n bits.
 // At the boundary only the actual product can decide whether it fits.
-Product(a: &Arena, column: int, x: &big.Int, y: &big.Int, max_bits: int): OutOfMemory|ResultTooLarge!big.Int from a {
+Product(
+    a: &Arena,
+    column: int,
+    x: &big.Int,
+    y: &big.Int,
+    max_bits: int,
+): OutOfMemory|ResultTooLarge!big.Int from a {
     if x.Sign() != 0 && y.Sign() != 0 {
         try Fits(column, x.BitLen() + y.BitLen() - 1, max_bits)
     }
@@ -257,12 +268,8 @@ Pow(a: &Arena, column: int, x: &big.Int, e: &big.Int, max_bits: int): Error!big.
 /// ModPow is x^e mod |m|; a negative e takes the inverse of x first.
 ModPow(a: &Arena, column: int, x: &big.Int, e: &big.Int, m: &big.Int): Error!big.Int from a {
     try NonZero(column, m)
-    if e.Sign() >= 0 {
-        return try x.ModPow(a, e, m)
-    }
-    inv := try x.ModInverse(a, m) else {
-        fail NoInverse(column: column)
-    }
+    if e.Sign() >= 0 { return try x.ModPow(a, e, m) }
+    inv := try x.ModInverse(a, m) else fail NoInverse(column)
     pos := try e.Neg(a)
     return try inv.ModPow(a, &pos, m)
 }
@@ -281,9 +288,7 @@ Factorial(a: &Arena, column: int, n: int, max_bits: int): Error!big.Int from a {
 Fibonacci(a: &Arena, column: int, n: int, max_bits: int): Error!big.Int from a {
     var x := try big.FromI64(a, 0)
     var y := try big.FromI64(a, 1)
-    if n == 0 {
-        return x
-    }
+    if n == 0 { return x }
     for _ in 1..n {
         next := try x.Add(a, &y)
         try Fits(column, next.BitLen(), max_bits)

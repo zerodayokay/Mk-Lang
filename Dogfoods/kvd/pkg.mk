@@ -5,12 +5,6 @@
 
 const Package = pkg.Package(
     name: "kvd",
-    bins: [pkg.Bin(name: "kvd", root: "src/main", link_script: "", cpu: "", subsystem: "console")],
-    deps: [],
-    c_sources: [],
-    c_imports: [],
-    asm_sources: [],
-    targets: [],
+    bins: [pkg.Bin(name: "kvd", root: "src/main", subsystem: "console")],
     unsafe_modules: ["src/snap"],
-    links: [],
 )

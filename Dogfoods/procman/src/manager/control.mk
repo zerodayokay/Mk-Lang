@@ -29,12 +29,12 @@ export Control.Stop(&self, s: &Scope, r: StopReason) {
 /// Why procman stopped: `Finished` unless a stop was recorded.
 export Control.Reason(&self): StopReason {
     return match self.stop_code.Load(atomic.SeqCst) {
-        2 { StopReason.MainEnded }
-        3 { StopReason.Interrupt }
-        4 { StopReason.Terminate }
-        5 { StopReason.Hangup }
-        6 { StopReason.Timeout }
-        _ { StopReason.Finished }
+        2 { .MainEnded }
+        3 { .Interrupt }
+        4 { .Terminate }
+        5 { .Hangup }
+        6 { .Timeout }
+        _ { .Finished }
     }
 }
 
@@ -61,8 +61,8 @@ export WatchSignal(s: &Scope, io: Io, sig: proc.Signal, c: &Control) {
     proc.WaitSignal(io, sig) else return
     reason := match sig {
         .Interrupt { StopReason.Interrupt }
-        .Terminate { StopReason.Terminate }
-        .Hangup { StopReason.Hangup }
+        .Terminate { .Terminate }
+        .Hangup { .Hangup }
         _ {
             Panic("proc.Signal gained a member this match does not handle")
         }
@@ -73,5 +73,5 @@ export WatchSignal(s: &Scope, io: Io, sig: proc.Signal, c: &Control) {
 /// A task that stops everything after `ms` milliseconds.
 export StopAfter(s: &Scope, io: Io, ms: i64, c: &Control) {
     io.Sleep(time.Millis(ms)) else return
-    c.Stop(s, StopReason.Timeout)
+    c.Stop(s, .Timeout)
 }

@@ -16,16 +16,14 @@ import c.sqlite3
 export Register(): ?str {
     // sqlite3_auto_extension can implicitly initialize SQLite, after
     // which the process cannot install its mutex callbacks.
-    sqlite.Initialize() else { return none }
+    sqlite.Initialize() else return none
     var rc: i32 = 0
     var name := ""
     unsafe "notes_register_normtext only calls sqlite3_auto_extension, and notes_normtext_name returns a static NUL-terminated string" {
         rc = normtext.notes_register_normtext()
         name = str.FromC(normtext.notes_normtext_name())
     }
-    if rc != 0 {
-        return none
-    }
+    if rc != 0 { return none }
     return some(name)
 }
 

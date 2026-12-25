@@ -41,7 +41,7 @@ gen derive.Hash(ClientId)
 
 impl Format for ClientId {
     Format(&self, w: mut Writer): WriteError!void {
-        try Print(w, "{a}/{s}", (a: self.account, s: self.serial))
+        try Print(w, "{self.account}/{self.serial}")
     }
 }
 
@@ -124,13 +124,13 @@ export Reject.Code(self): int {
 /// The Reject with dense index `code`; code must be below RejectKinds.
 export RejectOf(code: int): Reject {
     return match code {
-        0 { Reject.Duplicate }
-        1 { Reject.Halted }
-        2 { Reject.Unknown }
-        3 { Reject.AlreadyDone }
-        4 { Reject.NoLiquidity }
-        5 { Reject.BadQuantity }
-        _ { Reject.NothingToBust }
+        0 { .Duplicate }
+        1 { .Halted }
+        2 { .Unknown }
+        3 { .AlreadyDone }
+        4 { .NoLiquidity }
+        5 { .BadQuantity }
+        _ { .NothingToBust }
     }
 }
 
@@ -148,12 +148,12 @@ export WritePrice(w: mut Writer, ticks: i64): WriteError!void {
 export PriceText(a: &Arena, ticks: i64): OutOfMemory!str from a {
     sign := if ticks < 0 { "-" } else { "" }
     t := if ticks < 0 { -ticks } else { ticks }
-    return try a.Fmt("{sign}{whole}.{cents:02}", (sign, whole: t / 100, cents: t % 100))
+    return try a.Fmt("{sign}{whole}.{cents:02}", (whole: t / 100, cents: t % 100))
 }
 
 /// The side an order of `side` trades against.
 export Side.Other(self): Side {
-    return if self == Side.Buy { Side.Sell } else { Side.Buy }
+    return if self == .Buy { .Sell } else { .Buy }
 }
 
 test "a price prints with two places" (sys: &System) {

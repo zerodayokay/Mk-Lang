@@ -14,19 +14,17 @@ Dispatch(
     ticket: mem.DomainHandle[Ticket, int],
     id: mem.Handle[int],
 ): mem.Outcome[int, int] {
-    pending := tickets.Get(ticket) else {
-        return mem.Outcome[int, int].New(mem.Completion.Failure(reason: 1))
-    }
+    pending := tickets.Get(ticket) else return mem.Outcome[int, int].New(.Failure(reason: 1))
     weight := *pending
     Assert(tickets.Free(ticket))
     Assert(tickets.Get(ticket).IsNone())
     if weight == 0 {
         Assert(live.Remove(id))
-        return mem.Outcome[int, int].New(mem.Completion.Canceled)
+        return mem.Outcome[int, int].New(.Canceled)
     }
     value := live.Take(id).Must()
     Assert(weight == value)
-    return mem.Outcome[int, int].New(mem.Completion.Success(value))
+    return mem.Outcome[int, int].New(.Success(value))
 }
 
 CloseShift(sys: &System, a: &Alloc, ar: &Arena, weights: []int, picks: []int): Problem!void {
@@ -52,9 +50,7 @@ CloseShift(sys: &System, a: &Alloc, ar: &Arena, weights: []int, picks: []int): P
     var duplicate := 0
     var canceled := 0
     for i in picks {
-        if i >= refs.Len() {
-            fail Invalid
-        }
+        if i >= refs.Len() { fail Invalid }
         result := Dispatch(mut live, mut tickets, refs[i], ids[i])
         match result.Take() {
             .Success(value) { shipped += value }
@@ -77,11 +73,8 @@ CloseShift(sys: &System, a: &Alloc, ar: &Arena, weights: []int, picks: []int): P
         held += *value
     }
     Assert(held + repack + shipped == gross)
-    try sys.Print(
-        "sent {shipped} duplicate {duplicate} canceled {canceled}\n",
-        (shipped, duplicate, canceled),
-    )
-    try sys.Print("empty {empty} repack {repack} held {held}\n", (empty, repack, held))
+    try sys.Print("sent {shipped} duplicate {duplicate} canceled {canceled}\n")
+    try sys.Print("empty {empty} repack {repack} held {held}\n")
     if live.Len() == 0 {
         live.FreeEmpty(a)
     } else {

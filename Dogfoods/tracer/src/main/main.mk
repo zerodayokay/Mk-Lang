@@ -61,7 +61,7 @@ export Main(sys: &System): WriteError!int {
     o := Parse(sys.arena, sys.args[1..]) else e {
         match e {
             Usage(arg, problem) {
-                try sys.PrintErr("tracer: argument {arg}: {p}\n", (arg, p: problem.Text()))
+                try sys.PrintErr("tracer: argument {arg}: {p}\n", (p: problem.Text()))
             }
             OutOfMemory {
                 try sys.PrintErr("tracer: out of memory\n")
@@ -84,17 +84,13 @@ export Main(sys: &System): WriteError!int {
             return ExitUsage
         }
         _ {
-            try sys.PrintErr(
-                "tracer: unknown command {c}\nrun tracer --help for usage\n",
-                (c: o.command),
-            )
+            try sys.PrintErr("tracer: unknown command {o.command}\nrun tracer --help for usage\n")
             return ExitUsage
         }
     }
     if o.positional.Len() != want {
         try sys.PrintErr(
-            "tracer: {c} takes {want} arguments\nrun tracer --help for usage\n",
-            (c: o.command, want),
+            "tracer: {o.command} takes {want} arguments\nrun tracer --help for usage\n",
         )
         return ExitUsage
     }
@@ -108,7 +104,7 @@ export Main(sys: &System): WriteError!int {
 
 // The image encoding the options choose.
 Encoding(o: &Options): ppm.Encoding {
-    return if o.ascii { ppm.Encoding.Ascii } else if o.wide { ppm.Encoding.Binary16 } else { ppm.Encoding.Binary8 }
+    return if o.ascii { .Ascii } else if o.wide { .Binary16 } else { .Binary8 }
 }
 
 // Encodes, reports and writes an image; the status Main returns.
@@ -125,8 +121,6 @@ Finish(sys: &System, o: &Options, width: int, height: int, pixels: []f64): Write
         mut err,
         "{width}x{height} ({aw}:{ah}), {n} bytes, fnv1a {sum:016x}\n",
         (
-            width,
-            height,
             aw: Cast[u64](width) / g,
             ah: Cast[u64](height) / g,
             n: file.Len(),
@@ -135,14 +129,14 @@ Finish(sys: &System, o: &Options, width: int, height: int, pixels: []f64): Write
     )
     if seed := o.seed {
         Simulate(sys.arena, seed, o.fault, path, file) else e {
-            try sys.PrintErr("tracer: {path}: {e} on the simulated disk\n", (path, e))
+            try sys.PrintErr("tracer: {path}: {e} on the simulated disk\n")
             return ExitInput
         }
-        try sys.PrintErr("simulated disk: {path} is whole or absent after a crash\n", (path))
+        try sys.PrintErr("simulated disk: {path} is whole or absent after a crash\n")
         return 0
     }
     Save(sys, sys.arena, path, file) else e {
-        try sys.PrintErr("tracer: {path}: {e}\n", (path, e))
+        try sys.PrintErr("tracer: {path}: {e}\n")
         return ExitInput
     }
     return 0
@@ -170,21 +164,14 @@ RenderIn(sys: &System, a: &Alloc, o: &Options, limit: int): WriteError!int {
     defer s.Free(a)
     var loader := scene.Loader(file: "", line: 0)
     loader.Load(a, sys.arena, sys.io, o.positional[0], mut s) else e {
-        match e {
-            OutOfMemory {
-                try sys.PrintErr(
-                    "tracer: {f}: out of memory (--mem-limit {limit})\n",
-                    (f: loader.file, limit),
-                )
-                return ExitMemory
-            }
-            _ {
-            }
+        if e is OutOfMemory {
+            try sys.PrintErr("tracer: {loader.file}: out of memory (--mem-limit {limit})\n")
+            return ExitMemory
         }
         if loader.line > 0 {
-            try sys.PrintErr("tracer: {f}:{l}: {e}\n", (f: loader.file, l: loader.line, e))
+            try sys.PrintErr("tracer: {loader.file}:{loader.line}: {e}\n")
         } else {
-            try sys.PrintErr("tracer: {f}: {e}\n", (f: loader.file, e))
+            try sys.PrintErr("tracer: {loader.file}: {e}\n")
         }
         return ExitInput
     }
@@ -195,11 +182,11 @@ RenderIn(sys: &System, a: &Alloc, o: &Options, limit: int): WriteError!int {
     g := grid.Grid.Build(a, s.tris.Items(), res) else e {
         match e {
             OutOfMemory {
-                try sys.PrintErr("tracer: grid: out of memory (--mem-limit {limit})\n", (limit))
+                try sys.PrintErr("tracer: grid: out of memory (--mem-limit {limit})\n")
                 return ExitMemory
             }
             _ {
-                try sys.PrintErr("tracer: grid: {e}\n", (e))
+                try sys.PrintErr("tracer: grid: {e}\n")
             }
         }
         return ExitInput
@@ -240,7 +227,7 @@ RenderIn(sys: &System, a: &Alloc, o: &Options, limit: int): WriteError!int {
 PlotCommand(sys: &System, o: &Options): WriteError!int {
     src := o.positional[0]
     e := plot.Parse(sys.arena, src) else err {
-        try sys.PrintErr("tracer: expression: {err}\n  {src}\n", (err, src))
+        try sys.PrintErr("tracer: expression: {err}\n  {src}\n")
         return ExitInput
     }
     if !(o.to > o.from) {
@@ -273,7 +260,7 @@ PlotCommand(sys: &System, o: &Options): WriteError!int {
                 return ExitMemory
             }
             _ {
-                try sys.PrintErr("tracer: plot: {err}\n", (err))
+                try sys.PrintErr("tracer: plot: {err}\n")
                 return ExitInput
             }
         }
@@ -282,8 +269,6 @@ PlotCommand(sys: &System, o: &Options): WriteError!int {
     try sys.PrintErr(
         "y = {src} in {kind} over [{from}, {to}]: y in [{lo}, {hi}], grid step {st}, {m} samples not finite\n",
         (
-            src,
-            kind,
             from: o.from,
             to: o.to,
             lo: sum.low,
@@ -297,15 +282,11 @@ PlotCommand(sys: &System, o: &Options): WriteError!int {
 
 // The `table` command.
 TableCommand(sys: &System, o: &Options): WriteError!int {
-    width := if o.single && !o.double { plot.Width.F32 } else if o.double && !o.single { plot.Width.F64 } else { plot.Width.Both }
+    width := if o.single && !o.double { plot.Width.F32 } else if o.double && !o.single { .F64 } else { .Both }
     for name in &o.positional {
-        match plot.Find(*name) {
-            .None | .Constant {
-                try sys.PrintErr("tracer: table: no function {n}\n", (n: *name))
-                return ExitUsage
-            }
-            _ {
-            }
+        if plot.Find(*name) is .None | .Constant {
+            try sys.PrintErr("tracer: table: no function {n}\n", (n: *name))
+            return ExitUsage
         }
     }
     var out := sys.Stdout()

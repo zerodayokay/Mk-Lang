@@ -33,15 +33,31 @@ export struct Answer {
 /// Sends one request to `base` (`http://host:port`) and returns the reply,
 /// gunzipping a gzip body. `attempts` connection refusals are retried 20 ms
 /// apart, for a server that is still starting. The reply lives in `a`.
-export Call(a: &Arena into a, io: Io, base: str, method: str, path: str, body: str, attempts: int): Error!Answer from a {
-    url := try a.Fmt("{base}{path}", (base, path))
+export Call(
+    a: &Arena into a,
+    io: Io,
+    base: str,
+    method: str,
+    path: str,
+    body: str,
+    attempts: int,
+): Error!Answer from a {
+    url := try a.Fmt("{base}{path}")
     headers := [
         http.Header(name: "Accept-Encoding", value: "gzip"),
         http.Header(name: "Content-Type", value: "application/json"),
     ]
     var left := attempts
     for {
-        reply: http.Reply = http.Fetch(a, io, method, url, headers[..], body.AsBytes(), MaxReply) else e {
+        reply: http.Reply = http.Fetch(
+            a,
+            io,
+            method,
+            url,
+            headers[..],
+            body.AsBytes(),
+            MaxReply,
+        ) else e {
             if left > 1 && Refused(e) {
                 left -= 1
                 try io.Sleep(time.Millis(20))
@@ -57,23 +73,20 @@ export Call(a: &Arena into a, io: Io, base: str, method: str, path: str, body: s
                 gzipped = true
             }
         }
-        text := str.From(data) else { fail NotText }
-        return Answer(status: reply.status, body: text, gzipped: gzipped, wire: reply.body.Len())
+        text := str.From(data) else fail NotText
+        return Answer(status: reply.status, body: text, gzipped, wire: reply.body.Len())
     }
 }
 
 // Whether e means nothing listens yet.
 Refused(e: http.Error): bool {
-    return match e {
-        net.Refused { true }
-        _ { false }
-    }
+    return e is net.Refused
 }
 
 /// The `message` member of a problem body, or the body itself when it is not one.
 export ProblemText(a: &Arena, body: str into a): str from a, body {
-    v := json.ParseDom(a, body) else { return body }
-    m := v.Get("message") else { return body }
-    s := m.Str() else { return body }
+    v := json.ParseDom(a, body) else return body
+    m := v.Get("message") else return body
+    s := m.Str() else return body
     return a.Dup(s) else { body }
 }

@@ -80,9 +80,7 @@ export Stats.Connected(&self): i64 {
     var seen := self.peak.Load(atomic.Acquire)
     for seen < now {
         r := self.peak.CompareExchangeWeak(seen, now, atomic.AcqRel, atomic.Acquire)
-        if r.ok {
-            break
-        }
+        if r.ok { break }
         seen = r.value
     }
     return id
@@ -124,9 +122,7 @@ export Stats.ResetTraffic(&self): Traffic {
 /// made the move; the flag word records it too.
 export Stats.BeginDrain(&self): bool {
     r := self.state.CompareExchange(Running, Draining, atomic.SeqCst, atomic.SeqCst)
-    if !r.ok {
-        return false
-    }
+    if !r.ok { return false }
     _ = self.flags.FetchOr(FlagDraining, atomic.AcqRel)
     self.shutting.Store(true)
     atomic.Fence(atomic.SeqCst)

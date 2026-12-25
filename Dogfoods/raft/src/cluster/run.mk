@@ -54,7 +54,34 @@ export struct Stats {
 
 /// Every count zero. O(1).
 export Stats.Zero(): Stats {
-    return Stats(sent: 0, dropped: 0, delayed: 0, duplicated: 0, corrupted: 0, rejected: 0, faults: 0, delivered: 0, overflowed: 0, handled: 0, late: 0, lost: 0, held: 0, elections: 0, term: 0, commit: 0, partitions: 0, steps: 0, repoints: 0, leaders: 0, checksum: 0, configured: false, saved: 0, unsaved: 0, muted: 0, restored: 0)
+    return Stats(
+        sent: 0,
+        dropped: 0,
+        delayed: 0,
+        duplicated: 0,
+        corrupted: 0,
+        rejected: 0,
+        faults: 0,
+        delivered: 0,
+        overflowed: 0,
+        handled: 0,
+        late: 0,
+        lost: 0,
+        held: 0,
+        elections: 0,
+        term: 0,
+        commit: 0,
+        partitions: 0,
+        steps: 0,
+        repoints: 0,
+        leaders: 0,
+        checksum: 0,
+        configured: false,
+        saved: 0,
+        unsaved: 0,
+        muted: 0,
+        restored: 0,
+    )
 }
 
 // Reads the shared counters once every task has joined; the join already
@@ -100,7 +127,7 @@ export Phase.New(a: &Arena, s: &Settings): OutOfMemory!Phase from a {
     for c in 0..s.clients {
         try clients.Push(Client.New(c, s.nodes, s.keys, s.ops, seeds.U64()))
     }
-    return Phase(history: try history.History.Numbered(a, s.keys), clients: clients, clock: 0, count: 0)
+    return Phase(history: try history.History.Numbered(a, s.keys), clients, clock: 0, count: 0)
 }
 
 /// A node task that could not get memory; the run ends with OutOfMemory.
@@ -128,7 +155,17 @@ const PartitionEvery: i64 = 300_000_000
 /// answering (a crash, or a replay that left its recording), and with
 /// OutOfMemory when h or a is exhausted. O(steps * messages); allocates in
 /// a.
-export Run(a: &Arena, h: &Heap, alloc: &Alloc, io: Io, local: Io, sm: mut sim.Sim, s: &Settings, cfg: &Config, p: mut Phase): Error!Stats {
+export Run(
+    a: &Arena,
+    h: &Heap,
+    alloc: &Alloc,
+    io: Io,
+    local: Io,
+    sm: mut sim.Sim,
+    s: &Settings,
+    cfg: &Config,
+    p: mut Phase,
+): Error!Stats {
     counters := Counters.New()
     var network := try Network.Open(a, alloc, io, cfg, s)
     onerr network.Free(alloc)
@@ -143,11 +180,9 @@ export Run(a: &Arena, h: &Heap, alloc: &Alloc, io: Io, local: Io, sm: mut sim.Si
     for i in 0..s.nodes {
         node_seeds[i] = seeds.U64()
         var n := try raft.Node.New(a, i, s.nodes, s.params, node_seeds[i], base)
-        if s.crash {
-            if d := try Load(a, io, i) {
-                try n.Restore(d.term, d.vote, d.entries.Items())
-                restored += 1
-            }
+        if s.crash, d := try Load(a, io, i) {
+            try n.Restore(d.term, d.vote, d.entries.Items())
+            restored += 1
         }
         try nodes.Push(n)
     }
@@ -172,16 +207,25 @@ export Run(a: &Arena, h: &Heap, alloc: &Alloc, io: Io, local: Io, sm: mut sim.Si
     scope tasks := local.Scope() {
         if s.tasks {
             for i in 0..s.nodes {
-                tasks.go NodeTask(h, local, &lanes, i, *s, node_seeds[i], &once, &ready, &counters, &hint)
+                tasks.go NodeTask(
+                    h,
+                    local,
+                    &lanes,
+                    i,
+                    *s,
+                    node_seeds[i],
+                    &once,
+                    &ready,
+                    &counters,
+                    &hint,
+                )
             }
             _ = try ready.Wait(local)
         }
         for {
             now := base + time.Now(io).Since(t0).Nanos()
             p.clock = now
-            if now >= s.duration.Nanos() || Finished(&p.clients) {
-                break
-            }
+            if now >= s.duration.Nanos() || Finished(&p.clients) { break }
             stats.steps += 1
             if s.partitions && now >= next_partition {
                 network.Partition()
@@ -203,7 +247,17 @@ export Run(a: &Arena, h: &Heap, alloc: &Alloc, io: Io, local: Io, sm: mut sim.Si
                 }
             }
             if s.crash {
-                try Persist(a, alloc, io, sm, mut network, nodes.ItemsMut(), mut unsaved, mut outbox, &counters)
+                try Persist(
+                    a,
+                    alloc,
+                    io,
+                    sm,
+                    mut network,
+                    nodes.ItemsMut(),
+                    mut unsaved,
+                    mut outbox,
+                    &counters,
+                )
             }
             leader := hint.Read().leader
             if leader >= 0 && Repoint(&counters, leader) {
@@ -252,13 +306,21 @@ export const Downtime: time.Duration = time.Millis(500)
 // sends nothing until a save succeeds: its replies would promise what a
 // crash could take back. Fails with Canceled, which ends the phase, and
 // with OutOfMemory.
-Persist(a: &Arena, alloc: &Alloc, io: Io, sm: mut sim.Sim, network: mut Network, nodes: mut []raft.Node, unsaved: mut [raft.MaxNodes]bool, outbox: mut coll.HeapDeque[raft.Msg], c: &Counters): fs.Error|OutOfMemory!void {
+Persist(
+    a: &Arena,
+    alloc: &Alloc,
+    io: Io,
+    sm: mut sim.Sim,
+    network: mut Network,
+    nodes: mut []raft.Node,
+    unsaved: mut [raft.MaxNodes]bool,
+    outbox: mut coll.HeapDeque[raft.Msg],
+    c: &Counters,
+): fs.Error|OutOfMemory!void {
     for i in 0..nodes.Len() {
-        if !nodes[i].TakeDirty() && !unsaved[i] {
-            continue
-        }
+        if !nodes[i].TakeDirty() && !unsaved[i] { continue }
         if network.faults && network.Roll(5) {
-            sm.FailNext(sim.Op.Sync, sim.Fault.NoSpace)
+            sm.FailNext(.Sync, .NoSpace)
         }
         unsaved[i] = false
         Save(a, io, i, &nodes[i]) else e {
@@ -277,9 +339,7 @@ Persist(a: &Arena, alloc: &Alloc, io: Io, sm: mut sim.Sim, network: mut Network,
         }
     }
     for _ in 0..outbox.Len() {
-        m := outbox.PopFront() else {
-            break
-        }
+        m := outbox.PopFront() else break
         from := int(m.from)
         if from < nodes.Len() && unsaved[from] {
             Count(&c.muted)
@@ -291,23 +351,29 @@ Persist(a: &Arena, alloc: &Alloc, io: Io, sm: mut sim.Sim, network: mut Network,
 
 Finished(clients: &List[Client]): bool {
     for c in clients {
-        if !c.Finished() {
-            return false
-        }
+        if !c.Finished() { return false }
     }
     return true
 }
 
 // One node's step: the messages it was sent, in arrival order, then its
 // timers. A leader publishes itself as the clients' hint.
-StepNode(n: mut raft.Node, a: &Alloc, inbox: mut coll.HeapDeque[raft.Msg], outbox: mut coll.HeapDeque[raft.Msg], c: &Counters, hint: &Hint, now: i64): OutOfMemory!void {
+StepNode(
+    n: mut raft.Node,
+    a: &Alloc,
+    inbox: mut coll.HeapDeque[raft.Msg],
+    outbox: mut coll.HeapDeque[raft.Msg],
+    c: &Counters,
+    hint: &Hint,
+    now: i64,
+): OutOfMemory!void {
     for m := inbox.PopFront() {
         try n.Handle(a, outbox, &m, now)
         Count(&c.handled)
         Fold(c, m.term, u8(m.kind))
     }
     try n.Tick(a, outbox, now)
-    leads := n.CurrentRole() == raft.Role.Leader
+    leads := n.CurrentRole() == .Leader
     MarkLeader(c, n.Number(), leads)
     RaiseTerm(c, n.CurrentTerm())
     if leads {

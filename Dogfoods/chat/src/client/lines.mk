@@ -14,9 +14,7 @@ import src.proto
 /// Fails with the reader's error.
 export ReadLine(r: mut Reader, buf: mut []u8): ReadError!?str from buf {
     n := try r.Until(b'\n', buf)
-    if n == 0 {
-        return none
-    }
+    if n == 0 { return none }
     var end := n
     if end > 0 && buf[end - 1] == b'\n' {
         end -= 1
@@ -53,9 +51,7 @@ Frame(line: str, buf: mut []u8): int {
 /// `buf`. O(n); allocates nothing.
 Unhex(hex: str, buf: mut []u8): ?int {
     n := hex.Len() / 2
-    if hex.Len() % 2 != 0 || n > buf.Len() {
-        return none
-    }
+    if hex.Len() % 2 != 0 || n > buf.Len() { return none }
     for i in 0..n {
         hi := HexDigit(hex.Byte(2 * i)) else return none
         lo := HexDigit(hex.Byte(2 * i + 1)) else return none

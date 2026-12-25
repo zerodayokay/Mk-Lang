@@ -7,15 +7,7 @@ const Package = pkg.Package(
     bins: [pkg.Bin(
         name: "fetch",
         root: "src/main",
-        link_script: "",
-        cpu: "",
         subsystem: "console",
     )],
     deps: [pkg.Dep(name: "httpkit", kit: "httpkit")],
-    c_sources: [],
-    c_imports: [],
-    asm_sources: [],
-    targets: [],
-    unsafe_modules: [],
-    links: [],
 )

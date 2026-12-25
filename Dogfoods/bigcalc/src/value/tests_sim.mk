@@ -20,9 +20,7 @@ After(a: &Arena, io: Io, path: str): ?str from a {
             }
         }
     }
-    text := str.From(data) else {
-        return none
-    }
+    text := str.From(data) else return none
     return some(text)
 }
 
@@ -43,7 +41,7 @@ test "a full disk while saving is reported and keeps the old file" (sys: &System
     var s := try sim.Sim.New(sys.arena, 7)
     defer s.Free()
     try Save(sys.arena, s.Io(), "out.bin", b"kept")
-    s.FailNext(sim.Op.Write, sim.Fault.NoSpace)
+    s.FailNext(.Write, .NoSpace)
     var failed := false
     Save(sys.arena, s.Io(), "out.bin", b"lost") else {
         failed = true
@@ -55,8 +53,12 @@ test "a full disk while saving is reported and keeps the old file" (sys: &System
 test "a denied open while reading a key file is reported" (sys: &System) {
     var s := try sim.Sim.New(sys.arena, 11)
     defer s.Free()
-    try fs.WriteAll(s.Io(), "key.pem", b"-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n")
-    s.FailNext(sim.Op.Open, sim.Fault.Denied)
+    try fs.WriteAll(
+        s.Io(),
+        "key.pem",
+        b"-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n",
+    )
+    s.FailNext(.Open, .Denied)
     var denied := false
     _ = Blocks(sys.arena, s.Io(), "key.pem") else {
         denied = true

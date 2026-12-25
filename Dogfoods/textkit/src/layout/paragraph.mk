@@ -57,8 +57,8 @@ export Inspect(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []s
     ) else return input.Usage
     dir := match opts.direction else { "auto" } {
         "auto" { text.Direction.Auto }
-        "ltr" { text.Direction.Ltr }
-        "rtl" { text.Direction.Rtl }
+        "ltr" { .Ltr }
+        "rtl" { .Rtl }
         _ {
             s.err.Str("textkit layout: --direction expects auto, ltr or rtl\n") else {}
             return input.Usage
@@ -82,7 +82,6 @@ LayoutInput(
     r: mut Reader,
     name: str,
 ): input.Error!void {
-    _ = name
     var file := try Arena.New(ctx.heap)
     defer file.Free()
     bytes := try input.ReadWhole(&file, r, plan.limit)
@@ -112,7 +111,7 @@ Paragraph(
     try Print(
         mut out,
         "paragraph {base}..{end} base={level}\n",
-        (base, end: base + p.Len(), level: levels.Base()),
+        (end: base + p.Len(), level: levels.Base()),
     )
     var breaks := text.LineBreaks(p)
     var clusters := text.Graphemes(p)
@@ -170,7 +169,7 @@ Describe(
     try Print(
         mut out,
         "  line {lo}..{hi} columns={columns} mandatory={hard}\n",
-        (lo: base + start, hi: base + end, columns, hard),
+        (lo: base + start, hi: base + end),
     )
     var line := try a.Sub()
     defer line.Free()

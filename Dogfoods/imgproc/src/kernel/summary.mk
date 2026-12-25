@@ -91,10 +91,8 @@ CountMax(xs: []u8, s: mut Summary) {
     var i := 0
     for i + ByteLanes <= xs.Len() {
         hit := simd.Vec[u8, ByteLanes].FromSlice(xs, i) == top
-        if s.first_max < 0 {
-            if at := hit.FirstSet() {
-                s.first_max = i + at
-            }
+        if s.first_max < 0, at := hit.FirstSet() {
+            s.first_max = i + at
         }
         s.at_max += hit.CountSet()
         i += ByteLanes

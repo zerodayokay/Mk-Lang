@@ -19,9 +19,7 @@ export const MaxBackoffMs: i64 = 30_000
 export Backoff(first: i64, restarts: int): i64 {
     var d := first
     for _ in 0..restarts {
-        if d >= MaxBackoffMs / 2 {
-            return MaxBackoffMs
-        }
+        if d >= MaxBackoffMs / 2 { return MaxBackoffMs }
         d *= 2
     }
     return if d > MaxBackoffMs { MaxBackoffMs } else { d }
@@ -56,7 +54,7 @@ export RunProcess(
 ) {
     a := h.Alloc()
     var arena := Arena.New(h) else {
-        Post(a, io, events, Event.New(a, index, Phase.GaveUp, 0))
+        Post(a, io, events, Event.New(a, index, .GaveUp, 0))
         Finish(s, e, events, c)
         return
     }
@@ -67,7 +65,7 @@ export RunProcess(
     var run := 0
     for {
         run += 1
-        Post(a, io, events, Event.New(a, index, Phase.Started, run))
+        Post(a, io, events, Event.New(a, index, .Started, run))
         WriteState(&arena, io, dir, e, "running", run, restarts, "-", a, events, index)
         started := time.Now(io)
         var failed := false
@@ -87,10 +85,10 @@ export RunProcess(
                     events,
                     index,
                 )
-                Post(a, io.NoCancel(), events, Event.New(a, index, Phase.Stopped, run))
+                Post(a, io.NoCancel(), events, Event.New(a, index, .Stopped, run))
                 break
             }
-            var ev := Event.New(a, index, Phase.Failed, run)
+            var ev := Event.New(a, index, .Failed, run)
             ev.failure = some(err)
             Post(a, io, events, ev)
             failed = true
@@ -103,30 +101,30 @@ export RunProcess(
             code = r.code
             SaveOutput(&arena, io, dir, e, r.stdout, r.stderr, a, events, index)
             // with no room for the output, the exit still goes, without it
-            ev := ExitEvent(a, index, run, &r) else { Event.New(a, index, Phase.Exited, run) }
+            ev := ExitEvent(a, index, run, &r) else { Event.New(a, index, .Exited, run) }
             Post(a, io, events, ev)
         }
-        last := if failed { "failed" } else { arena.Fmt("exit {code}", (code)) else { "exit" } }
+        last := if failed { "failed" } else { arena.Fmt("exit {code}") else { "exit" } }
         if !WantsRestart(e.restart, code, failed) {
             WriteState(&arena, io, dir, e, "ended", run, restarts, last, a, events, index)
             break
         }
         if streak >= e.retries {
             WriteState(&arena, io, dir, e, "gave-up", run, restarts, last, a, events, index)
-            Post(a, io, events, Event.New(a, index, Phase.GaveUp, run))
+            Post(a, io, events, Event.New(a, index, .GaveUp, run))
             break
         }
         delay := Backoff(e.backoff_ms, streak)
         streak += 1
         restarts += 1
-        var ev := Event.New(a, index, Phase.Restarting, run)
+        var ev := Event.New(a, index, .Restarting, run)
         ev.delay_ms = delay
         ev.attempt = streak
         Post(a, io, events, ev)
         WriteState(&arena, io, dir, e, "backoff", run, restarts, last, a, events, index)
         arena.Reset()
         io.Sleep(time.Millis(delay)) else {
-            Post(a, io.NoCancel(), events, Event.New(a, index, Phase.Stopped, run))
+            Post(a, io.NoCancel(), events, Event.New(a, index, .Stopped, run))
             break
         }
     }
@@ -135,11 +133,11 @@ export RunProcess(
 
 Finish(s: &Scope, e: &procfile.Entry, events: &Chan[Event], c: &Control) {
     if e.main {
-        c.Stop(s, StopReason.MainEnded)
+        c.Stop(s, .MainEnded)
     }
     if c.Ended() {
         events.Close()
-        c.Stop(s, StopReason.Finished)
+        c.Stop(s, .Finished)
     }
 }
 
@@ -147,7 +145,7 @@ Finish(s: &Scope, e: &procfile.Entry, events: &Chan[Event], c: &Control) {
 // replaced by a note, since the console shows text. Fails with OutOfMemory
 // when the heap has no room for the output.
 ExitEvent(a: &Alloc, index: int, run: int, r: &proc.Output): OutOfMemory!Event from a {
-    var ev := Event.New(a, index, Phase.Exited, run)
+    var ev := Event.New(a, index, .Exited, run)
     onerr ev.Free(a)
     ev.code = r.code
     try PushOutput(a, mut ev.stdout, r.stdout)
@@ -164,10 +162,7 @@ PushOutput(a: &Alloc, t: mut HeapText, bytes: []u8): OutOfMemory!void {
 }
 
 IsCanceled(e: proc.Error): bool {
-    return match e {
-        Canceled { true }
-        _ { false }
-    }
+    return e is Canceled
 }
 
 // Sends `ev`, or frees it when the manager is gone or procman is stopping.
@@ -191,12 +186,11 @@ WriteState(
     index: int,
 ) {
     line := arena.Fmt(
-        "{name:<12} {state:<8} runs={run} restarts={restarts} last={last}\n",
-        (name: e.name, state, run, restarts, last),
+        "{e.name:<12} {state:<8} runs={run} restarts={restarts} last={last}\n",
     ) else return
-    file := arena.Fmt("{name}.state", (name: e.name)) else return
+    file := arena.Fmt("{e.name}.state") else return
     dir.Replace(arena, io, file, line.AsBytes()) else err {
-        var ev := Event.New(a, index, Phase.DirFailed, run)
+        var ev := Event.New(a, index, .DirFailed, run)
         ev.dir_failure = some(err)
         Post(a, io, events, ev)
     }
@@ -217,7 +211,7 @@ SaveOutput(
     (mut both[..stdout.Len()]).CopyFrom(stdout)
     (mut both[stdout.Len()..]).CopyFrom(stderr)
     dir.SaveOutput(arena, io, e.name, both[..]) else err {
-        var ev := Event.New(a, index, Phase.DirFailed, 0)
+        var ev := Event.New(a, index, .DirFailed, 0)
         ev.dir_failure = some(err)
         Post(a, io, events, ev)
     }

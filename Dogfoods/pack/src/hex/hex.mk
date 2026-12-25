@@ -55,12 +55,8 @@ export Decode(text: str, out: mut []u8): BadHex!void {
 
 Digit(text: str, pos: int): BadHex!u8 {
     c := text.Byte(pos)
-    if c >= b'0' && c <= b'9' {
-        return c - b'0'
-    }
-    if c >= b'a' && c <= b'f' {
-        return c - b'a' + 10
-    }
+    if c >= b'0' && c <= b'9' { return c - b'0' }
+    if c >= b'a' && c <= b'f' { return c - b'a' + 10 }
     fail BadHex(pos)
 }
 

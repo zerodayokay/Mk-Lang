@@ -28,7 +28,14 @@ export struct Sums {
 
 /// Empty is the result slot for path before it is hashed.
 export Empty(path: str): Sums {
-    return Sums(path: path, sha1: [0; 20], sha256: [0; 32], sha384: [0; 48], sha512: [0; 64], failed: none)
+    return Sums(
+        path,
+        sha1: [0; 20],
+        sha256: [0; 32],
+        sha384: [0; 48],
+        sha512: [0; 64],
+        failed: none,
+    )
 }
 
 /// File hashes the file at r.path with every digest of algs, reading it once
@@ -51,9 +58,7 @@ export File(io: Io, algs: Algs, r: mut Sums) {
             f.Abandon()
             return
         }
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         piece := buf[..n]
         if algs.sha1 {
             s1.Bytes(piece)
@@ -80,7 +85,7 @@ export File(io: Io, algs: Algs, r: mut Sums) {
 /// Bytes hashes data already in memory with the one-shot functions.
 export Bytes(path: str, data: []u8): Sums from path {
     return Sums(
-        path: path,
+        path,
         sha1: hash.Sha1(data),
         sha256: hash.Sha256(data),
         sha384: hash.Sha384(data),

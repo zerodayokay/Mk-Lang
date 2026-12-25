@@ -83,7 +83,7 @@ export Run(sys: &System, args: []str): WriteError!int {
                 count += 1
             }
         }
-        try sys.Print("{count} inherited\n", (count))
+        try sys.Print("{count} inherited\n")
         return 0
     }
     if name == "handoff" || name == "receive" {
@@ -109,9 +109,7 @@ export Run(sys: &System, args: []str): WriteError!int {
 // A non-negative decimal number.
 Number(s: str): ?i64 {
     v := s.ParseInt() else return none
-    if v < 0 {
-        return none
-    }
+    if v < 0 { return none }
     return some(v)
 }
 
@@ -119,11 +117,11 @@ Usage(sys: &System, name: str): WriteError!int {
     for p in Programs {
         if p.StartsWith(name) && p.Len() > name.Len() && p.Byte(name.Len()) == b' ' {
             synopsis := p[..p.Find("  ") else { p.Len() }]
-            try sys.PrintErr("usage: procman demo {synopsis}\n", (synopsis))
+            try sys.PrintErr("usage: procman demo {synopsis}\n")
             return 2
         }
     }
-    try sys.PrintErr("demo: no program `{name}`; try `procman demo help`\n", (name))
+    try sys.PrintErr("demo: no program `{name}`; try `procman demo help`\n")
     return 2
 }
 
@@ -145,15 +143,12 @@ IgnoreSignals(sys: &System, ms: i64): WriteError!void {
     var interrupts := 0
     var terminations := 0
     scope s := sys.io.Scope() {
-        s.go Ignore(sys.io, proc.Signal.Interrupt, mut interrupts)
-        s.go Ignore(sys.io, proc.Signal.Terminate, mut terminations)
+        s.go Ignore(sys.io, .Interrupt, mut interrupts)
+        s.go Ignore(sys.io, .Terminate, mut terminations)
         sys.io.Sleep(time.Millis(ms)) else {}
         s.Cancel()
     }
-    try sys.Print(
-        "ignored {interrupts} interrupts and {terminations} terminations\n",
-        (interrupts, terminations),
-    )
+    try sys.Print("ignored {interrupts} interrupts and {terminations} terminations\n")
 }
 
 Ignore(io: Io, sig: proc.Signal, count: mut int) {
@@ -169,21 +164,21 @@ Count(sys: &System, file: str, goal: i64): WriteError!int {
         match e {
             fs.NotFound { "0" }
             _ {
-                try sys.PrintErr("count: {file}: {e}\n", (file, e))
+                try sys.PrintErr("count: {file}: {e}\n")
                 return 2
             }
         }
     }
     n := text.Trim().ParseInt() else {
-        try sys.PrintErr("count: {file} holds no number\n", (file))
+        try sys.PrintErr("count: {file} holds no number\n")
         return 2
     }
     next := n + 1
-    data := sys.arena.Fmt("{next}\n", (next)) else return 2
+    data := sys.arena.Fmt("{next}\n") else return 2
     fs.WriteAll(sys.io, file, data.AsBytes()) else e {
-        try sys.PrintErr("count: {file}: {e}\n", (file, e))
+        try sys.PrintErr("count: {file}: {e}\n")
         return 2
     }
-    try sys.Print("attempt {next} of {goal}\n", (next, goal))
+    try sys.Print("attempt {next} of {goal}\n")
     return if next < goal { 1 } else { 0 }
 }

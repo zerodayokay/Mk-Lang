@@ -37,7 +37,11 @@ struct FrameMap {
     used: int
 }
 
-var Frames: atomic.Spin[FrameMap] = atomic.Spin[FrameMap].New(FrameMap(free: [0; 4096], total: 0, used: 0))
+var Frames: atomic.Spin[FrameMap] = atomic.Spin[FrameMap].New(FrameMap(
+    free: [0; 4096],
+    total: 0,
+    used: 0,
+))
 
 FrameMap.IsFree(&self, page: int): bool {
     return self.free[page / 64] & (u64(1) << Cast[u64](page % 64)) != 0
@@ -66,9 +70,7 @@ FrameMap.Find(&self, n: int, align: int): ?int {
         for run < n && self.IsFree(page + run) {
             run += 1
         }
-        if run == n {
-            return some(page)
-        }
+        if run == n { return some(page) }
         page = AlignUp(page + run + 1, align)
     }
     return none
@@ -84,9 +86,7 @@ export AddFree(start: u64, end: u64): int {
     first := Cast[int]((start + PageSize - 1) / PageSize)
     limit := if end > arch.MappedEnd { arch.MappedEnd } else { end }
     last := Cast[int](limit / PageSize)
-    if first >= last {
-        return 0
-    }
+    if first >= last { return 0 }
     var guard := Frames.Lock()
     map := guard.Mut()
     var added := 0
@@ -106,9 +106,7 @@ export AddFree(start: u64, end: u64): int {
 /// request is not a positive number of pages. O(pages managed); allocates
 /// nothing.
 export Allocate(pages: int, align: int): ?u64 {
-    if pages < 1 || pages > MaxPages || align < 1 {
-        return none
-    }
+    if pages < 1 || pages > MaxPages || align < 1 { return none }
     var guard := Frames.Lock()
     map := guard.Mut()
     start := map.Find(pages, align) else {
@@ -127,13 +125,9 @@ export Allocate(pages: int, align: int): ?u64 {
 /// the address is not page-aligned, lies outside the managed memory, or
 /// any of the pages is already free. O(pages).
 export Release(address: u64, pages: int): ReleaseError!void {
-    if address % PageSize != 0 {
-        fail Misaligned(address: address)
-    }
+    if address % PageSize != 0 { fail Misaligned(address) }
     first := address / PageSize
-    if pages < 1 || first + Cast[u64](pages) > Cast[u64](MaxPages) {
-        fail OutOfRange(address: address)
-    }
+    if pages < 1 || first + Cast[u64](pages) > Cast[u64](MaxPages) { fail OutOfRange(address) }
     start := Cast[int](first)
     var guard := Frames.Lock()
     map := guard.Mut()

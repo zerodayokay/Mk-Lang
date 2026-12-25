@@ -88,18 +88,16 @@ In.Command(mut self): BadField!raft.Command {
     code := self.U8()
     op := match code {
         0 { raft.Op.Noop }
-        1 { raft.Op.Get }
-        2 { raft.Op.Put }
-        3 { raft.Op.Cas }
+        1 { .Get }
+        2 { .Put }
+        3 { .Cas }
         _ { fail BadField(offset: at, value: int(code)) }
     }
     key := self.U8()
-    if int(key) >= raft.MaxKeys {
-        fail BadField(offset: at + 1, value: int(key))
-    }
+    if int(key) >= raft.MaxKeys { fail BadField(offset: at + 1, value: int(key)) }
     arg := self.I64()
     arg2 := self.I64()
-    return raft.Command(client: Trunc[i32](client), seq: seq, op: op, key: key, arg: arg, arg2: arg2)
+    return raft.Command(client: Trunc[i32](client), seq, op, key, arg, arg2)
 }
 
 /// The bytes one log entry takes on disk.
@@ -109,7 +107,7 @@ export const EntryBytes: int = EntrySize
 export EncodeEntry(e: &raft.Entry, buf: mut []u8)
     requires buf.Len() >= EntryBytes
 {
-    var w := Out(buf: buf, n: 0)
+    var w := Out(buf, n: 0)
     w.I64(e.term)
     w.Command(&e.cmd)
 }
@@ -117,13 +115,11 @@ export EncodeEntry(e: &raft.Entry, buf: mut []u8)
 /// Reads an entry EncodeEntry wrote. Fails with Short when data is cut and
 /// BadField for an operation or key out of range. O(1).
 export DecodeEntry(data: []u8): Short|BadField!raft.Entry {
-    if data.Len() < EntryBytes {
-        fail Short(len: data.Len())
-    }
+    if data.Len() < EntryBytes { fail Short(len: data.Len()) }
     var r := In(buf: data, n: 0)
     term := r.I64()
     cmd := try r.Command()
-    return raft.Entry(term: term, cmd: cmd)
+    return raft.Entry(term, cmd)
 }
 
 /// Writes m into buf and returns its length, at most MaxSize. O(size);
@@ -131,7 +127,7 @@ export DecodeEntry(data: []u8): Short|BadField!raft.Entry {
 export Encode(m: &raft.Msg, buf: mut []u8): int
     requires buf.Len() >= MaxSize
 {
-    var w := Out(buf: buf, n: 0)
+    var w := Out(buf, n: 0)
     w.U8(b'R')
     w.U8(b'F')
     w.U8(Version)
@@ -168,35 +164,25 @@ export Encode(m: &raft.Msg, buf: mut []u8): int
 /// of range and BadChecksum when a byte changed in flight. O(len);
 /// allocates nothing.
 export Decode(data: []u8): Error!raft.Msg {
-    if data.Len() < Fixed + 4 {
-        fail Short(len: data.Len())
-    }
-    if data[0] != b'R' || data[1] != b'F' || data[2] != Version {
-        fail BadMagic
-    }
+    if data.Len() < Fixed + 4 { fail Short(len: data.Len()) }
+    if data[0] != b'R' || data[1] != b'F' || data[2] != Version { fail BadMagic }
     count := int(data[6])
-    if count > raft.MaxBatch {
-        fail BadCount(count: count)
-    }
+    if count > raft.MaxBatch { fail BadCount(count) }
     size := Fixed + count * EntrySize
-    if data.Len() != size + 4 {
-        fail Short(len: data.Len())
-    }
+    if data.Len() != size + 4 { fail Short(len: data.Len()) }
     var sum: u32 = 0
     for i in 0..4 {
         sum = sum | (u32(data[size + i]) << (8 * i))
     }
-    if sum != hash.Crc32(data[..size]) {
-        fail BadChecksum
-    }
+    if sum != hash.Crc32(data[..size]) { fail BadChecksum }
     var r := In(buf: data, n: 3)
     kind := match r.U8() {
         1 { raft.Kind.Vote }
-        2 { raft.Kind.VoteReply }
-        3 { raft.Kind.Append }
-        4 { raft.Kind.AppendReply }
-        5 { raft.Kind.Request }
-        6 { raft.Kind.Reply }
+        2 { .VoteReply }
+        3 { .Append }
+        4 { .AppendReply }
+        5 { .Request }
+        6 { .Reply }
         _ { fail BadField(offset: 3, value: int(data[3])) }
     }
     from := r.U8()
@@ -225,7 +211,7 @@ export Decode(data: []u8): Error!raft.Msg {
     for i in 0..count {
         term := r.I64()
         cmd := try r.Command()
-        m.entries[i] = raft.Entry(term: term, cmd: cmd)
+        m.entries[i] = raft.Entry(term, cmd)
     }
     return m
 }

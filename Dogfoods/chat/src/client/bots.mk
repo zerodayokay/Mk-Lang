@@ -45,9 +45,7 @@ export Bot(io: Io, addr: str, hb: &hub.Hub, i: int) {
         "JOIN #bots",
     )
     _ = hb.bots_ready.Wait(io) else return
-    if !ready {
-        return
-    }
+    if !ready { return }
     for {
         got := ReadLine(mut r, mut line[..]) else return
         l := got else return
@@ -64,9 +62,7 @@ Answer(a: &Arena, hb: &hub.Hub, i: int, line: str): OutOfMemory!?str from a, lin
         at := line.Find(": !echo ") else return none
         return some(try a.Fmt("MSG #bots {t}", (t: line[at + 8..])))
     }
-    if !line.Has(": !stats") {
-        return none
-    }
+    if !line.Has(": !stats") { return none }
     return some(try a.Fmt(
         "MSG #bots online={o} messages={m}",
         (o: hb.stats.online.Load(atomic.Acquire), m: hb.stats.messages.Load()),
@@ -78,9 +74,7 @@ export Await(r: mut Reader, buf: mut []u8): bool {
     for {
         got := ReadLine(r, buf) else return false
         l := got else return false
-        if Final(l) {
-            return l.StartsWith("OK")
-        }
+        if Final(l) { return l.StartsWith("OK") }
     }
 }
 

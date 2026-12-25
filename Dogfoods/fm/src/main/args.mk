@@ -61,9 +61,7 @@ ParseArgs(a: &Arena, argv: []str): ArgError!Args from a, argv {
         match e {
             OutOfMemory { fail OutOfMemory }
             cli.UsageError(reason, option, ..) {
-                if reason == cli.Reason.MissingValue {
-                    fail MissingValue(index: option)
-                }
+                if reason == .MissingValue { fail MissingValue(index: option) }
                 fail BadArg(index: option)
             }
         }

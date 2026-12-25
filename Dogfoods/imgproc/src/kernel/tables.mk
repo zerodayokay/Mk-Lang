@@ -350,7 +350,13 @@ export LutV256(src: []u8, dst: mut []u8, lut: &[256]u8) cpu "x86-64-v3" {
 }
 
 /// The convolution for CPUs with AVX2 and FMA (x86-64-v3).
-export ConvolveV256(f: &Frame, k: &Kernel, y0: int, dst: mut []u8, scratch: mut []f32) cpu "x86-64-v3" {
+export ConvolveV256(
+    f: &Frame,
+    k: &Kernel,
+    y0: int,
+    dst: mut []u8,
+    scratch: mut []f32,
+) cpu "x86-64-v3" {
     ConvolveFusedN[8](f, k, y0, dst, scratch)
 }
 
@@ -430,7 +436,13 @@ export LutV512(src: []u8, dst: mut []u8, lut: &[256]u8) cpu "x86-64-v4" {
 }
 
 /// The convolution for CPUs with AVX-512 (x86-64-v4).
-export ConvolveV512(f: &Frame, k: &Kernel, y0: int, dst: mut []u8, scratch: mut []f32) cpu "x86-64-v4" {
+export ConvolveV512(
+    f: &Frame,
+    k: &Kernel,
+    y0: int,
+    dst: mut []u8,
+    scratch: mut []f32,
+) cpu "x86-64-v4" {
     ConvolveFusedN[16](f, k, y0, dst, scratch)
 }
 

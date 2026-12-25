@@ -52,9 +52,7 @@ export ParseRecord(r: &csv.Record): Error!?book.Command {
     var cols: [7]str = [""; 7]
     for i in 0..count {
         f := r.Field(i) else fail BadField(line: n, field: i + 1)
-        if i == 0 && f.Trim().StartsWith("#") {
-            return none
-        }
+        if i == 0 && f.Trim().StartsWith("#") { return none }
         if i < MaxFields {
             cols[i] = f.Trim()
         }
@@ -83,32 +81,26 @@ export ParseFields(cols: []str, count: int, n: int): Error!?book.Command {
         "X" { 2 }
         _ { fail BadRecord(line: n) }
     }
-    if count != want {
-        fail FieldCount(line: n, want, got: count)
-    }
+    if count != want { fail FieldCount(line: n, want, got: count) }
     ts := try Int(cols[1], n, 2)
-    if kind == "X" {
-        return some(book.Command.Bust(ts))
-    }
+    if kind == "X" { return some(.Bust(ts)) }
     if kind == "H" || kind == "R" {
         account := try Account(cols[2], n, 3)
-        return some(if kind == "H" { book.Command.Halt(
+        return some(if kind == "H" { .Halt(
             ts,
             account,
-        ) } else { book.Command.Resume(ts, account) })
+        ) } else { .Resume(ts, account) })
     }
     id := try Id(cols[2], n, 3)
-    if kind == "C" {
-        return some(book.Command.Cancel(ts, id))
-    }
+    if kind == "C" { return some(.Cancel(ts, id)) }
     if kind == "A" {
         qty := try Int(cols[3], n, 4)
         price := try Price(cols[4], n, 5)
-        return some(book.Command.Amend(ts, id, qty, price))
+        return some(.Amend(ts, id, qty, price))
     }
     side := match cols[3] {
         "B" { book.Side.Buy }
-        "S" { book.Side.Sell }
+        "S" { .Sell }
         _ { fail BadField(line: n, field: 4) }
     }
     qty := try Int(cols[4], n, 5)
@@ -118,7 +110,7 @@ export ParseFields(cols: []str, count: int, n: int): Error!?book.Command {
                 ts,
                 id,
                 side,
-                kind: book.Kind.Limit,
+                kind: .Limit,
                 qty,
                 price: try Price(cols[5], n, 6),
                 stop: 0,
@@ -129,7 +121,7 @@ export ParseFields(cols: []str, count: int, n: int): Error!?book.Command {
                 ts,
                 id,
                 side,
-                kind: book.Kind.Market,
+                kind: .Market,
                 qty,
                 price: 0,
                 stop: 0,
@@ -140,7 +132,7 @@ export ParseFields(cols: []str, count: int, n: int): Error!?book.Command {
                 ts,
                 id,
                 side,
-                kind: book.Kind.Stop,
+                kind: .Stop,
                 qty,
                 price: 0,
                 stop: try Price(cols[5], n, 6),
@@ -152,7 +144,7 @@ export ParseFields(cols: []str, count: int, n: int): Error!?book.Command {
                 ts,
                 id,
                 side,
-                kind: book.Kind.StopLimit,
+                kind: .StopLimit,
                 qty,
                 price: try Price(cols[6], n, 7),
                 stop,
@@ -170,9 +162,7 @@ Int(s: str, line: int, field: int): BadField!i64 {
 /// An account number: a decimal from 0 to 2^32 - 1.
 Account(s: str, line: int, field: int): BadField!u32 {
     n := try Int(s, line, field)
-    if n < 0 || n > 0xffffffff {
-        fail BadField(line, field)
-    }
+    if n < 0 || n > 0xffffffff { fail BadField(line, field) }
     return Cast[u32](n)
 }
 
@@ -189,34 +179,20 @@ export Id(s: str, line: int, field: int): BadField!book.ClientId {
 /// The book rejects zero. O(input bytes), allocates nothing.
 export Price(s: str, line: int, field: int): BadField!i64 {
     whole := s.Find(".") else { s.Len() }
-    if whole > 15 || s.StartsWith("+") || s.StartsWith("-") {
-        fail BadField(line, field)
-    }
+    if whole > 15 || s.StartsWith("+") || s.StartsWith("-") { fail BadField(line, field) }
     price := decimal.Parse(s) else fail BadField(line, field)
-    if price.Scale() > 2 {
-        fail BadField(line, field)
-    }
-    ticks := price.Rescale(2, decimal.Rounding.Exact) else fail BadField(line, field)
-    if ticks.Coefficient() >= 1_000_000_000_000_000 {
-        fail BadField(line, field)
-    }
+    if price.Scale() > 2 { fail BadField(line, field) }
+    ticks := price.Rescale(2, .Exact) else fail BadField(line, field)
+    if ticks.Coefficient() >= 1_000_000_000_000_000 { fail BadField(line, field) }
     return ticks.Coefficient()
 }
 
 /// What each field of each record type holds, for error messages.
 export FieldName(record: str, field: int): str {
-    if field == 1 {
-        return "record type"
-    }
-    if field == 2 {
-        return "timestamp"
-    }
-    if field == 3 {
-        return if record == "H" || record == "R" { "account" } else { "client id" }
-    }
-    if record == "A" {
-        return if field == 4 { "quantity" } else { "price" }
-    }
+    if field == 1 { return "record type" }
+    if field == 2 { return "timestamp" }
+    if field == 3 { return if record == "H" || record == "R" { "account" } else { "client id" } }
+    if record == "A" { return if field == 4 { "quantity" } else { "price" } }
     return match field {
         4 { "side" }
         5 { "quantity" }
@@ -232,22 +208,14 @@ export FieldName(record: str, field: int): str {
 export Describe(w: mut Writer, path: str, e: Error, record: str): WriteError!void {
     match e {
         BadRecord(line) {
-            try Print(w, "{path}:{line}: unknown record type \"{record}\"", (path, line, record))
+            try Print(w, "{path}:{line}: unknown record type \"{record}\"")
         }
         BadField(line, field) {
             what := FieldName(record, field)
-            try Print(
-                w,
-                "{path}:{line}: field {field} ({what}) is not valid",
-                (path, line, field, what),
-            )
+            try Print(w, "{path}:{line}: field {field} ({what}) is not valid")
         }
         FieldCount(line, want, got) {
-            try Print(
-                w,
-                "{path}:{line}: expected {want} fields, found {got}",
-                (path, line, want, got),
-            )
+            try Print(w, "{path}:{line}: expected {want} fields, found {got}")
         }
     }
 }

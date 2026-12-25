@@ -33,7 +33,7 @@ export Image.New(a: &Alloc, width: int, height: int, channels: int, maxval: int)
         _ = i
         try px.Push(a, 0)
     }
-    return Image(width: width, height: height, channels: channels, maxval: maxval, pixels: px)
+    return Image(width, height, channels, maxval, pixels: px)
 }
 
 /// Makes an image with the shape of `self` and samples all 0. Fails with

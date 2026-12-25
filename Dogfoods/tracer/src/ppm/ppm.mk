@@ -68,19 +68,13 @@ Cursor.Number(mut self, max: int): Error!int {
     var n := 0
     for self.pos < self.data.Len() {
         b := self.data[self.pos]
-        if b < b'0' || b > b'9' {
-            break
-        }
+        if b < b'0' || b > b'9' { break }
         n = n * 10 + Cast[int](b - b'0')
-        if n > max {
-            fail BadHeader(offset: start)
-        }
+        if n > max { fail BadHeader(offset: start) }
         self.pos += 1
     }
     if self.pos == start {
-        if self.pos == self.data.Len() {
-            fail Truncated
-        }
+        if self.pos == self.data.Len() { fail Truncated }
         fail BadHeader(offset: start)
     }
     return n
@@ -91,52 +85,40 @@ Cursor.Number(mut self, max: int): Error!int {
 /// `BadHeader` or `Truncated` on a malformed file, and `OutOfMemory` when `a`
 /// runs out. O(n) in the file; appends 12 bytes per pixel to `out`.
 export Decode(a: &Alloc into out, data: []u8, out: mut HeapList[f32]): Error!Size {
-    if data.Len() < 2 || data[0] != b'P' || (data[1] != b'3' && data[1] != b'6') {
-        fail BadMagic
-    }
+    if data.Len() < 2 || data[0] != b'P' || (data[1] != b'3' && data[1] != b'6') { fail BadMagic }
     ascii := data[1] == b'3'
-    var c := Cursor(data: data, pos: 2)
+    var c := Cursor(data, pos: 2)
     width := try c.Number(1 << 16)
     height := try c.Number(1 << 16)
     maxval := try c.Number(65535)
-    if width == 0 || height == 0 || maxval == 0 {
-        fail BadHeader(offset: c.pos)
-    }
+    if width == 0 || height == 0 || maxval == 0 { fail BadHeader(offset: c.pos) }
     scale := 1.0 / Cast[f32](maxval)
     count := width * height * 3
     if ascii {
         for _ in 0..count {
             try out.Push(a, Cast[f32](try c.Number(maxval)) * scale)
         }
-        return Size(width: width, height: height)
+        return Size(width, height)
     }
     // One whitespace byte separates the header from the binary samples.
     pos := c.pos + 1
     wide := maxval > 255
     need := if wide { count * 2 } else { count }
-    if data.Len() - pos < need {
-        fail Truncated
-    }
+    if data.Len() - pos < need { fail Truncated }
     for i in 0..count {
         v := if wide { Cast[int](data[pos + 2 * i]) << 8 | Cast[int](data[pos + 2 * i + 1]) } else { Cast[int](data[pos + i]) }
-        if v > maxval {
-            fail BadHeader(offset: pos + i)
-        }
+        if v > maxval { fail BadHeader(offset: pos + i) }
         try out.Push(a, Cast[f32](v) * scale)
     }
-    return Size(width: width, height: height)
+    return Size(width, height)
 }
 
 // Maps a linear intensity to a sample: clamped to [0, 1], gamma-encoded with
 // exponent 1/2.2, rounded half to even. NaN, which no correct render makes,
 // becomes 0 rather than a panic in Cast.
 Quantize(c: f64, maxval: int): int {
-    if !(c > 0.0) {
-        return 0
-    }
-    if c >= 1.0 {
-        return maxval
-    }
+    if !(c > 0.0) { return 0 }
+    if c >= 1.0 { return maxval }
     return Cast[int](math.RoundEven(math.Pow(c, 1.0 / 2.2) * Cast[f64](maxval)))
 }
 
@@ -149,13 +131,19 @@ PushText(out: mut List[u8], s: str): OutOfMemory!void {
 /// Encodes `width` by `height` pixels of linear RGB in `pixels` (three values
 /// a pixel) as a PPM file. Fails only with `OutOfMemory`. O(n); allocates the
 /// file in `a`.
-export Encode(a: &Arena, width: int, height: int, pixels: []f64, enc: Encoding): OutOfMemory![]u8 from a {
+export Encode(
+    a: &Arena,
+    width: int,
+    height: int,
+    pixels: []f64,
+    enc: Encoding,
+): OutOfMemory![]u8 from a {
     var out := List[u8].New(a)
     var scratch := try a.Sub()
     defer scratch.Free()
-    maxval := if enc == Encoding.Binary16 { 65535 } else { 255 }
-    magic := if enc == Encoding.Ascii { "P3" } else { "P6" }
-    try PushText(mut out, try scratch.Fmt("{magic}\n{width} {height}\n{maxval}\n", (magic, width, height, maxval)))
+    maxval := if enc == .Binary16 { 65535 } else { 255 }
+    magic := if enc == .Ascii { "P3" } else { "P6" }
+    try PushText(mut out, try scratch.Fmt("{magic}\n{width} {height}\n{maxval}\n"))
     for i, c in pixels {
         q := Quantize(c, maxval)
         match enc {
@@ -171,7 +159,7 @@ export Encode(a: &Arena, width: int, height: int, pixels: []f64, enc: Encoding):
             }
             .Ascii {
                 sep := if i % (width * 3) == width * 3 - 1 { "\n" } else { " " }
-                try PushText(mut out, try scratch.Fmt("{q}{sep}", (q, sep)))
+                try PushText(mut out, try scratch.Fmt("{q}{sep}"))
             }
         }
     }
@@ -191,7 +179,7 @@ export Checksum(data: []u8): u64 {
 test "an encoded image decodes to the same samples" (sys: &System) {
     pixels: [6]f64 = [0.0, 1.0, 0.5, 1.0, 0.0, 0.25]
     a := sys.heap.Alloc()
-    for enc in [Encoding.Binary8, Encoding.Binary16, Encoding.Ascii] {
+    for enc in [Encoding.Binary8, .Binary16, .Ascii] {
         file := try Encode(sys.arena, 2, 1, pixels[..], enc)
         var back := HeapList[f32].New(a)
         defer back.Free(a)

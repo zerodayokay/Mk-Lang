@@ -51,17 +51,11 @@ export struct HeaderInfo {
 
 /// Reads a header from the first `HeaderSize` bytes of `b`.
 export ReadHeader(b: []u8): ?HeaderInfo {
-    if b.Len() < HeaderSize {
-        return none
-    }
+    if b.Len() < HeaderSize { return none }
     magic := str.From(b[..8]) else return none
-    if magic != Magic {
-        return none
-    }
+    if magic != Magic { return none }
     sum := binary.Little.U32(b, 16) else return none
-    if sum != hash.Crc32(b[..16]) {
-        return none
-    }
+    if sum != hash.Crc32(b[..16]) { return none }
     generation := binary.Little.U64(b, 8) else return none
     return some(HeaderInfo(generation, clean: b[CleanOffset] == 1))
 }
@@ -122,7 +116,7 @@ export view struct Records {
 
 /// Starts reading `data`, a whole log, at its first record.
 export Records.New(data: []u8): Records {
-    return Records(data, pos: HeaderSize, stop: End.Clean)
+    return Records(data, pos: HeaderSize, stop: .Clean)
 }
 
 /// How the scan ended; `Clean` until `Next` has returned `none`.
@@ -140,12 +134,10 @@ export Records.Offset(&self): i64 {
 /// which `End` says which. O(record); allocates nothing.
 export Records.Next(mut self): ?Record from self.data {
     left := self.data.Len() - self.pos
-    if left == 0 {
-        return none
-    }
+    if left == 0 { return none }
     at := i64(self.pos)
     if left < RecordHead + PayloadHead {
-        self.stop = End.Torn(offset: at, bytes: i64(left))
+        self.stop = .Torn(offset: at, bytes: i64(left))
         return none
     }
     // The size check above covers both words. Only commit the record
@@ -154,11 +146,11 @@ export Records.Next(mut self): ?Record from self.data {
     n := Cast[int](cur.U32().Must())
     sum := cur.U32().Must()
     if n < PayloadHead {
-        self.stop = End.Torn(offset: at, bytes: i64(left))
+        self.stop = .Torn(offset: at, bytes: i64(left))
         return none
     }
     payload := cur.Take(n) else {
-        self.stop = End.Torn(offset: at, bytes: i64(left))
+        self.stop = .Torn(offset: at, bytes: i64(left))
         return none
     }
     rec := Decode(at, payload, sum) else {
@@ -178,9 +170,7 @@ export Records.Next(mut self): ?Record from self.data {
 /// Decodes a payload whose stored checksum is `sum`, or `none` when the
 /// checksum, the operation, the key length or the text does not hold.
 Decode(at: i64, payload: []u8, sum: u32): ?Record from payload {
-    if hash.Crc32(payload) != sum {
-        return none
-    }
+    if hash.Crc32(payload) != sum { return none }
     op := store.Op.FromByte(payload[0]) else return none
     var cur := binary.Cursor.New(payload[1..], binary.Little)
     klen := cur.U16() else return none
@@ -197,10 +187,10 @@ impl Format for End {
                 try w.Str("clean")
             }
             .Torn(offset, bytes) {
-                try Print(w, "torn record at {offset} ({bytes} bytes dropped)", (offset, bytes))
+                try Print(w, "torn record at {offset} ({bytes} bytes dropped)")
             }
             .Corrupt(offset) {
-                try Print(w, "corrupt record at {offset}", (offset))
+                try Print(w, "corrupt record at {offset}")
             }
         }
     }

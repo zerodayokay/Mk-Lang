@@ -22,7 +22,7 @@ test "Raft deadlines retain no superseded elections between ticks" (sys: &System
     var out := coll.HeapDeque[Msg].New(a)
     defer out.Free(a)
     before := count.Peak()
-    m := Msg.New(Kind.Append, 1, 0, 1)
+    m := Msg.New(.Append, 1, 0, 1)
     for i in 1..8193 {
         try n.Handle(a, mut out, &m, i64(i))
         Assert(out.PopFront().Must().ok)
@@ -31,7 +31,7 @@ test "Raft deadlines retain no superseded elections between ticks" (sys: &System
     try n.Tick(a, mut out, 8192 + 149)
     Assert(n.ElectionCount() == 0 && out.Len() == 0)
     try n.Tick(a, mut out, 8192 + 150)
-    Assert(n.ElectionCount() == 1 && n.CurrentRole() == Role.Candidate && out.Len() == 2)
+    Assert(n.ElectionCount() == 1 && n.CurrentRole() == .Candidate && out.Len() == 2)
 }
 
 test "Raft deadlines fire together once and stepping down cancels the heartbeat" (sys: &System) {
@@ -41,26 +41,26 @@ test "Raft deadlines fire together once and stepping down cancels the heartbeat"
     defer out.Free(a)
     try n.Tick(a, mut out, 150)
     for _ in 0..2 {
-        Assert(out.PopFront().Must().kind == Kind.Vote)
+        Assert(out.PopFront().Must().kind == .Vote)
     }
-    var vote := Msg.New(Kind.VoteReply, 1, 0, 1)
+    var vote := Msg.New(.VoteReply, 1, 0, 1)
     vote.ok = true
     try n.Handle(a, mut out, &vote, 150)
-    Assert(n.CurrentRole() == Role.Leader)
+    Assert(n.CurrentRole() == .Leader)
     for _ in 0..2 {
-        Assert(out.PopFront().Must().kind == Kind.Append)
+        Assert(out.PopFront().Must().kind == .Append)
     }
     try n.Tick(a, mut out, 300)
     try n.Tick(a, mut out, 300)
     Assert(n.ElectionCount() == 1 && out.Len() == 2)
     for _ in 0..2 {
-        Assert(out.PopFront().Must().kind == Kind.Append)
+        Assert(out.PopFront().Must().kind == .Append)
     }
-    m := Msg.New(Kind.Append, 2, 0, 2)
+    m := Msg.New(.Append, 2, 0, 2)
     try n.Handle(a, mut out, &m, 301)
-    Assert(out.PopFront().Must().kind == Kind.AppendReply)
+    Assert(out.PopFront().Must().kind == .AppendReply)
     try n.Tick(a, mut out, 450)
-    Assert(n.CurrentRole() == Role.Follower && out.Len() == 0)
+    Assert(n.CurrentRole() == .Follower && out.Len() == 0)
     try n.Tick(a, mut out, 451)
     Assert(n.ElectionCount() == 2 && out.Len() == 2)
 }

@@ -88,16 +88,14 @@ Usage(sys: &System): WriteError!void {
 
 // what, then the argument Parse stopped at, counted after the program name.
 Quote(sys: &System, what: str, arg: int): str from sys, what {
-    word := sys.args.Get(arg + 1) else {
-        return what
-    }
-    return sys.arena.Fmt("{what} {w}", (what, w: *word)) else { what }
+    word := sys.args.Get(arg + 1) else return what
+    return sys.arena.Fmt("{what} {w}", (w: *word)) else { what }
 }
 
 // Reports a usage error and exits; a failed report changes nothing, since
 // the exit status says it already.
 UsageError(sys: &System, what: str): never {
-    sys.PrintErr("raft: {what}\nrun raft --help for usage\n", (what)) else {}
+    sys.PrintErr("raft: {what}\nrun raft --help for usage\n") else {}
     proc.Exit(ExitUsage)
 }
 

@@ -24,7 +24,7 @@ export struct Uart {
 /// The UART at I/O port `base`, with its counters at zero. Touches no
 /// hardware; `Init` programs it.
 export Uart.New(base: u16): Uart {
-    return Uart(base: base, bytes_sent: 0, bytes_received: 0)
+    return Uart(base, bytes_sent: 0, bytes_received: 0)
 }
 
 /// Programs the UART for 115200 baud, 8 data bits, no parity, one stop
@@ -59,9 +59,7 @@ export Uart.Write(mut self, s: []u8) {
 
 /// The next received byte, or none when nothing is waiting.
 export Uart.Poll(mut self): ?u8 {
-    if In8(self.base + LineStatus) & DataReady == 0 {
-        return none
-    }
+    if In8(self.base + LineStatus) & DataReady == 0 { return none }
     self.bytes_received += 1
     return some(In8(self.base))
 }

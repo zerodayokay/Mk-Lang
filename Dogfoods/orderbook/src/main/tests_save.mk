@@ -91,11 +91,11 @@ test "a full disk fails the save and keeps the old report" (sys: &System) {
     var s := try sim.Sim.New(sys.arena, 7)
     defer s.Free()
     try SaveJson(s.Io(), sys.arena, "report.json", &old)
-    s.FailNext(sim.Op.Write, sim.Fault.NoSpace)
+    s.FailNext(.Write, .NoSpace)
     var failed := false
     SaveJson(s.Io(), sys.arena, "report.json", &new) else e {
         failed = true
-        msg := try sys.arena.Fmt("{e}", (e))
+        msg := try sys.arena.Fmt("{e}")
         // The fault reaches the report through a Writer, whose error set
         // is WriteError alone, so NoSpace itself is not visible here.
         Assert(msg == "WriteError")

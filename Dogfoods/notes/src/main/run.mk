@@ -37,7 +37,7 @@ Serve(sys: &System, opts: &Options, level: log.Level): WriteError!int {
     }
     Finish(sys, app, opts)
     if e := failed {
-        try sys.PrintErr("notes: serve {addr}: {e}\n", (addr, e))
+        try sys.PrintErr("notes: serve {addr}: {e}\n")
         return Failed
     }
     return 0
@@ -45,7 +45,7 @@ Serve(sys: &System, opts: &Options, level: log.Level): WriteError!int {
 
 // Cancels the server's scope on Ctrl-C.
 Watch(s: &Scope, io: Io, db: &sqlite.Db) {
-    proc.WaitSignal(io, proc.Signal.Interrupt) else return
+    proc.WaitSignal(io, .Interrupt) else return
     Stop(s, db)
 }
 
@@ -92,7 +92,7 @@ Replay(sys: &System, opts: &Options, level: log.Level): WriteError!int {
         opts.limit else { DefaultLimit },
         &app,
     ) else e {
-        sys.PrintErr("notes: replay: {e}\n", (e)) else {}
+        sys.PrintErr("notes: replay: {e}\n") else {}
         code = Failed
     }
     output.Flush() else {
@@ -119,13 +119,13 @@ Batch(sys: &System, opts: &Options, level: log.Level): WriteError!int {
     var n := 0
     for {
         line := input.Line(sys.arena) else e {
-            try sys.PrintErr("notes: batch: line {n}: {e}\n", (n: n + 1, e))
+            try sys.PrintErr("notes: batch: line {n}: {e}\n", (n: n + 1))
             return Failed
         }
         text := line else break
         n += 1
         words := SplitWords(sys.arena, text) else e {
-            try sys.PrintErr("notes: batch: line {n}: {e}\n", (n, e))
+            try sys.PrintErr("notes: batch: line {n}: {e}\n")
             return BadUsage
         }
         if words.Len() > 0 {
@@ -163,7 +163,7 @@ RunClient(
 ): WriteError!int {
     addr := opts.addr else { DefaultAddr }
     if !opts.embed {
-        base := sys.arena.Fmt("http://{addr}", (addr)) else return Failed
+        base := sys.arena.Fmt("http://{addr}") else return Failed
         var session := NewSession(sys.heap.Alloc(), base)
         if p := plan {
             client.Load(sys.heap, sys.io, mut session, p)
@@ -177,7 +177,7 @@ RunClient(
     // starting it so its cancellation cannot race the server's Listen.
     path := try NeedDb(sys, opts) else return BadUsage
     server := http.Server.Listen(sys, addr) else e {
-        try sys.PrintErr("notes: serve {addr}: {e}\n", (addr, e))
+        try sys.PrintErr("notes: serve {addr}: {e}\n")
         return Failed
     }
     defer server.Close()
@@ -199,7 +199,7 @@ RunClient(
     Finish(sys, app, opts)
     if e := failed {
         session.Free(sys.heap.Alloc())
-        try sys.PrintErr("notes: serve {addr}: {e}\n", (addr, e))
+        try sys.PrintErr("notes: serve {addr}: {e}\n")
         return Failed
     }
     return Done(sys, session)
@@ -259,7 +259,7 @@ NewApp(
         ))
     }
     f := OpenLog(sys.io, path) else e {
-        try sys.PrintErr("notes: --log {path}: {e}\n", (path, e))
+        try sys.PrintErr("notes: --log {path}: {e}\n")
         return none
     }
     return some(web.App(
@@ -291,11 +291,11 @@ Finish(sys: &System, app: web.App, opts: &Options) {
 DbFailed(sys: &System, path: str, e: sqlite.Error): WriteError!int {
     match e {
         sqlite.Busy {
-            try sys.PrintErr("notes: {path}: the database is locked\n", (path))
+            try sys.PrintErr("notes: {path}: the database is locked\n")
             return Locked
         }
         _ {
-            try sys.PrintErr("notes: {path}: {e}\n", (path, e))
+            try sys.PrintErr("notes: {path}: {e}\n")
             return Failed
         }
     }

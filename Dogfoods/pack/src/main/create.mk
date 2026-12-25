@@ -30,14 +30,10 @@ impl archive.Sink for FileSink {
 /// Packs one directory into an archive, signed and sealed as asked, written
 /// to `--out` through a `.partial` file renamed into place.
 Create(c: &Ctx, o: &CreateOptions): Error!void {
-    if o.dirs.Len() != 1 {
-        fail c.Usage("create", "give exactly one directory to pack")
-    }
+    if o.dirs.Len() != 1 { fail c.Usage("create", "give exactly one directory to pack") }
     root := o.dirs[0]
     info: fs.Info = fs.Stat(c.io, root) else e fail c.Fail(root, e)
-    if info.kind != fs.Kind.Dir {
-        fail c.Fail(root, fs.NotDirectory)
-    }
+    if info.kind != .Dir { fail c.Fail(root, fs.NotDirectory) }
     // the signing secret lives in this local, cleared when Create returns
     var secret := keys.Secret(sign: [0; 64], box: [0; 32])
     defer secret.Wipe()
@@ -47,12 +43,10 @@ Create(c: &Ctx, o: &CreateOptions): Error!void {
     }
     cipher := match o.cipher else { "chacha20-poly1305" } {
         "chacha20-poly1305" { seal.Cipher.ChaCha20Poly1305 }
-        "aes-256-gcm" { seal.Cipher.Aes256Gcm }
+        "aes-256-gcm" { .Aes256Gcm }
         _ { fail c.Usage("create", "--cipher takes chacha20-poly1305 or aes-256-gcm") }
     }
-    if o.cipher.IsSome() && o.to.IsNone() {
-        fail c.Usage("create", "--cipher needs --to")
-    }
+    if o.cipher.IsSome() && o.to.IsNone() { fail c.Usage("create", "--cipher needs --to") }
     var recipient: ?keys.Public = none
     if path := o.to {
         recipient = some(keys.LoadPublic(c.arena, c.io, path) else e fail c.Fail(path, e))
@@ -66,7 +60,7 @@ Create(c: &Ctx, o: &CreateOptions): Error!void {
     // the compressor's arena takes its chunks from the budget (Arena.NewIn)
     var scratch := Arena.NewIn(c.alloc) else e fail c.Fail(root, e)
     defer scratch.Free()
-    codec := if o.gzip { archive.Codec.Gzip } else { archive.Codec.Deflate }
+    codec := if o.gzip { archive.Codec.Gzip } else { .Deflate }
     packed := archive.Compress(&scratch, codec, data[..]) else e fail c.Fail(root, e)
     m := archive.Manifest(
         codec,
@@ -88,8 +82,8 @@ Create(c: &Ctx, o: &CreateOptions): Error!void {
     temp := try WriteArchive(c, &scratch, o.out, recipient, cipher, manifest, signature, packed)
     try Place(c, temp, o.out)
     try c.sys.Print(
-        "pack: wrote {out}: {f} files, {d} directories, {t} bytes packed into {p}\n",
-        (out: o.out, f: m.Files(), d: m.entries.Len() - m.Files(), t: m.total, p: m.packed),
+        "pack: wrote {o.out}: {f} files, {d} directories, {t} bytes packed into {p}\n",
+        (f: m.Files(), d: m.entries.Len() - m.Files(), t: m.total, p: m.packed),
     )
     if signs {
         p := secret.Public()
@@ -193,9 +187,7 @@ Discard(io: Io, f: fs.File, path: str) {
 
 /// Makes a key pair and writes NAME.key and NAME.pub.
 Keygen(c: &Ctx, o: &KeygenOptions): Error!void {
-    if o.names.Len() != 1 {
-        fail c.Usage("keygen", "give exactly one name")
-    }
+    if o.names.Len() != 1 { fail c.Usage("keygen", "give exactly one name") }
     name := o.names[0]
     var secret := if text := o.seed {
         var seed: [32]u8 = [0; 32]
@@ -209,17 +201,15 @@ Keygen(c: &Ctx, o: &KeygenOptions): Error!void {
         keys.Generate(c.io) else fail c.Fail(name, Canceled)
     }
     defer secret.Wipe()
-    secret_path := try c.arena.Fmt("{name}.key", (name))
-    public_path := try c.arena.Fmt("{name}.pub", (name))
+    secret_path := try c.arena.Fmt("{name}.key")
+    public_path := try c.arena.Fmt("{name}.pub")
     keys.Save(c.arena, c.io, &secret, secret_path, public_path) else e fail c.Fail(secret_path, e)
-    try c.sys.Print("pack: wrote {secret_path} and {public_path}\n", (secret_path, public_path))
+    try c.sys.Print("pack: wrote {secret_path} and {public_path}\n")
 }
 
 /// Prints the fingerprint of a public or secret key file.
 Fingerprint(c: &Ctx, o: &FingerprintOptions): Error!void {
-    if o.keys.Len() != 1 {
-        fail c.Usage("fingerprint", "give exactly one key file")
-    }
+    if o.keys.Len() != 1 { fail c.Usage("fingerprint", "give exactly one key file") }
     path := o.keys[0]
     secret_file := keys.IsSecretFile(c.io, path) else e fail c.Fail(path, e)
     public := if secret_file {

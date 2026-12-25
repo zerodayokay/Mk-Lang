@@ -53,12 +53,13 @@ test "history shutdown finishes a claimed batch once and then drains later arriv
     for i in 0..64 {
         msg := try sys.arena.Fmt(
             "message {i} abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-            (i),
         )
-        try h.Record(io, "#sim", "ann", msg)
-        try expected.Push("#sim <ann> ")
-        try expected.Push(msg)
-        try expected.Push("\n")
+        try {
+            h.Record(io, "#sim", "ann", msg)
+            expected.Push("#sim <ann> ")
+            expected.Push(msg)
+            expected.Push("\n")
+        }
     }
     Assert(expected.Len() > 4096)
     try expected.Push("#sim <bob> last\n")

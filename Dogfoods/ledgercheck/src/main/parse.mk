@@ -54,25 +54,15 @@ gen regex.Matcher(AccountPattern, r"^AC[0-9]{3}$")
 // The numeric spelling is canonical. In particular, +1, 01 and -0 do
 // not give a second representation for a transaction identifier.
 Decimal(s: str): ?i64 {
-    if s.Len() == 0 || s.Len() > 20 || s.StartsWith("+") {
-        return none
-    }
-    if s.StartsWith("-0") || (s.Len() > 1 && s.StartsWith("0")) {
-        return none
-    }
-    n := s.ParseInt() else {
-        return none
-    }
+    if s.Len() == 0 || s.Len() > 20 || s.StartsWith("+") { return none }
+    if s.StartsWith("-0") || (s.Len() > 1 && s.StartsWith("0")) { return none }
+    n := s.ParseInt() else return none
     return some(n)
 }
 
 Account(s: str): ?int {
-    if s.Len() != 5 || !AccountPattern.IsMatch(s) {
-        return none
-    }
-    n := s[2..].ParseInt() else {
-        return none
-    }
+    if s.Len() != 5 || !AccountPattern.IsMatch(s) { return none }
+    n := s[2..].ParseInt() else return none
     return some(Cast[int](n))
 }
 
@@ -99,44 +89,34 @@ CurrencyName(id: int): str {
 // short source to expand to a much larger string.
 Metadata(a: &Arena, s: str, line: i64): InputError!str from a, s {
     if !s.StartsWith("z:") {
-        if s.Len() > MetadataBudget {
-            fail Rejected(line: line, reason: "metadata limit")
-        }
+        if s.Len() > MetadataBudget { fail Rejected(line, reason: "metadata limit") }
         return s
     }
     payload := encoding.Base64Decode(a, s[2..], encoding.Base64UrlRaw) else err {
         match err {
             OutOfMemory { fail OutOfMemory }
-            _ { fail Rejected(line: line, reason: "base64") }
+            _ { fail Rejected(line, reason: "base64") }
         }
     }
     bytes := compress.Unzlib(a, payload, MetadataBudget) else err {
         match err {
             OutOfMemory { fail OutOfMemory }
-            compress.TooLarge { fail Rejected(line: line, reason: "metadata limit") }
-            _ { fail Rejected(line: line, reason: "zlib") }
+            compress.TooLarge { fail Rejected(line, reason: "metadata limit") }
+            _ { fail Rejected(line, reason: "zlib") }
         }
     }
-    return str.From(bytes) else {
-        fail Rejected(line: line, reason: "metadata utf8")
-    }
+    return str.From(bytes) else fail Rejected(line, reason: "metadata utf8")
 }
 
 // Compare memo text by canonical equivalence, keeping case, spacing and
 // punctuation significant. No control bytes are allowed in the memo.
 MemoDigest(a: &Arena, memo: str, line: i64): InputError![32]u8 {
-    if memo.Len() == 0 || memo.Len() > MemoBudget {
-        fail Rejected(line: line, reason: "memo length")
-    }
+    if memo.Len() == 0 || memo.Len() > MemoBudget { fail Rejected(line, reason: "memo length") }
     for b in memo.AsBytes() {
-        if b < 32 || b == 127 {
-            fail Rejected(line: line, reason: "memo control")
-        }
+        if b < 32 || b == 127 { fail Rejected(line, reason: "memo control") }
     }
-    normal := try text.Normalize(a, memo, text.Form.Nfc)
-    if normal.Len() > MemoBudget {
-        fail Rejected(line: line, reason: "memo length")
-    }
+    normal := try text.Normalize(a, memo, .Nfc)
+    if normal.Len() > MemoBudget { fail Rejected(line, reason: "memo length") }
     return hash.Sha256(normal.AsBytes())
 }
 
@@ -150,61 +130,45 @@ ReadDetails(a: &Arena, raw: str, line: i64): InputError!Details from a {
     return Details.ParseJsonWith(a, s, options) else err {
         match err {
             OutOfMemory { fail OutOfMemory }
-            json.DuplicateKey(offset: _) { fail Rejected(line: line, reason: "duplicate key") }
-            json.TooManyKeys(offset: _) { fail Rejected(line: line, reason: "key limit") }
-            json.UnknownKey(offset: _) { fail Rejected(line: line, reason: "unknown key") }
-            json.Depth(offset: _) { fail Rejected(line: line, reason: "metadata depth") }
-            json.Mismatch(offset: _) { fail Rejected(line: line, reason: "metadata type") }
-            _ { fail Rejected(line: line, reason: "json") }
+            json.DuplicateKey(offset: _) { fail Rejected(line, reason: "duplicate key") }
+            json.TooManyKeys(offset: _) { fail Rejected(line, reason: "key limit") }
+            json.UnknownKey(offset: _) { fail Rejected(line, reason: "unknown key") }
+            json.Depth(offset: _) { fail Rejected(line, reason: "metadata depth") }
+            json.Mismatch(offset: _) { fail Rejected(line, reason: "metadata type") }
+            _ { fail Rejected(line, reason: "json") }
         }
     }
 }
 
 Field(r: &csv.Record, index: int): Rejected!str from r {
-    return r.Field(index) else {
-        fail Rejected(line: r.Line(), reason: "field utf8")
-    }
+    return r.Field(index) else fail Rejected(line: r.Line(), reason: "field utf8")
 }
 
 Header(r: &csv.Record): Rejected!void {
-    if r.Len() != Heading.Len() {
-        fail Rejected(line: r.Line(), reason: "header")
-    }
+    if r.Len() != Heading.Len() { fail Rejected(line: r.Line(), reason: "header") }
     for i in 0..Heading.Len() {
         name := try Field(r, i)
-        if name != Heading[i] {
-            fail Rejected(line: r.Line(), reason: "header")
-        }
+        if name != Heading[i] { fail Rejected(line: r.Line(), reason: "header") }
     }
 }
 
 DecodeEntry(a: &Arena, r: &csv.Record): InputError!Entry {
     line := r.Line()
-    if r.Len() != Heading.Len() {
-        fail Rejected(line: line, reason: "columns")
-    }
-    seq := Decimal(try Field(r, 0)) else {
-        fail Rejected(line: line, reason: "sequence spelling")
-    }
-    id := Account(try Field(r, 1)) else {
-        fail Rejected(line: line, reason: "account")
-    }
-    currency := Currency(try Field(r, 2)) else {
-        fail Rejected(line: line, reason: "currency")
-    }
-    amount := Decimal(try Field(r, 3)) else {
-        fail Rejected(line: line, reason: "amount spelling")
-    }
+    if r.Len() != Heading.Len() { fail Rejected(line, reason: "columns") }
+    seq := Decimal(try Field(r, 0)) else fail Rejected(line, reason: "sequence spelling")
+    id := Account(try Field(r, 1)) else fail Rejected(line, reason: "account")
+    currency := Currency(try Field(r, 2)) else fail Rejected(line, reason: "currency")
+    amount := Decimal(try Field(r, 3)) else fail Rejected(line, reason: "amount spelling")
     if amount == 0 || amount < -AmountLimit || amount > AmountLimit {
-        fail Rejected(line: line, reason: "amount range")
+        fail Rejected(line, reason: "amount range")
     }
     details := try ReadDetails(a, try Field(r, 4), line)
     hash_bytes := try MemoDigest(a, details.memo, line)
     return Entry(
-        line: line,
+        line,
         sequence: seq,
         account: id,
-        currency: currency,
+        currency,
         cents: amount,
         reference: details.reference,
         urgent: details.urgent else { false },

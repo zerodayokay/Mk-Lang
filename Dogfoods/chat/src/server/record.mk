@@ -30,7 +30,7 @@ impl net.Transport for Recorder {
     Read(&self, io: Io, buf: mut []u8): net.Error!int {
         n := try self.inner.Read(io, buf)
         if n == 0 {
-            self.sink.Info(io, "conn {id} < end of stream", (id: self.id)) else {}
+            self.sink.Info(io, "conn {self.id} < end of stream") else {}
             return 0
         }
         Note(&self.sink, io, self.id, "<", buf[..n])
@@ -52,7 +52,7 @@ impl net.Transport for Recorder {
 
     Close(&self, io: Io): net.Error!void {
         // a TCP close only releases the socket, which Abandon does
-        self.sink.Info(io, "conn {id} closed", (id: self.id)) else {}
+        self.sink.Info(io, "conn {self.id} closed") else {}
     }
 
     Abandon(self) {
@@ -75,14 +75,10 @@ Note(sink: &log.Sink, io: Io, id: int, dir: str, data: []u8) {
     // Escape writes printable ASCII only, so the text is valid UTF-8
     text := str.From(buf[..n]).Must()
     if shown < data.Len() {
-        sink.Info(
-            io,
-            "conn {id} {dir} {text} (+{more} bytes)",
-            (id, dir, text, more: data.Len() - shown),
-        ) else {}
+        sink.Info(io, "conn {id} {dir} {text} (+{more} bytes)", (more: data.Len() - shown)) else {}
         return
     }
-    sink.Info(io, "conn {id} {dir} {text}", (id, dir, text)) else {}
+    sink.Info(io, "conn {id} {dir} {text}") else {}
 }
 
 /// Writes byte `b` at `buf[n..]` in its escaped form and returns the new

@@ -40,9 +40,7 @@ const Script: []str = [
 /// The request line `line` of the script, for client `i`.
 ScriptLine(a: &Arena, line: str, i: int): OutOfMemory!str from a, line {
     at := line.Find("user:") else {
-        if line.StartsWith("NAME ") {
-            return try a.Fmt("{line}{i}", (line, i))
-        }
+        if line.StartsWith("NAME ") { return try a.Fmt("{line}{i}") }
         return line
     }
     return try a.Fmt("{head}u{i}:{tail}", (head: line[..at], i, tail: line[at + 5..]))
@@ -61,14 +59,12 @@ DemoClient(
     out: mut []HeapText,
 ) {
     a := heap.Alloc()
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
     var t := Text.New(&arena)
     var tw := t.Writer()
     Script1(&arena, io, addr, i, hold, gate, mut tw) else e {
-        Print(mut tw, "! {e}\n", (e)) else {}
+        Print(mut tw, "! {e}\n") else {}
     }
     out[0].Set(a, t.Str()) else {}
 }
@@ -102,7 +98,7 @@ Script1(
     // held open while the server shuts down: it says so, then closes
     got := try r.Line(arena)
     if line := got {
-        try Print(out, "{line}\n", (line))
+        try Print(out, "{line}\n")
     }
 }
 
@@ -167,14 +163,12 @@ Conductor(
 /// goes into `out[0]`.
 Waiter(heap: &Heap into out, io: Io, addr: str, show: &Show, out: mut []HeapText) {
     a := heap.Alloc()
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
     var t := Text.New(&arena)
     var tw := t.Writer()
     Wait1(&arena, io, addr, show, mut tw) else e {
-        Print(mut tw, "! {e}\n", (e)) else {}
+        Print(mut tw, "! {e}\n") else {}
     }
     out[0].Set(a, t.Str()) else {}
 }
@@ -189,9 +183,11 @@ Wait1(arena: &Arena, io: Io, addr: str, show: &Show, out: mut Writer): client.Er
     var w := conn.Writer(io, mut outbuf[..])
     _ = try Exchange(arena, mut r, mut w, "NAME waiter", out, true)
     if show.request_millis > 0 {
-        _ = try Exchange(arena, mut r, mut w, "WAIT waiter:never", out, true)
-        _ = try Exchange(arena, mut r, mut w, "SET waiter:flag up", out, true)
-        _ = try Exchange(arena, mut r, mut w, "WAIT waiter:flag", out, true)
+        try {
+            _ = Exchange(arena, mut r, mut w, "WAIT waiter:never", out, true)
+            _ = Exchange(arena, mut r, mut w, "SET waiter:flag up", out, true)
+            _ = Exchange(arena, mut r, mut w, "WAIT waiter:flag", out, true)
+        }
     }
     if show.idle_millis == 0 {
         _ = try Exchange(arena, mut r, mut w, "QUIT", out, true)
@@ -205,7 +201,7 @@ Wait1(arena: &Arena, io: Io, addr: str, show: &Show, out: mut Writer): client.Er
             try Print(out, "(closed)\n")
             return
         }
-        try Print(out, "{line}\n", (line))
+        try Print(out, "{line}\n")
     }
 }
 
@@ -219,14 +215,12 @@ Operator(
     out: mut []HeapText,
 ) {
     a := heap.Alloc()
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
     var t := Text.New(&arena)
     var tw := t.Writer()
     Operate(&arena, io, addr, show, gate, mut tw) else e {
-        Print(mut tw, "! {e}\n", (e)) else {}
+        Print(mut tw, "! {e}\n") else {}
     }
     out[0].Set(a, t.Str()) else {}
 }
@@ -262,9 +256,11 @@ Operate(
         _ = try Exchange(arena, mut r, mut w, "SHUTDOWN", out, true)
         return
     }
-    _ = try Exchange(arena, mut r, mut w, "SHUTDOWN", out, true)
-    _ = try Exchange(arena, mut r, mut w, "QUIT", out, true)
-    try AdminSay(arena, io, path, "COMPACT", out)
+    try {
+        _ = Exchange(arena, mut r, mut w, "SHUTDOWN", out, true)
+        _ = Exchange(arena, mut r, mut w, "QUIT", out, true)
+        AdminSay(arena, io, path, "COMPACT", out)
+    }
     if show.hold {
         try AdminSay(arena, io, path, "STATS", out)
     }
@@ -282,7 +278,7 @@ AdminSay(arena: &Arena, io: Io, path: str, request: str, out: mut Writer): clien
     var outbuf: [4096]u8 = [0; 4096]
     var r := conn.Reader(io, mut inbuf[..])
     var w := conn.Writer(io, mut outbuf[..])
-    try Print(out, "admin> {request}\n", (request))
+    try Print(out, "admin> {request}\n")
     _ = try Exchange(arena, mut r, mut w, request, out, false)
     if request != "SHUTDOWN" {
         _ = try Exchange(arena, mut r, mut w, "QUIT", out, false)
@@ -292,9 +288,7 @@ AdminSay(arena: &Arena, io: Io, path: str, request: str, out: mut Writer): clien
 /// Tries to open the data directory `d` a second time, as a second server
 /// would, and says what happened: the instance lock refuses it.
 Contend(sys: &System, d: wal.Dir, key: HashKey) {
-    var scratch := sys.arena.Sub() else {
-        return
-    }
+    var scratch := sys.arena.Sub() else return
     defer scratch.Free()
     opened := server.Open(
         sys.heap.Alloc(),
@@ -302,11 +296,11 @@ Contend(sys: &System, d: wal.Dir, key: HashKey) {
         sys.io,
         d,
         key,
-        wal.SyncPolicy.Always,
+        .Always,
         wal.NoCrash,
         1,
     ) else e {
-        sys.Print("--- a second server on the same directory: {e}\n", (e)) else {}
+        sys.Print("--- a second server on the same directory: {e}\n") else {}
         return
     }
     sys.Print("--- a second server on the same directory: opened\n") else {}
@@ -344,24 +338,12 @@ const DemoFlags: Accepts = Accepts(
 /// of it N times over the same data directory, each round recovering what
 /// the last one left.
 RunDemo(sys: &System, rest: []str): int *rest into sys {
-    args := ParseArgs(sys.arena, rest, &DemoFlags) else e {
-        return UsageError(sys, e)
-    }
-    n := args.Int("--clients", 1, 3) else e {
-        return UsageError(sys, e)
-    }
-    compact := args.Int("--compact-after", 1, 10) else e {
-        return UsageError(sys, e)
-    }
-    rounds := args.Int("--rounds", 1, 1) else e {
-        return UsageError(sys, e)
-    }
-    idle := args.Millis("--idle-ms", 0, 0) else e {
-        return UsageError(sys, e)
-    }
-    request := args.Millis("--request-ms", 0, 0) else e {
-        return UsageError(sys, e)
-    }
+    args := ParseArgs(sys.arena, rest, &DemoFlags) else e return UsageError(sys, e)
+    n := args.Int("--clients", 1, 3) else e return UsageError(sys, e)
+    compact := args.Int("--compact-after", 1, 10) else e return UsageError(sys, e)
+    rounds := args.Int("--rounds", 1, 1) else e return UsageError(sys, e)
+    idle := args.Millis("--idle-ms", 0, 0) else e return UsageError(sys, e)
+    request := args.Millis("--request-ms", 0, 0) else e return UsageError(sys, e)
     show := Show(
         hold: args.Has("--hold"),
         admin: args.Get("--admin"),
@@ -369,20 +351,20 @@ RunDemo(sys: &System, rest: []str): int *rest into sys {
         request_millis: request,
     )
     if n > i64(MaxDemoClients) {
-        sys.PrintErr("kvd: at most {m} demo clients\n", (m: MaxDemoClients)) else {}
+        sys.PrintErr("kvd: at most {MaxDemoClients} demo clients\n") else {}
         return ExitUsage
     }
     policy := PolicyNamed(args.Str("--sync", "always")) else {
         sys.PrintErr("kvd: --sync takes always, never or a number of changes\n") else {}
         return ExitUsage
     }
-    level := if args.Has("--verbose") { log.Level.Debug } else { log.Level.Warn }
+    level := if args.Has("--verbose") { log.Level.Debug } else { .Warn }
     sink := SinkNamed(args.Str("--log", "stderr"), level) else {
         sys.PrintErr("kvd: --log takes stderr or stdout\n") else {}
         return ExitUsage
     }
     p := DataDir(sys.arena, sys.io, args.Str("--data", "kvd-demo"), args.Get("--lock")) else e {
-        sys.PrintErr("kvd: data directory: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: data directory: {e}\n") else {}
         return ExitFailure
     }
     var cfg := DemoSettings(args.Has("--verbose"))
@@ -405,9 +387,7 @@ RunDemo(sys: &System, rest: []str): int *rest into sys {
             args.Has("--log-time"),
             args.Has("--contend"),
         )
-        if code != 0 {
-            return code
-        }
+        if code != 0 { return code }
     }
     return 0
 }
@@ -427,7 +407,7 @@ Round(
     io := sys.io
     a := sys.heap.Alloc()
     key := HashKey.New(io) else e {
-        sys.PrintErr("kvd: no random hash key: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: no random hash key: {e}\n") else {}
         return ExitFailure
     }
     opened := server.Open(
@@ -439,9 +419,7 @@ Round(
         policy,
         wal.NoCrash,
         MaxDemoClients + 2,
-    ) else e {
-        return OpenFailure(sys, p, e)
-    }
+    ) else e return OpenFailure(sys, p, e)
     server.Opened(state: st, recovered) := opened
     ReportRecovery(sys, p.log, &recovered)
     if contend {
@@ -450,7 +428,7 @@ Round(
     var o := net.DefaultListenOptions
     o.reuse_addr = true
     l := net.ListenWith(io, "127.0.0.1:0", o) else e {
-        sys.PrintErr("kvd: listen: {e}\n", (e)) else {}
+        sys.PrintErr("kvd: listen: {e}\n") else {}
         Discard(sys.heap, io, st)
         return ExitFailure
     }
@@ -488,7 +466,7 @@ Round(
         }
         al := OpenAdmin(io, path) else e {
             // through the log, as a server that cannot open its admin channel reports it
-            sink.Error(io, "admin socket {path}: {e}", (path, e)) else {}
+            sink.Error(io, "admin socket {path}: {e}") else {}
             ashared.Free(sys.heap)
             outs.Free(a)
             shared.Free(sys.heap)
@@ -521,25 +499,21 @@ Round(
     l.Close()
     for i, t in &outs {
         who := if i == outs.Len() - 1 { "operator" } else if waiters == 1 && i == 0 { "waiter" } else { "client" }
-        sys.Print("--- {who} {i}\n{t}", (who, i, t: t.Str())) else {}
+        sys.Print("--- {who} {i}\n{t}", (t: t.Str())) else {}
     }
     outs.Free(a)
     closed := server.Close(st, sys.heap, io)
     server.Closed(store: final, crashed, failure) := closed
     defer final.Free(a)
     _ = crashed
-    if e := failure {
-        return LogFailure(sys, "closing the log", e)
-    }
-    keys := final.Keys(sys.arena, "") else {
-        return ExitMemory
-    }
+    if e := failure { return LogFailure(sys, "closing the log", e) }
+    keys := final.Keys(sys.arena, "") else return ExitMemory
     sys.Print(
         "--- the log holds {k} keys, digest {d:016x}\n",
         (k: keys.Len(), d: final.Digest()),
     ) else {}
     for k in keys {
-        sys.Print("{k} = {v}\n", (k, v: final.Get(k) else { "" })) else {}
+        sys.Print("{k} = {v}\n", (v: final.Get(k) else { "" })) else {}
     }
     return 0
 }

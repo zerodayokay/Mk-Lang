@@ -57,25 +57,39 @@ export struct Token {
     export line: int
 }
 
-const Keywords: []str = ["and", "else", "false", "for", "fun", "if", "nil", "or", "print", "return", "true", "var", "while"]
+const Keywords: []str = [
+    "and",
+    "else",
+    "false",
+    "for",
+    "fun",
+    "if",
+    "nil",
+    "or",
+    "print",
+    "return",
+    "true",
+    "var",
+    "while",
+]
 
 /// The keyword kind of an identifier's text, or `Identifier`. O(1) per keyword.
 KeywordKind(text: str): Kind {
     return match text {
-        "and" { Kind.And }
-        "else" { Kind.Else }
-        "false" { Kind.False }
-        "for" { Kind.For }
-        "fun" { Kind.Fun }
-        "if" { Kind.If }
-        "nil" { Kind.Nil }
-        "or" { Kind.Or }
-        "print" { Kind.Print }
-        "return" { Kind.Return }
-        "true" { Kind.True }
-        "var" { Kind.Var }
-        "while" { Kind.While }
-        _ { Kind.Identifier }
+        "and" { .And }
+        "else" { .Else }
+        "false" { .False }
+        "for" { .For }
+        "fun" { .Fun }
+        "if" { .If }
+        "nil" { .Nil }
+        "or" { .Or }
+        "print" { .Print }
+        "return" { .Return }
+        "true" { .True }
+        "var" { .Var }
+        "while" { .While }
+        _ { .Identifier }
     }
 }
 

@@ -63,21 +63,21 @@ export Steps(seed: u64, client: int, out: mut []Step) {
         } else {
             Kind.Get
         }
-        *s = Step(kind: kind, key: r.Below(KeysPerClient))
+        *s = Step(kind, key: r.Below(KeysPerClient))
     }
 }
 
 /// The name of a client's key.
 export KeyName(a: &Arena, client: int, key: int): OutOfMemory!str from a {
-    return try a.Fmt("c{client}k{key}", (client, key))
+    return try a.Fmt("c{client}k{key}")
 }
 
 /// The value step `step` writes, for the steps that write one.
 export StepValue(a: &Arena, seed: u64, client: int, step: int, kind: Kind): OutOfMemory!str from a {
     return match kind {
-        .Set { try a.Fmt("v{seed}-{client}-{step}", (seed, client, step)) }
-        .Append { try a.Fmt("+{step}", (step)) }
-        .GetSet { try a.Fmt("g{step}", (step)) }
+        .Set { try a.Fmt("v{seed}-{client}-{step}") }
+        .Append { try a.Fmt("+{step}") }
+        .GetSet { try a.Fmt("g{step}") }
         _ { "" }
     }
 }
@@ -87,18 +87,26 @@ export Request(a: &Arena, seed: u64, client: int, step: int, s: &Step): OutOfMem
     key := try KeyName(a, client, s.key)
     value := try StepValue(a, seed, client, step, s.kind)
     return match s.kind {
-        .Set { try a.Fmt("SET {key} {value}", (key, value)) }
-        .Append { try a.Fmt("APPEND {key} {value}", (key, value)) }
-        .Incr { try a.Fmt("INCR {key}", (key)) }
-        .Del { try a.Fmt("DEL {key}", (key)) }
-        .GetSet { try a.Fmt("GETSET {key} {value}", (key, value)) }
-        .Get { try a.Fmt("GET {key}", (key)) }
+        .Set { try a.Fmt("SET {key} {value}") }
+        .Append { try a.Fmt("APPEND {key} {value}") }
+        .Incr { try a.Fmt("INCR {key}") }
+        .Del { try a.Fmt("DEL {key}") }
+        .GetSet { try a.Fmt("GETSET {key} {value}") }
+        .Get { try a.Fmt("GET {key}") }
     }
 }
 
 /// Applies a step to a model store as the server applies it: an INCR of a
 /// value that is not an integer changes nothing.
-export ApplyStep(a: &Alloc into m, arena: &Arena, m: mut store.Store, seed: u64, client: int, step: int, s: &Step): OutOfMemory!void {
+export ApplyStep(
+    a: &Alloc into m,
+    arena: &Arena,
+    m: mut store.Store,
+    seed: u64,
+    client: int,
+    step: int,
+    s: &Step,
+): OutOfMemory!void {
     key := try KeyName(arena, client, s.key)
     value := try StepValue(arena, seed, client, step, s.kind)
     match s.kind {
@@ -110,9 +118,7 @@ export ApplyStep(a: &Alloc into m, arena: &Arena, m: mut store.Store, seed: u64,
         }
         .Incr {
             text := m.Get(key) else { "0" }
-            n := text.ParseInt() else {
-                return
-            }
+            n := text.ParseInt() else return
             try m.Set(a, key, try arena.Fmt("{v}", (v: n + 1)))
         }
         .Del {

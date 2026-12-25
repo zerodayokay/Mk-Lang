@@ -44,7 +44,7 @@ test "one cached key verifies successive signed manifests and rejects altered si
         for i in 0..total {
             raw[i] = Trunc[u8](i * 13 + i / 97 + batch)
         }
-        codec := if batch % 2 == 0 { Codec.Deflate } else { Codec.Gzip }
+        codec := if batch % 2 == 0 { Codec.Deflate } else { .Gzip }
         packed := try Compress(&arena, codec, raw[..])
         var m := Manifest(
             codec,
@@ -55,7 +55,7 @@ test "one cached key verifies successive signed manifests and rejects altered si
         )
         var offset := 0
         for i, n in sizes {
-            path := try arena.Fmt("part-{i:02}", (i))
+            path := try arena.Fmt("part-{i:02}")
             try m.entries.Push(Entry(
                 path,
                 is_dir: false,
@@ -114,10 +114,9 @@ test "a manifest rejects file sizes whose sum would overflow" (sys: &System) {
     digest := "0000000000000000000000000000000000000000000000000000000000000000"
     try text.Push(try sys.arena.Fmt(
         "pack-manifest 1\ncodec gzip\ntotal 999999999999999999\npacked 0 {digest}\n",
-        (digest),
     ))
     for i in 0..10 {
-        try text.Push(try sys.arena.Fmt("file 999999999999999999 {digest} part-{i}\n", (digest, i)))
+        try text.Push(try sys.arena.Fmt("file 999999999999999999 {digest} part-{i}\n"))
     }
     _ = ParseManifest(sys.arena, text.Str()) else e {
         match e {

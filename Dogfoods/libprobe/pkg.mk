@@ -10,8 +10,6 @@ const Package = pkg.Package(
     bins: [pkg.Bin(
         name: "libprobe",
         root: "src/main",
-        link_script: "",
-        cpu: "",
         subsystem: "console",
     )],
     deps: [],
@@ -25,7 +23,7 @@ const Package = pkg.Package(
     // a module that `targets` selects is listed by its directory, not its name
     unsafe_modules: ["src/probe", "src/plat/windows"],
     links: [
-        pkg.Link(name: "version.dll", kind: "lazy", path: "", target: "x86_64-windows"),
-        pkg.Link(name: "libc.so.6", kind: "dynamic", path: "", target: "x86_64-linux"),
+        pkg.Link(name: "version.dll", kind: "lazy", target: "x86_64-windows"),
+        pkg.Link(name: "libc.so.6", kind: "dynamic", target: "x86_64-linux"),
     ],
 )

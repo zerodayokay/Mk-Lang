@@ -88,7 +88,7 @@ export Slot.Deliver(&self, io: Io, h: &Heap, m: &Msg): bool *m into self {
     if !self.credits.TryAcquire(1) {
         if !self.slow.Swap(true) {
             // ctl holds two requests and only one Drop is sent per connection
-            self.ctl.Send(io, Ctl.Drop) else {}
+            self.ctl.Send(io, .Drop) else {}
         }
         return false
     }

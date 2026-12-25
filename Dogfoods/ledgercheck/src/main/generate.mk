@@ -27,8 +27,8 @@ Demo(i: int): Plan {
     source := (i * 17 + 1) % AccountsPerCurrency
     target := (source + 1 + (i % 997)) % AccountsPerCurrency
     return Plan(
-        source: source,
-        target: target,
+        source,
+        target,
         currency: i % CurrencyCount,
         amount: 100 + (i * 37) % 100003,
         urgent: i % 7 == 0,
@@ -49,16 +49,18 @@ Plan.Sequence(&self, credit: bool): int {
 }
 
 Plan.Memo(&self, credit: bool): str {
-    if self.urgent {
-        return "Priority, \"first\""
-    }
+    if self.urgent { return "Priority, \"first\"" }
     return if credit { "Café" } else { "Cafe\u{301}" }
 }
 
 // Sample uses the generated JSON encoder and the normal CSV writer.
 // A packed sample stores the compressed object in a strict alphabet.
 SampleRow(w: mut Writer, a: &Arena, plan: &Plan, credit: bool, packed: bool): OutputError!void {
-    entry := Details(reference: i64(plan.reference), memo: plan.Memo(credit), urgent: some(plan.urgent))
+    entry := Details(
+        reference: i64(plan.reference),
+        memo: plan.Memo(credit),
+        urgent: some(plan.urgent),
+    )
     var t := Text.New(a)
     var sink := t.Writer()
     try entry.FormatJson(mut sink)
@@ -67,7 +69,7 @@ SampleRow(w: mut Writer, a: &Arena, plan: &Plan, credit: bool, packed: bool): Ou
     if packed {
         data := try compress.Zlib(a, metadata.AsBytes())
         b64 := try encoding.Base64Encode(a, data, encoding.Base64UrlRaw)
-        metadata = try a.Fmt("z:{b64}", (b64))
+        metadata = try a.Fmt("z:{b64}")
     }
     values := [
         try a.Fmt("{n}", (n: plan.Sequence(credit))),
@@ -111,7 +113,7 @@ StreamRow(w: mut Writer, plan: &Plan, credit: bool): WriteError!void {
         try w.Str("Cafe\\u0301")
     }
     try w.Str("\"\",\"\"reference\"\":")
-    try Print(w, "{n}", (n: plan.reference))
+    try Print(w, "{plan.reference}")
     if plan.urgent {
         try w.Str(",\"\"urgent\"\":true")
     }
@@ -128,27 +130,21 @@ struct Stream {
 }
 
 Stream.New(count: int, chunk: int): Stream {
-    return Stream(count: count, next: -1, chunk: chunk, buf: [0; 512], pos: 0, end: 0)
+    return Stream(count, next: -1, chunk, buf: [0; 512], pos: 0, end: 0)
 }
 
 Stream.Refill(mut self): ReadError!void {
     var target := text.Capped.New(mut self.buf[..])
     var w := target.Writer()
     if self.next < 0 {
-        csv.WriteRecord(mut w, &Heading, &csv.DefaultOptions) else {
-            fail ReadError
-        }
+        csv.WriteRecord(mut w, &Heading, &csv.DefaultOptions) else fail ReadError
     } else {
         plan := Demo(self.next)
         for side in [false, true] {
-            StreamRow(mut w, &plan, side) else {
-                fail ReadError
-            }
+            StreamRow(mut w, &plan, side) else fail ReadError
         }
     }
-    if target.Dropped() != 0 {
-        fail ReadError
-    }
+    if target.Dropped() != 0 { fail ReadError }
     self.next += 1
     self.pos = 0
     self.end = target.Bytes().Len()
@@ -162,9 +158,7 @@ ReadStream(s: mut Stream, io: Io, buf: mut []u8): ReadError!int {
     var at := 0
     for at < size {
         if s.pos == s.end {
-            if s.next == s.count {
-                break
-            }
+            if s.next == s.count { break }
             try s.Refill()
         }
         var n := s.end - s.pos

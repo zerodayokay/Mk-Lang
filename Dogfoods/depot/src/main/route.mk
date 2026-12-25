@@ -22,9 +22,7 @@ Length(xs: []int): int {
 // The middle edge has the same length in both orders. A swap can only
 // change the two outer edges. Keep the original order on a tie.
 Improve(xs: mut []int) {
-    if xs.Len() < 4 {
-        return
-    }
+    if xs.Len() < 4 { return }
     (a, b, c) := xs.GetManyMut3(1, 2, 3).Must()
     if *a + Distance(*b, *c) > *b + Distance(*a, *c) {
         Swap(a, b)
@@ -66,10 +64,12 @@ Route(sys: &System, a: &Alloc, arena: &Arena, plan: []int, scan: []int): Problem
     if now.Len() > 0 && *now.Get(0).Must() == 0 {
         _ = now.Remove(0)
     }
-    try old.Insert(0, 0)
-    try now.Insert(a, 0, 0)
-    try old.Push(0)
-    try now.Push(a, 0)
+    try {
+        old.Insert(0, 0)
+        now.Insert(a, 0, 0)
+        old.Push(0)
+        now.Push(a, 0)
+    }
     Assert(old.Len() <= old.Cap() && now.Len() <= now.Cap())
     before := Length(old.AsSlice())
     scanned := Length(now.AsSlice())
@@ -86,10 +86,7 @@ Route(sys: &System, a: &Alloc, arena: &Arena, plan: []int, scan: []int): Problem
         actual += *leg
     }
     Assert(planned <= before && actual <= scanned)
-    try sys.Print(
-        "plan {before} -> {planned} scan {scanned} -> {actual}\n",
-        (before, planned, scanned, actual),
-    )
+    try sys.Print("plan {before} -> {planned} scan {scanned} -> {actual}\n")
     try sys.Print("spill {x} {y}\n", (x: old.IsSpilled(), y: now.IsSpilled()))
     // Estimate elapsed time. Travel is two ticks per step. Add one tick
     // per pick, three for loading at the dock and two for unloading.
@@ -115,7 +112,7 @@ Route(sys: &System, a: &Alloc, arena: &Arena, plan: []int, scan: []int): Problem
     for n in now.Iter() {
         elapsed += *n
     }
-    try sys.Print("ticks {cost} {elapsed}\n", (cost, elapsed))
+    try sys.Print("ticks {cost} {elapsed}\n")
     old.Clear()
     if scan.Len() == 0 {
         now.Clear()

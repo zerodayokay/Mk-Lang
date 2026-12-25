@@ -33,17 +33,15 @@ export SceneRenderer.GenerateMips(mut self): gpu.Error|OutOfMemory!void {
         gt := &self.textures[i]
         for m in 1..gt.mips {
             binds := [
-                gpu.BindEntry(binding: 0, bound: gpu.Bound.View(v: &gt.mip_views[m - 1])),
-                gpu.BindEntry(binding: 1, bound: gpu.Bound.Sampler(s: &self.samp_linear)),
+                gpu.BindEntry(binding: 0, bound: .View(v: &gt.mip_views[m - 1])),
+                gpu.BindEntry(binding: 1, bound: .Sampler(s: &self.samp_linear)),
             ]
             bg := try self.dev.NewBindGroup(&self.bgl_mip, binds[..], "mip_bg")
             onerr bg.Close(mut self.dev)
             try bgs.Push(alloc, bg)
         }
     }
-    if bgs.Len() == 0 {
-        return
-    }
+    if bgs.Len() == 0 { return }
     var enc := try self.dev.Encoder("generate_mips")
     onerr enc.Abandon()
     enc.PushDebugGroup("mip_chain")
@@ -56,8 +54,8 @@ export SceneRenderer.GenerateMips(mut self): gpu.Error|OutOfMemory!void {
             colors := [gpu.ColorAttachment(
                 target: &gt.mip_views[m],
                 resolve: none,
-                load: gpu.Load.DontCare,
-                store: gpu.Store.Store,
+                load: .DontCare,
+                store: .Store,
             )]
             pdesc := gpu.PassDesc(colors: colors[..], depth: none, label: "mip_pass")
             var pass := enc.RenderPass(&pdesc)
@@ -177,10 +175,10 @@ RecordFramePasses(
         var no_cols: [0]gpu.ColorAttachment = []
         s_da := gpu.DepthAttachment(
             target: shadow_view,
-            depth_load: gpu.LoadDepth.Clear(depth: 1.0),
-            depth_store: gpu.Store.Store,
-            stencil_load: gpu.LoadStencil.DontCare,
-            stencil_store: gpu.Store.Discard,
+            depth_load: .Clear(depth: 1.0),
+            depth_store: .Store,
+            stencil_load: .DontCare,
+            stencil_store: .Discard,
             read_only: false,
         )
         s_desc := gpu.PassDesc(colors: no_cols[..], depth: some(s_da), label: "shadow")
@@ -193,7 +191,7 @@ RecordFramePasses(
             dyn := [di.dyn_offset]
             sp.SetBindGroup(0, bg_shadow, dyn[..])
             sp.SetVertexBuffer(0, &gm.vb, 0)
-            sp.SetIndexBuffer(&gm.ib, gpu.IndexFormat.Uint32, 0)
+            sp.SetIndexBuffer(&gm.ib, .Uint32, 0)
             sp.DrawIndexed(gm.index_count, 1, 0, 0, 0)
         }
         sp.PopDebugGroup()
@@ -205,25 +203,25 @@ RecordFramePasses(
         gpu.ColorAttachment(
             target: msaa_view,
             resolve: some(color_target),
-            load: gpu.Load.Clear(r: clear_r, g: clear_g, b: clear_b, a: clear_a),
-            store: gpu.Store.Discard,
+            load: .Clear(r: clear_r, g: clear_g, b: clear_b, a: clear_a),
+            store: .Discard,
         )
     } else {
         gpu.ColorAttachment(
             target: color_target,
             resolve: none,
-            load: gpu.Load.Clear(r: clear_r, g: clear_g, b: clear_b, a: clear_a),
-            store: gpu.Store.Store,
+            load: .Clear(r: clear_r, g: clear_g, b: clear_b, a: clear_a),
+            store: .Store,
         )
     }
     cols := [ca]
     dv := if use_msaa { msaa_depth_view } else { depth_view }
     da := gpu.DepthAttachment(
         target: dv,
-        depth_load: gpu.LoadDepth.Clear(depth: 1.0),
-        depth_store: gpu.Store.Discard,
-        stencil_load: gpu.LoadStencil.DontCare,
-        stencil_store: gpu.Store.Discard,
+        depth_load: .Clear(depth: 1.0),
+        depth_store: .Discard,
+        stencil_load: .DontCare,
+        stencil_store: .Discard,
         read_only: false,
     )
     m_desc := gpu.PassDesc(colors: cols[..], depth: some(da), label: "main")
@@ -243,7 +241,7 @@ RecordFramePasses(
             mp.SetBindGroup(0, &scene_bgs[di.tex_idx], dyn[..])
             mp.SetVertexBuffer(0, &gm.vb, 0)
             sp_off := 0
-            mp.SetIndexBuffer(&gm.ib, gpu.IndexFormat.Uint32, sp_off)
+            mp.SetIndexBuffer(&gm.ib, .Uint32, sp_off)
             mp.DrawIndexed(gm.index_count, 1, 0, 0, 0)
         }
     }
@@ -257,7 +255,7 @@ RecordFramePasses(
         mp.SetBindGroup(0, bg_inst, no_dyn[..])
         gm0 := &meshes[0]
         mp.SetVertexBuffer(0, &gm0.vb, 0)
-        mp.SetIndexBuffer(&gm0.ib, gpu.IndexFormat.Uint32, 0)
+        mp.SetIndexBuffer(&gm0.ib, .Uint32, 0)
         mp.DrawIndexed(gm0.index_count, instances, 0, 0, 0)
         mp.PopDebugGroup()
     }
@@ -286,7 +284,7 @@ RecordFramePasses(
             layer: 0,
             x: 0,
             y: 0,
-            aspect: gpu.Aspect.All,
+            aspect: .All,
         )
         ext := gpu.Extent(width, height, layers: 1)
         enc.CopyTextureToBuffer(reg, blur_buf_a, layout, ext)
@@ -383,7 +381,7 @@ export SceneRenderer.RenderOffscreen(
         layer: 0,
         x: 0,
         y: 0,
-        aspect: gpu.Aspect.All,
+        aspect: .All,
     )
     px := try self.dev.ReadTexture(
         a,
@@ -391,16 +389,14 @@ export SceneRenderer.RenderOffscreen(
         reg,
         gpu.Extent(width: self.width, height: self.height, layers: 1),
     )
-    return image.Image(width: self.width, height: self.height, pixels: image.Pixels.Rgba8, data: px)
+    return image.Image(width: self.width, height: self.height, pixels: .Rgba8, data: px)
 }
 
 /// Resizes the swapchain and the colour, MSAA, depth and blur targets to w by h;
 /// a zero size (a minimised window) changes nothing.
 /// Errors: gpu.Error. O(1) device calls; allocates the new targets on the device.
 export SceneRenderer.ResizeTargets(mut self, io: Io, w: int, h: int): gpu.Error!void {
-    if w <= 0 || h <= 0 {
-        return
-    }
+    if w <= 0 || h <= 0 { return }
     if swap_in := Replace(mut self.sc, none) {
         var swap := swap_in
         onerr {
@@ -428,14 +424,14 @@ export SceneRenderer.ResizeTargets(mut self, io: Io, w: int, h: int): gpu.Error!
     onerr nb.Close(mut self.dev)
 
     bg_bh_binds := [
-        gpu.BindEntry(binding: 0, bound: gpu.Bound.Buffer(b: &na, offset: 0, size: blur_bytes)),
-        gpu.BindEntry(binding: 1, bound: gpu.Bound.Buffer(b: &nb, offset: 0, size: blur_bytes)),
+        gpu.BindEntry(binding: 0, bound: .Buffer(b: &na, offset: 0, size: blur_bytes)),
+        gpu.BindEntry(binding: 1, bound: .Buffer(b: &nb, offset: 0, size: blur_bytes)),
     ]
     nh := try self.dev.NewBindGroup(&self.bgl_blur, bg_bh_binds[..], "bg_blur_h")
     onerr nh.Close(mut self.dev)
     bg_bv_binds := [
-        gpu.BindEntry(binding: 0, bound: gpu.Bound.Buffer(b: &nb, offset: 0, size: blur_bytes)),
-        gpu.BindEntry(binding: 1, bound: gpu.Bound.Buffer(b: &na, offset: 0, size: blur_bytes)),
+        gpu.BindEntry(binding: 0, bound: .Buffer(b: &nb, offset: 0, size: blur_bytes)),
+        gpu.BindEntry(binding: 1, bound: .Buffer(b: &na, offset: 0, size: blur_bytes)),
     ]
     nv := try self.dev.NewBindGroup(&self.bgl_blur, bg_bv_binds[..], "bg_blur_v")
 
@@ -547,27 +543,25 @@ export SceneRenderer.DrawSwapchainFrame(
                     if prev := Replace(mut self.sc, some(swap)) {
                         prev.Close(io, mut self.dev)
                     }
-                    return if presented.suboptimal { SwapchainFrame.Retry } else { SwapchainFrame.Presented }
+                    return if presented.suboptimal { .Retry } else { .Presented }
                 }
                 .Outdated {
                     if prev := Replace(mut self.sc, some(swap)) {
                         prev.Close(io, mut self.dev)
                     }
-                    if w <= 0 || h <= 0 {
-                        return SwapchainFrame.Hidden
-                    }
+                    if w <= 0 || h <= 0 { return .Hidden }
                     try self.ResizeTargets(io, w, h)
-                    return SwapchainFrame.Retry
+                    return .Retry
                 }
                 .Hidden {
                     if prev := Replace(mut self.sc, some(swap)) {
                         prev.Close(io, mut self.dev)
                     }
-                    return SwapchainFrame.Hidden
+                    return .Hidden
                 }
             }
         }
-        none { return SwapchainFrame.Hidden }
+        none { return .Hidden }
     }
 }
 

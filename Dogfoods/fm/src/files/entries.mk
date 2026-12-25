@@ -21,10 +21,8 @@ export struct Entry {
 /// that already ends in a separator gets none. O(n); allocates the path
 /// in `a`.
 export Join(a: &Arena, dir: str, name: str): OutOfMemory!str from a {
-    if dir.EndsWith("/") || dir.EndsWith("\\") {
-        return try a.Fmt("{dir}{name}", (dir, name))
-    }
-    return try a.Fmt("{dir}/{name}", (dir, name))
+    if dir.EndsWith("/") || dir.EndsWith("\\") { return try a.Fmt("{dir}{name}") }
+    return try a.Fmt("{dir}/{name}")
 }
 
 /// The directory that holds `p`: `p` up to its last separator, or `none`
@@ -39,9 +37,7 @@ export Parent(p: str): ?str {
     for i > 0 && !IsSep(p.Byte(i - 1)) {
         i -= 1
     }
-    if i == 0 {
-        return none
-    }
+    if i == 0 { return none }
     var cut := i - 1
     for cut > 0 && IsSep(p.Byte(cut - 1)) {
         cut -= 1
@@ -50,9 +46,7 @@ export Parent(p: str): ?str {
     if cut == 0 || (cut == 2 && p.Byte(1) == b':') {
         cut += 1
     }
-    if cut >= end {
-        return none
-    }
+    if cut >= end { return none }
     return some(p[..cut])
 }
 
@@ -100,20 +94,18 @@ export ListDir(a: &Arena, h: &Heap, io: Io, dir: str): fs.Error|OutOfMemory!List
     var w := try fs.Walk(h, io, dir)
     onerr w.Close()
     for e := try w.Next(a, io) {
-        if e.depth == 0 {
-            continue
-        }
-        if e.kind == fs.Kind.Dir {
+        if e.depth == 0 { continue }
+        if e.kind == .Dir {
             w.SkipDir()
         }
         base := e.path.Base()
-        name := try a.Fmt("{n}", (n: &base))
+        name := try a.Fmt("{base}")
         info := if p := e.path.Str() {
             try fs.StatLink(io, p)
         } else {
             try fs.StatPath(io, &e.path)
         }
-        try out.Push(Entry(name: name, kind: info.kind, size: info.size, modified: info.modified))
+        try out.Push(Entry(name, kind: info.kind, size: info.size, modified: info.modified))
     }
     w.Close()
     out.Sort(DirsFirst)
@@ -121,20 +113,16 @@ export ListDir(a: &Arena, h: &Heap, io: Io, dir: str): fs.Error|OutOfMemory!List
 }
 
 DirsFirst(x: &Entry, y: &Entry): bool {
-    xd := x.kind == fs.Kind.Dir
-    yd := y.kind == fs.Kind.Dir
-    if xd != yd {
-        return xd
-    }
+    xd := x.kind == .Dir
+    yd := y.kind == .Dir
+    if xd != yd { return xd }
     return x.name < y.name
 }
 
 /// Finds the entry named `name` in `entries`. O(n); allocates nothing.
 export IndexOf(entries: []Entry, name: str): ?int {
     for i, e in entries {
-        if e.name == name {
-            return some(i)
-        }
+        if e.name == name { return some(i) }
     }
     return none
 }
@@ -156,23 +144,17 @@ export Clean(a: &Arena, path: str): OutOfMemory!str from a {
     }
     rooted := start < p.Len() && IsSep(p.Byte(start))
     for i in start..p.Len() + 1 {
-        if i < p.Len() && !IsSep(p.Byte(i)) {
-            continue
-        }
+        if i < p.Len() && !IsSep(p.Byte(i)) { continue }
         part := p[start..i]
         start = i + 1
-        if part.Len() == 0 || part == "." {
-            continue
-        }
+        if part.Len() == 0 || part == "." { continue }
         if part == ".." {
             n := parts.Len()
             if n > 0 && parts[n - 1] != ".." {
                 _ = parts.Pop()
                 continue
             }
-            if rooted {
-                continue
-            }
+            if rooted { continue }
         }
         try parts.Push(part)
     }
@@ -187,8 +169,6 @@ export Clean(a: &Arena, path: str): OutOfMemory!str from a {
         }
         try t.Push(part)
     }
-    if t.Str().Len() == 0 {
-        return "."
-    }
+    if t.Str().Len() == 0 { return "." }
     return t.Done()
 }

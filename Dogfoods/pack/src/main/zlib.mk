@@ -21,25 +21,17 @@ const DefaultMax: int = 1_073_741_824
 /// The size of the file `path`, reported when it cannot be read.
 FileSize(c: &Ctx, path: str): Failed!i64 {
     info := fs.Stat(c.io, path) else e fail c.Fail(path, e)
-    if info.kind == fs.Kind.Dir {
-        fail c.Fail(path, fs.IsDirectory)
-    }
+    if info.kind == .Dir { fail c.Fail(path, fs.IsDirectory) }
     return info.size
 }
 
 /// Compresses one file into a zlib stream at `--out`.
 Zlib(c: &Ctx, o: &ZlibOptions): Error!void {
-    if o.inputs.Len() == 0 {
-        fail c.Usage("zlib", "give one or more files to compress")
-    }
+    if o.inputs.Len() == 0 { fail c.Usage("zlib", "give one or more files to compress") }
     level := o.level else { 6 }
-    if level < 0 || level > 9 {
-        fail c.Usage("zlib", "--level takes 0 to 9")
-    }
+    if level < 0 || level > 9 { fail c.Usage("zlib", "--level takes 0 to 9") }
     every := o.sync_every else { 0 }
-    if every < 0 {
-        fail c.Usage("zlib", "--sync-every must be 0 or more")
-    }
+    if every < 0 { fail c.Usage("zlib", "--sync-every must be 0 or more") }
     var scratch := try c.arena.Sub()
     defer scratch.Free()
     whole := o.inputs.Len() == 1 && o.level.IsNone() && every == 0 && try FileSize(
@@ -52,10 +44,7 @@ Zlib(c: &Ctx, o: &ZlibOptions): Error!void {
         try ZlibStream(c, &scratch, o.inputs, o.out, level, every)
     }
     out_size := try FileSize(c, o.out)
-    try c.sys.Print(
-        "pack: wrote {out}: {size} bytes into {out_size}, adler32 {adler:x}\n",
-        (out: o.out, size, out_size, adler),
-    )
+    try c.sys.Print("pack: wrote {o.out}: {size} bytes into {out_size}, adler32 {adler:x}\n")
 }
 
 /// Compresses the small file `path` in one call, and gives its size and
@@ -105,7 +94,7 @@ ZlibStream(
     buf := try a.Slice[u8](65536)
     wbuf := try a.Slice[u8](65536)
     var w := f.Writer(c.io, wbuf)
-    var enc := try compress.Encoder.New(a, compress.Framing.Zlib, level)
+    var enc := try compress.Encoder.New(a, .Zlib, level)
     onerr enc.Abandon()
     var taken := Taken(adler: compress.Adler32State.New(), bytes: 0, since: 0)
     for path in paths {
@@ -134,9 +123,7 @@ Feed(
     onerr source.Abandon()
     for {
         n := source.Read(c.io, buf) else e fail c.Fail(path, e)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         taken.adler.Bytes(buf[..n])
         taken.bytes += i64(n)
         enc.Write(w, buf[..n]) else fail c.Fail(out, WriteError)
@@ -153,9 +140,7 @@ Feed(
 Unzlib(c: &Ctx, o: &UnzlibOptions): Error!void {
     path := try One(c, "unzlib", o.inputs)
     max := i64(o.max else { DefaultMax })
-    if max < 0 {
-        fail c.Usage("unzlib", "--max must be 0 or more")
-    }
+    if max < 0 { fail c.Usage("unzlib", "--max must be 0 or more") }
     size := try FileSize(c, path)
     var scratch := try c.arena.Sub()
     defer scratch.Free()
@@ -168,10 +153,7 @@ Unzlib(c: &Ctx, o: &UnzlibOptions): Error!void {
     } else {
         try UnzlibStream(c, &scratch, path, o.out, max, trailer)
     }
-    try c.sys.Print(
-        "pack: wrote {out}: {written} bytes from {size}, adler32 {adler:x} checked\n",
-        (out: o.out, written, size, adler),
-    )
+    try c.sys.Print("pack: wrote {o.out}: {written} bytes from {size}, adler32 {adler:x} checked\n")
 }
 
 /// Decompresses the small file `path` in one call, and gives the count of
@@ -225,12 +207,8 @@ UnzlibStream(
             why := inflater.Cause() else fail c.Fail(path, ReadError)
             fail c.Fail(path, why)
         }
-        if n == 0 {
-            break
-        }
-        if written + i64(n) > max {
-            fail OverMax(c, path, max)
-        }
+        if n == 0 { break }
+        if written + i64(n) > max { fail OverMax(c, path, max) }
         state.Bytes(buf[..n])
         f.WriteAll(c.io, buf[..n]) else e fail c.Fail(out, e)
         written += i64(n)
@@ -248,37 +226,27 @@ UnzlibStream(
 /// with.
 CheckAdler(c: &Ctx, path: str, adler: u32, trailer: u32): Failed!void {
     if adler != trailer {
-        c.Say(
-            "pack: {path}: the data's Adler-32 {adler:x} is not the trailer's {trailer:x}\n",
-            (path, adler, trailer),
-        )
+        c.Say("pack: {path}: the data's Adler-32 {adler:x} is not the trailer's {trailer:x}\n")
         fail Failed(code: ExitBad)
     }
 }
 
 /// Reports a stream that decompresses to more than `--max` bytes.
 OverMax(c: &Ctx, path: str, max: i64): Failed {
-    c.Say(
-        "pack: {path}: the data is over the limit of {max} bytes; raise --max to keep it\n",
-        (path, max),
-    )
+    c.Say("pack: {path}: the data is over the limit of {max} bytes; raise --max to keep it\n")
     return Failed(code: ExitBad)
 }
 
 /// The Adler-32 in the last four bytes of the zlib file `path`, most
 /// significant byte first (RFC 1950 section 2.2).
 Trailer(c: &Ctx, path: str, size: i64): Failed!u32 {
-    if size < 6 {
-        fail c.Fail(path, compress.Truncated)
-    }
+    if size < 6 { fail c.Fail(path, compress.Truncated) }
     var f := fs.Open(c.io, path) else e fail c.Fail(path, e)
     onerr f.Abandon()
     var b: [4]u8 = [0; 4]
     n := try ReadAt(c, &f, path, size - 4, mut b[..])
     f.Close(c.io) else e fail c.Fail(path, e)
-    if n != 4 {
-        fail c.Fail(path, compress.Truncated)
-    }
+    if n != 4 { fail c.Fail(path, compress.Truncated) }
     return u32(b[0]) << 24 | u32(b[1]) << 16 | u32(b[2]) << 8 | u32(b[3])
 }
 

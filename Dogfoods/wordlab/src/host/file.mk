@@ -28,12 +28,12 @@ export Checkpoint(a: &Arena, io: Io, record: []u8): SnapshotError!mut []u8 from 
     var name: [32]u8 = [0; 32]
     hex := "0123456789abcdef".AsBytes()
     for i in 0..16 {
-        name[i * 2] = hex[int(random[i] >> 4)]
-        name[i * 2 + 1] = hex[int(random[i] & 15)]
+        name[i * 2] = hex[random[i] >> 4]
+        name[i * 2 + 1] = hex[random[i] & 15]
     }
     leaf := str.From(&name).Must()
-    fresh := a.Fmt("{dir}/wordlab-{leaf}", (dir, leaf)) else fail SnapshotError
-    path := a.Fmt("{fresh}/bank", (fresh)) else fail SnapshotError
+    fresh := a.Fmt("{dir}/wordlab-{leaf}") else fail SnapshotError
+    path := a.Fmt("{fresh}/bank") else fail SnapshotError
     fs.MakeDir(io, fresh) else fail SnapshotError
     onerr fs.Remove(io.NoCancel(), fresh) else {}
     onerr fs.Remove(io.NoCancel(), path) else {}
@@ -43,23 +43,17 @@ export Checkpoint(a: &Arena, io: Io, record: []u8): SnapshotError!mut []u8 from 
         producer: runtime.ThreadId(),
     )
     prefix := mem.AsBytes(&stamp)
-    if record.Len() > vm.PageSize() - prefix.Len() {
-        fail SnapshotError
-    }
+    if record.Len() > vm.PageSize() - prefix.Len() { fail SnapshotError }
     Save(io, path, prefix, record) else fail SnapshotError
     bytes := try ReadLatest(a, io, fresh, path)
-    if bytes.Len() != vm.PageSize() {
-        fail SnapshotError
-    }
+    if bytes.Len() != vm.PageSize() { fail SnapshotError }
     for i in 0..bytes.Len() {
         expected := if i < prefix.Len() {
             prefix[i]
         } else if i - prefix.Len() < record.Len() {
             record[i - prefix.Len()]
         } else { u8(0) }
-        if bytes[i] != expected {
-            fail SnapshotError
-        }
+        if bytes[i] != expected { fail SnapshotError }
     }
     fs.Remove(io.NoCancel(), path) else fail SnapshotError
     fs.Remove(io.NoCancel(), fresh) else fail SnapshotError
@@ -78,12 +72,12 @@ Save(io: Io, path: str, prefix: []u8, record: []u8): vm.Error!void {
 // Publish a stable name for the completed page. Where links require an
 // unavailable privilege, read the private file by its original name.
 ReadLatest(a: &Arena, io: Io, dir: str, path: str): SnapshotError!mut []u8 from a {
-    latest := a.Fmt("{dir}/latest", (dir)) else fail SnapshotError
+    latest := a.Fmt("{dir}/latest") else fail SnapshotError
     fs.Symlink(io, "bank", latest) else e {
         match e {
             fs.Unsupported {
                 // Never follow an existing entry after a failed publish.
-                if Target.os != Os.Windows { fail SnapshotError }
+                if Target.os != .Windows { fail SnapshotError }
                 _ = fs.ReadLink(a, io, latest) else why {
                     match why {
                         fs.NotFound { return try ReadPage(a, io, path) }
@@ -97,9 +91,7 @@ ReadLatest(a: &Arena, io: Io, dir: str, path: str): SnapshotError!mut []u8 from 
     }
     onerr fs.Remove(io.NoCancel(), latest) else {}
     target := fs.ReadLink(a, io, latest) else fail SnapshotError
-    if target != "bank" {
-        fail SnapshotError
-    }
+    if target != "bank" { fail SnapshotError }
     data := try ReadPage(a, io, latest)
     fs.Remove(io.NoCancel(), latest) else fail SnapshotError
     return data

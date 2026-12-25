@@ -149,9 +149,9 @@ test "replay sequences rank accounts by total volume then account number" (sys: 
     y := book.ClientId(account: 4, serial: 1)
     z := book.ClientId(account: 12, serial: 1)
     fills := [
-        book.Fill(taker: x, maker: y, side: book.Side.Sell, qty: 3, ..zero),
-        book.Fill(taker: x, maker: y, side: book.Side.Buy, qty: 4, ..zero),
-        book.Fill(taker: z, maker: z, side: book.Side.Buy, qty: 1 << 62, ..zero),
+        book.Fill(taker: x, maker: y, side: .Sell, qty: 3, ..zero),
+        book.Fill(taker: x, maker: y, side: .Buy, qty: 4, ..zero),
+        book.Fill(taker: z, maker: z, side: .Buy, qty: 1 << 62, ..zero),
     ]
     rows := try Accounts(sys.arena, fills[..])
     Assert(rows.Len() == 3 && rows.Cap() == 3)

@@ -39,9 +39,7 @@ Publish(dst: &atomic.Atomic128, value: Total) {
             prev.lo +% value.sum, prev.hi + value.terms,
             atomic.AcqRel, atomic.Acquire,
         )
-        if runtime.Likely(change.ok) {
-            return
-        }
+        if runtime.Likely(change.ok) { return }
         atomic.Pause()
         prev = (lo: change.lo, hi: change.hi)
     }
@@ -62,7 +60,6 @@ ReadInput(): Work {
 }
 
 Odd(io: Io) {
-    _ = io
     Publish(&Overall, Half(ReadInput(), 1))
     Done.Store(1, atomic.Release)
     Done.Wake(true)
@@ -73,9 +70,7 @@ JoinWorker(j: runtime.Joined, io: Io) {
 }
 
 Launch(io: Io, required: bool): runtime.ThreadUnavailable!runtime.Joined {
-    if required {
-        return runtime.Thread(io, Odd)
-    }
+    if required { return runtime.Thread(io, Odd) }
     return try runtime.TryThread(io, Odd)
 }
 
@@ -120,12 +115,8 @@ Inside(pair: &Pair, parity: u64) {
 ForeignSum(w: Work): Problem!Total {
     pair := Pair(w, total: atomic.Atomic128.New(0, 0), thread: atomic.Atomic[u64].New(0))
     // The two bodies may complete in either order. Join is implicit.
-    if !runtime.WithForeignThread(&pair, u64(0), Outside, Inside) {
-        fail Unavailable
-    }
-    if pair.thread.Load(atomic.Acquire) == 0 {
-        fail Disagree
-    }
+    if !runtime.WithForeignThread(&pair, u64(0), Outside, Inside) { fail Unavailable }
+    if pair.thread.Load(atomic.Acquire) == 0 { fail Disagree }
     return Take(&pair.total)
 }
 
@@ -135,14 +126,10 @@ PoolSum(io: Io, w: Work): Problem!Total {
     job := Part(w, result: Zero[Total]())
     even := try runtime.Blocking(io, job, PoolEven)
     odd := try runtime.BlockingStop(io, fn(stop: &runtime.Stop): Total {
-        if stop.Stopped() {
-            return Zero[Total]()
-        }
+        if stop.Stopped() { return Zero[Total]() }
         return Half(ReadInput(), 1)
     })
-    if odd.terms != w.count / 2 {
-        fail Canceled
-    }
+    if odd.terms != w.count / 2 { fail Canceled }
     return Total(sum: even.result.sum +% odd.sum, terms: even.result.terms + odd.terms)
 }
 
@@ -156,7 +143,6 @@ PoolEven(job: Part): Part {
 }
 
 Relay(io: Io, q: &Chan[Total], signal: &runtime.Waker, w: Work) {
-    _ = io
     left := q.TrySend(Half(w, 1)) else { Panic("closed result channel") }
     Assert(left.IsNone())
     signal.Wake()
@@ -165,7 +151,7 @@ Relay(io: Io, q: &Chan[Total], signal: &runtime.Waker, w: Work) {
 ChannelSum(sys: &System, w: Work): Problem!Total {
     a := sys.heap.Alloc()
     q := try Chan[Total].New(a, 1)
-    defer q.FreeEach(a, fn(rest: Total) { _ = rest })
+    defer q.FreeEach(a, fn(rest: Total) {})
     signal := runtime.Waker.New()
     io := runtime.Dedicated(sys.io)
     var result := Zero[Total]()
@@ -182,9 +168,7 @@ ChannelSum(sys: &System, w: Work): Problem!Total {
 
 Sum(sys: &System): Problem!void {
     args := sys.args
-    if args.Len() != 6 {
-        fail Invalid
-    }
+    if args.Len() != 6 { fail Invalid }
     w := Work(first: try Number(args[3]), step: try Number(args[4]), count: try Number(args[5]))
     if runtime.Unlikely(w.count > 65536) {
         runtime.Cold()
@@ -204,8 +188,6 @@ Sum(sys: &System): Problem!void {
     }
     triangle := if w.count == 0 { u64(0) } else { w.count * (w.count - 1) / 2 }
     want := (w.first *% w.count) +% (w.step *% triangle)
-    if want != result.sum || result.terms != w.count {
-        fail Disagree
-    }
-    try sys.Print("terms {n} sum {value}\n", (n: result.terms, value: result.sum))
+    if want != result.sum || result.terms != w.count { fail Disagree }
+    try sys.Print("terms {result.terms} sum {result.sum}\n")
 }

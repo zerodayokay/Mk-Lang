@@ -5,12 +5,6 @@
 
 const Package = pkg.Package(
     name: "imgproc",
-    bins: [pkg.Bin(name: "imgproc", root: "src/main", link_script: "", cpu: "", subsystem: "console")],
-    deps: [],
-    c_sources: [],
-    c_imports: [],
-    asm_sources: [],
-    targets: [],
+    bins: [pkg.Bin(name: "imgproc", root: "src/main", subsystem: "console")],
     unsafe_modules: ["src/dispatch"],
-    links: [],
 )

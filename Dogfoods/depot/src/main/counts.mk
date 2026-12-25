@@ -62,7 +62,7 @@ Counts(sys: &System, a: &Alloc, arena: &Arena, plan: []int, scan: []int): Proble
         excess -= *n
     }
     Assert(missed + matched == plan.Len() && excess + matched == scan.Len())
-    try sys.Print("matched {matched} short {missed} extra {excess}\n", (matched, missed, excess))
+    try sys.Print("matched {matched} short {missed} extra {excess}\n")
     var bins := try List[int].WithCapacity(arena, changed.Len())
     for id in changed.Iter() {
         try bins.Push(*id)
@@ -78,7 +78,7 @@ Counts(sys: &System, a: &Alloc, arena: &Arena, plan: []int, scan: []int): Proble
             delta += *n
         }
         Assert(delta > 0 || seen.Has(&id))
-        try sys.Print("bin {id} adjust {delta}\n", (id, delta))
+        try sys.Print("bin {id} adjust {delta}\n")
     }
     seen.Clear()
     order.Clear()

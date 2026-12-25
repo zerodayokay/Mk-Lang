@@ -51,9 +51,11 @@ Crc(data: []u8): Inconsistent!u32 {
 
 Pack(out: mut []u8, order: binary.Order, frame: Frame): Problem!void {
     var w := binary.Writer.New(out, order)
-    try w.PutI16(frame.channel)
-    try w.PutI32(frame.bias)
-    try w.PutI64(frame.stamp)
+    try {
+        w.PutI16(frame.channel)
+        w.PutI32(frame.bias)
+        w.PutI64(frame.stamp)
+    }
     if w.Position() != Payload || w.Remaining() != 4 { fail Inconsistent }
     check := try Crc(out[..Payload])
     try order.PutU32(out, Payload, check)
@@ -67,7 +69,9 @@ Unpack(data: []u8, order: binary.Order): Problem!Frame {
     expected := try cursor.U32()
     if cursor.Remaining() != 0 || expected != (try Crc(data[..Payload])) { fail Invalid }
     if channel != (try order.I16(data, 0)) ||
-        bias != (try order.I32(data, 2)) || stamp != (try order.I64(data, 6)) { fail Inconsistent }
+        bias != (try order.I32(data, 2)) || stamp != (try order.I64(data, 6)) {
+        fail Inconsistent
+    }
     return Frame(channel, bias, stamp)
 }
 
@@ -78,7 +82,9 @@ Encode(sys: &System): Problem!void {
     channel := args[3].ParseInt() else fail Invalid
     bias := args[4].ParseInt() else fail Invalid
     stamp := args[5].ParseInt() else fail Invalid
-    if channel < -32768 || channel > 32767 || bias < -2147483648 || bias > 2147483647 { fail Invalid }
+    if channel < -32768 || channel > 32767 || bias < -2147483648 || bias > 2147483647 {
+        fail Invalid
+    }
     frame := Frame(channel: Cast[i16](channel), bias: Cast[i32](bias), stamp)
     var data: [FrameSize]u8 = [0; FrameSize]
     try Pack(mut data, order, frame)
@@ -89,8 +95,8 @@ Encode(sys: &System): Problem!void {
     digits := "0123456789abcdef".AsBytes()
     var hex: [FrameSize * 2]u8 = [0; FrameSize * 2]
     for i in 0..FrameSize {
-        hex[i * 2] = digits[int(data[i] >> 4)]
-        hex[i * 2 + 1] = digits[int(data[i] & 15)]
+        hex[i * 2] = digits[data[i] >> 4]
+        hex[i * 2 + 1] = digits[data[i] & 15]
     }
     try sys.Print("{hex}\n", (hex: str.From(&hex).Must()))
 }
@@ -104,14 +110,13 @@ Decode(sys: &System): Problem!void {
     frame := try Unpack(data[..n], order)
     // Reconstruct just the payload through the offset interface.
     var copy: [Payload]u8 = [0; Payload]
-    try order.PutI16(mut copy, 0, frame.channel)
-    try order.PutI32(mut copy, 2, frame.bias)
-    try order.PutI64(mut copy, 6, frame.stamp)
+    try {
+        order.PutI16(mut copy, 0, frame.channel)
+        order.PutI32(mut copy, 2, frame.bias)
+        order.PutI64(mut copy, 6, frame.stamp)
+    }
     for i in 0..Payload {
         if copy[i] != data[i] { fail Inconsistent }
     }
-    try sys.Print(
-        "channel {channel} bias {bias} stamp {stamp}\n",
-        (channel: frame.channel, bias: frame.bias, stamp: frame.stamp),
-    )
+    try sys.Print("channel {frame.channel} bias {frame.bias} stamp {frame.stamp}\n")
 }

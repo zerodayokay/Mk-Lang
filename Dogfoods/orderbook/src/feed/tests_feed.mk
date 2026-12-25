@@ -28,9 +28,11 @@ WriteFile(a: &Arena, io: Io, path: str, text: str): fs.Error|OutOfMemory|WriteEr
     var f := try fs.Create(io, path)
     onerr f.Abandon()
     var w := f.Writer(io, buf)
-    try w.Str(text)
-    try w.Flush()
-    try f.Close(io)
+    try {
+        w.Str(text)
+        w.Flush()
+        f.Close(io)
+    }
 }
 
 /// Every command of the feed in the file `path` of `io`, in order, and the
@@ -51,12 +53,12 @@ ReadFeed(
     var failure := ""
     for {
         next := records.Next() else e {
-            failure = try a.Fmt("{e}", (e))
+            failure = try a.Fmt("{e}")
             break
         }
         rec := next else break
         parsed := ParseRecord(&rec) else e {
-            failure = try a.Fmt("{e}", (e))
+            failure = try a.Fmt("{e}")
             break
         }
         if cmd := parsed {
@@ -72,7 +74,7 @@ test "a limit order parses with its price in ticks" {
     match cmd {
         .Add(ts, id, side, kind, qty, price, stop) {
             Assert(ts == 5 && id.account == 7 && id.serial == 1)
-            Assert(side == book.Side.Buy && kind == book.Kind.Limit)
+            Assert(side == .Buy && kind == .Limit)
             Assert(qty == 10 && price == 10150 && stop == 0)
         }
         _ { Assert(false) }
@@ -125,8 +127,8 @@ test "quoted fields, CR LF and comments with commas read as the plain feed" (sys
     want := book.Command.Add(
         ts: 1,
         id: book.ClientId(account: 7, serial: 1),
-        side: book.Side.Buy,
-        kind: book.Kind.Limit,
+        side: .Buy,
+        kind: .Limit,
         qty: 10,
         price: 10150,
         stop: 0,
@@ -154,7 +156,7 @@ test "a read fault reaches the caller as a ReadError" (sys: &System) {
     var s := try sim.Sim.New(sys.arena, 3)
     defer s.Free()
     try WriteFile(sys.arena, s.Io(), "feed.csv", "N,1,7/1,B,10,1.00\n")
-    s.FailNext(sim.Op.Read, sim.Fault.Denied)
+    s.FailNext(.Read, .Denied)
     got := try ReadFeed(sys.arena, s.Io(), "feed.csv")
     Assert(got.failure == "ReadError")
 }

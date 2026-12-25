@@ -37,7 +37,13 @@ Journal.Digest(&self, a: &Arena): OutOfMemory!str from a {
 // Include a zero bucket for a currency with no entries. Consumers can
 // compare receipts without guessing which absent keys mean zero.
 Receipt(w: mut Writer, a: &Arena, journal: &Journal): OutputError!void {
-    var summaries := [CurrencySummary(currency: "", transfers: 0, urgent: 0, cents: 0, largest: 0); CurrencyCount]
+    var summaries := [CurrencySummary(
+        currency: "",
+        transfers: 0,
+        urgent: 0,
+        cents: 0,
+        largest: 0,
+    ); CurrencyCount]
     for i in 0..CurrencyCount {
         row := journal.totals[i]
         summaries[i] = CurrencySummary(
@@ -61,12 +67,10 @@ Receipt(w: mut Writer, a: &Arena, journal: &Journal): OutputError!void {
 
 Summary(w: mut Writer, a: &Arena, journal: &Journal): OutputError!void {
     digest := try journal.Digest(a)
-    try Print(w, "transfers={n} accounts={active}\n", (n: journal.count, active: journal.active))
+    try Print(w, "transfers={journal.count} accounts={journal.active}\n")
     for code in 0..CurrencyCount {
         t := journal.totals[code]
-        if t.transfers == 0 {
-            continue
-        }
+        if t.transfers == 0 { continue }
         try Print(w, "{name} transfers={n} urgent={rush} cents={sum} largest={hi}\n", (
             name: CurrencyName(code),
             n: t.transfers,
@@ -75,7 +79,7 @@ Summary(w: mut Writer, a: &Arena, journal: &Journal): OutputError!void {
             hi: t.largest,
         ))
     }
-    try Print(w, "sha256={digest}\n", (digest))
+    try Print(w, "sha256={digest}\n")
 }
 
 // A CSV balance is a signed integer, all other fields are canonical
@@ -84,12 +88,12 @@ Summary(w: mut Writer, a: &Arena, journal: &Journal): OutputError!void {
 BalanceRow(w: mut Writer, a: &Arena, code: int, id: int, balance: &Balance): OutputError!void {
     values := [
         CurrencyName(code),
-        try a.Fmt("AC{id:03}", (id)),
-        try a.Fmt("{n}", (n: balance.postings)),
-        try a.Fmt("{n}", (n: balance.sent)),
-        try a.Fmt("{n}", (n: balance.received)),
+        try a.Fmt("AC{id:03}"),
+        try a.Fmt("{balance.postings}"),
+        try a.Fmt("{balance.sent}"),
+        try a.Fmt("{balance.received}"),
         try a.Fmt("{n}", (n: balance.Net())),
-        try a.Fmt("{n}", (n: balance.last_reference)),
+        try a.Fmt("{balance.last_reference}"),
     ]
     try csv.WriteRecord(w, &values, &csv.DefaultOptions)
 }
@@ -100,16 +104,10 @@ Statement(w: mut Writer, a: &Arena, journal: &Journal, selected: ?int): OutputEr
     columns := ["currency", "account", "postings", "sent", "received", "net", "last_reference"]
     try csv.WriteRecord(w, &columns, &csv.DefaultOptions)
     for code in 0..CurrencyCount {
-        if only := selected {
-            if only != code {
-                continue
-            }
-        }
+        if only := selected, only != code { continue }
         for id in 0..AccountsPerCurrency {
             cell := journal.cells[CellIndex(code, id)]
-            if cell.postings == 0 {
-                continue
-            }
+            if cell.postings == 0 { continue }
             try BalanceRow(w, &row, code, id, &cell)
             row.Reset()
         }
@@ -120,9 +118,7 @@ Statement(w: mut Writer, a: &Arena, journal: &Journal, selected: ?int): OutputEr
 // ordered transfers. An invalid digest on the command line is a usage
 // error. The digest itself is public and carries no authentication.
 DigestBytes(a: &Arena, text: str): OutOfMemory!?[32]u8 {
-    if text.Len() != 64 {
-        return none
-    }
+    if text.Len() != 64 { return none }
     bytes := encoding.HexDecode(a, text) else err {
         match err {
             OutOfMemory { fail OutOfMemory }

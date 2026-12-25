@@ -10,14 +10,8 @@
 const Package = pkg.Package(
     name: "kernel",
     bins: [
-        pkg.Bin(name: "kernel", root: "src", link_script: "link.ld", cpu: "", subsystem: "console"),
-        pkg.Bin(name: "crashtest", root: "crash", link_script: "crash.ld", cpu: "", subsystem: "console"),
+        pkg.Bin(name: "kernel", root: "src", link_script: "link.ld", subsystem: "console"),
+        pkg.Bin(name: "crashtest", root: "crash", link_script: "crash.ld", subsystem: "console"),
     ],
-    deps: [],
-    c_sources: [],
-    c_imports: [],
-    asm_sources: [],
-    targets: [],
     unsafe_modules: ["src/boot", "src/arch", "src/mm"],
-    links: [],
 )

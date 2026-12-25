@@ -25,7 +25,7 @@ Clipboard.New(): Clipboard {
 }
 
 Clipboard.Local(mut self, d: mut doc.Doc, action: Edit): OutOfMemory!void {
-    if action == Edit.Copy {
+    if action == .Copy {
         self.n = d.caption.Len()
         (mut self.bytes[..self.n]).CopyFrom(d.caption[..])
         return
@@ -53,7 +53,7 @@ Clipboard.Apply(
     d: mut doc.Doc,
     action: Edit,
 ): OutOfMemory!bool {
-    if action == Edit.Copy {
+    if action == .Copy {
         w.SetClipboard(io, d.CaptionText()) else e {
             match e {
                 window.Unsupported { try self.Local(d, action) }
@@ -78,21 +78,18 @@ Clipboard.Apply(
 }
 
 Shortcut(kind: &window.EventKind): ?Edit {
-    match *kind {
-        .Key(key, layout: _, scancode: _, down, repeat, mods) {
-            if !down || repeat || !mods.ctrl || mods.alt { return none }
-            if key == window.Key.KeyC { return some(Edit.Copy) }
-            if key == window.Key.KeyV { return some(Edit.Paste) }
-        }
-        _ {}
+    if *kind is .Key(key, layout: _, scancode: _, down, repeat, mods) {
+        if !down || repeat || !mods.ctrl || mods.alt { return none }
+        if key == .KeyC { return some(.Copy) }
+        if key == .KeyV { return some(.Paste) }
     }
     return none
 }
 
 ScriptEdit(st: &script.Step): ?Edit {
     match st.kind {
-        .Copy { return some(Edit.Copy) }
-        .Paste { return some(Edit.Paste) }
+        .Copy { return some(.Copy) }
+        .Paste { return some(.Paste) }
         _ { return none }
     }
 }

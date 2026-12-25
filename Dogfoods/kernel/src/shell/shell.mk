@@ -64,7 +64,7 @@ struct Session {
 /// `exit` ends QEMU.
 export Run(out: mut console.Console, map: &mm.MemoryMap): never {
     heap := free.Heap().Alloc()
-    var session := Session(heap: heap, blocks: HeapList[Block].New(heap), map: map, failures: 0)
+    var session := Session(heap, blocks: HeapList[Block].New(heap), map, failures: 0)
     var line: [120]u8 = [0; 120]
     var area: [WordBytes]u8 = [0; WordBytes]
     var fixed := mem.Fixed.New(mut area[..])
@@ -74,11 +74,14 @@ export Run(out: mut console.Console, map: &mm.MemoryMap): never {
         n := console.ReadLine(mut line, IdleTicks) else e {
             match e {
                 console.Silent {
-                    out.Say("\nshell: no input for {seconds} s; stopping\n", (seconds: IdleTicks / 100))
+                    out.Say(
+                        "\nshell: no input for {seconds} s; stopping\n",
+                        (seconds: IdleTicks / 100),
+                    )
                     session.Stop(out, session.Status())
                 }
                 console.LineTooLong(length) {
-                    out.Say("\nerror: a line of {length} bytes is longer than {max}\n", (length, max: console.MaxLine))
+                    out.Say("\nerror: a line of {length} bytes is longer than {console.MaxLine}\n")
                     session.failures += 1
                     continue
                 }
@@ -104,7 +107,7 @@ export Run(out: mut console.Console, map: &mm.MemoryMap): never {
             }
         }
         if !listed {
-            out.Say("error: too many words for the shell's {bytes}-byte word area\n", (bytes: WordBytes))
+            out.Say("error: too many words for the shell's {WordBytes}-byte word area\n")
             session.failures += 1
         } else if words.Len() > 0 {
             session.Execute(out, words[0], &words)
@@ -135,7 +138,7 @@ Session.Execute(mut self, out: mut console.Console, name: str, words: &HeapList[
         "bench" { self.Bench(out, words) }
         "exit" { self.Exit(out, words) }
         _ {
-            out.Say("error: unknown command '{name}'; type help for the commands\n", (name))
+            out.Say("error: unknown command '{name}'; type help for the commands\n")
             false
         }
     }
@@ -149,18 +152,21 @@ Session.Execute(mut self, out: mut console.Console, name: str, words: &HeapList[
 Argument(out: mut console.Console, words: &HeapList[str], low: u64, high: u64): ?u64 {
     command := words[0]
     if words.Len() < 2 {
-        out.Say("error: {command}: a number from {low} to {high} is needed\n", (command, low, high))
+        out.Say("error: {command}: a number from {low} to {high} is needed\n")
         return none
     }
     if words.Len() > 2 {
-        out.Say("error: {command}: one number is expected, not {count} words\n", (command, count: words.Len() - 1))
+        out.Say(
+            "error: {command}: one number is expected, not {count} words\n",
+            (count: words.Len() - 1),
+        )
         return none
     }
     word := words[1]
     value := Number(word, low, high) else e {
         match e {
-            NotANumber { out.Say("error: {command}: '{word}' is not a number\n", (command, word)) }
-            OutOfBounds(value: given) { out.Say("error: {command}: {given} is outside {low} to {high}\n", (command, given, low, high)) }
+            NotANumber { out.Say("error: {command}: '{word}' is not a number\n") }
+            OutOfBounds(value: given) { out.Say("error: {command}: {given} is outside {low} to {high}\n") }
         }
         return none
     }
@@ -170,9 +176,7 @@ Argument(out: mut console.Console, words: &HeapList[str], low: u64, high: u64): 
 Session.Exit(mut self, out: mut console.Console, words: &HeapList[str]): bool {
     var code := self.Status()
     if words.Len() > 1 {
-        value := Argument(out, words, 0, 127) else {
-            return false
-        }
+        value := Argument(out, words, 0, 127) else return false
         code = Trunc[u8](value)
     }
     self.Stop(out, code)
@@ -185,14 +189,11 @@ Session.Status(&self): u8 {
 
 // Gives back every block alloc took, says goodbye and ends QEMU with code.
 Session.Stop(mut self, out: mut console.Console, code: u8): never {
-    for {
-        block := self.blocks.Pop() else {
-            break
-        }
+    for block := self.blocks.Pop() {
         mm.Release(block.address, block.pages) else e {
-            out.Say("error: exit: {e}\n", (e))
+            out.Say("error: exit: {e}\n")
         }
     }
-    out.Say("bye: {failures} commands failed, status {code}\n", (failures: self.failures, code))
+    out.Say("bye: {self.failures} commands failed, status {code}\n")
     arch.Exit(code)
 }

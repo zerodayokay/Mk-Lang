@@ -7,12 +7,5 @@
 
 const Package = pkg.Package(
     name: "lox",
-    bins: [pkg.Bin(name: "lox", root: "src/main", link_script: "", cpu: "", subsystem: "console")],
-    deps: [],
-    c_sources: [],
-    c_imports: [],
-    asm_sources: [],
-    targets: [],
-    unsafe_modules: [],
-    links: [],
+    bins: [pkg.Bin(name: "lox", root: "src/main", subsystem: "console")],
 )

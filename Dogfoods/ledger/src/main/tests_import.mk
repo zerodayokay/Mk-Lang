@@ -98,9 +98,11 @@ test "Ledger invalid final row, limits and expired scope leave no partial file" 
         "X,2024-02-29T12:00:00Z,x,y,USD,1",
     ] {
         var text := Text.New(a)
-        try text.Push(TwoRows)
-        try text.Push(bad)
-        try Failure(a, io, &db, text.Done(), &cfg, 5)
+        try {
+            text.Push(TwoRows)
+            text.Push(bad)
+            Failure(a, io, &db, text.Done(), &cfg, 5)
+        }
     }
     try db.BeginImmediate(io)
     defer db.RollbackOpen()
@@ -110,10 +112,7 @@ test "Ledger invalid final row, limits and expired scope leave no partial file" 
         expired.Cancel()
         match db.Commit(io) {
             ok(_) { Assert(false) }
-            err(e) { match e {
-                Canceled {}
-                _ { Assert(false) }
-            } }
+            err(e) { if !(e is Canceled) { Assert(false) } }
         }
     }
     db.RollbackOpen()

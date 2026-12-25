@@ -38,18 +38,14 @@ export linear view struct Grid {
 
 /// The smallest power of two at least `n`, for `n` from 1 to 2^62. O(1).
 export PowerOfTwoAtLeast(n: u64): u64 {
-    if n <= 1 {
-        return 1
-    }
+    if n <= 1 { return 1 }
     return 1 << (64 - math.LeadingZeros64(n - 1))
 }
 
 /// Picks the resolution for `n` triangles: about twice the cube root of `n`
 /// cells per axis, as a power of two from 1 to 64. O(1).
 export AutoResolution(n: int): int {
-    if n == 0 {
-        return 1
-    }
+    if n == 0 { return 1 }
     want := math.Ceil(2.0 * math.Cbrt(Cast[f64](n)))
     return Cast[int](PowerOfTwoAtLeast(Cast[u64](math.Min(want, 64.0))))
 }
@@ -64,9 +60,7 @@ Grid.Hash(&self, ix: int, iy: int, iz: int): u64 {
 
 Grid.CellOf(&self, p: geometry.Vec3, axis: int): int {
     k := math.Floor((p.Axis(axis).Must() - self.lo.Axis(axis).Must()) / self.cell.Axis(axis).Must())
-    if !(k > 0.0) {
-        return 0
-    }
+    if !(k > 0.0) { return 0 }
     return if k >= Cast[f64](self.res - 1) { self.res - 1 } else { Cast[int](k) }
 }
 
@@ -75,13 +69,9 @@ Grid.CellOf(&self, p: geometry.Vec3, axis: int): int {
 /// runs out. O(n + c), c the cells the triangles' bounds overlap; allocates
 /// 4 bytes per table slot and per overlapped cell in `a`.
 export Grid.Build(a: &Alloc, tris: []geom.Tri, res: int): Error!Grid from a {
-    if res < 1 {
-        fail TooLarge(res)
-    }
+    if res < 1 { fail TooLarge(res) }
     cells := math.CheckedPow(Cast[i64](res), 3) else fail TooLarge(res)
-    if cells > MaxCells {
-        fail TooLarge(res)
-    }
+    if cells > MaxCells { fail TooLarge(res) }
     var lo := geometry.Splat(math.Inf)
     var hi := geometry.Splat(-math.Inf)
     for t in &tris {
@@ -161,9 +151,7 @@ export Grid.Entries(&self): int {
 /// The nearest triangle `r` hits in (tmin, tmax). O(cells walked + entries
 /// tested); allocates nothing.
 export Grid.Hit(&self, tris: []geom.Tri, r: &geometry.Ray, tmin: f64, tmax: f64): ?geom.Hit {
-    if self.items.Len() == 0 {
-        return none
-    }
+    if self.items.Len() == 0 { return none }
     hi := self.lo.Add(self.cell.Scale(Cast[f64](self.res)))
     interval := r.Box(self.lo, hi, tmin, tmax) else return none
     entry := r.At(interval.enter)
@@ -201,13 +189,9 @@ export Grid.Hit(&self, tris: []geom.Tri, r: &geometry.Ray, tmin: f64, tmax: f64)
         axis := if next[0] <= next[1] && next[0] <= next[2] { 0 } else if next[1] <= next[2] { 1 } else { 2 }
         // A hit no farther than this cell's far side cannot be beaten by a
         // later cell; a hit beyond it may be, by a triangle met further on.
-        if best.IsSome() && best_t <= next[axis] {
-            return best
-        }
+        if best.IsSome() && best_t <= next[axis] { return best }
         cell[axis] += step[axis]
-        if cell[axis] < 0 || cell[axis] >= self.res || next[axis] > interval.exit {
-            return best
-        }
+        if cell[axis] < 0 || cell[axis] >= self.res || next[axis] > interval.exit { return best }
         next[axis] += delta[axis]
     }
 }

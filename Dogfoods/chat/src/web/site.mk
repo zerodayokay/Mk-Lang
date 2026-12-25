@@ -57,9 +57,7 @@ export Front.Free(self) {
 /// every bridge is in use. O(bridges).
 Front.Claim(&self, io: Io): ?int {
     for i in 0..self.bridges.Len() {
-        if self.bridges[i].Claim(io) {
-            return some(i)
-        }
+        if self.bridges[i].Claim(io) { return some(i) }
     }
     return none
 }
@@ -76,25 +74,17 @@ enum Route {
 
 /// The route of `path`, with its room name made in `a`.
 RouteOf(a: &Arena, path: str): OutOfMemory!Route from a {
-    if path == "/rooms" || path == "/rooms/" {
-        return Route.List
-    }
-    if path == "/ws" {
-        return Route.Socket(room: "")
-    }
-    if !path.StartsWith("/rooms/") {
-        return Route.Missing
-    }
+    if path == "/rooms" || path == "/rooms/" { return .List }
+    if path == "/ws" { return .Socket(room: "") }
+    if !path.StartsWith("/rooms/") { return .Missing }
     rest := path["/rooms/".Len()..]
-    slash := rest.Find("/") else return Route.Missing
+    slash := rest.Find("/") else return .Missing
     room := try a.Fmt("#{name}", (name: rest[..slash]))
-    if !proto.ValidRoom(room) {
-        return Route.Missing
-    }
+    if !proto.ValidRoom(room) { return .Missing }
     return match rest[slash + 1..] {
-        "ws" { Route.Socket(room) }
-        "events" { Route.Events(room) }
-        _ { Route.Missing }
+        "ws" { .Socket(room) }
+        "events" { .Events(room) }
+        _ { .Missing }
     }
 }
 
@@ -102,9 +92,7 @@ RouteOf(a: &Arena, path: str): OutOfMemory!Route from a {
 Param(a: &Arena, query: str, name: str): OutOfMemory!?str from a {
     pairs := try url.ParseQuery(a, query)
     for p in pairs {
-        if p.name == name {
-            return some(p.value)
-        }
+        if p.name == name { return some(p.value) }
     }
     return none
 }
@@ -128,12 +116,10 @@ export Handle(
     }
     route := try RouteOf(a, req.path)
     nick := try Param(a, req.query, "nick")
-    if n := nick {
-        if !proto.ValidNick(n) {
-            res.Status(400)
-            try res.Body(b"nick must be 1 to 24 letters, digits, - or _\n")
-            return
-        }
+    if n := nick, !proto.ValidNick(n) {
+        res.Status(400)
+        try res.Body(b"nick must be 1 to 24 letters, digits, - or _\n")
+        return
     }
     match route {
         .List {

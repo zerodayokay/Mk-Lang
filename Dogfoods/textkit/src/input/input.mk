@@ -53,13 +53,13 @@ export const BufferSize: int = 16384
 /// write to standard error has nowhere else to go, so it is dropped.
 export Report[E: Format](s: mut Streams, name: str, e: &E) {
     s.out.Flush() else {}
-    Print(mut s.err, "textkit: {name}: {e}\n", (name, e)) else {}
+    Print(mut s.err, "textkit: {name}: {e}\n") else {}
 }
 
 /// Reports `name:line: e`, as `Report` does.
 export ReportAt[E: Format](s: mut Streams, name: str, line: int, e: &E) {
     s.out.Flush() else {}
-    Print(mut s.err, "textkit: {name}:{line}: {e}\n", (name, line, e)) else {}
+    Print(mut s.err, "textkit: {name}:{line}: {e}\n") else {}
 }
 
 /// The exit status for a failed input: `NoMemory` for `OutOfMemory`, else `Failed`.
@@ -80,12 +80,8 @@ export Worse(a: int, b: int): int {
 /// Whether `args` asks for help: `--help` or `-h` before any `--`.
 export WantsHelp(args: []str): bool {
     for arg in args {
-        if arg == "--" {
-            return false
-        }
-        if arg == "--help" || arg == "-h" {
-            return true
-        }
+        if arg == "--" { return false }
+        if arg == "--help" || arg == "-h" { return true }
     }
     return false
 }
@@ -93,28 +89,38 @@ export WantsHelp(args: []str): bool {
 /// Prints the help of subcommand `name`: its synopsis line, then the
 /// options `usage` writes. Returns the exit status.
 export Help(s: mut Streams, synopsis: str, usage: fn(mut Writer): WriteError!void): int {
-    Print(mut s.out, "usage: textkit {synopsis}\n", (synopsis)) else { return Failed }
-    usage(mut s.out) else { return Failed }
+    Print(mut s.out, "usage: textkit {synopsis}\n") else return Failed
+    usage(mut s.out) else return Failed
     return Ok
 }
 
 /// Reports a command line `cli` refused, naming the argument, then the
 /// options `usage` writes, on standard error. Returns `Usage`, or
 /// `NoMemory` when parsing ran out of memory.
-export BadArgs(s: mut Streams, command: str, args: []str, e: &cli.Error, usage: fn(mut Writer): WriteError!void): int {
+export BadArgs(
+    s: mut Streams,
+    command: str,
+    args: []str,
+    e: &cli.Error,
+    usage: fn(mut Writer): WriteError!void,
+): int {
     s.out.Flush() else {}
     match *e {
         cli.Unknown(arg) {
-            Print(mut s.err, "textkit {command}: unknown option {a}\n", (command, a: Arg(args, arg))) else {}
+            Print(mut s.err, "textkit {command}: unknown option {a}\n", (a: Arg(args, arg))) else {}
         }
         cli.Missing(field) {
-            Print(mut s.err, "textkit {command}: missing argument {field}\n", (command, field)) else {}
+            Print(mut s.err, "textkit {command}: missing argument {field}\n") else {}
         }
         cli.Invalid(arg) {
-            Print(mut s.err, "textkit {command}: invalid argument {a}\n", (command, a: Arg(args, arg))) else {}
+            Print(
+                mut s.err,
+                "textkit {command}: invalid argument {a}\n",
+                (a: Arg(args, arg)),
+            ) else {}
         }
         OutOfMemory {
-            Print(mut s.err, "textkit {command}: out of memory\n", (command)) else {}
+            Print(mut s.err, "textkit {command}: out of memory\n") else {}
             return NoMemory
         }
         _ {
@@ -136,7 +142,15 @@ Arg(args: []str, i: int): str {
 /// input that fails is reported on `s.err` and the run goes on with the next.
 /// Returns the worst exit status: `Ok`, `Failed` or `NoMemory`.
 /// `step` may keep what it reads in `state`'s own memory.
-export ForEach[S](c: &Ctx, s: mut Streams, stdin: mut Reader, paths: []str, size: int, state: mut S, const step: fn(c: &Ctx, state: mut S, s: mut Streams, r: mut Reader, name: str): Error!void): int {
+export ForEach[S](
+    c: &Ctx,
+    s: mut Streams,
+    stdin: mut Reader,
+    paths: []str,
+    size: int,
+    state: mut S,
+    const step: fn(c: &Ctx, state: mut S, s: mut Streams, r: mut Reader, name: str): Error!void,
+): int {
     var status := Ok
     buf := c.arena.Slice[u8](if size < 1 { 1 } else { size }) else {
         Report(s, "buffer", &OutOfMemory)
@@ -183,7 +197,7 @@ export ForEach[S](c: &Ctx, s: mut Streams, stdin: mut Reader, paths: []str, size
 export Size(s: mut Streams, command: str, flag: str, value: ?int, fallback: int, least: int): ?int {
     n := value else { fallback }
     if n < least {
-        Print(mut s.err, "textkit {command}: {flag} must be at least {least}, not {n}\n", (command, flag, least, n)) else {}
+        Print(mut s.err, "textkit {command}: {flag} must be at least {least}, not {n}\n") else {}
         return none
     }
     return some(n)

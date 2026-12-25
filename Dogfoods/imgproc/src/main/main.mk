@@ -96,7 +96,7 @@ ReportArgs(sys: &System, e: cli.Error): WriteError!void {
             try sys.PrintErr("imgproc: bad value in {a}\n", (a: sys.args[arg + 1]))
         }
         cli.Missing | OutOfMemory {
-            try sys.PrintErr("imgproc: {e}\n", (e))
+            try sys.PrintErr("imgproc: {e}\n")
         }
         _ {
             Panic("cli.Error gained a member this match does not handle")
@@ -137,7 +137,7 @@ Command(sys: &System, opts: &Options): WriteError!int {
         }
         return try Compare(sys, opts, args[0], args[1])
     }
-    try sys.PrintErr("imgproc: unknown command {cmd}\n", (cmd))
+    try sys.PrintErr("imgproc: unknown command {cmd}\n")
     return 2
 }
 
@@ -154,29 +154,20 @@ ArchName(a: Arch): str {
 /// The kernel table `--path` names, or an exit code.
 Kernels(sys: &System, opts: &Options): WriteError!(k: kernel.Kernels, code: int) from sys, opts {
     name := opts.path else { "auto" }
-    if name == "auto" {
-        return (k: dispatch.Auto(), code: 0)
-    }
-    if name == "scalar" {
-        return (k: kernel.Scalar(), code: 0)
-    }
-    if name == "v128" {
-        return (k: kernel.V128(), code: 0)
-    }
-    if name == "w256" {
-        return (k: kernel.W256(), code: 0)
-    }
-    if name == "w512" {
-        return (k: kernel.W512(), code: 0)
-    }
+    if name == "auto" { return (k: dispatch.Auto(), code: 0) }
+    if name == "scalar" { return (k: kernel.Scalar(), code: 0) }
+    if name == "v128" { return (k: kernel.V128(), code: 0) }
+    if name == "w256" { return (k: kernel.W256(), code: 0) }
+    if name == "w512" { return (k: kernel.W512(), code: 0) }
     if name == "v256" || name == "v512" {
         found := if name == "v256" { dispatch.V256() } else { dispatch.V512() }
-        if k := found {
-            return (k: k, code: 0)
-        }
-        try sys.PrintErr("imgproc: this {arch} CPU cannot run the {name} path\n", (arch: ArchName(Target.arch), name))
+        if k := found { return (k, code: 0) }
+        try sys.PrintErr(
+            "imgproc: this {arch} CPU cannot run the {name} path\n",
+            (arch: ArchName(Target.arch), name),
+        )
         return (k: kernel.Scalar(), code: 7)
     }
-    try sys.PrintErr("imgproc: unknown path {name}\n", (name))
+    try sys.PrintErr("imgproc: unknown path {name}\n")
     return (k: kernel.Scalar(), code: 2)
 }

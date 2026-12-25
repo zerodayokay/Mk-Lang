@@ -19,35 +19,39 @@ export const Embedded: ?time.Database = some(tzdata.Database)
 /// Loads the zone a CRON_TZ or CRON_TZFILE line names and returns its
 /// index in `tab.zones`, reusing a zone already loaded under that name;
 /// none, with a problem reported, when it cannot be loaded.
-LoadZone(a: &Arena into tab, io: Io, tab: mut Crontab, host: &Host, line: int, key: str, value: str): OutOfMemory!?int {
-    if key == "CRON_TZ" && value == "local" {
-        return some(try LocalZone(a, io, tab, line))
-    }
+LoadZone(
+    a: &Arena into tab,
+    io: Io,
+    tab: mut Crontab,
+    host: &Host,
+    line: int,
+    key: str,
+    value: str,
+): OutOfMemory!?int {
+    if key == "CRON_TZ" && value == "local" { return some(try LocalZone(a, io, tab, line)) }
     for i, z in &tab.zones {
-        if z.name == value && z.source != Source.Local {
-            return some(i)
-        }
+        if z.name == value && z.source != .Local { return some(i) }
     }
     if key == "CRON_TZ" {
         zone := time.Zone.Load(a, io, value, Embedded) else e {
             hint := ZoneHint(e)
-            try Report(tab, line, try a.Fmt("CRON_TZ={value}: {e} ({hint})", (value, e, hint)))
+            try Report(tab, line, try a.Fmt("CRON_TZ={value}: {e} ({hint})"))
             return none
         }
-        try tab.zones.Push(ZoneDef(name: try a.Dup(value), zone: zone, source: Source.Named))
+        try tab.zones.Push(ZoneDef(name: try a.Dup(value), zone, source: .Named))
         return some(tab.zones.Len() - 1)
     }
     path := try Beside(a, host.dir, value)
     data := fs.ReadBytes(a, io, path) else e {
-        try Report(tab, line, try a.Fmt("CRON_TZFILE={value}: {e}", (value, e)))
+        try Report(tab, line, try a.Fmt("CRON_TZFILE={value}: {e}"))
         return none
     }
     zone := time.Zone.FromTzif(a, value, data) else e {
         hint := ZoneHint(e)
-        try Report(tab, line, try a.Fmt("CRON_TZFILE={value}: {e} ({hint})", (value, e, hint)))
+        try Report(tab, line, try a.Fmt("CRON_TZFILE={value}: {e} ({hint})"))
         return none
     }
-    try tab.zones.Push(ZoneDef(name: try a.Dup(value), zone: zone, source: Source.File))
+    try tab.zones.Push(ZoneDef(name: try a.Dup(value), zone, source: .File))
     return some(tab.zones.Len() - 1)
 }
 
@@ -56,32 +60,26 @@ LoadZone(a: &Arena into tab, io: Io, tab: mut Crontab, host: &Host, line: int, k
 /// gets UTC, with a problem reported.
 LocalZone(a: &Arena into tab, io: Io, tab: mut Crontab, line: int): OutOfMemory!int {
     for i, z in &tab.zones {
-        if z.source == Source.Local {
-            return i
-        }
+        if z.source == .Local { return i }
     }
     name := time.LocalName(a, io) else { "local" }
     zone := time.Zone.Local(a, io) else e {
-        try Report(tab, line, try a.Fmt("the host's zone: {e}; using UTC", (e)))
+        try Report(tab, line, try a.Fmt("the host's zone: {e}; using UTC"))
         time.Zone.Utc()
     }
-    try tab.zones.Push(ZoneDef(name: try a.Dup(name), zone: zone, source: Source.Local))
+    try tab.zones.Push(ZoneDef(name: try a.Dup(name), zone, source: .Local))
     return tab.zones.Len() - 1
 }
 
 /// `path` taken relative to `dir` unless it is absolute.
 export Beside(a: &Arena, dir: str, path: str): OutOfMemory!str from a, path {
-    if dir.Len() == 0 || IsAbsolute(path) {
-        return path
-    }
-    return try a.Fmt("{dir}/{path}", (dir, path))
+    if dir.Len() == 0 || IsAbsolute(path) { return path }
+    return try a.Fmt("{dir}/{path}")
 }
 
 /// A path that starts at a root: `/x`, `\x` or a drive `C:`.
 IsAbsolute(path: str): bool {
-    if path.StartsWith("/") || path.StartsWith("\\") {
-        return true
-    }
+    if path.StartsWith("/") || path.StartsWith("\\") { return true }
     return path.Len() >= 2 && path.Byte(1) == b':'
 }
 
@@ -94,12 +92,8 @@ export DirOf(path: str): str from path {
             cut = i
         }
     }
-    if cut < 0 {
-        return ""
-    }
-    if cut == 0 {
-        return path[..1]
-    }
+    if cut < 0 { return "" }
+    if cut == 0 { return path[..1] }
     return path[..cut]
 }
 

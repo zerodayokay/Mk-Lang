@@ -52,12 +52,12 @@ test "History.Flush keeps the newest 64 messages across pending and recent wraps
     var log: ?fs.File = none
     defer Shut(io, log)
     for i in 0..130 {
-        try h.Record(io, "#sim", "ann", try sys.arena.Fmt("{i}", (i)))
+        try h.Record(io, "#sim", "ann", try sys.arena.Fmt("{i}"))
     }
     Assert(try h.Flush(io, mut log) == 64)
     Assert(try h.Flush(io, mut log) == 0)
     for i in 130..133 {
-        try h.Record(io, "#two", "bob", try sys.arena.Fmt("{i}", (i)))
+        try h.Record(io, "#two", "bob", try sys.arena.Fmt("{i}"))
     }
     Assert(try h.Flush(io, mut log) == 3)
     g := try h.recent.Lock(io)
@@ -81,7 +81,7 @@ test "History.Flush keeps the newest 64 messages across pending and recent wraps
 }
 
 test "a disk fault on write or sync keeps the messages in recent and reports the fault" (sys: &System) {
-    ops := [sim.Op.Write, sim.Op.Sync]
+    ops := [sim.Op.Write, .Sync]
     for seed in 0..64 {
         var s := try sim.Sim.New(sys.arena, Cast[u64](seed))
         defer s.Free()
@@ -89,7 +89,7 @@ test "a disk fault on write or sync keeps the messages in recent and reports the
         h := History.New()
         var log: ?fs.File = some(try fs.Create(io, "history.log"))
         onerr Shut(io, log)
-        s.FailNext(ops[seed % 2], sim.Fault.NoSpace)
+        s.FailNext(ops[seed % 2], .NoSpace)
         try RecordSome(&h, io, 2)
         n := h.Flush(io, mut log) else e {
             match e {
@@ -119,7 +119,7 @@ test "the history writer reports a disk fault and keeps recent current" (sys: &S
         onerr Shut(io, log)
         var failed: ?LogError = none
         var written := 0
-        s.FailNext(sim.Op.Write, sim.Fault.NoSpace)
+        s.FailNext(.Write, .NoSpace)
         scope w := io.Scope() {
             w.go HistoryWriter(io, &h, mut log, mut failed, mut written)
             try RecordSome(&h, io, 4)
@@ -128,11 +128,8 @@ test "the history writer reports a disk fault and keeps recent current" (sys: &S
         e := failed else {
             Panic("the fault was not reported")
         }
-        match e {
-            Canceled {
-                Panic("a disk fault is not a cancellation")
-            }
-            _ {}
+        if e is Canceled {
+            Panic("a disk fault is not a cancellation")
         }
         Assert(written == 0)
         var g := try h.recent.Lock(io)

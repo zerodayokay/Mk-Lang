@@ -69,26 +69,22 @@ Why.Text(self): str {
 export Describe(a: &Arena, e: Error): OutOfMemory!str from a {
     return match e {
         NotPe(why) { try a.Fmt("not a PE image ({w})", (w: why.Text())) }
-        Truncated(offset) { try a.Fmt("truncated at byte {offset}", (offset)) }
+        Truncated(offset) { try a.Fmt("truncated at byte {offset}") }
         NoExports { "no export table" }
-        BadAddress(rva) { try a.Fmt("export address {rva:x} lies in no section", (rva)) }
+        BadAddress(rva) { try a.Fmt("export address {rva:x} lies in no section") }
         OutOfMemory { "out of memory" }
     }
 }
 
 // The little-endian 16-bit value at `at`.
 U16(b: []u8, at: int): Truncated!int {
-    if at < 0 || at + 2 > b.Len() {
-        fail Truncated(offset: at)
-    }
+    if at < 0 || at + 2 > b.Len() { fail Truncated(offset: at) }
     return int(b[at]) | int(b[at + 1]) << 8
 }
 
 // The little-endian 32-bit value at `at`.
 U32(b: []u8, at: int): Truncated!int {
-    if at < 0 || at + 4 > b.Len() {
-        fail Truncated(offset: at)
-    }
+    if at < 0 || at + 4 > b.Len() { fail Truncated(offset: at) }
     return int(b[at]) | int(b[at + 1]) << 8 | int(b[at + 2]) << 16 | int(b[at + 3]) << 24
 }
 
@@ -99,7 +95,7 @@ Offset(sections: []Section, rva: int): BadAddress!int {
             return s.raw + (rva - s.rva)
         }
     }
-    fail BadAddress(rva: rva)
+    fail BadAddress(rva)
 }
 
 // The NUL-terminated ASCII string at file offset `at`, at most 512 bytes.
@@ -107,8 +103,8 @@ CString(a: &Arena, b: []u8, at: int): Truncated|OutOfMemory!str from a {
     var end := at
     for end < b.Len() && end - at < 512 {
         if b[end] == 0 {
-            text := str.From(b[at..end]) else { fail Truncated(offset: at) }
-            return try a.Fmt("{text}", (text))
+            text := str.From(b[at..end]) else fail Truncated(offset: at)
+            return try a.Fmt("{text}")
         }
         end += 1
     }
@@ -121,9 +117,14 @@ Sections(a: &Arena, b: []u8, at: int, count: int): Error!List[Section] from a {
     var i := 0
     for i < count {
         h := at + i * 40
-        s := Section(rva: try U32(b, h + 12), size: try U32(b, h + 8), raw: try U32(b, h + 20), raw_size: try U32(b, h + 16))
+        s := Section(
+            rva: try U32(b, h + 12),
+            size: try U32(b, h + 8),
+            raw: try U32(b, h + 20),
+            raw_size: try U32(b, h + 16),
+        )
         if s.raw_size > 0 && (s.raw > b.Len() || s.raw_size > b.Len() - s.raw) {
-            fail NotPe(why: Why.BadSection)
+            fail NotPe(why: .BadSection)
         }
         // A section's address range is its virtual size, or its file size
         // when a linker left the virtual size 0.
@@ -140,12 +141,10 @@ Sections(a: &Arena, b: []u8, at: int, count: int): Error!List[Section] from a {
 /// Reads the export table of the PE image `b`. O(n) in the number of
 /// exports; the table and its names are allocated in `a`.
 export Read(a: &Arena, b: []u8): Error!Table from a {
-    if b.Len() < 64 || b[0] != b'M' || b[1] != b'Z' {
-        fail NotPe(why: Why.NoDosHeader)
-    }
+    if b.Len() < 64 || b[0] != b'M' || b[1] != b'Z' { fail NotPe(why: .NoDosHeader) }
     pe := try U32(b, 0x3C)
     if pe + 24 > b.Len() || b[pe] != b'P' || b[pe + 1] != b'E' || b[pe + 2] != 0 || b[pe + 3] != 0 {
-        fail NotPe(why: Why.NoPeSignature)
+        fail NotPe(why: .NoPeSignature)
     }
     count := try U16(b, pe + 6)
     opt_size := try U16(b, pe + 20)
@@ -156,27 +155,21 @@ export Read(a: &Arena, b: []u8): Error!Table from a {
     dirs := match magic {
         0x10B { opt + 96 }
         0x20B { opt + 112 }
-        _ { fail NotPe(why: Why.BadOptionalHeader) }
+        _ { fail NotPe(why: .BadOptionalHeader) }
     }
-    if try U32(b, dirs - 4) < 1 || dirs + 8 > opt + opt_size {
-        fail NoExports
-    }
+    if try U32(b, dirs - 4) < 1 || dirs + 8 > opt + opt_size { fail NoExports }
     exp_rva := try U32(b, dirs)
     exp_size := try U32(b, dirs + 4)
-    if exp_rva == 0 || exp_size == 0 {
-        fail NoExports
-    }
+    if exp_rva == 0 || exp_size == 0 { fail NoExports }
     sections := try Sections(a, b, opt + opt_size, count)
     d := try Offset(sections.Items(), exp_rva)
     dll := try CString(a, b, try Offset(sections.Items(), try U32(b, d + 12)))
     base := try U32(b, d + 16)
     nfun := try U32(b, d + 20)
     nnames := try U32(b, d + 24)
-    if nfun > 65536 || nnames > nfun {
-        fail Truncated(offset: d + 20)
-    }
+    if nfun > 65536 || nnames > nfun { fail Truncated(offset: d + 20) }
     funcs := try Offset(sections.Items(), try U32(b, d + 28))
-    var t := Table(dll: dll, base: base, exports: List[Export].New(a), named: nnames)
+    var t := Table(dll, base, exports: List[Export].New(a), named: nnames)
     var i := 0
     for i < nfun {
         rva := try U32(b, funcs + 4 * i)
@@ -186,7 +179,7 @@ export Read(a: &Arena, b: []u8): Error!Table from a {
         if rva >= exp_rva && rva < exp_rva + exp_size {
             forward = try CString(a, b, try Offset(sections.Items(), rva))
         }
-        try t.exports.Push(Export(ordinal: base + i, name: "", forward: forward))
+        try t.exports.Push(Export(ordinal: base + i, name: "", forward))
         i += 1
     }
     if nnames > 0 {
@@ -195,9 +188,7 @@ export Read(a: &Arena, b: []u8): Error!Table from a {
         var j := 0
         for j < nnames {
             index := try U16(b, ords + 2 * j)
-            if index >= nfun {
-                fail Truncated(offset: ords + 2 * j)
-            }
+            if index >= nfun { fail Truncated(offset: ords + 2 * j) }
             name := try CString(a, b, try Offset(sections.Items(), try U32(b, names + 4 * j)))
             t.exports[index].name = name
             j += 1

@@ -29,12 +29,8 @@ AdminCall(a: &Arena, io: Io, path: str, request: str, out: mut Writer): client.E
 /// leave, so the wait is bounded).
 RunAdmin(sys: &System, rest: []str): int *rest into sys {
     io := sys.io
-    args := ParseArgs(sys.arena, rest, &AdminFlags) else e {
-        return UsageError(sys, e)
-    }
-    limit := args.Millis("--timeout-ms", 1, 5000) else e {
-        return UsageError(sys, e)
-    }
+    args := ParseArgs(sys.arena, rest, &AdminFlags) else e return UsageError(sys, e)
+    limit := args.Millis("--timeout-ms", 1, 5000) else e return UsageError(sys, e)
     path := args.Get("--admin") else {
         sys.PrintErr("kvd: admin needs --admin PATH; see kvd --help\n") else {}
         return ExitUsage
@@ -43,21 +39,16 @@ RunAdmin(sys: &System, rest: []str): int *rest into sys {
         sys.PrintErr("kvd: admin needs a command; see kvd --help\n") else {}
         return ExitUsage
     }
-    request := Join(sys.arena, args.plain.Items()) else {
-        return ExitMemory
-    }
+    request := Join(sys.arena, args.plain.Items()) else return ExitMemory
     var out := sys.Stdout()
     var code := 0
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(limit))
         failed := AdminCall(sys.arena, io, path, request, mut out) else e {
             if s.Expired() {
-                sys.PrintErr(
-                    "kvd: admin channel {path}: no reply within {limit} ms\n",
-                    (path, limit),
-                ) else {}
+                sys.PrintErr("kvd: admin channel {path}: no reply within {limit} ms\n") else {}
             } else {
-                sys.PrintErr("kvd: admin channel {path}: {e}\n", (path, e)) else {}
+                sys.PrintErr("kvd: admin channel {path}: {e}\n") else {}
             }
             true
         }

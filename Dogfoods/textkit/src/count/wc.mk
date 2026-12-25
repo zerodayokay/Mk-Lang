@@ -58,27 +58,44 @@ struct WcState {
 /// Runs `textkit wc` with `args`. Returns the exit status.
 export Wc(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str): int {
     synopsis := "wc [--lines] [--words] [--chars] [--bytes] [--clusters] [--width] [--buffer n] [file...]"
-    if input.WantsHelp(args) {
-        return input.Help(s, synopsis, WcOptions.Usage)
-    }
+    if input.WantsHelp(args) { return input.Help(s, synopsis, WcOptions.Usage) }
     opts := WcOptions.Parse(c.arena, args) else e {
         return input.BadArgs(s, "wc", args, &e, WcOptions.Usage)
     }
     any := opts.lines || opts.words || opts.chars || opts.bytes || opts.clusters || opts.width
     show := if any {
-        Columns(lines: opts.lines, words: opts.words, chars: opts.chars, bytes: opts.bytes, clusters: opts.clusters, width: opts.width)
+        Columns(
+            lines: opts.lines,
+            words: opts.words,
+            chars: opts.chars,
+            bytes: opts.bytes,
+            clusters: opts.clusters,
+            width: opts.width,
+        )
     } else {
         Columns(lines: true, words: true, chars: true, bytes: true, clusters: false, width: false)
     }
     size := input.Size(s, "wc", "--buffer", opts.buffer, input.BufferSize, 1) else {
         return input.Usage
     }
-    var st := WcState(show: show, size: size, total: ZeroCounts(), inputs: 0)
-    status := input.ForEach(c, s, stdin, opts.files, st.size, mut st, fn(ctx: &input.Ctx, state: mut WcState, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try CountInput(ctx, state, streams, reader, name_of) })
+    var st := WcState(show, size, total: ZeroCounts(), inputs: 0)
+    status := input.ForEach(
+        c,
+        s,
+        stdin,
+        opts.files,
+        st.size,
+        mut st,
+        fn(
+            ctx: &input.Ctx,
+            state: mut WcState,
+            streams: mut input.Streams,
+            reader: mut Reader,
+            name_of: str,
+        ): input.Error!void { try CountInput(ctx, state, streams, reader, name_of) },
+    )
     if st.inputs > 1 {
-        Row(mut s.out, &st.show, &st.total, "total") else {
-            return input.Failed
-        }
+        Row(mut s.out, &st.show, &st.total, "total") else return input.Failed
     }
     return status
 }
@@ -88,13 +105,18 @@ ZeroCounts(): Counts {
 }
 
 /// Counts one input line by line, so memory stays at the longest line.
-CountInput(c: &input.Ctx, st: mut WcState, s: mut input.Streams, r: mut Reader, name: str): input.Error!void {
+CountInput(
+    c: &input.Ctx,
+    st: mut WcState,
+    s: mut input.Streams,
+    r: mut Reader,
+    name: str,
+): input.Error!void {
     var scratch := try Arena.New(c.heap)
     defer scratch.Free()
     var lines := try input.LineSource.New(c.arena, r, st.size)
     var n := ZeroCounts()
-    for {
-        line := try lines.Next(&scratch) else { break }
+    for line := try lines.Next(&scratch) {
         for _ in line.Words() {
             n.words += 1
         }
@@ -136,25 +158,25 @@ Add(a: &Counts, b: &Counts): Counts {
 /// `name` unless it is empty.
 Row(w: mut Writer, show: &Columns, n: &Counts, name: str): WriteError!void {
     if show.lines {
-        try Print(w, "{n.lines:>8}", (n))
+        try Print(w, "{n.lines:>8}")
     }
     if show.words {
-        try Print(w, "{n.words:>8}", (n))
+        try Print(w, "{n.words:>8}")
     }
     if show.chars {
-        try Print(w, "{n.chars:>8}", (n))
+        try Print(w, "{n.chars:>8}")
     }
     if show.bytes {
-        try Print(w, "{n.bytes:>8}", (n))
+        try Print(w, "{n.bytes:>8}")
     }
     if show.clusters {
-        try Print(w, "{n.clusters:>8}", (n))
+        try Print(w, "{n.clusters:>8}")
     }
     if show.width {
-        try Print(w, "{n.width:>8}", (n))
+        try Print(w, "{n.width:>8}")
     }
     if name.Len() > 0 {
-        try Print(w, " {name}", (name))
+        try Print(w, " {name}")
     }
     try w.Str("\n")
 }

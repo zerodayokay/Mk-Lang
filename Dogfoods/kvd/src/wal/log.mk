@@ -71,11 +71,11 @@ export struct Dir {
 export Dir.In(a: &Arena, dir: str, lock: ?str): OutOfMemory!Dir from a, lock {
     sep := if dir == "" { "" } else { "/" }
     return Dir(
-        log: try a.Fmt("{dir}{sep}kvd.wal", (dir, sep)),
-        log_tmp: try a.Fmt("{dir}{sep}kvd.wal.tmp", (dir, sep)),
-        snap: try a.Fmt("{dir}{sep}kvd.snap", (dir, sep)),
-        snap_tmp: try a.Fmt("{dir}{sep}kvd.snap.tmp", (dir, sep)),
-        lock: lock else { try a.Fmt("{dir}{sep}kvd.lock", (dir, sep)) },
+        log: try a.Fmt("{dir}{sep}kvd.wal"),
+        log_tmp: try a.Fmt("{dir}{sep}kvd.wal.tmp"),
+        snap: try a.Fmt("{dir}{sep}kvd.snap"),
+        snap_tmp: try a.Fmt("{dir}{sep}kvd.snap.tmp"),
+        lock: lock else { try a.Fmt("{dir}{sep}kvd.lock") },
     )
 }
 
@@ -87,9 +87,7 @@ export TakeLock(io: Io, path: str): Error!fs.File {
     o.create = true
     var f := try fs.OpenWith(io, path, o)
     onerr f.Abandon()
-    if !try f.TryLock(io, fs.LockMode.Exclusive) {
-        fail InUse
-    }
+    if !try f.TryLock(io, .Exclusive) { fail InUse }
     return f
 }
 
@@ -124,9 +122,7 @@ ReadFull(io: Io, f: &fs.File, pos: i64, buf: mut []u8): Error!void {
     var got := 0
     for got < buf.Len() {
         n := try f.ReadAt(io, pos + i64(got), mut buf[got..])
-        if n == 0 {
-            fail Corrupt(offset: pos + i64(got))
-        }
+        if n == 0 { fail Corrupt(offset: pos + i64(got)) }
         got += n
     }
 }
@@ -145,11 +141,13 @@ Reset(io: Io, d: &Dir, generation: u64): Error!void {
     var f := try fs.OpenWith(io, d.log, fs.ReadWrite)
     onerr f.Abandon()
     head := Header(generation)
-    try f.Truncate(io, i64(HeaderSize))
-    _ = try f.Seek(io, 0, fs.Whence.Start)
-    try f.WriteAll(io, head[..])
-    try f.Sync(io)
-    try f.Close(io)
+    try {
+        f.Truncate(io, i64(HeaderSize))
+        _ = f.Seek(io, 0, .Start)
+        f.WriteAll(io, head[..])
+        f.Sync(io)
+        f.Close(io)
+    }
 }
 
 /// Writes the clean-shutdown flag of the log at `path`, synced.
@@ -157,9 +155,7 @@ MarkClean(io: Io, path: str, clean: bool): Error!void {
     var f := try fs.OpenWith(io, path, fs.ReadWrite)
     onerr f.Abandon()
     flag: [1]u8 = [if clean { 1 } else { 0 }]
-    if try f.WriteAt(io, i64(CleanOffset), flag[..]) != 1 {
-        fail BadHeader
-    }
+    if try f.WriteAt(io, i64(CleanOffset), flag[..]) != 1 { fail BadHeader }
     try f.Sync(io)
     try f.Close(io)
 }
@@ -169,20 +165,17 @@ CreateLog(io: Io, path: str, generation: u64): Error!void {
     var f := try fs.OpenWith(io, path, fs.CreateNew)
     onerr f.Abandon()
     head := Header(generation)
-    try f.WriteAll(io, head[..])
-    try f.Sync(io)
-    try f.Close(io)
+    try {
+        f.WriteAll(io, head[..])
+        f.Sync(io)
+        f.Close(io)
+    }
 }
 
 /// Removes what a crash left at `path`, if anything.
 RemoveLeftover(io: Io, path: str): fs.Error!void {
     fs.Remove(io, path) else e {
-        match e {
-            fs.NotFound {}
-            _ {
-                fail e
-            }
-        }
+        if !(e is fs.NotFound) { fail e }
     }
 }
 
@@ -191,7 +184,13 @@ RemoveLeftover(io: Io, path: str): fs.Error!void {
 /// cutting the file, and marks the log as in use. A missing log is an empty
 /// one, made now; damage before the end fails with `Corrupt`. O(snapshot +
 /// log); reads the log into `arena`.
-export Recover(a: &Alloc into s, arena: &Arena, io: Io, d: &Dir, s: mut store.Store): Error!Recovered {
+export Recover(
+    a: &Alloc into s,
+    arena: &Arena,
+    io: Io,
+    d: &Dir,
+    s: mut store.Store,
+): Error!Recovered {
     try RemoveLeftover(io, d.snap_tmp)
     try RemoveLeftover(io, d.log_tmp)
     taken := try snap.Load(a, arena, io, d.snap, s)
@@ -200,7 +199,15 @@ export Recover(a: &Alloc into s, arena: &Arena, io: Io, d: &Dir, s: mut store.St
         match e {
             fs.NotFound {
                 try CreateLog(io, d.log, base)
-                return Recovered(generation: base, records: 0, clean: true, end: End.Clean, good_bytes: i64(HeaderSize), snapshot: taken, stale: false)
+                return Recovered(
+                    generation: base,
+                    records: 0,
+                    clean: true,
+                    end: .Clean,
+                    good_bytes: i64(HeaderSize),
+                    snapshot: taken,
+                    stale: false,
+                )
             }
             _ {
                 fail e
@@ -209,20 +216,24 @@ export Recover(a: &Alloc into s, arena: &Arena, io: Io, d: &Dir, s: mut store.St
     }
     onerr f.Abandon()
     size := try f.Size(io)
-    if size < i64(HeaderSize) {
-        fail BadHeader
-    }
+    if size < i64(HeaderSize) { fail BadHeader }
     data := try arena.Slice[u8](Cast[int](size))
     try ReadFull(io, &f, 0, mut data[..])
-    head := ReadHeader(data[..]) else {
-        fail BadHeader
-    }
+    head := ReadHeader(data[..]) else fail BadHeader
     if head.generation < base {
         // the snapshot was renamed into place and the crash came before the
         // log was cut: the snapshot already holds these records
         try f.Close(io)
         try Reset(io, d, base)
-        return Recovered(generation: base, records: 0, clean: head.clean, end: End.Clean, good_bytes: i64(HeaderSize), snapshot: taken, stale: true)
+        return Recovered(
+            generation: base,
+            records: 0,
+            clean: head.clean,
+            end: .Clean,
+            good_bytes: i64(HeaderSize),
+            snapshot: taken,
+            stale: true,
+        )
     }
     got := try Load(a, data[..], s)
     if got.good_bytes < size {
@@ -230,7 +241,15 @@ export Recover(a: &Alloc into s, arena: &Arena, io: Io, d: &Dir, s: mut store.St
     }
     try f.Close(io)
     try MarkClean(io, d.log, false)
-    return Recovered(generation: got.generation, records: got.records, clean: got.clean, end: got.end, good_bytes: got.good_bytes, snapshot: taken, stale: false)
+    return Recovered(
+        generation: got.generation,
+        records: got.records,
+        clean: got.clean,
+        end: got.end,
+        good_bytes: got.good_bytes,
+        snapshot: taken,
+        stale: false,
+    )
 }
 
 /// What `Load` found in a log's bytes.
@@ -245,10 +264,12 @@ export struct Loaded {
 /// Applies the records of a whole log's bytes to `s`. A torn last record is
 /// dropped; damage before the end fails with `Corrupt`. O(n); allocates
 /// what the store holds.
-export Load(a: &Alloc into s, data: []u8, s: mut store.Store): BadHeader|Corrupt|OutOfMemory!Loaded {
-    head := ReadHeader(data) else {
-        fail BadHeader
-    }
+export Load(
+    a: &Alloc into s,
+    data: []u8,
+    s: mut store.Store,
+): BadHeader|Corrupt|OutOfMemory!Loaded {
+    head := ReadHeader(data) else fail BadHeader
     var records := Records.New(data)
     var n := 0
     for r := records.Next() {
@@ -256,10 +277,14 @@ export Load(a: &Alloc into s, data: []u8, s: mut store.Store): BadHeader|Corrupt
         n += 1
     }
     end := records.End()
-    if off := CorruptAt(end) {
-        fail Corrupt(offset: off)
-    }
-    return Loaded(generation: head.generation, records: n, clean: head.clean, end: end, good_bytes: records.Offset())
+    if off := CorruptAt(end) { fail Corrupt(offset: off) }
+    return Loaded(
+        generation: head.generation,
+        records: n,
+        clean: head.clean,
+        end,
+        good_bytes: records.Offset(),
+    )
 }
 
 /// The offset of the damage when a scan ended at some.
@@ -274,9 +299,28 @@ export CorruptAt(end: End): ?i64 {
 /// instance lock, until the log is closed; on failure `lock` stays with the
 /// caller. `crash` is the simulator's; pass
 /// `NoCrash`.
-export Wal.Open(io: Io, d: Dir, lock: fs.File, rec: &Recovered, policy: SyncPolicy, crash: Crash): Error!Wal from d {
+export Wal.Open(
+    io: Io,
+    d: Dir,
+    lock: fs.File,
+    rec: &Recovered,
+    policy: SyncPolicy,
+    crash: Crash,
+): Error!Wal from d {
     file := try fs.OpenWith(io, d.log, fs.Append)
-    return Wal(file: file, lock: lock, dir: d, nbytes: rec.good_bytes, nrecords: rec.records, writes: 0, epoch: rec.generation, crash: crash, broken: false, policy: policy, nunsynced: 0)
+    return Wal(
+        file,
+        lock,
+        dir: d,
+        nbytes: rec.good_bytes,
+        nrecords: rec.records,
+        writes: 0,
+        epoch: rec.generation,
+        crash,
+        broken: false,
+        policy,
+        nunsynced: 0,
+    )
 }
 
 /// The bytes in the log.
@@ -319,9 +363,7 @@ Wal.SyncByPolicy(mut self, io: Io): Error!void {
 /// the log is `Broken` until `Compact`, since a partial record may sit at
 /// its end.
 export Wal.Append(mut self, io: Io, op: store.Op, key: str, value: str): Error!void {
-    if self.broken {
-        fail Broken
-    }
+    if self.broken { fail Broken }
     start := RecordStart(op, key, value)
     if self.CrashHere() {
         self.broken = true
@@ -335,10 +377,12 @@ export Wal.Append(mut self, io: Io, op: store.Op, key: str, value: str): Error!v
         fail Crashed(change: self.writes - 1)
     }
     self.broken = true
-    try self.file.WriteAll(io, start[..])
-    try self.file.WriteAll(io, key.AsBytes())
-    try self.file.WriteAll(io, value.AsBytes())
-    try self.SyncByPolicy(io)
+    try {
+        self.file.WriteAll(io, start[..])
+        self.file.WriteAll(io, key.AsBytes())
+        self.file.WriteAll(io, value.AsBytes())
+        self.SyncByPolicy(io)
+    }
     self.broken = false
     self.nbytes += i64(RecordSize(key, value))
     self.nrecords += 1
@@ -357,9 +401,11 @@ export Wal.Compact(mut self, arena: &Arena, io: Io, s: &store.Store): Error!void
         }
         fail Crashed(change: self.writes - 1)
     }
-    try self.file.Sync(io)
-    _ = try snap.Write(arena, io, self.dir.snap_tmp, self.epoch + 1, s)
-    try fs.Rename(io, self.dir.snap_tmp, self.dir.snap)
+    try {
+        self.file.Sync(io)
+        _ = snap.Write(arena, io, self.dir.snap_tmp, self.epoch + 1, s)
+        fs.Rename(io, self.dir.snap_tmp, self.dir.snap)
+    }
     self.epoch += 1
     // from here a crash recovers from the new snapshot alone
     self.broken = true
@@ -415,16 +461,20 @@ export WriteLog(io: Io, path: str, tmp: str, generation: u64, s: &store.Store): 
     var buf: [8192]u8 = [0; 8192]
     var w := f.Writer(io, mut buf[..])
     for (key, value) in s.Entries() {
-        start := RecordStart(store.Op.Set, key, value)
-        try w.Bytes(start[..])
-        try w.Str(key)
-        try w.Str(value)
+        start := RecordStart(.Set, key, value)
+        try {
+            w.Bytes(start[..])
+            w.Str(key)
+            w.Str(value)
+        }
         size += i64(RecordSize(key, value))
     }
-    try w.Flush()
-    try f.Sync(io)
-    try f.Close(io)
-    try fs.Rename(io, tmp, path)
-    try MarkClean(io, path, true)
+    try {
+        w.Flush()
+        f.Sync(io)
+        f.Close(io)
+        fs.Rename(io, tmp, path)
+        MarkClean(io, path, true)
+    }
     return size
 }

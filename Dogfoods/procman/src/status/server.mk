@@ -40,9 +40,7 @@ Respond(a: &Arena, io: Io, conn: &net.Stream, dir: rundir.RunDir, debug: bool): 
     for {
         header := try r.Line(a)
         h := header else break
-        if h.Len() == 0 {
-            break
-        }
+        if h.Len() == 0 { break }
     }
     var words := line.Words()
     method := words.Next() else fail BadRequest
@@ -65,9 +63,7 @@ Respond(a: &Arena, io: Io, conn: &net.Stream, dir: rundir.RunDir, debug: bool): 
 // Every process's state line, in name order.
 StatusText(a: &Arena, io: Io, dir: rundir.RunDir): rundir.Error!str from a {
     names := try dir.List(a, io, ".state")
-    if names.Len() == 0 {
-        return "no processes\n"
-    }
+    if names.Len() == 0 { return "no processes\n" }
     var out := Text.New(a)
     for name in names {
         text := try dir.Read(a, io, name)
@@ -87,7 +83,7 @@ Reply(a: &Arena, io: Io, conn: &net.Stream, code: int, body: str): Error!void {
     }
     head := try a.Fmt(
         "HTTP/1.0 {code} {reason}\r\nContent-Type: text/plain\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n",
-        (code, reason, n: body.Len()),
+        (n: body.Len()),
     )
     try conn.WriteAll(io, head.AsBytes())
     try conn.WriteAll(io, body.AsBytes())

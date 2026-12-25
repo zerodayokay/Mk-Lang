@@ -113,17 +113,17 @@ export Parse(a: &Arena, io: Io, path: str, text: str, host: Host): OutOfMemory!C
         entries: List[Entry].New(a),
         problems: List[Problem].New(a),
     )
-    try tab.vars.Push(Var(name: "CRON_DIR", value: try a.Dup(host.cron_dir)))
-    try tab.vars.Push(Var(name: "CRON_LOCK", value: try a.Dup(host.lock)))
-    try tab.vars.Push(Var(name: "CRON_TAB", value: tab.path))
+    try {
+        tab.vars.Push(Var(name: "CRON_DIR", value: try a.Dup(host.cron_dir)))
+        tab.vars.Push(Var(name: "CRON_LOCK", value: try a.Dup(host.lock)))
+        tab.vars.Push(Var(name: "CRON_TAB", value: tab.path))
+    }
     var zone := -1
     var n := 0
     for raw in text.Lines() {
         n += 1
         line := raw.Trim()
-        if line.Len() == 0 || line.StartsWith("#") {
-            continue
-        }
+        if line.Len() == 0 || line.StartsWith("#") { continue }
         if eq := Assignment(line) {
             name := line[..eq]
             value := line[eq + 1..].Trim()
@@ -147,26 +147,20 @@ export Parse(a: &Arena, io: Io, path: str, text: str, host: Host): OutOfMemory!C
 /// The offset of `=` when `line` is `NAME=value` with NAME a shell-style
 /// name; none otherwise.
 Assignment(line: str): ?int {
-    eq := line.Find("=") else {
-        return none
-    }
-    if eq == 0 {
-        return none
-    }
+    eq := line.Find("=") else return none
+    if eq == 0 { return none }
     for i in 0..eq {
         c := line.Byte(i)
         letter := (c >= b'A' && c <= b'Z') || (c >= b'a' && c <= b'z') || c == b'_'
         digit := c >= b'0' && c <= b'9'
-        if !letter && !(digit && i > 0) {
-            return none
-        }
+        if !letter && !(digit && i > 0) { return none }
     }
     return some(eq)
 }
 
 /// Adds a problem at `line`.
 Report(tab: mut Crontab, line: int, message: str into tab): OutOfMemory!void {
-    try tab.problems.Push(Problem(line: line, message: message))
+    try tab.problems.Push(Problem(line, message))
 }
 
 /// The value of a variable, the last one set winning; none when unset.
@@ -183,9 +177,7 @@ export Lookup(tab: &Crontab, name: str): ?str from tab {
 /// Finds an entry by name.
 export Find(tab: &Crontab, name: str): ?&Entry from tab {
     for e in &tab.entries {
-        if e.name == name {
-            return some(e)
-        }
+        if e.name == name { return some(e) }
     }
     return none
 }

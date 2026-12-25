@@ -14,7 +14,7 @@ struct Pending {
 }
 
 test "amendments bound the queue and preserve price-time priority across sweeps" (sys: &System) {
-    for side in [Side.Buy, Side.Sell] {
+    for side in [Side.Buy, .Sell] {
         var arena := try Arena.New(sys.heap)
         defer arena.Free()
         count := mem.Counting.New(sys.heap.Alloc())
@@ -32,7 +32,7 @@ test "amendments bound the queue and preserve price-time priority across sweeps"
             if old := fifo.Remove(&id) {
                 volume -= ledger.Get(old).Must().qty
                 Assert(ledger.Free(old))
-                try engine.Submit(a, Command.Amend(ts: i64(i), id, qty, price: 10125))
+                try engine.Submit(a, .Amend(ts: i64(i), id, qty, price: 10125))
                 fresh := try ledger.Add(Pending(seq: i, qty))
                 // A late confirmation for the old order must not touch the new one.
                 Assert(ledger.GetMut(old).IsNone() && !ledger.Free(old))
@@ -40,11 +40,11 @@ test "amendments bound the queue and preserve price-time priority across sweeps"
             } else {
                 try engine.Submit(
                     a,
-                    Command.Add(
+                    .Add(
                         ts: i64(i),
                         id,
                         side,
-                        kind: Kind.Limit,
+                        kind: .Limit,
                         qty,
                         price: 10125,
                         stop: 0,
@@ -62,11 +62,11 @@ test "amendments bound the queue and preserve price-time priority across sweeps"
         taker := ClientId(account: 8, serial: 0)
         try engine.Submit(
             a,
-            Command.Add(
+            .Add(
                 ts: i64(arrivals),
                 id: taker,
                 side: side.Other(),
-                kind: Kind.Market,
+                kind: .Market,
                 qty: volume,
                 price: 0,
                 stop: 0,

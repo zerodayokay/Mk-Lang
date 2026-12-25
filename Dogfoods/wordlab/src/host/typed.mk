@@ -7,9 +7,7 @@
 import std.runtime
 
 NewTyped(size: int): runtime.RootScope {
-    if size == 0 {
-        return runtime.RootScope.New()
-    }
+    if size == 0 { return runtime.RootScope.New() }
     return runtime.RootScope.NewWithSlab(size)
 }
 

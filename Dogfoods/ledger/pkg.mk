@@ -4,7 +4,7 @@
 
 const Package = pkg.Package(
     name: "ledger",
-    mk: "0.14",
+    mk: "0.16",
     bins: [pkg.Bin(name: "ledger", root: "src/main", subsystem: "console")],
     deps: [
         pkg.Dep(name: "config", kit: "config"),

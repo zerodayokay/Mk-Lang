@@ -29,11 +29,11 @@ ProtocolLabels(relay: &Relay): [2]telemetry.Label {
 
 Metrics(labels: []telemetry.Label): [5]telemetry.Series from labels {
     return [
-        telemetry.Series(name: "relay_requests_total", kind: telemetry.Kind.Counter, labels),
-        telemetry.Series(name: "relay_failures_total", kind: telemetry.Kind.Counter, labels),
-        telemetry.Series(name: "relay_active", kind: telemetry.Kind.Gauge, labels),
-        telemetry.Series(name: "relay_request_bytes", kind: telemetry.Kind.Histogram(bounds: ByteBuckets), labels),
-        telemetry.Series(name: "relay_duration_nanoseconds", kind: telemetry.Kind.Histogram(bounds: Nanos), labels),
+        telemetry.Series(name: "relay_requests_total", kind: .Counter, labels),
+        telemetry.Series(name: "relay_failures_total", kind: .Counter, labels),
+        telemetry.Series(name: "relay_active", kind: .Gauge, labels),
+        telemetry.Series(name: "relay_request_bytes", kind: .Histogram(bounds: ByteBuckets), labels),
+        telemetry.Series(name: "relay_duration_nanoseconds", kind: .Histogram(bounds: Nanos), labels),
     ]
 }
 
@@ -114,10 +114,12 @@ Scrape(r: &telemetry.Registry, a: &Arena, res: mut http.Response, as_json: bool)
         }
         try writer.Flush()
     }
-    try res.Header("cache-control", "no-store")
-    try res.Header(
-        "content-type",
-        if as_json { "application/json" } else { telemetry.PrometheusType },
-    )
-    try res.Body(output.Str().AsBytes())
+    try {
+        res.Header("cache-control", "no-store")
+        res.Header(
+            "content-type",
+            if as_json { "application/json" } else { telemetry.PrometheusType },
+        )
+        res.Body(output.Str().AsBytes())
+    }
 }

@@ -21,7 +21,20 @@ export error Backwards(item: int)
 /// Why one field of a schedule could not be read.
 export type FieldError = BadValue | OutOfRange | BadStep | Backwards
 
-const MonthNames: []str = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+const MonthNames: []str = [
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "may",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "oct",
+    "nov",
+    "dec",
+]
 const DayNames: []str = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
 
 /// The range a field accepts and the names it knows: `names[i]` is the
@@ -42,32 +55,22 @@ const WeekdayBounds = Bounds(lo: 0, hi: 7, names: DayNames, first_name: 0)
 /// A value by number or by name, lower case or not.
 Value(b: &Bounds, item: int, text: str): FieldError!i64 {
     for i, name in b.names {
-        if SameLetters(text, name) {
-            return b.first_name + i64(i)
-        }
+        if SameLetters(text, name) { return b.first_name + i64(i) }
     }
-    n := text.ParseInt() else {
-        fail BadValue(item: item)
-    }
-    if n < b.lo || n > b.hi {
-        fail OutOfRange(item: item, value: n)
-    }
+    n := text.ParseInt() else fail BadValue(item)
+    if n < b.lo || n > b.hi { fail OutOfRange(item, value: n) }
     return n
 }
 
 /// ASCII comparison that ignores case; `want` is lower case.
 SameLetters(text: str, want: str): bool {
-    if text.Len() != want.Len() {
-        return false
-    }
+    if text.Len() != want.Len() { return false }
     for i in 0..text.Len() {
         var c := text.Byte(i)
         if c >= b'A' && c <= b'Z' {
             c += 32
         }
-        if c != want.Byte(i) {
-            return false
-        }
+        if c != want.Byte(i) { return false }
     }
     return true
 }
@@ -91,12 +94,8 @@ Item(b: &Bounds, item: int, part: str): FieldError!u64 {
     var step: i64 = 1
     if slash := part.Find("/") {
         range = part[..slash]
-        step = part[slash + 1..].ParseInt() else {
-            fail BadStep(item: item)
-        }
-        if step < 1 || step > b.hi {
-            fail BadStep(item: item)
-        }
+        step = part[slash + 1..].ParseInt() else fail BadStep(item)
+        if step < 1 || step > b.hi { fail BadStep(item) }
     }
     var lo := b.lo
     var hi := b.hi
@@ -104,9 +103,7 @@ Item(b: &Bounds, item: int, part: str): FieldError!u64 {
         if dash := range.Find("-") {
             lo = try Value(b, item, range[..dash])
             hi = try Value(b, item, range[dash + 1..])
-            if hi < lo {
-                fail Backwards(item: item)
-            }
+            if hi < lo { fail Backwards(item) }
         } else {
             lo = try Value(b, item, range)
             // `v/step` runs from v to the end of the range, as in cronie
@@ -125,11 +122,11 @@ Item(b: &Bounds, item: int, part: str): FieldError!u64 {
 /// A message for a field error, naming the field and the item.
 FieldMessage(a: &Arena, field: str, e: FieldError): OutOfMemory!str from a {
     return match e {
-        BadValue(item) { try a.Fmt("{field} field, item {item}: not a number or a name", (field, item)) }
+        BadValue(item) { try a.Fmt("{field} field, item {item}: not a number or a name") }
         OutOfRange(item, value) {
-            try a.Fmt("{field} field, item {item}: {value} is out of range", (field, item, value))
+            try a.Fmt("{field} field, item {item}: {value} is out of range")
         }
-        BadStep(item) { try a.Fmt("{field} field, item {item}: bad step", (field, item)) }
-        Backwards(item) { try a.Fmt("{field} field, item {item}: range runs backwards", (field, item)) }
+        BadStep(item) { try a.Fmt("{field} field, item {item}: bad step") }
+        Backwards(item) { try a.Fmt("{field} field, item {item}: range runs backwards") }
     }
 }

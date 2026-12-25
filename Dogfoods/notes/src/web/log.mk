@@ -24,18 +24,25 @@ export struct AccessLog {
 
 /// A log that keeps its lines in memory, for `Lines`.
 export AccessLog.InMemory(a: &Alloc, level: log.Level): AccessLog from a {
-    return AccessLog(sink: Mutex.New(LogSink.Memory(text: HeapText.New(a))), level: level)
+    return AccessLog(sink: Mutex.New(LogSink.Memory(text: HeapText.New(a))), level)
 }
 
 /// A log that appends timed lines to `f`.
 export AccessLog.ToFile(f: fs.File, level: log.Level): AccessLog {
-    return AccessLog(sink: Mutex.New(LogSink.File(f: f)), level: level)
+    return AccessLog(sink: Mutex.New(LogSink.File(f)), level)
 }
 
 /// Writes one line at `level`, dropped when it is below the log's level. A
 /// file line starts with the time. Waits for the log's lock; allocates the
 /// line in `a`, and in the heap text through `al` for an in-memory log.
-export AccessLog.Write(&self, a: &Arena, io: Io, al: &Alloc, level: log.Level, line: str): Canceled|OutOfMemory|fs.Error!void {
+export AccessLog.Write(
+    &self,
+    a: &Arena,
+    io: Io,
+    al: &Alloc,
+    level: log.Level,
+    line: str,
+): Canceled|OutOfMemory|fs.Error!void {
     var g := try self.sink.Lock(io)
     defer g.Unlock()
     match g.Mut() {
@@ -43,14 +50,14 @@ export AccessLog.Write(&self, a: &Arena, io: Io, al: &Alloc, level: log.Level, l
             var buf: [512]u8 = [0; 512]
             var w := f.Writer(io, mut buf[..])
             var l := log.Logger.NewTimed(io, mut w, self.level)
-            l.Log(level, "{line}", (line)) else { return }
-            w.Flush() else { return }
+            l.Log(level, "{line}") else return
+            w.Flush() else return
         }
         .Memory(text) {
             var t := Text.New(a)
             var w := t.Writer()
             var l := log.Logger.New(mut w, self.level)
-            l.Log(level, "{line}", (line)) else { fail OutOfMemory }
+            l.Log(level, "{line}") else fail OutOfMemory
             try text.Push(al, t.Str())
         }
     }
@@ -69,12 +76,12 @@ export AccessLog.Close(self, a: &Arena, io: Io, al: &Alloc): (lines: str, closed
                 closed = false
                 f.Abandon()
             }
-            return (lines: "", closed: closed)
+            return (lines: "", closed)
         }
         .Memory(text) {
             defer text.Free(al)
             lines := a.Dup(text.Str()) else { "" }
-            return (lines: lines, closed: true)
+            return (lines, closed: true)
         }
     }
 }

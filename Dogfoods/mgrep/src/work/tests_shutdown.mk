@@ -94,10 +94,7 @@ test "ordered output joins workers when a page write fails and can retry" (sys: 
     var errors := Text.New(a)
     var ew := errors.Writer()
     _ = Parallel(a, c.Alloc(), sys.heap, io, files[..], &m, &cfg, &tune, mut ow, mut ew) else e {
-        match e {
-            WriteError {}
-            _ { Panic("missed output error") }
-        }
+        if !(e is WriteError) { Panic("missed output error") }
         Assert(sink.calls == 2 && sink.kept == PageBytes - 1)
         Assert(errors.Str() == "" && c.Live() == 0 && c.Bytes() == 0)
         got := try Capture(a, c.Alloc(), sys.heap, io, files[..], &m, &cfg, &tune)
@@ -203,7 +200,7 @@ test "ordered output reports failed searches after a visible prefix" (sys: &Syst
         step += 1
     }
     Assert(early > 0 && late > 0)
-    try sys.Print("search refusals before output {early}, after a page {late}\n", (early, late))
+    try sys.Print("search refusals before output {early}, after a page {late}\n")
 }
 
 // After the refusal, process the remaining files with a fresh arena. Empty
@@ -244,9 +241,11 @@ Boundary(
     for _ in 0..2048 {
         try input.Push("X")
     }
-    try fs.WriteAll(io, "two", input.Str().AsBytes())
-    try fs.WriteAll(io, "empty", b"")
-    try fs.WriteAll(io, "good", b"X tail\n")
+    try {
+        fs.WriteAll(io, "two", input.Str().AsBytes())
+        fs.WriteAll(io, "empty", b"")
+        fs.WriteAll(io, "good", b"X tail\n")
+    }
     all := [
         Source("two", input.Str().Len()),
         Source("empty", 0),
@@ -291,16 +290,15 @@ Boundary(
         Assert(sink.calls == 2 && sink.kept == PageBytes && sink.rejected == 1)
         return
     }
-    prefix := if terminated { try a.Fmt("{head}{line}\n", (head, line)) } else {
-        try a.Fmt("{head}{part}\n", (head, part: line[..PageBytes - head.Len()]))
+    prefix := if terminated { try a.Fmt("{head}{line}\n") } else {
+        try a.Fmt("{head}{part}\n", (part: line[..PageBytes - head.Len()]))
     }
     if stats {
         Assert(body.Str() == try a.Fmt(
             "{prefix}file    lines  matches\n0 of 3 files matched, 0 lines, 0 matches, 0 lines searched\n",
-            (prefix),
         ))
     } else {
-        Assert(body.Str() == try a.Fmt("{prefix}good:1:X tail\n", (prefix)))
+        Assert(body.Str() == try a.Fmt("{prefix}good:1:X tail\n"))
     }
 }
 

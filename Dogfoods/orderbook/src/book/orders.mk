@@ -57,9 +57,7 @@ export Orders.Find(&self, id: &ClientId): ?mem.Handle[Order] {
 /// The order `h` names if it is still live.
 export Orders.Live(&self, h: mem.Handle[Order]): ?&Order {
     o := self.pool.Get(h) else return none
-    if !self.flags.Has(o.seq) {
-        return none
-    }
+    if !self.flags.Has(o.seq) { return none }
     return some(o)
 }
 
@@ -98,10 +96,8 @@ export Orders.Reissue(mut self, o: Order): OutOfMemory!mem.Handle[Order] {
     var order := o
     order.seq = self.seq
     h := try self.pool.Add(order)
-    if old := try self.index.Replace(order.id, h) {
-        if prev := self.pool.Get(old) {
-            self.flags.Remove(prev.seq)
-        }
+    if old := try self.index.Replace(order.id, h), prev := self.pool.Get(old) {
+        self.flags.Remove(prev.seq)
     }
     self.flags.Set(order.seq)
     self.seq += 1
@@ -129,7 +125,6 @@ export Orders.Discard(mut self, h: mem.Handle[Order]) {
 export Orders.Sweep(mut self): int {
     flags := &self.flags
     return self.pool.Sweep(fn(h: mem.Handle[Order], o: &Order): bool {
-        _ = h
         return flags.Has(o.seq)
     })
 }

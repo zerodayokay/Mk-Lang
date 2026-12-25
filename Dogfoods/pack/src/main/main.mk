@@ -71,7 +71,7 @@ export Main(sys: &System): WriteError!int {
     }
     var out := sys.Stdout()
     if WantsHelp(args) {
-        try sys.Print("usage: pack {command} [options]\n\n", (command))
+        try sys.Print("usage: pack {command} [options]\n\n")
         match command {
             "create" { try CreateOptions.Usage(mut out) }
             "list" { try ListOptions.Usage(mut out) }
@@ -87,7 +87,7 @@ export Main(sys: &System): WriteError!int {
             "sizes" { try SizesOptions.Usage(mut out) }
             "doctor" { try DoctorOptions.Usage(mut out) }
             _ {
-                try sys.PrintErr("pack: unknown command {command}\n", (command))
+                try sys.PrintErr("pack: unknown command {command}\n")
                 return ExitUsage
             }
         }
@@ -206,7 +206,7 @@ Dispatch(sys: &System, command: str, args: []str): Error!void {
             try WithNoHeap(sys, fn(c: &Ctx): Error!void { try Unzlib(c, &o) })
         }
         _ {
-            try sys.PrintErr("pack: unknown command {command}\n{Usage}", (command, Usage))
+            try sys.PrintErr("pack: unknown command {command}\n{Usage}")
             fail Failed(code: ExitUsage)
         }
     }
@@ -215,9 +215,7 @@ Dispatch(sys: &System, command: str, args: []str): Error!void {
 /// Whether the arguments ask for a command's help.
 WantsHelp(args: []str): bool {
     for a in args {
-        if a == "--help" || a == "-h" {
-            return true
-        }
+        if a == "--help" || a == "-h" { return true }
     }
     return false
 }
@@ -226,14 +224,14 @@ WantsHelp(args: []str): bool {
 BadArgs(sys: &System, command: str, args: []str, e: cli.Error): WriteError!int {
     match e {
         cli.Unknown(arg) {
-            try sys.PrintErr("pack {command}: unknown option {a}\n", (command, a: args[arg]))
+            try sys.PrintErr("pack {command}: unknown option {a}\n", (a: args[arg]))
         }
         cli.Invalid(arg) {
-            try sys.PrintErr("pack {command}: bad value {a}\n", (command, a: args[arg]))
+            try sys.PrintErr("pack {command}: bad value {a}\n", (a: args[arg]))
         }
         cli.Missing(field) {
             _ = field
-            try sys.PrintErr("pack {command}: a required option is missing\n", (command))
+            try sys.PrintErr("pack {command}: a required option is missing\n")
         }
         OutOfMemory {
             try sys.PrintErr("pack: out of memory\n")
@@ -243,7 +241,7 @@ BadArgs(sys: &System, command: str, args: []str, e: cli.Error): WriteError!int {
             Panic("cli.Error gained a member this match does not handle")
         }
     }
-    try sys.PrintErr("run pack {command} --help for its options\n", (command))
+    try sys.PrintErr("run pack {command} --help for its options\n")
     return ExitUsage
 }
 

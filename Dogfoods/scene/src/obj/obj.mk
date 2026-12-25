@@ -66,17 +66,13 @@ Normal(v: raster.Vec3): raster.Vec3 {
 
 ParseF32Tok(s: str, line_no: int): Error!f32 {
     v := s.ParseFloat() else fail BadObj(line: line_no, msg: "invalid float")
-    if math.IsNan(v) || math.IsInf(v) {
-        fail BadObj(line: line_no, msg: "non-finite float")
-    }
+    if math.IsNan(v) || math.IsInf(v) { fail BadObj(line: line_no, msg: "non-finite float") }
     return raster.Narrow(v) else fail BadObj(line: line_no, msg: "float outside f32 range")
 }
 
 ResolveIdx(raw: int, count: int, line_no: int): Error!int {
     idx := if raw > 0 { raw - 1 } else if raw < 0 { count + raw } else { -1 }
-    if idx < 0 || idx >= count {
-        fail BadObj(line: line_no, msg: "index out of range")
-    }
+    if idx < 0 || idx >= count { fail BadObj(line: line_no, msg: "index out of range") }
     return idx
 }
 
@@ -146,37 +142,27 @@ export ParseObj(a: &Arena, src: str): Error|OutOfMemory!Mesh from a {
             none { raw_line }
         }
         toks := try SplitWs(&sub, line)
-        if toks.Len() == 0 {
-            continue
-        }
+        if toks.Len() == 0 { continue }
         head := toks[0]
         if head.Eq(&"v") {
-            if toks.Len() < 4 {
-                fail BadObj(line: line_no, msg: "v needs 3 coordinates")
-            }
+            if toks.Len() < 4 { fail BadObj(line: line_no, msg: "v needs 3 coordinates") }
             x := try ParseF32Tok(toks[1], line_no)
             y := try ParseF32Tok(toks[2], line_no)
             z := try ParseF32Tok(toks[3], line_no)
             try pos.Push(raster.V3(x, y, z))
         } else if head.Eq(&"vt") {
-            if toks.Len() < 3 {
-                fail BadObj(line: line_no, msg: "vt needs 2 coordinates")
-            }
+            if toks.Len() < 3 { fail BadObj(line: line_no, msg: "vt needs 2 coordinates") }
             u := try ParseF32Tok(toks[1], line_no)
             v := try ParseF32Tok(toks[2], line_no)
             try uvs.Push((u, v: 1.0 - v))
         } else if head.Eq(&"vn") {
-            if toks.Len() < 4 {
-                fail BadObj(line: line_no, msg: "vn needs 3 coordinates")
-            }
+            if toks.Len() < 4 { fail BadObj(line: line_no, msg: "vn needs 3 coordinates") }
             x := try ParseF32Tok(toks[1], line_no)
             y := try ParseF32Tok(toks[2], line_no)
             z := try ParseF32Tok(toks[3], line_no)
             try norms.Push(Normal(raster.V3(x, y, z)))
         } else if head.Eq(&"f") {
-            if toks.Len() < 4 {
-                fail BadObj(line: line_no, msg: "f needs at least 3 corners")
-            }
+            if toks.Len() < 4 { fail BadObj(line: line_no, msg: "f needs at least 3 corners") }
             var corners := List[Corner].New(&sub)
             for k in 1..toks.Len() {
                 c := try ParseCorner(toks[k], pos.Len(), uvs.Len(), norms.Len(), line_no)

@@ -36,15 +36,12 @@ Resume(sys: &System, dir: str, mode: str): int {
         return Refuse(sys, reason)
     }
     second := if resumed { "resumed" } else { "full" }
-    sys.Print(
-        "{mode} first full second {second} client identity matched twice\n",
-        (mode, second),
-    ) else return 1
+    sys.Print("{mode} first full second {second} client identity matched twice\n") else return 1
     return 0
 }
 
 ReadFixture(a: &Arena, io: Io, dir: str, file: str): BadIdentity!str from a {
-    path := a.Fmt("{dir}/{file}", (dir, file)) else fail BadIdentity
+    path := a.Fmt("{dir}/{file}") else fail BadIdentity
     return Load(a, io, path) else fail BadIdentity
 }
 
@@ -87,7 +84,7 @@ ResumeOrigin(sys: &System, dir: str, mode: str): ResumeError!bool {
     var next := try tls.TicketKey.New(sys.io)
     defer next.Wipe()
 
-    ids := [tls.CertIdentity(chain: server_chain, key: tls.SigningKey.Standard(key: &server_key))]
+    ids := [tls.CertIdentity(chain: server_chain, key: .Standard(key: &server_key))]
     var server := tls.DefaultConfig
     server.cert_identities = &ids
     server.client_cas = some(&client_ca)
@@ -98,7 +95,7 @@ ResumeOrigin(sys: &System, dir: str, mode: str): ResumeError!bool {
     client.roots = some(&server_ca)
     client.resume = true
     client.client_identity = some(tls.CertIdentity(
-        chain: client_chain, key: tls.SigningKey.Standard(key: &client_key),
+        chain: client_chain, key: .Standard(key: &client_key),
     ))
     listener := net.Listen(io, OriginAddress) else fail BadPeer
     defer listener.Close()
@@ -139,9 +136,7 @@ Request(
         if session.ServerName() != OriginName || session.Resumed() != expected_resume {
             fail NoSession
         }
-        if !expected_resume && session.PeerCertSubject() != "CN=api.example.test" {
-            fail BadPeer
-        }
+        if !expected_resume && session.PeerCertSubject() != "CN=api.example.test" { fail BadPeer }
         session.WriteAll(io, b"G") else fail BadPeer
         var reply: [1]u8 = [0; 1]
         n := session.Read(io, mut reply) else fail BadPeer

@@ -21,7 +21,10 @@ export Synthetic(a: &Alloc, width: int, height: int): OutOfMemory!Image
             noise := Cast[int](rng.Below(33)) - 16
             d := (x - cx) * (x - cx) + (y - cy) * (y - cy)
             ring := Cast[int](math.Sqrt(Cast[f64](d))) * 8 % 256
-            px[i] = Trunc[u8](math.Min(math.Max((x * 255 / width + y * 255 / height) / 2 + noise, 0), 255))
+            px[i] = Trunc[u8](math.Min(
+                math.Max((x * 255 / width + y * 255 / height) / 2 + noise, 0),
+                255,
+            ))
             px[i + 1] = Trunc[u8](y * 255 / height)
             px[i + 2] = Trunc[u8](if ring < 128 { ring * 2 } else { 511 - ring * 2 })
         }

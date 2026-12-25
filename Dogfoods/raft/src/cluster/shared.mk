@@ -91,9 +91,7 @@ RaiseTerm(c: &Counters, term: i64) {
     var seen := c.max_term.Load(atomic.Relaxed)
     for seen < term {
         r := c.max_term.CompareExchange(seen, term, atomic.SeqCst, atomic.Relaxed)
-        if r.ok {
-            return
-        }
+        if r.ok { return }
         seen = r.value
     }
 }
@@ -132,15 +130,17 @@ struct Hint {
 }
 
 Hint.New(): Hint {
-    return Hint(seq: atomic.Atomic[u64].New(0), term: atomic.Atomic[i64].New(0), leader: atomic.Atomic[i64].New(-1))
+    return Hint(
+        seq: atomic.Atomic[u64].New(0),
+        term: atomic.Atomic[i64].New(0),
+        leader: atomic.Atomic[i64].New(-1),
+    )
 }
 
 Hint.Publish(&self, term: i64, leader: int) {
     for {
         s := self.seq.Load(atomic.Relaxed)
-        if s & 1 == 1 {
-            continue
-        }
+        if s & 1 == 1 { continue }
         if self.seq.CompareExchangeWeak(s, s + 1, atomic.Acquire, atomic.Relaxed).ok {
             // a reader that sees a store below also sees the odd seq
             Order(atomic.Release)
@@ -161,15 +161,11 @@ Hint.Publish(&self, term: i64, leader: int) {
 Hint.Read(&self): (term: i64, leader: int) {
     for {
         s1 := self.seq.Load(atomic.Acquire)
-        if s1 & 1 == 1 {
-            continue
-        }
+        if s1 & 1 == 1 { continue }
         term := self.term.Load(atomic.Relaxed)
         leader := self.leader.Load(atomic.Relaxed)
         atomic.Fence(atomic.Acquire)
         s2 := self.seq.Load(atomic.Relaxed)
-        if s1 == s2 {
-            return (term, leader: Trunc[int](leader))
-        }
+        if s1 == s2 { return (term, leader: Trunc[int](leader)) }
     }
 }

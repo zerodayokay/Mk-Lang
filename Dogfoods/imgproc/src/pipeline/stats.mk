@@ -35,9 +35,7 @@ export Otsu(h: &[256]int, maxval: int): int {
         below += h[t - 1]
         below_sum += Cast[f64](t - 1) * Cast[f64](h[t - 1])
         above := total - below
-        if below == 0 || above == 0 {
-            continue
-        }
+        if below == 0 || above == 0 { continue }
         mean_below := below_sum / Cast[f64](below)
         mean_above := (weighted - below_sum) / Cast[f64](above)
         gap := mean_below - mean_above

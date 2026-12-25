@@ -21,9 +21,7 @@ PushInt(out: mut List[u8], n: int): OutOfMemory!void {
         digits[k] = b'0' + Trunc[u8](v % 10)
         k += 1
         v /= 10
-        if v == 0 {
-            break
-        }
+        if v == 0 { break }
     }
     for k > 0 {
         k -= 1
@@ -41,14 +39,16 @@ export Encode(a: &Arena, img: &Image, ascii: bool): OutOfMemory![]u8 from a {
     } else {
         img.Magic()
     }
-    try PushStr(mut out, magic)
-    try PushStr(mut out, "\n")
-    try PushInt(mut out, img.width)
-    try PushStr(mut out, " ")
-    try PushInt(mut out, img.height)
-    try PushStr(mut out, "\n")
-    try PushInt(mut out, img.maxval)
-    try PushStr(mut out, "\n")
+    try {
+        PushStr(mut out, magic)
+        PushStr(mut out, "\n")
+        PushInt(mut out, img.width)
+        PushStr(mut out, " ")
+        PushInt(mut out, img.height)
+        PushStr(mut out, "\n")
+        PushInt(mut out, img.maxval)
+        PushStr(mut out, "\n")
+    }
     samples := img.Samples()
     if !ascii {
         for b in samples {
@@ -90,11 +90,13 @@ export EncodeBitmap(a: &Arena, img: &Image): OutOfMemory![]u8 from a
     requires img.channels == 1
 {
     var out := List[u8].New(a)
-    try PushStr(mut out, "P4\n")
-    try PushInt(mut out, img.width)
-    try PushStr(mut out, " ")
-    try PushInt(mut out, img.height)
-    try PushStr(mut out, "\n")
+    try {
+        PushStr(mut out, "P4\n")
+        PushInt(mut out, img.width)
+        PushStr(mut out, " ")
+        PushInt(mut out, img.height)
+        PushStr(mut out, "\n")
+    }
     half := simd.Vec[u8, 16].Splat(Trunc[u8](img.maxval / 2))
     white := simd.Vec[u8, 16].Splat(255)
     samples := img.Samples()

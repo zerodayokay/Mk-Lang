@@ -42,7 +42,7 @@ impl Renderer for Help {
         row := item.Get[Entry]()
         args := codegen.Directive(row.doc, "Args").Must()
         summary := codegen.Directive(row.doc, "Summary").Must()
-        try sys.Print("  {word} {args}  {summary}\n", (word: row.name, args, summary))
+        try sys.Print("  {row.name} {args}  {summary}\n")
     }
 }
 
@@ -58,10 +58,7 @@ impl Renderer for Source {
         }
         row := item.Get[Entry]()
         suffix := try codegen.Pascal(sys.arena, row.name)
-        try sys.Print(
-            "export const {prefix}{suffix} = {n}\n",
-            (prefix: self.prefix, suffix, n: row.number),
-        )
+        try sys.Print("export const {self.prefix}{suffix} = {row.number}\n")
     }
 }
 
@@ -73,10 +70,12 @@ Basic(w: mut Writer, title: str): WriteError!void {
 Bold(w: mut Writer, title: str): WriteError!void {
     strong := term.Style(bold: true, ..zero)
     normal := Zero[term.Style]()
-    try strong.Format(mut w)
-    try w.Str(title)
-    try normal.Format(mut w)
-    try w.Str("\n")
+    try {
+        strong.Format(mut w)
+        w.Str(title)
+        normal.Format(mut w)
+        w.Str("\n")
+    }
 }
 
 Comment(w: mut Writer, title: str): WriteError!void {
@@ -90,9 +89,7 @@ Manual[N].Display(&self, sys: &System, render: &RendererDynShared, only: ?Op): P
     try self.heading(mut w, LayoutSummary)
     for i in 0..OpCount {
         row := Command(i).Must()
-        if chosen := only {
-            if chosen != row.op { continue }
-        }
+        if chosen := only, chosen != row.op { continue }
         item := dyn.SharedRef.Of(&row)
         try render.Write(sys, &item)
     }
@@ -110,9 +107,7 @@ Schema(sys: &System): Problem!void {
     if args.Len() < 3 || args.Len() > 4 { fail Invalid }
     if args[2] == "mk" {
         prefix := if args.Len() == 4 { args[3] } else { "op" }
-        if prefix.Len() == 0 || prefix.Len() > 40 || codegen.IsKeyword(prefix) {
-            fail Invalid
-        }
+        if prefix.Len() == 0 || prefix.Len() > 40 || codegen.IsKeyword(prefix) { fail Invalid }
         safe := try codegen.SafeIdent(sys.arena, prefix)
         stem := try codegen.Snake(sys.arena, safe)
         // Pascal drops separators, including a leading underscore that

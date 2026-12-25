@@ -54,12 +54,8 @@ struct Event {
 // A response sorts before an invocation at the same instant: a client that
 // was answered at t and then asked again at t did so in that order.
 EventLess(a: &Event, b: &Event): bool {
-    if a.time != b.time {
-        return a.time < b.time
-    }
-    if a.is_ret != b.is_ret {
-        return a.is_ret
-    }
+    if a.time != b.time { return a.time < b.time }
+    if a.is_ret != b.is_ret { return a.is_ret }
     return a.op < b.op
 }
 
@@ -100,16 +96,12 @@ export Check(a: &Arena, h: &history.History): TooManyOps|OutOfMemory!Verdict {
                 try ops.Push(op)
             }
         }
-        if ops.Len() > MaxOps {
-            fail TooManyOps(key: key, ops: ops.Len())
-        }
+        if ops.Len() > MaxOps { fail TooManyOps(key, ops: ops.Len()) }
         r := try Search(&scratch, ops.Items())
         states += r.states
-        if !r.ok {
-            return Verdict(ok: false, key: key, ops: ops.Len(), states: states)
-        }
+        if !r.ok { return Verdict(ok: false, key, ops: ops.Len(), states) }
     }
-    return Verdict(ok: true, key: -1, ops: h.ops.Len(), states: states)
+    return Verdict(ok: true, key: -1, ops: h.ops.Len(), states)
 }
 
 struct Found {
@@ -160,9 +152,7 @@ Search(a: &Arena, ops: []history.Op): OutOfMemory!Found {
     for next[n2] != n2 {
         if at == n2 {
             // every remaining event was tried from this point
-            top := stack.Pop() else {
-                return Found(ok: false, states: states)
-            }
+            top := stack.Pop() else return Found(ok: false, states)
             value = top.value
             op := events[top.at].op
             done = done & ~(u64(1) << op)
@@ -173,9 +163,7 @@ Search(a: &Arena, ops: []history.Op): OutOfMemory!Found {
         }
         e := events[at]
         if e.is_ret {
-            top := stack.Pop() else {
-                return Found(ok: false, states: states)
-            }
+            top := stack.Pop() else return Found(ok: false, states)
             value = top.value
             op := events[top.at].op
             done = done & ~(u64(1) << op)
@@ -199,7 +187,7 @@ Search(a: &Arena, ops: []history.Op): OutOfMemory!Found {
         }
         at = next[at]
     }
-    return Found(ok: true, states: states)
+    return Found(ok: true, states)
 }
 
 Unlink(next: mut []int, prev: mut []int, i: int) {

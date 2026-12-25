@@ -61,9 +61,7 @@ struct GrepState {
 /// was printed or counted, 1 when none matched, as grep does.
 export Grep(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str into c): int {
     synopsis := "grep [--ignore-case] [--invert] [--count] [--line-number] [--only] [--fixed] [--group n] [--replace text] [--flush] pattern [file...]"
-    if input.WantsHelp(args) {
-        return input.Help(s, synopsis, GrepOptions.Usage)
-    }
+    if input.WantsHelp(args) { return input.Help(s, synopsis, GrepOptions.Usage) }
     opts := GrepOptions.Parse(c.arena, args) else e {
         return input.BadArgs(s, "grep", args, &e, GrepOptions.Usage)
     }
@@ -76,7 +74,7 @@ export Grep(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str 
     files := opts.args[1..]
     group := opts.group else { 0 }
     if group < 0 || (opts.group.IsSome() && group == 0) {
-        Print(mut s.err, "textkit grep: --group counts from 1, not {group}\n", (group)) else {}
+        Print(mut s.err, "textkit grep: --group counts from 1, not {group}\n") else {}
         return input.Usage
     }
     if opts.fixed && (opts.group.IsSome() || opts.replace.IsSome()) {
@@ -84,10 +82,13 @@ export Grep(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str 
         return input.Usage
     }
     matcher := if opts.fixed {
-        needle := if opts.ignore_case { text.FoldCase(c.arena, pattern) else { return input.NoMemory } } else { pattern }
-        Matcher.Fixed(needle: needle)
+        needle := if opts.ignore_case { text.FoldCase(
+            c.arena,
+            pattern,
+        ) else return input.NoMemory } else { pattern }
+        Matcher.Fixed(needle)
     } else {
-        source := if opts.ignore_case { c.arena.Fmt("(?i){pattern}", (pattern)) else { return input.NoMemory } } else { pattern }
+        source := if opts.ignore_case { c.arena.Fmt("(?i){pattern}") else return input.NoMemory } else { pattern }
         compiled := regex.Compile(c.arena, source) else e {
             BadPattern(mut s.err, pattern, source.Len() - pattern.Len(), &e)
             return match e {
@@ -97,36 +98,54 @@ export Grep(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str 
         }
         // in the arena, not a local: the state that holds it is stored into
         // what the arena reaches
-        re := c.arena.Put(compiled) else { return input.NoMemory }
-        Matcher.Pattern(re: &*re)
+        re := c.arena.Put(compiled) else return input.NoMemory
+        Matcher.Pattern(re: &re)
     }
     size := input.Size(s, "grep", "--buffer", opts.buffer, input.BufferSize, 1) else {
         return input.Usage
     }
     var st := GrepState(
-        matcher: matcher,
+        matcher,
         fold: opts.ignore_case,
         invert: opts.invert,
         count: opts.count,
         numbers: opts.line_number,
         only: opts.only,
-        group: group,
+        group,
         replace: opts.replace,
         flush: opts.flush,
-        size: size,
+        size,
         names: files.Len() > 1,
         matched: 0,
     )
-    status := input.ForEach(c, s, stdin, files, st.size, mut st, fn(ctx: &input.Ctx, state: mut GrepState, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try GrepInput(ctx, state, streams, reader, name_of) })
-    if status != input.Ok {
-        return status
-    }
+    status := input.ForEach(
+        c,
+        s,
+        stdin,
+        files,
+        st.size,
+        mut st,
+        fn(
+            ctx: &input.Ctx,
+            state: mut GrepState,
+            streams: mut input.Streams,
+            reader: mut Reader,
+            name_of: str,
+        ): input.Error!void { try GrepInput(ctx, state, streams, reader, name_of) },
+    )
+    if status != input.Ok { return status }
     return if st.matched > 0 { input.Ok } else { input.NoMatch }
 }
 
 /// Searches every line of `r`, read with `Reader.Line`, so a line is bounded
 /// by the read buffer.
-GrepInput(c: &input.Ctx, st: mut GrepState, s: mut input.Streams, r: mut Reader, name: str): input.Error!void {
+GrepInput(
+    c: &input.Ctx,
+    st: mut GrepState,
+    s: mut input.Streams,
+    r: mut Reader,
+    name: str,
+): input.Error!void {
     var scratch := try Arena.New(c.heap)
     defer scratch.Free()
     var n := 0
@@ -136,10 +155,13 @@ GrepInput(c: &input.Ctx, st: mut GrepState, s: mut input.Streams, r: mut Reader,
         got := r.Line(&scratch) else e {
             return match e {
                 OutOfMemory { fail OutOfMemory }
-                ReadError { fail input.Unreadable(line: n + 1, limit: if name == "-" { 0 } else { st.size }) }
+                ReadError { fail input.Unreadable(
+                    line: n + 1,
+                    limit: if name == "-" { 0 } else { st.size },
+                ) }
             }
         }
-        line := got else { break }
+        line := got else break
         n += 1
         printed := try st.Search(&scratch, mut s.out, line, name, n)
         if printed {
@@ -150,15 +172,22 @@ GrepInput(c: &input.Ctx, st: mut GrepState, s: mut input.Streams, r: mut Reader,
     st.matched += hits
     if st.count {
         if st.names {
-            try Print(mut s.out, "{name}:", (name))
+            try Print(mut s.out, "{name}:")
         }
-        try Print(mut s.out, "{hits}\n", (hits))
+        try Print(mut s.out, "{hits}\n")
     }
 }
 
 /// Matches one line and prints what the options ask for. Returns whether
 /// the line counts as a hit.
-GrepState.Search(&self, a: &Arena, w: mut Writer, line: str, name: str, n: int): OutOfMemory|WriteError!bool {
+GrepState.Search(
+    &self,
+    a: &Arena,
+    w: mut Writer,
+    line: str,
+    name: str,
+    n: int,
+): OutOfMemory|WriteError!bool {
     var hit := false
     match self.matcher {
         .Fixed(needle) {
@@ -169,12 +198,8 @@ GrepState.Search(&self, a: &Arena, w: mut Writer, line: str, name: str, n: int):
             hit = re.IsMatch(line)
         }
     }
-    if hit == self.invert {
-        return false
-    }
-    if self.count {
-        return true
-    }
+    if hit == self.invert { return false }
+    if self.count { return true }
     if self.only && !self.invert {
         try self.PrintMatches(a, w, line, name, n)
     } else if self.group > 0 && !self.invert {
@@ -196,23 +221,32 @@ GrepState.Search(&self, a: &Arena, w: mut Writer, line: str, name: str, n: int):
 
 GrepState.Prefix(&self, w: mut Writer, name: str, n: int): WriteError!void {
     if self.names {
-        try Print(w, "{name}:", (name))
+        try Print(w, "{name}:")
     }
     if self.numbers {
-        try Print(w, "{n}:", (n))
+        try Print(w, "{n}:")
     }
 }
 
 /// Each match of the line on a line of its own. A fixed text is found by
 /// `str.Find`, past each match in turn.
-GrepState.PrintMatches(&self, a: &Arena, w: mut Writer, line: str, name: str, n: int): OutOfMemory|WriteError!void {
+GrepState.PrintMatches(
+    &self,
+    a: &Arena,
+    w: mut Writer,
+    line: str,
+    name: str,
+    n: int,
+): OutOfMemory|WriteError!void {
     match self.matcher {
         .Pattern(re) {
             for m in try re.FindAll(a, line) {
                 if m.hi > m.lo {
-                    try self.Prefix(w, name, n)
-                    try w.Str(Matched(line, m))
-                    try w.Str("\n")
+                    try {
+                        self.Prefix(w, name, n)
+                        w.Str(Matched(line, m))
+                        w.Str("\n")
+                    }
                 }
             }
         }
@@ -220,11 +254,13 @@ GrepState.PrintMatches(&self, a: &Arena, w: mut Writer, line: str, name: str, n:
             hay := if self.fold { try text.FoldCase(a, line) } else { line }
             var from := 0
             for needle.Len() > 0 {
-                at := hay[from..].Find(needle) else { break }
-                try self.Prefix(w, name, n)
-                // a folded line can differ in length from the line, so print what was found
-                try w.Str(hay[from + at..from + at + needle.Len()])
-                try w.Str("\n")
+                at := hay[from..].Find(needle) else break
+                try {
+                    self.Prefix(w, name, n)
+                    // a folded line can differ in length from the line, so print what was found
+                    w.Str(hay[from + at..from + at + needle.Len()])
+                    w.Str("\n")
+                }
                 from += at + needle.Len()
             }
         }
@@ -235,11 +271,13 @@ GrepState.PrintMatches(&self, a: &Arena, w: mut Writer, line: str, name: str, n:
 GrepState.PrintGroup(&self, w: mut Writer, line: str, name: str, n: int): WriteError!void {
     match self.matcher {
         .Pattern(re) {
-            m := re.Find(line) else { return }
-            g := re.Group(line, m, self.group) else { return }
-            try self.Prefix(w, name, n)
-            try w.Str(g)
-            try w.Str("\n")
+            m := re.Find(line) else return
+            g := re.Group(line, m, self.group) else return
+            try {
+                self.Prefix(w, name, n)
+                w.Str(g)
+                w.Str("\n")
+            }
         }
         .Fixed {}
     }
@@ -271,14 +309,14 @@ BadPattern(w: mut Writer, pattern: str, shift: int, e: &regex.Error) {
             if at > pattern.Len() {
                 at = pattern.Len()
             }
-            Print(w, "textkit grep: bad pattern at byte {at}:\n    {pattern}\n    ", (at, pattern)) else {}
+            Print(w, "textkit grep: bad pattern at byte {at}:\n    {pattern}\n    ") else {}
             for _ in 0..text.Width(pattern[..at]) {
                 w.Str(" ") else {}
             }
             w.Str("^\n") else {}
         }
         regex.TooLarge {
-            Print(w, "textkit grep: pattern {pattern} is too large to compile\n", (pattern)) else {}
+            Print(w, "textkit grep: pattern {pattern} is too large to compile\n") else {}
         }
         OutOfMemory {
             w.Str("textkit grep: out of memory compiling the pattern\n") else {}

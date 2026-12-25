@@ -33,9 +33,7 @@ Retry(source: &mem.Failing, rows: []int, expected: int): int {
 }
 
 BufferPlan(sys: &System, a: &Alloc, rows: []int, options: []int): Problem!void {
-    if options.Len() != 2 || options[0] > 2048 {
-        fail Invalid
-    }
+    if options.Len() != 2 || options[0] > 2048 { fail Invalid }
     size := options[0]
     failure := options[1]
     var scratch: [2048]u8 = Zero()
@@ -59,7 +57,7 @@ BufferPlan(sys: &System, a: &Alloc, rows: []int, options: []int): Problem!void {
     Assert(totals.alloc_requests + totals.grow_requests <= once.Requests() + persistent.Requests())
     try sys.Print(
         "sum {expected} local {fits} retry {transient} persistent {stopped}\n",
-        (expected, fits: local >= 0, transient, stopped),
+        (fits: local >= 0),
     )
 }
 

@@ -78,29 +78,21 @@ export Parse(
     for line in text.Lines() {
         n += 1
         body := StripComment(line).Trim()
-        if body.Len() == 0 {
-            continue
-        }
+        if body.Len() == 0 { continue }
         e := try ParseLine(a, body, Indent(line), n, lookup)
         for prev in &out {
-            if prev.name == e.name {
-                fail Duplicate(line: n, first: prev.line)
-            }
+            if prev.name == e.name { fail Duplicate(line: n, first: prev.line) }
         }
         try out.Push(e)
     }
-    if out.Len() == 0 {
-        fail NoEntries
-    }
+    if out.Len() == 0 { fail NoEntries }
     return out
 }
 
 /// Finds the entry called `name`, of either kind. O(n).
 export Find(entries: []Entry, name: str): ?Entry from entries {
     for e in entries {
-        if e.name == name {
-            return some(e)
-        }
+        if e.name == name { return some(e) }
     }
     return none
 }
@@ -120,9 +112,7 @@ StripComment(line: str): str {
             open_quote = c
             continue
         }
-        if c == b'#' && (i == 0 || IsSpace(line.Byte(i - 1))) {
-            return line[..i]
-        }
+        if c == b'#' && (i == 0 || IsSpace(line.Byte(i - 1))) { return line[..i] }
     }
     return line
 }
@@ -157,22 +147,20 @@ ParseLine(
     var pos := 0
     var kind := Kind.Process
     if body.StartsWith("task ") || body.StartsWith("task\t") {
-        kind = Kind.Task
+        kind = .Task
         pos = SkipSpace(body, 4)
     }
     start := pos
     for pos < body.Len() && IsNameByte(body.Byte(pos)) {
         pos += 1
     }
-    if pos == start {
-        fail Syntax(line: n, col: base + pos + 1)
-    }
+    if pos == start { fail Syntax(line: n, col: base + pos + 1) }
     name := body[start..pos]
     var e := Entry(
         name,
         kind,
         argv: NoWords,
-        restart: Restart.Never,
+        restart: .Never,
         retries: DefaultRetries,
         backoff_ms: DefaultBackoffMs,
         limit: DefaultLimit,
@@ -185,13 +173,9 @@ ParseLine(
         try ParseOptions(mut e, body[pos + 1..pos + close], base + pos + 1, n)
         pos = SkipSpace(body, pos + close + 1)
     }
-    if pos >= body.Len() || body.Byte(pos) != b':' {
-        fail Syntax(line: n, col: base + pos + 1)
-    }
+    if pos >= body.Len() || body.Byte(pos) != b':' { fail Syntax(line: n, col: base + pos + 1) }
     pos = SkipSpace(body, pos + 1)
-    if pos == body.Len() {
-        fail Syntax(line: n, col: base + pos + 1)
-    }
+    if pos == body.Len() { fail Syntax(line: n, col: base + pos + 1) }
     e.argv = try Words(a, body[pos..], base + pos, n, lookup)
     return e
 }
@@ -209,9 +193,7 @@ ParseOptions(e: mut Entry, opts: str, col0: int, n: int): Error!void {
     var pos := 0
     for {
         pos = SkipSpace(opts, pos)
-        if pos == opts.Len() {
-            return
-        }
+        if pos == opts.Len() { return }
         start := pos
         for pos < opts.Len() && !IsSpace(opts.Byte(pos)) {
             pos += 1
@@ -219,9 +201,7 @@ ParseOptions(e: mut Entry, opts: str, col0: int, n: int): Error!void {
         word := opts[start..pos]
         col := col0 + start + 1
         eq := word.Find("=") else {
-            if word != "main" {
-                fail UnknownOption(line: n, col)
-            }
+            if word != "main" { fail UnknownOption(line: n, col) }
             e.main = true
             continue
         }
@@ -230,9 +210,9 @@ ParseOptions(e: mut Entry, opts: str, col0: int, n: int): Error!void {
         vcol := col + eq + 1
         if key == "restart" {
             e.restart = match value {
-                "never" { Restart.Never }
-                "on-failure" { Restart.OnFailure }
-                "always" { Restart.Always }
+                "never" { .Never }
+                "on-failure" { .OnFailure }
+                "always" { .Always }
                 _ { fail BadValue(line: n, col: vcol) }
             }
         } else if key == "retries" {
@@ -249,13 +229,9 @@ ParseOptions(e: mut Entry, opts: str, col0: int, n: int): Error!void {
 
 /// A count from 0 to 1,000,000, digits only.
 export ParseCount(s: str): ?int {
-    if s.Len() == 0 || s.Len() > 7 {
-        return none
-    }
+    if s.Len() == 0 || s.Len() > 7 { return none }
     v := s.ParseInt() else return none
-    if v < 0 || v > 1_000_000 || s.Byte(0) == b'+' {
-        return none
-    }
+    if v < 0 || v > 1_000_000 || s.Byte(0) == b'+' { return none }
     return some(Trunc[int](v))
 }
 
@@ -274,9 +250,7 @@ export ParseMillis(s: str): ?i64 {
     }
     v := ParseCount(digits) else return none
     total := i64(v) * unit
-    if total > 3_600_000 {
-        return none
-    }
+    if total > 3_600_000 { return none }
     return some(total)
 }
 
@@ -293,8 +267,6 @@ export ParseSize(s: str): ?int {
         digits = s[..s.Len() - 1]
     }
     v := ParseCount(digits) else return none
-    if v > (1 << 30) / unit {
-        return none
-    }
+    if v > (1 << 30) / unit { return none }
     return some(v * unit)
 }

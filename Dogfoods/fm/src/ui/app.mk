@@ -94,7 +94,7 @@ NewPane(al: &Alloc, dir: str): OutOfMemory!Pane from al {
     var here := HeapText.New(al)
     onerr here.Free(al)
     try here.Set(al, dir)
-    return Pane(root: root, dir: here, cursor: 0, top: 0)
+    return Pane(root, dir: here, cursor: 0, top: 0)
 }
 
 impl Free for Pane {
@@ -105,7 +105,14 @@ impl Free for Pane {
     }
 }
 
-NewApp(al: &Alloc, left: str, right: str, cols: int, rows: int, color: bool): OutOfMemory!App from al {
+NewApp(
+    al: &Alloc,
+    left: str,
+    right: str,
+    cols: int,
+    rows: int,
+    color: bool,
+): OutOfMemory!App from al {
     l := try NewPane(al, left)
     onerr l.Free(al)
     r := try NewPane(al, right)
@@ -113,18 +120,18 @@ NewApp(al: &Alloc, left: str, right: str, cols: int, rows: int, color: bool): Ou
         left: l,
         right: r,
         active: 0,
-        mode: Mode.Browse,
-        action: Action.Goto,
+        mode: .Browse,
+        action: .Goto,
         input: HeapText.New(al),
         subject: HeapText.New(al),
         message: HeapText.New(al),
         page: HeapText.New(al),
         page_name: HeapText.New(al),
         page_top: 0,
-        cols: cols,
-        rows: rows,
+        cols,
+        rows,
         focused: true,
-        color: color,
+        color,
         quit: none,
     )
 }
@@ -166,7 +173,7 @@ App.Entries(mut self, c: &Ctx, i: int): OutOfMemory!List[files.Entry] from c.fra
     dir := try self.Dir(c, i)
     return files.ListDir(c.frame, c.heap, c.io, dir) else e {
         rel := try Rel(c.frame, self.PaneOf(i).root.Str(), dir)
-        msg := try c.frame.Fmt("{rel}: {e}", (rel, e))
+        msg := try c.frame.Fmt("{rel}: {e}")
         try self.Say(c, msg)
         List[files.Entry].New(c.frame)
     }
@@ -218,10 +225,8 @@ export Rel(a: &Arena, root: str, dir: str): OutOfMemory!str from a {
         }
     }
     for i in same..d.Len() {
-        if i > 0 || t.Str().Len() > 0 {
-            if !t.Str().EndsWith("/") {
-                try t.Push("/")
-            }
+        if (i > 0 || t.Str().Len() > 0) && !t.Str().EndsWith("/") {
+            try t.Push("/")
         }
         try t.Push(d[i])
     }
@@ -247,16 +252,12 @@ Elements(a: &Arena, path: str): OutOfMemory!List[str] from a {
 
 // Pane i, 0 the left and 1 the right.
 App.Pane(mut self, i: int): mut Pane {
-    if i == 0 {
-        return mut self.left
-    }
+    if i == 0 { return mut self.left }
     return mut self.right
 }
 
 // Pane i, to read.
 App.PaneOf(&self, i: int): &Pane {
-    if i == 0 {
-        return &self.left
-    }
+    if i == 0 { return &self.left }
     return &self.right
 }

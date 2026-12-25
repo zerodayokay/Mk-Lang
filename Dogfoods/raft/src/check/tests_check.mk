@@ -68,7 +68,7 @@ test "registers are checked one at a time" (sys: &System) {
 test "Check refuses a register with more operations than it tracks" (sys: &System) {
     var t := Text.New(sys.arena)
     for i in 0..MaxOps + 1 {
-        line := try sys.arena.Fmt("0 {a} {b} put x {i}\n", (a: i * 10, b: i * 10 + 5, i))
+        line := try sys.arena.Fmt("0 {a} {b} put x {i}\n", (a: i * 10, b: i * 10 + 5))
         try t.Push(line)
     }
     h := try history.Parse(sys.arena, t.Str())

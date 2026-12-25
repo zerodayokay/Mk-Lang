@@ -61,7 +61,9 @@ impl json.Decode for Reading {
                 "value" { r.value = try d.ReadF64() }
                 "day" {
                     r.day = try d.ReadI64()
-                    if r.day < time.MinCivilDay || r.day > time.MaxCivilDay { fail json.Mismatch(offset: at) }
+                    if r.day < time.MinCivilDay || r.day > time.MaxCivilDay {
+                        fail json.Mismatch(offset: at)
+                    }
                 }
                 "rate" {
                     raw := try d.ReadNumber()
@@ -99,7 +101,5 @@ impl json.Decode for Reading {
 }
 
 Need(d: mut json.Decoder, kind: json.Kind): json.Error!void {
-    if try d.Peek() != kind {
-        fail d.Mismatched()
-    }
+    if try d.Peek() != kind { fail d.Mismatched() }
 }

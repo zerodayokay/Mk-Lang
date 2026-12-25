@@ -77,7 +77,11 @@ export Main(sys: &System): WriteError!int {
     opts := Options.Parse(sys.arena, args) else e {
         match e {
             cli.Unknown(arg) { try Print(mut t.err, "lox: unknown option '{o}'\n", (o: args[arg])) }
-            cli.Invalid(arg) { try Print(mut t.err, "lox: invalid or missing value at '{v}'\n", (v: args[arg])) }
+            cli.Invalid(arg) { try Print(
+                mut t.err,
+                "lox: invalid or missing value at '{v}'\n",
+                (v: args[arg]),
+            ) }
             cli.Missing(field: _) { try t.err.Str("lox: a required argument is missing\n") }
             OutOfMemory { try t.err.Str("lox: out of memory\n") }
             _ {
@@ -97,7 +101,7 @@ export Main(sys: &System): WriteError!int {
         return Usage
     }
     settings := Settings(&opts) else e {
-        try Print(mut t.err, "lox: invalid option: {e}\n", (e))
+        try Print(mut t.err, "lox: invalid option: {e}\n")
         return Usage
     }
     // The VM and the program hold their own arena: they store values that hold it back
@@ -113,19 +117,30 @@ export Main(sys: &System): WriteError!int {
 // Runs the session the options ask for, with the VM and the program in `a`.
 // A function of its own, so what the session stores into itself reaches the
 // arena `a` and stops there.
-Interpret(sys: &System, a: &Arena, t: mut Term, opts: &Options, settings: vm.Options): WriteError!int *opts into a {
+Interpret(
+    sys: &System,
+    a: &Arena,
+    t: mut Term,
+    opts: &Options,
+    settings: vm.Options,
+): WriteError!int *opts into a {
     var machine := vm.Vm.New(a, settings) else {
         try t.err.Str("lox: out of memory\n")
         return Software
     }
     machine.logging = opts.gc_log
     machine.profiling = opts.profile
-    var s := Session(a: a, prog: code.Program.New(a), vm: machine, disasm: opts.disasm, src: "", line: 1)
+    var s := Session(
+        a,
+        prog: code.Program.New(a),
+        vm: machine,
+        disasm: opts.disasm,
+        src: "",
+        line: 1,
+    )
     if d := opts.define {
         status := try Define(mut s, t, d)
-        if status != 0 {
-            return status
-        }
+        if status != 0 { return status }
     }
     var status := 0
     if src := opts.eval {
@@ -134,7 +149,7 @@ Interpret(sys: &System, a: &Arena, t: mut Term, opts: &Options, settings: vm.Opt
     } else if opts.files.Len() == 1 {
         path := opts.files[0]
         src := fs.ReadText(a, sys.io, path) else e {
-            try Print(mut t.err, "lox: cannot read {path}: {e}\n", (path, e))
+            try Print(mut t.err, "lox: cannot read {path}: {e}\n")
             return IoError
         }
         s.Load(src, 1)
@@ -156,7 +171,11 @@ Interpret(sys: &System, a: &Arena, t: mut Term, opts: &Options, settings: vm.Opt
     }
     if opts.stats {
         h := s.vm.Heap()
-        try Print(mut t.err, "stats: {live} objects live, {runs} collections, {freed} freed, {draws} random draws\n", (live: h.Len(), runs: h.collections, freed: h.freed, draws: s.vm.RandomCalls()))
+        try Print(
+            mut t.err,
+            "stats: {live} objects live, {runs} collections, {freed} freed, {draws} random draws\n",
+            (live: h.Len(), runs: h.collections, freed: h.freed, draws: s.vm.RandomCalls()),
+        )
     }
     return status
 }
@@ -170,29 +189,28 @@ type BadLimit = MaxFramesBelowOne | MaxObjectsBelowZero | SeedBelowOne
 /// The VM settings the options ask for.
 Settings(opts: &Options): BadLimit!vm.Options {
     frames := opts.max_frames else { 256 }
-    if frames < 1 {
-        fail MaxFramesBelowOne(given: frames)
-    }
+    if frames < 1 { fail MaxFramesBelowOne(given: frames) }
     objects := opts.max_objects else { 0 }
-    if objects < 0 {
-        fail MaxObjectsBelowZero(given: objects)
-    }
+    if objects < 0 { fail MaxObjectsBelowZero(given: objects) }
     seed := opts.seed else { 1 }
-    if seed < 1 {
-        fail SeedBelowOne(given: seed)
-    }
-    return vm.Options(max_frames: frames, max_objects: objects, stress: opts.gc_stress, seed: Cast[u64](seed))
+    if seed < 1 { fail SeedBelowOne(given: seed) }
+    return vm.Options(
+        max_frames: frames,
+        max_objects: objects,
+        stress: opts.gc_stress,
+        seed: Cast[u64](seed),
+    )
 }
 
 /// Applies `--define name=value`; returns the exit status, 0 when it worked.
 Define(s: mut Session, t: mut Term, d: str into s): WriteError!int {
     eq := d.Find("=") else {
-        try Print(mut t.err, "lox: --define takes name=value, got '{d}'\n", (d))
+        try Print(mut t.err, "lox: --define takes name=value, got '{d}'\n")
         return Usage
     }
     name := d[..eq]
     if name.Len() == 0 || syntax.IsKeyword(name) {
-        try Print(mut t.err, "lox: --define needs a variable name, got '{name}'\n", (name))
+        try Print(mut t.err, "lox: --define needs a variable name, got '{name}'\n")
         return Usage
     }
     _ = s.vm.Define(name, d[eq + 1..]) else {
@@ -224,13 +242,13 @@ Session.Load(mut self, src: str into self, line: int) {
 Session.Run(mut self, t: mut Term): WriteError!Outcome *self into self {
     parsed := syntax.Parse(self.a, self.src, self.line) else {
         try t.err.Str("lox: out of memory\n")
-        return Outcome.RuntimeFailed
+        return .RuntimeFailed
     }
     if parsed.errors.Len() > 0 {
         for e in parsed.errors {
             try ReportSyntax(mut t.err, &e)
         }
-        return Outcome.CompileFailed
+        return .CompileFailed
     }
     syntax.Parsed(ast, top, errors: syntax_errors) := parsed
     _ = syntax_errors
@@ -248,13 +266,13 @@ Session.Run(mut self, t: mut Term): WriteError!Outcome *self into self {
     found.SortStableInPlace(code.ByLine)
     if script < 0 {
         try t.err.Str("lox: out of memory\n")
-        return Outcome.RuntimeFailed
+        return .RuntimeFailed
     }
     if found.Len() > 0 {
         for e in found {
-            try Print(mut t.err, "[line {line}] Error: {message}\n", (line: e.line, message: e.message))
+            try Print(mut t.err, "[line {e.line}] Error: {e.message}\n")
         }
-        return Outcome.CompileFailed
+        return .CompileFailed
     }
     if self.disasm {
         for i in first..self.prog.funs.Len() {
@@ -268,10 +286,10 @@ Session.Run(mut self, t: mut Term): WriteError!Outcome *self into self {
             OutOfMemory { try t.err.Str("lox: out of memory\n") }
             WriteError { fail WriteError }
         }
-        return Outcome.RuntimeFailed
+        return .RuntimeFailed
     }
     try FlushLog(mut t.err, mut self.vm)
-    return Outcome.Done
+    return .Done
 }
 
 /// Writes and clears the collection log.
@@ -283,8 +301,8 @@ FlushLog(err: mut Writer, machine: mut vm.Vm): WriteError!void {
 /// `[line 3] Error at 'x': message`, as clox prints a syntax error.
 ReportSyntax(err: mut Writer, e: &syntax.SyntaxError): WriteError!void {
     match e.at {
-        .AtEnd { try Print(err, "[line {line}] Error at end: {m}\n", (line: e.line, m: e.message)) }
-        .InToken { try Print(err, "[line {line}] Error: {m}\n", (line: e.line, m: e.message)) }
-        .AtToken { try Print(err, "[line {line}] Error at '{lexeme}': {m}\n", (line: e.line, lexeme: e.lexeme, m: e.message)) }
+        .AtEnd { try Print(err, "[line {e.line}] Error at end: {e.message}\n") }
+        .InToken { try Print(err, "[line {e.line}] Error: {e.message}\n") }
+        .AtToken { try Print(err, "[line {e.line}] Error at '{e.lexeme}': {e.message}\n") }
     }
 }

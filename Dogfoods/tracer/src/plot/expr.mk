@@ -64,14 +64,12 @@ struct Parser {
 /// allocates the nodes in `a`. The result names `src` too: the parser holds
 /// `src` and the nodes in one struct, whose one loan set the nodes keep.
 export Parse(a: &Arena, src: str): Error!Expr from a, src {
-    var p := Parser(src: src, pos: 0, depth: 0, nodes: List[Node].New(a))
+    var p := Parser(src, pos: 0, depth: 0, nodes: List[Node].New(a))
     _ = try p.Sum()
     p.Space()
-    if p.pos < src.Len() {
-        fail Syntax(at: p.pos)
-    }
+    if p.pos < src.Len() { fail Syntax(at: p.pos) }
     Parser(nodes, ..) := p
-    return Expr(nodes: nodes)
+    return Expr(nodes)
 }
 
 Parser.Space(mut self) {
@@ -86,9 +84,7 @@ Parser.Peek(mut self): u8 {
 }
 
 Parser.Add(mut self, n: Node): Error!int {
-    if self.nodes.Len() == MaxNodes {
-        fail TooComplex(at: self.pos)
-    }
+    if self.nodes.Len() == MaxNodes { fail TooComplex(at: self.pos) }
     try self.nodes.Push(n)
     return self.nodes.Len() - 1
 }
@@ -98,12 +94,12 @@ Parser.Sum(mut self): Error!int {
     for {
         op := match self.Peek() {
             b'+' { Op.Add }
-            b'-' { Op.Sub }
+            b'-' { .Sub }
             _ { return left }
         }
         self.pos += 1
         right := try self.Product()
-        left = try self.Add(Node.Arith(op: op, a: left, b: right))
+        left = try self.Add(.Arith(op, a: left, b: right))
     }
 }
 
@@ -112,43 +108,37 @@ Parser.Product(mut self): Error!int {
     for {
         op := match self.Peek() {
             b'*' { Op.Mul }
-            b'/' { Op.Div }
+            b'/' { .Div }
             _ { return left }
         }
         self.pos += 1
         right := try self.Unary()
-        left = try self.Add(Node.Arith(op: op, a: left, b: right))
+        left = try self.Add(.Arith(op, a: left, b: right))
     }
 }
 
 Parser.Unary(mut self): Error!int {
-    if self.Peek() != b'-' {
-        return try self.Power()
-    }
+    if self.Peek() != b'-' { return try self.Power() }
     self.pos += 1
     try self.Enter()
     a := try self.Unary()
     self.depth -= 1
-    return try self.Add(Node.Neg(a: a))
+    return try self.Add(.Neg(a))
 }
 
 Parser.Enter(mut self): TooComplex!void {
     self.depth += 1
-    if self.depth > MaxDepth {
-        fail TooComplex(at: self.pos)
-    }
+    if self.depth > MaxDepth { fail TooComplex(at: self.pos) }
 }
 
 Parser.Power(mut self): Error!int {
     base := try self.Atom()
-    if self.Peek() != b'^' {
-        return base
-    }
+    if self.Peek() != b'^' { return base }
     self.pos += 1
     try self.Enter()
     exp := try self.Unary()
     self.depth -= 1
-    return try self.Add(Node.Arith(op: Op.Pow, a: base, b: exp))
+    return try self.Add(.Arith(op: .Pow, a: base, b: exp))
 }
 
 IsDigit(b: u8): bool {
@@ -179,44 +169,36 @@ Parser.Number(mut self): Error!int {
             }
         }
     }
-    v := self.src[start..self.pos].ParseFloat() else { fail Syntax(at: start) }
-    return try self.Add(Node.Num(value: v))
+    v := self.src[start..self.pos].ParseFloat() else fail Syntax(at: start)
+    return try self.Add(.Num(value: v))
 }
 
 Parser.Atom(mut self): Error!int {
     b := self.Peek()
-    if IsDigit(b) || b == b'.' {
-        return try self.Number()
-    }
+    if IsDigit(b) || b == b'.' { return try self.Number() }
     if b == b'(' {
         self.pos += 1
         try self.Enter()
         inner := try self.Sum()
         self.depth -= 1
-        if self.Peek() != b')' {
-            fail Syntax(at: self.pos)
-        }
+        if self.Peek() != b')' { fail Syntax(at: self.pos) }
         self.pos += 1
         return inner
     }
-    if !IsLetter(b) {
-        fail Syntax(at: self.pos)
-    }
+    if !IsLetter(b) { fail Syntax(at: self.pos) }
     start := self.pos
     for self.pos < self.src.Len() && (IsLetter(self.src.Byte(self.pos)) || IsDigit(self.src.Byte(self.pos))) {
         self.pos += 1
     }
     name := self.src[start..self.pos]
-    if name == "x" {
-        return try self.Add(Node.X)
-    }
+    if name == "x" { return try self.Add(.X) }
     callee := Find(name)
     match callee {
         .None {
             fail UnknownName(at: start)
         }
         .Constant(index) {
-            return try self.Add(Node.Num(value: Constants[index].value))
+            return try self.Add(.Num(value: Constants[index].value))
         }
         _ {
         }
@@ -228,34 +210,28 @@ Parser.Atom(mut self): Error!int {
         .Fma { 3 }
         _ { 1 }
     }
-    if count != want {
-        fail Arity(at: start)
-    }
+    if count != want { fail Arity(at: start) }
     node := match callee {
         .Unary(index) { Node.Call1(f: index, a: args[0]) }
-        .Binary(index) { Node.Call2(f: index, a: args[0], b: args[1]) }
-        .Predicate(index) { Node.Test(f: index, a: args[0]) }
-        .Fma { Node.Fma(a: args[0], b: args[1], c: args[2]) }
-        .LdExp { Node.LdExp(a: args[0], b: args[1]) }
-        .FrExpFrac { Node.FrExpFrac(a: args[0]) }
-        _ { Node.FrExpExp(a: args[0]) }
+        .Binary(index) { .Call2(f: index, a: args[0], b: args[1]) }
+        .Predicate(index) { .Test(f: index, a: args[0]) }
+        .Fma { .Fma(a: args[0], b: args[1], c: args[2]) }
+        .LdExp { .LdExp(a: args[0], b: args[1]) }
+        .FrExpFrac { .FrExpFrac(a: args[0]) }
+        _ { .FrExpExp(a: args[0]) }
     }
     return try self.Add(node)
 }
 
 // Parses `( e, e, ... )`, at most three arguments, into `args`.
 Parser.Arguments(mut self, args: mut [3]int): Error!int {
-    if self.Peek() != b'(' {
-        fail Syntax(at: self.pos)
-    }
+    if self.Peek() != b'(' { fail Syntax(at: self.pos) }
     self.pos += 1
     try self.Enter()
     var count := 0
     for {
         a := try self.Sum()
-        if count == 3 {
-            fail Arity(at: self.pos)
-        }
+        if count == 3 { fail Arity(at: self.pos) }
         args[count] = a
         count += 1
         c := self.Peek()
@@ -264,9 +240,7 @@ Parser.Arguments(mut self, args: mut [3]int): Error!int {
             self.depth -= 1
             return count
         }
-        if c != b',' {
-            fail Syntax(at: self.pos - 1)
-        }
+        if c != b',' { fail Syntax(at: self.pos - 1) }
     }
 }
 
@@ -278,9 +252,7 @@ export Expr.Slots(&self): int {
 // An exponent for LdExp from a computed value: truncated toward zero and
 // clamped, so a huge or non-finite value still gives a defined scale.
 Exponent(v: f64): int {
-    if math.IsNan(v) {
-        return 0
-    }
+    if math.IsNan(v) { return 0 }
     return Cast[int](math.RoundToZero(math.Max(-4096.0, math.Min(4096.0, v))))
 }
 
@@ -319,12 +291,8 @@ export Expr.Eval(&self, x: f64, vals: mut []f64): f64 {
 /// infinity rather than the panic of `Cast`.
 export ToF32(v: f64): f32 {
     largest := Cast[f64](f32.FromBits(0x7F7FFFFF))
-    if v > largest {
-        return Cast[f32](math.Inf)
-    }
-    if v < -largest {
-        return Cast[f32](-math.Inf)
-    }
+    if v > largest { return Cast[f32](math.Inf) }
+    if v < -largest { return Cast[f32](-math.Inf) }
     return Cast[f32](v)
 }
 

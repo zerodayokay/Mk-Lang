@@ -43,18 +43,14 @@ Forward(
     _ = c.seen.Add(1)
     incoming := link.Version()
     if res.Version() != incoming || incoming != c.front ||
-        res.Secure() != (incoming == http.HttpVersion.Http3) {
+        res.Secure() != (incoming == .Http3) {
         fail http.Status(code: 505)
     }
-    if !req.path.StartsWith("/") {
-        fail http.Status(code: 400)
-    }
-    suffix := if req.query == "" { "" } else { try a.Fmt("?{query}", (query: req.query)) }
-    text := try a.Fmt("{base}{path}{suffix}", (base: c.base, path: req.path, suffix))
+    if !req.path.StartsWith("/") { fail http.Status(code: 400) }
+    suffix := if req.query == "" { "" } else { try a.Fmt("?{req.query}") }
+    text := try a.Fmt("{c.base}{req.path}{suffix}")
     dest := url.Parse(a, text, none) else fail http.Status(code: 400)
-    if dest.Path() != req.path || dest.Query() != req.query {
-        fail http.Status(code: 400)
-    }
+    if dest.Path() != req.path || dest.Query() != req.query { fail http.Status(code: 400) }
     request_local := try ConnectionFields(a, req.headers)
     var headers := List[http.Header].New(a)
     for h in req.headers {
@@ -70,9 +66,7 @@ Forward(
     )
     var ex := c.upstream.Do(a, io, &outgoing) else fail http.Status(code: 502)
     onerr ex.Abandon()
-    if ex.Version() != c.expected {
-        fail http.Status(code: 502)
-    }
+    if ex.Version() != c.expected { fail http.Status(code: 502) }
     res.Status(ex.status)
     try res.Header("x-relay-ingress", WireName(incoming))
     response_local := try ConnectionFields(a, ex.headers)
@@ -120,12 +114,8 @@ CopyReply(
     var left := MaxBody
     for {
         n := try reader.Read(mut piece[..])
-        if n == 0 {
-            return
-        }
-        if n > left {
-            fail http.TooLarge
-        }
+        if n == 0 { return }
+        if n > left { fail http.TooLarge }
         left -= n
         try res.Body(piece[..n])
         admission.RecordCopy(io, n)
