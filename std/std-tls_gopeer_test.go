@@ -948,8 +948,9 @@ func TestStdTls_GoPeerReadRepeatable(t *testing.T) {
 // 10-second limit, and not much later.
 func TestStdTls_StalledPeerDefaultLimit(t *testing.T) {
 	addr, _ := tlsRawServer(t, nil)
+	exe := tlsPeerExe(t, "release") // built before the clock starts
 	start := time.Now()
-	r := runNative(t, tlsPeerExe(t, "release"), "", addr, "localhost", "-", "-", "-", "plain", "0", "0", "5")
+	r := runNative(t, exe, "", addr, "localhost", "-", "-", "-", "plain", "0", "0", "5")
 	took := time.Since(start)
 	if got := strings.TrimSpace(r.stdout); got != "err TimedOut" {
 		t.Fatalf("got %q (%s)", got, r.stderr)
