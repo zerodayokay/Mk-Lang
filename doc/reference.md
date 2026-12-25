@@ -3938,7 +3938,7 @@ export Main(sys: &System): WriteError!void {
 - A label is a name and a colon before `for`: `rows: for ...`. Only loops take labels.
 - `break` or `continue` outside a loop is E0101. A label that names no enclosing loop is E0201. A loop's head runs before the loop starts, so its own label is not in scope there: `break inner` in the head of `inner: for` is E0201.
 - A `break` or `continue` cannot leave a `defer` or `onerr` body (E0806).
-- Leaving a loop from inside an `else` handler is an error exit, which runs `onerr`. See [cleanup on the error path](#cleanup-on-the-error-path-onerr).
+- Leaving a loop from inside an `else` handler is not an error exit: `defer` runs, `onerr` does not. See [cleanup on the error path](#cleanup-on-the-error-path-onerr).
 
 ```mk
 // verdict: reject E0201
@@ -6612,13 +6612,13 @@ At(xs: []int): int {
 
 For a single control-transfer statement, braces are not needed:
 
-| Form | Meaning | Runs `onerr` on `E!T`? |
+| Form | Meaning | Runs `onerr`? |
 |---|---|---|
-| `expr else [err] return [v]` | Return from the function on failure | No (a `return` skips `onerr`, runs `defer`) |
+| `expr else [err] return [v]` | Return from the function on failure | No |
 | `expr else [err] fail e` | Fail the function with `e` | Yes |
-| `expr else [err] break [label]` | Leave the enclosing (or labelled) loop | Yes (No on `?T`) |
-| `expr else [err] continue [label]` | Start the next iteration of the loop | Yes (No on `?T`) |
-| `expr else [err] { ... }` | Braced fallback expression (`x := opt else { default }`) or multi-statement handler | Only if the block exits via `fail`, `try`, `break`, or `continue` |
+| `expr else [err] break [label]` | Leave the enclosing (or labelled) loop | No |
+| `expr else [err] continue [label]` | Start the next iteration of the loop | No |
+| `expr else [err] { ... }` | Braced fallback expression (`x := opt else { default }`) or multi-statement handler | Only if the block leaves by `fail` or `try` |
 
 ```mk
 // verdict: ok
@@ -6693,7 +6693,7 @@ not saved: Missing(key: 5)
 - As a statement, `else` is allowed on `E!void`. On an `E!T` with a value, the value must be used: `F() else {}` drops it (E0209). Write `_ = F() else { 0 }` to discard it.
 - `F() else {}` with an empty block ignores the error. Write it only where the failure does not matter, and say why in a comment.
 - A bare `else return` stops before a line break or an enclosing delimiter (`,`, `)`, `]`, `{`, `else`, `..`), so `x := F() else return` in a `void` function never consumes the next statement.
-- `else return [v]` is a normal return and skips `onerr` (running `defer` only); `else fail e` and an `else break` / `else continue` leaving an `E!T` handler are error exits and run `onerr`. On an optional `?T`, `else break` and `else continue` are not error exits and do not run `onerr`. See [`onerr`](#cleanup-on-the-error-path-onerr).
+- `else return`, `else break` and `else continue` run the `defer`s of the blocks they leave and no `onerr`: the handler took the error, so none leaves. `else fail e` takes an error out and runs `onerr`. See [`onerr`](#cleanup-on-the-error-path-onerr).
 
 ```mk
 // verdict: reject E0803
@@ -6893,7 +6893,7 @@ defer 1
 caller saw Bad
 ```
 
-An error exit is a `fail`, a `try` that passes an error on, or a `break` or `continue` that leaves the block from inside an `E!T` `else` handler (braced or single-statement). A `return` (including `else return`) is never an error exit, even in a function that can fail, and leaving a loop from a `?T` `else` handler (`opt else break`) is not an error exit either:
+An error exit is a `fail`, or a `try` that passes an error on, that takes the error out of the block. Nothing else is: a `return` is never one, even in a function that can fail, and neither is a `break` or `continue`, also out of an `else` handler, which has taken the error:
 
 ```mk
 // verdict: ok
@@ -6906,25 +6906,59 @@ Get(i: int): Bad!int {
     return i * 10
 }
 
-export Main(sys: &System): WriteError!int {
+Sum(sys: &System): Bad!int {
     var total := 0
     for i in 0..5 {
         onerr sys.Print("onerr at {i}\n", (i)) else {}
-        v := Get(i) else continue // an error exit of the loop body: runs onerr
+        v := Get(i) else continue // not an error exit: the handler took the error
         if i == 3 {
-            return 7 // not an error exit: the onerr does not run
+            total += try Get(2) // an error exit: runs onerr
         }
         total += v
     }
     return total
 }
+
+export Main(sys: &System): WriteError!void {
+    total := Sum(sys) else { -1 }
+    try sys.Print("{total}\n", (total))
+}
 ```
 
 ```text
-onerr at 2
+onerr at 3
+-1
 ```
 
-The process exits with status 7.
+A value that an `onerr` releases needs its own release before such a `break` or `continue` (E0402 otherwise):
+
+```mk
+// verdict: reject E0402
+error Full
+
+linear struct Token {
+    id: int
+}
+
+Token.Close(self) {
+    Token(id: _) := self
+}
+
+Use(t: &Token): Full!void {
+    if t.id == 1 {
+        fail Full
+    }
+}
+
+All() {
+    for i in 0..3 {
+        t := Token(id: i) // <- E0402
+        onerr t.Close()
+        Use(&t) else continue // onerr does not run here
+        t.Close()
+    }
+}
+```
 
 The common use of `onerr` is a linear value that the success path hands on, and the error path must release. A fallible call consumes its by-value argument only when it succeeds, so after an error the value is still yours:
 

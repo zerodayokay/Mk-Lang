@@ -28,7 +28,7 @@ import (
 // FormatVersion is written into every store-form header. It is separate
 // from the hash domains so new optional data need not change the hashes
 // of values that do not carry it.
-const FormatVersion = 9
+const FormatVersion = 10
 
 // Hash domains for their respective encodings.
 const (

@@ -16,9 +16,8 @@ import (
 )
 
 // TestElseExitKinds: the handler is an else handler of an error
-// (scopeElseHandler): its return is ExitElse, and a break out of it runs
-// onerr once with an else-exit goto, as TestBreakFromBlockInsideHandler
-// pins for a call. On a parameter and on a local.
+// (scopeElseHandler): its return is ExitElse, and a break out of it runs no
+// onerr, as TestBreakFromBlockInsideHandler pins for a call. On a parameter and on a local.
 func TestElseExitKinds(t *testing.T) {
 	t.Parallel()
 	l := lowerSrc(t, unionSrc+`Log() {
@@ -55,25 +54,22 @@ Local(xs: []int, c: bool): int {
 `)
 	for _, k := range []string{"Param", "Local"} {
 		f := wantUnionElse(t, l, k, " as ok).0")
-		if count(f, "call m.Log()") != 1 {
-			t.Errorf("%s: one Log copy, on the break:\n%s", k, f)
+		if count(f, "call m.Log()") != 0 {
+			t.Errorf("%s: the break runs no onerr:\n%s", k, f)
 		}
-		elseExits, elseRets, normalRets := 0, 0, 0
+		elseRets, normalRets := 0, 0
 		for _, blk := range l.body(k).Blocks {
 			switch {
-			case blk.Term.Kind == mir.TermGoto && blk.Term.ElseExit:
-				elseExits++
 			case blk.Term.Kind == mir.TermReturn && blk.Term.Exit == mir.ExitElse:
 				elseRets++
 			case blk.Term.Kind == mir.TermReturn && blk.Term.Exit == mir.ExitNormal:
 				normalRets++
 			}
 		}
-		if elseExits != 1 || elseRets != 1 || normalRets != 1 {
-			t.Errorf("%s: want one else-exit goto, one return else and one return normal, got %d, %d, %d:\n%s", k, elseExits, elseRets, normalRets, f)
+		if elseRets != 1 || normalRets != 1 {
+			t.Errorf("%s: want one return else and one return normal, got %d, %d:\n%s", k, elseRets, normalRets, f)
 		}
 		wantIn(t, f, "return else")
-		wantIn(t, f, "else-exit")
 	}
 }
 

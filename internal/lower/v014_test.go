@@ -801,7 +801,7 @@ ElseFailRunsOnerr(log: mut int): Wrap!int {
 	return x
 }
 
-ElseBreakRunsOnerr(log: mut int): int {
+ElseBreakSkipsOnerr(log: mut int): int {
 	for {
 		onerr { *log += 100 }
 		defer { *log += 1 }
@@ -811,7 +811,7 @@ ElseBreakRunsOnerr(log: mut int): int {
 	return 2
 }
 
-ElseContinueRunsOnerr(log: mut int): int {
+ElseContinueSkipsOnerr(log: mut int): int {
 	var i := 0
 	for i < 2 {
 		i += 1
@@ -839,24 +839,24 @@ H(): int {
 	var log_fail := 0
 	v_fail := ElseFailRunsOnerr(mut log_fail) else e { e.code }
 	var log_brk := 0
-	v_brk := ElseBreakRunsOnerr(mut log_brk)
+	v_brk := ElseBreakSkipsOnerr(mut log_brk)
 	var log_cont := 0
-	v_cont := ElseContinueRunsOnerr(mut log_cont)
+	v_cont := ElseContinueSkipsOnerr(mut log_cont)
 	var log_opt := 0
 	v_opt := OptElseBreakNoOnerr(mut log_opt)
 	// Expected:
 	// log_ret=1, v_ret=5
 	// log_fail=101, v_fail=8
-	// log_brk=101, v_brk=2
-	// log_cont=102 (101 on continue, +1 defer on return), v_cont=10
+	// log_brk=1, v_brk=2
+	// log_cont=2 (1 on continue, 1 on return), v_cont=10
 	// log_opt=0, v_opt=3
 	return log_ret*1 + log_fail*10 + log_brk*100 + log_cont*1000 + log_opt*10000 +
 		v_ret + v_fail + v_brk + v_cont + v_opt
 }
 `
 		l := lowerSrc(t, src)
-		// Check MIR flags: ExitElse on ElseReturnSkipsOnerr, ElseExit on break/continue,
-		// no OriginOnerr blocks on ElseReturnSkipsOnerr or OptElseBreakNoOnerr.
+		// Check MIR: ExitElse on ElseReturnSkipsOnerr, onerr only where an error leaves:
+		// no OriginOnerr blocks on else return, break or continue, or a ?T else break.
 		hasOnerr := func(fn string) bool {
 			for _, blk := range l.body(fn).Blocks {
 				if blk.Origin == mir.OriginOnerr {
@@ -871,11 +871,11 @@ H(): int {
 		if !hasOnerr("ElseFailRunsOnerr") {
 			t.Errorf("ElseFailRunsOnerr missing onerr:\n%s", l.print("ElseFailRunsOnerr"))
 		}
-		if !hasOnerr("ElseBreakRunsOnerr") {
-			t.Errorf("ElseBreakRunsOnerr missing onerr:\n%s", l.print("ElseBreakRunsOnerr"))
+		if hasOnerr("ElseBreakSkipsOnerr") {
+			t.Errorf("ElseBreakSkipsOnerr unexpectedly runs onerr:\n%s", l.print("ElseBreakSkipsOnerr"))
 		}
-		if !hasOnerr("ElseContinueRunsOnerr") {
-			t.Errorf("ElseContinueRunsOnerr missing onerr:\n%s", l.print("ElseContinueRunsOnerr"))
+		if hasOnerr("ElseContinueSkipsOnerr") {
+			t.Errorf("ElseContinueSkipsOnerr unexpectedly runs onerr:\n%s", l.print("ElseContinueSkipsOnerr"))
 		}
 		if hasOnerr("OptElseBreakNoOnerr") {
 			t.Errorf("OptElseBreakNoOnerr unexpectedly runs onerr:\n%s", l.print("OptElseBreakNoOnerr"))
@@ -894,7 +894,7 @@ H(): int {
 		if err != nil {
 			t.Fatalf("eval failed: %+v", err)
 		}
-		want := int64(1*1 + 101*10 + 101*100 + 102*1000 + 0 + 5 + 8 + 2 + 10 + 3)
+		want := int64(1*1 + 101*10 + 1*100 + 2*1000 + 0 + 5 + 8 + 2 + 10 + 3)
 		if got != want {
 			t.Fatalf("H() = %d, want %d", got, want)
 		}
@@ -1098,16 +1098,14 @@ H(): int {
 			t.Fatalf("%s: unexpected loops %+v:\n%s", fn, b.Loops, l.print(fn))
 		}
 		foundOuter := false
-		for _, blk := range b.Blocks {
-			if blk.Term.Kind == mir.TermGoto && blk.Term.ElseExit {
-				if blk.Term.Target != b.Loops[0].Exit {
-					t.Errorf("%s: header else break targets bb%d, want outer exit bb%d:\n%s", fn, blk.Term.Target, b.Loops[0].Exit, l.print(fn))
-				}
-				foundOuter = true
+		for _, blk := range handlerJumps(b) {
+			if blk.Term.Target != b.Loops[0].Exit {
+				t.Errorf("%s: header else break targets bb%d, want outer exit bb%d:\n%s", fn, blk.Term.Target, b.Loops[0].Exit, l.print(fn))
 			}
+			foundOuter = true
 		}
 		if !foundOuter {
-			t.Errorf("%s: missing ElseExit goto:\n%s", fn, l.print(fn))
+			t.Errorf("%s: no jump out of the else handler:\n%s", fn, l.print(fn))
 		}
 	}
 	for _, fn := range []string{"LinHeaderElseBreak", "LinArgHeaderElseBreak"} {
@@ -1123,12 +1121,10 @@ H(): int {
 			t.Fatalf("%s: no Lin temporary found:\n%s", fn, l.print(fn))
 		}
 		endedOnBreak := false
-		for _, blk := range b.Blocks {
-			if blk.Term.Kind == mir.TermGoto && blk.Term.ElseExit {
-				for _, st := range blk.Stmts {
-					if st.Kind == mir.StScopeEnd && st.Local == linLoc {
-						endedOnBreak = true
-					}
+		for _, blk := range handlerJumps(b) {
+			for _, st := range blk.Stmts {
+				if st.Kind == mir.StScopeEnd && st.Local == linLoc {
+					endedOnBreak = true
 				}
 			}
 		}
@@ -1143,4 +1139,31 @@ H(): int {
 	if got != 2020 { // 0 + 0 + 20 + 2000
 		t.Fatalf("H() = %d, want 2020", got)
 	}
+}
+
+// handlerJumps are the blocks that jump out of an else handler of a call to
+// the header or exit of a loop: those reached from an else edge by gotos.
+func handlerJumps(b *mir.Body) []mir.Block {
+	loop := map[mir.BlockID]bool{}
+	for _, lp := range b.Loops {
+		loop[lp.Header], loop[lp.Exit] = true, true
+	}
+	var out []mir.Block
+	for _, call := range b.Blocks {
+		if !call.Term.HasErr || call.Term.Err.Kind != mir.EdgeElse {
+			continue
+		}
+		for id, n := call.Term.Err.Block, 0; n < len(b.Blocks); n++ {
+			blk := b.Blocks[id]
+			if blk.Term.Kind != mir.TermGoto {
+				break
+			}
+			if loop[blk.Term.Target] {
+				out = append(out, blk)
+				break
+			}
+			id = blk.Term.Target
+		}
+	}
+	return out
 }

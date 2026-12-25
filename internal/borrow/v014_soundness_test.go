@@ -89,7 +89,7 @@ func TestV014ForHeaderElseBreakBorrow(t *testing.T) {
 
 		m.at(elseBlk)
 		m.end(errLoc)
-		m.term(mir.Terminator{Kind: mir.TermGoto, Target: outerExit, ElseExit: true})
+		m.term(mir.Terminator{Kind: mir.TermGoto, Target: outerExit})
 
 		m.at(okBlk)
 		m.branch(cp(m.local(cond)), innerBody, innerFail)
@@ -144,7 +144,7 @@ func TestV014ForHeaderElseBreakBorrow(t *testing.T) {
 
 		m.at(elseBlk)
 		m.end(errLoc, lin)
-		m.term(mir.Terminator{Kind: mir.TermGoto, Target: outerExit, ElseExit: true})
+		m.term(mir.Terminator{Kind: mir.TermGoto, Target: outerExit})
 
 		m.at(okBlk)
 		m.call(k.item("TakeLin"), nil, []mir.Arg{argMove(m.local(lin)), argCopy(m.local(okVal))}, m.local(cond), afterTake)

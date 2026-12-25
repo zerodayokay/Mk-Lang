@@ -5885,7 +5885,7 @@ body m.Main generics=0 params=1 {
     scope_end _10
     scope_end _9
     scope_end _8
-    goto bb7 else-exit
+    goto bb7
   bb9:
     _11 = move _10
     scope_end _10
@@ -6275,7 +6275,7 @@ body m.Main generics=0 params=1 {
     scope_end _16
     scope_end _15
     scope_end _14
-    goto bb13 else-exit
+    goto bb13
   bb15:
     _17 = move _16
     scope_end _16
@@ -9904,7 +9904,7 @@ body m#test("a write is whole or absent after a crash") generics=0 params=1 {
     scope_end _19
     scope_end _10
     scope_end _5
-    goto bb3 else-exit
+    goto bb3
   bb16 (defer 0):
     _22 = call std.sim.Sim:Free(move _10) -> bb17
   bb17 (defer 0):
@@ -12708,7 +12708,7 @@ body m.Parse generics=0 params=2 {
     scope_end _22
     scope_end _21
     scope_end _20
-    goto bb11 else-exit
+    goto bb11
   bb17:
     _26 = copy _25
     scope_end _25
@@ -19820,7 +19820,7 @@ body m.Main generics=0 params=1 {
     scope_end _15
     scope_end _14
     scope_end _13
-    goto bb8 else-exit
+    goto bb8
   bb10:
     _16 = copy _15
     scope_end _15
@@ -22657,7 +22657,7 @@ body m.Main generics=0 params=1 {
     scope_end _7
     scope_end _8
     scope_end _6
-    goto bb3 else-exit
+    goto bb3
   bb9:
     _0 = err(copy _13)
     scope_end _15
@@ -35780,7 +35780,7 @@ body m.Main generics=0 params=1 {
     scope_end _7
     scope_end _8
     scope_end _6
-    goto bb3 else-exit
+    goto bb3
   bb9:
     _0 = err(copy _12)
     scope_end _14
@@ -35916,7 +35916,7 @@ body m.Main generics=0 params=1 {
     scope_end _7
     scope_end _8
     scope_end _6
-    goto bb3 else-exit
+    goto bb3
   bb9:
     _0 = err(copy _13)
     scope_end _15
@@ -36142,7 +36142,7 @@ body m.Main generics=0 params=1 {
     scope_end _11
     scope_end _10
     scope_end _6
-    goto bb3 else-exit
+    goto bb3
   bb13:
     _0 = err(copy _19)
     scope_end _21
@@ -36303,7 +36303,7 @@ body m.Main generics=0 params=1 {
     scope_end _7
     scope_end _8
     scope_end _6
-    goto bb3 else-exit
+    goto bb3
   bb9:
     _0 = err(copy _13)
     scope_end _15
@@ -37014,7 +37014,7 @@ body m.Main generics=0 params=1 {
     scope_end _26
     scope_end _25
     scope_end _24
-    goto bb20 else-exit
+    goto bb20
   bb22:
     _27 = copy _26
     scope_end _26
@@ -37040,7 +37040,7 @@ body m.Main generics=0 params=1 {
     scope_end _34
     scope_end _33
     scope_end _32
-    goto bb25 else-exit
+    goto bb25
   bb28:
     _35 = copy _34
     scope_end _34
@@ -37812,11 +37812,8 @@ body m.Main generics=0 params=1 {
   let _6: int // i
   let _7: Bad // temp
   let _8: int // temp
-  let _9: WriteError // temp
-  let _10: (i: int) // temp
-  let _11: void // temp
-  let _12: int // v
-  let _13: bool // temp
+  let _9: int // v
+  let _10: bool // temp
   bb0:
     _2 = int 0
     _3 = int 5
@@ -37838,45 +37835,31 @@ body m.Main generics=0 params=1 {
     scope_end _2
     return normal
   bb5:
-    goto bb8
-  bb6:
-    _12 = copy _8
-    scope_end _8
-    scope_end _7
-    _13 = Eq(copy _6, int 3)
-    switch copy _13 [0: bb13, _: bb12]
-  bb7:
     scope_end _8
     scope_end _7
     scope_end _6
-    goto bb3 else-exit
-  bb8 (onerr 0):
-    _10 = (i: int)(copy _6)
-    _11 = call std.core.System:Print[(i: int)](copy _1, const str "onerr at {i}\n", copy _10) -> bb10 err else _9 -> bb9
-  bb9 (onerr 0):
-    goto bb11
-  bb10 (onerr 0):
-    goto bb11
-  bb11 (onerr 0):
-    scope_end _11
+    goto bb3
+  bb6:
+    _9 = copy _8
+    scope_end _8
+    scope_end _7
+    _10 = Eq(copy _6, int 3)
+    switch copy _10 [0: bb8, _: bb7]
+  bb7:
+    _0 = ok(int 7)
     scope_end _10
     scope_end _9
-    goto bb7
-  bb12:
-    _0 = ok(int 7)
-    scope_end _13
-    scope_end _12
     scope_end _6
     scope_end _4
     scope_end _3
     scope_end _2
     return normal
-  bb13:
-    goto bb14
-  bb14:
-    scope_end _13
-    _2 = Add(copy _2, copy _12)
-    scope_end _12
+  bb8:
+    goto bb9
+  bb9:
+    scope_end _10
+    _2 = Add(copy _2, copy _9)
+    scope_end _9
     scope_end _6
     goto bb3
 }
@@ -43061,7 +43044,7 @@ body m.Main generics=0 params=1 {
     scope_end _17
     scope_end _16
     scope_end _15
-    goto bb11 else-exit
+    goto bb11
   bb13:
     _18 = copy _17
     scope_end _17
@@ -43354,7 +43337,7 @@ body m.Main generics=0 params=1 {
     scope_end _22
     scope_end _21
     scope_end _20
-    goto bb11 else-exit
+    goto bb11
   bb13:
     _23 = copy _22
     scope_end _22
