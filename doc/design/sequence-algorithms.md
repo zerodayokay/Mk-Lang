@@ -37,7 +37,6 @@ The two bounds delimit a run of equal prices. This works even for the largest re
 ```mk
 // verdict: ok
 export Main(sys: &System) {
-    _ = sys
     key: i64 = 9_223_372_036_854_775_807
     prices: [4]i64 = [100, 101, key, key]
     lo := prices.Search(&key, fn(x: &i64, k: &i64): bool { return *x < *k })

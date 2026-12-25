@@ -2994,7 +2994,7 @@ A **shallow** access, a write or a scope end, conflicts with loans on the place 
 
 A write into a field, variant or array element of a parameter that neither is nor holds a non-`plain` view counts as the first level. A type parameter there counts as a possible unique view unless it is bounded by `Plain`, since every non-`plain` view is unique (R1). So a generic `Pair[T: Plain].Dup(mut self)` writing `self.b = self.a`, a `TwoSyms` writing `self.a = self.b` on `plain view struct Sym`, or `Rev[T: Plain](xs: mut []T)` writing `xs[i] = xs[j]`, needs no clause.
 
-`Get` returns `mut *s.m`, so its result holds the loan on the local `sv`. The type of `sv` holds a `mut` reference, so a write through the result lands on what `x` points at, which outlives `n`:
+`Get` returns `mut s.m`, so its result holds the loan on the local `sv`. The type of `sv` holds a `mut` reference, so a write through the result lands on what `x` points at, which outlives `n`:
 
 ```mk
 // verdict: reject E0505
@@ -3003,7 +3003,7 @@ struct S {
 }
 
 Get(s: mut S): mut ?&i32 {
-    return mut *s.m
+    return mut s.m
 }
 
 Stash(x: mut ?&i32) {
