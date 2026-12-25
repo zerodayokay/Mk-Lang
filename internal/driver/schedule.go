@@ -4,7 +4,7 @@
 //
 // What: build.register, preludeFor and setImports (the final import graph),
 // pipelineAll and schedule (the dependency-driven run), resolveModule (stage
-// 3), namesClean (the phase rule), and implicitRT.
+// 3), namesClean (the phase rule), implicitTarget and implicitRT.
 //
 // How: after the imports barrier each module runs stage 3 (resolve: Begin,
 // Finish, Settle) then stages 5 to 7 (stages.go) as soon as every module it
@@ -63,7 +63,27 @@ func (b *build) preludeFor(core *modNode) {
 			m.deps = append(m.deps, core)
 		}
 	}
+	b.implicitTarget(below)
 	b.implicitRT()
+}
+
+// implicitTarget gives every module below the prelude (below, std.core
+// included) that does not reach std.target by its imports the edge after =
+// std.target. The universe constant Target needs no import, and its type is
+// declared there: a module that names Target.os with no edge raced
+// std.target, and lost now and then (E0203, "TargetInfo has no member os").
+// A module that sees the prelude has std.core, which imports std.target.
+func (b *build) implicitTarget(below map[*modNode]bool) {
+	target := b.byName["std.target"]
+	if target == nil || !below[target] {
+		return
+	}
+	under := closure(target)
+	for _, m := range b.mods {
+		if below[m] && m != target && !slices.Contains(under, m) && !slices.Contains(closure(m), target) {
+			m.after = append(m.after, target)
+		}
+	}
 }
 
 // setImports sets types.Module.Imports of every module of b from the final

@@ -229,7 +229,9 @@ type modNode struct {
 	// after holds std.rt for a module outside std.rt's import closure:
 	// lowering calls std.rt's trace hooks and reads std.rt.Site with no
 	// import (implicitRT), so the module is scheduled after std.rt and its
-	// cache key covers std.rt's closure. Never in Imports.
+	// cache key covers std.rt's closure. Below the prelude it holds
+	// std.target for the universe constant Target (implicitTarget). Never
+	// in Imports.
 	after    []*modNode
 	depth    int
 	seesCore bool // the module sees the prelude (it is not std.core nor below it)
