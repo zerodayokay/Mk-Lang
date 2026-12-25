@@ -99,6 +99,9 @@ func tokens(text string, toks []ast.Token, fs forms) ([]byte, error) {
 	addedAfter := normalizeAndWrap(&items, hasAST, fs.wrap)
 	joinGuards(items, guards)
 	out := layout(items)
+	if out == text {
+		return []byte(out), nil // the same text has the same tokens
+	}
 	if err := guardEdits(text, toks, out, removed, addedAfter); err != nil {
 		return nil, err
 	}
