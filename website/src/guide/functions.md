@@ -153,23 +153,19 @@ To keep a callback for later, store a `fn` value beside the state it needs, and 
 ```mk
 // verdict: ok
 Gcd(a: u64, b: u64): u64 {
-    if b == 0 {
-        return a
-    }
+    if b == 0 { return a }
     become Gcd(b, a % b)
 }
 
 Count(n: int, acc: int): int {
-    if n == 0 {
-        return acc
-    }
+    if n == 0 { return acc }
     become Count(n - 1, acc + n) // a million calls, one frame
 }
 
 export Main(sys: &System): WriteError!void {
     g := Gcd(1071, 462)
     s := Count(1000000, 0)
-    try sys.Print("{g} {s}\n", (g, s))
+    try sys.Print("{g} {s}\n")
 }
 ```
 

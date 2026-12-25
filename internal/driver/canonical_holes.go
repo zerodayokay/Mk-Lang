@@ -16,7 +16,9 @@
 //   - a path whose first name is a field that stays would name that field;
 //   - a renamed hole must leave the literal within the line limit, which
 //     mk fmt cannot break;
-//   - a call with a comment in its record is left as written.
+//   - a call with a comment in its record is left as written;
+//   - a function that does more with the record than format it (onlyFormats)
+//     could tell another record: there the holes must make the same one.
 // Whether the name may be read there at all, and whether a loan that a later
 // field writes to stands, the recheck decides.
 
@@ -52,6 +54,9 @@ func (s *Session) holeNames(res Result, ov *overlay) []fixCand {
 				return true
 			}
 			paths := s.holePaths(b, lit, rec, text)
+			if !s.onlyFormats(s.calledItem(b, call.Fun)) && !s.sameRecord(lit, rec, paths) {
+				return true
+			}
 			if edits := holeEdits(lit, rec, paths, text); len(edits) > 0 {
 				if ed, ok := oneLine(b.File, call, rec, paths, edits, text); ok {
 					edits = []diag.Edit{ed}
@@ -90,6 +95,30 @@ func (s *Session) formatAndRecord(b *checker.Body, call *ast.CallExpr) (*ast.Bas
 		return lit, rec
 	}
 	return nil, nil
+}
+
+// sameRecord reports whether the record that the holes of lit make is rec: they
+// name its fields, in its order, and nothing else.
+func (s *Session) sameRecord(lit *ast.BasicLit, rec *ast.RecordLit, paths []string) bool {
+	var names []source.Symbol
+	for _, h := range lit.Holes {
+		id, ok := h.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		if !slices.Contains(names, id.Name) {
+			names = append(names, id.Name)
+		}
+	}
+	if len(names) != len(rec.Fields) {
+		return false
+	}
+	for i, f := range rec.Fields {
+		if names[i] != f.Name.Name || paths[i] != s.w.in.Str(f.Name.Name) {
+			return false
+		}
+	}
+	return true
 }
 
 // calledItem is the function or method a call names, NoItem for another value.
@@ -161,7 +190,7 @@ func (s *Session) holePath(b *checker.Body, f *ast.RecField, text string) (strin
 				return "", 0
 			}
 			p := text[sp.Start:sp.End]
-			if strings.ContainsAny(p, " \t\r\n/") {
+			if strings.ContainsAny(p, " \t\r\n/") || p == "true" || p == "false" { // `{true}` reads as text
 				return "", 0
 			}
 			return p, e.Name

@@ -550,7 +550,7 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
     scope cscope := sys.io.Scope() {
         cscope.Cancel()
         _ = dev.AcquireSwapchain(sys.io, sc, sc_view, 64, 64) else ce {
-            if !(ce is Canceled) { Assert(false) }
+            Assert(ce is Canceled)
         }
     }
 

@@ -406,7 +406,7 @@ test "PNG forms keep the limit on bytes and retain nothing that failed" (sys: &S
 test "EncodePng and Compare take 16 bits" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
-    for px in [Pixels.Gray16, .Rgb16, .Rgba16] {
+    for px in [Pixels.Gray16, Pixels.Rgb16, Pixels.Rgba16] {
         data := try ar.Slice[u8](5 * 3 * BytesPerPixel(px))
         for i in 0..data.Len() {
             data[i] = Trunc[u8](i * 83 + i / 5)

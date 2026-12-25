@@ -34,7 +34,7 @@ export Main(sys: &System): int {
         return 2                                    // the exit status
     }
     name := sys.args[1]
-    sys.Print("hello, {name}\n", (name)) else {}
+    sys.Print("hello, {name}\n") else {}
     return 0
 }
 ```
@@ -62,9 +62,11 @@ hello, Ada
 // verdict: ok
 export Main(sys: &System): WriteError!void {
     x := 3
-    try sys.Print("x is {x}, twice {y}\n", (y: x * 2)) // {x} is the local, {y} the record's field
-    try sys.Print("done\n")
-    try sys.PrintErr("to stderr\n")
+    try {
+        sys.Print("x is {x}, twice {y}\n", (y: x * 2)) // {x} is the local, {y} the record's field
+        sys.Print("done\n")
+        sys.PrintErr("to stderr\n")
+    }
 }
 ```
 
@@ -78,7 +80,7 @@ to stderr
 - A hole takes the record's field of that name. If the record has none, it reads the name in scope. A name that is neither is E0201, at the hole.
 - Every field of the record needs a hole (E0706). A field written `(x)` is short for `(x: x)`.
 - `sys.PrintErr` writes to standard error. `Print(mut w, ...)` writes to any other `Writer`, and `arena.Fmt(...)` builds a `str`.
-- Printing can fail, so `Print` returns `WriteError!void`. Pass the error on with `try`, or drop it with `else {}`.
+- Printing can fail, so `Print` returns `WriteError!void`. Pass the error on with `try`, or drop it with `else {}`. `try { }` puts `try` in front of each of its lines ([try blocks](#try-blocks)).
 
 See also: [format strings](std/core.md#formatting-and-printing) for [names in holes](std/core.md#names-in-holes), specs and `Format`, [section 9](#9-errors) for `try` and `else`.
 
@@ -143,12 +145,9 @@ export Main(sys: &System): WriteError!void {
         two
         lines
         """
-    try sys.Print(
-        "{mask} {big} {ratio} {letter} {code} {path}\n",
-        (mask, big, ratio, letter, code, path),
-    )
+    try sys.Print("{mask} {big} {ratio} {letter} {code} {path}\n")
     n := verb.Len() + text.Len()
-    try sys.Print("{n}\n", (n))
+    try sys.Print("{n}\n")
 }
 ```
 
@@ -276,7 +275,7 @@ export Main(sys: &System): WriteError!void {
     small := total > 2 && // an operator at the end: the line goes on
         total < 10
     if small { try sys.Print("small\n") } // `}` ends the statement inside
-    try sys.Print("{total} {small}\n", (total, small))
+    try sys.Print("{total} {small}\n")
 }
 ```
 
@@ -299,9 +298,7 @@ A signature may go on over several lines. Each further line begins with `from`, 
 Longer(a: str, b: str): str
     from a, b // the result borrows from a or b
 {
-    if a.Len() >= b.Len() {
-        return a
-    }
+    if a.Len() >= b.Len() { return a }
     return b
 }
 
@@ -318,7 +315,7 @@ Mean(xs: []int): int
 export Main(sys: &System): WriteError!void {
     l := Longer("pear", "fig")
     m := Mean([2, 4, 9][..])
-    try sys.Print("{l} {m}\n", (l, m))
+    try sys.Print("{l} {m}\n")
 }
 ```
 
@@ -406,9 +403,7 @@ HTTPServer.Limit(&self): int {
 
 Check(name: str): TooLong!int {
     name_len := name.Len()
-    if name_len > MaxLen {
-        fail TooLong(len: name_len)
-    }
+    if name_len > MaxLen { fail TooLong(len: name_len) }
     return name_len
 }
 
@@ -416,7 +411,7 @@ export Main(sys: &System): WriteError!void {
     srv := HTTPServer(port: 8080, max_conns: 4)
     limit := srv.Limit()
     n := Check("ada") else { 0 }
-    try sys.Print("{limit} {n}\n", (limit, n))
+    try sys.Print("{limit} {n}\n")
 }
 ```
 
@@ -483,7 +478,7 @@ export Main(sys: &System): WriteError!void {
     result := into + ends
     v := Valve(open: true, fuel: result)
     open := v.open
-    try sys.Print("{result} {open}\n", (result, open))
+    try sys.Print("{result} {open}\n")
 }
 ```
 
@@ -554,7 +549,7 @@ export Main(sys: &System): WriteError!void {
     c := 0o17        // octal: 0o
     d := 0b1010_1010 // binary: 0b
     e := 0x_FF       // _ may follow a prefix
-    try sys.Print("{a} {b} {c} {d} {e}\n", (a, b, c, d, e))
+    try sys.Print("{a} {b} {c} {d} {e}\n")
 }
 ```
 
@@ -590,7 +585,7 @@ export Main(sys: &System): WriteError!void {
     c := 2.5e-3
     d := 1_000.000_1 // _ between digits, as in integers
     half: f32 = 0.5  // adapts to f32
-    try sys.Print("{a} {b} {c} {d} {half}\n", (a, b, c, d, half))
+    try sys.Print("{a} {b} {c} {d} {half}\n")
 }
 ```
 
@@ -619,7 +614,7 @@ export Main(sys: &System): WriteError!void {
     s := Scale(1.5, 4.0) // f32: the parameters' type
     n := 7               // int: nothing is expected
     r := 7.0             // f64: nothing is expected
-    try sys.Print("{c} {s} {n} {r}\n", (c, s, n, r))
+    try sys.Print("{c} {s} {n} {r}\n")
 }
 ```
 
@@ -656,7 +651,7 @@ export Main(sys: &System): WriteError!void {
     smile := '\u{1F600}' // a scalar by its code point
     tick := '\''         // an escaped quote
     e := 'é'             // any scalar, written as itself
-    try sys.Print("{a} {smile} {tick} {e}\n", (a, smile, tick, e))
+    try sys.Print("{a} {smile} {tick} {e}\n")
 }
 ```
 
@@ -678,7 +673,7 @@ export Main(sys: &System): WriteError!void {
     s := "tab\there, quote \" and backslash \\"
     t := "\x41 and \u{e9}"
     n := "café".Len() // length in bytes
-    try sys.Print("{s}\n{t} {n}\n", (s, t, n))
+    try sys.Print("{s}\n{t} {n}\n")
 }
 ```
 
@@ -717,7 +712,7 @@ Path(): str {
 export Main(sys: &System): WriteError!void {
     path := r"C:\temp\new"
     pattern := r"\d+\.\d+"
-    try sys.Print("{path} {pattern}\n", (path, pattern))
+    try sys.Print("{path} {pattern}\n")
 }
 ```
 
@@ -738,7 +733,7 @@ export Main(sys: &System): WriteError!void {
     high: u8 = b'\xFF' // \x takes any byte here
     c := b'A'
     n := verb.Len()
-    try sys.Print("{n} {high} {c}\n", (n, high, c))
+    try sys.Print("{n} {high} {c}\n")
 }
 ```
 
@@ -770,7 +765,7 @@ export Main(sys: &System): WriteError!void {
 
         WHERE id = "7"
         """
-    try sys.Print("[{query}]\n", (query))
+    try sys.Print("[{query}]\n")
 }
 ```
 
@@ -857,10 +852,7 @@ export Main(sys: &System): WriteError!void {
     a := [1, 2, 3]      // an array: [3]int
     r := (lo: 1, hi: 9) // a record
     o: ?int = some(4)   // an optional
-    try sys.Print(
-        "{n} {x} {ok} {c} {s} {len} {lo} {o}\n",
-        (n, x, ok, c, s, len: a.Len(), lo: r.lo, o),
-    )
+    try sys.Print("{n} {x} {ok} {c} {s} {len} {r.lo} {o}\n", (len: a.Len()))
 }
 ```
 
@@ -907,9 +899,9 @@ export Main(sys: &System): WriteError!void {
     g := f >> 1 // >> on a signed integer keeps the sign
     h := a << 1 // << drops the bits shifted out
     i := ~a     // bitwise not
-    try sys.Print("{a} {b} {c} {d} {e} {g} {h} {i}\n", (a, b, c, d, e, g, h, i))
+    try sys.Print("{a} {b} {c} {d} {e} {g} {h} {i}\n")
     j := a + 10 // 260 does not fit a u8
-    try sys.Print("{j}\n", (j))
+    try sys.Print("{j}\n")
 }
 ```
 
@@ -962,7 +954,7 @@ export Main(sys: &System): WriteError!void {
     e := 0.0 / 0.0
     f := e == e // NaN equals nothing, itself included
     g := 2.5e-3
-    try sys.Print("{a} {b} {c} {d} {e} {f} {g}\n", (a, b, c, d, e, f, g))
+    try sys.Print("{a} {b} {c} {d} {e} {f} {g}\n")
 }
 ```
 
@@ -1028,10 +1020,7 @@ export Main(sys: &System): WriteError!void {
     letter := char(byte)           // a u8 widens to a char
     next := Cast[char](u32(c) + 1) // back from an integer: Cast checks the value
     later := c < 'z'               // chars compare by scalar value
-    try sys.Print(
-        "{c} {code} {byte} {letter} {next} {later} {smile}{nl}",
-        (c, code, byte, letter, next, later, smile, nl),
-    )
+    try sys.Print("{c} {code} {byte} {letter} {next} {later} {smile}{nl}")
 }
 ```
 
@@ -1072,9 +1061,9 @@ export Main(sys: &System): WriteError!void {
     e := Cast[i32](-2.7)     // toward zero
     f := Cast[f32](0.1)      // rounded to the nearest f32
     g := u8(200)             // a constant that fits needs no Cast
-    try sys.Print("{a} {b} {c} {d} {e} {f} {g}\n", (a, b, c, d, e, f, g))
+    try sys.Print("{a} {b} {c} {d} {e} {f} {g}\n")
     h := Cast[u8](small) // 300 does not fit a u8
-    try sys.Print("{h}\n", (h))
+    try sys.Print("{h}\n")
 }
 ```
 
@@ -1147,19 +1136,17 @@ When the value may be out of range because the input is bad, test the range firs
 error BadPort(value: int)
 
 Port(n: int): BadPort!u16 {
-    if n < 0 || n > 65535 {
-        fail BadPort(value: n)
-    }
+    if n < 0 || n > 65535 { fail BadPort(value: n) }
     return Cast[u16](n) // in range, so it cannot panic
 }
 
 export Main(sys: &System): WriteError!void {
     for n in [8080, 70000] {
         port := Port(n) else e {
-            try sys.Print("{e}\n", (e))
+            try sys.Print("{e}\n")
             continue
         }
-        try sys.Print("port {port}\n", (port))
+        try sys.Print("port {port}\n")
     }
 }
 ```
@@ -1187,7 +1174,7 @@ Digit(c: char): int {
 }
 
 Log(sys: &System, n: int) { // no result type: void
-    sys.Print("{n}\n", (n)) else {}
+    sys.Print("{n}\n") else {}
 }
 
 export Main(sys: &System) {
@@ -1234,12 +1221,9 @@ export Main(sys: &System): WriteError!void {
     }
     same := s == "naïve" // == compares the bytes
     before := "apple" < "banana"
-    try sys.Print(
-        "{n} {head} {tail} {first} {count} {same} {before}\n",
-        (n, head, tail, first, count, same, before),
-    )
+    try sys.Print("{n} {head} {tail} {first} {count} {same} {before}\n")
     cut := s[0..3] // byte 3 is inside ï
-    try sys.Print("{cut}\n", (cut))
+    try sys.Print("{cut}\n")
 }
 ```
 
@@ -1291,7 +1275,7 @@ export Main(sys: &System): WriteError!void {
     t := Total(a[..]) // a[..] is a slice of the whole array
     n := a.Len()
     size := SizeOf[[Rows][3]u8]()
-    try sys.Print("{a0} {b0} {g} {t} {n} {size}\n", (a0: a[0], b0: b[0], g: grid[1][2], t, n, size))
+    try sys.Print("{a0} {b0} {g} {t} {n} {size}\n", (a0: a[0], b0: b[0], g: grid[1][2]))
     i := sys.args.Len() + 2
     try sys.Print("{x}\n", (x: a[i])) // index 3 of a [3]int
 }
@@ -1350,7 +1334,7 @@ export Main(sys: &System): WriteError!void {
     DropFirst(mut part) // part covers a[1..]
     s := Sum(part)
     n := part.Len()
-    try sys.Print("{s} {n}\n", (s, n))
+    try sys.Print("{s} {n}\n")
 }
 ```
 
@@ -1421,7 +1405,7 @@ export Main(sys: &System): WriteError!void {
     count := GetU16(page[..2])
     try sys.Print(
         "{count:x} {low:x} {last:x} {next}\n",
-        (count, low: page[0], last: page[511], next: page[512]),
+        (low: page[0], last: page[511], next: page[512]),
     )
 }
 ```
@@ -1469,7 +1453,7 @@ export Main(sys: &System): WriteError!void {
     before := win // Window is plain: a copy
     Grow(mut win, 100)
     Window(title, size) := win // destructure into locals named after the fields
-    try sys.Print("{title} {size.w}x{size.h}, before {c.w}\n", (title, size, c: before.size))
+    try sys.Print("{title} {size.w}x{size.h}, before {before.size.w}\n")
 }
 ```
 
@@ -1547,7 +1531,7 @@ export Main(sys: &System): WriteError!void {
     level := Cast[Level](40)                   // Cast checks the tag
     err := level == Level.Error
     area := Area(Shape.Rect(w: 2.0, h: 3.0))
-    try sys.Print("{back} {info} {err} {area}\n", (back, info, err, area))
+    try sys.Print("{back} {info} {err} {area}\n")
     bad := Cast[Level](3) // 3 names no variant
     try sys.Print("{b}\n", (b: u8(bad)))
 }
@@ -1560,7 +1544,7 @@ backtrace:
   Main (main.mk)
 ```
 
-- Declaring enums, their variants and tag types, and `open enum`: [enums](#enums), [enum tags](#enum-tags). A pattern may leave the type out: `.North` ([section 6](#6-patterns)).
+- Declaring enums, their variants and tag types, and `open enum`: [enums](#enums), [enum tags](#enum-tags). Where the enum is known, a pattern and an expression may leave the type out: `.North` ([variants without the enum's name](#variants-without-the-enums-name)).
 - To compare enums whose variants carry fields, test the pattern, `s is Shape.Empty`, or use `match`: `==` on them is E0308.
 - An enum has no built-in `Format`; using one in a format string is E0706. Convert it, `match` it, or implement `Format`.
 - An enum's kind is the worst kind among its variants' fields. Its size is normally the tag plus the largest variant, padded for alignment; a non-tagged two-variant enum where one variant has no fields and the other carries a single `&T`, `mut T`, `fn(...)`, `str`, `[]T` or `mut []T` packs with zero tag bytes (`8` or `16` bytes), storing the null address for the empty variant.
@@ -1611,7 +1595,7 @@ export Main(sys: &System): WriteError!void {
     w := Width(b)                   // the same fields make the same type
     flipped: (hi: int, lo: int) = b // field order does not matter
     (lo, hi) := flipped             // destructure by field name
-    try sys.Print("{lo} {hi} {w}\n", (lo, hi, w))
+    try sys.Print("{lo} {hi} {w}\n")
 }
 ```
 
@@ -1647,9 +1631,7 @@ An error set `A | B` is the one union type that you write with `|`: a value of i
 // verdict: ok
 Find(xs: []int, v: int): ?int {
     for i, x in xs {
-        if x == v {
-            return some(i)
-        }
+        if x == v { return some(i) }
     }
     return none
 }
@@ -1657,7 +1639,7 @@ Find(xs: []int, v: int): ?int {
 export Main(sys: &System): WriteError!void {
     xs := [10, 20, 30]
     if i := Find(xs[..], 20) { // binds i only when there is a value
-        try sys.Print("20 is at {i}\n", (i))
+        try sys.Print("20 is at {i}\n")
     }
     j := Find(xs[..], 99) else { -1 } // a default for none
     k := match Find(xs[..], 30) {
@@ -1667,16 +1649,16 @@ export Main(sys: &System): WriteError!void {
     var slot: ?int = none
     empty := slot.IsNone()
     slot = some(5)
-    try sys.Print("{j} {k} {empty} {slot}\n", (j, k, empty, slot))
+    try sys.Print("{j} {k} {empty} {slot}\n")
     m := Find(xs[..], 7).Must() // a panic on none
-    try sys.Print("{m}\n", (m))
+    try sys.Print("{m}\n")
 }
 ```
 
 ```text
 20 is at 1
 -1 2 true some(5)
-panic: must at main.mk:25:10
+panic: must at main.mk:23:10
 backtrace:
   Main (main.mk)
 ```
@@ -1735,7 +1717,7 @@ export Main(sys: &System): WriteError!void {
     r := &t // a shared reference
     n := Read(r)
     snapshot := *r // * reads the whole value: a copy of t
-    try sys.Print("{n} {c} {v}\n", (n, c: snapshot.n, v))
+    try sys.Print("{n} {snapshot.n} {v}\n")
 }
 ```
 
@@ -1835,7 +1817,7 @@ export Main(sys: &System): WriteError!void {
     var arr: [4]u8 = [3, 4, 5, 6]
     r := Reborrow(mut x, mut buf, mut arr)
     s := SwapRefs(1, 2)
-    try sys.Print("{r} {s}\n", (r, s))
+    try sys.Print("{r} {s}\n")
 }
 ```
 
@@ -1859,7 +1841,7 @@ export Main(sys: &System): WriteError!void {
     }
     q := raw.Null[int]()
     z := raw.IsNull(q)
-    try sys.Print("{x} {z}\n", (x, z))
+    try sys.Print("{x} {z}\n")
 }
 ```
 
@@ -1913,7 +1895,7 @@ export Main(sys: &System): WriteError!void {
     ops := [Op(name: "sum", apply: Add), Op(name: "max", apply: Max)]
     for op in ops[..] {
         r := Fold(xs[..], 0, op.apply)
-        try sys.Print("{op.name}: {r}\n", (op, r))
+        try sys.Print("{op.name}: {r}\n")
     }
     square := fn(x: int): int { return x * x } // a literal that uses no locals
     var hook: ?fn(int): int = none
@@ -1980,7 +1962,7 @@ export Main(sys: &System): WriteError!void {
     p := Flip[int]((first: 1, second: 2))
     b: Bytes = b"abc"
     w := Warm(Celsius(deg: 25.0))
-    try sys.Print("{d} {p.first} {n} {w}\n", (d, p, n: b.Len(), w))
+    try sys.Print("{d} {p.first} {n} {w}\n", (n: b.Len()))
 }
 ```
 
@@ -2038,7 +2020,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     moved := bag // a move: bag cannot be used again
     p := Pass(id: 7)
     id := p.Use() // consumes p; leaving p unconsumed is E0402
-    try sys.Print("{ax} {bx} {n} {id}\n", (ax: a.x, bx: b.x, n: Count(moved), id))
+    try sys.Print("{a.x} {b.x} {n} {id}\n", (n: Count(moved)))
 }
 ```
 
@@ -2194,10 +2176,7 @@ export Main(sys: &System): WriteError!void {
     a := pos.a
     name := cfg.name
     port := cfg.port
-    try sys.Print(
-        "{count} {z} {name} {port} {bucket} {a} {is_none} {niche_ok}\n",
-        (count, z, name, port, bucket, a, is_none, niche_ok),
-    )
+    try sys.Print("{count} {z} {name} {port} {bucket} {a} {is_none} {niche_ok}\n")
 }
 ```
 
@@ -2261,22 +2240,24 @@ enum Shape {
 }
 
 export Main(sys: &System): WriteError!void {
-    try sys.Print(
-        "bool {a}, char {b}, int {c}\n",
-        (a: SizeOf[bool](), b: SizeOf[char](), c: SizeOf[int]()),
-    )
-    try sys.Print(
-        "&int {a}, []int {b}, str {c}\n",
-        (a: SizeOf[&int](), b: SizeOf[[]int](), c: SizeOf[str]()),
-    )
-    try sys.Print(
-        "?int {a}, ?&int {b}, fn {c}\n",
-        (a: SizeOf[?int](), b: SizeOf[?&int](), c: SizeOf[fn(int): int]()),
-    )
-    try sys.Print(
-        "[3]u16 {a}, Shape {b}, align {c}\n",
-        (a: SizeOf[[3]u16](), b: SizeOf[Shape](), c: AlignOf[(a: u8, b: i64)]()),
-    )
+    try {
+        sys.Print(
+            "bool {a}, char {b}, int {c}\n",
+            (a: SizeOf[bool](), b: SizeOf[char](), c: SizeOf[int]()),
+        )
+        sys.Print(
+            "&int {a}, []int {b}, str {c}\n",
+            (a: SizeOf[&int](), b: SizeOf[[]int](), c: SizeOf[str]()),
+        )
+        sys.Print(
+            "?int {a}, ?&int {b}, fn {c}\n",
+            (a: SizeOf[?int](), b: SizeOf[?&int](), c: SizeOf[fn(int): int]()),
+        )
+        sys.Print(
+            "[3]u16 {a}, Shape {b}, align {c}\n",
+            (a: SizeOf[[3]u16](), b: SizeOf[Shape](), c: AlignOf[(a: u8, b: i64)]()),
+        )
+    }
 }
 ```
 
@@ -2376,7 +2357,7 @@ const MaxUsers: int = 1024
 type Pair = (left: i32, right: i32)
 
 Unit(): Shape {
-    return Shape.Circle(r: 1.0)
+    return .Circle(r: 1.0)
 }
 
 Area(s: Shape): f64 {
@@ -2437,7 +2418,7 @@ export Main(sys: &System): WriteError!void {
     c := a                    // Vec2 is plain: c is a copy
     a.y = 0
     l := Line(start: c, stop: b, label: "diagonal")
-    try sys.Print("{a.x} {a.y} {c.y} {l.stop.x} {l.label}\n", (a, c, l))
+    try sys.Print("{a.x} {a.y} {c.y} {l.stop.x} {l.label}\n")
 }
 ```
 
@@ -2485,7 +2466,7 @@ Both[T].Swap(self): Both[T] {
 export Main(sys: &System): WriteError!void {
     p := Both(first: 1, second: 2) // Both[int]
     q := Both[i64](first: 3, second: 4).Swap()
-    try sys.Print("{p.first} {q.first}\n", (p, q))
+    try sys.Print("{p.first} {q.first}\n")
 }
 ```
 
@@ -2530,7 +2511,7 @@ export Main(sys: &System): WriteError!void {
         .Rect(w, h) { w * h }
     }
     ec := FailBad(7, true) else e { e.code }
-    try sys.Print("{p.x} {p.y} {q.y} {area} {ec}\n", (p, q, area, ec))
+    try sys.Print("{p.x} {p.y} {q.y} {area} {ec}\n")
 }
 ```
 
@@ -2583,7 +2564,7 @@ Ticket.Redeem(self): int {
 export Main(sys: &System): WriteError!void {
     t := Ticket(seat: 12)
     seat := t.Redeem()
-    try sys.Print("seat {seat}\n", (seat))
+    try sys.Print("seat {seat}\n")
 }
 ```
 
@@ -2606,9 +2587,7 @@ Ticket.Redeem(self): int {
 
 Maybe(keep: bool): int {
     t := Ticket(seat: 1) // <- E0402
-    if keep {
-        return t.Redeem()
-    }
+    if keep { return t.Redeem() }
     return 0
 }
 ```
@@ -2661,11 +2640,11 @@ export Main(sys: &System): WriteError!void {
     cmds := [Cmd.Move(dx: 0, dy: 0), Cmd.Say(text: "hello"), Cmd.Quit]
     for c in &cmds {
         d := c.Describe()
-        try sys.Print("{d}\n", (d))
+        try sys.Print("{d}\n")
     }
     back := Dir.North.Turn().Turn()
     south := back == Dir.South // fieldless enums compare with ==
-    try sys.Print("{south}\n", (south))
+    try sys.Print("{south}\n")
 }
 ```
 
@@ -2788,7 +2767,7 @@ F() {
     _ = x
     n: int = .Red // <- E0301
     _ = n
-    Maybe(.Red) // <- E0301
+    Maybe(.Red)  // <- E0301
     Paint(.Blue) // <- E0203
 }
 ```
@@ -2812,9 +2791,9 @@ export Main(sys: &System): WriteError!void {
     w := i8(Level.Warn) // to the tag: never loses information
     o := i8(Level.Off)
     l := Cast[Level](5) // from a number: panics if no variant has it
-    info := l == Level.Info
+    info := l == .Info
     size := SizeOf[Level]()
-    try sys.Print("{w} {o} {info} {size}\n", (w, o, info, size))
+    try sys.Print("{w} {o} {info} {size}\n")
 }
 ```
 
@@ -2864,7 +2843,7 @@ export Main(sys: &System): WriteError!void {
         .Imm(v) { i64(v) }
         .Add { 0 }
     }
-    try sys.Print("{s1} {s2} {s3} {s4} {s5} {s6} {s7} {n}\n", (s1, s2, s3, s4, s5, s6, s7, n))
+    try sys.Print("{s1} {s2} {s3} {s4} {s5} {s6} {s7} {n}\n")
 }
 ```
 
@@ -2919,7 +2898,7 @@ export Main(sys: &System): WriteError!void {
     p := Primes[2]
     x := Origin.x
     k := Names.Len()
-    try sys.Print("{n} {p} {x} {k} {Volume}\n", (n, p, x, k, Volume))
+    try sys.Print("{n} {p} {x} {k} {Volume}\n")
 }
 ```
 
@@ -2951,7 +2930,7 @@ export Main(sys: &System): WriteError!void {
     Hit()
     Hit()
     n := Hits.Load(atomic.Relaxed)
-    try sys.Print("{n}\n", (n))
+    try sys.Print("{n}\n")
 }
 ```
 
@@ -3085,16 +3064,14 @@ Stop(msg: str): never {
 }
 
 Half(n: int): int {
-    if n % 2 == 0 {
-        return n / 2
-    }
+    if n % 2 == 0 { return n / 2 }
     Stop("odd") // a never call ends the path: no return needed after it
 }
 
 export Main(sys: &System): WriteError!void {
     c := Clamp(15, 10)
     h := Half(8)
-    try sys.Print("{c} {h}\n", (c, h))
+    try sys.Print("{c} {h}\n")
 }
 ```
 
@@ -3124,9 +3101,7 @@ A path that can reach the end without a value:
 ```mk
 // verdict: reject E0805
 Sign(n: int): int {
-    if n < 0 {
-        return -1
-    }
+    if n < 0 { return -1 }
 } // <- E0805
 ```
 
@@ -3174,7 +3149,7 @@ export Main(sys: &System): WriteError!void {
     get := Counter.Get // a method is a function value
     h := get(&c)
     d := c.Done()
-    try sys.Print("{g} {h} {d}\n", (g, h, d))
+    try sys.Print("{g} {h} {d}\n")
 }
 ```
 
@@ -3261,10 +3236,7 @@ export Main(sys: &System): WriteError!void {
     f := AlignOf[Half]()
     g := SizeOf[Slot]()
     h := AlignOf[Slot]()
-    try sys.Print(
-        "Header {a} {b}\nWire {c} {d}\nHalf {e} {f}\nSlot {g} {h}\n",
-        (a, b, c, d, e, f, g, h),
-    )
+    try sys.Print("Header {a} {b}\nWire {c} {d}\nHalf {e} {f}\nSlot {g} {h}\n")
 }
 ```
 
@@ -3330,9 +3302,7 @@ shader compute(2048, 1, 1) BadWorkgroup() { // <- E1303
 // verdict: reject E1304
 // recursion is rejected in gpu and shader call graphs
 gpu BadRec(n: u32): u32 { // <- E1304
-    if n == 0 {
-        return 1
-    }
+    if n == 0 { return 1 }
     return n * BadRec(n - 1)
 }
 ```
@@ -3384,9 +3354,7 @@ struct Countdown {
 }
 
 Countdown.Next(mut self): ?int {
-    if self.left == 0 {
-        return none
-    }
+    if self.left == 0 { return none }
     self.left -= 1
     return some(self.left)
 }
@@ -3456,7 +3424,7 @@ export Main(sys: &System): WriteError!void {
     } else {
         label = "none"
     }
-    try sys.Print("{name} {count} {small} {total} {label}\n", (name, count, small, total, label))
+    try sys.Print("{name} {count} {small} {total} {label}\n")
 }
 ```
 
@@ -3542,7 +3510,7 @@ export Main(sys: &System): WriteError!void {
     b := acct.balance
     c1 := counts[1]
     c2 := counts[2]
-    try sys.Print("{b} {c1} {c2} {flags}\n", (b, c1, c2, flags))
+    try sys.Print("{b} {c1} {c2} {flags}\n")
 }
 ```
 
@@ -3578,7 +3546,7 @@ export Main(sys: &System): WriteError!void {
     a += Bump(mut a) // Bump runs first: a is 11, then 11 + 11
     var b := 1
     b = b + Bump(mut b) // b is read first: 1 + 11
-    try sys.Print("{a} {b}\n", (a, b))
+    try sys.Print("{a} {b}\n")
 }
 ```
 
@@ -3631,9 +3599,7 @@ Ignored() {
 // verdict: ok
 Find(xs: []int, v: int): ?int {
     for i, x in xs {
-        if x == v {
-            return some(i)
-        }
+        if x == v { return some(i) }
     }
     return none
 }
@@ -3642,9 +3608,9 @@ export Main(sys: &System): WriteError!void {
     xs := [4, 8, 15]
     for v in [8, 16] {
         if i := Find(xs[..], v) { // runs when Find returns some(i)
-            try sys.Print("{v} at {i}\n", (v, i))
+            try sys.Print("{v} at {i}\n")
         } else {
-            try sys.Print("{v} missing\n", (v))
+            try sys.Print("{v} missing\n")
         }
     }
     var slot: ?int = some(1)
@@ -3657,7 +3623,7 @@ export Main(sys: &System): WriteError!void {
     } else if n == 0 {
         try sys.Print("zero\n")
     } else {
-        try sys.Print("{n}\n", (n))
+        try sys.Print("{n}\n")
     }
 }
 ```
@@ -3689,16 +3655,16 @@ export Main(sys: &System): WriteError!void {
     opt_n: ?int = some(5)
     if var x := opt_n {
         x += 10
-        try sys.Print("var {x}\n", (x))
+        try sys.Print("var {x}\n")
     }
     opt_e: ?Entry = some(Entry(key: "hits", count: 3))
     if Entry(key, ..) := opt_e {
-        try sys.Print("key {key}\n", (key))
+        try sys.Print("key {key}\n")
     }
     opt_pair: ?[2]int = some([4, 7])
     if var [a, b] := opt_pair {
         a += b
-        try sys.Print("sum {a}\n", (a))
+        try sys.Print("sum {a}\n")
     }
 }
 ```
@@ -3736,14 +3702,14 @@ Peek(opt: ?Point): int {
 ```mk
 // verdict: ok
 Port(text: str): ?int {
-    n := text.ParseInt() else { return none }
+    n := text.ParseInt() else return none
     return some(int(n))
 }
 
 Label(text: str, low: int): str {
-    if n := Port(text), n >= low, n < 65536 { // n is in scope from here on
+    if n := Port(text), n >= low && n < 65536 { // n is in scope from here on
         return if n < 1024 { "system" } else { "user" }
-    } else { // one else for all three parts, without n
+    } else { // one else for both parts, without n
         return "no port"
     }
 }
@@ -3812,7 +3778,7 @@ export Main(sys: &System): WriteError!void {
     digit := 'x' is '0'..':'
     large := Area(s) is 8..
     denied := Open(-4) is err(Denied(by: 4)) && !(Open(1) is err(Missing))
-    try sys.Print("{large} {round} {digit} {denied}\n", (large, round, digit, denied))
+    try sys.Print("{large} {round} {digit} {denied}\n")
 }
 ```
 
@@ -3876,18 +3842,18 @@ Limit(sys: &System): int {
 
 export Main(sys: &System): WriteError!void {
     for i in 0..Limit(sys) { // the bounds are evaluated once
-        try sys.Print("{i} ", (i))
+        try sys.Print("{i} ")
     }
     try sys.Print("\n")
     for _ in 0..2 { // _ when the count is not needed
         try sys.Print("tick\n")
     }
     for i in 5..3 { // an empty range runs no pass
-        try sys.Print("never {i}\n", (i))
+        try sys.Print("never {i}\n")
     }
     n: u8 = 3
     for i in 0..n { // i is a u8, the type of the bounds
-        try sys.Print("{i}", (i))
+        try sys.Print("{i}")
     }
     try sys.Print("\n")
 }
@@ -3917,7 +3883,7 @@ tick
 export Main(sys: &System): WriteError!void {
     var xs := [10, 20, 30]
     for i, x in xs { // x is a copy, i its index
-        try sys.Print("{i}:{x} ", (i, x))
+        try sys.Print("{i}:{x} ")
     }
     try sys.Print("\n")
     for x in mut xs { // x is a mut int into the array
@@ -3927,12 +3893,12 @@ export Main(sys: &System): WriteError!void {
         *x *= 2
     }
     for x in &xs { // x is a &int
-        try sys.Print("{x} ", (x))
+        try sys.Print("{x} ")
     }
     try sys.Print("\n")
     pairs := [(name: "a", n: 1), (name: "b", n: 2)]
     for (name, n) in pairs { // each element taken apart
-        try sys.Print("{name}={n} ", (name, n))
+        try sys.Print("{name}={n} ")
     }
     try sys.Print("\n")
 }
@@ -3962,7 +3928,7 @@ export Main(sys: &System): WriteError!void {
     }
     rows := [[10, 1], [20, 2]]
     var total := 0
-    for i, [a, b]in rows {
+    for i, [a, b] in rows {
         total += i * 100 + a + b
     }
     recs := [(name: "a", n: 5, extra: true), (name: "b", n: 6, extra: false)]
@@ -3970,7 +3936,7 @@ export Main(sys: &System): WriteError!void {
     for (n, ..) in recs {
         rn += n
     }
-    try sys.Print("{sx} {total} {rn}\n", (sx, total, rn))
+    try sys.Print("{sx} {total} {rn}\n")
 }
 ```
 
@@ -4003,9 +3969,7 @@ struct Evens {
 }
 
 Evens.Next(mut self): ?int {
-    if self.at >= self.end {
-        return none
-    }
+    if self.at >= self.end { return none }
     n := self.at
     self.at += 2
     return some(n)
@@ -4013,17 +3977,17 @@ Evens.Next(mut self): ?int {
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     for n in Evens(at: 0, end: 7) {
-        try sys.Print("{n} ", (n))
+        try sys.Print("{n} ")
     }
     try sys.Print("\n")
     var ages := Map[str, int].New(sys.arena)
     try ages.Set("ada", 36)
     for (key: name, value: age) in ages.Iter() { // each key and value, renamed
-        try sys.Print("{name} is {age}\n", (name, age))
+        try sys.Print("{name} is {age}\n")
     }
     var e := Evens(at: 10, end: 14)
     for n := e.Next() { // the same loop, written by hand
-        try sys.Print("got {n}\n", (n))
+        try sys.Print("got {n}\n")
     }
 }
 ```
@@ -4064,9 +4028,7 @@ struct Countdown {
 }
 
 Countdown.Next(mut self): ?Point {
-    if self.n <= 0 {
-        return none
-    }
+    if self.n <= 0 { return none }
     v := self.n
     self.n -= 1
     return some(Point(x: v, y: v * 2))
@@ -4082,9 +4044,7 @@ export Main(sys: &System): WriteError!void {
     var k := 1
     for { // an endless loop
         k *= 2
-        if k > 100 {
-            break
-        }
+        if k > 100 { break }
     }
     var cd := Countdown(n: 3)
     var sum: i32 = 0
@@ -4092,7 +4052,7 @@ export Main(sys: &System): WriteError!void {
         x += 1
         sum += x
     }
-    try sys.Print("{steps} {k} {sum}\n", (steps, k, sum))
+    try sys.Print("{steps} {k} {sum}\n")
 }
 ```
 
@@ -4123,7 +4083,7 @@ export Main(sys: &System): WriteError!void {
             sum += x
         }
     }
-    try sys.Print("{sum}\n", (sum))
+    try sys.Print("{sum}\n")
 }
 ```
 
@@ -4163,17 +4123,17 @@ export Main(sys: &System): WriteError!void {
     a := Shape.Rect(w: 3, h: 4)
     match a {
         .Circle(r) {
-            try sys.Print("circle {r}\n", (r))
+            try sys.Print("circle {r}\n")
         }
         .Rect(w, h) {
-            try sys.Print("rect {w} by {h}\n", (w, h))
+            try sys.Print("rect {w} by {h}\n")
         }
     }
     area := match a { // a match as a value
         .Circle(r) { 3 * r * r }
         .Rect(w, h) { w * h }
     }
-    try sys.Print("{area}\n", (area))
+    try sys.Print("{area}\n")
 }
 ```
 
@@ -4220,7 +4180,7 @@ export Main(sys: &System): WriteError!void {
         3 { "three" }
         _ { "other" }
     }
-    try sys.Print("{k}\n", (k))
+    try sys.Print("{k}\n")
 }
 ```
 
@@ -4305,14 +4265,12 @@ Step(sys: &System) {
 
 export Main(sys: &System): WriteError!void {
     var x := 1
-    defer sys.Print("x is {x}\n", (x)) else {} // reads x at exit
+    defer sys.Print("x is {x}\n") else {} // reads x at exit
     x = 2
     for i in 0..3 {
-        defer sys.Print("end of pass {i}\n", (i)) else {}
-        if i == 1 {
-            continue
-        }
-        try sys.Print("pass {i}\n", (i))
+        defer sys.Print("end of pass {i}\n") else {}
+        if i == 1 { continue }
+        try sys.Print("pass {i}\n")
     }
     Step(sys)
 }
@@ -4345,23 +4303,19 @@ See also: [linear values](memory.md#r2-linear-values-are-consumed-exactly-once-o
 ```mk
 // verdict: ok
 Gcd(a: u64, b: u64): u64 {
-    if b == 0 {
-        return a
-    }
+    if b == 0 { return a }
     become Gcd(b, a % b)
 }
 
 Count(n: int, acc: int): int {
-    if n == 0 {
-        return acc
-    }
+    if n == 0 { return acc }
     become Count(n - 1, acc + n) // a million calls, one frame
 }
 
 export Main(sys: &System): WriteError!void {
     g := Gcd(1071, 462)
     s := Count(1000000, 0)
-    try sys.Print("{g} {s}\n", (g, s))
+    try sys.Print("{g} {s}\n")
 }
 ```
 
@@ -4409,9 +4363,7 @@ Through(b: Big, n: int): int {
 // verdict: reject E0406
 Down(sys: &System, n: int) {
     defer sys.Print("done\n") else {}
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     become Down(sys, n - 1) // <- E0406
 }
 ```
@@ -4432,9 +4384,7 @@ Narrow(n: int): int {
 ```mk
 // verdict: reject E0603
 Walk(p: &int, n: int): int {
-    if n == 0 {
-        return *p
-    }
+    if n == 0 { return *p }
     x := *p + 1
     become Walk(&x, n - 1) // <- E0603
 }
@@ -4469,7 +4419,7 @@ export Main(sys: &System): WriteError!void {
         }
     }
     name := r.name
-    try sys.Print("{a} {b} {name} {d}\n", (a, b, name, d))
+    try sys.Print("{a} {b} {name} {d}\n")
 }
 ```
 
@@ -4495,7 +4445,7 @@ export Main(sys: &System): WriteError!void {
     if a == if c { 3 } else { 4 } { // a condition's operand
         k = 1
     }
-    try sys.Print("{a} {b} {n} {k}\n", (a, b, n, k))
+    try sys.Print("{a} {b} {n} {k}\n")
 }
 ```
 
@@ -4639,16 +4589,16 @@ Describe(c: Cmd): str {
 export Main(sys: &System): WriteError!void {
     cmds := [
         Cmd.Move(dx: 0, dy: 0),
-        Cmd.Move(dx: 0, dy: -2),
-        Cmd.Move(dx: 3, dy: 1),
-        Cmd.Move(dx: -5, dy: 0),
-        Cmd.Say(text: ""),
-        Cmd.Say(text: "hello"),
-        Cmd.Quit,
+        .Move(dx: 0, dy: -2),
+        .Move(dx: 3, dy: 1),
+        .Move(dx: -5, dy: 0),
+        .Say(text: ""),
+        .Say(text: "hello"),
+        .Quit,
     ]
     for c in cmds {
         d := Describe(c)
-        try sys.Print("{d}\n", (d))
+        try sys.Print("{d}\n")
     }
 }
 ```
@@ -4733,7 +4683,7 @@ Axis(v: Vec2): str {
 export Main(sys: &System): WriteError!void {
     for v in [Vec2(x: 0, y: 0), Vec2(x: 0, y: 3), Vec2(x: 2, y: 0), Vec2(x: 1, y: 1)] {
         a := Axis(v)
-        try sys.Print("{a}\n", (a))
+        try sys.Print("{a}\n")
     }
 }
 ```
@@ -4784,7 +4734,7 @@ export Main(sys: &System): WriteError!void {
     b := Command("halt")
     d := Delta(-1)
     f := Flag(false)
-    try sys.Print("{a} {b} {d} {f}\n", (a, b, d, f))
+    try sys.Print("{a} {b} {d} {f}\n")
 }
 ```
 
@@ -4821,7 +4771,7 @@ Halts(b: bool): bool {
 export Main(sys: &System): WriteError!void {
     a := Op(2)
     h := Halts(true)
-    try sys.Print("{a} {h}\n", (a, h))
+    try sys.Print("{a} {h}\n")
 }
 ```
 
@@ -4879,15 +4829,15 @@ export Main(sys: &System): WriteError!void {
     scores: [4]u8 = [95, 85, 70, 12]
     for s in scores {
         g := Grade(s)
-        try sys.Print("{s}: {g}\n", (s, g))
+        try sys.Print("{s}: {g}\n")
     }
     for n in [-3, 0, 8] {
         x := Sign(n)
-        try sys.Print("{n}: {x}\n", (n, x))
+        try sys.Print("{n}: {x}\n")
     }
     for c in "q7 ?".Scalars() {
         k := Kind(c)
-        try sys.Print("'{c}': {k}\n", (c, k))
+        try sys.Print("'{c}': {k}\n")
     }
 }
 ```
@@ -5063,7 +5013,7 @@ export Main(sys: &System): WriteError!void {
         .Closed {}
     }
     b := Balance(&acct)
-    try sys.Print("{b}\n", (b))
+    try sys.Print("{b}\n")
 }
 ```
 
@@ -5088,9 +5038,7 @@ enum Color {
 
 Find(xs: []int, v: int): ?int {
     for i, x in xs {
-        if x == v {
-            return some(i)
-        }
+        if x == v { return some(i) }
     }
     return none
 }
@@ -5116,10 +5064,10 @@ export Main(sys: &System): WriteError!void {
     data := [5, 6, 7, 8, 9, 10]
     for v in [5, 7, 10, 3] {
         w := Where(data[..], v)
-        try sys.Print("{v}: {w}\n", (v, w))
+        try sys.Print("{v}: {w}\n")
     }
-    p := Paint(some(Color.Green))
-    try sys.Print("{p}\n", (p))
+    p := Paint(some(.Green))
+    try sys.Print("{p}\n")
 }
 ```
 
@@ -5139,12 +5087,8 @@ error NotFound(id: int)
 error Denied
 
 Load(id: int): NotFound|Denied!int {
-    if id < 0 {
-        fail Denied
-    }
-    if id == 0 {
-        fail NotFound(id: id)
-    }
+    if id < 0 { fail Denied }
+    if id == 0 { fail NotFound(id) }
     return id * 10
 }
 
@@ -5174,16 +5118,12 @@ error Late
 error Empty(slot: int)
 
 Read(n: int): Empty!int {
-    if n < 0 {
-        fail Empty(slot: -n)
-    }
+    if n < 0 { fail Empty(slot: -n) }
     return n
 }
 
 Fetch[T: Plain](x: &T, late: bool): Late!T {
-    if late {
-        fail Late
-    }
+    if late { fail Late }
     return *x
 }
 
@@ -5277,10 +5217,7 @@ export Main(sys: &System): WriteError!void {
     vx += 10
     s := Segment(start: v, stop: Vec2(x: 5, y: 6), label: "s")
     Segment(start: Vec2(x: sx, y: _), stop, ..) := s // nested
-    try sys.Print(
-        "{q} {r} {whole} {rest} {x} {y} {vx} {sx} {stop.x}\n",
-        (q, r, whole, rest, x, y, vx, sx, stop),
-    )
+    try sys.Print("{q} {r} {whole} {rest} {x} {y} {vx} {sx} {stop.x}\n")
 }
 ```
 
@@ -5339,7 +5276,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         .Data(id, ..) { id } // .. in match skips Unique field
         .Done { 0 }
     }
-    try sys.Print("{name} {id}\n", (name, id))
+    try sys.Print("{name} {id}\n")
 }
 ```
 
@@ -5369,7 +5306,7 @@ export Main(sys: &System): WriteError!void {
     [near, far] := ends // moves ends; each element into its own binding
     n := far.Close() * 10 + near.Close()
     [x, y, z] := [4, 5, 6] // plain elements are copied
-    try sys.Print("{n} {x} {y} {z}\n", (n, x, y, z))
+    try sys.Print("{n} {x} {y} {z}\n")
 }
 ```
 
@@ -5498,7 +5435,7 @@ export Main(sys: &System): WriteError!void {
     flags: u8 = 0b0110
     set := flags & 0b0100 != 0  // & binds tighter than !=, unlike C
     in_range := 0 < a && a < 20 // comparisons do not chain
-    try sys.Print("{a} {set} {in_range}\n", (a, set, in_range))
+    try sys.Print("{a} {set} {in_range}\n")
 }
 ```
 
@@ -5555,19 +5492,19 @@ export Main(sys: &System): WriteError!void {
     q := 7 / -2 // division truncates toward zero
     m := 7 % -2 // the remainder has the sign of the dividend
     m2 := -7 % 2
-    try sys.Print("{q} {m} {m2}\n", (q, m, m2))
+    try sys.Print("{q} {m} {m2}\n")
     big: u8 = 250
     w := big +% 10 // wraps: 260 - 256
     k: i8 = 127
     kw := k +% 1 // wraps to the minimum
-    try sys.Print("{w} {kw}\n", (w, kw))
+    try sys.Print("{w} {kw}\n")
     f := 7.0 / 2.0
     fm := -7.5 % 2.0
     zero := 0.0
     inf := 1.0 / zero // floats do not panic
     nan := zero / zero
     same := nan == nan // NaN equals nothing, itself included
-    try sys.Print("{f} {fm} {inf} {same}\n", (f, fm, inf, same))
+    try sys.Print("{f} {fm} {inf} {same}\n")
 }
 ```
 
@@ -5634,13 +5571,13 @@ export Main(sys: &System): WriteError!void {
     or := x | y
     xor := x ^ y
     not := ~x
-    try sys.Print("{and} {or} {xor} {not}\n", (and, or, xor, not))
+    try sys.Print("{and} {or} {xor} {not}\n")
     big: u8 = 250
     left := big << 4 // bits shifted out are dropped
     right := big >> 4
     neg: i8 = -128
     sr := neg >> 1 // >> on a signed type copies the sign bit
-    try sys.Print("{left} {right} {sr}\n", (left, right, sr))
+    try sys.Print("{left} {right} {sr}\n")
 }
 ```
 
@@ -5686,14 +5623,14 @@ impl Eq for Pair {
 export Main(sys: &System): OutOfMemory|WriteError!void {
     lt := "Apple" < "apple" // by bytes: 'A' is 0x41, 'a' is 0x61
     eq := "ab" == "ab"      // by content
-    d := Color.Red != Color.Green
+    d := Color.Red != .Green
     p := Pair(a: 1, b: 2).Eq(&Pair(a: 1, b: 2)) // other types: .Eq
     approx := 0.1 + 0.2 == 0.3
-    try sys.Print("{lt} {eq} {d} {p} {approx}\n", (lt, eq, d, p, approx))
+    try sys.Print("{lt} {eq} {d} {p} {approx}\n")
     name := "ada"
     n := 3
-    s := try sys.arena.Fmt("{name}-{n}", (name, n)) // build a str
-    try sys.Print("{s}\n", (s))
+    s := try sys.arena.Fmt("{name}-{n}") // build a str
+    try sys.Print("{s}\n")
 }
 ```
 
@@ -5727,7 +5664,7 @@ Same(x: Pair, y: Pair): bool {
 ```mk
 // verdict: ok
 Loud(sys: &System, name: str): bool {
-    sys.Print("{name} ", (name)) else {}
+    sys.Print("{name} ") else {}
     return true
 }
 
@@ -5735,7 +5672,7 @@ export Main(sys: &System): WriteError!void {
     a := false && Loud(sys, "and") // not evaluated
     b := true || Loud(sys, "or")   // not evaluated
     c := true && Loud(sys, "evaluated")
-    try sys.Print("{a} {b} {c}\n", (a, b, c))
+    try sys.Print("{a} {b} {c}\n")
 }
 ```
 
@@ -5779,7 +5716,7 @@ export Main(sys: &System): WriteError!void {
     var x := 3
     p := mut x
     *p += 1 // * reads or writes the int behind p
-    try sys.Print("{n} {m} {x}\n", (n, m, x))
+    try sys.Print("{n} {m} {x}\n")
 }
 ```
 
@@ -5821,7 +5758,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     head := xs[..2] // a shared view of the first two
     n := head.Len()
     total := Sum(xs[..]) // the whole array as a slice
-    try sys.Print("{a} {n} {total}\n", (a, n, total))
+    try sys.Print("{a} {n} {total}\n")
 
     var list := List[int].New(sys.arena)
     try list.Push(7)
@@ -5829,12 +5766,12 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     list[1] += 1 // a List indexes like a slice
     b := list[1]
     rest := Sum(list[1..])
-    try sys.Print("{b} {rest}\n", (b, rest))
+    try sys.Print("{b} {rest}\n")
 
     s := "héllo"
     t := s[0..3] // byte offsets: "h" is one byte, "é" two
     k := s.Len()
-    try sys.Print("{t} {k}\n", (t, k))
+    try sys.Print("{t} {k}\n")
 }
 ```
 
@@ -5878,7 +5815,7 @@ export Main(sys: &System): WriteError!void {
     r := (from, len: 4) // a record: (from: from, len: 4)
     n := primes.Len() + small.Len() + zeros.Len()
     w := span.to - span.from
-    try sys.Print("{n} {w} {r.from} {r.len}\n", (n, w, r))
+    try sys.Print("{n} {w} {r.from} {r.len}\n")
 }
 ```
 
@@ -5920,7 +5857,7 @@ Mixed(a: i32): int {
 ```mk
 // verdict: ok
 Note(sys: &System, label: str, v: int): int {
-    sys.Print("{label} ", (label)) else {}
+    sys.Print("{label} ") else {}
     return v
 }
 
@@ -5930,7 +5867,7 @@ Pair(a: int, b: int): int {
 
 export Main(sys: &System): WriteError!void {
     v := Pair(Note(sys, "first", 1), Note(sys, "second", 2))
-    try sys.Print("= {v}\n", (v))
+    try sys.Print("= {v}\n")
 }
 ```
 
@@ -6016,11 +5953,11 @@ export Main(sys: &System): WriteError!void {
     var f: fn(int): int = Double
     f = fn(n: int): int { return -n }
     c := f(3)
-    try sys.Print("{a} {b} {c}\n", (a, b, c))
+    try sys.Print("{a} {b} {c}\n")
     var xs := [1, 9, 4, 6, 5]
     ByDistance(mut xs[..], 5)
     for x in xs {
-        try sys.Print("{x} ", (x))
+        try sys.Print("{x} ")
     }
     try sys.Print("\n")
 }
@@ -6134,7 +6071,7 @@ CountByte(xs: []u8, b: u8): int {
 export Main(sys: &System): WriteError!void {
     text := "a line, another line, and a last line of text"
     n := CountByte(text.AsBytes(), b' ')
-    try sys.Print("{n} spaces\n", (n))
+    try sys.Print("{n} spaces\n")
 }
 ```
 
@@ -6233,7 +6170,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     try names.Add("grace")
     all := &names.all // a shared borrow of one field
     w := Longer(all[0], all[1])
-    try sys.Print("{l} {c} {n} {w}\n", (l: p.line, c: q.col, n, w))
+    try sys.Print("{p.line} {q.col} {n} {w}\n")
 }
 ```
 
@@ -6273,9 +6210,7 @@ error Full
 
 Register(a: &Alloc, list: mut HeapList[Res], r: Res, ok: bool): Full|OutOfMemory!void {
     try list.Push(a, r) // <- E0411
-    if !ok {
-        fail Full
-    }
+    if !ok { fail Full }
 }
 ```
 
@@ -6295,12 +6230,8 @@ error Denied
 type LoadError = NotFound | Denied
 
 Load(id: i64): LoadError!str {
-    if id < 0 {
-        fail Denied
-    }
-    if id == 0 {
-        fail NotFound(id: id)
-    }
+    if id < 0 { fail Denied }
+    if id == 0 { fail NotFound(id) }
     return "data"
 }
 
@@ -6311,7 +6242,7 @@ Show(id: i64): LoadError!int {
 
 Quiet(sys: &System, id: i64): int {
     s := Load(id) else e { // handle the error here
-        sys.PrintErr("load {id}: {e}\n", (id, e)) else {}
+        sys.PrintErr("load {id}: {e}\n") else {}
         ""
     }
     return s.Len()
@@ -6366,11 +6297,11 @@ export Main(sys: &System): WriteError!void {
     data: [3]u8 = [104, 105, 200]
     Check(data[..]) else e {
         at := e.offset
-        try sys.Print("{e} at offset {at}\n", (e, at))
+        try sys.Print("{e} at offset {at}\n")
     }
     u := Unexpected(at: Pos(line: 4, col: 2), found: '}')
     line := Where(u)
-    try sys.Print("line {line}\n", (line))
+    try sys.Print("line {line}\n")
 }
 ```
 
@@ -6401,9 +6332,7 @@ BadByte.Skip(mut self) { // changes a var error in place
 
 Check(data: []u8): BadByte!void {
     for i in 0..data.Len() {
-        if data[i] > 127 {
-            fail BadByte(offset: i, value: data[i])
-        }
+        if data[i] > 127 { fail BadByte(offset: i, value: data[i]) }
     }
 }
 
@@ -6414,7 +6343,7 @@ export Main(sys: &System): WriteError!void {
         var at := e
         at.Skip()
         line := e.Line(16)
-        try sys.Print("line {line}, then {at}\n", (line, at))
+        try sys.Print("line {line}, then {at}\n")
     }
 }
 ```
@@ -6444,15 +6373,13 @@ Feature(code: u8): str {
 }
 
 Compile(code: u8, line: int): Unsupported!void {
-    if code == 0 {
-        fail Unsupported(feature: Generators, line: line)
-    }
-    fail Unsupported(feature: Feature(code), line: line) // Feature's result borrows nothing
+    if code == 0 { fail Unsupported(feature: Generators, line) }
+    fail Unsupported(feature: Feature(code), line) // Feature's result borrows nothing
 }
 
 export Main(sys: &System): WriteError!void {
     Compile(1, 7) else e {
-        try sys.Print("{e}\n", (e))
+        try sys.Print("{e}\n")
     }
 }
 ```
@@ -6490,21 +6417,15 @@ type FormatError = Empty | TooLong
 type NameError = FormatError | BadChar // sets nest: this is Empty | TooLong | BadChar
 
 CheckLen(s: str): FormatError!void {
-    if s.Len() == 0 {
-        fail Empty
-    }
-    if s.Len() > 8 {
-        fail TooLong(len: s.Len())
-    }
+    if s.Len() == 0 { fail Empty }
+    if s.Len() > 8 { fail TooLong(len: s.Len()) }
 }
 
 CheckName(s: str): NameError!void {
     try CheckLen(s) // a FormatError fits in a NameError
     var at := 0
     for c in s.Scalars() {
-        if c == ' ' {
-            fail BadChar(at: at)
-        }
+        if c == ' ' { fail BadChar(at) }
         at += 1
     }
 }
@@ -6512,10 +6433,10 @@ CheckName(s: str): NameError!void {
 export Main(sys: &System): WriteError!void {
     for name in ["ada", "", "grace hopper", "al an"] {
         CheckName(name) else e {
-            try sys.Print("{name}: {e}\n", (name, e))
+            try sys.Print("{name}: {e}\n")
             continue
         }
-        try sys.Print("{name}: ok\n", (name))
+        try sys.Print("{name}: ok\n")
     }
 }
 ```
@@ -6558,9 +6479,7 @@ See also: [open sets](codebase.md#open-sets) for the rules of writing `open`, [t
 error Negative
 
 Root(n: int): Negative!int {
-    if n < 0 {
-        fail Negative
-    }
+    if n < 0 { fail Negative }
     var r := 0
     for (r + 1) * (r + 1) <= n {
         r += 1
@@ -6575,10 +6494,10 @@ Check(n: int): Negative!void {
 export Main(sys: &System): WriteError!void {
     for n in [17, -4] {
         r := Root(n) else e {
-            try sys.Print("{n}: {e}\n", (n, e))
+            try sys.Print("{n}: {e}\n")
             continue
         }
-        try sys.Print("{n}: {r}\n", (n, r))
+        try sys.Print("{n}: {r}\n")
     }
     Check(9) else {
         try sys.Print("unreachable\n")
@@ -6602,9 +6521,7 @@ export Main(sys: &System): WriteError!void {
 error Negative
 
 Root(n: int): Negative!int {
-    if n < 0 {
-        fail Negative
-    }
+    if n < 0 { fail Negative }
     return n
 }
 
@@ -6620,9 +6537,7 @@ A function can fail only when its signature names an error set, as a result writ
 error Negative
 
 Root(n: int): Negative!int {
-    if n < 0 {
-        fail Negative
-    }
+    if n < 0 { fail Negative }
     return n * 2
 }
 
@@ -6635,10 +6550,10 @@ export Main(sys: &System): WriteError!void {
         var r: Negative!int = Root(n)
 
         v := Copy(&r) else e { // Copy cannot fail: else handles the E!T it returns
-            try sys.Print("{e}\n", (e: e))
+            try sys.Print("{e}\n")
             continue
         }
-        try sys.Print("{v}\n", (v: v))
+        try sys.Print("{v}\n")
     }
 }
 ```
@@ -6660,12 +6575,8 @@ error Gone
 type PortError = Busy | Gone
 
 Open(port: int): PortError!int {
-    if port == 0 {
-        fail Gone
-    }
-    if port < 1024 {
-        fail Busy
-    }
+    if port == 0 { fail Gone }
+    if port < 1024 { fail Busy }
     return port
 }
 
@@ -6686,10 +6597,10 @@ Retry(port: int): PortError!int {
 export Main(sys: &System): WriteError!void {
     for port in [8080, 80, 0] {
         p := Retry(port) else e {
-            try sys.Print("{port}: {e}\n", (port, e))
+            try sys.Print("{port}: {e}\n")
             continue
         }
-        try sys.Print("{port}: opened {p}\n", (port, p))
+        try sys.Print("{port}: opened {p}\n")
     }
 }
 ```
@@ -6725,9 +6636,7 @@ Open(port: int): Busy!int {
 error Short
 
 Byte(data: []u8, at: int): Short!u8 {
-    if at >= data.Len() {
-        fail Short
-    }
+    if at >= data.Len() { fail Short }
     return data[at]
 }
 
@@ -6738,9 +6647,7 @@ Word(data: []u8, at: int): Short!int {
 }
 
 Label(data: []u8): Short!str {
-    if data.Len() < 4 {
-        fail Short
-    }
+    if data.Len() < 4 { fail Short }
     return "word"
 }
 
@@ -6751,9 +6658,9 @@ LabelLen(data: []u8): Short!int {
 export Main(sys: &System): Short|WriteError!void {
     data: [3]u8 = [1, 2, 3]
     w := try Word(data[..], 0)
-    try sys.Print("{w}\n", (w))
+    try sys.Print("{w}\n")
     n := try LabelLen(data[..])
-    try sys.Print("{n}\n", (n))
+    try sys.Print("{n}\n")
 }
 ```
 
@@ -6776,9 +6683,7 @@ error Short
 error Bad
 
 Byte(data: []u8): Short|Bad!u8 {
-    if data.Len() == 0 {
-        fail Short
-    }
+    if data.Len() == 0 { fail Short }
     return data[0]
 }
 
@@ -6793,9 +6698,7 @@ An optional has no error for `try` to pass on:
 // verdict: reject E0804
 Find(xs: []int, v: int): ?int {
     for i in 0..xs.Len() {
-        if xs[i] == v {
-            return some(i)
-        }
+        if xs[i] == v { return some(i) }
     }
     return none
 }
@@ -6819,9 +6722,7 @@ struct Row {
 }
 
 Size(line: str): Short!int {
-    if line.Len() < 2 {
-        fail Short
-    }
+    if line.Len() < 2 { fail Short }
     return line.Len()
 }
 
@@ -6839,7 +6740,7 @@ Read(w: mut Writer, line: str): Short|WriteError!int {
 export Main(sys: &System): Short|WriteError!void {
     var out := sys.Stdout()
     n := try Read(mut out, "abc")
-    try sys.Print("{n}\n", (n))
+    try sys.Print("{n}\n")
 }
 ```
 
@@ -6883,16 +6784,12 @@ A line whose argument can fail:
 error Bad
 
 Get(i: int): Bad!int {
-    if i > 9 {
-        fail Bad
-    }
+    if i > 9 { fail Bad }
     return i
 }
 
 Put(i: int): Bad!void {
-    if i > 9 {
-        fail Bad
-    }
+    if i > 9 { fail Bad }
 }
 
 Copy(): Bad!void {
@@ -6924,9 +6821,7 @@ error Missing(key: int)
 error Wrapped(key: int)
 
 Lookup(key: int): Missing!int {
-    if key > 3 {
-        fail Missing(key)
-    }
+    if key > 3 { fail Missing(key) }
     return key * 100
 }
 
@@ -6950,13 +6845,13 @@ export Main(sys: &System): WriteError!void {
 
     // with a binding: e holds the error
     b := Lookup(9) else e {
-        try sys.Print("using a default for {e}\n", (e))
+        try sys.Print("using a default for {e}\n")
         -1
     }
 
     // as a statement: on error, run the block and carry on
     Save(5) else e {
-        try sys.Print("not saved: {e}\n", (e))
+        try sys.Print("not saved: {e}\n")
     }
 
     // ignore the error of an E!void on purpose
@@ -6975,7 +6870,7 @@ export Main(sys: &System): WriteError!void {
     }
     d := FetchOrDefault(8)
     w := FetchWrapped(4) else e { e.key }
-    try sys.Print("{a} {b} {sum} {skips} {d} {w}\n", (a, b, sum, skips, d, w))
+    try sys.Print("{a} {b} {sum} {skips} {d} {w}\n")
 }
 ```
 
@@ -7055,12 +6950,8 @@ error Denied
 type LoadError = NotFound | Denied
 
 Load(id: int): LoadError!str {
-    if id < 0 {
-        fail Denied
-    }
-    if id == 0 {
-        fail NotFound(id: id)
-    }
+    if id < 0 { fail Denied }
+    if id == 0 { fail NotFound(id) }
     return "data"
 }
 
@@ -7088,14 +6979,14 @@ Kind(e: LoadError): str {
 export Main(sys: &System): WriteError!void {
     for id in [-1, 0, 3] {
         d := Describe(id)
-        try sys.Print("{id}: {d}\n", (id, d))
+        try sys.Print("{id}: {d}\n")
     }
     e := Load(-1) else x {
         k := Kind(x)
-        try sys.Print("{x} is {k}\n", (x, k))
+        try sys.Print("{x} is {k}\n")
         "?"
     }
-    try sys.Print("{e}\n", (e))
+    try sys.Print("{e}\n")
 }
 ```
 
@@ -7130,23 +7021,21 @@ IsBusy(e: Busy | Gone): bool {
 error Denied
 
 Load(ok: bool): Denied!int {
-    if !ok {
-        fail Denied
-    }
+    if !ok { fail Denied }
     return 7
 }
 
 export Main(sys: &System): WriteError!void {
     a := Load(true).Must()
-    try sys.Print("{a}\n", (a))
+    try sys.Print("{a}\n")
     b := Load(sys.args.Len() > 5).Must()
-    try sys.Print("{b}\n", (b))
+    try sys.Print("{b}\n")
 }
 ```
 
 ```text
 7
-panic: must: main.Denied at main.mk:14:10
+panic: must: main.Denied at main.mk:12:10
 backtrace:
   Main (main.mk)
 ```
@@ -7165,9 +7054,7 @@ Step(sys: &System, fails: bool): Bad!void {
     defer sys.Print("defer 1\n") else {}
     onerr sys.Print("onerr 2\n") else {}
     defer sys.Print("defer 3\n") else {}
-    if fails {
-        fail Bad
-    }
+    if fails { fail Bad }
     sys.Print("body done\n") else {}
 }
 
@@ -7175,7 +7062,7 @@ export Main(sys: &System): WriteError!void {
     Step(sys, false) else {}
     try sys.Print("--\n")
     Step(sys, true) else e {
-        try sys.Print("caller saw {e}\n", (e))
+        try sys.Print("caller saw {e}\n")
     }
 }
 ```
@@ -7198,16 +7085,14 @@ An error exit is a `fail` or a `try` that takes an error out of the block. Nothi
 error Bad
 
 Get(i: int): Bad!int {
-    if i == 2 {
-        fail Bad
-    }
+    if i == 2 { fail Bad }
     return i * 10
 }
 
 Sum(sys: &System): Bad!int {
     var total := 0
     for i in 0..5 {
-        onerr sys.Print("onerr at {i}\n", (i)) else {}
+        onerr sys.Print("onerr at {i}\n") else {}
         v := Get(i) else continue // not an error exit: the handler took the error
         if i == 3 {
             total += try Get(2) // an error exit: runs onerr
@@ -7219,7 +7104,7 @@ Sum(sys: &System): Bad!int {
 
 export Main(sys: &System): WriteError!void {
     total := Sum(sys) else { -1 }
-    try sys.Print("{total}\n", (total))
+    try sys.Print("{total}\n")
 }
 ```
 
@@ -7243,9 +7128,7 @@ Token.Close(self) {
 }
 
 Ready(t: &Token): Full!void {
-    if t.id == 1 {
-        fail Full
-    }
+    if t.id == 1 { fail Full }
 }
 
 All() {
@@ -7330,7 +7213,7 @@ error Syntax(line: int, ratio: f64, ok: bool, c: char)
 export Main(sys: &System): WriteError!void {
     a := Denied
     b := Syntax(line: 3, ratio: 0.5, ok: true, c: 'x')
-    try sys.Print("{a}\n{b}\n", (a, b))
+    try sys.Print("{a}\n{b}\n")
 }
 ```
 
@@ -7367,7 +7250,7 @@ struct Span {
 error Unexpected(at: Span)
 
 Report(sys: &System, e: Unexpected) {
-    sys.PrintErr("{e}\n", (e)) else {} // <- E0706
+    sys.PrintErr("{e}\n") else {} // <- E0706
 }
 ```
 
@@ -7396,15 +7279,13 @@ error Empty
 
 Config(a: &Arena, io: Io): fs.Error|OutOfMemory|Empty!str {
     text := try fs.ReadText(a, io, "app.conf")
-    if text.Len() == 0 {
-        fail Empty
-    }
+    if text.Len() == 0 { fail Empty }
     return text
 }
 
 export Main(sys: &System): fs.Error|OutOfMemory|Empty|WriteError!void {
     conf := try Config(sys.arena, sys.io)
-    try sys.Print("{conf}\n", (conf))
+    try sys.Print("{conf}\n")
 }
 ```
 
@@ -7412,8 +7293,8 @@ Run in a directory with an empty `app.conf`:
 
 ```text
 error: main.Empty
-    at main.mk:9:9
-    at main.mk:15:13
+    at main.mk:8:26
+    at main.mk:13:13
 ```
 
 Run where there is no `app.conf`, the trace starts inside the standard library:
@@ -7421,11 +7302,11 @@ Run where there is no `app.conf`, the trace starts inside the standard library:
 ```text
 error: fs.NotFound
     at std/fs/fs.mk:18:21
-    at std/fs/fs.mk:46:10
-    at std/fs/fs.mk:71:10
-    at std/fs/fs.mk:98:10
+    at std/fs/fs.mk:44:10
+    at std/fs/fs.mk:69:10
+    at std/fs/fs.mk:96:10
     at main.mk:7:13
-    at main.mk:15:13
+    at main.mk:13:13
 ```
 
 - Each row is the line and column of a `fail` or `try`, the `fail` first.
@@ -7468,9 +7349,7 @@ error Missing
 export error Denied
 
 export Open(path: str): Missing|Denied!int { // <- E0412
-    if path.Len() == 0 {
-        fail Missing
-    }
+    if path.Len() == 0 { fail Missing }
     fail Denied
 }
 ```
@@ -7484,9 +7363,7 @@ A `test` block may use `try`. An error that leaves the test fails it, and `mk te
 error Denied
 
 Load(ok: bool): Denied!int {
-    if !ok {
-        fail Denied
-    }
+    if !ok { fail Denied }
     return 1
 }
 
@@ -7646,7 +7523,7 @@ Heavier[T: Weight](a: &T, b: &T): bool {
 export Main(sys: &System): WriteError!void {
     x := Heavier(&Apple(g: 120), &Apple(g: 180))                             // T is Apple
     y := Heavier(&Crate(apples: 4, empty: 900), &Crate(apples: 9, empty: 0)) // T is Crate
-    try sys.Print("{x} {y}\n", (x, y))
+    try sys.Print("{x} {y}\n")
 }
 ```
 
@@ -7694,7 +7571,7 @@ export Main(sys: &System): WriteError!void {
     b := Occurs[f64]([1.5, 0.5, 1.5][..], &1.5) // T written out
     c: ?str = Nothing()                         // T inferred from the expected type: str
     empty := c.IsNone()
-    try sys.Print("{a} {b} {empty}\n", (a, b, empty))
+    try sys.Print("{a} {b} {empty}\n")
 }
 ```
 
@@ -7761,9 +7638,7 @@ Queue[T].Push(mut self, x: T into self): OutOfMemory!void {
 
 // Next takes items in the order they were pushed
 Queue[T].Next(mut self): ?T {
-    if self.head == self.items.Len() {
-        return none
-    }
+    if self.head == self.items.Len() { return none }
     x := self.items[self.head]
     self.head += 1
     return some(x)
@@ -7776,7 +7651,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     try q.Push("a")
     try q.Push("b")
     front := q.Next().Must()
-    try sys.Print("{f} {n} {v} {front}\n", (f: p.first, n: p.second, v: t.Or(0), front))
+    try sys.Print("{p.first} {p.second} {v} {front}\n", (v: t.Or(0)))
 }
 ```
 
@@ -7826,9 +7701,7 @@ struct Count {
 
 impl Source[int] for Count {
     Next(mut self): ?int {
-        if self.n == self.stop {
-            return none
-        }
+        if self.n == self.stop { return none }
         self.n += 1
         return some(self.n)
     }
@@ -7843,16 +7716,13 @@ impl Merge for Span {
     With(&self, other: &Span): Span {
         lo := if self.lo < other.lo { self.lo } else { other.lo }
         hi := if self.hi > other.hi { self.hi } else { other.hi }
-        return Span(lo: lo, hi: hi)
+        return Span(lo, hi)
     }
 }
 
 Sum[S: Source[int]](s: mut S): int {
     var total := 0
-    for {
-        v := s.Next() else {
-            break
-        }
+    for v := s.Next() {
         total += v
     }
     return total
@@ -7871,7 +7741,7 @@ export Main(sys: &System): WriteError!void {
     total := Sum(mut c) // 1 + 2 + 3 + 4
     spans := [Span(lo: 3, hi: 5), Span(lo: 1, hi: 2), Span(lo: 4, hi: 9)]
     s := Cover(spans[..])
-    try sys.Print("{total} {lo}..{hi}\n", (total, lo: s.lo, hi: s.hi))
+    try sys.Print("{total} {s.lo}..{s.hi}\n")
 }
 ```
 
@@ -7917,7 +7787,7 @@ struct Box[T] {
 // one impl covers Box[T] for every T that is Format and Plain
 impl[T: Format + Plain] Format for Box[T] {
     Format(&self, w: mut Writer): WriteError!void {
-        try Print(w, "box({v})", (v: self.v))
+        try Print(w, "box({self.v})")
     }
 }
 
@@ -7930,7 +7800,7 @@ impl[T] Shape for Box[T] {
 export Main(sys: &System): WriteError!void {
     b := Box[int](v: 7, size: 1.5)
     a := b.Area() // an impl's methods are called like any method
-    try sys.Print("{b} {a}\n", (b, a))
+    try sys.Print("{b} {a}\n")
 }
 ```
 
@@ -8063,7 +7933,7 @@ ClearFields[T: Fields[Zero]](x: mut T) {
 export Main(sys: &System): WriteError!void {
     var m := Metrics(hits: 5, misses: 2)
     ClearFields(mut m)
-    try sys.Print("{m.hits} {m.misses}\n", (m))
+    try sys.Print("{m.hits} {m.misses}\n")
 }
 ```
 
@@ -8102,7 +7972,7 @@ Inc(x: &i32): i32 {
 export Main(sys: &System): WriteError!void {
     n: i32 = 41
     out := Apply[i32, i32](&n, Inc)
-    try sys.Print("{out}\n", (out: out))
+    try sys.Print("{out}\n")
 }
 ```
 
@@ -8172,7 +8042,7 @@ export Main(sys: &System): WriteError!void {
     r.Sort(fn(a: &int, b: &int): bool { return *a < *b }) // Slice[int].Sort
     n := r.Len()
     first := r.data[0]
-    try sys.Print("{n} {first}\n", (n, first))
+    try sys.Print("{n} {first}\n")
 }
 ```
 
@@ -8213,9 +8083,7 @@ impl Peek for Saved {
 // verdict: ok
 Memchr(xs: []u8, x: u8): ?int {
     for i, y in xs {
-        if y == x {
-            return some(i)
-        }
+        if y == x { return some(i) }
     }
     return none
 }
@@ -8225,9 +8093,7 @@ IndexOf[T: Eq](xs: []T, x: &T): ?int {
         return Memchr(xs, *x) // here xs is []u8
     }
     for i, y in &xs {
-        if y.Eq(x) {
-            return some(i)
-        }
+        if y.Eq(x) { return some(i) }
     }
     return none
 }
@@ -8260,7 +8126,7 @@ export Main(sys: &System): WriteError!void {
     i := IndexOf(bytes[..], &9).Must()
     a := Finish(5, Ignore)
     b := Finish(Handle(id: 1), CloseHandle)
-    try sys.Print("{i} {a} {b}\n", (i, a, b))
+    try sys.Print("{i} {a} {b}\n")
 }
 ```
 
@@ -8319,9 +8185,7 @@ Run(): int {
 error A
 
 V[E: Plain](x: E): int {
-    if E is E | A {
-        return 1
-    }
+    if E is E | A { return 1 }
     return 0
 }
 
@@ -8339,9 +8203,7 @@ error A
 error B
 
 Covers[E](x: &E): int {
-    if E is E | A {
-        return 1
-    }
+    if E is E | A { return 1 }
     return 0
 }
 
@@ -8350,7 +8212,7 @@ export Main(sys: &System): WriteError!void {
     b := B
     r := Covers(&a)
     s := Covers(&b)
-    try sys.Print("{r} {s}\n", (r, s))
+    try sys.Print("{r} {s}\n")
 }
 ```
 
@@ -8376,16 +8238,14 @@ impl Get[int] for Num {
 }
 
 Next[T, U: Get[T]](u: &U): int {
-    if T is int {
-        return u.Value() + 1
-    }
+    if T is int { return u.Value() + 1 }
     return 0
 }
 
 export Main(sys: &System): WriteError!void {
     num := Num(n: 41)
     a := Next[int, Num](&num)
-    try sys.Print("{a}\n", (a))
+    try sys.Print("{a}\n")
 }
 ```
 
@@ -8501,9 +8361,9 @@ export Main(sys: &System): WriteError!void {
     rows := m.Rows()
     a := Pad("ab", Default)                    // a named const
     b := Pad("ab", Opts(width: 10, fill: 32))  // a struct literal of constants
-    c := Speed(Mode.Fast)                      // a variant without a payload
+    c := Speed(.Fast)                          // a variant without a payload
     d := Width(int(Small) * 2 + SizeOf[u32]()) // an expression of constants
-    try sys.Print("{rows} {a} {b} {c} {d}\n", (rows, a, b, c, d))
+    try sys.Print("{rows} {a} {b} {c} {d}\n")
 }
 ```
 
@@ -8548,7 +8408,7 @@ export Main(sys: &System): WriteError!void {
     xs: [4]i32 = [3, 8, 1, 9]
     limit: i32 = 2
     n := CountAll(xs[..], fn(x: &i32): bool { return *x > limit }) // reads limit
-    try sys.Print("{n}\n", (n))
+    try sys.Print("{n}\n")
 }
 ```
 
@@ -8601,7 +8461,7 @@ export Main(sys: &System): WriteError!void {
     a := Total(&xs)    // N is 3, from the argument's type
     b := First(ys)     // T is u8 and N is 2
     c := Total[3](&xs) // or written
-    try sys.Print("{a} {b} {c}\n", (a, b, c))
+    try sys.Print("{a} {b} {c}\n")
 }
 ```
 
@@ -8651,7 +8511,7 @@ Forward(const k: int): int
 export Main(sys: &System): WriteError!void {
     a := Lane(3)
     b := Forward(1)
-    try sys.Print("{a} {b}\n", (a, b))
+    try sys.Print("{a} {b}\n")
 }
 ```
 
@@ -8736,7 +8596,7 @@ Outer[U](x: &U): int {
 
 export Main(sys: &System): WriteError!void {
     n := Outer(&7)
-    try sys.Print("{n}\n", (n))
+    try sys.Print("{n}\n")
 }
 ```
 
@@ -8778,9 +8638,7 @@ struct Wrap[T: Plain] {
 }
 
 Nest[T: Plain](x: T, n: int): int {
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     return Nest(Wrap[T](v: x), n - 1) + 1 // Nest[Wrap[Wrap[...]]]
 }
 
@@ -8833,7 +8691,7 @@ export Main(sys: &System): WriteError!void {
     for i in 0..8 {
         try sys.Print("{v} ", (v: Table[i]))
     }
-    try sys.Print("\n{p}-byte pointers\n", (p: Target.pointer_bytes))
+    try sys.Print("\n{Target.pointer_bytes}-byte pointers\n")
 }
 ```
 
@@ -8886,7 +8744,7 @@ const PacketSize = SizeOf[Packet]()
 var Answer: int = Fib(9) + 8 // a var global's initializer runs at compile time too
 
 export Main(sys: &System): WriteError!void {
-    try sys.Print("{f} {s} {a}\n", (f: Fib40, s: PacketSize, a: Answer))
+    try sys.Print("{Fib40} {PacketSize} {Answer}\n")
 }
 ```
 
@@ -8973,7 +8831,7 @@ Spin(): int {
 const Total = Spin() fuel 200_000_000
 
 export Main(sys: &System): WriteError!void {
-    try sys.Print("{t}\n", (t: Total))
+    try sys.Print("{Total}\n")
 }
 ```
 
@@ -9080,7 +8938,7 @@ const SmallPrimes: []int = Primes(EvalArena(), 30).Must()
 
 export Main(sys: &System): WriteError!void {
     for p in SmallPrimes {
-        try sys.Print("{p} ", (p))
+        try sys.Print("{p} ")
     }
     try sys.Print("\n{n} primes\n", (n: SmallPrimes.Len()))
 }
@@ -9183,7 +9041,7 @@ OsName(): str {
 }
 
 HasOs(): bool {
-    if Target.os == Os.Freestanding {
+    if Target.os == .Freestanding {
         return false // compiled only for a freestanding target
     }
     return true
@@ -9192,7 +9050,7 @@ HasOs(): bool {
 const Wide = Target.pointer_bytes == 8
 
 export Main(sys: &System): WriteError!void {
-    try sys.Print("{os} {has} {w}\n", (os: OsName(), has: HasOs(), w: Wide))
+    try sys.Print("{os} {has} {Wide}\n", (os: OsName(), has: HasOs()))
 }
 ```
 
@@ -9236,10 +9094,12 @@ struct Pair {
 // Dump prints each field of a struct or record whose fields all have Format.
 Dump[A: Fields[Format] + Plain](w: mut Writer, x: A): WriteError!void {
     for name, value in fields(&x) {
-        try w.Str(name)
-        try w.Str(" = ")
-        try value.Format(w)
-        try w.Str("\n")
+        try {
+            w.Str(name)
+            w.Str(" = ")
+            value.Format(w)
+            w.Str("\n")
+        }
     }
 }
 
@@ -9258,7 +9118,7 @@ export Main(sys: &System): WriteError!void {
     var p := Pair(first: 10, second: 20)
     delta := Pair(first: 1, second: 2)
     BumpAll(mut p, &delta)
-    try sys.Print("{f} {s}\n", (f: p.first, s: p.second))
+    try sys.Print("{p.first} {p.second}\n")
 }
 ```
 
@@ -9315,7 +9175,7 @@ gen derive.Format(Tile) // writes impl Format for Tile
 export Main(sys: &System): WriteError!void {
     a := Tile(row: 1, col: 2)
     b := Tile(row: 1, col: 3)
-    try sys.Print("{a} {same}\n", (a, same: a.Eq(&b)))
+    try sys.Print("{a} {same}\n", (same: a.Eq(&b)))
 }
 ```
 
@@ -9448,7 +9308,7 @@ A generator reports bad input with `Fail`. This one refuses a type that is not a
 ```mk
 // verdict: ok
 export Count(g: mut Gen, t: Type) {
-    if t.Kind() != TypeKind.Struct {
+    if t.Kind() != .Struct {
         g.FailOn(t, "Count needs a struct")
         return
     }
@@ -9526,7 +9386,7 @@ main.mk:12:1: E0905 generated-invalid: generated code is invalid: `Inner` has no
     | gen derive.Eq(Outer)
     | ^^^^^^^^^^^^^^^^^^^^
     output: gen/x86_64-windows/gen.mk:6:24
-    emitter: std/derive/derive.mk:52:5
+    emitter: std/derive/derive.mk:63:5
     gen: main.mk:12:1
     inner: {"code":"E0702","name":"no-impl","message":"`Inner` has no impl of `Eq`, which declares `Eq`"}
 ```
@@ -9591,9 +9451,7 @@ Primes(from: int, to: int, out: mut int) {
     for n in from..to {
         var prime := n >= 2
         for d in 2..n {
-            if d * d > n {
-                break
-            }
+            if d * d > n { break }
             if n % d == 0 {
                 prime = false
                 break
@@ -9613,7 +9471,7 @@ export Main(sys: &System): WriteError!void {
         s.go Primes(50000, 100000, mut high)
     } // both tasks have finished here
     total := low + high
-    try sys.Print("{low} + {high} = {total}\n", (low, high, total))
+    try sys.Print("{low} + {high} = {total}\n")
 }
 ```
 
@@ -9660,7 +9518,7 @@ export Main(sys: &System): Canceled|WriteError!void {
     try sys.io.Yield()           // let other tasks run
     xs := [4, 5, 6]
     n := Count(xs[..])
-    try sys.Print("{ticks} ticks, {n} items\n", (ticks, n))
+    try sys.Print("{ticks} ticks, {n} items\n")
 }
 ```
 
@@ -9696,7 +9554,7 @@ export Main(sys: &System): WriteError!void {
         }          // waits for inner's task only
         c = b + 10 // b is ready here
     } // waits for outer's task
-    try sys.Print("{a} {b} {c}\n", (a, b, c))
+    try sys.Print("{a} {b} {c}\n")
 }
 ```
 
@@ -9746,7 +9604,7 @@ export Main(sys: &System): WriteError!void {
         s.go f(3 + 4, mut sq) // a fn value; 3 + 4 is computed here, in the parent
     }
     total := t.total
-    try sys.Print("{total} {sq}\n", (total, sq))
+    try sys.Print("{total} {sq}\n")
 }
 ```
 
@@ -9827,7 +9685,7 @@ error Late
 
 Check(io: Io, n: int, ms: i64): Bad|Canceled!void {
     try io.Sleep(time.Millis(ms))
-    fail Bad(n: n)
+    fail Bad(n)
 }
 
 Both(io: Io): Bad|Canceled!void {
@@ -9846,10 +9704,10 @@ BodyFails(io: Io): Bad|Late|Canceled!void {
 
 export Main(sys: &System): WriteError!void {
     Both(sys.io) else e {
-        try sys.Print("both: {e}\n", (e))
+        try sys.Print("both: {e}\n")
     }
     BodyFails(sys.io) else e {
-        try sys.Print("body: {e}\n", (e))
+        try sys.Print("body: {e}\n")
     }
 }
 ```
@@ -9966,7 +9824,7 @@ export Main(sys: &System): WriteError!void {
         Pair(&s, mut a, mut b)
         s.go Spawner(&s, mut late)
     } // the join also waits for the task Spawner started
-    try sys.Print("{a} {b} {late}\n", (a, b, late))
+    try sys.Print("{a} {b} {late}\n")
 }
 ```
 
@@ -10030,10 +9888,8 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     }
     log.Close()
     for {
-        line := log.Recv(sys.io) else {
-            break
-        }
-        try sys.Print("{line}\n", (line))
+        line := log.Recv(sys.io) else break
+        try sys.Print("{line}\n")
     }
     log.Free(sys.heap.Alloc())
 }
@@ -10155,9 +10011,7 @@ A `Chan[T]` carries values of `T` from task to task, in order. `Send` waits for 
 Produce(io: Io, jobs: &Chan[int]) {
     defer jobs.Close() // the workers stop once the channel is drained
     for n in 1..7 {
-        jobs.Send(io, n) else {
-            return
-        }
+        jobs.Send(io, n) else return
     }
 }
 
@@ -10166,9 +10020,7 @@ Square(io: Io, jobs: &Chan[int], results: &Chan[int]) {
         n := jobs.Recv(io) else {
             return // Closed: no more jobs
         }
-        results.Send(io, n * n) else {
-            return
-        }
+        results.Send(io, n * n) else return
     }
 }
 
@@ -10195,7 +10047,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
             total += v
         }
     }
-    try sys.Print("total {total}\n", (total))
+    try sys.Print("total {total}\n")
     jobs.Free(a)
     results.Free(a)
 }
@@ -10236,7 +10088,7 @@ export Main(sys: &System): WriteError!void {
         }
     }
     total := m.Into() // the value, once no task holds the mutex
-    try sys.Print("{total}\n", (total))
+    try sys.Print("{total}\n")
 }
 ```
 
@@ -10288,7 +10140,7 @@ export Main(sys: &System): WriteError!void {
         s.Cancel()
         s.go Wait(sys.io, mut b) // starts anyway, and sees Canceled at once
     }
-    try sys.Print("{a} {b}\n", (a, b))
+    try sys.Print("{a} {b}\n")
 
     // a cancelled scope fails an operation even when it would not wait
     m := Mutex[int].New(0)
@@ -10304,7 +10156,7 @@ export Main(sys: &System): WriteError!void {
             }
         }
     }
-    try sys.Print("{lock}\n", (lock))
+    try sys.Print("{lock}\n")
 }
 ```
 
@@ -10346,7 +10198,7 @@ export Main(sys: &System): WriteError!void {
         sys.io.Sleep(time.Seconds(10)) else {} // the body is cancelled too
         expired = s.Expired()                  // the deadline, not Cancel, ended it
     }
-    try sys.Print("{c}, expired: {expired}\n", (c, expired))
+    try sys.Print("{c}, expired: {expired}\n")
 
     var first := false
     var left: i64 = 0
@@ -10358,7 +10210,7 @@ export Main(sys: &System): WriteError!void {
             left = (r.Nanos() + 999999999) / 1000000000 // whole seconds, rounded up
         }
     }
-    try sys.Print("{first} {left}\n", (first, left))
+    try sys.Print("{first} {left}\n")
 }
 ```
 
@@ -10406,7 +10258,7 @@ export Main(sys: &System): WriteError!void {
             Flush(m, mut bounded) // t's own deadline applies
         }
     }
-    try sys.Print("{plain} {masked} {bounded}\n", (plain, masked, bounded))
+    try sys.Print("{plain} {masked} {bounded}\n")
 }
 ```
 
@@ -10431,9 +10283,7 @@ struct Load {
 }
 
 Enter(io: Io, m: &Mutex[Load]) {
-    var g := m.Lock(io) else {
-        return
-    }
+    var g := m.Lock(io) else return
     defer g.Unlock()
     var l := g.Mut()
     l.live += 1
@@ -10443,9 +10293,7 @@ Enter(io: Io, m: &Mutex[Load]) {
 }
 
 Leave(io: Io, m: &Mutex[Load]) {
-    var g := m.Lock(io) else {
-        return
-    }
+    var g := m.Lock(io) else return
     defer g.Unlock()
     g.Mut().live -= 1
 }
@@ -10458,14 +10306,14 @@ Job(io: Io, m: &Mutex[Load]) {
 
 export Main(sys: &System): WriteError!void {
     m := Mutex[Load].New(Load(live: 0, peak: 0))
-    l := Limits(tasks: 3, stack: StackSize.Bytes(n: 65536))
+    l := Limits(tasks: 3, stack: .Bytes(n: 65536))
     scope s := sys.io.ScopeWith(l) {
         for _ in 0..20 {
             s.go Job(sys.io, &m) // waits while three tasks run
         }
     }
     peak := m.Into().peak
-    try sys.Print("at most {peak} at once\n", (peak))
+    try sys.Print("at most {peak} at once\n")
 }
 ```
 
@@ -10489,9 +10337,7 @@ at most 3 at once
 Deep(n: int): int {
     var pad: [512]u8 = [0; 512]
     pad[0] = Cast[u8](n % 200)
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     return Deep(n - 1) + int(pad[0])
 }
 
@@ -10501,11 +10347,11 @@ Run(n: int, out: mut int) {
 
 export Main(sys: &System): WriteError!void {
     var v := 0
-    small := Limits(tasks: 1, stack: StackSize.Bytes(n: 65536))
+    small := Limits(tasks: 1, stack: .Bytes(n: 65536))
     scope s := sys.io.ScopeWith(small) {
         s.go Run(100000, mut v) // about 50 MiB of stack: far past 64 KiB
     }
-    try sys.Print("{v}\n", (v))
+    try sys.Print("{v}\n")
 }
 ```
 
@@ -10535,7 +10381,7 @@ export Main(sys: &System): WriteError!void {
     scope s := sys.io.Scope() {
         s.go Get(xs[..], sys.args.Len() + 5, mut v)
     }
-    try sys.Print("{v}\n", (v))
+    try sys.Print("{v}\n")
 }
 ```
 
@@ -10607,7 +10453,7 @@ import src.text
 export Main(sys: &System): WriteError!void {
     t := text.Title("notes")
     n := Count()
-    try sys.Print("{t} ({n})\n", (t, n))
+    try sys.Print("{t} ({n})\n")
 }
 ```
 
@@ -10747,7 +10593,7 @@ export Main(sys: &System): WriteError!void {
     c := shape.Counter.New() // the module's own constructor
     x := p.x
     b := c.Bump()
-    try sys.Print("{x} {b}\n", (x, b))
+    try sys.Print("{x} {b}\n")
 }
 ```
 
@@ -10856,7 +10702,7 @@ import os.native // the directory the target selects
 
 export Main(sys: &System): WriteError!void {
     n := native.Name()
-    try sys.Print("built for {n}\n", (n))
+    try sys.Print("built for {n}\n")
 }
 ```
 
@@ -11017,7 +10863,7 @@ export Main(sys: &System): WriteError!void {
     a := Sum(raw.Data(xs[..]), xs.Len()) // taking an address is safe
     Clear(raw.DataMut(mut xs[..]), 2)
     b := Sum(raw.Data(xs[..]), xs.Len())
-    try sys.Print("{a} {b}\n", (a, b))
+    try sys.Print("{a} {b}\n")
 }
 ```
 
@@ -11122,7 +10968,7 @@ export Main(sys: &System): WriteError!void {
         raw.Write(raw.Offset(p, 2), 99)
     }
     last := xs[2]
-    try sys.Print("{second} {last}\n", (second, last))
+    try sys.Print("{second} {last}\n")
 }
 ```
 
@@ -11270,7 +11116,7 @@ export Main(sys: &System): WriteError!void {
         q = apply(Square, 7)
         n = length(raw.StrData(name))
     }
-    try sys.Print("{s} {q} {n}\n", (s, q, n))
+    try sys.Print("{s} {q} {n}\n")
 }
 ```
 
@@ -11327,7 +11173,7 @@ export Main(sys: &System): WriteError!void {
         pid = GetCurrentProcessId()
     }
     ok := pid > 0
-    try sys.Print("pid > 0: {ok}\n", (ok))
+    try sys.Print("pid > 0: {ok}\n")
 }
 ```
 
@@ -11347,7 +11193,7 @@ export extern Twice(n: i32): i32 {
 
 export Main(sys: &System): WriteError!void {
     t := Twice(21) // Mk calls it as any function, with no unsafe
-    try sys.Print("{t}\n", (t))
+    try sys.Print("{t}\n")
 }
 ```
 
@@ -11433,7 +11279,7 @@ export Main(sys: &System): WriteError!void {
     }
     v := geom.GeomVersion // a #define constant
     k := geom.GeomKindBox // an enum constant
-    try sys.Print("{d} {t} {m} {v} {k}\n", (d, t, m, v, k))
+    try sys.Print("{d} {t} {m} {v} {k}\n")
 }
 ```
 
@@ -11492,7 +11338,7 @@ export Main(sys: &System): WriteError!void {
     unsafe "GetCurrentProcessId takes nothing and cannot fail" {
         pid = windows.GetCurrentProcessId()
     }
-    try sys.Print("{pid}\n", (pid))
+    try sys.Print("{pid}\n")
 }
 ```
 
@@ -11648,7 +11494,7 @@ export Main(sys: &System): WriteError!void {
         xs[i] = Cast[f32](i)
     }
     s := Sum(xs[..])
-    try sys.Print("{s}\n", (s))
+    try sys.Print("{s}\n")
 }
 ```
 
@@ -11743,14 +11589,14 @@ Cpuid(leaf: u32): (a: u32, b: u32, c: u32, d: u32) {
     unsafe "cpuid writes only eax to edx, and rbx is kept in t around it" {
         asm("mov {t:r}, rbx\ncpuid\nxchg {t:r}, rbx", t: out(reg) b, inout("eax") a, inout("ecx") c, out("edx") d, options(nomem, nostack, preserves_flags))
     }
-    return (a: a, b: b, c: c, d: d)
+    return (a, b, c, d)
 }
 
 export Main(sys: &System): WriteError!void {
     s := Add(40, 2)
     r := Cpuid(0)
     leaves := r.a >= 1 // the highest leaf this CPU supports
-    try sys.Print("{s} {leaves}\n", (s, leaves))
+    try sys.Print("{s} {leaves}\n")
 }
 ```
 
@@ -11909,7 +11755,7 @@ export Main(sys: &System): WriteError!void {
     _ = Tick()
     t := Tick()
     n := Boot.Len()
-    try sys.Print("{t} {n}\n", (t, n))
+    try sys.Print("{t} {n}\n")
 }
 ```
 
@@ -12090,9 +11936,9 @@ SafeDiv(a: i32, b: i32): i32
 
 export Main(sys: &System): WriteError!void {
     q := SafeDiv(7, 2)
-    try sys.Print("{q}\n", (q))
+    try sys.Print("{q}\n")
     z := SafeDiv(7, Cast[i32](sys.args.Len()) - 1) // b is 0 when the program has no arguments
-    try sys.Print("{z}\n", (z))
+    try sys.Print("{z}\n")
 }
 ```
 
@@ -12129,7 +11975,7 @@ Abs(n: int): int
 export Main(sys: &System): WriteError!void {
     for n in [3, -2, -9] {
         a := Abs(n)
-        try sys.Print("{a}\n", (a))
+        try sys.Print("{a}\n")
     }
 }
 ```
@@ -12168,9 +12014,9 @@ Span.Grow(mut self, by: int) {
 export Main(sys: &System): WriteError!void {
     var s := Span(lo: 1, hi: 4)
     s.Grow(2)
-    try sys.Print("{lo} {hi}\n", (lo: s.lo, hi: s.hi))
+    try sys.Print("{s.lo} {s.hi}\n")
     s.Grow(-10)
-    try sys.Print("{lo} {hi}\n", (lo: s.lo, hi: s.hi))
+    try sys.Print("{s.lo} {s.hi}\n")
 }
 ```
 
@@ -12246,12 +12092,8 @@ A `test` block is a named test. It lives in the module it tests, so it can call 
 Clamp(x: int, lo: int, hi: int): int
     requires lo <= hi
 {
-    if x < lo {
-        return lo
-    }
-    if x > hi {
-        return hi
-    }
+    if x < lo { return lo }
+    if x > hi { return hi }
     return x
 }
 
@@ -12272,7 +12114,7 @@ test "prints" (sys: &System) {
 $ mk test clamp.mk
 PASS main "clamp inside"
 FAIL main "clamp above": panic (exit 101)
-    panic: assert at clamp.mk:19:5: Clamp(50, 0, 10) == 11
+    panic: assert at clamp.mk:15:5: Clamp(50, 0, 10) == 11
       left:  10
       right: 11
     backtrace:
@@ -12485,8 +12327,8 @@ In the tables below, the Code column is what the compiler reports for the habit.
 | `unreachable` | `Panic("unreachable")` | E0201 |
 | `usize`, `isize` | `int` | E1221, E0201 |
 | `P{x: 1}`, `P { x: 1 }`, `{1, 2}`, `.{ .x = 1 }` | `P(x: 1, y: 2)`: a struct literal names its fields in parentheses ([literals](#array-record-and-struct-literals)) | E0101 |
-| `"{}"` or `"%d"` in a format string | A named hole, `"{x}"` with the record `(x)` ([printing](#printing)) | E0706 |
-| `a + b` on strings | `try arena.Fmt("{a}{b}", (a, b))`, or `Push` onto a `Text` | E0308 |
+| `"{}"` or `"%d"` in a format string | A named hole: `"{x}"` reads `x` in scope ([printing](#printing)) | E0706 |
+| `a + b` on strings | `try arena.Fmt("{a}{b}")`, or `Push` onto a `Text` | E0308 |
 
 The same function, written out of habit and in Mk:
 
@@ -12529,7 +12371,7 @@ Sum(xs: []int): int {
 | `typedef int Id;` | `type Id = int` ([type aliases](#type-aliases)) | E0101 |
 | `exit(1)` | Return the status from `Main` (`Main(sys: &System): int`), or `proc.Exit(1)` | E0201 |
 | `malloc`, `free` | An arena, or `Box[T].New(a, x)` and `b.Free(a)` ([memory](std/README.md#3-memory-allocators-and-arenas)) | E0201, E0207 |
-| `printf` | `sys.Print("{x}\n", (x))` ([printing](#printing)) | E0201 |
+| `printf` | `sys.Print("{x}\n")` ([printing](#printing)) | E0201 |
 | `char *s` | `str` for text, `[]u8` for bytes. A `char` is one Unicode scalar | E0102, E0101 |
 | An error code or `errno` | An error set and `E!T` ([section 9](#9-errors)) | |
 | Unsigned overflow that wraps | `+%`, `-%`, `*%`. Plain `+` panics on overflow | |
@@ -12569,9 +12411,7 @@ Name(c: Color): str {
 // NULL becomes an optional: ?int is an int or none.
 Find(xs: []int, v: int): ?int {
     for i in 0..xs.Len() { // for (i = 0; i < n; i++)
-        if xs[i] == v {
-            return some(i)
-        }
+        if xs[i] == v { return some(i) }
     }
     return none
 }
@@ -12591,8 +12431,8 @@ export Main(sys: &System): WriteError!void {
     b := Cast[u8](x - 100) // (unsigned char)(x - 100), checked
     h: u32 = 4000000000
     wrapped := h +% h // unsigned arithmetic that wraps on purpose
-    c := Name(Color.Green)
-    try sys.Print("{a} {big} {at} {n} {b} {wrapped} {c}\n", (a, big, at, n, b, wrapped, c))
+    c := Name(.Green)
+    try sys.Print("{a} {big} {at} {n} {b} {wrapped} {c}\n")
 }
 ```
 
@@ -12613,7 +12453,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     b := try Box[Node].New(a, Node(value: 7)) // malloc, and a check for NULL
     v := b.Ref().value
     b.Free(a) // free
-    try sys.Print("{v}\n", (v))
+    try sys.Print("{v}\n")
 }
 ```
 
@@ -12701,7 +12541,7 @@ export Main(sys: &System): Empty|OutOfMemory|WriteError!void {
     try ages.Set("ada", 36)
     for i, x in list { // for i, x := range list
         if i == 2 {
-            try sys.Print("list[{i}] = {x}\n", (i, x))
+            try sys.Print("list[{i}] = {x}\n")
         }
     }
     sq := Square(side: 3)
@@ -12716,7 +12556,7 @@ export Main(sys: &System): Empty|OutOfMemory|WriteError!void {
     if v := ages.Get(&key) { // v, ok := ages["ada"]
         age = *v
     }
-    try sys.Print("{lo} {hi} {age} {p} {ar} {n}\n", (lo, hi, age, p, ar, n))
+    try sys.Print("{lo} {hi} {age} {p} {ar} {n}\n")
 }
 ```
 
@@ -12789,7 +12629,7 @@ Move `Area` into `impl Shape for Tile { Area(&self): int { ... } }`, in place of
 | `.unwrap_or(x)` | `e else { x }` ([`else`](#else)) | E0203 |
 | `.unwrap()`, `.expect("...")` | `.Must()` | E1221 |
 | `.clone()` | A plain value copies; `try arena.Dup(s)` copies text | E1221 |
-| `.to_string()`, `format!` | `try arena.Fmt("{x}", (x))` | E1221 |
+| `.to_string()`, `format!` | `try arena.Fmt("{x}")` | E1221 |
 | `println!`, `vec!` | `sys.Print(...)`, `List` | E1221 |
 | `Vec`, `String`, `HashMap` | `List`, `Text`, `Map` | E1221 |
 | `Rc`, `Arc` | `sync.Shared` | E1221 |
@@ -12847,18 +12687,18 @@ First(xs: []int): ?int { // Option<i64>
 }
 
 export Main(sys: &System): WriteError!void {
-    shapes: [2]Shape = [Shape.Circle(r: 1.0), Shape.Rect(w: 2.0, h: 3.0)]
+    shapes: [2]Shape = [.Circle(r: 1.0), .Rect(w: 2.0, h: 3.0)]
     t := Total(shapes[..])
     nums: [3]int = [4, 5, 6]
     if n := First(nums[..]) { // if let Some(n) = first(&nums)
-        try sys.Print("first {n}\n", (n))
+        try sys.Print("first {n}\n")
     }
     f := First(nums[..0]) else { -1 } // .unwrap_or(-1)
     l := Longest("ferris", "gopher")
     a := Person(name: "ada", age: 36)
     b := a           // Person is plain: a copy, not a move
     same := a.Eq(&b) // a == b
-    try sys.Print("{t} {f} {l} {same}\n", (t, f, l, same))
+    try sys.Print("{t} {f} {l} {same}\n")
 }
 ```
 
@@ -12911,7 +12751,7 @@ first.mk:3:15: E1221 foreign-name: `?int` has no member `unwrap`: Mk spells it `
 | `@panic("x")` | `Panic("x")` | E0101 |
 | `undefined` | `var x: T`, assigned before its first read | E0201 |
 | `for (xs) \|x\|`, `for (xs, 0..) \|x, i\|` | `for x in xs`, `for i, x in xs` | E0101 |
-| `std.debug.print("{}", .{x})` | `sys.Print("{x}\n", (x))` | E0101 |
+| `std.debug.print("{}", .{x})` | `sys.Print("{x}\n")` | E0101 |
 | An `Allocator` parameter and `defer list.deinit()` | `&Arena` or `&Alloc`. A `List` lives in an arena and needs no release | |
 | `[]const u8` | `str` for text, `[]u8` for bytes | E0102, E0101 |
 | `+%`, `-%`, `*%` | The same | |
@@ -12931,9 +12771,7 @@ Digits(s: str): ParseError!int { // fn digits(s: []const u8) ParseError!i64
     for b in s.AsBytes() { // for (s) |b|
         n = n * 10 + int(b - b'0')
     }
-    if n > 999 {
-        fail TooBig(n: n)
-    }
+    if n > 999 { fail TooBig(n) }
     return n
 }
 
@@ -12946,9 +12784,7 @@ Repeat(const times: int, x: int): int { // comptime times: i64
 }
 
 Lookup(xs: []int, i: int): ?int {
-    if i < xs.Len() {
-        return some(xs[i])
-    }
+    if i < xs.Len() { return some(xs[i]) }
     return none // null
 }
 
@@ -12963,7 +12799,7 @@ Build(a: &Arena, n: int): OutOfMemory!List[int] from a { // the allocator is a p
 export Main(sys: &System): OutOfMemory|WriteError!void {
     d := Digits("42") else { 0 } // digits("42") catch 0
     e := Digits("") else e {     // catch |e|
-        try sys.Print("error: {e}\n", (e))
+        try sys.Print("error: {e}\n")
         0
     }
     x: i64 = 70
@@ -12972,7 +12808,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     sq := try Build(sys.arena, 4)
     v := Lookup(sq[..], 2) else { -1 } // lookup(...) orelse -1
     w := Lookup(sq[..], 3).Must()      // .?
-    try sys.Print("{d} {e} {small} {r} {v} {w}\n", (d, e, small, r, v, w))
+    try sys.Print("{d} {e} {small} {r} {v} {w}\n")
 }
 ```
 

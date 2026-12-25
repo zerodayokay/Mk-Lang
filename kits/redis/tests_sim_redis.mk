@@ -498,7 +498,7 @@ test "SIM mid-flight cancellation taints connection with DirtyConn" (sys: &Syste
         }
         Assert(cl.IsDirty())
         cl.Ping(io) else e {
-            if !(e is DirtyConn) { Assert(false) }
+            Assert(e is DirtyConn)
         }
 
         srv.Cancel()
@@ -571,7 +571,7 @@ test "SIM concurrent multi-task Pool bounds connections, reuses idle, and discar
                     Assert(false)
                 }
                 err(e) {
-                    if !(e is PoolExhausted) { Assert(false) }
+                    Assert(e is PoolExhausted)
                 }
             }
             c3.Discard()

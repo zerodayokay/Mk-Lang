@@ -117,7 +117,7 @@ FaultCheckpoint(a: &Arena, world: mut sim.Sim, op: sim.Op): StoreError!void {
 
 FaultMatrix(a: &Arena, world: mut sim.Sim): StoreError!Ledger {
     try Bootstrap(a, world.Io())
-    for op in [sim.Op.Open, .Write, .Sync] {
+    for op in [sim.Op.Open, sim.Op.Write, sim.Op.Sync] {
         try FaultCommit(a, world, op)
         try FaultCheckpoint(a, world, op)
     }

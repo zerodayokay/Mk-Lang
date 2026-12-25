@@ -346,9 +346,11 @@ A plain element can be read and appended in one call. The copy is made before `P
 // verdict: ok
 export Main(sys: &System): OutOfMemory!void {
     var xs := List[int].New(sys.arena)
-    try xs.Push(7)
-    try xs.Push(xs[0])
-    try xs.Push(xs[0] + xs.Len())
+    try {
+        xs.Push(7)
+        xs.Push(xs[0])
+        xs.Push(xs[0] + xs.Len())
+    }
     Assert(xs[1] == 7 && xs[2] == 9)
 }
 ```
@@ -580,9 +582,7 @@ These are not:
 // verdict: ok
 // IsSome, IsNone and a default from an else block
 Port(given: ?int): int {
-    if given.IsNone() {
-        return 8080
-    }
+    if given.IsNone() { return 8080 }
     return given else { 0 }
 }
 
@@ -608,7 +608,7 @@ A module's own error set adds these where its calls can return them, as `fs.Erro
 
 ## Formatting and printing
 
-`Print(w, f, args)` writes the format string `f` to a `Writer`, filling each hole from the record `args`. The format is checked at compile time. `Print` is O(output) and allocates nothing. The record must be plain, so a `List` or another value that is not plain goes in by reference, `(names: &names)` (E0701 otherwise).
+`Print(w, f, args)` writes the format string `f` to a `Writer`, filling each hole from the record `args` or, when the format is a literal in the call, from a [name in scope](#names-in-holes). The format is checked at compile time. `Print` is O(output) and allocates nothing. The record must be plain, so a `List` or another value that is not plain goes in by reference, `(names: &names)` (E0701 otherwise).
 
 | Task | Use |
 |---|---|
@@ -635,7 +635,7 @@ struct P {
 error Bad(p: P)
 
 ShowBad(sys: &System, e: Bad) {
-    sys.Print("{e}\n", (e)) else {} // <- E0706
+    sys.Print("{e}\n") else {} // <- E0706
 }
 ```
 
@@ -665,7 +665,7 @@ struct Secret {
 
 impl Format for Secret {
     Format(&self, w: mut Writer): WriteError!void {
-        try Print(w, "{id}", (id: self.id))
+        try Print(w, "{self.id}")
     }
 }
 
@@ -682,7 +682,7 @@ struct Part {
 }
 
 Show(sys: &System, p: Part): WriteError!void {
-    try sys.Print("{p}\n", (p)) // <- E0706
+    try sys.Print("{p}\n") // <- E0706
 }
 ```
 
@@ -707,9 +707,11 @@ Bump(n: mut int): int {
 export Main(sys: &System): WriteError|OutOfMemory!void {
     r := Row(name: "a.mk", line: 7)
     var n := 5
-    try sys.Print("{r.name}:{r.line:03} of {Limit}\n")
-    try sys.Print("{r.name}: {size} bytes\n", (size: r.name.Len())) // the record is for expressions
-    try sys.Print("{n} {m}\n", (m: Bump(mut n)))                    // the old n
+    try {
+        sys.Print("{r.name}:{r.line:03} of {Limit}\n")
+        sys.Print("{r.name}: {size} bytes\n", (size: r.name.Len())) // the record is for expressions
+        sys.Print("{n} {m}\n", (m: Bump(mut n)))                    // the old n
+    }
     line := try sys.arena.Fmt("[{r.line:>4}]")
     try sys.Print("{line}\n")
 }
@@ -763,15 +765,17 @@ An `align` or a `0` needs a width. There is no `?`, `#` or `e` spec: `derive.For
 // verdict: reject E0706
 // + and 0 are for numbers, .N for floats, a radix for integers, and a width is 1 to 255; a brace is no fill
 Specs(w: mut Writer, name: str, n: int, x: f64): WriteError!void {
-    try Print(w, "{name:+}\n", (name))   // <- E0706
-    try Print(w, "{name:05}\n", (name))  // <- E0706
-    try Print(w, "{n:.2}\n", (n))        // <- E0706
-    try Print(w, "{x:x}\n", (x))         // <- E0706
-    try Print(w, "{n:+x}\n", (n))        // <- E0706
-    try Print(w, "{n:256}\n", (n))       // <- E0706
-    try Print(w, "{n:<05}\n", (n))       // <- E0706
-    try Print(w, "{n:?}\n", (n))         // <- E0706
-    try Print(w, "{name:{>5}\n", (name)) // <- E0706
+    try {
+        Print(w, "{name:+}\n")   // <- E0706
+        Print(w, "{name:05}\n")  // <- E0706
+        Print(w, "{n:.2}\n")     // <- E0706
+        Print(w, "{x:x}\n")      // <- E0706
+        Print(w, "{n:+x}\n")     // <- E0706
+        Print(w, "{n:256}\n")    // <- E0706
+        Print(w, "{n:<05}\n")    // <- E0706
+        Print(w, "{n:?}\n")      // <- E0706
+        Print(w, "{name:{>5}\n") // <- E0706
+    }
 }
 ```
 
@@ -815,7 +819,7 @@ Run(sys: &System): WriteError!void {
     try sys.PrintErr("{n} warnings\n", (n: 0))
     var out := sys.Stdout()
     try Note(mut out, "ready\n")
-    var lg := log.Logger.New(mut out, log.Level.Info)
+    var lg := log.Logger.New(mut out, .Info)
     try lg.Info("listening")
 }
 ```
@@ -882,7 +886,7 @@ Use an input limit even when the source has no known size. The result borrows th
 export Main(sys: &System): ReadError|OutOfMemory|WriteError!void {
     var input := sys.Stdin()
     data := try input.ReadBounded(sys.arena, 1 << 20) else {
-        try sys.PrintErr("input exceeds 1 MiB\n", ())
+        try sys.PrintErr("input exceeds 1 MiB\n")
         return
     }
     try sys.Print("{n} bytes\n", (n: data.Len()))
@@ -1039,21 +1043,19 @@ export Main(sys: &System): OutOfMemory|ParseError|WriteError!void {
     var keys := Text.New(sys.arena)
     for line in Input.Lines() { // \n and \r\n both end a line
         entry := line.Trim()
-        if entry.Len() == 0 || entry.StartsWith("#") {
-            continue
-        }
-        eq := entry.Find("=") else { continue } // none when there is no "="
+        if entry.Len() == 0 || entry.StartsWith("#") { continue }
+        eq := entry.Find("=") else continue // none when there is no "="
         key := entry[..eq].Trim()
         value := entry[eq + 1..].Trim()
         if key == "port" {
             port := try value.ParseInt()
-            try sys.Print("port {p} (next {n})\n", (p: port, n: port + 1))
+            try sys.Print("port {port} (next {n})\n", (n: port + 1))
         } else if key == "ratio" {
             r := try value.ParseFloat()
-            try sys.Print("ratio {r} = {pct:.1}%\n", (r, pct: r * 100.0))
+            try sys.Print("ratio {r} = {pct:.1}%\n", (pct: r * 100.0))
         } else {
             shout := try value.ToUpper(sys.arena)
-            try sys.Print("{key}: {shout}\n", (key, shout))
+            try sys.Print("{key}: {shout}\n")
         }
         if keys.Len() > 0 {
             try keys.Push(", ")
@@ -1061,12 +1063,12 @@ export Main(sys: &System): OutOfMemory|ParseError|WriteError!void {
         try keys.Push(key)
     }
     joined := try keys.Str().Replace(sys.arena, ", ", " | ")
-    try sys.Print("keys: {joined}\n", (joined))
+    try sys.Print("keys: {joined}\n")
     var n := 0
     for _ in "a,,b".Split(",") { // empty pieces are kept
         n += 1
     }
-    try sys.Print("pieces: {n}, words: {w}\n", (n, w: WordCount("  one two\tthree ")))
+    try sys.Print("pieces: {n}, words: {w}\n", (w: WordCount("  one two\tthree ")))
 }
 ```
 
@@ -1093,9 +1095,7 @@ error BadHex(at: int)
 
 // ParseHex reads 1 to 8 hex digits, and reports where the text goes wrong.
 ParseHex(s: str): BadHex!u32 {
-    if s.Len() == 0 {
-        fail BadHex(at: 0)
-    }
+    if s.Len() == 0 { fail BadHex(at: 0) }
     var v: u32 = 0
     for i in 0..s.Len() {
         digit := ascii.HexValue(s.Byte(i)) else fail BadHex(at: i)
@@ -1117,20 +1117,20 @@ PutU32(out: mut []u8, v: u32) {
 export Main(sys: &System): WriteError!void {
     for text in ["1F4a0", "12é4", "", "123456789"] {
         v := ParseHex(text) else e {
-            try sys.Print("{text}: {e}\n", (text, e))
+            try sys.Print("{text}: {e}\n")
             continue
         }
         var bytes: [4]u8 = [0; 4]
         PutU32(mut bytes, v)
-        try sys.Print("{text}: {v} {b}\n", (text, v, b: bytes[..]))
+        try sys.Print("{text}: {v} {b}\n", (b: bytes[..]))
     }
 
     word := "né"
     for c in word.Scalars() { // two characters
-        try sys.Print("{c} ", (c))
+        try sys.Print("{c} ")
     }
     for b in word.AsBytes() { // three bytes
-        try sys.Print("{b} ", (b))
+        try sys.Print("{b} ")
     }
     try sys.Print("\n")
 }
@@ -1159,23 +1159,25 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         try xs.Push(x)
     }
     xs.Sort(fn(a: &int, b: &int): bool { return *a < *b })
-    try sys.Print("sorted {xs}\n", (xs: &xs))
+    try sys.Print("sorted {xs}\n")
 
     at := xs.Search(&20, fn(e: &int, k: &int): bool { return *e < *k })
-    try xs.Insert(at, 20) // the place Search found keeps the list sorted
-    try sys.Print("insert 20 at {at}: {xs}\n", (at, xs: &xs))
-    try sys.Print("has 7: {h}, index of 25: {i}\n", (h: xs.Has(&7), i: xs.Index(&25)))
+    try {
+        xs.Insert(at, 20) // the place Search found keeps the list sorted
+        sys.Print("insert 20 at {at}: {xs}\n")
+        sys.Print("has 7: {h}, index of 25: {i}\n", (h: xs.Has(&7), i: xs.Index(&25)))
+    }
 
     var words := ["pear", "fig", "apple", "kiwi", "plum"]
     try words.SortStable(sys.heap.Alloc(), fn(a: &str, b: &str): bool { return a.Len() < b.Len() })
     try sys.Print("by length {w}\n", (w: words[..])) // equal lengths keep their order
 
     for piece in xs.Chunks(4) { // the last piece is shorter
-        try sys.Print("chunk {piece}\n", (piece))
+        try sys.Print("chunk {piece}\n")
     }
     xs.Reverse()
     last := xs.Pop() else { 0 }
-    try sys.Print("reversed, popped {last}: {xs}, get 9: {g}\n", (last, xs: &xs, g: xs.Get(9)))
+    try sys.Print("reversed, popped {last}: {xs}, get 9: {g}\n", (g: xs.Get(9)))
 }
 ```
 
@@ -1247,15 +1249,15 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     }
     lens.Sort(fn(a: &int, b: &int): bool { return *a < *b })
     for n in lens[..] {
-        group := by_len.Get(&n) else { continue }
-        try sys.Print("{n}: {group}\n", (n, group))
+        group := by_len.Get(&n) else continue
+        try sys.Print("{n}: {group}\n")
     }
     try sys.Print(
         "{u} lengths, has dog: {d}, has fox: {f}\n",
         (u: by_len.Len(), d: seen.Has(&"dog"), f: seen.Has(&"fox")),
     )
     if old := try by_len.Replace(1, List[str].New(sys.arena)) { // the old value comes back
-        try sys.Print("replaced {old}\n", (old: &old))
+        try sys.Print("replaced {old}\n")
     }
 }
 ```
@@ -1299,12 +1301,12 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     onerr ids.Free(a)
     try ids.Extend(a, [3, 1, 2][..])
     ids.Sort(fn(x: &int, y: &int): bool { return *x < *y })
-    try sys.Print("ids {ids}\n", (ids: &ids))
+    try sys.Print("ids {ids}\n")
     ids.Free(a)
     b := try Box[int].New(a, 41)
     var n := b.Take(a) // gives the value back and frees the box
     n += 1
-    try sys.Print("boxed {n}\n", (n))
+    try sys.Print("boxed {n}\n")
 }
 ```
 
@@ -1335,10 +1337,10 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     try sys.Print("{a:<8}|{b:>5}|{c:>8}\n", (a: "name", b: "qty", c: "price"))
     for it in items {
         // a hole names a field path; Item itself has no Format
-        try sys.Print("{it.name:.<8}|{it.qty:5}|{it.price:8.2}\n", (it))
+        try sys.Print("{it.name:.<8}|{it.qty:5}|{it.price:8.2}\n")
     }
     flags := 0x2A
-    try sys.Print("{flags:08b} {flags:x} {flags:#>4X} {flags:o} {m:^7}|\n", (flags, m: "mid"))
+    try sys.Print("{flags:08b} {flags:x} {flags:#>4X} {flags:o} {m:^7}|\n", (m: "mid"))
     try sys.Print(
         "{a} {b} {c} {d} {e:.0} {f:.0}\n",
         (a: 0.1 + 0.2, b: 1e21, c: 0.00001, d: 2.5e-3, e: 0.5, f: 1.5),
@@ -1352,14 +1354,13 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     port: ?int = some(8080)
     missing: ?int = none
     var names := List[str].New(sys.arena)
-    try names.Push("ann")
-    try names.Push("bo")
-    try sys.Print(
-        "{port} {missing} {names} {e} {{literal}}\n",
-        (port, missing, names: &names, e: NotFound(id: 3)),
-    )
+    try {
+        names.Push("ann")
+        names.Push("bo")
+        sys.Print("{port} {missing} {names} {e} {{literal}}\n", (e: NotFound(id: 3)))
+    }
     s := try sys.arena.Fmt("{n} items", (n: names.Len())) // a str in the arena
-    try sys.Print("{s}\n", (s))
+    try sys.Print("{s}\n")
     try sys.Print("done\n") // no holes, no record
 }
 ```
@@ -1386,8 +1387,8 @@ done
 // verdict: ok
 // Report writes a small report to any Writer: a file, a socket, stdout or a Text.
 Report(w: mut Writer, title: str, n: int): WriteError!void {
-    try Print(w, "== {title} ==\n", (title))
-    try Print(w, "{n} records\n", (n))
+    try Print(w, "== {title} ==\n")
+    try Print(w, "{n} records\n")
 }
 
 export Main(sys: &System): ReadError|OutOfMemory|WriteError!void {
@@ -1396,17 +1397,15 @@ export Main(sys: &System): ReadError|OutOfMemory|WriteError!void {
     var lines := 0
     for line := try r.Line(sys.arena) { // none at the end; \n and \r\n are stripped
         lines += 1
-        try sys.Print("line {lines}: {line}\n", (lines, line))
+        try sys.Print("line {lines}: {line}\n")
     }
 
     var parts := Reader.Of("a;bb;ccc".AsBytes())
     var buf: [8]u8 = [0; 8]
     for {
         n := try parts.Until(0x3B, mut buf[..]) // up to and including ';', never past it
-        if n == 0 {
-            break
-        }
-        try sys.Print("piece of {n} bytes\n", (n))
+        if n == 0 { break }
+        try sys.Print("piece of {n} bytes\n")
     }
 
     var t := Text.New(sys.arena)
@@ -1490,7 +1489,7 @@ sum of squares: 385
 // verdict: ok
 // Label builds a str in the caller's arena; the result borrows it.
 Label(a: &Arena, id: int, name: str): OutOfMemory!str from a {
-    return try a.Fmt("#{id} {name}", (id, name))
+    return try a.Fmt("#{id} {name}")
 }
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
@@ -1504,13 +1503,13 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         if label.Len() > longest {
             longest = label.Len()
         }
-        try sys.Print("{label}: {n} slots\n", (label, n: squares.Len()))
+        try sys.Print("{label}: {n} slots\n", (n: squares.Len()))
         scratch.Reset() // ends every loan: label and squares are gone
     }
     kept := try sys.arena.Dup("kept for the whole run") // sys.arena lives as long as the program
     p := try sys.arena.Put(41)
     *p += 1
-    try sys.Print("{kept}, {p}, longest label {longest}\n", (kept, p: *p, longest))
+    try sys.Print("{kept}, {p}, longest label {longest}\n", (p: *p))
 }
 ```
 
@@ -1536,7 +1535,7 @@ Calls that nest, each needing scratch memory for its own duration, share one are
 Digits(scratch: &Arena, n: int): OutOfMemory!int {
     var frame := try Arena.NewIn(scratch.Alloc())
     defer frame.Free()
-    s := try frame.Fmt("{n}", (n))
+    s := try frame.Fmt("{n}")
     return s.Len()
 }
 
@@ -1562,7 +1561,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     defer scratch.Free()
     for _ in 0..3 {
         n := try Sum(&scratch, 3)
-        try sys.Print("{n}\n", (n))
+        try sys.Print("{n}\n")
     }
 }
 ```
@@ -1587,7 +1586,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     for x in xs.IterMut() {
         *x *= 10
     }
-    try sys.Print("list: {xs}\n", (xs: &xs))
+    try sys.Print("list: {xs}\n")
 
     a := sys.heap.Alloc()
     var counts := TextMap[int].New(a)

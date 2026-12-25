@@ -21,7 +21,7 @@ Or declare it in `pkg.mk`:
 ```mk
 const Package = pkg.Package(
     name: "app",
-    mk: "0.14",
+    mk: "0.16",
     bins: [pkg.Bin(name: "app", root: "src", subsystem: "console")],
     deps: [pkg.Dep(name: "mssql", kit: "mssql")],
 )
@@ -57,7 +57,12 @@ QueryTcpTls(h: &Heap, a: &Arena, io: Io): mssql.Error!i64 {
     var conn := try mssql.ConnectUrl(h, a, io, url)
     defer conn.Close(io)
 
-    row := try conn.QueryOne(a, io, "SELECT CAST(COUNT(*) AS BIGINT) FROM sys.databases", &mssql.NoParams)
+    row := try conn.QueryOne(
+        a,
+        io,
+        "SELECT CAST(COUNT(*) AS BIGINT) FROM sys.databases",
+        &mssql.NoParams,
+    )
     return try row.I64(0)
 }
 ```
@@ -175,7 +180,13 @@ Use `Conn.Stream` or `Tx.Stream` for reports, and `Conn.StreamProc` for a stored
 import mssql
 
 export Report(c: mut mssql.Conn, meta: &Arena, scratch: mut Arena, io: Io): mssql.Error!int {
-    var stream := try c.Stream(meta, io, "SELECT id FROM invoice ORDER BY id", &mssql.NoParams, 65536)
+    var stream := try c.Stream(
+        meta,
+        io,
+        "SELECT id FROM invoice ORDER BY id",
+        &mssql.NoParams,
+        65536,
+    )
     defer stream.Close()
     var count := 0
     for {

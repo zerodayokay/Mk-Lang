@@ -68,13 +68,13 @@ test "fs.WriteAtomic creates, replaces and leaves no temporary files behind" (sy
     Assert(count == 1)
     // Error paths: empty path and missing parent directory.
     WriteAtomic(&ar, sys.io, "", "x".AsBytes()) else e {
-        if !(e is InvalidPath) { Assert(false) }
+        Assert(e is InvalidPath)
     }
     missing := TestJoinPath(&ar, dir, "no-such-dir/file.txt").Must()
     var failed := false
     WriteAtomic(&ar, sys.io, missing, "x".AsBytes()) else e {
         failed = true
-        if !(e is NotFound) { Assert(false) }
+        Assert(e is NotFound)
     }
     Assert(failed)
 }

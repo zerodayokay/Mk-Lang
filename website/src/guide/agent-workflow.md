@@ -22,9 +22,7 @@ struct Flags {
 gen cli.Args(Flags)
 
 Pick[T: Plain](extra: bool, small: T, large: T): T {
-    if extra {
-        return large
-    }
+    if extra { return large }
     return small
 }
 
@@ -41,7 +39,7 @@ export Main(sys: &System): cli.Error|WriteError!void {
     n := Pick(flags.extra, 2, 4)
     label := Pick(flags.extra, "small", "large")
     items := [2, 3, 5, 7]
-    try sys.Print("{label} {cost}\n", (label, cost: Price(items[..n])))
+    try sys.Print("{label} {cost}\n", (cost: Price(items[..n])))
 }
 
 test "price" {
@@ -65,8 +63,8 @@ The report has `version: 1`, `phase: "flow"` and `omitted: 0`. Read the first en
 |---|---|---|
 | `code` | `E0404` | Look up the [assignment rule](/reference/errors#e0404) |
 | `root` | `1` | The first diagnostic is its own cause. Group other entries with this root before editing |
-| `at` | Line 20, column 9 | The loop tries to change `total` here |
-| `facts.declared_at` | `order.mk:18:5` | This is the declaration that needs changing |
+| `at` | Line 18, column 9 | The loop tries to change `total` here |
+| `facts.declared_at` | `order.mk:16:5` | This is the declaration that needs changing |
 | `fixes[0].class` | `proven` | Mk can apply the edit and recheck it |
 
 Diagnostic positions start at one. Columns count bytes. If several errors share a root, fix that cause first and run the check again. A clean phase can uncover errors in the next one.

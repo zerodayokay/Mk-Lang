@@ -39,7 +39,7 @@ test "count words" {
 
 export Main(sys: &System): WriteError!void {
     n := CountWords("one  two three")
-    try sys.Print("{n} words\n", (n))
+    try sys.Print("{n} words\n")
 }
 ```
 

@@ -91,7 +91,7 @@ RunScale(a: &Arena, io: Io, dev: mut gpu.Device, input: []f32): gpu.Error![]f32 
     cp.End()
     try enc.Submit()
 
-    out := a.Slice[f32](input.Len()) else { fail OutOfMemory }
+    out := a.Slice[f32](input.Len()) else fail OutOfMemory
     try dev.ReadTyped(io, &out_buf, 0, out)
     return out[..]
 }
@@ -142,8 +142,8 @@ MakeTriPipeline(io: Io, dev: mut gpu.Device): gpu.Error!gpu.RenderPipeline {
     layout := try dev.NewPipelineLayout(no_groups[..], int(vs_cs.immediate_size), "tri_pl")
     defer layout.Close(dev)
 
-    vbufs := [gpu.VertexLayoutOf[VertexIn](gpu.StepMode.Vertex)]
-    targets := [gpu.ColorOf(gpu.TextureFormat.Rgba8Unorm)]
+    vbufs := [gpu.VertexLayoutOf[VertexIn](.Vertex)]
+    targets := [gpu.ColorOf(.Rgba8Unorm)]
     var pd := gpu.DefaultRenderPipeline
     pd.vertex_layouts = vbufs[..]
     pd.targets = targets[..]

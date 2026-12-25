@@ -65,7 +65,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     doc := "Human comment.\njson: \"user_id\", optional\n"
     match codegen.Directive(doc, "json") {
         some(dir) {
-            try sys.Print("{s} {p} {id} [{dir}]\n", (s, p, id, dir))
+            try sys.Print("{s} {p} {id} [{dir}]\n")
         }
         none {}
     }

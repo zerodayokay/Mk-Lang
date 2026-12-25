@@ -50,13 +50,15 @@ type carried struct {
 }
 
 // normalBody is b as text in the normal form above.
-func normalBody(p *mir.Printer, b *mir.Body) string {
+// formats says which functions of Print's shape only format their record
+// (onlyFormats); in a call to another the names of the fields count.
+func normalBody(p *mir.Printer, b *mir.Body, formats func(types.ItemID) bool) string {
 	raw := withoutSites(p.Print(b))
 	n, ok := newBodyLines(raw, b)
 	if !ok {
 		return raw // a line that does not stand for one statement: compare as printed
 	}
-	n.p = p
+	n.p, n.formats = p, formats
 	n.formatRecords()
 	n.formatTables()
 	cand := n.carriers()
@@ -74,13 +76,14 @@ func normalBody(p *mir.Printer, b *mir.Body) string {
 
 // bodyLines is a printed body, its statements and terminators by block.
 type bodyLines struct {
-	p      *mir.Printer
-	b      *mir.Body
-	head   string
-	lets   []string
-	blocks [][]string // the statements, then the terminator
-	labels []string
-	excl   []bool // locals ever borrowed as mut
+	p       *mir.Printer
+	formats func(types.ItemID) bool
+	b       *mir.Body
+	head    string
+	lets    []string
+	blocks  [][]string // the statements, then the terminator
+	labels  []string
+	excl    []bool // locals ever borrowed as mut
 }
 
 func newBodyLines(raw string, b *mir.Body) (*bodyLines, bool) {

@@ -23,7 +23,7 @@ test "Tx commits, rolls back and abandons, and shows what SQLite ended itself" (
     db := Open(sys.arena, sys.io, ":memory:").Must()
     defer db.Close()
     db.Exec(sys.io, "CREATE TABLE t(x INTEGER UNIQUE)").Must()
-    for kind in [TxKind.Deferred, .Immediate, .Exclusive] {
+    for kind in [TxKind.Deferred, TxKind.Immediate, TxKind.Exclusive] {
         before := Rows(sys.arena, sys.io, &db)
         {
             tx := db.BeginTx(sys.io, kind).Must()
@@ -191,7 +191,7 @@ test "Settings reads back every journal mode and flush level that is in force" (
         db.Exec(io, sys.arena.Fmt("PRAGMA journal_mode = {m.name}").Must()).Must()
         Assert(db.Settings(io).Must().journal == m.mode)
     }
-    levels := [SyncLevel.Off, .Normal, .Full, .Extra]
+    levels := [SyncLevel.Off, SyncLevel.Normal, SyncLevel.Full, SyncLevel.Extra]
     for i, level in levels {
         db.Exec(io, sys.arena.Fmt("PRAGMA synchronous = {i}").Must()).Must()
         got := db.Settings(io).Must()

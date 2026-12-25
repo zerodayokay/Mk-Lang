@@ -36,7 +36,7 @@ test "Config file obeys the byte cap before parsing and closes on errors" (sys: 
         }
     }
     lim.bytes = data.Len()
-    for op in [sim.Op.Open, .Read] {
+    for op in [sim.Op.Open, sim.Op.Read] {
         s.FailNext(op, .Denied)
         _ = Read(a, s.Io(), path, lim) else e {
             Assert(e is fs.Denied)

@@ -15,7 +15,7 @@ Or declare it in `pkg.mk`:
 ```mk
 const Package = pkg.Package(
     name: "global_app",
-    mk: "0.14",
+    mk: "0.16",
     bins: [pkg.Bin(name: "global_app", root: "src", subsystem: "console")],
     deps: [pkg.Dep(name: "intl", kit: "intl")],
 )
@@ -74,7 +74,7 @@ export Main(sys: &System): locale.InvalidLocale|OutOfMemory|WriteError!void {
         }
     }
 
-    try sys.Print("{price} | {stamp} | cmp={cmp} | words={words}\n", (price, stamp, cmp, words))
+    try sys.Print("{price} | {stamp} | cmp={cmp} | words={words}\n")
 }
 ```
 

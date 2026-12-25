@@ -521,7 +521,7 @@ test "TDS-Stream refusal at each growing allocation releases storage" (sys: &Sys
                 c.reset_pending = true
                 match c.Stream(&query, io, "ROWS_WIDE", &NoParams, 4096) {
                     err(e) {
-                        if !(e is OutOfMemory) { Assert(false) }
+                        Assert(e is OutOfMemory)
                         Assert(failer.Failed() > 0 && c.IsHealthy() && c.reset_pending)
                         c.Ping(a, io).Must()
                         Assert(!c.reset_pending)

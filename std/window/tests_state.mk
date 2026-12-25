@@ -14,7 +14,7 @@ test "InputState tracks keys, buttons and clears on Focus(false)" (sys: &System)
 
     mods := Zero[Mods]()
     // Keys spanning all four u64 words (codes 1, 65, 105).
-    for k in [Key.KeyA, .F12, .MetaRight] {
+    for k in [Key.KeyA, Key.F12, Key.MetaRight] {
         ev := Event(
             at: now,
             kind: .Key(key: k, layout: k, scancode: 0, down: true, repeat: false, mods),

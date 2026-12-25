@@ -24,7 +24,7 @@ Print each argument with its position.
 // verdict: ok
 export Main(sys: &System): WriteError!void {
     for i, arg in sys.args {
-        try sys.Print("{i}: {arg}\n", (i, arg))
+        try sys.Print("{i}: {arg}\n")
     }
 }
 ```
@@ -58,10 +58,8 @@ export Main(sys: &System): fs.Error|ReadError|OutOfMemory|WriteError!void {
     var n := 0
     for line := try input.Line(sys.arena) { // none at the end ends the loop
         n += 1
-        if line.StartsWith("#") {
-            continue
-        }
-        try sys.Print("{n}: {line}\n", (n, line))
+        if line.StartsWith("#") { continue }
+        try sys.Print("{n}: {line}\n")
     }
     try f.Close(sys.io)
     try fs.Remove(sys.io, "notes.txt")
@@ -94,7 +92,7 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
         _ = line
         n += 1
     }
-    try sys.Print("{n} lines\n", (n))
+    try sys.Print("{n} lines\n")
 }
 ```
 
@@ -119,13 +117,15 @@ import std.fs
 Save(io: Io, path: str, data: []u8): fs.Error!void {
     var f := try fs.Create(io, path)
     onerr f.Abandon()
-    try f.WriteAll(io, data)
-    try f.Sync(io)
-    try f.Close(io)
+    try {
+        f.WriteAll(io, data)
+        f.Sync(io)
+        f.Close(io)
+    }
 }
 ```
 
-- A close can fail, so it is a `try` at the end, not a `defer`.
+- A close can fail, so it is the last line of the `try` block, not a `defer`.
 - `onerr` runs only when the function fails. A failed `Close` leaves `f` open and owned, so `onerr` covers that failure too.
 - `Sync` asks the system to put the data on disk before the close.
 
@@ -147,9 +147,7 @@ FileSha256(a: &Arena, io: Io, path: str): fs.Error|OutOfMemory![32]u8 {
     var h := hash.Sha256State.New()
     for {
         n := try f.Read(io, buf)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         h.Bytes(buf[..n])
     }
     try f.Close(io)
@@ -175,9 +173,7 @@ struct Entry {
 }
 
 ByCount(a: &Entry, b: &Entry): bool {
-    if a.count != b.count {
-        return a.count > b.count
-    }
+    if a.count != b.count { return a.count > b.count }
     return a.word < b.word
 }
 
@@ -199,10 +195,8 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
     text := try fs.ReadText(sys.arena, sys.io, "input.txt")
     entries := try Count(sys.arena, text)
     for i, e in entries {
-        if i == 10 {
-            break
-        }
-        try sys.Print("{word} {count}\n", (word: e.word, count: e.count))
+        if i == 10 { break }
+        try sys.Print("{e.word} {e.count}\n")
     }
 }
 ```
@@ -246,9 +240,7 @@ Parser.Next(mut self): ?str {
     for self.pos < self.src.Len() && self.src.Byte(self.pos) == b' ' {
         self.pos += 1
     }
-    if self.pos == self.src.Len() {
-        return none
-    }
+    if self.pos == self.src.Len() { return none }
     start := self.pos
     for self.pos < self.src.Len() && self.src.Byte(self.pos) != b' ' {
         self.pos += 1
@@ -333,7 +325,7 @@ export Main(sys: &System): regex.Error|ReadError|WriteError!void {
     var input := sys.Stdin()
     for line := try input.Line(sys.arena) {
         if re.IsMatch(line) {
-            try sys.Print("{line}\n", (line))
+            try sys.Print("{line}\n")
         }
     }
 }
@@ -372,7 +364,7 @@ Load(a: &Arena, io: Io, path: str): fs.Error|json.Error!Config from a {
 
 export Main(sys: &System): fs.Error|json.Error|WriteError!void {
     c := try Load(sys.arena, sys.io, "config.json")
-    try sys.Print("{name} on port {port}\n", (name: c.name, port: c.port))
+    try sys.Print("{c.name} on port {c.port}\n")
     var out := sys.Stdout()
     try c.FormatJson(mut out)
 }
@@ -429,7 +421,7 @@ export Main(sys: &System): WriteError!void {
     rows := [Row(name: "bolt", qty: 12, price: 0.25), Row(name: "washer", qty: 300, price: 0.05)]
     try sys.Print("{h:<12}{q:>6}{p:>10}\n", (h: "name", q: "qty", p: "price"))
     for r in rows[..] {
-        try sys.Print("{r.name:<12}{r.qty:>6}{r.price:>10.2}\n", (r))
+        try sys.Print("{r.name:<12}{r.qty:>6}{r.price:>10.2}\n")
     }
 }
 ```
@@ -456,22 +448,24 @@ struct Vec2 {
 
 impl Format for Vec2 {
     Format(&self, w: mut Writer): WriteError!void {
-        try w.Str("(")
-        try self.x.Format(w)
-        try w.Str(", ")
-        try self.y.Format(w)
-        try w.Str(")")
+        try {
+            w.Str("(")
+            self.x.Format(w)
+            w.Str(", ")
+            self.y.Format(w)
+            w.Str(")")
+        }
     }
 }
 
 export Main(sys: &System): WriteError!void {
     p := Vec2(x: 3, y: -1)
-    try sys.Print("p = {p}\n", (p)) // p = (3, -1)
+    try sys.Print("p = {p}\n") // p = (3, -1)
 }
 ```
 
-- `Format` writes the value to a `Writer`. Each write can fail, so each is a `try`.
-- `self.x.Format(w)` prints a field the way a `{x}` hole would.
+- `Format` writes the value to a `Writer`. Each write can fail, so the lines stand in a `try` block.
+- `self.x.Format(w)` prints a field the way a hole would. `try Print(w, "({self.x}, {self.y})")` writes the same bytes in one line.
 
 ## Parse command-line options
 
@@ -500,7 +494,7 @@ export Main(sys: &System): WriteError!void {
         proc.Exit(2)
     }
     for f in opts.files {
-        try sys.Print("{f}\n", (f))
+        try sys.Print("{f}\n")
     }
 }
 ```
@@ -538,9 +532,7 @@ ParsePort(text: str): ConfigError!int {
     for line in text.Lines() {
         n += 1
         if line.StartsWith("port=") {
-            value := line[5..].ParseInt() else {
-                fail BadLine(line: n)
-            }
+            value := line[5..].ParseInt() else fail BadLine(line: n)
             return Trunc[int](value)
         }
     }
@@ -560,34 +552,27 @@ Give each request its own arena and release everything it allocated at once.
 // verdict: ok
 import std.net
 
-Serve(conn: net.Stream, heap: &Heap, io: Io) {
-    defer conn.Close()
-    var arena := Arena.New(heap) else {
-        return
-    }
+Answer(conn: &net.Stream, heap: &Heap, io: Io): net.Error|ReadError|OutOfMemory!void {
+    var arena := try Arena.New(heap)
     defer arena.Free()
     var buf: [4096]u8 = [0; 4096]
     var input := conn.Reader(io, mut buf[..])
-    for {
-        read := input.Line(&arena) else {
-            return
-        }
-        line := read else {
-            return // the client closed the connection
-        }
-        reply := arena.Fmt("{n} bytes\n", (n: line.Len())) else {
-            return
-        }
-        conn.WriteAll(io, reply.AsBytes()) else {
-            return
-        }
+    for line := try input.Line(&arena) { // none when the client closes the connection
+        reply := try arena.Fmt("{n} bytes\n", (n: line.Len()))
+        try conn.WriteAll(io, reply.AsBytes())
         arena.Reset() // frees the line and the reply
     }
+}
+
+Serve(conn: net.Stream, heap: &Heap, io: Io) {
+    defer conn.Close()
+    Answer(&conn, heap, io) else {} // an error ends this connection alone
 }
 ```
 
 - `Reset` frees everything the request allocated, here the line and the reply. It is rejected while any borrow from the arena is still live.
-- `defer arena.Free()` returns the arena's memory to the heap when `Serve` returns.
+- `defer arena.Free()` returns the arena's memory to the heap when `Answer` returns.
+- The steps of `Answer` fail, and `Serve` handles the error once.
 - To serve many connections at once, run `Serve` in a task per connection, as in [Serve each connection in its own task](#serve-each-connection-in-its-own-task).
 
 ## Pass capabilities together in a struct
@@ -602,7 +587,7 @@ struct Ctx {
 }
 
 Greeting(c: &Ctx, name: str): OutOfMemory!str from c.arena {
-    return try c.arena.Fmt("hello {name}", (name))
+    return try c.arena.Fmt("hello {name}")
 }
 ```
 
@@ -653,9 +638,7 @@ MinHeap[T].Push(mut self, x: T into self): OutOfMemory!void {
     var i := self.items.Len() - 1
     for i > 0 {
         parent := (i - 1) / 2
-        if !self.items[i].Less(&self.items[parent]) {
-            break
-        }
+        if !self.items[i].Less(&self.items[parent]) { break }
         self.items.Swap(i, parent)
         i = parent
     }
@@ -683,7 +666,7 @@ struct Lru[K: Plain + Eq, V: Plain] {
 }
 
 Lru[K, V].New(a: &Alloc, capacity: int): Lru[K, V] {
-    return Lru[K, V](capacity: capacity, entries: HeapList[Entry[K, V]].New(a))
+    return Lru[K, V](capacity, entries: HeapList[Entry[K, V]].New(a))
 }
 
 Lru[K, V].Put(mut self, a: &Alloc, e: Entry[K, V] into self): OutOfMemory!void {
@@ -695,9 +678,7 @@ Lru[K, V].Put(mut self, a: &Alloc, e: Entry[K, V] into self): OutOfMemory!void {
 
 Lru[K, V].Get(&self, k: &K): ?&V {
     for e in &self.entries {
-        if e.k.Eq(k) {
-            return some(&e.v)
-        }
+        if e.k.Eq(k) { return some(&e.v) }
     }
     return none
 }
@@ -852,7 +833,7 @@ Filter.Count(&self, xs: []i32): int {
 }
 
 CountAbove(xs: []i32, limit: i32): int {
-    f := Filter(keep: Above, state: Threshold(limit: limit))
+    f := Filter(keep: Above, state: Threshold(limit))
     return f.Count(xs)
 }
 ```
@@ -921,15 +902,9 @@ Echo(conn: net.Stream, io: Io) {
     defer conn.Close()
     var buf: [4096]u8 = [0; 4096]
     for {
-        n := conn.Read(io, mut buf[..]) else {
-            return
-        }
-        if n == 0 {
-            return
-        }
-        conn.WriteAll(io, buf[..n]) else {
-            return
-        }
+        n := conn.Read(io, mut buf[..]) else return
+        if n == 0 { return }
+        conn.WriteAll(io, buf[..n]) else return
     }
 }
 
@@ -959,9 +934,7 @@ import std.net
 import std.proc
 
 Watch(s: &Scope, io: Io) {
-    proc.WaitSignal(io, proc.Signal.Interrupt) else {
-        return
-    }
+    proc.WaitSignal(io, .Interrupt) else return
     s.Cancel()
 }
 
@@ -969,15 +942,9 @@ Echo(conn: net.Stream, io: Io) {
     defer conn.Close()
     var buf: [4096]u8 = [0; 4096]
     for {
-        n := conn.Read(io, mut buf[..]) else {
-            return
-        }
-        if n == 0 {
-            return
-        }
-        conn.WriteAll(io, buf[..n]) else {
-            return
-        }
+        n := conn.Read(io, mut buf[..]) else return
+        if n == 0 { return }
+        conn.WriteAll(io, buf[..n]) else return
     }
 }
 
@@ -987,9 +954,7 @@ export Main(sys: &System): net.Error!void {
     scope s := sys.io.Scope() {
         s.go Watch(&s, sys.io)
         for {
-            conn := listener.Accept(sys.io) else {
-                break
-            }
+            conn := listener.Accept(sys.io) else break
             s.go Echo(conn, sys.io)
         }
         s.Cancel()
@@ -1027,10 +992,10 @@ export Main(sys: &System): WriteError!void {
         s.go StampTask(sys.io, "b.stamp", mut b)
     }
     if e := a {
-        try sys.PrintErr("a.stamp: {e}\n", (e))
+        try sys.PrintErr("a.stamp: {e}\n")
     }
     if e := b {
-        try sys.PrintErr("b.stamp: {e}\n", (e))
+        try sys.PrintErr("b.stamp: {e}\n")
     }
 }
 ```
@@ -1055,32 +1020,26 @@ Bump(a: &Alloc, io: Io, counts: &Mutex[TextMap[int]], word: str): Canceled|OutOf
     return *n
 }
 
-Serve(conn: net.Stream, heap: &Heap, io: Io, counts: &Mutex[TextMap[int]]) {
-    defer conn.Close()
-    arena := Arena.New(heap) else {
-        return
-    }
+Answer(
+    conn: &net.Stream,
+    heap: &Heap,
+    io: Io,
+    counts: &Mutex[TextMap[int]],
+): net.Error|ReadError|OutOfMemory!void {
+    arena := try Arena.New(heap)
     defer arena.Free()
-    a := heap.Alloc()
     var buf: [4096]u8 = [0; 4096]
     var input := conn.Reader(io, mut buf[..])
-    for {
-        line := input.Line(&arena) else {
-            return
-        }
-        word := line else {
-            return
-        }
-        n := Bump(a, io, counts, word) else {
-            return
-        }
-        reply := arena.Fmt("{n}\n", (n)) else {
-            return
-        }
-        conn.WriteAll(io, reply.AsBytes()) else {
-            return
-        }
+    for word := try input.Line(&arena) {
+        n := try Bump(heap.Alloc(), io, counts, word)
+        reply := try arena.Fmt("{n}\n")
+        try conn.WriteAll(io, reply.AsBytes())
     }
+}
+
+Serve(conn: net.Stream, heap: &Heap, io: Io, counts: &Mutex[TextMap[int]]) {
+    defer conn.Close()
+    Answer(&conn, heap, io, counts) else {} // an error ends this connection alone
 }
 
 export Main(sys: &System): net.Error!void {
@@ -1091,9 +1050,7 @@ export Main(sys: &System): net.Error!void {
     defer listener.Close()
     scope s := sys.io.Scope() {
         for {
-            conn := listener.Accept(sys.io) else {
-                break
-            }
+            conn := listener.Accept(sys.io) else break
             s.go Serve(conn, sys.heap, sys.io, &counts)
         }
     }
@@ -1142,9 +1099,7 @@ ReadFor(io: Io, conn: &net.Stream, buf: mut []u8, d: time.Duration): net.Error!i
     scope s := io.Scope() {
         s.CancelAfter(d)
         n = conn.Read(io, buf) else e {
-            if s.Expired() {
-                fail time.TimedOut
-            }
+            if s.Expired() { fail time.TimedOut }
             fail e
         }
     }
@@ -1154,9 +1109,7 @@ ReadFor(io: Io, conn: &net.Stream, buf: mut []u8, d: time.Duration): net.Error!i
 Idle(io: Io, conn: &net.Stream, buf: mut []u8): net.Error!void {
     for {
         n := try ReadFor(io, conn, buf, time.Seconds(30))
-        if n == 0 {
-            return
-        }
+        if n == 0 { return }
     }
 }
 
@@ -1166,13 +1119,9 @@ Connect(io: Io, addr: str): net.Error!net.Stream {
         s.CancelAfter(time.Seconds(10))
         for {
             c := net.Dial(io, addr) else {
-                if s.Expired() {
-                    fail time.TimedOut
-                }
+                if s.Expired() { fail time.TimedOut }
                 io.Sleep(wait) else e {
-                    if s.Expired() {
-                        fail time.TimedOut
-                    }
+                    if s.Expired() { fail time.TimedOut }
                     fail e
                 }
                 wait = time.Nanos(wait.Nanos() * 2)
@@ -1200,9 +1149,7 @@ import std.time
 type JobError = fs.Error | time.TimedOut
 
 Touch(io: Io, path: str) {
-    fs.WriteAll(io, path, b"x") else {
-        return
-    }
+    fs.WriteAll(io, path, b"x") else return
 }
 
 TouchAll(io: Io, paths: []str): bool {
@@ -1221,9 +1168,7 @@ TouchAll(io: Io, paths: []str): bool {
 
 Job(s: &Scope[JobError], io: Io, path: str): JobError!void {
     fs.WriteAll(io, path, b"x") else e {
-        if s.Expired() {
-            fail time.TimedOut
-        }
+        if s.Expired() { fail time.TimedOut }
         fail e
     }
 }
@@ -1275,14 +1220,12 @@ import std.log
 
 Clean(io: Io, sink: &log.Sink, path: str) {
     fs.Remove(io, path) else e {
-        sink.Warn(io, "{path}: {e}", (path, e)) else {
-            return
-        }
+        sink.Warn(io, "{path}: {e}") else return
     }
 }
 
 export Main(sys: &System) {
-    sink := log.Stderr(log.Level.Info)
+    sink := log.Stderr(.Info)
     scope s := sys.io.Scope() {
         for p in sys.args[1..] {
             s.go Clean(sys.io, &sink, p)
@@ -1307,11 +1250,9 @@ struct App {
 }
 
 Hello(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response): http.Error!void {
-    name := req.Param("name") else {
-        fail http.Status(code: 400)
-    }
+    name := req.Param("name") else fail http.Status(code: 400)
     var w := res.Writer()
-    try Print(mut w, "{greeting}, {name}\n", (greeting: c.greeting, name))
+    try Print(mut w, "{c.greeting}, {name}\n")
 }
 
 Health(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response): http.Error!void {
@@ -1396,9 +1337,7 @@ Download(
     var w: [65536]u8 = [0; 65536]
     for {
         n := try body.Read(mut w[..])
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         try f.WriteAll(io, w[..n])
     }
     try f.Close(io)
@@ -1498,12 +1437,8 @@ Feed(io: Io, w: proc.PipeWriter, input: []u8) {
 
 Forward(io: Io, child: &proc.Child) {
     for {
-        proc.WaitSignal(io, proc.Signal.Interrupt) else {
-            return
-        }
-        child.Signal(proc.Signal.Interrupt) else {
-            return
-        }
+        proc.WaitSignal(io, .Interrupt) else return
+        child.Signal(.Interrupt) else return
     }
 }
 
@@ -1511,8 +1446,8 @@ Live(sys: &System, args: []str, input: []u8): proc.Error|WriteError!proc.Status 
     io := sys.io
     var c := proc.DefaultCommand
     c.args = args
-    c.stdin = proc.Stdio.Pipe
-    c.stdout = proc.Stdio.Pipe
+    c.stdin = .Pipe
+    c.stdout = .Pipe
     c.group = true
     (child, stdin, stdout, stderr) := try proc.Spawn(sys.arena, io, &c)
     onerr child.Detach()
@@ -1526,9 +1461,7 @@ Live(sys: &System, args: []str, input: []u8): proc.Error|WriteError!proc.Status 
         s.go Forward(io, &child)
         for {
             n := try r.Read(io, mut buf[..])
-            if n == 0 {
-                break
-            }
+            if n == 0 { break }
             try out.Bytes(buf[..n])
             try out.Flush()
         }
@@ -1544,14 +1477,14 @@ Pipeline(a: &Arena, io: Io, first: []str, second: []str): proc.Error!proc.Status
     onerr w.Close()
     var c1 := proc.DefaultCommand
     c1.args = first
-    c1.stdout = proc.Stdio.Writer(w: &w)
+    c1.stdout = .Writer(w: &w)
     (child: p1, stdin: i1, stdout: o1, stderr: e1) := try proc.Spawn(a, io, &c1)
     onerr p1.Detach()
     CloseEnds(i1, o1, e1)
     w.Close()
     var c2 := proc.DefaultCommand
     c2.args = second
-    c2.stdin = proc.Stdio.Reader(r: &r)
+    c2.stdin = .Reader(r: &r)
     (child: p2, stdin: i2, stdout: o2, stderr: e2) := try proc.Spawn(a, io, &c2)
     onerr p2.Detach()
     CloseEnds(i2, o2, e2)
@@ -1586,9 +1519,7 @@ RunFor(a: &Arena, io: Io, args: []str, limit: time.Duration): proc.Error|time.Ti
         s.CancelAfter(limit)
         st := child.Wait(io) else e {
             _ = Reap(io, child)
-            if s.Expired() {
-                fail time.TimedOut
-            }
+            if s.Expired() { fail time.TimedOut }
             fail e
         }
         return st
@@ -1621,24 +1552,15 @@ EventLoop(sys: &System): term.Error|WriteError!void {
     for {
         events.Reset()
         ev := try t.Read(&events, io)
-        done := match ev {
-            .Key(key, ch, mods) {
-                match key {
-                    .Escape { true }
-                    _ { mods.ctrl && ch == 'q' }
-                }
-            }
-            _ { false }
-        }
-        if done {
-            break
-        }
+        if ev is .Key(key, ch, mods), key is .Escape || (mods.ctrl && ch == 'q') { break }
         keys += 1
         var w := t.Writer(io, mut buf[..])
-        try term.Clear(mut w)
-        try term.MoveTo(mut w, 1, 1)
-        try Print(mut w, "{keys} events; Esc quits\r\n", (keys))
-        try w.Flush()
+        try {
+            term.Clear(mut w)
+            term.MoveTo(mut w, 1, 1)
+            Print(mut w, "{keys} events; Esc quits\r\n")
+            w.Flush()
+        }
     }
     try t.Restore(io)
     t.Close(io)
@@ -1647,7 +1569,7 @@ EventLoop(sys: &System): term.Error|WriteError!void {
 ```
 
 - `term.Open` opens the terminal itself, even when standard input is a pipe.
-- `Read` returns keys, pastes and resizes as one `Event`. The events live in an arena reset on each turn.
+- `Read` returns keys, pastes and resizes as one `Event`. `ev is .Key(...)` asks for a key and names its parts, and the rest of the condition reads them. The events live in an arena reset on each turn.
 - `Restore` ends raw mode. If the program panics, exits or gets a fatal signal first, the runtime restores the mode.
 
 ## Write a test and a property
@@ -1660,12 +1582,8 @@ Clamp(x: i32, lo: i32, hi: i32): i32
     requires lo <= hi
     ensures result >= lo && result <= hi
 {
-    if x < lo {
-        return lo
-    }
-    if x > hi {
-        return hi
-    }
+    if x < lo { return lo }
+    if x > hi { return hi }
     return x
 }
 
@@ -1690,9 +1608,11 @@ import std.sim
 Put(io: Io, key: str, value: str): fs.Error!void {
     var f := try fs.Create(io, key)
     onerr f.Abandon()
-    try f.WriteAll(io, value.AsBytes())
-    try f.Sync(io)
-    try f.Close(io)
+    try {
+        f.WriteAll(io, value.AsBytes())
+        f.Sync(io)
+        f.Close(io)
+    }
 }
 
 test "a write is whole or absent after a crash" (sys: &System) {
@@ -1703,9 +1623,7 @@ test "a write is whole or absent after a crash" (sys: &System) {
         Put(s.Io(), "key", "value") else {
         }
         io := s.Restart()
-        text := fs.ReadText(sys.arena, io, "key") else {
-            continue
-        }
+        text := fs.ReadText(sys.arena, io, "key") else continue
         Assert(text == "value" || text == "")
     }
 }
@@ -1836,7 +1754,7 @@ import std.dl
 import std.raw
 
 ScreenWidth(io: Io): dl.Error!int {
-    lib := try dl.Open(io, "user32.dll", dl.Search.System)
+    lib := try dl.Open(io, "user32.dll", .System)
     defer lib.Close(io)
     var width := 0
     if p := lib.Symbol("GetSystemMetrics") {

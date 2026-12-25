@@ -81,7 +81,7 @@ test "History.Flush keeps the newest 64 messages across pending and recent wraps
 }
 
 test "a disk fault on write or sync keeps the messages in recent and reports the fault" (sys: &System) {
-    ops := [sim.Op.Write, .Sync]
+    ops := [sim.Op.Write, sim.Op.Sync]
     for seed in 0..64 {
         var s := try sim.Sim.New(sys.arena, Cast[u64](seed))
         defer s.Free()

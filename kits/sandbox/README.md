@@ -15,7 +15,7 @@ Or declare it in `pkg.mk`:
 ```mk
 const Package = pkg.Package(
     name: "worker",
-    mk: "0.14",
+    mk: "0.16",
     bins: [pkg.Bin(name: "worker", root: "src", subsystem: "console")],
     deps: [pkg.Dep(name: "sandbox", kit: "sandbox")],
 )
@@ -142,9 +142,11 @@ import sandbox
 
 LockDownMacos(a: &Arena, io: Io): sandbox.Error!void {
     var prof := sandbox.NewSeatbeltProfile(a)
-    try prof.AllowReadPath(a, "/tmp/worker-data")
-    try prof.AllowWritePath(a, "/tmp/worker-out")
-    try sandbox.ApplySeatbelt(a, io, &prof)
+    try {
+        prof.AllowReadPath(a, "/tmp/worker-data")
+        prof.AllowWritePath(a, "/tmp/worker-out")
+        sandbox.ApplySeatbelt(a, io, &prof)
+    }
 }
 ```
 
@@ -181,11 +183,11 @@ Convert(
     onerr sandbox.RemoveAppContainer(a, io, Name) else {}
     try container.CreateDirectory(a, io, dir, sandbox.Grant.Read)
     onerr sandbox.RemoveContainerDirectory(a, io, dir) else {}
-    program := try a.Fmt("{dir}\\tool.exe", (dir))
+    program := try a.Fmt("{dir}\\tool.exe")
     _ = try fs.Copy(io, tool, program)
 
     args: [1]str = ["--stdin"]
-    env: [1]str = [try a.Fmt("LOCALAPPDATA={local_app_data}", (local_app_data))]
+    env: [1]str = [try a.Fmt("LOCALAPPDATA={local_app_data}")]
     command := sandbox.NewConfinedCommand(program, &args, &env, dir)
     var limits := sandbox.DefaultConfinedLimits()
     limits.wall = time.Seconds(2)

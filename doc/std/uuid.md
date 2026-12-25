@@ -38,7 +38,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     try owners.Set(Id, "Ada")
     key := uuid.ParseCompact("00112233445566778899aabbccddeeff").Must()
     owner := *owners.Get(&key).Must()
-    try sys.Print("{key} belongs to {owner}\n", (key, owner))
+    try sys.Print("{key} belongs to {owner}\n")
 }
 ```
 
@@ -82,7 +82,7 @@ export Main(sys: &System): WriteError!void {
     id := Zero[uuid.Uuid]()
     var buf: [uuid.TextLen]u8 = Zero()
     s := id.WriteText(mut buf).Must()
-    try sys.Print("{s}\n", (s))
+    try sys.Print("{s}\n")
     _ = id.WriteText(mut buf[..8]) else {
         Assert(buf[0] == b'0')
         return

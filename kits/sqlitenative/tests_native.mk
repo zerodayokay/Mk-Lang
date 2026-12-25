@@ -136,7 +136,7 @@ test "this layer refuses a file that is open through the default one, under any 
     {
         first := sqlite.Open(sys.arena, sys.io, detour).Must()
         defer first.Close()
-        for access in [sqlite.Access.Create, .ReadWrite, .ReadOnly] {
+        for access in [sqlite.Access.Create, sqlite.Access.ReadWrite, sqlite.Access.ReadOnly] {
             Assert(sqlite.IsMisuse(Refusal(sys, sys.io, path, access)))
             Assert(sqlite.IsMisuse(Refusal(sys, sys.io, detour, access)))
         }

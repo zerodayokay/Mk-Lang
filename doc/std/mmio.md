@@ -112,7 +112,7 @@ export Main(sys: &System): WriteError!void {
         mmio.Store(p, 0x2A)
         mmio.Fence()
         v := mmio.Load(p)
-        try sys.Print("{v}\n", (v))
+        try sys.Print("{v}\n")
     }
 }
 ```

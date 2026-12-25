@@ -15,7 +15,7 @@ Or declare it in `pkg.mk`:
 ```mk
 const Package = pkg.Package(
     name: "notes",
-    mk: "0.14",
+    mk: "0.16",
     bins: [pkg.Bin(name: "notes", root: "src", subsystem: "console")],
     deps: [pkg.Dep(name: "sqlite", kit: "sqlite")],
 )

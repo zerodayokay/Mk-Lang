@@ -111,8 +111,8 @@ ProfileName(): str {
 
 export Main(sys: &System): WriteError!void {
     try sys.Print("profile: {p}\n", (p: ProfileName()))
-    if build.Profile != build.ProfileKind.Release {
-        try sys.Print("extra checks on\n", ()) // left out of a release build
+    if build.Profile != .Release {
+        try sys.Print("extra checks on\n") // left out of a release build
     }
 }
 ```
@@ -136,7 +136,7 @@ extra checks on
 import std.build
 
 test "mk test builds in Test" {
-    Assert(build.Profile == build.ProfileKind.Test)
+    Assert(build.Profile == .Test)
 }
 ```
 

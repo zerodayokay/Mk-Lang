@@ -313,7 +313,7 @@ test "device rays: a build may change the connectivity and the number of geometr
 test "device rays: builds stay inside the sizes reported, at an offset, for either preference" (sys: &System) {
     adapters := RayAdapters(sys)
     for ai in 0..adapters.Len() {
-        for prefer in [BuildPreference.FastTrace, .FastBuild] {
+        for prefer in [BuildPreference.FastTrace, BuildPreference.FastBuild] {
             var dev := try OpenRayDevice(sys, sys.heap, adapters[ai].id)
             defer AssertCleanLeaks(sys, dev)
             rig := try RayRig.New(sys, mut dev)

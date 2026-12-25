@@ -96,7 +96,7 @@ func (s *Session) bodiesOf(res Result, ov *overlay, x itemIndex, want map[itemRe
 			return
 		}
 		if r, ok := x.at(path, it.Span.Start); ok && want[r] {
-			parts[r] = append(parts[r], part{it.Key.String(), normalBody(p, b)})
+			parts[r] = append(parts[r], part{it.Key.String(), normalBody(p, b, s.onlyFormats)})
 		}
 	})
 	out := make(map[itemRef]string, len(parts))

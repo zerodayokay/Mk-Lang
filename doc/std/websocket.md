@@ -157,9 +157,7 @@ Echo(
     res: mut http.Response,
     link: &http.Link,
 ): http.Error!void {
-    t := link.Takeover() else {
-        return
-    }
+    t := link.Takeover() else return
     protocols: [1]str = ["echo"]
     ws := websocket.Accept(c.heap, io, req, t, protocols[..], AnyOrigin) else {
         t.Abandon()
@@ -198,7 +196,7 @@ export Main(sys: &System): http.Error|websocket.Error|url.Error|Utf8Error|WriteE
         onerr ws.Abandon()
         try sys.Print("subprotocol: {p}\n", (p: ws.Protocol() else { "none" }))
         for text in ["hello", "WebSocket"] {
-            try ws.Send(sys.io, websocket.Kind.Text, text.AsBytes())
+            try ws.Send(sys.io, .Text, text.AsBytes())
             m := try ws.Recv(sys.arena, sys.io)
             try sys.Print("echo: {t}\n", (t: try str.From(m.data)))
         }
@@ -247,14 +245,12 @@ Bye(
     res: mut http.Response,
     link: &http.Link,
 ): http.Error!void {
-    t := link.Takeover() else {
-        return
-    }
+    t := link.Takeover() else return
     ws := websocket.Accept(c.heap, io, req, t, websocket.DefaultOptions.protocols, AnyOrigin) else {
         t.Abandon()
         return
     }
-    ws.Send(io, websocket.Kind.Text, "server restarting".AsBytes()) else {
+    ws.Send(io, .Text, "server restarting".AsBytes()) else {
         ws.Abandon()
         return
     }
@@ -283,11 +279,8 @@ export Main(sys: &System): http.Error|websocket.Error|url.Error|Utf8Error|WriteE
         for {
             m := ws.Recv(sys.arena, sys.io) else e {
                 match e {
-                    websocket.PeerClosed(code) { try sys.Print(
-                        "peer closed with {code}\n",
-                        (code),
-                    ) }
-                    _ { try sys.Print("failed: {e}\n", (e)) }
+                    websocket.PeerClosed(code) { try sys.Print("peer closed with {code}\n") }
+                    _ { try sys.Print("failed: {e}\n") }
                 }
                 break
             }
@@ -349,7 +342,7 @@ A broadcaster frames each message once and queues a handle on it for every conne
 import std.websocket
 
 Publish(h: &Heap, text: []u8, queues: mut []HeapList[websocket.ServerFrame]): websocket.Error!void {
-    f := try websocket.FrameServer(h, websocket.Kind.Text, text)
+    f := try websocket.FrameServer(h, .Text, text)
     for q in mut queues {
         g := f.Clone()
         q.Push(h.Alloc(), g) else e {
@@ -371,14 +364,10 @@ Drain(
         err = some(e)
     }
     for queue.Len() > 0 {
-        f := queue.Pop() else {
-            break
-        }
+        f := queue.Pop() else break
         f.Free()
     }
-    if e := err {
-        fail e
-    }
+    if e := err { fail e }
 }
 ```
 

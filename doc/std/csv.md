@@ -136,9 +136,9 @@ export Main(sys: &System): csv.Error|OutOfMemory|WriteError!void {
         try sys.Print("line {line}, {n} fields:", (line: rec.Line(), n: rec.Len()))
         for i in 0..rec.Len() {
             field := rec.Field(i) else { "?" } // a view of buf until the next Next
-            try sys.Print(" [{field}]", (field))
+            try sys.Print(" [{field}]")
         }
-        try sys.Print("\n", ())
+        try sys.Print("\n")
     }
 }
 ```
@@ -162,11 +162,13 @@ import std.csv
 export Main(sys: &System): WriteError!void {
     var out := sys.Stdout()
     o := csv.DefaultOptions
-    try csv.WriteRecord(mut out, ["id", "comment"][..], &o)
-    try csv.WriteRecord(mut out, ["1", "plain"][..], &o)
-    try csv.WriteRecord(mut out, ["2", "has, a comma"][..], &o)
-    try csv.WriteRecord(mut out, ["3", "say \"hi\""][..], &o)
-    try csv.WriteRecord(mut out, [""][..], &o) // a lone empty field is quoted
+    try {
+        csv.WriteRecord(mut out, ["id", "comment"][..], &o)
+        csv.WriteRecord(mut out, ["1", "plain"][..], &o)
+        csv.WriteRecord(mut out, ["2", "has, a comma"][..], &o)
+        csv.WriteRecord(mut out, ["3", "say \"hi\""][..], &o)
+        csv.WriteRecord(mut out, [""][..], &o) // a lone empty field is quoted
+    }
 
     // Other options: start from DefaultOptions and change fields.
     var tsv := csv.DefaultOptions
@@ -217,13 +219,10 @@ export Main(sys: &System): csv.Error|ParseError|Utf8Error|OutOfMemory|WriteError
     var rs := csv.Records.New(mut r, mut buf[..], &o)
     for rec := try rs.Next() {
         sale := Sale.FromCsv(sys.arena, &rec) else e {
-            try sys.Print("line {line}: {e}\n", (line: rec.Line(), e))
+            try sys.Print("line {line}: {e}\n", (line: rec.Line()))
             continue
         }
-        try sys.Print(
-            "{qty} x {item} at {price}\n",
-            (qty: sale.qty, item: sale.item, price: sale.price),
-        )
+        try sys.Print("{sale.qty} x {sale.item} at {sale.price}\n")
     }
 }
 ```

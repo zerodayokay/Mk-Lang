@@ -48,9 +48,7 @@ export Load(a: &Arena, io: Io, path: str): Error!List[str] from a {
     var n := 0
     for line in text.Lines() {
         n += 1
-        if line.Len() == 0 {
-            fail BadLine(line: n)
-        }
+        if line.Len() == 0 { fail BadLine(line: n) }
         try out.Push(line)
     }
     return out
@@ -77,7 +75,7 @@ struct Stats {
 
 Handle(c: &Ctx, stats: mut Stats, name: str): OutOfMemory!str from c.arena {
     stats.requests += 1
-    return try c.arena.Fmt("hello {name}", (name))
+    return try c.arena.Fmt("hello {name}")
 }
 ```
 
@@ -138,7 +136,7 @@ Put(c: &Ctx, st: &Shared, key: str, value: str): Canceled|OutOfMemory!void *c in
 export Main(sys: &System) {
     a := sys.heap.Alloc()
     st := Shared(m: Mutex.New(TextMap[HeapText].New(a)))
-    c := Ctx(a: a, io: sys.io)
+    c := Ctx(a, io: sys.io)
     Put(&c, &st, "k", "v") else {}
     Shared(m) := st
     m.Into().Free(a)
@@ -225,9 +223,7 @@ Whole programs with expected output, if a package has them, go under `tests/`.
 // verdict: ok
 // a test beside the code it tests
 Median(xs: mut []i32): ?i32 {
-    if xs.Len() == 0 {
-        return none
-    }
+    if xs.Len() == 0 { return none }
     xs.Sort(fn(a: &i32, b: &i32): bool { return *a < *b })
     return some(xs[xs.Len() / 2])
 }

@@ -62,7 +62,7 @@ export Main(sys: &System): WriteError!void {
     at_run_time := [math.Exp(xs[0]).Bits(), math.Sin(xs[1]).Bits(), math.Log(xs[2]).Bits()]
     for i in 0..3 {
         same := AtCompileTime[i] == at_run_time[i]
-        try sys.Print("{c:x} {same}\n", (c: AtCompileTime[i], same))
+        try sys.Print("{c:x} {same}\n", (c: AtCompileTime[i]))
     }
 }
 ```
@@ -155,13 +155,15 @@ export Main(sys: &System): WriteError!void {
     side := math.Hypot(3.0, 4.0) // sqrt(3^2 + 4^2) without overflow
     angle := math.Atan2(1.0, 1.0) * 180.0 / math.Pi
     growth := math.Pow(1.05, 10.0) // ten years at 5%
-    try sys.Print("hypot {side}\n", (side))
-    try sys.Print("angle {angle}\n", (angle))
-    try sys.Print("growth {growth:.4}\n", (growth))
-    try sys.Print("round {r} {e}\n", (r: math.Round(2.5), e: math.RoundEven(2.5)))
-    try sys.Print("cbrt {c} log2 {l}\n", (c: math.Cbrt(-27.0), l: math.Log2(1024.0)))
+    try {
+        sys.Print("hypot {side}\n")
+        sys.Print("angle {angle}\n")
+        sys.Print("growth {growth:.4}\n")
+        sys.Print("round {r} {e}\n", (r: math.Round(2.5), e: math.RoundEven(2.5)))
+        sys.Print("cbrt {c} log2 {l}\n", (c: math.Cbrt(-27.0), l: math.Log2(1024.0)))
+    }
     bad := math.Sqrt(-1.0) // Nan, the same bits everywhere
-    try sys.Print("sqrt(-1) {bad} bits {b:x}\n", (bad, b: bad.Bits()))
+    try sys.Print("sqrt(-1) {bad} bits {b:x}\n", (b: bad.Bits()))
     try sys.Print("nan? {n}\n", (n: math.IsNan(bad)))
 }
 ```
@@ -194,22 +196,28 @@ export Main(sys: &System): WriteError!void {
 
     // the wrapped value and whether it overflowed
     s := math.AddOverflow[u8](200, 100)
-    try sys.Print("200 + 100 in u8: {v} overflow {o}\n", (v: s.value, o: s.overflow))
+    try sys.Print("200 + 100 in u8: {s.value} overflow {s.overflow}\n")
     m := math.MulOverflow[i32](65536, 65536)
-    try sys.Print("65536 * 65536 in i32: {v} overflow {o}\n", (v: m.value, o: m.overflow))
+    try sys.Print("65536 * 65536 in i32: {m.value} overflow {m.overflow}\n")
 
     // the full 128-bit product, then back through DivWide
     w := math.MulWide(0xFFFFFFFFFFFFFFFF, 3)
-    try sys.Print("wide {hi} {lo:x}\n", (hi: w.hi, lo: w.lo))
+    try sys.Print("wide {w.hi} {w.lo:x}\n")
     d := math.DivWide(w.hi, w.lo, 3)
-    try sys.Print("back {q:x} rem {r}\n", (q: d.q, r: d.r))
+    try {
+        sys.Print("back {d.q:x} rem {d.r}\n")
 
-    // float to integer: saturating, and JavaScript's ToInt32
-    try sys.Print(
-        "sat {a} {b} {c}\n",
-        (a: math.CastSat[u8](300.0), b: math.CastSat[i8](-1000.5), c: math.CastSat[int](math.Nan)),
-    )
-    try sys.Print("wrap {a} {b}\n", (a: math.WrapI32(4294967297.0), b: math.WrapI32(-1.5)))
+        // float to integer: saturating, and JavaScript's ToInt32
+        sys.Print(
+            "sat {a} {b} {c}\n",
+            (
+                a: math.CastSat[u8](300.0),
+                b: math.CastSat[i8](-1000.5),
+                c: math.CastSat[int](math.Nan),
+            ),
+        )
+        sys.Print("wrap {a} {b}\n", (a: math.WrapI32(4294967297.0), b: math.WrapI32(-1.5)))
+    }
 }
 ```
 
@@ -236,13 +244,15 @@ import std.math
 
 export Main(sys: &System): WriteError!void {
     x: u32 = 0x00F0_0000
-    try sys.Print(
-        "leading {l} trailing {t} ones {o}\n",
-        (l: math.LeadingZeros32(x), t: math.TrailingZeros32(x), o: math.OnesCount32(x)),
-    )
-    try sys.Print("rotl {r:x}\n", (r: math.RotateLeft32(0x80000001, 4)))
-    try sys.Print("bswap {b:x}\n", (b: math.ReverseBytes32(0x11223344)))
-    try sys.Print("rbit {b:08b}\n", (b: math.ReverseBits8(0b0000_0110)))
+    try {
+        sys.Print(
+            "leading {l} trailing {t} ones {o}\n",
+            (l: math.LeadingZeros32(x), t: math.TrailingZeros32(x), o: math.OnesCount32(x)),
+        )
+        sys.Print("rotl {r:x}\n", (r: math.RotateLeft32(0x80000001, 4)))
+        sys.Print("bswap {b:x}\n", (b: math.ReverseBytes32(0x11223344)))
+        sys.Print("rbit {b:08b}\n", (b: math.ReverseBits8(0b0000_0110)))
+    }
 
     // a signed value goes to the unsigned type of its width: Cast when it
     // is not negative, Trunc to keep the bits of a negative one
@@ -291,7 +301,7 @@ export Main(sys: &System): WriteError|Canceled!void {
     try sys.Print("deck {d}\n", (d: deck[..]))
     try sys.Print("die {a} {b} {c}\n", (a: r.Below(6) + 1, b: r.Below(6) + 1, c: r.Below(6) + 1))
     f := r.Float() // in [0, 1)
-    try sys.Print("float {f:.6}\n", (f))
+    try sys.Print("float {f:.6}\n")
 
     var fresh := try math.Rng.FromIo(sys.io) // seeded by the OS: differs on every run
     _ = fresh.U64()
@@ -318,19 +328,21 @@ import std.math
 Show(sys: &System, label: str, d: &math.Digits): WriteError!void {
     sign := if d.neg { "-" } else { "" }
     digits := str.From(d.digits[0..d.len]) else { "?" } // ASCII, so never "?"
-    try sys.Print("{label}: {sign}{digits} e{exp}\n", (label, sign, digits, exp: d.exp))
+    try sys.Print("{label}: {sign}{digits} e{d.exp}\n")
 }
 
 export Main(sys: &System): WriteError!void {
-    try Show(sys, "shortest 0.1", &math.ShortestDigits(0.1))
-    try Show(sys, "shortest 1e21", &math.ShortestDigits(1e21))
-    try Show(sys, "shortest -2.5", &math.ShortestDigits(-2.5))
-    // 0.1's exact binary value, to 20 significant digits
-    try Show(sys, "exact 0.1", &math.ExactDigits(0.1, 20, math.DigitMode.Significant))
-    // no digits after the point: ties to even, or away from zero
-    try Show(sys, "2.5 even", &math.ExactDigits(2.5, 0, math.DigitMode.Fraction))
-    try Show(sys, "2.5 up", &math.ExactDigits(2.5, 0, math.DigitMode.FractionHalfUp))
-    try Show(sys, "zero", &math.ShortestDigits(0.0))
+    try {
+        Show(sys, "shortest 0.1", &math.ShortestDigits(0.1))
+        Show(sys, "shortest 1e21", &math.ShortestDigits(1e21))
+        Show(sys, "shortest -2.5", &math.ShortestDigits(-2.5))
+        // 0.1's exact binary value, to 20 significant digits
+        Show(sys, "exact 0.1", &math.ExactDigits(0.1, 20, .Significant))
+        // no digits after the point: ties to even, or away from zero
+        Show(sys, "2.5 even", &math.ExactDigits(2.5, 0, .Fraction))
+        Show(sys, "2.5 up", &math.ExactDigits(2.5, 0, .FractionHalfUp))
+        Show(sys, "zero", &math.ShortestDigits(0.0))
+    }
 }
 ```
 

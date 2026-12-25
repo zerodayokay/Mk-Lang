@@ -15,7 +15,7 @@ Or declare it in `pkg.mk`:
 ```mk
 const Package = pkg.Package(
     name: "viewer",
-    mk: "0.14",
+    mk: "0.16",
     bins: [pkg.Bin(name: "viewer", root: "src", subsystem: "console")],
     deps: [pkg.Dep(name: "image", kit: "image")],
 )
@@ -39,7 +39,7 @@ export Main(sys: &System): fs.Error|stdimg.Error|WriteError!void {
         max_width: 4096,
         max_height: 4096,
         max_bytes: 32 * 1024 * 1024,
-        ..zero,
+        ..zero
     )
 
     // Sniffs JPEG, GIF, WebP, or PNG and enforces `limits` before allocating

@@ -5,10 +5,52 @@ This page is for an agent that writes Mk with priors from Rust, Go or Zig. [Habi
 ## 1. Working with the compiler
 
 - **Read the whole diagnostic.** A diagnostic carries facts (`loan:`, `holder:`, `needs:`) and often a `fix (proven)`, `fix (compiles)` or `try:` line that names the spelling. For a code you have not met, `mk explain E0503` prints its trigger and its fix class, with a rejected and an accepted example where one exists. Do not guess from the code's number. [Diagnostics](tools.md#3-diagnostics), [`mk explain`](tools.md#mk-explain).
-- **Let `mk fix` write what it can prove.** `mk fix` applies `proven` fixes only, rechecks and repeats. `mk fix --canonical` then applies the [style](style.md) rewrites, and `mk fmt` lays the code out. A `compiles` fix changes what the program does, so you choose it. [Fix classes](tools.md#4-fix-classes).
+- **Let `mk fix` write what it can prove.** `mk fix` applies `proven` fixes only, rechecks and repeats. `mk fix --canonical` then applies the [style](style.md) rewrites, and `mk fmt` lays the code out and writes the [short forms](#the-forms-mk-fmt-writes). A `compiles` fix changes what the program does, so you choose it. [Fix classes](tools.md#4-fix-classes).
 - **Run some of the tests.** Go has `go test -run` and Cargo takes a filter. Mk has `mk test --run parse`, which runs the tests whose names contain the text. There is no `--filter` flag. A test is `test "name" { }` or `test "name" (sys: &System) { }`, and its name is a string, unique in its module. [`mk test`](tools.md#mk-test), [tests](reference.md#tests).
 - **Ask the compiler, not your memory.** `mk query sig F` prints a signature with its flows, error set and contracts. `members T` lists a type's members, and `find unwrap` finds the Mk name for a word from another language. `panics F` lists the panic sites `F` reaches, and `perimeter` lists each package's unsafe code and C. `kind T` says whether a type is plain, unique or linear, and why. `why-live F line` names what keeps a loan alive. [Query API](tools.md#5-query-api).
 - **Grep the reference instead of reading it.** `reference.md` is about 15,000 lines. Grep it for an error code (`grep -n E0506 doc/*.md`), a heading, or a signature in [the library surface](reference.md#183-signatures) (`grep -n "^Guard\[T\]\." doc/reference.md`). Each section ends with a table of its error codes.
+
+- **Declare the language version.** A new `pkg.mk` says `mk: "0.16"` (`mk new` writes it). `mk fmt` and `mk fix --canonical` write a form only where that version has it, so under `mk: "0.13"` they write no try blocks and leave `else { return }`. To upgrade a package, run `mk fix --canonical --mk 0.16`, which raises the version and rewrites the code. [`mk fmt`](tools.md#mk-fmt), [`mk fix`](tools.md#mk-fix).
+
+### The forms `mk fmt` writes
+
+Write these at once, and the formatter has nothing to change:
+
+| Form | Instead of |
+|---|---|
+| `try { ... }` around three or more lines in a row that begin with `try` and bind no name | One `try` per line. Fewer than three lines keep their own `try` |
+| `if n == 0 { return none }` on one line, when it fits in 100 columns and has no `else` | The body on a line of its own |
+| `x := opt else return`, `else fail E`, `else break`, `else continue` | `else { return }` |
+| `if a && b { }`, or `if x := opt, x > 0 { }` when a part binds a name | An `if` that holds nothing but another `if` |
+| `Point(x, y)` | `Point(x: x, y: y)` |
+
+`mk fix --canonical` adds what needs types: `.Red` where the enum is known, `"{name} {r.line}"` instead of a record, and `if x is P { }` for a `match` with one arm that does something.
+
+```mk
+// verdict: ok
+// let the steps fail, and handle the error once in the caller
+import std.fs
+
+Export(io: Io, path: str, data: []u8): fs.Error!void {
+    var f := try fs.Create(io, path)
+    onerr f.Abandon()
+    try {
+        f.WriteAll(io, data)
+        f.Sync(io)
+        f.Close(io)
+    }
+}
+
+Run(sys: &System, path: str, data: []u8): int {
+    Export(sys.io, path, data) else e {
+        sys.PrintErr("cannot write {path}: {e}\n") else {}
+        return 1
+    }
+    return 0
+}
+```
+
+An `else` with the same handler after every call is the sign to split the function in this way. The steps then read as steps, and the handler stands in one place.
 
 ## 2. Optionals and errors
 
@@ -43,9 +85,7 @@ Transmit(ok: bool): Bad!void {
         _ = Close(c)
     }
     onerr Flush() else {}
-    if !ok {
-        fail Bad
-    }
+    if !ok { fail Bad }
     _ = Close(c)
 }
 ```
@@ -64,12 +104,8 @@ error BadTag(tag: u8)
 type DecodeError = Short | BadTag
 
 Decode(b: []u8): DecodeError!u8 {
-    if b.Len() < 2 {
-        fail Short(need: 2)
-    }
-    if b[0] != 7 {
-        fail BadTag(tag: b[0])
-    }
+    if b.Len() < 2 { fail Short(need: 2) }
+    if b[0] != 7 { fail BadTag(tag: b[0]) }
     return b[1]
 }
 
@@ -114,7 +150,7 @@ Pool.Attach(mut self, log: &Log into self) {
 }
 
 Run(a: &Arena) {
-    var p := Pool(a: a, log: none)
+    var p := Pool(a, log: none)
     l := Log(n: 1)
     p.Attach(&l) // <- E0505
     Use(&p)
@@ -135,7 +171,7 @@ Batch.Rest(&self): []u8 from self { // write: from self.data
 }
 
 Tail(data: []u8): []u8 {
-    b := Batch(data: data, pos: 1)
+    b := Batch(data, pos: 1)
     return b.Rest() // <- E0603
 }
 ```
@@ -306,9 +342,7 @@ struct Progress {
 Progress.WaitFor(&self, io: Io, n: u64): Canceled!void {
     for {
         e := self.epoch.Load(atomic.Acquire) // before the check
-        if self.done.Load(atomic.Acquire) >= n {
-            return
-        }
+        if self.done.Load(atomic.Acquire) >= n { return }
         try self.epoch.Wait(io, e) // returns at once if Advance ran since the load
     }
 }

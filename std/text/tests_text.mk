@@ -63,11 +63,11 @@ test "the Nfd and Nfkd bounds are exact" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     s := try TtRep(&ar, "a", "\u{E9}\u{AC01}\u{1E0B}\u{323}\u{FB01}x", 1000)
-    for form in [Form.Nfd, .Nfkd] {
+    for form in [Form.Nfd, Form.Nfkd] {
         t := try Normalize(&ar, s, form)
         Assert(TtPlan(s, form).bytes == t.Len())
     }
-    for form in [Form.Nfc, .Nfkc] {
+    for form in [Form.Nfc, Form.Nfkc] {
         t := try Normalize(&ar, s, form)
         Assert(TtPlan(s, form).bytes >= t.Len())
     }

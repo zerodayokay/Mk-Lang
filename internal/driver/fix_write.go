@@ -18,12 +18,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"mk/internal/source"
 )
 
 // newText is a file to replace and what it is to hold.
 type newText struct {
 	path string
 	text string
+	was  string // what the fixes were made from, normalized; "" when unknown
 }
 
 // writeTogether writes all files or, with an error, none. rename is os.Rename.
@@ -55,6 +58,9 @@ func writeTogether(files []newText, rename func(from, to string) error) error {
 		mode, old, err := readForReplace(path)
 		if err != nil {
 			return usagef("cannot write %s: %v; the fixes changed no file", f.path, err)
+		}
+		if f.was != "" && source.Normalize(old) != f.was {
+			return usagef("%s was changed while the fixes were made; they changed no file, run mk fix again", f.path)
 		}
 		steps = append(steps, step{path: path})
 		st := &steps[len(steps)-1]

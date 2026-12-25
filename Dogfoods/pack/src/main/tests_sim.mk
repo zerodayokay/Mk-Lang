@@ -99,7 +99,7 @@ test "a crash while packing leaves no archive, or one that verifies" (sys: &Syst
 }
 
 test "a write, sync or open that fails leaves no archive and no temporary file" (sys: &System) {
-    ops := [sim.Op.Write, .Sync, .Open]
+    ops := [sim.Op.Write, sim.Op.Sync, sim.Op.Open]
     for op in ops {
         var arena := try Arena.New(sys.heap)
         defer arena.Free()

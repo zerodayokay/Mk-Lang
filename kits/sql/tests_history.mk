@@ -91,10 +91,10 @@ test "SQL history checks the entire plan and statement boundaries" {
 test "SQL fixtures check rows without coercion or unchecked offsets" {
     columns := ["key", "id", "flag", "ratio", "payload", "note"]
     cells := [
-        Cell.Text(v: "x"), .Int(v: 42), .Bool(v: true),
-        .Float(v: 1.25), .Bytes(v: "one".AsBytes()), .Null,
-        .Text(v: "y"), .Int(v: 43), .Bool(v: false),
-        .Float(v: 2.0), .Bytes(v: "two".AsBytes()), .Text(v: ""),
+        Cell.Text(v: "x"), Cell.Int(v: 42), Cell.Bool(v: true),
+        Cell.Float(v: 1.25), Cell.Bytes(v: "one".AsBytes()), Cell.Null,
+        Cell.Text(v: "y"), Cell.Int(v: 43), Cell.Bool(v: false),
+        Cell.Float(v: 2.0), Cell.Bytes(v: "two".AsBytes()), Cell.Text(v: ""),
     ]
     for i in 0..13 {
         match Fixture.New(&columns, cells[..i]) {

@@ -179,7 +179,7 @@ export Checksum(data: []u8): u64 {
 test "an encoded image decodes to the same samples" (sys: &System) {
     pixels: [6]f64 = [0.0, 1.0, 0.5, 1.0, 0.0, 0.25]
     a := sys.heap.Alloc()
-    for enc in [Encoding.Binary8, .Binary16, .Ascii] {
+    for enc in [Encoding.Binary8, Encoding.Binary16, Encoding.Ascii] {
         file := try Encode(sys.arena, 2, 1, pixels[..], enc)
         var back := HeapList[f32].New(a)
         defer back.Free(a)

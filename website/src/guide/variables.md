@@ -11,7 +11,7 @@ description: Bindings with :=, var for values that change, declared-but-unassign
 ```mk
 // verdict: ok
 export Main(sys: &System): WriteError!void {
-    name := "ada" // a binding: name cannot change
+    name := "ada"  // a binding: name cannot change
     var count := 0 // var: count may be assigned again
     count += 1
     small: i8 = -3 // with a type: the literal is an i8
@@ -23,7 +23,7 @@ export Main(sys: &System): WriteError!void {
     } else {
         label = "none"
     }
-    try sys.Print("{name} {count} {small} {total} {label}\n", (name, count, small, total, label))
+    try sys.Print("{name} {count} {small} {total} {label}\n")
 }
 ```
 
@@ -137,7 +137,7 @@ export Main(sys: &System): WriteError!void {
     p := Primes[2]
     x := Origin.x
     k := Names.Len()
-    try sys.Print("{n} {p} {x} {k} {Volume}\n", (n, p, x, k, Volume))
+    try sys.Print("{n} {p} {x} {k} {Volume}\n")
 }
 ```
 
@@ -167,7 +167,7 @@ export Main(sys: &System): WriteError!void {
     Hit()
     Hit()
     n := Hits.Load(atomic.Relaxed)
-    try sys.Print("{n}\n", (n))
+    try sys.Print("{n}\n")
 }
 ```
 

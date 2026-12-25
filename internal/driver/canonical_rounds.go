@@ -372,9 +372,10 @@ func (s *Session) forIns(res Result, ov *overlay) []fixCand {
 }
 
 // iteratorOnly reports whether `for e in x` would take x as an iterator,
-// calling its Next as `for e := it.Next()` does: x's type, references
-// removed, is known and is not an array, a slice, a str or a Slice[T]
-// implementer (check/iterfor.go iterHead). An unknown type is no.
+// calling its Next as `for e := it.Next()` does: x's type is known and is not
+// an array, a slice, a str or a Slice[T] implementer (check/iterfor.go
+// iterHead). An unknown type is no, and so is a reference: `it.Next()` moves
+// the iterator it names on, and for in a copy of that.
 func (s *Session) iteratorOnly(b *checker.Body, x ast.Expr) bool {
 	if s.w == nil || s.w.sem5 == nil || s.w.sem5.chk == nil || s.w.tab == nil {
 		return false
@@ -384,12 +385,6 @@ func (s *Session) iteratorOnly(b *checker.Body, x ast.Expr) bool {
 		return false
 	}
 	t := b.Types[i]
-	for k := 0; k < 8 && t != types.NoType && t != types.Poison; k++ {
-		if k := s.w.tab.Kind(t); k != types.KRef && k != types.KMut {
-			break
-		}
-		t = s.w.tab.Get(t).Elem
-	}
 	if t == types.NoType || t == types.Poison {
 		return false
 	}
@@ -543,6 +538,9 @@ func (s *Session) errorFormatCall(b *checker.Body, m *ast.MatchStmt, text string
 		}
 		if !recordNames(call.Args[at+1:], holes, s.w.in) {
 			return "", false
+		}
+		if !s.onlyFormats(s.calledItem(b, call.Fun)) {
+			return "", false // the text may be printed as it stands
 		}
 		fs := call.Fun.Span()
 		armCallee := prefix + text[fs.Start:fs.End]

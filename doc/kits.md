@@ -57,7 +57,7 @@ You can also declare kit dependencies directly in `pkg.mk`:
 // verdict: parse
 const Package = pkg.Package(
     name: "app",
-    mk: "0.14",
+    mk: "0.16",
     bins: [pkg.Bin(name: "app", root: "src", subsystem: "console")],
     deps: [
         pkg.Dep(name: "image", kit: "image"),

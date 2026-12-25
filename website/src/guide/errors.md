@@ -14,9 +14,7 @@ Mk has no null and no exceptions. A value that may be missing is an optional, `?
 // verdict: ok
 Find(xs: []int, x: int): ?int {
     for i, y in xs {
-        if y == x {
-            return some(i)
-        }
+        if y == x { return some(i) }
     }
     return none
 }
@@ -40,7 +38,8 @@ Lookups(xs: []int): int {
 | `for x := o { }` | Loops while `o` gives `some(x)` (also `for var x := o`, `for Point(x, ..) := o`) |
 | `match o { some(x) { } none { } }` | Handles both cases |
 | `o.Must()` | Takes the value, or panics on `none` |
-| `o.IsNone()` | Tests for `none` |
+| `o.IsNone()`, `o.IsSome()` | Tests for `none`, or for a value |
+| `o is some(3)` | Tests for one value |
 
 Optionals have no `==`: test one with these forms.
 
@@ -57,11 +56,9 @@ type LoadError = NotFound | Denied
 
 Load(id: i64): LoadError!str {
     if id < 0 {
-        fail Denied            // return an error
+        fail Denied // return an error
     }
-    if id == 0 {
-        fail NotFound(id)
-    }
+    if id == 0 { fail NotFound(id) }
     return "data"
 }
 ```
@@ -82,22 +79,18 @@ error Denied
 type LoadError = NotFound | Denied
 
 Load(id: i64): LoadError!str {
-    if id < 0 {
-        fail Denied
-    }
-    if id == 0 {
-        fail NotFound(id)
-    }
+    if id < 0 { fail Denied }
+    if id == 0 { fail NotFound(id) }
     return "data"
 }
 
 Length(id: i64): LoadError!int {
-    s := try Load(id)          // on error, return it; Load's set must fit in ours (E0801)
+    s := try Load(id) // on error, return it; Load's set must fit in ours (E0801)
     return s.Len()
 }
 
 Quiet(id: i64): int {
-    s := Load(id) else e {     // handle the error here; e is bound to it
+    s := Load(id) else e { // handle the error here; e is bound to it
         _ = e
         ""
     }
@@ -105,7 +98,7 @@ Quiet(id: i64): int {
 }
 
 Describe(id: i64): str {
-    return match Load(id) {    // or handle both cases with match
+    return match Load(id) { // or handle both cases with match
         ok(s) { s }
         err(e) {
             match e {
@@ -126,9 +119,9 @@ export Main(sys: &System): LoadError|WriteError!void {
 ```text
 0 missing 4
 error: main.NotFound(id: 0)
-    at main.mk:12:9
-    at main.mk:18:10
-    at main.mk:45:9
+    at main.mk:9:18
+    at main.mk:14:10
+    at main.mk:41:9
 ```
 
 | Form | When to use it |
@@ -138,6 +131,35 @@ error: main.NotFound(id: 0)
 | `x := F() else e { ... }` | Handle it in a block: recover with a value, run cleanup, or leave with `return`, `fail`, `break` or `continue` |
 | `match F() { ok(v) { } err(e) { } }` | Handle both cases, and match on which error it was |
 | `F().Must()` | Take the value, or panic. Only where an error would be a bug |
+
+### Try blocks
+
+When several calls in a row may fail, a `try` block puts `try` in front of each of its lines:
+
+```mk
+// verdict: ok
+import std.fs
+
+Save(io: Io, path: str, data: []u8): fs.Error!void {
+    var f := try fs.Create(io, path) // binds a name, so it stands outside the block
+    onerr f.Abandon()                // only when an error leaves Save
+    try {
+        f.WriteAll(io, data)
+        f.Sync(io)
+        f.Close(io)
+    }
+}
+
+Run(sys: &System): int {
+    Save(sys.io, "out.txt", b"hello\n") else e { // one handler for every step
+        sys.PrintErr("out.txt: {e}\n") else {}
+        return 1
+    }
+    return 0
+}
+```
+
+Each line is a call that can fail, or an assignment from one, and each may leave the function. It is not an exception block: it has no handler and opens no scope. Let the steps fail, and handle the error once in the caller. `mk fmt` writes the block for three or more such lines.
 
 ### Single-statement `else` branches
 
@@ -149,9 +171,7 @@ error BadInput(code: int)
 error Wrapped(code: int)
 
 Parse(s: str): BadInput!int {
-    if s.Len() == 0 {
-        fail BadInput(code: 1)
-    }
+    if s.Len() == 0 { fail BadInput(code: 1) }
     return s.Len()
 }
 
@@ -209,9 +229,7 @@ Step(sys: &System, fails: bool): Bad!void {
     defer sys.Print("defer 1\n") else {}
     onerr sys.Print("onerr 2\n") else {}
     defer sys.Print("defer 3\n") else {}
-    if fails {
-        fail Bad
-    }
+    if fails { fail Bad }
     sys.Print("body done\n") else {}
 }
 
@@ -219,7 +237,7 @@ export Main(sys: &System): WriteError!void {
     Step(sys, false) else {}
     try sys.Print("--\n")
     Step(sys, true) else e {
-        try sys.Print("caller saw {e}\n", (e))
+        try sys.Print("caller saw {e}\n")
     }
 }
 ```
@@ -261,6 +279,14 @@ backtrace:
 ```
 
 Overflow, an index out of bounds, division by zero, a failed `Assert` or `Must`, a failed contract and stack exhaustion all panic, and `Panic("message")` panics on purpose. [Panics](/reference/language/errors#panics) lists every message. `mk query panics` lists every place in your code that can panic.
+
+A failed `Assert` shows its condition and, for a comparison, both values. A release build prints the place alone:
+
+```text
+panic: assert at user_test.mk:4:5: name == "bob"
+  left:  "ada"
+  right: "bob"
+```
 
 ## Designing error sets
 

@@ -15,7 +15,7 @@ Rejected(a: &Arena, io: Io, format: Format, data: []u8, limits: Limits, reason: 
 test "Archive exact limits on entries paths wire and output" (sys: &System) {
     a := sys.arena
     io := sys.io
-    for format in [Format.Tar, .Zip] {
+    for format in [Format.Tar, Format.Zip] {
         var buf: [4096]u8 = Zero()
         var cap := text.Capped.New(mut buf)
         var w := cap.Writer()
@@ -99,7 +99,7 @@ WritePrefix(s: mut ShortSink, data: []u8): WriteError!void {
 const ShortPort = text.Sink[ShortSink].New(WritePrefix)
 
 test "Archive creation propagates an output error through the final flush" (sys: &System) {
-    for format in [Format.Tar, .Zip] {
+    for format in [Format.Tar, Format.Zip] {
         var data: [4096]u8 = Zero()
         var cap := text.Capped.New(mut data)
         var out := cap.Writer()

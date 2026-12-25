@@ -106,7 +106,7 @@ test "Geometry one place found in four ways is one point" (sys: &System) {
     for point in [&q, &r, &s] {
         Assert(try p.IsAt(a, point))
         Assert(IsNear(point, third, third, third))
-        for axis in [Axis.X, .Y, .Z] {
+        for axis in [Axis.X, Axis.Y, Axis.Z] {
             Assert((try p.Compare(a, point, axis)) == .Zero)
         }
     }

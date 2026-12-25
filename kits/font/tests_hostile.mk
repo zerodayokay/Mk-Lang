@@ -17,7 +17,7 @@ Exercise(a: &Arena, data: []u8): Error!int {
     n := try Faces(data)
     for i in 0..math.Min(n, 3) {
         f := try Face.Open(data, i)
-        for v in [Feature.Color, .MarkPositions, .Variations] {
+        for v in [Feature.Color, Feature.MarkPositions, Feature.Variations] {
             _ = f.LeavesOut(v)
         }
         for c in ['x', 'A', '\u{c0}', '\u{f041}', '\u{ffff}', '\u{10ffff}'] {
@@ -25,7 +25,7 @@ Exercise(a: &Arena, data: []u8): Error!int {
                 Assert(g > 0 && g < f.Count())
             }
         }
-        for script in [text.Script.Latin, .Greek] {
+        for script in [text.Script.Latin, text.Script.Greek] {
             k := f.Kerning(a, script) else continue
             for l in 0..12 {
                 for r in 0..12 {

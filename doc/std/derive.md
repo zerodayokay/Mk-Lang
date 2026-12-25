@@ -67,7 +67,7 @@ gen derive.Format(Cached)
 export Main(sys: &System): WriteError!void {
     a := Cached(id: 7, hits: 1)
     b := Cached(id: 7, hits: 99)
-    try sys.Print("{eq} {a}\n", (eq: a.Eq(&b), a))
+    try sys.Print("{eq} {a}\n", (eq: a.Eq(&b)))
 }
 ```
 
@@ -155,15 +155,15 @@ gen derive.Format(Shape)
 export Main(sys: &System): WriteError!void {
     p := Pos(x: 1, y: 2)
     q := Pos(x: 1, y: 2)
-    try sys.Print("{p}\n", (p))
+    try sys.Print("{p}\n")
     try sys.Print("p == q: {e}\n", (e: p.Eq(&q)))
-    shapes := [Shape.Dot, Shape.Circle(center: p, r: 5), Shape.Label(text: "home")]
+    shapes := [Shape.Dot, .Circle(center: p, r: 5), .Label(text: "home")]
     for s in shapes {
-        try sys.Print("{s}\n", (s))
+        try sys.Print("{s}\n")
     }
     try sys.Print(
         "same variant, other payload: {e}\n",
-        (e: shapes[1].Eq(&Shape.Circle(center: q, r: 6))),
+        (e: shapes[1].Eq(&.Circle(center: q, r: 6))),
     )
 }
 ```
@@ -203,9 +203,9 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     try sys.Print("{n} cells\n", (n: seen.Len()))
     for c in [Cell(row: 0, col: 0), Cell(row: 1, col: 2), Cell(row: 5, col: 5)] {
         if n := seen.Get(&c) {
-            try sys.Print("{c}: {n}\n", (c, n))
+            try sys.Print("{c}: {n}\n")
         } else {
-            try sys.Print("{c}: never\n", (c))
+            try sys.Print("{c}: never\n")
         }
     }
 }
@@ -237,11 +237,11 @@ gen derive.Format(Key)
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     var pressed := Set[Key].New(sys.arena)
-    for k in [Key.Char(c: 'q'), Key.Enter, Key.F(n: 1), Key.Char(c: 'q'), Key.Enter] {
+    for k in [Key.Char(c: 'q'), .Enter, .F(n: 1), .Char(c: 'q'), .Enter] {
         added := try pressed.Add(k) // false when an equal key is already there
-        try sys.Print("{k}: {s}\n", (k, s: if added { "new" } else { "again" }))
+        try sys.Print("{k}: {s}\n", (s: if added { "new" } else { "again" }))
     }
-    try sys.Print("F(n: 2) pressed: {b}\n", (b: pressed.Has(&Key.F(n: 2))))
+    try sys.Print("F(n: 2) pressed: {b}\n", (b: pressed.Has(&.F(n: 2))))
 }
 ```
 

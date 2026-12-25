@@ -109,7 +109,7 @@ test "device loss: at allocation, submit and completion, then Close and a new Op
         some(k) { k }
         none { return }
     }
-    for point in [LossPoint.Allocation, .Submit, .Completion] {
+    for point in [LossPoint.Allocation, LossPoint.Submit, LossPoint.Completion] {
         var dev := try OpenDeviceForKind(sys.heap, sys.io, kind, .Validate)
         onerr dev.Abandon(sys.io)
         b := try NewStorageBuffer(mut dev, 256, "loss_b")

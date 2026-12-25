@@ -15,7 +15,7 @@ Or declare it in `pkg.mk`:
 ```mk
 const Package = pkg.Package(
     name: "api",
-    mk: "0.14",
+    mk: "0.16",
     bins: [pkg.Bin(name: "api", root: "src", subsystem: "console")],
     deps: [pkg.Dep(name: "pg", kit: "pg")],
 )
@@ -35,10 +35,19 @@ export Main(sys: &System): pg.Error|WriteError!void {
     defer arena.Free()
 
     // Connect via URI or structured Config with partial zero initialization
-    var conn := try pg.ConnectUrl(sys.heap, &arena, sys.io, "postgres://postgres:secret@127.0.0.1:5432/mydb?sslmode=prefer")
+    var conn := try pg.ConnectUrl(
+        sys.heap,
+        &arena,
+        sys.io,
+        "postgres://postgres:secret@127.0.0.1:5432/mydb?sslmode=prefer",
+    )
     defer conn.Close(sys.io)
 
-    _ = try conn.ExecSimple(&arena, sys.io, "CREATE TEMP TABLE users (id int4 PRIMARY KEY, name text NOT NULL)")
+    _ = try conn.ExecSimple(
+        &arena,
+        sys.io,
+        "CREATE TEMP TABLE users (id int4 PRIMARY KEY, name text NOT NULL)",
+    )
 
     var ins: [2]pg.Param = [pg.Param.I32(v: 1), pg.Param.Str(v: "Ada Lovelace")]
     _ = try conn.Exec(&arena, sys.io, "INSERT INTO users (id, name) VALUES ($1, $2)", &ins)
@@ -48,7 +57,7 @@ export Main(sys: &System): pg.Error|WriteError!void {
     row := try conn.QueryOne(&arena, sys.io, "SELECT id, name FROM users WHERE id = $1", &q)
     id := try row.I32(0)
     name := try row.Str(1)
-    try sys.Print("user #{id}: {name}\n", (id, name))
+    try sys.Print("user #{id}: {name}\n")
 }
 ```
 
@@ -134,9 +143,7 @@ export Report(c: mut pg.Conn, meta: &Arena, scratch: mut Arena, io: Io): pg.Batc
     var count := 0
     for {
         batch := try stream.NextBatch(&scratch, io, 64, 65536)
-        if batch.Len() == 0 {
-            break
-        }
+        if batch.Len() == 0 { break }
         for i in 0..batch.Len() {
             amount := try batch.Row(i).Decimal(&scratch, 0)
             if amount.Coefficient() > 0 {

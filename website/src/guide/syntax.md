@@ -59,7 +59,7 @@ export Main(sys: &System): WriteError!void {
     small := total > 2 && // an operator at the end: the line goes on
         total < 10
     if small { try sys.Print("small\n") } // `}` ends the statement inside
-    try sys.Print("{total} {small}\n", (total, small))
+    try sys.Print("{total} {small}\n")
 }
 ```
 

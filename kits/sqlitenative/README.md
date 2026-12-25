@@ -20,7 +20,7 @@ Or declare them in `pkg.mk`:
 ```mk
 const Package = pkg.Package(
     name: "notes",
-    mk: "0.15",
+    mk: "0.16",
     bins: [pkg.Bin(name: "notes", root: "src", subsystem: "console")],
     deps: [
         pkg.Dep(name: "sqlite", kit: "sqlite"),
@@ -42,7 +42,10 @@ export Main(sys: &System): sqlite.Error|WriteError!void {
     db := try sqlitenative.Open(&arena, sys.io, "notes.db")
     defer db.Close()
     try db.SetBusyTimeout(sys.io, 5_000)
-    try db.Exec(sys.io, "CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, body TEXT NOT NULL)")
+    try db.Exec(
+        sys.io,
+        "CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, body TEXT NOT NULL)",
+    )
 
     var q := try db.Prepare(&arena, sys.io, "SELECT count(*) FROM notes")
     defer q.Close()

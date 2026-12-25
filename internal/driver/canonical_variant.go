@@ -9,7 +9,8 @@
 // is that enum (Body.VariantGiven); there the name in front of the dot goes,
 // with its module and its generic arguments. A statement cannot start with a
 // dot, so a value that opens one keeps its name, and so does one after a dot
-// (`a..Color.Red`). When every use of an import goes, the import goes too
+// (`a..Color.Red`). In a list whose first element alone says which enum it is
+// of, all elements keep the name: `[Color.Red, Color.Blue]`. When every use of an import goes, the import goes too
 // (E0208), in one candidate with those uses; when that candidate is refused,
 // its uses are tried without the import. The middle form is the same.
 
@@ -35,9 +36,21 @@ func (s *Session) dotVariants(res Result, ov *overlay) []fixCand {
 	texts := map[fileAlias][2]string{} // the file's path and text
 	seen := map[source.Span]bool{}     // a const is read by its own body and by its unit's
 	s.unitBodies(ov, res, func(b *checker.Body, path, text string) {
+		inList := map[*ast.FieldExpr]bool{}
 		inspectBodyOwn(b, func(n ast.Node) bool {
+			if l, ok := n.(*ast.ArrayLit); ok && len(l.Elems) > 1 {
+				// The first element keeps its name when only it says which enum
+				// the list is of; then the others keep theirs, to look alike.
+				if first := variantHead(l.Elems[0]); first != nil && !b.VariantGiven(first.ID()) {
+					for _, e := range l.Elems[1:] {
+						if fe := variantHead(e); fe != nil {
+							inList[fe] = true
+						}
+					}
+				}
+			}
 			fe, ok := n.(*ast.FieldExpr)
-			if !ok || fe.X == nil || fe.Name == nil || !b.VariantGiven(fe.ID()) {
+			if !ok || inList[fe] || fe.X == nil || fe.Name == nil || !b.VariantGiven(fe.ID()) {
 				return true
 			}
 			sp, name := fe.X.Span(), fe.Name.Span().Start
@@ -98,6 +111,15 @@ func (s *Session) dotVariants(res Result, ov *overlay) []fixCand {
 	}
 	sortCands(out)
 	return apart(out)
+}
+
+// variantHead is the `T.Variant` of `T.Variant` and `T.Variant(..)`.
+func variantHead(e ast.Expr) *ast.FieldExpr {
+	if c, ok := e.(*ast.CallExpr); ok {
+		e = c.Fun
+	}
+	fe, _ := e.(*ast.FieldExpr)
+	return fe
 }
 
 // apart leaves out a candidate with an edit inside an earlier one's, as in

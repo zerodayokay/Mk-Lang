@@ -46,7 +46,7 @@ test "HTTP Kit range grammar and signed boundaries" {
     max: i64 = 9223372036854775807
     for value in ["bytes=+2-", "bytes=1-2,3-4", "bytes=1-0", "bytes=-", "bytes= --4",
         "pages=1-4", "bytes=1--4", "bytes=1-2x", "bytes=92233720368547758099-92233720368547758098"] {
-        if !(Pick(value, max) is .Whole) { Assert(false) }
+        Assert(Pick(value, max) is .Whole)
     }
     for value in [
         "bytes=-0009223372036854775808",
@@ -62,7 +62,7 @@ test "HTTP Kit range grammar and signed boundaries" {
         http.Header(name: "Range", value: "bytes=1-"),
         http.Header(name: "range", value: "bytes=0-"),
     ]
-    if !((try SelectRange(repeated[..], max)) is .Whole) { Assert(false) }
+    Assert((try SelectRange(repeated[..], max)) is .Whole)
     match SelectRange(repeated[..], -1) {
         err(Invalid(problem)) { Assert(problem == .Range) }
         ok(_) { Assert(false) }
@@ -83,9 +83,9 @@ test "HTTP Kit resume accepts only the requested suffix" {
         .Append(count) { Assert(count == 3) }
         _ { Assert(false) }
     }
-    if !((try Resume(200, valid[..0], 3)) is .Restart) { Assert(false) }
+    Assert((try Resume(200, valid[..0], 3)) is .Restart)
     done := [http.Header(name: "content-range", value: "BYTES */3")]
-    if !((try Resume(416, done[..], 3)) is .Complete) { Assert(false) }
+    Assert((try Resume(416, done[..], 3)) is .Complete)
     InvalidResume(416, 2, done[..])
     InvalidResume(416, 4, done[..])
     InvalidResume(416, 3, valid[..])

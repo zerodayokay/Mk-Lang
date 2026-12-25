@@ -36,7 +36,7 @@ func TestDesignFmtBlocks(t *testing.T) {
 	// line.
 	for _, want := range []struct{ marker, verdict string }{
 		{"_ = m.Remove(k)", "// verdict: reject E0701"},
-		{`try Print(w, "{name:{>5}\n", (name))`, "// verdict: reject E0706"},
+		{`Print(w, "{name:{>5}\n")`, "// verdict: reject E0706"},
 	} {
 		i := slices.IndexFunc(blocks, func(b designBlock) bool { return strings.Contains(b.text, want.marker) })
 		if i < 0 {

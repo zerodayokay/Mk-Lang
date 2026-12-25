@@ -62,7 +62,7 @@ test "Collator key matches direct comparison across both profiles and all levels
     for p in [blob.BakedFull(), blob.BakedMinimal()] {
         for tag in ["en-US", "en-u-kn-kf-upper", "sv-SE", "de-u-co-phonebk", "fr-CA"] {
             res := try locale.LookupMatcher(a, &p, &[tag], "en")
-            for s in [Sensitivity.Base, .Accent, .Case, .Variant] {
+            for s in [Sensitivity.Base, Sensitivity.Accent, Sensitivity.Case, Sensitivity.Variant] {
                 var opts := CollatorOptions.Default()
                 opts.sensitivity = s
                 for special in [false, true] {

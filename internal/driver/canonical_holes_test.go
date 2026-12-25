@@ -49,6 +49,44 @@ Keys[A: Fields[Format] + Fields[Eq] + Plain](w: mut Writer, const f: str, args: 
     }
     try Print(w, f, args)
 }
+
+// Prints the size of the record too.
+Size[A: Fields[Format] + Plain](w: mut Writer, const f: str, args: A): WriteError!void {
+    n := SizeOf[A]()
+    try Print(w, f, args)
+    try Print(w, "{n}\n")
+}
+
+// Tells one record from all others.
+IsLine[A: Fields[Format] + Plain](w: mut Writer, const f: str, args: A): WriteError!void {
+    if A is (line: int) { try w.Str("line!") }
+    try Print(w, f, args)
+}
+
+// Prints the text itself.
+Raw[A: Fields[Format] + Plain](w: mut Writer, const f: str, args: A): WriteError!void {
+    try w.Str(f)
+    try Print(w, f, args)
+}
+
+// Hands the record to one that looks at it.
+Via[A: Fields[Format] + Plain](w: mut Writer, const f: str, args: A): WriteError!void {
+    try Size(w, f, args)
+}
+
+// Only formats, through another that does.
+Say[A: Fields[Format] + Plain](w: mut Writer, const f: str, args: A): WriteError!void {
+    try w.Str("say ")
+    try Print(w, f, args)
+}
+
+struct Log {
+    n: int
+}
+
+Log.Line[A: Fields[Format] + Plain](mut self, w: mut Writer, const f: str, args: A): WriteError!void {
+    try Say(w, f, args)
+}
 `
 
 var holeCases = []struct{ name, sig, body, want string }{
@@ -72,7 +110,16 @@ var holeCases = []struct{ name, sig, body, want string }{
 	{"Padded", "(w: mut Writer, r: &Row): WriteError!void", `try Print(w, "{n:>5}|{l:<4}\n", (n: r.name, l: r.line))`, `try Print(w, "{r.name:>5}|{r.line:<4}\n")`},
 	{"Forwarded", "(sys: &System, r: &Row): WriteError!void", `try sys.Print("{line:>5}|{who}\n", (line: r.line, who: r.name))`, `try sys.Print("{r.line:>5}|{r.name}\n")`},
 	{"Same", "(w: mut Writer, n: int): WriteError!void", `try Keys(w, "{n}\n", (n: n))`, `try Keys(w, "{n}\n")`},
+	{"Handed", "(w: mut Writer, r: &Row): WriteError!void", `try Say(w, "{line}\n", (line: r.line))`, `try Say(w, "{r.line}\n")`},
+	{"HandedTwice", "(l: mut Log, w: mut Writer, r: &Row): WriteError!void", `try l.Line(w, "{line} {n}\n", (line: r.line, n: r.line))`, `try l.Line(w, "{r.line} {r.line}\n")`},
+	{"SameTwo", "(w: mut Writer, n: int, m: int): WriteError!void", `try Size(w, "{n} {m}\n", (n, m))`, `try Size(w, "{n} {m}\n")`},
 	// Near misses.
+	{"Sized", "(w: mut Writer, r: &Row): WriteError!void", `try Size(w, "{line} {b}\n", (line: r.line, b: r.line))`, ""},
+	{"SizedOther", "(w: mut Writer, n: int, m: int): WriteError!void", `try Size(w, "{m} {n}\n", (n, m))`, ""},
+	{"SizedHalf", "(w: mut Writer, n: int): WriteError!void", `try Size(w, "{n} {t}\n", (n, t: Twice(n)))`, ""},
+	{"Told", "(w: mut Writer, r: &Row): WriteError!void", `try IsLine(w, "{line}\n", (line: r.line))`, ""},
+	{"RawText", "(w: mut Writer, r: &Row): WriteError!void", `try Raw(w, "{line}\n", (line: r.line))`, ""},
+	{"Through", "(w: mut Writer, r: &Row): WriteError!void", `try Via(w, "{line}\n", (line: r.line))`, ""},
 	// The loan would be formed after the copies: the same, but not provably.
 	{"LentAndCalled", "(w: mut Writer, r: &Row, b: Bag): WriteError!void", `try Print(w, "{b} {l} {t}\n", (b: &b, l: r.line, t: Text(1)))`, ""},
 	{"KeyNames", "(w: mut Writer, r: &Row): WriteError!void", `try Keys(w, "{line}\n", (line: r.line))`, ""},
@@ -80,6 +127,7 @@ var holeCases = []struct{ name, sig, body, want string }{
 	{"BumpedPath", "(w: mut Writer, start: Row): WriteError!void", "var r := start\n    " + `try Print(w, "{m} {n}\n", (m: Bump(mut r.line), n: r.line))`, ""},
 	{"BumpedDeep", "(w: mut Writer, start: int): WriteError!void", "var n := start\n    " + `try Print(w, "{m} {n}\n", (m: 1 + (if n > 0 { Bump(mut n) } else { 0 }), n))`, ""},
 	{"Taken", "(w: mut Writer, r: Row): WriteError!void", `try Print(w, "{r} {n}\n", (r: Twice(1), n: r.line))`, ""},
+	{"Literal", "(w: mut Writer): WriteError!void", `try Print(w, "{y}\n", (y: true))`, ""},
 	{"Expr", "(w: mut Writer, n: int): WriteError!void", `try Print(w, "{n}\n", (n: n + 1))`, ""},
 	{"Read", "(w: mut Writer, r: &int): WriteError!void", `try Print(w, "{x}\n", (x: *r))`, ""},
 	{"Written", "(w: mut Writer, b: mut Bag): WriteError!void", `try Print(w, "{n} {k}\n", (n: b.Count(), k: Text(1)))`, ""},
@@ -110,4 +158,35 @@ func holeSrc() string {
 		src.WriteString("\n" + c.name + c.sig + " {\n    " + c.body + "\n}\n")
 	}
 	return src.String()
+}
+
+// TestStdOnlyFormats: std's functions of Print's shape only format their record,
+// which onlyFormats takes for granted.
+func TestStdOnlyFormats(t *testing.T) {
+	t.Parallel()
+	s, err := NewSession(Config{StdTests: "std"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := s.Check(); len(res.Report.Diags) > 0 {
+		t.Fatal(diagLines(res))
+	}
+	n := 0
+	for _, m := range s.subjectMods() {
+		if m.cmod == nil {
+			continue
+		}
+		for _, id := range s.unitsOf(m) {
+			if !s.printShaped(id, s.w.sem5.known.Format) {
+				continue
+			}
+			n++
+			if key := s.w.items.Get(id).Key.String(); key != "std.core.Print" && !s.handsOn(m, id) {
+				t.Errorf("%s does more with its record than format it", key)
+			}
+		}
+	}
+	if n < 12 {
+		t.Errorf("%d functions of Print's shape found", n)
+	}
 }

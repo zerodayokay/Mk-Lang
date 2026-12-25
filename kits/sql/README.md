@@ -140,7 +140,7 @@ in that module. Both the bundled Kit and an application's
 ```mk
 export MigrateSQLite(
     a: &Arena, io: Io, db: &sqlite.Db, plan: []sql.Migration,
-): sql.MigrationError | sqlite.Error!int
+): sql.MigrationError|sqlite.Error!int
 ```
 
 Pass an exclusively held writer in autocommit mode and a trusted plan.

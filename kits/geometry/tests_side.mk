@@ -41,7 +41,7 @@ test "Geometry points turn as they do in exact numbers" (sys: &System) {
     near := p.Near()
     held := try Exactly(a, near.x, near.y, near.z)
     var bent := 0
-    for axis in [Axis.X, .Y, .Z] {
+    for axis in [Axis.X, Axis.Y, Axis.Z] {
         Assert((try axis.Turn(a, &o, &p, &far)) == .Zero)
         turn := try axis.Turn(a, &o, &held, &far)
         Assert((try axis.Turn(a, &held, &far, &o)) == turn)

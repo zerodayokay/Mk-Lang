@@ -225,7 +225,7 @@ test "Every level, field kind and spec writes the line Print writes after the le
     no: ?int = none
     sl := [1, 2, 3]
     p := KindPair(a: 7, b: "seven")
-    levels := [Level.Debug, .Info, .Warn, .Error]
+    levels := [Level.Debug, Level.Info, Level.Warn, Level.Error]
     for lv in levels {
         var r := NewRec(0)
         Assert(!LogInto(

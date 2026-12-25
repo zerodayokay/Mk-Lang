@@ -76,12 +76,14 @@ import std.log
 
 export Main(sys: &System): WriteError!void {
     var out := sys.Stdout()
-    var lg := log.Logger.New(mut out, log.Level.Info) // drops Debug
-    try lg.Debug("not written")
-    try lg.Info("listening on port {port}", (port: 8080))
-    try lg.Warn("{n} slow requests", (n: 3))
-    try lg.Error("disk full: {path}", (path: "/var/data"))
-    try out.Flush() // the logger writes into out's buffer
+    var lg := log.Logger.New(mut out, .Info) // drops Debug
+    try {
+        lg.Debug("not written")
+        lg.Info("listening on port {port}", (port: 8080))
+        lg.Warn("{n} slow requests", (n: 3))
+        lg.Error("disk full: {path}", (path: "/var/data"))
+        out.Flush() // the logger writes into out's buffer
+    }
 }
 ```
 
@@ -103,16 +105,14 @@ import std.log
 
 Work(io: Io, sink: &log.Sink, id: int) {
     for step in 0..3 {
-        sink.Info(io, "task {id} step {step}", (id, step)) else {
-            return
-        }
+        sink.Info(io, "task {id} step {step}") else return
     }
 }
 
 export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
     f := try fs.Create(sys.io, "tasks.log")
     m := Mutex[fs.File].New(f)
-    sink := log.ToFile(&m, log.Level.Info)
+    sink := log.ToFile(&m, .Info)
     scope s := sys.io.Scope() {
         for id in 0..4 {
             s.go Work(sys.io, &sink, id) // every task logs through one sink
@@ -128,7 +128,7 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
             n += 1
         }
     }
-    try sys.Print("{n} whole records\n", (n))
+    try sys.Print("{n} whole records\n")
     try fs.Remove(sys.io, "tasks.log")
 }
 ```
@@ -155,14 +155,14 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
     }
     f := try fs.Create(sys.io, "big.log")
     m := Mutex[fs.File].New(f)
-    sink := log.ToFile(&m, log.Level.Info)
+    sink := log.ToFile(&m, .Info)
     sink.Info(sys.io, "{body}", (body: t.Str())) else {} // 5,005 bytes with "INFO "
     var g := m.Into()
     onerr g.Abandon()
     try g.Close(sys.io)
     text := try fs.ReadText(sys.arena, sys.io, "big.log")
     tail := text[text.Len() - 20..]
-    try sys.Print("{n} bytes, ending {tail}", (n: text.Len(), tail))
+    try sys.Print("{n} bytes, ending {tail}", (n: text.Len()))
     try fs.Remove(sys.io, "big.log")
 }
 ```

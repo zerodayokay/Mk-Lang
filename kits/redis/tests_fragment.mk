@@ -153,7 +153,7 @@ test "Redis-Fragments budget includes skipped pushes, attributes and payload ter
         rx.left = limit
         reply := ReadNonPushOverRef(alloc, sys.arena, sys.io, tr, mut rx) else e {
             Assert(limit < need)
-            if !(rx.ReplyFailure(e) is ReplyLimit) { Assert(false) }
+            Assert(rx.ReplyFailure(e) is ReplyLimit)
             continue
         }
         Assert(limit == need && rx.left == 0 && reply.AsStr().Must() == "PONG")

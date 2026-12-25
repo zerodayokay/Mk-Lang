@@ -15,7 +15,7 @@ Or declare it in `pkg.mk`:
 ```mk
 const Package = pkg.Package(
     name: "myapp",
-    mk: "0.14",
+    mk: "0.16",
     bins: [pkg.Bin(name: "myapp", root: "src", subsystem: "console")],
     deps: [pkg.Dep(name: "redis", kit: "redis")],
 )
@@ -43,7 +43,7 @@ export Main(sys: &System): redis.Error|WriteError!void {
     _ = try client.Set(sys.io, "greeting", "hello from Mk", &opts)
 
     if val := try client.Get(&arena, sys.io, "greeting") {
-        try sys.Print("greeting = {val}\n", (val))
+        try sys.Print("greeting = {val}\n")
     }
 }
 ```
@@ -99,7 +99,12 @@ Use `ExecBounded(a, io, max_bytes)` for a small batch with a known reply ceiling
 ```mk
 import redis
 
-export CountHits(client: mut redis.Client, scratch: mut Arena, io: Io, keys: []str): redis.ReplyError!int {
+export CountHits(
+    client: mut redis.Client,
+    scratch: mut Arena,
+    io: Io,
+    keys: []str,
+): redis.ReplyError!int {
     var pipe := client.Pipeline()
     onerr pipe.Discard()
     for key in keys {

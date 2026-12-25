@@ -187,7 +187,7 @@ test "TDS clock reads a null then midnight and the last tick in following rows" 
     last := rows[2].Time(0).Must()
     Assert(last.hour == 23 && last.minute == 59 && last.second == 59 && last.nanos == 999_999_900)
     for tid in [TdsDateTimeN, TdsDateTime2, TdsDateTimeOffset] {
-        if !(ReadDateValue(sys.arena, tid, &[0]) is .Null) { Assert(false) }
+        Assert(ReadDateValue(sys.arena, tid, &[0]) is .Null)
     }
 }
 

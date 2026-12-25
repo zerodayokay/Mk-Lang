@@ -47,7 +47,7 @@ export Main(sys: &System): WriteError!void {
     } else {
         w = 2
     }
-    try sys.Print("{x} {y} {z} {w}\n", (x, y, z, w)) // prints 10 30 7 1
+    try sys.Print("{x} {y} {z} {w}\n") // prints 10 30 7 1
 }
 ```
 
@@ -99,7 +99,7 @@ export Main(sys: &System): WriteError!void {
     c := Cast[u8](a / 2) // Cast checks: it panics if the value does not fit
     d := Trunc[u8](a)    // Trunc keeps the low bits: 300 is 0x12C, so 0x2C
     e := Cast[f64](a) / 8.0
-    try sys.Print("{b} {c} {d} {e}\n", (b, c, d, e)) // prints 300 150 44 37.5
+    try sys.Print("{b} {c} {d} {e}\n") // prints 300 150 44 37.5
 }
 ```
 
@@ -155,13 +155,13 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
             scalars += 1
         }
     }
-    try sys.Print("{scalars} letters\n", (scalars)) // prints 9 letters
-    first := s[0..6]                                // byte offsets: "naïve"
+    try sys.Print("{scalars} letters\n") // prints 9 letters
+    first := s[0..6]                     // byte offsets: "naïve"
     if at := s.Find(" ") {
-        try sys.Print("[{first}] space at {at}\n", (first, at)) // prints [naïve] space at 6
+        try sys.Print("[{first}] space at {at}\n") // prints [naïve] space at 6
     }
     loud := try s.ToUpper(sys.arena)
-    try sys.Print("{loud}\n", (loud)) // prints NAÏVE CAFÉ
+    try sys.Print("{loud}\n") // prints NAÏVE CAFÉ
     try sys.Print(Usage)
 }
 ```
@@ -175,7 +175,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
 ```mk
 // verdict: ok
 Label(a: &Arena, name: str, n: int): OutOfMemory!str from a {
-    return try a.Fmt("{name} #{n}", (name, n))
+    return try a.Fmt("{name} #{n}")
 }
 
 Csv(a: &Arena, cells: []str): OutOfMemory!str from a {
@@ -210,10 +210,10 @@ export Main(sys: &System): WriteError!void {
     items := [Item(name: "bolt", qty: 12, price: 0.25), Item(name: "washer", qty: 300, price: 0.05)]
     try sys.Print("{a:<8}{b:>5}{c:>8}\n", (a: "name", b: "qty", c: "price"))
     for it in items[..] {
-        try sys.Print("{it.name:<8}{it.qty:>5}{it.price:>8.2}\n", (it)) // a hole may name a field path
+        try sys.Print("{it.name:<8}{it.qty:>5}{it.price:>8.2}\n") // a hole may name a field path
     }
     flags := 42
-    try sys.Print("{flags:08b} {flags:x} {flags:#>6}\n", (flags)) // prints 00101010 2a ####42
+    try sys.Print("{flags:08b} {flags:x} {flags:#>6}\n") // prints 00101010 2a ####42
 }
 ```
 
@@ -279,7 +279,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     try counts.Set("dog", 0)
     key := "the"
     if n := counts.Get(&key) {
-        try sys.Print("{key}: {n}\n", (key, n: *n)) // prints the: 3
+        try sys.Print("{key}: {n}\n", (n: *n)) // prints the: 3
     }
     cat := "cat"
     try sys.Print("{k} keys, has cat: {c}\n", (k: counts.Len(), c: counts.Has(&cat))) // prints 6 keys, has cat: true
@@ -347,7 +347,7 @@ export Main(sys: &System): WriteError!void {
             }
         }
     }
-    try sys.Print("{sum} {steps} {found}\n", (sum, steps, found)) // prints 31 111 6
+    try sys.Print("{sum} {steps} {found}\n") // prints 31 111 6
 }
 ```
 
@@ -362,9 +362,7 @@ struct Countdown {
 }
 
 Countdown.Next(mut self): ?int {
-    if self.left == 0 {
-        return none
-    }
+    if self.left == 0 { return none }
     self.left -= 1
     return some(self.left)
 }
@@ -417,6 +415,21 @@ Method(name: str): int {
 ```
 
 Patterns include literals, integer and `char` ranges, `A | B`, `_`, a binding name, enum variants (`.Circle(r)`, in [structs and enums](#structs-enums-and-records)) and the optional and result heads `some(x)`, `none`, `ok(v)` and `err(e)`.
+
+To ask about one pattern only, write `x is P`. It is a `bool`, true when `match x` would take the arm `P`:
+
+```mk
+// verdict: ok
+IsDigit(c: char): bool {
+    return c is '0'..':' // the range is half-open, and ':' follows '9'
+}
+
+IsSafe(name: str): bool {
+    return name is "GET" | "HEAD"
+}
+```
+
+Compare with `==` to test for equality with another value: `x is y` with a plain name is an error (E0306). See [`x is P`](reference.md#x-is-p).
 
 ### defer
 
@@ -530,7 +543,7 @@ Origin(): Vec2 {
 
 Leaving out a field without `..zero` is an error (E0305), and non-identifier positional arguments like `Vec2(1.0, 2.0)` are E0305 too. Partial destructuring (`Vec2(x, ..) := v` or `Foo(..) := x`) skips `Plain` and droppable `Unique` fields while rejecting `Linear` fields (E0408). A struct is laid out as in C: its fields in order, each at its natural alignment. `packed struct` removes the padding, and `align(64) struct` raises the alignment.
 
-An `enum` is a choice between variants, each with its own fields or none. A value names the type, as in `Shape.Empty`; a pattern may leave it out, as in `.Empty`.
+An `enum` is a choice between variants, each with its own fields or none. A value names the type, as in `Shape.Empty`. Where the type is already known, in a pattern and in most expressions, `.Empty` is enough.
 
 ```mk
 // verdict: ok
@@ -555,11 +568,16 @@ Area(s: Shape): f64 {
 }
 
 Unit(): f64 {
-    return Area(Shape.Rect(w: 2.0, h: 3.0))
+    s := Shape.Rect(w: 1.0, h: 1.0) // nothing else says which enum: write its name
+    return Area(s)
+}
+
+Six(): f64 {
+    return Area(.Rect(w: 2.0, h: 3.0)) // the parameter's type is Shape
 }
 ```
 
-A match on an enum must name every variant or end with `_`. A variant's fields bind by name: `.Rect(w: width, h: height)` renames them, and `.Rect` alone ignores them.
+A match on an enum must name every variant or end with `_`. A variant's fields bind by name: `.Rect(w: width, h: height)` renames them, and `.Rect` alone ignores them. `.Rect` works as a value in an argument, a field, a `return`, an assignment and on the other side of `==`: wherever the expected type is that enum ([variants without the enum's name](reference.md#variants-without-the-enums-name)).
 
 A record is a struct with no name: `(name: str, age: int)`. Two records with the same fields are the same type. Records carry several results, and hold the arguments of `Print`. `type` gives any type a second name:
 
@@ -637,7 +655,7 @@ impl Shape for Square {
 
 impl Format for Square { // how a Square prints in a {hole}
     Format(&self, w: mut Writer): WriteError!void {
-        try Print(w, "square({s})", (s: self.side))
+        try Print(w, "square({self.side})")
     }
 }
 
@@ -648,7 +666,7 @@ Larger[T: Shape](a: &T, b: &T): bool {
 export Main(sys: &System): WriteError!void {
     a := Square(side: 2.0)
     b := Square(side: 3.0)
-    try sys.Print("{a} larger than {b}: {x}\n", (a, b, x: Larger(&a, &b))) // prints square(2) larger than square(3): false
+    try sys.Print("{a} larger than {b}: {x}\n", (x: Larger(&a, &b))) // prints square(2) larger than square(3): false
 }
 ```
 
@@ -695,7 +713,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     for s in &shapes {
         total += s.Area()
     }
-    try sys.Print("{total}\n", (total)) // prints 7
+    try sys.Print("{total}\n") // prints 7
 }
 ```
 
@@ -708,9 +726,7 @@ Functions and types take type parameters in brackets. A parameter's bounds say w
 ```mk
 // verdict: ok
 Max[T: Ord + Plain](xs: []T): ?T {
-    if xs.Len() == 0 {
-        return none
-    }
+    if xs.Len() == 0 { return none }
     var best := xs[0]
     for x in xs {
         if best.Less(&x) { // Ord's one method
@@ -766,9 +782,7 @@ See also: [generics and interfaces](reference.md#10-generics-and-interfaces).
 // verdict: ok
 Find(xs: []int, x: int): ?int {
     for i, y in xs {
-        if y == x {
-            return some(i)
-        }
+        if y == x { return some(i) }
     }
     return none
 }
@@ -784,6 +798,31 @@ Lookups(xs: []int): int {
 ```
 
 Single-statement failure jumps need no braces: write `x := opt else return -1`, `x := Load(id) else e fail ...`, `x := opt else break`, or `x := opt else continue` (while fallback values keep braces: `x := opt else { -1 }`).
+
+An `if` may ask several questions, separated by commas. Each part sees the names of the parts before it, the block sees them all, and one `else` serves every part:
+
+```mk
+// verdict: ok
+enum Shape {
+    Circle(r: int)
+    Rect(w: int, h: int)
+}
+
+First(shapes: []Shape): ?Shape {
+    if shapes.Len() == 0 { return none }
+    return some(shapes[0])
+}
+
+WideFirst(shapes: []Shape): int {
+    if s := First(shapes), s is .Rect(w, h), w > h {
+        return w
+    } else {
+        return 0
+    }
+}
+```
+
+Use a comma where a part names something, as `s`, `w` and `h` here, and `&&` between plain conditions. See [conditions with a comma](reference.md#conditions-with-a-comma).
 
 A function that can fail says so in its result type. `E!T` holds an error from the set `E`, or a `T`. You declare errors with `error` and combine them into sets with `|`. An error may carry plain data.
 
@@ -836,6 +875,25 @@ export Main(sys: &System): LoadError|WriteError!void {
 }
 ```
 
+When several calls in a row may fail, a `try` block puts `try` in front of each of its lines:
+
+```mk
+// verdict: ok
+import std.fs
+
+Save(io: Io, path: str, data: []u8): fs.Error!void {
+    var f := try fs.Create(io, path) // binds a name, so it stands outside the block
+    onerr f.Abandon()                // only when an error leaves Save
+    try {
+        f.WriteAll(io, data)
+        f.Sync(io)
+        f.Close(io)
+    }
+}
+```
+
+Each line is a call that can fail, or an assignment from one, and each may leave the function. The block has no handler: let the steps fail, and handle the error once, in the caller. `mk fmt` writes the block for three or more such lines. See [try blocks](reference.md#try-blocks).
+
 A signature always names its error set; Mk never infers one. A result must be used (E0209): `_ = F()` discards a value, but never an error. `e.Must()` gives the value or panics, for errors as for optionals. Development builds record each `try` an error passes through, and print that trace with the error.
 
 `onerr` runs a statement only when the block exits with an error. Use it to release something on the failure paths and hand it over on success: the recipe [write a file and report a close error](cookbook.md#write-a-file-and-report-a-close-error) shows it, and [`onerr`](reference.md#cleanup-on-the-error-path-onerr) has the rules.
@@ -843,6 +901,16 @@ A signature always names its error set; Mk never infers one. A result must be us
 ### Panics
 
 A panic is not an error. It prints a report with a backtrace and ends the process; nothing unwinds. Overflow, an index out of bounds, division by zero, a failed `Assert` or `Must`, and stack exhaustion all panic. `Panic("message")` panics on purpose.
+
+A failed `Assert` shows its condition and, for a comparison, both values. A release build prints the place alone:
+
+```text
+panic: assert at user_test.mk:4:5: name == "bob"
+  left:  "ada"
+  right: "bob"
+```
+
+See [a failed `Assert`](reference.md#a-failed-assert).
 
 See also: [errors](reference.md#9-errors), [`match` on a result](reference.md#match-on-a-result), [panics](reference.md#panics).
 
@@ -870,7 +938,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     words := ["arena", "memory"]
     loud := try Shout(&arena, words[..])
     for w in loud {
-        try sys.Print("{w}\n", (w)) // prints ARENA, then MEMORY
+        try sys.Print("{w}\n") // prints ARENA, then MEMORY
     }
 }
 ```
@@ -925,9 +993,7 @@ Twice(): int {
 
 Maybe(c: bool): int {
     t := Ticket(id: 7) // <- E0402
-    if c {
-        return t.Redeem()
-    }
+    if c { return t.Redeem() }
     return 0
 }
 ```
@@ -984,9 +1050,7 @@ When a function returns something that holds a loan, the caller must know what t
 ```mk
 // verdict: ok
 export Longest(a: str, b: str): str from a, b {
-    if a.Len() > b.Len() {
-        return a
-    }
+    if a.Len() > b.Len() { return a }
     return b
 }
 
@@ -1015,9 +1079,7 @@ struct Window {
 }
 
 Window.Next(mut self): ?[]int {
-    if self.pos + 2 > self.xs.Len() {
-        return none
-    }
+    if self.pos + 2 > self.xs.Len() { return none }
     start := self.pos
     self.pos += 1
     return some(self.xs[start..start + 2]) // a view of xs, not of the window
@@ -1025,7 +1087,7 @@ Window.Next(mut self): ?[]int {
 
 Rises(xs: []int): int { // Rises([1, 3, 2, 5, 8][..]) is 3
     var n := 0
-    for w in Window(xs: xs, pos: 0) {
+    for w in Window(xs, pos: 0) {
         if w[1] > w[0] {
             n += 1
         }
@@ -1059,8 +1121,8 @@ export Main(sys: &System): WriteError!void {
     scope s := sys.io.Scope() {
         s.go Sum(data[..4], mut left) // each task gets its own exclusive loan
         s.go Sum(data[4..], mut right)
-    }                                                                         // both tasks have finished here
-    try sys.Print("{left} + {right} = {t}\n", (left, right, t: left + right)) // prints 10 + 26 = 36
+    }                                                            // both tasks have finished here
+    try sys.Print("{left} + {right} = {t}\n", (t: left + right)) // prints 10 + 26 = 36
 }
 ```
 
@@ -1072,9 +1134,7 @@ A `Chan[T]` passes values between tasks. It is shared, so it comes from a heap a
 // verdict: ok
 Produce(io: Io, ch: &Chan[int], n: int) {
     for i in 0..n {
-        ch.Send(io, i * i) else {
-            return
-        }
+        ch.Send(io, i * i) else return
     }
     ch.Close()
 }
@@ -1093,7 +1153,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
             total += x
         }
     }
-    try sys.Print("{total}\n", (total)) // prints 285
+    try sys.Print("{total}\n") // prints 285
 }
 ```
 
@@ -1102,9 +1162,7 @@ Shared state goes behind a `Mutex[T]`. `Lock` returns a guard, which is linear, 
 ```mk
 // verdict: ok
 Add(io: Io, total: &Mutex[int], k: int) {
-    var g := total.Lock(io) else {
-        return
-    }
+    var g := total.Lock(io) else return
     *g.Mut() += k
     g.Unlock()
 }
@@ -1141,7 +1199,7 @@ hello/
 // verdict: parse
 const Package = pkg.Package(
     name: "hello",
-    mk: "0.1",
+    mk: "0.16",
     bins: [pkg.Bin(name: "hello", root: "src", subsystem: "console")],
 )
 ```
@@ -1186,12 +1244,8 @@ Clamp(x: int, lo: int, hi: int): int
     requires lo <= hi
     ensures result >= lo && result <= hi
 {
-    if x < lo {
-        return lo
-    }
-    if x > hi {
-        return hi
-    }
+    if x < lo { return lo }
+    if x > hi { return hi }
     return x
 }
 
@@ -1216,7 +1270,7 @@ PASS src "a list on the heap"
 2 passed, 0 failed
 ```
 
-- `Assert(cond)` panics when `cond` is false, which fails the test.
+- `Assert(cond)` panics when `cond` is false, which fails the test. The report shows both sides of a comparison, so write `Assert(got == want)`. To check for an error, write `Assert(F() is err(NotFound))`.
 - A test may take `(sys: &System)` to get memory and I/O. It may use `try`: an error fails it.
 - A test's heap reports leaks.
 
@@ -1243,7 +1297,7 @@ Crc32Table(): [256]u32 {
 const Crc32 = Crc32Table() // computed once, while compiling; the program holds only the table
 
 PageSize(): int {
-    if Target.arch == Arch.Arm64 { // a constant condition: the dead branch emits no code
+    if Target.arch == .Arm64 { // a constant condition: the dead branch emits no code
         return 16384
     }
     return 4096
@@ -1262,10 +1316,12 @@ struct Config {
 
 Dump[A: Fields[Format] + Plain](w: mut Writer, x: A): WriteError!void {
     for name, value in fields(&x) {
-        try w.Str(name)
-        try w.Str("=")
-        try value.Format(w)
-        try w.Str("\n")
+        try {
+            w.Str(name)
+            w.Str("=")
+            value.Format(w)
+            w.Str("\n")
+        }
     }
 }
 
@@ -1329,7 +1385,7 @@ export Main(sys: &System): WriteError!void {
     unsafe "xs holds four i32 values for the whole call" {
         t = Sum(raw.Data(xs[..]), xs.Len())
     }
-    try sys.Print("{t}\n", (t)) // prints 10
+    try sys.Print("{t}\n") // prints 10
 }
 ```
 

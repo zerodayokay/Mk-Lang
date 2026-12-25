@@ -92,17 +92,19 @@ import std.url
 
 export Main(sys: &System): url.Error|OutOfMemory|WriteError!void {
     u := try url.Parse(sys.arena, "HTTPS://user:secret@Example.COM:443/a/./b/../c?q=1#top", none)
-    try sys.Print("href     {h}\n", (h: u.Href()))
-    try sys.Print("printed  {u}\n", (u: &u)) // {u} leaves out the password
-    try sys.Print("scheme   {s}\n", (s: u.Scheme()))
-    try sys.Print("hostname {h}\n", (h: u.Hostname()))
-    try sys.Print("path     {p}\n", (p: u.Path()))
-    try sys.Print("query    {q}\n", (q: u.Query()))
-    try sys.Print("fragment {f}\n", (f: u.Fragment()))
+    try {
+        sys.Print("href     {h}\n", (h: u.Href()))
+        sys.Print("printed  {u}\n") // {u} leaves out the password
+        sys.Print("scheme   {s}\n", (s: u.Scheme()))
+        sys.Print("hostname {h}\n", (h: u.Hostname()))
+        sys.Print("path     {p}\n", (p: u.Path()))
+        sys.Print("query    {q}\n", (q: u.Query()))
+        sys.Print("fragment {f}\n", (f: u.Fragment()))
+    }
     if p := u.Port() {
-        try sys.Print("port     {p}\n", (p))
+        try sys.Print("port     {p}\n")
     } else {
-        try sys.Print("port     default\n", ()) // 443 is https's default
+        try sys.Print("port     default\n") // 443 is https's default
     }
 }
 ```
@@ -132,12 +134,14 @@ export Main(sys: &System): url.Error|OutOfMemory|WriteError!void {
     base := try url.Parse(sys.arena, "https://example.com/docs/guide/intro.html", none)
     for link in ["setup.html", "../api/", "/search?q=mk", "//cdn.example.net/x.js", "#top"] {
         u := try url.Parse(sys.arena, link, some(&base)) // relative to base
-        try sys.Print("{link} -> {u}\n", (link, u: &u))
+        try sys.Print("{link} -> {u}\n")
     }
-    var v := try base.Set(sys.arena, url.Part.Search, "page=2")
-    v = try v.Set(sys.arena, url.Part.Hash, "#install") // with or without the '#'
-    v = try v.Set(sys.arena, url.Part.Port, "8443")
-    try sys.Print("{v}\n", (v: &v))
+    var v := try base.Set(sys.arena, .Search, "page=2")
+    try {
+        v = v.Set(sys.arena, .Hash, "#install") // with or without the '#'
+        v = v.Set(sys.arena, .Port, "8443")
+        sys.Print("{v}\n")
+    }
 }
 ```
 
@@ -163,13 +167,13 @@ export Main(sys: &System): url.Error|OutOfMemory|WriteError!void {
     u := try url.Parse(sys.arena, "https://shop.example/find?q=red+shoes&size=42&q=caf%C3%A9", none)
     pairs := try url.ParseQuery(sys.arena, u.Query())
     for p in pairs[..] {
-        try sys.Print("{name} = {value}\n", (name: p.name, value: p.value))
+        try sys.Print("{p.name} = {p.value}\n")
     }
     out := try url.FormatQuery(
         sys.arena,
         [(name: "q", value: "blue & green"), (name: "page", value: "2")][..],
     )
-    try sys.Print("{out}\n", (out))
+    try sys.Print("{out}\n")
 }
 ```
 
@@ -199,19 +203,16 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     ] {
         u := url.Parse(sys.arena, input, none) else e {
             match e {
-                url.BadUrl(offset) { try sys.Print(
-                    "{input}: bad URL at byte {offset}\n",
-                    (input, offset),
-                ) }
-                url.BadHost { try sys.Print("{input}: bad host\n", (input)) }
-                _ { try sys.Print("{input}: {e}\n", (input, e)) }
+                url.BadUrl(offset) { try sys.Print("{input}: bad URL at byte {offset}\n") }
+                url.BadHost { try sys.Print("{input}: bad host\n") }
+                _ { try sys.Print("{input}: {e}\n") }
             }
             continue
         }
-        try sys.Print("{input}: host {h}\n", (input, h: u.Hostname()))
+        try sys.Print("{input}: host {h}\n", (h: u.Hostname()))
     }
     name := try url.DomainToUnicode(sys.arena, "xn--bcher-kva.example")
-    try sys.Print("{name}\n", (name))
+    try sys.Print("{name}\n")
 }
 ```
 

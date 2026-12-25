@@ -40,7 +40,7 @@ test "Under std.sim, IsTerminal and UseColor are false for each stream" (sys: &S
     var s := sim.Sim.New(sys.arena, 7).Must()
     defer s.Free()
     io := s.Io()
-    for k in [Std.Stdin, .Stdout, .Stderr] {
+    for k in [Std.Stdin, Std.Stdout, Std.Stderr] {
         Assert(!IsTerminal(io, k))
         Assert(!UseColor(io, k))
     }

@@ -34,7 +34,7 @@ type BodyText struct {
 func (s *Session) BodyTexts() map[string]BodyText {
 	out := map[string]BodyText{}
 	s.eachBody(func(it *types.Item, p *mir.Printer, b *mir.Body) {
-		out[it.Key.String()] = BodyText{Exact: withoutSites(p.Print(b)), Normal: normalBody(p, b)}
+		out[it.Key.String()] = BodyText{Exact: withoutSites(p.Print(b)), Normal: normalBody(p, b, s.onlyFormats)}
 	})
 	if len(out) == 0 {
 		return nil

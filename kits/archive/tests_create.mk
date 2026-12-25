@@ -28,7 +28,7 @@ WriteSample(a: &Arena, io: Io, format: Format, w: mut Writer): Error!void {
 
 test "Archive create tar and ZIP without a seek" (sys: &System) {
     var bytes: [4096]u8 = Zero()
-    for format in [Format.Tar, .Zip] {
+    for format in [Format.Tar, Format.Zip] {
         var cap := text.Capped.New(mut bytes)
         var out := cap.Writer()
         try WriteSample(sys.arena, sys.io, format, mut out)

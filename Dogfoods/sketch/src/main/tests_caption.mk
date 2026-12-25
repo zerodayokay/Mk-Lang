@@ -63,7 +63,7 @@ test "headless sketch copies whole captions and pastes one line on a scalar boun
 
 test "headless sketch shortcuts require a deliberate chord and scale the IME caret" {
     var mods := NoMods
-    for key in [window.Key.KeyC, .KeyV] {
+    for key in [window.Key.KeyC, window.Key.KeyV] {
         mods.ctrl = false
         for down in [false, true] {
             for repeat in [false, true] {

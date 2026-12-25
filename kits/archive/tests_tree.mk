@@ -24,7 +24,7 @@ test "Archive tree round trip does not merge with an existing root" (sys: &Syste
         fs.WriteAll(io, "tree/sub/café.txt", b"hello")
         fs.WriteAll(io, "tree/example", b"world")
     }
-    for format in [Format.Tar, .Zip] {
+    for format in [Format.Tar, Format.Zip] {
         var bytes: [8192]u8 = Zero()
         var cap := text.Capped.New(mut bytes)
         var w := cap.Writer()
@@ -51,7 +51,7 @@ test "Archive cleanup after a bad trailer or a full disk" (sys: &System) {
     var s := try sim.Sim.New(a, 6)
     defer s.Free()
     io := s.Io()
-    for format in [Format.Tar, .Zip] {
+    for format in [Format.Tar, Format.Zip] {
         var bytes: [4096]u8 = Zero()
         var cap := text.Capped.New(mut bytes)
         var out := cap.Writer()

@@ -442,7 +442,7 @@ test "both ciphers seal a chunk that opens, and refuse a changed one" {
     var key: [32]u8 = [7; 32]
     nonce := Nonce(0, true)
     plain := b"sealed chunk"
-    for cipher in [Cipher.ChaCha20Poly1305, .Aes256Gcm] {
+    for cipher in [Cipher.ChaCha20Poly1305, Cipher.Aes256Gcm] {
         var sealed: [28]u8 = [0; 28]
         SealChunk(cipher, &key, &nonce, b"aad", plain, mut sealed[..])
         var out: [12]u8 = [0; 12]

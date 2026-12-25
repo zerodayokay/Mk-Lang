@@ -63,9 +63,7 @@ Name(s: Shape): str {
 Total(m: &Map[str, int]): int {
     var sum := 0
     for (key, value) in m.Iter() { // the pair is destructured in the head
-        if key.StartsWith("#") {
-            continue
-        }
+        if key.StartsWith("#") { continue }
         sum += *value
     }
     return sum
@@ -83,7 +81,7 @@ import std.fs
 
 export Main(sys: &System): WriteError!void {
     text := fs.ReadText(sys.arena, sys.io, "config.txt") else e {
-        try sys.PrintErr("config.txt: {e}\n", (e))
+        try sys.PrintErr("config.txt: {e}\n")
         return
     }
     _ = text
@@ -106,9 +104,7 @@ struct Queue {
 }
 
 Queue.Pop(mut self): ?int {
-    if self.next >= self.limit {
-        return none
-    }
+    if self.next >= self.limit { return none }
     v := self.next
     self.next += 1
     return some(v)
@@ -172,9 +168,7 @@ CleanName(a: &Arena, name: str): NameError|OutOfMemory!str from a {
     if s.Len() == 0 { // guard clauses return early
         fail Empty
     }
-    if s.Len() > 64 {
-        fail TooLong(len: s.Len())
-    }
+    if s.Len() > 64 { fail TooLong(len: s.Len()) }
     return try a.Dup(s)
 }
 ```
@@ -206,9 +200,7 @@ impl Free for Buffers {
 // verdict: ok
 // the unsafe reason names the invariant
 FirstByte(p: *u8, len: int): ?u8 {
-    if len == 0 {
-        return none
-    }
+    if len == 0 { return none }
     var b: u8 = 0
     unsafe "p points to len readable bytes, and len is above 0" {
         b = *p
@@ -233,14 +225,15 @@ test "Clamp moves a value below the range up to lo" {
 }
 ```
 
-### Choosing a form in Mk 0.14
+### Choosing a form
 
 Use the short form when a reader can still see the policy.
 
 - **Construction.** Use a bare field when the local already has the right name. Keep units, conversions and policy choices visible in the constructor. `..zero` gives every omitted field its checked zero value. If a zero limit means “unbounded”, name the limit explicitly. Use a named constructor for defaults that may evolve. See [zero-valid types](reference.md#zero-valid-types).
 - **Destructuring.** Use `..` for fields the operation can safely discard. Bind each linear field and show how it ends or who takes it. A generic field may itself be linear. A pattern over a value can move it, so use a borrowed loop and field access when the caller keeps the elements. See [destructuring](reference.md#destructuring).
 - **Loops.** Use `for item in xs` for iteration and `for item := try r.Next()` when an error must propagate and only `none` ends the stream. Use `var` in the binding only to change the payload. Keep a guard in the body when it must break or continue that loop. Its own head is outside its scope.
-- **Failure.** Use a bare jump for a single exit. Keep braces for a fallback value, cleanup or a comment. Keep `onerr` next to acquisition so an early exit has the same cleanup as a later one.
+- **Conditions.** Use `x is P` to ask about one pattern, and `match` when two arms or more do something. Use a comma where a part of an `if` binds a name, and `&&` between plain conditions.
+- **Failure.** Let the steps of an operation fail with `try`, and handle the error once in the caller. Use a bare jump for a single exit. Keep braces for a fallback value, cleanup or a comment. Keep `onerr` next to acquisition so an early exit has the same cleanup as a later one.
 - **Borrows.** At a concrete reference parameter, `&writer` and `mut writer` can reborrow the referent. At an open generic parameter the difference between a reference and its referent matters. Check the inferred type before dropping a `*`.
 
 Here a long-lived table keeps one copy of each distinct word. Looking up a borrowed word costs no allocation. The key passed to `Insert` equals the lookup key and lives in the table's arena. If insertion fails, the arena keeps the copy until the arena is reset or freed. The table still has no entry for the word.

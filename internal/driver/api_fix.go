@@ -132,6 +132,7 @@ func nonOverlapping(cs []fixCand) []fixCand {
 type overlay struct {
 	mu    sync.Mutex
 	files map[string]string // edited or read files, normalized
+	was   map[string]string // files as read, normalized
 	seen  map[string]bool
 	base  func(string) ([]byte, error)
 }
@@ -151,6 +152,10 @@ func (o *overlay) read(p string) ([]byte, error) {
 	if err == nil {
 		o.seen[p] = true
 		o.files[p] = source.Normalize(b)
+		if o.was == nil {
+			o.was = map[string]string{}
+		}
+		o.was[p] = o.files[p]
 	}
 	return b, err
 }
