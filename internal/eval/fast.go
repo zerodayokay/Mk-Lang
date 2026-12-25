@@ -94,6 +94,10 @@ type cblock struct {
 	// trace: the terminator calls std.rt.TraceFail or TraceTry, which the
 	// evaluator runs as a no-op at no cost (traceHook).
 	trace bool
+	// assert: a failed Assert ends here. Behind Assert's hook mono makes the
+	// panic an unreachable one, since the hook does not return at run time;
+	// here it is skipped.
+	assert bool
 	// pre: the block may be charged once on entry. False when a statement
 	// reads a const or global through RvConstRef or RvGlobalRef, which may
 	// push a nested segment before the statement is charged.

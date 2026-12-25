@@ -413,6 +413,9 @@ func (e *Evaluator) ready(cd *compiled) {
 				// is a trace hook's.
 				if bl.Term.Kind == mir.TermCall && bl.Term.Callee.Kind == mir.CallDirect && traceHook(e.cfg.Items, bl.Term.Callee.Fn.Item) {
 					trace = true
+					if n := bl.Term.Target; b.Blocks[n].Term.Kind == mir.TermUnreachable && assertHook(e.cfg.Items, bl.Term.Callee.Fn.Item) {
+						cd.blocks[n].assert = true
+					}
 					tc = 0
 					break
 				}
