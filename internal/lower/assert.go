@@ -17,6 +17,7 @@
 package lower
 
 import (
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -107,7 +108,7 @@ func (bl *builder) assertReport(rv mir.Rvalue, e ast.Expr, at source.Span) {
 		{Operand: bl.strConst([]byte(bl.assertText(e)), at), Mode: mir.ArgCopy},
 	}
 	fn := mir.FnRef{Item: h.text}
-	if t, ok := bl.compared(rv); ok {
+	if t, ok := bl.compared(rv, e); ok {
 		ls, ok := h.locals[t]
 		if !ok {
 			ref := bl.tab.Ref(t)
@@ -134,9 +135,13 @@ func (bl *builder) assertReport(rv mir.Rvalue, e ast.Expr, at source.Span) {
 	bl.cur = next
 }
 
-// compared is the operands' type when rv compares two values that can be
-// read again.
-func (bl *builder) compared(rv mir.Rvalue) (types.TypeID, bool) {
+// compared is the operands' type when e is a comparison as written and rv
+// compares its two sides, which can be read again. A call or a test may
+// lower to a comparison too, of values the source does not name.
+func (bl *builder) compared(rv mir.Rvalue, e ast.Expr) (types.TypeID, bool) {
+	if b, ok := unparen(e).(*ast.BinaryExpr); !ok || !isCompare(b.Op) {
+		return types.NoType, false
+	}
 	if rv.Kind != mir.RvBinary || !rv.Bin.IsCompare() || rv.A.Kind == mir.OpMove || rv.B.Kind == mir.OpMove {
 		return types.NoType, false
 	}
@@ -204,11 +209,26 @@ func joinTokens(toks []ast.Token, text string, span source.Span) string {
 			i, prev, prefix = end, ast.TokRBrace, false
 			continue
 		}
-		b.WriteString(word)
-		prefix = !prev.CanEndStatement() && prefixOp(t.Kind)
+		b.WriteString(visible(word))
+		prefix = (!prev.CanEndStatement() || prev == ast.TokReturn) && prefixOp(t.Kind)
 		prev = t.Kind
 		if b.Len() > 2*maxAssertText {
 			break
+		}
+	}
+	return b.String()
+}
+
+// visible is word with each character a terminal acts on instead of showing
+// it written as \u{..}: std.rt's Side.Unseen (std/rt/assert.mk) picks the same.
+func visible(word string) string {
+	var b strings.Builder
+	for _, r := range word {
+		switch {
+		case r >= 0x80 && r < 0xA0, r == 0x61C, r == 0x200E, r == 0x200F, r >= 0x2028 && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
+			fmt.Fprintf(&b, "\\u{%x}", r)
+		default:
+			b.WriteRune(r)
 		}
 	}
 	return b.String()
@@ -236,6 +256,14 @@ func braced(ts []ast.Token, i int) (end int, lines bool) {
 	return i, false
 }
 
+func isCompare(k ast.TokenKind) bool {
+	switch k {
+	case ast.TokEqEq, ast.TokNotEq, ast.TokLt, ast.TokLtEq, ast.TokGt, ast.TokGtEq:
+		return true
+	}
+	return false
+}
+
 func prefixOp(k ast.TokenKind) bool {
 	switch k {
 	case ast.TokMinus, ast.TokBang, ast.TokTilde, ast.TokAmp, ast.TokStar, ast.TokAmpAmp, ast.TokQuestion:
@@ -248,10 +276,22 @@ func prefixOp(k ast.TokenKind) bool {
 // kind b; prefix says a is an operator written before its operand.
 func spaced(a ast.TokenKind, prefix bool, b ast.TokenKind) bool {
 	switch b {
-	case ast.TokComma, ast.TokRParen, ast.TokRBracket, ast.TokDot, ast.TokColon, ast.TokDotDot:
+	case ast.TokComma, ast.TokRParen, ast.TokRBracket, ast.TokColon, ast.TokSemi:
 		return false
+	case ast.TokDotDot:
+		if a != ast.TokComma {
+			return false // a range; else a struct's ..zero
+		}
+	case ast.TokIdent:
+		if a == ast.TokRBracket {
+			return false // an array type: [8]u8
+		}
+	case ast.TokDot:
+		if a.CanEndStatement() {
+			return false // a member; else a variant, as in c == .Red
+		}
 	case ast.TokLParen, ast.TokLBracket:
-		if a.CanEndStatement() || a == ast.TokFn {
+		if a.CanEndStatement() && a != ast.TokReturn || a == ast.TokFn {
 			return false // a call, an index
 		}
 	}
