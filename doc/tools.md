@@ -202,7 +202,7 @@ mk fix
 | Flag | Does |
 |---|---|
 | `--dry-run` | Compute the chain and write nothing |
-| `--canonical` | Then apply the rewrites of [the style guide](style.md) (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `error-format`, `manifest-empty`, and short-form `Print`/`Fmt`), each kept only if the package still checks clean, and lay the files out as `mk fmt` does |
+| `--canonical` | Then apply the rewrites of [the style guide](style.md) (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `one-pattern`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `error-format`, `manifest-empty`, and short-form `Print`/`Fmt`), each kept only if the package still checks clean, and lay the files out as `mk fmt` does |
 | `--mk version` | With `--canonical`: raise the `mk` of `pkg.mk` to this version first, so the rounds may write its forms. Comments in the manifest stay |
 | `--all-targets` | With `--canonical`: run once for each operating system the manifest selects modules for. Not with `--json` |
 | `--std module` | Rewrite the standard library's own files of this module and those under it (`std` for all of it), test blocks included, in the tree `MK_STD` names. Takes no path |
@@ -210,7 +210,7 @@ mk fix
 `mk fix --canonical` brings a package up to date in one command:
 
 - **It writes only what the package's `mk` allows.** A form newer than the `mk` in `pkg.mk` is held back, and one line says which rounds had something to write and which `--mk` unlocks them. `--mk` refuses a version older than the manifest's, and one this compiler does not know.
-- **A round is kept declaration by declaration.** When a rewrite does not check, the rest of the package still gets its rewrites. `deref-field`, `index-cast` and `unused-param` are also refused where the body compiled for the run's `--target` would do anything else than before.
+- **A round is kept declaration by declaration.** When a rewrite does not check, the rest of the package still gets its rewrites. `dot-variant`, `one-pattern`, `deref-field`, `index-cast` and `unused-param` are also refused where the body compiled for the run's `--target` would do anything else than before.
 - **Other targets are checked too.** A run rewrites the code its `--target` reads, also in branches that only another target takes. Before it writes, it checks that the result still compiles under every other target the manifest selects modules for; it does not compare the compiled bodies there. A file that no longer checks under one of them keeps its old text, and a `note:` line says so. A target that did not check before the run proves nothing, and a note says that as well.
 
 ```sh

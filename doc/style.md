@@ -21,6 +21,7 @@ mk fmt --check       # list unformatted files, change nothing
 | Variant of a known enum | Where the enum is known, the variant stands alone: `c == .Red`, `Draw(.Circle(r: 2))`. A value alone on its line in a block keeps the full name, since no statement starts with a dot. An import nothing else uses goes too | `dot-variant`, from `mk` 0.16 |
 | Direct reborrowing | Where a concrete reference or slice type is expected, drop the redundant `*` in `&*e` / `mut *e` and write `&e` / `mut e` (keeping `*` on raw pointers and inferred generic calls like `Swap(mut *a, mut *b)`) | `reborrow` |
 | Universe `Zero` | Use universe `Zero[T]()` / `Zero()` instead of `std.mem.Zeroed[T]()` (when `mem` is still used elsewhere in the file so the import stays live) | `zero-init` |
+| One-pattern test | A `match` with one arm that does something and an empty `_ {}` is `if x is P { ... }`, or `if !(x is P) { ... }` when the empty arm is the pattern's. One that is `true` for the pattern and `false` for the rest is `x is P`. Two arms that both do something stay a `match` | `one-pattern`, from `mk` 0.16 |
 | Field through a reference | A reference is followed by itself: `p.f` and `p.M()`, not `(*p).f` and `(*p).M()`. A raw pointer keeps its `*` | `deref-field` |
 | Index of any integer type | An index and a slice bound take every integer type: `xs[i]`, not `xs[int(i)]`. A method that takes an `int`, as `m.At(int(i))`, keeps the conversion, and so does `Cast[int](i)`, which checks | `index-cast` |
 | Unused parameter | A parameter needs no use, so there is no `_ = p` for one. A discard with a comment beside or above it stays | `unused-param` |
@@ -36,7 +37,7 @@ mk fmt --check       # list unformatted files, change nothing
 | Errors print themselves | An error that is matched only to print it is printed with a `{e}` hole | `error-format` |
 | Layout | Four spaces, one statement a line, braces on the line they open, 100-column wrapping for long signatures and multi-element lists, trailing commas on multi-line lists (omitted on single-line lists and after `..` / `..zero` / `...`) | `mk fmt` |
 
-The value-arm round applies when every arm assigns only that local and nothing else assigns it. The canonical rounds run in order (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `error-format`, `manifest-empty`) then `mk fmt`, and again while anything changes, so one `mk fix --canonical` reaches a fixed point. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
+The value-arm round applies when every arm assigns only that local and nothing else assigns it. The canonical rounds run in order (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `one-pattern`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `error-format`, `manifest-empty`) then `mk fmt`, and again while anything changes, so one `mk fix --canonical` reaches a fixed point. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
 
 ```mk
 // verdict: ok

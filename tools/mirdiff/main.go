@@ -10,7 +10,10 @@
 //
 // How: driver.Session.BodyTexts over a check of each side with the same
 // compiler, once per target: code for another target is checked but not
-// lowered, so one target alone does not see all of it.
+// lowered, so one target alone does not see all of it. Under go run the kits
+// are not beside the binary: set MK_KITS for a package that uses one. A
+// rewrite that changes a loop's form (mk fix's for-bind and for-in) or an if's
+// (value-arm) numbers the blocks anew and is listed as different.
 
 package main
 
