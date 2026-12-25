@@ -240,8 +240,8 @@ func TestMultiLineTarget(t *testing.T) {
 func TestNoTargetWithoutEdit(t *testing.T) {
 	t.Parallel()
 	runHabits(t, []hcase{
-		// A try block's E1210 is a habit with alternatives and no edit.
-		{name: "try block", src: "F() {\n    try {\n    }\n}\n", code: "E1210", habits: "[E1210]", target: ""},
+		// A try block's handler is E1210, a habit with alternatives and no edit.
+		{name: "try block", src: "F() {\n    try {\n        G()\n    } else e {\n    }\n}\n", code: "E1210", habits: "[E1210]", target: ""},
 	})
 }
 
@@ -285,7 +285,8 @@ func TestE1210_ExceptionWords(t *testing.T) {
 	runHabits(t, []hcase{
 		{name: "throw", src: "F() {\n    throw E\n}\n", code: "E1210", target: "", alts: []string{"fail E"}},
 		{name: "panic", src: "F() {\n    panic!(\"x\")\n}\n", code: "E1210", target: ""},
-		{name: "try block", src: "F() {\n    try {\n    } catch e {\n    }\n}\n", code: "E1210", count: 2},
+		{name: "try block", src: "F() {\n    try {\n    } catch e {\n    }\n}\n", code: "E1210"},
+		{name: "try finally", src: "F() {\n    try {\n        G()\n    } finally {\n    }\n}\n", code: "E1210"},
 	})
 }
 

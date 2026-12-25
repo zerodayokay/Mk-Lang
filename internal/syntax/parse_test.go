@@ -518,7 +518,7 @@ func TestCoverPatterns(t *testing.T) {
 		{name: "none", src: "F(p: P) {\n    (x: none) := p\n}\n", tree: []string{"NonePattern"}},
 		{name: "alts", src: "F(p: P) {\n    (x: .A | .B) := p\n}\n", tree: []string{"AltPattern"}},
 		{name: "nested", src: "F(q: Q) {\n    Pair(a: Point(x: .A)) := q\n}\n", tree: []string{"PathPattern fields\n                Path\n                  Ident Point\n                PatField\n                  Ident x\n                  VariantPattern"}},
-		{name: "expression", src: "F(p: P) {\n    (x: .A)\n}\n", codes: "E0101"},
+		{name: "expression", src: "F(p: P) {\n    (x: .A)\n}\n", tree: []string{"RecField\n            Ident x\n            VariantExpr"}},
 	})
 }
 

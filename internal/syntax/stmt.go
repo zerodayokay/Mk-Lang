@@ -306,15 +306,15 @@ func (p *parser) parseIf() ast.Stmt {
 	return n
 }
 
-// parseCond reads Cond = [ "var" ] ( Name | RecordPat ) ":=" Expr | Name "is" Type | Expr.
-func (p *parser) parseCond(forHead bool) ast.Node {
+// parseCondPart reads [ "var" ] ( Name | RecordPat ) ":=" Expr | Name "is" Type | Expr.
+func (p *parser) parseCondPart(forHead bool) ast.Node {
 	start := p.curStart()
 	isVar := false
 	if p.at(ast.TokVar) && p.peekKind(1) != ast.TokColonEq {
 		isVar = true
 		p.next()
 	}
-	if !isVar && p.at(ast.TokIdent) && p.peekKind(1) == ast.TokIs {
+	if !isVar && p.typeTestAhead() {
 		if forHead {
 			p.errHere("a type test cannot change between iterations")
 		}

@@ -77,7 +77,7 @@ func binPrec(k ast.TokenKind) int {
 		return precOr
 	case ast.TokAmpAmp:
 		return precAnd
-	case ast.TokEqEq, ast.TokNotEq, ast.TokLt, ast.TokLtEq, ast.TokGt, ast.TokGtEq:
+	case ast.TokEqEq, ast.TokNotEq, ast.TokLt, ast.TokLtEq, ast.TokGt, ast.TokGtEq, ast.TokIs:
 		return precCompare
 	case ast.TokPlus, ast.TokMinus, ast.TokPlusWrap, ast.TokMinusWrap, ast.TokPipe, ast.TokCaret:
 		return precAdd
@@ -186,13 +186,17 @@ func (p *parser) parseBinFrom(left ast.Expr, min int, start uint32) ast.Expr {
 				break
 			}
 		}
-		var b ast.Base
-		p.beginAt(&b, start)
-		p.next()
-		right := p.parseBin(prec+1, p.curStart())
-		n := &ast.BinaryExpr{Base: b, X: left, Op: op, Y: right}
-		p.finish(n, &n.Base)
-		left = n
+		if op == ast.TokIs {
+			left = p.parseIs(left, start)
+		} else {
+			var b ast.Base
+			p.beginAt(&b, start)
+			p.next()
+			right := p.parseBin(prec+1, p.curStart())
+			n := &ast.BinaryExpr{Base: b, X: left, Op: op, Y: right}
+			p.finish(n, &n.Base)
+			left = n
+		}
 		if prec == precCompare && binPrec(p.kind()) == precCompare {
 			p.errHere("comparisons do not chain; use `&&`")
 		}
@@ -327,6 +331,8 @@ func (p *parser) parseOperand(cover bool) ast.Expr {
 		return p.operandConstruct()
 	case k == ast.TokDot && p.peekKind(1) == ast.TokLBrace:
 		return p.anonLitHabit()
+	case k == ast.TokDot && p.peekKind(1) == ast.TokIdent && !p.dotStartsLine():
+		return p.parseDotVariant()
 	case k == ast.TokDot:
 		p.errHere("break a method chain after the dot, not before")
 		s0 := p.p
@@ -629,6 +635,7 @@ func (p *parser) parseCall(x ast.Expr, start uint32, cover bool) ast.Expr {
 	}
 	p.listCtx = savedList
 	p.expect(ast.TokRParen)
+	p.formatHoles(n)
 	p.finish(n, &n.Base)
 	return n
 }
@@ -690,12 +697,9 @@ func (p *parser) parseCoverValue(cover bool, owner ast.NodeID) ast.Expr {
 		case p.at(ast.TokUnderscore) && (p.peekKind(1) == ast.TokComma || p.peekKind(1) == ast.TokRParen):
 			p.coverMarks = append(p.coverMarks, coverMark{p.curSpan(), "`_` is only a discard or a pattern"})
 			return p.identUnderscore()
-		case p.at(ast.TokDot) && p.peekKind(1) == ast.TokIdent:
+		case p.at(ast.TokDot) && p.peekKind(1) == ast.TokIdent && p.destructureAhead():
 			s0 := p.p
-			sp := p.curSpan()
 			pat := p.parsePattern()
-			sp.End = p.lastEnd
-			p.coverMarks = append(p.coverMarks, coverMark{sp, "a leading `.` names a variant only in a pattern"})
 			bad := p.badExprFrom(s0)
 			if p.coverPats == nil {
 				p.coverPats = map[ast.NodeID]ast.Pattern{}

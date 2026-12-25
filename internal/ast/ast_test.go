@@ -108,16 +108,16 @@ var grammarNodes = map[string]string{
 	"FnParams":   "", "FnParam": "FnParam", "Record": "RecordType", "TypeOrExpr": "",
 	"Block": "Block", "Stmt": "ExprStmt BreakStmt ContinueStmt ForStmt", "Bind": "BindStmt DestructureStmt DiscardStmt",
 	"RecordPat": "RecordPat", "ArrayPat": "RecordPat", "PatField": "PatField", "Assign": "AssignStmt", "AssignOp": "",
-	"If": "IfStmt", "Cond": "BindCond IsCond", "For": "ForStmt", "ForHead": "InHead RecordPat",
+	"If": "IfStmt", "Cond": "CondList IsCond", "Part": "BindCond", "For": "ForStmt", "ForHead": "InHead RecordPat",
 	"ForSource": "RangeSource RefSource FieldsSource", "Match": "MatchStmt", "Arm": "Arm",
 	"Pattern":   "AltPattern",
 	"Alt":       "VariantPattern PathPattern LiteralPattern WildcardPattern SomePattern NonePattern OkPattern ErrPattern NamePattern RangePattern",
 	"PatFields": "", "Return": "ReturnStmt", "Fail": "FailStmt", "Defer": "DeferStmt", "Scope": "ScopeStmt",
 	"Unsafe": "UnsafeStmt", "Expr": "", "Fallback": "ElseExpr", "ElseJump": "ReturnStmt FailStmt BreakStmt ContinueStmt", "Or": "BinaryExpr", "And": "BinaryExpr",
-	"Compare": "BinaryExpr", "CompareOp": "", "Add": "BinaryExpr", "AddOp": "", "Mul": "BinaryExpr",
+	"Compare": "BinaryExpr IsExpr", "CompareOp": "", "Add": "BinaryExpr", "AddOp": "", "Mul": "BinaryExpr",
 	"MulOp": "", "Unary": "UnaryExpr", "UnaryOp": "", "Postfix": "",
 	"Suffix": "FieldExpr GoExpr IndexExpr SliceExpr CallExpr", "Args": "", "Arg": "Arg",
-	"Primary": "Ident BasicLit ParenExpr", "RecordLit": "RecordLit", "RecField": "RecField",
+	"Primary": "Ident VariantExpr BasicLit ParenExpr", "RecordLit": "RecordLit", "RecField": "RecField",
 	"ArrayLit": "ArrayLit RepeatLit", "FnLit": "FnLit", "Quote": "QuoteExpr Splice",
 	// Cpu and Section are BasicLit fields of their parents, and
 	// AsmDir is AsmOperand.Kind.
@@ -129,6 +129,8 @@ var grammarNodes = map[string]string{
 	"FieldSrc": "FieldSrc",
 	// become; a range is an Alt alternative.
 	"Become": "BecomeStmt",
+	// A try block is a Block marked Try; its lines are ordinary statements.
+	"Try": "Block", "TryLine": "",
 }
 
 // TestNodeKindsCoverGrammar reads every production of doc/grammar.md
@@ -224,6 +226,10 @@ func everyNode() *File {
 		)},
 		&MatchStmt{Base: b.base(), X: x(), Arms: []*Arm{{Base: b.base(), Pat: pats, Body: blk()}}},
 		&DeferStmt{Base: b.base(), Onerr: true, X: x()},
+		&IfStmt{Base: b.base(), Then: blk(), Cond: &CondList{Base: b.base(), Parts: []Node{
+			&BindCond{Base: b.base(), Name: id(source.SymOk), Value: x()},
+			&IsExpr{Base: b.base(), X: x(), Pat: &VariantPattern{Base: b.base(), Name: id(source.SymOk)}},
+			&VariantExpr{Base: b.base(), Name: id(source.SymOk)}}}},
 		&ScopeStmt{Base: b.base(), Try: true, Name: id(source.SymSelf), Value: x(), Body: blk(
 			&ExprStmt{Base: b.base(), X: &GoExpr{Base: b.base(), Scope: x(), Call: &CallExpr{Base: b.base(), Fun: x(),
 				Args: []*Arg{{Base: b.base(), Name: id(source.SymOk), Value: x()}}}}})},

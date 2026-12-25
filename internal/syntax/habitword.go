@@ -230,13 +230,7 @@ func (p *parser) stmtHabit() ast.Stmt {
 		return nil
 	case ast.TokTry:
 		if p.peekKind(1) == ast.TokLBrace {
-			s0 := p.p
-			p.hit(habitHit{code: diag.E1210, at: p.curSpan(), msg: "Mk has no `try` blocks: handle each error with `else`",
-				alts: []string{"else", "match"}})
-			p.next()
-			p.parseBlock()
-			p.catchHabit()
-			return p.badStmtFrom(s0)
+			return p.parseTryBlock()
 		}
 		return nil
 	case ast.TokGo:

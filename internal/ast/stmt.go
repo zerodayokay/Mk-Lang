@@ -19,6 +19,10 @@ type Block struct {
 	Base
 	Stmts []Stmt
 	Bare  bool // true when synthesized for an unbraced else control-transfer statement
+	// Try is true for "try" "{" … "}": every statement is an ExprStmt, an
+	// AssignStmt or a DiscardStmt whose expression is an Implicit `try`.
+	// The block opens no scope: it means its lines, each with a `try`.
+	Try bool
 }
 
 // BindStmt is [ "var" ] Name ( ":=" Expr | ":" Type [ "=" Expr ] ).
@@ -62,7 +66,7 @@ type AssignStmt struct {
 // last-line IfStmt of a value arm is a value.
 type IfStmt struct {
 	Base
-	// Cond is an Expr, a *BindCond or an *IsCond.
+	// Cond is an Expr, a *BindCond, an *IsCond or a *CondList.
 	Cond Node
 	Then *Block
 	// Else is nil, an *IfStmt or a *Block.
@@ -86,6 +90,15 @@ type IsCond struct {
 	Base
 	Name *Ident
 	Type Type
+}
+
+// CondList is Part "," Part { "," Part }, the condition of an if whose
+// parts must all hold: they run left to right and stop at the first that
+// fails, and a part sees the names the earlier ones bind.
+type CondList struct {
+	Base
+	// Parts holds two or more of Expr (an IsExpr included) and *BindCond.
+	Parts []Node
 }
 
 // ForStmt is [ Name ":" ] "for" [ ForHead ] Block.

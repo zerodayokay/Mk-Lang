@@ -58,6 +58,8 @@ type Hole struct {
 	// Path is the field path, one name per segment.
 	Path []string
 	Spec Spec
+	// Pos is the byte offset of the path in the text.
+	Pos int
 }
 
 // Name is the hole's path as written, its segments joined by ".".
@@ -100,7 +102,7 @@ func Scan(f []byte) (holes []Hole, pieces []Piece, problem string) {
 					return holes, nil, "bad hole name"
 				}
 			}
-			h := Hole{Path: path, Spec: Spec{Prec: -1}}
+			h := Hole{Path: path, Spec: Spec{Prec: -1}, Pos: i + 1}
 			if hasSpec {
 				s, p := parseSpec(spec)
 				if p != "" {

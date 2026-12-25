@@ -50,7 +50,11 @@ func EachChild(n Node, f func(Node)) {
 		for _, x := range n.Items {
 			f(x)
 		}
-	case *Ident, *BasicLit, *BadItem, *BadType, *BadExpr, *BadStmt, *BadPattern,
+	case *BasicLit:
+		for _, x := range n.Holes {
+			f(x)
+		}
+	case *Ident, *BadItem, *BadType, *BadExpr, *BadStmt, *BadPattern,
 		*WildcardPattern, *NonePattern:
 	case *SelfParam:
 		if len(n.IntoTargets) > 0 {
@@ -311,6 +315,10 @@ func EachChild(n Node, f func(Node)) {
 	case *IsCond:
 		f(n.Name)
 		f(n.Type)
+	case *CondList:
+		for _, x := range n.Parts {
+			f(x)
+		}
 	case *ForStmt:
 		opt(f, n.Label)
 		optNode(f, n.Head)
@@ -426,6 +434,11 @@ func EachChild(n Node, f func(Node)) {
 		f(n.Y)
 	case *UnaryExpr:
 		f(n.X)
+	case *VariantExpr:
+		f(n.Name)
+	case *IsExpr:
+		f(n.X)
+		f(n.Pat)
 	case *FieldExpr:
 		f(n.X)
 		f(n.Name)

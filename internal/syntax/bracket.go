@@ -108,6 +108,10 @@ func (p *parser) parseBBin(min int, start uint32) ast.TypeOrExpr {
 		if prec == 0 || prec < min {
 			break
 		}
+		if op == ast.TokIs {
+			left = p.parseIs(p.toExpr(left), start)
+			continue
+		}
 		var b ast.Base
 		p.beginAt(&b, start)
 		p.next()

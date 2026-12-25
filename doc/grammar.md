@@ -71,7 +71,9 @@ TypeOrExpr  = Type | Expr .
 
 Block       = "{" { Stmt Term } "}" .
 Stmt        = Bind | Assign | If | For | Match | Return | Fail | "break" [ Name ] | "continue" [ Name ]
-            | Block | Defer | Scope | Unsafe | Asm | Become | Expr | Name ":" For .
+            | Block | Try | Defer | Scope | Unsafe | Asm | Become | Expr | Name ":" For .
+Try         = "try" "{" TryLine Term { TryLine Term } "}" .
+TryLine     = [ ( Expr AssignOp ) | "_" "=" ] Postfix .
 Asm         = "asm" "(" String { "," AsmOperand } [ "," ] ")" .
 AsmOperand  = [ Name ":" ] AsmDir "(" ( Name | String ) ")" ( Expr | "_" ) | [ Name ":" ] "const" Expr | [ Name ":" ] "sym" Path
             | "clobber_abi" "(" String ")" | "options" "(" Name { "," Name } ")" .
@@ -83,9 +85,10 @@ PatField    = Name [ ":" Pattern ] .
 Assign      = Expr AssignOp Value .
 AssignOp    = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "+%=" | "-%=" | "*%=" | "<<=" | ">>=" | "&=" | "|=" | "^=" .
 If          = "if" Cond Block [ "else" ( If | Block ) ] .
-Cond        = [ "var" ] ( Name | RecordPat | ArrayPat ) ":=" Expr | Name "is" Type | Expr .
+Cond        = Part { "," Part } | Name "is" Type .
+Part        = [ "var" ] ( Name | RecordPat | ArrayPat ) ":=" Expr | Expr .
 For         = "for" [ ForHead ] Block .
-ForHead     = ( Name { "," Name } | [ Name "," ] ( RecordPat | ArrayPat ) ) "in" ForSource | Cond .
+ForHead     = ( Name { "," Name } | [ Name "," ] ( RecordPat | ArrayPat ) ) "in" ForSource | Part .
 ForSource   = Expr ".." Expr | [ "mut" | "&" ] Expr | "fields" "(" Expr { "," Expr } ")" .
 Match       = "match" Expr { "," Expr } "{" { Arm Term } "}" .
 Arm         = Pattern { "," Pattern } [ "if" Expr ] Block .
@@ -107,7 +110,7 @@ Fallback    = Or [ "else" [ Name ] ( Block | ElseJump ) ] .
 ElseJump    = Return | Fail | "break" [ Name ] | "continue" [ Name ] .
 Or          = And { "||" And } .
 And         = Compare { "&&" Compare } .
-Compare     = Add [ CompareOp Add ] .
+Compare     = Add [ CompareOp Add | "is" Pattern ] .
 CompareOp   = "==" | "!=" | "<" | "<=" | ">" | ">=" .
 Add         = Mul { AddOp Mul } .
 AddOp       = "+" | "-" | "+%" | "-%" | "|" | "^" .
@@ -120,7 +123,7 @@ Suffix      = "." Name | "." "go" Postfix | TypeArgs | "[" [ Expr ] ".." [ Expr 
             | "(" [ Args ] [ ".." "zero" [ "," ] ] ")" .
 Args        = Arg { "," Arg } [ "," ] .
 Arg         = [ Name ":" ] Value .
-Primary     = Literal | Name | "(" Expr ")" | RecordLit | ArrayLit | FnLit | Quote | If | Match .
+Primary     = Literal | Name | "." Name | "(" Expr ")" | RecordLit | ArrayLit | FnLit | Quote | If | Match .
 RecordLit   = "(" [ RecField { "," RecField } [ "," ] ] ")" .
 RecField    = Name ":" Value | Name .
 ArrayLit    = "[" [ Value { "," Value } [ "," ] ] "]" | "[" Expr ";" Expr "]" .

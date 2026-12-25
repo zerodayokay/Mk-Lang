@@ -76,7 +76,7 @@ var DAG = []Edge{
 	{"check", []string{"resolve", "ast", "types", "mir", "diag", "source", "fmtspec"}},
 	{"fmtspec", nil},
 	{"resolve", []string{"ast", "types", "diag", "source"}},
-	{"syntax", []string{"ast", "diag", "source"}},
+	{"syntax", []string{"ast", "diag", "source", "fmtspec"}},
 	{"mir", []string{"types", "source"}},
 	{"types", []string{"source"}},
 	{"ast", []string{"source"}},

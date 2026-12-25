@@ -208,6 +208,18 @@ File [0,0) "every.mk"
             Block [0,0)
         DeferStmt [0,0) onerr
           Ident [0,0) self
+        IfStmt [0,0)
+          CondList [0,0)
+            BindCond [0,0)
+              Ident [0,0) ok
+              Ident [0,0) self
+            IsExpr [0,0)
+              Ident [0,0) self
+              VariantPattern [0,0)
+                Ident [0,0) ok
+            VariantExpr [0,0)
+              Ident [0,0) ok
+          Block [0,0)
         ScopeStmt [0,0) try
           Ident [0,0) self
           Ident [0,0) self

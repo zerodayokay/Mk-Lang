@@ -226,6 +226,7 @@ func Describe(n Node, in *source.Interner) (name, attrs string) {
 	case *Block:
 		name = "Block"
 		flag(n.Bare, "bare")
+		flag(n.Try, "try")
 	case *BindStmt:
 		name = "BindStmt"
 		flag(n.Var, "var")
@@ -245,6 +246,8 @@ func Describe(n Node, in *source.Interner) (name, attrs string) {
 		flag(n.Var, "var")
 	case *IsCond:
 		name = "IsCond"
+	case *CondList:
+		name = "CondList"
 	case *ForStmt:
 		name = "ForStmt"
 	case *InHead:
@@ -333,6 +336,11 @@ func Describe(n Node, in *source.Interner) (name, attrs string) {
 	case *UnaryExpr:
 		name = "UnaryExpr"
 		a = append(a, n.Op.FixedText())
+		flag(n.Implicit, "implicit")
+	case *VariantExpr:
+		name = "VariantExpr"
+	case *IsExpr:
+		name = "IsExpr"
 	case *FieldExpr:
 		name = "FieldExpr"
 	case *GoExpr:

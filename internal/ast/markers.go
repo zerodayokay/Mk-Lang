@@ -105,6 +105,12 @@ func (*BinaryExpr) typeOrExpr()      {}
 func (*UnaryExpr) aNode()            {}
 func (*UnaryExpr) exprNode()         {}
 func (*UnaryExpr) typeOrExpr()       {}
+func (*VariantExpr) aNode()          {}
+func (*VariantExpr) exprNode()       {}
+func (*VariantExpr) typeOrExpr()     {}
+func (*IsExpr) aNode()               {}
+func (*IsExpr) exprNode()            {}
+func (*IsExpr) typeOrExpr()          {}
 func (*FieldExpr) aNode()            {}
 func (*FieldExpr) exprNode()         {}
 func (*FieldExpr) typeOrExpr()       {}
@@ -236,6 +242,7 @@ func (*Block) stmtNode()             {}
 func (*Block) aNode()                {}
 func (*BindCond) aNode()             {}
 func (*IsCond) aNode()               {}
+func (*CondList) aNode()             {}
 func (*InHead) aNode()               {}
 func (*RangeSource) aNode()          {}
 func (*RefSource) aNode()            {}
@@ -278,6 +285,8 @@ var AllNodeTypes = []string{
 	"BecomeStmt", "RangePattern",
 	// Multi-target into destination.
 	"IntoTarget",
+	// The short forms of 0.16.
+	"VariantExpr", "IsExpr", "CondList",
 	// GPU shader modifier.
 	"ShaderSpec",
 }

@@ -36,6 +36,25 @@ type UnaryExpr struct {
 	Base
 	Op TokenKind
 	X  Expr
+	// Implicit is set on the `try` a try block puts in front of a line:
+	// no token spells it, and its span is X's.
+	Implicit bool
+}
+
+// VariantExpr is "." Name: an enum variant whose enum the expected type
+// gives. With a payload it is the Fun of a CallExpr: .Circle(r: 2).
+type VariantExpr struct {
+	Base
+	Name *Ident
+}
+
+// IsExpr is X "is" Pattern, a bool: whether match X would take the arm Pat.
+// Pat may bind names only when the test is the whole condition of an if or
+// a part of its CondList.
+type IsExpr struct {
+	Base
+	X   Expr
+	Pat Pattern
 }
 
 // FieldExpr is X "." Name.

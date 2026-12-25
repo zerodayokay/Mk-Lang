@@ -154,6 +154,12 @@ type BasicLit struct {
 	Base
 	Kind TokenKind
 	Raw  string
+	// Holes are the names and field paths in the holes of a string literal
+	// that stands where a call takes its format: an Ident or a chain of
+	// FieldExpr per hole, in text order, each with its span inside the
+	// literal. The parser does not know the callee, so they mean nothing
+	// until check finds that it formats.
+	Holes []Expr
 }
 
 // Recovery nodes. On a syntax error the parser reports it
