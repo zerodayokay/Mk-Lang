@@ -186,6 +186,9 @@ func mkFiles(t testing.TB, dirs ...string) []string {
 	for _, dir := range dirs {
 		root := filepath.Join("..", "..", dir)
 		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && d.IsDir() && d.Name() == "gen" {
+				return filepath.SkipDir // views a build wrote
+			}
 			if err == nil && !d.IsDir() && strings.HasSuffix(p, ".mk") {
 				out = append(out, p)
 			}
