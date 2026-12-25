@@ -156,8 +156,15 @@ func (u *unit) someTest(e *ast.IsExpr, p *ast.SomePattern, subj ast.Expr, how st
 		if elem.Kind != types.KNamed {
 			return // E0301
 		}
-		if _, ok := u.c.declOfItem(u.c.cfg.Items.Get(elem.Item)).(*types.StructDecl); !ok || how != "" || u.b.adjust(subj.ID()).Deref > 0 {
+		if sd, ok := u.c.declOfItem(u.c.cfg.Items.Get(elem.Item)).(*types.StructDecl); !ok || how != "" || u.b.adjust(subj.ID()).Deref > 0 {
 			return // `if S(a) := &o` is E0306
+		} else {
+			// A destructure names every field or ends with `..` (E0305).
+			exact = exact && (q.Rest || len(q.Fields) == len(sd.Fields))
+		}
+		for _, f := range q.Fields {
+			n, nested := f.Pat.(*ast.PathPattern)
+			exact = exact && (!nested || n.Rest)
 		}
 		val = u.exprName(subj)
 		name = "the pattern and `:= " + val + "`"
@@ -186,7 +193,7 @@ func (u *unit) someTest(e *ast.IsExpr, p *ast.SomePattern, subj ast.Expr, how st
 	case named:
 		d.Alt("if " + strings.Trim(name, "`") + " { }")
 	default:
-		d.Alt("leave the parentheses out: `if S(a, b) := " + val + " { }`")
+		d.Alt("name every field or end with `..`, without parentheses: `if S(a, ..) := " + val + " { }`")
 	}
 }
 

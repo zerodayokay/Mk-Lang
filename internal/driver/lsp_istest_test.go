@@ -43,7 +43,7 @@ export Main(sys: &System) {
 	s, res := v014Session(t, map[string]string{"main.mk": src})
 	at := func(anchor, what string) uint32 { return offIn(t, res, "main.mk", anchor, what) }
 	for _, c := range []struct{ anchor, what, name string }{
-		{"r > 1", "r", "r"}, {"r * 3", "r", "r"}, {"shape is", "shape", "shape"}, {".Circle(r), r", "Circle", "Circle"}, {".Empty\n", "Empty", "Empty"},
+		{"r > 1", "r", "r"}, {"r * 3", "r", "r"}, {"shape := Find", "shape", "shape"}, {"shape is", "shape", "shape"}, {".Circle(r), r", "Circle", "Circle"}, {".Empty\n", "Empty", "Empty"},
 	} {
 		h, ok := s.SymbolAt("main.mk", at(c.anchor, c.what))
 		if !ok || h.Name != c.name {
@@ -58,6 +58,10 @@ export Main(sys: &System) {
 	if !ok || len(refs) != 3 {
 		t.Errorf("references of Circle: %v, %v, want 3", refs, ok)
 	}
+	refs, ok = s.ReferencesAt("main.mk", at("shape := Find", "shape"), true)
+	if !ok || len(refs) != 2 {
+		t.Errorf("references of shape: %v, %v, want 2", refs, ok)
+	}
 	toks, _ := s.SemanticTokensForFile("main.mk")
 	kinds := map[uint32]SemTokenKind{}
 	for _, tk := range toks {
@@ -68,6 +72,9 @@ export Main(sys: &System) {
 	}
 	if k := kinds[at("r), r > 1", "r")]; k != SemLocal {
 		t.Errorf("r is token kind %d", k)
+	}
+	if k := kinds[at("shape := Find", "shape")]; k != SemLocal {
+		t.Errorf("shape is token kind %d", k)
 	}
 	for _, c := range []struct{ old, now string }{
 		{"shape is .Circle(r), r > 1", "shape is ."}, {"flat := Shape.Empty is .Empty", "flat := n > 0 && Find(n).Must() is ."}, {"shape is .Circle(r), r > 1", "&shape is ."},

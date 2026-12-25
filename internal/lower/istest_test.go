@@ -51,6 +51,10 @@ struct Box {
 	s: Shape
 	o: Own
 }
+struct Pair {
+	s: Shape
+	t: int
+}
 const K: int = 7
 Use(n: int) {
 	_ = n
@@ -60,6 +64,12 @@ Get(n: int): Bad | Worse!int {
 		fail Worse
 	}
 	return n
+}
+BoxOf(n: int): Pair {
+	return Pair(s: Shape.Circle(r: n), t: n)
+}
+OwnOf(n: int): Own {
+	return Own.Num(n: n)
 }
 ShapeOf(n: int): Shape {
 	return Shape.Circle(r: n)
@@ -96,6 +106,10 @@ func TestIsIsMatch(t *testing.T) {
 		{"Bad | Worse", "x", []string{"Worse", "Bad(need: 3)", "Bad(need: n)", "Bad | Worse"}},
 		{"Box", "x.s", []string{".Circle(r: n)", ".Empty"}},
 		{"int", "ShapeOf(x)", []string{".Circle(r: n)", ".Empty"}},
+		{"int", "BoxOf(x).s", []string{".Circle(r: n)", ".Circle(r: 3)", ".Empty"}},
+		{"int", "OwnOf(x)", []string{".Num(n: n)"}},
+		{"Bad!int", "x", []string{"ok(3)", "ok(0..4)", "err(Bad)", "err(Bad(need: n))"}},
+		{"int", "Get(x)", []string{"ok(3)", "err(Worse)", "err(Bad(need: 3))", "err(Bad(need: n))"}},
 		{"Own", "x", []string{".Num(n: n)"}},
 	} {
 		for _, p := range c.pats {
@@ -105,18 +119,26 @@ func TestIsIsMatch(t *testing.T) {
 				use = "Use(n)"
 			}
 			sig := "(x: " + c.typ + ")"
-			samePair(t, sig,
-				fmt.Sprintf("\tif %s is %s {\n\t\t%s\n\t} else {\n\t\tUse(2)\n\t}", c.subj, p, use),
-				fmt.Sprintf("\tmatch %s {\n\t\t%s {\n\t\t\t%s\n\t\t}\n\t\t_ {\n\t\t\tUse(2)\n\t\t}\n\t}", c.subj, p, use))
+			// A match on an E!T lowers its `_` arm once for each side; the else
+			// of an if is lowered once (TestCondSharedElse), so there the
+			// two spellings agree in what they do and not block for block.
+			union := strings.Contains(p, "ok(") || strings.Contains(p, "err(")
+			if !union {
+				samePair(t, sig,
+					fmt.Sprintf("\tif %s is %s {\n\t\t%s\n\t} else {\n\t\tUse(2)\n\t}", c.subj, p, use),
+					fmt.Sprintf("\tmatch %s {\n\t\t%s {\n\t\t\t%s\n\t\t}\n\t\t_ {\n\t\t\tUse(2)\n\t\t}\n\t}", c.subj, p, use))
+			}
 			samePair(t, sig,
 				fmt.Sprintf("\tif %s is %s {\n\t\t%s\n\t}", c.subj, p, use),
 				fmt.Sprintf("\tmatch %s {\n\t\t%s {\n\t\t\t%s\n\t\t}\n\t\t_ { }\n\t}", c.subj, p, use))
 			if use != "Use(1)" {
 				continue
 			}
-			samePair(t, sig,
-				fmt.Sprintf("\tif !(%s is %s) {\n\t\tUse(2)\n\t}", c.subj, p),
-				fmt.Sprintf("\tmatch %s {\n\t\t%s { }\n\t\t_ {\n\t\t\tUse(2)\n\t\t}\n\t}", c.subj, p))
+			if !union {
+				samePair(t, sig,
+					fmt.Sprintf("\tif !(%s is %s) {\n\t\tUse(2)\n\t}", c.subj, p),
+					fmt.Sprintf("\tmatch %s {\n\t\t%s { }\n\t\t_ {\n\t\t\tUse(2)\n\t\t}\n\t}", c.subj, p))
+			}
 			if strings.HasSuffix(p, "..") {
 				continue // a line does not end after `..`
 			}

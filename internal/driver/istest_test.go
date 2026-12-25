@@ -63,6 +63,8 @@ func TestIsRefusals(t *testing.T) {
 		{"if &o is some(x), *x > n { return true }", "E0101", "`x := &o`", "if x := &o, *x > n { return true }", ""},
 		{"if r is some(x) { return *x > 1 }", "E0101", "`x := &*r`", "", "if x := &*r { }"},
 		{"if q is some(Pt(x: i, y: j)) { return i > j }", "E0101", "the pattern and `:= q`", "if Pt(x: i, y: j) := q { return i > j }", ""},
+		{"if q is some(Pt(x: i)) { return i > n }", "E0101", "the pattern and `:= q`", "", "name every field or end with `..`, without parentheses: `if S(a, ..) := q { }`"},
+		{"if q is some(Pt(x: i, ..)) { return i > n }", "E0101", "the pattern and `:= q`", "if Pt(x: i, ..) := q { return i > n }", ""},
 		{"return Get(n) is ok(_)", "E0101", "whether there was an error", "", "name the value: `Get(n) is ok(0)`"},
 		{"if Get(n) is ok(v) { return v > 1 }", "E0101", "whether there was an error", "", "use the value: `v := Get(n) else e { … }`"},
 		{"return Get(n) is err(_)", "E0101", "whether there was an error", "", "name the error: `Get(n) is err(Bad)`"},
@@ -80,6 +82,7 @@ func TestIsRefusals(t *testing.T) {
 		{"for s is .Circle(r: k) { return k > 1 }", "E0101", "binds `k`", "", "test in the body: `for { if s is .Circle(r: k) { … } else { break } }`"},
 		{"return Get(n) is Bad", "E0301", "`Bad` is not in", "", "the error of an `E!T` is `err(Bad)`"},
 		{"if o is some(Pt(x: i, y: _)) { return i > 1 }", "E0301", "the pattern needs `Pt`", "", ""},
+		{"return p is Foo", "E0207", "`Foo` names no const or error in scope", "", "name a const or error in scope, or qualify another module's as `m.Foo`"},
 		{"return n is .Circle", "E0301", "the pattern needs an enum", "", ""},
 	} {
 		t.Run(c.line, func(t *testing.T) {

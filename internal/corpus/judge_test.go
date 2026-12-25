@@ -233,7 +233,7 @@ func TestJudgeTwoGroupCodeTakesLaterGroup(t *testing.T) {
 	// of the contract's rows shows here instead of silently moving a need.
 	want := map[diag.Code]diag.Phase{
 		diag.E0101: diag.PhaseParse, diag.E0204: diag.PhaseTypes, diag.E0206: diag.PhaseNames,
-		diag.E0207: diag.PhaseTypes, diag.E0406: diag.PhaseFlow, diag.E0507: diag.PhaseFlow, diag.E0609: diag.PhaseFlow,
+		diag.E0207: diag.PhaseTypes, diag.E0306: diag.PhaseTypes, diag.E0406: diag.PhaseFlow, diag.E0507: diag.PhaseFlow, diag.E0609: diag.PhaseFlow,
 		diag.E0905: diag.PhaseTypes, diag.E1002: diag.PhaseFlow, diag.E1102: diag.PhaseFlow,
 		diag.E1204: diag.PhaseTypes, diag.E1221: diag.PhaseTypes,
 	}

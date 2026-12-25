@@ -590,6 +590,32 @@ Wrap(a: &Arena, n: int): OutOfMemory!Parcel {
     return Parcel.Full(b: Boxed(text: t))
 }
 
+// Crate is unique as a whole: a test of one field of a call's result reads it there, or takes it
+// and leaves the rest.
+struct Crate {
+    first: Parcel
+    tag: Text
+    size: Shape
+}
+
+Load(a: &Arena, n: int): OutOfMemory!Crate {
+    return Crate(first: try Wrap(a, n), tag: Text.New(a), size: Shape.Circle(r: n))
+}
+
+Unload(a: &Arena, n: int): int {
+    var sum := 0
+    if Load(a, n).Must().size is .Circle(r), r > 2 {
+        sum += r
+    }
+    if Load(a, n).Must().first is .Gone {
+        sum += 100
+    }
+    if &Load(a, n).Must().first is .Full(b) {
+        sum += b.text.Len() * 1000
+    }
+    return sum
+}
+
 Length(a: &Arena, n: int): int {
     if Wrap(a, n) is ok(.Gone) {
         return 0
@@ -644,6 +670,7 @@ export Main(sys: &System): WriteError!void {
     try sys.Print("serve {a} {b} {c} {d}\n", (a: Serve(DeskOf(0)), b: Serve(DeskOf(3)), c: Serve(DeskOf(6)), d: Serve(DeskOf(12))))
     a := sys.arena
     try sys.Print("length {a} {b} {c} {d}\n", (a: Length(a, 0), b: Length(a, 1), c: Length(a, 4), d: Length(a, 7)))
+    try sys.Print("unload {a} {b} {c}\n", (a: Unload(a, 0), b: Unload(a, 2), c: Unload(a, 7)))
     try sys.Print("pick {a} {b} {c}", (a: Pick(some(5), Shape.Rect(w: 2, h: 3), -4), b: Pick(some(5), Shape.Rect(w: 2, h: 3), -9), c: Pick(some(6), Shape.Rect(w: 2, h: 3), -4)))
     try sys.Print(" {a} {b} {c}\n", (a: Pick(none, Shape.Circle(r: 3), 1), b: Pick(some(5), Shape.Circle(r: 2), 1), c: Pick(none, Shape.Empty, 1)))
 }
