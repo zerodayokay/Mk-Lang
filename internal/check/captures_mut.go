@@ -221,8 +221,8 @@ func (u *unit) judgeCaptureUses() {
 		}
 		u.b.Captures[i].Mode = modes[i]
 	}
-	if ii := u.m.byItem[u.it.ID]; ii != nil && len(ii.Captures) == len(modes) {
-		u.b.EnvRef = envTypeOf(u.tab, ii.Captures, u.capOrigins, modes)
+	if len(u.caps) == len(modes) && len(u.capOrigins) == len(modes) {
+		u.b.EnvRef = envTypeOf(u.tab, u.caps, u.capOrigins, modes)
 	}
 }
 
@@ -342,6 +342,8 @@ climb:
 	}
 
 	switch x := chain[i].(type) {
+	case *ast.BasicLit:
+		return // a hole copies a plain value and borrows any other
 	case *ast.AssignStmt:
 		if x.Target == p {
 			recordMut("write")

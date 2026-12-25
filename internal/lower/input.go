@@ -74,6 +74,9 @@ type Input interface {
 	// ImplicitRecord reports a Print or Arena.Fmt CallExpr written without
 	// its record: lower supplies the ().
 	ImplicitRecord(call ast.NodeID) bool
+	// FormatArgs are the values the holes of a call's format add to its
+	// record, which may be left out; nil for every other call.
+	FormatArgs(call ast.NodeID) []check.FormatArg
 	// IsValue reports whether an IfStmt, MatchStmt or ElseExpr node is a
 	// value construct (check's Body.Values).
 	IsValue(ast.NodeID) bool

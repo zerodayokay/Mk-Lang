@@ -137,9 +137,21 @@ type unit struct {
 	// goRecv is, for a method call under s.go, the type its receiver
 	// passes to self (callee.recvPassed): goExpr judges that one
 	// crossing.
-	goRecv      map[ast.NodeID]types.TypeID
-	capBase     LocalID
-	capOrigins  []captureOrigin
+	goRecv     map[ast.NodeID]types.TypeID
+	capBase    LocalID
+	capOrigins []captureOrigin
+	// caps are the literal's captures, by local from capBase; capIndex maps
+	// resolve's list onto them, -1 for one it does not have after all, and
+	// capNeeded notes, by resolve's list, those a committed hole or a literal
+	// inside this one reads (formatholes.go).
+	caps      []resolve.Capture
+	capIndex  []int32
+	capNeeded []bool
+	// holesOf is the call whose written record is being typed with the
+	// fields its holes add; holeCauses is where a hole first reported each
+	// message.
+	holesOf     *holeCall
+	holeCauses  map[string]source.Span
 	hasCaptures bool
 	eager       bool
 	// naming is the fn value whose requires valueRequires judges, nil
@@ -154,11 +166,12 @@ func (m *Module) newUnit(it *types.Item) *unit {
 }
 
 // newUnitWithCaptures prepares a capturing literal unit checked eagerly from
-// its enclosing unit's literalCaptures with origins already typed.
-func (m *Module) newUnitWithCaptures(it *types.Item, ii *resolve.ItemInfo, origins []captureOrigin) *unit {
+// its enclosing unit's literalCaptures with origins already typed, for the
+// captures of want (nil: all of them).
+func (m *Module) newUnitWithCaptures(it *types.Item, ii *resolve.ItemInfo, want []bool, origins []captureOrigin) *unit {
 	u := m.newUnitBase(it)
 	u.eager = true
-	u.initCaptures(ii, origins)
+	u.initCaptures(ii, want, origins)
 	if len(u.b.Locals) > 0 {
 		u.b.Locals[0].Type = u.result
 	}
@@ -575,7 +588,10 @@ func (u *unit) exprInner(e ast.Expr, want types.TypeID) types.TypeID {
 		u.litFold(e, t)
 		return t
 	case *ast.CallExpr:
-		return u.call(e, want)
+		n := len(u.b.Diags)
+		t := u.call(e, want)
+		u.settleHoles(e, t, n)
+		return t
 	case *ast.FieldExpr:
 		return u.fieldExpr(e, want)
 	case *ast.RecordLit:
@@ -727,8 +743,7 @@ func (u *unit) name(e ast.Expr, want types.TypeID) types.TypeID {
 		return types.Poison
 	case resolve.RefCapture:
 		// A capture is this literal unit's capture local.
-		if types.ItemID(r.B) == u.it.ID && int(r.A) < len(u.b.Captures) {
-			id := u.capBase + LocalID(r.A)
+		if id, ok := u.capLocal(r.A); ok && types.ItemID(r.B) == u.it.ID {
 			*u.b.use(e.ID()) = Use{Kind: UseLocal, Local: id}
 			return u.nt(u.b.Locals[id].Type)
 		}

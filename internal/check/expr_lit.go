@@ -287,7 +287,8 @@ func (u *unit) instFlows(t types.TypeID) types.TypeID {
 }
 
 // recordLit types `(a: x, b)`: a bare name is `b: b`; under
-// an expected record the fields take their types by name.
+// an expected record the fields take their types by name. The record of a
+// format whose holes read the scope has a field for each of them too.
 func (u *unit) recordLit(e *ast.RecordLit, want types.TypeID) types.TypeID {
 	var exp []types.RecordField
 	if want != types.NoType && want != types.Poison && u.tab.Kind(want) == types.KRecord {
@@ -295,6 +296,11 @@ func (u *unit) recordLit(e *ast.RecordLit, want types.TypeID) types.TypeID {
 	}
 	var fs []types.RecordField
 	poison := false
+	if hc := u.holesOf; hc != nil && hc.rec == e {
+		u.holesOf = nil
+		fs = u.holeArgs(hc)
+		poison = hc.failed
+	}
 	for _, f := range e.Fields {
 		if f == nil || f.Name == nil {
 			poison = true

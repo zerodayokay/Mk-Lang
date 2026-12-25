@@ -33,6 +33,9 @@ type tctx struct {
 	// self is the type Self names: SelfType() in an interface, the impl's
 	// For type in an impl, the type a Type.Name method belongs to.
 	self types.TypeID
+	// holes are the Refs of the names in the unit's committed format holes
+	// (Body.HoleRefs).
+	holes map[ast.NodeID]resolve.Ref
 	// gens are the generics in scope (for messages and const parameters).
 	gens []types.GenericParam
 	rec  recorder
@@ -105,7 +108,11 @@ func (x *tctx) ref(n ast.Node) resolve.Ref {
 	if int(id) >= len(x.fx.info.Refs) {
 		return resolve.Ref{}
 	}
-	return x.fx.info.Refs[id]
+	r := x.fx.info.Refs[id]
+	if r.Kind == resolve.RefNone && x.holes != nil {
+		r = x.holes[id]
+	}
+	return r
 }
 
 func (x *tctx) reading(n ast.Node) resolve.Reading {

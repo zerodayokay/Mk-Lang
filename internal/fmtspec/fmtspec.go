@@ -327,7 +327,9 @@ type Resolved[T any] struct {
 	Field Field[T]
 }
 
-// Match matches holes to fields and reports the first problem in this order: a
+// Match matches holes to fields. A field named by the hole's whole path, as a
+// hole that reads the scope makes it (`r.name`), answers first; then the first
+// name is a field and the rest a path in it. It reports the first problem in this order: a
 // hole naming no field (or a path step that names none), then a spec on the
 // wrong type or a path that ends at a field without Format, then a top-level
 // field no hole names (a field used only through a path is used). It returns
@@ -344,12 +346,18 @@ func Match[T any](holes []Hole, fields []Field[T], sub Sub[T], isFormat func(T) 
 	}
 	rs := make([]Resolved[T], len(holes))
 	for i, h := range holes {
-		k, ok := idx[h.Path[0]]
+		path := h.Path
+		if len(path) > 1 {
+			if _, ok := idx[h.Name()]; ok {
+				path = []string{h.Name()}
+			}
+		}
+		k, ok := idx[path[0]]
 		if !ok {
 			return nil, "hole names no field: " + h.Name()
 		}
 		r := Resolved[T]{Top: k, Path: []Field[T]{fields[k]}, Field: fields[k]}
-		for s, name := range h.Path[1:] {
+		for s, name := range path[1:] {
 			if sub == nil {
 				return nil, "path through a type with no fields: " + strings.Join(h.Path[:s+1], ".")
 			}
@@ -384,9 +392,9 @@ func Match[T any](holes []Hole, fields []Field[T], sub Sub[T], isFormat func(T) 
 			return nil, "+ needs a number field: " + h.Name()
 		case h.Spec.Zero && c == Other:
 			return nil, "0 needs a number field: " + h.Name()
-		case len(h.Path) > 1 && (isFormat == nil || !isFormat(rs[i].Field.Type)):
+		case len(rs[i].Path) > 1 && (isFormat == nil || !isFormat(rs[i].Field.Type)):
 			return nil, "path ends at a field without Format: " + h.Name()
-		case len(h.Path) == 1 && isFormat != nil && !isFormat(rs[i].Field.Type):
+		case len(rs[i].Path) == 1 && isFormat != nil && !isFormat(rs[i].Field.Type):
 			return nil, "field without Format: " + h.Name()
 		}
 	}
@@ -403,8 +411,8 @@ func Match[T any](holes []Hole, fields []Field[T], sub Sub[T], isFormat func(T) 
 }
 
 // Args lays out a call's argument array (FmtArg per target): first
-// each top-level field some one-segment hole names, in field order, then
-// each longer path in the order of its first hole. argOf[i] is hole i's
+// each top-level field some hole names by itself, in field order, then
+// each path into one in the order of its first hole. argOf[i] is hole i's
 // index in it. With no path the array is one entry per field, in order.
 func Args[T any](holes []Hole, rs []Resolved[T], nfields int) (targets []Resolved[T], argOf []int) {
 	argOf = make([]int, len(holes))
@@ -412,16 +420,16 @@ func Args[T any](holes []Hole, rs []Resolved[T], nfields int) (targets []Resolve
 	for i := range direct {
 		direct[i] = -1
 	}
-	for i, h := range holes {
-		if len(h.Path) == 1 {
+	for i := range holes {
+		if len(rs[i].Path) == 1 {
 			direct[rs[i].Top] = 0
 		}
 	}
 	for k := range direct {
 		if direct[k] == 0 {
 			direct[k] = len(targets)
-			for i, h := range holes {
-				if len(h.Path) == 1 && rs[i].Top == k {
+			for i := range holes {
+				if len(rs[i].Path) == 1 && rs[i].Top == k {
 					targets = append(targets, rs[i])
 					break
 				}
@@ -430,7 +438,7 @@ func Args[T any](holes []Hole, rs []Resolved[T], nfields int) (targets []Resolve
 	}
 	paths := map[string]int{}
 	for i, h := range holes {
-		if len(h.Path) == 1 {
+		if len(rs[i].Path) == 1 {
 			argOf[i] = direct[rs[i].Top]
 			continue
 		}

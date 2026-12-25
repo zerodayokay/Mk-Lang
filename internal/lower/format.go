@@ -270,13 +270,18 @@ func (bl *builder) fmtPieces(f []byte, fields []fmtField, at source.Span) (ps []
 func (bl *builder) specFields(fs []fmtField) []fmtspec.Field[types.TypeID] {
 	out := make([]fmtspec.Field[types.TypeID], len(fs))
 	for i, x := range fs {
-		out[i] = fmtspec.Field[types.TypeID]{Name: x.name, Index: x.k, Type: x.t, Class: fmtClass(bl.tab.Get(x.t))}
+		out[i] = fmtspec.Field[types.TypeID]{Name: x.name, Index: x.k, Type: x.t, Class: bl.fmtClass(x.t)}
 	}
 	return out
 }
 
-// fmtClass is what a spec needs of a field's type (fmtspec.Class).
-func fmtClass(ty *types.Type) fmtspec.Class {
+// fmtClass is what a spec needs of a field's type (fmtspec.Class). A `&T`
+// formats as T does.
+func (bl *builder) fmtClass(t types.TypeID) fmtspec.Class {
+	ty := bl.tab.Get(t)
+	if ty.Kind == types.KRef {
+		ty = bl.tab.Get(ty.Elem)
+	}
 	switch {
 	case ty.IsInteger():
 		return fmtspec.Int

@@ -49,6 +49,9 @@ func (bl *builder) specFields(fs []fmtField) []fmtspec.Field[types.TypeID] {
 	out := make([]fmtspec.Field[types.TypeID], len(fs))
 	for i, f := range fs {
 		ty := bl.tab.Get(f.t)
+		if ty.Kind == types.KRef {
+			ty = bl.tab.Get(ty.Elem) // as check's formatFields
+		}
 		c := fmtspec.Other
 		switch {
 		case ty.IsInteger():

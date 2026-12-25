@@ -81,6 +81,7 @@ func (u *unit) run() {
 		u.errorFormatPlan(n) // a provided Format method
 	}
 	u.settlePendingFnConvs()
+	u.heldUnused()
 }
 
 // testParam types a test's parameter: `sys: &System`, any other

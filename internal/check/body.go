@@ -18,6 +18,7 @@ import (
 
 	"mk/internal/ast"
 	"mk/internal/diag"
+	"mk/internal/resolve"
 	"mk/internal/source"
 	"mk/internal/types"
 )
@@ -98,6 +99,12 @@ type Body struct {
 	// record because its format string has no hole; lower
 	// supplies the (). Allocated on first use, so most bodies carry none.
 	ImplicitRecord Bits
+	// Formats holds, per Print-shaped CallExpr whose format has holes that
+	// read the scope, the values they add to its record, in the order of the
+	// text. HoleRefs resolves the names in those holes; they are in no
+	// FileInfo.Refs.
+	Formats  map[ast.NodeID][]FormatArg
+	HoleRefs map[ast.NodeID]resolve.Ref
 	// Values marks the IfStmt and MatchStmt nodes checked as value
 	// constructs, nested last-line ones included, and the ElseExpr nodes
 	// whose handler yields a value; lower
@@ -119,6 +126,10 @@ type Body struct {
 	// (fields.go): the slots it touches outside the loop are recorded so the
 	// scratch can be zeroed again.
 	win window
+
+	// holes is what became of each string with holes of the unit and of the
+	// capturing literals in it.
+	holes map[resolve.HoleUse]holeState
 }
 
 // Copy is one field's checking of a concretely unrolled fields loop body.

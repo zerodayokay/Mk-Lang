@@ -455,6 +455,10 @@ func (u *unit) applyCall(e *ast.CallExpr, cs *callee, want types.TypeID) types.T
 	if short {
 		count--
 	}
+	var hc *holeCall
+	if (fmtCall || slot >= 0) && len(e.Args) >= len(rest)-1 && len(e.Args) <= len(rest) {
+		hc = u.holeCallOf(e, in, len(rest)-2, rest[len(rest)-1].Type)
+	}
 	u.argShape(e, count, sig.Variadic, "", sig, names[:count])
 	present := u.presentItem(cs.item) // present.go
 	if present {
@@ -484,6 +488,9 @@ func (u *unit) applyCall(e *ast.CallExpr, cs *callee, want types.TypeID) types.T
 					u.markConstLit(&u.constNotFn, a.Value)
 				}
 			}
+			if hc != nil && i == len(rest)-1 {
+				u.holesOf = hc
+			}
 			in.argOrLater(a.Value, rest[i].Type)
 		case sig.Variadic:
 			u.variadicArg(a.Value)
@@ -491,7 +498,9 @@ func (u *unit) applyCall(e *ast.CallExpr, cs *callee, want types.TypeID) types.T
 			u.expr(a.Value, types.NoType)
 		}
 	}
-	if short {
+	if short && hc != nil {
+		u.holeRecord(hc, in, rest[count].Type)
+	} else if short {
 		u.shortFormat(e, e.Args[count-1], in, rest[count].Type)
 	}
 	fi := len(rest) - 2
@@ -569,7 +578,7 @@ func (u *unit) applyCall(e *ast.CallExpr, cs *callee, want types.TypeID) types.T
 		}
 		u.setType(cs.fe, types.Poison)
 	}
-	if shaped && fi >= 0 && len(e.Args) == len(rest) && e.Args[fi] != nil && e.Args[fi+1] != nil && len(sig.Generics) > 0 && !in.fmtFailed && !in.fmtSkip {
+	if shaped && fi >= 0 && (hc != nil && !hc.failed || hc == nil && len(e.Args) == len(rest)) && e.Args[fi] != nil && (hc != nil || e.Args[fi+1] != nil) && len(sig.Generics) > 0 && !in.fmtFailed && !in.fmtSkip {
 		a := types.Poison
 		if ok && inst != 0 {
 			if g := u.b.Generic[inst]; len(g) > 0 {
@@ -581,7 +590,7 @@ func (u *unit) applyCall(e *ast.CallExpr, cs *callee, want types.TypeID) types.T
 			}
 		}
 		if fmtCall || slot >= 0 {
-			u.formatCheck(e.Args[fi].Value, e.Args[fi+1].Value, a, fmtCall)
+			u.formatCheck(e.Args[fi].Value, a, fmtCall)
 		}
 	} else if (fmtCall || slot >= 0) && in.fmtFailed && !in.fmtSkip && fi >= 0 && fi < len(e.Args) && e.Args[fi] != nil && e.Args[fi].Value != nil {
 		// The record failed its bound (E0701), so its text is not matched;
