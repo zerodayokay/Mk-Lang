@@ -633,7 +633,11 @@ func isLit(e ast.Expr) bool { _, ok := e.(*ast.BasicLit); return ok }
 // setOrigin finds the NameOrigin of an ident of a generated file.
 func (w *walker) setOrigin(id *ast.Ident) {
 	if w.fs.origins != nil {
-		w.origin = w.fs.origins[id.Span().Start]
+		at := id.Span().Start
+		if w.hole != nil {
+			at = w.hole.Lit.Span().Start // gen marks the string
+		}
+		w.origin = w.fs.origins[at]
 	}
 }
 

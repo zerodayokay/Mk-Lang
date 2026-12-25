@@ -2,7 +2,7 @@
 // and an unused name that a string mentions is judged late.
 // What: TestHoleQueries (hover, definition, references, semantic tokens and
 // mk query uses inside a string), TestHoleHeldNames (unused imports and
-// locals, cold and from the cache), TestHoleReuse.
+// locals, cold and from the cache), TestHoleQuoted (code from a generator).
 // How: a session over a small tree for the queries, builds over one cache
 // directory for the rest.
 
@@ -188,4 +188,47 @@ const X = 1
 	write(" {n}\")", "\")")
 	check("")
 	check("")
+}
+
+// TestHoleQuoted: a hole written in a quote reads the emitted code's own
+// names, then the generator module's imports, like any name of the quote; a
+// hole of a string that Gen.Str makes reads the output module's.
+func TestHoleQuoted(t *testing.T) {
+	t.Parallel()
+	dir := writeTree(t, map[string]string{
+		"pkg.mk":           manifest(nil),
+		"limits/limits.mk": "export const Max = 9\n",
+		"gens/gens.mk": `import limits
+
+export Show(g: mut Gen, name: str) {
+    f := g.Str("{Local} {n}\n")
+    g.Emit(quote {
+        export $name(w: mut Writer, n: int): WriteError!void {
+            sum := n + 1
+            try Print(w, "{sum} {n:03} {limits.Max}\\n")
+            try Print(w, $f)
+        }
+    })
+}
+`,
+		"main.mk": `import gens
+
+const Local = 5
+
+gen gens.Show("Dump")
+
+export Main(sys: &System): WriteError!void {
+    var out := sys.Stdout()
+    try Dump(mut out, 7)
+}
+`,
+	})
+	cache := t.TempDir()
+	for range 2 {
+		s, err := NewSession(Config{Root: dir, CacheDir: cache, LazyStd: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		clean(t, s.Check())
+	}
 }
