@@ -25,7 +25,7 @@ Lines(): Bad!void {
     var x := 0
     try {
         x = Safe(1) // <- E0804
-        Get(3) // <- E0209
+        Get(3)      // <- E0209
         Put(Get(1)) // <- E0802
     }
     try Put(x)

@@ -54,7 +54,14 @@ export AssertSides[T: Format](site: &Site, text: str, left: &T, right: &T) {
         mark = b'\''
     }
     unsafe "the addresses of two live T, read as T by FmtValue[T]" {
-        AssertShow(site, text, core.FmtValue[T], raw.PtrCast[T, u8](raw.Of(left)), raw.PtrCast[T, u8](raw.Of(right)), mark)
+        AssertShow(
+            site,
+            text,
+            core.FmtValue[T],
+            raw.PtrCast[T, u8](raw.Of(left)),
+            raw.PtrCast[T, u8](raw.Of(right)),
+            mark,
+        )
     }
 }
 
@@ -113,7 +120,12 @@ ShowSide(label: str, show: Show, p: *u8, mark: u8) {
     side.mark = mark
     unsafe "side and piece live in this frame, longer than the Writer over them" {
         var piece: [64]u8 = [0; 64]
-        var w := core.NewWriter(DirectIo(), raw.Of(&SideTable), raw.Addr(raw.OfMut(mut side)), mut piece[..])
+        var w := core.NewWriter(
+            DirectIo(),
+            raw.Of(&SideTable),
+            raw.Addr(raw.OfMut(mut side)),
+            mut piece[..],
+        )
         show(p, 0, mut w) else {}
         w.Flush() else {}
     }
