@@ -1,6 +1,6 @@
 // Why: code under an arch test that is false for the target is not
 // instantiated, so its asm must never be judged against that target.
-// What: TestDeadBranchNotJudged, TestPrunedAsmNotJudged and
+// What: TestDeadBranchNotJudged, TestDeadPartNotJudged, TestPrunedAsmNotJudged and
 // BenchmarkCheckWalkGRO.
 // How: collects the same source for x86_64 and aarch64 and counts the asm
 // statements left in each instance's blocks and the E1104 diagnostics.
@@ -108,6 +108,35 @@ Pick(): u64 {
 				}
 			}
 		})
+	}
+}
+
+// TestDeadPartNotJudged: one operand of `&&`, or one part of a comma list,
+// that is false for the target drops the block, whatever the others are and
+// on whichever side it stands, as a nested if does.
+func TestDeadPartNotJudged(t *testing.T) {
+	for _, cond := range []string{
+		"Target.arch == Arch.X64 && n > 1",
+		"n > 1 && Target.arch == Arch.X64",
+		"n > 1 && Target.arch == Arch.X64 && n < 9",
+		"Target.arch == Arch.X64, n > 1",
+		"x := o, Target.arch == Arch.X64, x > n",
+		"Target.arch == Arch.X64, o is some(3)",
+	} {
+		src := targetDecls + "Spin(n: int, o: ?int) {\n    if " + cond + " {\n        unsafe \"x86 only\" {\n            asm(\"pause\")\n        }\n    }\n}\n"
+		for target, want := range map[types.Target]int{types.X86_64Linux: 1, types.Aarch64Linux: 0} {
+			sw := newSrcWorldFor(t, "m", false, target, true, src)
+			in, ds := Collect(sw, sw.limitRoots(), Options{Target: target, Validate: true})
+			if got := asmCodes(t, ds); len(got) != 0 {
+				t.Errorf("%s on %s: %q", cond, target.Name, got)
+			}
+			id, _ := sw.items.ByKey(types.KeyFromString("m.Spin"))
+			for _, inst := range instancesOf(in, id) {
+				if n := asmStatements(inst.Body); n != want {
+					t.Errorf("%s on %s holds %d asm statements, want %d", cond, target.Name, n, want)
+				}
+			}
+		}
 	}
 }
 

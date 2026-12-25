@@ -3682,7 +3682,7 @@ system, user, no port
 
 - What a part opened ends, in reverse order, when a later part fails. A linear value that a part named is lost there, so it is E0402: ask the other questions first, or name it in the last part.
 - `for` conditions take no comma. Write `for { if a, b { } else { break } }`.
-- Without an `else`, `if a, b { }`, `if a && b { }` and `if a { if b { } }` are one program. A part that is false at compile time, such as `target.os == "windows"` elsewhere, drops the code of the parts after it and of the block.
+- Without an `else`, `if a, b { }`, `if a && b { }` and `if a { if b { } }` are one program. A part that is false at compile time, such as `Target.os == Os.Windows` on Linux, drops the code of the parts after it and of the block.
 
 ```mk
 // verdict: reject E0402

@@ -37,6 +37,8 @@ var groupForms = [...]GroupForm{
 	{E0206, PhaseNames, "declarations, imports and members with one folded name", "resolve"},
 	{E0207, PhaseNames, "bare names, qualified names, declarations", "resolve"},
 	{E0207, PhaseTypes, "members", "check"},
+	{E0306, PhaseNames, "a test `x is y` with a new name y, which is always true", "resolve"},
+	{E0306, PhaseTypes, "every other form", "check"},
 	{E0406, PhaseTypes, "a `become` with a `defer`, `onerr` or `scope` pending", "check"},
 	{E0406, PhaseFlow, "a move of a value a `defer` uses", "borrow"},
 	{E0507, PhaseTypes, "a *q into p clause with no writable path to p", "check"},
