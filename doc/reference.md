@@ -4589,12 +4589,12 @@ Describe(c: Cmd): str {
 export Main(sys: &System): WriteError!void {
     cmds := [
         Cmd.Move(dx: 0, dy: 0),
-        .Move(dx: 0, dy: -2),
-        .Move(dx: 3, dy: 1),
-        .Move(dx: -5, dy: 0),
-        .Say(text: ""),
-        .Say(text: "hello"),
-        .Quit,
+        Cmd.Move(dx: 0, dy: -2),
+        Cmd.Move(dx: 3, dy: 1),
+        Cmd.Move(dx: -5, dy: 0),
+        Cmd.Say(text: ""),
+        Cmd.Say(text: "hello"),
+        Cmd.Quit,
     ]
     for c in cmds {
         d := Describe(c)

@@ -157,7 +157,7 @@ export Main(sys: &System): WriteError!void {
     q := Pos(x: 1, y: 2)
     try sys.Print("{p}\n")
     try sys.Print("p == q: {e}\n", (e: p.Eq(&q)))
-    shapes := [Shape.Dot, .Circle(center: p, r: 5), .Label(text: "home")]
+    shapes := [Shape.Dot, Shape.Circle(center: p, r: 5), Shape.Label(text: "home")]
     for s in shapes {
         try sys.Print("{s}\n")
     }
@@ -237,7 +237,7 @@ gen derive.Format(Key)
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     var pressed := Set[Key].New(sys.arena)
-    for k in [Key.Char(c: 'q'), .Enter, .F(n: 1), .Char(c: 'q'), .Enter] {
+    for k in [Key.Char(c: 'q'), Key.Enter, Key.F(n: 1), Key.Char(c: 'q'), Key.Enter] {
         added := try pressed.Add(k) // false when an equal key is already there
         try sys.Print("{k}: {s}\n", (s: if added { "new" } else { "again" }))
     }

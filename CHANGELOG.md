@@ -89,6 +89,9 @@ Development, test and checked builds show the condition and both sides of a comp
 - "Format selection" in an editor could put a line in place of another one when the selection held extra blank lines beside a call that had to be wrapped.
 - `mk fmt` on a directory no longer enters the `vendor` directory of a package. It rewrote dependencies whose content is checked against `pkg.sum`.
 - `mk fix` keeps the locals and imports that a format string with a mistake in it names. It saw them as unused and removed them.
+- `mk fix --canonical` wrote `for e in h.Cursor()` for a loop over an iterator that `Cursor` returns by `mut` reference. The loop then moved a copy on, and the program went on with the old position. Such a loop stays as written.
+- `mk fix --canonical` replaced a `match` over errors by one call with `{e}` even when the called function prints its text as it stands. It now asks whether the function formats.
+- `mk fix` no longer overwrites a file that was changed while it ran. It changes no file then, and says so.
 
 ### Compatibility
 
