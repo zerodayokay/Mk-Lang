@@ -1,18 +1,19 @@
 // Why: mk fmt gives every Mk file one format with no options, so formatting
 // must be deterministic, idempotent and unable to change what a file means.
 //
-// What: Source (format one file's bytes), Tokens (format a token list),
-// SyntaxError and GuardError, and the passes behind them: scan, classify,
-// dropEmptyRecords, layout, space, fuses, render and guard.
+// What: Tokens (format a token list), SyntaxError and GuardError, and the
+// passes behind them: scan, classify, dropEmptyRecords, layout, space, fuses,
+// render and guard. Source, which formats a file, is in upgrade.go.
 //
 // How: scan turns the lexer's tokens with trivia into items, classify marks
 // unary operators and type brackets, layout computes each line's indentation
 // and space each gap's spacing, and render aligns trailing comments.
 // dropEmptyRecords removes the empty record of a Print call whose string has
-// no holes. guard re-lexes the output and Source re-parses it before anything
+// no holes. guard re-lexes the output and settle re-parses it before anything
 // is returned.
 
-// Package format is mk fmt's formatter. The output is a function of the
+// Package format is mk fmt's formatter. It lays a file out and writes the
+// short forms of its language version (upgrade.go). A layout is a function of the
 // significant tokens (with the newline rule's terminators), the comment texts,
 // and for each gap between two of them whether it holds a line break and
 // whether it holds a blank line. No other byte of the input's whitespace
@@ -23,7 +24,7 @@
 // trailing commas inside those lists are normalized (added on multi-line lists,
 // stripped on single-line lists and after `..zero`). guardEdits re-lexes the
 // output accounting for those exact edits and refuses to return text whose
-// tokens differ, and Source re-parses it, since the parser also reads adjacency.
+// tokens differ, and settle re-parses it, since the parser also reads adjacency.
 package format
 
 import (
@@ -59,50 +60,44 @@ type GuardError struct{ Msg string }
 
 func (e *GuardError) Error() string { return "mk fmt internal error: " + e.Msg }
 
-// Source formats one file's bytes. path is used only in messages. A file
-// that does not lex and parse cleanly is a *SyntaxError; a guard failure is
-// a *GuardError. The result ends with one newline (an empty file stays
-// empty) and uses LF line ends.
-func Source(path string, raw []byte) ([]byte, error) {
-	text := source.Normalize(raw)
-	sm := source.NewSourceMap()
-	f := sm.Add(cleanPath(path), []byte(text))
-	file, ds := syntax.ParseFile(f, source.NewInterner(), syntax.Options{AllowBodiless: true})
-	if len(ds) > 0 {
-		line, col := lineCol(text, ds[0].At.Start)
-		return nil, &SyntaxError{Count: len(ds), First: fmt.Sprintf("%d:%d: %s", line, col, ds[0].Message)}
-	}
-	out, err := tokens(text, file.Tokens, flowParens(file), true)
-	if err != nil {
-		return nil, err
-	}
-	// The token guard compares kinds and texts, so it cannot see a change of
-	// adjacency the parser gives meaning to: the output of a file that
-	// parsed must parse too, or nothing is returned.
-	if _, ds := syntax.ParseFile(source.NewSourceMap().Add(cleanPath(path), out), source.NewInterner(), syntax.Options{AllowBodiless: true}); len(ds) > 0 {
-		line, col := lineCol(string(out), ds[0].At.Start)
-		return nil, &GuardError{Msg: fmt.Sprintf("the formatted text does not parse: %d:%d: %s", line, col, ds[0].Message)}
-	}
-	return out, nil
-}
-
 // Tokens formats text from its token list (syntax.Lex's or an ast.File's,
 // trivia included). It does not check that the text parses.
 func Tokens(text string, toks []ast.Token) ([]byte, error) {
-	return tokens(text, toks, nil, false)
+	return tokens(text, toks, forms{wrap: true})
 }
 
-// tokens is Tokens with the token indexes of the "(" that opens a per-field
-// clause, which the parse decided: `from (a: x)` keeps its space,
-// where a call `from(a: x)` has none.
-func tokens(text string, toks []ast.Token, flowParen map[int]bool, hasAST bool) ([]byte, error) {
-	items := scanItems(text, toks, flowParen)
+// forms is what the layout needs from the parse of a file: the token indexes
+// of some of its forms. Its zero value is a text that was not parsed.
+type forms struct {
+	parsed bool
+	// wrap says whether lines over MaxLineWidth are wrapped.
+	wrap bool
+	// flowParen holds the "(" that opens a per-field clause: `from (a: x)`
+	// keeps its space, where a call `from(a: x)` has none.
+	flowParen map[int]bool
+	guards    []guardLine
+	// tryOpen maps the "{" of each try block to its "}".
+	tryOpen map[int]int
+}
+
+func formsOf(file *ast.File, wrap bool) forms {
+	f := forms{parsed: true, wrap: wrap, flowParen: flowParens(file)}
+	f.guards, f.tryOpen = blockForms(file)
+	return f
+}
+
+// tokens is Tokens with what the parse decided.
+func tokens(text string, toks []ast.Token, fs forms) ([]byte, error) {
+	hasAST := fs.parsed
+	items := scanItems(text, toks, fs.flowParen)
+	guards := openBlocks(items, fs)
 	classify(items)
 	removed := map[int]bool{}
 	stripSingleLineCommas(&items, removed, hasAST)
 	dropEmptyRecords(&items, removed)
 	classify(items)
-	addedAfter := normalizeAndWrap(&items, hasAST)
+	addedAfter := normalizeAndWrap(&items, hasAST, fs.wrap)
+	joinGuards(items, guards)
 	out := layout(items)
 	if err := guardEdits(text, toks, out, removed, addedAfter); err != nil {
 		return nil, err
@@ -752,6 +747,10 @@ func space(prev, cur *item) bool {
 		// An open range pattern before its arm's block or guard, `200.. {`,
 		// `1.. if cond`, one after `|`, `1 | ..0`, and one after `:`, `P(b: ..0)`.
 		return true
+	case c == ast.TokDot && !prev.unary && (isBinary(p) || p == ast.TokReturn || p == ast.TokFail || p == ast.TokIs ||
+		p == ast.TokIn || p == ast.TokIf || p == ast.TokMatch || p == ast.TokTry || p == ast.TokMut):
+		// A `.Variant` after an operator or a keyword: `c == .Red`.
+		return true
 	case c == ast.TokDot || p == ast.TokDot || c == ast.TokDotDot || p == ast.TokDotDot || c == ast.TokEllipsis || p == ast.TokEllipsis:
 		return false
 	case c == ast.TokColonColon || p == ast.TokColonColon:
@@ -788,7 +787,8 @@ func space(prev, cur *item) bool {
 		// An array literal's initializer before its section clause keeps
 		// the space, `[1, 2] section ".x"`; a type prefix
 		// []T does not.
-		return c == ast.TokIdent && cur.text == "section"
+		// So does what follows an array pattern or literal: `[a, b] in xs`.
+		return c == ast.TokIdent && cur.text == "section" || c == ast.TokIn || c == ast.TokIs || c == ast.TokElse
 	case isBinary(p):
 		return true
 	case c == ast.TokLParen && cur.flowParen:
