@@ -271,7 +271,6 @@ func (w *walker) term(b *mir.Body, t *mir.Terminator) {
 	e.Uvarint(uint64(t.Kind))
 	w.id32(uint32(t.Span))
 	w.id32(uint32(t.Target))
-	e.Bool(t.ElseExit)
 	w.operand(&t.On)
 	w.rng(t.Cases)
 	w.id32(uint32(t.Default))
@@ -530,7 +529,6 @@ func (r *reader) term(d *Decoder) mir.Terminator {
 	t := mir.Terminator{Kind: mir.TermKind(d.U8())}
 	t.Span = mir.SpanID(d.U32())
 	t.Target = mir.BlockID(d.U32())
-	t.ElseExit = d.Bool()
 	t.On = r.operand(d)
 	t.Cases = r.rng(d)
 	t.Default = mir.BlockID(d.U32())

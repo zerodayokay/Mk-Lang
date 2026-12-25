@@ -334,7 +334,7 @@ func (u *unit) noValue(v *valueCtx, at source.Span, last string) {
 
 // lastKind names the statement form of an arm's last line for E0310's fact.
 func lastKind(s ast.Stmt) string {
-	switch s.(type) {
+	switch s := s.(type) {
 	case *ast.BindStmt, *ast.DestructureStmt:
 		return "binding"
 	case *ast.AssignStmt:
@@ -342,7 +342,7 @@ func lastKind(s ast.Stmt) string {
 	case *ast.DiscardStmt:
 		return "discard"
 	case *ast.DeferStmt:
-		if d := s.(*ast.DeferStmt); d.Onerr {
+		if s.Onerr {
 			return "onerr"
 		}
 		return "defer"
@@ -351,6 +351,9 @@ func lastKind(s ast.Stmt) string {
 	case *ast.ScopeStmt:
 		return "scope"
 	case *ast.Block:
+		if s.Try {
+			return "try block"
+		}
 		return "block"
 	case *ast.UnsafeStmt:
 		return "unsafe"

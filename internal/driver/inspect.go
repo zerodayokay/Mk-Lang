@@ -146,6 +146,9 @@ func (x *inspection) collect(w *world, bin string, in *mono.Instances, u *codege
 				}
 				switch t.Callee.Kind {
 				case mir.CallDirect:
+					if qx.assertHook(t.Callee.Fn.Item) {
+						continue
+					}
 					row.StaticCalls++
 					if qx.allocRoot(t.Callee.Fn.Item) {
 						at, _ := qx.at(f.Body, t.Span)

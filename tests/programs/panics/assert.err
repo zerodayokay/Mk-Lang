@@ -1,1 +1,3 @@
-panic: assert at assert.mk:3:5
+panic: assert at assert.mk:3:5: sys.args.Len() == 2
+  left:  1
+  right: 2

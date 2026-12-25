@@ -2938,7 +2938,7 @@ Two(): Full!void {
 
 Fix: one `onerr` per value, `onerr a.Close()` and `onerr b.Close()`.
 
-- An **error exit** is a `try` edge, a `fail` (including `else fail`), or a `break` or `continue` that leaves the `onerr`'s block from inside an `E!T` `else` handler (braced or single-statement, e.g. `else break` / `else continue`). A `return` (including `else return`) is never an error exit, even of an error value, and `break` or `continue` leaving a `?T` `else` handler (`opt else break`) is not an error exit either.
+- An **error exit** is a `try` edge or a `fail` (`else fail` included) that takes an error out of the `onerr`'s block. A `return` is never one, even of an error value. A `break` or `continue` is never one, also out of an `else` handler, so a linear value that only an `onerr` releases is E0402 there.
 - R2's question is different: which exits produce an error. Those are a `fail`, a `try` error edge (also inside an `else`), and a `return` of an `E!T` value.
 - An `onerr` body may consume one linear value at most (E0807). It is skipped at an exit where that value has been moved.
 - `defer` and `onerr` bodies run in reverse order of declaration, as one stack.

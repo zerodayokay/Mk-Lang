@@ -83,6 +83,7 @@ func (s *Session) extractScope(m *modNode, id types.ItemID, first, last int) (*S
 	}
 	start := f.LineStart(first)
 	end := f.LineStart(last) + uint32(len(f.Line(last)))
+	inTry := false
 	var selected []ast.Stmt
 	var rest []ast.Stmt
 	ast.Inspect(root, func(n ast.Node) bool {
@@ -113,6 +114,7 @@ func (s *Session) extractScope(m *modNode, id types.ItemID, first, last int) (*S
 				if tail != "" && !strings.HasPrefix(tail, "//") {
 					continue
 				}
+				inTry = block.Try
 				selected = block.Stmts[i : j+1]
 				rest = block.Stmts[j+1:]
 				return false
@@ -122,6 +124,9 @@ func (s *Session) extractScope(m *modNode, id types.ItemID, first, last int) (*S
 	})
 	if len(selected) == 0 {
 		return nil, bad
+	}
+	if inTry {
+		return nil, "a `try` block holds only lines that can fail: select the whole block"
 	}
 	early := false
 	names := map[source.Symbol]bool{}

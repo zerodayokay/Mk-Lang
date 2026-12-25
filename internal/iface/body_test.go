@@ -88,7 +88,7 @@ func everyBody(s *session, f *source.File) *mir.Body {
 		mir.Statement{Kind: mir.StJoin, Local: sc, Cancel: true, Span: sp2}, mir.Statement{Kind: mir.StNop, Span: sp3})
 	b0.Term = mir.Terminator{Kind: mir.TermSwitch, Span: sp1, On: mir.Copy(mir.LocalPlace(x)), Cases: cases, Default: mir.NoBlock}
 	terms := []mir.Terminator{
-		{Kind: mir.TermGoto, Target: 2, ElseExit: true, Span: sp2},
+		{Kind: mir.TermGoto, Target: 2, Span: sp2},
 		{Kind: mir.TermCall, Span: sp2, Callee: mir.Callee{Kind: mir.CallDirect, Fn: mir.FnRef{Item: s.id("geo.Add"), Args: ga}},
 			Args: args, Dest: mir.LocalPlace(x), Target: 3, HasErr: true, Err: mir.ErrorEdge{Kind: mir.EdgeElse, Block: 4, Error: tmp}, Spawn: mir.NoLocal},
 		{Kind: mir.TermCall, Span: sp2, Callee: mir.Callee{Kind: mir.CallInterface, Iface: s.id("geo.Wrap"), Method: 2, SelfType: t.Param(0)},

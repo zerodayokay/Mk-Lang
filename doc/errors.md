@@ -95,7 +95,7 @@ For the borrow and flow codes, [the memory model](memory.md) explains the rules 
 | E0305 | field-names | A struct, variant, or error construction that leaves out a field (without `..zero`), names an unknown or repeated field, or passes a non-identifier positional argument (a bare identifier matching a field name uses field shorthand `Point(x, y)`); `..zero` on a non-construction call or `Zero` given arguments; or an array destructure `[a, b] := xs` whose names are not one per element. In `pkg.mk`, a `std.pkg` field left out is filled in empty, so there this applies only to a positional call or a misspelled field | Compiles: stubs (a `std.pkg` field a manifest leaves out is supplied empty) |
 | E0306 | non-exhaustive | A `match` misses a case. A match on an `open` enum or error set of another package needs a `_` arm for the members the set may gain later (`reason: open`). A destructure whose pattern can fail, or names a variant, an error, `some`, `ok` or `err`, is E0306 `reason: refutable`; a destructuring `if`/`for` condition on `&e` or `mut e` is E0306 `reason: ref-destructure`. A test `x is P` whose pattern takes every value, such as `x is y`, is E0306 `reason: always-true` | Compiles: stubs; proven for `reason: open`, a `_` arm that panics |
 | E0307 | not-optional | A binding condition, such as `if x := e`, on a value that is not optional | Alternatives |
-| E0308 | no-operator | The operator is not defined on the type. For integer vector lanes, the report maps `+ - *` to `+% -% *%` or to `AddSat` and `SubSat`, unary `-` to `Splat(0) -% v`, and `/ %` to `DivTrunc`. Float lanes have no `%` | Proven for listed mappings; compiles for the vector mappings, which choose wrapping; alternatives for an index on a `str` |
+| E0308 | no-operator | The operator is not defined on the type. For integer vector lanes, the report maps `+ - *` to `+% -% *%` or to `AddSat` and `SubSat`, unary `-` to `Splat(0) -% v`, and `/ %` to `DivTrunc`. Float lanes have no `%` | Proven for listed mappings; compiles for the vector mappings, which choose wrapping; alternatives for an index on a `str` and for `==` on bytes, an error or a variant |
 | E0309 | record-names | A destructuring names a field the record does not have | Proven: rename |
 | E0310 | arm-without-value | In an `if` or `match` used as a value, an arm whose last line is not a value: a binding, an assignment, a `defer`, an `onerr`, a loop, or nothing | Alternatives: the value on the arm's last line, or the statement form |
 | E0311 | value-if-without-else | An `if` with no `else` used as a value | Alternatives: add the `else`, or the statement form |
@@ -145,7 +145,7 @@ For the borrow and flow codes, [the memory model](memory.md) explains the rules 
 | E0801 | error-not-in-set | A `fail` or `try` whose error is not in the function's error set | Alternatives: widen or handle |
 | E0802 | error-unhandled | An `E!T` used without `try`, `else` or `match`, passed, or stored anywhere but a binding that writes its type (a field or element, assigned or constructed), or a `scope` over a `Scope[E]` without `try`. Also an `E!T` assigned inside a `fn` literal to a binding it captures, and a binding that writes an `E!T` type assigned again, borrowed `mut`, or ending its scope on some path while the value it holds may be unread. Taking a shared reference alone leaves it unread | Compiles: add `try` |
 | E0803 | else-falls-through | An `else` block where a value is needed whose last line is not a value | Alternatives: the value on its last line, or `return` |
-| E0804 | try-on-non-error | `try` on a value that is not an `E!T` | Proven: remove |
+| E0804 | try-on-non-error | `try` on a value that is not an `E!T`, also as a line of a `try` block | Proven: remove `try`; alternative in a `try` block: move the line out |
 | E0805 | missing-return | A path through the function reaches its end with no `return` | Proven for a tail expression; Compiles for a last `if` or `match` whose arms end in values: `return` before it |
 | E0806 | try-in-defer | A `defer` or `onerr` body that exits through `try`, `fail`, `return`, `become`, or a `break` or `continue` to a loop outside it | Alternatives |
 | E0807 | onerr-two-values | One `onerr` body consumes two linear values | Proven: split it |
@@ -179,7 +179,7 @@ For the borrow and flow codes, [the memory model](memory.md) explains the rules 
 | E1207 | let-keyword | `let` | Proven |
 | E1208 | postfix-question | `?` after an expression, or C's `c ? a : b` | Proven after a call; alternatives otherwise |
 | E1209 | null-word | `null` or `nil` as a value. `None` is E0207 | Proven |
-| E1210 | exception-words | `throw`, `catch` or `panic!` | Alternatives |
+| E1210 | exception-words | `throw`, `panic!`, or a handler (`catch`, `else`, `finally`) after a `try` block | Alternatives |
 | E1211 | arrow-return | `->` | Proven |
 | E1212 | ampersand-mut | `&mut` | Proven |
 | E1213 | double-colon | `::` | Proven |

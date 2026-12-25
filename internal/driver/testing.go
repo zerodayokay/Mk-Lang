@@ -323,7 +323,8 @@ func judgeExpectedPanic(tc *TestCase, token string) {
 	// the backtrace, from a line that starts "backtrace:". So the text
 	// after the last "panic: " before that line is the report's own,
 	// whatever the test printed before it; a message that itself holds
-	// "panic: " is compared after its last one.
+	// "panic: " is compared after its last one. A failed Assert's report has
+	// its condition and both sides after the site, text of the program's own.
 	rep := out[after:]
 	if b := strings.LastIndex(rep, "\nbacktrace:"); b >= 0 {
 		rep = rep[:b]
@@ -333,6 +334,9 @@ func judgeExpectedPanic(tc *TestCase, token string) {
 		tc.Result, tc.Detail = "fail", "no panic report after "+call
 		return
 	}
+	if q := assertReport(rep); q >= 0 {
+		p = q
+	}
 	report := strings.TrimRight(rep[p:], "\r\n")
 	if !strings.Contains(report[len("panic: "):], want) {
 		first, _, _ := strings.Cut(report, "\n")
@@ -340,4 +344,19 @@ func judgeExpectedPanic(tc *TestCase, token string) {
 		return
 	}
 	tc.Result = "pass"
+}
+
+// assertReport is where a failed Assert's report starts when rep ends with
+// one (std/rt/assert.mk): its line, then nothing or the two sides, each on
+// a line of its own; else -1.
+func assertReport(rep string) int {
+	p := strings.LastIndex(rep, "panic: assert at ")
+	if p < 0 {
+		return -1
+	}
+	ls := strings.Split(strings.TrimRight(rep[p:], "\r\n"), "\n")
+	if len(ls) == 1 || len(ls) == 3 && strings.HasPrefix(ls[1], "  left:  ") && strings.HasPrefix(ls[2], "  right: ") {
+		return p
+	}
+	return -1
 }

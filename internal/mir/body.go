@@ -129,8 +129,7 @@ type SwitchCase struct {
 type TermKind uint8
 
 const (
-	// TermGoto jumps to Target. ElseExit marks a break or continue leaving
-	// its block from inside an else handler: onerr copies run on this edge.
+	// TermGoto jumps to Target.
 	TermGoto TermKind = iota
 	// TermSwitch branches on On (an integer, bool, char or discriminant bit
 	// pattern) over Cases, else Default (NoBlock when the cases are total).
@@ -169,27 +168,26 @@ const (
 
 // Terminator ends a block.
 type Terminator struct {
-	Kind     TermKind
-	Span     SpanID
-	Target   BlockID
-	ElseExit bool
-	On       Operand
-	Cases    Range
-	Default  BlockID
-	Callee   Callee
-	Args     Range
-	Dest     Place
-	HasErr   bool
-	Err      ErrorEdge
-	Spawn    LocalID
-	Param    uint32
-	Type     types.TypeID
-	Yes, No  BlockID
-	Value    LocalID
-	Exit     ExitKind
-	Panic    types.PanicCode
-	HasMsg   bool
-	Msg      Operand
+	Kind    TermKind
+	Span    SpanID
+	Target  BlockID
+	On      Operand
+	Cases   Range
+	Default BlockID
+	Callee  Callee
+	Args    Range
+	Dest    Place
+	HasErr  bool
+	Err     ErrorEdge
+	Spawn   LocalID
+	Param   uint32
+	Type    types.TypeID
+	Yes, No BlockID
+	Value   LocalID
+	Exit    ExitKind
+	Panic   types.PanicCode
+	HasMsg  bool
+	Msg     Operand
 	// NewError is set on an ExitFail return whose error that fail
 	// constructed.
 	NewError bool

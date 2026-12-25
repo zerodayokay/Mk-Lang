@@ -1012,10 +1012,7 @@ func (bl *builder) builtin(x *ast.CallExpr, c Call) mir.Rvalue {
 	}
 	switch c.Builtin {
 	case BAssert:
-		cond := bl.operand(arg(0))
-		ok := bl.newBlock()
-		bl.boolSwitch(cond, ok, bl.panicBlock(types.PanicAssert, nil, at), at)
-		bl.cur = ok
+		bl.assertCall(arg(0), at)
 		return bl.voidValue(at)
 	case BPanic:
 		msg := bl.operand(arg(0))

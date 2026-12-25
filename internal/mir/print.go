@@ -275,9 +275,6 @@ func bb(id BlockID) string { return "bb" + strconv.Itoa(int(id)) }
 func (p *Printer) term(b *Body, t *Terminator) string {
 	switch t.Kind {
 	case TermGoto:
-		if t.ElseExit {
-			return "goto " + bb(t.Target) + " else-exit"
-		}
 		return "goto " + bb(t.Target)
 	case TermSwitch:
 		var parts []string

@@ -1561,7 +1561,7 @@ backtrace:
 ```
 
 - Declaring enums, their variants and tag types, and `open enum`: [enums](#enums), [enum tags](#enum-tags). A pattern may leave the type out: `.North` ([section 6](#6-patterns)).
-- To compare enums whose variants carry fields, use `match`: `==` on them is E0308.
+- To compare enums whose variants carry fields, test the pattern, `s is Shape.Empty`, or use `match`: `==` on them is E0308.
 - An enum has no built-in `Format`; using one in a format string is E0706. Convert it, `match` it, or implement `Format`.
 - An enum's kind is the worst kind among its variants' fields. Its size is normally the tag plus the largest variant, padded for alignment; a non-tagged two-variant enum where one variant has no fields and the other carries a single `&T`, `mut T`, `fn(...)`, `str`, `[]T` or `mut []T` packs with zero tag bytes (`8` or `16` bytes), storing the null address for the empty variant.
 
@@ -4131,7 +4131,7 @@ export Main(sys: &System): WriteError!void {
 - A label is a name and a colon before `for`: `rows: for ...`. Only loops take labels.
 - `break` or `continue` outside a loop is E0101. A label that names no enclosing loop is E0201. A loop's head runs before the loop starts, so its own label is not in scope there: `break inner` in the head of `inner: for` is E0201.
 - A `break` or `continue` cannot leave a `defer` or `onerr` body (E0806).
-- Leaving a loop from inside an `else` handler is an error exit, which runs `onerr`. See [cleanup on the error path](#cleanup-on-the-error-path-onerr).
+- Leaving a loop from inside an `else` handler is not an error exit: `defer` runs, `onerr` does not. See [cleanup on the error path](#cleanup-on-the-error-path-onerr).
 
 ```mk
 // verdict: reject E0201
@@ -5697,9 +5697,9 @@ true true true true false
 ada-3
 ```
 
-- Structs, records, arrays, slices, optionals, references, enums with payloads, `fn` values and raw pointers have no `==` (E0308). Compare raw pointers with `raw.Same`. A type with an `impl Eq` compares with `a.Eq(&b)`, and one with `impl Ord` orders with `a.Less(&b)`. See [interfaces in the library](#interfaces-in-the-library).
+- Structs, records, arrays, slices, optionals, references, enums with payloads, `fn` values and raw pointers have no `==` (E0308). Compare raw pointers with `raw.Same`, and bytes with `simd.Equal(a, b)` of `std.simd`. A type with an `impl Eq` compares with `a.Eq(&b)`, and one with `impl Ord` orders with `a.Less(&b)`. See [interfaces in the library](#interfaces-in-the-library).
 - Optionals have no `==`: test one with `if x := o` or `o.IsNone()` ([optionals](#optionals-t)).
-- Errors have no `==` either: test for one with `match` ([section 9](#match-on-a-result)).
+- Errors have no `==` either (E0308): test for one with `e is Busy` or `match` ([section 9](#match-on-a-result)).
 - Enums and `bool` have no order (E0308).
 - A float `==` is IEEE equality: NaN is not equal to itself, and `0.0 == -0.0`.
 
@@ -6320,6 +6320,7 @@ Quiet(sys: &System, id: i64): int {
 | `E!T` | A `T`, or an error from the set `E` |
 | `fail e` | Return the error `e` |
 | `try e` | The value of `e`, or return its error to the caller |
+| `try { ... }` | Its lines, each with `try` in front of its call |
 | `e else { ... }` | The value of `e`, or run the block |
 | `e else x { ... }` | The same, with the error bound to `x` |
 | `match e { ok(v) { ... } err(x) { ... } }` | Handle both cases, or each error separately |
@@ -6799,19 +6800,118 @@ At(xs: []int): int {
 }
 ```
 
+#### Try blocks
+
+`try { ... }` puts `try` in front of every line in it. The block below is the four lines `try w.Str(...)`, `row.size = try ...`, `row.total += try ...` and `_ = try ...`:
+
+```mk
+// verdict: ok
+error Short
+
+struct Row {
+    size: int
+    total: int
+}
+
+Size(line: str): Short!int {
+    if line.Len() < 2 {
+        fail Short
+    }
+    return line.Len()
+}
+
+Read(w: mut Writer, line: str): Short|WriteError!int {
+    var row := Row(size: 0, total: 1)
+    try {
+        w.Str("reading\n")
+        row.size = Size(line)
+        row.total += Size(line)
+        _ = Size("ab")
+    }
+    return row.total + row.size
+}
+
+export Main(sys: &System): Short|WriteError!void {
+    var out := sys.Stdout()
+    n := try Read(mut out, "abc")
+    try sys.Print("{n}\n", (n))
+}
+```
+
+```text
+reading
+7
+```
+
+- A line is a call that can fail, or an assignment from one: `x = F()`, `x += F()` or `_ = F()`. Anything else is E0101: a new name, an `if`, a loop, a `return`, a line with its own `try` or `else`, a nested block. Bind new names outside the block, with their own `try`.
+- Only the line's outermost call is covered. A call among its arguments that can fail needs its own `try` (E0802 otherwise): `Put(try Get(1))`.
+- Each line is judged as it is with its own `try`: the first that fails returns its error and runs the pending `defer`s and `onerr`s, a dropped value is E0209, a call that cannot fail is E0804, and an error the function's set lacks is E0801.
+- The block opens no scope, has no value and has no handler. `catch` or `else` after it is E1210: the caller handles the errors, once.
+- `mk fmt` writes three or more such lines in a row as a block, and a shorter block as lines.
+
+```mk
+// verdict: reject E0101
+error Bad
+
+Get(i: int): Bad!int {
+    if i > 9 {
+        fail Bad
+    }
+    return i
+}
+
+Sum(): Bad!int {
+    var sum := 0
+    try {
+        sum += Get(1)
+        x := Get(2) // <- E0101
+        sum += x
+    }
+    return sum
+}
+```
+
+A line whose argument can fail:
+
+```mk
+// verdict: reject E0802
+error Bad
+
+Get(i: int): Bad!int {
+    if i > 9 {
+        fail Bad
+    }
+    return i
+}
+
+Put(i: int): Bad!void {
+    if i > 9 {
+        fail Bad
+    }
+}
+
+Copy(): Bad!void {
+    try {
+        Put(1)
+        Put(Get(2)) // <- E0802
+        Put(try Get(3))
+    }
+}
+```
+
 ### `else`
 
 `e else { ... }` handles a failure where it happens. When `e` succeeds, the result is its value. When it fails, the handler runs. `else` works on `E!T` and on an optional `?T`, where `none` is the failure.
 
 For a single control-transfer statement, braces are not needed:
 
-| Form | Meaning | Runs `onerr` on `E!T`? |
+| Form | Meaning | Runs `onerr`? |
 |---|---|---|
-| `expr else [err] return [v]` | Return from the function on failure | No (a `return` skips `onerr`, runs `defer`) |
+| `expr else [err] return [v]` | Return from the function on failure | No |
 | `expr else [err] fail e` | Fail the function with `e` | Yes |
-| `expr else [err] break [label]` | Leave the enclosing (or labelled) loop | Yes (No on `?T`) |
-| `expr else [err] continue [label]` | Start the next iteration of the loop | Yes (No on `?T`) |
-| `expr else [err] { ... }` | Braced fallback expression (`x := opt else { default }`) or multi-statement handler | Only if the block exits via `fail`, `try`, `break`, or `continue` |
+| `expr else [err] break [label]` | Leave the enclosing (or labelled) loop | No |
+| `expr else [err] continue [label]` | Start the next iteration of the loop | No |
+| `expr else [err] { ... }` | Braced fallback expression (`x := opt else { default }`) or multi-statement handler | Only if the block leaves by `fail` or `try` |
 
 ```mk
 // verdict: ok
@@ -6886,7 +6986,7 @@ not saved: Missing(key: 5)
 - As a statement, `else` is allowed on `E!void`. On an `E!T` with a value, the value must be used: `F() else {}` drops it (E0209). Write `_ = F() else { 0 }` to discard it.
 - `F() else {}` with an empty block ignores the error. Write it only where the failure does not matter, and say why in a comment.
 - A bare `else return` stops before a line break or an enclosing delimiter (`,`, `)`, `]`, `{`, `else`, `..`), so `x := F() else return` in a `void` function never consumes the next statement.
-- `else return [v]` is a normal return and skips `onerr` (running `defer` only); `else fail e` and an `else break` / `else continue` leaving an `E!T` handler are error exits and run `onerr`. On an optional `?T`, `else break` and `else continue` are not error exits and do not run `onerr`. See [`onerr`](#cleanup-on-the-error-path-onerr).
+- `else return`, `else break` and `else continue` run the `defer`s of the blocks they leave and no `onerr`: the handler took the error, so none leaves. `else fail e` takes an error out and runs `onerr`. See [`onerr`](#cleanup-on-the-error-path-onerr).
 
 ```mk
 // verdict: reject E0803
@@ -7004,15 +7104,15 @@ Denied is denied
 
 - A `match` on a result or on an error set must cover every case (E0306). An `err(x)` arm covers every error.
 - An arm that binds the whole scrutinee, `x { }`, holds the `E!T` itself, not its value or its error: handle it with `try`, `else`, `match` or `.Must()` (E0802).
-- Errors have no `==`: `e == Denied` is E0301. Test for a member with `match`.
+- Errors have no `==`: `e == Denied` is E0308. Test for a member with `e is Denied` or `match`.
 
 ```mk
-// verdict: reject E0301
+// verdict: reject E0308
 error Busy
 error Gone
 
 IsBusy(e: Busy | Gone): bool {
-    return e == Busy // <- E0301
+    return e == Busy // <- E0308
 }
 ```
 
@@ -7086,7 +7186,7 @@ defer 1
 caller saw Bad
 ```
 
-An error exit is a `fail`, a `try` that passes an error on, or a `break` or `continue` that leaves the block from inside an `E!T` `else` handler (braced or single-statement). A `return` (including `else return`) is never an error exit, even in a function that can fail, and leaving a loop from a `?T` `else` handler (`opt else break`) is not an error exit either:
+An error exit is a `fail` or a `try` that takes an error out of the block. Nothing else is: a `return` is never one, even in a function that can fail, and neither is a `break` or `continue`, also out of an `else` handler, which has taken the error:
 
 ```mk
 // verdict: ok
@@ -7099,25 +7199,59 @@ Get(i: int): Bad!int {
     return i * 10
 }
 
-export Main(sys: &System): WriteError!int {
+Sum(sys: &System): Bad!int {
     var total := 0
     for i in 0..5 {
         onerr sys.Print("onerr at {i}\n", (i)) else {}
-        v := Get(i) else continue // an error exit of the loop body: runs onerr
+        v := Get(i) else continue // not an error exit: the handler took the error
         if i == 3 {
-            return 7 // not an error exit: the onerr does not run
+            total += try Get(2) // an error exit: runs onerr
         }
         total += v
     }
     return total
 }
+
+export Main(sys: &System): WriteError!void {
+    total := Sum(sys) else { -1 }
+    try sys.Print("{total}\n", (total))
+}
 ```
 
 ```text
-onerr at 2
+onerr at 3
+-1
 ```
 
-The process exits with status 7.
+A value that an `onerr` releases needs its own release before such a `break` or `continue` (E0402 otherwise):
+
+```mk
+// verdict: reject E0402
+error Full
+
+linear struct Token {
+    id: int
+}
+
+Token.Close(self) {
+    Token(id: _) := self
+}
+
+Ready(t: &Token): Full!void {
+    if t.id == 1 {
+        fail Full
+    }
+}
+
+All() {
+    for i in 0..3 {
+        t := Token(id: i) // <- E0402
+        onerr t.Close()
+        Ready(&t) else continue // onerr does not run here
+        t.Close()
+    }
+}
+```
 
 The common use of `onerr` is a linear value that the success path hands on, and the error path must release. A fallible call consumes its by-value argument only when it succeeds, so after an error the value is still yours:
 
@@ -8989,7 +9123,7 @@ Scratch(): &Arena {
 }
 ```
 
-**Static slices.** In a `const` initializer, an array literal (`[...]` or `&[...]`) whose expected type is `[]T` is a `[]T` over static data, as a string literal is a `str` over static bytes. `[]` and `&[]` there are the empty `[]T`, and `&ConstArr` on a `const ConstArr: [N]T` coerces to a static `[]T` pointing at `ConstArr`'s data.
+**Static slices.** In a `const` initializer, an array literal (`[...]`, `[e; N]`, or either after `&`) whose expected type is `[]T` is a `[]T` over static data, as a string literal is a `str` over static bytes. `[]` and `&[]` there are the empty `[]T`, and `&ConstArr` on a `const ConstArr: [N]T` coerces to a static `[]T` pointing at `ConstArr`'s data.
 
 ```mk
 // verdict: ok
@@ -9004,6 +9138,8 @@ const Routes: []Route = [
     Route(path: "/notes", methods: ["GET", "POST"]),
     Route(path: "/health", methods: []),
 ]
+
+const Blank: []u8 = [b' '; 64] // 64 spaces
 
 Second(): str {
     return Routes[1].path
@@ -11915,9 +12051,25 @@ test "with memory" (sys: &System) {
 | `invariant c` | A condition on the struct's fields, checked when a value is built and when the struct's own module returns or changes one ([invariants](#invariants-invariant)) |
 | `test "name" { ... }` | A test, run by `mk test` |
 | `test "name" (sys: &System) { ... }` | A test that uses the system: memory, files, output |
-| `Assert(c)` | Panic unless `c` holds, in every build |
+| `Assert(c)` | Panic unless `c` holds, in every build. Outside a release build [the report shows `c` and the values it compared](#a-failed-assert) |
 
 A broken contract is a [panic](#panics) with the message `contract`. It reports a bug in the program, not a condition to handle: use [errors](#9-errors) for input the outside world can get wrong.
+
+### A failed `Assert`
+
+In a development, test or checked build, the report of a failed `Assert` ends its first line with the condition as the source writes it. When the condition is one comparison, the values of its two sides follow:
+
+```text
+panic: assert at main.mk:4:5: name == "bob"
+  left:  "ada"
+  right: "bob"
+```
+
+- The condition stands on one line, whatever its layout in the source, without its comments, and cut with `...` when it is long. The arms of a `match` or an `if` are written `{ ... }`.
+- The sides are shown for `==`, `!=`, `<`, `<=`, `>` and `>=` when their type has a `Format`. A `str` and a `char` are quoted. A newline or another control character is written as its escape, and a long value is cut with `...`. An enum without a `Format`, `a && b` and a call have the condition alone.
+- Each side is evaluated once, before the comparison, and the report shows those values. An `Assert` that holds runs nothing more than its condition, and none of this counts as an effect of the function: `nosuspend` and `noalloc` functions may assert.
+- A release build prints the site alone, `panic: assert at main.mk:4:5`, and its executable holds neither the text nor the formatting. So do a freestanding program and the modules std's runtime is built from. A message a user must see is `Panic(msg)`.
+- If a `Format` panics while it writes a side, the first line is already out, and the status is still 101.
 
 ### Preconditions: `requires`
 
@@ -12115,7 +12267,9 @@ test "prints" (sys: &System) {
 $ mk test clamp.mk
 PASS main "clamp inside"
 FAIL main "clamp above": panic (exit 101)
-    panic: assert at clamp.mk:19:5
+    panic: assert at clamp.mk:19:5: Clamp(50, 0, 10) == 11
+      left:  10
+      right: 11
     backtrace:
       test "clamp above" (clamp.mk)
 PASS main "prints"

@@ -41,6 +41,16 @@ func (bl *builder) block(b *ast.Block, k scopeKind) {
 }
 
 func (bl *builder) stmt(s ast.Stmt) {
+	if b, ok := s.(*ast.Block); ok && b.Try {
+		// A try block is its lines, each with its own try: no scope.
+		for _, s := range b.Stmts {
+			if !bl.open() {
+				return
+			}
+			bl.stmt(s)
+		}
+		return
+	}
 	if bl.lifetimes != nil && bl.origin == mir.OriginBody {
 		bl.lifetimePoint(s.Span())
 	}

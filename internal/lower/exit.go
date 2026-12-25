@@ -31,17 +31,6 @@ const (
 	exitTry
 )
 
-// leavesElse reports whether leaving scopes[from:] leaves an else handler of
-// an E!T call or value.
-func (bl *builder) leavesElse(from int) bool {
-	for i := from; i < len(bl.scopes); i++ {
-		if bl.scopes[i].kind == scopeElseHandler {
-			return true
-		}
-	}
-	return false
-}
-
 // exitScopes emits the exit chain for scopes[from:], innermost first: each
 // scope's cleanups latest first (onerr only on an error exit), its join, its
 // temporary frames, its locals. It leaves the scope
@@ -51,7 +40,7 @@ func (bl *builder) exitScopes(from int, kind exitKind, at source.Span) {
 }
 
 func (bl *builder) exitScopesKey(from int, kind exitKind, jumpLoop mir.LoopID, jumpBreak bool, at source.Span) {
-	runsOnerr := kind == exitFail || kind == exitTry || (kind == exitBreak && bl.leavesElse(from))
+	runsOnerr := kind == exitFail || kind == exitTry
 	if bl.lifetimes != nil {
 		parent := bl.lifetimes.current
 		bl.traceExit(from, kind, jumpBreak, runsOnerr, at)
@@ -280,8 +269,8 @@ func (bl *builder) inElseHandler() bool {
 }
 
 // jump is break or continue: the chain to the loop, the
-// header temporaries, then a goto with ElseExit when the edge leaves an
-// else handler.
+// header temporaries, then a goto. No onerr runs, also when the edge leaves
+// an else handler: the handler took the error, so none leaves the block.
 func (bl *builder) jump(label *ast.Ident, isBreak bool, at source.Span) {
 	li := len(bl.loops) - 1
 	if label != nil {
@@ -293,7 +282,6 @@ func (bl *builder) jump(label *ast.Ident, isBreak bool, at source.Span) {
 		source.ICEf(at, "lower: break or continue outside a loop")
 	}
 	depth, id := bl.loops[li].depth, bl.loops[li].id
-	elseExit := bl.leavesElse(depth)
 	bl.exitScopesKey(depth, exitBreak, id, isBreak, at)
 	if !bl.open() {
 		return
@@ -311,7 +299,7 @@ func (bl *builder) jump(label *ast.Ident, isBreak bool, at source.Span) {
 	} else {
 		lc.continued = true
 	}
-	bl.term(mir.Terminator{Kind: mir.TermGoto, Target: target, ElseExit: elseExit}, at)
+	bl.term(mir.Terminator{Kind: mir.TermGoto, Target: target}, at)
 }
 
 type cleanupGroupClass uint8
@@ -436,13 +424,13 @@ func isLeafASTNode(n ast.Node) bool {
 }
 
 func makeCleanupGroupKey(kind exitKind, runsOnerr bool, jumpLoop mir.LoopID, jumpBreak bool, userEpoch uint32) cleanupGroupKey {
-	if runsOnerr && kind != exitBreak {
+	if runsOnerr {
 		return cleanupGroupKey{class: grpErr, runsOnerr: true, userEpoch: userEpoch}
 	}
 	if kind == exitBreak {
-		return cleanupGroupKey{class: grpJump, runsOnerr: runsOnerr, jumpLoop: jumpLoop, jumpBreak: jumpBreak, userEpoch: userEpoch}
+		return cleanupGroupKey{class: grpJump, jumpLoop: jumpLoop, jumpBreak: jumpBreak, userEpoch: userEpoch}
 	}
-	return cleanupGroupKey{class: grpRet, runsOnerr: false, userEpoch: userEpoch}
+	return cleanupGroupKey{class: grpRet, userEpoch: userEpoch}
 }
 
 func (bl *builder) runSharedCleanups(scopeIdx int, kind exitKind, runsOnerr bool, jumpLoop mir.LoopID, jumpBreak bool, at source.Span) {

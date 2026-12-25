@@ -46,6 +46,11 @@ func (qx *queryIndex) whyLive(e qEntry, lineArg string) []string {
 		return []string{e.name + " has no checked body (bodiless, or rejected: read its diagnostics)"}
 	}
 	lineOf := func(sp mir.SpanID) uint32 { _, l := qx.at(b, sp); return l }
+	// A failing Assert's report is not F's own code: its borrows of the two
+	// sides are left out.
+	blocks := slices.DeleteFunc(slices.Clone(b.Blocks), func(bl mir.Block) bool {
+		return bl.Term.Kind == mir.TermCall && bl.Term.Callee.Kind == mir.CallDirect && qx.assertHook(bl.Term.Callee.Fn.Item)
+	})
 	// holds[l] are the loans (indexes into loans) local l may hold.
 	var loans []liveLoan
 	holds := make([]map[int]bool, len(b.Locals))
@@ -68,7 +73,7 @@ func (qx *queryIndex) whyLive(e qEntry, lineArg string) []string {
 		}
 		return nil
 	}
-	for _, bl := range b.Blocks {
+	for _, bl := range blocks {
 		for _, st := range bl.Stmts {
 			if st.Kind == mir.StAssign && (st.Rvalue.Kind == mir.RvRef || st.Rvalue.Kind == mir.RvSlice) {
 				loans = append(loans, liveLoan{of: st.Rvalue.Place.Local, mut: st.Rvalue.Borrow == mir.Exclusive,
@@ -81,7 +86,7 @@ func (qx *queryIndex) whyLive(e qEntry, lineArg string) []string {
 	// local, and there are finitely many).
 	for changed := true; changed; {
 		changed = false
-		for _, bl := range b.Blocks {
+		for _, bl := range blocks {
 			for _, st := range bl.Stmts {
 				if st.Kind != mir.StAssign {
 					continue
@@ -121,7 +126,7 @@ func (qx *queryIndex) whyLive(e qEntry, lineArg string) []string {
 			use(o.Place.Local, at)
 		}
 	}
-	for _, bl := range b.Blocks {
+	for _, bl := range blocks {
 		for _, st := range bl.Stmts {
 			at := lineOf(st.Span)
 			if st.Kind != mir.StAssign {

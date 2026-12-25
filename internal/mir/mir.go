@@ -327,7 +327,8 @@ const (
 	RvCast
 	// RvAggregate builds Agg from Operands Ops.
 	RvAggregate
-	// RvRepeat is [A; Len], A plain.
+	// RvRepeat is [A; Len], A plain; of a []T Type, the static slice of a
+	// const initializer.
 	RvRepeat
 	// RvLen is the length of Place (int).
 	RvLen
