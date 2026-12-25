@@ -2,9 +2,11 @@
 // find it through what check bound it to.
 //
 // What: TestDotVariantEditor (hover, definition, references, tokens),
-// TestDotVariantCompletion and TestDotVariantQueryUses.
+// TestDotVariantCompletion and TestDotVariantQueryUses; and
+// TestDotVariantShader, the SPIR-V of a kernel in both forms.
 //
-// How: a small package read through the driver's editor API and mk query.
+// How: a small package read through the driver's editor API and mk query; a
+// program that compares the two kernels' words.
 
 package driver
 
@@ -188,4 +190,57 @@ F(a: &Arena, s: []u8): OutOfMemory!str from a {
 		}
 	}
 	t.Error("std.encoding.PercentSet is not listed")
+}
+
+func TestDotVariantShader(t *testing.T) {
+	short := `import std.gpu
+
+enum Mode {
+	Add
+	Mul
+}
+
+gpu Next(m: Mode): Mode {
+	return if m == .Add { .Mul } else { .Add }
+}
+
+export shader compute(64, 1, 1) Kernel(gid: gpu.GlobalId, dst: gpu.StorageMut[0, 0, u32]) {
+	var m: Mode = .Mul
+	if gid.xyz.x == 3 {
+		m = .Add
+	}
+	dst[gid.xyz.x] = if Next(m) == .Add { 1 } else { 2 }
+}
+`
+	long := strings.NewReplacer("== .", "== Mode.", "{ .", "{ Mode.", "= .", "= Mode.").Replace(short)
+	if strings.Contains(long, " .") {
+		t.Fatalf("a short form is left in\n%s", long)
+	}
+	_, status, _ := runDriverProgram(t, writeTree(t, map[string]string{
+		"pkg.mk": manifest(map[string]string{"bins": `[pkg.Bin(name: "dotgpu", root: "app", link_script: "", cpu: "", subsystem: "console")]`}),
+		"a/a.mk": long,
+		"b/b.mk": short,
+		"app/app.mk": `import std.gpu
+import a
+import b
+
+export Main(sys: &System): int {
+	_ = sys
+	x := gpu.ShaderOf(a.Kernel).code.spirv
+	y := gpu.ShaderOf(b.Kernel).code.spirv
+	if x.Len() == 0 || x.Len() != y.Len() {
+		return 1
+	}
+	for i in 0..x.Len() {
+		if x[i] != y[i] {
+			return 2
+		}
+	}
+	return 0
+}
+`,
+	}), Config{Target: HostTarget(), Tools: needTools(t), CacheDir: t.TempDir()})
+	if status != 0 {
+		t.Errorf("the two kernels' SPIR-V differs (exit %d)", status)
+	}
 }

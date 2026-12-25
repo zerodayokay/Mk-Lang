@@ -11,11 +11,13 @@
 package check
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"mk/internal/ast"
 	"mk/internal/diag"
+	"mk/internal/types"
 )
 
 const dotDecls = "enum Color {\n\tRed\n\tGreen\n}\n\nenum Shape {\n\tCircle(r: int)\n\tDot\n}\n\nenum Tree[T] {\n\tLeaf(v: T)\n\tNone\n}\n\nenum Light {\n\tGreen\n\tAmber\n}\n\nstruct Two[T] {\n\ta: T\n\tb: T\n}\n\nColor.New(): Color {\n\treturn .Red\n}\n\nTake(c: Color) {\n}\n\nTakeOpt(c: ?Color) {\n}\n\nTakeRef(c: &Color) {\n}\n\nTakeMut(c: mut Color) {\n}\n\nPair[T: Plain](a: T, b: T): T {\n\treturn b\n}\n\nTrees[T: Plain](a: Tree[T], b: T): T {\n\treturn b\n}\n\n" // 49 lines
@@ -33,6 +35,7 @@ func TestDotVariantPlaces(t *testing.T) {
 		"Take(.Red)",
 		"Take((.Red))",
 		"TakeRef(&.Red)",
+		"TakeMut(mut .Red)",
 		"_ = Pair(.Red, c)",
 		"_ = Pair(c, .Red)",
 		"_ = Pair(if b { .Red } else { .Green }, c)",
@@ -159,9 +162,21 @@ func TestDotVariantModules(t *testing.T) {
 	w.add("lib", opt{}, "export enum Color {\n\tRed\n\tGreen\n}\n\nexport struct Holder {\n\texport c: Color\n}\n").wantClean(t)
 	checkBody(t, w, "", "import lib\n\nF(h: &lib.Holder): bool {\n\treturn h.c == .Red\n}\n")
 
+	// Two modules away: this file could not even write lib.Color.
+	w = newWorld(t, true)
+	w.add("lib", opt{}, "export enum Color {\n\tRed\n\tGreen\n}\n").wantClean(t)
+	w.add("mid", opt{}, "import lib\n\nexport Get(): lib.Color {\n\treturn .Green\n}\n").wantClean(t)
+	checkBody(t, w, "", "import mid\n\nF(): bool {\n\treturn mid.Get() == .Red\n}\n")
+
 	w = newWorld(t, true)
 	w.add("lib", opt{}, "enum Hidden {\n\tA\n\tB\n}\n\nexport struct Holder {\n\texport h: Hidden\n}\n")
-	checkBody(t, w, "E0204@4:16", "import lib\n\nF(h: &lib.Holder): bool {\n\treturn h.h == .A\n}\n")
+	b := checkBody(t, w, "E0204@4:16", "import lib\n\nF(h: &lib.Holder): bool {\n\treturn h.h == .A\n}\n")
+	// Exporting Hidden mends F, so F reads its signature.
+	if !slices.ContainsFunc(w.c.Check(b.m, b.item("F")).Reads.Sorted(), func(r types.Read) bool {
+		return r.Kind == types.ReadSignature && r.Key.String() == "lib.Hidden"
+	}) {
+		t.Error("the refused enum's signature is not read")
+	}
 }
 
 // TestDotVariantReads: nothing in the source names the enum, so the body's
@@ -171,14 +186,16 @@ func TestDotVariantReads(t *testing.T) {
 	w := newWorld(t, true)
 	w.add("lib", opt{}, "export enum Color {\n\tRed\n\tGreen\n}\n\nexport Get(): Color {\n\treturn .Green\n}\n").wantClean(t)
 	b := checkBody(t, w, "", "import lib\n\nF(): bool {\n\treturn lib.Get() == .Red\n}\n")
-	n := 0
+	var kinds []types.ReadKind
 	for _, r := range w.c.Check(b.m, b.item("F")).Reads.Sorted() {
 		if r.Key.String() == "lib.Color" {
-			n++
+			kinds = append(kinds, r.Kind)
 		}
 	}
-	if n < 2 { // its shape and its signature
-		t.Errorf("%d reads of lib.Color: %v", n, w.c.Check(b.m, b.item("F")).Reads.Sorted())
+	for _, k := range []types.ReadKind{types.ReadSignature, types.ReadShape} {
+		if !slices.Contains(kinds, k) {
+			t.Errorf("no read of kind %v of lib.Color, only %v", k, kinds)
+		}
 	}
 }
 
@@ -212,6 +229,8 @@ func TestVariantGivenPlaces(t *testing.T) {
 		{"x := Color.Red", ""},
 		{"_ = Trees(Tree.Leaf(v: 1), 2)", ""},
 		{"_ = Color.New()", ""},
+		{"TakeMut(mut Color.Red)", "Red"},
+		{"TakeRef(&Color.Red)", "Red"},
 		{"x: Color = if b { Color.Red } else { Color.Green }", "Red Green"},
 	} {
 		w := newWorld(t, true)

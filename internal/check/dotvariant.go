@@ -33,7 +33,9 @@ import (
 // so that `.Variant` there means the same. It says nothing of layout: a
 // value alone on its line keeps its full name (no statement starts with a
 // dot). A place that only another part would decide after the rewrite (`F`'s
-// first argument in `F(Color.Red, c)`) is not marked.
+// first argument in `F(Color.Red, c)`) is not marked, nor is one in a contract
+// clause or a fields loop (markGiven). Ask the Body of the unit that holds the
+// node.
 func (b *Body) VariantGiven(id ast.NodeID) bool { return b.variantGiven.Has(id, b.Base) }
 
 // markGiven records fe, a variant of the enum of t written `T.Name`, when

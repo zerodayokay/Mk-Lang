@@ -1,7 +1,8 @@
 // Why: `.Red` carries no enum name, so the lexical fallbacks of the server
 // must not answer for it instead of the compiler.
 //
-// What: TestDotVariantServer: hover, go-to-definition and rename on `.Red`.
+// What: TestDotVariantServer: hover, go-to-definition, rename and
+// completion on `.Red`.
 //
 // How: one small package behind the client of the session tests.
 
@@ -83,6 +84,13 @@ export Main(sys: &System) {
 	}
 	if len(got) != 3 {
 		t.Errorf("%d edits:\n%s", len(got), text)
+	}
+
+	text2 := strings.Replace(src, "Is(.Green)", "Is(.)", 1)
+	c.change(uri, 2, text2)
+	items := completeAt(t, c, uri, text2, "Is(.)", len("Is(."))
+	if _, ok := items["Green"]; !ok || len(items) != 2 {
+		t.Errorf("completion after `Is(.`: %v, want Red and Green", items)
 	}
 	c.shutdown()
 }

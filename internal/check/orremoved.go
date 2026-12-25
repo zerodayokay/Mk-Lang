@@ -89,7 +89,7 @@ func (u *unit) wholeExpr(e ast.Expr) bool {
 // apart: a literal, a name, a field path from one, or a negated literal.
 func quietArg(x ast.Expr) bool {
 	switch x := x.(type) {
-	case *ast.BasicLit, *ast.Ident:
+	case *ast.BasicLit, *ast.Ident, *ast.VariantExpr:
 		return true
 	case *ast.FieldExpr:
 		return x.X != nil && quietArg(x.X)

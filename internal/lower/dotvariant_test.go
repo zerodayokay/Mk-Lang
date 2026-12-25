@@ -191,6 +191,54 @@ Values(c: Color, o: ?Color): Color {
 	return Pick(f, if g(1) == <Color>.Red { <Color>.Green } else { <Color>.Blue })
 }
 
+struct Cell {
+	c: Color
+	f: fn(Color): Color
+}
+
+Cell.Set(mut self, c: Color) {
+	self.c = c
+}
+
+error Tinted(c: Color)
+
+var Global: Color = <Color>.Green
+
+Same(c: Color): Color {
+	return c
+}
+
+Tinter(n: int): Tinted!int {
+	if n > 0 {
+		fail Tinted(c: <Color>.Red)
+	}
+	return n
+}
+
+Put[T: Plain](xs: mut []T, v: T): Bad!void {
+	if xs.Len() == 0 {
+		fail Bad
+	}
+	xs[0] = v
+}
+
+Calls(xs: mut []Color, c: Color): Bad!Color {
+	var h := Cell(c: <Color>.Red, f: Same)
+	defer h.Set(<Color>.Blue)
+	h.Set(<Color>.Green)
+	try Put(mut *xs, h.f(<Color>.Red))
+	try Put(mut *xs, <Color>.Red)
+	var os: [2]?Color = [some(<Color>.Red), none]
+	os[1] = some(<Color>.Blue)
+	Set(mut <Color>.Red)
+	e := Tinter(1) else err { Three(1, err.c, 2) }
+	w := match c {
+		.Red if h.c != <Color>.Green { e }
+		_ { 2 }
+	}
+	return if w == 2 && xs[0] == <Color>.Red { Global } else { <Color>.Blue }
+}
+
 Linear(n: int): Color {
 	var v: Color = <Color>.Red
 	t := Token(id: n, c: <Color>.Red)
