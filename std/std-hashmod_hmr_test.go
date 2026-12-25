@@ -41,7 +41,7 @@ func TestSTDHASHMOD_CrcCarriedTermsLast(t *testing.T) {
 	body := text[start:]
 	// A step's statement: "c = t[" up to the first line not ending in "^".
 	stmt := regexp.MustCompile(`(?m)^\s*c = t\[(?:[^\n]*\^\n)*[^\n]*\n`)
-	term := regexp.MustCompile(`t\[(?:(\d+) \+ )?int\(\(?([a-z])`)
+	term := regexp.MustCompile(`t\[(?:(?:(\d+) \+ )?int\()?\(?([a-z])`)
 	var steps []string
 	for _, s := range stmt.FindAllString(body, -1) {
 		if strings.Count(s, "t[") >= 8 { // not the byte tail's one term

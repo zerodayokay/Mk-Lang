@@ -229,4 +229,10 @@ $lines += @(
 )
 
 [System.IO.File]::WriteAllText($manifestPath, ($lines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+
+# The lines above are plain Mk; the package keeps the forms these two write.
+& $mk fmt $manifestPath | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "mk fmt failed on $manifestPath" }
+& $mk fix --canonical --all-targets $pkgRoot | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "mk fix --canonical failed on $pkgRoot" }
 Write-Output "Generated $manifestPath ($($results.Count) shaders verified)"

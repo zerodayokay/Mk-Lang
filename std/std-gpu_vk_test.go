@@ -31,7 +31,9 @@ test "vk planted BugSkipPassBarrier panics naming opcode index" (sys: &System) {
     opts := OpenOptions(
         power: PowerDefault, software: false, has_luid: false, luid: 0,
         debug_mode: DebugOff, frames_in_flight: 2,
-        features: VkFeatures(texture_compression_bc: false, depth_clip_control: false, float32_filterable: false, sampler_anisotropy: false, debug_layer: false, ray_query: false, float32_inf_nan: false, shared_buffers: false),
+        features: VkFeatures(texture_compression_bc: false, depth_clip_control: false, float32_filterable: false, sampler_anisotropy: false, debug_layer: false, ray_query: false, float32_inf_nan: false, shared_buffers: false,
+            shader_f16: false, storage_16bit: false, subgroup_basic: false, subgroup_vote: false, subgroup_arithmetic: false,
+            subgroup_ballot: false, subgroup_shuffle: false, subgroup_shuffle_relative: false, subgroup_clustered: false, subgroup_quad: false),
         descriptors: 256,
     )
     VkOpenResult(dev: d0, adapter) := try Open(sys.heap, io, opts)
@@ -40,8 +42,8 @@ test "vk planted BugSkipPassBarrier panics naming opcode index" (sys: &System) {
     defer { _ = d.Close() }
     tex := try d.CreateTexture(TextureDesc(
         format_idx: 11, vk_format: vulkan.VkFormatR8g8b8a8Unorm,
-        width: 8, height: 8, layers: 1, mips: 1, samples: 1,
-        copy_src: false, copy_dst: false, sampled: false, render_target: true,
+        width: 8, height: 8, depth: 1, layers: 1, mips: 1, samples: 1,
+        copy_src: false, copy_dst: false, sampled: false, storage: false, render_target: true,
         is_depth: false, has_stencil: false, is_compressed: false,
         block_w: 1, block_h: 1, block_bytes: 4,
         view_formats: [vulkan.VkFormatR8g8b8a8Unorm][..], label: "rt",

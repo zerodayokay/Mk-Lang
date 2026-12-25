@@ -234,10 +234,10 @@ func TestDeriveEnumFormsDeclared(t *testing.T) {
 	t.Parallel()
 	src := readText(t, "derive/derive.mk")
 	for _, want := range []string{
-		"if t.Kind() == TypeKind.Enum {\n        EqEnum(g, t)",
-		"if t.Kind() == TypeKind.Enum {\n        HashEnum(g, t)",
-		"if t.Kind() == TypeKind.Enum {\n        FormatEnum(g, t)",
-		"a.Fmt(\"{name}{side}\", (name: f.Name(), side: side)).Must()",
+		"if t.Kind() == .Enum {\n        EqEnum(g, t)",
+		"if t.Kind() == .Enum {\n        HashEnum(g, t)",
+		"if t.Kind() == .Enum {\n        FormatEnum(g, t)",
+		"a.Fmt(\"{name}{side}\", (name: f.Name(), side)).Must()",
 		"h.U64($i)",
 		"match other {\n                    $inner",
 	} {

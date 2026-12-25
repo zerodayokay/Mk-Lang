@@ -118,10 +118,16 @@ func TestSTDCLI_E0706AtCall(t *testing.T) {
 		t.Fatalf("the forwarder probe fails for another reason:\n%s", out)
 	}
 	src := "import std.log\n\nexport Main(sys: &System): WriteError!void {\n    var out := sys.Stdout()\n    var l := log.Logger.New(mut out, log.Level.Info)\n" +
-		"    try l.Info(\"{x:x} {nope}\", (x: 255, unused: 1))\n}\n"
+		"    try l.Info(\"{x:x}\", (x: 255, unused: 1))\n}\n"
 	out, status = cliCheck(t, src)
 	if status == 0 || !strings.Contains(out, "main.mk:6:") || !strings.Contains(out, "E0706") {
 		t.Fatalf("forwarded const parameters are checked, so the call must be E0706 at main.mk:6; std/log/log.mk's Line still walks f at run time (switch it to Print):\n%s", out)
+	}
+	// A hole that names no field and nothing in scope is E0201 at the hole.
+	src = strings.Replace(src, "{x:x}", "{x:x} {nope}", 1)
+	out, status = cliCheck(t, src)
+	if status == 0 || !strings.Contains(out, "main.mk:6:") || !strings.Contains(out, "E0201") {
+		t.Fatalf("a hole that names nothing must be E0201 at main.mk:6:\n%s", out)
 	}
 }
 

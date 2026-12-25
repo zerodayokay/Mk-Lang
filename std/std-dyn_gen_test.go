@@ -177,7 +177,7 @@ const storeGolden = `export mut view struct StoreDyn {
         reset: fn(mut dyn.Ref),
         read_at: fn(&dyn.Ref, []u8, int): int,
         http_get: fn(&dyn.Ref): str,
-        id: fn(&dyn.Ref): u64
+        id: fn(&dyn.Ref): u64,
     )
 }
 
@@ -189,7 +189,7 @@ export StoreDyn.Of[T: Store](x: mut T): StoreDyn from x {
         reset: StoreDyn.AdaptReset[T],
         read_at: StoreDyn.AdaptReadAt[T],
         http_get: StoreDyn.AdaptHTTPGet[T],
-        id: StoreDyn.AdaptID[T]
+        id: StoreDyn.AdaptID[T],
     ))
 }
 
@@ -815,7 +815,7 @@ const sharedStoreGolden = `export plain view struct ReadStoreDynShared {
     table: (
         get: fn(&dyn.SharedRef, str): Missing!int,
         name: fn(&dyn.SharedRef): str,
-        id: fn(&dyn.SharedRef): u64
+        id: fn(&dyn.SharedRef): u64,
     )
 }
 
@@ -823,7 +823,7 @@ export ReadStoreDynShared.Of[T: ReadStore + Share](x: &T): ReadStoreDynShared fr
     return ReadStoreDynShared(obj: dyn.SharedRef.Of(x), table: (
         get: ReadStoreDynShared.AdaptGet[T],
         name: ReadStoreDynShared.AdaptName[T],
-        id: ReadStoreDynShared.AdaptID[T]
+        id: ReadStoreDynShared.AdaptID[T],
     ))
 }
 

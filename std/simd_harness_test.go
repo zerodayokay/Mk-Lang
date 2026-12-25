@@ -142,12 +142,17 @@ func s8CheckTargets(t *testing.T, shim, body string) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		forks := 0
 		for _, p := range ms {
 			b, err := os.ReadFile(p)
 			if err != nil {
 				t.Fatal(err)
 			}
-			ctl[filepath.ToSlash(p)] = strings.ReplaceAll(string(b), "Target.os == Os.Freestanding", "false")
+			forks += strings.Count(string(b), "Target.os == .Freestanding")
+			ctl[filepath.ToSlash(p)] = strings.ReplaceAll(string(b), "Target.os == .Freestanding", "false")
+		}
+		if forks == 0 {
+			t.Fatal("no kernel holds a freestanding fork to turn off")
 		}
 		out, status := check(t, ctl, free, "x86_64-freestanding")
 		if status == 0 || !strings.Contains(out, "E1108") || !strings.Contains(out, "std/simd/kernel/") {

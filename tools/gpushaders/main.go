@@ -267,11 +267,12 @@ func generateMk(dxcPath, hlslDir string) ([]byte, error) {
 	out.WriteString("test \"shader blobs inflate and match SHA-256 and magic headers\" (sys: &System) {\n")
 	out.WriteString("    var ar := try Arena.New(sys.heap)\n")
 	out.WriteString("    defer ar.Free()\n")
+	out.WriteString("    try {\n")
 	for _, c := range compiled {
-		fmt.Fprintf(&out, "    try CheckShaderBlob(&ar, %sSpirvZ, %sSpirvSha256, 0x07230203)\n", c.Spec.ConstName, c.Spec.ConstName)
-		fmt.Fprintf(&out, "    try CheckShaderBlob(&ar, %sDxilZ, %sDxilSha256, 0x43425844)\n", c.Spec.ConstName, c.Spec.ConstName)
+		fmt.Fprintf(&out, "        CheckShaderBlob(&ar, %sSpirvZ, %sSpirvSha256, 0x07230203)\n", c.Spec.ConstName, c.Spec.ConstName)
+		fmt.Fprintf(&out, "        CheckShaderBlob(&ar, %sDxilZ, %sDxilSha256, 0x43425844)\n", c.Spec.ConstName, c.Spec.ConstName)
 	}
-	out.WriteString("}\n")
+	out.WriteString("    }\n}\n")
 	return out.Bytes(), nil
 }
 

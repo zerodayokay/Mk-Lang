@@ -6,7 +6,7 @@
 // []u16, dispatched across AVX-512BW (32 lanes), AVX2 (16 lanes), 128-bit
 // baseline SSE2/NEON (8 lanes), scalar tails, and freestanding fallbacks.
 //
-// How: hosted targets keep slice routines out of Target.os == Os.Freestanding
+// How: hosted targets keep slice routines out of Target.os == .Freestanding
 // dead branches so E1108 never fires on vectorless targets; Cpu().Has guards
 // wider cpu-attributed kernels inside unsafe dispatch blocks; IndexSub16 uses
 // PrefilterPair16 with a linear work budget before falling back to TwoWay16.

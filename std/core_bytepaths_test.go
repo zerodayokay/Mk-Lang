@@ -429,7 +429,7 @@ func core11Body(t *testing.T, file, head string) string {
 
 // core11ValidUtf8Fork is the head of ValidUtf8's body: the hosted fork that
 // hands a text of 256 bytes or more to std.simd.
-const core11ValidUtf8Fork = "ValidUtf8(b: []u8): bool {\n    n := b.Len()\n    if Target.os != Os.Freestanding {\n        if n >= 256 {\n            return simd.ValidUtf8(b)\n        }\n    }\n"
+const core11ValidUtf8Fork = "ValidUtf8(b: []u8): bool {\n    n := b.Len()\n    if Target.os != .Freestanding && n >= 256 { return simd.ValidUtf8(b) }\n"
 
 // core11CallRe matches a call's callee in Mk text.
 var core11CallRe = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_.]*)\(`)
@@ -490,7 +490,7 @@ func TestCore_BytePathsCallSimd(t *testing.T) {
 	}
 	mutants := map[string]string{"g9n": g9n}
 	for _, th := range []string{"257", "512", "1024"} {
-		mutants["t"+th] = strings.Replace(utf8Body, "        if n >= 256 {\n", "        if n >= "+th+" {\n", 1)
+		mutants["t"+th] = strings.Replace(utf8Body, " && n >= 256 {", " && n >= "+th+" {", 1)
 	}
 	for name, body := range mutants {
 		if body == utf8Body || core11ValidUtf8HandOff(body) == nil {
@@ -510,7 +510,7 @@ func TestCore_BytePathsCallSimd(t *testing.T) {
 		if c.call == "raw.Move(" && strings.Contains(body, "for ") {
 			t.Errorf("std/core/%s: CopyFrom has a loop beside raw.Move\n%s", c.file, body)
 		}
-		if c.call != "raw.Move(" && !strings.Contains(body, "if Target.os != Os.Freestanding {") {
+		if c.call != "raw.Move(" && !strings.Contains(body, "if Target.os != .Freestanding") {
 			t.Errorf("std/core/%s: %s has no freestanding fork\n%s", c.file, c.head, body)
 		}
 	}
@@ -637,15 +637,15 @@ export Main(sys: &System): WriteError!void {
 
 // core11WitnessNeed is each witness's need on a hosted target with this std,
 // the least fuel at which mk check holds its const.
-const core11WitnessNeed = 3_229_101
+const core11WitnessNeed = 3_229_095
 
 // TestCore_CompileTimeWitnesses pins the witnesses wit-fr and wit-p64, a
 // known and accepted cost of the std.simd form: one str.From at compile
 // time over 200,000 bytes of French prose, and over ASCII with one é every
 // 64 bytes. From 256 bytes a hosted target's ValidUtf8 is std.simd's, about
 // 16.1 steps per byte on such text in the evaluator, so each needs
-// core11WitnessNeed, 3,229,101 steps (v1.2.0: 2,489,325 and 2,031,352;
-// measured 2026-11-16), within the default 4 million. The const states a
+// core11WitnessNeed, 3,229,095 steps (3,229,101 before 0.16; v1.2.0: 2,489,325 and 2,031,352;
+// measured 2026-12-25), within the default 4 million. The const states a
 // fuel, 5,500,000, which passes and also bounds the cost from above, and the
 // need is checked exact: clean at it, E0902 one below. On
 // x86_64-freestanding, where std.core keeps its own form, both fit the

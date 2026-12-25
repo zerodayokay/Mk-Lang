@@ -286,7 +286,7 @@ func genCaseFullBlock(spec *ucdCaseSpec) string {
 		}
 		fmt.Fprintf(&out, "u32(0x%04X)", r)
 	}
-	out.WriteString("\n]\n")
+	out.WriteString(",\n]\n")
 
 	fmt.Fprintf(&out, "const CaseRules: [%d]CaseRule = [\n", len(rules))
 	for _, r := range rules {
@@ -308,7 +308,7 @@ func genCaseFullBlock(spec *ucdCaseSpec) string {
 		}
 		fmt.Fprintf(&out, "u16(%d)", p)
 	}
-	out.WriteString("\n]\n")
+	out.WriteString(",\n]\n")
 
 	fmt.Fprintf(&out, "const CaseBlocks: [%d]u16 = [", len(blocks)*64)
 	idx := 0
@@ -327,7 +327,7 @@ func genCaseFullBlock(spec *ucdCaseSpec) string {
 			idx++
 		}
 	}
-	out.WriteString("\n]\n")
+	out.WriteString(",\n]\n")
 	out.WriteString("// END GENERATED CASE_FULL TABLES")
 	return out.String()
 }

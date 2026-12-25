@@ -121,10 +121,10 @@ export Main(sys: &System): OutOfMemory|Utf8Error|WriteError!void {
 // the vector steps on every target (the control), "false" on none.
 func svTextGuards(t *testing.T, to string) map[string]string {
 	return sdFixtures(t, []sdForce{
-		{"text/utf.mk", "Target.os != Os.Freestanding", to, 4},
-		{"text/grapheme.mk", "Target.os != Os.Freestanding", to, 1},
-		{"text/fold.mk", "Target.os != Os.Freestanding", to, 2},
-		{"text/normalize.mk", "Target.os != Os.Freestanding", to, 1},
+		{"text/utf.mk", "Target.os != .Freestanding", to, 4},
+		{"text/grapheme.mk", "Target.os != .Freestanding", to, 1},
+		{"text/fold.mk", "Target.os != .Freestanding", to, 2},
+		{"text/normalize.mk", "Target.os != .Freestanding", to, 1},
 	})
 }
 

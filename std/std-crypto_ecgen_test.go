@@ -107,9 +107,7 @@ __F__Limbs(b: []u8): [__L__]u64 {
 // the modulus. Constant time but for the answer.
 __F__Decode(b: []u8): ?[__L__]u64 {
     a := __F__Limbs(b)
-    if __C__Below(&a, &__M__) == 0 {
-        return none
-    }
+    if __C__Below(&a, &__M__) == 0 { return none }
     return some(__F__ToMontgomery(&a))
 }
 
@@ -160,11 +158,11 @@ __F__Invert(a: &[__L__]u64): [__L__]u64 {
         for _ in 0..4 {
             r = __F__Square(&r)
         }
-        r = __F__Mul(&r, &t[int(e >> 4)])
+        r = __F__Mul(&r, &t[e >> 4])
         for _ in 0..4 {
             r = __F__Square(&r)
         }
-        r = __F__Mul(&r, &t[int(e & 15)])
+        r = __F__Mul(&r, &t[e & 15])
     }
     return r
 }
@@ -455,9 +453,7 @@ __C__VtDouble(p: &__C__VtPt): __C__VtPt {
 // gives q, and when x(p) = x(q) (H = 0) p + q is 2 p if y(p) = y(q) and the
 // point at infinity if not (p = -q).
 __C__VtAddAffine(p: &__C__VtPt, q: &__C__VtAffine): __C__VtPt {
-    if __C__VtIsInf(p) {
-        return __C__VtPt(x: q.x, y: q.y, z: __C__One)
-    }
+    if __C__VtIsInf(p) { return __C__VtPt(x: q.x, y: q.y, z: __C__One) }
     z1z1 := __C__Square(&p.z)
     u2 := __C__Mul(&q.x, &z1z1)
     var s2 := __C__Mul(&q.y, &p.z)
@@ -465,9 +461,7 @@ __C__VtAddAffine(p: &__C__VtPt, q: &__C__VtAffine): __C__VtPt {
     h := __C__Sub(&u2, &p.x)
     d := __C__Sub(&s2, &p.y)
     if __C__IsZero(&h) == 1 {
-        if __C__IsZero(&d) == 1 {
-            return __C__VtDouble(p)
-        }
+        if __C__IsZero(&d) == 1 { return __C__VtDouble(p) }
         return __C__VtInf
     }
     hh := __C__Square(&h)
@@ -497,12 +491,8 @@ __C__VtAddAffine(p: &__C__VtPt, q: &__C__VtAffine): __C__VtPt {
 // other, and when the x coordinates agree (H = 0) p + q is 2 p or the
 // point at infinity, as in __C__VtAddAffine.
 __C__VtAdd(p: &__C__VtPt, q: &__C__VtPt): __C__VtPt {
-    if __C__VtIsInf(p) {
-        return *q
-    }
-    if __C__VtIsInf(q) {
-        return *p
-    }
+    if __C__VtIsInf(p) { return *q }
+    if __C__VtIsInf(q) { return *p }
     z1z1 := __C__Square(&p.z)
     z2z2 := __C__Square(&q.z)
     u1 := __C__Mul(&p.x, &z2z2)
@@ -514,9 +504,7 @@ __C__VtAdd(p: &__C__VtPt, q: &__C__VtPt): __C__VtPt {
     h := __C__Sub(&u2, &u1)
     d := __C__Sub(&s2, &s1)
     if __C__IsZero(&h) == 1 {
-        if __C__IsZero(&d) == 1 {
-            return __C__VtDouble(p)
-        }
+        if __C__IsZero(&d) == 1 { return __C__VtDouble(p) }
         return __C__VtInf
     }
     h2 := __C__Add(&h, &h)
@@ -558,7 +546,7 @@ __C__VtGOdd(j: int, neg: bool): __C__VtAffine {
     if neg {
         y = __C__Opp(&y)
     }
-    return __C__VtAffine(x: x, y: y)
+    return __C__VtAffine(x, y)
 }
 
 // __C__VtMulAdd is u1 G + u2 q for public scalars (big-endian, __B__
@@ -615,19 +603,13 @@ __C__VtMulAdd(u1: []u8, q: &__C__VtAffine, u2: []u8): __C__VtPt {
 // for r below p - n (__C__PMinusN); r + n is not formed otherwise, so the
 // sum cannot wrap.
 __C__VtXIs(p: &__C__VtPt, r: []u8): bool {
-    if __C__VtIsInf(p) {
-        return false
-    }
+    if __C__VtIsInf(p) { return false }
     z2 := __C__Square(&p.z)
     a := __C__Limbs(r)
     ra := __C__ToMontgomery(&a)
     t := __C__Mul(&ra, &z2)
-    if __C__Equal(&t, &p.x) {
-        return true
-    }
-    if __C__Below(&a, &__C__PMinusN) == 0 {
-        return false
-    }
+    if __C__Equal(&t, &p.x) { return true }
+    if __C__Below(&a, &__C__PMinusN) == 0 { return false }
     var b: [__L__]u64 = [0; __L__]
     var c: u64 = 0
     for i in 0..__L__ {
@@ -646,15 +628,9 @@ __C__VtXIs(p: &__C__VtPt, r: []u8): bool {
 // below p, or the point is not on the curve, y^2 = x^3 - 3x + b. Public
 // data.
 __C__PtFromBytes(b: []u8): ?__C__Pt {
-    if b.Len() != __E__ || b[0] != 4 {
-        return none
-    }
-    x := __C__Decode(b[1..__B1__]) else {
-        return none
-    }
-    y := __C__Decode(b[__B1__..__E__]) else {
-        return none
-    }
+    if b.Len() != __E__ || b[0] != 4 { return none }
+    x := __C__Decode(b[1..__B1__]) else return none
+    y := __C__Decode(b[__B1__..__E__]) else return none
     cb := __C__B
     var rhs := __C__Square(&x)
     rhs = __C__Mul(&rhs, &x)
@@ -663,19 +639,15 @@ __C__PtFromBytes(b: []u8): ?__C__Pt {
     rhs = __C__Sub(&rhs, &x3)
     rhs = __C__Add(&rhs, &cb)
     lhs := __C__Square(&y)
-    if !__C__Equal(&lhs, &rhs) {
-        return none
-    }
-    return some(__C__Pt(x: x, y: y, z: __C__One))
+    if !__C__Equal(&lhs, &rhs) { return none }
+    return some(__C__Pt(x, y, z: __C__One))
 }
 
 // __C__PtBytes writes p's uncompressed SEC 1 encoding (__E__ bytes) at the
 // front of out and reports true, or writes nothing and reports false for
 // the identity. Constant time but for that answer.
 __C__PtBytes(p: &__C__Pt, out: mut []u8): bool {
-    if __C__IsZero(&p.z) == 1 {
-        return false
-    }
+    if __C__IsZero(&p.z) == 1 { return false }
     zi := __C__Invert(&p.z)
     x := __C__Mul(&p.x, &zi)
     y := __C__Mul(&p.y, &zi)
@@ -689,9 +661,7 @@ __C__PtBytes(p: &__C__Pt, out: mut []u8): bool {
 // of out and reports true, or writes nothing and reports false for the
 // identity. Constant time but for that answer.
 __C__PtXBytes(p: &__C__Pt, out: mut []u8): bool {
-    if __C__IsZero(&p.z) == 1 {
-        return false
-    }
+    if __C__IsZero(&p.z) == 1 { return false }
     zi := __C__Invert(&p.z)
     x := __C__Mul(&p.x, &zi)
     __C__Encode(&x, mut out[0..__B__])
@@ -718,21 +688,11 @@ __S__Digest(digest: []u8): [__L__]u64 {
 // Public data, variable time: the __C__Vt functions' Jacobian formulas
 // and one inversion (of s, in the scalar field).
 __C__EcdsaVerify(q: []u8, digest: []u8, r: []u8, s: []u8): bool {
-    if digest.Len() == 0 {
-        return false
-    }
-    qp := __C__PtFromBytes(q) else {
-        return false
-    }
-    rs := __S__Decode(r) else {
-        return false
-    }
-    ss := __S__Decode(s) else {
-        return false
-    }
-    if __S__IsZero(&rs) == 1 || __S__IsZero(&ss) == 1 {
-        return false
-    }
+    if digest.Len() == 0 { return false }
+    qp := __C__PtFromBytes(q) else return false
+    rs := __S__Decode(r) else return false
+    ss := __S__Decode(s) else return false
+    if __S__IsZero(&rs) == 1 || __S__IsZero(&ss) == 1 { return false }
     e := __S__Digest(digest)
     w := __S__Invert(&ss)
     u1 := __S__Mul(&e, &w)
@@ -876,7 +836,7 @@ __C__CombLookup(t: int, n: u64): __C__Pt {
         z = __C__Selectznz(m, &z, &__C__One)
         i += 1
     }
-    return __C__Pt(x: x, y: y, z: z)
+    return __C__Pt(x, y, z)
 }
 
 // __C__PtBaseMul is k G for k as __B__ big-endian bytes, constant time:

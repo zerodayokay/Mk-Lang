@@ -716,8 +716,8 @@ func TestStdLog_StdlogFinishModel(t *testing.T) {
 // TestStdLog_CompileFacts: the sink is plain, Send and Share, the
 // cookbook's "Report from many tasks" block checks clean as written, a
 // sink from ToFile holds the mutex's loan (returned past it, E0603's
-// family), and a format that does not match its record is E0706 at the
-// sink call, as at a Logger call.
+// family), and at the sink call, as at a Logger call, a hole that names no
+// field and nothing in scope is E0201 and a field that no hole uses E0706.
 func TestStdLog_CompileFacts(t *testing.T) {
 	t.Parallel()
 	cookbook := stdLogCookbookBlock(t)
@@ -764,7 +764,7 @@ export Main(sys: &System) {
     sink := log.Stderr(log.Level.Info)
     sink.Info(sys.io, "x {n}") else {}
 }
-`, "E0706"},
+`, "E0201"},
 		{"unused-field", `import std.log
 
 export Main(sys: &System) {

@@ -87,7 +87,7 @@ const TbySplit20HostedAtCompileTime: int = TbySplitHosted("k001=vx01yyyyyyyyyy,k
 
 // TbySparse runs str.From forty times over 100 bytes, ASCII but for one
 // two-byte scalar at byte 5: mostly-ASCII text below 256 bytes, on the SWAR
-// form. The reference needs 47,649 and this std 47,849; handing the rest to
+// form. The reference needs 47,569 and this std 47,769; handing the rest to
 // std.simd from the first non-ASCII byte needs 153,414 on the 0.5% grid. The
 // fuel is 1.3 times the reference's.
 TbySparse(): int {
@@ -142,17 +142,17 @@ TbyFromShape(n: int, shape: int, calls: int): int {
 // Needs, the reference, then this std on x86_64-windows (x86_64-freestanding:
 // the reference's), then a mutant each guard kills (six mutants mg1 to mg6,
 // an earlier gate re-added with one change each, and g0, that gate itself):
-//   255 bytes, one é: 23,745 and 23,795; ValidUtf8's threshold lowered to
+//   255 bytes, one é: 23,725 and 23,775; ValidUtf8's threshold lowered to
 //     128 bytes (t128).
-//   256 bytes, one é: 24,095 and 25,275 (std.simd's form, 1.05 times); the
+//   256 bytes, one é: 24,075 and 25,215 (std.simd's form, 1.05 times); the
 //     fork removed, so std.simd's word form runs on x86_64-freestanding
 //     (fsu), and std.simd's word forms on x86_64-windows (std-words).
-//   255 bytes, two-byte scalars: 98,858 and 98,878; the earlier gate, g0 and
+//   255 bytes, two-byte scalars: 97,842 and 97,862; the earlier gate, g0 and
 //     mg1 to mg6, on x86_64-freestanding.
-//   256 bytes, two-byte scalars: 99,497 and 27,593; fsu, std-words, g0 on
+//   256 bytes, two-byte scalars: 98,473 and 27,569; fsu, std-words, g0 on
 //     x86_64-freestanding.
-//   100 bytes, 9 two-byte scalars then ASCII: 99,489 and
-//     99,689; the earlier gate needs 213,964 on the 0.5% grid; g0 and mg1 to
+//   100 bytes, 9 two-byte scalars then ASCII: 98,769 and
+//     98,969; the earlier gate needs 213,964 on the 0.5% grid; g0 and mg1 to
 //     mg6 on both targets.
 // The str.From rows are the reference's steps plus exactly 5 per call below
 // 256 bytes.
@@ -172,10 +172,10 @@ const TbyDenseHeadAtCompileTime: int = TbyFromShape(100, 2, 40) fuel 129_700
 // hand-off at 256 bytes from above: the fuels are 1.71 and 1.79 times this
 // std's need, far below the SWAR form's, so any threshold above 256 bytes
 // fails the 256-byte guard. Needs, the reference (the SWAR form) and this std:
-//   256 bytes: 99,477 and 27,573; ValidUtf8's threshold at 257, 512 or
+//   256 bytes: 98,453 and 27,549; ValidUtf8's threshold at 257, 512 or
 //     1,024 bytes (t257, t512, t1024) 99,497.
-//   300 bytes: 116,615 and 32,295; t512 and t1024 116,635. A threshold of
-//     257 hands 300 bytes to std.simd and needs this std's 32,295, so only
+//   300 bytes: 115,415 and 32,271; t512 and t1024 116,635. A threshold of
+//     257 hands 300 bytes to std.simd and needs this std's 32,271, so only
 //     the 256-byte guard kills it.
 TbyFromHosted(n: int, calls: int): int {
     if Target.os == Os.Freestanding {
@@ -220,8 +220,8 @@ TbyStartsShort(): int {
 const TbyStartsShortAtCompileTime: int = TbyStartsShort() fuel 14_200
 
 // Forty 32-byte and forty 48-byte fields: Split past IndexByteIn's 32-byte
-// inline prefix. 32 bytes: x86_64-freestanding 35,568, hosted 29,592;
-// 48 bytes: x86_64-freestanding 40,568, hosted 31,669. Killed by IndexByteIn
+// inline prefix. 32 bytes: x86_64-freestanding 35,568, hosted 29,334;
+// 48 bytes: x86_64-freestanding 40,568, hosted 31,415. Killed by IndexByteIn
 // calling std.simd whenever 16 bytes are left (idx), the fork removed on
 // x86_64-freestanding (fsi) and std-words.
 const TbySplit32AtCompileTime: int = TbySplit("k001=vx01yyyyyyyyyyyyyyyyyyyyyyy,k002=vx02yyyyyyyyyyyyyyyyyyyyyyy,k003=vx03yyyyyyyyyyyyyyyyyyyyyyy,k004=vx04yyyyyyyyyyyyyyyyyyyyyyy,k005=vx05yyyyyyyyyyyyyyyyyyyyyyy,k006=vx06yyyyyyyyyyyyyyyyyyyyyyy,k007=vx07yyyyyyyyyyyyyyyyyyyyyyy,k008=vx08yyyyyyyyyyyyyyyyyyyyyyy,k009=vx09yyyyyyyyyyyyyyyyyyyyyyy,k010=vx10yyyyyyyyyyyyyyyyyyyyyyy,k011=vx11yyyyyyyyyyyyyyyyyyyyyyy,k012=vx12yyyyyyyyyyyyyyyyyyyyyyy,k013=vx13yyyyyyyyyyyyyyyyyyyyyyy,k014=vx14yyyyyyyyyyyyyyyyyyyyyyy,k015=vx15yyyyyyyyyyyyyyyyyyyyyyy,k016=vx16yyyyyyyyyyyyyyyyyyyyyyy,k017=vx17yyyyyyyyyyyyyyyyyyyyyyy,k018=vx18yyyyyyyyyyyyyyyyyyyyyyy,k019=vx19yyyyyyyyyyyyyyyyyyyyyyy,k020=vx20yyyyyyyyyyyyyyyyyyyyyyy,k021=vx21yyyyyyyyyyyyyyyyyyyyyyy,k022=vx22yyyyyyyyyyyyyyyyyyyyyyy,k023=vx23yyyyyyyyyyyyyyyyyyyyyyy,k024=vx24yyyyyyyyyyyyyyyyyyyyyyy,k025=vx25yyyyyyyyyyyyyyyyyyyyyyy,k026=vx26yyyyyyyyyyyyyyyyyyyyyyy,k027=vx27yyyyyyyyyyyyyyyyyyyyyyy,k028=vx28yyyyyyyyyyyyyyyyyyyyyyy,k029=vx29yyyyyyyyyyyyyyyyyyyyyyy,k030=vx30yyyyyyyyyyyyyyyyyyyyyyy,k031=vx31yyyyyyyyyyyyyyyyyyyyyyy,k032=vx32yyyyyyyyyyyyyyyyyyyyyyy,k033=vx33yyyyyyyyyyyyyyyyyyyyyyy,k034=vx34yyyyyyyyyyyyyyyyyyyyyyy,k035=vx35yyyyyyyyyyyyyyyyyyyyyyy,k036=vx36yyyyyyyyyyyyyyyyyyyyyyy,k037=vx37yyyyyyyyyyyyyyyyyyyyyyy,k038=vx38yyyyyyyyyyyyyyyyyyyyyyy,k039=vx39yyyyyyyyyyyyyyyyyyyyyyy,k040=vx40yyyyyyyyyyyyyyyyyyyyyyy,") fuel 47_000
@@ -230,7 +230,7 @@ const TbySplit48AtCompileTime: int = TbySplit("k001=vx01yyyyyyyyyyyyyyyyyyyyyyyy
 
 // Long inputs, where std.simd's forms need fewer steps than the word forms (a
 // guard here because thresholds raised out of reach pass every other test).
-// str.From of 4 KiB of ASCII: this std 12,253, the SWAR form (the reference)
+// str.From of 4 KiB of ASCII: this std 12,247, the SWAR form (the reference)
 // 34,931; a ValidUtf8 that never calls std.simd needs the same 34,931.
 TbyFromLong(): int {
     if Target.os == Os.Freestanding {
@@ -245,7 +245,7 @@ TbyFromLong(): int {
 
 const TbyFromLongAtCompileTime: int = TbyFromLong() fuel 20_000
 
-// Slice[u8].Index of the last of 4 KiB: hosted 12,636, x86_64-freestanding
+// Slice[u8].Index of the last of 4 KiB: hosted 12,630, x86_64-freestanding
 // 36,196. An IndexByteIn that never calls simd.IndexByte, so that its own loop
 // of 16-byte vectors does the whole scan, needs 9,927, under the fuel: this
 // guard rules out the word form, not that one.
@@ -265,7 +265,7 @@ TbyFindLong(): int {
 const TbyFindLongAtCompileTime: int = TbyFindLong() fuel 20_000
 
 // StartsWith and EndsWith of a 4 KiB text by itself, after its str.From:
-// hosted 46,549, x86_64-freestanding 75,287, BytesEqual comparing bytes in
+// hosted 46,531, x86_64-freestanding 75,287, BytesEqual comparing bytes in
 // place of std.simd's Equal 372,907.
 TbyEqLong(): int {
     if Target.os == Os.Freestanding {
@@ -343,20 +343,20 @@ var core11GuardNeeds = []struct {
 	{"TbySplitAtCompileTime", 11_839, 15_721},
 	{"TbySplit20AtCompileTime", 13_151, 29_297},
 	{"TbySplit20HostedAtCompileTime", 13_167, 29_313},
-	{"TbySparseAtCompileTime", 47_849, 47_649},
-	{"TbyEdge255SparseAtCompileTime", 23_795, 23_745},
-	{"TbyEdge256SparseAtCompileTime", 25_275, 24_095},
-	{"TbyEdge255DenseAtCompileTime", 98_878, 98_858},
-	{"TbyEdge256DenseAtCompileTime", 27_593, 99_497},
-	{"TbyDenseHeadAtCompileTime", 99_689, 99_489},
-	{"TbyAbove256AtCompileTime", 27_573, 99_477},
-	{"TbyAbove300AtCompileTime", 32_295, 116_615},
+	{"TbySparseAtCompileTime", 47_769, 47_569},
+	{"TbyEdge255SparseAtCompileTime", 23_775, 23_725},
+	{"TbyEdge256SparseAtCompileTime", 25_215, 24_075},
+	{"TbyEdge255DenseAtCompileTime", 97_862, 97_842},
+	{"TbyEdge256DenseAtCompileTime", 27_569, 98_473},
+	{"TbyDenseHeadAtCompileTime", 98_969, 98_769},
+	{"TbyAbove256AtCompileTime", 27_549, 98_453},
+	{"TbyAbove300AtCompileTime", 32_271, 115_415},
 	{"TbyStartsShortAtCompileTime", 9_489, 9_089},
-	{"TbySplit32AtCompileTime", 29_592, 35_568},
-	{"TbySplit48AtCompileTime", 31_669, 40_568},
-	{"TbyFromLongAtCompileTime", 12_253, 34_931},
-	{"TbyFindLongAtCompileTime", 12_636, 36_196},
-	{"TbyEqLongAtCompileTime", 46_549, 75_287},
+	{"TbySplit32AtCompileTime", 29_334, 35_568},
+	{"TbySplit48AtCompileTime", 31_415, 40_568},
+	{"TbyFromLongAtCompileTime", 12_247, 34_931},
+	{"TbyFindLongAtCompileTime", 12_630, 36_196},
+	{"TbyEqLongAtCompileTime", 46_531, 75_287},
 }
 
 // guardConst matches a guard's line in core11Guards: its name, then its fuel.

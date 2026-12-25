@@ -28,7 +28,8 @@ struct FmtPair {
 
 impl Format for FmtPair {
     Format(&self, w: mut Writer): WriteError!void {
-        try Print(w, "({self.a}, {self.b})")
+        // The record form; PrintAt below names the fields in the holes.
+        try Print(w, "({a}, {b})", (a: self.a, b: self.b))
     }
 }
 
@@ -39,6 +40,9 @@ FmtDump[A: Fields[Format] + Plain](w: mut Writer, args: A): WriteError!void {
     }
 }
 
+// These tests pass some values in a record and name others in the format,
+// so that both spellings stay tested. The records are kept by hand:
+// `mk fix --canonical` would shorten them.
 test "every primitive Format" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
@@ -52,7 +56,10 @@ test "every primitive Format" (sys: &System) {
     h: u64 = 18446744073709551615
     i: int = -1
     j: uint = 0
-    Assert(try ar.Fmt("x{a} {b} {c} {d}") == "x-128 -32768 -2147483648 -9223372036854775808")
+    Assert(try ar.Fmt(
+        "x{a} {b} {c} {d}",
+        (a, b, c, d),
+    ) == "x-128 -32768 -2147483648 -9223372036854775808")
     Assert(try ar.Fmt(
         "x{e} {f} {g} {h} {i} {j}",
     ) == "x255 65535 4294967295 18446744073709551615 -1 0")
@@ -66,6 +73,7 @@ test "every primitive Format" (sys: &System) {
     v := "s\u{E9}"
     Assert(try ar.Fmt("x{t} {u} {v}") == "xtrue \u{E9} s\u{E9}")
     r := &a
+    Assert(try ar.Fmt("x{r}", (r)) == "x-128")
     Assert(try ar.Fmt("x{r}") == "x-128")
 }
 
@@ -76,7 +84,7 @@ test "Print writes through a Text writer" (sys: &System) {
     var w := t.Writer()
     x := 42
     try {
-        Print(mut w, "a{x}b\n")
+        Print(mut w, "a{x}b\n", (x))
         Print(mut w, "done\n")
         w.Flush()
     }
@@ -126,7 +134,7 @@ test "many holes in one call" (sys: &System) {
     f := 6
     g := 7
     h := 8
-    Assert(try ar.Fmt("<{a}{b}{c}{d}{e}{f}{g}{h}>") == "<12345678>")
+    Assert(try ar.Fmt("<{a}{b}{c}{d}{e}{f}{g}{h}>", (a, b, c, d, e, f, g, h)) == "<12345678>")
 }
 
 test "FmtDump writes each field's name and value" (sys: &System) {
@@ -226,9 +234,12 @@ test "Format for optionals, slices and lists" (sys: &System) {
     var ll := List[[]str].New(&ar)
     try ll.Push(xs)
     try ll.Push(ys)
-    Assert(try ar.Fmt("{l} {e} {ll}") == "[some(1), none] [] [[a, b c], []]")
+    Assert(try ar.Fmt(
+        "{l} {e} {ll}",
+        (l: &l, e: &e, ll: &ll),
+    ) == "[some(1), none] [] [[a, b c], []]")
     p: ?FmtPair = some(FmtPair(a: 1, b: "q"))
-    Assert(try ar.Fmt("{p}") == "some((1, q))")
+    Assert(try ar.Fmt("{p}", (p)) == "some((1, q))")
     var h := HeapList[i8].New(sys.heap.Alloc())
     defer h.Free(sys.heap.Alloc())
     try h.Push(sys.heap.Alloc(), -128)
@@ -268,12 +279,14 @@ test "Print of field paths, nested, through a reference and through forwarders" 
         "{r.name} {r.at.x} {r.at.y:.2} {r.at} {r} {r.n}",
     ) == "ann 255 0.50 (255, 0.5) ann -9223372036854775808")
     p := &r
+    Assert(try ar.Fmt("{p.at.x:x}|{p.name}|{k}", (p, k: 1)) == "ff|ann|1")
     Assert(try ar.Fmt("{p.at.x:x}|{p.name}|{k}", (k: 1)) == "ff|ann|1")
     var t := Text.New(sys.arena)
     var w := t.Writer()
     var c := PrintCon(w: mut w)
-    try PrintVia(mut c, "{r.name}={r.at.x}")
-    Assert(t.Str() == "ann=255")
+    try PrintVia(mut c, "{r.name}={r.at.x}", (r))
+    try PrintVia(mut c, ";{r.name}={r.at.x}")
+    Assert(t.Str() == "ann=255;ann=255")
 }
 
 test "format specs: radix, sign and zero at every integer width and limit" (sys: &System) {
@@ -284,7 +297,10 @@ test "format specs: radix, sign and zero at every integer width and limit" (sys:
     c: i32 = -2147483648
     d: i64 = -9223372036854775807 - 1
     e: int = -9223372036854775807 - 1
-    Assert(try ar.Fmt("{a:x} {a:X} {a:b} {a:o} {a:+} {a:05}") == "80 80 10000000 200 -128 -0128")
+    Assert(try ar.Fmt(
+        "{a:x} {a:X} {a:b} {a:o} {a:+} {a:05}",
+        (a),
+    ) == "80 80 10000000 200 -128 -0128")
     Assert(try ar.Fmt("{b:x} {b:o} {b:+08}") == "8000 100000 -0032768")
     Assert(try ar.Fmt(
         "{c:X} {c:o} {c:b}",
@@ -324,7 +340,7 @@ test "format specs: width, fill and align on any Format" (sys: &System) {
     u: u8 = 255
     s := "ab"
     Assert(try ar.Fmt("{u:6}|{u:<6}|{u:^7}|{u:*^8}|{u:2}") == "   255|255   |  255  |**255***|255")
-    Assert(try ar.Fmt("{s:5}|{s:>5}|{s:^5}|{s:-<4}|{s::>3}") == "ab   |   ab| ab  |ab--|:ab")
+    Assert(try ar.Fmt("{s:5}|{s:>5}|{s:^5}|{s:-<4}|{s::>3}", (s)) == "ab   |   ab| ab  |ab--|:ab")
     Assert(try ar.Fmt("{u:#>6x}|{u:#<10b}|{u}{u:x}{u:4}") == "####ff|11111111##|255ff 255")
     Assert((try ar.Fmt("{s:255}")).Len() == 255)
     a: i8 = -128
@@ -530,7 +546,7 @@ test "a hole with the zero flag pads itself, nan and inf with spaces" (sys: &Sys
     Assert(try ar.Fmt("{i:05}|{i:+09}|{j:04}|{j:4}|") == "123456|+00123456|-005|  -5|")
     var t := Text.New(sys.arena)
     var w := t.Writer()
-    try Print(mut w, "[{x:08.2}|{inf:+06}|{nan:6}]")
+    try Print(mut w, "[{x:08.2}|{inf:+06}|{nan:6}]", (x, inf, nan))
     Assert(t.Str() == "[00003.14|  +inf|   nan]")
 }
 

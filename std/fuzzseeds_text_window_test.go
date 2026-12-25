@@ -143,7 +143,7 @@ func TestFuzzSeeds_WindowEventsPlanted(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := strings.ReplaceAll(string(b), "\r\n", "\n")
-	const fixed, planted = "RawEvent(at_nanos: self.dropped_at, tag: TagDropped,", "RawEvent(at_nanos: self.pending.at_nanos, tag: TagDropped,"
+	const fixed, planted = "at_nanos: self.dropped_at,\n        tag: TagDropped,", "at_nanos: self.pending.at_nanos,\n        tag: TagDropped,"
 	if strings.Count(src, fixed) != 1 {
 		t.Fatalf("window/ring.mk: %q is not found once", fixed)
 	}
