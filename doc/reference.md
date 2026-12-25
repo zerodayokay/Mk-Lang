@@ -6893,7 +6893,7 @@ defer 1
 caller saw Bad
 ```
 
-An error exit is a `fail`, or a `try` that passes an error on, that takes the error out of the block. Nothing else is: a `return` is never one, even in a function that can fail, and neither is a `break` or `continue`, also out of an `else` handler, which has taken the error:
+An error exit is a `fail` or a `try` that takes an error out of the block. Nothing else is: a `return` is never one, even in a function that can fail, and neither is a `break` or `continue`, also out of an `else` handler, which has taken the error:
 
 ```mk
 // verdict: ok
@@ -6944,7 +6944,7 @@ Token.Close(self) {
     Token(id: _) := self
 }
 
-Use(t: &Token): Full!void {
+Ready(t: &Token): Full!void {
     if t.id == 1 {
         fail Full
     }
@@ -6954,7 +6954,7 @@ All() {
     for i in 0..3 {
         t := Token(id: i) // <- E0402
         onerr t.Close()
-        Use(&t) else continue // onerr does not run here
+        Ready(&t) else continue // onerr does not run here
         t.Close()
     }
 }
