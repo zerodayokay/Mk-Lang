@@ -49,7 +49,7 @@ func TestDyn_KeywordSlots(t *testing.T) {
 		"go_: fn(mut dyn.Ref),",
 		"fn_: fn(&dyn.Ref): int,",
 		"result_: fn(&dyn.Ref): int,",
-		"from_: fn(&dyn.Ref): int\n",
+		"from_: fn(&dyn.Ref): int,\n",
 		"error_: LogDyn.AdaptError[T],",
 		"    Error(mut self, msg: str) {\n        f := self.table.error_\n        f(mut self.obj, msg)\n    }",
 		"    Is(&self): bool {\n        f := self.table.is_\n        return f(&self.obj)\n    }",

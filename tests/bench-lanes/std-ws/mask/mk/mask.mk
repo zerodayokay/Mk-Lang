@@ -25,7 +25,10 @@ Mask(b: mut []u8, key: [4]u8, phase: int): int {
         i += 1
     }
     if n - i >= 16 {
-        k := simd.Vec[u8, 16].FromArray([key[0], key[1], key[2], key[3], key[0], key[1], key[2], key[3], key[0], key[1],
+        k := simd.Vec[
+            u8,
+            16,
+        ].FromArray([key[0], key[1], key[2], key[3], key[0], key[1], key[2], key[3], key[0], key[1],
             key[2], key[3], key[0], key[1], key[2], key[3]])
         for n - i >= 16 {
             v := simd.Vec[u8, 16].FromSlice(b[..], i) ^ k
