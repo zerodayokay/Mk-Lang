@@ -31,6 +31,24 @@ func TestCanonicalDotVariant(t *testing.T) {
 		"Take(Same(Color.Red, &c), none, .Empty)")
 }
 
+// TestCanonicalDotVariantList: only the first element says which enum a list is
+// of, so all keep the name; what stands inside an element has its own type.
+func TestCanonicalDotVariantList(t *testing.T) {
+	t.Parallel()
+	got := deadFix(t, dotVariantSrc+`
+export Lists(): int {
+    open := [Color.Red, Color.Green, Color.Red]
+    mixed := [Box[Color].Full(v: Color.Red), Box[Color].Empty]
+    given: [2]Color = [Color.Red, Color.Green]
+    return open.Len() + mixed.Len() + given.Len()
+}
+`)
+	wantLines(t, got,
+		"    open := [Color.Red, Color.Green, Color.Red]\n",
+		"    mixed := [Box[Color].Full(v: .Red), Box[Color].Empty]\n",
+		"    given: [2]Color = [.Red, .Green]\n")
+}
+
 const dotVariantSrc = `export enum Color {
     Red
     Green

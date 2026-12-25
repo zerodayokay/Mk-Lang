@@ -335,7 +335,7 @@ test "a SendMany or SendFramed cancelled while it waits for the write lock sends
     o := DefaultOptions
     msgs: [3][]u8 = ["x".AsBytes(), "y".AsBytes(), "z".AsBytes()]
     for client in [true, false] {
-        for w in [Way.Many, .Framed] {
+        for w in [Way.Many, Way.Framed] {
             if client && w == .Framed { continue }
             count := Mutex[int].New(0)
             c := try SinkConn(sys.heap, &count, Never)
@@ -398,7 +398,7 @@ test "SendMany and SendFramed interrupted at each write they make fail with Canc
     sizes: [4]int = [16000, 16000, 40000, 16000]
     msgs := try Msgs(sys.arena, &sizes, 3)
     for client in [true, false] {
-        for w in [Way.Many, .Framed] {
+        for w in [Way.Many, Way.Framed] {
             if client && w == .Framed { continue }
             (code, calls: want, ..) := try SentAt(sys, io, client, w, msgs, Never)
             Assert(code == -1 && want >= 4)
@@ -424,7 +424,7 @@ test "a peer gone before a batch fails SendMany and SendFramed with the transpor
     o := DefaultOptions
     none_sized: [0]int = []
     msgs := try Msgs(sys.arena, &none_sized, 20000)
-    for w in [Way.Each, .Many, .Framed] {
+    for w in [Way.Each, Way.Many, Way.Framed] {
         (ws, raw) := try RawPair(sys.heap, io, false, &o)
         onerr ws.Abandon()
         raw.Abandon()
@@ -479,7 +479,7 @@ test "SendMany between two connections delivers every message whole and in order
         onerr sv.Abandon()
         cl.box.Mut().deflate = deflate
         sv.box.Mut().deflate = deflate
-        for kind in [Kind.Text, .Binary] {
+        for kind in [Kind.Text, Kind.Binary] {
             scope s := io.Scope() {
                 s.go Pump(&sv, sys.heap, io, kind, 60, 12)
                 s.go Pump(&cl, sys.heap, io, kind, 60, 12)

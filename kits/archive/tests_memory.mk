@@ -46,7 +46,7 @@ test "Archive a larger body does not grow retained state or scratch" (sys: &Syst
     bytes := try sys.arena.Slice[u8](2 << 20)
     wire := try sys.arena.Slice[u8](3 << 20)
     for i in 0..bytes.Len() { bytes[i] = Trunc[u8](i * 127) }
-    for format in [Format.Tar, .Zip] {
+    for format in [Format.Tar, Format.Zip] {
         small := try BodyPeaks(sys, format, bytes[..128], wire)
         large := try BodyPeaks(sys, format, bytes[..], wire)
         Assert(small.write == large.write && small.read == large.read)
@@ -67,7 +67,7 @@ Attempt(alloc: &Alloc, io: Io, format: Format): Error!void {
 }
 
 test "Archive release at every backing allocation refusal" (sys: &System) {
-    for format in [Format.Tar, .Zip] {
+    for format in [Format.Tar, Format.Zip] {
         for persistent in [false, true] {
             result := try testing.CheckAllocations(sys.heap.Alloc(), 0, 128, persistent, fn(
                 f: &mem.Failing,

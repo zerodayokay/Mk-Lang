@@ -7,7 +7,7 @@
 import std.mem
 
 test "waiting stops stay bounded and fire by price then arrival after pool reuse" (sys: &System) {
-    for side in [Side.Buy, .Sell] {
+    for side in [Side.Buy, Side.Sell] {
         ar := try Arena.New(sys.heap)
         defer ar.Free()
         count := mem.Counting.New(sys.heap.Alloc())

@@ -42,7 +42,7 @@ test "Geometry a point left of a line, above a plane or inside a circle is posit
     // Through three points on a line, the circle is the line.
     Assert(Circle([o, x, V2(2.0, 0.0), V2(9.0, 1.0)]) == .Positive)
     floor := [Splat(0.0), V3(1.0, 0.0, 0.0), V3(0.0, 1.0, 0.0)]
-    for z, want in [Sign.Zero, .Positive] {
+    for z, want in [Sign.Zero, Sign.Positive] {
         top := V3(3.0, 7.0, Cast[f64](z))
         Assert(Side([floor[0], floor[1], floor[2], top]) == want)
         Assert(Side([floor[0], floor[2], floor[1], top]) == want.Flip())

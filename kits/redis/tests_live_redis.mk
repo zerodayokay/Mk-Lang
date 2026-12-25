@@ -518,7 +518,7 @@ test "LIVE throughput and latency benchmark (10k sequential, 10k pipelined, 8k p
 
 test "LIVE bounded replies preserve command order, errors and reuse on RESP2 and RESP3" (sys: &System) {
     url := sys.Env("MK_REDIS_URL") else return
-    for protocol in [Protocol.Resp2, .Resp3] {
+    for protocol in [Protocol.Resp2, Protocol.Resp3] {
         var cfg := try ParseUrl(sys.arena, url)
         cfg.protocol = protocol
         var c := try Connect(sys.heap, sys.arena, sys.io, &cfg)

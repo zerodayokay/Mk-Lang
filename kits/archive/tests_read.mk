@@ -57,7 +57,7 @@ ReadSample(a: &Arena, io: Io, format: Format, src: mut Reader): Error!void {
 
 test "Archive fragmented bodies and final metadata" (sys: &System) {
     var storage: [4096]u8 = Zero()
-    for format in [Format.Tar, .Zip] {
+    for format in [Format.Tar, Format.Zip] {
         var cap := text.Capped.New(mut storage)
         var w := cap.Writer()
         try WriteSample(sys.arena, sys.io, format, mut w)
@@ -86,7 +86,7 @@ Drain(a: &Arena, io: Io, format: Format, bytes: []u8, limits: Limits): Error!int
 
 test "Archive every truncated prefix and an extra nonzero byte" (sys: &System) {
     var storage: [4096]u8 = Zero()
-    for format in [Format.Tar, .Zip] {
+    for format in [Format.Tar, Format.Zip] {
         var cap := text.Capped.New(mut storage)
         {
             var w := cap.Writer()

@@ -390,12 +390,12 @@ func TestNormalBodyKeepsChecks(t *testing.T) {
 	}
 	seen := false
 	s.eachBody(func(it *types.Item, p *mir.Printer, b *mir.Body) {
-		was := normalBody(p, b)
+		was := normalBody(p, b, s.onlyFormats)
 		for i := range b.Blocks {
 			for k := range b.Blocks[i].Stmts {
 				if rv := &b.Blocks[i].Stmts[k].Rvalue; rv.Kind == mir.RvBinary && rv.Bin == mir.Lt {
 					rv.Bin = mir.Le
-					if normalBody(p, b) == was {
+					if normalBody(p, b, s.onlyFormats) == was {
 						t.Errorf("`<=` in the check does not show:\n%s", was)
 					}
 					rv.Bin = mir.Lt
@@ -405,7 +405,7 @@ func TestNormalBodyKeepsChecks(t *testing.T) {
 				seen = true
 				keep := *tm
 				*tm = mir.Terminator{Kind: mir.TermGoto, Target: keep.Default}
-				if normalBody(p, b) == was {
+				if normalBody(p, b, s.onlyFormats) == was {
 					t.Errorf("a missing check does not show:\n%s", was)
 				}
 				*tm = keep

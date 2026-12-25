@@ -322,6 +322,94 @@ Other(w: mut Writer, e: NotFound | Denied): WriteError!void {
 	}
 }
 
+// TestCanonicalErrorFormatOther: a callee that may print the text as it stands
+// keeps its match, whatever its shape.
+func TestCanonicalErrorFormatOther(t *testing.T) {
+	t.Parallel()
+	src := `error Gone
+error Lost(at: int)
+
+// Sends a template and its values.
+Track[A: Plain](w: mut Writer, template: str, values: A): WriteError!void {
+    _ = values
+    try w.Str(template)
+}
+
+Raw[A: Fields[Format] + Plain](w: mut Writer, const f: str, args: A): WriteError!void {
+    try w.Str(f)
+    try Print(w, f, args)
+}
+
+A(w: mut Writer, e: Gone | Lost): WriteError!void {
+    match e {
+        Gone { try Track(w, "failed: Gone", ()) }
+        Lost(at) { try Track(w, "failed: Lost(at: {at})", (at)) }
+    }
+}
+
+B(w: mut Writer, e: Gone | Lost): WriteError!void {
+    match e {
+        Gone { try Raw(w, "failed: Gone") }
+        Lost(at) { try Raw(w, "failed: Lost(at: {at})") }
+    }
+}
+`
+	got, rounds := canonicalFix(t, src)
+	for _, r := range rounds {
+		if r.Phase == "error-format" {
+			t.Errorf("error-format ran: %+v\n%s", r, got)
+		}
+	}
+	wantLines(t, got, "        Gone { try Track(", "        Gone { try Raw(")
+}
+
+// TestCanonicalForInReferred: an iterator reached through a reference is moved
+// on by the loop, which for in over the reference would do to a copy.
+func TestCanonicalForInReferred(t *testing.T) {
+	t.Parallel()
+	src := `struct Count {
+    n: int
+}
+
+Count.Next(mut self): ?int {
+    if self.n >= 4 { return none }
+    self.n += 1
+    return some(self.n)
+}
+
+struct Hold {
+    c: Count
+}
+
+Hold.Cur(mut self): mut Count from self {
+    return mut self.c
+}
+
+Hold.Start(&self): Count {
+    return Count(n: self.c.n)
+}
+
+A(h: mut Hold): int {
+    var it := h.Cur()
+    for e := it.Next() {
+        if e == 2 { break }
+    }
+    return h.c.n
+}
+
+B(h: &Hold): int {
+    var sum := 0
+    var it := h.Start()
+    for e := it.Next() {
+        sum += e
+    }
+    return sum
+}
+`
+	got, _ := canonicalFix(t, src)
+	wantLines(t, got, "    var it := h.Cur()\n    for e := it.Next() {\n", "    for e in h.Start() {\n")
+}
+
 // TestCanonicalIdempotentOnTree runs over the documentation's example blocks,
 // tests/programs and Dogfoods: on a copy of every `ok` block, every
 // single-file program and every package (a directory with a pkg.mk, copied

@@ -300,7 +300,7 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 	if !opt.DryRun {
 		var files []newText
 		for _, p := range out.Files {
-			files = append(files, newText{p, ov.files[p]})
+			files = append(files, newText{p, ov.files[p], ov.was[p]})
 		}
 		if err := writeTogether(files, os.Rename); err != nil { // fix_write.go
 			if len(hashFiles) > 0 {

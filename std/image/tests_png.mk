@@ -74,7 +74,7 @@ AssertInvalidWhy(a: &Arena, bytes: []u8, limits: DecodeLimits, want: Why) {
 test "PNG round-trip for Gray8, Rgb8 and Rgba8" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
-    for px in [Pixels.Gray8, .Rgb8, .Rgba8] {
+    for px in [Pixels.Gray8, Pixels.Rgb8, Pixels.Rgba8] {
         bpp := BytesPerPixel(px)
         for dim in [[1, 1], [3, 5], [17, 13], [32, 24]] {
             w := dim[0]

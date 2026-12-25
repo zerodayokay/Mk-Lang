@@ -533,7 +533,7 @@ test "a device is lost where LoseAt says, and nowhere before" (sys: &System) {
     var usage := NoBufferUsage
     usage.copy_dst = true
     usage.map_read = true
-    for point in [LossPoint.Allocation, .Submit, .Completion] {
+    for point in [LossPoint.Allocation, LossPoint.Submit, LossPoint.Completion] {
         var dev := try OpenLossStub(sys)
         defer {
             Assert(dev.Close(sys.io).native == 0)

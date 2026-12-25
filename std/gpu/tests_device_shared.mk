@@ -353,7 +353,7 @@ test "device shared: either device is lost, and the other goes on" (sys: &System
         var p := p0
         onerr p.Close(sys)
         var n: u32 = 0
-        for point in [LossPoint.Submit, .Completion] {
+        for point in [LossPoint.Submit, LossPoint.Completion] {
             var v := try OpenViewer(sys, &adapters[ai], &key)
             defer v.Close(sys)
             for _ in 0..2 {

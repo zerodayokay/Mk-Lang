@@ -263,7 +263,7 @@ test "BackupTo refuses what it cannot do and leaves nothing behind" (sys: &Syste
     conn.Rollback(io).Must()
 
     // The first write of the copy, then the flush at the end.
-    for op in [sim.Op.Write, .Sync] {
+    for op in [sim.Op.Write, sim.Op.Sync] {
         sm.FailNext(op, .NoSpace)
         match conn.BackupTo(a, io, "d/a.db", &DefaultBackupOptions) {
             ok(_) { Assert(false) }

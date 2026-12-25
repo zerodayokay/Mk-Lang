@@ -50,7 +50,7 @@ func TestWriteTogether(t *testing.T) {
 	t.Parallel()
 	before := map[string]string{"a.mk": "a\n", "b.mk": "b\n", "c.mk": "c\n"}
 	set := func(dir string) []newText {
-		return []newText{{filepath.Join(dir, "a.mk"), "a2\n"}, {filepath.Join(dir, "b.mk"), "b2\n"}, {filepath.Join(dir, "c.mk"), "c2\n"}}
+		return []newText{{filepath.Join(dir, "a.mk"), "a2\n", "a\n"}, {filepath.Join(dir, "b.mk"), "b2\n", "b\n"}, {filepath.Join(dir, "c.mk"), "c2\n", "c\n"}}
 	}
 	broken := errors.New("the disk is gone")
 	for _, c := range []struct {
@@ -100,6 +100,25 @@ func TestWriteTogether(t *testing.T) {
 	}
 }
 
+// TestWriteTogetherChanged: a file that no longer holds the text the fixes were
+// made from stops them all; other line ends are the same text.
+func TestWriteTogetherChanged(t *testing.T) {
+	t.Parallel()
+	dir := writeTree(t, map[string]string{"a.mk": "a\n", "b.mk": "mine\n"})
+	a, b := filepath.Join(dir, "a.mk"), filepath.Join(dir, "b.mk")
+	err := writeTogether([]newText{{a, "a2\n", "a\n"}, {b, "b2\n", "b\n"}}, os.Rename)
+	if err == nil || !strings.Contains(err.Error(), "b.mk was changed while the fixes were made") {
+		t.Errorf("error %v", err)
+	}
+	sameTree(t, dir, map[string]string{"a.mk": "a\n", "b.mk": "mine\n"})
+	if err := os.WriteFile(b, []byte("b\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeTogether([]newText{{b, "b2\n", "b\n"}}, os.Rename); err != nil {
+		t.Error(err)
+	}
+}
+
 // TestWriteTogetherLink: a file reached through a link is replaced where it
 // is, and the link stays.
 func TestWriteTogetherLink(t *testing.T) {
@@ -109,7 +128,7 @@ func TestWriteTogetherLink(t *testing.T) {
 	if err := os.Symlink(filepath.Join(dir, "real", "a.mk"), link); err != nil {
 		t.Skip("no symbolic links here: ", err)
 	}
-	if err := writeTogether([]newText{{link, "a2\n"}}, os.Rename); err != nil {
+	if err := writeTogether([]newText{{link, "a2\n", "a\n"}}, os.Rename); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Lstat(link)

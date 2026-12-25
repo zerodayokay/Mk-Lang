@@ -61,6 +61,7 @@ type lspMemo struct {
 	qx         *queryIndex
 	nodes      map[*ast.File][]ast.Node
 	bodies     map[types.ItemID]*checker.Body
+	handsOn    map[types.ItemID]bool // canonical_formats.go
 	early      map[types.ItemID]*checker.Body
 	refs       map[*resolve.FileInfo][]resolve.Ref // resolve's, with the committed holes'
 	holeItems  map[*resolve.FileInfo]map[ast.NodeID]types.ItemID

@@ -14,7 +14,7 @@ struct Pending {
 }
 
 test "amendments bound the queue and preserve price-time priority across sweeps" (sys: &System) {
-    for side in [Side.Buy, .Sell] {
+    for side in [Side.Buy, Side.Sell] {
         var arena := try Arena.New(sys.heap)
         defer arena.Free()
         count := mem.Counting.New(sys.heap.Alloc())

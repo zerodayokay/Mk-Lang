@@ -51,7 +51,7 @@ test "Redis-Limits failed command growth preserves earlier requests and permits 
     payload := try sys.arena.Slice[u8](7200)
     text := str.From(payload[..]).Must()
     strings := ["SET", "entry", text]
-    args := [Arg.Str(s: "SET"), .Str(s: "entry"), .Bytes(b: payload[..])]
+    args := [Arg.Str(s: "SET"), Arg.Str(s: "entry"), Arg.Bytes(b: payload[..])]
     for typed in [false, true] {
         for persistent in [false, true] {
             var all := false

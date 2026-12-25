@@ -56,7 +56,7 @@ test "HmacState streaming matches Hmac256, Hmac384 and Hmac512 across chunking a
     msg := "The quick brown fox jumps over the lazy dog, streaming across multiple HMAC chunks!"
     var long_key: [140]u8 = [0xAA; 140]
     for key in ["Jefe".AsBytes(), &long_key] {
-        for h in [HashKind.Sha256, .Sha384, .Sha512] {
+        for h in [HashKind.Sha256, HashKind.Sha384, HashKind.Sha512] {
             var st := HmacState.New(h, key)
             mb := msg.AsBytes()
             st.Write(mb[0..7])

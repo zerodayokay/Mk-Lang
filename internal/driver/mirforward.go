@@ -4,9 +4,8 @@
 //
 // What: forward, the step of formatRecords for such a call.
 //
-// How: a function of Print's shape can do nothing with the record but pass it
-// on with the text (E0705), unless the record's type has a second bound over
-// its fields, so all it can tell is what each hole prints. Each hole is
+// How: a function that only formats its record (onlyFormats, which reads its
+// body) can tell nothing but what each hole prints. Each hole is
 // written with the value it names in place of the name, followed as the format
 // follows it: a field of the record, then fields of structs, through shared
 // references. A path that cannot be followed leaves the call as it is.
@@ -30,21 +29,12 @@ func (n *bodyLines) forward(b int, def *mir.Statement, ops []mir.Operand) ([]str
 	if t.Kind != mir.TermCall && t.Kind != mir.TermTailCall || t.Callee.Kind != mir.CallDirect || t.Args.Len < 2 || n.p.Items == nil {
 		return nil, false
 	}
-	g, ok := recordParam(n.p.Items, n.p.Types, t.Callee.Fn.Item, func(id types.ItemID) bool {
-		return n.p.Items.Get(id).Key.String() == "std.core.Format"
-	})
-	if !ok {
+	if n.formats == nil || !n.formats(t.Callee.Fn.Item) {
 		return nil, false
-	}
-	overFields := 0
-	for _, bd := range g.Bounds {
-		if bd.Kind == types.BoundFields {
-			overFields++
-		}
 	}
 	args := n.b.Args[t.Args.Start:t.Args.End()]
 	f, rec := args[len(args)-2].Operand, args[len(args)-1].Operand
-	if overFields != 1 || f.Kind != mir.OpConst || rec.Kind != mir.OpCopy && rec.Kind != mir.OpMove || rec.Place.Local != def.Place.Local || rec.Place.Proj.Len != 0 {
+	if f.Kind != mir.OpConst || rec.Kind != mir.OpCopy && rec.Kind != mir.OpMove || rec.Place.Local != def.Place.Local || rec.Place.Proj.Len != 0 {
 		return nil, false
 	}
 	quoted := n.p.Types.ConstString(f.Const)

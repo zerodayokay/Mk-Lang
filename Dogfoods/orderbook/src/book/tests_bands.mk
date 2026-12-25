@@ -10,7 +10,7 @@ const LastTick: i64 = 9_223_372_036_854_775_807
 
 test "price bands include both ends at the last tick" (sys: &System) {
     a := sys.heap.Alloc()
-    for side in [Side.Buy, .Sell] {
+    for side in [Side.Buy, Side.Sell] {
         var e := try Engine.New(a, sys.arena, 3, 0)
         defer e.Free(a)
         for i in 0..2 {

@@ -74,8 +74,8 @@ test "Calendar edge neighboring lunar years agree across the correction bounds" 
 }
 
 test "Calendar edge negative dates keep single era years positive" {
-    for cal in [CalendarId.Persian, .Indian, .Coptic, .Buddhist,
-        .Ethioaa, .Hebrew] {
+    for cal in [CalendarId.Persian, CalendarId.Indian, CalendarId.Coptic, CalendarId.Buddhist,
+        CalendarId.Ethioaa, CalendarId.Hebrew] {
         epoch := ToEpochDays(cal, -42, 1, 1)
         projected := FromEpochDays(cal, epoch)
         Assert(projected.year == -42 && projected.era_year == 1)

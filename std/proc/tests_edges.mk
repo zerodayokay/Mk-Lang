@@ -618,7 +618,7 @@ test "Child.Signal sends Interrupt as SIGINT and Hangup as SIGHUP, and a child e
         c.args = &a
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
         SpCloseEnds(stdin, stdout, stderr)
-        for sig in [Signal.Interrupt, .Hangup] {
+        for sig in [Signal.Interrupt, Signal.Hangup] {
             var failed := false
             child.Signal(sig) else e {
                 failed = PtSame(PtName(e), "Unsupported")
