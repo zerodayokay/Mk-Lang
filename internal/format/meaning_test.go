@@ -5,7 +5,8 @@
 // and expanded, the tree of a file with every short form written out.
 //
 // How: expanded prints the tree without spans. The lines of a try block get
-// their `try`, a condition is the list of its tests (nested ifs, commas and
+// their `try` (but a block whose last line would be a value there, and is none
+// in the block, stays one), a condition is the list of its tests (nested ifs, commas and
 // `&&` alike), a jump handler has no braces and `x` is `x: x`. The comments
 // are compared in their order beside it.
 
@@ -29,6 +30,10 @@ type expandedTree struct {
 	file *ast.File
 	text string
 	in   *source.Interner
+	// still are the statements whose value nothing takes, value the blocks
+	// whose last line may be one.
+	still map[ast.Node]bool
+	value map[*ast.Block]bool
 }
 
 // expanded is the long form of text as a tree, with its comments; ok is
@@ -39,7 +44,7 @@ func expanded(text string) (out string, ok bool) {
 	if len(ds) > 0 {
 		return "", false
 	}
-	e := &expandedTree{file: file, text: text, in: in}
+	e := &expandedTree{file: file, text: text, in: in, still: map[ast.Node]bool{}, value: map[*ast.Block]bool{}}
 	for _, it := range file.Items {
 		e.node(it)
 	}
@@ -63,11 +68,17 @@ func (e *expandedTree) node(n ast.Node) {
 	name, attrs := ast.Describe(n, e.in)
 	switch n := n.(type) {
 	case *ast.Block:
-		e.nodes("Block", func() { e.stmts(n.Stmts) })
+		e.nodes("Block", func() { e.stmts(n.Stmts, e.value[n]) })
 		return
 	case *ast.UnaryExpr:
 		if n.Op == ast.TokTry {
 			attrs = "try"
+		}
+	case *ast.ElseExpr:
+		e.value[n.Handler] = !e.still[n]
+	case *ast.MatchStmt:
+		for _, a := range n.Arms {
+			e.value[a.Body] = !e.still[n]
 		}
 	case *ast.IfStmt:
 		var tests []string
@@ -95,6 +106,12 @@ func (e *expandedTree) node(n ast.Node) {
 				break
 			}
 			body = in
+		}
+		e.value[body.Then] = !e.still[n]
+		if b, ok := body.Else.(*ast.Block); ok {
+			e.value[b] = !e.still[n]
+		} else if body.Else != nil {
+			e.still[body.Else] = e.still[n]
 		}
 		e.nodes("IfStmt", func() {
 			for _, t := range tests {
@@ -137,11 +154,22 @@ func (e *expandedTree) node(n ast.Node) {
 	e.nodes(name+" "+attrs, func() { ast.EachChild(n, e.node) })
 }
 
-func (e *expandedTree) stmts(ss []ast.Stmt) {
-	for _, s := range ss {
+func (e *expandedTree) stmts(ss []ast.Stmt, value bool) {
+	for i, s := range ss {
+		last := value && i == len(ss)-1
 		if b, ok := s.(*ast.Block); ok && b.Try {
-			e.stmts(b.Stmts)
+			if _, x := b.Stmts[len(b.Stmts)-1].(*ast.ExprStmt); x && last {
+				e.nodes("TryBlock", func() { e.stmts(b.Stmts, false) })
+			} else {
+				e.stmts(b.Stmts, false)
+			}
 			continue
+		}
+		if !last {
+			e.still[s] = true
+			if x, ok := s.(*ast.ExprStmt); ok {
+				e.still[x.X] = true
+			}
 		}
 		e.node(s)
 	}
@@ -149,7 +177,7 @@ func (e *expandedTree) stmts(ss []ast.Stmt) {
 
 // sub is node's text.
 func (e *expandedTree) sub(n ast.Node) string {
-	s := &expandedTree{file: e.file, text: e.text, in: e.in}
+	s := &expandedTree{file: e.file, text: e.text, in: e.in, still: e.still, value: e.value}
 	s.node(n)
 	return s.b.String()
 }

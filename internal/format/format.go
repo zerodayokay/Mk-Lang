@@ -273,7 +273,8 @@ func classify(items []item) {
 			it.unary = !after || flowStar(items, i)
 		default:
 			if isPrefixable(it.kind) {
-				it.unary = !after
+				// After an open range, `x is 3.. && c`, the && joins two tests.
+				it.unary = !after && !(it.kind == ast.TokAmpAmp && prev != nil && prev.kind == ast.TokDotDot)
 			}
 		}
 		prev = it
@@ -746,9 +747,11 @@ func space(prev, cur *item) bool {
 		// An or-pattern of variants, `.A | .B`, is spaced on both sides as
 		// any binary | is.
 		return true
-	case p == ast.TokDotDot && (c == ast.TokLBrace || c == ast.TokIf), p == ast.TokPipe && c == ast.TokDotDot, p == ast.TokColon && c == ast.TokDotDot:
+	case p == ast.TokDotDot && (c == ast.TokLBrace || c == ast.TokIf || c == ast.TokPipe || c == ast.TokAmpAmp || c == ast.TokPipePipe),
+		c == ast.TokDotDot && (p == ast.TokPipe || p == ast.TokColon || p == ast.TokIs):
 		// An open range pattern before its arm's block or guard, `200.. {`,
-		// `1.. if cond`, one after `|`, `1 | ..0`, and one after `:`, `P(b: ..0)`.
+		// `1.. if cond`, or an operator, `x is 3.. && c`; and one after `|`,
+		// `1 | ..0`, `:`, `P(b: ..0)`, or `is`, `x is ..5`.
 		return true
 	case c == ast.TokDot && !prev.unary && (isBinary(p) || p == ast.TokReturn || p == ast.TokFail || p == ast.TokIs ||
 		p == ast.TokIn || p == ast.TokIf || p == ast.TokMatch || p == ast.TokTry || p == ast.TokMut):
