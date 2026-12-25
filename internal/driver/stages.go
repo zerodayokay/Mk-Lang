@@ -137,7 +137,7 @@ func (b *build) checkModule(m *modNode) {
 		}
 		m.fdiags = append(m.fdiags, r.flow...)
 	}
-	m.cdiags = append(m.cdiags, b.heldImports(m, cm, units, early)...)
+	m.cdiags = append(m.cdiags, b.lateNames(m, cm, units, early)...)
 	m.prepMu.Lock()
 	if lw {
 		// A Prepare that faulted in a module lowerable rejects is a

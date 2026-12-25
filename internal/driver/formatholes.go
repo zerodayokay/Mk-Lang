@@ -1,7 +1,7 @@
 // Why: whether a string's holes read names is known only once the call is
 // checked, so an import that only such strings name is judged after the
 // bodies, and the queries must learn which holes were read.
-// What: heldImports, the unused imports that wait for the module's bodies,
+// What: lateNames, the diagnostics that wait for the module's bodies,
 // and Session.holeRefs, the names of committed holes among a file's names.
 // How: the units that mention the import are asked, each checked again only
 // where such an import exists; a session merges check's refs into resolve's
@@ -20,10 +20,13 @@ import (
 	"mk/internal/types"
 )
 
-// heldImports are the E0208 of m's imports that nothing but strings which are
-// text mentions. A unit that did not get as far as its call keeps the import.
-func (b *build) heldImports(m *modNode, cm *checker.Module, units []types.ItemID, early []*checker.Body) []*diag.Diagnostic {
-	if len(m.info.HeldImports) == 0 {
+// lateNames are m's diagnostics on names in strings that wait for its bodies:
+// the E0208 of an import that nothing but strings which are text mentions
+// (a unit that did not get as far as its call keeps the import), and the
+// E0217 of a test dependency's name in a format.
+func (b *build) lateNames(m *modNode, cm *checker.Module, units []types.ItemID, early []*checker.Body) []*diag.Diagnostic {
+	isTest := m.isTestImport()
+	if len(m.info.HeldImports) == 0 && isTest == nil {
 		return nil
 	}
 	b.w.acquire()
@@ -50,6 +53,9 @@ func (b *build) heldImports(m *modNode, cm *checker.Module, units []types.ItemID
 		}) {
 			out = append(out, h.Diag)
 		}
+	}
+	if isTest != nil {
+		out = append(out, checker.TestDepHoles(m.info, b.w.items, isTest, bodyOf)...)
 	}
 	return out
 }

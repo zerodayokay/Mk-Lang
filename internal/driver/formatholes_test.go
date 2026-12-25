@@ -232,3 +232,23 @@ export Main(sys: &System): WriteError!void {
 		clean(t, s.Check())
 	}
 }
+
+// TestHoleTestDep: a name of a test dependency in a format outside a test
+// block is E0217, as in code; in a string that is text it is nothing.
+func TestHoleTestDep(t *testing.T) {
+	t.Parallel()
+	ws := writeTree(t, map[string]string{
+		"h/pkg.mk":   depManifest("h"),
+		"h/src/h.mk": "export const N = 1\n",
+		"app/pkg.mk": "const Package = pkg.Package(\n    name: \"app\",\n    test_deps: [" + pathDep("t2", "../h") + "],\n)\n",
+		"app/b.mk":   "import t2.src\n\nexport B(a: &Arena): str from a {\n    return a.Fmt(\"{src.N}\") else { \"\" }\n}\n\nexport C(): int {\n    return Len(\"{src.N}\")\n}\n\nLen(s: str): int {\n    return s.Len()\n}\n\nB2[A: Fields[Format] + Plain](const f: str, a: A): int {\n    _ = a\n    return f.Len()\n}\n\ntest \"b\" {\n    _ = B2(\"{src.N}\", ())\n}\n",
+	})
+	s, err := NewSession(Config{Root: filepath.Join(ws, "app"), CacheDir: t.TempDir(), LazyStd: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := s.Check()
+	if got := lines(r); len(got) != 1 || got[0] != "b.mk:4:20:E0217" {
+		t.Errorf("got %q, want one E0217 in B\n%s", got, r.Report.Text(r.Sources))
+	}
+}
