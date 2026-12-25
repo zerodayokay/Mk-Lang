@@ -53,6 +53,17 @@ func canonicalFix(t *testing.T, src string) (string, []FixRound) {
 	return string(got), res.Rounds
 }
 
+// laidOut is src as mk fmt writes it, for a test of what a round leaves as it
+// is: formatting is then no round of its own.
+func laidOut(t *testing.T, src string) string {
+	t.Helper()
+	out, err := format.Source("main.mk", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
 func wantLines(t *testing.T, got string, want ...string) {
 	t.Helper()
 	for _, w := range want {
@@ -169,7 +180,7 @@ Sum(k: int): int {
     return total
 }
 `
-	got, rounds := canonicalFix(t, src)
+	got, rounds := canonicalFix(t, laidOut(t, src))
 	if len(rounds) != 1 || rounds[0].Phase != "for-in" || len(rounds[0].Applied) != 1 {
 		t.Fatalf("rounds %+v\n%s", rounds, got)
 	}
@@ -199,7 +210,9 @@ Pick(xs: []int): int {
 	got, rounds := canonicalFix(t, src)
 	applied := 0
 	for _, r := range rounds {
-		applied += len(r.Applied)
+		if r.Phase != layoutPhase {
+			applied += len(r.Applied)
+		}
 	}
 	if applied != 3 {
 		t.Fatalf("rounds %+v\n%s", rounds, got)
@@ -298,10 +311,15 @@ Other(w: mut Writer, e: NotFound | Denied): WriteError!void {
 }
 `
 	got, rounds := canonicalFix(t, src)
-	if len(rounds) != 1 || rounds[0].Phase != "error-format" || len(rounds[0].Applied) != 1 {
+	if len(rounds) != 2 || rounds[0].Phase != "error-format" || len(rounds[0].Applied) != 1 || rounds[1].Phase != "hole-name" {
 		t.Fatalf("rounds %+v\n%s", rounds, got)
 	}
-	wantLines(t, got, "    try Print(w, \"error: {e}\\n\", (e))\n}\n", "            try Print(w, \"missing {code}\\n\", (code))\n")
+	wantLines(t, got, "    try Print(w, \"error: {e}\\n\")\n}\n", "            try Print(w, \"missing {code}\\n\")\n")
+	// The arms may name their bindings in the holes already.
+	got2, rounds := canonicalFix(t, strings.Replace(src, ", (id, code))", ")", 1))
+	if got2 != got || len(rounds) == 0 || rounds[0].Phase != "error-format" {
+		t.Errorf("without records: %+v\n%s", rounds, got2)
+	}
 }
 
 // TestCanonicalIdempotentOnTree runs over the documentation's example blocks,
@@ -595,7 +613,7 @@ Show(w: mut Writer, e: NotFound | Denied): WriteError!void {
     match e {
         NotFound(id) {
             // the id is the key
-            try Print(w, "NotFound(id: {id})", (id))
+            try Print(w, "NotFound(id: {id})")
         }
         Denied {
             try Print(w, "Denied")
@@ -603,6 +621,7 @@ Show(w: mut Writer, e: NotFound | Denied): WriteError!void {
     }
 }
 `
+	src = laidOut(t, src)
 	got, rounds := canonicalFix(t, src)
 	if got != src {
 		t.Errorf("rounds %+v rewrote:\n%s", rounds, got)

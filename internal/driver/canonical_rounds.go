@@ -590,11 +590,11 @@ func (s *Session) memberText(pp *ast.PathPattern, ed *types.ErrorDecl) (string, 
 }
 
 // recordNames reports whether rest (the arguments after the text) is no
-// argument or `()` when holes is empty, else one record literal of bare
+// argument, or `()` when holes is empty, else one record literal of bare
 // names equal to holes in order.
 func recordNames(rest []*ast.Arg, holes []string, in *source.Interner) bool {
 	if len(rest) == 0 {
-		return len(holes) == 0
+		return true // the holes, if any, name the pattern's bindings themselves
 	}
 	r, ok := rest[0].Value.(*ast.RecordLit)
 	if !ok || rest[0].Name != nil || len(r.Fields) != len(holes) {

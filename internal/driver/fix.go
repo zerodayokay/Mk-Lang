@@ -15,14 +15,14 @@
 package driver
 
 import (
+	"io"
 	"os"
 	"sort"
 	"strings"
 
 	"mk/internal/ast"
+	checker "mk/internal/check"
 	"mk/internal/diag"
-	"mk/internal/fmtspec"
-	"mk/internal/mir"
 	"mk/internal/source"
 	"mk/internal/syntax"
 	"mk/internal/types"
@@ -38,6 +38,11 @@ type FixOptions struct {
 	// Canonical runs the canonical rounds of doc/style.md
 	// (canonical.go) once the package checks clean.
 	Canonical bool
+	// Mk raises the `mk` of the package's pkg.mk to this version before the
+	// canonical rounds, which write only forms that `mk` reads; "" leaves it.
+	Mk string
+	// Progress, when set, gets a line per recheck of the canonical rounds.
+	Progress io.Writer
 }
 
 // FixRound is one round of the chain: the phase it started from, how many
@@ -55,6 +60,8 @@ type FixResult struct {
 	Final Result
 	// Files are the package files the chain changed, OS paths, sorted.
 	Files []string
+	// Held are the canonical rounds the package's `mk` is too old for.
+	Held []HeldRound
 	// Stopped says why the loop ended: clean, no proven fix, no progress,
 	// or the round bound.
 	Stopped string
@@ -241,18 +248,25 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 			}
 		}
 		if opt.Canonical {
-			rounds, err := runCanonical(&cur, &res, ov, check, probe, changed)
+			// The rounds, the short form below and the layout of mk fmt
+			// (canonical_run.go).
+			r := &canonicalRun{s: s, cur: cur, res: res, ov: ov, check: check, changed: map[string]bool{}, progress: opt.Progress, refused: map[string]bool{}}
+			rounds, held, notes, err := r.upgrade(opt.Mk)
 			if err != nil {
 				return nil, err
 			}
-			out.Rounds = append(out.Rounds, rounds...)
-		}
-		// A clean package's calls of a Print-shaped callee lose a
-		// written () when the text has no hole, kept only when the result
-		// still checks clean. All the edits are rechecked together and kept
-		// or dropped together: each is proven by the same rule, so a failed
-		// recheck means a rule bug, not one bad edit to single out.
-		if cands := cur.shortForms(res, ov); len(cands) > 0 {
+			cur, res = r.cur, r.res
+			out.Rounds, out.Held = append(out.Rounds, rounds...), held
+			hashNotes = append(hashNotes, notes...)
+			for p := range r.changed {
+				changed[p] = true
+			}
+		} else if cands := cur.shortForms(res, ov); len(cands) > 0 {
+			// A clean package's calls of a Print-shaped callee lose a
+			// written () after a text no field of a record is for, kept only when the result
+			// still checks clean. All the edits are rechecked together and kept
+			// or dropped together: each is proven by the same rule, so a failed
+			// recheck means a rule bug, not one bad edit to single out.
 			cur = nil
 			saved := ov.snapshot()
 			ov.apply(cands)
@@ -391,13 +405,11 @@ func lineColOf(text string, off uint32) (int, int) {
 }
 
 // shortForms is the short form (no empty record) as mk fix writes it (no
-// diagnostic, so its AppliedFix has no code): every call
-// in a package body of a callee of the Print shape (its last two parameters
-// a const str and a type parameter bounded by Fields[Format], after the
-// receiver), of the runners lower expands Print and Arena.Fmt into, and of
-// Writer.Str, the one call of a straight-line Print with no hole, whose
-// last argument is a written () after a string literal with no hole
-// loses ", ()". The callee's signature is known only here, after check;
+// diagnostic, so its AppliedFix has no code): every call of a callee of the
+// Print shape (its last two parameters a const str and a type parameter
+// bounded by Fields[Format], after the receiver) whose last argument is a
+// written () after a string literal loses ", ()". Its holes, if any, read the
+// scope either way. The callee's signature is known only here, after check;
 // mk fmt, which sees tokens, rewrites only a bare Print. A call whose text
 // holds a comment, or anything but one string literal before the (), is
 // left as written.
@@ -405,115 +417,70 @@ func (s *Session) shortForms(res Result, ov *overlay) []fixCand {
 	if s == nil || s.w == nil || s.w.sem5 == nil {
 		return nil
 	}
-	k := s.w.sem5.known
-	// An unpadded Print is lowered straight-line (internal/lower/format.go):
-	// one with no hole and a non-empty text is one Writer.Str call at the
-	// Print call's span. shortFormEdit judges the text, so a Writer.Str call
-	// the user wrote, which never ends in a str literal and (), is left.
-	str := types.NoItem
-	if k.FmtRun != types.NoItem {
-		key := s.w.items.Get(k.FmtRun).Key.String()
-		if dot := strings.LastIndexByte(key, '.'); dot >= 0 {
-			if id, ok := s.w.items.ByKey(types.MemberKey(key[:dot], "Writer", "Str")); ok {
-				str = id
-			}
-		}
-	}
-	seen := map[source.Span]bool{}
 	var out []fixCand
-	for _, m := range s.subjectMods() {
-		if m.mod == nil {
-			continue
-		}
-		for _, id := range m.mod.Items {
-			switch s.w.items.Get(id).Kind {
-			case types.KindFunc, types.KindLiteral, types.KindTest:
-			default:
-				continue
+	s.unitBodies(ov, res, func(b *checker.Body, path, text string) {
+		inspectBodyOwn(b, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) < 2 || call.Args[len(call.Args)-1] == nil {
+				return true
 			}
-			e := s.w.sem5.body(id)
-			if e == nil || e.mir == nil {
-				continue
+			if rec, ok := call.Args[len(call.Args)-1].Value.(*ast.RecordLit); !ok || len(rec.Fields) > 0 {
+				return true
 			}
-			b := e.mir
-			for _, bl := range b.Blocks {
-				t := bl.Term
-				if t.Kind != mir.TermCall && t.Kind != mir.TermTailCall || t.Callee.Kind != mir.CallDirect || int(t.Span) >= len(b.Spans) {
-					continue
-				}
-				fn := t.Callee.Fn.Item
-				if fn != k.FmtRun && fn != k.FmtArena && (fn != str || str == types.NoItem) && !s.printShaped(fn, k.Format) {
-					continue
-				}
-				sp := b.Spans[t.Span]
-				if seen[sp] {
-					continue
-				}
-				seen[sp] = true
-				path := s.osPath(res.Sources, sp.File, ov)
-				if path == "" {
-					continue
-				}
-				ov.mu.Lock()
-				text := ov.files[path]
-				ov.mu.Unlock()
-				ed, ok := shortFormEdit(sp, text)
-				if !ok {
-					continue
-				}
-				at := ""
-				if sf := res.Sources.File(sp.File); sf != nil {
-					l, c := lineColOf(sf.Text, sp.Start)
-					at = sf.Path + ":" + itoaQ(l) + ":" + itoaQ(c)
-				}
+			ed, ok := shortFormEdit(call.Span(), text)
+			if ok && s.printShaped(s.calledItem(b, call.Fun), s.w.sem5.known.Format) {
 				out = append(out, fixCand{path: path, edits: []diag.Edit{ed},
-					applied: AppliedFix{At: at, Why: "the text has no hole: the record () is left out"}})
+					applied: AppliedFix{At: posText(res, call.Span()), Why: "the record () is left out"}})
 			}
-		}
-	}
-	// In source order, file by file, whatever order the bodies came in.
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].path != out[j].path {
-			return out[i].path < out[j].path
-		}
-		return out[i].edits[0].Span.Start < out[j].edits[0].Span.Start
+			return true
+		})
 	})
+	// In source order, file by file, whatever order the bodies came in.
+	sortCands(out)
 	return out
 }
 
 // printShaped reports whether fn's signature is of the Print shape
 // (check's formatShaped).
 func (s *Session) printShaped(fn types.ItemID, format types.ItemID) bool {
-	if fn == types.NoItem || format == types.NoItem {
-		return false
+	_, ok := recordParam(s.w.items, s.w.tab, fn, func(id types.ItemID) bool { return id == format && id != types.NoItem })
+	return ok
+}
+
+// recordParam is the generic parameter A of a function of Print's shape, whose
+// last two parameters are `const f: str, args: A` with `A: Fields[Format]`.
+func recordParam(items *types.Items, tab *types.Table, fn types.ItemID, isFormat func(types.ItemID) bool) (*types.GenericParam, bool) {
+	if fn == types.NoItem {
+		return nil, false
 	}
-	fd, ok := s.w.items.Get(fn).Decl.(*types.FuncDecl)
+	fd, ok := items.Get(fn).Decl.(*types.FuncDecl)
 	if !ok {
-		return false
+		return nil, false
 	}
 	ps := fd.Sig.Params
 	if fd.Sig.Receiver != types.NoReceiver && len(ps) > 0 {
 		ps = ps[1:]
 	}
 	if len(ps) < 2 {
-		return false
+		return nil, false
 	}
 	f, a := ps[len(ps)-2], ps[len(ps)-1]
-	ty := s.w.tab.Get(a.Type)
+	ty := tab.Get(a.Type)
 	if !f.Const || f.Type != types.Str || a.Const || ty.Kind != types.KParam || int(ty.Index) >= len(fd.Sig.Generics) {
-		return false
+		return nil, false
 	}
-	for _, b := range fd.Sig.Generics[ty.Index].Bounds {
-		if b.Kind == types.BoundFields && b.Inner == types.BoundInterface && b.Item == format {
-			return true
+	g := &fd.Sig.Generics[ty.Index]
+	for _, b := range g.Bounds {
+		if b.Kind == types.BoundFields && b.Inner == types.BoundInterface && isFormat(b.Item) {
+			return g, true
 		}
 	}
-	return false
+	return nil, false
 }
 
 // shortFormEdit is the edit that removes ", ()" from the call at sp in
 // text: its argument list is the last bracket group, its last argument is
-// () and the one before it a single string literal whose text has no hole
+// () and the one before it a single string literal
 // and no scan problem. False for anything else, and for a call that holds a
 // comment.
 func shortFormEdit(sp source.Span, text string) (diag.Edit, bool) {
@@ -543,17 +510,9 @@ func shortFormEdit(sp source.Span, text string) (diag.Edit, bool) {
 	// Between the comma or ( at n-6 and the last ) every bracket is
 	// balanced, so the record is the last argument of the call's own list.
 	lit := ts[n-5]
-	src := text[sp.Start+lit.Start : sp.Start+lit.End()]
 	switch lit.Kind {
 	case ast.TokStr, ast.TokRawStr, ast.TokMultiStr:
 	default:
-		return diag.Edit{}, false
-	}
-	val, ok := syntax.StringValue(lit.Kind, src)
-	if !ok {
-		return diag.Edit{}, false
-	}
-	if holes, _, problem := fmtspec.Scan(val); len(holes) > 0 || problem != "" {
 		return diag.Edit{}, false
 	}
 	return diag.Edit{Span: source.Span{File: sp.File, Start: sp.Start + lit.End(), End: sp.Start + ts[n-1].Start}}, true

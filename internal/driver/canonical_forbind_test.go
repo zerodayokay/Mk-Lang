@@ -256,7 +256,7 @@ func TestCanonicalForBindLoopJumps(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			src := forBindJumpPrelude + "Drain(var n: int): int {\n    var total := 0\n" + tc.body + "    return total\n}\n"
+			src := laidOut(t, forBindJumpPrelude+"Drain(var n: int): int {\n    var total := 0\n"+tc.body+"    return total\n}\n")
 			if cands := forBindCands(t, src); len(cands) != 0 {
 				t.Errorf("the for-bind round proposed %d candidates for loops whose optional jumps", len(cands))
 			}
@@ -324,7 +324,7 @@ func forBindCands(t *testing.T, src string) []fixCand {
 }
 
 // TestCanonicalRejectedCandidateNotWritten is the shape that wrote a broken
-// file: two loops whose optional breaks, beside a kept else-jump in the same
+// file: two loops whose optional breaks, beside a kept formatting in the same
 // file. Neither loop is rewritten or reported, whether the run writes or is a
 // dry run. (forBindJumps now leaves both loops, so the overlay's rejection
 // path itself is pinned by the two tests above.)
@@ -377,8 +377,8 @@ Drain(var n: int, flag: bool): int {
 				}
 				t.Errorf("stopped %q with %d diagnostics: %v", res.Stopped, len(res.Final.Report.Diags), msgs)
 			}
-			if !hasPhase(res.Rounds, "else-jump") || hasPhase(res.Rounds, "for-bind") {
-				t.Errorf("want an else-jump round and no for-bind round, got %+v", res.Rounds)
+			if !hasPhase(res.Rounds, layoutPhase) || hasPhase(res.Rounds, "for-bind") {
+				t.Errorf("want a format round and no for-bind round, got %+v", res.Rounds)
 			}
 			got, _ := os.ReadFile(file)
 			if dry {

@@ -10,26 +10,35 @@ mk fmt               # lay out every file
 mk fmt --check       # list unformatted files, change nothing
 ```
 
-`mk fix --canonical` runs one round per mechanical rule. A round rewrites only what it can prove means the same, and recompiles the result before keeping it. What it cannot prove, it leaves for you.
+`mk fix --canonical` runs one round per mechanical rule. A round rewrites only what it can prove means the same, and recompiles the result before keeping it. What it cannot prove, it leaves for you. It writes no form newer than the `mk` in `pkg.mk`; `--mk` raises that ([tools](tools.md#mk-fix)). It ends by laying the files out as `mk fmt` does.
 
 ## 1. Mechanical rules
 
 | Rule | What it asks for | `mk fix` round |
 |---|---|---|
 | Value arm | A value chosen by a branch is a value arm, `x := if c { a } else { b }`, not a local declared and then assigned in each arm | `value-arm` |
-| Field shorthand | A struct, enum variant, error, or record field whose value is a single identifier with the same name uses shorthand: `Point(x, y)`, not `Point(x: x, y: y)` | `field-shorthand` |
+| Field shorthand | A struct, enum variant, error, or record field whose value is a single identifier with the same name uses shorthand: `Point(x, y)`, not `Point(x: x, y: y)` | `mk fmt`, from `mk` 0.14 |
+| Variant of a known enum | Where the enum is known, the variant stands alone: `c == .Red`, `Draw(.Circle(r: 2))`. A value alone on its line in a block keeps the full name, since no statement starts with a dot. An import nothing else uses goes too | `dot-variant`, from `mk` 0.16 |
 | Direct reborrowing | Where a concrete reference or slice type is expected, drop the redundant `*` in `&*e` / `mut *e` and write `&e` / `mut e` (keeping `*` on raw pointers and inferred generic calls like `Swap(mut *a, mut *b)`) | `reborrow` |
 | Universe `Zero` | Use universe `Zero[T]()` / `Zero()` instead of `std.mem.Zeroed[T]()` (when `mem` is still used elsewhere in the file so the import stays live) | `zero-init` |
-| Single-statement `else` jump | A single-line `else { return|fail|break|continue ... }` without comments drops its braces: `else return`, `else e fail ...`, `else break`, `else continue` (when the line fits in 100 columns and introduces no parse ambiguity) | `else-jump` |
+| One-pattern test | A `match` with one arm that does something and an empty `_ {}` is `if x is P { ... }`, or `if !(x is P) { ... }` when the empty arm is the pattern's. One that is `true` for the pattern and `false` for the rest is `x is P`. Two arms that both do something stay a `match` | `one-pattern`, from `mk` 0.16 |
+| Name in a hole | A record holds what a hole cannot name. `"{n}"` and `"{r.line}"` read the scope, so `(n)` and `(line: r.line)` go, and a call left without a record has none. A field after one that holds a call, a `mut` or a block stays: holes are read before every field, so in `"{m} {n}", (m: Bump(mut n), n)` the hole alone would print the old `n` | `hole-name`, from `mk` 0.16 |
+| Field through a reference | A reference is followed by itself: `p.f` and `p.M()`, not `(*p).f` and `(*p).M()`. A raw pointer keeps its `*` | `deref-field` |
+| Index of any integer type | An index and a slice bound take every integer type: `xs[i]`, not `xs[int(i)]`. A method that takes an `int`, as `m.At(int(i))`, keeps the conversion, and so does `Cast[int](i)`, which checks | `index-cast` |
+| Unused parameter | A parameter needs no use, so there is no `_ = p` for one. A discard with a comment beside or above it stays | `unused-param` |
+| Single-statement `else` jump | A single-line `else { return|fail|break|continue ... }` without comments drops its braces: `else return`, `else e fail ...`, `else break`, `else continue` (when the line fits in 100 columns and introduces no parse ambiguity) | `mk fmt`, from `mk` 0.14 |
+| Try block | Three or more lines in a row that begin with `try`, or assign from a call that does, and bind no name stand in one `try { }`; fewer do not | `mk fmt`, from `mk` 0.16 |
+| Joined condition | An `if` that holds nothing but another `if` is one condition: `if a && b { ... }`, or `if a, x := b { ... }` when a part binds a name | `mk fmt`, from `mk` 0.16 |
+| One-line guard | An `if` without an `else` whose body is one `return`, `fail`, `break` or `continue` is one line when it fits: `if n == 0 { return none }` | `mk fmt` |
 | Optional-binding loop | `for { x := opt else break; ... }` over a `?T` becomes `for x := opt { ... }` (when single-line, within 100 columns, and `opt` holds no `break` or `continue` of the loop, since the head is outside it) | `for-bind` |
 | For over an iterator | A loop over an iterator is `for x in e`, not `var it := e` and `for x := it.Next()`, when `it` is used nowhere else. A record, struct, or array payload is destructured in the loop head | `for-in` |
 | Default with else | A default is `e else { v }`. There is no `Or` method | the fix of E0207 |
-| No empty record | A `Print` or `Fmt` with no hole has no record: `sys.Print("done\n")`, not `sys.Print("done\n", ())` | `short form` |
+| No empty record | A `Print` or `Fmt` whose record would be empty has none: `sys.Print("done\n")`, not `sys.Print("done\n", ())` | `short form` |
 | Release linear elements | `Free` on a container of linear elements that are not `Free` is `FreeEach` or `FreeEmpty`. A `Set` that would drop a linear value is `Replace` | `release` |
 | Errors print themselves | An error that is matched only to print it is printed with a `{e}` hole | `error-format` |
 | Layout | Four spaces, one statement a line, braces on the line they open, 100-column wrapping for long signatures and multi-element lists, trailing commas on multi-line lists (omitted on single-line lists and after `..` / `..zero` / `...`) | `mk fmt` |
 
-The value-arm round applies when every arm assigns only that local and nothing else assigns it. The canonical rounds run in order (`value-arm`, `field-shorthand`, `reborrow`, `zero-init`, `else-jump`, `for-bind`, `for-in`, `error-format`, `manifest-empty`) so one `mk fix --canonical` reaches a fixed point. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
+The value-arm round applies when every arm assigns only that local and nothing else assigns it. The canonical rounds run in order (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `one-pattern`, `error-format`, `hole-name`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `manifest-empty`) then `mk fmt`, and again while anything changes, so one `mk fix --canonical` reaches a fixed point. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
 
 ```mk
 // verdict: ok
@@ -367,7 +376,7 @@ CountNonempty(heap: &Heap, io: Io, path: str): fs.Error|ReadError|OutOfMemory!in
 
 ## 3. Bringing a file to the style
 
-1. Run `mk fix --canonical` and `mk fmt`, and read the diff.
+1. Run `mk fix --canonical`, which formats too, and read the diff.
 2. Read the file against the judged rules, and rewrite what falls short. Where `Swap`, `Replace`, `GetPair`, `SplitAt` or `Sweep` replace a workaround, use them.
 3. Run the relevant tests by name. For example, `mk test --strict --run "churn" --std std.coll` fails if the selection is empty. Put flags before a package path.
 4. Compare the same workload before and after a change to an algorithm, data layout or hot loop. Application packages can use `mk bench`. In this repository use [tools/bench](../tests/bench/README.md) and follow the [timing rules](../CONTRIBUTING.md#timing-tests-and-benchmarks).

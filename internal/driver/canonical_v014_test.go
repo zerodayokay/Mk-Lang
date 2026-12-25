@@ -79,8 +79,8 @@ MakeFn(): Point {
 }
 `
 	got, rounds := canonicalFix(t, src)
-	if !hasPhase(rounds, "field-shorthand") {
-		t.Fatalf("expected field-shorthand round, got %+v\n%s", rounds, got)
+	if !hasPhase(rounds, layoutPhase) {
+		t.Fatalf("expected format round, got %+v\n%s", rounds, got)
 	}
 	wantLines(t, got,
 		"    p := Point(x, y)\n",
@@ -166,8 +166,8 @@ VoidRun(flag: bool) {
 }
 `
 	got, rounds := canonicalFix(t, src)
-	if !hasPhase(rounds, "else-jump") {
-		t.Fatalf("expected else-jump round, got %+v\n%s", rounds, got)
+	if !hasPhase(rounds, layoutPhase) {
+		t.Fatalf("expected a format round, got %+v\n%s", rounds, got)
 	}
 	wantLines(t, got,
 		"    a := MayOpt(flag) else return 0\n",
@@ -502,12 +502,12 @@ Sum(n: int): int {
 }
 `
 	got, rounds := canonicalFix(t, src)
-	if !hasPhase(rounds, "field-shorthand") || !hasPhase(rounds, "for-bind") || !hasPhase(rounds, "for-in") {
-		t.Fatalf("expected field-shorthand + for-bind + for-in in one run, got %+v\n%s", rounds, got)
+	if !hasPhase(rounds, layoutPhase) || !hasPhase(rounds, "for-bind") || !hasPhase(rounds, "for-in") {
+		t.Fatalf("expected format + for-bind + for-in in one run, got %+v\n%s", rounds, got)
 	}
 	wantLines(t, got, "    var total := 0\n    for x in Counter(n) {\n        total += x\n    }\n")
 
-	// else-jump feeds for-bind when collapsing a nested braced else makes the
+	// Formatting feeds for-bind when collapsing a nested braced else makes the
 	// optional expression single-line (as in std/http/h3/session.mk).
 	nested := `error NetErr
 
@@ -533,8 +533,8 @@ Drain(var n: int): NetErr!int {
 }
 `
 	gotNested, roundsNested := canonicalFix(t, nested)
-	if !hasPhase(roundsNested, "else-jump") || !hasPhase(roundsNested, "for-bind") {
-		t.Fatalf("expected else-jump + for-bind in one run, got %+v\n%s", roundsNested, gotNested)
+	if !hasPhase(roundsNested, layoutPhase) || !hasPhase(roundsNested, "for-bind") {
+		t.Fatalf("expected a format + for-bind in one run, got %+v\n%s", roundsNested, gotNested)
 	}
 	wantLines(t, gotNested, "    for x := (Accept(mut n) else e fail e) {\n        total += x\n    }\n")
 }
@@ -706,8 +706,8 @@ Run(ok: bool): BadUrl!str {
 }
 `
 		got, rounds := canonicalFix(t, src)
-		if !hasPhase(rounds, "else-jump") {
-			t.Fatalf("expected else-jump round for URL string, got %+v\n%s", rounds, got)
+		if !hasPhase(rounds, layoutPhase) {
+			t.Fatalf("expected a format round for URL string, got %+v\n%s", rounds, got)
 		}
 		wantLines(t, got, "    u := Fetch(ok) else fail BadUrl(url: \"https://example.com\")\n")
 	})

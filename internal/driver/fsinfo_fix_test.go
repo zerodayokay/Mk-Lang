@@ -64,9 +64,7 @@ const fsInfoUtil = `import h = src.help
 
 export Dirs(): i64 {
     d := h.Get()
-    if d.is_dir {
-        return 1
-    }
+    if d.is_dir { return 1 }
     return 0
 }
 `

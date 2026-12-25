@@ -208,8 +208,22 @@ mk fix
 | Flag | Does |
 |---|---|
 | `--dry-run` | Compute the chain and write nothing |
-| `--canonical` | Then apply the rewrites of [the style guide](style.md) (`value-arm`, `field-shorthand`, `reborrow`, `zero-init`, `else-jump`, `for-bind`, `for-in`, `error-format`, `manifest-empty`, and short-form `Print`/`Fmt`), each kept only if the package still checks clean |
-| `--std module` | Rewrite the standard library's own files of this module and those under it, in the tree `MK_STD` names. Takes no path |
+| `--canonical` | Then apply the rewrites of [the style guide](style.md) (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `one-pattern`, `error-format`, `hole-name`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `manifest-empty`, and short-form `Print`/`Fmt`), each kept only if the package still checks clean, and lay the files out as `mk fmt` does |
+| `--mk version` | With `--canonical`: raise the `mk` of `pkg.mk` to this version first, so the rounds may write its forms. Comments in the manifest stay |
+| `--all-targets` | With `--canonical`: run once for each operating system the manifest selects modules for. Not with `--json` |
+| `--std module` | Rewrite the standard library's own files of this module and those under it (`std` for all of it), test blocks included, in the tree `MK_STD` names. Takes no path |
+
+`mk fix --canonical` brings a package up to date in one command:
+
+- **It writes only what the package's `mk` allows.** A form newer than the `mk` in `pkg.mk` is held back, and one line says which rounds had something to write and which `--mk` unlocks them. `--mk` refuses a version older than the manifest's, and one this compiler does not know.
+- **A round is kept declaration by declaration.** When a rewrite does not check, the rest of the package still gets its rewrites. `dot-variant`, `one-pattern`, `error-format`, `hole-name`, `deref-field`, `index-cast` and `unused-param` are also refused where the body compiled for the run's `--target` would do anything else than before.
+- **Other targets are checked too.** A run rewrites the code its `--target` reads, also in branches that only another target takes. Before it writes, it checks that the result still compiles under every other target the manifest selects modules for; it does not compare the compiled bodies there. A file that no longer checks under one of them keeps its old text, and a `note:` line says so. A target that did not check before the run proves nothing, and a note says that as well.
+
+```sh
+mk fix --canonical --mk 0.16 --dry-run      # what an upgrade would change
+mk fix --canonical --all-targets            # files of every operating system
+MK_STD=std mk fix --canonical --std std.http
+```
 
 ### `mk explain`
 
@@ -525,7 +539,7 @@ A `compiles` fix is recompiled too, by `mk check` and by `mk lsp`. It keeps its 
 
 A proven `from` or `into` clause (E0601, E0602, E0604) is recompiled before it is offered, by `mk check`, by each round of `mk fix`, and by `mk lsp` when code actions are asked for. It stays proven when the report gets better. When its error only moves to the callers, their own clauses are applied with it and the package is rechecked again, step by step. The clause stays proven only if that chain ends better than it started. A clause whose chain ends elsewhere is offered as an alternative, and the note names the error that is left, for example `try: write ... (not proven: recompiled, the package then reports E0505 at main.mk:16)`. That happens when a caller is left with an E0505, where the new loan meets a value that outlives it, or with an E0503. A report allows 16 rechecks. A clause not recompiled within them is an alternative too ("not proven: not recompiled"). `mk fix` writes only the clauses that are still proven, so it never writes one that `mk check` would offer as an alternative.
 
-When the package checks clean, a last round drops the empty `()` argument of each `Print`-style call whose text has no hole. It keeps the edit only if the package still checks clean.
+When the package checks clean, a last round drops the empty `()` argument of each `Print`-style call, whether its text has no hole or only holes that name values in scope. It keeps the edit only if the package still checks clean.
 
 | Fix | Class | Why |
 |---|---|---|

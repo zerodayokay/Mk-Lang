@@ -25,6 +25,7 @@ type AppliedFix struct {
 	Code diag.Code
 	At   string // file:line:col of the diagnostic
 	Why  string
+	path string // the file edited, set by the canonical stage
 }
 
 // better reports whether report a is progress over b: a later phase, or
@@ -64,6 +65,9 @@ type fixCand struct {
 	// path.
 	paths   []string
 	applied AppliedFix
+	// parts are what is tried in its place when it is refused: its edits, or
+	// some of them, as candidates of their own (prover.halve).
+	parts []fixCand
 	// d is the diagnostic the fix came from (nil for a rewrite round's).
 	d *diag.Diagnostic
 }

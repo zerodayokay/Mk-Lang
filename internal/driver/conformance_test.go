@@ -149,6 +149,9 @@ var typesGroup = map[string]bool{
 	// units import std.time; this harness's fake std has neither the real Io
 	// nor std.time (E0202), so mk corpus judges them against the real std.
 	"rules/D491_reject_no_deadline_in_io": true, "rules/D649_reject_mask_has_no_cancel": true,
+	// check resolves the names in holes once it finds that the call formats;
+	// this harness's fake std has no Print, so mk corpus judges them.
+	"rules/D255_reject_holes_member": true, "rules/D255_reject_holes_private": true, "rules/D255_reject_holes_private_field": true,
 }
 
 // knownOther are early-code reject units that fail for a reason outside

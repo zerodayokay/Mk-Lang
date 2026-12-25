@@ -105,7 +105,7 @@ Digits(): int {
     return total
 }
 `
-	got, rounds := canonicalFix(t, src)
+	got, rounds := canonicalFix(t, laidOut(t, src))
 	if len(rounds) != 1 || rounds[0].Phase != "for-in" || len(rounds[0].Applied) != 2 {
 		t.Fatalf("rounds %+v\n%s", rounds, got)
 	}

@@ -93,6 +93,7 @@ var DAG = []Edge{
 	{"tools/gpushaders", nil},
 	{"tools/vkdispatch", nil},
 	{"tools/machinelock", nil},
+	{"tools/mirdiff", []string{"driver"}},
 	// Read .mkprof files and hold the shared machine lock during CPU sampling.
 	{"tools/stdprofile", []string{"pgo", "tools/machinelock"}},
 	{"tools/synth", nil},

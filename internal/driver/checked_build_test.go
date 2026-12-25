@@ -207,10 +207,10 @@ func TestCheckedOptimizesHotLoop(t *testing.T) {
 	}
 	pc := mkh144Main(t, mkh144Build(t, mkh144Planted, lt, types.Checked, cache, "planted-checked"))
 	pr := mkh144Main(t, mkh144Build(t, mkh144Planted, lt, types.Release, cache, "planted-release"))
-	if !strings.Contains(pc, "<mk.std.rt.PanicAt>") {
-		t.Errorf("checked planted Main has no PanicAt (the Assert):\n%s", pc)
+	if !strings.Contains(pc, "<mk.std.rt.Assert") {
+		t.Errorf("checked planted Main does not report the Assert:\n%s", pc)
 	}
-	if strings.Contains(pr, "<mk.std.rt.PanicAt>") {
-		t.Errorf("release planted Main holds a PanicAt (the Assert):\n%s", pr)
+	if strings.Contains(pr, "<mk.std.rt.PanicAt>") || strings.Contains(pr, "<mk.std.rt.Assert") {
+		t.Errorf("release planted Main holds the Assert:\n%s", pr)
 	}
 }
