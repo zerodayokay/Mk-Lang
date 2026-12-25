@@ -294,6 +294,9 @@ func TestCorpusRejectBlocksCheckCodes(t *testing.T) {
 	// E0101 is the parser's; check's E0101 (a contract's form) has
 	// its own tests, and a recovered tree's other codes are not judged.
 	delete(own, diag.E0101)
+	// Unknown names are resolve's. Check reports only those in a hole, which
+	// have their own tests.
+	delete(own, diag.E0201)
 	// E1221 is mostly the parser's (macros, `dyn I`) and resolve's (names);
 	// check's member form has its own tests.
 	delete(own, diag.E1221)
@@ -415,6 +418,9 @@ func TestCorpusOkBlocksCheckClean(t *testing.T) {
 		own[s.code] = true
 	}
 	delete(own, diag.E0101)
+	// Unknown names are resolve's. Check reports only those in a hole, which
+	// have their own tests.
+	delete(own, diag.E0201)
 	names := map[string]bool{}
 	for _, n := range preludeNames {
 		names[n] = true
