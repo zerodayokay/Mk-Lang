@@ -167,6 +167,22 @@ What a test leaves running when it is over ends with `mk` on Windows, and with t
 
 `mk fmt` formats the `.mk` files under the path in place, and prints the name of each file it changed. There is one format and no options: four-space indentation, deterministic 100-column wrapping for long signatures and multi-element lists, trailing commas on multi-line lists (omitted after `..`, `..zero`, or `...`), and redundant trailing commas stripped from single-line lists.
 
+It also writes the short form where a longer one means the same:
+
+| Written | Becomes | Needs |
+|---|---|---|
+| Three or more lines in a row that begin with `try`, or assign from a call that does, and bind no name | One `try { }` around them, without the word on each line | 0.16 |
+| A `try { }` of one or two lines | The lines, each with its `try` | |
+| `if a { if b { … } }`, where neither has an `else` and nothing else stands in the outer body | `if a && b { … }`, with parentheses around a test that is an "or"; `if a, b { … }` when one of them binds a name | 0.16 |
+| `if a, b` between two tests that bind no name | `if a && b` | |
+| `if c { return x }` on three lines (also `fail`, `break`, `continue`), with no `else` | One line, when it fits in 100 columns; three lines when it does not | |
+| `Point(x: x)`, `(x: x)` | `Point(x)`, `(x)` | 0.14 |
+| `F() else { return }` (also `fail`, `break`, `continue`) | `F() else return`, when it fits | 0.14 |
+
+- **Version.** The last column is the language version a form needs. `mk fmt` reads it from the `mk` field of the nearest `pkg.mk` above the file, and writes no form that version lacks. A file with no manifest above it gets the newest forms.
+- **Left as written.** A form stays when a comment would lose its place, when the joined head of two `if`s would pass 100 columns or spans lines, when a condition holds a block (`F() else { false }`), and when the `if` is a type test (`if T is u8`).
+- **Safety.** `mk fmt` writes out the long form of its input and of its result and compares the two. It returns nothing when they differ.
+
 ```sh
 mk fmt              # format the package
 mk fmt --check      # list unformatted files, change nothing
@@ -957,7 +973,7 @@ The workspace is the package whose `pkg.mk` holds the open file. A file of the s
 | `hover` | Compiler-backed: for any resolved item, local, parameter, field, variant, or method (including generic instantiations, field shorthand, `..zero`, `?T`/`E!T` members, and `Zero`), shows the clean signature, contracts, untruncated `///` docs, kind/facts, loans, flows, errors, layout, and members. For keywords, operators, primitive types, and other universe names: the reference's rule |
 | `definition`, `typeDefinition`, `implementation`, `references` | Compiler-backed declaration lookup, type declaration lookup, interface/method implementations, and scope-exact references across the package (including stdlib sources) |
 | `documentSymbol`, `workspace/symbol` | The file's items with their methods under them; the package's items |
-| `formatting`, `rangeFormatting` | Through `mk fmt` (100-column wrapping and trailing commas). A file that does not parse is left as it is |
+| `formatting`, `rangeFormatting` | `formatting` gives what `mk fmt` writes. `rangeFormatting` lays out the lines of the range and rewrites no form. A file that does not parse is left as it is |
 | `completion`, `completionItem/resolve` | Compiler-backed member completions after `.` (including generic types, interface bounds, and `?T`/`E!T` members), struct/variant field completions (including shorthand and `..zero`), scope completions, and module paths after `import ` |
 | `rename`, `prepareRename` | Renames a name across the package. Renaming an exported name also edits the open packages that depend on this one by path, and is refused while such a package is not open. A fetched dependency is never edited |
 | `signatureHelp`, `inlayHint`, `documentHighlight`, `foldingRange`, `selectionRange`, call hierarchy, semantic tokens (full and delta) | Compiler-backed parameter/field signature help, lifetime/type inlay hints, full and delta semantic tokens with ownership modifiers (`declaration`, `unsafe`, `linear`, `view`, `unique`), and structural navigation |

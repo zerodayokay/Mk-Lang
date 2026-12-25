@@ -45,6 +45,8 @@ func (x *tctx) constArg(e ast.Node, want types.TypeID) (types.ConstArg, bool) {
 		if e.Kind == ast.TokInt {
 			return x.intLitArg(e, false, want)
 		}
+	case *ast.VariantExpr:
+		return x.dotArg(e, want)
 	case *ast.UnaryExpr:
 		if lit, ok := e.X.(*ast.BasicLit); ok && e.Op == ast.TokMinus && lit.Kind == ast.TokInt {
 			return x.intLitArg(lit, true, want)

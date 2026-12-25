@@ -613,6 +613,12 @@ func (w *semTokWalker) walk(n ast.Node) {
 		}
 		return
 
+	case *ast.VariantExpr:
+		if n != nil && n.Name != nil {
+			w.emit(n.Name.Span(), SemEnumMember, 0)
+		}
+		return
+
 	case *ast.VariantPattern:
 		if n == nil {
 			return

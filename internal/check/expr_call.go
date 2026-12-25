@@ -75,6 +75,8 @@ func (u *unit) callOther(e *ast.CallExpr, want types.TypeID) types.TypeID {
 			return types.Poison
 		}
 		return u.callMember(e, f, nil, want)
+	case *ast.VariantExpr:
+		return u.dotVariant(f, e, want)
 	case *ast.IndexExpr:
 		switch u.x.reading(f) {
 		case resolve.ReadGeneric:
@@ -774,7 +776,9 @@ func (u *unit) callStatic(e *ast.CallExpr, fe *ast.FieldExpr, h head, idx *ast.I
 	}
 	switch mb.Kind {
 	case MemberVariant:
-		return u.construct(e, h, int(mb.Field), fe, want)
+		t := u.construct(e, h, int(mb.Field), fe, want)
+		u.markGiven(fe, t, want)
+		return t
 	case MemberFunc, MemberImplMethod:
 		d, ok := u.c.declOfItem(u.c.cfg.Items.Get(mb.Item)).(*types.FuncDecl)
 		if !ok {

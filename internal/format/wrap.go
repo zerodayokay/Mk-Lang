@@ -92,12 +92,13 @@ func stripSingleLineCommas(items *[]item, removed map[int]bool, hasAST bool) {
 
 // normalizeAndWrap adds trailing commas to multi-line lists and wraps lines
 // exceeding MaxLineWidth until a fixed point is reached, recording any
-// inserted commas in addedAfter for guard.
-func normalizeAndWrap(items *[]item, hasAST bool) map[int]bool {
+// inserted commas in addedAfter for guard. Without wrap it adds the commas
+// only.
+func normalizeAndWrap(items *[]item, hasAST, wrap bool) map[int]bool {
 	addedAfter := map[int]bool{}
 	for {
 		addMultiLineCommas(items, addedAfter, hasAST)
-		if !wrapOnePass(*items, hasAST) {
+		if !wrap || !wrapOnePass(*items, hasAST) {
 			break
 		}
 	}

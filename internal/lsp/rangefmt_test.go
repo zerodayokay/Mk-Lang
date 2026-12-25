@@ -1,5 +1,5 @@
 // Why: range formatting must not touch text outside the range.
-// What: TestLSPRangeFormatting.
+// What: TestLSPRangeFormatting, TestLSPRangeFormattingKeepsForms.
 // How: formats a range of a badly laid out file and checks the edits.
 
 package lsp
@@ -37,6 +37,24 @@ func TestLSPRangeFormatting(t *testing.T) {
 	must(t, err)
 	if string(want) == got {
 		t.Error("the whole file was formatted")
+	}
+	c.shutdown()
+}
+
+// TestLSPRangeFormattingKeepsForms: a range inside three `try` lines is laid
+// out and not made half of a try block.
+func TestLSPRangeFormattingKeepsForms(t *testing.T) {
+	t.Parallel()
+	_, mainURI, _ := writeFixture(t)
+	c := start(t)
+	c.init(true)
+	src := "A(): E!void {\n    try B()\n\n    try   B()\n    try B()\n}\n"
+	c.open(mainURI, src)
+	var edits []textEdit
+	c.result(c.call("textDocument/rangeFormatting", map[string]any{"textDocument": map[string]any{"uri": mainURI},
+		"range": Range{Start: Position{2, 0}, End: Position{4, 0}}, "options": map[string]any{"tabSize": 4, "insertSpaces": true}}), &edits)
+	if got, want := applyEdits(src, edits), strings.Replace(src, "try   B", "try B", 1); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 	c.shutdown()
 }

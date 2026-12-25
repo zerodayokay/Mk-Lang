@@ -421,8 +421,8 @@ func TestFormatIdempotentOnTests(t *testing.T) {
 
 // FuzzFormat: on any input that lexes, formatting never panics, never fails
 // its guard, and is idempotent; on any input that parses, Source succeeds
-// and its output parses (the token guard alone once let `- -y` become
-// `--y`, which is E0101).
+// its output parses (the token guard alone once let `- -y` become `--y`,
+// which is E0101), means the same (expanded) and is a fixed point.
 func FuzzFormat(f *testing.F) {
 	for _, s := range []string{
 		"A() {\n    x := 1 + -2\n}\n",
@@ -436,6 +436,14 @@ func FuzzFormat(f *testing.F) {
 		"A() {\n    x := 1 - - -y\n}\n",
 		// An if expression, a pair loop and a destructuring binding.
 		"A(c: bool) {\n    x := if c { 1 } else {\n2\n}\n    for (a, b) in m.Iter() {\n    }\n    B(p, q: _, ..) := r\n}\n",
+		// The short forms, their long ones, and what must not become one.
+		"A() {\n    try B()\n    // c\n    x = try C()\n    _ = try D()\n    try .E()\n}\n",
+		"A() {\n    try { // a\n        B()\n        C() } // b\n    try D() // d\n}\n",
+		"A() {\n    if a || b {\n        if c { return x }\n    }\n}\n",
+		"A() {\n    if x := B(), c, d || e, y is .F(z) {\n        if g { H() } // h\n    } // i\n}\n",
+		"A() {\n    if B() else { false } {\n        if c { D() }\n    }\n}\n",
+		"A() {\n    x := P(a: a, b: (b: b)) else e {\n        return Q(e: e)\n    }\n}\n",
+		"A() {\n    for [a, b] in xs { if a {\n    break } }\n}\n",
 	} {
 		f.Add(s)
 	}
@@ -458,6 +466,14 @@ func FuzzFormat(f *testing.F) {
 		}
 		if !parses(string(out)) {
 			t.Fatalf("an input that parses formats to text that does not:\n%s\nthen:\n%s", text, out)
+		}
+		if a, _ := expanded(text); true {
+			if b, _ := expanded(string(out)); a != b {
+				t.Fatalf("the meaning changed: %s\n%s\nthen:\n%s", firstDiff(a, b), text, out)
+			}
+		}
+		if again, err := Source("input.mk", out); err != nil || string(again) != string(out) {
+			t.Fatalf("not a fixed point (%v):\n%s\nthen:\n%s", err, out, again)
 		}
 	})
 }

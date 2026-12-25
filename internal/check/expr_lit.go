@@ -56,35 +56,9 @@ func (u *unit) staticValue(fe *ast.FieldExpr, h head, want types.TypeID) types.T
 	}
 	switch mb.Kind {
 	case MemberVariant:
-		d, ok := u.c.declOfItem(h.it).(*types.EnumDecl)
-		if !ok || int(mb.Field) >= len(d.Variants) {
-			return types.Poison
-		}
-		v := d.Variants[mb.Field]
-		if len(v.Fields) > 0 {
-			var names []string
-			for _, f := range v.Fields {
-				names = append(names, u.c.cfg.Interner.Str(f.Name))
-			}
-			u.err(diag.E0305, fe.Span(), "`"+u.c.cfg.Interner.Str(v.Name)+"` carries fields; construct it with them").Fact("missing", diag.TextList(names...))
-			return types.Poison
-		}
-		in := u.newInfer(d.Generics, types.NoType)
-		in.item = h.it.ID
-		if ty := u.tab.Get(h.t); !h.open && ty.Kind == types.KNamed {
-			in.preset(0, ty.Args)
-			in.checked = append([]bool(nil), in.bound...)
-		}
-		self := u.tab.Named(h.it.ID, identityArgs(u.tab, d.Generics))
-		if want != types.NoType && want != types.Poison {
-			in.unify(in.at(self), want)
-		}
-		inst, ok := in.finish(fe.Name.Span(), fe.Span())
-		*u.b.use(fe.ID()) = Use{Kind: UseVariant, Item: h.it.ID, Index: mb.Field, Inst: inst}
-		if !ok {
-			return types.Poison
-		}
-		return in.final(self)
+		t := u.variantValue(fe, fe.Name, h, mb.Field, want)
+		u.markGiven(fe, t, want)
+		return t
 	case MemberFunc, MemberImplMethod:
 		it := u.c.cfg.Items.Get(mb.Item)
 		d, ok := u.c.declOfItem(it).(*types.FuncDecl)
@@ -118,6 +92,41 @@ func (u *unit) staticValue(fe *ast.FieldExpr, h head, want types.TypeID) types.T
 		u.typeFieldMiss(fe, h.t)
 	}
 	return types.Poison
+}
+
+// variantValue is variant k of the enum of h as a value at e, `T.Name` or
+// `.Name`: E0305 for one with a payload; a generic enum's arguments come from
+// h's written ones and the expected type.
+func (u *unit) variantValue(e ast.Expr, name *ast.Ident, h head, k uint32, want types.TypeID) types.TypeID {
+	d, ok := u.c.declOfItem(h.it).(*types.EnumDecl)
+	if !ok || int(k) >= len(d.Variants) {
+		return types.Poison
+	}
+	v := d.Variants[k]
+	if len(v.Fields) > 0 {
+		var names []string
+		for _, f := range v.Fields {
+			names = append(names, u.c.cfg.Interner.Str(f.Name))
+		}
+		u.err(diag.E0305, e.Span(), "`"+u.c.cfg.Interner.Str(v.Name)+"` carries fields; construct it with them").Fact("missing", diag.TextList(names...))
+		return types.Poison
+	}
+	in := u.newInfer(d.Generics, types.NoType)
+	in.item = h.it.ID
+	if ty := u.tab.Get(h.t); !h.open && ty.Kind == types.KNamed {
+		in.preset(0, ty.Args)
+		in.checked = append([]bool(nil), in.bound...)
+	}
+	self := u.tab.Named(h.it.ID, identityArgs(u.tab, d.Generics))
+	if want != types.NoType && want != types.Poison {
+		in.unify(in.at(self), want)
+	}
+	inst, ok := in.finish(name.Span(), e.Span())
+	*u.b.use(e.ID()) = Use{Kind: UseVariant, Item: h.it.ID, Index: k, Inst: inst}
+	if !ok {
+		return types.Poison
+	}
+	return in.final(self)
 }
 
 // notValue is E0301 for a name in value position that names a type, an
@@ -356,6 +365,9 @@ func (u *unit) arrayLit(e *ast.ArrayLit, want types.TypeID) types.TypeID {
 				elem, static = u.tab.Get(want).Elem, true
 			}
 		}
+		if sl := u.tab.Get(want); elem == types.NoType && (sl.Kind == types.KSlice || sl.Kind == types.KMutSlice) && u.awaitsEnum(e) {
+			elem = sl.Elem // the missing `&` is the one report
+		}
 	}
 	if len(e.Elems) == 0 {
 		if elem == types.NoType {
@@ -375,7 +387,20 @@ func (u *unit) arrayLit(e *ast.ArrayLit, want types.TypeID) types.TypeID {
 		}
 		return want
 	}
-	for _, x := range e.Elems {
+	// A `.Name` element waits for the first element that has a type.
+	first := -1
+	if elem == types.NoType && u.awaitsEnum(e.Elems[0]) {
+		for i, x := range e.Elems {
+			if !u.awaitsEnum(x) {
+				elem, first = u.expr(x, elem), i
+				break
+			}
+		}
+	}
+	for i, x := range e.Elems {
+		if i == first {
+			continue
+		}
 		t := u.expr(x, elem)
 		if elem == types.NoType {
 			elem = t

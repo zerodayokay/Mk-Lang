@@ -99,6 +99,9 @@ type unit struct {
 	// CPU-backed intrinsics): unconstrained literals default to i32/f32 and
 	// the GPU language subset is enforced.
 	inGPU bool
+	// dotHints are the enums of `.Name` expressions whose expected type is
+	// still open (dotvariant.go hintEnums).
+	dotHints map[ast.NodeID]*types.Item
 	// inContract is set while a requires, ensures or invariant predicate is
 	// checked.
 	inContract bool
@@ -578,6 +581,8 @@ func (u *unit) exprInner(e ast.Expr, want types.TypeID) types.TypeID {
 		return u.call(e, want)
 	case *ast.FieldExpr:
 		return u.fieldExpr(e, want)
+	case *ast.VariantExpr:
+		return u.dotVariant(e, nil, want)
 	case *ast.RecordLit:
 		return u.recordLit(e, want)
 	case *ast.ArrayLit:

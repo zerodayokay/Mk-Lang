@@ -397,12 +397,17 @@ func sanitizeForCursor(text string, off uint32, ca cursorAnalysis, forSig bool) 
 			san := before + insert + after
 			return san, ca.dotOff + 1 + uint32(len(compPlaceholder)/2), true
 		}
-		// Expression position `Foo(c: .` or `c: Color = .` -> replace `.partial` with compPlaceholder.
+		// Expression position `Foo(c: .` or `c: Color = .`: `.` + compPlaceholder,
+		// a variant check types by what the place expects. No statement starts
+		// with a dot, so on a line of its own the placeholder stands alone.
 		before := text[:ca.dotOff]
+		if line := before[strings.LastIndexByte(before, '\n')+1:]; strings.TrimSpace(line) != "" {
+			before += "."
+		}
 		after := text[off:]
 		suffix := closeUnclosedOnLine(before+compPlaceholder, after)
 		san := before + compPlaceholder + suffix + after
-		return san, ca.dotOff + uint32(len(compPlaceholder)/2), true
+		return san, uint32(len(before) + len(compPlaceholder)/2), true
 
 	case curConstructOrCall:
 		if ca.hasDotDot {
@@ -852,6 +857,11 @@ func (s *Session) expectedTypeAt(m *modNode, fi *resolve.FileInfo, b *checker.Bo
 	for i := len(chain) - 1; i >= 0; i-- {
 		switch n := chain[i].(type) {
 		case *ast.MatchStmt:
+			if i+2 < len(chain) {
+				if _, ok := chain[i+2].(*ast.Block); ok {
+					continue // in an arm's body, which says nothing of patterns
+				}
+			}
 			if n.X != nil {
 				if t, _, _ := s.bodyLookup(b, n.X.ID()); t != types.NoType && t != types.Poison {
 					return s.derefType(t)
@@ -989,6 +999,20 @@ func (s *Session) ctorTargetForCall(fi *resolve.FileInfo, b *checker.Body, ce *a
 				it := s.w.items.Get(id)
 				if it.Kind == types.KindStruct || it.Kind == types.KindError {
 					return id, -1, args, true
+				}
+			}
+		}
+	}
+	if ve, ok := ce.Fun.(*ast.VariantExpr); ok && ve.Name != nil && b != nil {
+		// `.Rect(` with fields missing: the call's type is the expected enum.
+		if t, _, _ := s.bodyLookup(b, ce.ID()); t != types.NoType && t != types.Poison {
+			if id, args, ok := s.unwrapNamedType(s.derefType(t)); ok {
+				if ed, ok := s.w.items.Get(id).Decl.(*types.EnumDecl); ok {
+					for vi, v := range ed.Variants {
+						if v.Name == ve.Name.Name {
+							return id, vi, args, true
+						}
+					}
 				}
 			}
 		}
