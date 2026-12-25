@@ -26,6 +26,7 @@ import (
 
 	"mk/internal/iface"
 	"mk/internal/mir"
+	"mk/internal/source"
 	"mk/internal/types"
 )
 
@@ -59,6 +60,9 @@ type Env interface {
 	// OnerrRuns is borrow's resolution of the OnerrGuard ending block b of
 	// item's generic body (borrow.Facts): true runs the onerr body.
 	OnerrRuns(item types.ItemID, b mir.BlockID) bool
+	// SitePos is the path and the line and column that the site of a std.rt
+	// hook called at sp names, sp of a file.
+	SitePos(sp source.Span) (path string, at source.LineCol)
 	// RuntimeEntry finds a std function codegen calls by stable key.
 	RuntimeEntry(key types.Key) (types.ItemID, bool)
 	// Hasher and World give mono the incremental cache's InstanceName and

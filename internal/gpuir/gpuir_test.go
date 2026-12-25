@@ -146,17 +146,18 @@ type testMonoEnv struct {
 	insts  *mono.Instances
 }
 
-func (e *testMonoEnv) Table() *types.Table                         { return e.tab }
-func (e *testMonoEnv) Items() *types.Items                         { return e.items }
-func (e *testMonoEnv) Consts() *types.ConstTable                   { return e.consts }
-func (e *testMonoEnv) Interner() *source.Interner                  { return e.in }
-func (e *testMonoEnv) Body(id types.ItemID) *mir.Body              { return e.bodies[id] }
-func (e *testMonoEnv) Layout(t types.TypeID) *types.Layout         { l := e.c.Layout(t); return &l }
-func (e *testMonoEnv) OnerrRuns(types.ItemID, mir.BlockID) bool    { return false }
-func (e *testMonoEnv) RuntimeEntry(types.Key) (types.ItemID, bool) { return types.NoItem, false }
-func (e *testMonoEnv) Hasher() *iface.Hasher                       { return e.h }
-func (e *testMonoEnv) World() iface.World                          { return e }
-func (e *testMonoEnv) Part(types.Read) (source.Hash, bool)         { return source.Hash{}, false }
+func (e *testMonoEnv) Table() *types.Table                          { return e.tab }
+func (e *testMonoEnv) Items() *types.Items                          { return e.items }
+func (e *testMonoEnv) Consts() *types.ConstTable                    { return e.consts }
+func (e *testMonoEnv) Interner() *source.Interner                   { return e.in }
+func (e *testMonoEnv) Body(id types.ItemID) *mir.Body               { return e.bodies[id] }
+func (e *testMonoEnv) Layout(t types.TypeID) *types.Layout          { l := e.c.Layout(t); return &l }
+func (e *testMonoEnv) OnerrRuns(types.ItemID, mir.BlockID) bool     { return false }
+func (e *testMonoEnv) SitePos(source.Span) (string, source.LineCol) { return "", source.LineCol{} }
+func (e *testMonoEnv) RuntimeEntry(types.Key) (types.ItemID, bool)  { return types.NoItem, false }
+func (e *testMonoEnv) Hasher() *iface.Hasher                        { return e.h }
+func (e *testMonoEnv) World() iface.World                           { return e }
+func (e *testMonoEnv) Part(types.Read) (source.Hash, bool)          { return source.Hash{}, false }
 func (e *testMonoEnv) ImplMethod(types.ItemID, uint32, types.TypeID) (types.ItemID, []types.GenericArg, bool) {
 	return types.NoItem, nil, false
 }

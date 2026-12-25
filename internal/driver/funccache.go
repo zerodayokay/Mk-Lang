@@ -147,7 +147,7 @@ func (b *build) funcPrefix(m *modNode, it *types.Item) (source.Hash, bool) {
 		}
 		imps = append(imps, [2]string{b.w.in.Str(bd.Name), to})
 	}
-	c := source.NewHasher("mk.driver.funcctx.v7")
+	c := source.NewHasher("mk.driver.funcctx.v8")
 	c.Hash(fc.ctx)
 	c.String(m.path)
 	c.Bool(m.std)
@@ -159,9 +159,6 @@ func (b *build) funcPrefix(m *modNode, it *types.Item) (source.Hash, bool) {
 	c.Bool(m.seesCore)
 	for _, f := range m.files {
 		c.String(f.src.Path)
-		// The site path is in the lowered body (a trace site's file,
-		// lower.Config.SitePath), so it is in the key.
-		c.String(b.w.sitePath(f.src.ID))
 		c.Bool(f.bodiless)
 		c.Bool(f.prelude)
 	}

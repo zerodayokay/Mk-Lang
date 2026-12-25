@@ -12071,7 +12071,7 @@ panic: assert at main.mk:4:5: name == "bob"
 ```
 
 - The condition stands on one line, whatever its layout in the source, without its comments, and cut with `...` when it is long. The arms of a `match` or an `if` are written `{ ... }`.
-- The sides are shown for `==`, `!=`, `<`, `<=`, `>` and `>=` when their type has a `Format`. A `str` and a `char` are quoted. A newline or another control character is written as its escape, and a long value is cut with `...`. An enum without a `Format`, `a && b` and a call have the condition alone.
+- The sides are shown for `==`, `!=`, `<`, `<=`, `>` and `>=` when their type has a `Format`. A `str` and a `char` are quoted. A newline, another control character or one that turns the text's direction is written as its escape, and a long value is cut with `...`. An enum without a `Format`, `a && b` and a call have the condition alone.
 - Each side is evaluated once, before the comparison, and the report shows those values. An `Assert` that holds runs nothing more than its condition, and none of this counts as an effect of the function: `nosuspend` and `noalloc` functions may assert.
 - A release build prints the site alone, `panic: assert at main.mk:4:5`, and its executable holds neither the text nor the formatting. So do a freestanding program and the modules std's runtime is built from. A message a user must see is `Panic(msg)`.
 - If a `Format` panics while it writes a side, the first line is already out, and the status is still 101.

@@ -64,6 +64,9 @@ func (w *world) OnerrRuns(item types.ItemID, b mir.BlockID) bool {
 	}
 	return true
 }
+func (w *world) SitePos(sp source.Span) (string, source.LineCol) {
+	return "m/a.mk", source.LineCol{Line: sp.Start + 1, Col: 7}
+}
 func (w *world) RuntimeEntry(k types.Key) (types.ItemID, bool) {
 	return w.items.ByKey(k)
 }

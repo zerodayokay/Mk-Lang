@@ -58,11 +58,12 @@ func (bl *builder) resolveAssert(blk *mir.Block, t *mir.Terminator) {
 	if p := &b.Blocks[t.Target].Term; p.Kind == mir.TermPanic {
 		*p = mir.Terminator{Kind: mir.TermUnreachable, Span: p.Span}
 	}
+	bl.placeSite(t)
 }
 
 // needsRewrite reports whether a non-generic body still holds a construct
-// mono resolves per instance: an onerr guard, an Assert's hook
-// call, or in release a contract check or trace hook call.
+// mono resolves per instance: an onerr guard, a trace or Assert hook call,
+// or in release a contract check.
 func (bl *builder) needsRewrite() bool {
 	if bl.sig != nil && (bl.sig.IsGPU() || bl.sig.IsShader()) {
 		return true
@@ -82,7 +83,7 @@ func (bl *builder) needsRewrite() bool {
 			if t.Callee.Kind == mir.CallDirect && bl.freeCallOf(t.Callee.Fn.Item) != freeNone {
 				return true // HasFree (release.go)
 			}
-			if t.Callee.Kind == mir.CallDirect && (bl.assertHook(t.Callee.Fn.Item) ||
+			if t.Callee.Kind == mir.CallDirect && (bl.siteHook(t.Callee.Fn.Item) ||
 				bl.opt.Profile == types.Release && bl.droppedInRelease(t.Callee.Fn.Item) != dropNone) {
 				return true
 			}
@@ -256,7 +257,13 @@ func (bl *builder) resolve() bool {
 				bl.resolveAssert(blk, t)
 				continue
 			}
-			if bl.opt.Profile != types.Release || t.Callee.Kind != mir.CallDirect {
+			if t.Callee.Kind != mir.CallDirect {
+				continue
+			}
+			if bl.opt.Profile != types.Release {
+				if bl.siteHook(t.Callee.Fn.Item) {
+					bl.placeSite(t)
+				}
 				continue
 			}
 			switch bl.droppedInRelease(t.Callee.Fn.Item) {

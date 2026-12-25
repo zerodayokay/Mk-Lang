@@ -104,26 +104,23 @@ K(): int {
 	if strings.Contains(l.print("K"), "std.rt.Trace") {
 		t.Fatalf("K has no error return:\n%s", l.print("K"))
 	}
-	// The site: F's `fail Bad` at 5:3 of m's file.
+	// The Site is empty: the body is cached and its lines move, so mono
+	// writes the position (internal/mono hooksite.go).
 	body := l.body("F")
 	found := false
 	for _, bk := range body.Blocks {
 		tm := bk.Term
-		if tm.Kind != mir.TermCall || tm.Callee.Kind != mir.CallDirect {
-			continue
-		}
-		if w.items.Get(tm.Callee.Fn.Item).Key.String() != "std.rt.TraceFail" {
+		if tm.Kind != mir.TermCall || tm.Callee.Kind != mir.CallDirect || w.items.Get(tm.Callee.Fn.Item).Key.String() != "std.rt.TraceFail" {
 			continue
 		}
 		found = true
-		arg := body.Args[tm.Args.Start]
-		ref := w.consts.Get(arg.Operand.Const)
+		ref := w.consts.Get(body.Args[tm.Args.Start].Operand.Const)
 		site := w.consts.Get(ref.Relocs[0].Data)
-		if file := w.consts.Get(site.Relocs[0].Data); string(file.Bytes) != w.sm.File(body.Spans[0].File).Path || types.LoadUint(site.Bytes[8:], 8) != uint64(len(file.Bytes)) {
-			t.Errorf("site file %q, want %q", file.Bytes, w.sm.File(body.Spans[0].File).Path)
+		if types.LoadUint(site.Bytes[8:], 8) != 0 || types.LoadUint(site.Bytes[16:], 8) != 0 {
+			t.Errorf("a lowered body holds a position: %x", site.Bytes)
 		}
-		if line, col := types.LoadUint(site.Bytes[16:], 4), types.LoadUint(site.Bytes[20:], 4); line != 5 || col != 3 {
-			t.Errorf("site %d:%d, want 5:3", line, col)
+		if at := w.lc(body.Spans[tm.Span]); !strings.HasSuffix(at, "5:3") {
+			t.Errorf("the call's span is %s, want 5:3", at)
 		}
 	}
 	if !found {
