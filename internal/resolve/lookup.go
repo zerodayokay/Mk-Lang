@@ -17,6 +17,7 @@
 package resolve
 
 import (
+	"slices"
 	"strings"
 
 	"mk/internal/ast"
@@ -127,7 +128,13 @@ func (w *walker) recordReads(sym source.Symbol, h hit, found bool) {
 }
 
 // read records a read on the current item.
-func (w *walker) read(r types.Read) { w.rec.info.Reads.Add(r) }
+func (w *walker) read(r types.Read) {
+	if w.hole != nil {
+		w.hole.Reads.Add(r)
+		return
+	}
+	w.rec.info.Reads.Add(r)
+}
 
 // name resolves one bare name at pos p and records its Ref on the ident.
 func (w *walker) name(id *ast.Ident, p pos) Ref {
@@ -137,7 +144,7 @@ func (w *walker) name(id *ast.Ident, p pos) Ref {
 	w.setOrigin(id)
 	defer w.clearOrigin()
 	if r, ok := w.pinned(id); ok {
-		w.fs.setRef(id.ID(), r)
+		w.setRef(id.ID(), r)
 		return r
 	}
 	h, ok := w.find(id.Name)
@@ -165,7 +172,7 @@ func (w *walker) name(id *ast.Ident, p pos) Ref {
 	default:
 		r = w.miss(id, p, ast.NoNode)
 	}
-	w.fs.setRef(id.ID(), r)
+	w.setRef(id.ID(), r)
 	return r
 }
 
@@ -178,7 +185,11 @@ func (w *walker) name(id *ast.Ident, p pos) Ref {
 func (w *walker) useLocal(id *ast.Ident, h hit) Ref {
 	sc := h.local
 	b := w.bodies[sc.body]
-	b.body.Locals[sc.local].Used = true
+	if w.hole != nil {
+		w.mention(h.ref)
+	} else {
+		b.body.Locals[sc.local].Used = true
+	}
 	lit := w.innermostLiteral()
 	if lit == nil || sc.body >= lit.base {
 		return h.ref
@@ -236,7 +247,7 @@ func (w *walker) useField(id *ast.Ident, h hit) Ref {
 func (w *walker) captureChain(name source.Symbol, at source.Span, use ast.NodeID, first int, of Ref, constFn bool, fieldsLoop func(*litFrame) bool) Ref {
 	var outer *litFrame
 	for _, f := range w.lits[first:] {
-		c := Capture{Name: name, Of: of, First: at, ConstFn: constFn,
+		c := Capture{Name: name, Of: of, First: at, ConstFn: constFn, Soft: w.hole != nil,
 			FieldsLoop: fieldsLoop != nil && fieldsLoop(f)}
 		i, isNew := f.capture(c)
 		if outer != nil && isNew {
@@ -247,9 +258,12 @@ func (w *walker) captureChain(name source.Symbol, at source.Span, use ast.NodeID
 		of = Ref{Kind: RefCapture, Segs: 1, A: i, B: uint32(f.rec.item.ID)}
 		outer = f
 	}
+	if w.hole != nil && !slices.Contains(w.hole.Captures, name) {
+		w.hole.Captures = append(w.hole.Captures, name)
+	}
 	if use != ast.NoNode {
 		lit := w.innermostLiteral()
-		lit.uses = append(lit.uses, use)
+		lit.uses = append(lit.uses, captureUse{use, w.hole})
 	}
 	return of
 }
@@ -274,14 +288,23 @@ func (w *walker) useBinding(i int) {
 	if w.origin.Kind == NameLiteral {
 		return
 	}
+	if w.hole != nil {
+		w.hole.imports = append(w.hole.imports, i)
+		return
+	}
 	if i < len(w.t.used) {
 		w.t.used[i] = true
 	}
 }
 
 // report adds a diagnostic of the current task, grouping a repeated
-// spelling's unknown-name diagnostics under the first.
+// spelling's unknown-name diagnostics under the first. A hole's wait in its
+// HoleLit.
 func (w *walker) report(d *diag.Diagnostic, sym source.Symbol) {
+	if w.hole != nil {
+		w.hole.Diags = append(w.hole.Diags, d)
+		return
+	}
 	if sym.IsValid() && (d.Code == diag.E0201 || d.Code == diag.E1209 || d.Code == diag.E1221) {
 		k := causeKey{item: w.rec.item.ID, code: d.Code, sym: sym}
 		if first, ok := w.causes[k]; ok {
@@ -304,7 +327,11 @@ type causeKey struct {
 func (w *walker) miss(id *ast.Ident, p pos, holder ast.NodeID) Ref {
 	f := Fold(w.m.str(id.Name))
 	if w.m.missesPend() {
-		w.t.pending = append(w.t.pending, pendingName{file: w.fs.idx, node: id.ID(), id: id, pos: p, item: w.rec, folded: w.localCandidates(p, f)})
+		local := w.localCandidates(p, f)
+		if w.hole != nil && len(local) == 1 {
+			w.mention(local[0].ref) // what the miss may settle to
+		}
+		w.t.pending = append(w.t.pending, pendingName{file: w.fs.idx, node: id.ID(), id: id, pos: p, item: w.rec, folded: local, hole: w.hole})
 		return Ref{Kind: RefPending, Segs: 1}
 	}
 	return w.missWith(id, p, w.localCandidates(p, f))
@@ -399,7 +426,11 @@ func (w *walker) foldedMatch(id *ast.Ident, p pos, c candidate) Ref {
 	}
 	switch c.ref.Kind {
 	case RefLocal, RefParam:
-		w.markUsed(c.ref)
+		if w.hole != nil {
+			w.mention(c.ref)
+		} else {
+			w.markUsed(c.ref)
+		}
 	case RefModule:
 		w.useBinding(c.binding)
 	}

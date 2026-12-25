@@ -62,6 +62,8 @@ type walker struct {
 	// origin is the NameOrigin of the token being resolved in generated
 	// code; zero elsewhere.
 	origin NameOrigin
+	// hole is the string literal whose hole is being walked, nil elsewhere.
+	hole *HoleLit
 }
 
 // scoped is one local on the stack.
@@ -106,6 +108,8 @@ type bodyFrame struct {
 	// span of its name (E0208 and its fix).
 	binds []ast.Stmt
 	at    []source.Span
+	// mentions are the holes that name each local.
+	mentions map[LocalID][]HoleUse
 	// labelBase is where this body's labels start: labels never cross a
 	// literal.
 	labelBase int
@@ -126,8 +130,15 @@ type litFrame struct {
 	index map[source.Symbol]int
 	// uses are the nodes whose Ref is a RefCapture into this frame, with a
 	// provisional A; inner are the inner literals whose Capture.Of is.
-	uses  []ast.NodeID
+	uses  []captureUse
 	inner []innerCap
+}
+
+// captureUse is a node that uses a capture, and the literal whose hole it is
+// in, nil for one of the code.
+type captureUse struct {
+	node ast.NodeID
+	hole *HoleLit
 }
 
 // innerCap is an inner literal's capture of name, whose Of points into the
@@ -138,12 +149,16 @@ type innerCap struct {
 }
 
 // capture adds c to the frame if its name is new and returns the name's
-// provisional index, and whether it was new.
+// provisional index, and whether it was new. A use in the code makes a Soft
+// entry a capture like any other.
 func (l *litFrame) capture(c Capture) (uint32, bool) {
 	if l.index == nil {
 		l.index = map[source.Symbol]int{}
 	}
 	if i, ok := l.index[c.Name]; ok {
+		if old := &l.caps[i]; old.Soft && !c.Soft {
+			old.Soft, old.First = false, c.First
+		}
 		return uint32(i), false
 	}
 	l.index[c.Name] = len(l.caps)
@@ -230,7 +245,7 @@ func (w *walker) declareLocal(id *ast.Ident, kind LocalKind, isVar bool, stmt as
 		// else handler inside a gen line's arguments, whose parse or
 		// check error is reported elsewhere.
 		if id != nil {
-			w.fs.setRef(id.ID(), poisonRef)
+			w.setRef(id.ID(), poisonRef)
 		}
 		return 0
 	}
@@ -258,7 +273,7 @@ func (w *walker) declareLocal(id *ast.Ident, kind LocalKind, isVar bool, stmt as
 	f.binds = append(f.binds, stmt)
 	f.at = append(f.at, id.Span())
 	w.locals = append(w.locals, scoped{sym: id.Name, fold: fold, local: lid, body: len(w.bodies) - 1, at: id.Span()})
-	w.fs.setRef(id.ID(), w.localRef(lid))
+	w.setRef(id.ID(), w.localRef(lid))
 	if shadow != nil {
 		if pattern && (constParam || !IsSnake(name)) {
 			shadow.Alt("compare with the value in an `if`, or rename the binding")
@@ -372,7 +387,7 @@ func (w *walker) declareParam(id *ast.Ident, isVar, isConst bool, typ ast.Type) 
 		return
 	}
 	if !declarable(id.Name) {
-		w.fs.setRef(id.ID(), poisonRef)
+		w.setRef(id.ID(), poisonRef)
 		// keep the numbering: a parameter is local i whatever its name
 		f := w.bodies[len(w.bodies)-1]
 		f.body.Locals = append(f.body.Locals, Local{Name: id.Name, Decl: id.ID(), Kind: LocalParam, Var: isVar, Const: isConst, Used: true})
@@ -401,7 +416,7 @@ func (w *walker) declareParam(id *ast.Ident, isVar, isConst bool, typ ast.Type) 
 	f.binds = append(f.binds, nil)
 	f.at = append(f.at, id.Span())
 	w.locals = append(w.locals, scoped{sym: id.Name, fold: fold, local: lid, body: len(w.bodies) - 1, at: id.Span(), constFn: isConst && isFnType(typ)})
-	w.fs.setRef(id.ID(), w.localRef(lid))
+	w.setRef(id.ID(), w.localRef(lid))
 	if shadow != nil {
 		w.renameFix(shadow, id, name, lid, twin)
 	}
@@ -472,7 +487,7 @@ func (w *walker) literal(lit *ast.FnLit) {
 	var r *itemRec
 	if id, ok := w.m.s.cfg.Items.ByKey(key); ok && w.m.byID[id] != nil {
 		r = w.m.byID[id] // a re-resolved task keeps its literals (Settle)
-		r.info.Literals = nil
+		r.info.Literals, r.info.Holes, r.info.HeldUnused = nil, nil, nil
 		r.litN = 0
 		r.info.Reads = types.ReadSet{}
 	} else {
@@ -482,7 +497,7 @@ func (w *walker) literal(lit *ast.FnLit) {
 		w.t.literals = append(w.t.literals, r)
 	}
 	parent.info.Literals = append(parent.info.Literals, r.item.ID)
-	w.fs.setRef(lit.ID(), itemRef(r.item.ID))
+	w.setRef(lit.ID(), itemRef(r.item.ID))
 	w.rec = r
 	w.pushBody(r, true)
 	frame := &litFrame{rec: r, base: len(w.bodies) - 1, loops: len(w.fieldsLoops)}
@@ -534,9 +549,20 @@ func (w *walker) closeCaptures(f *litFrame) {
 		sorted[k] = f.caps[old]
 	}
 	refs := w.fs.fi.Refs
-	for _, n := range f.uses {
-		if int(n) < len(refs) && refs[n].Kind == RefCapture && refs[n].B == uint32(f.rec.item.ID) && int(refs[n].A) < len(newIdx) {
-			refs[n].A = newIdx[refs[n].A]
+	for _, u := range f.uses {
+		var r Ref
+		if u.hole != nil {
+			r = u.hole.Ref(u.node)
+		} else if int(u.node) < len(refs) {
+			r = refs[u.node]
+		}
+		if r.Kind == RefCapture && r.B == uint32(f.rec.item.ID) && int(r.A) < len(newIdx) {
+			r.A = newIdx[r.A]
+			if u.hole != nil {
+				u.hole.set(u.node, r)
+			} else {
+				refs[u.node] = r
+			}
 		}
 	}
 	for _, ic := range f.inner {
@@ -579,6 +605,10 @@ func (w *walker) unusedLocals(f *bodyFrame) {
 			// `else e { }` with e unused: delete ` e`, the handler then
 			// binds nothing.
 			d.Fix(diag.Fix{Class: diag.Proven, Edits: []diag.Edit{{Span: withSpaceBefore(w.fs.fi.File, at)}}, Why: "the handler does not use the error"})
+		}
+		if uses := f.mentions[LocalID(i)]; len(uses) > 0 {
+			f.rec.info.HeldUnused = append(f.rec.info.HeldUnused, HeldUnused{d, uses})
+			continue
 		}
 		w.t.diags = append(w.t.diags, d)
 	}

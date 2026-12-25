@@ -23,7 +23,11 @@ import (
 
 // habit marks a diagnostic of the current task as a habit, merged per line
 // when the task ends.
-func (w *walker) habit(d *diag.Diagnostic) { w.t.habits = append(w.t.habits, d) }
+func (w *walker) habit(d *diag.Diagnostic) {
+	if w.hole == nil { // a hole's stays by itself, in its HoleLit
+		w.t.habits = append(w.t.habits, d)
+	}
+}
 
 // mergeHabits merges the habit diagnostics among ds per (file, line): the
 // leftmost stays, with facts habits and target, the proven edits and the

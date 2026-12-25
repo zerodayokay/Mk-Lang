@@ -189,6 +189,8 @@ type pendingName struct {
 	argsNode   ast.NodeID
 	argsCovers int
 	pathType   bool
+	// hole is the string literal whose hole the name is in, nil elsewhere.
+	hole *HoleLit
 }
 
 // candidate is one entry the folded fallback may offer.
