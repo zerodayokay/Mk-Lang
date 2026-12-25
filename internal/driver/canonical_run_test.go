@@ -46,10 +46,10 @@ func TestCanonicalVersionGate(t *testing.T) {
 		t.Fatalf("%v %+v", err, res)
 	}
 	wantLines(t, read("lib.mk"), "    n := o else { return 0 }\n    return n + xs[i]\n")
-	if len(res.Held) != 1 || res.Held[0] != (HeldRound{Phase: "else-jump", Needs: "0.14", Places: 1}) {
+	if len(res.Held) != 1 || res.Held[0] != (HeldRound{Phase: layoutPhase, Needs: "0.14", Places: 1}) {
 		t.Errorf("held: %+v", res.Held)
 	}
-	if got := HeldText(res.Held); !strings.Contains(got, "else-jump (1 place); `mk fix --canonical --mk 0.14` raises") {
+	if got := HeldText(res.Held); !strings.Contains(got, "format (1 file); `mk fix --canonical --mk 0.14` raises") {
 		t.Errorf("held text: %s", got)
 	}
 	for _, bad := range []struct{ to, want string }{

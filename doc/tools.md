@@ -202,7 +202,7 @@ mk fix
 | Flag | Does |
 |---|---|
 | `--dry-run` | Compute the chain and write nothing |
-| `--canonical` | Then apply the rewrites of [the style guide](style.md) (`value-arm`, `field-shorthand`, `reborrow`, `zero-init`, `deref-field`, `index-cast`, `unused-param`, `else-jump`, `for-bind`, `for-in`, `error-format`, `manifest-empty`, and short-form `Print`/`Fmt`), each kept only if the package still checks clean, and lay the files out as `mk fmt` does |
+| `--canonical` | Then apply the rewrites of [the style guide](style.md) (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `error-format`, `manifest-empty`, and short-form `Print`/`Fmt`), each kept only if the package still checks clean, and lay the files out as `mk fmt` does |
 | `--mk version` | With `--canonical`: raise the `mk` of `pkg.mk` to this version first, so the rounds may write its forms. Comments in the manifest stay |
 | `--all-targets` | With `--canonical`: run once for each operating system the manifest selects modules for. Not with `--json` |
 | `--std module` | Rewrite the standard library's own files of this module and those under it (`std` for all of it), test blocks included, in the tree `MK_STD` names. Takes no path |

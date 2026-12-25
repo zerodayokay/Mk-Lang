@@ -17,13 +17,17 @@ mk fmt --check       # list unformatted files, change nothing
 | Rule | What it asks for | `mk fix` round |
 |---|---|---|
 | Value arm | A value chosen by a branch is a value arm, `x := if c { a } else { b }`, not a local declared and then assigned in each arm | `value-arm` |
-| Field shorthand | A struct, enum variant, error, or record field whose value is a single identifier with the same name uses shorthand: `Point(x, y)`, not `Point(x: x, y: y)` | `field-shorthand` |
+| Field shorthand | A struct, enum variant, error, or record field whose value is a single identifier with the same name uses shorthand: `Point(x, y)`, not `Point(x: x, y: y)` | `mk fmt`, from `mk` 0.14 |
+| Variant of a known enum | Where the enum is known, the variant stands alone: `c == .Red`, `Draw(.Circle(r: 2))`. A value alone on its line in a block keeps the full name, since no statement starts with a dot. An import nothing else uses goes too | `dot-variant`, from `mk` 0.16 |
 | Direct reborrowing | Where a concrete reference or slice type is expected, drop the redundant `*` in `&*e` / `mut *e` and write `&e` / `mut e` (keeping `*` on raw pointers and inferred generic calls like `Swap(mut *a, mut *b)`) | `reborrow` |
 | Universe `Zero` | Use universe `Zero[T]()` / `Zero()` instead of `std.mem.Zeroed[T]()` (when `mem` is still used elsewhere in the file so the import stays live) | `zero-init` |
 | Field through a reference | A reference is followed by itself: `p.f` and `p.M()`, not `(*p).f` and `(*p).M()`. A raw pointer keeps its `*` | `deref-field` |
 | Index of any integer type | An index and a slice bound take every integer type: `xs[i]`, not `xs[int(i)]`. A method that takes an `int`, as `m.At(int(i))`, keeps the conversion, and so does `Cast[int](i)`, which checks | `index-cast` |
 | Unused parameter | A parameter needs no use, so there is no `_ = p` for one. A discard with a comment beside or above it stays | `unused-param` |
-| Single-statement `else` jump | A single-line `else { return|fail|break|continue ... }` without comments drops its braces: `else return`, `else e fail ...`, `else break`, `else continue` (when the line fits in 100 columns and introduces no parse ambiguity) | `else-jump` |
+| Single-statement `else` jump | A single-line `else { return|fail|break|continue ... }` without comments drops its braces: `else return`, `else e fail ...`, `else break`, `else continue` (when the line fits in 100 columns and introduces no parse ambiguity) | `mk fmt`, from `mk` 0.14 |
+| Try block | Three or more lines in a row that begin with `try`, or assign from a call that does, and bind no name stand in one `try { }`; fewer do not | `mk fmt`, from `mk` 0.16 |
+| Joined condition | An `if` that holds nothing but another `if` is one condition: `if a && b { ... }`, or `if a, x := b { ... }` when a part binds a name | `mk fmt`, from `mk` 0.16 |
+| One-line guard | An `if` without an `else` whose body is one `return`, `fail`, `break` or `continue` is one line when it fits: `if n == 0 { return none }` | `mk fmt` |
 | Optional-binding loop | `for { x := opt else break; ... }` over a `?T` becomes `for x := opt { ... }` (when single-line, within 100 columns, and `opt` holds no `break` or `continue` of the loop, since the head is outside it) | `for-bind` |
 | For over an iterator | A loop over an iterator is `for x in e`, not `var it := e` and `for x := it.Next()`, when `it` is used nowhere else. A record, struct, or array payload is destructured in the loop head | `for-in` |
 | Default with else | A default is `e else { v }`. There is no `Or` method | the fix of E0207 |
@@ -32,7 +36,7 @@ mk fmt --check       # list unformatted files, change nothing
 | Errors print themselves | An error that is matched only to print it is printed with a `{e}` hole | `error-format` |
 | Layout | Four spaces, one statement a line, braces on the line they open, 100-column wrapping for long signatures and multi-element lists, trailing commas on multi-line lists (omitted on single-line lists and after `..` / `..zero` / `...`) | `mk fmt` |
 
-The value-arm round applies when every arm assigns only that local and nothing else assigns it. The canonical rounds run in order (`value-arm`, `field-shorthand`, `reborrow`, `zero-init`, `deref-field`, `index-cast`, `unused-param`, `else-jump`, `for-bind`, `for-in`, `error-format`, `manifest-empty`) so one `mk fix --canonical` reaches a fixed point. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
+The value-arm round applies when every arm assigns only that local and nothing else assigns it. The canonical rounds run in order (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `error-format`, `manifest-empty`) then `mk fmt`, and again while anything changes, so one `mk fix --canonical` reaches a fixed point. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
 
 ```mk
 // verdict: ok

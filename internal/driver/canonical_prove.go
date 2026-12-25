@@ -20,6 +20,7 @@ package driver
 import (
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"mk/internal/mir"
@@ -118,7 +119,10 @@ type prover struct {
 	items itemIndex
 	same  bool
 	want  map[itemRef]bool
-	was   map[itemRef]string // the normal forms before the pass, under same
+	// joined names one declaration for all those that one candidate edits:
+	// they are kept or refused together.
+	joined map[itemRef]itemRef
+	was    map[itemRef]string // the normal forms before the pass, under same
 	// queue holds each declaration's sets still to try, the next one last.
 	queue map[itemRef][][]fixCand
 	kept  []fixCand
@@ -143,9 +147,10 @@ func (r *canonicalRun) prove(cands []fixCand, same bool) ([]fixCand, error) {
 	pv := &prover{r: r, text: r.ov.snapshot(), items: r.cur.itemIndex(r.res, r.ov), same: same,
 		want: map[itemRef]bool{}, queue: map[itemRef][][]fixCand{}, at: -1}
 	pv.recheck = pv.try
+	pv.join(cands)
 	for _, c := range cands {
 		ref, _ := pv.items.at(c.path, c.edits[0].Span.Start) // a file with no index (pkg.mk) is one declaration
-		pv.want[ref] = true
+		ref = pv.lead(ref)
 		if pv.queue[ref] == nil {
 			pv.queue[ref] = [][]fixCand{nil}
 		}
@@ -182,6 +187,33 @@ func (r *canonicalRun) prove(cands []fixCand, same bool) ([]fixCand, error) {
 		}
 	}
 	return pv.kept, nil
+}
+
+// join marks the declarations the candidates edit, and joins those of one
+// candidate.
+func (pv *prover) join(cands []fixCand) {
+	pv.joined = map[itemRef]itemRef{}
+	for _, c := range cands {
+		first, _ := pv.items.at(c.path, c.edits[0].Span.Start)
+		for _, e := range c.edits {
+			ref, _ := pv.items.at(c.path, e.Span.Start)
+			pv.want[ref] = true
+			if a, b := pv.lead(first), pv.lead(ref); a != b {
+				pv.joined[b] = a
+			}
+		}
+	}
+}
+
+// lead is the declaration that stands for ref.
+func (pv *prover) lead(ref itemRef) itemRef {
+	for {
+		to, ok := pv.joined[ref]
+		if !ok {
+			return ref
+		}
+		ref = to
+	}
 }
 
 // solve decides the sets of refs.
@@ -230,13 +262,15 @@ func (pv *prover) solve(refs []itemRef) error {
 }
 
 // halve replaces the declaration's set on trial by its halves, or drops it
-// when it is one candidate.
+// when it is one candidate with no parts.
 func (pv *prover) halve(ref itemRef) {
 	q := pv.queue[ref]
 	set := q[len(q)-1]
 	q = q[:len(q)-1]
 	if len(set) > 1 {
 		q = append(q, set[len(set)/2:], set[:len(set)/2])
+	} else if len(set[0].parts) > 0 {
+		q = append(q, set[0].parts)
 	}
 	pv.queue[ref] = q
 }
@@ -251,15 +285,20 @@ func (pv *prover) try(set []fixCand) (bad map[itemRef]bool, blind bool, err erro
 	if err != nil {
 		return nil, false, err
 	}
+	why := "" // the first reason, for the progress line
 	defer func() {
-		pv.r.say("  recheck %d: %d edits, %d declarations refused", pv.tries, len(set), len(bad))
+		pv.r.say("  recheck %d: %d edits, %d declarations refused%s", pv.tries, len(set), len(bad), why)
 	}()
 	bad = map[itemRef]bool{}
 	now := pv.items.after(set)
+	if len(res.Report.Diags) > 0 {
+		d := res.Report.Diags[0].Diag
+		why = ": " + posText(res, d.At) + " " + d.Code.String()
+	}
 	for _, e := range res.Report.Diags {
 		path := ns.osPath(res.Sources, e.Diag.At.File, pv.r.ov)
 		if ref, ok := now.at(path, e.Diag.At.Start); ok {
-			bad[ref] = true
+			bad[pv.lead(ref)] = true
 		} else {
 			blind = true
 		}
@@ -269,7 +308,10 @@ func (pv *prover) try(set []fixCand) (bad map[itemRef]bool, blind bool, err erro
 			is := ns.bodiesOf(res, pv.r.ov, now, pv.want)
 			for ref := range pv.want {
 				if is[ref] != pv.was[ref] {
-					bad[ref] = true
+					bad[pv.lead(ref)] = true
+					if l, _ := lineColOf(pv.text[ref.path], pv.items[ref.path][max(ref.n, 0)]); why == "" {
+						why = ": " + ref.path + ":" + strconv.Itoa(l) + " would do something else"
+					}
 				}
 			}
 		}

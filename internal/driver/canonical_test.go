@@ -53,6 +53,17 @@ func canonicalFix(t *testing.T, src string) (string, []FixRound) {
 	return string(got), res.Rounds
 }
 
+// laidOut is src as mk fmt writes it, for a test of what a round leaves as it
+// is: formatting is then no round of its own.
+func laidOut(t *testing.T, src string) string {
+	t.Helper()
+	out, err := format.Source("main.mk", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
 func wantLines(t *testing.T, got string, want ...string) {
 	t.Helper()
 	for _, w := range want {
@@ -169,7 +180,7 @@ Sum(k: int): int {
     return total
 }
 `
-	got, rounds := canonicalFix(t, src)
+	got, rounds := canonicalFix(t, laidOut(t, src))
 	if len(rounds) != 1 || rounds[0].Phase != "for-in" || len(rounds[0].Applied) != 1 {
 		t.Fatalf("rounds %+v\n%s", rounds, got)
 	}
@@ -199,7 +210,9 @@ Pick(xs: []int): int {
 	got, rounds := canonicalFix(t, src)
 	applied := 0
 	for _, r := range rounds {
-		applied += len(r.Applied)
+		if r.Phase != layoutPhase {
+			applied += len(r.Applied)
+		}
 	}
 	if applied != 3 {
 		t.Fatalf("rounds %+v\n%s", rounds, got)
@@ -603,6 +616,7 @@ Show(w: mut Writer, e: NotFound | Denied): WriteError!void {
     }
 }
 `
+	src = laidOut(t, src)
 	got, rounds := canonicalFix(t, src)
 	if got != src {
 		t.Errorf("rounds %+v rewrote:\n%s", rounds, got)

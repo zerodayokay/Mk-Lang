@@ -1,11 +1,10 @@
-// Why: Mk v0.14.0 adds field shorthand, bare else jumps, expected-type-directed
-// reborrow deref elision, `for x := opt` optional-binding loops, and the
-// universe `Zero[T]()` builtin; `mk fix --canonical` rewrites older forms to
+// Why: Mk v0.14.0 adds expected-type-directed reborrow deref elision,
+// `for x := opt` optional-binding loops, and the universe `Zero[T]()` builtin; `mk fix --canonical` rewrites older forms to
 // these canonical shapes only when the compiler proves meaning is preserved.
 //
-// What: the five v0.14.0 canonical rounds wired into canonicalRounds:
-// fieldShorthands (`field-shorthand`), reborrowElisions (`reborrow`),
-// zeroInits (`zero-init`), forBinds (`for-bind`), and elseJumps (`else-jump`).
+// What: three canonical rounds wired into canonicalRounds: reborrowElisions
+// (`reborrow`), zeroInits (`zero-init`) and forBinds (`for-bind`). Field
+// shorthand and bare else jumps need no types, so mk fmt writes them.
 //
 // How: each round inspects typed bodies (skipping nested fn literals so each
 // literal is inspected under its own Body), preserves all comments and
@@ -28,82 +27,6 @@ import (
 	"mk/internal/source"
 	"mk/internal/types"
 )
-
-// fieldShorthands is the field-shorthand round: `name: name` becomes `name`
-// inside struct/variant/error CallExprs (where Use(arg.ID()).Kind == UseField)
-// and anonymous RecordLits, when no comment lies between the name and value.
-func (s *Session) fieldShorthands(res Result, ov *overlay) []fixCand {
-	if s.w == nil || s.w.tab == nil {
-		return nil
-	}
-	var out []fixCand
-	s.unitBodies(ov, res, func(b *checker.Body, path, text string) {
-		inspectBodyOwn(b, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.CallExpr:
-				for _, arg := range x.Args {
-					if arg == nil || arg.Name == nil || arg.Value == nil {
-						continue
-					}
-					if bodyUse(b, arg.ID()).Kind != checker.UseField {
-						continue
-					}
-					id, ok := arg.Value.(*ast.Ident)
-					if !ok || id.Name != arg.Name.Name {
-						continue
-					}
-					nsp, vsp := arg.Name.Span(), id.Span()
-					if !validSubSpan(text, nsp.Start, vsp.End) || nsp.File != vsp.File || nsp.End > vsp.Start {
-						continue
-					}
-					if hasCommentSpan(b.File, nsp.Start, vsp.End) {
-						continue
-					}
-					out = append(out, fixCand{
-						path: path,
-						edits: []diag.Edit{{
-							Span: source.Span{File: nsp.File, Start: nsp.Start, End: vsp.End},
-							Text: text[nsp.Start:nsp.End],
-						}},
-						applied: AppliedFix{At: posText(res, nsp), Why: "a field whose value has the same name uses shorthand"},
-					})
-				}
-			case *ast.RecordLit:
-				t := bodyType(b, x.ID())
-				if t == types.NoType || t == types.Poison || s.w.tab.Kind(t) != types.KRecord {
-					return true
-				}
-				for _, f := range x.Fields {
-					if f == nil || f.Name == nil || f.Value == nil {
-						continue
-					}
-					id, ok := f.Value.(*ast.Ident)
-					if !ok || id.Name != f.Name.Name {
-						continue
-					}
-					nsp, vsp := f.Name.Span(), id.Span()
-					if !validSubSpan(text, nsp.Start, vsp.End) || nsp.File != vsp.File || nsp.End > vsp.Start {
-						continue
-					}
-					if hasCommentSpan(b.File, nsp.Start, vsp.End) {
-						continue
-					}
-					out = append(out, fixCand{
-						path: path,
-						edits: []diag.Edit{{
-							Span: source.Span{File: nsp.File, Start: nsp.Start, End: vsp.End},
-							Text: text[nsp.Start:nsp.End],
-						}},
-						applied: AppliedFix{At: posText(res, nsp), Why: "a record field whose value has the same name uses shorthand"},
-					})
-				}
-			}
-			return true
-		})
-	})
-	sortCands(out)
-	return out
-}
 
 // reborrowElisions is the reborrow round: `&*e` becomes `&e` and `mut *e`
 // becomes `mut e` strictly when Body.CanElideReborrowDeref(u.ID()) is true,
@@ -567,102 +490,6 @@ func (s *Session) forBinds(res Result, ov *overlay) []fixCand {
 	return out
 }
 
-// elseJumps is the else-jump round: `expr else [err] { return|fail|break|continue ... }`
-// becomes `expr else [err] <stmt>` when the handler is braced, holds one
-// single-line control-transfer statement, contains no comments, introduces no
-// parse ambiguity, and fits within format.MaxLineWidth.
-func (s *Session) elseJumps(res Result, ov *overlay) []fixCand {
-	var out []fixCand
-	s.unitBodies(ov, res, func(b *checker.Body, path, text string) {
-		inspectBodyOwn(b, func(n ast.Node) bool {
-			ee, ok := n.(*ast.ElseExpr)
-			if !ok || ee.X == nil || ee.Handler == nil || ee.Handler.Bare || len(ee.Handler.Stmts) != 1 {
-				return true
-			}
-			st := ee.Handler.Stmts[0]
-			var bareReturn, bareBreakCont bool
-			switch s0 := st.(type) {
-			case *ast.ReturnStmt:
-				bareReturn = s0.Value == nil
-			case *ast.FailStmt:
-			case *ast.BreakStmt:
-				bareBreakCont = s0.Label == nil
-			case *ast.ContinueStmt:
-				bareBreakCont = s0.Label == nil
-			default:
-				return true
-			}
-			xsp, hsp, ssp := ee.X.Span(), ee.Handler.Span(), st.Span()
-			if !validSubSpan(text, xsp.Start, hsp.End) || !validSubSpan(text, hsp.Start, hsp.End) ||
-				!validSubSpan(text, ssp.Start, ssp.End) || hsp.Start >= ssp.Start || ssp.End > hsp.End {
-				return true
-			}
-			if xsp.File != hsp.File || strings.Contains(text[xsp.End:hsp.Start], "\n") {
-				return true
-			}
-			if hasCommentSpan(b.File, hsp.Start, hsp.End) {
-				return true
-			}
-			stText := text[ssp.Start:ssp.End]
-			if strings.Contains(stText, "\n") {
-				return true
-			}
-			lineStart := strings.LastIndexByte(text[:hsp.Start], '\n') + 1
-			lineEnd := len(text)
-			if nl := strings.IndexByte(text[hsp.End:], '\n'); nl >= 0 {
-				lineEnd = int(hsp.End) + nl
-			}
-			tail := text[hsp.End:lineEnd]
-			if !elseJumpTailSafe(tail, bareReturn, bareBreakCont) {
-				return true
-			}
-			commentAt := firstCommentInSpan(b.File, hsp.End, uint32(lineEnd))
-			codeTail := strings.TrimRight(text[hsp.End:commentAt], " \t")
-			rep := stText
-			if hsp.Start > 0 && text[hsp.Start-1] != ' ' && text[hsp.Start-1] != '\t' {
-				rep = " " + rep
-			}
-			if utf8.RuneCountInString(text[lineStart:hsp.Start]+rep+codeTail) > format.MaxLineWidth {
-				return true
-			}
-			out = append(out, fixCand{
-				path: path,
-				edits: []diag.Edit{{
-					Span: hsp,
-					Text: rep,
-				}},
-				applied: AppliedFix{At: posText(res, hsp), Why: "a single-statement else jump needs no braces"},
-			})
-			return true
-		})
-	})
-	sortCands(out)
-	return out
-}
-
-// elseJumpTailSafe reports whether the rest of the line after `}` cannot cause
-// a bare `return`, `break` or `continue` to consume a following token.
-func elseJumpTailSafe(tail string, bareReturn, bareBreakCont bool) bool {
-	s := strings.TrimLeft(tail, " \t")
-	if s == "" || strings.HasPrefix(s, "//") {
-		return true
-	}
-	if bareReturn {
-		switch s[0] {
-		case ')', ']', '}', ',', '{', ';':
-			return true
-		case '.':
-			return strings.HasPrefix(s, "..")
-		default:
-			return strings.HasPrefix(s, "else") && (len(s) == 4 || !isIdentChar(s[4]))
-		}
-	}
-	if bareBreakCont {
-		return !isIdentStartChar(s[0])
-	}
-	return true
-}
-
 func isIdentStartChar(c byte) bool {
 	return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
@@ -763,23 +590,4 @@ func hasCommentSpan(file *ast.File, start, end uint32) bool {
 		}
 	}
 	return false
-}
-
-func firstCommentInSpan(file *ast.File, start, end uint32) uint32 {
-	if file == nil || start >= end {
-		return end
-	}
-	toks := file.Tokens
-	i := sort.Search(len(toks), func(k int) bool {
-		return toks[k].Start+toks[k].Len > start
-	})
-	for ; i < len(toks) && toks[i].Start < end; i++ {
-		if toks[i].Kind == ast.TokComment || toks[i].Kind == ast.TokDocComment {
-			if toks[i].Start < start {
-				return start
-			}
-			return toks[i].Start
-		}
-	}
-	return end
 }

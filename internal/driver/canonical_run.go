@@ -50,9 +50,12 @@ func HeldText(held []HeldRound) string {
 	var parts []string
 	needs := format.Version{}
 	for _, h := range held {
-		noun := " places"
-		if h.Places == 1 {
-			noun = " place"
+		noun := " place"
+		if h.Phase == layoutPhase {
+			noun = " file"
+		}
+		if h.Places != 1 {
+			noun += "s"
 		}
 		parts = append(parts, h.Phase+" ("+itoaQ(h.Places)+noun+")")
 		if v, ok := format.ManifestVersion(`mk: "` + h.Needs + `"`); ok && v.AtLeast(needs) {
@@ -195,6 +198,7 @@ func (r *canonicalRun) one(phase string, cands []fixCand) ([]FixRound, error) {
 	if cands = r.fresh(cands); len(cands) == 0 {
 		return nil, nil
 	}
+	r.say("%s: %d places", phase, len(cands))
 	kept, err := r.prove(cands, false)
 	if err != nil {
 		return nil, err
@@ -208,28 +212,13 @@ func (r *canonicalRun) one(phase string, cands []fixCand) ([]FixRound, error) {
 }
 
 // layout is mk fmt over the subject's files and its manifest, each file one
-// candidate. A file that has the layout already is left alone.
+// candidate, for the version the overlay's manifest names (--mk may just have
+// raised it). A file that has the layout already is left alone.
 func (r *canonicalRun) layout() ([]FixRound, error) {
-	type file struct{ path, shown string }
-	var files []file
-	for _, m := range r.cur.subjectMods() {
-		for _, f := range m.files {
-			if f.src == nil {
-				continue
-			}
-			if p := r.cur.osPath(r.res.Sources, f.src.ID, r.ov); p != "" {
-				files = append(files, file{p, f.src.Path})
-			}
-		}
-	}
-	if p := r.manifest(); p != "" {
-		files = append(files, file{p, r.s.root.prefix + "pkg.mk"})
-	}
-	slices.SortFunc(files, func(a, b file) int { return strings.Compare(a.path, b.path) })
 	var cands []fixCand
-	for _, f := range slices.Compact(files) {
+	for _, f := range r.layoutFiles() {
 		text := r.ov.files[f.path]
-		out, err := Format(f.path, []byte(text))
+		out, err := format.SourceAt(f.path, []byte(text), r.version)
 		if err != nil {
 			return nil, usagef("cannot format %s: %v", f.shown, err)
 		}
@@ -238,6 +227,55 @@ func (r *canonicalRun) layout() ([]FixRound, error) {
 		}
 	}
 	return r.one(layoutPhase, cands)
+}
+
+// heldLayout adds the files that formatting for a newer `mk` would change, by
+// the first release that does.
+func (r *canonicalRun) heldLayout(held []HeldRound) ([]HeldRound, error) {
+	if err := r.clean(); err != nil {
+		return nil, err
+	}
+	n := map[format.Version]int{}
+	for _, f := range r.layoutFiles() {
+		text := r.ov.files[f.path]
+		for _, v := range []format.Version{format.V014, format.V016} {
+			if r.version.AtLeast(v) {
+				continue
+			}
+			if out, err := format.SourceAt(f.path, []byte(text), v); err == nil && string(out) != text {
+				n[v]++
+				break
+			}
+		}
+	}
+	for _, v := range []format.Version{format.V014, format.V016} {
+		if n[v] > 0 {
+			held = append(held, HeldRound{Phase: layoutPhase, Needs: v.String(), Places: n[v]})
+		}
+	}
+	return held, nil
+}
+
+// layoutFile is a file mk fmt lays out, and its path in reports.
+type layoutFile struct{ path, shown string }
+
+func (r *canonicalRun) layoutFiles() []layoutFile {
+	var files []layoutFile
+	for _, m := range r.cur.subjectMods() {
+		for _, f := range m.files {
+			if f.src == nil {
+				continue
+			}
+			if p := r.cur.osPath(r.res.Sources, f.src.ID, r.ov); p != "" {
+				files = append(files, layoutFile{p, f.src.Path})
+			}
+		}
+	}
+	if p := r.manifest(); p != "" {
+		files = append(files, layoutFile{p, r.s.root.prefix + "pkg.mk"})
+	}
+	slices.SortFunc(files, func(a, b layoutFile) int { return strings.Compare(a.path, b.path) })
+	return slices.Compact(files)
 }
 
 // wholeFile is a candidate that gives a file new text, as the one edit from

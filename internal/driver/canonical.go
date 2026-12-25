@@ -49,22 +49,21 @@ type canonicalRound struct {
 }
 
 // canonicalRounds are the built rounds, in the order they run (short form and
-// formatting run after them). Expression-shortening rounds run before `else-jump`,
-// which runs before `for-bind` (since collapsing an inner braced `else` can make
-// a `for` loop's optional expression single-line), which runs before `for-in`,
-// and `field-shorthand` runs before `error-format`, so one run reaches a fixed point.
+// formatting run after them). `for-bind` runs before `for-in`, which reads the
+// loops it writes. What formatting makes possible, such as an optional that a
+// bare `else` jump puts on one line for `for-bind`, the next turn finds
+// (canonical_run.go).
 //
-// The rounds of 0.16 that write `.Variant`, names in format holes and `is`
-// belong before `deref-field`, in this order and with format.V016.
+// The rounds of 0.16 that write names in format holes and `is` belong after
+// `dot-variant`, with format.V016.
 var canonicalRounds = []canonicalRound{
 	{"value-arm", format.Version{}, false, (*Session).valueArms},
-	{"field-shorthand", format.V014, false, (*Session).fieldShorthands},
 	{"reborrow", format.V014, false, (*Session).reborrowElisions},
 	{"zero-init", format.V014, false, (*Session).zeroInits},
+	{"dot-variant", format.V016, true, (*Session).dotVariants},
 	{"deref-field", format.Version{}, true, (*Session).derefFields},
 	{"index-cast", format.Version{}, true, (*Session).indexCasts},
 	{"unused-param", format.Version{}, true, (*Session).paramDiscards},
-	{"else-jump", format.V014, false, (*Session).elseJumps},
 	{"for-bind", format.V014, false, (*Session).forBinds},
 	{"for-in", format.Version{}, false, (*Session).forIns},
 	{"error-format", format.Version{}, false, (*Session).errorFormats},
@@ -127,7 +126,10 @@ func (r *canonicalRun) rounds() ([]FixRound, error) {
 			if err := r.clean(); err != nil {
 				return rounds, err
 			}
-			cands := disjointRanges(r.fresh(rd.propose(r.cur, r.res, r.ov)))
+			cands := r.fresh(rd.propose(r.cur, r.res, r.ov))
+			if rd.name != "dot-variant" { // whose edits stand far apart, and are disjoint already
+				cands = disjointRanges(cands)
+			}
 			if len(cands) == 0 {
 				break
 			}
@@ -172,7 +174,7 @@ func (r *canonicalRun) held() ([]HeldRound, error) {
 			out = append(out, HeldRound{Phase: rd.name, Needs: rd.since.String(), Places: n})
 		}
 	}
-	return out, nil
+	return r.heldLayout(out)
 }
 
 // maxCanonicalPasses bounds a round's passes over nested candidates.

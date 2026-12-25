@@ -35,7 +35,7 @@ func TestFixCanonicalFlags(t *testing.T) {
 		t.Errorf("held: status %d\n%s%s", st, out, errOut)
 	}
 	st, out, errOut = mk("fix", "--canonical", "--all-targets", "--mk", "0.14", dir)
-	if st != 0 || !strings.Contains(out, "target x86_64-") || !strings.Contains(out, "else-jump") || strings.Contains(out, "--mk 0.14`") {
+	if st != 0 || !strings.Contains(out, "target x86_64-") || !strings.Contains(out, "(format)") || strings.Contains(out, "--mk 0.14`") {
 		t.Errorf("--mk: status %d\n%s%s", st, out, errOut)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "pkg.mk")); !strings.Contains(string(b), `mk: "0.14"`) {
