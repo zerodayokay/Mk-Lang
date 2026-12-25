@@ -1,7 +1,7 @@
 // Why: a failing Assert reports in dev through std.rt's hooks, and leaves
 // nothing of them in release.
 //
-// What: TestAssertHooksPerProfile.
+// What: TestAssertHooksPerProfile and TestHookSite.
 //
 // How: one body with a comparison of ints, which have a Format, and one of
 // bools, which here have none, collected per profile.
@@ -76,6 +76,48 @@ func TestAssertHooksPerProfile(t *testing.T) {
 		}
 	}
 	if w.bodies[ints].Blocks[1].Term.Kind != mir.TermPanic {
+		t.Error("the generic body itself was changed")
+	}
+}
+
+// TestHookSite: lower leaves the Site of a hook call empty, and an instance
+// holds the position the call's span has now, so an edit that moves a cached
+// body moves its report. The cached body itself stays as it is.
+func TestHookSite(t *testing.T) {
+	w := newWorld()
+	rt := w.items.AddModule(&types.Module{Path: "std.rt"})
+	item := func(name string, k types.ItemKind, d types.Decl) types.ItemID {
+		return w.items.AddItem(&types.Item{Module: rt, Key: types.ItemKey("std.rt", name), Name: w.in.Intern(name), Kind: k, Decl: d})
+	}
+	u32 := w.tab.IntType(32, false)
+	site := item("Site", types.KindStruct, &types.StructDecl{Fields: []types.FieldDecl{{Name: w.in.Intern("file"), Type: types.Str},
+		{Name: w.in.Intern("line"), Type: u32}, {Name: w.in.Intern("col"), Type: u32}}})
+	siteT := w.tab.Named(site, nil)
+	siteRef := w.tab.Ref(siteT)
+	try := item("TraceTry", types.KindFunc, nil)
+	w.items.Get(try).Decl = &types.FuncDecl{Sig: types.Signature{Item: try, Params: []types.Param{{Type: siteRef}}, Result: types.Void}}
+	w.body(try).ret()
+	empty := w.consts.Intern(types.ConstValue{Type: siteT, Align: 8, Bytes: make([]byte, 24)})
+	ref := w.consts.Intern(types.ConstValue{Type: siteRef, Align: 8, Bytes: make([]byte, 8),
+		Relocs: []types.Reloc{{Kind: types.RelocData, Data: empty}}})
+	f := w.fn("F", 0, nil, types.Void)
+	b := w.body(f)
+	at := b.call(try, nil, b.temp(types.Void), arg(mir.Const(siteRef, ref)))
+	b.ret()
+	for _, start := range []uint32{3, 40} {
+		sp := b.b.Spans[at]
+		sp.Start, sp.End = start, start+1
+		b.b.Spans[at] = sp
+		in, _ := w.collect(t, Options{Profile: types.Dev}, mainRoot(f))
+		got := w.consts.Get(w.inst(t, in, "m.F").Body.Args[0].Operand.Const)
+		v := w.consts.Get(got.Relocs[0].Data)
+		file := w.consts.Get(v.Relocs[0].Data).Bytes
+		line, col := types.LoadUint(v.Bytes[16:], 4), types.LoadUint(v.Bytes[20:], 4)
+		if string(file) != "m/a.mk" || types.LoadUint(v.Bytes[8:], 8) != 6 || line != uint64(start+1) || col != 7 || v.Type != siteT {
+			t.Errorf("site %q:%d:%d, want m/a.mk:%d:7", file, line, col, start+1)
+		}
+	}
+	if b.b.Args[0].Operand.Const != ref {
 		t.Error("the generic body itself was changed")
 	}
 }

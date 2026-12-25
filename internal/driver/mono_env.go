@@ -288,6 +288,14 @@ func (e *monoEnv) Layout(t types.TypeID) *types.Layout {
 	return &l
 }
 
+// SitePos is where a hook's site at sp points, named as a panic site is:
+// package-relative, not the SourceMap path, which is absolute for a package
+// named by an absolute root. It keeps a dependency's canonical id; codegen
+// shows the local name (codegen.displaySite).
+func (e *monoEnv) SitePos(sp source.Span) (string, source.LineCol) {
+	return e.w.sitePath(sp.File), e.w.sm.LineCol(source.Pos{File: sp.File, Off: sp.Start})
+}
+
 // OnerrRuns is borrow's decision for the guard ending block b of item's
 // body. A body with a guard and no decision was not accepted by
 // stage 7, which no instance body can be: an ICE.

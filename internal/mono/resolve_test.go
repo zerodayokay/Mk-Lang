@@ -152,8 +152,8 @@ func TestMonoReleaseDropsContracts(t *testing.T) {
 	w.items.Get(trace).Decl = &types.FuncDecl{Sig: types.Signature{Item: trace, Result: types.Void}}
 	w.body(trace).ret()
 	b := w.body(f)
-	ok := b.temp(types.Bool)
-	b.call(pred, nil, ok, arg(mir.Imm(types.Int, 0)))
+	ok, ref := b.temp(types.Bool), b.temp(w.tab.Ref(types.Int))
+	b.call(pred, nil, ok, arg(copyOf(b.b, ref)))
 	b.call(trace, nil, b.temp(types.Void))
 	b.ret()
 
@@ -172,7 +172,8 @@ func TestMonoReleaseDropsContracts(t *testing.T) {
 		t.Fatalf("release body:\n%s", (&mir.Printer{Types: w.tab, Items: w.items}).Print(ib))
 	}
 	dev, _ := w.collect(t, Options{Profile: types.Dev}, mainRoot(f))
-	if len(dev.List) != 3 || w.inst(t, dev, "m.Div").Body != w.bodies[f] {
+	// A body with a hook call is copied: placeSite writes into it.
+	if len(dev.List) != 3 || w.inst(t, dev, "m.Div").Body == w.bodies[f] || w.inst(t, dev, "m.Div").Body.Blocks[1].Term.Kind != mir.TermCall {
 		t.Fatalf("dev collected:\n%s", summary(dev))
 	}
 }

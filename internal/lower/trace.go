@@ -3,13 +3,16 @@
 // lower is where the return sites are known.
 //
 // What: traceInfo (finds the std.rt hooks once per body), siteShape,
-// traceCall and siteConst, which emit the call and its constant Site.
+// traceCall and siteConst, which emit the call and its Site argument.
 //
 // How: right before its TermReturn, every error return calls
 // std.rt.TraceFail(&site) (a fail of a new error value, NewError) or
 // std.rt.TraceTry(&site) (a try edge, or a fail of a bound error value), as
 // an ordinary direct TermCall in every profile. mono drops both calls in
-// release, and the evaluator runs them as no-ops.
+// release, and the evaluator runs them as no-ops. The Site emitted here is
+// empty: a lowered body is cached by its tokens and outlives an edit that
+// moves its lines, so mono writes the file, line and column of the call's
+// span into each instance (internal/mono hooksite.go).
 
 package lower
 
@@ -92,8 +95,7 @@ func siteShape(cfg *Config, site types.ItemID) bool {
 }
 
 // traceCall emits, before an error return at at, TraceFail(&site) for a new
-// error and TraceTry(&site) otherwise; the site is at's start, with the
-// path codegen's panic sites use (Config.SitePath).
+// error and TraceTry(&site) otherwise; the site is at's start.
 func (bl *builder) traceCall(newError bool, at source.Span) {
 	if !bl.open() || !at.File.IsValid() {
 		return
@@ -114,22 +116,13 @@ func (bl *builder) traceCall(newError bool, at source.Span) {
 	bl.cur = next
 }
 
-// siteConst is the &Site constant of at: a reference to a Site value
-// {file, line, col}, the file a str constant of the site path.
+// siteConst is the &Site constant every hook call is lowered with: an empty
+// Site, which mono replaces by the position of the call's span.
 func (bl *builder) siteConst(h *traceHooks, at source.Span) mir.Operand {
-	path := ""
-	if bl.cfg.SitePath != nil {
-		path = bl.cfg.SitePath(at.File)
-	} else if f := bl.cfg.Sources.File(at.File); f != nil {
-		path = f.Path
-	}
-	lc := bl.cfg.Sources.LineCol(source.Pos{File: at.File, Off: at.Start})
-	file := bl.cfg.Consts.Get(bl.strConst([]byte(path), at).Const)
+	file := bl.cfg.Consts.Get(bl.strConst(nil, at).Const)
 	v := types.ConstValue{Type: bl.tab.Named(h.site, nil), Align: 8, Bytes: make([]byte, 24)}
 	copy(v.Bytes, file.Bytes)
 	v.Relocs = append([]types.Reloc(nil), file.Relocs...)
-	types.StoreUint(v.Bytes[16:], 4, uint64(lc.Line))
-	types.StoreUint(v.Bytes[20:], 4, uint64(lc.Col))
 	if err := v.Canonicalize(8); err != nil {
 		source.ICEf(at, "lower: site constant: %v", err)
 	}

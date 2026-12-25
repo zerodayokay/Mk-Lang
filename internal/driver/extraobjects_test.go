@@ -2,7 +2,7 @@
 // benchmarks against C link precompiled objects into Mk executables.
 // What: TestSitePathInTraceRows, TestExtraObjectsLinked and
 // TestExtraObjectsInLinkKey.
-// How: a trace site names its file package-relative (lower.Config.SitePath);
+// How: a trace site names its file package-relative (monoEnv.SitePos);
 // Config.ExtraObjects links already compiled objects into every executable
 // and enters the link key by content.
 
