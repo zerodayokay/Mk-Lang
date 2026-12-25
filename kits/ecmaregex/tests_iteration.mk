@@ -198,7 +198,7 @@ test "MatchIter refusal while copying a capture leaves the same position" (sys: 
                     reached = true
                 }
                 err(e) {
-                    if !(e is OutOfMemory) { Assert(false) }
+                    Assert(e is OutOfMemory)
                     Assert(failer.Failed() > 0 && it.start == 192)
                     retry := it.Next(a).Must().Must()
                     Assert(retry.start == 192 && retry.byte_end == 384 && retry.Group(192).Must().start == 383)
@@ -245,7 +245,7 @@ test "MatchIter work allocation failure retries the same Unicode search" (sys: &
                             reached = true
                         }
                         err(e) {
-                            if !(e is OutOfMemory) { Assert(false) }
+                            Assert(e is OutOfMemory)
                             Assert(f.Failed() > 0 && it.start == 0)
                             if !persistent {
                                 retry := it.Next(a).Must().Must()

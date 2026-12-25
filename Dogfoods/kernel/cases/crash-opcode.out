@@ -8,5 +8,5 @@ type help for the commands
 > crash opcode
 
 panic: cpu fault: invalid opcode (code 8)
-  at src/arch/idt.mk:134:13
+  at src/arch/idt.mk:137:13
   cpu fault: vector 6, error code 0x0, address 0x0

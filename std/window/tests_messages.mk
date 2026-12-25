@@ -164,7 +164,7 @@ test "Synthesised Win32 messages deliver in order with monotonic stamps, surroga
         Assert(false)
         return
     }
-    if !(close_ev.kind is EventKind.CloseRequested) { Assert(false) }
+    Assert(close_ev.kind is EventKind.CloseRequested)
     Assert(!w.CloseRequested())
 }
 

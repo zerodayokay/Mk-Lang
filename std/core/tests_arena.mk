@@ -116,7 +116,7 @@ test "Fmt formats into the arena" (sys: &System) {
     defer ar.Free()
     s := try ar.Fmt("a{x}b{y}c", (x: -5, y: "q"))
     Assert(s == "a-5bqc")
-    t := try ar.Fmt("{x}{true}", (x: 1))
+    t := try ar.Fmt("{x}{y}", (x: 1, y: true))
     Assert(t == "1true")
 }
 

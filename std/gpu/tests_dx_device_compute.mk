@@ -450,7 +450,7 @@ test "dx portable sync & planted bugs: WaitIdle cancel, SkipDecay, SkipPassBarri
     scope cscope := sys.io.Scope() {
         cscope.Cancel()
         _ = dev.WaitIdle(sys.io) else e {
-            if !(e is Canceled) { Assert(false) }
+            Assert(e is Canceled)
         }
     }
     try dev.WaitIdle(sys.io)

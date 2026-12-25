@@ -121,7 +121,7 @@ AtomicTapeSave(a: &Arena, io: Io, path: str): fs.Error|OutOfMemory|WriteError!fs
 AtomicPosixOutcome(result: fs.CommitResult) {
     match result {
         .Unconfirmed(cause) {
-            if !(cause is fs.Denied) { Assert(false) }
+            Assert(cause is fs.Denied)
         }
         _ { Assert(false) }
     }

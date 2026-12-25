@@ -120,7 +120,7 @@ AtomicClean(a: &Arena, io: Io, want: str) {
 }
 
 AtomicPublished(r: fs.CommitResult) {
-    if !(r is .Published) { Assert(false) }
+    Assert(r is .Published)
 }
 
 test "StageAtomic distinguishes write, sync, close and rename failure from a published file with unconfirmed durability" (sys: &System) {
@@ -158,7 +158,7 @@ test "StageAtomic distinguishes write, sync, close and rename failure from a pub
             }
             .Unconfirmed(cause) {
                 Assert(failure == "directory")
-                if !(cause is fs.Denied) { Assert(false) }
+                Assert(cause is fs.Denied)
                 try fs.SyncDir(io, "/cfg")
             }
             .Published { Assert(false) }
@@ -270,7 +270,7 @@ AtomicCanceled(result: fs.CommitResult, published: bool) {
             return
         }
     }
-    if !(cause is Canceled) { Assert(false) }
+    Assert(cause is Canceled)
 }
 
 AtomicOpenCanceled(a: &Arena, io: Io, buf: mut []u8): bool {

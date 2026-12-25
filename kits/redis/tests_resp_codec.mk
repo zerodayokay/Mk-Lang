@@ -266,31 +266,31 @@ test "RESP Limits DoS protection rejects oversized and deeply nested frames" (sy
 
     // Oversized line
     _ = DecodeResp(&a, b"+0123456789abcdef\r\n", strict) else e {
-        if !(e is FrameTooLarge) { Assert(false) }
+        Assert(e is FrameTooLarge)
     }
     // Oversized bulk rejected BEFORE allocating
     _ = DecodeResp(&a, b"$999999999\r\n", strict) else e {
-        if !(e is FrameTooLarge) { Assert(false) }
+        Assert(e is FrameTooLarge)
     }
     // Oversized array length
     _ = DecodeResp(&a, b"*4\r\n:1\r\n:2\r\n:3\r\n:4\r\n", strict) else e {
-        if !(e is FrameTooLarge) { Assert(false) }
+        Assert(e is FrameTooLarge)
     }
     // Deep nesting exceeds max_depth = 2
     _ = DecodeResp(&a, b"*1\r\n*1\r\n*1\r\n:1\r\n", strict) else e {
-        if !(e is NestingTooDeep) { Assert(false) }
+        Assert(e is NestingTooDeep)
     }
     // Bare LF without CR
     _ = DecodeResp(&a, b"+OK\n", strict) else e {
-        if !(e is ProtocolError(..)) { Assert(false) }
+        Assert(e is ProtocolError(..))
     }
     // Unknown prefix
     _ = DecodeResp(&a, b"?bad\r\n", strict) else e {
-        if !(e is ProtocolError(..)) { Assert(false) }
+        Assert(e is ProtocolError(..))
     }
     // Negative bulk length below -1
     _ = DecodeResp(&a, b"$-2\r\n", strict) else e {
-        if !(e is ProtocolError(..)) { Assert(false) }
+        Assert(e is ProtocolError(..))
     }
 }
 
@@ -357,7 +357,7 @@ test "ParseUrl handles redis, rediss, unix, credentials, IPv6, and query options
     ]
     for u in bad_urls {
         _ = ParseUrl(&a, u) else e {
-            if !(e is InvalidUrl(..)) { Assert(false) }
+            Assert(e is InvalidUrl(..))
             continue
         }
         Assert(false)

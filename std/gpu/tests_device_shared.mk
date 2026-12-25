@@ -258,7 +258,7 @@ test "device shared: a publish that is cancelled can be repeated" (sys: &System)
             scope s := sys.io.Scope() {
                 s.Cancel()
                 done = p.Publish(sys) else e {
-                    if !(e is Canceled) { Assert(false) }
+                    Assert(e is Canceled)
                     0
                 }
             }

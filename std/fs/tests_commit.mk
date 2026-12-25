@@ -29,7 +29,7 @@ CommitOnly(a: &Arena, io: Io, dir: str, name: str): bool {
 CommitRefusedExists(r: CommitResult) {
     match r {
         .Failed(cause) {
-            if !(cause is Exists) { Assert(false) }
+            Assert(cause is Exists)
         }
         _ { Assert(false) }
     }

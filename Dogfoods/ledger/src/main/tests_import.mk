@@ -112,7 +112,7 @@ test "Ledger invalid final row, limits and expired scope leave no partial file" 
         expired.Cancel()
         match db.Commit(io) {
             ok(_) { Assert(false) }
-            err(e) { if !(e is Canceled) { Assert(false) } }
+            err(e) { Assert(e is Canceled) }
         }
     }
     db.RollbackOpen()

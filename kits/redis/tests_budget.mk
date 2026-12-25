@@ -166,7 +166,7 @@ test "Redis-Limits distinguish frame limits from pipeline allowances" (sys: &Sys
             match again.ExecBounded(sys.arena, sys.io, 100) {
                 ok(_) { Assert(false) }
                 err(e) {
-                    if !(e is DirtyConn) { Assert(false) }
+                    Assert(e is DirtyConn)
                     again.Discard()
                 }
             }
@@ -246,7 +246,7 @@ test "Redis-Limits pipeline accounting ends at the last reply and preserves type
         match c.Ping(io) {
             ok(_) { Assert(false) }
             err(e) {
-                if !(e is DirtyConn) { Assert(false) }
+                Assert(e is DirtyConn)
             }
         }
         srv.Cancel()
@@ -431,7 +431,7 @@ test "Redis-Limits refuse every result allocation before and after a flush" (sys
                 }
                 err(e) {
                     pipe.Discard()
-                    if !(e is OutOfMemory) { Assert(false) }
+                    Assert(e is OutOfMemory)
                     Assert(failer.Failed() > 0)
                     Assert(client.IsDirty() == (sent.Load() > 0))
                     Assert(client.IsDirty() == (at > 1))

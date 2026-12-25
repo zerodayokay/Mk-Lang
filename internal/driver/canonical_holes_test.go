@@ -127,6 +127,7 @@ var holeCases = []struct{ name, sig, body, want string }{
 	{"BumpedPath", "(w: mut Writer, start: Row): WriteError!void", "var r := start\n    " + `try Print(w, "{m} {n}\n", (m: Bump(mut r.line), n: r.line))`, ""},
 	{"BumpedDeep", "(w: mut Writer, start: int): WriteError!void", "var n := start\n    " + `try Print(w, "{m} {n}\n", (m: 1 + (if n > 0 { Bump(mut n) } else { 0 }), n))`, ""},
 	{"Taken", "(w: mut Writer, r: Row): WriteError!void", `try Print(w, "{r} {n}\n", (r: Twice(1), n: r.line))`, ""},
+	{"Literal", "(w: mut Writer): WriteError!void", `try Print(w, "{y}\n", (y: true))`, ""},
 	{"Expr", "(w: mut Writer, n: int): WriteError!void", `try Print(w, "{n}\n", (n: n + 1))`, ""},
 	{"Read", "(w: mut Writer, r: &int): WriteError!void", `try Print(w, "{x}\n", (x: *r))`, ""},
 	{"Written", "(w: mut Writer, b: mut Bag): WriteError!void", `try Print(w, "{n} {k}\n", (n: b.Count(), k: Text(1)))`, ""},

@@ -1,2 +1,2 @@
-panic: status worker stopped by /panic at src/status/server.mk:99:5
+panic: status worker stopped by /panic at src/status/server.mk:95:5
 WARN probe: exited with code 4

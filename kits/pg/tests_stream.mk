@@ -348,7 +348,7 @@ test "PG-Rows refused cell storage ends iteration and frees every partial batch"
                         c.Ping(io).Must()
                     }
                     err(e) {
-                        if !(e is OutOfMemory) { Assert(false) }
+                        Assert(e is OutOfMemory)
                         Assert(failer.Failed() > 0)
                         rows.Abandon()
                         Assert(c.IsTainted())

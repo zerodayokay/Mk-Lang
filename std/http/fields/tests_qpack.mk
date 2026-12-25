@@ -213,7 +213,7 @@ test "RFC 9204 3.2.2: an insert before any Set Dynamic Table Capacity is QPACK_E
     match dec.Instructions(h, ins) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is CapacityExceeded) { Assert(false) }
+            Assert(e is CapacityExceeded)
         }
     }
 }
@@ -347,7 +347,7 @@ test "RFC 9204 4.1.2: bad Huffman padding in a field line is QPACK_DECOMPRESSION
     match dec.Decode(h, mut fb, 0, bad_sec) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is BadHuffman) { Assert(false) }
+            Assert(e is BadHuffman)
         }
     }
     // Encoder stream: cap 256, Insert Literal Name H=1 len=1 byte 0x00.
@@ -355,7 +355,7 @@ test "RFC 9204 4.1.2: bad Huffman padding in a field line is QPACK_DECOMPRESSION
     match dec.Instructions(h, bad_enc) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is BadHuffman) { Assert(false) }
+            Assert(e is BadHuffman)
         }
     }
 }
@@ -372,7 +372,7 @@ test "RFC 9204 7.4: an integer too large on a request stream is a stream QPACK_D
     match dec.Decode(h, mut fb, 0, huge) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is BadInteger) { Assert(false) }
+            Assert(e is BadInteger)
         }
     }
 }
@@ -388,14 +388,14 @@ test "RFC 9204 4.5.1: a section cut inside its prefix is QPACK_DECOMPRESSION_FAI
     match dec.Decode(h, mut fb, 0, &empty) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is Truncated) { Assert(false) }
+            Assert(e is Truncated)
         }
     }
     one := try Unhex(a, "00")
     match dec.Decode(h, mut fb, 0, one) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is Truncated) { Assert(false) }
+            Assert(e is Truncated)
         }
     }
 }
@@ -423,14 +423,14 @@ test "RFC 9204 4.5.1: our sections start with 00 00 and reference only the stati
     match enc.PeerInstructions(ack) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is BadInstruction) { Assert(false) }
+            Assert(e is BadInstruction)
         }
     }
     inc := try Unhex(a, "01")
     match enc.PeerInstructions(inc) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is BadInstruction) { Assert(false) }
+            Assert(e is BadInstruction)
         }
     }
 }
@@ -446,7 +446,7 @@ test "RFC 9204 4.5.1.1: a non-zero Required Insert Count at capacity 0 is QPACK_
     match client.Decode(h, mut fb, 0, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is BadRequiredInsertCount) { Assert(false) }
+            Assert(e is BadRequiredInsertCount)
         }
     }
 }
@@ -463,7 +463,7 @@ test "RFC 9204 4.5.1.1: an encoded insert count above FullRange is QPACK_DECOMPR
     match dec.Decode(h, mut fb, 0, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is BadRequiredInsertCount) { Assert(false) }
+            Assert(e is BadRequiredInsertCount)
         }
     }
 }
@@ -510,7 +510,7 @@ test "RFC 9204 4.5.1.2: a negative Base is QPACK_DECOMPRESSION_FAILED" (sys: &Sy
     match dec.Decode(h, mut fb, 0, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is BadBase) { Assert(false) }
+            Assert(e is BadBase)
         }
     }
 }
@@ -530,7 +530,7 @@ test "RFC 9204 2.1.2: blocked sections unblock on inserts and fail BlockedLimit 
     match dec.Decode(h, mut fb, 12, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is BlockedLimit) { Assert(false) }
+            Assert(e is BlockedLimit)
         }
     }
     // Cancel stream 4 frees one slot -> stream 12 can now block.
@@ -564,7 +564,7 @@ test "RFC 9204 2.2.3: a reference at or past the Required Insert Count is QPACK_
     match dec.Decode(h, mut fb, 0, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is BadIndex) { Assert(false) }
+            Assert(e is BadIndex)
         }
     }
 }
@@ -584,7 +584,7 @@ test "RFC 9204 2.2.3: a reference to an evicted entry is QPACK_DECOMPRESSION_FAI
     match dec.Decode(h, mut fb, 0, sec) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is BadIndex) { Assert(false) }
+            Assert(e is BadIndex)
         }
     }
 }

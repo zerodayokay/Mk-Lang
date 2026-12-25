@@ -182,7 +182,7 @@ test "an OutOfMemory from the sink leaves the decoder refusing later blocks" (sy
     ) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is OutOfMemory) { Assert(false) }
+            Assert(e is OutOfMemory)
         }
     }
     Assert(dec.TableLen() == 0)

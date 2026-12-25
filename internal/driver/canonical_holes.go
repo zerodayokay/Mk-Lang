@@ -190,7 +190,7 @@ func (s *Session) holePath(b *checker.Body, f *ast.RecField, text string) (strin
 				return "", 0
 			}
 			p := text[sp.Start:sp.End]
-			if strings.ContainsAny(p, " \t\r\n/") {
+			if strings.ContainsAny(p, " \t\r\n/") || p == "true" || p == "false" { // `{true}` reads as text
 				return "", 0
 			}
 			return p, e.Name

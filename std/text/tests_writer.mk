@@ -137,7 +137,7 @@ test "a Sink made at run time works as a const one does" (sys: &System) {
     var d := TwNew(-1)
     var buf: [16]u8 = [0; 16]
     var w := port.Writer(mut d, mut buf)
-    try Print(mut w, "{a}-{true}", (a: 1))
+    try Print(mut w, "{a}-{b}", (a: 1, b: true))
     try w.Flush()
     Assert(TwGot(&d) == "1-true")
 }

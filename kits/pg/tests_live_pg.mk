@@ -352,7 +352,7 @@ test "PG-Live-Rows bounded reports, exact amounts and statement eviction" (sys: 
     match c.QueryOne(a, io, sql, &params) {
         ok(_) { Assert(false) }
         err(e) {
-            if !(e is TooManyRows) { Assert(false) }
+            Assert(e is TooManyRows)
         }
     }
     for q in ["SELECT DATE '4714-11-24 BC'", "SELECT DATE '5874897-12-31'"] {

@@ -101,22 +101,22 @@ test "Sim fs.Watch delivers deterministic events across tasks and respects cance
         sc.go SimWatchWriterTask(io)
         e1 := w.Next(sys.arena, io).Must()
         Assert(e1.path == "a.txt")
-        if !(e1.kind is .Create) { Assert(false) }
+        Assert(e1.kind is .Create)
         e2 := w.Next(sys.arena, io).Must()
         Assert(e2.path == "a.txt")
-        if !(e2.kind is .Modify) { Assert(false) }
+        Assert(e2.kind is .Modify)
         e3 := w.Next(sys.arena, io).Must()
         Assert(e3.path == "sub/b.txt")
-        if !(e3.kind is .Create) { Assert(false) }
+        Assert(e3.kind is .Create)
         e4 := w.Next(sys.arena, io).Must()
         Assert(e4.path == "sub/b.txt")
-        if !(e4.kind is .Modify) { Assert(false) }
+        Assert(e4.kind is .Modify)
         e5 := w.Next(sys.arena, io).Must()
         Assert(e5.path == "c.txt")
-        if !(e5.kind is .Rename) { Assert(false) }
+        Assert(e5.kind is .Rename)
         e6 := w.Next(sys.arena, io).Must()
         Assert(e6.path == "c.txt")
-        if !(e6.kind is .Remove) { Assert(false) }
+        Assert(e6.kind is .Remove)
     }
     // Cancelled timeout on quiet watcher fails with Canceled.
     var canceled := false

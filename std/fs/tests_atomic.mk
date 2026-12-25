@@ -9,7 +9,7 @@
 import std.mem
 
 CheckAtomicPublished(r: CommitResult) {
-    if !(r is .Published) { Assert(false) }
+    Assert(r is .Published)
 }
 
 test "StageAtomic leaves the old file until commit, cleans up on abandon and replaces with an empty file" (sys: &System) {

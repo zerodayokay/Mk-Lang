@@ -110,7 +110,7 @@ test "a Retry token that fails its check is not spent" (sys: &System) {
     Assert(RrInvalid(key.Redeem(tok[0..n], &cli, base - 1, RetryTokenMaxAgeNs)))
     Assert(RrInvalid(key.Redeem(bad[0..n], &cli, base, RetryTokenMaxAgeNs)))
     var unk: [16]u8 = [0x01; 16]
-    if !(key.Redeem(&unk, &cli, base, RetryTokenMaxAgeNs) is .NotRetry) { Assert(false) }
+    Assert(key.Redeem(&unk, &cli, base, RetryTokenMaxAgeNs) is .NotRetry)
     Assert(key.seen_n == 0 && !key.has_floor)
 
     // The rightful client still redeems it, once.
