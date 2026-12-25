@@ -54,13 +54,13 @@ type realProgram struct {
 // Main calls, so the edit is a body edit and the help run prints it.
 var realPrograms = []realProgram{
 	{ID: "kvd", Path: "Dogfoods/kvd", File: "src/main/main.mk",
-		Context: `sys.Print("{h}", (h: Help))`, Literal: `"{h}"`, Args: []string{"--help"}},
+		Context: `sys.Print("{Help}")`, Literal: `"{Help}"`, Args: []string{"--help"}},
 	{ID: "lox", Path: "Dogfoods/lox", File: "src/main/main.mk",
 		Context: `try t.out.Str("usage: lox [options] [script]\n\n")`, Literal: `"usage: lox [options] [script]\n\n"`, Args: []string{"--help"}},
 	{ID: "orderbook", Path: "Dogfoods/orderbook", File: "src/main/main.mk",
-		Context: `sys.Print("{text}", (text: Usage))`, Literal: `"{text}"`, Args: []string{"--help"}},
+		Context: `sys.Print("{Usage}")`, Literal: `"{Usage}"`, Args: []string{"--help"}},
 	{ID: "pack", Kit: "archive", Path: "Dogfoods/pack", File: "src/main/main.mk",
-		Context: `try sys.Print("usage: pack {command} [options]\n\n", (command))`, Literal: `"usage: pack {command} [options]\n\n"`, Args: []string{"create", "--help"}},
+		Context: `try sys.Print("usage: pack {command} [options]\n\n")`, Literal: `"usage: pack {command} [options]\n\n"`, Args: []string{"create", "--help"}},
 }
 
 func findRealProgram(id string) (realProgram, bool) {

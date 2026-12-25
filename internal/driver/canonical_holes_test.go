@@ -164,7 +164,7 @@ func holeSrc() string {
 // which onlyFormats takes for granted.
 func TestStdOnlyFormats(t *testing.T) {
 	t.Parallel()
-	s, err := NewSession(Config{StdTests: "std"})
+	s, err := NewSession(Config{StdTests: "std", CacheDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

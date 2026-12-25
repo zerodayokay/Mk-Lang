@@ -11,12 +11,14 @@
 // together, as the last two arguments of a call to a function for which the
 // same holds, and the name of the record's type only at the record's
 // parameter. Print is where this ends. std's own functions are taken as they
-// are: TestStdOnlyFormats reads them. Anything that cannot be read, a
-// function of a module loaded from the cache or one that calls itself, is no.
+// are: TestStdOnlyFormats reads them. A function of a dependency, whose body
+// may or may not be there with the cache, and one that calls itself are no.
 
 package driver
 
 import (
+	"slices"
+
 	"mk/internal/ast"
 	"mk/internal/types"
 )
@@ -26,7 +28,7 @@ func (s *Session) onlyFormats(fn types.ItemID) bool {
 		return false
 	}
 	if m, _ := s.moduleOfFile(s.w.items.Get(fn).Span.File); m != nil && !m.std {
-		return s.handsOn(m, fn)
+		return slices.Contains(s.subjectMods(), m) && s.handsOn(m, fn)
 	}
 	return isStdPath(s.w.items.Module(s.w.items.Get(fn).Module).Path)
 }
