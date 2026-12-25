@@ -58,12 +58,18 @@ func HeldText(held []HeldRound) string {
 			noun += "s"
 		}
 		parts = append(parts, h.Phase+" ("+itoaQ(h.Places)+noun+")")
-		if v, ok := format.ManifestVersion(`mk: "` + h.Needs + `"`); ok && v.AtLeast(needs) {
+		if v, ok := readVersion(h.Needs); ok && v.AtLeast(needs) {
 			needs = v
 		}
 	}
 	return "held back, the package's `mk` is too old: " + strings.Join(parts, ", ") +
 		"; `mk fix --canonical --mk " + needs.String() + "` raises `mk` in pkg.mk and writes them"
+}
+
+// readVersion reads the text of a version, "0.16"; false for any other.
+func readVersion(s string) (format.Version, bool) {
+	v := format.ManifestVersion(`const Package = pkg.Package(mk: ` + mkQuote(s) + `)`)
+	return v, s != "" && v != format.Oldest
 }
 
 // versionOf is the language version of the package's text: its manifest's
@@ -73,10 +79,7 @@ func (r *canonicalRun) versionOf() format.Version {
 		return format.Newest
 	}
 	if p := r.manifest(); p != "" {
-		if v, ok := format.ManifestVersion(r.ov.files[p]); ok {
-			return v
-		}
-		return format.Newest
+		return format.ManifestVersion(r.ov.files[p])
 	}
 	return format.VersionFor(filepath.Join(r.s.root.dir, "x.mk"))
 }
@@ -139,7 +142,7 @@ func (r *canonicalRun) upgrade(to string) (rounds []FixRound, held []HeldRound, 
 // raise writes `mk: "to"` over the manifest's own. nil when the manifest names
 // that version already.
 func (r *canonicalRun) raise(to string) (*FixRound, error) {
-	want, ok := format.ManifestVersion(`mk: "` + to + `"`)
+	want, ok := readVersion(to)
 	if !ok {
 		return nil, usagef("--mk %s: not a version, such as %s", to, format.Newest)
 	}
@@ -163,7 +166,7 @@ func (r *canonicalRun) raise(to string) (*FixRound, error) {
 		return nil, usagef("%s names no `mk`, so nothing is held back and there is nothing to raise", p)
 	}
 	was, ok := syntax.StringValue(lit.Kind, lit.Raw)
-	if have, good := format.ManifestVersion(`mk: ` + lit.Raw); !ok || !good {
+	if have, good := readVersion(string(was)); !ok || !good {
 		return nil, usagef("%s: `mk: %s` is not a version", p, lit.Raw)
 	} else if have == want {
 		return nil, nil

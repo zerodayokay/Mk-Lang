@@ -60,6 +60,11 @@ Get(n: int): Bad | Worse!int {
 			"    if Get(n) is err(Worse) { Use(1) }\n"},
 		{"Const", "(n: int)", "    match n {\n        Top {\n            Use(1)\n        }\n        _ {}\n    }\n",
 			"    if n is Top {\n        Use(1)\n    }\n"},
+		{"Below", "(n: int)", "    match n {\n        ..0 {\n            Use(1)\n            Use(2)\n        }\n        _ {}\n    }\n",
+			"    if n is ..0 {\n        Use(1)\n        Use(2)\n    }\n"},
+		{"Handler", "(s: Shape): int", "    return Get(1) else {\n        match s {\n            .Empty {\n                Use(1)\n                Use(2)\n            }\n            _ {}\n        }\n        7\n    }\n",
+			"    return Get(1) else {\n        if s is .Empty {\n            Use(1)\n            Use(2)\n        }\n        7\n    }\n"},
+		{"ValueLine", "(s: Shape, on: bool): bool", "    return if on {\n        Use(1)\n        match s {\n            .Empty { true }\n            _ { false }\n        }\n    } else {\n        false\n    }\n", ""}, // the test would go through one more temporary
 		{"Both", "(s: Shape)", "    match s {\n        .Empty {\n            Use(1)\n        }\n        _ {\n            Use(2)\n        }\n    }\n", ""},
 		{"Guard", "(s: Shape)", "    match s {\n        .Circle(r) if r > 2 {\n            Use(r)\n        }\n        _ {}\n    }\n", ""},
 		{"Comment", "(s: Shape)", "    match s {\n        // round\n        .Circle(r) {\n            Use(r)\n        }\n        _ {}\n    }\n", ""},

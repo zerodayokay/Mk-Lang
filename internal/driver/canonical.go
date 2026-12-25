@@ -59,13 +59,13 @@ var canonicalRounds = []canonicalRound{
 	{"zero-init", format.V014, false, (*Session).zeroInits},
 	{"dot-variant", format.V016, true, (*Session).dotVariants},
 	{"one-pattern", format.V016, true, (*Session).onePatterns},
+	{"error-format", format.Version{}, false, (*Session).errorFormats},
 	{"hole-name", format.V016, true, (*Session).holeNames},
 	{"deref-field", format.Version{}, true, (*Session).derefFields},
 	{"index-cast", format.Version{}, true, (*Session).indexCasts},
 	{"unused-param", format.Version{}, true, (*Session).paramDiscards},
 	{"for-bind", format.V014, false, (*Session).forBinds},
 	{"for-in", format.Version{}, false, (*Session).forIns},
-	{"error-format", format.Version{}, false, (*Session).errorFormats},
 	// A std.pkg field holding its empty value leaves pkg.mk
 	// (manifest_canonical.go).
 	{"manifest-empty", format.Version{}, false, (*Session).manifestEmpties},

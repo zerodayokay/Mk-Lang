@@ -311,10 +311,15 @@ Other(w: mut Writer, e: NotFound | Denied): WriteError!void {
 }
 `
 	got, rounds := canonicalFix(t, src)
-	if len(rounds) != 1 || rounds[0].Phase != "error-format" || len(rounds[0].Applied) != 1 {
+	if len(rounds) != 2 || rounds[0].Phase != "error-format" || len(rounds[0].Applied) != 1 || rounds[1].Phase != "hole-name" {
 		t.Fatalf("rounds %+v\n%s", rounds, got)
 	}
-	wantLines(t, got, "    try Print(w, \"error: {e}\\n\", (e))\n}\n", "            try Print(w, \"missing {code}\\n\", (code))\n")
+	wantLines(t, got, "    try Print(w, \"error: {e}\\n\")\n}\n", "            try Print(w, \"missing {code}\\n\")\n")
+	// The arms may name their bindings in the holes already.
+	got2, rounds := canonicalFix(t, strings.Replace(src, ", (id, code))", ")", 1))
+	if got2 != got || len(rounds) == 0 || rounds[0].Phase != "error-format" {
+		t.Errorf("without records: %+v\n%s", rounds, got2)
+	}
 }
 
 // TestCanonicalIdempotentOnTree runs over the documentation's example blocks,
@@ -608,7 +613,7 @@ Show(w: mut Writer, e: NotFound | Denied): WriteError!void {
     match e {
         NotFound(id) {
             // the id is the key
-            try Print(w, "NotFound(id: {id})", (id))
+            try Print(w, "NotFound(id: {id})")
         }
         Denied {
             try Print(w, "Denied")

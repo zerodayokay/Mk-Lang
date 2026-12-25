@@ -38,7 +38,7 @@ mk fmt --check       # list unformatted files, change nothing
 | Errors print themselves | An error that is matched only to print it is printed with a `{e}` hole | `error-format` |
 | Layout | Four spaces, one statement a line, braces on the line they open, 100-column wrapping for long signatures and multi-element lists, trailing commas on multi-line lists (omitted on single-line lists and after `..` / `..zero` / `...`) | `mk fmt` |
 
-The value-arm round applies when every arm assigns only that local and nothing else assigns it. The canonical rounds run in order (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `one-pattern`, `hole-name`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `error-format`, `manifest-empty`) then `mk fmt`, and again while anything changes, so one `mk fix --canonical` reaches a fixed point. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
+The value-arm round applies when every arm assigns only that local and nothing else assigns it. The canonical rounds run in order (`value-arm`, `reborrow`, `zero-init`, `dot-variant`, `one-pattern`, `error-format`, `hole-name`, `deref-field`, `index-cast`, `unused-param`, `for-bind`, `for-in`, `manifest-empty`) then `mk fmt`, and again while anything changes, so one `mk fix --canonical` reaches a fixed point. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
 
 ```mk
 // verdict: ok
