@@ -376,16 +376,16 @@ const UcpVersion: str = %q
 	writeArray(&b, "UcpScxLen", "u8", scxLen, false)
 	b.WriteString("const UcpScxPool: []Script = [\n")
 	for _, s := range pool {
-		fmt.Fprintf(&b, "    Script.%s,\n", std10MkName(u.scripts[s][0]))
+		fmt.Fprintf(&b, "    .%s,\n", std10MkName(u.scripts[s][0]))
 	}
 	b.WriteString("]\n\n")
 	b.WriteString("// The categories and scripts by number.\nconst UcpCats: []Category = [\n")
 	for _, c := range std10Cats {
-		fmt.Fprintf(&b, "    Category.%s,\n", std10MkName(c[1]))
+		fmt.Fprintf(&b, "    .%s,\n", std10MkName(c[1]))
 	}
 	b.WriteString("]\n\nconst UcpScripts: []Script = [\n")
 	for _, s := range u.scripts {
-		fmt.Fprintf(&b, "    Script.%s,\n", std10MkName(s[0]))
+		fmt.Fprintf(&b, "    .%s,\n", std10MkName(s[0]))
 	}
 	b.WriteString("]\n\n")
 	b.WriteString("// UcpBit is p's bit in UcpRecProps.\nUcpBit(p: Property): u32 {\n    return match p {\n")

@@ -107,17 +107,11 @@ func mathVectors() string {
 VecOv%[1]s(): bool {
     for i in 0..%[2]d {
         a := %[3]sOverflow[%[4]s](OvA%[1]s[i], OvB%[1]s[i])
-        if a.value != OvAddV%[1]s[i] || a.overflow != OvAddO%[1]s[i] {
-            return false
-        }
+        if a.value != OvAddV%[1]s[i] || a.overflow != OvAddO%[1]s[i] { return false }
         s := SubOverflow[%[4]s](OvA%[1]s[i], OvB%[1]s[i])
-        if s.value != OvSubV%[1]s[i] || s.overflow != OvSubO%[1]s[i] {
-            return false
-        }
+        if s.value != OvSubV%[1]s[i] || s.overflow != OvSubO%[1]s[i] { return false }
         m := MulOverflow[%[4]s](OvA%[1]s[i], OvB%[1]s[i])
-        if m.value != OvMulV%[1]s[i] || m.overflow != OvMulO%[1]s[i] {
-            return false
-        }
+        if m.value != OvMulV%[1]s[i] || m.overflow != OvMulO%[1]s[i] { return false }
     }
     return true
 }
@@ -154,9 +148,7 @@ test "overflow flags of %[4]s, natively and in the evaluator" {
 VecWrap(): bool {
     for i in 0..%d {
         x := f64.FromBits(WrapIn[i])
-        if WrapU32(x) != WrapOutU[i] || WrapI32(x) != WrapOutI[i] {
-            return false
-        }
+        if WrapU32(x) != WrapOutU[i] || WrapI32(x) != WrapOutI[i] { return false }
     }
     return true
 }
@@ -288,21 +280,13 @@ test "CastSat to %[3]s, natively and in the evaluator" {
 VecWide(): bool {
     for i in 0..%d {
         m := MulWide(WX[i], WY[i])
-        if m.hi != MulHi[i] || m.lo != MulLo[i] {
-            return false
-        }
+        if m.hi != MulHi[i] || m.lo != MulLo[i] { return false }
         d := DivWide(DivHi[i], WY[i], DivD[i])
-        if d.q != DivQ[i] || d.r != DivR[i] {
-            return false
-        }
+        if d.q != DivQ[i] || d.r != DivR[i] { return false }
         c := AddCarry(WX[i], WY[i], WZ[i])
-        if c.sum != CarryS[i] || c.carry != CarryC[i] {
-            return false
-        }
+        if c.sum != CarryS[i] || c.carry != CarryC[i] { return false }
         s := SubBorrow(WX[i], WY[i], WZ[i])
-        if s.diff != BorrowD[i] || s.borrow != BorrowB[i] {
-            return false
-        }
+        if s.diff != BorrowD[i] || s.borrow != BorrowB[i] { return false }
     }
     return true
 }
