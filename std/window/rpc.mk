@@ -58,9 +58,7 @@ NewRpcPacket(rec_addr: uint, op: u32, in_text: str): OutOfMemory!uint {
         in_len = src.Len()
         unsafe "allocate NUL-terminated UTF-8 input copy from the process heap" {
             in_ptr = heap.Alloc().Bytes(in_len + 1, 1)
-            if raw.IsNull(in_ptr) {
-                fail OutOfMemory
-            }
+            if raw.IsNull(in_ptr) { fail OutOfMemory }
             dst := raw.SliceMut(in_ptr, in_len + 1)
             for i in 0..in_len {
                 dst[i] = src[i]
@@ -97,9 +95,7 @@ NewRpcPacket(rec_addr: uint, op: u32, in_text: str): OutOfMemory!uint {
 
 // ReleaseRpcPacket drops one reference and frees buffers plus the packet at zero.
 ReleaseRpcPacket(addr: uint) {
-    if addr == 0 {
-        return
-    }
+    if addr == 0 { return }
     unsafe "addr points to a live RpcPacket with refs >= 1" {
         p := raw.FromAddr[RpcPacket](addr)
         if (*p).refs.FetchSub(1, atomic.AcqRel) == 1 {
@@ -163,18 +159,10 @@ PopRpcPacket(): uint {
 
 // MapRpcError turns a completed failed RpcPacket into the matching std.window Error.
 MapRpcError(err_kind: u32, os_code: i64): Error!void {
-    if err_kind == RpcErrNone {
-        return
-    }
-    if err_kind == RpcErrClosed {
-        fail Closed
-    }
-    if err_kind == RpcErrOutOfMemory {
-        fail OutOfMemory
-    }
-    if err_kind == RpcErrUnsupported {
-        fail Unsupported
-    }
+    if err_kind == RpcErrNone { return }
+    if err_kind == RpcErrClosed { fail Closed }
+    if err_kind == RpcErrOutOfMemory { fail OutOfMemory }
+    if err_kind == RpcErrUnsupported { fail Unsupported }
     fail Os(code: os_code)
 }
 
@@ -196,9 +184,7 @@ WaitRpcPacket(pkt_addr: uint, io: Io): Error!void {
 DrainRpcRequests() {
     for {
         pkt_addr := PopRpcPacket()
-        if pkt_addr == 0 {
-            break
-        }
+        if pkt_addr == 0 { break }
         unsafe "pkt_addr holds thread ref and rec_addr ref until release below" {
             p := raw.FromAddr[RpcPacket](pkt_addr)
             r := raw.FromAddr[WindowRec]((*p).rec_addr)

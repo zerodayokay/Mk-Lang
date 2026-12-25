@@ -28,9 +28,7 @@ import std.sys
 /// full (std.term then restores only in its own Restore and Close).
 /// O(TermSlots); allocates nothing.
 export TermRegisterOpen(input: uint, out: uint, mode: []u8, alt: bool): int {
-    if input == 0 || out == 0 || mode.Len() > 64 || IsForeign(input) || IsForeign(out) {
-        return -1
-    }
+    if input == 0 || out == 0 || mode.Len() > 64 || IsForeign(input) || IsForeign(out) { return -1 }
     kind := if Target.os == Os.Windows { sys.TermKindConsole } else { sys.TermKindTermios }
     var rec := TermSaved(kind, h: 0, out: 0, alt, mouse: false, len: mode.Len(), mode: [0; 64])
     for i in 0..mode.Len() {
@@ -50,9 +48,7 @@ export TermRegisterOpen(input: uint, out: uint, mode: []u8, alt: bool): int {
 /// Called directly, not through an Io, as TermRegisterOpen is. O(1);
 /// allocates nothing.
 export TermVtOnOpen(out: uint): u64 {
-    if out == 0 || IsForeign(out) {
-        return 0
-    }
+    if out == 0 || IsForeign(out) { return 0 }
     kind := if Target.os == Os.Windows { sys.TermKindConsole } else { sys.TermKindTermios }
     unsafe "out is a live runtime handle TermOpen made" {
         return sys.TermVtOn(kind, (*Rec(out)).os)
@@ -62,9 +58,7 @@ export TermVtOnOpen(out: uint): u64 {
 /// TermVtBackOpen puts back what TermVtOnOpen(out) changed; held is its
 /// answer, and 0 does nothing. O(1); allocates nothing.
 export TermVtBackOpen(out: uint, held: u64) {
-    if held == 0 || out == 0 || IsForeign(out) {
-        return
-    }
+    if held == 0 || out == 0 || IsForeign(out) { return }
     unsafe "out is a live runtime handle TermOpen made" {
         sys.TermVtBack((*Rec(out)).os, held)
     }

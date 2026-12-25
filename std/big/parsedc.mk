@@ -96,9 +96,7 @@ ParseSplit(nd: int, k: int): int {
 // the product and its multiplication scratch, whichever is larger; the low
 // half's scratch is used before the high half exists.
 ParseTmp(nd: int, base: int, k: int, table: [][]u64, depth: u8): int {
-    if nd <= ParseLeafDigits || depth == 0 {
-        return 0
-    }
+    if nd <= ParseLeafDigits || depth == 0 { return 0 }
     t := ParseSplit(nd, k)
     pl := table[t].Len()
     lo := k << t

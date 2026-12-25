@@ -58,8 +58,6 @@ export WriteRecord(w: mut Writer, values: []str, o: &Options): WriteError!void {
 // NeedsQuotes reports whether field b holds a byte of stops (the
 // delimiter, the quote and LF) or a CR.
 NeedsQuotes(b: []u8, stops: []u8): bool {
-    if simd.IndexAny(b, stops).IsSome() {
-        return true
-    }
+    if simd.IndexAny(b, stops).IsSome() { return true }
     return simd.IndexByte(b, 0x0D).IsSome()
 }

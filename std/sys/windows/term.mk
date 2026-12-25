@@ -93,12 +93,8 @@ export TermVt(h: uint): bool {
     var mode: u32 = 0
     var info: [3]u64 = [0; 3]
     unsafe "kernel32; mode and info are in this frame (info holds a CONSOLE_SCREEN_BUFFER_INFO, 22 bytes)" {
-        if GetConsoleMode(h, raw.OfMut(mut mode)) == 0 {
-            return false
-        }
-        if mode & OutputVt != 0 {
-            return true
-        }
+        if GetConsoleMode(h, raw.OfMut(mut mode)) == 0 { return false }
+        if mode & OutputVt != 0 { return true }
         if GetConsoleScreenBufferInfo(h, raw.PtrCast[u64, u8](raw.DataMut(mut info))) == 0 {
             return false
         }
@@ -119,24 +115,16 @@ export TermVt(h: uint): bool {
 /// handler's thread may call it. O(1): one system call when the bit is on,
 /// three when it is off.
 export TermVtOn(kind: u32, out: uint): u64 {
-    if kind != TermKindConsole {
-        return 0
-    }
+    if kind != TermKindConsole { return 0 }
     var mode: u32 = 0
     var info: [3]u64 = [0; 3]
     unsafe "kernel32 on the output handle the registrant gave; mode and info are in this frame (info holds a CONSOLE_SCREEN_BUFFER_INFO, 22 bytes)" {
-        if GetConsoleMode(out, raw.OfMut(mut mode)) == 0 {
-            return 0
-        }
-        if mode & OutputVt != 0 {
-            return 0
-        }
+        if GetConsoleMode(out, raw.OfMut(mut mode)) == 0 { return 0 }
+        if mode & OutputVt != 0 { return 0 }
         if GetConsoleScreenBufferInfo(out, raw.PtrCast[u64, u8](raw.DataMut(mut info))) == 0 {
             return 0
         }
-        if SetConsoleMode(out, mode | OutputVt) == 0 {
-            return 0
-        }
+        if SetConsoleMode(out, mode | OutputVt) == 0 { return 0 }
     }
     return (u64(1) << 32) | u64(mode)
 }
@@ -145,9 +133,7 @@ export TermVtOn(kind: u32, out: uint): u64 {
 /// TermVtOn's answer for out, and 0 does nothing. A failure is ignored.
 /// O(1): at most one system call; allocates nothing.
 export TermVtBack(out: uint, held: u64) {
-    if (held >> 32) == 0 {
-        return
-    }
+    if (held >> 32) == 0 { return }
     unsafe "kernel32 on the output handle TermVtOn changed" {
         _ = SetConsoleMode(out, Trunc[u32](held))
     }

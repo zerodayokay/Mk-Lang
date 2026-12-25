@@ -23,9 +23,7 @@
 // continuation, an overlong form, a surrogate, past U+10FFFF, truncated).
 TcFzScalar(b: []u8, i: int): (v: u32, n: int) {
     c := u32(b[i])
-    if c < 0x80 {
-        return (v: c, n: 1)
-    }
+    if c < 0x80 { return (v: c, n: 1) }
     var need := 0
     var v: u32 = 0
     var least: u32 = 0
@@ -44,30 +42,20 @@ TcFzScalar(b: []u8, i: int): (v: u32, n: int) {
     } else {
         return (v: 0, n: 0)
     }
-    if i + need >= b.Len() {
-        return (v: 0, n: 0)
-    }
+    if i + need >= b.Len() { return (v: 0, n: 0) }
     for k in 1..need + 1 {
         d := u32(b[i + k])
-        if (d & 0xC0) != 0x80 {
-            return (v: 0, n: 0)
-        }
+        if (d & 0xC0) != 0x80 { return (v: 0, n: 0) }
         v = (v << 6) | (d & 0x3F)
     }
-    if v < least || v > 0x10FFFF || (v >= 0xD800 && v <= 0xDFFF) {
-        return (v: 0, n: 0)
-    }
+    if v < least || v > 0x10FFFF || (v >= 0xD800 && v <= 0xDFFF) { return (v: 0, n: 0) }
     return (v, n: need + 1)
 }
 
 // TcFzMap maps s in a: mode 0 is ToLower, 1 ToUpper, 2 FoldCase.
 TcFzMap(a: &Arena, s: str, mode: int): str from a {
-    if mode == 0 {
-        return s.ToLower(a) else { Panic("out of memory") }
-    }
-    if mode == 1 {
-        return s.ToUpper(a) else { Panic("out of memory") }
-    }
+    if mode == 0 { return s.ToLower(a) else { Panic("out of memory") } }
+    if mode == 1 { return s.ToUpper(a) else { Panic("out of memory") } }
     return FoldCase(a, s) else { Panic("out of memory") }
 }
 
@@ -78,9 +66,7 @@ TcFzValid(b: []u8): (ok: bool, scalars: int) {
     var k := 0
     for i < b.Len() {
         d := TcFzScalar(b, i)
-        if d.n == 0 {
-            return (ok: false, scalars: k)
-        }
+        if d.n == 0 { return (ok: false, scalars: k) }
         i += d.n
         k += 1
     }

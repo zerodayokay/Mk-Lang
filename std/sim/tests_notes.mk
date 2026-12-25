@@ -28,9 +28,7 @@ NtAway(nat: Io, sio: Io, a: uint) {
         return
     }
     for _ in 0..2000 {
-        if NtJoinOf(sio, a) {
-            return
-        }
+        if NtJoinOf(sio, a) { return }
         nat.Sleep(time.Millis(1)) else {}
     }
 }
@@ -45,9 +43,7 @@ NtLive(sio: Io): bool {
 // NtJoinOf: the Sim behind sio holds the task at a as a native joiner.
 NtJoinOf(sio: Io, a: uint): bool {
     var e := Enter(sio)
-    if !e.ok {
-        return false
-    }
+    if !e.ok { return false }
     w := WorldOf(&e)
     j := FindJoin(&w, a)
     Leave(&e)
@@ -110,9 +106,7 @@ NtRunSim(a: &Arena, seed: u64, nat: Io, mode: int): int {
 // Io of no live Sim.
 NtWaits(sio: Io): (pend: bool, join: bool) {
     var e := Enter(sio)
-    if !e.ok {
-        return (pend: false, join: false)
-    }
+    if !e.ok { return (pend: false, join: false) }
     w := WorldOf(&e)
     a := raw.Addr(task.Current())
     r := (pend: FindPend(&w, a) >= 0, join: FindJoin(&w, a) >= 0)

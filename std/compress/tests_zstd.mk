@@ -59,17 +59,13 @@ ZtDecode(io: Io, z: mut ZstdDecoder, data: []u8, out: mut []u8, reader: bool): i
         var r := z.ReaderLazy(mut src, mut rb)
         for {
             got := r.Read(out) else return -1
-            if got == 0 {
-                return total
-            }
+            if got == 0 { return total }
             total += got
         }
     }
     for {
         got := z.Read(mut src, out) else return -1
-        if got == 0 {
-            return total
-        }
+        if got == 0 { return total }
         total += got
     }
 }
@@ -100,9 +96,7 @@ ZtHeld(h: &Heap, io: Io, ns: []int, reader: bool): int {
         want += n
     }
     a.Free()
-    if t != want {
-        return -2
-    }
+    if t != want { return -2 }
     return held
 }
 
@@ -166,9 +160,7 @@ ZtBlocks(s: mut []u8, at0: int, n: int, bmax: int, x: u8): int {
         s[at + 3] = x
         at += 4
         m -= k
-        if m == 0 {
-            return at
-        }
+        if m == 0 { return at }
     }
 }
 
@@ -218,9 +210,7 @@ ZtHeldStream(h: &Heap, io: Io, data: []u8, wl: int, want: int, reader: bool): in
     t := ZtDecode(io, mut z, data, out, reader)
     held := core.ArenaHeld(&a) - base
     a.Free()
-    if t != want {
-        return -2
-    }
+    if t != want { return -2 }
     return held
 }
 

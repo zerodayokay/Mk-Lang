@@ -41,9 +41,7 @@ RingBuf.Free(self, a: &Alloc) {
 
 RingBuf.Read(mut self, dst: mut []u8): int {
     n := if dst.Len() < self.len { dst.Len() } else { self.len }
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     src := self.buf.Items()
     first := self.cap - self.head
     if n <= first {
@@ -61,9 +59,7 @@ RingBuf.Read(mut self, dst: mut []u8): int {
 RingBuf.Write(mut self, data: []u8): int {
     room := self.cap - self.len
     n := if data.Len() < room { data.Len() } else { room }
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     dst := self.buf.ItemsMut()
     tail := (self.head + self.len) % self.cap
     first := self.cap - tail
@@ -177,9 +173,7 @@ impl net.Transport for PipeEnd {
                 ring := if me == 0 { &st.a_to_b } else { &st.b_to_a }
                 reset = ring.wshut || ring.rshut || p_closed
             }
-            if reset {
-                fail net.Reset
-            }
+            if reset { fail net.Reset }
             return
         }
         var off := 0
@@ -197,9 +191,7 @@ impl net.Transport for PipeEnd {
                 wrote = ring.Write(data[off..])
             }
             g.Unlock()
-            if reset {
-                fail net.Reset
-            }
+            if reset { fail net.Reset }
             if wrote > 0 {
                 off += wrote
                 sh.rd_wake[peer].NotifyOne()

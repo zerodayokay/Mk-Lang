@@ -117,9 +117,7 @@ MutexEnd(): i32 {
 MutexAlloc(id: i32): *SqliteMutex {
     if id == MutexFast || id == MutexRecursive {
         p := rt.HeapAlloc(SizeOf[SqliteMutex](), AlignOf[SqliteMutex]())
-        if raw.IsNull(p) {
-            return raw.Null[SqliteMutex]()
-        }
+        if raw.IsNull(p) { return raw.Null[SqliteMutex]() }
         unsafe "p is a fresh block of SizeOf[SqliteMutex]() bytes" {
             m := raw.PtrCast[u8, SqliteMutex](p)
             raw.Write(m, SqliteMutex(recursive: id == MutexRecursive, ..zero))
@@ -136,13 +134,9 @@ MutexAlloc(id: i32): *SqliteMutex {
 }
 
 MutexFree(m: *SqliteMutex) {
-    if raw.IsNull(m) {
-        return
-    }
+    if raw.IsNull(m) { return }
     unsafe "m came from MutexAlloc" {
-        if (*m).is_static {
-            return
-        }
+        if (*m).is_static { return }
         rt.HeapFree(raw.PtrCast[SqliteMutex, u8](m), SizeOf[SqliteMutex](), AlignOf[SqliteMutex]())
     }
 }
@@ -153,17 +147,13 @@ MutexFree(m: *SqliteMutex) {
 // conservatively for it rather than every enter paying for the id (a system call on Linux without a cached id).
 MutexOwnerOf(m: *SqliteMutex): u64 {
     unsafe "m is a live SqliteMutex" {
-        if (*m).recursive {
-            return sys.ThreadId() + 1
-        }
+        if (*m).recursive { return sys.ThreadId() + 1 }
     }
     return NonRecursiveOwner
 }
 
 MutexEnter(m: *SqliteMutex) {
-    if raw.IsNull(m) {
-        return
-    }
+    if raw.IsNull(m) { return }
     me := MutexOwnerOf(m)
     unsafe "m is a live SqliteMutex" {
         if (*m).recursive && MutexOwner(m).Load() == me {
@@ -177,18 +167,14 @@ MutexEnter(m: *SqliteMutex) {
 }
 
 MutexTry(m: *SqliteMutex): i32 {
-    if raw.IsNull(m) {
-        return MutexOk
-    }
+    if raw.IsNull(m) { return MutexOk }
     me := MutexOwnerOf(m)
     unsafe "m is a live SqliteMutex" {
         if (*m).recursive && MutexOwner(m).Load() == me {
             (*m).depth += 1
             return MutexOk
         }
-        if !rt.TryLock(MutexWord(m)) {
-            return MutexBusy
-        }
+        if !rt.TryLock(MutexWord(m)) { return MutexBusy }
         MutexOwner(m).Store(me)
         (*m).depth = 1
     }
@@ -196,9 +182,7 @@ MutexTry(m: *SqliteMutex): i32 {
 }
 
 MutexLeave(m: *SqliteMutex) {
-    if raw.IsNull(m) {
-        return
-    }
+    if raw.IsNull(m) { return }
     unsafe "m is held by the calling thread" {
         if (*m).recursive && (*m).depth > 1 {
             (*m).depth -= 1
@@ -211,9 +195,7 @@ MutexLeave(m: *SqliteMutex) {
 }
 
 MutexHeld(m: *SqliteMutex): i32 {
-    if raw.IsNull(m) {
-        return 1
-    }
+    if raw.IsNull(m) { return 1 }
     owner := MutexOwner(m).Load()
     if owner == NonRecursiveOwner {
         // Held by some thread, perhaps this one: SQLite asks held to err towards yes.
@@ -223,9 +205,7 @@ MutexHeld(m: *SqliteMutex): i32 {
 }
 
 MutexNotheld(m: *SqliteMutex): i32 {
-    if raw.IsNull(m) {
-        return 1
-    }
+    if raw.IsNull(m) { return 1 }
     owner := MutexOwner(m).Load()
     if owner == NonRecursiveOwner {
         // Held by some thread, perhaps another one: SQLite asks notheld to err towards yes.
@@ -258,9 +238,7 @@ var Init: InitBlock = InitBlock(
 // EnsureInit installs Mk's mutex methods (when SQLite was built threadsafe)
 // and runs sqlite3_initialize once per process.
 EnsureInit(): i32 {
-    if Init.state.Load() == InitDone {
-        return Init.rc.Load()
-    }
+    if Init.state.Load() == InitDone { return Init.rc.Load() }
     rt.Lock(&Init.lock)
     if Init.state.Load() == InitDone {
         rc := Init.rc.Load()
@@ -309,9 +287,7 @@ TableWord(io: Io): uint {
 // and restarted Sim runs have isolated lock and WAL-index namespaces, while all
 // native Ios (including dedicated carriers and NoCancel copies) share (0, 0).
 WorldKey(io: Io): (table: uint, flags: uint) {
-    if core.IsNative(io) {
-        return (table: 0, flags: 0)
-    }
+    if core.IsNative(io) { return (table: 0, flags: 0) }
     return (table: TableWord(io), flags: core.IoFlags(io) & WorldFlagsMask)
 }
 
@@ -319,9 +295,7 @@ WorldKey(io: Io): (table: uint, flags: uint) {
 // (such as a fresh Sim run or after Sim.Restart) so identical seeds produce
 // bit-identical journal nonces, WAL salts and database files.
 SimPrngSync(io: Io) {
-    if core.IsNative(io) {
-        return
-    }
+    if core.IsNative(io) { return }
     (table: t, flags: f) := WorldKey(io)
     rt.Lock(&Init.sim_lock)
     if Init.sim_table.Load() != t || Init.sim_flags.Load() != f {
@@ -349,18 +323,12 @@ const ThreadKeyFallback: u64 = 2
 //   the carrier lookup and the key (a system call on Linux).
 CallOwnerKey(): u64 {
     top := rt.SlotTop(rt.StackPointer())
-    if top != 0 {
-        return Trunc[u64](top - Trunc[uint](rt.HeaderBytes)) | TaskKeyBit
-    }
+    if top != 0 { return Trunc[u64](top - Trunc[uint](rt.HeaderBytes)) | TaskKeyBit }
     tid := sys.ThreadId()
     carrier := rt.ActiveCarrierSlotOf(tid)
-    if !raw.IsNull(carrier) {
-        return Trunc[u64](raw.Addr(carrier)) | TaskKeyBit
-    }
+    if !raw.IsNull(carrier) { return Trunc[u64](raw.Addr(carrier)) | TaskKeyBit }
     k := tid << 1
-    if k == 0 {
-        return ThreadKeyFallback
-    }
+    if k == 0 { return ThreadKeyFallback }
     return k
 }
 
@@ -403,12 +371,8 @@ CallHash(key: u64): int {
 RaiseMaxProbe(probe: i32) {
     for {
         cur := Calls.max_probe.Load()
-        if cur >= probe {
-            return
-        }
-        if Calls.max_probe.Cas(cur, probe) {
-            return
-        }
+        if cur >= probe { return }
+        if Calls.max_probe.Cas(cur, probe) { return }
     }
 }
 
@@ -463,9 +427,7 @@ PopCallIo(g: CallGuard) {
 
 // ActiveIo returns the Io bound to the current task or OS thread, if any.
 ActiveIo(): ?Io {
-    if Calls.active.Load() == 0 {
-        return none
-    }
+    if Calls.active.Load() == 0 { return none }
     me := CallOwnerKey()
     base := CallHash(me)
     var limit := int(Calls.max_probe.Load()) + 1

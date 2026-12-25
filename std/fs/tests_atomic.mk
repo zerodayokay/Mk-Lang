@@ -32,9 +32,11 @@ test "StageAtomic leaves the old file until commit, cleans up on abandon and rep
     var stage := try StageAtomic(sys.arena, io, p, mut buf)
     onerr stage.Abandon()
     var w := stage.Writer()
-    try w.Str("first")
-    try w.Flush()
-    try w.Str("last")
+    try {
+        w.Str("first")
+        w.Flush()
+        w.Str("last")
+    }
     Assert(try ReadText(sys.arena, io, p) == "old")
     CheckAtomicPublished(stage.Commit())
     Assert(try ReadText(sys.arena, io, p) == "firstlast")
@@ -85,9 +87,7 @@ AtomicStorage(sys: &System, p: str, blocks: int, streaming: bool): int {
     var pos := 0
     for true {
         k := f.Read(sys.io, mut got).Must()
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         for i in 0..k {
             Assert(got[i] == Trunc[u8](pos + i))
         }

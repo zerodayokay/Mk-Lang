@@ -150,9 +150,7 @@ test "device loss: at allocation, submit and completion, then Close and a new Op
 PresentLoop(io: Io, dev: mut Device, sc: mut Swapchain, n: int): Error!bool {
     var shown := 0
     for _ in 0..n * 4 {
-        if shown == n {
-            break
-        }
+        if shown == n { break }
         match try dev.Acquire(io, sc) {
             .Ready(frame) {
                 onerr frame.Abandon()
@@ -180,9 +178,7 @@ PresentLoop(io: Io, dev: mut Device, sc: mut Swapchain, n: int): Error!bool {
 // PresentFrames shows n cleared frames on a hidden window, or returns false
 // when presentation is unavailable (no window station or surface).
 PresentFrames(sys: &System, dev: mut Device, n: int): Error!bool {
-    if Target.os == Os.Windows {
-        return try PresentWinFrames(sys.io, dev, n)
-    }
+    if Target.os == Os.Windows { return try PresentWinFrames(sys.io, dev, n) }
     var opts := window.DefaultWindowOptions
     opts.visible = false
     opts.width = 64
@@ -190,9 +186,7 @@ PresentFrames(sys: &System, dev: mut Device, n: int): Error!bool {
     w := window.Open(sys.io, opts) else return false
     var sc := dev.NewSwapchain(sys.io, &w, DefaultSwapchainOptions) else e {
         w.Close()
-        if IsDeviceLost(e) {
-            fail e
-        }
+        if IsDeviceLost(e) { fail e }
         return false
     }
     shown := PresentLoop(sys.io, dev, mut sc, n) else e {
@@ -207,14 +201,10 @@ PresentFrames(sys: &System, dev: mut Device, n: int): Error!bool {
 
 PresentWinFrames(io: Io, dev: mut Device, n: int): Error!bool {
     hwnd := dx.CreateHiddenTestHwnd()
-    if hwnd == 0 {
-        return false
-    }
+    if hwnd == 0 { return false }
     defer dx.DestroyHiddenTestHwnd(hwnd)
     var sc := dev.NewSwapchainFromNative(io, hwnd, 0, 64, 64, DefaultSwapchainOptions) else e {
-        if IsDeviceLost(e) {
-            fail e
-        }
+        if IsDeviceLost(e) { fail e }
         return false
     }
     defer sc.Close(io, dev)

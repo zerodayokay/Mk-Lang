@@ -43,16 +43,10 @@ export linear struct Mapping {
 /// closed, and a view); allocates nothing but the mapping's address space,
 /// whose pages the OS reads from the file on first touch.
 export Map(io: Io, f: &File, offset: i64, len: int): Error!Mapping {
-    if offset < 0 || len < 0 {
-        fail Os(code: 0)
-    }
-    if len == 0 {
-        return Mapping(..zero)
-    }
+    if offset < 0 || len < 0 { fail Os(code: 0) }
+    if len == 0 { return Mapping(..zero) }
     size := try Check(core.IoSize(io, f.cur.h))
-    if offset > size || i64(len) > size - offset {
-        fail Os(code: 0)
-    }
+    if offset > size || i64(len) > size - offset { fail Os(code: 0) }
     var w := Zero[core.IoWords]()
     addr := try Check(rt.FileMap(io, f.cur.h, offset, len, mut w))
     return Mapping(addr, len, base: w.c, blen: w.d)

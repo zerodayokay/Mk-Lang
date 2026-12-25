@@ -44,9 +44,7 @@ PinKernel32(name: str): *u8 {
     _ = Wide("kernel32.dll", mut k32)
     unsafe "kernel32; name is a NUL-terminated constant" {
         m := GetModuleHandleW(raw.Data(&k32))
-        if m == 0 {
-            return raw.Null[u8]()
-        }
+        if m == 0 { return raw.Null[u8]() }
         return GetProcAddress(m, raw.StrData(name))
     }
 }
@@ -81,29 +79,19 @@ export WinFileTimeNow(): u64 {
 /// and the system's code otherwise. The caller closes the handle with
 /// WinCloseHandle. O(1) system calls; allocates nothing.
 export WinPinProcess(pid: u32, not_after: u64): OsResult {
-    if pid == 0 {
-        return Fail(87)
-    }
+    if pid == 0 { return Fail(87) }
     f := PinKernel32("GetProcessTimes\u{0}")
-    if raw.IsNull(f) {
-        return FailWith(core.SysErr.Unsupported)
-    }
+    if raw.IsNull(f) { return FailWith(core.SysErr.Unsupported) }
     unsafe "kernel32; the four FILETIMEs are words in this frame" {
         var dup: i64 = 1
         var p := OpenProcess(PinDupAccess, 0, pid)
         if p == 0 {
             e := GetLastError()
-            if e == PinNoProcess {
-                return FailWith(core.SysErr.Reset)
-            }
-            if e != PinDenied {
-                return Fail(e)
-            }
+            if e == PinNoProcess { return FailWith(core.SysErr.Reset) }
+            if e != PinDenied { return Fail(e) }
             dup = 0
             p = OpenProcess(PinQueryAccess, 0, pid)
-            if p == 0 {
-                return LastError()
-            }
+            if p == 0 { return LastError() }
         }
         var a := u64(raw.Addr(f))
         times := raw.Read(raw.PtrCast[u64, fn(uint, *u64, *u64, *u64, *u64): i32](raw.Of(&a)))
@@ -135,12 +123,8 @@ export WinPinProcess(pid: u32, not_after: u64): OsResult {
 /// not inheritable. value is the handle's number in proc's table. O(1)
 /// system calls; allocates nothing.
 export WinPushHandle(proc: uint, handle: uint): OsResult {
-    if proc == 0 {
-        return Fail(PinDenied)
-    }
-    if handle == 0 || handle == InvalidHandle {
-        return Fail(PinBadHandle)
-    }
+    if proc == 0 { return Fail(PinDenied) }
+    if handle == 0 || handle == InvalidHandle { return Fail(PinBadHandle) }
     var dup: uint = 0
     unsafe "kernel32; dup is a word in this frame" {
         if DuplicateHandle(
@@ -166,12 +150,8 @@ export WinPushHandle(proc: uint, handle: uint): OsResult {
 /// peer itself held, never one of ours. Fails with ERROR_INVALID_HANDLE
 /// for 0 and for pseudo handles. O(1) system calls; allocates nothing.
 export WinPullHandle(proc: uint, remote: uint): OsResult {
-    if proc == 0 {
-        return Fail(PinDenied)
-    }
-    if !PinForeign(remote) {
-        return Fail(PinBadHandle)
-    }
+    if proc == 0 { return Fail(PinDenied) }
+    if !PinForeign(remote) { return Fail(PinBadHandle) }
     var out: uint = 0
     unsafe "kernel32; out is a word in this frame" {
         if DuplicateHandle(
@@ -193,9 +173,7 @@ export WinPullHandle(proc: uint, remote: uint): OsResult {
 /// (proc a WinPinProcess handle with PROCESS_DUP_HANDLE); nothing for 0,
 /// a pseudo handle or a proc of 0. O(1) system calls; allocates nothing.
 export WinDropRemoteHandle(proc: uint, remote: uint) {
-    if proc == 0 || !PinForeign(remote) {
-        return
-    }
+    if proc == 0 || !PinForeign(remote) { return }
     unsafe "kernel32; DUPLICATE_CLOSE_SOURCE with no target" {
         _ = DuplicateHandle(proc, remote, 0, raw.Null[uint](), 0, 0, IpcDupCloseSource)
     }
@@ -206,9 +184,7 @@ export WinDropRemoteHandle(proc: uint, remote: uint) {
 /// which closes it here, so the caller may close handle at once. O(1)
 /// system calls; allocates nothing.
 export WinStageHandle(handle: uint): OsResult {
-    if handle == 0 || handle == InvalidHandle {
-        return Fail(PinBadHandle)
-    }
+    if handle == 0 || handle == InvalidHandle { return Fail(PinBadHandle) }
     var out: uint = 0
     unsafe "kernel32; out is a word in this frame" {
         self_h := GetCurrentProcess()
@@ -235,13 +211,9 @@ export WinStageHandle(handle: uint): OsResult {
 /// system's code for a malformed string. O(sddl.Len()); the descriptor is
 /// allocated by the system.
 export WinPipeSecurity(sddl: str): OsResult {
-    if sddl.Len() == 0 {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
+    if sddl.Len() == 0 { return FailWith(core.SysErr.InvalidAddress) }
     var w: [4096]u16 = [0; 4096]
-    if Wide(sddl, mut w) < 0 {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
+    if Wide(sddl, mut w) < 0 { return FailWith(core.SysErr.InvalidAddress) }
     if !LazyPresent(ConvertStringSecurityDescriptorToSecurityDescriptorW) {
         return FailWith(core.SysErr.Unsupported)
     }
@@ -262,13 +234,9 @@ export WinPipeSecurity(sddl: str): OsResult {
 /// WinFreeSecurity releases a WinPipeSecurity descriptor; nothing for 0.
 /// O(1); frees the system's allocation.
 export WinFreeSecurity(sd: uint) {
-    if sd == 0 {
-        return
-    }
+    if sd == 0 { return }
     f := PinKernel32("LocalFree\u{0}")
-    if raw.IsNull(f) {
-        return
-    }
+    if raw.IsNull(f) { return }
     unsafe "kernel32 LocalFree on the descriptor WinPipeSecurity returned" {
         var a := u64(raw.Addr(f))
         free := raw.Read(raw.PtrCast[u64, fn(uint): uint](raw.Of(&a)))

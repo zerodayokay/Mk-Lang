@@ -78,18 +78,14 @@ export ThreadStart(entry: fn(*u8), arg: *u8, stack: int): OsResult {
 // Start is ThreadStart and ThreadStartJoin; joinable makes the thread one
 // ThreadJoin may join.
 Start(entry: fn(*u8), arg: *u8, stack: int, joinable: bool): OsResult {
-    if stack <= 0 || stack > MaxThreadStack {
-        return Fail(22)
-    }
+    if stack <= 0 || stack > MaxThreadStack { return Fail(22) }
     ps := PageSize()
     size := (stack + ps - 1) / ps * ps
     var rec := ThreadRec(entry, arg, tid: raw.Atomic[u32].New(0))
     var attr: [8]u64 = [0; 8]
     unsafe "attr is a pthread_attr_t of 64 bytes; rec stays in this frame until the thread publishes its id" {
         a := raw.PtrCast[u64, u8](raw.DataMut(mut attr))
-        if pthread_attr_init(a) != 0 {
-            return Fail(12)
-        }
+        if pthread_attr_init(a) != 0 { return Fail(12) }
         var rc := pthread_attr_setstacksize(a, Trunc[uint](size))
         if rc == 0 {
             rc = pthread_attr_setdetachstate(
@@ -107,9 +103,7 @@ Start(entry: fn(*u8), arg: *u8, stack: int, joinable: bool): OsResult {
             )
         }
         _ = pthread_attr_destroy(a)
-        if rc != 0 {
-            return Fail(i64(rc))
-        }
+        if rc != 0 { return Fail(i64(rc)) }
         tw := raw.Of(&rec.tid)
         for (*tw).Load() == 0 {
             WaitWord(tw, 0)
@@ -145,9 +139,7 @@ ThreadMain(p: *u8): *u8 {
 MadeClaim(): int {
     id := ThreadId()
     for i in 0..MadeSlots {
-        if MadeLoad(i) == 0 && MadeCas(i, 0, id) {
-            return i
-        }
+        if MadeLoad(i) == 0 && MadeCas(i, 0, id) { return i }
     }
     return -1
 }
@@ -163,15 +155,11 @@ MadeFree(e: int) {
 // handler may call it.
 ThreadMade(): bool {
     unsafe "pthread_main_np passes no memory" {
-        if pthread_main_np() != 0 {
-            return true
-        }
+        if pthread_main_np() != 0 { return true }
     }
     id := ThreadId()
     for i in 0..MadeSlots {
-        if MadeLoad(i) == id {
-            return true
-        }
+        if MadeLoad(i) == id { return true }
     }
     return false
 }
@@ -188,9 +176,7 @@ export ThreadInit(): bool {
 
 AltStackInit(): uint {
     p := Reserve(AltStackBytes, 4096)
-    if raw.IsNull(p) {
-        return 0
-    }
+    if raw.IsNull(p) { return 0 }
     var ss: [3]u64 = [0; 3]
     ss[0] = u64(raw.Addr(p))
     ss[1] = u64(AltStackBytes)
@@ -215,15 +201,11 @@ const SsDisable: u64 = 4
 // this only off that stack (sigaltstack refuses while on it, and the
 // stack then stays mapped).
 AltStackFree(alt: uint) {
-    if alt == 0 {
-        return
-    }
+    if alt == 0 { return }
     var ss: [3]u64 = [0; 3]
     ss[2] = SsDisable
     unsafe "ss is a stack_t: ss_sp, ss_size, ss_flags" {
-        if sigaltstack(raw.PtrCast[u64, u8](raw.Data(&ss)), raw.Null[u8]()) != 0 {
-            return
-        }
+        if sigaltstack(raw.PtrCast[u64, u8](raw.Data(&ss)), raw.Null[u8]()) != 0 { return }
         Release(raw.FromAddr[u8](alt), AltStackBytes)
     }
 }
@@ -252,9 +234,7 @@ export StackWords(): [4]u64 {
 /// O(MadeSlots); allocates nothing.
 export ThreadStackBounds(): (lo: uint, hi: uint) {
     unsafe "pthread_main_np passes no memory" {
-        if pthread_main_np() != 0 {
-            return (lo: 0, hi: 0)
-        }
+        if pthread_main_np() != 0 { return (lo: 0, hi: 0) }
     }
     id := ThreadId()
     var mine := false
@@ -263,9 +243,7 @@ export ThreadStackBounds(): (lo: uint, hi: uint) {
             mine = true
         }
     }
-    if !mine {
-        return (lo: 0, hi: 0)
-    }
+    if !mine { return (lo: 0, hi: 0) }
     unsafe "pthread_self's stack address and size, which libSystem keeps for the thread's life" {
         t := pthread_self()
         hi := raw.Addr(pthread_get_stackaddr_np(t))

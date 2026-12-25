@@ -25,9 +25,7 @@ struct Small3 {
 }
 
 PushRecursive(rs: &RootScope, depth: int, base: u64, delta: u64) {
-    if depth <= 0 {
-        return
-    }
+    if depth <= 0 { return }
     var r := rs.Push(base + Trunc[u64](depth))
     defer r.Pop()
     if depth == 1 {
@@ -91,10 +89,8 @@ struct ExtProbeState {
 ExtStackTarget(arg: uint) {
     unsafe "arg points to the caller stack frame's ExtProbeState alive across the synchronous CallOnCustomStack" {
         st := raw.FromAddr[ExtProbeState](arg)
-        if (*st).do_yield {
-            if y_io := TaskIo() {
-                y_io.Yield() else {}
-            }
+        if (*st).do_yield, y_io := TaskIo() {
+            y_io.Yield() else {}
         }
         (*st).got_slot = raw.Addr(rt.CurrentSlot())
         b := StackBounds()
@@ -273,9 +269,7 @@ test "Root supports Plain 64-bit values, raw pointers, smaller Plain values, and
 }
 
 test "EnterExternalStack and WithExternalStack resolve task and bounds from a switched custom stack [env MK_CARRIERS=1]" (sys: &System) {
-    if Target.arch != Arch.X64 && Target.arch != Arch.Arm64 {
-        return
-    }
+    if Target.arch != Arch.X64 && Target.arch != Arch.Arm64 { return }
     stack_size := 65536
     mem := rt.HeapAlloc(stack_size, 16)
     Assert(!raw.IsNull(mem))
@@ -306,9 +300,7 @@ test "EnterExternalStack and WithExternalStack resolve task and bounds from a sw
 }
 
 test "EnterExternalStack works with zero unknown bounds and active-carrier fallback without spawning rogue tasks [env MK_CARRIERS=1]" (sys: &System) {
-    if Target.arch != Arch.X64 && Target.arch != Arch.Arm64 {
-        return
-    }
+    if Target.arch != Arch.X64 && Target.arch != Arch.Arm64 { return }
     stack_size := 65536
     mem := rt.HeapAlloc(stack_size, 16)
     Assert(!raw.IsNull(mem))
@@ -334,9 +326,7 @@ DedicatedExtProbe(lo: uint, hi: uint, top: uint) {
 }
 
 test "EnterExternalStack resolves properly on Dedicated and Thread pinned carriers and after yielding" (sys: &System) {
-    if Target.arch != Arch.X64 && Target.arch != Arch.Arm64 {
-        return
-    }
+    if Target.arch != Arch.X64 && Target.arch != Arch.Arm64 { return }
     stack_size := 65536
     mem := rt.HeapAlloc(stack_size, 16)
     Assert(!raw.IsNull(mem))

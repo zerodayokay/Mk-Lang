@@ -35,12 +35,8 @@ DecodeAll(a: &Arena, b: []u8): str from a {
 // StepText is one step of DecodeAll.
 StepText(a: &Arena, p: &Parsed): str from a {
     n := p.n
-    if p.kind == PPaste {
-        return a.Fmt("P/{n} ", (n)).Must()
-    }
-    if p.kind != PKey {
-        return a.Fmt("-/{n} ", (n)).Must()
-    }
+    if p.kind == PPaste { return a.Fmt("P/{n} ", (n)).Must() }
+    if p.kind != PKey { return a.Fmt("-/{n} ", (n)).Must() }
     name := KeyName(p.key)
     ch := match p.key {
         .Char { a.Fmt("[{c}]", (c: p.ch)).Must() }

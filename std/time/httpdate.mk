@@ -79,22 +79,16 @@ PutClock(b: mut []u8, i: int, d: &Date) {
 NameAt(s: []u8, i: int, names: []str): ?int {
     for k, n in names {
         nb := n.AsBytes()
-        if s.Len() - i >= nb.Len() && Same(s[i..i + nb.Len()], nb) {
-            return some(k)
-        }
+        if s.Len() - i >= nb.Len() && Same(s[i..i + nb.Len()], nb) { return some(k) }
     }
     return none
 }
 
 // Same is whether a and b hold the same bytes.
 Same(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -149,9 +143,7 @@ export ParseHttpDate(s: str): ParseError!Time {
     if b.Len() == 24 && Expect(b, 3, b' ') {
         _ = NameAt(b, 0, &ShortDays) else fail ParseError
         m := NameAt(b, 4, &ShortMonths) else fail ParseError
-        if !Expect(b, 7, b' ') || !Expect(b, 10, b' ') || !Expect(b, 19, b' ') {
-            fail ParseError
-        }
+        if !Expect(b, 7, b' ') || !Expect(b, 10, b' ') || !Expect(b, 19, b' ') { fail ParseError }
         day := if Expect(b, 8, b' ') { Digits(b, 9, 1) } else { Digits(b, 8, 2) }
         d := day else fail ParseError
         c := Clock(b, 11) else fail ParseError
@@ -184,9 +176,7 @@ export ParseHttpDate(s: str): ParseError!Time {
 
 // HttpTime is the UTC instant of a parsed HTTP date, checking the day.
 HttpTime(y: i64, m: int, d: int, clock: int): ParseError!Time {
-    if d < 1 || d > DaysIn(y, m) {
-        fail ParseError
-    }
+    if d < 1 || d > DaysIn(y, m) { fail ParseError }
     return InRange(
         DaysFromCivil(y, m, d) * SecondsPerDay + Cast[i64](clock),
         0,

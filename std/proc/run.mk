@@ -147,9 +147,7 @@ Pump(
         // more than rem, and the Add below sees every earlier Add. rem < 0:
         // the other reader passed the limit and stops the run.
         rem := c.limit - c.total.Load()
-        if rem < 0 {
-            break
-        }
+        if rem < 0 { break }
         if used == cur.Len() {
             if st.nseg == MaxSegs - 1 {
                 Stop(s, io, c, FailMemory, 0)
@@ -211,9 +209,7 @@ Feed(s: &Scope, io: Io, data: []u8, st: mut In, c: &Ctl) {
             st.canceled = true
             return
         }
-        if r.err == core.SysErr.Closed {
-            break
-        }
+        if r.err == core.SysErr.Closed { break }
         if r.err != core.SysErr.None || r.value <= 0 || r.value > i64(data.Len() - st.n) {
             os: i64 = if r.err != core.SysErr.None { r.os } else { 0 }
             Stop(s, io, c, FailOs, os)
@@ -300,9 +296,7 @@ export Run(a: &Arena, io: Io, args: []str, input: []u8, limit: int): Error!Outpu
     if limit < 0 {
         raw.Fail(8, "proc.Run: limit is negative")
     }
-    if args.Len() == 0 {
-        fail NotFound
-    }
+    if args.Len() == 0 { fail NotFound }
     var cmd := DefaultCommand
     cmd.args = args
     cmd.stdin = if input.Len() == 0 { Stdio.Null } else { Stdio.Pipe }
@@ -360,12 +354,8 @@ export Run(a: &Arena, io: Io, args: []str, input: []u8, limit: int): Error!Outpu
     f := ctl.failed.Load()
     if f != 0 {
         Reap(io, ph)
-        if f == FailTooLarge {
-            fail TooLarge
-        }
-        if f == FailMemory {
-            fail OutOfMemory
-        }
+        if f == FailTooLarge { fail TooLarge }
+        if f == FailMemory { fail OutOfMemory }
         fail Os(code: ctl.os.Load())
     }
     if si.canceled || so.canceled || se.canceled {

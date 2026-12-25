@@ -58,9 +58,7 @@ const DlEnotdir: i64 = 20
 /// O(name) plus the loader's work; allocates nothing of its own.
 export DlOpen(name: str, search: int): OsResult {
     b := name.AsBytes()
-    if search < 0 || search > 2 || !DlNameForm(b, search == 2) {
-        return DlBadName()
-    }
+    if search < 0 || search > 2 || !DlNameForm(b, search == 2) { return DlBadName() }
     var buf: [DlPathBytes]u8 = [0; DlPathBytes]
     var n := 0
     if search == 1 {
@@ -68,9 +66,7 @@ export DlOpen(name: str, search: int): OsResult {
         for n > 0 && buf[n - 1] != b'/' {
             n -= 1
         }
-        if n == 0 {
-            return OsResult(value: 0, err: core.SysErr.NotFound, os: 0)
-        }
+        if n == 0 { return OsResult(value: 0, err: core.SysErr.NotFound, os: 0) }
     }
     for c in b {
         buf[n] = c
@@ -99,14 +95,10 @@ DlBadName(): OsResult {
 // no NUL, at most DlNameUnits UTF-16 units (a 4-byte UTF-8 sequence is
 // two), and no '/' in a bare name or a leading '/' in a path.
 DlNameForm(b: []u8, path: bool): bool {
-    if b.Len() == 0 || b.Len() > DlNameBytes {
-        return false
-    }
+    if b.Len() == 0 || b.Len() > DlNameBytes { return false }
     var units := 0
     for c in b {
-        if c == 0 || !path && c == b'/' {
-            return false
-        }
+        if c == 0 || !path && c == b'/' { return false }
         if c & 0xC0 != 0x80 {
             units += if c >= 0xF0 { 2 } else { 1 }
         }
@@ -118,9 +110,7 @@ DlNameForm(b: []u8, path: bool): bool {
 // (ENOENT or ENOTDIR).
 DlAbsent(c: []u8): bool {
     var st: [18]u64 = [0; 18]
-    if PathStat(c, false, mut st) == 0 {
-        return false
-    }
+    if PathStat(c, false, mut st) == 0 { return false }
     e := Errno()
     return e == DlEnoent || e == DlEnotdir
 }
@@ -132,14 +122,10 @@ DlAbsent(c: []u8): bool {
 /// O(name) plus the lookup; allocates nothing.
 export DlSymbol(h: uint, name: str): ?*u8 {
     b := name.AsBytes()
-    if b.Len() == 0 || b.Len() > DlSymbolBytes {
-        return none
-    }
+    if b.Len() == 0 || b.Len() > DlSymbolBytes { return none }
     var buf: [DlSymbolBytes + 1]u8 = [0; DlSymbolBytes + 1]
     for i in 0..b.Len() {
-        if b[i] == 0 {
-            return none
-        }
+        if b[i] == 0 { return none }
         buf[i] = b[i]
     }
     unsafe "h is a handle dlopen gave and buf is NUL-terminated" {

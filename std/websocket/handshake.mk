@@ -36,9 +36,7 @@ AcceptOf(key: []u8, out: mut [28]u8) {
 // KeyOk reports whether a Sec-WebSocket-Key value is 16 bytes in base64
 // (4.2.1, item 5): 24 characters of the standard alphabet, padded.
 KeyOk(key: str): bool {
-    if key.Len() != 24 {
-        return false
-    }
+    if key.Len() != 24 { return false }
     var raw: [18]u8 = [0; 18]
     n := encoding.Base64DecodeTo(mut raw, key, encoding.Base64) else return false
     return n == 16
@@ -46,21 +44,15 @@ KeyOk(key: str): bool {
 
 // Lower is b as an ASCII lowercase byte.
 Lower(b: u8): u8 {
-    if b >= 0x41 && b <= 0x5A {
-        return b + 32
-    }
+    if b >= 0x41 && b <= 0x5A { return b + 32 }
     return b
 }
 
 // SameFold reports whether a and b are equal without regard to ASCII case.
 SameFold(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if Lower(a[i]) != Lower(b[i]) {
-            return false
-        }
+        if Lower(a[i]) != Lower(b[i]) { return false }
     }
     return true
 }
@@ -93,9 +85,7 @@ HasToken(value: []u8, token: []u8): bool {
         for end < value.Len() && value[end] != 0x2C {
             end += 1
         }
-        if SameFold(TrimOws(value[at..end]), token) {
-            return true
-        }
+        if SameFold(TrimOws(value[at..end]), token) { return true }
         at = end + 1
     }
     return false
@@ -112,13 +102,9 @@ IsTchar(b: u8): bool {
 
 // IsToken: one or more token bytes.
 IsToken(s: []u8): bool {
-    if s.Len() == 0 {
-        return false
-    }
+    if s.Len() == 0 { return false }
     for b in s {
-        if !IsTchar(b) {
-            return false
-        }
+        if !IsTchar(b) { return false }
     }
     return true
 }
@@ -127,9 +113,7 @@ IsToken(s: []u8): bool {
 // 9110 5.5), so nothing a caller gives Dial can end a line of the head.
 ValueOk(s: []u8): bool {
     for b in s {
-        if (b < 0x20 && b != 0x09) || b == 0x7F {
-            return false
-        }
+        if (b < 0x20 && b != 0x09) || b == 0x7F { return false }
     }
     return true
 }
@@ -189,46 +173,30 @@ ReplyHeadExt(
     offer_deflate: bool,
 ): Handshake!(chosen: int, deflate: bool) {
     // "HTTP/1.1 101" and at least the line's CR LF.
-    if h.Len() < 14 || !SameBytes(h[0..9], "HTTP/1.1 ".AsBytes()) {
-        fail Handshake(status: 0)
-    }
+    if h.Len() < 14 || !SameBytes(h[0..9], "HTTP/1.1 ".AsBytes()) { fail Handshake(status: 0) }
     var status := 0
     for i in 9..12 {
         d := h[i]
-        if d < 0x30 || d > 0x39 {
-            fail Handshake(status: 0)
-        }
+        if d < 0x30 || d > 0x39 { fail Handshake(status: 0) }
         status = status * 10 + int(d - 0x30)
     }
-    if h[12] != 0x20 && h[12] != 0x0D {
-        fail Handshake(status: 0)
-    }
+    if h[12] != 0x20 && h[12] != 0x0D { fail Handshake(status: 0) }
     var at := try LineEnd(h, 12)
     var r := Reply(chosen: -1, ..zero)
     for {
         end := try LineEnd(h, at)
-        if end == at + 2 {
-            break
-        }
+        if end == at + 2 { break }
         line := h[at..end - 2]
         at = end
         colon := Colon(line) else fail Handshake(status: 0)
         name := line[0..colon]
         value := TrimOws(line[colon + 1..])
-        if !IsToken(name) || !ValueOk(value) {
-            fail Handshake(status: 0)
-        }
-        if status != 101 {
-            continue
-        }
+        if !IsToken(name) || !ValueOk(value) { fail Handshake(status: 0) }
+        if status != 101 { continue }
         try r.Field(name, value, want, offered, offer_deflate)
     }
-    if status != 101 {
-        fail Handshake(status)
-    }
-    if !r.upgrade || !r.connection || !r.accept {
-        fail Handshake(status: 101)
-    }
+    if status != 101 { fail Handshake(status) }
+    if !r.upgrade || !r.connection || !r.accept { fail Handshake(status: 101) }
     return (chosen: r.chosen, deflate: r.deflate)
 }
 
@@ -242,31 +210,23 @@ Reply.Field(
     offer_deflate: bool,
 ): Handshake!void {
     if SameFold(name, "upgrade".AsBytes()) {
-        if self.upgrade || !SameFold(value, "websocket".AsBytes()) {
-            fail Handshake(status: 101)
-        }
+        if self.upgrade || !SameFold(value, "websocket".AsBytes()) { fail Handshake(status: 101) }
         self.upgrade = true
     } else if SameFold(name, "connection".AsBytes()) {
         if HasToken(value, "upgrade".AsBytes()) {
             self.connection = true
         }
     } else if SameFold(name, "sec-websocket-accept".AsBytes()) {
-        if self.accept || !SameBytes(value, want) {
-            fail Handshake(status: 101)
-        }
+        if self.accept || !SameBytes(value, want) { fail Handshake(status: 101) }
         self.accept = true
     } else if SameFold(name, "sec-websocket-extensions".AsBytes()) {
         self.extensions += 1
-        if !offer_deflate || self.extensions > 1 {
-            fail Handshake(status: 101)
-        }
+        if !offer_deflate || self.extensions > 1 { fail Handshake(status: 101) }
         self.deflate = try ParseDeflateReply(value)
     } else if SameFold(name, "sec-websocket-protocol".AsBytes()) {
         self.protocol += 1
         at := OfferedAt(value, offered)
-        if self.protocol > 1 || at < 0 {
-            fail Handshake(status: 101)
-        }
+        if self.protocol > 1 || at < 0 { fail Handshake(status: 101) }
         self.chosen = at
     }
 }
@@ -275,22 +235,16 @@ Reply.Field(
 // is none of them.
 OfferedAt(value: []u8, offered: []str): int {
     for i in 0..offered.Len() {
-        if SameBytes(value, offered[i].AsBytes()) {
-            return i
-        }
+        if SameBytes(value, offered[i].AsBytes()) { return i }
     }
     return -1
 }
 
 // SameBytes reports whether a and b hold the same bytes.
 SameBytes(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -302,14 +256,10 @@ LineEnd(h: []u8, at: int): Handshake!int {
     for i < h.Len() {
         b := h[i]
         if b == 0x0D {
-            if i + 1 < h.Len() && h[i + 1] == 0x0A {
-                return i + 2
-            }
+            if i + 1 < h.Len() && h[i + 1] == 0x0A { return i + 2 }
             fail Handshake(status: 0)
         }
-        if b == 0x0A {
-            fail Handshake(status: 0)
-        }
+        if b == 0x0A { fail Handshake(status: 0) }
         i += 1
     }
     fail Handshake(status: 0)
@@ -318,13 +268,9 @@ LineEnd(h: []u8, at: int): Handshake!int {
 // Colon is the index of the first colon of a field line, none when it has
 // none or the line starts with a space or tab (obsolete folding).
 Colon(line: []u8): ?int {
-    if line.Len() == 0 || IsOws(line[0]) {
-        return none
-    }
+    if line.Len() == 0 || IsOws(line[0]) { return none }
     for i in 0..line.Len() {
-        if line[i] == 0x3A {
-            return some(i)
-        }
+        if line[i] == 0x3A { return some(i) }
     }
     return none
 }
@@ -339,9 +285,7 @@ error Refusal(status: int)
 // (4.4); Refusal(403) when allow refuses the Origin (absent is ""). O(the
 // request's fields); allocates nothing.
 CheckRequest(req: &http.Request, const allow: fn(origin: str): bool): Refusal!str from req {
-    if req.method != "GET" {
-        fail Refusal(status: 400)
-    }
+    if req.method != "GET" { fail Refusal(status: 400) }
     var key: ?str = none
     var keys := 0
     var version: ?str = none
@@ -366,21 +310,13 @@ CheckRequest(req: &http.Request, const allow: fn(origin: str): bool): Refusal!st
             }
         }
     }
-    if !upgrade || !connection || keys != 1 {
-        fail Refusal(status: 400)
-    }
+    if !upgrade || !connection || keys != 1 { fail Refusal(status: 400) }
     k := key else fail Refusal(status: 400)
-    if !KeyOk(k) {
-        fail Refusal(status: 400)
-    }
+    if !KeyOk(k) { fail Refusal(status: 400) }
     v := version else fail Refusal(status: 426)
-    if versions != 1 || v != "13" {
-        fail Refusal(status: 426)
-    }
+    if versions != 1 || v != "13" { fail Refusal(status: 426) }
     origin := req.Header("origin") else { "" }
-    if !allow(origin) {
-        fail Refusal(status: 403)
-    }
+    if !allow(origin) { fail Refusal(status: 403) }
     return k
 }
 
@@ -397,13 +333,9 @@ Choose(req: &http.Request, protocols: []str): int {
 }
 
 ChooseMax(req: &http.Request, protocols: []str, max_len: int): int {
-    if protocols.Len() == 0 {
-        return -1
-    }
+    if protocols.Len() == 0 { return -1 }
     for f in req.headers {
-        if !SameFold(f.name.AsBytes(), "sec-websocket-protocol".AsBytes()) {
-            continue
-        }
+        if !SameFold(f.name.AsBytes(), "sec-websocket-protocol".AsBytes()) { continue }
         v := f.value.AsBytes()
         var at := 0
         for at <= v.Len() {
@@ -414,9 +346,7 @@ ChooseMax(req: &http.Request, protocols: []str, max_len: int): int {
             e := TrimOws(v[at..end])
             if e.Len() <= max_len && IsToken(e) {
                 i := OfferedAt(e, protocols)
-                if i >= 0 {
-                    return i
-                }
+                if i >= 0 { return i }
             }
             at = end + 1
         }

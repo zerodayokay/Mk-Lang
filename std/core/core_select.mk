@@ -22,9 +22,7 @@ export Slice[T].Partition(mut self, const keep: fn(&T): bool): int {
         for lo < hi && !keep(&s[hi]) {
             hi -= 1
         }
-        if lo == hi {
-            break
-        }
+        if lo == hi { break }
         SwapAt(s, lo, hi)
         lo += 1
     }
@@ -38,9 +36,7 @@ export Slice[T].Partition(mut self, const keep: fn(&T): bool): int {
 /// sort. Allocates nothing.
 export Slice[T].SelectNth(mut self, i: int, const less: fn(&T, &T): bool): bool {
     s := self.ItemsMut()
-    if i < 0 || i >= s.Len() {
-        return false
-    }
+    if i < 0 || i >= s.Len() { return false }
     var lo := 0
     var hi := s.Len()
     var budget := hi
@@ -67,9 +63,7 @@ export Slice[T].SelectNth(mut self, i: int, const less: fn(&T, &T): bool): bool 
             // No element after mid is less than the pivot. Split off its
             // equals only when the requested rank is on this side.
             lo = PdqPartitionEqual(s, mid, hi, mid, less)
-            if i < lo {
-                return true
-            }
+            if i < lo { return true }
         }
     }
     PdqInsertion(s, lo, hi, less)
@@ -82,9 +76,7 @@ export Slice[T].SelectNth(mut self, i: int, const less: fn(&T, &T): bool): bool 
 /// Unstable. O(n log(k + 1)) worst case for positive k, O(1) otherwise.
 /// Allocates nothing.
 export Slice[T].TopK(mut self, k: int, const less: fn(&T, &T): bool): int {
-    if k <= 0 {
-        return 0
-    }
+    if k <= 0 { return 0 }
     s := self.ItemsMut()
     n := s.Len()
     // At least half the slice is wanted. Sorting it once avoids draining

@@ -96,9 +96,7 @@ MatchLenRaw(sp: *u8, a: int, b: int, limit: int): int {
         var l := 0
         for l +% ZstWordBytes <= n {
             diff := ReadU64(sp, a +% l) ^ ReadU64(sp, b +% l)
-            if diff != 0 {
-                return l +% (raw.Ctz64(diff) >> 3)
-            }
+            if diff != 0 { return l +% (raw.Ctz64(diff) >> 3) }
             l = l +% ZstWordBytes
         }
         for l < n && raw.Read(raw.Offset(sp, a +% l)) == raw.Read(raw.Offset(sp, b +% l)) {
@@ -111,17 +109,13 @@ MatchLenRaw(sp: *u8, a: int, b: int, limit: int): int {
 /// Counts matching bytes in src starting at a and b up to limit at b.
 /// O(match length); allocates nothing.
 export ZstdMatchLen(src: []u8, a: int, b: int, limit: int): int {
-    if a < 0 || b < 0 || b >= limit || limit > src.Len() || a + (limit - b) > src.Len() {
-        return 0
-    }
+    if a < 0 || b < 0 || b >= limit || limit > src.Len() || a + (limit - b) > src.Len() { return 0 }
     return MatchLenRaw(raw.Data(src), a, b, limit)
 }
 
 EncodeOff(rep: mut ZstdRep, ll: int, off: int): u32 {
     if ll > 0 {
-        if off == rep.r1 {
-            return 1
-        }
+        if off == rep.r1 { return 1 }
         if off == rep.r2 {
             rep.r2 = rep.r1
             rep.r1 = off
@@ -189,9 +183,7 @@ export ZstdDfScan(
     }
     span := end - start
     lit_cap := lit_buf.Len()
-    if lit_cap < span || seqs.Len() < span / ZstMinMatch + 1 {
-        return (nlit: 0, nseq: 0)
-    }
+    if lit_cap < span || seqs.Len() < span / ZstMinMatch + 1 { return (nlit: 0, nseq: 0) }
     lbits := 63 - raw.Clz64(Trunc[u64](lsize))
     sbits := 63 - raw.Clz64(Trunc[u64](ssize))
     lsh := ZstWordBits - Trunc[u64](lbits)
@@ -349,9 +341,7 @@ export ZstdDfScan(
 /// codes/lengths, returning bytes written or -1 when out is too small.
 /// O(lits.Len()); allocates nothing.
 export ZstdEncodeHuffStream(lits: []u8, codes: &[256]u16, clens: &[256]u8, out: mut []u8): int {
-    if out.Len() < ZstWordBytes {
-        return -1
-    }
+    if out.Len() < ZstWordBytes { return -1 }
     room := out.Len() - ZstWordBytes
     var acc: u64 = 0
     var cnt: u64 = 0
@@ -364,9 +354,7 @@ export ZstdEncodeHuffStream(lits: []u8, codes: &[256]u16, clens: &[256]u8, out: 
         clp := raw.Data((*clens)[0..256])
         for (i & 7) != 0 {
             if cnt >= ZstFlushThreshold {
-                if pos > room {
-                    return -1
-                }
+                if pos > room { return -1 }
                 WriteU64(op, pos, acc)
                 pos = pos +% Trunc[int](cnt >> 3)
                 acc = acc >> (cnt & ZstByteShiftMask)
@@ -380,9 +368,7 @@ export ZstdEncodeHuffStream(lits: []u8, codes: &[256]u16, clens: &[256]u8, out: 
         for i > 0 {
             i = i -% 8
             if cnt >= ZstFlushThreshold {
-                if pos > room {
-                    return -1
-                }
+                if pos > room { return -1 }
                 WriteU64(op, pos, acc)
                 pos = pos +% Trunc[int](cnt >> 3)
                 acc = acc >> (cnt & ZstByteShiftMask)
@@ -395,9 +381,7 @@ export ZstdEncodeHuffStream(lits: []u8, codes: &[256]u16, clens: &[256]u8, out: 
             acc = acc | (u64(raw.Read(raw.Offset(cp, s6))) << cnt)
             cnt = cnt +% u64(raw.Read(raw.Offset(clp, s6)))
             if cnt >= ZstFlushThreshold {
-                if pos > room {
-                    return -1
-                }
+                if pos > room { return -1 }
                 WriteU64(op, pos, acc)
                 pos = pos +% Trunc[int](cnt >> 3)
                 acc = acc >> (cnt & ZstByteShiftMask)
@@ -410,9 +394,7 @@ export ZstdEncodeHuffStream(lits: []u8, codes: &[256]u16, clens: &[256]u8, out: 
             acc = acc | (u64(raw.Read(raw.Offset(cp, s4))) << cnt)
             cnt = cnt +% u64(raw.Read(raw.Offset(clp, s4)))
             if cnt >= ZstFlushThreshold {
-                if pos > room {
-                    return -1
-                }
+                if pos > room { return -1 }
                 WriteU64(op, pos, acc)
                 pos = pos +% Trunc[int](cnt >> 3)
                 acc = acc >> (cnt & ZstByteShiftMask)
@@ -425,9 +407,7 @@ export ZstdEncodeHuffStream(lits: []u8, codes: &[256]u16, clens: &[256]u8, out: 
             acc = acc | (u64(raw.Read(raw.Offset(cp, s2))) << cnt)
             cnt = cnt +% u64(raw.Read(raw.Offset(clp, s2)))
             if cnt >= ZstFlushThreshold {
-                if pos > room {
-                    return -1
-                }
+                if pos > room { return -1 }
                 WriteU64(op, pos, acc)
                 pos = pos +% Trunc[int](cnt >> 3)
                 acc = acc >> (cnt & ZstByteShiftMask)
@@ -441,9 +421,7 @@ export ZstdEncodeHuffStream(lits: []u8, codes: &[256]u16, clens: &[256]u8, out: 
             cnt = cnt +% u64(raw.Read(raw.Offset(clp, s0)))
         }
         if cnt >= ZstFlushThreshold {
-            if pos > room {
-                return -1
-            }
+            if pos > room { return -1 }
             WriteU64(op, pos, acc)
             pos = pos +% Trunc[int](cnt >> 3)
             acc = acc >> (cnt & ZstByteShiftMask)
@@ -451,17 +429,13 @@ export ZstdEncodeHuffStream(lits: []u8, codes: &[256]u16, clens: &[256]u8, out: 
         }
         acc = acc | (u64(1) << cnt)
         cnt = cnt +% 1
-        if pos > room {
-            return -1
-        }
+        if pos > room { return -1 }
         WriteU64(op, pos, acc)
         pos = pos +% Trunc[int](cnt >> 3)
         acc = acc >> (cnt & ZstByteShiftMask)
         cnt = cnt & ZstBitRemMask
         if cnt > 0 {
-            if pos >= out.Len() {
-                return -1
-            }
+            if pos >= out.Len() { return -1 }
             raw.Write(raw.Offset(op, pos), Trunc[u8](acc))
             pos = pos +% 1
         }
@@ -502,9 +476,7 @@ export ZstdEmitSeqBits(
     if nseq <= 0 || mp < 0 || p <= mp || p + ZstWordBytes > out.Len() || scratch.Len() < nseq * 3 {
         return -1
     }
-    if tl_lg < 0 || tl_lg > 9 || to_lg < 0 || to_lg > 9 || tm_lg < 0 || tm_lg > 9 {
-        return -1
-    }
+    if tl_lg < 0 || tl_lg > 9 || to_lg < 0 || to_lg > 9 || tm_lg < 0 || tm_lg > 9 { return -1 }
     out[mp] = Trunc[u8]((cl_mode << ZstLlModeShift) | (co_mode << ZstOfModeShift) | (cm_mode << ZstMlModeShift))
     lrle := cl_mode == ZstModeRle
     orle := co_mode == ZstModeRle
@@ -638,9 +610,7 @@ export ZstdEmitSeqBits(
             }
         } else {
             for k >= 0 {
-                if pos > room {
-                    return -1
-                }
+                if pos > room { return -1 }
                 if cnt > ZstFlushThreshold {
                     WriteU64(op, pos, acc)
                     pos = pos +% Trunc[int](cnt >> 3)
@@ -680,9 +650,7 @@ export ZstdEmitSeqBits(
                 }
                 ll_b2 := u64(raw.Read(raw.Offset(p_llbits, lc)))
                 if cnt + ll_b2 > ZstFlushMaxBits {
-                    if pos > room {
-                        return -1
-                    }
+                    if pos > room { return -1 }
                     WriteU64(op, pos, acc)
                     pos = pos +% Trunc[int](cnt >> 3)
                     acc = acc >> (cnt & ZstByteShiftMask)
@@ -693,9 +661,7 @@ export ZstdEmitSeqBits(
                 ml_b2 := u64(raw.Read(raw.Offset(p_mlbits, mc)))
                 ob := Trunc[u64](oc)
                 if cnt + ml_b2 + ob > ZstFlushMaxBits {
-                    if pos > room {
-                        return -1
-                    }
+                    if pos > room { return -1 }
                     WriteU64(op, pos, acc)
                     pos = pos +% Trunc[int](cnt >> 3)
                     acc = acc >> (cnt & ZstByteShiftMask)
@@ -709,9 +675,7 @@ export ZstdEmitSeqBits(
                 k_base = k_base -% 3
             }
         }
-        if pos > room {
-            return -1
-        }
+        if pos > room { return -1 }
         WriteU64(op, pos, acc)
         pos = pos +% Trunc[int](cnt >> 3)
         acc = acc >> (cnt & ZstByteShiftMask)
@@ -730,17 +694,13 @@ export ZstdEmitSeqBits(
         }
         acc = acc | (u64(1) << cnt)
         cnt = cnt +% 1
-        if pos > room {
-            return -1
-        }
+        if pos > room { return -1 }
         WriteU64(op, pos, acc)
         pos = pos +% Trunc[int](cnt >> 3)
         acc = acc >> (cnt & ZstByteShiftMask)
         cnt = cnt & ZstBitRemMask
         if cnt > 0 {
-            if pos >= out.Len() - p {
-                return -1
-            }
+            if pos >= out.Len() - p { return -1 }
             raw.Write(raw.Offset(op, pos), Trunc[u8](acc))
             pos = pos +% 1
         }
@@ -752,27 +712,19 @@ export ZstdEmitSeqBits(
 /// O(src.Len()); allocates nothing.
 export ZstdAllSame(src: []u8): bool {
     n := src.Len()
-    if n == 0 {
-        return false
-    }
+    if n == 0 { return false }
     first := src[0]
-    if n == 1 {
-        return true
-    }
+    if n == 1 { return true }
     unsafe "0 <= i <= n validated by loop bounds" {
         sp := raw.Data(src)
         rep64 := u64(first) *% ZstAllSameMul
         var i := 0
         for i +% ZstWordBytes <= n {
-            if ReadU64(sp, i) != rep64 {
-                return false
-            }
+            if ReadU64(sp, i) != rep64 { return false }
             i = i +% ZstWordBytes
         }
         for i < n {
-            if raw.Read(raw.Offset(sp, i)) != first {
-                return false
-            }
+            if raw.Read(raw.Offset(sp, i)) != first { return false }
             i = i +% 1
         }
     }
@@ -783,9 +735,7 @@ export ZstdAllSame(src: []u8): bool {
 /// histogram lanes, returning the number of distinct symbols and largest symbol.
 /// O(src.Len()); allocates nothing.
 export ZstdCountBytes(src: []u8, freq: mut []int): (distinct: int, max_sym: int) {
-    if freq.Len() < ZstByteHistLen {
-        return (distinct: 0, max_sym: 0)
-    }
+    if freq.Len() < ZstByteHistLen { return (distinct: 0, max_sym: 0) }
     n := src.Len()
     var f0: [ZstByteHistLen]u32 = [0; ZstByteHistLen]
     var f1: [ZstByteHistLen]u32 = [0; ZstByteHistLen]
@@ -916,9 +866,7 @@ export ZstdHistSeqs(
 export ZstdXxh64Stripes(data: []u8, v1: mut u64, v2: mut u64, v3: mut u64, v4: mut u64): int {
     n := data.Len()
     limit := n - (n & (ZstXxStripe - 1))
-    if limit == 0 {
-        return 0
-    }
+    if limit == 0 { return 0 }
     var a1 := *v1
     var a2 := *v2
     var a3 := *v3

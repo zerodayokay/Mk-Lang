@@ -24,9 +24,7 @@ TmModeNow(a: &Arena, io: Io, h: uint, out: uint): str from a {
     var old: [64]u8 = [0; 64]
     var none_: [0]u8 = []
     r := rt.TermMode(io, h, out, core.IoTermGet, &none_, mut old)
-    if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 {
-        return ""
-    }
+    if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 { return "" }
     n := Trunc[int](r.value)
     var hex := Text.New(a)
     digits := "0123456789abcdef".AsBytes()
@@ -41,9 +39,7 @@ TmModeNow(a: &Arena, io: Io, h: uint, out: uint): str from a {
 // terminal's mode to be want, and says whether it was.
 TmModeBecomes(sys: &System, h: uint, out: uint, want: str): bool {
     for _ in 0..1000 {
-        if TmModeNow(sys.arena, sys.io, h, out) == want {
-            return true
-        }
+        if TmModeNow(sys.arena, sys.io, h, out) == want { return true }
         sys.io.Sleep(TmMs(10)).Must()
     }
     return false
@@ -113,15 +109,11 @@ TmContReadChild(sys: &System, t: Term, path: str): never {
     fs.WriteAll(io, path, log.Str().AsBytes()) else { proc.Exit(74) }
     for {
         e := TmReadOrExit(mut term, sys.arena, io)
-        if TmIsStartSize(e) {
-            continue
-        }
+        if TmIsStartSize(e) { continue }
         log.Push(TmDescribe(sys.arena, e)).Must()
         log.Push("\n").Must()
         fs.WriteAll(io, path, log.Str().AsBytes()) else { proc.Exit(74) }
-        if TmIsQuit(e) {
-            break
-        }
+        if TmIsQuit(e) { break }
     }
     term.Close(io)
     proc.Exit(0)
@@ -162,15 +154,11 @@ TmContFullChild(sys: &System, t: Term, path: str): never {
     var log := Text.New(sys.arena)
     for {
         e := TmReadOrExit(mut term, sys.arena, io)
-        if TmIsStartSize(e) {
-            continue
-        }
+        if TmIsStartSize(e) { continue }
         log.Push(TmDescribe(sys.arena, e)).Must()
         log.Push("\n").Must()
         fs.WriteAll(io, path, log.Str().AsBytes()) else { proc.Exit(74) }
-        if TmIsQuit(e) {
-            break
-        }
+        if TmIsQuit(e) { break }
         if TmIsChar(e, 's') {
             var failed := raw.Atomic[u32].New(0)
             TmLineMode(io, term.input, term.out, &failed)
@@ -277,9 +265,7 @@ test "on Linux, a raw program waiting in Read through five stops and continues r
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux {
-        return
-    }
+    if Target.os != core.Os.Linux { return }
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]

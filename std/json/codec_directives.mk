@@ -40,15 +40,9 @@ struct Directive {
 // Supported reports whether ty has a JSON form the codec writes.
 Supported(ty: Type): bool {
     k := ty.Kind()
-    if k == TypeKind.Scalar {
-        return ty.Text() != "char" && ty.Text() != "void"
-    }
-    if k == TypeKind.Optional || k == TypeKind.Slice {
-        return Supported(ty.Elem())
-    }
-    if IsList(ty) {
-        return Supported(ElemOf(ty))
-    }
+    if k == TypeKind.Scalar { return ty.Text() != "char" && ty.Text() != "void" }
+    if k == TypeKind.Optional || k == TypeKind.Slice { return Supported(ty.Elem()) }
+    if IsList(ty) { return Supported(ElemOf(ty)) }
     if IsDomValue(ty) {
         // json.DomValue has no codec: it is not plain (its Lists cannot be
         // copied out of the parsed tree), and std.json has no deep copy.
@@ -69,12 +63,8 @@ NoForm(ty: Type): str {
 // [] or List.
 HasDomValue(ty: Type): bool {
     k := ty.Kind()
-    if k == TypeKind.Optional || k == TypeKind.Slice {
-        return HasDomValue(ty.Elem())
-    }
-    if IsList(ty) {
-        return HasDomValue(ElemOf(ty))
-    }
+    if k == TypeKind.Optional || k == TypeKind.Slice { return HasDomValue(ty.Elem()) }
+    if IsList(ty) { return HasDomValue(ElemOf(ty)) }
     return IsDomValue(ty)
 }
 
@@ -82,13 +72,9 @@ HasDomValue(ty: Type): bool {
 // variants: a Type names no module, and only an interface answers Methods,
 // so a user enum named DomValue is told apart by its shape.
 IsDomValue(ty: Type): bool {
-    if ty.Kind() != TypeKind.Enum || ty.Text() != "DomValue" {
-        return false
-    }
+    if ty.Kind() != TypeKind.Enum || ty.Text() != "DomValue" { return false }
     vs := ty.Variants()
-    if vs.Len() != 6 {
-        return false
-    }
+    if vs.Len() != 6 { return false }
     return vs[0].Name() == "Null" && vs[1].Name() == "Bool" && vs[2].Name() == "Number" && vs[3].Name() == "Text" && vs[4].Name() == "Array" && vs[5].Name() == "Object"
 }
 
@@ -99,9 +85,7 @@ IsList(ty: Type): bool {
 
 // ElemOf is U of []U or List[U].
 ElemOf(ty: Type): Type {
-    if ty.Kind() == TypeKind.Slice {
-        return ty.Elem()
-    }
+    if ty.Kind() == TypeKind.Slice { return ty.Elem() }
     return ty.Args()[0]
 }
 
@@ -147,9 +131,7 @@ JsonEscape(a: &Arena, s: str): str from a, s {
             break
         }
     }
-    if !needs {
-        return s
-    }
+    if !needs { return s }
     var t := Text.New(a)
     var run := 0
     for i in 0..n {
@@ -203,9 +185,7 @@ FieldJsonKey(a: &Arena, f: Field): str from a {
     match codegen.Directive(f.Doc(), "json") {
         some(dir) {
             parsed := ParseDirectiveTokens(a, dir)
-            if parsed.ok && parsed.has_key {
-                return parsed.key
-            }
+            if parsed.ok && parsed.has_key { return parsed.key }
         }
         none {}
     }
@@ -217,9 +197,7 @@ VariantJsonKey(a: &Arena, v: Variant): str from a {
     match codegen.Directive(v.Doc(), "json") {
         some(dir) {
             parsed := ParseDirectiveTokens(a, dir)
-            if parsed.ok && parsed.has_key {
-                return parsed.key
-            }
+            if parsed.ok && parsed.has_key { return parsed.key }
         }
         none {}
     }
@@ -318,9 +296,7 @@ ParseDirectiveTokens(a: &Arena, dir: str): Directive from a {
         for i < n && (b[i] == 0x20 || b[i] == 0x09 || b[i] == 0x2C) {
             i += 1
         }
-        if i >= n {
-            break
-        }
+        if i >= n { break }
         if b[i] == 0x22 {
             i += 1
             var t := Text.New(a)
@@ -341,9 +317,7 @@ ParseDirectiveTokens(a: &Arena, dir: str): Directive from a {
                         t.Push(dir[run..i]).Must()
                     }
                     i += 1
-                    if i >= n {
-                        return BadDirective()
-                    }
+                    if i >= n { return BadDirective() }
                     esc := b[i]
                     i += 1
                     if esc == 0x22 {
@@ -364,21 +338,15 @@ ParseDirectiveTokens(a: &Arena, dir: str): Directive from a {
                     i += 1
                 }
             }
-            if !closed {
-                return BadDirective()
-            }
+            if !closed { return BadDirective() }
             val := a.Dup(t.Str()).Must()
-            if val.Len() == 0 {
-                return BadDirective()
-            }
+            if val.Len() == 0 { return BadDirective() }
             has_key = true
             key = val
             for i < n && (b[i] == 0x20 || b[i] == 0x09) {
                 i += 1
             }
-            if i < n && b[i] != 0x2C {
-                return BadDirective()
-            }
+            if i < n && b[i] != 0x2C { return BadDirective() }
         } else {
             start := i
             for i < n && b[i] != 0x2C {
@@ -403,23 +371,13 @@ ParseDirectiveTokens(a: &Arena, dir: str): Directive from a {
 // ty has one.
 JsonDefault(ty: Type): (code: Code, ok: bool) {
     k := ty.Kind()
-    if k == TypeKind.Optional {
-        return (code: quote { none }, ok: true)
-    }
+    if k == TypeKind.Optional { return (code: quote { none }, ok: true) }
     if k == TypeKind.Scalar {
         s := ty.Text()
-        if s == "bool" {
-            return (code: quote { false }, ok: true)
-        }
-        if s == "str" {
-            return (code: quote { "" }, ok: true)
-        }
-        if s == "f32" || s == "f64" {
-            return (code: quote { 0.0 }, ok: true)
-        }
-        if s != "char" && s != "void" {
-            return (code: quote { 0 }, ok: true)
-        }
+        if s == "bool" { return (code: quote { false }, ok: true) }
+        if s == "str" { return (code: quote { "" }, ok: true) }
+        if s == "f32" || s == "f64" { return (code: quote { 0.0 }, ok: true) }
+        if s != "char" && s != "void" { return (code: quote { 0 }, ok: true) }
     }
     return (code: quote {}, ok: false)
 }

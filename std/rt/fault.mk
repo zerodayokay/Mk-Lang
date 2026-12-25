@@ -18,9 +18,7 @@ import std.sys
 // lowest page of a task slot, or in the guard page below a carrier's
 // system stack (SetSysStack), is a stack overflow, wherever its pc is.
 FaultKind(f: &sys.FaultInfo): u32 {
-    if f.kind != 2 && f.kind != 4 {
-        return f.kind
-    }
+    if f.kind != 2 && f.kind != 4 { return f.kind }
     return if IsGuardPage(f.addr) { 1 } else { f.kind }
 }
 
@@ -33,9 +31,7 @@ export IsGuardPage(a: uint): bool {
     top := SlotTop(a)
     if top != 0 {
         base := SlotBase(top)
-        if base != 0 && a >= base && a < base + Trunc[uint](GuardBytes()) {
-            return true
-        }
+        if base != 0 && a >= base && a < base + Trunc[uint](GuardBytes()) { return true }
     }
     return InSysGuard(a)
 }
@@ -73,9 +69,7 @@ export GiveFuncTable() {
 SiteIn(rows: []FuncRow, lo: uint, hi: uint, var pc: uint, sp: uint): *Site {
     var probe := false
     for {
-        if hi != 0 && (pc < lo || pc >= hi) {
-            return raw.Null[Site]()
-        }
+        if hi != 0 && (pc < lo || pc >= hi) { return raw.Null[Site]() }
         // The first of the rows with the greatest address at or below pc,
         // kept as its fields (kind 255: none yet, past every row kind), in
         // one pass from the last row, so a tie goes to the earlier row.
@@ -94,9 +88,7 @@ SiteIn(rows: []FuncRow, lo: uint, hi: uint, var pc: uint, sp: uint): *Site {
         }
         // sp 0: no faulting stack to read (the backtrace), so a probe row
         // gives no site.
-        if kind != 1 || probe || sp == 0 {
-            return if kind != 0 { raw.Null[Site]() } else { site }
-        }
+        if kind != 1 || probe || sp == 0 { return if kind != 0 { raw.Null[Site]() } else { site } }
         unsafe "sp is the faulting stack; __chkstk pushed rcx and rax" {
             pc = raw.Read(raw.FromAddr[uint](sp + 16))
         }

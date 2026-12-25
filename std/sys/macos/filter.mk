@@ -111,9 +111,7 @@ export CodeRegionAdd(lo: uint, hi: uint): bool {
             continue
         }
         p := Reserve(CodeChunkPage, CodeChunkPage)
-        if raw.IsNull(p) {
-            return false
-        }
+        if raw.IsNull(p) { return false }
         if !Commit(p, CodeChunkPage) {
             Release(p, CodeChunkPage)
             return false
@@ -124,9 +122,7 @@ export CodeRegionAdd(lo: uint, hi: uint): bool {
         ChunkWord(na, 0, 0).Store(u64(lo))
         ChunkWord(na, 1, 0).Store(u64(hi))
         ChunkWord(na, 2, 0).Store(2)
-        if ChunkNext(cur).Cas(0, na) {
-            return true
-        }
+        if ChunkNext(cur).Cas(0, na) { return true }
         Release(p, CodeChunkPage)
         cur = HeadChunkAddr()
     }
@@ -175,9 +171,7 @@ export InCodeRegion(pc: uint): bool {
             if s & 3 == 2 {
                 l := ChunkWord(cur, 0, k).Load()
                 h := ChunkWord(cur, 1, k).Load()
-                if ChunkWord(cur, 2, k).Load() == s && u64(pc) >= l && u64(pc) < h {
-                    return true
-                }
+                if ChunkWord(cur, 2, k).Load() == s && u64(pc) >= l && u64(pc) < h { return true }
             }
         }
         cur = ChunkNext(cur).Load()
@@ -190,9 +184,7 @@ export InCodeRegion(pc: uint): bool {
 // then resumes at the state the hook may have edited. False with no hook.
 Filter(mc: *u8, kind: u32, addr: uint, pc: uint): bool {
     // Edge: as FaultFilterHook's Store.
-    if Filters.set.Load() != 1 {
-        return false
-    }
+    if Filters.set.Load() != 1 { return false }
     unsafe "mc is the faulting thread's state; the hook's bytes were written before set" {
         f := raw.Read(raw.PtrCast[
             raw.Atomic[u64],

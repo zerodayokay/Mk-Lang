@@ -311,20 +311,14 @@ var WlSigQsi: [5]u8 = [63, 115, 105, 105, 0]
 var WlSigQs: [3]u8 = [63, 115, 0]
 
 CStrEq(a: *u8, b: *u8): bool {
-    if raw.IsNull(a) || raw.IsNull(b) {
-        return false
-    }
+    if raw.IsNull(a) || raw.IsNull(b) { return false }
     var i := 0
     unsafe "a and b point to NUL-terminated C strings" {
         for {
             ca := raw.Read(raw.Offset(a, i))
             cb := raw.Read(raw.Offset(b, i))
-            if ca != cb {
-                return false
-            }
-            if ca == 0 {
-                return true
-            }
+            if ca != cb { return false }
+            if ca == 0 { return true }
             i += 1
         }
     }
@@ -344,19 +338,11 @@ WlSym(h: uint, name: str): ?uint {
 }
 
 EnsureWlApi(): bool {
-    if Target.os != core.Os.Linux {
-        return false
-    }
-    if WlPtr.Load(atomic.Acquire) != 0 {
-        return true
-    }
-    if WlFailed.Load(atomic.Acquire) != 0 {
-        return false
-    }
+    if Target.os != core.Os.Linux { return false }
+    if WlPtr.Load(atomic.Acquire) != 0 { return true }
+    if WlFailed.Load(atomic.Acquire) != 0 { return false }
     lib := sys.DlOpen("libwayland-client.so.0", 0)
-    if lib.err != core.SysErr.None {
-        return WlFail(0)
-    }
+    if lib.err != core.SysErr.None { return WlFail(0) }
     h := Trunc[uint](lib.value)
     ctor := WlSym(h, "wl_proxy_marshal_array_constructor_versioned") else return WlFail(h)
     marr := WlSym(h, "wl_proxy_marshal_array") else return WlFail(h)
@@ -369,9 +355,7 @@ EnsureWlApi(): bool {
     surf_if := WlSym(h, "wl_surface_interface") else return WlFail(h)
     unsafe "libwayland-client symbols and static interface descriptors are pinned for the process" {
         mem := rt.ProcessHeap().Alloc().Bytes(SizeOf[WlApi](), AlignOf[WlApi]())
-        if raw.IsNull(mem) {
-            return WlFail(h)
-        }
+        if raw.IsNull(mem) { return WlFail(h) }
         wla := raw.PtrCast[u8, WlApi](mem)
         raw.Write(wla, WlApi(
             wl_registry_iface: reg_if,
@@ -538,9 +522,7 @@ EnsureWlApi(): bool {
 
 WlTryBindTextInput(st: *WlState) {
     unsafe "st owns seat and ti_mgr on the Unix window thread" {
-        if (*st).ti != 0 || (*st).seat == 0 || (*st).ti_mgr == 0 {
-            return
-        }
+        if (*st).ti != 0 || (*st).seat == 0 || (*st).ti_mgr == 0 { return }
         wla := Wl()
         var args: [2]u64 = [0, Trunc[u64]((*st).seat)]
         ti := WlMarshalCtorVer((*st).ti_mgr, 1, raw.Data(&args), (*wla).ti_iface, 1)
@@ -552,9 +534,7 @@ WlTryBindTextInput(st: *WlState) {
 }
 
 WlOnRegGlobal(data: uint, reg: uint, name: u32, iface: *u8, ver: u32) {
-    if data == 0 {
-        return
-    }
+    if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
         wla := Wl()
@@ -592,9 +572,7 @@ WlOnRegRemove(data: uint, reg: uint, name: u32) {
 }
 
 WlOnSeatCaps(data: uint, seat: uint, caps: u32) {
-    if data == 0 {
-        return
-    }
+    if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
         wla := Wl()
@@ -636,9 +614,7 @@ WlFindTouchSlot(st: *WlState, id: i32, alloc_if_missing: bool): int {
         var free_idx := -1
         for i in 0..32 {
             if (*st).touch_used[i] {
-                if (*st).touch_ids[i] == id {
-                    return i
-                }
+                if (*st).touch_ids[i] == id { return i }
             } else if free_idx < 0 {
                 free_idx = i
             }
@@ -665,17 +641,11 @@ WlOnTouchDown(
     _ = touch
     _ = serial
     _ = time_ms
-    if data == 0 {
-        return
-    }
+    if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
-        if surface != (*st).surface || (*st).rec == 0 {
-            return
-        }
-        if WlFindTouchSlot(st, id, true) < 0 {
-            return
-        }
+        if surface != (*st).surface || (*st).rec == 0 { return }
+        if WlFindTouchSlot(st, id, true) < 0 { return }
         r := raw.FromAddr[WindowRec]((*st).rec)
         tid := 1 + Trunc[u32](id)
         EmitEvent(
@@ -696,15 +666,11 @@ WlOnTouchUp(data: uint, touch: uint, serial: u32, time_ms: u32, id: i32) {
     _ = touch
     _ = serial
     _ = time_ms
-    if data == 0 {
-        return
-    }
+    if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
         slot := WlFindTouchSlot(st, id, false)
-        if slot < 0 || (*st).rec == 0 {
-            return
-        }
+        if slot < 0 || (*st).rec == 0 { return }
         (*st).touch_used[slot] = false
         r := raw.FromAddr[WindowRec]((*st).rec)
         EmitEvent(
@@ -719,14 +685,10 @@ WlOnTouchUp(data: uint, touch: uint, serial: u32, time_ms: u32, id: i32) {
 WlOnTouchMotion(data: uint, touch: uint, time_ms: u32, id: i32, x: i32, y: i32) {
     _ = touch
     _ = time_ms
-    if data == 0 {
-        return
-    }
+    if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
-        if WlFindTouchSlot(st, id, false) < 0 || (*st).rec == 0 {
-            return
-        }
+        if WlFindTouchSlot(st, id, false) < 0 || (*st).rec == 0 { return }
         r := raw.FromAddr[WindowRec]((*st).rec)
         EmitEvent(
             r,
@@ -749,14 +711,10 @@ WlOnTouchFrame(data: uint, touch: uint) {
 
 WlOnTouchCancel(data: uint, touch: uint) {
     _ = touch
-    if data == 0 {
-        return
-    }
+    if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
-        if (*st).rec == 0 {
-            return
-        }
+        if (*st).rec == 0 { return }
         r := raw.FromAddr[WindowRec]((*st).rec)
         at := sys.Now()
         for i in 0..32 {
@@ -795,9 +753,7 @@ WlOnTouchOrient(data: uint, touch: uint, id: i32, orient: i32) {
 
 WlSendCursorRect(st: *WlState, r: *WindowRec) {
     unsafe "st and r are live on the Unix window thread" {
-        if (*st).ti == 0 || !(*st).ti_active {
-            return
-        }
+        if (*st).ti == 0 || !(*st).ti_active { return }
         sx := if (*r).unix_pixel_scale[0] > 0.0 { (*r).unix_pixel_scale[0] } else { 1.0 }
         sy := if (*r).unix_pixel_scale[1] > 0.0 { (*r).unix_pixel_scale[1] } else { 1.0 }
         lx := Cast[i32](Cast[f64]((*r).ime_x) / sx + 0.5)
@@ -817,14 +773,10 @@ WlSendCursorRect(st: *WlState, r: *WindowRec) {
 }
 
 WlOnTiEnter(data: uint, ti: uint, surface: uint) {
-    if data == 0 {
-        return
-    }
+    if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
-        if surface != (*st).surface || (*st).rec == 0 {
-            return
-        }
+        if surface != (*st).surface || (*st).rec == 0 { return }
         (*st).ti_active = true
         var eargs: [1]u64 = [0]
         WlMarshalArray(ti, 1, raw.Data(&eargs))
@@ -833,14 +785,10 @@ WlOnTiEnter(data: uint, ti: uint, surface: uint) {
 }
 
 WlOnTiLeave(data: uint, ti: uint, surface: uint) {
-    if data == 0 {
-        return
-    }
+    if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
-        if surface != (*st).surface {
-            return
-        }
+        if surface != (*st).surface { return }
         (*st).ti_active = false
         var dargs: [1]u64 = [0]
         WlMarshalArray(ti, 2, raw.Data(&dargs))
@@ -876,9 +824,7 @@ WlFreePending(st: *WlState) {
 
 WlOnTiPreedit(data: uint, ti: uint, text: *u8, cursor_begin: i32, cursor_end: i32) {
     _ = ti
-    if data == 0 {
-        return
-    }
+    if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
         if !raw.IsNull((*st).pending_preedit) && (*st).pending_preedit_len > 0 {
@@ -898,9 +844,7 @@ WlOnTiPreedit(data: uint, ti: uint, text: *u8, cursor_begin: i32, cursor_end: i3
 
 WlOnTiCommitStr(data: uint, ti: uint, text: *u8) {
     _ = ti
-    if data == 0 {
-        return
-    }
+    if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
         if !raw.IsNull((*st).pending_commit) && (*st).pending_commit_len > 0 {
@@ -926,9 +870,7 @@ WlOnTiDelSurr(data: uint, ti: uint, before_len: u32, after_len: u32) {
 WlOnTiDone(data: uint, ti: uint, serial: u32) {
     _ = ti
     _ = serial
-    if data == 0 {
-        return
-    }
+    if data == 0 { return }
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
         if (*st).rec != 0 {
@@ -971,26 +913,16 @@ WlOnTiDone(data: uint, ti: uint, serial: u32) {
 }
 
 WlTryInitWindow(r: *WindowRec, w: uint): bool {
-    if Target.os != core.Os.Linux {
-        return false
-    }
+    if Target.os != core.Os.Linux { return false }
     unsafe "Glfw() is initialized on the Unix window thread" {
         g := Glfw()
-        if (*g).get_wayland_display == 0 || (*g).get_wayland_surface == 0 {
-            return false
-        }
+        if (*g).get_wayland_display == 0 || (*g).get_wayland_surface == 0 { return false }
         dpy := raw.FnFromAddr[fn(): uint]((*g).get_wayland_display)()
         surf := raw.FnFromAddr[fn(uint): uint]((*g).get_wayland_surface)(w)
-        if dpy == 0 || surf == 0 {
-            return false
-        }
-        if !EnsureWlApi() {
-            return true
-        }
+        if dpy == 0 || surf == 0 { return false }
+        if !EnsureWlApi() { return true }
         mem := rt.ProcessHeap().Alloc().Bytes(SizeOf[WlState](), AlignOf[WlState]())
-        if raw.IsNull(mem) {
-            return true
-        }
+        if raw.IsNull(mem) { return true }
         st := raw.PtrCast[u8, WlState](mem)
         raw.Write(st, WlState(
             rec: raw.Addr(r),
@@ -1015,9 +947,7 @@ WlTryInitWindow(r: *WindowRec, w: uint): bool {
 
 WlUpdateImeRect(r: *WindowRec) {
     unsafe "r may own a live WlState on the Unix window thread" {
-        if (*r).unix_ime_aux == 0 {
-            return
-        }
+        if (*r).unix_ime_aux == 0 { return }
         st := raw.FromAddr[WlState]((*r).unix_ime_aux)
         WlSendCursorRect(st, r)
     }
@@ -1026,9 +956,7 @@ WlUpdateImeRect(r: *WindowRec) {
 WlCleanupWindow(r: *WindowRec) {
     unsafe "r owns unix_ime_aux when Wayland is active" {
         addr := (*r).unix_ime_aux
-        if addr == 0 {
-            return
-        }
+        if addr == 0 { return }
         (*r).unix_ime_aux = 0
         st := raw.FromAddr[WlState](addr)
         WlFreePending(st)

@@ -112,9 +112,7 @@ SumAvx2F64(xs: []f64): f64 cpu "avx2" {
 HeadElems[T](s: []T): int {
     z := SizeOf[T]()
     hb := Cast[int]((32 - (raw.Addr(raw.Data(s)) & 31)) & 31)
-    if hb % z != 0 {
-        return 0
-    }
+    if hb % z != 0 { return 0 }
     return hb / z
 }
 

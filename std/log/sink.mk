@@ -79,9 +79,7 @@ export Sink.Log[A: Fields[Format] + Plain](
     const f: str,
     args: A,
 ): WriteError!void {
-    if Rank(level) < Rank(self.least) {
-        return
-    }
+    if Rank(level) < Rank(self.least) { return }
     var buf: [RecordMax]u8 = [0; RecordMax]
     if self.format == LogFormat.Json {
         n := try FormatSinkJsonPrint(mut buf, io, self.timed, self.start, level, f, args)
@@ -205,9 +203,7 @@ PutInt(buf: mut []u8, n: int, v: int): int {
 // write, are WriteError.
 EmitStream(s: &Sink, io: Io, rec: []u8): WriteError!void {
     r := core.IoStdio(io, s.stream, rec)
-    if r.err != core.SysErr.None {
-        fail WriteError
-    }
+    if r.err != core.SysErr.None { fail WriteError }
 }
 
 // EmitFile writes rec to the sink's file with one WriteAll under its

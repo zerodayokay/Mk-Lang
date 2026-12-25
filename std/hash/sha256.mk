@@ -68,9 +68,7 @@ Sha256Round(a: u32, b: u32, c: u32, d: mut u32, e: u32, f: u32, g: u32, h: mut u
 // matches. Its first line offers the blocks to the SHA extensions
 // (sha256_kernel.mk), so the binary holds one copy of the kernel's guard.
 Sha256Compress(h: mut [8]u32, data: []u8) {
-    if Sha256Kernel(h, data) {
-        return
-    }
+    if Sha256Kernel(h, data) { return }
     n := data.Len()
     var i := 0
     var w: [64]u32 = [0; 64]
@@ -127,9 +125,7 @@ export Sha256State.Bytes(mut self, data: []u8) {
     if self.n > 0 {
         i = CopyBytes(mut self.buf[self.n..64], data)
         self.n += i
-        if self.n < 64 {
-            return
-        }
+        if self.n < 64 { return }
         Sha256Compress(mut self.h, &self.buf)
         self.n = 0
     }

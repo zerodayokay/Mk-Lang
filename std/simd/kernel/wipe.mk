@@ -20,9 +20,7 @@ import std.raw
 /// nothing. Refused at compile time (E0901).
 export Wipe(buf: mut []u8) {
     n := buf.Len()
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     unsafe "every store is inside buf's n bytes, which the caller lends mutably, and each 8-byte store is at an address aligned to 8" {
         p := raw.DataMut(buf)
         var i := Cast[int]((8 - (raw.Addr(p) & 7)) & 7)

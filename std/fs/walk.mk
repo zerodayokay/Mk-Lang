@@ -118,9 +118,7 @@ export Walker.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!?WalkEntry fr
         self.state = if self.root_kind == Kind.Dir { DirNext } else { Listing }
         return some(WalkEntry(path, kind: self.root_kind, depth: 0))
     }
-    if self.state == Pending {
-        return some(try self.Deliver(a))
-    }
+    if self.state == Pending { return some(try self.Deliver(a)) }
     if self.state == DirNext {
         try self.Enter(io)
     }
@@ -171,9 +169,7 @@ Walker.Enter(mut self, io: Io): Error|OutOfMemory!void {
         top := self.levels[self.levels.Len() - 1]
         rt.DirOpenAt(io, top.h, self.buf[self.NameFrom(top.plen, PathWin(io))..self.plen])
     }
-    if r.err == core.SysErr.Canceled {
-        fail Canceled
-    }
+    if r.err == core.SysErr.Canceled { fail Canceled }
     if r.err != core.SysErr.None {
         self.state = Listing
         _ = try Check(r)

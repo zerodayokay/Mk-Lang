@@ -26,9 +26,7 @@ import std.simd
 export FoldCase(a: &Arena, s: str): OutOfMemory!str from a {
     b := s.AsBytes()
     n := b.Len()
-    if n >= 32 && simd.IsAscii(b) {
-        return try s.ToLower(a)
-    }
+    if n >= 32 && simd.IsAscii(b) { return try s.ToLower(a) }
     var size := 0
     var changed := false
     var i := 0
@@ -91,9 +89,7 @@ export FoldCase(a: &Arena, s: str): OutOfMemory!str from a {
         }
         i += r.n
     }
-    if !changed {
-        return try a.Dup(s)
-    }
+    if !changed { return try a.Dup(s) }
     out := try a.Slice[u8](size)
     pool := &FoldPool
     var o := 0

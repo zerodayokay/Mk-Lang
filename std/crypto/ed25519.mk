@@ -114,14 +114,10 @@ export Ed25519.Verify(public: &[32]u8, msg: []u8, sig: &[64]u8): bool {
 // EdSigS is sig's S when it is below the group order L, else none (RFC
 // 8032 5.1.7 step 1): bits 253 to 255 must be clear and S canonical.
 EdSigS(sig: &[64]u8): ?[32]u8 {
-    if sig[63] & 224 != 0 {
-        return none
-    }
+    if sig[63] & 224 != 0 { return none }
     var sv: [32]u8 = [0; 32]
     (mut sv[..]).CopyFrom(sig[32..64])
-    if !ScCanonical(&sv) {
-        return none
-    }
+    if !ScCanonical(&sv) { return none }
     return some(sv)
 }
 

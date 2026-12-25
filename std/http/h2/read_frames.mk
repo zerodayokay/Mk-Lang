@@ -122,14 +122,10 @@ Conn.HandleGoaway(&self, nc: Io, last: u32, code: u32, now: time.Instant): Viola
 // longer sends, where it changes nothing.
 CheckSlotWindowUpdate(st: mut State, idx: int, increment: u32, now: time.Instant): Violation!int {
     slot := mut st.streams.slots.ItemsMut()[idx]
-    if slot.send_gate.Charge(int(increment)) {
-        if !st.control_bucket.Take(now) {
-            fail Violation(code: EnhanceYourCalm, stream: 0)
-        }
+    if slot.send_gate.Charge(int(increment)) && !st.control_bucket.Take(now) {
+        fail Violation(code: EnhanceYourCalm, stream: 0)
     }
-    if slot.state == StClosed || slot.state == StHalfLocal {
-        return 0
-    }
+    if slot.state == StClosed || slot.state == StHalfLocal { return 0 }
     slot.send_win.Grow(int(increment)) else return 2
     return 1
 }
@@ -314,9 +310,7 @@ CheckDataSlotInner(
     // Returns rc: 0=ok, 2=err_stream_closed, 3=err_flow, 4=err_proto, 5=too_large_413, 6=append_cli, 7=append_cli_and_recycle.
     slot := mut st.streams.slots.ItemsMut()[idx]
     sgen := slot.gen_
-    if slot.state != StOpen && slot.state != StHalfLocal {
-        return (rc: 2, gen_: sgen)
-    }
+    if slot.state != StOpen && slot.state != StHalfLocal { return (rc: 2, gen_: sgen) }
     slot.recv_win.Take(wire_len) else return (rc: 3, gen_: sgen)
     if is_client {
         slot.data_recvd += i64(data_len)
@@ -338,14 +332,10 @@ CheckDataSlotInner(
     }
     slot.data_recvd += i64(data_len)
     slot.progress.Moved(data_len)
-    if cl := slot.content_length {
-        if slot.data_recvd > cl || (end && slot.data_recvd != cl) {
-            return (rc: 4, gen_: sgen)
-        }
+    if cl := slot.content_length, slot.data_recvd > cl || (end && slot.data_recvd != cl) {
+        return (rc: 4, gen_: sgen)
     }
-    if slot.data_recvd > i64(body_limit) {
-        return (rc: 5, gen_: sgen)
-    }
+    if slot.data_recvd > i64(body_limit) { return (rc: 5, gen_: sgen) }
     if end {
         slot.state = StHalfRemote
         slot.progress.Idle()
@@ -380,9 +370,7 @@ CheckDataSlot(
     )
     if rc == 6 || rc == 7 {
         try st.streams.AppendClientData(heap, idx, data)
-        if rc == 7 {
-            return (rc: 1, gen_: sgen)
-        }
+        if rc == 7 { return (rc: 1, gen_: sgen) }
         return (rc: 0, gen_: sgen)
     }
     return (rc, gen_: sgen)

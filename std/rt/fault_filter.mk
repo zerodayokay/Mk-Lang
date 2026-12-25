@@ -129,15 +129,11 @@ AllocSnap(need: int): uint {
     pg := sys.PageSize()
     var bytes := pg
     for (bytes - SnapHdrBytes) / EntryBytes < need {
-        if bytes > (1 << 30) {
-            return 0
-        }
+        if bytes > (1 << 30) { return 0 }
         bytes *= 2
     }
     p := sys.Reserve(bytes, pg)
-    if raw.IsNull(p) {
-        return 0
-    }
+    if raw.IsNull(p) { return 0 }
     if !sys.Commit(p, bytes) {
         sys.Release(p, bytes)
         return 0
@@ -157,9 +153,7 @@ AllocSnap(need: int): uint {
 // CopyLive copies the registered entries of old, except entry skip, to the
 // start of nw and returns how many it copied. Under FilterReg.mu.
 CopyLive(old: uint, nw: uint, skip: int): int {
-    if old == 0 {
-        return 0
-    }
+    if old == 0 { return 0 }
     var dst: int = 0
     for i in 0..SnapLenRaw(old) {
         if i != skip && EntryLive(old, i) {
@@ -176,9 +170,7 @@ SnapPinned(addr: uint): bool {
     for k in 0..HazardSlots {
         // Edge: seq_cst; pairs with FilterLeaseBegin's Store of the snapshot
         // address followed by its validation load of FilterReg.cur.
-        if HazardWord(k).Load() == addr {
-            return true
-        }
+        if HazardWord(k).Load() == addr { return true }
     }
     return false
 }
@@ -273,9 +265,7 @@ export FilterRemove(id: u64) {
 // FilterRemoveWith is FilterRemove taking its slabs from alloc, which
 // returns 0 when no slab can be had.
 FilterRemoveWith(id: u64, alloc: fn(int): uint) {
-    if id == 0 {
-        return
-    }
+    if id == 0 { return }
     Lock(&FilterReg.mu)
     defer Unlock(&FilterReg.mu)
     // Edge: under FilterReg.mu; reads current snapshot for entry removal.
@@ -333,9 +323,7 @@ FilterRemoveWith(id: u64, alloc: fn(int): uint) {
 /// snapshot for a fault handler without locking or allocating.
 export FilterLeaseBegin(): FilterLease {
     // Edge: seq_cst; fast path for an empty table, rechecked once pinned.
-    if FilterReg.cur.Load() == 0 {
-        return FilterLease(snap: 0, slot: -1)
-    }
+    if FilterReg.cur.Load() == 0 { return FilterLease(snap: 0, slot: -1) }
     var slot: int = -1
     for slot < 0 {
         for k in 0..HazardSlots {
@@ -386,15 +374,11 @@ LeaseEpoch(w: uint): u64 {
 
 /// FilterSnapLen is the number of active filters in a leased snapshot.
 export FilterSnapLen(snap: uint): int {
-    if snap == 0 {
-        return 0
-    }
+    if snap == 0 { return 0 }
     s := snap & ~SnapTagMask
     n := SnapLenRaw(s)
     e := LeaseEpoch(snap)
-    if e == 0 {
-        return n
-    }
+    if e == 0 { return n }
     var v: int = 0
     for i in 0..n {
         if EntryVisible(s, i, e) {
@@ -407,16 +391,12 @@ export FilterSnapLen(snap: uint): int {
 /// FilterSnapFn is the function pointer word of the i-th active filter in a
 /// leased snapshot, i within 0..FilterSnapLen(snap); 0 past the end.
 export FilterSnapFn(snap: uint, i: int): u64 {
-    if snap == 0 {
-        return 0
-    }
+    if snap == 0 { return 0 }
     s := snap & ~SnapTagMask
     n := SnapLenRaw(s)
     e := LeaseEpoch(snap)
     if e == 0 {
-        if i < 0 || i >= n {
-            return 0
-        }
+        if i < 0 || i >= n { return 0 }
         unsafe "s is a leased FilterSnapHdr slab with i within 0..len" {
             return (*EntryPtr(s, i)).f
         }

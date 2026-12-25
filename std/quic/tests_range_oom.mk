@@ -29,13 +29,9 @@ TRoSnap(list: &HeapList[ByteRange]): (rs: [32]ByteRange, n: int) {
 
 // Reports whether list holds exactly the ranges of snap.
 TRoSame(list: &HeapList[ByteRange], snap: &(rs: [32]ByteRange, n: int)): bool {
-    if list.Len() != snap.n {
-        return false
-    }
+    if list.Len() != snap.n { return false }
     for i in 0..snap.n {
-        if list[i].lo != snap.rs[i].lo || list[i].hi != snap.rs[i].hi {
-            return false
-        }
+        if list[i].lo != snap.rs[i].lo || list[i].hi != snap.rs[i].hi { return false }
     }
     return true
 }
@@ -103,9 +99,11 @@ test "DropBelow removes and trims the ranges below a base" (sys: &System) {
     for c in cases {
         var list := HeapList[ByteRange].New(h)
         defer list.Free(h)
-        try MergeRange(h, mut list, 10, 20)
-        try MergeRange(h, mut list, 30, 40)
-        try MergeRange(h, mut list, 50, 60)
+        try {
+            MergeRange(h, mut list, 10, 20)
+            MergeRange(h, mut list, 30, 40)
+            MergeRange(h, mut list, 50, 60)
+        }
         DropBelow(mut list, c.base)
         Assert(list.Len() == c.n)
         if c.n > 0 {
@@ -139,9 +137,7 @@ TRoStreamCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
     for nf < 60 {
         var out: [128]u8 = [0; 128]
         r := cli.Next(a, mut out, 128, mut fs[nf..])
-        if r.frames == 0 {
-            break
-        }
+        if r.frames == 0 { break }
         nf += r.frames
     }
     Assert(nf > 10)
@@ -172,9 +168,7 @@ TRoStreamCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
         var out: [128]u8 = [0; 128]
         var rf: [4]SentFrame = [T3DummyFrame(); 4]
         r := cli.Next(a, mut out, 128, mut rf)
-        if r.frames == 0 {
-            break
-        }
+        if r.frames == 0 { break }
         for j in 0..r.frames {
             cli.OnAcked(a, &rf[j])
             if cli.TakeRangeOom() {
@@ -203,9 +197,7 @@ TRoCryptoCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
     for nf < 60 {
         var out: [128]u8 = [0; 128]
         r := cs.Next(Space.Initial, mut out, 128, mut fs[nf..])
-        if r.frames == 0 {
-            break
-        }
+        if r.frames == 0 { break }
         nf += r.frames
     }
     Assert(nf > 10)
@@ -234,9 +226,7 @@ TRoCryptoCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
         var out: [128]u8 = [0; 128]
         var rf: [4]SentFrame = [T3DummyFrame(); 4]
         r := cs.Next(Space.Initial, mut out, 128, mut rf)
-        if r.frames == 0 {
-            break
-        }
+        if r.frames == 0 { break }
         for j in 0..r.frames {
             cs.OnAcked(a, &rf[j])
             if cs.TakeRangeOom() {
@@ -386,9 +376,7 @@ TRoLostValid(lost: &HeapList[ByteRange], base: u64, write: u64): bool {
     var prev := base
     for i in 0..lost.Len() {
         r := lost[i]
-        if r.lo < prev || r.hi <= r.lo || r.hi > write {
-            return false
-        }
+        if r.lo < prev || r.hi <= r.lo || r.hi > write { return false }
         prev = r.hi
     }
     return true
@@ -400,9 +388,7 @@ TRoOverlap(x: &HeapList[ByteRange], y: &HeapList[ByteRange]): bool {
         for j in 0..y.Len() {
             lo := if x[i].lo > y[j].lo { x[i].lo } else { y[j].lo }
             hi := if x[i].hi < y[j].hi { x[i].hi } else { y[j].hi }
-            if lo < hi {
-                return true
-            }
+            if lo < hi { return true }
         }
     }
     return false
@@ -530,9 +516,7 @@ TRoStreamSplit(
     for nf < 64 {
         var out: [128]u8 = [0; 128]
         r := cli.Next(a, mut out, 128, mut fs[nf..])
-        if r.frames == 0 {
-            break
-        }
+        if r.frames == 0 { break }
         nf += r.frames
     }
     Assert(nf > 40 && nf < 64)
@@ -569,9 +553,7 @@ TRoStreamSplit(
             var out: [128]u8 = [0; 128]
             var rf: [4]SentFrame = [T3DummyFrame(); 4]
             r := cli.Next(a, mut out, 128, mut rf)
-            if r.frames == 0 {
-                break
-            }
+            if r.frames == 0 { break }
             packets += 1
             Assert(packets < 200)
             for j in 0..r.frames {
@@ -610,9 +592,7 @@ TRoCryptoSplit(
     for nf < 64 {
         var out: [128]u8 = [0; 128]
         r := cs.Next(Space.Initial, mut out, 128, mut fs[nf..])
-        if r.frames == 0 {
-            break
-        }
+        if r.frames == 0 { break }
         nf += r.frames
     }
     Assert(nf > 40 && nf < 64)
@@ -649,9 +629,7 @@ TRoCryptoSplit(
             var out: [128]u8 = [0; 128]
             var rf: [4]SentFrame = [T3DummyFrame(); 4]
             r := cs.Next(Space.Initial, mut out, 128, mut rf)
-            if r.frames == 0 {
-                break
-            }
+            if r.frames == 0 { break }
             packets += 1
             Assert(packets < 200)
             for j in 0..r.frames {

@@ -45,22 +45,12 @@ StrictDecoder.DecodeChunk(
     chunk: []u8,
     last: bool,
 ): BadInput|TooLarge!str from dst {
-    if chunk.Len() > 9223372036854775807 - self.bytes {
-        fail TooLarge
-    }
-    if self.decoder.enc.id == IdReplacement && chunk.Len() > 0 {
-        fail BadInput(offset: 0)
-    }
+    if chunk.Len() > 9223372036854775807 - self.bytes { fail TooLarge }
+    if self.decoder.enc.id == IdReplacement && chunk.Len() > 0 { fail BadInput(offset: 0) }
     p := self.decoder.Prepare(chunk, last, true)
-    if p.first.bad >= 0 {
-        fail BadInput(offset: self.bytes - p.pending + p.first.bad)
-    }
-    if p.rest.bad >= 0 {
-        fail BadInput(offset: self.bytes + p.start + p.rest.bad)
-    }
-    if p.first.wrote > dst.Len() - p.rest.wrote {
-        fail TooLarge
-    }
+    if p.first.bad >= 0 { fail BadInput(offset: self.bytes - p.pending + p.first.bad) }
+    if p.rest.bad >= 0 { fail BadInput(offset: self.bytes + p.start + p.rest.bad) }
+    if p.first.wrote > dst.Len() - p.rest.wrote { fail TooLarge }
     self.bytes = if last { 0 } else { self.bytes + chunk.Len() }
     return self.decoder.Emit(&p, chunk, last, mut dst[..p.first.wrote + p.rest.wrote])
 }

@@ -106,15 +106,11 @@ export ExactDigits(x: f64, n: int, mode: DigitMode): Digits {
 // DigitsExp is the scientific exponent of 0.d * 10^dp: dp - 1, and 0 when
 // there are no digits.
 DigitsExp(nd: int, dp: int): int {
-    if nd == 0 {
-        return 0
-    }
+    if nd == 0 { return 0 }
     return dp - 1
 }
 
 IntMinD(a: int, b: int): int {
-    if a < b {
-        return a
-    }
+    if a < b { return a }
     return b
 }

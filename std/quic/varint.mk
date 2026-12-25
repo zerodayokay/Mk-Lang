@@ -60,18 +60,10 @@ type Error = TransportError | crypto.Error | GapLimit | net.StreamReset | Closed
 // VarintLen returns the shortest encoded length in bytes (1, 2, 4 or 8) for
 // v, or 0 if v exceeds MaxVarint (RFC 9000 16). O(1); allocates nothing.
 VarintLen(v: u64): int {
-    if v <= 0x3f {
-        return 1
-    }
-    if v <= 0x3fff {
-        return 2
-    }
-    if v <= 0x3fff_ffff {
-        return 4
-    }
-    if v <= MaxVarint {
-        return 8
-    }
+    if v <= 0x3f { return 1 }
+    if v <= 0x3fff { return 2 }
+    if v <= 0x3fff_ffff { return 4 }
+    if v <= MaxVarint { return 8 }
     return 0
 }
 
@@ -80,14 +72,10 @@ VarintLen(v: u64): int {
 // or none when b ends before the encoding completes (RFC 9000 16). Accepts
 // non-minimal encodings. O(1); allocates nothing.
 ReadVarint(b: []u8, at: int): ?(v: u64, n: int) {
-    if at < 0 || at >= b.Len() {
-        return none
-    }
+    if at < 0 || at >= b.Len() { return none }
     first := b[at]
     n := 1 << int(first >> 6)
-    if b.Len() - at < n {
-        return none
-    }
+    if b.Len() - at < n { return none }
     var v: u64 = u64(first & 0x3f)
     for i in 1..n {
         v = (v << 8) | u64(b[at + i])
@@ -106,9 +94,7 @@ IsMinimalVarint(v: u64, n: int): bool {
 // MaxVarint or out is too short (RFC 9000 16). O(1); allocates nothing.
 WriteVarint(out: mut []u8, v: u64): int {
     n := VarintLen(v)
-    if n == 0 || out.Len() < n {
-        return 0
-    }
+    if n == 0 || out.Len() < n { return 0 }
     match n {
         1 {
             out[0] = Trunc[u8](v)

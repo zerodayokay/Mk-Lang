@@ -80,9 +80,7 @@ export Base64Len(n: int, alphabet: Alphabet): int {
     Assert(n >= 0)
     full := n / 3 * 4
     rest := n % 3
-    if rest == 0 {
-        return full
-    }
+    if rest == 0 { return full }
     return if alphabet.pad { full + 4 } else { full + rest + 1 }
 }
 
@@ -113,9 +111,7 @@ export Base64EncodeTo(dst: mut []u8, data: []u8, alphabet: Alphabet): int {
         o += 4
     }
     rest := n - i
-    if rest == 0 {
-        return o
-    }
+    if rest == 0 { return o }
     var x := u32(data[i]) << 16
     if rest == 2 {
         x = x | (u32(data[i + 1]) << 8)
@@ -251,9 +247,7 @@ StrictTo(dst: mut []u8, b: []u8, shape: Shape, alphabet: Alphabet): Error!void {
         c1 := dec[int(w[1])]
         c2 := dec[int(w[2])]
         c3 := dec[int(w[3])]
-        if (c0 | c1 | c2 | c3) >= 0x80 {
-            fail BadInput(offset: BadIn(b, i, i + 4, dec))
-        }
+        if (c0 | c1 | c2 | c3) >= 0x80 { fail BadInput(offset: BadIn(b, i, i + 4, dec)) }
         x := (u32(c0) << 18) | (u32(c1) << 12) | (u32(c2) << 6) | u32(c3)
         var d := mut dst[o..o + 3]
         d[0] = Trunc[u8](x >> 16)
@@ -263,14 +257,10 @@ StrictTo(dst: mut []u8, b: []u8, shape: Shape, alphabet: Alphabet): Error!void {
         o += 3
     }
     bad := BadIn(b, full, m, dec)
-    if bad < m {
-        fail BadInput(offset: bad)
-    }
+    if bad < m { fail BadInput(offset: bad) }
     n := b.Len()
     rem := m - full
-    if alphabet.pad && n % 4 != 0 || rem == 1 {
-        fail BadInput(offset: n)
-    }
+    if alphabet.pad && n % 4 != 0 || rem == 1 { fail BadInput(offset: n) }
     try TailTo(mut dst[o..], b[full..m], dec, true, full)
 }
 
@@ -279,17 +269,13 @@ StrictTo(dst: mut []u8, b: []u8, shape: Shape, alphabet: Alphabet): Error!void {
 // last character that are not zero fail at its offset, base + t.Len() - 1.
 TailTo(dst: mut []u8, t: []u8, dec: &[256]u8, strict: bool, base: int): Error!void {
     k := t.Len()
-    if k == 0 {
-        return
-    }
+    if k == 0 { return }
     var x := (u32(dec[int(t[0])]) << 18) | (u32(dec[int(t[1])]) << 12)
     if k == 3 {
         x = x | (u32(dec[int(t[2])]) << 6)
     }
     unused := if k == 2 { x & 0xFFFF } else { x & 0xFF }
-    if strict && unused != 0 {
-        fail BadInput(offset: base + k - 1)
-    }
+    if strict && unused != 0 { fail BadInput(offset: base + k - 1) }
     dst[0] = Trunc[u8](x >> 16)
     if k == 3 {
         dst[1] = Trunc[u8](x >> 8)
@@ -321,9 +307,7 @@ ForgivingTo(dst: mut []u8, b: []u8, shape: Shape): Error!void {
             i += read
             o += wrote
             seen += read
-            if seen >= m {
-                break
-            }
+            if seen >= m { break }
         }
         c := b[i]
         if IsSpace(c) {
@@ -331,9 +315,7 @@ ForgivingTo(dst: mut []u8, b: []u8, shape: Shape): Error!void {
             i += 1
             continue
         }
-        if dec[int(c)] >= 0x80 {
-            fail BadInput(offset: i)
-        }
+        if dec[int(c)] >= 0x80 { fail BadInput(offset: i) }
         q[k] = c
         at[k] = i
         k += 1
@@ -349,9 +331,7 @@ ForgivingTo(dst: mut []u8, b: []u8, shape: Shape): Error!void {
             k = 0
         }
     }
-    if k == 1 {
-        fail BadInput(offset: b.Len())
-    }
+    if k == 1 { fail BadInput(offset: b.Len()) }
     try TailTo(mut dst[o..], q[0..k], dec, false, at[0])
 }
 
@@ -368,17 +348,13 @@ export Base64DecodeTo(dst: mut []u8, s: str, alphabet: Alphabet): Error!int {
     b := s.AsBytes()
     if alphabet.forgiving {
         shape := ForgivingShape(b)
-        if dst.Len() < shape.out {
-            fail TooLarge
-        }
+        if dst.Len() < shape.out { fail TooLarge }
         // Only the decoded length: a vector step stores 16 bytes for 12.
         try ForgivingTo(mut dst[0..shape.out], b, shape)
         return shape.out
     }
     shape := StrictShape(b, alphabet.pad)
-    if dst.Len() < shape.out {
-        fail TooLarge
-    }
+    if dst.Len() < shape.out { fail TooLarge }
     // Only the decoded length: a vector step stores 16 bytes for 12, and
     // nothing past the count returned may change.
     try StrictTo(mut dst[0..shape.out], b, shape, alphabet)

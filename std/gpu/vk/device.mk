@@ -26,9 +26,7 @@ SelectAdapter(
         enum_pd := inst_d.vk_enumerate_physical_devices.Must()
         var cnt: u32 = 0
         r := enum_pd(inst, raw.OfMut(mut cnt), raw.Null[vulkan.VkPhysicalDevice]())
-        if r != vulkan.VkSuccess || cnt == 0 {
-            fail NoAdapter
-        }
+        if r != vulkan.VkSuccess || cnt == 0 { fail NoAdapter }
         n := if int(cnt) > 32 { 32 } else { int(cnt) }
         var pds: [32]vulkan.VkPhysicalDevice = [raw.Null[vulkan.VkPhysicalDeviceT](); 32]
         var got: u32 = Trunc[u32](n)
@@ -42,14 +40,10 @@ SelectAdapter(
                 none {}
                 some(pr) {
                     if opts.has_luid {
-                        if pr.desc.luid != opts.luid {
-                            continue
-                        }
+                        if pr.desc.luid != opts.luid { continue }
                         matched_luid = true
                     }
-                    if opts.software && pr.desc.kind != KindSoftware {
-                        continue
-                    }
+                    if opts.software && pr.desc.kind != KindSoftware { continue }
                     sc := AdapterKindScore(pr.desc.kind, opts.power)
                     if sc > best_score {
                         best = some(pr)
@@ -58,9 +52,7 @@ SelectAdapter(
                 }
             }
         }
-        if opts.has_luid && !matched_luid {
-            fail NoAdapter
-        }
+        if opts.has_luid && !matched_luid { fail NoAdapter }
         match best {
             some(pr) { return pr }
             none { fail NoAdapter }
@@ -81,18 +73,14 @@ CheckRequestedFeatures(pr: &PdProbe, req: &VkFeatures): Error!void {
     if req.sampler_anisotropy && !pr.desc.features.sampler_anisotropy {
         fail Missing(feature: FeatSamplerAnisotropy)
     }
-    if req.ray_query && !pr.desc.features.ray_query {
-        fail Missing(feature: FeatRayQuery)
-    }
+    if req.ray_query && !pr.desc.features.ray_query { fail Missing(feature: FeatRayQuery) }
     if req.float32_inf_nan && !pr.desc.features.float32_inf_nan {
         fail Missing(feature: FeatFloat32InfNan)
     }
     if req.shared_buffers && !pr.desc.features.shared_buffers {
         fail Missing(feature: FeatSharedBuffers)
     }
-    if req.shader_f16 && !pr.desc.features.shader_f16 {
-        fail Missing(feature: FeatShaderF16)
-    }
+    if req.shader_f16 && !pr.desc.features.shader_f16 { fail Missing(feature: FeatShaderF16) }
     if req.storage_16bit && !pr.desc.features.storage_16bit {
         fail Missing(feature: FeatStorage16Bit)
     }
@@ -270,9 +258,7 @@ CreateVkDeviceRaw(ic: &VkInstCreated, pr: &PdProbe, opts: &OpenOptions): Error!V
             raw.Null[vulkan.VkAllocationCallbacks](),
             raw.OfMut(mut vkdev),
         )
-        if r != vulkan.VkSuccess {
-            fail MapVkError(r, CallCreateDevice)
-        }
+        if r != vulkan.VkSuccess { fail MapVkError(r, CallCreateDevice) }
         dev_d := LoadDeviceDispatch(
             ic.gipa,
             inst,
@@ -442,9 +428,7 @@ InitZeroBuffer(a: &Alloc into st, st: mut VkDeviceState): Error!void {
             raw.Null[vulkan.VkAllocationCallbacks](),
             raw.OfMut(mut buf),
         )
-        if r != vulkan.VkSuccess {
-            fail MapVkError(r, CallCreateBuffer)
-        }
+        if r != vulkan.VkSuccess { fail MapVkError(r, CallCreateBuffer) }
         var req := Zero[vulkan.VkMemoryRequirements]()
         st.dev_d.vk_get_buffer_memory_requirements.Must()(dev, buf, raw.OfMut(mut req))
         mt := match FindMemoryType(
@@ -597,9 +581,7 @@ OpenVkBlocking(job0: VkOpenJobIn): VkOpenJobIn {
 /// Opens a Vulkan 1.3 device according to opts on the blocking pool.
 export Open(heap: &Heap, io: Io, opts: OpenOptions): Error!VkOpenResult from heap {
     gipa := LoadVkGetInstanceProcAddr(io)
-    if gipa.IsNone() {
-        fail Unsupported
-    }
+    if gipa.IsNone() { fail Unsupported }
     job0 := VkOpenJobIn(heap, gipa, opts, ..zero)
     job := try runtime.Blocking(io, job0, OpenVkBlocking)
     match job.out_err {
@@ -639,9 +621,7 @@ export FreeOpenAdapterName(heap: &Heap, name: str) {
 }
 
 SetVkObjectName(st: &VkDeviceState, obj_type: vulkan.VkObjectType, handle: u64, label: str) {
-    if !st.has_debug || handle == 0 || label.Len() == 0 {
-        return
-    }
+    if !st.has_debug || handle == 0 || label.Len() == 0 { return }
     match st.dev_d.vk_set_debug_utils_object_name_ext {
         none { return }
         some(set_fn) {
@@ -703,9 +683,7 @@ export Device.LiveNativeForTest(&self): int {
 /// Returns total error and warning counts recorded by the Vulkan debug messenger.
 export Device.DrainDebugCounts(&self): (errs: int, warns: int) {
     st := self.state.Ref()
-    if st.debug_ring_ptr == 0 {
-        return (errs: 0, warns: 0)
-    }
+    if st.debug_ring_ptr == 0 { return (errs: 0, warns: 0) }
     unsafe "debug_ring_ptr is live for Device lifetime" {
         ring := raw.FromAddr[VkDebugRing](st.debug_ring_ptr)
         return (errs: int((*ring).err_count.Load()), warns: int((*ring).warn_count.Load()))

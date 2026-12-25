@@ -105,15 +105,11 @@ ShouldMarkH2ConnDead(e: h2.Error): bool {
 
 H2StreamConn(hs: &H2Stream): ?&h2.Conn {
     dp := hs.direct.Load()
-    if !raw.IsNull(dp) {
-        return some(MuxConnOf(dp))
-    }
+    if !raw.IsNull(dp) { return some(MuxConnOf(dp)) }
     sp := hs.slot.Load()
     if !raw.IsNull(sp) {
         cp := MuxSlotOf(sp).conn.Load()
-        if !raw.IsNull(cp) {
-            return some(MuxConnOf(cp))
-        }
+        if !raw.IsNull(cp) { return some(MuxConnOf(cp)) }
     }
     return none
 }
@@ -127,10 +123,8 @@ H2StreamOver(m: &Mutex[H2Stream], io: Io, limit: i64): bool {
         defer g.Unlock()
         hs := g.Ref()
         over = false
-        if !hs.coded {
-            if cl := hs.content_length {
-                over = cl > limit
-            }
+        if !hs.coded, cl := hs.content_length {
+            over = cl > limit
         }
     }
     return over
@@ -149,9 +143,7 @@ H2StreamFailed(m: &Mutex[H2Stream], io: Io): bool {
 }
 
 H2StreamRead(m: &Mutex[H2Stream], io: Io, dst: mut []u8): ReadError!int {
-    if dst.Len() == 0 {
-        return 0
-    }
+    if dst.Len() == 0 { return 0 }
     var g := m.Lock(io.NoCancel()) else {
         Panic("http.Exchange: a NoCancel lock was cancelled")
     }
@@ -202,16 +194,12 @@ SettleH2(m: &Mutex[H2Stream], io: Io): ReadError!void {
         defer g.Unlock()
         done = g.Ref().eof || g.Ref().failed
     }
-    if done {
-        return
-    }
+    if done { return }
     var buf: [512]u8 = [0; 512]
     var total := 0
     for total < SettleMax {
         k := try H2StreamRead(m, io, mut buf)
-        if k == 0 {
-            return
-        }
+        if k == 0 { return }
         total += k
     }
 }
@@ -290,12 +278,8 @@ CloseH2Exchange(client: &Client, m: &Mutex[H2Stream], close_io: Io, ex_io: Io): 
             }
         }
     }
-    if e := close_err {
-        fail e
-    }
-    if failed {
-        fail ReadError
-    }
+    if e := close_err { fail e }
+    if failed { fail ReadError }
 }
 
 AbandonH2Exchange(client: &Client, m: &Mutex[H2Stream], ex_io: Io) {
@@ -326,10 +310,8 @@ AbandonH2Exchange(client: &Client, m: &Mutex[H2Stream], ex_io: Io) {
     a := client.heap.Alloc()
     if !raw.IsNull(dp) {
         TakeMuxBox(a, dp).Take(a).Abandon()
-    } else if !raw.IsNull(sp) {
-        if box := MuxSlotOf(sp).ReleaseRef(a, false) {
-            box.Take(a).Abandon()
-        }
+    } else if !raw.IsNull(sp), box := MuxSlotOf(sp).ReleaseRef(a, false) {
+        box.Take(a).Abandon()
     }
 }
 
@@ -428,18 +410,10 @@ ConnectH2OrH1(
             none
         }), h.Alloc())
     }
-    if box := h2_out {
-        return some(box)
-    }
-    if h1_out.IsSome() {
-        return none
-    }
-    if expired {
-        fail time.TimedOut
-    }
-    if e := err {
-        fail e
-    }
+    if box := h2_out { return some(box) }
+    if h1_out.IsSome() { return none }
+    if expired { fail time.TimedOut }
+    if e := err { fail e }
     fail Canceled
 }
 
@@ -478,9 +452,7 @@ BuildH2RequestFields(
 
     var out := List[H2ReqField].New(a)
     for h in headers {
-        if SkipOutHeader(h.name, strip, drop_body, false, decoders.Len() > 0, true) {
-            continue
-        }
+        if SkipOutHeader(h.name, strip, drop_body, false, decoders.Len() > 0, true) { continue }
         nc := try a.Dup(h.name)
         vc := try a.Dup(h.value)
         try out.Push(H2ReqField(name: nc, value: vc))
@@ -530,9 +502,7 @@ struct H2Retries {
 // once, as on HTTP/1.1. A request whose streamed body was read from (took)
 // never goes again.
 H2Retries.Again(mut self, e: &Error, method: str, took: bool): bool {
-    if took {
-        return false
-    }
+    if took { return false }
     var unprocessed := false
     var replay := false
     match *e {
@@ -581,9 +551,7 @@ SendH2Body(io: Io, conn: &h2.Conn, sref: h2.StreamRef, body: []u8, st: mut Strea
                         try CancelCheck(io)
                         fail ReadError
                     }
-                    if k == 0 {
-                        fail ReadError
-                    }
+                    if k == 0 { fail ReadError }
                     st.took = true
                     sent += i64(k)
                     conn.Send(io, sref, buf[0..k], sent == expect) else e fail MapH2Error(e)
@@ -658,9 +626,7 @@ Client.FinishH2Exchange(
             status = res.status
             cl = res.content_length
             for f in res.list {
-                if f.name == ":status" {
-                    continue
-                }
+                if f.name == ":status" { continue }
                 raw_hs.Push(Header(name: f.name, value: f.value)) else oe {
                     err = some(oe)
                     break
@@ -669,9 +635,7 @@ Client.FinishH2Exchange(
         }
     }
     if e := err {
-        if expired {
-            fail time.TimedOut
-        }
+        if expired { fail time.TimedOut }
         fail e
     }
     raw_list := raw_hs.Done()[..]
@@ -930,9 +894,7 @@ Client.SendH2(
             }
             if fresh {
                 fresh_refusals += 1
-                if fresh_refusals > 2 {
-                    fail net.StreamReset(code: u64(h2.RefusedStream))
-                }
+                if fresh_refusals > 2 { fail net.StreamReset(code: u64(h2.RefusedStream)) }
             }
             continue
         }

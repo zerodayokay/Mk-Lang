@@ -13,25 +13,17 @@ import std.rt
 import std.window
 
 DxTestSkipReason(a: &Arena, io: Io): ?str {
-    if Target.os != Os.Windows {
-        return some("requires Windows")
-    }
+    if Target.os != Os.Windows { return some("requires Windows") }
     match rt.Env("MK_GPU_ADAPTER") {
         some(v) {
-            if v.Eq(&"vulkan") {
-                return some("MK_GPU_ADAPTER=vulkan")
-            }
-            if v.Eq(&"warp") {
-                return none
-            }
+            if v.Eq(&"vulkan") { return some("MK_GPU_ADAPTER=vulkan") }
+            if v.Eq(&"warp") { return none }
         }
         none {}
     }
     ads := Adapters(a, io, Backend.D3d12) else return some("no d3d12 adapter")
     for i in 0..ads.Len() {
-        if ads[i].kind != AdapterKind.Software {
-            return none
-        }
+        if ads[i].kind != AdapterKind.Software { return none }
     }
     return some("no hardware d3d12 adapter")
 }

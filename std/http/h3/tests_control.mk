@@ -251,12 +251,14 @@ test "RFC 9114 6.2.1: we never close our control stream or stop the peer's" (sys
     ss := try Session.Server(sys.heap, sys.io, &sm, 4096)
     defer ss.Free(sys.heap.Alloc())
 
-    try cs.Ref().Poll(sys.io)
-    try ss.Ref().Poll(sys.io)
+    try {
+        cs.Ref().Poll(sys.io)
+        ss.Ref().Poll(sys.io)
 
-    // Writing an extra GREASE frame to our peer control streams must succeed (neither closed nor stopped).
-    try ss.Ref().SendGoaway(sys.io, 0)
-    try cs.Ref().Poll(sys.io)
+        // Writing an extra GREASE frame to our peer control streams must succeed (neither closed nor stopped).
+        ss.Ref().SendGoaway(sys.io, 0)
+        cs.Ref().Poll(sys.io)
+    }
     Assert(cs.Ref().Goaway().Must() == 0)
 }
 

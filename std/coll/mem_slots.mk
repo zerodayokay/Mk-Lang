@@ -30,9 +30,7 @@ SlotWrite[T](p: *T, i: int, x: T) {
 // SlotShift moves n values from slot src to slot dst of p; the ranges may
 // overlap.
 SlotShift[T](p: *T, dst: int, src: int, n: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     unsafe "the caller keeps both ranges within the allocation of p" {
         raw.Move(raw.Offset(p, dst), raw.Offset(p, src), n)
     }
@@ -41,9 +39,7 @@ SlotShift[T](p: *T, dst: int, src: int, n: int) {
 // SlotCopy copies n values from slot si of src to slot di of dst; the
 // ranges do not overlap.
 SlotCopy[T](dst: *T, di: int, src: *T, si: int, n: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     unsafe "the caller vouches both ranges are allocated and do not overlap" {
         raw.Copy(raw.Offset(dst, di), raw.Offset(src, si), n)
     }
@@ -95,16 +91,10 @@ const MaxBytes: int = 0x7FFFFFFFFFFFFFFF
 // gets the dangling pointer.
 AllocSlots[T](a: &Alloc, c: int): *T {
     size := SizeOf[T]()
-    if size == 0 || c == 0 {
-        return Dangling[T]()
-    }
-    if c > MaxBytes / size {
-        return raw.Null[T]()
-    }
+    if size == 0 || c == 0 { return Dangling[T]() }
+    if c > MaxBytes / size { return raw.Null[T]() }
     p := core.AllocBytes(a, c * size, AlignOf[T]())
-    if raw.IsNull(p) {
-        return raw.Null[T]()
-    }
+    if raw.IsNull(p) { return raw.Null[T]() }
     unsafe "a pointer cast; a allocated p for c slots of T" {
         return raw.PtrCast[u8, T](p)
     }
@@ -115,12 +105,8 @@ AllocSlots[T](a: &Alloc, c: int): *T {
 // zero-size T always can.
 ResizeSlots[T](a: &Alloc, p: *T, cap: int, c: int): bool {
     size := SizeOf[T]()
-    if size == 0 {
-        return true
-    }
-    if cap == 0 || c > MaxBytes / size {
-        return false
-    }
+    if size == 0 { return true }
+    if cap == 0 || c > MaxBytes / size { return false }
     var q := raw.Null[u8]()
     unsafe "a pointer cast; nothing is dereferenced" {
         q = raw.PtrCast[T, u8](p)
@@ -131,9 +117,7 @@ ResizeSlots[T](a: &Alloc, p: *T, cap: int, c: int): bool {
 // FreeSlots returns a buffer of cap slots of T to a.
 FreeSlots[T](a: &Alloc, p: *T, cap: int) {
     size := SizeOf[T]()
-    if size == 0 || cap == 0 {
-        return
-    }
+    if size == 0 || cap == 0 { return }
     var q := raw.Null[u8]()
     unsafe "a pointer cast; nothing is dereferenced" {
         q = raw.PtrCast[T, u8](p)
@@ -164,13 +148,9 @@ NextCap(cap: int, need: int): int {
 // to the arena. Null when a is out of memory, and then the old
 // buffer is untouched.
 GrowSlots[T](a: &Alloc, p: *T, n: int, cap: int, c: int, free: bool): *T {
-    if cap > 0 && ResizeSlots(a, p, cap, c) {
-        return p
-    }
+    if cap > 0 && ResizeSlots(a, p, cap, c) { return p }
     q := AllocSlots[T](a, c)
-    if raw.IsNull(q) {
-        return q
-    }
+    if raw.IsNull(q) { return q }
     SlotCopy(q, 0, p, 0, n)
     if free {
         FreeSlots(a, p, cap)

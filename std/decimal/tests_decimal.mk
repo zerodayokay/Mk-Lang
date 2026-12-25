@@ -124,9 +124,11 @@ test "decimal equivalent scales find the same map key and keep the original spel
     zero_value := Zero[Decimal]()
     Assert(a.Eq(&b) && !a.Less(&b) && !b.Less(&a))
     Assert(z.Eq(&zero_value))
-    try m.Set(a, 1)
-    try m.Set(b, 2)
-    try m.Set(z, 3)
+    try {
+        m.Set(a, 1)
+        m.Set(b, 2)
+        m.Set(z, 3)
+    }
     Assert(m.Len() == 2 && *m.Get(&a).Must() == 2 && *m.Get(&zero_value).Must() == 3)
     Assert(try sys.arena.Fmt("{a} {b} {z}", (a, b, z)) == "1.0 1.00 0.00")
 }

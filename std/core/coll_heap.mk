@@ -118,9 +118,7 @@ HeapList[T].Grow(mut self, a: &Alloc, need: int, op: str): OutOfMemory!void {
     OwnerCheck(a, self.owner, op)
     c := NextCap(self.cap, need)
     p := GrowSlots(a, self.ptr, self.n, self.cap, c, true)
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     self.ptr = p
     self.cap = c
 }
@@ -148,9 +146,7 @@ export HeapList[T].Push(mut self, a: &Alloc, x: T into self): OutOfMemory!void {
 /// An Extend that does not grow, or of an empty xs, does not look at a.
 export HeapList[T].Extend(mut self, a: &Alloc, xs: []T): OutOfMemory!void *xs into self {
     k := xs.Len()
-    if k == 0 {
-        return
-    }
+    if k == 0 { return }
     if k > self.cap - self.n {
         try self.Grow(a, self.n + k, "HeapList.Extend")
     }
@@ -178,9 +174,7 @@ export HeapList[T].Extend(mut self, a: &Alloc, xs: []T): OutOfMemory!void *xs in
 /// Removes and returns the last element, or none when the list is empty. O(1);
 /// the buffer is kept.
 export HeapList[T].Pop(mut self): ?T {
-    if self.n == 0 {
-        return none
-    }
+    if self.n == 0 { return none }
     self.n -= 1
     return some(SlotRead(self.ptr, self.n))
 }
@@ -225,9 +219,7 @@ export HeapList[T].Truncate(mut self, n: int) {
     if n < 0 {
         raw.Fail(2, "HeapList.Truncate: negative length")
     }
-    if n >= self.n {
-        return
-    }
+    if n >= self.n { return }
     if raw.IsLinear[T]() {
         raw.Fail(11, "HeapList.Truncate of linear elements")
     }
@@ -354,9 +346,7 @@ export HeapMap[K, V].NewKeyed(a: &Alloc, key: HashKey): HeapMap[K, V] {
 /// The value stored for k, or none. Expected O(1); allocates nothing.
 export HeapMap[K, V].Get(&self, k: &K): ?&V {
     i := TableFind(&self.t, TableHash(&self.t, k), k)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     return some(SlotRef(ValueAt(self.t.slots, i), 0))
 }
 
@@ -369,9 +359,7 @@ export HeapMap[K, V].Has(&self, k: &K): bool {
 /// nothing.
 export HeapMap[K, V].GetMut(mut self, k: &K): ?mut V {
     i := TableFind(&self.t, TableHash(&self.t, k), k)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     return some(SlotMut(ValueAt(self.t.slots, i), 0))
 }
 
@@ -402,9 +390,7 @@ export HeapMap[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into self): O
         return
     }
     j := self.Place(a, hash, r.free, "HeapMap.Set")
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(KeyAt(self.t.slots, j), 0, k)
     SlotWrite(ValueAt(self.t.slots, j), 0, v)
 }
@@ -422,9 +408,7 @@ export HeapMap[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self
         return some(old)
     }
     j := self.Place(a, hash, r.free, "HeapMap.Replace")
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(KeyAt(self.t.slots, j), 0, k)
     SlotWrite(ValueAt(self.t.slots, j), 0, v)
     return none
@@ -448,9 +432,7 @@ export HeapMap[K, V].Ensure(
         return SlotMut(ValueAt(self.t.slots, r.at), 0)
     }
     j := self.Place(a, hash, r.free, "HeapMap.Ensure")
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(KeyAt(self.t.slots, j), 0, k)
     SlotWrite(ValueAt(self.t.slots, j), 0, v)
     return SlotMut(ValueAt(self.t.slots, j), 0)
@@ -461,9 +443,7 @@ export HeapMap[K, V].Ensure(
 /// nothing.
 export HeapMap[K, V].Remove(mut self, k: &K): ?V {
     i := TableFind(&self.t, TableHash(&self.t, k), k)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     if raw.IsLinear[K]() {
         raw.Fail(8, "HeapMap.Remove would drop a linear value")
     }
@@ -569,9 +549,7 @@ export TextMap[V].NewKeyed(a: &Alloc, key: HashKey): TextMap[V] {
 export TextMap[V].Get(&self, k: str): ?&V {
     p := TextProbe(&self.t, k)
     i := TableFind(&self.t, p.hash, &p.key)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     return some(SlotRef(ValueAt(self.t.slots, i), 0))
 }
 
@@ -586,9 +564,7 @@ export TextMap[V].Has(&self, k: str): bool {
 export TextMap[V].GetMut(mut self, k: str): ?mut V {
     p := TextProbe(&self.t, k)
     i := TableFind(&self.t, p.hash, &p.key)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     return some(SlotMut(ValueAt(self.t.slots, i), 0))
 }
 
@@ -606,9 +582,7 @@ export TextMap[V].Set(mut self, a: &Alloc, k: str, v: V into self): OutOfMemory!
         return
     }
     j := self.KeySlot(a, p.hash, r.free, k, p.key, "TextMap.Set")
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(ValueAt(self.t.slots, j), 0, v)
 }
 
@@ -618,13 +592,9 @@ export TextMap[V].Set(mut self, a: &Alloc, k: str, v: V into self): OutOfMemory!
 export TextMap[V].Replace(mut self, a: &Alloc, k: str, v: V into self): OutOfMemory!?V {
     p := TextProbe(&self.t, k)
     r := TableLookup(&self.t, p.hash, &p.key)
-    if r.at >= 0 {
-        return some(Replace(SlotMut(ValueAt(self.t.slots, r.at), 0), v))
-    }
+    if r.at >= 0 { return some(Replace(SlotMut(ValueAt(self.t.slots, r.at), 0), v)) }
     j := self.KeySlot(a, p.hash, r.free, k, p.key, "TextMap.Replace")
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(ValueAt(self.t.slots, j), 0, v)
     return none
 }
@@ -641,9 +611,7 @@ export TextMap[V].Ensure(mut self, a: &Alloc, k: str, v: V into self): OutOfMemo
         return SlotMut(ValueAt(self.t.slots, r.at), 0)
     }
     j := self.KeySlot(a, p.hash, r.free, k, p.key, "TextMap.Ensure")
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(ValueAt(self.t.slots, j), 0, v)
     return SlotMut(ValueAt(self.t.slots, j), 0)
 }
@@ -687,9 +655,7 @@ TextKeySlot[V](
     copied := n > 0 && !TextKeyIsInline(&probe)
     if copied {
         p := AllocBytes(a, n, 1)
-        if raw.IsNull(p) {
-            return -1
-        }
+        if raw.IsNull(p) { return -1 }
         CopyBytes(p, raw.StrData(k), n)
         key = TextKey(p, n: Trunc[u64](n))
     }
@@ -711,9 +677,7 @@ TextKeySlot[V](
 export TextMap[V].Remove(mut self, a: &Alloc, k: str): ?V {
     p := TextProbe(&self.t, k)
     i := TableFind(&self.t, p.hash, &p.key)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     if k.Len() > 0 {
         OwnerCheck(a, self.owner, "TextMap.Remove")
     }
@@ -875,9 +839,7 @@ TextKeyIsInline(k: &TextKey): bool {
 // caller's pack (FoldStr).
 TextKeyOf[V](k: str): TextKey {
     n := k.Len()
-    if n > TextKeyInline || Evaluating() {
-        return TextKey(p: raw.StrData(k), n: Trunc[u64](n))
-    }
+    if n > TextKeyInline || Evaluating() { return TextKey(p: raw.StrData(k), n: Trunc[u64](n)) }
     return TextKeyInlineRead[V](k)
 }
 
@@ -886,9 +848,7 @@ TextKeyOf[V](k: str): TextKey {
 // points at, which is what the view borrows. Generic over the key type
 // only, as TextKeyOf.
 TextKeyStr[K](k: &TextKey): str {
-    if TextKeyIsInline(k) {
-        return TextKeyInlineStr[K](k, Trunc[int]((k.n >> 56) & 0x7F))
-    }
+    if TextKeyIsInline(k) { return TextKeyInlineStr[K](k, Trunc[int]((k.n >> 56) & 0x7F)) }
     return StrOf(k.p, Trunc[int](k.n))
 }
 
@@ -902,15 +862,11 @@ TextKeyStr[K](k: &TextKey): str {
 // TextKeyOf.
 TextKeyEq[K](a: &TextKey, b: &TextKey): bool {
     if a.n == b.n {
-        if TextKeyIsInline(a) {
-            return TextKeyWord0[K](a) == TextKeyWord0[K](b)
-        }
+        if TextKeyIsInline(a) { return TextKeyWord0[K](a) == TextKeyWord0[K](b) }
         n := Trunc[int](a.n)
         return StrEq[K](StrOf(a.p, n), StrOf(b.p, n))
     }
-    if TextKeyIsInline(a) == TextKeyIsInline(b) {
-        return false
-    }
+    if TextKeyIsInline(a) == TextKeyIsInline(b) { return false }
     return StrEq[K](TextKeyStr[K](a), TextKeyStr[K](b))
 }
 
@@ -922,9 +878,7 @@ TextKeyEq[K](a: &TextKey, b: &TextKey): bool {
 // value type only, as TextKeyOf.
 TextProbe[V](t: &Table[TextKey, V], k: str): (hash: u64, key: TextKey) {
     key := TextKeyOf[V](k)
-    if t.keyed {
-        return (hash: SipStrKeyed(t.k0, t.k1, k), key)
-    }
+    if t.keyed { return (hash: SipStrKeyed(t.k0, t.k1, k), key) }
     return (hash: TextKeyFold[V](&key), key)
 }
 
@@ -938,9 +892,7 @@ TextProbe[V](t: &Table[TextKey, V], k: str): (hash: u64, key: TextKey) {
 // word, folded with the first into lane 0. Generic over the key type only, as
 // TextKeyOf.
 TextKeyFold[K](k: &TextKey): u64 {
-    if !TextKeyIsInline(k) {
-        return FoldStr[K](StrOf(k.p, Trunc[int](k.n)))
-    }
+    if !TextKeyIsInline(k) { return FoldStr[K](StrOf(k.p, Trunc[int](k.n))) }
     w0 := TextKeyWord0[K](k)
     n := Trunc[int]((k.n >> 56) & 0x7F)
     total := Trunc[u64](n +% 1)
@@ -948,9 +900,7 @@ TextKeyFold[K](k: &TextKey): u64 {
         return FoldEnd((w0 | (Trunc[u64](0xFF) << ((8 *% n) & 63))) ^ FoldF0, FoldF2 ^ total)
     }
     t := (k.n & 0x00FFFFFFFFFFFFFF) | (Trunc[u64](0xFF) << ((8 *% (n -% 8)) & 63))
-    if n == 15 {
-        return FoldEnd(Fold(w0 ^ FoldF0, t ^ FoldF1), FoldF2 ^ total)
-    }
+    if n == 15 { return FoldEnd(Fold(w0 ^ FoldF0, t ^ FoldF1), FoldF2 ^ total) }
     return FoldEnd(w0 ^ FoldF0, t ^ FoldF2 ^ total)
 }
 
@@ -981,16 +931,12 @@ export HeapText.New(a: &Alloc): HeapText {
 /// allocator (code 12 otherwise), allocates from a and frees the old buffer.
 export HeapText.Push(mut self, a: &Alloc, s: str): OutOfMemory!void {
     n := s.Len()
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     if n > self.cap - self.used {
         OwnerCheck(a, self.owner, "HeapText.Push")
         c := NextCap(self.cap, self.used + n)
         p := GrowBytes(a, self.ptr, self.used, self.cap, c, true)
-        if raw.IsNull(p) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(p) { fail OutOfMemory }
         self.ptr = p
         self.cap = c
     }
@@ -1009,9 +955,7 @@ export HeapText.Set(mut self, a: &Alloc, s: str): OutOfMemory!void {
         OwnerCheck(a, self.owner, "HeapText.Set")
         c := NextCap(self.cap, n)
         p := GrowBytes(a, self.ptr, 0, self.cap, c, true)
-        if raw.IsNull(p) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(p) { fail OutOfMemory }
         self.ptr = p
         self.cap = c
     }

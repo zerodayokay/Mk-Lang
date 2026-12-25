@@ -34,9 +34,7 @@ FakeConnect(
     host: str,
 ): net.Error!net.Conn from h, conn {
     io.Sleep(time.Millis(s.delay)) else fail Canceled
-    if s.refuse {
-        fail net.Refused
-    }
+    if s.refuse { fail net.Refused }
     return conn
 }
 

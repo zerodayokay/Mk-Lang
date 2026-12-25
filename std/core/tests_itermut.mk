@@ -140,9 +140,11 @@ test "TextMap.IterMut handles inline and long heap keys" (sys: &System) {
     defer tm.Free(a)
     Assert(tm.IterMut().Next().IsNone())
 
-    try tm.Set(a, "short", 10)
-    try tm.Set(a, "a-much-longer-heap-allocated-key-name", 20)
-    try tm.Set(a, "gone", 99)
+    try {
+        tm.Set(a, "short", 10)
+        tm.Set(a, "a-much-longer-heap-allocated-key-name", 20)
+        tm.Set(a, "gone", 99)
+    }
     _ = tm.Remove(a, "gone")
 
     var count := 0

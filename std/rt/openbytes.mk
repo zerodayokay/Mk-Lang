@@ -23,9 +23,7 @@ import std.raw
 /// nothing.
 export OpenBytes(io: Io, p: []u8, mode: u32): core.IoResult {
     for x in p {
-        if x == 0 {
-            return core.IoResult(value: 0, err: core.SysErr.InvalidPath, os: 0)
-        }
+        if x == 0 { return core.IoResult(value: 0, err: core.SysErr.InvalidPath, os: 0) }
     }
     s := str.From(p) else {
         if !core.IsNative(io) {

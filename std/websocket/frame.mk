@@ -68,21 +68,15 @@ ParseHead(b: []u8, masked: bool, limit: int): Protocol|TooLarge!?Head {
 // rejected with Protocol(1002). TooLarge for a payload over limit. O(1);
 // allocates nothing.
 ParseHeadExt(b: []u8, masked: bool, allow_rsv1: bool, limit: int): Protocol|TooLarge!?Head {
-    if b.Len() < 2 {
-        return none
-    }
+    if b.Len() < 2 { return none }
     b0 := b[0]
     b1 := b[1]
     // RSV2 and RSV3 (0x30) are always forbidden.
-    if (b0 & MaskRsv23) != 0 {
-        fail Protocol(code: CloseProtocol)
-    }
+    if (b0 & MaskRsv23) != 0 { fail Protocol(code: CloseProtocol) }
     rsv1 := (b0 & BitRsv1) != 0
     op := b0 & 0x0F
     fin := (b0 & BitFin) != 0
-    if (op > OpBinary && op < OpClose) || op > OpPong {
-        fail Protocol(code: CloseProtocol)
-    }
+    if (op > OpBinary && op < OpClose) || op > OpPong { fail Protocol(code: CloseProtocol) }
     // RFC 7692 section 6: RSV1 is valid only when permessage-deflate was
     // negotiated, and only on the first frame of a data message (not control
     // or continuation frames).
@@ -103,15 +97,11 @@ ParseHeadExt(b: []u8, masked: bool, allow_rsv1: bool, limit: int): Protocol|TooL
     } else if short == 127 {
         size = 10
     }
-    if IsControl(op) && (!fin || short > MaxControl) {
-        fail Protocol(code: CloseProtocol)
-    }
+    if IsControl(op) && (!fin || short > MaxControl) { fail Protocol(code: CloseProtocol) }
     if m {
         size += 4
     }
-    if b.Len() < size {
-        return none
-    }
+    if b.Len() < size { return none }
     if short == 126 {
         len = (int(b[2]) << 8) | int(b[3])
     } else if short == 127 {
@@ -125,14 +115,10 @@ ParseHeadExt(b: []u8, masked: bool, allow_rsv1: bool, limit: int): Protocol|TooL
         }
         // Compared as u64, so a length past int's range is TooLarge, never
         // a wrapped int.
-        if limit < 0 || n > Cast[u64](limit) {
-            fail TooLarge
-        }
+        if limit < 0 || n > Cast[u64](limit) { fail TooLarge }
         len = Trunc[int](n)
     }
-    if len > limit {
-        fail TooLarge
-    }
+    if len > limit { fail TooLarge }
     var key: [4]u8 = [0; 4]
     if m {
         at := size - 4
@@ -214,9 +200,7 @@ Mask(b: mut []u8, key: [4]u8, phase: int): int {
 // 1003, 1007 to 1014) and the ranges for libraries and applications (3000
 // to 4999). 1004 is reserved, and 1005, 1006 and 1015 are never sent.
 ReceivedCode(code: u16): bool {
-    if code >= 3000 && code <= 4999 {
-        return true
-    }
+    if code >= 3000 && code <= 4999 { return true }
     return (code >= 1000 && code <= 1003) || (code >= 1007 && code <= 1014)
 }
 
@@ -224,19 +208,11 @@ ReceivedCode(code: u16): bool {
 // Protocol(1002), else a status ReceivedCode allows and a UTF-8 reason
 // (Protocol(1007) otherwise).
 CloseBody(body: []u8): Protocol!u16 {
-    if body.Len() == 0 {
-        return CloseNoStatus
-    }
-    if body.Len() == 1 {
-        fail Protocol(code: CloseProtocol)
-    }
+    if body.Len() == 0 { return CloseNoStatus }
+    if body.Len() == 1 { fail Protocol(code: CloseProtocol) }
     code := (u16(body[0]) << 8) | u16(body[1])
-    if !ReceivedCode(code) {
-        fail Protocol(code: CloseProtocol)
-    }
-    if !simd.ValidUtf8(body[2..]) {
-        fail Protocol(code: CloseBadData)
-    }
+    if !ReceivedCode(code) { fail Protocol(code: CloseProtocol) }
+    if !simd.ValidUtf8(body[2..]) { fail Protocol(code: CloseBadData) }
     return code
 }
 

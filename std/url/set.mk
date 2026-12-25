@@ -27,9 +27,7 @@
 /// copied into a first, an Href's too, so the result holds no loan of
 /// value.
 export Url.Set(&self, a: &Arena, part: Part, value: str): Error|OutOfMemory!Url from a {
-    if part == Part.Href {
-        return try Parse(a, try a.Dup(value), none)
-    }
+    if part == Part.Href { return try Parse(a, try a.Dup(value), none) }
     // A copy in a: the record's path list lives in a, and holds views of
     // what the setter parses.
     v := (try a.Dup(value)).AsBytes()

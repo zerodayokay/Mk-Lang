@@ -105,9 +105,7 @@ var ForeignChunksAlloc: raw.Atomic[u64] = raw.Atomic[u64].New(1)
 ListenForeign() {
     // Edge: seq_cst; the Cas admits one registrar, whose Store of 2 comes
     // after WakeListen published the listener, and a Load of 2 sees it.
-    if ForeignListen.Load() == 2 {
-        return
-    }
+    if ForeignListen.Load() == 2 { return }
     if ForeignListen.Cas(0, 1) {
         ok := core.WakeListen(ForeignWordWake)
         ForeignListen.Store(2)
@@ -135,21 +133,15 @@ ForeignWordWake(addr: *u32, all: bool) {
     // word before this load, and ForeignIo's Add comes before the
     // Foreign's Io exists, so a waiter parked through a live Foreign is
     // counted here.
-    if ForeignLive.Load() == 0 {
-        return
-    }
+    if ForeignLive.Load() == 0 { return }
     k := MarkEnter(MarkWakes, sys.ThreadId())
-    if k < 0 {
-        return
-    }
+    if k < 0 { return }
     // Edge: seq_cst; BumpChunksAlloc publishes each chunk before any slot
     // in it is claimed, so every live Foreign lies in chunks 0..n.
     n := Trunc[int](ForeignChunksAlloc.Load())
     for c in 0..n {
         base := ChunkBase(c)
-        if raw.IsNull(base) {
-            continue
-        }
+        if raw.IsNull(base) { continue }
         for j in 0..ForeignChunkSlots {
             // Edge: seq_cst; a token read here is checked again by Begin after
             // it raises the slot's active count. A closing slot is skipped.
@@ -185,18 +177,12 @@ ChunkFromAddr(addr: uint): *u64 {
 // ChunkBase is the first u64 word of chunk c, or null if chunk c is not
 // allocated or c is out of range. Chunk 0 lives statically inside Foreigns.
 ChunkBase(c: int): *u64 {
-    if c < 0 || c >= ForeignMaxChunks {
-        return raw.Null[u64]()
-    }
-    if c == 0 {
-        return raw.Of(&Foreigns.s[0])
-    }
+    if c < 0 || c >= ForeignMaxChunks { return raw.Null[u64]() }
+    if c == 0 { return raw.Of(&Foreigns.s[0]) }
     // Edge: seq_cst; pairs with EnsureChunk's Cas publishing the committed
     // chunk before any slot in it is claimed.
     addr := ChunkPtr(c).Load()
-    if addr == 0 {
-        return raw.Null[u64]()
-    }
+    if addr == 0 { return raw.Null[u64]() }
     return ChunkFromAddr(addr)
 }
 
@@ -208,9 +194,7 @@ BumpChunksAlloc(want: int) {
     // load of ForeignChunksAlloc.
     var cur := ForeignChunksAlloc.Load()
     for cur < w {
-        if ForeignChunksAlloc.Cas(cur, w) {
-            return
-        }
+        if ForeignChunksAlloc.Cas(cur, w) { return }
         cur = ForeignChunksAlloc.Load()
     }
 }
@@ -218,9 +202,7 @@ BumpChunksAlloc(want: int) {
 // EnsureChunk returns the base word pointer for chunk c, reserving and
 // committing a zeroed OS-page chunk on demand for c >= 1, or null on OOM.
 EnsureChunk(c: int): *u64 {
-    if c == 0 {
-        return raw.Of(&Foreigns.s[0])
-    }
+    if c == 0 { return raw.Of(&Foreigns.s[0]) }
     // Edge: seq_cst; pairs with the Cas below installing chunk c.
     existing := ChunkPtr(c).Load()
     if existing != 0 {
@@ -399,33 +381,23 @@ export Foreign.Release(self) {
 export ForeignContext(io: Io): *u8 {
     // A native Io keeps a pinned carrier in bits 48 to 63 (std.task's
     // pinned half): only an Io over ForeignTable names a slot there.
-    if TableWord(io) != TableWord(ForeignIoOf(0, 1)) {
-        return raw.Null[u8]()
-    }
+    if TableWord(io) != TableWord(ForeignIoOf(0, 1)) { return raw.Null[u8]() }
     f := core.IoFlags(io)
     i := Cast[int](f >> 48)
     t := u64((f >> 1) & uint(ForeignTokenMask))
-    if i >= ForeignMaxSlots || t == 0 {
-        return raw.Null[u8]()
-    }
+    if i >= ForeignMaxSlots || t == 0 { return raw.Null[u8]() }
     base := ChunkBase(i / ForeignChunkSlots)
-    if raw.IsNull(base) {
-        return raw.Null[u8]()
-    }
+    if raw.IsNull(base) { return raw.Null[u8]() }
     j := i % ForeignChunkSlots
     // Edge: seq_cst; the low 31 bits match while the Foreign is live or
     // its Release is waiting for the entries in flight (ForeignClosing).
-    if WordIn(base, j, SlotToken).Load() & ForeignTokenMask != t {
-        return raw.Null[u8]()
-    }
+    if WordIn(base, j, SlotToken).Load() & ForeignTokenMask != t { return raw.Null[u8]() }
     // Edge: seq_cst; the token is read again after ctx: a Release and a
     // reuse of the slot between the two token loads changes it (ForeignIo
     // stores ctx before the new token), so a ctx read between two matching
     // loads is this Foreign's.
     c := WordIn(base, j, SlotCtx).Load()
-    if WordIn(base, j, SlotToken).Load() & ForeignTokenMask != t {
-        return raw.Null[u8]()
-    }
+    if WordIn(base, j, SlotToken).Load() & ForeignTokenMask != t { return raw.Null[u8]() }
     unsafe "the slot's ctx word held the address ForeignIo was given, read while its token matched" {
         return raw.FromAddr[u8](Trunc[uint](c))
     }
@@ -485,9 +457,7 @@ Dead(): core.IoResult {
 
 FOpen(io: Io, a0: str, a1: u32): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.open
     r := f(io, a0, a1)
     End(g)
@@ -496,9 +466,7 @@ FOpen(io: Io, a0: str, a1: u32): core.IoResult {
 
 FRead(io: Io, a0: uint, a1: mut []u8, a2: i64): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.read
     r := f(io, a0, a1, a2)
     End(g)
@@ -507,9 +475,7 @@ FRead(io: Io, a0: uint, a1: mut []u8, a2: i64): core.IoResult {
 
 FWrite(io: Io, a0: uint, a1: []u8, a2: i64): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.write
     r := f(io, a0, a1, a2)
     End(g)
@@ -518,9 +484,7 @@ FWrite(io: Io, a0: uint, a1: []u8, a2: i64): core.IoResult {
 
 FSize(io: Io, a0: uint): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.size
     r := f(io, a0)
     End(g)
@@ -529,9 +493,7 @@ FSize(io: Io, a0: uint): core.IoResult {
 
 FSync(io: Io, a0: uint): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.sync
     r := f(io, a0)
     End(g)
@@ -540,9 +502,7 @@ FSync(io: Io, a0: uint): core.IoResult {
 
 FClose(io: Io, a0: uint): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.close
     r := f(io, a0)
     End(g)
@@ -551,9 +511,7 @@ FClose(io: Io, a0: uint): core.IoResult {
 
 FRename(io: Io, a0: str, a1: str): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.rename
     r := f(io, a0, a1)
     End(g)
@@ -562,9 +520,7 @@ FRename(io: Io, a0: str, a1: str): core.IoResult {
 
 FRemove(io: Io, a0: str): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.remove
     r := f(io, a0)
     End(g)
@@ -573,9 +529,7 @@ FRemove(io: Io, a0: str): core.IoResult {
 
 FListen(io: Io, a0: str): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.listen
     r := f(io, a0)
     End(g)
@@ -584,9 +538,7 @@ FListen(io: Io, a0: str): core.IoResult {
 
 FAccept(io: Io, a0: uint): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.accept
     r := f(io, a0)
     End(g)
@@ -595,9 +547,7 @@ FAccept(io: Io, a0: uint): core.IoResult {
 
 FDial(io: Io, a0: str): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.dial
     r := f(io, a0)
     End(g)
@@ -606,9 +556,7 @@ FDial(io: Io, a0: str): core.IoResult {
 
 FRecv(io: Io, a0: uint, a1: mut []u8): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.recv
     r := f(io, a0, a1)
     End(g)
@@ -617,9 +565,7 @@ FRecv(io: Io, a0: uint, a1: mut []u8): core.IoResult {
 
 FSend(io: Io, a0: uint, a1: []u8): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.send
     r := f(io, a0, a1)
     End(g)
@@ -628,9 +574,7 @@ FSend(io: Io, a0: uint, a1: []u8): core.IoResult {
 
 FNow(io: Io): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.now
     r := f(io)
     End(g)
@@ -639,9 +583,7 @@ FNow(io: Io): core.IoResult {
 
 FSleep(io: Io, a0: i64): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.sleep
     r := f(io, a0)
     End(g)
@@ -650,9 +592,7 @@ FSleep(io: Io, a0: i64): core.IoResult {
 
 FRandom(io: Io, a0: mut []u8): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.random
     r := f(io, a0)
     End(g)
@@ -661,9 +601,7 @@ FRandom(io: Io, a0: mut []u8): core.IoResult {
 
 FYield(io: Io): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.yield
     r := f(io)
     End(g)
@@ -672,9 +610,7 @@ FYield(io: Io): core.IoResult {
 
 FSignal(io: Io, a0: u32): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.signal
     r := f(io, a0)
     End(g)
@@ -683,9 +619,7 @@ FSignal(io: Io, a0: u32): core.IoResult {
 
 FWait(io: Io, a0: *u32, a1: u32): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.wait
     r := f(io, a0, a1)
     End(g)
@@ -694,9 +628,7 @@ FWait(io: Io, a0: *u32, a1: u32): core.IoResult {
 
 FWake(io: Io, a0: *u32, a1: bool) {
     g := Begin(io)
-    if !g.ok {
-        return
-    }
+    if !g.ok { return }
     f := g.t.wake
     f(io, a0, a1)
     End(g)
@@ -704,9 +636,7 @@ FWake(io: Io, a0: *u32, a1: bool) {
 
 FMkdir(io: Io, a0: str): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.mkdir
     r := f(io, a0)
     End(g)
@@ -715,9 +645,7 @@ FMkdir(io: Io, a0: str): core.IoResult {
 
 FStat(io: Io, a0: str, a1: mut core.IoStat): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.stat
     r := f(io, a0, a1)
     End(g)
@@ -726,9 +654,7 @@ FStat(io: Io, a0: str, a1: mut core.IoStat): core.IoResult {
 
 FOpendir(io: Io, a0: str): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.opendir
     r := f(io, a0)
     End(g)
@@ -737,9 +663,7 @@ FOpendir(io: Io, a0: str): core.IoResult {
 
 FReaddir(io: Io, a0: uint, a1: mut []u8, a2: mut core.IoStat): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.readdir
     r := f(io, a0, a1, a2)
     End(g)
@@ -748,9 +672,7 @@ FReaddir(io: Io, a0: uint, a1: mut []u8, a2: mut core.IoStat): core.IoResult {
 
 FUdp(io: Io, a0: core.IoAddr): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.udp
     r := f(io, a0)
     End(g)
@@ -759,9 +681,7 @@ FUdp(io: Io, a0: core.IoAddr): core.IoResult {
 
 FSendto(io: Io, a0: uint, a1: []u8, a2: core.IoAddr): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.sendto
     r := f(io, a0, a1, a2)
     End(g)
@@ -770,9 +690,7 @@ FSendto(io: Io, a0: uint, a1: []u8, a2: core.IoAddr): core.IoResult {
 
 FRecvfrom(io: Io, a0: uint, a1: mut []u8, a2: mut core.IoAddr): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.recvfrom
     r := f(io, a0, a1, a2)
     End(g)
@@ -781,9 +699,7 @@ FRecvfrom(io: Io, a0: uint, a1: mut []u8, a2: mut core.IoAddr): core.IoResult {
 
 FResolve(io: Io, a0: str, a1: mut []core.IoAddr): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.resolve
     r := f(io, a0, a1)
     End(g)
@@ -792,9 +708,7 @@ FResolve(io: Io, a0: str, a1: mut []core.IoAddr): core.IoResult {
 
 FSpawn(io: Io, a0: []str, a1: mut core.IoChild): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.spawn
     r := f(io, a0, a1)
     End(g)
@@ -803,9 +717,7 @@ FSpawn(io: Io, a0: []str, a1: mut core.IoChild): core.IoResult {
 
 FProcwait(io: Io, a0: uint): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.procwait
     r := f(io, a0)
     End(g)
@@ -814,9 +726,7 @@ FProcwait(io: Io, a0: uint): core.IoResult {
 
 FProckill(io: Io, a0: uint): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.prockill
     r := f(io, a0)
     End(g)
@@ -825,9 +735,7 @@ FProckill(io: Io, a0: uint): core.IoResult {
 
 FInherited(io: Io): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.inherited
     r := f(io)
     End(g)
@@ -836,9 +744,7 @@ FInherited(io: Io): core.IoResult {
 
 FEnter(io: Io, a0: u64) {
     g := Begin(io)
-    if !g.ok {
-        return
-    }
+    if !g.ok { return }
     f := g.t.enter
     f(io, a0)
     End(g)
@@ -846,9 +752,7 @@ FEnter(io: Io, a0: u64) {
 
 FLeave(io: Io, a0: u64) {
     g := Begin(io)
-    if !g.ok {
-        return
-    }
+    if !g.ok { return }
     f := g.t.leave
     f(io, a0)
     End(g)
@@ -856,9 +760,7 @@ FLeave(io: Io, a0: u64) {
 
 FDeadline(io: Io, a0: *u8, a1: i64, a2: u32): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.deadline
     r := f(io, a0, a1, a2)
     End(g)
@@ -867,9 +769,7 @@ FDeadline(io: Io, a0: *u8, a1: i64, a2: u32): core.IoResult {
 
 FStdio(io: Io, a0: u32, a1: []u8): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.stdio
     r := f(io, a0, a1)
     End(g)
@@ -878,9 +778,7 @@ FStdio(io: Io, a0: u32, a1: []u8): core.IoResult {
 
 FCall(io: Io, a0: *core.IoCallArgs): core.IoResult {
     g := Begin(io)
-    if !g.ok {
-        return Dead()
-    }
+    if !g.ok { return Dead() }
     f := g.t.call
     r := f(io, a0)
     End(g)

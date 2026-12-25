@@ -27,9 +27,7 @@ ProcessUnixRequest(addr: uint, bits: u32) {
     unsafe "the request holds a reference to rec and we own the GLFW window" {
         r := raw.FromAddr[WindowRec](addr)
         w := (*r).native_handle.Load(atomic.Relaxed)
-        if w == 0 {
-            return
-        }
+        if w == 0 { return }
         if (bits & ReqBitSetters) != 0 {
             UnixSetters(r, w)
         }
@@ -150,12 +148,8 @@ UnixPixelRatio(w: uint): (x: f64, y: f64) {
 
 UnixLogicalSize(physical: f64, ratio: f64): i32 {
     logical := physical / ratio
-    if logical < 1.0 {
-        return 1
-    }
-    if logical >= 2147483647.0 {
-        return 2147483647
-    }
+    if logical < 1.0 { return 1 }
+    if logical >= 2147483647.0 { return 2147483647 }
     return Cast[i32](logical + 0.5)
 }
 
@@ -231,9 +225,7 @@ UnixCursor(c: Cursor): i32 {
 
 UnixFullscreen(r: *WindowRec, w: uint, enable: bool) {
     unsafe "the owner changes mode on its live GLFW window" {
-        if enable == (*r).is_fullscreen {
-            return
-        }
+        if enable == (*r).is_fullscreen { return }
         g := Glfw()
         if !enable {
             saved := (*r).unix_saved
@@ -249,9 +241,7 @@ UnixFullscreen(r: *WindowRec, w: uint, enable: bool) {
         (*g).get_window_size(w, raw.OfMut(mut width), raw.OfMut(mut height))
         (*r).unix_saved = [x, y, width, height]
         monitor := UnixMonitor(x, y, width, height)
-        if monitor == 0 {
-            return
-        }
+        if monitor == 0 { return }
         mode := (*g).get_video_mode(monitor)
         if !raw.IsNull(mode) {
             (*g).set_window_monitor(
@@ -278,9 +268,7 @@ UnixMonitor(x: i32, y: i32, width: i32, height: i32): uint {
         for i in 0..int(n) {
             mon := raw.Read(raw.Offset(monitors, i))
             mode := (*g).get_video_mode(mon)
-            if raw.IsNull(mode) {
-                continue
-            }
+            if raw.IsNull(mode) { continue }
             var mx: i32 = 0
             var my: i32 = 0
             (*g).get_monitor_pos(mon, raw.OfMut(mut mx), raw.OfMut(mut my))

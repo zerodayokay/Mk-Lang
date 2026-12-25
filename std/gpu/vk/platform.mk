@@ -35,9 +35,7 @@ CreateGlfwSurface(
     inst: vulkan.VkInstance,
     window_handle: uint,
 ): Error!u64 {
-    if window_handle == 0 {
-        fail SurfaceLost
-    }
+    if window_handle == 0 { fail SurfaceLost }
     loader := LoadInstanceProcAddr(
         gipa,
         raw.Null[vulkan.VkInstanceT](),
@@ -50,9 +48,7 @@ CreateGlfwSurface(
             raw.Addr(inst),
             loader,
         ) else fail Unsupported
-        if code != vulkan.VkSuccess {
-            fail MapVkError(code, CallCreateSwapchain)
-        }
+        if code != vulkan.VkSuccess { fail MapVkError(code, CallCreateSwapchain) }
         return Cast[u64](surface)
     }
 }
@@ -63,12 +59,8 @@ CreateWin32Surface(
     hinstance: uint,
     hwnd: uint,
 ): Error!u64 {
-    if Target.os != core.Os.Windows {
-        fail Unsupported
-    }
-    if hwnd == 0 {
-        fail SurfaceLost
-    }
+    if Target.os != core.Os.Windows { fail Unsupported }
+    if hwnd == 0 { fail SurfaceLost }
     unsafe "Target.os is Windows; vkCreateWin32SurfaceKHR is loaded from a live VkInstance" {
         pfn := raw.FnFromAddr[vulkan.PfnVkCreateWin32SurfaceKhr](LoadInstanceProcAddr(
             gipa,
@@ -93,9 +85,7 @@ CreateWin32Surface(
                     raw.Null[vulkan.VkAllocationCallbacks](),
                     raw.OfMut(mut surf),
                 )
-                if r != vulkan.VkSuccess {
-                    fail MapVkError(r, CallCreateSwapchain)
-                }
+                if r != vulkan.VkSuccess { fail MapVkError(r, CallCreateSwapchain) }
                 return HandleAddr(surf)
             }
         }
@@ -103,9 +93,7 @@ CreateWin32Surface(
 }
 
 GetWindowClientSize(hwnd: uint): (width: int, height: int) {
-    if Target.os != core.Os.Windows || hwnd == 0 {
-        return (width: 0, height: 0)
-    }
+    if Target.os != core.Os.Windows || hwnd == 0 { return (width: 0, height: 0) }
     unsafe "Target.os is Windows and hwnd is a live window handle" {
         var rc := Zero[windows.Rect]()
         if windows.GetClientRect(raw.FromAddr[windows.HwndStruct](hwnd), raw.OfMut(mut rc)) == 0 {
@@ -118,9 +106,7 @@ GetWindowClientSize(hwnd: uint): (width: int, height: int) {
 }
 
 CreateTestWindow(width: int, height: int): Error!(hwnd: uint, hinstance: uint) {
-    if Target.os != core.Os.Windows {
-        fail Unsupported
-    }
+    if Target.os != core.Os.Windows { fail Unsupported }
     unsafe "Target.os is Windows; uses built-in STATIC class for an offscreen test HWND" {
         hinst := windows.GetModuleHandleW(raw.Null[u16]())
         cls: [7]u16 = [u16(b'S'), u16(b'T'), u16(b'A'), u16(b'T'), u16(b'I'), u16(b'C'), 0]
@@ -140,17 +126,13 @@ CreateTestWindow(width: int, height: int): Error!(hwnd: uint, hinstance: uint) {
             hinst,
             raw.Null[void](),
         )
-        if raw.IsNull(hwnd) {
-            fail SurfaceLost
-        }
+        if raw.IsNull(hwnd) { fail SurfaceLost }
         return (hwnd: raw.Addr(hwnd), hinstance: raw.Addr(hinst))
     }
 }
 
 DestroyTestWindow(hwnd: uint) {
-    if Target.os != core.Os.Windows || hwnd == 0 {
-        return
-    }
+    if Target.os != core.Os.Windows || hwnd == 0 { return }
     unsafe "Target.os is Windows and hwnd was created by CreateTestWindow" {
         _ = windows.DestroyWindow(raw.FromAddr[windows.HwndStruct](hwnd))
     }

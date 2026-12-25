@@ -122,15 +122,9 @@ export OpenPath(io: Io, p: &Path, o: Options): Error!File {
 // that std.sys would open differently on the two targets (OpenWith's doc).
 ModeOf(o: &Options): Error!u32 {
     writes := o.write || o.append
-    if !o.read && !writes {
-        fail Unsupported
-    }
-    if (o.create || o.truncate || o.exclusive) && !writes {
-        fail Unsupported
-    }
-    if o.truncate && o.append {
-        fail Unsupported
-    }
+    if !o.read && !writes { fail Unsupported }
+    if (o.create || o.truncate || o.exclusive) && !writes { fail Unsupported }
+    if o.truncate && o.append { fail Unsupported }
     var m := core.IoOpenOptions
     if o.read {
         m = m | core.IoOpenRead

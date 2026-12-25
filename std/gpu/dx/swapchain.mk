@@ -39,9 +39,7 @@ struct CreateScArgs {
 }
 
 CreateScSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live CreateScArgs" {
         p := raw.PtrCast[u8, CreateScArgs](arg)
         desc := dxgi.DxgiSwapChainDesc1(
@@ -67,9 +65,7 @@ CreateScSys(arg: *u8) {
             raw.OfMut(mut sc1),
         )
         (*p).hr = hr
-        if hr < 0 || raw.IsNull(sc1) {
-            return
-        }
+        if hr < 0 || raw.IsNull(sc1) { return }
         _ = (*(*p).factory).MakeWindowAssociation((*p).hwnd, DxgiMwaNoAltEnter)
         var sc3_ptr: *void = raw.Null[void]()
         qhr := (*sc1).QueryInterface(raw.Of(&dxgi.IidIdxgiSwapChain3), raw.OfMut(mut sc3_ptr))
@@ -113,9 +109,7 @@ struct SetMaxLatArgs {
 }
 
 SetMaxLatSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live SetMaxLatArgs" {
         p := raw.PtrCast[u8, SetMaxLatArgs](arg)
         _ = (*(*p).sc).SetMaximumFrameLatency((*p).latency)
@@ -130,9 +124,7 @@ struct ReleaseScArgs {
 }
 
 ReleaseScSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live ReleaseScArgs" {
         p := raw.PtrCast[u8, ReleaseScArgs](arg)
         for i in 0..(*p).buffers {
@@ -155,12 +147,8 @@ export Device.CreateSwapchain(
     mut self,
     spec: &SwapchainSpec,
 ): Error!(sc_nh: u64, view_nh: u64, width: int, height: int, images: int, mode: u8) {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateSwapchain, at: -1)
-    }
+    if Target.os != Os.Windows { fail Unsupported }
+    if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateSwapchain, at: -1) }
     a := self.heap.Alloc()
     var actual_mode := spec.mode
     if actual_mode == 2 && !self.tearing_ok {
@@ -308,9 +296,7 @@ export Device.CreateSwapchain(
 
 /// Releases a D3D12 swapchain and its back-buffer references and RTV slots.
 export Device.DestroySwapchain(mut self, nh: u64) {
-    if Target.os != Os.Windows || nh == 0 {
-        return
-    }
+    if Target.os != Os.Windows || nh == 0 { return }
     a := self.heap.Alloc()
     rec := FreeRec[DxSwapchain](a, nh)
     var rargs := ReleaseScArgs(
@@ -334,9 +320,7 @@ struct CurIndexArgs {
 }
 
 CurIndexSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live CurIndexArgs" {
         p := raw.PtrCast[u8, CurIndexArgs](arg)
         (*p).idx = (*(*p).sc).GetCurrentBackBufferIndex()
@@ -352,12 +336,8 @@ export Device.AcquireSwapchain(
     cur_w: int,
     cur_h: int,
 ): Error!AcquireResult {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallPresent, at: -1)
-    }
+    if Target.os != Os.Windows { fail Unsupported }
+    if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallPresent, at: -1) }
     var scp := raw.Null[DxSwapchain]()
     unsafe "sc_nh is a live DxSwapchain" {
         scp = raw.FromAddr[DxSwapchain](Trunc[uint](sc_nh))
@@ -417,9 +397,7 @@ export Device.AcquireSwapchain(
 
 /// Marks a swapchain as abandoned so the next Acquire returns Outdated and Resize recreates it.
 export AbandonSwapchain(sc_nh: u64) {
-    if Target.os != Os.Windows || sc_nh == 0 {
-        return
-    }
+    if Target.os != Os.Windows || sc_nh == 0 { return }
     unsafe "sc_nh is a live DxSwapchain" {
         scp := raw.FromAddr[DxSwapchain](Trunc[uint](sc_nh))
         (*scp).abandoned = true
@@ -434,9 +412,7 @@ struct PresentArgs {
 }
 
 PresentSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live PresentArgs" {
         p := raw.PtrCast[u8, PresentArgs](arg)
         (*p).hr = (*(*p).sc).Present((*p).sync, (*p).flags)
@@ -445,12 +421,8 @@ PresentSys(arg: *u8) {
 
 /// Presents the current back buffer on the system stack and records its frame serial.
 export Device.PresentSwapchain(mut self, sc_nh: u64, last_submitted: u64): Error!bool {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallPresent, at: -1)
-    }
+    if Target.os != Os.Windows { fail Unsupported }
+    if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallPresent, at: -1) }
     var pargs := PresentArgs(sc: raw.Null[dxgi.IdxgiSwapChain3](), sync: 1, flags: 0, hr: 0)
     unsafe "sc_nh is a live DxSwapchain" {
         scp := raw.FromAddr[DxSwapchain](Trunc[uint](sc_nh))
@@ -478,9 +450,7 @@ export Device.PresentSwapchain(mut self, sc_nh: u64, last_submitted: u64): Error
         (*scp).frame_idx += 1
     }
     self.present_pending = true
-    if has_dbg_err {
-        fail DxFail(kind: ErrKind.DebugLayer, code: 0, call: CallPresent, at: -1)
-    }
+    if has_dbg_err { fail DxFail(kind: ErrKind.DebugLayer, code: 0, call: CallPresent, at: -1) }
     return false
 }
 
@@ -498,9 +468,7 @@ struct ResizeArgs {
 }
 
 ResizeSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live ResizeArgs with released back_res" {
         p := raw.PtrCast[u8, ResizeArgs](arg)
         for i in 0..Cast[int]((*p).buffers) {
@@ -511,9 +479,7 @@ ResizeSys(arg: *u8) {
         }
         hr := (*(*p).sc).ResizeBuffers(0, (*p).w, (*p).h, dxgi.DxgiFormatUnknown, (*p).flags)
         (*p).hr = hr
-        if hr < 0 {
-            return
-        }
+        if hr < 0 { return }
         var i: windows.Uint = 0
         for i < (*p).buffers {
             var buf_ptr: *void = raw.Null[void]()
@@ -549,12 +515,8 @@ export Device.ResizeSwapchain(
     h: int,
     next_serial: mut u64,
 ): Error!void {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallResizeBuffers, at: -1)
-    }
+    if Target.os != Os.Windows { fail Unsupported }
+    if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallResizeBuffers, at: -1) }
     try self.WaitQueueIdle(io, next_serial)
     if w == 0 || h == 0 {
         unsafe "sc_nh is live" {
@@ -677,9 +639,7 @@ export Device.ResizeSwapchain(
         scp := raw.FromAddr[DxSwapchain](Trunc[uint](sc_nh))
         (*scp).back_res = rargs.back_res
     }
-    if rargs.hr < 0 {
-        fail MapHrError(self, rargs.hr, CallResizeBuffers)
-    }
+    if rargs.hr < 0 { fail MapHrError(self, rargs.hr, CallResizeBuffers) }
     unsafe "update scp and view_nh after resize" {
         scp := raw.FromAddr[DxSwapchain](Trunc[uint](sc_nh))
         (*scp).width = w
@@ -693,9 +653,7 @@ export Device.ResizeSwapchain(
 
 /// Returns the native waitable handle and credit_held state for tests.
 export SwapchainWaitableState(sc_nh: u64): (waitable: uint, credit_held: bool) {
-    if Target.os != Os.Windows || sc_nh == 0 {
-        return (waitable: 0, credit_held: false)
-    }
+    if Target.os != Os.Windows || sc_nh == 0 { return (waitable: 0, credit_held: false) }
     unsafe "sc_nh is a live DxSwapchain" {
         scp := raw.FromAddr[DxSwapchain](Trunc[uint](sc_nh))
         return (waitable: (*scp).waitable, credit_held: (*scp).credit_held)

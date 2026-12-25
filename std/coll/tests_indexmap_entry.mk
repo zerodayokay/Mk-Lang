@@ -247,10 +247,12 @@ test "IndexMap.Entry reservations pack holes and reject overflow without a reque
     }
     // A single hole would trigger automatic growth. Reserve can recover it.
     Assert(m.Remove(&1).Must() == 10 && r.Remove(&1).Must() == 10)
-    try m.Reserve(a, 1)
-    try r.Reserve(1)
-    try m.Set(a, 1, 10)
-    try r.Set(1, 10)
+    try {
+        m.Reserve(a, 1)
+        r.Reserve(1)
+        m.Set(a, 1, 10)
+        r.Set(1, 10)
+    }
     for n in [IxMaxCap - 511, IxMaxCap, MaxBytes] {
         Assert(ImTooLarge(mut m, a, n) && ImArenaTooLarge(mut r, n))
     }

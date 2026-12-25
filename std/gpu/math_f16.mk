@@ -40,13 +40,9 @@ export gpu F16.FromF32(x: f32): F16 {
         }
         return F16(bits: Trunc[u16](sign | 0x7C00))
     }
-    if exp > 15 {
-        return F16(bits: Trunc[u16](sign | 0x7C00))
-    }
+    if exp > 15 { return F16(bits: Trunc[u16](sign | 0x7C00)) }
     if exp < -14 {
-        if exp < -25 {
-            return F16(bits: Trunc[u16](sign))
-        }
+        if exp < -25 { return F16(bits: Trunc[u16](sign)) }
         // Subnormal binary16 with round-to-nearest-even.
         full := mant | 0x00800000
         shift := Cast[u32](-14 - exp) + 13
@@ -76,9 +72,7 @@ export gpu F16.ToF32(self): f32 {
     exp := (h >> 10) & 0x1F
     mant := h & 0x03FF
     if exp == 0 {
-        if mant == 0 {
-            return f32.FromBits(sign)
-        }
+        if mant == 0 { return f32.FromBits(sign) }
         // Normalize subnormal binary16.
         var m := mant
         var e: u32 = 127 - 14
@@ -90,9 +84,7 @@ export gpu F16.ToF32(self): f32 {
         return f32.FromBits(sign | (e << 23) | (m << 13))
     }
     if exp == 31 {
-        if mant != 0 {
-            return f32.FromBits(sign | 0x7FC00000 | (mant << 13))
-        }
+        if mant != 0 { return f32.FromBits(sign | 0x7FC00000 | (mant << 13)) }
         return f32.FromBits(sign | 0x7F800000)
     }
     e := exp + (127 - 15)
@@ -147,14 +139,10 @@ export gpu F16.Fma(self, b: F16, c: F16): F16 {
     p := self.ToF32() * b.ToF32()
     cf := c.ToF32()
     s := p + cf
-    if !IsFinite(s) || s == 0.0 {
-        return F16.FromF32(s)
-    }
+    if !IsFinite(s) || s == 0.0 { return F16.FromF32(s) }
     v := s - p
     err := (p - (s - v)) + (cf - v)
-    if err == 0.0 {
-        return F16.FromF32(s)
-    }
+    if err == 0.0 { return F16.FromF32(s) }
     var sb := F32ToBits(s)
     if (sb & 1) == 0 {
         if (s > 0.0 && err > 0.0) || (s < 0.0 && err < 0.0) {

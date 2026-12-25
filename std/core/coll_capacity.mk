@@ -23,9 +23,7 @@ export List[T].WithCapacity(a: &Arena, n: int): OutOfMemory!List[T] {
     var l := List[T].New(a)
     if n > 0 {
         p := GrowSlots(l.alloc, l.ptr, 0, 0, n, false)
-        if raw.IsNull(p) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(p) { fail OutOfMemory }
         l.ptr = p
         l.cap = n
     }
@@ -49,12 +47,8 @@ export List[T].Reserve(mut self, n: int): OutOfMemory!void {
     if n < 0 {
         raw.Fail(2, "List.Reserve: negative count")
     }
-    if n <= self.cap - self.n {
-        return
-    }
-    if n > GrowLimit - self.n {
-        fail OutOfMemory
-    }
+    if n <= self.cap - self.n { return }
+    if n > GrowLimit - self.n { fail OutOfMemory }
     try self.Grow(self.n + n)
 }
 
@@ -63,9 +57,7 @@ export List[T].Reserve(mut self, n: int): OutOfMemory!void {
 /// the bytes, and the list keeps its buffer and capacity. O(1); allocates
 /// nothing.
 export List[T].ShrinkToFit(mut self) {
-    if self.n == self.cap {
-        return
-    }
+    if self.n == self.cap { return }
     size := SizeOfT[T]()
     if size > 0 && !ResizeBytes(
         self.alloc,
@@ -93,9 +85,7 @@ export HeapList[T].WithCapacity(a: &Alloc, n: int): OutOfMemory!HeapList[T] {
     var p := Dangling[T]()
     if n > 0 {
         p = GrowSlots(a, p, 0, 0, n, true)
-        if raw.IsNull(p) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(p) { fail OutOfMemory }
     }
     return HeapList[T](ptr: p, n: 0, cap: n, owner: raw.Of(a), marker: [])
 }
@@ -119,12 +109,8 @@ export HeapList[T].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void {
     if n < 0 {
         raw.Fail(2, "HeapList.Reserve: negative count")
     }
-    if n <= self.cap - self.n {
-        return
-    }
-    if n > GrowLimit - self.n {
-        fail OutOfMemory
-    }
+    if n <= self.cap - self.n { return }
+    if n > GrowLimit - self.n { fail OutOfMemory }
     try self.Grow(a, self.n + n, "HeapList.Reserve")
 }
 
@@ -135,9 +121,7 @@ export HeapList[T].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void {
 /// otherwise a must be the list's allocator (code 12 otherwise). O(1) when
 /// it fits or shrinks in place, else a copy of Len() elements.
 export HeapList[T].ShrinkToFit(mut self, a: &Alloc) {
-    if self.n == self.cap {
-        return
-    }
+    if self.n == self.cap { return }
     OwnerCheck(a, self.owner, "HeapList.ShrinkToFit")
     if self.n == 0 {
         FreeSlots(a, self.ptr, self.cap)
@@ -146,9 +130,7 @@ export HeapList[T].ShrinkToFit(mut self, a: &Alloc) {
         return
     }
     p := GrowSlots(a, self.ptr, self.n, self.cap, self.n, true)
-    if raw.IsNull(p) {
-        return
-    }
+    if raw.IsNull(p) { return }
     self.ptr = p
     self.cap = self.n
 }
@@ -163,9 +145,7 @@ export Map[K, V].WithCapacity(a: &Arena, n: int): OutOfMemory!Map[K, V] {
         raw.Fail(2, "Map.WithCapacity: negative count")
     }
     var m := Map[K, V].New(a)
-    if !TableReserveFor(mut m.t, m.alloc, false, n) {
-        fail OutOfMemory
-    }
+    if !TableReserveFor(mut m.t, m.alloc, false, n) { fail OutOfMemory }
     return m
 }
 
@@ -189,9 +169,7 @@ export Map[K, V].Reserve(mut self, n: int): OutOfMemory!void {
     if n < 0 {
         raw.Fail(2, "Map.Reserve: negative count")
     }
-    if !TableReserveFor(mut self.t, self.alloc, false, n) {
-        fail OutOfMemory
-    }
+    if !TableReserveFor(mut self.t, self.alloc, false, n) { fail OutOfMemory }
 }
 
 /// Rehashes the map to the smallest capacity that holds its entries: an
@@ -224,9 +202,7 @@ export Set[T].WithCapacity(a: &Arena, n: int): OutOfMemory!Set[T] {
         raw.Fail(2, "Set.WithCapacity: negative count")
     }
     var s := Set[T].New(a)
-    if !TableReserveFor(mut s.t, s.alloc, false, n) {
-        fail OutOfMemory
-    }
+    if !TableReserveFor(mut s.t, s.alloc, false, n) { fail OutOfMemory }
     return s
 }
 
@@ -244,9 +220,7 @@ export Set[T].Reserve(mut self, n: int): OutOfMemory!void {
     if n < 0 {
         raw.Fail(2, "Set.Reserve: negative count")
     }
-    if !TableReserveFor(mut self.t, self.alloc, false, n) {
-        fail OutOfMemory
-    }
+    if !TableReserveFor(mut self.t, self.alloc, false, n) { fail OutOfMemory }
 }
 
 /// Rehashes the set to the smallest capacity that holds its members, as
@@ -276,9 +250,7 @@ export HeapMap[K, V].WithCapacity(a: &Alloc, n: int): OutOfMemory!HeapMap[K, V] 
         raw.Fail(2, "HeapMap.WithCapacity: negative count")
     }
     var t := EmptyTable[K, V]()
-    if !TableReserveFor(mut t, a, true, n) {
-        fail OutOfMemory
-    }
+    if !TableReserveFor(mut t, a, true, n) { fail OutOfMemory }
     return HeapMap[K, V](t, owner: raw.Of(a), mk: [], mv: [])
 }
 
@@ -303,9 +275,7 @@ export HeapMap[K, V].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void {
     if TableReserveGrows(&self.t, n) {
         OwnerCheck(a, self.owner, "HeapMap.Reserve")
     }
-    if !TableReserveFor(mut self.t, a, true, n) {
-        fail OutOfMemory
-    }
+    if !TableReserveFor(mut self.t, a, true, n) { fail OutOfMemory }
 }
 
 /// Rehashes the map to the smallest capacity that holds its entries: an
@@ -343,9 +313,7 @@ export TextMap[V].WithCapacity(a: &Alloc, n: int): OutOfMemory!TextMap[V] {
         raw.Fail(2, "TextMap.WithCapacity: negative count")
     }
     var t := EmptyTable[TextKey, V]()
-    if !TableReserveFor(mut t, a, true, n) {
-        fail OutOfMemory
-    }
+    if !TableReserveFor(mut t, a, true, n) { fail OutOfMemory }
     return TextMap[V](t, owner: raw.Of(a), marker: [])
 }
 
@@ -368,9 +336,7 @@ export TextMap[V].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void {
     if TableReserveGrows(&self.t, n) {
         OwnerCheck(a, self.owner, "TextMap.Reserve")
     }
-    if !TableReserveFor(mut self.t, a, true, n) {
-        fail OutOfMemory
-    }
+    if !TableReserveFor(mut self.t, a, true, n) { fail OutOfMemory }
 }
 
 /// Rehashes the table to the smallest capacity that holds the entries, as

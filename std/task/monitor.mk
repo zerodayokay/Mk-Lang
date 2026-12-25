@@ -32,14 +32,10 @@ const StandInLingerNs: i64 = 4_000_000
 // extern call and wakes it if it went to sleep while all carriers were idle.
 MonitorEnsure() {
     st := TS()
-    if raw.IsNull(st) || !rt.UsesTasks() {
-        return
-    }
+    if raw.IsNull(st) || !rt.UsesTasks() { return }
     unsafe "the TaskState page Start mapped, which lives until exit" {
         // Edge: StopLibrary stores stopping/mon_stop before joining the monitor.
-        if (*st).stopping.Load() != 0 || (*st).mon_stop.Load() != 0 {
-            return
-        }
+        if (*st).stopping.Load() != 0 || (*st).mon_stop.Load() != 0 { return }
         // Edge: Cas(0, 1) admits at most one thread to start MonitorMain;
         // mon_started holds 0=unstarted, 1=starting, 2=started with mon_thr published.
         if (*st).mon_started.Load() == 0 && (*st).mon_started.Cas(0, 1) {
@@ -69,9 +65,7 @@ MonitorEnsure() {
 // (StopLibrary).
 MonitorStop() {
     st := TS()
-    if raw.IsNull(st) {
-        return
-    }
+    if raw.IsNull(st) { return }
     unsafe "the TaskState page Start mapped" {
         // Edge: mon_stop=1 before polling mon_started pairs with MonitorEnsure's
         // recheck after Cas(0, 1); waiting out state 1 guarantees either 0 or
@@ -80,9 +74,7 @@ MonitorStop() {
         for (*st).mon_started.Load() == 1 {
             sys.ThreadYield()
         }
-        if (*st).mon_started.Load() == 0 {
-            return
-        }
+        if (*st).mon_started.Load() == 0 { return }
         sys.SemPost(&(*st).mon_sem, 1)
         // Edge: MonitorMain publishes mon_exited=1 after all stand-ins are reaped.
         for (*st).mon_exited.Load() == 0 {
@@ -104,16 +96,12 @@ AnyExternNow(st: *TaskState): bool {
         // Edge: SystemStack stores in_extern before entering C and MonitorMain
         // rechecks after mon_sleep.
         for i in 0..n {
-            if (*CarrierAt(i)).in_extern.Load() != 0 {
-                return true
-            }
+            if (*CarrierAt(i)).in_extern.Load() != 0 { return true }
         }
         // Edge: stand_in_slot is published before ThreadStartJoin.
         for k in 0..MaxStandIns {
             slot := (*st).stand_in_slot[k]
-            if slot != 0 && (*CarrierAt(int(slot))).in_extern.Load() != 0 {
-                return true
-            }
+            if slot != 0 && (*CarrierAt(int(slot))).in_extern.Load() != 0 { return true }
         }
     }
     return false
@@ -126,9 +114,7 @@ ReapStandIns(st: *TaskState, wait: bool) {
     unsafe "the TaskState page; MonitorMain is the sole starter and reaper of stand-ins" {
         for k in 0..MaxStandIns {
             slot := (*st).stand_in_slot[k]
-            if slot == 0 {
-                continue
-            }
+            if slot == 0 { continue }
             if wait {
                 // Edge: StandInMain stores stand_in_done[k]=1 after flushing slots and rt bounds.
                 for (*st).stand_in_done[k].Load() == 0 {
@@ -167,9 +153,7 @@ SpawnStandIn(st: *TaskState) {
                 break
             }
         }
-        if slot_k < 0 {
-            return
-        }
+        if slot_k < 0 { return }
         rt.Lock(&(*st).pinlock)
         // Edge: pinlock orders want and pinused against StartCarrier and PinClaim.
         w := int((*st).want.Load())
@@ -242,9 +226,7 @@ StandInFind(c: *Carrier): *Task {
     _ = FireOthers(c)
     _ = PollNow(c)
     g := GlobalPop(c, 1)
-    if !raw.IsNull(g) {
-        return g
-    }
+    if !raw.IsNull(g) { return g }
     return StealRounds(c)
 }
 
@@ -257,9 +239,7 @@ StandInRun(c: *Carrier) {
     for {
         unsafe "the TaskState page" {
             // Edge: MonitorStop stores mon_stop before posting mon_sem.
-            if (*st).mon_stop.Load() != 0 {
-                return
-            }
+            if (*st).mon_stop.Load() != 0 { return }
         }
         t := StandInFind(c)
         if !raw.IsNull(t) {
@@ -339,9 +319,7 @@ DrainStuckCarrier(v: *Carrier): bool {
         }
         for {
             t := StealOne(v)
-            if raw.IsNull(t) {
-                break
-            }
+            if raw.IsNull(t) { break }
             GlobalPush(t)
             moved = true
         }
@@ -388,9 +366,7 @@ MonitorMain(arg: *u8) {
             for k in 0..MaxStandIns {
                 slot := (*st).stand_in_slot[k]
                 // Edge: pairs with StandInMain's stand_in_done[k].Store(1).
-                if slot == 0 || (*st).stand_in_done[k].Load() != 0 {
-                    continue
-                }
+                if slot == 0 || (*st).stand_in_done[k].Load() != 0 { continue }
                 idx := int(slot)
                 c := CarrierAt(idx)
                 // Edge: sched_seq and in_extern are sampled hints on live stand-ins.
@@ -417,10 +393,8 @@ MonitorMain(arg: *u8) {
                     c := CarrierAt(i)
                     // Edge: samples extern flag and local runnext/deque hints before atomic steal rescue.
                     if (*c).in_extern.Load() != 0 && stuck_ticks[i] >= StuckTicks {
-                        if (*c).runnext.Load() != 0 || Size(c) != 0 {
-                            if DrainStuckCarrier(c) {
-                                rescued = true
-                            }
+                        if ((*c).runnext.Load() != 0 || Size(c) != 0) && DrainStuckCarrier(c) {
+                            rescued = true
                         }
                     }
                 }
@@ -459,9 +433,7 @@ MonitorMain(arg: *u8) {
                 }
             }
             // Edge: MonitorStop orders mon_stop before posting mon_sem.
-            if (*st).mon_stop.Load() != 0 {
-                break
-            }
+            if (*st).mon_stop.Load() != 0 { break }
             // Edge: Dekker pair with Found/MonitorEnsure/SystemStack around mon_sleep.
             if any_extern || (*st).nidle.Load() < Trunc[u32](n) || (*st).stand_in_live.Load() != 0 ||
                 (*st).npending.Load() != 0 || has_work {

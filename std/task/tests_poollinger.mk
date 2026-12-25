@@ -46,9 +46,7 @@ test "RT-Os-PoolLinger-Ends a carrier lingering for a pool job stops spinning wh
 // seen (next_seen_at far in the past), so only the pool clause decides.
 PlRuleCases(): int {
     p := sys.Reserve(CarrierBytes(1), 65536)
-    if raw.IsNull(p) || !sys.Commit(p, CarrierBytes(1)) {
-        return 100
-    }
+    if raw.IsNull(p) || !sys.Commit(p, CarrierBytes(1)) { return 100 }
     far: i64 = 1_000_000_000
     var bad := 0
     unsafe "a zeroed carrier record of this function's own, no thread runs on it" {

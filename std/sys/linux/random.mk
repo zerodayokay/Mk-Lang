@@ -32,12 +32,8 @@ export Random(buf: mut []u8): bool {
                 0,
             )
         }
-        if r == -4 || r == -11 {
-            continue
-        }
-        if IsErr(r) {
-            return false
-        }
+        if r == -4 || r == -11 { continue }
+        if IsErr(r) { return false }
         off += r
     }
     return true

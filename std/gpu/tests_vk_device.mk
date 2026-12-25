@@ -103,9 +103,7 @@ VkTestSkipReason(sys: &System): Error!?str {
         }
         none {}
     }
-    if !(try HasVkAdapter(sys)) {
-        return some("no vulkan adapter")
-    }
+    if !(try HasVkAdapter(sys)) { return some("no vulkan adapter") }
     return none
 }
 
@@ -974,9 +972,11 @@ test "gpu vulkan S1 graphics pipelines Tri, Quad, TexturedQuad, DepthCube, Insta
     rt_v := try dev.NewView(&rt, DefaultViewDesc)
     defer rt_v.Close(mut dev)
 
-    try RunTriAndQuadTest(&a, sys.io, mut dev, &rt, &rt_v)
-    try RunTexturedAndInstancedTest(&a, sys.io, mut dev, &rt, &rt_v)
-    try RunDepthTest(&a, sys.io, mut dev, &rt, &rt_v)
+    try {
+        RunTriAndQuadTest(&a, sys.io, mut dev, &rt, &rt_v)
+        RunTexturedAndInstancedTest(&a, sys.io, mut dev, &rt, &rt_v)
+        RunDepthTest(&a, sys.io, mut dev, &rt, &rt_v)
+    }
 }
 
 test "gpu vulkan S1 compute pipelines DoubleCs, PostInvertCs, and PrefixSumCs" (sys: &System) {

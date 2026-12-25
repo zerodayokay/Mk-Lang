@@ -42,9 +42,7 @@ SmallStack() {
 // Deep recurses, checking what remains before each call, as an
 // interpreter would, and stops with its own answer before the guard page.
 Deep(n: int, min: uint): int {
-    if StackRemaining() < min {
-        return n
-    }
+    if StackRemaining() < min { return n }
     var pad: [64]u64 = [0; 64]
     pad[n % 64] = Trunc[u64](n)
     return Deep(n + 1, min) + Trunc[int](pad[n % 64]) - n
@@ -217,9 +215,7 @@ test "Runtime a cancel takes a queued Blocking job out unrun, and one that runs 
         }
         // Wait until at least one job has entered the blocking pool before cancelling.
         for _ in 0..5000 {
-            if SlowStarted.Load(atomic.Acquire) >= 1 {
-                break
-            }
+            if SlowStarted.Load(atomic.Acquire) >= 1 { break }
             sys.io.Sleep(core.DurationOf(1_000_000)) else {}
         }
         s.Cancel()
@@ -364,13 +360,9 @@ test "Runtime sys.ThreadJoin returns once the thread has ended, through the bloc
 // process's mappings in /proc/self/maps (Linux; 0 elsewhere), read with a
 // positional read per 64 KiB.
 MappedBytes(): u64 {
-    if Target.os != Os.Linux {
-        return 0
-    }
+    if Target.os != Os.Linux { return 0 }
     o := sys.OpenFile("/proc/self/maps", 0, false)
-    if o.err != core.SysErr.None {
-        return 0
-    }
+    if o.err != core.SysErr.None { return 0 }
     var buf: [65536]u8 = [0; 65536]
     var total: u64 = 0
     var lo: u64 = 0
@@ -379,9 +371,7 @@ MappedBytes(): u64 {
     var pos: i64 = 0
     for {
         r := sys.ReadSync(Trunc[uint](o.value), mut buf, pos)
-        if r.err != core.SysErr.None || r.value <= 0 {
-            break
-        }
+        if r.err != core.SysErr.None || r.value <= 0 { break }
         n := Trunc[int](r.value)
         pos += r.value
         for i in 0..n {
@@ -409,19 +399,13 @@ MappedBytes(): u64 {
 // ThreadCount is the process's thread count, the Threads line of
 // /proc/self/status (Linux; 0 elsewhere).
 ThreadCount(): u64 {
-    if Target.os != Os.Linux {
-        return 0
-    }
+    if Target.os != Os.Linux { return 0 }
     o := sys.OpenFile("/proc/self/status", 0, false)
-    if o.err != core.SysErr.None {
-        return 0
-    }
+    if o.err != core.SysErr.None { return 0 }
     var buf: [8192]u8 = [0; 8192]
     r := sys.ReadSync(Trunc[uint](o.value), mut buf, 0)
     _ = sys.Close(Trunc[uint](o.value))
-    if r.err != core.SysErr.None || r.value <= 0 {
-        return 0
-    }
+    if r.err != core.SysErr.None || r.value <= 0 { return 0 }
     n := Trunc[int](r.value)
     key := "\nThreads:"
     for i in 0..n - key.Len() {
@@ -432,9 +416,7 @@ ThreadCount(): u64 {
                 break
             }
         }
-        if !hit {
-            continue
-        }
+        if !hit { continue }
         var v: u64 = 0
         for j in i + key.Len()..n {
             c := buf[j]
@@ -949,9 +931,7 @@ test "Runtime cooperative yield budget prevents buffered Chan starvation of sibl
 
 // PoolDeep2M recurses > 2 MiB on the pool stack (> old 1 MiB limit, < 8 MiB).
 PoolDeep2M(n: int): int {
-    if n <= 0 {
-        return 1
-    }
+    if n <= 0 { return 1 }
     var frame: [16 << 10]u8 = [0; 16 << 10]
     frame[n % (16 << 10)] = Trunc[u8](n)
     return PoolDeep2M(n - 1) + int(frame[n % (16 << 10)]) - (n & 255)
@@ -1026,9 +1006,7 @@ test "Runtime BlockingStop observes scope cancel and deadline expiry via Stop.St
         StopRan.Store(0, atomic.SeqCst)
         Assert(StopBeforeEntry(sys.io, deadline))
         Assert(StopRan.Load(atomic.SeqCst) == 0)
-        if !core.IsNative(sys.io) {
-            continue
-        }
+        if !core.IsNative(sys.io) { continue }
         StopStarted.Store(0, atomic.SeqCst)
         StopSawStopped.Store(0, atomic.SeqCst)
         scope sc := sys.io.Scope() {
@@ -1064,9 +1042,7 @@ test "Runtime Ready waits on readiness on Linux/macOS and fails Unsupported on W
         Assert(unsup)
         return
     }
-    if Target.os != core.Os.Linux && Target.os != core.Os.Macos {
-        return
-    }
+    if Target.os != core.Os.Linux && Target.os != core.Os.Macos { return }
     p := PipeMake()
     Assert(p.err == core.SysErr.None)
     rfd := Trunc[uint](p.value)

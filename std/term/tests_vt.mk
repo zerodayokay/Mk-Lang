@@ -198,13 +198,9 @@ TmVtSet(io: Io, h: [2]uint, mode: []u8) {
 
 // TmVtSame: a and b hold the same bytes.
 TmVtSame(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }

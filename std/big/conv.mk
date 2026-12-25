@@ -76,15 +76,9 @@ Chunk(base: u64): (k: int, bb: u64) {
 
 // DigitValue is c's value as a digit in any base up to 36, or 99.
 DigitValue(c: u8): u64 {
-    if c >= 0x30 && c <= 0x39 {
-        return u64(c - 0x30)
-    }
-    if c >= 0x61 && c <= 0x7A {
-        return u64(c - 0x61) + 10
-    }
-    if c >= 0x41 && c <= 0x5A {
-        return u64(c - 0x41) + 10
-    }
+    if c >= 0x30 && c <= 0x39 { return u64(c - 0x30) }
+    if c >= 0x61 && c <= 0x7A { return u64(c - 0x61) + 10 }
+    if c >= 0x41 && c <= 0x5A { return u64(c - 0x41) + 10 }
     return 99
 }
 
@@ -108,9 +102,7 @@ DigitValue(c: u8): u64 {
 /// scratch) in a sub-arena of a that it frees before returning. Its
 /// recursion is at most log2(n) levels deep.
 export Parse(a: &Arena, s: str, base: int, max_digits: int): Error!Int from a {
-    if base < 2 || base > 36 {
-        fail ParseError
-    }
+    if base < 2 || base > 36 { fail ParseError }
     b := s.AsBytes()
     var i := 0
     var neg := false
@@ -119,17 +111,11 @@ export Parse(a: &Arena, s: str, base: int, max_digits: int): Error!Int from a {
         i = 1
     }
     nd := b.Len() - i
-    if nd == 0 {
-        fail ParseError
-    }
-    if nd > max_digits {
-        fail TooLarge
-    }
+    if nd == 0 { fail ParseError }
+    if nd > max_digits { fail TooLarge }
     ub := u64(Trunc[u32](base))
     for j in i..b.Len() {
-        if DigitValue(b[j]) >= ub {
-            fail ParseError
-        }
+        if DigitValue(b[j]) >= ub { fail ParseError }
     }
     z := try a.Slice[u64](WordsFor(nd, base))
     d := b[i..]
@@ -151,9 +137,7 @@ PutDigits(buf: mut []u8, var pos: int, var r: u64, base: u64, width: int, full: 
     if base == 10 {
         // A constant divisor, so the division is a multiplication.
         for k in 0..width {
-            if !full && r == 0 && k > 0 {
-                break
-            }
+            if !full && r == 0 && k > 0 { break }
             pos -= 1
             buf[pos] = Digits.Byte(Cast[int](r % 10))
             r = r / 10
@@ -161,9 +145,7 @@ PutDigits(buf: mut []u8, var pos: int, var r: u64, base: u64, width: int, full: 
         return pos
     }
     for k in 0..width {
-        if !full && r == 0 && k > 0 {
-            break
-        }
+        if !full && r == 0 && k > 0 { break }
         pos -= 1
         buf[pos] = Digits.Byte(Cast[int](r % base))
         r = r / base
@@ -189,9 +171,7 @@ export Int.Text(&self, a: &Arena, base: int): OutOfMemory!str from a {
     }
     x := self.mag
     n := x.Len()
-    if n == 0 {
-        return try a.Dup("0")
-    }
+    if n == 0 { return try a.Dup("0") }
     ub := u64(Trunc[u32](base))
     lg := 63 - raw.Clz64(ub)
     size := self.BitLen() / lg + 2

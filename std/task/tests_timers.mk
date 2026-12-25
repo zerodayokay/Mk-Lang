@@ -198,9 +198,7 @@ test "RT8-Tm-Steal sleepers whose carriers then run tasks that never suspend are
     w := TmCarriers(sys.io)
     // One carrier: the hog holds it, and nothing else can run; the case
     // needs a second carrier.
-    if w < 2 {
-        return
-    }
+    if w < 2 { return }
     for round in 0..20 {
         done := raw.Atomic[u32].New(0)
         late := raw.Atomic[u32].New(0)
@@ -270,9 +268,7 @@ TmOnlyYielder(
     }
     for _ in 0..int(TimerTick) * 8 {
         YieldNow()
-        if a.Load() != 0 && b.Load() != 0 {
-            return
-        }
+        if a.Load() != 0 && b.Load() != 0 { return }
     }
     missed.Store(1)
 }
@@ -282,13 +278,9 @@ test "RT8-Tm-Busy a yielder makes progress on ready tasks behind a nonyielding p
     // no idle third carrier to search while the yielder stays runnable.
     unsafe "the configured shared carrier limit on the live TaskState page" {
         // Edge: startup fixes this limit before scheduling the test.
-        if (*TS()).want.Load() != 2 {
-            return
-        }
+        if (*TS()).want.Load() != 2 { return }
     }
-    if TmCarriers(sys.io) != 2 {
-        return
-    }
+    if TmCarriers(sys.io) != 2 { return }
     cell_a := raw.Atomic[u64].New(0)
     cell_b := raw.Atomic[u64].New(0)
     word_a := raw.Atomic[u32].New(Pending)
@@ -451,9 +443,7 @@ test "RT8-Tm-Armed 32 tasks hold a deadline and a sleep each on their carriers' 
         for {
             if armed.Load() == 32 {
                 seen = TmHeapsClean()
-                if seen == 64 || BenchNow() - t0 > DlBound {
-                    break
-                }
+                if seen == 64 || BenchNow() - t0 > DlBound { break }
             }
             YieldNow()
             Assert(BenchNow() - t0 <= DlBound)

@@ -47,28 +47,20 @@ struct OwedPathResponse {
 
 // Compares two net.Addr values for exact IP and port equality (unmapped). O(1).
 AddrEqual(a: &net.Addr, b: &net.Addr): bool {
-    if a.port != b.port || a.v6 != b.v6 {
-        return false
-    }
+    if a.port != b.port || a.v6 != b.v6 { return false }
     n := if a.v6 { 16 } else { 4 }
     for i in 0..n {
-        if a.ip[i] != b.ip[i] {
-            return false
-        }
+        if a.ip[i] != b.ip[i] { return false }
     }
     return true
 }
 
 // Compares only the IP addresses of a and b (ignoring port, RFC 9000 9.4). O(1).
 IpEqual(a: &net.Addr, b: &net.Addr): bool {
-    if a.v6 != b.v6 {
-        return false
-    }
+    if a.v6 != b.v6 { return false }
     n := if a.v6 { 16 } else { 4 }
     for i in 0..n {
-        if a.ip[i] != b.ip[i] {
-            return false
-        }
+        if a.ip[i] != b.ip[i] { return false }
     }
     return true
 }
@@ -117,29 +109,21 @@ PathState.ValidatedAddr(&self): net.Addr {
 // Returns the remaining bytes sendable to `to` under the per-path 3x
 // anti-amplification rule, or -1 when `to` is already validated. O(1).
 PathState.Allowance(&self, to: net.Addr): int {
-    if AddrEqual(&to, &self.validated) {
-        return -1
-    }
-    if p := self.probing {
-        if AddrEqual(&to, &p.new_addr) {
-            allow := p.rx_bytes * 3 - p.tx_bytes
-            return if allow <= 0 { 0 } else { int(allow) }
-        }
+    if AddrEqual(&to, &self.validated) { return -1 }
+    if p := self.probing, AddrEqual(&to, &p.new_addr) {
+        allow := p.rx_bytes * 3 - p.tx_bytes
+        return if allow <= 0 { 0 } else { int(allow) }
     }
     return 0
 }
 
 // Records bytes sent to `to` against the unvalidated path amplification budget. O(1).
 PathState.RecordSend(mut self, to: net.Addr, bytes: int) {
-    if AddrEqual(&to, &self.validated) {
-        return
-    }
-    if p := self.probing {
-        if AddrEqual(&to, &p.new_addr) {
-            var next := p
-            next.tx_bytes += i64(bytes)
-            self.probing = some(next)
-        }
+    if AddrEqual(&to, &self.validated) { return }
+    if p := self.probing, AddrEqual(&to, &p.new_addr) {
+        var next := p
+        next.tx_bytes += i64(bytes)
+        self.probing = some(next)
     }
 }
 
@@ -157,9 +141,7 @@ PathState.QueueChallengeResponse(mut self, data: &[8]u8, from: net.Addr) {
 
 // Pops the next owed PATH_RESPONSE, or none. O(1).
 PathState.TakeOwedResponse(mut self): ?OwedPathResponse {
-    if self.owed_resp_len == 0 {
-        return none
-    }
+    if self.owed_resp_len == 0 { return none }
     item := self.owed_resp[0]
     for i in 1..self.owed_resp_len {
         self.owed_resp[i - 1] = self.owed_resp[i]
@@ -183,12 +165,10 @@ PathState.OnPacket(
     pto: time.Duration,
     now: time.Instant,
 ): PathStep {
-    if p := self.probing {
-        if AddrEqual(&from, &p.new_addr) {
-            var next := p
-            next.rx_bytes += i64(bytes)
-            self.probing = some(next)
-        }
+    if p := self.probing, AddrEqual(&from, &p.new_addr) {
+        var next := p
+        next.rx_bytes += i64(bytes)
+        self.probing = some(next)
     }
     if AddrEqual(&from, &self.current) {
         if non_probing && pn > self.largest_non_probing_pn {
@@ -196,9 +176,7 @@ PathState.OnPacket(
         }
         return PathStep.Same
     }
-    if !non_probing || pn <= self.largest_non_probing_pn {
-        return PathStep.Probe
-    }
+    if !non_probing || pn <= self.largest_non_probing_pn { return PathStep.Probe }
     if AddrEqual(&from, &self.validated) {
         self.largest_non_probing_pn = pn
         self.current = from
@@ -206,11 +184,9 @@ PathState.OnPacket(
         return PathStep.Same
     }
     // Rate-limit new path validation starts to at most 1 per 3*PTO (Section 3.7.3).
-    if t := self.last_new_path_at {
-        if now.Since(t).Nanos() < 3 * pto.Nanos() {
-            self.largest_non_probing_pn = pn
-            return PathStep.Probe
-        }
+    if t := self.last_new_path_at, now.Since(t).Nanos() < 3 * pto.Nanos() {
+        self.largest_non_probing_pn = pn
+        return PathStep.Probe
     }
     // Challenges that cannot be drawn would be guessable: start nothing and
     // leave the state as it was, so the next non-probing packet tries again.
@@ -312,9 +288,7 @@ PathState.OnPto(mut self) {
 // Returns the next pending new-path challenge if one is owed, clearing its flag.
 PathState.TakeNewChallenge(mut self): ?(to: net.Addr, data: [8]u8) {
     p := self.probing else return none
-    if !p.challenge_pending {
-        return none
-    }
+    if !p.challenge_pending { return none }
     return some((to: p.new_addr, data: p.challenge))
 }
 
@@ -334,9 +308,7 @@ PathState.MarkNewChallengeSent(mut self, padded_1200: bool) {
 // Pops the pending old-path challenge if owed.
 PathState.TakeOldChallenge(mut self): ?(to: net.Addr, data: [8]u8) {
     p := self.probing else return none
-    if !p.has_old_challenge || !p.old_challenge_pending {
-        return none
-    }
+    if !p.has_old_challenge || !p.old_challenge_pending { return none }
     var next := p
     next.old_challenge_pending = false
     self.probing = some(next)
@@ -345,8 +317,6 @@ PathState.TakeOldChallenge(mut self): ?(to: net.Addr, data: [8]u8) {
 
 // Returns the path-validation expiry instant if probing, or none. O(1).
 PathState.Due(&self): ?time.Instant {
-    if p := self.probing {
-        return some(p.deadline)
-    }
+    if p := self.probing { return some(p.deadline) }
     return none
 }

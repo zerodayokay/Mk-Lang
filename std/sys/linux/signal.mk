@@ -74,9 +74,7 @@ IndexOf(signo: i32): int {
 /// does.
 /// O(1) system calls; allocates nothing.
 export SignalWatch(sig: u32): bool {
-    if sig > 4 {
-        return false
-    }
+    if sig > 4 { return false }
     return InstallOnce(
         SlotOf(sig),
         SignalNumber(sig),
@@ -100,13 +98,9 @@ InstallOnce(slot: u32, signo: uint, handler: u64, flags: u64): bool {
         // seeds the Cas.
         old := Signals.installed.Load()
         st := (old >> shift) & 3
-        if st == 2 {
-            return true
-        }
+        if st == 2 { return true }
         if st == 0 {
-            if !Signals.installed.Cas(old, old | (1 << shift)) {
-                continue
-            }
+            if !Signals.installed.Cas(old, old | (1 << shift)) { continue }
             _ = TestPoint(1)
             ok := Action(signo, handler, flags)
             done: u32 = if ok { 2 << shift } else { 0 }
@@ -114,9 +108,7 @@ InstallOnce(slot: u32, signo: uint, handler: u64, flags: u64): bool {
                 // Edge: the Cas publishes the outcome (2 installed, 0 failed)
                 // after the handler's rt_sigaction.
                 cur := Signals.installed.Load()
-                if Signals.installed.Cas(cur, (cur & ~mask) | done) {
-                    break
-                }
+                if Signals.installed.Cas(cur, (cur & ~mask) | done) { break }
             }
             return ok
         }
@@ -144,9 +136,7 @@ export SignalCount(sig: u32): u64 {
 export Raise(sig: u32): bool {
     // Edge: InstallOnce's Cas to 2 came after rt_sigaction installed the
     // handler.
-    if sig > 4 || ((Signals.installed.Load() >> (SlotOf(sig) * 2)) & 3) != 2 {
-        return false
-    }
+    if sig > 4 || ((Signals.installed.Load() >> (SlotOf(sig) * 2)) & 3) != 2 { return false }
     unsafe "a system call that passes no memory, only values and handles" {
         return !IsErr(Syscall(Nrs().kill, Trunc[uint](Pid()), SignalNumber(sig), 0, 0, 0, 0))
     }
@@ -216,9 +206,7 @@ SigNop(sig: i32, info: *u8, uc: *u8) {
 /// handler cannot be installed or the thread does not exist.
 /// O(1): one system call; allocates nothing.
 export ThreadInterrupt(thread: uint): bool {
-    if !InstallOnce(UrgSlot, SigUrg, HandlerWord(SigNop), SaSigInfo | SaOnStack) {
-        return false
-    }
+    if !InstallOnce(UrgSlot, SigUrg, HandlerWord(SigNop), SaSigInfo | SaOnStack) { return false }
     unsafe "a system call that passes no memory, only values and handles" {
         return !IsErr(Syscall(Nrs().tgkill, Trunc[uint](Pid()), thread, SigUrg, 0, 0, 0))
     }
@@ -242,14 +230,10 @@ export TermFatalInstall(restore: fn()) {
         signo := SignalNumber(Trunc[u32](sig))
         // Edge: a watched signal keeps its handler; one installed after this
         // load replaces SigFatal, and SigFatal itself defers to a watch.
-        if ((Signals.installed.Load() >> (Trunc[u32](sig) * 2)) & 3) != 0 {
-            continue
-        }
+        if ((Signals.installed.Load() >> (Trunc[u32](sig) * 2)) & 3) != 0 { continue }
         unsafe "system call; cur receives the old sigaction" {
             r := Syscall(Nrs().rt_sigaction, signo, 0, raw.Addr(raw.DataMut(mut cur)), 8, 0, 0)
-            if r != 0 || cur[0] == 1 {
-                continue
-            }
+            if r != 0 || cur[0] == 1 { continue }
         }
         _ = Action(signo, HandlerWord(SigFatal), SaSigInfo | SaOnStack | SaRestart)
     }
@@ -288,9 +272,7 @@ SigFatal(sig: i32, info: *u8, uc: *u8) {
 /// false for another sig or when the call fails.
 /// O(1): one system call; allocates nothing.
 export RaiseFatal(sig: u32): bool {
-    if sig > 2 {
-        return false
-    }
+    if sig > 2 { return false }
     unsafe "a system call that passes no memory, only values and handles" {
         return !IsErr(Syscall(Nrs().kill, Trunc[uint](Pid()), SignalNumber(sig), 0, 0, 0, 0))
     }

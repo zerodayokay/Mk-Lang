@@ -13,12 +13,8 @@
 import std.hash
 
 HexNib(c: u8): u8 {
-    if c >= b'0' && c <= b'9' {
-        return c - b'0'
-    }
-    if c >= b'a' && c <= b'f' {
-        return c - b'a' + 10
-    }
+    if c >= b'0' && c <= b'9' { return c - b'0' }
+    if c >= b'a' && c <= b'f' { return c - b'a' + 10 }
     return c - b'A' + 10
 }
 

@@ -113,12 +113,8 @@ export Serve[C: Share](
 // Backoff is the next accept retry delay in nanoseconds after delay: 5 ms
 // first, then doubling, clamped at 1 s (Go's Server.Serve).
 Backoff(delay: int): int {
-    if delay <= 0 {
-        return 5_000_000
-    }
-    if delay >= 500_000_000 {
-        return 1_000_000_000
-    }
+    if delay <= 0 { return 5_000_000 }
+    if delay >= 500_000_000 { return 1_000_000_000 }
     return delay * 2
 }
 
@@ -147,9 +143,7 @@ Conn[C: Share](
         var big := false
         for p.hend < 0 && p.bad < 0 {
             p = HeadScan(&rb, p, e)
-            if p.hend >= 0 || p.bad >= 0 {
-                break
-            }
+            if p.hend >= 0 || p.bad >= 0 { break }
             if p.skipped + (p.scan - p.s) >= limit {
                 ErrorReply(&conn, io, mut wb, &arena, 413)
                 return
@@ -205,9 +199,7 @@ Conn[C: Share](
                 }
                 top := if be + HeadBuf > HeadMax { HeadMax } else { be + HeadBuf }
                 n := conn.Read(io, mut bb[be..top]) else return
-                if n == 0 {
-                    return
-                }
+                if n == 0 { return }
                 be += n
                 q = HeadScan(bb[..], q, be)
                 if q.hend < 0 && q.bad < 0 && q.skipped + q.scan >= limit {
@@ -290,9 +282,7 @@ Conn[C: Share](
                 for left > 0 {
                     top := if left > HeadBuf { HeadBuf } else { left }
                     n := conn.Read(io, mut rb[0..top]) else return
-                    if n == 0 {
-                        return
-                    }
+                    if n == 0 { return }
                     left -= n
                 }
             }
@@ -323,9 +313,7 @@ Conn[C: Share](
                     s = 0
                     e = 0
                     n := conn.Read(io, mut rb[0..HeadBuf]) else return
-                    if n == 0 {
-                        return
-                    }
+                    if n == 0 { return }
                     e = n
                 }
                 if st.state == CkData {
@@ -375,9 +363,7 @@ Conn[C: Share](
                     e = 0
                     top := if length - bn > HeadBuf { HeadBuf } else { length - bn }
                     n := conn.Read(io, mut rb[0..top]) else return
-                    if n == 0 {
-                        return
-                    }
+                    if n == 0 { return }
                     e = n
                 }
                 if body.Len() == 0 {
@@ -395,9 +381,7 @@ Conn[C: Share](
                     continue
                 }
                 n := conn.Read(io, mut body[bn..length]) else return
-                if n == 0 {
-                    return
-                }
+                if n == 0 { return }
                 bn += n
             }
         }
@@ -456,9 +440,7 @@ Conn[C: Share](
         res.old = h.minor == 0
         var w := conn.Writer(io, mut wb)
         res.Send(io, mut w) else return
-        if res.close {
-            return
-        }
+        if res.close { return }
         arena.Reset()
     }
 }
@@ -483,9 +465,7 @@ struct HeadPos {
 HeadScan(b: []u8, var p: HeadPos, e: int): HeadPos {
     for p.scan < e {
         if p.scan == p.s && b[p.scan] == CR {
-            if p.scan + 1 >= e {
-                break
-            }
+            if p.scan + 1 >= e { break }
             if b[p.scan + 1] != LF {
                 p.bad = p.skipped + 1
                 break
@@ -524,18 +504,14 @@ ErrorReply(conn: &net.Stream, io: Io, wb: mut [4096]u8, a: &Arena, code: int) {
     res.close = true
     var w := conn.Writer(io, wb)
     res.Send(io, mut w) else return
-    if code != 413 && code != 431 {
-        return
-    }
+    if code != 413 && code != 431 { return }
     conn.Shutdown(io, net.Shutdown.Write) else return
     var buf: [4096]u8 = [0; 4096]
     var total := 0
     t0 := time.Now(io)
     for total < LingerBytes {
         wait := LingerWait(io, t0)
-        if wait <= 0 {
-            return
-        }
+        if wait <= 0 { return }
         var n := 0
         scope s := io.Scope() {
             s.CancelAfter(core.DurationOf(wait))
@@ -543,9 +519,7 @@ ErrorReply(conn: &net.Stream, io: Io, wb: mut [4096]u8, a: &Arena, code: int) {
                 0
             }
         }
-        if n == 0 {
-            return
-        }
+        if n == 0 { return }
         total += n
     }
 }

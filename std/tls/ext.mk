@@ -59,9 +59,7 @@ ExtIter.New(exts: []u8): ExtIter {
 // ExtIter.Next is the next Extension (RFC 8446 4.2): its type and
 // extension_data <0..2^16-1>; none at the end.
 ExtIter.Next(mut self): Protocol!?(ty: u16, data: []u8) from self.c.b {
-    if self.c.Left() == 0 {
-        return none
-    }
+    if self.c.Left() == 0 { return none }
     ty := try self.c.U16()
     data := try self.c.Vec16(0, 65535)
     return some((ty, data))
@@ -81,18 +79,14 @@ const SmallExts: int = 256
 // 256 bytes of block), so a message of many blocks, such as a
 // Certificate's entries, is checked in time linear in its length.
 ExtCheck(exts: []u8): Protocol!void {
-    if exts.Len() == 0 {
-        return
-    }
+    if exts.Len() == 0 { return }
     if exts.Len() <= SmallExts {
         var types: [64]u16 = [0; 64]
         var k := 0
         var small := ExtIter.New(exts)
         for x := try small.Next() {
             for j in 0..k {
-                if types[j] == x.ty {
-                    fail Protocol
-                }
+                if types[j] == x.ty { fail Protocol }
             }
             types[k] = x.ty
             k += 1
@@ -104,9 +98,7 @@ ExtCheck(exts: []u8): Protocol!void {
     for x := try it.Next() {
         w := int(x.ty >> 6)
         bit := u64(1) << u64(x.ty & 63)
-        if seen[w] & bit != 0 {
-            fail Protocol
-        }
+        if seen[w] & bit != 0 { fail Protocol }
         seen[w] = seen[w] | bit
     }
 }
@@ -116,9 +108,7 @@ ExtCheck(exts: []u8): Protocol!void {
 FindExt(exts: []u8, ty: u16): Protocol!?[]u8 from exts {
     var it := ExtIter.New(exts)
     for x := try it.Next() {
-        if x.ty == ty {
-            return some(x.data)
-        }
+        if x.ty == ty { return some(x.data) }
     }
     return none
 }
@@ -132,9 +122,7 @@ WriteExt(w: mut Out, ty: u16, data: []u8) {
 // U16List checks that b, a list's content, holds whole u16 values, and
 // returns it.
 U16List(b: []u8): Protocol![]u8 from b {
-    if b.Len() % 2 != 0 {
-        fail Protocol
-    }
+    if b.Len() % 2 != 0 { fail Protocol }
     return b
 }
 
@@ -146,9 +134,7 @@ U16At(b: []u8, i: int): u16 {
 // HasU16 reports whether the checked list b holds v.
 HasU16(b: []u8, v: u16): bool {
     for i in 0..b.Len() / 2 {
-        if U16At(b, i) == v {
-            return true
-        }
+        if U16At(b, i) == v { return true }
     }
     return false
 }
@@ -177,9 +163,7 @@ ParseServerName(data: []u8): Protocol!?[]u8 from data {
         ty := try l.U8()
         name := try l.Vec16(1, 65535)
         if ty == 0 {
-            if host.IsSome() {
-                fail Protocol
-            }
+            if host.IsSome() { fail Protocol }
             host = some(name)
         }
     }
@@ -235,9 +219,7 @@ struct AlpnNames {
 
 // AlpnNames.Next is the next protocol name, none at the end.
 AlpnNames.Next(mut self): ?[]u8 from self.c.b {
-    if self.c.Left() == 0 {
-        return none
-    }
+    if self.c.Left() == 0 { return none }
     v := self.c.Vec8(1, 255) else return none
     return some(v)
 }
@@ -261,13 +243,9 @@ WriteAlpn(w: mut Out, names: []str) {
 AlpnFits(names: []str): bool {
     var n := 0
     for p in names {
-        if p.Len() == 0 || p.Len() > 255 {
-            return false
-        }
+        if p.Len() == 0 || p.Len() > 255 { return false }
         n += 1 + p.Len()
-        if n > 65535 {
-            return false
-        }
+        if n > 65535 { return false }
     }
     return true
 }
@@ -314,14 +292,10 @@ ParseKeySharesClient(data: []u8): Protocol![]u8 from data {
         var t := KeyShares(c: Cursor.New(list))
         for _ in 0..count {
             prev := try t.Next() else fail Protocol
-            if prev.group == e.group {
-                fail Protocol
-            }
+            if prev.group == e.group { fail Protocol }
         }
         count += 1
-        if count > 64 {
-            fail Protocol
-        }
+        if count > 64 { fail Protocol }
     }
     return list
 }
@@ -334,9 +308,7 @@ struct KeyShares {
 // KeyShares.Next is the next KeyShareEntry (RFC 8446 4.2.8), none at the
 // end.
 KeyShares.Next(mut self): Protocol!?(group: u16, key: []u8) from self.c.b {
-    if self.c.Left() == 0 {
-        return none
-    }
+    if self.c.Left() == 0 { return none }
     group := try self.c.U16()
     key := try self.c.Vec16(1, 65535)
     return some((group, key))

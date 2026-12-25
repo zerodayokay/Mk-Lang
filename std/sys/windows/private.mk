@@ -93,9 +93,7 @@ SidBytes(p: *u8): int {
 // the token's owner is the Administrators for an elevated program, and the
 // same person without elevation is not one of them. O(1) system calls.
 UserSid(out: mut [68]u8): int {
-    if !LazyPresent(OpenProcessToken) || !LazyPresent(GetTokenInformation) {
-        return 0
-    }
+    if !LazyPresent(OpenProcessToken) || !LazyPresent(GetTokenInformation) { return 0 }
     var b: [16]u64 = [0; 16]
     var token: uint = 0
     var need: u32 = 0
@@ -106,9 +104,7 @@ UserSid(out: mut [68]u8): int {
         q := raw.PtrCast[u64, u8](raw.DataMut(mut b))
         ok := GetTokenInformation(token, TokenUserClass, q, 128, raw.OfMut(mut need)) != 0
         _ = CloseHandle(token)
-        if !ok {
-            return 0
-        }
+        if !ok { return 0 }
         sid := raw.FromAddr[u8](Trunc[uint](b[0]))
         n := SidBytes(sid)
         for i in 0..n {
@@ -164,9 +160,7 @@ OwnRights(me: []u8, b: mut [32]u64) {
 
 SameSid(a: []u8, b: []u8): bool {
     for i, x in a {
-        if i >= b.Len() || x != b[i] {
-            return false
-        }
+        if i >= b.Len() || x != b[i] { return false }
     }
     return a.Len() == b.Len()
 }
@@ -185,14 +179,10 @@ Trusted(p: *u8, me: []u8): bool {
         if sid[2] != 0 || sid[3] != 0 || sid[4] != 0 || sid[5] != 0 || sid[6] != 0 || n < 12 {
             return false
         }
-        if sid[7] == 3 {
-            return n == 12 && (Get32(p, 8) == 0 || Get32(p, 8) == 4)
-        }
+        if sid[7] == 3 { return n == 12 && (Get32(p, 8) == 0 || Get32(p, 8) == 4) }
         if sid[7] == 5 && n == 32 {
             for i, x in SidInstaller {
-                if Get32(p, 8 + 4 * i) != x {
-                    return false
-                }
+                if Get32(p, 8 + 4 * i) != x { return false }
             }
             return true
         }
@@ -204,18 +194,12 @@ Trusted(p: *u8, me: []u8): bool {
 // when its owner is not Trusted, Unknown when it names none or none that is
 // whole.
 OwnerIn(p: *u8, size: int, me: []u8): i64 {
-    if size < 20 {
-        return core.IoOwnerUnknown
-    }
+    if size < 20 { return core.IoOwnerUnknown }
     owner := int(Get32(p, 4))
-    if owner < 20 || owner + 8 > size {
-        return core.IoOwnerUnknown
-    }
+    if owner < 20 || owner + 8 > size { return core.IoOwnerUnknown }
     unsafe "the offset is checked against size before it is read" {
         o := raw.Offset(p, owner)
-        if owner + SidBytes(o) > size {
-            return core.IoOwnerUnknown
-        }
+        if owner + SidBytes(o) > size { return core.IoOwnerUnknown }
         return if Trusted(o, me) { core.IoOwnerOwn } else { core.IoOwnerAnother }
     }
 }
@@ -226,35 +210,23 @@ OwnerIn(p: *u8, size: int, me: []u8): i64 {
 // open. An entry that denies something is not counted. With inherited the
 // entries count that only what is made inside will get.
 OthersRights(p: *u8, size: int, me: []u8, inherited: bool): i64 {
-    if size < 20 {
-        return -1
-    }
+    if size < 20 { return -1 }
     dacl := int(Get32(p, 16))
-    if (Get16(p, 2) & RightsPresent) == 0 || dacl == 0 {
-        return i64(RightsAll)
-    }
-    if dacl + 8 > size {
-        return -1
-    }
+    if (Get16(p, 2) & RightsPresent) == 0 || dacl == 0 { return i64(RightsAll) }
+    if dacl + 8 > size { return -1 }
     unsafe "each offset is checked against size before it is read" {
         var rights: u32 = 0
         var at := dacl + 8
         for _ in 0..int(Get16(p, dacl + 4)) {
-            if at + 16 > size {
-                return -1
-            }
+            if at + 16 > size { return -1 }
             kind := raw.Read(raw.Offset(p, at))
             flags := raw.Read(raw.Offset(p, at + 1))
             n := int(Get16(p, at + 2))
             // ACCESS_ALLOWED and ACCESS_DENIED, and both with a condition.
             allows := kind == 0 || kind == 9
-            if (!allows && kind != 1 && kind != 10) || n < 16 || at + n > size {
-                return -1
-            }
+            if (!allows && kind != 1 && kind != 10) || n < 16 || at + n > size { return -1 }
             sid := raw.Offset(p, at + 8)
-            if 8 + SidBytes(sid) > n {
-                return -1
-            }
+            if 8 + SidBytes(sid) > n { return -1 }
             if allows && (inherited || (flags & AceInheritOnly) == 0) && !Trusted(sid, me) {
                 rights |= Get32(p, at + 4)
             }
@@ -349,9 +321,7 @@ OnShare(h: uint): bool {
 /// O(1) system calls; the path converts as MakeDir's.
 export MakePrivateDir(p: []u8): OsResult {
     r := HoldPrivateDir(p)
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     _ = Close(Trunc[uint](r.value))
     return Ok(0)
 }
@@ -364,15 +334,11 @@ export MakePrivateDir(p: []u8): OsResult {
 export HoldPrivateDir(p: []u8): OsResult {
     var sid: [68]u8 = [0; 68]
     n := UserSid(mut sid)
-    if n == 0 || !LazyPresent(GetKernelObjectSecurity) {
-        return FailWith(core.SysErr.Unsupported)
-    }
+    if n == 0 || !LazyPresent(GetKernelObjectSecurity) { return FailWith(core.SysErr.Unsupported) }
     me := sid[0..n]
     var small: [1024]u16 = [0; 1024]
     w := WidePath(PathOf(p), mut small)
-    if w.err != core.SysErr.None {
-        return FailWith(w.err)
-    }
+    if w.err != core.SysErr.None { return FailWith(w.err) }
     var rights: [32]u64 = [0; 32]
     OwnRights(me, mut rights)
     var r := Ok(0)
@@ -414,9 +380,7 @@ export HoldPrivateDir(p: []u8): OsResult {
 export HoldDir(p: []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(PathOf(p), mut small)
-    if w.err != core.SysErr.None {
-        return FailWith(w.err)
-    }
+    if w.err != core.SysErr.None { return FailWith(w.err) }
     r := OpenAsking(w.p, FileListDirectory | FileReadAttributes, HoldShare, FlagBackupSemantics)
     FreePath(w)
     if r.err == core.SysErr.None && TagOf(Trunc[uint](r.value)) != core.IoKindDir {
@@ -434,14 +398,10 @@ OpenAsking(p: *u16, access: u32, share: u32, flags: u32): OsResult {
     for more in [ReadControlAccess, 0] {
         unsafe "kernel32; p is NUL-terminated" {
             h := CreateFileW(p, access | more, share, raw.Null[u8](), OpenExisting, flags, 0)
-            if h != InvalidHandle {
-                return Ok(Trunc[i64](h))
-            }
+            if h != InvalidHandle { return Ok(Trunc[i64](h)) }
             r = LastCall()
         }
-        if r.err != core.SysErr.Denied {
-            break
-        }
+        if r.err != core.SysErr.Denied { break }
     }
     return r
 }
@@ -454,17 +414,13 @@ OpenAsking(p: *u16, access: u32, share: u32, flags: u32): OsResult {
 /// O(1) system calls; the path converts as RemoveAt's.
 export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
     var small: [1024]u16 = [0; 1024]
-    if !NameAt(name, true) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !NameAt(name, true) { return FailWith(core.SysErr.InvalidPath) }
     units := Wide(PathOf(name), mut small) - 1
     if units < 0 || !SameWhenPlain(raw.Data(&small), units, 0) {
         return FailWith(core.SysErr.InvalidPath)
     }
     path := AtPath(dir, "".AsBytes(), name, mut small)
-    if path.err != core.SysErr.None {
-        return FailWith(path.err)
-    }
+    if path.err != core.SysErr.None { return FailWith(path.err) }
     r := OpenAsking(
         path.p,
         FileReadAttributes,
@@ -472,9 +428,7 @@ export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
         FlagBackupSemantics | FlagOpenReparsePoint,
     )
     FreePath(path)
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     h := Trunc[uint](r.value)
     w.a = i64(TagOf(h))
     w.d = NamesOf(h)
@@ -489,9 +443,7 @@ NamesOf(h: uint): i64 {
     var info: [3]u64 = [0; 3]
     unsafe "kernel32; info holds a FILE_STANDARD_INFO of 24 bytes" {
         b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
-        if GetFileInformationByHandleEx(h, InfoStandard, b, 24) == 0 {
-            return 0
-        }
+        if GetFileInformationByHandleEx(h, InfoStandard, b, 24) == 0 { return 0 }
         return i64(Get32(b, 16))
     }
 }
@@ -510,9 +462,7 @@ NamesOf(h: uint): i64 {
 export OthersAt(p: []u8, above: bool): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(PathOf(p), mut small)
-    if w.err != core.SysErr.None {
-        return FailWith(w.err)
-    }
+    if w.err != core.SysErr.None { return FailWith(w.err) }
     var h := InvalidHandle
     unsafe "kernel32; w.p is NUL-terminated" {
         h = CreateFileW(

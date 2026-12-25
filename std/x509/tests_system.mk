@@ -243,9 +243,7 @@ test "SystemPool-Cell CellPool's refused copy fails OutOfMemory, frees the arena
 // the block fails at the first Same below in dev and release even
 // without KeptInBlock. O(depth * n).
 SpChurn(h: &Heap, depth: int, n: int) {
-    if depth == 0 {
-        return
-    }
+    if depth == 0 { return }
     var x := Arena.New(h).Must()
     for _ in 0..n {
         s := x.Slice[u8](24).Must()

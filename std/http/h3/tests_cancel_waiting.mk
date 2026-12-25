@@ -121,9 +121,7 @@ CwPeerReadReset(io: Io, peer: &net.Mux, ps: &net.MuxStream): bool {
                 _ { return false }
             }
         }) else return false
-        if n == 0 {
-            return false
-        }
+        if n == 0 { return false }
     }
 }
 

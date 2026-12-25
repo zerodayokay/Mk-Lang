@@ -204,9 +204,7 @@ export QuicClient[T: QuicTransport](
                 Canceled { true }
                 _ { false }
             }
-            if task.LimitHit(&s, canceled) {
-                fail time.TimedOut
-            }
+            if task.LimitHit(&s, canceled) { fail time.TimedOut }
             if !w.no_alert && !no_alert {
                 code := AlertFor(&e, alert)
                 if code != 0 {
@@ -267,9 +265,7 @@ export QuicServer[T: QuicTransport](
                 Canceled { true }
                 _ { false }
             }
-            if task.LimitHit(&s, canceled) {
-                fail time.TimedOut
-            }
+            if task.LimitHit(&s, canceled) { fail time.TimedOut }
             if !w.no_alert && !no_alert {
                 code := AlertFor(&e, alert)
                 if code != 0 {
@@ -291,29 +287,19 @@ export QuicServer[T: QuicTransport](
 /// Alert(unexpected_message) (CRYPTO_ERROR 0x010a) on KeyUpdate (6) or any
 /// other message. O(buf.Len()); allocates nothing.
 export QuicPostMessage(server: bool, buf: []u8): Alert|Protocol!int {
-    if buf.Len() < 4 {
-        return 0
-    }
+    if buf.Len() < 4 { return 0 }
     ty := buf[0]
     len := (int(buf[1]) << 16) | (int(buf[2]) << 8) | int(buf[3])
     if ty == HsNewTicket && !server {
-        if len < 13 || len > 131337 {
-            fail Alert(code: AlertDecodeError)
-        }
-        if buf.Len() < 4 + len {
-            return 0
-        }
+        if len < 13 || len > 131337 { fail Alert(code: AlertDecodeError) }
+        if buf.Len() < 4 + len { return 0 }
         nt := ParseNewTicket(buf[4..4 + len]) else fail Alert(code: AlertDecodeError)
         ed := FindExt(nt.exts, ExtEarlyData) else fail Alert(code: AlertDecodeError)
-        if x := ed {
-            if x.Len() != 4 || x[0] != 0xff || x[1] != 0xff || x[2] != 0xff || x[3] != 0xff {
-                fail Protocol
-            }
+        if x := ed, x.Len() != 4 || x[0] != 0xff || x[1] != 0xff || x[2] != 0xff || x[3] != 0xff {
+            fail Protocol
         }
         return 4 + len
     }
-    if ty == HsCertificateRequest {
-        fail Protocol
-    }
+    if ty == HsCertificateRequest { fail Protocol }
     fail Alert(code: AlertUnexpectedMessage)
 }

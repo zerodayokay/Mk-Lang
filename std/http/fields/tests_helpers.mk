@@ -43,15 +43,11 @@ Same(b: []u8, s: str): bool {
 // PairsAre is whether got holds exactly the fields of want, a list of
 // "name: value" lines.
 PairsAre(got: &FieldBlock, want: []str): bool {
-    if got.Len() != want.Len() {
-        return false
-    }
+    if got.Len() != want.Len() { return false }
     for i, w in want {
         (after, before) := w.SplitOnce(": ") else return false
         f := got.Get(i)
-        if !Same(f.name, before) || !Same(f.value, after) {
-            return false
-        }
+        if !Same(f.name, before) || !Same(f.value, after) { return false }
     }
     return true
 }
@@ -59,21 +55,15 @@ PairsAre(got: &FieldBlock, want: []str): bool {
 // TableIs is whether t holds, newest first, the entries of want ("name:
 // value" lines) and has size size.
 TableIs(t: &Table, want: []str, size: int): bool {
-    if t.count != want.Len() || t.size != size {
-        return false
-    }
+    if t.count != want.Len() || t.size != size { return false }
     var buf: [256]u8 = [0; 256]
     for i, w in want {
         (after, before) := w.SplitOnce(": ") else return false
         abs := t.inserted - 1 - i
-        if !t.NameIs(abs, before.AsBytes()) || !t.ValueIs(abs, after.AsBytes()) {
-            return false
-        }
+        if !t.NameIs(abs, before.AsBytes()) || !t.ValueIs(abs, after.AsBytes()) { return false }
         n := t.NameLen(abs)
         t.CopyName(abs, mut buf[0..n])
-        if !Same(buf[0..n], before) {
-            return false
-        }
+        if !Same(buf[0..n], before) { return false }
     }
     return true
 }

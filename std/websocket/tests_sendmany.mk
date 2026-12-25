@@ -136,9 +136,7 @@ ReadToEnd(c: &net.Conn, io: Io, buf: mut []u8): net.Error!int {
     var got := 0
     for {
         k := try c.Read(io, mut buf[got..])
-        if k == 0 {
-            return got
-        }
+        if k == 0 { return got }
         got += k
     }
 }
@@ -338,9 +336,7 @@ test "a SendMany or SendFramed cancelled while it waits for the write lock sends
     msgs: [3][]u8 = ["x".AsBytes(), "y".AsBytes(), "z".AsBytes()]
     for client in [true, false] {
         for w in [Way.Many, Way.Framed] {
-            if client && w == Way.Framed {
-                continue
-            }
+            if client && w == Way.Framed { continue }
             count := Mutex[int].New(0)
             c := try SinkConn(sys.heap, &count, Never)
             ws := Wrap(sys.heap, c, client, &o, "".AsBytes()) else e {
@@ -403,9 +399,7 @@ test "SendMany and SendFramed interrupted at each write they make fail with Canc
     msgs := try Msgs(sys.arena, &sizes, 3)
     for client in [true, false] {
         for w in [Way.Many, Way.Framed] {
-            if client && w == Way.Framed {
-                continue
-            }
+            if client && w == Way.Framed { continue }
             (code, calls: want, ..) := try SentAt(sys, io, client, w, msgs, Never)
             Assert(code == -1 && want >= 4)
             var cuts := 0

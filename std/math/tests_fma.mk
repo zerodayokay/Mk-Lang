@@ -60,9 +60,7 @@ FmaNearTie(a: u64, b: u64, c: u64, d: u64, s1: int, s2: int): (x: f64, y: f64, z
 
 // FmaCase is input kind 0 to 8 from the random words a, b, c and d.
 FmaCase(kind: int, a: u64, b: u64, c: u64, d: u64): (x: f64, y: f64, z: f64) {
-    if kind == 0 {
-        return (x: FmaF64(a, -5, 5), y: FmaF64(b, -5, 5), z: FmaF64(c, -5, 5))
-    }
+    if kind == 0 { return (x: FmaF64(a, -5, 5), y: FmaF64(b, -5, 5), z: FmaF64(c, -5, 5)) }
     if kind == 1 {
         // Massive cancellation: z is -(x y) rounded, moved by up to 4 ulps.
         x := FmaF64(a, -60, 60)
@@ -129,9 +127,7 @@ FmaCase(kind: int, a: u64, b: u64, c: u64, d: u64): (x: f64, y: f64, z: f64) {
 // FmaHwBits is FmaHw's bits where the CPU has fma (the instruction,
 // called directly), else FmaSoft's.
 FmaHwBits(x: f64, y: f64, z: f64): u64 {
-    if !simd.Cpu().Has("fma") {
-        return FmaSoft(x, y, z).Bits()
-    }
+    if !simd.Cpu().Has("fma") { return FmaSoft(x, y, z).Bits() }
     var r := 0.0
     unsafe "Cpu() reports fma, which FmaHw's clause names" {
         r = FmaHw(x, y, z)

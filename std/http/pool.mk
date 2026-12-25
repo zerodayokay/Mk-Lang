@@ -129,18 +129,14 @@ struct Claim {
 // PoolTotal is the configured total pool capacity, clamped to 0..MaxPoolSlots.
 Client.PoolTotal(&self): int {
     raw_total := if self.limits.max_idle_total > 0 { self.limits.max_idle_total } else { self.limits.idle_connections }
-    if raw_total <= 0 {
-        return 0
-    }
+    if raw_total <= 0 { return 0 }
     return if raw_total > MaxPoolSlots { MaxPoolSlots } else { raw_total }
 }
 
 // PoolPerOrigin is the configured per-origin idle cap, clamped to 0..total.
 Client.PoolPerOrigin(&self, total: int): int {
     po := self.limits.max_idle_per_origin
-    if po <= 0 || po > total {
-        return total
-    }
+    if po <= 0 || po > total { return total }
     return po
 }
 
@@ -148,13 +144,9 @@ Client.PoolPerOrigin(&self, total: int): int {
 // allocating extra storage.
 Client.LoadedSlotCount(&self): int {
     total := self.PoolTotal()
-    if total <= MaxSlots {
-        return total
-    }
+    if total <= MaxSlots { return total }
     es := self.extra_slots.Load()
-    if raw.IsNull(es) {
-        return MaxSlots
-    }
+    if raw.IsNull(es) { return MaxSlots }
     avail := MaxSlots + ExtraSlotLen(es)
     return if total < avail { total } else { avail }
 }
@@ -163,9 +155,7 @@ Client.LoadedSlotCount(&self): int {
 // exceeds MaxSlots, falling back to MaxSlots on OutOfMemory.
 Client.ActiveSlotCount(&self): int {
     total := self.PoolTotal()
-    if total <= MaxSlots {
-        return total
-    }
+    if total <= MaxSlots { return total }
     var es := self.extra_slots.Load()
     if raw.IsNull(es) {
         want := total - MaxSlots
@@ -177,18 +167,14 @@ Client.ActiveSlotCount(&self): int {
             es = self.extra_slots.Load()
         }
     }
-    if raw.IsNull(es) {
-        return MaxSlots
-    }
+    if raw.IsNull(es) { return MaxSlots }
     avail := MaxSlots + ExtraSlotLen(es)
     return if total < avail { total } else { avail }
 }
 
 // PoolSlotAt returns slot i (0..ActiveSlotCount) of the client's pool.
 Client.PoolSlotAt(&self, i: int): &Slot from self {
-    if i < MaxSlots {
-        return SlotAt(&self.slots, i)
-    }
+    if i < MaxSlots { return SlotAt(&self.slots, i) }
     return ExtraSlotAt(self, self.extra_slots.Load(), i - MaxSlots)
 }
 
@@ -198,9 +184,7 @@ const OriginFnvOffset: u64 = 14695981039346656037
 const OriginFnvPrime: u64 = 1099511628211
 
 OriginHash(k: &Origin): u64 {
-    if k.n <= 0 {
-        return 0
-    }
+    if k.n <= 0 { return 0 }
     var h := OriginFnvOffset
     for i in 0..k.n {
         h = (h ^ u64(k.b[i])) *% OriginFnvPrime
@@ -215,9 +199,7 @@ OriginHash(k: &Origin): u64 {
 // past the limit are closed when inspected.
 Client.Claim(&self, io: Io, key: Origin, reuse: bool): Claim {
     n := self.ActiveSlotCount()
-    if key.n < 0 || n <= 0 {
-        return Claim(slot: -1, reused: false)
-    }
+    if key.n < 0 || n <= 0 { return Claim(slot: -1, reused: false) }
     kh := OriginHash(&key)
     now := time.Now(io)
     pg := self.pool_lock.Lock(io.NoCancel()) else {
@@ -229,9 +211,7 @@ Client.Claim(&self, io: Io, key: Origin, reuse: bool): Claim {
     var other := -1
     for i in 0..scan {
         s := self.PoolSlotAt(i)
-        if s.busy.Load() != 0 {
-            continue
-        }
+        if s.busy.Load() != 0 { continue }
         if s.has_conn.Load() == 0 {
             if empty < 0 {
                 empty = i
@@ -305,9 +285,7 @@ Client.Claim(&self, io: Io, key: Origin, reuse: bool): Claim {
 // so it is used before a new connection is dialled.
 Client.ClaimIdle(&self, io: Io, key: Origin): int {
     n := self.LoadedSlotCount()
-    if key.n < 0 || n <= 0 {
-        return -1
-    }
+    if key.n < 0 || n <= 0 { return -1 }
     kh := OriginHash(&key)
     now := time.Now(io)
     pg := self.pool_lock.Lock(io.NoCancel()) else {
@@ -317,9 +295,7 @@ Client.ClaimIdle(&self, io: Io, key: Origin): int {
     scan := if hw < n { hw } else { n }
     for i in 0..scan {
         s := self.PoolSlotAt(i)
-        if s.busy.Load() != 0 || s.has_conn.Load() == 0 || s.key_hash.Load() != kh {
-            continue
-        }
+        if s.busy.Load() != 0 || s.has_conn.Load() == 0 || s.key_hash.Load() != kh { continue }
         mine: bool
         {
             g := s.st.Lock(io.NoCancel()) else {
@@ -369,9 +345,7 @@ Release(s: &Slot, io: Io, keep: bool): ?net.Conn {
 // ReleaseTo ends a request's hold on slot s in client c, enforcing
 // max_idle_per_origin when keeping the connection for reuse.
 ReleaseTo(c: &Client, s: &Slot, io: Io, keep: bool): ?net.Conn {
-    if !keep {
-        return Release(s, io, false)
-    }
+    if !keep { return Release(s, io, false) }
     total := c.PoolTotal()
     per_origin := c.PoolPerOrigin(total)
     if per_origin > 0 && per_origin >= total {

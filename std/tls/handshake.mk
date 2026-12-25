@@ -82,9 +82,7 @@ BadNoAlert(no_alert: mut bool): Protocol!void {
 // Hs.Room makes room for n more bytes, growing the buffer on the arena;
 // the bounds of Next keep n within one message and one record.
 Hs.Room(mut self, n: int): OutOfMemory!void {
-    if self.have + n <= self.buf.Len() {
-        return
-    }
+    if self.have + n <= self.buf.Len() { return }
     var size := self.buf.Len() * 2
     if size < self.have + n {
         size = self.have + n
@@ -131,9 +129,7 @@ Hs.NextOf[W: Wire](mut self, w: mut W, io: Io, want: int): Error!(ty: u8, n: int
             if want >= 0 && int(self.buf[0]) != want {
                 try Bad(mut self.alert, AlertUnexpectedMessage)
             }
-            if self.have >= 4 + len {
-                return (ty: self.buf[0], n: 4 + len)
-            }
+            if self.have >= 4 + len { return (ty: self.buf[0], n: 4 + len) }
         }
         try w.Feed(mut self, io)
     }
@@ -237,9 +233,7 @@ IsIpLiteral(host: str): bool {
     b := host.AsBytes()
     var dots := 0
     for x in b {
-        if x == b':' {
-            return true
-        }
+        if x == b':' { return true }
         if x == b'.' {
             dots += 1
         } else if x < b'0' || x > b'9' {
@@ -550,9 +544,7 @@ CheckEncryptedExtensionsWith(
     var chosen: []u8 = exts[0..0]
     var params: ?[]u8 = none
     for x := try it.Next() {
-        if x.ty == ExtServerName && m.sni.Len() > 0 && x.data.Len() == 0 {
-            continue
-        }
+        if x.ty == ExtServerName && m.sni.Len() > 0 && x.data.Len() == 0 { continue }
         if x.ty == ExtSupportedGroups {
             _ = try ParseGroups(x.data)
             continue

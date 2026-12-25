@@ -51,12 +51,8 @@ const LastClock: i64 = 0x7FFF_FFFF_FFFF_FFFE
 TermCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
     unsafe "a is the caller's record, live until the call entry returns; p and out are its caller's slices" {
         op := (*a).op
-        if op == core.IoOpTermOpen {
-            return some(CallTermOpen(io))
-        }
-        if op == core.IoOpReady {
-            return some(TermReady(io, (*a).h))
-        }
+        if op == core.IoOpTermOpen { return some(CallTermOpen(io)) }
+        if op == core.IoOpReady { return some(TermReady(io, (*a).h)) }
         if op == core.IoOpTermRead {
             return some(CallTermRead(io, (*a).h, raw.SliceMut((*a).out, (*a).outn)))
         }
@@ -69,9 +65,7 @@ TermCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
                 raw.SliceMut((*a).out, (*a).outn),
             ))
         }
-        if op == core.IoOpTermSize && (*a).w.a == -1 {
-            return some(CallTermSize(io, a))
-        }
+        if op == core.IoOpTermSize && (*a).w.a == -1 { return some(CallTermSize(io, a)) }
     }
     return none
 }
@@ -87,9 +81,7 @@ TermSide(w: &World, h: uint): int {
 // terminal stays, with its queued input, for a later Open.
 TermClose(w: mut World, h: uint): bool {
     i := FindHand(&w, h, HTerm)
-    if i < 0 {
-        return false
-    }
+    if i < 0 { return false }
     DropHand(w, i)
     return true
 }
@@ -99,9 +91,7 @@ TermClose(w: mut World, h: uint): bool {
 CallTermOpen(io: Io): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     w := WorldOf(&e)
     var r := Fail(core.SysErr.Other)
     hi := NewHand(w, HTerm, 0, false)
@@ -133,9 +123,7 @@ ModeBytes(): int {
 CallTermMode(io: Io, h: uint, mode: i64, saved: []u8, old: mut []u8): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     w := WorldOf(&e)
     r := if TermSide(
         &w,
@@ -150,9 +138,7 @@ SetTermMode(w: mut World, mode: i64, saved: []u8, old: mut []u8): core.IoResult 
     n := ModeBytes()
     var next: u8 = 0
     if mode == core.IoTermSaved {
-        if saved.Len() != n || saved[0] > 2 {
-            return Fail(core.SysErr.Other)
-        }
+        if saved.Len() != n || saved[0] > 2 { return Fail(core.SysErr.Other) }
         next = saved[0]
     } else if mode == core.IoTermRaw || mode == core.IoTermNoEcho {
         next = Trunc[u8](mode)
@@ -161,9 +147,7 @@ SetTermMode(w: mut World, mode: i64, saved: []u8, old: mut []u8): core.IoResult 
     } else {
         return Fail(core.SysErr.Other)
     }
-    if old.Len() < n {
-        return Fail(core.SysErr.Other)
-    }
+    if old.Len() < n { return Fail(core.SysErr.Other) }
     old[0] = w.tmode
     for i in 1..n {
         old[i] = 0
@@ -177,9 +161,7 @@ SetTermMode(w: mut World, mode: i64, saved: []u8, old: mut []u8): core.IoResult 
 CallTermSize(io: Io, a: *core.IoCallArgs): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     var r := Fail(core.SysErr.Closed)
     unsafe "a is the caller's live record" {
         if TermSide(&WorldOf(&e), (*a).h) >= 0 {
@@ -196,15 +178,11 @@ CallTermSize(io: Io, a: *core.IoCallArgs): core.IoResult {
 // when input has arrived (the clock never reads 0), the clock of the next
 // arrival, or -1 when nothing is queued.
 TermDue(w: &World): i64 {
-    if Arrived(&w.term, w.clock) > 0 {
-        return 0
-    }
+    if Arrived(&w.term, w.clock) > 0 { return 0 }
     // Compact keeps only the marks of bytes not yet taken, in order.
     for k in 0..w.term.marks.Len() {
         m := w.term.marks.Get(k)
-        if m.end > w.term.head && m.at > w.clock {
-            return m.at
-        }
+        if m.end > w.term.head && m.at > w.clock { return m.at }
     }
     return -1
 }
@@ -220,14 +198,10 @@ TermDue(w: &World): i64 {
 // the wait is a deadlock, Canceled (main alone: at the earliest armed
 // deadline, which fires, MainAloneCut). Closed when h is not the input.
 TermReady(io: Io, h: uint): core.IoResult {
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     if TermSide(&WorldOf(&e), h) != 0 {
         Leave(&e)
         return Fail(core.SysErr.Closed)
@@ -252,9 +226,7 @@ TermReady(io: Io, h: uint): core.IoResult {
             // Asked again from the top when it returns: the run's last task
             // may have ended meanwhile, leaving main alone.
             st := MainWait(io, mut e, at)
-            if !e.ok {
-                return Dead()
-            }
+            if !e.ok { return Dead() }
             if Halted(io) || st != core.SysErr.None {
                 MainAloneCut(WorldOf(&e))
                 Leave(&e)
@@ -283,9 +255,7 @@ TermReady(io: Io, h: uint): core.IoResult {
 CallTermRead(io: Io, h: uint, out: mut []u8): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     w := WorldOf(&e)
     r := if TermSide(
         &w,
@@ -300,9 +270,7 @@ CallTermRead(io: Io, h: uint, out: mut []u8): core.IoResult {
 // and only whole ones are taken; an out shorter than one is Other, as
 // natively.
 TakeInput(w: mut World, out: mut []u8, records: bool): core.IoResult {
-    if records && out.Len() < KeyRecord {
-        return Fail(core.SysErr.Other)
-    }
+    if records && out.Len() < KeyRecord { return Fail(core.SysErr.Other) }
     var n := Arrived(&w.term, w.clock)
     if n > out.Len() {
         n = out.Len()
@@ -332,41 +300,29 @@ TakeInput(w: mut World, out: mut []u8, records: bool): core.IoResult {
 export Sim.TermInput(mut self, data: []u8, after: time.Duration): OutOfMemory!void {
     io := self.Io()
     var e := Enter(io)
-    if !e.ok {
-        fail OutOfMemory
-    }
+    if !e.ok { fail OutOfMemory }
     w := WorldOf(&e)
     ok := QueueInput(w, data, after.Nanos(), Target.os == core.Os.Windows)
     // A reader waiting with nothing queued waits for this.
     WakeNet(w)
     Settle(io, mut e)
     Leave(&e)
-    if !ok {
-        fail OutOfMemory
-    }
+    if !ok { fail OutOfMemory }
 }
 
 // QueueInput appends data to the terminal's input, arriving nanos from
 // now and never before earlier input; as KEY_EVENT records when records.
 // False when memory runs out, with nothing queued.
 QueueInput(w: mut World, data: []u8, nanos: i64, records: bool): bool {
-    if data.Len() == 0 {
-        return true
-    }
+    if data.Len() == 0 { return true }
     base := w.term.data.Len()
-    if !w.term.marks.Reserve(w.term.marks.Len() + 1) {
-        return false
-    }
+    if !w.term.marks.Reserve(w.term.marks.Len() + 1) { return false }
     ok := if records { AppendKeys(
         mut w.term.data,
         data,
     ) } else { AppendBytes(mut w.term.data, data) }
-    if !ok {
-        return false
-    }
-    if w.term.data.Len() == base {
-        return true
-    }
+    if !ok { return false }
+    if w.term.data.Len() == base { return true }
     clock := w.clock
     var at := if nanos <= 0 { clock } else if nanos > LastClock - clock { LastClock } else { clock + nanos }
     if at < w.term.last {
@@ -424,9 +380,7 @@ PutKey(v: mut Vec[u8], u: u32) {
 // Standard's decoder).
 KeyScalar(b: []u8, i: int): (cp: u32, n: int) {
     c := b[i]
-    if c < 0x80 {
-        return (cp: u32(c), n: 1)
-    }
+    if c < 0x80 { return (cp: u32(c), n: 1) }
     var need := 0
     var lo: u8 = 0x80
     var hi: u8 = 0xBF
@@ -454,13 +408,9 @@ KeyScalar(b: []u8, i: int): (cp: u32, n: int) {
     // The lead's payload bits: 5, 4 or 3 by the sequence's length.
     var cp := u32(c) & (0x7F >> Trunc[u32](need + 1))
     for k in 1..need + 1 {
-        if i + k >= b.Len() {
-            return (cp: 0xFFFD, n: k)
-        }
+        if i + k >= b.Len() { return (cp: 0xFFFD, n: k) }
         d := b[i + k]
-        if d < lo || d > hi {
-            return (cp: 0xFFFD, n: k)
-        }
+        if d < lo || d > hi { return (cp: 0xFFFD, n: k) }
         // Only the second byte has a narrowed range.
         lo = 0x80
         hi = 0xBF

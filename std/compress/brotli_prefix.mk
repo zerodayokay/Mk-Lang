@@ -42,18 +42,14 @@ BReplicate(dst: mut []u32, off: int, idx: int, step: int, size: int, entry: u32)
 
 // BEnsurePool ensures s.pool has at least need additional slots past s.pool_used.
 BEnsurePool(s: mut BState, need: int): ReadError!void {
-    if s.pool_used + need <= s.pool_cap {
-        return
-    }
+    if s.pool_used + need <= s.pool_cap { return }
     var cap := if s.pool_cap == 0 { BInitialPoolCap } else { s.pool_cap }
     for cap < s.pool_used + need {
         cap = cap * 2
     }
     next := s.arena.Slice[u32](cap) else fail BSetErr(s, BBOom)
-    if old := &s.pool {
-        if s.pool_used > 0 {
-            (mut next[0..s.pool_used]).CopyFrom(old[0..s.pool_used])
-        }
+    if old := &s.pool, s.pool_used > 0 {
+        (mut next[0..s.pool_used]).CopyFrom(old[0..s.pool_used])
     }
     s.pool = some(next)
     s.pool_cap = cap
@@ -76,9 +72,7 @@ BPoolRep(s: mut BState, off: int, idx: int, step: int, size: int, entry: u32) {
 }
 
 BPoolGet(s: &BState, idx: int): u32 {
-    if p := &s.pool {
-        return p[idx]
-    }
+    if p := &s.pool { return p[idx] }
     return 0
 }
 
@@ -109,12 +103,8 @@ BBuildTable(s: mut BState, alpha: int, is_cl: bool): ReadError!BTree {
         }
         sym += 1
     }
-    if nz == 0 {
-        fail BSetErr(s, BBCorrupt)
-    }
-    if nz == 1 {
-        return BTree(off: 0, root_bits: 0, single: only_sym)
-    }
+    if nz == 0 { fail BSetErr(s, BBCorrupt) }
+    if nz == 1 { return BTree(off: 0, root_bits: 0, single: only_sym) }
     var code := 0
     var next_code: [16]int = [0; 16]
     var bits := 1
@@ -223,9 +213,7 @@ BBuildTable(s: mut BState, alpha: int, is_cl: bool): ReadError!BTree {
 }
 
 BLookupEntry(s: &BState, from_cl: bool, idx: int): u32 {
-    if from_cl {
-        return s.ts_cl_table[idx]
-    }
+    if from_cl { return s.ts_cl_table[idx] }
     return BPoolGet(s, idx)
 }
 
@@ -238,39 +226,27 @@ BDecodeTable(
     root_bits: int,
     single: int,
 ): ReadError!int {
-    if root_bits == 0 {
-        return single
-    }
+    if root_bits == 0 { return single }
     try BFillMin(s, r, 15)
     mask := (u64(1) << root_bits) - 1
     entry := BLookupEntry(&s, from_cl, off + Trunc[int](s.bb & mask))
     op := Trunc[int](entry & 0xFF)
-    if op == 0 {
-        fail BSetErr(s, BBCorrupt)
-    }
+    if op == 0 { fail BSetErr(s, BBCorrupt) }
     if op <= 15 {
-        if op > s.nb {
-            fail BSetErr(s, BBTruncated)
-        }
+        if op > s.nb { fail BSetErr(s, BBTruncated) }
         s.bb = s.bb >> op
         s.nb -= op
         return Trunc[int](entry >> 8)
     }
     sub_bits := op - 15
     sub_off := off + Trunc[int](entry >> 8)
-    if s.nb <= 8 {
-        fail BSetErr(s, BBTruncated)
-    }
+    if s.nb <= 8 { fail BSetErr(s, BBTruncated) }
     sub_mask := (u64(1) << sub_bits) - 1
     se := BLookupEntry(&s, from_cl, sub_off + Trunc[int]((s.bb >> 8) & sub_mask))
     sop := Trunc[int](se & 0xFF)
-    if sop == 0 {
-        fail BSetErr(s, BBCorrupt)
-    }
+    if sop == 0 { fail BSetErr(s, BBCorrupt) }
     tot := 8 + sop
-    if tot > s.nb {
-        fail BSetErr(s, BBTruncated)
-    }
+    if tot > s.nb { fail BSetErr(s, BBTruncated) }
     s.bb = s.bb >> tot
     s.nb -= tot
     return Trunc[int](se >> 8)
@@ -283,32 +259,22 @@ BDecodeSym(s: mut BState, r: mut Reader, t: BTree): ReadError!int {
 // BReadClVlc reads one code-length symbol length (0..5) per RFC 3.5 right-to-left table.
 BReadClVlc(s: mut BState, r: mut Reader): ReadError!int {
     try BFillMin(s, r, 4)
-    if s.nb < 2 {
-        fail BSetErr(s, BBTruncated)
-    }
+    if s.nb < 2 { fail BSetErr(s, BBTruncated) }
     b2 := Trunc[int](s.bb & 3)
     if b2 != 3 {
         s.bb = s.bb >> 2
         s.nb -= 2
-        if b2 == 0 {
-            return 0
-        }
-        if b2 == 2 {
-            return 3
-        }
+        if b2 == 0 { return 0 }
+        if b2 == 2 { return 3 }
         return 4
     }
-    if s.nb < 3 {
-        fail BSetErr(s, BBTruncated)
-    }
+    if s.nb < 3 { fail BSetErr(s, BBTruncated) }
     if (s.bb & 4) == 0 {
         s.bb = s.bb >> 3
         s.nb -= 3
         return 2
     }
-    if s.nb < 4 {
-        fail BSetErr(s, BBTruncated)
-    }
+    if s.nb < 4 { fail BSetErr(s, BBTruncated) }
     v := if (s.bb & 8) == 0 { 1 } else { 5 }
     s.bb = s.bb >> 4
     s.nb -= 4
@@ -353,14 +319,10 @@ BStepTree(s: mut BState, r: mut Reader): ReadError!?BTree {
         if s.ts_state == BTsSimpleSyms {
             for s.ts_sym_i < s.ts_nsym {
                 sym := try BReadBits(s, r, s.ts_alpha_bits)
-                if sym >= s.ts_alpha {
-                    fail BSetErr(s, BBCorrupt)
-                }
+                if sym >= s.ts_alpha { fail BSetErr(s, BBCorrupt) }
                 var k := 0
                 for k < s.ts_sym_i {
-                    if s.ts_syms[k] == sym {
-                        fail BSetErr(s, BBCorrupt)
-                    }
+                    if s.ts_syms[k] == sym { fail BSetErr(s, BBCorrupt) }
                     k += 1
                 }
                 s.ts_syms[s.ts_sym_i] = sym
@@ -423,9 +385,7 @@ BStepTree(s: mut BState, r: mut Reader): ReadError!?BTree {
                     s.ts_cl_nz += 1
                     s.ts_cl_last = cl_sym
                     s.ts_cl_space -= (32 >> v)
-                    if s.ts_cl_space < 0 {
-                        fail BSetErr(s, BBCorrupt)
-                    }
+                    if s.ts_cl_space < 0 { fail BSetErr(s, BBCorrupt) }
                 }
             }
             if s.ts_cl_nz == 0 || (s.ts_cl_nz >= 2 && s.ts_cl_space != 0) {
@@ -463,9 +423,7 @@ BStepTree(s: mut BState, r: mut Reader): ReadError!?BTree {
                         s.ts_prev_len = code
                         s.ts_nz += 1
                         s.ts_space -= (32768 >> code)
-                        if s.ts_space < 0 {
-                            fail BSetErr(s, BBCorrupt)
-                        }
+                        if s.ts_space < 0 { fail BSetErr(s, BBCorrupt) }
                     }
                 } else {
                     s.ts_pending = code
@@ -473,12 +431,8 @@ BStepTree(s: mut BState, r: mut Reader): ReadError!?BTree {
                     break
                 }
             }
-            if s.ts_state == BTsSymRepExtra {
-                continue
-            }
-            if s.ts_nz < 2 || s.ts_space != 0 {
-                fail BSetErr(s, BBCorrupt)
-            }
+            if s.ts_state == BTsSymRepExtra { continue }
+            if s.ts_nz < 2 || s.ts_space != 0 { fail BSetErr(s, BBCorrupt) }
             t := try BBuildTable(s, s.ts_alpha, false)
             s.ts_state = BTsIdle
             return some(t)
@@ -491,18 +445,14 @@ BStepTree(s: mut BState, r: mut Reader): ReadError!?BTree {
                 delta := nr - old
                 s.ts_rep = nr
                 s.ts_rep_code = 16
-                if s.ts_sym + delta > s.ts_alpha {
-                    fail BSetErr(s, BBCorrupt)
-                }
+                if s.ts_sym + delta > s.ts_alpha { fail BSetErr(s, BBCorrupt) }
                 var j := 0
                 for j < delta {
                     s.ts_lens[s.ts_sym] = Trunc[u8](s.ts_prev_len)
                     s.ts_sym += 1
                     s.ts_nz += 1
                     s.ts_space -= (32768 >> s.ts_prev_len)
-                    if s.ts_space < 0 {
-                        fail BSetErr(s, BBCorrupt)
-                    }
+                    if s.ts_space < 0 { fail BSetErr(s, BBCorrupt) }
                     j += 1
                 }
             } else {
@@ -512,9 +462,7 @@ BStepTree(s: mut BState, r: mut Reader): ReadError!?BTree {
                 delta := nr - old
                 s.ts_rep = nr
                 s.ts_rep_code = 17
-                if s.ts_sym + delta > s.ts_alpha {
-                    fail BSetErr(s, BBCorrupt)
-                }
+                if s.ts_sym + delta > s.ts_alpha { fail BSetErr(s, BBCorrupt) }
                 s.ts_sym += delta
             }
             s.ts_state = BTsSymLens
@@ -561,13 +509,9 @@ BCmapSet(s: mut BState, is_dist: bool, idx: int, v: u8) {
 
 BCmapGet(s: &BState, is_dist: bool, idx: int): u8 {
     if is_dist {
-        if cm := &s.cmap_d {
-            return cm[idx]
-        }
+        if cm := &s.cmap_d { return cm[idx] }
     } else {
-        if cm := &s.cmap_l {
-            return cm[idx]
-        }
+        if cm := &s.cmap_l { return cm[idx] }
     }
     return 0
 }
@@ -623,18 +567,14 @@ BStepCmap(s: mut BState, r: mut Reader, is_dist: bool): ReadError!bool {
                     s.cm_idx += 1
                 }
             }
-            if s.cm_state == BCmRleExtra {
-                continue
-            }
+            if s.cm_state == BCmRleExtra { continue }
             s.cm_state = BCmImtf
             continue
         }
         if s.cm_state == BCmRleExtra {
             extra := try BReadBits(s, r, s.cm_sym)
             reps := (1 << s.cm_sym) + extra
-            if s.cm_idx + reps > s.cm_size {
-                fail BSetErr(s, BBCorrupt)
-            }
+            if s.cm_idx + reps > s.cm_size { fail BSetErr(s, BBCorrupt) }
             var j := 0
             for j < reps {
                 BCmapSet(s, is_dist, s.cm_idx, 0)

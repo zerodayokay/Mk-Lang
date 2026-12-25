@@ -116,9 +116,7 @@ export HexEncodeKernel(dst: mut []u8, data: []u8): int {
     if dst.Len() < 2 * n {
         raw.Fail(2, "HexEncodeKernel: dst too short")
     }
-    if Target.os == Os.Freestanding {
-        return 0
-    }
+    if Target.os == Os.Freestanding { return 0 }
     var i := 0
     if n >= 64 {
         if simd.Cpu().Has("avx512bw") {
@@ -191,9 +189,7 @@ HexDecAvx512(dst: mut []u8, b: []u8): int cpu "avx512bw" {
             l1 := (c1 | s20) -% s61
             id1 := d1 < s10
             il1 := l1 < s6
-            if !((id0 | il0) & (id1 | il1)).All() {
-                break
-            }
+            if !((id0 | il0) & (id1 | il1)).All() { break }
             w0 := id0.Select(d0, l0 +% s10).Reinterpret[u16, 32]()
             w1 := id1.Select(d1, l1 +% s10).Reinterpret[u16, 32]()
             p0 := (((w0 & low_byte) << 4) | (w0 >> 8)).Reinterpret[u8, 64]()
@@ -229,9 +225,7 @@ HexDecAvx2(dst: mut []u8, b: []u8, o0: int): int cpu "avx2" {
             l1 := (c1 | s20) -% s61
             id1 := d1 < s10
             il1 := l1 < s6
-            if !((id0 | il0) & (id1 | il1)).All() {
-                break
-            }
+            if !((id0 | il0) & (id1 | il1)).All() { break }
             w0 := id0.Select(d0, l0 +% s10).Reinterpret[u16, 16]()
             w1 := id1.Select(d1, l1 +% s10).Reinterpret[u16, 16]()
             p0 := (((w0 & low_byte) << 4) | (w0 >> 8)).Reinterpret[u8, 32]()
@@ -267,9 +261,7 @@ HexDecBase(dst: mut []u8, b: []u8, o0: int): int {
             l1 := (c1 | s20) -% s61
             id1 := d1 < s10
             il1 := l1 < s6
-            if !((id0 | il0) & (id1 | il1)).All() {
-                break
-            }
+            if !((id0 | il0) & (id1 | il1)).All() { break }
             w0 := id0.Select(d0, l0 +% s10).Reinterpret[u16, 8]()
             w1 := id1.Select(d1, l1 +% s10).Reinterpret[u16, 8]()
             p0 := (((w0 & low_byte) << 4) | (w0 >> 8)).Reinterpret[u8, 16]()
@@ -284,9 +276,7 @@ HexDecBase(dst: mut []u8, b: []u8, o0: int): int {
 /// Decodes valid SIMD hex blocks of b into dst using AVX-512BW, AVX2, or
 /// baseline 128-bit SIMD, returning the number of bytes written.
 export HexDecodeKernel(dst: mut []u8, b: []u8): int {
-    if Target.os == Os.Freestanding {
-        return 0
-    }
+    if Target.os == Os.Freestanding { return 0 }
     var o := 0
     n := b.Len()
     m := dst.Len()

@@ -34,9 +34,7 @@ ShmAppendDec(buf: mut [32]u8, start: int, v: u64): int {
         d[n] = Trunc[u8](48 + (x % 10))
         n += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     var idx := start
     for i in 0..n {
@@ -63,9 +61,7 @@ ShmFormatName(buf: mut [32]u8, pid: u64, seq: u64) {
 /// VmShmCreate creates a POSIX shm object of size bytes, unlinks its name right
 /// away, truncates to size, and maps it MAP_SHARED.
 export VmShmCreate(size: int): VmShm {
-    if size <= 0 {
-        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22)
-    }
+    if size <= 0 { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22) }
     var name: [32]u8 = [0; 32]
     unsafe "libSystem shm_open + shm_unlink + ftruncate + mmap(MAP_SHARED)" {
         pid := Trunc[u64](getpid())
@@ -74,17 +70,11 @@ export VmShmCreate(size: int): VmShm {
             seq := ShmSeq.Add(1)
             ShmFormatName(mut name, pid, seq)
             fd = shm_open(raw.Data(&name), ORdWr | OCreat | OExcl, i32(0o600))
-            if fd >= 0 {
-                break
-            }
+            if fd >= 0 { break }
             e := Errno()
-            if e != ShmEexist {
-                return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: e)
-            }
+            if e != ShmEexist { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: e) }
         }
-        if fd < 0 {
-            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: ShmEexist)
-        }
+        if fd < 0 { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: ShmEexist) }
         _ = shm_unlink(raw.Data(&name))
         _ = fcntl(fd, UxFSetFd, UxFdCloExec)
         if ftruncate(fd, i64(size)) != 0 {
@@ -105,18 +95,14 @@ export VmShmCreate(size: int): VmShm {
 /// VmShmAdopt queries the shm descriptor's size via fstat, sets FD_CLOEXEC,
 /// and maps it MAP_SHARED.
 export VmShmAdopt(handle: uint): VmShm {
-    if handle > 0x7FFF_FFFF {
-        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22)
-    }
+    if handle > 0x7FFF_FFFF { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22) }
     var st: [18]u64 = [0; 18]
     unsafe "libSystem fstat + mmap(MAP_SHARED) on caller shm fd" {
         if StatFd(handle, mut st) != 0 {
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: Errno())
         }
         sz := Cast[i64](st[12]) // StSize = 96 in Darwin struct stat
-        if sz <= 0 {
-            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22)
-        }
+        if sz <= 0 { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22) }
         fd := Trunc[i32](handle)
         p := mmap(raw.Null[u8](), Trunc[uint](sz), ProtRW, ShmMapShared, fd, 0)
         if raw.Addr(p) == 0xFFFF_FFFF_FFFF_FFFF || raw.IsNull(p) {
@@ -130,14 +116,10 @@ export VmShmAdopt(handle: uint): VmShm {
 
 /// VmShmDupFd duplicates fd with F_DUPFD_CLOEXEC for handle passing.
 export VmShmDupFd(handle: uint): OsResult {
-    if handle > 0x7FFF_FFFF {
-        return Fail(22)
-    }
+    if handle > 0x7FFF_FFFF { return Fail(22) }
     unsafe "libSystem fcntl F_DUPFD_CLOEXEC on valid caller fd" {
         d := fcntl(Trunc[i32](handle), PxFDupFdCloExec, 3)
-        if d < 0 {
-            return Fail(Errno())
-        }
+        if d < 0 { return Fail(Errno()) }
         return Ok(i64(d))
     }
 }
@@ -161,9 +143,7 @@ export VmShmCreateFile(path: str, size: int): VmShm {
         return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22)
     }
     var c: [1024]u8 = [0; 1024]
-    if !CPath(path, mut c) {
-        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 63)
-    }
+    if !CPath(path, mut c) { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 63) }
     r := OpenPath(&c, ORdWr | OCreat | OTrunc | OCloExec, i32(0o600))
     if r.err != core.SysErr.None {
         return VmShm(

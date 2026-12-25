@@ -151,9 +151,7 @@ export Client.Do(&self, a: &Arena, io: Io, req: &ClientRequest): Error!Exchange 
         // is a view of the reply, which holds self.
         dloc := a.Dup(loc) else return ex
         next := url.Parse(a, dloc, some(u)) else return ex
-        if next.Scheme() != "http" && next.Scheme() != "https" {
-            return ex
-        }
+        if next.Scheme() != "http" && next.Scheme() != "https" { return ex }
         if hop >= self.limits.redirects {
             ex.Abandon()
             fail TooManyRedirects
@@ -190,9 +188,7 @@ export Client.Fetch(&self, a: &Arena, io: Io, req: &ClientRequest): Error!Reply 
     defer sub.Free()
     var ex := try self.Do(&sub, io, req)
     onerr ex.Abandon()
-    if ExchangeOver(&ex, io, self.limits.body_bytes) {
-        fail TooLarge
-    }
+    if ExchangeOver(&ex, io, self.limits.body_bytes) { fail TooLarge }
     status := ex.status
     hs := try CopyHeaders(a, ex.headers)
     body := try ReadAllBody(a, io, mut ex, self.limits.body_bytes)
@@ -226,9 +222,7 @@ ReadAllBody(a: &Arena, io: Io, ex: mut Exchange, limit: i64): Error![]u8 from a 
                     try CancelCheck(io)
                     fail ReadError
                 }
-                if k > 0 {
-                    fail TooLarge
-                }
+                if k > 0 { fail TooLarge }
                 return b[0..n]
             }
             b = try GrowFor(a, b[0..n], lim - n)
@@ -237,9 +231,7 @@ ReadAllBody(a: &Arena, io: Io, ex: mut Exchange, limit: i64): Error![]u8 from a 
             try CancelCheck(io)
             fail ReadError
         }
-        if k == 0 {
-            return b[0..n]
-        }
+        if k == 0 { return b[0..n] }
         n += k
     }
 }
@@ -262,9 +254,7 @@ DrainBody(ex: mut Exchange) {
     var total := 0
     for total < 65536 {
         n := r.Read(mut buf) else return
-        if n == 0 {
-            return
-        }
+        if n == 0 { return }
         total += n
     }
 }
@@ -304,16 +294,10 @@ Client.Send(
 ): Error!Exchange from a, self {
     scheme := u.Scheme()
     https := scheme == "https"
-    if !https && scheme != "http" {
-        fail BadUrl
-    }
-    if !IsToken(method) {
-        fail BadUrl
-    }
+    if !https && scheme != "http" { fail BadUrl }
+    if !IsToken(method) { fail BadUrl }
     host := u.Hostname()
-    if host.Len() == 0 {
-        fail BadUrl
-    }
+    if host.Len() == 0 { fail BadUrl }
     var proxied := false
     if p := self.limits.proxy {
         try ProxyCheck(p)
@@ -341,9 +325,7 @@ Client.Send(
             return h3
         }
     }
-    if https && self.limits.secure.IsNone() {
-        fail NoSecureTransport
-    }
+    if https && self.limits.secure.IsNone() { fail NoSecureTransport }
     ex := if use_h2 {
         try self.SendH2(
             a,
@@ -576,9 +558,7 @@ Client.Exchange(
     if e := err {
         l.failed = true
         g.Unlock()
-        if expired {
-            fail time.TimedOut
-        }
+        if expired { fail time.TimedOut }
         fail e
     }
     h := hd else {
@@ -684,23 +664,15 @@ Decoder(ds: []compress.Content, hs: []Header): ?compress.Content from ds {
     var seen := false
     for h in hs {
         if EqFold(h.name, "content-encoding") {
-            if seen {
-                return none
-            }
+            if seen { return none }
             coding = TrimOws(h.value)
-            if coding.Len() == 0 {
-                return none
-            }
+            if coding.Len() == 0 { return none }
             seen = true
         }
     }
-    if !seen {
-        return none
-    }
+    if !seen { return none }
     for d in ds {
-        if EqFold(coding, d.name) {
-            return some(d)
-        }
+        if EqFold(coding, d.name) { return some(d) }
     }
     return none
 }
@@ -762,13 +734,13 @@ RequestHead(
     }
     try t.Push("\r\n")
     for h in headers {
-        if SkipOutHeader(h.name, strip, drop_body, tunnel, decoders.Len() > 0, false) {
-            continue
+        if SkipOutHeader(h.name, strip, drop_body, tunnel, decoders.Len() > 0, false) { continue }
+        try {
+            t.Push(h.name)
+            t.Push(": ")
+            t.Push(try CleanValue(a, h.value))
+            t.Push("\r\n")
         }
-        try t.Push(h.name)
-        try t.Push(": ")
-        try t.Push(try CleanValue(a, h.value))
-        try t.Push("\r\n")
     }
     if decoders.Len() > 0 {
         try t.Push("Accept-Encoding: ")
@@ -838,17 +810,13 @@ PushTarget(a: &Arena, t: mut Text, s: str, query: bool): OutOfMemory!void {
 // hex digits follow (CheckEscape's rule).
 TargetByte(b: []u8, i: int, query: bool): bool {
     c := b[i]
-    if c == 0x25 {
-        return i + 2 < b.Len() && HexVal(b[i + 1]) >= 0 && HexVal(b[i + 2]) >= 0
-    }
+    if c == 0x25 { return i + 2 < b.Len() && HexVal(b[i + 1]) >= 0 && HexVal(b[i + 2]) >= 0 }
     return IsPathByte(c) || query && c == 0x3F
 }
 
 // UpperHex is the upper-case hex digit of d, 0 to 15 (RFC 3986 2.1).
 UpperHex(d: int): u8 {
-    if d < 10 {
-        return Trunc[u8](0x30 + d)
-    }
+    if d < 10 { return Trunc[u8](0x30 + d) }
     return Trunc[u8](0x41 + d - 10)
 }
 
@@ -902,9 +870,7 @@ SkipOutHeader(
     h2: bool,
 ): bool {
     if h2 {
-        if EqFold(name, "proxy-connection") {
-            return true
-        }
+        if EqFold(name, "proxy-connection") { return true }
     } else if !IsToken(name) {
         return true
     }
@@ -925,14 +891,10 @@ OriginOf(scheme: str, host: str, port: int): Origin {
         d -= 1
         digits[d] = Trunc[u8](0x30 + x % 10)
         x = x / 10
-        if x == 0 || d == 0 {
-            break
-        }
+        if x == 0 || d == 0 { break }
     }
     need := scheme.Len() + 3 + host.Len() + 1 + (5 - d)
-    if need > MaxOrigin {
-        return o
-    }
+    if need > MaxOrigin { return o }
     var n := 0
     for part in [scheme.AsBytes(), "://".AsBytes(), host.AsBytes(), ":".AsBytes(), digits[d..5]] {
         (mut o.b[n..n + part.Len()]).CopyFrom(part)
@@ -944,13 +906,9 @@ OriginOf(scheme: str, host: str, port: int): Origin {
 
 // OriginEq: two keys that fit name the same origin.
 OriginEq(x: &Origin, y: &Origin): bool {
-    if x.n < 0 || x.n != y.n {
-        return false
-    }
+    if x.n < 0 || x.n != y.n { return false }
     for i in 0..x.n {
-        if x.b[i] != y.b[i] {
-            return false
-        }
+        if x.b[i] != y.b[i] { return false }
     }
     return true
 }
@@ -988,12 +946,8 @@ Connect(
         }
         none {}
     }
-    if expired {
-        fail time.TimedOut
-    }
-    if e := err {
-        fail e
-    }
+    if expired { fail time.TimedOut }
+    if e := err { fail e }
     fail Canceled
 }
 
@@ -1010,9 +964,7 @@ Open(
     https: bool,
 ): Error!?net.Conn from h {
     c := try Reach(lim, a, io, host, port, https, false)
-    if !https {
-        return some(c)
-    }
+    if !https { return some(c) }
     sec := lim.secure else {
         c.Abandon()
         fail NoSecureTransport
@@ -1034,11 +986,7 @@ Dial(
     for x in addrs.Items() {
         var ad := x
         ad.port = Trunc[u16](port)
-        if f := lim.allow {
-            if !f(&ad) {
-                continue
-            }
-        }
+        if f := lim.allow, !f(&ad) { continue }
         st := net.Dial(io, try a.Fmt("{ad}", (ad))) else e {
             match e {
                 Canceled {

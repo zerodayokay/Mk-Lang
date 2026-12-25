@@ -55,9 +55,7 @@ IsReader(arg: *u8) {
 // IsSlotOf is the index of the table entry holding id, -1 for none.
 IsSlotOf(id: u32): int {
     for k in 0..MadeSlots {
-        if MadeWord(k).Load() == id {
-            return k
-        }
+        if MadeWord(k).Load() == id { return k }
     }
     return -1
 }
@@ -66,9 +64,7 @@ IsSlotOf(id: u32): int {
 // the named thread and starts the reader once the named thread's entry no
 // longer holds its id.
 IsWindow(arg: *u8) {
-    if Is.ran.Add(1) != 0 {
-        return
-    }
+    if Is.ran.Add(1) != 0 { return }
     Is.xend.Store(1)
     k := Cast[int](Is.xslot.Load()) - 1
     xid := Trunc[u32](Is.xid.Load())

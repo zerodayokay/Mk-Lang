@@ -179,9 +179,7 @@ RsaMontParams(n_bytes: []u8, n: &[128]u64, l: int, rr: mut [128]u64): u64 {
 // of d. Returns false if input.Len() != k or input >= n.
 RsaPrivateOp(priv: &RsaPrivate, input: []u8, out: mut []u8): bool {
     k := priv.k
-    if k == 0 || input.Len() != k || out.Len() < k {
-        return false
-    }
+    if k == 0 || input.Len() != k || out.Len() < k { return false }
     l := (k + 7) / 8
     var n: [128]u64 = [0; 128]
     RsaFromBytes(priv.n[0..k], mut n, l)
@@ -241,9 +239,7 @@ RsaPrivateOp(priv: &RsaPrivate, input: []u8, out: mut []u8): bool {
 export RsaPrivate.New(modulus: []u8, exponent: u64, private_exponent: []u8): Error!RsaPrivate {
     pub := try RsaPublic.New(modulus, exponent)
     k := pub.n.Len()
-    if private_exponent.Len() == 0 {
-        fail BadKey
-    }
+    if private_exponent.Len() == 0 { fail BadKey }
     var n_arr: [RsaPrivMaxBytes]u8 = [0; RsaPrivMaxBytes]
     var d_arr: [RsaPrivMaxBytes]u8 = [0; RsaPrivMaxBytes]
     (mut n_arr[0..k]).CopyFrom(pub.n)
@@ -284,9 +280,7 @@ export RsaPrivate.New(modulus: []u8, exponent: u64, private_exponent: []u8): Err
 /// Returns the corresponding RsaPublic view borrowing self. Fails with BadKey
 /// after Wipe. O(1); allocates nothing.
 export RsaPrivate.Public(&self): Error!RsaPublic from self {
-    if self.k == 0 {
-        fail BadKey
-    }
+    if self.k == 0 { fail BadKey }
     return try RsaPublic.New(self.n[0..self.k], self.e)
 }
 
@@ -314,9 +308,7 @@ export RsaOaepEncrypt(
 ): Canceled|Error!int {
     k := public.n.Len()
     hl := HashLen(h)
-    if k < 2 * hl + 2 || plain.Len() > k - 2 * hl - 2 || out.Len() < k {
-        fail BadLength
-    }
+    if k < 2 * hl + 2 || plain.Len() > k - 2 * hl - 2 || out.Len() < k { fail BadLength }
     var seed: [64]u8 = [0; 64]
     try Random(io, mut seed[0..hl])
     var em: [1024]u8 = [0; 1024]
@@ -333,9 +325,7 @@ export RsaOaepEncrypt(
     ok := RsaPublicOp(public, em[0..k], mut out[0..k])
     Wipe(mut seed)
     Wipe(mut em[0..k])
-    if !ok {
-        fail BadKey
-    }
+    if !ok { fail BadKey }
     return k
 }
 
@@ -354,13 +344,9 @@ export RsaOaepDecrypt(
     out: mut []u8,
 ): Error!int {
     k := private.k
-    if k == 0 {
-        fail BadKey
-    }
+    if k == 0 { fail BadKey }
     hl := HashLen(h)
-    if k < 2 * hl + 2 || cipher.Len() != k {
-        fail BadLength
-    }
+    if k < 2 * hl + 2 || cipher.Len() != k { fail BadLength }
     var em: [1024]u8 = [0; 1024]
     if !RsaPrivateOp(private, cipher, mut em[0..k]) {
         Wipe(mut em[0..k])
@@ -428,19 +414,13 @@ export RsaPssSign(
     out: mut []u8,
 ): Canceled|Error!int {
     k := private.k
-    if k == 0 {
-        fail BadKey
-    }
+    if k == 0 { fail BadKey }
     hl := HashLen(h)
-    if digest.Len() != hl || out.Len() < k {
-        fail BadLength
-    }
+    if digest.Len() != hl || out.Len() < k { fail BadLength }
     embits := RsaBits(private.n[0..k]) - 1
     emlen := (embits + 7) / 8
     sl := hl
-    if emlen < hl + sl + 2 {
-        fail BadLength
-    }
+    if emlen < hl + sl + 2 { fail BadLength }
     var salt: [RsaPrivMaxHashBytes]u8 = [0; RsaPrivMaxHashBytes]
     try Random(io, mut salt[0..sl])
     var zeros: [RsaPssZeroPadBytes]u8 = [0; RsaPssZeroPadBytes]
@@ -462,9 +442,7 @@ export RsaPssSign(
     Wipe(mut salt)
     Wipe(mut hh)
     Wipe(mut m[0..k])
-    if !ok {
-        fail BadKey
-    }
+    if !ok { fail BadKey }
     return k
 }
 
@@ -474,14 +452,10 @@ export RsaPssSign(
 /// digest/output lengths. O(k^3) word ops; allocates nothing.
 export RsaPkcs1v15Sign(private: &RsaPrivate, h: HashKind, digest: []u8, out: mut []u8): Error!int {
     k := private.k
-    if k == 0 {
-        fail BadKey
-    }
+    if k == 0 { fail BadKey }
     hl := HashLen(h)
     t := RsaPkcs1PrefixBytes + hl
-    if digest.Len() != hl || k < t + RsaPkcs1MinOverhead || out.Len() < k {
-        fail BadLength
-    }
+    if digest.Len() != hl || k < t + RsaPkcs1MinOverhead || out.Len() < k { fail BadLength }
     var em: [RsaPrivMaxBytes]u8 = [0; RsaPrivMaxBytes]
     em[1] = RsaPkcs1BlockTypeSign
     for i in 2..k - t - 1 {
@@ -492,8 +466,6 @@ export RsaPkcs1v15Sign(private: &RsaPrivate, h: HashKind, digest: []u8, out: mut
     (mut em[k - hl..k]).CopyFrom(digest)
     ok := RsaPrivateOp(private, em[0..k], mut out[0..k])
     Wipe(mut em[0..k])
-    if !ok {
-        fail BadKey
-    }
+    if !ok { fail BadKey }
     return k
 }

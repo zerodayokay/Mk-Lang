@@ -92,9 +92,7 @@ export const KindSocket: u32 = 4
 /// from its record, not from an Io's answer.
 /// O(1); allocates nothing.
 export IsNativeSocket(h: uint): bool {
-    if h == 0 {
-        return false
-    }
+    if h == 0 { return false }
     unsafe "h is a runtime handle: every handle a safe program holds is a live record" {
         return (*Rec(h)).kind == KindSocket
     }
@@ -105,9 +103,7 @@ export IsNativeSocket(h: uint): bool {
 /// one HandleRec from the Heap.
 export NewHandle(os: uint, async: bool): uint {
     p := HeapAlloc(SizeOf[HandleRec](), AlignOf[HandleRec]())
-    if raw.IsNull(p) {
-        return 0
-    }
+    if raw.IsNull(p) { return 0 }
     unsafe "p is a fresh block of HandleRec's size" {
         r := raw.PtrCast[u8, HandleRec](p)
         raw.Write(r, HandleRec(
@@ -143,9 +139,7 @@ export const KindProcess: u32 = 6
 /// O(1); allocates one HandleRec and one sys.DirBlockBytes block from the Heap.
 export NewDirHandle(os: uint): uint {
     blk := NewDirBlock()
-    if raw.IsNull(blk) {
-        return 0
-    }
+    if raw.IsNull(blk) { return 0 }
     return DirHandleWith(os, blk)
 }
 
@@ -203,9 +197,7 @@ export struct ForeignOps {
 /// IsForeign: h is a live runtime handle another Io made (KindForeign),
 /// which no OS call may be given. O(1); allocates nothing.
 export IsForeign(h: uint): bool {
-    if h == 0 {
-        return false
-    }
+    if h == 0 { return false }
     unsafe "h is a live runtime handle" {
         return (*Rec(h)).kind == KindForeign
     }
@@ -228,9 +220,7 @@ FreeRec(r: *HandleRec) {
 /// O(1); allocates one HandleRec from the Heap.
 export NewSocketHandle(os: uint, family: u16): uint {
     p := HeapAlloc(SizeOf[HandleRec](), AlignOf[HandleRec]())
-    if raw.IsNull(p) {
-        return 0
-    }
+    if raw.IsNull(p) { return 0 }
     unsafe "p is a fresh block of HandleRec's size" {
         r := raw.PtrCast[u8, HandleRec](p)
         raw.Write(r, HandleRec(
@@ -262,9 +252,7 @@ export const KindWatch: u32 = 9
 /// O(1); allocates one HandleRec from the Heap.
 export NewWatchHandle(state: uint, wait_h: uint): uint {
     p := HeapAlloc(SizeOf[HandleRec](), AlignOf[HandleRec]())
-    if raw.IsNull(p) {
-        return 0
-    }
+    if raw.IsNull(p) { return 0 }
     unsafe "p is a fresh block of HandleRec's size" {
         r := raw.PtrCast[u8, HandleRec](p)
         raw.Write(r, HandleRec(
@@ -289,9 +277,7 @@ export const KindPipe: u32 = 3
 /// exhausted. O(1); allocates one HandleRec from the heap.
 export NewPipeHandle(os: uint): uint {
     p := HeapAlloc(SizeOf[HandleRec](), AlignOf[HandleRec]())
-    if raw.IsNull(p) {
-        return 0
-    }
+    if raw.IsNull(p) { return 0 }
     unsafe "p is a fresh block of HandleRec's size" {
         r := raw.PtrCast[u8, HandleRec](p)
         raw.Write(r, HandleRec(
@@ -315,9 +301,7 @@ export NewPipeHandle(os: uint): uint {
 /// O(1); allocates one HandleRec from the Heap.
 export NewProcHandle(os: uint): uint {
     p := HeapAlloc(SizeOf[HandleRec](), AlignOf[HandleRec]())
-    if raw.IsNull(p) {
-        return 0
-    }
+    if raw.IsNull(p) { return 0 }
     unsafe "p is a fresh block of HandleRec's size" {
         r := raw.PtrCast[u8, HandleRec](p)
         raw.Write(r, HandleRec(
@@ -372,9 +356,7 @@ export Rec(h: uint): *HandleRec {
 /// the close succeeds.
 export CloseRuntimeHandle(h: uint): sys.OsResult {
     ok := sys.OsResult(value: 0, err: core.SysErr.None, os: 0)
-    if h == 0 {
-        return ok
-    }
+    if h == 0 { return ok }
     r := Rec(h)
     unsafe "a live runtime handle" {
         if (*r).kind == KindForeign {
@@ -429,12 +411,8 @@ export CloseRuntimeHandle(h: uint): sys.OsResult {
 export HandleWrite(h: uint, data: []u8, pos: i64): sys.OsResult {
     r := Rec(h)
     unsafe "a live runtime handle" {
-        if (*r).async {
-            return sys.OsResult(value: 0, err: core.SysErr.Other, os: 0)
-        }
-        if (*r).console {
-            return sys.WriteConsole((*r).os, data, mut (*r).carry)
-        }
+        if (*r).async { return sys.OsResult(value: 0, err: core.SysErr.Other, os: 0) }
+        if (*r).console { return sys.WriteConsole((*r).os, data, mut (*r).carry) }
         return sys.WriteSync((*r).os, data, pos)
     }
 }

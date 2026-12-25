@@ -51,21 +51,15 @@ const PurgeAge: u32 = 2
 /// costs one atomic load. Called by an idle carrier (std.task Idle), never
 /// on an allocation or a free.
 export PurgeHeap(): bool {
-    if raw.IsNull(R()) {
-        return false
-    }
+    if raw.IsNull(R()) { return false }
     hs := HS()
     unsafe "the RtState page" {
         // Edge: none needed; hints, rechecked under the lock, and a missed
         // pass waits for the next idle one.
-        if (*hs).pending.Load() == 0 {
-            return false
-        }
+        if (*hs).pending.Load() == 0 { return false }
         now := sys.Now()
         at := (*hs).epoch_at.Load()
-        if at != 0 && now - at < PurgeDelayNs {
-            return false
-        }
+        if at != 0 && now - at < PurgeDelayNs { return false }
         return PurgeOn(hs, now)
     }
 }
@@ -75,9 +69,7 @@ export PurgeHeap(): bool {
 /// pass (std.task Idle caps its wait at PurgeDelayNs then). O(1): one
 /// atomic load; allocates nothing.
 export HeapPurgePending(): bool {
-    if raw.IsNull(R()) {
-        return false
-    }
+    if raw.IsNull(R()) { return false }
     hs := HS()
     unsafe "the RtState page" {
         // Edge: none needed; a hint.
@@ -97,9 +89,7 @@ PurgeOn(hs: *HeapState, now: i64): bool {
     var runs := 0
     for runs < PurgeBatch {
         n := PurgeHold(hs, cur)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         runs += n
         did = true
     }
@@ -195,9 +185,7 @@ PageFreeCommitted(s: *SegHeader, j: int): bool {
 /// still committed, for the purge tests. O(s) for the s segments, under the
 /// cache lock; allocates nothing.
 export HeapPurgeablePages(): int {
-    if raw.IsNull(R()) {
-        return 0
-    }
+    if raw.IsNull(R()) { return 0 }
     return PurgeableOn(HS())
 }
 

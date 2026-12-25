@@ -74,9 +74,7 @@ UseBuffer(
 ValidateBufferUsage(u: &BufferUsage): Invalid!void {
     others := u.vertex || u.index || u.uniform || u.uniform_dynamic || u.storage || u.indirect || u.copy_src || u.copy_dst || u.map_read || u.map_write || u.accel_input
     // No usage at all, or accel_scratch with company.
-    if others == u.accel_scratch {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
+    if others == u.accel_scratch { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
     if u.map_read {
         if !u.copy_dst || u.vertex || u.index || u.uniform || u.uniform_dynamic || u.storage || u.indirect || u.copy_src || u.map_write || u.accel_input {
             fail Invalid(misuse: Misuse.BadUsage, at: -1)
@@ -136,13 +134,9 @@ Device.KeepBuffer(mut self, entry: BufferEntry): OutOfMemory!Buffer {
 
 /// The size NewBuffer was given. O(1).
 export Device.BufferSize(&self, b: &Buffer): int {
-    if b.device != self.serial {
-        return 0
-    }
+    if b.device != self.serial { return 0 }
     st := self.state.Ref()
-    if !st.buffers.IsLive(b.slot, b.generation) {
-        return 0
-    }
+    if !st.buffers.IsLive(b.slot, b.generation) { return 0 }
     return st.buffers.Get(b.slot).size
 }
 
@@ -158,9 +152,7 @@ export Buffer.Close(self, dev: mut Device) {
 
 Device.CloseBufferSlot(mut self, slot: u32, gen_: u32) {
     st := self.state.Mut()
-    if !st.buffers.MarkUserClosed(slot, gen_) {
-        return
-    }
+    if !st.buffers.MarkUserClosed(slot, gen_) { return }
     lu := st.buffers.LastUse(slot)
     self.QueueOrRelease(DefBuffer, slot, lu)
 }
@@ -306,9 +298,7 @@ export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
     ) {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
-    if d.samples != 1 && d.samples != 4 {
-        fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
-    }
+    if d.samples != 1 && d.samples != 4 { fail Invalid(misuse: Misuse.SamplesMismatch, at: -1) }
     if d.samples == 4 && (d.mips != 1 || d.layers != 1 || is_3d) {
         fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
     }
@@ -316,9 +306,7 @@ export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
     if !u.copy_src && !u.copy_dst && !u.sampled && !u.render_target && !u.storage {
         fail Invalid(misuse: Misuse.BadUsage, at: -1)
     }
-    if is_3d && u.render_target {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
+    if is_3d && u.render_target { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
     row := RowOf(d.format)
     if row.needs_bc && !self.Features().texture_compression_bc {
         fail Invalid(misuse: Misuse.FormatCapability, at: -1)
@@ -335,26 +323,18 @@ export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
         fail Invalid(misuse: Misuse.FormatCapability, at: -1)
     }
     caps := self.FormatCaps(d.format)
-    if u.sampled && !caps.sampled {
+    if u.sampled && !caps.sampled { fail Invalid(misuse: Misuse.FormatCapability, at: -1) }
+    if u.storage && (d.samples != 1 || IsDepthStencilFormat(d.format) || !caps.storage) {
         fail Invalid(misuse: Misuse.FormatCapability, at: -1)
-    }
-    if u.storage {
-        if d.samples != 1 || IsDepthStencilFormat(d.format) || !caps.storage {
-            fail Invalid(misuse: Misuse.FormatCapability, at: -1)
-        }
     }
     if u.render_target {
         if IsDepthStencilFormat(d.format) {
-            if !caps.depth_stencil {
-                fail Invalid(misuse: Misuse.FormatCapability, at: -1)
-            }
+            if !caps.depth_stencil { fail Invalid(misuse: Misuse.FormatCapability, at: -1) }
         } else if !caps.render_target {
             fail Invalid(misuse: Misuse.FormatCapability, at: -1)
         }
     }
-    if d.samples == 4 && !caps.multisample {
-        fail Invalid(misuse: Misuse.FormatCapability, at: -1)
-    }
+    if d.samples == 4 && !caps.multisample { fail Invalid(misuse: Misuse.FormatCapability, at: -1) }
     for i in 0..d.view_formats.Len() {
         if !IsTwinFormat(d.format, d.view_formats[i]) {
             fail Invalid(misuse: Misuse.FormatMismatch, at: i)
@@ -411,9 +391,7 @@ export Texture.Close(self, dev: mut Device) {
 
 Device.CloseTextureSlot(mut self, slot: u32, gen_: u32) {
     st := self.state.Mut()
-    if !st.textures.MarkUserClosed(slot, gen_) {
-        return
-    }
+    if !st.textures.MarkUserClosed(slot, gen_) { return }
     lu := st.textures.LastUse(slot)
     self.QueueOrRelease(DefTexture, slot, lu)
 }
@@ -531,15 +509,11 @@ ValidateViewDesc(st: &DeviceState, t: &Texture, d: &ViewDesc): Invalid!ViewEntry
                     listed = true
                 }
             }
-            if !listed {
-                fail Invalid(misuse: Misuse.ViewFormatNotListed, at: -1)
-            }
+            if !listed { fail Invalid(misuse: Misuse.ViewFormatNotListed, at: -1) }
             f
         }
     }
-    if d.first_mip < 0 || d.first_mip >= tex.mips {
-        fail Invalid(misuse: Misuse.BadView, at: -1)
-    }
+    if d.first_mip < 0 || d.first_mip >= tex.mips { fail Invalid(misuse: Misuse.BadView, at: -1) }
     mip_count := match d.mips {
         some(m) { m }
         none { tex.mips - d.first_mip }
@@ -571,14 +545,10 @@ ValidateViewDesc(st: &DeviceState, t: &Texture, d: &ViewDesc): Invalid!ViewEntry
     }
     match dim {
         .D2 {
-            if tex.depth > 1 || layer_count != 1 {
-                fail Invalid(misuse: Misuse.BadView, at: -1)
-            }
+            if tex.depth > 1 || layer_count != 1 { fail Invalid(misuse: Misuse.BadView, at: -1) }
         }
         .D2Array {
-            if tex.depth > 1 || tex.samples != 1 {
-                fail Invalid(misuse: Misuse.BadView, at: -1)
-            }
+            if tex.depth > 1 || tex.samples != 1 { fail Invalid(misuse: Misuse.BadView, at: -1) }
         }
         .Cube {
             if tex.depth > 1 || tex.width != tex.height || layer_count != 6 || tex.samples != 1 {
@@ -621,9 +591,7 @@ ValidateViewDesc(st: &DeviceState, t: &Texture, d: &ViewDesc): Invalid!ViewEntry
 /// StaleHandle. O(1); writes descriptors.
 export Device.NewView(mut self, t: &Texture, d: ViewDesc): Error!TextureView {
     try self.CheckAlive()
-    if t.device != self.serial {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
-    }
+    if t.device != self.serial { fail Invalid(misuse: Misuse.StaleHandle, at: -1) }
     var entry := try ValidateViewDesc(self.state.Ref(), t, &d)
     nh := try self.NativeCreateView(&entry)
     entry.native_handle = nh
@@ -651,9 +619,7 @@ export TextureView.Close(self, dev: mut Device) {
 
 Device.CloseViewSlot(mut self, slot: u32, gen_: u32) {
     st := self.state.Mut()
-    if !st.views.MarkUserClosed(slot, gen_) {
-        return
-    }
+    if !st.views.MarkUserClosed(slot, gen_) { return }
     lu := st.views.LastUse(slot)
     self.QueueOrRelease(DefView, slot, lu)
 }
@@ -765,17 +731,13 @@ struct SamplerEntry {
 /// Invalid(LimitExceeded) (the 2,048 sampler descriptors). O(1).
 export Device.NewSampler(mut self, d: SamplerDesc): Error!Sampler {
     try self.CheckAlive()
-    if d.anisotropy < 1 || d.anisotropy > 16 {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
+    if d.anisotropy < 1 || d.anisotropy > 16 { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
     if d.anisotropy > 1 {
         if d.min != Filter.Linear || d.mag != Filter.Linear || d.mip != Filter.Linear || !self.Features().sampler_anisotropy {
             fail Invalid(misuse: Misuse.BadUsage, at: -1)
         }
     }
-    if d.lod_min < 0.0 || d.lod_max < d.lod_min {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
+    if d.lod_min < 0.0 || d.lod_max < d.lod_min { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
     if self.state.Ref().samplers.LiveCount() >= self.Limits().max_sampler_descriptors {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
@@ -804,9 +766,7 @@ export Sampler.Close(self, dev: mut Device) {
 
 Device.CloseSamplerSlot(mut self, slot: u32, gen_: u32) {
     st := self.state.Mut()
-    if !st.samplers.MarkUserClosed(slot, gen_) {
-        return
-    }
+    if !st.samplers.MarkUserClosed(slot, gen_) { return }
     lu := st.samplers.LastUse(slot)
     self.QueueOrRelease(DefSampler, slot, lu)
 }

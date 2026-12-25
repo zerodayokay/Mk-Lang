@@ -97,10 +97,12 @@ test "HeapBitset grows dynamically, does word Union/Intersect/ClearAll, and iter
     Assert(b1.Len() == 0 && b1.Count() == 0 && !b1.Has(5))
     Assert(b1.IterOnes().Next().IsNone())
 
-    try b1.Set(a, 0)
-    try b1.Set(a, 63)
-    try b1.Set(a, 64)
-    try b1.Set(a, 130)
+    try {
+        b1.Set(a, 0)
+        b1.Set(a, 63)
+        b1.Set(a, 64)
+        b1.Set(a, 130)
+    }
     Assert(b1.Len() == 131 && b1.Count() == 4)
     Assert(b1.Has(0) && b1.Has(63) && b1.Has(64) && b1.Has(130) && !b1.Has(131))
 
@@ -113,9 +115,11 @@ test "HeapBitset grows dynamically, does word Union/Intersect/ClearAll, and iter
     {
         var b2 := HeapBitset.New(a)
         defer b2.Free(a)
-        try b2.Set(a, 64)
-        try b2.Set(a, 200)
-        try b2.Set(a, 255)
+        try {
+            b2.Set(a, 64)
+            b2.Set(a, 200)
+            b2.Set(a, 255)
+        }
         b2.Remove(999)
         b2.Remove(255)
 

@@ -162,9 +162,7 @@ SimTrDialVerify(io: Io, addr: str, want: []u8, ok: &raw.Atomic[int]) {
         rem := want.Len() - got
         ask := if rem > 8192 { 8192 } else { rem }
         n := cli.Read(io, mut buf[0..ask]) else return
-        if n <= 0 || !SimTrBytesEq(buf[0..n], want[got..got + n]) {
-            return
-        }
+        if n <= 0 || !SimTrBytesEq(buf[0..n], want[got..got + n]) { return }
         got += n
     }
     ok.Store(1)

@@ -79,9 +79,7 @@ OffChanTakeThread(arg: *u8) {
         var i := 0
         for i < (*c).rounds || (*c).got.Load(atomic.SeqCst) == 0 {
             _ = core.ChanReady(&(*c).ch)
-            if !OffChanTake(&*c) {
-                break
-            }
+            if !OffChanTake(&*c) { break }
             i += 1
         }
         (*c).ch.Close()

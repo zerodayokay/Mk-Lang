@@ -312,9 +312,7 @@ SeServeOne(h: &Heap, io: Io, l: &net.Listener, cfg: &Config, out: mut SeEnd) {
     var got := 0
     for got < 4 {
         k := c.Read(io, mut buf[got..]) else break
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         got += k
     }
     if got == 4 {
@@ -362,9 +360,7 @@ SeClientOne(h: &Heap, io: Io, ccfg: &Config, host: str, cli: mut SeEnd): ?Sessio
             cli.err = SeErrCode(&e)
             break
         }
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         got += k
     }
     if got == 4 && SeStrEq(&buf, 4, "ping") {
@@ -396,18 +392,10 @@ SeRunOnce(h: &Heap, io: Io, l: &net.Listener, scfg: &Config, ccfg: &Config, host
 // SeSelectHost routes four test hostnames across identities (0..1) and
 // cert_identities (2..3), returning none for any unknown SNI.
 SeSelectHost(sni: str): ?int {
-    if sni == "api.example.test" {
-        return some(0)
-    }
-    if sni == "www.example.test" {
-        return some(1)
-    }
-    if sni == "p384.example.test" {
-        return some(2)
-    }
-    if sni == "rsa.example.test" {
-        return some(3)
-    }
+    if sni == "api.example.test" { return some(0) }
+    if sni == "www.example.test" { return some(1) }
+    if sni == "p384.example.test" { return some(2) }
+    if sni == "rsa.example.test" { return some(3) }
     return none
 }
 

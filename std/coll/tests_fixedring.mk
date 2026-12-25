@@ -19,18 +19,14 @@ FrBounded[T].New(a: &Arena, limit: int): OutOfMemory!FrBounded[T] {
 }
 
 FrBounded[T].TryPush(mut self, x: T into self): ?T {
-    if self.q.Len() == self.limit {
-        return some(x)
-    }
+    if self.q.Len() == self.limit { return some(x) }
     // WithCapacity reserved at least limit slots.
     self.q.Push(x).Must()
     return none
 }
 
 FrBounded[T].Overwrite(mut self, x: T into self): ?T {
-    if self.limit == 0 {
-        return some(x)
-    }
+    if self.limit == 0 { return some(x) }
     old := if self.q.Len() == self.limit { self.q.PopFront() } else { none }
     // There is room, after one removal at most.
     self.q.Push(x).Must()
@@ -44,9 +40,7 @@ struct FrModel {
 }
 
 FrModel.Pop(mut self): ?int {
-    if self.n == 0 {
-        return none
-    }
+    if self.n == 0 { return none }
     v := self.values[0]
     self.n -= 1
     for i in 0..self.n {
@@ -58,9 +52,7 @@ FrModel.Pop(mut self): ?int {
 FrModel.Add(mut self, limit: int, x: int, overwrite: bool): ?int {
     var old: ?int = none
     if self.n == limit {
-        if !overwrite || limit == 0 {
-            return some(x)
-        }
+        if !overwrite || limit == 0 { return some(x) }
         old = self.Pop()
     }
     self.values[self.n] = x
@@ -69,18 +61,12 @@ FrModel.Add(mut self, limit: int, x: int, overwrite: bool): ?int {
 }
 
 FrModel.Matches(&self, front: []int, back: []int): bool {
-    if self.n != front.Len() + back.Len() {
-        return false
-    }
+    if self.n != front.Len() + back.Len() { return false }
     for i in 0..front.Len() {
-        if self.values[i] != front[i] {
-            return false
-        }
+        if self.values[i] != front[i] { return false }
     }
     for i in 0..back.Len() {
-        if self.values[front.Len() + i] != back[i] {
-            return false
-        }
+        if self.values[front.Len() + i] != back[i] { return false }
     }
     return true
 }
@@ -134,12 +120,14 @@ FrHistory[const N: int](a: &Arena): OutOfMemory!void {
 }
 
 test "FixedRing and bounded Deque agree with a shifting model after every operation" (sys: &System) {
-    try FrHistory[0](sys.arena)
-    try FrHistory[1](sys.arena)
-    try FrHistory[3](sys.arena)
-    try FrHistory[4](sys.arena)
-    try FrHistory[7](sys.arena)
-    try FrHistory[8](sys.arena)
+    try {
+        FrHistory[0](sys.arena)
+        FrHistory[1](sys.arena)
+        FrHistory[3](sys.arena)
+        FrHistory[4](sys.arena)
+        FrHistory[7](sys.arena)
+        FrHistory[8](sys.arena)
+    }
     // A dropped, duplicated or reversed element must fail the comparison.
     var m: FrModel = Zero()
     _ = m.Add(2, 1, false)

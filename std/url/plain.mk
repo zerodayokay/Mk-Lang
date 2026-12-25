@@ -59,43 +59,31 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
         upper = upper || s[i] < b'a'
         i += 1
     }
-    if i < 2 || i > 5 || i >= n || s[i] != b':' {
-        return none
-    }
+    if i < 2 || i > 5 || i >= n || s[i] != b':' { return none }
     scheme_end := i
     var low: [5]u8 = [0; 5]
     for k in 0..scheme_end {
         low[k] = s[k] | 0x20
     }
     scheme := low[0..scheme_end]
-    if !IsSpecialScheme(scheme) || SameText(scheme, "file") {
-        return none
-    }
+    if !IsSpecialScheme(scheme) || SameText(scheme, "file") { return none }
     dport := DefaultPort(scheme)
     // "//" and a host that is not empty.
-    if scheme_end + 3 >= n || s[scheme_end + 1] != b'/' || s[scheme_end + 2] != b'/' {
-        return none
-    }
+    if scheme_end + 3 >= n || s[scheme_end + 1] != b'/' || s[scheme_end + 2] != b'/' { return none }
     host_start := scheme_end + 3
     var o := host_start
     var kinds: u8 = 0
     for o < n {
         k := HostKinds[int(s[o])]
-        if k == HostEnd {
-            break
-        }
+        if k == HostEnd { break }
         kinds |= k
         o += 1
     }
     host_end := o
-    if host_end == host_start {
-        return none
-    }
+    if host_end == host_start { return none }
     host := s[host_start..host_end]
     // The domain parser's question, asked of the bytes it asks it of.
-    if !IdnaAsciiAllowed(host) {
-        return none
-    }
+    if !IdnaAsciiAllowed(host) { return none }
     var ip := false
     var addr: u32 = 0
     if EndsInNumber(host) {
@@ -104,9 +92,7 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
         var text: [48]u8 = [0; 48]
         hv := HostValue.Ipv4(addr: v)
         k := IpText(&hv, mut text)
-        if !Same(text[0..k], host) {
-            return none
-        }
+        if !Same(text[0..k], host) { return none }
         ip = true
         addr = v
     }
@@ -123,23 +109,15 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
             o += 1
         }
         k := o - digits
-        if k == 0 || k > 5 || k > 1 && s[digits] == b'0' || v > 0xFFFF {
-            return none
-        }
-        if SamePort(some(Trunc[u16](v)), dport) {
-            return none
-        }
+        if k == 0 || k > 5 || k > 1 && s[digits] == b'0' || v > 0xFFFF { return none }
+        if SamePort(some(Trunc[u16](v)), dport) { return none }
         port = some(Trunc[u16](v))
     }
     // The path: '/' and a run of segments PathRunEnd takes.
-    if o >= n || s[o] != b'/' {
-        return none
-    }
+    if o >= n || s[o] != b'/' { return none }
     path_start := o
     path_end := PathRunEnd(s, o + 1)
-    if path_end < 0 {
-        return none
-    }
+    if path_end < 0 { return none }
     o = path_end
     var query_start := -1
     var query_end := -1
@@ -147,9 +125,7 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
         o += 1
         query_start = o
         for o < n && s[o] != b'#' {
-            if Encodes(s[o], InSpecialQuery) {
-                return none
-            }
+            if Encodes(s[o], InSpecialQuery) { return none }
             o += 1
         }
         query_end = o
@@ -160,9 +136,7 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
         o += 1
         frag_start = o
         for o < n {
-            if Encodes(s[o], InFragment) {
-                return none
-            }
+            if Encodes(s[o], InFragment) { return none }
             o += 1
         }
     }
@@ -230,16 +204,10 @@ PathRunEnd(text: []u8, p: int): int {
             i += 1
             continue
         }
-        if k == PathEnd {
-            break
-        }
-        if k == PathRefuse {
-            return -1 - i
-        }
+        if k == PathEnd { break }
+        if k == PathRefuse { return -1 - i }
         if k == PathSlash {
-            if dots && IsDotSegment(text[seg..i]) {
-                return -1 - i
-            }
+            if dots && IsDotSegment(text[seg..i]) { return -1 - i }
             seg = i + 1
             dots = false
         } else {
@@ -247,8 +215,6 @@ PathRunEnd(text: []u8, p: int): int {
         }
         i += 1
     }
-    if dots && IsDotSegment(text[seg..i]) {
-        return -1 - i
-    }
+    if dots && IsDotSegment(text[seg..i]) { return -1 - i }
     return i
 }

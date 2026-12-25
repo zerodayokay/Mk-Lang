@@ -57,9 +57,7 @@ FsOp(op: u32): bool {
 // Recorder over the native Io would run their jobs.
 CallAll(io: Io, sim: bool, tape: bool): bool {
     for op in 1..int(core.IoOpCount) + 1 {
-        if tape && (Trunc[u32](op) == core.IoOpWall || TapeOp(Trunc[u32](op))) {
-            continue
-        }
+        if tape && (Trunc[u32](op) == core.IoOpWall || TapeOp(Trunc[u32](op))) { continue }
         if sim && ProcOp(Trunc[u32](op)) {
             // Answered by the Sim's processes (proc.mk, the SD8-Sim-
             // blocks of tests_proc.mk); not asked, since a zeroed record
@@ -88,9 +86,7 @@ CallAll(io: Io, sim: bool, tape: bool): bool {
             r = core.IoCall(io, raw.OfMut(mut a))
         }
         if sim && Trunc[u32](op) == core.IoOpPathStyle {
-            if r.err != core.SysErr.None || r.value != core.IoPathSim {
-                return false
-            }
+            if r.err != core.SysErr.None || r.value != core.IoPathSim { return false }
             continue
         }
         if sim && (FsOp(Trunc[u32](op)) || Trunc[u32](op) == core.IoOpListen || Trunc[u32](op) == core.IoOpShutdown ||
@@ -101,9 +97,7 @@ CallAll(io: Io, sim: bool, tape: bool): bool {
             continue
         }
         want := if sim && Trunc[u32](op) == core.IoOpWall { core.SysErr.None } else { core.SysErr.Unsupported }
-        if r.err != want {
-            return false
-        }
+        if r.err != want { return false }
     }
     // Edge: as in CallMark.
     return CallRan.Load() == 0
@@ -178,9 +172,7 @@ FsB(s: str): []u8 from s {
 // FsHolder takes h's exclusive lock, holds it 3 ms of the Sim's clock and
 // drops it; 1 in out when each step answered as it should.
 FsHolder(io: Io, h: uint, out: &raw.Atomic[u32]) {
-    if rt.FileLock(io, h, true, true).value != 1 {
-        return
-    }
+    if rt.FileLock(io, h, true, true).value != 1 { return }
     io.Sleep(time.Millis(3)) else return
     if rt.FileUnlock(io, h).err == core.SysErr.None {
         out.Store(1)
@@ -263,9 +255,7 @@ FsRun(io: Io): bool {
     var seen := 0
     for {
         r := core.IoReadDir(io, dh, mut name, mut st)
-        if r.err != core.SysErr.None || r.value == 0 {
-            break
-        }
+        if r.err != core.SysErr.None || r.value == 0 { break }
         seen += 1
     }
     ok = ok && seen == 2
@@ -390,22 +380,14 @@ test "SIM-Call-Open a Sim opens in the options form fs.OpenWith passes: create, 
 // its close; and an address the Sim cannot read is InvalidAddress.
 ListenSimTask(io: Io, out: &raw.Atomic[u32]) {
     l := rt.ListenWith(io, "127.0.0.1:7400", 4, false)
-    if l.err != core.SysErr.None || l.value == 0 || l.os != 7400 {
-        return
-    }
-    if rt.ListenWith(io, "127.0.0.1:7400", 0, true).err != core.SysErr.AddrInUse {
-        return
-    }
-    if rt.CloseRuntimeHandle(Trunc[uint](l.value)).err != core.SysErr.None {
-        return
-    }
+    if l.err != core.SysErr.None || l.value == 0 || l.os != 7400 { return }
+    if rt.ListenWith(io, "127.0.0.1:7400", 0, true).err != core.SysErr.AddrInUse { return }
+    if rt.CloseRuntimeHandle(Trunc[uint](l.value)).err != core.SysErr.None { return }
     m := rt.ListenWith(io, "127.0.0.1:7400", 0, true)
     if m.err != core.SysErr.None || rt.CloseRuntimeHandle(Trunc[uint](m.value)).err != core.SysErr.None {
         return
     }
-    if rt.ListenWith(io, "nowhere", 0, true).err != core.SysErr.InvalidAddress {
-        return
-    }
+    if rt.ListenWith(io, "nowhere", 0, true).err != core.SysErr.InvalidAddress { return }
     out.Store(1)
 }
 
@@ -469,12 +451,8 @@ ShutdownRead(io: Io, h: uint, buf: mut []u8, n: int): int {
     var got := 0
     for got < n {
         r := core.IoRecv(io, h, mut buf[got..n])
-        if r.err != core.SysErr.None {
-            return -1
-        }
-        if r.value == 0 {
-            break
-        }
+        if r.err != core.SysErr.None { return -1 }
+        if r.value == 0 { break }
         got += Trunc[int](r.value)
     }
     return got
@@ -599,9 +577,7 @@ MainStatUntilCut(io: Io, p: str, limit: int): int {
     var w := Zero[core.IoWords]()
     for k in 0..limit {
         r := rt.StatEx(io, p.AsBytes(), false, mut w)
-        if r.err == core.SysErr.Canceled {
-            return k
-        }
+        if r.err == core.SysErr.Canceled { return k }
     }
     return -1
 }
@@ -711,9 +687,7 @@ RunUdpCallOps(io: Io, a_port: u16, b_port: u16): int {
     la := core.IoAddr(ip, port: a_port, v6: false, zone: 0)
     lb := core.IoAddr(ip, port: b_port, v6: false, zone: 0)
     ra := core.IoUdp(io, la)
-    if ra.err != core.SysErr.None {
-        return -1
-    }
+    if ra.err != core.SysErr.None { return -1 }
     ha := Trunc[uint](ra.value)
     pa := core.IoAddr(ip, port: Trunc[u16](ra.os), v6: false, zone: 0)
     rb := core.IoUdp(io, lb)

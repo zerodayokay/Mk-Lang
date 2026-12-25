@@ -35,15 +35,11 @@ ParseTarget(text: str, method: str, ts: int, te: int, base: int): Error!ReqTarge
     if method == "CONNECT" {
         // authority-form: uri-host ":" port, the port required.
         colon := try CheckAuthority(b, ts, te, base)
-        if colon < 0 || colon + 1 == te {
-            fail BadRequest(offset: base + te)
-        }
+        if colon < 0 || colon + 1 == te { fail BadRequest(offset: base + te) }
         return ReqTarget(path: text[ts..te], query: "", authority: text[ts..te], absolute: false)
     }
     if b[ts] == 0x2A && te == ts + 1 {
-        if method != "OPTIONS" {
-            fail BadRequest(offset: base + ts)
-        }
+        if method != "OPTIONS" { fail BadRequest(offset: base + ts) }
         return ReqTarget(path: "*", query: "", authority: "", absolute: false)
     }
     var ps := ts
@@ -60,9 +56,7 @@ ParseTarget(text: str, method: str, ts: int, te: int, base: int): Error!ReqTarge
         for j < te && b[j] != 0x2F && b[j] != 0x3F {
             j += 1
         }
-        if j == k {
-            fail BadRequest(offset: base + k)
-        }
+        if j == k { fail BadRequest(offset: base + k) }
         _ = try CheckAuthority(b, k, j, base)
         auth = text[k..j]
         absolute = true
@@ -70,9 +64,7 @@ ParseTarget(text: str, method: str, ts: int, te: int, base: int): Error!ReqTarge
     }
     var q := ps
     for q < te && b[q] != 0x3F {
-        if !IsPathByte(b[q]) {
-            fail BadRequest(offset: base + q)
-        }
+        if !IsPathByte(b[q]) { fail BadRequest(offset: base + q) }
         if b[q] == 0x25 {
             try CheckEscape(b, q, te, base)
         }
@@ -80,9 +72,7 @@ ParseTarget(text: str, method: str, ts: int, te: int, base: int): Error!ReqTarge
     }
     for x in q + 1..te {
         // query = *( pchar / "/" / "?" ) (RFC 3986 3.4)
-        if !IsPathByte(b[x]) && b[x] != 0x3F {
-            fail BadRequest(offset: base + x)
-        }
+        if !IsPathByte(b[x]) && b[x] != 0x3F { fail BadRequest(offset: base + x) }
         if b[x] == 0x25 {
             try CheckEscape(b, x, te, base)
         }
@@ -118,9 +108,7 @@ CheckAuthority(b: []u8, s: int, e: int, base: int): Error!int {
             }
             i += 1
         }
-        if i == e || i == s + 1 {
-            fail BadRequest(offset: base + i)
-        }
+        if i == e || i == s + 1 { fail BadRequest(offset: base + i) }
         i += 1
     } else {
         for i < e && b[i] != Colon {
@@ -133,17 +121,11 @@ CheckAuthority(b: []u8, s: int, e: int, base: int): Error!int {
             i += 1
         }
     }
-    if i == e {
-        return -1
-    }
-    if b[i] != Colon {
-        fail BadRequest(offset: base + i)
-    }
+    if i == e { return -1 }
+    if b[i] != Colon { fail BadRequest(offset: base + i) }
     colon := i
     for x in colon + 1..e {
-        if !ascii.IsDigit(b[x]) {
-            fail BadRequest(offset: base + x)
-        }
+        if !ascii.IsDigit(b[x]) { fail BadRequest(offset: base + x) }
     }
     return colon
 }

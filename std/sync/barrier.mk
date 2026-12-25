@@ -103,9 +103,7 @@ BarrierPark(b: &Barrier, io: Io, g: u64): Canceled!bool {
         cancelled := core.SyncWait(io, &b.word, g32)
         // Acquire edge: a Load that reads the leader's Store of a later
         // generation acquires the round's writes.
-        if b.word.Load() != g32 {
-            return false
-        }
+        if b.word.Load() != g32 { return false }
         lk := core.SpinLock(&b.q)
         st := core.SpinMut(lk)
         if st.round != g {

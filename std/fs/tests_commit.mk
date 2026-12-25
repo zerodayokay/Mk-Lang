@@ -21,9 +21,7 @@ CommitOnly(a: &Arena, io: Io, dir: str, name: str): bool {
     defer d.Close()
     var seen := false
     for e := d.Next(a, io).Must() {
-        if e.name.Str().Must() != name {
-            return false
-        }
+        if e.name.Str().Must() != name { return false }
         seen = true
     }
     return seen

@@ -142,12 +142,8 @@ type CErr = CErrA | CErrB | CErrC
 CFail(io: Io, d: i64, which: u32, tries: &raw.Atomic[u32]): CErr!void {
     io.Sleep(core.DurationOf(d)) else return
     _ = tries.Add(1)
-    if which == 0 {
-        fail CErrA
-    }
-    if which == 1 {
-        fail CErrB
-    }
+    if which == 0 { fail CErrA }
+    if which == 1 { fail CErrB }
     fail CErrC
 }
 
@@ -177,9 +173,7 @@ CLimited(io: Io, live: &raw.Atomic[u32], max: &raw.Atomic[u32]) {
     n := live.Add(1) + 1
     for {
         m := max.Load()
-        if n <= m || max.Cas(m, n) {
-            break
-        }
+        if n <= m || max.Cas(m, n) { break }
     }
     io.Sleep(core.DurationOf(1_000_000)) else {
         _ = live.Add(0xFFFF_FFFF)
@@ -205,9 +199,7 @@ test "RT-R17-Limits never more than Limits.tasks live tasks; s.go waits, none fa
 CDeep(n: int): int {
     var buf: [1024]u8 = [0; 1024]
     buf[(n * 7) % 1024] = Trunc[u8](n)
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     r := CDeep(n - 1)
     return r + int(buf[(n * 7) % 1024]) % 2
 }
@@ -361,9 +353,7 @@ CBad(at: &raw.Atomic[u32], canceled: &raw.Atomic[u32], j: int, r: core.IoResult)
 CAwaitAt(at: &raw.Atomic[u32], want: u32) {
     for {
         v := at.Load()
-        if v == want || v >= 100 {
-            return
-        }
+        if v == want || v >= 100 { return }
         _ = WaitWord(WordOf(at), v, false)
     }
 }

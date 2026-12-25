@@ -169,16 +169,12 @@ export Device.NewBindGroupLayout(
         }
         match e.kind {
             .Uniform(dynamic, min_size) {
-                if min_size <= 0 {
-                    fail Invalid(misuse: Misuse.BadLayout, at: i)
-                }
+                if min_size <= 0 { fail Invalid(misuse: Misuse.BadLayout, at: i) }
                 if min_size > lim.max_uniform_binding {
                     fail Invalid(misuse: Misuse.LimitExceeded, at: i)
                 }
                 if dynamic {
-                    if min_size % 16 != 0 {
-                        fail Invalid(misuse: Misuse.BadLayout, at: i)
-                    }
+                    if min_size % 16 != 0 { fail Invalid(misuse: Misuse.BadLayout, at: i) }
                     dyn_count += 1
                 }
             }
@@ -200,9 +196,7 @@ export Device.NewBindGroupLayout(
             }
             .Sampler(..) {}
             .TopLevel {
-                if !self.Features().ray_query {
-                    fail Missing(feature: Feature.RayQuery)
-                }
+                if !self.Features().ray_query { fail Missing(feature: Feature.RayQuery) }
                 if e.visibility.vertex || e.visibility.fragment {
                     fail Invalid(misuse: Misuse.BadLayout, at: i)
                 }
@@ -220,14 +214,10 @@ export Device.NewBindGroupLayout(
             }
         }
         for j in 0..i {
-            if entries[j].binding == e.binding {
-                fail Invalid(misuse: Misuse.BadLayout, at: i)
-            }
+            if entries[j].binding == e.binding { fail Invalid(misuse: Misuse.BadLayout, at: i) }
         }
     }
-    if dyn_count > lim.max_dynamic_uniforms {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if dyn_count > lim.max_dynamic_uniforms { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
     a := self.heap.Alloc()
     var sorted := HeapList[LayoutEntry].New(a)
     onerr sorted.Free(a)
@@ -272,9 +262,7 @@ export BindGroupLayout.Close(self, dev: mut Device) {
 
 Device.CloseBgLayoutSlot(mut self, slot: u32, gen_: u32) {
     st := self.state.Mut()
-    if !st.bg_layouts.MarkUserClosed(slot, gen_) {
-        return
-    }
+    if !st.bg_layouts.MarkUserClosed(slot, gen_) { return }
     lu := st.bg_layouts.LastUse(slot)
     self.QueueOrRelease(DefBindGroupLayout, slot, lu)
 }
@@ -325,44 +313,52 @@ AddStageCounts(c: mut StageCounts, kind: BindingKind, lim: &DeviceLimits): Inval
     match kind {
         .Uniform(..) {
             c.u += 1
-            if c.u > lim.max_uniforms_per_stage { fail Invalid(
-                misuse: Misuse.LimitExceeded,
-                at: -1,
-            ) }
+            if c.u > lim.max_uniforms_per_stage {
+                fail Invalid(
+                    misuse: Misuse.LimitExceeded,
+                    at: -1,
+                )
+            }
         }
         .Storage(..) {
             c.s += 1
-            if c.s > lim.max_storage_per_stage { fail Invalid(
-                misuse: Misuse.LimitExceeded,
-                at: -1,
-            ) }
+            if c.s > lim.max_storage_per_stage {
+                fail Invalid(
+                    misuse: Misuse.LimitExceeded,
+                    at: -1,
+                )
+            }
         }
         .Texture(..) {
             c.t += 1
-            if c.t > lim.max_textures_per_stage { fail Invalid(
-                misuse: Misuse.LimitExceeded,
-                at: -1,
-            ) }
+            if c.t > lim.max_textures_per_stage {
+                fail Invalid(
+                    misuse: Misuse.LimitExceeded,
+                    at: -1,
+                )
+            }
         }
         .Sampler(..) {
             c.smp += 1
-            if c.smp > lim.max_samplers_per_stage { fail Invalid(
-                misuse: Misuse.LimitExceeded,
-                at: -1,
-            ) }
+            if c.smp > lim.max_samplers_per_stage {
+                fail Invalid(
+                    misuse: Misuse.LimitExceeded,
+                    at: -1,
+                )
+            }
         }
         .TopLevel {
             c.top += 1
-            if c.top > MaxTopLevelsPerStage {
-                fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-            }
+            if c.top > MaxTopLevelsPerStage { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
         }
         .StorageTexture(..) {
             c.s += 1
-            if c.s > lim.max_storage_per_stage { fail Invalid(
-                misuse: Misuse.LimitExceeded,
-                at: -1,
-            ) }
+            if c.s > lim.max_storage_per_stage {
+                fail Invalid(
+                    misuse: Misuse.LimitExceeded,
+                    at: -1,
+                )
+            }
         }
     }
 }
@@ -374,15 +370,11 @@ ValidatePipelineLayoutGroups(
     immediates: int,
 ): Invalid!PipelineLayoutEntry {
     lim := st.limits
-    if groups.Len() > lim.max_bind_groups {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if groups.Len() > lim.max_bind_groups { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
     if immediates < 0 || immediates > lim.max_immediates {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
-    if immediates % 4 != 0 {
-        fail Invalid(misuse: Misuse.BadLayout, at: -1)
-    }
+    if immediates % 4 != 0 { fail Invalid(misuse: Misuse.BadLayout, at: -1) }
     var gslots: [4]u32 = [0; 4]
     var gfps: [4]u64 = [0; 4]
     var total_dyn := 0
@@ -406,9 +398,7 @@ ValidatePipelineLayoutGroups(
             if e.visibility.compute { try AddStageCounts(mut cs_c, e.kind, &lim) }
         }
     }
-    if total_dyn > lim.max_dynamic_uniforms {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if total_dyn > lim.max_dynamic_uniforms { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
     return PipelineLayoutEntry(
         group_slots: gslots,
         group_fps: gfps,
@@ -465,9 +455,7 @@ export PipelineLayout.Close(self, dev: mut Device) {
 
 Device.ClosePipeLayoutSlot(mut self, slot: u32, gen_: u32) {
     st := self.state.Mut()
-    if !st.pipe_layouts.MarkUserClosed(slot, gen_) {
-        return
-    }
+    if !st.pipe_layouts.MarkUserClosed(slot, gen_) { return }
     lu := st.pipe_layouts.LastUse(slot)
     self.QueueOrRelease(DefPipelineLayout, slot, lu)
 }
@@ -599,9 +587,7 @@ BuildBindGroupEntry(
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     bgl := st.bg_layouts.Get(layout.slot)
-    if entries.Len() != bgl.entries.Len() {
-        fail Invalid(misuse: Misuse.BindMismatch, at: -1)
-    }
+    if entries.Len() != bgl.entries.Len() { fail Invalid(misuse: Misuse.BindMismatch, at: -1) }
     lim := st.limits
     var bufs := HeapList[BoundBufRec].New(a)
     onerr bufs.Free(a)
@@ -621,15 +607,11 @@ BuildBindGroupEntry(
         var found_idx := -1
         for ei in 0..entries.Len() {
             if entries[ei].binding == le.binding {
-                if found_idx >= 0 {
-                    fail Invalid(misuse: Misuse.BindMismatch, at: ei)
-                }
+                if found_idx >= 0 { fail Invalid(misuse: Misuse.BindMismatch, at: ei) }
                 found_idx = ei
             }
         }
-        if found_idx < 0 {
-            fail Invalid(misuse: Misuse.BindMismatch, at: li)
-        }
+        if found_idx < 0 { fail Invalid(misuse: Misuse.BindMismatch, at: li) }
         be := &entries[found_idx]
         match le.kind {
             .Uniform(dynamic, min_size) {
@@ -640,9 +622,7 @@ BuildBindGroupEntry(
                         }
                         be_buf := st.buffers.Get(b.slot)
                         ok_usage := if dynamic { be_buf.usage.uniform_dynamic } else { be_buf.usage.uniform }
-                        if !ok_usage {
-                            fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
-                        }
+                        if !ok_usage { fail Invalid(misuse: Misuse.BindMismatch, at: found_idx) }
                         if offset < 0 || offset % lim.uniform_offset_align != 0 || size < min_size || i64(offset) + i64(size) > i64(be_buf.size) {
                             fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
                         }
@@ -837,9 +817,7 @@ export Device.NewBindGroup(
     label: str,
 ): Error!BindGroup {
     try self.CheckAlive()
-    if layout.device != self.serial {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
-    }
+    if layout.device != self.serial { fail Invalid(misuse: Misuse.StaleHandle, at: -1) }
     a := self.heap.Alloc()
     var entry := try BuildBindGroupEntry(a, self.state.Ref(), self.serial, layout, entries)
     nh := self.NativeCreateBindGroup(layout.slot, entries, label) else e {
@@ -885,9 +863,7 @@ export BindGroup.Close(self, dev: mut Device) {
 
 Device.CloseBindGroupSlot(mut self, slot: u32, gen_: u32) {
     st := self.state.Mut()
-    if !st.bind_groups.MarkUserClosed(slot, gen_) {
-        return
-    }
+    if !st.bind_groups.MarkUserClosed(slot, gen_) { return }
     lu := st.bind_groups.LastUse(slot)
     self.QueueOrRelease(DefBindGroup, slot, lu)
 }

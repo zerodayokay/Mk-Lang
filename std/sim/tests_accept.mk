@@ -95,12 +95,8 @@ AcLate(sys: &System, seed: u64, mode: int): bool {
         }
         c.Close()
     }
-    if !ok || r2.Load() == 4 {
-        return false
-    }
-    if dialled <= 1000 {
-        return r1.Load() == 1 || r2.Load() == 1
-    }
+    if !ok || r2.Load() == 4 { return false }
+    if dialled <= 1000 { return r1.Load() == 1 || r2.Load() == 1 }
     return r1.Load() == 2 && r2.Load() == 1
 }
 
@@ -485,9 +481,7 @@ AcRecvSplit(sys: &System, seed: u64): bool {
         }
         AcSpin(io, t0, 2000)
     }
-    if !ok || res.Load() != 2 {
-        return false
-    }
+    if !ok || res.Load() != 2 { return false }
     var b: [8]u8 = [0; 8]
     k := sc.Read(io, mut b) else return false
     return k == 2 && b[0] == b'c' && b[1] == b'd'
@@ -509,14 +503,10 @@ AcBorn(sys: &System, seed: u64): bool {
     io := s.Io()
     l := core.IoListen(io, "127.0.0.1:7202")
     d := core.IoDial(io, "127.0.0.1:7202")
-    if l.err != core.SysErr.None || d.err != core.SysErr.None {
-        return false
-    }
+    if l.err != core.SysErr.None || d.err != core.SysErr.None { return false }
     lh := Trunc[uint](l.value)
     var e := Enter(io)
-    if !e.ok {
-        return false
-    }
+    if !e.ok { return false }
     w := WorldOf(&e)
     i := FindHand(&w, lh, HListen)
     var ok := i >= 0

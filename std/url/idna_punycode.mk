@@ -39,12 +39,8 @@ PunyAdapt(delta: u64, points: u64, first: bool): u64 {
 
 // PunyThreshold is section 6.2's t for k and bias.
 PunyThreshold(k: u64, bias: u64): u64 {
-    if k <= bias {
-        return PunyTMin
-    }
-    if k >= bias + PunyTMax {
-        return PunyTMax
-    }
+    if k <= bias { return PunyTMin }
+    if k >= bias + PunyTMax { return PunyTMax }
     return k - bias
 }
 
@@ -52,20 +48,14 @@ PunyThreshold(k: u64, bias: u64): u64 {
 // either case 0 to 25, digits 26 to 35), or 36 for none.
 PunyDigit(c: u8): u64 {
     l := c | 0x20
-    if l >= b'a' && l <= b'z' {
-        return u64(l - b'a')
-    }
-    if c >= b'0' && c <= b'9' {
-        return u64(c - b'0') + 26
-    }
+    if l >= b'a' && l <= b'z' { return u64(l - b'a') }
+    if c >= b'0' && c <= b'9' { return u64(c - b'0') + 26 }
     return 36
 }
 
 // PunyChar is the lower-case basic code point of digit d.
 PunyChar(d: u64): u8 {
-    if d < 26 {
-        return b'a' + Trunc[u8](d)
-    }
+    if d < 26 { return b'a' + Trunc[u8](d) }
     return b'0' + Trunc[u8](d - 26)
 }
 
@@ -141,15 +131,11 @@ SiftDown(keys: mut []u64, root: int, end: int) {
     var at := root
     for {
         var child := 2 * at + 1
-        if child >= end {
-            return
-        }
+        if child >= end { return }
         if child + 1 < end && keys[child + 1] > keys[child] {
             child += 1
         }
-        if keys[at] >= keys[child] {
-            return
-        }
+        if keys[at] >= keys[child] { return }
         swap := keys[at]
         keys[at] = keys[child]
         keys[child] = swap
@@ -159,15 +145,9 @@ SiftDown(keys: mut []u64, root: int, end: int) {
 
 // Utf8Len is the length of code point c in UTF-8.
 Utf8Len(c: u32): int {
-    if c < 0x80 {
-        return 1
-    }
-    if c < 0x800 {
-        return 2
-    }
-    if c < 0x10000 {
-        return 3
-    }
+    if c < 0x80 { return 1 }
+    if c < 0x800 { return 2 }
+    if c < 0x10000 { return 3 }
     return 4
 }
 
@@ -208,9 +188,7 @@ PunycodeDecode(a: &Arena, s: []u8): OutOfMemory!?str from a {
         }
     }
     for c in s[0..b] {
-        if c >= 0x80 {
-            return none
-        }
+        if c >= 0x80 { return none }
     }
     var input := if b > 0 { b + 1 } else { 0 }
     inserted := try a.Slice[u32](s.Len() - input)
@@ -225,34 +203,22 @@ PunycodeDecode(a: &Arena, s: []u8): OutOfMemory!?str from a {
         var w: u64 = 1
         var k := PunyBase
         for {
-            if input >= s.Len() {
-                return none
-            }
+            if input >= s.Len() { return none }
             digit := PunyDigit(s[input])
             input += 1
-            if digit >= PunyBase || digit > (PunyMaxInt - i) / w {
-                return none
-            }
+            if digit >= PunyBase || digit > (PunyMaxInt - i) / w { return none }
             i += digit * w
             t := PunyThreshold(k, bias)
-            if digit < t {
-                break
-            }
-            if w > PunyMaxInt / (PunyBase - t) {
-                return none
-            }
+            if digit < t { break }
+            if w > PunyMaxInt / (PunyBase - t) { return none }
             w *= PunyBase - t
             k += PunyBase
         }
         bias = PunyAdapt(i - old, length + 1, old == 0)
-        if i / (length + 1) > PunyMaxInt - n {
-            return none
-        }
+        if i / (length + 1) > PunyMaxInt - n { return none }
         n += i / (length + 1)
         i %= length + 1
-        if n > 0x10FFFF || n >= 0xD800 && n <= 0xDFFF {
-            return none
-        }
+        if n > 0x10FFFF || n >= 0xD800 && n <= 0xDFFF { return none }
         inserted[count] = Trunc[u32](n)
         positions[count] = Trunc[u32](i)
         count += 1
@@ -346,26 +312,20 @@ PunycodeEncode(a: &Arena, s: str): OutOfMemory!?str from a {
     var idx := 0
     for idx < others {
         m := sorted[idx] >> 32
-        if (m - n) > (PunyMaxInt - delta) / (h + 1) {
-            return none
-        }
+        if (m - n) > (PunyMaxInt - delta) / (h + 1) { return none }
         delta += (m - n) * (h + 1)
         var prev: int = -1
         var j := idx
         for j < others && sorted[j] >> 32 == m {
             p := Cast[int](sorted[j] & 0xFFFF_FFFF)
             delta += FenwickSum(tree[..], p) - FenwickSum(tree[..], prev + 1)
-            if delta > PunyMaxInt {
-                return none
-            }
+            if delta > PunyMaxInt { return none }
             // Section 6.3: q in base 36 with thresholds.
             var q := delta
             var k := PunyBase
             for {
                 t := PunyThreshold(k, bias)
-                if q < t {
-                    break
-                }
+                if q < t { break }
                 out[o] = PunyChar(t + (q - t) % (PunyBase - t))
                 o += 1
                 q = (q - t) / (PunyBase - t)
@@ -380,9 +340,7 @@ PunycodeEncode(a: &Arena, s: str): OutOfMemory!?str from a {
             j += 1
         }
         delta += FenwickSum(tree[..], length) - FenwickSum(tree[..], prev + 1) + 1
-        if delta > PunyMaxInt {
-            return none
-        }
+        if delta > PunyMaxInt { return none }
         for r in idx..j {
             FenwickAdd(tree, Cast[int](sorted[r] & 0xFFFF_FFFF), 1)
         }

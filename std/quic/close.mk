@@ -77,9 +77,7 @@ CloseState.Close(
     now: time.Instant,
     pto: time.Duration,
 ) {
-    if self.phase != ClosePhase.Open {
-        return
-    }
+    if self.phase != ClosePhase.Open { return }
     self.phase = ClosePhase.Closing
     self.code = code
     self.app = app
@@ -104,9 +102,7 @@ CloseState.SetKeyless(mut self, keyless: bool) {
 // Enters the silent Draining state for 3*PTO upon receiving CONNECTION_CLOSE or
 // a stateless reset (RFC 9000 10.2.2, 10.3.1). O(1).
 CloseState.OnPeerClose(mut self, code: u64, app: bool, now: time.Instant, pto: time.Duration) {
-    if self.phase == ClosePhase.Draining {
-        return
-    }
+    if self.phase == ClosePhase.Draining { return }
     self.phase = ClosePhase.Draining
     self.code = code
     self.app = app
@@ -126,9 +122,7 @@ CloseState.Due(&self): ?time.Instant {
 
 // Reports whether the Closing/Draining period has expired at now. O(1).
 CloseState.Expired(&self, now: time.Instant): bool {
-    if t := self.until {
-        return now.Since(t).Nanos() >= 0
-    }
+    if t := self.until { return now.Since(t).Nanos() >= 0 }
     return false
 }
 
@@ -137,23 +131,13 @@ CloseState.Expired(&self, now: time.Instant): bool {
 // Rate-limited to at most 1 reply per 2 packets, discards unvalidated addresses,
 // and respects 3x amplification when keyless. O(1).
 CloseState.Answer(mut self, from: &net.Addr, pkt_bytes: int, reply_size: int): bool {
-    if self.phase != ClosePhase.Closing {
-        return false
-    }
-    if self.has_validated && !AddrEqual(from, &self.validated_addr) {
-        return false
-    }
+    if self.phase != ClosePhase.Closing { return false }
+    if self.has_validated && !AddrEqual(from, &self.validated_addr) { return false }
     self.rx_count += 1
     self.rx_bytes += i64(pkt_bytes)
     // Answer at most every second packet (1st, 3rd, 5th, ... -> falling rate).
-    if self.rx_count % 2 == 0 {
-        return false
-    }
-    if self.keyless {
-        if self.tx_bytes + i64(reply_size) > self.rx_bytes * 3 {
-            return false
-        }
-    }
+    if self.rx_count % 2 == 0 { return false }
+    if self.keyless && self.tx_bytes + i64(reply_size) > self.rx_bytes * 3 { return false }
     self.tx_bytes += i64(reply_size)
     return true
 }
@@ -189,9 +173,7 @@ ResetLimiter.Allow(mut self, now: time.Instant): bool {
             self.last_ns += (add * 1_000_000_000) / MaxStatelessResetsPerSec
         }
     }
-    if self.tokens <= 0 {
-        return false
-    }
+    if self.tokens <= 0 { return false }
     self.tokens -= 1
     return true
 }
@@ -201,19 +183,13 @@ ResetLimiter.Allow(mut self, now: time.Instant): bool {
 // trigger_len <= 21, out is too short, or the unpredictable filler cannot be
 // drawn from io. O(len).
 WriteStatelessReset(io: Io, out: mut []u8, token: &[16]u8, trigger_len: int): int {
-    if trigger_len <= MinShortPacketLen {
-        return 0
-    }
+    if trigger_len <= MinShortPacketLen { return 0 }
     var n := trigger_len - 1
     if n > 43 {
         n = 42
     }
-    if n < MinShortPacketLen {
-        return 0
-    }
-    if out.Len() < n {
-        return 0
-    }
+    if n < MinShortPacketLen { return 0 }
+    if out.Len() < n { return 0 }
     prefix := n - 16
     crypto.Random(io, mut out[0..prefix]) else return 0
     // Short-header shape: bit 0x80 = 0 (short), bit 0x40 = 1 (fixed bit).

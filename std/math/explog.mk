@@ -74,21 +74,13 @@ ExpKernel(hi: f64, lo: f64, k: int): f64 {
 export Exp2(x: f64): f64 {
     b := x.Bits()
     a := b & AbsMask64
-    if a >= ExpMask64 {
-        return if a > ExpMask64 { Nan } else if b == ExpMask64 { x } else { 0.0 }
-    }
-    if x >= 1024.0 {
-        return Inf
-    }
-    if x <= -1075.0 {
-        return 0.0
-    }
+    if a >= ExpMask64 { return if a > ExpMask64 { Nan } else if b == ExpMask64 { x } else { 0.0 } }
+    if x >= 1024.0 { return Inf }
+    if x <= -1075.0 { return 0.0 }
     kf := Round(x)
     k := Cast[int](kf)
     r := x - kf // exact, |r| <= 0.5
-    if r == 0.0 {
-        return LdExp(1.0, k)
-    }
+    if r == 0.0 { return LdExp(1.0, k) }
     // r * ln2 as p + e by Dekker's product with Veltkamp's split.
     c := 134217729.0 * r
     rh := c - (c - r)
@@ -111,18 +103,12 @@ const Ln2NearLo: f64 = Ln2Near - Ln2NearHi
 export Expm1(x: f64): f64 {
     b := x.Bits()
     a := b & AbsMask64
-    if a >= ExpMask64 {
-        return if a > ExpMask64 { Nan } else if b == ExpMask64 { x } else { -1.0 }
-    }
+    if a >= ExpMask64 { return if a > ExpMask64 { Nan } else if b == ExpMask64 { x } else { -1.0 } }
     neg := b & SignBit64 != 0
     if a >= 0x4043687A9F1AF2B1 {
         // |x| >= 56 ln2
-        if neg {
-            return -1.0
-        }
-        if x > ExpOver {
-            return Inf
-        }
+        if neg { return -1.0 }
+        if x > ExpOver { return Inf }
     }
     var v := x
     var c := 0.0
@@ -158,18 +144,12 @@ export Expm1(x: f64): f64 {
     r1 := 1.0 + hxs * (Q1 + hxs * (Q2 + hxs * (Q3 + hxs * (Q4 + hxs * Q5))))
     t := 3.0 - r1 * hfx
     var e := hxs * ((r1 - t) / (6.0 - v * t))
-    if k == 0 {
-        return v - (v * e - hxs)
-    }
+    if k == 0 { return v - (v * e - hxs) }
     e = v * (e - c) - c
     e -= hxs
-    if k == -1 {
-        return 0.5 * (v - e) - 0.5
-    }
+    if k == -1 { return 0.5 * (v - e) - 0.5 }
     if k == 1 {
-        if v < -0.25 {
-            return -2.0 * (e - (v + 0.5))
-        }
+        if v < -0.25 { return -2.0 * (e - (v + 0.5)) }
         return 1.0 + 2.0 * (v - e)
     }
     if k <= -2 || k > 56 {
@@ -208,12 +188,8 @@ LogReduce(x: f64): (m: f64, k: int) {
 // positive finite x.
 LogSpecial(x: f64): ?f64 {
     b := x.Bits()
-    if b == 0 || b == SignBit64 {
-        return some(-Inf)
-    }
-    if b >= ExpMask64 {
-        return some(if b == ExpMask64 { x } else { Nan })
-    }
+    if b == 0 || b == SignBit64 { return some(-Inf) }
+    if b >= ExpMask64 { return some(if b == ExpMask64 { x } else { Nan }) }
     return none
 }
 
@@ -225,9 +201,7 @@ LogNear1(x: f64): f64 {
     hx := Trunc[int](x.Bits() >> 32) & 0x000FFFFF
     if (0x000FFFFF & (2 + hx)) < 3 {
         // -2^-20 <= f < 2^-20
-        if f == 0.0 {
-            return 0.0
-        }
+        if f == 0.0 { return 0.0 }
         return f - f * f * (0.5 - 0.33333333333333333 * f)
     }
     s := f / (2.0 + f)
@@ -262,15 +236,11 @@ KLog1p(f: f64): f64 {
 /// TestSTDMATH_TrueError: largest error 0.518 ulp over 20,181 inputs, 7 of
 /// them not correctly rounded. O(1); allocates nothing.
 export Log2(x: f64): f64 {
-    if s := LogSpecial(x) {
-        return s
-    }
+    if s := LogSpecial(x) { return s }
     r := LogReduce(x)
     f := r.m - 1.0
     y := Cast[f64](r.k)
-    if f == 0.0 {
-        return y
-    }
+    if f == 0.0 { return y }
     hfsq := 0.5 * f * f
     rr := KLog1p(f)
     // f - hfsq as hi + lo, hi with its low word cleared so hi * InvLn2Hi
@@ -291,15 +261,11 @@ export Log2(x: f64): f64 {
 /// ulp over 20,203 inputs, 14 of them not correctly rounded. O(1); allocates
 /// nothing.
 export Log10(x: f64): f64 {
-    if s := LogSpecial(x) {
-        return s
-    }
+    if s := LogSpecial(x) { return s }
     r := LogReduce(x)
     f := r.m - 1.0
     y := Cast[f64](r.k)
-    if f == 0.0 && r.k == 0 {
-        return 0.0
-    }
+    if f == 0.0 && r.k == 0 { return 0.0 }
     hfsq := 0.5 * f * f
     rr := KLog1p(f)
     hi := f64.FromBits((f - hfsq).Bits() & 0xFFFFFFFF00000000)
@@ -320,15 +286,9 @@ export Log10(x: f64): f64 {
 export Log1p(x: f64): f64 {
     b := x.Bits()
     a := b & AbsMask64
-    if a > ExpMask64 || x < -1.0 {
-        return Nan
-    }
-    if x == -1.0 {
-        return -Inf
-    }
-    if b == ExpMask64 {
-        return x
-    }
+    if a > ExpMask64 || x < -1.0 { return Nan }
+    if x == -1.0 { return -Inf }
+    if b == ExpMask64 { return x }
     var f := 0.0
     var iu: u64 = 0
     var k := 1
@@ -336,9 +296,7 @@ export Log1p(x: f64): f64 {
         // |x| < sqrt(2) - 1
         if a < 0x3E20000000000000 {
             // |x| < 2^-29
-            if a < 0x3C90000000000000 {
-                return x
-            }
+            if a < 0x3C90000000000000 { return x }
             return x - x * x * 0.5
         }
         if b < 0xBFD2BEC333018866 || b & SignBit64 == 0 {
@@ -378,22 +336,16 @@ export Log1p(x: f64): f64 {
     if iu == 0 {
         // |f| < 2^-20
         if f == 0.0 {
-            if k == 0 {
-                return 0.0
-            }
+            if k == 0 { return 0.0 }
             return dk * Ln2Hi + (c + dk * Ln2Lo)
         }
         rr := hfsq * (1.0 - 0.66666666666666666 * f)
-        if k == 0 {
-            return f - rr
-        }
+        if k == 0 { return f - rr }
         return dk * Ln2Hi - ((rr - (dk * Ln2Lo + c)) - f)
     }
     s := f / (2.0 + f)
     z := s * s
     rr := z * (Lg1 + z * (Lg2 + z * (Lg3 + z * (Lg4 + z * (Lg5 + z * (Lg6 + z * Lg7))))))
-    if k == 0 {
-        return f - (hfsq - s * (hfsq + rr))
-    }
+    if k == 0 { return f - (hfsq - s * (hfsq + rr)) }
     return dk * Ln2Hi - ((hfsq - (s * (hfsq + rr) + (dk * Ln2Lo + c))) - f)
 }

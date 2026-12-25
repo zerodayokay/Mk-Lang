@@ -89,9 +89,7 @@ const SelfBytes: int = 4096
 /// O(n) in the bytes of args and the PATH search; the pages it maps are given
 /// back before it returns.
 export Spawn(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResult {
-    if args.Len() == 0 || args[0].Len() > 0 {
-        return SpawnWith(sp, args, child, inherit)
-    }
+    if args.Len() == 0 || args[0].Len() > 0 { return SpawnWith(sp, args, child, inherit) }
     list := args.Len() * SizeOf[str]()
     total := PageRound(list + SelfBytes)
     pg := Reserve(total, 4096)
@@ -126,22 +124,16 @@ export Spawn(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsRe
 // pipe; child.pid. The environment is this
 // process's (from sp) without MK_INHERIT.
 SpawnWith(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResult {
-    if args.Len() == 0 {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if args.Len() == 0 { return FailWith(core.SysErr.InvalidPath) }
     var strbytes := 0
     for a in args {
         for b in a.AsBytes() {
-            if b == 0 {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
         }
         strbytes += a.Len() + 1
     }
     for i in 0..3 {
-        if child.stdio[i] > core.IoStdPipe {
-            return FailWith(core.SysErr.Other)
-        }
+        if child.stdio[i] > core.IoStdPipe { return FailWith(core.SysErr.Other) }
     }
     var envc := 0
     var argc := 0
@@ -223,9 +215,7 @@ SpawnIn(pg: *u8, top: *u8, child: mut core.IoChild, inherit: uint): OsResult {
     var r := Ok(0)
     for i in 0..3 {
         r = ChildStream(i, child.stdio[i], mut theirs[i], mut mine[i])
-        if r.err != core.SysErr.None {
-            break
-        }
+        if r.err != core.SysErr.None { break }
     }
     if r.err == core.SysErr.None && inherit != 0 {
         // The caller's socket stays open in this process: a copy above 3
@@ -302,9 +292,7 @@ CloneChild(pg: *u8, top: *u8, entry: fn(*u8)): OsResult {
     var all: u64 = 0xFFFF_FFFF_FFFF_FFFF
     var old: u64 = 0
     var pidfd: u32 = 0xFFFF_FFFF
-    if !PidfdReady() {
-        return Fail(38)
-    }
+    if !PidfdReady() { return Fail(38) }
     unsafe "system calls; the request and stack are the call's pages" {
         Put32(pg, RqErr, 0)
         b := Syscall(
@@ -316,15 +304,11 @@ CloneChild(pg: *u8, top: *u8, entry: fn(*u8)): OsResult {
             0,
             0,
         )
-        if IsErr(b) {
-            return Result(b)
-        }
+        if IsErr(b) { return Result(b) }
         pid := Clone(CloneVm | CloneVfork | ClonePidfd | SigChld, top, raw.OfMut(mut pidfd), raw.Null[u32](), 0,
             entry, pg)
         _ = Syscall(Nrs().rt_sigprocmask, SigSetMask, raw.Addr(raw.Of(&old)), 0, 8, 0, 0)
-        if IsErr(pid) {
-            return Result(pid)
-        }
+        if IsErr(pid) { return Result(pid) }
         if pidfd == 0xFFFF_FFFF {
             _ = Syscall(Nrs().kill, Trunc[uint](pid), 9, 0, 0, 0, 0)
             var w := -4
@@ -427,9 +411,7 @@ ChildMain(rq: *u8) {
 // non-blocking pipe can answer EAGAIN instead of waiting.
 ChildStream(i: int, mode: u32, theirs: mut int, mine: mut int): OsResult {
     unsafe "system calls; the path is a NUL-terminated constant, fds a pair in this frame" {
-        if mode == core.IoStdInherit {
-            return Ok(0)
-        }
+        if mode == core.IoStdInherit { return Ok(0) }
         if mode == core.IoStdNull {
             fd := Syscall(
                 Nrs().openat,
@@ -440,21 +422,15 @@ ChildStream(i: int, mode: u32, theirs: mut int, mine: mut int): OsResult {
                 0,
                 0,
             )
-            if IsErr(fd) {
-                return Result(fd)
-            }
+            if IsErr(fd) { return Result(fd) }
             l := Lift(fd)
-            if IsErr(l) {
-                return Result(l)
-            }
+            if IsErr(l) { return Result(l) }
             *theirs = l
             return Ok(0)
         }
         var fds: [2]i32 = [0, 0]
         p := Syscall(Nrs().pipe2, raw.Addr(raw.DataMut(mut fds)), OCloExec, 0, 0, 0, 0)
-        if IsErr(p) {
-            return Result(p)
-        }
+        if IsErr(p) { return Result(p) }
         child := if i == 0 { int(fds[0]) } else { int(fds[1]) }
         par := if i == 0 { int(fds[1]) } else { int(fds[0]) }
         l := Lift(child)
@@ -479,9 +455,7 @@ ChildStream(i: int, mode: u32, theirs: mut int, mine: mut int): OsResult {
 // Lift moves fd above 3 (so the child's dup3 onto 0 to 3 never meets its
 // own source) and closes the original; the descriptor, or -errno.
 Lift(fd: int): int {
-    if fd > 3 {
-        return fd
-    }
+    if fd > 3 { return fd }
     unsafe "a system call that passes no memory, only values and handles" {
         d := Syscall(Nrs().fcntl, Trunc[uint](fd), FDupFdCloExec, 4, 0, 0, 0)
         CloseFd(fd)
@@ -506,9 +480,7 @@ IsInheritEntry(e: *u8): bool {
 HasPrefix(e: *u8, s: str): bool {
     for k, c in s.AsBytes() {
         unsafe "e is NUL-terminated: a NUL ends the compare" {
-            if raw.Read(raw.Offset(e, k)) != c {
-                return false
-            }
+            if raw.Read(raw.Offset(e, k)) != c { return false }
         }
     }
     return true
@@ -524,9 +496,7 @@ HasPrefix(e: *u8, s: str): bool {
 // a name that does not fit is InvalidPath.
 FindProgram(name: str, cand: *u8, path: []u8): OsResult {
     b := name.AsBytes()
-    if b.Len() == 0 {
-        return Fail(2)
-    }
+    if b.Len() == 0 { return Fail(2) }
     var slash := false
     for x in b {
         if x == 47 {
@@ -535,9 +505,7 @@ FindProgram(name: str, cand: *u8, path: []u8): OsResult {
     }
     unsafe "cand holds MaxPath bytes" {
         if slash {
-            if b.Len() + 1 > MaxPath {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if b.Len() + 1 > MaxPath { return FailWith(core.SysErr.InvalidPath) }
             raw.Copy(cand, raw.Data(b), b.Len())
             raw.Write(raw.Offset(cand, b.Len()), 0)
             return Ok(0)
@@ -554,9 +522,7 @@ FindProgram(name: str, cand: *u8, path: []u8): OsResult {
                 raw.Write(raw.Offset(cand, n), 47)
                 raw.Copy(raw.Offset(cand, n + 1), raw.Data(b), b.Len())
                 raw.Write(raw.Offset(cand, n + 1 + b.Len()), 0)
-                if IsExecutable(cand) {
-                    return Ok(0)
-                }
+                if IsExecutable(cand) { return Ok(0) }
             }
             i = j + 1
         }
@@ -575,13 +541,9 @@ IsExecutable(c: *u8): bool {
     unsafe "system call; b holds 256 bytes" {
         p := raw.PtrCast[u64, u8](raw.DataMut(mut b))
         r := Syscall(Nrs().statx, AtFdcwd, raw.Addr(c), 0, 0x3, raw.Addr(p), 0)
-        if IsErr(r) {
-            return false
-        }
+        if IsErr(r) { return false }
         mode := u32(Get16(p, 28))
-        if (mode & 0o170000) != 0o100000 || (mode & 0o111) == 0 {
-            return false
-        }
+        if (mode & 0o170000) != 0o100000 || (mode & 0o111) == 0 { return false }
         a := Syscall(Nrs().faccessat2, AtFdcwd, raw.Addr(c), 1, 0x200, 0, 0)
         return a == 0 || a == -38 || a == -1
     }
@@ -594,9 +556,7 @@ ReapChild(h: uint): int {
     unsafe "system call; si holds a siginfo_t (128 bytes)" {
         for {
             r := Syscall(Nrs().waitid, PPidfd, h, raw.Addr(raw.DataMut(mut si)), WExited, 0, 0)
-            if r != -4 {
-                return r
-            }
+            if r != -4 { return r }
         }
     }
 }
@@ -619,16 +579,12 @@ ProcTry(op: *Op): bool {
         for {
             r := Syscall(Nrs().waitid, PPidfd, (*op).h, raw.Addr(raw.DataMut(mut si)),
                 if hold { WExited | WNoHang | WNoWait } else { WExited | WNoHang }, 0, 0)
-            if r == -4 {
-                continue
-            }
+            if r == -4 { continue }
             if IsErr(r) {
                 (*op).res = Result(r)
                 return true
             }
-            if Get32(p, 16) == 0 {
-                return false
-            }
+            if Get32(p, 16) == 0 { return false }
             if hold {
                 // The group's id is the leader's pid; ESRCH (nothing left
                 // in it) is fine. Then the reap, which cannot wait: the
@@ -659,9 +615,7 @@ export PollRelease(op: *Op) {
 export ProcKill(h: uint): OsResult {
     unsafe "a system call that passes no memory, only values and handles" {
         r := Syscall(Nrs().pidfd_send_signal, h, 9, 0, 0, 0, 0)
-        if IsErr(r) && r != Esrch {
-            return Result(r)
-        }
+        if IsErr(r) && r != Esrch { return Result(r) }
     }
     return Ok(0)
 }
@@ -679,14 +633,10 @@ export ProcKill(h: uint): OsResult {
 export ShareListener(fd: uint): OsResult {
     unsafe "a system call that passes no memory, only values and handles" {
         fl := Syscall(Nrs().fcntl, fd, FGetFl, 0, 0, 0, 0)
-        if IsErr(fl) {
-            return Result(fl)
-        }
+        if IsErr(fl) { return Result(fl) }
         if (Trunc[uint](fl) & ONonBlock) == 0 {
             nb := Syscall(Nrs().fcntl, fd, FSetFl, Trunc[uint](fl) | ONonBlock, 0, 0, 0)
-            if IsErr(nb) {
-                return Result(nb)
-            }
+            if IsErr(nb) { return Result(nb) }
         }
     }
     return OsResult(value: 0, err: core.SysErr.None, os: SharedPort)
@@ -701,26 +651,16 @@ export ShareListener(fd: uint): OsResult {
 /// socket's registration with the poller.
 export Inherited(sp: *u8): OsResult {
     iv := InheritValue(sp)
-    if iv == -1 {
-        return FailWith(core.SysErr.NotFound)
-    }
-    if iv < 0 || HandleKind(Trunc[uint](iv)) != 4 {
-        return FailWith(core.SysErr.Other)
-    }
+    if iv == -1 { return FailWith(core.SysErr.NotFound) }
+    if iv < 0 || HandleKind(Trunc[uint](iv)) != 4 { return FailWith(core.SysErr.Other) }
     v := Trunc[uint](iv)
     unsafe "a system call that passes no memory, only values and handles" {
         c := Syscall(Nrs().fcntl, v, FSetFd, 1, 0, 0, 0)
-        if IsErr(c) {
-            return Result(c)
-        }
+        if IsErr(c) { return Result(c) }
     }
     s := ShareListener(v)
-    if s.err != core.SysErr.None {
-        return s
-    }
-    if !IsUring() && !EpollAdd(v) {
-        return FailWith(core.SysErr.Other)
-    }
+    if s.err != core.SysErr.None { return s }
+    if !IsUring() && !EpollAdd(v) { return FailWith(core.SysErr.Other) }
     return OsResult(value: Trunc[i64](v), err: core.SysErr.None, os: SharedPort)
 }
 
@@ -729,18 +669,12 @@ export Inherited(sp: *u8): OsResult {
 InheritValue(sp: *u8): i64 {
     var buf: [24]u8 = [0; 24]
     n := GetEnvRaw(sp, "MK_INHERIT", mut buf)
-    if n <= 0 {
-        return -1
-    }
-    if n > 9 {
-        return -2
-    }
+    if n <= 0 { return -1 }
+    if n > 9 { return -2 }
     var v: i64 = 0
     for i in 0..n {
         c := buf[i]
-        if c < 48 || c > 57 {
-            return -2
-        }
+        if c < 48 || c > 57 { return -2 }
         v = v * 10 + i64(c - 48)
     }
     return v
@@ -808,15 +742,9 @@ export HandlesValue(sp: *u8, out: mut []uint): int {
     // Edge: reads InheritSeal's Store, which start-up's only thread made
     // before any task existed, so the verdict it published is seen whole.
     s := Seal.handles.Load()
-    if s == SealUnsealed {
-        return HandlesCheck(sp, InheritValue(sp), out)
-    }
-    if s == SealNone {
-        return -1
-    }
-    if s == SealRefused {
-        return -2
-    }
+    if s == SealUnsealed { return HandlesCheck(sp, InheritValue(sp), out) }
+    if s == SealNone { return -1 }
+    if s == SealRefused { return -2 }
     return HandlesList(sp, out)
 }
 
@@ -826,12 +754,8 @@ export HandlesValue(sp: *u8, out: mut []uint): int {
 HandlesList(sp: *u8, out: mut []uint): int {
     var buf: [1536]u8 = [0; 1536]
     n := GetEnvRaw(sp, "MK_HANDLES", mut buf)
-    if n < 0 {
-        return -1
-    }
-    if n > buf.Len() {
-        return -2
-    }
+    if n < 0 { return -1 }
+    if n > buf.Len() { return -2 }
     return ParseHandles(buf[0..n], 3, out)
 }
 
@@ -843,19 +767,13 @@ HandlesList(sp: *u8, out: mut []uint): int {
 // allocates nothing.
 HandlesCheck(sp: *u8, inherit: i64, out: mut []uint): int {
     n := HandlesList(sp, out)
-    if n < 0 {
-        return n
-    }
+    if n < 0 { return n }
     for i in 0..n {
         d := out[i]
-        if d != Trunc[uint](3 + i) || Trunc[i64](d) == inherit {
-            return -2
-        }
+        if d != Trunc[uint](3 + i) || Trunc[i64](d) == inherit { return -2 }
         unsafe "a system call that passes no memory, only values and handles" {
             f := Syscall(Nrs().fcntl, d, FGetFd, 0, 0, 0, 0)
-            if IsErr(f) || (f & 1) != 0 {
-                return -2
-            }
+            if IsErr(f) || (f & 1) != 0 { return -2 }
         }
     }
     return n
@@ -871,12 +789,8 @@ ParseHandles(text: []u8, least: u64, out: mut []uint): int {
     var digits := 0
     for i in 0..text.Len() + 1 {
         if i == text.Len() || text[i] == 44 {
-            if i == text.Len() && k == 0 && digits == 0 {
-                return 0
-            }
-            if digits == 0 || v < least || k >= out.Len() {
-                return -2
-            }
+            if i == text.Len() && k == 0 && digits == 0 { return 0 }
+            if digits == 0 || v < least || k >= out.Len() { return -2 }
             out[k] = Trunc[uint](v)
             k += 1
             v = 0
@@ -884,9 +798,7 @@ ParseHandles(text: []u8, least: u64, out: mut []uint): int {
             continue
         }
         c := text[i]
-        if c < 48 || c > 57 || digits >= 18 {
-            return -2
-        }
+        if c < 48 || c > 57 || digits >= 18 { return -2 }
         v = v * 10 + u64(c - 48)
         digits += 1
     }

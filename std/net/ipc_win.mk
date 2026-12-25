@@ -60,9 +60,7 @@ PipeReadExact(io: Io, h: uint, buf: mut []u8): Error!bool {
     for off < buf.Len() {
         n := try CheckCount(core.IoRead(io, h, mut buf[off..], -1), buf.Len() - off)
         if n == 0 {
-            if off == 0 {
-                return false
-            }
+            if off == 0 { return false }
             fail Reset
         }
         off += n
@@ -74,9 +72,7 @@ PipeWriteExact(io: Io, h: uint, data: []u8): Error!void {
     var off := 0
     for off < data.Len() {
         n := try CheckCount(core.IoWrite(io, h, data[off..], -1), data.Len() - off)
-        if n == 0 {
-            fail Reset
-        }
+        if n == 0 { fail Reset }
         off += n
     }
 }
@@ -152,13 +148,9 @@ export ListenWinPipe(io: Io, name: str): Error!WinPipeListener {
 /// when `sddl` is non-empty (freed by `Close`).
 export ListenWinPipeWith(io: Io, name: str, sddl: str): Error!WinPipeListener {
     try CancelPoint(io)
-    if !core.IsNative(io) {
-        fail Unsupported
-    }
+    if !core.IsNative(io) { fail Unsupported }
     nb := name.AsBytes()
-    if nb.Len() <= 9 || nb.Len() > 259 {
-        fail InvalidAddress
-    }
+    if nb.Len() <= 9 || nb.Len() > 259 { fail InvalidAddress }
     var sd: uint = 0
     if sddl.Len() > 0 {
         sd = Trunc[uint](try CheckSys(sys.WinPipeSecurity(sddl)))
@@ -228,9 +220,7 @@ PinPeer(h: uint, server: bool, at: u64): Error!WinPipe {
 /// allocates one runtime pipe handle slot.
 export WinPipeListener.Accept(mut self, io: Io): Error!WinPipe {
     try CancelPoint(io)
-    if !core.IsNative(io) {
-        fail Unsupported
-    }
+    if !core.IsNative(io) { fail Unsupported }
     pname := str.From(self.name[0..self.name_len]) else fail InvalidAddress
     var inst := self.next
     self.next = 0
@@ -295,9 +285,7 @@ export WinPipeListener.Close(self) {
 /// runtime pipe handle slot.
 export DialWinPipe(io: Io, name: str): Error!WinPipe {
     try CancelPoint(io)
-    if !core.IsNative(io) {
-        fail Unsupported
-    }
+    if !core.IsNative(io) { fail Unsupported }
     for {
         try CancelPoint(io)
         r := sys.WinPipeDialOnce(name)
@@ -324,9 +312,7 @@ export WinPipe.PeerPid(&self): u32 {
 /// nothing.
 export WinPipe.Read(mut self, io: Io, buf: mut []u8): Error!int {
     try CancelPoint(io)
-    if buf.Len() == 0 {
-        return 0
-    }
+    if buf.Len() == 0 { return 0 }
     max := if self.rem_data > 0 && i64(buf.Len()) > self.rem_data {
         int(self.rem_data)
     } else {
@@ -357,9 +343,7 @@ PipeWriteSome(io: Io, h: uint, data: []u8, wrote: mut bool): Error!void {
             *wrote = true
         }
         n := try CheckCount(r, data.Len() - off)
-        if n == 0 {
-            fail Reset
-        }
+        if n == 0 { fail Reset }
         *wrote = true
         off += n
     }
@@ -408,13 +392,9 @@ FrameWrite(
 /// the pipe is out of step: close it. O(data.Len() + handles.Len()) across
 /// runtime calls; allocates nothing on the Mk heap.
 export WinPipe.SendHandles(&self, io: Io, data: []u8, handles: []uint): Error!void {
-    if data.Len() == 0 || handles.Len() == 0 || handles.Len() > IpcMaxHandles {
-        fail Os(code: 0)
-    }
+    if data.Len() == 0 || handles.Len() == 0 || handles.Len() > IpcMaxHandles { fail Os(code: 0) }
     try CancelPoint(io)
-    if !core.IsNative(io) {
-        fail Unsupported
-    }
+    if !core.IsNative(io) { fail Unsupported }
     var s := self.sent.Load()
     SentSweep(mut s)
     self.sent.Store(s)
@@ -466,16 +446,10 @@ export WinPipe.SendHandles(&self, io: Io, data: []u8, handles: []uint): Error!vo
 /// O(data.Len() + handles.Len()) across runtime calls; allocates nothing on
 /// the Mk heap.
 export WinPipe.PushHandles(&self, io: Io, data: []u8, handles: []uint): Error!void {
-    if data.Len() == 0 || handles.Len() == 0 || handles.Len() > IpcMaxHandles {
-        fail Os(code: 0)
-    }
+    if data.Len() == 0 || handles.Len() == 0 || handles.Len() > IpcMaxHandles { fail Os(code: 0) }
     try CancelPoint(io)
-    if !core.IsNative(io) {
-        fail Unsupported
-    }
-    if !self.peer_dup {
-        fail Os(code: 5)
-    }
+    if !core.IsNative(io) { fail Unsupported }
+    if !self.peer_dup { fail Os(code: 5) }
     var dups: [64]uint = [0; 64]
     var count := 0
     for h in handles {
@@ -532,56 +506,38 @@ export WinPipe.RecvHandles(
     buf: mut []u8,
     into: mut HeapList[uint],
 ): Error!int {
-    if buf.Len() == 0 {
-        fail Os(code: 0)
-    }
+    if buf.Len() == 0 { fail Os(code: 0) }
     try CancelPoint(io)
-    if !core.IsNative(io) {
-        fail Unsupported
-    }
-    if self.rem_data > 0 {
-        return try self.Read(io, buf)
-    }
+    if !core.IsNative(io) { fail Unsupported }
+    if self.rem_data > 0 { return try self.Read(io, buf) }
     var hdr: [16]u8 = [0; 16]
-    if !(try PipeReadExact(io, self.h, mut hdr)) {
-        return 0
-    }
+    if !(try PipeReadExact(io, self.h, mut hdr)) { return 0 }
     magic := GetU32LE(&hdr, 0)
     count := int(GetU32LE(&hdr, 4))
     data_len := Cast[i64](GetU64LE(&hdr, 8))
     if (magic != IpcPullMagic && magic != IpcPushMagic) || count <= 0 || count > IpcMaxHandles || data_len <= 0 {
         fail Reset
     }
-    if magic == IpcPushMagic && !self.take_pushed {
-        fail Reset
-    }
+    if magic == IpcPushMagic && !self.take_pushed { fail Reset }
     // A pull frame's first word is its claim token, the handles follow.
     lead := if magic == IpcPullMagic { 1 } else { 0 }
     var raw_hs: [520]u8 = [0; 520]
-    if !(try PipeReadExact(io, self.h, mut raw_hs[0..(count + lead) * 8])) {
-        fail Reset
-    }
+    if !(try PipeReadExact(io, self.h, mut raw_hs[0..(count + lead) * 8])) { fail Reset }
     var got: [64]uint = [0; 64]
     if magic == IpcPushMagic {
         for i in 0..count {
             got[i] = Trunc[uint](GetU64LE(&raw_hs, i * 8))
         }
     } else {
-        if !self.peer_dup {
-            fail Os(code: 5)
-        }
+        if !self.peer_dup { fail Os(code: 5) }
         // Claim the frame before touching any word: a token the sender won
         // back (or a word naming no token) leaves every word alone.
         tword := Trunc[uint](GetU64LE(&raw_hs, 0))
         tc := sys.WinCopyRemoteHandle(self.peer, tword)
-        if tc.err != core.SysErr.None {
-            fail Reset
-        }
+        if tc.err != core.SysErr.None { fail Reset }
         claimed := sys.WinClaim(Trunc[uint](tc.value)).err == core.SysErr.None
         sys.WinCloseHandle(Trunc[uint](tc.value))
-        if !claimed {
-            fail Reset
-        }
+        if !claimed { fail Reset }
         sys.WinDropRemoteHandle(self.peer, tword)
         for i in 0..count {
             r := sys.WinPullHandle(self.peer, Trunc[uint](GetU64LE(&raw_hs, (i + 1) * 8)))
@@ -605,9 +561,7 @@ export WinPipe.RecvHandles(
     }
     want := if i64(buf.Len()) > data_len { int(data_len) } else { buf.Len() }
     n := try CheckCount(core.IoRead(io, self.h, mut buf[0..want], -1), want)
-    if n == 0 {
-        fail Reset
-    }
+    if n == 0 { fail Reset }
     self.rem_data = data_len - i64(n)
     return n
 }

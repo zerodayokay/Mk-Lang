@@ -61,9 +61,7 @@ export ParseDom(a: &Arena, text: str into a): Error!DomValue from a, text {
     var p := Cursor(i: SkipWs(b, 0), depth: 0)
     v := try ParseDomValue(a, text, mut p)
     i := SkipWs(b, p.i)
-    if i != b.Len() {
-        fail Syntax(offset: i)
-    }
+    if i != b.Len() { fail Syntax(offset: i) }
     return v
 }
 
@@ -72,21 +70,15 @@ export ParseDom(a: &Arena, text: str into a): Error!DomValue from a, text {
 ParseDomValue(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a, text {
     b := text.AsBytes()
     i := p.i
-    if i >= b.Len() {
-        fail Syntax(offset: i)
-    }
+    if i >= b.Len() { fail Syntax(offset: i) }
     c := b[i]
     if c == 0x22 {
         p.i = i + 1
         s := try ParseStr(a, text, p)
         return DomValue.Text(s)
     }
-    if c == 0x7B {
-        return try ParseDomObject(a, text, p)
-    }
-    if c == 0x5B {
-        return try ParseDomArray(a, text, p)
-    }
+    if c == 0x7B { return try ParseDomObject(a, text, p) }
+    if c == 0x5B { return try ParseDomArray(a, text, p) }
     if c == 0x2D || (c -% 0x30) < 10 {
         e := try ScanNumber(b, i)
         p.i = e
@@ -111,9 +103,7 @@ ParseDomValue(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a
 ParseDomArray(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a, text {
     b := text.AsBytes()
     n := b.Len()
-    if p.depth == MaxDepth {
-        fail Depth(offset: p.i)
-    }
+    if p.depth == MaxDepth { fail Depth(offset: p.i) }
     p.depth += 1
     var items := List[DomValue].New(a)
     var i := SkipWs(b, p.i + 1)
@@ -127,17 +117,13 @@ ParseDomArray(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a
         v := try ParseDomValue(a, text, p)
         try items.Push(v)
         i = SkipWs(b, p.i)
-        if i >= n {
-            fail Syntax(offset: n)
-        }
+        if i >= n { fail Syntax(offset: n) }
         c := b[i]
         if c == 0x2C {
             i = SkipWs(b, i + 1)
             continue
         }
-        if c == 0x5D {
-            break
-        }
+        if c == 0x5D { break }
         fail Syntax(offset: i)
     }
     p.i = i + 1
@@ -149,9 +135,7 @@ ParseDomArray(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a
 ParseDomObject(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a, text {
     b := text.AsBytes()
     n := b.Len()
-    if p.depth == MaxDepth {
-        fail Depth(offset: p.i)
-    }
+    if p.depth == MaxDepth { fail Depth(offset: p.i) }
     p.depth += 1
     var members := List[DomMember].New(a)
     var i := SkipWs(b, p.i + 1)
@@ -161,36 +145,24 @@ ParseDomObject(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from 
         return DomValue.Object(members)
     }
     for {
-        if i >= n {
-            fail Syntax(offset: n)
-        }
-        if b[i] != 0x22 {
-            fail Syntax(offset: i)
-        }
+        if i >= n { fail Syntax(offset: n) }
+        if b[i] != 0x22 { fail Syntax(offset: i) }
         p.i = i + 1
         key := try ParseStr(a, text, p)
         i = SkipWs(b, p.i)
-        if i >= n {
-            fail Syntax(offset: n)
-        }
-        if b[i] != 0x3A {
-            fail Syntax(offset: i)
-        }
+        if i >= n { fail Syntax(offset: n) }
+        if b[i] != 0x3A { fail Syntax(offset: i) }
         p.i = SkipWs(b, i + 1)
         v := try ParseDomValue(a, text, p)
         try members.Push(DomMember(key, value: v))
         i = SkipWs(b, p.i)
-        if i >= n {
-            fail Syntax(offset: n)
-        }
+        if i >= n { fail Syntax(offset: n) }
         c := b[i]
         if c == 0x2C {
             i = SkipWs(b, i + 1)
             continue
         }
-        if c == 0x7D {
-            break
-        }
+        if c == 0x7D { break }
         fail Syntax(offset: i)
     }
     p.i = i + 1
@@ -205,17 +177,13 @@ ParseStr(a: &Arena, text: str, p: mut Cursor): Error!str from a, text {
     n := b.Len()
     start := p.i
     i := NextSpecial(text, start)
-    if i >= n {
-        fail Syntax(offset: n)
-    }
+    if i >= n { fail Syntax(offset: n) }
     c := b[i]
     if c == 0x22 {
         p.i = i + 1
         return text[start..i]
     }
-    if c == 0x5C {
-        return try Unescape(a, text, start, i, p)
-    }
+    if c == 0x5C { return try Unescape(a, text, start, i, p) }
     fail Syntax(offset: i)
 }
 
@@ -229,40 +197,28 @@ NextSpecial(s: str, i0: int): int {
     var i := i0
     if i +% 16 <= n {
         m := Special16(b, i)
-        if m != 0 {
-            return i +% raw.Ctz64(m)
-        }
+        if m != 0 { return i +% raw.Ctz64(m) }
         i = i +% 16
         if i +% 16 <= n {
             m2 := Special16(b, i)
-            if m2 != 0 {
-                return i +% raw.Ctz64(m2)
-            }
+            if m2 != 0 { return i +% raw.Ctz64(m2) }
             i = i +% 16
-            if n -% i >= 64 {
-                return kernel.JsonNextSpecial(b, i)
-            }
+            if n -% i >= 64 { return kernel.JsonNextSpecial(b, i) }
             for i +% 16 <= n {
                 m3 := Special16(b, i)
-                if m3 != 0 {
-                    return i +% raw.Ctz64(m3)
-                }
+                if m3 != 0 { return i +% raw.Ctz64(m3) }
                 i = i +% 16
             }
         }
     }
     if i +% 8 <= n {
         m := Special(core.LoadU64(s, i))
-        if m != 0 {
-            return i +% (raw.Ctz64(m) >> 3)
-        }
+        if m != 0 { return i +% (raw.Ctz64(m) >> 3) }
         i = i +% 8
     }
     for i < n {
         c := b[i]
-        if c == 0x22 || c == 0x5C || c < 0x20 {
-            return i
-        }
+        if c == 0x22 || c == 0x5C || c < 0x20 { return i }
         i = i +% 1
     }
     return n
@@ -308,13 +264,9 @@ Unescape(a: &Arena, text: str, start: int, first: int, p: mut Cursor): Error!str
     n := b.Len()
     var end := first
     for {
-        if end >= n {
-            fail Syntax(offset: n)
-        }
+        if end >= n { fail Syntax(offset: n) }
         c := b[end]
-        if c == 0x22 {
-            break
-        }
+        if c == 0x22 { break }
         if c != 0x5C {
             // NextSpecial stops only at '"', '\' or a control byte.
             fail Syntax(offset: end)
@@ -323,9 +275,7 @@ Unescape(a: &Arena, text: str, start: int, first: int, p: mut Cursor): Error!str
     }
     out := try a.Slice[u8](end - start)
     dec := kernel.JsonUnescapeStr(out, text, start, first, end)
-    if !dec.ok {
-        fail Syntax(offset: dec.err_off)
-    }
+    if !dec.ok { fail Syntax(offset: dec.err_off) }
     p.i = end + 1
     return dec.s
 }
@@ -337,46 +287,24 @@ Unescape(a: &Arena, text: str, start: int, first: int, p: mut Cursor): Error!str
 // surrogate) is Syntax at the backslash, RFC 8259 section 7.
 EscapeLen(b: []u8, j: int): Syntax!int {
     n := b.Len()
-    if j + 1 >= n {
-        fail Syntax(offset: n)
-    }
+    if j + 1 >= n { fail Syntax(offset: n) }
     e := b[j + 1]
     if e == 0x22 || e == 0x5C || e == 0x2F || e == 0x62 || e == 0x66 || e == 0x6E || e == 0x72 || e == 0x74 {
         return 2
     }
-    if e != 0x75 {
-        fail Syntax(offset: j)
-    }
+    if e != 0x75 { fail Syntax(offset: j) }
     cp := Hex4(b, j + 2, n)
-    if cp == -2 {
-        fail Syntax(offset: n)
-    }
-    if cp < 0 || (cp >= 0xDC00 && cp <= 0xDFFF) {
-        fail Syntax(offset: j)
-    }
-    if cp < 0xD800 || cp > 0xDBFF {
-        return 6
-    }
+    if cp == -2 { fail Syntax(offset: n) }
+    if cp < 0 || (cp >= 0xDC00 && cp <= 0xDFFF) { fail Syntax(offset: j) }
+    if cp < 0xD800 || cp > 0xDBFF { return 6 }
     // A high surrogate needs a low one right after it.
-    if j + 6 >= n {
-        fail Syntax(offset: n)
-    }
-    if b[j + 6] != 0x5C {
-        fail Syntax(offset: j)
-    }
-    if j + 7 >= n {
-        fail Syntax(offset: n)
-    }
-    if b[j + 7] != 0x75 {
-        fail Syntax(offset: j)
-    }
+    if j + 6 >= n { fail Syntax(offset: n) }
+    if b[j + 6] != 0x5C { fail Syntax(offset: j) }
+    if j + 7 >= n { fail Syntax(offset: n) }
+    if b[j + 7] != 0x75 { fail Syntax(offset: j) }
     lo := Hex4(b, j + 8, n)
-    if lo == -2 {
-        fail Syntax(offset: n)
-    }
-    if lo < 0xDC00 || lo > 0xDFFF {
-        fail Syntax(offset: j)
-    }
+    if lo == -2 { fail Syntax(offset: n) }
+    if lo < 0xDC00 || lo > 0xDFFF { fail Syntax(offset: j) }
     return 12
 }
 
@@ -386,9 +314,7 @@ EscapeLen(b: []u8, j: int): Syntax!int {
 Hex4(b: []u8, i: int, end: int): int {
     var v := 0
     for k in 0..4 {
-        if i + k >= end {
-            return -2
-        }
+        if i + k >= end { return -2 }
         c := b[i + k]
         d := if c >= 0x30 && c <= 0x39 {
             Cast[int](c - 0x30)
@@ -436,9 +362,7 @@ ScanNumber(b: []u8, i0: int): Syntax!int {
     if b[i] == 0x2D {
         i = i +% 1
     }
-    if i >= n {
-        fail Syntax(offset: n)
-    }
+    if i >= n { fail Syntax(offset: n) }
     c0 := b[i]
     if c0 == 0x30 {
         i = i +% 1
@@ -452,12 +376,8 @@ ScanNumber(b: []u8, i0: int): Syntax!int {
     }
     if i < n && b[i] == 0x2E {
         i = i +% 1
-        if i >= n {
-            fail Syntax(offset: n)
-        }
-        if (b[i] -% 0x30) >= 10 {
-            fail Syntax(offset: i)
-        }
+        if i >= n { fail Syntax(offset: n) }
+        if (b[i] -% 0x30) >= 10 { fail Syntax(offset: i) }
         i = i +% 1
         for i < n && (b[i] -% 0x30) < 10 {
             i = i +% 1
@@ -468,12 +388,8 @@ ScanNumber(b: []u8, i0: int): Syntax!int {
         if i < n && (b[i] == 0x2B || b[i] == 0x2D) {
             i = i +% 1
         }
-        if i >= n {
-            fail Syntax(offset: n)
-        }
-        if (b[i] -% 0x30) >= 10 {
-            fail Syntax(offset: i)
-        }
+        if i >= n { fail Syntax(offset: n) }
+        if (b[i] -% 0x30) >= 10 { fail Syntax(offset: i) }
         i = i +% 1
         for i < n && (b[i] -% 0x30) < 10 {
             i = i +% 1
@@ -498,12 +414,8 @@ Word(b: []u8, i: int, w: str): Syntax!int {
     n := b.Len()
     wb := w.AsBytes()
     for k in 0..wb.Len() {
-        if i + k >= n {
-            fail Syntax(offset: n)
-        }
-        if b[i + k] != wb[k] {
-            fail Syntax(offset: i + k)
-        }
+        if i + k >= n { fail Syntax(offset: n) }
+        if b[i + k] != wb[k] { fail Syntax(offset: i + k) }
     }
     return i + wb.Len()
 }
@@ -515,9 +427,7 @@ SkipWs(b: []u8, i: int): int {
     var j := i
     for j < n {
         c := b[j]
-        if c > 0x20 || (c != 0x20 && c != 0x0A && c != 0x0D && c != 0x09) {
-            return j
-        }
+        if c > 0x20 || (c != 0x20 && c != 0x0A && c != 0x0D && c != 0x09) { return j }
         j = j +% 1
     }
     return j

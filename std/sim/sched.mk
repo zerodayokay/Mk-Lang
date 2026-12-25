@@ -293,9 +293,7 @@ SchedReset(w: mut World) {
 
 FindT(w: &World, id: u64): int {
     for i in 0..w.tasks.Len() {
-        if w.tasks.Get(i).id == id {
-            return i
-        }
+        if w.tasks.Get(i).id == id { return i }
     }
     return -1
 }
@@ -322,9 +320,7 @@ AddT(w: mut World, id: u64, st: u32): int {
 
 AnyState(w: &World, st: u32): bool {
     for i in 0..w.tasks.Len() {
-        if w.tasks.Get(i).state == st {
-            return true
-        }
+        if w.tasks.Get(i).state == st { return true }
     }
     return false
 }
@@ -334,9 +330,7 @@ AnyState(w: &World, st: u32): bool {
 // (SimWait), and owe their note (no leaf since).
 FindPend(w: &World, a: uint): int {
     for i in 0..w.pend.Len() {
-        if w.pend.Get(i) == a {
-            return i
-        }
+        if w.pend.Get(i) == a { return i }
     }
     return -1
 }
@@ -376,9 +370,7 @@ Members(w: &World, key: uint): int {
 Resolve(w: mut World) {
     for i in 0..w.tasks.Len() {
         t := w.tasks.Get(i)
-        if t.state != TJoin {
-            continue
-        }
+        if t.state != TJoin { continue }
         if Satisfied(&w, t.hold, t.limit) {
             if t.here {
                 w.tasks.Mut(i).state = TReady
@@ -422,9 +414,7 @@ ResolveJoins(w: mut World): bool {
 // FindJoin is the index of the native joiner at a, or -1.
 FindJoin(w: &World, a: uint): int {
     for i in 0..w.joins.Len() {
-        if w.joins.Get(i).a == a {
-            return i
-        }
+        if w.joins.Get(i).a == a { return i }
     }
     return -1
 }
@@ -442,23 +432,15 @@ RunKey(io: Io): uint {
         f := core.IoFlags(x)
         i := Cast[int](f >> 48)
         tok := u64((f >> 1) & uint(TokenMask))
-        if i >= SlotCount || tok == 0 {
-            return 0
-        }
+        if i >= SlotCount || tok == 0 { return 0 }
         LockSlot(i)
         live := SlotToken(i) == tok
         tape := SlotTape(i)
         UnlockSlot(i)
-        if !live {
-            return 0
-        }
-        if !tape {
-            return (Cast[uint](i) << 48) | (uint(tok) << 1)
-        }
+        if !live { return 0 }
+        if !tape { return (Cast[uint](i) << 48) | (uint(tok) << 1) }
         m := HookMode(x)
-        if !m.ok || m.replay {
-            return 0
-        }
+        if !m.ok || m.replay { return 0 }
         x = m.inner
     }
     return 0
@@ -491,9 +473,7 @@ Timed(w: &World): int {
     var b := -1
     for i in 0..w.tasks.Len() {
         t := w.tasks.Get(i)
-        if t.state != TBlocked || t.until < 0 {
-            continue
-        }
+        if t.state != TBlocked || t.until < 0 { continue }
         if b < 0 || t.until < w.tasks.Get(b).until ||
             (t.until == w.tasks.Get(b).until && t.prio > w.tasks.Get(b).prio) {
             b = i
@@ -533,20 +513,14 @@ Demote(w: mut World, i: int) {
 // outside the baton, before any task exists or while tasks run, never
 // use up a change point. True when the holder was demoted.
 ChangePoint(w: mut World): bool {
-    if !IsHolder(&w) {
-        return false
-    }
+    if !IsHolder(&w) { return false }
     w.steps += 1
     if w.steps > w.cpend {
         DrawCps(w, w.cpend, (w.cpend + ChangeSpan) & ~(ChangeSpan - 1))
     }
-    if w.steps != w.cps[0] && w.steps != w.cps[1] {
-        return false
-    }
+    if w.steps != w.cps[0] && w.steps != w.cps[1] { return false }
     i := FindT(&w, w.holder)
-    if i < 0 {
-        return false
-    }
+    if i < 0 { return false }
     Demote(w, i)
     return true
 }
@@ -569,9 +543,7 @@ Halted(io: Io): bool {
 CancelWaits(w: mut World) {
     for i in 0..w.tasks.Len() {
         r := w.tasks.Mut(i)
-        if r.state != TBlocked || r.nt == 0 {
-            continue
-        }
+        if r.state != TBlocked || r.nt == 0 { continue }
         match r.wio {
             some(wio) {
                 var stop := false
@@ -679,13 +651,9 @@ Decide(e: &Entry) {
         return
     }
     MainCancels(w)
-    if w.pend.Len() > 0 || AnyState(&w, TNew) {
-        return
-    }
+    if w.pend.Len() > 0 || AnyState(&w, TNew) { return }
     Resolve(w)
-    if ResolveJoins(w) || AnyState(&w, TBack) {
-        return
-    }
+    if ResolveJoins(w) || AnyState(&w, TBack) { return }
     for {
         // the clock passes deadlines without a choice (now, disk
         // latency, an arrival), so every sleeper whose deadline has passed
@@ -696,12 +664,8 @@ Decide(e: &Entry) {
         // A deadline just fired may have cancelled a native waiter's
         // scope: it takes its Canceled at this clock, before any choice.
         MainCancels(w)
-        if w.pend.Len() > 0 {
-            return
-        }
-        if MainDue(w) {
-            return
-        }
+        if w.pend.Len() > 0 { return }
+        if MainDue(w) { return }
         b := ScheduleChoice(w)
         if b >= 0 {
             Grant(w, e.slot, b)
@@ -735,21 +699,15 @@ Decide(e: &Entry) {
             }
             continue
         }
-        if AnyState(&w, TAway) || !AnyState(&w, TBlocked) {
-            return
-        }
+        if AnyState(&w, TAway) || !AnyState(&w, TBlocked) { return }
         Deadlock(w)
-        if w.pend.Len() > 0 {
-            return
-        }
+        if w.pend.Len() > 0 { return }
     }
 }
 
 // IsHolder: the calling task holds this world's baton.
 IsHolder(w: &World): bool {
-    if !w.hooked || w.holder == 0 {
-        return false
-    }
+    if !w.hooked || w.holder == 0 { return false }
     t := task.Current()
     return !raw.IsNull(t) && w.run == raw.Addr(t)
 }
@@ -780,15 +738,11 @@ Block(io: Io, e: mut Entry): bool {
 BlockAs(io: Io, e: mut Entry, kind: u32, key: uint, until: i64): core.SysErr {
     w := WorldOf(&e)
     i := FindT(&w, w.holder)
-    if i < 0 {
-        return core.SysErr.Canceled
-    }
+    if i < 0 { return core.SysErr.Canceled }
     // a cancellable wait in a cancelled scope answers Canceled before
     // it starts, as the native Io's does (task.IsCancelled honours the
     // NoCancel bit).
-    if Halted(io) {
-        return core.SysErr.Canceled
-    }
+    if Halted(io) { return core.SysErr.Canceled }
     _ = ChangePoint(w)
     w.bseq += 1
     r := w.tasks.Mut(i)
@@ -800,14 +754,10 @@ BlockAs(io: Io, e: mut Entry, kind: u32, key: uint, until: i64): core.SysErr {
     r.seq = w.bseq
     r.canceled = false
     w.events += 1
-    if !Block(io, e) {
-        return core.SysErr.Canceled
-    }
+    if !Block(io, e) { return core.SysErr.Canceled }
     w2 := WorldOf(&e)
     j := FindT(&w2, w2.holder)
-    if j < 0 {
-        return core.SysErr.Canceled
-    }
+    if j < 0 { return core.SysErr.Canceled }
     if w2.tasks.Get(j).canceled {
         w2.tasks.Mut(j).canceled = false
         return core.SysErr.Canceled
@@ -818,9 +768,7 @@ BlockAs(io: Io, e: mut Entry, kind: u32, key: uint, until: i64): core.SysErr {
 // WakeNet makes every task blocked on the network runnable: a send, a
 // close, a dial or a reset may be what it waits for; each retries.
 WakeNet(w: mut World) {
-    if !w.hooked {
-        return
-    }
+    if !w.hooked { return }
     for i in 0..w.tasks.Len() {
         r := w.tasks.Mut(i)
         if r.state == TBlocked && r.kind == BNet {
@@ -892,14 +840,10 @@ WakeAddr(w: mut World, addr: uint, all: bool) {
                 b = i
             }
         }
-        if b < 0 {
-            return
-        }
+        if b < 0 { return }
         w.tasks.Mut(b).state = TReady
         w.events += 1
-        if !all {
-            return
-        }
+        if !all { return }
     }
 }
 
@@ -917,9 +861,7 @@ Settle(io: Io, e: mut Entry) {
 
 SimEnter(io: Io, id: u64) {
     var e := Enter(io)
-    if !e.ok {
-        return
-    }
+    if !e.ok { return }
     var w := WorldOf(&e)
     var i := FindT(&w, id)
     if i < 0 {
@@ -952,9 +894,7 @@ SimEnter(io: Io, id: u64) {
         }
         if w.holder == 0 {
             Decide(&e)
-            if w.holder == id {
-                continue
-            }
+            if w.holder == id { continue }
         }
         pw := w.tasks.Get(FindT(&w, id)).pw
         // Under the slot's lock, as in Block: Bump's no-lost-wake edge.
@@ -963,9 +903,7 @@ SimEnter(io: Io, id: u64) {
         Leave(&e)
         _ = task.WaitWord(ParkWord(slot, pw), cur, false)
         e = Enter(io)
-        if !e.ok {
-            return
-        }
+        if !e.ok { return }
         w = WorldOf(&e)
         if FindT(&w, id) < 0 {
             // The run was reset under the same token: nothing to wait for.
@@ -1024,9 +962,7 @@ SimLeave(io: Io, x: u64) {
         }
     }
     var e := Enter(io)
-    if !e.ok {
-        return
-    }
+    if !e.ok { return }
     w := WorldOf(&e)
     fact := x & task.NoteBits
     id := x & ~task.NoteBits
@@ -1055,9 +991,7 @@ SimLeave(io: Io, x: u64) {
             ours := RunKey(task.HookHoldIo(cur)) == RunKey(io)
             owed := ours && task.HookOwe(io)
             e = Enter(io)
-            if !e.ok {
-                return
-            }
+            if !e.ok { return }
             w2 := WorldOf(&e)
             if !owed && FindPend(&w2, a) < 0 && FindJoin(&w2, a) < 0 {
                 // Nothing of this run waits for the task: a note of
@@ -1159,9 +1093,7 @@ FanSet() {
 // of its own). A slot freed or restarted meanwhile ignores it: its Io's
 // token no longer matches. O(SlotCount), a slot lock each.
 FanLeave(io: Io, x: u64) {
-    if (x & task.NoteBits) != task.NoteBits {
-        return
-    }
+    if (x & task.NoteBits) != task.NoteBits { return }
     for i in 0..SlotCount {
         LockSlot(i)
         t := SlotToken(i)

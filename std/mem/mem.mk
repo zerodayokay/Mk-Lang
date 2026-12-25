@@ -186,9 +186,7 @@ FixedAllocEntry(ctx: *u8, size: int, align: int): *u8 {
         return FixedAllocWide(f, size, align)
     }
     used := f.used.Load()
-    if size > f.size -% used {
-        return raw.Null[u8]()
-    }
+    if size > f.size -% used { return raw.Null[u8]() }
     f.used.Store(Round(used +% size))
     unsafe "used + size <= f.size: inside the buffer" {
         return raw.Offset(f.base, used)
@@ -214,9 +212,7 @@ FixedAllocWide(f: &Fixed, size: int, align: int): *u8 {
         lo = used +% 8
     }
     off := lo +% ((0 -% (f.skew +% lo)) & (align -% 1))
-    if size > f.size -% off {
-        return raw.Null[u8]()
-    }
+    if size > f.size -% off { return raw.Null[u8]() }
     if off >= 8 {
         unsafe "used <= off - 8 and off <= f.size: the header slot is free bytes of the buffer, 8-aligned" {
             raw.Write[int](raw.PtrCast[u8, int](raw.Offset(f.base, off -% 8)), used)
@@ -243,19 +239,13 @@ FixedOffset(f: &Fixed, p: *u8): int {
 // always safe. The wrapping operators are exact: 8 <= s <= size, the tests
 // run left to right so s - 8 - h is taken only for 0 <= h <= s - 8.
 FixedBackWide(f: &Fixed, s: int, align: int): int {
-    if s < 8 {
-        return 0
-    }
-    if s > f.size {
-        return s & -8
-    }
+    if s < 8 { return 0 }
+    if s > f.size { return s & -8 }
     var h := 0
     unsafe "the header slot below the wide block at s, written by FixedAllocWide: 8-aligned, inside the buffer" {
         h = raw.Read[int](raw.PtrCast[u8, int](raw.Offset(f.base, (s - 8) & -8)))
     }
-    if h >= 0 && h <= s -% 8 && s -% 8 -% h < align && (h & 7) == 0 {
-        return h
-    }
+    if h >= 0 && h <= s -% 8 && s -% 8 -% h < align && (h & 7) == 0 { return h }
     return s & -8
 }
 
@@ -273,12 +263,8 @@ FixedResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
     if Trunc[uint](s) > Trunc[uint](used) || Trunc[uint](old) > Trunc[uint](used -% s) || new < 0 {
         return false
     }
-    if used -% s -% old >= 8 {
-        return new <= old
-    }
-    if new > f.size -% s {
-        return false
-    }
+    if used -% s -% old >= 8 { return new <= old }
+    if new > f.size -% s { return false }
     f.used.Store(Round(s +% new))
     return true
 }
@@ -299,12 +285,8 @@ FixedFreeEntry(ctx: *u8, p: *u8, size: int, align: int) {
     f := FixedOf(ctx)
     used := f.used.Load()
     s := FixedOffset(f, p)
-    if Trunc[uint](s) > Trunc[uint](used) || size < 0 {
-        return
-    }
-    if Trunc[uint](used -% s -% size) >= 8 {
-        return
-    }
+    if Trunc[uint](s) > Trunc[uint](used) || size < 0 { return }
+    if Trunc[uint](used -% s -% size) >= 8 { return }
     if align > 8 {
         f.used.Store(FixedBackWide(f, s, align))
         return

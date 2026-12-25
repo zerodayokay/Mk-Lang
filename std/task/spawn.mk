@@ -142,9 +142,7 @@ NewSlot(class: u8, need: int): *rt.SlotHeader {
             g := (*word).Load()
             h := rt.TakeSlot(class)
             if !raw.IsNull(h) {
-                if rt.GrowTop(h, need) {
-                    return h
-                }
+                if rt.GrowTop(h, need) { return h }
                 rt.FreeSlot(h)
             }
             // Edge: the count is raised before re-trying TakeSlot and before
@@ -258,9 +256,7 @@ export SpawnAlloc(s: &Scope, size: int, align: int, site: &rt.Site): *u8 {
                 // most limit tasks, and a task end's decrement then WakeWord (limited
                 // scopes always wake) follows WaitWord's compare under the bucket lock.
                 n := (*r).live.Load()
-                if n < (*r).limit && (*r).live.Cas(n, n + 1) {
-                    break
-                }
+                if n < (*r).limit && (*r).live.Cas(n, n + 1) { break }
                 // The gate's scope for the spawner's leave hook (HookHold).
                 p := Current()
                 HoldSet(p, r, true)

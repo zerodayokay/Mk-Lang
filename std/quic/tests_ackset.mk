@@ -12,15 +12,11 @@ import std.time
 
 // Reads a QUIC varint from b[at..] for test assertions on emitted ACK frames.
 T23ReadVarint(b: []u8, at: int): ?(v: u64, next: int) {
-    if at >= b.Len() {
-        return none
-    }
+    if at >= b.Len() { return none }
     first := b[at]
     tag := first >> 6
     len := 1 << Cast[u64](tag)
-    if at + len > b.Len() {
-        return none
-    }
+    if at + len > b.Len() { return none }
     var v := Cast[u64](first & 0x3F)
     for i in 1..len {
         v = (v << 8) | Cast[u64](b[at + i])

@@ -34,9 +34,7 @@ const BackoffMax: i64 = 30_000_000_000
 // Now is the monotonic clock in nanoseconds (0 for a table with none).
 Now(io: Io): i64 {
     r := core.IoNow(io)
-    if r.err != core.SysErr.None {
-        return 0
-    }
+    if r.err != core.SysErr.None { return 0 }
     return r.value
 }
 
@@ -129,9 +127,7 @@ SlotTraced(): bool {
 // SlotNote appends one event while the trace is armed and has room, under
 // the log's lock; n counts the events, for a reader that only waits.
 SlotNote(io: Io, kind: i64, at: i64, arg: i64) {
-    if !SlotTraced() {
-        return
-    }
+    if !SlotTraced() { return }
     // A NoCancel lock on a native Io does not fail; if one did, the event
     // would be missing, and the block that reads the trace fails.
     var g := SlotTrace.log.Lock(io.NoCancel()) else return
@@ -212,9 +208,7 @@ Slot(io: Io, args: []str, h: uint): Error!void {
             // worker only: it is started again after the backoff, and the
             // other slots go on serving.
             Reap(io, ph)
-            if WaitEnds(w.err) {
-                fail Canceled
-            }
+            if WaitEnds(w.err) { fail Canceled }
         }
         b.Ran(Now(io) - start)
     }
@@ -277,9 +271,7 @@ SuperviseOn[E, L](
 // SupShare marks the listener h shared with the workers (on) or this
 // process's alone again (off); a simulated Io's handle is left as it is.
 SupShare(io: Io, h: uint, on: bool) {
-    if !core.IsNative(io) || !rt.PassNative(h) {
-        return
-    }
+    if !core.IsNative(io) || !rt.PassNative(h) { return }
     if on {
         rt.PassOn(h)
     } else {

@@ -36,9 +36,7 @@ const BtLo: int = 6
 BtB[K, V](): int {
     b := if SizeOf[K]() <= 8 { 16 } else { 6 }
     slot := SizeOf[K]() + SizeOf[V]()
-    if slot == 0 || slot * b <= BtSlotBudget {
-        return b
-    }
+    if slot == 0 || slot * b <= BtSlotBudget { return b }
     return if BtSlotBudget / slot < BtLo { BtLo } else { BtSlotBudget / slot }
 }
 
@@ -156,9 +154,7 @@ struct BtNeed {
 }
 
 TreeNeed[K, V](leaf: *BtNode[K, V]): BtNeed {
-    if raw.IsNull(leaf) {
-        return BtNeed(leaves: 1, inner: 0)
-    }
+    if raw.IsNull(leaf) { return BtNeed(leaves: 1, inner: 0) }
     var splits := 0
     var m := leaf
     for BtLen(m) == BtCap[K, V]() {
@@ -170,9 +166,7 @@ TreeNeed[K, V](leaf: *BtNode[K, V]): BtNeed {
         }
         m = p
     }
-    if splits == 0 {
-        return BtNeed(leaves: 0, inner: 0)
-    }
+    if splits == 0 { return BtNeed(leaves: 0, inner: 0) }
     return BtNeed(leaves: 1, inner: splits - 1)
 }
 
@@ -207,9 +201,7 @@ TreeReserve[K, V](t: mut Tree[K, V], a: &Alloc, need: BtNeed, free: bool): bool 
             inner += 1
         }
     }
-    if ok || !free {
-        return ok
-    }
+    if ok || !free { return ok }
     for leaves > 0 {
         BtFreeNode(a, TreeTake(t, true))
         leaves -= 1
@@ -234,9 +226,7 @@ BtFind[K: Ord, V](n: *BtNode[K, V], k: &K): BtHit {
     var i := 0
     for i < len {
         c := SlotRef(keys, i)
-        if !c.Less(k) {
-            return BtHit(i, found: !k.Less(c))
-        }
+        if !c.Less(k) { return BtHit(i, found: !k.Less(c)) }
         i += 1
     }
     return BtHit(i: len, found: false)
@@ -252,14 +242,10 @@ struct BtLoc[K, V] {
 
 TreeLocate[K: Ord, V](t: &Tree[K, V], k: &K): BtLoc[K, V] {
     var n := t.root
-    if raw.IsNull(n) {
-        return BtLoc[K, V](node: n, idx: 0, found: false)
-    }
+    if raw.IsNull(n) { return BtLoc[K, V](node: n, idx: 0, found: false) }
     for {
         h := BtFind(n, k)
-        if h.found || BtIsLeaf(n) {
-            return BtLoc[K, V](node: n, idx: h.i, found: h.found)
-        }
+        if h.found || BtIsLeaf(n) { return BtLoc[K, V](node: n, idx: h.i, found: h.found) }
         n = BtEdge(n, h.i)
     }
 }
@@ -428,9 +414,7 @@ TreeFix[K, V](t: mut Tree[K, V], x0: *BtNode[K, V]) {
             }
             return
         }
-        if BtLen(x) >= BtMin[K, V]() {
-            return
-        }
+        if BtLen(x) >= BtMin[K, V]() { return }
         j := BtPidx(x)
         if j > 0 {
             l := BtEdge(p, j - 1)
@@ -504,9 +488,7 @@ BtSettle[K, V](n0: *BtNode[K, V], i0: int): BtPos[K, V] {
     var i := i0
     for i == BtLen(n) {
         p := BtParent(n)
-        if raw.IsNull(p) {
-            return BtPos[K, V](node: p, idx: 0)
-        }
+        if raw.IsNull(p) { return BtPos[K, V](node: p, idx: 0) }
         i = BtPidx(n)
         n = p
     }
@@ -525,9 +507,7 @@ TreeFirst[K, V](t: &Tree[K, V]): BtPos[K, V] {
 
 TreeLast[K, V](t: &Tree[K, V]): BtPos[K, V] {
     var n := t.root
-    if raw.IsNull(n) {
-        return BtPos[K, V](node: n, idx: 0)
-    }
+    if raw.IsNull(n) { return BtPos[K, V](node: n, idx: 0) }
     for !BtIsLeaf(n) {
         n = BtEdge(n, BtLen(n))
     }
@@ -536,9 +516,7 @@ TreeLast[K, V](t: &Tree[K, V]): BtPos[K, V] {
 
 // p is a position in t. As in TreeGet, the references borrow the tree.
 TreePair[K, V](t: &Tree[K, V], p: BtPos[K, V]): ?(key: &K, value: &V) from t {
-    if raw.IsNull(p.node) {
-        return none
-    }
+    if raw.IsNull(p.node) { return none }
     return some((key: SlotRef(BtKeys(p.node), p.idx), value: SlotRef(BtVals(p.node), p.idx)))
 }
 
@@ -547,17 +525,11 @@ TreePair[K, V](t: &Tree[K, V], p: BtPos[K, V]): ?(key: &K, value: &V) from t {
 // and a generic caller would count it as possibly global memory.
 TreeGet[K: Ord, V](t: &Tree[K, V], k: &K): ?&V from t {
     var n := t.root
-    if raw.IsNull(n) {
-        return none
-    }
+    if raw.IsNull(n) { return none }
     for {
         h := BtFind(n, k)
-        if h.found {
-            return some(SlotRef(BtVals(n), h.i))
-        }
-        if BtIsLeaf(n) {
-            return none
-        }
+        if h.found { return some(SlotRef(BtVals(n), h.i)) }
+        if BtIsLeaf(n) { return none }
         n = BtEdge(n, h.i)
     }
 }
@@ -567,9 +539,7 @@ TreeGet[K: Ord, V](t: &Tree[K, V], k: &K): ?&V from t {
 // `from t` as for TreeGet.
 TreeGetMut[K: Ord, V](t: mut Tree[K, V], k: &K): ?mut V from t {
     at := TreeLocate(&*t, k)
-    if !at.found {
-        return none
-    }
+    if !at.found { return none }
     return some(SlotMut(BtVals(at.node), at.idx))
 }
 
@@ -632,10 +602,8 @@ export BTree[K, V].Set(mut self, k: K into self, v: V into self): OutOfMemory!vo
         return
     }
     need := TreeNeed(at.node)
-    if TreeShort(&self.t, need) {
-        if !TreeReserve(mut self.t, self.alloc, need, false) {
-            fail OutOfMemory
-        }
+    if TreeShort(&self.t, need) && !TreeReserve(mut self.t, self.alloc, need, false) {
+        fail OutOfMemory
     }
     _ = TreeInsert(mut self.t, at.node, at.idx, k, v)
 }
@@ -654,10 +622,8 @@ export BTree[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMemor
         return some(Replace(SlotMut(BtVals(at.node), at.idx), v))
     }
     need := TreeNeed(at.node)
-    if TreeShort(&self.t, need) {
-        if !TreeReserve(mut self.t, self.alloc, need, false) {
-            fail OutOfMemory
-        }
+    if TreeShort(&self.t, need) && !TreeReserve(mut self.t, self.alloc, need, false) {
+        fail OutOfMemory
     }
     _ = TreeInsert(mut self.t, at.node, at.idx, k, v)
     return none
@@ -703,9 +669,7 @@ export BTree[K, V].Has(&self, k: &K): bool {
 /// allocates nothing, and a node it empties is kept for the next split.
 export BTree[K, V].Remove(mut self, k: &K): ?V {
     at := TreeLocate(&self.t, k)
-    if !at.found {
-        return none
-    }
+    if !at.found { return none }
     if raw.IsLinear[K]() {
         raw.Fail(8, "BTree.Remove would drop a linear value")
     }
@@ -758,9 +722,7 @@ export BTree[K, V].RangeMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from s
 // links, so a walk that moves keys and values out of the nodes can still
 // take it before freeing them.
 BtStep[K, V](n: *BtNode[K, V], i: int): BtPos[K, V] {
-    if BtIsLeaf(n) {
-        return BtSettle(n, i + 1)
-    }
+    if BtIsLeaf(n) { return BtSettle(n, i + 1) }
     var m := BtEdge(n, i + 1)
     for !BtIsLeaf(m) {
         m = BtEdge(m, 0)
@@ -820,9 +782,7 @@ export HeapBTree[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into self):
     need := TreeNeed(at.node)
     if TreeShort(&self.t, need) {
         OwnerCheck(a, self.owner, "HeapBTree.Set")
-        if !TreeReserve(mut self.t, a, need, true) {
-            fail OutOfMemory
-        }
+        if !TreeReserve(mut self.t, a, need, true) { fail OutOfMemory }
     }
     _ = TreeInsert(mut self.t, at.node, at.idx, k, v)
 }
@@ -849,9 +809,7 @@ export HeapBTree[K, V].Replace(
     need := TreeNeed(at.node)
     if TreeShort(&self.t, need) {
         OwnerCheck(a, self.owner, "HeapBTree.Replace")
-        if !TreeReserve(mut self.t, a, need, true) {
-            fail OutOfMemory
-        }
+        if !TreeReserve(mut self.t, a, need, true) { fail OutOfMemory }
     }
     _ = TreeInsert(mut self.t, at.node, at.idx, k, v)
     return none
@@ -880,9 +838,7 @@ export HeapBTree[K, V].Ensure(
         return SlotMut(BtVals(at.node), at.idx)
     }
     need := TreeNeed(at.node)
-    if TreeShort(&self.t, need) && !TreeReserve(mut self.t, a, need, true) {
-        fail OutOfMemory
-    }
+    if TreeShort(&self.t, need) && !TreeReserve(mut self.t, a, need, true) { fail OutOfMemory }
     p := TreeInsert(mut self.t, at.node, at.idx, k, v)
     return SlotMut(BtVals(p.node), p.idx)
 }
@@ -907,9 +863,7 @@ export HeapBTree[K, V].Has(&self, k: &K): bool {
 /// the next split or for Free. O(log n).
 export HeapBTree[K, V].Remove(mut self, k: &K): ?V {
     at := TreeLocate(&self.t, k)
-    if !at.found {
-        return none
-    }
+    if !at.found { return none }
     if raw.IsLinear[K]() {
         raw.Fail(8, "HeapBTree.Remove would drop a linear value")
     }

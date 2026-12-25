@@ -68,9 +68,7 @@ var JitGrowFault: raw.Atomic[u32] = raw.Atomic[u32].New(0)
 // OS refuses or JitGrowFault is on.
 JitChunkReserve(): *u8 {
     // Edge: none; a test switch read once per growth.
-    if JitGrowFault.Load() != 0 {
-        return raw.Null[u8]()
-    }
+    if JitGrowFault.Load() != 0 { return raw.Null[u8]() }
     return Reserve(JitChunkPage, JitChunkPage)
 }
 
@@ -107,9 +105,7 @@ JitHeld(me: u64): bool {
     var cur := JitHeadAddr()
     for cur != 0 {
         for k in 0..JitSlots {
-            if JitTidWord(cur, k).Load() == me {
-                return true
-            }
+            if JitTidWord(cur, k).Load() == me { return true }
         }
         cur = JitNext(cur).Load()
     }
@@ -198,9 +194,7 @@ JitWriteEnter(): i64 {
             }
             // No page for a new chunk: a slot another thread gave back since
             // the scan above still serves; with none, the window is refused.
-            if !JitClaim(me) {
-                return 12
-            }
+            if !JitClaim(me) { return 12 }
             pthread_jit_write_protect_np(0)
             return 0
         }
@@ -303,14 +297,10 @@ export VmCodeNew(size: int, align: int, commit: bool): VmCode {
 VmMapCode(size: int, align: int, prot: i32, flags: i32): *u8 {
     n := Trunc[uint](size)
     unsafe "libSystem: mmap of a new anonymous range, and munmap of the parts of it this function made and does not return" {
-        if align <= PageSize() {
-            return mmap(raw.Null[u8](), n, prot, flags, -1, 0)
-        }
+        if align <= PageSize() { return mmap(raw.Null[u8](), n, prot, flags, -1, 0) }
         a := Trunc[uint](align)
         p := mmap(raw.Null[u8](), n + a, prot, flags, -1, 0)
-        if raw.Addr(p) == MapFailed {
-            return p
-        }
+        if raw.Addr(p) == MapFailed { return p }
         lo := raw.Addr(p)
         at := (lo + a - 1) & ~(a - 1)
         if at > lo {
@@ -386,9 +376,7 @@ export VmCodePerPage(c: &VmCode): bool {
 /// O(threads holding a window / 64) for MAP_JIT, else O(1); for MAP_JIT, a
 /// thread past the table's slots maps one 4 KiB page for it.
 export VmCodeBeginWrite(c: &VmCode): i64 {
-    if Target.arch == Arch.Arm64 && c.jit {
-        return JitWriteEnter()
-    }
+    if Target.arch == Arch.Arm64 && c.jit { return JitWriteEnter() }
     return 0
 }
 
@@ -418,9 +406,7 @@ export VmCodeTestGrowFault(on: bool): bool {
 /// the errno.
 /// O(1): one system call when per-page; allocates nothing.
 export VmCodeProtect(c: &VmCode, offset: int, size: int, writable: bool): i64 {
-    if Target.arch == Arch.Arm64 && c.jit {
-        return 0
-    }
+    if Target.arch == Arch.Arm64 && c.jit { return 0 }
     prot: i32 = if writable { ProtRW } else { VmProtRX }
     unsafe "mprotect of [w + offset, w + offset + size), which lies in the caller's code region" {
         p := raw.FromAddr[u8](raw.Addr(c.w) + Trunc[uint](offset))
@@ -443,9 +429,7 @@ export VmCodeFree(c: &VmCode, size: int) {
 /// O(n / line); allocates nothing.
 export VmFlush(x: *u8, n: int) {
     if Target.arch == Arch.Arm64 {
-        if n <= 0 {
-            return
-        }
+        if n <= 0 { return }
         unsafe "cache maintenance over [x, x + n), which the caller's region holds; it writes no memory" {
             sys_icache_invalidate(x, Trunc[uint](n))
         }
@@ -562,9 +546,7 @@ MacUnwAddEntry(x_base: uint, fde: u64, df: u64): bool {
     }
     if free_chunk == 0 {
         p := Reserve(MacUnwPage, MacUnwPage)
-        if raw.IsNull(p) {
-            return false
-        }
+        if raw.IsNull(p) { return false }
         if !Commit(p, MacUnwPage) {
             Release(p, MacUnwPage)
             return false
@@ -594,9 +576,7 @@ MacUnwAddEntry(x_base: uint, fde: u64, df: u64): bool {
 /// VmCodeRegisterUnwind registers each FDE in [x_base + offset, x_base + offset
 /// + len) with libSystem's libunwind (`__register_frame`) via dlsym(RTLD_DEFAULT).
 export VmCodeRegisterUnwind(x_base: uint, x_total: int, offset: int, len: int): i64 {
-    if len <= 0 || (offset & 3) != 0 || offset < 0 || offset + len > x_total {
-        return 22
-    }
+    if len <= 0 || (offset & 3) != 0 || offset < 0 || offset + len > x_total { return 22 }
     unsafe "dlsym looks up __register_frame and __deregister_frame in libSystem; records lie inside [x_base + offset, x_base + offset + len)" {
         rf := dlsym(raw.FromAddr[u8](MacRtldDefault), raw.StrData(MacRegFrameSym))
         if raw.IsNull(rf) {
@@ -620,22 +600,14 @@ export VmCodeRegisterUnwind(x_base: uint, x_total: int, offset: int, len: int): 
         var p := start
         for p + 4 <= end {
             rec_len := raw.ReadUnaligned(raw.FromAddr[u32](p))
-            if rec_len == 0 {
-                break
-            }
-            if rec_len == 0xFFFF_FFFF {
-                break
-            }
+            if rec_len == 0 { break }
+            if rec_len == 0xFFFF_FFFF { break }
             nxt := p + 4 + Trunc[uint](rec_len)
-            if nxt > end {
-                break
-            }
+            if nxt > end { break }
             if rec_len >= 4 {
                 cie_id := raw.ReadUnaligned(raw.FromAddr[u32](p + 4))
                 if cie_id != 0 {
-                    if !MacUnwAddEntry(x_base, u64(p), df_w) {
-                        return -1
-                    }
+                    if !MacUnwAddEntry(x_base, u64(p), df_w) { return -1 }
                     reg(raw.FromAddr[u8](p))
                 }
             }
@@ -648,9 +620,7 @@ export VmCodeRegisterUnwind(x_base: uint, x_total: int, offset: int, len: int): 
 /// VmCodeUnregisterUnwind deregisters libunwind FDEs for region base x_base.
 export VmCodeUnregisterUnwind(x_base: uint) {
     w := MacUnw.unreg.Load()
-    if w == 0 {
-        return
-    }
+    if w == 0 { return }
     unsafe "w was installed by MacUnwInstallUnreg" {
         var f := raw.Read(raw.PtrCast[u64, fn(uint)](raw.Of(&w)))
         f(x_base)

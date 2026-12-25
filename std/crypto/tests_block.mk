@@ -105,9 +105,7 @@ TxBlLabel(a: &Arena, prk: &Prk, label: str, context: []u8, n: int): str from a {
     }
     HkdfExpandLabel(prk, label, context, mut out[..]) else e {
         for i in 0..n {
-            if out[i] != 7 {
-                return "changed"
-            }
+            if out[i] != 7 { return "changed" }
         }
         return match e {
             BadLength { "BadLength" }

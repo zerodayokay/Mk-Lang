@@ -83,14 +83,10 @@ export DirOpenAt(io: Io, dir: uint, name: []u8): core.IoResult {
 // sys reads only what DirOpenAt wrote there before the handle was
 // returned (the kept path), never what a fill writes.
 HeldBlock(dir: uint): *u8 {
-    if dir == 0 {
-        return raw.Null[u8]()
-    }
+    if dir == 0 { return raw.Null[u8]() }
     r := Rec(dir)
     unsafe "dir is a live runtime handle the caller holds" {
-        if (*r).kind != KindDir {
-            return raw.Null[u8]()
-        }
+        if (*r).kind != KindDir { return raw.Null[u8]() }
         return (*r).dir
     }
 }

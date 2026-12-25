@@ -15,13 +15,9 @@ import std.time
 
 // SameAddr: a and b are the same address and port.
 SameAddr(a: Addr, b: Addr): bool {
-    if a.port != b.port || a.v6 != b.v6 {
-        return false
-    }
+    if a.port != b.port || a.v6 != b.v6 { return false }
     for i in 0..16 {
-        if a.ip[i] != b.ip[i] {
-            return false
-        }
+        if a.ip[i] != b.ip[i] { return false }
     }
     return true
 }
@@ -85,13 +81,15 @@ test "NoDelay and KeepAlive set and clear on a TCP stream" (sys: &System) {
     (c, s) := try TnPair(sys.io, &l)
     defer c.Close()
     defer s.Close()
-    try c.SetNoDelay(true)
-    try c.SetNoDelay(false)
-    try c.SetKeepAlive(some(time.Seconds(30)))
-    // Rounded up to one second; zero leaves the OS's idle time.
-    try c.SetKeepAlive(some(core.DurationOf(1)))
-    try c.SetKeepAlive(some(core.DurationOf(0)))
-    try c.SetKeepAlive(none)
+    try {
+        c.SetNoDelay(true)
+        c.SetNoDelay(false)
+        c.SetKeepAlive(some(time.Seconds(30)))
+        // Rounded up to one second; zero leaves the OS's idle time.
+        c.SetKeepAlive(some(core.DurationOf(1)))
+        c.SetKeepAlive(some(core.DurationOf(0)))
+        c.SetKeepAlive(none)
+    }
     Assert(KeepAliveSeconds(1) == 1 && KeepAliveSeconds(1_000_000_000) == 1 && KeepAliveSeconds(1_000_000_001) == 2)
     Assert(KeepAliveSeconds(-5) == 0 && KeepAliveSeconds(0) == 0)
 }
@@ -108,9 +106,7 @@ test "Shutdown(Write) is the peer's end of stream, and the other direction still
     var n := 0
     for {
         k := try s.Read(sys.io, mut buf[n..])
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
     }
     Assert(n == 3 && buf[0] == 0x61 && buf[2] == 0x63)
@@ -119,9 +115,7 @@ test "Shutdown(Write) is the peer's end of stream, and the other direction still
     n = 0
     for {
         k := try c.Read(sys.io, mut buf[n..])
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
     }
     Assert(n == 3 && buf[0] == 0x78)
@@ -261,9 +255,7 @@ ConnReader(io: Io, c: &Conn, n: int, sum: mut int, got: mut int) {
     var buf: [700]u8 = [0; 700]
     for *got < n {
         k := c.Read(io, mut buf) else return
-        if k == 0 {
-            return
-        }
+        if k == 0 { return }
         for i in 0..k {
             *sum += int(buf[i])
         }
@@ -393,9 +385,7 @@ test "Check maps SysErr.Unsupported to Unsupported, which 1.1 mapped to Os, and 
 // TkHex is the hex number b spells, -1 when b is empty, longer than 15
 // digits or holds another byte.
 TkHex(b: []u8): i64 {
-    if b.Len() == 0 || b.Len() > 15 {
-        return -1
-    }
+    if b.Len() == 0 || b.Len() > 15 { return -1 }
     var v: i64 = 0
     for i in 0..b.Len() {
         c := b[i]
@@ -407,9 +397,7 @@ TkHex(b: []u8): i64 {
         } else if c >= 0x61 && c <= 0x66 {
             d = i64(c - 0x61) + 10
         }
-        if d < 0 {
-            return -1
-        }
+        if d < 0 { return -1 }
         v = v * 16 + d
     }
     return v
@@ -428,9 +416,7 @@ TkField(line: []u8, want: int): []u8 from line {
         for j < line.Len() && line[j] != 0x20 {
             j += 1
         }
-        if k == want && j > i {
-            return line[i..j]
-        }
+        if k == want && j > i { return line[i..j] }
         k += 1
         i = j
     }
@@ -442,18 +428,14 @@ TkField(line: []u8, want: int): []u8 from line {
 // before it; -1 when f has no colon.
 TkAfter(f: []u8): i64 {
     for i in 0..f.Len() {
-        if f[i] == 0x3A {
-            return TkHex(f[i + 1..])
-        }
+        if f[i] == 0x3A { return TkHex(f[i + 1..]) }
     }
     return -1
 }
 
 TkBefore(f: []u8): i64 {
     for i in 0..f.Len() {
-        if f[i] == 0x3A {
-            return TkHex(f[0..i])
-        }
+        if f[i] == 0x3A { return TkHex(f[0..i]) }
     }
     return -1
 }
@@ -738,9 +720,7 @@ test "an accepted stream's peer is the address the accept op returned, so a clie
     var buf: [8]u8 = [0; 8]
     for {
         r := core.IoRecv(sys.io, h, mut buf)
-        if r.err != core.SysErr.None || r.value == 0 {
-            break
-        }
+        if r.err != core.SysErr.None || r.value == 0 { break }
     }
     st := NewStream(sys.io, h)
     Assert(st.kind == StreamTcp && SameAddr(st.PeerAddr(), local))
@@ -778,12 +758,12 @@ BackpressureFill(io: Io, c: &Stream, max: int): Error!(stalled: bool, queued: in
             w.CancelAfter(time.Millis(BackpressureDeadlineMs))
             n := c.Write(io, &chunk) else e {
                 Assert(ErrorName(e) == "Canceled")
-                return (stalled: true, queued: queued)
+                return (stalled: true, queued)
             }
             queued += n
         }
     }
-    return (stalled: false, queued: queued)
+    return (stalled: false, queued)
 }
 
 // BackpressureDrain reads at least n bytes from s.
@@ -841,9 +821,7 @@ test "SetBuffers(16384, 0) stalls backpressured writes and recovers on drain" (s
     for total_tail < 2 * BackpressureChunkBytes + 64 {
         var one: [1]u8 = [0]
         k := try s.Read(sys.io, mut one[..])
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         total_tail += 1
         if one[0] == 0x7B {
             run += 1

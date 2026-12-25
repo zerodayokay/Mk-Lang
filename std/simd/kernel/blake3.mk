@@ -514,9 +514,7 @@ B3Chunks8Avx2(data: []u8, chunk: u64, out: mut [8][8]u32) cpu "avx2" {
 /// (data.Len() >= 16384) using AVX-512F when available. Returns false without
 /// writing if AVX-512F is unavailable or data is too short.
 export Blake3Chunks16(data: []u8, chunk: u64, out: mut [16][8]u32): bool {
-    if Target.os == Os.Freestanding || data.Len() < 16384 {
-        return false
-    }
+    if Target.os == Os.Freestanding || data.Len() < 16384 { return false }
     if simd.Cpu().Has("avx512f") {
         unsafe "Cpu() reports avx512f, which B3Chunks16Avx512 requires" {
             B3Chunks16Avx512(data, chunk, out)
@@ -740,12 +738,8 @@ export Blake3Short64(data: []u8): [32]u8 {
 /// (data.Len() >= 8192) using AVX2 when available. Returns false without
 /// writing if AVX2 is unavailable or data is too short.
 export Blake3Chunks8(data: []u8, chunk: u64, out: mut [8][8]u32): bool {
-    if Target.os == Os.Freestanding || data.Len() < 8192 {
-        return false
-    }
-    if !simd.Cpu().Has("avx2") {
-        return false
-    }
+    if Target.os == Os.Freestanding || data.Len() < 8192 { return false }
+    if !simd.Cpu().Has("avx2") { return false }
     unsafe "Cpu() reports avx2, which B3Chunks8Avx2 requires" {
         B3Chunks8Avx2(data, chunk, out)
     }

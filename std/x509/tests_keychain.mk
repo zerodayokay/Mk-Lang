@@ -60,12 +60,8 @@ const KtCases: [24]str = [
 // (l), or bytes that do not parse (x).
 KtDer(a: &Arena, c: u8): []u8 from a {
     certs := ParsePem(a, SpChain).Must().Done()
-    if c == b'r' {
-        return certs[1].data
-    }
-    if c == b'l' {
-        return certs[0].data
-    }
+    if c == b'r' { return certs[1].data }
+    if c == b'l' { return certs[0].data }
     return b"\x30\x03\x02\x01\x00"
 }
 
@@ -73,9 +69,7 @@ KtDer(a: &Arena, c: u8): []u8 from a {
 KtRecords(a: &Arena, words: str): []u8 from a {
     var out := List[u8].New(a)
     for w in words.Split(" ") {
-        if w.Len() != 3 {
-            continue
-        }
+        if w.Len() != 3 { continue }
         domain := match w.Byte(0) {
             b'U' { KcUser }
             b'A' { KcAdmin }
@@ -125,9 +119,7 @@ KtNames(a: &Arena, pool: []Certificate): str from a {
 // KtHas is whether pool holds a certificate whose DER is der.
 KtHas(pool: []Certificate, der: []u8): bool {
     for c in pool {
-        if Same(c.data, der) {
-            return true
-        }
+        if Same(c.data, der) { return true }
     }
     return false
 }
@@ -229,9 +221,7 @@ test "Keychain-Native KeychainRoots is Unsupported off macOS; on macOS it names 
 }
 
 test "Keychain-Native on macOS the records hold Apple's roots, and SystemRoots is their trusted set" (sys: &System) {
-    if Target.os != core.Os.Macos {
-        return
-    }
+    if Target.os != core.Os.Macos { return }
     a := sys.arena
     got := KcLoad(a, sys.io).Must()
     recs := got else {
@@ -274,9 +264,7 @@ test "Keychain-Native on macOS the records hold Apple's roots, and SystemRoots i
 
 test "Keychain-Env [env SSL_CERT_FILE=/mk-x509-no-such-file SSL_CERT_DIR=/mk-x509-no-such-dir] the variables name the roots, so the Keychain is not read" (sys: &System) {
     file := sys.Env("SSL_CERT_FILE") else return
-    if file != "/mk-x509-no-such-file" {
-        return
-    }
+    if file != "/mk-x509-no-such-file" { return }
     pool := SystemRoots(sys.arena, sys.io).Must()
     Assert(pool.certs.Len() == 0 && pool.system == (Target.os == core.Os.Windows))
 }

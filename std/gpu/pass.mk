@@ -16,9 +16,7 @@ ApplyLayoutChangeGroups(
     immediates: int,
 ) {
     sh := mut st.pass_shadow
-    if st.planted_bug == PlantedBug.SkipDirtyGroupOnLayout {
-        return
-    }
+    if st.planted_bug == PlantedBug.SkipDirtyGroupOnLayout { return }
     for gi in 0..4 {
         if gi >= group_count {
             sh.groups[gi] = 0
@@ -44,9 +42,7 @@ ShadowSetBindGroup(
     g: &BindGroup,
     dynamic: []u32,
 ): bool {
-    if st.stream.HasError() {
-        return false
-    }
+    if st.stream.HasError() { return false }
     if index < 0 || index >= st.limits.max_bind_groups {
         st.stream.RecordError(Misuse.GroupIndex, st.stream.cmd_count)
         return false
@@ -85,9 +81,7 @@ ShadowSetBindGroup(
             }
         }
     }
-    if same {
-        return false
-    }
+    if same { return false }
     sh.groups[index] = g.slot
     sh.dyn_counts[index] = dynamic.Len()
     base := index * 4
@@ -99,9 +93,7 @@ ShadowSetBindGroup(
 }
 
 ShadowSetImmediates(st: mut DeviceState, offset: int, data: []u8): bool {
-    if st.stream.HasError() {
-        return false
-    }
+    if st.stream.HasError() { return false }
     if offset < 0 || offset % 4 != 0 || data.Len() % 4 != 0 || offset + data.Len() > st.limits.max_immediates {
         st.stream.RecordError(Misuse.ImmediatesRange, st.stream.cmd_count)
         return false
@@ -159,9 +151,7 @@ EmitImmediatesRecord(
     pool: mut ChunkPool,
     flags: u16,
 ): bool {
-    if sh.layout_immediates <= 0 {
-        return true
-    }
+    if sh.layout_immediates <= 0 { return true }
     wcnt := (sh.layout_immediates + 7) / 8
     var words: [17]u64 = [0; 17]
     words[0] = PackHdr(OpSetImmediates, Cast[u8](1 + wcnt), flags, Cast[u32](sh.layout_immediates))
@@ -477,9 +467,7 @@ export Encoder.RenderPass(mut self, d: &PassDesc): RenderPass from self {
     st := self.dev.state.Mut()
     st.pass_shadow.Reset(0, 0)
     st.stream.pass_debug_base = st.stream.debug_depth
-    if st.stream.HasError() {
-        return RenderPass(enc: self, pipeline: 0, dirty: 0)
-    }
+    if st.stream.HasError() { return RenderPass(enc: self, pipeline: 0, dirty: 0) }
     (w, h, pass_idx) := SetupRenderPassAttachments(a, st, self.dev.serial, d) else e {
         st.stream.RecordError(e.misuse, st.stream.cmd_count)
         return RenderPass(enc: self, pipeline: 0, dirty: 0)
@@ -603,9 +591,7 @@ export Encoder.RenderPass(mut self, d: &PassDesc): RenderPass from self {
 /// become unbound. O(1).
 export RenderPass.SetPipeline(mut self, p: &RenderPipeline) {
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     if p.device != self.enc.dev.serial || !st.render_pipes.IsLive(p.slot, p.generation) {
         st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
         return
@@ -659,9 +645,7 @@ export RenderPass.SetPipeline(mut self, p: &RenderPipeline) {
         }
     }
     st.render_pipes.StampUse(p.slot, st.serials.next)
-    if sh.pipeline_slot == p.slot {
-        return
-    }
+    if sh.pipeline_slot == p.slot { return }
     old_layout := sh.layout_slot
 
     sh.pipeline_slot = p.slot
@@ -708,9 +692,7 @@ export RenderPass.SetImmediates(mut self, offset: int, data: []u8) {
 /// Binds a vertex buffer slot from offset to the buffer's end. O(1).
 export RenderPass.SetVertexBuffer(mut self, slot: int, b: &Buffer, offset: int) {
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     if slot < 0 || slot >= st.limits.max_vertex_buffers {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
         return
@@ -744,9 +726,7 @@ export RenderPass.SetVertexBuffer(mut self, slot: int, b: &Buffer, offset: int) 
 /// Binds the index buffer. O(1).
 export RenderPass.SetIndexBuffer(mut self, b: &Buffer, format: IndexFormat, offset: int) {
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     if b.device != self.enc.dev.serial || !st.buffers.IsLive(b.slot, b.generation) {
         st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
         return
@@ -767,9 +747,7 @@ export RenderPass.SetIndexBuffer(mut self, b: &Buffer, format: IndexFormat, offs
     }
     UseBuffer(mut st.buffers, mut st.stream, b.slot, st.serials.next)
     sh := mut st.pass_shadow
-    if sh.ib_slot == b.slot && sh.ib_offset == offset && sh.ib_fmt == format {
-        return
-    }
+    if sh.ib_slot == b.slot && sh.ib_offset == offset && sh.ib_fmt == format { return }
     sh.ib_slot = b.slot
     sh.ib_offset = offset
     sh.ib_size = be_size - offset
@@ -789,9 +767,7 @@ export RenderPass.SetViewport(
     max_depth: f32,
 ) {
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     if w <= 0.0 || h <= 0.0 || min_depth < 0.0 || max_depth > 1.0 || min_depth > max_depth {
         st.stream.RecordError(Misuse.ExtentMismatch, st.stream.cmd_count)
         return
@@ -813,9 +789,7 @@ export RenderPass.SetViewport(
 /// Sets the scissor rectangle, clamped to the attachments. O(1).
 export RenderPass.SetScissor(mut self, x: int, y: int, w: int, h: int) {
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     if x < 0 || y < 0 || w < 0 || h < 0 {
         st.stream.RecordError(Misuse.ExtentMismatch, st.stream.cmd_count)
         return
@@ -823,9 +797,7 @@ export RenderPass.SetScissor(mut self, x: int, y: int, w: int, h: int) {
     sh := mut st.pass_shadow
     cw := if x + w > sh.extent_w { if sh.extent_w > x { sh.extent_w - x } else { 0 } } else { w }
     ch := if y + h > sh.extent_h { if sh.extent_h > y { sh.extent_h - y } else { 0 } } else { h }
-    if sh.sc_x == x && sh.sc_y == y && sh.sc_w == cw && sh.sc_h == ch {
-        return
-    }
+    if sh.sc_x == x && sh.sc_y == y && sh.sc_w == cw && sh.sc_h == ch { return }
     sh.sc_x = x
     sh.sc_y = y
     sh.sc_w = cw
@@ -837,13 +809,9 @@ export RenderPass.SetScissor(mut self, x: int, y: int, w: int, h: int) {
 /// Sets the blend constant. O(1).
 export RenderPass.SetBlendConstant(mut self, r: f32, g: f32, b: f32, a: f32) {
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     sh := mut st.pass_shadow
-    if sh.blend_r == r && sh.blend_g == g && sh.blend_b == b && sh.blend_a == a {
-        return
-    }
+    if sh.blend_r == r && sh.blend_g == g && sh.blend_b == b && sh.blend_a == a { return }
     sh.blend_r = r
     sh.blend_g = g
     sh.blend_b = b
@@ -855,13 +823,9 @@ export RenderPass.SetBlendConstant(mut self, r: f32, g: f32, b: f32, a: f32) {
 /// Sets the stencil reference. O(1).
 export RenderPass.SetStencilReference(mut self, value: u32) {
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     sh := mut st.pass_shadow
-    if sh.stencil_ref == value {
-        return
-    }
+    if sh.stencil_ref == value { return }
     sh.stencil_ref = value
     sh.dirty |= DirtyStencil
     self.dirty = sh.dirty
@@ -870,9 +834,7 @@ export RenderPass.SetStencilReference(mut self, value: u32) {
 RenderPass.FlushDraw(mut self, need_index: bool): bool {
     a := self.enc.dev.heap.Alloc()
     st := self.enc.dev.state.Mut()
-    if !CheckGroupsBound(st) {
-        return false
-    }
+    if !CheckGroupsBound(st) { return false }
     sh := mut st.pass_shadow
     for vi in 0..sh.pipe_vb_count {
         if sh.vb_slots[vi] == 0 {
@@ -942,9 +904,7 @@ RenderPass.FlushDraw(mut self, need_index: bool): bool {
         }
     }
     if (sh.dirty & DirtyImmediates) != 0 {
-        if !EmitImmediatesRecord(a, &sh, mut st.stream, mut st.chunk_pool, 0) {
-            return false
-        }
+        if !EmitImmediatesRecord(a, &sh, mut st.stream, mut st.chunk_pool, 0) { return false }
     }
     for vi in 0..sh.pipe_vb_count {
         if (sh.dirty & (DirtyVertexBase << Cast[u32](vi))) != 0 {
@@ -1045,14 +1005,8 @@ export RenderPass.Draw(
     first_vertex: int,
     first_instance: int,
 ) {
-    if self.enc.dev.state.Ref().stream.HasError() {
-        return
-    }
-    if self.dirty != 0 || self.pipeline == 0 {
-        if !self.FlushDraw(false) {
-            return
-        }
-    }
+    if self.enc.dev.state.Ref().stream.HasError() { return }
+    if (self.dirty != 0 || self.pipeline == 0) && !self.FlushDraw(false) { return }
     if vertices < 0 || instances < 0 || first_vertex < 0 || first_instance < 0 {
         self.enc.RecordMisuse(Misuse.RangeOutOfBounds)
         return
@@ -1084,13 +1038,9 @@ export RenderPass.DrawIndexed(
     base_vertex: int,
     first_instance: int,
 ) {
-    if self.enc.dev.state.Ref().stream.HasError() {
-        return
-    }
+    if self.enc.dev.state.Ref().stream.HasError() { return }
     if self.dirty != 0 || self.pipeline == 0 || self.enc.dev.state.Ref().pass_shadow.ib_slot == 0 {
-        if !self.FlushDraw(true) {
-            return
-        }
+        if !self.FlushDraw(true) { return }
     }
     if indices < 0 || instances < 0 || first_index < 0 || first_instance < 0 {
         self.enc.RecordMisuse(Misuse.RangeOutOfBounds)
@@ -1117,14 +1067,8 @@ export RenderPass.DrawIndexed(
 /// Draws vertices using a 16-byte `DrawIndirectArgs` record stored in `args`
 /// at `offset` (4-byte aligned). `args` must have `BufferUsage.indirect`. O(1).
 export RenderPass.DrawIndirect(mut self, args: &Buffer, offset: int) {
-    if self.enc.dev.state.Ref().stream.HasError() {
-        return
-    }
-    if self.dirty != 0 || self.pipeline == 0 {
-        if !self.FlushDraw(false) {
-            return
-        }
-    }
+    if self.enc.dev.state.Ref().stream.HasError() { return }
+    if (self.dirty != 0 || self.pipeline == 0) && !self.FlushDraw(false) { return }
     a := self.enc.dev.heap.Alloc()
     st := self.enc.dev.state.Mut()
     if args.device != self.enc.dev.serial || !st.buffers.IsLive(args.slot, args.generation) {
@@ -1168,13 +1112,9 @@ export RenderPass.DrawIndirect(mut self, args: &Buffer, offset: int) {
 /// stored in `args` at `offset` (4-byte aligned). `args` must have
 /// `BufferUsage.indirect`. O(1).
 export RenderPass.DrawIndexedIndirect(mut self, args: &Buffer, offset: int) {
-    if self.enc.dev.state.Ref().stream.HasError() {
-        return
-    }
+    if self.enc.dev.state.Ref().stream.HasError() { return }
     if self.dirty != 0 || self.pipeline == 0 || self.enc.dev.state.Ref().pass_shadow.ib_slot == 0 {
-        if !self.FlushDraw(true) {
-            return
-        }
+        if !self.FlushDraw(true) { return }
     }
     a := self.enc.dev.heap.Alloc()
     st := self.enc.dev.state.Mut()
@@ -1223,9 +1163,7 @@ export RenderPass.PushDebugGroup(mut self, label: str) {
 /// Closes the innermost debug group. O(1).
 export RenderPass.PopDebugGroup(mut self) {
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     if st.stream.debug_depth <= st.stream.pass_debug_base {
         st.stream.RecordError(Misuse.DebugGroupUnbalanced, st.stream.cmd_count)
         return

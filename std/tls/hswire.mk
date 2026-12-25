@@ -124,9 +124,7 @@ impl Wire for RecordWire {
         // The first record that opens ends the early data.
         hs.early = 0
         self.rd.Consume(5 + n)
-        if r.ty == TypeAlert {
-            fail Alert(code: try AlertOf(self.rd.plain[0..r.n], mut hs.alert))
-        }
+        if r.ty == TypeAlert { fail Alert(code: try AlertOf(self.rd.plain[0..r.n], mut hs.alert)) }
         if r.ty != TypeHandshake || r.n == 0 {
             try Bad(mut hs.alert, AlertUnexpectedMessage)
         }

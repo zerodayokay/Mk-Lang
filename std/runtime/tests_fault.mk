@@ -171,9 +171,7 @@ var CodeLo: raw.Atomic[u64] = raw.Atomic[u64].New(0)
 SkipLoad(c: &FaultContext): FaultAction {
     unsafe "the global is this test process's" {
         lo := Trunc[uint](CodeLo.Load())
-        if c.Pc() != lo + LoadAt() {
-            return FaultAction.Pass
-        }
+        if c.Pc() != lo + LoadAt() { return FaultAction.Pass }
     }
     var d := *c
     d.SetPc(c.Pc() + LoadLen())
@@ -383,9 +381,7 @@ HoldThen(n: int): int {
         if n == 0 {
             var c := vm.CodeRegion.New(4096) else return 5
             defer c.Release()
-            if !PutCode(mut c, 0, LoadCode()) {
-                return 4
-            }
+            if !PutCode(mut c, 0, LoadCode()) { return 4 }
             return int(CallCode(c.Entry(0)))
         }
         h := vm.CodeRegion.New(4096) else return 3
@@ -422,9 +418,7 @@ OrderA(c: &FaultContext): FaultAction {
     if c.Addr() == Trunc[uint](DynFaultAddr.Load()) {
         for {
             cur := OrderLog.Load()
-            if OrderLog.Cas(cur, (cur << 4) | 0xA) {
-                break
-            }
+            if OrderLog.Cas(cur, (cur << 4) | 0xA) { break }
         }
     }
     return FaultAction.Pass
@@ -434,9 +428,7 @@ OrderB(c: &FaultContext): FaultAction {
     if c.Addr() == Trunc[uint](DynFaultAddr.Load()) {
         for {
             cur := OrderLog.Load()
-            if OrderLog.Cas(cur, (cur << 4) | 0xB) {
-                break
-            }
+            if OrderLog.Cas(cur, (cur << 4) | 0xB) { break }
         }
     }
     return FaultAction.Pass
@@ -446,9 +438,7 @@ OrderC(c: &FaultContext): FaultAction {
     if c.Addr() == Trunc[uint](DynFaultAddr.Load()) {
         for {
             cur := OrderLog.Load()
-            if OrderLog.Cas(cur, (cur << 4) | 0xC) {
-                break
-            }
+            if OrderLog.Cas(cur, (cur << 4) | 0xC) { break }
         }
     }
     return FaultAction.Pass
@@ -457,9 +447,7 @@ OrderC(c: &FaultContext): FaultAction {
 ResumeDyn(c: &FaultContext): FaultAction {
     unsafe "DynFaultAddr and SkipAnyLoad handle protected page" {
         at := Trunc[uint](DynFaultAddr.Load())
-        if c.Addr() != at {
-            return FaultAction.Pass
-        }
+        if c.Addr() != at { return FaultAction.Pass }
         _ = sys.VmProtect(raw.FromAddr[u8](at), PageSizeOf(), 2)
     }
     return FaultAction.Resume(ctx: *c)
@@ -577,9 +565,7 @@ UnprotectRace(c: &FaultContext): FaultAction {
     unsafe "the region is this test's, 8 pages from RacePages" {
         lo := Trunc[uint](RacePages.Load())
         ps := Cast[uint](PageSizeOf())
-        if c.Addr() < lo || c.Addr() >= lo + 8 * ps {
-            return FaultAction.Pass
-        }
+        if c.Addr() < lo || c.Addr() >= lo + 8 * ps { return FaultAction.Pass }
         _ = sys.VmProtect(raw.FromAddr[u8](c.Addr() & ~(ps - 1)), Cast[int](ps), 2)
     }
     return FaultAction.Resume(ctx: *c)
@@ -726,9 +712,7 @@ RegCheck(c: &FaultContext): FaultAction {
     arm := Target.arch == Arch.Arm64
     at := if arm { RegLoadAtArm64 } else { RegLoadAt }
     unsafe "the global is this test process's" {
-        if c.Pc() != Trunc[uint](RegLo.Load()) + Cast[uint](at) {
-            return FaultAction.Pass
-        }
+        if c.Pc() != Trunc[uint](RegLo.Load()) + Cast[uint](at) { return FaultAction.Pass }
     }
     sp := SpReg()
     for n in 0..RegCount() {
@@ -776,9 +760,7 @@ var GuardSeen: raw.Atomic[u64] = raw.Atomic[u64].New(0)
 
 GuardFilter(c: &FaultContext): FaultAction {
     unsafe "the globals are this test process's" {
-        if c.Addr() != Trunc[uint](GuardAt.Load()) {
-            return FaultAction.Pass
-        }
+        if c.Addr() != Trunc[uint](GuardAt.Load()) { return FaultAction.Pass }
         GuardSeen.Store(if c.Kind() == FaultKind.Stack { 1 } else { 2 })
     }
     step: uint = if Target.arch == Arch.Arm64 { 4 } else { 3 }
@@ -793,9 +775,7 @@ GuardTask(ok: &raw.Atomic[u64]) {
     if Target.os == Os.Windows {
         g = b.lo - Trunc[uint](16 << 10) - 1
     }
-    if !rt.IsGuardPage(g) || rt.IsGuardPage(g + 1) {
-        return
-    }
+    if !rt.IsGuardPage(g) || rt.IsGuardPage(g + 1) { return }
     GuardAt.Store(u64(g))
     if Target.arch == Arch.X64 {
         unsafe "g is the top byte of this task's guard page: the write faults and the filter skips it" {
@@ -837,9 +817,7 @@ const UdfArm64: []u8 = [
 // or 4 bytes), and records the kind it saw.
 SkipUd2(c: &FaultContext): FaultAction {
     unsafe "the global is this test process's" {
-        if c.Pc() != Trunc[uint](CodeLo.Load()) {
-            return FaultAction.Pass
-        }
+        if c.Pc() != Trunc[uint](CodeLo.Load()) { return FaultAction.Pass }
     }
     k: u64 = match c.Kind() {
         .Stack { 1 }

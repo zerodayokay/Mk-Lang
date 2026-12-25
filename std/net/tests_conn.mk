@@ -186,12 +186,8 @@ impl Transport for Polite {
             }
             expired = s.Expired()
         }
-        if acked {
-            return
-        }
-        if expired {
-            fail time.TimedOut
-        }
+        if acked { return }
+        if expired { fail time.TimedOut }
         fail Canceled
     }
     Abandon(self) {

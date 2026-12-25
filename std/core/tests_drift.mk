@@ -39,9 +39,7 @@ TdAlloc(ctx: *u8, size: int, align: int): *u8 {
         (*c).allocs += 1
         (*c).bytes = size
         (*c).align = align
-        if (*c).refuse || ((*c).limit > 0 && size > (*c).limit) {
-            return raw.Null[u8]()
-        }
+        if (*c).refuse || ((*c).limit > 0 && size > (*c).limit) { return raw.Null[u8]() }
         return AllocBytes(&*(*c).inner, size, align)
     }
 }
@@ -78,9 +76,7 @@ TdStable(xs: []TsP16): bool {
     for i in 1..xs.Len() {
         p := &xs[i - 1]
         x := &xs[i]
-        if p.k > x.k || (p.k == x.k && p.id > x.id) {
-            return false
-        }
+        if p.k > x.k || (p.k == x.k && p.id > x.id) { return false }
     }
     return true
 }

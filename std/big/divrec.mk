@@ -56,9 +56,7 @@ DivLarge(a: &Arena, q: mut []u64, r: mut []u64, x: []u64, y: []u64): OutOfMemory
 DivRecStep(s: &Arena, q: mut []u64, u: mut []u64, v: []u64, depth: u8): OutOfMemory!void {
     ul := Norm(u[..]).Len()
     n := v.Len()
-    if ul < n || (ul == n && CmpVV(u[..ul], v) < 0) {
-        return
-    }
+    if ul < n || (ul == n && CmpVV(u[..ul], v) < 0) { return }
     if n < DivRecWords || depth == 0 {
         try DivLeaf(s, q, mut u[..ul], v)
         return
@@ -95,9 +93,7 @@ DivFix(s: &Arena, qhat: mut []u64, uu: mut []u64, v: []u64, sh: int): OutOfMemor
     t := try s.Slice[u64](MulScratch(qh.Len(), sh))
     MulNat(mut p[..], qh, v[..sh], mut t[..])
     for _ in 0..2 {
-        if CmpVV(Norm(p[..]), Norm(uu[..])) <= 0 {
-            break
-        }
+        if CmpVV(Norm(p[..]), Norm(uu[..])) <= 0 { break }
         _ = SubW(qhat, 1)
         _ = SubFrom(mut p[..], v[..sh])
         _ = AddTo(mut uu[sh..], v[sh..])

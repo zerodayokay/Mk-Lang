@@ -228,9 +228,7 @@ export Exp(x: f64): f64 {
         if a < 0x3C90000000000000 {
             return 1.0 + x // |x| < 2^-54
         }
-        if a > ExpMask64 {
-            return Nan
-        }
+        if a > ExpMask64 { return Nan }
         return if b & SignBit64 != 0 { 0.0 } else { Inf }
     }
     return ExpCore(x, 0.0)

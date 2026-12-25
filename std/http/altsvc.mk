@@ -5,13 +5,9 @@
 import std.time
 
 Response.AdvertiseH3(mut self, port: int): OutOfMemory!void {
-    if port == 0 || self.fl.head {
-        return
-    }
+    if port == 0 || self.fl.head { return }
     for f in self.headers.Items() {
-        if EqFold(f.name, "alt-svc") {
-            return
-        }
+        if EqFold(f.name, "alt-svc") { return }
     }
     value := try self.arena.Fmt("h3=\":{port}\"; ma=86400", (port))
     try self.Header("alt-svc", value)
@@ -64,9 +60,7 @@ AltScanner.Spaces(mut self) {
 
 AltScanner.Take(mut self, byte: u8): bool {
     self.Spaces()
-    if self.i == self.input.Len() || self.input.AsBytes()[self.i] != byte {
-        return false
-    }
+    if self.i == self.input.Len() || self.input.AsBytes()[self.i] != byte { return false }
     self.i += 1
     return true
 }
@@ -93,19 +87,13 @@ AltScanner.Quoted(mut self, buf: mut []u8): ?int {
     for self.i < b.Len() {
         var v := b[self.i]
         self.i += 1
-        if v == b'"' {
-            return some(n)
-        }
+        if v == b'"' { return some(n) }
         if v == 92 {
-            if self.i == b.Len() {
-                return none
-            }
+            if self.i == b.Len() { return none }
             v = b[self.i]
             self.i += 1
         }
-        if v < 32 && v != 9 || v == 127 {
-            return none
-        }
+        if v < 32 && v != 9 || v == 127 { return none }
         if n < buf.Len() {
             buf[n] = v
         }
@@ -117,14 +105,10 @@ AltScanner.Quoted(mut self, buf: mut []u8): ?int {
 // AltSeconds parses delta-seconds and saturates at RFC 9111 1.2.2's
 // overflow value. Runs in O(value length) and allocates nothing.
 AltSeconds(b: []u8): ?i64 {
-    if b.Len() == 0 {
-        return none
-    }
+    if b.Len() == 0 { return none }
     var n: i64 = 0
     for v in b {
-        if v < b'0' || v > b'9' {
-            return none
-        }
+        if v < b'0' || v > b'9' { return none }
         if n < AltMaxAge {
             n = n * 10 + i64(v - b'0')
             if n > AltMaxAge {
@@ -140,9 +124,7 @@ AltAuthorityPort(b: []u8, host: str): int {
     for colon > 0 && b[colon - 1] != b':' {
         colon -= 1
     }
-    if colon == 0 || colon == b.Len() || b.Len() - colon > 5 {
-        return 0
-    }
+    if colon == 0 || colon == b.Len() || b.Len() - colon > 5 { return 0 }
     if colon > 1 {
         var start := 0
         var end := colon - 1
@@ -151,9 +133,7 @@ AltAuthorityPort(b: []u8, host: str): int {
             end -= 1
         }
         name := str.From(b[start..end]) else return 0
-        if !EqFold(name, host) {
-            return 0
-        }
+        if !EqFold(name, host) { return 0 }
     }
     p := AltSeconds(b[colon..]) else return 0
     return if p <= 65535 { int(p) } else { 0 }
@@ -168,23 +148,15 @@ ParseAltSvc(input: str, host: str, age: i64): ?AltRoutes {
     bytes := input.AsBytes()
     for {
         p.Spaces()
-        if p.i == input.Len() {
-            return some(result)
-        }
-        if p.Take(b',') {
-            continue
-        }
+        if p.i == input.Len() { return some(result) }
+        if p.Take(b',') { continue }
         t := p.Token()
-        if t.start == t.end {
-            return none
-        }
+        if t.start == t.end { return none }
         proto := str.From(bytes[t.start..t.end]) else return none
         if proto == "clear" {
             result.clear = true
         } else {
-            if !p.Take(b'=') || !p.Take(b'"') {
-                return none
-            }
+            if !p.Take(b'=') || !p.Take(b'"') { return none }
             n := p.Quoted(mut scratch) else return none
             port := if proto == "h3" && n <= scratch.Len() { AltAuthorityPort(
                 scratch[0..n],
@@ -193,23 +165,17 @@ ParseAltSvc(input: str, host: str, age: i64): ?AltRoutes {
             var ma: i64 = 86400
             for p.Take(b';') {
                 k := p.Token()
-                if k.start == k.end || !p.Take(b'=') {
-                    return none
-                }
+                if k.start == k.end || !p.Take(b'=') { return none }
                 key := str.From(bytes[k.start..k.end]) else return none
                 if p.Take(b'"') {
                     q := p.Quoted(mut scratch) else return none
                     if EqFold(key, "ma") {
-                        if q > scratch.Len() {
-                            return none
-                        }
+                        if q > scratch.Len() { return none }
                         ma = AltSeconds(scratch[0..q]) else return none
                     }
                 } else {
                     v := p.Token()
-                    if v.start == v.end {
-                        return none
-                    }
+                    if v.start == v.end { return none }
                     if EqFold(key, "ma") {
                         ma = AltSeconds(bytes[v.start..v.end]) else return none
                     }
@@ -220,12 +186,8 @@ ParseAltSvc(input: str, host: str, age: i64): ?AltRoutes {
                 result.n += 1
             }
         }
-        if p.i == input.Len() {
-            return some(result)
-        }
-        if !p.Take(b',') {
-            return none
-        }
+        if p.i == input.Len() { return some(result) }
+        if !p.Take(b',') { return none }
     }
 }
 
@@ -236,9 +198,7 @@ AltIndex(cache: &[64]AltOrigin, key: &Origin, now: time.Instant): int {
     var age: i64 = -1
     for i in 0..AltOrigins {
         e := &cache[i]
-        if OriginEq(&e.key, key) {
-            return i
-        }
+        if OriginEq(&e.key, key) { return i }
         instant := if t := e.received { some(t) } else { e.broken }
         elapsed := if t := instant { now.Since(t).Nanos() } else { i64(MaxBody) }
         if elapsed > age {
@@ -257,12 +217,10 @@ Client.H3Routes(&self, io: Io, key: &Origin, port: int): AltRoutes {
     var routes := NoAltRoutes
     same := OriginEq(&e.key, key)
     if same {
-        if t := e.broken {
-            if now.Since(t).Nanos() < time.Minutes(5).Nanos() {
-                g.Unlock()
-                routes.clear = true
-                return routes
-            }
+        if t := e.broken, now.Since(t).Nanos() < time.Minutes(5).Nanos() {
+            g.Unlock()
+            routes.clear = true
+            return routes
         }
         if t := e.received {
             age := now.Since(t).Nanos()
@@ -312,9 +270,7 @@ Client.RememberAltSvc(&self, io: Io, host: str, key: Origin, ex: &Exchange) {
             }
         }
         for f in ex.headers {
-            if !EqFold(f.name, "alt-svc") {
-                continue
-            }
+            if !EqFold(f.name, "alt-svc") { continue }
             if routes := ParseAltSvc(f.value, host, age) {
                 found = true
                 if routes.clear {
@@ -322,9 +278,7 @@ Client.RememberAltSvc(&self, io: Io, host: str, key: Origin, ex: &Exchange) {
                     break
                 }
                 for j in 0..routes.n {
-                    if incoming.n == AltCount {
-                        break
-                    }
+                    if incoming.n == AltCount { break }
                     incoming.ports[incoming.n] = routes.ports[j]
                     incoming.n += 1
                 }

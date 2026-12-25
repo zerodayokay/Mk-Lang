@@ -78,9 +78,7 @@ SubmitProcWait(op: *Op, o: *u8): bool {
             r := LastError()
             // A cancel that ran meanwhile already posted the packet: that
             // is op's completion, so op is pending after all.
-            if !(*ProcState(o)).Cas(ProcArmed, 0) {
-                return true
-            }
+            if !(*ProcState(o)).Cas(ProcArmed, 0) { return true }
             (*op).res = r
             return false
         }
@@ -126,9 +124,7 @@ ProcCancel(o: *u8) {
 ProcExit(h: uint): OsResult {
     var code: u32 = 0
     unsafe "kernel32; code is a u32 in this frame" {
-        if GetExitCodeProcess(h, raw.OfMut(mut code)) == 0 {
-            return LastError()
-        }
+        if GetExitCodeProcess(h, raw.OfMut(mut code)) == 0 { return LastError() }
     }
     return Ok(i64(code))
 }
@@ -149,9 +145,7 @@ export PollRelease(op: *Op) {
     unsafe "kernel32; op's Await is over, so op is this thread's" {
         var at := OsWait
         if (*op).kind == OpAccept {
-            if (*op).pos != SharedPort {
-                return
-            }
+            if (*op).pos != SharedPort { return }
             at = OsShareWait
         } else if (*op).kind != OpProcWait && (*op).kind != OpReady {
             return

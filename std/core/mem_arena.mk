@@ -180,25 +180,17 @@ ArenaAllocEntry(ctx: *u8, size: int, align: int): *u8 {
 ArenaResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
     unsafe "ctx is the address of a live arena header; p a block of it" {
         h := raw.PtrCast[u8, ArenaHdr](ctx)
-        if old < 0 || new < 0 || raw.IsNull(p) {
-            return false
-        }
+        if old < 0 || new < 0 || raw.IsNull(p) { return false }
         if old <= (*h).used && raw.Same(raw.Offset(p, old), raw.Offset((*h).base, (*h).used)) {
             start := (*h).used - old
-            if new > int((*h).size) - start {
-                return false
-            }
+            if new > int((*h).size) - start { return false }
             (*h).used = start + new
             return true
         }
         ac := AlignedLast(h, p, old)
-        if raw.IsNull(ac) {
-            return false
-        }
+        if raw.IsNull(ac) { return false }
         astart := (*ac).used - old
-        if new > ((*ac).size & SizeMask()) - astart {
-            return false
-        }
+        if new > ((*ac).size & SizeMask()) - astart { return false }
         (*ac).used = astart + new
         return true
     }
@@ -213,9 +205,7 @@ ArenaResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
 ArenaFreeEntry(ctx: *u8, p: *u8, size: int, align: int) {
     unsafe "ctx is the address of a live arena header; p a block of it" {
         h := raw.PtrCast[u8, ArenaHdr](ctx)
-        if size <= 0 || raw.IsNull(p) {
-            return
-        }
+        if size <= 0 || raw.IsNull(p) { return }
         if size <= (*h).used && raw.Same(raw.Offset(p, size), raw.Offset((*h).base, (*h).used)) {
             (*h).used = (*h).used - size
             return
@@ -247,29 +237,21 @@ FreeOwnChunk(h: *ArenaHdr, p: *u8, size: int, align: int) {
     var room := SizeOf[Chunk]()
     var shift := 0
     if align > ChunkAlign {
-        if align > MaxAlign || (align & (align - 1)) != 0 {
-            return
-        }
+        if align > MaxAlign || (align & (align - 1)) != 0 { return }
         room = align
         shift = Log2(align)
     }
-    if size > MaxBytes - room {
-        return
-    }
+    if size > MaxBytes - room { return }
     unsafe "h is a live arena header; p a block of it" {
         head := (*h).chunks
-        if raw.IsNull(head) {
-            return
-        }
+        if raw.IsNull(head) { return }
         var above := raw.Null[Chunk]()
         var c := head
         if IsAlignedCur(head) {
             above = head
             c = (*head).prev
         }
-        if raw.IsNull(c) || ChunkShift(c) != shift {
-            return
-        }
+        if raw.IsNull(c) || ChunkShift(c) != shift { return }
         if ((*c).size & SizeMask()) != room + size || !raw.Same(
             p,
             raw.Offset(raw.PtrCast[Chunk, u8](c), room),
@@ -277,9 +259,7 @@ FreeOwnChunk(h: *ArenaHdr, p: *u8, size: int, align: int) {
             return
         }
         if shift != 0 {
-            if ((*c).size & OwnBit) == 0 {
-                return
-            }
+            if ((*c).size & OwnBit) == 0 { return }
         } else if raw.IsNull((*c).prev) || IsCurrent(h, c) {
             return
         }
@@ -302,9 +282,7 @@ FreeOwnChunk(h: *ArenaHdr, p: *u8, size: int, align: int) {
 AlignedLast(h: *ArenaHdr, p: *u8, n: int): *AlignedChunk {
     unsafe "h is a live arena header" {
         c := (*h).chunks
-        if !IsAlignedCur(c) {
-            return raw.Null[AlignedChunk]()
-        }
+        if !IsAlignedCur(c) { return raw.Null[AlignedChunk]() }
         ac := raw.PtrCast[Chunk, AlignedChunk](c)
         if n > (*ac).used || !raw.Same(
             raw.Offset(p, n),
@@ -334,9 +312,7 @@ IsLine(h: *ArenaHdr): bool {
 }
 
 ChunkSrc(h: *ArenaHdr): int {
-    if IsLine(h) {
-        return LineAlign
-    }
+    if IsLine(h) { return LineAlign }
     return ChunkAlign
 }
 
@@ -358,9 +334,7 @@ ChunkSrc(h: *ArenaHdr): int {
 //   negative only when off passes size, where the compare fails;
 // - the compare passed, so off + size <= the chunk's size: exact.
 Bump(h: *ArenaHdr, size: int, align: int): *u8 {
-    if align > ChunkAlign {
-        return BumpAligned(h, size, align)
-    }
+    if align > ChunkAlign { return BumpAligned(h, size, align) }
     unsafe "h is a live arena header" {
         off := AlignUp((*h).used, align)
         if size <= int((*h).size) -% off {
@@ -420,13 +394,9 @@ BumpSlow(h: *ArenaHdr, size: int, line: bool): *u8 {
         next := int((*h).next) & ~LineBit
         flag := int((*h).next) & LineBit
         if size > next / 2 || size > next - room {
-            if size > MaxBytes - room {
-                return raw.Null[u8]()
-            }
+            if size > MaxBytes - room { return raw.Null[u8]() }
             c := NewChunk(h, room + size)
-            if raw.IsNull(c) {
-                return raw.Null[u8]()
-            }
+            if raw.IsNull(c) { return raw.Null[u8]() }
             var n := next
             if n < MaxChunk {
                 n = n * 2
@@ -439,9 +409,7 @@ BumpSlow(h: *ArenaHdr, size: int, line: bool): *u8 {
             return raw.Offset(raw.PtrCast[Chunk, u8](c), room)
         }
         c := NewChunk(h, next)
-        if raw.IsNull(c) {
-            return raw.Null[u8]()
-        }
+        if raw.IsNull(c) { return raw.Null[u8]() }
         if next < MaxChunk {
             (*h).next = Cast[u32]((next * 2) | flag)
         }
@@ -466,9 +434,7 @@ BumpSlow(h: *ArenaHdr, size: int, line: bool): *u8 {
 // at most MaxAlign, so AlignUp fits; size <= AlignedMax, so total - off is
 // exact, and off + size passed the compare.
 BumpAligned(h: *ArenaHdr, size: int, align: int): *u8 {
-    if size > AlignedMax {
-        return raw.Null[u8]()
-    }
+    if size > AlignedMax { return raw.Null[u8]() }
     unsafe "h is a live arena header" {
         c := (*h).chunks
         if IsAlignedCur(c) && align <= (1 << ChunkShift(c)) {
@@ -501,9 +467,7 @@ BumpAlignedSlow(h: *ArenaHdr, size: int, align: int): *u8 {
         // never take it for the first; a header outside any chunk (a
         // hand-built fixture's) has none, and is refused.
         head := (*h).chunks
-        if raw.IsNull(head) {
-            return raw.Null[u8]()
-        }
+        if raw.IsNull(head) { return raw.Null[u8]() }
         a := &*(*h).src
         room := AlignUp(SizeOf[AlignedChunk](), align)
         need := room + size
@@ -521,9 +485,7 @@ BumpAlignedSlow(h: *ArenaHdr, size: int, align: int): *u8 {
             // An own chunk: its 16-byte record, its bytes align in.
             total := align + size
             p := AllocBytes(a, total, align)
-            if raw.IsNull(p) {
-                return raw.Null[u8]()
-            }
+            if raw.IsNull(p) { return raw.Null[u8]() }
             c := raw.PtrCast[u8, Chunk](p)
             raw.Write(
                 c,
@@ -537,9 +499,7 @@ BumpAlignedSlow(h: *ArenaHdr, size: int, align: int): *u8 {
             base = AlignedBase
         }
         p := AllocBytes(a, n, base)
-        if raw.IsNull(p) {
-            return raw.Null[u8]()
-        }
+        if raw.IsNull(p) { return raw.Null[u8]() }
         if IsAlignedCur(head) {
             (*head).size = (*head).size & ~CurBit
         }
@@ -573,9 +533,7 @@ ChunkShift(c: *Chunk): int {
 // IsAlignedCur reports whether c (the list's head, or null) is the current
 // aligned chunk.
 IsAlignedCur(c: *Chunk): bool {
-    if raw.IsNull(c) {
-        return false
-    }
+    if raw.IsNull(c) { return false }
     unsafe "c is a chunk of a live arena" {
         return ((*c).size & CurBit) != 0
     }
@@ -611,9 +569,7 @@ NewChunk(h: *ArenaHdr, bytes: int): *Chunk {
     unsafe "h is a live arena header" {
         a := &*(*h).src
         p := AllocBytes(a, bytes, ChunkSrc(h))
-        if raw.IsNull(p) {
-            return raw.Null[Chunk]()
-        }
+        if raw.IsNull(p) { return raw.Null[Chunk]() }
         c := raw.PtrCast[u8, Chunk](p)
         raw.Write(c, Chunk(prev: raw.Null[Chunk](), size: bytes))
         LinkChunk(h, c)
@@ -697,9 +653,7 @@ NewArena(a: &Alloc, line: bool): OutOfMemory!Arena from a {
         flag = LineBit
     }
     p := AllocBytes(a, FirstChunk, src)
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     unsafe "p is fresh memory for the first chunk, its record and the header; a outlives the arena by the result's loan (from a)" {
         c := raw.PtrCast[u8, Chunk](p)
         raw.Write(c, Chunk(prev: raw.Null[Chunk](), size: FirstChunk))
@@ -727,9 +681,7 @@ NewArena(a: &Alloc, line: bool): OutOfMemory!Arena from a {
 /// amortized; allocates SizeOf[T]() bytes.
 export Arena.Put[T](&self, x: T into self): OutOfMemory!mut T from self {
     p := Bump(self.hdr, SizeOfT[T](), AlignOfT[T]())
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     q := BytesAs[T](p)
     SlotWrite(q, 0, x)   // fresh memory for one T
     return SlotMut(q, 0) // in the arena, which outlives the loan on self
@@ -743,9 +695,7 @@ ArenaBumpSlice(hdr: *ArenaHdr, bytes: int, align: int): OutOfMemory!*u8 {
     if raw.IsNull(p) {
         p = Bump(hdr, bytes, align)
     }
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     return p
 }
 
@@ -759,9 +709,7 @@ export Arena.Slice[T](&self, n: int): OutOfMemory!mut []T {
         raw.Fail(8, "Arena.Slice: negative count")
     }
     size := SizeOfT[T]()
-    if size > 0 && n > MaxBytes / size {
-        fail OutOfMemory
-    }
+    if size > 0 && n > MaxBytes / size { fail OutOfMemory }
     bytes := n * size
     p := try ArenaBumpSlice(self.hdr, bytes, AlignOfT[T]())
     ZeroBytes(p, bytes) // T is zero-valid (check)
@@ -808,18 +756,14 @@ export Arena.SliceAligned[T](&self, n: int, align: int): OutOfMemory!mut []T {
         )
     }
     size := SizeOfT[T]()
-    if size > 0 && n > MaxBytes / size {
-        fail OutOfMemory
-    }
+    if size > 0 && n > MaxBytes / size { fail OutOfMemory }
     bytes := n * size
     var at := AlignOfT[T]()
     if align > at {
         at = align
     }
     p := Bump(self.hdr, bytes, at)
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     ZeroBytes(p, bytes) // T is zero-valid (check)
     return SlotViewMut(BytesAs[T](p), n)
 }
@@ -834,9 +778,7 @@ export Arena.Dup(&self, s: str): OutOfMemory!str from self {
         }
     }
     p := Bump(self.hdr, n, 1)
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     unsafe "p is fresh memory for n bytes; s is valid UTF-8" {
         raw.Copy(p, raw.StrData(s), n)
         return raw.Str(p, n)
@@ -1062,13 +1004,9 @@ export ArenaHeldForSlice(n: int, block: fn(int, int): int): int {
         own = LineAlign
         fits = n <= room - (AlignUp(LineSkew, LineAlign) - LineSkew)
     }
-    if fits {
-        return first
-    }
+    if fits { return first }
     next := FirstChunk * 2
-    if n > next / 2 || n > next - own {
-        return first + block(own + n, LineAlign)
-    }
+    if n > next / 2 || n > next - own { return first + block(own + n, LineAlign) }
     return first + block(next, LineAlign)
 }
 

@@ -29,24 +29,16 @@ export Parse(s: str): Syntax|InvalidScale|Overflow!Decimal {
             point = true
             continue
         }
-        if c < b'0' || c > b'9' {
-            fail Syntax(offset: i)
-        }
+        if c < b'0' || c > b'9' { fail Syntax(offset: i) }
         if point {
             scale += 1
-            if scale > MaxScale {
-                fail InvalidScale(scale)
-            }
+            if scale > MaxScale { fail InvalidScale(scale) }
         }
         digit := u64(c - b'0')
-        if magnitude > limit / 10 || magnitude == limit / 10 && digit > limit % 10 {
-            fail Overflow
-        }
+        if magnitude > limit / 10 || magnitude == limit / 10 && digit > limit % 10 { fail Overflow }
         magnitude = magnitude * 10 + digit
     }
-    if start == b.Len() || point && scale == 0 {
-        fail Syntax(offset: b.Len())
-    }
+    if start == b.Len() || point && scale == 0 { fail Syntax(offset: b.Len()) }
     coefficient := Trunc[i64](if neg { 0 -% magnitude } else { magnitude })
     return Decimal(coefficient, scale)
 }
@@ -72,9 +64,7 @@ export Decimal.FormatInto(self, buf: mut [21]u8): str from buf {
         at -= 1
         buf[at] = b'0' + Trunc[u8](magnitude % 10)
         magnitude /= 10
-        if magnitude == 0 {
-            break
-        }
+        if magnitude == 0 { break }
     }
     if self.coefficient < 0 {
         at -= 1

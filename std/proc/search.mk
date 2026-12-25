@@ -27,9 +27,7 @@ const CandBytes: int = 98304
 // colon), not a program to search for.
 HasSeparator(name: str): bool {
     for b in name.AsBytes() {
-        if b == 47 || b == 92 || b == 58 {
-            return true
-        }
+        if b == 47 || b == 92 || b == 58 { return true }
     }
     return false
 }
@@ -38,9 +36,7 @@ HasSeparator(name: str): bool {
 // written before PATHEXT's extensions are appended.
 HasExt(name: str): bool {
     for b in name.AsBytes() {
-        if b == 46 {
-            return true
-        }
+        if b == 46 { return true }
     }
     return false
 }
@@ -79,29 +75,19 @@ ListEnd(p: []u8, start: int): int {
 Join(buf: mut []u8, dir: []u8, name: str): int {
     var n := 0
     for b in dir {
-        if b == 34 {
-            continue
-        }
-        if n == buf.Len() {
-            return -1
-        }
+        if b == 34 { continue }
+        if n == buf.Len() { return -1 }
         buf[n] = b
         n += 1
     }
-    if !IsAbsolute(buf[0..n]) {
-        return -1
-    }
+    if !IsAbsolute(buf[0..n]) { return -1 }
     if buf[n - 1] != 92 && buf[n - 1] != 47 {
-        if n == buf.Len() {
-            return -1
-        }
+        if n == buf.Len() { return -1 }
         buf[n] = 92
         n += 1
     }
     nb := name.AsBytes()
-    if n + nb.Len() > buf.Len() {
-        return -1
-    }
+    if n + nb.Len() > buf.Len() { return -1 }
     (mut buf[n..n + nb.Len()]).CopyFrom(nb)
     return n + nb.Len()
 }
@@ -128,15 +114,11 @@ IsProgram(io: Io, p: []u8): Error!bool {
 AddExt(buf: mut []u8, n: int, e: str): int {
     var k := n
     if e.Byte(0) != 46 {
-        if k == buf.Len() {
-            return -1
-        }
+        if k == buf.Len() { return -1 }
         buf[k] = 46
         k += 1
     }
-    if k + e.Len() > buf.Len() {
-        return -1
-    }
+    if k + e.Len() > buf.Len() { return -1 }
     (mut buf[k..k + e.Len()]).CopyFrom(e.AsBytes())
     return k + e.Len()
 }
@@ -144,9 +126,7 @@ AddExt(buf: mut []u8, n: int, e: str): int {
 // AnyExt: exts, PATHEXT's value, names at least one extension.
 AnyExt(exts: str): bool {
     for e in exts.Split(";") {
-        if e.Len() > 0 {
-            return true
-        }
+        if e.Len() > 0 { return true }
     }
     return false
 }
@@ -201,23 +181,13 @@ FindWindows(x: &Arena, io: Io, name: str): Error!str from x {
         end := ListEnd(pb, start)
         n := Join(mut buf[..], pb[start..end], name)
         start = end + 1
-        if n < 0 {
-            continue
-        }
-        if asis && try IsProgram(io, buf[0..n]) {
-            return str.From(buf[0..n]) else fail NotFound
-        }
+        if n < 0 { continue }
+        if asis && try IsProgram(io, buf[0..n]) { return str.From(buf[0..n]) else fail NotFound }
         for e in exts.Split(";") {
-            if e.Len() == 0 {
-                continue
-            }
+            if e.Len() == 0 { continue }
             k := AddExt(mut buf[..], n, e)
-            if k < 0 {
-                continue
-            }
-            if try IsProgram(io, buf[0..k]) {
-                return str.From(buf[0..k]) else fail NotFound
-            }
+            if k < 0 { continue }
+            if try IsProgram(io, buf[0..k]) { return str.From(buf[0..k]) else fail NotFound }
         }
     }
     fail NotFound
@@ -269,9 +239,7 @@ JoinDir(buf: mut []u8, dir: str, p: str, cwd: u8): int {
     var tail := b
     var n := 0
     if b[0] == 92 || b[0] == 47 {
-        if d.Len() < 2 || d[1] != 58 || 2 + b.Len() > buf.Len() {
-            return -1
-        }
+        if d.Len() < 2 || d[1] != 58 || 2 + b.Len() > buf.Len() { return -1 }
         (mut buf[0..2]).CopyFrom(d[0..2])
         (mut buf[2..2 + b.Len()]).CopyFrom(b)
         return 2 + b.Len()
@@ -283,14 +251,10 @@ JoinDir(buf: mut []u8, dir: str, p: str, cwd: u8): int {
         } else if !(d.Len() >= 2 && (d[0] == 92 || d[0] == 47) && (d[1] == 92 || d[1] == 47)) {
             dd = cwd
         }
-        if dd == 0 || Fold(dd) != Fold(b[0]) {
-            return -1
-        }
+        if dd == 0 || Fold(dd) != Fold(b[0]) { return -1 }
         tail = b[2..]
     }
-    if d.Len() + 1 + tail.Len() > buf.Len() {
-        return -1
-    }
+    if d.Len() + 1 + tail.Len() > buf.Len() { return -1 }
     (mut buf[0..d.Len()]).CopyFrom(d)
     n = d.Len()
     if n > 0 && d[n - 1] != 92 && d[n - 1] != 47 {
@@ -341,9 +305,7 @@ SpawnJoined(
     }
     var buf := try x.Slice[u8](dir.Len() + 1 + args[0].Len())
     n := JoinDir(mut buf[..], dir, args[0], cwd)
-    if n < 0 {
-        return rt.SpawnNamed(io, args, vars, dir, s, named)
-    }
+    if n < 0 { return rt.SpawnNamed(io, args, vars, dir, s, named) }
     joined := str.From(buf[0..n]) else fail Os(code: 0)
     var l := List[str].New(&x)
     try l.Push(joined)

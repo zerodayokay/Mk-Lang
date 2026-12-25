@@ -26,9 +26,7 @@ IpcTestPipeName(buf: mut [96]u8, tag: str): str from buf {
         d[n] = Trunc[u8](48 + (x % 10))
         n += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..n {
         buf[idx] = d[n - 1 - i]
@@ -132,9 +130,7 @@ test "WinPipe server and client exchange DuplicateHandle payloads and bytes" (sy
 }
 
 test "WinPipe returns Unsupported off Windows for ListenWinPipe and DialWinPipe" (sy: &System) {
-    if Target.os == core.Os.Windows {
-        return
-    }
+    if Target.os == core.Os.Windows { return }
     l := ListenWinPipe(sy.io, "\\\\.\\pipe\\mk-unused") else e {
         Assert(IpcIsUnsupported(e))
         c := DialWinPipe(sy.io, "\\\\.\\pipe\\mk-unused") else e2 {
@@ -150,9 +146,7 @@ test "WinPipe returns Unsupported off Windows for ListenWinPipe and DialWinPipe"
 }
 
 test "WinPipe rejects duplicate listener and malformed paths on Windows" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     io := sy.io
     var nbuf: [96]u8 = [0; 96]
     pname := IpcTestPipeName(mut nbuf, "dup")
@@ -182,9 +176,7 @@ test "WinPipe rejects duplicate listener and malformed paths on Windows" (sy: &S
 }
 
 test "WinPipe Refused and Accept cancellation" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     io := sy.io
     c := DialWinPipe(io, "\\\\.\\pipe\\mk-nonexistent-pipe-999999") else e {
         ref_err := match e {

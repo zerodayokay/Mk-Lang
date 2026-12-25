@@ -70,14 +70,10 @@ export HexDecode(a: &Arena, s: str): Error|OutOfMemory![]u8 from a {
     for i < n / 2 {
         hi := dec[int(b[2 * i])]
         lo := dec[int(b[2 * i + 1])]
-        if (hi | lo) >= 0x80 {
-            fail BadInput(offset: if hi >= 0x80 { 2 * i } else { 2 * i + 1 })
-        }
+        if (hi | lo) >= 0x80 { fail BadInput(offset: if hi >= 0x80 { 2 * i } else { 2 * i + 1 }) }
         out[i] = (hi << 4) | lo
         i += 1
     }
-    if n % 2 == 1 {
-        fail BadInput(offset: n - 1)
-    }
+    if n % 2 == 1 { fail BadInput(offset: n - 1) }
     return out[..]
 }

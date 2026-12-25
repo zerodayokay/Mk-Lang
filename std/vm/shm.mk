@@ -22,21 +22,13 @@ import std.sys
 
 // ShmMapErr turns an OS shm error code into vm.Error cleanly across targets.
 ShmMapErr(err: i64): Error {
-    if err == 38 {
-        return Unsupported
-    }
+    if err == 38 { return Unsupported }
     if Target.os == core.Os.Windows {
-        if err == 8 || err == 14 || err == 1455 {
-            return OutOfMemory
-        }
-        if err == 50 {
-            return Unsupported
-        }
+        if err == 8 || err == 14 || err == 1455 { return OutOfMemory }
+        if err == 50 { return Unsupported }
         return Os(code: err)
     }
-    if err == 12 {
-        return OutOfMemory
-    }
+    if err == 12 { return OutOfMemory }
     return Os(code: err)
 }
 
@@ -44,9 +36,7 @@ ShmMapErr(err: i64): Error {
 // loads and stores, preferring 8-byte words when aligned identically and using
 // 1-byte atomics for unaligned edges or tails.
 VolatileCopyBytes(dst_addr: uint, src_addr: uint, n: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     unsafe "caller validated non-aliasing byte bounds [dst_addr, dst_addr+n) and [src_addr, src_addr+n)" {
         var off := 0
         if (dst_addr & 7) == (src_addr & 7) && n >= 8 {
@@ -100,9 +90,7 @@ export VolatileSlice.CopyIn(&self, offset: int, dst: mut []u8) {
     if offset < 0 || offset > self.n || len > self.n - offset {
         BadRange("VolatileSlice.CopyIn: range out of bounds")
     }
-    if len == 0 {
-        return
-    }
+    if len == 0 { return }
     VolatileCopyBytes(raw.Addr(raw.DataMut(dst)), self.base + Trunc[uint](offset), len)
 }
 
@@ -114,9 +102,7 @@ export VolatileSlice.CopyOut(&self, offset: int, src: []u8) {
     if offset < 0 || offset > self.n || len > self.n - offset {
         BadRange("VolatileSlice.CopyOut: range out of bounds")
     }
-    if len == 0 {
-        return
-    }
+    if len == 0 { return }
     VolatileCopyBytes(self.base + Trunc[uint](offset), raw.Addr(raw.Data(src)), len)
 }
 
@@ -138,13 +124,9 @@ unsafe impl Share for SharedRegion {}
 /// immediately unlinked POSIX `shm_open` region on macOS.
 /// Fails with `Misaligned`, `OutOfMemory`, `Unsupported`, or `Os`.
 export SharedRegion.New(size: int): Error!SharedRegion {
-    if size <= 0 || !Pages(size) {
-        fail Misaligned
-    }
+    if size <= 0 || !Pages(size) { fail Misaligned }
     s := sys.VmShmCreate(size)
-    if s.err != 0 {
-        fail ShmMapErr(s.err)
-    }
+    if s.err != 0 { fail ShmMapErr(s.err) }
     return SharedRegion(base: raw.Addr(s.base), n: s.size, h: s.handle)
 }
 
@@ -157,13 +139,9 @@ export SharedRegion.New(size: int): Error!SharedRegion {
 /// Linear: end with `Release`.
 export SharedRegion.CreateFile(io: Io, path: str, size: int): Error!SharedRegion {
     _ = io
-    if size <= 0 || path.Len() == 0 {
-        fail Misaligned
-    }
+    if size <= 0 || path.Len() == 0 { fail Misaligned }
     s := sys.VmShmCreateFile(path, size)
-    if s.err != 0 {
-        fail ShmMapErr(s.err)
-    }
+    if s.err != 0 { fail ShmMapErr(s.err) }
     return SharedRegion(base: raw.Addr(s.base), n: s.size, h: s.handle)
 }
 
@@ -174,9 +152,7 @@ export SharedRegion.CreateFile(io: Io, path: str, size: int): Error!SharedRegion
 /// `unsafe` (E1101).
 export SharedRegion.FromHandle(handle: uint): Error!SharedRegion {
     s := sys.VmShmAdopt(handle)
-    if s.err != 0 {
-        fail ShmMapErr(s.err)
-    }
+    if s.err != 0 { fail ShmMapErr(s.err) }
     return SharedRegion(base: raw.Addr(s.base), n: s.size, h: s.handle)
 }
 
@@ -187,18 +163,14 @@ export SharedRegion.FromHandle(handle: uint): Error!SharedRegion {
 /// (E1101).
 export SharedRegion.FromFile(f: &fs.File): Error!SharedRegion {
     rh := f.IoHandle()
-    if !rt.PassNative(rh) {
-        fail Unsupported
-    }
+    if !rt.PassNative(rh) { fail Unsupported }
     var os_fd: uint = 0
     unsafe "rh is a verified native rt.HandleRec owned by borrowed f" {
         os_fd = (*rt.Rec(rh)).os
     }
     d := sys.VmShmDupFd(os_fd)
     if d.err != core.SysErr.None {
-        if d.err == core.SysErr.Unsupported {
-            fail Unsupported
-        }
+        if d.err == core.SysErr.Unsupported { fail Unsupported }
         fail ShmMapErr(d.os)
     }
     dup_fd := Trunc[uint](d.value)
@@ -215,9 +187,7 @@ export SharedRegion.FromFile(f: &fs.File): Error!SharedRegion {
 export SharedRegion.AsFile(&self): Error!fs.File {
     d := sys.VmShmDupFd(self.h)
     if d.err != core.SysErr.None {
-        if d.err == core.SysErr.Unsupported {
-            fail Unsupported
-        }
+        if d.err == core.SysErr.Unsupported { fail Unsupported }
         fail ShmMapErr(d.os)
     }
     dup_fd := Trunc[uint](d.value)

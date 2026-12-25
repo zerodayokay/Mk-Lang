@@ -45,9 +45,7 @@ StreamDir.Free(self, a: &Alloc) {
 
 StreamDir.Read(mut self, dst: mut []u8): int {
     n := if dst.Len() < self.len { dst.Len() } else { self.len }
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     src := self.buf.Items()
     first := self.cap - self.head
     if n <= first {
@@ -72,9 +70,7 @@ StreamDir.Write(mut self, a: &Alloc, data: []u8): OutOfMemory!int {
     credit := self.rx_limit - self.tx_off
     avail := if credit < i64(room) { if credit < 0 { 0 } else { int(credit) } } else { room }
     n := if data.Len() < avail { data.Len() } else { avail }
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     dst := self.buf.ItemsMut()
     tail := (self.head + self.len) % self.cap
     first := self.cap - tail
@@ -178,9 +174,7 @@ WakeAllMux(sh: &MuxShared, st: &MuxState) {
 FindStream(st: &MuxState, id: i64, gen_: u32): int {
     ss := st.streams.Items()
     for i in 0..ss.Len() {
-        if ss[i].id == id && ss[i].gen_ == gen_ {
-            return i
-        }
+        if ss[i].id == id && ss[i].gen_ == gen_ { return i }
     }
     return -1
 }
@@ -188,9 +182,7 @@ FindStream(st: &MuxState, id: i64, gen_: u32): int {
 FindStreamById(st: &MuxState, id: i64): int {
     ss := st.streams.Items()
     for i in 0..ss.Len() {
-        if ss[i].id == id {
-            return i
-        }
+        if ss[i].id == id { return i }
     }
     return -1
 }

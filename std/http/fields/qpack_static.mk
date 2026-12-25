@@ -146,9 +146,7 @@ BuildQNameSlots(): [128]u8 {
                 break
             }
         }
-        if seen {
-            continue
-        }
+        if seen { continue }
         h := QNameHash(name.AsBytes())
         if slots[h] != 0 {
             Panic("qpack_static.mk: two static names share a QNameSlots slot")
@@ -201,22 +199,14 @@ const QNextSame: [99]u8 = BuildQNextSame()
 // index (-1 when the name is absent) and whether both name and value match.
 // O(name + value); allocates nothing.
 QStaticFind(name: []u8, value: []u8): (index: int, exact: bool) {
-    if name.Len() == 0 {
-        return (index: -1, exact: false)
-    }
+    if name.Len() == 0 { return (index: -1, exact: false) }
     slot := int(QNameSlots[QNameHash(name)])
-    if slot == 0 {
-        return (index: -1, exact: false)
-    }
+    if slot == 0 { return (index: -1, exact: false) }
     first := slot - 1
-    if !BytesEq(QStaticTable[first].name.AsBytes(), name) {
-        return (index: -1, exact: false)
-    }
+    if !BytesEq(QStaticTable[first].name.AsBytes(), name) { return (index: -1, exact: false) }
     var i := first
     for i != int(QNoNext) {
-        if BytesEq(QStaticTable[i].value.AsBytes(), value) {
-            return (index: i, exact: true)
-        }
+        if BytesEq(QStaticTable[i].value.AsBytes(), value) { return (index: i, exact: true) }
         i = int(QNextSame[i])
     }
     return (index: first, exact: false)
@@ -225,12 +215,8 @@ QStaticFind(name: []u8, value: []u8): (index: int, exact: bool) {
 // QStaticNameIndex returns (first QPACK index + 1) whose name is name, or 0
 // when not in the QPACK static table. O(name); allocates nothing.
 QStaticNameIndex(name: []u8): int {
-    if name.Len() == 0 {
-        return 0
-    }
+    if name.Len() == 0 { return 0 }
     slot := int(QNameSlots[QNameHash(name)])
-    if slot == 0 || !BytesEq(QStaticTable[slot - 1].name.AsBytes(), name) {
-        return 0
-    }
+    if slot == 0 || !BytesEq(QStaticTable[slot - 1].name.AsBytes(), name) { return 0 }
     return slot
 }

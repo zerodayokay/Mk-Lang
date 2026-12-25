@@ -75,9 +75,7 @@ SimServeTwoChunkEchoTask(
                 match rn {
                     none { break }
                     some(v) {
-                        if v == 0 {
-                            break
-                        }
+                        if v == 0 { break }
                         part1 += v
                     }
                 }
@@ -101,9 +99,7 @@ SimServeTwoChunkEchoTask(
                 match rn {
                     none { break }
                     some(v) {
-                        if v == 0 {
-                            break
-                        }
+                        if v == 0 { break }
                         part2 += v
                     }
                 }
@@ -209,9 +205,7 @@ SimRebindClientTask(
                 match rn {
                     none { break }
                     some(v) {
-                        if v == 0 {
-                            break
-                        }
+                        if v == 0 { break }
                         total += v
                     }
                 }
@@ -237,9 +231,7 @@ SimRebindClientTask(
                 match rn {
                     none { break }
                     some(v) {
-                        if v == 0 {
-                            break
-                        }
+                        if v == 0 { break }
                         total += v
                     }
                 }

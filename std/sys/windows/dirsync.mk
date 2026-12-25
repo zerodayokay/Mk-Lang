@@ -21,9 +21,7 @@ import std.raw
 export SyncDir(p: []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
     wp := WidePath(PathOf(p), mut small)
-    if wp.err != core.SysErr.None {
-        return FailWith(wp.err)
-    }
+    if wp.err != core.SysErr.None { return FailWith(wp.err) }
     var r := Ok(0)
     unsafe "kernel32; wp.p is NUL-terminated, h the handle CreateFileW returned" {
         a := GetFileAttributesW(wp.p)

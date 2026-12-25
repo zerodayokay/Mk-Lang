@@ -49,12 +49,8 @@ OpenNativeDevice(
     ads := Adapters(a, io, be) else return none
     for i in 0..ads.Len() {
         ad := &ads[i]
-        if be == Backend.D3d12 && ((ad.kind == AdapterKind.Software) != want_sw) {
-            continue
-        }
-        if !FeaturesSuperset(&ad.features, &want) {
-            continue
-        }
+        if be == Backend.D3d12 && ((ad.kind == AdapterKind.Software) != want_sw) { continue }
+        if !FeaturesSuperset(&ad.features, &want) { continue }
         var o := DefaultDeviceOptions
         o.backend = be
         o.software = want_sw
@@ -100,9 +96,7 @@ shader compute(64, 1, 1) NativeScaleBiasCs(
 ) {
     i := gid.X()
     p := imm.Get()
-    if i >= p.count {
-        return
-    }
+    if i >= p.count { return }
     cfg := u.Get()
     dst[i] = ApplyScaleBias(src[i], cfg.scale, cfg.bias, p.gain)
 }
@@ -412,9 +406,7 @@ shader compute(64, 1, 1) NativeF16Cs(
     dst: StorageMut[0, 1, Vec4h],
 ) {
     i := gid.X()
-    if i >= src.Len() {
-        return
-    }
+    if i >= src.Len() { return }
     v := src[i]
     half := F16.FromF32(0.5)
     one := F16.FromF32(1.0)
@@ -520,9 +512,7 @@ shader compute(8, 8, 1) NativeReadTex2D3DCs(
 ) {
     x := gid.X()
     y := gid.Y()
-    if x >= 8 || y >= 8 {
-        return
-    }
+    if x >= 8 || y >= 8 { return }
     c2 := img2d.Load(V2i(Cast[i32](x), Cast[i32](y)))
     uvw := V3((Cast[f32](x) + 0.5) / 8.0, (Cast[f32](y) + 0.5) / 8.0, 2.5 / 4.0)
     c3 := tex3d.SampleLevel(smp, uvw, 0.0)
@@ -674,9 +664,7 @@ gpu SphereInFrustum(p: FrustumPlanes, s: SphereBound): bool {
     for k in 0..6 {
         pl := p.planes[k]
         dist := pl.Xyz().Dot(s.center) + pl.w
-        if dist < -s.radius {
-            return false
-        }
+        if dist < -s.radius { return false }
     }
     return true
 }
@@ -691,9 +679,7 @@ shader compute(64, 1, 1) NativeFrustumCullCs(
 ) {
     i := gid.X()
     p := imm.Get()
-    if i >= p.obj_count || i >= objs.Len() {
-        return
-    }
+    if i >= p.obj_count || i >= objs.Len() { return }
     if SphereInFrustum(frustum.Get(), objs[i]) {
         slot := counter.AtomicAdd(0, 1)
         if slot < visible.Len() {
@@ -730,9 +716,7 @@ shader compute(64, 1, 1) NativePostVisibleCs(
 ) {
     i := gid.X()
     n := draw_args[0].instance_count
-    if i >= n {
-        return
-    }
+    if i >= n { return }
     var r := visible[i]
     r.scale = 2.0
     visible[i] = r

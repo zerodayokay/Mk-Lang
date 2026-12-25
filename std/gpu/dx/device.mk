@@ -88,7 +88,9 @@ CheckDxRequestedExtFeatures(
     if opts.req_subgroup_arithmetic && !wave_ops { return some(ErrKind.MissingSubgroupArithmetic) }
     if opts.req_subgroup_ballot && !wave_ops { return some(ErrKind.MissingSubgroupBallot) }
     if opts.req_subgroup_shuffle && !wave_ops { return some(ErrKind.MissingSubgroupShuffle) }
-    if opts.req_subgroup_shuffle_relative && !wave_ops { return some(ErrKind.MissingSubgroupShuffleRelative) }
+    if opts.req_subgroup_shuffle_relative && !wave_ops {
+        return some(ErrKind.MissingSubgroupShuffleRelative)
+    }
     if opts.req_subgroup_clustered && !wave_ops { return some(ErrKind.MissingSubgroupClustered) }
     if opts.req_subgroup_quad && !wave_ops { return some(ErrKind.MissingSubgroupQuad) }
     return none
@@ -116,9 +118,7 @@ MakeCmdSig(
             raw.Of(&d3d12.IidID3D12CommandSignature),
             raw.OfMut(mut ptr),
         )
-        if hr < 0 || raw.IsNull(ptr) {
-            return raw.Null[d3d12.ID3D12CommandSignature]()
-        }
+        if hr < 0 || raw.IsNull(ptr) { return raw.Null[d3d12.ID3D12CommandSignature]() }
         return raw.PtrCast[void, d3d12.ID3D12CommandSignature](ptr)
     }
 }
@@ -128,9 +128,7 @@ Utf16ZLen(units: []windows.Wchar): int {
     var i := 0
     for i < units.Len() {
         u := u32(units[i])
-        if u == 0 {
-            break
-        }
+        if u == 0 { break }
         var cp: u32 = u
         if u >= 0xD800 && u <= 0xDBFF && i + 1 < units.Len() {
             lo := u32(units[i + 1])
@@ -162,9 +160,7 @@ Utf16ZEncode(dst: mut []u8, units: []windows.Wchar) {
     var i := 0
     for i < units.Len() {
         u := u32(units[i])
-        if u == 0 {
-            break
-        }
+        if u == 0 { break }
         var cp: u32 = u
         if u >= 0xD800 && u <= 0xDBFF && i + 1 < units.Len() {
             lo := u32(units[i + 1])
@@ -202,9 +198,7 @@ Utf16ZEncode(dst: mut []u8, units: []windows.Wchar) {
 
 Utf16ZToStr(a: &Arena, units: []windows.Wchar): OutOfMemory!str from a {
     n := Utf16ZLen(units)
-    if n == 0 {
-        return ""
-    }
+    if n == 0 { return "" }
     var out := try a.Slice[u8](n)
     Utf16ZEncode(mut out[..], units)
     return rt.StrFrom(out[..]) else { "" }
@@ -222,9 +216,7 @@ Utf16ZToHeapStr(
     }
     unsafe "allocates n bytes on a and encodes valid UTF-8 into them" {
         p := a.Bytes(n, 1)
-        if raw.IsNull(p) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(p) { fail OutOfMemory }
         s := raw.SliceMut(p, n)
         Utf16ZEncode(s, units)
         txt := rt.StrFrom(raw.Slice(p, n)) else { "" }
@@ -244,9 +236,7 @@ UnpackLuid(v: u64): windows.Luid {
 }
 
 CheckD3d12BaseCaps(dev: *d3d12.ID3D12Device): bool {
-    if Target.os != Os.Windows || raw.IsNull(dev) {
-        return false
-    }
+    if Target.os != Os.Windows || raw.IsNull(dev) { return false }
     unsafe "dev is a live ID3D12Device" {
         var sm := Zero[d3d12.D3d12FeatureDataShaderModel]()
         sm.highest_shader_model = d3d12.D3dShaderModel60
@@ -255,9 +245,7 @@ CheckD3d12BaseCaps(dev: *d3d12.ID3D12Device): bool {
             raw.PtrCast[d3d12.D3d12FeatureDataShaderModel, void](raw.OfMut(mut sm)),
             Cast[windows.Uint](SizeOf[d3d12.D3d12FeatureDataShaderModel]()),
         )
-        if hr_sm < 0 || sm.highest_shader_model < d3d12.D3dShaderModel60 {
-            return false
-        }
+        if hr_sm < 0 || sm.highest_shader_model < d3d12.D3dShaderModel60 { return false }
         var opts := Zero[d3d12.D3d12FeatureDataD3d12Options]()
         hr_op := (*dev).CheckFeatureSupport(
             d3d12.D3d12FeatureD3d12Options,
@@ -279,9 +267,7 @@ QueryFormatCapsRow(
     f32_filter: bool,
 ): FormatRowCaps {
     var out := Zero[FormatRowCaps]()
-    if Target.os != Os.Windows || raw.IsNull(dev) {
-        return out
-    }
+    if Target.os != Os.Windows || raw.IsNull(dev) { return out }
     unsafe "dev is a live ID3D12Device" {
         if dxgi_srv != 0 {
             var fs := Zero[d3d12.D3d12FeatureDataFormatSupport]()
@@ -362,9 +348,7 @@ ProbeAdapterCandidate(
     format_dxgi: []u32,
     format_guar: []FormatRowCaps,
 ): ?RawAdapterRec {
-    if Target.os != Os.Windows || raw.IsNull(ad) {
-        return none
-    }
+    if Target.os != Os.Windows || raw.IsNull(ad) { return none }
     var desc := Zero[dxgi.DxgiAdapterDesc1]()
     var versions := Zero[AdapterVersions]()
     var ext_wave := false
@@ -374,18 +358,14 @@ ProbeAdapterCandidate(
     var ext_rq := false
     var dev_ptr: *void = raw.Null[void]()
     unsafe "ad is a live IDXGIAdapter1" {
-        if (*ad).GetDesc1(raw.OfMut(mut desc)) < 0 {
-            return none
-        }
+        if (*ad).GetDesc1(raw.OfMut(mut desc)) < 0 { return none }
         dhr := d3d12.D3D12CreateDevice(
             raw.PtrCast[dxgi.IdxgiAdapter1, windows.IUnknown](ad),
             d3d12.D3dFeatureLevel110,
             raw.Of(&d3d12.IidID3D12Device),
             raw.OfMut(mut dev_ptr),
         )
-        if dhr < 0 || raw.IsNull(dev_ptr) {
-            return none
-        }
+        if dhr < 0 || raw.IsNull(dev_ptr) { return none }
         dev := raw.PtrCast[void, d3d12.ID3D12Device](dev_ptr)
         var caps_ok := CheckD3d12BaseCaps(dev)
         if caps_ok && format_dxgi.Len() >= 132 && format_guar.Len() >= 44 {
@@ -412,9 +392,7 @@ ProbeAdapterCandidate(
         }
         versions = ReadVersions(ad, dev)
         _ = (*dev).Release()
-        if !caps_ok {
-            return none
-        }
+        if !caps_ok { return none }
     }
     is_sw := (desc.flags & dxgi.DxgiAdapterFlagSoftware) != 0
     return some(RawAdapterRec(
@@ -444,17 +422,13 @@ struct ListJobState {
 }
 
 ListAdaptersJob(addr: uint): uint {
-    if Target.os != Os.Windows {
-        return addr
-    }
+    if Target.os != Os.Windows { return addr }
     unsafe "addr points to live ListJobState on caller frame" {
         p := raw.FromAddr[ListJobState](addr)
         var fac_ptr: *void = raw.Null[void]()
         fhr := dxgi.CreateDXGIFactory2(0, raw.Of(&dxgi.IidIdxgiFactory6), raw.OfMut(mut fac_ptr))
         (*p).hr = fhr
-        if fhr < 0 || raw.IsNull(fac_ptr) {
-            return addr
-        }
+        if fhr < 0 || raw.IsNull(fac_ptr) { return addr }
         fac := raw.PtrCast[void, dxgi.IdxgiFactory6](fac_ptr)
         dxgi_sl := raw.Slice((*p).dxgi_ptr, (*p).dxgi_len)
         guar_sl := raw.Slice((*p).guar_ptr, (*p).guar_len)
@@ -468,23 +442,19 @@ ListAdaptersJob(addr: uint): uint {
                 raw.Of(&dxgi.IidIdxgiAdapter1),
                 raw.OfMut(mut ad_ptr),
             )
-            if ehr < 0 || raw.IsNull(ad_ptr) {
-                break
-            }
+            if ehr < 0 || raw.IsNull(ad_ptr) { break }
             ad := raw.PtrCast[void, dxgi.IdxgiAdapter1](ad_ptr)
-            if rec_opt := ProbeAdapterCandidate(ad, dxgi_sl, guar_sl) {
-                if !rec_opt.is_software {
-                    var seen := false
-                    for k in 0..(*p).rec_count {
-                        if (*p).recs[k].luid == rec_opt.luid {
-                            seen = true
-                            break
-                        }
+            if rec_opt := ProbeAdapterCandidate(ad, dxgi_sl, guar_sl), !rec_opt.is_software {
+                var seen := false
+                for k in 0..(*p).rec_count {
+                    if (*p).recs[k].luid == rec_opt.luid {
+                        seen = true
+                        break
                     }
-                    if !seen {
-                        (*p).recs[(*p).rec_count] = rec_opt
-                        (*p).rec_count += 1
-                    }
+                }
+                if !seen {
+                    (*p).recs[(*p).rec_count] = rec_opt
+                    (*p).rec_count += 1
                 }
             }
             _ = (*ad).Release()
@@ -498,11 +468,9 @@ ListAdaptersJob(addr: uint): uint {
             raw.OfMut(mut warp_ptr),
         ) >= 0 && !raw.IsNull(warp_ptr) {
             wad := raw.PtrCast[void, dxgi.IdxgiAdapter1](warp_ptr)
-            if rec_opt := ProbeAdapterCandidate(wad, dxgi_sl, guar_sl) {
-                if (*p).rec_count < 16 {
-                    (*p).recs[(*p).rec_count] = rec_opt
-                    (*p).rec_count += 1
-                }
+            if rec_opt := ProbeAdapterCandidate(wad, dxgi_sl, guar_sl), (*p).rec_count < 16 {
+                (*p).recs[(*p).rec_count] = rec_opt
+                (*p).rec_count += 1
             }
             _ = (*wad).Release()
         }
@@ -518,9 +486,7 @@ export Adapters(
     format_dxgi_triples: []u32,
     format_guaranteed: []FormatRowCaps,
 ): Error!List[AdapterInfo] from a {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
+    if Target.os != Os.Windows { fail Unsupported }
     if !dl.Present(io, dxgi.CreateDXGIFactory2) || !dl.Present(io, d3d12.D3D12CreateDevice) {
         fail Unsupported
     }
@@ -601,19 +567,13 @@ TryCreateDeviceOnAdapter(
     out_rec: mut RawAdapterRec,
     out_missing: mut ?ErrKind,
 ): bool {
-    if Target.os != Os.Windows || raw.IsNull(ad) {
-        return false
-    }
+    if Target.os != Os.Windows || raw.IsNull(ad) { return false }
     var desc := Zero[dxgi.DxgiAdapterDesc1]()
     unsafe "ad is a live IDXGIAdapter1" {
-        if (*ad).GetDesc1(raw.OfMut(mut desc)) < 0 {
-            return false
-        }
+        if (*ad).GetDesc1(raw.OfMut(mut desc)) < 0 { return false }
     }
     is_sw := (desc.flags & dxgi.DxgiAdapterFlagSoftware) != 0
-    if opts.software && !is_sw {
-        return false
-    }
+    if opts.software && !is_sw { return false }
     var dev_ptr: *void = raw.Null[void]()
     unsafe "ad is live" {
         dhr := d3d12.D3D12CreateDevice(
@@ -622,9 +582,7 @@ TryCreateDeviceOnAdapter(
             raw.Of(&d3d12.IidID3D12Device),
             raw.OfMut(mut dev_ptr),
         )
-        if dhr < 0 || raw.IsNull(dev_ptr) {
-            return false
-        }
+        if dhr < 0 || raw.IsNull(dev_ptr) { return false }
         dev := raw.PtrCast[void, d3d12.ID3D12Device](dev_ptr)
         if !CheckD3d12BaseCaps(dev) {
             _ = (*dev).Release()
@@ -677,9 +635,7 @@ TryCreateDeviceOnAdapter(
 }
 
 CleanupOpenPartial(p: *OpenJobState) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "cleanup partially created COM objects in OpenJobState" {
         if !raw.IsNull((*p).cmd_sig_dispatch) { _ = (*(*p).cmd_sig_dispatch).Release() }
         if !raw.IsNull((*p).cmd_sig_draw_indexed) { _ = (*(*p).cmd_sig_draw_indexed).Release() }
@@ -700,9 +656,7 @@ CleanupOpenPartial(p: *OpenJobState) {
 }
 
 InitZeroBuffer(p: *OpenJobState): bool {
-    if Target.os != Os.Windows {
-        return false
-    }
+    if Target.os != Os.Windows { return false }
     unsafe "p.dev, p.queue, p.cmd_alloc, p.cmd_list, p.fence are live" {
         hp_def := DefaultHeapProps(d3d12.D3d12HeapTypeDefault)
         desc := BufferResourceDesc(Cast[u64](DefaultZeroBufBytes), d3d12.D3d12ResourceFlagNone)
@@ -849,9 +803,7 @@ InitZeroBuffer(p: *OpenJobState): bool {
 }
 
 OpenDeviceJob(addr: uint): uint {
-    if Target.os != Os.Windows {
-        return addr
-    }
+    if Target.os != Os.Windows { return addr }
     unsafe "addr points to live OpenJobState on caller frame" {
         p := raw.FromAddr[OpenJobState](addr)
         fac_flags: windows.Uint = if (*p).opts.debug != DebugModeOff { DxgiCreateFactoryDebug } else { 0 }
@@ -1137,9 +1089,7 @@ export Open(
     format_dxgi_triples: []u32,
     format_guaranteed: []FormatRowCaps,
 ): Error!(dev: Device, info: AdapterInfo, caps: [44]FormatRowCaps) from heap {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
+    if Target.os != Os.Windows { fail Unsupported }
     if !dl.Present(io, dxgi.CreateDXGIFactory2) || !dl.Present(io, d3d12.D3D12CreateDevice) {
         fail Unsupported
     }
@@ -1161,9 +1111,7 @@ export Open(
         CleanupOpenPartial(raw.OfMut(mut job))
         fail e
     }
-    if job.has_err {
-        fail DxFail(kind: job.err_kind, code: i64(job.hr), call: job.call, at: -1)
-    }
+    if job.has_err { fail DxFail(kind: job.err_kind, code: i64(job.hr), call: job.call, at: -1) }
 
     a := heap.Alloc()
     var cbv_heap := CreateDescHeap(
@@ -1320,9 +1268,7 @@ struct CloseComArgs {
 }
 
 CloseComSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live CloseComArgs" {
         p := raw.PtrCast[u8, CloseComArgs](arg)
         if !raw.IsNull((*p).cmd_sig_dispatch) { _ = (*(*p).cmd_sig_dispatch).Release() }
@@ -1343,9 +1289,7 @@ CloseComSys(arg: *u8) {
 }
 
 ReleaseCmdAllocSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to *ID3D12CommandAllocator" {
         pp := raw.PtrCast[u8, *d3d12.ID3D12CommandAllocator](arg)
         ca := raw.Read(pp)

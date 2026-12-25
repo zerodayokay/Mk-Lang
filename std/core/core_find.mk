@@ -108,9 +108,7 @@ struct Pair {
 // Mula's first and last. O(m).
 FindPair(p: []u8): Pair {
     m := p.Len()
-    if m == 2 {
-        return Pair(lo: 0, hi: 1)
-    }
+    if m == 2 { return Pair(lo: 0, hi: 1) }
     rank := &PairRank
     var a := 0
     var ra := rank[Cast[int](p[0])]
@@ -144,9 +142,7 @@ FindPair(p: []u8): Pair {
             }
         }
     }
-    if a < b {
-        return Pair(lo: a, hi: b)
-    }
+    if a < b { return Pair(lo: a, hi: b) }
     return Pair(lo: b, hi: a)
 }
 
@@ -158,9 +154,7 @@ PairFind(b: []u8, p: []u8, from: int): int {
     if Target.os != Os.Freestanding {
         l := b.Len() - p.Len() + 1
         rem := l - from
-        if rem < PairAvx2Min {
-            return PairFindN[16](b, p, Pair(lo: 0, hi: p.Len() - 1), from)
-        }
+        if rem < PairAvx2Min { return PairFindN[16](b, p, Pair(lo: 0, hi: p.Len() - 1), from) }
         pr := if rem >= PairRankMin { FindPair(p) } else { Pair(lo: 0, hi: p.Len() - 1) }
         if rem >= PairAvx512Min && simd.Cpu().Has("avx512bw") {
             unsafe "Cpu() reports avx512bw, which PairFindAvx512's clause names" {
@@ -181,9 +175,7 @@ PairFindWith(b: []u8, p: []u8, pr: Pair, from: int): int {
     if Target.os != Os.Freestanding {
         l := b.Len() - p.Len() + 1
         rem := l - from
-        if rem < PairAvx2Min {
-            return PairFindN[16](b, p, pr, from)
-        }
+        if rem < PairAvx2Min { return PairFindN[16](b, p, pr, from) }
         if rem >= PairAvx512Min && simd.Cpu().Has("avx512bw") {
             unsafe "Cpu() reports avx512bw, which PairFindAvx512's clause names" {
                 return PairFindAvx512(b, p, pr, from)
@@ -219,9 +211,7 @@ PairFindN[const N: int](b: []u8, p: []u8, pr: Pair, from: int): int
     var i := from
     if l - i < N {
         for i < l {
-            if b[i + lo] == x && b[i + hi] == y && (m == 2 || BytesEqual(b, i, p)) {
-                return i
-            }
+            if b[i + lo] == x && b[i + hi] == y && (m == 2 || BytesEqual(b, i, p)) { return i }
             i += 1
         }
         return -1
@@ -246,25 +236,17 @@ PairFindN[const N: int](b: []u8, p: []u8, pr: Pair, from: int): int
                 var mm := m0
                 for mm != 0 {
                     c := i + raw.Ctz64(mm)
-                    if m == 2 || BytesEqual(b, c, p) {
-                        return c
-                    }
+                    if m == 2 || BytesEqual(b, c, p) { return c }
                     work += m
-                    if work > c + 1 - from + slack {
-                        return -2 - (c + 1)
-                    }
+                    if work > c + 1 - from + slack { return -2 - (c + 1) }
                     mm = mm & (mm - 1)
                 }
                 mm = m1
                 for mm != 0 {
                     c := i + N + raw.Ctz64(mm)
-                    if m == 2 || BytesEqual(b, c, p) {
-                        return c
-                    }
+                    if m == 2 || BytesEqual(b, c, p) { return c }
                     work += m
-                    if work > c + 1 - from + slack {
-                        return -2 - (c + 1)
-                    }
+                    if work > c + 1 - from + slack { return -2 - (c + 1) }
                     mm = mm & (mm - 1)
                 }
             }
@@ -278,13 +260,9 @@ PairFindN[const N: int](b: []u8, p: []u8, pr: Pair, from: int): int
         ].FromSlice(w1, i) == vx) & (simd.Vec[u8, N].FromSlice(w2, i) == vy)).Bits()
         for mask != 0 {
             c := i + raw.Ctz64(mask)
-            if m == 2 || BytesEqual(b, c, p) {
-                return c
-            }
+            if m == 2 || BytesEqual(b, c, p) { return c }
             work += m
-            if work > c + 1 - from + slack {
-                return -2 - (c + 1)
-            }
+            if work > c + 1 - from + slack { return -2 - (c + 1) }
             mask = mask & (mask - 1)
         }
         i += N
@@ -300,9 +278,7 @@ PairFindN[const N: int](b: []u8, p: []u8, pr: Pair, from: int): int
         ) == vx) & (simd.Vec[u8, N].FromSlice(w2, t) == vy)).Bits() >> (N - (l - i))
         for mask != 0 {
             c := i + raw.Ctz64(mask)
-            if m == 2 || BytesEqual(b, c, p) {
-                return c
-            }
+            if m == 2 || BytesEqual(b, c, p) { return c }
             mask = mask & (mask - 1)
         }
     }

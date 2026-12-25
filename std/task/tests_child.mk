@@ -51,9 +51,7 @@ CLong(io: Io, s: mut core.IoSpawnReq): core.IoResult {
 // CHas: b holds s.
 CHas(b: []u8, s: str): bool {
     n := s.Len()
-    if n > b.Len() {
-        return false
-    }
+    if n > b.Len() { return false }
     for i in 0..(b.Len() - n + 1) {
         var same := true
         for j in 0..n {
@@ -62,9 +60,7 @@ CHas(b: []u8, s: str): bool {
                 break
             }
         }
-        if same {
-            return true
-        }
+        if same { return true }
     }
     return false
 }
@@ -303,9 +299,7 @@ CPtyRead(io: Io, p: &core.IoPty, buf: mut []u8, want: str): int {
     var n := 0
     for n < buf.Len() && !CHas(buf[0..n], want) {
         r := rt.PtyRead(io, p, mut buf[n..])
-        if r.err != core.SysErr.None || r.value == 0 {
-            return n
-        }
+        if r.err != core.SysErr.None || r.value == 0 { return n }
         n += Trunc[int](r.value)
     }
     return n
@@ -487,9 +481,7 @@ test "RT8-Child-Ready a terminal wait consumes nothing: a deadline ends it with 
     }
     // Windows: the console's input handle, when this process has a console.
     var t: [2]uint = [0; 2]
-    if rt.TermOpen(io, mut t).err != core.SysErr.None {
-        return
-    }
+    if rt.TermOpen(io, mut t).err != core.SysErr.None { return }
     var w := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
     scope d := io.Scope() {
         d.CancelAfter(core.DurationOf(50 * DlMs))
@@ -581,9 +573,7 @@ CConsoleChild(io: Io) {
         d.CancelAfter(core.DurationOf(10_000 * DlMs))
         for seen != 3 {
             w := rt.TermWait(io, t[0])
-            if w.err != core.SysErr.None {
-                break
-            }
+            if w.err != core.SysErr.None { break }
             waits += 1
             r := rt.TermRead(io, t[0], mut rec)
             Assert(r.err == core.SysErr.None && r.value % 20 == 0)

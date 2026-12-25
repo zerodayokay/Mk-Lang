@@ -30,9 +30,7 @@ test "gateway fields reject control bytes but allow internal tabs and UTF-8" (sy
     h := sys.heap.Alloc()
     var out: [4]u8 = [0; 4]
     for v in 0..128 {
-        if v == 9 || v >= 32 && v != 127 {
-            continue
-        }
+        if v == 9 || v >= 32 && v != 127 { continue }
         vb := [b'x', Cast[u8](v), b'y']
         Assert(!LowerName("ok".AsBytes(), &vb, mut out))
         var b := try TestReqBlock(h)
@@ -48,9 +46,11 @@ test "gateway fields require a method token" (sys: &System) {
     for method in ["G T", "GET?", "G\u{00e9}T"] {
         var b := FieldBlock.New(h)
         defer b.Free(h)
-        try TestAdd(h, mut b, ":method", method)
-        try TestAdd(h, mut b, ":scheme", "https")
-        try TestAdd(h, mut b, ":path", "/")
+        try {
+            TestAdd(h, mut b, ":method", method)
+            TestAdd(h, mut b, ":scheme", "https")
+            TestAdd(h, mut b, ":path", "/")
+        }
         TestExpectReqErr(&b, Malformed.ValueByte)
     }
 }
@@ -73,9 +73,7 @@ test "gateway fields retry Add after each allocation failure" (sys: &System) {
             Assert(b.Text(0).Must().sensitive)
             continue
         }
-        if f.Failed() == 0 {
-            break
-        }
+        if f.Failed() == 0 { break }
     }
     Assert(failures >= 2)
 }

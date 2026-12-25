@@ -91,16 +91,12 @@ FindPairAvx512(b: []u8, p: []u8, lo: int, hi: int, from: int): int cpu "avx512bw
             var mask := ((v1 == first) & (v2 == second)).Bits()
             for mask != 0 {
                 c := i +% raw.Ctz64(mask)
-                if m == 2 || BytesEqRaw(bp, c, pp, m) {
-                    return c
-                }
+                if m == 2 || BytesEqRaw(bp, c, pp, m) { return c }
                 work = work +% m
                 mask = mask & (mask -% 1)
             }
             i = i +% 64
-            if work > i -% from +% 4096 {
-                return -2 - i
-            }
+            if work > i -% from +% 4096 { return -2 - i }
         }
         if i < l {
             t := l -% 64
@@ -109,9 +105,7 @@ FindPairAvx512(b: []u8, p: []u8, lo: int, hi: int, from: int): int cpu "avx512bw
             var mask := ((v1 == first) & (v2 == second)).Bits() >> (64 -% (l -% i))
             for mask != 0 {
                 c := i +% raw.Ctz64(mask)
-                if m == 2 || BytesEqRaw(bp, c, pp, m) {
-                    return c
-                }
+                if m == 2 || BytesEqRaw(bp, c, pp, m) { return c }
                 mask = mask & (mask -% 1)
             }
         }
@@ -138,16 +132,12 @@ FindPairAvx2(b: []u8, p: []u8, lo: int, hi: int, from: int): int cpu "avx2" {
             var mask := ((v1 == first) & (v2 == second)).Bits()
             for mask != 0 {
                 c := i +% raw.Ctz64(mask)
-                if m == 2 || BytesEqRaw(bp, c, pp, m) {
-                    return c
-                }
+                if m == 2 || BytesEqRaw(bp, c, pp, m) { return c }
                 work = work +% m
                 mask = mask & (mask -% 1)
             }
             i = i +% 32
-            if work > i -% from +% 4096 {
-                return -2 - i
-            }
+            if work > i -% from +% 4096 { return -2 - i }
         }
         if i < l {
             t := l -% 32
@@ -156,9 +146,7 @@ FindPairAvx2(b: []u8, p: []u8, lo: int, hi: int, from: int): int cpu "avx2" {
             var mask := ((v1 == first) & (v2 == second)).Bits() >> (32 -% (l -% i))
             for mask != 0 {
                 c := i +% raw.Ctz64(mask)
-                if m == 2 || BytesEqRaw(bp, c, pp, m) {
-                    return c
-                }
+                if m == 2 || BytesEqRaw(bp, c, pp, m) { return c }
                 mask = mask & (mask -% 1)
             }
         }
@@ -185,16 +173,12 @@ FindPairBase(b: []u8, p: []u8, lo: int, hi: int, from: int): int {
             var mask := ((v1 == first) & (v2 == second)).Bits()
             for mask != 0 {
                 c := i +% raw.Ctz64(mask)
-                if m == 2 || BytesEqRaw(bp, c, pp, m) {
-                    return c
-                }
+                if m == 2 || BytesEqRaw(bp, c, pp, m) { return c }
                 work = work +% m
                 mask = mask & (mask -% 1)
             }
             i = i +% 16
-            if work > i -% from +% 4096 {
-                return -2 - i
-            }
+            if work > i -% from +% 4096 { return -2 - i }
         }
         if i < l {
             t := l -% 16
@@ -203,9 +187,7 @@ FindPairBase(b: []u8, p: []u8, lo: int, hi: int, from: int): int {
             var mask := ((v1 == first) & (v2 == second)).Bits() >> (16 -% (l -% i))
             for mask != 0 {
                 c := i +% raw.Ctz64(mask)
-                if m == 2 || BytesEqRaw(bp, c, pp, m) {
-                    return c
-                }
+                if m == 2 || BytesEqRaw(bp, c, pp, m) { return c }
                 mask = mask & (mask -% 1)
             }
         }
@@ -220,20 +202,12 @@ FindPairBase(b: []u8, p: []u8, lo: int, hi: int, from: int): int {
 export RegexFindPair(b: []u8, p: []u8, lo: int, hi: int, from: int): int {
     n := b.Len()
     m := p.Len()
-    if from < 0 || m < 2 || lo < 0 || hi < 0 || lo >= m || hi >= m || m > n - from {
-        return -1
-    }
+    if from < 0 || m < 2 || lo < 0 || hi < 0 || lo >= m || hi >= m || m > n - from { return -1 }
     l := n - m + 1
     rem := l - from
-    if Target.os == Os.Freestanding || rem < 16 {
-        return -2 - from
-    }
-    if rem >= 64 && Cpu().Has("avx512bw") {
-        return FindPairAvx512(b, p, lo, hi, from)
-    }
-    if rem >= 32 && Cpu().Has("avx2") {
-        return FindPairAvx2(b, p, lo, hi, from)
-    }
+    if Target.os == Os.Freestanding || rem < 16 { return -2 - from }
+    if rem >= 64 && Cpu().Has("avx512bw") { return FindPairAvx512(b, p, lo, hi, from) }
+    if rem >= 32 && Cpu().Has("avx2") { return FindPairAvx2(b, p, lo, hi, from) }
     return FindPairBase(b, p, lo, hi, from)
 }
 
@@ -241,9 +215,7 @@ VerifyAltTail(bp: *u8, cand: int, offs: &[8]u8, wants: &[8]u8, len: int): bool {
     unsafe "caller verified cand + offs[j] < b.Len() for all j < len <= 8" {
         var j := 4
         for j < len {
-            if raw.Read(raw.Offset(bp, cand +% int(offs[j]))) != wants[j] {
-                return false
-            }
+            if raw.Read(raw.Offset(bp, cand +% int(offs[j]))) != wants[j] { return false }
             j = j +% 1
         }
     }
@@ -279,9 +251,7 @@ Alt2Avx512(
                 m1 := (raw.Read(raw.PtrCast[u8, Vec[u8, 64]](raw.Offset(pb0, i))) == vb0) &
                     (raw.Read(raw.PtrCast[u8, Vec[u8, 64]](raw.Offset(pb1, i))) == vb1)
                 mask := (m0 | m1).Bits()
-                if mask != 0 {
-                    return i +% raw.Ctz64(mask)
-                }
+                if mask != 0 { return i +% raw.Ctz64(mask) }
                 i = i +% 64
             }
             return i
@@ -305,9 +275,7 @@ Alt2Avx512(
                     (raw.Read(raw.PtrCast[u8, Vec[u8, 64]](raw.Offset(pb2, i))) == vb2) &
                     (raw.Read(raw.PtrCast[u8, Vec[u8, 64]](raw.Offset(pb3, i))) == vb3)
                 mask := (m0 | m1).Bits()
-                if mask != 0 {
-                    return i +% raw.Ctz64(mask)
-                }
+                if mask != 0 { return i +% raw.Ctz64(mask) }
                 i = i +% 64
             }
             return i
@@ -370,9 +338,7 @@ Alt2Avx2(
                 m1 := (raw.Read(raw.PtrCast[u8, Vec[u8, 32]](raw.Offset(pb0, i))) == vb0) &
                     (raw.Read(raw.PtrCast[u8, Vec[u8, 32]](raw.Offset(pb1, i))) == vb1)
                 mask := (m0 | m1).Bits()
-                if mask != 0 {
-                    return i +% raw.Ctz64(mask)
-                }
+                if mask != 0 { return i +% raw.Ctz64(mask) }
                 i = i +% 32
             }
             return i
@@ -396,9 +362,7 @@ Alt2Avx2(
                     (raw.Read(raw.PtrCast[u8, Vec[u8, 32]](raw.Offset(pb2, i))) == vb2) &
                     (raw.Read(raw.PtrCast[u8, Vec[u8, 32]](raw.Offset(pb3, i))) == vb3)
                 mask := (m0 | m1).Bits()
-                if mask != 0 {
-                    return i +% raw.Ctz64(mask)
-                }
+                if mask != 0 { return i +% raw.Ctz64(mask) }
                 i = i +% 32
             }
             return i
@@ -461,9 +425,7 @@ Alt2Base(
                 m1 := (raw.Read(raw.PtrCast[u8, Vec[u8, 16]](raw.Offset(pb0, i))) == vb0) &
                     (raw.Read(raw.PtrCast[u8, Vec[u8, 16]](raw.Offset(pb1, i))) == vb1)
                 mask := (m0 | m1).Bits()
-                if mask != 0 {
-                    return i +% raw.Ctz64(mask)
-                }
+                if mask != 0 { return i +% raw.Ctz64(mask) }
                 i = i +% 16
             }
             return i
@@ -487,9 +449,7 @@ Alt2Base(
                     (raw.Read(raw.PtrCast[u8, Vec[u8, 16]](raw.Offset(pb2, i))) == vb2) &
                     (raw.Read(raw.PtrCast[u8, Vec[u8, 16]](raw.Offset(pb3, i))) == vb3)
                 mask := (m0 | m1).Bits()
-                if mask != 0 {
-                    return i +% raw.Ctz64(mask)
-                }
+                if mask != 0 { return i +% raw.Ctz64(mask) }
                 i = i +% 16
             }
             return i
@@ -541,26 +501,18 @@ export RegexFindPreAlt2(
         return from
     }
     for k in 0..8 {
-        if int(a_off[k]) > max_off || int(b_off[k]) > max_off {
-            return from
-        }
+        if int(a_off[k]) > max_off || int(b_off[k]) > max_off { return from }
     }
     l := b.Len() - max_off
     var i := from
     if l - i >= 64 && Cpu().Has("avx512bw") {
         i = Alt2Avx512(b, i, l, a_len, b_len, a_off, a_want, b_off, b_want)
-        if i +% 64 <= l {
-            return i
-        }
+        if i +% 64 <= l { return i }
     } else if l - i >= 32 && Cpu().Has("avx2") {
         i = Alt2Avx2(b, i, l, a_len, b_len, a_off, a_want, b_off, b_want)
-        if i +% 32 <= l {
-            return i
-        }
+        if i +% 32 <= l { return i }
     }
-    if i +% 16 <= l {
-        return Alt2Base(b, i, l, a_len, b_len, a_off, a_want, b_off, b_want)
-    }
+    if i +% 16 <= l { return Alt2Base(b, i, l, a_len, b_len, a_off, a_want, b_off, b_want) }
     return i
 }
 
@@ -604,9 +556,7 @@ AltNAvx512(
                     any = any | m
                 }
                 mask := any.Bits()
-                if mask != 0 {
-                    return i +% raw.Ctz64(mask)
-                }
+                if mask != 0 { return i +% raw.Ctz64(mask) }
                 i = i +% 64
             }
             return i
@@ -630,9 +580,7 @@ AltNAvx512(
                 any = any | m
             }
             mask := any.Bits()
-            if mask != 0 {
-                return i +% raw.Ctz64(mask)
-            }
+            if mask != 0 { return i +% raw.Ctz64(mask) }
             i = i +% 64
         }
     }
@@ -679,9 +627,7 @@ AltNAvx2(
                     any = any | m
                 }
                 mask := any.Bits()
-                if mask != 0 {
-                    return i +% raw.Ctz64(mask)
-                }
+                if mask != 0 { return i +% raw.Ctz64(mask) }
                 i = i +% 32
             }
             return i
@@ -705,9 +651,7 @@ AltNAvx2(
                 any = any | m
             }
             mask := any.Bits()
-            if mask != 0 {
-                return i +% raw.Ctz64(mask)
-            }
+            if mask != 0 { return i +% raw.Ctz64(mask) }
             i = i +% 32
         }
     }
@@ -754,9 +698,7 @@ AltNBase(
                     any = any | m
                 }
                 mask := any.Bits()
-                if mask != 0 {
-                    return i +% raw.Ctz64(mask)
-                }
+                if mask != 0 { return i +% raw.Ctz64(mask) }
                 i = i +% 16
             }
             return i
@@ -780,9 +722,7 @@ AltNBase(
                 any = any | m
             }
             mask := any.Bits()
-            if mask != 0 {
-                return i +% raw.Ctz64(mask)
-            }
+            if mask != 0 { return i +% raw.Ctz64(mask) }
             i = i +% 16
         }
     }
@@ -808,31 +748,21 @@ export RegexFindPreAltN(
     }
     for k in 0..nb {
         blen := int(lens[k])
-        if blen < 1 || blen > 4 {
-            return from
-        }
+        if blen < 1 || blen > 4 { return from }
         for j in 0..blen {
-            if int(offs[k * 4 + j]) > max_off {
-                return from
-            }
+            if int(offs[k * 4 + j]) > max_off { return from }
         }
     }
     l := b.Len() - max_off
     var i := from
     if l - i >= 64 && Cpu().Has("avx512bw") {
         i = AltNAvx512(b, i, l, nb, fold, lens, offs, wants, folds)
-        if i +% 64 <= l {
-            return i
-        }
+        if i +% 64 <= l { return i }
     } else if l - i >= 32 && Cpu().Has("avx2") {
         i = AltNAvx2(b, i, l, nb, fold, lens, offs, wants, folds)
-        if i +% 32 <= l {
-            return i
-        }
+        if i +% 32 <= l { return i }
     }
-    if i +% 16 <= l {
-        return AltNBase(b, i, l, nb, fold, lens, offs, wants, folds)
-    }
+    if i +% 16 <= l { return AltNBase(b, i, l, nb, fold, lens, offs, wants, folds) }
     return i
 }
 
@@ -874,9 +804,7 @@ export RegexDfaScan(
 ): int {
     n := b.Len()
     tlen := trans.Len()
-    if cls.Len() != 256 || pos < 0 || pos > n || tlen == 0 {
-        return -1
-    }
+    if cls.Len() != 256 || pos < 0 || pos > n || tlen == 0 { return -1 }
     var st := st0
     var end := -1
     var i := pos
@@ -886,18 +814,14 @@ export RegexDfaScan(
         tp := raw.Data(trans)
         if n - pos >= 32 {
             max_c := MaxCls256(cls)
-            if max_c >= tlen {
-                return -1
-            }
+            if max_c >= tlen { return -1 }
             max_st := Trunc[u32](tlen - 1 - max_c)
             for i < n && (st -% 1) < max_st {
                 c := int(raw.Read(raw.Offset(cp, int(raw.Read(raw.Offset(bp, i))))))
                 e := raw.Read(raw.Offset(tp, int(st) +% c))
                 if (e & DfaMatchBit) != 0 {
                     end = i
-                    if earliest {
-                        return end
-                    }
+                    if earliest { return end }
                 }
                 st = e & DfaNextMask
                 i = i +% 1
@@ -906,24 +830,18 @@ export RegexDfaScan(
             for i < n && st != 0 {
                 c := int(raw.Read(raw.Offset(cp, int(raw.Read(raw.Offset(bp, i))))))
                 idx := int(st) +% c
-                if idx >= tlen {
-                    return end
-                }
+                if idx >= tlen { return end }
                 e := raw.Read(raw.Offset(tp, idx))
                 if (e & DfaMatchBit) != 0 {
                     end = i
-                    if earliest {
-                        return end
-                    }
+                    if earliest { return end }
                 }
                 st = e & DfaNextMask
                 i = i +% 1
             }
         }
         if i == n && st != 0 && int(st) +% int(eot) < tlen {
-            if (raw.Read(raw.Offset(tp, int(st) +% int(eot))) & DfaMatchBit) != 0 {
-                return n
-            }
+            if (raw.Read(raw.Offset(tp, int(st) +% int(eot))) & DfaMatchBit) != 0 { return n }
         }
     }
     return end

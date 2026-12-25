@@ -40,16 +40,10 @@ struct Handshake {
 // bytes it took; none when b does not hold a whole message yet. A length
 // past max is Protocol.
 ParseHandshake(b: []u8, max: int): Protocol!?(m: Handshake, n: int) from b {
-    if b.Len() < 4 {
-        return none
-    }
+    if b.Len() < 4 { return none }
     n := (int(b[1]) << 16) | (int(b[2]) << 8) | int(b[3])
-    if n > max {
-        fail Protocol
-    }
-    if b.Len() < 4 + n {
-        return none
-    }
+    if n > max { fail Protocol }
+    if b.Len() < 4 + n { return none }
     return some((m: Handshake(ty: b[0], body: b[4..4 + n]), n: 4 + n))
 }
 
@@ -80,9 +74,7 @@ ParseClientHello(body: []u8): Protocol!ClientHello from body {
     random := try c.Take(32)
     legacy_id := try c.Vec8(0, 32)
     suites := try c.Vec16(2, 65534)
-    if suites.Len() % 2 != 0 {
-        fail Protocol
-    }
+    if suites.Len() % 2 != 0 { fail Protocol }
     compression := try c.Vec8(1, 255)
     exts := try c.Vec16(8, 65535)
     try c.Done()
@@ -143,9 +135,7 @@ ParseServerHello(body: []u8): Protocol!ServerHello from body {
 // HelloRetryRequest.
 ServerHello.IsRetry(&self): bool {
     for i in 0..32 {
-        if self.random[i] != HrrRandom[i] {
-            return false
-        }
+        if self.random[i] != HrrRandom[i] { return false }
     }
     return true
 }
@@ -243,9 +233,7 @@ CertEntries.New(list: []u8): CertEntries {
 // CertEntries.Next is the next CertificateEntry (RFC 8446 4.4.2), none
 // at the end.
 CertEntries.Next(mut self): Protocol!?(cert: []u8, exts: []u8) from self.c.b {
-    if self.c.Left() == 0 {
-        return none
-    }
+    if self.c.Left() == 0 { return none }
     cert := try self.c.Vec24(1, 0xFFFFFF)
     exts := try self.c.Vec16(0, 65535)
     return some((cert, exts))
@@ -300,9 +288,7 @@ WriteCertificateVerify(w: mut Out, m: &CertificateVerify) {
 // ParseFinished reads a Finished body (RFC 8446 4.4.4): verify_data of
 // exactly the suite hash's length n.
 ParseFinished(body: []u8, n: int): Protocol![]u8 from body {
-    if body.Len() != n {
-        fail Protocol
-    }
+    if body.Len() != n { fail Protocol }
     return body
 }
 
@@ -353,9 +339,7 @@ WriteNewTicket(w: mut Out, m: &NewTicket) {
 // ParseKeyUpdate reads a KeyUpdate body (RFC 8446 4.6.3): whether the
 // peer asks for a KeyUpdate back (update_requested, 1) or not (0).
 ParseKeyUpdate(body: []u8): Protocol!bool {
-    if body.Len() != 1 || body[0] > 1 {
-        fail Protocol
-    }
+    if body.Len() != 1 || body[0] > 1 { fail Protocol }
     return body[0] == 1
 }
 

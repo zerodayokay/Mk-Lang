@@ -27,13 +27,9 @@ SniffH2c(
     var off := 0
     for off < 24 {
         got := HeadRead(conn, io, mut out[off..24], o, mut started)
-        if got == 0 {
-            return (is_h2: false, n: off)
-        }
+        if got == 0 { return (is_h2: false, n: off) }
         for i in off..off + got {
-            if out[i] != h2.Preface[i] {
-                return (is_h2: false, n: off + got)
-            }
+            if out[i] != h2.Preface[i] { return (is_h2: false, n: off + got) }
         }
         off += got
     }

@@ -41,9 +41,7 @@ export struct Status {
 // StatusOf is the Status of ChildWait's value v: an exit code, or minus
 // the signal that ended a Linux child.
 StatusOf(v: i64): Status {
-    if v >= 0 {
-        return Status(code: some(Trunc[int](v)), signal: none)
-    }
+    if v >= 0 { return Status(code: some(Trunc[int](v)), signal: none) }
     sig: ?Signal = match -v {
         1 { some(Signal.Hangup) }
         2 { some(Signal.Interrupt) }

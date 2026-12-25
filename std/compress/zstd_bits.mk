@@ -29,13 +29,9 @@ struct ZBits {
 // ZBitsInit starts b on the stream src[s..e]: false when it is empty or
 // its last byte holds no marker bit.
 ZBitsInit(b: mut ZBits, src: []u8, s: int, e: int): bool {
-    if e <= s {
-        return false
-    }
+    if e <= s { return false }
     last := src[e - 1]
-    if last == 0 {
-        return false
-    }
+    if last == 0 { return false }
     hb := Trunc[u64](63 - raw.Clz64(u64(last)))
     b.s = s
     if e - s >= 8 {
@@ -71,18 +67,14 @@ ZRead(b: mut ZBits, n: u64): u64 {
 // ZReload refills c so that at least 57 bits are held, or every bit left
 // when fewer remain; false after an overrun.
 ZReload(b: mut ZBits, src: []u8): bool {
-    if b.used > 64 {
-        return false
-    }
+    if b.used > 64 { return false }
     if b.p >= b.s + 8 {
         b.p -= Trunc[int](b.used >> 3)
         b.used = b.used & 7
         b.c = Le64(src, b.p)
         return true
     }
-    if b.p == b.s {
-        return true
-    }
+    if b.p == b.s { return true }
     var nb := Trunc[int](b.used >> 3)
     if b.p - nb < b.s {
         nb = b.p - b.s
@@ -134,14 +126,10 @@ ZNorm(
 ): int {
     limit := end * 8
     var pos := off * 8
-    if pos + 4 > limit {
-        return -1
-    }
+    if pos + 4 > limit { return -1 }
     log := ZFwd(src, end, pos, 4) + 5
     pos += 4
-    if log > max_log {
-        return -1
-    }
+    if log > max_log { return -1 }
     var remaining := (1 << log) + 1
     var threshold := 1 << log
     var nbits := log + 1
@@ -151,19 +139,13 @@ ZNorm(
         if prev0 {
             var z := sym
             for {
-                if pos + 2 > limit {
-                    return -1
-                }
+                if pos + 2 > limit { return -1 }
                 r := ZFwd(src, end, pos, 2)
                 pos += 2
                 z += r
-                if r != 3 {
-                    break
-                }
+                if r != 3 { break }
             }
-            if z > max_sym {
-                return -1
-            }
+            if z > max_sym { return -1 }
             for sym < z {
                 norm[sym] = 0
                 sym += 1
@@ -184,25 +166,19 @@ ZNorm(
             }
             pos += nbits
         }
-        if pos > limit {
-            return -1
-        }
+        if pos > limit { return -1 }
         count -= 1
         remaining -= if count >= 0 { count } else { 1 }
         norm[sym] = count
         sym += 1
         prev0 = count == 0
-        if remaining < 1 {
-            return -1
-        }
+        if remaining < 1 { return -1 }
         for remaining < threshold {
             nbits -= 1
             threshold = threshold >> 1
         }
     }
-    if remaining != 1 {
-        return -1
-    }
+    if remaining != 1 { return -1 }
     for sym <= max_sym {
         norm[sym] = 0
         sym += 1
@@ -243,16 +219,12 @@ ZBuild(norm: &[256]int, n: int, lg: int, t: mut []u32): bool {
             }
         }
     }
-    if pos != 0 {
-        return false
-    }
+    if pos != 0 { return false }
     for u in 0..size {
         s := Trunc[int](t[u] & 0xFF)
         ns := next[s]
         next[s] = ns + 1
-        if ns < 1 {
-            return false
-        }
+        if ns < 1 { return false }
         nb := lg - (63 - raw.Clz64(Trunc[u64](ns)))
         base := (ns << nb) - size
         t[u] = Trunc[u32](s | (nb << 8) | (base << 16))

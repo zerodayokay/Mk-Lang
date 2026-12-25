@@ -168,9 +168,11 @@ test "GetManyMut3 borrows a mutable subslice at compile time and at run time" {
 
 test "GetManyMut3 on a List lends its nested elements" (sys: &System) {
     var xs := List[[2]int].New(sys.arena)
-    try xs.Push([1, 2])
-    try xs.Push([3, 4])
-    try xs.Push([5, 6])
+    try {
+        xs.Push([1, 2])
+        xs.Push([3, 4])
+        xs.Push([5, 6])
+    }
     // The list holds exactly these three elements.
     p := xs.GetManyMut3(1, 2, 0).Must()
     (*p.a)[0] = 7

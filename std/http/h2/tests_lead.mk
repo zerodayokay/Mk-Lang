@@ -144,9 +144,7 @@ test "H2 client Drive exits after idle_limit when idle and stays running while i
             var g := exited.Lock(io).Must()
             v := *g.Ref()
             g.Unlock()
-            if v != 0 {
-                break
-            }
+            if v != 0 { break }
             io.Sleep(time.Millis(5)).Must()
             tries += 1
         }
@@ -281,9 +279,7 @@ TestPeerHandshakeThenDrain(
         var g := stop.Lock(io.NoCancel()).Must()
         s := *g.Ref()
         g.Unlock()
-        if s {
-            return
-        }
+        if s { return }
         if !sent_sync {
             tf := TestReadFrame(a, io, peer) else return
             f := tf else return
@@ -339,9 +335,7 @@ TestPeerReadUploadPastInitialWindow(io: Io, h: &Heap, peer: &net.Conn) {
             Assert(CoreBytesEq(frame.payload.Items(), "x".AsBytes()))
         }
         frame.Free(a)
-        if is_data {
-            return
-        }
+        if is_data { return }
     }
 }
 
@@ -480,9 +474,7 @@ test "H2 client Drive sends a reset while waiting for a socket read" (sys: &Syst
                 Assert(frame.stream == 1 && TestBeU32(frame.payload.Items()) == Cancel)
             }
             frame.Free(a)
-            if is_reset {
-                break
-            }
+            if is_reset { break }
         }
         s.Cancel()
     }
@@ -535,9 +527,7 @@ test "H2 client Drive replies to PING and exits cleanly on GOAWAY" (sys: &System
             var ge := exited.Lock(io).Must()
             v := *ge.Ref()
             ge.Unlock()
-            if v != 0 {
-                break
-            }
+            if v != 0 { break }
             io.Sleep(time.Millis(5)).Must()
             tries += 1
         }

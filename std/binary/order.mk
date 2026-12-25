@@ -22,21 +22,15 @@ export error Bounds(offset: int, needed: int, remaining: int)
 // Subtract only after validating offset. Even an offset or size at either
 // end of the int range cannot overflow this check.
 Check(size: int, offset: int, needed: int): Bounds!void {
-    if offset < 0 || offset > size {
-        fail Bounds(offset, needed, remaining: 0)
-    }
+    if offset < 0 || offset > size { fail Bounds(offset, needed, remaining: 0) }
     remaining := size - offset
-    if needed < 0 || needed > remaining {
-        fail Bounds(offset, needed, remaining)
-    }
+    if needed < 0 || needed > remaining { fail Bounds(offset, needed, remaining) }
 }
 
 /// Reads a u16 at byte offset `at`. Bounds if it does not fit. O(1), no allocation.
 export Order.U16(self, src: []u8, at: int): Bounds!u16 {
     try Check(src.Len(), at, 2)
-    if self.big {
-        return u16(src[at]) << 8 | u16(src[at + 1])
-    }
+    if self.big { return u16(src[at]) << 8 | u16(src[at + 1]) }
     return u16(src[at]) | u16(src[at + 1]) << 8
 }
 

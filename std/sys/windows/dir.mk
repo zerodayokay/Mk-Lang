@@ -65,9 +65,7 @@ const UnixEpoch: i64 = 116_444_736_000_000_000
 export MakeDir(p: str): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(p, mut small)
-    if w.err != core.SysErr.None {
-        return FailWith(w.err)
-    }
+    if w.err != core.SysErr.None { return FailWith(w.err) }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
         if CreateDirectoryW(w.p, raw.Null[u8]()) == 0 {
@@ -84,16 +82,10 @@ export MakeDir(p: str): OsResult {
 // its top bit set) the greatest, so no time wraps to the other end.
 // O(1).
 UnixNanos(ft: i64): i64 {
-    if ft < 0 {
-        return 0x7FFF_FFFF_FFFF_FFFF
-    }
+    if ft < 0 { return 0x7FFF_FFFF_FFFF_FFFF }
     d := ft - UnixEpoch
-    if d > 92_233_720_368_547_758 {
-        return 0x7FFF_FFFF_FFFF_FFFF
-    }
-    if d < -92_233_720_368_547_758 {
-        return -0x7FFF_FFFF_FFFF_FFFF - 1
-    }
+    if d > 92_233_720_368_547_758 { return 0x7FFF_FFFF_FFFF_FFFF }
+    if d < -92_233_720_368_547_758 { return -0x7FFF_FFFF_FFFF_FFFF - 1 }
     return d * 100
 }
 
@@ -119,9 +111,7 @@ LinkTag(attr: u32, tag: u32): bool {
 export StatPath(p: str, st: mut core.IoStat): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(p, mut small)
-    if w.err != core.SysErr.None {
-        return FailWith(w.err)
-    }
+    if w.err != core.SysErr.None { return FailWith(w.err) }
     var r := Ok(0)
     if AttributesStep(p.AsBytes()) {
         var words := Zero[core.IoWords]()
@@ -164,12 +154,8 @@ StatHandle(h: uint, st: mut core.IoStat): OsResult {
     unsafe "kernel32; basic holds 40 bytes, std 24" {
         b := raw.PtrCast[u64, u8](raw.DataMut(mut basic))
         s := raw.PtrCast[u64, u8](raw.DataMut(mut stdi))
-        if GetFileInformationByHandleEx(h, 0, b, 40) == 0 {
-            return LastError()
-        }
-        if GetFileInformationByHandleEx(h, 1, s, 24) == 0 {
-            return LastError()
-        }
+        if GetFileInformationByHandleEx(h, 0, b, 40) == 0 { return LastError() }
+        if GetFileInformationByHandleEx(h, 1, s, 24) == 0 { return LastError() }
         attr := Get32(b, 32)
         st.kind = core.IoKindFile
         st.size = Trunc[i64](Get64(s, 8))
@@ -192,9 +178,7 @@ StatHandle(h: uint, st: mut core.IoStat): OsResult {
 export DirOpen(p: str): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(p, mut small)
-    if w.err != core.SysErr.None {
-        return FailWith(w.err)
-    }
+    if w.err != core.SysErr.None { return FailWith(w.err) }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
         h := CreateFileW(
@@ -269,9 +253,7 @@ Narrows(p: *u16, units: int, out: mut []u8) {
 // IsDots: the name is . or ..
 IsDots(p: *u16, units: int): bool {
     unsafe "p holds units units" {
-        if units == 1 {
-            return raw.Read(p) == 46
-        }
+        if units == 1 { return raw.Read(p) == 46 }
         return units == 2 && raw.Read(p) == 46 && raw.Read(raw.Offset(p, 1)) == 46
     }
 }
@@ -292,19 +274,13 @@ IsDots(p: *u16, units: int): bool {
 /// record (the end, on every file system that fills the buffer it is
 /// given); allocates nothing (block is the stream's).
 export DirFill(h: uint, block: mut []u8): OsResult {
-    if block.Len() < DirBlockBytes {
-        return FailWith(core.SysErr.Other)
-    }
+    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
     unsafe "block holds DirBlockBytes bytes: the head, then the records Windows wrote" {
         b := raw.DataMut(block)
         data := raw.Offset(b, DirHead)
         state := Get64(b, 8)
-        if state == 2 {
-            return Ok(0)
-        }
-        if state == 1 {
-            return Ok(1)
-        }
+        if state == 2 { return Ok(0) }
+        if state == 1 { return Ok(1) }
         cap := RecEnd(b) - DirHead
         _ = TestPoint(12)
         // Test point 14 makes the first ask short, so DirMore chains.
@@ -350,19 +326,13 @@ DirMore(h: uint, b: *u8, cap: int) {
         for {
             for {
                 next := int(Get32(raw.Offset(data, last), 0))
-                if next == 0 {
-                    break
-                }
-                if last + next + 68 > cap {
-                    return
-                }
+                if next == 0 { break }
+                if last + next + 68 > cap { return }
                 last += next
             }
             end := last + 68 + int(Get32(raw.Offset(data, last), 60))
             off := (end + 7) & ~7
-            if end > cap || cap - off < DirRecMax {
-                return
-            }
+            if end > cap || cap - off < DirRecMax { return }
             if GetFileInformationByHandleEx(
                 h,
                 FileFullDirectoryInfo,
@@ -388,21 +358,15 @@ DirMore(h: uint, b: *u8, cap: int) {
 /// name and st are written only for an entry.
 /// O(len) of the name; allocates nothing.
 export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
-    if block.Len() < DirBlockBytes {
-        return FailWith(core.SysErr.Other)
-    }
+    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
     unsafe "block holds DirBlockBytes bytes, laid out by DirFill" {
         b := raw.DataMut(block)
         data := raw.Offset(b, DirHead)
         cap := RecEnd(b) - DirHead
         for {
             state := Get64(b, 8)
-            if state == 2 {
-                return Ok(0)
-            }
-            if state != 1 {
-                return Ok(-1)
-            }
+            if state == 2 { return Ok(0) }
+            if state != 1 { return Ok(-1) }
             pos := Trunc[int](Get64(b, 0))
             rec := raw.Offset(data, pos)
             next := int(Get32(rec, 0))
@@ -417,9 +381,7 @@ export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
                 continue
             }
             n := NameLen(np, units)
-            if n > name.Len() {
-                return OsResult(value: i64(n), err: core.SysErr.NoSpace, os: 0)
-            }
+            if n > name.Len() { return OsResult(value: i64(n), err: core.SysErr.NoSpace, os: 0) }
             Narrows(np, units, name)
             attr := Get32(rec, 56)
             st.size = Trunc[i64](Get64(rec, 40))

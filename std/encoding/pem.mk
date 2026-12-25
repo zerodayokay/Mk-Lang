@@ -70,9 +70,7 @@ LabelOk(l: str): bool {
     for i in 0..b.Len() {
         c := b[i]
         if c == b'-' || c == b' ' {
-            if i == 0 || i == b.Len() - 1 || b[i - 1] == b'-' || b[i - 1] == b' ' {
-                return false
-            }
+            if i == 0 || i == b.Len() - 1 || b[i - 1] == b'-' || b[i - 1] == b' ' { return false }
         } else if c < 0x21 || c > 0x7E {
             return false
         }
@@ -110,9 +108,7 @@ export ParsePem(a: &Arena, text: str into a): Error|OutOfMemory!List[PemBlock] f
             continue
         }
         begin := i
-        if !LabelOk(label) {
-            fail BadInput(offset: begin)
-        }
+        if !LabelOk(label) { fail BadInput(offset: begin) }
         // The body runs to the end line; count its base64 characters.
         var j := ln.next
         var count := 0
@@ -123,26 +119,20 @@ export ParsePem(a: &Arena, text: str into a): Error|OutOfMemory!List[PemBlock] f
             line := Trimmed(text, j, bl.end)
             if line.StartsWith(PemEnd) {
                 named := Boundary(line, PemEnd) else fail BadInput(offset: j)
-                if named != label {
-                    fail BadInput(offset: j)
-                }
+                if named != label { fail BadInput(offset: j) }
                 close = j
                 after = bl.next
                 break
             }
             for x in b[j..bl.end] {
-                if x == b':' {
-                    fail BadInput(offset: j)
-                }
+                if x == b':' { fail BadInput(offset: j) }
                 if !PemSpace(x) {
                     count += 1
                 }
             }
             j = bl.next
         }
-        if close < 0 {
-            fail BadInput(offset: begin)
-        }
+        if close < 0 { fail BadInput(offset: begin) }
         chars := try a.Slice[u8](count)
         var o := 0
         for x in b[ln.next..close] {
@@ -165,9 +155,11 @@ export ParsePem(a: &Arena, text: str into a): Error|OutOfMemory!List[PemBlock] f
 /// in LF. The label is written as given. O(n); allocates nothing (one
 /// 64-byte line on the stack).
 export FormatPem(w: mut Writer, label: str, der: []u8): WriteError!void {
-    try w.Str(PemBegin)
-    try w.Str(label)
-    try w.Str("-----\n")
+    try {
+        w.Str(PemBegin)
+        w.Str(label)
+        w.Str("-----\n")
+    }
     var line: [65]u8 = [0; 65]
     var i := 0
     for i < der.Len() {
@@ -177,7 +169,9 @@ export FormatPem(w: mut Writer, label: str, der: []u8): WriteError!void {
         try w.Bytes(line[0..k + 1])
         i = end
     }
-    try w.Str(PemEnd)
-    try w.Str(label)
-    try w.Str("-----\n")
+    try {
+        w.Str(PemEnd)
+        w.Str(label)
+        w.Str("-----\n")
+    }
 }

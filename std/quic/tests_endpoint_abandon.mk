@@ -255,9 +255,7 @@ QaExpiryRun(h: &Heap, c: &QaFail, io: Io, scfg: &Config, k: int, mode: int): net
 // QaStep is one run: QaNewInitialRun with mode - 4 connections queued first
 // for mode 4 and up, else QaExpiryRun.
 QaStep(h: &Heap, c: &QaFail, io: Io, scfg: &Config, k: int, mode: int): int {
-    if mode >= 4 {
-        return QaNewInitialRun(h, c, io, scfg, k, mode - 4).Must()
-    }
+    if mode >= 4 { return QaNewInitialRun(h, c, io, scfg, k, mode - 4).Must() }
     return QaExpiryRun(h, c, io, scfg, k, mode).Must()
 }
 
@@ -286,9 +284,7 @@ QaSweep(sys: &System, seed: u64, mode: int, oom: bool) {
     } else {
         var k := 0
         for {
-            if QaStep(&h, &c, io, &scfg, k, mode) == 0 {
-                break
-            }
+            if QaStep(&h, &c, io, &scfg, k, mode) == 0 { break }
             k += 1
         }
         if mode >= 4 {

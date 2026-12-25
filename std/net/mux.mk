@@ -274,9 +274,7 @@ MuxBoxOpen[T: MuxEngine + Send + Share](
         ?T,
         (io: Io, uni: bool, wait: bool, val: mut ?(id: i64, gen_: u32), err: mut ?Error),
     ]((io, uni, wait, val: mut val, err: mut err), DoMuxOpen[T])
-    if e := err {
-        fail e
-    }
+    if e := err { fail e }
     return val
 }
 
@@ -292,9 +290,7 @@ MuxBoxAccept[T: MuxEngine + Send + Share](
         ?T,
         (io: Io, uni: bool, wait: bool, val: mut ?(id: i64, gen_: u32), err: mut ?Error),
     ]((io, uni, wait, val: mut val, err: mut err), DoMuxAccept[T])
-    if e := err {
-        fail e
-    }
+    if e := err { fail e }
     return val
 }
 
@@ -312,9 +308,7 @@ MuxBoxRead[T: MuxEngine + Send + Share](
         ?T,
         (io: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool, val: mut ?int, err: mut ?Error),
     ]((io, id, gen_, buf, wait, val: mut val, err: mut err), DoMuxRead[T])
-    if e := err {
-        fail e
-    }
+    if e := err { fail e }
     return val
 }
 
@@ -331,9 +325,7 @@ MuxBoxWrite[T: MuxEngine + Send + Share](
         ?T,
         (io: Io, id: i64, gen_: u32, data: []u8, fin: bool, out: mut ?Error),
     ]((io, id, gen_, data, fin, out: mut out), DoMuxWrite[T])
-    if e := out {
-        fail e
-    }
+    if e := out { fail e }
 }
 
 MuxBoxCredit[T: MuxEngine + Send + Share](m: &Mux, id: i64, gen_: u32, total: i64) {
@@ -352,9 +344,7 @@ MuxBoxWait[T: MuxEngine + Send + Share](
         ?T,
         (io: Io, ids: []i64, incoming: bool, val: mut MuxReady, err: mut ?Error),
     ]((io, ids, incoming, val: mut val, err: mut err), DoMuxWait[T])
-    if e := err {
-        fail e
-    }
+    if e := err { fail e }
     return val
 }
 
@@ -391,9 +381,7 @@ MuxBoxPeer[T: MuxEngine + Send + Share](m: &Mux): ?Addr {
 MuxBoxClose[T: MuxEngine + Send + Share](m: &Mux, io: Io, code: u64): Error!void {
     var out: ?Error = none
     m.box.With[?T, (io: Io, code: u64, out: mut ?Error)]((io, code, out: mut out), DoMuxClose[T])
-    if e := out {
-        fail e
-    }
+    if e := out { fail e }
 }
 
 MuxBoxAbandon[T: MuxEngine + Send + Share](box: core.SealedBox, h: &Heap) {
@@ -627,9 +615,7 @@ DoListAbandon[T: MuxListening + Send + Share](box: Box[?T], h: &Heap) {
 ListBoxRun[T: MuxListening + Send + Share](l: &MuxListener, io: Io): Error!void {
     var out: ?Error = none
     l.box.With[?T, (io: Io, out: mut ?Error)]((io, out: mut out), DoListRun[T])
-    if e := out {
-        fail e
-    }
+    if e := out { fail e }
 }
 
 ListBoxAccept[T: MuxListening + Send + Share](l: &MuxListener, h: &Heap, io: Io): Error!Mux from h {

@@ -22,9 +22,7 @@ CpEvalAlloc(ctx: *u8, size: int, align: int): *u8 {
     unsafe "ctx is the digest's byte array" {
         used := int(raw.Read(ctx)) + int(raw.Read(raw.Offset(ctx, 1))) * 256
         units := (size + 15) / 16
-        if 16 + (used + units) * 16 > CpEvalBytes {
-            return raw.Null[u8]()
-        }
+        if 16 + (used + units) * 16 > CpEvalBytes { return raw.Null[u8]() }
         n := used + units
         raw.Write(ctx, Trunc[u8](n))
         raw.Write(raw.Offset(ctx, 1), Trunc[u8](n / 256))
@@ -183,12 +181,8 @@ CpEvalDigest(): u64 {
         var ar := Arena.New(&heap) else return 13
         ad := CpEvalArena(&ar)
         ar.Free()
-        if hd <= 64 {
-            return hd
-        }
-        if ad <= 64 {
-            return 20 + ad
-        }
+        if hd <= 64 { return hd }
+        if ad <= 64 { return 20 + ad }
         return hd ^ (ad *% 31)
     }
 }

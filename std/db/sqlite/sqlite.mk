@@ -195,17 +195,13 @@ HoldMutex(m: &Mutex[u8], io: Io): Guard[u8] from m {
 
 // Db.Lock acquires the per-connection lock (or Big if SQLITE_THREADSAFE=0).
 Db.Lock(&self, io: Io): Canceled!Guard[u8] from self {
-    if SingleThreadMode() {
-        return try LockMutex(&Big, io)
-    }
+    if SingleThreadMode() { return try LockMutex(&Big, io) }
     return try LockMutex(&self.mu, io)
 }
 
 // Db.Hold acquires the per-connection lock without cancellation.
 Db.Hold(&self, io: Io): Guard[u8] from self {
-    if SingleThreadMode() {
-        return HoldMutex(&Big, io)
-    }
+    if SingleThreadMode() { return HoldMutex(&Big, io) }
     return HoldMutex(&self.mu, io)
 }
 
@@ -223,9 +219,7 @@ Fail(code: i32): Error {
 // HasNul reports whether s holds a NUL byte, which C would read as its end.
 HasNul(s: str): bool {
     for b in s.AsBytes() {
-        if b == 0 {
-            return true
-        }
+        if b == 0 { return true }
     }
     return false
 }
@@ -248,9 +242,7 @@ struct OpenJobArgs {
 /// error. O(1) after the first call.
 export Initialize(): Error!void {
     rc := EnsureInit()
-    if rc != sqlite3.SqliteOk {
-        fail Fail(rc)
-    }
+    if rc != sqlite3.SqliteOk { fail Fail(rc) }
 }
 
 OpenJob(var args: OpenJobArgs): OpenJobArgs {
@@ -269,12 +261,10 @@ OpenJob(var args: OpenJobArgs): OpenJobArgs {
             args.flags,
             raw.FromAddr[u8](args.vfs_addr),
         )
-        if rc != sqlite3.SqliteOk {
-            if !raw.IsNull(h) {
-                rc = sqlite3.sqlite3_extended_errcode(h)
-                _ = sqlite3.sqlite3_close_v2(h)
-                h = raw.Null[sqlite3.Sqlite3]()
-            }
+        if rc != sqlite3.SqliteOk && !raw.IsNull(h) {
+            rc = sqlite3.sqlite3_extended_errcode(h)
+            _ = sqlite3.sqlite3_close_v2(h)
+            h = raw.Null[sqlite3.Sqlite3]()
         }
     }
     PopCallIo(slot)
@@ -431,13 +421,9 @@ SettleJob(var args: SettleJobArgs): SettleJobArgs {
         var i: i32 = 0
         for args.rc == sqlite3.SqliteOk {
             name := sqlite3.sqlite3_db_name(h, i)
-            if raw.IsNull(name) {
-                break
-            }
+            if raw.IsNull(name) { break }
             i += 1
-            if sqlite3.sqlite3_db_readonly(h, name) != 0 {
-                continue
-            }
+            if sqlite3.sqlite3_db_readonly(h, name) != 0 { continue }
             rc := sqlite3.sqlite3_wal_checkpoint_v2(
                 h,
                 name,
@@ -506,27 +492,19 @@ export enum Access {
 ///
 /// Otherwise fails as Open does. Copies path and vfs into a.
 export OpenVfs(a: &Arena, io: Io, path: str, access: Access, vfs: str): Error!Db {
-    if HasNul(vfs) || (!core.IsNative(io) && vfs != MkVfsName) {
-        fail Misuse
-    }
+    if HasNul(vfs) || (!core.IsNative(io) && vfs != MkVfsName) { fail Misuse }
     try Initialize()
     vfs_addr := try CName(a, vfs)
     unsafe "vfs_addr is a NUL-terminated copy in a, and SQLite is initialized" {
-        if raw.IsNull(sqlite3.sqlite3_vfs_find(raw.FromAddr[u8](vfs_addr))) {
-            fail Misuse
-        }
+        if raw.IsNull(sqlite3.sqlite3_vfs_find(raw.FromAddr[u8](vfs_addr))) { fail Misuse }
     }
     flags := match access {
         .ReadOnly { sqlite3.SqliteOpenReadonly }
         .ReadWrite { sqlite3.SqliteOpenReadwrite }
         .Create { sqlite3.SqliteOpenReadwrite | sqlite3.SqliteOpenCreate }
     }
-    if vfs == MkVfsName {
-        return try OpenWith(a, io, path, flags, vfs_addr)
-    }
-    if HasNul(path) {
-        fail Sqlite(code: CodeCantOpen)
-    }
+    if vfs == MkVfsName { return try OpenWith(a, io, path, flags, vfs_addr) }
+    if HasNul(path) { fail Sqlite(code: CodeCantOpen) }
     path_addr := try CName(a, path)
     layer := try LayerEnter(io, vfs_addr, path_addr)
     var db := OpenWith(a, io, path, flags, vfs_addr) else e {
@@ -550,15 +528,11 @@ CName(a: &Arena, s: str): OutOfMemory!uint {
 // OpenWith opens path with sqlite3_open_v2 flags, through the VFS whose name
 // is at vfs_addr, or SQLite's default for 0.
 OpenWith(a: &Arena, io: Io, path: str, flags: i32, vfs_addr: uint): Error!Db {
-    if HasNul(path) {
-        fail Sqlite(code: CodeCantOpen)
-    }
+    if HasNul(path) { fail Sqlite(code: CodeCantOpen) }
     path_addr := try CName(a, path)
     try Initialize()
     w := WatchNew(io)
-    if raw.IsNull(w) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(w) { fail OutOfMemory }
     args := OpenJobArgs(io, path_addr, vfs_addr, flags, h_addr: 0, rc: 0)
     var res := args
     if SingleThreadMode() {
@@ -605,9 +579,7 @@ OpenWith(a: &Arena, io: Io, path: str, flags: i32, vfs_addr: uint): Error!Db {
 /// error. O(len(sql)) to parse. a is reserved for the statement's own
 /// copies; sqlite allocates the statement through std.libc.
 export Db.Prepare(&self, a: &Arena, io: Io, sql: str): Error!Stmt from self, a {
-    if sql.Len() > MaxSqlBytes {
-        fail Sqlite(code: CodeTooBig)
-    }
+    if sql.Len() > MaxSqlBytes { fail Sqlite(code: CodeTooBig) }
     g := try self.Lock(io)
     var sql_addr: uint = 0
     unsafe "sql bytes stay live in Prepare's frame until Blocking returns" {
@@ -625,12 +597,8 @@ export Db.Prepare(&self, a: &Arena, io: Io, sql: str): Error!Stmt from self, a {
         fail e
     }
     g.Unlock()
-    if res.rc != sqlite3.SqliteOk {
-        fail Fail(res.rc)
-    }
-    if res.stmt_addr == 0 {
-        fail Misuse
-    }
+    if res.rc != sqlite3.SqliteOk { fail Fail(res.rc) }
+    if res.stmt_addr == 0 { fail Misuse }
     unsafe "res.stmt_addr is a live sqlite3_stmt prepared by PrepareJob" {
         return Stmt(
             s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr),
@@ -648,9 +616,7 @@ export Db.Prepare(&self, a: &Arena, io: Io, sql: str): Error!Stmt from self, a {
 /// may run between two. Runs on runtime.Blocking on native Ios and allocates
 /// nothing in Mk.
 export Db.Exec(&self, io: Io, sql: str): Error!void {
-    if sql.Len() > MaxSqlBytes {
-        fail Sqlite(code: CodeTooBig)
-    }
+    if sql.Len() > MaxSqlBytes { fail Sqlite(code: CodeTooBig) }
     var sql_addr: uint = 0
     unsafe "sql bytes stay live in Exec's frame until Blocking returns" {
         sql_addr = raw.Addr(raw.StrData(sql))
@@ -675,9 +641,7 @@ export Db.Exec(&self, io: Io, sql: str): Error!void {
         }
         WatchDisarm(raw.Of(self))
         g.Unlock()
-        if res.rc != sqlite3.SqliteOk {
-            fail Fail(res.rc)
-        }
+        if res.rc != sqlite3.SqliteOk { fail Fail(res.rc) }
         off = res.next_off
     }
 }
@@ -723,9 +687,7 @@ export Db.SetBusyTimeout(&self, io: Io, millis: i32): Error!void {
         }
     }
     g.Unlock()
-    if rc != sqlite3.SqliteOk {
-        fail Fail(rc)
-    }
+    if rc != sqlite3.SqliteOk { fail Fail(rc) }
 }
 
 /// Configures this connection for WAL mode with PRAGMA journal_mode=WAL,
@@ -814,23 +776,17 @@ export Db.TryClose(self, io: Io): Error!void {
     } else {
         res = try runtime.Blocking(io, args, SettleJob)
     }
-    if res.rc != sqlite3.SqliteOk {
-        fail Fail(res.rc)
-    }
+    if res.rc != sqlite3.SqliteOk { fail Fail(res.rc) }
     self.Close()
 }
 
 // Code turns a call's result into the extended code of h; the caller holds
 // the connection's lock.
 Code(h: *sqlite3.Sqlite3, rc: i32): i32 {
-    if rc == sqlite3.SqliteOk {
-        return rc
-    }
+    if rc == sqlite3.SqliteOk { return rc }
     unsafe "h is open and its connection lock is held" {
         c := sqlite3.sqlite3_extended_errcode(h)
-        if c == sqlite3.SqliteOk {
-            return rc
-        }
+        if c == sqlite3.SqliteOk { return rc }
         return c
     }
 }
@@ -852,64 +808,48 @@ Stmt.HoldDb(&self): Guard[u8] from self {
 /// Binds parameter i (from 1, as ?1 in the SQL) to SQL NULL. Fails with
 /// Sqlite(25) (SQLITE_RANGE) for an i out of range. O(1).
 export Stmt.BindNull(mut self, i: int): Error!void {
-    if i < MinBindIndex || i > MaxBindIndex {
-        fail Sqlite(code: CodeRange)
-    }
+    if i < MinBindIndex || i > MaxBindIndex { fail Sqlite(code: CodeRange) }
     var rc: i32 = 0
     g := self.HoldDb()
     unsafe "self.db is live by the loan" {
         rc = Code((*self.db).h, sqlite3.sqlite3_bind_null(self.s, Trunc[i32](i)))
     }
     g.Unlock()
-    if rc != sqlite3.SqliteOk {
-        fail Fail(rc)
-    }
+    if rc != sqlite3.SqliteOk { fail Fail(rc) }
 }
 
 /// Binds parameter i (from 1, as ?1 in the SQL) to v. Fails with
 /// Sqlite(25) (SQLITE_RANGE) for an i out of range. O(1).
 export Stmt.BindInt(mut self, i: int, v: i64): Error!void {
-    if i < MinBindIndex || i > MaxBindIndex {
-        fail Sqlite(code: CodeRange)
-    }
+    if i < MinBindIndex || i > MaxBindIndex { fail Sqlite(code: CodeRange) }
     var rc: i32 = 0
     g := self.HoldDb()
     unsafe "self.db is live by the loan" {
         rc = Code((*self.db).h, sqlite3.sqlite3_bind_int64(self.s, Trunc[i32](i), v))
     }
     g.Unlock()
-    if rc != sqlite3.SqliteOk {
-        fail Fail(rc)
-    }
+    if rc != sqlite3.SqliteOk { fail Fail(rc) }
 }
 
 /// Binds parameter i (from 1, as ?1 in the SQL) to the 64-bit float v.
 /// Fails with Sqlite(25) (SQLITE_RANGE) for an i out of range. O(1).
 export Stmt.BindFloat(mut self, i: int, v: f64): Error!void {
-    if i < MinBindIndex || i > MaxBindIndex {
-        fail Sqlite(code: CodeRange)
-    }
+    if i < MinBindIndex || i > MaxBindIndex { fail Sqlite(code: CodeRange) }
     var rc: i32 = 0
     g := self.HoldDb()
     unsafe "self.db is live by the loan" {
         rc = Code((*self.db).h, sqlite3.sqlite3_bind_double(self.s, Trunc[i32](i), v))
     }
     g.Unlock()
-    if rc != sqlite3.SqliteOk {
-        fail Fail(rc)
-    }
+    if rc != sqlite3.SqliteOk { fail Fail(rc) }
 }
 
 /// Binds parameter i (from 1) to a copy of s, so s need not outlive the
 /// statement. Fails with Sqlite(25) for an i out of range and Sqlite(18)
 /// past 2^31 - 2 bytes. O(len(s)); sqlite copies s through std.libc.
 export Stmt.BindText(mut self, i: int, s: str): Error!void {
-    if i < MinBindIndex || i > MaxBindIndex {
-        fail Sqlite(code: CodeRange)
-    }
-    if s.Len() > MaxSqlBytes {
-        fail Sqlite(code: CodeTooBig)
-    }
+    if i < MinBindIndex || i > MaxBindIndex { fail Sqlite(code: CodeRange) }
+    if s.Len() > MaxSqlBytes { fail Sqlite(code: CodeTooBig) }
     var empty: u8 = 0
     var rc: i32 = 0
     g := self.HoldDb()
@@ -927,9 +867,7 @@ export Stmt.BindText(mut self, i: int, s: str): Error!void {
         )
     }
     g.Unlock()
-    if rc != sqlite3.SqliteOk {
-        fail Fail(rc)
-    }
+    if rc != sqlite3.SqliteOk { fail Fail(rc) }
 }
 
 /// Binds parameter i (from 1) to a copy of data (including embedded NUL bytes
@@ -937,12 +875,8 @@ export Stmt.BindText(mut self, i: int, s: str): Error!void {
 /// the statement. Fails with Sqlite(25) for an i out of range and Sqlite(18)
 /// past 2^31 - 2 bytes. O(len(data)); sqlite copies data through std.libc.
 export Stmt.BindBlob(mut self, i: int, data: []u8): Error!void {
-    if i < MinBindIndex || i > MaxBindIndex {
-        fail Sqlite(code: CodeRange)
-    }
-    if data.Len() > MaxSqlBytes {
-        fail Sqlite(code: CodeTooBig)
-    }
+    if i < MinBindIndex || i > MaxBindIndex { fail Sqlite(code: CodeRange) }
+    if data.Len() > MaxSqlBytes { fail Sqlite(code: CodeTooBig) }
     var empty: u8 = 0
     var rc: i32 = 0
     g := self.HoldDb()
@@ -960,9 +894,7 @@ export Stmt.BindBlob(mut self, i: int, data: []u8): Error!void {
         )
     }
     g.Unlock()
-    if rc != sqlite3.SqliteOk {
-        fail Fail(rc)
-    }
+    if rc != sqlite3.SqliteOk { fail Fail(rc) }
 }
 
 /// Resets every bound parameter of the statement back to SQL NULL. O(params).
@@ -992,12 +924,8 @@ export Stmt.Step(mut self, io: Io): Error!bool {
     }
     WatchDisarm(self.db)
     g.Unlock()
-    if res.rc == sqlite3.SqliteRow {
-        return true
-    }
-    if res.rc == sqlite3.SqliteDone {
-        return false
-    }
+    if res.rc == sqlite3.SqliteRow { return true }
+    if res.rc == sqlite3.SqliteDone { return false }
     fail Fail(res.rc)
 }
 
@@ -1021,18 +949,14 @@ export Stmt.ColumnCount(&self): int {
 /// names its previous compile's columns: one whose schema changed recompiles
 /// at that Step, so read names after it. O(len).
 export Stmt.ColumnName(&self, col: int): str from self {
-    if col < 0 || col > MaxBindIndex {
-        return ""
-    }
+    if col < 0 || col > MaxBindIndex { return "" }
     var p := raw.Null[u8]()
     g := self.HoldDb()
     unsafe "self.db is live by the loan" {
         p = sqlite3.sqlite3_column_name(self.s, Trunc[i32](col))
     }
     g.Unlock()
-    if raw.IsNull(p) {
-        return ""
-    }
+    if raw.IsNull(p) { return "" }
     return CStr(p) else { "" }
 }
 
@@ -1040,9 +964,7 @@ export Stmt.ColumnName(&self, col: int): str from self {
 /// Blob or Null. Out-of-range columns or calls with no current row give Null.
 /// O(1).
 export Stmt.ColumnType(&self, col: int): ValueKind {
-    if col < 0 || col > MaxBindIndex {
-        return ValueKind.Null
-    }
+    if col < 0 || col > MaxBindIndex { return ValueKind.Null }
     var kind: i32 = ColNull
     g := self.HoldDb()
     unsafe "self.db is live by the loan" {
@@ -1072,9 +994,7 @@ export Stmt.IsNull(&self, col: int): bool {
 /// Column col (from 0) of the current row as an integer, as sqlite
 /// converts it; a NULL, a column past the end or no row gives 0. O(1).
 export Stmt.Int(&self, col: int): i64 {
-    if col < 0 || col > MaxBindIndex {
-        return 0
-    }
+    if col < 0 || col > MaxBindIndex { return 0 }
     var v: i64 = 0
     g := self.HoldDb()
     unsafe "self.db is live by the loan" {
@@ -1087,9 +1007,7 @@ export Stmt.Int(&self, col: int): i64 {
 /// Column col (from 0) of the current row as a 64-bit float, as sqlite
 /// converts it; a NULL, a column past the end or no row gives 0.0. O(1).
 export Stmt.Float(&self, col: int): f64 {
-    if col < 0 || col > MaxBindIndex {
-        return 0.0
-    }
+    if col < 0 || col > MaxBindIndex { return 0.0 }
     var v: f64 = 0.0
     g := self.HoldDb()
     unsafe "self.db is live by the loan" {
@@ -1110,9 +1028,7 @@ export Stmt.Float(&self, col: int): f64 {
 //   (materializes NUL-terminated UTF-8 once; repeat calls hit SQLite's fast
 //   path without reallocating even on UTF-16 databases).
 Stmt.ColumnRawBytes(&self, col: int): (p: *u8, n: i32) {
-    if col < 0 || col > MaxBindIndex {
-        return (p: raw.Null[u8](), n: 0)
-    }
+    if col < 0 || col > MaxBindIndex { return (p: raw.Null[u8](), n: 0) }
     var p := raw.Null[u8]()
     var n: i32 = 0
     g := self.HoldDb()
@@ -1139,9 +1055,7 @@ Stmt.ColumnRawBytes(&self, col: int): (p: *u8, n: i32) {
 /// UTF-8 gives "". O(len).
 export Stmt.Str(&self, col: int): str from self {
     (p, n) := self.ColumnRawBytes(col)
-    if raw.IsNull(p) || n <= 0 {
-        return ""
-    }
+    if raw.IsNull(p) || n <= 0 { return "" }
     unsafe "p holds n bytes until the next Step, Reset or Close, all of which take self mut" {
         return str.From(raw.Slice(p, int(n))) else return ""
     }
@@ -1154,9 +1068,7 @@ export Stmt.Str(&self, col: int): str from self {
 /// empty blob). O(1) after SQLite materializes the column.
 export Stmt.Blob(&self, col: int): []u8 from self {
     (p, n) := self.ColumnRawBytes(col)
-    if raw.IsNull(p) || n <= 0 {
-        return "".AsBytes()
-    }
+    if raw.IsNull(p) || n <= 0 { return "".AsBytes() }
     unsafe "p holds n bytes until the next Step, Reset or Close, all of which take self mut" {
         return raw.Slice(p, int(n))
     }

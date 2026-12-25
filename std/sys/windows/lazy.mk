@@ -111,9 +111,7 @@ LazyBind(d: *u8): bool {
     slot := LazyWord(d)
     // Edge: the slot's Load pairs with the Store below on another thread:
     // reading the function's address means its library's load returned.
-    if slot.Load() != LazyField(d, LazyFirstAt) {
-        return true
-    }
+    if slot.Load() != LazyField(d, LazyFirstAt) { return true }
     lib := LazyPtr(d, LazyLibAt)
     handle := LazyWord(lib)
     var job := LazyJob(
@@ -125,14 +123,10 @@ LazyBind(d: *u8): bool {
     unsafe "job lives across the call, which neither suspends nor keeps p" {
         MkSystemRun(LazyRun, raw.PtrCast[LazyJob, u8](raw.OfMut(mut job)))
     }
-    if job.module == 0 {
-        return false
-    }
+    if job.module == 0 { return false }
     // Edge: every racing loader stores the one module the loader returned.
     handle.Store(u64(job.module))
-    if job.addr == 0 {
-        return false
-    }
+    if job.addr == 0 { return false }
     slot.Store(u64(job.addr))
     return true
 }
@@ -146,9 +140,7 @@ LazyRun(p: *u8) {
             wide := raw.FromAddr[u16](Trunc[uint](LazyField((*job).lib, LazyWideAt)))
             flags := raw.Read(raw.PtrCast[u8, u32](raw.Offset((*job).lib, LazyFlagsAt)))
             (*job).module = LoadLibraryExW(wide, 0, flags)
-            if (*job).module == 0 {
-                return
-            }
+            if (*job).module == 0 { return }
         }
         (*job).addr = raw.Addr(GetProcAddress((*job).module, (*job).name))
     }
@@ -189,9 +181,7 @@ LazyText(p: *u8, at: int, len: int): str {
 LazyPut(buf: mut []u8, n: int, s: str): int {
     var at := n
     for c in s.AsBytes() {
-        if at == buf.Len() {
-            return at
-        }
+        if at == buf.Len() { return at }
         buf[at] = c
         at += 1
     }

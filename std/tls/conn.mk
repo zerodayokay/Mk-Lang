@@ -139,9 +139,7 @@ ReadHalf.New(): ReadHalf {
 // ReadHalf.Keep makes a client's read half keep the tickets of the session
 // r describes, when r.keep is true.
 ReadHalf.Keep(mut self, r: &Resumption) {
-    if !r.keep {
-        return
-    }
+    if !r.keep { return }
     self.keep = true
     self.resume = r.secret
     self.host = r.host
@@ -282,9 +280,7 @@ ReadHalf.Record(mut self, conn: &net.Conn, io: Io, alert: mut u8): Error!int {
                 *alert = AlertRecordOverflow
                 fail Protocol
             }
-            if self.have - at >= 5 + n {
-                return n
-            }
+            if self.have - at >= 5 + n { return n }
         }
         if self.have == RecordMax {
             rest := self.have - at
@@ -295,9 +291,7 @@ ReadHalf.Record(mut self, conn: &net.Conn, io: Io, alert: mut u8): Error!int {
             self.have = rest
         }
         k := try conn.Read(io, mut self.buf[self.have..])
-        if k == 0 {
-            fail net.Reset
-        }
+        if k == 0 { fail net.Reset }
         self.have += k
     }
 }
@@ -420,9 +414,7 @@ ReadHalf.Ticket(mut self, io: Io, alert: mut u8): Protocol!void {
         *alert = AlertDecodeError
         fail Protocol
     }
-    if t.lifetime == 0 || t.ticket.Len() > MaxTicket {
-        return
-    }
+    if t.lifetime == 0 || t.ticket.Len() > MaxTicket { return }
     now := time.Wall(io).UnixNanos()
     var life := i64(t.lifetime)
     if life > MaxLifetime {
@@ -481,9 +473,7 @@ ReadHalf.Data(
             self.at += k
             return k
         }
-        if self.eof {
-            return 0
-        }
+        if self.eof { return 0 }
         n := try self.Record(conn, io, alert)
         if self.aead.v12 {
             try self.Take12(n, alert)
@@ -555,9 +545,7 @@ WriteHalf.Send(mut self, conn: &net.Conn, io: Io, ty: u8, data: []u8): Error!voi
             try conn.WriteAll(io, self.buf[0..5 + k])
         }
         i += k
-        if i >= data.Len() {
-            return
-        }
+        if i >= data.Len() { return }
     }
 }
 
@@ -597,9 +585,7 @@ WriteHalf.Owed(mut self, conn: &net.Conn, sh: &Mutex[Shared], io: Io): Error!voi
     var g := try sh.Lock(io.NoCancel())
     owe := g.Ref().owe
     g.Unlock()
-    if !owe {
-        return
-    }
+    if !owe { return }
     var m: [5]u8 = [0; 5]
     var w := Out.New(mut m)
     WriteKeyUpdate(mut w, false)
@@ -647,9 +633,7 @@ AlertFor(e: &Error, chosen: u8): u8 {
 export Conn.Read(&self, io: Io, buf: mut []u8): Error!int {
     hv := self.box.Ref()
     try hv.Check(io)
-    if buf.Len() == 0 || hv.ReadShut(io) {
-        return 0
-    }
+    if buf.Len() == 0 || hv.ReadShut(io) { return 0 }
     var g := try hv.rd.Lock(io)
     var alert: u8 = 0
     n := g.Mut().Data(&self.conn, &hv.sh, io, buf, mut alert) else e {
@@ -873,9 +857,7 @@ export Conn.Resumed(&self): bool {
 /// when none was offered or the peer chose none. O(1); allocates nothing.
 export Conn.Alpn(&self): ?str from self {
     hv := self.box.Ref()
-    if hv.alpn_len == 0 {
-        return none
-    }
+    if hv.alpn_len == 0 { return none }
     s := str.From(hv.alpn[0..hv.alpn_len]) else return none
     return some(s)
 }
@@ -885,9 +867,7 @@ export Conn.Alpn(&self): ?str from self {
 /// nothing.
 export Conn.ServerName(&self): str from self {
     hv := self.box.Ref()
-    if hv.sni_len == 0 {
-        return ""
-    }
+    if hv.sni_len == 0 { return "" }
     return str.From(hv.sni[0..hv.sni_len]) else {
         ""
     }
@@ -899,9 +879,7 @@ export Conn.ServerName(&self): str from self {
 /// O(1); allocates nothing.
 export Conn.PeerCertSubject(&self): str from self {
     hv := self.box.Ref()
-    if hv.peer_subject_len == 0 {
-        return ""
-    }
+    if hv.peer_subject_len == 0 { return "" }
     return str.From(hv.peer_subject[0..hv.peer_subject_len]) else {
         ""
     }
@@ -946,9 +924,7 @@ NotifyLocked(w: mut WriteHalf, conn: &net.Conn, sh: &Mutex[Shared], io: Io): Err
         // sent (L6).
         done = g.Ref().notified || g.Ref().down
     }
-    if done {
-        return
-    }
+    if done { return }
     try w.Owed(conn, sh, io)
     try SendAlert(w, conn, io, AlertCloseNotify)
     var g2 := try sh.Lock(io.NoCancel())

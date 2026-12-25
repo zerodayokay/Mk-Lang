@@ -30,9 +30,7 @@ PrepMapCheck(
     }
     be := st.buffers.Get(b.slot)
     ok_u := if want_write { be.usage.map_write } else { be.usage.map_read }
-    if !ok_u {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
+    if !ok_u { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
     if at < 0 || n < 0 || i64(at) + i64(n) > i64(be.size) {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
     }

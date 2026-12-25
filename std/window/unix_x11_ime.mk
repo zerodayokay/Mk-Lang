@@ -81,19 +81,11 @@ X11Sym(h: uint, name: str): ?uint {
 }
 
 EnsureX11Api(): bool {
-    if Target.os != core.Os.Linux {
-        return false
-    }
-    if X11Ptr.Load(atomic.Acquire) != 0 {
-        return true
-    }
-    if X11Failed.Load(atomic.Acquire) != 0 {
-        return false
-    }
+    if Target.os != core.Os.Linux { return false }
+    if X11Ptr.Load(atomic.Acquire) != 0 { return true }
+    if X11Failed.Load(atomic.Acquire) != 0 { return false }
     lib := sys.DlOpen("libX11.so.6", 0)
-    if lib.err != core.SysErr.None {
-        return X11Fail(0)
-    }
+    if lib.err != core.SysErr.None { return X11Fail(0) }
     h := Trunc[uint](lib.value)
     s_open := X11Sym(h, "XOpenIM") else return X11Fail(h)
     s_close := X11Sym(h, "XCloseIM") else return X11Fail(h)
@@ -106,9 +98,7 @@ EnsureX11Api(): bool {
     s_free := X11Sym(h, "XFree") else return X11Fail(h)
     unsafe "libX11 function addresses live for the lifetime of the process" {
         mem := rt.ProcessHeap().Alloc().Bytes(SizeOf[X11Api](), AlignOf[X11Api]())
-        if raw.IsNull(mem) {
-            return X11Fail(h)
-        }
+        if raw.IsNull(mem) { return X11Fail(h) }
         x := raw.PtrCast[u8, X11Api](mem)
         raw.Write(x, X11Api(
             xopen_im: s_open,
@@ -127,24 +117,16 @@ EnsureX11Api(): bool {
 }
 
 X11TryInitWindow(r: *WindowRec, w: uint) {
-    if Target.os != core.Os.Linux {
-        return
-    }
+    if Target.os != core.Os.Linux { return }
     unsafe "Glfw() is live on the Linux window thread" {
         g := Glfw()
-        if (*g).get_x11_display == 0 || (*g).get_x11_window == 0 {
-            return
-        }
+        if (*g).get_x11_display == 0 || (*g).get_x11_window == 0 { return }
         dpy := raw.FnFromAddr[fn(): uint]((*g).get_x11_display)()
         xwin := raw.FnFromAddr[fn(uint): uint]((*g).get_x11_window)(w)
-        if dpy == 0 || xwin == 0 || !EnsureX11Api() {
-            return
-        }
+        if dpy == 0 || xwin == 0 || !EnsureX11Api() { return }
         x := X11()
         xim := raw.FnFromAddr[fn(uint, uint, uint, uint): uint]((*x).xopen_im)(dpy, 0, 0, 0)
-        if xim == 0 {
-            return
-        }
+        if xim == 0 { return }
         // XIMPreeditNothing | XIMStatusNothing = 0x0008 | 0x0400 = 0x0408.
         xic := raw.FnFromAddr[fn(
             uint,
@@ -175,14 +157,10 @@ X11TryInitWindow(r: *WindowRec, w: uint) {
 }
 
 X11FocusWindow(r: *WindowRec, focused: bool) {
-    if X11Ptr.Load(atomic.Acquire) == 0 {
-        return
-    }
+    if X11Ptr.Load(atomic.Acquire) == 0 { return }
     unsafe "r is live on the Linux window thread" {
         xic := (*r).unix_ime_ctx
-        if xic == 0 {
-            return
-        }
+        if xic == 0 { return }
         x := X11()
         if focused {
             raw.FnFromAddr[fn(uint)]((*x).xset_ic_focus)(xic)
@@ -193,14 +171,10 @@ X11FocusWindow(r: *WindowRec, focused: bool) {
 }
 
 X11UpdateImeRect(r: *WindowRec) {
-    if X11Ptr.Load(atomic.Acquire) == 0 {
-        return
-    }
+    if X11Ptr.Load(atomic.Acquire) == 0 { return }
     unsafe "r is live on the Linux window thread" {
         xic := (*r).unix_ime_ctx
-        if xic == 0 {
-            return
-        }
+        if xic == 0 { return }
         x := X11()
         var pt := X11Point(x: Trunc[i16]((*r).ime_x), y: Trunc[i16]((*r).ime_y + (*r).ime_h))
         nested := raw.FnFromAddr[fn(i32, *u8, *X11Point, uint): uint]((*x).xva_list)(
@@ -222,9 +196,7 @@ X11UpdateImeRect(r: *WindowRec) {
 }
 
 X11CleanupWindow(r: *WindowRec) {
-    if X11Ptr.Load(atomic.Acquire) == 0 {
-        return
-    }
+    if X11Ptr.Load(atomic.Acquire) == 0 { return }
     unsafe "r owns unix_ime_ctx and unix_touch_aux when X11 is active" {
         x := X11()
         if (*r).unix_ime_ctx != 0 {

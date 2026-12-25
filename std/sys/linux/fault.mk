@@ -115,17 +115,13 @@ export FaultOwnerHook(f: fn(uint): bool) {
 /// nothing.
 export FaultOwned(pc: uint, sp: uint): bool {
     // Edge: as FaultOwnerHook's Store; before it every fault is Mk's.
-    if Faults.own_set.Load() == 0 {
-        return true
-    }
+    if Faults.own_set.Load() == 0 { return true }
     // A pc in the image is Mk's whatever the thread: ThreadMade's gettid
     // and table scan are paid only for a pc outside it.
     // Edge: as FaultOwnedBy's loads.
     lo := Trunc[uint](Faults.img_lo.Load())
     hi := Trunc[uint](Faults.img_hi.Load())
-    if lo == 0 || (pc >= lo && pc < hi) {
-        return true
-    }
+    if lo == 0 || (pc >= lo && pc < hi) { return true }
     return FaultOwnedBy(pc, sp, ThreadMade())
 }
 
@@ -137,12 +133,8 @@ export FaultOwnedBy(pc: uint, sp: uint, made: bool): bool {
     // unknown, and then every fault is Mk's.
     lo := Trunc[uint](Faults.img_lo.Load())
     hi := Trunc[uint](Faults.img_hi.Load())
-    if lo == 0 || (pc >= lo && pc < hi) || made {
-        return true
-    }
-    if Faults.own_set.Load() == 0 {
-        return true
-    }
+    if lo == 0 || (pc >= lo && pc < hi) || made { return true }
+    if Faults.own_set.Load() == 0 { return true }
     unsafe "the hook word holds the fn FaultOwnerHook wrote before its set word" {
         f := raw.Read(raw.PtrCast[raw.Atomic[u64], fn(uint): bool](raw.Of(&Faults.own)))
         return f(sp)
@@ -239,9 +231,7 @@ SigFault(sig: i32, info: *u8, uc: *u8) {
         // exit 101, as on Windows, unless its address is a guard page (a
         // stack overflow, reported as one wherever its pc is).
         own: u32 = if Trunc[uint](sig) == SigIll { 3 } else { 2 }
-        if Filter(uc, own, addr, pc) {
-            return
-        }
+        if Filter(uc, own, addr, pc) { return }
         kind: u32 = if InCodeRegion(pc) { 4 } else { own }
         f := FaultInfo(kind, addr, pc, sp)
         me := ThreadId()
@@ -268,9 +258,7 @@ SigFault(sig: i32, info: *u8, uc: *u8) {
 export FaultContextOf(tid: u64): uint {
     // Edge: seq_cst; reading tid pairs with the handler's ctx_tid.Store(me) so
     // the ctx_ptr stored before it is visible here.
-    if Faults.ctx_tid.Load() == tid {
-        return Faults.ctx_ptr.Load()
-    }
+    if Faults.ctx_tid.Load() == tid { return Faults.ctx_ptr.Load() }
     return 0
 }
 

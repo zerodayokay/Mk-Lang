@@ -59,17 +59,13 @@ TxCaFiat(): bool {
     for i in 0..8 {
         for j in 0..8 {
             for c in 0..2 {
-                if !TxCaFiatOne(TxCaEdges[i], TxCaEdges[j], Cast[u64](c)) {
-                    return false
-                }
+                if !TxCaFiatOne(TxCaEdges[i], TxCaEdges[j], Cast[u64](c)) { return false }
             }
         }
     }
     for k in 0..2000 {
         n := Cast[u64](k) *% 3
-        if !TxCaFiatOne(TxCaMix(n), TxCaMix(n +% 1), TxCaMix(n +% 2) & 1) {
-            return false
-        }
+        if !TxCaFiatOne(TxCaMix(n), TxCaMix(n +% 1), TxCaMix(n +% 2) & 1) { return false }
     }
     a := FiatAdd64(0xFFFFFFFFFFFFFFFF, 0, 1)
     b := FiatAdd64(0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 1)

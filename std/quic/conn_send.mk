@@ -43,10 +43,8 @@ Engine.RemainingAmpBudget(&self, dst: &net.Addr): int {
         cap = if rem <= 0 { 0 } else { int(rem) }
     }
     path_rem := self.path.Allowance(*dst)
-    if path_rem >= 0 {
-        if cap < 0 || path_rem < cap {
-            cap = path_rem
-        }
+    if path_rem >= 0 && (cap < 0 || path_rem < cap) {
+        cap = path_rem
     }
     return cap
 }
@@ -64,9 +62,7 @@ Engine.RecordAmpSent(mut self, dst: net.Addr, bytes: int) {
 PadPlain(plain: mut []u8, cur_len: int, pn_len: int, min_total_plain: int): int {
     need_sample := cur_len + MinSamplePadding(pn_len, cur_len)
     target := if min_total_plain > need_sample { min_total_plain } else { need_sample }
-    if target > plain.Len() {
-        return cur_len
-    }
+    if target > plain.Len() { return cur_len }
     if target > cur_len {
         _ = WritePadding(mut plain[cur_len..], target - cur_len)
         return target
@@ -76,9 +72,7 @@ PadPlain(plain: mut []u8, cur_len: int, pn_len: int, min_total_plain: int): int 
 
 // Estimates the header bytes for a Long or Short header with 4-byte worst-case PN.
 HeaderOverhead(space: Space, dcid: &Cid, scid: &Cid, token_len: int, pn_len: int): int {
-    if space == Space.App {
-        return 1 + dcid.n + pn_len
-    }
+    if space == Space.App { return 1 + dcid.n + pn_len }
     tok_bytes := if space == Space.Initial { VarintLen(Cast[u64](token_len)) + token_len } else { 0 }
     // 1 first + 4 ver + 1 dlen + dcid + 1 slen + scid + tok + 2 len varint + pn_len.
     return 7 + dcid.n + scid.n + tok_bytes + 2 + pn_len
@@ -89,9 +83,7 @@ BuildCloseDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int,
     dst := e.path.Destination()
     amp := e.RemainingAmpBudget(&dst)
     dgram_max := if amp >= 0 && amp < MaxSendDatagram { amp } else { MaxSendDatagram }
-    if dgram_max < 40 {
-        return none
-    }
+    if dgram_max < 40 { return none }
     var pos := 0
     dcid := *e.cids.Current()
     pto := e.rec.Pto()
@@ -116,9 +108,7 @@ BuildCloseDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int,
             pn,
             pn_len,
         ) else return none
-        if pos + hdr.header_len + plen + 16 > dgram_max {
-            return none
-        }
+        if pos + hdr.header_len + plen + 16 > dgram_max { return none }
         pkt_len := e.keys.SealPacket(
             Space.App,
             pn,
@@ -237,9 +227,7 @@ BuildCloseDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int,
             }
         }
     }
-    if pos == 0 {
-        return none
-    }
+    if pos == 0 { return none }
     e.RecordAmpSent(dst, pos)
     return some((len: pos, dst))
 }
@@ -255,22 +243,16 @@ SealPathFramePacket(
     data: &[8]u8,
     now: time.Instant,
 ): ?(len: int, padded_1200: bool) {
-    if !e.keys.HasWriteKeys(Space.App) {
-        return none
-    }
+    if !e.keys.HasWriteKeys(Space.App) { return none }
     amp := e.RemainingAmpBudget(&dst)
     dgram_max := if amp >= 0 && amp < MaxSendDatagram { amp } else { MaxSendDatagram }
-    if dgram_max < 36 {
-        return none
-    }
+    if dgram_max < 36 { return none }
     pn := AllocSendPn(e, Space.App) else return none
     la := e.rec.LargestAcked(Space.App) else { -1 }
     pn_len := EncodePnLen(pn, la)
     hdr_oh := 1 + dcid.n + pn_len
     max_plain := dgram_max - hdr_oh - 16
-    if max_plain < 9 {
-        return none
-    }
+    if max_plain < 9 { return none }
     var plain: [1200]u8 = [0; 1200]
     wn := if is_challenge {
         WritePathChallenge(mut plain[0..max_plain], data) else return none
@@ -319,32 +301,16 @@ IsProbeSpace(sp: ?Space, target: Space): bool {
 
 // Checks whether Space.App has frames to emit right now.
 AppHasWork(e: &Engine, now: time.Instant, allow_data: bool, is_probe: bool): bool {
-    if !e.keys.HasWriteKeys(Space.App) || e.hs_state < HsComplete {
-        return false
-    }
-    if e.acks.HasPendingAck(Space.App) {
-        return true
-    }
-    if d := e.acks.Due(now) {
-        if d.Nanos() <= 0 {
-            return true
-        }
-    }
-    if e.hs_done_pending {
-        return true
-    }
+    if !e.keys.HasWriteKeys(Space.App) || e.hs_state < HsComplete { return false }
+    if e.acks.HasPendingAck(Space.App) { return true }
+    if d := e.acks.Due(now), d.Nanos() <= 0 { return true }
+    if e.hs_done_pending { return true }
     // Pending NEW_CONNECTION_ID or RETIRE_CONNECTION_ID.
-    if e.cids.pending_retires.Len() > 0 && !e.cids.peer_zero_len {
-        return true
-    }
+    if e.cids.pending_retires.Len() > 0 && !e.cids.peer_zero_len { return true }
     for i in 0..e.cids.local.Len() {
-        if e.cids.local[i].pending_send && !e.cids.local[i].retired {
-            return true
-        }
+        if e.cids.local[i].pending_send && !e.cids.local[i].retired { return true }
     }
-    if allow_data && e.streams.HasPending() {
-        return true
-    }
+    if allow_data && e.streams.HasPending() { return true }
     return is_probe
 }
 
@@ -354,13 +320,9 @@ BuildNextDatagram(
     out: mut []u8,
     now: time.Instant,
 ): ?(len: int, dst: net.Addr, sent_data: bool) {
-    if e.abandoned || e.pn_exhausted || e.close.phase == ClosePhase.Draining {
-        return none
-    }
+    if e.abandoned || e.pn_exhausted || e.close.phase == ClosePhase.Draining { return none }
     if e.close.phase == ClosePhase.Closing {
-        if !e.close_first_pending && !e.close_reply_owed {
-            return none
-        }
+        if !e.close_first_pending && !e.close_reply_owed { return none }
         e.close_first_pending = false
         e.close_reply_owed = false
         if res := BuildCloseDatagram(e, out, now) {
@@ -433,9 +395,7 @@ BuildNextDatagram(
     app_probe := is_probe && IsProbeSpace(probe_sp, Space.App)
     want_app := AppHasWork(&e, now, cc_ok, app_probe)
 
-    if !want_init && !want_hs && !want_app {
-        return none
-    }
+    if !want_init && !want_hs && !want_app { return none }
 
     // Server anti-amplification + 1200-byte Initial rule.
     if e.is_server && !e.addr_validated && want_init && (init_crypto || init_probe) && dgram_max < MinInitialDatagramLen {
@@ -479,11 +439,9 @@ BuildNextDatagram(
                     ae = true
                 }
             }
-            if init_probe && !ae && poff < room {
-                if pw := WritePing(mut plain[poff..room]) {
-                    poff += pw
-                    ae = true
-                }
+            if init_probe && !ae && poff < room, pw := WritePing(mut plain[poff..room]) {
+                poff += pw
+                ae = true
             }
             if poff > 0 {
                 // Client ALWAYS pads Initial datagrams to 1200; server pads ack-eliciting Initials.
@@ -573,11 +531,9 @@ BuildNextDatagram(
                     ae = true
                 }
             }
-            if hs_probe && !ae && poff < room {
-                if pw := WritePing(mut plain[poff..room]) {
-                    poff += pw
-                    ae = true
-                }
+            if hs_probe && !ae && poff < room, pw := WritePing(mut plain[poff..room]) {
+                poff += pw
+                ae = true
             }
             if poff > 0 {
                 pad_target := if need_pad_1200 && !want_app && dgram_max >= MinInitialDatagramLen {
@@ -664,14 +620,12 @@ BuildNextDatagram(
                     poff += aw
                 }
             }
-            if e.hs_done_pending && fn_cnt < 64 {
-                if hw := WriteHandshakeDone(mut plain[poff..room]) {
-                    poff += hw
-                    e.hs_done_pending = false
-                    frames_buf[fn_cnt] = SentFrame(kind: SentKind.Control(index: e.AllocCtrl(ConnCtrlKind.HandshakeDone)))
-                    fn_cnt += 1
-                    ae = true
-                }
+            if e.hs_done_pending && fn_cnt < 64, hw := WriteHandshakeDone(mut plain[poff..room]) {
+                poff += hw
+                e.hs_done_pending = false
+                frames_buf[fn_cnt] = SentFrame(kind: SentKind.Control(index: e.AllocCtrl(ConnCtrlKind.HandshakeDone)))
+                fn_cnt += 1
+                ae = true
             }
             for fn_cnt < 64 {
                 ret_seq := e.cids.TakePendingRetire() else break
@@ -718,11 +672,9 @@ BuildNextDatagram(
                     sent_data = true
                 }
             }
-            if app_probe && !ae && poff < room {
-                if pw := WritePing(mut plain[poff..room]) {
-                    poff += pw
-                    ae = true
-                }
+            if app_probe && !ae && poff < room, pw := WritePing(mut plain[poff..room]) {
+                poff += pw
+                ae = true
             }
             if poff > 0 {
                 cur_dcid := *e.cids.Current()
@@ -779,9 +731,7 @@ BuildNextDatagram(
     }
 
     // If Initial needed 1200-byte padding and coalesced HS/App wrote nothing, pad with a trailing Initial or fail.
-    if pos == 0 {
-        return none
-    }
+    if pos == 0 { return none }
     if need_pad_1200 && pos < MinInitialDatagramLen && dgram_max >= MinInitialDatagramLen && e.keys.HasWriteKeys(Space.Initial) {
         // Fill remaining bytes up to 1200 with a PADDING-only Initial packet.
         rem_d := MinInitialDatagramLen - pos
@@ -894,10 +844,8 @@ QConn.BuildSendBatch(
     e.RecomputeTimer(now)
     nudge_srv := count > 0 && e.is_server && e.tok.Reading()
     eg.Unlock()
-    if nudge_srv {
-        if ep := &self.ep {
-            ep.Ref().InboxNotify(self.ep_conn_idx).NotifyOne()
-        }
+    if nudge_srv, ep := &self.ep {
+        ep.Ref().InboxNotify(self.ep_conn_idx).NotifyOne()
     }
     return count
 }
@@ -922,9 +870,7 @@ QConn.FlushSend(&self, io: Io): net.Error!void {
     var dsts: [MaxBatchDatagrams]net.Addr = [QuicZeroAddr; MaxBatchDatagrams]
     var lens: [MaxBatchDatagrams]int = [0; MaxBatchDatagrams]
     count := self.BuildSendBatch(nc, mut s.batch_buf, mut dsts, mut lens)
-    if count == 0 {
-        return
-    }
+    if count == 0 { return }
 
     // Coalesce contiguous runs with equal destination and equal size when possible.
     buf_ro := s.batch_buf.Items()

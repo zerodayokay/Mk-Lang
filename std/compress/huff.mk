@@ -179,9 +179,7 @@ const PreOrder: [19]int = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2
 // compress/flate.
 SymEntry(s: int, l: int, which: int): u32 {
     ul := u32(Trunc[u8](l))
-    if which == WPre {
-        return (u32(Trunc[u16](s)) << 16) | (KLit << 8) | ul
-    }
+    if which == WPre { return (u32(Trunc[u16](s)) << 16) | (KLit << 8) | ul }
     if which == WDist {
         if s < 30 {
             db := &DistBase
@@ -190,12 +188,8 @@ SymEntry(s: int, l: int, which: int): u32 {
         }
         return (KBad << 8) | ul
     }
-    if s < 256 {
-        return (u32(Trunc[u16](s)) << 16) | (KLit << 8) | ul
-    }
-    if s == 256 {
-        return (KEnd << 8) | ul
-    }
+    if s < 256 { return (u32(Trunc[u16](s)) << 16) | (KLit << 8) | ul }
+    if s == 256 { return (KEnd << 8) | ul }
     if s < 286 {
         lb := &LenBase
         lx := &LenExtra
@@ -246,14 +240,10 @@ Build(t: mut []u32, lens: []u8, root: int, which: int): bool {
     var left := 1
     for l in 1..16 {
         left = (left << 1) - count[l]
-        if left < 0 {
-            return false
-        }
+        if left < 0 { return false }
     }
     if left > 0 {
-        if !(max == 1 && count[1] == 1) {
-            return false
-        }
+        if !(max == 1 && count[1] == 1) { return false }
         (mut t[0..size]).Fill(bad)
     }
     // Symbols sorted by (length, symbol): the canonical order.
@@ -299,9 +289,7 @@ Build(t: mut []u32, lens: []u8, root: int, which: int): bool {
                     var room := 1 << cur
                     for cur + root < max {
                         room -= rem[cur + root]
-                        if room <= 0 {
-                            break
-                        }
+                        if room <= 0 { break }
                         cur += 1
                         room = room << 1
                     }

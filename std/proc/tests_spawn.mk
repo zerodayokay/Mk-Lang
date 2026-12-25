@@ -85,9 +85,7 @@ SpChild(sys: &System): never {
         var n := 0
         for n < 256 {
             k := inp.Read(mut b[n..n + 1]) else { Exit(84) }
-            if k == 0 || b[n] == 10 || b[n] == 13 {
-                break
-            }
+            if k == 0 || b[n] == 10 || b[n] == 13 { break }
             n += 1
         }
         out.Str("got:") else { Exit(84) }
@@ -142,9 +140,7 @@ SpChild(sys: &System): never {
         var n := 0
         for {
             e := d.Next(sys.arena, sys.io) else { Exit(85) }
-            if e.IsNone() {
-                break
-            }
+            if e.IsNone() { break }
             n += 1
         }
         d.Close()
@@ -191,9 +187,7 @@ SpDrainStdin(sys: &System) {
     var b: [256]u8 = [0; 256]
     for {
         k := inp.Read(mut b) else return
-        if k == 0 {
-            return
-        }
+        if k == 0 { return }
     }
 }
 
@@ -203,9 +197,7 @@ SpDrainLine(sys: &System) {
     var b: [1]u8 = [0]
     for {
         k := inp.Read(mut b) else return
-        if k == 0 || b[0] == 10 || b[0] == 13 {
-            return
-        }
+        if k == 0 || b[0] == 10 || b[0] == 13 { return }
     }
 }
 
@@ -235,9 +227,7 @@ SpFeed(io: Io, w: PipeWriter, data: []u8) {
 SpDrain(io: Io, r: &PipeReader, buf: mut []u8, n: mut int) {
     for *n < buf.Len() {
         k := r.Read(io, mut buf[*n..]) else return
-        if k == 0 {
-            return
-        }
+        if k == 0 { return }
         *n += k
     }
 }
@@ -273,13 +263,9 @@ SpText(b: []u8, s: str): bool {
 // SpHas: b holds s somewhere.
 SpHas(b: []u8, s: str): bool {
     n := s.Len()
-    if n > b.Len() {
-        return false
-    }
+    if n > b.Len() { return false }
     for i in 0..(b.Len() - n + 1) {
-        if PtSame(str.From(b[i..i + n]) else { "" }, s) {
-            return true
-        }
+        if PtSame(str.From(b[i..i + n]) else { "" }, s) { return true }
     }
     return false
 }
@@ -494,9 +480,7 @@ test "Spawn: a Linux child holds only its three streams, whatever the parent has
     }
     // Linux only, as its title says: the child counts its descriptors in
     // /proc/self/fd, which macOS does not have.
-    if SpWin() || Target.os == core.Os.Macos {
-        return
-    }
+    if SpWin() || Target.os == core.Os.Macos { return }
     io := sys.io
     var a: [3]str = [sys.args[0], sys.args[1], "fds"]
     var c := DefaultCommand
@@ -544,9 +528,7 @@ SpFileHas(sys: &System, p: str, n: int, m: int): bool {
     var k := 0
     for k < got.Len() {
         r := f.ReadAt(io, i64(k), mut got[k..]).Must()
-        if r == 0 {
-            break
-        }
+        if r == 0 { break }
         k += r
     }
     f.Close(io).Must()
@@ -714,9 +696,7 @@ test "Pipe: a pipe end Spawn made is not lent to another child (Os(0)); the pare
 }
 
 test "Status: a Windows exit code past i32 comes back as a code, never as a signal" (sys: &System) {
-    if !SpWin() {
-        return
-    }
+    if !SpWin() { return }
     var a: [3]str = ["cmd.exe", "/c", "exit -1"]
     var c := DefaultCommand
     c.args = &a
@@ -835,9 +815,7 @@ SpDrainWithin(io: Io, r: &PipeReader, ms: i64): bool {
         s.CancelAfter(time.Millis(ms))
         for {
             k := r.Read(io, mut b) else return false
-            if k == 0 {
-                return true
-            }
+            if k == 0 { return true }
         }
     }
 }
@@ -869,9 +847,7 @@ test "Group: Kill, and Signal on Linux, reach every process still in the group b
     io := sys.io
     var a: [3]str = [sys.args[0], sys.args[1], "family"]
     for how in 0..2 {
-        if how == 1 && SpWin() {
-            break
-        }
+        if how == 1 && SpWin() { break }
         var c := DefaultCommand
         c.args = &a
         c.stdout = Stdio.Pipe
@@ -966,9 +942,7 @@ SpPtyAll(io: Io, p: &Pty, buf: mut []u8, wants: []str): bool {
         s.CancelAfter(time.Millis(10000))
         for n < buf.Len() {
             k := p.Read(io, mut buf[n..]) else return false
-            if k == 0 {
-                return false
-            }
+            if k == 0 { return false }
             n += k
             var all := true
             for w in wants {
@@ -976,9 +950,7 @@ SpPtyAll(io: Io, p: &Pty, buf: mut []u8, wants: []str): bool {
                     all = false
                 }
             }
-            if all {
-                return true
-            }
+            if all { return true }
         }
     }
     return false
@@ -998,13 +970,9 @@ SpPtyUntil(io: Io, p: &Pty, buf: mut []u8, want: str): bool {
     var n := 0
     for n < buf.Len() {
         k := p.Read(io, mut buf[n..]) else return false
-        if k == 0 {
-            return false
-        }
+        if k == 0 { return false }
         n += k
-        if SpHas(buf[0..n], want) {
-            return true
-        }
+        if SpHas(buf[0..n], want) { return true }
     }
     return false
 }
@@ -1015,9 +983,7 @@ SpPtyDrain(io: Io, p: &Pty) {
     var b: [4096]u8 = [0; 4096]
     for {
         k := p.Read(io, mut b) else return
-        if k == 0 {
-            return
-        }
+        if k == 0 { return }
     }
 }
 
@@ -1112,9 +1078,7 @@ test "Pty.Read: a deadline ends it with Canceled while the child waits for input
                 cut = PtSame(PtName(e), "Canceled") && s.Expired()
             }
         }
-        if cut {
-            break
-        }
+        if cut { break }
     }
     Assert(cut)
     p.WriteAll(io, "after\r".AsBytes()).Must()

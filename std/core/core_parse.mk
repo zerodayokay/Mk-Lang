@@ -34,12 +34,8 @@ export str.ParseInt(self): ParseError!i64 {
         neg = b[0] == 0x2D
         i = 1
     }
-    if i == n {
-        fail ParseError
-    }
-    if n - i > 19 {
-        return try ParseIntLong(b, i, neg)
-    }
+    if i == n { fail ParseError }
+    if n - i > 19 { return try ParseIntLong(b, i, neg) }
     // The magnitude in u64; the limit is 2^63 for a negative value, else
     // 2^63 - 1. At most 19 digits are below 10^19 < 2^64, so the digits
     // never wrap and one test against the limit at the end is enough.
@@ -47,26 +43,18 @@ export str.ParseInt(self): ParseError!i64 {
     var v: u64 = 0
     for n - i >= 8 {
         w := LoadWord(b, i)
-        if !IsDigits8(w) {
-            fail ParseError
-        }
+        if !IsDigits8(w) { fail ParseError }
         v = v *% 100000000 +% Digits8(w)
         i += 8
     }
     for i < n {
         d := b[i] -% 0x30
-        if d > 9 {
-            fail ParseError
-        }
+        if d > 9 { fail ParseError }
         v = v *% 10 +% u64(d)
         i += 1
     }
-    if v > limit {
-        fail ParseError
-    }
-    if neg {
-        return Trunc[i64](~v +% 1)
-    }
+    if v > limit { fail ParseError }
+    if neg { return Trunc[i64](~v +% 1) }
     return Trunc[i64](v)
 }
 
@@ -80,19 +68,13 @@ ParseIntLong(b: []u8, start: int, neg: bool): ParseError!i64 {
     var v: u64 = 0
     for i < n {
         c := b[i]
-        if c < 0x30 || c > 0x39 {
-            fail ParseError
-        }
+        if c < 0x30 || c > 0x39 { fail ParseError }
         d := u64(c - 0x30)
-        if v > (limit - d) / 10 {
-            fail ParseError
-        }
+        if v > (limit - d) / 10 { fail ParseError }
         v = v * 10 + d
         i += 1
     }
-    if neg {
-        return Trunc[i64](~v +% 1)
-    }
+    if neg { return Trunc[i64](~v +% 1) }
     return Trunc[i64](v)
 }
 
@@ -115,9 +97,7 @@ export str.ParseFloat(self): ParseError!f64 {
         neg = b[0] == 0x2D
         i = 1
     }
-    if i < n && (b[i] | 0x20) >= 0x61 {
-        return try ParseFloatWord(b, i, neg)
-    }
+    if i < n && (b[i] | 0x20) >= 0x61 { return try ParseFloatWord(b, i, neg) }
     // The digits, then at most one point and more digits, with nothing
     // counted per byte: up to 19 digit bytes, leading zeros included, fit
     // mant exactly, and the value is mant * 10^(dp - nd_mant) with dp the
@@ -127,17 +107,13 @@ export str.ParseFloat(self): ParseError!f64 {
     var mant: u64 = 0
     for n - i >= 8 {
         w := LoadWord(b, i)
-        if !IsDigits8(w) {
-            break
-        }
+        if !IsDigits8(w) { break }
         mant = mant *% 100000000 +% Digits8(w)
         i += 8
     }
     for i < n {
         d := b[i] -% 0x30
-        if d > 9 {
-            break
-        }
+        if d > 9 { break }
         mant = mant *% 10 +% u64(d)
         i += 1
     }
@@ -149,26 +125,20 @@ export str.ParseFloat(self): ParseError!f64 {
         fstart := i
         for n - i >= 8 {
             w := LoadWord(b, i)
-            if !IsDigits8(w) {
-                break
-            }
+            if !IsDigits8(w) { break }
             mant = mant *% 100000000 +% Digits8(w)
             i += 8
         }
         for i < n {
             d := b[i] -% 0x30
-            if d > 9 {
-                break
-            }
+            if d > 9 { break }
             mant = mant *% 10 +% u64(d)
             i += 1
         }
         nfrac = i - fstart
     }
     ndigits := i - start - point
-    if ndigits == 0 {
-        fail ParseError
-    }
+    if ndigits == 0 { fail ParseError }
     var dp := -nfrac
     var nd_mant := 0
     var trunc := false
@@ -188,9 +158,7 @@ export str.ParseFloat(self): ParseError!f64 {
             }
             i += 1
         }
-        if i >= n || b[i] < 0x30 || b[i] > 0x39 {
-            fail ParseError
-        }
+        if i >= n || b[i] < 0x30 || b[i] > 0x39 { fail ParseError }
         // The exponent saturates at ExpCap, far beyond any text length, so
         // the leading zeros or the digits it offsets are always counted
         // exactly (Go 1.27 stops at 10000, so it reads
@@ -204,13 +172,9 @@ export str.ParseFloat(self): ParseError!f64 {
         }
         dp += e * esign
     }
-    if i != n {
-        fail ParseError
-    }
+    if i != n { fail ParseError }
     sign: u64 = if neg { 0x8000000000000000 } else { 0 }
-    if mant == 0 {
-        return raw.F64From(sign)
-    }
+    if mant == 0 { return raw.F64From(sign) }
     p := dp - nd_mant
     if p > 310 {
         fail ParseError // at least 10^291: past the largest f64
@@ -225,29 +189,21 @@ export str.ParseFloat(self): ParseError!f64 {
         if neg {
             f = -f
         }
-        if p == 0 {
-            return f
-        }
+        if p == 0 { return f }
         if p > 0 && p <= 37 {
             var q := p
             if q > 22 {
                 f = f * pow[q - 22]
                 q = 22
             }
-            if f <= 1e15 && f >= -1e15 {
-                return f * pow[q]
-            }
+            if f <= 1e15 && f >= -1e15 { return f * pow[q] }
         } else if p < 0 && p >= -22 {
             return f / pow[-p]
         }
     }
-    if trunc {
-        return try ParseFloatTrunc(b, mant, p, sign)
-    }
+    if trunc { return try ParseFloatTrunc(b, mant, p, sign) }
     r := ParseScaled64(mant, p, sign)
-    if r.over {
-        fail ParseError
-    }
+    if r.over { fail ParseError }
     return raw.F64From(r.bits)
 }
 
@@ -259,17 +215,13 @@ ParseFloatTrunc(b: []u8, mant: u64, p: int, sign: u64): ParseError!f64 {
     r := ParseScaled64(mant, p, sign)
     r1 := ParseScaled64(mant + 1, p, sign)
     if r1.bits == r.bits {
-        if r.over {
-            fail ParseError
-        }
+        if r.over { fail ParseError }
         return raw.F64From(r.bits)
     }
     var d := Decimal.Zero()
     d.Read(b)
     db := d.FloatBits64()
-    if db.over {
-        fail ParseError
-    }
+    if db.over { fail ParseError }
     return raw.F64From(db.bits)
 }
 
@@ -352,15 +304,11 @@ Digits8(w: u64): u64 {
 export str.ParseFloatPrefix(self): (value: f64, used: int) {
     b := self.AsBytes()
     used := FloatPrefixLen(b)
-    if used == 0 {
-        return (value: raw.F64From(0x7FF8000000000000), used: 0)
-    }
+    if used == 0 { return (value: raw.F64From(0x7FF8000000000000), used: 0) }
     // The prefix is in the grammar, so ParseFloat fails only on overflow.
     // It ends after an ASCII byte, so it is on a scalar boundary.
     v := self[0..used].ParseFloat() else {
-        if b[0] == 0x2D {
-            return (value: raw.F64From(0xFFF0000000000000), used)
-        }
+        if b[0] == 0x2D { return (value: raw.F64From(0xFFF0000000000000), used) }
         return (value: raw.F64From(0x7FF0000000000000), used)
     }
     return (value: v, used)
@@ -376,15 +324,9 @@ FloatPrefixLen(b: []u8): int {
     }
     if i < n && (b[i] | 0x20) >= 0x61 {
         rest := n - i
-        if rest >= 8 && LowerIs(b, i, "infinity") {
-            return i + 8
-        }
-        if rest >= 3 && LowerIs(b, i, "inf") {
-            return i + 3
-        }
-        if i == 0 && rest >= 3 && LowerIs(b, 0, "nan") {
-            return 3
-        }
+        if rest >= 8 && LowerIs(b, i, "infinity") { return i + 8 }
+        if rest >= 3 && LowerIs(b, i, "inf") { return i + 3 }
+        if i == 0 && rest >= 3 && LowerIs(b, 0, "nan") { return 3 }
         return 0
     }
     start := i
@@ -424,9 +366,7 @@ FloatPrefixLen(b: []u8): int {
 ParseFloatWord(b: []u8, i: int, neg: bool): ParseError!f64 {
     rest := b.Len() - i
     if rest == 3 && LowerIs(b, i, "inf") || rest == 8 && LowerIs(b, i, "infinity") {
-        if neg {
-            return raw.F64From(0xFFF0000000000000)
-        }
+        if neg { return raw.F64From(0xFFF0000000000000) }
         return raw.F64From(0x7FF0000000000000)
     }
     if i == 0 && rest == 3 && LowerIs(b, 0, "nan") {
@@ -439,9 +379,7 @@ ParseFloatWord(b: []u8, i: int, neg: bool): ParseError!f64 {
 // ignoring the case of letters in b.
 LowerIs(b: []u8, i: int, w: str): bool {
     for k in 0..w.Len() {
-        if b[i + k] | 0x20 != w.Byte(k) {
-            return false
-        }
+        if b[i + k] | 0x20 != w.Byte(k) { return false }
     }
     return true
 }
@@ -467,9 +405,7 @@ ParseScaled64(d: u64, p: int, sign: u64): FloatBits {
     lp := FpLog2Pow10(p)
     var e := IntMin(1074, 53 - b - lp)
     pre := FpPrescale(e - (64 - b), p, lp)
-    if pre.s >= 64 {
-        return FloatBits(bits: sign, over: false)
-    }
+    if pre.s >= 64 { return FloatBits(bits: sign, over: false) }
     var u := FpUscale(d << (64 - b), pre)
     if u >= FpUnmin(0x20000000000000) {
         u = (u >> 1) | (u & 1)
@@ -599,9 +535,7 @@ Decimal.Assign(mut self, v: u64) {
 // Shift multiplies by 2^k, 60 bits per step (the step's digit products fit
 // a u64).
 Decimal.Shift(mut self, k: int) {
-    if self.nd == 0 {
-        return
-    }
+    if self.nd == 0 { return }
     var r := k
     if r > 0 {
         for r > 60 {
@@ -713,12 +647,8 @@ Decimal.LeftShift(mut self, k: int) {
 // a prefix comparison (Go's prefixIsLessThan).
 DigitsBelow(b: []u8, s: str): bool {
     for i in 0..s.Len() {
-        if i >= b.Len() {
-            return true
-        }
-        if b[i] != s.Byte(i) {
-            return b[i] < s.Byte(i)
-        }
+        if i >= b.Len() { return true }
+        if b[i] != s.Byte(i) { return b[i] < s.Byte(i) }
     }
     return false
 }
@@ -726,13 +656,9 @@ DigitsBelow(b: []u8, s: str): bool {
 // RoundUpAt reports whether rounding to nd digits goes up: above half, or
 // exactly half and (digits were dropped, or the kept digit is odd).
 Decimal.RoundUpAt(&self, nd: int): bool {
-    if nd < 0 || nd >= self.nd {
-        return false
-    }
+    if nd < 0 || nd >= self.nd { return false }
     if self.d[nd] == 0x35 && nd + 1 == self.nd {
-        if self.trunc {
-            return true
-        }
+        if self.trunc { return true }
         return nd > 0 && (self.d[nd - 1] - 0x30) % 2 != 0
     }
     return self.d[nd] >= 0x35
@@ -740,9 +666,7 @@ Decimal.RoundUpAt(&self, nd: int): bool {
 
 // Round rounds to nd digits, half to even.
 Decimal.Round(mut self, nd: int) {
-    if nd < 0 || nd >= self.nd {
-        return
-    }
+    if nd < 0 || nd >= self.nd { return }
     if self.RoundUpAt(nd) {
         var i := nd - 1
         for i >= 0 {
@@ -767,9 +691,7 @@ Decimal.Round(mut self, nd: int) {
 // ExactDigits under ECMA-262's rounding. nd 0 keeps no digit: the
 // value becomes 0, or 1 at the next power of ten.
 Decimal.RoundHalfUp(mut self, nd: int) {
-    if nd < 0 || nd >= self.nd {
-        return
-    }
+    if nd < 0 || nd >= self.nd { return }
     if self.d[nd] >= 0x35 {
         var i := nd - 1
         for i >= 0 {
@@ -791,9 +713,7 @@ Decimal.RoundHalfUp(mut self, nd: int) {
 
 // RoundedInteger is the value rounded to an integer, for dp <= 20.
 Decimal.RoundedInteger(&self): u64 {
-    if self.dp > 20 {
-        return 0xFFFFFFFFFFFFFFFF
-    }
+    if self.dp > 20 { return 0xFFFFFFFFFFFFFFFF }
     var n: u64 = 0
     var i := 0
     for i < self.dp && i < self.nd {
@@ -818,12 +738,8 @@ const PowTab: [9]int = [1, 3, 6, 9, 13, 16, 19, 23, 26]
 // times a power of two, then take 53 bits rounded half to even.
 Decimal.FloatBits64(mut self): FloatBits {
     sign: u64 = if self.neg { 0x8000000000000000 } else { 0 }
-    if self.nd == 0 || self.dp < -330 {
-        return FloatBits(bits: sign, over: false)
-    }
-    if self.dp > 310 {
-        return FloatBits(bits: sign | 0x7FF0000000000000, over: true)
-    }
+    if self.nd == 0 || self.dp < -330 { return FloatBits(bits: sign, over: false) }
+    if self.dp > 310 { return FloatBits(bits: sign | 0x7FF0000000000000, over: true) }
     pows := &PowTab
     var exp := 0
     for self.dp > 0 {
@@ -842,17 +758,13 @@ Decimal.FloatBits64(mut self): FloatBits {
         self.Shift(-n)
         exp += n
     }
-    if exp + 1023 >= 0x7FF {
-        return FloatBits(bits: sign | 0x7FF0000000000000, over: true)
-    }
+    if exp + 1023 >= 0x7FF { return FloatBits(bits: sign | 0x7FF0000000000000, over: true) }
     self.Shift(53)
     var mant := self.RoundedInteger()
     if mant == 0x20000000000000 {
         mant = mant >> 1
         exp += 1
-        if exp + 1023 >= 0x7FF {
-            return FloatBits(bits: sign | 0x7FF0000000000000, over: true)
-        }
+        if exp + 1023 >= 0x7FF { return FloatBits(bits: sign | 0x7FF0000000000000, over: true) }
     }
     if mant & 0x10000000000000 == 0 {
         exp = -1023

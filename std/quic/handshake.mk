@@ -40,9 +40,7 @@ ValidatePeerParams(
     p := try DecodeParams(raw, is_server)
     iscid := p.initial_scid else fail TransportError(code: ErrTransportParameter, frame: 0)
     exp_iscid := peer_init_scid else fail TransportError(code: ErrTransportParameter, frame: 0)
-    if !CidEqual(&iscid, &exp_iscid) {
-        fail TransportError(code: ErrTransportParameter, frame: 0)
-    }
+    if !CidEqual(&iscid, &exp_iscid) { fail TransportError(code: ErrTransportParameter, frame: 0) }
     if !is_server {
         odcid := p.original_dcid else fail TransportError(code: ErrTransportParameter, frame: 0)
         if !CidEqual(&odcid, orig_dcid) {
@@ -182,16 +180,12 @@ OwnedTlsCfg.New(a: &Alloc, src: &tls.Config): OutOfMemory!OwnedTlsCfg from a {
     ); MaxOwnedIdentities]
     var icount := 0
     for i in 0..src.identities.Len() {
-        if icount >= MaxOwnedIdentities {
-            break
-        }
+        if icount >= MaxOwnedIdentities { break }
         id := &src.identities[i]
         start := ccount
         var cnt := 0
         for j in 0..id.chain.Len() {
-            if ccount >= MaxOwnedCerts {
-                break
-            }
+            if ccount >= MaxOwnedCerts { break }
             der := id.chain[j].data
             at := bytes.Len()
             try bytes.Extend(a, der)

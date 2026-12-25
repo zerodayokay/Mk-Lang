@@ -91,9 +91,7 @@ export Logger.Log[A: Fields[Format] + Plain](
     const f: str,
     args: A,
 ): WriteError!void {
-    if Rank(level) < Rank(self.level) {
-        return
-    }
+    if Rank(level) < Rank(self.level) { return }
     if self.format == LogFormat.Json {
         try JsonPrintLine(mut self.w, self.clock, self.start, level, f, args)
         return
@@ -170,11 +168,13 @@ Line[A: Fields[Format] + Plain](
     if io := clock {
         try Stamp(mut lw, core.IoNow(io).value - start)
     }
-    try lw.Str(Name(level))
-    try Print(mut lw, f, args)
-    try lw.Str("\n")
-    // Hands the rest to w; LineFlush flushes nothing.
-    try lw.Flush()
+    try {
+        lw.Str(Name(level))
+        Print(mut lw, f, args)
+        lw.Str("\n")
+        // Hands the rest to w; LineFlush flushes nothing.
+        lw.Flush()
+    }
     if out.n > 0 {
         rest := out.held
         try out.w.Bytes(rest[..out.n])
@@ -258,15 +258,9 @@ LineFlush(s: mut LineOut, io: Io): WriteError!void {
 // leads (2 from C2 to DF, 3 from E0 to EF, 4 from F0 to F4), 1 for any
 // other byte, which needs nothing after it to be judged.
 LeadLen(c: u8): int {
-    if c >= 0xC2 && c <= 0xDF {
-        return 2
-    }
-    if c >= 0xE0 && c <= 0xEF {
-        return 3
-    }
-    if c >= 0xF0 && c <= 0xF4 {
-        return 4
-    }
+    if c >= 0xC2 && c <= 0xDF { return 2 }
+    if c >= 0xE0 && c <= 0xEF { return 3 }
+    if c >= 0xF0 && c <= 0xF4 { return 4 }
     return 1
 }
 
@@ -281,9 +275,7 @@ Incomplete(b: []u8): int {
     for j >= 0 && j > low && b[j] & 0xC0 == 0x80 {
         j -= 1
     }
-    if j < 0 || j == low || b[j] & 0xC0 == 0x80 {
-        return 0
-    }
+    if j < 0 || j == low || b[j] & 0xC0 == 0x80 { return 0 }
     return if LeadLen(b[j]) > n - j { n - j } else { 0 }
 }
 

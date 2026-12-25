@@ -383,9 +383,11 @@ impl[T: Format] Format for ?T {
     Format(&self, w: mut Writer): WriteError!void {
         match self {
             some(v) {
-                try w.Str("some(")
-                try v.Format(w)
-                try w.Str(")")
+                try {
+                    w.Str("some(")
+                    v.Format(w)
+                    w.Str(")")
+                }
             }
             none {
                 try w.Str("none")

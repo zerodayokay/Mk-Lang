@@ -91,9 +91,7 @@ export Db.Settings(&self, io: Io): Error!Settings {
         fail e
     }
     g.Unlock()
-    if res.rc != sqlite3.SqliteOk {
-        fail Fail(res.rc)
-    }
+    if res.rc != sqlite3.SqliteOk { fail Fail(res.rc) }
     return Settings(
         journal: res.journal,
         sync: match res.values[1] {
@@ -141,9 +139,7 @@ SettingsJob(var args: SettingsJobArgs): SettingsJobArgs {
                 args.rc = sqlite3.sqlite3_extended_errcode(h)
             }
             _ = sqlite3.sqlite3_finalize(s)
-            if args.rc != sqlite3.SqliteOk {
-                break
-            }
+            if args.rc != sqlite3.SqliteOk { break }
         }
     }
     PopCallIo(slot)

@@ -65,9 +65,7 @@ export UnixDial(io: Io, path: []u8): core.IoResult {
         a.p = raw.Data(path)
         a.pn = path.Len()
         r := Run(io, mut a)
-        if r.err != core.SysErr.None || r.value >= 0 {
-            return UnixWrap(r)
-        }
+        if r.err != core.SysErr.None || r.value >= 0 { return UnixWrap(r) }
         io.Sleep(core.DurationOf(wait)) else return core.IoResult(
             value: 0,
             err: core.SysErr.Canceled,
@@ -84,9 +82,7 @@ UnixDialJob(a: *core.IoCallArgs) {
 // UnixWrap wraps a call's OS socket as a runtime socket handle of family
 // sys.Unix; the socket is closed when the record cannot be made.
 UnixWrap(r: core.IoResult): core.IoResult {
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     s := Trunc[uint](r.value)
     h := NewSocketHandle(s, sys.Unix)
     if h == 0 {

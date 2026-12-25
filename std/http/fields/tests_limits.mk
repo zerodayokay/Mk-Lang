@@ -35,9 +35,7 @@ RunNew(a: &Arena, h: &Alloc, hex: str): OutOfMemory!str from a {
 
 // ErrIs is whether out, an Outcome, is want with any module path before it.
 ErrIs(out: str, want: str): bool {
-    if out == want {
-        return true
-    }
+    if out == want { return true }
     return out.EndsWith(want) && out.Len() > want.Len() && out.Byte(out.Len() - want.Len() - 1) == b'.'
 }
 
@@ -170,9 +168,7 @@ impl Sink for FailSink {
         _ = never_index
         _ = name_index
         self.n += 1
-        if self.n > self.fail_at {
-            fail OutOfMemory
-        }
+        if self.n > self.fail_at { fail OutOfMemory }
     }
 }
 

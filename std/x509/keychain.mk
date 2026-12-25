@@ -76,9 +76,7 @@ KcRun(j: KcJob): KcJob {
 // OutOfMemory. O(records x user and admin records); allocates the
 // trusted certificates' DER in a, the records in a sub-arena freed after.
 KcAdd(a: &Arena into out, io: Io, out: mut List[Certificate]): Canceled|OutOfMemory!bool {
-    if Target.os != core.Os.Macos || Simulated(io) {
-        return false
-    }
+    if Target.os != core.Os.Macos || Simulated(io) { return false }
     var scratch := try a.Sub()
     defer scratch.Free()
     got := try KcLoad(&scratch, io)
@@ -100,12 +98,8 @@ KcLoad(a: &Arena, io: Io): Canceled|OutOfMemory!?[]u8 from a {
             KcJob(out: mut buf[..], value: 0, err: core.SysErr.None),
             KcRun,
         )
-        if j.err != core.SysErr.None || j.value < 0 || j.value > MaxBundle {
-            return none
-        }
-        if j.value <= i64(room) {
-            return some(buf[0..int(j.value)])
-        }
+        if j.err != core.SysErr.None || j.value < 0 || j.value > MaxBundle { return none }
+        if j.value <= i64(room) { return some(buf[0..int(j.value)]) }
         room = int(j.value) + KcRoom / 4
     }
     return none
@@ -119,9 +113,7 @@ KcRecords(a: &Arena, recs: []u8): OutOfMemory!List[KcRec] from a {
     var at := 0
     for recs.Len() - at >= KcHead {
         n := int(recs[at + 2]) | (int(recs[at + 3]) << 8) | (int(recs[at + 4]) << 16) | (int(recs[at + 5]) << 24)
-        if n <= 0 || n > recs.Len() - at - KcHead {
-            break
-        }
+        if n <= 0 || n > recs.Len() - at - KcHead { break }
         try list.Push(KcRec(
             domain: recs[at],
             verdict: recs[at + 1],
@@ -149,18 +141,12 @@ KcTrusted(
         r := rs[i]
         der := recs[r.at..r.end]
         v := KcVerdictOf(recs, rs[..], der)
-        if v == KcDeny {
-            continue
-        }
-        if r.domain != KcSystem && v != KcTrustRoot && v != KcTrustAsRoot {
-            continue
-        }
+        if v == KcDeny { continue }
+        if r.domain != KcSystem && v != KcTrustRoot && v != KcTrustAsRoot { continue }
         c := ParseDer(der) else continue
         root := Same(c.IssuerDer(), c.SubjectDer())
         ok := if r.domain == KcSystem { root } else { (v == KcTrustRoot && root) || (v == KcTrustAsRoot && !root) }
-        if !ok {
-            continue
-        }
+        if !ok { continue }
         copy := try a.Slice[u8](der.Len())
         copy.CopyFrom(der)
         try out.Push(Moved(&c, copy[..]))
@@ -176,9 +162,7 @@ KcVerdictOf(recs: []u8, rs: []KcRec, der: []u8): u8 {
         if r.domain == KcSystem || r.verdict == KcUnread || !Same(recs[r.at..r.end], der) {
             continue
         }
-        if r.domain == KcUser {
-            return r.verdict
-        }
+        if r.domain == KcUser { return r.verdict }
         if r.domain == KcAdmin && !has_admin {
             admin = r.verdict
             has_admin = true

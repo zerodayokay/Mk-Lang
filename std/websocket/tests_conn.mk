@@ -62,9 +62,7 @@ ReadN(c: &net.Conn, io: Io, buf: mut []u8, n: int): net.Error!void {
     var got := 0
     for got < n {
         k := try c.Read(io, mut buf[got..n])
-        if k == 0 {
-            fail net.Reset
-        }
+        if k == 0 { fail net.Reset }
         got += k
     }
 }
@@ -86,9 +84,7 @@ Filled(a: &Arena, n: int): OutOfMemory![]u8 from a {
 // IsPattern reports whether b is Pattern's first b.Len() bytes.
 IsPattern(b: []u8): bool {
     for i in 0..b.Len() {
-        if b[i] != Pattern(i) {
-            return false
-        }
+        if b[i] != Pattern(i) { return false }
     }
     return true
 }
@@ -512,9 +508,11 @@ test "pings beyond pending_pongs while another task holds the write lock fail th
     ping: [6]u8 = [0x89, 0x80, 0, 0, 0, 0]
     text: [7]u8 = [0x81, 0x81, 0, 0, 0, 0, 0x41]
     hv := sv.box.Ref()
-    try hv.wl.Acquire(io, 1)
-    try peer.WriteAll(io, &ping)
-    try peer.WriteAll(io, &text)
+    try {
+        hv.wl.Acquire(io, 1)
+        peer.WriteAll(io, &ping)
+        peer.WriteAll(io, &text)
+    }
     m := try sv.Recv(sys.arena, io)
     Assert(SameBytes(m.data, "A".AsBytes()))
     hv.wl.Release(1)
@@ -605,9 +603,7 @@ RawServer(l: &net.Listener, io: Io, reply: str) {
             return
         }
         n += k
-        if HeadEnd(buf[0..n], 0).IsSome() {
-            break
-        }
+        if HeadEnd(buf[0..n], 0).IsSome() { break }
     }
     head := buf[0..n]
     if reply.Len() > 0 {
@@ -763,9 +759,7 @@ SilentServer(l: &net.Listener, io: Io) {
     var buf: [2048]u8 = [0; 2048]
     for {
         k := c.Read(io, mut buf) else break
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
     }
     c.Abandon()
 }

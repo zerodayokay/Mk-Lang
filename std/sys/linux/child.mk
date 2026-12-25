@@ -62,9 +62,7 @@ export Pipe(): OsResult {
     var fds: [2]i32 = [0, 0]
     unsafe "system call; fds holds the two descriptors" {
         r := Syscall(Nrs().pipe2, raw.Addr(raw.DataMut(mut fds)), OCloExec, 0, 0, 0, 0)
-        if IsErr(r) {
-            return FailCall(i64(-r))
-        }
+        if IsErr(r) { return FailCall(i64(-r)) }
     }
     return OsResult(value: i64(fds[0]), err: core.SysErr.None, os: i64(fds[1]))
 }
@@ -90,9 +88,7 @@ ProcFdPath(fd: uint, b: mut [40]u8) {
         digits[n] = Trunc[u8](48 + v % 10)
         n += 1
         v /= 10
-        if v == 0 {
-            break
-        }
+        if v == 0 { break }
     }
     for i in 0..n {
         b[p.Len() + i] = digits[n - 1 - i]
@@ -127,9 +123,7 @@ OpenPipeAgain(fd: uint, write: bool): int {
 PipeReopens(fd: uint): bool {
     // Edge: a cache; every racing asker stores the same answer.
     s := PipeFdOpen.state.Load()
-    if s != 0 {
-        return s == 1
-    }
+    if s != 0 { return s == 1 }
     d := OpenPipeAgain(fd, false)
     ok := d >= 0
     if ok {
@@ -149,17 +143,11 @@ PipeReopens(fd: uint): bool {
 /// leaves it blocking and unregistered, a pool end. O(1) system calls (the
 /// first call also opens and closes the pipe once); allocates nothing.
 export PipeAttach(fd: uint): bool {
-    if IsUring() {
-        return true
-    }
-    if !PipeReopens(fd) {
-        return false
-    }
+    if IsUring() { return true }
+    if !PipeReopens(fd) { return false }
     unsafe "system calls that pass only values and a descriptor" {
         nb := Syscall(Nrs().fcntl, fd, FSetFl, ONonBlock, 0, 0, 0)
-        if IsErr(nb) {
-            return false
-        }
+        if IsErr(nb) { return false }
         if !EpollAdd(fd) {
             _ = Syscall(Nrs().fcntl, fd, FSetFl, 0, 0, 0, 0)
             return false
@@ -180,24 +168,18 @@ export PipeAttach(fd: uint): bool {
 /// child's write to it fails with EPIPE either way). Errors: the OS's (the
 /// open or the fcntl). O(1) system calls; allocates nothing.
 export PipeLend(fd: uint): OsResult {
-    if IsUring() {
-        return OsResult(value: Trunc[i64](fd), err: core.SysErr.None, os: 0)
-    }
+    if IsUring() { return OsResult(value: Trunc[i64](fd), err: core.SysErr.None, os: 0) }
     var write := false
     unsafe "a system call that passes only values and a descriptor" {
         fl := Syscall(Nrs().fcntl, fd, FGetFl, 0, 0, 0, 0)
-        if IsErr(fl) {
-            return Result(fl)
-        }
+        if IsErr(fl) { return Result(fl) }
         write = (fl & 3) == 1
     }
     d := OpenPipeAgain(fd, write)
     if d == -Trunc[int](Enxio) && write {
         return OsResult(value: Trunc[i64](fd), err: core.SysErr.None, os: 0)
     }
-    if IsErr(d) {
-        return Result(d)
-    }
+    if IsErr(d) { return Result(d) }
     unsafe "a system call that passes only values and a descriptor" {
         c := Syscall(Nrs().fcntl, Trunc[uint](d), FSetFl, 0, 0, 0, 0)
         if IsErr(c) {
@@ -212,9 +194,7 @@ export PipeLend(fd: uint): OsResult {
 // its first '=' (an entry with none is all name).
 NameLen(e: []u8): int {
     for i, b in e {
-        if b == 0x3D {
-            return i
-        }
+        if b == 0x3D { return i }
     }
     return e.Len()
 }
@@ -237,9 +217,7 @@ Overridden(p: *u8, env: []str): bool {
                 same = false
             }
         }
-        if same {
-            return true
-        }
+        if same { return true }
     }
     return false
 }
@@ -261,9 +239,7 @@ Shadowed(env: []str, i: int): bool {
                     break
                 }
             }
-            if same {
-                return true
-            }
+            if same { return true }
         }
         j += 1
     }
@@ -290,45 +266,33 @@ Shadowed(env: []str, i: int): bool {
 /// it maps are given back before it returns.
 export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnReq, src: [3]uint, pty: uint,
     named: []uint, reopen: u64): OsResult {
-    if args.Len() == 0 || args[0].Len() == 0 {
-        return FailWith(core.SysErr.InvalidPath)
-    }
-    if named.Len() > PassMax {
-        return FailWith(core.SysErr.Other)
-    }
+    if args.Len() == 0 || args[0].Len() == 0 { return FailWith(core.SysErr.InvalidPath) }
+    if named.Len() > PassMax { return FailWith(core.SysErr.Other) }
     // The named handles' sources (4 bytes each, after 4 of alignment), and
     // MK_HANDLES=3,4,...: 11 bytes, then at most two digits and a comma per
     // handle (PassMax keeps each below 100), then the NUL.
     var strbytes := dir.Len() + 1 + 4 + named.Len() * 4 + 12 + named.Len() * 3
     for a in args {
         for b in a.AsBytes() {
-            if b == 0 {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
         }
         strbytes += a.Len() + 1
     }
     for e in env {
         for b in e.AsBytes() {
-            if b == 0 {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
         }
         strbytes += e.Len() + 1
     }
     for b in dir.AsBytes() {
-        if b == 0 {
-            return FailWith(core.SysErr.InvalidPath)
-        }
+        if b == 0 { return FailWith(core.SysErr.InvalidPath) }
     }
     for i in 0..3 {
         if s.stdio[i] > core.IoStdJoin || (s.stdio[i] == core.IoStdJoin && i != 2) {
             return FailWith(core.SysErr.Other)
         }
     }
-    if s.env_mode > core.IoEnvExtend {
-        return FailWith(core.SysErr.Other)
-    }
+    if s.env_mode > core.IoEnvExtend { return FailWith(core.SysErr.Other) }
     var envc := 0
     var argc := 0
     if !raw.IsNull(sp) {
@@ -379,9 +343,7 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
         }
         if s.env_mode != core.IoEnvInherit {
             for i, e in env {
-                if Shadowed(env, i) {
-                    continue
-                }
+                if Shadowed(env, i) { continue }
                 Put64(envp, k * 8, u64(raw.Addr(raw.Offset(pg, at))))
                 raw.Copy(raw.Offset(pg, at), raw.StrData(e), e.Len())
                 at += e.Len() + 1
@@ -513,9 +475,7 @@ SpawnExIn(
             } else if mode == core.IoStdNull || mode == core.IoStdPipe {
                 r = ChildStream(i, mode, mut own[i], mut mine[i])
             }
-            if r.err != core.SysErr.None {
-                break
-            }
+            if r.err != core.SysErr.None { break }
             req[i] = own[i]
         }
     }
@@ -679,18 +639,14 @@ ChildMainEx(rq: *u8) {
 /// group's. A child or group already gone (ESRCH) is success.
 /// O(1): one system call; allocates nothing.
 export ChildSignal(h: uint, group: bool, pid: i64, job: uint, sig: u32): OsResult {
-    if sig == 0 || sig > 64 || (group && pid <= 0) {
-        return FailWith(core.SysErr.Other)
-    }
+    if sig == 0 || sig > 64 || (group && pid <= 0) { return FailWith(core.SysErr.Other) }
     unsafe "a system call that passes no memory, only values and handles" {
         r := if group {
             Syscall(Nrs().kill, Trunc[uint](-pid), uint(sig), 0, 0, 0, 0)
         } else {
             Syscall(Nrs().pidfd_send_signal, h, uint(sig), 0, 0, 0, 0)
         }
-        if IsErr(r) && r != Esrch {
-            return FailCall(i64(-r))
-        }
+        if IsErr(r) && r != Esrch { return FailCall(i64(-r)) }
     }
     return Ok(0)
 }
@@ -712,9 +668,7 @@ export TryReap(h: uint): bool {
                 0,
                 0,
             )
-            if r == -4 {
-                continue
-            }
+            if r == -4 { continue }
             return IsErr(r) || Get32(raw.PtrCast[u64, u8](raw.Data(&si)), 16) != 0
         }
     }
@@ -723,18 +677,14 @@ export TryReap(h: uint): bool {
 // WinSize writes cols and rows to fd's terminal (TIOCSWINSZ); Other when
 // either is outside 1 to 65,535.
 WinSize(fd: uint, cols: int, rows: int): OsResult {
-    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 {
-        return FailWith(core.SysErr.Other)
-    }
+    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 { return FailWith(core.SysErr.Other) }
     var ws: [1]u64 = [0]
     unsafe "system call; ws holds a struct winsize: rows, columns, then two unused u16" {
         q := raw.PtrCast[u64, u8](raw.DataMut(mut ws))
         Put16(q, 0, Trunc[u16](rows))
         Put16(q, 2, Trunc[u16](cols))
         r := Syscall(Nrs().ioctl, fd, Tiocswinsz, raw.Addr(q), 0, 0, 0)
-        if IsErr(r) {
-            return FailCall(i64(-r))
-        }
+        if IsErr(r) { return FailCall(i64(-r)) }
     }
     return Ok(0)
 }
@@ -745,15 +695,11 @@ WinSize(fd: uint, cols: int, rows: int): OsResult {
 /// without devpts is the OS's error (ENOENT: NotFound).
 /// O(1): three system calls; the master is closed on every failure.
 export PtyOpen(cols: int, rows: int, w: mut core.IoWords): OsResult {
-    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 {
-        return FailWith(core.SysErr.Other)
-    }
+    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 { return FailWith(core.SysErr.Other) }
     unsafe "system calls; the path is a NUL-terminated constant, z an int in this frame" {
         fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.StrData("/dev/ptmx\u{0}")), ORdWr | ONoCtty | OCloExec, 0,
             0, 0)
-        if IsErr(fd) {
-            return FailCall(i64(-fd))
-        }
+        if IsErr(fd) { return FailCall(i64(-fd)) }
         var z: u32 = 0
         u := Syscall(Nrs().ioctl, Trunc[uint](fd), Tiocsptlck, raw.Addr(raw.OfMut(mut z)), 0, 0, 0)
         if IsErr(u) {
@@ -806,9 +752,7 @@ export TermOpen(): OsResult {
         fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.StrData("/dev/tty\u{0}")), ORdWr | ONoCtty | OCloExec, 0, 0,
             0)
         if IsErr(fd) {
-            if i64(fd) == -Enxio {
-                return OsResult(value: 0, err: core.SysErr.NotFound, os: Enxio)
-            }
+            if i64(fd) == -Enxio { return OsResult(value: 0, err: core.SysErr.NotFound, os: Enxio) }
             return FailCall(i64(-fd))
         }
         // OpReady waits for the terminal on epoll's edges.
@@ -837,15 +781,11 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
     unsafe "system calls; t holds a struct termios" {
         q := raw.PtrCast[u64, u8](raw.DataMut(mut t))
         g := Syscall(Nrs().ioctl, h, Tcgets, raw.Addr(q), 0, 0, 0)
-        if IsErr(g) {
-            return FailCall(i64(-g))
-        }
+        if IsErr(g) { return FailCall(i64(-g)) }
         for i in 0..TermiosBytes {
             old[i] = raw.Read(raw.Offset(q, i))
         }
-        if mode == core.IoTermGet {
-            return Ok(i64(TermiosBytes))
-        }
+        if mode == core.IoTermGet { return Ok(i64(TermiosBytes)) }
         if mode == core.IoTermSaved {
             for i in 0..TermiosBytes {
                 raw.Write(raw.Offset(q, i), saved[i])
@@ -866,9 +806,7 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
             Put32(q, 0, Get32(q, 0) | 0x100)
         }
         s := Syscall(Nrs().ioctl, h, Tcsets, raw.Addr(q), 0, 0, 0)
-        if IsErr(s) {
-            return FailCall(i64(-s))
-        }
+        if IsErr(s) { return FailCall(i64(-s)) }
     }
     return Ok(i64(TermiosBytes))
 }
@@ -878,9 +816,7 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
 /// when none is there. Windows answers console records instead.
 /// O(1): two system calls; allocates nothing.
 export TermRecords(h: uint, out: mut []u8): OsResult {
-    if out.Len() == 0 {
-        return Ok(0)
-    }
+    if out.Len() == 0 { return Ok(0) }
     var pfd: [1]u64 = [0]
     var ts: [2]u64 = [0, 0]
     unsafe "system calls; pfd is a struct pollfd, ts a zero timespec, out the caller's" {
@@ -889,26 +825,16 @@ export TermRecords(h: uint, out: mut []u8): OsResult {
         Put16(q, 4, 1)
         for {
             r := Syscall(Nrs().ppoll, raw.Addr(q), 1, raw.Addr(raw.Data(&ts)), 0, 8, 0)
-            if r == -4 {
-                continue
-            }
-            if IsErr(r) {
-                return FailCall(i64(-r))
-            }
-            if r == 0 {
-                return Ok(0)
-            }
+            if r == -4 { continue }
+            if IsErr(r) { return FailCall(i64(-r)) }
+            if r == 0 { return Ok(0) }
             break
         }
         for {
             n := Syscall(Nrs().read, h, raw.Addr(raw.DataMut(out)), Trunc[uint](out.Len()), 0, 0, 0)
-            if n == -4 {
-                continue
-            }
+            if n == -4 { continue }
             // A terminal whose other side is gone reads EIO: the end.
-            if n == -5 {
-                return Ok(0)
-            }
+            if n == -5 { return Ok(0) }
             return ResultCall(n)
         }
     }
@@ -958,9 +884,7 @@ export ReapSetWait(set: uint, tags: mut []u64): OsResult {
     if max > tags.Len() {
         max = tags.Len()
     }
-    if max < 1 {
-        return Fail(22)
-    }
+    if max < 1 { return Fail(22) }
     unsafe "system call; events holds max epoll_events of the target's layout" {
         evp := raw.PtrCast[u64, u8](raw.DataMut(mut events))
         forever: i64 = -1
@@ -974,12 +898,8 @@ export ReapSetWait(set: uint, tags: mut []u64): OsResult {
                 0,
                 8,
             )
-            if r == -4 {
-                continue
-            }
-            if IsErr(r) {
-                return Fail(i64(-r))
-            }
+            if r == -4 { continue }
+            if IsErr(r) { return Fail(i64(-r)) }
             for k in 0..r {
                 tags[k] = Get64(evp, k * EvBytes() + EvData())
             }

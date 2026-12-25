@@ -54,9 +54,7 @@ DriveMuxConn(client: &Client, sl: &MuxSlot, io: Io, gen_: u64) {
 /// HTTP/2 connection and one per HTTP/3 connection. WaitDriving
 /// synchronizes startup with requests.
 export Client.Drive(&self, io: Io): Canceled!void {
-    if !self.drive_active.Cas(0, 1) {
-        return
-    }
+    if !self.drive_active.Cas(0, 1) { return }
     self.drive_ready.NotifyAll()
     self.drive_ready.NotifyOne()
     defer {

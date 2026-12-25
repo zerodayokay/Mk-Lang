@@ -59,16 +59,10 @@ import std.rt
 /// read after the copy returns its error with dst fully written.
 export Copy(io: Io, src: str, dst: str): Error!i64 {
     st := try Stat(io, src)
-    if st.kind == Kind.Dir {
-        fail IsDirectory
-    }
-    if st.kind != Kind.File {
-        fail Unsupported
-    }
+    if st.kind == Kind.Dir { fail IsDirectory }
+    if st.kind != Kind.File { fail Unsupported }
     r := rt.CopyFile(io, src.AsBytes(), dst.AsBytes())
-    if r.err == core.SysErr.Unsupported {
-        return try CopyThrough(io, src, dst)
-    }
+    if r.err == core.SysErr.Unsupported { return try CopyThrough(io, src, dst) }
     return try Check(r)
 }
 
@@ -89,9 +83,7 @@ const CopyOut: Options = Options(
 // is opened (the same-file rule as far as a path shows it). 16 KiB a read, on
 // the frame; both files are released on every path.
 CopyThrough(io: Io, src: str, dst: str): Error!i64 {
-    if src == dst {
-        fail Denied
-    }
+    if src == dst { fail Denied }
     var from := try Open(io, src)
     var to := OpenWith(io, dst, CopyOut) else e {
         from.Abandon()
@@ -105,9 +97,7 @@ CopyThrough(io: Io, src: str, dst: str): Error!i64 {
             to.Abandon()
             fail e
         }
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         to.WriteAll(io, buf[0..n]) else e {
             from.Abandon()
             to.Abandon()

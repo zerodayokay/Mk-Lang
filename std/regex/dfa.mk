@@ -142,9 +142,11 @@ BuildDfa(
     try b.Classes(mut cls)
     m := insts.Len()
     for _ in 0..m {
-        try b.sparse.Push(0)
-        try b.dense.Push(0)
-        try b.mark.Push(0)
+        try {
+            b.sparse.Push(0)
+            b.dense.Push(0)
+            b.mark.Push(0)
+        }
     }
     for _ in 0..2 * max {
         try b.table.Push(0)
@@ -250,13 +252,9 @@ DBuild.Lookup(mut self, flags: u8): OutOfMemory!u32 {
     var i := Cast[int](h ^ (h >> 15)) & mask
     for {
         v := self.table[i]
-        if v == 0 {
-            break
-        }
+        if v == 0 { break }
         s := Cast[int](v) - 1
-        if self.Same(s, flags) {
-            return Trunc[u32](s * self.stride)
-        }
+        if self.Same(s, flags) { return Trunc[u32](s * self.stride) }
         i = (i + 1) & mask
     }
     s := self.states.Len()
@@ -275,13 +273,9 @@ DBuild.Lookup(mut self, flags: u8): OutOfMemory!u32 {
 
 DBuild.Same(&self, s: int, flags: u8): bool {
     st := self.states[s]
-    if st.flags != flags || st.n != self.kern.Len() {
-        return false
-    }
+    if st.flags != flags || st.n != self.kern.Len() { return false }
     for j in 0..st.n {
-        if self.pool[st.off + j] != self.kern[j] {
-            return false
-        }
+        if self.pool[st.off + j] != self.kern[j] { return false }
     }
     return true
 }
@@ -304,21 +298,15 @@ DBuild.Row(mut self, k: int): OutOfMemory!void {
     for sg in 0..9 {
         var have := false
         for c in 0..self.stride {
-            if Cast[int](self.sigs[c]) != sg {
-                continue
-            }
+            if Cast[int](self.sigs[c]) != sg { continue }
             if !have {
                 try self.Closure(k, c)
                 have = true
             }
-            if self.over {
-                return
-            }
+            if self.over { return }
             e := try self.Step(k, c)
             self.trans[base + c] = e
-            if self.over {
-                return
-            }
+            if self.over { return }
         }
     }
 }
@@ -327,9 +315,7 @@ DBuild.Row(mut self, k: int): OutOfMemory!void {
 // can see of its bytes (\n, a word byte, a continuation byte), or 8 for
 // the end of the text.
 DBuild.Sig(&self, c: int): u8 {
-    if c == self.nclass {
-        return 8
-    }
+    if c == self.nclass { return 8 }
     b := self.reps[c]
     s: u8 = if b == b'\n' { 1 } else if Word(b) { 2 } else { 0 }
     return if b & 0xC0 == 0x80 { s | 4 } else { s }
@@ -361,9 +347,7 @@ DBuild.Closure(mut self, k: int, c: int): OutOfMemory!void {
         op := self.insts[Cast[int](pc)].op
         if op == OpByte || op == OpSparse || op == OpMatch {
             try self.live.Push(pc)
-            if op == OpMatch && !self.rev {
-                return
-            }
+            if op == OpMatch && !self.rev { return }
         }
     }
 }
@@ -386,9 +370,7 @@ DBuild.Step(mut self, k: int, c: int): OutOfMemory!u32 {
             matched = true
             continue
         }
-        if eot {
-            continue
-        }
+        if eot { continue }
         if ins.op == OpByte {
             if b >= ins.lo && b <= ins.hi {
                 try self.Keep(ins.x)
@@ -397,9 +379,7 @@ DBuild.Step(mut self, k: int, c: int): OutOfMemory!u32 {
             f := Cast[int](ins.x)
             for e in f..f + Cast[int](ins.y) {
                 ed := self.edges[e]
-                if b < ed.lo {
-                    break
-                }
+                if b < ed.lo { break }
                 if b <= ed.hi {
                     try self.Keep(ed.next)
                     break
@@ -408,17 +388,13 @@ DBuild.Step(mut self, k: int, c: int): OutOfMemory!u32 {
         }
     }
     cell: u32 = if matched { DfaMatch } else { 0 }
-    if eot {
-        return cell
-    }
+    if eot { return cell }
     var f: u8 = if b == b'\n' { CLine } else if Word(b) { CWord } else { 0 }
     if matched && !self.rev || st.flags & CMatched != 0 {
         f = f | CMatched
     }
     f = f & self.need
-    if self.kern.Len() == 0 && (f & CMatched != 0 || self.anchor) {
-        return cell
-    }
+    if self.kern.Len() == 0 && (f & CMatched != 0 || self.anchor) { return cell }
     next := try self.Lookup(f)
     return cell | next
 }
@@ -426,9 +402,7 @@ DBuild.Step(mut self, k: int, c: int): OutOfMemory!u32 {
 // Keep adds pc to the next kernel unless it is there.
 DBuild.Keep(mut self, pc: u32): OutOfMemory!void {
     i := Cast[int](pc)
-    if self.mark[i] == self.stamp {
-        return
-    }
+    if self.mark[i] == self.stamp { return }
     self.mark[i] = self.stamp
     try self.kern.Push(pc)
 }
@@ -443,9 +417,7 @@ DBuild.Close(mut self, pc0: u32, flags: u8, b: u8, eot: bool): OutOfMemory!void 
         var pc := Cast[int](top)
         for {
             i := Cast[int](self.sparse[pc])
-            if i < self.vn && Cast[int](self.dense[i]) == pc {
-                break
-            }
+            if i < self.vn && Cast[int](self.dense[i]) == pc { break }
             self.sparse[pc] = Trunc[u32](self.vn)
             self.dense[self.vn] = Trunc[u32](pc)
             self.vn += 1
@@ -473,42 +445,26 @@ DBuild.Close(mut self, pc0: u32, flags: u8, b: u8, eot: bool): OutOfMemory!void 
 // Truth decides assertion kind between the context flags and the next
 // byte b (eot: the end of the text), as pike.mk's Holds does on the text.
 Truth(kind: u8, flags: u8, b: u8, eot: bool): bool {
-    if kind == ABeginText {
-        return flags & CBegin != 0
-    }
-    if kind == AEndText {
-        return eot
-    }
-    if kind == ABeginLine {
-        return flags & (CBegin | CLine) != 0
-    }
-    if kind == AEndLine {
-        return eot || b == b'\n'
-    }
+    if kind == ABeginText { return flags & CBegin != 0 }
+    if kind == AEndText { return eot }
+    if kind == ABeginLine { return flags & (CBegin | CLine) != 0 }
+    if kind == AEndLine { return eot || b == b'\n' }
     before := flags & CWord != 0
     after := !eot && Word(b)
-    if kind == AWord {
-        return before != after
-    }
+    if kind == AWord { return before != after }
     return before == after
 }
 
 // Ctx is the start context of a scan at pos of s: 0 at the start of the
 // text, 1 after \n, 2 after a word byte, 3 otherwise.
 Ctx(s: []u8, pos: int): int {
-    if pos == 0 {
-        return 0
-    }
+    if pos == 0 { return 0 }
     return CtxOf(s[pos - 1])
 }
 
 CtxOf(c: u8): int {
-    if c == b'\n' {
-        return 1
-    }
-    if Word(c) {
-        return 2
-    }
+    if c == b'\n' { return 1 }
+    if Word(c) { return 2 }
     return 3
 }
 
@@ -521,13 +477,9 @@ Scan(d: &Dfa, s: str, pos: int, earliest: bool, pre: str, pair: PrePair, alts: [
     b := s.AsBytes()
     cls := d.cls
     trans := d.trans
-    if cls.Len() != 256 {
-        return -1
-    }
+    if cls.Len() != 256 { return -1 }
     var st := d.starts[Ctx(b, pos)]
-    if st == 0 {
-        return -1
-    }
+    if st == 0 { return -1 }
     n := b.Len()
     same := d.starts[0] == d.starts[1] && d.starts[0] == d.starts[2] && d.starts[0] == d.starts[3]
     var end := -1
@@ -553,14 +505,10 @@ Scan(d: &Dfa, s: str, pos: int, earliest: bool, pre: str, pair: PrePair, alts: [
             e := trans[Cast[int](st) +% Cast[int](cls[Cast[int](b[i])])]
             if e & DfaMatch != 0 {
                 end = i
-                if earliest {
-                    return end
-                }
+                if earliest { return end }
             }
             st = e & DfaNext
-            if st == 0 {
-                return end
-            }
+            if st == 0 { return end }
             i = i +% 1
         }
     } else if alts.Len() > 0 {
@@ -569,46 +517,32 @@ Scan(d: &Dfa, s: str, pos: int, earliest: bool, pre: str, pair: PrePair, alts: [
         for i < n {
             if st <= d.top && i +% lim <= n {
                 i = FindPreAlt(b, alt, i)
-                if i >= n {
-                    return end
-                }
+                if i >= n { return end }
                 st = if same { d.starts[0] } else { d.starts[Ctx(b, i)] }
             }
             e := trans[Cast[int](st) +% Cast[int](cls[Cast[int](b[i])])]
             if e & DfaMatch != 0 {
                 end = i
-                if earliest {
-                    return end
-                }
+                if earliest { return end }
             }
             st = e & DfaNext
-            if st == 0 {
-                return end
-            }
+            if st == 0 { return end }
             i = i +% 1
         }
     } else {
-        if n - pos >= 512 {
-            return kernel.RegexDfaScan(b, pos, cls, trans, st, d.eot, earliest)
-        }
+        if n - pos >= 512 { return kernel.RegexDfaScan(b, pos, cls, trans, st, d.eot, earliest) }
         for i < n {
             e := trans[Cast[int](st) +% Cast[int](cls[Cast[int](b[i])])]
             if e & DfaMatch != 0 {
                 end = i
-                if earliest {
-                    return end
-                }
+                if earliest { return end }
             }
             st = e & DfaNext
-            if st == 0 {
-                return end
-            }
+            if st == 0 { return end }
             i = i +% 1
         }
     }
-    if trans[Cast[int](st) +% Cast[int](d.eot)] & DfaMatch != 0 {
-        return n
-    }
+    if trans[Cast[int](st) +% Cast[int](d.eot)] & DfaMatch != 0 { return n }
     return end
 }
 
@@ -620,9 +554,7 @@ Scan(d: &Dfa, s: str, pos: int, earliest: bool, pre: str, pair: PrePair, alts: [
 ScanRev(d: &Dfa, s: []u8, pos: int, end: int): int {
     cls := d.cls
     trans := d.trans
-    if cls.Len() != 256 {
-        return -1
-    }
+    if cls.Len() != 256 { return -1 }
     n := s.Len()
     c := if end < n { CtxOf(s[end]) } else { 0 }
     var st := d.starts[c]
@@ -634,9 +566,7 @@ ScanRev(d: &Dfa, s: []u8, pos: int, end: int): int {
             start = i
         }
         st = e & DfaNext
-        if st == 0 {
-            return start
-        }
+        if st == 0 { return start }
         i = i -% 1
     }
     e: u32 = if pos == 0 {
@@ -644,8 +574,6 @@ ScanRev(d: &Dfa, s: []u8, pos: int, end: int): int {
     } else {
         trans[Cast[int](st) +% Cast[int](cls[Cast[int](s[pos -% 1])])]
     }
-    if e & DfaMatch != 0 {
-        return pos
-    }
+    if e & DfaMatch != 0 { return pos }
     return start
 }

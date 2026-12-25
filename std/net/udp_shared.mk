@@ -94,13 +94,9 @@ export SharedDatagram.TryRecv(&self, io: Io, buf: mut []u8): Error!?(n: int, pee
     defer g.Unlock()
     var from := Zero[core.IoAddr]()
     r := task.NativeTryRecvFrom(io, self.h, buf, mut from)
-    if r.err == core.SysErr.None && r.value == -1 {
-        return none
-    }
+    if r.err == core.SysErr.None && r.value == -1 { return none }
     n := try CheckCount(r, buf.Len())
-    if !PeerZoneOk(&from, self.zone) {
-        fail InvalidAddress
-    }
+    if !PeerZoneOk(&from, self.zone) { fail InvalidAddress }
     return some((n, peer: Unmapped(Addr(ip: from.ip, port: from.port, v6: from.v6))))
 }
 

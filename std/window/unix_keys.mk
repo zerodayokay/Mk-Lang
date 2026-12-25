@@ -6,18 +6,10 @@
 import std.raw
 
 UnixKeyCode(code: i32): Key {
-    if code >= 65 && code <= 90 {
-        return KeyFromCode(int(code - 65) + 1)
-    }
-    if code >= 48 && code <= 57 {
-        return KeyFromCode(int(code - 48) + 27)
-    }
-    if code >= 290 && code <= 301 {
-        return KeyFromCode(int(code - 290) + 54)
-    }
-    if code >= 320 && code <= 329 {
-        return KeyFromCode(int(code - 320) + 86)
-    }
+    if code >= 65 && code <= 90 { return KeyFromCode(int(code - 65) + 1) }
+    if code >= 48 && code <= 57 { return KeyFromCode(int(code - 48) + 27) }
+    if code >= 290 && code <= 301 { return KeyFromCode(int(code - 290) + 54) }
+    if code >= 320 && code <= 329 { return KeyFromCode(int(code - 320) + 86) }
     match code {
         32 { return Key.Space }
         39 { return Key.Quote }
@@ -72,18 +64,12 @@ UnixKeyCode(code: i32): Key {
 }
 
 UnixKeyLayout(key: Key, code: i32, scancode: i32): Key {
-    if code >= 256 || (code == -1 && scancode < 0) {
-        return key
-    }
+    if code >= 256 || (code == -1 && scancode < 0) { return key }
     unsafe "glfwGetKeyName returns a NUL-terminated name valid on the owner until the next event poll" {
         p := (*Glfw()).get_key_name(code, scancode)
-        if raw.IsNull(p) {
-            return key
-        }
+        if raw.IsNull(p) { return key }
         c := raw.Read(p)
-        if c >= 0x80 || raw.Read(raw.Offset(p, 1)) != 0 {
-            return Key.Unknown
-        }
+        if c >= 0x80 || raw.Read(raw.Offset(p, 1)) != 0 { return Key.Unknown }
         upper := if c >= b'a' && c <= b'z' { c - 32 } else { c }
         return UnixKeyCode(i32(upper))
     }

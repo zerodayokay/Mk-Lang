@@ -86,14 +86,10 @@ export UnwindFrames(pcs: mut []uint): int {
         trap := raw.Addr(TrapEntry())
         var leaf := false
         for _ in 0..WalkFrames {
-            if n >= pcs.Len() {
-                break
-            }
+            if n >= pcs.Len() { break }
             at := raw.Read(rip)
             s := raw.Read(rsp)
-            if at == 0 || s -% lo >= room {
-                break
-            }
+            if at == 0 || s -% lo >= room { break }
             var base: uint = 0
             e := RtlLookupFunctionEntry(at, raw.OfMut(mut base), raw.Null[u8]())
             resumed := trap != 0 && !raw.IsNull(e) && base +% uint(raw.Read(raw.PtrCast[
@@ -105,9 +101,7 @@ export UnwindFrames(pcs: mut []uint): int {
                 n += 1
             }
             if raw.IsNull(e) {
-                if !leaf {
-                    break
-                }
+                if !leaf { break }
                 leaf = false
                 raw.Write(rip, raw.Read(raw.FromAddr[uint](s)))
                 raw.Write(rsp, s +% 8)

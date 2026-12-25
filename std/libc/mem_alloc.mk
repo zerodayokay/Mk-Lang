@@ -50,9 +50,7 @@ PtrAt(a: uint): *u8 {
 Block(n: int): *u8 {
     p := rt.HeapAlloc(n + Head, Head)
     unsafe "p is null or a fresh block of n + Head bytes, 16-aligned" {
-        if raw.IsNull(p) {
-            return p
-        }
+        if raw.IsNull(p) { return p }
         raw.Write(raw.PtrCast[u8, int](p), n)
         return raw.Offset(p, Head)
     }
@@ -69,9 +67,7 @@ SizeOfBlock(p: *u8): int {
 /// room. malloc(0) gives a unique block. It never panics; it allocates
 /// n + 16 bytes from the process Heap.
 export extern malloc(n: uint): *u8 {
-    if n > MaxSize {
-        return raw.Null[u8]()
-    }
+    if n > MaxSize { return raw.Null[u8]() }
     return Block(Trunc[int](n))
 }
 
@@ -79,9 +75,7 @@ export extern malloc(n: uint): *u8 {
 /// overflows or the heap has no room. It zeroes the count * size bytes and
 /// allocates that many plus 16 from the process Heap.
 export extern calloc(count: uint, size: uint): *u8 {
-    if size != 0 && count > MaxSize / size {
-        return raw.Null[u8]()
-    }
+    if size != 0 && count > MaxSize / size { return raw.Null[u8]() }
     n := Trunc[int](count * size)
     p := Block(n)
     unsafe "p is null or holds n bytes" {
@@ -96,9 +90,7 @@ export extern calloc(count: uint, size: uint): *u8 {
 /// nothing.
 export extern free(p: *u8) {
     unsafe "p is null or came from Block and is live" {
-        if raw.IsNull(p) {
-            return
-        }
+        if raw.IsNull(p) { return }
         n := SizeOfBlock(p)
         rt.HeapFree(raw.Offset(p, -Head), n + Head, Head)
     }
@@ -110,9 +102,7 @@ export extern free(p: *u8) {
 /// glibc's malloc_usable_size: the bytes the block at p may hold, 0 for
 /// null. Here it is the size asked for. O(1); allocates nothing.
 export extern malloc_usable_size(p: *u8): uint {
-    if raw.IsNull(p) {
-        return 0
-    }
+    if raw.IsNull(p) { return 0 }
     return Trunc[uint](SizeOfBlock(p))
 }
 
@@ -126,12 +116,8 @@ export extern malloc_usable_size(p: *u8): uint {
 /// n + 16 bytes.
 export extern realloc(p: *u8, n: uint): *u8 {
     unsafe "p is null or came from Block and is live" {
-        if raw.IsNull(p) {
-            return malloc(n)
-        }
-        if n > MaxSize {
-            return raw.Null[u8]()
-        }
+        if raw.IsNull(p) { return malloc(n) }
+        if n > MaxSize { return raw.Null[u8]() }
         want := Trunc[int](n)
         old := SizeOfBlock(p)
         base := raw.Offset(p, -Head)
@@ -140,9 +126,7 @@ export extern realloc(p: *u8, n: uint): *u8 {
             return p
         }
         q := Block(want)
-        if raw.IsNull(q) {
-            return q
-        }
+        if raw.IsNull(q) { return q }
         keep := if want < old { want } else { old }
         raw.Copy(q, p, keep)
         rt.HeapFree(base, old + Head, Head)

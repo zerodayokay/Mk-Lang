@@ -92,9 +92,7 @@ KittyScan(k: KittyCount, alt: bool, alt_at: int, b: []u8, pops: bool): KittyCoun
     var from := 0
     for j in 0..b.Len() {
         ev := KittyStep(mut c, b[j])
-        if ev == 0 {
-            continue
-        }
+        if ev == 0 { continue }
         // The screen in force here: the alternate screen's state after the
         // bytes up to this one.
         s := AltScan(on, m, b[from..j + 1])
@@ -150,11 +148,9 @@ KittyStep(c: mut KittyCount, x: u8): int {
             c.n = -1
             return 0
         }
-    } else if st == 1 {
-        if x == b'[' {
-            c.at = 2
-            return 0
-        }
+    } else if st == 1 && x == b'[' {
+        c.at = 2
+        return 0
     }
     c.at = if x == 0x1B { 1 } else { 0 }
     return 0
@@ -179,9 +175,7 @@ KittyPopAll(io: Io, h: uint, n: int): core.IoResult {
     for left > 0 {
         k := if left > 16 { 16 } else { left }
         r := WriteAll(io, h, b[0..k * 4])
-        if r.err != core.SysErr.None {
-            return r
-        }
+        if r.err != core.SysErr.None { return r }
         left -= k
     }
     return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
@@ -193,12 +187,8 @@ KittyPopAll(io: Io, h: uint, n: int): core.IoResult {
 // CSI 27 ; mods ; code ~. none for any other CSI, which CsiFinal maps.
 // O(1); allocates nothing.
 Kitty(n: int, p: &Params, f: u8): ?Parsed {
-    if p.private != 0 {
-        return none
-    }
-    if p.second == 3 && p.count >= 2 && IsKeyFinal(f) {
-        return some(Dropped(n))
-    }
+    if p.private != 0 { return none }
+    if p.second == 3 && p.count >= 2 && IsKeyFinal(f) { return some(Dropped(n)) }
     if f == b'u' && p.count >= 1 {
         mods := if p.count >= 2 { ModsOf(p.v[1]) } else { NoMods }
         return some(KittyKey(n, p.v[0], mods))
@@ -254,9 +244,7 @@ KittyKey(n: int, code: int, mods: Mods): Parsed {
 // 57454), or a code past U+10FFFF (a saturated parameter, ParamMax,
 // among them).
 CharKey(n: int, code: int, mods: Mods): Parsed {
-    if c := KeypadChar(code) {
-        return KeyOf(n, Key.Char, c, mods)
-    }
+    if c := KeypadChar(code) { return KeyOf(n, Key.Char, c, mods) }
     if code < 0x20 || code == 0x7F || code >= 0xD800 && code <= 0xDFFF || code >= 57344 && code <= 57454 || code > 0x10_FFFF {
         return Dropped(n)
     }
@@ -266,9 +254,7 @@ CharKey(n: int, code: int, mods: Mods): Parsed {
 // KeypadChar is the character of a keypad key code (KP_0 57399 to
 // KP_SEPARATOR 57416, Enter aside), or none.
 KeypadChar(code: int): ?char {
-    if code >= 57399 && code <= 57408 {
-        return some(char(Trunc[u8](code - 57399) + b'0'))
-    }
+    if code >= 57399 && code <= 57408 { return some(char(Trunc[u8](code - 57399) + b'0')) }
     return match code {
         57409 { some('.') }
         57410 { some('/') }

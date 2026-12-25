@@ -276,12 +276,14 @@ test "SkipValue checks keys inside the value only while asked to" (sys: &System)
         }
         key := try sys.arena.Fmt("\"k{k}\"", (k))
         num := try sys.arena.Fmt("{k}", (k))
-        try t.Push(key)
-        try t.Push(":{")
-        try t.Push(key)
-        try t.Push(":")
-        try t.Push(num)
-        try t.Push("}")
+        try {
+            t.Push(key)
+            t.Push(":{")
+            t.Push(key)
+            t.Push(":")
+            t.Push(num)
+            t.Push("}")
+        }
     }
     at := t.Len() + 1
     try t.Push(",\"k\\u0035\":0}]")

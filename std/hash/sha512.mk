@@ -84,9 +84,7 @@ Sha512Round(a: u64, b: u64, c: u64, d: mut u64, e: u64, f: u64, g: u64, h: mut u
 // OpenSSL's generic code), then the rounds run unrolled by eight; unless
 // the kernel took the blocks.
 Sha512Blocks(h: mut [8]u64, data: []u8) {
-    if kernel.Sha512Blocks(h, data) {
-        return
-    }
+    if kernel.Sha512Blocks(h, data) { return }
     n := data.Len()
     var i := 0
     var w: [80]u64 = [0; 80]
@@ -143,9 +141,7 @@ export Sha512State.Bytes(mut self, data: []u8) {
     if self.n > 0 {
         i = CopyBytes(mut self.buf[self.n..128], data)
         self.n += i
-        if self.n < 128 {
-            return
-        }
+        if self.n < 128 { return }
         Sha512Blocks(mut self.h, &self.buf)
         self.n = 0
     }

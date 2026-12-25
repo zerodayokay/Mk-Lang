@@ -70,9 +70,7 @@ export QEncoder.BlockBound(&self, b: &FieldBlock): int {
 /// TooSmall(2) when out is shorter than 2 bytes. O(1); allocates nothing.
 export QEncoder.Start(&self, out: mut []u8): TooSmall!int {
     _ = self
-    if out.Len() < 2 {
-        fail TooSmall(need: 2)
-    }
+    if out.Len() < 2 { fail TooSmall(need: 2) }
     out[0] = 0x00
     out[1] = 0x00
     return 2
@@ -92,18 +90,14 @@ export QEncoder.Write(
     (index: idx, exact) := QStaticFind(name, value)
     if exact && !never_index {
         need := IntLen(idx, 6)
-        if out.Len() < need {
-            fail TooSmall(need)
-        }
+        if out.Len() < need { fail TooSmall(need) }
         return PutInt(out, idx, 6, 0xC0)
     }
     vc := StrCost(value, 7, self.huffman)
     if idx >= 0 {
         flags := if never_index { u8(0x70) } else { u8(0x50) }
         need := IntLen(idx, 4) + vc.len
-        if out.Len() < need {
-            fail TooSmall(need)
-        }
+        if out.Len() < need { fail TooSmall(need) }
         var o := PutInt(out, idx, 4, flags)
         o += PutStr(mut out[o..], value, 7, 0, vc)
         return o
@@ -111,9 +105,7 @@ export QEncoder.Write(
     flags := if never_index { u8(0x30) } else { u8(0x20) }
     nc := StrCost(name, 3, self.huffman)
     need := nc.len + vc.len
-    if out.Len() < need {
-        fail TooSmall(need)
-    }
+    if out.Len() < need { fail TooSmall(need) }
     var o := PutStr(out, name, 3, flags, nc)
     o += PutStr(mut out[o..], value, 7, 0, vc)
     return o
@@ -125,9 +117,7 @@ export QEncoder.Write(
 /// unchanged. O(Σ name + value); allocates nothing.
 export QEncoder.Encode[F: Field](&self, out: mut []u8, list: []F): TooSmall!int {
     need := self.Bound(list)
-    if out.Len() < need {
-        fail TooSmall(need)
-    }
+    if out.Len() < need { fail TooSmall(need) }
     var o := self.Start(out).Must()
     for f in &list {
         o += self.Write(mut out[o..], f.Name(), f.Value(), f.Sensitive()).Must()
@@ -141,9 +131,7 @@ export QEncoder.Encode[F: Field](&self, out: mut []u8, list: []F): TooSmall!int 
 /// unchanged. O(Σ name + value); allocates nothing.
 export QEncoder.EncodeBlock(&self, out: mut []u8, b: &FieldBlock): TooSmall!int {
     need := self.BlockBound(b)
-    if out.Len() < need {
-        fail TooSmall(need)
-    }
+    if out.Len() < need { fail TooSmall(need) }
     var o := self.Start(out).Must()
     for f in b.Iter() {
         o += self.Write(mut out[o..], f.name, f.value, f.sensitive).Must()

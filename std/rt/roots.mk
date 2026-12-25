@@ -117,9 +117,7 @@ SlabSlotAt(slab: *RootSlab, idx: int): *u64 {
 AllocRootSlab(cap: int): *RootSlab {
     bytes := SlabBytes(cap)
     mem := HeapAlloc(bytes, 8)
-    if raw.IsNull(mem) {
-        return raw.Null[RootSlab]()
-    }
+    if raw.IsNull(mem) { return raw.Null[RootSlab]() }
     unsafe "mem is a freshly HeapAlloc'd slab of bytes size" {
         raw.Fill(mem, 0, bytes)
         s := raw.PtrCast[u8, RootSlab](mem)
@@ -172,9 +170,7 @@ export RootScopeNew(slab_cap: int): *RootScopeState {
 /// RootScopeFree frees all slabs and the RootScopeState. Panics if Visit
 /// is active or live roots remain pushed.
 export RootScopeFree(st: *RootScopeState) {
-    if raw.IsNull(st) {
-        return
-    }
+    if raw.IsNull(st) { return }
     unsafe "st is owned exclusively by the closing RootScope" {
         if (*st).visiting != 0 {
             raw.Fail(8, "runtime.RootScope.Free: cannot free while Visit is active")
@@ -278,9 +274,7 @@ export RootScopePopSlot(st: *RootScopeState, slot: *u64) {
 /// insertion order, loading and storing each slot through RootWordLoad and
 /// RootWordStore so handles can be relocated in place.
 export RootScopeVisit(st: *RootScopeState, const visitor: fn(mut u64)) {
-    if raw.IsNull(st) {
-        return
-    }
+    if raw.IsNull(st) { return }
     unsafe "st belongs to the active RootScope" {
         if (*st).visiting != 0 {
             raw.Fail(8, "runtime.RootScope.Visit: re-entrant Visit")
@@ -296,9 +290,7 @@ export RootScopeVisit(st: *RootScopeState, const visitor: fn(mut u64)) {
                 visitor(mut w)
                 RootWordStore(slot, w)
             }
-            if n == 0 || raw.Same(s, (*st).cur) {
-                break
-            }
+            if n == 0 || raw.Same(s, (*st).cur) { break }
             s = (*s).next
         }
     }
@@ -307,9 +299,7 @@ export RootScopeVisit(st: *RootScopeState, const visitor: fn(mut u64)) {
 /// RootScopeLen reports the count of currently live rooted slots in st.
 /// O(1); allocates nothing.
 export RootScopeLen(st: *RootScopeState): int {
-    if raw.IsNull(st) {
-        return 0
-    }
+    if raw.IsNull(st) { return 0 }
     unsafe "st belongs to the active RootScope" {
         return (*st).total_len
     }
@@ -318,9 +308,7 @@ export RootScopeLen(st: *RootScopeState): int {
 /// RootScopeSlabs reports the number of allocated slabs held by st.
 /// O(1); allocates nothing.
 export RootScopeSlabs(st: *RootScopeState): int {
-    if raw.IsNull(st) {
-        return 0
-    }
+    if raw.IsNull(st) { return 0 }
     unsafe "st belongs to the active RootScope" {
         return (*st).slabs
     }

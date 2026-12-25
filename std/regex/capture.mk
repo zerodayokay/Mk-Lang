@@ -48,9 +48,7 @@ NewCaps(a: &Arena, re: &Regex, need: bool): OutOfMemory!Caps from a {
         best: List[int].New(a),
         ..zero
     )
-    if !need {
-        return c
-    }
+    if !need { return c }
     c.m = re.insts.Len()
     c.w = 2 * (re.groups + 1)
     for _ in 0..2 * c.m {
@@ -87,9 +85,7 @@ Caps.Run(mut self, re: &Regex, s: []u8, lo: int): OutOfMemory!bool {
     var pos := lo
     for {
         n := if q == 1 { self.n1 } else { self.n0 }
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         nq := 1 - q
         if nq == 0 {
             self.n0 = 0
@@ -109,9 +105,7 @@ Caps.Run(mut self, re: &Regex, s: []u8, lo: int): OutOfMemory!bool {
                 // Leftmost-first: a match cuts every lower thread.
                 break
             }
-            if pos >= s.Len() {
-                continue
-            }
+            if pos >= s.Len() { continue }
             c := s[pos]
             var next: u32 = NoHole
             if ins.op == OpByte {
@@ -122,9 +116,7 @@ Caps.Run(mut self, re: &Regex, s: []u8, lo: int): OutOfMemory!bool {
                 f := Cast[int](ins.x)
                 for e in f..f + Cast[int](ins.y) {
                     ed := edges[e]
-                    if c < ed.lo {
-                        break
-                    }
+                    if c < ed.lo { break }
                     if c <= ed.hi {
                         next = ed.next
                         break
@@ -138,9 +130,7 @@ Caps.Run(mut self, re: &Regex, s: []u8, lo: int): OutOfMemory!bool {
                 try self.Close(re, s, nq, next, pos + 1)
             }
         }
-        if pos >= s.Len() {
-            break
-        }
+        if pos >= s.Len() { break }
         pos += 1
         q = nq
     }
@@ -165,9 +155,7 @@ Caps.Close(mut self, re: &Regex, s: []u8, q: int, pc0: u32, pos: int): OutOfMemo
         for {
             n := if q == 1 { self.n1 } else { self.n0 }
             i := Cast[int](self.sparse[q * m + pc])
-            if i < n && Cast[int](self.dense[q * m + i]) == pc {
-                break
-            }
+            if i < n && Cast[int](self.dense[q * m + i]) == pc { break }
             self.sparse[q * m + pc] = Trunc[u32](n)
             self.dense[q * m + n] = Trunc[u32](pc)
             if q == 0 {
@@ -215,13 +203,9 @@ Caps.Close(mut self, re: &Regex, s: []u8, q: int, pc0: u32, pos: int): OutOfMemo
 
 // Got is group k's span in best, or none when it took no part.
 Caps.Got(&self, k: int): ?Match {
-    if k < 0 || 2 * k + 1 >= self.w {
-        return none
-    }
+    if k < 0 || 2 * k + 1 >= self.w { return none }
     lo := self.best[2 * k]
     hi := self.best[2 * k + 1]
-    if lo < 0 || hi < 0 {
-        return none
-    }
+    if lo < 0 || hi < 0 { return none }
     return some(Match(lo, hi))
 }

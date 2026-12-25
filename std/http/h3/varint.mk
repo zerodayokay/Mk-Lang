@@ -14,18 +14,10 @@ export const MaxVarint: u64 = 4_611_686_018_427_387_903
 /// Shortest encoded length in bytes (1, 2, 4 or 8) for v, or 0 if v exceeds
 /// MaxVarint (RFC 9000 16). O(1); allocates nothing.
 export VarintLen(v: u64): int {
-    if v <= 0x3f {
-        return 1
-    }
-    if v <= 0x3fff {
-        return 2
-    }
-    if v <= 0x3fff_ffff {
-        return 4
-    }
-    if v <= MaxVarint {
-        return 8
-    }
+    if v <= 0x3f { return 1 }
+    if v <= 0x3fff { return 2 }
+    if v <= 0x3fff_ffff { return 4 }
+    if v <= MaxVarint { return 8 }
     return 0
 }
 
@@ -34,14 +26,10 @@ export VarintLen(v: u64): int {
 /// incomplete (RFC 9000 16). Accepts non-minimal encodings. O(1); allocates
 /// nothing.
 export ReadVarint(b: []u8, at: int): ?(v: u64, n: int) {
-    if at < 0 || at >= b.Len() {
-        return none
-    }
+    if at < 0 || at >= b.Len() { return none }
     first := b[at]
     n := 1 << int(first >> 6)
-    if b.Len() - at < n {
-        return none
-    }
+    if b.Len() - at < n { return none }
     var v: u64 = u64(first & 0x3f)
     for i in 1..n {
         v = (v << 8) | u64(b[at + i])
@@ -54,9 +42,7 @@ export ReadVarint(b: []u8, at: int): ?(v: u64, n: int) {
 /// too short (RFC 9000 16). O(1); allocates nothing.
 export WriteVarint(out: mut []u8, v: u64): int {
     n := VarintLen(v)
-    if n == 0 || out.Len() < n {
-        return 0
-    }
+    if n == 0 || out.Len() < n { return 0 }
     match n {
         1 {
             out[0] = Trunc[u8](v)
@@ -94,8 +80,6 @@ export IsGrease(v: u64): bool {
 /// Returns the GREASE identifier 0x1f * n + 0x21 for n, or 0x21 if it would
 /// exceed MaxVarint. O(1); allocates nothing.
 export GreaseId(n: u64): u64 {
-    if n > (MaxVarint - 0x21) / 0x1f {
-        return 0x21
-    }
+    if n > (MaxVarint - 0x21) / 0x1f { return 0x21 }
     return 0x1f * n + 0x21
 }

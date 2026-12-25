@@ -111,9 +111,7 @@ export Response.Flush(mut self, io: Io, link: &Link): Error!void {
 Response.FlushH2(mut self, io: Io, target: H2FlushTarget): Error!void {
     if !self.fl.head {
         code := self.code
-        if code < 200 || code > 999 {
-            fail Status(code)
-        }
+        if code < 200 || code > 999 { fail Status(code) }
         bodyless := code == 204 || code == 304 || self.head
         hs := try BuildH2OutHeaders(self.arena, &self, true, 0)
         target.conn.Respond(io, target.stream, code, hs, bodyless) else e {
@@ -161,9 +159,7 @@ Response.FlushH2(mut self, io: Io, target: H2FlushTarget): Error!void {
 Response.FlushTo(mut self, io: Io, w: mut Writer): Error!void {
     if !self.fl.head {
         code := self.code
-        if code < 200 || code > 999 {
-            fail Status(code)
-        }
+        if code < 200 || code > 999 { fail Status(code) }
         bodyless := code == 204 || code == 304 || self.head
         self.fl.mode = if code == 204 || code == 304 { FlushNoBody } else if self.old { FlushClose } else { FlushChunked }
         if self.fl.mode == FlushClose {
@@ -193,13 +189,13 @@ Response.FlushHead(&self, w: mut Writer): WriteError!void {
         ) {
             continue
         }
-        if EqFold(h.name, "connection") && self.close {
-            continue
+        if EqFold(h.name, "connection") && self.close { continue }
+        try {
+            w.Str(h.name)
+            w.Str(": ")
+            w.Str(h.value)
+            w.Str("\r\n")
         }
-        try w.Str(h.name)
-        try w.Str(": ")
-        try w.Str(h.value)
-        try w.Str("\r\n")
     }
     if self.fl.mode == FlushChunked {
         try w.Str("Transfer-Encoding: chunked\r\n")
@@ -214,9 +210,7 @@ Response.FlushHead(&self, w: mut Writer): WriteError!void {
 // (the unsent part of the Body bytes, then of the Writer's), and with last
 // the last chunk. Nothing for a response with no body.
 Response.WriteUnsent(&self, w: mut Writer, last: bool): WriteError!void {
-    if self.fl.mode == FlushNoBody {
-        return
-    }
+    if self.fl.mode == FlushNoBody { return }
     // The Body bytes held now past those sent (all of them after a Body
     // that replaced the sent ones), then the Writer's
     // past those sent. Clamped, so neither slice can pass its end.

@@ -164,15 +164,11 @@ CountsFit(c: TriangleCounts, most: TriangleCounts): bool {
 
 ValidateBottomLevelDesc(d: &BottomLevelDesc): Invalid!void {
     n := d.geometries.Len()
-    if n < 1 || n > MaxGeometries {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if n < 1 || n > MaxGeometries { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
     var left := MaxPrimitives
     for i in 0..n {
         most := TriangleCounts(vertices: MaxVertices, indices: left * 3)
-        if !CountsFit(d.geometries[i], most) {
-            fail Invalid(misuse: Misuse.LimitExceeded, at: i)
-        }
+        if !CountsFit(d.geometries[i], most) { fail Invalid(misuse: Misuse.LimitExceeded, at: i) }
         left -= d.geometries[i].indices / 3
     }
 }
@@ -201,9 +197,7 @@ TopKind(d: &TopLevelDesc): AccelKind {
 
 Device.CheckRayQuery(&self): Error!void {
     try self.CheckAlive()
-    if !self.Features().ray_query {
-        fail Missing(feature: Feature.RayQuery)
-    }
+    if !self.Features().ray_query { fail Missing(feature: Feature.RayQuery) }
 }
 
 /// The memory a bottom level made with d takes, so a program can hold to a
@@ -379,9 +373,7 @@ Device.CloseAccel(mut self, slot: u32, gen_: u32, device: u32) {
         Panic("gpu: a handle closed with another device")
     }
     st := self.state.Mut()
-    if !st.accels.MarkUserClosed(slot, gen_) {
-        return
-    }
+    if !st.accels.MarkUserClosed(slot, gen_) { return }
     lu := st.accels.LastUse(slot)
     self.QueueOrRelease(DefAccel, slot, lu)
 }

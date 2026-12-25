@@ -18,9 +18,7 @@ export InputState.New(): InputState {
 
 // SetKeyBit updates the bit for key index c in keys[4].
 SetKeyBit(keys: mut [4]u64, c: int, down: bool) {
-    if c <= 0 || c >= 256 {
-        return
-    }
+    if c <= 0 || c >= 256 { return }
     w := c >> 6
     bit: u64 = u64(1) << Trunc[u64](c & 63)
     if down {
@@ -32,13 +30,9 @@ SetKeyBit(keys: mut [4]u64, c: int, down: bool) {
 
 // SetButtonBit updates the bit for button index b in buttons.
 SetButtonBit(buttons: u8, b: int, down: bool): u8 {
-    if b < 0 || b >= 8 {
-        return buttons
-    }
+    if b < 0 || b >= 8 { return buttons }
     bit: u8 = u8(1) << Trunc[u8](b)
-    if down {
-        return buttons | bit
-    }
+    if down { return buttons | bit }
     return buttons & (bit ^ 0xFF)
 }
 
@@ -64,9 +58,7 @@ export InputState.Apply(mut self, e: &Event) {
 /// Whether k is held. O(1).
 export InputState.IsDown(&self, k: Key): bool {
     c := KeyCode(k)
-    if c <= 0 || c >= 256 {
-        return false
-    }
+    if c <= 0 || c >= 256 { return false }
     w := c >> 6
     bit: u64 = u64(1) << Trunc[u64](c & 63)
     return (self.keys[w] & bit) != 0
@@ -75,9 +67,7 @@ export InputState.IsDown(&self, k: Key): bool {
 /// Whether b is held. O(1).
 export InputState.IsButtonDown(&self, b: Button): bool {
     c := ButtonCode(b)
-    if c < 0 || c >= 8 {
-        return false
-    }
+    if c < 0 || c >= 8 { return false }
     bit: u8 = u8(1) << Trunc[u8](c)
     return (self.buttons & bit) != 0
 }

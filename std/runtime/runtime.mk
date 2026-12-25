@@ -53,20 +53,14 @@ export StackBounds(): (lo: uint, hi: uint) {
             return (lo, hi)
         }
         ext := rt.ExternalStackAt(slot, sp)
-        if ext.active {
-            return (lo: ext.lo, hi: ext.hi)
-        }
+        if ext.active { return (lo: ext.lo, hi: ext.hi) }
     }
     var b := sys.ThreadStackBounds()
     if b.lo == 0 && b.hi == 0 {
         b = rt.SysStackAt(sp)
-        if b.lo == 0 && b.hi == 0 {
-            return (lo: 0, hi: 0)
-        }
+        if b.lo == 0 && b.hi == 0 { return (lo: 0, hi: 0) }
     }
-    if sp < b.lo || sp >= b.hi {
-        return (lo: 0, hi: 0)
-    }
+    if sp < b.lo || sp >= b.hi { return (lo: 0, hi: 0) }
     return (lo: b.lo + task.CarrierGuarantee(), hi: b.hi)
 }
 
@@ -78,9 +72,7 @@ export StackBounds(): (lo: uint, hi: uint) {
 export StackRemaining(): uint {
     sp := rt.StackPointer()
     b := StackBounds()
-    if b.lo == 0 || sp <= b.lo {
-        return 0
-    }
+    if b.lo == 0 || sp <= b.lo { return 0 }
     return sp - b.lo
 }
 
@@ -124,9 +116,7 @@ BlockingJob[T](op: *sys.Op) {
 /// the heap.
 export Blocking[T: Send](io: Io, state: T, f: fn(T): T): Canceled!T {
     try io.Sleep(core.DurationOf(0))
-    if !core.IsNative(io) || raw.IsNull(rt.CurrentSlot()) {
-        return f(state)
-    }
+    if !core.IsNative(io) || raw.IsNull(rt.CurrentSlot()) { return f(state) }
     var op := sys.NewOp(0, 0)
     var rec := BlockingRec[T](state: raw.Null[T](), f)
     unsafe "rec and state outlive the job: BlockingWhole parks this task until the job has returned, or takes it out of the queue unrun; when not canceled state holds f's moved result and state's original parameter bits are forgotten" {
@@ -208,9 +198,7 @@ export BlockingStop[T: Send](io: Io, f: fn(&Stop): T): Canceled!T from io {
 /// nothing.
 export YieldIfNeeded(io: Io): Canceled!void {
     try io.Sleep(core.DurationOf(0))
-    if !core.IsNative(io) || raw.IsNull(rt.CurrentSlot()) {
-        return
-    }
+    if !core.IsNative(io) || raw.IsNull(rt.CurrentSlot()) { return }
     if task.YieldIfNeeded() {
         try io.Yield()
     }
@@ -231,12 +219,8 @@ export const ReadyWrite: u32 = core.IoReadyWrite
 /// waiting is panic 16. O(1) system calls besides the wait; allocates nothing.
 export Ready(io: Io, fd: uint, events: u32): Canceled|Error!u32 {
     try io.Sleep(core.DurationOf(0))
-    if (Target.os != Os.Linux && Target.os != Os.Macos) || !core.IsNative(io) {
-        fail Unsupported
-    }
-    if events == 0 || (events & ~(ReadyRead | ReadyWrite)) != 0 {
-        fail Unsupported
-    }
+    if (Target.os != Os.Linux && Target.os != Os.Macos) || !core.IsNative(io) { fail Unsupported }
+    if events == 0 || (events & ~(ReadyRead | ReadyWrite)) != 0 { fail Unsupported }
     r := rt.ReadyFd(io, fd, events)
     match r.err {
         .None { return Trunc[u32](r.value) }
@@ -267,14 +251,10 @@ export Waker.New(): Waker {
 export Waker.Wait(&self, io: Io): Canceled!void {
     // Edge: seq_cst; the Swap takes a Wake's Store of 1 (and what the
     // waker wrote before it) or leaves the word 0 for the wait to compare.
-    if self.word.Swap(0) == 1 {
-        return
-    }
+    if self.word.Swap(0) == 1 { return }
     w := raw.Addr(raw.Of(&self.word))
     z: u32 = 0
-    if core.IoWaitWord(io, w, raw.Addr(raw.Of(&z))) {
-        fail Canceled
-    }
+    if core.IoWaitWord(io, w, raw.Addr(raw.Of(&z))) { fail Canceled }
     // Edge: seq_cst; consumes the wake that ended the wait, if any.
     _ = self.word.Swap(0)
 }
@@ -375,9 +355,7 @@ export Joined.Join(self, io: Io): Canceled!void {
         w := task.PinDone(self.i)
         for !task.PinIsDone(self.i) {
             z: u32 = 0
-            if core.IoWaitWord(io, w, raw.Addr(raw.Of(&z))) {
-                fail Canceled
-            }
+            if core.IoWaitWord(io, w, raw.Addr(raw.Of(&z))) { fail Canceled }
         }
     }
     Joined(i) := self
@@ -425,9 +403,7 @@ export EnterExternalStack(lo: uint, hi: uint): ExternalStack {
         raw.Fail(8, "runtime.EnterExternalStack: invalid stack bounds")
     }
     slot := rt.CurrentSlot()
-    if raw.IsNull(slot) {
-        return ExternalStack(..zero)
-    }
+    if raw.IsNull(slot) { return ExternalStack(..zero) }
     prev := rt.PushExternalStack(slot, lo, hi)
     return ExternalStack(
         slot: raw.Addr(slot),

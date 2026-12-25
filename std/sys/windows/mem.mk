@@ -29,9 +29,7 @@ const PageGuard: u32 = 0x100
 /// O(1) system calls (Windows retries when another thread takes the aligned
 /// range); reserves address space and commits nothing.
 export Reserve(size: int, align: int): *u8 {
-    if size <= 0 || align <= 0 || (align & (align - 1)) != 0 {
-        return raw.Null[u8]()
-    }
+    if size <= 0 || align <= 0 || (align & (align - 1)) != 0 { return raw.Null[u8]() }
     unsafe "kernel32; the probe reservation is released before reuse" {
         if align <= 65536 {
             return VirtualAlloc(raw.Null[u8](), Trunc[uint](size), MemReserve, PageNoAccess)
@@ -43,9 +41,7 @@ export Reserve(size: int, align: int): *u8 {
                 MemReserve,
                 PageNoAccess,
             )
-            if raw.IsNull(probe) {
-                return probe
-            }
+            if raw.IsNull(probe) { return probe }
             a := raw.Addr(probe)
             aligned := (a + Trunc[uint](align) - 1) & ~(Trunc[uint](align) - 1)
             _ = VirtualFree(probe, 0, MemRelease)
@@ -55,9 +51,7 @@ export Reserve(size: int, align: int): *u8 {
                 MemReserve,
                 PageNoAccess,
             )
-            if !raw.IsNull(p) {
-                return p
-            }
+            if !raw.IsNull(p) { return p }
         }
         return raw.Null[u8]()
     }

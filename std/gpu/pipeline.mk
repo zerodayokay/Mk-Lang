@@ -248,9 +248,7 @@ CheckShaderVsLayout(
     pl: &PipelineLayoutEntry,
     stage: Stage,
 ): Invalid!void {
-    if refl.push_size > pl.immediates {
-        fail Invalid(misuse: Misuse.ImmediatesRange, at: -1)
-    }
+    if refl.push_size > pl.immediates { fail Invalid(misuse: Misuse.ImmediatesRange, at: -1) }
     for bi in 0..refl.bindings.Len() {
         sb := &refl.bindings[bi]
         if int(sb.set) >= pl.group_count {
@@ -260,18 +258,14 @@ CheckShaderVsLayout(
         var found := false
         for ei in 0..bgl.entries.Len() {
             le := &bgl.entries[ei]
-            if le.binding != int(sb.binding) {
-                continue
-            }
+            if le.binding != int(sb.binding) { continue }
             found = true
             vis_ok := match stage {
                 .Vertex { le.visibility.vertex }
                 .Fragment { le.visibility.fragment }
                 .Compute { le.visibility.compute }
             }
-            if !vis_ok {
-                fail Invalid(misuse: Misuse.ShaderMismatch, at: le.binding)
-            }
+            if !vis_ok { fail Invalid(misuse: Misuse.ShaderMismatch, at: le.binding) }
             match le.kind {
                 .Uniform(dynamic, min_size) {
                     if sb.kind != SpvBindUniform {
@@ -328,9 +322,7 @@ CheckShaderVsLayout(
             }
             break
         }
-        if !found {
-            fail Invalid(misuse: Misuse.ShaderMismatch, at: int(sb.binding))
-        }
+        if !found { fail Invalid(misuse: Misuse.ShaderMismatch, at: int(sb.binding)) }
     }
 }
 
@@ -351,9 +343,7 @@ ValidateRenderPipelineDesc(
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     vse := st.shaders.Get(vs.slot)
-    if vse.stage != Stage.Vertex {
-        fail Invalid(misuse: Misuse.StageMismatch, at: -1)
-    }
+    if vse.stage != Stage.Vertex { fail Invalid(misuse: Misuse.StageMismatch, at: -1) }
     match fs {
         some(f) {
             if f.device != serial || !st.shaders.IsLive(f.slot, f.generation) {
@@ -378,9 +368,7 @@ ValidateRenderPipelineDesc(
         if vl.stride < 0 || vl.stride > lim.max_vertex_stride {
             fail Invalid(misuse: Misuse.LimitExceeded, at: vi)
         }
-        if vl.stride % 4 != 0 {
-            fail Invalid(misuse: Misuse.BadLayout, at: vi)
-        }
+        if vl.stride % 4 != 0 { fail Invalid(misuse: Misuse.BadLayout, at: vi) }
         strides[vi] = vl.stride
         for ai in 0..vl.attributes.Len() {
             if total_attrs >= lim.max_vertex_attributes {
@@ -395,9 +383,7 @@ ValidateRenderPipelineDesc(
                 fail Invalid(misuse: Misuse.BadLayout, at: ai)
             }
             for k in 0..total_attrs {
-                if seen_locs[k] == at.location {
-                    fail Invalid(misuse: Misuse.BadLayout, at: ai)
-                }
+                if seen_locs[k] == at.location { fail Invalid(misuse: Misuse.BadLayout, at: ai) }
             }
             seen_locs[total_attrs] = at.location
             seen_attrs[total_attrs] = at.format
@@ -417,33 +403,21 @@ ValidateRenderPipelineDesc(
                 break
             }
         }
-        if !matched {
-            fail Invalid(misuse: Misuse.ShaderMismatch, at: inp.location)
-        }
+        if !matched { fail Invalid(misuse: Misuse.ShaderMismatch, at: inp.location) }
     }
 
     is_strip := d.topology == Topology.LineStrip || d.topology == Topology.TriangleStrip
-    if !is_strip && d.strip_index_format.IsSome() {
-        fail Invalid(misuse: Misuse.BadLayout, at: -1)
-    }
+    if !is_strip && d.strip_index_format.IsSome() { fail Invalid(misuse: Misuse.BadLayout, at: -1) }
     if d.targets.Len() > lim.max_color_targets {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
-    if d.targets.Len() == 0 && d.depth.IsNone() {
-        fail Invalid(misuse: Misuse.BadLayout, at: -1)
-    }
-    if d.samples != 1 && d.samples != 4 {
-        fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
-    }
-    if d.alpha_to_coverage && d.samples != 4 {
-        fail Invalid(misuse: Misuse.BadLayout, at: -1)
-    }
+    if d.targets.Len() == 0 && d.depth.IsNone() { fail Invalid(misuse: Misuse.BadLayout, at: -1) }
+    if d.samples != 1 && d.samples != 4 { fail Invalid(misuse: Misuse.SamplesMismatch, at: -1) }
+    if d.alpha_to_coverage && d.samples != 4 { fail Invalid(misuse: Misuse.BadLayout, at: -1) }
     var target_fmts: [8]TextureFormat = [TextureFormat.Rgba8Unorm; 8]
     for ti in 0..d.targets.Len() {
         ct := &d.targets[ti]
-        if IsDepthStencilFormat(ct.format) {
-            fail Invalid(misuse: Misuse.FormatMismatch, at: ti)
-        }
+        if IsDepthStencilFormat(ct.format) { fail Invalid(misuse: Misuse.FormatMismatch, at: ti) }
         caps := st.caps[FormatIndex(ct.format)]
         if !caps.render_target || (ct.blend.IsSome() && !caps.blendable) || (d.samples == 4 && !caps.multisample) {
             fail Invalid(misuse: Misuse.FormatCapability, at: ti)
@@ -460,9 +434,7 @@ ValidateRenderPipelineDesc(
             if !caps.depth_stencil || (d.samples == 4 && !caps.multisample) {
                 fail Invalid(misuse: Misuse.FormatCapability, at: -1)
             }
-            if ds.bias.clamp != 0.0 && !st.depth_bias_clamp_ok {
-                fail Unsupported
-            }
+            if ds.bias.clamp != 0.0 && !st.depth_bias_clamp_ok { fail Unsupported }
             depth_fmt = some(ds.format)
         }
         none {}
@@ -592,9 +564,7 @@ export RenderPipeline.Close(self, dev: mut Device) {
 
 Device.CloseRenderPipeSlot(mut self, slot: u32, gen_: u32) {
     st := self.state.Mut()
-    if !st.render_pipes.MarkUserClosed(slot, gen_) {
-        return
-    }
+    if !st.render_pipes.MarkUserClosed(slot, gen_) { return }
     lu := st.render_pipes.LastUse(slot)
     self.QueueOrRelease(DefRenderPipeline, slot, lu)
 }
@@ -653,9 +623,7 @@ ValidateComputePipelineDesc(
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     cse := st.shaders.Get(cs.slot)
-    if cse.stage != Stage.Compute {
-        fail Invalid(misuse: Misuse.StageMismatch, at: -1)
-    }
+    if cse.stage != Stage.Compute { fail Invalid(misuse: Misuse.StageMismatch, at: -1) }
     r := &cse.refl
     if r.local_x <= 0 || r.local_y <= 0 || r.local_z <= 0 {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
@@ -735,9 +703,7 @@ export ComputePipeline.Close(self, dev: mut Device) {
 
 Device.CloseComputePipeSlot(mut self, slot: u32, gen_: u32) {
     st := self.state.Mut()
-    if !st.compute_pipes.MarkUserClosed(slot, gen_) {
-        return
-    }
+    if !st.compute_pipes.MarkUserClosed(slot, gen_) { return }
     lu := st.compute_pipes.LastUse(slot)
     self.QueueOrRelease(DefComputePipeline, slot, lu)
 }

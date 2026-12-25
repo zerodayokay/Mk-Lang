@@ -77,17 +77,11 @@ BrFzDrain(dec: mut BrotliDecoder, r: mut Reader, out: mut []u8): BrFzRes {
     var one: [1]u8 = [0]
     for {
         got := dec.Read(r, mut one) else {
-            if err := dec.Cause() {
-                return BrFzRes(kind: BrErrKind(err), n: 0, crc: 0)
-            }
+            if err := dec.Cause() { return BrFzRes(kind: BrErrKind(err), n: 0, crc: 0) }
             return BrFzRes(kind: 2, n: 0, crc: 0)
         }
-        if got == 0 {
-            return BrFzRes(kind: 0, n, crc: hash.Crc32(out[0..n]))
-        }
-        if n == out.Len() {
-            return BrFzRes(kind: 3, n: 0, crc: 0)
-        }
+        if got == 0 { return BrFzRes(kind: 0, n, crc: hash.Crc32(out[0..n])) }
+        if n == out.Len() { return BrFzRes(kind: 3, n: 0, crc: 0) }
         out[n] = one[0]
         n += 1
     }
@@ -130,11 +124,13 @@ BrFzStoredStream(a: &Arena, x: []u8): OutOfMemory![]u8 from a {
     var w := BrFzAcc(acc: 0, n: 0)
     try BrFzPut(mut buf, mut w, 0, 1)
     if x.Len() > 0 {
-        try BrFzPut(mut buf, mut w, 0, 1)
-        try BrFzPut(mut buf, mut w, 0, 2)
-        try BrFzPut(mut buf, mut w, x.Len() - 1, 16)
-        try BrFzPut(mut buf, mut w, 1, 1)
-        try BrFzFlush(mut buf, mut w)
+        try {
+            BrFzPut(mut buf, mut w, 0, 1)
+            BrFzPut(mut buf, mut w, 0, 2)
+            BrFzPut(mut buf, mut w, x.Len() - 1, 16)
+            BrFzPut(mut buf, mut w, 1, 1)
+            BrFzFlush(mut buf, mut w)
+        }
         for b in x {
             try buf.Push(b)
         }
@@ -172,9 +168,7 @@ FuzzBrotliMem(sys: &System, data: []u8) {
         r2 := BrFzStreamed(&lim, f.Alloc(), sys.io, data, mut out[..])
         Assert(BrFzSame(r2, base2) || (r2.kind == 4 && f.Failed() > failed1))
         Assert(lim.Bytes() == 0)
-        if f.Failed() == 0 {
-            break
-        }
+        if f.Failed() == 0 { break }
         at += 1
     }
     x := data[0.. if data.Len() < BrFzOutMax { data.Len() } else { BrFzOutMax }]
@@ -220,17 +214,21 @@ BrFzPutVlc(buf: mut List[u8], w: mut BrFzAcc, v: int): OutOfMemory!void {
     for (1 << (k + 1)) <= v - 1 {
         k += 1
     }
-    try BrFzPut(buf, w, 1, 1)
-    try BrFzPut(buf, w, k, 3)
-    try BrFzPut(buf, w, v - 1 - (1 << k), k)
+    try {
+        BrFzPut(buf, w, 1, 1)
+        BrFzPut(buf, w, k, 3)
+        BrFzPut(buf, w, v - 1 - (1 << k), k)
+    }
 }
 
 // BrFzPutTree1 writes a simple prefix code of the one symbol sym over an
 // alphabet of alpha symbols: it reads no bits per symbol.
 BrFzPutTree1(buf: mut List[u8], w: mut BrFzAcc, sym: int, alpha: int): OutOfMemory!void {
-    try BrFzPut(buf, w, 1, 2)
-    try BrFzPut(buf, w, 0, 2)
-    try BrFzPut(buf, w, sym, BAlphaBits(alpha))
+    try {
+        BrFzPut(buf, w, 1, 2)
+        BrFzPut(buf, w, 0, 2)
+        BrFzPut(buf, w, sym, BAlphaBits(alpha))
+    }
 }
 
 // BrFzPutCat writes the block types of one category: nb types, and when
@@ -238,9 +236,11 @@ BrFzPutTree1(buf: mut List[u8], w: mut BrFzAcc, sym: int, alpha: int): OutOfMemo
 BrFzPutCat(buf: mut List[u8], w: mut BrFzAcc, nb: int): OutOfMemory!void {
     try BrFzPutVlc(buf, w, nb)
     if nb > 1 {
-        try BrFzPutTree1(buf, w, 0, nb + 2)
-        try BrFzPutTree1(buf, w, 0, 26)
-        try BrFzPut(buf, w, 0, int(BrBlkExtra[0]))
+        try {
+            BrFzPutTree1(buf, w, 0, nb + 2)
+            BrFzPutTree1(buf, w, 0, 26)
+            BrFzPut(buf, w, 0, int(BrBlkExtra[0]))
+        }
     }
 }
 
@@ -249,9 +249,11 @@ BrFzPutCat(buf: mut List[u8], w: mut BrFzAcc, nb: int): OutOfMemory!void {
 BrFzPutCmap(buf: mut List[u8], w: mut BrFzAcc, nt: int): OutOfMemory!void {
     try BrFzPutVlc(buf, w, nt)
     if nt > 1 {
-        try BrFzPut(buf, w, 0, 1)
-        try BrFzPutTree1(buf, w, 0, nt)
-        try BrFzPut(buf, w, 0, 1)
+        try {
+            BrFzPut(buf, w, 0, 1)
+            BrFzPutTree1(buf, w, 0, nt)
+            BrFzPut(buf, w, 0, 1)
+        }
     }
 }
 
@@ -278,10 +280,12 @@ BrFzGrowSeed(a: &Arena, what: int, rounds: int): OutOfMemory![]u8 from a {
         if !last {
             try BrFzPut(mut buf, mut w, 0, 1)
         }
-        try BrFzPutCat(mut buf, mut w, nl)
-        try BrFzPutCat(mut buf, mut w, 1)
-        try BrFzPutCat(mut buf, mut w, nd)
-        try BrFzPut(mut buf, mut w, 0, 6)
+        try {
+            BrFzPutCat(mut buf, mut w, nl)
+            BrFzPutCat(mut buf, mut w, 1)
+            BrFzPutCat(mut buf, mut w, nd)
+            BrFzPut(mut buf, mut w, 0, 6)
+        }
         for _ in 0..nl {
             try BrFzPut(mut buf, mut w, 0, 2)
         }
@@ -406,16 +410,12 @@ test "Brotli: a BrotliDecoder whose arena could not give its input buffer takes 
 // BrFzReaderDrain reads rd to its end into out, step bytes per Read, or
 // with one ReadAll when step is 0, and returns the count.
 BrFzReaderDrain(rd: mut Reader, out: mut []u8, step: int): ReadError!int {
-    if step == 0 {
-        return try rd.ReadAll(out)
-    }
+    if step == 0 { return try rd.ReadAll(out) }
     var n := 0
     for n < out.Len() {
         end := if n + step < out.Len() { n + step } else { out.Len() }
         got := try rd.Read(mut out[n..end])
-        if got == 0 {
-            break
-        }
+        if got == 0 { break }
         n += got
     }
     return n
@@ -424,9 +424,7 @@ BrFzReaderDrain(rd: mut Reader, out: mut []u8, step: int): ReadError!int {
 // BrFzNewDec is a BrotliDecoder in a: from New, or from NewWithLimit with
 // a 64 KiB window when limited.
 BrFzNewDec(a: &Arena, limited: bool): BrotliDecoder from a {
-    if limited {
-        return BrotliDecoder.NewWithLimit(a, 65536)
-    }
+    if limited { return BrotliDecoder.NewWithLimit(a, 65536) }
     return BrotliDecoder.New(a)
 }
 
@@ -568,9 +566,7 @@ test "Brotli: 2^24 + 1 commands under one block type decode in a fixed arena bud
                 Assert(BrFzSame(r, base) || (r.kind == 4 && f.Failed() > 0))
             }
             Assert(lim.Bytes() == 0)
-            if at >= 0 && f.Failed() == 0 {
-                break
-            }
+            if at >= 0 && f.Failed() == 0 { break }
             at += 1
         }
     }

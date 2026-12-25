@@ -141,9 +141,7 @@ IdlePark(io: Io, word: &raw.Atomic[u32], arrived: &raw.Atomic[u32], woken: &raw.
 // number (max_map_count); -1 when it cannot be read.
 IdleScan(path: str, which: int): int {
     r := sys.OpenFile(path, 0, false)
-    if r.err != core.SysErr.None {
-        return -1
-    }
+    if r.err != core.SysErr.None { return -1 }
     h := Trunc[uint](r.value)
     var buf: [65536]u8 = [0; 65536]
     var field := 0
@@ -152,9 +150,7 @@ IdleScan(path: str, which: int): int {
     var done := false
     for !done {
         n := sys.ReadSync(h, mut buf, -1)
-        if n.err != core.SysErr.None || n.value <= 0 {
-            break
-        }
+        if n.err != core.SysErr.None || n.value <= 0 { break }
         for i in 0..int(n.value) {
             b := buf[i]
             if b == 10 {
@@ -180,9 +176,7 @@ IdleScan(path: str, which: int): int {
 
 // IdleMem is the resident bytes of the process (Linux), else -1.
 IdleMem(): int {
-    if Target.os != Os.Linux {
-        return -1
-    }
+    if Target.os != Os.Linux { return -1 }
     p := IdleScan("/proc/self/statm", 0)
     return if p < 0 { -1 } else { p * 4096 }
 }

@@ -40,9 +40,7 @@ ClaimPipeState(pipe: uint): u32 {
             m,
             raw.StrData("NtQueryInformationFile\u{0}"),
         ) } else { raw.Null[u8]() }
-        if raw.IsNull(p) {
-            return 0
-        }
+        if raw.IsNull(p) { return 0 }
         var a := u64(raw.Addr(p))
         f := raw.Read(raw.PtrCast[u64, fn(uint, *u64, *u8, u32, u32): i32](raw.Of(&a)))
         // IO_STATUS_BLOCK is two words; FILE_PIPE_LOCAL_INFORMATION ten
@@ -68,9 +66,7 @@ ClaimPipeState(pipe: uint): u32 {
 export WinClaimNew(): OsResult {
     unsafe "kernel32; no name and no security attributes" {
         h := CreateSemaphoreW(raw.Null[u8](), 0, 1, raw.Null[u16]())
-        if h == 0 {
-            return LastError()
-        }
+        if h == 0 { return LastError() }
         return Ok(Trunc[i64](h))
     }
 }
@@ -81,13 +77,9 @@ export WinClaimNew(): OsResult {
 /// system's code (ERROR_TOO_MANY_POSTS once claimed; another code when
 /// token is no semaphore) otherwise. O(1) system calls; allocates nothing.
 export WinClaim(token: uint): OsResult {
-    if token == 0 || token == InvalidHandle {
-        return Fail(6)
-    }
+    if token == 0 || token == InvalidHandle { return Fail(6) }
     unsafe "kernel32; no previous-count word" {
-        if ReleaseSemaphore(token, 1, raw.Null[i32]()) == 0 {
-            return LastError()
-        }
+        if ReleaseSemaphore(token, 1, raw.Null[i32]()) == 0 { return LastError() }
     }
     return Ok(0)
 }
@@ -97,9 +89,7 @@ export WinClaim(token: uint): OsResult {
 /// caller that made the token uses it to learn that the other side claimed
 /// it, then never claims it itself. O(1) system calls; allocates nothing.
 export WinClaimTaken(token: uint): bool {
-    if token == 0 || token == InvalidHandle {
-        return false
-    }
+    if token == 0 || token == InvalidHandle { return false }
     unsafe "kernel32; a zero timeout never blocks" {
         return WaitForSingleObject(token, 0) == ClaimSignaled
     }
@@ -112,12 +102,8 @@ export WinClaimTaken(token: uint): bool {
 /// ERROR_INVALID_HANDLE for 0 and for pseudo handles and ERROR_ACCESS_DENIED
 /// for a proc of 0. O(1) system calls; allocates nothing.
 export WinCopyRemoteHandle(proc: uint, remote: uint): OsResult {
-    if proc == 0 {
-        return Fail(PinDenied)
-    }
-    if !PinForeign(remote) {
-        return Fail(PinBadHandle)
-    }
+    if proc == 0 { return Fail(PinDenied) }
+    if !PinForeign(remote) { return Fail(PinBadHandle) }
     var out: uint = 0
     unsafe "kernel32; out is a word in this frame" {
         if DuplicateHandle(
@@ -143,23 +129,15 @@ export WinCopyRemoteHandle(proc: uint, remote: uint): OsResult {
 /// ERROR_PIPE_NOT_CONNECTED. Any other answer is false. O(1) system calls;
 /// allocates nothing.
 export WinPipePeerGone(pipe: uint, proc: uint): bool {
-    if pipe == 0 || pipe == InvalidHandle {
-        return false
-    }
+    if pipe == 0 || pipe == InvalidHandle { return false }
     unsafe "kernel32; avail is a word in this frame" {
-        if proc != 0 && WaitForSingleObject(proc, 0) == ClaimSignaled {
-            return true
-        }
+        if proc != 0 && WaitForSingleObject(proc, 0) == ClaimSignaled { return true }
     }
     st := ClaimPipeState(pipe)
-    if st != 0 {
-        return st == ClaimPipeDisconnected || st == ClaimPipeClosing
-    }
+    if st != 0 { return st == ClaimPipeDisconnected || st == ClaimPipeClosing }
     unsafe "kernel32; avail is a word in this frame" {
         f := PinKernel32("PeekNamedPipe\u{0}")
-        if raw.IsNull(f) {
-            return false
-        }
+        if raw.IsNull(f) { return false }
         var a := u64(raw.Addr(f))
         peek := raw.Read(raw.PtrCast[u64, fn(uint, *u8, u32, *u32, *u32, *u32): i32](raw.Of(&a)))
         var avail: u32 = 0

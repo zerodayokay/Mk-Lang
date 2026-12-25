@@ -147,12 +147,8 @@ SetterState.SetVisible(&self, visible: bool) {
 }
 
 ClampI32(v: int): i32 {
-    if v < -2147483648 {
-        return -2147483648
-    }
-    if v > 2147483647 {
-        return 2147483647
-    }
+    if v < -2147483648 { return -2147483648 }
+    if v > 2147483647 { return 2147483647 }
     return Trunc[i32](v)
 }
 

@@ -131,9 +131,7 @@ Idle(c: *Carrier) {
 FlushSlots(c: *Carrier, want: int) {
     unsafe "c is the calling thread's carrier; its slot_free list is owner-only" {
         head := (*c).slot_free
-        if raw.IsNull(head) || want <= 0 {
-            return
-        }
+        if raw.IsNull(head) || want <= 0 { return }
         var tail := head
         var n := 1
         for n < want && !raw.IsNull((*tail).next_free) {
@@ -195,12 +193,8 @@ TrimQuietSlots(c: *Carrier) {
     // Edge: none needed; the Cas picks one carrier per period, and a
     // carrier that misses it skips the pass as one inside the period does.
     at := QuietAt.Load()
-    if at != 0 && now - at < rt.PurgeDelayNs {
-        return
-    }
-    if !QuietAt.Cas(at, now) {
-        return
-    }
+    if at != 0 && now - at < rt.PurgeDelayNs { return }
+    if !QuietAt.Cas(at, now) { return }
     var classes := 2
     if rt.LazyClasses() {
         classes = rt.SlotClasses

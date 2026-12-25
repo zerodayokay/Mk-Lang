@@ -61,9 +61,7 @@ test "RFC 9114 10.5: a flood of frames on the control stream is a connection H3_
     // (server side, frame type, payload)
     for at_server in [false, true] {
         for kind in [u64(0x21), FrameGoaway, FrameMaxPushId] {
-            if kind == FrameMaxPushId && !at_server {
-                continue
-            }
+            if kind == FrameMaxPushId && !at_server { continue }
             payload := if kind == u64(0x21) { none_[..] } else { zero[..] }
             (client: cm, server: sm) := try pipe.MuxPair(sys.heap, 16384)
             defer cm.Abandon()
@@ -162,9 +160,7 @@ H3AssertReadFlood(ex: &Exchange, io: Io) {
             }
             0
         }
-        if code != 0 || n == 0 {
-            break
-        }
+        if code != 0 || n == 0 { break }
     }
     Assert(code == H3ExcessiveLoad && stream == -1)
 }
@@ -319,9 +315,7 @@ H3DrainIncrements(io: Io, peer: &net.Mux, qdec: &net.MuxStream): Error!int {
     var buf: [64]u8 = [0; 64]
     for {
         n := (try peer.Read(io, qdec, mut buf, false)) else return sum
-        if n == 0 {
-            return sum
-        }
+        if n == 0 { return sum }
         for i in 0..n {
             if buf[i] & 0xC0 == 0 {
                 sum += int(buf[i])

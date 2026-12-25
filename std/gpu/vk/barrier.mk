@@ -39,9 +39,7 @@ CopyAscii(buf: mut []u8, pos: int, s: str): int {
     bs := s.AsBytes()
     var p := pos
     for i in 0..bs.Len() {
-        if p >= buf.Len() {
-            break
-        }
+        if p >= buf.Len() { break }
         buf[p] = bs[i]
         p += 1
     }
@@ -235,12 +233,8 @@ MapBufStateToVk(state: u16): (stage: u64, access: u64) {
 }
 
 AspectForBarrier(is_depth: bool, has_stencil: bool, pmask: u8): u32 {
-    if !is_depth {
-        return Cast[u32](vulkan.VkImageAspectColorBit)
-    }
-    if !has_stencil {
-        return Cast[u32](vulkan.VkImageAspectDepthBit)
-    }
+    if !is_depth { return Cast[u32](vulkan.VkImageAspectColorBit) }
+    if !has_stencil { return Cast[u32](vulkan.VkImageAspectDepthBit) }
     if pmask == 1 { return Cast[u32](vulkan.VkImageAspectDepthBit) }
     if pmask == 2 { return Cast[u32](vulkan.VkImageAspectStencilBit) }
     return Cast[u32](vulkan.VkImageAspectDepthBit) | Cast[u32](vulkan.VkImageAspectStencilBit)
@@ -259,15 +253,11 @@ TrackAssertAndSetTex(
     op_idx: int,
 ) {
     tidx := Cast[int](tex_id)
-    if tidx <= 0 || tidx >= st.textures.Len() || !st.textures[tidx].alive {
-        return
-    }
+    if tidx <= 0 || tidx >= st.textures.Len() || !st.textures[tidx].alive { return }
     tex := st.textures[tidx]
     planes := if tex.has_stencil { 2 } else { 1 }
     for p in 0..planes {
-        if (pmask & Cast[u8](1 << p)) == 0 {
-            continue
-        }
+        if (pmask & Cast[u8](1 << p)) == 0 { continue }
         for m in first_mip..(first_mip + mip_count) {
             for l in first_layer..(first_layer + layer_count) {
                 sidx := tex.tracked_start + (p * tex.mips + m) * tex.layers + l
@@ -295,19 +285,13 @@ TrackCheckTexLayout(
     op_idx: int,
     kind: str,
 ) {
-    if !TrackerEnabled() {
-        return
-    }
+    if !TrackerEnabled() { return }
     tidx := Cast[int](tex_id)
-    if tidx <= 0 || tidx >= st.textures.Len() || !st.textures[tidx].alive {
-        return
-    }
+    if tidx <= 0 || tidx >= st.textures.Len() || !st.textures[tidx].alive { return }
     tex := &st.textures[tidx]
     planes := if tex.has_stencil { 2 } else { 1 }
     for p in 0..planes {
-        if (pmask & Cast[u8](1 << p)) == 0 {
-            continue
-        }
+        if (pmask & Cast[u8](1 << p)) == 0 { continue }
         for m in first_mip..(first_mip + mip_count) {
             for l in first_layer..(first_layer + layer_count) {
                 sidx := tex.tracked_start + (p * tex.mips + m) * tex.layers + l
@@ -331,15 +315,11 @@ TrackSetTexLayoutDirect(
     new_lay: i32,
 ) {
     tidx := Cast[int](tex_id)
-    if tidx <= 0 || tidx >= st.textures.Len() || !st.textures[tidx].alive {
-        return
-    }
+    if tidx <= 0 || tidx >= st.textures.Len() || !st.textures[tidx].alive { return }
     tex := st.textures[tidx]
     planes := if tex.has_stencil { 2 } else { 1 }
     for p in 0..planes {
-        if (pmask & Cast[u8](1 << p)) == 0 {
-            continue
-        }
+        if (pmask & Cast[u8](1 << p)) == 0 { continue }
         for m in first_mip..(first_mip + mip_count) {
             for l in first_layer..(first_layer + layer_count) {
                 sidx := tex.tracked_start + (p * tex.mips + m) * tex.layers + l
@@ -350,9 +330,7 @@ TrackSetTexLayoutDirect(
 }
 
 EmitGlobalSubmissionBarrier(st: &VkDeviceState, cmd: vulkan.VkCommandBuffer) {
-    if st.planted_bug == BugSkipGlobalBarrier {
-        return
-    }
+    if st.planted_bug == BugSkipGlobalBarrier { return }
     unsafe "cmd and st.dev_d.vk_cmd_pipeline_barrier2 are live" {
         var mb := Zero[vulkan.VkMemoryBarrier2]()
         mb.s_type = vulkan.VkStructureTypeMemoryBarrier2
@@ -419,9 +397,7 @@ FlushBarrierBatch(
     bufs: []vulkan.VkBufferMemoryBarrier2,
     bc: int,
 ) {
-    if ic == 0 && bc == 0 {
-        return
-    }
+    if ic == 0 && bc == 0 { return }
     unsafe "cmd and barrier slices live across vkCmdPipelineBarrier2" {
         var di := Zero[vulkan.VkDependencyInfo]()
         di.s_type = vulkan.VkStructureTypeDependencyInfo
@@ -441,9 +417,7 @@ EmitVkBarrierBatch(
     count: int,
     op_idx: int,
 ) {
-    if count <= 0 || st.planted_bug == BugSkipPassBarrier {
-        return
-    }
+    if count <= 0 || st.planted_bug == BugSkipPassBarrier { return }
     var imgs: [32]vulkan.VkImageMemoryBarrier2 = [Zero[vulkan.VkImageMemoryBarrier2](); 32]
     var bufs: [32]vulkan.VkBufferMemoryBarrier2 = [Zero[vulkan.VkBufferMemoryBarrier2](); 32]
     var icnt := 0
@@ -453,9 +427,7 @@ EmitVkBarrierBatch(
         it := &items[start_idx + k]
         if it.is_tex {
             tidx := Cast[int](it.handle)
-            if tidx <= 0 || tidx >= st.textures.Len() || !st.textures[tidx].alive {
-                continue
-            }
+            if tidx <= 0 || tidx >= st.textures.Len() || !st.textures[tidx].alive { continue }
             tex := st.textures[tidx]
             old_m := MapTexStateToVk(it.old_state, tex.is_depth)
             new_m := MapTexStateToVk(it.new_state, tex.is_depth)
@@ -508,9 +480,7 @@ EmitVkBarrierBatch(
             }
         } else {
             bidx := Cast[int](it.handle)
-            if bidx <= 0 || bidx >= st.buffers.Len() || !st.buffers[bidx].alive {
-                continue
-            }
+            if bidx <= 0 || bidx >= st.buffers.Len() || !st.buffers[bidx].alive { continue }
             buf := st.buffers[bidx]
             src_m := MapBufStateToVk(it.old_state)
             dst_m := MapBufStateToVk(it.new_state)

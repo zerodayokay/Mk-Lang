@@ -89,9 +89,7 @@ MakeRetryToken(
 ): int {
     plain_len := 1 + 16 + 2 + 1 + 8 + 1 + odcid.n
     total := 1 + 12 + plain_len + 16
-    if out.Len() < total || odcid.n < 0 || odcid.n > MaxCidLen {
-        return 0
-    }
+    if out.Len() < total || odcid.n < 0 || odcid.n > MaxCidLen { return 0 }
     var nonce: [12]u8 = [0; 12]
     crypto.Random(io, mut nonce) else return 0
     var plain: [49]u8 = [0; 49]
@@ -145,9 +143,7 @@ RetryTokenKey.Redeem(
         _ { return opened.res }
     }
     issued_ns := opened.issued_ns
-    if self.has_floor && issued_ns <= self.floor_ns {
-        return RetryTokenResult.InvalidRetry
-    }
+    if self.has_floor && issued_ns <= self.floor_ns { return RetryTokenResult.InvalidRetry }
     for i in 0..self.seen_n {
         if RetryNonceEqual(&self.seen[i].nonce, token[1..13]) {
             return RetryTokenResult.InvalidRetry
@@ -188,9 +184,7 @@ RetryTokenKey.RaiseFloor(mut self, ns: i64) {
 // Reports whether the remembered nonce a equals the 12 bytes of b. O(1).
 RetryNonceEqual(a: &[12]u8, b: []u8): bool {
     for i in 0..12 {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -204,12 +198,8 @@ OpenRetryToken(
     now_ns: i64,
     max_age_ns: i64,
 ): (res: RetryTokenResult, issued_ns: i64) {
-    if token.Len() == 0 {
-        return (res: RetryTokenResult.NotRetry, issued_ns: 0)
-    }
-    if token[0] != RetryTokenMarker {
-        return (res: RetryTokenResult.NotRetry, issued_ns: 0)
-    }
+    if token.Len() == 0 { return (res: RetryTokenResult.NotRetry, issued_ns: 0) }
+    if token[0] != RetryTokenMarker { return (res: RetryTokenResult.NotRetry, issued_ns: 0) }
     // Minimum valid length: 1 marker + 12 nonce + 29 min plain + 16 tag = 58.
     if token.Len() < 58 || token.Len() > MaxRetryTokenLen {
         return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
@@ -259,14 +249,10 @@ OpenRetryToken(
 // Writes a Retry packet with its 16-byte Retry Integrity Tag into out[0..]
 // (RFC 9000 17.2.5, RFC 9001 5.8). Returns bytes written, or 0 if invalid.
 WriteRetryPacket(out: mut []u8, dcid: &Cid, scid: &Cid, token: []u8, odcid: &Cid): int {
-    if dcid.n > MaxCidLen || scid.n > MaxCidLen || token.Len() == 0 {
-        return 0
-    }
+    if dcid.n > MaxCidLen || scid.n > MaxCidLen || token.Len() == 0 { return 0 }
     body_len := 7 + dcid.n + scid.n + token.Len()
     total := body_len + 16
-    if out.Len() < total {
-        return 0
-    }
+    if out.Len() < total { return 0 }
     out[0] = 0xc0 | (PktRetry << 4)
     PutBe32(out, 1, Version1)
     out[5] = Trunc[u8](dcid.n)

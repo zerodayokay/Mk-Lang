@@ -28,9 +28,7 @@ IsBothOp(op: *Op): bool {
 
 IsWriteOp(op: *Op): bool {
     unsafe "op is owned by this thread or under DescLock" {
-        if (*op).kind == OpReady {
-            return ((*op).len & 3) == 2
-        }
+        if (*op).kind == OpReady { return ((*op).len & 3) == 2 }
         return IsWriteDir((*op).kind)
     }
 }
@@ -43,9 +41,7 @@ OpSeq(d: *u8, op: *Op): u32 {
 }
 
 OpHeadOff(op: *Op): int {
-    if IsBothOp(op) {
-        return DHeadBoth
-    }
+    if IsBothOp(op) { return DHeadBoth }
     return if IsWriteOp(op) { DHeadWrite } else { DHeadRead }
 }
 
@@ -93,9 +89,7 @@ Append(d: *u8, off: int, op: *Op) {
 // Clip bounds one call's length (MaxIo: Darwin refuses a count over
 // INT_MAX).
 Clip(n: int): uint {
-    if n <= 0 {
-        return 0
-    }
+    if n <= 0 { return 0 }
     return if n > MaxIo { Trunc[uint](MaxIo) } else { Trunc[uint](n) }
 }
 
@@ -143,9 +137,7 @@ Try(op: *Op): bool {
                     raw.PtrCast[u8, u32](raw.Offset(o, OsAddrN)),
                 ))
                 if r >= 0 {
-                    if AcceptDone(op, Trunc[uint](r)) {
-                        return true
-                    }
+                    if AcceptDone(op, Trunc[uint](r)) { return true }
                     continue
                 }
             } else if k == OpConnect {
@@ -171,12 +163,8 @@ Try(op: *Op): bool {
                 return true
             }
             e := Errno()
-            if e == Eintr || (k == OpAccept && e == Econnaborted) {
-                continue
-            }
-            if e == Eagain {
-                return false
-            }
+            if e == Eintr || (k == OpAccept && e == Econnaborted) { continue }
+            if e == Eagain { return false }
             // An error by kind and handle.
             (*op).res = IoFail(fd, k, e)
             return true
@@ -217,17 +205,11 @@ RecvDgram(op: *Op): int {
 // has no MSG_NOSIGNAL), and non-blocking when nonblock: 0, or the errno.
 SockSetup(s: i32, nonblock: bool): i64 {
     unsafe "fcntl and setsockopt; one is a 4-byte option value in this frame" {
-        if fcntl(s, FSetFd, FdCloExec) == -1 {
-            return Errno()
-        }
+        if fcntl(s, FSetFd, FdCloExec) == -1 { return Errno() }
         if nonblock {
             fl := fcntl(s, FGetFl)
-            if fl == -1 {
-                return Errno()
-            }
-            if fcntl(s, FSetFl, fl | ONonBlock) == -1 {
-                return Errno()
-            }
+            if fl == -1 { return Errno() }
+            if fcntl(s, FSetFl, fl | ONonBlock) == -1 { return Errno() }
         }
         var one: [1]u32 = [1]
         if setsockopt(s, SolSocket, SoNoSigPipe, raw.PtrCast[u32, u8](raw.Data(&one)), 4) == -1 {
@@ -299,9 +281,7 @@ ConnectCheck(op: *Op): bool {
         var sn: [1]u32 = [32]
         if getpeername(s, raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.DataMut(mut sn)) == -1 {
             e := Errno()
-            if e == Enotconn {
-                return false
-            }
+            if e == Enotconn { return false }
             (*op).res = SockFail(e)
             return true
         }
@@ -335,15 +315,11 @@ ReadyTry(op: *Op): bool {
             r := lc.PollFds(q, 1, 0)
             if r == -1 {
                 e := Errno()
-                if e == Eintr {
-                    continue
-                }
+                if e == Eintr { continue }
                 (*op).res = Fail(e)
                 return true
             }
-            if r == 0 {
-                return false
-            }
+            if r == 0 { return false }
             rev := Get16(q, 6)
             if (rev & PollNval) != 0 {
                 // Darwin's poll serves no device: a terminal's readiness is
@@ -353,9 +329,7 @@ ReadyTry(op: *Op): bool {
                     return true
                 }
                 t := TermReadyNow((*op).h)
-                if t == 0 {
-                    return false
-                }
+                if t == 0 { return false }
                 if t > 0 {
                     (*op).res = Ok(if want == 0 { 0 } else { 1 })
                 } else {
@@ -418,9 +392,7 @@ InjectEdge(op: *Op) {
         // test_busy: the Cas admits one injection at a time (the reap below
         // may retry ops whose tries would inject again); injected is a
         // counter.
-        if (*pp).test_on.Load() == 0 || !(*pp).test_busy.Cas(0, 1) {
-            return
-        }
+        if (*pp).test_on.Load() == 0 || !(*pp).test_busy.Cas(0, 1) { return }
         d := Desc((*op).h)
         off := if IsWriteOp(op) { DSeqWrite } else { DSeqRead }
         before := Get32(d, off)
@@ -544,14 +516,10 @@ KqTempAdd(op: *Op): bool {
 // KqRelease removes temporary kqueue registration once its last OpReady finishes.
 KqRelease(op: *Op) {
     unsafe "op is finished OpReady" {
-        if (*op).kind != OpReady || Get32(OsArea(op), OsStage) == 0 {
-            return
-        }
+        if (*op).kind != OpReady || Get32(OsArea(op), OsStage) == 0 { return }
         Put32(OsArea(op), OsStage, 0)
         fd := (*op).h
-        if fd >= Trunc[uint](MaxFds) {
-            return
-        }
+        if fd >= Trunc[uint](MaxFds) { return }
         d := Desc(fd)
         SpinLock(DescLock(d))
         att := Get32(d, DAttach)
@@ -637,25 +605,15 @@ KqSubmit(op: *Op): bool {
             var s := seq
             for {
                 rec := Record(op, s)
-                if rec == 0 {
-                    return true
-                }
-                if rec == 2 {
-                    return false
-                }
+                if rec == 0 { return true }
+                if rec == 2 { return false }
                 s = ReadSeq(op)
-                if ConnectCheck(op) {
-                    return false
-                }
+                if ConnectCheck(op) { return false }
             }
         }
         if (*op).kind == OpReady {
-            if ReadyTry(op) {
-                return false
-            }
-            if !KqTempAdd(op) {
-                return false
-            }
+            if ReadyTry(op) { return false }
+            if !KqTempAdd(op) { return false }
         }
         if !Attached(op) {
             if !Unwatched(op) {
@@ -673,13 +631,9 @@ KqSubmit(op: *Op): bool {
             }
             for {
                 s := ReadSeq(op)
-                if Try(op) {
-                    return false
-                }
+                if Try(op) { return false }
                 rec := Record(op, s)
-                if rec == 2 {
-                    return false
-                }
+                if rec == 2 { return false }
                 if rec == 0 {
                     d := Desc(fd)
                     SpinLock(DescLock(d))
@@ -692,20 +646,14 @@ KqSubmit(op: *Op): bool {
         var first := true
         for {
             s := ReadSeq(op)
-            if Try(op) {
-                return false
-            }
+            if Try(op) { return false }
             if first {
                 InjectEdge(op)
                 first = false
             }
             rec := Record(op, s)
-            if rec == 0 {
-                return true
-            }
-            if rec == 2 {
-                return false
-            }
+            if rec == 0 { return true }
+            if rec == 2 { return false }
         }
     }
 }
@@ -717,9 +665,7 @@ KqSubmit(op: *Op): bool {
 KqCancel(op: *Op) {
     unsafe "op is pending (the one-owner rule): its record lives" {
         fd := (*op).h
-        if fd >= Trunc[uint](MaxFds) {
-            return
-        }
+        if fd >= Trunc[uint](MaxFds) { return }
         d := Desc(fd)
         off := OpHeadOff(op)
         var found := false
@@ -782,9 +728,7 @@ Ready(d: *u8, seqoff: int, headoff: int, out: mut []*Op, k: int): int {
                 first = false
             }
             rec := Record(op, s)
-            if rec == 0 {
-                break
-            }
+            if rec == 0 { break }
             if rec == 2 {
                 n = Deliver(op, out, n)
                 break

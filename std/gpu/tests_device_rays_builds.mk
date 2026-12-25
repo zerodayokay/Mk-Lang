@@ -545,10 +545,12 @@ test "device rays: an abandoned stream leaves every structure as it was" (sys: &
         defer bg.Close(mut dev)
         var enc := try dev.Encoder("kept")
         onerr enc.Abandon()
-        try enc.BuildBottomLevel(&bottom, &[mesh.Geometry()], &rig.scratch, 0)
-        try enc.BuildTopLevel(&top, &[PlaceOnce(&bottom)], &rig.scratch, 0)
-        try enc.Submit()
-        try dev.WaitIdle(sys.io)
+        try {
+            enc.BuildBottomLevel(&bottom, &[mesh.Geometry()], &rig.scratch, 0)
+            enc.BuildTopLevel(&top, &[PlaceOnce(&bottom)], &rig.scratch, 0)
+            enc.Submit()
+            dev.WaitIdle(sys.io)
+        }
         baseline := LiveNative(&dev)
 
         unused := try NewTestBottom(mut dev, &[mesh.Counts()], false)

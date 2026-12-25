@@ -178,9 +178,7 @@ export Argon2idAsync(
         A2Job(h, c, password, salt, secret, ad, out: mut out[..], tag: &empty, ..zero),
         A2JobRun,
     )
-    if res.oom {
-        fail OutOfMemory
-    }
+    if res.oom { fail OutOfMemory }
 }
 
 /// Verifies tag against password and salt under c, secret and ad on the
@@ -201,9 +199,7 @@ export Argon2idVerifyAsync(
     var empty: [0]u8 = [0; 0]
     res := try runtime.Blocking(io, A2Job(h, c, password, salt, secret, ad,
         out: mut empty, verify: true, tag, matched: false, oom: false), A2JobRun)
-    if res.oom {
-        fail OutOfMemory
-    }
+    if res.oom { fail OutOfMemory }
     return res.matched
 }
 

@@ -139,9 +139,7 @@ TmDrainKitty(io: Io, p: &proc.Pty, mark: str, tokens: &raw.Atomic[u64]) {
     var b: [4096]u8 = [0; 4096]
     for {
         n := p.Read(io, mut b) else return
-        if n == 0 {
-            return
-        }
+        if n == 0 { return }
         for i in 0..n {
             if have < all.Len() {
                 all[have] = b[i]
@@ -177,9 +175,7 @@ TmKittyCode(b: []u8, mark: str): u64 {
         }
         if t != 0 {
             count += 1
-            if count > 15 {
-                return ~u64(0)
-            }
+            if count > 15 { return ~u64(0) }
             code = (code << 4) | t
         }
     }
@@ -188,9 +184,7 @@ TmKittyCode(b: []u8, mark: str): u64 {
 
 // TmKittyName is code's tokens as letters (TmKittyLetters), or "many".
 TmKittyName(a: &Arena, code: u64): str from a {
-    if code == ~u64(0) {
-        return "many"
-    }
+    if code == ~u64(0) { return "many" }
     var t := Text.New(a)
     var c := code
     var n := 0
@@ -210,13 +204,9 @@ TmKittyName(a: &Arena, code: u64): str from a {
 // TmStarts is whether b begins with s.
 TmStarts(b: []u8, s: str): bool {
     p := s.AsBytes()
-    if b.Len() < p.Len() {
-        return false
-    }
+    if b.Len() < p.Len() { return false }
     for i in 0..p.Len() {
-        if b[i] != p[i] {
-            return false
-        }
+        if b[i] != p[i] { return false }
     }
     return true
 }
@@ -244,12 +234,8 @@ TmKittySame(got: str, want: str): bool {
             rw += 1
             j += 1
         }
-        if i == g.Len() || j == w.Len() {
-            break
-        }
-        if g[i] != w[j] {
-            return false
-        }
+        if i == g.Len() || j == w.Len() { break }
+        if g[i] != w[j] { return false }
         i += 1
         j += 1
     }
@@ -292,9 +278,7 @@ TmKittyAfter(
         // What the child wrote before it ended is read by the drain within
         // 2 s, or never.
         for _ in 0..200 {
-            if TmKittySame(TmKittyName(sys.arena, tokens.Load()), want) {
-                break
-            }
+            if TmKittySame(TmKittyName(sys.arena, tokens.Load()), want) { break }
             io.Sleep(TmMs(10)).Must()
         }
         s.Cancel()

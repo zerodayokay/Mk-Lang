@@ -37,9 +37,7 @@ export TermRestoreMode(kind: u32, h: uint, out: uint, mode: []u8, alt: bool) {
         unsafe "system call; mode holds a termios the registrant read with TCGETS" {
             for {
                 r := Syscall(Nrs().ioctl, h, Tcsets, raw.Addr(raw.Data(mode)), 0, 0, 0)
-                if r != -4 {
-                    break
-                }
+                if r != -4 { break }
             }
         }
     } else if kind == TermKindTest {
@@ -71,23 +69,15 @@ export TermRawAgain(kind: u32, h: uint) {
         _ = WriteSync(h, TermRawTestMark.AsBytes(), -1)
         return
     }
-    if kind != TermKindTermios || !TermForeground(h) {
-        return
-    }
+    if kind != TermKindTermios || !TermForeground(h) { return }
     var t: [8]u64 = [0; 8]
     unsafe "system calls; t holds a struct termios" {
         q := raw.PtrCast[u64, u8](raw.DataMut(mut t))
-        if IsErr(Syscall(Nrs().ioctl, h, Tcgets, raw.Addr(q), 0, 0, 0)) {
-            return
-        }
-        if !TermMakeRaw(q) {
-            return
-        }
+        if IsErr(Syscall(Nrs().ioctl, h, Tcgets, raw.Addr(q), 0, 0, 0)) { return }
+        if !TermMakeRaw(q) { return }
         for {
             r := Syscall(Nrs().ioctl, h, Tcsets, raw.Addr(q), 0, 0, 0)
-            if r != -4 {
-                break
-            }
+            if r != -4 { break }
         }
     }
 }
@@ -109,9 +99,7 @@ TermMakeRaw(q: *u8): bool {
         l1 := l0 & ~u32(0x8 | 0x40 | 0x2 | 0x1 | 0x8000)
         vmin: u8 = raw.Read(raw.Offset(q, 17 + 6))
         vtime: u8 = raw.Read(raw.Offset(q, 17 + 5))
-        if i1 == i0 && o1 == o0 && c1 == c0 && l1 == l0 && vmin == 1 && vtime == 0 {
-            return false
-        }
+        if i1 == i0 && o1 == o0 && c1 == c0 && l1 == l0 && vmin == 1 && vtime == 0 { return false }
         Put32(q, 0, i1)
         Put32(q, 4, o1)
         Put32(q, 8, c1)

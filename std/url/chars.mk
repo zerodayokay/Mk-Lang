@@ -84,9 +84,7 @@ Encode(a: &Arena, s: []u8, bit: u8): OutOfMemory![]u8 from a, s {
             n += 1
         }
     }
-    if n == 0 {
-        return s
-    }
+    if n == 0 { return s }
     out := try a.Slice[u8](s.Len() + 2 * n)
     digits := UpperHex.AsBytes()
     var o := 0
@@ -113,9 +111,7 @@ LowerAscii(a: &Arena, s: []u8): OutOfMemory![]u8 from a, s {
             upper = true
         }
     }
-    if !upper {
-        return s
-    }
+    if !upper { return s }
     out := try a.Slice[u8](s.Len())
     for i, c in s {
         out[i] = ascii.Lower(c)
@@ -125,13 +121,9 @@ LowerAscii(a: &Arena, s: []u8): OutOfMemory![]u8 from a, s {
 
 // Same is whether a and b hold the same bytes.
 Same(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }

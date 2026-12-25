@@ -38,9 +38,11 @@ align(64) struct SlAligned64 {
 
 MakeInlineSmall(a: &Arena): OutOfMemory!SmallList[int, 4] from a {
     var xs := SmallList[int, 4].New(a)
-    try xs.Push(10)
-    try xs.Push(20)
-    try xs.Push(30)
+    try {
+        xs.Push(10)
+        xs.Push(20)
+        xs.Push(30)
+    }
     return xs
 }
 

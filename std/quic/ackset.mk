@@ -31,12 +31,8 @@ SpaceIndex(space: Space): int {
 
 // Maps a 0..2 index back to Space.
 IndexToSpace(i: int): Space {
-    if i == 0 {
-        return Space.Initial
-    }
-    if i == 1 {
-        return Space.Handshake
-    }
+    if i == 0 { return Space.Initial }
+    if i == 1 { return Space.Handshake }
     return Space.App
 }
 
@@ -60,9 +56,7 @@ SpaceAck.New(): SpaceAck {
 // Inserts pn into s.ranges, enforcing the 64-range cap and duplicate floor
 // (RFC 9000 12.3, 13.2.3). Returns false if pn is a duplicate or below floor.
 SpaceAck.InsertPn(mut self, pn: i64, now_ns: i64): bool {
-    if pn < 0 || Cast[u64](pn) > MaxVarint || pn < self.floor {
-        return false
-    }
+    if pn < 0 || Cast[u64](pn) > MaxVarint || pn < self.floor { return false }
     n := self.count
     // Fast path: empty or extending/above the largest range.
     if n == 0 {
@@ -99,9 +93,7 @@ SpaceAck.InsertPn(mut self, pn: i64, now_ns: i64): bool {
     for pos < n && self.ranges[pos].hi < pn {
         pos += 1
     }
-    if pn >= self.ranges[pos].lo {
-        return false
-    }
+    if pn >= self.ranges[pos].lo { return false }
     merge_prev := pos > 0 && self.ranges[pos - 1].hi + 1 == pn
     merge_next := self.ranges[pos].lo - 1 == pn
     if merge_prev && merge_next {
@@ -201,12 +193,8 @@ AckSet.Add(mut self, space: Space, pn: i64, ack_eliciting: bool, now: time.Insta
     now_ns := self.Ns(now)
     si := SpaceIndex(space)
     prev_largest := self.spaces[si].largest
-    if !self.spaces[si].InsertPn(pn, now_ns) {
-        return false
-    }
-    if !ack_eliciting {
-        return true
-    }
+    if !self.spaces[si].InsertPn(pn, now_ns) { return false }
+    if !ack_eliciting { return true }
     self.spaces[si].has_pending_ack = true
     self.spaces[si].ack_eliciting_since_ack += 1
     immediate := match space {
@@ -270,9 +258,7 @@ AckSet.HasPendingAck(&self, space: Space): bool {
 // has been processed yet (RFC 9000 13.2.3). O(1); allocates nothing.
 AckSet.Largest(&self, space: Space): ?i64 {
     l := self.spaces[SpaceIndex(space)].largest
-    if l < 0 {
-        return none
-    }
+    if l < 0 { return none }
     return some(l)
 }
 
@@ -299,9 +285,7 @@ AckSet.AllowAckPing(mut self, now: time.Instant, rtt: time.Duration): bool {
     now_ns := self.Ns(now)
     match self.last_ping_ns {
         some(prev) {
-            if now_ns - prev < rtt.Nanos() {
-                return false
-            }
+            if now_ns - prev < rtt.Nanos() { return false }
         }
         none {}
     }
@@ -314,17 +298,11 @@ AckSet.AllowAckPing(mut self, now: time.Instant, rtt: time.Duration): bool {
 AckSet.IsDuplicate(&self, space: Space, pn: i64): bool {
     si := SpaceIndex(space)
     sp := &self.spaces[si]
-    if pn < sp.floor {
-        return true
-    }
+    if pn < sp.floor { return true }
     n := sp.count
-    if n == 0 || pn > sp.ranges[n - 1].hi {
-        return false
-    }
+    if n == 0 || pn > sp.ranges[n - 1].hi { return false }
     for i in 0..n {
-        if pn >= sp.ranges[i].lo && pn <= sp.ranges[i].hi {
-            return true
-        }
+        if pn >= sp.ranges[i].lo && pn <= sp.ranges[i].hi { return true }
     }
     return false
 }
@@ -338,9 +316,7 @@ AckSet.Write(mut self, space: Space, out: mut []u8, now: time.Instant): int {
     now_ns := self.Ns(now)
     si := SpaceIndex(space)
     n := self.spaces[si].count
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     top := self.spaces[si].ranges[n - 1]
     largest := Cast[u64](top.hi)
     first_range := Cast[u64](top.hi - top.lo)
@@ -350,9 +326,7 @@ AckSet.Write(mut self, space: Space, out: mut []u8, now: time.Instant): int {
         delay_val = us >> Cast[u64](self.ack_delay_exponent)
     }
     hdr_len := 1 + VarintLen(largest) + VarintLen(delay_val) + 1 + VarintLen(first_range)
-    if out.Len() < hdr_len {
-        return 0
-    }
+    if out.Len() < hdr_len { return 0 }
     var extra := 0
     var used := hdr_len
     var prev_lo := top.lo
@@ -362,9 +336,7 @@ AckSet.Write(mut self, space: Space, out: mut []u8, now: time.Instant): int {
         gap := Cast[u64](prev_lo - r.hi - 2)
         rlen := Cast[u64](r.hi - r.lo)
         need := VarintLen(gap) + VarintLen(rlen)
-        if used + need > out.Len() {
-            break
-        }
+        if used + need > out.Len() { break }
         used += need
         extra += 1
         prev_lo = r.lo

@@ -60,9 +60,7 @@ RaRemoveTree(io: Io, d: uint, depth: int): int {
     for {
         r := NativeReadDir(io, d, mut name, mut st)
         Assert(r.err == core.SysErr.None)
-        if r.value == 0 {
-            return removed
-        }
+        if r.value == 0 { return removed }
         nm := name[0..Trunc[int](r.value)]
         if st.kind == core.IoKindDir {
             o := rt.DirOpenAt(io, d, nm)

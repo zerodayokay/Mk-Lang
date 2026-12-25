@@ -122,9 +122,7 @@ Table.Slot(&self, abs: int): int {
 
 // Table.Evict drops the oldest entry, when there is one. O(1).
 Table.Evict(mut self) {
-    if self.count == 0 {
-        return
-    }
+    if self.count == 0 { return }
     e := self.ents[self.first]
     self.size -= EntrySize(int(e.name), int(e.value))
     self.first = (self.first + 1) % self.ents.Len()
@@ -188,9 +186,7 @@ Table.Add(mut self, name: []u8, value: []u8, index: int) {
 // returns the position after it. b is at most max bytes.
 Table.Put(mut self, at: int, b: []u8): int {
     n := b.Len()
-    if n == 0 {
-        return at
-    }
+    if n == 0 { return at }
     ring := self.bytes.ItemsMut()
     first := if n < self.max - at { n } else { self.max - at }
     (mut ring[at..at + first]).CopyFrom(b[0..first])
@@ -203,9 +199,7 @@ Table.Put(mut self, at: int, b: []u8): int {
 // Table.Get copies n bytes from the byte ring at at into out[0..n],
 // wrapping at the end.
 Table.Get(&self, at: int, n: int, out: mut []u8) {
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     ring := self.bytes.Items()
     first := if n < self.max - at { n } else { self.max - at }
     (mut out[0..first]).CopyFrom(ring[at..at + first])
@@ -216,17 +210,11 @@ Table.Get(&self, at: int, n: int, out: mut []u8) {
 
 // Table.Same is whether the n bytes of the byte ring at at equal b.
 Table.Same(&self, at: int, n: int, b: []u8): bool {
-    if b.Len() != n {
-        return false
-    }
-    if n == 0 {
-        return true
-    }
+    if b.Len() != n { return false }
+    if n == 0 { return true }
     ring := self.bytes.Items()
     first := if n < self.max - at { n } else { self.max - at }
-    if !core.BytesEqual(ring, at, b[0..first]) {
-        return false
-    }
+    if !core.BytesEqual(ring, at, b[0..first]) { return false }
     return first == n || core.BytesEqual(ring, 0, b[first..n])
 }
 

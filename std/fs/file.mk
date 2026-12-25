@@ -80,9 +80,7 @@ export File.Write(mut self, io: Io, data: []u8): Error!int {
 /// A negative pos is Os(0), with no call made. A handle with no position
 /// (a pipe) fails as the OS says: ESPIPE, Os(29), on Linux.
 export File.ReadAt(&self, io: Io, pos: i64, buf: mut []u8): Error!int {
-    if pos < 0 {
-        fail Os(code: 0)
-    }
+    if pos < 0 { fail Os(code: 0) }
     return try CheckCount(core.IoRead(io, self.cur.h, buf, pos), buf.Len())
 }
 
@@ -92,12 +90,8 @@ export File.ReadAt(&self, io: Io, pos: i64, buf: mut []u8): Error!int {
 /// for a file opened under append, where the OS would put the bytes at the
 /// end instead. Any other failure is the OS's. O(n); allocates nothing.
 export File.WriteAt(&self, io: Io, pos: i64, data: []u8): Error!int {
-    if pos < 0 {
-        fail Os(code: 0)
-    }
-    if (self.flags & FileAppend) != 0 {
-        fail Unsupported
-    }
+    if pos < 0 { fail Os(code: 0) }
+    if (self.flags & FileAppend) != 0 { fail Unsupported }
     return try CheckCount(core.IoWrite(io, self.cur.h, data, pos), data.Len())
 }
 
@@ -120,9 +114,7 @@ export File.WriteAll(mut self, io: Io, data: []u8): Error!void {
     var off := 0
     for off < data.Len() {
         n := try self.Write(io, data[off..])
-        if n == 0 {
-            fail Os(code: 0)
-        }
+        if n == 0 { fail Os(code: 0) }
         off += n
     }
 }

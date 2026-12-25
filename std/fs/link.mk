@@ -91,9 +91,7 @@ GrowBytes(a: &Arena, io: Io, op: int, h: uint, p: []u8): Error|OutOfMemory!mut [
     for size <= GrowMax {
         buf := try a.Slice[u8](size)
         m := try CheckCount(GrowCall(io, op, h, p, buf), size)
-        if m < size {
-            return mut buf[0..m]
-        }
+        if m < size { return mut buf[0..m] }
         size *= 2
     }
     fail Os(code: 0)
@@ -101,17 +99,9 @@ GrowBytes(a: &Arena, io: Io, op: int, h: uint, p: []u8): Error|OutOfMemory!mut [
 
 // GrowCall is one call of op into out.
 GrowCall(io: Io, op: int, h: uint, p: []u8, out: mut []u8): core.IoResult {
-    if op == GrowLink {
-        return rt.ReadLink(io, p, out)
-    }
-    if op == GrowCwd {
-        return rt.Cwd(io, out)
-    }
-    if op == GrowRealPath {
-        return rt.RealPath(io, p, out)
-    }
-    if op == GrowHandle {
-        return rt.HandlePath(io, h, out)
-    }
+    if op == GrowLink { return rt.ReadLink(io, p, out) }
+    if op == GrowCwd { return rt.Cwd(io, out) }
+    if op == GrowRealPath { return rt.RealPath(io, p, out) }
+    if op == GrowHandle { return rt.HandlePath(io, h, out) }
     return rt.Absolute(io, p, out)
 }

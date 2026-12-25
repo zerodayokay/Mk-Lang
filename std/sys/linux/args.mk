@@ -40,32 +40,18 @@ PutByte(out: mut []u8, n: int, b: u8) {
 // (Unicode table 3-7).
 ContOk(lead: u32, k: int, c: u32): bool {
     if k == 1 {
-        if lead == 0xE0 {
-            return c >= 0xA0 && c < 0xC0
-        }
-        if lead == 0xED {
-            return c >= 0x80 && c < 0xA0
-        }
-        if lead == 0xF0 {
-            return c >= 0x90 && c < 0xC0
-        }
-        if lead == 0xF4 {
-            return c >= 0x80 && c < 0x90
-        }
+        if lead == 0xE0 { return c >= 0xA0 && c < 0xC0 }
+        if lead == 0xED { return c >= 0x80 && c < 0xA0 }
+        if lead == 0xF0 { return c >= 0x90 && c < 0xC0 }
+        if lead == 0xF4 { return c >= 0x80 && c < 0x90 }
     }
     return c >= 0x80 && c < 0xC0
 }
 
 SeqLen(b: u32): int {
-    if b < 0x80 {
-        return 1
-    }
-    if b >= 0xC2 && b < 0xE0 {
-        return 2
-    }
-    if b >= 0xE0 && b < 0xF0 {
-        return 3
-    }
+    if b < 0x80 { return 1 }
+    if b >= 0xC2 && b < 0xE0 { return 2 }
+    if b >= 0xE0 && b < 0xF0 { return 3 }
     return if b >= 0xF0 && b < 0xF5 { 4 } else { 0 }
 }
 
@@ -166,17 +152,11 @@ export ReadEnv(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
 /// the entry "A=B=C".
 /// O(n) in the bytes of the environment; allocates nothing.
 export GetEnvRaw(sp: *u8, name: str, out: mut []u8): int {
-    if raw.IsNull(sp) {
-        return -1
-    }
+    if raw.IsNull(sp) { return -1 }
     nb := name.AsBytes()
-    if nb.Len() == 0 {
-        return -1
-    }
+    if nb.Len() == 0 { return -1 }
     for j in 0..nb.Len() {
-        if nb[j] == 0 || nb[j] == 0x3D {
-            return -1
-        }
+        if nb[j] == 0 || nb[j] == 0x3D { return -1 }
     }
     argc := Trunc[int](Word(sp, 0))
     var i := argc + 2
@@ -224,9 +204,7 @@ export ExePath(out: mut []u8): int {
 /// vector, one of the program headers and one of the vDSO's symbols;
 /// allocates nothing.
 export ImageBounds(sp: *u8): (lo: uint, hi: uint) {
-    if raw.IsNull(sp) {
-        return (lo: 0, hi: 0)
-    }
+    if raw.IsNull(sp) { return (lo: 0, hi: 0) }
     ClockInit(StackAuxv(sp, AtSysinfoEhdr))
     argc := Trunc[int](Word(sp, 0))
     var i := argc + 2
@@ -244,9 +222,7 @@ export ImageBounds(sp: *u8): (lo: uint, hi: uint) {
         }
         i += 2
     }
-    if phdr == 0 || phnum == 0 {
-        return (lo: 0, hi: 0)
-    }
+    if phdr == 0 || phnum == 0 { return (lo: 0, hi: 0) }
     var bias: uint = 0
     var lo: uint = 0
     var hi: uint = 0

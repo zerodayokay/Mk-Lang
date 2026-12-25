@@ -36,9 +36,7 @@ CreateBinarySem(st: mut VkDeviceState): Error!u64 {
 }
 
 DestroyBinarySem(st: mut VkDeviceState, sem: u64) {
-    if sem == 0 {
-        return
-    }
+    if sem == 0 { return }
     unsafe "st.device and sem are live" {
         st.dev_d.vk_destroy_semaphore.Must()(
             HandleFrom[vulkan.VkDeviceT](st.device),
@@ -65,9 +63,7 @@ ChooseSurfaceFormat(
             raw.OfMut(mut cnt),
             raw.Null[vulkan.VkSurfaceFormatKhr](),
         )
-        if r != vulkan.VkSuccess || cnt == 0 {
-            fail Unsupported
-        }
+        if r != vulkan.VkSuccess || cnt == 0 { fail Unsupported }
         n := if int(cnt) > 64 { 64 } else { int(cnt) }
         var fmts: [64]vulkan.VkSurfaceFormatKhr = [Zero[vulkan.VkSurfaceFormatKhr](); 64]
         var got: u32 = Trunc[u32](n)
@@ -83,9 +79,7 @@ ChooseSurfaceFormat(
             }
         }
         for i in 0..int(got) {
-            if fmts[i].format == want_vk_fmt {
-                return fmts[i]
-            }
+            if fmts[i].format == want_vk_fmt { return fmts[i] }
         }
         fail Unsupported
     }
@@ -123,21 +117,27 @@ ChoosePresentMode(
         }
     }
     if req_mode == ModeImmediate {
-        if has_immediate { return (
-            vk_mode: vulkan.VkPresentModeImmediateKhr,
-            actual_mode: ModeImmediate,
-        ) }
-        if has_mailbox { return (
-            vk_mode: vulkan.VkPresentModeMailboxKhr,
-            actual_mode: ModeMailbox,
-        ) }
+        if has_immediate {
+            return (
+                vk_mode: vulkan.VkPresentModeImmediateKhr,
+                actual_mode: ModeImmediate,
+            )
+        }
+        if has_mailbox {
+            return (
+                vk_mode: vulkan.VkPresentModeMailboxKhr,
+                actual_mode: ModeMailbox,
+            )
+        }
         return (vk_mode: vulkan.VkPresentModeFifoKhr, actual_mode: ModeFifo)
     }
     if req_mode == ModeMailbox {
-        if has_mailbox { return (
-            vk_mode: vulkan.VkPresentModeMailboxKhr,
-            actual_mode: ModeMailbox,
-        ) }
+        if has_mailbox {
+            return (
+                vk_mode: vulkan.VkPresentModeMailboxKhr,
+                actual_mode: ModeMailbox,
+            )
+        }
         return (vk_mode: vulkan.VkPresentModeFifoKhr, actual_mode: ModeFifo)
     }
     return (vk_mode: vulkan.VkPresentModeFifoKhr, actual_mode: ModeFifo)
@@ -193,9 +193,7 @@ BuildVkSwapchainImages(
             surf,
             raw.OfMut(mut caps),
         )
-        if cr != vulkan.VkSuccess {
-            fail MapVkError(cr, CallCreateSwapchain)
-        }
+        if cr != vulkan.VkSuccess { fail MapVkError(cr, CallCreateSwapchain) }
 
         var ew := caps.current_extent.width
         var eh := caps.current_extent.height
@@ -207,9 +205,7 @@ BuildVkSwapchainImages(
             if eh < caps.min_image_extent.height { eh = caps.min_image_extent.height }
             if eh > caps.max_image_extent.height { eh = caps.max_image_extent.height }
         }
-        if ew == 0 || eh == 0 {
-            return (sc_h: 0, w: 0, h: 0, actual_mode: req_mode)
-        }
+        if ew == 0 || eh == 0 { return (sc_h: 0, w: 0, h: 0, actual_mode: req_mode) }
 
         sfmt := try ChooseSurfaceFormat(&st, surf, vk_fmt)
         (vk_mode, actual_mode) := ChoosePresentMode(&st, surf, req_mode)
@@ -393,9 +389,7 @@ export Device.CreateSwapchain(mut self, opts: SwapchainOptions): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
-    if !st.has_surface || !st.has_swapchain {
-        fail Unsupported
-    }
+    if !st.has_surface || !st.has_swapchain { fail Unsupported }
     surf_h := try CreateWindowSurface(
         st.gipa,
         HandleFrom[vulkan.VkInstanceT](st.instance),
@@ -597,9 +591,7 @@ RetireSwapchainImages(a: &Alloc into st, st: mut VkDeviceState, idx: int) {
 
 DestroySwapchainRec(a: &Alloc into st, st: mut VkDeviceState, sc_id: u64) {
     idx := Cast[int](sc_id)
-    if idx <= 0 || idx >= st.swapchains.Len() || !st.swapchains[idx].alive {
-        return
-    }
+    if idx <= 0 || idx >= st.swapchains.Len() || !st.swapchains[idx].alive { return }
     st.swapchains[idx].alive = false
     unsafe "st.device and st.instance are live" {
         r := st.dev_d.vk_queue_wait_idle.Must()(HandleFrom[vulkan.VkQueueT](st.queue))
@@ -767,9 +759,7 @@ export Device.SwapchainAcquire(
         st.swapchains[sc_idx].needs_recreate = true
         return AcquireResult(status: 1, view_id: 0, image_idx: 0)
     }
-    if r == vulkan.VkErrorSurfaceLostKhr {
-        fail SurfaceLost
-    }
+    if r == vulkan.VkErrorSurfaceLostKhr { fail SurfaceLost }
     if r == vulkan.VkErrorDeviceLost {
         st.lost = true
         fail DeviceLost(reason: LossUnknown)
@@ -977,9 +967,7 @@ export Device.SwapchainPresent(
         fail SurfaceLost
     }
     sc := &st.swapchains[sc_idx]
-    if !sc.handed_out || sc.handed_image != img_idx {
-        fail SurfaceLost
-    }
+    if !sc.handed_out || sc.handed_image != img_idx { fail SurfaceLost }
     var prep_slot := -1
     var prep_cmd: u64 = 0
     if sc.images[int(img_idx)].tracked_layout != vulkan.VkImageLayoutPresentSrcKhr {

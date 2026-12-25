@@ -37,12 +37,8 @@ const DynamicTzi: int = 432
 /// for the zone in force and one for each year since 1970, and O(years)
 /// work. It allocates its transitions in a.
 export Zone.Local(a: &Arena, io: Io): Error|OutOfMemory!Zone from a {
-    if Simulated(io) {
-        return Zone.Utc()
-    }
-    if Target.os == Os.Windows {
-        return try WindowsZone(a, io)
-    }
+    if Simulated(io) { return Zone.Utc() }
+    if Target.os == Os.Windows { return try WindowsZone(a, io) }
     var tmp := try a.Sub()
     defer tmp.Free()
     match try EnvValue(&tmp, io, "TZ") {
@@ -64,19 +60,13 @@ ZoneFromTz(a: &Arena, io: Io, tz: str): Error|OutOfMemory!Zone from a {
     if s.StartsWith(":") {
         s = s[1..]
     }
-    if s.Len() == 0 {
-        return Zone.Utc()
-    }
-    if s.StartsWith("/") {
-        return try LocalFile(a, io, s, s)
-    }
+    if s.Len() == 0 { return Zone.Utc() }
+    if s.StartsWith("/") { return try LocalFile(a, io, s, s) }
     if ValidName(s) {
         var tmp := try a.Sub()
         defer tmp.Free()
         r := try FindZoneFile(&tmp, io, s)
-        if r.how == Found {
-            return try Zone.FromTzif(a, s, r.data)
-        }
+        if r.how == Found { return try Zone.FromTzif(a, s, r.data) }
     }
     return ZoneOf(RuleOf(s))
 }
@@ -87,9 +77,7 @@ LocalFile(a: &Arena, io: Io, path: str, name: str): Error|OutOfMemory!Zone from 
     var tmp := try a.Sub()
     defer tmp.Free()
     r := try ReadZoneFile(&tmp, io, path)
-    if r.how != Found {
-        return Zone.Utc()
-    }
+    if r.how != Found { return Zone.Utc() }
     return try Zone.FromTzif(a, name, r.data)
 }
 
@@ -125,23 +113,17 @@ Le32(b: []u8, i: int): i32 {
 WindowsZone(a: &Arena, io: Io): OutOfMemory!Zone from a {
     var buf: [432]u8 = [0; 432]
     r := rt.TimeZone(io, 0, mut buf)
-    if r.err != core.SysErr.None {
-        return Zone.Utc()
-    }
+    if r.err != core.SysErr.None { return Zone.Utc() }
     now := TziRule(&buf, 0)
     last := CivilFromDays(FloorDiv(Wall(io).Unix(), SecondsPerDay)).year
-    if last < AskFirst {
-        return ZoneOf(now)
-    }
+    if last < AskFirst { return ZoneOf(now) }
     var tmp := try a.Sub()
     defer tmp.Free()
     years := Cast[int](last - AskFirst) + 1
     recs := try tmp.Slice[u8](years * TziBytes)
     for k in 0..years {
         q := rt.TimeZone(io, AskFirst + Cast[i64](k), mut recs[k * TziBytes..(k + 1) * TziBytes])
-        if q.err != core.SysErr.None {
-            return ZoneOf(now)
-        }
+        if q.err != core.SysErr.None { return ZoneOf(now) }
     }
     return try TziTable(a, AskFirst, recs[..], now)
 }
@@ -162,9 +144,7 @@ const AskFirst: i64 = 1970
 // now. O(years); allocates three transitions a year at most in a.
 TziTable(a: &Arena, first: i64, recs: []u8, now: Rule): OutOfMemory!Zone from a {
     count := recs.Len() / TziBytes
-    if count == 0 {
-        return ZoneOf(now)
-    }
+    if count == 0 { return ZoneOf(now) }
     lo := if first < TableFirst { first } else { TableFirst }
     span := Cast[int](first - lo) + count
     trans := try a.Slice[i64](3 * span)
@@ -187,9 +167,7 @@ TziTable(a: &Arena, first: i64, recs: []u8, now: Rule): OutOfMemory!Zone from a 
                 n += 1
                 cur = p.off
             }
-            if p.end >= next {
-                break
-            }
+            if p.end >= next { break }
             u = p.end
         }
     }
@@ -233,15 +211,11 @@ SystemDate(b: []u8, i: int, year: i64): ?RuleDate {
     month := Le16(b, i + 2)
     wd := Le16(b, i + 4)
     day := Le16(b, i + 6)
-    if month < 1 || month > 12 || wd > 6 || day < 1 {
-        return none
-    }
+    if month < 1 || month > 12 || wd > 6 || day < 1 { return none }
     secs := Cast[i64](Le16(b, i + 8) * 3600 + Le16(b, i + 10) * 60 + Le16(b, i + 12))
     wy := Cast[i64](Le16(b, i))
     if wy != 0 {
-        if wy != year || day > DaysIn(year, month) {
-            return none
-        }
+        if wy != year || day > DaysIn(year, month) { return none }
         doy := DaysFromCivil(year, month, day) - DaysFromCivil(year, 1, 1)
         return some(RuleDate(form: DateZero, day: Cast[int](doy), month, week: 1, secs))
     }

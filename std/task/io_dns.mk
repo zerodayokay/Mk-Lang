@@ -90,13 +90,9 @@ NewDnsConf(): DnsConf {
 // end.
 DnsWord(t: []u8, i: int, w: str): bool {
     b := w.AsBytes()
-    if i + b.Len() > t.Len() {
-        return false
-    }
+    if i + b.Len() > t.Len() { return false }
     for k in 0..b.Len() {
-        if t[i + k] != b[k] {
-            return false
-        }
+        if t[i + k] != b[k] { return false }
     }
     e := i + b.Len()
     return e == t.Len() || t[e] == 32 || t[e] == 9
@@ -109,9 +105,7 @@ DnsNum(t: []u8, i: int, e: int): int {
     var any := false
     for k in i..e {
         c := t[k]
-        if c < 48 || c > 57 {
-            break
-        }
+        if c < 48 || c > 57 { break }
         if v < 100 {
             v = v * 10 + int(c - 48)
         }
@@ -224,21 +218,15 @@ DnsParseConf(t: []u8, c: mut DnsConf) {
 
 DnsPrefix(w: []u8, p: str): bool {
     b := p.AsBytes()
-    if w.Len() < b.Len() {
-        return false
-    }
+    if w.Len() < b.Len() { return false }
     for k in 0..b.Len() {
-        if w[k] != b[k] {
-            return false
-        }
+        if w[k] != b[k] { return false }
     }
     return true
 }
 
 DnsClamp(v: int, lo: int, hi: int): int {
-    if v < lo {
-        return lo
-    }
+    if v < lo { return lo }
     return if v > hi { hi } else { v }
 }
 
@@ -246,9 +234,7 @@ DnsClamp(v: int, lo: int, hi: int): int {
 // m: its length, or 0 when the name cannot be one (an empty label, a label
 // past 63 bytes, a name past 253). Recursion desired, one question.
 DnsQuery(m: mut []u8, id: u16, name: []u8, qtype: u16): int {
-    if name.Len() == 0 || name.Len() > 253 || m.Len() < name.Len() + 18 {
-        return 0
-    }
+    if name.Len() == 0 || name.Len() > 253 || m.Len() < name.Len() + 18 { return 0 }
     m[0] = Trunc[u8](id >> 8)
     m[1] = Trunc[u8](id)
     m[2] = 1
@@ -265,9 +251,7 @@ DnsQuery(m: mut []u8, id: u16, name: []u8, qtype: u16): int {
             e += 1
         }
         l := e - s
-        if l == 0 || l > 63 {
-            return 0
-        }
+        if l == 0 || l > 63 { return 0 }
         m[p] = Trunc[u8](l)
         p += 1
         for k in s..e {
@@ -300,9 +284,7 @@ DnsName(m: []u8, at: int, out: mut [256]u8): (next: int, n: int) {
     var next := -1
     var n := 0
     for {
-        if p >= m.Len() {
-            return (next: -1, n: 0)
-        }
+        if p >= m.Len() { return (next: -1, n: 0) }
         l := int(m[p])
         if l == 0 {
             if next < 0 {
@@ -311,13 +293,9 @@ DnsName(m: []u8, at: int, out: mut [256]u8): (next: int, n: int) {
             return (next, n)
         }
         if (l & 0xC0) == 0xC0 {
-            if p + 1 >= m.Len() {
-                return (next: -1, n: 0)
-            }
+            if p + 1 >= m.Len() { return (next: -1, n: 0) }
             t := ((l & 0x3F) << 8) | int(m[p + 1])
-            if t >= p {
-                return (next: -1, n: 0)
-            }
+            if t >= p { return (next: -1, n: 0) }
             if next < 0 {
                 next = p + 2
             }
@@ -325,16 +303,12 @@ DnsName(m: []u8, at: int, out: mut [256]u8): (next: int, n: int) {
         } else if (l & 0xC0) != 0 {
             return (next: -1, n: 0)
         } else {
-            if p + 1 + l > m.Len() {
-                return (next: -1, n: 0)
-            }
+            if p + 1 + l > m.Len() { return (next: -1, n: 0) }
             var need := l
             if n > 0 {
                 need += 1
             }
-            if n + need > 255 {
-                return (next: -1, n: 0)
-            }
+            if n + need > 255 { return (next: -1, n: 0) }
             if n > 0 {
                 out[n] = 46
                 n += 1
@@ -369,16 +343,10 @@ NewDnsReply(): DnsReply {
 DnsParse(m: []u8, id: u16, name: []u8, qtype: u16, r: mut DnsReply) {
     r.ok = false
     r.n = 0
-    if m.Len() < 12 || Get16At(m, 0) != id {
-        return
-    }
+    if m.Len() < 12 || Get16At(m, 0) != id { return }
     f := Get16At(m, 2)
-    if (f & 0x8000) == 0 || ((f >> 11) & 15) != 0 {
-        return
-    }
-    if Get16At(m, 4) != 1 {
-        return
-    }
+    if (f & 0x8000) == 0 || ((f >> 11) & 15) != 0 { return }
+    if Get16At(m, 4) != 1 { return }
     var nb: [256]u8 = [0; 256]
     q := DnsName(m, 12, mut nb)
     if q.next < 0 || q.next + 4 > m.Len() || !SameName(
@@ -405,16 +373,12 @@ DnsParse(m: []u8, id: u16, name: []u8, qtype: u16, r: mut DnsReply) {
     an := int(Get16At(m, 6))
     for _ in 0..an {
         o := DnsName(m, p, mut nb)
-        if o.next < 0 || o.next + 10 > m.Len() {
-            return
-        }
+        if o.next < 0 || o.next + 10 > m.Len() { return }
         t := Get16At(m, o.next)
         c := Get16At(m, o.next + 2)
         rl := int(Get16At(m, o.next + 8))
         d := o.next + 10
-        if d + rl > m.Len() {
-            return
-        }
+        if d + rl > m.Len() { return }
         if c == 1 && SameName(nb[0..o.n], cur[0..cn]) {
             if t == qtype && r.n < DnsMaxAnswers && ((t == TypeA && rl == 4) || (t == TypeAAAA && rl == 16)) {
                 var ip: [16]u8 = [0; 16]
@@ -426,9 +390,7 @@ DnsParse(m: []u8, id: u16, name: []u8, qtype: u16, r: mut DnsReply) {
             } else if t == TypeCname {
                 var tb: [256]u8 = [0; 256]
                 g := DnsName(m, d, mut tb)
-                if g.next < 0 || g.next > d + rl {
-                    return
-                }
+                if g.next < 0 || g.next > d + rl { return }
                 cur = tb
                 cn = g.n
             }
@@ -440,13 +402,9 @@ DnsParse(m: []u8, id: u16, name: []u8, qtype: u16, r: mut DnsReply) {
 
 // SameIp: a and b are the same address (family and bytes).
 SameIp(a: core.IoAddr, b: core.IoAddr): bool {
-    if a.v6 != b.v6 {
-        return false
-    }
+    if a.v6 != b.v6 { return false }
     for k in 0..16 {
-        if a.ip[k] != b.ip[k] {
-            return false
-        }
+        if a.ip[k] != b.ip[k] { return false }
     }
     return true
 }
@@ -484,12 +442,8 @@ DnsRecv(s: &Scope, io: Io, x: mut DnsXchg) {
     for x.done < x.need {
         var from := Zero[core.IoAddr]()
         r := NativeRecvFrom(io, x.sock, mut m, mut from)
-        if r.err != core.SysErr.None {
-            return
-        }
-        if !SameIp(from, x.server) || from.port != x.server.port {
-            continue
-        }
+        if r.err != core.SysErr.None { return }
+        if !SameIp(from, x.server) || from.port != x.server.port { continue }
         n := Trunc[int](r.value)
         for k in 0..2 {
             if x.want[k] && !x.got[k] && n >= 2 && Get16At(m[0..n], 0) == x.ids[k] {
@@ -513,9 +467,7 @@ DnsRecv(s: &Scope, io: Io, x: mut DnsXchg) {
 DnsUdp(io: Io, server: core.IoAddr, name: []u8, ns: i64, x: mut DnsXchg): bool {
     var wild := core.IoAddr(ip: [0; 16], port: 0, v6: server.v6, zone: 0)
     u := NativeUdp(io, wild)
-    if u.err != core.SysErr.None {
-        return false
-    }
+    if u.err != core.SysErr.None { return false }
     x.sock = Trunc[uint](u.value)
     x.server = server
     x.nlen = name.Len()
@@ -571,13 +523,9 @@ DnsUdp(io: Io, server: core.IoAddr, name: []u8, ns: i64, x: mut DnsXchg): bool {
 DnsTcp(io: Io, server: core.IoAddr, name: []u8, qtype: u16, ns: i64, r: mut DnsReply): bool {
     var ab: [64]u8 = [0; 64]
     an := DnsAddrText(server, mut ab)
-    if an == 0 {
-        return false
-    }
+    if an == 0 { return false }
     buf := rt.HeapAlloc(DnsTcpBytes, 16)
-    if raw.IsNull(buf) {
-        return false
-    }
+    if raw.IsNull(buf) { return false }
     var t := DnsTcpState(ok: false, len: 0)
     var q: [302]u8 = [0; 302]
     var rnd: [2]u8 = [0; 2]
@@ -713,9 +661,7 @@ DnsDec(b: mut [64]u8, at: int, v: int): int {
         d[k] = Trunc[u8](48 + x % 10)
         k += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..k {
         b[at + i] = d[k - 1 - i]
@@ -730,9 +676,7 @@ DnsDec(b: mut [64]u8, at: int, v: int): int {
 DnsCandidate(c: &DnsConf, host: []u8, i: int, out: mut [256]u8): int {
     var h := host.Len()
     if h > 0 && host[h - 1] == 46 {
-        if i > 0 {
-            return 0
-        }
+        if i > 0 { return 0 }
         h -= 1
         for k in 0..h {
             out[k] = host[k]
@@ -760,9 +704,7 @@ DnsCandidate(c: &DnsConf, host: []u8, i: int, out: mut [256]u8): int {
         }
         return h
     }
-    if j >= c.nsearch {
-        return 0
-    }
+    if j >= c.nsearch { return 0 }
     s := c.soff[j]
     e := c.soff[j + 1]
     if h + 1 + (e - s) > 253 {
@@ -787,9 +729,7 @@ DnsUnder(host: []u8, tld: str): bool {
         h -= 1
     }
     t := tld.AsBytes()
-    if h < t.Len() || !SameName(host[h - t.Len()..h], t) {
-        return false
-    }
+    if h < t.Len() || !SameName(host[h - t.Len()..h], t) { return false }
     return h == t.Len() || host[h - t.Len() - 1] == 46
 }
 
@@ -806,9 +746,7 @@ JobReadConf(op: *sys.Op) {
         var got := 0
         for got < (*op).len {
             r := sys.ReadSync(h, raw.SliceMut(raw.Offset((*op).buf, got), (*op).len - got), -1)
-            if r.err != core.SysErr.None || r.value == 0 {
-                break
-            }
+            if r.err != core.SysErr.None || r.value == 0 { break }
             got += Trunc[int](r.value)
         }
         _ = sys.Close(h)
@@ -831,20 +769,14 @@ JobReadConf(op: *sys.Op) {
 // reply for a whole timeout, the addresses found are the answer (Go would
 // wait out every attempt and server first).
 DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     // RFC 6761 6.4: a name under .invalid is NotFound with no query.
-    if DnsUnder(host, "invalid") {
-        return ErrOf(core.SysErr.NotFound)
-    }
+    if DnsUnder(host, "invalid") { return ErrOf(core.SysErr.NotFound) }
     // Edge: none; a test switch the test sets before the lookup starts.
     if DnsTest.hold.Load() == 1 {
         var hop := sys.NewOp(sys.OpOpen, 0)
         r := OnPool(io, JobDnsHold, mut hop)
-        if r.err != core.SysErr.None {
-            return r
-        }
+        if r.err != core.SysErr.None { return r }
     }
     var c := NewDnsConf()
     var text: [4096]u8 = [0; 4096]
@@ -872,9 +804,7 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
         }
         op.len = DnsConfBytes
         r := OnPool(io, JobReadConf, mut op)
-        if r.err != core.SysErr.None {
-            return r
-        }
+        if r.err != core.SysErr.None { return r }
         tn = Trunc[int](r.value)
     }
     DnsParseConf(text[0..tn], mut c)
@@ -900,12 +830,8 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
     var cand: [256]u8 = [0; 256]
     for i in 0..DnsMaxSearch + 2 {
         cl := DnsCandidate(&c, host, i, mut cand)
-        if cl == 0 {
-            break
-        }
-        if cl < 0 {
-            continue
-        }
+        if cl == 0 { break }
+        if cl < 0 { continue }
         // fin[k]: family k (A, AAAA) settled for this name, its reply in res[k].
         var fin: [2]bool = [false, false]
         var stop := false
@@ -914,19 +840,13 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
                 // Every exchange starts with the cancel check, so one that
                 // failed at once for a cancel (NativeUdp sees Stop) never
                 // passes for a server that did not answer.
-                if Stop(io) {
-                    return ErrOf(core.SysErr.Canceled)
-                }
+                if Stop(io) { return ErrOf(core.SysErr.Canceled) }
                 var srv := c.servers[si]
                 srv.port = port
                 x.want[0] = !fin[0]
                 x.want[1] = !fin[1]
-                if !DnsUdp(io, srv, cand[0..cl], c.timeout_ns, mut x) {
-                    continue
-                }
-                if Stop(io) {
-                    return ErrOf(core.SysErr.Canceled)
-                }
+                if !DnsUdp(io, srv, cand[0..cl], c.timeout_ns, mut x) { continue }
+                if Stop(io) { return ErrOf(core.SysErr.Canceled) }
                 // A truncated reply is asked again over TCP.
                 for k in 0..2 {
                     if x.want[k] && x.got[k] && x.replies[k].tc {
@@ -937,9 +857,7 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
                         } else {
                             x.got[k] = false
                         }
-                        if Stop(io) {
-                            return ErrOf(core.SysErr.Canceled)
-                        }
+                        if Stop(io) { return ErrOf(core.SysErr.Canceled) }
                     }
                 }
                 // NOERROR and NXDOMAIN settle a family; a server that failed
@@ -961,13 +879,9 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
                 } else if silent && ((fin[0] && res[0].n > 0) || (fin[1] && res[1].n > 0)) {
                     stop = true
                 }
-                if stop {
-                    break
-                }
+                if stop { break }
             }
-            if stop {
-                break
-            }
+            if stop { break }
         }
         if fin[0] || fin[1] {
             answered = true
@@ -984,16 +898,10 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
                     }
                 }
             }
-            if total > 0 {
-                return NoErr(i64(n))
-            }
+            if total > 0 { return NoErr(i64(n)) }
         }
     }
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
-    if answered {
-        return ErrOf(core.SysErr.NotFound)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
+    if answered { return ErrOf(core.SysErr.NotFound) }
     return core.IoResult(value: 0, err: core.SysErr.Other, os: 110)
 }

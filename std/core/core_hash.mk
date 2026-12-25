@@ -111,9 +111,7 @@ export Hasher.Bytes(mut self, b: []u8) {
         }
         self.tail = self.tail | (ReadShort(b, 0, k) << ((8 *% self.ntail) & 63))
         self.ntail = self.ntail +% k
-        if self.ntail < 8 {
-            return
-        }
+        if self.ntail < 8 { return }
         self.Word(self.tail)
         self.tail = 0
         self.ntail = 0
@@ -194,9 +192,7 @@ ReadShort(b: []u8, i: int, k: int): u64 {
         hi := u64(b[j]) | (u64(b[j +% 1]) << 8) | (u64(b[j +% 2]) << 16) | (u64(b[j +% 3]) << 24)
         return lo | (hi << ((8 *% (k -% 4)) & 63))
     }
-    if k <= 0 {
-        return 0
-    }
+    if k <= 0 { return 0 }
     m := k >> 1
     e := k -% 1
     return u64(b[i]) | (u64(b[i +% m]) << ((8 *% m) & 63)) | (u64(b[i +% e]) << ((8 *% e) & 63))
@@ -307,9 +303,7 @@ NewHasherKeyed(k0: u64, k1: u64): Hasher {
 
 /// Finishes h and returns the 64-bit hash. O(1).
 export HashFinish(h: mut Hasher): u64 {
-    if !h.sip {
-        return FoldFinish(&h)
-    }
+    if !h.sip { return FoldFinish(&h) }
     b := ((Trunc[u64](h.total) & 0xFF) << 56) | h.tail
     h.Compress(b)
     h.v2 = h.v2 ^ 0xFF
@@ -325,9 +319,7 @@ export HashFinish(h: mut Hasher): u64 {
 // through FoldEnd.
 FoldFinish(h: &Hasher): u64 {
     n := Trunc[u64](h.total) ^ h.v2 ^ FoldF4
-    if h.half {
-        return FoldEnd(h.v1 ^ h.v0, h.tail ^ FoldF2 ^ n)
-    }
+    if h.half { return FoldEnd(h.v1 ^ h.v0, h.tail ^ FoldF2 ^ n) }
     return FoldEnd(h.tail ^ h.v0, FoldF2 ^ n)
 }
 
@@ -335,9 +327,7 @@ FoldFinish(h: &Hasher): u64 {
 // HashOf's Hash impl path makes no call to finish.
 FoldFinishK[K](h: &Hasher): u64 {
     n := Trunc[u64](h.total) ^ h.v2 ^ FoldF4
-    if h.half {
-        return FoldEnd(h.v1 ^ h.v0, h.tail ^ FoldF2 ^ n)
-    }
+    if h.half { return FoldEnd(h.v1 ^ h.v0, h.tail ^ FoldF2 ^ n) }
     return FoldEnd(h.tail ^ h.v0, FoldF2 ^ n)
 }
 
@@ -433,9 +423,7 @@ FoldStr[K](s: str): u64 {
             t = 0
         }
         total := Trunc[u64](n +% 1) ^ a1 ^ FoldF4
-        if half {
-            return FoldEnd(w ^ a0, t ^ FoldF2 ^ total)
-        }
+        if half { return FoldEnd(w ^ a0, t ^ FoldF2 ^ total) }
         return FoldEnd(t ^ a0, FoldF2 ^ total)
     }
 }

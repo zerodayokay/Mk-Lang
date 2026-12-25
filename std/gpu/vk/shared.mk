@@ -95,9 +95,7 @@ OpenRawVkMemory(st: mut VkDeviceState, mem: &SharedMemory, buf: u64): Error!u64 
     }
     // An import that succeeds keeps the descriptor it was given.
     dup := sys.VmShmDupFd(Trunc[uint](mem.handle))
-    if dup.err != core.SysErr.None {
-        fail OutOfMemory
-    }
+    if dup.err != core.SysErr.None { fail OutOfMemory }
     var take := Zero[vulkan.VkImportMemoryFdInfoKhr]()
     take.s_type = vulkan.VkStructureTypeImportMemoryFdInfoKhr
     take.handle_type = SharedHandleType()
@@ -178,9 +176,7 @@ export Device.Identity(&self): [32]u8 {
 export Device.TakenMemory(&self, id: u64): (local: u64, shared: u64) {
     st := self.state.Ref()
     al := &st.buffers[Cast[int](id)].alloc
-    if HeapSide(st, al.mem_type) == 0 {
-        return (local: al.size, shared: 0)
-    }
+    if HeapSide(st, al.mem_type) == 0 { return (local: al.size, shared: 0) }
     return (local: 0, shared: al.size)
 }
 
@@ -231,9 +227,7 @@ GivePending(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer) {
 
 ChangeOwner(st: &VkDeviceState, cmd: vulkan.VkCommandBuffer, id: u64, take: bool) {
     rec := &st.buffers[Cast[int](id)]
-    if !rec.alive {
-        return
-    }
+    if !rec.alive { return }
     unsafe "cmd is being recorded and the buffer is live" {
         var b := Zero[vulkan.VkBufferMemoryBarrier2]()
         b.s_type = vulkan.VkStructureTypeBufferMemoryBarrier2

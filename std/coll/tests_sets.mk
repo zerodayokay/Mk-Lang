@@ -120,9 +120,7 @@ test "sets: BTreeSet.Add under OutOfMemory keeps the set" (sys: &System) {
     var pages := 0
     for {
         r := StArenaAdd(a, at)
-        if r.fails == 0 {
-            break
-        }
+        if r.fails == 0 { break }
         Assert(r.fails == 1)
         if r.deep == -2 {
             pages += 1
@@ -220,9 +218,7 @@ test "sets: HeapSet.Add under OutOfMemory keeps the set and hands x back" (sys: 
     var deep := 0
     for {
         r := StHeapAdd(a, at)
-        if r.fails == 0 {
-            break
-        }
+        if r.fails == 0 { break }
         Assert(r.fails == 1 && r.oom == 1)
         if r.deep > deep {
             deep = r.deep
@@ -358,9 +354,7 @@ struct StPair {
 
 impl Ord for StPair {
     Less(&self, other: &StPair): bool {
-        if self.a != other.a {
-            return self.a < other.a
-        }
+        if self.a != other.a { return self.a < other.a }
         return self.b.Less(&other.b)
     }
 }
@@ -474,9 +468,11 @@ StBuild(a: &Arena): OutOfMemory!int {
     var h := HeapSet[int].New(al)
     onerr h.Free(al)
     for i in 0..300 {
-        _ = try s.Add(i * 7 % 301)
-        _ = try o.Add(i * 5 % 301 + 100)
-        _ = try h.Add(al, i * 11 % 301)
+        try {
+            _ = s.Add(i * 7 % 301)
+            _ = o.Add(i * 5 % 301 + 100)
+            _ = h.Add(al, i * 11 % 301)
+        }
     }
     for i in 0..300 {
         if i % 4 == 1 {

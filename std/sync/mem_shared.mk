@@ -44,9 +44,7 @@ unsafe impl[T: Send + Share] Share for Shared[T] {}
 export Shared[T].New(h: &Heap, x: T): OutOfMemory!Shared[T] from h, x {
     size := core.SizeOfT[SharedBox[T]]()
     q := core.AllocBytes(h.Alloc(), size, core.AlignOfT[SharedBox[T]]())
-    if raw.IsNull(q) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(q) { fail OutOfMemory }
     p := BoxAt[T](q)
     unsafe "p is a fresh allocation of one SharedBox, holding no value" {
         raw.Write(p, SharedBox[T](count: raw.Atomic[i64].New(1), value: x))
@@ -86,9 +84,7 @@ export Shared[T].Free(self, h: &Heap) {
     unsafe "a zero-length marker holds no value" {
         raw.Forget(marker)
     }
-    if CountAt(ptr).Add(-1) != 1 {
-        return
-    }
+    if CountAt(ptr).Add(-1) != 1 { return }
     if raw.IsLinear[T]() {
         raw.Fail(8, "Shared.Free of the last handle would drop a linear value")
     }

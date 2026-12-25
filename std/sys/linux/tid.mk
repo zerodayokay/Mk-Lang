@@ -93,9 +93,7 @@ export ThreadId(): u64 {
         addr = raw.Addr(raw.OfMut(mut marker))
     }
     tid := CachedThreadId(addr)
-    if tid != 0 {
-        return tid
-    }
+    if tid != 0 { return tid }
     return SlowThreadId(addr)
 }
 
@@ -104,29 +102,21 @@ export ThreadId(): u64 {
 CachedThreadId(addr: uint): u64 {
     // Edge: as ThreadStackBounds' Load.
     pg := Stacks.page.Load()
-    if pg == 0 {
-        return 0
-    }
+    if pg == 0 { return 0 }
     chunk := u64(addr) >> TidChunkShift
     var w: u64 = 0
     unsafe "a word of the static cache, only reached atomically" {
         w = (*TidCacheWord(TidBucket(chunk))).Load()
     }
-    if w == 0 || (w >> TidIdxBits) != chunk {
-        return 0
-    }
+    if w == 0 || (w >> TidIdxBits) != chunk { return 0 }
     i := Trunc[int](w & TidIdxMask) - 1
-    if i < 0 || i >= StackSlots {
-        return 0
-    }
+    if i < 0 || i >= StackSlots { return 0 }
     unsafe "the published table, never unmapped; every word read is atomic" {
         t := raw.FromAddr[u8](Trunc[uint](pg))
         // Edge: seq_cst loads; an unchanged even sequence around them means no StackPublish or StackClear
         // overlapped the reads of the owner, lo and hi.
         seq := (*StackWord(t, i, StackSeqOff)).Load()
-        if seq & SeqOddBit != 0 {
-            return 0
-        }
+        if seq & SeqOddBit != 0 { return 0 }
         tid := (*StackTid(t, i)).Load()
         lo := (*StackWord(t, i, StackLoOff)).Load()
         hi := (*StackWord(t, i, StackHiOff)).Load()
@@ -150,17 +140,13 @@ SlowThreadId(addr: uint): u64 {
     }
     // Edge: acquires Stacks.page publication and RaiseStackHigh's monotonic bound.
     pg := Stacks.page.Load()
-    if pg == 0 {
-        return tid
-    }
+    if pg == 0 { return tid }
     unsafe "the published table; a matching owner word is this thread's own entry, whose lo and hi it wrote" {
         t := raw.FromAddr[u8](Trunc[uint](pg))
         n := Trunc[int](Stacks.high.Load())
         me := Trunc[u32](tid)
         for i in 0..n {
-            if (*StackTid(t, i)).Load() != me {
-                continue
-            }
+            if (*StackTid(t, i)).Load() != me { continue }
             lo := (*StackWord(t, i, StackLoOff)).Load()
             hi := (*StackWord(t, i, StackHiOff)).Load()
             if u64(addr) >= lo && u64(addr) < hi {

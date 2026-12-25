@@ -288,9 +288,7 @@ RrInvalidTokenClose(pkt: mut []u8, dcid: &Cid, cid: &Cid): bool {
             _ {}
         }
     }
-    if pn_off < 0 || !CidEqual(&to, cid) {
-        return false
-    }
+    if pn_off < 0 || !CidEqual(&to, cid) { return false }
     var k := KeyRing.New(dcid, true)
     defer k.Wipe()
     var plain: [256]u8 = [0; 256]

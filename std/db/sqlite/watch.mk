@@ -75,9 +75,7 @@ struct Watch {
 // limits; null when memory runs out.
 WatchNew(io: Io): *Watch {
     p := rt.HeapAlloc(SizeOf[Watch](), AlignOf[Watch]())
-    if raw.IsNull(p) {
-        return raw.Null[Watch]()
-    }
+    if raw.IsNull(p) { return raw.Null[Watch]() }
     unsafe "p is a fresh block sized and aligned for one Watch" {
         w := raw.PtrCast[u8, Watch](p)
         raw.Write(
@@ -125,9 +123,7 @@ WatchDrop(w: *Watch) {
 WatchFree(db: *Db) {
     unsafe "db's connection is closed and db is being ended, so nothing reads its Watch" {
         w := (*db).watch
-        if raw.IsNull(w) {
-            return
-        }
+        if raw.IsNull(w) { return }
         WatchDrop(w)
         (*db).watch = raw.Null[Watch]()
     }
@@ -176,21 +172,13 @@ WatchNow(io: Io): i64 {
 WatchProgress(user: *void): i32 {
     unsafe "user is the connection's Watch, freed only after the connection is closed; io, deadline and left belong to the running step" {
         w := raw.PtrCast[void, Watch](user)
-        if !raw.IsNull((*w).stmt) && sqlite3.sqlite3_stmt_busy((*w).stmt) == 0 {
-            return 0
-        }
-        if (*w).state.Load() == WatchStopped {
-            return ProgressStop
-        }
+        if !raw.IsNull((*w).stmt) && sqlite3.sqlite3_stmt_busy((*w).stmt) == 0 { return 0 }
+        if (*w).state.Load() == WatchStopped { return ProgressStop }
         if (*w).left >= 0 {
             (*w).left -= i64(ProgressPeriod)
-            if (*w).left < 0 {
-                return ProgressStop
-            }
+            if (*w).left < 0 { return ProgressStop }
         }
-        if (*w).deadline > 0 && WatchNow((*w).io) >= (*w).deadline {
-            return ProgressStop
-        }
+        if (*w).deadline > 0 && WatchNow((*w).io) >= (*w).deadline { return ProgressStop }
         return 0
     }
 }

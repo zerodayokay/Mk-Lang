@@ -104,9 +104,11 @@ test "TextMap.Set and Replace keep or copy each new key once and free them all" 
     Assert(s.v.Load() == 5)
     var p := TextMap[int].New(a)
     onerr p.Free(a)
-    try p.Set(a, "k", 1)
-    try p.Set(a, "k", 2)
-    try p.Set(a, "", 3)
+    try {
+        p.Set(a, "k", 1)
+        p.Set(a, "k", 2)
+        p.Set(a, "", 3)
+    }
     Assert(p.Len() == 2 && *p.Get("k").Must() == 2 && *p.Get("").Must() == 3)
     p.Free(a)
 }

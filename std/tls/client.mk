@@ -116,12 +116,8 @@ ClientFlightsWith[W: Wire](
     keep := c.resume && !quic && name.Len() <= 255 && !c.insecure_skip_verify && !c.insecure_skip_hostname
     now := time.Wall(io).UnixNanos()
     var offer: ?&Session = none
-    if keep {
-        if s := c.session {
-            if s.Offerable(name, now) && HasSuiteOf(m.suites, SuiteHash(s.suite)) {
-                offer = some(s)
-            }
-        }
+    if keep, s := c.session, s.Offerable(name, now) && HasSuiteOf(m.suites, SuiteHash(s.suite)) {
+        offer = some(s)
     }
     var pkind := crypto.HashKind.Sha256
     var phl := 0
@@ -236,9 +232,7 @@ ClientFlightsWith[W: Wire](
         out2 := try a.Slice[u8](HelloSize(&m) + extra)
         var w2 := Out.New(out2)
         WriteHelloPsk(mut w2, &m, &shares, quic, params, keep, ticket, age, phl)
-        if w2.full {
-            fail Unsupported
-        }
+        if w2.full { fail Unsupported }
         if phl > 0 {
             // The binder covers the restarted transcript (RFC 8446
             // 4.2.11.2).
@@ -517,9 +511,7 @@ ClientWith(
                 Canceled { true }
                 _ { false }
             }
-            if task.LimitHit(&s, canceled) {
-                fail time.TimedOut
-            }
+            if task.LimitHit(&s, canceled) { fail time.TimedOut }
             fail e
         }
         chosen = r.chosen

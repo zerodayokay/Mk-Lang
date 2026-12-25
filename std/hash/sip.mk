@@ -24,9 +24,7 @@ import std.raw
 /// path with no loop.
 export Sip13(data: []u8, key: HashKey): u64 {
     w := core.HashKeyWords(&key)
-    if data.Len() <= 16 {
-        return SipShort(data, w.k0, w.k1)
-    }
+    if data.Len() <= 16 { return SipShort(data, w.k0, w.k1) }
     return SipKeyed(data, w.k0, w.k1)
 }
 

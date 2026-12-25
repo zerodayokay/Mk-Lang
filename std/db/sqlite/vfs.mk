@@ -207,18 +207,14 @@ InodeLockWord(n: *Inode): &raw.Atomic[u32] {
 // VfsIo resolves the Io for a sqlite3_vfs callback: the active call's Io, or
 // the native Io if SQLite invoked the callback outside a call scope.
 VfsIo(): Io {
-    if io := ActiveIo() {
-        return io
-    }
+    if io := ActiveIo() { return io }
     return rt.NativeIo()
 }
 
 // FileIo resolves the Io for a sqlite3_io_methods callback: the active call's
 // Io if present (preserving cancellation/Sim token), else the File's open Io.
 FileIo(f: *File): Io {
-    if io := ActiveIo() {
-        return io
-    }
+    if io := ActiveIo() { return io }
     unsafe "f is an open File" {
         return (*f).io
     }
@@ -259,18 +255,14 @@ VOpen(vfs: *Vfs, name: *u8, f: *File, flags: i32, out: *i32): i32 {
     io := VfsIo()
     unsafe "sqlite passes its own vfs, a zeroed file of sz_os_file bytes and out or null" {
         (*f).methods = raw.Null[IoMethods]()
-        if raw.IsNull(name) {
-            return CantOpen
-        }
+        if raw.IsNull(name) { return CantOpen }
         p := CStr(name) else return CantOpen
         journal := (flags & (OpenMainJournal | OpenSuperJournal)) != 0
         wal := (flags & OpenWal) != 0
         create := (flags & OpenCreate) != 0
         opt := OpenMode(flags, journal)
         node := FindInode(io, name, p.Len())
-        if raw.IsNull(node) {
-            return NoMem
-        }
+        if raw.IsNull(node) { return NoMem }
         if (flags & sqlite3.SqliteOpenMainDb) != 0 && core.IsNative(io) && LayerTaken(name) {
             DropInode(node)
             return CodeMisuse
@@ -317,13 +309,9 @@ VDelete(vfs: *Vfs, name: *u8, sync_dir: i32): i32 {
     p := CStr(name) else return IoErrDelete
     r := core.IoRemove(io, p)
     ForgetPathSize(io, name, p.Len())
-    if r.err != core.SysErr.None && r.err != core.SysErr.NotFound {
-        return IoErrDelete
-    }
+    if r.err != core.SysErr.None && r.err != core.SysErr.NotFound { return IoErrDelete }
     if (sync_dir & 1) != 0 && (Target.os == core.Os.Linux || Target.os == core.Os.Macos || !core.IsNative(io)) {
-        if SyncParent(io, p) == SyncParentFail {
-            return IoErrDirFsync
-        }
+        if SyncParent(io, p) == SyncParentFail { return IoErrDirFsync }
     }
     return Ok
 }
@@ -332,14 +320,10 @@ VDelete(vfs: *Vfs, name: *u8, sync_dir: i32): i32 {
 // caller is already running off-task (such as on a blocking pool thread), and
 // the handle is synchronous. Under std.sim or on a task stack, returns false.
 DirectOsHandle(f: *File, io: Io): (ok: bool, os: uint) {
-    if !core.IsNative(io) || !raw.IsNull(rt.CurrentSlot()) {
-        return (ok: false, os: 0)
-    }
+    if !core.IsNative(io) || !raw.IsNull(rt.CurrentSlot()) { return (ok: false, os: 0) }
     unsafe "f is an open File whose handle is a live HandleRec" {
         r := rt.Rec((*f).handle)
-        if !(*r).async {
-            return (ok: true, os: (*r).os)
-        }
+        if !(*r).async { return (ok: true, os: (*r).os) }
     }
     return (ok: false, os: 0)
 }
@@ -362,18 +346,14 @@ SyncParent(io: Io, p: str): int {
     }
     if core.IsNative(io) && raw.IsNull(rt.CurrentSlot()) {
         rs := sys.SyncDir(dir.AsBytes())
-        if rs.err == core.SysErr.None {
-            return SyncParentOk
-        }
+        if rs.err == core.SysErr.None { return SyncParentOk }
         if rs.err == core.SysErr.NotFound || rs.err == core.SysErr.Denied || rs.err == core.SysErr.Unsupported {
             return SyncParentSkip
         }
         return SyncParentFail
     }
     r := rt.DirSync(io, dir.AsBytes())
-    if r.err == core.SysErr.None {
-        return SyncParentOk
-    }
+    if r.err == core.SysErr.None { return SyncParentOk }
     if r.err == core.SysErr.NotFound || r.err == core.SysErr.Denied || r.err == core.SysErr.Unsupported {
         return SyncParentSkip
     }
@@ -412,9 +392,7 @@ VFullPathname(vfs: *Vfs, name: *u8, n: i32, out: *u8): i32 {
         for raw.Read(raw.Offset(name, len)) != 0 {
             len += 1
         }
-        if len + 1 > int(n) {
-            return CantOpen
-        }
+        if len + 1 > int(n) { return CantOpen }
         o := CleanName(raw.Slice(name, len), raw.SliceMut(out, len), win)
         raw.Write(raw.Offset(out, o), 0)
     }
@@ -435,9 +413,7 @@ IsLetter(x: u8): bool {
 // separators to '\' on native Windows while preserving roots and "..".
 CleanName(s: []u8, d: mut []u8, win: bool): int {
     n := s.Len()
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     sep := if win { Backslash } else { Slash }
     if win && n >= 4 && IsSep(
         s[0],
@@ -502,9 +478,7 @@ CleanName(s: []u8, d: mut []u8, win: bool): int {
 
 // SameName compares two cleaned names (ASCII case-insensitive on native Windows).
 SameName(a: []u8, b: []u8, win: bool): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
         x := a[i]
         y := b[i]
@@ -517,9 +491,7 @@ SameName(a: []u8, b: []u8, win: bool): bool {
 
 // VRandomness is xRandomness: fills n bytes through core.IoRandom(io, ...).
 VRandomness(vfs: *Vfs, n: i32, out: *u8): i32 {
-    if n <= 0 {
-        return 0
-    }
+    if n <= 0 { return 0 }
     io := VfsIo()
     unsafe "out holds n bytes" {
         b := raw.SliceMut(out, int(n))
@@ -534,9 +506,7 @@ VRandomness(vfs: *Vfs, n: i32, out: *u8): i32 {
 // VSleep is xSleep: sleeps micros microseconds on the pool thread (native Io)
 // or advances simulated time through core.IoSleep (non-native / std.sim Io).
 VSleep(vfs: *Vfs, micros: i32): i32 {
-    if micros <= 0 {
-        return 0
-    }
+    if micros <= 0 { return 0 }
     io := VfsIo()
     nanos := i64(micros) * NanosPerMicro
     if core.IsNative(io) {
@@ -555,9 +525,7 @@ VCurrentTimeInt64(vfs: *Vfs, out: *i64): i32 {
         ns = sys.WallNow()
     } else {
         r := rt.WallClock(io)
-        if r.err != core.SysErr.None {
-            return ErrorCode
-        }
+        if r.err != core.SysErr.None { return ErrorCode }
         ns = r.value
     }
     ms := ns / NanosPerMilli
@@ -571,9 +539,7 @@ VCurrentTimeInt64(vfs: *Vfs, out: *i64): i32 {
 VCurrentTime(vfs: *Vfs, out: *f64): i32 {
     var ms: i64 = 0
     rc := VCurrentTimeInt64(vfs, raw.OfMut(mut ms))
-    if rc != Ok {
-        return rc
-    }
+    if rc != Ok { return rc }
     unsafe "out is sqlite's" {
         raw.Write(out, Cast[f64](ms) / MillisPerDay)
     }
@@ -598,10 +564,8 @@ FClose(f: *File): i32 {
         if r.err != core.SysErr.None {
             rt.Abandon((*f).handle)
         }
-        if (*f).delete_on_close && !raw.IsNull((*f).name) {
-            if p := CStr((*f).name) {
-                _ = core.IoRemove(io, p)
-            }
+        if (*f).delete_on_close && !raw.IsNull((*f).name), p := CStr((*f).name) {
+            _ = core.IoRemove(io, p)
         }
         DropInode((*f).inode)
         (*f).methods = raw.Null[IoMethods]()
@@ -613,9 +577,7 @@ FClose(f: *File): i32 {
 // synchronous native handle, else via core.IoRead; short reads are zero-filled
 // and reported as SQLITE_IOERR_SHORT_READ.
 FRead(f: *File, buf: *u8, n: i32, off: i64): i32 {
-    if n < 0 || off < 0 {
-        return IoErrRead
-    }
+    if n < 0 || off < 0 { return IoErrRead }
     io := FileIo(f)
     direct := DirectOsHandle(f, io)
     var got := 0
@@ -654,16 +616,12 @@ FRead(f: *File, buf: *u8, n: i32, off: i64): i32 {
 // FWrite is xWrite: writes all n bytes at off via direct OS write when
 // off-task on a synchronous native handle, else via core.IoWrite.
 FWrite(f: *File, buf: *u8, n: i32, off: i64): i32 {
-    if n < 0 || off < 0 {
-        return IoErrWrite
-    }
+    if n < 0 || off < 0 { return IoErrWrite }
     io := FileIo(f)
     direct := DirectOsHandle(f, io)
     total := int(n)
     unsafe "f is open and buf holds n bytes" {
-        if (*f).readonly {
-            return IoErrWrite
-        }
+        if (*f).readonly { return IoErrWrite }
         var done := 0
         for done < total {
             src := raw.Slice(raw.Offset(buf, done), total - done)
@@ -693,14 +651,10 @@ FWrite(f: *File, buf: *u8, n: i32, off: i64): i32 {
 // else via rt.FileTruncate(io, ...).
 FTruncate(f: *File, size: i64): i32 {
     io := FileIo(f)
-    if size < 0 {
-        return IoErrTruncate
-    }
+    if size < 0 { return IoErrTruncate }
     direct := DirectOsHandle(f, io)
     unsafe "f is open" {
-        if (*f).readonly {
-            return IoErrTruncate
-        }
+        if (*f).readonly { return IoErrTruncate }
         err := if direct.ok {
             sys.Truncate(direct.os, size).err
         } else {
@@ -722,9 +676,7 @@ FSync(f: *File, flags: i32): i32 {
     io := FileIo(f)
     direct := DirectOsHandle(f, io)
     unsafe "f is open; its name lives until xClose" {
-        if (*f).readonly {
-            return Ok
-        }
+        if (*f).readonly { return Ok }
         err := if direct.ok {
             if (flags & SyncDataOnly) != 0 {
                 sys.DataSync(direct.os).err
@@ -736,17 +688,13 @@ FSync(f: *File, flags: i32): i32 {
         } else {
             core.IoSync(io, (*f).handle).err
         }
-        if err != core.SysErr.None {
-            return IoErrFsync
-        }
+        if err != core.SysErr.None { return IoErrFsync }
         if (*f).dirsync {
             p := CStr((*f).name) else {
                 (*f).dirsync = false
                 return Ok
             }
-            if SyncParent(io, p) == SyncParentFail {
-                return IoErrDirFsync
-            }
+            if SyncParent(io, p) == SyncParentFail { return IoErrDirFsync }
             (*f).dirsync = false
         }
     }
@@ -774,9 +722,7 @@ FFileSize(f: *File, out: *i64): i32 {
             err = r.err
             sz = r.value
         }
-        if err != core.SysErr.None {
-            return IoErrFstat
-        }
+        if err != core.SysErr.None { return IoErrFstat }
         StoreSize((*f).inode, c.at, sz)
         raw.Write(out, sz)
     }
@@ -871,9 +817,7 @@ DropInode(n: *Inode) {
 FLock(f: *File, level: i32): i32 {
     unsafe "f is open" {
         cur := (*f).lock
-        if cur >= level {
-            return Ok
-        }
+        if cur >= level { return Ok }
         n := (*f).inode
         rt.Lock(InodeLockWord(n))
         top := (*n).level
@@ -907,9 +851,7 @@ FLock(f: *File, level: i32): i32 {
 FUnlock(f: *File, level: i32): i32 {
     unsafe "f is open" {
         cur := (*f).lock
-        if cur <= level {
-            return Ok
-        }
+        if cur <= level { return Ok }
         n := (*f).inode
         rt.Lock(InodeLockWord(n))
         if cur > SharedLock {
@@ -966,9 +908,7 @@ FSectorSize(f: *File): i32 {
 
 FDeviceCharacteristics(f: *File): i32 {
     io := FileIo(f)
-    if !core.IsNative(io) {
-        return 0
-    }
+    if !core.IsNative(io) { return 0 }
     if Target.os == core.Os.Windows {
         return IocapUndeletableWhenOpen | IocapPowersafeOverwrite | IocapSubpageRead
     }
@@ -999,17 +939,13 @@ VfsBytes(): int {
 /// SQLITE_NOMEM on allocation failure and SQLITE_MISUSE if the Mk table
 /// layouts do not match SQLite's C headers. O(1). Programs do not call it.
 export extern sqlite3_os_init(): i32 {
-    if State.block.Load() != 0 {
-        return Ok
-    }
+    if State.block.Load() != 0 { return Ok }
     if SizeOf[Vfs]() != SizeOf[sqlite3.Sqlite3Vfs]() || SizeOf[IoMethods]() != SizeOf[sqlite3.Sqlite3IoMethods]() {
         return MisuseCode
     }
     p := rt.HeapAlloc(VfsBytes(), PtrAlign)
     unsafe "p is a fresh block of VfsBytes() bytes, 8-aligned" {
-        if raw.IsNull(p) {
-            return NoMem
-        }
+        if raw.IsNull(p) { return NoMem }
         m := raw.PtrCast[u8, IoMethods](raw.Offset(p, SizeOf[Vfs]()))
         name := raw.Offset(p, SizeOf[Vfs]() + SizeOf[IoMethods]())
         raw.Write(name, AsciiM)

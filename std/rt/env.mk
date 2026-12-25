@@ -21,14 +21,10 @@ import std.raw
 /// holds. none before Start has decoded the environment.
 /// O(total bytes of the names); allocates nothing.
 export Env(name: str): ?str {
-    if raw.IsNull(R()) {
-        return none
-    }
+    if raw.IsNull(R()) { return none }
     unsafe "R() is not null, so Init ran and Proc() is the page it mapped, which lives until exit; DecodeEnv's blocks are never freed" {
         for v in (*Proc()).env {
-            if EnvNameSame(v.name, name) {
-                return some(v.value)
-            }
+            if EnvNameSame(v.name, name) { return some(v.value) }
         }
     }
     return none
@@ -38,27 +34,19 @@ export Env(name: str): ?str {
 // equal on Linux, and equal with ASCII letters folded on Windows (a
 // non-ASCII letter must match exactly).
 EnvNameSame(a: str, b: str): bool {
-    if Target.os != Os.Windows {
-        return a == b
-    }
+    if Target.os != Os.Windows { return a == b }
     n := a.Len()
-    if n != b.Len() {
-        return false
-    }
+    if n != b.Len() { return false }
     x := a.AsBytes()
     y := b.AsBytes()
     for i in 0..n {
-        if EnvUpper(x[i]) != EnvUpper(y[i]) {
-            return false
-        }
+        if EnvUpper(x[i]) != EnvUpper(y[i]) { return false }
     }
     return true
 }
 
 // EnvUpper is c with an ASCII lowercase letter made uppercase.
 EnvUpper(c: u8): u8 {
-    if c >= b'a' && c <= b'z' {
-        return c - 32
-    }
+    if c >= b'a' && c <= b'z' { return c - 32 }
     return c
 }

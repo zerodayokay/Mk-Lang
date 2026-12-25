@@ -94,15 +94,9 @@ IsSep(c: u8, win: bool): bool {
 // `\host\share` (`\?\C:` and `\.\device` read as a UNC host and share,
 // as Go's volumeNameLen reads them); 0 on Linux.
 VolumeLen(b: []u8, win: bool): int {
-    if !win {
-        return 0
-    }
-    if b.Len() >= 2 && b[1] == 0x3A {
-        return 2
-    }
-    if b.Len() < 2 || !IsSep(b[0], true) || !IsSep(b[1], true) {
-        return 0
-    }
+    if !win { return 0 }
+    if b.Len() >= 2 && b[1] == 0x3A { return 2 }
+    if b.Len() < 2 || !IsSep(b[0], true) || !IsSep(b[1], true) { return 0 }
     var i := 2
     for part in 0..2 {
         for i < b.Len() && !IsSep(b[i], true) {

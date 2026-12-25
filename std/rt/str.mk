@@ -19,9 +19,7 @@ import std.simd
 /// StrFrom views bytes as text when they are valid UTF-8, else fails with
 /// Utf8Error. O(n); allocates nothing.
 export StrFrom(bytes: []u8): Utf8Error!str {
-    if !simd.ValidUtf8(bytes) {
-        fail Utf8Error
-    }
+    if !simd.ValidUtf8(bytes) { fail Utf8Error }
     unsafe "bytes is valid UTF-8, checked above by simd.ValidUtf8; the view shares its memory, as str.From's does" {
         return raw.Str(raw.Data(bytes), bytes.Len())
     }

@@ -26,9 +26,7 @@ import std.raw
 export Atomic[T].Wait(&self, io: Io, expected: T): Canceled!void
     requires SizeOf[T]() == 4 {
     e := expected
-    if core.IoWaitWord(io, raw.Addr(raw.Of(&self.v)), raw.Addr(raw.Of(&e))) {
-        fail Canceled
-    }
+    if core.IoWaitWord(io, raw.Addr(raw.Of(&self.v)), raw.Addr(raw.Of(&e))) { fail Canceled }
 }
 
 /// Wakes one task waiting on the word, or every one when all is true. It

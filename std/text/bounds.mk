@@ -60,15 +60,11 @@ export Bounds.Next(mut self): ?int {
     n := self.text.Len()
     i := self.pos
     if i < 0 {
-        if n == 0 {
-            return none
-        }
+        if n == 0 { return none }
         self.pos = 0
         return some(0)
     }
-    if i >= n {
-        return none
-    }
+    if i >= n { return none }
     b := self.text.AsBytes()
     scan := self.end
     end := scan(b, i)
@@ -180,14 +176,10 @@ WordEnd(b: []u8, i: int): int {
         q := qe & 31
         if (WbNewlines >> raw) & 1 == 1 || (WbNewlines >> q) & 1 == 1 {
             // WB3 joins CR LF; WB3a and WB3b break around the rest.
-            if raw != WbCR || q != WbLF {
-                break
-            }
+            if raw != WbCR || q != WbLF { break }
         } else if !(raw == WbZWJ && qe & WordExtPict != 0) && !(raw == WbWSegSpace && q == WbWSegSpace) && (WbIgnored >> q) & 1 == 0 {
             // Past WB3c, WB3d and WB4: the rules over elements.
-            if !WordJoins(b, j + r.n, p, pp, q, ri) {
-                break
-            }
+            if !WordJoins(b, j + r.n, p, pp, q, ri) { break }
         }
         if (WbIgnored >> q) & 1 == 0 {
             pp = p
@@ -205,9 +197,7 @@ WordEnd(b: []u8, i: int): int {
 // at p.
 WordJoins(b: []u8, k: int, p: u8, pp: u8, q: u8, ri: int): bool {
     tab := &WordJoin
-    if (tab[p] >> q) & 1 == 1 {
-        return true
-    }
+    if (tab[p] >> q) & 1 == 1 { return true }
     if (WbAHLetter >> p) & 1 == 1 && (WbMidLetQ >> q) & 1 == 1 {
         // WB6: no other rule joins a letter to a mid.
         return (WbAHLetter >> WordNext(b, k)) & 1 == 1
@@ -236,9 +226,7 @@ WordNext(b: []u8, k: int): u8 {
     for j < n {
         r := Decode(b, j)
         q := WordPropOf(r.c) & 31
-        if (WbIgnored >> q) & 1 == 0 {
-            return q
-        }
+        if (WbIgnored >> q) & 1 == 0 { return q }
         j += r.n
     }
     return WbOther
@@ -320,14 +308,10 @@ SentenceEnd(b: []u8, i: int): int {
         q := SentPropOf(r.c)
         if (SbParaSep >> raw) & 1 == 1 {
             // SB3 joins CR LF; SB4 breaks after the rest.
-            if raw != SbCR || q != SbLF {
-                break
-            }
+            if raw != SbCR || q != SbLF { break }
         } else if (SbIgnored >> q) & 1 == 0 {
             // Past SB5: the rules over elements.
-            if !SentenceJoins(b, j + r.n, p, pp, q, seq, aterm) {
-                break
-            }
+            if !SentenceJoins(b, j + r.n, p, pp, q, seq, aterm) { break }
         }
         if (SbIgnored >> q) & 1 == 0 {
             seq = if (SbSATerm >> q) & 1 == 1 {
@@ -365,12 +349,8 @@ SentenceJoins(b: []u8, k: int, p: u8, pp: u8, q: u8, seq: u8, aterm: bool): bool
     // or SATerm; SB11 breaks otherwise. Reached once per SATerm Close*
     // Sp*, since the element after it ends the sequence. q is tested
     // first, so the look-ahead does not decode it again.
-    if !aterm {
-        return false
-    }
-    if (SbStop >> q) & 1 == 1 {
-        return q == SbLower
-    }
+    if !aterm { return false }
+    if (SbStop >> q) & 1 == 1 { return q == SbLower }
     return LowerFollows(b, k)
 }
 
@@ -382,9 +362,7 @@ LowerFollows(b: []u8, k: int): bool {
     for j < n {
         r := Decode(b, j)
         q := SentPropOf(r.c)
-        if (SbStop >> q) & 1 == 1 {
-            return q == SbLower
-        }
+        if (SbStop >> q) & 1 == 1 { return q == SbLower }
         j += r.n
     }
     return false

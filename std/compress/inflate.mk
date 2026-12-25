@@ -104,9 +104,7 @@ BitPos(c: &Cur): int {
 // ends first (the bytes loaded stay loaded, which changes nothing read).
 Need(c: mut Cur, src: []u8, k: u64): bool {
     for c.nb < k {
-        if c.ip >= src.Len() {
-            return false
-        }
+        if c.ip >= src.Len() { return false }
         c.bb = c.bb | (u64(src[c.ip]) << c.nb)
         c.ip += 1
         c.nb += 8
@@ -135,24 +133,18 @@ Run(d: mut Dec, src: []u8, out: mut []u8): int {
             } else {
                 HuffLoop(&d.lit, &d.dist, d.eob, mut d.c, src, out)
             }
-            if r != SEnd {
-                return r
-            }
+            if r != SEnd { return r }
             d.phase = if d.final { PDone } else { PHead }
             continue
         }
         if d.phase == PHead {
             r := Header(d, src)
-            if r != SOk {
-                return r
-            }
+            if r != SOk { return r }
             continue
         }
         if d.phase == PStored {
             r := Stored(d, src, out)
-            if r != SOk {
-                return r
-            }
+            if r != SOk { return r }
             continue
         }
         return SDone
@@ -219,9 +211,7 @@ Fill(c: mut Cur, src: []u8) {
 // code-length code, a repeat with no previous length or past the end, and
 // a litlen or distance code that Build refuses.
 Dynamic(d: mut Dec, src: []u8): int {
-    if !Need(mut d.c, src, 14) {
-        return SInput
-    }
+    if !Need(mut d.c, src, 14) { return SInput }
     p0 := BitPos(&d.c)
     nlit := Trunc[int](Take(mut d.c, 5)) + 257
     ndist := Trunc[int](Take(mut d.c, 5)) + 1
@@ -233,9 +223,7 @@ Dynamic(d: mut Dec, src: []u8): int {
     po := &PreOrder
     var pl: [19]u8 = [0; 19]
     for i in 0..ncl {
-        if !Need(mut d.c, src, 3) {
-            return SInput
-        }
+        if !Need(mut d.c, src, 3) { return SInput }
         pl[po[i]] = Trunc[u8](Take(mut d.c, 3))
     }
     var pt: [128]u32 = [0; 128]
@@ -251,9 +239,7 @@ Dynamic(d: mut Dec, src: []u8): int {
         spos := BitPos(&d.c)
         e := pt[Trunc[int](d.c.bb & 127)]
         l := u64(e & 15)
-        if l > d.c.nb {
-            return SInput
-        }
+        if l > d.c.nb { return SInput }
         if (e >> 8) & 7 == KBad {
             d.c.eoff = spos >> 3
             return SBad
@@ -272,20 +258,14 @@ Dynamic(d: mut Dec, src: []u8): int {
                 d.c.eoff = spos >> 3
                 return SBad
             }
-            if !Need(mut d.c, src, 2) {
-                return SInput
-            }
+            if !Need(mut d.c, src, 2) { return SInput }
             rep = 3 + Trunc[int](Take(mut d.c, 2))
             val = lens[i - 1]
         } else if sym == 17 {
-            if !Need(mut d.c, src, 3) {
-                return SInput
-            }
+            if !Need(mut d.c, src, 3) { return SInput }
             rep = 3 + Trunc[int](Take(mut d.c, 3))
         } else {
-            if !Need(mut d.c, src, 7) {
-                return SInput
-            }
+            if !Need(mut d.c, src, 7) { return SInput }
             rep = 11 + Trunc[int](Take(mut d.c, 7))
         }
         if i + rep > total {
@@ -387,9 +367,7 @@ HuffLoop(lit: &[2342]u32, dist: &[402]u32, eob: u64, c: mut Cur, src: []u8, out:
     for {
         if n - c.ip >= 16 && m - c.op >= 280 {
             fst := HuffFast(lit, dist, c, src, out)
-            if fst != SOk {
-                return fst
-            }
+            if fst != SOk { return fst }
         }
         // The slow path: one symbol, every need checked, rewound to its
         // first bit when the input or the room runs out.
@@ -447,9 +425,7 @@ HuffLoop(lit: &[2342]u32, dist: &[402]u32, eob: u64, c: mut Cur, src: []u8, out:
         c.nb = nb
         c.ip = ip
         c.op = op
-        if st != SOk {
-            return st
-        }
+        if st != SOk { return st }
     }
 }
 
@@ -472,9 +448,7 @@ SlowMatch(
     n := src.Len()
     l := u64(e & 15)
     x := u64((e >> 4) & 15)
-    if l + x > *nb {
-        return SInput
-    }
+    if l + x > *nb { return SInput }
     length := Trunc[int](e >> 16) + Trunc[int]((*bb >> l) & ((u64(1) << x) - 1))
     *bb = *bb >> (l + x)
     *nb = *nb - (l + x)
@@ -489,17 +463,13 @@ SlowMatch(
         de = dist[Trunc[int](de >> 16) + Trunc[int]((*bb >> 8) & ((u64(1) << u64((de >> 4) & 15)) - 1))]
     }
     ld := u64(de & 15)
-    if ld > *nb {
-        return SInput
-    }
+    if ld > *nb { return SInput }
     if (de >> 8) & 7 != KLen {
         c.eoff = dpos >> 3
         return SBad
     }
     xd := u64((de >> 4) & 15)
-    if ld + xd > *nb {
-        return SInput
-    }
+    if ld + xd > *nb { return SInput }
     dst := Trunc[int](de >> 16) + Trunc[int]((*bb >> ld) & ((u64(1) << xd) - 1))
     if dst > op - wbase {
         c.eoff = dpos >> 3

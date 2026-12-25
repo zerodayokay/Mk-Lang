@@ -15,9 +15,7 @@ import std.time
 // shutdown wake of a parked Read or WriteAll, not yet made, unless
 // MK_NET3_BLOCKED is set and not empty.
 AsyncAsserts(sys: &System): bool {
-    if Target.os != core.Os.Windows {
-        return true
-    }
+    if Target.os != core.Os.Windows { return true }
     v := sys.Env("MK_NET3_BLOCKED") else return false
     return v.Len() > 0
 }
@@ -73,9 +71,7 @@ ShutWakesRead(io: Io, how: Shutdown): Error!str {
 }
 
 test "a local Conn.Shutdown(Read) or Shutdown(Both) ends a Conn.Read parked in another task with the end of the stream" (sys: &System) {
-    if !AsyncAsserts(sys) {
-        return
-    }
+    if !AsyncAsserts(sys) { return }
     r := try ShutWakesRead(sys.io, Shutdown.Read)
     b := try ShutWakesRead(sys.io, Shutdown.Both)
     var out := sys.Stdout()
@@ -109,9 +105,7 @@ Flood(io: Io, c: &Conn, buf: []u8, cap: u64, sent: &raw.Atomic[u64], what: mut s
 }
 
 test "a local Conn.Shutdown(Both) ends a Conn.WriteAll parked in another task with a failure, not at its own deadline" (sys: &System) {
-    if !AsyncAsserts(sys) {
-        return
-    }
+    if !AsyncAsserts(sys) { return }
     io := sys.io
     buf := try sys.arena.Slice[u8](1 << 20)
     l := TnListen(io)
@@ -162,9 +156,7 @@ test "a local Conn.Shutdown(Both) ends a Conn.WriteAll parked in another task wi
 }
 
 test "after a local Shutdown(Read), a Read of the Conn, of the Stream and of its Reader returns the end of the stream" (sys: &System) {
-    if !AsyncAsserts(sys) {
-        return
-    }
+    if !AsyncAsserts(sys) { return }
     io := sys.io
     l := TnListen(io)
     defer l.Close()

@@ -43,13 +43,9 @@ const StBytes: int = 144
 // not fit.
 CPath(s: str, buf: mut []u8): bool {
     b := s.AsBytes()
-    if b.Len() + 1 > buf.Len() {
-        return false
-    }
+    if b.Len() + 1 > buf.Len() { return false }
     for i, x in b {
-        if x == 0 {
-            return false
-        }
+        if x == 0 { return false }
         buf[i] = x
     }
     buf[b.Len()] = 0
@@ -96,9 +92,7 @@ export StdHandle(i: int): uint {
 /// O(1) system calls; allocates nothing.
 export HandleKind(h: uint): u32 {
     var st: [18]u64 = [0; 18]
-    if StatFd(h, mut st) != 0 {
-        return 0
-    }
+    if StatFd(h, mut st) != 0 { return 0 }
     t := StatMode(&st) & 0o170000
     return if t == 0o100000 {
         1
@@ -179,13 +173,9 @@ export ReadSync(h: uint, buf: mut []u8, pos: i64): OsResult {
         unsafe "buf holds n bytes" {
             r = ReadCall(h, raw.DataMut(buf), n, pos)
         }
-        if r >= 0 {
-            return Ok(i64(r))
-        }
+        if r >= 0 { return Ok(i64(r)) }
         e := Errno()
-        if e != 4 {
-            return IoFail(h, OpRead, e)
-        }
+        if e != 4 { return IoFail(h, OpRead, e) }
     }
 }
 
@@ -209,14 +199,10 @@ export WriteSync(h: uint, data: []u8, pos: i64): OsResult {
         }
         if r < 0 {
             e := Errno()
-            if e == 4 {
-                continue
-            }
+            if e == 4 { continue }
             return IoFail(h, OpWrite, e)
         }
-        if r == 0 {
-            return FailWith(core.SysErr.Other)
-        }
+        if r == 0 { return FailWith(core.SysErr.Other) }
         off += r
     }
     return Ok(i64(off))
@@ -310,13 +296,9 @@ OpenPath(c: []u8, flags: i32, perm: i32): OsResult {
         unsafe "c is a NUL-terminated path in the caller's frame" {
             fd = open(raw.Data(c), flags, perm)
         }
-        if fd >= 0 {
-            return Ok(i64(fd))
-        }
+        if fd >= 0 { return Ok(i64(fd)) }
         e := Errno()
-        if e != 4 {
-            return Fail(e)
-        }
+        if e != 4 { return Fail(e) }
     }
 }
 
@@ -330,9 +312,7 @@ OpenPath(c: []u8, flags: i32, perm: i32): OsResult {
 /// buffer).
 export OpenFile(path: str, mode: u32, async: bool): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(path, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(path, mut c) { return FailWith(core.SysErr.InvalidPath) }
     return OpenPath(&c, OpenFlags(mode), OpenPerm(mode))
 }
 
@@ -343,9 +323,7 @@ export OpenFile(path: str, mode: u32, async: bool): OsResult {
 export Close(h: uint): OsResult {
     if lc.CloseFd(Trunc[i32](h)) != 0 {
         e := Errno()
-        if e != 4 {
-            return Fail(e)
-        }
+        if e != 4 { return Fail(e) }
     }
     return Ok(0)
 }
@@ -355,9 +333,7 @@ export Close(h: uint): OsResult {
 /// O(1): one system call; allocates nothing.
 export FileSize(h: uint): OsResult {
     var st: [18]u64 = [0; 18]
-    if StatFd(h, mut st) != 0 {
-        return Fail(Errno())
-    }
+    if StatFd(h, mut st) != 0 { return Fail(Errno()) }
     if (StatMode(&st) & 0o170000) == 0o040000 {
         return OsResult(value: 0, err: core.SysErr.IsDirectory, os: 21)
     }
@@ -369,13 +345,9 @@ export FileSize(h: uint): OsResult {
 /// Other with os 0 and no call.
 /// O(1) system calls; allocates nothing.
 export Truncate(h: uint, size: i64): OsResult {
-    if size < 0 {
-        return OsResult(value: 0, err: core.SysErr.Other, os: 0)
-    }
+    if size < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
     unsafe "ftruncate passes no memory" {
-        if ftruncate(Trunc[i32](h), size) != 0 {
-            return Fail(Errno())
-        }
+        if ftruncate(Trunc[i32](h), size) != 0 { return Fail(Errno()) }
     }
     return Ok(0)
 }
@@ -385,9 +357,7 @@ export Truncate(h: uint, size: i64): OsResult {
 /// O(1): one system call; allocates nothing.
 export FileId(h: uint, out: mut [2]u64): OsResult {
     var st: [18]u64 = [0; 18]
-    if StatFd(h, mut st) != 0 {
-        return Fail(Errno())
-    }
+    if StatFd(h, mut st) != 0 { return Fail(Errno()) }
     out[0] = st[0] & 0xFFFF_FFFF
     out[1] = st[StIno / 8]
     return Ok(0)
@@ -421,14 +391,10 @@ LockOp(h: uint, cmd: i32, kind: u64, off: i64, n: i64): i32 {
 /// os 0 and no call; any other failure is the error.
 /// O(1) system calls besides the wait when wait is true; allocates nothing.
 export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResult {
-    if off < 0 || n < 0 {
-        return OsResult(value: 0, err: core.SysErr.Other, os: 0)
-    }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
     kind := if exclusive { FWrlck } else { FRdlck }
     cmd := if wait { FSetlkw } else { FSetlk }
-    if LockOp(h, cmd, kind, off, n) == 0 {
-        return Ok(1)
-    }
+    if LockOp(h, cmd, kind, off, n) == 0 { return Ok(1) }
     e := Errno()
     return if e == 35 || e == 13 { Ok(0) } else { Fail(e) }
 }
@@ -436,9 +402,7 @@ export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResu
 /// UnlockRange releases the lock on bytes off to off + n (F_UNLCK).
 /// O(1): one system call; allocates nothing.
 export UnlockRange(h: uint, off: i64, n: i64): OsResult {
-    if off < 0 || n < 0 {
-        return OsResult(value: 0, err: core.SysErr.Other, os: 0)
-    }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
     return if LockOp(h, FSetlk, FUnlck, off, n) == 0 { Ok(0) } else { Fail(Errno()) }
 }
 
@@ -455,13 +419,9 @@ export SyncFile(h: uint): OsResult {
 export Rename(src: str, dst: str): OsResult {
     var a: [1024]u8 = [0; 1024]
     var b: [1024]u8 = [0; 1024]
-    if !CPath(src, mut a) || !CPath(dst, mut b) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(src, mut a) || !CPath(dst, mut b) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "a and b are NUL-terminated copies of the paths in this frame" {
-        if lc.RenamePath(raw.Data(&a), raw.Data(&b)) != 0 {
-            return Fail(Errno())
-        }
+        if lc.RenamePath(raw.Data(&a), raw.Data(&b)) != 0 { return Fail(Errno()) }
     }
     return Ok(0)
 }
@@ -472,18 +432,12 @@ export Rename(src: str, dst: str): OsResult {
 /// buffer).
 export Remove(p: str): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "c is a NUL-terminated copy of the path in this frame" {
         path := raw.Data(&c)
-        if unlink(path) == 0 {
-            return Ok(0)
-        }
+        if unlink(path) == 0 { return Ok(0) }
         e := Errno()
-        if e != 21 && e != 1 {
-            return Fail(e)
-        }
+        if e != 21 && e != 1 { return Fail(e) }
         if rmdir(path) != 0 {
             e2 := Errno()
             // A path that is not a directory after all keeps unlink's answer.

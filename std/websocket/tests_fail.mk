@@ -47,9 +47,7 @@ impl net.Transport for Tap {
         var got := try self.inner.Read(io, buf)
         for got > 0 && got < self.gather && got < buf.Len() {
             k := try self.inner.Read(io, mut buf[got..])
-            if k == 0 {
-                break
-            }
+            if k == 0 { break }
             got += k
         }
         return got
@@ -57,9 +55,7 @@ impl net.Transport for Tap {
     WriteAll(&self, io: Io, data: []u8): net.Error!void {
         has := data.Len() > 0
         op := if has { data[0] & 0x0F } else { 0 }
-        if has && self.no_pong && op == OpPong {
-            fail net.Reset
-        }
+        if has && self.no_pong && op == OpPong { fail net.Reset }
         var g := try self.tape.Lock(io.NoCancel())
         g.Mut().writes += 1
         n := g.Ref().writes

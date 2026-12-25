@@ -65,9 +65,7 @@ CacheHash(sql: str, strict: bool): u64 {
 CacheTake(db: *Db, sql: str, hash: u64, strict: bool): int {
     unsafe "db is live and its connection lock is held, so its cache is this caller's alone" {
         c := (*db).cache
-        if raw.IsNull(c) {
-            return -1
-        }
+        if raw.IsNull(c) { return -1 }
         sb := sql.AsBytes()
         for i in 0..StmtCacheSlots {
             e := raw.Of(&(*c).entries[i])
@@ -82,9 +80,7 @@ CacheTake(db: *Db, sql: str, hash: u64, strict: bool): int {
                     break
                 }
             }
-            if !same {
-                continue
-            }
+            if !same { continue }
             (*c).tick += 1
             (*e).tick = (*c).tick
             (*e).busy = true
@@ -99,9 +95,7 @@ CacheTake(db: *Db, sql: str, hash: u64, strict: bool): int {
 // db's connection lock.
 CachePut(db: *Db, io: Io, sql: str, hash: u64, strict: bool, stmt: *sqlite3.Sqlite3Stmt): int {
     c := CacheEnsure(db)
-    if raw.IsNull(c) {
-        return -1
-    }
+    if raw.IsNull(c) { return -1 }
     unsafe "db is live and its connection lock is held, so its cache is this caller's alone" {
         var pick := -1
         for i in 0..StmtCacheSlots {
@@ -114,15 +108,11 @@ CachePut(db: *Db, io: Io, sql: str, hash: u64, strict: bool, stmt: *sqlite3.Sqli
                 pick = i
             }
         }
-        if pick < 0 {
-            return -1
-        }
+        if pick < 0 { return -1 }
         n := sql.Len()
         // One extra byte so an empty text still owns a block (sql null marks a free entry).
         copy := rt.HeapAlloc(n + 1, 1)
-        if raw.IsNull(copy) {
-            return -1
-        }
+        if raw.IsNull(copy) { return -1 }
         sb := sql.AsBytes()
         dst := raw.SliceMut(copy, n)
         for j in 0..n {
@@ -153,13 +143,9 @@ CachePut(db: *Db, io: Io, sql: str, hash: u64, strict: bool, stmt: *sqlite3.Sqli
 // caller holds db's connection lock.
 CacheEnsure(db: *Db): *StmtCache {
     unsafe "db is live and its connection lock is held, so its cache is this caller's alone" {
-        if !raw.IsNull((*db).cache) {
-            return (*db).cache
-        }
+        if !raw.IsNull((*db).cache) { return (*db).cache }
         p := rt.HeapAlloc(SizeOf[StmtCache](), AlignOf[StmtCache]())
-        if raw.IsNull(p) {
-            return raw.Null[StmtCache]()
-        }
+        if raw.IsNull(p) { return raw.Null[StmtCache]() }
         c := raw.PtrCast[u8, StmtCache](p)
         raw.Write(c, StmtCache(tick: 0, entries: [FreeCacheEntry(); StmtCacheSlots]))
         (*db).cache = c
@@ -182,9 +168,7 @@ DropCacheEntry(e: *StmtCacheEntry, io: Io) {
 CacheRelease(db: *Db, i: int) {
     unsafe "db is live and its connection lock is held" {
         c := (*db).cache
-        if raw.IsNull(c) || i < 0 || i >= StmtCacheSlots {
-            return
-        }
+        if raw.IsNull(c) || i < 0 || i >= StmtCacheSlots { return }
         (*c).entries[i].busy = false
     }
 }
@@ -194,9 +178,7 @@ CacheRelease(db: *Db, i: int) {
 CacheFree(db: *Db, io: Io) {
     unsafe "db is live, its connection lock is held and none of its statements is out" {
         c := (*db).cache
-        if raw.IsNull(c) {
-            return
-        }
+        if raw.IsNull(c) { return }
         for i in 0..StmtCacheSlots {
             e := raw.Of(&(*c).entries[i])
             if !raw.IsNull((*e).sql) {
@@ -240,9 +222,7 @@ export Db.PrepareStrictCached(&self, a: &Arena, io: Io, sql: str): Error!Stmt fr
 
 Db.PrepareCachedAs(&self, a: &Arena, io: Io, sql: str, strict: bool): Error!Stmt from self, a {
     _ = a
-    if sql.Len() > MaxSqlBytes {
-        fail Sqlite(code: CodeTooBig)
-    }
+    if sql.Len() > MaxSqlBytes { fail Sqlite(code: CodeTooBig) }
     hash := CacheHash(sql, strict)
     g := try self.Lock(io)
     hit := CacheTake(raw.Of(self), sql, hash, strict)
@@ -334,9 +314,7 @@ ReleaseCachedStmt(db: *Db, io: Io, stmt: *sqlite3.Sqlite3Stmt, hit: int) {
 // serial number in tx it fails with Sqlite(1) unless that transaction is open.
 // Interrupt and the limits do not reach it.
 Db.ExecCached(&self, io: Io, sql: str, tx: u64): Error!u64 {
-    if sql.Len() > MaxSqlBytes {
-        fail Sqlite(code: CodeTooBig)
-    }
+    if sql.Len() > MaxSqlBytes { fail Sqlite(code: CodeTooBig) }
     hash := CacheHash(sql, false)
     g := try self.Lock(io)
     if tx != AnyTx && TxStateOf(raw.Of(self), tx) != TxOpenBits {
@@ -395,8 +373,6 @@ Db.ExecCached(&self, io: Io, sql: str, tx: u64): Error!u64 {
         serial = (*raw.Of(self)).tx_count
     }
     g.Unlock()
-    if sres.rc != sqlite3.SqliteDone && sres.rc != sqlite3.SqliteRow {
-        fail Fail(sres.rc)
-    }
+    if sres.rc != sqlite3.SqliteDone && sres.rc != sqlite3.SqliteRow { fail Fail(sres.rc) }
     return serial
 }

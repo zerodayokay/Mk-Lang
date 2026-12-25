@@ -50,9 +50,7 @@ const TanhC17: f64 = f64.FromBits(0x3F43558248036744) // 6404582/10854718875
 export Sinh(x: f64): f64 {
     b := x.Bits()
     a := b & AbsMask64
-    if a >= ExpMask64 {
-        return if a > ExpMask64 { Nan } else { x }
-    }
+    if a >= ExpMask64 { return if a > ExpMask64 { Nan } else { x } }
     if a < 0x3FE0000000000000 {
         // |x| < 0.5
         if a < 0x3E30000000000000 {
@@ -63,9 +61,7 @@ export Sinh(x: f64): f64 {
         return x + x * s * p
     }
     ax := Abs(x)
-    if ax > SinhOver {
-        return if b & SignBit64 != 0 { -Inf } else { Inf }
-    }
+    if ax > SinhOver { return if b & SignBit64 != 0 { -Inf } else { Inf } }
     e := ExpDD(ax)
     f := ExpDD(-ax)
     var r := 0.0
@@ -90,13 +86,9 @@ export Sinh(x: f64): f64 {
 /// error 0.500 ulp. O(1); allocates nothing.
 export Cosh(x: f64): f64 {
     a := x.Bits() & AbsMask64
-    if a >= ExpMask64 {
-        return if a > ExpMask64 { Nan } else { Inf }
-    }
+    if a >= ExpMask64 { return if a > ExpMask64 { Nan } else { Inf } }
     ax := Abs(x)
-    if ax > SinhOver {
-        return Inf
-    }
+    if ax > SinhOver { return Inf }
     e := ExpDD(ax)
     f := ExpDD(-ax)
     if ax < 23.0 {
@@ -118,9 +110,7 @@ export Cosh(x: f64): f64 {
 export Tanh(x: f64): f64 {
     b := x.Bits()
     a := b & AbsMask64
-    if a > ExpMask64 {
-        return Nan
-    }
+    if a > ExpMask64 { return Nan }
     if a < 0x3FC0000000000000 {
         // |x| < 0.125
         if a < 0x3E30000000000000 {
@@ -155,9 +145,7 @@ export Tanh(x: f64): f64 {
 export Asinh(x: f64): f64 {
     b := x.Bits()
     a := b & AbsMask64
-    if a >= ExpMask64 {
-        return if a > ExpMask64 { Nan } else { x }
-    }
+    if a >= ExpMask64 { return if a > ExpMask64 { Nan } else { x } }
     if a < 0x3E30000000000000 {
         return x // |x| < 2^-28
     }
@@ -194,12 +182,8 @@ export Acosh(x: f64): f64 {
     if b < 0x3FF0000000000000 || b > ExpMask64 {
         return Nan // x < 1 (any negative included) or a NaN
     }
-    if b == ExpMask64 {
-        return x
-    }
-    if b == 0x3FF0000000000000 {
-        return 0.0
-    }
+    if b == ExpMask64 { return x }
+    if b == 0x3FF0000000000000 { return 0.0 }
     if b >= 0x41B0000000000000 {
         // x >= 2^28: ln(2x), the rest below 2^-58.
         l := LogDD(x, 0.0)
@@ -226,12 +210,8 @@ export Acosh(x: f64): f64 {
 export Atanh(x: f64): f64 {
     b := x.Bits()
     a := b & AbsMask64
-    if a > 0x3FF0000000000000 {
-        return Nan
-    }
-    if a == 0x3FF0000000000000 {
-        return if b & SignBit64 != 0 { -Inf } else { Inf }
-    }
+    if a > 0x3FF0000000000000 { return Nan }
+    if a == 0x3FF0000000000000 { return if b & SignBit64 != 0 { -Inf } else { Inf } }
     if a < 0x3E30000000000000 {
         return x // |x| < 2^-28
     }

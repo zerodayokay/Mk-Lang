@@ -35,9 +35,7 @@ const MaxPath: int = 4096
 /// most 255 bytes. O(n); allocates nothing.
 ValidName(name: str): bool {
     b := name.AsBytes()
-    if b.Len() == 0 || b.Len() > 255 {
-        return false
-    }
+    if b.Len() == 0 || b.Len() > 255 { return false }
     var seg := 0
     for i in 0..b.Len() + 1 {
         if i == b.Len() || b[i] == b'/' {
@@ -76,46 +74,30 @@ struct Read {
 // plus one byte, the byte that shows a file that grew.
 ReadZoneFile(a: &Arena, io: Io, path: str): Canceled|OutOfMemory!Read from a {
     o := core.IoOpen(io, path, 0)
-    if o.err == core.SysErr.Canceled {
-        fail Canceled
-    }
+    if o.err == core.SysErr.Canceled { fail Canceled }
     if o.err == core.SysErr.NotFound || o.err == core.SysErr.NotDirectory || o.err == core.SysErr.IsDirectory || o.err == core.SysErr.InvalidPath {
         return Read(how: Absent, data: NoBytes)
     }
-    if o.err != core.SysErr.None {
-        return Read(how: FailedHow(io, path), data: NoBytes)
-    }
+    if o.err != core.SysErr.None { return Read(how: FailedHow(io, path), data: NoBytes) }
     h := Trunc[uint](o.value)
     defer rt.Abandon(h)
     sz := core.IoSize(io, h)
-    if sz.err != core.SysErr.None {
-        return Read(how: FailedHow(io, path), data: NoBytes)
-    }
-    if sz.value < 0 || sz.value > Cast[i64](MaxTzif) {
-        return Read(how: Unreadable, data: NoBytes)
-    }
+    if sz.err != core.SysErr.None { return Read(how: FailedHow(io, path), data: NoBytes) }
+    if sz.value < 0 || sz.value > Cast[i64](MaxTzif) { return Read(how: Unreadable, data: NoBytes) }
     size := Cast[int](sz.value)
     buf := try a.Slice[u8](size + 1)
     var n := 0
     for n < buf.Len() {
         r := core.IoRead(io, h, mut buf[n..], Cast[i64](n))
-        if r.err == core.SysErr.Canceled {
-            fail Canceled
-        }
-        if r.err != core.SysErr.None {
-            return Read(how: FailedHow(io, path), data: NoBytes)
-        }
+        if r.err == core.SysErr.Canceled { fail Canceled }
+        if r.err != core.SysErr.None { return Read(how: FailedHow(io, path), data: NoBytes) }
         if r.value < 0 || r.value > Cast[i64](buf.Len() - n) {
             return Read(how: Unreadable, data: NoBytes)
         }
-        if r.value == 0 {
-            break
-        }
+        if r.value == 0 { break }
         n += Cast[int](r.value)
     }
-    if n > size {
-        return Read(how: Unreadable, data: NoBytes)
-    }
+    if n > size { return Read(how: Unreadable, data: NoBytes) }
     if n == 0 && FailedHow(io, path) == Absent {
         // A directory the runtime opened and read as empty.
         return Read(how: Absent, data: NoBytes)
@@ -138,9 +120,7 @@ const NoBytes: []u8 = []
 // ReadUnder reads the file of zone name under dir, Absent when the path
 // would be longer than MaxPath.
 ReadUnder(a: &Arena, io: Io, dir: str, name: str): Canceled|OutOfMemory!Read from a {
-    if dir.Len() + 1 + name.Len() > MaxPath {
-        return Read(how: Absent, data: NoBytes)
-    }
+    if dir.Len() + 1 + name.Len() > MaxPath { return Read(how: Absent, data: NoBytes) }
     path := try a.Fmt("{dir}/{name}", (dir, name))
     return try ReadZoneFile(a, io, path)
 }
@@ -149,9 +129,7 @@ ReadUnder(a: &Arena, io: Io, dir: str, name: str): Canceled|OutOfMemory!Read fro
 IsDir(io: Io, path: str): Canceled!bool {
     var st := Zero[core.IoStat]()
     s := core.IoStatPath(io, path, mut st)
-    if s.err == core.SysErr.Canceled {
-        fail Canceled
-    }
+    if s.err == core.SysErr.Canceled { fail Canceled }
     return s.err == core.SysErr.None && st.kind == core.IoKindDir
 }
 
@@ -165,23 +143,17 @@ IsDir(io: Io, path: str): Canceled!bool {
 // found zone costs no extra call. O(n) in the file's bytes; allocates the
 // path and the file in a.
 FindZoneFile(a: &Arena, io: Io, name: str): Canceled|OutOfMemory!Read from a {
-    if Simulated(io) {
-        return Read(how: Nowhere, data: NoBytes)
-    }
+    if Simulated(io) { return Read(how: Nowhere, data: NoBytes) }
     var looked := false
     dir := try EnvOf(a, io, "TZDIR")
     if dir.Len() > 0 {
         r := try ReadUnder(a, io, dir, name)
-        if r.how != Absent {
-            return r
-        }
+        if r.how != Absent { return r }
         looked = try IsDir(io, dir)
     }
     if Target.os == Os.Linux {
         r := try ReadUnder(a, io, ZoneDir, name)
-        if r.how != Absent {
-            return r
-        }
+        if r.how != Absent { return r }
         if !looked {
             looked = try IsDir(io, ZoneDir)
         }
@@ -202,18 +174,12 @@ FindZoneFile(a: &Arena, io: Io, name: str): Canceled|OutOfMemory!Read from a {
 /// allocates its transitions in a, and the file's bytes while it is read,
 /// freed before it returns.
 export Zone.Load(a: &Arena, io: Io, name: str, embedded: ?Database): Error|OutOfMemory!Zone from a {
-    if !ValidName(name) {
-        fail BadName
-    }
+    if !ValidName(name) { fail BadName }
     var tmp := try a.Sub()
     defer tmp.Free()
     r := try FindZoneFile(&tmp, io, name)
-    if r.how == Found {
-        return try Zone.FromTzif(a, name, r.data)
-    }
-    if r.how == Unreadable {
-        fail BadData
-    }
+    if r.how == Found { return try Zone.FromTzif(a, name, r.data) }
+    if r.how == Unreadable { fail BadData }
     match embedded {
         some(db) {
             data := db.find(name) else fail NotFound
@@ -221,9 +187,7 @@ export Zone.Load(a: &Arena, io: Io, name: str, embedded: ?Database): Error|OutOf
         }
         none {}
     }
-    if r.how == Nowhere {
-        fail NoDatabase
-    }
+    if r.how == Nowhere { fail NoDatabase }
     fail NotFound
 }
 
@@ -232,9 +196,7 @@ export Zone.Load(a: &Arena, io: Io, name: str, embedded: ?Database): Error|OutOf
 // Tape's flags carry a token), so a simulation reads no
 // variable of the real process. A variable set to "" is some("").
 EnvValue(a: &Arena, io: Io, name: str): OutOfMemory!?str from a {
-    if Simulated(io) {
-        return none
-    }
+    if Simulated(io) { return none }
     sys := core.NewSystem(rt.Args(), rt.NativeIo(), a, rt.ProcessHeap(), rt.Proc())
     v := sys.Env(name) else return none
     return some(try a.Dup(v))

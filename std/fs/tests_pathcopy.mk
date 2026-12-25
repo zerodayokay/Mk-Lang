@@ -128,14 +128,10 @@ test "Symlink answers ok only when the link exists, and fails for a target the r
 // goes through WidePath now, so a long one is stored as its full path.
 // Windows only; a working directory without a drive (UNC) returns at once.
 test "Symlink takes a drive-relative target of 5, 198 and 300 units and stores the full path it resolves to" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     io := sys.io
     wd := Cwd(sys.arena, io).Must()
-    if wd.Len() < 2 || wd.AsBytes()[1] != 0x3A {
-        return
-    }
+    if wd.Len() < 2 || wd.AsBytes()[1] != 0x3A { return }
     drive := wd[0..2]
     p := "mk_tm9_lkdrv"
     for n in [5, 198, 300] {
@@ -145,9 +141,7 @@ test "Symlink takes a drive-relative target of 5, 198 and 300 units and stores t
         Symlink(io, t, p) else e {
             made = TfsName(sys.arena, e)
         }
-        if made == "Unsupported" {
-            return
-        }
+        if made == "Unsupported" { return }
         Assert(made == "ok")
         Assert(StatLink(io, p).Must().kind == Kind.Link)
         Assert(ReadLink(sys.arena, io, p).Must() == Absolute(sys.arena, io, t).Must())
@@ -347,9 +341,7 @@ Tm9Unlinker(io: Io, h: &Heap, root: str, out: &atomic.AtomicInt) {
         }
         for k in 0..6 {
             p := ps[k]
-            if p.Len() == 0 {
-                continue
-            }
+            if p.Len() == 0 { continue }
             dir := k == 0 || k == 5 || i == 20
             Remove(io, p) else e {
                 n := TfsName(&a, e)

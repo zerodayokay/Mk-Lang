@@ -67,13 +67,9 @@ export BacktraceWanted(): bool {
 Under(file: str, d: str): bool {
     f := file.AsBytes()
     p := d.AsBytes()
-    if f.Len() < p.Len() {
-        return false
-    }
+    if f.Len() < p.Len() { return false }
     for i in 0..p.Len() {
-        if f[i] != p[i] {
-            return false
-        }
+        if f[i] != p[i] { return false }
     }
     return true
 }
@@ -127,9 +123,7 @@ export SetJitUnwindHooks(bt: fn(mut []uint): int, unreg: fn(uint)) {
 export EhUnregister(x_base: uint) {
     // Edge: seq_cst; pairs with SetJitUnwindHooks's Store when JIT unwind tables are registered.
     w := JitEhUnregHook.Load()
-    if w == 0 {
-        return
-    }
+    if w == 0 { return }
     unsafe "w was stored by SetJitUnwindHooks" {
         var f := raw.Read(raw.PtrCast[u64, fn(uint)](raw.Of(&w)))
         f(x_base)
@@ -217,9 +211,7 @@ export WriteBacktrace() {
                 hex[k] = if d < 10 { 48 + d } else { 87 + d }
                 x = x >> 4
                 k -= 1
-                if x == 0 || k < 2 {
-                    break
-                }
+                if x == 0 || k < 2 { break }
             }
             hex[k] = 120
             hex[k - 1] = 48
@@ -240,9 +232,7 @@ export WriteBacktrace() {
                 }
             }
             if skipping {
-                if StdIn(row, "std/rt/") || StdIn(row, "std/sys/") {
-                    continue
-                }
+                if StdIn(row, "std/rt/") || StdIn(row, "std/sys/") { continue }
                 skipping = false
             }
         }
@@ -280,19 +270,13 @@ ChainFrames(pcs: mut []uint, var fp: uint): int {
     var n := 0
     unsafe "each read is of 16 bytes inside the running stack's bounds" {
         for n < pcs.Len() {
-            if fp < lo || fp > hi -% 16 || fp & 7 != 0 {
-                break
-            }
+            if fp < lo || fp > hi -% 16 || fp & 7 != 0 { break }
             next := raw.Read(raw.FromAddr[uint](fp))
             ra := raw.Read(raw.FromAddr[uint](fp + 8))
-            if ra == 0 {
-                break
-            }
+            if ra == 0 { break }
             pcs[n] = ra
             n += 1
-            if next <= fp {
-                break
-            }
+            if next <= fp { break }
             fp = next
         }
     }
@@ -313,15 +297,11 @@ export StackRangeAt(sp: uint): (lo: uint, hi: uint) {
     cur := CurrentSlot()
     if !raw.IsNull(cur) {
         ext := ExternalStackAt(cur, sp)
-        if ext.active && ext.lo != 0 {
-            return (lo: ext.lo, hi: ext.hi)
-        }
+        if ext.active && ext.lo != 0 { return (lo: ext.lo, hi: ext.hi) }
         return (lo: 0, hi: 0)
     }
     b := sys.ThreadStackBounds()
-    if b.lo != 0 || b.hi != 0 {
-        return (lo: b.lo, hi: b.hi)
-    }
+    if b.lo != 0 || b.hi != 0 { return (lo: b.lo, hi: b.hi) }
     return SysStackAt(sp)
 }
 

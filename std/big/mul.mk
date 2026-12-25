@@ -44,9 +44,7 @@ MulBasic(z: mut []u64, x: []u64, y: []u64) {
 // n-word operands at depth: 4 ceil(n / 2) at this level beside the
 // recursion's, and at least 6 ceil(n / 2) + 1 for the middle sum.
 KaraScratch(n: int, depth: u8): int {
-    if n < KaratsubaWords || depth == 0 {
-        return 0
-    }
+    if n < KaratsubaWords || depth == 0 { return 0 }
     m := (n + 1) / 2
     inner := 4 * m + KaraScratch(m, depth - 1)
     return if inner > 6 * m + 1 { inner } else { 6 * m + 1 }
@@ -60,9 +58,7 @@ CmpPad(x: []u64, y: []u64): int {
     for i >= 0 {
         xi: u64 = if i < x.Len() { x[i] } else { 0 }
         yi: u64 = if i < y.Len() { y[i] } else { 0 }
-        if xi != yi {
-            return if xi < yi { -1 } else { 1 }
-        }
+        if xi != yi { return if xi < yi { -1 } else { 1 } }
         i -= 1
     }
     return 0
@@ -182,9 +178,7 @@ MulNat(z: mut []u64, x: []u64, y: []u64, t: mut []u64) {
             _ = AddTo(mut z[off + i..], prod[..])
             i += k
         }
-        if i == n {
-            return
-        }
+        if i == n { return }
         // The rest a[i..], shorter than b, times b, at off + i.
         rest := a[i..]
         a = b
@@ -201,12 +195,8 @@ MulNat(z: mut []u64, x: []u64, y: []u64, t: mut []u64) {
 MulScratch(n: int, k: int): int {
     var a := if n < k { k } else { n }
     var b := if n < k { n } else { k }
-    if b < KaratsubaWords {
-        return 0
-    }
-    if a == b {
-        return EqScratch(a, DepthLimit)
-    }
+    if b < KaratsubaWords { return 0 }
+    if a == b { return EqScratch(a, DepthLimit) }
     var at := 0
     var most := 0
     for b >= KaratsubaWords {
@@ -215,9 +205,7 @@ MulScratch(n: int, k: int): int {
             most = need
         }
         rest := a % b
-        if rest == 0 {
-            break
-        }
+        if rest == 0 { break }
         at += 2 * b
         a = b
         b = rest

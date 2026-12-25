@@ -80,9 +80,7 @@ BsNone(): [0]u8 {
 // SetTake takes x's member out of t: none when it is absent.
 SetTake[T: Ord](t: mut Tree[T, [0]u8], x: &T): ?T {
     at := TreeLocate(&*t, x)
-    if !at.found {
-        return none
-    }
+    if !at.found { return none }
     e := TreeTakeAt(t, at.node, at.idx)
     BtEntry(k, v) := e
     Drop(v)
@@ -96,17 +94,13 @@ SetAt[T](t: &Tree[T, [0]u8], p: BtPos[T, [0]u8]): &T from t {
 
 SetFirst[T](t: &Tree[T, [0]u8]): ?&T from t {
     p := TreeFirst(t)
-    if raw.IsNull(p.node) {
-        return none
-    }
+    if raw.IsNull(p.node) { return none }
     return some(SetAt(t, p))
 }
 
 SetLastRef[T](t: &Tree[T, [0]u8]): ?&T from t {
     p := TreeLast(t)
-    if raw.IsNull(p.node) {
-        return none
-    }
+    if raw.IsNull(p.node) { return none }
     return some(SetAt(t, p))
 }
 
@@ -136,20 +130,14 @@ SetStep[T](p: BtPos[T, [0]u8]): BtPos[T, [0]u8] {
 // SetSubset is whether every member of a is one of b: one merged walk that
 // stops at the first member of a that b lacks.
 SetSubset[T: Ord](a: &Tree[T, [0]u8], b: &Tree[T, [0]u8]): bool {
-    if a.n > b.n {
-        return false
-    }
+    if a.n > b.n { return false }
     var p := TreeFirst(a)
     var q := TreeFirst(b)
     for !raw.IsNull(p.node) {
-        if raw.IsNull(q.node) {
-            return false
-        }
+        if raw.IsNull(q.node) { return false }
         x := SlotRef(BtKeys(p.node), p.idx)
         y := SlotRef(BtKeys(q.node), q.idx)
-        if x.Less(y) {
-            return false
-        }
+        if x.Less(y) { return false }
         if !y.Less(x) {
             p = SetStep(p)
         }
@@ -200,10 +188,8 @@ export BTreeSet[T].Add(mut self, x: T into self): OutOfMemory!bool {
         return false
     }
     need := TreeNeed(at.node)
-    if TreeShort(&self.t, need) {
-        if !TreeReserve(mut self.t, self.alloc, need, false) {
-            fail OutOfMemory
-        }
+    if TreeShort(&self.t, need) && !TreeReserve(mut self.t, self.alloc, need, false) {
+        fail OutOfMemory
     }
     _ = TreeInsert(mut self.t, at.node, at.idx, x, BsNone())
     return true
@@ -346,16 +332,12 @@ export BTreeSetOpIter[T].Next(mut self): ?&T from self.a, self.b {
             s := BtStep(an, ai)
             self.an = s.node
             self.ai = s.idx
-            if BsYieldsA(self.op) {
-                return some(x)
-            }
+            if BsYieldsA(self.op) { return some(x) }
         } else if y.Less(x) {
             s := BtStep(bn, bi)
             self.bn = s.node
             self.bi = s.idx
-            if BsYieldsB(self.op) {
-                return some(y)
-            }
+            if BsYieldsB(self.op) { return some(y) }
         } else {
             s := BtStep(an, ai)
             self.an = s.node
@@ -363,9 +345,7 @@ export BTreeSetOpIter[T].Next(mut self): ?&T from self.a, self.b {
             u := BtStep(bn, bi)
             self.bn = u.node
             self.bi = u.idx
-            if BsYieldsBoth(self.op) {
-                return some(x)
-            }
+            if BsYieldsBoth(self.op) { return some(x) }
         }
     }
 }

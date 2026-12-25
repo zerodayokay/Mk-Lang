@@ -130,19 +130,21 @@ test "RFC 9113 4.2: a frame too short for its fields is a connection FRAME_SIZE_
     five: [5]u8 = [0; 5]
     three: [3]u8 = [0; 3]
     seven: [7]u8 = [0; 7]
-    // PADDED DATA with length 0.
-    try TestExpectViolation(a, TypeData, 0x08, 1, &empty, 16384, FrameSizeError, 0)
-    // PADDED HEADERS with length 0.
-    try TestExpectViolation(a, TypeHeaders, 0x08, 1, &empty, 16384, FrameSizeError, 0)
-    // HEADERS with PRIORITY under 5 bytes, and PADDED+PRIORITY under 6 bytes.
-    try TestExpectViolation(a, TypeHeaders, 0x20, 1, &four, 16384, FrameSizeError, 0)
-    try TestExpectViolation(a, TypeHeaders, 0x28, 1, &five, 16384, FrameSizeError, 0)
-    // PUSH_PROMISE under 4 bytes, and PADDED under 5 bytes.
-    try TestExpectViolation(a, TypePushPromise, 0x00, 1, &three, 16384, FrameSizeError, 0)
-    try TestExpectViolation(a, TypePushPromise, 0x08, 1, &empty, 16384, FrameSizeError, 0)
-    try TestExpectViolation(a, TypePushPromise, 0x08, 1, &four, 16384, FrameSizeError, 0)
-    // GOAWAY under 8 bytes.
-    try TestExpectViolation(a, TypeGoaway, 0x00, 0, &seven, 16384, FrameSizeError, 0)
+    try {
+        // PADDED DATA with length 0.
+        TestExpectViolation(a, TypeData, 0x08, 1, &empty, 16384, FrameSizeError, 0)
+        // PADDED HEADERS with length 0.
+        TestExpectViolation(a, TypeHeaders, 0x08, 1, &empty, 16384, FrameSizeError, 0)
+        // HEADERS with PRIORITY under 5 bytes, and PADDED+PRIORITY under 6 bytes.
+        TestExpectViolation(a, TypeHeaders, 0x20, 1, &four, 16384, FrameSizeError, 0)
+        TestExpectViolation(a, TypeHeaders, 0x28, 1, &five, 16384, FrameSizeError, 0)
+        // PUSH_PROMISE under 4 bytes, and PADDED under 5 bytes.
+        TestExpectViolation(a, TypePushPromise, 0x00, 1, &three, 16384, FrameSizeError, 0)
+        TestExpectViolation(a, TypePushPromise, 0x08, 1, &empty, 16384, FrameSizeError, 0)
+        TestExpectViolation(a, TypePushPromise, 0x08, 1, &four, 16384, FrameSizeError, 0)
+        // GOAWAY under 8 bytes.
+        TestExpectViolation(a, TypeGoaway, 0x00, 0, &seven, 16384, FrameSizeError, 0)
+    }
 }
 
 test "RFC 9113 5.5: an unknown frame type is discarded on any stream" (sys: &System) {
@@ -164,21 +166,25 @@ test "RFC 9113 6: a stream-0 DATA, HEADERS, PRIORITY, RST_STREAM, PUSH_PROMISE o
     a := sys.arena
     p4: [4]u8 = [0; 4]
     p5: [5]u8 = [0; 5]
-    try TestExpectViolation(a, TypeData, 0, 0, &p4, 16384, ProtocolError, 0)
-    try TestExpectViolation(a, TypeHeaders, 0x04, 0, &p4, 16384, ProtocolError, 0)
-    try TestExpectViolation(a, TypePriority, 0, 0, &p5, 16384, ProtocolError, 0)
-    try TestExpectViolation(a, TypeRstStream, 0, 0, &p4, 16384, ProtocolError, 0)
-    try TestExpectViolation(a, TypePushPromise, 0x04, 0, &p4, 16384, ProtocolError, 0)
-    try TestExpectViolation(a, TypeContinuation, 0x04, 0, &p4, 16384, ProtocolError, 0)
+    try {
+        TestExpectViolation(a, TypeData, 0, 0, &p4, 16384, ProtocolError, 0)
+        TestExpectViolation(a, TypeHeaders, 0x04, 0, &p4, 16384, ProtocolError, 0)
+        TestExpectViolation(a, TypePriority, 0, 0, &p5, 16384, ProtocolError, 0)
+        TestExpectViolation(a, TypeRstStream, 0, 0, &p4, 16384, ProtocolError, 0)
+        TestExpectViolation(a, TypePushPromise, 0x04, 0, &p4, 16384, ProtocolError, 0)
+        TestExpectViolation(a, TypeContinuation, 0x04, 0, &p4, 16384, ProtocolError, 0)
+    }
 }
 
 test "RFC 9113 6: SETTINGS, PING or GOAWAY on a non-zero stream is a connection PROTOCOL_ERROR" (sys: &System) {
     a := sys.arena
     empty: [0]u8 = []
     p8: [8]u8 = [0; 8]
-    try TestExpectViolation(a, TypeSettings, 0, 1, &empty, 16384, ProtocolError, 0)
-    try TestExpectViolation(a, TypePing, 0, 1, &p8, 16384, ProtocolError, 0)
-    try TestExpectViolation(a, TypeGoaway, 0, 1, &p8, 16384, ProtocolError, 0)
+    try {
+        TestExpectViolation(a, TypeSettings, 0, 1, &empty, 16384, ProtocolError, 0)
+        TestExpectViolation(a, TypePing, 0, 1, &p8, 16384, ProtocolError, 0)
+        TestExpectViolation(a, TypeGoaway, 0, 1, &p8, 16384, ProtocolError, 0)
+    }
 }
 
 test "RFC 9113 6.1: a pad length equal to or over the payload length is a connection PROTOCOL_ERROR" (sys: &System) {
@@ -262,12 +268,14 @@ test "RFC 9113 6: fixed-length RST_STREAM, PING, WINDOW_UPDATE of the wrong leng
     p5: [5]u8 = [0; 5]
     p7: [7]u8 = [0; 7]
     p9: [9]u8 = [0; 9]
-    try TestExpectViolation(a, TypeRstStream, 0, 1, &p3, 16384, FrameSizeError, 0)
-    try TestExpectViolation(a, TypeRstStream, 0, 1, &p5, 16384, FrameSizeError, 0)
-    try TestExpectViolation(a, TypePing, 0, 0, &p7, 16384, FrameSizeError, 0)
-    try TestExpectViolation(a, TypePing, 0, 0, &p9, 16384, FrameSizeError, 0)
-    try TestExpectViolation(a, TypeWindowUpdate, 0, 0, &p3, 16384, FrameSizeError, 0)
-    try TestExpectViolation(a, TypeWindowUpdate, 0, 1, &p5, 16384, FrameSizeError, 0)
+    try {
+        TestExpectViolation(a, TypeRstStream, 0, 1, &p3, 16384, FrameSizeError, 0)
+        TestExpectViolation(a, TypeRstStream, 0, 1, &p5, 16384, FrameSizeError, 0)
+        TestExpectViolation(a, TypePing, 0, 0, &p7, 16384, FrameSizeError, 0)
+        TestExpectViolation(a, TypePing, 0, 0, &p9, 16384, FrameSizeError, 0)
+        TestExpectViolation(a, TypeWindowUpdate, 0, 0, &p3, 16384, FrameSizeError, 0)
+        TestExpectViolation(a, TypeWindowUpdate, 0, 1, &p5, 16384, FrameSizeError, 0)
+    }
 }
 
 test "RFC 9113 6.8: GOAWAY debug data is parsed and dropped" (sys: &System) {

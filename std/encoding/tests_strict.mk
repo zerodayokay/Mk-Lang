@@ -21,9 +21,7 @@ TxStream(a: &Arena, e: Encoding, b: []u8, i: int, j: int, want: str, bad: int, l
         Assert(piece.Len() <= loose.Len() - plain)
         Assert(loose[plain..plain + piece.Len()] == piece)
         plain += piece.Len()
-        if got >= 0 {
-            continue
-        }
+        if got >= 0 { continue }
         part := strict.Push(mut buf, chunk) else err {
             got = match err {
                 BadInput(offset) { offset }
@@ -192,9 +190,7 @@ test "StrictDecoder holds one unfinished unit over a long stream and checks abso
 
 TxReadPart(at: mut int, io: Io, buf: mut []u8): ReadError!int {
     io.Yield() else fail ReadError
-    if *at == 2 {
-        return 0
-    }
+    if *at == 2 { return 0 }
     buf[0] = if *at == 0 { 0xC2 } else { 0xA2 }
     *at += 1
     return 1

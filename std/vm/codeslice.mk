@@ -54,14 +54,10 @@ unsafe impl Share for CodeSlice {}
 /// no page is claimed. O(len / (64 pages)) atomic bitmap words; no system
 /// call; allocates nothing.
 export CodeRegion.Split(&self, offset: int, len: int): Error!CodeSlice from self {
-    if len == 0 || !Inside(offset, len, self.n) {
-        fail Misaligned
-    }
+    if len == 0 || !Inside(offset, len, self.n) { fail Misaligned }
     ps := sys.PageSize()
     claims := self.bits + Trunc[uint](BitBytes(self.n))
-    if !ClaimPages(claims, offset / ps, len / ps) {
-        fail Os(code: 170)
-    }
+    if !ClaimPages(claims, offset / ps, len / ps) { fail Os(code: 170) }
     return CodeSlice(c: self.c, bits: self.bits, claims, off: offset, len)
 }
 
@@ -87,9 +83,7 @@ ClaimPages(claims: uint, first: int, k: int): bool {
             // release, so the commit bits and bytes a slice's holder wrote
             // before Done are seen by the next holder of those pages.
             r := word.CasOrd(old, old | m, 3, 0, false)
-            if r.ok {
-                break
-            }
+            if r.ok { break }
             old = r.value
         }
         w += 1
@@ -130,9 +124,7 @@ export CodeSlice.Entry(&self, offset: int): uint {
 /// in one OS state, plus one, and the pages Decommit took are zeroed:
 /// O(len) for those); allocates nothing.
 export CodeSlice.Commit(mut self, offset: int, len: int): Error!void {
-    if len == 0 || !Inside(offset, len, self.len) {
-        fail Misaligned
-    }
+    if len == 0 || !Inside(offset, len, self.len) { fail Misaligned }
     try CodeCommitRuns(&self.c, self.bits, self.off + offset, len)
 }
 
@@ -145,9 +137,7 @@ export CodeSlice.Commit(mut self, offset: int, len: int): Error!void {
 /// plus three system calls per run of committed pages; touches no page and
 /// allocates nothing.
 export CodeSlice.Decommit(mut self, offset: int, len: int): Error!void {
-    if len == 0 || !Inside(offset, len, self.len) {
-        fail Misaligned
-    }
+    if len == 0 || !Inside(offset, len, self.len) { fail Misaligned }
     try CodeDecommitRuns(&self.c, self.bits, self.off + offset, len)
 }
 
@@ -174,9 +164,7 @@ export CodeSlice.Edit(mut self): Error!CodeWriter from self {
 /// refuses. O(len / (64 pages)) bitmap words and O(1) system calls;
 /// allocates nothing.
 export CodeSlice.EditRange(mut self, offset: int, len: int): Error!CodeWriter from self {
-    if !Inside(offset, len, self.len) {
-        fail Misaligned
-    }
+    if !Inside(offset, len, self.len) { fail Misaligned }
     return try CodeOpenRange(self.c, self.bits, self.off + offset, len)
 }
 

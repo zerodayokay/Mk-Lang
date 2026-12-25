@@ -37,9 +37,7 @@ OwnerIs(st: &[18]u64, root: bool): bool {
 /// buffer).
 export MakePrivateDir(p: []u8): OsResult {
     r := HoldPrivateDir(p)
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     _ = Close(Trunc[uint](r.value))
     return Ok(0)
 }
@@ -48,14 +46,10 @@ export MakePrivateDir(p: []u8): OsResult {
 /// be read.
 export HoldPrivateDir(p: []u8): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !FsCBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     var st: [18]u64 = [0; 18]
     unsafe "c is NUL-terminated" {
-        if mkdir(raw.Data(&c), Trunc[u16](OwnerAll)) != 0 {
-            return FsFailCall(Errno())
-        }
+        if mkdir(raw.Data(&c), Trunc[u16](OwnerAll)) != 0 { return FsFailCall(Errno()) }
         seen := PathStat(&c, true, mut st) == 0
         if seen && OwnerIs(&st, false) && (StatMode(&st) & 0o777) != OwnerAll {
             // The umask took from the owner.
@@ -79,9 +73,7 @@ export HoldPrivateDir(p: []u8): OsResult {
 /// read, so p must be readable.
 export HoldDir(p: []u8): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !FsCBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     return OpenPath(&c, ORdOnly | ODirectory | OCloExec, 0)
 }
 
@@ -96,13 +88,9 @@ export HoldDir(p: []u8): OsResult {
 /// buffer).
 export OthersAt(p: []u8, above: bool): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !FsCBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     var st: [18]u64 = [0; 18]
-    if PathStat(&c, false, mut st) != 0 {
-        return FsFailCall(Errno())
-    }
+    if PathStat(&c, false, mut st) != 0 { return FsFailCall(Errno()) }
     return OthersIn(&st, above)
 }
 
@@ -110,18 +98,14 @@ export OthersAt(p: []u8, above: bool): OsResult {
 /// O(1) system calls; allocates nothing.
 export OthersOf(h: uint, p: []u8, above: bool): OsResult {
     var st: [18]u64 = [0; 18]
-    if StatFd(h, mut st) != 0 {
-        return FsFailCall(Errno())
-    }
+    if StatFd(h, mut st) != 0 { return FsFailCall(Errno()) }
     return OthersIn(&st, above)
 }
 
 /// EntryAt has std/sys/linux's contract.
 export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !NameAt(name, true) || !FsCBytes(name, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !NameAt(name, true) || !FsCBytes(name, mut c) { return FailWith(core.SysErr.InvalidPath) }
     var st: [18]u64 = [0; 18]
     if FsStatAt(Trunc[i32](dir), raw.Data(&c), FsAtSymlinkNoFollow, mut st) != 0 {
         return FsFailCall(Errno())
@@ -142,20 +126,14 @@ export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
 OthersIn(st: &[18]u64, above: bool): OsResult {
     mode := StatMode(st)
     foreign := !OwnerIs(st, true)
-    if foreign && !above {
-        return Ok(core.IoOthersIn | core.IoOthersOwner)
-    }
+    if foreign && !above { return Ok(core.IoOthersIn | core.IoOthersOwner) }
     if !above {
-        if (mode & OthersAny) == 0 {
-            return Ok(0)
-        }
+        if (mode & OthersAny) == 0 { return Ok(0) }
         // struct stat has st_nlink behind st_mode.
         linked := (mode & 0o170000) != 0o040000 && (st[0] >> 48) > 1
         return Ok(if linked { core.IoOthersIn | core.IoOthersUnknown } else { core.IoOthersIn })
     }
-    if !foreign && (mode & OthersPass) == 0 {
-        return Ok(core.IoOthersOut)
-    }
+    if !foreign && (mode & OthersPass) == 0 { return Ok(core.IoOthersOut) }
     // In a sticky directory, as /tmp, each entry is its owner's to rename.
     return Ok(if foreign || ((mode & OthersWrite) != 0 && (mode & StickyBit) == 0) { core.IoOthersIn } else { 0 })
 }

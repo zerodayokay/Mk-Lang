@@ -123,9 +123,7 @@ BtSetParent[K, V](c: *BtNode[K, V], p: *BtNode[K, V], j: int) {
 BtAllocNode[K, V](a: &Alloc, leaf: bool): *BtNode[K, V] {
     size := if leaf { BtLeafBytes[K, V]() } else { BtInnerBytes[K, V]() }
     p := core.AllocBytes(a, size, BtAlign[K, V]())
-    if raw.IsNull(p) {
-        return raw.Null[BtNode[K, V]]()
-    }
+    if raw.IsNull(p) { return raw.Null[BtNode[K, V]]() }
     unsafe "a pointer cast; a allocated p for a node of this layout" {
         n := raw.PtrCast[u8, BtNode[K, V]](p)
         raw.Write(n, BtNode[K, V](parent: raw.Null[BtNode[K, V]](), pidx: 0, len: 0, leaf))

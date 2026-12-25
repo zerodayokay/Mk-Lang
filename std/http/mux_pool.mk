@@ -145,18 +145,12 @@ FreeMuxSlots(a: &Alloc, p: Pair[Pair[Pair[Pair[MuxSlot]]]]) {
 MuxSlot.ClaimRef(&self): ?u64 {
     for {
         w := self.word.Load()
-        if MuxStateOf(w) != MuxLive {
-            return none
-        }
+        if MuxStateOf(w) != MuxLive { return none }
         refs := MuxRefsOf(w)
-        if refs >= MuxMaxRefs {
-            return none
-        }
+        if refs >= MuxMaxRefs { return none }
         gen_ := MuxGenOf(w)
         nw := MuxPack(MuxLive, MuxDrivenOf(w), refs + 1, gen_)
-        if self.word.Cas(w, nw) {
-            return some(gen_)
-        }
+        if self.word.Cas(w, nw) { return some(gen_) }
     }
 }
 
@@ -164,18 +158,12 @@ MuxSlot.ClaimRef(&self): ?u64 {
 MuxSlot.ClaimDrive(&self): ?u64 {
     for {
         w := self.word.Load()
-        if MuxStateOf(w) != MuxLive || MuxDrivenOf(w) {
-            return none
-        }
+        if MuxStateOf(w) != MuxLive || MuxDrivenOf(w) { return none }
         refs := MuxRefsOf(w)
-        if refs >= MuxMaxRefs {
-            return none
-        }
+        if refs >= MuxMaxRefs { return none }
         gen_ := MuxGenOf(w)
         nw := MuxPack(MuxLive, true, refs + 1, gen_)
-        if self.word.Cas(w, nw) {
-            return some(gen_)
-        }
+        if self.word.Cas(w, nw) { return some(gen_) }
     }
 }
 
@@ -183,13 +171,9 @@ MuxSlot.ClaimDrive(&self): ?u64 {
 MuxSlot.MarkDead(&self, expect_gen: u64): bool {
     for {
         w := self.word.Load()
-        if MuxGenOf(w) != expect_gen || MuxStateOf(w) != MuxLive {
-            return false
-        }
+        if MuxGenOf(w) != expect_gen || MuxStateOf(w) != MuxLive { return false }
         nw := MuxPack(MuxDead, MuxDrivenOf(w), MuxRefsOf(w), expect_gen)
-        if self.word.Cas(w, nw) {
-            return true
-        }
+        if self.word.Cas(w, nw) { return true }
     }
 }
 
@@ -204,14 +188,10 @@ MuxSlot.ReleaseRef(&self, a: &Alloc, clear_driven: bool): ?Box[h2.Conn] from a {
         dr := if clear_driven { false } else { MuxDrivenOf(w) }
         refs := MuxRefsOf(w)
         gen_ := MuxGenOf(w)
-        if refs == 0 {
-            return none
-        }
+        if refs == 0 { return none }
         if st == MuxDead && refs == 1 {
             inter := MuxPack(MuxDead, false, 0, gen_)
-            if !self.word.Cas(w, inter) {
-                continue
-            }
+            if !self.word.Cas(w, inter) { continue }
             p := self.conn.Swap(raw.Null[Box[h2.Conn]]())
             {
                 var mg := self.meta.Lock(nc).Must()
@@ -220,15 +200,11 @@ MuxSlot.ReleaseRef(&self, a: &Alloc, clear_driven: bool): ?Box[h2.Conn] from a {
                 mg.Mut().draining = false
             }
             self.word.Store(MuxPack(MuxFree, false, 0, (gen_ + 1) & MuxGenMask))
-            if !raw.IsNull(p) {
-                return some(TakeMuxBox(a, p))
-            }
+            if !raw.IsNull(p) { return some(TakeMuxBox(a, p)) }
             return none
         }
         nw := MuxPack(st, dr, refs - 1, gen_)
-        if self.word.Cas(w, nw) {
-            return none
-        }
+        if self.word.Cas(w, nw) { return none }
     }
 }
 
@@ -248,9 +224,7 @@ MuxSlot.TryStartDial(&self, key: Origin, now: time.Instant): ?u64 {
     defer mg.Unlock()
     for {
         w := self.word.Load()
-        if MuxStateOf(w) != MuxFree {
-            return none
-        }
+        if MuxStateOf(w) != MuxFree { return none }
         gen_ := MuxGenOf(w)
         nw := MuxPack(MuxDialing, false, 0, gen_)
         if self.word.Cas(w, nw) {
@@ -316,18 +290,14 @@ MuxLiveFor(t: &Pair[Pair[Pair[Pair[MuxSlot]]]], nc: Io, key: &Origin, tried_mask
     for i in 0..MaxMuxSlots {
         bit := Trunc[u32](1) << Trunc[u32](i)
         sl := MuxSlotAt(t, i)
-        if (tried_mask & bit) != 0 || MuxStateOf(sl.word.Load()) != MuxLive {
-            continue
-        }
+        if (tried_mask & bit) != 0 || MuxStateOf(sl.word.Load()) != MuxLive { continue }
         mine: bool
         {
             mg := sl.meta.Lock(nc).Must()
             defer mg.Unlock()
             mine = OriginEq(&mg.Ref().key, key) && !mg.Ref().draining
         }
-        if mine {
-            return true
-        }
+        if mine { return true }
     }
     return false
 }
@@ -350,18 +320,14 @@ Client.ClaimMuxOrDial(
 ): Error!MuxClaimKind {
     nc := io.NoCancel()
     a := self.heap.Alloc()
-    if key.n < 0 {
-        return MuxClaimKind.MuxFull
-    }
+    if key.n < 0 { return MuxClaimKind.MuxFull }
     for {
         try CancelCheck(io)
         now := time.Now(nc)
         // 1) Look for an active, unexpired Live slot matching key.
         for i in 0..MaxMuxSlots {
             bit := Trunc[u32](1) << Trunc[u32](i)
-            if (tried_mask & bit) != 0 {
-                continue
-            }
+            if (tried_mask & bit) != 0 { continue }
             sl := MuxSlotAt(&self.mux, i)
             if gen_ := sl.ClaimRef() {
                 var mg := sl.meta.Lock(nc).Must()
@@ -435,9 +401,7 @@ Client.ClaimMuxOrDial(
                     break
                 }
                 rem := self.limits.connect.Nanos() - time.Now(nc).Since(start).Nanos()
-                if rem <= 0 {
-                    fail time.TimedOut
-                }
+                if rem <= 0 { fail time.TimedOut }
                 var expired := false
                 scope ws := io.Scope() {
                     ws.CancelAfter(core.DurationOf(rem))
@@ -445,9 +409,7 @@ Client.ClaimMuxOrDial(
                         expired = ws.Expired()
                     }
                 }
-                if expired {
-                    fail time.TimedOut
-                }
+                if expired { fail time.TimedOut }
                 try CancelCheck(io)
             }
             continue
@@ -483,15 +445,11 @@ Client.ClaimMuxOrDial(
                     if box := sl.ReleaseRef(a, false) {
                         CloseMuxBox(a, box, io, self.limits.close)
                     }
-                    if evicted {
-                        break
-                    }
+                    if evicted { break }
                 }
             }
         }
-        if evicted {
-            continue
-        }
+        if evicted { continue }
         return MuxClaimKind.MuxFull
     }
 }

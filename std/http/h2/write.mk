@@ -178,30 +178,18 @@ ValidateResponseFields[F: fields.Field](
     list: []F,
     max_list: ?int,
 ): Error!int {
-    if status < 100 || status > 999 || status == 101 {
-        fail BadField
-    }
+    if status < 100 || status > 999 || status == 101 { fail BadField }
     var list_size := fields.EntryOverhead + 7 + 3
     var bound := wr.enc.StartBound() + wr.enc.FieldBound(":status".AsBytes(), "200".AsBytes())
     for f in &list {
         n := f.Name()
         v := f.Value()
-        if !fields.Sendable(n) {
-            continue
-        }
+        if !fields.Sendable(n) { continue }
         try EnsureLen(a, mut wr.lower, n.Len())
-        if !fields.LowerName(n, v, mut wr.lower.ItemsMut()[0..n.Len()]) {
-            fail BadField
-        }
-        if n.Len() > 0 && n[0] == b':' {
-            fail BadField
-        }
+        if !fields.LowerName(n, v, mut wr.lower.ItemsMut()[0..n.Len()]) { fail BadField }
+        if n.Len() > 0 && n[0] == b':' { fail BadField }
         entry := fields.EntryOverhead + n.Len() + v.Len()
-        if m := max_list {
-            if entry > m - list_size {
-                fail TooLarge
-            }
-        }
+        if m := max_list, entry > m - list_size { fail TooLarge }
         list_size += entry
         bound += wr.enc.FieldBound(n, v)
     }
@@ -227,9 +215,7 @@ ValidateRequestFields[F: fields.Field](
         pseudo.authority.AsBytes(),
         pseudo.path.AsBytes(),
     ] {
-        if !fields.LowerName("a".AsBytes(), x, mut tmp_name) {
-            fail BadField
-        }
+        if !fields.LowerName("a".AsBytes(), x, mut tmp_name) { fail BadField }
     }
     var list_size := 0
     list_size += fields.EntryOverhead + 7 + pseudo.method.Len()
@@ -238,11 +224,7 @@ ValidateRequestFields[F: fields.Field](
     if pseudo.authority.Len() > 0 {
         list_size += fields.EntryOverhead + 10 + pseudo.authority.Len()
     }
-    if m := max_list {
-        if list_size > m {
-            fail TooLarge
-        }
-    }
+    if m := max_list, list_size > m { fail TooLarge }
     var bound := wr.enc.StartBound()
     bound += wr.enc.FieldBound(":method".AsBytes(), pseudo.method.AsBytes())
     bound += wr.enc.FieldBound(":scheme".AsBytes(), pseudo.scheme.AsBytes())
@@ -253,22 +235,12 @@ ValidateRequestFields[F: fields.Field](
     for f in &list {
         n := f.Name()
         v := f.Value()
-        if !fields.Sendable(n) {
-            continue
-        }
+        if !fields.Sendable(n) { continue }
         try EnsureLen(a, mut wr.lower, n.Len())
-        if !fields.LowerName(n, v, mut wr.lower.ItemsMut()[0..n.Len()]) {
-            fail BadField
-        }
-        if n.Len() > 0 && n[0] == b':' {
-            fail BadField
-        }
+        if !fields.LowerName(n, v, mut wr.lower.ItemsMut()[0..n.Len()]) { fail BadField }
+        if n.Len() > 0 && n[0] == b':' { fail BadField }
         entry := fields.EntryOverhead + n.Len() + v.Len()
-        if m := max_list {
-            if entry > m - list_size {
-                fail TooLarge
-            }
-        }
+        if m := max_list, entry > m - list_size { fail TooLarge }
         list_size += entry
         bound += wr.enc.FieldBound(n, v)
     }
@@ -299,9 +271,7 @@ EncodeResponseBlock[F: fields.Field](
     for f in &list {
         n := f.Name()
         v := f.Value()
-        if !fields.Sendable(n) {
-            continue
-        }
+        if !fields.Sendable(n) { continue }
         _ = fields.LowerName(n, v, mut wr.lower.ItemsMut()[0..n.Len()])
         ln := wr.lower.Items()[0..n.Len()]
         mode := if f.Sensitive() || IsSensitiveName(ln) { fields.Mode.Never } else { fields.Mode.Index }
@@ -349,9 +319,7 @@ EncodeRequestBlock[F: fields.Field](
     for f in &list {
         n := f.Name()
         v := f.Value()
-        if !fields.Sendable(n) {
-            continue
-        }
+        if !fields.Sendable(n) { continue }
         _ = fields.LowerName(n, v, mut wr.lower.ItemsMut()[0..n.Len()])
         ln := wr.lower.Items()[0..n.Len()]
         mode := if f.Sensitive() || IsSensitiveName(ln) { fields.Mode.Never } else { fields.Mode.Index }
@@ -395,10 +363,8 @@ EmitOwed(
                     try AppendFixedWindowUpdate(a, wout, sid, Trunc[u32](g))
                 }
             }
-            if code := rst {
-                if sid != 0 {
-                    try deferred_rst.Push(a, (sid, code))
-                }
+            if code := rst, sid != 0 {
+                try deferred_rst.Push(a, (sid, code))
             }
             if recycle {
                 st.streams.ReleaseSlot(idx, a)
@@ -553,9 +519,7 @@ Conn.LingerAfterGoaway(&self, io: Io) {
         for remaining > 0 {
             want := if remaining < buf.Len() { remaining } else { buf.Len() }
             n := conn.Read(io, mut buf[0..want]) else return
-            if n == 0 {
-                return
-            }
+            if n == 0 { return }
             remaining -= n
         }
     }
@@ -566,9 +530,7 @@ Conn.LingerAfterGoaway(&self, io: Io) {
 // concurrent appender can strand bytes.
 Conn.FlushWrites(&self, io: Io): Error!void {
     core_ := self.Core()
-    if !core_.wl.TryAcquire(1) {
-        return
-    }
+    if !core_.wl.TryAcquire(1) { return }
     try self.DrainWrites(io)
 }
 
@@ -588,9 +550,7 @@ Conn.DrainWrites(&self, io: Io): Error!void {
             }
             sg.Unlock()
         }
-        if done {
-            return
-        }
+        if done { return }
         _ = self.WriteTurnLocked(io, false) else e {
             core_.wl.Release(1)
             fail e

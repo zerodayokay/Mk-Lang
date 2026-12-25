@@ -133,9 +133,7 @@ test "TextMap.Set refused at each request, short and long keys: nothing changes 
     for at < 100 {
         f := Failing.New(c.Alloc(), at)
         Assert(ToRun(f.Alloc(), &c) >= 39 && c.Live() == 0)
-        if f.Failed() == 0 {
-            break
-        }
+        if f.Failed() == 0 { break }
         at += 1
     }
     Assert(at == 28)

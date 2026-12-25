@@ -9,9 +9,7 @@
 import std.gpu.dx
 
 test "device dx close waits for the queued present" (sys: &System) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     var dev := try OpenDxPortable(sys.heap, sys.io, DebugMode.Strict)
     onerr dev.Abandon(sys.io)
     hwnd := dx.CreateHiddenTestHwnd()

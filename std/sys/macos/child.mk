@@ -96,9 +96,7 @@ const ChEventBytes: int = 32
 export Pipe(): OsResult {
     var fds: [2]i32 = [0, 0]
     p := PipeCloExec(mut fds)
-    if p.err != core.SysErr.None {
-        return p
-    }
+    if p.err != core.SysErr.None { return p }
     return OsResult(value: i64(fds[0]), err: core.SysErr.None, os: i64(fds[1]))
 }
 
@@ -124,9 +122,7 @@ export PipeLend(fd: uint): OsResult {
 // its first '=' (an entry with none is all name).
 NameLen(e: []u8): int {
     for i, b in e {
-        if b == 0x3D {
-            return i
-        }
+        if b == 0x3D { return i }
     }
     return e.Len()
 }
@@ -149,9 +145,7 @@ Overridden(p: *u8, env: []str): bool {
                 same = false
             }
         }
-        if same {
-            return true
-        }
+        if same { return true }
     }
     return false
 }
@@ -173,9 +167,7 @@ Shadowed(env: []str, i: int): bool {
                     break
                 }
             }
-            if same {
-                return true
-            }
+            if same { return true }
         }
         j += 1
     }
@@ -204,44 +196,32 @@ Shadowed(env: []str, i: int): bool {
 /// env squared); the pages it maps are given back before it returns.
 export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnReq, src: [3]uint, pty: uint,
     named: []uint, reopen: u64): OsResult {
-    if args.Len() == 0 || args[0].Len() == 0 {
-        return FailWith(core.SysErr.InvalidPath)
-    }
-    if named.Len() > PassMax {
-        return FailWith(core.SysErr.Other)
-    }
+    if args.Len() == 0 || args[0].Len() == 0 { return FailWith(core.SysErr.InvalidPath) }
+    if named.Len() > PassMax { return FailWith(core.SysErr.Other) }
     // MK_HANDLES=3,4,...: 11 bytes, then at most two digits and a comma per
     // handle (PassMax keeps each below 100), then the NUL.
     var strbytes := dir.Len() + 1 + 12 + named.Len() * 3
     for a in args {
         for b in a.AsBytes() {
-            if b == 0 {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
         }
         strbytes += a.Len() + 1
     }
     for e in env {
         for b in e.AsBytes() {
-            if b == 0 {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
         }
         strbytes += e.Len() + 1
     }
     for b in dir.AsBytes() {
-        if b == 0 {
-            return FailWith(core.SysErr.InvalidPath)
-        }
+        if b == 0 { return FailWith(core.SysErr.InvalidPath) }
     }
     for i in 0..3 {
         if s.stdio[i] > core.IoStdJoin || (s.stdio[i] == core.IoStdJoin && i != 2) {
             return FailWith(core.SysErr.Other)
         }
     }
-    if s.env_mode > core.IoEnvExtend {
-        return FailWith(core.SysErr.Other)
-    }
+    if s.env_mode > core.IoEnvExtend { return FailWith(core.SysErr.Other) }
     envc := EnvCount(sp)
     var empty: [1]u8 = [0]
     var pathlen := GetEnvRaw(sp, "PATH", mut empty[0..0])
@@ -284,9 +264,7 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
         }
         if s.env_mode != core.IoEnvInherit {
             for i, e in env {
-                if Shadowed(env, i) {
-                    continue
-                }
+                if Shadowed(env, i) { continue }
                 PxPut64(envp, k * 8, u64(raw.Addr(raw.Offset(pg, at))))
                 raw.Copy(raw.Offset(pg, at), raw.StrData(e), e.Len())
                 at += e.Len() + 1
@@ -396,9 +374,7 @@ SpawnExIn(
             } else if mode == core.IoStdNull || mode == core.IoStdPipe {
                 r = ChildStream(i, mode, mut own[i], mut mine[i])
             }
-            if r.err != core.SysErr.None {
-                break
-            }
+            if r.err != core.SysErr.None { break }
             p.fds[i] = Trunc[i32](own[i])
         }
     }
@@ -471,9 +447,7 @@ ReapKilled(pid: i32) {
     var st: i32 = 0
     for {
         unsafe "waitpid writes one i32 status into st" {
-            if waitpid(pid, raw.OfMut(mut st), 0) != -1 || Errno() != PxEintr {
-                return
-            }
+            if waitpid(pid, raw.OfMut(mut st), 0) != -1 || Errno() != PxEintr { return }
         }
     }
 }
@@ -510,16 +484,12 @@ DarwinSignal(sig: u32): i32 {
 /// Darwin lacks is Other. O(1): one system call; allocates nothing.
 export ChildSignal(h: uint, group: bool, pid: i64, job: uint, sig: u32): OsResult {
     d := DarwinSignal(sig)
-    if d == 0 || (group && pid <= 0) {
-        return FailWith(core.SysErr.Other)
-    }
+    if d == 0 || (group && pid <= 0) { return FailWith(core.SysErr.Other) }
     target: i32 = if group { -Trunc[i32](pid) } else { Trunc[i32](h) }
     unsafe "kill passes no memory" {
         if kill(target, d) != 0 {
             e := Errno()
-            if e != PxEsrch {
-                return Fail(e)
-            }
+            if e != PxEsrch { return Fail(e) }
         }
     }
     return Ok(0)
@@ -535,9 +505,7 @@ export TryReap(h: uint): bool {
         unsafe "waitpid writes one i32 status into st" {
             r := waitpid(Trunc[i32](h), raw.OfMut(mut st), PxWNoHang)
             if r == -1 {
-                if Errno() == PxEintr {
-                    continue
-                }
+                if Errno() == PxEintr { continue }
                 return true
             }
             return r != 0
@@ -559,15 +527,11 @@ var PtySizes: PtySizeTable = PtySizeTable(base: raw.Atomic[u64].New(0))
 // first call (a racing caller's mapping is given back); null for an fd
 // past the table or when the mapping fails.
 SizeSlot(fd: uint): *raw.Atomic[u32] {
-    if fd >= Trunc[uint](MaxFds) {
-        return raw.Null[raw.Atomic[u32]]()
-    }
+    if fd >= Trunc[uint](MaxFds) { return raw.Null[raw.Atomic[u32]]() }
     var b := PtySizes.base.Load()
     if b == 0 {
         m := Map(raw.Null[u8](), MaxFds * 4, ProtRW, 0)
-        if raw.IsNull(m) {
-            return raw.Null[raw.Atomic[u32]]()
-        }
+        if raw.IsNull(m) { return raw.Null[raw.Atomic[u32]]() }
         // Edge: the Cas publishes the fresh zero pages to every later
         // Load (sequentially consistent).
         if PtySizes.base.Cas(0, u64(raw.Addr(m))) {
@@ -588,9 +552,7 @@ SizeSlot(fd: uint): *raw.Atomic[u32] {
 // WinSize writes cols and rows to fd's terminal (TIOCSWINSZ); Other when
 // either is outside 1 to 65,535.
 WinSize(fd: uint, cols: int, rows: int): OsResult {
-    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 {
-        return FailWith(core.SysErr.Other)
-    }
+    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 { return FailWith(core.SysErr.Other) }
     var ws: [4]u16 = [Trunc[u16](rows), Trunc[u16](cols), 0, 0]
     unsafe "ioctl reads a struct winsize: rows, columns, then two unused u16" {
         if ioctl(Trunc[i32](fd), ChTiocswinsz, raw.PtrCast[u16, u8](raw.Data(&ws))) == -1 {
@@ -609,14 +571,10 @@ WinSize(fd: uint, cols: int, rows: int): OsResult {
 /// size table that cannot be mapped, is EMFILE's answer (24). O(1) system
 /// calls; the master is closed on every failure.
 export PtyOpen(cols: int, rows: int, w: mut core.IoWords): OsResult {
-    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 {
-        return FailWith(core.SysErr.Other)
-    }
+    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 { return FailWith(core.SysErr.Other) }
     unsafe "open's path is a NUL-terminated constant; the ioctls pass no memory" {
         fd := open(raw.StrData("/dev/ptmx\u{0}"), ORdWr | PxONoCtty | OCloExec)
-        if fd < 0 {
-            return Fail(Errno())
-        }
+        if fd < 0 { return Fail(Errno()) }
         if ioctl(fd, ChTiocptygrant) == -1 || ioctl(fd, ChTiocptyunlk) == -1 {
             e := Errno()
             _ = lc.CloseFd(fd)
@@ -645,9 +603,7 @@ export PtyOpen(cols: int, rows: int, w: mut core.IoWords): OsResult {
 /// opened (ENOTTY) takes it then. Other for a size outside 1 to 65,535.
 /// O(1): one system call; allocates nothing.
 export PtyResize(fd: uint, cols: int, rows: int): OsResult {
-    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 {
-        return FailWith(core.SysErr.Other)
-    }
+    if cols < 1 || cols > 65535 || rows < 1 || rows > 65535 { return FailWith(core.SysErr.Other) }
     slot := SizeSlot(fd)
     if !raw.IsNull(slot) {
         unsafe "slot is fd's word in the table" {
@@ -655,9 +611,7 @@ export PtyResize(fd: uint, cols: int, rows: int): OsResult {
         }
     }
     r := WinSize(fd, cols, rows)
-    if r.err != core.SysErr.None && r.os == ChEnotty && !raw.IsNull(slot) {
-        return Ok(0)
-    }
+    if r.err != core.SysErr.None && r.os == ChEnotty && !raw.IsNull(slot) { return Ok(0) }
     return r
 }
 
@@ -686,9 +640,7 @@ export TermOpen(): OsResult {
         fd := open(raw.StrData("/dev/tty\u{0}"), ORdWr | PxONoCtty | OCloExec)
         if fd < 0 {
             e := Errno()
-            if e == ChEnxio {
-                return OsResult(value: 0, err: core.SysErr.NotFound, os: ChEnxio)
-            }
+            if e == ChEnxio { return OsResult(value: 0, err: core.SysErr.NotFound, os: ChEnxio) }
             return Fail(e)
         }
         // OpReady waits for the terminal on the poller.
@@ -717,9 +669,7 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
     var t: [9]u64 = [0; 9]
     unsafe "the ioctls read and write t, a 72-byte struct termios" {
         q := raw.PtrCast[u64, u8](raw.DataMut(mut t))
-        if ioctl(Trunc[i32](h), ChTiocgeta, q) == -1 {
-            return Fail(Errno())
-        }
+        if ioctl(Trunc[i32](h), ChTiocgeta, q) == -1 { return Fail(Errno()) }
         for i in 0..ChTermSaved {
             old[i] = raw.Read(raw.Offset(q, i))
         }
@@ -729,9 +679,7 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
         // would read back different from the one saved. old leaves it out;
         // TIOCSETA keeps the kernel's own bit whatever is set.
         old[27] &= 0xDF
-        if mode == core.IoTermGet {
-            return Ok(i64(ChTermSaved))
-        }
+        if mode == core.IoTermGet { return Ok(i64(ChTermSaved)) }
         if mode == core.IoTermSaved {
             for i in 0..ChTermSaved {
                 raw.Write(raw.Offset(q, i), saved[i])
@@ -751,13 +699,9 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
             t[0] |= 0x100
         }
         for {
-            if ioctl(Trunc[i32](h), ChTiocseta, q) == 0 {
-                break
-            }
+            if ioctl(Trunc[i32](h), ChTiocseta, q) == 0 { break }
             e := Errno()
-            if e != PxEintr {
-                return Fail(e)
-            }
+            if e != PxEintr { return Fail(e) }
         }
     }
     return Ok(i64(ChTermSaved))
@@ -821,32 +765,22 @@ TermReadyNow(h: uint): i64 {
     var ts: [2]i64 = [0, 0]
     unsafe "ev holds two struct kevent records; ts is a zero struct timespec" {
         kq := kqueue()
-        if kq < 0 {
-            return -Errno()
-        }
+        if kq < 0 { return -Errno() }
         e := raw.PtrCast[u64, u8](raw.DataMut(mut ev))
         out := raw.Offset(e, ChEventBytes)
         ChKevent(e, u64(h), ChEvfiltRead, ChEvAdd, 0, 0)
         n := kevent(kq, e, 1, out, 1, raw.DataMut(mut ts))
         x := Errno()
         _ = lc.CloseFd(kq)
-        if n < 0 {
-            return -x
-        }
-        if n == 0 {
-            return 0
-        }
+        if n < 0 { return -x }
+        if n == 0 { return 0 }
         // flags at byte 10 of the event: EV_ERROR is a refused filter,
         // whose errno is the data word.
         flags := (ev[5] >> 16) & 0xFFFF
-        if (flags & ChEvError) == 0 {
-            return 1
-        }
+        if (flags & ChEvError) == 0 { return 1 }
     }
     a := TermAvail(h)
-    if a > 0 {
-        return 1
-    }
+    if a > 0 { return 1 }
     return a
 }
 
@@ -856,32 +790,20 @@ TermReadyNow(h: uint): i64 {
 /// answers console records instead.
 /// O(1): three system calls; allocates nothing.
 export TermRecords(h: uint, out: mut []u8): OsResult {
-    if out.Len() == 0 {
-        return Ok(0)
-    }
+    if out.Len() == 0 { return Ok(0) }
     a := TermAvail(h)
-    if a < 0 {
-        return Fail(-a)
-    }
+    if a < 0 { return Fail(-a) }
     avail := Trunc[i32](a)
     unsafe "read fills at most n bytes of out, the caller's" {
-        if avail <= 0 {
-            return Ok(0)
-        }
+        if avail <= 0 { return Ok(0) }
         n := if int(avail) < out.Len() { int(avail) } else { out.Len() }
         for {
             r := read(Trunc[i32](h), raw.DataMut(out), Trunc[uint](n))
-            if r >= 0 {
-                return Ok(i64(r))
-            }
+            if r >= 0 { return Ok(i64(r)) }
             e := Errno()
-            if e == PxEintr {
-                continue
-            }
+            if e == PxEintr { continue }
             // A terminal whose other side is gone reads EIO: the end.
-            if e == ChEio {
-                return Ok(0)
-            }
+            if e == ChEio { return Ok(0) }
             return Fail(e)
         }
     }
@@ -911,14 +833,10 @@ ChKevent(e: *u8, ident: u64, filter: u64, flags: u64, fflags: u64, udata: u64) {
 ChChange(set: uint, e: *u8): i64 {
     for {
         unsafe "kevent reads the one change at e" {
-            if kevent(Trunc[i32](set), e, 1, raw.Null[u8](), 0, raw.Null[i64]()) != -1 {
-                return 0
-            }
+            if kevent(Trunc[i32](set), e, 1, raw.Null[u8](), 0, raw.Null[i64]()) != -1 { return 0 }
         }
         x := Errno()
-        if x != PxEintr {
-            return x
-        }
+        if x != PxEintr { return x }
     }
 }
 
@@ -929,9 +847,7 @@ ChChange(set: uint, e: *u8): i64 {
 export ReapSetOpen(): OsResult {
     unsafe "kqueue and fcntl pass no memory" {
         kq := kqueue()
-        if kq < 0 {
-            return Fail(Errno())
-        }
+        if kq < 0 { return Fail(Errno()) }
         _ = fcntl(kq, PxFSetFd, PxFdCloExec)
         return Ok(i64(kq))
     }
@@ -953,12 +869,8 @@ export ReapSetAdd(set: uint, h: uint, tag: u64, again: bool): OsResult {
         if !again {
             ChKevent(ep, u64(h), ChEvfiltProc, ChEvAdd | ChEvOneShot, ChNoteExit, tag)
             x := ChChange(set, ep)
-            if x == 0 {
-                return Ok(0)
-            }
-            if x != PxEsrch {
-                return Fail(x)
-            }
+            if x == 0 { return Ok(0) }
+            if x != PxEsrch { return Fail(x) }
         }
         ChKevent(ep, u64(h), ChEvfiltUser, ChEvAdd | ChEvOneShot, ChNoteTrigger, tag)
         y := ChChange(set, ep)
@@ -978,23 +890,17 @@ export ReapSetWait(set: uint, tags: mut []u64): OsResult {
     if max > tags.Len() {
         max = tags.Len()
     }
-    if max < 1 {
-        return Fail(22)
-    }
+    if max < 1 { return Fail(22) }
     unsafe "kevent writes at most max events into events" {
         evp := raw.PtrCast[u64, u8](raw.DataMut(mut events))
         for {
             r := kevent(Trunc[i32](set), raw.Null[u8](), 0, evp, Trunc[i32](max), raw.Null[i64]())
             if r == -1 {
                 e := Errno()
-                if e == PxEintr {
-                    continue
-                }
+                if e == PxEintr { continue }
                 return Fail(e)
             }
-            if r == 0 {
-                continue
-            }
+            if r == 0 { continue }
             for k in 0..int(r) {
                 tags[k] = events[k * 4 + 3]
             }

@@ -221,9 +221,7 @@ export FileLock(io: Io, h: uint, exclusive: bool, once: bool): core.IoResult {
         route = core.IoRouteInline
         a.w.a = if exclusive { 2 } else { 1 }
         r := Run(io, mut a)
-        if r.err != core.SysErr.None || r.value == 1 || once {
-            return r
-        }
+        if r.err != core.SysErr.None || r.value == 1 || once { return r }
         io.Sleep(core.DurationOf(wait)) else return core.IoResult(
             value: 0,
             err: core.SysErr.Canceled,
@@ -728,9 +726,7 @@ WallJob(a: *core.IoCallArgs) {
 /// as the slice lives (Mapping.Bytes(&self): []u8 from self). O(1);
 /// allocates nothing.
 export MapBytes(addr: i64, len: int): []u8 {
-    if len <= 0 {
-        return "".AsBytes()
-    }
+    if len <= 0 { return "".AsBytes() }
     unsafe "addr is FileMap's address of a live mapping of len bytes, which only std.fs's Mapping holds" {
         return raw.Slice(raw.FromAddr[u8](Trunc[uint](addr)), len)
     }

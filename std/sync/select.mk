@@ -108,9 +108,7 @@ SelectScan[R: Fields[Selectable] + Plain](chans: R): int {
             }
             j += 1
         }
-        if earlier < 0 {
-            break
-        }
+        if earlier < 0 { break }
         found = earlier
     }
     return found
@@ -144,9 +142,7 @@ export Select[R: Fields[Selectable] + Plain](io: Io, chans: R): Canceled!int {
         try core.SyncCancel(io)
     }
     first := SelectScan(chans)
-    if first >= 0 {
-        return first
-    }
+    if first >= 0 { return first }
     var n := 0
     for _, _ in fields(&chans) {
         n += 1
@@ -156,15 +152,11 @@ export Select[R: Fields[Selectable] + Plain](io: Io, chans: R): Canceled!int {
         for {
             try io.Sleep(core.DurationOf(1_000_000))
             i := SelectScan(chans)
-            if i >= 0 {
-                return i
-            }
+            if i >= 0 { return i }
         }
     }
     i := SelectPark(io, chans)
-    if i < 0 {
-        fail Canceled
-    }
+    if i < 0 { fail Canceled }
     return i
 }
 

@@ -121,9 +121,7 @@ export Tx.Commit(self, io: Io): Error!void {
 /// Unknown. On failure the caller still owns the Tx; Abandon ends it.
 export Tx.Rollback(self, io: Io): Error!void {
     _ = self.db.ExecCached(io, "ROLLBACK", self.serial) else e {
-        if self.State() != TxState.NotCommitted {
-            fail e
-        }
+        if self.State() != TxState.NotCommitted { fail e }
         AnyTx
     }
     Tx(..) := self
@@ -218,9 +216,7 @@ TxStateOf(db: *Db, serial: u64): u64 {
             TxSettle(db)
         }
         age := (*db).tx_count - serial
-        if age >= TxKept {
-            return TxUnknownBits
-        }
+        if age >= TxKept { return TxUnknownBits }
         return ((*db).tx_ends >> (TxBits * age)) & TxMask
     }
 }
@@ -236,9 +232,7 @@ WatchCommit(user: *void): i32 {
         var i: i32 = 0
         for {
             name := sqlite3.sqlite3_db_name((*w).h, i)
-            if raw.IsNull(name) {
-                break
-            }
+            if raw.IsNull(name) { break }
             if i != TempDb && sqlite3.sqlite3_txn_state((*w).h, name) == sqlite3.SqliteTxnWrite {
                 (*w).committing += if Restorable((*w).h, name) { 1 } else { 2 }
             }

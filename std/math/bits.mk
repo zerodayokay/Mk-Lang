@@ -93,9 +93,7 @@ export RotateLeft64(x: u64, n: int): u64 {
 /// right. O(1); allocates nothing.
 export RotateLeft32(x: u32, n: int): u32 {
     k := n & 31
-    if k == 0 {
-        return x
-    }
+    if k == 0 { return x }
     return x << k | x >> (32 - k)
 }
 
@@ -103,9 +101,7 @@ export RotateLeft32(x: u32, n: int): u32 {
 /// right. O(1); allocates nothing.
 export RotateLeft16(x: u16, n: int): u16 {
     k := n & 15
-    if k == 0 {
-        return x
-    }
+    if k == 0 { return x }
     return x << k | x >> (16 - k)
 }
 
@@ -113,9 +109,7 @@ export RotateLeft16(x: u16, n: int): u16 {
 /// O(1); allocates nothing.
 export RotateLeft8(x: u8, n: int): u8 {
     k := n & 7
-    if k == 0 {
-        return x
-    }
+    if k == 0 { return x }
     return x << k | x >> (8 - k)
 }
 
@@ -191,12 +185,8 @@ export ReverseBits8(x: u8): u8 {
 /// Gcd(0, 0) is 0. Stein's binary algorithm: O(log a + log b) steps of a
 /// subtraction and a shift, no division; allocates nothing.
 export Gcd(a: u64, b: u64): u64 {
-    if a == 0 {
-        return b
-    }
-    if b == 0 {
-        return a
-    }
+    if a == 0 { return b }
+    if b == 0 { return a }
     shift := raw.Ctz64(a | b)
     var u := a >> raw.Ctz64(a)
     var v := b
@@ -208,9 +198,7 @@ export Gcd(a: u64, b: u64): u64 {
             v = t
         }
         v -= u
-        if v == 0 {
-            return u << shift
-        }
+        if v == 0 { return u << shift }
     }
 }
 
@@ -224,21 +212,15 @@ export CheckedPowU64(x: u64, n: u32): ?u64 {
     for {
         if e & 1 == 1 {
             p := raw.Mul128(r, b)
-            if p.hi != 0 {
-                return none
-            }
+            if p.hi != 0 { return none }
             r = p.lo
         }
         e = e >> 1
-        if e == 0 {
-            return some(r)
-        }
+        if e == 0 { return some(r) }
         // b squared is a factor of the result from here on, and r is not
         // 0 unless x is, so an overflow here is the result's.
         q := raw.Mul128(b, b)
-        if q.hi != 0 {
-            return none
-        }
+        if q.hi != 0 { return none }
         b = q.lo
     }
 }
@@ -250,14 +232,10 @@ export CheckedPow(x: i64, n: u32): ?i64 {
     mag := if x < 0 { Cast[u64](-(x + 1)) + 1 } else { Cast[u64](x) }
     m := CheckedPowU64(mag, n) else return none
     if x < 0 && n & 1 == 1 {
-        if m > 0x8000000000000000 {
-            return none
-        }
+        if m > 0x8000000000000000 { return none }
         // -m, through its complement, reaches the least i64 too.
         return some(Trunc[i64](~m +% 1))
     }
-    if m > 0x7FFFFFFFFFFFFFFF {
-        return none
-    }
+    if m > 0x7FFFFFFFFFFFFFFF { return none }
     return some(Trunc[i64](m))
 }

@@ -55,9 +55,7 @@ Swap16(v: u16): u16 {
 // OsAddrLen is the size of the OS sockaddr for family (sockaddr_in 16,
 // sockaddr_in6 28; the layouts are the same on Windows and Linux), or 0.
 OsAddrLen(family: u16): int {
-    if family == Inet4 {
-        return 16
-    }
+    if family == Inet4 { return 16 }
     return if family == Inet6 { 28 } else { 0 }
 }
 
@@ -65,9 +63,7 @@ OsAddrLen(family: u16): int {
 // returns its length, or 0 for an unknown family.
 EncodeAddr(a: &SockAddr, p: *u8): int {
     n := OsAddrLen(a.family)
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     unsafe "p holds 28 bytes" {
         raw.Fill(p, 0, 28)
         if a.family == Inet4 {

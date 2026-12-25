@@ -65,20 +65,12 @@ Drive(a: &Arena, d: mut Dec, data: []u8, buf: mut []u8, lim: int): Error!mut []u
     var out := buf
     for {
         st := Run(d, data, out)
-        if st == SDone {
-            return out
-        }
-        if st == SInput {
-            fail Truncated
-        }
-        if st == SBad {
-            fail Corrupt(offset: d.c.eoff)
-        }
+        if st == SDone { return out }
+        if st == SInput { fail Truncated }
+        if st == SBad { fail Corrupt(offset: d.c.eoff) }
         op := d.c.op
         need := d.c.need
-        if need > lim - op {
-            fail TooLarge
-        }
+        if need > lim - op { fail TooLarge }
         cap := out.Len()
         var c := if cap <= lim / 2 { cap * 2 } else { lim }
         if c < op + need {
@@ -106,9 +98,7 @@ export Inflate(a: &Arena, data: []u8, limit: int): Error![]u8 from a {
     var d := NewDec(0, 0)
     out := try Drive(a, mut d, data, buf, lim)
     end := StreamEnd(&d.c)
-    if end != data.Len() {
-        fail Corrupt(offset: end)
-    }
+    if end != data.Len() { fail Corrupt(offset: end) }
     return out[0..d.c.op]
 }
 
@@ -116,44 +106,22 @@ export Inflate(a: &Arena, data: []u8, limit: int): Error![]u8 from a {
 // 2.3) and returns the offset of its deflate stream.
 GzHeader(data: []u8, p: int): Error!int {
     n := data.Len()
-    if p >= n {
-        fail Truncated
-    }
-    if data[p] != 0x1F {
-        fail Corrupt(offset: p)
-    }
-    if p + 1 >= n {
-        fail Truncated
-    }
-    if data[p + 1] != 0x8B {
-        fail Corrupt(offset: p + 1)
-    }
-    if p + 2 >= n {
-        fail Truncated
-    }
-    if data[p + 2] != 8 {
-        fail Corrupt(offset: p + 2)
-    }
-    if p + 3 >= n {
-        fail Truncated
-    }
+    if p >= n { fail Truncated }
+    if data[p] != 0x1F { fail Corrupt(offset: p) }
+    if p + 1 >= n { fail Truncated }
+    if data[p + 1] != 0x8B { fail Corrupt(offset: p + 1) }
+    if p + 2 >= n { fail Truncated }
+    if data[p + 2] != 8 { fail Corrupt(offset: p + 2) }
+    if p + 3 >= n { fail Truncated }
     flg := data[p + 3]
-    if flg & 0xE0 != 0 {
-        fail Corrupt(offset: p + 3)
-    }
-    if n - p < 10 {
-        fail Truncated
-    }
+    if flg & 0xE0 != 0 { fail Corrupt(offset: p + 3) }
+    if n - p < 10 { fail Truncated }
     var q := p + 10
     if flg & 4 != 0 {
-        if n - q < 2 {
-            fail Truncated
-        }
+        if n - q < 2 { fail Truncated }
         xlen := int(data[q]) | (int(data[q + 1]) << 8)
         q += 2
-        if n - q < xlen {
-            fail Truncated
-        }
+        if n - q < xlen { fail Truncated }
         q += xlen
     }
     if flg & 8 != 0 {
@@ -163,13 +131,9 @@ GzHeader(data: []u8, p: int): Error!int {
         q = try ZeroEnd(data, q)
     }
     if flg & 2 != 0 {
-        if n - q < 2 {
-            fail Truncated
-        }
+        if n - q < 2 { fail Truncated }
         want := u32(data[q]) | (u32(data[q + 1]) << 8)
-        if hash.Crc32(data[p..q]) & 0xFFFF != want {
-            fail Corrupt(offset: q)
-        }
+        if hash.Crc32(data[p..q]) & 0xFFFF != want { fail Corrupt(offset: q) }
         q += 2
     }
     return q
@@ -178,9 +142,7 @@ GzHeader(data: []u8, p: int): Error!int {
 // ZeroEnd is the offset after the zero byte that ends the string at q.
 ZeroEnd(data: []u8, q: int): Error!int {
     for i in q..data.Len() {
-        if data[i] == 0 {
-            return i + 1
-        }
+        if data[i] == 0 { return i + 1 }
     }
     fail Truncated
 }
@@ -212,19 +174,11 @@ export Gunzip(a: &Arena, data: []u8, limit: int): Error![]u8 from a {
         var d := NewDec(q, op)
         out = try Drive(a, mut d, data, out, lim)
         end := StreamEnd(&d.c)
-        if n - end < 8 {
-            fail Truncated
-        }
-        if Le32(data, end) != hash.Crc32(out[op..d.c.op]) {
-            fail Corrupt(offset: end)
-        }
-        if Le32(data, end + 4) != Trunc[u32](d.c.op - op) {
-            fail Corrupt(offset: end + 4)
-        }
+        if n - end < 8 { fail Truncated }
+        if Le32(data, end) != hash.Crc32(out[op..d.c.op]) { fail Corrupt(offset: end) }
+        if Le32(data, end + 4) != Trunc[u32](d.c.op - op) { fail Corrupt(offset: end + 4) }
         op = d.c.op
         p = end + 8
-        if p == n {
-            return out[0..op]
-        }
+        if p == n { return out[0..op] }
     }
 }

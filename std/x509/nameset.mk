@@ -53,12 +53,8 @@ Log2(n: int): int {
 
 // DnsByte is b in Go's dnsCompare order: A to Z lowered, '.' as 0.
 DnsByte(b: u8): u8 {
-    if b == b'.' {
-        return 0
-    }
-    if b >= b'A' && b <= b'Z' {
-        return b + 32
-    }
+    if b == b'.' { return 0 }
+    if b >= b'A' && b <= b'Z' { return b + 32 }
     return b
 }
 
@@ -70,18 +66,12 @@ DnsCmp(a: []u8, b: []u8): int {
     for i >= 0 && j >= 0 {
         x := DnsByte(a[i])
         y := DnsByte(b[j])
-        if x != y {
-            return if x < y { -1 } else { 1 }
-        }
+        if x != y { return if x < y { -1 } else { 1 } }
         i -= 1
         j -= 1
     }
-    if i < j {
-        return -1
-    }
-    if j < i {
-        return 1
-    }
+    if i < j { return -1 }
+    if j < i { return 1 }
     return 0
 }
 
@@ -91,14 +81,10 @@ FoldCmp(a: []u8, b: []u8): int {
     for i < a.Len() && i < b.Len() {
         x := Lower(a[i])
         y := Lower(b[i])
-        if x != y {
-            return if x < y { -1 } else { 1 }
-        }
+        if x != y { return if x < y { -1 } else { 1 } }
         i += 1
     }
-    if a.Len() == b.Len() {
-        return 0
-    }
+    if a.Len() == b.Len() { return 0 }
     return if a.Len() < b.Len() { -1 } else { 1 }
 }
 
@@ -106,35 +92,25 @@ FoldCmp(a: []u8, b: []u8): int {
 ByteCmp(a: []u8, b: []u8): int {
     var i := 0
     for i < a.Len() && i < b.Len() {
-        if a[i] != b[i] {
-            return if a[i] < b[i] { -1 } else { 1 }
-        }
+        if a[i] != b[i] { return if a[i] < b[i] { -1 } else { 1 } }
         i += 1
     }
-    if a.Len() == b.Len() {
-        return 0
-    }
+    if a.Len() == b.Len() { return 0 }
     return if a.Len() < b.Len() { -1 } else { 1 }
 }
 
 // IpCmp orders IP ranges (an address and its mask): IPv4 first, then by
 // the network (the address under its mask), then by the mask.
 IpCmp(a: []u8, b: []u8): int {
-    if a.Len() != b.Len() {
-        return if a.Len() < b.Len() { -1 } else { 1 }
-    }
+    if a.Len() != b.Len() { return if a.Len() < b.Len() { -1 } else { 1 } }
     n := a.Len() / 2
     for i in 0..n {
         x := a[i] & a[n + i]
         y := b[i] & b[n + i]
-        if x != y {
-            return if x < y { -1 } else { 1 }
-        }
+        if x != y { return if x < y { -1 } else { 1 } }
     }
     for i in n..a.Len() {
-        if a[i] != b[i] {
-            return if a[i] < b[i] { -1 } else { 1 }
-        }
+        if a[i] != b[i] { return if a[i] < b[i] { -1 } else { 1 } }
     }
     return 0
 }
@@ -142,15 +118,11 @@ IpCmp(a: []u8, b: []u8): int {
 // IpAt orders range r against address x: by family, then r's network
 // against x (Go's ipBinarySearch).
 IpAt(r: []u8, x: []u8): int {
-    if r.Len() != 2 * x.Len() {
-        return if r.Len() < 2 * x.Len() { -1 } else { 1 }
-    }
+    if r.Len() != 2 * x.Len() { return if r.Len() < 2 * x.Len() { -1 } else { 1 } }
     n := x.Len()
     for i in 0..n {
         y := r[i] & r[n + i]
-        if y != x[i] {
-            return if y < x[i] { -1 } else { 1 }
-        }
+        if y != x[i] { return if y < x[i] { -1 } else { 1 } }
     }
     return 0
 }
@@ -158,17 +130,13 @@ IpAt(r: []u8, x: []u8): int {
 // IpSubset is whether range x lies inside range p (Go's ipNetworkSubset:
 // p holds x's network and its last address).
 IpSubset(p: []u8, x: []u8): bool {
-    if p.Len() != x.Len() {
-        return false
-    }
+    if p.Len() != x.Len() { return false }
     n := p.Len() / 2
     for i in 0..n {
         net := x[i] & x[n + i]
         last := net | (x[n + i] ^ 0xFF)
         want := p[i] & p[n + i]
-        if (net & p[n + i]) != want || (last & p[n + i]) != want {
-            return false
-        }
+        if (net & p[n + i]) != want || (last & p[n + i]) != want { return false }
     }
     return true
 }
@@ -176,9 +144,7 @@ IpSubset(p: []u8, x: []u8): bool {
 // HostSubset is whether every host base x holds is held by base p, under
 // HostIn's reading.
 HostSubset(p: []u8, x: []u8): bool {
-    if p.Len() > 0 && p[0] == b'.' {
-        return SuffixFold(p, x)
-    }
+    if p.Len() > 0 && p[0] == b'.' { return SuffixFold(p, x) }
     return SameFold(p, x)
 }
 
@@ -191,29 +157,17 @@ const OrderFold: int = 4
 
 // Cmp is a against b in order k.
 Cmp(k: int, a: []u8, b: []u8): int {
-    if k == OrderIp {
-        return IpCmp(a, b)
-    }
-    if k == OrderBytes {
-        return ByteCmp(a, b)
-    }
-    if k == OrderFold {
-        return FoldCmp(a, b)
-    }
+    if k == OrderIp { return IpCmp(a, b) }
+    if k == OrderBytes { return ByteCmp(a, b) }
+    if k == OrderFold { return FoldCmp(a, b) }
     return DnsCmp(a, b)
 }
 
 // Within is whether x lies in p (so x is pruned after p) in order k.
 Within(k: int, p: []u8, x: []u8): bool {
-    if k == OrderDns {
-        return SuffixFold(p, x)
-    }
-    if k == OrderHost {
-        return HostSubset(p, x)
-    }
-    if k == OrderIp {
-        return IpSubset(p, x)
-    }
+    if k == OrderDns { return SuffixFold(p, x) }
+    if k == OrderHost { return HostSubset(p, x) }
+    if k == OrderIp { return IpSubset(p, x) }
     return Cmp(k, p, x) == 0
 }
 
@@ -223,9 +177,7 @@ Within(k: int, p: []u8, x: []u8): bool {
 // nothing.
 SortPrune(src: []u8, xs: mut []Span, k: int, budget: mut int): int {
     n := xs.Len()
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     *budget -= n * (Log2(n) + 2)
     xs.Sort(fn(p: &Span, q: &Span): bool {
         return Cmp(k, src[p.at..p.end], src[q.at..q.end]) < 0
@@ -263,30 +215,18 @@ Below(src: []u8, xs: []Span, k: int, name: []u8, budget: mut int): int {
 // Holds is whether a base of xs, sorted and pruned by order k, holds name:
 // the base equal to it, else its predecessor (Go's search).
 Holds(src: []u8, xs: []Span, k: int, name: []u8, budget: mut int): bool {
-    if xs.Len() == 0 {
-        return false
-    }
+    if xs.Len() == 0 { return false }
     i := Below(src, xs, k, name, budget)
     if i < xs.Len() {
         b := src[xs[i].at..xs[i].end]
         c := if k == OrderIp { IpAt(b, name) } else { Cmp(k, b, name) }
-        if c == 0 {
-            return true
-        }
+        if c == 0 { return true }
     }
-    if i == 0 {
-        return false
-    }
+    if i == 0 { return false }
     p := src[xs[i - 1].at..xs[i - 1].end]
-    if k == OrderDns {
-        return SuffixFold(p, name)
-    }
-    if k == OrderHost {
-        return HostIn(p, name)
-    }
-    if k == OrderIp {
-        return IpIn(p, name)
-    }
+    if k == OrderDns { return SuffixFold(p, name) }
+    if k == OrderHost { return HostIn(p, name) }
+    if k == OrderIp { return IpIn(p, name) }
     return false
 }
 
@@ -325,9 +265,7 @@ BuildSide(a: &Arena, list: []u8, excluded: bool, budget: mut int): OutOfMemory!S
         *budget -= 1
         var sc := Inside(list, &st)
         g := sc.Next() else break
-        if g.class != 2 || g.cons {
-            continue
-        }
+        if g.class != 2 || g.cons { continue }
         b := Content(list, &g)
         if g.tag == NameDns {
             f.dns_any = true
@@ -371,9 +309,7 @@ BuildSide(a: &Arena, list: []u8, excluded: bool, budget: mut int): OutOfMemory!S
         *budget -= 1
         var sc := Inside(list, &st)
         g := sc.Next() else break
-        if g.class != 2 || g.cons || g.end == g.at {
-            continue
-        }
+        if g.class != 2 || g.cons || g.end == g.at { continue }
         sp := Span(at: g.at, end: g.end)
         if g.tag == NameDns && m.dns < n.dns {
             dns[m.dns] = sp
@@ -440,9 +376,7 @@ BuildSide(a: &Arena, list: []u8, excluded: bool, budget: mut int): OutOfMemory!S
 // DnsHeld is whether side s holds DNS name d: an empty base, a base d is
 // within, or, for an excluded side, a wildcard d whose parent is a base's.
 DnsHeld(list: []u8, s: &Side, d: []u8, excluded: bool, budget: mut int): bool {
-    if s.dns_all || Holds(list, s.dns, OrderDns, d, budget) {
-        return true
-    }
+    if s.dns_all || Holds(list, s.dns, OrderDns, d, budget) { return true }
     return excluded && d.Len() > 0 && d[0] == b'*' && Holds(
         list,
         s.par,
@@ -455,9 +389,7 @@ DnsHeld(list: []u8, s: &Side, d: []u8, excluded: bool, budget: mut int): bool {
 // MailHeld is whether side s holds the mailbox whose key is key and whose
 // domain is domain.
 MailHeld(list: []u8, s: &Side, key: []u8, domain: []u8, budget: mut int): bool {
-    if s.mail_all || Holds(s.norm, s.box, OrderBytes, key, budget) {
-        return true
-    }
+    if s.mail_all || Holds(s.norm, s.box, OrderBytes, key, budget) { return true }
     return Holds(list, s.mdom, OrderHost, domain, budget)
 }
 

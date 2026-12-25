@@ -16,9 +16,7 @@ import std.raw
 // the first check that failed: 1 to 5 are H1, H2 and H4 over the blocks in
 // address order, 6 to 12 are H3 over the lists and maps.
 ThWalk(h: &FixedHeap): int {
-    if h.fls == 0 {
-        return 0
-    }
+    if h.fls == 0 { return 0 }
     b := h.base
     var g := h.first
     var prev := 0
@@ -29,15 +27,9 @@ ThWalk(h: &FixedHeap): int {
         s := FhR(b, (g << 3) + 4)
         n := s & FhSize
         is_free := (s & FhFree) != 0
-        if FhR(b, g << 3) != prev {
-            return 1
-        }
-        if n < 2 || g + n > h.last {
-            return 2
-        }
-        if is_free && prev_free {
-            return 3
-        }
+        if FhR(b, g << 3) != prev { return 1 }
+        if n < 2 || g + n > h.last { return 2 }
+        if is_free && prev_free { return 3 }
         if is_free {
             free += 1
             free_granules += n
@@ -46,12 +38,8 @@ ThWalk(h: &FixedHeap): int {
         prev_free = is_free
         g += n
     }
-    if g != h.last || FhR(b, h.last << 3) != prev {
-        return 4
-    }
-    if FhR(b, (h.last << 3) + 4) != 1 {
-        return 5
-    }
+    if g != h.last || FhR(b, h.last << 3) != prev { return 4 }
+    if FhR(b, (h.last << 3) + 4) != 1 { return 5 }
     var listed := 0
     var listed_granules := 0
     var flmap := 0
@@ -65,38 +53,24 @@ ThWalk(h: &FixedHeap): int {
                 slmap = slmap | (1 << s)
             }
             for x != 0 {
-                if x < h.first || x >= h.last {
-                    return 6
-                }
+                if x < h.first || x >= h.last { return 6 }
                 sz := FhR(b, (x << 3) + 4)
-                if (sz & FhFree) == 0 || FhList(sz & FhSize) != i {
-                    return 7
-                }
-                if FhR(b, (x << 3) + 12) != back {
-                    return 8
-                }
+                if (sz & FhFree) == 0 || FhList(sz & FhSize) != i { return 7 }
+                if FhR(b, (x << 3) + 12) != back { return 8 }
                 listed += 1
                 listed_granules += sz & FhSize
-                if listed > free {
-                    return 9
-                }
+                if listed > free { return 9 }
                 back = x
                 x = FhR(b, (x << 3) + 8)
             }
         }
-        if FhR(b, 4 + (f << 2)) != slmap {
-            return 10
-        }
+        if FhR(b, 4 + (f << 2)) != slmap { return 10 }
         if slmap != 0 {
             flmap = flmap | (1 << f)
         }
     }
-    if FhR(b, 0) != flmap {
-        return 11
-    }
-    if listed != free || listed_granules != free_granules {
-        return 12
-    }
+    if FhR(b, 0) != flmap { return 11 }
+    if listed != free || listed_granules != free_granules { return 12 }
     return 0
 }
 
@@ -125,9 +99,7 @@ struct ThBlk {
 ThFilled(p: *u8, n: int, fill: u8): bool {
     unsafe "p is a live block of at least n bytes" {
         for i in 0..n {
-            if raw.Read[u8](raw.Offset(p, i)) != fill {
-                return false
-            }
+            if raw.Read[u8](raw.Offset(p, i)) != fill { return false }
         }
     }
     return true
@@ -164,12 +136,8 @@ ThRun(h: &FixedHeap, seed: u64, steps: int, max_size: int): int {
             p := core.AllocBytes(a, size, align)
             if !raw.IsNull(p) {
                 at := raw.Addr(p)
-                if at % Trunc[uint](align) != 0 || at % 8 != 0 {
-                    return step * 100 + 20
-                }
-                if at < lo || at + Trunc[uint](size) > hi {
-                    return step * 100 + 21
-                }
+                if at % Trunc[uint](align) != 0 || at % 8 != 0 { return step * 100 + 20 }
+                if at < lo || at + Trunc[uint](size) > hi { return step * 100 + 21 }
                 fill := Trunc[u8](step % 251 + 1)
                 ThFill(p, size, fill)
                 blks[n] = ThBlk(p, size, align, fill)
@@ -178,9 +146,7 @@ ThRun(h: &FixedHeap, seed: u64, steps: int, max_size: int): int {
         } else if n > 0 {
             j := ThNext(mut s) % n
             k := blks[j]
-            if !ThFilled(k.p, k.size, k.fill) {
-                return step * 100 + 22
-            }
+            if !ThFilled(k.p, k.size, k.fill) { return step * 100 + 22 }
             if r < 75 {
                 new := ThNext(mut s) % (max_size * 2 + 1)
                 if core.ResizeBytes(a, k.p, k.size, new, k.align) {
@@ -190,9 +156,7 @@ ThRun(h: &FixedHeap, seed: u64, steps: int, max_size: int): int {
                     if new < kept {
                         kept = new
                     }
-                    if !ThFilled(k.p, kept, k.fill) {
-                        return step * 100 + 22
-                    }
+                    if !ThFilled(k.p, kept, k.fill) { return step * 100 + 22 }
                     ThFill(k.p, new, k.fill)
                     blks[j] = ThBlk(p: k.p, size: new, align: k.align, fill: k.fill)
                 }
@@ -203,25 +167,17 @@ ThRun(h: &FixedHeap, seed: u64, steps: int, max_size: int): int {
             }
         }
         w := ThWalk(h)
-        if w != 0 {
-            return step * 100 + w
-        }
+        if w != 0 { return step * 100 + w }
     }
     for n > 0 {
         n -= 1
         k := blks[n]
-        if !ThFilled(k.p, k.size, k.fill) {
-            return steps * 100 + 22
-        }
+        if !ThFilled(k.p, k.size, k.fill) { return steps * 100 + 22 }
         core.FreeBytes(a, k.p, k.size, k.align)
         w := ThWalk(h)
-        if w != 0 {
-            return steps * 100 + w
-        }
+        if w != 0 { return steps * 100 + w }
     }
-    if !ThWhole(h) {
-        return steps * 100 + 30
-    }
+    if !ThWhole(h) { return steps * 100 + 30 }
     return 0
 }
 

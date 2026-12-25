@@ -131,12 +131,8 @@ ShaNi(h: mut [8]u32, data: []u8) cpu "sse2, sha, sha2" {
 /// aarch64). data.Len() % 64
 /// trailing bytes are ignored. O(n); allocates nothing.
 export Sha256Blocks(h: mut [8]u32, data: []u8): bool {
-    if Target.os == Os.Freestanding {
-        return false
-    }
-    if !simd.Cpu().Has("sha") && !simd.Cpu().Has("sha2") {
-        return false
-    }
+    if Target.os == Os.Freestanding { return false }
+    if !simd.Cpu().Has("sha") && !simd.Cpu().Has("sha2") { return false }
     unsafe "Cpu() reports sha or sha2, the feature ShaNi's clause names on this architecture" {
         ShaNi(h, data)
     }

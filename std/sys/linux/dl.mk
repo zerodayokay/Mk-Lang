@@ -54,13 +54,9 @@ const Enotdir: int = 20
 /// O(name) plus the loader's work; allocates nothing of its own.
 export DlOpen(name: str, search: int): OsResult {
     var w := LibcFn(LcDlopen)
-    if w == 0 {
-        return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0)
-    }
+    if w == 0 { return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
     b := name.AsBytes()
-    if search < 0 || search > 2 || !DlNameForm(b, search == 2) {
-        return DlBadName()
-    }
+    if search < 0 || search > 2 || !DlNameForm(b, search == 2) { return DlBadName() }
     var buf: [DlPathBytes]u8 = [0; DlPathBytes]
     var n := 0
     if search == 1 {
@@ -68,9 +64,7 @@ export DlOpen(name: str, search: int): OsResult {
         for n > 0 && buf[n - 1] != b'/' {
             n -= 1
         }
-        if n == 0 {
-            return OsResult(value: 0, err: core.SysErr.NotFound, os: 0)
-        }
+        if n == 0 { return OsResult(value: 0, err: core.SysErr.NotFound, os: 0) }
     }
     for c in b {
         buf[n] = c
@@ -102,14 +96,10 @@ DlBadName(): OsResult {
 // no NUL, at most DlNameUnits UTF-16 units (a 4-byte UTF-8 sequence is
 // two), and no '/' in a bare name or a leading '/' in a path.
 DlNameForm(b: []u8, path: bool): bool {
-    if b.Len() == 0 || b.Len() > DlNameBytes {
-        return false
-    }
+    if b.Len() == 0 || b.Len() > DlNameBytes { return false }
     var units := 0
     for c in b {
-        if c == 0 || !path && c == b'/' {
-            return false
-        }
+        if c == 0 || !path && c == b'/' { return false }
         if c & 0xC0 != 0x80 {
             units += if c >= 0xF0 { 2 } else { 1 }
         }
@@ -134,22 +124,16 @@ DlAbsent(p: *u8): bool {
 export DlSymbol(h: uint, name: str): ?*u8 {
     var w := LibcFn(LcDlsym)
     b := name.AsBytes()
-    if w == 0 || b.Len() == 0 || b.Len() > DlSymbolBytes {
-        return none
-    }
+    if w == 0 || b.Len() == 0 || b.Len() > DlSymbolBytes { return none }
     var buf: [DlSymbolBytes + 1]u8 = [0; DlSymbolBytes + 1]
     for i in 0..b.Len() {
-        if b[i] == 0 {
-            return none
-        }
+        if b[i] == 0 { return none }
         buf[i] = b[i]
     }
     unsafe "dlsym through the table; h is a handle dlopen gave and buf is NUL-terminated" {
         sym := raw.Read(raw.PtrCast[u64, fn(*u8, *u8): *u8](raw.OfMut(mut w)))
         p := sym(raw.FromAddr[u8](h), raw.Data(&buf))
-        if raw.IsNull(p) {
-            return none
-        }
+        if raw.IsNull(p) { return none }
         return some(p)
     }
 }
@@ -160,9 +144,7 @@ export DlSymbol(h: uint, name: str): ?*u8 {
 /// O(1) plus the loader's work; allocates nothing.
 export DlClose(h: uint) {
     var w := LibcFn(LcDlclose)
-    if w == 0 {
-        return
-    }
+    if w == 0 { return }
     unsafe "dlclose through the table; h is a handle dlopen gave, which the caller owns" {
         close := raw.Read(raw.PtrCast[u64, fn(*u8): i32](raw.OfMut(mut w)))
         _ = close(raw.FromAddr[u8](h))

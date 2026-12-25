@@ -100,18 +100,20 @@ impl Sink for RawBlock {
         name_index: int,
     ): OutOfMemory!void {
         at := self.bytes.Len()
-        try self.bytes.Extend(a, name)
-        try self.bytes.Extend(a, value)
-        try self.spans.Push(
-            a,
-            Span(
-                at: Cast[u32](at),
-                name: Cast[u32](name.Len()),
-                value: Cast[u32](value.Len()),
-                never_index,
-                index: Trunc[u8](name_index),
-            ),
-        )
+        try {
+            self.bytes.Extend(a, name)
+            self.bytes.Extend(a, value)
+            self.spans.Push(
+                a,
+                Span(
+                    at: Cast[u32](at),
+                    name: Cast[u32](name.Len()),
+                    value: Cast[u32](value.Len()),
+                    never_index,
+                    index: Trunc[u8](name_index),
+                ),
+            )
+        }
     }
 }
 
@@ -125,9 +127,7 @@ RawBlock.Free(self, a: &Alloc) {
 // Matches is whether got holds exactly list, never-indexed flags and
 // static name indexes included.
 Matches(got: &RawBlock, list: []BField): bool {
-    if got.spans.Len() != list.Len() {
-        return false
-    }
+    if got.spans.Len() != list.Len() { return false }
     b := got.bytes.Items()
     for i, f in &list {
         s := got.spans[i]
@@ -139,9 +139,7 @@ Matches(got: &RawBlock, list: []BField): bool {
         ) || s.never_index != f.sensitive {
             return false
         }
-        if int(s.index) != StaticNameIndex(f.name) {
-            return false
-        }
+        if int(s.index) != StaticNameIndex(f.name) { return false }
     }
     return true
 }

@@ -163,9 +163,7 @@ ByteSwap64(x: u64): u64 {
 export Xx(data: []u8): u64 {
     n := data.Len()
     if n > 8 {
-        if n <= 16 {
-            return Xx9To16(Le64(data, 0), Le64(data, n - 8), n)
-        }
+        if n <= 16 { return Xx9To16(Le64(data, 0), Le64(data, n - 8), n) }
         return XxOver16(data)
     }
     return XxUpTo16(data)
@@ -217,18 +215,14 @@ XxOver16(data: []u8): u64 {
         acc = acc +% XxMix16(data, n - 16, k7[14], k7[15])
         return XxAvalanche(acc)
     }
-    if Target.os != Os.Freestanding {
-        return kernel.XxLongKernel(data)
-    }
+    if Target.os != Os.Freestanding { return kernel.XxLongKernel(data) }
     return XxLong(data)
 }
 
 // XxUpTo16 is XXH3-64 for lengths 0 to 16.
 XxUpTo16(data: []u8): u64 {
     n := data.Len()
-    if n > 8 {
-        return Xx9To16(Le64(data, 0), Le64(data, n - 8), n)
-    }
+    if n > 8 { return Xx9To16(Le64(data, 0), Le64(data, n - 8), n) }
     k0 := &XxK0
     if n >= 4 {
         x := (u64(Le32(data, n - 4)) +% (u64(Le32(data, 0)) << 32)) ^ (k0[1] ^ k0[2])

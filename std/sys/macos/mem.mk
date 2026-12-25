@@ -62,9 +62,7 @@ Unmap(p: *u8, size: int) {
 
 // Protect sets the protection of the pages [lo, hi), both page-aligned.
 Protect(lo: uint, hi: uint, prot: i32): bool {
-    if hi <= lo {
-        return true
-    }
+    if hi <= lo { return true }
     unsafe "[lo, hi) lies in a reservation the caller owns" {
         return mprotect(raw.FromAddr[u8](lo), hi - lo, prot) == 0
     }
@@ -78,22 +76,16 @@ Protect(lo: uint, hi: uint, prot: i32): bool {
 /// overflow, as for any reservation the kernel refuses.
 /// O(1) system calls; reserves address space and commits nothing.
 export Reserve(size: int, align: int): *u8 {
-    if size <= 0 || align <= 0 || (align & (align - 1)) != 0 {
-        return raw.Null[u8]()
-    }
+    if size <= 0 || align <= 0 || (align & (align - 1)) != 0 { return raw.Null[u8]() }
     ps := PageSize()
     var al := align
     if al < ps {
         al = ps
     }
-    if size > MaxReserve - al {
-        return raw.Null[u8]()
-    }
+    if size > MaxReserve - al { return raw.Null[u8]() }
     sz := (size + ps - 1) / ps * ps
     p := Map(raw.Null[u8](), sz + al, ProtNone, MapNoReserve)
-    if raw.IsNull(p) {
-        return p
-    }
+    if raw.IsNull(p) { return p }
     a := raw.Addr(p)
     aligned := (a + Trunc[uint](al) - 1) & ~(Trunc[uint](al) - 1)
     head := Trunc[int](aligned - a)
@@ -109,9 +101,7 @@ export Reserve(size: int, align: int): *u8 {
 /// page never written, or left by Decommit, reads zero.
 /// O(1): one system call; commits size bytes, rounded to pages.
 export Commit(p: *u8, size: int): bool {
-    if size <= 0 {
-        return true
-    }
+    if size <= 0 { return true }
     a := raw.Addr(p)
     return Protect(PageDown(a), PageUp(a + Trunc[uint](size)), ProtRW)
 }
@@ -121,9 +111,7 @@ export Commit(p: *u8, size: int): bool {
 /// p + size.
 /// O(1): one system call; commits size bytes, rounded to pages.
 export CommitStack(p: *u8, size: int): bool {
-    if size <= 0 {
-        return true
-    }
+    if size <= 0 { return true }
     a := raw.Addr(p)
     return Protect(PageUp(a), PageUp(a + Trunc[uint](size)), ProtRW)
 }
@@ -178,9 +166,7 @@ export Release(p: *u8, size: int) {
 /// O(1): one system call; allocates nothing.
 export GuardPage(p: *u8): bool {
     a := raw.Addr(p)
-    if PageDown(a) != a {
-        return false
-    }
+    if PageDown(a) != a { return false }
     return Protect(a, a + Page(), ProtNone)
 }
 
@@ -188,14 +174,10 @@ export GuardPage(p: *u8): bool {
 /// page-aligned (false otherwise: rounding would cover bytes the caller did not give).
 /// O(1): one system call; allocates nothing.
 export GuardPages(p: *u8, size: int): bool {
-    if size <= 0 {
-        return false
-    }
+    if size <= 0 { return false }
     a := raw.Addr(p)
     s := Trunc[uint](size)
-    if PageDown(a) != a || PageDown(s) != s {
-        return false
-    }
+    if PageDown(a) != a || PageDown(s) != s { return false }
     return Protect(a, a + s, ProtNone)
 }
 

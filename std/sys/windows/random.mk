@@ -25,12 +25,8 @@ Prng(): *u8 {
     unsafe "kernel32; the names are NUL-terminated constants" {
         // Edge: the loader's Store below, made after it mapped the DLL.
         a := Rng.prng.Load()
-        if a > 1 {
-            return raw.FromAddr[u8](Trunc[uint](a))
-        }
-        if a == 1 {
-            return raw.Null[u8]()
-        }
+        if a > 1 { return raw.FromAddr[u8](Trunc[uint](a)) }
+        if a == 1 { return raw.Null[u8]() }
         var name: [32]u16 = [0; 32]
         _ = Wide("bcryptprimitives.dll", mut name)
         m := LoadLibraryExW(raw.Data(&name), 0, LoadLibrarySearchSystem32)
@@ -59,9 +55,7 @@ Prng(): *u8 {
 /// bcryptprimitives.dll, kept until exit).
 export Random(buf: mut []u8): bool {
     p := Prng()
-    if raw.IsNull(p) {
-        return false
-    }
+    if raw.IsNull(p) { return false }
     unsafe "p is ProcessPrng(PBYTE, SIZE_T): BOOL" {
         var word := p
         f := raw.Read(raw.PtrCast[*u8, fn(*u8, uint): i32](raw.OfMut(mut word)))

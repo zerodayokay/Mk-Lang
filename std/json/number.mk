@@ -92,17 +92,13 @@ ScanInt(b: []u8, i0: int): Syntax!IntScan {
 // SignedOf is the i64 of a scan that fits, or none past i64's range.
 SignedOf(s: &IntScan): ?i64 {
     if s.neg {
-        if s.mag > I64MinMagnitude {
-            return none
-        }
+        if s.mag > I64MinMagnitude { return none }
         if s.mag == I64MinMagnitude {
             return some(Cast[i64](0) - Cast[i64](I64MinMagnitude - 1) - 1)
         }
         return some(-Cast[i64](s.mag))
     }
-    if s.mag >= I64MinMagnitude {
-        return none
-    }
+    if s.mag >= I64MinMagnitude { return none }
     return some(Cast[i64](s.mag))
 }
 
@@ -114,13 +110,9 @@ NearestF32(t: str): ?f32 {
     neg := d < 0.0
     ad := if neg { -d } else { d }
     var r: f32 = 0.0
-    if ad > F32OverflowMid {
-        return none
-    }
+    if ad > F32OverflowMid { return none }
     if ad == F32OverflowMid {
-        if MidCmp(t, ad) >= 0 {
-            return none
-        }
+        if MidCmp(t, ad) >= 0 { return none }
         r = Cast[f32](F32Largest)
     } else {
         r = Cast[f32](ad)
@@ -236,33 +228,21 @@ MidCmp(t: str, m: f64): int {
             xdp += 1
         }
     }
-    if !seen {
-        return -1
-    }
+    if !seen { return -1 }
     xdp += ex
-    if xdp != mdp {
-        return if xdp > mdp { 1 } else { -1 }
-    }
+    if xdp != mdp { return if xdp > mdp { 1 } else { -1 } }
     var at := nd - 1
     for p in first..j {
         ch := b[p]
-        if ch == 0x2E {
-            continue
-        }
+        if ch == 0x2E { continue }
         dx := ch - 0x30
         if at < lo {
-            if dx != 0 {
-                return 1
-            }
+            if dx != 0 { return 1 }
             continue
         }
-        if dx != dg[at] {
-            return if dx > dg[at] { 1 } else { -1 }
-        }
+        if dx != dg[at] { return if dx > dg[at] { 1 } else { -1 } }
         at -= 1
     }
-    if at >= lo {
-        return -1
-    }
+    if at >= lo { return -1 }
     return 0
 }

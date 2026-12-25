@@ -22,9 +22,7 @@ linear struct QueuedConnRoom {
 QueuedConnRoom.Reserve(h: &Heap): OutOfMemory!QueuedConnRoom {
     a := h.Alloc()
     buf := core.AllocBytes(a, core.SizeOfT[QConn](), core.AlignOfT[QConn]())
-    if raw.IsNull(buf) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(buf) { fail OutOfMemory }
     return QueuedConnRoom(ptr: buf, owner: raw.Of(a))
 }
 

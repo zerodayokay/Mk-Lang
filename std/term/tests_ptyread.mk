@@ -34,9 +34,7 @@ TmReadCut(t: mut Term, a: &Arena, io: Io, cancels: mut int): ?Event from a {
 
 // TmSame is whether got is want, printing both to stderr when not.
 TmSame(sys: &System, got: str, want: str): bool {
-    if got == want {
-        return true
-    }
+    if got == want { return true }
     sys.PrintErr("transcript:\n{got}\nwant:\n{want}\n", (got, want)) else {}
     return false
 }
@@ -80,9 +78,7 @@ test "A program whose standard streams are a pipe and the null device reads keys
 TmAwait(sys: &System, path: str, want: str): bool {
     for _ in 0..1000 {
         got := fs.ReadText(sys.arena, sys.io, path) else { "" }
-        if got == want {
-            return true
-        }
+        if got == want { return true }
         sys.io.Sleep(TmMs(10)).Must()
     }
     return false
@@ -100,9 +96,7 @@ TmStopped(sys: &System, pid: i64): bool {
         for k > 0 && b[k] != b')' {
             k -= 1
         }
-        if k > 0 && k + 2 < b.Len() && b[k + 2] == b'T' {
-            return true
-        }
+        if k > 0 && k + 2 < b.Len() && b[k + 2] == b'T' { return true }
         sys.io.Sleep(TmMs(10)).Must()
     }
     return false
@@ -138,9 +132,7 @@ test "on Linux, Read sets raw mode again after a stop and a continue that came w
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux {
-        return
-    }
+    if Target.os != core.Os.Linux { return }
     // The child works a second outside Read after its "s" line: the stop
     // and the continue land there, and it reads again 1.2 s later.
     TmStopCont(sys, "stopbusy", 1200)
@@ -272,9 +264,7 @@ TmCutOnce(sys: &System, mode: str): (code: int, text: str) from sys {
             TmType(sys, &p, "q")
             for _ in 0..500 {
                 got := fs.ReadText(sys.arena, io, path) else { "" }
-                if got.EndsWith("key Char q\n") {
-                    break
-                }
+                if got.EndsWith("key Char q\n") { break }
                 io.Sleep(TmMs(10)).Must()
             }
         }
@@ -317,9 +307,7 @@ TmModeOf(a: &Arena, io: Io, h: uint, out: uint): str from a {
     var old: [64]u8 = [0; 64]
     var none_: [0]u8 = []
     r := rt.TermMode(io, h, out, core.IoTermRaw, &none_, mut old)
-    if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 {
-        return ""
-    }
+    if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 { return "" }
     n := Trunc[int](r.value)
     var back: [64]u8 = [0; 64]
     _ = rt.TermMode(io, h, out, core.IoTermSaved, old[0..n], mut back)
@@ -419,9 +407,7 @@ TmWinch(sys: &System, mode: str): (code: int, text: str) from sys {
             TmType(sys, &p, "q")
             for _ in 0..500 {
                 got := fs.ReadText(sys.arena, io, path) else { "" }
-                if got.EndsWith("key Char q\n") {
-                    break
-                }
+                if got.EndsWith("key Char q\n") { break }
                 io.Sleep(TmMs(10)).Must()
             }
         }
@@ -457,9 +443,7 @@ test "on Linux, a SIGWINCH that comes after Read compared the size and before it
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux {
-        return
-    }
+    if Target.os != core.Os.Linux { return }
     // The signal tasks start their waits 1 s late (SignalLate), as tasks
     // a busy carrier runs late would; the resize comes 300 ms after "pre",
     // inside that second. A task whose baseline is the count at its wait

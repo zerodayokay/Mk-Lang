@@ -53,14 +53,10 @@ const StatxBytes: int = 256
 /// buffer).
 export MakeDir(p: str): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "system call; c is NUL-terminated" {
         r := Syscall(Nrs().mkdirat, AtFdcwd, raw.Addr(raw.Data(&c)), 0o777, 0, 0, 0)
-        if IsErr(r) {
-            return Result(r)
-        }
+        if IsErr(r) { return Result(r) }
     }
     return Ok(0)
 }
@@ -73,9 +69,7 @@ StatInto(dir: uint, name: *u8, flags: uint, st: mut core.IoStat): int {
     unsafe "system call; b holds StatxBytes bytes" {
         p := raw.PtrCast[u64, u8](raw.DataMut(mut b))
         r := Syscall(Nrs().statx, dir, raw.Addr(name), flags, StatxMask, raw.Addr(p), 0)
-        if IsErr(r) {
-            return r
-        }
+        if IsErr(r) { return r }
         mode := u32(Get16(p, 28)) & 0o170000
         kind := if mode == 0o100000 {
             core.IoKindFile
@@ -121,9 +115,7 @@ DtypeInto(t: u8, st: mut core.IoStat) {
 /// buffer).
 export StatPath(p: str, st: mut core.IoStat): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     var r := 0
     unsafe "c is NUL-terminated" {
         r = StatInto(AtFdcwd, raw.Data(&c), AtNoAutomount, st)
@@ -137,9 +129,7 @@ export StatPath(p: str, st: mut core.IoStat): OsResult {
 /// buffer; rt allocates the stream's block).
 export DirOpen(p: str): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "system call; c is NUL-terminated" {
         flags := ORdOnly | ODirectory() | OCloExec
         r := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), flags, 0, 0, 0)
@@ -164,9 +154,7 @@ CNameLen(nm: *u8, max: int): int {
 // entry whose d_type is DT_UNKNOWN (0; a file system without d_type). An
 // empty block (none was made) is left alone. O(1); allocates nothing.
 DirKindOnly(block: mut []u8) {
-    if block.Len() < DirBlockBytes {
-        return
-    }
+    if block.Len() < DirBlockBytes { return }
     unsafe "block holds DirBlockBytes bytes" {
         Put64(raw.DataMut(block), 24, 1)
     }
@@ -203,16 +191,12 @@ IsDots(nm: *u8, n: int): bool {
 /// DT_UNKNOWN entry for kinds alone); allocates nothing
 /// (block is the stream's).
 export DirFill(h: uint, block: mut []u8): OsResult {
-    if block.Len() < DirBlockBytes {
-        return FailWith(core.SysErr.Other)
-    }
+    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
     unsafe "block holds DirBlockBytes bytes: the head, the records the kernel wrote, the facts" {
         b := raw.DataMut(block)
         data := raw.Offset(b, DirHead)
         facts := raw.Offset(b, DirFacts)
-        if Get64(b, 16) == 2 {
-            return Ok(0)
-        }
+        if Get64(b, 16) == 2 { return Ok(0) }
         var pos := Trunc[int](Get64(b, 0))
         var fill := Trunc[int](Get64(b, 8))
         if pos >= fill {
@@ -226,9 +210,7 @@ export DirFill(h: uint, block: mut []u8): OsResult {
                 0,
                 0,
             )
-            if IsErr(r) {
-                return Result(r)
-            }
+            if IsErr(r) { return Result(r) }
             if r == 0 {
                 Put64(b, 16, 2)
                 return Ok(0)
@@ -258,9 +240,7 @@ export DirFill(h: uint, block: mut []u8): OsResult {
             } else if Get32(slot, 0) == 0 && !IsDots(nm, CNameLen(nm, reclen - 19)) {
                 _ = TestPoint(13)
                 s := StatInto(h, nm, AtSymlinkNoFollow | AtNoAutomount, mut st)
-                if s == -4 {
-                    return Result(s)
-                }
+                if s == -4 { return Result(s) }
                 if s == -2 {
                     Put32(slot, 0, DirSkip)
                 } else {
@@ -286,22 +266,16 @@ export DirFill(h: uint, block: mut []u8): OsResult {
 /// entry stays next. name and st are written only for an entry.
 /// O(len) of the name; allocates nothing.
 export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
-    if block.Len() < DirBlockBytes {
-        return FailWith(core.SysErr.Other)
-    }
+    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
     unsafe "block holds DirBlockBytes bytes, laid out by DirFill" {
         b := raw.DataMut(block)
         data := raw.Offset(b, DirHead)
         facts := raw.Offset(b, DirFacts)
         for {
-            if Get64(b, 16) == 2 {
-                return Ok(0)
-            }
+            if Get64(b, 16) == 2 { return Ok(0) }
             pos := Trunc[int](Get64(b, 0))
             fill := Trunc[int](Get64(b, 8))
-            if pos >= fill {
-                return Ok(-1)
-            }
+            if pos >= fill { return Ok(-1) }
             rec := raw.Offset(data, pos)
             reclen := int(Get16(rec, 16))
             if reclen < DirSlot || pos + reclen > fill {
@@ -322,9 +296,7 @@ export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
                 // Facts not read yet: a DirFill that EINTR ended.
                 return Ok(-1)
             }
-            if n > name.Len() {
-                return OsResult(value: i64(n), err: core.SysErr.NoSpace, os: 0)
-            }
+            if n > name.Len() { return OsResult(value: i64(n), err: core.SysErr.NoSpace, os: 0) }
             raw.Copy(raw.DataMut(name), nm, n)
             st.kind = k
             st.size = Trunc[i64](Get64(slot, 8))
@@ -343,8 +315,6 @@ StatNanos(sec: i64, ns: i64): i64 {
     if sec >= 9_223_372_036 {
         return if sec == 9_223_372_036 && ns <= 854_775_807 { sec * 1_000_000_000 + ns } else { 0x7FFF_FFFF_FFFF_FFFF }
     }
-    if sec < -9_223_372_036 {
-        return -0x7FFF_FFFF_FFFF_FFFF - 1
-    }
+    if sec < -9_223_372_036 { return -0x7FFF_FFFF_FFFF_FFFF - 1 }
     return sec * 1_000_000_000 + ns
 }

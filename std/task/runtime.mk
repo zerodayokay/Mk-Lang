@@ -17,9 +17,7 @@ import std.sys
 export CarriersInUse(): int {
     // Edge: as TS()'s load: TaskInit stores the page address after the
     // page's fields, so a nonzero word comes with want stored.
-    if Sched.state.Load() == 0 || !rt.UsesTasks() {
-        return 1
-    }
+    if Sched.state.Load() == 0 || !rt.UsesTasks() { return 1 }
     unsafe "the TaskState page Start mapped, which lives until exit" {
         // Edge: want is stored before any task runs (CarriersInit).
         return int((*TS()).want.Load())
@@ -52,9 +50,7 @@ export CarrierGuarantee(): uint {
 /// Foreign.Release waits with it, holding no carrier.
 /// O(1) besides the switch; allocates nothing.
 export YieldTask(n: int): bool {
-    if raw.IsNull(Current()) {
-        return false
-    }
+    if raw.IsNull(Current()) { return false }
     if n < 16 {
         YieldNow()
     } else {
@@ -74,14 +70,10 @@ export YieldTask(n: int): bool {
 /// O(1) besides any timer/runq check; allocates nothing.
 export YieldIfNeeded(): bool {
     t := Current()
-    if raw.IsNull(t) {
-        return false
-    }
+    if raw.IsNull(t) { return false }
     unsafe "the running task and its carrier" {
         c := (*t).carrier
-        if raw.IsNull(c) {
-            return false
-        }
+        if raw.IsNull(c) { return false }
         return CoopCheck(c)
     }
 }
@@ -97,9 +89,7 @@ export OpCancelWord(op: *sys.Op): uint {
 /// StopFired reports whether the cancel word at word is non-zero; false when
 /// word is 0. Internal to std (runtime.Stop.Stopped). O(1); allocates nothing.
 export StopFired(word: uint): bool {
-    if word == 0 {
-        return false
-    }
+    if word == 0 { return false }
     unsafe "word is the address of a live BlockingStop op's atomic cancel word" {
         // Edge: pairs with CancelJob's store of 1 into op.cancel.
         return (*raw.FromAddr[raw.Atomic[u32]](word)).Load() != 0

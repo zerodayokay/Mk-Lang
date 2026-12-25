@@ -61,9 +61,7 @@ CtrlTable.Emit(mut self, a: &Alloc, kind: CtrlKind, frames: mut []SentFrame, fn_
 }
 
 CtrlTable.Take(mut self, a: &Alloc, idx: int): ?CtrlKind {
-    if idx < 0 || idx >= self.recs.Len() || !self.recs[idx].live {
-        return none
-    }
+    if idx < 0 || idx >= self.recs.Len() || !self.recs[idx].live { return none }
     k := self.recs[idx].kind
     items := self.recs.ItemsMut()
     items[idx].live = false
@@ -239,13 +237,9 @@ Streams.EnsurePeerStream(
     seq: u64,
 ): Error!bool {
     limit := if is_bidi { self.local_max_streams_bidi } else { self.local_max_streams_uni }
-    if seq >= limit {
-        fail TransportError(code: ErrStreamLimit, frame: 0)
-    }
+    if seq >= limit { fail TransportError(code: ErrStreamLimit, frame: 0) }
     next_seq := if is_bidi { self.next_peer_bidi_seq } else { self.next_peer_uni_seq }
-    if seq < next_seq {
-        return self.map.Get(&id).IsSome()
-    }
+    if seq < next_seq { return self.map.Get(&id).IsSome() }
     var cur := next_seq
     for cur <= seq {
         cid := self.MakeId(false, is_bidi, cur)
@@ -269,9 +263,7 @@ Streams.MaybeReap(mut self, a: &Alloc, id: i64) {
         none { false }
         some(e) { e.released && e.BothTerminal() }
     }
-    if !reap {
-        return
-    }
+    if !reap { return }
     entry := self.map.Remove(&id).Must()
     was_local := entry.is_local
     was_bidi := entry.is_bidi
@@ -339,14 +331,10 @@ Streams.Open(mut self, a: &Alloc into self, uni: bool): Error!?i64 {
 // Returns the next unopened peer-initiated stream ID of direction uni, or none. O(1).
 Streams.Accept(mut self, uni: bool): ?i64 {
     if uni {
-        if self.accept_uni.Len() == 0 {
-            return none
-        }
+        if self.accept_uni.Len() == 0 { return none }
         return some(self.accept_uni.Remove(0))
     }
-    if self.accept_bidi.Len() == 0 {
-        return none
-    }
+    if self.accept_bidi.Len() == 0 { return none }
     return some(self.accept_bidi.Remove(0))
 }
 
@@ -360,9 +348,7 @@ Streams.OnStream(
     fin: bool,
 ): Error!void {
     c := self.Classify(id)
-    if !c.valid {
-        fail TransportError(code: ErrFrameEncoding, frame: FrameStreamBase)
-    }
+    if !c.valid { fail TransportError(code: ErrFrameEncoding, frame: FrameStreamBase) }
     if c.is_local && !c.is_bidi {
         fail TransportError(code: ErrStreamState, frame: FrameStreamBase)
     }
@@ -370,14 +356,10 @@ Streams.OnStream(
         if c.seq >= self.next_local_bidi_seq {
             fail TransportError(code: ErrStreamState, frame: FrameStreamBase)
         }
-        if self.map.Get(&id).IsNone() {
-            return
-        }
+        if self.map.Get(&id).IsNone() { return }
     } else {
         alive := try self.EnsurePeerStream(a, id, c.is_bidi, c.seq)
-        if !alive {
-            return
-        }
+        if !alive { return }
     }
     entry := self.map.GetMut(&id).Must()
     try entry.recv.OnStream(a, mut self.conn_flow, offset, data, fin)
@@ -387,9 +369,7 @@ Streams.OnStream(
 // Processes a received RESET_STREAM frame (RFC 9000 3.2, 4.5, 19.4).
 Streams.OnReset(mut self, a: &Alloc into self, id: i64, code: u64, final_size: u64): Error!void {
     c := self.Classify(id)
-    if !c.valid {
-        fail TransportError(code: ErrFrameEncoding, frame: FrameResetStream)
-    }
+    if !c.valid { fail TransportError(code: ErrFrameEncoding, frame: FrameResetStream) }
     if c.is_local && !c.is_bidi {
         fail TransportError(code: ErrStreamState, frame: FrameResetStream)
     }
@@ -397,14 +377,10 @@ Streams.OnReset(mut self, a: &Alloc into self, id: i64, code: u64, final_size: u
         if c.seq >= self.next_local_bidi_seq {
             fail TransportError(code: ErrStreamState, frame: FrameResetStream)
         }
-        if self.map.Get(&id).IsNone() {
-            return
-        }
+        if self.map.Get(&id).IsNone() { return }
     } else {
         alive := try self.EnsurePeerStream(a, id, c.is_bidi, c.seq)
-        if !alive {
-            return
-        }
+        if !alive { return }
     }
     entry := self.map.GetMut(&id).Must()
     try entry.recv.OnReset(mut self.conn_flow, code, final_size)
@@ -414,25 +390,17 @@ Streams.OnReset(mut self, a: &Alloc into self, id: i64, code: u64, final_size: u
 // Processes a received STOP_SENDING frame (RFC 9000 3.2, 3.5, 19.5).
 Streams.OnStop(mut self, a: &Alloc into self, id: i64, code: u64): Error!void {
     c := self.Classify(id)
-    if !c.valid {
-        fail TransportError(code: ErrFrameEncoding, frame: FrameStopSending)
-    }
+    if !c.valid { fail TransportError(code: ErrFrameEncoding, frame: FrameStopSending) }
     if !c.is_local && !c.is_bidi {
         fail TransportError(code: ErrStreamState, frame: FrameStopSending)
     }
     if c.is_local {
         next_seq := if c.is_bidi { self.next_local_bidi_seq } else { self.next_local_uni_seq }
-        if c.seq >= next_seq {
-            fail TransportError(code: ErrStreamState, frame: FrameStopSending)
-        }
-        if self.map.Get(&id).IsNone() {
-            return
-        }
+        if c.seq >= next_seq { fail TransportError(code: ErrStreamState, frame: FrameStopSending) }
+        if self.map.Get(&id).IsNone() { return }
     } else {
         alive := try self.EnsurePeerStream(a, id, true, c.seq)
-        if !alive {
-            return
-        }
+        if !alive { return }
     }
     entry := self.map.GetMut(&id).Must()
     entry.send.OnStop(code)
@@ -446,9 +414,7 @@ Streams.OnMaxData(mut self, v: u64) {
 // Processes a received MAX_STREAM_DATA frame (RFC 9000 3.2, 4.1, 19.10).
 Streams.OnMaxStreamData(mut self, a: &Alloc into self, id: i64, v: u64): Error!void {
     c := self.Classify(id)
-    if !c.valid {
-        fail TransportError(code: ErrFrameEncoding, frame: FrameMaxStreamData)
-    }
+    if !c.valid { fail TransportError(code: ErrFrameEncoding, frame: FrameMaxStreamData) }
     if !c.is_local && !c.is_bidi {
         fail TransportError(code: ErrStreamState, frame: FrameMaxStreamData)
     }
@@ -457,14 +423,10 @@ Streams.OnMaxStreamData(mut self, a: &Alloc into self, id: i64, v: u64): Error!v
         if c.seq >= next_seq {
             fail TransportError(code: ErrStreamState, frame: FrameMaxStreamData)
         }
-        if self.map.Get(&id).IsNone() {
-            return
-        }
+        if self.map.Get(&id).IsNone() { return }
     } else {
         alive := try self.EnsurePeerStream(a, id, true, c.seq)
-        if !alive {
-            return
-        }
+        if !alive { return }
     }
     entry := self.map.GetMut(&id).Must()
     entry.send.OnMaxStreamData(v)
@@ -493,9 +455,7 @@ Streams.OnMaxStreams(mut self, bidi: bool, v: u64): Error!void {
 Streams.OnStreamDataBlocked(mut self, a: &Alloc into self, id: i64, limit: u64): Error!void {
     _ = limit
     c := self.Classify(id)
-    if !c.valid {
-        fail TransportError(code: ErrFrameEncoding, frame: FrameStreamDataBlocked)
-    }
+    if !c.valid { fail TransportError(code: ErrFrameEncoding, frame: FrameStreamDataBlocked) }
     if c.is_local && !c.is_bidi {
         fail TransportError(code: ErrStreamState, frame: FrameStreamDataBlocked)
     }
@@ -521,19 +481,15 @@ Streams.OnStreamsBlocked(mut self, bidi: bool, limit: u64) {
 
 // Aborts reading on stream id, queuing STOP_SENDING with code (RFC 9000 3.5).
 Streams.Stop(mut self, id: i64, code: u64) {
-    if entry := self.map.GetMut(&id) {
-        if entry.has_recv {
-            entry.recv.Stop(code)
-        }
+    if entry := self.map.GetMut(&id), entry.has_recv {
+        entry.recv.Stop(code)
     }
 }
 
 // Raises stream id's receive limit to at least total from stream start (3.4.3).
 Streams.Credit(mut self, id: i64, total: u64) {
-    if entry := self.map.GetMut(&id) {
-        if entry.has_recv && entry.recv.CanSendMaxStreamData() {
-            entry.recv.credit.Admit(total)
-        }
+    if entry := self.map.GetMut(&id), entry.has_recv && entry.recv.CanSendMaxStreamData() {
+        entry.recv.credit.Admit(total)
     }
 }
 
@@ -549,9 +505,7 @@ Streams.Release(mut self, a: &Alloc, id: i64) {
 // Reads bytes from stream id's receive half.
 Streams.Read(mut self, a: &Alloc, id: i64, buf: mut []u8): Error!?int {
     entry := self.map.GetMut(&id) else fail Closed
-    if !entry.has_recv {
-        fail TransportError(code: ErrStreamState, frame: 0)
-    }
+    if !entry.has_recv { fail TransportError(code: ErrStreamState, frame: 0) }
     res := entry.recv.Read(buf) else e {
         self.MaybeReap(a, id)
         fail e
@@ -563,18 +517,14 @@ Streams.Read(mut self, a: &Alloc, id: i64, buf: mut []u8): Error!?int {
 // Writes data (and optional fin) to stream id's send half.
 Streams.Write(mut self, a: &Alloc, id: i64, data: []u8, fin: bool): Error!int {
     entry := self.map.GetMut(&id) else fail Closed
-    if !entry.has_send {
-        fail TransportError(code: ErrStreamState, frame: 0)
-    }
+    if !entry.has_send { fail TransportError(code: ErrStreamState, frame: 0) }
     return try entry.send.Write(a, data, fin)
 }
 
 // Resets the send half of stream id with code (RFC 9000 3.3).
 Streams.Reset(mut self, id: i64, code: u64) {
-    if entry := self.map.GetMut(&id) {
-        if entry.has_send {
-            entry.send.Reset(code)
-        }
+    if entry := self.map.GetMut(&id), entry.has_send {
+        entry.send.Reset(code)
     }
 }
 
@@ -592,23 +542,21 @@ Streams.Next(
     var fn_cnt := 0
 
     // 1. Connection-level MAX_DATA.
-    if fn_cnt < frames.Len() {
-        if peek := self.conn_flow.rx_credit.Owed() {
-            need := 1 + VarintLen(peek)
-            if off + need <= limit {
-                v := self.conn_flow.rx_credit.TakeOwed().Must()
-                w := WriteMaxData(mut out[off..limit], v) else { 0 }
-                if w > 0 {
-                    prev := fn_cnt
-                    fn_cnt = self.ctrl.Emit(
-                        a,
-                        CtrlKind.MaxData(seq: self.conn_flow.rx_credit.tx_seq),
-                        frames,
-                        fn_cnt,
-                    )
-                    if fn_cnt > prev {
-                        off += w
-                    }
+    if fn_cnt < frames.Len(), peek := self.conn_flow.rx_credit.Owed() {
+        need := 1 + VarintLen(peek)
+        if off + need <= limit {
+            v := self.conn_flow.rx_credit.TakeOwed().Must()
+            w := WriteMaxData(mut out[off..limit], v) else { 0 }
+            if w > 0 {
+                prev := fn_cnt
+                fn_cnt = self.ctrl.Emit(
+                    a,
+                    CtrlKind.MaxData(seq: self.conn_flow.rx_credit.tx_seq),
+                    frames,
+                    fn_cnt,
+                )
+                if fn_cnt > prev {
+                    off += w
                 }
             }
         }
@@ -652,9 +600,7 @@ Streams.Next(
 
     // 3. Per-stream control frames (RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA).
     for i in 0..self.active_ids.Len() {
-        if fn_cnt >= frames.Len() || off >= limit {
-            break
-        }
+        if fn_cnt >= frames.Len() || off >= limit { break }
         id := self.active_ids[i]
         entry := self.map.GetMut(&id).Must()
         if entry.has_send && entry.send.reset_pending {
@@ -673,9 +619,7 @@ Streams.Next(
                 }
             }
         }
-        if fn_cnt >= frames.Len() {
-            break
-        }
+        if fn_cnt >= frames.Len() { break }
         if entry.has_recv && entry.recv.stop_pending {
             w := WriteStopSending(mut out[off..limit], id, entry.recv.stop_code) else { 0 }
             if w > 0 {
@@ -687,26 +631,22 @@ Streams.Next(
                 }
             }
         }
-        if fn_cnt >= frames.Len() {
-            break
-        }
-        if entry.has_recv && entry.recv.CanSendMaxStreamData() {
-            if peek := entry.recv.credit.Owed() {
-                need := 1 + VarintLen(Cast[u64](id)) + VarintLen(peek)
-                if off + need <= limit {
-                    v := entry.recv.credit.TakeOwed().Must()
-                    w := WriteMaxStreamData(mut out[off..limit], id, v) else { 0 }
-                    if w > 0 {
-                        prev := fn_cnt
-                        fn_cnt = self.ctrl.Emit(
-                            a,
-                            CtrlKind.MaxStreamData(id, seq: entry.recv.credit.tx_seq),
-                            frames,
-                            fn_cnt,
-                        )
-                        if fn_cnt > prev {
-                            off += w
-                        }
+        if fn_cnt >= frames.Len() { break }
+        if entry.has_recv && entry.recv.CanSendMaxStreamData(), peek := entry.recv.credit.Owed() {
+            need := 1 + VarintLen(Cast[u64](id)) + VarintLen(peek)
+            if off + need <= limit {
+                v := entry.recv.credit.TakeOwed().Must()
+                w := WriteMaxStreamData(mut out[off..limit], id, v) else { 0 }
+                if w > 0 {
+                    prev := fn_cnt
+                    fn_cnt = self.ctrl.Emit(
+                        a,
+                        CtrlKind.MaxStreamData(id, seq: entry.recv.credit.tx_seq),
+                        frames,
+                        fn_cnt,
+                    )
+                    if fn_cnt > prev {
+                        off += w
                     }
                 }
             }
@@ -754,9 +694,7 @@ Streams.Next(
     if scount > 0 {
         start := self.rr_cursor % scount
         for step in 0..scount {
-            if fn_cnt >= frames.Len() || off >= limit {
-                break
-            }
+            if fn_cnt >= frames.Len() || off >= limit { break }
             id := self.active_ids[(start + step) % scount]
             entry := self.map.GetMut(&id).Must()
             if !entry.has_send || entry.send.state == SendState.ResetSent || entry.send.state == SendState.ResetRecvd || entry.send.state == SendState.DataRecvd {
@@ -767,14 +705,10 @@ Streams.Next(
                 lr := entry.send.lost_ranges[0]
                 avail := Cast[int](lr.hi - lr.lo)
                 hdr := StreamHeaderLen(id, lr.lo, avail)
-                if off + hdr >= limit {
-                    break
-                }
+                if off + hdr >= limit { break }
                 room := limit - off - hdr
                 take := if avail < room { avail } else { room }
-                if take <= 0 {
-                    break
-                }
+                if take <= 0 { break }
                 rel := Cast[int](lr.lo - entry.send.base_offset)
                 var scratch: [1500]u8 = [0; 1500]
                 t := if take < 1500 { take } else { 1500 }
@@ -788,9 +722,7 @@ Streams.Next(
                     is_fin,
                     true,
                 ) else { 0 }
-                if w == 0 {
-                    break
-                }
+                if w == 0 { break }
                 off += w
                 frames[fn_cnt] = SentFrame(kind: SentKind.Stream(
                     id,
@@ -1068,46 +1000,34 @@ Streams.OnLost(mut self, a: &Alloc, f: &SentFrame) {
 // (queued data, EOF, reset, or missing stream). O(1).
 Streams.IsReadable(&self, id: i64): bool {
     entry := self.map.Get(&id) else return true
-    if !entry.has_recv {
-        return true
-    }
-    if entry.recv.contig.len > 0 {
-        return true
-    }
+    if !entry.has_recv { return true }
+    if entry.recv.contig.len > 0 { return true }
     return entry.recv.state == RecvState.DataRecvd || entry.recv.state == RecvState.DataRead ||
         entry.recv.state == RecvState.ResetRecvd || entry.recv.state == RecvState.ResetRead
 }
 
 // Reports whether a peer-initiated stream of direction uni is queued for Accept. O(1).
 Streams.HasAccept(&self, uni: bool): bool {
-    if uni {
-        return self.accept_uni.Len() > 0
-    }
+    if uni { return self.accept_uni.Len() > 0 }
     return self.accept_bidi.Len() > 0
 }
 
 // Reports whether stream id can accept a buffered write or would immediately fail. O(1).
 Streams.CanWriteNow(&self, id: i64, max_buf: u64): bool {
     entry := self.map.Get(&id) else return true
-    if !entry.has_send {
-        return true
-    }
+    if !entry.has_send { return true }
     if entry.send.state == SendState.ResetSent || entry.send.state == SendState.ResetRecvd ||
         entry.send.fin_set || entry.send.state == SendState.DataSent || entry.send.state == SendState.DataRecvd {
         return true
     }
     queued := entry.send.write_offset - entry.send.send_offset
-    if queued >= max_buf {
-        return false
-    }
+    if queued >= max_buf { return false }
     return entry.send.TxAvail() > 0 && self.conn_flow.TxAvail() > 0 || queued == 0
 }
 
 // Reports whether a locally initiated stream of direction uni can be opened now. O(1).
 Streams.CanOpen(&self, uni: bool): bool {
-    if !uni {
-        return self.next_local_bidi_seq < self.limits.peer_max_streams_bidi
-    }
+    if !uni { return self.next_local_bidi_seq < self.limits.peer_max_streams_bidi }
     return self.next_local_uni_seq < self.limits.peer_max_streams_uni
 }
 
@@ -1124,9 +1044,7 @@ Streams.OpenLimits(&self): (bidi: i64, uni: i64) {
 
 // Reports whether any stream or flow-control frame is ready to be emitted by Next.
 Streams.HasPending(&self): bool {
-    if self.conn_flow.rx_credit.Owed().IsSome() || self.conn_flow.blocked_pending {
-        return true
-    }
+    if self.conn_flow.rx_credit.Owed().IsSome() || self.conn_flow.blocked_pending { return true }
     if self.max_streams_bidi_pending || self.max_streams_uni_pending ||
         self.streams_blocked_bidi_pending || self.streams_blocked_uni_pending {
         return true
@@ -1135,46 +1053,32 @@ Streams.HasPending(&self): bool {
     for i in 0..self.active_ids.Len() {
         id := self.active_ids[i]
         entry := self.map.Get(&id).Must()
-        if entry.has_send && entry.send.reset_pending {
-            return true
-        }
-        if entry.has_recv && entry.recv.stop_pending {
-            return true
-        }
+        if entry.has_send && entry.send.reset_pending { return true }
+        if entry.has_recv && entry.recv.stop_pending { return true }
         if entry.has_recv && entry.recv.CanSendMaxStreamData() && entry.recv.credit.Owed().IsSome() {
             return true
         }
         if entry.has_send && entry.send.state != SendState.ResetSent &&
             entry.send.state != SendState.ResetRecvd && entry.send.state != SendState.DataRecvd {
-            if entry.send.lost_ranges.Len() > 0 || entry.send.fin_lost {
-                return true
-            }
+            if entry.send.lost_ranges.Len() > 0 || entry.send.fin_lost { return true }
             unsent := entry.send.write_offset - entry.send.send_offset
             need_fin := entry.send.fin_set && !entry.send.fin_sent
-            if need_fin && unsent == 0 {
-                return true
-            }
+            if need_fin && unsent == 0 { return true }
             if unsent > 0 {
                 s_avail := entry.send.TxAvail()
-                if s_avail > 0 && c_avail > 0 {
-                    return true
-                }
+                if s_avail > 0 && c_avail > 0 { return true }
                 if s_avail == 0 {
                     need_sb := match entry.send.blocked_sent_at {
                         none { true }
                         some(prev) { prev != entry.send.tx_max_stream_data }
                     }
-                    if need_sb || entry.send.blocked_pending {
-                        return true
-                    }
+                    if need_sb || entry.send.blocked_pending { return true }
                 } else {
                     need_db := match self.conn_flow.blocked_sent_at {
                         none { true }
                         some(prev) { prev != self.conn_flow.tx_max_data }
                     }
-                    if need_db || self.conn_flow.blocked_pending {
-                        return true
-                    }
+                    if need_db || self.conn_flow.blocked_pending { return true }
                 }
             }
         }

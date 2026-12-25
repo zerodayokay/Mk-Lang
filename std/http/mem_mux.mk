@@ -29,9 +29,7 @@ AllocMuxBox(a: &Alloc, b: Box[h2.Conn]): OutOfMemory!*Box[h2.Conn] {
     sz := SizeOf[Box[h2.Conn]]()
     unsafe "sz bytes with Box[h2.Conn] alignment is freshly allocated from a and initialized by moving b into it; on OOM, b stays with caller" {
         raw_p := a.Bytes(sz, AlignOf[Box[h2.Conn]]())
-        if raw.IsNull(raw_p) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(raw_p) { fail OutOfMemory }
         p := raw.PtrCast[u8, Box[h2.Conn]](raw_p)
         raw.Write(p, b)
         return p

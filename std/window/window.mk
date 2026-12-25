@@ -27,9 +27,7 @@ export linear struct Window {
 /// (events × 32 bytes) and the shared record from the process heap, which
 /// the window thread frees once it and the last Surface are done.
 export Open(io: Io, o: WindowOptions): Error!Window {
-    if !WindowSupported() || !core.IsNative(io) {
-        fail Unsupported
-    }
+    if !WindowSupported() || !core.IsNative(io) { fail Unsupported }
     return try OpenWindow(io, o)
 }
 
@@ -39,13 +37,9 @@ export Open(io: Io, o: WindowOptions): Error!Window {
 /// not destroyed. Never waits, never fails. O(1).
 export Window.Close(self) {
     Window(rec: cell) := self
-    if !WindowSupported() {
-        return
-    }
+    if !WindowSupported() { return }
     addr := cell.Load()
-    if addr == 0 {
-        return
-    }
+    if addr == 0 { return }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         r := raw.FromAddr[WindowRec](addr)
         prev := (*r).alive_claims.FetchSub(1, atomic.AcqRel)
@@ -64,9 +58,7 @@ export Window.Close(self) {
 /// O(1); frees the previous IME text, allocates nothing.
 export Window.Poll(mut self): ?Event from self {
     addr := self.rec.Load()
-    if addr == 0 || !WindowSupported() {
-        return none
-    }
+    if addr == 0 || !WindowSupported() { return none }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         r := raw.FromAddr[WindowRec](addr)
         if ev := (*r).ring.RingPop() {
@@ -83,17 +75,11 @@ export Window.Poll(mut self): ?Event from self {
 /// Errors: Closed, Canceled (repeatable: nothing taken). Suspends on a
 /// Waker.
 export Window.Next(mut self, io: Io): Error!Event from self {
-    if !WindowSupported() {
-        fail Unsupported
-    }
+    if !WindowSupported() { fail Unsupported }
     for {
         addr := self.rec.Load()
-        if addr == 0 {
-            fail Closed
-        }
-        if ev := self.Poll() {
-            return ev
-        }
+        if addr == 0 { fail Closed }
+        if ev := self.Poll() { return ev }
         unsafe "addr points to a live WindowRec pinned by Window's ref" {
             r := raw.FromAddr[WindowRec](addr)
             (*r).event_waker.Wait(io) else fail Canceled
@@ -103,19 +89,13 @@ export Window.Next(mut self, io: Io): Error!Event from self {
 
 /// Waits until an event is queued, taking none. Errors: Closed, Canceled.
 export Window.Wait(&self, io: Io): Error!void {
-    if !WindowSupported() {
-        fail Unsupported
-    }
+    if !WindowSupported() { fail Unsupported }
     for {
         addr := self.rec.Load()
-        if addr == 0 {
-            fail Closed
-        }
+        if addr == 0 { fail Closed }
         unsafe "addr points to a live WindowRec pinned by Window's ref" {
             r := raw.FromAddr[WindowRec](addr)
-            if (*r).ring.RingLen() > 0 {
-                return
-            }
+            if (*r).ring.RingLen() > 0 { return }
             (*r).event_waker.Wait(io) else fail Canceled
         }
     }
@@ -124,9 +104,7 @@ export Window.Wait(&self, io: Io): Error!void {
 /// The client size the thread last saw, in physical pixels. O(1).
 export Window.Size(&self): (width: int, height: int) {
     addr := self.rec.Load()
-    if addr == 0 || !WindowSupported() {
-        return (width: 0, height: 0)
-    }
+    if addr == 0 || !WindowSupported() { return (width: 0, height: 0) }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         r := raw.FromAddr[WindowRec](addr)
         return (width: (*r).width.Load(atomic.Acquire), height: (*r).height.Load(atomic.Acquire))
@@ -136,9 +114,7 @@ export Window.Size(&self): (width: int, height: int) {
 /// Physical pixels per logical pixel: 1.0 at 96 dpi. O(1).
 export Window.Scale(&self): f32 {
     addr := self.rec.Load()
-    if addr == 0 || !WindowSupported() {
-        return 1.0
-    }
+    if addr == 0 || !WindowSupported() { return 1.0 }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         r := raw.FromAddr[WindowRec](addr)
         return f32.FromBits((*r).scale_bits.Load(atomic.Acquire))
@@ -148,9 +124,7 @@ export Window.Scale(&self): f32 {
 /// Whether a close was requested and not yet seen as an event. O(1).
 export Window.CloseRequested(&self): bool {
     addr := self.rec.Load()
-    if addr == 0 || !WindowSupported() {
-        return false
-    }
+    if addr == 0 || !WindowSupported() { return false }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         r := raw.FromAddr[WindowRec](addr)
         return (*r).close_requested.Load(atomic.Acquire) != 0
@@ -161,9 +135,7 @@ export Window.CloseRequested(&self): bool {
 /// the state to resynchronise from after Dropped. O(1): nine atomic loads.
 export Window.Held(&self): InputState {
     addr := self.rec.Load()
-    if addr == 0 || !WindowSupported() {
-        return InputState.New()
-    }
+    if addr == 0 || !WindowSupported() { return InputState.New() }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         r := raw.FromAddr[WindowRec](addr)
         k0 := (*r).held_keys[0].Load(atomic.Acquire)
@@ -178,13 +150,9 @@ export Window.Held(&self): InputState {
 /// Sets the title; the thread applies the newest value. Errors: Closed.
 /// Never waits; copies title into the shared record (at most 255 bytes).
 export Window.SetTitle(&self, title: str): Error!void {
-    if !WindowSupported() {
-        fail Unsupported
-    }
+    if !WindowSupported() { fail Unsupported }
     addr := self.rec.Load()
-    if addr == 0 {
-        fail Closed
-    }
+    if addr == 0 { fail Closed }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         (*raw.FromAddr[WindowRec](addr)).setters.SetTitle(title)
     }
@@ -193,13 +161,9 @@ export Window.SetTitle(&self, title: str): Error!void {
 
 /// Sets the client size in physical pixels. Errors: Closed. Never waits.
 export Window.SetSize(&self, width: int, height: int): Error!void {
-    if !WindowSupported() {
-        fail Unsupported
-    }
+    if !WindowSupported() { fail Unsupported }
     addr := self.rec.Load()
-    if addr == 0 {
-        fail Closed
-    }
+    if addr == 0 { fail Closed }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         (*raw.FromAddr[WindowRec](addr)).setters.SetSize(width, height)
     }
@@ -208,13 +172,9 @@ export Window.SetSize(&self, width: int, height: int): Error!void {
 
 /// Enters or leaves borderless fullscreen. Errors: Closed. Never waits.
 export Window.SetFullscreen(&self, f: Fullscreen): Error!void {
-    if !WindowSupported() {
-        fail Unsupported
-    }
+    if !WindowSupported() { fail Unsupported }
     addr := self.rec.Load()
-    if addr == 0 {
-        fail Closed
-    }
+    if addr == 0 { fail Closed }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         (*raw.FromAddr[WindowRec](addr)).setters.SetFullscreen(f)
     }
@@ -223,13 +183,9 @@ export Window.SetFullscreen(&self, f: Fullscreen): Error!void {
 
 /// Sets the cursor shape. Errors: Closed. Never waits.
 export Window.SetCursor(&self, c: Cursor): Error!void {
-    if !WindowSupported() {
-        fail Unsupported
-    }
+    if !WindowSupported() { fail Unsupported }
     addr := self.rec.Load()
-    if addr == 0 {
-        fail Closed
-    }
+    if addr == 0 { fail Closed }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         (*raw.FromAddr[WindowRec](addr)).setters.SetCursor(c)
     }
@@ -238,13 +194,9 @@ export Window.SetCursor(&self, c: Cursor): Error!void {
 
 /// Shows or hides the cursor over the client area. Errors: Closed.
 export Window.SetCursorMode(&self, m: CursorMode): Error!void {
-    if !WindowSupported() {
-        fail Unsupported
-    }
+    if !WindowSupported() { fail Unsupported }
     addr := self.rec.Load()
-    if addr == 0 {
-        fail Closed
-    }
+    if addr == 0 { fail Closed }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         (*raw.FromAddr[WindowRec](addr)).setters.SetCursorMode(m)
     }
@@ -254,13 +206,9 @@ export Window.SetCursorMode(&self, m: CursorMode): Error!void {
 /// Shows the window, with the focus if WindowOptions.focus says so, or hides
 /// it. Errors: Closed. Never waits.
 export Window.Show(&self, visible: bool): Error!void {
-    if !WindowSupported() {
-        fail Unsupported
-    }
+    if !WindowSupported() { fail Unsupported }
     addr := self.rec.Load()
-    if addr == 0 {
-        fail Closed
-    }
+    if addr == 0 { fail Closed }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         (*raw.FromAddr[WindowRec](addr)).setters.SetVisible(visible)
     }
@@ -270,13 +218,9 @@ export Window.Show(&self, visible: bool): Error!void {
 /// Sets the IME cursor/candidate rectangle in client physical pixels. Errors:
 /// Unsupported, Closed. Never waits; coalesced on the window thread.
 export Window.SetImeRect(&self, x: int, y: int, width: int, height: int): Error!void {
-    if !WindowSupported() {
-        fail Unsupported
-    }
+    if !WindowSupported() { fail Unsupported }
     addr := self.rec.Load()
-    if addr == 0 {
-        fail Closed
-    }
+    if addr == 0 { fail Closed }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         (*raw.FromAddr[WindowRec](addr)).setters.SetImeRect(x, y, width, height)
     }
@@ -286,14 +230,10 @@ export Window.SetImeRect(&self, x: int, y: int, width: int, height: int): Error!
 /// Reads UTF-8 text from the OS clipboard into a, returning "" when empty or
 /// non-text. Errors: Unsupported, Closed, OutOfMemory, Canceled, Os(code).
 export Window.GetClipboard(&self, a: &Alloc, io: Io): Error!str from a {
-    if !WindowSupported() || !core.IsNative(io) {
-        fail Unsupported
-    }
+    if !WindowSupported() || !core.IsNative(io) { fail Unsupported }
     try io.Sleep(time.Millis(0))
     addr := self.rec.Load()
-    if addr == 0 {
-        fail Closed
-    }
+    if addr == 0 { fail Closed }
     pkt_addr := try NewRpcPacket(addr, RpcGetClipboard, "")
     try WaitRpcPacket(pkt_addr, io)
     defer ReleaseRpcPacket(pkt_addr)
@@ -301,13 +241,9 @@ export Window.GetClipboard(&self, a: &Alloc, io: Io): Error!str from a {
         p := raw.FromAddr[RpcPacket](pkt_addr)
         try MapRpcError((*p).err_kind, (*p).os_code)
         n := (*p).out_len
-        if n <= 0 || raw.IsNull((*p).out_ptr) {
-            return ""
-        }
+        if n <= 0 || raw.IsNull((*p).out_ptr) { return "" }
         out_p := a.Bytes(n, 1)
-        if raw.IsNull(out_p) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(out_p) { fail OutOfMemory }
         src := raw.Slice((*p).out_ptr, n)
         dst := raw.SliceMut(out_p, n)
         for i in 0..n {
@@ -320,14 +256,10 @@ export Window.GetClipboard(&self, a: &Alloc, io: Io): Error!str from a {
 /// Writes UTF-8 text to the OS clipboard. Errors: Unsupported, Closed,
 /// OutOfMemory, Canceled, Os(code).
 export Window.SetClipboard(&self, io: Io, text: str): Error!void {
-    if !WindowSupported() || !core.IsNative(io) {
-        fail Unsupported
-    }
+    if !WindowSupported() || !core.IsNative(io) { fail Unsupported }
     try io.Sleep(time.Millis(0))
     addr := self.rec.Load()
-    if addr == 0 {
-        fail Closed
-    }
+    if addr == 0 { fail Closed }
     pkt_addr := try NewRpcPacket(addr, RpcSetClipboard, text)
     try WaitRpcPacket(pkt_addr, io)
     defer ReleaseRpcPacket(pkt_addr)
@@ -341,14 +273,10 @@ export Window.SetClipboard(&self, io: Io, text: str): Error!void {
 /// the monitor hosting the window. Errors: Unsupported, Closed, OutOfMemory,
 /// Canceled, Os(code).
 export Window.MonitorInfo(&self, io: Io): Error!MonitorInfo {
-    if !WindowSupported() || !core.IsNative(io) {
-        fail Unsupported
-    }
+    if !WindowSupported() || !core.IsNative(io) { fail Unsupported }
     try io.Sleep(time.Millis(0))
     addr := self.rec.Load()
-    if addr == 0 {
-        fail Closed
-    }
+    if addr == 0 { fail Closed }
     pkt_addr := try NewRpcPacket(addr, RpcMonitorInfo, "")
     try WaitRpcPacket(pkt_addr, io)
     defer ReleaseRpcPacket(pkt_addr)

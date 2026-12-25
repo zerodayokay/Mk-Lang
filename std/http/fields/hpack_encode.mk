@@ -69,9 +69,7 @@ export Encoder.TableLen(&self): int {
 /// evicted); allocates nothing.
 export Encoder.SetMaxTableSize(mut self, size: int) {
     c := if size < 0 { 0 } else if size > self.table.max { self.table.max } else { size }
-    if c == self.table.cap && !self.pending {
-        return
-    }
+    if c == self.table.cap && !self.pending { return }
     self.low = if self.pending && self.low < c { self.low } else { c }
     self.pending = true
     self.table.SetCap(c)
@@ -111,9 +109,7 @@ export Encoder.FieldBound(&self, name: []u8, value: []u8): int {
 /// nothing.
 export Encoder.Encode[F: Field](mut self, out: mut []u8, list: []F): TooSmall!int {
     need := self.Bound(list)
-    if out.Len() < need {
-        fail TooSmall(need)
-    }
+    if out.Len() < need { fail TooSmall(need) }
     // Bound covers the updates and every field in its longest form, so no
     // step below can find out short.
     var o := self.Start(out).Must()
@@ -140,9 +136,7 @@ export Encoder.BlockBound(&self, b: &FieldBlock): int {
 /// nothing and changes nothing. O(Σ name + value); allocates nothing.
 export Encoder.EncodeBlock(mut self, out: mut []u8, b: &FieldBlock): TooSmall!int {
     need := self.BlockBound(b)
-    if out.Len() < need {
-        fail TooSmall(need)
-    }
+    if out.Len() < need { fail TooSmall(need) }
     // BlockBound covers every step, as Bound does for Encode.
     var o := self.Start(out).Must()
     for f in b.Iter() {
@@ -156,15 +150,11 @@ export Encoder.EncodeBlock(mut self, out: mut []u8, b: &FieldBlock): TooSmall!in
 /// every block built with Write. Fails with TooSmall(need) when out is too
 /// short, and then changes nothing. O(1); allocates nothing.
 export Encoder.Start(mut self, out: mut []u8): TooSmall!int {
-    if !self.pending {
-        return 0
-    }
+    if !self.pending { return 0 }
     c := self.table.cap
     two := self.low < c
     need := if two { IntLen(self.low, 5) + IntLen(c, 5) } else { IntLen(c, 5) }
-    if out.Len() < need {
-        fail TooSmall(need)
-    }
+    if out.Len() < need { fail TooSmall(need) }
     var o := 0
     if two {
         o = PutInt(out, self.low, 5, 0x20)
@@ -180,9 +170,7 @@ export Encoder.Start(mut self, out: mut []u8): TooSmall!int {
 /// short, and then changes nothing. O(name + value); allocates nothing.
 export Encoder.Write(mut self, out: mut []u8, name: []u8, value: []u8, mode: Mode): TooSmall!int {
     (index: sidx, exact) := StaticFind(name, value)
-    if exact && mode != Mode.Never {
-        return try Indexed(out, sidx)
-    }
+    if exact && mode != Mode.Never { return try Indexed(out, sidx) }
     nh := Fnv(FnvBasis, name)
     // The pair slot is read for an index and written on insertion; a
     // never-indexed field does neither.
@@ -195,10 +183,8 @@ export Encoder.Write(mut self, out: mut []u8, name: []u8, value: []u8, mode: Mod
     }
     nslot := int(nh & (CacheSlots - 1))
     var nidx := sidx
-    if nidx == 0 {
-        if abs := self.Cached(self.names[nslot], name, value, false) {
-            nidx = self.Index(abs)
-        }
+    if nidx == 0, abs := self.Cached(self.names[nslot], name, value, false) {
+        nidx = self.Index(abs)
     }
     insert := mode == Mode.Index && EntrySize(name.Len(), value.Len()) <= self.table.cap / 2
     (p, flags) := match mode {
@@ -211,9 +197,7 @@ export Encoder.Write(mut self, out: mut []u8, name: []u8, value: []u8, mode: Mod
     nc := if nidx == 0 { StrCost(name, 7, self.huffman) } else { (len: 0, huff: false, data: 0) }
     vc := StrCost(value, 7, self.huffman)
     need := IntLen(nidx, p) + nc.len + vc.len
-    if out.Len() < need {
-        fail TooSmall(need)
-    }
+    if out.Len() < need { fail TooSmall(need) }
     var o := PutInt(out, nidx, p, flags)
     if nidx == 0 {
         o += PutStr(mut out[o..], name, 7, 0, nc)
@@ -233,12 +217,8 @@ export Encoder.Write(mut self, out: mut []u8, name: []u8, value: []u8, mode: Mod
 // both is set).
 Encoder.Cached(&self, slot: int, name: []u8, value: []u8, both: bool): ?int {
     abs := slot - 1
-    if slot == 0 || !self.table.Has(abs) || !self.table.NameIs(abs, name) {
-        return none
-    }
-    if both && !self.table.ValueIs(abs, value) {
-        return none
-    }
+    if slot == 0 || !self.table.Has(abs) || !self.table.NameIs(abs, name) { return none }
+    if both && !self.table.ValueIs(abs, value) { return none }
     return some(abs)
 }
 
@@ -251,9 +231,7 @@ Encoder.Index(&self, abs: int): int {
 // Indexed writes an indexed field (6.1) of index into out.
 Indexed(out: mut []u8, index: int): TooSmall!int {
     need := IntLen(index, 7)
-    if out.Len() < need {
-        fail TooSmall(need)
-    }
+    if out.Len() < need { fail TooSmall(need) }
     return PutInt(out, index, 7, 0x80)
 }
 

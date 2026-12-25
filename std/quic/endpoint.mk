@@ -45,9 +45,7 @@ EmptyConnSlot(gen_: u32): ConnSlot {
 // Records a CID on the slot so post-abandon closing cleanup can unregister all of them.
 ConnSlot.TrackCid(mut self, cid: &Cid) {
     for i in 0..self.cid_len {
-        if CidEqual(&self.cids[i], cid) {
-            return
-        }
+        if CidEqual(&self.cids[i], cid) { return }
     }
     if self.cid_len < 16 {
         self.cids[self.cid_len] = *cid
@@ -249,9 +247,7 @@ EndpointShared.IssueSpareCids(&self, io: Io, e: mut Engine) {
     cap_lim := if e.cids.peer_active_limit < OurActiveCidLimit { Cast[int](e.cids.peer_active_limit) } else { Cast[int](OurActiveCidLimit) }
     for e.cids.ActiveLocalCount() < cap_lim && e.cids.local_total_issued < MaxIssuedCids {
         cand := RandomLocalCid(nc) else break
-        if e.cids.HasLocalCid(&cand) {
-            continue
-        }
+        if e.cids.HasLocalCid(&cand) { continue }
         var g := self.st.Lock(nc).Must()
         s := g.Mut()
         // Never collide with any live or closing CID on this endpoint.
@@ -361,13 +357,9 @@ SweepClosingLocked(s: mut EndpointState, a: &Alloc, now: time.Instant) {
 // the handshake limit. The caller abandons it after unlocking st: QConn's
 // MuxAbandon locks st itself, and it is what lowers half_open. O(queue).
 PopExpiredAcceptLocked(s: mut EndpointState, now: time.Instant): ?QueuedConn {
-    if s.accept_q.Len() == 0 {
-        return none
-    }
+    if s.accept_q.Len() == 0 { return none }
     age := now.Since(s.accept_q[0].created_at)
-    if age.Nanos() < s.hs_limit.Nanos() {
-        return none
-    }
+    if age.Nanos() < s.hs_limit.Nanos() { return none }
     AcceptEntry(conn, ..) := s.accept_q.Remove(0)
     return some(conn)
 }
@@ -447,9 +439,7 @@ PushToSlotLocked(
     from: net.Addr,
 ): bool {
     items := s.slots.ItemsMut()
-    if items[idx].len >= ConnInboxQuota {
-        return false
-    }
+    if items[idx].len >= ConnInboxQuota { return false }
     pidx := s.pool.AllocSlot(a) else return false
     WritePoolSlot(s.pool.SlotMut(pidx), dgram, from)
     items[idx].ring[items[idx].tail] = pidx
@@ -540,11 +530,9 @@ EndpointShared.DispatchLocked(
                             (mut reply_buf[0..cl]).CopyFrom(items[hit.idx].close_pkt[0..cl])
                             reply_len = cl
                         }
-                    } else if items[hit.idx].alive {
-                        if PushToSlotLocked(s, a, hit.idx, dgram, from) {
-                            wake_slot = hit.idx
-                            wake_slots_n = s.slots.Len()
-                        }
+                    } else if items[hit.idx].alive && PushToSlotLocked(s, a, hit.idx, dgram, from) {
+                        wake_slot = hit.idx
+                        wake_slots_n = s.slots.Len()
                     }
                 }
             } else if dgram.Len() > MinShortPacketLen && hdr.dcid.n == LocalCidLen {
@@ -1083,9 +1071,7 @@ Endpoint.EpAccept(&self, h: &Heap, io: Io): net.Error!net.Mux from h {
             sb := core.SealedBox.Fill[QConn](b, qc)
             return net.Mux.Of[QConn](h, sb)
         }
-        if closed {
-            fail Closed
-        }
+        if closed { fail Closed }
         if !swept {
             try ep_ref.accept_notify.Wait(io)
         }

@@ -65,13 +65,9 @@ KeyIs(v: &encoding.DerValue, tag: u32): bool {
 
 // KeySame reports whether b holds the bytes of want (public data).
 KeySame(b: []u8, want: []u8): bool {
-    if b.Len() != want.Len() {
-        return false
-    }
+    if b.Len() != want.Len() { return false }
     for i in 0..b.Len() {
-        if b[i] != want[i] {
-            return false
-        }
+        if b[i] != want[i] { return false }
     }
     return true
 }
@@ -82,44 +78,28 @@ KeySame(b: []u8, want: []u8): bool {
 // an algorithm or curve std.crypto does not take, or RSA's parameters not
 // NULL, or Ed25519's present.
 KeyAlgorithm(v: &encoding.DerValue): Error!(kind: int, curve: int) {
-    if !KeyIs(v, 16) {
-        fail BadEncoding
-    }
+    if !KeyIs(v, 16) { fail BadEncoding }
     var it := v.Children()
     n1 := it.Next() else fail BadEncoding
     oid := n1 else fail BadEncoding
-    if !KeyIs(&oid, 6) {
-        fail BadEncoding
-    }
+    if !KeyIs(&oid, 6) { fail BadEncoding }
     n2 := it.Next() else fail BadEncoding
     n3 := it.Next() else fail BadEncoding
-    if n3.IsSome() {
-        fail BadEncoding
-    }
+    if n3.IsSome() { fail BadEncoding }
     if KeySame(oid.content, &OidEcPublicKey) {
         p := n2 else fail BadKey
-        if !KeyIs(&p, 6) {
-            fail BadKey
-        }
-        if KeySame(p.content, &OidP256) {
-            return (kind: 0, curve: 0)
-        }
-        if KeySame(p.content, &OidP384) {
-            return (kind: 0, curve: 1)
-        }
+        if !KeyIs(&p, 6) { fail BadKey }
+        if KeySame(p.content, &OidP256) { return (kind: 0, curve: 0) }
+        if KeySame(p.content, &OidP384) { return (kind: 0, curve: 1) }
         fail BadKey
     }
     if KeySame(oid.content, &OidRsa) {
         p := n2 else fail BadKey
-        if !KeyIs(&p, 5) || p.content.Len() != 0 {
-            fail BadKey
-        }
+        if !KeyIs(&p, 5) || p.content.Len() != 0 { fail BadKey }
         return (kind: 1, curve: 0)
     }
     if KeySame(oid.content, &OidEd25519) {
-        if n2.IsSome() {
-            fail BadKey
-        }
+        if n2.IsSome() { fail BadKey }
         return (kind: 2, curve: 0)
     }
     fail BadKey
@@ -129,38 +109,26 @@ KeyAlgorithm(v: &encoding.DerValue): Error!(kind: int, curve: int) {
 // byte DER puts before a set top bit. Fails with BadEncoding when v is
 // not an INTEGER or is negative.
 KeyUint(v: &encoding.DerValue): Error![]u8 from v.content {
-    if !KeyIs(v, 2) {
-        fail BadEncoding
-    }
+    if !KeyIs(v, 2) { fail BadEncoding }
     b := v.Integer() else fail BadEncoding
-    if b[0] >= 0x80 {
-        fail BadEncoding
-    }
-    if b.Len() > 1 && b[0] == 0 {
-        return b[1..b.Len()]
-    }
+    if b[0] >= 0x80 { fail BadEncoding }
+    if b.Len() > 1 && b[0] == 0 { return b[1..b.Len()] }
     return b
 }
 
 // KeyRsa is the PKCS#1 RSAPublicKey v, SEQUENCE { modulus, exponent }.
 KeyRsa(v: &encoding.DerValue): Error!RsaPublic from v.content {
-    if !KeyIs(v, 16) {
-        fail BadEncoding
-    }
+    if !KeyIs(v, 16) { fail BadEncoding }
     var it := v.Children()
     n1 := it.Next() else fail BadEncoding
     nv := n1 else fail BadEncoding
     n2 := it.Next() else fail BadEncoding
     ev := n2 else fail BadEncoding
     n3 := it.Next() else fail BadEncoding
-    if n3.IsSome() {
-        fail BadEncoding
-    }
+    if n3.IsSome() { fail BadEncoding }
     n := try KeyUint(&nv)
     e := try KeyUint(&ev)
-    if e.Len() > 8 {
-        fail BadKey
-    }
+    if e.Len() > 8 { fail BadKey }
     var x: u64 = 0
     for i in 0..e.Len() {
         x = (x << 8) | u64(e[i])
@@ -171,9 +139,7 @@ KeyRsa(v: &encoding.DerValue): Error!RsaPublic from v.content {
 // KeyBits is a BIT STRING's whole bytes: BadEncoding when v is not a BIT
 // STRING or has unused bits.
 KeyBits(v: &encoding.DerValue): Error![]u8 from v.content {
-    if !KeyIs(v, 3) || v.content.Len() == 0 || v.content[0] != 0 {
-        fail BadEncoding
-    }
+    if !KeyIs(v, 3) || v.content.Len() == 0 || v.content[0] != 0 { fail BadEncoding }
     return v.content[1..v.content.Len()]
 }
 
@@ -186,45 +152,31 @@ KeyBits(v: &encoding.DerValue): Error![]u8 from v.content {
 /// input. O(der) plus one point check; allocates nothing.
 export ParsePublicKey(der: []u8): Error!PublicKey from der {
     t := encoding.DerRead(der) else fail BadEncoding
-    if t.rest.Len() != 0 || !KeyIs(&t.value, 16) {
-        fail BadEncoding
-    }
+    if t.rest.Len() != 0 || !KeyIs(&t.value, 16) { fail BadEncoding }
     var it := t.value.Children()
     n1 := it.Next() else fail BadEncoding
     first := n1 else fail BadEncoding
-    if KeyIs(&first, 2) {
-        return PublicKey.Rsa(key: try KeyRsa(&t.value))
-    }
+    if KeyIs(&first, 2) { return PublicKey.Rsa(key: try KeyRsa(&t.value)) }
     n2 := it.Next() else fail BadEncoding
     bits := n2 else fail BadEncoding
     n3 := it.Next() else fail BadEncoding
-    if n3.IsSome() {
-        fail BadEncoding
-    }
+    if n3.IsSome() { fail BadEncoding }
     alg := try KeyAlgorithm(&first)
     key := try KeyBits(&bits)
     if alg.kind == 0 {
         if alg.curve == 0 {
-            if P256PtFromBytes(key).IsNone() {
-                fail BadKey
-            }
+            if P256PtFromBytes(key).IsNone() { fail BadKey }
             return PublicKey.Ec(curve: Curve.P256, point: key)
         }
-        if P384PtFromBytes(key).IsNone() {
-            fail BadKey
-        }
+        if P384PtFromBytes(key).IsNone() { fail BadKey }
         return PublicKey.Ec(curve: Curve.P384, point: key)
     }
     if alg.kind == 1 {
         r := encoding.DerRead(key) else fail BadEncoding
-        if r.rest.Len() != 0 {
-            fail BadEncoding
-        }
+        if r.rest.Len() != 0 { fail BadEncoding }
         return PublicKey.Rsa(key: try KeyRsa(&r.value))
     }
-    if key.Len() != 32 {
-        fail BadEncoding
-    }
+    if key.Len() != 32 { fail BadEncoding }
     var k: [32]u8 = [0; 32]
     (mut k[..]).CopyFrom(key)
     return PublicKey.Ed25519(key: k)
@@ -240,21 +192,15 @@ export ParsePublicKey(der: []u8): Error!PublicKey from der {
 // neither. The padding is OR-ed into one byte and
 // tested once, so no branch reads the scalar.
 KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
-    if !KeyIs(v, 16) {
-        fail BadEncoding
-    }
+    if !KeyIs(v, 16) { fail BadEncoding }
     var it := v.Children()
     n1 := it.Next() else fail BadEncoding
     ver := n1 else fail BadEncoding
     vb := try KeyUint(&ver)
-    if vb.Len() != 1 || vb[0] != 1 {
-        fail BadEncoding
-    }
+    if vb.Len() != 1 || vb[0] != 1 { fail BadEncoding }
     n2 := it.Next() else fail BadEncoding
     oct := n2 else fail BadEncoding
-    if !KeyIs(&oct, 4) {
-        fail BadEncoding
-    }
+    if !KeyIs(&oct, 4) { fail BadEncoding }
     var c := curve
     var last: u32 = 0
     var more := true
@@ -264,25 +210,19 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
             more = false
             continue
         }
-        if x.class != 2 || !x.constructed || x.tag < last || x.tag > 1 {
-            fail BadEncoding
-        }
+        if x.class != 2 || !x.constructed || x.tag < last || x.tag > 1 { fail BadEncoding }
         last = x.tag + 1
         if x.tag == 0 {
             var pi := x.Children()
             pn := pi.Next() else fail BadEncoding
             p := pn else fail BadEncoding
             pr := pi.Next() else fail BadEncoding
-            if pr.IsSome() || !KeyIs(&p, 6) {
-                fail BadEncoding
-            }
+            if pr.IsSome() || !KeyIs(&p, 6) { fail BadEncoding }
             named := if KeySame(
                 p.content,
                 &OidP256,
             ) { 0 } else if KeySame(p.content, &OidP384) { 1 } else { 2 }
-            if named == 2 || (c >= 0 && c != named) {
-                fail BadKey
-            }
+            if named == 2 || (c >= 0 && c != named) { fail BadKey }
             c = named
         } else {
             // [1] holds the public key's BIT STRING, read for its form only:
@@ -291,9 +231,7 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
             kn := ki.Next() else fail BadEncoding
             k := kn else fail BadEncoding
             kr := ki.Next() else fail BadEncoding
-            if kr.IsSome() {
-                fail BadEncoding
-            }
+            if kr.IsSome() { fail BadEncoding }
             _ = try KeyBits(&k)
         }
     }
@@ -308,9 +246,7 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
         for i in 0..lead {
             pad = pad | d[i]
         }
-        if pad != 0 {
-            fail BadEncoding
-        }
+        if pad != 0 { fail BadEncoding }
         d = d[lead..d.Len()]
     }
     var b: [32]u8 = [0; 32]
@@ -337,9 +273,7 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
 /// be wiped after. Never panics on input. O(der); allocates nothing.
 export ParsePrivateKey(der: []u8): Error!PrivateKey {
     t := encoding.DerRead(der) else fail BadEncoding
-    if t.rest.Len() != 0 || !KeyIs(&t.value, 16) {
-        fail BadEncoding
-    }
+    if t.rest.Len() != 0 || !KeyIs(&t.value, 16) { fail BadEncoding }
     var it := t.value.Children()
     n1 := it.Next() else fail BadEncoding
     first := n1 else fail BadEncoding
@@ -347,22 +281,14 @@ export ParsePrivateKey(der: []u8): Error!PrivateKey {
     second := n2 else fail BadEncoding
     // EncryptedPrivateKeyInfo (RFC 5208 6): SEQUENCE { algorithm, OCTET
     // STRING }.
-    if KeyIs(&first, 16) && KeyIs(&second, 4) {
-        fail Encrypted
-    }
+    if KeyIs(&first, 16) && KeyIs(&second, 4) { fail Encrypted }
     // SEC 1: version 1 then the scalar's OCTET STRING.
-    if KeyIs(&second, 4) {
-        return PrivateKey.Ec(secret: try KeyEc(&t.value, -1))
-    }
+    if KeyIs(&second, 4) { return PrivateKey.Ec(secret: try KeyEc(&t.value, -1)) }
     ver := try KeyUint(&first)
-    if ver.Len() != 1 || ver[0] > 1 {
-        fail BadEncoding
-    }
+    if ver.Len() != 1 || ver[0] > 1 { fail BadEncoding }
     n3 := it.Next() else fail BadEncoding
     inner := n3 else fail BadEncoding
-    if !KeyIs(&inner, 4) {
-        fail BadEncoding
-    }
+    if !KeyIs(&inner, 4) { fail BadEncoding }
     // [0] attributes and [1] publicKey (RFC 5958 2) may follow, in order.
     var last: u32 = 0
     var more := true
@@ -382,20 +308,12 @@ export ParsePrivateKey(der: []u8): Error!PrivateKey {
         last = x.tag + 1
     }
     alg := try KeyAlgorithm(&second)
-    if alg.kind == 1 {
-        fail BadKey
-    }
+    if alg.kind == 1 { fail BadKey }
     r := encoding.DerRead(inner.content) else fail BadEncoding
-    if r.rest.Len() != 0 {
-        fail BadEncoding
-    }
-    if alg.kind == 0 {
-        return PrivateKey.Ec(secret: try KeyEc(&r.value, alg.curve))
-    }
+    if r.rest.Len() != 0 { fail BadEncoding }
+    if alg.kind == 0 { return PrivateKey.Ec(secret: try KeyEc(&r.value, alg.curve)) }
     // Ed25519's CurvePrivateKey is an OCTET STRING of the 32-byte seed.
-    if !KeyIs(&r.value, 4) || r.value.content.Len() != 32 {
-        fail BadEncoding
-    }
+    if !KeyIs(&r.value, 4) || r.value.content.Len() != 32 { fail BadEncoding }
     var seed: [32]u8 = [0; 32]
     (mut seed[..]).CopyFrom(r.value.content)
     return PrivateKey.Ed25519(seed)

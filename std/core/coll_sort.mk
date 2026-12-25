@@ -28,7 +28,5 @@ export Slice[T].SortStable(mut self, a: &Alloc, const less: fn(&T, &T): bool): O
         PdqInsertion(s, 0, s.Len(), less)
         return
     }
-    if !DriftStable(s, a, less) {
-        fail OutOfMemory
-    }
+    if !DriftStable(s, a, less) { fail OutOfMemory }
 }

@@ -296,9 +296,7 @@ test "RT-Bench-Signal 20,000 deliveries, raise to the waiter's return" (sys: &Sy
 }
 
 test "RT-Signal-ResizeContinue Linux delivers SIGWINCH as 3 and SIGCONT as 4 to a waiting task" (sys: &System) {
-    if PWin() {
-        return
-    }
+    if PWin() { return }
     io := sys.io
     for k in 3..5 {
         got := raw.Atomic[u32].New(0)

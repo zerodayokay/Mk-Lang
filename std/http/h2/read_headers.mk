@@ -41,9 +41,7 @@ HasExpect100(b: &fields.FieldBlock): bool {
     exp := "expect".AsBytes()
     cont := "100-continue".AsBytes()
     for f in b.Iter() {
-        if CoreBytesEq(f.name, exp) && ascii.EqualFold(f.value, cont) {
-            return true
-        }
+        if CoreBytesEq(f.name, exp) && ascii.EqualFold(f.value, cont) { return true }
     }
     return false
 }
@@ -91,9 +89,7 @@ Conn.RejectWithStatus(
     }
     sg0.Unlock()
     try self.SendInlineStatus(nc, stream, code, true)
-    if end_stream {
-        return
-    }
+    if end_stream { return }
     var sg := self.Core().st.Lock(nc).Must()
     st := sg.Mut()
     st.reset_set.Add(stream)
@@ -163,12 +159,8 @@ Conn.DispatchServerHeaders(
     ready: mut HeapList[int],
 ): Error!void {
     a := self.heap.Alloc()
-    if kind == TypePushPromise {
-        fail Violation(code: ProtocolError, stream: 0)
-    }
-    if (stream & 1) == 0 {
-        fail Violation(code: ProtocolError, stream: 0)
-    }
+    if kind == TypePushPromise { fail Violation(code: ProtocolError, stream: 0) }
+    if (stream & 1) == 0 { fail Violation(code: ProtocolError, stream: 0) }
     var mode := 0 // 0=new, 1=discard, 2=trailers, 3=stream_closed, 4=refused, 5=proto_conn_err
     var existing_idx := -1
     {
@@ -256,10 +248,8 @@ Conn.DispatchServerHeaders(
         if ok {
             tslot := mut st.streams.slots.ItemsMut()[existing_idx]
             tr_gen = tslot.gen_
-            if cl := tslot.content_length {
-                if tslot.data_recvd != cl {
-                    ok = false
-                }
+            if cl := tslot.content_length, tslot.data_recvd != cl {
+                ok = false
             }
             if ok {
                 if self.stream_bodies {
@@ -475,9 +465,7 @@ QueueClosedHeaderReset(
     stream: u32,
     now: time.Instant,
 ): Error!bool {
-    if st.reset_set.Has(stream) {
-        return false
-    }
+    if st.reset_set.Has(stream) { return false }
     if st.streams.slots.Items()[idx].id == stream {
         try MarkStreamError(a, st, idx, StreamClosed, now)
         return true
@@ -584,9 +572,7 @@ Conn.DispatchClientHeaders(
         }
         sg.Unlock()
         try DecodeDiscard(mut rp.dec, a, block)
-        if !valid {
-            fail Violation(code: ProtocolError, stream: 0)
-        }
+        if !valid { fail Violation(code: ProtocolError, stream: 0) }
         return
     }
     if (stream & 1) == 0 {
@@ -598,9 +584,7 @@ Conn.DispatchClientHeaders(
         }
         sg.Unlock()
         try DecodeDiscard(mut rp.dec, a, block)
-        if !reserved {
-            fail Violation(code: ProtocolError, stream: 0)
-        }
+        if !reserved { fail Violation(code: ProtocolError, stream: 0) }
         return
     }
     var mode := 0 // 0=live, 1=discard, 2=proto_conn, 3=stream_closed
@@ -672,10 +656,8 @@ Conn.DispatchClientHeaders(
         }
         if ok {
             skip_cl := slot.head_method || slot.cli_head_status == 204 || slot.cli_head_status == 304
-            if cl := slot.content_length {
-                if !skip_cl && slot.data_recvd != cl {
-                    ok = false
-                }
+            if cl := slot.content_length, !skip_cl && slot.data_recvd != cl {
+                ok = false
             }
             if ok {
                 slot.cli_eof = true
@@ -772,13 +754,9 @@ MarkClientHeadTooLarge(st: mut State, idx: int, stream: u32) {
 CheckClientEndCl(st: mut State, idx: int, end_stream: bool, status: int, cl: ?i64): bool {
     slot := mut st.streams.slots.ItemsMut()[idx]
     skip_cl := slot.head_method || status == 204 || status == 304
-    if end_stream && !skip_cl {
-        if c := cl {
-            if c != 0 {
-                slot.cli_head_malformed = true
-                return true
-            }
-        }
+    if end_stream && !skip_cl, c := cl, c != 0 {
+        slot.cli_head_malformed = true
+        return true
     }
     return false
 }

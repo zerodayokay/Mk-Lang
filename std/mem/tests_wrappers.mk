@@ -241,9 +241,7 @@ test "Failing: one run per request number fails every allocation of a function o
         // Whether the run failed or went on past the failure, it gave
         // everything back.
         Assert(c.Live() == 0 && c.Bytes() == 0)
-        if f.Failed() == 0 {
-            break
-        }
+        if f.Failed() == 0 { break }
         at += 1
     }
     // The run that met no failure made exactly at requests, and some of the

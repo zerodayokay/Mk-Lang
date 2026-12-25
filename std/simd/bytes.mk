@@ -54,9 +54,7 @@ LowBits(h: int): u64 {
 /// overlapping load of the last vector's worth of bytes. avx2 is used from
 /// 64 bytes and avx512bw from 256 when the CPU has them.
 export IndexByte(s: []u8, b: u8): ?int {
-    if Target.os == Os.Freestanding {
-        return IndexByteWords(s, b)
-    }
+    if Target.os == Os.Freestanding { return IndexByteWords(s, b) }
     if s.Len() >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which IndexByteAvx512's clause names" {
             return IndexByteAvx512(s, b)
@@ -85,13 +83,9 @@ IndexByteAligned[const N: int](s: []u8, b: u8): ?int
     h := AlignHead(s, N)
     if h != 0 {
         m := (Vec[u8, N].FromSlice(s, 0) == Vec[u8, N].Splat(b)).Bits()
-        if m != 0 {
-            return some(raw.Ctz64(m))
-        }
+        if m != 0 { return some(raw.Ctz64(m)) }
     }
-    if k := IndexByteN[N](s[h..], b) {
-        return some(h + k)
-    }
+    if k := IndexByteN[N](s[h..], b) { return some(h + k) }
     return none
 }
 
@@ -100,9 +94,7 @@ IndexByteN[const N: int](s: []u8, b: u8): ?int
     n := s.Len()
     if n < N {
         for k in 0..n {
-            if s[k] == b {
-                return some(k)
-            }
+            if s[k] == b { return some(k) }
         }
         return none
     }
@@ -119,24 +111,18 @@ IndexByteN[const N: int](s: []u8, b: u8): ?int
         x1 := Vec[u8, N].FromSlice(w, N) ^ nd
         x2 := Vec[u8, N].FromSlice(w, 2 * N) ^ nd
         x3 := Vec[u8, N].FromSlice(w, 3 * N) ^ nd
-        if (x0.Min(x1).Min(x2.Min(x3)) == zero).Any() {
-            break
-        }
+        if (x0.Min(x1).Min(x2.Min(x3)) == zero).Any() { break }
         i += 4 * N
     }
     for i + N <= n {
         m := (Vec[u8, N].FromSlice(s, i) == nd).Bits()
-        if m != 0 {
-            return some(i + raw.Ctz64(m))
-        }
+        if m != 0 { return some(i + raw.Ctz64(m)) }
         i += N
     }
     if i < n {
         // The last N bytes, of which the first N - (n - i) were seen.
         m := (Vec[u8, N].FromSlice(s, n - N) == nd).Bits() >> (N - (n - i))
-        if m != 0 {
-            return some(i + raw.Ctz64(m))
-        }
+        if m != 0 { return some(i + raw.Ctz64(m)) }
     }
     return none
 }
@@ -149,16 +135,10 @@ IndexByteN[const N: int](s: []u8, b: u8): ?int
 /// stack once per call, in O(set.Len()), so a large set costs no more per
 /// byte of s than a set of four.
 export IndexAny(s: []u8, set: []u8): ?int {
-    if Target.os == Os.Freestanding {
-        return IndexAnyWords(s, set)
-    }
+    if Target.os == Os.Freestanding { return IndexAnyWords(s, set) }
     k := set.Len()
-    if k == 0 {
-        return none
-    }
-    if k == 1 {
-        return IndexByte(s, set[0])
-    }
+    if k == 0 { return none }
+    if k == 1 { return IndexByte(s, set[0]) }
     if k <= 3 {
         c := set[k - 1]
         if s.Len() >= WideMin && Cpu().Has("avx512bw") {
@@ -214,9 +194,7 @@ IndexAnyFewN[const N: int](s: []u8, a: u8, b: u8, c: u8): ?int
     if n < N {
         for k in 0..n {
             x := s[k]
-            if x == a || x == b || x == c {
-                return some(k)
-            }
+            if x == a || x == b || x == c { return some(k) }
         }
         return none
     }
@@ -230,25 +208,19 @@ IndexAnyFewN[const N: int](s: []u8, a: u8, b: u8, c: u8): ?int
         v1 := Vec[u8, N].FromSlice(w, N)
         m0 := (v0 == na) | (v0 == nb) | (v0 == nc)
         m1 := (v1 == na) | (v1 == nb) | (v1 == nc)
-        if (m0 | m1).Any() {
-            break
-        }
+        if (m0 | m1).Any() { break }
         i += 2 * N
     }
     for i + N <= n {
         v := Vec[u8, N].FromSlice(s, i)
         m := ((v == na) | (v == nb) | (v == nc)).Bits()
-        if m != 0 {
-            return some(i + raw.Ctz64(m))
-        }
+        if m != 0 { return some(i + raw.Ctz64(m)) }
         i += N
     }
     if i < n {
         v := Vec[u8, N].FromSlice(s, n - N)
         m := ((v == na) | (v == nb) | (v == nc)).Bits() >> (N - (n - i))
-        if m != 0 {
-            return some(i + raw.Ctz64(m))
-        }
+        if m != 0 { return some(i + raw.Ctz64(m)) }
     }
     return none
 }
@@ -285,25 +257,19 @@ IndexSetN[const N: int](s: []u8, tlo: Vec[u8, 16], thi: Vec[u8, 16]): ?int
         for k in 0..n {
             x := s[k]
             row := if x >= 0x80 { hi[x & 15] } else { lo[x & 15] }
-            if (row >> ((x >> 4) & 7)) & 1 != 0 {
-                return some(k)
-            }
+            if (row >> ((x >> 4) & 7)) & 1 != 0 { return some(k) }
         }
         return none
     }
     var i := 0
     for i + N <= n {
         m := SetMask[N](Vec[u8, N].FromSlice(s, i), tlo, thi).Bits()
-        if m != 0 {
-            return some(i + raw.Ctz64(m))
-        }
+        if m != 0 { return some(i + raw.Ctz64(m)) }
         i += N
     }
     if i < n {
         m := SetMask[N](Vec[u8, N].FromSlice(s, n - N), tlo, thi).Bits() >> (N - (n - i))
-        if m != 0 {
-            return some(i + raw.Ctz64(m))
-        }
+        if m != 0 { return some(i + raw.Ctz64(m)) }
     }
     return none
 }
@@ -314,9 +280,7 @@ IndexSetN[const N: int](s: []u8, tlo: Vec[u8, 16], thi: Vec[u8, 16]): ?int
 /// the total every 255 steps; the tail is one overlapping compare. avx2 is
 /// used from 64 bytes when the CPU has it.
 export Count(s: []u8, b: u8): int {
-    if Target.os == Os.Freestanding {
-        return CountWords(s, b)
-    }
+    if Target.os == Os.Freestanding { return CountWords(s, b) }
     if s.Len() >= DispatchMin && Cpu().Has("avx2") {
         unsafe "Cpu() reports avx2, which CountAvx2's clause names" {
             return CountAvx2(s, b)
@@ -396,12 +360,8 @@ CountN[const N: int](s: []u8, b: u8): int
 /// avx2 is used from 64 bytes and avx512bw from 256 when the CPU has them.
 export Equal(a: []u8, b: []u8): bool {
     n := a.Len()
-    if n != b.Len() {
-        return false
-    }
-    if Target.os == Os.Freestanding {
-        return EqualWords(a, b)
-    }
+    if n != b.Len() { return false }
+    if Target.os == Os.Freestanding { return EqualWords(a, b) }
     if n >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which EqualAvx512's clause names" {
             return EqualAvx512(a, b)
@@ -437,9 +397,7 @@ EqualAligned[const N: int](a: []u8, b: []u8): bool
 EqualN[const N: int](a: []u8, b: []u8): bool
     requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 {
     n := a.Len()
-    if n < N {
-        return EqualShort(a, b)
-    }
+    if n < N { return EqualShort(a, b) }
     var i := 0
     for i + 4 * N <= n {
         wa := a[i..i + 4 * N]
@@ -448,9 +406,7 @@ EqualN[const N: int](a: []u8, b: []u8): bool
         x1 := Vec[u8, N].FromSlice(wa, N) ^ Vec[u8, N].FromSlice(wb, N)
         x2 := Vec[u8, N].FromSlice(wa, 2 * N) ^ Vec[u8, N].FromSlice(wb, 2 * N)
         x3 := Vec[u8, N].FromSlice(wa, 3 * N) ^ Vec[u8, N].FromSlice(wb, 3 * N)
-        if (x0 | x1 | x2 | x3).ReduceOr() != 0 {
-            return false
-        }
+        if (x0 | x1 | x2 | x3).ReduceOr() != 0 { return false }
         i += 4 * N
     }
     for i + N <= n {
@@ -489,9 +445,7 @@ EqualShort(a: []u8, b: []u8): bool {
 /// O(n) in the shorter length; it allocates nothing. avx2 is used when
 /// both slices hold at least 64 bytes and the CPU has it.
 export Compare(a: []u8, b: []u8): int {
-    if Target.os == Os.Freestanding {
-        return CompareWords(a, b)
-    }
+    if Target.os == Os.Freestanding { return CompareWords(a, b) }
     m := a.Len()
     if m >= DispatchMin && b.Len() >= DispatchMin && Cpu().Has("avx2") {
         unsafe "Cpu() reports avx2, which CompareAvx2's clause names" {
@@ -512,9 +466,7 @@ CompareAligned[const N: int](a: []u8, b: []u8): int
     h := AlignHead(a, N)
     if h != 0 {
         d := (Vec[u8, N].FromSlice(a, 0) != Vec[u8, N].FromSlice(b, 0)).Bits()
-        if d != 0 {
-            return ByteOrder(a, b, raw.Ctz64(d))
-        }
+        if d != 0 { return ByteOrder(a, b, raw.Ctz64(d)) }
     }
     return CompareN[N](a[h..], b[h..])
 }
@@ -522,9 +474,7 @@ CompareAligned[const N: int](a: []u8, b: []u8): int
 CompareN[const N: int](a: []u8, b: []u8): int
     requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 {
     m := if b.Len() < a.Len() { b.Len() } else { a.Len() }
-    if m < N {
-        return CompareShort(a, b, m)
-    }
+    if m < N { return CompareShort(a, b, m) }
     var i := 0
     for i + 4 * N <= m {
         wa := a[i..i + 4 * N]
@@ -533,16 +483,12 @@ CompareN[const N: int](a: []u8, b: []u8): int
         x1 := Vec[u8, N].FromSlice(wa, N) ^ Vec[u8, N].FromSlice(wb, N)
         x2 := Vec[u8, N].FromSlice(wa, 2 * N) ^ Vec[u8, N].FromSlice(wb, 2 * N)
         x3 := Vec[u8, N].FromSlice(wa, 3 * N) ^ Vec[u8, N].FromSlice(wb, 3 * N)
-        if (x0 | x1 | x2 | x3).ReduceOr() != 0 {
-            break
-        }
+        if (x0 | x1 | x2 | x3).ReduceOr() != 0 { break }
         i += 4 * N
     }
     for i + N <= m {
         d := (Vec[u8, N].FromSlice(a, i) != Vec[u8, N].FromSlice(b, i)).Bits()
-        if d != 0 {
-            return ByteOrder(a, b, i + raw.Ctz64(d))
-        }
+        if d != 0 { return ByteOrder(a, b, i + raw.Ctz64(d)) }
         i += N
     }
     if i < m {
@@ -550,9 +496,7 @@ CompareN[const N: int](a: []u8, b: []u8): int
             a,
             m - N,
         ) != Vec[u8, N].FromSlice(b, m - N)).Bits() >> (N - (m - i))
-        if d != 0 {
-            return ByteOrder(a, b, i + raw.Ctz64(d))
-        }
+        if d != 0 { return ByteOrder(a, b, i + raw.Ctz64(d)) }
     }
     return LenOrder(a.Len(), b.Len())
 }
@@ -562,27 +506,17 @@ CompareN[const N: int](a: []u8, b: []u8): int
 CompareShort(a: []u8, b: []u8, m: int): int {
     if m >= 8 {
         d0 := (Vec[u8, 8].FromSlice(a, 0) != Vec[u8, 8].FromSlice(b, 0)).Bits()
-        if d0 != 0 {
-            return ByteOrder(a, b, raw.Ctz64(d0))
-        }
+        if d0 != 0 { return ByteOrder(a, b, raw.Ctz64(d0)) }
         d1 := (Vec[u8, 8].FromSlice(a, m - 8) != Vec[u8, 8].FromSlice(b, m - 8)).Bits()
-        if d1 != 0 {
-            return ByteOrder(a, b, m - 8 + raw.Ctz64(d1))
-        }
+        if d1 != 0 { return ByteOrder(a, b, m - 8 + raw.Ctz64(d1)) }
     } else if m >= 4 {
         d0 := (Vec[u8, 4].FromSlice(a, 0) != Vec[u8, 4].FromSlice(b, 0)).Bits()
-        if d0 != 0 {
-            return ByteOrder(a, b, raw.Ctz64(d0))
-        }
+        if d0 != 0 { return ByteOrder(a, b, raw.Ctz64(d0)) }
         d1 := (Vec[u8, 4].FromSlice(a, m - 4) != Vec[u8, 4].FromSlice(b, m - 4)).Bits()
-        if d1 != 0 {
-            return ByteOrder(a, b, m - 4 + raw.Ctz64(d1))
-        }
+        if d1 != 0 { return ByteOrder(a, b, m - 4 + raw.Ctz64(d1)) }
     } else {
         for j in 0..m {
-            if a[j] != b[j] {
-                return ByteOrder(a, b, j)
-            }
+            if a[j] != b[j] { return ByteOrder(a, b, j) }
         }
     }
     return LenOrder(a.Len(), b.Len())

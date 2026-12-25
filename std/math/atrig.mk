@@ -145,9 +145,7 @@ export Atan(x: f64): f64 {
     neg := b & SignBit64 != 0
     if a >= 0x4410000000000000 {
         // |x| >= 2^66, an infinity or a NaN
-        if a > ExpMask64 {
-            return Nan
-        }
+        if a > ExpMask64 { return Nan }
         return if neg { -AtanHi[3] - AtanLo[3] } else { AtanHi[3] + AtanLo[3] }
     }
     var id := -1
@@ -180,9 +178,7 @@ export Atan(x: f64): f64 {
     w := z * z
     s1 := z * (AT0 + w * (AT2 + w * (AT4 + w * (AT6 + w * (AT8 + w * AT10)))))
     s2 := w * (AT1 + w * (AT3 + w * (AT5 + w * (AT7 + w * AT9))))
-    if id < 0 {
-        return v - v * (s1 + s2)
-    }
+    if id < 0 { return v - v * (s1 + s2) }
     r := AtanHi[id] - ((v * (s1 + s2) - AtanLo[id]) - v)
     return if neg { -r } else { r }
 }
@@ -196,9 +192,7 @@ export Atan(x: f64): f64 {
 /// random inputs of TestSTDMATH_Edges, largest error 0.500 ulp. O(1);
 /// allocates nothing.
 export Atan2(y: f64, x: f64): f64 {
-    if IsNan(x) || IsNan(y) {
-        return Nan
-    }
+    if IsNan(x) || IsNan(y) { return Nan }
     bx := x.Bits()
     by := y.Bits()
     ynegative := by & SignBit64 != 0
@@ -206,27 +200,19 @@ export Atan2(y: f64, x: f64): f64 {
     ax := bx & AbsMask64
     ay := by & AbsMask64
     if ay == 0 {
-        if !xnegative {
-            return y
-        }
+        if !xnegative { return y }
         return if ynegative { -PiHi } else { PiHi }
     }
-    if ax == 0 {
-        return if ynegative { -Pio2Hi } else { Pio2Hi }
-    }
+    if ax == 0 { return if ynegative { -Pio2Hi } else { Pio2Hi } }
     if ax == ExpMask64 {
         if ay == ExpMask64 {
             r := if xnegative { 3.0 * PiOver4 } else { PiOver4 }
             return if ynegative { -r } else { r }
         }
-        if !xnegative {
-            return if ynegative { -0.0 } else { 0.0 }
-        }
+        if !xnegative { return if ynegative { -0.0 } else { 0.0 } }
         return if ynegative { -PiHi } else { PiHi }
     }
-    if ay == ExpMask64 {
-        return if ynegative { -Pio2Hi } else { Pio2Hi }
-    }
+    if ay == ExpMask64 { return if ynegative { -Pio2Hi } else { Pio2Hi } }
     // Both with biased exponents in [512, 1535] (2^-511 <= |x|, |y| <
     // 2^513: normal; 1024 wide, so one or of the two offsets tests both):
     // k from the exponent fields, and Atan2Core on |y| and |x| themselves.
@@ -247,13 +233,9 @@ export Atan2(y: f64, x: f64): f64 {
     // and subnormals keep the general path.
     if ((ax -% 0x2000000000000000) | (ay -% 0x2000000000000000)) < 0x4000000000000000 {
         kk := Trunc[int](ay >> 52) - Trunc[int](ax >> 52)
-        if kk > 60 {
-            return if ynegative { -Pio2Hi } else { Pio2Hi }
-        }
+        if kk > 60 { return if ynegative { -Pio2Hi } else { Pio2Hi } }
         if kk < -60 {
-            if !xnegative {
-                return y / x
-            }
+            if !xnegative { return y / x }
             return if ynegative { -PiHi } else { PiHi }
         }
         zz := Atan2Core(f64.FromBits(ay), f64.FromBits(ax), xnegative).hi
@@ -270,9 +252,7 @@ export Atan2(y: f64, x: f64): f64 {
     }
     if k < -60 {
         // |y / x| < 2^-59: y / x, or +-pi with x < 0
-        if !xnegative {
-            return y / x
-        }
+        if !xnegative { return y / x }
         return if ynegative { -PiHi } else { PiHi }
     }
     // |y / x| = Y / X with both scaled exactly into [2^-61, 2^60].
@@ -291,9 +271,7 @@ Atan2Core(ys: f64, xs: f64, xnegative: bool): (hi: f64, lo: f64) {
     p := TwoProd(qh, xs)
     // ys - p.hi is exact (Sterbenz).
     a := AtanDD(qh, ((ys - p.hi) - p.lo) / xs)
-    if !xnegative {
-        return a
-    }
+    if !xnegative { return a }
     s := TwoSum(PiHi, -a.hi)
     return FastTwoSum(s.hi, (s.lo + PiLo) - a.lo)
 }

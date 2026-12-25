@@ -54,16 +54,12 @@ const Release: int = 3
 // allocates nothing.
 Pointer(b: []u8, n: int, p: &Params, f: u8, final: bool): ?Parsed {
     if p.private == b'<' && (f == b'M' || f == b'm') {
-        if p.count != 3 {
-            return some(Dropped(n))
-        }
+        if p.count != 3 { return some(Dropped(n)) }
         cb := p.v[0]
         button := if f == b'm' { Release } else { cb & ButtonBits }
         return some(MouseOf(n, button, cb, p.v[2] - 1, p.v[1] - 1))
     }
-    if p.private != 0 || p.count != 0 {
-        return none
-    }
+    if p.private != 0 || p.count != 0 { return none }
     if f == b'I' || f == b'O' {
         on := if f == b'I' { 1 } else { 0 }
         return some(Parsed(
@@ -77,16 +73,10 @@ Pointer(b: []u8, n: int, p: &Params, f: u8, final: bool): ?Parsed {
             c: 0,
         ))
     }
-    if f != b'M' || n != 3 {
-        return none
-    }
+    if f != b'M' || n != 3 { return none }
     // X10: the three bytes after CSI M.
-    if b.Len() < 6 {
-        return some(if final { Dropped(b.Len()) } else { Dropped(0) })
-    }
-    if b[3] < 0x20 || b[4] < 0x20 || b[5] < 0x20 {
-        return some(Dropped(3))
-    }
+    if b.Len() < 6 { return some(if final { Dropped(b.Len()) } else { Dropped(0) }) }
+    if b[3] < 0x20 || b[4] < 0x20 || b[5] < 0x20 { return some(Dropped(3)) }
     cb := int(b[3]) - 32
     return some(MouseOf(6, cb & ButtonBits, cb, int(b[5]) - 33, int(b[4]) - 33))
 }

@@ -42,16 +42,12 @@ export WallNow(): i64 {
 /// below the scheduler, never for a task that can await a timer.
 /// O(1) system calls besides the time asleep; allocates nothing.
 export SleepNanos(ns: i64) {
-    if ns <= 0 {
-        return
-    }
+    if ns <= 0 { return }
     var req: [2]i64 = [ns / 1_000_000_000, ns % 1_000_000_000]
     var rem: [2]i64 = [0; 2]
     unsafe "req and rem are timespecs" {
         for {
-            if nanosleep(raw.Data(&req), raw.DataMut(mut rem)) == 0 || Errno() != 4 {
-                return
-            }
+            if nanosleep(raw.Data(&req), raw.DataMut(mut rem)) == 0 || Errno() != 4 { return }
             req = rem
         }
     }

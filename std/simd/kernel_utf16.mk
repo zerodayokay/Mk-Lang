@@ -18,9 +18,7 @@ export Utf8To16Step(v: Vec[u8, 16]): (read: int, wrote: int, units: Vec[u16, 8])
     lead := ((v & Vec[u8, 16].Splat(0xC0)) != Vec[u8, 16].Splat(0x80)).Bits()
     idx_tab := &StepIndex
     e := idx_tab[Cast[int]((lead >> 1) & 0xFFF)]
-    if e == 0 {
-        return (read: 0, wrote: 0, units: Vec[u16, 8].Zero())
-    }
+    if e == 0 { return (read: 0, wrote: 0, units: Vec[u16, 8].Zero()) }
     id := Cast[int](e & 0x3FF)
     shuf := &StepShuf
     p := Lookup16[16](Vec[u8, 16].FromSlice(shuf, id * 16), v)

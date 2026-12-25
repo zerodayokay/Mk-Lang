@@ -38,9 +38,7 @@ ReadBuf.Free(self, a: &Alloc) {
 }
 
 ReadBuf.Compact(mut self) {
-    if self.start == 0 {
-        return
-    }
+    if self.start == 0 { return }
     rem := self.end - self.start
     if rem > 0 {
         items := self.buf.ItemsMut()
@@ -61,15 +59,11 @@ ReadBuf.NeedMore(&self, is_client: bool): Violation!bool {
                 fail Violation(code: ProtocolError, stream: 0)
             }
         }
-        if avail <= 24 - self.magic_off {
-            return true
-        }
+        if avail <= 24 - self.magic_off { return true }
     }
     off := if !is_client && self.magic_off < 24 { self.start + (24 - self.magic_off) } else { self.start }
     h := ParseHeader(self.buf.Items()[off..self.end]) else return true
-    if h.length > InitialSettings.max_frame {
-        fail Violation(code: FrameSizeError, stream: 0)
-    }
+    if h.length > InitialSettings.max_frame { fail Violation(code: FrameSizeError, stream: 0) }
     return (self.end - off) < 9 + h.length
 }
 
@@ -187,9 +181,7 @@ ReadState.ShrinkIdle(mut self, a: &Alloc into self) {
 }
 
 IsIdleStream(st: &State, is_client: bool, stream: u32): bool {
-    if stream == 0 {
-        return false
-    }
+    if stream == 0 { return false }
     odd := (stream & 1) == 1
     if is_client {
         return if odd { stream >= st.next_stream_id } else { stream > st.highest_peer_id }
@@ -199,9 +191,7 @@ IsIdleStream(st: &State, is_client: bool, stream: u32): bool {
 
 HasU32(list: &HeapList[u32], v: u32): bool {
     for x in list.Items() {
-        if x == v {
-            return true
-        }
+        if x == v { return true }
     }
     return false
 }
@@ -217,15 +207,11 @@ RemoveU32(list: mut HeapList[u32], v: u32): bool {
 }
 
 ChargeReset(st: mut State, now: time.Instant): Violation!void {
-    if !st.reset_bucket.Take(now) {
-        fail Violation(code: EnhanceYourCalm, stream: 0)
-    }
+    if !st.reset_bucket.Take(now) { fail Violation(code: EnhanceYourCalm, stream: 0) }
 }
 
 ChargeControl(st: mut State, now: time.Instant): Violation!void {
-    if !st.control_bucket.Take(now) {
-        fail Violation(code: EnhanceYourCalm, stream: 0)
-    }
+    if !st.control_bucket.Take(now) { fail Violation(code: EnhanceYourCalm, stream: 0) }
 }
 
 // ChargeDiscarded charges a frame the engine drops unread to the control
@@ -269,9 +255,7 @@ MarkSlotReset(st: mut State, idx: int, code: u32, admitted_ids: mut []u32): int 
     st.reset_set.Add(sid)
     st.streams.CloseSlot(idx)
     if reserve > 0 {
-        if was_admitted {
-            return st.admission.Return(reserve, admitted_ids)
-        }
+        if was_admitted { return st.admission.Return(reserve, admitted_ids) }
         st.admission.Cancel(sid)
     }
     return 0
@@ -339,9 +323,7 @@ Conn.ReadAndDispatch(
         }
         if e := rerr {
             rg.Unlock()
-            if expired {
-                fail time.TimedOut
-            }
+            if expired { fail time.TimedOut }
             match e {
                 Canceled { fail Canceled }
                 _ {
@@ -404,19 +386,13 @@ Conn.DispatchBuffered(
             }
             rd.rbuf.start += take
             rd.rbuf.magic_off += take
-            if rd.rbuf.magic_off < 24 {
-                break
-            }
+            if rd.rbuf.magic_off < 24 { break }
             continue
         }
         h := ParseHeader(rd.rbuf.buf.Items()[rd.rbuf.start..rd.rbuf.end]) else break
-        if h.length > InitialSettings.max_frame {
-            fail Violation(code: FrameSizeError, stream: 0)
-        }
+        if h.length > InitialSettings.max_frame { fail Violation(code: FrameSizeError, stream: 0) }
         total := 9 + h.length
-        if rd.rbuf.end - rd.rbuf.start < total {
-            break
-        }
+        if rd.rbuf.end - rd.rbuf.start < total { break }
         var handled_bad := false
         f := Parse(
             &h,
@@ -438,12 +414,8 @@ Conn.DispatchBuffered(
 
 Conn.HandleParseViolation(&self, nc: Io, rp: &ReadParser, ve: Violation): Error!void {
     a := self.heap.Alloc()
-    if rp.cont_stream != 0 {
-        fail Violation(code: ProtocolError, stream: 0)
-    }
-    if ve.stream == 0 {
-        fail ve
-    }
+    if rp.cont_stream != 0 { fail Violation(code: ProtocolError, stream: 0) }
+    if ve.stream == 0 { fail ve }
     now := time.Now(nc)
     var sg := self.Core().st.Lock(nc).Must()
     st := sg.Mut()
@@ -486,9 +458,7 @@ Conn.DispatchFrame(
     if !rp.preface_done {
         match f {
             .Settings(ack, ..) {
-                if ack {
-                    fail Violation(code: ProtocolError, stream: 0)
-                }
+                if ack { fail Violation(code: ProtocolError, stream: 0) }
                 rp.preface_done = true
             }
             _ {
@@ -499,9 +469,7 @@ Conn.DispatchFrame(
     if rp.cont_stream != 0 {
         match f {
             .Continuation(stream, block, end_headers) {
-                if stream != rp.cont_stream {
-                    fail Violation(code: ProtocolError, stream: 0)
-                }
+                if stream != rp.cont_stream { fail Violation(code: ProtocolError, stream: 0) }
                 rp.cont_count += if block.Len() == 0 && !end_headers { 2 } else { 1 }
                 if rp.cont_count > MaxContinuations {
                     fail Violation(code: EnhanceYourCalm, stream: 0)

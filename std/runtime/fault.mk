@@ -211,24 +211,16 @@ const MacGreg: [16]int = [0, 2, 3, 1, 7, 6, 5, 4, 8, 9, 10, 11, 12, 13, 14, 15]
 
 ContextReg(n: int): int {
     if Target.arch == Arch.Arm64 {
-        if Target.os == Os.Macos {
-            return if n == 31 { 264 } else { 16 + n * 8 }
-        }
+        if Target.os == Os.Macos { return if n == 31 { 264 } else { 16 + n * 8 } }
         return if n == 31 { 432 } else { 184 + n * 8 }
     }
-    if Target.os == Os.Macos {
-        return 16 + MacGreg[n] * 8
-    }
+    if Target.os == Os.Macos { return 16 + MacGreg[n] * 8 }
     return if Target.os == Os.Windows { 0x78 + n * 8 } else { 40 + LinuxGreg[n] * 8 }
 }
 
 ContextPc(): int {
-    if Target.arch == Arch.Arm64 {
-        return if Target.os == Os.Macos { 272 } else { 440 }
-    }
-    if Target.os == Os.Macos {
-        return 16 + 16 * 8
-    }
+    if Target.arch == Arch.Arm64 { return if Target.os == Os.Macos { 272 } else { 440 } }
+    if Target.os == Os.Macos { return 16 + 16 * 8 }
     return if Target.os == Os.Windows { 0xF8 } else { 40 + 16 * 8 }
 }
 
@@ -238,12 +230,8 @@ ContextPc(): int {
 // rt.IsGuardPage, which std.rt's own report uses) is Stack: std.sys does
 // not know those regions.
 KindOf(kind: u32, addr: uint): FaultKind {
-    if kind == 1 {
-        return FaultKind.Stack
-    }
-    if kind == 3 {
-        return FaultKind.Illegal
-    }
+    if kind == 1 { return FaultKind.Stack }
+    if kind == 3 { return FaultKind.Illegal }
     return if rt.IsGuardPage(addr) { FaultKind.Stack } else { FaultKind.Access }
 }
 
@@ -269,9 +257,7 @@ RunFilters(os: *u8, kind: u32, addr: uint, pc: uint): bool {
 RunFiltersIn(os: *u8, kind: u32, addr: uint, pc: uint): bool {
     lease := rt.FilterLeaseBegin()
     defer rt.FilterLeaseEnd(lease.slot)
-    if lease.snap == 0 {
-        return false
-    }
+    if lease.snap == 0 { return false }
     var c := FaultContext(k: KindOf(kind, addr), at: addr, regs: [0; 32], ip: pc)
     unsafe "os is the faulting thread's OS context, live while the handler runs" {
         for n in 0..RegCount() {

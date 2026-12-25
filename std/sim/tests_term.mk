@@ -20,9 +20,7 @@ TmOpen(io: Io, t: mut [2]uint): bool {
 // TmUnit is the UTF-16 unit of the KEY_EVENT record at r[k * 20], or the
 // byte r[k] when records is false.
 TmUnit(r: []u8, k: int, records: bool): u32 {
-    if !records {
-        return u32(r[k])
-    }
+    if !records { return u32(r[k]) }
     at := k * KeyRecord
     return u32(r[at + 14]) | (u32(r[at + 15]) << 8)
 }

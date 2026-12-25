@@ -57,9 +57,7 @@ AtomicNoRename(io: Io, src: str, dst: str): core.IoResult {
 
 AtomicNoSyncDir(io: Io, a: *core.IoCallArgs): core.IoResult {
     unsafe "Io.call's argument is live until the entry returns" {
-        if (*a).op == core.IoOpDirSync {
-            return Fail(core.SysErr.Denied)
-        }
+        if (*a).op == core.IoOpDirSync { return Fail(core.SysErr.Denied) }
     }
     return SimCall(io, a)
 }
@@ -70,9 +68,7 @@ AtomicShort(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
 }
 
 AtomicPartial(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
-    if pos > 0 {
-        return Fail(core.SysErr.NoSpace)
-    }
+    if pos > 0 { return Fail(core.SysErr.NoSpace) }
     return AtomicShort(io, h, data, pos)
 }
 
@@ -615,9 +611,7 @@ test "StageAtomic with CommitOver has the earlier file under one of two names at
 
 AtomicNoExchange(io: Io, a: *core.IoCallArgs): core.IoResult {
     unsafe "Io.call's argument is live until the entry returns" {
-        if (*a).op == core.IoOpExchange {
-            return Fail(core.SysErr.Unsupported)
-        }
+        if (*a).op == core.IoOpExchange { return Fail(core.SysErr.Unsupported) }
     }
     return SimCall(io, a)
 }

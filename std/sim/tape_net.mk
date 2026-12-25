@@ -15,12 +15,8 @@ TUdp(io: Io, addr: core.IoAddr): core.IoResult {
     d := FnvAddr(FnvSeed, addr)
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return Take(io, OUdp, 0, d, mut nil, HNew)
-    }
+    if !m.ok { return Dead() }
+    if m.replay { return Take(io, OUdp, 0, d, mut nil, HNew) }
     r := core.IoUdp(m.inner, addr)
     Post(io, m, OUdp, 0, d, r, &nil)
     return r
@@ -30,9 +26,7 @@ TSendTo(io: Io, h: uint, data: []u8, to: core.IoAddr): core.IoResult {
     d := FnvAddr(Digest(FnvSeed, data), to)
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         return TakeV(
             io,
@@ -63,9 +57,7 @@ TUdpConnect(io: Io, a: *core.IoCallArgs): core.IoResult {
     d := if has_addr { FnvAddr(FnvSeed, to) } else { FnvSeed }
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         r := Take(io, OUdpConnect, h, d, mut nil, HNone)
         unsafe "a is the caller's record, live until this returns" {
@@ -87,9 +79,7 @@ TTryRecvFrom(io: Io, a: *core.IoCallArgs): core.IoResult {
     }
     d := FnvI(FnvSeed, i64(outn))
     m := ModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         var tmp: [65560]u8 = [0; 65560]
         var empty: [0]u8 = [0; 0]
@@ -162,9 +152,7 @@ TTryRecvFrom(io: Io, a: *core.IoCallArgs): core.IoResult {
 TRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoResult {
     d := FnvI(FnvSeed, i64(buf.Len()))
     m := ModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         var tmp: [65560]u8 = [0; 65560]
         r := TakeV(
@@ -203,9 +191,7 @@ TRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoResult 
 TResolve(io: Io, host: str, out: mut []core.IoAddr): core.IoResult {
     d := FnvI(Digest(FnvSeed, host.AsBytes()), i64(out.Len()))
     m := ModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     var tmp: [736]u8 = [0; 736]
     if m.replay {
         r := TakeV(

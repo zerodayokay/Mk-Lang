@@ -198,9 +198,11 @@ test "HeapBitset Reserve keeps the length and prevents growth through Cap" (sys:
     Assert(b.Count() == 65 && b.NextSetBit(65).IsNone())
     var other := HeapBitset.New(sys.heap.Alloc())
     defer other.Free(sys.heap.Alloc())
-    try other.Set(sys.heap.Alloc(), cap - 1)
-    try b.Resize(a, 0)
-    try b.Union(a, &other)
+    try {
+        other.Set(sys.heap.Alloc(), cap - 1)
+        b.Resize(a, 0)
+        b.Union(a, &other)
+    }
     Assert(b.Len() == cap && b.Count() == 1 && b.Has(cap - 1))
     try other.Set(sys.heap.Alloc(), 0)
     try other.Set(sys.heap.Alloc(), cap)

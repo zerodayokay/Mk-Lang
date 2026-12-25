@@ -258,9 +258,7 @@ const KeyList: [106]Key = [
 
 // KeyFromCode returns the Key for compact index code, or Key.Unknown.
 KeyFromCode(code: int): Key {
-    if code <= 0 || code >= 106 {
-        return Key.Unknown
-    }
+    if code <= 0 || code >= 106 { return Key.Unknown }
     return KeyList[code]
 }
 
@@ -382,18 +380,10 @@ KeyFromScancode(scancode: u32, extended: bool): Key {
 
 // KeyFromVk maps a Win32 virtual-key code (VK_*) to Key for layout-mapped keys.
 KeyFromVk(vk: u32): Key {
-    if vk >= 0x41 && vk <= 0x5A {
-        return KeyFromCode(1 + int(vk - 0x41))
-    }
-    if vk >= 0x30 && vk <= 0x39 {
-        return KeyFromCode(27 + int(vk - 0x30))
-    }
-    if vk >= 0x60 && vk <= 0x69 {
-        return KeyFromCode(86 + int(vk - 0x60))
-    }
-    if vk >= 0x70 && vk <= 0x7B {
-        return KeyFromCode(54 + int(vk - 0x70))
-    }
+    if vk >= 0x41 && vk <= 0x5A { return KeyFromCode(1 + int(vk - 0x41)) }
+    if vk >= 0x30 && vk <= 0x39 { return KeyFromCode(27 + int(vk - 0x30)) }
+    if vk >= 0x60 && vk <= 0x69 { return KeyFromCode(86 + int(vk - 0x60)) }
+    if vk >= 0x70 && vk <= 0x7B { return KeyFromCode(54 + int(vk - 0x70)) }
     if vk == 0x08 { return Key.Backspace }
     if vk == 0x09 { return Key.Tab }
     if vk == 0x0D { return Key.Enter }

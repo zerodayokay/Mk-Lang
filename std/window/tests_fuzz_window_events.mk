@@ -114,9 +114,7 @@ WfSee(m: mut WfModel, ev: &Event) {
 // WfEmit emits one event of kind with the next stamp, as the window thread
 // would; false when the run has used every stamp.
 WfEmit(r: *WindowRec, m: mut WfModel, kind: u8, text: int, cs: int, ce: int): bool {
-    if m.n >= WfMax {
-        return false
-    }
+    if m.n >= WfMax { return false }
     k := m.n
     m.n += 1
     m.kind[k] = kind
@@ -168,9 +166,7 @@ WfBounded(base: (count: int, bytes: int)) {
 // ring. Then it drains the ring, checks every loss was counted and frees
 // the record.
 WfRun(io: Io, ops: []u8) {
-    if !WindowSupported() {
-        return
-    }
+    if !WindowSupported() { return }
     base := rt.LiveAllocations()
     o := WindowOptions(
         title: "",
@@ -296,9 +292,7 @@ test "fuzz_window_events" (sys: &System) {
 }
 
 test "seeded Poll and Next interleavings over hundreds of IME events keep each text, the order and the heap" (sys: &System) {
-    if !WindowSupported() {
-        return
-    }
+    if !WindowSupported() { return }
     var ops: [1200]u8 = [0; 1200]
     for seed in 1..9 {
         var x: u64 = Cast[u64](seed) *% 0x9E3779B97F4A7C15

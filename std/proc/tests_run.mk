@@ -13,13 +13,9 @@ import std.task
 PtSame(a: str, b: str): bool {
     x := a.AsBytes()
     y := b.AsBytes()
-    if x.Len() != y.Len() {
-        return false
-    }
+    if x.Len() != y.Len() { return false }
     for i in 0..x.Len() {
-        if x[i] != y[i] {
-            return false
-        }
+        if x[i] != y[i] { return false }
     }
     return true
 }
@@ -42,9 +38,7 @@ PtDigits(b: mut [24]u8, n: int): str from b {
         d[k] = Trunc[u8](48 + x % 10)
         k += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..k {
         b[i] = d[k - 1 - i]
@@ -67,9 +61,7 @@ PtPattern(b: mut []u8, off: int) {
 // PtIsPattern: b is the pattern from 0.
 PtIsPattern(b: []u8): bool {
     for i in 0..b.Len() {
-        if b[i] != PtByte(i) {
-            return false
-        }
+        if b[i] != PtByte(i) { return false }
     }
     return true
 }
@@ -159,9 +151,7 @@ PtChild(sys: &System): never {
             n := inp.Read(mut buf) else {
                 Exit(92)
             }
-            if n == 0 {
-                break
-            }
+            if n == 0 { break }
             if !PtWrite(sys.io, mut out, buf[0..n]) || !PtWrite(sys.io, mut err, buf[0..n]) {
                 Exit(93)
             }
@@ -425,9 +415,7 @@ test "Run: a cancel while the child sleeps returns Canceled at once and kills it
 // child has ended by the time it waits needs none, so a warm-up round of a
 // few runs can miss them and a later round then counts them as its own.
 PtWarmWait(sys: &System) {
-    if !SpWin() {
-        return
-    }
+    if !SpWin() { return }
     var a: [3]str = [sys.args[0], sys.args[1], "sleep"]
     var c := DefaultCommand
     c.args = &a
@@ -520,18 +508,14 @@ PtNoLeak(sys: &System, before: int, slack: int, threads: int) {
 // the module is reached from here.)
 PtHandles(): int {
     var last := PtHandlesNow()
-    if last < 0 {
-        return last
-    }
+    if last < 0 { return last }
     for _ in 0..20 {
         t0 := sys.Now()
         for sys.Now() - t0 < 2_000_000 {
             sys.ThreadYield()
         }
         n := PtHandlesNow()
-        if n == last || n < 0 {
-            return n
-        }
+        if n == last || n < 0 { return n }
         last = n
     }
     return last
@@ -540,9 +524,7 @@ PtHandles(): int {
 // PtHandlesNow is one sample of PtHandles' count.
 PtHandlesNow(): int {
     n := sys.HandleCount()
-    if n < 0 {
-        return n
-    }
+    if n < 0 { return n }
     return n - task.KeptHandles() - if task.PollBackend() == 1 { task.PoolThreads() } else { 0 }
 }
 

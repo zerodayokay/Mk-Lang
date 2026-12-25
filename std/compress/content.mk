@@ -48,9 +48,7 @@ export const DeflateContent = Content(name: "deflate", wrap: ZlibReader)
 GzipReader(a: &Arena, src: mut Reader, buf: mut []u8): OutOfMemory!Reader from a, src, buf {
     i := Inflater.NewGzip(a)
     // Before any read, Cause is OutOfMemory or none.
-    if i.Cause().IsSome() {
-        fail OutOfMemory
-    }
+    if i.Cause().IsSome() { fail OutOfMemory }
     d := try a.Put(i)
     return d.Reader(src, buf)
 }
@@ -59,9 +57,7 @@ GzipReader(a: &Arena, src: mut Reader, buf: mut []u8): OutOfMemory!Reader from a
 // Reader over src; OutOfMemory as GzipReader.
 ZlibReader(a: &Arena, src: mut Reader, buf: mut []u8): OutOfMemory!Reader from a, src, buf {
     i := Inflater.NewZlib(a)
-    if i.Cause().IsSome() {
-        fail OutOfMemory
-    }
+    if i.Cause().IsSome() { fail OutOfMemory }
     d := try a.Put(i)
     return d.Reader(src, buf)
 }

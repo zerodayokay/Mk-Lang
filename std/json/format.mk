@@ -38,9 +38,7 @@ impl Format for DomValue {
                 try w.Str(if *b { "true" } else { "false" })
             }
             .Number(text) {
-                if !ValidNumber(*text) {
-                    fail WriteError
-                }
+                if !ValidNumber(*text) { fail WriteError }
                 try w.Str(*text)
             }
             .Text(s) {
@@ -68,9 +66,7 @@ Emit(v: &DomValue, o: mut Out, w: mut Writer): WriteError!void {
             try Put(o, w, if *b { "true" } else { "false" })
         }
         .Number(text) {
-            if !ValidNumber(*text) {
-                fail WriteError
-            }
+            if !ValidNumber(*text) { fail WriteError }
             try Put(o, w, *text)
         }
         .Text(s) {
@@ -94,9 +90,11 @@ Emit(v: &DomValue, o: mut Out, w: mut Writer): WriteError!void {
                 if k > 0 {
                     try PutByte(o, w, 0x2C)
                 }
-                try PutStr(o, w, ms[k].key)
-                try PutByte(o, w, 0x3A)
-                try Emit(&ms[k].value, o, w)
+                try {
+                    PutStr(o, w, ms[k].key)
+                    PutByte(o, w, 0x3A)
+                    Emit(&ms[k].value, o, w)
+                }
             }
             try PutByte(o, w, 0x7D)
         }
@@ -106,9 +104,7 @@ Emit(v: &DomValue, o: mut Out, w: mut Writer): WriteError!void {
 // ValidNumber reports whether s is one JSON number, RFC 8259 section 6.
 ValidNumber(s: str): bool {
     b := s.AsBytes()
-    if b.Len() == 0 {
-        return false
-    }
+    if b.Len() == 0 { return false }
     end := ScanNumber(b, 0) else return false
     return end == b.Len()
 }
@@ -156,9 +152,11 @@ PutStr(o: mut Out, w: mut Writer, s: str): WriteError!void {
             o.n = o.n +% n +% 2
             return
         }
-        try PutByte(o, w, 0x22)
-        try Put(o, w, s)
-        try PutByte(o, w, 0x22)
+        try {
+            PutByte(o, w, 0x22)
+            Put(o, w, s)
+            PutByte(o, w, 0x22)
+        }
         return
     }
     try PutByte(o, w, 0x22)
@@ -194,9 +192,11 @@ PutEscape(o: mut Out, w: mut Writer, c: u8): WriteError!void {
     } else if c == 0x09 {
         try PutByte(o, w, 0x74)
     } else {
-        try Put(o, w, "u00")
-        try PutByte(o, w, HexDigit(c >> 4))
-        try PutByte(o, w, HexDigit(c & 0xF))
+        try {
+            Put(o, w, "u00")
+            PutByte(o, w, HexDigit(c >> 4))
+            PutByte(o, w, HexDigit(c & 0xF))
+        }
     }
 }
 

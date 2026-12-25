@@ -30,10 +30,6 @@ export open type Error = Unsupported | OsError
 /// allocates nothing of its own.
 export WriteDump(path: str): Error!void {
     r := sys.MiniDump(path)
-    if r < 0 {
-        fail Unsupported
-    }
-    if r > 0 {
-        fail OsError(code: r)
-    }
+    if r < 0 { fail Unsupported }
+    if r > 0 { fail OsError(code: r) }
 }

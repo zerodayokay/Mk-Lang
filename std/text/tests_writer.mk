@@ -20,9 +20,7 @@ TwNew(fail_at: int): TwDevice {
 }
 
 TwSend(d: mut TwDevice, b: []u8): WriteError!void {
-    if d.calls == d.fail_at {
-        fail WriteError
-    }
+    if d.calls == d.fail_at { fail WriteError }
     d.calls += 1
     for x in b {
         d.got[d.n] = x
@@ -58,9 +56,11 @@ test "a Sink with no buffer hands each write to its function" (sys: &System) {
     var d := TwNew(-1)
     var empty: [0]u8 = []
     var w := (&TwPort).Writer(mut d, mut empty)
-    try w.Str("ab")
-    try w.Str("cd")
-    try w.Flush()
+    try {
+        w.Str("ab")
+        w.Str("cd")
+        w.Flush()
+    }
     Assert(TwGot(&d) == "abcd")
     Assert(d.calls == 2)
 }
@@ -97,10 +97,12 @@ test "a buffered Sink tops its buffer up before a long run, which then goes on u
     var r := TwLens(lens: [0; 8], calls: 0)
     var buf: [4]u8 = [0; 4]
     var w := (&TwLensPort).Writer(mut r, mut buf)
-    try w.Str("ab")
-    try w.Str("0123456789")
-    try w.Str("cd")
-    try w.Flush()
+    try {
+        w.Str("ab")
+        w.Str("0123456789")
+        w.Str("cd")
+        w.Flush()
+    }
     // "ab01" fills the buffer, "23456789" goes on whole, "cd" waits for Flush
     Assert(r.calls == 3 && r.lens[0] == 4 && r.lens[1] == 8 && r.lens[2] == 2)
 }

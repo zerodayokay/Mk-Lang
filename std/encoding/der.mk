@@ -57,9 +57,7 @@ const MaxTag: u32 = 0x1FFFFFFF
 // ReadTlv reads one element at the front of data, at depth.
 ReadTlv(data: []u8, depth: int): Error!(value: DerValue, rest: []u8) from data {
     n := data.Len()
-    if n == 0 {
-        fail BadInput(offset: 0)
-    }
+    if n == 0 { fail BadInput(offset: 0) }
     id := data[0]
     var tag := u32(id & 0x1F)
     if tag != 0x1F && n >= 2 && data[1] < 0x80 && int(data[1]) <= n - 2 {
@@ -82,26 +80,16 @@ ReadTlv(data: []u8, depth: int): Error!(value: DerValue, rest: []u8) from data {
         // group not zero; a number below 31 has the one-byte form.
         tag = 0
         for {
-            if i >= n {
-                fail BadInput(offset: n)
-            }
+            if i >= n { fail BadInput(offset: n) }
             g := data[i]
-            if i == 1 && g == 0x80 || tag > (MaxTag >> 7) {
-                fail BadInput(offset: i)
-            }
+            if i == 1 && g == 0x80 || tag > (MaxTag >> 7) { fail BadInput(offset: i) }
             tag = (tag << 7) | u32(g & 0x7F)
             i += 1
-            if g & 0x80 == 0 {
-                break
-            }
+            if g & 0x80 == 0 { break }
         }
-        if tag < 31 {
-            fail BadInput(offset: 1)
-        }
+        if tag < 31 { fail BadInput(offset: 1) }
     }
-    if i >= n {
-        fail BadInput(offset: n)
-    }
+    if i >= n { fail BadInput(offset: n) }
     at := i
     l0 := data[i]
     i += 1
@@ -110,26 +98,16 @@ ReadTlv(data: []u8, depth: int): Error!(value: DerValue, rest: []u8) from data {
         // X.690 8.1.3.5 and 10.1: definite, at most eight length bytes,
         // the first not zero, and a length below 128 has the short form.
         k := int(l0 & 0x7F)
-        if k == 0 || k > 8 {
-            fail BadInput(offset: at)
-        }
-        if n - i < k {
-            fail BadInput(offset: n)
-        }
-        if data[i] == 0 {
-            fail BadInput(offset: at)
-        }
+        if k == 0 || k > 8 { fail BadInput(offset: at) }
+        if n - i < k { fail BadInput(offset: n) }
+        if data[i] == 0 { fail BadInput(offset: at) }
         var v: u64 = 0
         for j in 0..k {
             v = (v << 8) | u64(data[i + j])
         }
         i += k
-        if v < 128 {
-            fail BadInput(offset: at)
-        }
-        if v > Cast[u64](n - i) {
-            fail BadInput(offset: n)
-        }
+        if v < 128 { fail BadInput(offset: at) }
+        if v > Cast[u64](n - i) { fail BadInput(offset: n) }
         len = Cast[int](v)
     } else if len > n - i {
         fail BadInput(offset: n)
@@ -166,15 +144,9 @@ export DerValue.Children(&self): DerIter from self.content {
 export DerIter.Next(mut self): Error!?DerValue from self.data {
     // A primitive value has no children, however short its content: an
     // empty one fails too, so `10 00` never reads as an empty SEQUENCE.
-    if self.primitive {
-        fail BadInput(offset: 0)
-    }
-    if self.pos == self.data.Len() {
-        return none
-    }
-    if self.depth > MaxDepth {
-        fail TooLarge
-    }
+    if self.primitive { fail BadInput(offset: 0) }
+    if self.pos == self.data.Len() { return none }
+    if self.depth > MaxDepth { fail TooLarge }
     got := ReadTlv(self.data[self.pos..], self.depth) else e {
         match e {
             BadInput(offset) {
@@ -202,9 +174,7 @@ Universal(v: &DerValue, tag: u32): bool {
 /// (X.690 8.3.2). O(1); allocates nothing.
 export DerValue.Integer(&self): Error![]u8 from self.content {
     c := self.content
-    if !Universal(self, 2) || c.Len() == 0 {
-        fail BadInput(offset: 0)
-    }
+    if !Universal(self, 2) || c.Len() == 0 { fail BadInput(offset: 0) }
     if c.Len() >= 2 && (c[0] == 0x00 && c[1] < 0x80 || c[0] == 0xFF && c[1] >= 0x80) {
         fail BadInput(offset: 0)
     }
@@ -220,16 +190,10 @@ export DerValue.Integer(&self): Error![]u8 from self.content {
 /// nothing.
 export DerValue.BitString(&self): Error![]u8 from self.content {
     c := self.content
-    if !Universal(self, 3) || c.Len() == 0 {
-        fail BadInput(offset: 0)
-    }
+    if !Universal(self, 3) || c.Len() == 0 { fail BadInput(offset: 0) }
     unused := c[0]
-    if unused > 7 || c.Len() == 1 && unused != 0 {
-        fail BadInput(offset: 0)
-    }
-    if unused != 0 && c[c.Len() - 1] & ((u8(1) << unused) - 1) != 0 {
-        fail BadInput(offset: 0)
-    }
+    if unused > 7 || c.Len() == 1 && unused != 0 { fail BadInput(offset: 0) }
+    if unused != 0 && c[c.Len() - 1] & ((u8(1) << unused) - 1) != 0 { fail BadInput(offset: 0) }
     return c[1..]
 }
 
@@ -286,9 +250,7 @@ DerWriter.PutId(mut self, tag: u32): OutOfMemory!void {
 // LenBytes is how many bytes the long form of length n needs after its
 // first byte, 0 for the short form.
 LenBytes(n: int): int {
-    if n < 128 {
-        return 0
-    }
+    if n < 128 { return 0 }
     var k := 1
     for k < 8 && n >> (8 * k) != 0 {
         k += 1
@@ -342,9 +304,7 @@ export DerWriter.End(mut self): Error!void {
         self.big = true
         fail TooLarge
     }
-    if self.depth == 0 {
-        fail BadInput(offset: self.buf.Len())
-    }
+    if self.depth == 0 { fail BadInput(offset: self.buf.Len()) }
     self.depth -= 1
     start := self.open[self.depth]
     n := self.buf.Len() - start
@@ -369,9 +329,7 @@ export DerWriter.End(mut self): Error!void {
         }
     }
     gap := start - p
-    if gap == 0 {
-        return
-    }
+    if gap == 0 { return }
     for i in start..self.buf.Len() {
         self.buf[i - gap] = self.buf[i]
     }
@@ -424,12 +382,8 @@ export DerWriter.Integer(mut self, magnitude: []u8): OutOfMemory!void {
 /// depth 32 is open or after an End failed with TooLarge; on an error the
 /// writer stays with the caller. O(1); allocates nothing.
 export DerWriter.Bytes(self): Error![]u8 {
-    if self.over > 0 || self.big {
-        fail TooLarge
-    }
-    if self.misuse || self.depth > 0 {
-        fail BadInput(offset: self.buf.Len())
-    }
+    if self.over > 0 || self.big { fail TooLarge }
+    if self.misuse || self.depth > 0 { fail BadInput(offset: self.buf.Len()) }
     DerWriter(buf, ..) := self
     return buf.Done()[..]
 }

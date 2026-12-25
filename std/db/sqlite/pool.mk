@@ -97,28 +97,20 @@ export linear view struct WalConn {
 
 // ClampReaders bounds requested reader count into [MinWalReaders, MaxWalReaders].
 ClampReaders(n: int): int {
-    if n < MinWalReaders {
-        return MinWalReaders
-    }
-    if n > MaxWalReaders {
-        return MaxWalReaders
-    }
+    if n < MinWalReaders { return MinWalReaders }
+    if n > MaxWalReaders { return MaxWalReaders }
     return n
 }
 
 // AvailMask returns a u64 bitmask with the lowest n bits set (1 <= n <= 64).
 AvailMask(n: int): u64 {
-    if n >= MaxWalReaders {
-        return AllBitsMask
-    }
+    if n >= MaxWalReaders { return AllBitsMask }
     return (u64(1) << Trunc[u64](n)) - 1
 }
 
 // ApplyCacheSize applies WalOptions.cache_size_kib before Db.Harden.
 ApplyCacheSize(a: &Arena, db: &Db, io: Io, kib: i32): Error!void {
-    if kib == 0 {
-        return
-    }
+    if kib == 0 { return }
     val := if kib > 0 { -i64(kib) } else { i64(kib) }
     sql := try a.Fmt("PRAGMA cache_size = {v};", (v: val))
     try db.Exec(io, sql)
@@ -160,9 +152,7 @@ ConfigureReader(a: &Arena, db: &Db, io: Io, o: &WalOptions): Error!void {
 /// WAL across connections), OutOfMemory, Canceled, or SQLite's error code.
 /// Allocates pool state on h; copies path into a during open.
 export WalPool.Open(h: &Heap, a: &Arena, io: Io, path: str, o: &WalOptions): Error!WalPool from h {
-    if path.Len() == 0 || path == ":memory:" {
-        fail Misuse
-    }
+    if path.Len() == 0 || path == ":memory:" { fail Misuse }
     count := ClampReaders(o.readers)
     writer := try Open(a, io, path)
     onerr writer.Close()
@@ -209,9 +199,7 @@ export WalPool.Reader(&self, io: Io): Error!WalConn from self {
         slot = raw.Ctz64(mask)
         bit := u64(1) << Trunc[u64](slot)
         res := st.avail.CompareExchange(mask, mask & ~bit, atomic.AcqRel, atomic.Acquire)
-        if res.ok {
-            break
-        }
+        if res.ok { break }
     }
     return WalConn(pool: self, slot)
 }
@@ -226,9 +214,7 @@ export WalPool.Close(self) {
 /// Returns the borrowed Db connection held by this checked-out WalConn. O(1).
 export WalConn.Db(&self): &Db from self {
     st := self.pool.box.Ref()
-    if self.slot == WriterSlot {
-        return &st.writer
-    }
+    if self.slot == WriterSlot { return &st.writer }
     return &st.readers.Items()[self.slot]
 }
 

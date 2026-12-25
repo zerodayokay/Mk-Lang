@@ -23,9 +23,7 @@ import std.rt
 /// started.
 export SystemStack(): *SysStack {
     t := Current()
-    if raw.IsNull(t) {
-        return raw.Null[SysStack]()
-    }
+    if raw.IsNull(t) { return raw.Null[SysStack]() }
     unsafe "the running task's carrier" {
         c := (*t).carrier
         sp := (Trunc[uint]((*c).sys_ctx[0]) - 256) & ~Trunc[uint](15)
@@ -102,9 +100,7 @@ InExtern(sp: uint): uint {
     // i names the faulting thread's own carrier, whose current, whose
     // task's in_c and whose sys_stack only that thread writes, so those
     // reads are in program order on one thread.
-    if i < 0 || raw.IsNull(st) {
-        return 0
-    }
+    if i < 0 || raw.IsNull(st) { return 0 }
     unsafe "the TaskState page; carrier i's record, committed; its current task's header" {
         // Any recorded i (below 256) is a committed record: a shared
         // carrier's (below ncarriers, StartCarrier's Add before its thread
@@ -112,14 +108,10 @@ InExtern(sp: uint): uint {
         // before its thread exists). rt.SysStackOf answers only entries a
         // carrier's own thread stored on its new stack (CarrierStack), so a
         // pinned carrier is taken as a shared one is.
-        if i >= MaxCarriers {
-            return 0
-        }
+        if i >= MaxCarriers { return 0 }
         c := CarrierAt(i)
         t := (*c).current
-        if raw.IsNull(t) || (*HeaderOf(t)).in_c != 1 {
-            return 0
-        }
+        if raw.IsNull(t) || (*HeaderOf(t)).in_c != 1 { return 0 }
         return raw.Addr((*c).sys_stack.sp)
     }
 }

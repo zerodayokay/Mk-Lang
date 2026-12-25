@@ -101,14 +101,10 @@ export FaultOwnerHook(f: fn(uint): bool) {
 /// besides the hook; allocates nothing.
 export FaultOwned(pc: uint, sp: uint): bool {
     // Edge: as FaultOwnerHook's Store; before it every fault is Mk's.
-    if Faults.own_set.Load() == 0 {
-        return true
-    }
+    if Faults.own_set.Load() == 0 { return true }
     lo := Trunc[uint](Faults.img_lo.Load())
     hi := Trunc[uint](Faults.img_hi.Load())
-    if lo == 0 || (pc >= lo && pc < hi) {
-        return true
-    }
+    if lo == 0 || (pc >= lo && pc < hi) { return true }
     return FaultOwnedBy(pc, sp, ThreadMade())
 }
 
@@ -118,12 +114,8 @@ export FaultOwned(pc: uint, sp: uint): bool {
 export FaultOwnedBy(pc: uint, sp: uint, made: bool): bool {
     lo := Trunc[uint](Faults.img_lo.Load())
     hi := Trunc[uint](Faults.img_hi.Load())
-    if lo == 0 || (pc >= lo && pc < hi) || made {
-        return true
-    }
-    if Faults.own_set.Load() == 0 {
-        return true
-    }
+    if lo == 0 || (pc >= lo && pc < hi) || made { return true }
+    if Faults.own_set.Load() == 0 { return true }
     unsafe "the hook word holds the fn FaultOwnerHook wrote before its set word" {
         f := raw.Read(raw.PtrCast[raw.Atomic[u64], fn(uint): bool](raw.Of(&Faults.own)))
         return f(sp)
@@ -192,9 +184,7 @@ SigFault(sig: i32, info: *u8, uc: *u8) {
         // The filters run first; a fault in a code region that no filter
         // resumes is kind 4, as on Linux.
         own: u32 = if sig == SigIll { 3 } else { 2 }
-        if Filter(mc, own, addr, pc) {
-            return
-        }
+        if Filter(mc, own, addr, pc) { return }
         kind: u32 = if InCodeRegion(pc) { 4 } else { own }
         f := FaultInfo(kind, addr, pc, sp)
         me := ThreadId()
@@ -217,9 +207,7 @@ SigFault(sig: i32, info: *u8, uc: *u8) {
 /// it is inside an unresumed fault report on the alternate signal stack; 0
 /// otherwise. O(1); allocates nothing.
 export FaultContextOf(tid: u64): uint {
-    if Faults.ctx_tid.Load() == tid {
-        return Faults.ctx_ptr.Load()
-    }
+    if Faults.ctx_tid.Load() == tid { return Faults.ctx_ptr.Load() }
     return 0
 }
 
@@ -232,9 +220,7 @@ export FatalWrite(data: []u8) {
         unsafe "data holds off + n bytes" {
             r := write(2, raw.Offset(raw.Data(data), off), Trunc[uint](data.Len() - off))
             if r <= 0 {
-                if r == -1 && Errno() == 4 {
-                    continue
-                }
+                if r == -1 && Errno() == 4 { continue }
                 return
             }
             off += r

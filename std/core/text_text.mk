@@ -117,9 +117,7 @@ Text.Replacing(mut self, s: str, old: str, new: str): OutOfMemory!void {
     for at <= n - m {
         r := PairFindWith(b, op, pr, at)
         var p := r
-        if r == -1 {
-            break
-        }
+        if r == -1 { break }
         if r < -1 {
             p = TwoWay(b, op, -2 - r) else break
         }
@@ -146,9 +144,7 @@ export str.Replace(self, a: &Arena, old: str, new: str): OutOfMemory!str from a 
 Text.GrowFor(mut self, n: int): OutOfMemory!void {
     c := NextCap(self.cap, self.used + n)
     p := GrowBytes(self.alloc, self.ptr, self.used, self.cap, c, false)
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     self.ptr = p
     self.cap = c
 }
@@ -167,9 +163,7 @@ Text.Room(mut self, n: int): OutOfMemory!void {
 // encoded char, or TextWrite's checked run).
 Text.PushBytes(mut self, b: []u8): OutOfMemory!void {
     n := b.Len()
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     if n > self.cap -% self.used {
         try self.GrowFor(n)
     }
@@ -183,9 +177,7 @@ Text.Reserve(mut self, n: int): OutOfMemory!void {
     if n > self.cap - self.used {
         c := self.used + n
         p := GrowBytes(self.alloc, self.ptr, self.used, self.cap, c, false)
-        if raw.IsNull(p) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(p) { fail OutOfMemory }
         self.ptr = p
         self.cap = c
     }
@@ -252,9 +244,7 @@ export Text.Writer(mut self): Writer {
 const TextWriteTable = WriterTable(write: TextWrite, flush: TextFlush)
 
 TextWrite(w: mut Writer, b: []u8): WriteError!void {
-    if !TextRunValid(b) {
-        fail WriteError
-    }
+    if !TextRunValid(b) { fail WriteError }
     unsafe "a text writer's ctx is the Text it was made from, which its loan keeps alive and exclusive" {
         t := mut *raw.PtrCast[u8, Text](w.ctx)
         t.PushBytes(b) else fail WriteError
@@ -292,9 +282,7 @@ TextRunValid(b: []u8): bool {
                 hi = hi | u64(c)
             }
         }
-        if hi & 0x8080808080808080 == 0 {
-            return true
-        }
+        if hi & 0x8080808080808080 == 0 { return true }
     }
     return ValidUtf8(b)
 }
@@ -313,9 +301,7 @@ TextRunValid(b: []u8): bool {
 /// call; a line over 64 KiB is ReadError. On a buffered reader, a Line
 /// interrupted by a cancel consumes nothing: call it again.
 export Reader.Line(mut self, a: &Arena): ReadError|OutOfMemory!?str from a {
-    if self.cap == 0 {
-        return try self.LineUnbuffered(a)
-    }
+    if self.cap == 0 { return try self.LineUnbuffered(a) }
     read := self.table.read
     // scan: the bytes before it hold no newline, so a refill never rescans
     // them (each byte is searched once, by IndexByteIn).
@@ -345,12 +331,8 @@ export Reader.Line(mut self, a: &Arena): ReadError|OutOfMemory!?str from a {
             pe := self.end
             var probe: [1]u8 = [0]
             p := try read(self, mut probe)
-            if self.start != 0 || self.end != pe || p < 0 || p > 1 {
-                fail ReadError
-            }
-            if p == 1 && probe[0] != 0x0A {
-                fail ReadError
-            }
+            if self.start != 0 || self.end != pe || p < 0 || p > 1 { fail ReadError }
+            if p == 1 && probe[0] != 0x0A { fail ReadError }
             line := ByteView(self.buf, self.end)
             self.start = self.end
             return some(try LineCopy(a, line, p == 1))
@@ -364,13 +346,9 @@ export Reader.Line(mut self, a: &Arena): ReadError|OutOfMemory!?str from a {
         // start <= end <= cap.
         e := self.end
         n := try read(self, ByteViewMut(ByteAt(self.buf, self.end), room))
-        if self.start != 0 || self.end != e || n < 0 || n > room {
-            fail ReadError
-        }
+        if self.start != 0 || self.end != e || n < 0 || n > room { fail ReadError }
         if n == 0 {
-            if self.end == 0 {
-                return none
-            }
+            if self.end == 0 { return none }
             line := ByteView(self.buf, self.end)
             self.start = self.end
             return some(try LineCopy(a, line, false))
@@ -394,38 +372,24 @@ Reader.LineUnbuffered(mut self, a: &Arena): ReadError|OutOfMemory!?str from a {
     var chunk: [LineChunk]u8 = [0; LineChunk]
     line := self.table.line
     n := try line(self, mut chunk)
-    if n < 0 || n > LineChunk {
-        fail ReadError
-    }
-    if n == 0 {
-        return none
-    }
-    if chunk[n - 1] == 0x0A {
-        return some(try LineCopy(a, chunk[0..n - 1], true))
-    }
+    if n < 0 || n > LineChunk { fail ReadError }
+    if n == 0 { return none }
+    if chunk[n - 1] == 0x0A { return some(try LineCopy(a, chunk[0..n - 1], true)) }
     var t := Text.New(a)
     try t.PushBytes(chunk[0..n])
     var nl := false
     for {
         m := try line(self, mut chunk)
-        if m < 0 || m > LineChunk {
-            fail ReadError
-        }
-        if m == 0 {
-            break
-        }
+        if m < 0 || m > LineChunk { fail ReadError }
+        if m == 0 { break }
         var k := m
         if chunk[m - 1] == 0x0A {
             nl = true
             k = m - 1
         }
-        if t.used + k > LineMax {
-            fail ReadError
-        }
+        if t.used + k > LineMax { fail ReadError }
         try t.PushBytes(chunk[0..k])
-        if nl {
-            break
-        }
+        if nl { break }
     }
     return some(try LineEnd(t, nl))
 }
@@ -450,8 +414,6 @@ LineEnd(t: Text, nl: bool): ReadError!str {
     if nl && n > 0 && b[n - 1] == 0x0D {
         n -= 1
     }
-    if !ValidUtf8(b[0..n]) {
-        fail ReadError
-    }
+    if !ValidUtf8(b[0..n]) { fail ReadError }
     return StrOf(t.ptr, n)
 }

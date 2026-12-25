@@ -55,9 +55,7 @@ NativeCall(io: Io, a: *core.IoCallArgs): core.IoResult {
             job(a)
             return (*a).res
         }
-        if Stop(io) {
-            return ErrOf(core.SysErr.Canceled)
-        }
+        if Stop(io) { return ErrOf(core.SysErr.Canceled) }
         if route == core.IoRouteChecked {
             job := (*a).job
             job(a)
@@ -75,9 +73,7 @@ NativeCall(io: Io, a: *core.IoCallArgs): core.IoResult {
             // pn (base, len) u64 pairs live in the caller's frame until return.
             if Target.os == Os.Linux && sys.SkipSockets() &&
                 ((*a).h == 0 || !(*rt.Rec((*a).h)).no_sendbuf) {
-                if Stop(io) {
-                    return ErrOf(core.SysErr.Canceled)
-                }
+                if Stop(io) { return ErrOf(core.SysErr.Canceled) }
                 res := sys.SocketSendVNow((*a).os, (*a).p, (*a).pn)
                 if res.err != core.SysErr.None {
                     CoopCheckFromTask()
@@ -91,16 +87,12 @@ NativeCall(io: Io, a: *core.IoCallArgs): core.IoResult {
             var v := sys.NewOp(sys.OpSendV, (*a).os)
             v.buf = (*a).p
             v.len = (*a).pn
-            if Target.os == Os.Windows {
-                return PortTransfer(io, (*a).h, mut v)
-            }
+            if Target.os == Os.Windows { return PortTransfer(io, (*a).h, mut v) }
             return OnPoller(io, mut v)
         }
         if route == core.IoRouteReady {
             if (*a).op == core.IoOpObjectWait {
-                if Target.os != Os.Windows {
-                    return ErrOf(core.SysErr.Unsupported)
-                }
+                if Target.os != Os.Windows { return ErrOf(core.SysErr.Unsupported) }
                 var w := sys.NewOp(sys.OpReady, (*a).os)
                 w.pos = (*a).w.a
                 r := OnPoller(io, mut w)
@@ -123,9 +115,7 @@ NativeCall(io: Io, a: *core.IoCallArgs): core.IoResult {
         }
         var op := sys.NewOp(0, (*a).os)
         op.buf = raw.PtrCast[core.IoCallArgs, u8](a)
-        if route == core.IoRoutePoolWait {
-            return OnPoolWait(io, CallJob, mut op)
-        }
+        if route == core.IoRoutePoolWait { return OnPoolWait(io, CallJob, mut op) }
         // IoRouteWhole: a cancel or a deadline ends the job only while it
         // waits for a pool thread (OnPoolWhole), never once it runs.
         return if route == core.IoRouteWhole { OnPoolWhole(

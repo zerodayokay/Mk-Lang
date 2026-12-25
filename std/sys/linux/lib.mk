@@ -102,9 +102,7 @@ export LibraryImage(): (lo: uint, hi: uint) {
                 ](raw.Offset(p, 16)))) + bias)
                 for {
                     tag := raw.ReadUnaligned(raw.PtrCast[u8, u64](d))
-                    if tag == 0 {
-                        break
-                    }
+                    if tag == 0 { break }
                     if tag == 14 {
                         soname = true
                     }
@@ -190,9 +188,7 @@ Chain(sig: i32, info: *u8, uc: *u8) {
     // Edge: as on's.
     h := LibFaults.old[i * 4].Load()
     flags := LibFaults.old[i * 4 + 1].Load()
-    if h == 1 {
-        return
-    }
+    if h == 1 { return }
     if h == 0 {
         Redeliver(sig)
         return
@@ -218,9 +214,7 @@ Chain(sig: i32, info: *u8, uc: *u8) {
 /// allocates nothing.
 export FaultUnhook() {
     // Edge: LibraryImage's store, on the start path before the stop.
-    if LibFaults.on.Load() == 0 {
-        return
-    }
+    if LibFaults.on.Load() == 0 { return }
     mine := HandlerWord(SigFault)
     for sig in [11, 7, 4, 13] {
         i := LibSigIndex(Trunc[uint](sig))
@@ -289,9 +283,7 @@ export LibraryEnv(): *u8 {
             fd := Trunc[uint](r)
             for {
                 n := Syscall(Nrs().read, fd, raw.Addr(raw.DataMut(mut buf)), 4096, 0, 0, 0)
-                if IsErr(n) || n == 0 {
-                    break
-                }
+                if IsErr(n) || n == 0 { break }
                 k := Trunc[int](n)
                 for j in 0..k {
                     if buf[j] == 0 {
@@ -311,9 +303,7 @@ export LibraryEnv(): *u8 {
     words := count + 5
     size := (words * 8 + total + 1 + 4095) / 4096 * 4096
     p := Reserve(size, 4096)
-    if raw.IsNull(p) || !Commit(p, size) {
-        return raw.Null[u8]()
-    }
+    if raw.IsNull(p) || !Commit(p, size) { return raw.Null[u8]() }
     var got := 0
     unsafe "system calls into the fresh mapping, at most total bytes past its words" {
         data := raw.Offset(p, words * 8)
@@ -338,9 +328,7 @@ export LibraryEnv(): *u8 {
                     0,
                     0,
                 )
-                if IsErr(n) || n == 0 {
-                    break
-                }
+                if IsErr(n) || n == 0 { break }
                 got += Trunc[int](n)
             }
             _ = Syscall(Nrs().close, fd, 0, 0, 0, 0, 0)

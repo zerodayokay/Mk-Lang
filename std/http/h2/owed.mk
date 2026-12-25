@@ -56,18 +56,14 @@ Owed.Empty(&self): bool {
 }
 
 Owed.QueuePing(mut self, data: [8]u8): Violation!void {
-    if self.ping_count >= MaxOwedPings {
-        fail Violation(code: EnhanceYourCalm, stream: 0)
-    }
+    if self.ping_count >= MaxOwedPings { fail Violation(code: EnhanceYourCalm, stream: 0) }
     slot := (self.ping_head + self.ping_count) % 32
     self.pings[slot] = data
     self.ping_count += 1
 }
 
 Owed.PopPing(mut self): ?[8]u8 {
-    if self.ping_count == 0 {
-        return none
-    }
+    if self.ping_count == 0 { return none }
     d := self.pings[self.ping_head]
     self.ping_head = (self.ping_head + 1) % 32
     self.ping_count -= 1
@@ -84,9 +80,7 @@ Owed.QueueSettingsAck(mut self, table_bytes: int): Violation!void {
 }
 
 Owed.PopSettingsAck(mut self): ?int {
-    if self.settings_acks == 0 {
-        return none
-    }
+    if self.settings_acks == 0 { return none }
     sz := self.ack_sizes[self.ack_head]
     self.ack_head = (self.ack_head + 1) % 32
     self.settings_acks -= 1
@@ -98,9 +92,7 @@ Owed.QueueReset(mut self, a: &Alloc, stream: u32, code: u32): OutOfMemory!void {
 }
 
 Owed.QueueGoaway(mut self, last: u32, code: u32) {
-    if self.goaway_sent {
-        return
-    }
+    if self.goaway_sent { return }
     if cur := self.goaway {
         if last < cur.last {
             self.goaway = some(OwedGoaway(last, code))

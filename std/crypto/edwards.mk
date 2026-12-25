@@ -148,9 +148,7 @@ PtFromBytes(b: &[32]u8): ?Pt {
     u := FeSub(y2, FeOne)
     v := FeAdd(FeMul(y2, D), FeOne)
     r := FeSqrtRatio(u, v)
-    if r.ok == 0 {
-        return none
-    }
+    if r.ok == 0 { return none }
     x := FeSelect(FeNeg(r.r), r.r, 0 -% (u64(b[31]) >> 7))
     return some(Pt(x, y, z: FeOne, t: FeMul(x, y)))
 }
@@ -448,9 +446,7 @@ HalfOf(s: &[32]u8, h: int): [32]u8 {
 // names (madd: seven multiplications with the conversion).
 NafStep(r: &P1, q: &Affine, neg: bool): P1 {
     h := PtFromP1(r)
-    if neg {
-        return P1SubAffine(&h, q)
-    }
+    if neg { return P1SubAffine(&h, q) }
     return P1AddAffine(&h, q)
 }
 
@@ -501,8 +497,6 @@ PtDoubleMultHalves(a: &[32]u8, at: &[HalfN]Affine, at128: &[HalfN]Affine, b: &[3
 
 // NafAbs is |d| for a NAF digit d.
 NafAbs(d: i64): i64 {
-    if d < 0 {
-        return -d
-    }
+    if d < 0 { return -d }
     return d
 }

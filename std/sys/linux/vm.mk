@@ -91,9 +91,7 @@ export VmCodeNew(size: int, align: int, commit: bool): VmCode {
         if fd == VmEinval {
             fd = Syscall(Nrs().memfd_create, raw.Addr(raw.StrData(VmName)), MfdCloexec, 0, 0, 0, 0)
         }
-        if IsErr(fd) {
-            return VmCode(w: raw.Null[u8](), x: raw.Null[u8](), err: VmErrno(fd))
-        }
+        if IsErr(fd) { return VmCode(w: raw.Null[u8](), x: raw.Null[u8](), err: VmErrno(fd)) }
         ufd := Trunc[uint](fd)
         t := Syscall(Nrs().ftruncate, ufd, Trunc[uint](size), 0, 0, 0, 0)
         if IsErr(t) {
@@ -126,9 +124,7 @@ export VmCodeNew(size: int, align: int, commit: bool): VmCode {
 VmMapAligned(fd: uint, size: int, align: int, prot: uint): int {
     n := Trunc[uint](size)
     unsafe "system calls on a reservation this function makes; the mapping returned is the caller's" {
-        if align <= PageSize() {
-            return Syscall(Nrs().mmap, 0, n, prot, VmMapShared, fd, 0)
-        }
+        if align <= PageSize() { return Syscall(Nrs().mmap, 0, n, prot, VmMapShared, fd, 0) }
         a := Trunc[uint](align)
         r := Syscall(
             Nrs().mmap,
@@ -139,9 +135,7 @@ VmMapAligned(fd: uint, size: int, align: int, prot: uint): int {
             0xFFFF_FFFF_FFFF_FFFF,
             0,
         )
-        if IsErr(r) {
-            return r
-        }
+        if IsErr(r) { return r }
         lo := Trunc[uint](r)
         at := (lo + a - 1) & ~(a - 1)
         x := Syscall(Nrs().mmap, at, n, prot, VmMapShared | MapFixed, fd, 0)
@@ -171,9 +165,7 @@ export VmCodeCommit(c: &VmCode, offset: int, size: int): i64 {
     n := Trunc[uint](size)
     unsafe "system calls; both ranges lie in the caller's views" {
         e := Syscall(Nrs().mprotect, raw.Addr(c.w) + o, n, ProtRW, 0, 0, 0)
-        if IsErr(e) {
-            return VmErrno(e)
-        }
+        if IsErr(e) { return VmErrno(e) }
         x := Syscall(Nrs().mprotect, raw.Addr(c.x) + o, n, VmProtRead | VmProtExec, 0, 0, 0)
         if IsErr(x) {
             _ = Syscall(Nrs().mprotect, raw.Addr(c.w) + o, n, ProtNone, 0, 0, 0)
@@ -194,13 +186,9 @@ export VmCodeDecommit(c: &VmCode, offset: int, size: int): i64 {
     n := Trunc[uint](size)
     unsafe "system calls; both ranges lie in the caller's views, committed" {
         e := Syscall(Nrs().madvise, raw.Addr(c.w) + o, n, VmMadvRemove, 0, 0, 0)
-        if IsErr(e) {
-            return VmErrno(e)
-        }
+        if IsErr(e) { return VmErrno(e) }
         x := Syscall(Nrs().mprotect, raw.Addr(c.x) + o, n, ProtNone, 0, 0, 0)
-        if IsErr(x) {
-            return VmErrno(x)
-        }
+        if IsErr(x) { return VmErrno(x) }
         return VmErrno(Syscall(Nrs().mprotect, raw.Addr(c.w) + o, n, ProtNone, 0, 0, 0))
     }
 }
@@ -270,9 +258,7 @@ export VmCodeFree(c: &VmCode, size: int) {
 /// O(n / line); allocates nothing.
 export VmFlush(x: *u8, n: int) {
     if Target.arch == Arch.Arm64 {
-        if n <= 0 {
-            return
-        }
+        if n <= 0 { return }
         lo := raw.Addr(x)
         hi := lo + Trunc[uint](n)
         unsafe "cache maintenance over [x, x + n), which the caller's region holds; it writes no memory" {
@@ -376,28 +362,20 @@ LinUnwInstallUnreg() {
 /// [x_base + offset, x_base + offset + len) when available via dlsym. Static
 /// Linux builds return 0 and rely on std.rt's `.eh_frame` unwinder.
 export VmCodeRegisterUnwind(x_base: uint, x_total: int, offset: int, len: int): i64 {
-    if len <= 0 || (offset & 3) != 0 || offset < 0 || offset + len > x_total {
-        return 22
-    }
+    if len <= 0 || (offset & 3) != 0 || offset < 0 || offset + len > x_total { return 22 }
     var dw := LibcFn(LcDlsym)
-    if dw == 0 || len < 4 {
-        return 0
-    }
+    if dw == 0 || len < 4 { return 0 }
     tbl_addr := x_base + Trunc[uint](offset)
     var zero_term := false
     unsafe "tbl_addr + len - 4 is inside the committed executable mapping" {
         zero_term = raw.ReadUnaligned(raw.FromAddr[u32](tbl_addr + Trunc[uint](len - 4))) == 0
     }
-    if !zero_term {
-        return 0
-    }
+    if !zero_term { return 0 }
     unsafe "dlsym via LibcFn looks up C unwind registration symbols when dynamic" {
         sym := raw.Read(raw.PtrCast[u64, fn(*u8, *u8): *u8](raw.OfMut(mut dw)))
         rf := sym(raw.Null[u8](), raw.StrData(LinRegFrameSym))
         df := sym(raw.Null[u8](), raw.StrData(LinDeregFrameSym))
-        if raw.IsNull(rf) {
-            return 0
-        }
+        if raw.IsNull(rf) { return 0 }
         if !raw.IsNull(df) {
             // Edge: seq_cst; stored before LinUnwInstallUnreg publishes unreg,
             // and every dlsym resolves the same __deregister_frame symbol.
@@ -435,9 +413,7 @@ export VmCodeRegisterUnwind(x_base: uint, x_total: int, offset: int, len: int): 
         }
         if free_chunk == 0 {
             p := Reserve(LinUnwPage, LinUnwPage)
-            if raw.IsNull(p) {
-                return -1
-            }
+            if raw.IsNull(p) { return -1 }
             if !Commit(p, LinUnwPage) {
                 Release(p, LinUnwPage)
                 return -1
@@ -471,9 +447,7 @@ export VmCodeUnregisterUnwind(x_base: uint) {
     // Edge: seq_cst acquire pairing with LinUnwInstallUnreg's unreg.Store so
     // dereg_fn and the unregister function pointer are visible.
     w := LinUnw.unreg.Load()
-    if w == 0 {
-        return
-    }
+    if w == 0 { return }
     unsafe "w was installed by LinUnwInstallUnreg" {
         var f := raw.Read(raw.PtrCast[u64, fn(uint)](raw.Of(&w)))
         f(x_base)
@@ -496,15 +470,9 @@ export VmQuerySupported(): bool {
 }
 
 VmHexDigit(b: u8): int {
-    if b >= 48 && b <= 57 {
-        return int(b - 48)
-    }
-    if b >= 97 && b <= 102 {
-        return int(b - 87)
-    }
-    if b >= 65 && b <= 70 {
-        return int(b - 55)
-    }
+    if b >= 48 && b <= 57 { return int(b - 48) }
+    if b >= 97 && b <= 102 { return int(b - 87) }
+    if b >= 65 && b <= 70 { return int(b - 55) }
     return -1
 }
 
@@ -515,41 +483,27 @@ VmParseMapsLine(line: []u8, addr: uint): VmPageInfo {
     var sd := 0
     for i < n {
         d := VmHexDigit(line[i])
-        if d < 0 {
-            break
-        }
-        if sd >= 16 {
-            return Zero[VmPageInfo]()
-        }
+        if d < 0 { break }
+        if sd >= 16 { return Zero[VmPageInfo]() }
         start = (start << 4) | Cast[u64](d)
         sd += 1
         i += 1
     }
-    if sd == 0 || i >= n || line[i] != 45 {
-        return Zero[VmPageInfo]()
-    }
+    if sd == 0 || i >= n || line[i] != 45 { return Zero[VmPageInfo]() }
     i += 1
     var end: u64 = 0
     var ed := 0
     for i < n {
         d := VmHexDigit(line[i])
-        if d < 0 {
-            break
-        }
-        if ed >= 16 {
-            return Zero[VmPageInfo]()
-        }
+        if d < 0 { break }
+        if ed >= 16 { return Zero[VmPageInfo]() }
         end = (end << 4) | Cast[u64](d)
         ed += 1
         i += 1
     }
-    if ed == 0 || i + 4 >= n || line[i] != 32 {
-        return Zero[VmPageInfo]()
-    }
+    if ed == 0 || i + 4 >= n || line[i] != 32 { return Zero[VmPageInfo]() }
     uaddr := u64(addr)
-    if uaddr < start || uaddr >= end {
-        return Zero[VmPageInfo]()
-    }
+    if uaddr < start || uaddr >= end { return Zero[VmPageInfo]() }
     r := line[i + 1] == b'r'
     w := line[i + 2] == b'w'
     x := line[i + 3] == b'x'
@@ -598,9 +552,7 @@ export VmQuery(addr: uint): VmPageInfo {
             0,
         )
     }
-    if IsErr(fd) {
-        return Zero[VmPageInfo]()
-    }
+    if IsErr(fd) { return Zero[VmPageInfo]() }
     ufd := Trunc[uint](fd)
     var buf: [4096]u8 = [0; 4096]
     var line: [256]u8 = [0; 256]
@@ -612,12 +564,8 @@ export VmQuery(addr: uint): VmPageInfo {
         unsafe "Linux read on local /proc/self/maps fd into local buf" {
             got = Syscall(Nrs().read, ufd, raw.Addr(raw.DataMut(mut buf)), 4096, 0, 0, 0)
         }
-        if got == -4 {
-            continue
-        }
-        if got <= 0 {
-            break
-        }
+        if got == -4 { continue }
+        if got <= 0 { break }
         for i in 0..got {
             c := buf[i]
             if c == 10 {

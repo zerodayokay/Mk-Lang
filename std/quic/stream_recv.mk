@@ -122,17 +122,13 @@ OooBuf.Compact(mut self) {
 // pass that. On OutOfMemory the segments are unchanged. Caller must check
 // ProjectedGaps <= MaxRecvGaps first. O(buf.Len()).
 OooBuf.Insert(mut self, a: &Alloc, ins_lo: u64, payload: []u8): OutOfMemory!void {
-    if payload.Len() == 0 {
-        return
-    }
+    if payload.Len() == 0 { return }
     ins_hi := ins_lo + Cast[u64](payload.Len())
     var first := 0
     for first < self.count {
         s := self.segs[first]
         send := s.offset + Cast[u64](s.len)
-        if send >= ins_lo {
-            break
-        }
+        if send >= ins_lo { break }
         first += 1
     }
     var last := first
@@ -141,9 +137,7 @@ OooBuf.Insert(mut self, a: &Alloc, ins_lo: u64, payload: []u8): OutOfMemory!void
     }
     if last - first == 1 {
         s := self.segs[first]
-        if s.offset <= ins_lo && s.offset + Cast[u64](s.len) >= ins_hi {
-            return
-        }
+        if s.offset <= ins_lo && s.offset + Cast[u64](s.len) >= ins_hi { return }
     }
     // need is what the append takes at buf's tail; live_after what the
     // segments hold once it is done.
@@ -248,9 +242,7 @@ OooBuf.DrainContig(mut self, a: &Alloc, contig: mut ByteRing, cur: mut u64): Out
             self.Compact()
         }
     }
-    if failed {
-        fail OutOfMemory
-    }
+    if failed { fail OutOfMemory }
 }
 
 // Receiving half of one QUIC stream (RFC 9000 3.2). Linear: owns ByteRing and
@@ -316,12 +308,8 @@ StreamRecv.OnStream(
     end := offset + dlen
     match self.final_size {
         some(fs) {
-            if fin && end != fs {
-                fail TransportError(code: ErrFinalSize, frame: FrameStreamBase)
-            }
-            if end > fs {
-                fail TransportError(code: ErrFinalSize, frame: FrameStreamBase)
-            }
+            if fin && end != fs { fail TransportError(code: ErrFinalSize, frame: FrameStreamBase) }
+            if end > fs { fail TransportError(code: ErrFinalSize, frame: FrameStreamBase) }
         }
         none {
             if fin && end < self.largest_rcvd {
@@ -365,9 +353,7 @@ StreamRecv.OnStream(
 
     ins_lo := if offset > self.contig_offset { offset } else { self.contig_offset }
     if ins_lo > self.contig_offset && ins_lo < end {
-        if self.ooo.ProjectedGaps(ins_lo, end) > MaxRecvGaps {
-            fail GapLimit
-        }
+        if self.ooo.ProjectedGaps(ins_lo, end) > MaxRecvGaps { fail GapLimit }
         slice := data[Cast[int](ins_lo - offset)..]
         try self.ooo.Insert(a, ins_lo, slice)
     } else if ins_lo < end {
@@ -410,9 +396,7 @@ StreamRecv.OnReset(mut self, conn_flow: mut ConnFlow, code: u64, final_size: u64
     }
     match self.final_size {
         some(fs) {
-            if final_size != fs {
-                fail TransportError(code: ErrFinalSize, frame: FrameResetStream)
-            }
+            if final_size != fs { fail TransportError(code: ErrFinalSize, frame: FrameResetStream) }
         }
         none {}
     }
@@ -425,12 +409,8 @@ StreamRecv.OnReset(mut self, conn_flow: mut ConnFlow, code: u64, final_size: u64
     if self.final_size.IsNone() {
         self.final_size = some(final_size)
     }
-    if self.state == RecvState.DataRecvd || self.state == RecvState.DataRead {
-        return
-    }
-    if self.state == RecvState.ResetRecvd || self.state == RecvState.ResetRead {
-        return
-    }
+    if self.state == RecvState.DataRecvd || self.state == RecvState.DataRead { return }
+    if self.state == RecvState.ResetRecvd || self.state == RecvState.ResetRead { return }
     self.state = RecvState.ResetRecvd
     self.reset_code = code
     self.stop_pending = false
@@ -441,9 +421,7 @@ StreamRecv.OnReset(mut self, conn_flow: mut ConnFlow, code: u64, final_size: u64
 // Aborts reading on this stream, queuing STOP_SENDING while in Recv or
 // SizeKnown (RFC 9000 3.5). O(1).
 StreamRecv.Stop(mut self, code: u64) {
-    if self.state != RecvState.Recv && self.state != RecvState.SizeKnown {
-        return
-    }
+    if self.state != RecvState.Recv && self.state != RecvState.SizeKnown { return }
     if !self.stop_sent {
         self.stop_sent = true
         self.stop_code = code
@@ -461,9 +439,7 @@ StreamRecv.Read(mut self, buf: mut []u8): Error!?int {
         self.state = RecvState.ResetRead
         fail net.StreamReset(code: self.reset_code)
     }
-    if self.state == RecvState.ResetRead {
-        fail net.StreamReset(code: self.reset_code)
-    }
+    if self.state == RecvState.ResetRead { fail net.StreamReset(code: self.reset_code) }
     if self.contig.len > 0 {
         n := self.contig.PopInto(buf)
         self.read_offset += Cast[u64](n)
@@ -479,9 +455,7 @@ StreamRecv.Read(mut self, buf: mut []u8): Error!?int {
         self.state = RecvState.DataRead
         return some(0)
     }
-    if self.state == RecvState.DataRead {
-        return some(0)
-    }
+    if self.state == RecvState.DataRead { return some(0) }
     return none
 }
 

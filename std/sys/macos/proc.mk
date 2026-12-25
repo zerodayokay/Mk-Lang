@@ -169,9 +169,7 @@ PxGet32(p: *u8, off: int): i32 {
 /// O(n) in the bytes of args and the PATH search; the pages it maps are given
 /// back before it returns.
 export Spawn(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResult {
-    if args.Len() == 0 || args[0].Len() > 0 {
-        return SpawnWith(sp, args, child, inherit)
-    }
+    if args.Len() == 0 || args[0].Len() > 0 { return SpawnWith(sp, args, child, inherit) }
     list := args.Len() * SizeOf[str]()
     total := PxPageRound(list + SelfBytes)
     pg := Reserve(total, 4096)
@@ -200,9 +198,7 @@ export Spawn(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsRe
 
 // EnvCount is how many entries this process's environment (from sp) has.
 EnvCount(sp: *u8): int {
-    if raw.IsNull(sp) {
-        return 0
-    }
+    if raw.IsNull(sp) { return 0 }
     envs := Envp(sp)
     var n := 0
     for Word(envs, n) != 0 {
@@ -219,22 +215,16 @@ EnvCount(sp: *u8): int {
 // environment is this process's (from sp) without MK_INHERIT and
 // MK_HANDLES.
 SpawnWith(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResult {
-    if args.Len() == 0 {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if args.Len() == 0 { return FailWith(core.SysErr.InvalidPath) }
     var strbytes := 0
     for a in args {
         for b in a.AsBytes() {
-            if b == 0 {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
         }
         strbytes += a.Len() + 1
     }
     for i in 0..3 {
-        if child.stdio[i] > core.IoStdPipe {
-            return FailWith(core.SysErr.Other)
-        }
+        if child.stdio[i] > core.IoStdPipe { return FailWith(core.SysErr.Other) }
     }
     envc := EnvCount(sp)
     var empty: [1]u8 = [0]
@@ -309,9 +299,7 @@ SpawnIn(pg: *u8, envp: *u8, child: mut core.IoChild, inherit: uint): OsResult {
     var r := Ok(0)
     for i in 0..3 {
         r = ChildStream(i, child.stdio[i], mut theirs[i], mut mine[i])
-        if r.err != core.SysErr.None {
-            break
-        }
+        if r.err != core.SysErr.None { break }
     }
     if r.err == core.SysErr.None && inherit != 0 {
         // The caller's socket stays open in this process: a copy above 3
@@ -365,9 +353,7 @@ RunSpawn(p: SpawnPlan): OsResult {
         fap := raw.PtrCast[u64, u8](raw.OfMut(mut fa))
         atp := raw.PtrCast[u64, u8](raw.OfMut(mut at))
         var rc := posix_spawn_file_actions_init(fap)
-        if rc != 0 {
-            return Fail(i64(rc))
-        }
+        if rc != 0 { return Fail(i64(rc)) }
         rc = posix_spawnattr_init(atp)
         if rc != 0 {
             _ = posix_spawn_file_actions_destroy(fap)
@@ -379,9 +365,7 @@ RunSpawn(p: SpawnPlan): OsResult {
         }
         _ = posix_spawnattr_destroy(atp)
         _ = posix_spawn_file_actions_destroy(fap)
-        if rc != 0 {
-            return Fail(i64(rc))
-        }
+        if rc != 0 { return Fail(i64(rc)) }
     }
     return OsResult(value: i64(pid), err: core.SysErr.None, os: i64(pid))
 }
@@ -420,9 +404,7 @@ SpawnSetup(p: &SpawnPlan, fa: *u8, at: *u8): i32 {
         if rc == 0 && !raw.IsNull(p.dir) {
             rc = posix_spawn_file_actions_addchdir_np(fa, p.dir)
         }
-        if rc != 0 {
-            return rc
-        }
+        if rc != 0 { return rc }
         if tty {
             rc = posix_spawn_file_actions_addopen(fa, 0, p.tty, ORdWr, 0)
             if rc == 0 {
@@ -447,9 +429,7 @@ SpawnSetup(p: &SpawnPlan, fa: *u8, at: *u8): i32 {
                 } else if fcntl(Trunc[i32](t), FGetFd) != -1 {
                     rc = posix_spawn_file_actions_addinherit_np(fa, Trunc[i32](t))
                 }
-                if rc != 0 {
-                    return rc
-                }
+                if rc != 0 { return rc }
             }
         }
         if rc == 0 && p.join {
@@ -475,9 +455,7 @@ SpawnSetup(p: &SpawnPlan, fa: *u8, at: *u8): i32 {
 // close-on-exec and blocking; on a failure neither end is left open.
 PipeCloExec(fds: mut [2]i32): OsResult {
     unsafe "pipe writes two i32 into fds; fcntl passes no memory" {
-        if lc.PipeFds(raw.DataMut(fds)) != 0 {
-            return Fail(Errno())
-        }
+        if lc.PipeFds(raw.DataMut(fds)) != 0 { return Fail(Errno()) }
         for i in 0..2 {
             if fcntl(fds[i], PxFSetFd, PxFdCloExec) == -1 {
                 e := Errno()
@@ -494,9 +472,7 @@ PipeCloExec(fds: mut [2]i32): OsResult {
 SetNonBlock(fd: i32): i64 {
     unsafe "fcntl passes no memory" {
         fl := fcntl(fd, PxFGetFl)
-        if fl == -1 || fcntl(fd, PxFSetFl, fl | PxONonBlock) == -1 {
-            return Errno()
-        }
+        if fl == -1 || fcntl(fd, PxFSetFl, fl | PxONonBlock) == -1 { return Errno() }
     }
     return 0
 }
@@ -507,18 +483,14 @@ SetNonBlock(fd: i32): i64 {
 // opens), mine the parent's pipe end: the write end for stdin, the read
 // end otherwise, non-blocking and attached to the poller (PollAttach).
 ChildStream(i: int, mode: u32, theirs: mut int, mine: mut int): OsResult {
-    if mode == core.IoStdInherit {
-        return Ok(0)
-    }
+    if mode == core.IoStdInherit { return Ok(0) }
     if mode == core.IoStdNull {
         *theirs = int(PxFdNull)
         return Ok(0)
     }
     var fds: [2]i32 = [0, 0]
     p := PipeCloExec(mut fds)
-    if p.err != core.SysErr.None {
-        return p
-    }
+    if p.err != core.SysErr.None { return p }
     child := if i == 0 { int(fds[0]) } else { int(fds[1]) }
     par := if i == 0 { int(fds[1]) } else { int(fds[0]) }
     l := Lift(child)
@@ -540,9 +512,7 @@ ChildStream(i: int, mode: u32, theirs: mut int, mine: mut int): OsResult {
 // Lift moves fd to 3 or above (so no dup2 onto 0 to 2 meets its own
 // source) and closes the original; the descriptor, or -errno.
 Lift(fd: int): int {
-    if fd >= 3 {
-        return fd
-    }
+    if fd >= 3 { return fd }
     unsafe "fcntl passes no memory" {
         d := fcntl(Trunc[i32](fd), PxFDupFdCloExec, 3)
         e := Errno()
@@ -562,9 +532,7 @@ IsInheritEntry(e: *u8): bool {
 HasPrefix(e: *u8, s: str): bool {
     for k, c in s.AsBytes() {
         unsafe "e is NUL-terminated: a NUL ends the compare" {
-            if raw.Read(raw.Offset(e, k)) != c {
-                return false
-            }
+            if raw.Read(raw.Offset(e, k)) != c { return false }
         }
     }
     return true
@@ -580,9 +548,7 @@ HasPrefix(e: *u8, s: str): bool {
 // a name that does not fit is InvalidPath.
 FindProgram(name: str, cand: *u8, path: []u8): OsResult {
     b := name.AsBytes()
-    if b.Len() == 0 {
-        return Fail(2)
-    }
+    if b.Len() == 0 { return Fail(2) }
     var slash := false
     for x in b {
         if x == 47 {
@@ -591,9 +557,7 @@ FindProgram(name: str, cand: *u8, path: []u8): OsResult {
     }
     unsafe "cand holds PxMaxPath bytes" {
         if slash {
-            if b.Len() + 1 > PxMaxPath {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if b.Len() + 1 > PxMaxPath { return FailWith(core.SysErr.InvalidPath) }
             raw.Copy(cand, raw.Data(b), b.Len())
             raw.Write(raw.Offset(cand, b.Len()), 0)
             return Ok(0)
@@ -610,9 +574,7 @@ FindProgram(name: str, cand: *u8, path: []u8): OsResult {
                 raw.Write(raw.Offset(cand, n), 47)
                 raw.Copy(raw.Offset(cand, n + 1), raw.Data(b), b.Len())
                 raw.Write(raw.Offset(cand, n + 1 + b.Len()), 0)
-                if IsExecutable(cand, n + 1 + b.Len() + 1) {
-                    return Ok(0)
-                }
+                if IsExecutable(cand, n + 1 + b.Len() + 1) { return Ok(0) }
             }
             i = j + 1
         }
@@ -628,16 +590,10 @@ FindProgram(name: str, cand: *u8, path: []u8): OsResult {
 IsExecutable(c: *u8, n: int): bool {
     var st: [18]u64 = [0; 18]
     unsafe "c holds n bytes, NUL-terminated" {
-        if PathStat(raw.Slice(c, n), false, mut st) != 0 {
-            return false
-        }
+        if PathStat(raw.Slice(c, n), false, mut st) != 0 { return false }
         mode := StatMode(&st)
-        if (mode & 0o170000) != 0o100000 || (mode & 0o111) == 0 {
-            return false
-        }
-        if faccessat(PxAtFdcwd, c, PxXOk, PxAtEAccess) == 0 {
-            return true
-        }
+        if (mode & 0o170000) != 0o100000 || (mode & 0o111) == 0 { return false }
+        if faccessat(PxAtFdcwd, c, PxXOk, PxAtEAccess) == 0 { return true }
         return Errno() == PxEperm
     }
 }
@@ -658,9 +614,7 @@ export ProcKill(h: uint): OsResult {
     unsafe "kill passes no memory" {
         if kill(Trunc[i32](h), 9) != 0 {
             e := Errno()
-            if e != PxEsrch {
-                return Fail(e)
-            }
+            if e != PxEsrch { return Fail(e) }
         }
     }
     return Ok(0)
@@ -682,25 +636,15 @@ export ShareListener(fd: uint): OsResult {
 /// beyond the socket's registration with the poller.
 export Inherited(sp: *u8): OsResult {
     iv := InheritValue(sp)
-    if iv == -1 {
-        return FailWith(core.SysErr.NotFound)
-    }
-    if iv < 0 || HandleKind(Trunc[uint](iv)) != 4 {
-        return FailWith(core.SysErr.Other)
-    }
+    if iv == -1 { return FailWith(core.SysErr.NotFound) }
+    if iv < 0 || HandleKind(Trunc[uint](iv)) != 4 { return FailWith(core.SysErr.Other) }
     v := Trunc[i32](iv)
     unsafe "fcntl passes no memory" {
-        if fcntl(v, PxFSetFd, PxFdCloExec) == -1 {
-            return Fail(Errno())
-        }
+        if fcntl(v, PxFSetFd, PxFdCloExec) == -1 { return Fail(Errno()) }
     }
     e := SetNonBlock(v)
-    if e != 0 {
-        return Fail(e)
-    }
-    if !PollAttach(Trunc[uint](v)) {
-        return FailWith(core.SysErr.Other)
-    }
+    if e != 0 { return Fail(e) }
+    if !PollAttach(Trunc[uint](v)) { return FailWith(core.SysErr.Other) }
     return Ok(i64(v))
 }
 
@@ -709,18 +653,12 @@ export Inherited(sp: *u8): OsResult {
 InheritValue(sp: *u8): i64 {
     var buf: [24]u8 = [0; 24]
     n := GetEnvRaw(sp, "MK_INHERIT", mut buf)
-    if n <= 0 {
-        return -1
-    }
-    if n > 9 {
-        return -2
-    }
+    if n <= 0 { return -1 }
+    if n > 9 { return -2 }
     var v: i64 = 0
     for i in 0..n {
         c := buf[i]
-        if c < 48 || c > 57 {
-            return -2
-        }
+        if c < 48 || c > 57 { return -2 }
         v = v * 10 + i64(c - 48)
     }
     return v

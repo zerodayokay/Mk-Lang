@@ -123,14 +123,10 @@ export PercentEncode(a: &Arena, s: []u8, set: PercentSet): OutOfMemory!str from 
 // Escape is the byte the escape at b[i] spells when b[i] is `%` and two
 // hex digits follow it.
 Escape(b: []u8, i: int, dec: &[256]u8): ?u8 {
-    if b[i] != b'%' || i + 2 >= b.Len() {
-        return none
-    }
+    if b[i] != b'%' || i + 2 >= b.Len() { return none }
     hi := dec[int(b[i + 1])]
     lo := dec[int(b[i + 2])]
-    if (hi | lo) >= 0x80 {
-        return none
-    }
+    if (hi | lo) >= 0x80 { return none }
     return some((hi << 4) | lo)
 }
 

@@ -21,18 +21,12 @@ const FutexWait: uint = 0
 /// tid. Its stack stays mapped until the join. O(1) system calls, as
 /// ThreadStart. Maps the thread's stack; allocates nothing on the heap.
 export ThreadStartJoin(entry: fn(*u8), arg: *u8, stack: int): OsResult {
-    if stack <= 0 || stack > MaxThreadStack {
-        return Fail(22)
-    }
-    if LibcBuild() {
-        return PthreadStart(entry, arg, stack, true)
-    }
+    if stack <= 0 || stack > MaxThreadStack { return Fail(22) }
+    if LibcBuild() { return PthreadStart(entry, arg, stack, true) }
     ps := PageSize()
     total := ThreadMapBytes(stack, ps)
     base := Reserve(total, ps)
-    if raw.IsNull(base) {
-        return FailWith(MapError(12))
-    }
+    if raw.IsNull(base) { return FailWith(MapError(12)) }
     unsafe "the mapping is this thread's stack until ThreadJoin unmaps it" {
         if !Commit(raw.Offset(base, ps), total - ps) {
             Release(base, total)
@@ -69,9 +63,7 @@ export ThreadJoin(h: i64) {
             // Edge: the kernel's clear of ctid at the thread's exit comes
             // after the thread's last write, so a Load of 0 sees them all.
             v := (*raw.PtrCast[u32, raw.Atomic[u32]](w)).Load()
-            if v == 0 {
-                break
-            }
+            if v == 0 { break }
             _ = Syscall(Nrs().futex, raw.Addr(w), FutexWait, uint(v), 0, 0, 0)
         }
         lo := (*rec).lo - Trunc[uint](PageSize())

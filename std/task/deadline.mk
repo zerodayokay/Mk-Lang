@@ -125,9 +125,7 @@ export NativeDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
 // one (dl_set, dl.deadline), and reports whether it did; r's lock is held.
 DeadlineEarlier(r: *ScopeRec, at: i64): bool {
     unsafe "r's lock is held" {
-        if (*r).dl_set != 0 && (*r).dl.deadline <= at {
-            return false
-        }
+        if (*r).dl_set != 0 && (*r).dl.deadline <= at { return false }
         (*r).dl_set = 1
         // Edge: r's lock, not a heap lock: Armed is stored only under r's lock
         // (NativeDeadline), so a non-Armed read holds while it is held; an
@@ -207,9 +205,7 @@ export DeadlineAt(rec: *u8): ?i64 {
         set := (*r).dl_set != 0
         at := (*r).dl.deadline
         rt.Unlock(&(*r).lock)
-        if !set {
-            return none
-        }
+        if !set { return none }
         return some(at)
     }
 }
@@ -270,9 +266,7 @@ DisarmLocked(r: *ScopeRec) {
         // Edge: a stale Armed is rechecked under the heap's lock; a stale
         // non-Armed means a FireHeap popped it (its fire finds the flag set)
         // or it was never armed. Armed is stored only under r's lock, held.
-        if (*r).dl.state.Load() != TimerArmed {
-            return
-        }
+        if (*r).dl.state.Load() != TimerArmed { return }
         tr := raw.Of(&(*r).dl)
         h := LockHeapOf(tr)
         // Edge: under the heap's tlock, as FireHeap's Store of Fired: the
@@ -302,9 +296,7 @@ Disarm(r: *ScopeRec) {
             // so reading it orders every access of r by the fire before
             // Join reuses r.
             s = (*r).dl.state.Load()
-            if s == TimerIdle || s == TimerCancelled {
-                return
-            }
+            if s == TimerIdle || s == TimerCancelled { return }
             tr := raw.Of(&(*r).dl)
             h := LockHeapOf(tr)
             // Edge: under the heap's tlock: Fired means DeadlineFire's Store
@@ -319,9 +311,7 @@ Disarm(r: *ScopeRec) {
             }
             rt.Unlock(&(*h).tlock)
         }
-        if s != TimerFired {
-            return
-        }
+        if s != TimerFired { return }
         sys.ThreadYield()
     }
 }

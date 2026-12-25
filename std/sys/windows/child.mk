@@ -60,9 +60,7 @@ ReOpenAny(h: uint): OsResult {
             m,
             raw.StrData("NtQueryObject\u{0}"),
         ) } else { raw.Null[u8]() }
-        if raw.IsNull(p) {
-            return FailWith(core.SysErr.Other)
-        }
+        if raw.IsNull(p) { return FailWith(core.SysErr.Other) }
         var a := u64(raw.Addr(p))
         f := raw.Read(raw.PtrCast[u64, fn(uint, u32, *u8, u32, *u32): i32](raw.Of(&a)))
         // PUBLIC_OBJECT_BASIC_INFORMATION: Attributes, GrantedAccess, then
@@ -94,9 +92,7 @@ const ReOpenRights: u32 = 0x0012_019F
 ReOpen(h: uint, access: u32): OsResult {
     unsafe "kernel32; passes only values and a handle" {
         n := ReOpenFile(h, access, ShareAll, 0)
-        if n == InvalidHandle {
-            return LastError()
-        }
+        if n == InvalidHandle { return LastError() }
         return Ok(Trunc[i64](n))
     }
 }
@@ -193,12 +189,8 @@ SameName(a: *u16, b: *u16): bool {
             y := raw.Read(raw.Offset(b, i))
             xe := x == 0 || (x == 61 && i > 0)
             ye := y == 0 || (y == 61 && i > 0)
-            if xe || ye {
-                return xe && ye
-            }
-            if Fold(x) != Fold(y) {
-                return false
-            }
+            if xe || ye { return xe && ye }
+            if Fold(x) != Fold(y) { return false }
             i += 1
         }
     }
@@ -253,9 +245,7 @@ EnvBlock(parent: *u16, env: []str, mode: u32, out: *u16, cap: int): int {
         if mode != core.IoEnvInherit {
             for e in env {
                 n := Wide(e, raw.SliceMut(raw.Offset(out, o), cap - 2 - o))
-                if n < 0 {
-                    return -1
-                }
+                if n < 0 { return -1 }
                 o += n
             }
             o = Unshadow(out, o)
@@ -283,9 +273,7 @@ EnvBlock(parent: *u16, env: []str, mode: u32, out: *u16, cap: int): int {
                     }
                 }
                 if keep {
-                    if o + (j - i + 1) > cap - 2 {
-                        return -1
-                    }
+                    if o + (j - i + 1) > cap - 2 { return -1 }
                     raw.Copy(raw.Offset(out, o), p, j - i + 1)
                     o += j - i + 1
                 }
@@ -324,24 +312,16 @@ EnvBlock(parent: *u16, env: []str, mode: u32, out: *u16, cap: int): int {
 /// own MK_HANDLES and MK_INHERIT are never passed on).
 export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnReq, src: [3]uint, pty: uint,
     named: []uint, reopen: u64): OsResult {
-    if args.Len() == 0 || args[0].Len() == 0 {
-        return FailWith(core.SysErr.InvalidPath)
-    }
-    if named.Len() > PassMax {
-        return FailWith(core.SysErr.Other)
-    }
+    if args.Len() == 0 || args[0].Len() == 0 { return FailWith(core.SysErr.InvalidPath) }
+    if named.Len() > PassMax { return FailWith(core.SysErr.Other) }
     var qbytes := 2
     for a in args {
         for b in a.AsBytes() {
-            if b == 0 {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
         }
         qbytes += a.Len() * 2 + 3
     }
-    if qbytes > MaxCmdUnits * 4 {
-        return Fail(206)
-    }
+    if qbytes > MaxCmdUnits * 4 { return Fail(206) }
     var given := 0
     for e in env {
         given += e.Len() + 1
@@ -351,17 +331,13 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
             return FailWith(core.SysErr.Other)
         }
     }
-    if s.env_mode > core.IoEnvExtend {
-        return FailWith(core.SysErr.Other)
-    }
+    if s.env_mode > core.IoEnvExtend { return FailWith(core.SysErr.Other) }
     var envp := raw.Null[u16]()
     var env_units := 0
     if s.env_mode != core.IoEnvReplace {
         unsafe "kernel32; the block ends with two NULs" {
             envp = GetEnvironmentStringsW()
-            if raw.IsNull(envp) {
-                return LastError()
-            }
+            if raw.IsNull(envp) { return LastError() }
             for raw.Read(raw.Offset(envp, env_units)) != 0 {
                 for raw.Read(raw.Offset(envp, env_units)) != 0 {
                     env_units += 1
@@ -457,9 +433,7 @@ HandlesEx(pg: *u8, cmd: *u16, env: *u16, dir: *u16, s: mut core.IoSpawnReq, src:
                     kids[i] = d
                 }
             }
-            if r.err != core.SysErr.None {
-                break
-            }
+            if r.err != core.SysErr.None { break }
         }
         if r.err == core.SysErr.None && named.Len() > 0 {
             AppendHandles(env, kids[0..named.Len()])
@@ -485,9 +459,7 @@ HandlesEx(pg: *u8, cmd: *u16, env: *u16, dir: *u16, s: mut core.IoSpawnReq, src:
                     ](raw.Offset(pg, PgName)), mut theirs[i],
                         mut mine[i])
                 }
-                if r.err != core.SysErr.None {
-                    break
-                }
+                if r.err != core.SysErr.None { break }
             }
         }
         var job: uint = 0
@@ -621,9 +593,7 @@ CreateEx(
         if count > 0 {
             DeleteProcThreadAttributeList(attr)
         }
-        if created == 0 {
-            return r
-        }
+        if created == 0 { return r }
         _ = CloseHandle(Trunc[uint](Get64(pi, 8)))
         return OsResult(
             value: Trunc[i64](Get64(pi, 0)),
@@ -639,14 +609,10 @@ CreateEx(
 /// is Unsupported. A process already ended is success.
 /// O(1): one system call; allocates nothing.
 export ChildSignal(h: uint, group: bool, pid: i64, job: uint, sig: u32): OsResult {
-    if sig != 9 {
-        return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0)
-    }
+    if sig != 9 { return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
     if group && job != 0 {
         unsafe "kernel32; job is the caller's live job handle" {
-            if TerminateJobObject(job, 1) == 0 {
-                return LastCall()
-            }
+            if TerminateJobObject(job, 1) == 0 { return LastCall() }
         }
         return Ok(0)
     }
@@ -687,9 +653,7 @@ ConPty(name: str): *u8 {
     _ = Wide("kernel32.dll", mut k32)
     unsafe "kernel32; name is a NUL-terminated constant" {
         m := GetModuleHandleW(raw.Data(&k32))
-        if m == 0 {
-            return raw.Null[u8]()
-        }
+        if m == 0 { return raw.Null[u8]() }
         return GetProcAddress(m, raw.StrData(name))
     }
 }
@@ -697,9 +661,7 @@ ConPty(name: str): *u8 {
 // Coord packs cols and rows as a COORD (X low, Y high), which the x64
 // convention passes by value in a register; Other outside 1 to 32,767.
 Coord(cols: int, rows: int): i64 {
-    if cols < 1 || cols > 32767 || rows < 1 || rows > 32767 {
-        return -1
-    }
+    if cols < 1 || cols > 32767 || rows < 1 || rows > 32767 { return -1 }
     return i64(cols) | (i64(rows) << 16)
 }
 
@@ -707,9 +669,7 @@ Coord(cols: int, rows: int): i64 {
 // other failure Other with the HRESULT in os.
 HrFail(hr: i32): OsResult {
     u := Trunc[u32](i64(hr))
-    if u & 0xFFFF_0000 == 0x8007_0000 {
-        return FailCall(u & 0xFFFF)
-    }
+    if u & 0xFFFF_0000 == 0x8007_0000 { return FailCall(u & 0xFFFF) }
     return OsResult(value: 0, err: core.SysErr.Other, os: i64(u))
 }
 
@@ -721,13 +681,9 @@ HrFail(hr: i32): OsResult {
 /// every failure.
 export PtyOpen(cols: int, rows: int, w: mut core.IoWords): OsResult {
     c := Coord(cols, rows)
-    if c < 0 {
-        return FailWith(core.SysErr.Other)
-    }
+    if c < 0 { return FailWith(core.SysErr.Other) }
     f := ConPty("CreatePseudoConsole\u{0}")
-    if raw.IsNull(f) {
-        return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0)
-    }
+    if raw.IsNull(f) { return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
     var in_r: uint = 0
     var in_w: uint = 0
     var out_r: uint = 0
@@ -765,13 +721,9 @@ export PtyOpen(cols: int, rows: int, w: mut core.IoWords): OsResult {
 /// PtyResize sets the pseudo-console hpc's size. O(1).
 export PtyResize(hpc: uint, cols: int, rows: int): OsResult {
     c := Coord(cols, rows)
-    if c < 0 {
-        return FailWith(core.SysErr.Other)
-    }
+    if c < 0 { return FailWith(core.SysErr.Other) }
     f := ConPty("ResizePseudoConsole\u{0}")
-    if raw.IsNull(f) {
-        return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0)
-    }
+    if raw.IsNull(f) { return OsResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
     unsafe "kernel32; the entry's type is its documented signature" {
         var fw := u64(raw.Addr(f))
         resize := raw.Read(raw.PtrCast[u64, fn(uint, u32): i32](raw.OfMut(mut fw)))
@@ -785,9 +737,7 @@ export PtyResize(hpc: uint, cols: int, rows: int): OsResult {
 /// waits for an unread output pipe. O(1).
 export PtyClose(hpc: uint) {
     f := ConPty("ClosePseudoConsole\u{0}")
-    if raw.IsNull(f) {
-        return
-    }
+    if raw.IsNull(f) { return }
     unsafe "kernel32; the entry's type is its documented signature" {
         var fw := u64(raw.Addr(f))
         close := raw.Read(raw.PtrCast[u64, fn(uint)](raw.OfMut(mut fw)))
@@ -806,9 +756,7 @@ export TermOpen(): OsResult {
     unsafe "kernel32; the names are NUL-terminated" {
         i := CreateFileW(raw.Data(&cin), GenericRead | GenericWrite, ShareReadWrite, raw.Null[u8](), OpenExisting, 0,
             0)
-        if i == InvalidHandle {
-            return NoConsole()
-        }
+        if i == InvalidHandle { return NoConsole() }
         o := CreateFileW(raw.Data(&cout), GenericRead | GenericWrite, ShareReadWrite, raw.Null[u8](), OpenExisting,
             0, 0)
         if o == InvalidHandle {
@@ -824,9 +772,7 @@ export TermOpen(): OsResult {
 NoConsole(): OsResult {
     unsafe "kernel32" {
         e := GetLastError()
-        if e == 6 {
-            return OsResult(value: 0, err: core.SysErr.NotFound, os: 6)
-        }
+        if e == 6 { return OsResult(value: 0, err: core.SysErr.NotFound, os: 6) }
         return Fail(e)
     }
 }
@@ -859,9 +805,7 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
             old[k] = Trunc[u8](mi >> (k * 8))
             old[4 + k] = Trunc[u8](mo >> (k * 8))
         }
-        if mode == core.IoTermGet {
-            return Ok(i64(ConModeBytes))
-        }
+        if mode == core.IoTermGet { return Ok(i64(ConModeBytes)) }
         var ni := mi
         var no := mo
         if mode == core.IoTermSaved {
@@ -902,17 +846,11 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
 /// O(records); allocates nothing.
 export TermRecords(h: uint, out: mut []u8): OsResult {
     cap := out.Len() / 20
-    if cap < 1 {
-        return FailWith(core.SysErr.Other)
-    }
+    if cap < 1 { return FailWith(core.SysErr.Other) }
     var n: u32 = 0
     unsafe "kernel32; out holds cap records" {
-        if GetNumberOfConsoleInputEvents(h, raw.OfMut(mut n)) == 0 {
-            return LastCall()
-        }
-        if n == 0 {
-            return Ok(0)
-        }
+        if GetNumberOfConsoleInputEvents(h, raw.OfMut(mut n)) == 0 { return LastCall() }
+        if n == 0 { return Ok(0) }
         want := if int(n) < cap { n } else { Trunc[u32](cap) }
         var got: u32 = 0
         if ReadConsoleInputW(h, raw.DataMut(out), want, raw.OfMut(mut got)) == 0 {

@@ -18,12 +18,8 @@ PaethPred(a: u8, b: u8, c: u8): u8 {
     pa := if p >= ia { p - ia } else { ia - p }
     pb := if p >= ib { p - ib } else { ib - p }
     pc := if p >= ic { p - ic } else { ic - p }
-    if pa <= pb && pa <= pc {
-        return a
-    }
-    if pb <= pc {
-        return b
-    }
+    if pa <= pb && pa <= pc { return a }
+    if pb <= pc { return b }
     return c
 }
 
@@ -80,9 +76,7 @@ FilterRow(
             v := cur -% pred
             scratch[x] = v
             score += AbsSignedByte(v)
-            if score >= best_score {
-                break
-            }
+            if score >= best_score { break }
         }
         if score < best_score {
             best_score = score
@@ -129,17 +123,11 @@ export EncodePng(a: &Arena, img: Image): Error![]u8 from a {
     w64 := Cast[i64](img.width)
     h64 := Cast[i64](img.height)
     bpp64 := Cast[i64](bpp)
-    if w64 > max_i64 / bpp64 {
-        fail Invalid(why: Why.BadImage)
-    }
+    if w64 > max_i64 / bpp64 { fail Invalid(why: Why.BadImage) }
     row64 := w64 * bpp64
-    if h64 > max_i64 / (row64 + 1) {
-        fail Invalid(why: Why.BadImage)
-    }
+    if h64 > max_i64 / (row64 + 1) { fail Invalid(why: Why.BadImage) }
     need64 := row64 * h64
-    if Cast[i64](img.data.Len()) != need64 {
-        fail Invalid(why: Why.BadImage)
-    }
+    if Cast[i64](img.data.Len()) != need64 { fail Invalid(why: Why.BadImage) }
     row_bytes := img.width * bpp
     raw_len := img.height * (1 + row_bytes)
     var tmp := try a.Sub()
@@ -153,9 +141,7 @@ export EncodePng(a: &Arena, img: Image): Error![]u8 from a {
         FilterRow(data, y, row_bytes, bpp, scratch, raw, y * stride)
     }
     z := try compress.Zlib(&tmp, raw[..])
-    if Cast[i64](z.Len()) > 2147483647 {
-        fail Invalid(why: Why.BadImage)
-    }
+    if Cast[i64](z.Len()) > 2147483647 { fail Invalid(why: Why.BadImage) }
     // Signature (8) + IHDR (12 + 13 = 25) + IDAT (12 + z.Len()) + IEND (12).
     total := 8 + 25 + 12 + z.Len() + 12
     out := try a.Slice[u8](total)

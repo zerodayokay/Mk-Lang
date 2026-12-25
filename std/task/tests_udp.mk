@@ -88,9 +88,7 @@ UServe(io: Io, h: uint, bad: &raw.Atomic[u32]) {
         if s.err != core.SysErr.None || s.value != r.value {
             _ = bad.Add(1)
         }
-        if buf[0] == 255 {
-            return
-        }
+        if buf[0] == 255 { return }
     }
 }
 
@@ -405,9 +403,7 @@ UTcpEcho(io: Io, l: uint, bad: &raw.Atomic[u32]) {
             _ = bad.Add(1)
             break
         }
-        if r.value == 0 {
-            break
-        }
+        if r.value == 0 { break }
         if !NSendAll(io, c, buf[0..Trunc[int](r.value)]) {
             _ = bad.Add(1)
             break

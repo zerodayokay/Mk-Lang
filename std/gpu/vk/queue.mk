@@ -182,9 +182,7 @@ TransitionTransferLayers(
 FlushPendingZeroAndCopies(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer) {
     TakePending(st, cmd)
     had_work := st.pending_zero_bufs.Len() > 0 || st.pending_zero_texs.Len() > 0 || st.pending_copies.Len() > 0
-    if !had_work {
-        return
-    }
+    if !had_work { return }
     unsafe "cmd and st are live on system stack" {
         for i in 0..st.pending_zero_bufs.Len() {
             bid := st.pending_zero_bufs[i]
@@ -482,9 +480,7 @@ export Device.SubmitStream(
 ): Error!void {
     a := self.heap.Alloc()
     st := self.state.Mut()
-    if st.lost {
-        fail DeviceLost(reason: st.loss_reason)
-    }
+    if st.lost { fail DeviceLost(reason: st.loss_reason) }
     cc := chunks.Len()
     var stk_ptrs: [16]uint = [0; 16]
     var stk_words: [16]int = [0; 16]

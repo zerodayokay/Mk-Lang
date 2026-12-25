@@ -92,9 +92,7 @@ SdHugeSleep(io: Io): u32 {
         expired = s.Expired()
     }
     took := time.Now(io).Since(start).Nanos()
-    if !slept && expired && took >= 1_000_000 && took < 1_500_000 {
-        return 1
-    }
+    if !slept && expired && took >= 1_000_000 && took < 1_500_000 { return 1 }
     return 0
 }
 

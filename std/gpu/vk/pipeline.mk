@@ -82,9 +82,7 @@ export Device.CreateShader(mut self, spirv: []u8, label: str): Error!u64 {
 
 DestroyShaderRec(st: mut VkDeviceState, id: u64) {
     idx := Cast[int](id)
-    if idx <= 0 || idx >= st.shaders.Len() || !st.shaders[idx].alive {
-        return
-    }
+    if idx <= 0 || idx >= st.shaders.Len() || !st.shaders[idx].alive { return }
     rec := st.shaders[idx]
     st.shaders[idx].alive = false
     unsafe "st.device and rec.vk_module are live" {
@@ -618,9 +616,7 @@ export Device.CreateComputePipeline(
 
 DestroyPipelineRec(st: mut VkDeviceState, id: u64) {
     idx := Cast[int](id)
-    if idx <= 0 || idx >= st.pipelines.Len() || !st.pipelines[idx].alive {
-        return
-    }
+    if idx <= 0 || idx >= st.pipelines.Len() || !st.pipelines[idx].alive { return }
     rec := st.pipelines[idx]
     st.pipelines[idx].alive = false
     unsafe "st.device and rec.vk_pipe are live" {

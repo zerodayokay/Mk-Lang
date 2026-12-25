@@ -29,9 +29,7 @@ PHandles(): int {
     var last := -1
     for _ in 0..5000 {
         n := if PStarting() { -1 } else { PHandlesNow() }
-        if n >= 0 && n == last {
-            return n
-        }
+        if n >= 0 && n == last { return n }
         last = n
         t0 := BenchNow()
         for BenchNow() - t0 < 2_000_000 {
@@ -44,9 +42,7 @@ PHandles(): int {
 // PStarting reports whether a carrier or a pool thread is counted whose thread
 // is not known to exist yet.
 PStarting(): bool {
-    if !PWin() {
-        return false
-    }
+    if !PWin() { return false }
     st := TS()
     unsafe "the TaskState page, its slots under plock; carriers below want are committed" {
         rt.Lock(&(*st).plock)
@@ -61,9 +57,7 @@ PStarting(): bool {
         // Edge: none; a carrier's own thread records its stack first of all
         // (CarrierStack), and a count past want is a start that is given back.
         n := (*st).ncarriers.Load()
-        if n > (*st).want.Load() {
-            return true
-        }
+        if n > (*st).want.Load() { return true }
         for i in 1..int(n) {
             lo := raw.PtrCast[uint, raw.Atomic[u64]](raw.Of(&(*CarrierAt(i)).sys_lo))
             if (*lo).Load() == 0 {
@@ -143,9 +137,7 @@ PRead(io: Io, h: uint, buf: mut []u8): int {
             r = NativeRead(io, h, mut sink, -1)
         }
         Assert(r.err == core.SysErr.None)
-        if r.value == 0 {
-            return n
-        }
+        if r.value == 0 { return n }
         if n < buf.Len() {
             n += Trunc[int](r.value)
         }
@@ -158,9 +150,7 @@ PCount(io: Io, h: uint, got: &raw.Atomic[u64]) {
     var n: u64 = 0
     for {
         r := NativeRead(io, h, mut buf, -1)
-        if r.err != core.SysErr.None || r.value == 0 {
-            break
-        }
+        if r.err != core.SysErr.None || r.value == 0 { break }
         n += Trunc[u64](r.value)
     }
     got.Store(n)
@@ -169,9 +159,7 @@ PCount(io: Io, h: uint, got: &raw.Atomic[u64]) {
 // PHas: b holds the bytes of s somewhere.
 PHas(b: []u8, s: str): bool {
     t := s.AsBytes()
-    if t.Len() > b.Len() {
-        return false
-    }
+    if t.Len() > b.Len() { return false }
     for i in 0..b.Len() - t.Len() + 1 {
         var same := true
         for j in 0..t.Len() {
@@ -180,9 +168,7 @@ PHas(b: []u8, s: str): bool {
                 break
             }
         }
-        if same {
-            return true
-        }
+        if same { return true }
     }
     return false
 }
@@ -225,9 +211,7 @@ PFeed(io: Io, h: uint, data: []u8, got: &raw.Atomic[u32]) {
     var n := 0
     for n < data.Len() {
         r := NativeWrite(io, h, data[n..], -1)
-        if r.err != core.SysErr.None || r.value <= 0 {
-            break
-        }
+        if r.err != core.SysErr.None || r.value <= 0 { break }
         n += Trunc[int](r.value)
     }
     _ = NativeClose(io, h)
@@ -462,18 +446,14 @@ PHold(io: Io, port: i64): uint {
 // PAnswer sends a byte on s, a connection PHold made, aborts it and returns
 // the tag it got back, as PAsk does. A 0 s returns 0.
 PAnswer(io: Io, s: uint, port: i64): u8 {
-    if s == 0 {
-        return 0
-    }
+    if s == 0 { return 0 }
     var q: [1]u8 = [63]
     var got: [3]u8 = [0; 3]
     var n := 0
     if NSendAll(io, s, &q) {
         for n < 3 {
             r := NativeRecv(io, s, mut got[n..])
-            if r.err != core.SysErr.None || r.value <= 0 {
-                break
-            }
+            if r.err != core.SysErr.None || r.value <= 0 { break }
             n += Trunc[int](r.value)
         }
     }

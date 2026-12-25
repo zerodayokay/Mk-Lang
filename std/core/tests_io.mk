@@ -130,9 +130,7 @@ TioCounted(io: Io, live: &raw.Atomic[i64], peak: &raw.Atomic[i64], done: &raw.At
     n := live.Add(1) + 1
     for {
         p := peak.Load()
-        if n <= p || peak.Cas(p, n) {
-            break
-        }
+        if n <= p || peak.Cas(p, n) { break }
     }
     io.Sleep(TioMs(2)) else {}
     _ = live.Add(-1)

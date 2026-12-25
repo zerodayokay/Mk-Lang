@@ -19,18 +19,10 @@ import std.raw
 
 // WindowBits is the sliding window's width for an exponent of bits bits.
 WindowBits(bits: int): int {
-    if bits > 671 {
-        return 6
-    }
-    if bits > 239 {
-        return 5
-    }
-    if bits > 79 {
-        return 4
-    }
-    if bits > 23 {
-        return 3
-    }
+    if bits > 671 { return 6 }
+    if bits > 239 { return 5 }
+    if bits > 79 { return 4 }
+    if bits > 23 { return 3 }
     return 1
 }
 
@@ -43,9 +35,7 @@ ExpBit(e: []u64, i: int): u64 {
 CmpN(x: []u64, y: []u64): int {
     var i := x.Len() - 1
     for i >= 0 {
-        if x[i] != y[i] {
-            return if x[i] < y[i] { -1 } else { 1 }
-        }
+        if x[i] != y[i] { return if x[i] < y[i] { -1 } else { 1 } }
         i -= 1
     }
     return 0
@@ -255,9 +245,7 @@ export Int.ModPow(&self, a: &Arena, e: &Int, m: &Int): OutOfMemory!Int from a {
     }
     mm := m.mag
     n := mm.Len()
-    if n == 1 && mm[0] == 1 {
-        return try ZeroInt(a)
-    }
+    if n == 1 && mm[0] == 1 { return try ZeroInt(a) }
     // base = x mod m, Euclidean, in n words.
     base := try a.Slice[u64](n)
     r := try RemMag(a, self.mag, mm)
@@ -274,9 +262,7 @@ export Int.ModPow(&self, a: &Arena, e: &Int, m: &Int): OutOfMemory!Int from a {
         one[0] = 1
         return Make(one[..], false)
     }
-    if mm[0] & 1 == 1 {
-        return Make(try PowOdd(a, base[..], e.mag, bits, mm), false)
-    }
+    if mm[0] & 1 == 1 { return Make(try PowOdd(a, base[..], e.mag, bits, mm), false) }
     // m = m1 2^k, m1 odd: r2 = x^e mod 2^k, r1 = x^e mod m1, and
     // r = r1 + m1 ((r2 - r1) m1^-1 mod 2^k), below m1 2^k (Garner; Go's
     // expNNMontgomeryEven).
@@ -288,9 +274,7 @@ export Int.ModPow(&self, a: &Arena, e: &Int, m: &Int): OutOfMemory!Int from a {
     r2 := Make(try PowLow(a, base[..], e.mag, bits, k), false)
     mabs := Make(mm, false)
     m1 := try mabs.Shr(a, k)
-    if m1.mag.Len() == 1 && m1.mag[0] == 1 {
-        return r2
-    }
+    if m1.mag.Len() == 1 && m1.mag[0] == 1 { return r2 }
     b1 := try a.Slice[u64](m1.mag.Len())
     Copy(mut b1[..], try ModMag(a, base[..], m1.mag))
     r1 := Make(try PowOdd(a, b1[..], e.mag, bits, m1.mag), false)

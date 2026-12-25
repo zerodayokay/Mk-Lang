@@ -143,9 +143,7 @@ CidState.OnHandshakeAuthed(mut self, a: &Alloc, p: &Params): Error!void {
         items[0].has_token = true
     }
     if pa := p.preferred_address {
-        if self.peer_zero_len {
-            fail TransportError(code: ErrProtocolViolation, frame: 0)
-        }
+        if self.peer_zero_len { fail TransportError(code: ErrProtocolViolation, frame: 0) }
         try self.OnNewCid(a, 1, 0, &pa.cid, &pa.reset_token)
     }
 }
@@ -167,9 +165,7 @@ CidState.ActiveLocalCount(&self): int {
 CidState.HasLocalCid(&self, cid: &Cid): bool {
     items := self.local.Items()
     for i in 0..items.Len() {
-        if CidEqual(&items[i].cid, cid) {
-            return true
-        }
+        if CidEqual(&items[i].cid, cid) { return true }
     }
     return false
 }
@@ -181,9 +177,7 @@ CidState.IssueLocal(mut self, a: &Alloc, new_cid: &Cid): OutOfMemory!?LocalCid {
     if self.ActiveLocalCount() >= cap_lim || self.local_total_issued >= MaxIssuedCids {
         return none
     }
-    if self.HasLocalCid(new_cid) {
-        return none
-    }
+    if self.HasLocalCid(new_cid) { return none }
     seq := self.local_next_seq
     tok := if self.has_static_key { MakeStatelessResetToken(
         &self.static_key,
@@ -237,9 +231,7 @@ CidState.OnRetire(mut self, seq: u64, pkt_dcid: &Cid): Error!?Cid {
             if CidEqual(&items[i].cid, pkt_dcid) {
                 fail TransportError(code: ErrProtocolViolation, frame: FrameRetireConnectionId)
             }
-            if items[i].retired {
-                return none
-            }
+            if items[i].retired { return none }
             items[i].retired = true
             items[i].pending_send = false
             return some(items[i].cid)
@@ -265,9 +257,7 @@ CidState.ActivePeerCount(&self): int {
 CidState.QueueRetire(mut self, a: &Alloc, seq: u64): Error!void {
     q := self.pending_retires.Items()
     for i in 0..q.Len() {
-        if q[i] == seq {
-            return
-        }
+        if q[i] == seq { return }
     }
     if self.pending_retires.Len() >= MaxPendingRetires {
         fail TransportError(code: ErrConnectionIdLimit, frame: FrameNewConnectionId)
@@ -279,9 +269,7 @@ CidState.QueueRetire(mut self, a: &Alloc, seq: u64): Error!void {
 CidState.PickSurvivingPeerIdx(&self, avoid_seq: u64): int {
     items := self.peer.Items()
     for i in 0..items.Len() {
-        if !items[i].retired && items[i].seq != avoid_seq {
-            return i
-        }
+        if !items[i].retired && items[i].seq != avoid_seq { return i }
     }
     return -1
 }
@@ -309,9 +297,7 @@ CidState.OnNewCid(
     items := self.peer.Items()
     for i in 0..items.Len() {
         if items[i].seq == seq {
-            if CidEqual(&items[i].cid, cid) && crypto.Equal(&items[i].token, token) {
-                return
-            }
+            if CidEqual(&items[i].cid, cid) && crypto.Equal(&items[i].token, token) { return }
             fail TransportError(code: ErrProtocolViolation, frame: FrameNewConnectionId)
         }
     }
@@ -378,15 +364,11 @@ CidState.OnNewCid(
 // Pops the next pending RETIRE_CONNECTION_ID sequence number to send, ensuring
 // we never retire the current DCID used to carry the frame.
 CidState.TakePendingRetire(mut self): ?u64 {
-    if self.peer_zero_len || self.pending_retires.Len() == 0 {
-        return none
-    }
+    if self.peer_zero_len || self.pending_retires.Len() == 0 { return none }
     cur_seq := self.peer[self.current_peer_idx].seq
     q := self.pending_retires.Items()
     for i in 0..q.Len() {
-        if q[i] != cur_seq {
-            return some(self.pending_retires.Remove(i))
-        }
+        if q[i] != cur_seq { return some(self.pending_retires.Remove(i)) }
     }
     // Only pending retire equals current_peer_idx: switch to an unretired peer CID first.
     alt := self.PickSurvivingPeerIdx(cur_seq)
@@ -429,9 +411,7 @@ CidState.SparePeerCid(&self): &Cid from self {
 // token of any used, unretired peer CID after handshake authentication
 // (RFC 9000 10.3.1). O(peer.Len()).
 CidState.IsResetToken(&self, tail: &[16]u8): bool {
-    if !self.hs_complete {
-        return false
-    }
+    if !self.hs_complete { return false }
     var matched := false
     items := self.peer.Items()
     for i in 0..items.Len() {

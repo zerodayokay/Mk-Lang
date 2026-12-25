@@ -122,9 +122,7 @@ Encoder.TransitionTex(
 Encoder.EmitBarriers(mut self, start_idx: int) {
     st := self.dev.state.Mut()
     cnt := st.stream.barriers.Len() - start_idx
-    if cnt <= 0 {
-        return
-    }
+    if cnt <= 0 { return }
     a := self.dev.heap.Alloc()
     _ = st.stream.Write2(
         a,
@@ -153,9 +151,7 @@ CheckCopyBuffer(
     }
     sb := st.buffers.Get(src.slot)
     db := st.buffers.Get(dst.slot)
-    if !sb.usage.copy_src || !db.usage.copy_dst {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
+    if !sb.usage.copy_src || !db.usage.copy_dst { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
     if src_at < 0 || dst_at < 0 || n < 0 || i64(src_at) + i64(n) > i64(sb.size) || i64(dst_at) + i64(n) > i64(db.size) {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
     }
@@ -167,9 +163,7 @@ CheckCopyBuffer(
 
 /// Copies n bytes. A misuse is recorded and returned by Submit. O(1).
 export Encoder.CopyBuffer(mut self, src: &Buffer, src_at: int, dst: &Buffer, dst_at: int, n: int) {
-    if self.dev.state.Ref().stream.HasError() {
-        return
-    }
+    if self.dev.state.Ref().stream.HasError() { return }
     (src_nh, dst_nh) := CheckCopyBuffer(
         self.dev.state.Ref(),
         self.dev.serial,
@@ -219,12 +213,8 @@ CheckCopyBufToTex(
     }
     sb := st.buffers.Get(src.slot)
     dt := st.textures.Get(dst.texture.slot)
-    if !sb.usage.copy_src || !dt.usage.copy_dst {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
-    if dst.mip < 0 || dst.mip >= dt.mips {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
-    }
+    if !sb.usage.copy_src || !dt.usage.copy_dst { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if dst.mip < 0 || dst.mip >= dt.mips { fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1) }
     dt_layers := if dt.depth > 1 { MipDim(dt.depth, dst.mip) } else { dt.layers }
     try ValidateTexRegion(dt.format, dt.width, dt.height, dt_layers, dt.mips, dt.samples, dst, size)
     _ = try ComputeCopyFootprint(dt.format, dst.aspect, layout, size, sb.size)
@@ -240,9 +230,7 @@ export Encoder.CopyBufferToTexture(
     dst: TextureRegion,
     size: Extent,
 ) {
-    if self.dev.state.Ref().stream.HasError() {
-        return
-    }
+    if self.dev.state.Ref().stream.HasError() { return }
     (src_nh, dst_nh, pmask) := CheckCopyBufToTex(
         self.dev.state.Ref(),
         self.dev.serial,
@@ -300,12 +288,8 @@ CheckCopyTexToBuf(
     }
     srct := st.textures.Get(src.texture.slot)
     db := st.buffers.Get(dst.slot)
-    if !srct.usage.copy_src || !db.usage.copy_dst {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
-    if src.mip < 0 || src.mip >= srct.mips {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
-    }
+    if !srct.usage.copy_src || !db.usage.copy_dst { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if src.mip < 0 || src.mip >= srct.mips { fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1) }
     srct_layers := if srct.depth > 1 { MipDim(srct.depth, src.mip) } else { srct.layers }
     try ValidateTexRegion(
         srct.format,
@@ -330,9 +314,7 @@ export Encoder.CopyTextureToBuffer(
     layout: DataLayout,
     size: Extent,
 ) {
-    if self.dev.state.Ref().stream.HasError() {
-        return
-    }
+    if self.dev.state.Ref().stream.HasError() { return }
     (src_nh, dst_nh, pmask) := CheckCopyTexToBuf(
         self.dev.state.Ref(),
         self.dev.serial,
@@ -395,9 +377,7 @@ CheckCopyTex(
     if FormatIndex(srct.format) != FormatIndex(dstt.format) {
         fail Invalid(misuse: Misuse.FormatMismatch, at: -1)
     }
-    if srct.samples != dstt.samples {
-        fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
-    }
+    if srct.samples != dstt.samples { fail Invalid(misuse: Misuse.SamplesMismatch, at: -1) }
     if src.mip < 0 || src.mip >= srct.mips || dst.mip < 0 || dst.mip >= dstt.mips {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
     }
@@ -425,9 +405,7 @@ CheckCopyTex(
     )
     spmask := try AspectMaskFor(srct.format, src.aspect)
     dpmask := try AspectMaskFor(dstt.format, dst.aspect)
-    if spmask != dpmask {
-        fail Invalid(misuse: Misuse.BadCopyAspect, at: -1)
-    }
+    if spmask != dpmask { fail Invalid(misuse: Misuse.BadCopyAspect, at: -1) }
     if src.texture.slot == dst.texture.slot && src.mip == dst.mip {
         if srct.depth > 1 || RangesOverlap(src.layer, size.layers, dst.layer, size.layers) {
             fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
@@ -438,9 +416,7 @@ CheckCopyTex(
 
 /// Copies between textures of one format. O(1).
 export Encoder.CopyTexture(mut self, src: TextureRegion, dst: TextureRegion, size: Extent) {
-    if self.dev.state.Ref().stream.HasError() {
-        return
-    }
+    if self.dev.state.Ref().stream.HasError() { return }
     (src_nh, dst_nh, pmask) := CheckCopyTex(
         self.dev.state.Ref(),
         self.dev.serial,
@@ -495,15 +471,11 @@ CheckBufWrite(st: &DeviceState, serial: u32, dst: &Buffer, at: int, len: int): I
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     db := st.buffers.Get(dst.slot)
-    if !db.usage.copy_dst {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
+    if !db.usage.copy_dst { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
     if at < 0 || i64(at) + i64(len) > i64(db.size) {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
     }
-    if db.away {
-        fail Invalid(misuse: Misuse.NotHeld, at: -1)
-    }
+    if db.away { fail Invalid(misuse: Misuse.NotHeld, at: -1) }
     return db.native_handle
 }
 
@@ -571,9 +543,7 @@ CheckClearBuf(st: &DeviceState, serial: u32, b: &Buffer, at: int, n: int): Inval
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     be := st.buffers.Get(b.slot)
-    if !be.usage.copy_dst {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
+    if !be.usage.copy_dst { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
     if at < 0 || n < 0 || at % 4 != 0 || n % 4 != 0 || i64(at) + i64(n) > i64(be.size) {
         fail Invalid(
             misuse: if at % 4 != 0 || n % 4 != 0 { Misuse.AlignmentOffset } else { Misuse.RangeOutOfBounds },
@@ -585,9 +555,7 @@ CheckClearBuf(st: &DeviceState, serial: u32, b: &Buffer, at: int, n: int): Inval
 
 /// Fills n bytes with zeros. O(1).
 export Encoder.ClearBuffer(mut self, b: &Buffer, at: int, n: int) {
-    if self.dev.state.Ref().stream.HasError() {
-        return
-    }
+    if self.dev.state.Ref().stream.HasError() { return }
     nh := CheckClearBuf(self.dev.state.Ref(), self.dev.serial, b, at, n) else e {
         self.RecordMisuse(e.misuse)
         return
@@ -610,9 +578,7 @@ export Encoder.ClearBuffer(mut self, b: &Buffer, at: int, n: int) {
 
 /// Opens a debug group (a PIX event, a debug-utils label). O(label).
 export Encoder.PushDebugGroup(mut self, label: str) {
-    if self.dev.state.Ref().stream.HasError() {
-        return
-    }
+    if self.dev.state.Ref().stream.HasError() { return }
     a := self.dev.heap.Alloc()
     st := self.dev.state.Mut()
     (offset: off, len: lbl_len) := st.stream.PushLabel(a, label) else {
@@ -632,9 +598,7 @@ export Encoder.PushDebugGroup(mut self, label: str) {
 
 /// Closes the innermost debug group. O(1).
 export Encoder.PopDebugGroup(mut self) {
-    if self.dev.state.Ref().stream.HasError() {
-        return
-    }
+    if self.dev.state.Ref().stream.HasError() { return }
     a := self.dev.heap.Alloc()
     st := self.dev.state.Mut()
     if st.stream.debug_depth <= 0 {
@@ -666,9 +630,11 @@ CheckStreamForSubmit(st: mut DeviceState): Error!void {
 /// never waits. Allocates nothing after warm-up while at most 16 submissions
 /// are unfinished; each one more keeps a small record in the device's heap.
 export Encoder.Submit(self): Error!void {
-    try self.dev.CheckAlive()
-    try CheckStreamForSubmit(self.dev.state.Mut())
-    try self.dev.FlushPreSubmit()
+    try {
+        self.dev.CheckAlive()
+        CheckStreamForSubmit(self.dev.state.Mut())
+        self.dev.FlushPreSubmit()
+    }
     self.dev.PassLossPoint(LossPoint.Submit)
     var is_dx := false
     match &self.dev.state.Ref().native {
@@ -975,12 +941,8 @@ PrepDeviceWriteTex(
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     dt := st.textures.Get(dst.texture.slot)
-    if !dt.usage.copy_dst {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
-    if dst.mip < 0 || dst.mip >= dt.mips {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
-    }
+    if !dt.usage.copy_dst { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if dst.mip < 0 || dst.mip >= dt.mips { fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1) }
     dt_layers := if dt.depth > 1 { MipDim(dt.depth, dst.mip) } else { dt.layers }
     try ValidateTexRegion(dt.format, dt.width, dt.height, dt_layers, dt.mips, dt.samples, dst, size)
     pmask := try AspectMaskFor(dt.format, dst.aspect)
@@ -988,9 +950,7 @@ PrepDeviceWriteTex(
     bx := (size.width + int(row.block_w) - 1) / int(row.block_w)
     by := (size.height + int(row.block_h) - 1) / int(row.block_h)
     need := i64(bx) * i64(row.block_bytes) * i64(by) * i64(size.layers)
-    if i64(data_len) < need {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
-    }
+    if i64(data_len) < need { fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1) }
     return (nh: dt.native_handle, pmask)
 }
 
@@ -1091,12 +1051,8 @@ PrepDeviceReadTex(
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     srct := st.textures.Get(src.texture.slot)
-    if !srct.usage.copy_src {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
-    if src.mip < 0 || src.mip >= srct.mips {
-        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
-    }
+    if !srct.usage.copy_src { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
+    if src.mip < 0 || src.mip >= srct.mips { fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1) }
     srct_layers := if srct.depth > 1 { MipDim(srct.depth, src.mip) } else { srct.layers }
     try ValidateTexRegion(
         srct.format,

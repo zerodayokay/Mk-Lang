@@ -223,12 +223,8 @@ export Inflater.Cause(&self): ?Error {
 /// after a failure. O(1) with no allocation.
 export Inflater.Unused(&self): ?[]u8 from self {
     s := self.f.Ref()
-    if s.p.bad != 3 || s.ended {
-        return none
-    }
-    if ib := &s.inb {
-        return some(ib[s.d.c.ip..s.p.ilen])
-    }
+    if s.p.bad != 3 || s.ended { return none }
+    if ib := &s.inb { return some(ib[s.d.c.ip..s.p.ilen]) }
     return none
 }
 
@@ -255,9 +251,7 @@ const InflaterPort = core.FilterPort[IState].New(InflaterFill)
 // InflaterFill is the Reader's read: StateRead, with every failure made
 // sticky by ended.
 InflaterFill(s: mut IState, src: mut Reader, dst: mut []u8): ReadError!int {
-    if s.ended {
-        fail ReadError
-    }
+    if s.ended { fail ReadError }
     n := StateRead(s, src, dst) else {
         s.ended = true
         fail ReadError
@@ -267,13 +261,9 @@ InflaterFill(s: mut IState, src: mut Reader, dst: mut []u8): ReadError!int {
 
 // StateRead is Read over the state s once its buffers are taken.
 StateRead(s: mut IState, r: mut Reader, buf: mut []u8): Error|ReadError!int {
-    if buf.Len() == 0 {
-        return 0
-    }
-    if w := mut s.win {
-        if ib := mut s.inb {
-            return try Pump(mut s.d, mut s.p, mut s.g, mut w[..], mut ib[..], r, buf)
-        }
+    if buf.Len() == 0 { return 0 }
+    if w := mut s.win, ib := mut s.inb {
+        return try Pump(mut s.d, mut s.p, mut s.g, mut w[..], mut ib[..], r, buf)
     }
     // win and inb are set together, so neither is: the arena could not give
     // them. Never 0, which is the end.
@@ -307,15 +297,9 @@ Pump(
             }
             return k
         }
-        if p.bad == 1 {
-            fail Corrupt(offset: p.boff)
-        }
-        if p.bad == 2 {
-            fail Truncated
-        }
-        if p.bad == 3 {
-            return 0
-        }
+        if p.bad == 1 { fail Corrupt(offset: p.boff) }
+        if p.bad == 2 { fail Truncated }
+        if p.bad == 3 { return 0 }
         if g.ph == GHead {
             hr := if g.mode == MZlib { ZlibHead(
                 g,
@@ -383,9 +367,7 @@ Pump(
                 continue
             }
             st := Run(d, ib[0..p.ilen], w)
-            if st == SDone {
-                continue
-            }
+            if st == SDone { continue }
             if st == SBad {
                 p.bad = 1
                 p.boff = p.base + d.c.eoff
@@ -537,9 +519,7 @@ GzHead(g: mut GzPos, c: mut Cur, src: []u8, base: int): int {
 // are buffered; GBad with c.eoff the stream offset of the bad word.
 GzTrail(g: mut GzPos, c: mut Cur, src: []u8, base: int): int {
     i := c.ip
-    if src.Len() - i < 8 {
-        return GNeed
-    }
+    if src.Len() - i < 8 { return GNeed }
     if Le32(src, i) != g.ocrc.Sum() {
         c.eoff = base + i
         return GBad
@@ -582,9 +562,7 @@ ZlibHead(g: mut GzPos, c: mut Cur, src: []u8, base: int): int {
 // with c.eoff the stream offset of the trailer.
 ZlibTrail(g: mut GzPos, c: mut Cur, src: []u8, base: int): int {
     i := c.ip
-    if src.Len() - i < 4 {
-        return GNeed
-    }
+    if src.Len() - i < 4 { return GNeed }
     if Be32(src, i) != g.adl {
         c.eoff = base + i
         return GBad

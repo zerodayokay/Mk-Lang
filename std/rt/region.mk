@@ -36,12 +36,8 @@ var LazyLock: raw.Atomic[u32] = raw.Atomic[u32].New(0)
 
 /// ClassShift is log2 of the slot size of class. O(1); allocates nothing.
 export ClassShift(class: u8): int {
-    if class == ClassDefault {
-        return 20
-    }
-    if class == ClassLarge {
-        return 24
-    }
+    if class == ClassDefault { return 20 }
+    if class == ClassLarge { return 24 }
     return int(class) + 14
 }
 
@@ -51,23 +47,15 @@ export ClassShift(class: u8): int {
 /// n is above 512 MiB or the OS refuses the reservation. O(1) after the
 /// first use of a class; allocates nothing from the Heap.
 export ClassForBytes(n: int): u8 {
-    if n > 1 << BytesMaxShift {
-        return 255
-    }
+    if n > 1 << BytesMaxShift { return 255 }
     var shift := BytesMinShift
     for shift < BytesMaxShift && 1 << shift < n {
         shift += 1
     }
-    if shift == 20 {
-        return ClassDefault
-    }
-    if shift == 24 {
-        return ClassLarge
-    }
+    if shift == 20 { return ClassDefault }
+    if shift == 24 { return ClassLarge }
     class := Trunc[u8](shift - 14)
-    if !EnsureRegion(class) {
-        return 255
-    }
+    if !EnsureRegion(class) { return 255 }
     return class
 }
 
@@ -76,9 +64,7 @@ export ClassForBytes(n: int): u8 {
 // on refusal, as RegionsInit does). False when the OS refuses.
 EnsureRegion(class: u8): bool {
     // Edge: RegionReserve stores base last; a nonzero base is a whole region.
-    if Regions.r[int(class)].base.Load() != 0 {
-        return true
-    }
+    if Regions.r[int(class)].base.Load() != 0 { return true }
     Lock(&LazyLock)
     // Edge: as above, under the lock.
     var ok := Regions.r[int(class)].base.Load() != 0
@@ -236,12 +222,8 @@ export RegionsInit(test_slots: int, prot_guards: bool): bool {
     }
     st := R()
     unsafe "st is the RtState page" {
-        if !RegionReserve(raw.Of(&(*st).regions[0]), 20, 1_048_576, 0) {
-            return false
-        }
-        if !RegionReserve(raw.Of(&(*st).regions[1]), 24, 65_536, 1) {
-            return false
-        }
+        if !RegionReserve(raw.Of(&(*st).regions[0]), 20, 1_048_576, 0) { return false }
+        if !RegionReserve(raw.Of(&(*st).regions[1]), 24, 65_536, 1) { return false }
         if test_slots >= 16 && test_slots < (*st).regions[0].usable {
             (*st).regions[0].usable = test_slots
         }
@@ -281,12 +263,8 @@ Prepare(top: uint, slot: int, retried: bool): bool {
         base := raw.FromAddr[u8](top - Trunc[uint](slot))
         if Target.os == Os.Windows {
             c := raw.FromAddr[u8](top - Trunc[uint](FreshCommit))
-            if !sys.Commit(c, FreshCommit) {
-                return false
-            }
-            if !sys.GuardPages(raw.Offset(c, -WinGuardBytes), WinGuardBytes) {
-                return false
-            }
+            if !sys.Commit(c, FreshCommit) { return false }
+            if !sys.GuardPages(raw.Offset(c, -WinGuardBytes), WinGuardBytes) { return false }
             h := raw.FromAddr[SlotHeader](top - Trunc[uint](HeaderBytes))
             (*h).committed_pages = Trunc[u16](FreshCommit / 4096)
             return true
@@ -295,9 +273,7 @@ Prepare(top: uint, slot: int, retried: bool): bool {
         // this slot try the light guard once more, which the kernel refuses
         // again (its answer is the same for every slot, sys.GuardCheck).
         if Guards.mode.Load() != GuardProt {
-            if !sys.CommitStack(base, slot) {
-                return false
-            }
+            if !sys.CommitStack(base, slot) { return false }
             if sys.GuardStack(base) {
                 // Edge: none needed; a hint for GuardKind (Untried to Light).
                 _ = Guards.mode.Cas(GuardUntried, GuardLight)
@@ -307,17 +283,13 @@ Prepare(top: uint, slot: int, retried: bool): bool {
             // Edge: none needed; every Prepare after this load takes the
             // older form, and one that read the old value is refused too.
             Guards.mode.Store(GuardProt)
-            if sys.GuardPage(base) {
-                return true
-            }
+            if sys.GuardPage(base) { return true }
             // No guard can be made: back to reserved (PROT_NONE), and the
             // index goes on the retry list.
             sys.Decommit(base, slot)
             return false
         }
-        if retried && !sys.GuardPage(base) {
-            return false
-        }
+        if retried && !sys.GuardPage(base) { return false }
         return sys.CommitStack(raw.Offset(base, GuardBytes()), slot - GuardBytes())
     }
 }
@@ -328,14 +300,10 @@ Prepare(top: uint, slot: int, retried: bool): bool {
 /// False when the OS refuses the commit. O(1): at most one commit and one guard
 /// move; commits need bytes of the slot.
 export GrowTop(h: *SlotHeader, need: int): bool {
-    if Target.os != Os.Windows {
-        return true
-    }
+    if Target.os != Os.Windows { return true }
     unsafe "h is the header of a prepared slot" {
         have := int((*h).committed_pages) * 4096
-        if need <= have {
-            return true
-        }
+        if need <= have { return true }
         want := (need + 4095) / 4096 * 4096
         top := raw.Addr(h) + Trunc[uint](HeaderBytes)
         lo := raw.FromAddr[u8](top - Trunc[uint](want))
@@ -542,9 +510,7 @@ export TrimSlots(class: u8): int {
     unsafe "r is a region record" {
         // Edge: none needed; a hint (above), and a missed trim waits for the
         // next idle pass.
-        if (*r).over.Load() == 0 {
-            return 0
-        }
+        if (*r).over.Load() == 0 { return 0 }
     }
     return TrimBeyond(r, TrimKeep)
 }
@@ -603,9 +569,7 @@ export TrimSlotsIdle(class: u8): int {
     for quiet {
         n := TrimBeyond(r, IdleKeep)
         total += n
-        if n < TrimBatch {
-            break
-        }
+        if n < TrimBatch { break }
         unsafe "r is a region record" {
             Lock(&(*r).lock)
             quiet = (*r).takes == (*r).idle_takes
@@ -683,9 +647,7 @@ TrimOne(h: *SlotHeader, slot: int): bool {
         top := raw.Addr(h) + Trunc[uint](HeaderBytes)
         base := top - Trunc[uint](slot)
         if Target.os == Os.Windows {
-            if int((*h).committed_pages) * 4096 <= FreshCommit {
-                return true
-            }
+            if int((*h).committed_pages) * 4096 <= FreshCommit { return true }
             g := top - Trunc[uint](FreshCommit) - Trunc[uint](WinGuardBytes)
             sys.Decommit(raw.FromAddr[u8](base), Trunc[int](g - base))
             // Committed pages change protection: no commit charge, so the
@@ -735,12 +697,8 @@ TrimHookRefuses(): bool {
     // so two carriers trimming at once never count it below 0.
     for {
         v := TrimSlotFail.Load()
-        if v == 0 {
-            break
-        }
-        if TrimSlotFail.Cas(v, v - 1) {
-            return true
-        }
+        if v == 0 { break }
+        if TrimSlotFail.Cas(v, v - 1) { return true }
     }
     return false
 }

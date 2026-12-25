@@ -148,9 +148,7 @@ KindOf(ty: Type): Kind {
     }
     if k == TypeKind.Optional {
         e := ty.Elem()
-        if e.Kind() != TypeKind.Scalar {
-            return Kind.Refused
-        }
+        if e.Kind() != TypeKind.Scalar { return Kind.Refused }
         return match e.Text() {
             "int" { Kind.MaybeInt }
             "str" { Kind.MaybeStr }
@@ -159,9 +157,7 @@ KindOf(ty: Type): Kind {
     }
     if k == TypeKind.Slice {
         e := ty.Elem()
-        if e.Kind() == TypeKind.Scalar && e.Text() == "str" {
-            return Kind.Positionals
-        }
+        if e.Kind() == TypeKind.Scalar && e.Text() == "str" { return Kind.Positionals }
     }
     return Kind.Refused
 }

@@ -42,9 +42,7 @@ PrReadN(io: Io, h: uint, buf: mut []u8, n: int): int {
     var got := 0
     for got < n {
         r := core.IoRead(io, h, mut buf[got..n], -1)
-        if r.err != core.SysErr.None || r.value == 0 {
-            break
-        }
+        if r.err != core.SysErr.None || r.value == 0 { break }
         got += Trunc[int](r.value)
     }
     return got
@@ -200,9 +198,7 @@ PrCut(a: &Arena, seed: u64): i64 {
     var got := 0
     for got < 65_536 {
         n := PrReadN(io, q.pipes[1], mut drain, 4096)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         got += n
     }
     ok = ok && got == 65_536

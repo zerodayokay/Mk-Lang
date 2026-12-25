@@ -56,9 +56,7 @@ NewH3Slots(): [16]H3Slot {
 H3Store[T](a: &Alloc, v: T): OutOfMemory!*T {
     unsafe "the allocation has T's size and alignment, and this call initializes it exactly once" {
         p := a.Bytes(SizeOf[T](), AlignOf[T]())
-        if raw.IsNull(p) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(p) { fail OutOfMemory }
         q := raw.PtrCast[u8, T](p)
         raw.Write(q, v)
         return q
@@ -177,18 +175,14 @@ DriveH3(client: &Client, conn: &H3Conn, io: Io, idx: int) {
             }
             g.Unlock()
         }
-        if !alive {
-            break
-        }
+        if !alive { break }
         if quiet {
             var failed := false
             scope keepalive := io.Scope() {
                 keepalive.CancelAfter(time.Nanos(interval))
                 sess.KeepAlive(io) else { failed = true }
             }
-            if failed {
-                break
-            }
+            if failed { break }
         }
     }
     closed := client.H3PutBack(io, idx, true, true)
@@ -211,11 +205,7 @@ DialH3Conn(
         for addr in addrs.Items() {
             var to := addr
             to.port = Trunc[u16](routes.ports[i].port)
-            if allow := lim.allow {
-                if !allow(&to) {
-                    continue
-                }
-            }
+            if allow := lim.allow, !allow(&to) { continue }
             m := dialer.Dial(h, io, to, host, "h3") else e {
                 try CancelCheck(io)
                 last = e
@@ -275,18 +265,14 @@ FreeH3ClientState(a: &Alloc, p: *H3ClientState) {
 
 Client.H3State(&self): ?&H3ClientState from self {
     p := self.h3_state.Load()
-    if raw.IsNull(p) {
-        return none
-    }
+    if raw.IsNull(p) { return none }
     unsafe "only Client.Close removes this initialized state, and it cannot consume the client while self is borrowed" {
         return some(&*p)
     }
 }
 
 Client.EnsureH3State(&self): OutOfMemory!&H3ClientState from self {
-    if state := self.H3State() {
-        return state
-    }
+    if state := self.H3State() { return state }
     a := self.heap.Alloc()
     state := NewH3ClientState()
     p := H3Store(a, state) else {
@@ -310,19 +296,13 @@ struct H3Claim {
 // disabled, or a dial failed. Each occupied slot is scoped to one origin.
 Client.ClaimH3(&self, io: Io, key: Origin, host: str, port: int): Error!?H3Claim {
     dialer := self.limits.h3 else return none
-    if key.n < 0 {
-        return none
-    }
-    if !self.limits.h3_direct && self.H3State().IsNone() {
-        return none
-    }
+    if key.n < 0 { return none }
+    if !self.limits.h3_direct && self.H3State().IsNone() { return none }
     state := try self.EnsureH3State()
     nc := io.NoCancel()
     for {
         epoch := state.epoch.Load()
-        if !self.H3Running() {
-            return none
-        }
+        if !self.H3Running() { return none }
         try CancelCheck(io)
         var g := state.pool.Lock(nc).Must()
         routes := self.H3Routes(io, &key, port)
@@ -335,16 +315,12 @@ Client.ClaimH3(&self, io: Io, key: Origin, host: str, port: int): Error!?H3Claim
         var claim: ?H3Claim = none
         for i in 0..H3Slots {
             s := mut (*g.Mut())[i]
-            if s.retired {
-                continue
-            }
+            if s.retired { continue }
             if s.origin.n < 0 {
                 empty = i
                 continue
             }
-            if !OriginEq(&s.origin, &key) {
-                continue
-            }
+            if !OriginEq(&s.origin, &key) { continue }
             if s.dialing || s.requests >= (if self.limits.h2_streams > 0 { self.limits.h2_streams } else { 1 }) {
                 wait = true
             } else {
@@ -365,9 +341,7 @@ Client.ClaimH3(&self, io: Io, key: Origin, host: str, port: int): Error!?H3Claim
         }
         if wait {
             g.Unlock()
-            if core.SyncWait(io, &state.epoch, epoch) {
-                fail Canceled
-            }
+            if core.SyncWait(io, &state.epoch, epoch) { fail Canceled }
             continue
         }
         if empty < 0 || routes.n == 0 {
@@ -421,9 +395,7 @@ Client.ClaimH3(&self, io: Io, key: Origin, host: str, port: int): Error!?H3Claim
         }
         DropH3(self.heap.Alloc(), p)
         try CancelCheck(io)
-        if oom {
-            fail OutOfMemory
-        }
+        if oom { fail OutOfMemory }
         return none
     }
 }

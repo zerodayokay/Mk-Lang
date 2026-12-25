@@ -52,22 +52,12 @@ export const NotEmptyCode: i64 = 145
 /// false is InvalidPath, refused before any system call. O(len); allocates
 /// nothing.
 export NameAt(name: []u8, dir: bool): bool {
-    if name.Len() == 0 {
-        return false
-    }
-    if !dir {
-        return true
-    }
-    if name.Len() == 1 && name[0] == 46 {
-        return false
-    }
-    if name.Len() == 2 && name[0] == 46 && name[1] == 46 {
-        return false
-    }
+    if name.Len() == 0 { return false }
+    if !dir { return true }
+    if name.Len() == 1 && name[0] == 46 { return false }
+    if name.Len() == 2 && name[0] == 46 && name[1] == 46 { return false }
     for x in name {
-        if x == 47 || x == 92 || x == 58 || x == 0 {
-            return false
-        }
+        if x == 47 || x == 92 || x == 58 || x == 0 { return false }
     }
     return true
 }
@@ -82,12 +72,8 @@ export NameAt(name: []u8, dir: bool): bool {
 // pages cannot be had.
 AtPath(dir: uint, held: []u8, name: []u8, small: mut []u16): WPath {
     var r := WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: core.SysErr.InvalidPath)
-    if !NameAt(name, dir != 0) {
-        return r
-    }
-    if dir == 0 {
-        return WidePath(PathOf(name), small)
-    }
+    if !NameAt(name, dir != 0) { return r }
+    if dir == 0 { return WidePath(PathOf(name), small) }
     if held.Len() >= DirBlockBytes {
         unsafe "held is dir's DirBlockBytes block" {
             b := raw.Data(held)
@@ -108,16 +94,12 @@ AtPath(dir: uint, held: []u8, name: []u8, small: mut []u16): WPath {
         // The directory's units, the separator, a unit per name byte, NUL.
         _ = TestPoint(11)
         var n := Trunc[int](GetFinalPathNameByHandleW(dir, buf, Trunc[u32](cap), 0))
-        if n == 0 {
-            return FailPath(GetLastError())
-        }
+        if n == 0 { return FailPath(GetLastError()) }
         if n + 2 + name.Len() > cap {
             // n is the size it needs, its NUL included; one more try in
             // pages (the directory cannot be renamed while held, but its
             // final path is read again anyway).
-            if n > MaxUnits {
-                return r
-            }
+            if n > MaxUnits { return r }
             bytes := PageRound((n + 2 + name.Len()) * 2)
             map := Reserve(bytes, 4096)
             if raw.IsNull(map) || !Commit(map, bytes) {
@@ -222,9 +204,7 @@ AtKept(kept: *u16, n: int, name: []u8, small: mut []u16): WPath {
 // DirPathMax units is not kept. Written before the stream is filled or
 // returned, and never again.
 DirKeep(fresh: mut []u8, h: uint, dir: uint, held: []u8, w: WPath) {
-    if fresh.Len() < DirBlockBytes {
-        return
-    }
+    if fresh.Len() < DirBlockBytes { return }
     unsafe "fresh is a zeroed DirBlockBytes block no one else uses yet; w.p is NUL-terminated" {
         b := raw.DataMut(fresh)
         // The path is read into the records' area first, which DirPathMax
@@ -241,17 +221,13 @@ DirKeep(fresh: mut []u8, h: uint, dir: uint, held: []u8, w: WPath) {
             src = raw.PtrCast[u8, u16](raw.Offset(b, DirHead))
             _ = TestPoint(11)
             n = Trunc[int](GetFinalPathNameByHandleW(h, src, Trunc[u32](DirPathMax), 0))
-            if n == 0 || n >= DirPathMax {
-                return
-            }
+            if n == 0 || n >= DirPathMax { return }
         } else {
             for n <= DirPathMax && raw.Read(raw.Offset(src, n)) != 0 {
                 n += 1
             }
         }
-        if n == 0 || n >= DirPathMax {
-            return
-        }
+        if n == 0 || n >= DirPathMax { return }
         sep := raw.Read(raw.Offset(src, n - 1)) != 92
         units := if sep { n + 1 } else { n }
         start := DirBlockBytes - ((units * 2 + 7) & ~7)
@@ -274,13 +250,9 @@ TagOf(h: uint): u32 {
     var info: [1]u64 = [0; 1]
     unsafe "kernel32; info holds the 8-byte record" {
         b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
-        if GetFileInformationByHandleEx(h, InfoAttributeTag, b, 8) == 0 {
-            return 0
-        }
+        if GetFileInformationByHandleEx(h, InfoAttributeTag, b, 8) == 0 { return 0 }
         attr := Get32(b, 0)
-        if LinkTag(attr, Get32(b, 4)) {
-            return core.IoKindLink
-        }
+        if LinkTag(attr, Get32(b, 4)) { return core.IoKindLink }
         return if (attr & AttributeDirectory) != 0 { core.IoKindDir } else { core.IoKindFile }
     }
 }
@@ -303,9 +275,7 @@ TagOf(h: uint): u32 {
 export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := AtPath(dir, held, name, mut small)
-    if w.err != core.SysErr.None {
-        return FailWith(w.err)
-    }
+    if w.err != core.SysErr.None { return FailWith(w.err) }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
         h := CreateFileW(w.p, FileListDirectory | ReadAttributesAt, ShareNoDelete, raw.Null[u8](), OpenExisting,
@@ -347,9 +317,7 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
 export RemoveAt(dir: uint, held: []u8, name: []u8, is_dir: bool): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := AtPath(dir, held, name, mut small)
-    if w.err != core.SysErr.None {
-        return FailWith(w.err)
-    }
+    if w.err != core.SysErr.None { return FailWith(w.err) }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
         h := CreateFileW(w.p, DeleteAccess | ReadAttributesAt, ShareAll, raw.Null[u8](), OpenExisting,
@@ -368,9 +336,7 @@ export RemoveAt(dir: uint, held: []u8, name: []u8, is_dir: bool): OsResult {
 // DeleteHandle deletes the entry open as h at p (RemoveAt's body).
 DeleteHandle(h: uint, p: *u16, is_dir: bool): OsResult {
     k := TagOf(h)
-    if k == 0 {
-        return FailWith(core.SysErr.Other)
-    }
+    if k == 0 { return FailWith(core.SysErr.Other) }
     if (k == core.IoKindDir) != is_dir {
         return FailWith(if is_dir { core.SysErr.NotDirectory } else { core.SysErr.IsDirectory })
     }
@@ -385,17 +351,13 @@ DeleteHandle(h: uint, p: *u16, is_dir: bool): OsResult {
             return Ok(0)
         }
         e := GetLastError()
-        if e != 87 && e != 1 && e != 50 {
-            return Fail(e)
-        }
+        if e != 87 && e != 1 && e != 50 { return Fail(e) }
         var del: u8 = 1
         if SetFileInformationByHandle(h, InfoDisposition, raw.OfMut(mut del), 1) != 0 {
             return Ok(0)
         }
         e2 := GetLastError()
-        if e2 != 5 || !ClearReadOnly(p) {
-            return Fail(e2)
-        }
+        if e2 != 5 || !ClearReadOnly(p) { return Fail(e2) }
         if SetFileInformationByHandle(h, InfoDisposition, raw.OfMut(mut del), 1) != 0 {
             return Ok(0)
         }
@@ -409,9 +371,7 @@ ClearReadOnly(p: *u16): bool {
     unsafe "kernel32; p is NUL-terminated" {
         h := CreateFileW(p, WriteAttributesAccess | ReadAttributesAt, ShareAll, raw.Null[u8](), OpenExisting,
             FlagBackupSemantics | FlagOpenReparse, 0)
-        if h == InvalidHandle {
-            return false
-        }
+        if h == InvalidHandle { return false }
         // FILE_BASIC_INFO: four times at 0, 8, 16, 24 (0: unchanged), the
         // attributes at 32.
         var basic: [5]u64 = [0; 5]

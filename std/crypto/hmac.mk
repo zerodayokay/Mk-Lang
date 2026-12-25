@@ -251,9 +251,7 @@ export HmacState.Write(mut self, data: []u8) {
 /// nothing.
 export HmacState.Sum(&self, out: mut []u8): BadLength!int {
     hl := HashLen(self.h)
-    if out.Len() < hl {
-        fail BadLength
-    }
+    if out.Len() < hl { fail BadLength }
     match self.core {
         .S256(key, cur) {
             t := key.Finish(&cur)

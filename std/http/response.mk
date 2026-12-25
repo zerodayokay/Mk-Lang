@@ -189,26 +189,24 @@ Response.SendHead(&self, w: mut Writer): Error!bool {
     var user_len := false
     for i in 0..hs.Len() {
         h := hs[i]
-        if !IsToken(h.name) {
-            continue
-        }
+        if !IsToken(h.name) { continue }
         if EqFold(h.name, "content-length") {
             if bodyless || chunked || !self.head || user_len || ParseLength(h.value.AsBytes()) < 0 {
                 continue
             }
             user_len = true
         } else if EqFold(h.name, "transfer-encoding") {
-            if !chunked || te_done || !EqFold(h.value, "chunked") {
-                continue
-            }
+            if !chunked || te_done || !EqFold(h.value, "chunked") { continue }
             te_done = true
         } else if EqFold(h.name, "connection") && self.close {
             continue
         }
-        try w.Str(h.name)
-        try w.Str(": ")
-        try w.Str(h.value)
-        try w.Str("\r\n")
+        try {
+            w.Str(h.name)
+            w.Str(": ")
+            w.Str(h.value)
+            w.Str("\r\n")
+        }
     }
     db := self.data.Bytes()
     tb := self.text.Str().AsBytes()
@@ -220,13 +218,13 @@ Response.SendHead(&self, w: mut Writer): Error!bool {
         try w.Str("Connection: close\r\n")
     }
     try w.Str("\r\n")
-    if bodyless || self.head {
-        return false
-    }
+    if bodyless || self.head { return false }
     if chunked {
-        try WriteChunks(w, db)
-        try WriteChunks(w, tb)
-        try w.Str("0\r\n\r\n")
+        try {
+            WriteChunks(w, db)
+            WriteChunks(w, tb)
+            w.Str("0\r\n\r\n")
+        }
         return false
     }
     return true
@@ -256,9 +254,7 @@ WriteChunks(w: mut Writer, b: []u8): WriteError!void {
             j -= 1
             buf[j] = HexDigit(x & 15)
             x = x >> 4
-            if x == 0 {
-                break
-            }
+            if x == 0 { break }
         }
         buf[ChunkLine - 2] = CR
         buf[ChunkLine - 1] = LF
@@ -271,9 +267,7 @@ WriteChunks(w: mut Writer, b: []u8): WriteError!void {
 }
 
 HexDigit(d: int): u8 {
-    if d < 10 {
-        return Trunc[u8](0x30 + d)
-    }
+    if d < 10 { return Trunc[u8](0x30 + d) }
     return Trunc[u8](0x61 + d - 10)
 }
 
@@ -287,9 +281,7 @@ CleanValue(a: &Arena, v: str): OutOfMemory!str from a {
             break
         }
     }
-    if !bad {
-        return try a.Dup(v)
-    }
+    if !bad { return try a.Dup(v) }
     c := try a.Slice[u8](b.Len())
     for i in 0..b.Len() {
         x := b[i]
@@ -302,13 +294,9 @@ CleanValue(a: &Arena, v: str): OutOfMemory!str from a {
 // IsToken: s is a non-empty token (RFC 9110 5.6.2).
 IsToken(s: str): bool {
     b := s.AsBytes()
-    if b.Len() == 0 {
-        return false
-    }
+    if b.Len() == 0 { return false }
     for i in 0..b.Len() {
-        if !IsTchar(b[i]) {
-            return false
-        }
+        if !IsTchar(b[i]) { return false }
     }
     return true
 }
@@ -316,113 +304,41 @@ IsToken(s: str): bool {
 // Reason is the reason phrase RFC 9110 section 15 gives code, or "" for a
 // code it does not name (the phrase is optional, RFC 9112 4).
 Reason(code: int): str {
-    if code == 200 {
-        return "OK"
-    }
-    if code == 201 {
-        return "Created"
-    }
-    if code == 202 {
-        return "Accepted"
-    }
-    if code == 204 {
-        return "No Content"
-    }
-    if code == 206 {
-        return "Partial Content"
-    }
-    if code == 100 {
-        return "Continue"
-    }
-    if code == 101 {
-        return "Switching Protocols"
-    }
-    if code == 301 {
-        return "Moved Permanently"
-    }
-    if code == 302 {
-        return "Found"
-    }
-    if code == 303 {
-        return "See Other"
-    }
-    if code == 304 {
-        return "Not Modified"
-    }
-    if code == 307 {
-        return "Temporary Redirect"
-    }
-    if code == 308 {
-        return "Permanent Redirect"
-    }
-    if code == 400 {
-        return "Bad Request"
-    }
-    if code == 401 {
-        return "Unauthorized"
-    }
-    if code == 403 {
-        return "Forbidden"
-    }
-    if code == 404 {
-        return "Not Found"
-    }
-    if code == 405 {
-        return "Method Not Allowed"
-    }
-    if code == 406 {
-        return "Not Acceptable"
-    }
-    if code == 408 {
-        return "Request Timeout"
-    }
-    if code == 409 {
-        return "Conflict"
-    }
-    if code == 411 {
-        return "Length Required"
-    }
-    if code == 412 {
-        return "Precondition Failed"
-    }
-    if code == 413 {
-        return "Content Too Large"
-    }
-    if code == 414 {
-        return "URI Too Long"
-    }
-    if code == 415 {
-        return "Unsupported Media Type"
-    }
-    if code == 416 {
-        return "Range Not Satisfiable"
-    }
-    if code == 422 {
-        return "Unprocessable Content"
-    }
-    if code == 429 {
-        return "Too Many Requests"
-    }
-    if code == 431 {
-        return "Request Header Fields Too Large"
-    }
-    if code == 500 {
-        return "Internal Server Error"
-    }
-    if code == 501 {
-        return "Not Implemented"
-    }
-    if code == 502 {
-        return "Bad Gateway"
-    }
-    if code == 503 {
-        return "Service Unavailable"
-    }
-    if code == 504 {
-        return "Gateway Timeout"
-    }
-    if code == 505 {
-        return "HTTP Version Not Supported"
-    }
+    if code == 200 { return "OK" }
+    if code == 201 { return "Created" }
+    if code == 202 { return "Accepted" }
+    if code == 204 { return "No Content" }
+    if code == 206 { return "Partial Content" }
+    if code == 100 { return "Continue" }
+    if code == 101 { return "Switching Protocols" }
+    if code == 301 { return "Moved Permanently" }
+    if code == 302 { return "Found" }
+    if code == 303 { return "See Other" }
+    if code == 304 { return "Not Modified" }
+    if code == 307 { return "Temporary Redirect" }
+    if code == 308 { return "Permanent Redirect" }
+    if code == 400 { return "Bad Request" }
+    if code == 401 { return "Unauthorized" }
+    if code == 403 { return "Forbidden" }
+    if code == 404 { return "Not Found" }
+    if code == 405 { return "Method Not Allowed" }
+    if code == 406 { return "Not Acceptable" }
+    if code == 408 { return "Request Timeout" }
+    if code == 409 { return "Conflict" }
+    if code == 411 { return "Length Required" }
+    if code == 412 { return "Precondition Failed" }
+    if code == 413 { return "Content Too Large" }
+    if code == 414 { return "URI Too Long" }
+    if code == 415 { return "Unsupported Media Type" }
+    if code == 416 { return "Range Not Satisfiable" }
+    if code == 422 { return "Unprocessable Content" }
+    if code == 429 { return "Too Many Requests" }
+    if code == 431 { return "Request Header Fields Too Large" }
+    if code == 500 { return "Internal Server Error" }
+    if code == 501 { return "Not Implemented" }
+    if code == 502 { return "Bad Gateway" }
+    if code == 503 { return "Service Unavailable" }
+    if code == 504 { return "Gateway Timeout" }
+    if code == 505 { return "HTTP Version Not Supported" }
     return ""
 }

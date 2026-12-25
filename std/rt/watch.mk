@@ -39,12 +39,8 @@ export WatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
     a.pn = p.Len()
     a.w.a = if recursive { WatchFlagRecursive } else { 0 }
     r := Run(io, mut a)
-    if r.err != core.SysErr.None {
-        return r
-    }
-    if !core.IsNative(io) {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
+    if !core.IsNative(io) { return r }
     state := Trunc[uint](r.value)
     wait_h := Trunc[uint](r.os)
     h := NewWatchHandle(state, wait_h)
@@ -61,9 +57,7 @@ export WatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
 /// event stays queued for a retry with a larger buffer. Respects Scope
 /// cancellation without losing queued events or leaking OS handles.
 export WatchNext(io: Io, h: uint, out: mut []u8, w: mut core.IoWords): core.IoResult {
-    if h == 0 {
-        return core.IoResult(value: 0, err: core.SysErr.Closed, os: 0)
-    }
+    if h == 0 { return core.IoResult(value: 0, err: core.SysErr.Closed, os: 0) }
     if !core.IsNative(io) || IsForeign(h) {
         var a := CallOf(core.IoOpWatchNext, core.IoRouteInline, h, WatchNoopJob)
         a.out = raw.DataMut(out)
@@ -95,28 +89,20 @@ export WatchNext(io: Io, h: uint, out: mut []u8, w: mut core.IoWords): core.IoRe
         )
         *w = Zero[core.IoWords]()
         r := sys.WatchTryNext(state, out, w)
-        if r.err != core.SysErr.None || w.b != WatchStatusWouldBlock {
-            return IoOf(r)
-        }
+        if r.err != core.SysErr.None || w.b != WatchStatusWouldBlock { return IoOf(r) }
         if UsesTasks() && !raw.IsNull(CurrentSlot()) {
             if Target.os == Os.Windows {
                 ow := ObjectWait(io, wait_h, WatchWaitInfinite)
-                if ow.err != core.SysErr.None {
-                    return core.IoResult(value: 0, err: ow.err, os: 0)
-                }
+                if ow.err != core.SysErr.None { return core.IoResult(value: 0, err: ow.err, os: 0) }
             } else if Target.os == Os.Linux || Target.os == Os.Macos {
                 rr := ReadyFd(io, wait_h, core.IoReadyRead)
-                if rr.err != core.SysErr.None {
-                    return rr
-                }
+                if rr.err != core.SysErr.None { return rr }
             } else {
                 return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
             }
         } else {
             sr := sys.WatchWaitSync(state)
-            if sr.err != core.SysErr.None {
-                return IoOf(sr)
-            }
+            if sr.err != core.SysErr.None { return IoOf(sr) }
         }
     }
 }
@@ -125,8 +111,6 @@ export WatchNext(io: Io, h: uint, out: mut []u8, w: mut core.IoWords): core.IoRe
 /// resources. Not a cancellation point.
 export WatchClose(io: Io, h: uint) {
     _ = io
-    if h == 0 {
-        return
-    }
+    if h == 0 { return }
     Abandon(h)
 }

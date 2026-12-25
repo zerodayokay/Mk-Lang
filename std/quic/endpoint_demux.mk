@@ -90,17 +90,13 @@ DemuxTable.Rehash(mut self, a: &Alloc, new_cap: int): OutOfMemory!void {
 // Looks up cid in the table, returning (conn_idx, conn_gen) or none. O(1) expected.
 DemuxTable.Lookup(&self, cid: &Cid): ?(idx: int, gen_: u32) {
     cap := self.entries.Len()
-    if cap == 0 {
-        return none
-    }
+    if cap == 0 { return none }
     mask := cap - 1
     var pos := Cast[int](DemuxHash(self.seed, cid) & Cast[u64](mask))
     items := self.entries.Items()
     for _ in 0..cap {
         st := items[pos].state
-        if st == DemuxEmpty {
-            return none
-        }
+        if st == DemuxEmpty { return none }
         if st == DemuxUsed && CidEqual(&items[pos].cid, cid) {
             return some((idx: items[pos].conn_idx, gen_: items[pos].conn_gen))
         }
@@ -147,17 +143,13 @@ DemuxTable.Insert(mut self, a: &Alloc, cid: &Cid, conn_idx: int, conn_gen: u32):
 // Removes cid from the table if present. O(1) expected.
 DemuxTable.Remove(mut self, cid: &Cid) {
     cap := self.entries.Len()
-    if cap == 0 {
-        return
-    }
+    if cap == 0 { return }
     mask := cap - 1
     var pos := Cast[int](DemuxHash(self.seed, cid) & Cast[u64](mask))
     items := self.entries.ItemsMut()
     for _ in 0..cap {
         st := items[pos].state
-        if st == DemuxEmpty {
-            return
-        }
+        if st == DemuxEmpty { return }
         if st == DemuxUsed && CidEqual(&items[pos].cid, cid) {
             items[pos].state = DemuxTomb
             self.used -= 1

@@ -67,9 +67,7 @@ HandleServerStreamData(
     body_limit: int,
 ): OutOfMemory!(rc: int, wake_writer: bool) {
     slot := mut st.streams.slots.ItemsMut()[idx]
-    if slot.state != StOpen && slot.state != StHalfLocal {
-        return (rc: 2, wake_writer: false)
-    }
+    if slot.state != StOpen && slot.state != StHalfLocal { return (rc: 2, wake_writer: false) }
     slot.recv_win.Take(wire_len) else return (rc: 3, wake_writer: false)
     if slot.srv_too_large {
         if end {
@@ -81,11 +79,9 @@ HandleServerStreamData(
     }
     slot.data_recvd += i64(data.Len())
     slot.progress.Moved(data.Len())
-    if cl := slot.content_length {
-        if slot.data_recvd > cl || (end && slot.data_recvd != cl) {
-            slot.cli_body_malformed = true
-            return (rc: 4, wake_writer: false)
-        }
+    if cl := slot.content_length, slot.data_recvd > cl || (end && slot.data_recvd != cl) {
+        slot.cli_body_malformed = true
+        return (rc: 4, wake_writer: false)
     }
     if slot.data_recvd > i64(body_limit) {
         slot.srv_too_large = true
@@ -152,9 +148,7 @@ export Conn.ReadRequest(&self, io: Io, s: StreamRef, buf: mut []u8): Error!int {
         if s.index < 0 || s.index >= st.streams.slots.Len() {
             f := st.fault
             sg.Unlock()
-            if err := f {
-                fail err
-            }
+            if err := f { fail err }
             fail Closed
         }
         var stale := false
@@ -193,30 +187,18 @@ export Conn.ReadRequest(&self, io: Io, s: StreamRef, buf: mut []u8): Error!int {
             EnqueueOwedStream(st, s.index)
         }
         sg.Unlock()
-        if too_large {
-            fail TooLarge
-        }
+        if too_large { fail TooLarge }
         if copied > 0 {
             if wake_writer {
                 core_.wr_wake.NotifyOne()
             }
             return copied
         }
-        if bad_body {
-            fail BadField
-        }
-        if eof {
-            return 0
-        }
-        if rc := rst_code {
-            fail net.StreamReset(code: u64(rc))
-        }
-        if err := conn_fault {
-            fail err
-        }
-        if stale {
-            fail Closed
-        }
+        if bad_body { fail BadField }
+        if eof { return 0 }
+        if rc := rst_code { fail net.StreamReset(code: u64(rc)) }
+        if err := conn_fault { fail err }
+        if stale { fail Closed }
         try self.ServerReaderNotify(s.index).Wait(io)
     }
 }

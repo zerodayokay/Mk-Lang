@@ -64,9 +64,7 @@ test "Sim fs.WriteAtomic survives Restart and cleans up on write fault" (sys: &S
     var count := 0
     for true {
         ent := d.Next(sys.arena, io).Must()
-        if ent.IsNone() {
-            break
-        }
+        if ent.IsNone() { break }
         count += 1
     }
     Assert(count == 1)

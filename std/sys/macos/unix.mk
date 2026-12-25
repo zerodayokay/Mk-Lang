@@ -88,17 +88,13 @@ UnixFail(errno: i64): OsResult {
 // when path is empty, holds a NUL or does not fit sun_path.
 UnixAddr(path: []u8, p: *u8): int {
     n := path.Len()
-    if n == 0 || n >= UxPathMax {
-        return 0
-    }
+    if n == 0 || n >= UxPathMax { return 0 }
     unsafe "p holds UxAddrBytes bytes" {
         raw.Fill(p, 0, UxAddrBytes)
         raw.Write(p, Trunc[u8](2 + n + 1))
         raw.Write(raw.Offset(p, 1), Trunc[u8](UxAfUnix))
         for i, x in path {
-            if x == 0 {
-                return 0
-            }
+            if x == 0 { return 0 }
             raw.Write(raw.Offset(p, 2 + i), x)
         }
     }
@@ -109,16 +105,10 @@ UnixAddr(path: []u8, p: *u8): int {
 // of the fcntl that failed, or 0.
 UnixReady(fd: i32, nb: bool): i64 {
     unsafe "fcntl passes no memory" {
-        if fcntl(fd, UxFSetFd, UxFdCloExec) == -1 {
-            return Errno()
-        }
-        if !nb {
-            return 0
-        }
+        if fcntl(fd, UxFSetFd, UxFdCloExec) == -1 { return Errno() }
+        if !nb { return 0 }
         fl := fcntl(fd, UxFGetFl)
-        if fl == -1 || fcntl(fd, UxFSetFl, fl | UxONonBlock) == -1 {
-            return Errno()
-        }
+        if fl == -1 || fcntl(fd, UxFSetFl, fl | UxONonBlock) == -1 { return Errno() }
     }
     return 0
 }
@@ -130,13 +120,9 @@ UnixSocket(): OsResult {
     unsafe "socket passes only values" {
         fd = socket(UxAfUnix, UxSockStream, 0)
     }
-    if fd == -1 {
-        return UnixFail(Errno())
-    }
+    if fd == -1 { return UnixFail(Errno()) }
     e := UnixReady(fd, true)
-    if e != 0 {
-        return UnixClose(Trunc[uint](i64(fd)), Fail(e))
-    }
+    if e != 0 { return UnixClose(Trunc[uint](i64(fd)), Fail(e)) }
     var one: [1]i32 = [1]
     unsafe "one is an int option value of 4 bytes" {
         _ = setsockopt(fd, UxSolSocket, UxSoNoSigPipe, raw.PtrCast[i32, u8](raw.Data(&one)), 4)
@@ -164,13 +150,9 @@ export UnixListen(path: []u8, backlog: int): OsResult {
     unsafe "sa holds UxAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
+    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
     s := UnixSocket()
-    if s.err != core.SysErr.None {
-        return s
-    }
+    if s.err != core.SysErr.None { return s }
     fd := Trunc[i32](s.value)
     b: i32 = if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[i32](backlog) } else { UxSoMaxConn }
     unsafe "bind reads the encoded address in sa; listen passes no memory" {
@@ -200,9 +182,7 @@ export UnixUnbind(path: []u8) {
     var sa: [14]u64 = [0; 14]
     unsafe "sa holds UxAddrBytes bytes; sun_path starts at byte 2 and ends in a NUL (UnixAddr refuses 104 bytes)" {
         p := raw.PtrCast[u64, u8](raw.DataMut(mut sa))
-        if UnixAddr(path, p) == 0 {
-            return
-        }
+        if UnixAddr(path, p) == 0 { return }
         _ = unlink(raw.Offset(p, 2))
     }
 }
@@ -223,27 +203,19 @@ export UnixConnect(path: []u8): OsResult {
     unsafe "sa holds UxAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
+    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
     s := UnixSocket()
-    if s.err != core.SysErr.None {
-        return s
-    }
+    if s.err != core.SysErr.None { return s }
     fd := Trunc[uint](s.value)
     unsafe "connect reads the encoded address in sa" {
         if connect(Trunc[i32](s.value), raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
             e := Errno()
             // EAGAIN and EINTR leave no connection behind (the socket is
             // closed either way): the caller tries again.
-            if e == UxEagain || e == UxEintr {
-                return UnixClose(fd, Ok(-1))
-            }
+            if e == UxEagain || e == UxEintr { return UnixClose(fd, Ok(-1)) }
             return UnixClose(fd, UnixFail(e))
         }
     }
-    if !PollAttach(fd) {
-        return UnixClose(fd, Fail(24))
-    }
+    if !PollAttach(fd) { return UnixClose(fd, Fail(24)) }
     return Ok(s.value)
 }

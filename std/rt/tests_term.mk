@@ -572,13 +572,9 @@ TermStRec(): TermSaved {
 // TermStWait waits for a round other than seen; 0 once quit is set.
 TermStWait(seen: u32): u32 {
     for {
-        if TermSt.quit.Load() != 0 {
-            return 0
-        }
+        if TermSt.quit.Load() != 0 { return 0 }
         r := TermSt.round.Load()
-        if r != seen {
-            return r
-        }
+        if r != seen { return r }
         sys.ThreadYield()
     }
 }
@@ -641,9 +637,7 @@ TermStNote(what: str, n: int) {
         d[m] = Trunc[u8](48 + x % 10)
         m += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..m {
         b[k] = d[m - 1 - i]
@@ -665,9 +659,7 @@ TermStReg(p: *u8) {
     var seen: u32 = 0
     for {
         r := TermStWait(seen)
-        if r == 0 {
-            break
-        }
+        if r == 0 { break }
         seen = r
         mode := TermSt.mode.Load()
         _ = TermSt.started.Add(1)
@@ -696,9 +688,7 @@ TermStFlip(p: *u8) {
     var seen: u32 = 0
     for {
         r := TermStWait(seen)
-        if r == 0 {
-            break
-        }
+        if r == 0 { break }
         seen = r
         _ = TermSt.started.Add(1)
         var k := 0
@@ -722,9 +712,7 @@ TermStHoldRun(me: u64) {
     var x: u64 = 0x1234_5678_9ABC_DEF1 + me * 77
     for {
         r := TermStWait(seen)
-        if r == 0 {
-            break
-        }
+        if r == 0 { break }
         seen = r
         mode := TermSt.mode.Load()
         _ = TermSt.started.Add(1)
@@ -762,9 +750,7 @@ TermStExitRun(me: u32) {
     var x: u64 = 0x9E37_79B9_7F4A_7C15 + u64(me)
     for {
         r := TermStWait(seen)
-        if r == 0 {
-            break
-        }
+        if r == 0 { break }
         seen = r
         for TermSt.started.Load() < TermStWorkers {
             sys.ThreadYield()

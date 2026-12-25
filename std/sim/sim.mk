@@ -207,9 +207,7 @@ struct SlotTicket {
 }
 
 SlotTicket.Lock(self, tape: bool): bool {
-    if self.slot < 0 || self.slot >= SlotCount || self.generation == 0 {
-        return false
-    }
+    if self.slot < 0 || self.slot >= SlotCount || self.generation == 0 { return false }
     LockSlot(self.slot)
     if SlotToken(self.slot) != self.generation || SlotTape(self.slot) != tape {
         UnlockSlot(self.slot)
@@ -227,18 +225,14 @@ linear struct SlotReservation {
 ReserveSlot(): ?SlotReservation {
     for i in 0..SlotCount {
         LockSlot(i)
-        if SlotWorld(i) == 0 {
-            return some(SlotReservation(slot: i))
-        }
+        if SlotWorld(i) == 0 { return some(SlotReservation(slot: i)) }
         UnlockSlot(i)
     }
     return none
 }
 
 SlotReservation.Publish(self, token: u64, address: u64, tape: bool): OutOfMemory!int {
-    if address == 0 {
-        fail OutOfMemory
-    }
+    if address == 0 { fail OutOfMemory }
     SlotReservation(slot) := self
     SetSlot(slot, token, address)
     SetSlotTape(slot, tape)
@@ -456,9 +450,7 @@ const ErrCodes: [4]core.SysErr = [
 // a crash point reached ends the run here; an armed fault for kind fk is
 // taken and answered. err None means the entry goes ahead.
 World.Gate(mut self, fk: int): core.IoResult {
-    if self.dead {
-        return Fail(core.SysErr.Canceled)
-    }
+    if self.dead { return Fail(core.SysErr.Canceled) }
     if self.crash == 0 {
         self.crash = -1
         if self.choices.Inject() {
@@ -503,9 +495,7 @@ Enter(io: Io): Entry {
     i := Cast[int](f >> 48)
     t := u64((f >> 1) & uint(TokenMask))
     ticket := SlotTicket(slot: i, generation: t)
-    if !ticket.Lock(false) {
-        return Zero[Entry]()
-    }
+    if !ticket.Lock(false) { return Zero[Entry]() }
     var w := raw.Null[World]()
     unsafe "the slot's world word holds the address of its live World while the token matches" {
         w = raw.FromAddr[World](uint(SlotWorld(i)))

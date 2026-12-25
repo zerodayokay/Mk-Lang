@@ -65,9 +65,7 @@ TestCliOpenAndFinish(io: Io, h: &Heap, cli: &Conn, ok: &Mutex[int]) {
             cli.Release(s)
             return
         }
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         got += n
     }
     Assert(got == 3)
@@ -237,9 +235,7 @@ test "H2 client 32 MiB bidirectional transfer over bounded pipe within windows" 
             var rtotal := 0
             for {
                 n := cli.Read(io, sr, mut rbuf).Must()
-                if n == 0 {
-                    break
-                }
+                if n == 0 { break }
                 rtotal += n
             }
             Assert(rtotal == total)

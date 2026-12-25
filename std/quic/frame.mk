@@ -94,9 +94,7 @@ FrameIter.ReadVarint(mut self, ty: u64): Error!u64 {
 // FrameIter.Take reads n bytes for frame ty, failing with ErrFrameEncoding if
 // fewer than n bytes remain.
 FrameIter.Take(mut self, ty: u64, n: int): Error![]u8 from self.b {
-    if n < 0 || self.Left() < n {
-        fail TransportError(code: ErrFrameEncoding, frame: ty)
-    }
+    if n < 0 || self.Left() < n { fail TransportError(code: ErrFrameEncoding, frame: ty) }
     s := self.b[self.at..self.at + n]
     self.at += n
     return s
@@ -106,9 +104,7 @@ FrameIter.Take(mut self, ty: u64, n: int): Error![]u8 from self.b {
 // frame ty, failing with ErrFrameEncoding on truncation or overflow.
 FrameIter.TakeVarBytes(mut self, ty: u64): Error![]u8 from self.b {
     n64 := try self.ReadVarint(ty)
-    if n64 > Trunc[u64](self.Left()) {
-        fail TransportError(code: ErrFrameEncoding, frame: ty)
-    }
+    if n64 > Trunc[u64](self.Left()) { fail TransportError(code: ErrFrameEncoding, frame: ty) }
     return try self.Take(ty, Trunc[int](n64))
 }
 
@@ -128,9 +124,7 @@ FrameIter.Next(mut self, ranges: mut []AckRange): Error!?QFrame from self {
     ft := ReadVarint(self.b, self.at) else fail TransportError(code: ErrFrameEncoding, frame: 0)
     self.at += ft.n
     ty := ft.v
-    if !IsMinimalVarint(ty, ft.n) {
-        fail TransportError(code: ErrProtocolViolation, frame: ty)
-    }
+    if !IsMinimalVarint(ty, ft.n) { fail TransportError(code: ErrProtocolViolation, frame: ty) }
     if ty == FramePadding {
         var count := 1
         for self.at < self.b.Len() && self.b[self.at] == 0x00 {
@@ -139,12 +133,8 @@ FrameIter.Next(mut self, ranges: mut []AckRange): Error!?QFrame from self {
         }
         return some(QFrame.Padding(n: count))
     }
-    if ty == FramePing {
-        return some(QFrame.Ping)
-    }
-    if ty == FrameAck || ty == FrameAckEcn {
-        return some(try self.ParseAck(ty, ranges))
-    }
+    if ty == FramePing { return some(QFrame.Ping) }
+    if ty == FrameAck || ty == FrameAckEcn { return some(try self.ParseAck(ty, ranges)) }
     if ty == FrameResetStream {
         id := Trunc[i64](try self.ReadVarint(ty))
         code := try self.ReadVarint(ty)
@@ -201,9 +191,7 @@ FrameIter.Next(mut self, ranges: mut []AckRange): Error!?QFrame from self {
     }
     if ty == FrameMaxStreamsBidi || ty == FrameMaxStreamsUni {
         max := try self.ReadVarint(ty)
-        if max > MaxStreamsLimit {
-            fail TransportError(code: ErrFrameEncoding, frame: ty)
-        }
+        if max > MaxStreamsLimit { fail TransportError(code: ErrFrameEncoding, frame: ty) }
         return some(QFrame.MaxStreams(bidi: ty == FrameMaxStreamsBidi, max))
     }
     if ty == FrameDataBlocked {
@@ -217,9 +205,7 @@ FrameIter.Next(mut self, ranges: mut []AckRange): Error!?QFrame from self {
     }
     if ty == FrameStreamsBlockedBidi || ty == FrameStreamsBlockedUni {
         max := try self.ReadVarint(ty)
-        if max > MaxStreamsLimit {
-            fail TransportError(code: ErrFrameEncoding, frame: ty)
-        }
+        if max > MaxStreamsLimit { fail TransportError(code: ErrFrameEncoding, frame: ty) }
         return some(QFrame.StreamsBlocked(bidi: ty == FrameStreamsBlockedBidi, max))
     }
     if ty == FrameNewConnectionId {
@@ -265,9 +251,7 @@ FrameIter.Next(mut self, ranges: mut []AckRange): Error!?QFrame from self {
         reason := try self.TakeVarBytes(ty)
         return some(QFrame.ConnectionClose(code, frame_type, reason, app))
     }
-    if ty == FrameHandshakeDone {
-        return some(QFrame.HandshakeDone)
-    }
+    if ty == FrameHandshakeDone { return some(QFrame.HandshakeDone) }
     fail TransportError(code: ErrFrameEncoding, frame: ty)
 }
 
@@ -279,9 +263,7 @@ FrameIter.ParseAck(mut self, ty: u64, ranges: mut []AckRange): Error!QFrame {
     delay := try self.ReadVarint(ty)
     count := try self.ReadVarint(ty)
     first_range := try self.ReadVarint(ty)
-    if first_range > Trunc[u64](largest) {
-        fail TransportError(code: ErrFrameEncoding, frame: ty)
-    }
+    if first_range > Trunc[u64](largest) { fail TransportError(code: ErrFrameEncoding, frame: ty) }
     // Each additional ACK Range requires at least 2 bytes (Gap + Length).
     if count > Trunc[u64](self.Left() / 2) {
         fail TransportError(code: ErrFrameEncoding, frame: ty)
@@ -300,9 +282,7 @@ FrameIter.ParseAck(mut self, ty: u64, ranges: mut []AckRange): Error!QFrame {
             fail TransportError(code: ErrFrameEncoding, frame: ty)
         }
         hi := prev_smallest - Trunc[i64](gap) - 2
-        if ack_len > Trunc[u64](hi) {
-            fail TransportError(code: ErrFrameEncoding, frame: ty)
-        }
+        if ack_len > Trunc[u64](hi) { fail TransportError(code: ErrFrameEncoding, frame: ty) }
         lo := hi - Trunc[i64](ack_len)
         prev_smallest = lo
         if kept < ranges.Len() {
@@ -312,9 +292,11 @@ FrameIter.ParseAck(mut self, ty: u64, ranges: mut []AckRange): Error!QFrame {
         i += 1
     }
     if ty == FrameAckEcn {
-        _ = try self.ReadVarint(ty)
-        _ = try self.ReadVarint(ty)
-        _ = try self.ReadVarint(ty)
+        try {
+            _ = self.ReadVarint(ty)
+            _ = self.ReadVarint(ty)
+            _ = self.ReadVarint(ty)
+        }
     }
     return QFrame.Ack(largest, delay, ranges: kept)
 }

@@ -51,9 +51,7 @@ ClockRead(id: i32): i64 {
     if f != 0 {
         unsafe "f is the vDSO's clock_gettime (VdsoClock), mapped for the process's life, a C function; ts is a timespec" {
             vclock := raw.Read(raw.PtrCast[u64, fn(i32, *i64): i32](raw.OfMut(mut f)))
-            if vclock(id, raw.DataMut(mut ts)) == 0 {
-                return ts[0] * NanosPerSecond + ts[1]
-            }
+            if vclock(id, raw.DataMut(mut ts)) == 0 { return ts[0] * NanosPerSecond + ts[1] }
         }
     }
     unsafe "system call; ts is a timespec" {
@@ -91,9 +89,7 @@ export WallNow(): i64 {
 /// never for a task that can await a timer.
 /// O(1) system calls besides the time asleep; allocates nothing.
 export SleepNanos(ns: i64) {
-    if ns <= 0 {
-        return
-    }
+    if ns <= 0 { return }
     var req: [2]i64 = [ns / NanosPerSecond, ns % NanosPerSecond]
     var rem: [2]i64 = [0; 2]
     unsafe "system call; req and rem are timespecs" {
@@ -107,9 +103,7 @@ export SleepNanos(ns: i64) {
                 0,
                 0,
             )
-            if r != -4 {
-                return
-            }
+            if r != -4 { return }
             req = rem
         }
     }

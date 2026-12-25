@@ -19,9 +19,7 @@ struct CopyFootprint {
 
 MipDim(base: int, mip: int): int {
     var v := base >> mip
-    if v < 1 {
-        return 1
-    }
+    if v < 1 { return 1 }
     return v
 }
 
@@ -79,13 +77,9 @@ ComputeCopyFootprint(
     if layout.bytes_per_row < row_bytes || layout.bytes_per_row % 256 != 0 {
         fail Invalid(misuse: Misuse.AlignmentRowPitch, at: -1)
     }
-    if layout.rows_per_layer < 0 {
-        fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
-    }
+    if layout.rows_per_layer < 0 { fail Invalid(misuse: Misuse.ExtentMismatch, at: -1) }
     rows_per_layer := if layout.rows_per_layer == 0 { blocks_y } else { layout.rows_per_layer }
-    if rows_per_layer < blocks_y {
-        fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
-    }
+    if rows_per_layer < blocks_y { fail Invalid(misuse: Misuse.ExtentMismatch, at: -1) }
 
     // Reserve the last row before counting full pitches. Never form an
     // unused layer stride or add an untrusted span to the start offset.
@@ -119,9 +113,7 @@ ValidateTexRegion(
     reg: TextureRegion,
     size: Extent,
 ): Invalid!void {
-    if tex_samples != 1 {
-        fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
-    }
+    if tex_samples != 1 { fail Invalid(misuse: Misuse.SamplesMismatch, at: -1) }
     if size.width <= 0 || size.height <= 0 || size.layers <= 0 {
         fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
     }

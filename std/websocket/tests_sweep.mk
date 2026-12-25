@@ -44,9 +44,7 @@ impl net.Transport for Cut {
         if Tick(self.count, io) == self.at {
             try io.Sleep(time.Seconds(100))
         }
-        if c := &self.inner {
-            return try c.Read(io, buf)
-        }
+        if c := &self.inner { return try c.Read(io, buf) }
         try io.Sleep(time.Seconds(100))
         return 0
     }
@@ -372,9 +370,7 @@ linear view struct Trip {
 
 impl net.Transport for Trip {
     Read(&self, io: Io, buf: mut []u8): net.Error!int {
-        if Tick(&self.calls, io) == self.at {
-            fail Canceled
-        }
+        if Tick(&self.calls, io) == self.at { fail Canceled }
         return try self.inner.Read(io, buf)
     }
     WriteAll(&self, io: Io, data: []u8): net.Error!void {
@@ -422,9 +418,7 @@ TripConnect(
     conn: net.Conn,
     host: str,
 ): net.Error!net.Conn from h, conn {
-    if s.at == 1 {
-        fail Canceled
-    }
+    if s.at == 1 { fail Canceled }
     slot := try net.ReserveConn[Trip](h)
     return slot.Fill(Trip(inner: conn, calls: Mutex[int].New(0), at: s.at - 1))
 }
@@ -485,9 +479,7 @@ test "Dial interrupted at each await point fails with Canceled and releases what
     var cuts := 0
     for at in 1..20 {
         code := try DialAt(sys, io, at)
-        if code == -1 {
-            break
-        }
+        if code == -1 { break }
         Assert(code == 3)
         cuts += 1
     }

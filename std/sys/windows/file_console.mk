@@ -65,9 +65,7 @@ const ConUnits: int = 1024
 // - CancelSynchronousIo ends the wait with ERROR_OPERATION_ABORTED
 //   (Canceled), so a pool read of standard input can be interrupted.
 ConsoleRead(h: uint, buf: mut []u8): OsResult {
-    if buf.Len() == 0 {
-        return Ok(0)
-    }
+    if buf.Len() == 0 { return Ok(0) }
     // Edge: the Cas from 0 is the acquire of pend and hi (ConInState); the
     // Store(0) below the release.
     for !(ConIn.lock.Load() == 0 && ConIn.lock.Cas(0, 1)) {
@@ -127,9 +125,7 @@ ConsoleReadLocked(h: uint, buf: mut []u8): OsResult {
         }
     }
     var total := start + int(got)
-    if start == 0 && got > 0 && units[0] == 0x1A {
-        return Ok(0)
-    }
+    if start == 0 && got > 0 && units[0] == 0x1A { return Ok(0) }
     if total == 1 && units[0] >= 0xD800 && units[0] < 0xDC00 {
         // A lone high surrogate: its low half is the next unit.
         var more: u32 = 0
@@ -219,18 +215,14 @@ EvPage(): *u8 {
         // Edge: the winner's Cas publishes the committed page; a Load that
         // reads it sees it.
         p := Ev.page.Load()
-        if p != 0 {
-            return raw.FromAddr[u8](Trunc[uint](p))
-        }
+        if p != 0 { return raw.FromAddr[u8](Trunc[uint](p)) }
         q := Reserve(4096, 4096)
         if raw.IsNull(q) || !Commit(q, 4096) {
             FreeMap(q, 4096)
             return raw.Null[u8]()
         }
         // Edge: the Cas from 0 publishes this page to every later Load.
-        if Ev.page.Cas(0, u64(raw.Addr(q))) {
-            return q
-        }
+        if Ev.page.Cas(0, u64(raw.Addr(q))) { return q }
         Release(q, 4096)
         return raw.FromAddr[u8](Trunc[uint](Ev.page.Load()))
     }
@@ -246,9 +238,7 @@ EvTake(): (slot: int, ev: uint) {
                 b := raw.PtrCast[u8, raw.Atomic[u32]](raw.Offset(pg, i * 16))
                 // Edge: the Cas gives the slot to one thread (acquire); the
                 // Store(0) that frees it is the release.
-                if (*b).Load() != 0 || !(*b).Cas(0, 1) {
-                    continue
-                }
+                if (*b).Load() != 0 || !(*b).Cas(0, 1) { continue }
                 var e := Trunc[uint](Get64(pg, i * 16 + 8))
                 if e == 0 {
                     e = CreateEventW(raw.Null[u8](), 1, 0, raw.Null[u16]())

@@ -112,12 +112,8 @@ BlocksNi[const NR: int](rk: []u8, src: []u8, dst: mut []u8) cpu "sse2, aes" {
 /// allocates nothing.
 export AesEncryptBlocks(rk: []u8, src: []u8, dst: mut []u8): bool {
     nr := Rounds(rk)
-    if Target.os == Os.Freestanding {
-        return false
-    }
-    if !simd.Cpu().Has("aes") {
-        return false
-    }
+    if Target.os == Os.Freestanding { return false }
+    if !simd.Cpu().Has("aes") { return false }
     unsafe "Cpu() reports aes, which BlocksNi's clause names" {
         if nr == 10 {
             BlocksNi[10](rk, src, dst)
@@ -186,12 +182,8 @@ CtrNi[const NR: int](rk: []u8, counter: mut [16]u8, src: []u8, dst: mut []u8) cp
 /// allocates nothing.
 export AesCtr(rk: []u8, counter: mut [16]u8, src: []u8, dst: mut []u8): bool {
     nr := Rounds(rk)
-    if Target.os == Os.Freestanding {
-        return false
-    }
-    if !simd.Cpu().Has("aes") {
-        return false
-    }
+    if Target.os == Os.Freestanding { return false }
+    if !simd.Cpu().Has("aes") { return false }
     unsafe "Cpu() reports aes, which CtrNi's clause names" {
         if nr == 10 {
             CtrNi[10](rk, counter, src, dst)

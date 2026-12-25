@@ -55,22 +55,16 @@ Unmap(p: *u8, size: int) {
 /// O(1) system calls (Windows retries when another thread takes the aligned
 /// range); reserves address space and commits nothing.
 export Reserve(size: int, align: int): *u8 {
-    if size <= 0 || align <= 0 || (align & (align - 1)) != 0 {
-        return raw.Null[u8]()
-    }
+    if size <= 0 || align <= 0 || (align & (align - 1)) != 0 { return raw.Null[u8]() }
     ps := PageSize()
     var al := align
     if al < ps {
         al = ps
     }
-    if size > MaxReserve - al {
-        return raw.Null[u8]()
-    }
+    if size > MaxReserve - al { return raw.Null[u8]() }
     sz := PageRoundTo(size, ps)
     p := Map(raw.Null[u8](), sz + al, ProtNone, MapPrivate | MapAnonymous | MapNoReserve)
-    if raw.IsNull(p) {
-        return p
-    }
+    if raw.IsNull(p) { return p }
     a := raw.Addr(p)
     aligned := (a + Trunc[uint](al) - 1) & ~(Trunc[uint](al) - 1)
     head := Trunc[int](aligned - a)
@@ -93,9 +87,7 @@ const MaxReserve: int = 1 << 62
 /// O(1): one system call, two when refused; commits size bytes.
 export Commit(p: *u8, size: int): bool {
     q := Map(p, size, ProtRW, MapPrivate | MapAnonymous | MapFixed)
-    if !raw.IsNull(q) {
-        return true
-    }
+    if !raw.IsNull(q) { return true }
     // Some kernels (v6.6's mmap_region, for one) unmap the old range before
     // the overcommit check, so a refused mmap can leave a hole in the
     // caller's reservation, where an unrelated mapping could land and a
@@ -161,9 +153,7 @@ export Discard(p: *u8, size: int) {
     unsafe "system call; [p, p + size) lies in a reservation the caller owns, and its contents are not needed" {
         for {
             r := Syscall(Nrs().madvise, raw.Addr(p), Trunc[uint](size), MadvDontNeed, 0, 0, 0)
-            if r != -4 {
-                return
-            }
+            if r != -4 { return }
         }
     }
 }
@@ -224,9 +214,7 @@ export GuardStack(p: *u8): bool {
                 0,
                 0,
             )
-            if r != -4 {
-                return !IsErr(r)
-            }
+            if r != -4 { return !IsErr(r) }
         }
     }
 }

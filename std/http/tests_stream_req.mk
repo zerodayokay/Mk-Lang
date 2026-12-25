@@ -77,9 +77,7 @@ StreamReqHandler(
                 rec.too_large.Store(1)
                 fail TooLarge
             }
-            if n == 0 {
-                break
-            }
+            if n == 0 { break }
             got += i64(n)
             for i in 0..n {
                 sum +%= u64(chunk[i])
@@ -97,9 +95,7 @@ StreamReqHandler(
                 }
                 fail e
             }
-            if n == 0 {
-                break
-            }
+            if n == 0 { break }
             got += i64(n)
             for i in 0..n {
                 sum +%= u64(chunk[i])
@@ -123,9 +119,7 @@ SrReadStatus(io: Io, s: &net.Stream, body_len: int): int {
     var head_end := -1
     for n < 512 {
         k := s.Read(io, mut buf[n..]) else break
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
         if head_end < 0 && n >= 4 {
             for i in 0..n - 3 {
@@ -135,13 +129,9 @@ SrReadStatus(io: Io, s: &net.Stream, body_len: int): int {
                 }
             }
         }
-        if head_end >= 0 && (body_len < 0 || n >= head_end + body_len) {
-            break
-        }
+        if head_end >= 0 && (body_len < 0 || n >= head_end + body_len) { break }
     }
-    if n < 12 {
-        return 0
-    }
+    if n < 12 { return 0 }
     return int(buf[9] - 48) * 100 + int(buf[10] - 48) * 10 + int(buf[11] - 48)
 }
 
@@ -254,9 +244,7 @@ SrChunkedBody(ctx: &SrChunkedCtx, ch: &Heap, cnt: &SwCount) {
         var sum: u64 = 0
         // 256 * 16 KiB = 4 MiB chunked upload.
         for _ in 0..256 {
-            if !ok {
-                break
-            }
+            if !ok { break }
             if !SrWriteOk(ctx.io, &c, "4000\r\n".AsBytes()) || !SrWriteOk(ctx.io, &c, &payload) ||
                 !SrWriteOk(ctx.io, &c, "\r\n".AsBytes()) {
                 ok = false
@@ -466,9 +454,7 @@ SrH2Body(ctx: &SrH2Ctx, ch: &Heap, cnt: &SwCount) {
                 var rbuf: [64]u8 = [0; 64]
                 for {
                     n := c.Read(ctx.io, sref, mut rbuf) else break
-                    if n == 0 {
-                        break
-                    }
+                    if n == 0 { break }
                 }
             }
             c.Release(sref)
@@ -748,9 +734,7 @@ StreamTakeoverHandler(
         var chunk: [256]u8 = [0; 256]
         for {
             n := try link.ReadBody(io, mut chunk)
-            if n == 0 {
-                break
-            }
+            if n == 0 { break }
             for i in 0..n {
                 try body.Push(chunk[i])
             }
@@ -797,9 +781,7 @@ StreamTakeoverExchange(io: Io, addr: str, raw_req: str, want: str) {
     var n := 0
     for n < buf.Len() {
         k := c.Read(io, mut buf[n..]).Must()
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
     }
     Assert(n == want.AsBytes().Len() && core.BytesEqual(buf[0..n], 0, want.AsBytes()))
@@ -891,9 +873,7 @@ PeerCapHandler(
             }
             fail e
         }
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         got += i64(n)
         if req.path == "/shrink-after" {
             link.SetBodyLimit(got / 2)

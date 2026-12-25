@@ -19,22 +19,16 @@ export nosuspend noalloc IsDigit(c: u8): bool {
 
 /// Maps A through Z to a through z. Returns every other byte unchanged. O(1).
 export nosuspend noalloc Lower(c: u8): u8 {
-    if c >= b'A' && c <= b'Z' {
-        return c | 0x20
-    }
+    if c >= b'A' && c <= b'Z' { return c | 0x20 }
     return c
 }
 
 /// Decodes a single hexadecimal digit in either case. Returns none for
 /// every byte outside 0–9, A–F and a–f. O(1).
 export nosuspend noalloc HexValue(c: u8): ?u8 {
-    if IsDigit(c) {
-        return some(c - b'0')
-    }
+    if IsDigit(c) { return some(c - b'0') }
     lower := c | 0x20
-    if lower >= b'a' && lower <= b'f' {
-        return some(10 + (lower - b'a'))
-    }
+    if lower >= b'a' && lower <= b'f' { return some(10 + (lower - b'a')) }
     return none
 }
 
@@ -42,13 +36,9 @@ export nosuspend noalloc HexValue(c: u8): ?u8 {
 /// bytes must match exactly. Stops at the first difference. O(1) for
 /// different lengths, O(n) worst case with O(1) space. Retains neither slice.
 export nosuspend noalloc EqualFold(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if Lower(a[i]) != Lower(b[i]) {
-            return false
-        }
+        if Lower(a[i]) != Lower(b[i]) { return false }
     }
     return true
 }

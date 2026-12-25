@@ -159,9 +159,7 @@ FcClient(io: Io): int {
         var b: [256]u8 = [0; 256]
         for {
             k := c.Read(io, mut b) else break
-            if k == 0 {
-                break
-            }
+            if k == 0 { break }
             n += k
         }
     }

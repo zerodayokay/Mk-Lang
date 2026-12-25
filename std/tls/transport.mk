@@ -136,9 +136,7 @@ WithOffer(c: &Config, offer: []str): Config from c, offer {
 OfferIndex(t: &Conn, offer: []str): int {
     p := t.Alpn() else return -1
     for i in 0..offer.Len() {
-        if offer[i] == p {
-            return i
-        }
+        if offer[i] == p { return i }
     }
     return -1
 }

@@ -33,9 +33,7 @@ export Box[T].New(a: &Alloc, x: T): OutOfMemory!Box[T] from a, x {
     var p := Dangling[T]()
     if size > 0 {
         q := AllocBytes(a, size, AlignOfT[T]())
-        if raw.IsNull(q) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(q) { fail OutOfMemory }
         p = BytesAs[T](q)
     }
     SlotWrite(p, 0, x)

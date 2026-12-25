@@ -129,22 +129,16 @@ export Options(g: mut Gen, t: Type, rules: []Option) {
 // option. Field identifiers cannot be empty.
 RuleFor(f: &Field, rules: []Option): Option from rules {
     for r in rules {
-        if f.Name() == r.field {
-            return r
-        }
+        if f.Name() == r.field { return r }
     }
     return Option(field: "", ..zero)
 }
 
 OptionKind(f: &Field, r: &Option): Kind {
     ty := f.Type()
-    if ty.Kind() == TypeKind.Slice && ty.Elem().Text() == "int" {
-        return Kind.ManyInt
-    }
+    if ty.Kind() == TypeKind.Slice && ty.Elem().Text() == "int" { return Kind.ManyInt }
     k := KindOf(ty)
-    if k == Kind.Positionals && r.field != "" {
-        return Kind.ManyStr
-    }
+    if k == Kind.Positionals && r.field != "" { return Kind.ManyStr }
     return k
 }
 
@@ -153,37 +147,23 @@ Letter(c: u8): bool {
 }
 
 CommandName(s: str): bool {
-    if s.Len() == 0 || !Letter(s.Byte(0)) {
-        return false
-    }
+    if s.Len() == 0 || !Letter(s.Byte(0)) { return false }
     for b in s.AsBytes() {
-        if !Letter(b) && (b < b'0' || b > b'9') && b != b'-' && b != b'_' {
-            return false
-        }
+        if !Letter(b) && (b < b'0' || b > b'9') && b != b'-' && b != b'_' { return false }
     }
     return true
 }
 
 InRange(v: i64, r: &Option): bool {
-    if n := r.min {
-        if v < i64(n) {
-            return false
-        }
-    }
-    if n := r.max {
-        if v > i64(n) {
-            return false
-        }
-    }
+    if n := r.min, v < i64(n) { return false }
+    if n := r.max, v > i64(n) { return false }
     return true
 }
 
 RuleProblem(k: Kind, r: &Option): ?str {
     num := k == Kind.IntOpt || k == Kind.MaybeInt || k == Kind.ManyInt
     text := k == Kind.StrOpt || k == Kind.MaybeStr || k == Kind.ManyStr
-    if r.short != 0 && !Letter(r.short) {
-        return some("a short option must be an ASCII letter")
-    }
+    if r.short != 0 && !Letter(r.short) { return some("a short option must be an ASCII letter") }
     if (k == Kind.ManyStr || k == Kind.ManyInt) && (!r.fallback.IsNone() || !r.env.IsNone()) {
         return some("a repeated option takes its values only from the arguments")
     }
@@ -197,11 +177,7 @@ RuleProblem(k: Kind, r: &Option): ?str {
     if !num && (!r.min.IsNone() || !r.max.IsNone()) {
         return some("only integer options can have a minimum or maximum")
     }
-    if lo := r.min {
-        if !InRange(i64(lo), r) {
-            return some("minimum exceeds maximum")
-        }
-    }
+    if lo := r.min, !InRange(i64(lo), r) { return some("minimum exceeds maximum") }
     if choices := r.choices {
         if !text || choices.Len() == 0 {
             return some("choices need a string field and a nonempty list")
@@ -215,17 +191,13 @@ RuleProblem(k: Kind, r: &Option): ?str {
     if v := r.fallback {
         if num {
             n := v.ParseInt() else return some("invalid integer default")
-            if !InRange(n, r) {
-                return some("default outside the permitted range")
-            }
+            if !InRange(n, r) { return some("default outside the permitted range") }
         }
         if k == Kind.Flag && v != "true" && v != "false" {
             return some("a switch default must be true or false")
         }
-        if choices := r.choices {
-            if !choices.Has(&v) {
-                return some("default is not one of the choices")
-            }
+        if choices := r.choices, !choices.Has(&v) {
+            return some("default is not one of the choices")
         }
     }
     return none

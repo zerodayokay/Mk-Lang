@@ -145,9 +145,7 @@ AesBlockDecrypt(sk: []u8, nr: int, b: &[16]u8): [16]u8 {
 /// Returns AES^-1(K, block), block decrypted under the key. Fails with BadKey
 /// after Wipe. Constant time in the key and the block. O(1); allocates nothing.
 export Aes.Decrypt(&self, block: &[16]u8): BadKey![16]u8 {
-    if self.nr == 0 {
-        fail BadKey
-    }
+    if self.nr == 0 { fail BadKey }
     return AesBlockDecrypt(&self.sk, self.nr, block)
 }
 
@@ -159,9 +157,7 @@ AesValidKeyLen(n: int): bool {
 // AesModeBlockEnc encrypts one 16-byte block for 128-, 192- or 256-bit keys
 // (the hardware kernel takes 128 and 256; 192 uses portable AesEncrypt4).
 AesModeBlockEnc(rk: []u8, sk: []u8, nr: int, b: &[AesBlockBytes]u8): [AesBlockBytes]u8 {
-    if nr != Aes192Rounds {
-        return AesBlock(rk, sk, nr, b)
-    }
+    if nr != Aes192Rounds { return AesBlock(rk, sk, nr, b) }
     var s: [64]u8 = [0; 64]
     var e: [64]u8 = [0; 64]
     (mut s[0..16]).CopyFrom(b)
@@ -180,14 +176,10 @@ AesModeBlockEnc(rk: []u8, sk: []u8, nr: int, b: &[AesBlockBytes]u8): [AesBlockBy
 /// 24 or 32 bytes or out is too short (leaving out unchanged). Constant time
 /// in key and plaintext. O(n); allocates nothing.
 export AesCbcEncrypt(key: []u8, iv: &[16]u8, plain: []u8, out: mut []u8): BadLength!int {
-    if !AesValidKeyLen(key.Len()) {
-        fail BadLength
-    }
+    if !AesValidKeyLen(key.Len()) { fail BadLength }
     pad := 16 - (plain.Len() % 16)
     need := plain.Len() + pad
-    if out.Len() < need {
-        fail BadLength
-    }
+    if out.Len() < need { fail BadLength }
     var rk: [240]u8 = [0; 240]
     var sk: [240]u8 = [0; 240]
     nr := AesSchedule(key, mut rk, mut sk)
@@ -251,9 +243,7 @@ export AesCbcDecrypt(key: []u8, iv: &[16]u8, cipher: []u8, out: mut []u8): BadLe
     last_off := cipher.Len() - AesBlockBytes
     // Refuse buffers shorter than the minimum possible plaintext length purely
     // from public lengths before touching key or ciphertext.
-    if out.Len() < last_off {
-        fail BadLength
-    }
+    if out.Len() < last_off { fail BadLength }
     var rk: [AesKeySchedBytes]u8 = [0; AesKeySchedBytes]
     var sk: [AesKeySchedBytes]u8 = [0; AesKeySchedBytes]
     nr := AesSchedule(key, mut rk, mut sk)
@@ -380,13 +370,9 @@ export AesCtr(
     blocks := (src.Len() + AesBlockBytes - 1) / AesBlockBytes
     if counter_bits < AesCtrSafeShiftBits {
         max_blocks := 1 << counter_bits
-        if blocks > max_blocks {
-            fail BadLength
-        }
+        if blocks > max_blocks { fail BadLength }
     }
-    if src.Len() == 0 {
-        return
-    }
+    if src.Len() == 0 { return }
     var rk: [AesKeySchedBytes]u8 = [0; AesKeySchedBytes]
     var sk: [AesKeySchedBytes]u8 = [0; AesKeySchedBytes]
     nr := AesSchedule(key, mut rk, mut sk)

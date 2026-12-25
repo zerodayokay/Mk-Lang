@@ -209,9 +209,7 @@ RoBytes(p: *u8, n: int): []u8 {
 // and the error says so; a later write starts clean instead of failing
 // forever on the same bytes (Go's bufio keeps them and the error sticks).
 Writer.Drain(mut self): WriteError!void {
-    if self.used == 0 {
-        return
-    }
+    if self.used == 0 { return }
     write := self.table.write
     n := self.used
     self.used = 0
@@ -254,27 +252,19 @@ export Writer.Buffered(&self): []u8 from self {
 /// consumed nothing, and calling it again is safe.
 export Reader.Read(mut self, buf: mut []u8): ReadError!int {
     want := buf.Len()
-    if want == 0 {
-        return 0
-    }
+    if want == 0 { return 0 }
     if self.start == self.end {
         read := self.table.read
         if want >= self.cap {
             got := try read(self, buf)
-            if got < 0 || got > want {
-                fail ReadError
-            }
+            if got < 0 || got > want { fail ReadError }
             return got
         }
         self.start = 0
         self.end = 0
         got := try read(self, RwBytes(self.buf, self.cap))
-        if got < 0 || got > self.cap {
-            fail ReadError
-        }
-        if got == 0 {
-            return 0
-        }
+        if got < 0 || got > self.cap { fail ReadError }
+        if got == 0 { return 0 }
         // start again with end: an entry that called this Reader's own
         // methods may have moved it, and the raw copy below needs start <=
         // end.
@@ -310,16 +300,10 @@ export ReadLineBytewise(r: mut Reader, buf: mut []u8): ReadError!int {
     var got := 0
     for got < buf.Len() {
         n := try read(r, mut buf[got..got + 1])
-        if n == 0 {
-            break
-        }
-        if n != 1 {
-            fail ReadError
-        }
+        if n == 0 { break }
+        if n != 1 { fail ReadError }
         got += 1
-        if buf[got - 1] == 0x0A {
-            break
-        }
+        if buf[got - 1] == 0x0A { break }
     }
     return got
 }
@@ -333,9 +317,7 @@ export Reader.ReadAll(mut self, buf: mut []u8): ReadError!int {
     var got := 0
     for got < buf.Len() {
         n := try self.Read(mut buf[got..])
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         got += n
     }
     return got
@@ -384,9 +366,7 @@ export Reader.Until(mut self, delim: u8, buf: mut []u8): ReadError!int {
             raw.Copy(raw.DataMut(buf), raw.Offset(self.buf, s), take)
         }
         self.start = s + take
-        if take == want {
-            return take
-        }
+        if take == want { return take }
         return try self.UntilSlow(delim, buf, take)
     }
     return try self.UntilSlow(delim, buf, 0)
@@ -399,9 +379,7 @@ export Reader.Until(mut self, delim: u8, buf: mut []u8): ReadError!int {
 // the loop's next pass is a refill.
 Reader.UntilSlow(mut self, delim: u8, buf: mut []u8, got0: int): ReadError!int {
     want := buf.Len()
-    if want == 0 {
-        return 0
-    }
+    if want == 0 { return 0 }
     read := self.table.read
     // With cap 0, start == end except in a Reader.Of with bytes left
     // (Reader's invariant), which takes the scan below (or Until's served
@@ -411,24 +389,16 @@ Reader.UntilSlow(mut self, delim: u8, buf: mut []u8, got0: int): ReadError!int {
         if delim == 0x0A {
             line := self.table.line
             got := try line(self, buf)
-            if got < 0 || got > want {
-                fail ReadError
-            }
+            if got < 0 || got > want { fail ReadError }
             return got
         }
         var got := 0
         for got < want {
             n := try read(self, mut buf[got..got + 1])
-            if n == 0 {
-                break
-            }
-            if n != 1 {
-                fail ReadError
-            }
+            if n == 0 { break }
+            if n != 1 { fail ReadError }
             got += 1
-            if buf[got - 1] == delim {
-                break
-            }
+            if buf[got - 1] == delim { break }
         }
         return got
     }
@@ -438,12 +408,8 @@ Reader.UntilSlow(mut self, delim: u8, buf: mut []u8, got0: int): ReadError!int {
             self.start = 0
             self.end = 0
             n := try read(self, RwBytes(self.buf, self.cap))
-            if n < 0 || n > self.cap {
-                fail ReadError
-            }
-            if n == 0 {
-                return got
-            }
+            if n < 0 || n > self.cap { fail ReadError }
+            if n == 0 { return got }
             self.start = 0 // as in Read: the entry may have moved it
             self.end = n
         }
@@ -465,9 +431,7 @@ Reader.UntilSlow(mut self, delim: u8, buf: mut []u8, got0: int): ReadError!int {
         }
         self.start += k
         got += k
-        if hit {
-            return got
-        }
+        if hit { return got }
     }
     return got
 }

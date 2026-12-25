@@ -88,9 +88,7 @@ export Request.Header(&self, name: str): ?str from self {
 /// compare exactly. O(parameters); allocates nothing.
 export Request.Param(&self, name: str): ?str from self {
     for p in self.params {
-        if p.name == name {
-            return some(p.value)
-        }
+        if p.name == name { return some(p.value) }
     }
     return none
 }
@@ -135,9 +133,7 @@ export nosuspend noalloc HeaderValues.Next(mut self): ?str from self.headers {
 // Lookup is the first value whose name equals name ignoring ASCII case.
 Lookup(hs: []Header, name: str): ?str from hs {
     for h in hs {
-        if EqFold(h.name, name) {
-            return some(h.value)
-        }
+        if EqFold(h.name, name) { return some(h.value) }
     }
     return none
 }

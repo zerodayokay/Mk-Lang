@@ -55,16 +55,12 @@ Utf8Units(
             continue
         }
         st := Utf8Step(b, i, last)
-        if st.n == 0 {
-            return (i, o, bad, done: true)
-        }
+        if st.n == 0 { return (i, o, bad, done: true) }
         if st.c == Bad {
             if bad < 0 {
                 bad = i
             }
-            if strict {
-                return (i, o, bad, done: true)
-            }
+            if strict { return (i, o, bad, done: true) }
         }
         o = if write { Put(out, o, st.c) } else { o + Utf8Len(st.c) }
         i += st.n
@@ -116,9 +112,7 @@ Utf8Run(b: []u8, stop: int, last: bool, out: mut []u8, write: bool, strict: bool
         if bad < 0 {
             bad = at.bad
         }
-        if at.done {
-            break
-        }
+        if at.done { break }
     }
     return (read: i, wrote: o, bad)
 }

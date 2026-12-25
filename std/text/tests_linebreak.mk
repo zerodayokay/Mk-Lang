@@ -19,13 +19,9 @@ TlAll(a: &Arena, s: str): OutOfMemory!List[int] from a {
 // TlIs reports whether TlAll of s is exactly want, in order.
 TlIs(a: &Arena, s: str, want: []int): OutOfMemory!bool {
     got := try TlAll(a, s)
-    if got.Len() != want.Len() {
-        return false
-    }
+    if got.Len() != want.Len() { return false }
     for i in 0..want.Len() {
-        if got[i] != want[i] {
-            return false
-        }
+        if got[i] != want[i] { return false }
     }
     return true
 }

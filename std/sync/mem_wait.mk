@@ -266,21 +266,15 @@ WaitCell(io: Io, w: *Waiter): bool {
     var spins := CellSpins
     for {
         s := st.Load()
-        if s == CellWoken {
-            return false
-        }
+        if s == CellWoken { return false }
         if s == CellSpin {
             if spins > 0 {
                 spins -= 1
                 continue
             }
-            if !st.Cas(CellSpin, CellParked) {
-                continue
-            }
+            if !st.Cas(CellSpin, CellParked) { continue }
         }
-        if core.SyncWait(io, st, CellParked) {
-            return st.Load() != CellWoken
-        }
+        if core.SyncWait(io, st, CellParked) { return st.Load() != CellWoken }
     }
 }
 

@@ -233,8 +233,6 @@ const DistSym: [512]u8 = DistSymTable()
 DistCode(dist: int): int {
     ds := &DistSym
     d := dist - 1
-    if d < 256 {
-        return int(ds[d])
-    }
+    if d < 256 { return int(ds[d]) }
     return int(ds[256 + (d >> 7)])
 }

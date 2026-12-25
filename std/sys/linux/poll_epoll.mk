@@ -79,9 +79,7 @@ EpollInit(): bool {
     pp := PP()
     unsafe "system call; the state page" {
         ep := Syscall(Nrs().epoll_create1, EpollCloExec, 0, 0, 0, 0, 0)
-        if IsErr(ep) {
-            return false
-        }
+        if IsErr(ep) { return false }
         ev := Syscall(Nrs().eventfd2, 0, EpollCloExec | EfdNonBlock, 0, 0, 0, 0)
         if IsErr(ev) {
             _ = Syscall(Nrs().close, Trunc[uint](ep), 0, 0, 0, 0, 0)
@@ -140,18 +138,14 @@ DescLock(d: *u8): *raw.Atomic[u32] {
 // EpollAdd registers fd edge-triggered for both directions and clears its
 // record. A regular file (EPERM) or an fd beyond the table is refused.
 EpollAdd(fd: uint): bool {
-    if fd >= Trunc[uint](MaxFds) {
-        return false
-    }
+    if fd >= Trunc[uint](MaxFds) { return false }
     var e: [2]u64 = [0; 2]
     unsafe "system call; e is an epoll_event" {
         ep8 := raw.PtrCast[u64, u8](raw.Data(&e))
         Put32(ep8, 0, EpollIn | EpollOut | EpollRdHup | EpollEt)
         Put64(ep8, EvData(), u64(fd))
         r := Syscall(Nrs().epoll_ctl, (*PP()).epfd, EpollCtlAdd, fd, raw.Addr(ep8), 0, 0)
-        if IsErr(r) && r != -17 {
-            return false
-        }
+        if IsErr(r) && r != -17 { return false }
     }
     d := Desc(fd)
     SpinLock(DescLock(d))
@@ -166,9 +160,7 @@ EpollAdd(fd: uint): bool {
 // EpollDel removes fd from the set and clears its record (no op may be
 // pending on it: the contract's no-close-while-pending rule).
 EpollDel(fd: uint) {
-    if fd >= Trunc[uint](MaxFds) {
-        return
-    }
+    if fd >= Trunc[uint](MaxFds) { return }
     var e: [2]u64 = [0; 2]
     unsafe "system call; e is an epoll_event in this frame, which the kernel ignores for a delete" {
         _ = Syscall(Nrs().epoll_ctl, (*PP()).epfd, EpollCtlDel, fd, raw.Addr(raw.Data(&e)), 0, 0)
@@ -195,9 +187,7 @@ IsBothOp(op: *Op): bool {
 
 IsWriteOp(op: *Op): bool {
     unsafe "op is owned by this thread or under DescLock" {
-        if (*op).kind == OpReady {
-            return ((*op).len & 3) == 2
-        }
+        if (*op).kind == OpReady { return ((*op).len & 3) == 2 }
         return IsWriteDir((*op).kind)
     }
 }
@@ -210,9 +200,7 @@ OpSeq(d: *u8, op: *Op): u32 {
 }
 
 OpHeadOff(op: *Op): int {
-    if IsBothOp(op) {
-        return DHeadBoth
-    }
+    if IsBothOp(op) { return DHeadBoth }
     return if IsWriteOp(op) { DHeadWrite } else { DHeadRead }
 }
 
@@ -313,9 +301,7 @@ Try(op: *Op): bool {
                     OsAddrN,
                 )),
                     SockNonBlockCloExec, 0, 0)
-                if r == Econnaborted {
-                    continue
-                }
+                if r == Econnaborted { continue }
                 if !IsErr(r) {
                     AcceptDone(op, Trunc[uint](r))
                     return true
@@ -346,12 +332,8 @@ Try(op: *Op): bool {
                 r = Syscall(Nrs().sendto, fd, raw.Addr((*op).buf), Clip((*op).len), MsgNoSignal,
                     raw.Addr(raw.Offset(o, OsAddr)), Trunc[uint](n))
             }
-            if r == Eintr4 {
-                continue
-            }
-            if r == Eagain {
-                return false
-            }
+            if r == Eintr4 { continue }
+            if r == Eagain { return false }
             // An error by kind and handle, as UringFinish maps it.
             (*op).res = if IsErr(r) { IoFail(fd, k, i64(-r)) } else { Ok(i64(r)) }
             return true
@@ -361,9 +343,7 @@ Try(op: *Op): bool {
 
 // Clip bounds one call's length (Linux moves at most 0x7FFFF000 bytes).
 Clip(n: int): uint {
-    if n <= 0 {
-        return 0
-    }
+    if n <= 0 { return 0 }
     return if n > MaxIo { Trunc[uint](MaxIo) } else { Trunc[uint](n) }
 }
 
@@ -413,9 +393,7 @@ ConnectCheck(op: *Op): bool {
             0,
             0,
         )
-        if p == Enotconn {
-            return false
-        }
+        if p == Enotconn { return false }
         if IsErr(p) {
             (*op).res = SockFail(i64(-p))
             return true
@@ -460,9 +438,7 @@ InjectEdge(op: *Op) {
         // test_busy: the Cas admits one injection at a time (the reap below
         // may retry ops whose tries would inject again); injected is a
         // counter.
-        if (*pp).test_on.Load() == 0 || !(*pp).test_busy.Cas(0, 1) {
-            return
-        }
+        if (*pp).test_on.Load() == 0 || !(*pp).test_busy.Cas(0, 1) { return }
         d := Desc((*op).h)
         off := if IsWriteOp(op) { DSeqWrite } else { DSeqRead }
         before := Get32(d, off)
@@ -528,14 +504,10 @@ EpollTempAdd(op: *Op): bool {
 // EpollRelease removes temporary epoll registration once its last OpReady finishes.
 EpollRelease(op: *Op) {
     unsafe "op is finished OpReady" {
-        if (*op).kind != OpReady || Get32(OsArea(op), OsStage) == 0 {
-            return
-        }
+        if (*op).kind != OpReady || Get32(OsArea(op), OsStage) == 0 { return }
         Put32(OsArea(op), OsStage, 0)
         fd := (*op).h
-        if fd >= Trunc[uint](MaxFds) {
-            return
-        }
+        if fd >= Trunc[uint](MaxFds) { return }
         d := Desc(fd)
         SpinLock(DescLock(d))
         att := Get32(d, DAttach)
@@ -608,43 +580,27 @@ EpollSubmit(op: *Op): bool {
             var s := seq
             for {
                 rec := Record(op, s)
-                if rec == 0 {
-                    return true
-                }
-                if rec == 2 {
-                    return false
-                }
+                if rec == 0 { return true }
+                if rec == 2 { return false }
                 s = ReadSeq(op)
-                if ConnectCheck(op) {
-                    return false
-                }
+                if ConnectCheck(op) { return false }
             }
         }
         if (*op).kind == OpReady {
-            if ReadyTry(op) {
-                return false
-            }
-            if !EpollTempAdd(op) {
-                return false
-            }
+            if ReadyTry(op) { return false }
+            if !EpollTempAdd(op) { return false }
         }
         var first := true
         for {
             s := ReadSeq(op)
-            if Try(op) {
-                return false
-            }
+            if Try(op) { return false }
             if first {
                 InjectEdge(op)
                 first = false
             }
             rec := Record(op, s)
-            if rec == 0 {
-                return true
-            }
-            if rec == 2 {
-                return false
-            }
+            if rec == 0 { return true }
+            if rec == 2 { return false }
         }
     }
 }
@@ -656,9 +612,7 @@ EpollSubmit(op: *Op): bool {
 EpollCancel(op: *Op) {
     unsafe "op is pending (the one-owner rule): its record lives" {
         fd := (*op).h
-        if fd >= Trunc[uint](MaxFds) {
-            return
-        }
+        if fd >= Trunc[uint](MaxFds) { return }
         d := Desc(fd)
         off := OpHeadOff(op)
         var found := false
@@ -721,9 +675,7 @@ Ready(d: *u8, seqoff: int, headoff: int, out: mut []*Op, k: int): int {
                 first = false
             }
             rec := Record(op, s)
-            if rec == 0 {
-                break
-            }
+            if rec == 0 { break }
             if rec == 2 {
                 n = Deliver(op, out, n)
                 break
@@ -861,16 +813,12 @@ ReadyTry(op: *Op): bool {
         Put16(q, 4, ev)
         for {
             r := Syscall(Nrs().ppoll, raw.Addr(q), 1, raw.Addr(raw.Data(&ts)), 0, 8, 0)
-            if r == -4 {
-                continue
-            }
+            if r == -4 { continue }
             if IsErr(r) {
                 (*op).res = Result(r)
                 return true
             }
-            if r == 0 {
-                return false
-            }
+            if r == 0 { return false }
             rev := u32(Get16(q, 6))
             if (rev & 0x20) != 0 {
                 (*op).res = Fail(9)

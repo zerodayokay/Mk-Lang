@@ -53,12 +53,8 @@ TLeave(io: Io, id: u64) {
 // as SimStdio). A freed tape writes nothing (Canceled).
 TStdio(io: Io, i: u32, data: []u8): core.IoResult {
     m := PlainModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
-    if !m.replay {
-        return core.IoStdio(m.inner, i, data)
-    }
+    if !m.ok { return Dead() }
+    if !m.replay { return core.IoStdio(m.inner, i, data) }
     if core.StdWriteHere(rt.Proc(), i, rt.DirectIo(), rt.NativeIo(), data) {
         return Ok(i64(data.Len()))
     }
@@ -86,9 +82,7 @@ TDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
         return Ok(0)
     }
     e := EnterTape(io)
-    if !e.ok {
-        return Dead()
-    }
+    if !e.ok { return Dead() }
     t := TapeOf(&e)
     if t.replay && t.concurrent {
         UnlockSlot(e.slot)
@@ -219,9 +213,7 @@ TDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
 // nothing armed: a fire it replays ran under the lock taken here.
 TapeDrop(io: Io, a: uint, disarm: bool) {
     e := EnterSlot(io)
-    if !e.ok {
-        return
-    }
+    if !e.ok { return }
     t := TapeOf(&e)
     var had := false
     i := FindDl(&t, a)
@@ -314,22 +306,12 @@ TCall(io: Io, a: *core.IoCallArgs): core.IoResult {
     unsafe "a is the caller's record, live until this returns" {
         op = (*a).op
     }
-    if op == core.IoOpWall {
-        return TWall(io, a)
-    }
-    if op == core.IoOpUdpConnect {
-        return TUdpConnect(io, a)
-    }
-    if op == core.IoOpTryRecvFrom {
-        return TTryRecvFrom(io, a)
-    }
-    if !TapeOp(op) {
-        return core.InertCall(io, a)
-    }
+    if op == core.IoOpWall { return TWall(io, a) }
+    if op == core.IoOpUdpConnect { return TUdpConnect(io, a) }
+    if op == core.IoOpTryRecvFrom { return TTryRecvFrom(io, a) }
+    if !TapeOp(op) { return core.InertCall(io, a) }
     m := ModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     var empty: [0]u8 = [0; 0]
     var h: uint = 0
     var w := Zero[core.IoWords]()
@@ -396,9 +378,7 @@ TCall(io: Io, a: *core.IoCallArgs): core.IoResult {
 TWall(io: Io, a: *core.IoCallArgs): core.IoResult {
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         r := Take(io, OWall, 0, FnvSeed, mut nil, HNone)
         unsafe "a is the caller's record, live until this returns" {
@@ -420,12 +400,8 @@ TOpen(io: Io, p: str, mode: u32): core.IoResult {
     d := FnvU64(Digest(FnvSeed, p.AsBytes()), u64(mode))
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return Take(io, OOpen, 0, d, mut nil, HNew)
-    }
+    if !m.ok { return Dead() }
+    if m.replay { return Take(io, OOpen, 0, d, mut nil, HNew) }
     r := core.IoOpen(m.inner, p, mode)
     Post(io, m, OOpen, 0, d, r, &nil)
     return r
@@ -434,9 +410,7 @@ TOpen(io: Io, p: str, mode: u32): core.IoResult {
 TRead(io: Io, h: uint, buf: mut []u8, pos: i64): core.IoResult {
     d := FnvI(FnvI(FnvSeed, pos), i64(buf.Len()))
     m := ModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         return TakeV(io, ORead, h, d, buf, HNone, Bound(max: i64(buf.Len()), hdr: 0, unit: 1))
     }
@@ -449,9 +423,7 @@ TWrite(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
     d := FnvI(Digest(FnvSeed, data), pos)
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         return TakeV(io, OWrite, h, d, mut nil, HNone, Bound(max: i64(data.Len()), hdr: 0, unit: 0))
     }
@@ -464,12 +436,8 @@ TWrite(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
 THandle(io: Io, op: u8, h: uint, hfx: int): core.IoResult {
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return Take(io, op, h, FnvSeed, mut nil, hfx)
-    }
+    if !m.ok { return Dead() }
+    if m.replay { return Take(io, op, h, FnvSeed, mut nil, hfx) }
     var r := Fail(core.SysErr.Other)
     if op == OSize {
         r = core.IoSize(m.inner, h)
@@ -516,12 +484,8 @@ TRename(io: Io, src: str, dst: str): core.IoResult {
     d := Digest(FnvU64(Digest(FnvSeed, src.AsBytes()), 0), dst.AsBytes())
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return Take(io, ORename, 0, d, mut nil, HNone)
-    }
+    if !m.ok { return Dead() }
+    if m.replay { return Take(io, ORename, 0, d, mut nil, HNone) }
     r := core.IoRename(m.inner, src, dst)
     Post(io, m, ORename, 0, d, r, &nil)
     return r
@@ -532,12 +496,8 @@ TPath(io: Io, op: u8, p: str, hfx: int): core.IoResult {
     d := Digest(FnvSeed, p.AsBytes())
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return Take(io, op, 0, d, mut nil, hfx)
-    }
+    if !m.ok { return Dead() }
+    if m.replay { return Take(io, op, 0, d, mut nil, hfx) }
     var r := Fail(core.SysErr.Other)
     if op == ORemove {
         r = core.IoRemove(m.inner, p)
@@ -577,9 +537,7 @@ TOpenDir(io: Io, p: str): core.IoResult {
 TRecv(io: Io, h: uint, buf: mut []u8): core.IoResult {
     d := FnvI(FnvSeed, i64(buf.Len()))
     m := ModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         return TakeV(io, ORecv, h, d, buf, HNone, Bound(max: i64(buf.Len()), hdr: 0, unit: 1))
     }
@@ -592,9 +550,7 @@ TSend(io: Io, h: uint, data: []u8): core.IoResult {
     d := Digest(FnvSeed, data)
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         return TakeV(io, OSend, h, d, mut nil, HNone, Bound(max: i64(data.Len()), hdr: 0, unit: 0))
     }
@@ -606,9 +562,7 @@ TSend(io: Io, h: uint, data: []u8): core.IoResult {
 TNow(io: Io): core.IoResult {
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         // A reading outside 0..TapeMaxInstant is a log no clock wrote
         // (Remaining would overflow on it): it diverges.
@@ -631,9 +585,7 @@ TNow(io: Io): core.IoResult {
 // IoRandom and IoYield are not exported), so their result is None or
 // Canceled, as those methods map it.
 CanceledOr(failed: bool): core.IoResult {
-    if failed {
-        return Fail(core.SysErr.Canceled)
-    }
+    if failed { return Fail(core.SysErr.Canceled) }
     return Ok(0)
 }
 
@@ -650,15 +602,11 @@ TSleep(io: Io, nanos: i64): core.IoResult {
     var nil := NoOut()
     masked_check := nanos == 0 && (core.IoFlags(io) & 1) != 0
     if !m.ok {
-        if masked_check && !Halted(io) {
-            return Ok(0)
-        }
+        if masked_check && !Halted(io) { return Ok(0) }
         return Dead()
     }
     if m.replay {
-        if masked_check {
-            return TakeCheck(io, d)
-        }
+        if masked_check { return TakeCheck(io, d) }
         return Take(io, OSleep, 0, d, mut nil, HNone)
     }
     r := core.IoSleep(m.inner, nanos)
@@ -677,9 +625,7 @@ TSleep(io: Io, nanos: i64): core.IoResult {
 TakeCheck(io: Io, d: u64): core.IoResult {
     e := EnterTape(io)
     if !e.ok {
-        if Halted(io) {
-            return Dead()
-        }
+        if Halted(io) { return Dead() }
         return Ok(0)
     }
     t := TapeOf(&e)
@@ -706,9 +652,7 @@ TakeCheck(io: Io, d: u64): core.IoResult {
             UnlockSlot(e2.slot)
         }
         if div {
-            if Halted(io) {
-                return Dead()
-            }
+            if Halted(io) { return Dead() }
             return Ok(0)
         }
         return r
@@ -719,9 +663,7 @@ TakeCheck(io: Io, d: u64): core.IoResult {
     diverged := t.diverged
     UnlockSlot(e.slot)
     if diverged {
-        if Halted(io) {
-            return Dead()
-        }
+        if Halted(io) { return Dead() }
         return Ok(0)
     }
     return r
@@ -730,12 +672,8 @@ TakeCheck(io: Io, d: u64): core.IoResult {
 TRandom(io: Io, buf: mut []u8): core.IoResult {
     d := FnvI(FnvSeed, i64(buf.Len()))
     m := ModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return Take(io, ORandom, 0, d, buf, HNone)
-    }
+    if !m.ok { return Dead() }
+    if m.replay { return Take(io, ORandom, 0, d, buf, HNone) }
     var failed := false
     m.inner.Random(buf) else {
         failed = true
@@ -753,12 +691,8 @@ TRandom(io: Io, buf: mut []u8): core.IoResult {
 TYield(io: Io): core.IoResult {
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return Take(io, OYield, 0, FnvSeed, mut nil, HNone)
-    }
+    if !m.ok { return Dead() }
+    if m.replay { return Take(io, OYield, 0, FnvSeed, mut nil, HNone) }
     var failed := false
     m.inner.Yield() else {
         failed = true
@@ -772,12 +706,8 @@ TSignal(io: Io, s: u32): core.IoResult {
     d := FnvU64(FnvSeed, u64(s))
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return Take(io, OSignal, 0, d, mut nil, HNone)
-    }
+    if !m.ok { return Dead() }
+    if m.replay { return Take(io, OSignal, 0, d, mut nil, HNone) }
     r := core.IoSignal(m.inner, s)
     Post(io, m, OSignal, 0, d, r, &nil)
     return r
@@ -795,9 +725,7 @@ TSignal(io: Io, s: u32): core.IoResult {
 // (main is outside the Sim's baton, so a spin is not a wait the Sim sees).
 TWait(io: Io, addr: *u32, expected: u32): core.IoResult {
     m := PlainModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if !m.replay {
         // A fire before the wait, and one that ended it Canceled, is
         // logged here, so a replay fires it before this wait and
@@ -826,9 +754,7 @@ TWait(io: Io, addr: *u32, expected: u32): core.IoResult {
 // scopes squared); allocates the log's growth.
 NoteFires(io: Io) {
     e := EnterTape(io)
-    if !e.ok {
-        return
-    }
+    if !e.ok { return }
     t := TapeOf(&e)
     if !t.replay && t.dls.Len() > 0 {
         LogFires(t, true)
@@ -845,9 +771,7 @@ NoteFires(io: Io) {
 // scopes plus each fire's walk); allocates nothing.
 TakeFires(io: Io) {
     e := EnterTape(io)
-    if !e.ok {
-        return
-    }
+    if !e.ok { return }
     t := TapeOf(&e)
     if t.replay {
         if t.concurrent {
@@ -893,9 +817,7 @@ TStat(io: Io, p: str, st: mut core.IoStat): core.IoResult {
     d := Digest(FnvSeed, p.AsBytes())
     m := ModeOf(io)
     var out: [20]u8 = [0; 20]
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         r := Take(io, OStat, 0, d, mut out, HNone)
         if r.err == core.SysErr.None {
@@ -917,9 +839,7 @@ TReadDir(io: Io, h: uint, name: mut []u8, st: mut core.IoStat): core.IoResult {
     d := FnvI(FnvSeed, i64(name.Len()))
     m := ModeOf(io)
     var out: [20]u8 = [0; 20]
-    if !m.ok {
-        return Dead()
-    }
+    if !m.ok { return Dead() }
     if m.replay {
         // The payload is the stat record, then the name.
         var buf: [4116]u8 = [0; 4116]
@@ -961,12 +881,8 @@ TSpawn(io: Io, args: []str, child: mut core.IoChild): core.IoResult {
     }
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return Fail(core.SysErr.Denied)
-    }
+    if !m.ok { return Dead() }
+    if m.replay { return Fail(core.SysErr.Denied) }
     r := core.IoSpawn(m.inner, args, child)
     Post(io, m, OSpawn, 0, d, r, &nil)
     return r
@@ -975,12 +891,8 @@ TSpawn(io: Io, args: []str, child: mut core.IoChild): core.IoResult {
 TInherited(io: Io): core.IoResult {
     m := ModeOf(io)
     var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return Take(io, OInherited, 0, FnvSeed, mut nil, HNew)
-    }
+    if !m.ok { return Dead() }
+    if m.replay { return Take(io, OInherited, 0, FnvSeed, mut nil, HNew) }
     r := core.IoInherited(m.inner)
     Post(io, m, OInherited, 0, FnvSeed, r, &nil)
     return r

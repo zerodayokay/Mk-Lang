@@ -139,9 +139,7 @@ SameIo(a: *Io, b: *Io): bool {
 // the birth, whose leave makes the spawner pending again.
 HookBorn(t: *Task) {
     unsafe "t is a fresh task no other thread sees yet; p is the running task" {
-        if ((*t).flags & HookedBit) == 0 {
-            return
-        }
+        if ((*t).flags & HookedBit) == 0 { return }
         p := Current()
         if !raw.IsNull(p) {
             OweNote(p, (*t).io)
@@ -166,13 +164,9 @@ HookBorn(t: *Task) {
 OweNote(p: *Task, io: Io) {
     unsafe "p is the running task: its flags and notes are its own" {
         if ((*p).flags & NoteBit) != 0 {
-            if SameIo(raw.Of(&(*p).note), raw.Of(&io)) {
-                return
-            }
+            if SameIo(raw.Of(&(*p).note), raw.Of(&io)) { return }
             if ((*p).flags & Note2Bit) != 0 {
-                if SameIo(raw.Of(&(*p).note2), raw.Of(&io)) {
-                    return
-                }
+                if SameIo(raw.Of(&(*p).note2), raw.Of(&io)) { return }
                 // Edge: NoteFanSet's word names a static table; see its
                 // Store.
                 if NoteFan.Load() != 0 {
@@ -224,13 +218,9 @@ HookNote(p: *Task) {
 /// hook. Call it with no lock held. O(1); allocates nothing.
 export HookOwe(io: Io): bool {
     p := Current()
-    if raw.IsNull(p) {
-        return false
-    }
+    if raw.IsNull(p) { return false }
     unsafe "p is the running task: its flags and note are its own" {
-        if ((*p).flags & HookBit) != 0 {
-            return false
-        }
+        if ((*p).flags & HookBit) != 0 { return false }
     }
     OweNote(p, io)
     return true
@@ -244,9 +234,7 @@ export HookOwe(io: Io): bool {
 // last leaf was a wait elsewhere): a run's own tasks tell it through
 // their own leave hook.
 HoldSet(t: *Task, r: *ScopeRec, gate: bool) {
-    if raw.IsNull(t) {
-        return
-    }
+    if raw.IsNull(t) { return }
     unsafe "t is the running task; r is a live scope it waits in" {
         (*t).hold = r
         if gate {
@@ -262,9 +250,7 @@ HoldSet(t: *Task, r: *ScopeRec, gate: bool) {
 }
 
 HoldClear(t: *Task) {
-    if raw.IsNull(t) {
-        return
-    }
+    if raw.IsNull(t) { return }
     unsafe "t is the running task" {
         (*t).hold = raw.Null[ScopeRec]()
         (*t).flags = (*t).flags & ~GateBit
@@ -275,9 +261,7 @@ HoldClear(t: *Task) {
 /// Join of which waits for t; for a leave or enter hook, on t's own stack.
 /// 0 when t is null. O(1); allocates nothing.
 export HookHome(t: *Task): uint {
-    if raw.IsNull(t) {
-        return 0
-    }
+    if raw.IsNull(t) { return 0 }
     unsafe "t is the running task" {
         return raw.Addr((*t).home)
     }
@@ -287,9 +271,7 @@ export HookHome(t: *Task): uint {
 /// in any other leaf; read by t's leave hook on t's own stack.
 /// 0 when t is null. O(1); allocates nothing.
 export HookHold(t: *Task): uint {
-    if raw.IsNull(t) {
-        return 0
-    }
+    if raw.IsNull(t) { return 0 }
     unsafe "t is the running task" {
         return raw.Addr((*t).hold)
     }
@@ -303,9 +285,7 @@ export HookHold(t: *Task): uint {
 export HookHoldIo(t: *Task): Io {
     if !raw.IsNull(t) {
         unsafe "t is the running task, waiting in hold's Join or gate" {
-            if !raw.IsNull((*t).hold) {
-                return (*(*t).hold).io
-            }
+            if !raw.IsNull((*t).hold) { return (*(*t).hold).io }
         }
     }
     return core.MakeIo(raw.Of(&core.InertIo), 0)
@@ -316,9 +296,7 @@ export HookHoldIo(t: *Task): Io {
 /// until none is). The scope is live: t waits in it.
 /// 0 when t is null. O(1); allocates nothing.
 export HookHoldLimit(t: *Task): u32 {
-    if raw.IsNull(t) {
-        return 0
-    }
+    if raw.IsNull(t) { return 0 }
     unsafe "t is the running task, waiting in hold's gate" {
         return if ((*t).flags & GateBit) == 0 || raw.IsNull((*t).hold) { 0 } else { (*(*t).hold).limit }
     }
@@ -328,14 +306,10 @@ export HookHoldLimit(t: *Task): u32 {
 // hooks and no hook of t is running; false for null (off a task stack), a
 // native task, or a leaf inside a hook.
 HookOwed(t: *Task): bool {
-    if raw.IsNull(t) {
-        return false
-    }
+    if raw.IsNull(t) { return false }
     unsafe "t is the running task: its flags and io are its own" {
         // Neither native (HookedBit clear) nor inside a hook (HookBit set).
-        if ((*t).flags & (HookedBit | HookBit)) != HookedBit {
-            return false
-        }
+        if ((*t).flags & (HookedBit | HookBit)) != HookedBit { return false }
         (*t).flags = (*t).flags | HookBit
     }
     return true
@@ -358,13 +332,9 @@ HookId(t: *Task): u64 {
 /// inside a hook. O(1); allocates nothing.
 export HookMute(): bool {
     t := Current()
-    if raw.IsNull(t) {
-        return false
-    }
+    if raw.IsNull(t) { return false }
     unsafe "t is the running task: its flags are its own" {
-        if ((*t).flags & (HookedBit | HookBit)) != HookedBit {
-            return false
-        }
+        if ((*t).flags & (HookedBit | HookBit)) != HookedBit { return false }
         (*t).flags = (*t).flags | HookBit
     }
     return true
@@ -372,9 +342,7 @@ export HookMute(): bool {
 
 /// HookUnmute ends HookMute's mark when on. O(1); allocates nothing.
 export HookUnmute(on: bool) {
-    if !on {
-        return
-    }
+    if !on { return }
     unsafe "the running task's own flags" {
         t := Current()
         (*t).flags = (*t).flags & ~HookBit
@@ -386,9 +354,7 @@ export HookUnmute(on: bool) {
 // native task (outside every hook: HookBit clear). The common case, a
 // native task with nothing owed, is one load and two compares.
 HookLeave(t: *Task): bool {
-    if raw.IsNull(t) {
-        return false
-    }
+    if raw.IsNull(t) { return false }
     unsafe "t is the running task: its flags and io are its own" {
         var f := (*t).flags
         if (f & (HookedBit | HookBit | NoteBit)) != HookedBit {
@@ -396,9 +362,7 @@ HookLeave(t: *Task): bool {
                 HookNote(t)
                 f = (*t).flags
             }
-            if (f & (HookedBit | HookBit)) != HookedBit {
-                return false
-            }
+            if (f & (HookedBit | HookBit)) != HookedBit { return false }
         }
         (*t).flags = f | HookBit
         core.IoLeave((*t).io, HookId(t))
@@ -409,9 +373,7 @@ HookLeave(t: *Task): bool {
 // HookEnter calls t's enter hook at a leaf's exit when HookLeave owed it,
 // then clears HookBit.
 HookEnter(t: *Task, owed: bool) {
-    if !owed {
-        return
-    }
+    if !owed { return }
     unsafe "t is the running task" {
         core.IoEnter((*t).io, HookId(t))
         (*t).flags = (*t).flags & ~HookBit

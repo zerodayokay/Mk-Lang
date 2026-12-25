@@ -65,9 +65,7 @@ ClCloseRound(io: Io, addr: str): int {
         return -1
     }
     io.Sleep(time.Millis(ClBodyGapMs)) else {}
-    if !SrWriteOk(io, &c, "abc".AsBytes()) {
-        return -1
-    }
+    if !SrWriteOk(io, &c, "abc".AsBytes()) { return -1 }
     io.Sleep(time.Millis(ClReadDelayMs)) else {}
     return SrReadStatus(io, &c, -1)
 }
@@ -118,16 +116,12 @@ test "keep-alive drain of a trickled body ends at request_header" (sys: &System)
         // One body byte per gap, each followed by a read bounded by that gap:
         // the server's keep-alive drain sees a byte within every read limit.
         for _ in 0..ClTrickleBytes {
-            if !SrWriteOk(io, &c, "z".AsBytes()) {
-                break
-            }
+            if !SrWriteOk(io, &c, "z".AsBytes()) { break }
             scope rd := io.Scope() {
                 rd.CancelAfter(time.Millis(ClTrickleGapMs))
                 status = SrReadStatus(io, &c, -1)
             }
-            if status != 0 {
-                break
-            }
+            if status != 0 { break }
         }
         took_ms = time.Now(io).Since(t0).Nanos() / time.Millis(1).Nanos()
         srv.Cancel()

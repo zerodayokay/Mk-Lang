@@ -53,9 +53,7 @@ shader vertex SceneDrawCornersVs(
 
 shader fragment SceneDrawIdentitiesPs(face: Flat[u32], fc: FragCoord): SceneIdentOut {
     // Reject pixels in the left 2 columns via depth=0.0 (Compare.Greater against clear 0.0!).
-    if fc.xyzw.x < 2.0 {
-        return SceneIdentOut(ident: V2u(0, 0), depth: FragDepth(val: 0.0))
-    }
+    if fc.xyzw.x < 2.0 { return SceneIdentOut(ident: V2u(0, 0), depth: FragDepth(val: 0.0)) }
     // Depth depends on face: face 1 -> 0.25, face 2 -> 0.75 (wins Compare.Greater!).
     d := if face.val == 2 { 0.75 } else { 0.25 }
     px := TruncF32ToU32(fc.xyzw.x)
@@ -223,7 +221,11 @@ test "native scene: draw_corners, draw_identities (Rg32Uint + FragDepth), and me
                 stencil_store: Store.Discard,
                 read_only: false,
             )
-            var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: some(dep), label: "scene_draw"))
+            var rp := enc.RenderPass(&PassDesc(
+                colors: &cols,
+                depth: some(dep),
+                label: "scene_draw",
+            ))
             rp.SetPipeline(&rp_pipe)
             rp.SetBindGroup(0, &bg_vs, &no_dyn)
             rp.Draw(6, 1, 0, 0)
@@ -281,9 +283,7 @@ gpu RunPatternOp(slots: mut [8]f32, op: u32, x: f32): f32 {
                 acc = slots[step]
             }
             1 {
-                if step == 2 {
-                    return acc * 2.0
-                }
+                if step == 2 { return acc * 2.0 }
                 acc = acc + 3.0
             }
             2 {
@@ -347,9 +347,7 @@ shader compute(64, 1, 1) SceneTortureCs(
     outs: StorageMut[0, 2, SceneTortureOut],
 ) {
     i := gid.X()
-    if i >= inps.Len() {
-        return
-    }
+    if i >= inps.Len() { return }
     inp := inps[i]
     // Direct sub-element access into 4 KiB Uniform array without whole-struct copy!
     u := big.Get()
@@ -358,21 +356,15 @@ shader compute(64, 1, 1) SceneTortureCs(
 }
 
 SpirvHasOpcode(spv: []u8, want_op: u32): bool {
-    if spv.Len() < 20 || spv.Len() % 4 != 0 {
-        return false
-    }
+    if spv.Len() < 20 || spv.Len() % 4 != 0 { return false }
     words := spv.Len() / 4
     var pos := 5
     for pos < words {
         w0 := ReadLeU32(spv, pos)
         wc := int(w0 >> 16)
         op := w0 & 0xFFFF
-        if wc <= 0 || pos + wc > words {
-            break
-        }
-        if op == want_op {
-            return true
-        }
+        if wc <= 0 || pos + wc > words { break }
+        if op == want_op { return true }
         pos += wc
     }
     return false
@@ -500,9 +492,7 @@ shader compute(64, 1, 1) NativeRayTraceCs(
     outs: StorageMut[0, 2, NativeRayOut],
 ) {
     i := gid.X()
-    if i >= rays.Len() {
-        return
-    }
+    if i >= rays.Len() { return }
     ray := rays[i]
     hit := scene.TraceNearest(ray, 0xFF, RayFlagNone)
     any := scene.TraceAny(ray, 0xFF, RayFlagNone)
@@ -547,9 +537,7 @@ shader compute(64, 1, 1) NativeRayCandidateCs(
     outs: StorageMut[0, 2, NativeRayOut],
 ) {
     i := gid.X()
-    if i >= rays.Len() {
-        return
-    }
+    if i >= rays.Len() { return }
     ray := rays[i]
     var q := RayQuery.TraceInline(scene, RayFlagNoOpaque, 0xFF, ray)
     var seen_cand: u32 = 0

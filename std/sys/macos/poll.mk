@@ -220,9 +220,7 @@ PP(): *PollPage {
 SpinLock(w: *raw.Atomic[u32]) {
     unsafe "w is a lock word in the state page or a descriptor record" {
         for {
-            if (*w).Load() == 0 && (*w).Cas(0, 1) {
-                return
-            }
+            if (*w).Load() == 0 && (*w).Cas(0, 1) { return }
             var spins := 0
             // Edge: none; these Loads only wait for the word to look free, and
             // the Cas above is the acquire.
@@ -340,9 +338,7 @@ TakeDone(out: mut []*Op, k: int): int {
         // Edge: the Load reads PushDone's Add, made under the lock after it
         // linked the op; a stale 0 leaves the op for the next take, which the
         // pusher's PollWake brings.
-        if n >= out.Len() || (*pp).done_n.Load() == 0 {
-            return n
-        }
+        if n >= out.Len() || (*pp).done_n.Load() == 0 { return n }
         SpinLock(raw.Of(&(*pp).done_lock))
         var took: u64 = 0
         for n < out.Len() && !raw.IsNull((*pp).done_head) {
@@ -383,22 +379,16 @@ Deliver(op: *Op, out: mut []*Op, k: int): int {
 export PollInit(force_epoll: bool): u32 {
     RaiseFdLimit()
     p := Reserve(4096, 4096)
-    if raw.IsNull(p) || !Commit(p, 4096) {
-        return 0
-    }
+    if raw.IsNull(p) || !Commit(p, 4096) { return 0 }
     unsafe "the fresh state page" {
         pp := raw.PtrCast[u8, PollPage](p)
-        if !SemInit(mut (*pp).sem) || !SemInit(mut (*pp).main_sem) {
-            return 0
-        }
+        if !SemInit(mut (*pp).sem) || !SemInit(mut (*pp).main_sem) { return 0 }
         // PollInit runs once at startup, before any other poll call: the
         // page, backend and kq stores are the publication edges every later
         // Load (sequentially consistent) is ordered after.
         PollShared.page.Store(u64(raw.Addr(p)))
     }
-    if !KqInit() {
-        return 0
-    }
+    if !KqInit() { return 0 }
     // Edge: the backend is stored once, in PollInit, before any other thread
     // polls.
     PollShared.backend.Store(3)
@@ -418,14 +408,10 @@ export PollInit(force_epoll: bool): u32 {
 RaiseFdLimit() {
     var lim: [2]u64 = [0; 2]
     var name: [32]u8 = [0; 32]
-    if !CPath("kern.maxfilesperproc", mut name) {
-        return
-    }
+    if !CPath("kern.maxfilesperproc", mut name) { return }
     unsafe "lim is a struct rlimit { cur, max }; max is a u32 sysctl value and n its size" {
         p := raw.PtrCast[u64, u8](raw.DataMut(mut lim))
-        if getrlimit(RlimitNofile, p) != 0 {
-            return
-        }
+        if getrlimit(RlimitNofile, p) != 0 { return }
         var target := lim[1]
         var max: [1]u32 = [0]
         var n: [1]uint = [4]
@@ -436,9 +422,7 @@ RaiseFdLimit() {
             raw.Null[u8](), 0) == 0 && n[0] == 4 && max[0] != 0 && target > u64(max[0]) {
             target = u64(max[0])
         }
-        if lim[0] >= target {
-            return
-        }
+        if lim[0] >= target { return }
         cur := lim[0]
         lim[0] = target
         if setrlimit(RlimitNofile, p) == 0 {
@@ -484,9 +468,7 @@ SetEv(p: *u8, i: int, ident: u64, filter: u16, flags: u16, fflags: u32) {
 UnwatchedArm(d: *u8, fd: uint, arm: bool) {
     bits := Get32(d, DAttach)
     armed := (bits & 8) != 0
-    if arm == armed {
-        return
-    }
+    if arm == armed { return }
     var ev: [4]u64 = [0; 4]
     unsafe "ev holds one struct kevent" {
         p := raw.PtrCast[u64, u8](raw.DataMut(mut ev))
@@ -507,12 +489,8 @@ KqApply(kq: i32, ch: *u8, n: int, rc: *u8): int {
         unsafe "ch and rc hold n struct kevent records each" {
             r = kevent(kq, ch, Trunc[i32](n), rc, Trunc[i32](n), raw.Null[i64]())
         }
-        if r >= 0 {
-            return int(r)
-        }
-        if Errno() != Eintr {
-            return -1
-        }
+        if r >= 0 { return int(r) }
+        if Errno() != Eintr { return -1 }
     }
 }
 
@@ -524,13 +502,9 @@ KqChange(kq: i32, ident: u64, filter: u16, flags: u16, fflags: u32): i64 {
         SetEv(p, 0, ident, filter, flags, fflags)
         for {
             r := kevent(kq, p, 1, raw.Null[u8](), 0, raw.Null[i64]())
-            if r >= 0 {
-                return 0
-            }
+            if r >= 0 { return 0 }
             e := Errno()
-            if e != Eintr {
-                return e
-            }
+            if e != Eintr { return e }
         }
     }
 }
@@ -541,9 +515,7 @@ KqInit(): bool {
     pp := PP()
     unsafe "libSystem calls; the state page" {
         kq := kqueue()
-        if kq < 0 {
-            return false
-        }
+        if kq < 0 { return false }
         _ = fcntl(kq, FSetFd, FdCloExec)
         d := Map(raw.Null[u8](), MaxFds * DescBytes, ProtRW, 0)
         if raw.IsNull(d) {
@@ -603,17 +575,11 @@ ClearDesc(d: *u8, bits: u32) {
 // write-direction ops refused at submission (Other). No op ever waits for
 // an edge that cannot come.
 KqAdd(fd: uint): bool {
-    if fd >= Trunc[uint](MaxFds) {
-        return false
-    }
+    if fd >= Trunc[uint](MaxFds) { return false }
     var st: [18]u64 = [0; 18]
-    if StatFd(fd, mut st) != 0 {
-        return false
-    }
+    if StatFd(fd, mut st) != 0 { return false }
     t := StatMode(&st) & 0o170000
-    if t == 0o100000 || t == 0o040000 {
-        return false
-    }
+    if t == 0o100000 || t == 0o040000 { return false }
     d := Desc(fd)
     ClearDesc(d, 0)
     var ch: [8]u64 = [0; 8]
@@ -625,9 +591,7 @@ KqAdd(fd: uint): bool {
         SetEv(cp, 0, u64(fd), FiltRead, EvAdd | EvClear | EvReceipt, 0)
         SetEv(cp, 1, u64(fd), FiltWrite, EvAdd | EvClear | EvReceipt, 0)
         n := KqApply(Kq(), cp, 2, rp)
-        if n < 0 {
-            return false
-        }
+        if n < 0 { return false }
         for i in 0..n {
             e := raw.Offset(rp, i * KevBytes)
             // A receipt's data is 0 on success, else the change's errno.
@@ -659,9 +623,7 @@ KqAdd(fd: uint): bool {
 // on it: the contract's no-close-while-pending rule). An fd that is not
 // registered costs one kevent whose ENOENT is ignored.
 KqDel(fd: uint) {
-    if fd >= Trunc[uint](MaxFds) {
-        return
-    }
+    if fd >= Trunc[uint](MaxFds) { return }
     d := Desc(fd)
     SpinLock(DescLock(d))
     bits := Get32(d, DAttach)
@@ -727,9 +689,7 @@ export PollSubmit(op: *Op): bool {
             (*op).res = FailWith(core.SysErr.Other)
             return false
         }
-        if (*op).kind == OpProcWait {
-            return ProcSubmit(op)
-        }
+        if (*op).kind == OpProcWait { return ProcSubmit(op) }
     }
     return KqSubmit(op)
 }
@@ -837,14 +797,10 @@ WakeMainParker(pp: *PollPage) {
 }
 
 PollWaitOn(timeout_ns: i64, out: mut []*Op, main: bool): int {
-    if out.Len() == 0 {
-        return 0
-    }
+    if out.Len() == 0 { return 0 }
     pp := PP()
     var k := TakeDone(out, 0)
-    if k > 0 || timeout_ns == 0 || (main && MainWakePending(pp)) {
-        return KqReap(0, out, k)
-    }
+    if k > 0 || timeout_ns == 0 || (main && MainWakePending(pp)) { return KqReap(0, out, k) }
     deadline := Deadline(timeout_ns)
     var posted := false
     unsafe "PollInit ran, so PP() is the page it made, which lives until exit; its words are atomics" {
@@ -855,9 +811,7 @@ PollWaitOn(timeout_ns: i64, out: mut []*Op, main: bool): int {
         if (*pp).token.Cas(0, 1) {
             return HoldAndWait(if main && MainWakePending(pp) { 0 } else { timeout_ns }, out)
         }
-        if main {
-            return WaitMainParker(pp, deadline, out)
-        }
+        if main { return WaitMainParker(pp, deadline, out) }
         TestPark()
         _ = (*pp).sleepers.Add(1)
         for {
@@ -867,18 +821,14 @@ PollWaitOn(timeout_ns: i64, out: mut []*Op, main: bool): int {
                 _ = (*pp).sleepers.Add(-1)
                 return HoldAndWait(Left(deadline), out)
             }
-            if !SemWait(&(*pp).sem, Left(deadline)) {
-                break
-            }
+            if !SemWait(&(*pp).sem, Left(deadline)) { break }
             posted = true
             // done_n: a completion queued outside a kernel reap (a cancel,
             // an overflow) is handed out now; its pusher's PollWake still
             // reaches the token holder.
             // Edge: PushDone's Add, before its PollWake; a stale 0 is covered
             // by that wake.
-            if (*pp).done_n.Load() != 0 {
-                break
-            }
+            if (*pp).done_n.Load() != 0 { break }
         }
         // Edge: none; this parker's count leaves, and PassOn's Load must not
         // see it.
@@ -991,9 +941,7 @@ export PollWake() {
     // Edge: the init's Store of kq. Before PollInit there is no kqueue (a
     // signal can arrive that early): this Load reads 0, and nothing is done.
     k := PollShared.kq.Load()
-    if k == 0 {
-        return
-    }
+    if k == 0 { return }
     unsafe "__error is this thread's errno word, restored after the call" {
         ep := __error()
         saved := *ep
@@ -1099,9 +1047,7 @@ KqReap(timeout_ns: i64, out: mut []*Op, k: int): int {
                 n = ProcEvent(ident, have, Cast[i64](Get64(e, 16)), out, n)
                 continue
             }
-            if ident >= u64(MaxFds) {
-                continue
-            }
+            if ident >= u64(MaxFds) { continue }
             d := Desc(Trunc[uint](ident))
             if filter == FiltTimer {
                 // An unwatched terminal's tick: its read list is tried as

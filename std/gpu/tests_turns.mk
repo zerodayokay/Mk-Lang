@@ -70,25 +70,19 @@ TurnState.Step(mut self, t: &Turns, step: int): bool {
     ended := t.WriterEnded()
     match step {
         0 {
-            if self.target >= 0 || ended {
-                return false
-            }
+            if self.target >= 0 || ended { return false }
             self.target = t.Target()
             self.content[self.target] = 0
         }
         1 {
-            if self.target < 0 || ended {
-                return false
-            }
+            if self.target < 0 || ended { return false }
             n := t.Publish(self.target)
             Assert(n == (self.word >> CountShift) + 1)
             self.content[self.target] = n
             self.target = -1
         }
         2 {
-            if !open || self.previous >= 0 {
-                return false
-            }
+            if !open || self.previous >= 0 { return false }
             got := t.Latest()
             // One published and not taken back is always found.
             Assert(got.IsNone() == FindOwner(self.word, TurnNewest).IsNone())
@@ -101,18 +95,14 @@ TurnState.Step(mut self, t: &Turns, step: int): bool {
             }
         }
         3 {
-            if self.previous < 0 {
-                return false
-            }
+            if self.previous < 0 { return false }
             t.Return(self.previous)
             self.previous = -1
         }
         4 { Assert(t.Open() != open) }
         5 {
             // A closed reader gives back all it has, in this order.
-            if !open {
-                return false
-            }
+            if !open { return false }
             if self.current >= 0 {
                 t.Return(self.current)
             }
@@ -128,9 +118,7 @@ TurnState.Step(mut self, t: &Turns, step: int): bool {
             t.EndWriter()
         }
         _ {
-            if !open || self.current >= 0 || self.previous >= 0 {
-                return false
-            }
+            if !open || self.current >= 0 || self.previous >= 0 { return false }
             t.Shut()
         }
     }
@@ -155,9 +143,7 @@ test "turns: in every state each end finds a buffer that the other does not have
     for at < queue.Len() {
         for step in 0..TurnSteps {
             var s := queue[at]
-            if !s.Step(&t, step) {
-                continue
-            }
+            if !s.Step(&t, step) { continue }
             steps += 1
             s.Check()
             if !seen[s.Key()] {

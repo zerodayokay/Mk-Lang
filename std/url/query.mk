@@ -31,17 +31,13 @@ export ParseQuery(a: &Arena, s: str): OutOfMemory!List[(name: str, value: str)] 
     b := s.AsBytes()
     var start := 0
     for k in 0..b.Len() + 1 {
-        if k < b.Len() && b[k] != b'&' {
-            continue
-        }
+        if k < b.Len() && b[k] != b'&' { continue }
         // Steps 3.1 to 3.3: an empty sequence is skipped; the rest splits at
         // its first '='.
         sequence := b[start..k]
         from := start
         start = k + 1
-        if sequence.Len() == 0 {
-            continue
-        }
+        if sequence.Len() == 0 { continue }
         var eq := sequence.Len()
         var plain := true
         for i, c in sequence {

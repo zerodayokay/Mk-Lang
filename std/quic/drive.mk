@@ -19,18 +19,16 @@ import std.time
 // Runs all due connection timers under Engine lock at now.
 RunTimersLocked(qc: &QConn, e: mut Engine, now: time.Instant) {
     e.keys.ExpirePrev(now)
-    if dl := e.idle_deadline {
-        if now.Since(dl).Nanos() >= 0 {
-            // Idle expiry closes silently and sends nothing.
-            e.close.OnPeerClose(0, false, now, e.rec.Pto())
-            if e.hs_net_err.IsNone() {
-                e.hs_net_err = some(Closed)
-            }
-            e.pn_exhausted = true
-            e.RecomputeTimer(now)
-            qc.WakeSatisfied(e)
-            return
+    if dl := e.idle_deadline, now.Since(dl).Nanos() >= 0 {
+        // Idle expiry closes silently and sends nothing.
+        e.close.OnPeerClose(0, false, now, e.rec.Pto())
+        if e.hs_net_err.IsNone() {
+            e.hs_net_err = some(Closed)
         }
+        e.pn_exhausted = true
+        e.RecomputeTimer(now)
+        qc.WakeSatisfied(e)
+        return
     }
     if e.close.IsClosed() && e.close.Expired(now) {
         e.abandoned = true
@@ -40,11 +38,9 @@ RunTimersLocked(qc: &QConn, e: mut Engine, now: time.Instant) {
         return
     }
     _ = e.path.OnTimeout(now)
-    if rt := e.rec.Timer(now) {
-        if rt.Nanos() <= 0 {
-            ApplyRecoveryEvent(e, now, false) else {
-                e.FailTransport(ErrInternal, 0, now)
-            }
+    if rt := e.rec.Timer(now), rt.Nanos() <= 0 {
+        ApplyRecoveryEvent(e, now, false) else {
+            e.FailTransport(ErrInternal, 0, now)
         }
     }
     e.RecomputeTimer(now)
@@ -162,9 +158,7 @@ QConn.BuildEndpointCloseState(
     val_addr := e.path.ValidatedAddr()
     has_val := e.addr_validated
     g.Unlock()
-    if pkt_len <= 0 {
-        return none
-    }
+    if pkt_len <= 0 { return none }
     return some((len: pkt_len, until, val_addr, has_val))
 }
 
@@ -258,9 +252,7 @@ impl lead.Driven for QConn {
                                     got_from = r.peer
                                 }
                             }
-                            if cancelled {
-                                fail Canceled
-                            }
+                            if cancelled { fail Canceled }
                         }
                     }
                     none {
@@ -300,9 +292,7 @@ impl lead.Driven for QConn {
                                     }
                                 }
                             }
-                            if cancelled {
-                                fail Canceled
-                            }
+                            if cancelled { fail Canceled }
                         }
                     }
                     none {
@@ -337,16 +327,14 @@ impl lead.Driven for QConn {
                 var eg := self.eng.Lock(nc).Must()
                 defer eg.Unlock()
                 re := eg.Mut()
-                if nt := re.next_timer {
-                    if nt.Since(time.Now(nc)).Nanos() <= 0 {
-                        // Only sleep 1ms if no sendable stream work can progress without waiting on clock.
-                        can_prog := re.streams.HasPending() && re.rec.CanSend(
-                            MaxSendDatagram,
-                            time.Now(nc),
-                        )
-                        if !can_prog {
-                            stuck_dl = true
-                        }
+                if nt := re.next_timer, nt.Since(time.Now(nc)).Nanos() <= 0 {
+                    // Only sleep 1ms if no sendable stream work can progress without waiting on clock.
+                    can_prog := re.streams.HasPending() && re.rec.CanSend(
+                        MaxSendDatagram,
+                        time.Now(nc),
+                    )
+                    if !can_prog {
+                        stuck_dl = true
                     }
                 }
             }
@@ -367,10 +355,8 @@ impl lead.Driven for QConn {
         e := g.Mut()
         wake := e.tok.Leave(p)
         var extra_all := false
-        if wake >= 0 {
-            if e.bucket_counts[wake % NotifyBuckets] > 1 {
-                extra_all = true
-            }
+        if wake >= 0 && e.bucket_counts[wake % NotifyBuckets] > 1 {
+            extra_all = true
         }
         g.Unlock()
         if extra_all {

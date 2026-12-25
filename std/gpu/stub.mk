@@ -87,9 +87,7 @@ StubDevice.FreeHandle(mut self, id: u64) {
 }
 
 StubDevice.CheckLost(&self): Error!void {
-    if self.lost {
-        fail DeviceLost(reason: LossReason.Removed)
-    }
+    if self.lost { fail DeviceLost(reason: LossReason.Removed) }
 }
 
 // What RecordNativeVkError is to Vulkan.
@@ -139,9 +137,7 @@ StubDevice.BufferBytes(&self): u64 {
 }
 
 StubDevice.DestroyBuffer(mut self, a: &Alloc, id: u64) {
-    if id == 0 {
-        return
-    }
+    if id == 0 { return }
     idx := Cast[int](id - 1)
     if idx >= 0 && idx < self.buf_mems.Len() && self.buf_mems[idx].alive {
         if self.buf_mems[idx].holds_accel {
@@ -183,9 +179,7 @@ StubDevice.RecordStreamOps(mut self, a: &Alloc, st: &CommandStream, pool: &Chunk
             w0 := ch.words[wi]
             op := UnpackOp(w0)
             words := UnpackWords(w0)
-            if words <= 0 {
-                break
-            }
+            if words <= 0 { break }
             self.submitted_ops.Push(a, op) else {}
             wi += words
         }

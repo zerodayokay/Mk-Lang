@@ -60,9 +60,7 @@ export EcSecret.Generate(io: Io, curve: Curve): Canceled|Error!EcSecret {
     var b: [32]u8 = [0; 32]
     for true {
         try Random(io, mut b)
-        if EcP256Valid(&b) {
-            break
-        }
+        if EcP256Valid(&b) { break }
     }
     s := EcSecret(curve: Curve.P256, d: b)
     Wipe(mut b)
@@ -80,12 +78,8 @@ export EcSecret.FromBytes(curve: Curve, b: []u8): Error!EcSecret {
             fail BadKey
         }
     }
-    if b.Len() != 32 {
-        fail BadLength
-    }
-    if !EcP256Valid(b) {
-        fail BadKey
-    }
+    if b.Len() != 32 { fail BadLength }
+    if !EcP256Valid(b) { fail BadKey }
     var d: [32]u8 = [0; 32]
     (mut d[..]).CopyFrom(b)
     return EcSecret(curve: Curve.P256, d)
@@ -96,9 +90,7 @@ export EcSecret.FromBytes(curve: Curve, b: []u8): Error!EcSecret {
 /// BadLength, writing nothing, when out is shorter. Constant time in the
 /// secret: one scalar multiplication and one inversion; allocates nothing.
 export EcSecret.Public(&self, out: mut []u8): Error!int {
-    if out.Len() < 65 {
-        fail BadLength
-    }
+    if out.Len() < 65 { fail BadLength }
     p := P256PtBaseMul(&self.d)
     if !P256PtBytes(&p, mut out[0..65]) {
         // d is in [1, n - 1] by construction, so d G is never the identity.
@@ -135,13 +127,9 @@ export EcdhShared(curve: Curve, secret: &EcSecret, peer: []u8, out: mut []u8): E
             fail BadKey
         }
     }
-    if out.Len() != 32 {
-        fail BadLength
-    }
+    if out.Len() != 32 { fail BadLength }
     q := P256PtFromBytes(peer) else fail BadKey
-    if !EcP256Valid(&secret.d) {
-        fail BadKey
-    }
+    if !EcP256Valid(&secret.d) { fail BadKey }
     p := P256PtMul(&q, &secret.d)
     var x: [32]u8 = [0; 32]
     if !P256PtXBytes(&p, mut x) {

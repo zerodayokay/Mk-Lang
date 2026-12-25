@@ -206,12 +206,8 @@ Session.CheckFatal(&self, io: Io): Error!void {
     fe := st.fatal_err
     cl := st.closed
     g.Unlock()
-    if v := fe {
-        fail v
-    }
-    if cl {
-        fail Closed
-    }
+    if v := fe { fail v }
+    if cl { fail Closed }
 }
 
 // OpenQpackDecoderStream opens the QPACK decoder stream (0x03) when qc > 0.
@@ -256,9 +252,7 @@ NewSession(
         Cast[u64](qb),
         true,
     )
-    if tlen == 0 || slen == 0 {
-        fail Violation(code: H3InternalError, stream: -1)
-    }
+    if tlen == 0 || slen == 0 { fail Violation(code: H3InternalError, stream: -1) }
     m.Write(io, &ctrl, sbuf[0..tlen + slen], false) else e fail NormMuxErr(e)
 
     qdec_out: ?net.MuxStream = if qc > 0 {
@@ -385,9 +379,7 @@ export Session.PeerSettings(&self): Settings {
 /// nothing.
 export Session.SendGoaway(&self, io: Io, id: i64): Error!void {
     try self.CheckFatal(io)
-    if id < 0 || (self.is_server && id % 4 != 0) {
-        fail Violation(code: H3IdError, stream: -1)
-    }
+    if id < 0 || (self.is_server && id % 4 != 0) { fail Violation(code: H3IdError, stream: -1) }
     var cw := try self.ctrl_wr_mu.Lock(io)
     defer cw.Unlock()
 
@@ -401,20 +393,16 @@ export Session.SendGoaway(&self, io: Io, id: i64): Error!void {
         g.Unlock()
         fail Closed
     }
-    if prev := st.goaway_sent {
-        if id > prev {
-            g.Unlock()
-            fail Violation(code: H3IdError, stream: -1)
-        }
+    if prev := st.goaway_sent, id > prev {
+        g.Unlock()
+        fail Violation(code: H3IdError, stream: -1)
     }
     st.goaway_sent = some(id)
     g.Unlock()
 
     var buf: [16]u8 = [0; 16]
     n := WriteSingleIdFrame(mut buf, FrameGoaway, Cast[u64](id))
-    if n == 0 {
-        fail Violation(code: H3IdError, stream: -1)
-    }
+    if n == 0 { fail Violation(code: H3IdError, stream: -1) }
     if ctrl := &*cw.Ref() {
         self.m.Write(io, ctrl, buf[0..n], false) else e fail NormMuxErr(e)
     } else {
@@ -456,9 +444,7 @@ Session.FlushQpackDecoder(&self, io: Io): Error!void {
         st := g.Mut()
         n := st.qdec.Owed(mut buf)
         g.Unlock()
-        if n == 0 {
-            return
-        }
+        if n == 0 { return }
         if qout := &*qw.Ref() {
             self.m.Write(io, qout, buf[0..n], false) else e fail NormMuxErr(e)
         } else {
@@ -511,16 +497,12 @@ Session.ApplyControlFrame(&self, io: Io, kind: u64, payload: []u8): Error!void {
     }
     if kind == FrameGoaway {
         id := ParseSingleIdPayload(payload) else e fail self.RecordFatal(io, e.code)
-        if !self.is_server && id % 4 != 0 {
-            fail self.RecordFatal(io, H3IdError)
-        }
+        if !self.is_server && id % 4 != 0 { fail self.RecordFatal(io, H3IdError) }
         var g := self.state_mu.Lock(io.NoCancel()).Must()
         st := g.Mut()
-        if prev := st.goaway_recv {
-            if Cast[i64](id) > prev {
-                g.Unlock()
-                fail self.RecordFatal(io, H3IdError)
-            }
+        if prev := st.goaway_recv, Cast[i64](id) > prev {
+            g.Unlock()
+            fail self.RecordFatal(io, H3IdError)
         }
         st.goaway_recv = some(Cast[i64](id))
         g.Unlock()
@@ -534,11 +516,9 @@ Session.ApplyControlFrame(&self, io: Io, kind: u64, payload: []u8): Error!void {
         push_id := ParseSingleIdPayload(payload) else e fail self.RecordFatal(io, e.code)
         var g := self.state_mu.Lock(io.NoCancel()).Must()
         st := g.Mut()
-        if prev := st.max_push_id_recv {
-            if push_id < prev {
-                g.Unlock()
-                fail self.RecordFatal(io, H3IdError)
-            }
+        if prev := st.max_push_id_recv, push_id < prev {
+            g.Unlock()
+            fail self.RecordFatal(io, H3IdError)
         }
         st.max_push_id_recv = some(push_id)
         g.Unlock()
@@ -568,16 +548,12 @@ Session.DrainControl(&self, io: Io, cr: mut CtrlReader): Error!void {
             if !cr.have_hdr {
                 avail := cr.end - cr.pos
                 cr.in_frame = avail > 0
-                if avail == 0 {
-                    break
-                }
+                if avail == 0 { break }
                 hdr := ParseFrameHeader(cr.buf.Items()[cr.pos..cr.end]) else break
                 cr.pos += hdr.header_len
                 cr.in_frame = true
                 if !cr.seen_settings {
-                    if hdr.kind != FrameSettings {
-                        fail self.RecordFatal(io, H3MissingSettings)
-                    }
+                    if hdr.kind != FrameSettings { fail self.RecordFatal(io, H3MissingSettings) }
                     cr.seen_settings = true
                 } else {
                     if hdr.kind == FrameSettings || IsReservedH2Frame(hdr.kind) || hdr.kind == FrameData || hdr.kind == FrameHeaders || hdr.kind == FramePushPromise {
@@ -596,9 +572,7 @@ Session.DrainControl(&self, io: Io, cr: mut CtrlReader): Error!void {
                 cr.frame_len = hdr.length
             }
             need := Cast[int](cr.frame_len)
-            if cr.end - cr.pos < need {
-                break
-            }
+            if cr.end - cr.pos < need { break }
             try self.ApplyControlFrame(io, cr.frame_kind, cr.buf.Items()[cr.pos..cr.pos + need])
             cr.pos += need
             cr.have_hdr = false
@@ -632,9 +606,7 @@ Session.DrainQpackEnc(&self, io: Io, qs: mut UniBufStream): Error!void {
     for {
         if qs.len == qs.buf.Len() {
             cap_limit := if self.qpack_cap > 0 { self.qpack_cap * 2 + 4096 } else { 8192 }
-            if qs.buf.Len() >= cap_limit {
-                fail self.RecordFatal(io, QpackEncoderStreamError)
-            }
+            if qs.buf.Len() >= cap_limit { fail self.RecordFatal(io, QpackEncoderStreamError) }
             for _ in 0..4096 {
                 try qs.buf.Push(a, 0)
             }
@@ -645,9 +617,7 @@ Session.DrainQpackEnc(&self, io: Io, qs: mut UniBufStream): Error!void {
                 _ { fail NormMuxErr(e) }
             }
         }) else return
-        if got == 0 {
-            fail self.RecordFatal(io, H3ClosedCriticalStream)
-        }
+        if got == 0 { fail self.RecordFatal(io, H3ClosedCriticalStream) }
         qs.len += got
 
         var g := self.state_mu.Lock(io.NoCancel()).Must()
@@ -667,9 +637,7 @@ Session.DrainQpackEnc(&self, io: Io, qs: mut UniBufStream): Error!void {
                 if u > 0 {
                     woke = true
                 }
-                if u < tmp.Len() {
-                    break
-                }
+                if u < tmp.Len() { break }
             }
         }
         g.Unlock()
@@ -696,9 +664,7 @@ Session.DrainQpackDec(&self, io: Io, qs: mut UniBufStream): Error!void {
                 _ { fail NormMuxErr(e) }
             }
         }) else return
-        if got == 0 {
-            fail self.RecordFatal(io, H3ClosedCriticalStream)
-        }
+        if got == 0 { fail self.RecordFatal(io, H3ClosedCriticalStream) }
         qs.len += got
 
         var g := self.state_mu.Lock(io.NoCancel()).Must()
@@ -716,9 +682,7 @@ Session.DrainQpackDec(&self, io: Io, qs: mut UniBufStream): Error!void {
             }
             qs.len = rem
         }
-        if qs.len == qs.buf.Len() {
-            fail self.RecordFatal(io, QpackDecoderStreamError)
-        }
+        if qs.len == qs.buf.Len() { fail self.RecordFatal(io, QpackDecoderStreamError) }
     }
 }
 
@@ -732,9 +696,7 @@ Session.StepPendingUni(&self, io: Io, p: mut PendingUni): Error!(done: bool, sty
                 _ { fail NormMuxErr(e) }
             }
         }) else return (done: false, stype: 0)
-        if got == 0 {
-            return (done: true, stype: u64(0xFFFF))
-        }
+        if got == 0 { return (done: true, stype: u64(0xFFFF)) }
         p.len = 1
     }
     need := 1 << int(p.buf[0] >> 6)
@@ -745,9 +707,7 @@ Session.StepPendingUni(&self, io: Io, p: mut PendingUni): Error!(done: bool, sty
                 _ { fail NormMuxErr(e) }
             }
         }) else return (done: false, stype: 0)
-        if got == 0 {
-            return (done: true, stype: u64(0xFFFF))
-        }
+        if got == 0 { return (done: true, stype: u64(0xFFFF)) }
         p.len += got
     }
     r := ReadVarint(p.buf[0..need], 0).Must()
@@ -778,9 +738,7 @@ Session.DispatchUniStream(&self, io: Io, ps: mut PollState, s: net.MuxStream, st
     }
     if stype == StreamPush {
         self.m.Release(s)
-        if self.is_server {
-            return some(self.RecordFatal(io, H3StreamCreationError))
-        }
+        if self.is_server { return some(self.RecordFatal(io, H3StreamCreationError)) }
         return some(self.RecordFatal(io, H3IdError))
     }
     if stype == StreamQpackEncoder {
@@ -880,9 +838,7 @@ Session.PollStreams(&self, io: Io, accept_bidi: bool): Error!void {
                 self.m.Release(strm)
                 try self.ChargeFrame(io)
             } else {
-                if err := self.DispatchUniStream(io, ps, strm, res.stype) {
-                    fail err
-                }
+                if err := self.DispatchUniStream(io, ps, strm, res.stype) { fail err }
             }
         } else {
             ps.pending_uni.Push(a, pu) else {
@@ -904,9 +860,7 @@ Session.PollStreams(&self, io: Io, accept_bidi: bool): Error!void {
                 self.m.Release(strm)
                 try self.ChargeFrame(io)
             } else {
-                if err := self.DispatchUniStream(io, ps, strm, res.stype) {
-                    fail err
-                }
+                if err := self.DispatchUniStream(io, ps, strm, res.stype) { fail err }
             }
         } else {
             idx += 1
@@ -943,9 +897,7 @@ Session.CollectUniIds(&self, io: Io, ids_buf: mut [16]i64): int {
         n += 1
     }
     for i in 0..ps.pending_uni.Len() {
-        if n >= 16 {
-            break
-        }
+        if n >= 16 { break }
         ids_buf[n] = ps.pending_uni[i].stream.Id()
         n += 1
     }

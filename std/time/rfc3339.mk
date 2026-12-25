@@ -73,15 +73,9 @@ PutRfc3339(b: mut []u8, nanos: i64, off: i32): int {
 // digits are two pairs: none when either pair is short or not digits,
 // which is when the four are.
 Digits(s: []u8, i: int, k: int): ?int {
-    if k == 2 {
-        return Digits2(s, i)
-    }
+    if k == 2 { return Digits2(s, i) }
     if k == 4 {
-        if hi := Digits2(s, i) {
-            if lo := Digits2(s, i + 2) {
-                return some(hi * 100 + lo)
-            }
-        }
+        if hi := Digits2(s, i), lo := Digits2(s, i + 2) { return some(hi * 100 + lo) }
         return none
     }
     return DigitsN(s, i, k)
@@ -90,28 +84,20 @@ Digits(s: []u8, i: int, k: int): ?int {
 // Digits2 is Digits for two digits. A byte minus '0', wrapping, is at most
 // 9 exactly when the byte is a digit.
 Digits2(s: []u8, i: int): ?int {
-    if s.Len() - i < 2 {
-        return none
-    }
+    if s.Len() - i < 2 { return none }
     x := s[i] -% b'0'
     y := s[i + 1] -% b'0'
-    if x > 9 || y > 9 {
-        return none
-    }
+    if x > 9 || y > 9 { return none }
     return some(int(x) * 10 + int(y))
 }
 
 // DigitsN is Digits for any k, a digit a step.
 DigitsN(s: []u8, i: int, k: int): ?int {
-    if s.Len() - i < k {
-        return none
-    }
+    if s.Len() - i < k { return none }
     var v := 0
     for j in i..i + k {
         c := s[j]
-        if c < b'0' || c > b'9' {
-            return none
-        }
+        if c < b'0' || c > b'9' { return none }
         v = v * 10 + int(c - b'0')
     }
     return some(v)
@@ -134,9 +120,7 @@ export ParseRfc3339(s: str): ParseError!Time {
     if !Expect(b, 4, b'-') || !Expect(b, 7, b'-') || !Expect(b, 13, b':') || !Expect(b, 16, b':') {
         fail ParseError
     }
-    if !Expect(b, 10, b'T') && !Expect(b, 10, b't') {
-        fail ParseError
-    }
+    if !Expect(b, 10, b'T') && !Expect(b, 10, b't') { fail ParseError }
     mo := Digits(b, 5, 2) else fail ParseError
     d := Digits(b, 8, 2) else fail ParseError
     h := Digits(b, 11, 2) else fail ParseError
@@ -156,9 +140,7 @@ export ParseRfc3339(s: str): ParseError!Time {
             }
             i += 1
         }
-        if i == start {
-            fail ParseError
-        }
+        if i == start { fail ParseError }
         for k in i - start..9 {
             _ = k
             ns *= 10
@@ -170,13 +152,9 @@ export ParseRfc3339(s: str): ParseError!Time {
     } else if Expect(b, i, b'+') || Expect(b, i, b'-') {
         neg := b[i] == b'-'
         oh := Digits(b, i + 1, 2) else fail ParseError
-        if !Expect(b, i + 3, b':') {
-            fail ParseError
-        }
+        if !Expect(b, i + 3, b':') { fail ParseError }
         om := Digits(b, i + 4, 2) else fail ParseError
-        if oh > 23 || om > 59 {
-            fail ParseError
-        }
+        if oh > 23 || om > 59 { fail ParseError }
         off = oh * 3600 + om * 60
         if neg {
             off = -off
@@ -185,9 +163,7 @@ export ParseRfc3339(s: str): ParseError!Time {
     } else {
         fail ParseError
     }
-    if i != b.Len() {
-        fail ParseError
-    }
+    if i != b.Len() { fail ParseError }
     secs := DaysFromCivil(
         Cast[i64](y),
         mo,
@@ -198,14 +174,8 @@ export ParseRfc3339(s: str): ParseError!Time {
 
 // InRange is the Time of secs and ns (0..10^9), none outside Time's range.
 InRange(secs: i64, ns: int): ?Time {
-    if secs > 9_223_372_036 || secs < -9_223_372_037 {
-        return none
-    }
-    if secs == 9_223_372_036 && ns > 854_775_807 {
-        return none
-    }
-    if secs == -9_223_372_037 && ns < 145_224_192 {
-        return none
-    }
+    if secs > 9_223_372_036 || secs < -9_223_372_037 { return none }
+    if secs == 9_223_372_036 && ns > 854_775_807 { return none }
+    if secs == -9_223_372_037 && ns < 145_224_192 { return none }
     return some(Time(nanos: SecondsNanos(secs, Cast[i64](ns))))
 }

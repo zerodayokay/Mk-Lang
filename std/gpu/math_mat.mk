@@ -239,7 +239,12 @@ export gpu Mat4f.Abs(self): Mat4f {
 }
 
 export gpu Mat4f.MulElem(self, o: Mat4f): Mat4f {
-    return Mat4f(r0: self.r0.Mul(o.r0), r1: self.r1.Mul(o.r1), r2: self.r2.Mul(o.r2), r3: self.r3.Mul(o.r3))
+    return Mat4f(
+        r0: self.r0.Mul(o.r0),
+        r1: self.r1.Mul(o.r1),
+        r2: self.r2.Mul(o.r2),
+        r3: self.r3.Mul(o.r3),
+    )
 }
 
 export gpu Mat4f.Translate(t: Vec3f): Mat4f {
@@ -318,7 +323,14 @@ export gpu Mat4f.PerspectiveLhZo(fov_y: f32, aspect: f32, near: f32, far: f32): 
 }
 
 /// Right-handed orthographic projection mapping [near, far] to clip depth [0, 1].
-export gpu Mat4f.OrthoRhZo(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32): Mat4f {
+export gpu Mat4f.OrthoRhZo(
+    left: f32,
+    right: f32,
+    bottom: f32,
+    top: f32,
+    near: f32,
+    far: f32,
+): Mat4f {
     rl := 1.0 / (right - left)
     tb := 1.0 / (top - bottom)
     nf := 1.0 / (near - far)

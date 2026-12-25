@@ -108,9 +108,7 @@ const CeRootMax: int = 16384
 test "RT8-Cert-Roots every root that Go's platform verifier trusts is trusted here (MK_RT8_ROOTS, set by TestRt_CertRoots)" (sys: &System) {
     io := sys.io
     path := sys.Env("MK_RT8_ROOTS") else { "" }
-    if path.Len() == 0 || !PWin() {
-        return
-    }
+    if path.Len() == 0 || !PWin() { return }
     o := NativeOpen(io, path, 0)
     Assert(o.err == core.SysErr.None)
     h := Trunc[uint](o.value)
@@ -119,9 +117,7 @@ test "RT8-Cert-Roots every root that Go's platform verifier trusts is trusted he
     for n < CeRootMax {
         r := NativeRead(io, h, mut buf[n..CeRootMax], -1)
         Assert(r.err == core.SysErr.None)
-        if r.value == 0 {
-            break
-        }
+        if r.value == 0 { break }
         n += Trunc[int](r.value)
     }
     Assert(NativeClose(io, h).err == core.SysErr.None)

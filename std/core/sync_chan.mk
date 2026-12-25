@@ -127,9 +127,7 @@ ChanTabIo[T](st: *ChanState[T]): Io {
 ChanLockNoIo[T](st: *ChanState[T]) {
     lock := ChanLockAt(st)
     for {
-        if lock.Cas(0, MutexL) {
-            return
-        }
+        if lock.Cas(0, MutexL) { return }
         if ChanTabAt(st).Load() != 0 {
             if ChanOffTask() {
                 ChanLockSpin(lock)
@@ -139,9 +137,7 @@ ChanLockNoIo[T](st: *ChanState[T]) {
             MutexLockSlow(lock, ChanTabIo(st), false) else {
                 ok = false
             }
-            if ok {
-                return
-            }
+            if ok { return }
         }
         var n := MutexSpins
         for n > 0 && lock.Load() != 0 {
@@ -168,9 +164,7 @@ ChanLockNoIo[T](st: *ChanState[T]) {
 ChanOffTask(): bool {
     // Edge: seq_cst; NativeInit stores Native.tab once before any task starts,
     // so a non-null load observes the registered runtime and CoopInit state.
-    if raw.IsNull(Native.tab.Load()) {
-        return false
-    }
+    if raw.IsNull(Native.tab.Load()) { return false }
     var here: u64 = 0
     return CoopTaskAddr(u64(raw.Addr(raw.Of(&here)))) == 0 && TaskDepth() == 0
 }
@@ -190,9 +184,7 @@ ChanLockSpin(w: &raw.Atomic[u64]) {
         // A load orders nothing: the Cas that acts on it does.
         s := w.Load()
         if (s & MutexL) == 0 {
-            if w.Cas(s, s | MutexL) {
-                return
-            }
+            if w.Cas(s, s | MutexL) { return }
             continue
         }
         tries += 1
@@ -343,9 +335,7 @@ export Chan[T].New(a: &Alloc, capacity: int): OutOfMemory!Chan[T] {
         raw.Fail(8, "Chan.New: negative capacity")
     }
     st := ChanAlloc[T](a, capacity)
-    if raw.IsNull(st) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(st) { fail OutOfMemory }
     return Chan[T](st, marker: [])
 }
 
@@ -415,12 +405,8 @@ export Chan[T].Send(&self, io: Io, x: T into self): Canceled|Closed!void {
     state := ParkCell(st, w, io, false)
     ChanWaiter(value, ..) := cell
     Discard(value) // a sender's cell never holds a value
-    if state == ParkCanceled {
-        fail Canceled
-    }
-    if state == 2 {
-        fail Closed
-    }
+    if state == ParkCanceled { fail Canceled }
+    if state == 2 { fail Closed }
     ForgetSent(x) // a receiver moved x out bitwise (TakeElem) before it set state 1
 }
 
@@ -541,9 +527,7 @@ export Chan[T].Recv(&self, io: Io): Canceled|Closed!T {
     x := value else {
         // No sender filled the cell: a sender fills it before it stores 1,
         // so state 1 never reaches here.
-        if state == ParkCanceled {
-            fail Canceled
-        }
+        if state == ParkCanceled { fail Canceled }
         fail Closed
     }
     return x
@@ -565,9 +549,7 @@ export Chan[T].TryRecv(&self): Closed!?T {
         if m.used == 0 {
             closed := m.closed
             ChanUnlockNoIo(st)
-            if closed {
-                fail Closed
-            }
+            if closed { fail Closed }
             return none
         }
         at := m.head
@@ -617,15 +599,11 @@ const ParkCanceled: u32 = 3
 ParkCell[T](st: *ChanState[T], w: *ChanWaiter[T], io: Io, recv: bool): u32 {
     s := WStateAt(w)
     st0 := s.LoadOrd(1)
-    if st0 != 0 {
-        return st0
-    }
+    if st0 != 0 { return st0 }
     for {
         r := IoWait(io, AtomicWord(s), 0)
         state := s.LoadOrd(1)
-        if state != 0 {
-            return state
-        }
+        if state != 0 { return state }
         if r.err == SysErr.Canceled {
             ChanLock(st, io)
             state2 := s.LoadOrd(1)
@@ -661,16 +639,12 @@ export Chan[T].Close(&self) {
     m.closed = true
     for {
         r := QPop(mut m.rq)
-        if raw.IsNull(r) {
-            break
-        }
+        if raw.IsNull(r) { break }
         Release(r, 2)
     }
     for {
         s := QPop(mut m.sq)
-        if raw.IsNull(s) {
-            break
-        }
+        if raw.IsNull(s) { break }
         Release(s, 2)
     }
     if ChanWatched(st) {
@@ -831,9 +805,7 @@ SelFire(q: mut SelQ, c: *SelCell): bool {
     x := SelCellGet(c)
     SelQRemove(q, c)
     f := SelParkFired(x.park)
-    if !f.Cas(0, x.at + 1) {
-        return false
-    }
+    if !f.Cas(0, x.at + 1) { return false }
     WakeCell(ChanWake(io: SelParkIo(x.park).NoCancel(), addr: AtomicWord(f)))
     return true
 }
@@ -847,9 +819,7 @@ SelFire(q: mut SelQ, c: *SelCell): bool {
 SelFireOne[T](st: *ChanState[T]) {
     var q := ChanXqGet(st)
     for !raw.IsNull(q.head) {
-        if SelFire(mut q, q.head) {
-            break
-        }
+        if SelFire(mut q, q.head) { break }
     }
     ChanXqPut(st, q)
 }
@@ -948,16 +918,10 @@ export SelParkWait(p: *SelPark): bool {
     for {
         // Edge: acquire: the Load that reads non-zero reads a fire's Store;
         // what the Select reads next, it reads under the channels' locks.
-        if f.Load() != 0 {
-            return false
-        }
+        if f.Load() != 0 { return false }
         r := IoWait(io, AtomicWord(f), 0)
-        if f.Load() != 0 {
-            return false
-        }
-        if r.err == SysErr.Canceled {
-            return true
-        }
+        if f.Load() != 0 { return false }
+        if r.err == SysErr.Canceled { return true }
     }
 }
 

@@ -85,9 +85,7 @@ TidShallowEntry(arg: *u8) {
 TidAwait(base: u64, n: u64): bool {
     t0 := Now()
     for Tid.runs.Load() - base < n {
-        if Now() - t0 > TidWaitNanos {
-            return false
-        }
+        if Now() - t0 > TidWaitNanos { return false }
         SleepNanos(TidPollNanos)
     }
     return true

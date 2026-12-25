@@ -77,9 +77,11 @@ WriteOn(c: &net.Conn, io: Io, head: str, body: []u8, st: mut Stream): Error!void
 }
 
 WriteAllOf(w: mut Writer, head: str, body: []u8): WriteError!void {
-    try w.Str(head)
-    try w.Bytes(body)
-    try w.Flush()
+    try {
+        w.Str(head)
+        w.Bytes(body)
+        w.Flush()
+    }
 }
 
 // LineRecv reads into l.rb[l.e..]; 0 at the connection's end.
@@ -103,15 +105,9 @@ ReadReplyHead(a: &Arena, io: Io, l: mut Line, limit: int, base: int): Error!Raw 
     var p := HeadPos(s: l.s, scan: l.s, skipped: 0, hend: -1, bad: -1)
     for {
         p = HeadScan(LineRb(l.rb_ptr), p, l.e)
-        if p.bad >= 0 {
-            fail BadRequest(offset: base + p.bad)
-        }
-        if p.hend >= 0 {
-            break
-        }
-        if p.skipped + (p.scan - p.s) >= limit {
-            fail TooLarge
-        }
+        if p.bad >= 0 { fail BadRequest(offset: base + p.bad) }
+        if p.hend >= 0 { break }
+        if p.skipped + (p.scan - p.s) >= limit { fail TooLarge }
         if p.s > 0 {
             k := l.e - p.s
             rb := LineRbMut(l.rb_ptr)
@@ -123,21 +119,15 @@ ReadReplyHead(a: &Arena, io: Io, l: mut Line, limit: int, base: int): Error!Raw 
             l.s = 0
             l.e = k
         }
-        if l.e == LineBuf {
-            return try ReadBigHead(a, io, l, p, limit, base)
-        }
+        if l.e == LineBuf { return try ReadBigHead(a, io, l, p, limit, base) }
         n := try LineRecv(l, io)
         if n == 0 {
-            if l.e == 0 && p.skipped == 0 && base == 0 {
-                fail Closed
-            }
+            if l.e == 0 && p.skipped == 0 && base == 0 { fail Closed }
             fail BadRequest(offset: base + p.skipped + l.e)
         }
         l.e += n
     }
-    if p.skipped + (p.hend - p.s) > limit {
-        fail TooLarge
-    }
+    if p.skipped + (p.hend - p.s) > limit { fail TooLarge }
     hb := try a.Slice[u8](p.hend - p.s)
     (mut hb[..]).CopyFrom(LineRb(l.rb_ptr)[p.s..p.hend])
     l.s = p.hend
@@ -159,24 +149,14 @@ ReadBigHead(a: &Arena, io: Io, l: mut Line, p0: HeadPos, limit: int, base: int):
             bb = try GrowBytes(a, bb[0..be], be + LineBuf)
         }
         n := try LineReadInto(l, io, mut bb[be..be + LineBuf])
-        if n == 0 {
-            fail BadRequest(offset: base + q.skipped + be)
-        }
+        if n == 0 { fail BadRequest(offset: base + q.skipped + be) }
         be += n
         q = HeadScan(bb[..], q, be)
-        if q.bad >= 0 {
-            fail BadRequest(offset: base + q.bad)
-        }
-        if q.hend >= 0 {
-            break
-        }
-        if q.skipped + q.scan >= limit {
-            fail TooLarge
-        }
+        if q.bad >= 0 { fail BadRequest(offset: base + q.bad) }
+        if q.hend >= 0 { break }
+        if q.skipped + q.scan >= limit { fail TooLarge }
     }
-    if q.skipped + q.hend > limit {
-        fail TooLarge
-    }
+    if q.skipped + q.hend > limit { fail TooLarge }
     rest := be - q.hend
     (mut LineRbMut(l.rb_ptr)[0..rest]).CopyFrom(bb[q.hend..be])
     l.s = 0

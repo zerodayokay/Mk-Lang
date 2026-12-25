@@ -23,9 +23,7 @@ WordOf(a: &raw.Atomic[u32]): *u32 {
 AwaitWord(a: &raw.Atomic[u32], want: u32) {
     for {
         v := a.Load()
-        if v == want {
-            return
-        }
+        if v == want { return }
         _ = WaitWord(WordOf(a), v, false)
     }
 }
@@ -72,9 +70,7 @@ MnMark(io: Io, mask: &raw.Atomic[u64], count: &raw.Atomic[u32]) {
         bit := Trunc[u64](1) << Trunc[u64]((*(*t).carrier).index & 63)
         for {
             old := mask.Load()
-            if mask.Cas(old, old | bit) {
-                break
-            }
+            if mask.Cas(old, old | bit) { break }
         }
     }
     _ = count.Add(1)
@@ -173,9 +169,7 @@ MnRelayRun(n: int): bool {
     var relay := Zero[MnRelay]()
     unsafe "the relay outlives the thread's loop: this function waits for left" {
         r := sys.ThreadStart(MnForeign, raw.PtrCast[MnRelay, u8](raw.OfMut(mut relay)), 1 << 20)
-        if r.err != core.SysErr.None {
-            return false
-        }
+        if r.err != core.SysErr.None { return false }
     }
     for i in 1..n + 1 {
         relay.req.Store(Trunc[u32](i))
@@ -218,9 +212,7 @@ MnSpinner(
 AwaitWordOr(a: &raw.Atomic[u32], want: u32, flag: &raw.Atomic[u32]) {
     for {
         v := a.Load()
-        if v == want || flag.Load() != 0 {
-            return
-        }
+        if v == want || flag.Load() != 0 { return }
         _ = WaitWord(WordOf(a), v, false)
     }
 }
@@ -373,9 +365,7 @@ OthersIdle(): bool {
         unsafe "the TaskState page Start mapped, which lives until exit" {
             st := TS()
             n := (*st).ncarriers.Load()
-            if n >= 3 && (*st).nidle.Load() + 1 == n {
-                return true
-            }
+            if n >= 3 && (*st).nidle.Load() + 1 == n { return true }
         }
     }
     return false
@@ -602,9 +592,7 @@ test "RT-NextWaits the fairness step that runs a global task ahead of a runnext 
     // G for G's whole 2 s. With one carrier nobody can take T, so the
     // schedule is not built there.
     unsafe "the TaskState page Start mapped, which lives until exit" {
-        if (*TS()).want.Load() < 2 {
-            return
-        }
+        if (*TS()).want.Load() < 2 { return }
     }
     var hits := 0
     for _ in 0..20 {
@@ -636,9 +624,7 @@ test "RT-Linger-Ends a spinner that lingers beside a ping-pong pair goes idle ag
     // blocks side by side they fell to 10 on a quiet machine and under 5
     // with fuzzers running (a development machine). With one carrier there is no spinner.
     unsafe "the TaskState page Start mapped, which lives until exit" {
-        if (*TS()).want.Load() < 2 {
-            return
-        }
+        if (*TS()).want.Load() < 2 { return }
     }
     turn := raw.Atomic[u32].New(0)
     var e0: u64 = 0
@@ -673,9 +659,7 @@ test "RT-Linger-Ends a spinner that lingers beside a ping-pong pair goes idle ag
 // between a store and Linger's own clock read changes a case.
 LingerCases(): int {
     p := sys.Reserve(CarrierBytes(1), 65536)
-    if raw.IsNull(p) || !sys.Commit(p, CarrierBytes(1)) {
-        return 100
-    }
+    if raw.IsNull(p) || !sys.Commit(p, CarrierBytes(1)) { return 100 }
     far: i64 = 1_000_000_000
     var bad := 0
     unsafe "a zeroed carrier record of this function's own, no thread runs on it" {

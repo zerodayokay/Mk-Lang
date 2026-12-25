@@ -75,9 +75,7 @@ PthreadStackMin(): int {
 // Closing this reference leaves libc and the address live until exit.
 PthreadSym(name: str): uint {
     lib := DlOpen("libc.so.6", 0)
-    if lib.err != core.SysErr.None {
-        return 0
-    }
+    if lib.err != core.SysErr.None { return 0 }
     h := Trunc[uint](lib.value)
     defer DlClose(h)
     p := DlSymbol(h, name) else return 0
@@ -110,17 +108,13 @@ PthreadTryJoinAddr(): uint {
 // mapping (PthreadReap).
 PthreadStart(entry: fn(*u8), arg: *u8, stack: int, joinable: bool): OsResult {
     join := if joinable { PthreadJoinAddr() } else { PthreadTryJoinAddr() }
-    if joinable && join == 0 {
-        return Fail(38)
-    }
+    if joinable && join == 0 { return Fail(38) }
     keep := join != 0
     ps := PageSize()
     (size, prefix, usable) := PthreadLayout(stack, keep, ps)
     total := prefix + usable
     base := Reserve(total, ps)
-    if raw.IsNull(base) {
-        return FailWith(MapError(12))
-    }
+    if raw.IsNull(base) { return FailWith(MapError(12)) }
     unsafe "the mapping is the new thread's stack for its whole life; the table's slots are the libc functions the entry bound" {
         stack_base := raw.Offset(base, prefix)
         if (keep && !Commit(base, ps)) || !Commit(stack_base, usable) {
@@ -193,9 +187,7 @@ PthreadStart(entry: fn(*u8), arg: *u8, stack: int, joinable: bool): OsResult {
                     (*rw).Store(1)
                     _ = Syscall(Nrs().futex, raw.Addr(rw), FutexWakePrivate, 1, 0, 0, 0)
                 }
-                if joinable {
-                    return Ok(Trunc[i64](raw.Addr(base)))
-                }
+                if joinable { return Ok(Trunc[i64](raw.Addr(base))) }
                 return Ok(i64(t))
             }
             _ = Syscall(Nrs().futex, raw.Addr(tw), FutexWaitPrivate, 0, 0, 0, 0)
@@ -239,9 +231,7 @@ PthreadReap(v: uint): bool {
         rec := raw.FromAddr[PthreadJoinRec](v)
         tryjoin := raw.FnFromAddr[fn(u64, **u8): i32]((*rec).join)
         rc := tryjoin((*rec).id, raw.Null[*u8]())
-        if rc == EBusy {
-            return false
-        }
+        if rc == EBusy { return false }
         if rc == 0 {
             Release(raw.FromAddr[u8](v), (*rec).size)
         }

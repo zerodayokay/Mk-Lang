@@ -62,22 +62,16 @@ ParseBindAddr(b: []u8, a: mut core.IoAddr): bool {
     for i >= 0 && b[i] != 58 {
         i -= 1
     }
-    if i < 0 || b.Len() - i - 1 > 5 || !ParsePortDigits(b[i + 1..], mut a.port) {
-        return false
-    }
+    if i < 0 || b.Len() - i - 1 > 5 || !ParsePortDigits(b[i + 1..], mut a.port) { return false }
     host := b[0..i]
-    if host.Len() == 0 {
-        return true
-    }
+    if host.Len() == 0 { return true }
     if IsLocalhost(host) {
         a.ip[0] = 127
         a.ip[3] = 1
         return true
     }
     if host[0] == 91 {
-        if host.Len() < 2 || host[host.Len() - 1] != 93 {
-            return false
-        }
+        if host.Len() < 2 || host[host.Len() - 1] != 93 { return false }
         var inner := host[1..host.Len() - 1]
         var pct := -1
         for k in 0..inner.Len() {
@@ -88,20 +82,14 @@ ParseBindAddr(b: []u8, a: mut core.IoAddr): bool {
         }
         if pct >= 0 {
             z := inner[pct + 1..]
-            if z.Len() == 0 || z.Len() > 10 {
-                return false
-            }
+            if z.Len() == 0 || z.Len() > 10 { return false }
             var zv := 0
             for c in z {
                 d := int(c) - 48
-                if d < 0 || d > 9 {
-                    return false
-                }
+                if d < 0 || d > 9 { return false }
                 zv = zv * 10 + d
             }
-            if zv > 0xFFFF_FFFF {
-                return false
-            }
+            if zv > 0xFFFF_FFFF { return false }
             a.zone = Trunc[u32](zv)
             inner = inner[0..pct]
         }
@@ -114,13 +102,9 @@ ParseBindAddr(b: []u8, a: mut core.IoAddr): bool {
 // IsLocalhost: b is "localhost", ASCII letters in any case.
 IsLocalhost(b: []u8): bool {
     w := "localhost".AsBytes()
-    if b.Len() != w.Len() {
-        return false
-    }
+    if b.Len() != w.Len() { return false }
     for k in 0..w.Len() {
-        if b[k] | 0x20 != w[k] {
-            return false
-        }
+        if b[k] | 0x20 != w[k] { return false }
     }
     return true
 }
@@ -147,17 +131,13 @@ UdpSend(h: uint, v6: bool, zone: u32, io: Io, data: []u8, to: Addr): Error!void 
         fail InvalidAddress
     }
     n := try Check(core.IoSendTo(io, h, data, dst))
-    if n != i64(data.Len()) {
-        fail Os(code: 0)
-    }
+    if n != i64(data.Len()) { fail Os(code: 0) }
 }
 
 // UdpSendConnected sends data on a connected UDP socket h (no destination address).
 UdpSendConnected(h: uint, io: Io, data: []u8): Error!void {
     n := try CheckCount(core.IoSend(io, h, data), data.Len())
-    if n != data.Len() {
-        fail Os(code: 0)
-    }
+    if n != data.Len() { fail Os(code: 0) }
 }
 
 // SendDst writes to dst the address Send hands the runtime for to, from a
@@ -178,9 +158,7 @@ SendDst(v6: bool, zone: u32, to: &Addr, dst: mut core.IoAddr): bool {
         return true
     }
     if !v6 && to.v6 {
-        if !IsMapped(&to.ip) {
-            return false
-        }
+        if !IsMapped(&to.ip) { return false }
         u := Unmapped(*to)
         *dst = core.IoAddr(ip: u.ip, port: u.port, v6: false, zone: 0)
         return true
@@ -214,23 +192,17 @@ UdpRecv(h: uint, zone: u32, io: Io, buf: mut []u8): Error!(n: int, peer: Addr) {
     var from := Zero[core.IoAddr]()
     max := buf.Len()
     n := try CheckCount(core.IoRecvFrom(io, h, buf, mut from), max)
-    if !PeerZoneOk(&from, zone) {
-        fail InvalidAddress
-    }
+    if !PeerZoneOk(&from, zone) { fail InvalidAddress }
     return (n, peer: Unmapped(Addr(ip: from.ip, port: from.port, v6: from.v6)))
 }
 
 // UdpLocalAddr returns the bound address of UDP socket h, or ZeroAddr.
 UdpLocalAddr(h: uint): Addr {
-    if !rt.IsNativeSocket(h) {
-        return ZeroAddr
-    }
+    if !rt.IsNativeSocket(h) { return ZeroAddr }
     var ip: [16]u8 = [0; 16]
     var w := Zero[core.IoWords]()
     r := rt.SockAddress(rt.NativeIo(), h, false, mut ip, mut w)
-    if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 {
-        return ZeroAddr
-    }
+    if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 { return ZeroAddr }
     return Unmapped(Addr(ip, port: Trunc[u16](w.a), v6: w.b == 1))
 }
 
@@ -259,9 +231,7 @@ export Datagram.LocalAddr(&self): Addr {
 /// socket; Os for the OS's refusal. O(1): at most two system calls;
 /// allocates nothing.
 export Datagram.SetBuffers(&self, recv: int, send: int): Error!void {
-    if !rt.IsNativeSocket(self.h) {
-        fail Unsupported
-    }
+    if !rt.IsNativeSocket(self.h) { fail Unsupported }
     if recv != 0 {
         _ = try Check(rt.SockOption(rt.NativeIo(), self.h, core.IoSockRecvBuffer, i64(recv), 0))
     }
@@ -275,9 +245,7 @@ export Datagram.SetBuffers(&self, recv: int, send: int): Error!void {
 /// Errors: Unsupported on a non-native socket (Sim, Tape), or Os. One
 /// runtime call; allocates nothing.
 export Datagram.SetDontFragment(&self): Error!void {
-    if !rt.IsNativeSocket(self.h) {
-        fail Unsupported
-    }
+    if !rt.IsNativeSocket(self.h) { fail Unsupported }
     opt := if self.v6 { core.IoSockDontFragV6 } else { core.IoSockDontFrag }
     _ = try Check(rt.SockOption(rt.NativeIo(), self.h, opt, 1, 0))
 }
@@ -286,9 +254,7 @@ export Datagram.SetDontFragment(&self): Error!void {
 /// socket. Errors: Unsupported on a non-native socket (Sim, Tape), or Os.
 /// One runtime call; allocates nothing.
 export Datagram.DontFragment(&self): Error!bool {
-    if !rt.IsNativeSocket(self.h) {
-        fail Unsupported
-    }
+    if !rt.IsNativeSocket(self.h) { fail Unsupported }
     opt := if self.v6 { core.IoSockDontFragV6 } else { core.IoSockDontFrag }
     r := try Check(rt.SockOptionGet(rt.NativeIo(), self.h, opt))
     return r != 0

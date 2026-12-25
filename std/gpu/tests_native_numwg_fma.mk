@@ -26,9 +26,7 @@ shader compute(4, 1, 1) NativeNumWgDirectCs(
     out: StorageMut[0, 0, Vec4u],
     imm: Immediate[NumWgImm],
 ) {
-    if lid.value != 0 {
-        return
-    }
+    if lid.value != 0 { return }
     flat := (wg.xyz.z * nw.xyz.y + wg.xyz.y) * nw.xyz.x + wg.xyz.x
     out[flat] = V4u(nw.xyz.x, nw.xyz.y, nw.xyz.z, imm.Get().tag + flat)
 }
@@ -39,9 +37,7 @@ shader compute(4, 1, 1) NativeNumWgPlainCs(
     out: StorageMut[0, 0, Vec4u],
     imm: Immediate[NumWgImm],
 ) {
-    if lid.value != 0 {
-        return
-    }
+    if lid.value != 0 { return }
     out[24 + wg.xyz.x] = V4u(0xCAFE, wg.xyz.x, wg.xyz.y, imm.Get().tag)
 }
 
@@ -313,9 +309,7 @@ shader compute(64, 1, 1) NativePreciseFmaCs(
     out_bits: StorageMut[0, 1, u32],
 ) {
     i := gid.X()
-    if i >= cases.Len() {
-        return
-    }
+    if i >= cases.Len() { return }
     k := cases[i]
     r := PreciseFma(BitsToF32(k.a), BitsToF32(k.b), BitsToF32(k.c))
     out_bits[i] = F32ToBits(r)

@@ -46,18 +46,10 @@ struct BtOut {
 // the size class of m (L + 1) bits; past MaxBtBits it gives up at once.
 Back(re: &Regex, s: []u8, lo: int, hi: int, k: int): BtOut {
     bits := re.insts.Len() * (hi - lo + 1)
-    if bits <= 1024 {
-        return BackRun[16, 64](re, s, lo, hi, k)
-    }
-    if bits <= 8192 {
-        return BackRun[128, 256](re, s, lo, hi, k)
-    }
-    if bits <= 65536 {
-        return BackRun[1024, 1024](re, s, lo, hi, k)
-    }
-    if bits <= MaxBtBits {
-        return BackRun[4096, 4096](re, s, lo, hi, k)
-    }
+    if bits <= 1024 { return BackRun[16, 64](re, s, lo, hi, k) }
+    if bits <= 8192 { return BackRun[128, 256](re, s, lo, hi, k) }
+    if bits <= 65536 { return BackRun[1024, 1024](re, s, lo, hi, k) }
+    if bits <= MaxBtBits { return BackRun[4096, 4096](re, s, lo, hi, k) }
     return BtOut(state: BtGiveUp, hi: -1, g0: -1, g1: -1)
 }
 
@@ -93,42 +85,28 @@ BackRun[const W: int, const J: int](re: &Regex, s: []u8, lo: int, hi: int, k: in
         var pos := lo + v
         if kind == BtAlt {
             pc = Cast[int](insts[pc].y)
-            if !Visit[W](mut vis, pc * width + v) {
-                continue
-            }
+            if !Visit[W](mut vis, pc * width + v) { continue }
         }
         for {
             ins := insts[pc]
             op := ins.op
-            if op == OpMatch {
-                return BtOut(state: BtFound, hi: pos, g0: c0, g1: c1)
-            }
+            if op == OpMatch { return BtOut(state: BtFound, hi: pos, g0: c0, g1: c1) }
             if op == OpByte || op == OpSparse {
-                if pos >= s.Len() {
-                    break
-                }
+                if pos >= s.Len() { break }
                 to := Take(ins, edges, s[pos])
-                if to == NoHole {
-                    break
-                }
-                if pos == hi {
-                    return give
-                }
+                if to == NoHole { break }
+                if pos == hi { return give }
                 pc = Cast[int](to)
                 pos += 1
             } else if op == OpSplit {
-                if nj == J {
-                    return give
-                }
+                if nj == J { return give }
                 jobs[nj] = BtAlt | Cast[u64](pc) << 2 | Cast[u64](pos - lo) << 18
                 nj += 1
                 pc = Cast[int](ins.x)
             } else if op == OpSave {
                 slot := Cast[int](ins.y)
                 if slot == 2 * k || slot == 2 * k + 1 {
-                    if nj == J {
-                        return give
-                    }
+                    if nj == J { return give }
                     if slot == 2 * k {
                         jobs[nj] = BtSet0 | Cast[u64](Slot(c0, lo)) << 18
                         c0 = pos
@@ -146,9 +124,7 @@ BackRun[const W: int, const J: int](re: &Regex, s: []u8, lo: int, hi: int, k: in
             } else {
                 break
             }
-            if !Visit[W](mut vis, pc * width + pos - lo) {
-                break
-            }
+            if !Visit[W](mut vis, pc * width + pos - lo) { break }
         }
     }
     return BtOut(state: BtNone, hi: -1, g0: -1, g1: -1)
@@ -158,45 +134,33 @@ BackRun[const W: int, const J: int](re: &Regex, s: []u8, lo: int, hi: int, k: in
 Visit[const W: int](vis: mut [W]u64, b: int): bool {
     w := b >> 6
     m := Cast[u64](1) << Trunc[u64](b & 63)
-    if vis[w] & m != 0 {
-        return false
-    }
+    if vis[w] & m != 0 { return false }
     vis[w] = vis[w] | m
     return true
 }
 
 // Slot is a slot value as a job stores it: 0 for unset, else p - lo + 1.
 Slot(p: int, lo: int): int {
-    if p < 0 {
-        return 0
-    }
+    if p < 0 { return 0 }
     return p - lo + 1
 }
 
 Unslot(v: int, lo: int): int {
-    if v == 0 {
-        return -1
-    }
+    if v == 0 { return -1 }
     return v - 1 + lo
 }
 
 // Take is where byte instruction ins goes on byte c, or NoHole.
 Take(ins: Inst, edges: []Edge, c: u8): u32 {
     if ins.op == OpByte {
-        if c >= ins.lo && c <= ins.hi {
-            return ins.x
-        }
+        if c >= ins.lo && c <= ins.hi { return ins.x }
         return NoHole
     }
     f := Cast[int](ins.x)
     for e in f..f + Cast[int](ins.y) {
         ed := edges[e]
-        if c < ed.lo {
-            return NoHole
-        }
-        if c <= ed.hi {
-            return ed.next
-        }
+        if c < ed.lo { return NoHole }
+        if c <= ed.hi { return ed.next }
     }
     return NoHole
 }

@@ -47,9 +47,7 @@ ErrOf(e: core.SysErr): core.IoResult {
 // While no live scope has its flag set (core.CancelQuiet) the answer
 // is false without finding the task.
 Stop(io: Io): bool {
-    if core.CancelQuiet() {
-        return false
-    }
+    if core.CancelQuiet() { return false }
     t := Current()
     return if raw.IsNull(t) { false } else { IsCancelled(t, io) }
 }
@@ -67,8 +65,6 @@ export PollBackend(): u32 {
 // (core.StdWrite); not a cancellation point. Other on a failed write or an
 // i other than 0 and 1.
 NativeStdio(io: Io, i: u32, data: []u8): core.IoResult {
-    if core.StdWrite(rt.Proc(), i, io, data) {
-        return NoErr(i64(data.Len()))
-    }
+    if core.StdWrite(rt.Proc(), i, io, data) { return NoErr(i64(data.Len())) }
     return ErrOf(core.SysErr.Other)
 }

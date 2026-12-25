@@ -47,9 +47,7 @@ SqrtNewton(a: &Arena, x: []u64): OutOfMemory![]u64 from a {
         _ = AddTo(mut z2[..], z[..lz])
         Halve(mut z2[..])
         l2 := Norm(z2[..]).Len()
-        if CmpVV(Norm(z2[..l2]), z[..lz]) >= 0 {
-            return z[..lz]
-        }
+        if CmpVV(Norm(z2[..l2]), z[..lz]) >= 0 { return z[..lz] }
         Swap(mut z, mut z2)
         lz = l2
     }
@@ -93,9 +91,7 @@ SqrtRem(a: &Arena, x: []u64, depth: u8): OutOfMemory!(root: []u64, rem: []u64) f
     Copy(mut p[l..], u)
     pos := Norm(p[..])
     qq := if q.Len() == 0 { q } else { try MulMag(a, q, q) }
-    if CmpVV(pos, qq) >= 0 {
-        return (root, rem: try SubMag(a, pos, qq))
-    }
+    if CmpVV(pos, qq) >= 0 { return (root, rem: try SubMag(a, pos, qq)) }
     // The remainder is -d: step the root down, adding 2 root - 1, until it
     // is not negative.
     var d := try SubMag(a, qq, pos)
@@ -103,9 +99,7 @@ SqrtRem(a: &Arena, x: []u64, depth: u8): OutOfMemory!(root: []u64, rem: []u64) f
         t := try TwiceLess1(a, root)
         _ = SubW(mut w[..], 1)
         root = Norm(w[..])
-        if CmpVV(t, d) >= 0 {
-            return (root, rem: try SubMag(a, t, d))
-        }
+        if CmpVV(t, d) >= 0 { return (root, rem: try SubMag(a, t, d)) }
         d = try SubMag(a, d, t)
     }
 }
@@ -125,12 +119,8 @@ export Int.Sqrt(&self, a: &Arena): OutOfMemory!Int from a {
     }
     x := self.mag
     n := x.Len()
-    if n == 0 {
-        return try ZeroInt(a)
-    }
-    if n <= 2 * SqrtLeafWords {
-        return Make(try SqrtNewton(a, x), false)
-    }
+    if n == 0 { return try ZeroInt(a) }
+    if n <= 2 * SqrtLeafWords { return Make(try SqrtNewton(a, x), false) }
     var s := try a.Sub()
     defer s.Free()
     // xn = x 2^(2 sh) over an even number of words, top two bits not both

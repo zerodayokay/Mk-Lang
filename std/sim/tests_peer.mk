@@ -31,9 +31,7 @@ PeerRun(a: &Arena, io: Io): int {
         some(p) {
             same := p.port == local.port && p.port == peer.port && p.port != 0 && p.v6 == local.v6
             for i in 0..16 {
-                if p.ip[i] != local.ip[i] || p.ip[i] != peer.ip[i] {
-                    return 3
-                }
+                if p.ip[i] != local.ip[i] || p.ip[i] != peer.ip[i] { return 3 }
             }
             return if same { 1 } else { 3 }
         }

@@ -56,26 +56,14 @@ struct Run {
 Pike(re: &Regex, s: []u8, start: int, anchored: bool, k: int, earliest: bool): ?Hit {
     n := re.insts.Len()
     if earliest {
-        if n <= 64 {
-            return PikeRun[64, 1](re, s, start, anchored, k, true)
-        }
-        if n <= 256 {
-            return PikeRun[256, 1](re, s, start, anchored, k, true)
-        }
-        if n <= 1024 {
-            return PikeRun[1024, 1](re, s, start, anchored, k, true)
-        }
+        if n <= 64 { return PikeRun[64, 1](re, s, start, anchored, k, true) }
+        if n <= 256 { return PikeRun[256, 1](re, s, start, anchored, k, true) }
+        if n <= 1024 { return PikeRun[1024, 1](re, s, start, anchored, k, true) }
         return PikeRun[4096, 1](re, s, start, anchored, k, true)
     }
-    if n <= 64 {
-        return PikeRun[64, 64](re, s, start, anchored, k, false)
-    }
-    if n <= 256 {
-        return PikeRun[256, 256](re, s, start, anchored, k, false)
-    }
-    if n <= 1024 {
-        return PikeRun[1024, 1024](re, s, start, anchored, k, false)
-    }
+    if n <= 64 { return PikeRun[64, 64](re, s, start, anchored, k, false) }
+    if n <= 256 { return PikeRun[256, 256](re, s, start, anchored, k, false) }
+    if n <= 1024 { return PikeRun[1024, 1024](re, s, start, anchored, k, false) }
     return PikeRun[4096, 4096](re, s, start, anchored, k, false)
 }
 
@@ -99,15 +87,11 @@ PikeRun[const N: int, const M: int](
         } else {
             Round(re, s, mut b, mut a, mut st, mut run, pos, start, anchored, k, earliest)
         }
-        if done || pos >= s.Len() {
-            break
-        }
+        if done || pos >= s.Len() { break }
         pos += 1
         even = !even
     }
-    if run.matched {
-        return some(run.best)
-    }
+    if run.matched { return some(run.best) }
     return none
 }
 
@@ -126,10 +110,8 @@ Round[const N: int, const M: int](
     k: int,
     earliest: bool,
 ): bool {
-    if cur.n == 0 {
-        if run.matched || anchored && pos > start || re.anchor && pos > 0 {
-            return true
-        }
+    if cur.n == 0 && (run.matched || anchored && pos > start || re.anchor && pos > 0) {
+        return true
     }
     if !run.matched && (!anchored || pos == start) && (pos == s.Len() || s[pos] & 0xC0 != 0x80) {
         c0 := if k == 0 { pos } else { -1 }
@@ -158,9 +140,7 @@ Round[const N: int, const M: int](
             }
             break
         }
-        if pos >= s.Len() {
-            continue
-        }
+        if pos >= s.Len() { continue }
         c := s[pos]
         if ins.op == OpByte {
             if c >= ins.lo && c <= ins.hi {
@@ -170,9 +150,7 @@ Round[const N: int, const M: int](
             f := Cast[int](ins.x)
             for e in f..f + Cast[int](ins.y) {
                 ed := edges[e]
-                if c < ed.lo {
-                    break
-                }
+                if c < ed.lo { break }
                 if c <= ed.hi {
                     Add[N, M](re, s, nxt, st, ed.next, pos + 1, c0, c1, k)
                     break
@@ -212,9 +190,7 @@ Add[const N: int, const M: int](
         }
         for {
             i := Cast[int](q.sparse[pc])
-            if i < q.n && Cast[int](q.pcs[i]) == pc {
-                break
-            }
+            if i < q.n && Cast[int](q.pcs[i]) == pc { break }
             q.sparse[pc] = Trunc[u16](q.n)
             q.pcs[q.n] = Trunc[u16](pc)
             if M > 1 {
@@ -266,22 +242,12 @@ Defer[const N: int, const M: int](st: mut Pend[N, M], pc: u32, c0: int, c1: int)
 // Holds tests assertion kind at pos of s. \b and \B are ASCII, as Go's.
 Holds(kind: u8, s: []u8, pos: int): bool {
     n := s.Len()
-    if kind == ABeginText {
-        return pos == 0
-    }
-    if kind == AEndText {
-        return pos == n
-    }
-    if kind == ABeginLine {
-        return pos == 0 || s[pos - 1] == b'\n'
-    }
-    if kind == AEndLine {
-        return pos == n || s[pos] == b'\n'
-    }
+    if kind == ABeginText { return pos == 0 }
+    if kind == AEndText { return pos == n }
+    if kind == ABeginLine { return pos == 0 || s[pos - 1] == b'\n' }
+    if kind == AEndLine { return pos == n || s[pos] == b'\n' }
     before := pos > 0 && Word(s[pos - 1])
     after := pos < n && Word(s[pos])
-    if kind == AWord {
-        return before != after
-    }
+    if kind == AWord { return before != after }
     return before == after
 }

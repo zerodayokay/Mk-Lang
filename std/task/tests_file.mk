@@ -32,9 +32,7 @@ FlNum(b: mut [256]u8, at: int, v: i64): int {
         d[n] = Trunc[u8](48 + x % 10)
         n += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..n {
         b[at + i] = d[n - 1 - i]
@@ -63,9 +61,7 @@ FlTmp(b: mut [256]u8): int {
         }
     }
     if n <= 0 || n > 160 {
-        if Target.os == Os.Windows {
-            return 0
-        }
+        if Target.os == Os.Windows { return 0 }
         n = FlPut(b, 0, "/tmp")
     }
     if b[n - 1] != 47 && b[n - 1] != 92 {
@@ -125,9 +121,7 @@ FlByte(k: int): u8 {
 // Linux a thread holds no descriptor.
 FlHandles(): int {
     n := sys.HandleCount()
-    if Target.os != Os.Windows {
-        return n
-    }
+    if Target.os != Os.Windows { return n }
     st := TS()
     var p := 0
     unsafe "the TaskState page; pthreads is read under plock" {
@@ -480,16 +474,12 @@ FlReader(io: Io, h: uint, seed: u64, got: &raw.Atomic[u32], bad: &raw.Atomic[u32
     for {
         n := 1 + Trunc[int](x.Next() % 4096)
         r := NativeRead(io, h, mut buf[0..n], -1)
-        if r.err == core.SysErr.Canceled {
-            break
-        }
+        if r.err == core.SysErr.Canceled { break }
         if r.err != core.SysErr.None {
             bad.Store(1)
             break
         }
-        if r.value == 0 {
-            break
-        }
+        if r.value == 0 { break }
         for i in 0..Trunc[int](r.value) {
             if buf[i] != FlByte(off + i) {
                 bad.Store(1)
@@ -533,9 +523,7 @@ test "RT-File-CancelRead a read cancelled at any moment returns data or Canceled
         for {
             r := NativeRead(sys.io.NoCancel(), h, mut buf, -1)
             Assert(r.err == core.SysErr.None)
-            if r.value == 0 {
-                break
-            }
+            if r.value == 0 { break }
             for i in 0..Trunc[int](r.value) {
                 Assert(buf[i] == FlByte(off + i))
             }
@@ -611,9 +599,7 @@ FlWorker(io: Io, k: int, ok: &raw.Atomic[u32]) {
             good = false
             break
         }
-        if r.value == 0 {
-            break
-        }
+        if r.value == 0 { break }
         for i in 0..Trunc[int](r.value) {
             if buf[i] != FlByte(off + i + k) {
                 good = false

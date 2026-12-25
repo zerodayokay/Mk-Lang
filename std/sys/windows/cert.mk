@@ -86,13 +86,9 @@ CertRecords(chain: []u8): int {
     var at := 0
     var n := 0
     for at < chain.Len() {
-        if chain.Len() - at < 4 || n == CertChainMax {
-            return 0
-        }
+        if chain.Len() - at < 4 || n == CertChainMax { return 0 }
         k := int(chain[at]) | (int(chain[at + 1]) << 8) | (int(chain[at + 2]) << 16) | (int(chain[at + 3]) << 24)
-        if k == 0 || k > chain.Len() - at - 4 {
-            return 0
-        }
+        if k == 0 || k > chain.Len() - at - 4 { return 0 }
         at += 4 + k
         n += 1
     }
@@ -138,22 +134,14 @@ CertCacheMarked(chain: []u8): bool {
 // CertGetCertificateChain's dwFlags.
 CertVerifyWith(chain: []u8, host: []u8, now: i64, flags: u32): OsResult {
     n := CertRecords(chain)
-    if n == 0 {
-        return FailWith(core.SysErr.Other)
-    }
+    if n == 0 { return FailWith(core.SysErr.Other) }
     var host16: [256]u16 = [0; 256]
     if host.Len() > 0 {
-        if host.Len() >= HostMax - 2 {
-            return FailWith(core.SysErr.Other)
-        }
+        if host.Len() >= HostMax - 2 { return FailWith(core.SysErr.Other) }
         // host is a str's bytes (rt.CertVerify takes a str), so UTF-8.
-        if Wide(PathOf(host), mut host16) < 0 {
-            return FailWith(core.SysErr.Other)
-        }
+        if Wide(PathOf(host), mut host16) < 0 { return FailWith(core.SysErr.Other) }
     }
-    if !CertPresent() {
-        return LastError()
-    }
+    if !CertPresent() { return LastError() }
     unsafe "crypt32's entries, present and declared with their documented signatures; chain's records are checked by CertRecords" {
         k0 := int(chain[0]) | (int(chain[1]) << 8) | (int(chain[2]) << 16) | (int(chain[3]) << 24)
         leaf := CertCreateCertificateContext(
@@ -161,9 +149,7 @@ CertVerifyWith(chain: []u8, host: []u8, now: i64, flags: u32): OsResult {
             raw.Offset(raw.Data(chain), 4),
             Trunc[u32](k0),
         )
-        if leaf == 0 {
-            return LastError()
-        }
+        if leaf == 0 { return LastError() }
         store := CertOpenStore(StoreMemory, 0, 0, StoreDeferClose, 0)
         if store == 0 {
             r := LastError()

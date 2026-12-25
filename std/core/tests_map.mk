@@ -45,9 +45,11 @@ TmOrder(m: &Map[int, int]): u64 {
 test "Set inserts, and on a present key replaces the value" (sys: &System) {
     var m := Map[int, int].New(sys.arena)
     Assert(m.Len() == 0 && m.Get(&1).IsNone())
-    try m.Set(1, 10)
-    try m.Set(2, 20)
-    try m.Set(1, 11)
+    try {
+        m.Set(1, 10)
+        m.Set(2, 20)
+        m.Set(1, 11)
+    }
     Assert(m.Len() == 2 && *m.Get(&1).Must() == 11 && *m.Get(&2).Must() == 20)
 }
 
@@ -202,9 +204,7 @@ test "Set adds, finds and removes members" (sys: &System) {
 // TmFreeKey is key i of the free test: "the long key number i" when 3
 // divides i, else "k" and i.
 TmFreeKey(ar: &Arena, i: int): OutOfMemory!str from ar {
-    if i % 3 == 0 {
-        return try ar.Fmt("the long key number {i}", (i))
-    }
+    if i % 3 == 0 { return try ar.Fmt("the long key number {i}", (i)) }
     return try ar.Fmt("k{i}", (i))
 }
 
@@ -365,10 +365,12 @@ test "HashKey.Of makes the key from chosen words: Of(0, 0) is Rust's DefaultHash
     var m3 := Map[int, int].NewKeyed(sys.arena, z)
     var m4 := Map[int, int].New(sys.arena)
     for i in 0..500 {
-        try m1.Set(i * 7, 0)
-        try m2.Set(i * 7, 0)
-        try m3.Set(i * 7, 0)
-        try m4.Set(i * 7, 0)
+        try {
+            m1.Set(i * 7, 0)
+            m2.Set(i * 7, 0)
+            m3.Set(i * 7, 0)
+            m4.Set(i * 7, 0)
+        }
     }
     Assert(TmOrder(&m1) == TmOrder(&m2) && TmOrder(&m1) != TmOrder(&m3) && TmOrder(&m3) != TmOrder(&m4) && TmOrder(&m1) != TmOrder(&m4))
     Assert(m1.t.keyed && m3.t.keyed && m3.t.k0 == 0 && m3.t.k1 == 0)
@@ -390,9 +392,11 @@ test "NewKeyed maps hold their keys through growth and removal" (sys: &System) {
     var t := TextMap[int].NewKeyed(a, key)
     defer t.Free(a)
     for i in 0..4_000 {
-        try m.Set(i, i)
-        _ = try st.Add(i)
-        try h.Set(a, i, i)
+        try {
+            m.Set(i, i)
+            _ = st.Add(i)
+            h.Set(a, i, i)
+        }
         k := try sys.arena.Fmt("{i}", (i))
         _ = try t.Ensure(a, k, i)
     }
@@ -425,9 +429,11 @@ test "NewKeyed is SipHash under every key, so even the reference key does not or
     var m2 := Map[int, int].NewKeyed(sys.arena, fixed)
     var m3 := Map[int, int].NewKeyed(sys.arena, other)
     for i in 0..500 {
-        try m1.Set(i * 7, 0)
-        try m2.Set(i * 7, 0)
-        try m3.Set(i * 7, 0)
+        try {
+            m1.Set(i * 7, 0)
+            m2.Set(i * 7, 0)
+            m3.Set(i * 7, 0)
+        }
     }
     Assert(TmOrder(&m1) != TmOrder(&m2) && TmOrder(&m1) != TmOrder(&m3) && TmOrder(&m2) != TmOrder(&m3))
     Assert(!m1.t.keyed && m2.t.keyed && m3.t.keyed)
@@ -775,11 +781,13 @@ test "the integer hash paths equal the Hash impls for every key type" (sys: &Sys
     var m4 := Map[i64, int].NewKeyed(sys.arena, key)
     var m5 := Map[uint, int].New(sys.arena)
     for i in 0..2_000 {
-        try m1.Set(Trunc[u32](i * 7), i)
-        try m2.Set(Trunc[i32](i - 1_000), i)
-        try m3.Set(Trunc[u64](i) << 40, i)
-        try m4.Set(Trunc[i64](i) - 1_000, i)
-        try m5.Set(Trunc[uint](i * 3), i)
+        try {
+            m1.Set(Trunc[u32](i * 7), i)
+            m2.Set(Trunc[i32](i - 1_000), i)
+            m3.Set(Trunc[u64](i) << 40, i)
+            m4.Set(Trunc[i64](i) - 1_000, i)
+            m5.Set(Trunc[uint](i * 3), i)
+        }
     }
     for i in 0..2_000 {
         a := Trunc[u32](i * 7)
@@ -1056,8 +1064,10 @@ test "TextKeyOf is inline up to 15 bytes, its text the key's, and keys that diff
     a := sys.heap.Alloc()
     var m := TextMap[int].New(a)
     defer m.Free(a)
-    try m.Set(a, try str.From(z[0..1]), 1)
-    try m.Set(a, try str.From(z[0..2]), 2)
-    try m.Set(a, try str.From(z[0..3]), 3)
+    try {
+        m.Set(a, try str.From(z[0..1]), 1)
+        m.Set(a, try str.From(z[0..2]), 2)
+        m.Set(a, try str.From(z[0..3]), 3)
+    }
     Assert(m.Len() == 3 && *m.Get("a").Must() == 1 && *m.Get(try str.From(z[0..3])).Must() == 3)
 }

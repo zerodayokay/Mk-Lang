@@ -97,9 +97,7 @@ TfsFromFails(b: []u8): bool {
 // Utf8Error, 2 for any other error.
 TfsTextIs(a: &Arena, io: Io, p: str, b: []u8): int {
     s := ReadText(a, io, p) else e {
-        if TfsName(a, e) == "Utf8Error" {
-            return 1
-        }
+        if TfsName(a, e) == "Utf8Error" { return 1 }
         return 2
     }
     Assert(s.Len() == b.Len())
@@ -406,13 +404,9 @@ test "File.Writer with no buffer writes each piece at the position at once" (sys
 
 // TfsSame is true when a and b hold the same bytes.
 TfsSame(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -448,9 +442,7 @@ test "File.Reader streams a file through Line, Until and Read" (sys: &System) {
         var pos := 0
         for {
             n := r2.Until(0x62, mut got).Must()
-            if n == 0 {
-                break
-            }
+            if n == 0 { break }
             Assert(n <= 50 && TfsSame(got[0..n], data[pos..pos + n]))
             Assert(got[n - 1] == 0x62 || n == 50 || pos + n == 3000)
             pos += n

@@ -85,9 +85,7 @@ export Clusters.Next(mut self): ?str from self.text {
     b := self.text.AsBytes()
     n := b.Len()
     i := self.pos
-    if i >= n {
-        return none
-    }
+    if i >= n { return none }
     c := b[i]
     if c < 0x80 && c != 0x0D && (i + 1 == n || b[i + 1] < 0x80) {
         self.pos = i + 1
@@ -195,21 +193,15 @@ ClusterWidth(b: []u8, i: int, end: int): int {
     first := Decode(b, i)
     p := PropOf(first.c)
     g := p & 15
-    if g >= GcbCR && g <= GcbZWJ {
-        return 0
-    }
+    if g >= GcbCR && g <= GcbZWJ { return 0 }
     w := if p & PropWide != 0 || g == GcbRI { 2 } else { 1 }
     if p & PropExtPict != 0 {
         // A variation sequence: U+FE0F (EF B8 8F) or U+FE0E (EF B8 8E)
         // right after the first scalar.
         k := i + first.n
         if k + 2 < end && b[k] == 0xEF && b[k + 1] == 0xB8 {
-            if b[k + 2] == 0x8F {
-                return 2
-            }
-            if b[k + 2] == 0x8E {
-                return 1
-            }
+            if b[k + 2] == 0x8F { return 2 }
+            if b[k + 2] == 0x8E { return 1 }
         }
     }
     return w

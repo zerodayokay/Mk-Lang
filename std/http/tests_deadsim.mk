@@ -74,9 +74,7 @@ DsFetchUntilFail(io: Io, h: &Heap): int {
         srv.go CtServe(io, &l, &n)
         for i < 500 {
             last = CtGet(&c, h, io, "http://127.0.0.1:7497/ok", "ok")
-            if last != 200 {
-                break
-            }
+            if last != 200 { break }
             i += 1
         }
         srv.Cancel()

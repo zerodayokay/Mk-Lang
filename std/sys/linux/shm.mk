@@ -31,9 +31,7 @@ const ShmName: str = "mk-shm\0"
 
 /// VmShmCreate allocates a sealed memfd of size bytes and maps it MAP_SHARED.
 export VmShmCreate(size: int): VmShm {
-    if size <= 0 {
-        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22)
-    }
+    if size <= 0 { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22) }
     unsafe "Linux memfd_create + ftruncate + F_ADD_SEALS(F_SEAL_SHRINK) + mmap(MAP_SHARED)" {
         fd := Syscall(
             Nrs().memfd_create,
@@ -44,9 +42,7 @@ export VmShmCreate(size: int): VmShm {
             0,
             0,
         )
-        if IsErr(fd) {
-            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(fd))
-        }
+        if IsErr(fd) { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(fd)) }
         ufd := Trunc[uint](fd)
         tr := Syscall(Nrs().ftruncate, ufd, Trunc[uint](size), 0, 0, 0, 0)
         if IsErr(tr) {
@@ -71,9 +67,7 @@ export VmShmCreate(size: int): VmShm {
 /// VmShmAdopt verifies F_SEAL_SHRINK on memfd handle, queries its size via
 /// fstat, sets FD_CLOEXEC, and maps it MAP_SHARED.
 export VmShmAdopt(handle: uint): VmShm {
-    if handle > 0x7FFF_FFFF {
-        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22)
-    }
+    if handle > 0x7FFF_FFFF { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22) }
     var st: [18]u64 = [0; 18]
     unsafe "Linux fcntl(F_GET_SEALS/F_ADD_SEALS) + fstat + mmap(MAP_SHARED); st is local 144 bytes" {
         seals := Syscall(Nrs().fcntl, handle, ShmFGetSeals, 0, 0, 0, 0)
@@ -87,14 +81,10 @@ export VmShmAdopt(handle: uint): VmShm {
             }
         }
         fr := Syscall(Nrs().fstat, handle, raw.Addr(raw.DataMut(mut st)), 0, 0, 0, 0)
-        if IsErr(fr) {
-            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(fr))
-        }
+        if IsErr(fr) { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(fr)) }
         // st_size sits at offset 48 (u64 index 6) on both x86_64 and aarch64.
         sz := Cast[i64](st[6])
-        if sz <= 0 {
-            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22)
-        }
+        if sz <= 0 { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22) }
         p := Syscall(Nrs().mmap, 0, Trunc[uint](sz), ProtRW, VmMapShared, handle, 0)
         if IsErr(p) || p == 0 {
             e := if IsErr(p) { VmErrno(p) } else { 12 }
@@ -108,14 +98,10 @@ export VmShmAdopt(handle: uint): VmShm {
 /// VmShmDupFd duplicates fd with FD_CLOEXEC so SharedRegion.AsFile can pass it
 /// through Stream.SendHandles or Command.handles.
 export VmShmDupFd(handle: uint): OsResult {
-    if handle > 0x7FFF_FFFF {
-        return Fail(22)
-    }
+    if handle > 0x7FFF_FFFF { return Fail(22) }
     unsafe "Linux fcntl F_DUPFD_CLOEXEC on valid caller fd" {
         r := Syscall(Nrs().fcntl, handle, ShmFDupFdCloexec, 3, 0, 0, 0)
-        if IsErr(r) {
-            return Fail(VmErrno(r))
-        }
+        if IsErr(r) { return Fail(VmErrno(r)) }
         return Ok(i64(r))
     }
 }
@@ -139,9 +125,7 @@ export VmShmCreateFile(path: str, size: int): VmShm {
         return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22)
     }
     var c: [4096]u8 = [0; 4096]
-    if !CPath(path, mut c) {
-        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 36)
-    }
+    if !CPath(path, mut c) { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 36) }
     unsafe "Linux openat + ftruncate + mmap(MAP_SHARED) on local NUL-terminated path c" {
         fd := Syscall(
             Nrs().openat,
@@ -152,9 +136,7 @@ export VmShmCreateFile(path: str, size: int): VmShm {
             0,
             0,
         )
-        if IsErr(fd) {
-            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(fd))
-        }
+        if IsErr(fd) { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(fd)) }
         ufd := Trunc[uint](fd)
         tr := Syscall(Nrs().ftruncate, ufd, Trunc[uint](size), 0, 0, 0, 0)
         if IsErr(tr) {

@@ -74,9 +74,7 @@ SsWaiterB(arg: *u8) {
 // when it was set in time.
 SsAwait(f: &raw.Atomic[u64], deadline: i64): bool {
     for f.Load() == SsNone {
-        if Now() > deadline {
-            return false
-        }
+        if Now() > deadline { return false }
         SleepNanos(SsPoll)
     }
     return true

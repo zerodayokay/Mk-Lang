@@ -53,9 +53,7 @@ VdsoProcEhdr(): uint {
             0,
             0,
         )
-        if IsErr(r) {
-            return 0
-        }
+        if IsErr(r) { return 0 }
         fd := Trunc[uint](r)
         p := raw.PtrCast[u64, u8](raw.DataMut(mut buf))
         for got < VdsoAuxvWords * 8 {
@@ -68,21 +66,15 @@ VdsoProcEhdr(): uint {
                 0,
                 0,
             )
-            if n == -4 {
-                continue
-            }
-            if IsErr(n) || n == 0 {
-                break
-            }
+            if n == -4 { continue }
+            if IsErr(n) || n == 0 { break }
             got += Trunc[int](n)
         }
         _ = Syscall(Nrs().close, fd, 0, 0, 0, 0, 0)
     }
     var i := 0
     for i + 1 < got / 8 && buf[i] != AtNull {
-        if buf[i] == u64(AtSysinfoEhdr) {
-            return Trunc[uint](buf[i + 1])
-        }
+        if buf[i] == u64(AtSysinfoEhdr) { return Trunc[uint](buf[i + 1]) }
         i += 2
     }
     return 0
@@ -145,12 +137,8 @@ VdsoDynEntry(img: []u8, t: &VdsoTables, tag: u64): int {
     var d := t.dyn
     for d + Trunc[int](ElfDynBytes) <= t.span {
         g := VdsoU64(img, Cast[u64](d))
-        if g == tag {
-            return d
-        }
-        if g == DtNull {
-            return -1
-        }
+        if g == tag { return d }
+        if g == DtNull { return -1 }
         d += Trunc[int](ElfDynBytes)
     }
     return -1
@@ -173,17 +161,13 @@ VdsoPhdr(img: []u8, ty: u64): int {
 // -1 when it is not there.
 VdsoStrAt(img: []u8, t: &VdsoTables, want: str): int {
     for at in 0..t.strsz {
-        if VdsoStrIs(img, t, Cast[u64](at), want) {
-            return t.strs + at
-        }
+        if VdsoStrIs(img, t, Cast[u64](at), want) { return t.strs + at }
     }
     return -1
 }
 
 test "Vdso the live vDSO defines clock_gettime, rt.Init's ClockInit took it, and without it the clock is the system call's" {
-    if Target.arch != Arch.X64 {
-        return
-    }
+    if Target.arch != Arch.X64 { return }
     ehdr := VdsoProcEhdr()
     Assert(ehdr != 0)
     a := VdsoClock(ehdr)
@@ -241,9 +225,7 @@ test "Vdso Now lies between system-call readings, and WallNow next to them" {
 }
 
 test "Vdso a copy of the live image with one field broken, or cut short, resolves to nothing" {
-    if Target.arch != Arch.X64 {
-        return
-    }
+    if Target.arch != Arch.X64 { return }
     ehdr := VdsoProcEhdr()
     span := VdsoLiveSpan(ehdr)
     Assert(span > 0 && span <= VdsoCopyBytes)
@@ -380,9 +362,7 @@ test "Vdso a copy of the live image with one field broken, or cut short, resolve
 }
 
 test "Vdso a copy of the live image without DT_HASH, or without version tables, still resolves" {
-    if Target.arch != Arch.X64 {
-        return
-    }
+    if Target.arch != Arch.X64 { return }
     ehdr := VdsoProcEhdr()
     span := VdsoLiveSpan(ehdr)
     Assert(span > 0 && span <= VdsoCopyBytes)

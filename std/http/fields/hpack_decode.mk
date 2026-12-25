@@ -194,9 +194,7 @@ export Decoder.Decode[S: Sink](
     sink: mut S,
     block: []u8,
 ): DecodeError|OutOfMemory!Outcome {
-    if self.broken {
-        fail Unusable
-    }
+    if self.broken { fail Unusable }
     self.broken = true
     // The most scratch a field of this block can need (see Run).
     need := self.table.max + HuffMaxOut(block.Len())
@@ -239,17 +237,13 @@ Run[S: Sink](
             // and the first after a lowered maximum at most the lowest.
             (value, next) := try GetInt(block, at, 5)
             bound := if lim.need_update { lim.low } else { lim.limit }
-            if started || value > bound {
-                fail BadSizeUpdate(offset: at, size: value)
-            }
+            if started || value > bound { fail BadSizeUpdate(offset: at, size: value) }
             t.SetCap(value)
             lim.need_update = false
             at = next
             continue
         }
-        if lim.need_update {
-            fail MissingSizeUpdate
-        }
+        if lim.need_update { fail MissingSizeUpdate }
         started = true
         if b & 0x80 != 0 {
             // Indexed header field (6.1).
@@ -266,9 +260,7 @@ Run[S: Sink](
             at = try Literal(t, sc, a, sink, block, mut budget, at, 4, false, b & 0x10 != 0, max)
         }
     }
-    if lim.need_update {
-        fail MissingSizeUpdate
-    }
+    if lim.need_update { fail MissingSizeUpdate }
     return if budget.over { Outcome.TooLarge } else { Outcome.Fits }
 }
 
@@ -279,9 +271,7 @@ IndexSrc(t: &Table, at: int, index: int, part: int): BadIndex!Src {
     if index >= 1 && index <= StaticLen {
         return Src(kind: SrcStatic, i: index, part, start: 0, end: 0, at)
     }
-    if index <= StaticLen || index - StaticLen - 1 >= t.count {
-        fail BadIndex(offset: at, index)
-    }
+    if index <= StaticLen || index - StaticLen - 1 >= t.count { fail BadIndex(offset: at, index) }
     abs := t.inserted - 1 - (index - StaticLen - 1)
     return Src(kind: SrcDynamic, i: abs, part, start: 0, end: 0, at)
 }
@@ -415,23 +405,17 @@ Place(
         SrcStatic {
             e := StaticTable[s.i - 1]
             len := if s.part == 0 { e.name.Len() } else { e.value.Len() }
-            if len > room {
-                return none
-            }
+            if len > room { return none }
             return some(Loc(where: InStatic, i: s.i, part: s.part, start: 0, len))
         }
         SrcRaw {
             len := s.end - s.start
-            if len > room {
-                return none
-            }
+            if len > room { return none }
             return some(Loc(where: InBlock, i: 0, part: 0, start: s.start, len))
         }
         SrcDynamic {
             len := if s.part == 0 { t.NameLen(s.i) } else { t.ValueLen(s.i) }
-            if len > room {
-                return none
-            }
+            if len > room { return none }
             if !force && cap == 0 {
                 start := if s.part == 0 { t.NameAt(s.i) } else { t.ValueAt(s.i) }
                 return some(Loc(where: InRing, i: 0, part: 0, start, len))
@@ -445,9 +429,7 @@ Place(
                 // cap is at most room, so got is too.
                 return some(Loc(where: InScratch, i: 0, part: 0, start: at, len: got))
             }
-            if HuffValid(src).IsNone() {
-                fail BadHuffman(offset: s.at)
-            }
+            if HuffValid(src).IsNone() { fail BadHuffman(offset: s.at) }
             return none
         }
     }
@@ -457,9 +439,7 @@ Place(
 // caller's need is within). Amortised: it at least doubles.
 Grow(sc: mut HeapList[u8], a: &Alloc, need: int, max: int): OutOfMemory!void {
     have := sc.Len()
-    if need <= have {
-        return
-    }
+    if need <= have { return }
     var to := if have * 2 > need { have * 2 } else { need }
     if to > max {
         to = max
@@ -500,9 +480,7 @@ Remember(
 ): BadHuffman|OutOfMemory!void {
     nl := try Length(&t, block, name)
     vl := try Length(&t, block, val)
-    if !index {
-        return
-    }
+    if !index { return }
     need := EntrySize(nl, vl)
     if need > t.cap {
         _ = t.Fit(need)

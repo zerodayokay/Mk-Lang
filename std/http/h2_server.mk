@@ -53,9 +53,7 @@ struct H2WorkerCtx[C, T] {
 }
 
 FormatIntIntoArena(a: &Arena, n: int): OutOfMemory!str from a {
-    if n == 0 {
-        return try a.Dup("0")
-    }
+    if n == 0 { return try a.Dup("0") }
     var buf: [32]u8 = [0; 32]
     var i := 32
     var v := n
@@ -101,9 +99,7 @@ BuildH2OutHeaders(
     bodyless := code < 200 || code == 204 || code == 304
     var user_len := false
     for h in res.headers.Items() {
-        if !IsToken(h.name) {
-            continue
-        }
+        if !IsToken(h.name) { continue }
         if EqFold(h.name, "content-length") {
             if bodyless || is_flush || !res.head || user_len || ParseLength(h.value.AsBytes()) < 0 {
                 continue
@@ -136,9 +132,7 @@ CopyJoinedCookie(a: &Arena, hb: &fields.FieldBlock): OutOfMemory!?str from a {
             count += 1
         }
     }
-    if count <= 1 {
-        return none
-    }
+    if count <= 1 { return none }
     buf := try a.Slice[u8](need)
     _ = fields.JoinCookies(hb, buf).Must()
     s := str.From(buf[..]) else return none
@@ -184,9 +178,7 @@ BuildH2ServerRequest(
             }
         } else {
             if fn_ == "host" {
-                if authority.Len() > 0 {
-                    continue
-                }
+                if authority.Len() > 0 { continue }
                 saw_host = true
             }
             nc := try a.Dup(fn_)
@@ -194,13 +186,9 @@ BuildH2ServerRequest(
             try headers.Push(Header(name: nc, value: vc))
         }
     }
-    if scheme != "http" && scheme != "https" {
-        fail BadRequest(offset: 0)
-    }
-    if authority.Len() > 0 || !saw_host {
-        if authority.Len() > 0 {
-            try headers.Push(Header(name: "host", value: authority))
-        }
+    if scheme != "http" && scheme != "https" { fail BadRequest(offset: 0) }
+    if (authority.Len() > 0 || !saw_host) && authority.Len() > 0 {
+        try headers.Push(Header(name: "host", value: authority))
     }
     rt_target := try ParseTarget(target, method, 0, target.Len(), 0)
     empty_params := List[Header].New(a).Done()[..]
@@ -228,9 +216,7 @@ SendH2Response(
         return
     }
     if res.fl.head {
-        if res.fl.mode == FlushNoBody {
-            return
-        }
+        if res.fl.mode == FlushNoBody { return }
         db := res.data.Bytes()
         dn := db.Len()
         tb := res.text.Str().AsBytes()

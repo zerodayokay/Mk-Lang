@@ -58,9 +58,7 @@ CoverField(b: []u8, at: int): (v: uint, end: int) {
             } else if c >= 65 && c <= 70 {
                 d = Trunc[uint](c - 55)
             }
-            if d == 16 {
-                break
-            }
+            if d == 16 { break }
             v = (v << 4) | d
             i += 1
         }
@@ -90,15 +88,11 @@ export CoverStart() {
     // Edge: Init's store of the image bounds, before Main (and so before
     // this call) on the main thread.
     lo := Trunc[uint](Rt.image_lo.Load())
-    if a.v == 0 || size.v == 0 || lo == 0 {
-        return
-    }
+    if a.v == 0 || size.v == 0 || lo == 0 { return }
     // A runner a test re-executes inherits MK_COVER: the counts file's
     // owner mark tells it the file is its parent's, and it counts nothing.
     if CoverFileSet() {
-        if CoverExists(".owner") {
-            return
-        }
+        if CoverExists(".owner") { return }
         CoverMark(".owner")
     }
     // Edge: none yet; CoverOn's Store of 1 below publishes this word.
@@ -110,9 +104,7 @@ export CoverStart() {
     // Edge: the two stores above come before this one; CoverLive and
     // CoverFlush read them after loading 1.
     CoverOn.Store(1)
-    if !CoverFileSet() {
-        return
-    }
+    if !CoverFileSet() { return }
     unsafe "CoverLoop takes no argument" {
         _ = sys.ThreadStart(CoverLoop, raw.Null[u8](), 65536)
     }
@@ -122,9 +114,7 @@ export CoverStart() {
 /// without MK_COVER. Read each with CoverLoad. O(1); allocates nothing.
 export CoverLive(): (base: uint, n: int) {
     // Edge: CoverStart's Store of 1 after the fields.
-    if CoverOn.Load() != 1 {
-        return (base: 0, n: 0)
-    }
+    if CoverOn.Load() != 1 { return (base: 0, n: 0) }
     return (base: Trunc[uint](CoverBase.Load()), n: Trunc[int](CoverCount.Load()))
 }
 
@@ -188,9 +178,7 @@ export CoverCmpEnable(on: bool) {
 /// O(1); allocates nothing.
 export CoverCmp(a: u64, b: u64, width: u8) {
     // Edge: acquire-load pairs with CoverCmpEnable release-store.
-    if a == b || CoverCmps.on.LoadOrd(1) == 0 {
-        return
-    }
+    if a == b || CoverCmps.on.LoadOrd(1) == 0 { return }
     // Edge: none; monotonic slot claim published by w[slot] release-store below.
     slot := Trunc[int](CoverCmps.idx.AddOrd(1, 0) & 63)
     // Edge: published by the w[slot] release-store below.
@@ -221,9 +209,7 @@ export CoverCmpReset() {
 export CoverCmpCount(): int {
     // Edge: acquire-load observes prior CoverCmp increments after a fuzz target returns.
     n := CoverCmps.idx.LoadOrd(1)
-    if n > 64 {
-        return 64
-    }
+    if n > 64 { return 64 }
     return Trunc[int](n)
 }
 
@@ -264,16 +250,12 @@ CoverFileSet(): bool {
 CoverPath(out: mut []u8, suffix: str): int {
     var k := 0
     for c in CoverFile().AsBytes() {
-        if k >= out.Len() {
-            return 0
-        }
+        if k >= out.Len() { return 0 }
         out[k] = c
         k += 1
     }
     for c in suffix.AsBytes() {
-        if k >= out.Len() {
-            return 0
-        }
+        if k >= out.Len() { return 0 }
         out[k] = c
         k += 1
     }
@@ -285,22 +267,16 @@ CoverPath(out: mut []u8, suffix: str): int {
 /// nothing without a counts file. O(n) bytes written; allocates nothing.
 export CoverFlush() {
     // Edge: CoverStart's Store of 1 after the base and the count.
-    if CoverOn.Load() != 1 {
-        return
-    }
+    if CoverOn.Load() != 1 { return }
     var path: [4096]u8 = [0; 4096]
     np := CoverPath(mut path, "")
-    if np == 0 {
-        return
-    }
+    if np == 0 { return }
     unsafe "path holds np bytes of the driver's UTF-8 path; the counters are n u64s at base, in the image" {
         // Mode 2 opens or creates without truncating: the file is always
         // the counts' size, so a kill during a write leaves the earlier
         // counts in place, never an empty file.
         f := sys.OpenFile(raw.Str(raw.Data(&path), np), 2, false)
-        if f.err != core.SysErr.None {
-            return
-        }
+        if f.err != core.SysErr.None { return }
         h := Trunc[uint](f.value)
         // Edge: CoverOn's Load of 1 above, after CoverStart's stores.
         _ = sys.WriteSync(
@@ -320,14 +296,10 @@ export CoverFlush() {
 CoverExists(suffix: str): bool {
     var path: [4096]u8 = [0; 4096]
     np := CoverPath(mut path, suffix)
-    if np == 0 {
-        return false
-    }
+    if np == 0 { return false }
     unsafe "path holds np bytes of UTF-8" {
         f := sys.OpenFile(raw.Str(raw.Data(&path), np), 0, false)
-        if f.err != core.SysErr.None {
-            return false
-        }
+        if f.err != core.SysErr.None { return false }
         _ = sys.Close(Trunc[uint](f.value))
         return true
     }
@@ -337,9 +309,7 @@ CoverExists(suffix: str): bool {
 CoverMark(suffix: str) {
     var path: [4096]u8 = [0; 4096]
     np := CoverPath(mut path, suffix)
-    if np == 0 {
-        return
-    }
+    if np == 0 { return }
     unsafe "path holds np bytes of UTF-8" {
         f := sys.OpenFile(raw.Str(raw.Data(&path), np), 1, false)
         if f.err == core.SysErr.None {

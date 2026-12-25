@@ -34,9 +34,7 @@ Check(r: core.IoResult): Error!i64 {
 // a position by it or slices past its buffer with it.
 CheckCount(r: core.IoResult, max: int): Error!int {
     n := try Check(r)
-    if n < 0 || n > i64(max) {
-        fail Os(code: 0)
-    }
+    if n < 0 || n > i64(max) { fail Os(code: 0) }
     return int(n)
 }
 

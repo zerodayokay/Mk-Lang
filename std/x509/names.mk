@@ -53,9 +53,7 @@ SanNames(a: &Arena, san: []u8 into a): OutOfMemory!List[str] from a, san {
     var c := Cur(der: san, pos: 0, end: san.Len())
     for c.More() {
         g := c.Next() else break
-        if g.class != 2 || g.cons {
-            continue
-        }
+        if g.class != 2 || g.cons { continue }
         b := Content(san, &g)
         if g.tag == NameDns {
             try out.Push(str.From(b) else { "" })
@@ -68,9 +66,7 @@ SanNames(a: &Arena, san: []u8 into a): OutOfMemory!List[str] from a, san {
 
 // AttrName is the short name of attribute OID o, "" when it has none.
 AttrName(o: []u8): str {
-    if o.Len() != 3 || o[0] != IdAt0 || o[1] != IdAt1 {
-        return ""
-    }
+    if o.Len() != 3 || o[0] != IdAt0 || o[1] != IdAt1 { return "" }
     return match o[2] {
         3 { "CN" }
         5 { "SERIALNUMBER" }
@@ -197,9 +193,7 @@ type Decoded = (c: u32, w: int)
 // string).
 Utf8At(b: []u8, i: int): Decoded {
     x := u32(b[i])
-    if x < 0x80 {
-        return (c: x, w: 1)
-    }
+    if x < 0x80 { return (c: x, w: 1) }
     var need := 0
     var c: u32 = 0
     var lo: u32 = 0x80
@@ -228,14 +222,10 @@ Utf8At(b: []u8, i: int): Decoded {
     } else {
         return (c: 0xFFFD, w: 1)
     }
-    if i + need >= b.Len() {
-        return (c: 0xFFFD, w: 1)
-    }
+    if i + need >= b.Len() { return (c: 0xFFFD, w: 1) }
     for j in 1..need + 1 {
         y := u32(b[i + j])
-        if y < lo || y > hi {
-            return (c: 0xFFFD, w: 1)
-        }
+        if y < lo || y > hi { return (c: 0xFFFD, w: 1) }
         lo = 0x80
         hi = 0xBF
         c = (c << 6) | (y & 0x3F)
@@ -250,9 +240,7 @@ OidText(a: &Arena, t: mut Text, o: []u8): OutOfMemory!void {
     var first := true
     for x in o {
         v = (v << 7) | u64(x & 0x7F)
-        if (x & 0x80) != 0 {
-            continue
-        }
+        if (x & 0x80) != 0 { continue }
         if first {
             top: u64 = if v < 40 { 0 } else if v < 80 { 1 } else { 2 }
             try t.Push(try a.Fmt("{top}.{rest}", (top, rest: v - 40 * top)))

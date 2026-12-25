@@ -27,14 +27,10 @@ FromSock(a: &sys.SockAddr): core.IoAddr {
 // the bound port (as NativeListen), so port 0 tells the caller the port the
 // OS chose. Every error path closes the socket.
 NativeUdp(io: Io, addr: core.IoAddr): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     a := ToSock(addr)
     s := sys.SocketOpenUdp(a.family)
-    if s.err != core.SysErr.None {
-        return rt.IoOf(s)
-    }
+    if s.err != core.SysErr.None { return rt.IoOf(s) }
     sh := Trunc[uint](s.value)
     b := sys.SocketBind(sh, &a)
     if b.err != core.SysErr.None {
@@ -59,9 +55,7 @@ NativeUdp(io: Io, addr: core.IoAddr): core.IoResult {
 // of data, or an error: a datagram is never sent in part). An empty data is
 // an empty datagram.
 NativeSendTo(io: Io, h: uint, data: []u8, to: core.IoAddr): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     r := rt.Rec(h)
     unsafe "h is a live socket record; the poller only reads a send buffer" {
         var op := sys.NewOp(sys.OpSendTo, (*r).os)
@@ -77,18 +71,14 @@ NativeSendTo(io: Io, h: uint, data: []u8, to: core.IoAddr): core.IoResult {
 // source; a datagram longer than buf is cut to it and os is 1. from is
 // written only on success.
 NativeRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     r := rt.Rec(h)
     unsafe "h is a live socket record; buf is the caller's until Await returns" {
         var op := sys.NewOp(sys.OpRecvFrom, (*r).os)
         op.buf = raw.DataMut(buf)
         op.len = buf.Len()
         e := Await(raw.OfMut(mut op), Cancellable(io))
-        if e != core.SysErr.None {
-            return ErrOf(e)
-        }
+        if e != core.SysErr.None { return ErrOf(e) }
         if op.res.err == core.SysErr.None {
             *from = FromSock(&op.addr)
         }

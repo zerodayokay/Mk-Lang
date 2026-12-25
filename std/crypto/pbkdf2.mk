@@ -105,18 +105,12 @@ export Pbkdf2(
     iterations: int,
     out: mut []u8,
 ): BadLength|BadCost!void {
-    if iterations < 1 {
-        fail BadCost
-    }
+    if iterations < 1 { fail BadCost }
     hl := HashLen(h)
     n := out.Len()
-    if n <= 0 {
-        fail BadLength
-    }
+    if n <= 0 { fail BadLength }
     blocks := (n + hl - 1) / hl
-    if blocks > Pbkdf2MaxBlocks {
-        fail BadLength
-    }
+    if blocks > Pbkdf2MaxBlocks { fail BadLength }
     match h {
         .Sha256 {
             k := Hmac256Key.New(password)

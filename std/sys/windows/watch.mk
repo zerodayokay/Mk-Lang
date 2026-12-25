@@ -63,9 +63,7 @@ WinWatchBytes(): int {
 // WinWatchArm starts one asynchronous ReadDirectoryChangesW on st.
 WinWatchArm(st: *WinWatch): OsResult {
     unsafe "st is a pinned WinWatch whose buf and ov stay alive until CancelIoEx + GetOverlappedResult" {
-        if ResetEvent((*st).ev) == 0 {
-            return LastCall()
-        }
+        if ResetEvent((*st).ev) == 0 { return LastCall() }
         (*st).ov[0] = 0
         (*st).ov[1] = 0
         (*st).ov[2] = 0
@@ -86,24 +84,16 @@ WinAsciiLower(c: u8): u8 {
 }
 
 WinNameMatch(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if WinAsciiLower(a[i]) != WinAsciiLower(b[i]) {
-            return false
-        }
+        if WinAsciiLower(a[i]) != WinAsciiLower(b[i]) { return false }
     }
     return true
 }
 
 WinWatchMapAction(action: u32): u32 {
-    if action == WinWatchActionAdded {
-        return core.IoWatchCreate
-    }
-    if action == WinWatchActionRemoved {
-        return core.IoWatchRemove
-    }
+    if action == WinWatchActionAdded { return core.IoWatchCreate }
+    if action == WinWatchActionRemoved { return core.IoWatchRemove }
     if action == WinWatchActionRenamedOld || action == WinWatchActionRenamedNew {
         return core.IoWatchRename
     }
@@ -121,13 +111,9 @@ WinWatchOpenParent(full_w: *u16, flen: int, filter_buf: mut []u8, filter_len: mu
                 cut = i
             }
         }
-        if cut < 0 || cut + 1 >= flen {
-            return FailWith(core.SysErr.InvalidPath)
-        }
+        if cut < 0 || cut + 1 >= flen { return FailWith(core.SysErr.InvalidPath) }
         n := Narrowed(raw.Offset(full_w, cut + 1), flen - (cut + 1), filter_buf)
-        if n == 0 || n >= filter_buf.Len() {
-            return FailWith(core.SysErr.InvalidPath)
-        }
+        if n == 0 || n >= filter_buf.Len() { return FailWith(core.SysErr.InvalidPath) }
         *filter_len = n
         var dir_end := cut
         if cut == 0 || (cut == 2 && raw.Read(raw.Offset(full_w, 1)) == WinUtf16Colon) {
@@ -136,9 +122,7 @@ WinWatchOpenParent(full_w: *u16, flen: int, filter_buf: mut []u8, filter_len: mu
         raw.Write(raw.Offset(full_w, dir_end), 0)
         h := CreateFileW(full_w, FileListDirectory, ShareAll, raw.Null[u8](), OpenExisting,
             FlagBackupSemantics | FlagOverlapped, 0)
-        if h == InvalidHandle {
-            return LastCall()
-        }
+        if h == InvalidHandle { return LastCall() }
         return Ok(Trunc[i64](h))
     }
 }
@@ -168,14 +152,10 @@ WinWatchFree(st: *WinWatch) {
 /// handle for rt.ObjectWait.
 /// O(1) system calls; allocates page-backed WinWatch.
 export WatchOpen(p: []u8, recursive: bool): OsResult {
-    if p.Len() == 0 {
-        return FailWith(core.SysErr.NotFound)
-    }
+    if p.Len() == 0 { return FailWith(core.SysErr.NotFound) }
     var small: [1024]u16 = [0; 1024]
     wp := WidePath(PathOf(p), mut small)
-    if wp.err != core.SysErr.None {
-        return FailWith(wp.err)
-    }
+    if wp.err != core.SysErr.None { return FailWith(wp.err) }
     var attr: u32 = InvalidAttributes
     unsafe "kernel32; wp.p is NUL-terminated" {
         attr = GetFileAttributesW(wp.p)
@@ -204,9 +184,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         FreePath(wp)
         var raw_small: [WinWatchSmallUnits]u16 = [0; WinWatchSmallUnits]
         wg := WideGrown(PathOf(p), mut raw_small)
-        if wg.err != core.SysErr.None {
-            return FailWith(wg.err)
-        }
+        if wg.err != core.SysErr.None { return FailWith(wg.err) }
         var full_w: [WinWatchSmallUnits]u16 = [0; WinWatchSmallUnits]
         var flen: u32 = 0
         unsafe "kernel32; wg.p is NUL-terminated" {
@@ -229,9 +207,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
                 mut filter_buf,
                 mut filter_len,
             )
-            if pr.err != core.SysErr.None {
-                return pr
-            }
+            if pr.err != core.SysErr.None { return pr }
             dir_h = Trunc[uint](pr.value)
         } else {
             var cap := int(flen) + 1
@@ -261,9 +237,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
                         pr := WinWatchOpenParent(mp, int(n2), mut filter_buf, mut filter_len)
                         FreeMap(mp_raw, mbytes)
                         FreePath(wg)
-                        if pr.err != core.SysErr.None {
-                            return pr
-                        }
+                        if pr.err != core.SysErr.None { return pr }
                         dir_h = Trunc[uint](pr.value)
                         opened = true
                         break
@@ -324,9 +298,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
 /// event handle via rt.ObjectWait).
 /// O(1) system calls; allocates nothing.
 export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
-    if state == 0 {
-        return FailWith(core.SysErr.Closed)
-    }
+    if state == 0 { return FailWith(core.SysErr.Closed) }
     unsafe "state is a live WinWatch from WatchOpen" {
         st := raw.FromAddr[WinWatch](state)
         for {
@@ -389,9 +361,7 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
             (*st).buf_len = 0
             if !(*st).pending {
                 arm := WinWatchArm(st)
-                if arm.err != core.SysErr.None {
-                    return arm
-                }
+                if arm.err != core.SysErr.None { return arm }
             }
             var bytes: u32 = 0
             ovp := raw.PtrCast[u64, u8](raw.DataMut(mut (*st).ov))
@@ -427,15 +397,11 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
 /// signals (used only off a task stack where rt.ObjectWait is unavailable).
 /// O(1) system calls; allocates nothing.
 export WatchWaitSync(state: uint): OsResult {
-    if state == 0 {
-        return FailWith(core.SysErr.Closed)
-    }
+    if state == 0 { return FailWith(core.SysErr.Closed) }
     unsafe "state is a live WinWatch" {
         st := raw.FromAddr[WinWatch](state)
         r := WaitForSingleObject((*st).ev, Infinite)
-        if r == WaitFailed {
-            return LastCall()
-        }
+        if r == WaitFailed { return LastCall() }
         return Ok(0)
     }
 }
@@ -444,9 +410,7 @@ export WatchWaitSync(state: uint): OsResult {
 /// to release its overlapped buffer, closes both handles and frees state.
 /// Safe to call with 0. O(1) system calls.
 export WatchClose(state: uint) {
-    if state == 0 {
-        return
-    }
+    if state == 0 { return }
     unsafe "state is a live WinWatch from WatchOpen" {
         WinWatchFree(raw.FromAddr[WinWatch](state))
     }

@@ -109,9 +109,7 @@ export DomCodec(g: mut Gen, t: Type) {
 // field is E0903).
 ValidFields(g: mut Gen, fs: []Field): bool {
     for f in fs {
-        if !ValidateJsonField(g, f) {
-            return false
-        }
+        if !ValidateJsonField(g, f) { return false }
     }
     return true
 }
@@ -120,12 +118,8 @@ ValidFields(g: mut Gen, fs: []Field): bool {
 // fields, can have a codec.
 ValidVariants(g: mut Gen, vs: []Variant): bool {
     for v in vs {
-        if !ValidateJsonVariant(g, v) {
-            return false
-        }
-        if !ValidFields(g, v.Fields()) {
-            return false
-        }
+        if !ValidateJsonVariant(g, v) { return false }
+        if !ValidFields(g, v.Fields()) { return false }
     }
     return true
 }
@@ -134,9 +128,7 @@ ValidVariants(g: mut Gen, vs: []Variant): bool {
 // into one ?F local per field in one pass, then builds T.
 CodecStruct(g: mut Gen, t: Type) {
     fs := t.Fields()
-    if !ValidFields(g, fs) {
-        return
-    }
+    if !ValidFields(g, fs) { return }
     enc := StructEnc(g, fs)
     dec := StreamFields(g, fs, t.Name())
     EmitCodec(g, t, quote {
@@ -160,9 +152,7 @@ StructEnc(g: mut Gen, fs: []Field): Block {
         var n := 0
         for f in fs {
             flags := JsonFieldFlags(g.Arena(), f)
-            if flags.skip {
-                continue
-            }
+            if flags.skip { continue }
             head := if n > 0 { "," } else { "{" }
             place := quote { (&self.$(f.Name())) }
             e := Enc(g, f.Type(), place)
@@ -185,9 +175,7 @@ StructEnc(g: mut Gen, fs: []Field): Block {
     })
     for f in fs {
         flags := JsonFieldFlags(g.Arena(), f)
-        if flags.skip {
-            continue
-        }
+        if flags.skip { continue }
         if flags.omit_none {
             x := g.Fresh("x")
             inner := Enc(g, f.Type().Elem(), x)
@@ -264,9 +252,7 @@ CodecEnum(g: mut Gen, t: Type) {
         g.FailOn(t, "json.Codec: an enum with no variants has no values to encode")
         return
     }
-    if !ValidVariants(g, vs) {
-        return
-    }
+    if !ValidVariants(g, vs) { return }
     var arms := g.Block()
     var units := g.Block()
     var payload := g.Block()
@@ -432,9 +418,7 @@ VariantEnc(g: mut Gen, v: Variant): Code {
 // then builds T.
 DomCodecStruct(g: mut Gen, t: Type) {
     fs := t.Fields()
-    if !ValidFields(g, fs) {
-        return
-    }
+    if !ValidFields(g, fs) { return }
     dec := DomFields(g, fs, quote { v }, t.Name())
     pub := if t.Exported() { quote { export } } else { quote {} }
     g.Emit(quote {
@@ -452,9 +436,7 @@ DomCodecEnum(g: mut Gen, t: Type) {
         g.FailOn(t, "json.DomCodec: an enum with no variants has no values to decode")
         return
     }
-    if !ValidVariants(g, vs) {
-        return
-    }
+    if !ValidVariants(g, vs) { return }
     var units := g.Block()
     var tagged := g.Block()
     for v in vs {

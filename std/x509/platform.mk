@@ -43,9 +43,7 @@ const TrustWeakSignature: i64 = 0x0010_0000
 // Platform hands chain to the platform's check at now; cached (tests only)
 // limits its retrieval to the local cache, so it touches no network.
 Platform(a: &Arena, io: Io, chain: []Certificate, now: time.Time, cached: bool): Error!void {
-    if chain.Len() > sys.CertChainMax {
-        fail TooComplex
-    }
+    if chain.Len() > sys.CertChainMax { fail TooComplex }
     // rt.CertVerifyCached's mark: an empty record first.
     mark := if cached { 4 } else { 0 }
     var total := mark
@@ -74,15 +72,9 @@ Platform(a: &Arena, io: Io, chain: []Certificate, now: time.Time, cached: bool):
         "",
         nanos,
     ) } else { rt.CertVerify(io, req[..], "", nanos) }
-    if r.err == core.SysErr.Canceled {
-        fail Canceled
-    }
-    if r.err != core.SysErr.None {
-        fail Unsupported
-    }
-    if (r.os & TrustWeakSignature) != 0 {
-        fail Unsupported
-    }
+    if r.err == core.SysErr.Canceled { fail Canceled }
+    if r.err != core.SysErr.None { fail Unsupported }
+    if (r.os & TrustWeakSignature) != 0 { fail Unsupported }
     v := r.value
     if v == 0 {
         // The policy passed: the chain's own trust bits must be clear too,
@@ -90,29 +82,15 @@ Platform(a: &Arena, io: Io, chain: []Certificate, now: time.Time, cached: bool):
         // fail closed. A refused policy's verdict names the error first,
         // so its kind is the one the program's own pool would give.
         t := r.os
-        if t == TrustNotTimeValid {
-            fail Expired
-        }
-        if t == TrustNotValidForUsage {
-            fail BadUsage
-        }
-        if t != 0 {
-            fail UnknownAuthority
-        }
+        if t == TrustNotTimeValid { fail Expired }
+        if t == TrustNotValidForUsage { fail BadUsage }
+        if t != 0 { fail UnknownAuthority }
         return
     }
-    if v == CertExpired {
-        fail Expired
-    }
-    if v == CertWrongUsage {
-        fail BadUsage
-    }
-    if v == TrustSignature {
-        fail BadSignature
-    }
-    if v == CertNameMismatch {
-        fail NameMismatch
-    }
+    if v == CertExpired { fail Expired }
+    if v == CertWrongUsage { fail BadUsage }
+    if v == TrustSignature { fail BadSignature }
+    if v == CertNameMismatch { fail NameMismatch }
     // CERT_E_UNTRUSTEDROOT (0x800B0109), CERT_E_CHAINING (0x800B010A) and
     // every other verdict: no trusted path, failing closed.
     fail UnknownAuthority

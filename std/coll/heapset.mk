@@ -96,18 +96,12 @@ struct HsHit {
 }
 
 HsLookup[T: Eq](t: &HsTable[T], h: u64, x: &T): HsHit {
-    if t.cap == 0 {
-        return HsHit(at: -1, free: -1)
-    }
+    if t.cap == 0 { return HsHit(at: -1, free: -1) }
     var i := HsHome(t, h)
     for {
         s := SlotRead(t.hashes, i)
-        if s == HsEmpty {
-            return HsHit(at: -1, free: i)
-        }
-        if s == h && SlotRef(t.slots, i).Eq(x) {
-            return HsHit(at: i, free: -1)
-        }
+        if s == HsEmpty { return HsHit(at: -1, free: i) }
+        if s == h && SlotRef(t.slots, i).Eq(x) { return HsHit(at: i, free: -1) }
         i = (i + 1) & (t.cap - 1)
     }
 }
@@ -136,14 +130,10 @@ HsFull[T](t: &HsTable[T]): bool {
 // the first), placing each by its stored hash, and frees the old arrays;
 // false when a is out of memory, and then nothing changed.
 HsGrow[T](t: mut HsTable[T], a: &Alloc): bool {
-    if t.cap > MaxBytes / 2 {
-        return false
-    }
+    if t.cap > MaxBytes / 2 { return false }
     c := if t.cap == 0 { HsMinCap } else { t.cap * 2 }
     hs := AllocSlots[u64](a, c)
-    if raw.IsNull(hs) {
-        return false
-    }
+    if raw.IsNull(hs) { return false }
     ss := AllocSlots[T](a, c)
     if raw.IsNull(ss) {
         FreeSlots(a, hs, c)
@@ -189,9 +179,7 @@ HsTakeAt[T](t: mut HsTable[T], i0: int): T {
     for {
         j = (j + 1) & mask
         h := SlotRead(t.hashes, j)
-        if h == HsEmpty {
-            break
-        }
+        if h == HsEmpty { break }
         k := Trunc[int](h) & mask
         stays := if i <= j { i < k && k <= j } else { i < k || k <= j }
         if !stays {
@@ -236,9 +224,7 @@ export HeapSet[T].Add(mut self, a: &Alloc, x: T into self): OutOfMemory!bool {
     }
     var free := r.free
     if HsFull(&self.t) {
-        if !HsGrow(mut self.t, a) {
-            fail OutOfMemory
-        }
+        if !HsGrow(mut self.t, a) { fail OutOfMemory }
         free = HsEmptyAt(&self.t, h)
     }
     SlotWrite(self.t.hashes, free, h)
@@ -257,9 +243,7 @@ export HeapSet[T].Has(&self, x: &T): bool {
 /// Expected O(1); frees nothing.
 export HeapSet[T].Remove(mut self, x: &T): bool {
     i := HsFind(&self.t, x)
-    if i < 0 {
-        return false
-    }
+    if i < 0 { return false }
     if raw.IsLinear[T]() {
         raw.Fail(8, "HeapSet.Remove would drop a linear member")
     }
@@ -271,9 +255,7 @@ export HeapSet[T].Remove(mut self, x: &T): bool {
 /// is not a member. Expected O(1); frees nothing.
 export HeapSet[T].Take(mut self, x: &T): ?T {
     i := HsFind(&self.t, x)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     return some(HsTakeAt(mut self.t, i))
 }
 
@@ -320,18 +302,14 @@ HsNoneIn[T: Hash + Eq](a: &HsTable[T], b: &HsTable[T]): bool {
 /// lookup in other per member of self, by its stored hash, stopping at the
 /// first one other lacks; false at once when self has more members.
 export HeapSet[T].IsSubset(&self, other: &HeapSet[T]): bool {
-    if self.t.n > other.t.n {
-        return false
-    }
+    if self.t.n > other.t.n { return false }
     return HsAllIn(&self.t, &other.t)
 }
 
 /// Whether self and other share no member. Expected O(min(n, m)): one
 /// lookup per member of the smaller set, stopping at the first shared one.
 export HeapSet[T].IsDisjoint(&self, other: &HeapSet[T]): bool {
-    if self.t.n > other.t.n {
-        return HsNoneIn(&other.t, &self.t)
-    }
+    if self.t.n > other.t.n { return HsNoneIn(&other.t, &self.t) }
     return HsNoneIn(&self.t, &other.t)
 }
 
@@ -396,9 +374,7 @@ export HeapSetOpIter[T].Next(mut self): ?&T from self.a, self.b {
             return some(x)
         }
     }
-    if !BsYieldsB(self.op) {
-        return none
-    }
+    if !BsYieldsB(self.op) { return none }
     for {
         j := HsNext(self.b, self.j)
         if j >= self.b.cap {
@@ -408,9 +384,7 @@ export HeapSetOpIter[T].Next(mut self): ?&T from self.a, self.b {
         self.j = j + 1
         h := SlotRead(self.b.hashes, j)
         y := SlotRef(self.b.slots, j)
-        if HsLookup(self.a, h, y).at < 0 {
-            return some(y)
-        }
+        if HsLookup(self.a, h, y).at < 0 { return some(y) }
     }
 }
 

@@ -108,9 +108,7 @@ HashLen(h: HashKind): int {
 /// fail. O(n); allocates nothing.
 export Equal(a: []u8, b: []u8): bool {
     n := a.Len()
-    if b.Len() != n {
-        return false
-    }
+    if b.Len() != n { return false }
     var d: u8 = 0
     for i in 0..n {
         d = d | (a[i] ^ b[i])

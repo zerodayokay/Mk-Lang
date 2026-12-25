@@ -172,9 +172,7 @@ TmChild(sys: &System): never {
                 quiet = true
             }
         }
-        if quiet {
-            break
-        }
+        if quiet { break }
     }
     if mode == "kpanic" || mode == "kexit" || mode == "kclose" || mode == "konly" {
         // The kitty keyboard flags in the restore registry:
@@ -286,9 +284,7 @@ TmChild(sys: &System): never {
             log.Push(TmDescribe(sys.arena, e)).Must()
             log.Push("\n").Must()
             fs.WriteAll(io, path, log.Str().AsBytes()) else { proc.Exit(74) }
-            if TmIsQuit(e) {
-                break
-            }
+            if TmIsQuit(e) { break }
         }
         t.Close(io)
         proc.Exit(0)
@@ -300,9 +296,7 @@ TmChild(sys: &System): never {
             e := t.Read(sys.arena, io) else {
                 proc.Exit(73)
             }
-            if TmIsQuit(e) {
-                break
-            }
+            if TmIsQuit(e) { break }
             match e {
                 .Paste(text) { log.Push(text).Must() }
                 _ {}
@@ -358,9 +352,7 @@ TmChild(sys: &System): never {
             log.Push(TmDescribe(sys.arena, e)).Must()
             log.Push("\n").Must()
             fs.WriteAll(io, path, log.Str().AsBytes()) else { proc.Exit(74) }
-            if TmIsQuit(e) {
-                break
-            }
+            if TmIsQuit(e) { break }
             if mode == "stopbusy" && TmIsChar(e, 's') {
                 // The terminal back in line mode behind the Term's
                 // back, then a second of work outside Read, in which the
@@ -538,9 +530,7 @@ TmDrain(io: Io, p: &proc.Pty, ready: &raw.Atomic[u32]) {
     var keep := 0
     for {
         n := p.Read(io, mut b) else return
-        if n == 0 {
-            return
-        }
+        if n == 0 { return }
         // The last bytes of the previous read, then this one's, so a word
         // split between reads is still found.
         var both: [4112]u8 = [0; 4112]
@@ -583,9 +573,7 @@ TmStep(sys: &System, path: str, paced: bool, before: int) {
         return
     }
     for _ in 0..500 {
-        if TmLines(sys, path) > before {
-            return
-        }
+        if TmLines(sys, path) > before { return }
         io.Sleep(TmMs(10)).Must()
     }
 }
@@ -773,9 +761,7 @@ TmDrainOff(io: Io, p: &proc.Pty, mark: str, seen: &raw.Atomic[u32]) {
     var keep := 0
     for {
         n := p.Read(io, mut b) else return
-        if n == 0 {
-            return
-        }
+        if n == 0 { return }
         var both: [4128]u8 = [0; 4128]
         for i in 0..keep {
             both[i] = tail[i]
@@ -786,18 +772,14 @@ TmDrainOff(io: Io, p: &proc.Pty, mark: str, seen: &raw.Atomic[u32]) {
         all := both[0..keep + n]
         var bits := seen.Load()
         var from := 0
-        if bits & TmSeenReady == 0 {
-            if at := Find(all, mark.AsBytes()) {
-                bits |= TmSeenReady
-                from = at + mark.Len()
-            }
+        if bits & TmSeenReady == 0, at := Find(all, mark.AsBytes()) {
+            bits |= TmSeenReady
+            from = at + mark.Len()
         }
         if bits & TmSeenReady != 0 {
-            if bits & TmSeenOff == 0 {
-                if at := Find(all[from..], off.AsBytes()) {
-                    bits |= TmSeenOff
-                    from += at + off.Len()
-                }
+            if bits & TmSeenOff == 0, at := Find(all[from..], off.AsBytes()) {
+                bits |= TmSeenOff
+                from += at + off.Len()
             }
             if bits & TmSeenOff != 0 && Find(all[from..], AltLeave.AsBytes()).IsSome() {
                 bits |= TmSeenLeave
@@ -843,9 +825,7 @@ TmMouseAfter(
         // What the child wrote before it ended is read by the drain within
         // 2 s, or never.
         for _ in 0..200 {
-            if seen.Load() & want == want {
-                break
-            }
+            if seen.Load() & want == want { break }
             io.Sleep(TmMs(10)).Must()
         }
         s.Cancel()
@@ -1038,9 +1018,7 @@ test "On Linux, SIGTERM in raw mode on the alternate screen with mouse capture o
         child.Signal(proc.Signal.Terminate).Must()
         st = child.Wait(io).Must()
         for _ in 0..200 {
-            if bits.Load() == all {
-                break
-            }
+            if bits.Load() == all { break }
             io.Sleep(TmMs(10)).Must()
         }
         s.Cancel()

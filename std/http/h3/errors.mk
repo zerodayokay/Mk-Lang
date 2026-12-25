@@ -90,9 +90,7 @@ export open type Error = Violation | TooLarge | SendTooLarge | net.Error
 /// Maps unknown or out-of-context error codes outside 0x0100..0x0110 to
 /// H3NoError (RFC 9114 8). O(1); allocates nothing.
 export NormError(code: u64): u64 {
-    if code >= H3NoError && code <= H3VersionFallback {
-        return code
-    }
+    if code >= H3NoError && code <= H3VersionFallback { return code }
     return H3NoError
 }
 

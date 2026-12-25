@@ -101,9 +101,7 @@ P384Limbs(b: []u8): [6]u64 {
 // the modulus. Constant time but for the answer.
 P384Decode(b: []u8): ?[6]u64 {
     a := P384Limbs(b)
-    if P384Below(&a, &P384P) == 0 {
-        return none
-    }
+    if P384Below(&a, &P384P) == 0 { return none }
     return some(P384ToMontgomery(&a))
 }
 
@@ -178,9 +176,7 @@ P384nLimbs(b: []u8): [6]u64 {
 // the modulus. Constant time but for the answer.
 P384nDecode(b: []u8): ?[6]u64 {
     a := P384nLimbs(b)
-    if P384Below(&a, &P384nN) == 0 {
-        return none
-    }
+    if P384Below(&a, &P384nN) == 0 { return none }
     return some(P384nToMontgomery(&a))
 }
 
@@ -527,9 +523,7 @@ P384VtDouble(p: &P384VtPt): P384VtPt {
 // gives q, and when x(p) = x(q) (H = 0) p + q is 2 p if y(p) = y(q) and the
 // point at infinity if not (p = -q).
 P384VtAddAffine(p: &P384VtPt, q: &P384VtAffine): P384VtPt {
-    if P384VtIsInf(p) {
-        return P384VtPt(x: q.x, y: q.y, z: P384One)
-    }
+    if P384VtIsInf(p) { return P384VtPt(x: q.x, y: q.y, z: P384One) }
     z1z1 := P384Square(&p.z)
     u2 := P384Mul(&q.x, &z1z1)
     var s2 := P384Mul(&q.y, &p.z)
@@ -537,9 +531,7 @@ P384VtAddAffine(p: &P384VtPt, q: &P384VtAffine): P384VtPt {
     h := P384Sub(&u2, &p.x)
     d := P384Sub(&s2, &p.y)
     if P384IsZero(&h) == 1 {
-        if P384IsZero(&d) == 1 {
-            return P384VtDouble(p)
-        }
+        if P384IsZero(&d) == 1 { return P384VtDouble(p) }
         return P384VtInf
     }
     hh := P384Square(&h)
@@ -569,12 +561,8 @@ P384VtAddAffine(p: &P384VtPt, q: &P384VtAffine): P384VtPt {
 // other, and when the x coordinates agree (H = 0) p + q is 2 p or the
 // point at infinity, as in P384VtAddAffine.
 P384VtAdd(p: &P384VtPt, q: &P384VtPt): P384VtPt {
-    if P384VtIsInf(p) {
-        return *q
-    }
-    if P384VtIsInf(q) {
-        return *p
-    }
+    if P384VtIsInf(p) { return *q }
+    if P384VtIsInf(q) { return *p }
     z1z1 := P384Square(&p.z)
     z2z2 := P384Square(&q.z)
     u1 := P384Mul(&p.x, &z2z2)
@@ -586,9 +574,7 @@ P384VtAdd(p: &P384VtPt, q: &P384VtPt): P384VtPt {
     h := P384Sub(&u2, &u1)
     d := P384Sub(&s2, &s1)
     if P384IsZero(&h) == 1 {
-        if P384IsZero(&d) == 1 {
-            return P384VtDouble(p)
-        }
+        if P384IsZero(&d) == 1 { return P384VtDouble(p) }
         return P384VtInf
     }
     h2 := P384Add(&h, &h)
@@ -630,7 +616,7 @@ P384VtGOdd(j: int, neg: bool): P384VtAffine {
     if neg {
         y = P384Opp(&y)
     }
-    return P384VtAffine(x: x, y: y)
+    return P384VtAffine(x, y)
 }
 
 // P384VtMulAdd is u1 G + u2 q for public scalars (big-endian, 48
@@ -687,19 +673,13 @@ P384VtMulAdd(u1: []u8, q: &P384VtAffine, u2: []u8): P384VtPt {
 // for r below p - n (P384PMinusN); r + n is not formed otherwise, so the
 // sum cannot wrap.
 P384VtXIs(p: &P384VtPt, r: []u8): bool {
-    if P384VtIsInf(p) {
-        return false
-    }
+    if P384VtIsInf(p) { return false }
     z2 := P384Square(&p.z)
     a := P384Limbs(r)
     ra := P384ToMontgomery(&a)
     t := P384Mul(&ra, &z2)
-    if P384Equal(&t, &p.x) {
-        return true
-    }
-    if P384Below(&a, &P384PMinusN) == 0 {
-        return false
-    }
+    if P384Equal(&t, &p.x) { return true }
+    if P384Below(&a, &P384PMinusN) == 0 { return false }
     var b: [6]u64 = [0; 6]
     var c: u64 = 0
     for i in 0..6 {
@@ -718,15 +698,9 @@ P384VtXIs(p: &P384VtPt, r: []u8): bool {
 // below p, or the point is not on the curve, y^2 = x^3 - 3x + b. Public
 // data.
 P384PtFromBytes(b: []u8): ?P384Pt {
-    if b.Len() != 97 || b[0] != 4 {
-        return none
-    }
-    x := P384Decode(b[1..49]) else {
-        return none
-    }
-    y := P384Decode(b[49..97]) else {
-        return none
-    }
+    if b.Len() != 97 || b[0] != 4 { return none }
+    x := P384Decode(b[1..49]) else return none
+    y := P384Decode(b[49..97]) else return none
     cb := P384B
     var rhs := P384Square(&x)
     rhs = P384Mul(&rhs, &x)
@@ -735,19 +709,15 @@ P384PtFromBytes(b: []u8): ?P384Pt {
     rhs = P384Sub(&rhs, &x3)
     rhs = P384Add(&rhs, &cb)
     lhs := P384Square(&y)
-    if !P384Equal(&lhs, &rhs) {
-        return none
-    }
-    return some(P384Pt(x: x, y: y, z: P384One))
+    if !P384Equal(&lhs, &rhs) { return none }
+    return some(P384Pt(x, y, z: P384One))
 }
 
 // P384PtBytes writes p's uncompressed SEC 1 encoding (97 bytes) at the
 // front of out and reports true, or writes nothing and reports false for
 // the identity. Constant time but for that answer.
 P384PtBytes(p: &P384Pt, out: mut []u8): bool {
-    if P384IsZero(&p.z) == 1 {
-        return false
-    }
+    if P384IsZero(&p.z) == 1 { return false }
     zi := P384Invert(&p.z)
     x := P384Mul(&p.x, &zi)
     y := P384Mul(&p.y, &zi)
@@ -761,9 +731,7 @@ P384PtBytes(p: &P384Pt, out: mut []u8): bool {
 // of out and reports true, or writes nothing and reports false for the
 // identity. Constant time but for that answer.
 P384PtXBytes(p: &P384Pt, out: mut []u8): bool {
-    if P384IsZero(&p.z) == 1 {
-        return false
-    }
+    if P384IsZero(&p.z) == 1 { return false }
     zi := P384Invert(&p.z)
     x := P384Mul(&p.x, &zi)
     P384Encode(&x, mut out[0..48])
@@ -790,21 +758,11 @@ P384nDigest(digest: []u8): [6]u64 {
 // Public data, variable time: the P384Vt functions' Jacobian formulas
 // and one inversion (of s, in the scalar field).
 P384EcdsaVerify(q: []u8, digest: []u8, r: []u8, s: []u8): bool {
-    if digest.Len() == 0 {
-        return false
-    }
-    qp := P384PtFromBytes(q) else {
-        return false
-    }
-    rs := P384nDecode(r) else {
-        return false
-    }
-    ss := P384nDecode(s) else {
-        return false
-    }
-    if P384nIsZero(&rs) == 1 || P384nIsZero(&ss) == 1 {
-        return false
-    }
+    if digest.Len() == 0 { return false }
+    qp := P384PtFromBytes(q) else return false
+    rs := P384nDecode(r) else return false
+    ss := P384nDecode(s) else return false
+    if P384nIsZero(&rs) == 1 || P384nIsZero(&ss) == 1 { return false }
     e := P384nDigest(digest)
     w := P384nInvert(&ss)
     u1 := P384nMul(&e, &w)

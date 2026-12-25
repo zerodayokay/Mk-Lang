@@ -77,13 +77,9 @@ const ByteNine: u8 = 0x39
 // before decompression: message_bytes plus raw DEFLATE stored-block overhead,
 // saturated against integer overflow.
 DeflateWireLimit(message_bytes: int): int {
-    if message_bytes <= 0 {
-        return DeflateOverheadFixed
-    }
+    if message_bytes <= 0 { return DeflateOverheadFixed }
     extra := (message_bytes >> DeflateOverheadShift) + DeflateOverheadFixed
-    if message_bytes > DeflateIntMax - extra {
-        return DeflateIntMax
-    }
+    if message_bytes > DeflateIntMax - extra { return DeflateIntMax }
     return message_bytes + extra
 }
 
@@ -94,22 +90,14 @@ ParseWindowBits(raw_val: []u8): int {
     if v.Len() >= 2 && v[0] == ByteDquote && v[v.Len() - 1] == ByteDquote {
         v = v[1..v.Len() - 1]
     }
-    if v.Len() == 0 || v.Len() > 2 {
-        return -1
-    }
-    if v.Len() == 2 && v[0] == ByteZero {
-        return -1
-    }
+    if v.Len() == 0 || v.Len() > 2 { return -1 }
+    if v.Len() == 2 && v[0] == ByteZero { return -1 }
     var n := 0
     for b in v {
-        if b < ByteZero || b > ByteNine {
-            return -1
-        }
+        if b < ByteZero || b > ByteNine { return -1 }
         n = n * 10 + int(b - ByteZero)
     }
-    if n < DeflateMinWindowBits || n > DeflateMaxWindowBits {
-        return -1
-    }
+    if n < DeflateMinWindowBits || n > DeflateMaxWindowBits { return -1 }
     return n
 }
 
@@ -122,9 +110,7 @@ FindUnquoted(b: []u8, at: int, delim: u8): int {
     for i < b.Len() {
         c := b[i]
         if quoted && c == ByteBackslash {
-            if i + 1 >= b.Len() {
-                return -1
-            }
+            if i + 1 >= b.Len() { return -1 }
             i += 2
             continue
         }
@@ -135,9 +121,7 @@ FindUnquoted(b: []u8, at: int, delim: u8): int {
         }
         i += 1
     }
-    if quoted {
-        return -1
-    }
+    if quoted { return -1 }
     return b.Len()
 }
 
@@ -145,17 +129,11 @@ FindUnquoted(b: []u8, at: int, delim: u8): int {
 // and returns the compatible RFC 7692 server response mode (Off when declined).
 OfferElementMode(elem: []u8): DeflateMode {
     e := TrimOws(elem)
-    if e.Len() == 0 {
-        return DeflateMode.Off
-    }
+    if e.Len() == 0 { return DeflateMode.Off }
     semi := FindUnquoted(e, 0, ByteSemicolon)
-    if semi < 0 {
-        return DeflateMode.Off
-    }
+    if semi < 0 { return DeflateMode.Off }
     name := TrimOws(e[0..semi])
-    if !SameBytes(name, DeflateExtName.AsBytes()) {
-        return DeflateMode.Off
-    }
+    if !SameBytes(name, DeflateExtName.AsBytes()) { return DeflateMode.Off }
     var seen_snc := false
     var seen_cnc := false
     var seen_smw := false
@@ -163,47 +141,29 @@ OfferElementMode(elem: []u8): DeflateMode {
     var at := semi + 1
     for at <= e.Len() {
         next := FindUnquoted(e, at, ByteSemicolon)
-        if next < 0 {
-            return DeflateMode.Off
-        }
+        if next < 0 { return DeflateMode.Off }
         part := TrimOws(e[at..next])
         at = next + 1
-        if part.Len() == 0 {
-            return DeflateMode.Off
-        }
+        if part.Len() == 0 { return DeflateMode.Off }
         eq := FindUnquoted(part, 0, ByteEquals)
-        if eq < 0 {
-            return DeflateMode.Off
-        }
+        if eq < 0 { return DeflateMode.Off }
         pname := TrimOws(part[0..eq])
         has_val := eq < part.Len()
         pval := if has_val { TrimOws(part[eq + 1..]) } else { part[0..0] }
         if SameBytes(pname, ParamServerNoCtx.AsBytes()) {
-            if seen_snc || has_val {
-                return DeflateMode.Off
-            }
+            if seen_snc || has_val { return DeflateMode.Off }
             seen_snc = true
         } else if SameBytes(pname, ParamClientNoCtx.AsBytes()) {
-            if seen_cnc || has_val {
-                return DeflateMode.Off
-            }
+            if seen_cnc || has_val { return DeflateMode.Off }
             seen_cnc = true
         } else if SameBytes(pname, ParamServerMaxWin.AsBytes()) {
-            if seen_smw || !has_val {
-                return DeflateMode.Off
-            }
+            if seen_smw || !has_val { return DeflateMode.Off }
             // Encoder uses a 15-bit window; accept 15 (echoed in 101 per RFC 7692 7.1.2.1).
-            if ParseWindowBits(pval) != DeflateMaxWindowBits {
-                return DeflateMode.Off
-            }
+            if ParseWindowBits(pval) != DeflateMaxWindowBits { return DeflateMode.Off }
             seen_smw = true
         } else if SameBytes(pname, ParamClientMaxWin.AsBytes()) {
-            if seen_cmw {
-                return DeflateMode.Off
-            }
-            if has_val && ParseWindowBits(pval) < 0 {
-                return DeflateMode.Off
-            }
+            if seen_cmw { return DeflateMode.Off }
+            if has_val && ParseWindowBits(pval) < 0 { return DeflateMode.Off }
             seen_cmw = true
         } else {
             return DeflateMode.Off
@@ -216,20 +176,14 @@ OfferElementMode(elem: []u8): DeflateMode {
 // across req's Sec-WebSocket-Extensions fields, or DeflateMode.Off.
 OfferDeflate(req: &http.Request): DeflateMode {
     for f in req.headers {
-        if !SameFold(f.name.AsBytes(), "sec-websocket-extensions".AsBytes()) {
-            continue
-        }
+        if !SameFold(f.name.AsBytes(), "sec-websocket-extensions".AsBytes()) { continue }
         v := f.value.AsBytes()
         var at := 0
         for at <= v.Len() {
             end := FindUnquoted(v, at, ByteComma)
-            if end < 0 {
-                break
-            }
+            if end < 0 { break }
             mode := OfferElementMode(v[at..end])
-            if mode != DeflateMode.Off {
-                return mode
-            }
+            if mode != DeflateMode.Off { return mode }
             at = end + 1
         }
     }
@@ -243,66 +197,44 @@ OfferDeflate(req: &http.Request): DeflateMode {
 // duplicate or malformed parameter.
 ParseDeflateReply(value: []u8): Handshake!bool {
     v := TrimOws(value)
-    if v.Len() == 0 {
-        fail Handshake(status: 101)
-    }
+    if v.Len() == 0 { fail Handshake(status: 101) }
     // Reject unclosed quotes or multiple comma-separated extensions.
     comma := FindUnquoted(v, 0, ByteComma)
-    if comma < 0 || comma < v.Len() {
-        fail Handshake(status: 101)
-    }
+    if comma < 0 || comma < v.Len() { fail Handshake(status: 101) }
     semi := FindUnquoted(v, 0, ByteSemicolon)
-    if semi < 0 {
-        fail Handshake(status: 101)
-    }
+    if semi < 0 { fail Handshake(status: 101) }
     name := TrimOws(v[0..semi])
-    if !SameBytes(name, DeflateExtName.AsBytes()) {
-        fail Handshake(status: 101)
-    }
+    if !SameBytes(name, DeflateExtName.AsBytes()) { fail Handshake(status: 101) }
     var seen_snc := false
     var seen_cnc := false
     var seen_smw := false
     var at := semi + 1
     for at <= v.Len() {
         next := FindUnquoted(v, at, ByteSemicolon)
-        if next < 0 {
-            fail Handshake(status: 101)
-        }
+        if next < 0 { fail Handshake(status: 101) }
         part := TrimOws(v[at..next])
         at = next + 1
-        if part.Len() == 0 {
-            fail Handshake(status: 101)
-        }
+        if part.Len() == 0 { fail Handshake(status: 101) }
         eq := FindUnquoted(part, 0, ByteEquals)
-        if eq < 0 {
-            fail Handshake(status: 101)
-        }
+        if eq < 0 { fail Handshake(status: 101) }
         pname := TrimOws(part[0..eq])
         has_val := eq < part.Len()
         pval := if has_val { TrimOws(part[eq + 1..]) } else { part[0..0] }
         if SameBytes(pname, ParamServerNoCtx.AsBytes()) {
-            if seen_snc || has_val {
-                fail Handshake(status: 101)
-            }
+            if seen_snc || has_val { fail Handshake(status: 101) }
             seen_snc = true
         } else if SameBytes(pname, ParamClientNoCtx.AsBytes()) {
-            if seen_cnc || has_val {
-                fail Handshake(status: 101)
-            }
+            if seen_cnc || has_val { fail Handshake(status: 101) }
             seen_cnc = true
         } else if SameBytes(pname, ParamServerMaxWin.AsBytes()) {
-            if seen_smw || !has_val || ParseWindowBits(pval) < 0 {
-                fail Handshake(status: 101)
-            }
+            if seen_smw || !has_val || ParseWindowBits(pval) < 0 { fail Handshake(status: 101) }
             seen_smw = true
         } else {
             // client_max_window_bits was not offered; unknown params refused.
             fail Handshake(status: 101)
         }
     }
-    if !seen_snc {
-        fail Handshake(status: 101)
-    }
+    if !seen_snc { fail Handshake(status: 101) }
     return true
 }
 
@@ -316,9 +248,7 @@ const SliceOutPort = core.WritePortMut[SliceOut].New(SliceOutWrite, SliceOutFlus
 
 SliceOutWrite(s: mut SliceOut, io: Io, b: []u8): WriteError!void {
     _ = io
-    if b.Len() > s.dst.Len() - s.n {
-        fail WriteError
-    }
+    if b.Len() > s.dst.Len() - s.n { fail WriteError }
     (mut s.dst[s.n..s.n + b.Len()]).CopyFrom(b)
     s.n += b.Len()
 }
@@ -364,9 +294,7 @@ DeflateMessage(a: &Arena, io: Io, data: []u8): OutOfMemory![]u8 from a {
 //     empty non-final stored block (RFC 7692 7.2.3.4).
 ValidDeflateEnd(payload: []u8, offset: int): bool {
     plen := payload.Len()
-    if offset == plen + DeflateSyncTailLen || offset == plen {
-        return true
-    }
+    if offset == plen + DeflateSyncTailLen || offset == plen { return true }
     return plen > 0 && offset == plen - 1 && payload[plen - 1] == 0
 }
 
@@ -437,9 +365,7 @@ DeliverPayload(
     compressed: bool,
     limit: int,
 ): Error!?[]u8 from a {
-    if compressed {
-        return try InflateMessage(h, a, raw_bytes, limit)
-    }
+    if compressed { return try InflateMessage(h, a, raw_bytes, limit) }
     buf := a.Slice[u8](raw_bytes.Len()) else return none
     buf.CopyFrom(raw_bytes)
     return some(buf[..])

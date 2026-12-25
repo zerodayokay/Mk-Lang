@@ -11,9 +11,7 @@ import std.raw
 /// Triggers ID3D12Device5::RemoveDevice on this device, for device-loss tests:
 /// the next question whether work is done finds the loss.
 export Device.SimulateRemoval(mut self) {
-    if Target.os != Os.Windows || raw.IsNull(self.dev) {
-        return
-    }
+    if Target.os != Os.Windows || raw.IsNull(self.dev) { return }
     unsafe "QueryInterface for ID3D12Device5 on live ID3D12Device" {
         // A software adapter goes on with its work after the removal, in memory
         // that Close frees. Without an event the call returns when it is done.

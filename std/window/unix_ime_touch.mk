@@ -14,9 +14,7 @@ import std.sys
 
 // CStringBytes returns a []u8 slice over a NUL-terminated C string.
 CStringLen(p: *u8): int {
-    if raw.IsNull(p) {
-        return 0
-    }
+    if raw.IsNull(p) { return 0 }
     var n := 0
     unsafe "caller passes a NUL-terminated C string" {
         for raw.Read(raw.Offset(p, n)) != 0 {
@@ -45,18 +43,12 @@ DanglingBytes(): *u8 {
 }
 
 CopyValidUtf8ToHeap(h: &Heap, src_p: *u8, n: int): (ptr: *u8, len: int, ok: bool) {
-    if n <= 0 || raw.IsNull(src_p) {
-        return (ptr: DanglingBytes(), len: 0, ok: true)
-    }
+    if n <= 0 || raw.IsNull(src_p) { return (ptr: DanglingBytes(), len: 0, ok: true) }
     unsafe "src_p has at least n readable bytes owned on the window thread" {
         raw_s := raw.Slice(src_p, n)
-        if !IsValidUtf8Slice(raw_s) {
-            return (ptr: DanglingBytes(), len: 0, ok: true)
-        }
+        if !IsValidUtf8Slice(raw_s) { return (ptr: DanglingBytes(), len: 0, ok: true) }
         out_p := h.Alloc().Bytes(n, 1)
-        if raw.IsNull(out_p) {
-            return (ptr: DanglingBytes(), len: 0, ok: false)
-        }
+        if raw.IsNull(out_p) { return (ptr: DanglingBytes(), len: 0, ok: false) }
         dst := raw.SliceMut(out_p, n)
         for i in 0..n {
             dst[i] = raw_s[i]
@@ -67,9 +59,7 @@ CopyValidUtf8ToHeap(h: &Heap, src_p: *u8, n: int): (ptr: *u8, len: int, ok: bool
 
 // ExecuteUnixRpc runs clipboard and monitor RPCs on the Linux/macOS window thread.
 ExecuteUnixRpc(r: *WindowRec, p: *RpcPacket) {
-    if !UnixWindowTarget() {
-        return
-    }
+    if !UnixWindowTarget() { return }
     unsafe "r and p are live on the Unix window thread" {
         w := (*r).native_handle.Load(atomic.Acquire)
         if w == 0 {
@@ -168,9 +158,7 @@ ExecuteUnixRpc(r: *WindowRec, p: *RpcPacket) {
 // UnixInitWindowImeTouch attaches Wayland, X11 or Cocoa IME and touch hooks to w.
 UnixInitWindowImeTouch(r: *WindowRec, w: uint) {
     if Target.os == core.Os.Linux {
-        if WlTryInitWindow(r, w) {
-            return
-        }
+        if WlTryInitWindow(r, w) { return }
         X11TryInitWindow(r, w)
         return
     }

@@ -11,47 +11,29 @@ import std.raw
 // One value round trip over every operation that takes any T.
 RoundTrip[T: Plain + Eq](a: T, b: T): bool {
     x := Atomic[T].New(a)
-    if !x.Load(Relaxed).Eq(&a) || !x.Load(Acquire).Eq(&a) || !x.Load(SeqCst).Eq(&a) {
-        return false
-    }
+    if !x.Load(Relaxed).Eq(&a) || !x.Load(Acquire).Eq(&a) || !x.Load(SeqCst).Eq(&a) { return false }
     x.Store(b, Relaxed)
-    if !x.Load(SeqCst).Eq(&b) {
-        return false
-    }
+    if !x.Load(SeqCst).Eq(&b) { return false }
     x.Store(a, Release)
     x.Store(b, SeqCst)
     if !x.Swap(a, Relaxed).Eq(&b) || !x.Swap(b, Acquire).Eq(&a) || !x.Swap(a, Release).Eq(&b) {
         return false
     }
-    if !x.Swap(b, AcqRel).Eq(&a) || !x.Swap(a, SeqCst).Eq(&b) {
-        return false
-    }
+    if !x.Swap(b, AcqRel).Eq(&a) || !x.Swap(a, SeqCst).Eq(&b) { return false }
     // The word holds a. A failing exchange writes nothing and returns it.
     var r := x.CompareExchange(b, b, SeqCst, Relaxed)
-    if r.ok || !r.value.Eq(&a) || !x.Load(Relaxed).Eq(&a) {
-        return false
-    }
+    if r.ok || !r.value.Eq(&a) || !x.Load(Relaxed).Eq(&a) { return false }
     r = x.CompareExchange(a, b, AcqRel, Acquire)
-    if !r.ok || !r.value.Eq(&a) || !x.Load(Relaxed).Eq(&b) {
-        return false
-    }
+    if !r.ok || !r.value.Eq(&a) || !x.Load(Relaxed).Eq(&b) { return false }
     r = x.CompareExchange(b, a, Release, Relaxed)
-    if !r.ok || !r.value.Eq(&b) {
-        return false
-    }
+    if !r.ok || !r.value.Eq(&b) { return false }
     r = x.CompareExchange(a, b, Relaxed, SeqCst)
-    if !r.ok || !r.value.Eq(&a) {
-        return false
-    }
+    if !r.ok || !r.value.Eq(&a) { return false }
     // A weak exchange may fail spuriously, so it is retried.
     for {
         w := x.CompareExchangeWeak(b, a, Acquire, Relaxed)
-        if w.ok {
-            break
-        }
-        if !w.value.Eq(&b) {
-            return false
-        }
+        if w.ok { break }
+        if !w.value.Eq(&b) { return false }
     }
     return x.Load(Acquire).Eq(&a)
 }
@@ -77,29 +59,17 @@ test "AtomicT every integer width and a pointer round trip" {
 // Eq).
 RoundTripPtr(a: *u8, b: *u8): bool {
     x := Atomic[*u8].New(a)
-    if !raw.Same(x.Load(Acquire), a) {
-        return false
-    }
+    if !raw.Same(x.Load(Acquire), a) { return false }
     x.Store(b, Release)
-    if !raw.Same(x.Swap(a, AcqRel), b) {
-        return false
-    }
+    if !raw.Same(x.Swap(a, AcqRel), b) { return false }
     var r := x.CompareExchange(b, b, SeqCst, Acquire)
-    if r.ok || !raw.Same(r.value, a) {
-        return false
-    }
+    if r.ok || !raw.Same(r.value, a) { return false }
     r = x.CompareExchange(a, b, AcqRel, Relaxed)
-    if !r.ok || !raw.Same(r.value, a) {
-        return false
-    }
+    if !r.ok || !raw.Same(r.value, a) { return false }
     for {
         w := x.CompareExchangeWeak(b, a, Release, Relaxed)
-        if w.ok {
-            break
-        }
-        if !raw.Same(w.value, b) {
-            return false
-        }
+        if w.ok { break }
+        if !raw.Same(w.value, b) { return false }
     }
     return raw.Same(x.Load(SeqCst), a)
 }
@@ -170,9 +140,7 @@ AtCount(io: Io, n: &Atomic[i64], m: &Atomic[i64], h: &Atomic[u16], bits: &Atomic
         var old := h.Load(Relaxed)
         for {
             r := h.CompareExchangeWeak(old, old +% 1, AcqRel, Relaxed)
-            if r.ok {
-                break
-            }
+            if r.ok { break }
             old = r.value
         }
         if i % 97 == 0 {

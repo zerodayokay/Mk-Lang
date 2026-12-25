@@ -68,9 +68,7 @@ TsFill(buf: mut []u8, kind: int, seed: u64) {
 
 // TsAt is an offset or none as an int, -1 for none.
 TsAt(x: ?int): int {
-    if k := x {
-        return k
-    }
+    if k := x { return k }
     return -1
 }
 

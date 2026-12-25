@@ -56,9 +56,7 @@ export struct PassReplaySpec {
 
 /// Resolves RTV resource pointer, CPU descriptor pointer, and swapchain flag from a view handle.
 export ViewRtvInfo(nh: u64): (res_ptr: u64, rtv_ptr: u64, is_swapchain: bool) {
-    if Target.os != Os.Windows || nh == 0 {
-        return (res_ptr: 0, rtv_ptr: 0, is_swapchain: false)
-    }
+    if Target.os != Os.Windows || nh == 0 { return (res_ptr: 0, rtv_ptr: 0, is_swapchain: false) }
     unsafe "nh is a live DxView handle" {
         vp := raw.FromAddr[DxView](Trunc[uint](nh))
         res := if (*vp).is_swapchain { (*vp).swap_res } else { (*vp).tex_res }
@@ -72,9 +70,7 @@ export ViewRtvInfo(nh: u64): (res_ptr: u64, rtv_ptr: u64, is_swapchain: bool) {
 
 /// Resolves DSV CPU descriptor pointer (normal or read-only) from a view handle.
 export ViewDsvInfo(nh: u64, read_only: bool): u64 {
-    if Target.os != Os.Windows || nh == 0 {
-        return 0
-    }
+    if Target.os != Os.Windows || nh == 0 { return 0 }
     unsafe "nh is a live DxView handle" {
         vp := raw.FromAddr[DxView](Trunc[uint](nh))
         return if read_only { (*vp).dsv_ro_ptr } else { (*vp).dsv_rw_ptr }
@@ -83,9 +79,7 @@ export ViewDsvInfo(nh: u64, read_only: bool): u64 {
 
 /// Resolves the underlying ID3D12Resource pointer from a DxTexture handle.
 export TexResPtr(nh: u64): u64 {
-    if Target.os != Os.Windows || nh == 0 {
-        return 0
-    }
+    if Target.os != Os.Windows || nh == 0 { return 0 }
     unsafe "nh is a live DxTexture handle" {
         tp := raw.FromAddr[DxTexture](Trunc[uint](nh))
         return Trunc[u64](raw.Addr((*tp).res))
@@ -120,9 +114,7 @@ ReplayBeginPass(
     cmd: *d3d12.ID3D12GraphicsCommandList,
     ps: &PassReplaySpec,
 ) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     var rtvs: [8]d3d12.D3d12CpuDescriptorHandle = [Zero[d3d12.D3d12CpuDescriptorHandle](); 8]
     for ci in 0..ps.color_count {
         c := &ps.colors[ci]
@@ -203,9 +195,7 @@ ReplayEndPass(
     ps: &PassReplaySpec,
     skip_pass_barrier: bool,
 ) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     for ci in 0..ps.color_count {
         c := &ps.colors[ci]
         if c.has_resolve && c.res_ptr != 0 && c.resolve_res_ptr != 0 {
@@ -265,9 +255,7 @@ ReplayEndPass(
 }
 
 ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "all slices inside ReplayArgs are live for the duration of MkSystemRun" {
         chunks := raw.Slice((*p).chunks_ptr, (*p).chunk_count)
         barriers := if (*p).barrier_count > 0 {
@@ -301,9 +289,7 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                 w0 := words[wi]
                 op := HdrOp(w0)
                 wcnt := HdrWords(w0)
-                if wcnt <= 0 {
-                    break
-                }
+                if wcnt <= 0 { break }
                 if op == StreamOpBarrierRef {
                     bstart := Cast[int](HdrArg(w0))
                     bcnt := Cast[int](Lo32(words[wi + 1]))
@@ -703,9 +689,7 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                     s_3d := (*stp).depth > 1
                     d_3d := (*dtp).depth > 1
                     for plane in 0..2 {
-                        if (pmask & Trunc[u16](1 << plane)) == 0 {
-                            continue
-                        }
+                        if (pmask & Trunc[u16](1 << plane)) == 0 { continue }
                         for li in 0..layer_count {
                             ssub := if s_3d {
                                 Cast[windows.Uint](smip)
@@ -787,9 +771,7 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
 }
 
 ReplaySys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live ReplayArgs" {
         p := raw.PtrCast[u8, ReplayArgs](arg)
         d := (*p).dev
@@ -845,9 +827,7 @@ export Device.ReplayAndSubmit(
     skip_pass_barrier: bool,
     serial: u64,
 ): Error!void {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
+    if Target.os != Os.Windows { fail Unsupported }
     if self.lost {
         fail DxFail(kind: self.loss_reason, code: 0, call: CallExecuteCommandLists, at: -1)
     }
@@ -871,9 +851,7 @@ export Device.ReplayAndSubmit(
     SysRun(mut args, ReplaySys)
     self.RecordCommandSubmission(alloc_idx, serial, args.step == 2, args.hr >= 0)
     has_dbg_err := self.DrainInfoQueue()
-    if args.hr < 0 {
-        fail MapHrError(self, args.hr, CallExecuteCommandLists)
-    }
+    if args.hr < 0 { fail MapHrError(self, args.hr, CallExecuteCommandLists) }
     if has_dbg_err {
         fail DxFail(kind: ErrKind.DebugLayer, code: 0, call: CallExecuteCommandLists, at: -1)
     }

@@ -37,9 +37,7 @@ const MaxScale: int = 18
 /// Makes coefficient times 10 to the power -scale. Fails with InvalidScale
 /// outside 0 through 18. O(1), allocates nothing.
 export New(coefficient: i64, scale: int): InvalidScale!Decimal {
-    if scale < 0 || scale > MaxScale {
-        fail InvalidScale(scale)
-    }
+    if scale < 0 || scale > MaxScale { fail InvalidScale(scale) }
     return Decimal(coefficient, scale)
 }
 
@@ -64,9 +62,7 @@ Pow10(n: int): i64 {
 
 Product(x: i64, y: i64): Overflow!i64 {
     r := math.MulOverflow(x, y)
-    if r.overflow {
-        fail Overflow
-    }
+    if r.overflow { fail Overflow }
     return r.value
 }
 
@@ -74,12 +70,8 @@ Product(x: i64, y: i64): Overflow!i64 {
 /// Fails with InvalidScale outside 0 through 18, Overflow on growth past
 /// i64, or Inexact on loss in Exact mode. O(1), allocates nothing.
 export Decimal.Rescale(self, scale: int, mode: Rounding): InvalidScale|Overflow|Inexact!Decimal {
-    if scale < 0 || scale > MaxScale {
-        fail InvalidScale(scale)
-    }
-    if scale == self.scale {
-        return self
-    }
+    if scale < 0 || scale > MaxScale { fail InvalidScale(scale) }
+    if scale == self.scale { return self }
     if scale > self.scale {
         return Decimal(coefficient: try Product(self.coefficient, Pow10(scale - self.scale)), scale)
     }
@@ -87,9 +79,7 @@ export Decimal.Rescale(self, scale: int, mode: Rounding): InvalidScale|Overflow|
     var coefficient := self.coefficient / factor
     rem := self.coefficient % factor
     if rem != 0 {
-        if mode == Rounding.Exact {
-            fail Inexact
-        }
+        if mode == Rounding.Exact { fail Inexact }
         // Only the remainder is negated. Its magnitude is less than 10^18.
         magnitude := if rem < 0 { -rem } else { rem }
         tie_up := mode == Rounding.HalfAway || coefficient % 2 != 0
@@ -116,17 +106,13 @@ export Decimal.Sub(self, other: Decimal): Overflow!Decimal {
 /// above 18, then Overflow if the coefficient does not fit. O(1), allocates nothing.
 export Decimal.Mul(self, other: Decimal): InvalidScale|Overflow!Decimal {
     scale := self.scale + other.scale
-    if scale > MaxScale {
-        fail InvalidScale(scale)
-    }
+    if scale > MaxScale { fail InvalidScale(scale) }
     return Decimal(coefficient: try Product(self.coefficient, other.coefficient), scale)
 }
 
 Sum(x: i64, y: i64, subtract: bool): Overflow!i64 {
     r := if subtract { math.SubOverflow(x, y) } else { math.AddOverflow(x, y) }
-    if r.overflow {
-        fail Overflow
-    }
+    if r.overflow { fail Overflow }
     return r.value
 }
 
@@ -167,9 +153,7 @@ Join(whole: i64, rem: i64, factor: i64, scale: int): Overflow!Decimal {
 // equal to y leaves just the sign of the remainder to decide the order.
 CompareParts(x: i64, factor: i64, y: i64): int {
     whole := x / factor
-    if whole != y {
-        return if whole < y { -1 } else { 1 }
-    }
+    if whole != y { return if whole < y { -1 } else { 1 } }
     rem := x % factor
     return if rem < 0 { -1 } else if rem > 0 { 1 } else { 0 }
 }

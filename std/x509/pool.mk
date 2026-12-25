@@ -95,9 +95,7 @@ export SystemRoots(a: &Arena, io: Io): Error!Pool from a {
     if Target.os == core.Os.Windows {
         return Pool(certs: List[Certificate].New(a).Done()[..], system: true)
     }
-    if Target.os != core.Os.Linux && Target.os != core.Os.Macos {
-        fail Unsupported
-    }
+    if Target.os != core.Os.Linux && Target.os != core.Os.Macos { fail Unsupported }
     var out := List[Certificate].New(a)
     file := try EnvOf(a, io, "SSL_CERT_FILE")
     dirs := try EnvOf(a, io, "SSL_CERT_DIR")
@@ -110,9 +108,7 @@ export SystemRoots(a: &Arena, io: Io): Error!Pool from a {
         _ = try AddFile(a, io, file, mut out)
     } else {
         for f in BundleFiles {
-            if try AddFile(a, io, f, mut out) {
-                break
-            }
+            if try AddFile(a, io, f, mut out) { break }
         }
     }
     if dirs.Len() > 0 {
@@ -196,9 +192,7 @@ ReadCapped(a: &Arena, io: Io, p: str, limit: i64): Canceled|OutOfMemory!?[]u8 fr
         _ = try Skip(e)
         return none
     }
-    if size < 0 || size > limit {
-        return none
-    }
+    if size < 0 || size > limit { return none }
     var room := size + 1
     if room < 4096 {
         room = 4096
@@ -210,9 +204,7 @@ ReadCapped(a: &Arena, io: Io, p: str, limit: i64): Canceled|OutOfMemory!?[]u8 fr
     var got := 0
     for {
         if got == buf.Len() {
-            if i64(got) > limit {
-                return none
-            }
+            if i64(got) > limit { return none }
             var more := i64(got) * 2
             if more > limit + 1 {
                 more = limit + 1
@@ -225,14 +217,10 @@ ReadCapped(a: &Arena, io: Io, p: str, limit: i64): Canceled|OutOfMemory!?[]u8 fr
             _ = try Skip(e)
             return none
         }
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         got += k
     }
-    if i64(got) > limit {
-        return none
-    }
+    if i64(got) > limit { return none }
     return some(buf[0..got])
 }
 
@@ -270,18 +258,14 @@ Ascii(a: &Arena, raw: []u8): OutOfMemory!str from a, raw {
 // that cannot be listed to its end adds nothing, as Go skips it. The
 // names and paths live in a sub-arena freed on return.
 AddDir(a: &Arena into out, io: Io, d: str, out: mut List[Certificate]): Canceled|OutOfMemory!void {
-    if d.Len() == 0 {
-        return
-    }
+    if d.Len() == 0 { return }
     var scratch := try a.Sub()
     defer scratch.Free()
     got := try ListDir(&scratch, io, d)
     names := got else return
     for name in names {
         p := try scratch.Fmt("{d}/{name}", (d, name))
-        if try SameDirLink(&scratch, io, p) {
-            continue
-        }
+        if try SameDirLink(&scratch, io, p) { continue }
         _ = try AddFile(a, io, p, out)
     }
 }
@@ -313,9 +297,7 @@ ListDir(a: &Arena, io: Io, d: str): Canceled|OutOfMemory!?[]str from a {
             }
         }
         entry := got else break
-        if entry.is_dir {
-            continue
-        }
+        if entry.is_dir { continue }
         name := entry.name.Str() else continue
         try list.Push(name)
     }
@@ -353,9 +335,7 @@ SameDirLink(a: &Arena, io: Io, p: str): Canceled|OutOfMemory!bool {
 // EnvOf is the process's environment variable name copied into a, "" when
 // it is unset or io is simulated, as std.time reads TZ.
 EnvOf(a: &Arena, io: Io, name: str): OutOfMemory!str from a {
-    if Simulated(io) {
-        return ""
-    }
+    if Simulated(io) { return "" }
     sys := core.NewSystem(rt.Args(), rt.NativeIo(), a, rt.ProcessHeap(), rt.Proc())
     v := sys.Env(name) else return ""
     return try a.Dup(v)

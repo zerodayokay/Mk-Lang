@@ -108,9 +108,7 @@ BuildNameSlots(): [128]u8 {
     var slots: [128]u8 = [0; 128]
     for i in 0..StaticLen {
         name := StaticTable[i].name
-        if i > 0 && StaticTable[i - 1].name == name {
-            continue
-        }
+        if i > 0 && StaticTable[i - 1].name == name { continue }
         h := NameHash(name.AsBytes())
         if slots[h] != 0 {
             Panic("hpack_static.mk: two static names share a NameSlots slot")
@@ -129,18 +127,14 @@ const NameSlots: [128]u8 = BuildNameSlots()
 // value): one probe, one name comparison, at most 7 value comparisons;
 // allocates nothing.
 StaticFind(name: []u8, value: []u8): (index: int, exact: bool) {
-    if name.Len() == 0 {
-        return (index: 0, exact: false)
-    }
+    if name.Len() == 0 { return (index: 0, exact: false) }
     first := int(NameSlots[NameHash(name)])
     if first == 0 || !BytesEq(StaticTable[first - 1].name.AsBytes(), name) {
         return (index: 0, exact: false)
     }
     var i := first
     for i <= StaticLen && BytesEq(StaticTable[i - 1].name.AsBytes(), name) {
-        if BytesEq(StaticTable[i - 1].value.AsBytes(), value) {
-            return (index: i, exact: true)
-        }
+        if BytesEq(StaticTable[i - 1].value.AsBytes(), value) { return (index: i, exact: true) }
         i += 1
     }
     return (index: first, exact: false)
@@ -163,12 +157,8 @@ const FirstIndex: [62]u8 = BuildFirstIndex()
 // StaticNameIndex is the first static index whose name is name, or 0. O(name):
 // one probe, one comparison; allocates nothing.
 StaticNameIndex(name: []u8): int {
-    if name.Len() == 0 {
-        return 0
-    }
+    if name.Len() == 0 { return 0 }
     first := int(NameSlots[NameHash(name)])
-    if first == 0 || !BytesEq(StaticTable[first - 1].name.AsBytes(), name) {
-        return 0
-    }
+    if first == 0 || !BytesEq(StaticTable[first - 1].name.AsBytes(), name) { return 0 }
     return first
 }

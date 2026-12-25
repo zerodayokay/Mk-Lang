@@ -95,9 +95,7 @@ Token.Unlink(mut self, p: int) {
 // Pop removes and returns the oldest queued party, or -1 when empty.
 Token.Pop(mut self): int {
     h := self.q_head
-    if h < 0 {
-        return -1
-    }
+    if h < 0 { return -1 }
     self.Unlink(h)
     return h
 }
@@ -119,12 +117,8 @@ export Token.Enter(mut self, p: int): bool {
         self.leader = p
         return true
     }
-    if cur == StateLeader {
-        return true
-    }
-    if cur == StateQueued {
-        return false
-    }
+    if cur == StateLeader { return true }
+    if cur == StateQueued { return false }
     tail := self.q_tail
     s[p].state = StateQueued
     s[p].prev = tail
@@ -154,14 +148,10 @@ export Token.Leave(mut self, p: int): int {
     }
     if cur == StateQueued {
         self.Unlink(p)
-        if !self.reading {
-            return self.Pop()
-        }
+        if !self.reading { return self.Pop() }
         return -1
     }
-    if !self.reading {
-        return self.Pop()
-    }
+    if !self.reading { return self.Pop() }
     return -1
 }
 

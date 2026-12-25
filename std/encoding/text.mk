@@ -135,9 +135,7 @@ export Lookup(label: str): UnknownLabel|Unsupported!Encoding {
     for hi > lo && IsSpace(b[hi - 1]) {
         hi -= 1
     }
-    if hi - lo > LongestLabel {
-        fail UnknownLabel
-    }
+    if hi - lo > LongestLabel { fail UnknownLabel }
     var key: [LongestLabel]u8 = [0; LongestLabel]
     for i in lo..hi {
         c := b[i]
@@ -156,9 +154,7 @@ export Lookup(label: str): UnknownLabel|Unsupported!Encoding {
             r = mid
         } else {
             id := LabelIds[mid]
-            if id == IdUnsupported {
-                fail Unsupported
-            }
+            if id == IdUnsupported { fail Unsupported }
             return ById[int(id)]
         }
     }
@@ -169,9 +165,7 @@ export Lookup(label: str): UnknownLabel|Unsupported!Encoding {
 /// "windows-1252", "ISO-8859-2", "Shift_JIS"; a Codec's name for an
 /// encoding Encoding.Of made. O(1); allocates nothing.
 export Encoding.Name(self): str {
-    if self.id == IdMulti {
-        return self.codec.name()
-    }
+    if self.id == IdMulti { return self.codec.name() }
     return Names[int(self.id)]
 }
 
@@ -219,13 +213,9 @@ Utf8Step(b: []u8, i: int, last: bool): Step {
     n := b.Len()
     var k := 1
     for k <= need {
-        if i + k >= n {
-            return if last { (c: Bad, n: k) } else { (c: 0, n: 0) }
-        }
+        if i + k >= n { return if last { (c: Bad, n: k) } else { (c: 0, n: 0) } }
         x := b[i + k]
-        if x < lower || x > upper {
-            return (c: Bad, n: k)
-        }
+        if x < lower || x > upper { return (c: Bad, n: k) }
         lower = 0x80
         upper = 0xBF
         c = (c << 6) | u32(x & 0x3F)
@@ -247,37 +237,21 @@ Unit16(b: []u8, i: int, be: bool): u32 {
 // or an odd byte (or both) is one malformed unit.
 Utf16Step(b: []u8, i: int, last: bool, be: bool): Step {
     rem := b.Len() - i
-    if rem < 2 {
-        return if last { (c: Bad, n: rem) } else { (c: 0, n: 0) }
-    }
+    if rem < 2 { return if last { (c: Bad, n: rem) } else { (c: 0, n: 0) } }
     u := Unit16(b, i, be)
-    if u < 0xD800 || u > 0xDFFF {
-        return (c: u, n: 2)
-    }
-    if u >= 0xDC00 {
-        return (c: Bad, n: 2)
-    }
-    if rem < 4 {
-        return if last { (c: Bad, n: rem) } else { (c: 0, n: 0) }
-    }
+    if u < 0xD800 || u > 0xDFFF { return (c: u, n: 2) }
+    if u >= 0xDC00 { return (c: Bad, n: 2) }
+    if rem < 4 { return if last { (c: Bad, n: rem) } else { (c: 0, n: 0) } }
     v := Unit16(b, i + 2, be)
-    if v < 0xDC00 || v > 0xDFFF {
-        return (c: Bad, n: 2)
-    }
+    if v < 0xDC00 || v > 0xDFFF { return (c: Bad, n: 2) }
     return (c: 0x10000 + ((u - 0xD800) << 10) + (v - 0xDC00), n: 4)
 }
 
 // Utf8Len is the length of scalar c in UTF-8; Bad is U+FFFD's three bytes.
 Utf8Len(c: u32): int {
-    if c < 0x80 {
-        return 1
-    }
-    if c < 0x800 {
-        return 2
-    }
-    if c < 0x10000 || c == Bad {
-        return 3
-    }
+    if c < 0x80 { return 1 }
+    if c < 0x800 { return 2 }
+    if c < 0x10000 || c == Bad { return 3 }
     return 4
 }
 
@@ -339,9 +313,7 @@ Run(
     write: bool,
     strict: bool,
 ): Pass {
-    if e.id == IdMulti {
-        return MultiRun(e.codec, b, stop, last, state, out, write, strict)
-    }
+    if e.id == IdMulti { return MultiRun(e.codec, b, stop, last, state, out, write, strict) }
     r := e.run(e.table(), b, stop, last, out, write, strict)
     return (read: r.read, wrote: r.wrote, bad: r.bad, state)
 }
@@ -491,9 +463,7 @@ export Encoding.DecodeKeepBom(self, a: &Arena, bytes: []u8): OutOfMemory!str fro
 /// BadInput at 0. O(n); allocates the text's length in a, nothing on error.
 export Encoding.DecodeStrict(self, a: &Arena, bytes: []u8): BadInput|OutOfMemory!str from a {
     if self.id == IdReplacement {
-        if bytes.Len() > 0 {
-            fail BadInput(offset: 0)
-        }
+        if bytes.Len() > 0 { fail BadInput(offset: 0) }
         return ""
     }
     bom := Bom(self)
@@ -504,9 +474,7 @@ export Encoding.DecodeStrict(self, a: &Arena, bytes: []u8): BadInput|OutOfMemory
     b := bytes[skip..]
     var none0: [1]u8 = [0; 1]
     count := Run(self, b, b.Len(), true, 0, mut none0[0..0], false, true)
-    if count.bad >= 0 {
-        fail BadInput(offset: skip + count.bad)
-    }
+    if count.bad >= 0 { fail BadInput(offset: skip + count.bad) }
     out := try a.Slice[u8](count.wrote)
     if Bytewise(self) && count.wrote == b.Len() {
         // Every unit was one byte or a well-formed UTF-8 sequence written
@@ -627,12 +595,8 @@ Decoder.Emit(mut self, p: &DecodeChunk, chunk: []u8, last: bool, dst: mut []u8):
 // ScalarAt is the scalar of valid UTF-8 b at i and its length.
 ScalarAt(b: []u8, i: int): Step {
     lead := u32(b[i])
-    if lead < 0x80 {
-        return (c: lead, n: 1)
-    }
-    if lead < 0xE0 {
-        return (c: ((lead & 0x1F) << 6) | (u32(b[i + 1]) & 0x3F), n: 2)
-    }
+    if lead < 0x80 { return (c: lead, n: 1) }
+    if lead < 0xE0 { return (c: ((lead & 0x1F) << 6) | (u32(b[i + 1]) & 0x3F), n: 2) }
     if lead < 0xF0 {
         return (
             c: ((lead & 0x0F) << 12) | ((u32(b[i + 1]) & 0x3F) << 6) | (u32(b[i + 2]) & 0x3F),
@@ -675,17 +639,13 @@ PutUtf8(rev: []u32, b: []u8, out: mut []u8, write: bool): int {
 }
 
 PutUtf16Le(rev: []u32, b: []u8, out: mut []u8, write: bool): int {
-    if !write {
-        return 2 * Utf16Units(b)
-    }
+    if !write { return 2 * Utf16Units(b) }
     Utf16Write(b, out, false)
     return out.Len()
 }
 
 PutUtf16Be(rev: []u32, b: []u8, out: mut []u8, write: bool): int {
-    if !write {
-        return 2 * Utf16Units(b)
-    }
+    if !write { return 2 * Utf16Units(b) }
     Utf16Write(b, out, true)
     return out.Len()
 }
@@ -719,9 +679,7 @@ PutUserDefined(rev: []u32, b: []u8, out: mut []u8, write: bool): int {
     var o := 0
     for i < n {
         sc := ScalarAt(b, i)
-        if sc.c >= 0x80 && (sc.c < 0xF780 || sc.c > 0xF7FF) {
-            return -1 - i
-        }
+        if sc.c >= 0x80 && (sc.c < 0xF780 || sc.c > 0xF7FF) { return -1 - i }
         if write {
             out[o] = Trunc[u8](if sc.c >= 0x80 { sc.c - 0xF700 } else { sc.c })
         }
@@ -745,25 +703,19 @@ PutNone(rev: []u32, b: []u8, out: mut []u8, write: bool): int {
 /// index has m entries (std.encoding.cjk's); allocates the result's length
 /// in a, nothing on error.
 export Encoding.Encode(self, a: &Arena, s: str): BadInput|Unsupported|OutOfMemory![]u8 from a {
-    if self.id == IdReplacement {
-        fail Unsupported
-    }
+    if self.id == IdReplacement { fail Unsupported }
     b := s.AsBytes()
     var none0: [1]u8 = [0; 1]
     if self.id == IdMulti {
         m := MultiPut(self.codec, b, mut none0[0..0], false)
-        if m < 0 {
-            fail BadInput(offset: -1 - m)
-        }
+        if m < 0 { fail BadInput(offset: -1 - m) }
         mout := try a.Slice[u8](m)
         _ = MultiPut(self.codec, b, mut mout[..], true)
         return mout[..]
     }
     rev := self.back()
     n := self.put(rev, b, mut none0[0..0], false)
-    if n < 0 {
-        fail BadInput(offset: -1 - n)
-    }
+    if n < 0 { fail BadInput(offset: -1 - n) }
     out := try a.Slice[u8](n)
     _ = self.put(rev, b, mut out[..], true)
     return out[..]

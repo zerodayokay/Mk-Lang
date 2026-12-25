@@ -226,9 +226,7 @@ BAllocIn(a: &Arena): ?mut []u8 {
 // take. Nothing has been decoded while it is missing, so OutOfMemory is
 // the only error the state can hold then, and taking the buffer clears it.
 BTakeIn(s: mut BState) {
-    if s.in_buf.IsSome() {
-        return
-    }
+    if s.in_buf.IsSome() { return }
     if b := BAllocIn(s.arena) {
         s.in_buf = some(b)
         s.bad = BBOk
@@ -264,9 +262,7 @@ NewBState(a: &Arena, window_limit: int): BState {
 
 BReadSlice(dec: mut BrotliDecoder, r: mut Reader, dst: mut []u8): Error!int {
     return dec.Read(r, dst) else {
-        if err := dec.Cause() {
-            fail err
-        }
+        if err := dec.Cause() { fail err }
         fail Truncated
     }
 }
@@ -277,9 +273,7 @@ BReadSlice(dec: mut BrotliDecoder, r: mut Reader, dst: mut []u8): Error!int {
 export Brotli(a: &Arena, data: []u8, limit: int): Error![]u8 from a {
     lim := Lim(limit)
     var dec := BrotliDecoder.New(a)
-    if err := dec.Cause() {
-        fail err
-    }
+    if err := dec.Cause() { fail err }
     var r := Reader.Of(data)
     cap := FirstCap(data.Len(), lim)
     var out := try a.Slice[u8](cap)
@@ -289,9 +283,7 @@ export Brotli(a: &Arena, data: []u8, limit: int): Error![]u8 from a {
             if n == lim {
                 var probe: [1]u8 = [0]
                 got := try BReadSlice(mut dec, mut r, mut probe)
-                if got > 0 {
-                    fail TooLarge
-                }
+                if got > 0 { fail TooLarge }
                 return out[0..n]
             }
             next_cap := if out.Len() <= lim / 2 { out.Len() * 2 } else { lim }
@@ -300,9 +292,7 @@ export Brotli(a: &Arena, data: []u8, limit: int): Error![]u8 from a {
             out = next
         }
         got := try BReadSlice(mut dec, mut r, mut out[n..out.Len()])
-        if got == 0 {
-            return out[0..n]
-        }
+        if got == 0 { return out[0..n] }
         n += got
     }
 }
@@ -341,16 +331,10 @@ export BrotliDecoder.Read(mut self, r: mut Reader, buf: mut []u8): Error|ReadErr
     if buf.Len() > 0 {
         BTakeIn(s)
     }
-    if err := BCause(&s) {
-        fail err
-    }
-    if buf.Len() == 0 {
-        return 0
-    }
+    if err := BCause(&s) { fail err }
+    if buf.Len() == 0 { return 0 }
     n := BrotliFill(s, r, buf) else e {
-        if err := BCause(&s) {
-            fail err
-        }
+        if err := BCause(&s) { fail err }
         fail e
     }
     return n
@@ -375,9 +359,7 @@ export const BrotliContent = Content(name: "br", wrap: BrotliReader)
 // BrotliReader wraps src with a lazy BrotliDecoder allocated in a.
 BrotliReader(a: &Arena, src: mut Reader, buf: mut []u8): OutOfMemory!Reader from a, src, buf {
     dec := BrotliDecoder.New(a)
-    if dec.Cause().IsSome() {
-        fail OutOfMemory
-    }
+    if dec.Cause().IsSome() { fail OutOfMemory }
     d := try a.Put(dec)
     return d.Reader(src, buf)
 }
@@ -415,12 +397,8 @@ BSetErr(s: mut BState, kind: int): ReadError {
 
 // BEnsureIn pulls one non-empty chunk into s.in_buf unless r hits EOF.
 BEnsureIn(s: mut BState, r: mut Reader): ReadError!bool {
-    if s.ip < s.ilen {
-        return true
-    }
-    if s.in_eof {
-        return false
-    }
+    if s.ip < s.ilen { return true }
+    if s.in_eof { return false }
     var got := 0
     if ib := mut s.in_buf {
         got = try r.Read(mut ib[..])
@@ -440,9 +418,7 @@ BEnsureIn(s: mut BState, r: mut Reader): ReadError!bool {
 // BFillMin pulls bytes into s.bb until s.nb >= want or EOF is reached.
 BFillMin(s: mut BState, r: mut Reader, want: int): ReadError!void {
     for s.nb < want && s.nb <= 56 {
-        if !try BEnsureIn(s, r) {
-            return
-        }
+        if !try BEnsureIn(s, r) { return }
         var byte_val: u8 = 0
         if ib := &s.in_buf {
             byte_val = ib[s.ip]
@@ -455,13 +431,9 @@ BFillMin(s: mut BState, r: mut Reader, want: int): ReadError!void {
 
 // BReadBits reads exactly n (0..24) bits into an int, failing Truncated at EOF.
 BReadBits(s: mut BState, r: mut Reader, n: int): ReadError!int {
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     try BFillMin(s, r, n)
-    if s.nb < n {
-        fail BSetErr(s, BBTruncated)
-    }
+    if s.nb < n { fail BSetErr(s, BBTruncated) }
     mask := (u64(1) << n) - 1
     v := Trunc[int](s.bb & mask)
     s.bb = s.bb >> n
@@ -474,9 +446,7 @@ BDropAlign(s: mut BState): ReadError!void {
     rem := s.nb & 7
     if rem > 0 {
         mask := (u64(1) << rem) - 1
-        if (s.bb & mask) != 0 {
-            fail BSetErr(s, BBCorrupt)
-        }
+        if (s.bb & mask) != 0 { fail BSetErr(s, BBCorrupt) }
         s.bb = s.bb >> rem
         s.nb -= rem
     }
@@ -490,9 +460,7 @@ BConsumeAlignedByte(s: mut BState, r: mut Reader): ReadError!u8 {
         s.nb -= 8
         return b
     }
-    if !try BEnsureIn(s, r) {
-        fail BSetErr(s, BBTruncated)
-    }
+    if !try BEnsureIn(s, r) { fail BSetErr(s, BBTruncated) }
     var b: u8 = 0
     if ib := &s.in_buf {
         b = ib[s.ip]
@@ -505,9 +473,7 @@ BConsumeAlignedByte(s: mut BState, r: mut Reader): ReadError!u8 {
 BReadVlc(s: mut BState, r: mut Reader): ReadError!int {
     if s.vlc_step == 0 {
         b0 := try BReadBits(s, r, 1)
-        if b0 == 0 {
-            return 1
-        }
+        if b0 == 0 { return 1 }
         s.vlc_step = 1
     }
     if s.vlc_step == 1 {
@@ -522,14 +488,10 @@ BReadVlc(s: mut BState, r: mut Reader): ReadError!int {
 // BrotliFill is the FilterPort fill function driving decompression into dst.
 BrotliFill(s: mut BState, r: mut Reader, dst: mut []u8): ReadError!int {
     BTakeIn(s)
-    if s.bad != BBOk {
-        fail ReadError
-    }
+    if s.bad != BBOk { fail ReadError }
     var dp := 0
     for {
-        if s.phase == BPDone {
-            return dp
-        }
+        if s.phase == BPDone { return dp }
         if s.phase == BPTailAlign {
             try BDropAlign(s)
             s.phase = BPDone
@@ -543,8 +505,6 @@ BrotliFill(s: mut BState, r: mut Reader, dst: mut []u8): ReadError!int {
         } else {
             dst_full = try BStepCommand(s, r, dst, mut dp)
         }
-        if dst_full {
-            return dp
-        }
+        if dst_full { return dp }
     }
 }

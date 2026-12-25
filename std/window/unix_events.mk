@@ -45,9 +45,7 @@ UnixOnFramebuffer(w: uint, width: i32, height: i32) {
     unsafe "the callback owns the live window and its record" {
         (x: px, y: py) := UnixPixelRatio(w)
         (*r).unix_pixel_scale = [px, py]
-        if (*r).minimized {
-            return
-        }
+        if (*r).minimized { return }
         (*r).width.Store(int(width), atomic.Release)
         (*r).height.Store(int(height), atomic.Release)
     }
@@ -60,9 +58,7 @@ UnixOnPosition(w: uint, x: i32, y: i32) {
 
 UnixOnScale(w: uint, x: f32, y: f32) {
     _ = y
-    if x <= 0.0 {
-        return
-    }
+    if x <= 0.0 { return }
     r := UnixCallbackRec(w)
     unsafe "the callback owns the live window and its record" {
         (x: px, y: py) := UnixPixelRatio(w)
@@ -126,9 +122,7 @@ UnixOnChar(w: uint, code: u32) {
 }
 
 UnixOnButton(w: uint, button: i32, action: i32, mods: i32) {
-    if button < 0 || button >= 5 {
-        return
-    }
+    if button < 0 || button >= 5 { return }
     r := UnixCallbackRec(w)
     b := ButtonFromCode(int(button))
     down := action != 0

@@ -70,14 +70,10 @@ export DomainToAscii(a: &Arena, domain: str, strict: bool): Error|OutOfMemory!st
         result = r else fail BadHost
     }
     // Step 7.
-    if result.Len() == 0 {
-        fail BadHost
-    }
+    if result.Len() == 0 { fail BadHost }
     // Step 8.
     for c in result.AsBytes() {
-        if IsClass(c, ForbiddenDomain) {
-            fail BadHost
-        }
+        if IsClass(c, ForbiddenDomain) { fail BadHost }
     }
     return result
 }
@@ -92,9 +88,7 @@ export DomainToUnicode(a: &Arena, domain: str): OutOfMemory!str from a {
     // Step 1.
     r := try Uts46(a, domain, false)
     // Step 2.
-    if !r.ok {
-        return try a.Dup(domain)
-    }
+    if !r.ok { return try a.Dup(domain) }
     // Step 3.
     return r.text
 }
@@ -105,9 +99,7 @@ Uts46ToAscii(a: &Arena, domain: str, strict: bool): OutOfMemory!?str from a {
     // Step 1: the processing; steps 2 and 3: each label with a non-ASCII
     // code point to "xn--" and its Punycode.
     p := try Uts46Labels(a, domain, strict)
-    if !p.ok {
-        return none
-    }
+    if !p.ok { return none }
     var out := Text.New(a)
     for i in 0..p.labels.Len() {
         label := p.labels[i]
@@ -126,15 +118,11 @@ Uts46ToAscii(a: &Arena, domain: str, strict: bool): OutOfMemory!?str from a {
         }
         // Step 4: VerifyDnsLength, each label 1 to 63 bytes, the root's
         // empty label included.
-        if strict && (n == 0 || n > 63) {
-            return none
-        }
+        if strict && (n == 0 || n > 63) { return none }
     }
     result := out.Str()
     // Step 4: the name 1 to 253 bytes.
-    if strict && (result.Len() == 0 || result.Len() > 253) {
-        return none
-    }
+    if strict && (result.Len() == 0 || result.Len() > 253) { return none }
     return some(try a.Dup(result))
 }
 
@@ -173,9 +161,7 @@ Uts46Labels(
     b := normal.AsBytes()
     var start := 0
     for k in 0..b.Len() + 1 {
-        if k < b.Len() && b[k] != b'.' {
-            continue
-        }
+        if k < b.Len() && b[k] != b'.' { continue }
         var label := normal[start..k]
         start = k + 1
         var punycode := false
@@ -216,20 +202,14 @@ Uts46Labels(
     bidi := IsBidiDomain(&labels)
     for i in 0..labels.Len() {
         label := labels[i]
-        if label.Len() == 0 {
-            continue
-        }
+        if label.Len() == 0 { continue }
         // Criterion 1: only a decoded label can be out of NFC (UTS 46
         // section 4.5).
         if decoded[i] {
             nfc := try text.Normalize(a, label, text.Form.Nfc)
-            if nfc != label {
-                return (labels, ok: false)
-            }
+            if nfc != label { return (labels, ok: false) }
         }
-        if !IsValidLabel(label, strict, bidi, scalars) {
-            return (labels, ok: false)
-        }
+        if !IsValidLabel(label, strict, bidi, scalars) { return (labels, ok: false) }
     }
     return (labels, ok: true)
 }
@@ -246,31 +226,21 @@ IsValidLabel(label: str, strict: bool, bidi: bool, scalars: mut []char): bool {
     first := u32(s[0])
     if strict {
         // Criteria 2 and 3: CheckHyphens.
-        if n >= 4 && u32(s[2]) == 0x2D && u32(s[3]) == 0x2D {
-            return false
-        }
-        if first == 0x2D || u32(s[n - 1]) == 0x2D {
-            return false
-        }
+        if n >= 4 && u32(s[2]) == 0x2D && u32(s[3]) == 0x2D { return false }
+        if first == 0x2D || u32(s[n - 1]) == 0x2D { return false }
     } else if n >= 4 && first == 0x78 && u32(s[1]) == 0x6E && u32(s[2]) == 0x2D && u32(s[3]) == 0x2D {
         // Criterion 4: no "xn--" without CheckHyphens.
         return false
     }
     // Criterion 6: no leading combining mark.
-    if IdnaValue(first) == IdnaMark {
-        return false
-    }
+    if IdnaValue(first) == IdnaMark { return false }
     for c in s {
         v := u32(c)
         // Criterion 5.
-        if v == 0x2E {
-            return false
-        }
+        if v == 0x2E { return false }
         // Criterion 7: valid or deviation, and with UseSTD3ASCIIRules an
         // ASCII code point is a lower-case letter, a digit or '-'.
-        if IdnaValue(v) > IdnaDeviation {
-            return false
-        }
+        if IdnaValue(v) > IdnaDeviation { return false }
         if strict && v < 0x80 && !(v >= 0x61 && v <= 0x7A || v >= 0x30 && v <= 0x39 || v == 0x2D) {
             return false
         }
@@ -287,15 +257,9 @@ JoinersAllowed(s: []char): bool {
     n := s.Len()
     for i in 0..n {
         c := u32(s[i])
-        if c != Zwnj && c != Zwj {
-            continue
-        }
-        if i > 0 && IsVirama(s[i - 1]) {
-            continue
-        }
-        if c == Zwj {
-            return false
-        }
+        if c != Zwnj && c != Zwj { continue }
+        if i > 0 && IsVirama(s[i - 1]) { continue }
+        if c == Zwj { return false }
         var left := false
         var j := i
         for j > 0 {
@@ -314,9 +278,7 @@ JoinersAllowed(s: []char): bool {
                 break
             }
         }
-        if !left || !right {
-            return false
-        }
+        if !left || !right { return false }
     }
     return true
 }
@@ -327,9 +289,7 @@ IsBidiDomain(labels: &List[str]): bool {
     for i in 0..labels.Len() {
         for c in labels[i].Scalars() {
             b := BidiClass(c)
-            if b == BidiR || b == BidiAL || b == BidiAN {
-                return true
-            }
+            if b == BidiR || b == BidiAL || b == BidiAN { return true }
         }
     }
     return false
@@ -340,9 +300,7 @@ BidiAllowed(s: []char): bool {
     // Rule 1: the first is L, R or AL, which makes the label LTR or RTL.
     first := BidiClass(s[0])
     rtl := first == BidiR || first == BidiAL
-    if !rtl && first != BidiL {
-        return false
-    }
+    if !rtl && first != BidiL { return false }
     allowed := if rtl { RtlAllowed } else { LtrAllowed }
     var en := false
     var an := false
@@ -350,9 +308,7 @@ BidiAllowed(s: []char): bool {
     for c in s {
         b := BidiClass(c)
         // Rules 2 and 5.
-        if (u32(1) << u32(b)) & allowed == 0 {
-            return false
-        }
+        if (u32(1) << u32(b)) & allowed == 0 { return false }
         en = en || b == BidiEN
         an = an || b == BidiAN
         if b != BidiNSM {
@@ -413,9 +369,7 @@ IdnaMap(a: &Arena, s: str): OutOfMemory!str from a {
 // IsAsciiText is whether s is ASCII.
 IsAsciiText(s: str): bool {
     for c in s.AsBytes() {
-        if c >= 0x80 {
-            return false
-        }
+        if c >= 0x80 { return false }
     }
     return true
 }

@@ -149,25 +149,17 @@ export QDecoder.Decode[S: Sink](
     stream: i64,
     section: []u8,
 ): QpackError|OutOfMemory!QOutcome {
-    if section.Len() == 0 {
-        fail Truncated(offset: 0)
-    }
+    if section.Len() == 0 { fail Truncated(offset: 0) }
     (value: enc_ric, next: base_at) := try QGetInt(section, 0, 8)
     ric := try DecodeRIC(self.table.max, self.table.inserted, enc_ric)
-    if base_at >= section.Len() {
-        fail Truncated(offset: base_at)
-    }
+    if base_at >= section.Len() { fail Truncated(offset: base_at) }
     sign := (section[base_at] & 0x80) != 0
     (value: delta_base, next: pos) := try QGetInt(section, base_at, 7)
     base := if sign {
-        if ric <= delta_base {
-            fail BadBase(offset: base_at)
-        }
+        if ric <= delta_base { fail BadBase(offset: base_at) }
         ric - delta_base - 1
     } else {
-        if delta_base > QMaxInt - ric {
-            fail BadBase(offset: base_at)
-        }
+        if delta_base > QMaxInt - ric { fail BadBase(offset: base_at) }
         ric + delta_base
     }
     if ric > self.table.inserted {
@@ -178,9 +170,7 @@ export QDecoder.Decode[S: Sink](
                 return QOutcome.Blocked
             }
         }
-        if self.blocked.Len() >= self.max_blocked {
-            fail BlockedLimit
-        }
+        if self.blocked.Len() >= self.max_blocked { fail BlockedLimit }
         try self.blocked.Push(a, QBlocked(stream, ric))
         return QOutcome.Blocked
     }
@@ -274,66 +264,48 @@ export QDecoder.Cancel(mut self, stream: i64) {
 // QGetInt reads an n-bit prefix integer up to 62 bits (RFC 9204 4.1.1).
 QGetInt(src: []u8, at: int, n: int): Truncated|BadInteger!(value: int, next: int) {
     r := try GetInt(src, at, n)
-    if r.value > QMaxInt {
-        fail BadInteger(offset: at)
-    }
+    if r.value > QMaxInt { fail BadInteger(offset: at) }
     return r
 }
 
 // QStrHead reads a string literal header with an n-bit length prefix and
 // Huffman flag above it (RFC 9204 4.1.2).
 QStrHead(src: []u8, at: int, n: int): Truncated|BadInteger!(huffman: bool, start: int, end: int) {
-    if at < 0 || at >= src.Len() {
-        fail Truncated(offset: at)
-    }
+    if at < 0 || at >= src.Len() { fail Truncated(offset: at) }
     huffman := (int(src[at]) >> n) & 1 == 1
     (value, next) := try QGetInt(src, at, n)
-    if value > src.Len() - next {
-        fail Truncated(offset: at)
-    }
+    if value > src.Len() - next { fail Truncated(offset: at) }
     return (huffman, start: next, end: next + value)
 }
 
 // DecodeRIC reconstructs Required Insert Count using RFC 9204 4.5.1.1's
 // modulo wrap-around algorithm.
 DecodeRIC(max_cap: int, total_inserts: int, enc: int): BadRequiredInsertCount!int {
-    if enc == 0 {
-        return 0
-    }
+    if enc == 0 { return 0 }
     max_entries := max_cap / EntryOverhead
     full_range := 2 * max_entries
-    if enc > full_range {
-        fail BadRequiredInsertCount(offset: 0)
-    }
+    if enc > full_range { fail BadRequiredInsertCount(offset: 0) }
     max_value := total_inserts + max_entries
     max_wrapped := (max_value / full_range) * full_range
     var ric := max_wrapped + enc - 1
     if ric > max_value {
-        if ric <= full_range {
-            fail BadRequiredInsertCount(offset: 0)
-        }
+        if ric <= full_range { fail BadRequiredInsertCount(offset: 0) }
         ric -= full_range
     }
-    if ric == 0 {
-        fail BadRequiredInsertCount(offset: 0)
-    }
+    if ric == 0 { fail BadRequiredInsertCount(offset: 0) }
     return ric
 }
 
 // QStaticSrc builds a Src pointing to QPACK static entry idx (0..98).
 QStaticSrc(at: int, idx: int, part: int): BadIndex!Src {
-    if idx < 0 || idx >= QStaticLen {
-        fail BadIndex(offset: at, index: idx)
-    }
+    if idx < 0 || idx >= QStaticLen { fail BadIndex(offset: at, index: idx) }
     return Src(kind: SrcStatic, i: idx, part, start: 0, end: 0, at)
 }
 
 // QDynamicSrc builds a Src pointing to dynamic entry abs, checking
 // 0 <= abs < ric and that abs has not been evicted (RFC 9204 2.2.3).
 QDynamicSrc(t: &Table, at: int, idx: int, abs: int, ric: int, part: int): BadIndex!Src {
-    if abs < 0 || abs >= ric || !t.Has(abs) {
-        fail BadIndex(offset: at, index: idx)
-    }
+    if abs < 0 || abs >= ric || !t.Has(abs) { fail BadIndex(offset: at, index: idx) }
     return Src(kind: SrcDynamic, i: abs, part, start: 0, end: 0, at)
 }
 
@@ -362,9 +334,7 @@ QRun[S: Sink](
             name := if stat {
                 try QStaticSrc(at, idx, 0)
             } else {
-                if idx > base {
-                    fail BadIndex(offset: at, index: idx)
-                }
+                if idx > base { fail BadIndex(offset: at, index: idx) }
                 try QDynamicSrc(t, at, idx, base - 1 - idx, ric, 0)
             }
             val := Src(kind: name.kind, i: name.i, part: 1, start: 0, end: 0, at)
@@ -378,9 +348,7 @@ QRun[S: Sink](
             name := if stat {
                 try QStaticSrc(at, idx, 0)
             } else {
-                if idx > base {
-                    fail BadIndex(offset: at, index: idx)
-                }
+                if idx > base { fail BadIndex(offset: at, index: idx) }
                 try QDynamicSrc(t, at, idx, base - 1 - idx, ric, 0)
             }
             (huffman, start, end) := try QStrHead(section, next, 7)
@@ -420,9 +388,7 @@ QRun[S: Sink](
         } else if b & 0xF0 == 0x10 {
             // 4.5.3: Indexed Field Line with Post-Base Index ('0001' + 4-bit index).
             (value: idx, next) := try QGetInt(section, at, 4)
-            if idx > ric - base {
-                fail BadIndex(offset: at, index: idx)
-            }
+            if idx > ric - base { fail BadIndex(offset: at, index: idx) }
             name := try QDynamicSrc(t, at, idx, base + idx, ric, 0)
             val := Src(kind: SrcDynamic, i: name.i, part: 1, start: 0, end: 0, at)
             try QEmit(t, sc, a, sink, section, mut budget, name, val, false, max)
@@ -431,9 +397,7 @@ QRun[S: Sink](
             // 4.5.5: Literal Field Line with Post-Base Name Reference ('0000' N + 3-bit index).
             never_index := (b & 0x08) != 0
             (value: idx, next) := try QGetInt(section, at, 3)
-            if idx > ric - base {
-                fail BadIndex(offset: at, index: idx)
-            }
+            if idx > ric - base { fail BadIndex(offset: at, index: idx) }
             name := try QDynamicSrc(t, at, idx, base + idx, ric, 0)
             (huffman, start, end) := try QStrHead(section, next, 7)
             val := Src(
@@ -517,9 +481,7 @@ QPlace(
     if s.kind == SrcStatic {
         e := QStaticTable[s.i]
         len := if s.part == 0 { e.name.Len() } else { e.value.Len() }
-        if len > room {
-            return none
-        }
+        if len > room { return none }
         return some(Loc(where: InStatic, i: s.i, part: s.part, start: 0, len))
     }
     return try Place(t, buf, section, s, at, cap, room, false)

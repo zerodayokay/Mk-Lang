@@ -38,9 +38,7 @@ IsReset(e: Error): bool {
 }
 
 test "WinPinProcess holds a process created before the bound and refuses one created after" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     r := PinSelf()
     Assert(r.err == core.SysErr.None)
     Assert(r.value != 0 && r.os == 1)
@@ -55,9 +53,7 @@ test "WinPinProcess holds a process created before the bound and refuses one cre
 }
 
 test "WinPullHandle and WinDropRemoteHandle refuse 0 and pseudo handles" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     r := PinSelf()
     Assert(r.err == core.SysErr.None)
     pin := Trunc[uint](r.value)
@@ -76,9 +72,7 @@ test "WinPullHandle and WinDropRemoteHandle refuse 0 and pseudo handles" (sy: &S
 }
 
 test "WinStageHandle then WinPullHandle moves a handle and closes the staged copy" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     r := PinSelf()
     Assert(r.err == core.SysErr.None)
     pin := Trunc[uint](r.value)
@@ -110,9 +104,7 @@ test "WinStageHandle then WinPullHandle moves a handle and closes the staged cop
 }
 
 test "WinPipeSecurity converts SDDL and refuses empty, oversized and malformed strings" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     ok := sys.WinPipeSecurity("D:P(A;;GA;;;SY)(A;;GA;;;OW)")
     Assert(ok.err == core.SysErr.None && ok.value != 0)
     sys.WinFreeSecurity(Trunc[uint](ok.value))
@@ -152,9 +144,7 @@ PushedRecv(sy: &System, tag: str, trust: bool): int {
     }
     var buf: [8]u8 = [0; 8]
     n := cli.RecvHandles(a, io, mut buf, mut got) else e {
-        if trust || !IsReset(e) {
-            return 1
-        }
+        if trust || !IsReset(e) { return 1 }
         -1
     }
     if trust {
@@ -162,30 +152,22 @@ PushedRecv(sy: &System, tag: str, trust: bool): int {
             return 2
         }
         adopted := sys.VmShmAdopt(got[0])
-        if adopted.err != 0 {
-            return 3
-        }
+        if adopted.err != 0 { return 3 }
         sys.VmShmClose(adopted.base, adopted.size, adopted.handle)
     } else if n != -1 || got.Len() != 0 {
         return 4
     }
-    if !HandleLive(shm.handle) {
-        return 5
-    }
+    if !HandleLive(shm.handle) { return 5 }
     return 0
 }
 
 test "WinPipe.PushHandles reaches a receiver that trusts pushed handles" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     Assert(PushedRecv(sy, "push-trusted", true) == 0)
 }
 
 test "WinPipe.RecvHandles refuses a genuine pushed frame without TrustPushedHandles" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     Assert(PushedRecv(sy, "push-untrusted", false) == 0)
 }
 
@@ -250,18 +232,14 @@ SddlRound(sy: &System, tag: str, sddl: str): int {
 }
 
 test "ListenWinPipeWith admits the dialer its descriptor allows, on every instance" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     Assert(SddlRound(sy, "sddl-owner", "D:P(A;;GA;;;SY)(A;;GA;;;OW)") == 0)
     Assert(SddlRound(sy, "sddl-everyone", "D:P(A;;GA;;;WD)") == 0)
     Assert(SddlRound(sy, "sddl-default", "") == 0)
 }
 
 test "ListenWinPipeWith refuses a dialer its descriptor denies and malformed descriptors" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     io := sy.io
     var nbuf: [96]u8 = [0; 96]
     pname := IpcTestPipeName(mut nbuf, "sddl-deny")
@@ -288,9 +266,7 @@ test "ListenWinPipeWith refuses a dialer its descriptor denies and malformed des
 }
 
 test "the pinned-handle entries answer Unsupported off Windows" (sy: &System) {
-    if Target.os == core.Os.Windows {
-        return
-    }
+    if Target.os == core.Os.Windows { return }
     Assert(sys.WinFileTimeNow() == 0)
     Assert(sys.WinPinProcess(1, 1).err == core.SysErr.Unsupported)
     Assert(sys.WinPushHandle(1, 1).err == core.SysErr.Unsupported)

@@ -19,18 +19,12 @@ HxReplyStatus(io: Io, c: &net.Stream): int {
     var b: [512]u8 = [0; 512]
     var n := 0
     for CtHeadEnd(b[0..n]) < 0 {
-        if n == b.Len() {
-            return 0
-        }
+        if n == b.Len() { return 0 }
         k := c.Read(io, mut b[n..b.Len()]) else return 0
-        if k == 0 {
-            return 0
-        }
+        if k == 0 { return 0 }
         n += k
     }
-    if n < 12 {
-        return 0
-    }
+    if n < 12 { return 0 }
     return int(b[9] - 48) * 100 + int(b[10] - 48) * 10 + int(b[11] - 48)
 }
 
@@ -133,12 +127,8 @@ HxLingerClient(io: Io, port: str): bool {
             break
         }
         took = time.Now(io).Since(t0).Nanos()
-        if took > 60_000_000_000 {
-            break
-        }
-        if !CtSend(io, &c, "x") {
-            break
-        }
+        if took > 60_000_000_000 { break }
+        if !CtSend(io, &c, "x") { break }
     }
     c.Close()
     return ok && took >= 30_000_000_000 && took < 32_000_000_000
@@ -212,9 +202,7 @@ HxDrain(io: Io, port: str): int {
         var b: [256]u8 = [0; 256]
         for {
             k := c.Read(io, mut b) else break
-            if k == 0 {
-                break
-            }
+            if k == 0 { break }
             n += k
         }
     }

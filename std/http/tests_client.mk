@@ -50,13 +50,9 @@ CtTask(io: Io, h: &Heap, f: fn(Io, &Heap): bool, out: &raw.Atomic[u32]) {
 // CtHeadEnd is the offset just past the first CRLF CRLF in b, -1 when b
 // holds none.
 CtHeadEnd(b: []u8): int {
-    if b.Len() < 4 {
-        return -1
-    }
+    if b.Len() < 4 { return -1 }
     for i in 0..b.Len() - 3 {
-        if b[i] == 13 && b[i + 1] == 10 && b[i + 2] == 13 && b[i + 3] == 10 {
-            return i + 4
-        }
+        if b[i] == 13 && b[i + 1] == 10 && b[i + 2] == 13 && b[i + 3] == 10 { return i + 4 }
     }
     return -1
 }
@@ -69,43 +65,23 @@ CtIs(h: []u8, p: str): bool {
     }
     i += 1
     pb := p.AsBytes()
-    if i + pb.Len() >= h.Len() {
-        return false
-    }
+    if i + pb.Len() >= h.Len() { return false }
     for k in 0..pb.Len() {
-        if h[i + k] != pb[k] {
-            return false
-        }
+        if h[i + k] != pb[k] { return false }
     }
     return h[i + pb.Len()] == 32
 }
 
 // CtWhich is the scripted reply for the request head h.
 CtWhich(h: []u8): int {
-    if CtIs(h, "/ok") {
-        return CtOk
-    }
-    if CtIs(h, "/slowhead") {
-        return CtSlowHead
-    }
-    if CtIs(h, "/slowbody") {
-        return CtSlowBody
-    }
-    if CtIs(h, "/cut") {
-        return CtCut
-    }
-    if CtIs(h, "/bighead") {
-        return CtBigHead
-    }
-    if CtIs(h, "/close") {
-        return CtClose
-    }
-    if CtIs(h, "/slowchunked") {
-        return CtSlowChunked
-    }
-    if CtIs(h, "/kclose") {
-        return CtKeepClose
-    }
+    if CtIs(h, "/ok") { return CtOk }
+    if CtIs(h, "/slowhead") { return CtSlowHead }
+    if CtIs(h, "/slowbody") { return CtSlowBody }
+    if CtIs(h, "/cut") { return CtCut }
+    if CtIs(h, "/bighead") { return CtBigHead }
+    if CtIs(h, "/close") { return CtClose }
+    if CtIs(h, "/slowchunked") { return CtSlowChunked }
+    if CtIs(h, "/kclose") { return CtKeepClose }
     return CtUnknown
 }
 
@@ -124,9 +100,7 @@ CtNap(io: Io, ms: i64): bool {
 // CtReply writes the scripted reply w on c. True when the connection stays
 // open for another request.
 CtReply(io: Io, c: &net.Stream, w: int): bool {
-    if w == CtOk {
-        return CtSend(io, c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
-    }
+    if w == CtOk { return CtSend(io, c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok") }
     if w == CtSlowHead {
         return CtNap(io, 50) && CtSend(io, c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
     }
@@ -142,9 +116,7 @@ CtReply(io: Io, c: &net.Stream, w: int): bool {
         return false
     }
     if w == CtBigHead {
-        if !CtSend(io, c, "HTTP/1.1 200 OK\r\nX-Big: ") {
-            return false
-        }
+        if !CtSend(io, c, "HTTP/1.1 200 OK\r\nX-Big: ") { return false }
         var xs: [1000]u8 = [120; 1000]
         for _ in 0..CtBigField / 1000 {
             c.WriteAll(io, &xs) else return false
@@ -249,13 +221,9 @@ CtCode(e: Error): int {
 // CtSame: b holds the bytes of s.
 CtSame(b: []u8, s: str): bool {
     sb := s.AsBytes()
-    if b.Len() != sb.Len() {
-        return false
-    }
+    if b.Len() != sb.Len() { return false }
     for i in 0..b.Len() {
-        if b[i] != sb[i] {
-            return false
-        }
+        if b[i] != sb[i] { return false }
     }
     return true
 }
@@ -269,9 +237,7 @@ CtGet(c: &Client, h: &Heap, io: Io, u: str, want: str): int {
     hs := List[Header].New(&ar).Done()
     req := ClientRequest(method: "GET", url: &pu, headers: hs[..], body: "".AsBytes())
     r := c.Fetch(&ar, io, &req) else e return CtCode(e)
-    if !CtSame(r.body, want) {
-        return -2
-    }
+    if !CtSame(r.body, want) { return -2 }
     return r.status
 }
 
@@ -521,16 +487,20 @@ CtEchoHandler(
     if req.path == "/br-chunked" {
         try res.Header("Content-Encoding", "br")
         br := b"\x0b\x15\x80The quick brown fox jumps over the lazy dog\x03"
-        try res.Body(br[0..19])
-        try res.Flush(io, link)
-        try res.Body(br[19..br.Len()])
-        try res.Flush(io, link)
+        try {
+            res.Body(br[0..19])
+            res.Flush(io, link)
+            res.Body(br[19..br.Len()])
+            res.Flush(io, link)
+        }
         return
     }
     if req.path == "/br-multi" {
-        try res.Header("Content-Encoding", "gzip")
-        try res.Header("Content-Encoding", "br")
-        try res.Body(b"raw-bytes")
+        try {
+            res.Header("Content-Encoding", "gzip")
+            res.Header("Content-Encoding", "br")
+            res.Body(b"raw-bytes")
+        }
         return
     }
     if req.path == "/br-corrupt" {
@@ -598,9 +568,11 @@ CtEchoHandler(
         var buf := List[u8].New(a)
         head := try a.Fmt("m={m}|q={q}|auth={auth}|ck={ck}|ct={ct}|ce={ce}|cl={cl}|loc={loc}|tr={tr}|acc={acc}|b=",
             (m: req.method, q: req.query, auth, ck, ct, ce, cl, loc, tr, acc))
-        try buf.Extend(head.AsBytes())
-        try buf.Extend(req.body)
-        try res.Body(buf.Done()[..])
+        try {
+            buf.Extend(head.AsBytes())
+            buf.Extend(req.body)
+            res.Body(buf.Done()[..])
+        }
         return
     }
     res.Status(404)

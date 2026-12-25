@@ -66,9 +66,7 @@ struct Reduced {
 // RemPio2 reduces a finite x with |x| > pi/4 (e_rem_pio2.c).
 RemPio2(x: f64): Reduced {
     a := x.Bits() & AbsMask64
-    if a >= 0x413921FB00000000 {
-        return RemPio2Large(x)
-    }
+    if a >= 0x413921FB00000000 { return RemPio2Large(x) }
     // Medium: n = rint(x * 2/pi), then subtract n * pi/2 in up to three
     // pieces, stopping once the result has kept enough bits.
     fnr := (x * InvPio2 + ToInt) - ToInt
@@ -106,9 +104,7 @@ KSin(x: f64, y: f64, iy: int): f64 {
     w := z * z
     r := S2 + z * (S3 + z * S4) + z * w * (S5 + z * S6)
     v := z * x
-    if iy == 0 {
-        return x + v * (S1 + z * r)
-    }
+    if iy == 0 { return x + v * (S1 + z * r) }
     return x - ((z * (0.5 * y - v * r) - y) - v * S1)
 }
 
@@ -151,9 +147,7 @@ KTan(x0: f64, y0: f64, iy: int): f64 {
         t := fiy - 2.0 * (x - (sum * sum / (sum + fiy) - r))
         return if neg { -t } else { t }
     }
-    if iy == 1 {
-        return sum
-    }
+    if iy == 1 { return sum }
     // -1 / (x + r), with the division's error compensated: a and t are
     // -1 / sum, t and z cut to their high words.
     zh := f64.FromBits(sum.Bits() & 0xFFFFFFFF00000000)
@@ -178,9 +172,7 @@ export Sin(x: f64): f64 {
         }
         return KSin(x, 0.0, 0)
     }
-    if a >= ExpMask64 {
-        return Nan
-    }
+    if a >= ExpMask64 { return Nan }
     r := RemPio2(x)
     return match r.quadrant {
         0 { KSin(r.y0, r.y1, 1) }
@@ -204,9 +196,7 @@ export Cos(x: f64): f64 {
         }
         return KCos(x, 0.0)
     }
-    if a >= ExpMask64 {
-        return Nan
-    }
+    if a >= ExpMask64 { return Nan }
     r := RemPio2(x)
     return match r.quadrant {
         0 { KCos(r.y0, r.y1) }
@@ -230,9 +220,7 @@ export Tan(x: f64): f64 {
         }
         return KTan(x, 0.0, 1)
     }
-    if a >= ExpMask64 {
-        return Nan
-    }
+    if a >= ExpMask64 { return Nan }
     r := RemPio2(x)
     return KTan(r.y0, r.y1, 1 - (r.quadrant & 1) * 2)
 }

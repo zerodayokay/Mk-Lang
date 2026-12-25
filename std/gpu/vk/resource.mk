@@ -88,9 +88,7 @@ export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
 Device.MakeBuffer(mut self, d: BufferDesc, sharing: Sharing): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
-    if st.lost {
-        fail DeviceLost(reason: st.loss_reason)
-    }
+    if st.lost { fail DeviceLost(reason: st.loss_reason) }
     aligned_sz := AlignUpMem(Cast[u64](d.size), 4)
     var usage: u32 = Cast[u32](vulkan.VkBufferUsageTransferDstBit)
     if d.vertex { usage |= Cast[u32](vulkan.VkBufferUsageVertexBufferBit) }
@@ -253,17 +251,13 @@ Device.MakeBuffer(mut self, d: BufferDesc, sharing: Sharing): Error!u64 {
 
 DestroyBufferRec(a: &Alloc, st: mut VkDeviceState, id: u64) {
     idx := Cast[int](id)
-    if idx <= 0 || idx >= st.buffers.Len() || !st.buffers[idx].alive {
-        return
-    }
+    if idx <= 0 || idx >= st.buffers.Len() || !st.buffers[idx].alive { return }
     rec := st.buffers[idx]
     st.buffers[idx].alive = false
     // Another buffer may get the ID before the next submission.
     DropPending(mut st.pending_takes, id)
     DropPending(mut st.pending_gives, id)
-    if rec.size == 0 {
-        return
-    }
+    if rec.size == 0 { return }
     unsafe "st.device and rec.vk_buffer are live" {
         st.dev_d.vk_destroy_buffer.Must()(
             HandleFrom[vulkan.VkDeviceT](st.device),
@@ -287,9 +281,7 @@ export Device.DestroyBuffer(mut self, id: u64) {
 export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
-    if st.lost {
-        fail DeviceLost(reason: st.loss_reason)
-    }
+    if st.lost { fail DeviceLost(reason: st.loss_reason) }
     vk_fmt := if d.format_idx == TexFmtDepth24PlusStencil8Idx { st.d24s8_vk_format } else { d.vk_format }
     var usage: u32 = Cast[u32](vulkan.VkImageUsageTransferDstBit)
     if d.copy_src { usage |= Cast[u32](vulkan.VkImageUsageTransferSrcBit) }
@@ -470,9 +462,7 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
 
 DestroyTextureRec(a: &Alloc, st: mut VkDeviceState, id: u64) {
     idx := Cast[int](id)
-    if idx <= 0 || idx >= st.textures.Len() || !st.textures[idx].alive {
-        return
-    }
+    if idx <= 0 || idx >= st.textures.Len() || !st.textures[idx].alive { return }
     rec := st.textures[idx]
     st.textures[idx].alive = false
     unsafe "st.device and rec.vk_image are live" {
@@ -495,12 +485,8 @@ export Device.DestroyTexture(mut self, id: u64) {
 }
 
 AspectFlagsForView(is_depth: bool, has_stencil: bool, aspect: int): u32 {
-    if !is_depth {
-        return Cast[u32](vulkan.VkImageAspectColorBit)
-    }
-    if !has_stencil {
-        return Cast[u32](vulkan.VkImageAspectDepthBit)
-    }
+    if !is_depth { return Cast[u32](vulkan.VkImageAspectColorBit) }
+    if !has_stencil { return Cast[u32](vulkan.VkImageAspectDepthBit) }
     return match aspect {
         1 { Cast[u32](vulkan.VkImageAspectDepthBit) }
         2 { Cast[u32](vulkan.VkImageAspectStencilBit) }
@@ -512,9 +498,7 @@ AspectFlagsForView(is_depth: bool, has_stencil: bool, aspect: int): u32 {
 export Device.CreateView(mut self, d: ViewDesc): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
-    if st.lost {
-        fail DeviceLost(reason: st.loss_reason)
-    }
+    if st.lost { fail DeviceLost(reason: st.loss_reason) }
     tidx := Cast[int](d.tex_id)
     if tidx <= 0 || tidx >= st.textures.Len() || !st.textures[tidx].alive {
         fail Driver(code: -1, call: CallCreateImage)
@@ -598,9 +582,7 @@ export Device.CreateView(mut self, d: ViewDesc): Error!u64 {
 
 DestroyViewRec(st: mut VkDeviceState, id: u64) {
     idx := Cast[int](id)
-    if idx <= 0 || idx >= st.views.Len() || !st.views[idx].alive {
-        return
-    }
+    if idx <= 0 || idx >= st.views.Len() || !st.views[idx].alive { return }
     rec := st.views[idx]
     st.views[idx].alive = false
     if rec.vk_view != 0 {
@@ -647,9 +629,7 @@ MapVkCompareOp(c: int): vulkan.VkCompareOp {
 export Device.CreateSampler(mut self, d: SamplerDesc): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
-    if st.lost {
-        fail DeviceLost(reason: st.loss_reason)
-    }
+    if st.lost { fail DeviceLost(reason: st.loss_reason) }
     unsafe "st.device is live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
         var sci := Zero[vulkan.VkSamplerCreateInfo]()
@@ -692,9 +672,7 @@ export Device.CreateSampler(mut self, d: SamplerDesc): Error!u64 {
 
 DestroySamplerRec(st: mut VkDeviceState, id: u64) {
     idx := Cast[int](id)
-    if idx <= 0 || idx >= st.samplers.Len() || !st.samplers[idx].alive {
-        return
-    }
+    if idx <= 0 || idx >= st.samplers.Len() || !st.samplers[idx].alive { return }
     rec := st.samplers[idx]
     st.samplers[idx].alive = false
     unsafe "st.device and rec.vk_sampler are live" {
@@ -768,9 +746,7 @@ AllocUploadRegion(
             raw.Null[vulkan.VkAllocationCallbacks](),
             raw.OfMut(mut buf),
         )
-        if r != vulkan.VkSuccess {
-            fail MapVkError(r, CallCreateBuffer)
-        }
+        if r != vulkan.VkSuccess { fail MapVkError(r, CallCreateBuffer) }
         var req := Zero[vulkan.VkMemoryRequirements]()
         st.dev_d.vk_get_buffer_memory_requirements.Must()(dev, buf, raw.OfMut(mut req))
         mt := match FindMemoryType(
@@ -828,13 +804,9 @@ AllocUploadRegion(
 }
 
 AlignUpInt(v: int, align: int): int {
-    if align <= 1 {
-        return v
-    }
+    if align <= 1 { return v }
     rem := v % align
-    if rem == 0 {
-        return v
-    }
+    if rem == 0 { return v }
     return v + (align - rem)
 }
 
@@ -847,9 +819,7 @@ export Device.WriteBufferPre(mut self, buf_id: u64, at: int, data: []u8): Error!
     if bidx <= 0 || bidx >= st.buffers.Len() || !st.buffers[bidx].alive {
         fail Driver(code: -1, call: CallCreateBuffer)
     }
-    if data.Len() == 0 {
-        return
-    }
+    if data.Len() == 0 { return }
     reg := try AllocUploadRegion(a, st, data, 4)
     try st.pending_copies.Push(a, VkPreCopyOp(
         src_buf: reg.vk_buf,
@@ -895,9 +865,7 @@ export Device.WriteTexturePre(
     bx := (w + tex.block_w - 1) / tex.block_w
     by := (h + tex.block_h - 1) / tex.block_h
     need := bx * tex.block_bytes * by * layers
-    if data.Len() < need {
-        fail Driver(code: -1, call: CallCreateImage)
-    }
+    if data.Len() < need { fail Driver(code: -1, call: CallCreateImage) }
     reg := try AllocUploadRegion(a, st, data[0..need], 16)
     try st.pending_copies.Push(a, VkPreCopyOp(
         kind: 1, src_buf: reg.vk_buf, dst_handle: tex_id, src_off: reg.offset, dst_off: 0,
@@ -959,9 +927,7 @@ export Device.ReadTexture(
         fail Driver(code: -1, call: CallCreateImage)
     }
     need := dst.Len()
-    if need == 0 {
-        return
-    }
+    if need == 0 { return }
 
     // Create temporary host-cached readback buffer.
     var stg_buf: u64 = 0
@@ -980,9 +946,7 @@ export Device.ReadTexture(
             raw.Null[vulkan.VkAllocationCallbacks](),
             raw.OfMut(mut buf),
         )
-        if r != vulkan.VkSuccess {
-            fail MapVkError(r, CallCreateBuffer)
-        }
+        if r != vulkan.VkSuccess { fail MapVkError(r, CallCreateBuffer) }
         var req := Zero[vulkan.VkMemoryRequirements]()
         st.dev_d.vk_get_buffer_memory_requirements.Must()(dev, buf, raw.OfMut(mut req))
         mt := match FindMemoryType(

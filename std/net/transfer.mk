@@ -63,9 +63,7 @@ SendVectored(io: Io, h: uint, bufs: [][]u8): Error!int {
         }
         rem := RemainingBytes(bufs, bi, bo)
         n := try CheckCount(r, rem)
-        if n == 0 {
-            fail Os(code: 0)
-        }
+        if n == 0 { fail Os(code: 0) }
         total += n
         var adv := n
         for adv > 0 && bi < bufs.Len() {
@@ -101,9 +99,7 @@ SendFileSock(io: Io, sock_h: uint, file_h: uint, offset: i64, len: i64): Error!i
     r := rt.SockSendFile(io, sock_h, file_h, offset, len)
     if r.err != core.SysErr.Unsupported {
         n := try Check(r)
-        if n < 0 || n > len {
-            fail Os(code: 0)
-        }
+        if n < 0 || n > len { fail Os(code: 0) }
         return n
     }
     var buf: [32768]u8 = [0; 32768]
@@ -111,9 +107,7 @@ SendFileSock(io: Io, sock_h: uint, file_h: uint, offset: i64, len: i64): Error!i
     for sent < len {
         want := if len - sent > 32768 { 32768 } else { int(len - sent) }
         got := try CheckCount(core.IoRead(io, file_h, mut buf[0..want], offset + sent), want)
-        if got == 0 {
-            break
-        }
+        if got == 0 { break }
         try SendAll(io, sock_h, buf[0..got])
         sent += i64(got)
     }
@@ -138,16 +132,12 @@ export Stream.WriteVectored(&self, io: Io, bufs: [][]u8): Error!int {
 export Conn.WriteVectored(&self, io: Io, bufs: [][]u8): Error!int {
     g := try self.writes.Lock(io)
     defer g.Unlock()
-    if self.box.IsNone() {
-        return try SendVectored(io, self.sock, bufs)
-    }
+    if self.box.IsNone() { return try SendVectored(io, self.sock, bufs) }
     f := self.do_write
     var total := 0
     var any := false
     for s in bufs {
-        if s.Len() == 0 {
-            continue
-        }
+        if s.Len() == 0 { continue }
         any = true
         try f(self, io, s)
         total += s.Len()
@@ -180,9 +170,7 @@ export Conn.SendFile(&self, io: Io, file: &fs.File, offset: i64, len: i64): Erro
     g := try self.writes.Lock(io)
     defer g.Unlock()
     file_h := file.IoHandle()
-    if self.box.IsNone() {
-        return try SendFileSock(io, self.sock, file_h, offset, len)
-    }
+    if self.box.IsNone() { return try SendFileSock(io, self.sock, file_h, offset, len) }
     if offset < 0 || len < 0 {
         try CancelPoint(io)
         fail Os(code: 22)
@@ -197,9 +185,7 @@ export Conn.SendFile(&self, io: Io, file: &fs.File, offset: i64, len: i64): Erro
     for sent < len {
         want := if len - sent > 32768 { 32768 } else { int(len - sent) }
         got := try CheckCount(core.IoRead(io, file_h, mut buf[0..want], offset + sent), want)
-        if got == 0 {
-            break
-        }
+        if got == 0 { break }
         try f(self, io, buf[0..got])
         sent += i64(got)
     }

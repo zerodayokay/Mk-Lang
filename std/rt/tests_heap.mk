@@ -180,9 +180,7 @@ test "RT-F16-HeapZero size 0 is a dangling pointer below 4 MiB" {
 ClassIndexScan(n: int, align: int): int {
     for i in 0..32 {
         c := Classes[i]
-        if c >= n && c % align == 0 {
-            return i
-        }
+        if c >= n && c % align == 0 { return i }
     }
     return 31
 }
@@ -295,9 +293,7 @@ RunScan(f: u64, k: int): int {
     want: u64 = (Trunc[u64](1) << Trunc[u64](k)) - 1
     var i := 0
     for i + k <= 64 {
-        if ((f >> Trunc[u64](i)) & want) == want {
-            return i
-        }
+        if ((f >> Trunc[u64](i)) & want) == want { return i }
         i += 1
     }
     return -1
@@ -336,9 +332,7 @@ test "RT-Heap-RunIn the word-parallel run search equals the scan" {
 // size (always allowed) and frees it. False when the heap returned null.
 HbCheck(size: int, align: int): bool {
     p := HeapAlloc(size, align)
-    if raw.IsNull(p) {
-        return false
-    }
+    if raw.IsNull(p) { return false }
     Assert(Real(p))
     Assert(raw.Addr(p) % Trunc[uint](align) == 0)
     unsafe "p is a fresh block of at least size bytes" {
@@ -383,9 +377,7 @@ test "RT-Heap-PathEdges every size at the small, large and huge boundaries, and 
 // align under 4 MiB gives the dangling pointer, which holds 0.
 HfCheck(size: int, align: int): bool {
     p := HeapAlloc(size, align)
-    if raw.IsNull(p) {
-        return false
-    }
+    if raw.IsNull(p) { return false }
     held := HeapHeld(p, align)
     usable := HeapUsable(p, align)
     want := HeapBlockFor(size, align)

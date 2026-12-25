@@ -59,12 +59,8 @@ export struct System {
 // ProcStream is the process stream i: 0 stdout, 1 stderr, 2 stdin.
 ProcStream(p: *Process, i: int): *BufState {
     unsafe "p is the runtime's live Process" {
-        if i == 0 {
-            return raw.Of(&(*p).stdout)
-        }
-        if i == 1 {
-            return raw.Of(&(*p).stderr)
-        }
+        if i == 0 { return raw.Of(&(*p).stdout) }
+        if i == 1 { return raw.Of(&(*p).stderr) }
         return raw.Of(&(*p).stdin)
     }
 }
@@ -142,9 +138,7 @@ ProcEnv(p: *Process): []EnvVar {
 /// OS and not here.
 export System.Env(&self, name: str): ?str from self {
     for v in ProcEnv(self.proc) {
-        if EnvNameIs(v.name, name) {
-            return some(v.value)
-        }
+        if EnvNameIs(v.name, name) { return some(v.value) }
     }
     return none
 }
@@ -164,27 +158,19 @@ export System.EnvEntries(&self, a: &Arena): OutOfMemory![](key: str, value: str)
 
 // EnvNameIs is the environment's name comparison on the target OS.
 EnvNameIs(a: str, b: str): bool {
-    if Target.os != Os.Windows {
-        return a == b
-    }
+    if Target.os != Os.Windows { return a == b }
     n := a.Len()
-    if n != b.Len() {
-        return false
-    }
+    if n != b.Len() { return false }
     x := a.AsBytes()
     y := b.AsBytes()
     for i in 0..n {
-        if AsciiUpper(x[i]) != AsciiUpper(y[i]) {
-            return false
-        }
+        if AsciiUpper(x[i]) != AsciiUpper(y[i]) { return false }
     }
     return true
 }
 
 AsciiUpper(c: u8): u8 {
-    if c >= 0x61 && c <= 0x7A {
-        return c - 0x20
-    }
+    if c >= 0x61 && c <= 0x7A { return c - 0x20 }
     return c
 }
 
@@ -192,9 +178,7 @@ AsciiUpper(c: u8): u8 {
 // 0 or 1 for a writer, the Process itself (i = 3) for the stdin reader.
 ProcCtx(p: *Process, i: int): *u8 {
     unsafe "pointer casts; nothing is dereferenced" {
-        if i == 3 {
-            return raw.PtrCast[Process, u8](p)
-        }
+        if i == 3 { return raw.PtrCast[Process, u8](p) }
         return raw.PtrCast[BufState, u8](ProcStream(p, i))
     }
 }
@@ -212,9 +196,7 @@ ProcCtx(p: *Process, i: int): *u8 {
 export FlushStdCode(p: *Process, io: Io, code: int): int {
     out := SealStream(ProcStream(p, 0), io)
     err := SealStream(ProcStream(p, 1), io)
-    if out && err {
-        return code
-    }
+    if out && err { return code }
     if !out && err {
         unsafe "p is the runtime's live Process" {
             _ = WriteHandle(
@@ -224,9 +206,7 @@ export FlushStdCode(p: *Process, io: Io, code: int): int {
             )
         }
     }
-    if code == 0 {
-        return 1
-    }
+    if code == 0 { return 1 }
     return code
 }
 

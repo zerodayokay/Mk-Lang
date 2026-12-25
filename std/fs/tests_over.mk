@@ -56,15 +56,11 @@ OverPlace.Holds(&self, path: ?str, aside: ?str): bool {
     var want := 0
     if text := path {
         want += 1
-        if ReadText(self.a, self.io, self.path).Must() != text {
-            return false
-        }
+        if ReadText(self.a, self.io, self.path).Must() != text { return false }
     }
     if text := aside {
         want += 1
-        if ReadText(self.a, self.io, self.aside).Must() != text {
-            return false
-        }
+        if ReadText(self.a, self.io, self.aside).Must() != text { return false }
     }
     var d := Dir.Open(self.io, self.dir).Must()
     defer d.Close()
@@ -150,9 +146,7 @@ test "CommitOver never touches the file behind a link" (sys: &System) {
 }
 
 test "CommitOver on Windows keeps everybody from the earlier file while it is checked" (sys: &System) {
-    if !OverHeld {
-        return
-    }
+    if !OverHeld { return }
     o := try OverPlace.New(sys)
     defer o.Free()
     a := o.a
@@ -180,9 +174,7 @@ test "CommitOver on Windows keeps everybody from the earlier file while it is ch
 }
 
 test "CommitOver elsewhere keeps what a stranger saved after the check" (sys: &System) {
-    if OverHeld {
-        return
-    }
+    if OverHeld { return }
     o := try OverPlace.New(sys)
     defer o.Free()
     a := o.a

@@ -24,9 +24,7 @@ const MaxValue: u64 = 0x7FFF_FFFF_FFFF_FFFF
 // prefix, n from 1 to 8. O(log v).
 IntLen(v: int, n: int): int {
     max := (1 << n) - 1
-    if v < max {
-        return 1
-    }
+    if v < max { return 1 }
     var rest := v - max
     var len := 2
     for rest >= 128 {
@@ -62,37 +60,25 @@ PutInt(out: mut []u8, v: int, n: int, flags: u8): int {
 // BadInteger past MaxIntBytes bytes or past the int range. O(1): at most
 // MaxIntBytes bytes are read.
 GetInt(src: []u8, at: int, n: int): Truncated|BadInteger!(value: int, next: int) {
-    if at < 0 || at >= src.Len() {
-        fail Truncated(offset: at)
-    }
+    if at < 0 || at >= src.Len() { fail Truncated(offset: at) }
     max := (1 << n) - 1
     first := int(src[at]) & max
-    if first < max {
-        return (value: first, next: at + 1)
-    }
+    if first < max { return (value: first, next: at + 1) }
     var v: u64 = u64(Trunc[u8](max))
     var shift := 0
     var i := at + 1
     for {
-        if i - at >= MaxIntBytes {
-            fail BadInteger(offset: at)
-        }
-        if i >= src.Len() {
-            fail Truncated(offset: at)
-        }
+        if i - at >= MaxIntBytes { fail BadInteger(offset: at) }
+        if i >= src.Len() { fail Truncated(offset: at) }
         c := src[i]
         i += 1
         // shift is at most 56 here and each group below 2^7, so the sum
         // stays below 2^64.
         v += u64(c & 0x7F) << shift
-        if c & 0x80 == 0 {
-            break
-        }
+        if c & 0x80 == 0 { break }
         shift += 7
     }
-    if v > MaxValue {
-        fail BadInteger(offset: at)
-    }
+    if v > MaxValue { fail BadInteger(offset: at) }
     return (value: Cast[int](v), next: i)
 }
 
@@ -102,14 +88,10 @@ GetInt(src: []u8, at: int, n: int): Truncated|BadInteger!(value: int, next: int)
 // Truncated when src ends before the string does and BadInteger for a bad
 // length. O(1).
 StrHead(src: []u8, at: int, n: int): Truncated|BadInteger!(huffman: bool, start: int, end: int) {
-    if at < 0 || at >= src.Len() {
-        fail Truncated(offset: at)
-    }
+    if at < 0 || at >= src.Len() { fail Truncated(offset: at) }
     huffman := (int(src[at]) >> n) & 1 == 1
     (value, next) := try GetInt(src, at, n)
-    if value > src.Len() - next {
-        fail Truncated(offset: at)
-    }
+    if value > src.Len() - next { fail Truncated(offset: at) }
     return (huffman, start: next, end: next + value)
 }
 
@@ -123,9 +105,7 @@ type StrCode = (len: int, huff: bool, data: int)
 StrCost(s: []u8, n: int, huffman: bool): StrCode {
     if huffman {
         h := HuffLen(s)
-        if h <= s.Len() {
-            return (len: IntLen(h, n) + h, huff: true, data: h)
-        }
+        if h <= s.Len() { return (len: IntLen(h, n) + h, huff: true, data: h) }
     }
     return (len: IntLen(s.Len(), n) + s.Len(), huff: false, data: s.Len())
 }

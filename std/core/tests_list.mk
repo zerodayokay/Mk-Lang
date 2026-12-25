@@ -29,9 +29,7 @@ TlKeyLess(a: &TlPair, k: &int): bool {
 
 TlSorted(s: []int): bool {
     for i in 1..s.Len() {
-        if s[i] < s[i - 1] {
-            return false
-        }
+        if s[i] < s[i - 1] { return false }
     }
     return true
 }
@@ -134,9 +132,7 @@ TlIdsArePerm(a: &Arena, s: []TlPair): OutOfMemory!bool {
     }
     ids.Sort(TlLess)
     for i in 0..ids.Len() {
-        if ids[i] != i {
-            return false
-        }
+        if ids[i] != i { return false }
     }
     return true
 }
@@ -192,10 +188,12 @@ test "Clear keeps the capacity and the list refills" (sys: &System) {
 
 test "Insert and Remove shift and keep order" (sys: &System) {
     var l := List[int].New(sys.arena)
-    try l.Insert(0, 5)
-    try l.Insert(0, 1)
-    try l.Insert(2, 9)
-    try l.Insert(1, 3)
+    try {
+        l.Insert(0, 5)
+        l.Insert(0, 1)
+        l.Insert(2, 9)
+        l.Insert(1, 3)
+    }
     Assert(l.Len() == 4 && l[0] == 1 && l[1] == 3 && l[2] == 5 && l[3] == 9)
     Assert(l.Remove(1) == 3)
     Assert(l.Remove(2) == 9)
@@ -566,10 +564,12 @@ test "a List of a zero-size type grows, shifts, sorts and searches with no memor
     var h := HeapList[TlZ].New(a)
     defer h.Free(a)
     for i in 0..1_000 {
-        try l.Push(TlZ())
-        try h.Push(a, TlZ())
-        try l.Insert(i / 2, TlZ())
-        try h.Insert(a, 0, TlZ())
+        try {
+            l.Push(TlZ())
+            h.Push(a, TlZ())
+            l.Insert(i / 2, TlZ())
+            h.Insert(a, 0, TlZ())
+        }
     }
     Assert(l.Len() == 2_000 && h.Len() == 2_000)
     _ = l.Remove(1_999)
@@ -608,13 +608,9 @@ TlExtendModel(a: &Alloc, xs: []int, step: int): OutOfMemory!bool {
     for x in xs {
         try p.Push(a, x)
     }
-    if e.Len() != p.Len() {
-        return false
-    }
+    if e.Len() != p.Len() { return false }
     for i in 0..e.Len() {
-        if e[i] != p[i] {
-            return false
-        }
+        if e[i] != p[i] { return false }
     }
     return true
 }
@@ -644,9 +640,11 @@ test "HeapList.Extend of bytes, of an empty slice and of a plain struct, mixed w
     defer b.Free(a)
     try b.Extend(a, "".AsBytes())
     Assert(b.Len() == 0)
-    try b.Extend(a, "Hel".AsBytes())
-    try b.Push(a, 0x6C)
-    try b.Extend(a, "o, world".AsBytes())
+    try {
+        b.Extend(a, "Hel".AsBytes())
+        b.Push(a, 0x6C)
+        b.Extend(a, "o, world".AsBytes())
+    }
     Assert((str.From(b.Items()) else { "" }) == "Hello, world")
     var big: [70000]u8 = [0; 70000]
     for i in 0..70000 {
@@ -676,9 +674,11 @@ test "HeapList.Extend of zero-size elements counts them and copies nothing" (sys
     zs: [1000]TlZ = [TlZ(); 1000]
     try z.Extend(a, zs[0..0])
     Assert(z.Len() == 0)
-    try z.Extend(a, &zs)
-    try z.Push(a, TlZ())
-    try z.Extend(a, zs[0..7])
+    try {
+        z.Extend(a, &zs)
+        z.Push(a, TlZ())
+        z.Extend(a, zs[0..7])
+    }
     Assert(z.Len() == 1008)
     var n := 0
     for _ in z.Items() {
@@ -773,9 +773,11 @@ test "List.Extend of an empty slice, in place, into a new buffer, and equal to a
         Assert(l[i] == m[i])
     }
     var b := List[u8].New(&ar)
-    try b.Extend("Hel".AsBytes())
-    try b.Push(0x6C)
-    try b.Extend("o, world".AsBytes())
+    try {
+        b.Extend("Hel".AsBytes())
+        b.Push(0x6C)
+        b.Extend("o, world".AsBytes())
+    }
     Assert((str.From(b.Items()) else { "" }) == "Hello, world")
     var s := List[TlExtendPair].New(&ar)
     ps: [3]TlExtendPair = [
@@ -822,9 +824,11 @@ test "List.Extend of zero-size elements counts them" (sys: &System) {
     zs: [1000]TlZ = [TlZ(); 1000]
     try z.Extend(zs[0..0])
     Assert(z.Len() == 0)
-    try z.Extend(&zs)
-    try z.Push(TlZ())
-    try z.Extend(zs[0..7])
+    try {
+        z.Extend(&zs)
+        z.Push(TlZ())
+        z.Extend(zs[0..7])
+    }
     var n := 0
     for _ in z.Items() {
         n += 1

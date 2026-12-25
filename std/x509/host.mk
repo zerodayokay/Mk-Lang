@@ -33,15 +33,9 @@ IpFrom(raw: []u8): Ip {
 
 // Hex is the value of the hex digit x, or -1.
 Hex(x: u8): int {
-    if x >= b'0' && x <= b'9' {
-        return int(x - b'0')
-    }
-    if x >= b'a' && x <= b'f' {
-        return int(x - b'a') + 10
-    }
-    if x >= b'A' && x <= b'F' {
-        return int(x - b'A') + 10
-    }
+    if x >= b'0' && x <= b'9' { return int(x - b'0') }
+    if x >= b'a' && x <= b'f' { return int(x - b'a') + 10 }
+    if x >= b'A' && x <= b'F' { return int(x - b'A') + 10 }
     return -1
 }
 
@@ -54,25 +48,17 @@ Ip4Of(s: []u8, out: mut []u8, at: int): bool {
         var v := 0
         var digits := 0
         for i < s.Len() && s[i] >= b'0' && s[i] <= b'9' {
-            if digits > 0 && v == 0 {
-                return false
-            }
+            if digits > 0 && v == 0 { return false }
             v = v * 10 + int(s[i] - b'0')
             digits += 1
             i += 1
-            if v > 255 {
-                return false
-            }
+            if v > 255 { return false }
         }
-        if digits == 0 {
-            return false
-        }
+        if digits == 0 { return false }
         out[at + part] = Trunc[u8](v)
         part += 1
         if part < 4 {
-            if i >= s.Len() || s[i] != b'.' {
-                return false
-            }
+            if i >= s.Len() || s[i] != b'.' { return false }
             i += 1
         }
     }
@@ -95,14 +81,10 @@ IpOf(s: []u8): ?Ip {
     if s.Len() >= 2 && s[0] == b':' && s[1] == b':' {
         gap = 0
         i = 2
-        if i == s.Len() {
-            return some(Ip(b))
-        }
+        if i == s.Len() { return some(Ip(b)) }
     }
     for i < s.Len() {
-        if n == 16 {
-            return none
-        }
+        if n == 16 { return none }
         // An IPv4 tail fills the last four bytes.
         var dot := false
         var j := i
@@ -113,9 +95,7 @@ IpOf(s: []u8): ?Ip {
             j += 1
         }
         if dot {
-            if n > 12 || j != s.Len() || !Ip4Of(s[i..], mut b, n) {
-                return none
-            }
+            if n > 12 || j != s.Len() || !Ip4Of(s[i..], mut b, n) { return none }
             n += 4
             break
         }
@@ -126,41 +106,27 @@ IpOf(s: []u8): ?Ip {
             i += 1
             k += 1
         }
-        if k == 0 || k > 4 {
-            return none
-        }
+        if k == 0 || k > 4 { return none }
         b[n] = Trunc[u8](v >> 8)
         b[n + 1] = Trunc[u8](v & 0xFF)
         n += 2
-        if i == s.Len() {
-            break
-        }
-        if s[i] != b':' {
-            return none
-        }
+        if i == s.Len() { break }
+        if s[i] != b':' { return none }
         i += 1
         if i < s.Len() && s[i] == b':' {
-            if gap >= 0 {
-                return none
-            }
+            if gap >= 0 { return none }
             gap = n
             i += 1
-            if i == s.Len() {
-                break
-            }
+            if i == s.Len() { break }
         } else if i == s.Len() {
             return none
         }
     }
     if gap < 0 {
-        if n != 16 {
-            return none
-        }
+        if n != 16 { return none }
         return some(Ip(b))
     }
-    if n == 16 {
-        return none
-    }
+    if n == 16 { return none }
     // Move what follows the gap to the end.
     var moved: [16]u8 = [0; 16]
     tail := n - gap
@@ -180,22 +146,16 @@ Lower(x: u8): u8 {
 
 // SameFold is whether a and b are equal ignoring ASCII case.
 SameFold(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if Lower(a[i]) != Lower(b[i]) {
-            return false
-        }
+        if Lower(a[i]) != Lower(b[i]) { return false }
     }
     return true
 }
 
 // TrimDot is s without one trailing '.'.
 TrimDot(s: []u8): []u8 from s {
-    if s.Len() > 0 && s[s.Len() - 1] == b'.' {
-        return s[..s.Len() - 1]
-    }
+    if s.Len() > 0 && s[s.Len() - 1] == b'.' { return s[..s.Len() - 1] }
     return s
 }
 
@@ -204,17 +164,13 @@ TrimDot(s: []u8): []u8 from s {
 // "*" allowed; an input loses one trailing dot first.
 ValidHostname(raw: []u8, pattern: bool): bool {
     s := if pattern { raw } else { TrimDot(raw) }
-    if s.Len() == 0 || (s.Len() == 1 && s[0] == b'*') {
-        return false
-    }
+    if s.Len() == 0 || (s.Len() == 1 && s[0] == b'*') { return false }
     var label := 0
     var first := true
     var i := 0
     for i <= s.Len() {
         if i == s.Len() || s[i] == b'.' {
-            if label == 0 {
-                return false
-            }
+            if label == 0 { return false }
             label = 0
             first = false
             i += 1
@@ -227,9 +183,7 @@ ValidHostname(raw: []u8, pattern: bool): bool {
             continue
         }
         ok := (x >= b'a' && x <= b'z') || (x >= b'A' && x <= b'Z') || (x >= b'0' && x <= b'9') || x == b'_' || (x == b'-' && label > 0)
-        if !ok {
-            return false
-        }
+        if !ok { return false }
         label += 1
         i += 1
     }
@@ -253,9 +207,7 @@ MatchHostnames(pattern: []u8, host: []u8): bool {
             he += 1
         }
         star := first && pe - p == 1 && pattern[p] == b'*'
-        if !star && !SameFold(pattern[p..pe], host[h..he]) {
-            return false
-        }
+        if !star && !SameFold(pattern[p..pe], host[h..he]) { return false }
         first = false
         if pe == pattern.Len() || he == host.Len() {
             return pe == pattern.Len() && he == host.Len()
@@ -290,9 +242,7 @@ HostMatches(c: &Certificate, host: str): bool {
             g := names.Next() else return false
             if g.class == 2 && !g.cons && g.tag == NameIp {
                 got := IpFrom(Content(san, &g))
-                if Same(&got.b, &want.b) {
-                    return true
-                }
+                if Same(&got.b, &want.b) { return true }
             }
         }
         return false
@@ -301,14 +251,10 @@ HostMatches(c: &Certificate, host: str): bool {
     trimmed := TrimDot(hb)
     for names.More() {
         g := names.Next() else return false
-        if g.class != 2 || g.cons || g.tag != NameDns {
-            continue
-        }
+        if g.class != 2 || g.cons || g.tag != NameDns { continue }
         m := Content(san, &g)
         if valid && ValidHostname(m, true) {
-            if MatchHostnames(m, trimmed) {
-                return true
-            }
+            if MatchHostnames(m, trimmed) { return true }
         } else if MatchExactly(m, hb) {
             return true
         }

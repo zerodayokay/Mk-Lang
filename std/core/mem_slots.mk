@@ -38,9 +38,7 @@ SlotWrite[T](p: *T, i: int, x: T) {
 // SlotShift moves n values from slot src to slot dst; the ranges may
 // overlap.
 SlotShift[T](p: *T, dst: int, src: int, n: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     unsafe "the caller keeps both ranges within the allocation of p" {
         raw.Move(raw.Offset(p, dst), raw.Offset(p, src), n)
     }
@@ -48,9 +46,7 @@ SlotShift[T](p: *T, dst: int, src: int, n: int) {
 
 // SlotCopy copies n values from src to dst, which do not overlap.
 SlotCopy[T](dst: *T, src: *T, n: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     unsafe "the caller vouches dst and src hold n slots each and do not overlap" {
         raw.Copy(dst, src, n)
     }
@@ -108,9 +104,7 @@ AsBytes[T](p: *T): *u8 {
 
 // ZeroBytes writes n zero bytes at p.
 ZeroBytes(p: *u8, n: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     unsafe "the caller vouches p holds n bytes" {
         raw.Fill(p, 0, n)
     }
@@ -125,21 +119,13 @@ ZeroBytes(p: *u8, n: int) {
 // overflow int is out of memory, not an overflow panic.
 GrowSlots[T](a: &Alloc, p: *T, n: int, cap: int, c: int, free: bool): *T {
     size := SizeOfT[T]()
-    if size == 0 {
-        return p
-    }
-    if c > GrowLimit / size {
-        return raw.Null[T]()
-    }
+    if size == 0 { return p }
+    if c > GrowLimit / size { return raw.Null[T]() }
     align := AlignOfT[T]()
     bytes := c * size
-    if cap > 0 && ResizeBytes(a, AsBytes(p), cap * size, bytes, align) {
-        return p
-    }
+    if cap > 0 && ResizeBytes(a, AsBytes(p), cap * size, bytes, align) { return p }
     q := AllocBytes(a, bytes, align)
-    if raw.IsNull(q) {
-        return raw.Null[T]()
-    }
+    if raw.IsNull(q) { return raw.Null[T]() }
     t := BytesAs[T](q)
     SlotCopy(t, p, n)
     if free && cap > 0 {
@@ -151,9 +137,7 @@ GrowSlots[T](a: &Alloc, p: *T, n: int, cap: int, c: int, free: bool): *T {
 // FreeSlots returns a buffer of cap slots of T to a.
 FreeSlots[T](a: &Alloc, p: *T, cap: int) {
     size := SizeOfT[T]()
-    if size == 0 || cap == 0 {
-        return
-    }
+    if size == 0 || cap == 0 { return }
     FreeBytes(a, AsBytes(p), cap * size, AlignOfT[T]())
 }
 
@@ -212,18 +196,14 @@ ByteViewMut(p: *u8, n: int): mut []u8 {
 }
 
 CopyBytes(dst: *u8, src: *u8, n: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     unsafe "the caller vouches dst and src hold n bytes each and do not overlap" {
         raw.Copy(dst, src, n)
     }
 }
 
 ShiftBytes(p: *u8, dst: int, src: int, n: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     unsafe "the caller keeps both ranges within the allocation of p" {
         raw.Move(raw.Offset(p, dst), raw.Offset(p, src), n)
     }
@@ -231,13 +211,9 @@ ShiftBytes(p: *u8, dst: int, src: int, n: int) {
 
 // GrowBytes is GrowSlots for bytes.
 GrowBytes(a: &Alloc, p: *u8, n: int, cap: int, c: int, free: bool): *u8 {
-    if cap > 0 && ResizeBytes(a, p, cap, c, 1) {
-        return p
-    }
+    if cap > 0 && ResizeBytes(a, p, cap, c, 1) { return p }
     q := AllocBytes(a, c, 1)
-    if raw.IsNull(q) {
-        return q
-    }
+    if raw.IsNull(q) { return q }
     CopyBytes(q, p, n)
     if free && cap > 0 {
         FreeBytes(a, p, cap, 1)

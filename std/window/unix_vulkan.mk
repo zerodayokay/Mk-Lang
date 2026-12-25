@@ -49,17 +49,13 @@ export CreateUnixVulkanSurface(
             UnixVulkanDone.Wait(nc, 0) else {}
         }
     }
-    if !job.supported {
-        fail Unsupported
-    }
+    if !job.supported { fail Unsupported }
     return (code: job.code, surface: job.surface)
 }
 
 RunUnixVulkanRequest() {
     addr := UnixVulkanJob.Swap(0, atomic.AcqRel)
-    if addr == 0 {
-        return
-    }
+    if addr == 0 { return }
     unsafe "the waiting task keeps the job, instance and window live; the GLFW owner uses the C ABI on its system stack" {
         job := raw.FromAddr[UnixVulkanRequest](addr)
         g := Glfw()

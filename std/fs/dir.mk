@@ -62,9 +62,7 @@ export Dir.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!?Entry from a {
         need := Cast[int](r.value)
         big := try a.Slice[u8](need)
         n := try CheckCount(core.IoReadDir(io, self.h, big, mut st), need)
-        if n == 0 {
-            return none
-        }
+        if n == 0 { return none }
         // big is already the name's block in a: wrap it, no second copy.
         return some(Entry(
             name: core.PathOf(big[0..n]),
@@ -73,9 +71,7 @@ export Dir.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!?Entry from a {
         ))
     }
     n := try CheckCount(r, NameBuf)
-    if n == 0 {
-        return none
-    }
+    if n == 0 { return none }
     return some(try EntryOf(a, buf[0..n], &st))
 }
 

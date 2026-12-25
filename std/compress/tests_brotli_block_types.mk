@@ -119,9 +119,7 @@ BrOneTypeByte(s: &BrOneTypeSrc, k: int): u8 {
 
 BrOneTypeFill(s: mut BrOneTypeSrc, io: Io, dst: mut []u8): ReadError!int {
     _ = io
-    if s.off >= s.total {
-        return 0
-    }
+    if s.off >= s.total { return 0 }
     var take := s.total - s.off
     if dst.Len() < take {
         take = dst.Len()
@@ -166,17 +164,11 @@ BrOneTypeStream(a: &Arena, io: Io, iac_types: int, in_step: int, out_step: int):
     var chunk := try a.Slice[u8](out_step)
     for {
         got := dec.Read(mut r, mut chunk[..]) else {
-            if err := dec.Cause() {
-                fail err
-            }
+            if err := dec.Cause() { fail err }
             fail Truncated
         }
-        if got == 0 {
-            return out[0..n]
-        }
-        if n + got > out.Len() {
-            fail TooLarge
-        }
+        if got == 0 { return out[0..n] }
+        if n + got > out.Len() { fail TooLarge }
         (mut out[n..n + got]).CopyFrom(chunk[0..got])
         n += got
     }

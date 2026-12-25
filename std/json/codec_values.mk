@@ -88,33 +88,19 @@ Enc(g: mut Gen, ty: Type, e: Code): Code {
 // UnsignedMax is the largest value of the unsigned scalar s; ok is false
 // for a type that is not unsigned.
 UnsignedMax(s: str): (hi: u64, ok: bool) {
-    if s == "u8" {
-        return (hi: 255, ok: true)
-    }
-    if s == "u16" {
-        return (hi: 65535, ok: true)
-    }
-    if s == "u32" {
-        return (hi: 4294967295, ok: true)
-    }
-    if s == "u64" || s == "uint" {
-        return (hi: 18446744073709551615, ok: true)
-    }
+    if s == "u8" { return (hi: 255, ok: true) }
+    if s == "u16" { return (hi: 65535, ok: true) }
+    if s == "u32" { return (hi: 4294967295, ok: true) }
+    if s == "u64" || s == "uint" { return (hi: 18446744073709551615, ok: true) }
     return (hi: 0, ok: false)
 }
 
 // SignedRange is the least and largest value of the signed scalar s; ok is
 // false for i64 and int, which need no check.
 SignedRange(s: str): (lo: i64, hi: i64, ok: bool) {
-    if s == "i8" {
-        return (lo: -128, hi: 127, ok: true)
-    }
-    if s == "i16" {
-        return (lo: -32768, hi: 32767, ok: true)
-    }
-    if s == "i32" {
-        return (lo: -2147483648, hi: 2147483647, ok: true)
-    }
+    if s == "i8" { return (lo: -128, hi: 127, ok: true) }
+    if s == "i16" { return (lo: -32768, hi: 32767, ok: true) }
+    if s == "i32" { return (lo: -2147483648, hi: 2147483647, ok: true) }
     return (lo: 0, hi: 0, ok: false)
 }
 

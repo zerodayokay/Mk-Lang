@@ -22,12 +22,8 @@ DxilProgramKindForStage(s: Stage): u32 {
 
 CheckDxil(b: []u8, stage: Stage): Invalid!void {
     n := b.Len()
-    if n < 32 {
-        fail Invalid(misuse: Misuse.BadShader, at: -1)
-    }
-    if ReadU32Le(b, 0) != DxbcMagic {
-        fail Invalid(misuse: Misuse.BadShader, at: 0)
-    }
+    if n < 32 { fail Invalid(misuse: Misuse.BadShader, at: -1) }
+    if ReadU32Le(b, 0) != DxbcMagic { fail Invalid(misuse: Misuse.BadShader, at: 0) }
     // 16-byte DXBC digest at [4..20]: all zero means unsigned DXIL.
     var hash_nonzero := false
     for i in 4..20 {
@@ -36,21 +32,13 @@ CheckDxil(b: []u8, stage: Stage): Invalid!void {
             break
         }
     }
-    if !hash_nonzero {
-        fail Invalid(misuse: Misuse.UnsignedDxil, at: 4)
-    }
+    if !hash_nonzero { fail Invalid(misuse: Misuse.UnsignedDxil, at: 4) }
     total_size := i64(ReadU32Le(b, 24))
-    if total_size != i64(n) {
-        fail Invalid(misuse: Misuse.BadShader, at: 24)
-    }
+    if total_size != i64(n) { fail Invalid(misuse: Misuse.BadShader, at: 24) }
     part_count := i64(ReadU32Le(b, 28))
-    if part_count <= 0 || part_count > 64 {
-        fail Invalid(misuse: Misuse.BadShader, at: 28)
-    }
+    if part_count <= 0 || part_count > 64 { fail Invalid(misuse: Misuse.BadShader, at: 28) }
     header_end := i64(32) + part_count * 4
-    if header_end > total_size {
-        fail Invalid(misuse: Misuse.BadShader, at: 28)
-    }
+    if header_end > total_size { fail Invalid(misuse: Misuse.BadShader, at: 28) }
 
     want_kind := DxilProgramKindForStage(stage)
     var seen_dxil := false
@@ -68,18 +56,12 @@ CheckDxil(b: []u8, stage: Stage): Invalid!void {
         }
         if tag == DxilFourCC {
             seen_dxil = true
-            if part_sz < 24 {
-                fail Invalid(misuse: Misuse.BadShader, at: po)
-            }
+            if part_sz < 24 { fail Invalid(misuse: Misuse.BadShader, at: po) }
             prog_ver := ReadU32Le(b, po + 8)
             kind := (prog_ver >> 16) & 0xFFFF
-            if kind != want_kind {
-                fail Invalid(misuse: Misuse.StageMismatch, at: po + 8)
-            }
+            if kind != want_kind { fail Invalid(misuse: Misuse.StageMismatch, at: po + 8) }
             size_words := i64(ReadU32Le(b, po + 12))
-            if size_words * 4 > part_sz {
-                fail Invalid(misuse: Misuse.BadShader, at: po + 12)
-            }
+            if size_words * 4 > part_sz { fail Invalid(misuse: Misuse.BadShader, at: po + 12) }
             if ReadU32Le(b, po + 16) != DxilFourCC {
                 fail Invalid(misuse: Misuse.BadShader, at: po + 16)
             }
@@ -90,7 +72,5 @@ CheckDxil(b: []u8, stage: Stage): Invalid!void {
             }
         }
     }
-    if !seen_dxil {
-        fail Invalid(misuse: Misuse.BadShader, at: -1)
-    }
+    if !seen_dxil { fail Invalid(misuse: Misuse.BadShader, at: -1) }
 }

@@ -123,26 +123,32 @@ export Builder.PutF64(mut self, x: f64): Bounds|OutOfMemory!void {
 /// limit or when the length does not fit in a u16, OutOfMemory when the arena
 /// cannot grow. Amortized O(src.Len()).
 export Builder.SizedU16(mut self, src: []u8): Bounds|OutOfMemory!void {
-    try self.Room(2, 0xFFFF, src.Len())
-    try self.PutU16(Cast[u16](src.Len()))
-    try self.Bytes(src)
+    try {
+        self.Room(2, 0xFFFF, src.Len())
+        self.PutU16(Cast[u16](src.Len()))
+        self.Bytes(src)
+    }
 }
 
 /// Appends the length of src as a u32 and then src, or neither. Bounds past the
 /// limit or when the length does not fit in a u32, OutOfMemory when the arena
 /// cannot grow. Amortized O(src.Len()).
 export Builder.SizedU32(mut self, src: []u8): Bounds|OutOfMemory!void {
-    try self.Room(4, 0xFFFF_FFFF, src.Len())
-    try self.PutU32(Cast[u32](src.Len()))
-    try self.Bytes(src)
+    try {
+        self.Room(4, 0xFFFF_FFFF, src.Len())
+        self.PutU32(Cast[u32](src.Len()))
+        self.Bytes(src)
+    }
 }
 
 /// Appends the length of src as a u64 and then src, or neither. Bounds past the
 /// limit, OutOfMemory when the arena cannot grow. Amortized O(src.Len()).
 export Builder.SizedU64(mut self, src: []u8): Bounds|OutOfMemory!void {
-    try self.Room(8, self.limit, src.Len())
-    try self.PutU64(Cast[u64](src.Len()))
-    try self.Bytes(src)
+    try {
+        self.Room(8, self.limit, src.Len())
+        self.PutU64(Cast[u64](src.Len()))
+        self.Bytes(src)
+    }
 }
 
 // Takes memory for a length of `width` bytes and n bytes of at most `most`, so
@@ -151,8 +157,6 @@ Builder.Room(mut self, width: int, most: int, n: int): Bounds|OutOfMemory!void {
     // A slice never comes within 8 bytes of the largest int.
     needed := width + n
     try Check(self.limit, self.Position(), needed)
-    if n > most {
-        fail Bounds(offset: self.Position(), needed, remaining: width + most)
-    }
+    if n > most { fail Bounds(offset: self.Position(), needed, remaining: width + most) }
     try self.out.Reserve(needed)
 }

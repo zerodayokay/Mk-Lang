@@ -136,12 +136,8 @@ GhashNi(powers: &[64]u8, y: mut [16]u8, data: []u8) cpu "sse2, pclmul, aes" {
 /// the object wipes it (Wipe) when it dies. O(1): nine carry-less products
 /// and three reductions; allocates nothing.
 export GhashKey(h: &[16]u8, powers: mut [64]u8): bool {
-    if Target.os == Os.Freestanding {
-        return false
-    }
-    if !simd.Cpu().Has("pclmul") || !simd.Cpu().Has("aes") {
-        return false
-    }
+    if Target.os == Os.Freestanding { return false }
+    if !simd.Cpu().Has("pclmul") || !simd.Cpu().Has("aes") { return false }
     unsafe "Cpu() reports pclmul and aes, which KeyNi's clause names" {
         KeyNi(h, powers)
     }
@@ -155,12 +151,8 @@ export GhashKey(h: &[16]u8, powers: mut [64]u8): bool {
 /// trailing bytes are ignored. O(n), four blocks per reduction with no
 /// per-call setup; allocates nothing.
 export GhashBlocks(powers: &[64]u8, y: mut [16]u8, data: []u8): bool {
-    if Target.os == Os.Freestanding {
-        return false
-    }
-    if !simd.Cpu().Has("pclmul") || !simd.Cpu().Has("aes") {
-        return false
-    }
+    if Target.os == Os.Freestanding { return false }
+    if !simd.Cpu().Has("pclmul") || !simd.Cpu().Has("aes") { return false }
     unsafe "Cpu() reports pclmul and aes, which GhashNi's clause names" {
         GhashNi(powers, y, data)
     }

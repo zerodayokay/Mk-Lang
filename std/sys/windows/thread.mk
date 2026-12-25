@@ -55,17 +55,13 @@ export ThreadStart(entry: fn(*u8), arg: *u8, stack: int): OsResult {
 // HANDLE as value, open, for ThreadJoin; otherwise it is closed and value
 // is the thread's id.
 Start(entry: fn(*u8), arg: *u8, stack: int, keep: bool): OsResult {
-    if stack <= 0 || stack > MaxThreadStack {
-        return Fail(87)
-    }
+    if stack <= 0 || stack > MaxThreadStack { return Fail(87) }
     unsafe "kernel32; the start record lives until the thread has read it" {
         rec := raw.PtrCast[
             u8,
             ThreadRec,
         ](VirtualAlloc(raw.Null[u8](), 4096, MemCommit | MemReserve, PageReadWrite))
-        if raw.IsNull(rec) {
-            return LastError()
-        }
+        if raw.IsNull(rec) { return LastError() }
         raw.Write(rec, ThreadRec(entry, arg, own: if keep { 0 } else { 1 }))
         var tid: u32 = 0
         h := CreateThread(raw.Null[u8](), Trunc[uint](stack), MkThreadStart, raw.PtrCast[
@@ -78,9 +74,7 @@ Start(entry: fn(*u8), arg: *u8, stack: int, keep: bool): OsResult {
             _ = VirtualFree(raw.PtrCast[ThreadRec, u8](rec), 0, MemRelease)
             return r
         }
-        if keep {
-            return Ok(Trunc[i64](h))
-        }
+        if keep { return Ok(Trunc[i64](h)) }
         // Closing a thread's handle does not end the thread.
         _ = CloseHandle(h)
         return Ok(i64(tid))
@@ -230,14 +224,10 @@ ThreadMade(): bool {
     me := Trunc[u32](ThreadId())
     // Edge: FaultHook stores main_tid before publishing the vectored handler.
     main := Faults.main_tid.Load()
-    if main != 0 && me == main {
-        return true
-    }
+    if main != 0 && me == main { return true }
     for k in 0..MadeSlots {
         // Edge: as above; another thread's word never holds this id.
-        if MadeWord(k).Load() == me {
-            return true
-        }
+        if MadeWord(k).Load() == me { return true }
     }
     return false
 }
@@ -285,9 +275,7 @@ export ThreadYield() {
 export SemInit(s: mut Sem): bool {
     unsafe "a kernel32 call that passes no memory, only values and handles" {
         h := CreateSemaphoreW(raw.Null[u8](), 0, SemMaxCount, raw.Null[u16]())
-        if h == 0 {
-            return false
-        }
+        if h == 0 { return false }
         // Edge: initializes count before s is published to other threads.
         s.count.Store(0)
         s.h = h
@@ -309,12 +297,8 @@ export SemInit(s: mut Sem): bool {
 /// the wait; allocates nothing.
 export SemWait(s: &Sem, timeout_ns: i64): bool {
     // Edge: the add acquires the poster's compare-and-swap (above).
-    if s.count.Add(-1) > 0 {
-        return true
-    }
-    if SemSleep(s, timeout_ns) {
-        return true
-    }
+    if s.count.Add(-1) > 0 { return true }
+    if SemSleep(s, timeout_ns) { return true }
     for {
         // Edge: none for the Load, which only seeds the Cas.
         c := s.count.Load()
@@ -325,20 +309,14 @@ export SemWait(s: &Sem, timeout_ns: i64): bool {
             unsafe "a kernel32 call that passes no memory, only values and handles" {
                 r = WaitForSingleObject(s.h, 0)
             }
-            if r == 0 {
-                return true
-            }
-            if r != WaitTimeout {
-                return false
-            }
+            if r == 0 { return true }
+            if r != WaitTimeout { return false }
             // The poster's release may not be made yet: let it run.
             ThreadYield()
             continue
         }
         // Edge: seq_cst cancel of our waiter count paired with SemPost's Cas.
-        if s.count.Cas(c, c + 1) {
-            return false
-        }
+        if s.count.Cas(c, c + 1) { return false }
     }
 }
 
@@ -346,13 +324,9 @@ export SemWait(s: &Sem, timeout_ns: i64): bool {
 // rules); false when the time passed first or the wait failed.
 SemSleep(s: &Sem, timeout_ns: i64): bool {
     unsafe "a kernel32 call that passes no memory, only values and handles" {
-        if timeout_ns < 0 {
-            return WaitForSingleObject(s.h, 0xFFFF_FFFF) == 0
-        }
+        if timeout_ns < 0 { return WaitForSingleObject(s.h, 0xFFFF_FFFF) == 0 }
         now := Now()
-        if timeout_ns > MaxI64 - now {
-            return WaitForSingleObject(s.h, 0xFFFF_FFFF) == 0
-        }
+        if timeout_ns > MaxI64 - now { return WaitForSingleObject(s.h, 0xFFFF_FFFF) == 0 }
         deadline := now + timeout_ns
         var left := timeout_ns
         for {
@@ -361,16 +335,10 @@ SemSleep(s: &Sem, timeout_ns: i64): bool {
                 ms = 2
             }
             r := WaitForSingleObject(s.h, ms)
-            if r == 0 {
-                return true
-            }
-            if r != WaitTimeout {
-                return false
-            }
+            if r == 0 { return true }
+            if r != WaitTimeout { return false }
             left = deadline - Now()
-            if left <= 0 {
-                return false
-            }
+            if left <= 0 { return false }
         }
     }
 }
@@ -381,16 +349,12 @@ SemSleep(s: &Sem, timeout_ns: i64): bool {
 /// below 0 (the protocol above), at most n.
 /// O(1) system calls; allocates nothing.
 export SemPost(s: &Sem, n: u32) {
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     max := i64(SemMaxCount)
     for {
         // Edge: none for the Load, which only seeds the Cas.
         v := s.count.Load()
-        if v >= max {
-            return
-        }
+        if v >= max { return }
         var add := i64(n)
         if add > max - v {
             add = max - v
@@ -410,9 +374,7 @@ export SemPost(s: &Sem, n: u32) {
 
 // Millis rounds a timeout up to whole milliseconds; negative is INFINITE.
 Millis(ns: i64): u32 {
-    if ns < 0 {
-        return 0xFFFF_FFFF
-    }
+    if ns < 0 { return 0xFFFF_FFFF }
     var ms := ns / 1_000_000
     if ns % 1_000_000 != 0 {
         ms += 1
@@ -433,13 +395,9 @@ Millis(ns: i64): u32 {
 /// thread does not close it meanwhile.
 /// O(MadeSlots) loads, one system call; allocates nothing.
 export ThreadInterrupt(thread: uint): bool {
-    if thread == 0 || thread > 0xFFFF_FFFF {
-        return true
-    }
+    if thread == 0 || thread > 0xFFFF_FFFF { return true }
     id := Trunc[u32](thread)
-    if id == MadeClaiming {
-        return true
-    }
+    if id == MadeClaiming { return true }
     for k in 0..MadeSlots {
         // Edge: seq_cst; the Add, then the second Load of the id, against
         // MadeLeave's Store of MadeClaiming, then its Load of users: the

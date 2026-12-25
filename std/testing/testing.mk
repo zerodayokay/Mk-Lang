@@ -136,15 +136,13 @@ Drive(s: ?&System, f: ?fn([]u8), g: ?fn(sys: &System, data: []u8)) {
 // and takes s and data shared, so nothing it takes from the arena
 // outlives the call, and the arena is freed when g returns.
 Call(s: ?&System, f: ?fn([]u8), g: ?fn(sys: &System, data: []u8), data: []u8) {
-    if t := s {
-        if h := g {
-            var ar := Arena.New(t.heap).Must()
-            defer ar.Free()
-            var c := *t
-            c.arena = &ar
-            h(&c, data)
-            return
-        }
+    if t := s, h := g {
+        var ar := Arena.New(t.heap).Must()
+        defer ar.Free()
+        var c := *t
+        c.arena = &ar
+        h(&c, data)
+        return
     }
     if h := f {
         h(data)
@@ -156,15 +154,11 @@ Call(s: ?&System, f: ?fn([]u8), g: ?fn(sys: &System, data: []u8), data: []u8) {
 // CallReuse is Call reusing a caller-owned arena (reset after each call) so
 // Loop avoids allocating and freeing an arena on every mutation iteration.
 CallReuse(s: ?&System, ar: ?&Arena, f: ?fn([]u8), g: ?fn(sys: &System, data: []u8), data: []u8) {
-    if t := s {
-        if h := g {
-            if a := ar {
-                var c := *t
-                c.arena = a
-                h(&c, data)
-                return
-            }
-        }
+    if t := s, h := g, a := ar {
+        var c := *t
+        c.arena = a
+        h(&c, data)
+        return
     }
     Call(s, f, g, data)
 }
@@ -331,9 +325,7 @@ PutInt(line: mut []u8, w: int, v: i64): int {
         digits[n] = 48 + Trunc[u8](x % 10)
         n += 1
         x /= 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     var k := w
     for j in 0..n {
@@ -415,27 +407,13 @@ Below(r: u64, n: int): int {
 // Bucket maps a non-zero per-run block hit delta to an AFL-style 8-bit
 // hit-count class bit (1, 2, 3, 4-7, 8-15, 16-31, 32-127, 128+).
 Bucket(d: u64): u8 {
-    if d == 1 {
-        return 1
-    }
-    if d == 2 {
-        return 2
-    }
-    if d == 3 {
-        return 4
-    }
-    if d <= 7 {
-        return 8
-    }
-    if d <= 15 {
-        return 16
-    }
-    if d <= 31 {
-        return 32
-    }
-    if d <= 127 {
-        return 64
-    }
+    if d == 1 { return 1 }
+    if d == 2 { return 2 }
+    if d == 3 { return 4 }
+    if d <= 7 { return 8 }
+    if d <= 15 { return 16 }
+    if d <= 31 { return 32 }
+    if d <= 127 { return 64 }
     return 128
 }
 
@@ -514,9 +492,7 @@ Loop(a: &Arena, io: Io, b: []u8, s: ?&System, f: ?fn([]u8), g: ?fn(sys: &System,
     _ = state.WriteAt(io, 0, frame[0..16]).Must()
     var call_ar := if t := s { some(Arena.New(t.heap).Must()) } else { none }
     for iters == 0 || count < Trunc[i64](iters) {
-        if budget > 0 && count % 256 == 0 && sys.Now() - start >= budget {
-            break
-        }
+        if budget > 0 && count % 256 == 0 && sys.Now() - start >= budget { break }
         // The base input: a seed, a pooled input or empty.
         var n := 0
         r = Step(r)
@@ -564,9 +540,7 @@ Loop(a: &Arena, io: Io, b: []u8, s: ?&System, f: ?fn([]u8), g: ?fn(sys: &System,
         cnt := rt.CoverCmpCount()
         for ci in 0..cnt {
             w := rt.CoverCmpWidthAt(ci)
-            if w != 2 && w != 4 && w != 8 {
-                continue
-            }
+            if w != 2 && w != 4 && w != 8 { continue }
             pair := rt.CoverCmpAt(ci)
             var dup := false
             for j in 0..cmp_n {
@@ -625,9 +599,7 @@ Nth(b: []u8, c: u8, k: int): int {
     var seen := 0
     for i < b.Len() {
         if b[i] == c {
-            if seen == k {
-                return i
-            }
+            if seen == k { return i }
             seen += 1
         }
         i = RecordEnd(b, i)
@@ -659,9 +631,7 @@ ByteOf(v: u64, w: int, k: int, big: bool): u8 {
 // MatchesVal reports whether buf[pos..pos+w] encodes w-byte integer v.
 MatchesVal(buf: []u8, pos: int, v: u64, w: int, big: bool): bool {
     for k in 0..w {
-        if buf[pos + k] != ByteOf(v, w, k, big) {
-            return false
-        }
+        if buf[pos + k] != ByteOf(v, w, k, big) { return false }
     }
     return true
 }
@@ -745,9 +715,7 @@ MutateGuided(
         if use_pool {
             pk := Below(Step(r), pooled)
             sn := pool_len[pk]
-            if sn == 0 {
-                return n
-            }
+            if sn == 0 { return n }
             from := Below(Step(Step(r)), sn)
             var k := 0
             for from + k < sn && at + k < MaxLen && k < 64 {
@@ -759,9 +727,7 @@ MutateGuided(
         s := Nth(b, b's', Below(Step(r), seeds))
         d := DataAt(b, s)
         sn := RecordEnd(b, s) - d
-        if sn == 0 {
-            return n
-        }
+        if sn == 0 { return n }
         from := Below(Step(Step(r)), sn)
         var k := 0
         for from + k < sn && at + k < MaxLen && k < 64 {
@@ -775,9 +741,7 @@ MutateGuided(
         s := Nth(b, b'd', Below(Step(r), dicts))
         d := DataAt(b, s)
         tn := RecordEnd(b, s) - d
-        if tn == 0 || n + tn > MaxLen {
-            return n
-        }
+        if tn == 0 || n + tn > MaxLen { return n }
         var j := n + tn - 1
         for j >= at + tn {
             buf[j] = buf[j - tn]

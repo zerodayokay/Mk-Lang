@@ -82,9 +82,7 @@ Entry(s: &Strings, i: int): str {
 export DecodeArgs(sp: *u8): bool {
     s := ReadAll(sp, false) else return false
     p := HeapAlloc(s.count * SizeOf[str]() + 1, 8)
-    if raw.IsNull(p) {
-        return false
-    }
+    if raw.IsNull(p) { return false }
     unsafe "p is a fresh heap block of count strs; Init ran, so R() is the page it mapped, which lives until exit" {
         a := raw.PtrCast[u8, str](p)
         for i in 0..s.count {
@@ -103,9 +101,7 @@ export DecodeEnv(sp: *u8): bool {
     s := ReadAll(sp, true) else return false
     n := s.count / 2
     p := HeapAlloc(n * SizeOf[core.EnvVar]() + 1, 8)
-    if raw.IsNull(p) {
-        return false
-    }
+    if raw.IsNull(p) { return false }
     unsafe "p is a fresh heap block of n EnvVars; Init ran, so Proc() is the page it mapped, which lives until exit" {
         a := raw.PtrCast[u8, core.EnvVar](p)
         for i in 0..n {

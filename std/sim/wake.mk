@@ -55,9 +55,7 @@ WordWake(addr: *u32, all: bool) {
     // Edge: seq_cst; IoWakeWord's fence orders the caller's store of the
     // word before this load, and Sim.New's Add comes before the Sim's Io
     // exists, so a waiter parked through a live Sim is counted here.
-    if LiveSims.Load() == 0 {
-        return
-    }
+    if LiveSims.Load() == 0 { return }
     for i in 0..SlotCount {
         LockSlot(i)
         t := SlotToken(i)

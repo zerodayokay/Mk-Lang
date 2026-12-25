@@ -22,19 +22,13 @@ const FcntlGetPath: i32 = 50
 /// unrepresentable path; any other error is the OS's.
 /// O(path) system calls; allocates nothing.
 export RealPath(p: []u8, out: mut []u8): OsResult {
-    if p.Len() == 0 {
-        return FailWith(core.SysErr.NotFound)
-    }
+    if p.Len() == 0 { return FailWith(core.SysErr.NotFound) }
     var c: [MacPathMax]u8 = [0; MacPathMax]
-    if !FsCBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     var resolved: [MacPathMax]u8 = [0; MacPathMax]
     unsafe "libSystem; c is NUL-terminated and resolved holds PATH_MAX bytes" {
         r := lc.RealPathAt(raw.Data(&c), raw.DataMut(mut resolved))
-        if raw.IsNull(r) {
-            return FsFailCall(Errno())
-        }
+        if raw.IsNull(r) { return FsFailCall(Errno()) }
     }
     return PathOut(&resolved, out)
 }
@@ -58,9 +52,7 @@ PathOut(resolved: &[1024]u8, out: mut []u8): OsResult {
     for n < MacPathMax && resolved[n] != 0 {
         n += 1
     }
-    if n >= out.Len() {
-        return Ok(i64(out.Len()))
-    }
+    if n >= out.Len() { return Ok(i64(out.Len())) }
     for i in 0..n {
         out[i] = resolved[i]
     }

@@ -74,9 +74,7 @@ PngSheet.PackedRow(&self, a: &Arena, y: int, pass: int): OutOfMemory![]u8 from a
     var held: u32 = 0
     var bits := 0
     for x in 0..self.width {
-        if pass != 0 && int(PassPicture[(y % 8) * 8 + x % 8]) != pass {
-            continue
-        }
+        if pass != 0 && int(PassPicture[(y % 8) * 8 + x % 8]) != pass { continue }
         for c in 0..self.Channels() {
             v := Trunc[u32](SheetSample(x, y, c, self.depth))
             for i in 0..self.depth {
@@ -106,9 +104,7 @@ PngSheet.Rows(&self, a: &Arena): OutOfMemory![]u8 from a {
         var count := pass
         for y in 0..self.height {
             row := try self.PackedRow(a, y, pass)
-            if row.Len() == 0 {
-                continue
-            }
+            if row.Len() == 0 { continue }
             filter := count % 5
             count += 1
             try out.Push(Trunc[u8](filter))

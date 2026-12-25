@@ -43,9 +43,7 @@ HeapSiftPush[T: Ord](p: *T, n: int, x: T) {
     var i := n
     for i > 0 {
         up := (i - 1) >> 2
-        if !x.Less(SlotRef(p, up)) {
-            break
-        }
+        if !x.Less(SlotRef(p, up)) { break }
         SlotWrite(p, i, SlotRead(p, up))
         i = up
     }
@@ -79,9 +77,7 @@ HeapLeastChild[T: Ord](p: *T, i: int, n: int): int {
 
 HeapSiftPop[T: Ord](p: *T, rem: int): T {
     top := SlotRead(p, 0)
-    if rem == 0 {
-        return top
-    }
+    if rem == 0 { return top }
     last := SlotRead(p, rem)
     // The hole at i has children 4i+1 to 4i+4; the first is in the heap
     // exactly when 4i + 1 < rem, that is i < (rem + 2) / 4 (no overflow).
@@ -94,9 +90,7 @@ HeapSiftPop[T: Ord](p: *T, rem: int): T {
     }
     for i > 0 {
         up := (i - 1) >> 2
-        if !last.Less(SlotRef(p, up)) {
-            break
-        }
+        if !last.Less(SlotRef(p, up)) { break }
         SlotWrite(p, i, SlotRead(p, up))
         i = up
     }
@@ -118,9 +112,7 @@ HeapSweep[T: Ord](p: *T, n: int, const keep: fn(&T): bool, const release: fn(T))
         }
         kept += 1
     }
-    if kept == n || kept < 2 {
-        return kept
-    }
+    if kept == n || kept < 2 { return kept }
     // Floyd's bottom-up heap construction. Children are heaps before
     // their parent sinks. The last child, kept - 1, determines the last
     // parent without overflowing even for zero-sized elements.
@@ -130,9 +122,7 @@ HeapSweep[T: Ord](p: *T, n: int, const keep: fn(&T): bool, const release: fn(T))
         x := SlotRead(p, i)
         for i < parents {
             m := HeapLeastChild(p, i, kept)
-            if !SlotRef(p, m).Less(&x) {
-                break
-            }
+            if !SlotRef(p, m).Less(&x) { break }
             SlotWrite(p, i, SlotRead(p, m))
             i = m
         }
@@ -155,9 +145,7 @@ export PriorityQueue[T].Push(mut self, x: T into self): OutOfMemory!void {
     if self.n == self.cap {
         c := NextCap(self.cap, self.n + 1)
         q := GrowSlots(self.alloc, self.ptr, self.n, self.cap, c, false)
-        if raw.IsNull(q) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(q) { fail OutOfMemory }
         self.ptr = q
         self.cap = c
     }
@@ -168,18 +156,14 @@ export PriorityQueue[T].Push(mut self, x: T into self): OutOfMemory!void {
 /// The least element, removed; none when empty. O(log n) compares and
 /// moves; allocates nothing.
 export PriorityQueue[T].Pop(mut self): ?T {
-    if self.n == 0 {
-        return none
-    }
+    if self.n == 0 { return none }
     self.n -= 1
     return some(HeapSiftPop(self.ptr, self.n))
 }
 
 /// The least element, left in place; none when empty. O(1).
 export PriorityQueue[T].Peek(&self): ?&T {
-    if self.n == 0 {
-        return none
-    }
+    if self.n == 0 { return none }
     return some(SlotRef(self.ptr, 0))
 }
 
@@ -219,9 +203,7 @@ export HeapPriorityQueue[T].Push(mut self, a: &Alloc, x: T into self): OutOfMemo
         OwnerCheck(a, self.owner, "HeapPriorityQueue.Push")
         c := NextCap(self.cap, self.n + 1)
         q := GrowSlots(a, self.ptr, self.n, self.cap, c, true)
-        if raw.IsNull(q) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(q) { fail OutOfMemory }
         self.ptr = q
         self.cap = c
     }
@@ -232,18 +214,14 @@ export HeapPriorityQueue[T].Push(mut self, a: &Alloc, x: T into self): OutOfMemo
 /// The least element, removed; none when empty. Works for linear T. O(log n)
 /// compares and moves; allocates nothing.
 export HeapPriorityQueue[T].Pop(mut self): ?T {
-    if self.n == 0 {
-        return none
-    }
+    if self.n == 0 { return none }
     self.n -= 1
     return some(HeapSiftPop(self.ptr, self.n))
 }
 
 /// The least element, left in place; none when empty. O(1).
 export HeapPriorityQueue[T].Peek(&self): ?&T {
-    if self.n == 0 {
-        return none
-    }
+    if self.n == 0 { return none }
     return some(SlotRef(self.ptr, 0))
 }
 

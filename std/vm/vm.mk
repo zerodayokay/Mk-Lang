@@ -90,18 +90,14 @@ Pages(n: int): bool {
 /// OutOfMemory when the OS has no such range. O(1) system calls; allocates
 /// nothing on the heap.
 export Reserve(size: int, align: int): Error!Region {
-    if size <= 0 || !Pages(size) || align <= 0 || (align & (align - 1)) != 0 {
-        fail Misaligned
-    }
+    if size <= 0 || !Pages(size) || align <= 0 || (align & (align - 1)) != 0 { fail Misaligned }
     ps := sys.PageSize()
     var al := align
     if al < ps {
         al = ps
     }
     p := sys.Reserve(size, al)
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     bitn := BitBytes(size)
     if bitn <= ps {
         b := NewBits(bitn)
@@ -152,9 +148,7 @@ DirWord(bdir: uint, w: int): &raw.Atomic[u64] {
 
 // DirBitPresent reports whether bitmap page bp of bits is already committed.
 DirBitPresent(bdir: uint, bp: int): bool {
-    if bdir == 0 {
-        return true
-    }
+    if bdir == 0 { return true }
     w := bp / 64
     bit: u64 = 1 << Trunc[u64](bp & 63)
     return (DirWord(bdir, w).Load() & bit) != 0
@@ -163,9 +157,7 @@ DirBitPresent(bdir: uint, bp: int): bool {
 // EnsureBitPages commits every bitmap page of bits covering region pages
 // [first, end) when bdir != 0, returning false on OutOfMemory.
 EnsureBitPages(bits: uint, bdir: uint, first: int, end: int): bool {
-    if bdir == 0 || first >= end {
-        return true
-    }
+    if bdir == 0 || first >= end { return true }
     ps := sys.PageSize()
     first_bp := (first / 64 * 8) / ps
     last_bp := ((end - 1) / 64 * 8) / ps
@@ -199,18 +191,14 @@ EnsureBitPages(bits: uint, bdir: uint, first: int, end: int): bool {
 // SparseNextPage is NextPage over a possibly sparse commit bitmap: uncommitted
 // bitmap pages are skipped without touching their memory.
 SparseNextPage(bits: uint, bdir: uint, from: int, end: int, on: bool): int {
-    if bdir == 0 {
-        return NextPage(bits, from, end, on)
-    }
+    if bdir == 0 { return NextPage(bits, from, end, on) }
     ps := sys.PageSize()
     pages_per_bpage := (ps / 8) * 64
     var p := from
     for p < end {
         bp := p / pages_per_bpage
         if !DirBitPresent(bdir, bp) {
-            if !on {
-                return p
-            }
+            if !on { return p }
             p = (bp + 1) * pages_per_bpage
             continue
         }
@@ -273,9 +261,7 @@ BitBytes(size: int): int {
 // every bit clear; null when the OS refuses, with nothing left behind.
 NewBits(bitn: int): *u8 {
     b := sys.Reserve(bitn, sys.PageSize())
-    if raw.IsNull(b) {
-        return b
-    }
+    if raw.IsNull(b) { return b }
     if !sys.CommitStack(b, bitn) {
         sys.Release(b, bitn)
         return raw.Null[u8]()
@@ -366,9 +352,7 @@ BadRange(op: str): never {
 // Span is [offset, offset + len) of r checked against its pages: the base
 // pointer, or null when it is not page-aligned or not inside r.
 Span(r: &Region, offset: int, len: int): *u8 {
-    if !Pages(offset) || !Pages(len) || len == 0 || offset > r.n - len {
-        return raw.Null[u8]()
-    }
+    if !Pages(offset) || !Pages(len) || len == 0 || offset > r.n - len { return raw.Null[u8]() }
     unsafe "an address inside the region r reserved, checked above; only made, not read" {
         return raw.FromAddr[u8](r.at + Trunc[uint](offset))
     }
@@ -398,15 +382,11 @@ export Region.Size(&self): int {
 /// nothing.
 export Region.Commit(&self, offset: int, len: int): Error!void {
     p := Span(self, offset, len)
-    if raw.IsNull(p) {
-        fail Misaligned
-    }
+    if raw.IsNull(p) { fail Misaligned }
     ps := sys.PageSize()
     first := offset / ps
     end := (offset + len) / ps
-    if !EnsureBitPages(self.bits, self.bdir, first, end) {
-        fail OutOfMemory
-    }
+    if !EnsureBitPages(self.bits, self.bdir, first, end) { fail OutOfMemory }
     var at := SparseNextPage(self.bits, self.bdir, first, end, false)
     for at < end {
         stop := SparseNextPage(self.bits, self.bdir, at, end, true)
@@ -445,22 +425,16 @@ export Region.Decommit(&self, offset: int, len: int) {
 /// call; allocates nothing. O(len / (64 pages)).
 export Region.Protect(&self, offset: int, len: int, p: Prot): Error!void {
     at := Span(self, offset, len)
-    if raw.IsNull(at) {
-        fail Misaligned
-    }
+    if raw.IsNull(at) { fail Misaligned }
     ps := sys.PageSize()
-    if !SparseAllCommitted(self.bits, self.bdir, offset / ps, len / ps) {
-        fail Os(code: 487)
-    }
+    if !SparseAllCommitted(self.bits, self.bdir, offset / ps, len / ps) { fail Os(code: 487) }
     code: u32 = match p {
         .None { 0 }
         .Read { 1 }
         .ReadWrite { 2 }
     }
     e := sys.VmProtect(at, len, code)
-    if e != 0 {
-        fail Os(code: e)
-    }
+    if e != 0 { fail Os(code: e) }
 }
 
 /// Returns a bounded atomic `SharedBytes` view over `[offset, offset + len)`
@@ -484,9 +458,7 @@ export Region.AsSharedBytes(&self, offset: int, len: int): atomic.SharedBytes fr
 /// `offset` inside `self`. Returns `ok: false` when `offset` is out of range
 /// or the target does not support page queries.
 export Region.QueryPage(&self, offset: int): PageInfo {
-    if offset < 0 || offset >= self.n {
-        return Zero()
-    }
+    if offset < 0 || offset >= self.n { return Zero() }
     return QueryPage(self.at + Trunc[uint](offset))
 }
 
@@ -666,16 +638,12 @@ export CodeRegion.Reserve(size: int): Error!CodeRegion {
 /// heap.
 export CodeRegion.ReserveAligned(size: int, align: int): Error!CodeRegion {
     n := try CodeSize(size)
-    if align <= 0 || (align & (align - 1)) != 0 {
-        fail Misaligned
-    }
+    if align <= 0 || (align & (align - 1)) != 0 { fail Misaligned }
     var al := align
     if al < sys.PageSize() {
         al = sys.PageSize()
     }
-    if al > (1 << 62) - n {
-        fail OutOfMemory
-    }
+    if al > (1 << 62) - n { fail OutOfMemory }
     return try CodeMake(n, al, false)
 }
 
@@ -685,9 +653,7 @@ export CodeRegion.ReserveAligned(size: int, align: int): Error!CodeRegion {
 CodeMake(n: int, align: int, commit: bool): Error!CodeRegion {
     bitn := 2 * BitBytes(n)
     b := NewBits(bitn)
-    if raw.IsNull(b) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(b) { fail OutOfMemory }
     c := sys.VmCodeNew(n, align, commit)
     if c.err != 0 {
         sys.Release(b, bitn)
@@ -706,12 +672,8 @@ CodeMake(n: int, align: int, commit: bool): Error!CodeRegion {
 // CodeSize is size rounded up to whole pages: Misaligned for a size that is
 // not positive, OutOfMemory past 2^62.
 CodeSize(size: int): Error!int {
-    if size <= 0 {
-        fail Misaligned
-    }
-    if size > (1 << 62) {
-        fail OutOfMemory
-    }
+    if size <= 0 { fail Misaligned }
+    if size > (1 << 62) { fail OutOfMemory }
     ps := sys.PageSize()
     return (size + ps - 1) / ps * ps
 }
@@ -764,9 +726,7 @@ export CodeRegion.Entry(&self, offset: int): uint {
 /// in one OS state, plus one, and the pages Decommit took are zeroed:
 /// O(len) for those); allocates nothing.
 export CodeRegion.Commit(mut self, offset: int, len: int): Error!void {
-    if len == 0 || !Inside(offset, len, self.n) {
-        fail Misaligned
-    }
+    if len == 0 || !Inside(offset, len, self.n) { fail Misaligned }
     try CodeCommitRuns(&self.c, self.bits, offset, len)
 }
 
@@ -787,9 +747,7 @@ export CodeRegion.Commit(mut self, offset: int, len: int): Error!void {
 /// decommitted. O(len / (64 pages)) bitmap words, plus three system calls
 /// per run of committed pages; allocates nothing.
 export CodeRegion.Decommit(mut self, offset: int, len: int): Error!void {
-    if len == 0 || !Inside(offset, len, self.n) {
-        fail Misaligned
-    }
+    if len == 0 || !Inside(offset, len, self.n) { fail Misaligned }
     try CodeDecommitRuns(&self.c, self.bits, offset, len)
 }
 
@@ -803,9 +761,7 @@ CodeCommitRuns(c: &sys.VmCode, bits: uint, offset: int, len: int): Error!void {
     for at < end {
         stop := NextPage(bits, at, end, true)
         e := sys.VmCodeCommit(c, at * ps, (stop - at) * ps)
-        if e != 0 {
-            fail Os(code: e)
-        }
+        if e != 0 { fail Os(code: e) }
         MarkPages(bits, at, stop - at, true)
         at = NextPage(bits, stop, end, false)
     }
@@ -820,9 +776,7 @@ CodeDecommitRuns(c: &sys.VmCode, bits: uint, offset: int, len: int): Error!void 
     for at < end {
         stop := NextPage(bits, at, end, false)
         e := sys.VmCodeDecommit(c, at * ps, (stop - at) * ps)
-        if e != 0 {
-            fail Os(code: e)
-        }
+        if e != 0 { fail Os(code: e) }
         MarkPages(bits, at, stop - at, false)
         at = NextPage(bits, stop, end, true)
     }
@@ -866,9 +820,7 @@ export CodeRegion.Edit(mut self): Error!CodeWriter from self {
 /// refuses protection. O(len / (64 pages)) bitmap words and O(1) system
 /// calls; allocates nothing.
 export CodeRegion.EditRange(mut self, offset: int, len: int): Error!CodeWriter from self {
-    if !Inside(offset, len, self.n) {
-        fail Misaligned
-    }
+    if !Inside(offset, len, self.n) { fail Misaligned }
     return try CodeOpenRange(self.c, self.bits, offset, len)
 }
 
@@ -878,9 +830,7 @@ export CodeRegion.EditRange(mut self, offset: int, len: int): Error!CodeWriter f
 // Done seals the runs committed then.
 CodeOpen(c: sys.VmCode, bits: uint, offset: int, len: int): Error!CodeWriter {
     e := sys.VmCodeBeginWrite(&c)
-    if e != 0 {
-        fail Os(code: e)
-    }
+    if e != 0 { fail Os(code: e) }
     if sys.VmCodePerPage(&c) {
         CodeProtect(&c, bits, offset, len, true) else err {
             CodeSeal(&c, bits, offset, len)
@@ -895,17 +845,11 @@ CodeOpen(c: sys.VmCode, bits: uint, offset: int, len: int): Error!CodeWriter {
 // the region, every one of them committed (else Os(487)); len 0 is a window
 // that touches nothing.
 CodeOpenRange(c: sys.VmCode, bits: uint, offset: int, len: int): Error!CodeWriter {
-    if len == 0 {
-        return CodeWriter(c, bits, off: offset, len: 0, ranged: true)
-    }
+    if len == 0 { return CodeWriter(c, bits, off: offset, len: 0, ranged: true) }
     ps := sys.PageSize()
-    if !AllCommitted(bits, offset / ps, len / ps) {
-        fail Os(code: 487)
-    }
+    if !AllCommitted(bits, offset / ps, len / ps) { fail Os(code: 487) }
     e := sys.VmCodeBeginWrite(&c)
-    if e != 0 {
-        fail Os(code: e)
-    }
+    if e != 0 { fail Os(code: e) }
     if sys.VmCodePerPage(&c) {
         ep := sys.VmCodeProtect(&c, offset, len, true)
         if ep != 0 {
@@ -927,9 +871,7 @@ CodeProtect(c: &sys.VmCode, bits: uint, offset: int, len: int, writable: bool): 
     for at < end {
         stop := NextPage(bits, at, end, false)
         e := sys.VmCodeProtect(c, at * ps, (stop - at) * ps, writable)
-        if e != 0 {
-            fail Os(code: e)
-        }
+        if e != 0 { fail Os(code: e) }
         at = NextPage(bits, stop, end, true)
     }
 }
@@ -953,9 +895,7 @@ CodeSeal(c: &sys.VmCode, bits: uint, offset: int, len: int) {
 /// page that is not committed faults. O(1); allocates nothing.
 export CodeWriter.Bytes(mut self): mut []u8 from self {
     unsafe "the CodeWriter's region or slice is borrowed exclusively until Done; w + off spans len bytes of its writable view" {
-        if self.len == 0 {
-            return raw.SliceMut(self.c.w, 0)
-        }
+        if self.len == 0 { return raw.SliceMut(self.c.w, 0) }
         return raw.SliceMut(raw.FromAddr[u8](raw.Addr(self.c.w) + Trunc[uint](self.off)), self.len)
     }
 }
@@ -972,9 +912,7 @@ export CodeWriter.Bytes(mut self): mut []u8 from self {
 export CodeWriter.Flush(&self, offset: int, len: int) {
     unsafe "the CodeWriter's region or slice is borrowed exclusively until Done; the address lies inside its executable view [off, off + len), clipped below" {
         wn := self.len
-        if wn == 0 {
-            return
-        }
+        if wn == 0 { return }
         var o := offset
         var n := len
         if o < 0 {
@@ -986,9 +924,7 @@ export CodeWriter.Flush(&self, offset: int, len: int) {
         if n < 0 || n > wn - o {
             n = wn - o
         }
-        if n == 0 {
-            return
-        }
+        if n == 0 { return }
         sys.VmFlush(raw.FromAddr[u8](raw.Addr(self.c.x) + Trunc[uint](self.off + o)), n)
     }
 }
@@ -1006,9 +942,7 @@ export CodeWriter.Flush(&self, offset: int, len: int) {
 /// O(1) system call for EditRange; allocates nothing.
 export CodeWriter.Done(self) {
     CodeWriter(c, bits, off, len, ranged) := self
-    if ranged && len == 0 {
-        return
-    }
+    if ranged && len == 0 { return }
     if sys.VmCodePerPage(&c) {
         if !ranged {
             CodeSeal(&c, bits, off, len)
@@ -1040,31 +974,21 @@ export CodeRegion.RegisterUnwind(mut self, offset: int, len: int): Error!void {
     if offset < 0 || len <= 0 || (offset & 3) != 0 || offset > self.n || len > self.n - offset {
         fail Misaligned
     }
-    if sys.UnwindsFrames && len % 12 != 0 {
-        fail Misaligned
-    }
+    if sys.UnwindsFrames && len % 12 != 0 { fail Misaligned }
     ps := sys.PageSize()
     first := offset / ps
     last := (offset + len - 1) / ps
-    if !AllCommitted(self.bits, first, last - first + 1) {
-        fail Os(code: 487)
-    }
+    if !AllCommitted(self.bits, first, last - first + 1) { fail Os(code: 487) }
     x_base := raw.Addr(self.c.x)
     e := sys.VmCodeRegisterUnwind(x_base, self.n, offset, len)
-    if e < 0 {
-        fail OutOfMemory
-    }
+    if e < 0 { fail OutOfMemory }
     if e != 0 {
-        if e == 38 {
-            fail Unsupported
-        }
+        if e == 38 { fail Unsupported }
         fail Os(code: e)
     }
-    if !sys.UnwindsFrames {
-        if !rt.EhRegister(x_base, x_base + Trunc[uint](offset), len) {
-            sys.VmCodeUnregisterUnwind(x_base)
-            fail OutOfMemory
-        }
+    if !sys.UnwindsFrames && !rt.EhRegister(x_base, x_base + Trunc[uint](offset), len) {
+        sys.VmCodeUnregisterUnwind(x_base)
+        fail OutOfMemory
     }
 }
 

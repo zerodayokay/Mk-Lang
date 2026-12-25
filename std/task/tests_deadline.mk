@@ -545,9 +545,7 @@ DlFlood(io: Io, s: uint, out: &raw.Atomic[u32]) {
             out.Store(1)
             return
         }
-        if w.err != core.SysErr.None {
-            return
-        }
+        if w.err != core.SysErr.None { return }
     }
 }
 
@@ -794,9 +792,7 @@ DlWriter(io: Io, s: uint, n: int, done: &raw.Atomic[u32]) {
     var left := n
     for left > 0 {
         k := if left < 65536 { left } else { 65536 }
-        if !NSendAll(io, s, buf[0..k]) {
-            return
-        }
+        if !NSendAll(io, s, buf[0..k]) { return }
         left -= k
     }
     done.Store(1)
@@ -835,9 +831,7 @@ test "RT8-Net-ReadWrite one task waits to read a socket while another waits to w
         var seen := 0
         for seen < total {
             r := NativeRecv(io, p, mut buf)
-            if r.err != core.SysErr.None || r.value <= 0 {
-                break
-            }
+            if r.err != core.SysErr.None || r.value <= 0 { break }
             seen += Trunc[int](r.value)
         }
         Assert(seen == total)
@@ -871,9 +865,7 @@ test "RT8-Dl-Busy a deadline armed by a task that computes with no cancellation 
     }
     // One carrier: the computing task holds it, and no other carrier can
     // fire the deadline until it reaches a schedule step.
-    if want < 2 {
-        return
-    }
+    if want < 2 { return }
     for round in 0..20 {
         d := 2 * DlMs + i64(round) * 100_000
         // A round whose deadline fired before the loop's first check (the
@@ -892,9 +884,7 @@ test "RT8-Dl-Busy a deadline armed by a task that computes with no cancellation 
                 // WakeOne), can fire the deadline.
                 for !s.Expired() {
                     spins +%= 1
-                    if BenchNow() - t0 > DlBound {
-                        break
-                    }
+                    if BenchNow() - t0 > DlBound { break }
                 }
                 exp = s.Expired()
             }

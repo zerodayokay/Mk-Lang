@@ -346,10 +346,12 @@ CheckRefusals(sys: &System, dev: mut Device, other: mut Device, hits: bool): Err
     faces := [mesh.Geometry(), mesh.Geometry()]
     var enc := try dev.Encoder("good")
     onerr enc.Abandon()
-    try enc.BuildBottomLevel(&bottom, &faces, &rig.scratch, 0)
-    try enc.BuildBottomLevel(&rigid, &faces, &rig.scratch, 0)
-    try enc.BuildTopLevel(&top, &[PlaceOnce(&bottom)], &rig.scratch, 0)
-    try enc.Submit()
+    try {
+        enc.BuildBottomLevel(&bottom, &faces, &rig.scratch, 0)
+        enc.BuildBottomLevel(&rigid, &faces, &rig.scratch, 0)
+        enc.BuildTopLevel(&top, &[PlaceOnce(&bottom)], &rig.scratch, 0)
+        enc.Submit()
+    }
 
     for kind in 0..3 {
         var n := 0

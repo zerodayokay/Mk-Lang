@@ -39,9 +39,11 @@ test "RFC 9000 19.6: each level's CRYPTO stream starts at 0, and a discarded CRY
     var cs := CryptoStreams.New(h)
     defer cs.Free(h)
 
-    try cs.OnCrypto(h, Space.Initial, 0, "init".AsBytes())
-    try cs.OnCrypto(h, Space.Handshake, 0, "hs".AsBytes())
-    try cs.OnCrypto(h, Space.App, 0, "nst".AsBytes())
+    try {
+        cs.OnCrypto(h, Space.Initial, 0, "init".AsBytes())
+        cs.OnCrypto(h, Space.Handshake, 0, "hs".AsBytes())
+        cs.OnCrypto(h, Space.App, 0, "nst".AsBytes())
+    }
 
     var b0: [8]u8 = [0; 8]
     var b1: [8]u8 = [0; 8]

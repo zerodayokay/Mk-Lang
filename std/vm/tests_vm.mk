@@ -403,9 +403,7 @@ SetImm(w: mut []u8, o: int, v: u8) {
 
 // ImmOf is the value SetImm wrote at offset o of w.
 ImmOf(w: []u8, o: int): u8 {
-    if Target.arch == Arch.Arm64 {
-        return Trunc[u8]((u32(w[o]) >> 5) | (u32(w[o + 1]) << 3))
-    }
+    if Target.arch == Arch.Arm64 { return Trunc[u8]((u32(w[o]) >> 5) | (u32(w[o + 1]) << 3)) }
     return w[o + 1]
 }
 
@@ -691,9 +689,7 @@ HoldMoreCodeRegions(n: int, v: u8): bool {
     defer c.Release()
     c.Commit(0, PageSize()) else return false
     EmitRet(mut c, 0, v) else return false
-    if CallAt(c.Entry(0)) != u32(v) {
-        return false
-    }
+    if CallAt(c.Entry(0)) != u32(v) { return false }
     return HoldMoreCodeRegions(n - 1, v +% 1)
 }
 
@@ -843,9 +839,7 @@ test "VM SharedRegion and VolatileSlice copy atomically across handles and bound
 }
 
 test "VM SharedRegion rejects non-page-multiple size and transfers tear-safely across handles" (sy: &System) {
-    if Target.os == core.Os.Nutshell {
-        return
-    }
+    if Target.os == core.Os.Nutshell { return }
     var bad1 := false
     s1 := SharedRegion.New(PageSize() + 1) else e {
         bad1 = match e {
@@ -920,9 +914,7 @@ test "VM SharedRegion rejects non-page-multiple size and transfers tear-safely a
 }
 
 test "VM VolatileSlice empty copy at end offset succeeds" {
-    if Target.os == core.Os.Nutshell {
-        return
-    }
+    if Target.os == core.Os.Nutshell { return }
     var s := SharedRegion.New(PageSize()) else {
         Assert(false)
         return

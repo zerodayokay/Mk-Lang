@@ -216,9 +216,7 @@ impl QuicTransport for ScriptQuic {
         }
         idx := QkLevelIdx(level)
         avail := self.in_len[idx] - self.in_at[idx]
-        if avail <= 0 {
-            fail net.Reset
-        }
+        if avail <= 0 { fail net.Reset }
         k := if buf.Len() < avail { buf.Len() } else { avail }
         at := self.in_at[idx]
         (mut buf[0..k]).CopyFrom(self.in_buf[idx][at..at + k])
@@ -236,9 +234,7 @@ impl QuicTransport for ScriptQuic {
     }
 
     Secret(mut self, level: QuicLevel, write: bool, suite: QuicSuite, secret: []u8): Error!void {
-        if self.fail_on_secret {
-            fail Protocol
-        }
+        if self.fail_on_secret { fail Protocol }
         idx := QkLevelIdx(level)
         var rec := QkSecret(set: true, suite, len: secret.Len(), bytes: [0; 48])
         (mut rec.bytes[0..secret.Len()]).CopyFrom(secret)
@@ -337,9 +333,7 @@ QkBuildHello(
 
 // QkSameSecret checks two QkSecret entries hold identical bytes and suite.
 QkSameSecret(a: &QkSecret, b: &QkSecret): bool {
-    if !a.set || !b.set || a.len != b.len || a.suite != b.suite {
-        return false
-    }
+    if !a.set || !b.set || a.len != b.len || a.suite != b.suite { return false }
     return crypto.Equal(a.bytes[0..a.len], b.bytes[0..b.len])
 }
 

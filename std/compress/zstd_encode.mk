@@ -85,9 +85,7 @@ ZAllSame(b: []u8): bool {
 // ZEncodeOff computes RFC 8878 Offset_Value for match distance off and updates rep.
 ZEncodeOff(rep: mut ZRep, ll: int, off: int): u32 {
     if ll > 0 {
-        if off == rep.r1 {
-            return 1
-        }
+        if off == rep.r1 { return 1 }
         if off == rep.r2 {
             rep.r2 = rep.r1
             rep.r1 = off
@@ -154,38 +152,28 @@ ZBestMatch(
                 if ml > best_ml {
                     best_ml = ml
                     best_off = ro
-                    if pos + ml == end {
-                        return (ml: best_ml, off: best_off)
-                    }
+                    if pos + ml == end { return (ml: best_ml, off: best_off) }
                 }
             }
         }
     }
-    if pos + ZEncMinMatch > end {
-        return (ml: best_ml, off: best_off)
-    }
+    if pos + ZEncMinMatch > end { return (ml: best_ml, off: best_off) }
     h := ZHash4(src, pos)
     var cand_plus := int(head[h])
     var probes := 0
     for cand_plus > 0 && probes < max_probes {
         cand := cand_plus - 1
-        if cand < min_pos || cand >= pos {
-            break
-        }
+        if cand < min_pos || cand >= pos { break }
         if src[cand] == src[pos] && src[cand + 1] == src[pos + 1] && src[cand + 2] == src[pos + 2] && src[cand + 3] == src[pos + 3] {
             ml := ZMatchLen(src, cand, pos, end)
             if ml > best_ml && (ml >= ZEncMinMatch || best_ml == 0) {
                 best_ml = ml
                 best_off = pos - cand
-                if ml >= 128 || pos + ml == end {
-                    break
-                }
+                if ml >= 128 || pos + ml == end { break }
             }
         }
         next_plus := int(chain[cand & ZEncChainMask])
-        if next_plus >= cand_plus {
-            break
-        }
+        if next_plus >= cand_plus { break }
         cand_plus = next_plus
         probes += 1
     }
@@ -309,17 +297,13 @@ ZWriteLiterals(lit_buf: []u8, out: mut []u8, scratch: mut []u8): int {
     _ = scratch
     nlit := lit_buf.Len()
     if nlit == 0 {
-        if out.Len() < 1 {
-            return -1
-        }
+        if out.Len() < 1 { return -1 }
         out[0] = 0
         return 1
     }
     if ZAllSame(lit_buf) {
         rle_hdr := if nlit < 32 { 1 } else if nlit < 4096 { 2 } else { 3 }
-        if rle_hdr + 1 > out.Len() {
-            return -1
-        }
+        if rle_hdr + 1 > out.Len() { return -1 }
         p := ZWriteRawRleLitHeader(out, 0, 1, nlit)
         out[p] = lit_buf[0]
         return p + 1
@@ -459,9 +443,7 @@ ZWriteLiterals(lit_buf: []u8, out: mut []u8, scratch: mut []u8): int {
             }
         }
     }
-    if raw_total > out.Len() {
-        return -1
-    }
+    if raw_total > out.Len() { return -1 }
     p := ZWriteRawRleLitHeader(out, 0, 0, nlit)
     (mut out[p..p + nlit]).CopyFrom(lit_buf)
     return p + nlit
@@ -469,9 +451,7 @@ ZWriteLiterals(lit_buf: []u8, out: mut []u8, scratch: mut []u8): int {
 
 // ZLlCode maps literal length ll to its RFC 8878 symbol, extra value and bit count.
 ZLlCode(ll: int): (sym: int, extra: u64, nbits: u64) {
-    if ll < 16 {
-        return (sym: ll, extra: 0, nbits: 0)
-    }
+    if ll < 16 { return (sym: ll, extra: 0, nbits: 0) }
     u := Trunc[u64](ll)
     var i := 19
     for i > 0 && u < ZLlBase[i] {
@@ -482,9 +462,7 @@ ZLlCode(ll: int): (sym: int, extra: u64, nbits: u64) {
 
 // ZMlCode maps match length ml (>= 3) to its RFC 8878 symbol, extra value and bit count.
 ZMlCode(ml: int): (sym: int, extra: u64, nbits: u64) {
-    if ml < 35 {
-        return (sym: ml - 3, extra: 0, nbits: 0)
-    }
+    if ml < 35 { return (sym: ml - 3, extra: 0, nbits: 0) }
     u := Trunc[u64](ml)
     var i := 20
     for i > 0 && u < ZMlBase[i] {

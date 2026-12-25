@@ -63,9 +63,7 @@ export ChaCha20Poly1305.Seal(
     out: mut []u8,
 ): Error!void {
     n := plain.Len()
-    if !AeadLenOk(n) || out.Len() != n + 16 {
-        fail BadLength
-    }
+    if !AeadLenOk(n) || out.Len() != n + 16 { fail BadLength }
     k := ChaKeyOf(key, nonce)
     ChaXor(&k, 1, plain, mut out[0..n])
     tag := AeadTag(&k, aad, out[0..n])
@@ -85,17 +83,11 @@ export ChaCha20Poly1305.Open(
     sealed: []u8,
     out: mut []u8,
 ): Error!void {
-    if sealed.Len() < 16 {
-        fail BadLength
-    }
+    if sealed.Len() < 16 { fail BadLength }
     n := sealed.Len() - 16
-    if !AeadLenOk(n) || out.Len() != n {
-        fail BadLength
-    }
+    if !AeadLenOk(n) || out.Len() != n { fail BadLength }
     k := ChaKeyOf(key, nonce)
     tag := AeadTag(&k, aad, sealed[0..n])
-    if !Equal(&tag, sealed[n..n + 16]) {
-        fail BadTag
-    }
+    if !Equal(&tag, sealed[n..n + 16]) { fail BadTag }
     ChaXor(&k, 1, sealed[0..n], out)
 }

@@ -85,9 +85,7 @@ P256Limbs(b: []u8): [4]u64 {
 // the modulus. Constant time but for the answer.
 P256Decode(b: []u8): ?[4]u64 {
     a := P256Limbs(b)
-    if P256Below(&a, &P256P) == 0 {
-        return none
-    }
+    if P256Below(&a, &P256P) == 0 { return none }
     return some(P256ToMontgomery(&a))
 }
 
@@ -160,9 +158,7 @@ P256nLimbs(b: []u8): [4]u64 {
 // the modulus. Constant time but for the answer.
 P256nDecode(b: []u8): ?[4]u64 {
     a := P256nLimbs(b)
-    if P256Below(&a, &P256nN) == 0 {
-        return none
-    }
+    if P256Below(&a, &P256nN) == 0 { return none }
     return some(P256nToMontgomery(&a))
 }
 
@@ -507,9 +503,7 @@ P256VtDouble(p: &P256VtPt): P256VtPt {
 // gives q, and when x(p) = x(q) (H = 0) p + q is 2 p if y(p) = y(q) and the
 // point at infinity if not (p = -q).
 P256VtAddAffine(p: &P256VtPt, q: &P256VtAffine): P256VtPt {
-    if P256VtIsInf(p) {
-        return P256VtPt(x: q.x, y: q.y, z: P256One)
-    }
+    if P256VtIsInf(p) { return P256VtPt(x: q.x, y: q.y, z: P256One) }
     z1z1 := P256Square(&p.z)
     u2 := P256Mul(&q.x, &z1z1)
     var s2 := P256Mul(&q.y, &p.z)
@@ -517,9 +511,7 @@ P256VtAddAffine(p: &P256VtPt, q: &P256VtAffine): P256VtPt {
     h := P256Sub(&u2, &p.x)
     d := P256Sub(&s2, &p.y)
     if P256IsZero(&h) == 1 {
-        if P256IsZero(&d) == 1 {
-            return P256VtDouble(p)
-        }
+        if P256IsZero(&d) == 1 { return P256VtDouble(p) }
         return P256VtInf
     }
     hh := P256Square(&h)
@@ -549,12 +541,8 @@ P256VtAddAffine(p: &P256VtPt, q: &P256VtAffine): P256VtPt {
 // other, and when the x coordinates agree (H = 0) p + q is 2 p or the
 // point at infinity, as in P256VtAddAffine.
 P256VtAdd(p: &P256VtPt, q: &P256VtPt): P256VtPt {
-    if P256VtIsInf(p) {
-        return *q
-    }
-    if P256VtIsInf(q) {
-        return *p
-    }
+    if P256VtIsInf(p) { return *q }
+    if P256VtIsInf(q) { return *p }
     z1z1 := P256Square(&p.z)
     z2z2 := P256Square(&q.z)
     u1 := P256Mul(&p.x, &z2z2)
@@ -566,9 +554,7 @@ P256VtAdd(p: &P256VtPt, q: &P256VtPt): P256VtPt {
     h := P256Sub(&u2, &u1)
     d := P256Sub(&s2, &s1)
     if P256IsZero(&h) == 1 {
-        if P256IsZero(&d) == 1 {
-            return P256VtDouble(p)
-        }
+        if P256IsZero(&d) == 1 { return P256VtDouble(p) }
         return P256VtInf
     }
     h2 := P256Add(&h, &h)
@@ -610,7 +596,7 @@ P256VtGOdd(j: int, neg: bool): P256VtAffine {
     if neg {
         y = P256Opp(&y)
     }
-    return P256VtAffine(x: x, y: y)
+    return P256VtAffine(x, y)
 }
 
 // P256VtMulAdd is u1 G + u2 q for public scalars (big-endian, 32
@@ -667,19 +653,13 @@ P256VtMulAdd(u1: []u8, q: &P256VtAffine, u2: []u8): P256VtPt {
 // for r below p - n (P256PMinusN); r + n is not formed otherwise, so the
 // sum cannot wrap.
 P256VtXIs(p: &P256VtPt, r: []u8): bool {
-    if P256VtIsInf(p) {
-        return false
-    }
+    if P256VtIsInf(p) { return false }
     z2 := P256Square(&p.z)
     a := P256Limbs(r)
     ra := P256ToMontgomery(&a)
     t := P256Mul(&ra, &z2)
-    if P256Equal(&t, &p.x) {
-        return true
-    }
-    if P256Below(&a, &P256PMinusN) == 0 {
-        return false
-    }
+    if P256Equal(&t, &p.x) { return true }
+    if P256Below(&a, &P256PMinusN) == 0 { return false }
     var b: [4]u64 = [0; 4]
     var c: u64 = 0
     for i in 0..4 {
@@ -698,15 +678,9 @@ P256VtXIs(p: &P256VtPt, r: []u8): bool {
 // below p, or the point is not on the curve, y^2 = x^3 - 3x + b. Public
 // data.
 P256PtFromBytes(b: []u8): ?P256Pt {
-    if b.Len() != 65 || b[0] != 4 {
-        return none
-    }
-    x := P256Decode(b[1..33]) else {
-        return none
-    }
-    y := P256Decode(b[33..65]) else {
-        return none
-    }
+    if b.Len() != 65 || b[0] != 4 { return none }
+    x := P256Decode(b[1..33]) else return none
+    y := P256Decode(b[33..65]) else return none
     cb := P256B
     var rhs := P256Square(&x)
     rhs = P256Mul(&rhs, &x)
@@ -715,19 +689,15 @@ P256PtFromBytes(b: []u8): ?P256Pt {
     rhs = P256Sub(&rhs, &x3)
     rhs = P256Add(&rhs, &cb)
     lhs := P256Square(&y)
-    if !P256Equal(&lhs, &rhs) {
-        return none
-    }
-    return some(P256Pt(x: x, y: y, z: P256One))
+    if !P256Equal(&lhs, &rhs) { return none }
+    return some(P256Pt(x, y, z: P256One))
 }
 
 // P256PtBytes writes p's uncompressed SEC 1 encoding (65 bytes) at the
 // front of out and reports true, or writes nothing and reports false for
 // the identity. Constant time but for that answer.
 P256PtBytes(p: &P256Pt, out: mut []u8): bool {
-    if P256IsZero(&p.z) == 1 {
-        return false
-    }
+    if P256IsZero(&p.z) == 1 { return false }
     zi := P256Invert(&p.z)
     x := P256Mul(&p.x, &zi)
     y := P256Mul(&p.y, &zi)
@@ -741,9 +711,7 @@ P256PtBytes(p: &P256Pt, out: mut []u8): bool {
 // of out and reports true, or writes nothing and reports false for the
 // identity. Constant time but for that answer.
 P256PtXBytes(p: &P256Pt, out: mut []u8): bool {
-    if P256IsZero(&p.z) == 1 {
-        return false
-    }
+    if P256IsZero(&p.z) == 1 { return false }
     zi := P256Invert(&p.z)
     x := P256Mul(&p.x, &zi)
     P256Encode(&x, mut out[0..32])
@@ -770,21 +738,11 @@ P256nDigest(digest: []u8): [4]u64 {
 // Public data, variable time: the P256Vt functions' Jacobian formulas
 // and one inversion (of s, in the scalar field).
 P256EcdsaVerify(q: []u8, digest: []u8, r: []u8, s: []u8): bool {
-    if digest.Len() == 0 {
-        return false
-    }
-    qp := P256PtFromBytes(q) else {
-        return false
-    }
-    rs := P256nDecode(r) else {
-        return false
-    }
-    ss := P256nDecode(s) else {
-        return false
-    }
-    if P256nIsZero(&rs) == 1 || P256nIsZero(&ss) == 1 {
-        return false
-    }
+    if digest.Len() == 0 { return false }
+    qp := P256PtFromBytes(q) else return false
+    rs := P256nDecode(r) else return false
+    ss := P256nDecode(s) else return false
+    if P256nIsZero(&rs) == 1 || P256nIsZero(&ss) == 1 { return false }
     e := P256nDigest(digest)
     w := P256nInvert(&ss)
     u1 := P256nMul(&e, &w)
@@ -936,7 +894,7 @@ P256CombLookup(t: int, n: u64): P256Pt {
         z = P256Selectznz(m, &z, &P256One)
         i += 1
     }
-    return P256Pt(x: x, y: y, z: z)
+    return P256Pt(x, y, z)
 }
 
 // P256PtBaseMul is k G for k as 32 big-endian bytes, constant time:

@@ -152,9 +152,7 @@ CarrierBytes(n: int): int {
 // ScanCarriers.
 CarriersInit(st: *TaskState, want: int): bool {
     p := sys.Reserve(CarrierBytes(MaxCarriers), 65536)
-    if raw.IsNull(p) || !sys.Commit(p, CarrierBytes(want)) {
-        return false
-    }
+    if raw.IsNull(p) || !sys.Commit(p, CarrierBytes(want)) { return false }
     unsafe "the TaskState page, before any task or carrier thread exists" {
         (*st).carriers = raw.PtrCast[u8, Carrier](p)
         // Edge: before any carrier thread starts; ThreadStart orders these stores
@@ -638,9 +636,7 @@ PinIoOf(c: *Carrier, io: Io): Io {
 PinOfIo(io: Io): (c: *Carrier, era: u32) {
     f := core.IoFlags(io)
     i := Trunc[int]((f >> PinIoShift) & 0xFF)
-    if i == 0 || !core.IsNative(io) {
-        return (c: raw.Null[Carrier](), era: 0)
-    }
+    if i == 0 || !core.IsNative(io) { return (c: raw.Null[Carrier](), era: 0) }
     return (c: CarrierAt(i), era: Trunc[u32]((f >> (PinIoShift + 8)) & 0xFF))
 }
 
@@ -650,9 +646,7 @@ PinOfIo(io: Io): (c: *Carrier, era: u32) {
 // A spawn through the Io of a Thread that has ended panics (code 8).
 PinSpawn(io: Io): *Carrier {
     (c, era) := PinOfIo(io)
-    if raw.IsNull(c) {
-        return c
-    }
+    if raw.IsNull(c) { return c }
     unsafe "c is a pinned record (the Io's index was one when it was made)" {
         d := PinOf(c)
         for {
@@ -663,9 +657,7 @@ PinSpawn(io: Io): *Carrier {
             if n == PinClosed || (*d).kind.Load() == PinKindFree || ((*d).era.Load() & 0xFF) != era {
                 raw.Fail(8, "a task spawned through the Io of a runtime.Thread that has ended")
             }
-            if (*d).live.Cas(n, n + 1) {
-                return c
-            }
+            if (*d).live.Cas(n, n + 1) { return c }
         }
     }
 }
@@ -738,9 +730,7 @@ PinTake(c: *Carrier, d: *PinRec): *Task {
     unsafe "c's own PinRec, on c's thread" {
         // Edge: a nonzero count was raised after its tasks were linked
         // under ilock (PinSplice); the take below holds ilock.
-        if (*d).n.Load() == 0 {
-            return raw.Null[Task]()
-        }
+        if (*d).n.Load() == 0 { return raw.Null[Task]() }
         rt.Lock(&(*d).ilock)
         first := (*d).head
         (*d).head = raw.Null[Task]()
@@ -748,9 +738,7 @@ PinTake(c: *Carrier, d: *PinRec): *Task {
         // Edge: under ilock, as PinSplice's Add.
         (*d).n.Store(0)
         rt.Unlock(&(*d).ilock)
-        if raw.IsNull(first) {
-            return first
-        }
+        if raw.IsNull(first) { return first }
         var x := (*first).link
         (*first).link = raw.Null[Task]()
         for !raw.IsNull(x) {
@@ -810,12 +798,8 @@ PinFind(c: *Carrier, d: *PinRec): *Task {
         if raw.IsNull(t) {
             t = PinTake(c, d)
         }
-        if !raw.IsNull(t) {
-            return t
-        }
-        if FireTimersOn(c) {
-            continue
-        }
+        if !raw.IsNull(t) { return t }
+        if FireTimersOn(c) { continue }
         unsafe "c's own PinRec" {
             // Edge: the close (header): only this thread lowers live, and a
             // spawn's Cas from a nonzero count, or from 0 before this Cas,
@@ -838,9 +822,7 @@ PinIdle(c: *Carrier, d: *PinRec) {
     due := NextOf(c)
     if due != MaxDeadline {
         wait = due - sys.Now()
-        if wait <= 0 {
-            return
-        }
+        if wait <= 0 { return }
     }
     unsafe "c's own PinRec" {
         // Edge: the sleeper's half of the sleep pair (header): this store
@@ -899,9 +881,7 @@ PinRun(c: *Carrier) {
     d := PinOf(c)
     for {
         t := PinFind(c, d)
-        if raw.IsNull(t) {
-            return
-        }
+        if raw.IsNull(t) { return }
         unsafe "t is runnable, its context saved, and now owned by c" {
             h := HeaderOf(t)
             (*c).current = t
@@ -957,9 +937,7 @@ PinMain(p: *u8) {
 /// O(1) system calls besides the record's first commit; reserves an 8 MiB
 /// system stack for the thread.
 export PinDedicated(io: Io): Io {
-    if !core.IsNative(io) {
-        return io
-    }
+    if !core.IsNative(io) { return io }
     c := PinClaim(PinKindDedicated)
     if raw.IsNull(c) {
         raw.Fail(8, "runtime.Dedicated: no carrier record is left")
@@ -1026,9 +1004,7 @@ error PinRefused(reason: str)
 // so give both resources back before reporting the failure.
 PinThreadWith(f: fn(Io), wait: bool, stack: int): PinRefused!int {
     c := PinClaim(PinKindThread)
-    if raw.IsNull(c) {
-        fail PinRefused(reason: "runtime.Thread: no carrier record is left")
-    }
+    if raw.IsNull(c) { fail PinRefused(reason: "runtime.Thread: no carrier record is left") }
     need := TopBytes + FrameReserve
     var h := raw.Null[rt.SlotHeader]()
     if !wait || raw.IsNull(Current()) {

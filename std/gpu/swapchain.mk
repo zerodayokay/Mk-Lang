@@ -107,12 +107,8 @@ export Device.NewSwapchain(
     o: SwapchainOptions,
 ): Error!Swapchain {
     try self.CheckAlive()
-    if !IsSwapchainFormat(o.format) {
-        fail Unsupported
-    }
-    if o.buffers < 2 || o.buffers > 3 {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if !IsSwapchainFormat(o.format) { fail Unsupported }
+    if o.buffers < 2 || o.buffers > 3 { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
     is_stub := match &self.state.Ref().native {
         .Stub(..) { true }
         _ { false }
@@ -144,9 +140,7 @@ export Device.NewSwapchain(
             some(sf)
         }
         err(e) {
-            if !is_stub {
-                fail MapWindowErr(e)
-            }
+            if !is_stub { fail MapWindowErr(e) }
             match e {
                 Closed { fail SurfaceLost }
                 _ {}
@@ -182,12 +176,8 @@ Device.NewSwapchainFromNative(
 ): Error!Swapchain {
     _ = io
     try self.CheckAlive()
-    if !IsSwapchainFormat(o.format) {
-        fail Unsupported
-    }
-    if o.buffers < 2 || o.buffers > 3 {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if !IsSwapchainFormat(o.format) { fail Unsupported }
+    if o.buffers < 2 || o.buffers > 3 { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
     a := self.heap.Alloc()
     sw := if ww > 0 { ww } else { 800 }
     sh := if wh > 0 { wh } else { 600 }
@@ -391,9 +381,7 @@ Device.ReleaseSwapViewSlot(mut self, vslot: u32) {
 Device.ReleaseSwapchainSlot(mut self, slot: u32, gen_: u32): u32 {
     a := self.heap.Alloc()
     st := self.state.Mut()
-    if !st.swapchains.IsLive(slot, gen_) {
-        return 0
-    }
+    if !st.swapchains.IsLive(slot, gen_) { return 0 }
     match st.swapchains.Release(a, slot) {
         some(e) {
             SwapchainEntry(view_slot, native_handle, surface, ..) := e
@@ -407,9 +395,7 @@ Device.ReleaseSwapchainSlot(mut self, slot: u32, gen_: u32): u32 {
 
 WaitSwapchainClose(io: Io, dev: mut Device) {
     st := dev.state.Mut()
-    if st.lost {
-        return
-    }
+    if st.lost { return }
     match mut st.native {
         .Dx(d) {
             d.WaitQueueIdle(io.NoCancel(), mut st.serials.next) else e {
@@ -500,9 +486,7 @@ export enum Acquired {
 /// Canceled (repeatable: nothing taken). Suspends. Allocates nothing.
 export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from sc {
     try self.CheckAlive()
-    if sc.device != self.serial {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
-    }
+    if sc.device != self.serial { fail Invalid(misuse: Misuse.StaleHandle, at: -1) }
     try self.FlushPreSubmit()
     a := self.heap.Alloc()
     st := self.state.Mut()
@@ -537,9 +521,7 @@ export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from 
                 s.acquire_hidden = false
                 return Acquired.Hidden
             }
-            if win_w == 0 || win_h == 0 {
-                return Acquired.Hidden
-            }
+            if win_w == 0 || win_h == 0 { return Acquired.Hidden }
             return Acquired.Ready(frame: SurfaceTexture(
                 sc,
                 target: TextureView(slot: vslot, generation: vgen, device: self.serial),
@@ -548,9 +530,7 @@ export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from 
             ))
         }
         .Dx(d) {
-            if win_w == 0 || win_h == 0 {
-                return Acquired.Hidden
-            }
+            if win_w == 0 || win_h == 0 { return Acquired.Hidden }
             if handed_out {
                 dx.AbandonSwapchain(sc_nh)
                 return Acquired.Outdated
@@ -562,12 +542,8 @@ export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from 
                 fail ge
             }
             SyncDxMessages(a, st)
-            if ar.status == 1 {
-                return Acquired.Outdated
-            }
-            if ar.status == 2 {
-                return Acquired.Hidden
-            }
+            if ar.status == 1 { return Acquired.Outdated }
+            if ar.status == 2 { return Acquired.Hidden }
             st.swapchains.GetMut(sc.slot).handed_out = true
             return Acquired.Ready(frame: SurfaceTexture(
                 sc,
@@ -587,12 +563,8 @@ export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from 
                 }
                 fail MapVkErr(e)
             }
-            if ar.status == vk.AcqOutdated {
-                return Acquired.Outdated
-            }
-            if ar.status == vk.AcqHidden {
-                return Acquired.Hidden
-            }
+            if ar.status == vk.AcqOutdated { return Acquired.Outdated }
+            if ar.status == vk.AcqHidden { return Acquired.Hidden }
             gi := v.GetSwapchainInfo(sc_nh)
             st.views.GetMut(vslot).native_handle = ar.view_id
             st.views.GetMut(vslot).width = gi.width
@@ -674,9 +646,7 @@ CheckAndPresent(a: &Alloc, st: mut DeviceState, sc: &Swapchain, img_idx: u32): E
 export Device.Present(mut self, io: Io, t: SurfaceTexture): Error!Presented {
     _ = io
     try self.CheckAlive()
-    if t.sc.device != self.serial {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
-    }
+    if t.sc.device != self.serial { fail Invalid(misuse: Misuse.StaleHandle, at: -1) }
     sub := try CheckAndPresent(self.heap.Alloc(), self.state.Mut(), &t.sc, t.image)
     SurfaceTexture(target, ..) := t
     TextureView(..) := target
@@ -688,12 +658,8 @@ export Device.Present(mut self, io: Io, t: SurfaceTexture): Error!Presented {
 /// (repeatable). Suspends.
 export Device.Resize(mut self, io: Io, sc: mut Swapchain, width: int, height: int): Error!void {
     try self.CheckAlive()
-    if sc.device != self.serial {
-        fail Invalid(misuse: Misuse.StaleHandle, at: -1)
-    }
-    if width < 0 || height < 0 {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if sc.device != self.serial { fail Invalid(misuse: Misuse.StaleHandle, at: -1) }
+    if width < 0 || height < 0 { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
     try self.FlushPreSubmit()
     a := self.heap.Alloc()
     st := self.state.Mut()

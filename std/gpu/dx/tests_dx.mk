@@ -100,9 +100,7 @@ OpenTestDxDevice(heap: &Heap, io: Io): (dev: Device, is_sw: bool) {
 }
 
 CreateHiddenHwndSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live *uint out_hwnd" {
         out_p := raw.PtrCast[u8, uint](arg)
         cls := "STATIC\0"
@@ -132,9 +130,7 @@ CreateHiddenHwndSys(arg: *u8) {
 
 /// Creates a hidden Win32 window for native swapchain tests. Returns zero on failure.
 export CreateHiddenTestHwnd(): uint {
-    if Target.os != Os.Windows {
-        return 0
-    }
+    if Target.os != Os.Windows { return 0 }
     var out_hwnd: uint = 0
     unsafe "out_hwnd stays live across MkSystemRun" {
         task.MkSystemRun(CreateHiddenHwndSys, raw.PtrCast[uint, u8](raw.OfMut(mut out_hwnd)))
@@ -143,9 +139,7 @@ export CreateHiddenTestHwnd(): uint {
 }
 
 DestroyHiddenHwndSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live *uint hwnd" {
         h := raw.Read(raw.PtrCast[u8, uint](arg))
         if h != 0 {
@@ -156,9 +150,7 @@ DestroyHiddenHwndSys(arg: *u8) {
 
 /// Releases a window created by CreateHiddenTestHwnd. Does nothing for zero.
 export DestroyHiddenTestHwnd(h: uint) {
-    if Target.os != Os.Windows || h == 0 {
-        return
-    }
+    if Target.os != Os.Windows || h == 0 { return }
     var hh := h
     unsafe "hh stays live across MkSystemRun" {
         task.MkSystemRun(DestroyHiddenHwndSys, raw.PtrCast[uint, u8](raw.OfMut(mut hh)))
@@ -179,17 +171,11 @@ WriteU32Le(dst: mut []u8, idx: int, v: u32) {
 }
 
 DxSkipReason(a: &Arena, io: Io): ?str {
-    if Target.os != Os.Windows {
-        return some("requires Windows")
-    }
+    if Target.os != Os.Windows { return some("requires Windows") }
     match rt.Env("MK_GPU_ADAPTER") {
         some(v) {
-            if v.Eq(&"vulkan") {
-                return some("MK_GPU_ADAPTER=vulkan")
-            }
-            if v.Eq(&"warp") {
-                return none
-            }
+            if v.Eq(&"vulkan") { return some("MK_GPU_ADAPTER=vulkan") }
+            if v.Eq(&"warp") { return none }
         }
         none {}
     }
@@ -198,9 +184,7 @@ DxSkipReason(a: &Arena, io: Io): ?str {
     MakeRgba8GuarTable(mut triples, mut guar)
     ads := Adapters(a, io, &triples, &guar) else return some("no d3d12 adapter")
     for i in 0..ads.Len() {
-        if !ads[i].is_software {
-            return none
-        }
+        if !ads[i].is_software { return none }
     }
     return some("no hardware d3d12 adapter")
 }

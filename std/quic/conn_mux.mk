@@ -257,9 +257,7 @@ QConn.MuxWrite(&self, io: Io, id: i64, gen_: u32, data: []u8, fin: bool): net.Er
 // Raises receive credit for stream id (MuxEngine.Credit). Never waits.
 QConn.MuxCredit(&self, id: i64, gen_: u32, total: i64) {
     _ = gen_
-    if total <= 0 {
-        return
-    }
+    if total <= 0 { return }
     nc := self.nc
     need_flush: bool
     {
@@ -321,9 +319,7 @@ QConn.MuxWait(&self, io: Io, ids: []i64, incoming: bool): net.Error!net.MuxReady
     nc := io.NoCancel()
     party := try self.AllocWaitParty(nc, ids, incoming)
     for {
-        if r := try self.PollWaitParty(nc, party) {
-            return r
-        }
+        if r := try self.PollWaitParty(nc, party) { return r }
         lead.Wait(self, io, party) else {
             self.ReleaseParty(nc, party)
             fail Canceled
@@ -419,12 +415,8 @@ QConn.MuxUsable(&self, io: Io): bool {
         defer g.Unlock()
         e := g.Ref()
         ok = !e.IsDead() && !e.drive_stop
-        if ok {
-            if dl := e.idle_deadline {
-                if time.Now(nc).Since(dl).Nanos() >= 0 {
-                    ok = false
-                }
-            }
+        if ok, dl := e.idle_deadline, time.Now(nc).Since(dl).Nanos() >= 0 {
+            ok = false
         }
     }
     return ok
@@ -461,9 +453,7 @@ QConn.MuxClose(&self, io: Io, code: u64): net.Error!void {
 
 // Releases a previously allocated party slot under eng lock.
 QConn.ReleaseParty(&self, nc: Io, party: int) {
-    if party < 0 {
-        return
-    }
+    if party < 0 { return }
     var g := self.eng.Lock(nc).Must()
     g.Mut().FreeParty(party)
     g.Unlock()
@@ -502,9 +492,7 @@ QConn.Drive(&self, io: Io): Canceled!void {
     nc := io.NoCancel()
     party := self.EnterDriveParty(nc) else return
     for {
-        if self.ShouldStopDrive(nc) {
-            break
-        }
+        if self.ShouldStopDrive(nc) { break }
         lead.Wait(self, io, party) else {
             self.ReleaseParty(nc, party)
             fail Canceled

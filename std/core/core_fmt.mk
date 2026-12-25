@@ -152,9 +152,7 @@ export FmtSpecValue[T: Format](p: *u8, spec: u32, w: mut Writer): WriteError!voi
 
 // IntMag is |x| as a u64; the two's complement covers the minimum.
 IntMag(x: i64): u64 {
-    if x < 0 {
-        return ~Trunc[u64](x) + 1
-    }
+    if x < 0 { return ~Trunc[u64](x) + 1 }
     return Trunc[u64](x)
 }
 
@@ -194,9 +192,7 @@ FmtIntSpec(w: mut Writer, bits: u64, mag: u64, neg: bool, spec: u32): WriteError
             i -= 1
             buf[i] = digits[Trunc[int](v & mask & 15)]
             v = v >> shift
-            if v == 0 {
-                break
-            }
+            if v == 0 { break }
         }
     } else {
         var v := mag
@@ -338,9 +334,7 @@ export FmtHex(w: mut Writer, x: u64): WriteError!void {
         i -= 1
         buf[i] = digits[Trunc[int](v & 15)]
         v = v >> 4
-        if v == 0 {
-            break
-        }
+        if v == 0 { break }
     }
     try w.Bytes(buf[i..16])
 }
@@ -391,18 +385,18 @@ export FmtPadRun(w: mut Writer, pieces: []FmtPiece, args: []FmtArg): WriteError!
             } else if align == 2 {
                 before = pad / 2
             }
-            try FmtFill(w, fill, before)
-            try f(a.p, p.spec, w)
-            try FmtFill(w, fill, pad - before)
+            try {
+                FmtFill(w, fill, before)
+                f(a.p, p.spec, w)
+                FmtFill(w, fill, pad - before)
+            }
         }
     }
 }
 
 // FmtFill writes n copies of the byte c, nothing for n <= 0.
 FmtFill(w: mut Writer, c: u8, n: int): WriteError!void {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     var buf: [32]u8 = [0; 32]
     for i in 0..IntMin(n, 32) {
         buf[i] = c
@@ -473,16 +467,12 @@ FmtZeros(w: mut Writer, n: int): WriteError!void {
 }
 
 IntMin(a: int, b: int): int {
-    if a < b {
-        return a
-    }
+    if a < b { return a }
     return b
 }
 
 IntMax(a: int, b: int): int {
-    if a > b {
-        return a
-    }
+    if a > b { return a }
     return b
 }
 
@@ -493,9 +483,7 @@ BitLen64(x: u64): int {
 
 // B2 is 1 for true, 0 for false.
 B2(b: bool): u64 {
-    if b {
-        return 1
-    }
+    if b { return 1 }
     return 0
 }
 
@@ -528,9 +516,7 @@ const FpPow10: [20]u64 = [1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 10
 FpNumDigits(d: u64): int {
     nd := FpLog10Pow2(BitLen64(d))
     pow := &FpPow10
-    if d >= pow[nd] {
-        return nd + 1
-    }
+    if d >= pow[nd] { return nd + 1 }
     return nd
 }
 
@@ -613,9 +599,7 @@ FpUscale(x: u64, c: FpScaler): u64 {
     var hi := r.hi
     mid := r.lo
     s := c.s & 63
-    if (hi >> s) << s != hi {
-        return (hi >> s) | 1
-    }
+    if (hi >> s) << s != hi { return (hi >> s) | 1 }
     r2 := raw.Mul128(x, c.lo)
     mid2 := r2.hi
     hi = hi -% B2(mid < mid2)
@@ -653,12 +637,8 @@ FpShortest(m: u64, e: int, mant_bits: int, min_exp: int): FpDigits {
     dmin := FpCeil(FpUscale(lo, pre) +% odd)
     dmax := FpFloor(FpUscale(hi, pre) -% odd)
     d := dmax / 10
-    if d * 10 >= dmin {
-        return FpDigits(d, p: -(p - 1))
-    }
-    if dmin < dmax {
-        return FpDigits(d: FpRound(FpUscale(m, pre)), p: -p)
-    }
+    if d * 10 >= dmin { return FpDigits(d, p: -(p - 1)) }
+    if dmin < dmax { return FpDigits(d: FpRound(FpUscale(m, pre)), p: -p) }
     return FpDigits(d: dmin, p: -p)
 }
 

@@ -19,9 +19,7 @@ BreDecodeStream(a: &Arena, comp: []u8): Error|ReadError![]u8 from a {
     var chunk: [4096]u8 = [0; 4096]
     for {
         got := try dec.Read(mut src, mut chunk)
-        if got == 0 {
-            return out[0..n]
-        }
+        if got == 0 { return out[0..n] }
         if n + got > out.Len() {
             var nc := out.Len() * 2
             for nc < n + got {

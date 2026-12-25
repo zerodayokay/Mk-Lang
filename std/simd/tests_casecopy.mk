@@ -31,15 +31,9 @@ CcText(src: mut []u8, p: int, sc: []u8) {
 // CcRun is the form of width w over src's first n bytes into dst: 16, 32 or
 // 64 lanes, or the dispatch for 0, which takes n from dst's length.
 CcRun[const upper: bool](w: int, dst: mut []u8, src: []u8, n: int): int {
-    if w == 16 {
-        return AsciiCasePrefixN[16, upper](dst, src, n)
-    }
-    if w == 32 {
-        return AsciiCasePrefixN[32, upper](dst, src, n)
-    }
-    if w == 64 {
-        return AsciiCasePrefixN[64, upper](dst, src, n)
-    }
+    if w == 16 { return AsciiCasePrefixN[16, upper](dst, src, n) }
+    if w == 32 { return AsciiCasePrefixN[32, upper](dst, src, n) }
+    if w == 64 { return AsciiCasePrefixN[64, upper](dst, src, n) }
     return AsciiCasePrefix[upper](dst, src)
 }
 

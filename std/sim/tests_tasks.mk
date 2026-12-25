@@ -94,9 +94,7 @@ SimSrv(io: Io, out: &raw.Atomic[u64]) {
     var sum: u64 = 0
     for {
         k := c.Read(io, mut buf) else break
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         for i in 0..k {
             sum += u64(buf[i])
         }
@@ -500,9 +498,7 @@ RaceIncr(io: Io) {
     f.Close(io) else {
         f.Abandon()
     }
-    if n != 1 {
-        return
-    }
+    if n != 1 { return }
     b[0] = b[0] + 1
     fs.WriteAll(io, "c", &b) else {
     }
@@ -530,9 +526,7 @@ RaceRun(a: &Arena, seed: u64): int {
     }
     f.Abandon()
     s.Free()
-    if n != 1 {
-        return -1
-    }
+    if n != 1 { return -1 }
     return int(b[0])
 }
 
@@ -603,9 +597,7 @@ ChangeWatcher(io: Io, cnt: &raw.Atomic[u64], mid: &raw.Atomic[u64]) {
         if c > 0 && c < 600 {
             mid.Store(1)
         }
-        if c == 600 {
-            return
-        }
+        if c == 600 { return }
         io.Yield() else return
     }
 }

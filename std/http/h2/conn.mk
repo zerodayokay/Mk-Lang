@@ -134,9 +134,7 @@ Conn.Core(&self): &ConnCore {
 }
 
 Conn.NetConn(&self): &net.Conn {
-    if c := &self.conn {
-        return c
-    }
+    if c := &self.conn { return c }
     Panic("h2.Conn: missing transport")
 }
 
@@ -203,9 +201,7 @@ export Conn.Client(
     }
     if e := err {
         box.Take(a).Abandon()
-        if expired {
-            fail time.TimedOut
-        }
+        if expired { fail time.TimedOut }
         fail e
     }
     match core.Replace(mut box.Mut().conn, some(conn)) {
@@ -290,9 +286,7 @@ InitServerConn(
     }
     if e := err {
         box.Take(a).Abandon()
-        if expired {
-            fail time.TimedOut
-        }
+        if expired { fail time.TimedOut }
         fail e
     }
     match core.Replace(mut box.Mut().conn, some(conn)) {
@@ -468,9 +462,7 @@ export Conn.Reset(&self, s: StreamRef, code: u32) {
 
 ResetStreamSlot(st: mut State, idx: int, gen_: u32, code: u32, admitted_ids: mut []u32): int {
     slot := mut st.streams.slots.ItemsMut()[idx]
-    if slot.gen_ != gen_ || slot.state == StIdle || slot.state == StClosed {
-        return -1
-    }
+    if slot.gen_ != gen_ || slot.state == StIdle || slot.state == StClosed { return -1 }
     sid := slot.id
     slot.owed_reset = some(code)
     slot.reset = some(code)
@@ -482,9 +474,7 @@ ResetStreamSlot(st: mut State, idx: int, gen_: u32, code: u32, admitted_ids: mut
     st.reset_set.Add(sid)
     st.streams.CloseSlot(idx)
     if reserve > 0 {
-        if was_admitted {
-            return st.admission.Return(reserve, admitted_ids)
-        }
+        if was_admitted { return st.admission.Return(reserve, admitted_ids) }
         st.admission.Cancel(sid)
     }
     return 0
@@ -529,9 +519,7 @@ Conn.SendCloseGoaway(&self, io: Io): Error!void {
         }
     }
     if e := err {
-        if expired {
-            fail time.TimedOut
-        }
+        if expired { fail time.TimedOut }
         fail e
     }
 }
@@ -583,18 +571,14 @@ export Conn.Abandon(self) {
 
 EffectiveMaxStreams(ps: &Settings, our_limit: int): int {
     lim := if our_limit < 1 { 1 } else { our_limit }
-    if m := ps.max_streams {
-        return if m < lim { m } else { lim }
-    }
+    if m := ps.max_streams { return if m < lim { m } else { lim } }
     // RFC 9113 6.5.2 / 5.1.2: assume 100 until server SETTINGS arrive.
     return if 100 < lim { 100 } else { lim }
 }
 
 EnqueueOwedStream(st: mut State, idx: int) {
     slot := mut st.streams.slots.ItemsMut()[idx]
-    if slot.in_owed {
-        return
-    }
+    if slot.in_owed { return }
     slot.in_owed = true
     slot.owed_next = -1
     if st.owed.stream_tail >= 0 {
@@ -611,9 +595,7 @@ EnqueueOwedStream(st: mut State, idx: int) {
 
 UnlinkOwedStream(st: mut State, idx: int) {
     slot := mut st.streams.slots.ItemsMut()[idx]
-    if !slot.in_owed {
-        return
-    }
+    if !slot.in_owed { return }
     pv := slot.owed_prev
     nx := slot.owed_next
     slot.in_owed = false
@@ -634,9 +616,7 @@ UnlinkOwedStream(st: mut State, idx: int) {
 AdmitStreams(st: mut State, ids: []u32) {
     for sid in ids {
         idx := st.streams.Find(sid)
-        if idx < 0 {
-            continue
-        }
+        if idx < 0 { continue }
         if AdmitOneStream(st, idx) {
             EnqueueOwedStream(st, idx)
         }
@@ -645,9 +625,7 @@ AdmitStreams(st: mut State, ids: []u32) {
 
 AdmitOneStream(st: mut State, idx: int): bool {
     slot := mut st.streams.slots.ItemsMut()[idx]
-    if slot.state == StIdle || slot.state == StClosed {
-        return false
-    }
+    if slot.state == StIdle || slot.state == StClosed { return false }
     slot.admitted = true
     var owed := false
     if slot.admit_reserve > slot.admitted_win {

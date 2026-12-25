@@ -12,12 +12,8 @@ const BrMin: i64 = -9223372036854775808
 const BrMax: i64 = 9223372036854775807
 
 BrKey(i: int): i64 {
-    if i == 0 {
-        return BrMin
-    }
-    if i == BrCount - 1 {
-        return BrMax
-    }
+    if i == 0 { return BrMin }
+    if i == BrCount - 1 { return BrMax }
     return i64(2 * i - BrCount)
 }
 
@@ -42,16 +38,10 @@ BrEnd(kind: int, k: &i64): Bound[i64] from k {
 BrModel.Walk(&self, it: BTreeIter[i64, int], lo: i64, l: int, hi: i64, h: int) {
     var p := it
     for i in 0..BrCount {
-        if !self.live[i] {
-            continue
-        }
+        if !self.live[i] { continue }
         k := BrKey(i)
-        if l != BrAny && (k < lo || (k == lo && l == BrOpen)) {
-            continue
-        }
-        if h != BrAny && (k > hi || (k == hi && h == BrOpen)) {
-            continue
-        }
+        if l != BrAny && (k < lo || (k == lo && l == BrOpen)) { continue }
+        if h != BrAny && (k > hi || (k == hi && h == BrOpen)) { continue }
         row := p.Next().Must()
         Assert(*row.key == k && *row.value == self.values[i])
     }

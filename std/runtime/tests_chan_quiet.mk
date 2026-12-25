@@ -52,9 +52,7 @@ QuietThread(arg: *u8) {
                 i += 1
             }
         }
-        if (*c).left.FetchAdd(1, atomic.SeqCst) + 1 < Cast[i64](QuietThreads) {
-            return
-        }
+        if (*c).left.FetchAdd(1, atomic.SeqCst) + 1 < Cast[i64](QuietThreads) { return }
         // One value may be on its way already, so a few more have to come.
         enough := (*c).got.Load(atomic.SeqCst) + 8
         for (*c).got.Load(atomic.SeqCst) < enough {

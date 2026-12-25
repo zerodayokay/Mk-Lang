@@ -77,9 +77,7 @@ TxA2Why(h: &Heap, c: Argon2Cost, n: int): str {
         mut out[0..n],
     ) else e {
         for i in 0..64 {
-            if out[i] != 7 {
-                return "changed"
-            }
+            if out[i] != 7 { return "changed" }
         }
         return match e {
             BadLength { "BadLength" }

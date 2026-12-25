@@ -62,9 +62,7 @@ FreeShmRegions(n: *Inode) {
 FShmMap(f: *File, pg: i32, pgsz: i32, is_write: i32, out: **u8): i32 {
     unsafe "f is open and out is sqlite's" {
         raw.Write(out, raw.Null[u8]())
-        if pg < 0 || pg >= MaxShmPages || pgsz <= 0 {
-            return IoErrShmMap
-        }
+        if pg < 0 || pg >= MaxShmPages || pgsz <= 0 { return IoErrShmMap }
         n := (*f).inode
         rt.Lock(InodeLockWord(n))
         if !(*f).shm_open {
@@ -135,9 +133,7 @@ FShmMap(f: *File, pg: i32, pgsz: i32, is_write: i32, out: **u8): i32 {
 // FShmLock is xShmLock: implements SQLite's 8-slot WAL shared/exclusive locks
 // per Inode, allowing N concurrent WAL readers alongside 1 WAL writer.
 FShmLock(f: *File, offset: i32, n: i32, flags: i32): i32 {
-    if offset < 0 || n < 1 || int(offset) + int(n) > ShmNLock {
-        return IoErrShmLock
-    }
+    if offset < 0 || n < 1 || int(offset) + int(n) > ShmNLock { return IoErrShmLock }
     unsafe "f is open" {
         node := (*f).inode
         rt.Lock(InodeLockWord(node))
@@ -219,9 +215,7 @@ FShmBarrier(f: *File) {
 // Inode's WAL-index memory once the last connection unmaps it.
 FShmUnmap(f: *File, delete_flag: i32): i32 {
     unsafe "f is open" {
-        if !(*f).shm_open {
-            return Ok
-        }
+        if !(*f).shm_open { return Ok }
         node := (*f).inode
         rt.Lock(InodeLockWord(node))
         for i in 0..ShmNLock {

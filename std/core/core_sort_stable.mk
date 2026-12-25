@@ -98,9 +98,7 @@ StableSort[T](s: mut []T, const less: fn(&T, &T): bool) {
 BlkLevels[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: fn(&T, &T): bool) {
     for {
         BlkLevel(s, it, cache, cap, less)
-        if !it.NextLevel() {
-            break
-        }
+        if !it.NextLevel() { break }
     }
 }
 
@@ -112,9 +110,7 @@ const BlkCacheBytes = 4096
 // or 0 when T cannot live in a [512]u64 (alignment above 8, or a size of 0 or
 // above 4,096 bytes), and StableSort then merges without one.
 BlkCacheCap[T](): int {
-    if AlignOf[T]() > 8 || SizeOf[T]() == 0 || SizeOf[T]() > BlkCacheBytes {
-        return 0
-    }
+    if AlignOf[T]() > 8 || SizeOf[T]() == 0 || SizeOf[T]() > BlkCacheBytes { return 0 }
     return BlkCacheBytes / SizeOf[T]()
 }
 
@@ -122,9 +118,7 @@ BlkCacheCap[T](): int {
 // slots it leaves in s are holes until a move fills them. The caller vouches
 // cache holds cap slots, as StableSort makes them.
 BlkCacheIn[T](s: mut []T, from: int, n: int, cache: *T, cap: int, at: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     if from < 0 || from > s.Len() - n || at < 0 || at > cap - n {
         raw.Fail(2, "sort: cache range out of bounds")
     }
@@ -136,9 +130,7 @@ BlkCacheIn[T](s: mut []T, from: int, n: int, cache: *T, cap: int, at: int) {
 // BlkCacheOut moves the cache slots at..at + n into s[to..to + n], which
 // the caller vouches are holes, as it vouches the cache.
 BlkCacheOut[T](cache: *T, cap: int, at: int, n: int, s: mut []T, to: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     if at < 0 || at > cap - n || to < 0 || to > s.Len() - n {
         raw.Fail(2, "sort: cache range out of bounds")
     }
@@ -237,9 +229,7 @@ BlkMergeExternal[T](
 ) {
     al := ae - as
     bl := be - bs
-    if al <= 0 {
-        return
-    }
+    if al <= 0 { return }
     if as < 0 || ae != bs || bl < 0 || be > s.Len() || al > cap {
         raw.Fail(2, "sort: merge range out of bounds")
     }
@@ -255,15 +245,11 @@ BlkMergeExternal[T](
                 if !less(&*pb, &*pa) {
                     raw.Write(d, raw.Read(pa))
                     ac += 1
-                    if ac >= al {
-                        break
-                    }
+                    if ac >= al { break }
                 } else {
                     raw.Write(d, raw.Read(pb))
                     bc += 1
-                    if bc >= bl {
-                        break
-                    }
+                    if bc >= bl { break }
                 }
             }
         }
@@ -310,9 +296,7 @@ BlkCacheLevel4[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: 
         } else if less(&s[a1e], &s[a1e - 1]) {
             BlkMergeToCache(s, a1, a1e, b1e, cache, cap, 0, less)
         } else {
-            if !less(&s[a2e], &s[a2e - 1]) && !less(&s[b1e], &s[b1e - 1]) {
-                continue
-            }
+            if !less(&s[a2e], &s[a2e - 1]) && !less(&s[b1e], &s[b1e - 1]) { continue }
             BlkCacheIn(s, a1, b1e - a1, cache, cap, 0)
         }
         l1 := b1e - a1
@@ -437,9 +421,7 @@ BlkRotate[T](s: mut []T, a: int, m: int, b: int) {
 // first index whose element is not less than s[v], BlkBinaryLast the first
 // whose element s[v] is less than (WikiSort's BinaryFirst and BinaryLast).
 BlkBinaryFirst[T](s: mut []T, v: int, a: int, b: int, const less: fn(&T, &T): bool): int {
-    if a >= b {
-        return b
-    }
+    if a >= b { return b }
     var cur := a
     var size := b - a
     for size > 0 {
@@ -453,9 +435,7 @@ BlkBinaryFirst[T](s: mut []T, v: int, a: int, b: int, const less: fn(&T, &T): bo
 }
 
 BlkBinaryLast[T](s: mut []T, v: int, a: int, b: int, const less: fn(&T, &T): bool): int {
-    if a >= b {
-        return b
-    }
+    if a >= b { return b }
     var cur := a
     var size := b - a
     for size > 0 {
@@ -486,15 +466,11 @@ BlkFirstForward[T](
     unique: int,
     const less: fn(&T, &T): bool,
 ): int {
-    if b - a == 0 {
-        return a
-    }
+    if b - a == 0 { return a }
     skip := BlkSkip(b - a, unique)
     var index := a + skip
     for less(&s[index - 1], &s[v]) {
-        if index >= b - skip {
-            return BlkBinaryFirst(s, v, index, b, less)
-        }
+        if index >= b - skip { return BlkBinaryFirst(s, v, index, b, less) }
         index += skip
     }
     return BlkBinaryFirst(s, v, index - skip, index, less)
@@ -508,15 +484,11 @@ BlkFirstBackward[T](
     unique: int,
     const less: fn(&T, &T): bool,
 ): int {
-    if b - a == 0 {
-        return a
-    }
+    if b - a == 0 { return a }
     skip := BlkSkip(b - a, unique)
     var index := b - skip
     for index > a && !less(&s[index - 1], &s[v]) {
-        if index < a + skip {
-            return BlkBinaryFirst(s, v, a, index, less)
-        }
+        if index < a + skip { return BlkBinaryFirst(s, v, a, index, less) }
         index -= skip
     }
     return BlkBinaryFirst(s, v, index, index + skip, less)
@@ -530,15 +502,11 @@ BlkLastForward[T](
     unique: int,
     const less: fn(&T, &T): bool,
 ): int {
-    if b - a == 0 {
-        return a
-    }
+    if b - a == 0 { return a }
     skip := BlkSkip(b - a, unique)
     var index := a + skip
     for !less(&s[v], &s[index - 1]) {
-        if index >= b - skip {
-            return BlkBinaryLast(s, v, index, b, less)
-        }
+        if index >= b - skip { return BlkBinaryLast(s, v, index, b, less) }
         index += skip
     }
     return BlkBinaryLast(s, v, index - skip, index, less)
@@ -552,15 +520,11 @@ BlkLastBackward[T](
     unique: int,
     const less: fn(&T, &T): bool,
 ): int {
-    if b - a == 0 {
-        return a
-    }
+    if b - a == 0 { return a }
     skip := BlkSkip(b - a, unique)
     var index := b - skip
     for index > a && less(&s[v], &s[index - 1]) {
-        if index < a + skip {
-            return BlkBinaryLast(s, v, a, index, less)
-        }
+        if index < a + skip { return BlkBinaryLast(s, v, a, index, less) }
         index -= skip
     }
     return BlkBinaryLast(s, v, index, index + skip, less)
@@ -601,18 +565,14 @@ BlkMergeInternal[T](
                     raw.Write(pa, t)
                     ac += 1
                     ins += 1
-                    if ac >= al {
-                        break
-                    }
+                    if ac >= al { break }
                 } else {
                     t := raw.Read(x)
                     raw.Write(x, raw.Read(pb))
                     raw.Write(pb, t)
                     bc += 1
                     ins += 1
-                    if bc >= bl {
-                        break
-                    }
+                    if bc >= bl { break }
                 }
             }
         }
@@ -633,9 +593,7 @@ BlkMergeInPlace[T](
     be: int,
     const less: fn(&T, &T): bool,
 ) {
-    if ae0 - as0 == 0 || be - bs0 == 0 {
-        return
-    }
+    if ae0 - as0 == 0 || be - bs0 == 0 { return }
     var as := as0
     var ae := ae0
     var bs := bs0
@@ -643,9 +601,7 @@ BlkMergeInPlace[T](
         mid := BlkBinaryFirst(s, as, bs, be, less)
         amount := mid - ae
         BlkRotate(s, as, ae, mid)
-        if be == mid {
-            break
-        }
+        if be == mid { break }
         bs = mid
         as += amount
         ae = bs
@@ -654,20 +610,14 @@ BlkMergeInPlace[T](
             na = as + 1
         }
         as = na
-        if ae - as == 0 {
-            break
-        }
+        if ae - as == 0 { break }
     }
 }
 
 // BlkClamp is i held to lo..hi (lo <= hi).
 BlkClamp(i: int, lo: int, hi: int): int {
-    if i < lo {
-        return lo
-    }
-    if i > hi {
-        return hi
-    }
+    if i < lo { return lo }
+    if i > hi { return hi }
     return i
 }
 
@@ -738,9 +688,7 @@ BlkLevel[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: fn(&T,
         var index := 0
         for count < find {
             index = BlkLastForward(s, last, last + 1, ae, find - count, less)
-            if index == ae {
-                break
-            }
+            if index == ae { break }
             last = index
             count += 1
         }
@@ -782,9 +730,7 @@ BlkLevel[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: fn(&T,
         count = 1
         for count < find {
             index = BlkFirstBackward(s, last, bs, last, find - count, less)
-            if index == bs {
-                break
-            }
+            if index == bs { break }
             last = index - 1
             count += 1
         }
@@ -885,9 +831,7 @@ BlkLevel[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: fn(&T,
                 }
             }
         }
-        if skip {
-            continue
-        }
+        if skip { continue }
         if less(&s[be - 1], &s[as]) {
             // B wholly before A.
             BlkRotate(s, as, ae, be)
@@ -966,9 +910,7 @@ BlkLevel[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: fn(&T,
                         lbs = lae
                         lbe = lae + rem
                         bas += block
-                        if bae - bas == 0 {
-                            break
-                        }
+                        if bae - bas == 0 { break }
                     } else if bbe - bbs < block {
                         // The last, short B block goes before the A blocks.
                         BlkRotate(s, bas, bbs, bbe)
@@ -1053,9 +995,7 @@ SymRotate[T](s: mut []T, a: int, m: int, b: int) {
 // SymSwapRange exchanges s[a + i] and s[b + i] for i from 0 to n - 1, in
 // that order: SwapAt's swaps, with one range check for the run.
 SymSwapRange[T](s: mut []T, a: int, b: int, n: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     if a < 0 || b < 0 || a > s.Len() - n || b > s.Len() - n {
         raw.Fail(2, "swap: index out of range")
     }

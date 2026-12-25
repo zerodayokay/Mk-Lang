@@ -35,9 +35,7 @@ export struct Addr {
 /// would address the wrong link. Host names are Resolve's.
 export ParseAddr(s: str): Error!Addr {
     var a := Zero[Addr]()
-    if !ParseAddrInto(s.AsBytes(), mut a) {
-        fail InvalidAddress
-    }
+    if !ParseAddrInto(s.AsBytes(), mut a) { fail InvalidAddress }
     return a
 }
 
@@ -48,14 +46,10 @@ ParseAddrInto(b: []u8, a: mut Addr): bool {
     for i >= 0 && b[i] != 58 {
         i -= 1
     }
-    if i <= 0 || !ParsePortDigits(b[i + 1..], mut a.port) {
-        return false
-    }
+    if i <= 0 || !ParsePortDigits(b[i + 1..], mut a.port) { return false }
     host := b[0..i]
     if host[0] == 91 {
-        if host.Len() < 2 || host[host.Len() - 1] != 93 {
-            return false
-        }
+        if host.Len() < 2 || host[host.Len() - 1] != 93 { return false }
         a.v6 = true
         return ParseIp6(host[1..host.Len() - 1], mut a.ip)
     }
@@ -66,19 +60,13 @@ ParseAddrInto(b: []u8, a: mut Addr): bool {
 // ParsePortDigits: one or more decimal digits, at most 65535 (leading
 // zeros allowed, as strconv.ParseUint(p, 10, 16)).
 ParsePortDigits(b: []u8, port: mut u16): bool {
-    if b.Len() == 0 {
-        return false
-    }
+    if b.Len() == 0 { return false }
     var v := 0
     for c in b {
         d := int(c) - 48
-        if d < 0 || d > 9 {
-            return false
-        }
+        if d < 0 || d > 9 { return false }
         v = v * 10 + d
-        if v > 65535 {
-            return false
-        }
+        if v > 65535 { return false }
     }
     *port = Trunc[u16](v)
     return true
@@ -93,18 +81,12 @@ ParseIp4(b: []u8, out: mut [16]u8, at: int): bool {
     var part := 0
     for c in b {
         if c >= 48 && c <= 57 {
-            if digits == 1 && v == 0 {
-                return false
-            }
+            if digits == 1 && v == 0 { return false }
             v = v * 10 + int(c) - 48
             digits += 1
-            if v > 255 {
-                return false
-            }
+            if v > 255 { return false }
         } else if c == 46 {
-            if digits == 0 || part == 3 {
-                return false
-            }
+            if digits == 0 || part == 3 { return false }
             out[at + part] = Trunc[u8](v)
             part += 1
             v = 0
@@ -113,22 +95,16 @@ ParseIp4(b: []u8, out: mut [16]u8, at: int): bool {
             return false
         }
     }
-    if digits == 0 || part != 3 {
-        return false
-    }
+    if digits == 0 || part != 3 { return false }
     out[at + 3] = Trunc[u8](v)
     return true
 }
 
 // HexDigit is the value of an ASCII hex digit, or -1.
 HexDigit(c: u8): int {
-    if c >= 48 && c <= 57 {
-        return int(c) - 48
-    }
+    if c >= 48 && c <= 57 { return int(c) - 48 }
     l := c | 0x20
-    if l >= 97 && l <= 102 {
-        return int(l) - 87
-    }
+    if l >= 97 && l <= 102 { return int(l) - 87 }
     return -1
 }
 
@@ -144,9 +120,7 @@ ParseIp6(b: []u8, ip: mut [16]u8): bool {
     if n >= 2 && b[0] == 58 && b[1] == 58 {
         ellipsis = 0
         s = 2
-        if s == n {
-            return true
-        }
+        if s == n { return true }
     }
     var i := 0
     for i < 16 {
@@ -154,27 +128,17 @@ ParseIp6(b: []u8, ip: mut [16]u8): bool {
         var acc := 0
         for s + off < n {
             d := HexDigit(b[s + off])
-            if d < 0 {
-                break
-            }
-            if off > 3 {
-                return false
-            }
+            if d < 0 { break }
+            if off > 3 { return false }
             acc = acc * 16 + d
             off += 1
         }
-        if off == 0 {
-            return false
-        }
+        if off == 0 { return false }
         if s + off < n && b[s + off] == 46 {
             // The dotted tail: the hex digits read so far were its first
             // field.
-            if (ellipsis < 0 && i != 12) || i + 4 > 16 {
-                return false
-            }
-            if !ParseIp4(b[s..n], ip, i) {
-                return false
-            }
+            if (ellipsis < 0 && i != 12) || i + 4 > 16 { return false }
+            if !ParseIp4(b[s..n], ip, i) { return false }
             s = n
             i += 4
             break
@@ -183,31 +147,19 @@ ParseIp6(b: []u8, ip: mut [16]u8): bool {
         ip[i + 1] = Trunc[u8](acc)
         i += 2
         s += off
-        if s == n {
-            break
-        }
-        if b[s] != 58 || s + 1 == n {
-            return false
-        }
+        if s == n { break }
+        if b[s] != 58 || s + 1 == n { return false }
         s += 1
         if b[s] == 58 {
-            if ellipsis >= 0 {
-                return false
-            }
+            if ellipsis >= 0 { return false }
             ellipsis = i
             s += 1
-            if s == n {
-                break
-            }
+            if s == n { break }
         }
     }
-    if s != n {
-        return false
-    }
+    if s != n { return false }
     if i < 16 {
-        if ellipsis < 0 {
-            return false
-        }
+        if ellipsis < 0 { return false }
         // Move the groups after the ellipsis to the end; zero the gap.
         gap := 16 - i
         var j := i - 1
@@ -227,18 +179,14 @@ ParseIp6(b: []u8, ip: mut [16]u8): bool {
 // IsMapped: ip is an IPv4-mapped IPv6 address (::ffff:0:0/96).
 IsMapped(ip: &[16]u8): bool {
     for k in 0..10 {
-        if ip[k] != 0 {
-            return false
-        }
+        if ip[k] != 0 { return false }
     }
     return ip[10] == 0xFF && ip[11] == 0xFF
 }
 
 // Unmapped is a: an IPv4-mapped IPv6 address becomes the IPv4 one.
 Unmapped(a: Addr): Addr {
-    if !a.v6 || !IsMapped(&a.ip) {
-        return a
-    }
+    if !a.v6 || !IsMapped(&a.ip) { return a }
     var ip: [16]u8 = [0; 16]
     ip[0] = a.ip[12]
     ip[1] = a.ip[13]
@@ -302,9 +250,7 @@ PutDec(buf: mut [64]u8, n: int, v: int): int {
         d[k] = Trunc[u8](48 + x % 10)
         k += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     var m := n
     for k > 0 {
@@ -408,9 +354,7 @@ export Resolve(a: &Arena, io: Io, host: str): Error|OutOfMemory!List[Addr] from 
     // Every answer is checked before the first Push, so a refusal leaves
     // nothing in the arena.
     for i in 0..n {
-        if out[i].zone != 0 {
-            fail InvalidAddress
-        }
+        if out[i].zone != 0 { fail InvalidAddress }
     }
     var l := List[Addr].New(a)
     for i in 0..n {

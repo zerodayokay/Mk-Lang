@@ -58,9 +58,7 @@ SubStrTrusted(s: str, lo: int, hi: int): str from s {
 /// separator such as "," is found with a byte scan, a longer one as
 /// str.Find finds it.
 export Split.Next(mut self): ?str from self.text {
-    if self.done {
-        return none
-    }
+    if self.done { return none }
     start := self.pos
     if self.sep.Len() == 1 {
         if at := IndexByteFrom(self.text, self.sep.Byte(0), start) {
@@ -85,9 +83,7 @@ export Split.Next(mut self): ?str from self.text {
 export Lines.Next(mut self): ?str from self.text {
     n := self.text.Len()
     start := self.pos
-    if start >= n {
-        return none
-    }
+    if start >= n { return none }
     if at := IndexByteFrom(self.text, 0x0A, start) {
         self.pos = at + 1
         if at > start && self.text.Byte(at - 1) == 0x0D {
@@ -112,15 +108,11 @@ export Words.Next(mut self): ?str from self.text {
     for p < n {
         c := b[p]
         if c < 0x80 {
-            if !AsciiSpaceByte(c) {
-                break
-            }
+            if !AsciiSpaceByte(c) { break }
             p += 1
         } else {
             k := SpaceAt(self.text, p)
-            if k == 0 {
-                break
-            }
+            if k == 0 { break }
             p += k
         }
     }
@@ -140,14 +132,10 @@ export Words.Next(mut self): ?str from self.text {
         }
         c := b[p]
         if c < 0x80 {
-            if AsciiSpaceByte(c) {
-                break
-            }
+            if AsciiSpaceByte(c) { break }
             p += 1
         } else {
-            if SpaceAt(self.text, p) != 0 {
-                break
-            }
+            if SpaceAt(self.text, p) != 0 { break }
             p += ScalarLen(c)
         }
     }
@@ -180,9 +168,7 @@ export WordBytes8(w: u64): bool {
 export Scalars.Next(mut self): ?char {
     n := self.text.Len()
     p := self.pos
-    if p >= n {
-        return none
-    }
+    if p >= n { return none }
     unsafe "0 <= p < n and self.text is valid UTF-8, so the sequence fits in n and decodes to a valid Unicode scalar" {
         ptr := raw.StrData(self.text)
         c := raw.Read(raw.Offset(ptr, p))
@@ -237,15 +223,9 @@ ScalarAt(b: []u8, p: int): (c: char, len: int) {
 /// The byte length of the UTF-8 sequence that the lead byte lead starts.
 /// O(1).
 export ScalarLen(lead: u8): int {
-    if lead < 0x80 {
-        return 1
-    }
-    if lead < 0xE0 {
-        return 2
-    }
-    if lead < 0xF0 {
-        return 3
-    }
+    if lead < 0x80 { return 1 }
+    if lead < 0xE0 { return 2 }
+    if lead < 0xF0 { return 3 }
     return 4
 }
 
@@ -276,36 +256,26 @@ export IndexByteIn(b: []u8, c: u8, from: int): ?int {
         if rem >= 16 {
             vc := simd.Vec[u8, 16].Splat(c)
             m0 := (simd.Vec[u8, 16].FromSlice(b, i) == vc).Bits()
-            if m0 != 0 {
-                return some(i +% raw.Ctz64(m0))
-            }
+            if m0 != 0 { return some(i +% raw.Ctz64(m0)) }
             i += 16
             if i + 16 <= n {
                 m1 := (simd.Vec[u8, 16].FromSlice(b, i) == vc).Bits()
-                if m1 != 0 {
-                    return some(i +% raw.Ctz64(m1))
-                }
+                if m1 != 0 { return some(i +% raw.Ctz64(m1)) }
                 i += 16
             }
             if n -% i >= 64 {
-                if k := simd.IndexByte(b[i..], c) {
-                    return some(i +% k)
-                }
+                if k := simd.IndexByte(b[i..], c) { return some(i +% k) }
                 return none
             }
             for i + 16 <= n {
                 m := (simd.Vec[u8, 16].FromSlice(b, i) == vc).Bits()
-                if m != 0 {
-                    return some(i +% raw.Ctz64(m))
-                }
+                if m != 0 { return some(i +% raw.Ctz64(m)) }
                 i += 16
             }
             if i < n {
                 t := n - 16
                 m := (simd.Vec[u8, 16].FromSlice(b, t) == vc).Bits() >> (i - t)
-                if m != 0 {
-                    return some(i +% raw.Ctz64(m))
-                }
+                if m != 0 { return some(i +% raw.Ctz64(m)) }
             }
             return none
         }
@@ -313,21 +283,15 @@ export IndexByteIn(b: []u8, c: u8, from: int): ?int {
             pat := u64(c) * 0x0101010101010101
             x := LoadWord(b, i) ^ pat
             m := (x -% 0x0101010101010101) & ~x & 0x8080808080808080
-            if m != 0 {
-                return some(i +% raw.Ctz64(m) / 8)
-            }
+            if m != 0 { return some(i +% raw.Ctz64(m) / 8) }
             t := n - 8
             y := LoadWord(b, t) ^ pat
             my := (y -% 0x0101010101010101) & ~y & 0x8080808080808080
-            if my != 0 {
-                return some(t +% raw.Ctz64(my) / 8)
-            }
+            if my != 0 { return some(t +% raw.Ctz64(my) / 8) }
             return none
         }
         for i < n {
-            if b[i] == c {
-                return some(i)
-            }
+            if b[i] == c { return some(i) }
             i += 1
         }
         return none
@@ -338,12 +302,8 @@ export IndexByteIn(b: []u8, c: u8, from: int): ?int {
         y := LoadWord(b, i + 8) ^ pat
         mx := (x -% 0x0101010101010101) & ~x & 0x8080808080808080
         my := (y -% 0x0101010101010101) & ~y & 0x8080808080808080
-        if mx != 0 {
-            return some(i + raw.Ctz64(mx) / 8)
-        }
-        if my != 0 {
-            return some(i + 8 + raw.Ctz64(my) / 8)
-        }
+        if mx != 0 { return some(i + raw.Ctz64(mx) / 8) }
+        if my != 0 { return some(i + 8 + raw.Ctz64(my) / 8) }
         i += 16
     }
     for n - i >= 32 {
@@ -355,23 +315,17 @@ export IndexByteIn(b: []u8, c: u8, from: int): ?int {
         m1 := (w1 -% 0x0101010101010101) & ~w1
         m2 := (w2 -% 0x0101010101010101) & ~w2
         m3 := (w3 -% 0x0101010101010101) & ~w3
-        if ((m0 | m1 | m2 | m3) & 0x8080808080808080) != 0 {
-            break
-        }
+        if ((m0 | m1 | m2 | m3) & 0x8080808080808080) != 0 { break }
         i += 32
     }
     for n - i >= 8 {
         w := LoadWord(b, i) ^ pat
         m := (w -% 0x0101010101010101) & ~w & 0x8080808080808080
-        if m != 0 {
-            return some(i + raw.Ctz64(m) / 8)
-        }
+        if m != 0 { return some(i + raw.Ctz64(m) / 8) }
         i += 8
     }
     for i < n {
-        if b[i] == c {
-            return some(i)
-        }
+        if b[i] == c { return some(i) }
         i += 1
     }
     return none

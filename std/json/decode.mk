@@ -167,28 +167,14 @@ export Decoder.Peek(mut self): Syntax!Kind {
     b := self.text.AsBytes()
     i := SkipWs(b, self.i)
     self.i = i
-    if i >= b.Len() {
-        fail Syntax(offset: i)
-    }
+    if i >= b.Len() { fail Syntax(offset: i) }
     c := b[i]
-    if c == 0x22 {
-        return Kind.String
-    }
-    if c == 0x7B {
-        return Kind.Object
-    }
-    if c == 0x5B {
-        return Kind.Array
-    }
-    if c == 0x2D || (c -% 0x30) < 10 {
-        return Kind.Number
-    }
-    if c == 0x74 || c == 0x66 {
-        return Kind.Bool
-    }
-    if c == 0x6E {
-        return Kind.Null
-    }
+    if c == 0x22 { return Kind.String }
+    if c == 0x7B { return Kind.Object }
+    if c == 0x5B { return Kind.Array }
+    if c == 0x2D || (c -% 0x30) < 10 { return Kind.Number }
+    if c == 0x74 || c == 0x66 { return Kind.Bool }
+    if c == 0x6E { return Kind.Null }
     fail Syntax(offset: i)
 }
 
@@ -198,9 +184,7 @@ export Decoder.End(mut self): Syntax!void {
     b := self.text.AsBytes()
     i := SkipWs(b, self.i)
     self.i = i
-    if i != b.Len() {
-        fail Syntax(offset: i)
-    }
+    if i != b.Len() { fail Syntax(offset: i) }
 }
 
 /// The error for the value at the decoder when it has the wrong kind for
@@ -296,13 +280,9 @@ export Decoder.ReadIntRange(mut self, lo: i64, hi: i64): Error!i64 {
     self.i = i
     if i < b.Len() && (b[i] == 0x2D || (b[i] -% 0x30) < 10) {
         s := try ScanInt(b, i)
-        if s.fits {
-            if v := SignedOf(&s) {
-                if v >= lo && v <= hi {
-                    self.i = s.end
-                    return v
-                }
-            }
+        if s.fits, v := SignedOf(&s), v >= lo && v <= hi {
+            self.i = s.end
+            return v
         }
         fail self.NumberMismatch(i, s.end)
     }
@@ -403,9 +383,7 @@ export Decoder.ReadStr(mut self, a: &Arena): Error!str from a {
     self.i = i
     if i < n && b[i] == 0x22 {
         j := NextSpecial(self.text, i + 1)
-        if j >= n {
-            fail Syntax(offset: n)
-        }
+        if j >= n { fail Syntax(offset: n) }
         c := b[j]
         if c == 0x22 {
             s := try a.Dup(self.text[i + 1..j])
@@ -434,9 +412,7 @@ export Decoder.ReadStrBorrowed(mut self, a: &Arena): Error!str from a, self.text
     self.i = i
     if i < n && b[i] == 0x22 {
         j := NextSpecial(self.text, i + 1)
-        if j >= n {
-            fail Syntax(offset: n)
-        }
+        if j >= n { fail Syntax(offset: n) }
         c := b[j]
         if c == 0x22 {
             self.i = j + 1
@@ -462,9 +438,7 @@ export Decoder.BeginObject(mut self, a: &Arena): Error!ObjectCursor from a {
     i := SkipWs(b, self.i)
     self.i = i
     if i < b.Len() && b[i] == 0x7B {
-        if self.depth >= self.max_depth {
-            fail Depth(offset: i)
-        }
+        if self.depth >= self.max_depth { fail Depth(offset: i) }
         self.depth += 1
         self.i = i + 1
         return ObjectCursor(
@@ -491,18 +465,12 @@ export Decoder.NextKey(mut self, a: &Arena, o: mut ObjectCursor): Error!?str fro
     b := self.text.AsBytes()
     n := b.Len()
     var i := SkipWs(b, self.i)
-    if i >= n {
-        fail Syntax(offset: n)
-    }
+    if i >= n { fail Syntax(offset: n) }
     if o.count > 0 {
         if b[i] == 0x2C {
             i = SkipWs(b, i + 1)
-            if i >= n {
-                fail Syntax(offset: n)
-            }
-            if b[i] != 0x22 {
-                fail Syntax(offset: i)
-            }
+            if i >= n { fail Syntax(offset: n) }
+            if b[i] != 0x22 { fail Syntax(offset: i) }
         } else if b[i] != 0x7D {
             fail Syntax(offset: i)
         }
@@ -513,18 +481,12 @@ export Decoder.NextKey(mut self, a: &Arena, o: mut ObjectCursor): Error!?str fro
         self.nspans = o.base
         return none
     }
-    if b[i] != 0x22 {
-        fail Syntax(offset: i)
-    }
+    if b[i] != 0x22 { fail Syntax(offset: i) }
     o.count += 1
-    if self.max_keys > 0 && o.count > self.max_keys {
-        fail TooManyKeys(offset: i)
-    }
+    if self.max_keys > 0 && o.count > self.max_keys { fail TooManyKeys(offset: i) }
     o.key = i
     j := NextSpecial(self.text, i + 1)
-    if j >= n {
-        fail Syntax(offset: n)
-    }
+    if j >= n { fail Syntax(offset: n) }
     var key := ""
     var after := 0
     c := b[j]
@@ -540,12 +502,8 @@ export Decoder.NextKey(mut self, a: &Arena, o: mut ObjectCursor): Error!?str fro
     }
     o.key_end = after - 1
     k := SkipWs(b, after)
-    if k >= n {
-        fail Syntax(offset: n)
-    }
-    if b[k] != 0x3A {
-        fail Syntax(offset: k)
-    }
+    if k >= n { fail Syntax(offset: n) }
+    if b[k] != 0x3A { fail Syntax(offset: k) }
     self.i = k + 1
     return some(key)
 }
@@ -554,9 +512,7 @@ export Decoder.NextKey(mut self, a: &Arena, o: mut ObjectCursor): Error!?str fro
 /// key's opening quote while duplicate keys are refused, else nothing (the
 /// reader then reads the value again, and the last one wins). O(1).
 export Decoder.Repeated(&self, o: &ObjectCursor): DuplicateKey!void {
-    if self.reject_dup {
-        fail DuplicateKey(offset: o.key)
-    }
+    if self.reject_dup { fail DuplicateKey(offset: o.key) }
 }
 
 /// Skips the value of a key the reader does not declare: UnknownKey at the
@@ -565,9 +521,7 @@ export Decoder.Repeated(&self, o: &ObjectCursor): DuplicateKey!void {
 /// is what NextKey gave. O(value); allocates only as SkipValue and the
 /// duplicate check do.
 export Decoder.SkipUnknown(mut self, a: &Arena into o, o: mut ObjectCursor, key: str): Error!void {
-    if self.reject_unknown {
-        fail UnknownKey(offset: o.key)
-    }
+    if self.reject_unknown { fail UnknownKey(offset: o.key) }
     if self.reject_dup {
         try self.Track(a, o, key)
     }
@@ -582,9 +536,7 @@ export Decoder.BeginArray(mut self): Error!ArrayCursor {
     i := SkipWs(b, self.i)
     self.i = i
     if i < b.Len() && b[i] == 0x5B {
-        if self.depth >= self.max_depth {
-            fail Depth(offset: i)
-        }
+        if self.depth >= self.max_depth { fail Depth(offset: i) }
         self.depth += 1
         self.i = i + 1
         return ArrayCursor(open: i, count: 0)
@@ -599,25 +551,17 @@ export Decoder.NextElem(mut self, c: mut ArrayCursor): Syntax!bool {
     b := self.text.AsBytes()
     n := b.Len()
     var i := SkipWs(b, self.i)
-    if i >= n {
-        fail Syntax(offset: n)
-    }
+    if i >= n { fail Syntax(offset: n) }
     if b[i] == 0x5D {
         self.i = i + 1
         self.depth -= 1
         return false
     }
     if c.count > 0 {
-        if b[i] != 0x2C {
-            fail Syntax(offset: i)
-        }
+        if b[i] != 0x2C { fail Syntax(offset: i) }
         i = SkipWs(b, i + 1)
-        if i >= n {
-            fail Syntax(offset: n)
-        }
-        if b[i] == 0x5D {
-            fail Syntax(offset: i)
-        }
+        if i >= n { fail Syntax(offset: n) }
+        if b[i] == 0x5D { fail Syntax(offset: i) }
     }
     c.count += 1
     self.i = i

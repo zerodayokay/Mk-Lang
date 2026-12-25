@@ -25,9 +25,7 @@ export struct Choice[F] {
 export Dispatch[F: Plain](choices: []Choice[F], base: F): F {
     have := Cpu()
     for i in 0..choices.Len() {
-        if have.HasAll(&choices[i].needs) {
-            return choices[i].f
-        }
+        if have.HasAll(&choices[i].needs) { return choices[i].f }
     }
     return base
 }

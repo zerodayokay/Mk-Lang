@@ -54,9 +54,7 @@ WriteHandle(io: Io, h: uint, data: []u8): bool {
     var off := 0
     for off < data.Len() {
         r := IoWrite(io, h, data[off..], -1)
-        if r.err != SysErr.None || r.value <= 0 || r.value > i64(data.Len() - off) {
-            return false
-        }
+        if r.err != SysErr.None || r.value <= 0 || r.value > i64(data.Len() - off) { return false }
         off += int(r.value)
     }
     return true
@@ -173,9 +171,7 @@ StreamPutIn(st: *BufState, io: Io, rel: Io, b: []u8, drain: bool, wait: bool, se
 /// write, or for an i other than 0 and 1. O(buffered bytes + data.Len()):
 /// at most three writes; it allocates nothing.
 export StdWrite(p: *Process, i: u32, io: Io, data: []u8): bool {
-    if i > 1 {
-        return false
-    }
+    if i > 1 { return false }
     return StreamPut(ProcStream(p, int(i)), io, io, data, true, true, false)
 }
 
@@ -190,9 +186,7 @@ export StdWrite(p: *Process, i: u32, io: Io, data: []u8): bool {
 /// data.Len()), plus a spin while another thread holds the stream; it
 /// allocates nothing.
 export StdWriteHere(p: *Process, i: u32, here: Io, rel: Io, data: []u8): bool {
-    if i > 1 {
-        return false
-    }
+    if i > 1 { return false }
     return StreamPut(ProcStream(p, int(i)), here, rel, data, true, true, false)
 }
 
@@ -204,15 +198,11 @@ StreamOf(ctx: *u8): *BufState {
 }
 
 StreamWrite(w: mut Writer, b: []u8): WriteError!void {
-    if !StreamPut(StreamOf(w.ctx), w.io, w.io, b, false, true, false) {
-        fail WriteError
-    }
+    if !StreamPut(StreamOf(w.ctx), w.io, w.io, b, false, true, false) { fail WriteError }
 }
 
 StreamFlush(w: mut Writer): WriteError!void {
-    if !StreamPut(StreamOf(w.ctx), w.io, w.io, "".AsBytes(), true, true, false) {
-        fail WriteError
-    }
+    if !StreamPut(StreamOf(w.ctx), w.io, w.io, "".AsBytes(), true, true, false) { fail WriteError }
 }
 
 // FlushStream writes a stream's buffered bytes out, and ignores a failure
@@ -265,9 +255,7 @@ StreamLine(r: mut Reader, buf: mut []u8): ReadError!int {
 // pieces; it is taken before stdout's and stderr's (StreamLock's order).
 StreamTake(r: mut Reader, buf: mut []u8, nl: bool): ReadError!int {
     want := buf.Len()
-    if want == 0 {
-        return 0
-    }
+    if want == 0 { return 0 }
     io := r.io
     unsafe "a stdin reader's ctx is the live Process; its buffer holds cap bytes, used only under the lock" {
         p := raw.PtrCast[u8, Process](r.ctx)

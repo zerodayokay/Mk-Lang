@@ -201,9 +201,7 @@ export Device.CreateAccel(
 
 DestroyAccelRec(st: mut VkDeviceState, id: u64) {
     idx := Cast[int](id)
-    if idx <= 0 || idx >= st.accels.Len() || !st.accels[idx].alive {
-        return
-    }
+    if idx <= 0 || idx >= st.accels.Len() || !st.accels[idx].alive { return }
     rec := st.accels[idx]
     st.accels[idx].alive = false
     unsafe "st.device and rec.vk_accel are live" {

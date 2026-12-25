@@ -97,17 +97,11 @@ export Session.Wipe(mut self) {
 // now (Unix nanoseconds): it holds a ticket, host is the name it was
 // verified for, and now is within its life.
 Session.Offerable(&self, host: str, now: i64): bool {
-    if self.ticket_len == 0 || now < self.received || now >= self.until {
-        return false
-    }
+    if self.ticket_len == 0 || now < self.received || now >= self.until { return false }
     b := host.AsBytes()
-    if b.Len() != self.host_len {
-        return false
-    }
+    if b.Len() != self.host_len { return false }
     for i in 0..b.Len() {
-        if b[i] != self.host[i] {
-            return false
-        }
+        if b[i] != self.host[i] { return false }
     }
     return true
 }
@@ -171,9 +165,7 @@ struct TicketState {
 // least TicketSealedMax bytes) and returns its length: the nonce, then the
 // AES-256-GCM sealing of the plaintext with its tag. Returns 0 if k is wiped.
 SealTicket(k: &TicketKey, nonce: &[12]u8, st: &TicketState, out: mut []u8): int {
-    if TicketKeyIsZero(k) {
-        return 0
-    }
+    if TicketKeyIsZero(k) { return 0 }
     var plain: [TicketPlainMax]u8 = [0; TicketPlainMax]
     var w := Out.New(mut plain)
     w.U8(TicketVersion)
@@ -224,18 +216,12 @@ TicketPlain(b: []u8): ?TicketState {
     lo := c.U32() else return none
     age_add := c.U32() else return none
     psk := c.Vec8(32, 48) else return none
-    if v != TicketVersion || c.Left() != 0 {
-        return none
-    }
+    if v != TicketVersion || c.Left() != 0 { return none }
     suite := SuiteOf(code) else return none
     kind := SuiteHash(suite)
-    if psk.Len() != HashLen(kind) {
-        return none
-    }
+    if psk.Len() != HashLen(kind) { return none }
     issued := (i64(hi) << 32) | i64(lo)
-    if issued < 0 {
-        return none
-    }
+    if issued < 0 { return none }
     var st := TicketState(suite, issued, age_add, psk: Secret(kind, b: [0; 48]))
     (mut st.psk.b[0..psk.Len()]).CopyFrom(psk)
     return some(st)
@@ -414,11 +400,7 @@ ParsePskSelected(data: []u8): Protocol!u16 {
 // with the hash kind: a PSK of that hash can be taken.
 HasSuiteOf(suites: []u16, kind: crypto.HashKind): bool {
     for code in suites {
-        if s := SuiteOf(code) {
-            if SuiteHash(s) == kind {
-                return true
-            }
-        }
+        if s := SuiteOf(code), SuiteHash(s) == kind { return true }
     }
     return false
 }
@@ -463,14 +445,10 @@ SendTicket[W: Wire](
     res: &Secret,
     issued: i64,
 ): Error!void {
-    if TicketKeyIsZero(k) {
-        return
-    }
+    if TicketKeyIsZero(k) { return }
     now_ms := time.Wall(io).UnixNanos() / 1_000_000
     left := TicketLeftSecs(now_ms, issued, MaxLifetime, false, 0)
-    if left <= 0 {
-        return
-    }
+    if left <= 0 { return }
     nonce: [1]u8 = [0]
     var add: [4]u8 = [0; 4]
     try crypto.Random(io, mut add)
@@ -481,9 +459,7 @@ SendTicket[W: Wire](
     var ticket: [TicketSealedMax]u8 = [0; TicketSealedMax]
     n := SealTicket(k, &tn, &st, mut ticket)
     st.psk.Wipe()
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     var msg: [160]u8 = [0; 160]
     var o := Out.New(mut msg)
     nt := NewTicket(
@@ -500,15 +476,9 @@ SendTicket[W: Wire](
 // SealKeyOf returns the first non-zero ticket key configured on c (c.tickets
 // first, then c.ticket_keys in order), or none if none is usable.
 SealKeyOf(c: &Config): ?&TicketKey from c {
-    if k := c.tickets {
-        if !TicketKeyIsZero(k) {
-            return some(k)
-        }
-    }
+    if k := c.tickets, !TicketKeyIsZero(k) { return some(k) }
     for i in 0..c.ticket_keys.Len() {
-        if !TicketKeyIsZero(&c.ticket_keys[i]) {
-            return some(&c.ticket_keys[i])
-        }
+        if !TicketKeyIsZero(&c.ticket_keys[i]) { return some(&c.ticket_keys[i]) }
     }
     return none
 }
@@ -522,16 +492,10 @@ HasTicketKeys(c: &Config): bool {
 // to [1, MaxLifetime], with zero or negative meaning MaxLifetime (7 days).
 TicketLifetimeSecs(c: &Config): i64 {
     ns := c.ticket_lifetime.Nanos()
-    if ns <= 0 {
-        return MaxLifetime
-    }
+    if ns <= 0 { return MaxLifetime }
     secs := ns / 1_000_000_000
-    if secs < 1 {
-        return 1
-    }
-    if secs > MaxLifetime {
-        return MaxLifetime
-    }
+    if secs < 1 { return 1 }
+    if secs > MaxLifetime { return MaxLifetime }
     return secs
 }
 
@@ -539,25 +503,17 @@ TicketLifetimeSecs(c: &Config): i64 {
 // seconds, clamped to [0, max_life] even under backward wall-clock skew,
 // and further capped by an mTLS peer certificate's NotAfter.
 TicketLeftSecs(now_ms: i64, issued: i64, max_life: i64, has_peer_cert: bool, peer_until: i64): i64 {
-    if issued < 0 || now_ms < 0 || max_life <= 0 {
-        return 0
-    }
+    if issued < 0 || now_ms < 0 || max_life <= 0 { return 0 }
     elapsed_ms := if now_ms > issued { now_ms - issued } else { i64(0) }
     var left := max_life - elapsed_ms / 1000
-    if left <= 0 {
-        return 0
-    }
+    if left <= 0 { return 0 }
     if left > max_life {
         left = max_life
     }
     if has_peer_cert {
-        if peer_until <= 0 || now_ms >= peer_until {
-            return 0
-        }
+        if peer_until <= 0 || now_ms >= peer_until { return 0 }
         cert_left := (peer_until - now_ms) / 1000
-        if cert_left <= 0 {
-            return 0
-        }
+        if cert_left <= 0 { return 0 }
         if cert_left < left {
             left = cert_left
         }
@@ -590,9 +546,7 @@ BuildTicketAadV2(sni: []u8, out: mut [272]u8): int {
 // SealTicketV2 seals a format-2 ticket with SNI bound in the AEAD additional
 // data. Returns 0 if k is wiped.
 SealTicketV2(k: &TicketKey, nonce: &[12]u8, st: &TicketStateV2, sni: []u8, out: mut []u8): int {
-    if TicketKeyIsZero(k) {
-        return 0
-    }
+    if TicketKeyIsZero(k) { return 0 }
     var plain: [TicketV2PlainMax]u8 = [0; TicketV2PlainMax]
     var w := Out.New(mut plain)
     w.U8(TicketVersionV2)
@@ -629,14 +583,10 @@ TicketPlainV2(b: []u8): ?TicketStateV2 {
     pu_hi := c.U32() else return none
     pu_lo := c.U32() else return none
     subj := c.Vec16(0, MaxSubjectBytes) else return none
-    if v != TicketVersionV2 || peer_flag > 1 || c.Left() != 0 {
-        return none
-    }
+    if v != TicketVersionV2 || peer_flag > 1 || c.Left() != 0 { return none }
     suite := SuiteOf(code) else return none
     kind := SuiteHash(suite)
-    if psk.Len() != HashLen(kind) {
-        return none
-    }
+    if psk.Len() != HashLen(kind) { return none }
     issued := (i64(hi) << 32) | i64(lo)
     peer_until := (i64(pu_hi) << 32) | i64(pu_lo)
     if issued < 0 || (peer_flag == 1 && peer_until <= 0) || (peer_flag == 0 && peer_until != 0) {
@@ -655,9 +605,7 @@ TicketPlainV2(b: []u8): ?TicketStateV2 {
 // OpenTicketV2 opens a format-2 ticket bound to sni under k, optionally
 // falling back to format-1 when allow_v1 is true. Returns none if k is wiped.
 OpenTicketV2(k: &TicketKey, ticket: []u8, sni: []u8, allow_v1: bool): ?TicketStateV2 {
-    if TicketKeyIsZero(k) {
-        return none
-    }
+    if TicketKeyIsZero(k) { return none }
     if ticket.Len() >= 12 + 16 + 1 && ticket.Len() <= TicketV2SealedMax {
         var nonce: [12]u8 = [0; 12]
         (mut nonce[..]).CopyFrom(ticket[0..12])
@@ -674,31 +622,23 @@ OpenTicketV2(k: &TicketKey, ticket: []u8, sni: []u8, allow_v1: bool): ?TicketSta
         }
         crypto.Wipe(mut plain)
     }
-    if allow_v1 {
-        if v1 := OpenTicket(k, ticket) {
-            return some(TicketStateV2(
-                suite: v1.suite,
-                issued: v1.issued,
-                age_add: v1.age_add,
-                psk: v1.psk,
-                ..zero
-            ))
-        }
+    if allow_v1, v1 := OpenTicket(k, ticket) {
+        return some(TicketStateV2(
+            suite: v1.suite,
+            issued: v1.issued,
+            age_add: v1.age_add,
+            psk: v1.psk,
+            ..zero
+        ))
     }
     return none
 }
 
 // OpenTicketAny tries c.tickets and every key in c.ticket_keys in order.
 OpenTicketAny(c: &Config, ticket: []u8, sni: []u8, allow_v1: bool): ?TicketStateV2 {
-    if k := c.tickets {
-        if st := OpenTicketV2(k, ticket, sni, allow_v1) {
-            return some(st)
-        }
-    }
+    if k := c.tickets, st := OpenTicketV2(k, ticket, sni, allow_v1) { return some(st) }
     for i in 0..c.ticket_keys.Len() {
-        if st := OpenTicketV2(&c.ticket_keys[i], ticket, sni, allow_v1) {
-            return some(st)
-        }
+        if st := OpenTicketV2(&c.ticket_keys[i], ticket, sni, allow_v1) { return some(st) }
     }
     return none
 }
@@ -778,9 +718,7 @@ SendTicketConfig[W: Wire](
     max_life := TicketLifetimeSecs(c)
     now_ms := time.Wall(io).UnixNanos() / 1_000_000
     left := TicketLeftSecs(now_ms, issued, max_life, peer.has_peer_cert, peer.peer_until)
-    if left <= 0 {
-        return
-    }
+    if left <= 0 { return }
     nonce: [1]u8 = [0]
     var add: [4]u8 = [0; 4]
     try crypto.Random(io, mut add)
@@ -793,9 +731,7 @@ SendTicketConfig[W: Wire](
     var ticket: [TicketV2SealedMax]u8 = [0; TicketV2SealedMax]
     n := SealTicketV2(key, &tn, &st, sni, mut ticket)
     st.psk.Wipe()
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     var msg: [720]u8 = [0; 720]
     var o := Out.New(mut msg)
     nt := NewTicket(

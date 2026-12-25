@@ -111,9 +111,7 @@ struct KcKeys {
 /// own.
 export KeychainRoots(out: mut []u8): OsResult {
     sec := DlOpen(KcSecurity, 2)
-    if sec.err != core.SysErr.None {
-        return NotBuilt()
-    }
+    if sec.err != core.SysErr.None { return NotBuilt() }
     cf := DlOpen(KcFoundation, 2)
     if cf.err != core.SysErr.None {
         DlClose(Trunc[uint](sec.value))
@@ -132,9 +130,7 @@ KcRead(sec: uint, cf: uint, out: mut []u8): OsResult {
     var at := 0
     for domain in [KcUser, KcAdmin, KcSystem] {
         (st, arr) := KcCopyCerts(&e, domain)
-        if st == KcNoSettings {
-            continue
-        }
+        if st == KcNoSettings { continue }
         if st != 0 || arr == 0 {
             if domain == KcSystem {
                 KcFreeKeys(&e, &k)
@@ -145,9 +141,7 @@ KcRead(sec: uint, cf: uint, out: mut []u8): OsResult {
         n := KcCount(&e, arr)
         for i in 0..n {
             cert := KcAt(&e, arr, i)
-            if cert == 0 {
-                continue
-            }
+            if cert == 0 { continue }
             verdict := if domain == KcSystem { KcAsked } else { KcVerdict(&e, &k, cert, domain) }
             at = KcPut(&e, cert, Trunc[u8](domain), verdict, out, at)
         }
@@ -162,9 +156,7 @@ KcRead(sec: uint, cf: uint, out: mut []u8): OsResult {
 // nothing.
 KcPut(e: &KcEntries, cert: uint, domain: u8, verdict: u8, out: mut []u8, at: int): int {
     data := KcCertData(e, cert)
-    if data == 0 {
-        return at
-    }
+    if data == 0 { return at }
     der := KcBytes(e, data)
     n := der.Len()
     if n > 0 && n <= 0x7FFF_FFFF {
@@ -187,9 +179,7 @@ KcPut(e: &KcEntries, cert: uint, domain: u8, verdict: u8, out: mut []u8, at: int
 // KcVerdict is cert's verdict for TLS servers in domain's trust settings.
 KcVerdict(e: &KcEntries, k: &KcKeys, cert: uint, domain: u32): u8 {
     (st, arr) := KcCopySettings(e, cert, domain)
-    if st != 0 || arr == 0 {
-        return KcUnread
-    }
+    if st != 0 || arr == 0 { return KcUnread }
     n := KcCount(e, arr)
     var verdict := KcNoVerdict
     if n == 0 {
@@ -199,9 +189,7 @@ KcVerdict(e: &KcEntries, k: &KcKeys, cert: uint, domain: u32): u8 {
     }
     for i in 0..n {
         d := KcAt(e, arr, i)
-        if d == 0 || !KcForSsl(e, k, d) || KcGet(e, d, k.policy_string) != 0 {
-            continue
-        }
+        if d == 0 || !KcForSsl(e, k, d) || KcGet(e, d, k.policy_string) != 0 { continue }
         r := KcGet(e, d, k.result)
         if r == 0 {
             verdict = KcTrustRoot
@@ -221,13 +209,9 @@ KcVerdict(e: &KcEntries, k: &KcKeys, cert: uint, domain: u32): u8 {
 // no policy, or its policy's OID is Apple's SSL policy.
 KcForSsl(e: &KcEntries, k: &KcKeys, d: uint): bool {
     pol := KcGet(e, d, k.policy)
-    if pol == 0 {
-        return true
-    }
+    if pol == 0 { return true }
     props := KcPolicyProps(e, pol)
-    if props == 0 {
-        return false
-    }
+    if props == 0 { return false }
     oid := KcGet(e, props, k.oid)
     ssl := oid != 0 && KcEqual(e, oid, k.ssl)
     KcRelease(e, props)
@@ -253,9 +237,7 @@ KcFind(sec: uint, cf: uint): ?KcEntries {
         ), equal: KcSym(cf, "CFEqual"), release: KcSym(cf, "CFRelease"))
     for x in [e.copy_certs, e.copy_settings, e.cert_data, e.policy_props, e.count, e.at, e.data_len, e.data_ptr, e.dict_get,
         e.num_get, e.str_make, e.equal, e.release] {
-        if x == 0 {
-            return none
-        }
+        if x == 0 { return none }
     }
     return some(e)
 }
@@ -362,9 +344,7 @@ KcBytes(e: &KcEntries, data: uint): []u8 {
         ptr := raw.FnFromAddr[fn(uint): *u8](e.data_ptr)
         n := len(data)
         p := ptr(data)
-        if n <= 0 || raw.IsNull(p) {
-            return raw.Slice(p, 0)
-        }
+        if n <= 0 || raw.IsNull(p) { return raw.Slice(p, 0) }
         return raw.Slice(p, n)
     }
 }
@@ -382,9 +362,7 @@ KcNumber(e: &KcEntries, num: uint): ?i32 {
     var v: i32 = 0
     unsafe "num_get is dlsym's CFNumberGetValue: Boolean (CFNumberRef, CFNumberType, void *); num is a live value of a settings dictionary and v a live local of the SInt32 the type names" {
         f := raw.FnFromAddr[fn(uint, int, *i32): u8](e.num_get)
-        if f(num, KcSInt32, raw.OfMut(mut v)) == 0 {
-            return none
-        }
+        if f(num, KcSInt32, raw.OfMut(mut v)) == 0 { return none }
     }
     return some(v)
 }

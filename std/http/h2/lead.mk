@@ -27,19 +27,11 @@ WriterParty(idx: int): int {
 }
 
 ClientReaderReady(st: &State, idx: int): bool {
-    if st.fault.IsSome() {
-        return true
-    }
-    if idx < 0 || idx >= st.streams.slots.Len() {
-        return true
-    }
+    if st.fault.IsSome() { return true }
+    if idx < 0 || idx >= st.streams.slots.Len() { return true }
     slot := &st.streams.slots.Items()[idx]
-    if slot.state == StIdle || slot.unprocessed || slot.reset.IsSome() {
-        return true
-    }
-    if slot.cli_head.IsSome() || slot.cli_head_too_large || slot.cli_head_malformed {
-        return true
-    }
+    if slot.state == StIdle || slot.unprocessed || slot.reset.IsSome() { return true }
+    if slot.cli_head.IsSome() || slot.cli_head_too_large || slot.cli_head_malformed { return true }
     if slot.cli_head_ready && (slot.cli_pages.Read() > 0 || slot.cli_eof || slot.cli_body_malformed) {
         return true
     }
@@ -47,32 +39,18 @@ ClientReaderReady(st: &State, idx: int): bool {
 }
 
 ClientWriterReady(st: &State, idx: int, now: time.Instant, write_lim: time.Duration): bool {
-    if st.fault.IsSome() {
-        return true
-    }
-    if idx < 0 || idx >= st.streams.slots.Len() {
-        return true
-    }
+    if st.fault.IsSome() { return true }
+    if idx < 0 || idx >= st.streams.slots.Len() { return true }
     slot := &st.streams.slots.Items()[idx]
-    if slot.state == StIdle || slot.state == StClosed || slot.state == StHalfLocal {
-        return true
-    }
-    if slot.send_stopped || slot.unprocessed || slot.reset.IsSome() {
-        return true
-    }
-    if slot.progress.active && slot.progress.Starved(now, write_lim, ProgressFloor) {
-        return true
-    }
+    if slot.state == StIdle || slot.state == StClosed || slot.state == StHalfLocal { return true }
+    if slot.send_stopped || slot.unprocessed || slot.reset.IsSome() { return true }
+    if slot.progress.active && slot.progress.Starved(now, write_lim, ProgressFloor) { return true }
     sw := slot.send_win.Avail()
     cw := st.conn_send_win.Avail()
     avail := if sw < cw { sw } else { cw }
-    if avail >= slot.send_min {
-        return true
-    }
+    if avail >= slot.send_min { return true }
     if avail > 0 {
-        if ds := slot.dribble_since {
-            return now.Since(ds).Nanos() >= DribbleWait.Nanos()
-        }
+        if ds := slot.dribble_since { return now.Since(ds).Nanos() >= DribbleWait.Nanos() }
         return true
     }
     return false
@@ -91,9 +69,7 @@ MinClientTimeout(
             best = some(if rem < 0 { 0 } else { rem })
         }
     }
-    if st.streams.active == 0 {
-        return if b := best { some(core.DurationOf(b)) } else { none }
-    }
+    if st.streams.active == 0 { return if b := best { some(core.DurationOf(b)) } else { none } }
     for i in 0..st.streams.slots.Len() {
         slot := &st.streams.slots.Items()[i]
         if slot.state == StOpen || slot.state == StHalfRemote {
@@ -129,9 +105,7 @@ MinClientTimeout(
     if best.IsNone() && st.streams.active > 0 && write_lim.Nanos() > 0 {
         best = some(write_lim.Nanos())
     }
-    if b := best {
-        return some(core.DurationOf(b))
-    }
+    if b := best { return some(core.DurationOf(b)) }
     return none
 }
 
@@ -162,12 +136,10 @@ Conn.CheckClientTimers(&self, st: mut State, now: time.Instant, write_lim: time.
         if st.drive_idle_since.IsNone() {
             st.drive_idle_since = some(now)
         }
-        if !st.drive_stop && st.drive_idle_limit.Nanos() > 0 {
-            if since := st.drive_idle_since {
-                if now.Since(since).Nanos() >= st.drive_idle_limit.Nanos() {
-                    st.drive_stop = true
-                    self.Party(PartyDrive).NotifyOne()
-                }
+        if !st.drive_stop && st.drive_idle_limit.Nanos() > 0, since := st.drive_idle_since {
+            if now.Since(since).Nanos() >= st.drive_idle_limit.Nanos() {
+                st.drive_stop = true
+                self.Party(PartyDrive).NotifyOne()
             }
         }
     } else {
@@ -211,9 +183,7 @@ impl lead.Driven for Conn {
         }
         got := st.token.Enter(p)
         sg.Unlock()
-        if got {
-            return lead.Step.Lead(deadline: none)
-        }
+        if got { return lead.Step.Lead(deadline: none) }
         return lead.Step.Wait(deadline: none)
     }
 
@@ -238,10 +208,8 @@ impl lead.Driven for Conn {
         }
         var dur := MinClientTimeout(sg.Ref(), now, self.lim.write_limit, true)
         var run_due := false
-        if d := dur {
-            if d.Nanos() <= 0 {
-                run_due = true
-            }
+        if d := dur, d.Nanos() <= 0 {
+            run_due = true
         }
         if run_due {
             wake_writer := self.CheckClientTimers(sg.Mut(), now, self.lim.write_limit)
@@ -251,16 +219,12 @@ impl lead.Driven for Conn {
             if wake_writer {
                 self.FlushWrites(nc) else {}
             }
-            if stop_now {
-                return
-            }
+            if stop_now { return }
         } else {
             sg.Unlock()
         }
-        if d := dur {
-            if d.Nanos() < 1_000_000 {
-                dur = some(core.DurationOf(1_000_000))
-            }
+        if d := dur, d.Nanos() < 1_000_000 {
+            dur = some(core.DurationOf(1_000_000))
         }
         var accs := HeapList[ServerAcc].New(a)
         var ready := HeapList[int].New(a)

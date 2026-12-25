@@ -97,9 +97,7 @@ SpvFzReflect(al: &Alloc, b: []u8, st: Stage, en: str): SpvFzRes {
 // its stack-backed bounds; with a failure a result is OutOfMemory or the one
 // without; OutOfMemory needs a failure; and every byte comes back.
 FuzzSpirvMem(sys: &System, data: []u8) {
-    if data.Len() == 0 {
-        return
-    }
+    if data.Len() == 0 { return }
     st := SpvFzStage(data[0])
     en := SpvFzEntry(data[0])
     b := data[1..]
@@ -125,9 +123,7 @@ FuzzSpirvMem(sys: &System, data: []u8) {
         r := SpvFzReflect(f.Alloc(), b, st, en)
         Assert(SpvFzSame(r, base) || (r.oom && f.Failed() > 0))
         Assert(lim.Bytes() == 0)
-        if f.Failed() == 0 {
-            break
-        }
+        if f.Failed() == 0 { break }
         at += 1
     }
 }

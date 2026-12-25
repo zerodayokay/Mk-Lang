@@ -18,17 +18,13 @@ ClipboardBusyError(w: &Window, a: &Alloc, io: Io, read: bool): Error!?Error {
     unsafe "on a dedicated carrier, OpenClipboard(NULL) is paired with CloseClipboard on this same thread" {
         if windows.OpenClipboard(raw.Null[windows.HwndStruct]()) == 0 {
             code := Trunc[i64](windows.GetLastError())
-            if code == 5 {
-                return none
-            }
+            if code == 5 { return none }
             fail Os(code)
         }
     }
     defer ClipboardCloseHeld()
     if read {
-        if ClipboardReplaced(w) {
-            return none
-        }
+        if ClipboardReplaced(w) { return none }
         _ = w.GetClipboard(a, io) else err return try ClipboardStillHeld(w, err)
         Panic("clipboard read succeeded through another thread's lock")
     }
@@ -61,13 +57,9 @@ CheckReleasedClipboard(heap: &Heap, io: Io, read: bool, ran: mut bool): Error!vo
     w := try Open(io, HrOptions("mk-clipboard-retry"))
     defer WaitWindowsFreed(io)
     defer w.Close()
-    if !(try ClipboardWrite(&w, io, "mk-retry")) {
-        return
-    }
+    if !(try ClipboardWrite(&w, io, "mk-retry")) { return }
     e := (try ClipboardBusyError(&w, a.Alloc(), io, read)) else return
-    if ClipboardHeld(&w, e) {
-        return
-    }
+    if ClipboardHeld(&w, e) { return }
     retry := ClipboardRetry(&w, e, false) else {
         Panic("clipboard lock cleared but the fixture did not retry")
     }
@@ -76,9 +68,7 @@ CheckReleasedClipboard(heap: &Heap, io: Io, read: bool, ran: mut bool): Error!vo
     Assert(ClipboardRetryFails(&w, 6, false))
     if read {
         got := (try ClipboardRead(&w, a.Alloc(), io)) else return
-        if got != "mk-retry" && ClipboardReplaced(&w) {
-            return
-        }
+        if got != "mk-retry" && ClipboardReplaced(&w) { return }
         Assert(got == "mk-retry")
     } else if !(try ClipboardWrite(&w, io, "mk-retry")) {
         return
@@ -87,9 +77,7 @@ CheckReleasedClipboard(heap: &Heap, io: Io, read: bool, ran: mut bool): Error!vo
 }
 
 RunReleasedClipboard(sys: &System, read: bool): Error!void {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     var ran := false
     io := runtime.Dedicated(sys.io)
     try scope s := io.ScopeOf[Error]() {

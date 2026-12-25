@@ -25,9 +25,7 @@ WaitUnpinned(t: *Task) {
         // Edge: CancelRec's release of the pin, after its PollCancel.
         for (*t).cancel_pin.Load() != 0 {
             for _ in 0..spins {
-                if (*t).cancel_pin.Load() == 0 {
-                    break
-                }
+                if (*t).cancel_pin.Load() == 0 { break }
             }
             if spins < 64 {
                 spins *= 2
@@ -58,13 +56,9 @@ export Await(op: *sys.Op, cancellable: bool): core.SysErr {
 AwaitIn(t: *Task, op: *sys.Op, cancellable: bool): core.SysErr {
     var sc := raw.Null[ScopeRec]()
     if cancellable {
-        if Cancelled(t) {
-            return core.SysErr.Canceled
-        }
+        if Cancelled(t) { return core.SysErr.Canceled }
         locked := LockScope(t)
-        if locked.cancelled {
-            return core.SysErr.Canceled
-        }
+        if locked.cancelled { return core.SysErr.Canceled }
         sc = locked.sc
     }
     unsafe "op is in the waiting task's frame and does not move while pending" {
@@ -121,9 +115,7 @@ AwaitIn(t: *Task, op: *sys.Op, cancellable: bool): core.SysErr {
             WaitUnpinned(t)
         }
         (*t).op = raw.Null[sys.Op]()
-        if (*op).res.err == core.SysErr.Canceled {
-            return core.SysErr.Canceled
-        }
+        if (*op).res.err == core.SysErr.Canceled { return core.SysErr.Canceled }
         if !submitted && CoopPollHit(t) {
             MarkParked(t)
             SwitchOut(t, AfterYield, raw.Null[raw.Atomic[u32]]())

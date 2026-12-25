@@ -196,9 +196,7 @@ test "fs.Watch reports directory create, modify, rename and remove events" (sys:
                 if saw_create {
                     seen.Store(if saw_rename { WatchSawRename } else { WatchSawCreate })
                 }
-                if saw_create && saw_rename && saw_remove {
-                    break
-                }
+                if saw_create && saw_rename && saw_remove { break }
             }
         }
         // The task ends even when an event never came.

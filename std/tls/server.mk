@@ -87,16 +87,10 @@ ReadOffer(alert: mut u8, ch: &ClientHello, c: &Config, retry: u16): Error!Offer 
 // ValidSniHost checks RFC 6066 3 host_name syntax: 1..255 ASCII printable
 // non-space bytes (0x21..0x7E) without a trailing dot.
 ValidSniHost(host: []u8): bool {
-    if host.Len() == 0 || host.Len() > 255 {
-        return false
-    }
-    if host[host.Len() - 1] == b'.' {
-        return false
-    }
+    if host.Len() == 0 || host.Len() > 255 { return false }
+    if host[host.Len() - 1] == b'.' { return false }
     for b in host {
-        if b <= 0x20 || b >= 0x7F {
-            return false
-        }
+        if b <= 0x20 || b >= 0x7F { return false }
     }
     return true
 }
@@ -186,11 +180,9 @@ ReadOfferWith(
     }
     var found := false
     for i in 0..ch.suites.Len() / 2 {
-        if s := SuiteOf(U16At(ch.suites, i)) {
-            if !found {
-                o.suite = s
-                found = true
-            }
+        if s := SuiteOf(U16At(ch.suites, i)), !found {
+            o.suite = s
+            found = true
         }
     }
     if !found {
@@ -256,20 +248,18 @@ ReadOfferWith(
     if retry != 0 && o.group != retry {
         try Bad(alert, AlertIllegalParameter)
     }
-    if offered := alpn {
-        if c.alpn.Len() > 0 {
-            for p in c.alpn {
-                for q in AlpnNames(c: Cursor.New(offered)) {
-                    if o.alpn_len == 0 && p.Len() > 0 && crypto.Equal(p.AsBytes(), q) {
-                        o.alpn_len = p.Len()
-                        (mut o.alpn[0..p.Len()]).CopyFrom(q)
-                    }
+    if offered := alpn, c.alpn.Len() > 0 {
+        for p in c.alpn {
+            for q in AlpnNames(c: Cursor.New(offered)) {
+                if o.alpn_len == 0 && p.Len() > 0 && crypto.Equal(p.AsBytes(), q) {
+                    o.alpn_len = p.Len()
+                    (mut o.alpn[0..p.Len()]).CopyFrom(q)
                 }
             }
-            if o.alpn_len == 0 {
-                *alert = AlertNoApplicationProtocol
-                fail Unsupported
-            }
+        }
+        if o.alpn_len == 0 {
+            *alert = AlertNoApplicationProtocol
+            fail Unsupported
         }
     }
     if quic && o.alpn_len == 0 {
@@ -435,28 +425,24 @@ ServerFlightsWith[W: Wire](
     // ticket's, which the next ticket keeps.
     var issued := now
     var dhe := ro.dhe
-    if !o.retry && !quic && HasTicketKeys(c) {
-        if data := ro.psk {
-            if dhe {
-                if got := try AcceptPskConfig(
-                    mut hs.alert,
-                    c,
-                    data,
-                    &hs.transcript,
-                    kind,
-                    hs.buf[0..n0],
-                    o.sni_name[0..o.sni_len],
-                    now,
-                ) {
-                    psk = got.psk
-                    index = int(got.index)
-                    issued = got.issued
-                    peer.has_peer_cert = got.has_peer_cert
-                    peer.peer_until = got.peer_until
-                    peer.peer_subject = got.peer_subject
-                    peer.peer_subject_len = got.peer_subject_len
-                }
-            }
+    if !o.retry && !quic && HasTicketKeys(c), data := ro.psk, dhe {
+        if got := try AcceptPskConfig(
+            mut hs.alert,
+            c,
+            data,
+            &hs.transcript,
+            kind,
+            hs.buf[0..n0],
+            o.sni_name[0..o.sni_len],
+            now,
+        ) {
+            psk = got.psk
+            index = int(got.index)
+            issued = got.issued
+            peer.has_peer_cert = got.has_peer_cert
+            peer.peer_until = got.peer_until
+            peer.peer_subject = got.peer_subject
+            peer.peer_subject_len = got.peer_subject_len
         }
     }
     hs.transcript.Add(hs.buf[0..n0])
@@ -495,27 +481,23 @@ ServerFlightsWith[W: Wire](
         }
         o = o2
         dhe = ro2.dhe
-        if !quic && HasTicketKeys(c) {
-            if data := ro2.psk {
-                if dhe {
-                    if got := try AcceptPskConfig(
-                        mut hs.alert,
-                        c,
-                        data,
-                        &hs.transcript,
-                        kind,
-                        hs.buf[0..n1],
-                        o.sni_name[0..o.sni_len],
-                        now,
-                    ) {
-                        psk = got.psk
-                        index = int(got.index)
-                        issued = got.issued
-                        peer.has_peer_cert = got.has_peer_cert
-                        peer.peer_subject = got.peer_subject
-                        peer.peer_subject_len = got.peer_subject_len
-                    }
-                }
+        if !quic && HasTicketKeys(c), data := ro2.psk, dhe {
+            if got := try AcceptPskConfig(
+                mut hs.alert,
+                c,
+                data,
+                &hs.transcript,
+                kind,
+                hs.buf[0..n1],
+                o.sni_name[0..o.sni_len],
+                now,
+            ) {
+                psk = got.psk
+                index = int(got.index)
+                issued = got.issued
+                peer.has_peer_cert = got.has_peer_cert
+                peer.peer_subject = got.peer_subject
+                peer.peer_subject_len = got.peer_subject_len
             }
         }
         hs.transcript.Add(hs.buf[0..n1])
@@ -720,9 +702,7 @@ export Server(h: &Heap, io: Io, conn: net.Conn, c: &Config): Error!Conn from h, 
                 Canceled { true }
                 _ { false }
             }
-            if task.LimitHit(&s, canceled) {
-                fail time.TimedOut
-            }
+            if task.LimitHit(&s, canceled) { fail time.TimedOut }
             fail e
         }
         chosen = r.chosen

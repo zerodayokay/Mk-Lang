@@ -45,16 +45,12 @@ TtrOldTrim(s: str): (start: int, end: int) {
     var end := s.Len()
     for start < end {
         n := SpaceAt(s, start)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         start += n
     }
     for end > start {
         n := SpaceBefore(s, end)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         end -= n
     }
     return (start, end)
@@ -70,9 +66,7 @@ TtrNaive(s: str, sub: str): int {
         for j < p.Len() && b[i + j] == p[j] {
             j += 1
         }
-        if j == p.Len() {
-            return i
-        }
+        if j == p.Len() { return i }
         i += 1
     }
     return -1
@@ -132,9 +126,7 @@ test "Trim's ASCII-ends fast path trims every text of 0 to 4 scalars as the gene
             }
             n += a.Len()
         }
-        if !ok {
-            continue
-        }
+        if !ok { continue }
         bad += TtrCheck(str.From(buf[0..n]).Must())
         texts += 1
     }

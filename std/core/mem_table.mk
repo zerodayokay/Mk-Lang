@@ -62,9 +62,7 @@ ValueAt[K, V](slots: *Slot[K, V], i: int): *V {
 // out of memory.
 NewCtrl(a: &Alloc, cap: int): *u8 {
     p := AllocBytes(a, cap + TableGroupWidth, TableGroupWidth)
-    if raw.IsNull(p) {
-        return p
-    }
+    if raw.IsNull(p) { return p }
     unsafe "p is fresh memory for cap + 16 bytes" {
         raw.Fill(p, CtrlEmpty, cap + TableGroupWidth)
     }
@@ -143,16 +141,12 @@ TextKeyInlineRead[V](k: str): TextKey {
 // length check, instantiated in the caller's pack via K.
 StrEqFast[K](a: str, b: str): bool {
     n := a.Len()
-    if n != b.Len() {
-        return false
-    }
+    if n != b.Len() { return false }
     pa := raw.StrData(a)
     pb := raw.StrData(b)
     unsafe "pa and pb each point to n valid bytes (a.Len() == b.Len() == n)" {
         if n >= 8 {
-            if n > 16 && raw.Same(pa, pb) {
-                return true
-            }
+            if n > 16 && raw.Same(pa, pb) { return true }
             var i := 0
             for n -% i > 8 {
                 if raw.ReadUnaligned(raw.PtrCast[
@@ -218,15 +212,11 @@ TableNextPtr[K, V](t: *Table[K, V], i: int): (idx: int, cap: int, slots: *Slot[K
     var j := i
     for cap - j >= 8 {
         full := ~GroupAt(ctrl, j) & GroupMsb
-        if full != 0 {
-            return (idx: j +% (raw.Ctz64(full) >> 3), cap, slots)
-        }
+        if full != 0 { return (idx: j +% (raw.Ctz64(full) >> 3), cap, slots) }
         j = j +% 8
     }
     for j < cap {
-        if CtrlAt(ctrl, j) < CtrlDeleted {
-            return (idx: j, cap, slots)
-        }
+        if CtrlAt(ctrl, j) < CtrlDeleted { return (idx: j, cap, slots) }
         j = j +% 1
     }
     return (idx: -1, cap, slots)

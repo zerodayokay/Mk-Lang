@@ -97,9 +97,7 @@ ReleaseChunkSlot(c: mut PoolChunk, off: int, free_head: u16) {
 // below PoolMaxChunks. Returns none when all 4,096 slots are in use or OOM. O(1).
 DgramPool.AllocSlot(mut self, a: &Alloc into self): ?u16 {
     if self.free_head == PoolSlotNone {
-        if self.chunks.Len() >= PoolMaxChunks {
-            return none
-        }
+        if self.chunks.Len() >= PoolMaxChunks { return none }
         ci := self.chunks.Len()
         var chunk := PoolChunkBox.NewZero(a) else return none
         base := ci * PoolChunkSlots
@@ -122,9 +120,7 @@ DgramPool.AllocSlot(mut self, a: &Alloc into self): ?u16 {
 DgramPool.FreeSlot(mut self, idx: u16) {
     ci := int(idx) / PoolChunkSlots
     off := int(idx) % PoolChunkSlots
-    if ci < 0 || ci >= self.chunks.Len() {
-        return
-    }
+    if ci < 0 || ci >= self.chunks.Len() { return }
     ReleaseChunkSlot(self.chunks.ItemsMut()[ci].Mut(), off, self.free_head)
     self.free_head = idx
     if self.in_use > 0 {

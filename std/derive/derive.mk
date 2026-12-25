@@ -52,12 +52,8 @@ export Eq(g: mut Gen, t: Type) {
     var body := g.Block()
     for f in t.Fields() {
         skip := DeriveSkip(g, f)
-        if !skip.ok {
-            return
-        }
-        if skip.skip {
-            continue
-        }
+        if !skip.ok { return }
+        if skip.skip { continue }
         body.Add(quote {
             if !self.$(f.Name()).Eq(&other.$(f.Name())) {
                 return false
@@ -95,12 +91,8 @@ export Hash(g: mut Gen, t: Type) {
     var body := g.Block()
     for f in t.Fields() {
         skip := DeriveSkip(g, f)
-        if !skip.ok {
-            return
-        }
-        if skip.skip {
-            continue
-        }
+        if !skip.ok { return }
+        if skip.skip { continue }
         body.Add(quote {
             self.$(f.Name()).Hash(h)
         })
@@ -142,12 +134,8 @@ export Format(g: mut Gen, t: Type) {
     var first := true
     for f in t.Fields() {
         skip := DeriveSkip(g, f)
-        if !skip.ok {
-            return
-        }
-        if skip.skip {
-            continue
-        }
+        if !skip.ok { return }
+        if skip.skip { continue }
         if !first {
             body.Add(quote {
                 try w.Str(", ")
@@ -186,12 +174,8 @@ EqEnum(g: mut Gen, t: Type) {
         var cmp := g.Block()
         for f in v.Fields() {
             skip := DeriveSkip(g, f)
-            if !skip.ok {
-                return
-            }
-            if skip.skip {
-                continue
-            }
+            if !skip.ok { return }
+            if skip.skip { continue }
             cmp.Add(quote {
                 if !$(Bound(&g, f, 1)).Eq($(Bound(&g, f, 2))) {
                     return false
@@ -252,12 +236,8 @@ HashEnum(g: mut Gen, t: Type) {
         })
         for f in v.Fields() {
             skip := DeriveSkip(g, f)
-            if !skip.ok {
-                return
-            }
-            if skip.skip {
-                continue
-            }
+            if !skip.ok { return }
+            if skip.skip { continue }
             body.Add(quote {
                 $(Bound(&g, f, 1)).Hash(h)
             })
@@ -298,9 +278,7 @@ FormatEnum(g: mut Gen, t: Type) {
         var shown := 0
         for f in fs {
             skip := DeriveSkip(g, f)
-            if !skip.ok {
-                return
-            }
+            if !skip.ok { return }
             if !skip.skip {
                 shown += 1
             }
@@ -311,9 +289,7 @@ FormatEnum(g: mut Gen, t: Type) {
             })
             var first := true
             for f in fs {
-                if DeriveSkip(g, f).skip {
-                    continue
-                }
+                if DeriveSkip(g, f).skip { continue }
                 if !first {
                     body.Add(quote {
                         try w.Str(", ")
@@ -351,9 +327,7 @@ FormatEnum(g: mut Gen, t: Type) {
 // `.V` when v has no payload; skipped payload fields bind `_`.
 Pattern(g: mut Gen, v: Variant, side: int): Code {
     fs := v.Fields()
-    if fs.Len() == 0 {
-        return quote { .$(v.Name()) }
-    }
+    if fs.Len() == 0 { return quote { .$(v.Name()) } }
     var binds := quote {}
     for i in 0..fs.Len() {
         if i > 0 {
@@ -373,9 +347,7 @@ Pattern(g: mut Gen, v: Variant, side: int): Code {
 DeriveSkip(g: mut Gen, f: Field): (skip: bool, ok: bool) {
     match codegen.Directive(f.Doc(), "derive") {
         some(dir) {
-            if dir == "skip" {
-                return (skip: true, ok: true)
-            }
+            if dir == "skip" { return (skip: true, ok: true) }
             if dir.Len() > 0 {
                 g.FailAt(f, "derive: unknown directive (expected `skip`)")
                 return (skip: false, ok: false)

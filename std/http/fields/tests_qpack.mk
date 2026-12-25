@@ -643,10 +643,12 @@ test "RFC 9204 4.5.2-4.5.6: all five field-line representations, post-Base and s
     try enc_list.Extend(try Unhex(a, "3fe101"))
     for i in 0..9 {
         // 41 ('x') 01 ('0'+i) -> insert "x": "0"+i
-        try enc_list.Push(0x41)
-        try enc_list.Push(b'x')
-        try enc_list.Push(0x01)
-        try enc_list.Push(b'0' + Trunc[u8](i))
+        try {
+            enc_list.Push(0x41)
+            enc_list.Push(b'x')
+            enc_list.Push(0x01)
+            enc_list.Push(b'0' + Trunc[u8](i))
+        }
     }
     ins := enc_list.Done()[..]
     Assert(try dec.Instructions(h, ins) == ins.Len())

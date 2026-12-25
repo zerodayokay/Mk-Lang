@@ -160,9 +160,7 @@ PoolGrow[T](p: mut Pool[T]): bool {
     }
     size := SizeOf[Slot[T]]()
     align := AlignOf[Slot[T]]()
-    if c <= p.cap || c > 0x7FFFFFFFFFFFFFFF / size {
-        return false
-    }
+    if c <= p.cap || c > 0x7FFFFFFFFFFFFFFF / size { return false }
     al := p.alloc
     var d := p.slots
     unsafe "the buffer is p's own block of cap slots, all written, or a fresh block of c; the cap slots move bitwise and the old copies are never read again" {
@@ -174,9 +172,7 @@ PoolGrow[T](p: mut Pool[T]): bool {
             align,
         ) {
             q := core.AllocBytes(al, c * size, align)
-            if raw.IsNull(q) {
-                return false
-            }
+            if raw.IsNull(q) { return false }
             d = raw.PtrCast[u8, Slot[T]](q)
             raw.Copy(d, p.slots, p.cap)
         }
@@ -222,9 +218,7 @@ export Pool[T].Add(mut self, x: T into self): OutOfMemory!Handle[T] {
         self.live += 1
         return Handle[T](idx: i, ver: s.ver)
     }
-    if self.n == self.cap && !PoolGrow(mut *self) {
-        fail OutOfMemory
-    }
+    if self.n == self.cap && !PoolGrow(mut *self) { fail OutOfMemory }
     i := self.n
     self.n += 1
     s := PoolSlot(self.slots, i) // written (0, none) by PoolGrow
@@ -237,34 +231,24 @@ export Pool[T].Add(mut self, x: T into self): OutOfMemory!Handle[T] {
 // generation. The slot may still be vacant: a retired one (P2) keeps its
 // last generation, so the callers also check the value is there (P1).
 PoolMatch[T](p: &Pool[T], h: Handle[T]): bool {
-    if int(h.idx) >= p.n {
-        return false
-    }
+    if int(h.idx) >= p.n { return false }
     return PoolSlotRef(p.slots, int(h.idx)).ver == h.ver
 }
 
 /// The value h names; none for a stale, foreign or out-of-range handle,
 /// never a panic. O(1).
 export Pool[T].Get(&self, h: Handle[T]): ?&T {
-    if !PoolMatch(self, h) {
-        return none
-    }
+    if !PoolMatch(self, h) { return none }
     s := PoolSlotRef(self.slots, int(h.idx))
-    if v := &s.val {
-        return some(v)
-    }
+    if v := &s.val { return some(v) }
     return none
 }
 
 /// The value h names, to update in place; none as Get. O(1).
 export Pool[T].GetMut(mut self, h: Handle[T]): ?mut T {
-    if !PoolMatch(&*self, h) {
-        return none
-    }
+    if !PoolMatch(&*self, h) { return none }
     s := PoolSlot(self.slots, int(h.idx))
-    if v := mut s.val {
-        return some(v)
-    }
+    if v := mut s.val { return some(v) }
     return none
 }
 
@@ -276,12 +260,8 @@ export Pool[T].GetMut(mut self, h: Handle[T]): ?mut T {
 /// a stale handle never matches again. When the arena cannot record the
 /// free slot, the slot is retired too, so Free never fails. O(1).
 export Pool[T].Free(mut self, h: Handle[T]): bool {
-    if !PoolMatch(&*self, h) {
-        return false
-    }
-    if PoolSlotRef(self.slots, int(h.idx)).val.IsNone() {
-        return false
-    }
+    if !PoolMatch(&*self, h) { return false }
+    if PoolSlotRef(self.slots, int(h.idx)).val.IsNone() { return false }
     if raw.IsLinear[T]() {
         raw.Fail(8, "Pool.Free would drop a linear value")
     }
@@ -380,9 +360,7 @@ export Pool[T].Sweep(mut self, const keep: fn(Handle[T], &T): bool): int {
         if v := &s.val {
             drop = !keep(Handle[T](idx: Trunc[u32](i), ver: s.ver), v)
         }
-        if !drop {
-            continue
-        }
+        if !drop { continue }
         if raw.IsLinear[T]() {
             raw.Fail(8, "Pool.Sweep would drop a linear value")
         }
@@ -395,17 +373,11 @@ export Pool[T].Sweep(mut self, const keep: fn(Handle[T], &T): bool): int {
 /// The values of h and k, both writable; none when h and k name the same
 /// slot or either names no live value of this pool, never a panic. O(1).
 export Pool[T].GetPair(mut self, h: Handle[T], k: Handle[T]): ?(a: mut T, b: mut T) from self {
-    if h.idx == k.idx || !PoolMatch(&*self, h) || !PoolMatch(&*self, k) {
-        return none
-    }
+    if h.idx == k.idx || !PoolMatch(&*self, h) || !PoolMatch(&*self, k) { return none }
     unsafe "h.idx != k.idx and both are below n: two distinct initialized slots of the buffer under the pool's mut loan, so the two references never alias; both carry self's loan" {
         a := mut *raw.Offset(self.slots, int(h.idx))
         b := mut *raw.Offset(self.slots, int(k.idx))
-        if x := mut a.val {
-            if y := mut b.val {
-                return some((a: x, b: y))
-            }
-        }
+        if x := mut a.val, y := mut b.val { return some((a: x, b: y)) }
     }
     return none
 }
@@ -429,13 +401,7 @@ export Pool[T].GetManyMut3(
         a := mut *raw.Offset(self.slots, int(h.idx))
         b := mut *raw.Offset(self.slots, int(k.idx))
         c := mut *raw.Offset(self.slots, int(m.idx))
-        if x := mut a.val {
-            if y := mut b.val {
-                if z := mut c.val {
-                    return some((a: x, b: y, c: z))
-                }
-            }
-        }
+        if x := mut a.val, y := mut b.val, z := mut c.val { return some((a: x, b: y, c: z)) }
     }
     return none
 }
@@ -447,13 +413,9 @@ export Pool[T].GetManyMut[const N: int](mut self, handles: [N]Handle[T]): ?[N]mu
     var ptrs: [N]*T = [raw.Null[T](); N]
     for i in 0..N {
         h := handles[i]
-        if !PoolMatch(&*self, h) {
-            return none
-        }
+        if !PoolMatch(&*self, h) { return none }
         for j in 0..i {
-            if handles[j].idx == h.idx {
-                return none
-            }
+            if handles[j].idx == h.idx { return none }
         }
         s := PoolSlot(self.slots, int(h.idx))
         if v := mut s.val {

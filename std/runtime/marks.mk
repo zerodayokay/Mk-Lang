@@ -39,16 +39,12 @@ MarkEnter(set: int, me: u64): int {
     for k in base..base + MarkSlots {
         // Edge: seq_cst; only this thread stores me, so a word holding it
         // was stored by this thread and is read in program order.
-        if MarkWord(k).Load() == me {
-            return -1
-        }
+        if MarkWord(k).Load() == me { return -1 }
     }
     for {
         for k in base..base + MarkSlots {
             // Edge: seq_cst; the Cas from 0 gives the word to this thread.
-            if MarkWord(k).Load() == 0 && MarkWord(k).Cas(0, me) {
-                return k
-            }
+            if MarkWord(k).Load() == 0 && MarkWord(k).Cas(0, me) { return k }
         }
         sys.ThreadYield()
     }

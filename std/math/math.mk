@@ -15,18 +15,14 @@ import std.raw
 /// The lesser of a and b; a when neither is less (b.Less(&a) is false).
 /// O(1); allocates nothing.
 export Min[T: Ord + Plain](a: T, b: T): T {
-    if b.Less(&a) {
-        return b
-    }
+    if b.Less(&a) { return b }
     return a
 }
 
 /// The greater of a and b; a when neither is greater (a.Less(&b) is
 /// false). O(1); allocates nothing.
 export Max[T: Ord + Plain](a: T, b: T): T {
-    if a.Less(&b) {
-        return b
-    }
+    if a.Less(&b) { return b }
     return a
 }
 
@@ -49,9 +45,7 @@ export Sqrt(x: f64): f64 {
     // on the bits: with a float test LLVM may fold the guard into the
     // root, whose NaN is the hardware's.
     r := raw.SqrtF64(x)
-    if r.Bits() & AbsMask64 > ExpMask64 {
-        return Nan
-    }
+    if r.Bits() & AbsMask64 > ExpMask64 { return Nan }
     return r
 }
 
@@ -77,9 +71,7 @@ Rem64(a: f64, b: f64): f64 {
     if ax < ay {
         return a // |a| < |b|, and b infinite with a finite
     }
-    if ax == ay {
-        return f64.FromBits(sx)
-    }
+    if ax == ay { return f64.FromBits(sx) }
     var ex := Trunc[int](ax >> 52)
     var ey := Trunc[int](ay >> 52)
     var mx := ax & 0xFFFFFFFFFFFFF
@@ -101,14 +93,10 @@ Rem64(a: f64, b: f64): f64 {
         r = (r << s) % my
         d -= s
     }
-    if r == 0 {
-        return f64.FromBits(sx)
-    }
+    if r == 0 { return f64.FromBits(sx) }
     // r * 2^(ey - 1075): normalize to bit 52, or stay subnormal.
     lz := raw.Clz64(r) - 11
-    if lz >= ey {
-        return f64.FromBits(sx | (r << (ey - 1)))
-    }
+    if lz >= ey { return f64.FromBits(sx | (r << (ey - 1))) }
     return f64.FromBits(sx | ((r << lz) & 0xFFFFFFFFFFFFF) | (Trunc[u64](ey - lz) << 52))
 }
 
@@ -119,15 +107,9 @@ Rem32(a: f32, b: f32): f32 {
     sx := ux & 0x80000000
     ax := ux & 0x7FFFFFFF
     ay := uy & 0x7FFFFFFF
-    if ay == 0 || ax >= 0x7F800000 || ay > 0x7F800000 {
-        return f32.FromBits(0x7FC00000)
-    }
-    if ax < ay {
-        return a
-    }
-    if ax == ay {
-        return f32.FromBits(sx)
-    }
+    if ay == 0 || ax >= 0x7F800000 || ay > 0x7F800000 { return f32.FromBits(0x7FC00000) }
+    if ax < ay { return a }
+    if ax == ay { return f32.FromBits(sx) }
     var ex := Trunc[int](ax >> 23)
     var ey := Trunc[int](ay >> 23)
     var mx := u64(ax & 0x7FFFFF)
@@ -149,12 +131,8 @@ Rem32(a: f32, b: f32): f32 {
         r = (r << s) % my
         d -= s
     }
-    if r == 0 {
-        return f32.FromBits(sx)
-    }
+    if r == 0 { return f32.FromBits(sx) }
     lz := raw.Clz64(r) - 40
-    if lz >= ey {
-        return f32.FromBits(sx | Trunc[u32](r << (ey - 1)))
-    }
+    if lz >= ey { return f32.FromBits(sx | Trunc[u32](r << (ey - 1))) }
     return f32.FromBits(sx | Trunc[u32]((r << lz) & 0x7FFFFF) | (Trunc[u32](ey - lz) << 23))
 }

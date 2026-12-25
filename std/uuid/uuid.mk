@@ -50,14 +50,10 @@ export Uuid.IsNil(&self): bool {
 /// hyphens. Checks length, then the four separators, then digits left to
 /// right. Returns a value independent of s. O(1), no allocation.
 export Parse(s: str): BadLength|BadSeparator|BadDigit!Uuid {
-    if s.Len() != TextLen {
-        fail BadLength(want: TextLen, got: s.Len())
-    }
+    if s.Len() != TextLen { fail BadLength(want: TextLen, got: s.Len()) }
     b := s.AsBytes()
     for offset in [8, 13, 18, 23] {
-        if b[offset] != b'-' {
-            fail BadSeparator(offset)
-        }
+        if b[offset] != b'-' { fail BadSeparator(offset) }
     }
     return try Decode(b, true)
 }
@@ -66,9 +62,7 @@ export Parse(s: str): BadLength|BadSeparator|BadDigit!Uuid {
 /// Checks length before digits. Returns a value independent of s.
 /// O(1), no allocation.
 export ParseCompact(s: str): BadLength|BadDigit!Uuid {
-    if s.Len() != 32 {
-        fail BadLength(want: 32, got: s.Len())
-    }
+    if s.Len() != 32 { fail BadLength(want: 32, got: s.Len()) }
     return try Decode(s.AsBytes(), false)
 }
 
@@ -96,9 +90,7 @@ Decode(b: []u8, grouped: bool): BadDigit!Uuid {
 /// dst. Leaves the suffix untouched. On TooSmall leaves all of dst untouched.
 /// O(1), no allocation.
 export Uuid.WriteText(&self, dst: mut []u8): TooSmall!str from dst {
-    if dst.Len() < TextLen {
-        fail TooSmall(got: dst.Len())
-    }
+    if dst.Len() < TextLen { fail TooSmall(got: dst.Len()) }
     self.Encode(dst)
     return str.From(dst[..TextLen]).Must()
 }

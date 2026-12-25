@@ -23,9 +23,7 @@ RoundInput(i: int): u64 {
         0xbfd0000000000000, 0x4122000000000000, 0xc122000000000001, 0x3f50624dd2f1a9fc, 0x41dfffffffc00000,
         0xc1e0000000000000, 0x4415af1d78b58c40, 0x3fe8000000000000, 0xbfe8000000000000, 0x3fc999999999999a,
         0x4024000000000000, 0x4023ffffffffffff, 0xc024000000000001]
-    if i < 48 {
-        return edges[i]
-    }
+    if i < 48 { return edges[i] }
     var s: u64 = 0x9e3779b97f4a7c15
     for _ in 0..i {
         s = s *% 6364136223846793005 +% 1442695040888963407

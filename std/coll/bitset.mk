@@ -48,9 +48,7 @@ export view struct BitsetIterOnes {
 /// Steps one set bit per call via Ctz64; allocates nothing.
 export BitsetIterOnes.Next(mut self): ?int {
     for self.cur == 0 {
-        if self.word_idx >= self.words {
-            return none
-        }
+        if self.word_idx >= self.words { return none }
         self.cur = *SlotRef(self.ptr, self.word_idx)
         self.word_idx += 1
     }
@@ -61,9 +59,7 @@ export BitsetIterOnes.Next(mut self): ?int {
 
 // BitWords is the number of words that hold bits bits: ceil(bits / 64).
 BitWords(bits: int): int {
-    if bits & 63 != 0 {
-        return (bits >> 6) + 1
-    }
+    if bits & 63 != 0 { return (bits >> 6) + 1 }
     return bits >> 6
 }
 
@@ -97,23 +93,17 @@ BitNext(ptr: *u64, bits: int, start: int): ?int {
     if start < 0 {
         raw.Fail(2, "NextSetBit: negative start")
     }
-    if start >= bits {
-        return none
-    }
+    if start >= bits { return none }
     words := BitWords(bits)
     var k := start >> 6
     var w := *SlotRef(ptr, k) & (~u64(0) << (start & 63))
     for w == 0 {
         k += 1
-        if k == words {
-            return none
-        }
+        if k == words { return none }
         w = *SlotRef(ptr, k)
     }
     i := (k << 6) + raw.Ctz64(w)
-    if i >= bits {
-        return none
-    }
+    if i >= bits { return none }
     return some(i)
 }
 
@@ -209,15 +199,11 @@ export Bitset.IterOnes(&self): BitsetIterOnes from self {
 
 // Only live words move. Reserving room leaves the logical length alone.
 HeapBitGrow(b: mut HeapBitset, a: &Alloc, words: int, op: str): OutOfMemory!void {
-    if words <= b.cap {
-        return
-    }
+    if words <= b.cap { return }
     OwnerCheck(a, b.owner, op)
     c := NextCap(b.cap, words)
     q := GrowSlots[u64](a, b.ptr, BitWords(b.bits), b.cap, c, true)
-    if raw.IsNull(q) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(q) { fail OutOfMemory }
     b.ptr = q
     b.cap = c
 }
@@ -242,9 +228,7 @@ export HeapBitset.New(a: &Alloc): HeapBitset {
 /// The largest bit length that fits without growth, rounded to whole
 /// words and capped at the largest int. O(1). Allocates nothing.
 export HeapBitset.Cap(&self): int {
-    if self.cap > MaxBytes >> 6 {
-        return MaxBytes
-    }
+    if self.cap > MaxBytes >> 6 { return MaxBytes }
     return self.cap << 6
 }
 
@@ -257,9 +241,7 @@ export HeapBitset.Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void {
     if n < 0 {
         raw.Fail(2, "HeapBitset.Reserve: negative count")
     }
-    if n > MaxBytes - self.bits {
-        fail OutOfMemory
-    }
+    if n > MaxBytes - self.bits { fail OutOfMemory }
     try HeapBitGrow(mut self, a, BitWords(self.bits + n), "HeapBitset.Reserve")
 }
 
@@ -274,9 +256,7 @@ export HeapBitset.Resize(mut self, a: &Alloc, bits: int): OutOfMemory!void {
         try HeapBitEnsure(mut self, a, bits)
         return
     }
-    if bits == self.bits {
-        return
-    }
+    if bits == self.bits { return }
     old_words := BitWords(self.bits)
     new_words := BitWords(bits)
     rem := bits & 63
@@ -299,9 +279,7 @@ export HeapBitset.Set(mut self, a: &Alloc, i: int): OutOfMemory!void {
     if i < 0 {
         raw.Fail(2, "HeapBitset.Set: negative index")
     }
-    if i == MaxBytes {
-        fail OutOfMemory
-    }
+    if i == MaxBytes { fail OutOfMemory }
     if i >= self.bits {
         try HeapBitEnsure(mut self, a, i + 1)
     }
@@ -314,9 +292,7 @@ export HeapBitset.Remove(mut self, i: int) {
     if i < 0 {
         raw.Fail(2, "HeapBitset.Remove: negative index")
     }
-    if i >= self.bits {
-        return
-    }
+    if i >= self.bits { return }
     w := SlotMut(self.ptr, i >> 6)
     *w = *w & ~(u64(1) << (i & 63))
 }
@@ -327,9 +303,7 @@ export HeapBitset.Has(&self, i: int): bool {
     if i < 0 {
         raw.Fail(2, "HeapBitset.Has: negative index")
     }
-    if i >= self.bits {
-        return false
-    }
+    if i >= self.bits { return false }
     w := SlotRef(self.ptr, i >> 6)
     return (*w >> (i & 63)) & 1 != 0
 }

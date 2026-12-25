@@ -163,9 +163,7 @@ PassShadow.FreeAll(self, a: &Alloc) {
 }
 
 PassShadow.RecordBufUse(mut self, a: &Alloc, slot: u32, state: u16): Invalid!void {
-    if slot == 0 {
-        return
-    }
+    if slot == 0 { return }
     for i in 0..self.buf_uses.Len() {
         if self.buf_uses[i].buf_slot == slot {
             self.buf_uses[i].state |= state
@@ -183,12 +181,8 @@ RangesOverlap(a0: int, ac: int, b0: int, bc: int): bool {
 }
 
 PassTexUseOverlaps(a: &PassAttachRec, b: &BoundTexRec): bool {
-    if a.tex_slot != b.tex_slot {
-        return false
-    }
-    if (a.plane_mask & b.plane_mask) == 0 {
-        return false
-    }
+    if a.tex_slot != b.tex_slot { return false }
+    if (a.plane_mask & b.plane_mask) == 0 { return false }
     return RangesOverlap(a.first_mip, a.mip_count, b.first_mip, b.mip_count) && RangesOverlap(
         a.first_layer,
         a.layer_count,
@@ -200,9 +194,7 @@ PassTexUseOverlaps(a: &PassAttachRec, b: &BoundTexRec): bool {
 PassShadow.RecordTexUse(mut self, a: &Alloc, u: PassTexUse): Invalid!void {
     for i in 0..self.tex_uses.Len() {
         ex := mut self.tex_uses[i]
-        if ex.tex_slot != u.tex_slot || (ex.plane_mask & u.plane_mask) == 0 {
-            continue
-        }
+        if ex.tex_slot != u.tex_slot || (ex.plane_mask & u.plane_mask) == 0 { continue }
         if !RangesOverlap(ex.first_mip, ex.mip_count, u.first_mip, u.mip_count) || !RangesOverlap(
             ex.first_layer,
             ex.layer_count,
@@ -218,9 +210,7 @@ PassShadow.RecordTexUse(mut self, a: &Alloc, u: PassTexUse): Invalid!void {
                     ex.state = m
                     return
                 }
-                if ex.state != u.state {
-                    fail Invalid(misuse: Misuse.AttachmentAlsoBound, at: -1)
-                }
+                if ex.state != u.state { fail Invalid(misuse: Misuse.AttachmentAlsoBound, at: -1) }
             }
             none {
                 fail Invalid(misuse: Misuse.AttachmentAlsoBound, at: -1)

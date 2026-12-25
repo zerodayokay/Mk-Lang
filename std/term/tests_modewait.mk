@@ -27,9 +27,7 @@ TmBackend(a: &Arena, io: Io): str {
     for fd in 3..256 {
         p := a.Fmt("/proc/self/fd/{fd}", (fd)).Must()
         l := fs.ReadLink(a, io, p) else { "" }
-        if l == "anon_inode:[io_uring]" {
-            return "uring"
-        }
+        if l == "anon_inode:[io_uring]" { return "uring" }
         if l == "anon_inode:[eventpoll]" {
             epoll = true
         }
@@ -89,15 +87,11 @@ TmModeWaitChild(sys: &System, t: Term, path: str): never {
         s.go TmModeFlips(io, h, out, flips_path, &failed)
         for {
             e := TmReadOrExit(mut term, sys.arena, io)
-            if TmIsStartSize(e) {
-                continue
-            }
+            if TmIsStartSize(e) { continue }
             log.Push(TmDescribe(sys.arena, e)).Must()
             log.Push("\n").Must()
             fs.WriteAll(io, path, log.Str().AsBytes()) else { proc.Exit(74) }
-            if TmIsQuit(e) {
-                break
-            }
+            if TmIsQuit(e) { break }
         }
     }
     if failed.Load() != 0 {
@@ -156,9 +150,7 @@ test "on Linux, a Read whose wait sees the terminal's mode set during it is stil
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    if Target.os != core.Os.Linux {
-        return
-    }
+    if Target.os != core.Os.Linux { return }
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]

@@ -25,9 +25,7 @@ SpReadCount(
             _ = bad.Add(1)
             return
         }
-        if k == 0 {
-            return
-        }
+        if k == 0 { return }
         if pattern {
             for i in 0..k {
                 if b[i] != PtByte(off + i) {
@@ -79,9 +77,7 @@ test "Pipe: lend with descriptor 0 free (Linux): the end opened again for the ch
     if sys.args.Len() > 2 {
         SpChild(sys)
     }
-    if SpWin() {
-        return
-    }
+    if SpWin() { return }
     io := sys.io
     (r, w) := Pipe(io).Must()
     // Descriptor 0 free: under epoll PipeLend's open of /proc/self/fd/N

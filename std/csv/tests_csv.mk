@@ -417,9 +417,7 @@ const CsvCancelPort: core.ReadPortMut[CsvSrc] = core.ReadPortMut[CsvSrc].New(Csv
 // scope.
 CsvCancelFill(s: mut CsvSrc, io: Io, buf: mut []u8): ReadError!int {
     s.n += 1
-    if s.n != s.k {
-        return s.c.Read(io, buf) else fail ReadError
-    }
+    if s.n != s.k { return s.c.Read(io, buf) else fail ReadError }
     var got := -1
     scope sc := io.Scope() {
         sc.Cancel()
@@ -485,9 +483,7 @@ CsvReadAll(io: Io, src: mut CsvSrc): u64 {
             }
             err(_) {
                 errs += 1
-                if errs > 1 {
-                    return 0
-                }
+                if errs > 1 { return 0 }
             }
         }
     }

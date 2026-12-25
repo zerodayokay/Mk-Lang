@@ -92,15 +92,11 @@ VkSkipReason(sys: &System): ?str {
         }
         none {}
     }
-    if !IsAvailable(sys.io) {
-        return some("no vulkan loader")
-    }
+    if !IsAvailable(sys.io) { return some("no vulkan loader") }
     var a := Arena.New(sys.heap) else return some("oom")
     defer a.Free()
     ads := EnumAdapters(&a, sys.io) else return some("no vulkan adapter")
-    if ads.Len() == 0 {
-        return some("no vulkan adapter")
-    }
+    if ads.Len() == 0 { return some("no vulkan adapter") }
     return none
 }
 

@@ -82,13 +82,9 @@ struct StrictGate {
 // caller holds db's connection lock.
 StrictGateEnsure(db: *Db): uint {
     unsafe "db is live and its connection lock is held, so its gate is this caller's alone" {
-        if !raw.IsNull((*db).strict) {
-            return raw.Addr((*db).strict)
-        }
+        if !raw.IsNull((*db).strict) { return raw.Addr((*db).strict) }
         p := rt.HeapAlloc(SizeOf[StrictGate](), AlignOf[StrictGate]())
-        if raw.IsNull(p) {
-            return 0
-        }
+        if raw.IsNull(p) { return 0 }
         gate := raw.PtrCast[u8, StrictGate](p)
         raw.Write(gate, StrictGate(armed: raw.Atomic[u64].New(StrictDisarmed)))
         _ = sqlite3.sqlite3_set_authorizer(
@@ -106,9 +102,7 @@ StrictGateEnsure(db: *Db): uint {
 StrictGateFree(db: *Db) {
     unsafe "db's connection is closed, so nothing reads its gate" {
         g := (*db).strict
-        if raw.IsNull(g) {
-            return
-        }
+        if raw.IsNull(g) { return }
         rt.HeapFree(raw.PtrCast[StrictGate, u8](g), SizeOf[StrictGate](), AlignOf[StrictGate]())
         (*db).strict = raw.Null[StrictGate]()
     }
@@ -135,9 +129,7 @@ export Db.Harden(&self, io: Io): Error!void {
         }
     }
     g.Unlock()
-    if rc != sqlite3.SqliteOk {
-        fail Fail(rc)
-    }
+    if rc != sqlite3.SqliteOk { fail Fail(rc) }
 }
 
 /// Whether the connection is in autocommit mode: no BEGIN or SAVEPOINT has
@@ -158,9 +150,7 @@ export Db.IsAutocommit(&self): bool {
 /// nothing in autocommit mode. Cannot fail: a ROLLBACK that fails leaves the
 /// transaction open, as IsAutocommit then reports.
 export Db.RollbackOpen(&self) {
-    if self.IsAutocommit() {
-        return
-    }
+    if self.IsAutocommit() { return }
     self.Exec(self.io.NoCancel(), "ROLLBACK") else {}
 }
 
@@ -174,9 +164,7 @@ export Db.RollbackOpen(&self) {
 /// does. The check holds at compile time only: for VACUUM and VACUUM INTO,
 /// which no authorizer sees, Harden the connection. O(len(sql)).
 export Db.PrepareStrict(&self, a: &Arena, io: Io, sql: str): Error!Stmt from self, a {
-    if sql.Len() > MaxSqlBytes {
-        fail Sqlite(code: CodeTooBig)
-    }
+    if sql.Len() > MaxSqlBytes { fail Sqlite(code: CodeTooBig) }
     g := try self.Lock(io)
     gate_addr := StrictGateEnsure(raw.Of(self))
     if gate_addr == 0 {
@@ -200,12 +188,8 @@ export Db.PrepareStrict(&self, a: &Arena, io: Io, sql: str): Error!Stmt from sel
         fail e
     }
     g.Unlock()
-    if res.rc != sqlite3.SqliteOk {
-        fail Fail(res.rc)
-    }
-    if res.stmt_addr == 0 {
-        fail Misuse
-    }
+    if res.rc != sqlite3.SqliteOk { fail Fail(res.rc) }
+    if res.stmt_addr == 0 { fail Misuse }
     unsafe "res.stmt_addr is a live sqlite3_stmt prepared by StrictPrepareJob" {
         return Stmt(
             s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr),
@@ -260,9 +244,7 @@ StrictPrepareJob(var args: PrepareJobArgs): PrepareJobArgs {
                     break
                 }
                 next_off := Trunc[int](raw.Addr(next) - raw.Addr(base))
-                if next_off <= off {
-                    break
-                }
+                if next_off <= off { break }
                 off = next_off
             }
             if rc != sqlite3.SqliteOk {
@@ -289,37 +271,25 @@ StrictAuthorizer(user: *void, action: i32, arg1: *u8, arg2: *u8, db_name: *u8, t
     unsafe "user is the connection's StrictGate, freed only after the connection is closed" {
         armed = (*raw.PtrCast[void, StrictGate](user)).armed.Load() != StrictDisarmed
     }
-    if !armed {
-        return sqlite3.SqliteOk
-    }
+    if !armed { return sqlite3.SqliteOk }
     if action == sqlite3.SqliteAttach || action == sqlite3.SqliteDetach {
         return sqlite3.SqliteDeny
     }
     if action == sqlite3.SqliteTransaction || action == sqlite3.SqliteSavepoint {
         return sqlite3.SqliteDeny
     }
-    if action != sqlite3.SqlitePragma {
-        return sqlite3.SqliteOk
-    }
-    if raw.IsNull(arg1) {
-        return sqlite3.SqliteDeny
-    }
+    if action != sqlite3.SqlitePragma { return sqlite3.SqliteOk }
+    if raw.IsNull(arg1) { return sqlite3.SqliteDeny }
     name := CStr(arg1) else return sqlite3.SqliteDeny
-    if PragmaIn(name, &IntrospectPragmas) {
-        return sqlite3.SqliteOk
-    }
-    if raw.IsNull(arg2) && PragmaIn(name, &ReadPragmas) {
-        return sqlite3.SqliteOk
-    }
+    if PragmaIn(name, &IntrospectPragmas) { return sqlite3.SqliteOk }
+    if raw.IsNull(arg2) && PragmaIn(name, &ReadPragmas) { return sqlite3.SqliteOk }
     return sqlite3.SqliteDeny
 }
 
 // PragmaIn reports whether name is one of names, ignoring ASCII case.
 PragmaIn(name: str, names: []str): bool {
     for n in names {
-        if AsciiFoldEq(name, n) {
-            return true
-        }
+        if AsciiFoldEq(name, n) { return true }
     }
     return false
 }
@@ -329,17 +299,13 @@ PragmaIn(name: str, names: []str): bool {
 AsciiFoldEq(s: str, lower: str): bool {
     sb := s.AsBytes()
     lb := lower.AsBytes()
-    if sb.Len() != lb.Len() {
-        return false
-    }
+    if sb.Len() != lb.Len() { return false }
     for i in 0..sb.Len() {
         var b := sb[i]
         if b >= AsciiUpperA && b <= AsciiUpperZ {
             b = b | AsciiCaseBit
         }
-        if b != lb[i] {
-            return false
-        }
+        if b != lb[i] { return false }
     }
     return true
 }

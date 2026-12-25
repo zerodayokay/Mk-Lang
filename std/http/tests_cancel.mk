@@ -56,9 +56,7 @@ CnFetchSweep(io: Io, h: &Heap, port: int, path: str, want: str): bool {
                 before := n.Load()
                 ok = ok && CtGet(&c, h, io, uok, "ok") == 200 && n.Load() == before + 1
             }
-            if !ok {
-                break
-            }
+            if !ok { break }
         }
         srv.Cancel()
     }
@@ -117,9 +115,7 @@ CnReadAll(ex: mut Exchange, buf: mut []u8): int {
     var n := 0
     for n < buf.Len() {
         k := r.Read(mut buf[n..buf.Len()]) else return -1
-        if k == 0 {
-            return n
-        }
+        if k == 0 { return n }
         n += k
     }
     return n
@@ -162,13 +158,9 @@ CnBodyOnce(c: &Client, h: &Heap, io: Io, u: str, d: i64): int {
         ex.Abandon()
         closed = false
     }
-    if closed != (out == 1) {
-        return 0
-    }
+    if closed != (out == 1) { return 0 }
     kept := CtKept(c, io)
-    if out == 1 && kept != 1 || out == 2 && kept != 0 || CtBusy(c) != 0 {
-        return 0
-    }
+    if out == 1 && kept != 1 || out == 2 && kept != 0 || CtBusy(c) != 0 { return 0 }
     return out
 }
 
@@ -320,9 +312,7 @@ CnPipelined(io: Io): int {
             c.Close()
             return -1
         }
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         total += k
     }
     c.Close()

@@ -80,17 +80,13 @@ SlotTable[T].Alloc(mut self, a: &Alloc, val: T into self): SlotAllocRes[T] {
 }
 
 SlotTable[T].IsLive(&self, slot: u32, gen_: u32): bool {
-    if slot == 0 || slot >= self.count {
-        return false
-    }
+    if slot == 0 || slot >= self.count { return false }
     m := &self.meta[int(slot)]
     return m.occupied && m.user_alive && m.gen_ == gen_
 }
 
 SlotTable[T].IsAllocated(&self, slot: u32, gen_: u32): bool {
-    if slot == 0 || slot >= self.count {
-        return false
-    }
+    if slot == 0 || slot >= self.count { return false }
     m := &self.meta[int(slot)]
     return m.occupied && m.gen_ == gen_
 }
@@ -112,16 +108,12 @@ SlotTable[T].GetMut(mut self, slot: u32): mut T from self {
 }
 
 SlotTable[T].LastUse(&self, slot: u32): u64 {
-    if slot == 0 || slot >= self.count {
-        return 0
-    }
+    if slot == 0 || slot >= self.count { return 0 }
     return self.meta[int(slot)].last_use
 }
 
 SlotTable[T].StampUse(mut self, slot: u32, serial: u64) {
-    if slot == 0 || slot >= self.count {
-        return
-    }
+    if slot == 0 || slot >= self.count { return }
     if serial > self.meta[int(slot)].last_use {
         self.meta.ItemsMut()[int(slot)].last_use = serial
     }
@@ -144,9 +136,7 @@ SlotTable[T].DecRef(mut self, slot: u32): bool {
 // MarkUserClosed marks the user handle dead; returns true if refs == 0 so the
 // slot can be queued for release immediately.
 SlotTable[T].MarkUserClosed(mut self, slot: u32, gen_: u32): bool {
-    if !self.IsLive(slot, gen_) {
-        return false
-    }
+    if !self.IsLive(slot, gen_) { return false }
     self.meta.ItemsMut()[int(slot)].user_alive = false
     return self.meta[int(slot)].refs == 0
 }
@@ -154,13 +144,9 @@ SlotTable[T].MarkUserClosed(mut self, slot: u32, gen_: u32): bool {
 // Release takes out the slot payload, bumps its generation, and pushes the
 // slot onto the free list.
 SlotTable[T].Release(mut self, a: &Alloc, slot: u32): ?T {
-    if slot == 0 || slot >= self.count {
-        return none
-    }
+    if slot == 0 || slot >= self.count { return none }
     idx := self.meta[int(slot)].data_idx
-    if !self.meta[int(slot)].occupied || idx < 0 {
-        return none
-    }
+    if !self.meta[int(slot)].occupied || idx < 0 { return none }
     old := self.items.Remove(idx)
     _ = self.item_slots.Remove(idx)
     for k in idx..self.item_slots.Len() {

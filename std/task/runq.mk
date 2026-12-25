@@ -92,16 +92,12 @@ Take(c: *Carrier): *Task {
         for {
             // Edge: reads top; if t0 == b the deque is empty without an RMW.
             t0 := (*c).top.Load()
-            if t0 >= b {
-                return raw.Null[Task]()
-            }
+            if t0 >= b { return raw.Null[Task]() }
             // Edge: owner's own slot in [t0, b), live while top == t0.
             x := (*RingSlot(c, t0)).LoadOrd(0)
             Jitter(JitterTake)
             // Edge: Cas on top orders this take against thieves (StealOne, StealHalf).
-            if (*c).top.Cas(t0, t0 + 1) {
-                return TaskAt(x)
-            }
+            if (*c).top.Cas(t0, t0 + 1) { return TaskAt(x) }
         }
     }
 }
@@ -117,9 +113,7 @@ StealOne(v: *Carrier): *Task {
         t0 := (*v).top.Load()
         Jitter(JitterSteal)
         b := (*v).bottom.Load()
-        if t0 >= b {
-            return raw.Null[Task]()
-        }
+        if t0 >= b { return raw.Null[Task]() }
         // The slot is read before the compare-and-swap; it can be
         // overwritten only by a push at index t0 + 256, which needs top >
         // t0 first, and then this compare-and-swap fails and x is dropped.
@@ -154,15 +148,11 @@ StealHalf(c: *Carrier, v: *Carrier): *Task {
             t0 := (*v).top.Load()
             b := (*v).bottom.Load()
             n := b - t0
-            if n <= 0 {
-                return raw.Null[Task]()
-            }
+            if n <= 0 { return raw.Null[Task]() }
             // Edge: owner-only load of c's bottom and top; StealRounds calls
             // StealHalf with c empty, falling back to StealOne otherwise.
             cb := (*c).bottom.LoadOrd(0)
-            if cb != (*c).top.Load() {
-                return StealOne(v)
-            }
+            if cb != (*c).top.Load() { return StealOne(v) }
             var want := n - n / 2
             if want > 128 {
                 want = 128
@@ -206,9 +196,7 @@ Overflow(c: *Carrier, t: *Task) {
             // [t0, t0 + want) stay untouched even after top advances here.
             t0 := (*c).top.Load()
             avail := b - t0
-            if avail <= 0 {
-                break
-            }
+            if avail <= 0 { break }
             want := if avail > RingSize / 2 { RingSize / 2 } else { avail }
             Jitter(JitterSteal)
             // Edge: one Cas claims [t0, t0 + want) against concurrent thieves.
@@ -240,9 +228,7 @@ Overflow(c: *Carrier, t: *Task) {
 TakeNext(c: *Carrier): *Task {
     unsafe "c is a carrier record" {
         // Edge: none needed; an early out before the Swap, which transfers.
-        if (*c).runnext.Load() == 0 {
-            return raw.Null[Task]()
-        }
+        if (*c).runnext.Load() == 0 { return raw.Null[Task]() }
         // Edge: the swap is the transfer of the task; a thief's
         // compare-and-swap (StealNext) and this swap are ordered in S, and
         // only the first sees the address.
@@ -302,9 +288,7 @@ GlobalPop(c: *Carrier, max: u32): *Task {
     unsafe "the TaskState page Start mapped, which lives until exit; the global queue under glock" {
         // Edge: a nonzero glen was raised after the tasks were linked under
         // glock (GlobalSplice); this pop takes glock before it reads the list.
-        if (*st).glen.Load() == 0 {
-            return raw.Null[Task]()
-        }
+        if (*st).glen.Load() == 0 { return raw.Null[Task]() }
         rt.Lock(&(*st).glock)
         first := (*st).ghead
         if raw.IsNull(first) {

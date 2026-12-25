@@ -111,13 +111,9 @@ Sha1Ni(h: mut [5]u32, data: []u8) cpu "sse2, sha, sha2" {
 /// aarch64). data.Len() % 64 trailing bytes are ignored. O(n); allocates
 /// nothing.
 export Sha1Blocks(h: mut [5]u32, data: []u8): bool {
-    if Target.os == Os.Freestanding {
-        return false
-    }
+    if Target.os == Os.Freestanding { return false }
     c := simd.Cpu()
-    if !c.Has("sha") && !c.Has("sha2") {
-        return false
-    }
+    if !c.Has("sha") && !c.Has("sha2") { return false }
     unsafe "Cpu() reports sha or sha2, the feature Sha1Ni's clause names on this architecture" {
         Sha1Ni(h, data)
     }

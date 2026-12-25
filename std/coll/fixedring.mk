@@ -46,9 +46,7 @@ FixedRing[T, N].Advance(mut self) {
 /// Appends x and returns none. When full, including at capacity zero,
 /// returns some(x) and leaves the queue unchanged. O(1), no allocation.
 export FixedRing[T, N].TryPush(mut self, x: T into self): ?T from x {
-    if self.n == N {
-        return some(x)
-    }
+    if self.n == N { return some(x) }
     i := self.Slot(self.n)
     self.slots[i] = x
     self.n += 1
@@ -59,9 +57,7 @@ export FixedRing[T, N].TryPush(mut self, x: T into self): ?T from x {
 /// there was room. At capacity zero returns some(x) and stays empty.
 /// O(1), no allocation.
 export FixedRing[T, N].Overwrite(mut self, x: T into self): ?T {
-    if self.n < N || N == 0 {
-        return self.TryPush(x)
-    }
+    if self.n < N || N == 0 { return self.TryPush(x) }
     old := Replace(mut self.slots[self.head], x)
     self.Advance()
     return some(old)
@@ -70,9 +66,7 @@ export FixedRing[T, N].Overwrite(mut self, x: T into self): ?T {
 /// Removes and returns the oldest value, or none when empty. The slot
 /// keeps its bytes until reused. O(1), no allocation.
 export FixedRing[T, N].PopFront(mut self): ?T {
-    if self.n == 0 {
-        return none
-    }
+    if self.n == 0 { return none }
     x := self.slots[self.head]
     self.Advance()
     self.n -= 1
@@ -82,9 +76,7 @@ export FixedRing[T, N].PopFront(mut self): ?T {
 /// Borrows value i from the front, or none unless 0 <= i < Len().
 /// Finish using the reference before mutation. O(1), no allocation.
 export FixedRing[T, N].Get(&self, i: int): ?&T from self {
-    if i < 0 || i >= self.n {
-        return none
-    }
+    if i < 0 || i >= self.n { return none }
     return some(&self.slots[self.Slot(i)])
 }
 

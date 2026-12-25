@@ -63,11 +63,7 @@ export Client.DoStreaming(
     body: mut Reader,
     len: ?i64,
 ): Error!Exchange from a, self {
-    if n := len {
-        if n < 0 {
-            fail BadUrl
-        }
-    }
+    if n := len, n < 0 { fail BadUrl }
     var st := Stream(r: some(body), len, took: false)
     var none_st := NoStream()
     var u := req.url
@@ -102,9 +98,7 @@ export Client.DoStreaming(
         // is a view of the reply, which holds self.
         dloc := a.Dup(loc) else return ex
         next := url.Parse(a, dloc, some(u)) else return ex
-        if next.Scheme() != "http" && next.Scheme() != "https" {
-            return ex
-        }
+        if next.Scheme() != "http" && next.Scheme() != "https" { return ex }
         if hop >= self.limits.redirects {
             ex.Abandon()
             fail TooManyRedirects
@@ -148,9 +142,7 @@ StreamOut(w: mut Writer, io: Io, st: mut Stream): Error!void {
                     top := if left > i64(StreamPiece) { StreamPiece } else { int(left) }
                     st.took = true
                     k := (*r).Read(mut buf[0..top]) else fail ReadError
-                    if k == 0 {
-                        fail ReadError
-                    }
+                    if k == 0 { fail ReadError }
                     try StreamPut(w, io, buf[0..k])
                     left -= i64(k)
                 }
@@ -158,9 +150,7 @@ StreamOut(w: mut Writer, io: Io, st: mut Stream): Error!void {
                 for {
                     st.took = true
                     k := (*r).Read(mut buf[SizeRoom..SizeRoom + StreamPiece]) else fail ReadError
-                    if k == 0 {
-                        break
-                    }
+                    if k == 0 { break }
                     // The size line, right-aligned before the piece: hex
                     // digits, CRLF; then the CRLF after the piece.
                     var j := SizeRoom - 2
@@ -169,9 +159,7 @@ StreamOut(w: mut Writer, io: Io, st: mut Stream): Error!void {
                         j -= 1
                         buf[j] = HexDigit(x & 15)
                         x = x >> 4
-                        if x == 0 {
-                            break
-                        }
+                        if x == 0 { break }
                     }
                     buf[SizeRoom - 2] = CR
                     buf[SizeRoom - 1] = LF

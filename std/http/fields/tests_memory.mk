@@ -95,9 +95,7 @@ test "an OutOfMemory at any allocation leaves the decoder Unusable, and never a 
             }
             got.Free(fa)
         }
-        if f.Failed() == 0 {
-            break
-        }
+        if f.Failed() == 0 { break }
     }
     // Some request inside Decode, not only in New, was failed.
     Assert(fails > 0)

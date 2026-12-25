@@ -77,9 +77,7 @@ struct CreateHeapArgs {
 }
 
 CreateHeapSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live CreateHeapArgs" {
         p := raw.PtrCast[u8, CreateHeapArgs](arg)
         var desc := Zero[d3d12.D3d12HeapDesc]()
@@ -101,9 +99,7 @@ CreateHeapSys(arg: *u8) {
 }
 
 ReleaseHeapSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to *ID3D12Heap" {
         pp := raw.PtrCast[u8, *d3d12.ID3D12Heap](arg)
         hp := raw.Read(pp)
@@ -114,9 +110,7 @@ ReleaseHeapSys(arg: *u8) {
 }
 
 ReleaseHeapPtr(hp: *d3d12.ID3D12Heap) {
-    if Target.os != Os.Windows || raw.IsNull(hp) {
-        return
-    }
+    if Target.os != Os.Windows || raw.IsNull(hp) { return }
     var p := hp
     SysRun(mut p, ReleaseHeapSys)
 }
@@ -142,9 +136,7 @@ struct CreateResArgs {
 }
 
 CreateResSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live CreateResArgs" {
         p := raw.PtrCast[u8, CreateResArgs](arg)
         var res_ptr: *void = raw.Null[void]()
@@ -219,9 +211,7 @@ struct DestroyResArgs {
 }
 
 DestroyResSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live DestroyResArgs" {
         p := raw.PtrCast[u8, DestroyResArgs](arg)
         if !raw.IsNull((*p).res) {
@@ -235,9 +225,7 @@ DestroyResSys(arg: *u8) {
 }
 
 ReleaseResPtr(res: *d3d12.ID3D12Resource, unmap: bool) {
-    if Target.os != Os.Windows || raw.IsNull(res) {
-        return
-    }
+    if Target.os != Os.Windows || raw.IsNull(res) { return }
     var args := DestroyResArgs(res, unmap)
     SysRun(mut args, DestroyResSys)
 }
@@ -300,12 +288,8 @@ Device.AllocPlacedBufferSlot(mut self, alloc_size: u64): Error!(heap_idx: i32, o
 /// Creates a D3D12 buffer, zeroing it at creation (CPU fill for map_write,
 /// GPU zero-buffer copy queued in pending_zeros for DEFAULT/map_read).
 export Device.CreateBuffer(mut self, spec: &BufferSpec): Error!u64 {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateResource, at: -1)
-    }
+    if Target.os != Os.Windows { fail Unsupported }
+    if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateResource, at: -1) }
     var sz := Cast[u64](spec.size)
     if spec.uniform_dynamic {
         if sz > u64(2147483648) - 65536 {
@@ -438,12 +422,8 @@ export Device.CreateBuffer(mut self, spec: &BufferSpec): Error!u64 {
 
 // The count a buffer's bytes belong to.
 Device.BufferBytes(mut self, placed: bool, mapped: bool): mut u64 from self {
-    if placed {
-        return mut self.used.placed
-    }
-    if mapped {
-        return mut self.used.shared
-    }
+    if placed { return mut self.used.placed }
+    if mapped { return mut self.used.shared }
     return mut self.used.local
 }
 
@@ -474,9 +454,7 @@ export Device.HeldMemory(&self): (local: u64, local_used: u64, shared: u64, shar
 
 /// Releases a D3D12 buffer and returns any placed heap span.
 export Device.DestroyBuffer(mut self, nh: u64) {
-    if Target.os != Os.Windows || nh == 0 {
-        return
-    }
+    if Target.os != Os.Windows || nh == 0 { return }
     a := self.heap.Alloc()
     rec := FreeRec[DxBuffer](a, nh)
     ReleaseResPtr(rec.res, rec.is_upload || rec.is_readback)
@@ -496,9 +474,7 @@ export Device.DestroyBuffer(mut self, nh: u64) {
 /// Returns the persistently mapped byte slice of a map_read or map_write buffer.
 export Device.BufferMappedSlice(&self, nh: u64, at: int, n: int): []u8 from self {
     _ = self
-    if Target.os != Os.Windows || nh == 0 {
-        return "".AsBytes()
-    }
+    if Target.os != Os.Windows || nh == 0 { return "".AsBytes() }
     unsafe "nh is a live mapped DxBuffer and [at..at+n] is within user_size" {
         bp := raw.FromAddr[DxBuffer](Trunc[uint](nh))
         return raw.Slice(raw.Offset((*bp).mapped, at), n)
@@ -516,12 +492,8 @@ export Device.BufferMappedSliceMut(mut self, nh: u64, at: int, n: int): mut []u8
 
 /// Creates a D3D12 2D texture and queues GPU zeroing at creation.
 export Device.CreateTexture(mut self, spec: &TextureSpec): Error!u64 {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateResource, at: -1)
-    }
+    if Target.os != Os.Windows { fail Unsupported }
+    if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateResource, at: -1) }
     desc := TextureResourceDesc(spec)
     var cv := Zero[d3d12.D3d12ClearValue]()
     if spec.render_target {
@@ -601,9 +573,7 @@ export Device.CreateTexture(mut self, spec: &TextureSpec): Error!u64 {
 
 /// Releases a D3D12 texture handle.
 export Device.DestroyTexture(mut self, nh: u64) {
-    if Target.os != Os.Windows || nh == 0 {
-        return
-    }
+    if Target.os != Os.Windows || nh == 0 { return }
     a := self.heap.Alloc()
     rec := FreeRec[DxTexture](a, nh)
     ReleaseResPtr(rec.res, false)
@@ -626,9 +596,7 @@ struct CreateRtDsViewArgs {
 }
 
 CreateRtDsViewSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live CreateRtDsViewArgs" {
         p := raw.PtrCast[u8, CreateRtDsViewArgs](arg)
         if !(*p).is_dsv {
@@ -710,12 +678,8 @@ BuildDsvDesc(spec: &ViewSpec, read_only: bool): d3d12.D3d12DepthStencilViewDesc 
 
 /// Creates a D3D12 texture view, allocating RTV or RW+RO DSV descriptors if render_target.
 export Device.CreateView(mut self, spec: &ViewSpec): Error!u64 {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateResource, at: -1)
-    }
+    if Target.os != Os.Windows { fail Unsupported }
+    if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateResource, at: -1) }
     var tex_res := raw.Null[d3d12.ID3D12Resource]()
     unsafe "spec.tex_nh is a live DxTexture" {
         tp := raw.FromAddr[DxTexture](Trunc[uint](spec.tex_nh))
@@ -817,9 +781,7 @@ export Device.CreateView(mut self, spec: &ViewSpec): Error!u64 {
 
 /// Releases a D3D12 texture view handle and frees its RTV/DSV descriptor slots.
 export Device.DestroyView(mut self, nh: u64) {
-    if Target.os != Os.Windows || nh == 0 {
-        return
-    }
+    if Target.os != Os.Windows || nh == 0 { return }
     a := self.heap.Alloc()
     rec := FreeRec[DxView](a, nh)
     if rec.has_rtv && !rec.is_swapchain {
@@ -868,9 +830,7 @@ MapSamplerFilter(spec: &SamplerSpec): d3d12.D3d12Filter {
 
 /// Creates a D3D12 sampler descriptor template.
 export Device.CreateSampler(mut self, spec: &SamplerSpec): Error!u64 {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
+    if Target.os != Os.Windows { fail Unsupported }
     var desc := Zero[d3d12.D3d12SamplerDesc]()
     desc.filter = MapSamplerFilter(spec)
     desc.address_u = MapAddressMode(spec.addr_u)
@@ -892,9 +852,7 @@ export Device.CreateSampler(mut self, spec: &SamplerSpec): Error!u64 {
 
 /// Frees a D3D12 sampler handle.
 export Device.DestroySampler(mut self, nh: u64) {
-    if Target.os != Os.Windows || nh == 0 {
-        return
-    }
+    if Target.os != Os.Windows || nh == 0 { return }
     _ = FreeRec[DxSampler](self.heap.Alloc(), nh)
     if self.live_native > 0 {
         self.live_native -= 1
@@ -910,18 +868,14 @@ struct WriteBindGroupArgs {
 }
 
 WriteBindGroupSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live WriteBindGroupArgs and entries_ptr slice" {
         p := raw.PtrCast[u8, WriteBindGroupArgs](arg)
         ents := raw.Slice((*p).entries_ptr, (*p).entry_count)
         var slot_idx: u64 = 0
         for i in 0..(*p).entry_count {
             e := &ents[i]
-            if e.kind == 4 || e.kind == 5 {
-                continue
-            }
+            if e.kind == 4 || e.kind == 5 { continue }
             cpu := d3d12.D3d12CpuDescriptorHandle(ptr: (*p).cpu_start + slot_idx * (*p).inc_size)
             slot_idx += 1
             if e.kind == 0 {
@@ -999,12 +953,8 @@ WriteBindGroupSys(arg: *u8) {
 
 /// Allocates shader-visible CBV/SRV/UAV and sampler descriptors for a bind group.
 export Device.CreateBindGroup(mut self, entries: []BindEntrySpec): Error!u64 {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateHeap, at: -1)
-    }
+    if Target.os != Os.Windows { fail Unsupported }
+    if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateHeap, at: -1) }
     var view_cnt: u64 = 0
     var smp_nhs: [16]u64 = [0; 16]
     var smp_cnt: int = 0
@@ -1092,9 +1042,7 @@ export Device.CreateBindGroup(mut self, entries: []BindEntrySpec): Error!u64 {
 
 /// Frees a bind group's shader-visible descriptor allocations.
 export Device.DestroyBindGroup(mut self, nh: u64) {
-    if Target.os != Os.Windows || nh == 0 {
-        return
-    }
+    if Target.os != Os.Windows || nh == 0 { return }
     a := self.heap.Alloc()
     rec := FreeRec[DxBindGroup](a, nh)
     if rec.has_cbv_srv_uav {

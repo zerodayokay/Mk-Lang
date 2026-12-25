@@ -102,8 +102,6 @@ SinCosFast32(x: f64, cos: bool): f64 {
     r2 := r * r
     sr := r + r * r2 * (SinF1 + r2 * (SinF2 + r2 * SinF3))
     cm := r2 * (CosF1 + r2 * (CosF2 + r2 * CosF3))
-    if cos {
-        return ca + (ca * cm - sa * sr)
-    }
+    if cos { return ca + (ca * cm - sa * sr) }
     return sa + (sa * cm + ca * sr)
 }

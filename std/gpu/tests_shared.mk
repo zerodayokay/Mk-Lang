@@ -324,10 +324,12 @@ test "shared: what was published outlives the writer" (sys: &System) {
     defer key.Close()
     var w := w0
     onerr w.Close(mut a)
-    _ = try PublishStub(sys, mut a, mut w)
-    _ = try PublishStub(sys, mut a, mut w)
-    // A target never published does no harm.
-    _ = try w.Target(mut a)
+    try {
+        _ = PublishStub(sys, mut a, mut w)
+        _ = PublishStub(sys, mut a, mut w)
+        // A target never published does no harm.
+        _ = w.Target(mut a)
+    }
     EndWriter(sys, a, w)
     for _ in 0..2 {
         var r := try b.OpenSharedBuffer(&key, "s")

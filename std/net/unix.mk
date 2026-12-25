@@ -141,9 +141,7 @@ impl core.IoHandle for Stream {
 /// for the rest; while the buffer is full it waits for writability on the
 /// poller (no sleep polling); allocates nothing.
 export Stream.SendHandles(&self, io: Io, data: []u8, handles: []Pass): Error!void {
-    if data.Len() == 0 || handles.Len() == 0 || handles.Len() > 64 {
-        fail Os(code: 0)
-    }
+    if data.Len() == 0 || handles.Len() == 0 || handles.Len() > 64 { fail Os(code: 0) }
     var hs: [64]uint = [0; 64]
     for i, p in handles {
         h := match p {
@@ -152,15 +150,11 @@ export Stream.SendHandles(&self, io: Io, data: []u8, handles: []Pass): Error!voi
             .Listener(l) { l.h }
             _ { 0 }
         }
-        if !rt.PassNative(h) {
-            fail Os(code: 0)
-        }
+        if !rt.PassNative(h) { fail Os(code: 0) }
         hs[i] = h
     }
     n := try CheckCount(rt.SendFds(io, self.h, data, hs[0..handles.Len()]), data.Len())
-    if n == 0 {
-        fail Os(code: 0)
-    }
+    if n == 0 { fail Os(code: 0) }
     if n < data.Len() {
         try self.WriteAll(io, data[n..])
     }
@@ -189,14 +183,10 @@ export Stream.RecvHandles(
     buf: mut []u8,
     into: mut HeapList[Passed],
 ): Error!int {
-    if buf.Len() == 0 {
-        fail Os(code: 0)
-    }
+    if buf.Len() == 0 { fail Os(code: 0) }
     var ps: [64]rt.Passed = [Zero[rt.Passed](); 64]
     r := rt.RecvFds(io, self.h, buf, mut ps)
-    if r.err == core.SysErr.Other && r.os == 0 {
-        fail OutOfMemory
-    }
+    if r.err == core.SysErr.Other && r.os == 0 { fail OutOfMemory }
     n := try CheckCount(r, buf.Len())
     k := Trunc[int](r.os)
     for i in 0..k {

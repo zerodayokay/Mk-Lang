@@ -73,9 +73,7 @@ export LibraryImage(): (lo: uint, hi: uint) {
 /// library it does nothing. O(1) system calls; allocates nothing.
 export FaultUnhook() {
     // Edge: LibraryImage's store, on this process's start path.
-    if LibFaults.on.Load() == 0 {
-        return
-    }
+    if LibFaults.on.Load() == 0 { return }
     // Edge: the Swap takes the handler once; FaultHook stored it.
     h := LibFaults.veh.Swap(0)
     if h != 0 {
@@ -112,20 +110,14 @@ export LibraryOwnerHook(f: fn(uint): bool) {
 LibPassOverflow(pc: uint, sp: uint, top: uint): bool {
     // Edge: LibraryImage stored on, dll and the bounds before FaultHook
     // installed the handler.
-    if LibFaults.on.Load() == 0 || top != 0 {
-        return false
-    }
+    if LibFaults.on.Load() == 0 || top != 0 { return false }
     // Edge: as on's.
-    if LibFaults.dll.Load() != 0 && InImage(pc) {
-        return false
-    }
+    if LibFaults.dll.Load() != 0 && InImage(pc) { return false }
     // Edge: LibraryOwnerHook's Store, after the hook's bytes.
     if LibFaults.own_set.Load() == 1 {
         unsafe "the hook word holds the fn LibraryOwnerHook wrote before its set word" {
             f := raw.Read(raw.PtrCast[raw.Atomic[u64], fn(uint): bool](raw.Of(&LibFaults.own)))
-            if f(sp) {
-                return false
-            }
+            if f(sp) { return false }
         }
     }
     return true

@@ -42,20 +42,12 @@ export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
 export PassKind(fd: uint): OsResult {
     var flags: u32 = 0
     unsafe "a kernel32 call; flags is this frame's" {
-        if GetHandleInformation(fd, raw.OfMut(mut flags)) == 0 {
-            return Fail(6)
-        }
+        if GetHandleInformation(fd, raw.OfMut(mut flags)) == 0 { return Fail(6) }
     }
     k := HandleKind(fd)
-    if k == 0 {
-        return FailWith(core.SysErr.Unsupported)
-    }
-    if k != 4 {
-        return Ok(0)
-    }
-    if !WinsockReady() {
-        return FailWith(core.SysErr.Unsupported)
-    }
+    if k == 0 { return FailWith(core.SysErr.Unsupported) }
+    if k != 4 { return Ok(0) }
+    if !WinsockReady() { return FailWith(core.SysErr.Unsupported) }
     var ty: [1]u32 = [0]
     var acc: [1]u32 = [0]
     var sz: i32 = 4
@@ -75,14 +67,10 @@ export PassKind(fd: uint): OsResult {
             return WsaFail()
         }
     }
-    if ty[0] != 1 || (acc[0] & 0xFF) == 0 {
-        return Ok(3)
-    }
+    if ty[0] != 1 || (acc[0] & 0xFF) == 0 { return Ok(3) }
     var a := Zero[SockAddr]()
     n := SocketName(fd, mut a)
-    if n.err != core.SysErr.None {
-        return n
-    }
+    if n.err != core.SysErr.None { return n }
     return OsResult(value: 2, err: core.SysErr.None, os: i64(a.family) | (i64(a.port) << 16))
 }
 

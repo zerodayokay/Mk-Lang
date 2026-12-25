@@ -102,9 +102,7 @@ export RwLock[T].Lock(&self, io: Io): Canceled!Guard[T] {
         // Edge: the Cas that sets W is ordered after the readers' Adds (and
         // slow-path Cas) whose count it reads.
         s := rs.Load()
-        if rs.Cas(s, s | RwW) {
-            break
-        }
+        if rs.Cas(s, s | RwW) { break }
     }
     for {
         // Edge: a Load that sees the count reach 0 reads the last reader's
@@ -117,9 +115,7 @@ export RwLock[T].Lock(&self, io: Io): Canceled!Guard[T] {
             }
             return g
         }
-        if (s & RwP) == 0 && !rs.Cas(s, s | RwP) {
-            continue
-        }
+        if (s & RwP) == 0 && !rs.Cas(s, s | RwP) { continue }
         if core.SyncWait(io, rs, s | RwP) {
             // Cancelled: let readers in again and give the mutex back.
             RwClear(rs, RwW | RwP)
@@ -136,9 +132,7 @@ RwClear(rs: &raw.Atomic[u32], bits: u32) {
         // Edge: the Cas on the value it read; ordered against every reader's
         // Cas (RW1).
         s := rs.Load()
-        if rs.Cas(s, s & ~bits) {
-            return
-        }
+        if rs.Cas(s, s & ~bits) { return }
     }
 }
 
@@ -164,9 +158,7 @@ export RwLock[T].LockRead(&self, io: Io): Canceled!ReadGuard[T] {
     // read.
     if core.CancelClear(io) {
         old := self.rs.Add(1)
-        if (old & (RwW | RwCount)) < RwCount {
-            return ReadGuard[T](l: raw.Of(self), io)
-        }
+        if (old & (RwW | RwCount)) < RwCount { return ReadGuard[T](l: raw.Of(self), io) }
         try RwReadSlow(self, io, old, true)
     } else {
         try RwReadSlow(self, io, 0, false)
@@ -189,9 +181,7 @@ RwReadSlow[T](l: &RwLock[T], io: Io, old0: u32, added: bool): Canceled!void {
         try core.SyncCancel(io)
         // Acquire edge: as LockRead's Add.
         old = rs.Add(1)
-        if (old & (RwW | RwCount)) < RwCount {
-            return
-        }
+        if (old & (RwW | RwCount)) < RwCount { return }
     }
     if (old & RwW) == 0 {
         // The count was full: this Add carried into P.
@@ -214,9 +204,7 @@ RwReadSlow[T](l: &RwLock[T], io: Io, old0: u32, added: bool): Canceled!void {
             raw.Fail(1, "RwLock: too many readers")
         }
         // W and P are stale: no writer holds the mutex (RW1).
-        if rs.Cas(s, (s & RwCount) + 1) {
-            break
-        }
+        if rs.Cas(s, (s & RwCount) + 1) { break }
     }
     g.Unlock()
 }

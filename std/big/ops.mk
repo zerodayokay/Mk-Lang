@@ -41,12 +41,8 @@ SubMag(a: &Arena, x: []u64, y: []u64): OutOfMemory![]u64 from a {
 
 // AddSigned is (-1)^xn |x| + (-1)^yn |y|, in a.
 AddSigned(a: &Arena, x: []u64, xn: bool, y: []u64, yn: bool): OutOfMemory!Int from a {
-    if xn == yn {
-        return Make(try AddMag(a, x, y), xn)
-    }
-    if CmpVV(x, y) >= 0 {
-        return Make(try SubMag(a, x, y), xn)
-    }
+    if xn == yn { return Make(try AddMag(a, x, y), xn) }
+    if CmpVV(x, y) >= 0 { return Make(try SubMag(a, x, y), xn) }
     return Make(try SubMag(a, y, x), yn)
 }
 
@@ -69,9 +65,7 @@ export Int.Shl(&self, a: &Arena, n: int): OutOfMemory!Int from a {
         Panic("big.Int.Shl: negative shift")
     }
     x := self.mag
-    if x.Len() == 0 {
-        return try ZeroInt(a)
-    }
+    if x.Len() == 0 { return try ZeroInt(a) }
     w := n >> 6
     s := n & 63
     z := try a.Slice[u64](x.Len() + w + 1)
@@ -94,9 +88,7 @@ export Int.Shr(&self, a: &Arena, n: int): OutOfMemory!Int from a {
     w := n >> 6
     s := n & 63
     if w >= x.Len() {
-        if self.negative {
-            return try FromI64(a, -1)
-        }
+        if self.negative { return try FromI64(a, -1) }
         return try ZeroInt(a)
     }
     // A negative value whose shifted-out bits are not all zero rounds one
@@ -175,9 +167,7 @@ export Int.Mod(&self, a: &Arena, m: &Int): OutOfMemory!Int from a {
         Panic("big.Int.Mod: division by zero")
     }
     r := try ModMag(a, self.mag, m.mag)
-    if self.negative && r.Len() > 0 {
-        return Make(try SubMag(a, m.mag, r), false)
-    }
+    if self.negative && r.Len() > 0 { return Make(try SubMag(a, m.mag, r), false) }
     return Make(r, false)
 }
 
@@ -198,9 +188,7 @@ const RemBlockWords: int = 256
 // from it, as one division of x would cost.
 RemMag(a: &Arena, x: []u64, y: []u64): OutOfMemory![]u64 from a {
     n := y.Len()
-    if n == 1 || x.Len() <= 2 * n {
-        return try ModMag(a, x, y)
-    }
+    if n == 1 || x.Len() <= 2 * n { return try ModMag(a, x, y) }
     r := try a.Slice[u64](n)
     b := if n > RemBlockWords { n } else { RemBlockWords }
     var s := try a.Sub()

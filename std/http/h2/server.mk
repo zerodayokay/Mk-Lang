@@ -82,16 +82,12 @@ Conn.ServerReadDeadline(
     var min_ns: i64 = -1
     if !preface_done {
         left := self.lim.write_limit.Nanos() - now.Since(preface_start).Nanos()
-        if left <= 0 {
-            fail time.TimedOut
-        }
+        if left <= 0 { fail time.TimedOut }
         min_ns = left
     }
     if cs := *cont_start {
         left := self.lim.write_limit.Nanos() - now.Since(cs).Nanos()
-        if left <= 0 {
-            fail Violation(code: EnhanceYourCalm, stream: 0)
-        }
+        if left <= 0 { fail Violation(code: EnhanceYourCalm, stream: 0) }
         if min_ns < 0 || left < min_ns {
             min_ns = left
         }
@@ -127,9 +123,7 @@ Conn.ServerReadDeadline(
             min_ns = idle_ns
         }
     }
-    if min_ns < 0 {
-        return none
-    }
+    if min_ns < 0 { return none }
     return some(core.DurationOf(min_ns))
 }
 
@@ -252,9 +246,7 @@ export Conn.Serve[C: Share](
             }
         }
         ready.Clear()
-        if !more {
-            return
-        }
+        if !more { return }
     }
 }
 
@@ -301,9 +293,7 @@ export Conn.ServeInto[C: Share](
             }
         }
         ready.Clear()
-        if !more {
-            return
-        }
+        if !more { return }
     }
 }
 
@@ -341,9 +331,7 @@ export Conn.Writer(&self, io: Io): Error!void {
                 fail e
             }
             core_.wl.Release(1)
-            if !wrote {
-                break
-            }
+            if !wrote { break }
         }
         done: bool
         {
@@ -355,9 +343,7 @@ export Conn.Writer(&self, io: Io): Error!void {
             done = empty && (st.reader_done || st.fault.IsSome())
             sg.Unlock()
         }
-        if done {
-            return
-        }
+        if done { return }
         core_.wr_wake.Wait(io) else {
             // Cancelled: flush any owed GOAWAY(NO_ERROR) best-effort before returning.
             if core_.wl.TryAcquire(1) {
@@ -381,9 +367,7 @@ export Conn.Respond[F: fields.Field](
     end: bool,
 ): Error!void {
     for {
-        if try self.TryRespond(io.NoCancel(), s, status, list, end) {
-            return
-        }
+        if try self.TryRespond(io.NoCancel(), s, status, list, end) { return }
         try self.WriterNotify(s.index).Wait(io)
     }
 }
@@ -660,9 +644,7 @@ Conn.SendDataStream(&self, io: Io, s: StreamRef, data: []u8, end: bool): Error!v
             if self.is_client && off == data.Len() {
                 try self.FlushWrites(io)
             }
-            if off == data.Len() {
-                return
-            }
+            if off == data.Len() { return }
             continue
         }
         // Blocked on flow-control window: flush queued frames first and wait.
@@ -675,9 +657,7 @@ Conn.SendDataStream(&self, io: Io, s: StreamRef, data: []u8, end: bool): Error!v
                 scope ws := io.Scope() {
                     ws.CancelAfter(core.DurationOf(wait_ns))
                     self.WriterNotify(s.index).Wait(io) else {
-                        if !ws.Expired() {
-                            fail Canceled
-                        }
+                        if !ws.Expired() { fail Canceled }
                     }
                 }
             } else {

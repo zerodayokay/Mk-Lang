@@ -334,9 +334,7 @@ test "net.Mux over QUIC: loopback handshake, bidirectional Open/Accept/Read/Writ
                     match rn {
                         none { break }
                         some(v) {
-                            if v == 0 {
-                                break
-                            }
+                            if v == 0 { break }
                             total += v
                         }
                     }

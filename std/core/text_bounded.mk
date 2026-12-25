@@ -18,9 +18,7 @@
 /// scratch segments request less than twice the bytes consumed and at
 /// most limit bytes. The sub-arena is freed on every path.
 export Reader.ReadBounded(mut self, a: &Arena, limit: int): ReadError|OutOfMemory!?[]u8 from a {
-    if limit < 0 {
-        return none
-    }
+    if limit < 0 { return none }
     var first: [1024]u8 = [0; 1024]
     want := if limit < first.Len() { limit } else { first.Len() }
     n := try self.ReadAll(mut first[..want])
@@ -30,9 +28,7 @@ export Reader.ReadBounded(mut self, a: &Arena, limit: int): ReadError|OutOfMemor
         out.CopyFrom(first[..n])
         return some(out[..])
     }
-    if n == limit {
-        return none
-    }
+    if n == limit { return none }
 
     var scratch := try a.Sub()
     defer scratch.Free()
@@ -50,12 +46,8 @@ export Reader.ReadBounded(mut self, a: &Arena, limit: int): ReadError|OutOfMemor
         segments[count] = block[..got]
         count += 1
         total += got
-        if got < size || try self.Read(mut probe) == 0 {
-            break
-        }
-        if total == limit {
-            return none
-        }
+        if got < size || try self.Read(mut probe) == 0 { break }
+        if total == limit { return none }
     }
     var out := try a.BytesUninit(total)
     var head := mut out[..n]

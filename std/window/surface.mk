@@ -19,13 +19,9 @@ export linear struct Surface {
 
 /// Claims the native window. Errors: Closed. O(1): one atomic increment.
 export Window.Surface(&self): Error!Surface {
-    if !WindowSupported() {
-        fail Unsupported
-    }
+    if !WindowSupported() { fail Unsupported }
     addr := self.rec.Load()
-    if addr == 0 {
-        fail Closed
-    }
+    if addr == 0 { fail Closed }
     unsafe "addr points to a live WindowRec pinned by Window's ref" {
         r := raw.FromAddr[WindowRec](addr)
         _ = (*r).alive_claims.FetchAdd(1, atomic.AcqRel)
@@ -37,9 +33,7 @@ export Window.Surface(&self): Error!Surface {
 /// The OS's handles, valid while s lives. O(1).
 export Surface.Native(&self): Native {
     addr := self.rec
-    if addr == 0 || !WindowSupported() {
-        return Native.Win32(hwnd: 0, hinstance: 0)
-    }
+    if addr == 0 || !WindowSupported() { return Native.Win32(hwnd: 0, hinstance: 0) }
     unsafe "addr points to a live WindowRec pinned by Surface's ref" {
         r := raw.FromAddr[WindowRec](addr)
         if UnixWindowTarget() {
@@ -55,9 +49,7 @@ export Surface.Native(&self): Native {
 /// The client size the window thread last saw. O(1).
 export Surface.Size(&self): (width: int, height: int) {
     addr := self.rec
-    if addr == 0 || !WindowSupported() {
-        return (width: 0, height: 0)
-    }
+    if addr == 0 || !WindowSupported() { return (width: 0, height: 0) }
     unsafe "addr points to a live WindowRec pinned by Surface's ref" {
         r := raw.FromAddr[WindowRec](addr)
         return (width: (*r).width.Load(atomic.Acquire), height: (*r).height.Load(atomic.Acquire))
@@ -68,12 +60,8 @@ export Surface.Size(&self): (width: int, height: int) {
 /// window. Never fails. O(1).
 export Surface.Close(self) {
     Surface(rec: addr) := self
-    if !WindowSupported() {
-        return
-    }
-    if addr == 0 {
-        return
-    }
+    if !WindowSupported() { return }
+    if addr == 0 { return }
     unsafe "addr points to a live WindowRec pinned by Surface's ref" {
         r := raw.FromAddr[WindowRec](addr)
         prev := (*r).alive_claims.FetchSub(1, atomic.AcqRel)

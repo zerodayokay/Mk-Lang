@@ -73,9 +73,7 @@ TapeTimed(io: Io): [16]i64 {
 
 // TapeLeft is a Remaining in nanoseconds, -1 for none.
 TapeLeft(r: ?core.Duration): i64 {
-    if d := r {
-        return d.Nanos()
-    }
+    if d := r { return d.Nanos() }
     return -1
 }
 
@@ -90,9 +88,7 @@ TapeTimedOk(o: [16]i64): bool {
 // TapeSame: a and b hold the same observations.
 TapeSame(a: [16]i64, b: [16]i64): bool {
     for i in 0..16 {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -311,9 +307,7 @@ TapeFs(a: &Arena, h: &Heap, io: Io, root: str): str from a {
             s = a.Fmt("{s} next={e}", (s, e)).Must()
             break
         }
-        if x.IsNone() {
-            break
-        }
+        if x.IsNone() { break }
         listed += 1
     }
     w.Close()
@@ -486,9 +480,7 @@ TapeNet(a: &Arena, io: Io): str from a {
             s = a.Fmt("{s} read={e}", (s, e)).Must()
             break
         }
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         got += n
     }
     d.Close()

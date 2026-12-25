@@ -57,16 +57,12 @@ export Dispatch[C](
     req: &Request,
     res: mut Response,
 ): Error!void *routes into a {
-    if HasDotSegment(req.path) {
-        fail Status(code: 400)
-    }
+    if HasDotSegment(req.path) { fail Status(code: 400) }
     var best := -1
     var exact := false
     var other := false
     for k in 0..routes.Len() {
-        if !Matches(routes[k].pattern, req.path) {
-            continue
-        }
+        if !Matches(routes[k].pattern, req.path) { continue }
         m := routes[k].method
         x := m == req.method
         if !x && !(req.method == "HEAD" && m == "GET") {
@@ -115,9 +111,7 @@ export Dispatch[C](
             v := try Unescape(a, path[j..qe])
             try ps.Push(Header(name: seg[1..seg.Len() - 1], value: v))
         }
-        if pe == pattern.Len() {
-            break
-        }
+        if pe == pattern.Len() { break }
         i = pe + 1
         j = qe + 1
     }
@@ -147,14 +141,10 @@ Specific(p: str, q: str): int {
         kp := SegKind(p[i..pe])
         kq := SegKind(q[j..qe])
         if kp != kq {
-            if kp < kq {
-                return 1
-            }
+            if kp < kq { return 1 }
             return -1
         }
-        if kp == 2 || pe == p.Len() || qe == q.Len() {
-            return 0
-        }
+        if kp == 2 || pe == p.Len() || qe == q.Len() { return 0 }
         i = pe + 1
         j = qe + 1
     }
@@ -202,9 +192,7 @@ AddSorted(ms: mut List[str], m: str into ms): OutOfMemory!void {
     for at < xs.Len() && xs[at] < m {
         at += 1
     }
-    if at < xs.Len() && xs[at] == m {
-        return
-    }
+    if at < xs.Len() && xs[at] == m { return }
     try ms.Insert(at, m)
 }
 
@@ -221,12 +209,8 @@ SegEnd(s: str, i: int): int {
 
 // SegKind is 0 for a literal segment, 1 for {name}, 2 for {name...}.
 SegKind(seg: str): int {
-    if seg.Len() < 2 || seg.Byte(0) != 0x7B || seg.Byte(seg.Len() - 1) != 0x7D {
-        return 0
-    }
-    if seg.EndsWith("...}") {
-        return 2
-    }
+    if seg.Len() < 2 || seg.Byte(0) != 0x7B || seg.Byte(seg.Len() - 1) != 0x7D { return 0 }
+    if seg.EndsWith("...}") { return 2 }
     return 1
 }
 
@@ -240,17 +224,11 @@ Matches(pattern: str, path: str): bool {
     for {
         pe := SegEnd(pattern, i)
         k := SegKind(pattern[i..pe])
-        if k == 2 {
-            return pe == pattern.Len()
-        }
-        if j > path.Len() {
-            return false
-        }
+        if k == 2 { return pe == pattern.Len() }
+        if j > path.Len() { return false }
         qe := SegEnd(path, j)
         if k == 1 {
-            if qe == j {
-                return false
-            }
+            if qe == j { return false }
         } else if !SegEq(pattern[i..pe], path[j..qe]) {
             return false
         }
@@ -276,9 +254,7 @@ SegEq(lit: str, seg: str): bool {
             c = Trunc[u8](HexVal(y[j]) * 16 + HexVal(y[j + 1]))
             j += 2
         }
-        if i >= x.Len() || x[i] != c {
-            return false
-        }
+        if i >= x.Len() || x[i] != c { return false }
         i += 1
     }
     return i == x.Len()
@@ -297,9 +273,7 @@ Unescape(a: &Arena, s: str): Error!str from a {
             pct += 1
         }
     }
-    if pct == 0 {
-        return try a.Dup(s)
-    }
+    if pct == 0 { return try a.Dup(s) }
     out := try a.Slice[u8](b.Len() - 2 * pct)
     var i := 0
     var o := 0
@@ -325,9 +299,7 @@ HasDotSegment(path: str): bool {
     for i <= path.Len() {
         e := SegEnd(path, i)
         seg := path[i..e]
-        if SegEq(".", seg) || SegEq("..", seg) {
-            return true
-        }
+        if SegEq(".", seg) || SegEq("..", seg) { return true }
         i = e + 1
     }
     return false

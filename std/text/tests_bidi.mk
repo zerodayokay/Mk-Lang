@@ -22,9 +22,7 @@ Tb2Split(a: &Arena, s: str, dir: Direction): OutOfMemory!bool {
         if prev >= 0 {
             alone := try BidiLevels(a, s[prev..q], dir)
             for p in prev..q {
-                if whole.At(p) != alone.At(p - prev) {
-                    return false
-                }
+                if whole.At(p) != alone.At(p - prev) { return false }
             }
         }
         prev = q

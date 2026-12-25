@@ -52,9 +52,7 @@ SwStatus(io: Io, c: &net.Stream): int {
     var n := 0
     for n < 12 {
         k := c.Read(io, mut b[n..16]) else return 0
-        if k == 0 {
-            return 0
-        }
+        if k == 0 { return 0 }
         n += k
     }
     return int(b[9] - 48) * 100 + int(b[10] - 48) * 10 + int(b[11] - 48)
@@ -163,9 +161,7 @@ SwCountAdd(c: &SwCount, d: int) {
     now := c.live.Add(i64(d)) + i64(d)
     for {
         p := c.peak.Load()
-        if now <= p || c.peak.Cas(p, now) {
-            return
-        }
+        if now <= p || c.peak.Cas(p, now) { return }
     }
 }
 
@@ -404,9 +400,7 @@ SwServerEphemeralSim(io: Io, h: &Heap): bool {
     defer srv.Close()
     addr := srv.Addr()
     p := srv.Port()
-    if p <= 0 || int(addr.port) != p || addr.ip[0] != 127 || addr.ip[3] != 1 {
-        return false
-    }
+    if p <= 0 || int(addr.port) != p || addr.ip[0] != 127 || addr.ip[3] != 1 { return false }
     app := SwApp(n: 0)
     var ok := false
     scope sc := io.Scope() {
@@ -491,35 +485,25 @@ SwBigClient(io: Io, a: &Arena, port: str, n: int): bool {
     for i in 0..n {
         body[i] = Trunc[u8](i % 251)
     }
-    if !CtSend(io, &c, head) {
-        return false
-    }
+    if !CtSend(io, &c, head) { return false }
     c.WriteAll(io, body[..]) else return false
     want := a.Fmt("Content-Length: {n}\r\n", (n)) else return false
     var got := a.Slice[u8](n + 4096) else return false
     var k := 0
     var hend := -1
     for hend < 0 || k < hend + n {
-        if k == got.Len() {
-            return false
-        }
+        if k == got.Len() { return false }
         r := c.Read(io, mut got[k..got.Len()]) else return false
-        if r == 0 {
-            return false
-        }
+        if r == 0 { return false }
         k += r
         if hend < 0 {
             hend = CtHeadEnd(got[0..k])
         }
     }
     hs := str.From(got[0..hend]) else return false
-    if k != hend + n || hs.Find(want).IsNone() {
-        return false
-    }
+    if k != hend + n || hs.Find(want).IsNone() { return false }
     for i in 0..n {
-        if got[hend + i] != body[i] {
-            return false
-        }
+        if got[hend + i] != body[i] { return false }
     }
     return true
 }

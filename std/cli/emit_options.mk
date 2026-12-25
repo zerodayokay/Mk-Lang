@@ -75,11 +75,7 @@ Assign(g: mut Gen, k: Kind, r: &Option, dst: Code, value: Code, bad: Code): Code
 // Repeating the same field is allowed, even through another spelling.
 GroupSlot(rules: []Option, group: str): int {
     for i, r in rules {
-        if name := r.group {
-            if name == group {
-                return i
-            }
-        }
+        if name := r.group, name == group { return i }
     }
     return -1
 }

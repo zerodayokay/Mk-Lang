@@ -309,21 +309,11 @@ TsSortBy[T: TsElem](s: mut []T, h: &Alloc, way: int, rel: int): OutOfMemory!void
 // sawtooth of period 7, 6 organ pipe. Every key is below kmax for the n a
 // type is run at.
 TsKeyAt(pat: int, i: int, n: int, s: mut u64, kmax: int): int {
-    if pat == 0 {
-        return i
-    }
-    if pat == 1 {
-        return n - i
-    }
-    if pat == 2 {
-        return 7
-    }
-    if pat == 5 {
-        return i % 7
-    }
-    if pat == 6 {
-        return if i < n - i { i } else { n - i }
-    }
+    if pat == 0 { return i }
+    if pat == 1 { return n - i }
+    if pat == 2 { return 7 }
+    if pat == 5 { return i % 7 }
+    if pat == 6 { return if i < n - i { i } else { n - i } }
     r := TlNext(s)
     return if pat == 3 { r % 4 } else { r % kmax }
 }
@@ -427,17 +417,21 @@ test "the element types under test are 1, 2, 4, 8, 9, 16 and 40 bytes, so each r
 
 test "every sort of 1- to 8-byte elements at every length to 200, under an order and under none, is a permutation that touches nothing outside" (sys: &System) {
     h := sys.heap.Alloc()
-    try TsAll(sys.arena, h, try sys.arena.Slice[u8](5_008), false, 248)
-    try TsAll(sys.arena, h, try sys.arena.Slice[u16](5_008), false, 256)
-    try TsAll(sys.arena, h, try sys.arena.Slice[u32](5_008), true, 65_536)
-    try TsAll(sys.arena, h, try sys.arena.Slice[u64](5_008), true, 0x7FFF_FFFF)
+    try {
+        TsAll(sys.arena, h, try sys.arena.Slice[u8](5_008), false, 248)
+        TsAll(sys.arena, h, try sys.arena.Slice[u16](5_008), false, 256)
+        TsAll(sys.arena, h, try sys.arena.Slice[u32](5_008), true, 65_536)
+        TsAll(sys.arena, h, try sys.arena.Slice[u64](5_008), true, 0x7FFF_FFFF)
+    }
 }
 
 test "every sort of 9-, 16- and 40-byte elements at every length to 5,000, under an order and under none, is a permutation that touches nothing outside" (sys: &System) {
     h := sys.heap.Alloc()
-    try TsAll(sys.arena, h, try sys.arena.Slice[TsB9](5_008), true, 65_536)
-    try TsAll(sys.arena, h, try sys.arena.Slice[TsP16](5_008), true, 0x7FFF_FFFF_FFFF)
-    try TsAll(sys.arena, h, try sys.arena.Slice[TsP40](5_008), true, 0x7FFF_FFFF_FFFF)
+    try {
+        TsAll(sys.arena, h, try sys.arena.Slice[TsB9](5_008), true, 65_536)
+        TsAll(sys.arena, h, try sys.arena.Slice[TsP16](5_008), true, 0x7FFF_FFFF_FFFF)
+        TsAll(sys.arena, h, try sys.arena.Slice[TsP40](5_008), true, 0x7FFF_FFFF_FFFF)
+    }
 }
 
 // TsA16 is 16 bytes aligned to 16, over the stack scratch/cache's 8, so
@@ -539,9 +533,11 @@ test "every sort of elements the stack cache holds one of or none of (aligned to
     Assert(SizeOf[TsP4096]() == 4_096 && BlkCacheCap[TsP4096]() == 1)
     Assert(SizeOf[TsBig]() == 4_104 && BlkCacheCap[TsBig]() == 0)
     Assert(BlkCacheCap[u8]() == 4_096 && BlkCacheCap[TsB9]() == 455 && BlkCacheCap[TsP40]() == 102)
-    try TsAll(sys.arena, h, try sys.arena.Slice[TsA16](5_008), true, 0x7FFF_FFFF_FFFF)
-    try TsAll(sys.arena, h, try sys.arena.Slice[TsP4096](208), false, 0x7FFF_FFFF_FFFF)
-    try TsAll(sys.arena, h, try sys.arena.Slice[TsBig](208), false, 0x7FFF_FFFF_FFFF)
+    try {
+        TsAll(sys.arena, h, try sys.arena.Slice[TsA16](5_008), true, 0x7FFF_FFFF_FFFF)
+        TsAll(sys.arena, h, try sys.arena.Slice[TsP4096](208), false, 0x7FFF_FFFF_FFFF)
+        TsAll(sys.arena, h, try sys.arena.Slice[TsBig](208), false, 0x7FFF_FFFF_FFFF)
+    }
 }
 
 // TsDeep recurses depth times with 128 bytes of locals and the 512 of xs
@@ -553,9 +549,7 @@ TsDeep(depth: int, done: &raw.Atomic[i64]): u64 {
     for i in 0..16 {
         pad[i] = Cast[u64](depth * 131 + i)
     }
-    if depth > 0 {
-        return TsDeep(depth - 1, done) +% pad[depth % 16]
-    }
+    if depth > 0 { return TsDeep(depth - 1, done) +% pad[depth % 16] }
     var xs: [64]u64 = [0; 64]
     var s: u64 = 3
     for i in 0..64 {
@@ -607,9 +601,7 @@ linear view struct TsOwn8 {
 
 TsOwn8New(a: &Alloc, id: int): OutOfMemory!TsOwn8 {
     p := GrowSlots(a, Dangling[int](), 0, 0, 1, false)
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     SlotWrite(p, 0, id)
     return TsOwn8(p)
 }

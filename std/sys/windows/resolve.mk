@@ -150,9 +150,7 @@ ResolveDoneWith(err: u32, o: *u8, post: fn(*u8)) {
                 // Edge: SC; the canceller's Cas from cancelling fails after
                 // this one and it posts (it then reads the error stored
                 // above, ordered before this Cas).
-                if (*st).Cas(ResolveCancelling, ResolveDoneCancelling) {
-                    return
-                }
+                if (*st).Cas(ResolveCancelling, ResolveDoneCancelling) { return }
             } else {
                 // Idle, ended or done: no lookup is pending (never reached:
                 // one routine call per pending lookup).
@@ -208,9 +206,7 @@ ResolveCancelWith(o: *u8, cancel: fn(*u8), post: fn(*u8)) {
         // Edge: the Cas from armed is the one exit of the armed state: the
         // cancel and the routine race for it, and the loser leaves the request
         // to the winner.
-        if !(*st).Cas(ProcArmed, ResolveCancelling) {
-            return
-        }
+        if !(*st).Cas(ProcArmed, ResolveCancelling) { return }
         cancel(raw.Offset(o, OsResolveCancel))
     }
     ResolveCancelTail(o, post)
@@ -224,9 +220,7 @@ ResolveCancelTail(o: *u8, post: fn(*u8)) {
     st := ProcState(o)
     unsafe "o is the os area of a lookup whose word is cancelling: the routine does not post" {
         // Edge: SC; against the routine's Cas from cancelling: one wins.
-        if (*st).Cas(ResolveCancelling, ResolveCancelIssued) {
-            return
-        }
+        if (*st).Cas(ResolveCancelling, ResolveCancelIssued) { return }
         // Edge: SC; the routine's Cas to done follows its error store.
         if (*st).Cas(ResolveDoneCancelling, ProcEnded) {
             post(o)
@@ -296,9 +290,7 @@ ResolveFinish(op: *Op, o: *u8) {
 export ResolveProbe(): u32 {
     unsafe "a page of this process; the probe thread reads it until it sets done" {
         pg := Reserve(4096, 4096)
-        if raw.IsNull(pg) {
-            return 4
-        }
+        if raw.IsNull(pg) { return 4 }
         if !Commit(pg, 4096) {
             Release(pg, 4096)
             return 4
@@ -372,9 +364,7 @@ ProbePost(o: *u8) {
 // ProbePage is a fresh committed page, or null.
 ProbePage(): *u8 {
     pg := Reserve(4096, 4096)
-    if raw.IsNull(pg) {
-        return pg
-    }
+    if raw.IsNull(pg) { return pg }
     if !Commit(pg, 4096) {
         Release(pg, 4096)
         return raw.Null[u8]()
@@ -392,9 +382,7 @@ ProbePage(): *u8 {
 /// Tests only. Allocates nothing that outlives the call.
 export ResolveCancelProbe(): u32 {
     pg := ProbePage()
-    if raw.IsNull(pg) {
-        return 4
-    }
+    if raw.IsNull(pg) { return 4 }
     unsafe "a page of this process, used by this thread only" {
         st := ProcState(pg)
         // Edge: SC; one thread, so any order holds.
@@ -427,12 +415,8 @@ ProbeSpin(w: *raw.Atomic[u32], want: u32, stop: *raw.Atomic[u32]): bool {
         var k := 0
         for {
             // Edge: SC; each wait reads the other thread's last store.
-            if (*w).Load() == want {
-                return true
-            }
-            if (*stop).Load() >= 0xFFFF_FF00 {
-                return false
-            }
+            if (*w).Load() == want { return true }
+            if (*stop).Load() >= 0xFFFF_FF00 { return false }
             k += 1
             if k % 256 == 0 {
                 ThreadYield()
@@ -467,9 +451,7 @@ ProbeDelay(w: *raw.Atomic[u32], n: int) {
 /// Tests only. O(rounds); allocates nothing that outlives the call.
 export ResolveRaceProbe(rounds: int): u32 {
     pg := ProbePage()
-    if raw.IsNull(pg) {
-        return 4
-    }
+    if raw.IsNull(pg) { return 4 }
     st := ProcState(pg)
     gw := ProbeWord(pg, ProbeGo)
     dw := ProbeWord(pg, ProbeDone)
@@ -517,9 +499,7 @@ export ResolveRaceProbe(rounds: int): u32 {
         (*gw).Store(0xFFFF_FFFF)
         t1 := Now()
         for (*dw).Load() != 0xFFFF_FFFF {
-            if Now() - t1 > 10_000_000_000 {
-                return 5
-            }
+            if Now() - t1 > 10_000_000_000 { return 5 }
             ThreadYield()
         }
         Release(pg, 4096)

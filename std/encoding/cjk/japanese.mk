@@ -15,41 +15,27 @@
 // bytes 0xA1 to 0xFE through index jis0208.
 EucJpDecode(b: []u8, i: int, last: bool, s: u8): Unit {
     x := b[i]
-    if x < 0x80 {
-        return One(1, u32(x), s)
-    }
-    if x != 0x8E && x != 0x8F && (x < 0xA1 || x == 0xFF) {
-        return One(1, Bad, s)
-    }
+    if x < 0x80 { return One(1, u32(x), s) }
+    if x != 0x8E && x != 0x8F && (x < 0xA1 || x == 0xFF) { return One(1, Bad, s) }
     rem := b.Len() - i
-    if rem < 2 {
-        return Short(rem, last, s)
-    }
+    if rem < 2 { return Short(rem, last, s) }
     y := b[i + 1]
-    if x == 0x8E && y >= 0xA1 && y <= 0xDF {
-        return One(2, 0xFF61 - 0xA1 + u32(y), s)
-    }
+    if x == 0x8E && y >= 0xA1 && y <= 0xDF { return One(2, 0xFF61 - 0xA1 + u32(y), s) }
     if x == 0x8F && y >= 0xA1 && y <= 0xFE {
-        if rem < 3 {
-            return Short(rem, last, s)
-        }
+        if rem < 3 { return Short(rem, last, s) }
         z := b[i + 2]
         var cp: u32 = 0
         if z >= 0xA1 && z <= 0xFE {
             cp = Dec2(Jis0212Dec, (int(y) - 0xA1) * 94 + int(z) - 0xA1)
         }
-        if cp != 0 {
-            return One(3, cp, s)
-        }
+        if cp != 0 { return One(3, cp, s) }
         return One(if z < 0x80 { 2 } else { 3 }, Bad, s)
     }
     var cp: u32 = 0
     if x >= 0xA1 && x <= 0xFE && y >= 0xA1 && y <= 0xFE {
         cp = Dec2(Jis0208Dec, (int(x) - 0xA1) * 94 + int(y) - 0xA1)
     }
-    if cp != 0 {
-        return One(2, cp, s)
-    }
+    if cp != 0 { return One(2, cp, s) }
     return Restore(y, s)
 }
 
@@ -57,25 +43,13 @@ EucJpDecode(b: []u8, i: int, last: bool, s: u8): Unit {
 // 0x5C and 0x7E, halfwidth katakana after 0x8E, and index jis0208's index
 // pointer, with U+2212 as U+FF0D.
 EucJpEncode(c: u32, s: u8, out: mut []u8): Encoded {
-    if c == None {
-        return (n: 0, state: s)
-    }
-    if c < 0x80 {
-        return Put1(out, c, s)
-    }
-    if c == 0xA5 {
-        return Put1(out, 0x5C, s)
-    }
-    if c == 0x203E {
-        return Put1(out, 0x7E, s)
-    }
-    if c >= 0xFF61 && c <= 0xFF9F {
-        return Put2(out, 0x8E, c - 0xFF61 + 0xA1, s)
-    }
+    if c == None { return (n: 0, state: s) }
+    if c < 0x80 { return Put1(out, c, s) }
+    if c == 0xA5 { return Put1(out, 0x5C, s) }
+    if c == 0x203E { return Put1(out, 0x7E, s) }
+    if c >= 0xFF61 && c <= 0xFF9F { return Put2(out, 0x8E, c - 0xFF61 + 0xA1, s) }
     p := Find(Jis0208Enc, if c == 0x2212 { 0xFF0D } else { c })
-    if p < 0 {
-        return NoBytes(s)
-    }
+    if p < 0 { return NoBytes(s) }
     return Put2(out, Trunc[u32](p / 94 + 0xA1), Trunc[u32](p % 94 + 0xA1), s)
 }
 
@@ -99,13 +73,9 @@ Iso2022JpDecode(b: []u8, i: int, last: bool, s: u8): Unit {
     x := b[i]
     rem := b.Len() - i
     if x == 0x1B {
-        if rem < 2 {
-            return Short(rem, last, mode)
-        }
+        if rem < 2 { return Short(rem, last, mode) }
         y := b[i + 1]
-        if y != 0x24 && y != 0x28 {
-            return One(1, Bad, mode)
-        }
+        if y != 0x24 && y != 0x28 { return One(1, Bad, mode) }
         if rem < 3 {
             // At the end the standard restores the 0x24 or 0x28 alone.
             return if last { One(1, Bad, mode) } else { One(0, Bad, s) }
@@ -121,42 +91,28 @@ Iso2022JpDecode(b: []u8, i: int, last: bool, s: u8): Unit {
         } else if y == 0x24 && (z == 0x40 || z == 0x42) {
             to = JpLead
         }
-        if to == 255 {
-            return One(1, Bad, mode)
-        }
+        if to == 255 { return One(1, Bad, mode) }
         return One(3, if s & JpOutput != 0 { Bad } else { None }, to | JpOutput)
     }
     if mode == JpLead {
-        if x < 0x21 || x > 0x7E {
-            return One(1, Bad, mode)
-        }
-        if rem < 2 {
-            return Short(rem, last, mode)
-        }
+        if x < 0x21 || x > 0x7E { return One(1, Bad, mode) }
+        if rem < 2 { return Short(rem, last, mode) }
         y := b[i + 1]
         if y == 0x1B {
             // The trail byte opens an escape: the lead is malformed and the
             // escape is read next.
             return One(1, Bad, mode)
         }
-        if y < 0x21 || y > 0x7E {
-            return One(2, Bad, mode)
-        }
+        if y < 0x21 || y > 0x7E { return One(2, Bad, mode) }
         cp := Dec2(Jis0208Dec, (int(x) - 0x21) * 94 + int(y) - 0x21)
         return One(2, if cp == 0 { Bad } else { cp }, mode)
     }
     if mode == JpKatakana {
         return One(1, if x >= 0x21 && x <= 0x5F { 0xFF61 - 0x21 + u32(x) } else { Bad }, mode)
     }
-    if x >= 0x80 || x == 0x0E || x == 0x0F {
-        return One(1, Bad, mode)
-    }
-    if mode == JpRoman && x == 0x5C {
-        return One(1, 0xA5, mode)
-    }
-    if mode == JpRoman && x == 0x7E {
-        return One(1, 0x203E, mode)
-    }
+    if x >= 0x80 || x == 0x0E || x == 0x0F { return One(1, Bad, mode) }
+    if mode == JpRoman && x == 0x5C { return One(1, 0xA5, mode) }
+    if mode == JpRoman && x == 0x7E { return One(1, 0x203E, mode) }
     return One(1, u32(x), mode)
 }
 
@@ -197,15 +153,11 @@ Iso2022JpEncode(c: u32, s: u8, out: mut []u8): Encoded {
         // the same error.
         return NoBytes(s)
     }
-    if s == JpEncAscii && c < 0x80 {
-        return Put1(out, c, s)
-    }
+    if s == JpEncAscii && c < 0x80 { return Put1(out, c, s) }
     if s == JpEncRoman && ((c < 0x80 && c != 0x5C && c != 0x7E) || c == 0xA5 || c == 0x203E) {
         return Put1(out, if c == 0xA5 { 0x5C } else if c == 0x203E { 0x7E } else { c }, s)
     }
-    if c < 0x80 {
-        return JpEscape(out, 0x28, 0x42, c, 0, false, JpEncAscii)
-    }
+    if c < 0x80 { return JpEscape(out, 0x28, 0x42, c, 0, false, JpEncAscii) }
     if c == 0xA5 || c == 0x203E {
         return JpEscape(out, 0x28, 0x4A, if c == 0xA5 { 0x5C } else { 0x7E }, 0, false, JpEncRoman)
     }
@@ -214,14 +166,10 @@ Iso2022JpEncode(c: u32, s: u8, out: mut []u8): Encoded {
         k = u32(Katakana[int(k - 0xFF61)])
     }
     p := Find(Jis0208Enc, k)
-    if p < 0 {
-        return NoBytes(s)
-    }
+    if p < 0 { return NoBytes(s) }
     lead := Trunc[u32](p / 94 + 0x21)
     trail := Trunc[u32](p % 94 + 0x21)
-    if s != JpEncJis {
-        return JpEscape(out, 0x24, 0x42, lead, trail, true, JpEncJis)
-    }
+    if s != JpEncJis { return JpEscape(out, 0x24, 0x42, lead, trail, true, JpEncJis) }
     return Put2(out, lead, trail, s)
 }
 
@@ -230,19 +178,11 @@ Iso2022JpEncode(c: u32, s: u8, out: mut []u8): Encoded {
 // jis0208, pointers 8836 to 10715 onto U+E000 to U+E757 (EUDC).
 ShiftJisDecode(b: []u8, i: int, last: bool, s: u8): Unit {
     x := b[i]
-    if x <= 0x80 {
-        return One(1, u32(x), s)
-    }
-    if x >= 0xA1 && x <= 0xDF {
-        return One(1, 0xFF61 - 0xA1 + u32(x), s)
-    }
-    if x == 0xA0 || x > 0xFC {
-        return One(1, Bad, s)
-    }
+    if x <= 0x80 { return One(1, u32(x), s) }
+    if x >= 0xA1 && x <= 0xDF { return One(1, 0xFF61 - 0xA1 + u32(x), s) }
+    if x == 0xA0 || x > 0xFC { return One(1, Bad, s) }
     rem := b.Len() - i
-    if rem < 2 {
-        return Short(rem, last, s)
-    }
+    if rem < 2 { return Short(rem, last, s) }
     y := b[i + 1]
     var p := -1
     off := if y < 0x7F { 0x40 } else { 0x41 }
@@ -250,13 +190,9 @@ ShiftJisDecode(b: []u8, i: int, last: bool, s: u8): Unit {
     if (y >= 0x40 && y <= 0x7E) || (y >= 0x80 && y <= 0xFC) {
         p = (int(x) - loff) * 188 + int(y) - off
     }
-    if p >= 8836 && p <= 10715 {
-        return One(2, Trunc[u32](0xE000 - 8836 + p), s)
-    }
+    if p >= 8836 && p <= 10715 { return One(2, Trunc[u32](0xE000 - 8836 + p), s) }
     cp := Dec2(Jis0208Dec, p)
-    if cp != 0 {
-        return One(2, cp, s)
-    }
+    if cp != 0 { return One(2, cp, s) }
     return Restore(y, s)
 }
 
@@ -264,32 +200,18 @@ ShiftJisDecode(b: []u8, i: int, last: bool, s: u8): Unit {
 // and U+203E as 0x5C and 0x7E, halfwidth katakana as one byte, and index
 // Shift_JIS pointer, with U+2212 as U+FF0D.
 ShiftJisEncode(c: u32, s: u8, out: mut []u8): Encoded {
-    if c == None {
-        return (n: 0, state: s)
-    }
-    if c <= 0x80 {
-        return Put1(out, c, s)
-    }
-    if c == 0xA5 {
-        return Put1(out, 0x5C, s)
-    }
-    if c == 0x203E {
-        return Put1(out, 0x7E, s)
-    }
-    if c >= 0xFF61 && c <= 0xFF9F {
-        return Put1(out, c - 0xFF61 + 0xA1, s)
-    }
+    if c == None { return (n: 0, state: s) }
+    if c <= 0x80 { return Put1(out, c, s) }
+    if c == 0xA5 { return Put1(out, 0x5C, s) }
+    if c == 0x203E { return Put1(out, 0x7E, s) }
+    if c >= 0xFF61 && c <= 0xFF9F { return Put1(out, c - 0xFF61 + 0xA1, s) }
     k := if c == 0x2212 { 0xFF0D } else { c }
     var p := Find(SjisEnc, k)
-    if p == 0xFFFF {
-        return NoBytes(s)
-    }
+    if p == 0xFFFF { return NoBytes(s) }
     if p < 0 {
         p = Find(Jis0208Enc, k)
     }
-    if p < 0 {
-        return NoBytes(s)
-    }
+    if p < 0 { return NoBytes(s) }
     lead := p / 188
     loff := if lead < 0x1F { 0x81 } else { 0xC1 }
     trail := p % 188

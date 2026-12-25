@@ -42,9 +42,7 @@ OrHex(out: mut [1024]u8, b: []u8): str from out {
 test "RT8-Oracle-Wtf8 names listed as WTF-8 reopen: stat, a directory opened inside its parent, a file removed by its listed name (MK_RT8_WTF8, set by TestRt_Wtf8Names)" (sys: &System) {
     io := sys.io
     dir := sys.Env("MK_RT8_WTF8") else { "" }
-    if dir.Len() == 0 || dir.Len() > 400 {
-        return
-    }
+    if dir.Len() == 0 || dir.Len() > 400 { return }
     o := rt.DirOpenAt(io, 0, dir.AsBytes())
     Assert(o.err == core.SysErr.None)
     d := Trunc[uint](o.value)
@@ -53,9 +51,7 @@ test "RT8-Oracle-Wtf8 names listed as WTF-8 reopen: stat, a directory opened ins
     for {
         r := NativeReadDir(io, d, mut name, mut st)
         Assert(r.err == core.SysErr.None)
-        if r.value == 0 {
-            break
-        }
+        if r.value == 0 { break }
         nm := name[0..Trunc[int](r.value)]
         var hb: [1024]u8 = [0; 1024]
         h := OrHex(mut hb, nm)
@@ -86,9 +82,7 @@ test "RT8-Oracle-Wtf8 names listed as WTF-8 reopen: stat, a directory opened ins
             for {
                 q := NativeReadDir(io, ch, mut inner, mut ist)
                 Assert(q.err == core.SysErr.None)
-                if q.value == 0 {
-                    break
-                }
+                if q.value == 0 { break }
                 var ib: [1024]u8 = [0; 1024]
                 ih := OrHex(mut ib, inner[0..Trunc[int](q.value)])
                 sys.PrintErr("I {h} {ih}\n", (h, ih)) else {}
@@ -113,9 +107,7 @@ test "RT8-Oracle-Wtf8 names listed as WTF-8 reopen: stat, a directory opened ins
 test "RT8-Oracle-Calls StatEx, ReadLink, Cwd, Absolute and SetModified print what Go's os and filepath check (MK_RT8_ORACLE, set by TestRt_CallOracle)" (sys: &System) {
     io := sys.io
     dir := sys.Env("MK_RT8_ORACLE") else { "" }
-    if dir.Len() == 0 || dir.Len() > 400 {
-        return
-    }
+    if dir.Len() == 0 || dir.Len() > 400 { return }
     // g is SetModified's, checked by its T line after the set.
     var names: [5]str = ["f", "ro", "d", "l", "missing"]
     for name in names[..] {
@@ -163,9 +155,7 @@ OrI32(b: []u8, at: int): i64 {
 test "RT8-Oracle-Zone TimeZone's biases and DST months print what Go's time.Local checks (MK_RT8_ZONE, set by TestRt_ZoneOracle)" (sys: &System) {
     io := sys.io
     year := sys.Env("MK_RT8_ZONE") else { "" }
-    if year.Len() != 4 || Target.os != Os.Windows {
-        return
-    }
+    if year.Len() != 4 || Target.os != Os.Windows { return }
     var y: i64 = 0
     for c in year.AsBytes() {
         y = y * 10 + i64(c - 48)
@@ -188,9 +178,7 @@ test "RT8-Oracle-Zone TimeZone's biases and DST months print what Go's time.Loca
 test "RT8-Oracle-Env an extended environment's child sees what Go's os/exec gives (MK_RT8_ENVORACLE, set by TestRt_EnvOracle)" (sys: &System) {
     io := sys.io
     on := sys.Env("MK_RT8_ENVORACLE") else { "" }
-    if on.Len() == 0 {
-        return
-    }
+    if on.Len() == 0 { return }
     // The same list TestRt_EnvOracle (std/rt_oracle_test.go) appends to
     // the block's own environment for os/exec: a new name, an override of
     // PATH in another case on Windows, an empty value, and a name given
@@ -210,9 +198,7 @@ test "RT8-Oracle-Env an extended environment's child sees what Go's os/exec give
     for {
         q := NativeRead(io, s.pipes[1], mut chunk, -1)
         Assert(q.err == core.SysErr.None)
-        if q.value == 0 {
-            break
-        }
+        if q.value == 0 { break }
         var hb: [1024]u8 = [0; 1024]
         hx := OrHex(mut hb, chunk[0..Trunc[int](q.value)])
         sys.PrintErr("E {hx}\n", (hx)) else {}
@@ -225,9 +211,7 @@ test "RT8-Oracle-Env an extended environment's child sees what Go's os/exec give
 test "RT8-Oracle-ReadLink ReadLink answers a link's substitute name, never its print name: a junction with a decoy print name, absolute and relative symbolic links (MK_RT8_READLINK, set by TestRt_ReadLinkSubstitute)" (sys: &System) {
     io := sys.io
     dir := sys.Env("MK_RT8_READLINK") else { "" }
-    if dir.Len() == 0 || dir.Len() > 400 {
-        return
-    }
+    if dir.Len() == 0 || dir.Len() > 400 { return }
     var names: [3]str = ["j", "abs", "rel"]
     for name in names[..] {
         var b: [512]u8 = [0; 512]

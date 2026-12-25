@@ -69,9 +69,7 @@ NgServe(
     var got := 0
     for got < 4 {
         k := c.Read(io, mut buf[got..]) else break
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         got += k
     }
     if got == 4 {
@@ -164,9 +162,7 @@ NgClient(
     var got := 0
     for got < 4 {
         k := c.Read(io, mut back[got..]) else break
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         got += k
     }
     *echoed = got == 4 && NgSame(&back, "ping")
@@ -245,9 +241,7 @@ NgCount(io: Io, l: &net.Listener, got: mut int) {
     var buf: [512]u8 = [0; 512]
     for {
         k := st.Read(io, mut buf) else break
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         *got += k
     }
     st.Close()

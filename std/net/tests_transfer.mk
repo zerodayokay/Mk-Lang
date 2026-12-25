@@ -242,9 +242,7 @@ TrDialAndVerify(io: Io, addr: str, want: []u8, ok: &raw.Atomic[int]) {
         rem := want.Len() - got
         ask := if rem > 8192 { 8192 } else { rem }
         n := cli.Read(io, mut buf[0..ask]) else return
-        if n <= 0 || !TrBytesEq(buf[0..n], want[got..got + n]) {
-            return
-        }
+        if n <= 0 || !TrBytesEq(buf[0..n], want[got..got + n]) { return }
         got += n
     }
     ok.Store(1)
@@ -371,9 +369,7 @@ TrDialReadAndReset(io: Io, addr: str, read_bytes: int, done: &raw.Atomic[int]) {
     var got := 0
     for got < read_bytes {
         n := s.Read(io, mut buf) else break
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         got += n
     }
     // Closing with unread data in the receive queue triggers peer reset/EPIPE.

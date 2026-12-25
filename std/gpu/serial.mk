@@ -25,9 +25,7 @@ SerialTracker.New(): SerialTracker {
 }
 
 SerialTracker.LastSubmitted(&self): u64 {
-    if self.next <= 1 {
-        return 0
-    }
+    if self.next <= 1 { return 0 }
     return self.next - 1
 }
 
@@ -45,9 +43,7 @@ SerialTracker.Complete(mut self, s: u64) {
 
 SerialTracker.ClampWait(&self, target: u64): u64 {
     last := self.LastSubmitted()
-    if target > last {
-        return last
-    }
+    if target > last { return last }
     return target
 }
 
@@ -88,9 +84,7 @@ DeferredQueue.Push(mut self, a: &Alloc, item: DeferredItem): OutOfMemory!void {
     var i := self.heap.Len() - 1
     for i > 0 {
         p := (i - 1) / 2
-        if self.heap[p].serial <= self.heap[i].serial {
-            break
-        }
+        if self.heap[p].serial <= self.heap[i].serial { break }
         tmp := self.heap[p]
         self.heap[p] = self.heap[i]
         self.heap[i] = tmp
@@ -99,9 +93,7 @@ DeferredQueue.Push(mut self, a: &Alloc, item: DeferredItem): OutOfMemory!void {
 }
 
 DeferredQueue.PopReady(mut self, completed: u64): ?DeferredItem {
-    if self.heap.Len() == 0 || self.heap[0].serial > completed {
-        return none
-    }
+    if self.heap.Len() == 0 || self.heap[0].serial > completed { return none }
     top := self.heap[0]
     last := self.heap.Pop().Must()
     n := self.heap.Len()
@@ -110,17 +102,13 @@ DeferredQueue.PopReady(mut self, completed: u64): ?DeferredItem {
         var i := 0
         for {
             l := i * 2 + 1
-            if l >= n {
-                break
-            }
+            if l >= n { break }
             var m := l
             r := l + 1
             if r < n && self.heap[r].serial < self.heap[l].serial {
                 m = r
             }
-            if self.heap[i].serial <= self.heap[m].serial {
-                break
-            }
+            if self.heap[i].serial <= self.heap[m].serial { break }
             tmp := self.heap[i]
             self.heap[i] = self.heap[m]
             self.heap[m] = tmp
@@ -152,9 +140,7 @@ ChunkPool.New(a: &Alloc): ChunkPool {
 }
 
 ChunkPool.AllocChunk(mut self, a: &Alloc into self): OutOfMemory!int {
-    if self.free_ids.Len() > 0 {
-        return self.free_ids.Pop().Must()
-    }
+    if self.free_ids.Len() > 0 { return self.free_ids.Pop().Must() }
     b := try Box[StreamChunk].New(a, Zero[StreamChunk]())
     idx := self.chunks.Len()
     self.chunks.Push(a, b) else e {

@@ -26,9 +26,7 @@ const SevError: u8 = 2
 const MaxStoredMsgs: int = 256
 
 EnableDebugLayer(io: Io, strict: bool): Error!bool {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
+    if Target.os != Os.Windows { fail Unsupported }
     if !dl.Present(io, d3d12.D3D12GetDebugInterface) {
         if strict {
             fail DxFail(kind: ErrKind.MissingDebugLayer, code: 0, call: CallCreateDevice, at: -1)
@@ -59,9 +57,7 @@ SetupInfoQueue(dev: *d3d12.ID3D12Device, mode: u8): *d3d12.ID3D12InfoQueue {
     var iq_ptr: *void = raw.Null[void]()
     unsafe "QueryInterface for ID3D12InfoQueue on live ID3D12Device" {
         hr := (*dev).QueryInterface(raw.Of(&d3d12.IidID3D12InfoQueue), raw.OfMut(mut iq_ptr))
-        if hr < 0 || raw.IsNull(iq_ptr) {
-            return raw.Null[d3d12.ID3D12InfoQueue]()
-        }
+        if hr < 0 || raw.IsNull(iq_ptr) { return raw.Null[d3d12.ID3D12InfoQueue]() }
         iq := raw.PtrCast[void, d3d12.ID3D12InfoQueue](iq_ptr)
         _ = (*iq).SetBreakOnSeverity(d3d12.D3d12MessageSeverityCorruption, 0)
         _ = (*iq).SetBreakOnSeverity(d3d12.D3d12MessageSeverityError, 0)
@@ -86,26 +82,20 @@ MapD3dSeverity(s: d3d12.D3d12MessageSeverity): u8 {
     if s == d3d12.D3d12MessageSeverityCorruption || s == d3d12.D3d12MessageSeverityError {
         return SevError
     }
-    if s == d3d12.D3d12MessageSeverityWarning {
-        return SevWarning
-    }
+    if s == d3d12.D3d12MessageSeverityWarning { return SevWarning }
     return SevInfo
 }
 
 /// Drains ID3D12InfoQueue into device messages; returns true when a failing
 /// message (error in Validate/Strict, or warning in Strict) was recorded.
 export Device.DrainInfoQueue(mut self): bool {
-    if Target.os != Os.Windows || raw.IsNull(self.info_queue) {
-        return false
-    }
+    if Target.os != Os.Windows || raw.IsNull(self.info_queue) { return false }
     iq := self.info_queue
     var count: windows.Uint64 = 0
     unsafe "info_queue is a live ID3D12InfoQueue" {
         count = (*iq).GetNumStoredMessages()
     }
-    if count == 0 {
-        return false
-    }
+    if count == 0 { return false }
     a := self.heap.Alloc()
     var failed := false
     var buf := HeapList[u8].New(a)
@@ -128,9 +118,7 @@ export Device.DrainInfoQueue(mut self): bool {
                         break
                     }
                 }
-                if !ok_grow {
-                    break
-                }
+                if !ok_grow { break }
             }
             unsafe "buf holds at least byte_len bytes for D3d12Message" {
                 mp := raw.PtrCast[u8, d3d12.D3d12Message](raw.DataMut(buf.ItemsMut()))
@@ -201,9 +189,7 @@ export Device.HasMessages(&self): bool {
 }
 
 SetResourceName(res: *d3d12.ID3D12Resource, label: str) {
-    if Target.os != Os.Windows || raw.IsNull(res) || label.Len() == 0 {
-        return
-    }
+    if Target.os != Os.Windows || raw.IsNull(res) || label.Len() == 0 { return }
     unsafe "res is a live ID3D12Resource and label bytes are valid for SetPrivateData" {
         _ = (*res).SetPrivateData(
             raw.Of(&d3d12.WkpdidD3dDebugObjectName),
@@ -214,9 +200,7 @@ SetResourceName(res: *d3d12.ID3D12Resource, label: str) {
 }
 
 SetRootSigName(sig: *d3d12.ID3D12RootSignature, label: str) {
-    if Target.os != Os.Windows || raw.IsNull(sig) || label.Len() == 0 {
-        return
-    }
+    if Target.os != Os.Windows || raw.IsNull(sig) || label.Len() == 0 { return }
     unsafe "sig is a live ID3D12RootSignature" {
         _ = (*sig).SetPrivateData(
             raw.Of(&d3d12.WkpdidD3dDebugObjectName),
@@ -227,9 +211,7 @@ SetRootSigName(sig: *d3d12.ID3D12RootSignature, label: str) {
 }
 
 SetPipelineName(pso: *d3d12.ID3D12PipelineState, label: str) {
-    if Target.os != Os.Windows || raw.IsNull(pso) || label.Len() == 0 {
-        return
-    }
+    if Target.os != Os.Windows || raw.IsNull(pso) || label.Len() == 0 { return }
     unsafe "pso is a live ID3D12PipelineState" {
         _ = (*pso).SetPrivateData(
             raw.Of(&d3d12.WkpdidD3dDebugObjectName),

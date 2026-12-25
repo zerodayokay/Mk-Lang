@@ -60,9 +60,7 @@ Device.OpenedMemory(&self): (local: u64, shared: u64) {
     var shared: u64 = 0
     for i in 0..st.shared_readers.items.Len() {
         r := &st.shared_readers.items[i]
-        if !r.turns.WriterEnded() {
-            continue
-        }
+        if !r.turns.WriterEnded() { continue }
         for slot in r.buffers {
             b := st.buffers.Get(slot)
             match &st.native {

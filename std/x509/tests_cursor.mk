@@ -41,9 +41,7 @@ CurFields(el: &El): [7]int {
 // CurSame is whether two steps are the same.
 CurSame(x: [7]int, y: [7]int): bool {
     for i in 0..7 {
-        if x[i] != y[i] {
-            return false
-        }
+        if x[i] != y[i] { return false }
     }
     return true
 }
@@ -51,9 +49,7 @@ CurSame(x: [7]int, y: [7]int): bool {
 // CurRefWant is Want by NextDer.
 CurRefWant(c: mut Cur, tag: u32, cons: bool): Malformed!El {
     e := try c.NextDer()
-    if e.class != 0 || e.tag != tag || e.cons != cons {
-        fail Malformed(offset: e.start)
-    }
+    if e.class != 0 || e.tag != tag || e.cons != cons { fail Malformed(offset: e.start) }
     return e
 }
 
@@ -80,9 +76,7 @@ CurByte(st: mut u64): u8 {
         0x7F,
         0x05,
     ]
-    if x % 3 == 0 {
-        return Trunc[u8](x >> 8)
-    }
+    if x % 3 == 0 { return Trunc[u8](x >> 8) }
     return picks[Cast[int](x % 16)]
 }
 
@@ -324,9 +318,7 @@ ExtCode(der: []u8, list: &El, short_form: bool): [10]int {
 // ExtSame is whether two ExtCode answers are the same.
 ExtSame(x: [10]int, y: [10]int): bool {
     for i in 0..10 {
-        if x[i] != y[i] {
-            return false
-        }
+        if x[i] != y[i] { return false }
     }
     return true
 }

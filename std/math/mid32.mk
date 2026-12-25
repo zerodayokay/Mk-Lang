@@ -26,13 +26,9 @@ const Two150: f64 = f64.FromBits(0x4950000000000000)
 // is 2^-149, so a midpoint is an odd multiple of 2^-150.
 Mid32(y: f64): bool {
     a := y.Bits() & AbsMask64
-    if a >= 0x3810000000000000 {
-        return a < 0x47F0000000000000 && a & 0x1FFFFFFF == 0x10000000
-    }
+    if a >= 0x3810000000000000 { return a < 0x47F0000000000000 && a & 0x1FFFFFFF == 0x10000000 }
     q := f64.FromBits(a) * Two150
-    if q < 1.0 || Floor(q) != q {
-        return false
-    }
+    if q < 1.0 || Floor(q) != q { return false }
     return Cast[int](q) & 1 == 1
 }
 
@@ -49,25 +45,19 @@ Away(m: f64, up: bool): f64 {
 export HypotF32(x: f32, y: f32): f32 {
     a := f64(x)
     b := f64(y)
-    if !IsFinite(a) || !IsFinite(b) {
-        return Narrow(Hypot(a, b))
-    }
+    if !IsFinite(a) || !IsFinite(b) { return Narrow(Hypot(a, b)) }
     // a * a and b * b have at most 48 significant bits and lie in
     // [2^-298, 2^256]: exact. s.hi + s.lo is their sum exactly.
     s := TwoSum(a * a, b * b)
     // |s.lo| <= ulp(s.hi) / 2 moves the square root by at most 0.36 ulp
     // of r, and r is within 0.5 ulp of sqrt(s.hi): r is faithful.
     r := raw.SqrtF64(s.hi)
-    if !Mid32(r) {
-        return Narrow(r)
-    }
+    if !Mid32(r) { return Narrow(r) }
     // r = m has at most 25 significant bits, so r * r is exact, and s.hi -
     // r * r is exact (Sterbenz); the rounded sum with s.lo keeps the sign
     // of the exact x^2 + y^2 - m^2, and is 0 only when T = m.
     d := (s.hi - r * r) + s.lo
-    if d == 0.0 {
-        return Narrow(r)
-    }
+    if d == 0.0 { return Narrow(r) }
     return Narrow(Away(r, d > 0.0))
 }
 
@@ -80,13 +70,9 @@ export Atan2F32(y: f32, x: f32): f32 {
     yd := f64(y)
     xd := f64(x)
     r := Atan2(yd, xd)
-    if !Mid32(r) {
-        return Narrow(r)
-    }
+    if !Mid32(r) { return Narrow(r) }
     t := Atan2Tail(yd, xd)
-    if t == 0.0 {
-        return Narrow(r)
-    }
+    if t == 0.0 { return Narrow(r) }
     return Narrow(Away(r, t > 0.0))
 }
 
@@ -125,9 +111,7 @@ export PowF32(x: f32, y: f32): f32 {
     xd := f64(x)
     yd := f64(y)
     r := Pow(xd, yd)
-    if !Mid32(r) {
-        return Narrow(r)
-    }
+    if !Mid32(r) { return Narrow(r) }
     return Narrow(PowMid(xd, yd, r))
 }
 
@@ -152,9 +136,7 @@ PowMid(x: f64, y: f64, m: f64): f64 {
     if d.Bits() & AbsMask64 <= PowMidTol.Bits() {
         // Too close to call by d: an exact power is a tie, which Narrow
         // breaks to even; otherwise d's sign is the best estimate left.
-        if d == 0.0 || PowExact(ax, y, am) {
-            return m
-        }
+        if d == 0.0 || PowExact(ax, y, am) { return m }
     }
     return Away(m, d > 0.0)
 }
@@ -179,44 +161,30 @@ PowExact(x: f64, y: f64, m: f64): bool {
     a := OddPart(x)
     b := OddPart(m)
     exps := Cast[f64](a.exp) * y == Cast[f64](b.exp)
-    if a.odd == 1 || b.odd == 1 {
-        return a.odd == b.odd && exps
-    }
-    if y < 0.0 || !exps {
-        return false
-    }
+    if a.odd == 1 || b.odd == 1 { return a.odd == b.odd && exps }
+    if y < 0.0 || !exps { return false }
     c := OddPart(y)
     var t := Trunc[int](a.odd)
     var n := Trunc[int](c.odd)
     if c.exp < 0 {
         k := -c.exp
-        if k > 3 {
-            return false
-        }
+        if k > 3 { return false }
         // t = ox^(2^-k), when ox is a 2^k-th power.
         for _ in 0..k {
             s := Cast[int](raw.SqrtF64(Cast[f64](t)))
-            if s * s != t {
-                return false
-            }
+            if s * s != t { return false }
             t = s
         }
     } else {
-        if c.exp > 3 {
-            return false
-        }
+        if c.exp > 3 { return false }
         n = n << c.exp
     }
-    if n > 15 {
-        return false
-    }
+    if n > 15 { return false }
     om := Trunc[int](b.odd)
     var p := 1
     for _ in 0..n {
         p = p * t
-        if p > om {
-            return false
-        }
+        if p > om { return false }
     }
     return p == om
 }

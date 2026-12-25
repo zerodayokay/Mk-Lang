@@ -102,9 +102,7 @@ export Encoder.New(a: &Arena, framing: Framing, level: int): OutOfMemory!Encoder
 /// history; allocates nothing.
 export Encoder.Write(mut self, w: mut Writer, data: []u8): WriteError!void {
     s := mut self.s[0]
-    if s.failed {
-        fail WriteError
-    }
+    if s.failed { fail WriteError }
     Sum(s, data)
     var p := 0
     for p < data.Len() {
@@ -139,9 +137,7 @@ export Encoder.Write(mut self, w: mut Writer, data: []u8): WriteError!void {
 /// Fails as Write does. O(pending input); allocates nothing.
 export Encoder.Flush(mut self, w: mut Writer): WriteError!void {
     s := mut self.s[0]
-    if s.failed {
-        fail WriteError
-    }
+    if s.failed { fail WriteError }
     if s.done < s.hn {
         EncodeChunk(
             s,
@@ -171,9 +167,7 @@ export Encoder.Flush(mut self, w: mut Writer): WriteError!void {
 /// allocates nothing.
 export Encoder.Finish(self, w: mut Writer): WriteError!void {
     s := mut self.s[0]
-    if s.failed {
-        fail WriteError
-    }
+    if s.failed { fail WriteError }
     EncodeChunk(
         s,
         self.hist[..],

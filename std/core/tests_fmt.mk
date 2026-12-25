@@ -79,9 +79,11 @@ test "Print writes through a Text writer" (sys: &System) {
     var t := Text.New(&ar)
     var w := t.Writer()
     x := 42
-    try Print(mut w, "a{x}b\n", (x))
-    try Print(mut w, "done\n")
-    try w.Flush()
+    try {
+        Print(mut w, "a{x}b\n", (x))
+        Print(mut w, "done\n")
+        w.Flush()
+    }
     Assert(t.Str() == "a42b\ndone\n")
 }
 
@@ -191,19 +193,23 @@ PrintVia[A: Fields[Format] + Plain](c: mut PrintCon, const f: str, args: A): Wri
 }
 
 test "System.Print and PrintErr print, with and without a record" (sys: &System) {
-    try sys.Print("")
-    try sys.Print("{n}", (n: ""))
-    try sys.PrintErr("")
+    try {
+        sys.Print("")
+        sys.Print("{n}", (n: ""))
+        sys.PrintErr("")
+    }
 }
 
 test "a forwarding Print method takes the short form" (sys: &System) {
     var t := Text.New(sys.arena)
     var w := t.Writer()
     var c := PrintCon(w: mut w)
-    try c.Print("a ")
-    try c.Print("{n} ", (n: 1))
-    try PrintVia(mut c, "b ")
-    try PrintVia(mut c, "{x}", (x: 2.5))
+    try {
+        c.Print("a ")
+        c.Print("{n} ", (n: 1))
+        PrintVia(mut c, "b ")
+        PrintVia(mut c, "{x}", (x: 2.5))
+    }
     Assert(t.Str() == "a 1 b 2.5")
 }
 
@@ -433,18 +439,12 @@ TfDecimalMatches(ar: &Arena, v: u64): OutOfMemory!bool {
         i -= 1
         want[i] = Trunc[u8](x % 10) + 0x30
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     got := (try ar.Fmt("{v}", (v))).AsBytes()
-    if got.Len() != 20 - i {
-        return false
-    }
+    if got.Len() != 20 - i { return false }
     for k in 0..got.Len() {
-        if got[k] != want[i + k] {
-            return false
-        }
+        if got[k] != want[i + k] { return false }
     }
     return true
 }
@@ -459,28 +459,18 @@ TfSpecMatches(ar: &Arena, v: u64): OutOfMemory!bool {
         i -= 1
         want[i] = Trunc[u8](x % 10) + 0x30
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     nd := 20 - i
     plus := (try ar.Fmt("{v:+}", (v))).AsBytes()
-    if plus.Len() != nd + 1 || plus[0] != 0x2b {
-        return false
-    }
+    if plus.Len() != nd + 1 || plus[0] != 0x2b { return false }
     zero := (try ar.Fmt("{v:021}", (v))).AsBytes()
-    if zero.Len() != 21 {
-        return false
-    }
+    if zero.Len() != 21 { return false }
     for k in 0..21 - nd {
-        if zero[k] != 0x30 {
-            return false
-        }
+        if zero[k] != 0x30 { return false }
     }
     for k in 0..nd {
-        if plus[1 + k] != want[i + k] || zero[21 - nd + k] != want[i + k] {
-            return false
-        }
+        if plus[1 + k] != want[i + k] || zero[21 - nd + k] != want[i + k] { return false }
     }
     return true
 }
@@ -502,9 +492,7 @@ test "decimal by digit pairs matches one digit at a time" (sys: &System) {
         Assert(try TfDecimalMatches(&ar, p - 1))
         Assert(try TfDecimalMatches(&ar, p))
         Assert(try TfDecimalMatches(&ar, p + 1))
-        if p > 1844674407370955161 {
-            break
-        }
+        if p > 1844674407370955161 { break }
         p = p * 10
     }
     Assert(try TfDecimalMatches(&ar, 18446744073709551615))
@@ -538,9 +526,7 @@ test "a decimal with a sign or zeros by digit pairs matches one digit at a time"
         Assert(try TfSpecMatches(&ar, p - 1))
         Assert(try TfSpecMatches(&ar, p))
         Assert(try TfSpecMatches(&ar, p + 1))
-        if p > 1844674407370955161 {
-            break
-        }
+        if p > 1844674407370955161 { break }
         p = p * 10
     }
     Assert(try TfSpecMatches(&ar, 18446744073709551615))
@@ -606,10 +592,12 @@ test "sys.Print reaches stdout and sys.PrintErr stderr" (sys: &System) {
     )
     unsafe "p outlives s, which only this block uses" {
         s := NewSystem(sys.args, sys.io, sys.arena, sys.heap, raw.OfMut(mut p))
-        try s.Print("out {n}\n", (n: 1))
-        try s.PrintErr("err\n")
-        try s.Print("done\n")
-        try s.PrintErr("{k:>3}\n", (k: 7))
+        try {
+            s.Print("out {n}\n", (n: 1))
+            s.PrintErr("err\n")
+            s.Print("done\n")
+            s.PrintErr("{k:>3}\n", (k: 7))
+        }
         Assert(raw.Str(p.stdout.buf, p.stdout.len) == "out 1\ndone\n")
         Assert(raw.Str(p.stderr.buf, p.stderr.len) == "err\n  7\n")
     }

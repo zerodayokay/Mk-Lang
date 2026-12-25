@@ -82,13 +82,9 @@ CidBytes(c: &Cid): []u8 from c {
 
 // CidEqual reports whether a and b have identical length and bytes. O(1).
 CidEqual(a: &Cid, b: &Cid): bool {
-    if a.n != b.n {
-        return false
-    }
+    if a.n != b.n { return false }
     for i in 0..a.n {
-        if a.b[i] != b.b[i] {
-            return false
-        }
+        if a.b[i] != b.b[i] { return false }
     }
     return true
 }
@@ -99,34 +95,24 @@ CidEqual(a: &Cid, b: &Cid): bool {
 // CID longer than 20 bytes, or is a short header too short for a full header
 // protection sample. O(1); allocates nothing.
 ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
-    if b.Len() == 0 {
-        return none
-    }
+    if b.Len() == 0 { return none }
     first := b[0]
     if (first & 0x80) != 0 {
         // Long header requires at least first byte, 4-byte version, and two 1-byte CID lengths.
-        if b.Len() < 7 {
-            return none
-        }
+        if b.Len() < 7 { return none }
         version := ReadBe32(b, 1)
         dcid_len := int(b[5])
-        if b.Len() - 6 < dcid_len + 1 {
-            return none
-        }
+        if b.Len() - 6 < dcid_len + 1 { return none }
         dcid_raw := b[6..6 + dcid_len]
         scid_pos := 6 + dcid_len
         scid_len := int(b[scid_pos])
-        if b.Len() - (scid_pos + 1) < scid_len {
-            return none
-        }
+        if b.Len() - (scid_pos + 1) < scid_len { return none }
         scid_raw := b[scid_pos + 1..scid_pos + 1 + scid_len]
         pos := scid_pos + 1 + scid_len
         if version == 0 {
             // Version Negotiation ignores Unused bits and reads full 8-bit CID lengths (RFC 9000 17.2.1).
             rem := b.Len() - pos
-            if rem < 4 || rem % 4 != 0 {
-                return none
-            }
+            if rem < 4 || rem % 4 != 0 { return none }
             return some(Parsed.VersionNeg(
                 dcid: dcid_raw,
                 scid: scid_raw,
@@ -141,19 +127,13 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
                 scid: scid_raw,
             )))
         }
-        if (first & 0x40) == 0 {
-            return none
-        }
-        if dcid_len > MaxCidLen || scid_len > MaxCidLen {
-            return none
-        }
+        if (first & 0x40) == 0 { return none }
+        if dcid_len > MaxCidLen || scid_len > MaxCidLen { return none }
         dcid := CidFromSlice(dcid_raw)
         scid := CidFromSlice(scid_raw)
         kind := (first >> 4) & 0x03
         if kind == PktRetry {
-            if b.Len() - pos < 16 {
-                return none
-            }
+            if b.Len() - pos < 16 { return none }
             split := b.Len() - 16
             var tag: [16]u8 = [0; 16]
             (mut tag[..]).CopyFrom(b[split..b.Len()])
@@ -165,36 +145,24 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
         if kind == PktInitial {
             tok := ReadVarint(b, cur) else return none
             cur += tok.n
-            if tok.v > Trunc[u64](b.Len() - cur) {
-                return none
-            }
+            if tok.v > Trunc[u64](b.Len() - cur) { return none }
             token = b[cur..cur + Trunc[int](tok.v)]
             cur += Trunc[int](tok.v)
         }
         lp := ReadVarint(b, cur) else return none
         pn_offset := cur + lp.n
-        if lp.v > Trunc[u64](b.Len() - pn_offset) {
-            return none
-        }
+        if lp.v > Trunc[u64](b.Len() - pn_offset) { return none }
         length := Trunc[int](lp.v)
         return some(Parsed.Long(hdr: LongHeader(kind, version, dcid, scid, token,
             length, pn_offset), packet: b[0..pn_offset + length]))
     }
     // Short header (1-RTT): Fixed Bit must be 1 (RFC 9000 17.3.1), minimum 21 bytes (10.3),
     // and long enough for a 4-byte skipped PN + 16-byte sample (RFC 9001 5.4.2).
-    if (first & 0x40) == 0 {
-        return none
-    }
-    if short_cid_len < 0 || short_cid_len > MaxCidLen {
-        return none
-    }
-    if b.Len() < MinShortPacketLen {
-        return none
-    }
+    if (first & 0x40) == 0 { return none }
+    if short_cid_len < 0 || short_cid_len > MaxCidLen { return none }
+    if b.Len() < MinShortPacketLen { return none }
     pn_offset := 1 + short_cid_len
-    if b.Len() < pn_offset + 20 {
-        return none
-    }
+    if b.Len() < pn_offset + 20 { return none }
     dcid := CidFromSlice(b[1..1 + short_cid_len])
     spin := (first & 0x20) != 0
     return some(Parsed.Short(hdr: ShortHeader(dcid, spin, pn_offset), packet: b[..]))
@@ -206,9 +174,7 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
 // when any reserved bit is set. O(1).
 CheckReservedBits(first: u8, long: bool): Error!void {
     mask: u8 = if long { 0x0c } else { 0x18 }
-    if (first & mask) != 0 {
-        fail TransportError(code: ErrProtocolViolation, frame: 0)
-    }
+    if (first & mask) != 0 { fail TransportError(code: ErrProtocolViolation, frame: 0) }
 }
 
 // EncodePnLen selects the packet number byte length (1, 2, 3 or 4) needed to
@@ -224,15 +190,9 @@ EncodePnLen(pn: i64, largest_acked: i64): int {
     if num_unacked < 1 {
         num_unacked = 1
     }
-    if num_unacked <= 0x80 {
-        return 1
-    }
-    if num_unacked <= 0x8000 {
-        return 2
-    }
-    if num_unacked <= 0x800000 {
-        return 3
-    }
+    if num_unacked <= 0x80 { return 1 }
+    if num_unacked <= 0x8000 { return 2 }
+    if num_unacked <= 0x800000 { return 3 }
     return 4
 }
 
@@ -280,13 +240,9 @@ WritePn(out: mut []u8, at: int, pn: i64, pn_len: int) {
 // returning bytes written or 0 if out is too short or CIDs exceed 255 bytes.
 // O(versions.Len()); allocates nothing.
 WriteVersionNeg(out: mut []u8, unused: u8, dcid: []u8, scid: []u8, versions: []u32): int {
-    if dcid.Len() > 255 || scid.Len() > 255 || versions.Len() == 0 {
-        return 0
-    }
+    if dcid.Len() > 255 || scid.Len() > 255 || versions.Len() == 0 { return 0 }
     need := 7 + dcid.Len() + scid.Len() + 4 * versions.Len()
-    if out.Len() < need {
-        return 0
-    }
+    if out.Len() < need { return 0 }
     out[0] = 0x80 | (unused & 0x7f)
     PutBe32(out, 1, 0)
     out[5] = Trunc[u8](dcid.Len())
@@ -313,27 +269,19 @@ WriteLongHeader(out: mut []u8, kind: u8, dcid: &Cid, scid: &Cid, token: []u8, bo
         body_and_tag_len < 0 {
         return none
     }
-    if kind != PktInitial && token.Len() > 0 {
-        return none
-    }
+    if kind != PktInitial && token.Len() > 0 { return none }
     length_val := Trunc[u64](pn_len + body_and_tag_len)
     len_var_bytes := VarintLen(length_val)
-    if len_var_bytes == 0 {
-        return none
-    }
+    if len_var_bytes == 0 { return none }
     var tok_bytes := 0
     if kind == PktInitial {
         tl := VarintLen(Trunc[u64](token.Len()))
-        if tl == 0 {
-            return none
-        }
+        if tl == 0 { return none }
         tok_bytes = tl + token.Len()
     }
     pn_offset := 7 + dcid.n + scid.n + tok_bytes + len_var_bytes
     header_len := pn_offset + pn_len
-    if out.Len() < header_len {
-        return none
-    }
+    if out.Len() < header_len { return none }
     out[0] = 0xc0 | ((kind & 0x03) << 4) | Trunc[u8](pn_len - 1)
     PutBe32(out, 1, Version1)
     out[5] = Trunc[u8](dcid.n)
@@ -364,14 +312,10 @@ WriteShortHeader(
     pn: i64,
     pn_len: int,
 ): ?(header_len: int, pn_offset: int) {
-    if dcid.n > MaxCidLen || pn_len < 1 || pn_len > 4 {
-        return none
-    }
+    if dcid.n > MaxCidLen || pn_len < 1 || pn_len > 4 { return none }
     pn_offset := 1 + dcid.n
     header_len := pn_offset + pn_len
-    if out.Len() < header_len {
-        return none
-    }
+    if out.Len() < header_len { return none }
     kp: u8 = if key_phase { 0x04 } else { 0x00 }
     out[0] = 0x40 | kp | Trunc[u8](pn_len - 1)
     (mut out[1..1 + dcid.n]).CopyFrom(dcid.b[0..dcid.n])

@@ -138,15 +138,9 @@ ReadH3RequestBody(
                 0
             }
         }
-        if e := err {
-            fail MapH3Error(e)
-        }
-        if n == 0 {
-            return
-        }
-        if n > o.body_bytes - body.Len() {
-            fail TooLarge
-        }
+        if e := err { fail MapH3Error(e) }
+        if n == 0 { return }
+        if n > o.body_bytes - body.Len() { fail TooLarge }
         if *reserved == 0 {
             // Unknown-length bodies wait for admission only once DATA
             // starts, so bodyless requests take no body permit.
@@ -191,9 +185,7 @@ ServeH3Request[C: Share, T: Send](
         }
         head_ok = true
     }
-    if !head_ok {
-        return
-    }
+    if !head_ok { return }
     var expect := false
     var size := 0
     var has_cl := false
@@ -347,9 +339,7 @@ ServeH3Request[C: Share, T: Send](
 // SendH3 writes the head if needed and then the unsent body, ending at FIN.
 Response.SendH3(mut self, io: Io, ex: &h3.Exchange, last: bool): Error!void {
     if !self.fl.head {
-        if self.code < 200 || self.code > 999 {
-            fail Status(code: self.code)
-        }
+        if self.code < 200 || self.code > 999 { fail Status(code: self.code) }
         no_body := self.head || self.code == 204 || self.code == 304
         size := self.data.Bytes().Len() + self.text.Str().Len()
         hs := try BuildH2OutHeaders(self.arena, &self, !last, size)

@@ -61,73 +61,51 @@ ZResetTabs(z: mut ZTabs) {
 // bytes it took, or -1 when the description is corrupt. As the reference's
 // HUF_readStats and Go's readHuff.
 ZHuff(z: mut ZTabs, src: []u8, off: int, end: int): int {
-    if off >= end {
-        return -1
-    }
+    if off >= end { return -1 }
     hdr := int(src[off])
     var i := off + 1
     var w: [256]u8 = [0; 256]
     var count := 0
     if hdr < 128 {
-        if i + hdr > end {
-            return -1
-        }
+        if i + hdr > end { return -1 }
         var norm: [256]int = [0; 256]
         var lg := 0
         k := ZNorm(src, i, i + hdr, 255, 6, mut norm, mut lg)
-        if k < 0 {
-            return -1
-        }
+        if k < 0 { return -1 }
         var t: [64]u32 = [0; 64]
-        if !ZBuild(&norm, 256, lg, mut t) {
-            return -1
-        }
+        if !ZBuild(&norm, 256, lg, mut t) { return -1 }
         var b := Zero[ZBits]()
-        if !ZBitsInit(mut b, src, i + k, i + hdr) {
-            return -1
-        }
+        if !ZBitsInit(mut b, src, i + k, i + hdr) { return -1 }
         l := Trunc[u64](lg)
-        if ZLeft(&b) < 2 * lg {
-            return -1
-        }
+        if ZLeft(&b) < 2 * lg { return -1 }
         var s1 := Trunc[int](ZRead(mut b, l))
         var s2 := Trunc[int](ZRead(mut b, l))
         for {
-            if !ZReload(mut b, src) {
-                return -1
-            }
+            if !ZReload(mut b, src) { return -1 }
             e1 := t[s1]
             n1 := Trunc[int]((e1 >> 8) & 0xFF)
             if ZLeft(&b) < n1 {
-                if count >= 254 {
-                    return -1
-                }
+                if count >= 254 { return -1 }
                 w[count] = Trunc[u8](e1)
                 w[count + 1] = Trunc[u8](t[s2])
                 count += 2
                 break
             }
             s1 = Trunc[int](e1 >> 16) + Trunc[int](ZRead(mut b, Trunc[u64](n1)))
-            if count >= 255 {
-                return -1
-            }
+            if count >= 255 { return -1 }
             w[count] = Trunc[u8](e1)
             count += 1
             e2 := t[s2]
             n2 := Trunc[int]((e2 >> 8) & 0xFF)
             if ZLeft(&b) < n2 {
-                if count >= 254 {
-                    return -1
-                }
+                if count >= 254 { return -1 }
                 w[count] = Trunc[u8](e2)
                 w[count + 1] = Trunc[u8](t[s1])
                 count += 2
                 break
             }
             s2 = Trunc[int](e2 >> 16) + Trunc[int](ZRead(mut b, Trunc[u64](n2)))
-            if count >= 255 {
-                return -1
-            }
+            if count >= 255 { return -1 }
             w[count] = Trunc[u8](e2)
             count += 1
         }
@@ -135,9 +113,7 @@ ZHuff(z: mut ZTabs, src: []u8, off: int, end: int): int {
     } else {
         count = hdr - 127
         nbytes := (count + 1) / 2
-        if i + nbytes > end {
-            return -1
-        }
+        if i + nbytes > end { return -1 }
         for j in 0..nbytes {
             x := src[i + j]
             w[2 * j] = x >> 4
@@ -149,35 +125,23 @@ ZHuff(z: mut ZTabs, src: []u8, off: int, end: int): int {
     var total := 0
     for j in 0..count {
         wj := int(w[j])
-        if wj > 12 {
-            return -1
-        }
+        if wj > 12 { return -1 }
         rank[wj] += 1
         if wj > 0 {
             total += 1 << (wj - 1)
         }
     }
-    if total == 0 {
-        return -1
-    }
+    if total == 0 { return -1 }
     tb := 64 - raw.Clz64(Trunc[u64](total))
-    if tb > 11 {
-        return -1
-    }
+    if tb > 11 { return -1 }
     left := (1 << tb) - total
-    if left == 0 {
-        return -1
-    }
+    if left == 0 { return -1 }
     hb := 63 - raw.Clz64(Trunc[u64](left))
-    if 1 << hb != left || count >= 256 {
-        return -1
-    }
+    if 1 << hb != left || count >= 256 { return -1 }
     w[count] = Trunc[u8](hb + 1)
     count += 1
     rank[hb + 1] += 1
-    if rank[1] < 2 || rank[1] & 1 != 0 {
-        return -1
-    }
+    if rank[1] < 2 || rank[1] & 1 != 0 { return -1 }
     var next := 0
     for k in 0..tb {
         cur := next
@@ -186,9 +150,7 @@ ZHuff(z: mut ZTabs, src: []u8, off: int, end: int): int {
     }
     for j in 0..count {
         wj := int(w[j])
-        if wj == 0 {
-            continue
-        }
+        if wj == 0 { continue }
         n := 1 << (wj - 1)
         v := Trunc[u16]((j << 8) | (tb + 1 - wj))
         st := rank[wj]
@@ -204,9 +166,7 @@ ZHuff(z: mut ZTabs, src: []u8, off: int, end: int): int {
 // out.Len() symbols.
 ZHuffStream(ht: &[2048]u16, hlog: int, src: []u8, s: int, e: int, out: mut []u8): bool {
     var b := Zero[ZBits]()
-    if !ZBitsInit(mut b, src, s, e) {
-        return false
-    }
+    if !ZBitsInit(mut b, src, s, e) { return false }
     return ZHuffRun(mut b, ht, Trunc[u64](hlog), src, out, 0)
 }
 
@@ -217,9 +177,7 @@ ZHuffRun(b: mut ZBits, ht: &[2048]u16, lg: u64, src: []u8, out: mut []u8, i0: in
     n := out.Len()
     var i := i0
     for n - i >= 4 {
-        if !ZReload(b, src) {
-            return false
-        }
+        if !ZReload(b, src) { return false }
         v0 := ht[Trunc[int](ZLook(&b, lg))]
         b.used += u64(v0 & 0xFF)
         v1 := ht[Trunc[int](ZLook(&b, lg))]
@@ -236,9 +194,7 @@ ZHuffRun(b: mut ZBits, ht: &[2048]u16, lg: u64, src: []u8, out: mut []u8, i0: in
         i += 4
     }
     for i < n {
-        if !ZReload(b, src) {
-            return false
-        }
+        if !ZReload(b, src) { return false }
         v := ht[Trunc[int](ZLook(&b, lg))]
         b.used += u64(v & 0xFF)
         out[i] = Trunc[u8](v >> 8)
@@ -250,9 +206,7 @@ ZHuffRun(b: mut ZBits, ht: &[2048]u16, lg: u64, src: []u8, out: mut []u8, i0: in
 // ZHuff4Step decodes the next four symbols of b into o (refilled first);
 // false after an overrun.
 ZHuff4Step(b: mut ZBits, ht: &[2048]u16, lg: u64, src: []u8, o: mut []u8): bool {
-    if !ZReload(b, src) {
-        return false
-    }
+    if !ZReload(b, src) { return false }
     v0 := ht[Trunc[int](ZLook(&b, lg))]
     b.used += u64(v0 & 0xFF)
     v1 := ht[Trunc[int](ZLook(&b, lg))]
@@ -352,9 +306,7 @@ ZHuff4(
 // returns the section's end, with the literal count in n; -1 when it is
 // corrupt or regenerates more than bmax bytes.
 ZLiterals(z: mut ZTabs, src: []u8, i: int, e: int, lit: mut []u8, bmax: int, n: mut int): int {
-    if i >= e {
-        return -1
-    }
+    if i >= e { return -1 }
     b0 := int(src[i])
     kind := b0 & 3
     sf := (b0 >> 2) & 3
@@ -365,32 +317,22 @@ ZLiterals(z: mut ZTabs, src: []u8, i: int, e: int, lit: mut []u8, bmax: int, n: 
             size = b0 >> 3
             j = i + 1
         } else if sf == 1 {
-            if i + 2 > e {
-                return -1
-            }
+            if i + 2 > e { return -1 }
             size = (b0 >> 4) + (int(src[i + 1]) << 4)
             j = i + 2
         } else {
-            if i + 3 > e {
-                return -1
-            }
+            if i + 3 > e { return -1 }
             size = (b0 >> 4) + (int(src[i + 1]) << 4) + (int(src[i + 2]) << 12)
             j = i + 3
         }
-        if size > bmax {
-            return -1
-        }
+        if size > bmax { return -1 }
         *n = size
         if kind == 0 {
-            if j + size > e {
-                return -1
-            }
+            if j + size > e { return -1 }
             (mut lit[0..size]).CopyFrom(src[j..j + size])
             return j + size
         }
-        if j >= e {
-            return -1
-        }
+        if j >= e { return -1 }
         (mut lit[0..size]).Fill(src[j])
         return j + 1
     }
@@ -398,37 +340,27 @@ ZLiterals(z: mut ZTabs, src: []u8, i: int, e: int, lit: mut []u8, bmax: int, n: 
     var comp := 0
     var j := i
     if sf < 2 {
-        if i + 3 > e {
-            return -1
-        }
+        if i + 3 > e { return -1 }
         regen = (b0 >> 4) | ((int(src[i + 1]) & 0x3F) << 4)
         comp = (int(src[i + 1]) >> 6) | (int(src[i + 2]) << 2)
         j = i + 3
     } else if sf == 2 {
-        if i + 4 > e {
-            return -1
-        }
+        if i + 4 > e { return -1 }
         regen = (b0 >> 4) | (int(src[i + 1]) << 4) | ((int(src[i + 2]) & 3) << 12)
         comp = (int(src[i + 2]) >> 2) | (int(src[i + 3]) << 6)
         j = i + 4
     } else {
-        if i + 5 > e {
-            return -1
-        }
+        if i + 5 > e { return -1 }
         regen = (b0 >> 4) | (int(src[i + 1]) << 4) | ((int(src[i + 2]) & 0x3F) << 12)
         comp = (int(src[i + 2]) >> 6) | (int(src[i + 3]) << 2) | (int(src[i + 4]) << 10)
         j = i + 5
     }
-    if regen > bmax || j + comp > e {
-        return -1
-    }
+    if regen > bmax || j + comp > e { return -1 }
     end := j + comp
     var s := j
     if kind == 2 {
         k := ZHuff(z, src, j, end)
-        if k < 0 {
-            return -1
-        }
+        if k < 0 { return -1 }
         s = j + k
     } else if z.hlog == 0 {
         // Treeless literals with no table earlier in the frame.
@@ -436,28 +368,20 @@ ZLiterals(z: mut ZTabs, src: []u8, i: int, e: int, lit: mut []u8, bmax: int, n: 
     }
     *n = regen
     if sf == 0 {
-        if !ZHuffStream(&z.ht, z.hlog, src, s, end, mut lit[0..regen]) {
-            return -1
-        }
+        if !ZHuffStream(&z.ht, z.hlog, src, s, end, mut lit[0..regen]) { return -1 }
         return end
     }
     // Four streams after a jump table of three 2-byte sizes (RFC 8878
     // section 3.1.1.3.1.6); each regenerates (regen + 3) / 4 bytes, the
     // last what is left.
-    if end - s < 6 {
-        return -1
-    }
+    if end - s < 6 { return -1 }
     seg := (regen + 3) / 4
-    if regen < 3 * seg {
-        return -1
-    }
+    if regen < 3 * seg { return -1 }
     l1 := int(src[s]) | (int(src[s + 1]) << 8)
     l2 := int(src[s + 2]) | (int(src[s + 3]) << 8)
     l3 := int(src[s + 4]) | (int(src[s + 5]) << 8)
     a := s + 6
-    if l1 + l2 + l3 > end - a {
-        return -1
-    }
+    if l1 + l2 + l3 > end - a { return -1 }
     if !ZHuff4(&z.ht, z.hlog, src, a, a + l1, a + l1 + l2, a + l1 + l2 + l3, end, lit, seg, regen) {
         return -1
     }
@@ -479,13 +403,9 @@ ZSetTable(kind: int, m: int, src: []u8, i: int, e: int, t: mut [512]u64, lg: mut
         return i
     }
     if m == 1 {
-        if i >= e {
-            return -1
-        }
+        if i >= e { return -1 }
         sym := int(src[i])
-        if sym > max_sym {
-            return -1
-        }
+        if sym > max_sym { return -1 }
         t[0] = ZSeqEntry(kind, sym, 0, 0)
         *lg = 0
         return i + 1
@@ -495,20 +415,14 @@ ZSetTable(kind: int, m: int, src: []u8, i: int, e: int, t: mut [512]u64, lg: mut
         var l := 0
         max_log := if kind == ZKOf { 8 } else { 9 }
         k := ZNorm(src, i, e, max_sym, max_log, mut norm, mut l)
-        if k < 0 {
-            return -1
-        }
+        if k < 0 { return -1 }
         var ft: [512]u32 = [0; 512]
-        if !ZBuild(&norm, max_sym + 1, l, mut ft) {
-            return -1
-        }
+        if !ZBuild(&norm, max_sym + 1, l, mut ft) { return -1 }
         ZSeqTable(kind, &ft, l, t)
         *lg = l
         return i + k
     }
-    if *lg < 0 {
-        return -1
-    }
+    if *lg < 0 { return -1 }
     return i
 }
 
@@ -560,55 +474,37 @@ ZBlock(
 ): int {
     var nlit := 0
     var i := ZLiterals(z, src, s, e, lit, bmax, mut nlit)
-    if i < 0 || i >= e {
-        return -1
-    }
+    if i < 0 || i >= e { return -1 }
     b0 := int(src[i])
     i += 1
     var nseq := 0
     if b0 < 128 {
         nseq = b0
     } else if b0 < 255 {
-        if i >= e {
-            return -1
-        }
+        if i >= e { return -1 }
         nseq = ((b0 - 128) << 8) + int(src[i])
         i += 1
     } else {
-        if i + 1 >= e {
-            return -1
-        }
+        if i + 1 >= e { return -1 }
         nseq = int(src[i]) + (int(src[i + 1]) << 8) + 0x7F00
         i += 2
     }
     if nseq == 0 {
         // No sequences, in any of the three forms: the section ends here.
-        if i != e {
-            return -1
-        }
+        if i != e { return -1 }
         (mut w[op..op + nlit]).CopyFrom(lit[0..nlit])
         return op + nlit
     }
-    if i >= e {
-        return -1
-    }
+    if i >= e { return -1 }
     m := int(src[i])
     i += 1
-    if m & 3 != 0 {
-        return -1
-    }
+    if m & 3 != 0 { return -1 }
     i = ZSetTable(ZKLl, m >> 6, src, i, e, mut z.ll, mut z.lll)
-    if i < 0 {
-        return -1
-    }
+    if i < 0 { return -1 }
     i = ZSetTable(ZKOf, (m >> 4) & 3, src, i, e, mut z.of, mut z.ofl)
-    if i < 0 {
-        return -1
-    }
+    if i < 0 { return -1 }
     i = ZSetTable(ZKMl, (m >> 2) & 3, src, i, e, mut z.ml, mut z.mll)
-    if i < 0 {
-        return -1
-    }
+    if i < 0 { return -1 }
     q := ZSequences(z, src, i, e, nseq, lit[0..nlit], w, op, hist, old, bmax)
     return q
 }
@@ -631,9 +527,7 @@ ZSequences(
     bmax: int,
 ): int {
     var b := Zero[ZBits]()
-    if !ZBitsInit(mut b, src, i, e) {
-        return -1
-    }
+    if !ZBitsInit(mut b, src, i, e) { return -1 }
     ll := &z.ll
     of := &z.of
     ml := &z.ml
@@ -648,19 +542,13 @@ ZSequences(
     var lp := 0
     var q := op
     for k in 0..nseq {
-        if !ZReload(mut b, src) {
-            return -1
-        }
+        if !ZReload(mut b, src) { return -1 }
         eo := of[so]
         em := ml[sm]
         el := ll[sl]
         ofa := (eo >> 32) & 0xFF
         ofv := (eo & 0xFFFFFFFF) + ZRead(mut b, ofa)
-        if ofa > 16 {
-            if !ZReload(mut b, src) {
-                return -1
-            }
-        }
+        if ofa > 16 && !ZReload(mut b, src) { return -1 }
         mlv := (em & 0xFFFFFFFF) + ZRead(mut b, (em >> 32) & 0xFF)
         llv := (el & 0xFFFFFFFF) + ZRead(mut b, (el >> 32) & 0xFF)
         var off := 0
@@ -693,24 +581,18 @@ ZSequences(
             }
         }
         if k + 1 < nseq {
-            if !ZReload(mut b, src) {
-                return -1
-            }
+            if !ZReload(mut b, src) { return -1 }
             sl = Trunc[int](el >> 48) + Trunc[int](ZRead(mut b, (el >> 40) & 0xFF))
             sm = Trunc[int](em >> 48) + Trunc[int](ZRead(mut b, (em >> 40) & 0xFF))
             so = Trunc[int](eo >> 48) + Trunc[int](ZRead(mut b, (eo >> 40) & 0xFF))
         }
         nl := Trunc[int](llv)
         nm := Trunc[int](mlv)
-        if nl > lend - lp || nm > limit - q - nl {
-            return -1
-        }
+        if nl > lend - lp || nm > limit - q - nl { return -1 }
         (mut w[q..q + nl]).CopyFrom(lit[lp..lp + nl])
         q += nl
         lp += nl
-        if off <= 0 || off > hist + (q - op) {
-            return -1
-        }
+        if off <= 0 || off > hist + (q - op) { return -1 }
         if off <= q {
             ZCopy(w, q - off, q, nm)
         } else {
@@ -727,14 +609,10 @@ ZSequences(
         q += nm
     }
     rest := lend - lp
-    if rest > limit - q {
-        return -1
-    }
+    if rest > limit - q { return -1 }
     (mut w[q..q + rest]).CopyFrom(lit[lp..lend])
     q += rest
-    if !ZReload(mut b, src) || !ZDone(&b) {
-        return -1
-    }
+    if !ZReload(mut b, src) || !ZDone(&b) { return -1 }
     z.rep1 = r1
     z.rep2 = r2
     z.rep3 = r3

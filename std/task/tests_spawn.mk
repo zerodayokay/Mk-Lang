@@ -162,9 +162,7 @@ F20Nap(io: Io, live: &raw.Atomic[u32], high: &raw.Atomic[u32], done: &raw.Atomic
     n := live.Add(1) + 1
     for {
         h := high.Load()
-        if n <= h || high.Cas(h, n) {
-            break
-        }
+        if n <= h || high.Cas(h, n) { break }
     }
     io.Sleep(core.DurationOf(1_000_000)) else {
         _ = live.Add(0xFFFF_FFFF)
@@ -280,9 +278,7 @@ test "RT-Pin-TryFull refuses a full carrier table and reuses a released record" 
     var n := 0
     for n < MaxCarriers {
         c := PinClaim(PinKindThread)
-        if raw.IsNull(c) {
-            break
-        }
+        if raw.IsNull(c) { break }
         records[n] = c
         n += 1
     }

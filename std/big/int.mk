@@ -81,9 +81,7 @@ Dup(a: &Arena, x: []u64, neg: bool): OutOfMemory!Int from a {
 /// The Int whose value is x. Fails with OutOfMemory when a cannot give one
 /// word. O(1); allocates one word in a (none for zero).
 export FromI64(a: &Arena, x: i64): OutOfMemory!Int from a {
-    if x == 0 {
-        return try ZeroInt(a)
-    }
+    if x == 0 { return try ZeroInt(a) }
     z := try a.Slice[u64](1)
     z[0] = if x < 0 { 0 -% Trunc[u64](x) } else { Trunc[u64](x) }
     return Int(mag: z[..], negative: x < 0)
@@ -134,9 +132,7 @@ export Int.Neg(&self, a: &Arena): OutOfMemory!Int from a {
 /// -1, 0 or 1 as x is below, equal to or above y. O(n) in the shorter
 /// magnitude when the lengths are equal, else O(1); allocates nothing.
 export Int.Cmp(&self, y: &Int): int {
-    if self.negative != y.negative {
-        return if self.negative { -1 } else { 1 }
-    }
+    if self.negative != y.negative { return if self.negative { -1 } else { 1 } }
     c := CmpVV(self.mag, y.mag)
     return if self.negative { -c } else { c }
 }
@@ -144,18 +140,14 @@ export Int.Cmp(&self, y: &Int): int {
 /// -1, 0 or 1 as x is below, equal to or above zero. O(1); allocates
 /// nothing.
 export Int.Sign(&self): int {
-    if self.mag.Len() == 0 {
-        return 0
-    }
+    if self.mag.Len() == 0 { return 0 }
     return if self.negative { -1 } else { 1 }
 }
 
 /// The number of bits of |x|, 0 for zero. O(1); allocates nothing.
 export Int.BitLen(&self): int {
     n := self.mag.Len()
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     return 64 * n - raw.Clz64(self.mag[n - 1])
 }
 
@@ -168,13 +160,9 @@ export Int.Bit(&self, i: int): bool {
     }
     w := i >> 6
     s := i & 63
-    if !self.negative {
-        return w < self.mag.Len() && (self.mag[w] >> s) & 1 == 1
-    }
+    if !self.negative { return w < self.mag.Len() && (self.mag[w] >> s) & 1 == 1 }
     // -m is ~(m - 1): the bit of m - 1, complemented.
-    if w >= self.mag.Len() {
-        return true
-    }
+    if w >= self.mag.Len() { return true }
     var b := self.mag[w]
     var low_zero := true
     for k in 0..w {
@@ -192,22 +180,14 @@ export Int.Bit(&self, i: int): bool {
 /// x as an i64, or none when it does not fit. O(1); allocates nothing.
 export Int.ToI64(&self): ?i64 {
     n := self.mag.Len()
-    if n == 0 {
-        return some(0)
-    }
-    if n > 1 {
-        return none
-    }
+    if n == 0 { return some(0) }
+    if n > 1 { return none }
     w := self.mag[0]
     if self.negative {
-        if w > 0x8000000000000000 {
-            return none
-        }
+        if w > 0x8000000000000000 { return none }
         return some(Trunc[i64](0 -% w))
     }
-    if w > 0x7FFFFFFFFFFFFFFF {
-        return none
-    }
+    if w > 0x7FFFFFFFFFFFFFFF { return none }
     return some(Trunc[i64](w))
 }
 
@@ -215,9 +195,7 @@ export Int.ToI64(&self): ?i64 {
 /// infinity of x's sign. O(n) for the sticky bit; allocates nothing.
 export Int.ToF64(&self): f64 {
     n := self.mag.Len()
-    if n == 0 {
-        return 0.0
-    }
+    if n == 0 { return 0.0 }
     bits := self.BitLen()
     var f: f64 = 0.0
     if bits <= 64 {

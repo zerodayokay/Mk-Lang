@@ -125,9 +125,7 @@ export PollInit(force_epoll: bool): u32 {
         // later wakes even with a carrier asleep in Dequeue. Let every
         // carrier run (std.task.MaxCarriers includes stand-ins).
         p := CreateIoCompletionPort(InvalidHandle, 0, 0, 256)
-        if p == 0 {
-            return 0
-        }
+        if p == 0 { return 0 }
         pg := Reserve(4096, 4096)
         if raw.IsNull(pg) || !Commit(pg, 4096) {
             _ = CloseHandle(p)
@@ -165,9 +163,7 @@ export PollSupports(kind: u32): bool {
 /// O(1) system calls; allocates nothing.
 export PollAttach(h: uint): bool {
     unsafe "a kernel32 call that passes no memory, only values and handles" {
-        if CreateIoCompletionPort(h, Port(), 0, 0) == 0 {
-            return false
-        }
+        if CreateIoCompletionPort(h, Port(), 0, 0) == 0 { return false }
         return SetFileCompletionNotificationModes(h, SkipModes) != 0
     }
 }
@@ -191,34 +187,18 @@ export PollSubmit(op: *Op): bool {
         if k == OpRecv || k == OpSend || k == OpSendV {
             raw.Fill(o, 0, OsStreamZeroBytes)
             Put64(o, OsBack, u64(raw.Addr(op)))
-            if k == OpSendV {
-                return SubmitSendV(op, o)
-            }
+            if k == OpSendV { return SubmitSendV(op, o) }
             return SubmitStream(op, o)
         }
         raw.Fill(o, 0, 160)
         Put64(o, OsBack, u64(raw.Addr(op)))
-        if k == OpRead || k == OpWrite {
-            return SubmitFile(op, o)
-        }
-        if k == OpAccept {
-            return SubmitAccept(op, o)
-        }
-        if k == OpConnect {
-            return SubmitConnect(op, o)
-        }
-        if k == OpRecvFrom || k == OpSendTo {
-            return SubmitDgram(op, o)
-        }
-        if k == OpProcWait || k == OpReady {
-            return SubmitProcWait(op, o)
-        }
-        if k == OpResolve {
-            return SubmitResolve(op, o)
-        }
-        if k == OpLock {
-            return SubmitLock(op, o)
-        }
+        if k == OpRead || k == OpWrite { return SubmitFile(op, o) }
+        if k == OpAccept { return SubmitAccept(op, o) }
+        if k == OpConnect { return SubmitConnect(op, o) }
+        if k == OpRecvFrom || k == OpSendTo { return SubmitDgram(op, o) }
+        if k == OpProcWait || k == OpReady { return SubmitProcWait(op, o) }
+        if k == OpResolve { return SubmitResolve(op, o) }
+        if k == OpLock { return SubmitLock(op, o) }
         (*op).res = FailWith(core.SysErr.Other)
         return false
     }
@@ -238,9 +218,7 @@ SubmitLock(op: *Op, o: *u8): bool {
             return false
         }
         e := GetLastError()
-        if e == WsaIoPending {
-            return true
-        }
+        if e == WsaIoPending { return true }
         (*op).res = Fail(e)
         return false
     }
@@ -281,9 +259,7 @@ SubmitFile(op: *Op, o: *u8): bool {
             return false
         }
         e := GetLastError()
-        if e == WsaIoPending {
-            return true
-        }
+        if e == WsaIoPending { return true }
         if (*op).kind == OpRead && (e == ErrorHandleEof || e == ErrorBrokenPipe) {
             (*op).res = Ok(0)
             return false
@@ -345,9 +321,7 @@ SubmitStream(op: *Op, o: *u8): bool {
             return true
         }
         e := WsaError()
-        if e == WsaIoPending {
-            return true
-        }
+        if e == WsaIoPending { return true }
         (*op).res = Fail(e)
         return false
     }
@@ -408,9 +382,7 @@ SubmitDgram(op: *Op, o: *u8): bool {
             return true
         }
         e := WsaError()
-        if e == WsaIoPending {
-            return true
-        }
+        if e == WsaIoPending { return true }
         // An immediate WSAEMSGSIZE is a cut datagram whatever the skip
         // mode: an immediate error means no packet follows (Go's execIO,
         // .NET's ProcessIOCPResult, libuv), so returning it as an error in
@@ -507,9 +479,7 @@ SubmitAccept(op: *Op, o: *u8): bool {
                 return true
             }
             e := WsaError()
-            if e == WsaIoPending {
-                return if shared { ShareArm(op, o) } else { true }
-            }
+            if e == WsaIoPending { return if shared { ShareArm(op, o) } else { true } }
             if shared {
                 ShareEventClose(o)
             }
@@ -606,9 +576,7 @@ SubmitConnect(op: *Op, o: *u8): bool {
             return true
         }
         e := WsaError()
-        if e == WsaIoPending {
-            return true
-        }
+        if e == WsaIoPending { return true }
         (*op).res = Fail(e)
         return false
     }
@@ -776,9 +744,7 @@ ResubClaim(o: *u8, bytes: u32): bool {
         // submission that produced this completion until its submitter
         // releases it, and this Load is after the completion, so 0 here
         // means the release came first (SC order) and op is this reaper's.
-        if (*w).Load() == 0 {
-            return false
-        }
+        if (*w).Load() == 0 { return false }
         Put32(o, OsResubBytes, bytes)
         // The count is written before the Cas; the reissuer reads it after
         // its own Cas(1, 0) fails on this 2 (the handoff's release/acquire
@@ -820,9 +786,7 @@ ReissueAccept(op: *Op, o: *u8): bool {
         // Edge: the Cas(1, 0) hands op to PollWait; it fails when a PollWait
         // dequeued the packet meanwhile, which wrote the bytes read below
         // before it changed the word.
-        if (*w).Cas(1, 0) {
-            return false
-        }
+        if (*w).Cas(1, 0) { return false }
         // The packet was dequeued while this thread held the word; Finish
         // may issue the accept again, closing its own window inside.
         bytes := Get32(o, OsResubBytes)
@@ -847,9 +811,7 @@ export PollWait(timeout_ns: i64, out: mut []*Op): int {
     if max > 64 {
         max = 64
     }
-    if max < 1 {
-        return 0
-    }
+    if max < 1 { return 0 }
     if timeout_ns < 0 {
         // Edge: seq_cst Dekker pair on hr_active and hr_sleepers ensures
         // infinite waiters either park on HrSem or observe hr_active == 0.
@@ -978,9 +940,7 @@ Dequeue(timeout_ns: i64, out: mut []*Op, max: int): (k: int, woke: bool, saw_hr:
             o := raw.FromAddr[u8](Trunc[uint](ov))
             op := raw.FromAddr[Op](Trunc[uint](Get64(o, OsBack)))
             bytes := Trunc[u32](entries[i * 4 + 3])
-            if ResubClaim(o, bytes) {
-                continue
-            }
+            if ResubClaim(o, bytes) { continue }
             if Finish(op, o, Get64(o, 0), bytes) {
                 out[k] = op
                 k += 1

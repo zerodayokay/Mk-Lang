@@ -58,9 +58,7 @@ NewDirArgs(): DirArgs {
 }
 
 NativeMkdir(io: Io, path: str): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     var op := sys.NewOp(sys.OpOpen, 0)
     op.path = path
     return OnPool(io, JobMkdir, mut op)
@@ -68,9 +66,7 @@ NativeMkdir(io: Io, path: str): core.IoResult {
 
 // NativeStat fills st only on success.
 NativeStat(io: Io, path: str, st: mut core.IoStat): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     var a := NewDirArgs()
     var op := sys.NewOp(sys.OpOpen, 0)
     op.path = path
@@ -89,15 +85,11 @@ NativeStat(io: Io, path: str, st: mut core.IoStat): core.IoResult {
 // job's result once it ran), so none is dropped; on a heap failure it is
 // closed.
 NativeOpenDir(io: Io, path: str): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     var op := sys.NewOp(sys.OpOpen, 0)
     op.path = path
     r := OnPool(io, JobOpenDir, mut op)
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     os := Trunc[uint](r.value)
     h := rt.NewDirHandle(os)
     if h == 0 {
@@ -114,9 +106,7 @@ NativeOpenDir(io: Io, path: str): core.IoResult {
 // (JobDirFill), once per block, not one pool round trip per entry. A
 // cancel is seen at entry and during a refill.
 NativeReadDir(io: Io, h: uint, name: mut []u8, st: mut core.IoStat): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     rec := rt.Rec(h)
     var a := NewDirArgs()
     unsafe "a live runtime handle" {
@@ -131,19 +121,13 @@ NativeReadDir(io: Io, h: uint, name: mut []u8, st: mut core.IoStat): core.IoResu
         unsafe "the block is the handle's, used by one call at a time" {
             r = sys.DirNext(raw.SliceMut(a.block, sys.DirBlockBytes), name, st)
         }
-        if r.err != core.SysErr.None || r.value >= 0 {
-            return rt.IoOf(r)
-        }
+        if r.err != core.SysErr.None || r.value >= 0 { return rt.IoOf(r) }
         var op := sys.NewOp(sys.OpOpen, 0)
         unsafe "a is in this frame until OnPool returns" {
             op.buf = raw.PtrCast[DirArgs, u8](raw.OfMut(mut a))
         }
         f := OnPool(io, JobDirFill, mut op)
-        if f.err != core.SysErr.None {
-            return f
-        }
-        if f.value == 0 {
-            return NoErr(0)
-        }
+        if f.err != core.SysErr.None { return f }
+        if f.value == 0 { return NoErr(0) }
     }
 }

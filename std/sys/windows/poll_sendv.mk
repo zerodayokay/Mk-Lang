@@ -28,13 +28,9 @@ BuildWsaBufs(iov: *u8, nbufs: int, wb: mut [128]u64): int {
         for i in 0..lim {
             base := raw.Read(raw.Offset(p, i * 2))
             blen := raw.Read(raw.Offset(p, i * 2 + 1))
-            if blen == 0 {
-                continue
-            }
+            if blen == 0 { continue }
             var chunk := MaxIo - total
-            if chunk <= 0 {
-                break
-            }
+            if chunk <= 0 { break }
             if blen < Trunc[u64](chunk) {
                 chunk = Trunc[int](blen)
             }
@@ -42,9 +38,7 @@ BuildWsaBufs(iov: *u8, nbufs: int, wb: mut [128]u64): int {
             wb[used * 2 + 1] = base
             used += 1
             total += chunk
-            if total >= MaxIo {
-                break
-            }
+            if total >= MaxIo { break }
         }
     }
     return used
@@ -81,9 +75,7 @@ SubmitSendV(op: *Op, o: *u8): bool {
             return true
         }
         e := WsaError()
-        if e == WsaIoPending {
-            return true
-        }
+        if e == WsaIoPending { return true }
         (*op).res = Fail(e)
         return false
     }

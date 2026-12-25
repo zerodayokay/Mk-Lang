@@ -213,9 +213,11 @@ test "PushReplaced appends, and a cleared text reuses its buffer" (sys: &System)
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     var t := Text.New(&ar)
-    try t.Push("[")
-    try t.PushReplaced("a.b.c", ".", "::")
-    try t.Push("]")
+    try {
+        t.Push("[")
+        t.PushReplaced("a.b.c", ".", "::")
+        t.Push("]")
+    }
     Assert(t.Str() == "[a::b::c]")
     try t.PushReplaced("", "x", "y")
     try t.PushReplaced("q", "", "_")
@@ -317,9 +319,7 @@ struct TtBudget {
 TtBudgetAlloc(ctx: *u8, size: int, align: int): *u8 {
     unsafe "ctx is a live TtBudget" {
         c := raw.PtrCast[u8, TtBudget](ctx)
-        if (*c).left == 0 {
-            return raw.Null[u8]()
-        }
+        if (*c).left == 0 { return raw.Null[u8]() }
         (*c).left -= 1
         return AllocBytes(&*(*c).inner, size, align)
     }
@@ -329,9 +329,7 @@ TtBudgetResize(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
     unsafe "ctx is a live TtBudget" {
         c := raw.PtrCast[u8, TtBudget](ctx)
         if new > old {
-            if (*c).left == 0 {
-                return false
-            }
+            if (*c).left == 0 { return false }
             (*c).left -= 1
         }
         return ResizeBytes(&*(*c).inner, p, old, new, align)

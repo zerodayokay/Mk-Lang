@@ -98,9 +98,7 @@ HkEnter(io: Io, id: u64) {
         return
     }
     r := HkFind(id)
-    if r < 0 {
-        return
-    }
+    if r < 0 { return }
     // Born first (3), or after a plain leave (2).
     st := HkW(r, HkStateW).Load()
     if st != 3 && st != 2 {
@@ -140,9 +138,7 @@ HkLeave(io: Io, x: u64) {
             _ = Hk.bad.Add(1)
         }
         r := HkFind(id)
-        if r < 0 {
-            return
-        }
+        if r < 0 { return }
         if HkW(r, HkStateW).Load() != 0 {
             _ = Hk.bad.Add(1)
         }
@@ -154,9 +150,7 @@ HkLeave(io: Io, x: u64) {
         return
     }
     r := HkFind(id)
-    if r < 0 {
-        return
-    }
+    if r < 0 { return }
     if HkW(r, HkStateW).Load() != 1 {
         _ = Hk.bad.Add(1)
     }
@@ -282,9 +276,7 @@ test "RT-Os-Hooks-Nested: an enter that suspends calls no hook, and still altern
 // end.
 HkSleeper(io: Io, ended: &raw.Atomic[u32]) {
     for {
-        if NativeSleep(io, 200_000).err == core.SysErr.Canceled {
-            break
-        }
+        if NativeSleep(io, 200_000).err == core.SysErr.Canceled { break }
     }
     _ = ended.Add(1)
 }
@@ -388,16 +380,12 @@ HiRounds(io: Io, l: uint, port: i64, rounds: int): i32 {
             NAbort(io, d)
         }
         v := res.Load()
-        if v != 1 && v != 2 {
-            return 6
-        }
+        if v != 1 && v != 2 { return 6 }
         if v == 2 {
             cancelled += 1
         }
     }
-    if cancelled == 0 {
-        return 7
-    }
+    if cancelled == 0 { return 7 }
     // A leak per cancel would be rounds or more; a pool thread started on
     // the way is 1 or 2 (TestRtIo_DirWindows' drift).
     return if PHandles() > before + 4 { 5 } else { 0 }

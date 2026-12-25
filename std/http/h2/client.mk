@@ -34,13 +34,9 @@ export Conn.TryOpen[F: fields.Field](
     var wg := core_.wr.Lock(nc).Must()
     for wg.Ref().cur.Len() >= WriteFlushCap {
         wg.Unlock()
-        if self.Draining() {
-            return none
-        }
+        if self.Draining() { return none }
         self.WaitWriteTurnOrSpace(io) else e {
-            if self.Draining() {
-                return none
-            }
+            if self.Draining() { return none }
             fail e
         }
         wg = core_.wr.Lock(nc).Must()
@@ -143,9 +139,7 @@ export Conn.Head(
         if s.index < 0 || s.index >= st.streams.slots.Len() {
             f := st.fault
             sg.Unlock()
-            if err := f {
-                fail err
-            }
+            if err := f { fail err }
             fail Closed
         }
         goaway_code := st.goaway_code
@@ -202,24 +196,12 @@ export Conn.Head(
             return (status, list: done_out[..], content_length: cl)
         }
         sg.Unlock()
-        if too_large {
-            fail TooLarge
-        }
-        if malformed {
-            fail BadField
-        }
-        if unproc {
-            fail net.MuxClosed(code: u64(goaway_code), app: true, peer: true)
-        }
-        if rc := rst_code {
-            fail net.StreamReset(code: u64(rc))
-        }
-        if err := conn_fault {
-            fail err
-        }
-        if stale {
-            fail Closed
-        }
+        if too_large { fail TooLarge }
+        if malformed { fail BadField }
+        if unproc { fail net.MuxClosed(code: u64(goaway_code), app: true, peer: true) }
+        if rc := rst_code { fail net.StreamReset(code: u64(rc)) }
+        if err := conn_fault { fail err }
+        if stale { fail Closed }
         try lead.Wait(self, io, ReaderParty(s.index))
     }
 }
@@ -228,9 +210,7 @@ export Conn.Head(
 /// END_STREAM. Updates stream receive credit and emits WINDOW_UPDATEs when
 /// owed. Errors: BadField, net.StreamReset, net.MuxClosed, net.Error, Canceled.
 export Conn.Read(&self, io: Io, s: StreamRef, buf: mut []u8): Error!int {
-    if buf.Len() == 0 {
-        return 0
-    }
+    if buf.Len() == 0 { return 0 }
     nc := io.NoCancel()
     h_alloc := self.heap.Alloc()
     core_ := self.Core()
@@ -241,9 +221,7 @@ export Conn.Read(&self, io: Io, s: StreamRef, buf: mut []u8): Error!int {
         if s.index < 0 || s.index >= st.streams.slots.Len() {
             f := st.fault
             sg.Unlock()
-            if err := f {
-                fail err
-            }
+            if err := f { fail err }
             fail Closed
         }
         var stale := false
@@ -287,24 +265,12 @@ export Conn.Read(&self, io: Io, s: StreamRef, buf: mut []u8): Error!int {
             }
             return copied
         }
-        if bad_body {
-            fail BadField
-        }
-        if eof {
-            return 0
-        }
-        if unproc {
-            fail net.MuxClosed(code: u64(goaway_code), app: true, peer: true)
-        }
-        if rc := rst_code {
-            fail net.StreamReset(code: u64(rc))
-        }
-        if err := conn_fault {
-            fail err
-        }
-        if stale {
-            fail Closed
-        }
+        if bad_body { fail BadField }
+        if eof { return 0 }
+        if unproc { fail net.MuxClosed(code: u64(goaway_code), app: true, peer: true) }
+        if rc := rst_code { fail net.StreamReset(code: u64(rc)) }
+        if err := conn_fault { fail err }
+        if stale { fail Closed }
         try lead.Wait(self, io, ReaderParty(s.index))
     }
 }

@@ -184,18 +184,18 @@ test "HeldDir answers for the directory it opened, wherever that is" (sys: &Syst
 }
 
 test "HeldDir.Path and RealPath lead to the directory and not to one whose name Windows confuses with its" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     io := sys.io
     a := sys.arena
     dir := try RealPath(a, io, try TestMakeTempDir(a, io, "mk-names-"))
     defer RemoveAll(io.NoCancel(), dir) else {}
     // Beside each stands x, closed and planted: where the plain path leads.
     planted := try a.Fmt("{dir}\\x", (dir))
-    try MakePrivateDir(io, planted)
-    try MakeDir(io, try a.Fmt("{planted}\\in", (planted)))
-    try WriteAll(io, try a.Fmt("{planted}\\in\\file", (planted)), b"planted")
+    try {
+        MakePrivateDir(io, planted)
+        MakeDir(io, try a.Fmt("{planted}\\in", (planted)))
+        WriteAll(io, try a.Fmt("{planted}\\in\\file", (planted)), b"planted")
+    }
     for name in ["x.", "x..", "x ", "nul"] {
         up := try a.Fmt("\\\\?\\{dir}\\{name}", (dir, name))
         try MakeDir(io, up)
@@ -243,9 +243,7 @@ test "a private directory is not made where a link to nothing leads" (sys: &Syst
     // Windows has links for directories only, which need one to be made, and
     // lets not every account make them.
     try MakeDir(io, gone)
-    Symlink(io, gone, link) else {
-        return
-    }
+    Symlink(io, gone, link) else return
     try Remove(io, gone)
     Assert(HeldFails(a, io, link, true) == "Exists")
     Assert(CommitName(a, MakePrivateDir(io, link)) == "Exists")
@@ -295,17 +293,13 @@ test "HeldDir.Entry answers for an entry and not for what a link leads to" (sys:
     // Windows lets not every account make links.
     for i, target in ["file", "sub", "nowhere", dir] {
         name := try a.Fmt("link{i}", (i))
-        Symlink(io, target, try TestJoinPath(a, mine, name)) else {
-            return
-        }
+        Symlink(io, target, try TestJoinPath(a, mine, name)) else return
         Assert(EntryText(a, io, &d, name) == try a.Fmt("link {own}", (own)))
     }
 }
 
 test "ReachOf and OwnerOf trust no mode of a file system without owners of its own" (sys: &System) {
-    if Target.os != core.Os.Linux {
-        return
-    }
+    if Target.os != core.Os.Linux { return }
     // The system's file, mode 0o400 and of this user, in a directory that
     // nobody else can change.
     p := "/proc/self/environ"
@@ -316,9 +310,7 @@ test "ReachOf and OwnerOf trust no mode of a file system without owners of its o
 }
 
 test "ReachOf follows the mode of a path and of every directory above it" (sys: &System) {
-    if Target.os == core.Os.Windows {
-        return
-    }
+    if Target.os == core.Os.Windows { return }
     io := sys.io
     a := sys.arena
     dir := try TestMakeTempDir(a, io, "mk-reach-")
@@ -328,19 +320,19 @@ test "ReachOf follows the mode of a path and of every directory above it" (sys: 
     Assert((try Stat(io, top)).permissions.mode & 0o777 == 0o700)
     sub := try TestJoinPath(a, top, "sub")
     file := try TestJoinPath(a, sub, "file")
-    try MakeDir(io, sub)
-    try WriteAll(io, file, b"1")
-    try SetPermissions(io, file, Permissions(mode: 0o644))
-    // Open rights below a closed directory reach nobody.
-    try SetPermissions(io, sub, Permissions(mode: 0o777))
+    try {
+        MakeDir(io, sub)
+        WriteAll(io, file, b"1")
+        SetPermissions(io, file, Permissions(mode: 0o644))
+        // Open rights below a closed directory reach nobody.
+        SetPermissions(io, sub, Permissions(mode: 0o777))
+    }
     Assert(PrivateReach(a, io, file) == PrivateReach(a, io, top))
     try SetPermissions(io, dir, Permissions(mode: 0o755))
     try SetPermissions(io, top, Permissions(mode: 0o755))
     closed := PrivateReach(a, io, dir) != "others"
     // A temporary directory below a closed one shows nothing of this.
-    if closed {
-        return
-    }
+    if closed { return }
     Assert(PrivateReach(a, io, file) == "others")
     try SetPermissions(io, file, Permissions(mode: 0o600))
     Assert(PrivateReach(a, io, file) == "movable")

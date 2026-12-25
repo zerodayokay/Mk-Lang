@@ -32,9 +32,7 @@ JnServer(io: Io, l: &net.Listener, got: mut int, code: mut int) {
             c.Abandon()
             return
         }
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         *got += k
     }
     *code = 0
@@ -69,9 +67,7 @@ JnAddr(b: mut [32]u8, port: int): str from b {
         d[n] = Trunc[u8](48 + x % 10)
         n += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..n {
         b[pre.Len() + i] = d[n - 1 - i]

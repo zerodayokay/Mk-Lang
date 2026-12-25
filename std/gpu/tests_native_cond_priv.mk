@@ -250,7 +250,12 @@ test "native gpu cond: When struct layout parity (16B vs 32B) and conditional bi
     for i in 0..64 {
         lamp := lamps[i & 3].color
         peer := Cast[f32]((63 - i) & 7)
-        want := (full_recs[i].base + full_recs[i].extra.Get() + lamp + env.ambient + V4(peer, peer, peer, peer)) * imm.gain
+        want := (full_recs[i].base + full_recs[i].extra.Get() + lamp + env.ambient + V4(
+            peer,
+            peer,
+            peer,
+            peer,
+        )) * imm.gain
         Assert(Abs(got_full[i].x - want.x) < 0.001)
         Assert(Abs(got_full[i].y - want.y) < 0.001)
         Assert(Abs(got_full[i].z - want.z) < 0.001)

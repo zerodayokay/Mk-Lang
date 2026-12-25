@@ -60,9 +60,7 @@ InsertSetting(a: &Alloc, nodes: mut HeapList[SettingNode], id: u64): Violation|O
     }
     for {
         node := nodes[slot]
-        if node.id == id {
-            fail Violation(code: H3SettingsError, stream: -1)
-        }
+        if node.id == id { fail Violation(code: H3SettingsError, stream: -1) }
         branch := Cast[int](rest & 1)
         next := node.child[branch]
         if next == 0 {
@@ -87,9 +85,7 @@ TrackUnknown(
 ): Violation|OutOfMemory!void {
     if nodes.Len() == 0 {
         for i in 0..(*n) {
-            if small[i] == id {
-                fail Violation(code: H3SettingsError, stream: -1)
-            }
+            if small[i] == id { fail Violation(code: H3SettingsError, stream: -1) }
         }
         if *n < small.Len() {
             small[*n] = id
@@ -129,25 +125,17 @@ export Settings.Apply(mut self, a: &Alloc, payload: []u8): Violation|OutOfMemory
         at += rv.n
         id := ri.v
         val := rv.v
-        if IsReservedH2Setting(id) {
-            fail Violation(code: H3SettingsError, stream: -1)
-        }
+        if IsReservedH2Setting(id) { fail Violation(code: H3SettingsError, stream: -1) }
         if id == SettingQpackMaxTableCapacity {
-            if seen_qcap {
-                fail Violation(code: H3SettingsError, stream: -1)
-            }
+            if seen_qcap { fail Violation(code: H3SettingsError, stream: -1) }
             seen_qcap = true
             next.qpack_max_table_capacity = val
         } else if id == SettingMaxFieldSectionSize {
-            if seen_max_fs {
-                fail Violation(code: H3SettingsError, stream: -1)
-            }
+            if seen_max_fs { fail Violation(code: H3SettingsError, stream: -1) }
             seen_max_fs = true
             next.max_field_section_size = some(val)
         } else if id == SettingQpackBlockedStreams {
-            if seen_blocked {
-                fail Violation(code: H3SettingsError, stream: -1)
-            }
+            if seen_blocked { fail Violation(code: H3SettingsError, stream: -1) }
             seen_blocked = true
             next.qpack_blocked_streams = val
         } else {
@@ -160,13 +148,9 @@ export Settings.Apply(mut self, a: &Alloc, payload: []u8): Violation|OutOfMemory
 // WriteSettingPair writes one (id, val) varint pair into out.
 WriteSettingPair(out: mut []u8, id: u64, val: u64): int {
     n1 := WriteVarint(out, id)
-    if n1 == 0 {
-        return 0
-    }
+    if n1 == 0 { return 0 }
     n2 := WriteVarint(mut out[n1..], val)
-    if n2 == 0 {
-        return 0
-    }
+    if n2 == 0 { return 0 }
     return n1 + n2
 }
 
@@ -185,36 +169,26 @@ export EncodeSettings(
     var plen := 0
     if qpack_cap > 0 {
         n := WriteSettingPair(mut payload[plen..], SettingQpackMaxTableCapacity, qpack_cap)
-        if n == 0 {
-            return 0
-        }
+        if n == 0 { return 0 }
         plen += n
     }
     if mfs := max_field_section_size {
         n := WriteSettingPair(mut payload[plen..], SettingMaxFieldSectionSize, mfs)
-        if n == 0 {
-            return 0
-        }
+        if n == 0 { return 0 }
         plen += n
     }
     if qpack_blocked > 0 {
         n := WriteSettingPair(mut payload[plen..], SettingQpackBlockedStreams, qpack_blocked)
-        if n == 0 {
-            return 0
-        }
+        if n == 0 { return 0 }
         plen += n
     }
     if include_grease {
         n := WriteSettingPair(mut payload[plen..], 0x21, 0)
-        if n == 0 {
-            return 0
-        }
+        if n == 0 { return 0 }
         plen += n
     }
     hlen := WriteFrameHeader(out, FrameSettings, Cast[u64](plen))
-    if hlen == 0 || out.Len() - hlen < plen {
-        return 0
-    }
+    if hlen == 0 || out.Len() - hlen < plen { return 0 }
     (mut out[hlen..hlen + plen]).CopyFrom(payload[0..plen])
     return hlen + plen
 }

@@ -186,9 +186,7 @@ ZWindow(s: mut ZState): bool {
     need := ZNeedWin(&s.z.fr)
     var size := need
     if w := &s.win {
-        if w.Len() >= need {
-            return true
-        }
+        if w.Len() >= need { return true }
         top := s.z.wl + 2 * ZBlockMax
         twice := if w.Len() > top / 2 { top } else { 2 * w.Len() }
         if twice > size {
@@ -284,9 +282,7 @@ ZNewState(a: &Arena, window_limit: int, lazy: bool): ZState from a {
 /// window at its header when the one held does not fit it.
 export ZstdDecoder.Read(mut self, r: mut Reader, buf: mut []u8): Error|ReadError!int {
     s := self.f.Mut()
-    if s.lazy {
-        return try ZStateReadGrow(s, r, buf)
-    }
+    if s.lazy { return try ZStateReadGrow(s, r, buf) }
     if s.win.IsNone() && buf.Len() > 0 {
         ZTake(s)
     }
@@ -343,9 +339,7 @@ export const ZstdContent = Content(name: "zstd", wrap: ZstdReader)
 ZstdReader(a: &Arena, src: mut Reader, buf: mut []u8): OutOfMemory!Reader from a, src, buf {
     z := ZstdDecoder.NewLazy(a, ZWinDefault)
     // Before any read, Cause is OutOfMemory or none.
-    if z.Cause().IsSome() {
-        fail OutOfMemory
-    }
+    if z.Cause().IsSome() { fail OutOfMemory }
     d := try a.Put(z)
     return d.ReaderLazy(src, buf)
 }
@@ -377,9 +371,7 @@ const ZstdPort = core.FilterPort[ZState].New(ZstdFill)
 // ZstdFill is the Reader's read: ZStateRead, with every failure made
 // sticky by ended.
 ZstdFill(s: mut ZState, src: mut Reader, dst: mut []u8): ReadError!int {
-    if s.ended {
-        fail ReadError
-    }
+    if s.ended { fail ReadError }
     n := ZStateRead(s, src, dst) else {
         s.ended = true
         fail ReadError
@@ -395,9 +387,7 @@ const ZstdPortGrow = core.FilterPort[ZState].New(ZstdFillGrow)
 // made sticky by ended. It may take buffers and windows from s's arena
 // into s.
 ZstdFillGrow(s: mut ZState, src: mut Reader, dst: mut []u8): ReadError!int {
-    if s.ended {
-        fail ReadError
-    }
+    if s.ended { fail ReadError }
     n := ZStateReadGrow(s, src, dst) else {
         s.ended = true
         fail ReadError
@@ -408,20 +398,14 @@ ZstdFillGrow(s: mut ZState, src: mut Reader, dst: mut []u8): ReadError!int {
 // ZStateRead is Read over the state s of a New decoder once its buffers
 // are taken.
 ZStateRead(s: mut ZState, r: mut Reader, buf: mut []u8): Error|ReadError!int {
-    if buf.Len() == 0 {
-        return 0
-    }
-    if w := mut s.win {
-        if ib := mut s.inb {
-            if lb := mut s.lit {
-                n := try ZPump(mut s.z, mut s.t, mut s.x, mut w[..], mut ib[..], mut lb[..], r, buf)
-                if n < 0 {
-                    // Never: ZTake's window holds every frame's (ZNeedWin).
-                    fail OutOfMemory
-                }
-                return n
-            }
+    if buf.Len() == 0 { return 0 }
+    if w := mut s.win, ib := mut s.inb, lb := mut s.lit {
+        n := try ZPump(mut s.z, mut s.t, mut s.x, mut w[..], mut ib[..], mut lb[..], r, buf)
+        if n < 0 {
+            // Never: ZTake's window holds every frame's (ZNeedWin).
+            fail OutOfMemory
         }
+        return n
     }
     // The three buffers are set together, so none is: the arena could not
     // give them. Never 0, which is the end.
@@ -433,9 +417,7 @@ ZStateRead(s: mut ZState, r: mut Reader, buf: mut []u8): Error|ReadError!int {
 // could not, and a frame's window when ZPump stops at a header whose
 // window is not held (-1). A New decoder's window holds every frame's.
 ZStateReadGrow(s: mut ZState, r: mut Reader, buf: mut []u8): Error|ReadError!int {
-    if buf.Len() == 0 {
-        return 0
-    }
+    if buf.Len() == 0 { return 0 }
     if s.inb.IsNone() {
         if s.lazy {
             ZTakeBufs(s)
@@ -445,9 +427,7 @@ ZStateReadGrow(s: mut ZState, r: mut Reader, buf: mut []u8): Error|ReadError!int
     }
     for {
         n := try ZStep(s, r, buf)
-        if n >= 0 {
-            return n
-        }
+        if n >= 0 { return n }
         if !ZWindow(s) {
             // Never 0, which is the end.
             fail OutOfMemory
@@ -458,23 +438,21 @@ ZStateReadGrow(s: mut ZState, r: mut Reader, buf: mut []u8): Error|ReadError!int
 // ZStep is one ZPump over s's buffers and window, held or not yet (an
 // empty one): -1 when the frame's window must be taken first.
 ZStep(s: mut ZState, r: mut Reader, buf: mut []u8): Error|ReadError!int {
-    if ib := mut s.inb {
-        if lb := mut s.lit {
-            if w := mut s.win {
-                return try ZPump(
-                    mut s.z,
-                    mut s.t,
-                    mut s.x,
-                    mut w[..],
-                    mut ib[..],
-                    mut lb[..],
-                    r,
-                    buf,
-                )
-            }
-            var no: [0]u8 = []
-            return try ZPump(mut s.z, mut s.t, mut s.x, mut no, mut ib[..], mut lb[..], r, buf)
+    if ib := mut s.inb, lb := mut s.lit {
+        if w := mut s.win {
+            return try ZPump(
+                mut s.z,
+                mut s.t,
+                mut s.x,
+                mut w[..],
+                mut ib[..],
+                mut lb[..],
+                r,
+                buf,
+            )
         }
+        var no: [0]u8 = []
+        return try ZPump(mut s.z, mut s.t, mut s.x, mut no, mut ib[..], mut lb[..], r, buf)
     }
     // The buffers are set together, so neither is: the arena could not
     // give them. Never 0, which is the end.
@@ -495,9 +473,7 @@ ZNeed(ib: mut []u8, p: mut ZIn, r: mut Reader, k: int): ReadError!bool {
             p.ip = 0
         }
         got := try r.Read(mut ib[p.ilen..ib.Len()])
-        if got == 0 {
-            return false
-        }
+        if got == 0 { return false }
         p.ilen += got
     }
     return true
@@ -529,25 +505,15 @@ ZPump(
             }
             return k
         }
-        if z.bad == ZBCorrupt {
-            fail Corrupt(offset: z.eoff)
-        }
-        if z.bad == ZBTruncated {
-            fail Truncated
-        }
-        if z.bad == ZBTooLarge {
-            fail TooLarge
-        }
-        if z.bad == ZBEnd {
-            return 0
-        }
+        if z.bad == ZBCorrupt { fail Corrupt(offset: z.eoff) }
+        if z.bad == ZBTruncated { fail Truncated }
+        if z.bad == ZBTooLarge { fail TooLarge }
+        if z.bad == ZBEnd { return 0 }
         ph := z.ph
         if ph == ZPWin {
             // A frame header was read: its blocks need a window of
             // ZNeedWin bytes, which the caller takes when w is smaller.
-            if w.Len() < ZNeedWin(&z.fr) {
-                return -1
-            }
+            if w.Len() < ZNeedWin(&z.fr) { return -1 }
             z.ph = ZPBlock
             continue
         }

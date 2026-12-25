@@ -63,9 +63,7 @@ IclDropped(ev: &Event, at: i64, count: int) {
 }
 
 test "an IME text whose copy could not be allocated is counted after older events, with its own stamp" (sys: &System) {
-    if !WindowSupported() {
-        return
-    }
+    if !WindowSupported() { return }
     _ = sys
     base := rt.LiveAllocations()
     o := WindowOptions(

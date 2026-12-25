@@ -49,16 +49,10 @@ LoadVkGetInstanceProcAddr(io: Io): vulkan.PfnVkGetInstanceProcAddr {
 }
 
 OpenVulkanLoader(io: Io): dl.Error!dl.Library {
-    if Target.os == core.Os.Windows {
-        return try dl.Open(io, "vulkan-1.dll", dl.Search.System)
-    }
-    if Target.os == core.Os.Linux {
-        return try dl.Open(io, "libvulkan.so.1", dl.Search.System)
-    }
+    if Target.os == core.Os.Windows { return try dl.Open(io, "vulkan-1.dll", dl.Search.System) }
+    if Target.os == core.Os.Linux { return try dl.Open(io, "libvulkan.so.1", dl.Search.System) }
     if Target.os == core.Os.Macos {
-        if path := rt.Env("MK_VULKAN_LIBRARY") {
-            return try dl.Open(io, path, dl.Search.Path)
-        }
+        if path := rt.Env("MK_VULKAN_LIBRARY") { return try dl.Open(io, path, dl.Search.Path) }
         return dl.Open(io, "libvulkan.1.dylib", dl.Search.System) else {
             dl.Open(io, "libvulkan.1.dylib", dl.Search.Application) else {
                 dl.Open(io, "/opt/homebrew/lib/libvulkan.1.dylib", dl.Search.Path) else {
@@ -82,9 +76,7 @@ DebugMessengerCallback(
     user_data: *void,
 ): vulkan.VkBool32 {
     _ = msg_types
-    if raw.IsNull(user_data) || raw.IsNull(data) {
-        return vulkan.VkFalse
-    }
+    if raw.IsNull(user_data) || raw.IsNull(data) { return vulkan.VkFalse }
     unsafe "user_data is a live Heap-allocated VkDebugRing and data is valid during callback" {
         ring := raw.PtrCast[void, VkDebugRing](user_data)
         sev_u := Cast[u32](severity)
@@ -106,9 +98,7 @@ DebugMessengerCallback(
             p := raw.PtrCast[u8, u8]((*data).p_message)
             for n < DebugRingTextBytes {
                 c := raw.Read(raw.Offset(p, n))
-                if c == 0 {
-                    break
-                }
+                if c == 0 { break }
                 (*slot).text[n] = c
                 n += 1
             }
@@ -123,9 +113,7 @@ CStrEq(p: *u8, lit: str): bool {
     bs := lit.AsBytes()
     unsafe "p is a NUL-terminated C string from a Vulkan property struct" {
         for i in 0..bs.Len() {
-            if raw.Read(raw.Offset(p, i)) != bs[i] {
-                return false
-            }
+            if raw.Read(raw.Offset(p, i)) != bs[i] { return false }
         }
         return raw.Read(raw.Offset(p, bs.Len())) == 0
     }
@@ -216,9 +204,7 @@ struct VkInstCreated {
 
 CreateVkInstance(a: &Alloc, io: Io, debug_mode: int): Error!VkInstCreated {
     gipa := LoadVkGetInstanceProcAddr(io)
-    if gipa.IsNone() {
-        fail Unsupported
-    }
+    if gipa.IsNone() { fail Unsupported }
     return try CreateVkInstanceRaw(gipa, some(a), debug_mode)
 }
 
@@ -244,9 +230,7 @@ CreateVkInstanceRaw(
     }
 
     sup := CheckInstanceSupport(&gd)
-    if debug_mode == DebugStrict && !sup.has_val {
-        fail Missing(feature: FeatDebugLayer)
-    }
+    if debug_mode == DebugStrict && !sup.has_val { fail Missing(feature: FeatDebugLayer) }
 
     ring_ptr: uint = match ring_alloc {
         some(ra) { if sup.has_debug { AllocZeroedDebugRing(ra) } else { 0 } }
@@ -374,18 +358,14 @@ CreateVkInstanceRaw(
 AllocZeroedDebugRing(a: &Alloc): uint {
     unsafe "allocates zero-initialized VkDebugRing on a until FreeDebugRing" {
         p := core.AllocBytes(a, SizeOf[VkDebugRing](), AlignOf[VkDebugRing]())
-        if raw.IsNull(p) {
-            return 0
-        }
+        if raw.IsNull(p) { return 0 }
         raw.Fill(p, 0, SizeOf[VkDebugRing]())
         return raw.Addr(p)
     }
 }
 
 FreeDebugRing(a: &Alloc, ring_ptr: uint) {
-    if ring_ptr == 0 {
-        return
-    }
+    if ring_ptr == 0 { return }
     unsafe "ring_ptr was created by AllocZeroedDebugRing on a" {
         core.FreeBytes(a, raw.FromAddr[u8](ring_ptr), SizeOf[VkDebugRing](), AlignOf[VkDebugRing]())
     }
@@ -398,9 +378,7 @@ DrainDebugRing(
     err_out: mut int,
     warn_out: mut int,
 ): OutOfMemory!void {
-    if ring_ptr == 0 {
-        return
-    }
+    if ring_ptr == 0 { return }
     unsafe "ring_ptr is a live VkDebugRing" {
         ring := raw.FromAddr[VkDebugRing](ring_ptr)
         *err_out = int((*ring).err_count.Load())
@@ -455,9 +433,7 @@ DestroyVkInstance(a: &Alloc, inst: u64, inst_d: &InstanceDispatch, messenger: u6
 }
 
 VkFormatCodeForIndex(i: int, d24s8_fmt: i32): i32 {
-    if i == TexFmtDepth24PlusStencil8Idx {
-        return d24s8_fmt
-    }
+    if i == TexFmtDepth24PlusStencil8Idx { return d24s8_fmt }
     return match i {
         0 { 9 }
         1 { 10 }
@@ -700,9 +676,7 @@ DriverTextOf(name: &[256]u8, info: &[256]u8): DriverText {
             out.len += 1
         }
         for c in part[..] {
-            if c == 0 || out.len == out.bytes.Len() {
-                break
-            }
+            if c == 0 || out.len == out.bytes.Len() { break }
             out.bytes[out.len] = if c >= 32 && c < 127 { c } else { 63 }
             out.len += 1
         }
@@ -756,9 +730,7 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
         inst_d.vk_get_physical_device_properties2.Must()(pd, raw.OfMut(mut props2))
 
         p := &props2.properties
-        if p.api_version < vulkan.VkApiVersion13 {
-            return none
-        }
+        if p.api_version < vulkan.VkApiVersion13 { return none }
 
         var f11 := Zero[vulkan.VkPhysicalDeviceVulkan11Features]()
         f11.s_type = vulkan.VkStructureTypePhysicalDeviceVulkan11Features
@@ -786,9 +758,7 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
             raw.OfMut(mut qf_cnt),
             raw.Null[vulkan.VkQueueFamilyProperties](),
         )
-        if qf_cnt == 0 {
-            return none
-        }
+        if qf_cnt == 0 { return none }
         qn := if int(qf_cnt) > 32 { 32 } else { int(qf_cnt) }
         var qfs: [32]vulkan.VkQueueFamilyProperties = [Zero[vulkan.VkQueueFamilyProperties](); 32]
         var qgot: u32 = Trunc[u32](qn)
@@ -805,9 +775,7 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
                 break
             }
         }
-        if qfam < 0 {
-            return none
-        }
+        if qfam < 0 { return none }
 
         exts := CheckDeviceExtensions(inst_d, pd)
         qfc := QueryAllFormatCaps(inst_d, pd, &p.limits)
@@ -1023,17 +991,13 @@ EnumJobFn(j0: EnumJob): EnumJob {
         enum_pd := ic.inst_d.vk_enumerate_physical_devices.Must()
         var cnt: u32 = 0
         r := enum_pd(inst, raw.OfMut(mut cnt), raw.Null[vulkan.VkPhysicalDevice]())
-        if r != vulkan.VkSuccess || cnt == 0 {
-            return j
-        }
+        if r != vulkan.VkSuccess || cnt == 0 { return j }
         n := if int(cnt) > 16 { 16 } else { int(cnt) }
         var pds: [16]vulkan.VkPhysicalDevice = [raw.Null[vulkan.VkPhysicalDeviceT](); 16]
         var got: u32 = Trunc[u32](n)
         _ = enum_pd(inst, raw.OfMut(mut got), raw.DataMut(mut pds))
         for i in 0..int(got) {
-            if j.count >= 16 {
-                break
-            }
+            if j.count >= 16 { break }
             match ProbePhysicalDevice(&ic.inst_d, pds[i], i) {
                 some(pr) {
                     j.items[j.count] = some(pr)
@@ -1050,9 +1014,7 @@ EnumJobFn(j0: EnumJob): EnumJob {
 export EnumAdapters(a: &Arena, io: Io): Error!List[AdapterDesc] from a {
     var out := List[AdapterDesc].New(a)
     gipa := LoadVkGetInstanceProcAddr(io)
-    if gipa.IsNone() {
-        return out
-    }
+    if gipa.IsNone() { return out }
     var job := EnumJob(gipa, items: [none; 16], count: 0, err: none)
     job = try runtime.Blocking(io, job, EnumJobFn)
     match job.err {

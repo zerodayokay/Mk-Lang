@@ -114,18 +114,14 @@ FailingOf(ctx: *u8): &Failing {
 Picked(f: &Failing): bool {
     n := f.nreqs.Load()
     f.nreqs.Store(n +% 1)
-    if n < f.at || n > f.last {
-        return false
-    }
+    if n < f.at || n > f.last { return false }
     f.nfails.Store(f.nfails.Load() +% 1)
     return true
 }
 
 FailingAllocEntry(ctx: *u8, size: int, align: int): *u8 {
     f := FailingOf(ctx)
-    if Picked(f) {
-        return raw.Null[u8]()
-    }
+    if Picked(f) { return raw.Null[u8]() }
     return core.AllocBytes(f.inner, size, align)
 }
 
@@ -134,9 +130,7 @@ FailingAllocEntry(ctx: *u8, size: int, align: int): *u8 {
 // nothing.
 FailingResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
     f := FailingOf(ctx)
-    if new > old && Picked(f) {
-        return false
-    }
+    if new > old && Picked(f) { return false }
     return core.ResizeBytes(f.inner, p, old, new, align)
 }
 

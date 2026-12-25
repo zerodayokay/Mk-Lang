@@ -22,22 +22,12 @@ ONoFollowAt(): uint {
 /// with none (a whole path) only not empty. false is InvalidPath, refused
 /// before any system call. O(len); allocates nothing.
 export NameAt(name: []u8, dir: bool): bool {
-    if name.Len() == 0 {
-        return false
-    }
-    if !dir {
-        return true
-    }
-    if name.Len() == 1 && name[0] == 46 {
-        return false
-    }
-    if name.Len() == 2 && name[0] == 46 && name[1] == 46 {
-        return false
-    }
+    if name.Len() == 0 { return false }
+    if !dir { return true }
+    if name.Len() == 1 && name[0] == 46 { return false }
+    if name.Len() == 2 && name[0] == 46 && name[1] == 46 { return false }
     for x in name {
-        if x == 47 || x == 0 {
-            return false
-        }
+        if x == 47 || x == 0 { return false }
     }
     return true
 }
@@ -56,9 +46,7 @@ export NameAt(name: []u8, dir: bool): bool {
 export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
     _ = held
     var c: [4096]u8 = [0; 4096]
-    if !NameAt(name, dir != 0) || !CBytes(name, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !NameAt(name, dir != 0) || !CBytes(name, mut c) { return FailWith(core.SysErr.InvalidPath) }
     base := if dir == 0 { AtFdcwd } else { dir }
     unsafe "system call; c is NUL-terminated" {
         r := Syscall(
@@ -91,9 +79,7 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
 export RemoveAt(dir: uint, held: []u8, name: []u8, is_dir: bool): OsResult {
     _ = held
     var c: [4096]u8 = [0; 4096]
-    if !NameAt(name, dir != 0) || !CBytes(name, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !NameAt(name, dir != 0) || !CBytes(name, mut c) { return FailWith(core.SysErr.InvalidPath) }
     base := if dir == 0 { AtFdcwd } else { dir }
     flags := if is_dir { AtRemoveDir } else { 0 }
     unsafe "system call; c is NUL-terminated" {

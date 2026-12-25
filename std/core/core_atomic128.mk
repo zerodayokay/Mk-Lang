@@ -100,9 +100,7 @@ export Atomic128Load(
 ): (lo: u64, hi: u64) {
     // A compare of (0, 0) that succeeds writes (0, 0) over (0, 0); one that
     // fails returns what the block holds. Either way it is unchanged.
-    if o == 0 || o == 5 {
-        return Atomic128Cas(wlo, whi, 0, 0, 0, 0, 0, 0)
-    }
+    if o == 0 || o == 5 { return Atomic128Cas(wlo, whi, 0, 0, 0, 0, 0, 0) }
     return Atomic128Cas(wlo, whi, 0, 0, 0, 0, 4, 4)
 }
 
@@ -119,9 +117,7 @@ export Atomic128Swap(
     var cur := Atomic128Load(wlo, whi, 0)
     for {
         r := Atomic128Cas(wlo, whi, cur.lo, cur.hi, lo, hi, o, 0)
-        if r.lo == cur.lo && r.hi == cur.hi {
-            return r
-        }
+        if r.lo == cur.lo && r.hi == cur.hi { return r }
         cur = r
     }
 }

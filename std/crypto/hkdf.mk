@@ -52,9 +52,7 @@ export HkdfExtract(salt: []u8, ikm: []u8, h: HashKind): Prk {
 /// BadLength unless key is as long as h's output (32, 48 or 64 bytes). key
 /// is copied, so it may be wiped after. O(1); allocates nothing.
 export Prk.FromBytes(h: HashKind, key: []u8): Error!Prk {
-    if key.Len() != HashLen(h) {
-        fail BadLength
-    }
+    if key.Len() != HashLen(h) { fail BadLength }
     var k: [64]u8 = [0; 64]
     (mut k[0..key.Len()]).CopyFrom(key)
     return Prk(kind: h, key: k, live: true)
@@ -76,12 +74,8 @@ export Prk.Wipe(mut self) {
 /// writing nothing either way. Constant time in prk. O(out + info)
 /// compressions per output block; allocates nothing.
 export HkdfExpand(prk: &Prk, info: []u8, out: mut []u8): Error!void {
-    if !prk.live {
-        fail BadKey
-    }
-    if out.Len() > 255 * HashLen(prk.kind) {
-        fail BadLength
-    }
+    if !prk.live { fail BadKey }
+    if out.Len() > 255 * HashLen(prk.kind) { fail BadLength }
     match prk.kind {
         .Sha256 { Expand256(&Hmac256Key.New(prk.key[0..32]), info, out) }
         .Sha384 { Expand384(&Hmac384Key.New(prk.key[0..48]), info, out) }
@@ -107,15 +101,11 @@ const LabelMax: int = 249
 /// bytes of out; allocates nothing (the 514-byte HkdfLabel is on the
 /// stack).
 export HkdfExpandLabel(prk: &Prk, label: str, context: []u8, out: mut []u8): BadKey|BadLength!void {
-    if !prk.live {
-        fail BadKey
-    }
+    if !prk.live { fail BadKey }
     ln := label.Len()
     cn := context.Len()
     n := out.Len()
-    if ln == 0 || ln > LabelMax || cn > 255 || n > 255 * HashLen(prk.kind) {
-        fail BadLength
-    }
+    if ln == 0 || ln > LabelMax || cn > 255 || n > 255 * HashLen(prk.kind) { fail BadLength }
     var info: [514]u8 = [0; 514]
     info[0] = Trunc[u8](n >> 8)
     info[1] = Trunc[u8](n)

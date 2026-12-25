@@ -205,9 +205,7 @@ test "vk waiter: its own timeline jumps, and the thread ends instead of spinning
         unsafe "the waiter lives until EndFake" {
             ended = (*raw.FromAddr[VkWaiterShared](st.waiter_ptr)).lost.Load() != 0
         }
-        if ended {
-            break
-        }
+        if ended { break }
         sys.io.Sleep(time.Millis(5)) else break
     }
     Assert(ended)

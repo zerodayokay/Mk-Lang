@@ -114,9 +114,7 @@ export Device.NewSharedBuffer(
     label: str,
 ): Error!(writer: SharedWriter, key: SharedKey) {
     try self.CheckAlive()
-    if !self.Features().shared_buffers {
-        fail Missing(feature: Feature.SharedBuffers)
-    }
+    if !self.Features().shared_buffers { fail Missing(feature: Feature.SharedBuffers) }
     try ValidateSharedUsage(&usage)
     if size <= 0 || size > self.Limits().max_buffer_size {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
@@ -224,9 +222,7 @@ export SharedWriter.Target(mut self, dev: mut Device): Invalid!int {
 /// reader keeps what was published before. Suspends.
 export SharedWriter.Publish(mut self, io: Io, dev: mut Device): Error!u64 {
     try dev.CheckHandle(&self.buffers[0])
-    if self.target < 0 {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
+    if self.target < 0 { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
     try dev.CheckAlive()
     b := &self.buffers[self.target]
     try dev.NativeGiveShared(b)
@@ -276,16 +272,12 @@ export Device.OpenSharedBuffer(
     label: str,
 ): Error!SharedReader {
     try self.CheckAlive()
-    if !self.Features().shared_buffers {
-        fail Missing(feature: Feature.SharedBuffers)
-    }
+    if !self.Features().shared_buffers { fail Missing(feature: Feature.SharedBuffers) }
     here := self.NativeIdentity()
     if key.backend != self.Backend() || !core.BytesEqual(&key.identity, 0, &here) {
         fail Invalid(misuse: Misuse.AdapterMismatch, at: -1)
     }
-    if !key.turns.Open() {
-        fail Invalid(misuse: Misuse.ReaderOpen, at: -1)
-    }
+    if !key.turns.Open() { fail Invalid(misuse: Misuse.ReaderOpen, at: -1) }
     onerr key.turns.Shut()
     ids := try self.NativeOpenShared(key, label)
     buffers := try self.KeepShared(ids, key.size, key.usage)
@@ -352,22 +344,16 @@ export SharedReader.Latest(mut self, dev: mut Device): Error!?SharedContent {
             self.ReturnPrevious(dev)
         }
     }
-    if self.current < 0 {
-        return none
-    }
+    if self.current < 0 { return none }
     return some(SharedContent(index: self.current, number: self.number))
 }
 
 // Gives the content before the current one back if this GPU is done with it.
 SharedReader.ReturnPrevious(mut self, dev: mut Device) {
-    if self.previous < 0 {
-        return
-    }
+    if self.previous < 0 { return }
     st := dev.state.Mut()
     b := &self.buffers[self.previous]
-    if st.buffers.LastUse(b.slot) > st.serials.completed {
-        return
-    }
+    if st.buffers.LastUse(b.slot) > st.serials.completed { return }
     // Without a submission since, it was never taken over.
     match mut st.native {
         .Vk(v) { v.ForgetBuffer(st.buffers.Get(b.slot).native_handle) }

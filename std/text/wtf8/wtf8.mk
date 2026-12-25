@@ -34,9 +34,7 @@ export view struct CodePoints {
 /// adjacent high+low surrogate pairs) and returns a `Wtf8` view borrowing it.
 /// Fails with `Utf8Error` if malformed. O(bytes.Len()); allocates nothing.
 export Wtf8.From(bytes: []u8): Utf8Error!Wtf8 from bytes {
-    if !simd.ValidWtf8(bytes) {
-        fail Utf8Error
-    }
+    if !simd.ValidWtf8(bytes) { fail Utf8Error }
     return Wtf8(bytes)
 }
 
@@ -120,9 +118,7 @@ export nosuspend noalloc Wtf8.CodePoints(&self): CodePoints from self.bytes {
 /// Advances the iterator and returns the next code point (`0..0x10FFFF`), or
 /// `none` at the end. O(1).
 export CodePoints.Next(mut self): ?u32 {
-    if self.pos >= self.bytes.Len() {
-        return none
-    }
+    if self.pos >= self.bytes.Len() { return none }
     d := DecodeWtf8(self.bytes, self.pos)
     self.pos += d.n
     return some(d.c)
@@ -289,9 +285,7 @@ export NormalizeWtf8(a: &Arena, w: Wtf8, form: text.Form): OutOfMemory!Wtf8 from
 // --- Internal helpers ---
 
 PushNormalizedRun(a: &Arena, buf: mut List[u8], raw_run: []u8, form: text.Form): OutOfMemory!void {
-    if raw_run.Len() == 0 {
-        return
-    }
+    if raw_run.Len() == 0 { return }
     seg := str.From(raw_run) else {
         try buf.Extend(raw_run)
         return
@@ -302,9 +296,7 @@ PushNormalizedRun(a: &Arena, buf: mut List[u8], raw_run: []u8, form: text.Form):
 
 PushWtf8Merged(buf: mut List[u8], chunk: []u8): OutOfMemory!void {
     cn := chunk.Len()
-    if cn == 0 {
-        return
-    }
+    if cn == 0 { return }
     bn := buf.Len()
     if bn >= 3 && cn >= 3 && IsHighSurrogate3(buf.Items()[bn - 3..bn]) && IsLowSurrogate3(chunk[0..3]) {
         cur := buf.Items()
@@ -334,36 +326,32 @@ IsLowSurrogate3(b: []u8): bool {
 }
 
 StepLen(b0: u8): int {
-    if b0 < u8(0x80) {
-        return 1
-    }
-    if b0 < u8(0xE0) {
-        return 2
-    }
-    if b0 < u8(0xF0) {
-        return 3
-    }
+    if b0 < u8(0x80) { return 1 }
+    if b0 < u8(0xE0) { return 2 }
+    if b0 < u8(0xF0) { return 3 }
     return 4
 }
 
 PushWtf8Scalar3(buf: mut List[u8], c: u32): OutOfMemory!void {
-    try buf.Push(Trunc[u8](u32(0xE0) | (c >> u32(12))))
-    try buf.Push(Trunc[u8](u32(0x80) | ((c >> u32(6)) & u32(0x3F))))
-    try buf.Push(Trunc[u8](u32(0x80) | (c & u32(0x3F))))
+    try {
+        buf.Push(Trunc[u8](u32(0xE0) | (c >> u32(12))))
+        buf.Push(Trunc[u8](u32(0x80) | ((c >> u32(6)) & u32(0x3F))))
+        buf.Push(Trunc[u8](u32(0x80) | (c & u32(0x3F))))
+    }
 }
 
 PushWtf8Scalar4(buf: mut List[u8], c: u32): OutOfMemory!void {
-    try buf.Push(Trunc[u8](u32(0xF0) | (c >> u32(18))))
-    try buf.Push(Trunc[u8](u32(0x80) | ((c >> u32(12)) & u32(0x3F))))
-    try buf.Push(Trunc[u8](u32(0x80) | ((c >> u32(6)) & u32(0x3F))))
-    try buf.Push(Trunc[u8](u32(0x80) | (c & u32(0x3F))))
+    try {
+        buf.Push(Trunc[u8](u32(0xF0) | (c >> u32(18))))
+        buf.Push(Trunc[u8](u32(0x80) | ((c >> u32(12)) & u32(0x3F))))
+        buf.Push(Trunc[u8](u32(0x80) | ((c >> u32(6)) & u32(0x3F))))
+        buf.Push(Trunc[u8](u32(0x80) | (c & u32(0x3F))))
+    }
 }
 
 DecodeWtf8(b: []u8, i: int): (c: u32, n: int) {
     b0 := Cast[u32](b[i])
-    if b0 < u32(0x80) {
-        return (c: b0, n: 1)
-    }
+    if b0 < u32(0x80) { return (c: b0, n: 1) }
     if b0 < u32(0xE0) {
         c1 := Cast[u32](b[i + 1] & u8(0x3F))
         return (c: ((b0 & u32(0x1F)) << u32(6)) | c1, n: 2)

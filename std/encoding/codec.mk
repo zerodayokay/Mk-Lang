@@ -141,9 +141,7 @@ MultiRun(
             if bad < 0 {
                 bad = i
             }
-            if strict {
-                break
-            }
+            if strict { break }
         }
         if c != NoScalar {
             o = if write { Put(out, o, c) } else { o + Utf8Len(c) }
@@ -188,9 +186,7 @@ MultiPut(codec: Codec, b: []u8, out: mut []u8, write: bool): int {
         }
         o += r.n
         s = r.state
-        if i == n {
-            break
-        }
+        if i == n { break }
         i += step
     }
     return o
@@ -202,9 +198,7 @@ LastScalar(b: []u8): int {
     var i := b.Len()
     for i > 0 {
         i -= 1
-        if b[i] & 0xC0 != 0x80 {
-            return i
-        }
+        if b[i] & 0xC0 != 0x80 { return i }
     }
     return 0
 }

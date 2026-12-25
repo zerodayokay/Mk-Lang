@@ -105,9 +105,7 @@ export VmCodeNew(size: int, align: int, commit: bool): VmCode {
             Trunc[u32](u),
             raw.Null[u16](),
         )
-        if h == 0 {
-            return VmCodeErr(i64(GetLastError()))
-        }
+        if h == 0 { return VmCodeErr(i64(GetLastError())) }
         w := MapViewOfFile(h, VmFileMapWrite, 0, 0, Trunc[uint](total))
         if raw.IsNull(w) {
             e := i64(GetLastError())
@@ -359,9 +357,7 @@ WinUnwInstallUnreg() {
 /// at [x_base + offset, x_base + offset + len) with base address x_base via
 /// RtlAddFunctionTable. Returns 0 on success, -1 on OOM, or GetLastError's code.
 export VmCodeRegisterUnwind(x_base: uint, x_total: int, offset: int, len: int): i64 {
-    if len <= 0 || len % 12 != 0 || offset < 0 || offset + len > x_total {
-        return 87
-    }
+    if len <= 0 || len % 12 != 0 || offset < 0 || offset + len > x_total { return 87 }
     tbl_addr := x_base + Trunc[uint](offset)
     WinUnwInstallUnreg()
     WinUnwLock()
@@ -396,9 +392,7 @@ export VmCodeRegisterUnwind(x_base: uint, x_total: int, offset: int, len: int): 
     }
     if free_chunk == 0 {
         p := Reserve(WinUnwPage, WinUnwPage)
-        if raw.IsNull(p) {
-            return -1
-        }
+        if raw.IsNull(p) { return -1 }
         if !Commit(p, WinUnwPage) {
             Release(p, WinUnwPage)
             return -1
@@ -432,9 +426,7 @@ export VmCodeUnregisterUnwind(x_base: uint) {
     // Edge: seq_cst acquire pairing with WinUnwInstallUnreg's unreg.Store so
     // the unregister function pointer is visible.
     w := WinUnw.unreg.Load()
-    if w == 0 {
-        return
-    }
+    if w == 0 { return }
     unsafe "w was installed by WinUnwInstallUnreg" {
         var f := raw.Read(raw.PtrCast[u64, fn(uint)](raw.Of(&w)))
         f(x_base)
@@ -470,9 +462,7 @@ export VmQuery(addr: uint): VmPageInfo {
     unsafe "kernel32; mbi is a local 48-byte MEMORY_BASIC_INFORMATION" {
         n = VirtualQuery(raw.FromAddr[u8](addr), raw.PtrCast[u64, u8](raw.DataMut(mut mbi)), 48)
     }
-    if n < 48 {
-        return Zero[VmPageInfo]()
-    }
+    if n < 48 { return Zero[VmPageInfo]() }
     // MEMORY_BASIC_INFORMATION x64 layout:
     // [0] BaseAddress, [1] AllocationBase, [2] AllocationProtect(lo u32),
     // [3] RegionSize, [4] State(lo u32) | Protect(hi u32).

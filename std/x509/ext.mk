@@ -125,15 +125,11 @@ ReadExtensionsBy(der: []u8, list: &El, short_form: bool): Malformed!Ext {
             e := try c.Want(16, true)
             var ec := Inside(der, &e)
             oe := try ec.Want(6, false)
-            if !OidValid(Content(der, &oe)) {
-                fail Malformed(offset: oe.at)
-            }
+            if !OidValid(Content(der, &oe)) { fail Malformed(offset: oe.at) }
             if ec.Peek(0, 1) {
                 be := try ec.Want(1, false)
                 bb := Content(der, &be)
-                if bb.Len() != 1 || (bb[0] != 0 && bb[0] != 0xFF) {
-                    fail Malformed(offset: be.at)
-                }
+                if bb.Len() != 1 || (bb[0] != 0 && bb[0] != 0xFF) { fail Malformed(offset: be.at) }
                 critical = bb[0] == 0xFF
             }
             ve = try ec.Want(4, false)
@@ -142,13 +138,9 @@ ReadExtensionsBy(der: []u8, list: &El, short_form: bool): Malformed!Ext {
             oid_end = oe.end
         }
         o := der[oid_at..oid_end]
-        if n == MaxExtensions {
-            fail Malformed(offset: start)
-        }
+        if n == MaxExtensions { fail Malformed(offset: start) }
         for i in 0..n {
-            if Same(o, der[seen_at[i]..seen_end[i]]) {
-                fail Malformed(offset: start)
-            }
+            if Same(o, der[seen_at[i]..seen_end[i]]) { fail Malformed(offset: start) }
         }
         seen_at[n] = oid_at
         seen_end[n] = oid_end
@@ -168,9 +160,7 @@ ReadExtension(der: []u8, o: []u8, v: &El, critical: bool, out: mut Ext): Malform
         // RFC 5280 4.2.2.1: SEQUENCE OF AccessDescription { OID,
         // GeneralName }; a conforming CA marks it non-critical, and Go
         // refuses it critical.
-        if critical {
-            fail Malformed(offset: v.start)
-        }
+        if critical { fail Malformed(offset: v.start) }
         var ac := Inside(der, v)
         list := try ac.Want(16, true)
         try ac.Finish()
@@ -179,17 +169,13 @@ ReadExtension(der: []u8, o: []u8, v: &El, critical: bool, out: mut Ext): Malform
             d := try lc.Want(16, true)
             var dc := Inside(der, &d)
             me := try dc.Want(6, false)
-            if !OidValid(Content(der, &me)) {
-                fail Malformed(offset: me.at)
-            }
+            if !OidValid(Content(der, &me)) { fail Malformed(offset: me.at) }
             _ = try dc.Next()
             try dc.Finish()
         }
         return true
     }
-    if o.Len() != 3 || o[0] != IdCe0 || o[1] != IdCe1 {
-        return false
-    }
+    if o.Len() != 3 || o[0] != IdCe0 || o[1] != IdCe1 { return false }
     var vc := Inside(der, v)
     id := o[2]
     if id == 19 {
@@ -200,9 +186,7 @@ ReadExtension(der: []u8, o: []u8, v: &El, critical: bool, out: mut Ext): Malform
         if bcc.Peek(0, 1) {
             be := try bcc.Want(1, false)
             bb := Content(der, &be)
-            if bb.Len() != 1 || (bb[0] != 0 && bb[0] != 0xFF) {
-                fail Malformed(offset: be.at)
-            }
+            if bb.Len() != 1 || (bb[0] != 0 && bb[0] != 0xFF) { fail Malformed(offset: be.at) }
             if bb[0] == 0xFF {
                 out.flags |= FlagCa
             }
@@ -210,9 +194,7 @@ ReadExtension(der: []u8, o: []u8, v: &El, critical: bool, out: mut Ext): Malform
         if bcc.More() {
             pe := try bcc.Want(2, false)
             p := SmallUint(Content(der, &pe))
-            if p < 0 {
-                fail Malformed(offset: pe.at)
-            }
+            if p < 0 { fail Malformed(offset: pe.at) }
             out.path_len = Cast[int](p)
         }
         try bcc.Finish()
@@ -233,9 +215,7 @@ ReadExtension(der: []u8, o: []u8, v: &El, critical: bool, out: mut Ext): Malform
         for sc.More() {
             ue := try sc.Want(6, false)
             u := Content(der, &ue)
-            if !OidValid(u) {
-                fail Malformed(offset: ue.at)
-            }
+            if !OidValid(u) { fail Malformed(offset: ue.at) }
             if Same(u, &OidServerAuth) {
                 out.flags |= FlagEkuServer
             }
@@ -263,9 +243,7 @@ ReadExtension(der: []u8, o: []u8, v: &El, critical: bool, out: mut Ext): Malform
         // RFC 5280 4.2.1.1 and 4.2.1.2: a conforming CA marks the key
         // identifiers non-critical, and Go refuses them critical. The
         // subject's is an OCTET STRING; the authority's a SEQUENCE.
-        if critical {
-            fail Malformed(offset: v.start)
-        }
+        if critical { fail Malformed(offset: v.start) }
         if id == 14 {
             _ = try vc.Want(4, false)
         } else {
@@ -305,9 +283,7 @@ CheckCrlPoints(der: []u8, vc: mut Cur): Malformed!void {
     for lc.More() {
         dp := try lc.Want(16, true)
         var dc := Inside(der, &dp)
-        if !dc.Peek(2, 0) {
-            continue
-        }
+        if !dc.Peek(2, 0) { continue }
         n0 := try dc.Next()
         if !n0.cons {
             // Not Go's [0] constructed: an absent name to Go.
@@ -315,9 +291,7 @@ CheckCrlPoints(der: []u8, vc: mut Cur): Malformed!void {
         }
         var nc := Inside(der, &n0)
         full := try nc.Next()
-        if full.class != 2 || full.tag != 0 || !full.cons {
-            fail Malformed(offset: full.start)
-        }
+        if full.class != 2 || full.tag != 0 || !full.cons { fail Malformed(offset: full.start) }
         var fc := Inside(der, &full)
         for fc.More() {
             _ = try fc.Next()
@@ -342,16 +316,10 @@ CheckPolicies(der: []u8, vc: mut Cur): Malformed!void {
         var pc := Inside(der, &pi)
         oe := try pc.Want(6, false)
         o := Content(der, &oe)
-        if !OidDerValid(o) {
-            fail Malformed(offset: oe.at)
-        }
-        if n == MaxPolicies {
-            fail Malformed(offset: pi.start)
-        }
+        if !OidDerValid(o) { fail Malformed(offset: oe.at) }
+        if n == MaxPolicies { fail Malformed(offset: pi.start) }
         for i in 0..n {
-            if Same(o, der[seen_at[i]..seen_end[i]]) {
-                fail Malformed(offset: pi.start)
-            }
+            if Same(o, der[seen_at[i]..seen_end[i]]) { fail Malformed(offset: pi.start) }
         }
         seen_at[n] = oe.at
         seen_end[n] = oe.end
@@ -367,9 +335,7 @@ CheckPolicyLimits(der: []u8, id: u8, vc: mut Cur): Malformed!void {
     if id == 54 {
         ie := try vc.Want(2, false)
         try vc.Finish()
-        if !SmallInt(Content(der, &ie)) {
-            fail Malformed(offset: ie.at)
-        }
+        if !SmallInt(Content(der, &ie)) { fail Malformed(offset: ie.at) }
         return
     }
     se := try vc.Want(16, true)
@@ -388,9 +354,7 @@ CheckPolicyLimits(der: []u8, id: u8, vc: mut Cur): Malformed!void {
     for k in 0..2 {
         if sc.More() && der[sc.pos] == (0x80 | Trunc[u8](k)) {
             ke := try sc.Next()
-            if !SmallInt(Content(der, &ke)) {
-                fail Malformed(offset: ke.at)
-            }
+            if !SmallInt(Content(der, &ke)) { fail Malformed(offset: ke.at) }
         }
     }
 }
@@ -404,9 +368,7 @@ SmallInt(b: []u8): bool {
 // KeyUsageOf is a KeyUsage BIT STRING's bits, RFC 5280's bit n as 1 << n.
 KeyUsageOf(der: []u8, e: &El): Malformed!u32 {
     b := Content(der, e)
-    if !BitsValid(b) {
-        fail Malformed(offset: e.at)
-    }
+    if !BitsValid(b) { fail Malformed(offset: e.at) }
     var u: u32 = 0
     for i in 0..9 {
         k := 1 + i / 8
@@ -420,9 +382,7 @@ KeyUsageOf(der: []u8, e: &El): Malformed!u32 {
 // Ia5 is whether b is IA5 text (ASCII).
 Ia5(b: []u8): bool {
     for x in b {
-        if x >= 0x80 {
-            return false
-        }
+        if x >= 0x80 { return false }
     }
     return true
 }
@@ -435,19 +395,13 @@ CheckSan(der: []u8, s: &El): Malformed!bool {
     var any := false
     for c.More() {
         g := try c.Next()
-        if g.class != 2 || g.cons {
-            continue
-        }
+        if g.class != 2 || g.cons { continue }
         b := Content(der, &g)
         if g.tag == NameEmail || g.tag == NameDns || g.tag == NameUri {
-            if !Ia5(b) {
-                fail Malformed(offset: g.at)
-            }
+            if !Ia5(b) { fail Malformed(offset: g.at) }
             any = true
         } else if g.tag == NameIp {
-            if b.Len() != 4 && (b.Len() != 16 || Mapped4(b)) {
-                fail Malformed(offset: g.at)
-            }
+            if b.Len() != 4 && (b.Len() != 16 || Mapped4(b)) { fail Malformed(offset: g.at) }
             any = true
         }
     }
@@ -457,9 +411,7 @@ CheckSan(der: []u8, s: &El): Malformed!bool {
 // Mapped4 is whether a 16-byte address is IPv4-mapped (::ffff:a.b.c.d).
 Mapped4(b: []u8): bool {
     for i in 0..10 {
-        if b[i] != 0 {
-            return false
-        }
+        if b[i] != 0 { return false }
     }
     return b[10] == 0xFF && b[11] == 0xFF
 }
@@ -475,32 +427,22 @@ ReadConstraints(der: []u8, vc: mut Cur, out: mut Ext): Malformed!bool {
     var handled := true
     if c.Peek(2, 0) {
         pe := try c.Next()
-        if !pe.cons {
-            fail Malformed(offset: pe.start)
-        }
-        if pe.end == pe.at {
-            fail Malformed(offset: pe.start)
-        }
+        if !pe.cons { fail Malformed(offset: pe.start) }
+        if pe.end == pe.at { fail Malformed(offset: pe.start) }
         out.permitted = Span(at: pe.at, end: pe.end)
         handled = try CheckSubtrees(der, &pe) && handled
         any = pe.end > pe.at
     }
     if c.Peek(2, 1) {
         xe := try c.Next()
-        if !xe.cons {
-            fail Malformed(offset: xe.start)
-        }
-        if xe.end == xe.at {
-            fail Malformed(offset: xe.start)
-        }
+        if !xe.cons { fail Malformed(offset: xe.start) }
+        if xe.end == xe.at { fail Malformed(offset: xe.start) }
         out.excluded = Span(at: xe.at, end: xe.end)
         handled = try CheckSubtrees(der, &xe) && handled
         any = any || xe.end > xe.at
     }
     try c.Finish()
-    if !any {
-        fail Malformed(offset: nc.start)
-    }
+    if !any { fail Malformed(offset: nc.start) }
     return handled
 }
 
@@ -519,29 +461,19 @@ CheckSubtrees(der: []u8, t: &El): Malformed!bool {
             continue
         }
         if g.tag == NameDns {
-            if !Ia5(b) || !DomainValid(b, true) {
-                fail Malformed(offset: g.at)
-            }
+            if !Ia5(b) || !DomainValid(b, true) { fail Malformed(offset: g.at) }
         } else if g.tag == NameIp {
-            if b.Len() != 8 && b.Len() != 32 {
-                fail Malformed(offset: g.at)
-            }
+            if b.Len() != 8 && b.Len() != 32 { fail Malformed(offset: g.at) }
             half := b.Len() / 2
             if !MaskValid(b[half..]) || (half == 16 && Mapped4(b[..16])) {
                 fail Malformed(offset: g.at)
             }
         } else if g.tag == NameEmail {
-            if !Ia5(b) {
-                fail Malformed(offset: g.at)
-            }
+            if !Ia5(b) { fail Malformed(offset: g.at) }
             valid := if HasByte(b, b'@') { MailboxValid(b) } else { DomainValid(b, true) }
-            if !valid {
-                fail Malformed(offset: g.at)
-            }
+            if !valid { fail Malformed(offset: g.at) }
         } else if g.tag == NameUri {
-            if !Ia5(b) || IpOf(b).IsSome() || !DomainValid(b, true) {
-                fail Malformed(offset: g.at)
-            }
+            if !Ia5(b) || IpOf(b).IsSome() || !DomainValid(b, true) { fail Malformed(offset: g.at) }
         } else {
             handled = false
         }
@@ -552,9 +484,7 @@ CheckSubtrees(der: []u8, t: &El): Malformed!bool {
 // HasByte is whether b holds x.
 HasByte(b: []u8, x: u8): bool {
     for y in b {
-        if y == x {
-            return true
-        }
+        if y == x { return true }
     }
     return false
 }
@@ -564,14 +494,10 @@ MaskValid(m: []u8): bool {
     var zero := false
     for b in m {
         if zero {
-            if b != 0 {
-                return false
-            }
+            if b != 0 { return false }
             continue
         }
-        if b == 0xFF {
-            continue
-        }
+        if b == 0xFF { continue }
         if b != 0x00 && b != 0x80 && b != 0xC0 && b != 0xE0 && b != 0xF0 && b != 0xF8 && b != 0xFC && b != 0xFE {
             return false
         }
@@ -584,12 +510,8 @@ MaskValid(m: []u8): bool {
 // in a constraint one leading dot is allowed; every byte printable ASCII
 // other than space; no empty label.
 DomainValid(s: []u8, constraint: bool): bool {
-    if s.Len() == 0 {
-        return true
-    }
-    if s[s.Len() - 1] == b'.' {
-        return false
-    }
+    if s.Len() == 0 { return true }
+    if s[s.Len() - 1] == b'.' { return false }
     var from := 0
     if constraint && s[0] == b'.' {
         from = 1
@@ -597,13 +519,9 @@ DomainValid(s: []u8, constraint: bool): bool {
     var label := 0
     for i in from..s.Len() {
         x := s[i]
-        if x < 33 || x > 126 {
-            return false
-        }
+        if x < 33 || x > 126 { return false }
         if x == b'.' {
-            if label == 0 {
-                return false
-            }
+            if label == 0 { return false }
             label = 0
         } else {
             label += 1

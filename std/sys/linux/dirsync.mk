@@ -18,9 +18,7 @@ import std.raw
 /// path is copied into a stack buffer).
 export SyncDir(p: []u8): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "system calls; c is NUL-terminated, fd the descriptor openat returned" {
         fd := Syscall(
             Nrs().openat,
@@ -31,14 +29,10 @@ export SyncDir(p: []u8): OsResult {
             0,
             0,
         )
-        if IsErr(fd) {
-            return Result(fd)
-        }
+        if IsErr(fd) { return Result(fd) }
         r := Syscall(Nrs().fsync, Trunc[uint](fd), 0, 0, 0, 0, 0)
         _ = Syscall(Nrs().close, Trunc[uint](fd), 0, 0, 0, 0, 0)
-        if IsErr(r) {
-            return Result(r)
-        }
+        if IsErr(r) { return Result(r) }
     }
     return Ok(0)
 }

@@ -195,9 +195,7 @@ CommandStream.Write1(
     pool: mut ChunkPool,
     w0: u64,
 ): OutOfMemory!void {
-    if !try self.EnsureSpace(a, pool, 1) {
-        return
-    }
+    if !try self.EnsureSpace(a, pool, 1) { return }
     idx := self.cur_word
     cid := self.chunk_ids[self.cur_chunk]
     pool.chunks[cid].Mut().words[idx] = w0
@@ -212,9 +210,7 @@ CommandStream.Write2(
     w0: u64,
     w1: u64,
 ): OutOfMemory!StreamLoc {
-    if !try self.EnsureSpace(a, pool, 2) {
-        return StreamLoc(chunk_idx: -1, word_idx: -1)
-    }
+    if !try self.EnsureSpace(a, pool, 2) { return StreamLoc(chunk_idx: -1, word_idx: -1) }
     ci := self.cur_chunk
     wi := self.cur_word
     ch := pool.chunks[self.chunk_ids[ci]].Mut()
@@ -233,9 +229,7 @@ CommandStream.Write3(
     w1: u64,
     w2: u64,
 ): OutOfMemory!void {
-    if !try self.EnsureSpace(a, pool, 3) {
-        return
-    }
+    if !try self.EnsureSpace(a, pool, 3) { return }
     wi := self.cur_word
     ch := pool.chunks[self.chunk_ids[self.cur_chunk]].Mut()
     ch.words[wi] = w0
@@ -254,9 +248,7 @@ CommandStream.Write4(
     w2: u64,
     w3: u64,
 ): OutOfMemory!void {
-    if !try self.EnsureSpace(a, pool, 4) {
-        return
-    }
+    if !try self.EnsureSpace(a, pool, 4) { return }
     wi := self.cur_word
     ch := pool.chunks[self.chunk_ids[self.cur_chunk]].Mut()
     ch.words[wi] = w0
@@ -274,9 +266,7 @@ CommandStream.WriteSlice(
     words: []u64,
 ): OutOfMemory!StreamLoc {
     n := words.Len()
-    if !try self.EnsureSpace(a, pool, n) {
-        return StreamLoc(chunk_idx: -1, word_idx: -1)
-    }
+    if !try self.EnsureSpace(a, pool, n) { return StreamLoc(chunk_idx: -1, word_idx: -1) }
     ci := self.cur_chunk
     wi := self.cur_word
     ch := pool.chunks[self.chunk_ids[ci]].Mut()
@@ -296,9 +286,7 @@ CommandStream.PatchBarrierRef(
     count: u32,
     flags: u16,
 ) {
-    if loc.chunk_idx < 0 || loc.chunk_idx >= self.chunk_ids.Len() {
-        return
-    }
+    if loc.chunk_idx < 0 || loc.chunk_idx >= self.chunk_ids.Len() { return }
     ch := pool.chunks[self.chunk_ids[loc.chunk_idx]].Mut()
     ch.words[loc.word_idx] = PackHdr(OpBarrierRef, 2, flags, start)
     ch.words[loc.word_idx + 1] = PackU32Pair(count, 0)
@@ -360,9 +348,7 @@ CommandStream.FreeAll(self, a: &Alloc) {
 }
 
 CommandStream.ChunkEndWord(&self, ci: int): int {
-    if ci < self.cur_chunk {
-        return StreamChunkWords
-    }
+    if ci < self.cur_chunk { return StreamChunkWords }
     return self.cur_word
 }
 

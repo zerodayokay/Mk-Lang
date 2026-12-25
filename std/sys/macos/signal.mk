@@ -93,9 +93,7 @@ SigErrnoRestore(e: i32) {
 /// handler existed or after it failed to install).
 /// O(1) system calls; allocates nothing.
 export SignalWatch(sig: u32): bool {
-    if sig > 4 {
-        return false
-    }
+    if sig > 4 { return false }
     return InstallOnce(
         SlotOf(sig),
         SignalNumber(sig),
@@ -119,22 +117,16 @@ InstallOnce(slot: u32, signo: i32, handler: u64, flags: u32): bool {
         // seeds the Cas.
         old := Signals.installed.Load()
         st := (old >> shift) & 3
-        if st == 2 {
-            return true
-        }
+        if st == 2 { return true }
         if st == 0 {
-            if !Signals.installed.Cas(old, old | (1 << shift)) {
-                continue
-            }
+            if !Signals.installed.Cas(old, old | (1 << shift)) { continue }
             ok := Action(signo, handler, flags)
             done: u32 = if ok { 2 << shift } else { 0 }
             for {
                 // Edge: the Cas publishes the outcome (2 installed, 0 failed)
                 // after the handler's sigaction.
                 cur := Signals.installed.Load()
-                if Signals.installed.Cas(cur, (cur & ~mask) | done) {
-                    break
-                }
+                if Signals.installed.Cas(cur, (cur & ~mask) | done) { break }
             }
             return ok
         }
@@ -162,9 +154,7 @@ export SignalCount(sig: u32): u64 {
 export Raise(sig: u32): bool {
     // Edge: InstallOnce's Cas to 2 came after sigaction installed the
     // handler.
-    if sig > 4 || ((Signals.installed.Load() >> (SlotOf(sig) * 2)) & 3) != 2 {
-        return false
-    }
+    if sig > 4 || ((Signals.installed.Load() >> (SlotOf(sig) * 2)) & 3) != 2 { return false }
     unsafe "kill and getpid pass no memory" {
         return kill(getpid(), SignalNumber(sig)) == 0
     }
@@ -236,9 +226,7 @@ SigNop(sig: i32, info: *u8, uc: *u8) {
 /// false when the handler cannot be installed or pthread_kill refuses.
 /// O(1): one system call; allocates nothing.
 export ThreadInterrupt(thread: uint): bool {
-    if !InstallOnce(UrgSlot, SigUrg, HandlerWord(SigNop), SaSigInfo | SaOnStack) {
-        return false
-    }
+    if !InstallOnce(UrgSlot, SigUrg, HandlerWord(SigNop), SaSigInfo | SaOnStack) { return false }
     unsafe "pthread_kill passes no memory; thread is a running thread's pthread_t" {
         return pthread_kill(u64(thread), SigUrg) == 0
     }
@@ -261,17 +249,13 @@ SignalFatalInstall(restore: fn()) {
         signo := SignalNumber(Trunc[u32](sig))
         // Edge: a watched signal keeps its handler; one installed after this
         // load replaces SigFatal, and SigFatal itself defers to a watch.
-        if ((Signals.installed.Load() >> (Trunc[u32](sig) * 2)) & 3) != 0 {
-            continue
-        }
+        if ((Signals.installed.Load() >> (Trunc[u32](sig) * 2)) & 3) != 0 { continue }
         // cur receives the old struct sigaction (16 bytes): the handler
         // first, 1 for SIG_IGN.
         var cur: [2]u64 = [0; 2]
         unsafe "cur holds a struct sigaction of 16 bytes" {
             r := sigaction(signo, raw.Null[u8](), raw.PtrCast[u64, u8](raw.DataMut(mut cur)))
-            if r != 0 || cur[0] == 1 {
-                continue
-            }
+            if r != 0 || cur[0] == 1 { continue }
         }
         _ = Action(signo, HandlerWord(SigFatal), SaSigInfo | SaOnStack | SaRestart)
     }
@@ -311,9 +295,7 @@ SigFatal(sig: i32, info: *u8, uc: *u8) {
 // path and the process ends by it. false for another sig or when the call
 // fails. O(1): one system call; allocates nothing.
 SignalRaiseFatal(sig: u32): bool {
-    if sig > 2 {
-        return false
-    }
+    if sig > 2 { return false }
     unsafe "kill and getpid pass no memory" {
         return kill(getpid(), SignalNumber(sig)) == 0
     }

@@ -120,10 +120,12 @@ test "Send gives a chunked reply no Content-Length and one Transfer-Encoding" (s
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     var res := Response.New(&ar)
-    try res.Header("Content-Length", "99")
-    try res.Header("Transfer-Encoding", "chunked")
-    try res.Header("Transfer-Encoding", "chunked")
-    try res.Body(b"abc")
+    try {
+        res.Header("Content-Length", "99")
+        res.Header("Transfer-Encoding", "chunked")
+        res.Header("Transfer-Encoding", "chunked")
+        res.Body(b"abc")
+    }
     Assert(try ThSend(
         &ar,
         sys.io,
@@ -167,10 +169,12 @@ test "Send gives 204, 304 and 1xx no framing fields" (sys: &System) {
     codes: [3]int = [204, 304, 103]
     for i in 0..3 {
         var res := Response.New(&ar)
-        try res.Header("Content-Length", "5")
-        try res.Header("Transfer-Encoding", "chunked")
-        try res.Header("X-A", "b")
-        try res.Body(b"dropped")
+        try {
+            res.Header("Content-Length", "5")
+            res.Header("Transfer-Encoding", "chunked")
+            res.Header("X-A", "b")
+            res.Body(b"dropped")
+        }
         res.Status(codes[i])
         out := try ThSend(&ar, sys.io, &res)
         Assert(!out.Has("Content-Length") && !out.Has("Transfer-Encoding") && out.EndsWith("X-A: b\r\n\r\n"))
@@ -304,9 +308,7 @@ ThAddr(b: mut [64]u8, pre: str, port: int): str from b {
         d[n] = Trunc[u8](48 + x % 10)
         n += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..n {
         b[p.Len() + i] = d[n - 1 - i]

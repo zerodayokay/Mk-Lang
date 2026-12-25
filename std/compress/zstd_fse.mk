@@ -266,10 +266,8 @@ ZNormalize(
         } else {
             scaled := Trunc[u64](c) * step
             var p := Trunc[int](scaled >> scale)
-            if p < ZRestToBeat.Len() {
-                if scaled - (Trunc[u64](p) << scale) > vstep * ZRestToBeat[p] {
-                    p += 1
-                }
+            if p < ZRestToBeat.Len() && scaled - (Trunc[u64](p) << scale) > vstep * ZRestToBeat[p] {
+                p += 1
             }
             if p > largest_p {
                 largest_p = p
@@ -279,9 +277,7 @@ ZNormalize(
             still -= p
         }
     }
-    if -still >= norm[largest] >> 1 {
-        return false
-    }
+    if -still >= norm[largest] >> 1 { return false }
     norm[largest] += still
     return true
 }
@@ -339,17 +335,13 @@ ZWriteNCount(norm: &[ZFseSyms]int, n: int, lg: int, out: mut []u8): int {
             for sym < n && norm[sym] == 0 {
                 sym += 1
             }
-            if sym == n {
-                return -1
-            }
+            if sym == n { return -1 }
             for sym >= start + 3 {
                 start += 3
                 acc = acc | (u64(3) << cnt)
                 cnt += 2
                 if cnt > ZNcFlushBits {
-                    if pos + 2 > out.Len() {
-                        return -1
-                    }
+                    if pos + 2 > out.Len() { return -1 }
                     PutLe16(out, pos, acc)
                     pos += 2
                     acc = acc >> ZNcFlushBits
@@ -373,30 +365,22 @@ ZWriteNCount(norm: &[ZFseSyms]int, n: int, lg: int, out: mut []u8): int {
             cnt -= 1
         }
         prev0 = count == 1
-        if remaining < 1 {
-            return -1
-        }
+        if remaining < 1 { return -1 }
         for remaining < threshold {
             nbits -= 1
             threshold = threshold >> 1
         }
         if cnt > ZNcFlushBits {
-            if pos + 2 > out.Len() {
-                return -1
-            }
+            if pos + 2 > out.Len() { return -1 }
             PutLe16(out, pos, acc)
             pos += 2
             acc = acc >> ZNcFlushBits
             cnt -= ZNcFlushBits
         }
     }
-    if remaining != 1 {
-        return -1
-    }
+    if remaining != 1 { return -1 }
     tail := Trunc[int]((cnt + 7) >> 3)
-    if pos + tail > out.Len() {
-        return -1
-    }
+    if pos + tail > out.Len() { return -1 }
     for i in 0..tail {
         out[pos + i] = Trunc[u8](acc >> Trunc[u64](8 * i))
     }
@@ -420,9 +404,7 @@ ZCost(count: &[ZFseSyms]int, norm: []int, n: int, lg: int): int {
             if p == -1 {
                 p = 1
             }
-            if p <= 0 {
-                return -1
-            }
+            if p <= 0 { return -1 }
             cost += c * ((lg << ZCostFrac) - int(ZLog256[p]))
         }
     }
@@ -445,9 +427,7 @@ ZChoose(
     norm: mut [ZFseSyms]int,
 ): (mode: int, len: int, lg: int) {
     if count[last] == nseq {
-        if out.Len() < 1 {
-            return (mode: ZModeRle, len: -1, lg: 0)
-        }
+        if out.Len() < 1 { return (mode: ZModeRle, len: -1, lg: 0) }
         out[0] = Trunc[u8](last)
         return (mode: ZModeRle, len: 1, lg: 0)
     }
@@ -467,13 +447,9 @@ ZChoose(
     dlen := ZWriteNCount(&norm, n, lg, out)
     if dlen > 0 {
         cost := ZCost(&count, norm[..], n, lg) + dlen * 8
-        if pre_cost < 0 || cost < pre_cost {
-            return (mode: ZModeComp, len: dlen, lg)
-        }
+        if pre_cost < 0 || cost < pre_cost { return (mode: ZModeComp, len: dlen, lg) }
     }
-    if pre_cost < 0 {
-        return (mode: ZModeComp, len: -1, lg: 0)
-    }
+    if pre_cost < 0 { return (mode: ZModeComp, len: -1, lg: 0) }
     return (mode: ZModePredef, len: 0, lg: 0)
 }
 
@@ -516,9 +492,7 @@ ZBfFlush(b: mut ZBitF, out: mut []u8) {
 ZBfClose(b: mut ZBitF, out: mut []u8): int {
     ZBfAdd(b, 1, 1)
     ZBfFlush(b, out)
-    if !b.ok {
-        return -1
-    }
+    if !b.ok { return -1 }
     if b.cnt > 0 {
         out[b.pos] = Trunc[u8](b.acc)
         b.pos += 1
@@ -573,9 +547,7 @@ ZSeqStepO(
         mut out[p..out.Len()],
         mut onorm,
     )
-    if co.len < 0 {
-        return -1
-    }
+    if co.len < 0 { return -1 }
     np := p + co.len
     if co.mode == ZModeComp {
         return ZSeqStepOComp(
@@ -644,9 +616,7 @@ ZSeqStepM(
         mut out[p..out.Len()],
         mut mnorm,
     )
-    if cm.len < 0 {
-        return -1
-    }
+    if cm.len < 0 { return -1 }
     np := p + cm.len
     if cm.mode == ZModeComp {
         return ZSeqStepMComp(
@@ -723,15 +693,11 @@ ZSeqStepLComp(
 ZWriteSequences(seqs: []ZSeq, out: mut []u8, scratch: mut []u8): int {
     nseq := seqs.Len()
     if nseq == 0 {
-        if out.Len() < 1 {
-            return -1
-        }
+        if out.Len() < 1 { return -1 }
         out[0] = 0
         return 1
     }
-    if out.Len() < ZSeqHeadMax {
-        return -1
-    }
+    if out.Len() < ZSeqHeadMax { return -1 }
     var p := ZWriteSeqCount(out, nseq)
     var lcount: [ZFseSyms]int = [0; ZFseSyms]
     var ocount: [ZFseSyms]int = [0; ZFseSyms]
@@ -760,9 +726,7 @@ ZWriteSequences(seqs: []ZSeq, out: mut []u8, scratch: mut []u8): int {
         mut out[p..out.Len()],
         mut lnorm,
     )
-    if cl.len < 0 {
-        return -1
-    }
+    if cl.len < 0 { return -1 }
     p += cl.len
     if cl.mode == ZModeComp {
         return ZSeqStepLComp(

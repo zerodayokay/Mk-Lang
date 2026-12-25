@@ -874,16 +874,12 @@ HasStencilAspect(f: TextureFormat): bool {
 
 PlaneCount(f: TextureFormat): int {
     a := RowOf(f).aspects
-    if (a & AspectBitDepth) != 0 && (a & AspectBitStencil) != 0 {
-        return 2
-    }
+    if (a & AspectBitDepth) != 0 && (a & AspectBitStencil) != 0 { return 2 }
     return 1
 }
 
 IsTwinFormat(base: TextureFormat, view_fmt: TextureFormat): bool {
-    if FormatIndex(base) == FormatIndex(view_fmt) {
-        return true
-    }
+    if FormatIndex(base) == FormatIndex(view_fmt) { return true }
     match RowOf(base).twin {
         some(t) { return FormatIndex(t) == FormatIndex(view_fmt) }
         none { return false }

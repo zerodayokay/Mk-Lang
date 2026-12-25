@@ -98,9 +98,7 @@ export Style.Format(&self, w: mut Writer): WriteError!void {
 /// the mode is off (the one time it is turned on, or every time on a
 /// console that refuses it); allocates nothing.
 export UseColor(io: Io, s: Std): bool {
-    if NoColor() {
-        return false
-    }
+    if NoColor() { return false }
     r := rt.StdVt(io, StdIndex(s))
     return r.err == core.SysErr.None && r.value == 1
 }
@@ -130,12 +128,8 @@ PutCode(b: mut []u8, at: int, v: int): int {
 PutColor(b: mut []u8, at: int, c: Color, base: int, bright: int, ext: int): int {
     match c {
         .Ansi(n) {
-            if n < 8 {
-                return PutCode(b, at, base + int(n))
-            }
-            if n < 16 {
-                return PutCode(b, at, bright + int(n) - 8)
-            }
+            if n < 8 { return PutCode(b, at, base + int(n)) }
+            if n < 16 { return PutCode(b, at, bright + int(n) - 8) }
             var k := PutCode(b, at, ext)
             k = PutCode(b, k, 5)
             return PutCode(b, k, int(n))

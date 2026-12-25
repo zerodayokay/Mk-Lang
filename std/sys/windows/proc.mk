@@ -76,9 +76,7 @@ const SelfBytes: int = 98304
 /// O(n) in the bytes of args and the PATH search; the pages it maps are given
 /// back before it returns.
 export Spawn(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResult {
-    if args.Len() == 0 || args[0].Len() > 0 {
-        return SpawnWith(sp, args, child, inherit)
-    }
+    if args.Len() == 0 || args[0].Len() > 0 { return SpawnWith(sp, args, child, inherit) }
     list := args.Len() * SizeOf[str]()
     total := PageRound(list + SelfBytes)
     pg := Reserve(total, 4096)
@@ -112,33 +110,23 @@ export Spawn(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsRe
 // of stream i (attached to the port), 0 where it is not a pipe; child.pid.
 // The environment is this process's without MK_INHERIT. sp is unused.
 SpawnWith(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResult {
-    if args.Len() == 0 {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if args.Len() == 0 { return FailWith(core.SysErr.InvalidPath) }
     var qbytes := 2
     for a in args {
         for b in a.AsBytes() {
-            if b == 0 {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if b == 0 { return FailWith(core.SysErr.InvalidPath) }
         }
         qbytes += a.Len() * 2 + 3
     }
-    if qbytes > MaxCmdUnits * 4 {
-        return Fail(206)
-    }
+    if qbytes > MaxCmdUnits * 4 { return Fail(206) }
     for i in 0..3 {
-        if child.stdio[i] > core.IoStdPipe {
-            return FailWith(core.SysErr.Other)
-        }
+        if child.stdio[i] > core.IoStdPipe { return FailWith(core.SysErr.Other) }
     }
     var envp := raw.Null[u16]()
     var env_units := 0
     unsafe "kernel32; the block ends with two NULs" {
         envp = GetEnvironmentStringsW()
-        if raw.IsNull(envp) {
-            return LastError()
-        }
+        if raw.IsNull(envp) { return LastError() }
         for raw.Read(raw.Offset(envp, env_units)) != 0 {
             for raw.Read(raw.Offset(envp, env_units)) != 0 {
                 env_units += 1
@@ -204,9 +192,7 @@ Line(pg: *u8, args: []str, cmd_off: int, cmd: mut *u16, bm: mut *u8, bsz: mut in
     unsafe "the call's pages hold every region named by the Pg offsets" {
         app := raw.PtrCast[u8, u16](raw.Offset(pg, PgApp))
         f := FindProgram(args[0], app, raw.PtrCast[u8, u16](raw.Offset(pg, PgPath)))
-        if f.err != core.SysErr.None {
-            return f
-        }
+        if f.err != core.SysErr.None { return f }
         // A batch file runs under cmd.exe, which parses its command line
         // by rules of its own: CommandLineToArgvW quoting lets an argument
         // end cmd's quotes and run a command (CVE-2024-24576, "BatBadBut").
@@ -233,13 +219,9 @@ Line(pg: *u8, args: []str, cmd_off: int, cmd: mut *u16, bm: mut *u8, bsz: mut in
             *bsz = size
             bcmd := raw.PtrCast[u8, u16](raw.Offset(m, line))
             r := BatchLine(full, fl, args, m, bcmd)
-            if r.err != core.SysErr.None {
-                return r
-            }
+            if r.err != core.SysErr.None { return r }
             sl := int(GetSystemDirectoryW(app, Trunc[u32](MaxCmdUnits - 16)))
-            if sl == 0 || sl >= MaxCmdUnits - 16 {
-                return LastError()
-            }
+            if sl == 0 || sl >= MaxCmdUnits - 16 { return LastError() }
             PutUnits(raw.Offset(app, sl), "\\cmd.exe")
             raw.Write(raw.Offset(app, sl + 8), 0)
             *cmd = bcmd
@@ -255,9 +237,7 @@ Line(pg: *u8, args: []str, cmd_off: int, cmd: mut *u16, bm: mut *u8, bsz: mut in
             qn = QuoteArg(a.AsBytes(), q, qn)
         }
         c := raw.PtrCast[u8, u16](raw.Offset(pg, cmd_off))
-        if Wide(raw.Str(q, qn), raw.SliceMut(c, MaxCmdUnits)) < 0 {
-            return Fail(206)
-        }
+        if Wide(raw.Str(q, qn), raw.SliceMut(c, MaxCmdUnits)) < 0 { return Fail(206) }
         *cmd = c
         return Ok(0)
     }
@@ -290,9 +270,7 @@ SpawnHandles(
                 u16,
             ](raw.Offset(pg, PgName)), mut theirs[i],
                 mut mine[i])
-            if r.err != core.SysErr.None {
-                break
-            }
+            if r.err != core.SysErr.None { break }
         }
         if r.err == core.SysErr.None && inherit != 0 {
             var d: uint = 0
@@ -370,9 +348,7 @@ Create(pg: *u8, app: *u16, cmd: *u16, env: *u16, theirs: [4]uint): OsResult {
         if n > 0 {
             DeleteProcThreadAttributeList(attr)
         }
-        if ok == 0 {
-            return r
-        }
+        if ok == 0 { return r }
         _ = CloseHandle(Trunc[uint](Get64(pi, 8)))
         return Ok(Trunc[i64](Get64(pi, 0)))
     }
@@ -386,9 +362,7 @@ ChildStream(i: int, mode: u32, sa: *u8, name: *u16, theirs: mut uint, mine: mut 
     unsafe "kernel32; sa is an inheritable SECURITY_ATTRIBUTES; name holds 64 units" {
         if mode == core.IoStdInherit {
             h := StdHandle(i)
-            if h == 0 || h == InvalidHandle {
-                return Ok(0)
-            }
+            if h == 0 || h == InvalidHandle { return Ok(0) }
             var d: uint = 0
             if DuplicateHandle(
                 GetCurrentProcess(),
@@ -418,9 +392,7 @@ ChildStream(i: int, mode: u32, sa: *u8, name: *u16, theirs: mut uint, mine: mut 
                 0,
                 0,
             )
-            if h == InvalidHandle {
-                return LastError()
-            }
+            if h == InvalidHandle { return LastError() }
             *theirs = h
             return Ok(0)
         }
@@ -441,13 +413,9 @@ ChildStream(i: int, mode: u32, sa: *u8, name: *u16, theirs: mut uint, mine: mut 
             PipeName(name)
             server = CreateNamedPipeW(name, access | FlagOverlapped | FirstPipeInstance, PipeRejectRemote, 1, PipeBytes,
                 PipeBytes, 0, raw.Null[u8]())
-            if server != InvalidHandle || GetLastError() != 5 {
-                break
-            }
+            if server != InvalidHandle || GetLastError() != 5 { break }
         }
-        if server == InvalidHandle {
-            return LastError()
-        }
+        if server == InvalidHandle { return LastError() }
         client := CreateFileW(name, client_access, 0, sa, OpenExisting, 0, 0)
         if client == InvalidHandle {
             r := LastError()
@@ -497,9 +465,7 @@ export PipeRoom(h: uint): int {
             // Edge: publishes the address found above (or 1) to later Loads.
             Pipes.query.Store(a)
         }
-        if a == 1 {
-            return -1
-        }
+        if a == 1 { return -1 }
         f := raw.Read(raw.PtrCast[u64, fn(uint, *u8, *u8, u32, u32): i32](raw.Of(&a)))
         var iosb: [2]u64 = [0; 2]
         var info: [10]u32 = [0; 10]
@@ -532,9 +498,7 @@ PutDecimal(p: *u16, k: int, v: u64): int {
         digits[n] = Trunc[u16](48 + x % 10)
         n += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     unsafe "the caller's buffer has room for 20 units after k" {
         for j in 0..n {
@@ -601,9 +565,7 @@ QuoteArg(a: []u8, q: *u8, var n: int): int {
 // IsBatchName: the full path p (units long) ends in .bat or .cmd, ASCII
 // case ignored: what CreateProcessW runs through cmd.exe.
 IsBatchName(p: *u16, units: int): bool {
-    if units < 4 {
-        return false
-    }
+    if units < 4 { return false }
     var e: [4]u32 = [0; 4]
     unsafe "p holds units units" {
         for k in 0..4 {
@@ -614,9 +576,7 @@ IsBatchName(p: *u16, units: int): bool {
             e[k] = u
         }
     }
-    if e[0] != 46 {
-        return false
-    }
+    if e[0] != 46 { return false }
     bat := e[1] == 98 && e[2] == 97 && e[3] == 116
     cmd := e[1] == 99 && e[2] == 109 && e[3] == 100
     return bat || cmd
@@ -633,13 +593,9 @@ IsBatchName(p: *u16, units: int): bool {
 BatchLine(p: *u16, units: int, args: []str, buf: *u8, cmd: *u16): OsResult {
     unsafe "p holds units units; buf was sized by SpawnIn for the worst case" {
         for k in 0..units {
-            if raw.Read(raw.Offset(p, k)) == 34 {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if raw.Read(raw.Offset(p, k)) == 34 { return FailWith(core.SysErr.InvalidPath) }
         }
-        if raw.Read(raw.Offset(p, units - 1)) == 92 {
-            return FailWith(core.SysErr.InvalidPath)
-        }
+        if raw.Read(raw.Offset(p, units - 1)) == 92 { return FailWith(core.SysErr.InvalidPath) }
         var n := 0
         for b in "cmd.exe /e:ON /v:OFF /d /c \"\"".AsBytes() {
             raw.Write(raw.Offset(buf, n), b)
@@ -653,9 +609,7 @@ BatchLine(p: *u16, units: int, args: []str, buf: *u8, cmd: *u16): OsResult {
         for i in 1..args.Len() {
             raw.Write(raw.Offset(buf, n), 32)
             n = BatArg(args[i].AsBytes(), buf, n + 1)
-            if n < 0 {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if n < 0 { return FailWith(core.SysErr.InvalidPath) }
         }
         raw.Write(raw.Offset(buf, n), 34)
         n += 1
@@ -677,9 +631,7 @@ BatchLine(p: *u16, units: int, args: []str, buf: *u8, cmd: *u16): OsResult {
 BatArg(a: []u8, q: *u8, var n: int): int {
     var quoted := a.Len() == 0 || a[a.Len() - 1] == 92
     for i, c in a {
-        if c == 13 || c == 10 {
-            return -1
-        }
+        if c == 13 || c == 10 { return -1 }
         if c < 128 {
             alnum := (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57)
             ok := c == 35 || c == 36 || c == 42 || c == 43 || c == 45 || c == 46 || c == 47 || c == 58 || c == 63 ||
@@ -735,9 +687,7 @@ BatArg(a: []u8, q: *u8, var n: int): int {
 // not a program to search for.
 HasSeparator(s: []u8): bool {
     for b in s {
-        if b == 47 || b == 92 || b == 58 {
-            return true
-        }
+        if b == 47 || b == 92 || b == 58 { return true }
     }
     return false
 }
@@ -748,14 +698,10 @@ HasSeparator(s: []u8): bool {
 // appended to a name without an extension). NotFound when none.
 FindProgram(name: str, app: *u16, path: *u16): OsResult {
     b := name.AsBytes()
-    if b.Len() == 0 {
-        return Fail(2)
-    }
+    if b.Len() == 0 { return Fail(2) }
     unsafe "app and path hold MaxCmdUnits units each" {
         n := Wide(name, raw.SliceMut(app, MaxCmdUnits - 4))
-        if n < 0 {
-            return Fail(206)
-        }
+        if n < 0 { return Fail(206) }
         if HasSeparator(b) {
             if GetFileAttributesW(app) == InvalidAttributes && !HasExtension(b) {
                 PutUnits(raw.Offset(app, n - 1), ".exe")
@@ -765,9 +711,7 @@ FindProgram(name: str, app: *u16, path: *u16): OsResult {
         }
         var pname: [8]u16 = [80, 65, 84, 72, 0, 0, 0, 0]
         got := GetEnvironmentVariableW(raw.Data(&pname), path, Trunc[u32](MaxCmdUnits))
-        if got == 0 || int(got) >= MaxCmdUnits {
-            return Fail(2)
-        }
+        if got == 0 || int(got) >= MaxCmdUnits { return Fail(2) }
         // The name, copied out of app before SearchPathW writes app.
         var small: [260]u16 = [0; 260]
         var big := raw.Null[u8]()
@@ -807,12 +751,8 @@ HasExtension(s: []u8): bool {
     for i > 0 {
         i -= 1
         c := s[i]
-        if c == 46 {
-            return true
-        }
-        if c == 47 || c == 92 || c == 58 {
-            return false
-        }
+        if c == 46 { return true }
+        if c == 47 || c == 92 || c == 58 { return false }
     }
     return false
 }
@@ -854,9 +794,7 @@ HasName(p: *u16, name: str): bool {
             if u >= 97 && u <= 122 {
                 u -= 32
             }
-            if u != u32(c) {
-                return false
-            }
+            if u != u32(c) { return false }
         }
     }
     return true
@@ -893,19 +831,11 @@ AppendInherit(out: *u16, h: uint) {
 export ProcKill(h: uint): OsResult {
     var code: u32 = 0
     unsafe "kernel32 calls: values and handles, and code, a local the call writes" {
-        if TerminateProcess(h, 1) != 0 {
-            return Ok(0)
-        }
+        if TerminateProcess(h, 1) != 0 { return Ok(0) }
         e := GetLastError()
-        if e != 5 {
-            return Fail(e)
-        }
-        if WaitForSingleObject(h, 0) == 0 {
-            return Ok(0)
-        }
-        if GetExitCodeProcess(h, raw.OfMut(mut code)) != 0 && code != 259 {
-            return Ok(0)
-        }
+        if e != 5 { return Fail(e) }
+        if WaitForSingleObject(h, 0) == 0 { return Ok(0) }
+        if GetExitCodeProcess(h, raw.OfMut(mut code)) != 0 && code != 259 { return Ok(0) }
         return Fail(e)
     }
 }
@@ -930,21 +860,15 @@ export ShareListener(fd: uint): OsResult {
 /// socket's registration with the poller.
 export Inherited(sp: *u8): OsResult {
     iv := InheritValue(sp)
-    if iv == -1 {
-        return FailWith(core.SysErr.NotFound)
-    }
-    if iv < 0 {
-        return FailWith(core.SysErr.Other)
-    }
+    if iv == -1 { return FailWith(core.SysErr.NotFound) }
+    if iv < 0 { return FailWith(core.SysErr.Other) }
     v := Trunc[u64](iv)
     var name: [16]u16 = [0; 16]
     _ = Wide("MK_INHERIT", mut name)
     unsafe "kernel32; name is NUL-terminated in this frame" {
         _ = SetEnvironmentVariableW(raw.Data(&name), raw.Null[u16]())
         h := Trunc[uint](v)
-        if h == 0 || HandleKind(h) != 4 {
-            return FailWith(core.SysErr.Other)
-        }
+        if h == 0 || HandleKind(h) != 4 { return FailWith(core.SysErr.Other) }
         _ = SetHandleInformation(h, HandleFlagInherit, 0)
         return OsResult(value: Trunc[i64](v), err: core.SysErr.None, os: SharedPort)
     }
@@ -955,18 +879,12 @@ export Inherited(sp: *u8): OsResult {
 InheritValue(sp: *u8): i64 {
     var buf: [24]u8 = [0; 24]
     n := GetEnvRaw(sp, "MK_INHERIT", mut buf)
-    if n <= 0 {
-        return -1
-    }
-    if n > 18 {
-        return -2
-    }
+    if n <= 0 { return -1 }
+    if n > 18 { return -2 }
     var v: i64 = 0
     for i in 0..n {
         c := buf[i]
-        if c < 48 || c > 57 {
-            return -2
-        }
+        if c < 48 || c > 57 { return -2 }
         v = v * 10 + i64(c - 48)
     }
     return v
@@ -1035,15 +953,9 @@ export HandlesValue(sp: *u8, out: mut []uint): int {
     // Edge: reads InheritSeal's Store, which start-up's only thread made
     // before any task existed, so the verdict it published is seen whole.
     s := Seal.handles.Load()
-    if s == SealUnsealed {
-        return HandlesCheck(InheritValue(sp), out)
-    }
-    if s == SealNone {
-        return -1
-    }
-    if s == SealRefused {
-        return -2
-    }
+    if s == SealUnsealed { return HandlesCheck(InheritValue(sp), out) }
+    if s == SealNone { return -1 }
+    if s == SealRefused { return -2 }
     return HandlesList(out)
 }
 
@@ -1059,21 +971,15 @@ export HandlesValue(sp: *u8, out: mut []uint): int {
 // handles squared); allocates nothing.
 HandlesCheck(inherit: i64, out: mut []uint): int {
     n := HandlesList(out)
-    if n < 0 {
-        return n
-    }
+    if n < 0 { return n }
     for i in 0..n {
         h := out[i]
-        if (h & 3) != 0 {
-            return -2
-        }
+        if (h & 3) != 0 { return -2 }
         if Trunc[i64](h) == inherit || h == StdHandle(0) || h == StdHandle(1) || h == StdHandle(2) {
             return -2
         }
         for j in 0..i {
-            if out[j] == h {
-                return -2
-            }
+            if out[j] == h { return -2 }
         }
         var flags: u32 = 0
         unsafe "a kernel32 call; flags is this frame's" {
@@ -1095,12 +1001,8 @@ HandlesList(out: mut []uint): int {
     var buf: [1536]u8 = [0; 1536]
     // GetEnvRaw reads the process's block; its sp is unused here.
     n := GetEnvRaw(raw.Null[u8](), "MK_HANDLES", mut buf)
-    if n < 0 {
-        return -1
-    }
-    if n > buf.Len() {
-        return -2
-    }
+    if n < 0 { return -1 }
+    if n > buf.Len() { return -2 }
     return ParseHandles(buf[0..n], 1, out)
 }
 
@@ -1114,12 +1016,8 @@ ParseHandles(text: []u8, least: u64, out: mut []uint): int {
     var digits := 0
     for i in 0..text.Len() + 1 {
         if i == text.Len() || text[i] == 44 {
-            if i == text.Len() && k == 0 && digits == 0 {
-                return 0
-            }
-            if digits == 0 || v < least || k >= out.Len() {
-                return -2
-            }
+            if i == text.Len() && k == 0 && digits == 0 { return 0 }
+            if digits == 0 || v < least || k >= out.Len() { return -2 }
             out[k] = Trunc[uint](v)
             k += 1
             v = 0
@@ -1127,9 +1025,7 @@ ParseHandles(text: []u8, least: u64, out: mut []uint): int {
             continue
         }
         c := text[i]
-        if c < 48 || c > 57 || digits >= 18 {
-            return -2
-        }
+        if c < 48 || c > 57 || digits >= 18 { return -2 }
         v = v * 10 + u64(c - 48)
         digits += 1
     }

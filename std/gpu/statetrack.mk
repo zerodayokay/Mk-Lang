@@ -53,9 +53,7 @@ IsReadOnlyState(s: u16): bool {
 }
 
 MergeTexReadStates(a: u16, b: u16): ?u16 {
-    if a == b {
-        return some(a)
-    }
+    if a == b { return some(a) }
     if (a == ResDepthRead && b == ResShaderRead) || (a == ResShaderRead && b == ResDepthRead) || (a == (ResDepthRead | ResShaderRead) && (b == ResDepthRead || b == ResShaderRead)) || (b == (ResDepthRead | ResShaderRead) && (a == ResDepthRead || a == ResShaderRead)) {
         return some(ResDepthRead | ResShaderRead)
     }
@@ -96,9 +94,7 @@ TexState.SubIndex(&self, plane: int, mip: int, layer: int): int {
 }
 
 TexState.EnsureSplit(mut self, a: &Alloc): OutOfMemory!void {
-    if !self.uniform {
-        return
-    }
+    if !self.uniform { return }
     n := self.SubCount()
     if self.sub_states.Len() < n {
         need := n - self.sub_states.Len()
@@ -113,25 +109,17 @@ TexState.EnsureSplit(mut self, a: &Alloc): OutOfMemory!void {
 }
 
 TexState.StateAt(&self, plane: int, mip: int, layer: int): u16 {
-    if self.uniform {
-        return self.uni_state
-    }
+    if self.uniform { return self.uni_state }
     return self.sub_states[self.SubIndex(plane, mip, layer)]
 }
 
 TexState.TryCollapse(mut self) {
-    if self.uniform {
-        return
-    }
+    if self.uniform { return }
     n := self.SubCount()
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     first := self.sub_states[0]
     for i in 1..n {
-        if self.sub_states[i] != first {
-            return
-        }
+        if self.sub_states[i] != first { return }
     }
     self.uniform = true
     self.uni_state = first
@@ -294,9 +282,7 @@ TransitionTexture(
         try PushTexUndo(a, undo, slot, true, -1, uni_old)
     }
     for p in 0..int(tex.planes) {
-        if (plane_mask & Cast[u8](1 << p)) == 0 {
-            continue
-        }
+        if (plane_mask & Cast[u8](1 << p)) == 0 { continue }
         for m in first_mip..(first_mip + mip_count) {
             var l := first_layer
             end_l := first_layer + layer_count
@@ -312,9 +298,7 @@ TransitionTexture(
                 var run_end := l + 1
                 for run_end < end_l {
                     nidx := tex.SubIndex(p, m, run_end)
-                    if tex.sub_states[nidx] != cur {
-                        break
-                    }
+                    if tex.sub_states[nidx] != cur { break }
                     run_end += 1
                 }
                 if !is_uav && !vk_waw {
@@ -362,9 +346,7 @@ TransitionBuffer(
     undo: mut HeapList[UndoOp],
     bug: PlantedBug,
 ): OutOfMemory!void {
-    if buf.fixed {
-        return
-    }
+    if buf.fixed { return }
     try PushBufUndo(a, undo, slot, &buf)
     var decayed := buf.list_serial != cur_serial
     if bug == PlantedBug.SkipDecay {
@@ -532,14 +514,10 @@ TransitionAccel(
     undo: mut HeapList[UndoOp],
 ): OutOfMemory!void {
     old := buf.vk_state
-    if old == need_state && !IsWriteState(need_state) {
-        return
-    }
+    if old == need_state && !IsWriteState(need_state) { return }
     try PushBufUndo(a, undo, slot, &buf)
     buf.vk_state = need_state
-    if old == ResCommon {
-        return
-    }
+    if old == ResCommon { return }
     try barriers.Push(a, BarrierItem(
         is_tex: false,
         tex: Zero[TexBarrier](),

@@ -102,9 +102,7 @@ SentSpace.AllocPn(mut self): i64 {
 // Records pn as an intentionally skipped packet number (for optimistic ACK
 // detection, RFC 9000 21.4) and advances next_pn past it if needed. O(1).
 SentSpace.RecordSkip(mut self, pn: i64) {
-    if pn < 0 {
-        return
-    }
+    if pn < 0 { return }
     if self.skipped_len < MaxSkippedPns {
         pos := (self.skipped_head + self.skipped_len) % MaxSkippedPns
         self.skipped[pos] = pn
@@ -121,9 +119,7 @@ SentSpace.RecordSkip(mut self, pn: i64) {
 // Ensures pkts ring has room for at least need elements.
 SentSpace.EnsurePkts(mut self, a: &Alloc, need: int): OutOfMemory!void {
     cap := self.pkts.Len()
-    if need <= cap {
-        return
-    }
+    if need <= cap { return }
     var new_cap := if cap == 0 { 16 } else { cap * 2 }
     for new_cap < need {
         new_cap *= 2
@@ -156,9 +152,7 @@ SentSpace.EnsurePkts(mut self, a: &Alloc, need: int): OutOfMemory!void {
 // Ensures frames ring has room for at least need elements.
 SentSpace.EnsureFrames(mut self, a: &Alloc, need: int): OutOfMemory!void {
     cap := self.frames.Len()
-    if need <= cap {
-        return
-    }
+    if need <= cap { return }
     var new_cap := if cap == 0 { 32 } else { cap * 2 }
     for new_cap < need {
         new_cap *= 2
@@ -242,15 +236,11 @@ SentSpace.Push(
 // Advances the ring heads past leading packets that are no longer active or
 // pending CC notification. O(1) amortized.
 SentSpace.TrimHead(mut self) {
-    if self.pkt_len == 0 {
-        return
-    }
+    if self.pkt_len == 0 { return }
     pcap := self.pkts.Len()
     for self.pkt_len > 0 {
         head := self.pkts[self.pkt_head]
-        if head.status == SentActive || head.status == SentAckedPending {
-            break
-        }
+        if head.status == SentActive || head.status == SentAckedPending { break }
         self.pkt_head = (self.pkt_head + 1) % pcap
         self.pkt_len -= 1
         if head.frame_count > 0 && self.frames.Len() > 0 {
@@ -266,14 +256,10 @@ SentSpace.TrimHead(mut self) {
 // Checks all ranges even past the 256-range processing cap. O(ranges.Len()).
 SentSpace.ValidateRanges(&self, ranges: []AckRange): bool {
     for r in ranges {
-        if r.lo < 0 || r.hi < r.lo || r.hi >= self.next_pn {
-            return false
-        }
+        if r.lo < 0 || r.hi < r.lo || r.hi >= self.next_pn { return false }
         for k in 0..self.skipped_len {
             sp := self.skipped[(self.skipped_head + k) % MaxSkippedPns]
-            if sp >= r.lo && sp <= r.hi {
-                return false
-            }
+            if sp >= r.lo && sp <= r.hi { return false }
         }
     }
     return true
@@ -281,9 +267,7 @@ SentSpace.ValidateRanges(&self, ranges: []AckRange): bool {
 
 // Binary-searches pkt_len entries for the smallest relative index with pn >= target.
 SentSpace.FindFirstGe(&self, target: i64): int {
-    if self.pkt_len == 0 {
-        return 0
-    }
+    if self.pkt_len == 0 { return 0 }
     pcap := self.pkts.Len()
     var lo := 0
     var hi := self.pkt_len
@@ -301,15 +285,11 @@ SentSpace.FindFirstGe(&self, target: i64): int {
 
 // Copies frames of packet pkt into dst starting at dst_n, up to dst.Len().
 SentSpace.CopyFrames(&self, pkt: &SentPkt, dst: mut []SentFrame, dst_n: int): int {
-    if pkt.frame_count == 0 || dst_n >= dst.Len() {
-        return dst_n
-    }
+    if pkt.frame_count == 0 || dst_n >= dst.Len() { return dst_n }
     fcap := self.frames.Len()
     var out := dst_n
     for i in 0..pkt.frame_count {
-        if out >= dst.Len() {
-            break
-        }
+        if out >= dst.Len() { break }
         dst[out] = self.frames[(pkt.frame_start + i) % fcap]
         out += 1
     }
@@ -333,17 +313,13 @@ SentSpace.AckRange(
     var max_pn: i64 = -1
     var max_ns: i64 = 0
     var has_ae := false
-    if self.pkt_len == 0 {
-        return (acked_n, acked_pkts, max_pn, max_ns, has_ae)
-    }
+    if self.pkt_len == 0 { return (acked_n, acked_pkts, max_pn, max_ns, has_ae) }
     pcap := self.pkts.Len()
     var k := self.FindFirstGe(lo)
     for k < self.pkt_len {
         idx := (self.pkt_head + k) % pcap
         pkt := self.pkts[idx]
-        if pkt.pn > hi {
-            break
-        }
+        if pkt.pn > hi { break }
         if pkt.status == SentActive {
             items := self.pkts.ItemsMut()
             items[idx].status = SentAckedPending

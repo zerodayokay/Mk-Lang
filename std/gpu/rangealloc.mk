@@ -70,9 +70,7 @@ FloorLog2(x: u64): int {
 }
 
 TrailingZeros64(x: u64): int {
-    if x == 0 {
-        return 64
-    }
+    if x == 0 { return 64 }
     var v := x
     var r := 0
     if (v & 0xFFFFFFFF) == 0 {
@@ -106,34 +104,24 @@ TrailingZeros16(x: u16): int {
 }
 
 TlsfMapping(size: u64): (fl: int, sl: int) {
-    if size < u64(TlsfSlCount) {
-        return (fl: 0, sl: Cast[int](size))
-    }
+    if size < u64(TlsfSlCount) { return (fl: 0, sl: Cast[int](size)) }
     msb := FloorLog2(size)
     fl := msb - TlsfSlLog2 + 1
-    if fl >= TlsfFlMax {
-        return (fl: TlsfFlMax - 1, sl: TlsfSlCount - 1)
-    }
+    if fl >= TlsfFlMax { return (fl: TlsfFlMax - 1, sl: TlsfSlCount - 1) }
     sl := Cast[int]((size >> Cast[u64](msb - TlsfSlLog2)) & Cast[u64](TlsfSlCount - 1))
     return (fl, sl)
 }
 
 TlsfMappingSearch(size: u64): (fl: int, sl: int) {
-    if size < u64(TlsfSlCount) {
-        return (fl: 0, sl: Cast[int](size))
-    }
+    if size < u64(TlsfSlCount) { return (fl: 0, sl: Cast[int](size)) }
     msb := FloorLog2(size)
     round := (u64(1) << Cast[u64](msb - TlsfSlLog2)) - 1
-    if size <= ~round {
-        return TlsfMapping(size + round)
-    }
+    if size <= ~round { return TlsfMapping(size + round) }
     return TlsfMapping(size)
 }
 
 AlignUpU64(v: u64, align: u64): u64 {
-    if align <= 1 {
-        return v
-    }
+    if align <= 1 { return v }
     mask := align - 1
     return (v + mask) & ~mask
 }
@@ -233,16 +221,12 @@ RangeAlloc.RemoveFree(mut self, id: i32) {
 
 RangeAlloc.SearchSuitable(mut self, size: u64): i32 {
     (fl: fl0, sl: sl0) := TlsfMappingSearch(size)
-    if fl0 >= TlsfFlMax {
-        return -1
-    }
+    if fl0 >= TlsfFlMax { return -1 }
     var fl := fl0
     var sl_map := self.sl_bitmap[fl] & (~u16(0) << Cast[u16](sl0))
     if sl_map == 0 {
         fl_map := self.fl_bitmap & (~u64(0) << Cast[u64](fl + 1))
-        if fl_map == 0 {
-            return -1
-        }
+        if fl_map == 0 { return -1 }
         fl = TrailingZeros64(fl_map)
         sl_map = self.sl_bitmap[fl]
     }
@@ -256,9 +240,7 @@ RangeAlloc.SearchSuitable(mut self, size: u64): i32 {
 RangeAlloc.FindAligned(mut self, size: u64, align: u64): i32 {
     need := if align <= 1 { size } else { size + (align - 1) }
     cand := self.SearchSuitable(need)
-    if cand >= 0 {
-        return cand
-    }
+    if cand >= 0 { return cand }
     // Exact-fit fallback: a block of size >= size whose offset happens to
     // satisfy align without worst-case padding.
     (fl: fl0, sl: sl0) := TlsfMappingSearch(size)
@@ -275,9 +257,7 @@ RangeAlloc.FindAligned(mut self, size: u64, align: u64): i32 {
                 off := self.nodes[int(cur)].offset
                 aligned := AlignUpU64(off, align)
                 pad := aligned - off
-                if self.nodes[int(cur)].size >= size + pad {
-                    return cur
-                }
+                if self.nodes[int(cur)].size >= size + pad { return cur }
                 cur = self.nodes[int(cur)].next_free
                 steps += 1
             }
@@ -290,14 +270,10 @@ RangeAlloc.FindAligned(mut self, size: u64, align: u64): i32 {
 }
 
 RangeAlloc.Alloc(mut self, a: &Alloc, size: u64, align: u64): OutOfMemory!?RangeSpan {
-    if size == 0 || size > self.free_bytes {
-        return none
-    }
+    if size == 0 || size > self.free_bytes { return none }
     eff_align := if align == 0 { u64(1) } else { align }
     blk := self.FindAligned(size, eff_align)
-    if blk < 0 {
-        return none
-    }
+    if blk < 0 { return none }
     self.RemoveFree(blk)
     off := self.nodes[int(blk)].offset
     blk_size := self.nodes[int(blk)].size
@@ -357,12 +333,8 @@ RangeAlloc.Alloc(mut self, a: &Alloc, size: u64, align: u64): OutOfMemory!?Range
 }
 
 RangeAlloc.FreeSpan(mut self, a: &Alloc, id: i32) {
-    if id < 0 || int(id) >= self.nodes.Len() {
-        return
-    }
-    if !self.nodes[int(id)].alive || !self.nodes[int(id)].used {
-        return
-    }
+    if id < 0 || int(id) >= self.nodes.Len() { return }
+    if !self.nodes[int(id)].alive || !self.nodes[int(id)].used { return }
     self.nodes[int(id)].used = false
     self.free_bytes += self.nodes[int(id)].size
     var cur := id

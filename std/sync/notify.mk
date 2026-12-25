@@ -75,13 +75,9 @@ export Notify.NotifyOne(&self) {
         // Release edge: the Cas(0, 1) publishes this task's writes to the
         // Wait whose Cas(1, 0) consumes the permit.
         v := w.Load()
-        if v == NotifyPermit {
-            return
-        }
+        if v == NotifyPermit { return }
         if v == NotifyEmpty {
-            if w.Cas(NotifyEmpty, NotifyPermit) {
-                return
-            }
+            if w.Cas(NotifyEmpty, NotifyPermit) { return }
             continue
         }
         lk := core.SpinLock(&self.q)
@@ -111,9 +107,7 @@ export Notify.NotifyAll(&self) {
     w := &self.w
     // Orders nothing: a waiter queued after this Load is not one this call
     // must wake (N4); the edge to each woken waiter is its cell's state.
-    if w.Load() != NotifyWaiting {
-        return
-    }
+    if w.Load() != NotifyWaiting { return }
     lk := core.SpinLock(&self.q)
     first := QTake(WaitQAt(lk))
     if !raw.IsNull(first) {
@@ -139,9 +133,7 @@ export Notify.Wait(&self, io: Io): Canceled!void {
     }
     w := &self.w
     // Acquire edge: the Cas(1, 0) reads the NotifyOne's Cas(0, 1).
-    if w.Cas(NotifyPermit, NotifyEmpty) {
-        return
-    }
+    if w.Cas(NotifyPermit, NotifyEmpty) { return }
     var cell := WaiterNew(io, 0)
     c := raw.OfMut(mut cell)
     lk := core.SpinLock(&self.q)
@@ -160,15 +152,11 @@ export Notify.Wait(&self, io: Io): Canceled!void {
         // Edge: the Cas to 2 is under the lock (N1), from the value it read, so
         // a NotifyOne's Cas(0, 1) between the read and here fails it (N2), and
         // a NotifyOne that sees 2 finds the cell.
-        if v == NotifyWaiting || w.Cas(NotifyEmpty, NotifyWaiting) {
-            break
-        }
+        if v == NotifyWaiting || w.Cas(NotifyEmpty, NotifyWaiting) { break }
     }
     QPush(WaitQAt(lk), c)
     core.SpinUnlock(lk)
-    if !WaitCell(io, c) {
-        return
-    }
+    if !WaitCell(io, c) { return }
     lk2 := core.SpinLock(&self.q)
     if WQueued(c) {
         QRemove(WaitQAt(lk2), c)

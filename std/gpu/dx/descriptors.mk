@@ -31,9 +31,7 @@ SpanAllocator.FreeAll(self, a: &Alloc) {
 }
 
 SpanAllocator.Alloc(mut self, a: &Alloc, size: u64, align: u64): ?u64 {
-    if size == 0 {
-        return some(0)
-    }
+    if size == 0 { return some(0) }
     al := if align > 1 { align } else { u64(1) }
     n := self.free_list.Len()
     for i in 0..n {
@@ -66,9 +64,7 @@ SpanAllocator.Alloc(mut self, a: &Alloc, size: u64, align: u64): ?u64 {
 }
 
 SpanAllocator.Free(mut self, a: &Alloc, offset: u64, size: u64) {
-    if size == 0 {
-        return
-    }
+    if size == 0 { return }
     var ins := 0
     n := self.free_list.Len()
     for ins < n && self.free_list[ins].offset < offset {
@@ -109,9 +105,7 @@ struct CreateDescHeapArgs {
 }
 
 CreateDescHeapSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live CreateDescHeapArgs on caller frame" {
         p := raw.PtrCast[u8, CreateDescHeapArgs](arg)
         var desc := Zero[d3d12.D3d12DescriptorHeapDesc]()
@@ -152,9 +146,7 @@ CreateDescHeap(
     count: u64,
     shader_visible: bool,
 ): Error!DescHeap {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
+    if Target.os != Os.Windows { fail Unsupported }
     var args := CreateDescHeapArgs(
         dev,
         typ,
@@ -189,9 +181,7 @@ CreateDescHeap(
 }
 
 ReleaseDescHeapSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to *ID3D12DescriptorHeap" {
         pp := raw.PtrCast[u8, *d3d12.ID3D12DescriptorHeap](arg)
         hp := raw.Read(pp)
@@ -202,9 +192,7 @@ ReleaseDescHeapSys(arg: *u8) {
 }
 
 ReleaseDescHeapPtr(hp: *d3d12.ID3D12DescriptorHeap) {
-    if Target.os != Os.Windows || raw.IsNull(hp) {
-        return
-    }
+    if Target.os != Os.Windows || raw.IsNull(hp) { return }
     var p := hp
     SysRun(mut p, ReleaseDescHeapSys)
 }
@@ -240,9 +228,7 @@ struct WriteSamplersArgs {
 }
 
 WriteSamplersSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live WriteSamplersArgs and nhs points to count live DxSampler pointers" {
         p := raw.PtrCast[u8, WriteSamplersArgs](arg)
         nhs := raw.Slice((*p).nhs, (*p).count)
@@ -256,13 +242,9 @@ WriteSamplersSys(arg: *u8) {
 }
 
 Device.AcquireSamplerRange(mut self, sampler_nhs: []u64): Error!(cache_idx: int, gpu_ptr: u64) {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
+    if Target.os != Os.Windows { fail Unsupported }
     n := sampler_nhs.Len()
-    if n == 0 {
-        return (cache_idx: -1, gpu_ptr: 0)
-    }
+    if n == 0 { return (cache_idx: -1, gpu_ptr: 0) }
     var found_idx := -1
     var found_off: u64 = 0
     for i in 0..self.sampler_cache.Len() {
@@ -328,9 +310,7 @@ Device.AcquireSamplerRange(mut self, sampler_nhs: []u64): Error!(cache_idx: int,
 }
 
 Device.ReleaseSamplerRange(mut self, cache_idx: int) {
-    if cache_idx < 0 || cache_idx >= self.sampler_cache.Len() {
-        return
-    }
+    if cache_idx < 0 || cache_idx >= self.sampler_cache.Len() { return }
     if self.sampler_cache[cache_idx].ref_count > 0 {
         self.sampler_cache[cache_idx].ref_count -= 1
         if self.sampler_cache[cache_idx].ref_count == 0 {
@@ -343,9 +323,7 @@ Device.ReleaseSamplerRange(mut self, cache_idx: int) {
 }
 
 WriteTexSrv(dev: *d3d12.ID3D12Device, vp: *DxView, cpu: d3d12.D3d12CpuDescriptorHandle) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "vp is a live DxView and dev is a live ID3D12Device" {
         var d := Zero[d3d12.D3d12ShaderResourceViewDesc]()
         is_stencil := (*vp).aspect == 2 && (*vp).dxgi_stencil_srv != 0
@@ -414,9 +392,7 @@ WriteTexSrv(dev: *d3d12.ID3D12Device, vp: *DxView, cpu: d3d12.D3d12CpuDescriptor
 }
 
 WriteTexUav(dev: *d3d12.ID3D12Device, vp: *DxView, cpu: d3d12.D3d12CpuDescriptorHandle) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "vp is a live DxView and dev is a live ID3D12Device" {
         var d := Zero[d3d12.D3d12UnorderedAccessViewDesc]()
         d.format = Cast[dxgi.DxgiFormat]((*vp).dxgi_srv)
@@ -454,9 +430,7 @@ WriteTexUav(dev: *d3d12.ID3D12Device, vp: *DxView, cpu: d3d12.D3d12CpuDescriptor
 }
 
 WriteTlasSrv(dev: *d3d12.ID3D12Device, tlas_nh: u64, cpu: d3d12.D3d12CpuDescriptorHandle) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "tlas_nh is a live DxAccel and dev is a live ID3D12Device" {
         ap := raw.FromAddr[DxAccel](Trunc[uint](tlas_nh))
         var d := Zero[d3d12.D3d12ShaderResourceViewDesc]()

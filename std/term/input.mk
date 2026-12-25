@@ -156,9 +156,7 @@ Dropped(n: int): Parsed {
 // bytes that leaves the state as it was asks for more bytes. O(len(b)) when
 // skipping, else O(CsiMax); allocates nothing.
 Step(b: []u8, final: bool, skip: u8): Parsed {
-    if skip != 0 {
-        return Skip(b, skip, final)
-    }
+    if skip != 0 { return Skip(b, skip, final) }
     return Parse(b, final)
 }
 
@@ -173,9 +171,7 @@ SkipOf(k: u8): u8 {
 // key, and an unfinished UTF-8 sequence is U+FFFD; otherwise such a start
 // asks for more bytes (n 0). O(CsiMax); allocates nothing.
 Parse(b: []u8, final: bool): Parsed {
-    if b[0] == 0x1B {
-        return Escaped(b, final)
-    }
+    if b[0] == 0x1B { return Escaped(b, final) }
     return Single(b, final)
 }
 
@@ -191,18 +187,12 @@ Skip(b: []u8, state: u8, final: bool): Parsed {
     for i in 0..b.Len() {
         c := b[i]
         if state == PSkipCsi {
-            if c >= 0x40 && c <= 0x7E {
-                return Dropped(i + 1)
-            }
-            if c < 0x20 || c > 0x7E {
-                return Dropped(i)
-            }
+            if c >= 0x40 && c <= 0x7E { return Dropped(i + 1) }
+            if c < 0x20 || c > 0x7E { return Dropped(i) }
         } else if c == 0x07 || c == 0x18 || c == 0x1A {
             return Dropped(i + 1)
         } else if c == 0x1B {
-            if i + 1 < b.Len() {
-                return Dropped(if b[i + 1] == b'\\' { i + 2 } else { i })
-            }
+            if i + 1 < b.Len() { return Dropped(if b[i + 1] == b'\\' { i + 2 } else { i }) }
             return if final { Dropped(i) } else { Skipping(i, state) }
         }
     }
@@ -234,16 +224,10 @@ IsStringStart(c: u8): bool {
 CtlString(b: []u8, final: bool): Parsed {
     var i := 2
     for {
-        if i >= CsiMax {
-            return Skipping(i, PSkipStr)
-        }
-        if i >= b.Len() {
-            return if final { AltKey(b) } else { Dropped(0) }
-        }
+        if i >= CsiMax { return Skipping(i, PSkipStr) }
+        if i >= b.Len() { return if final { AltKey(b) } else { Dropped(0) } }
         c := b[i]
-        if c == 0x07 || c == 0x18 || c == 0x1A {
-            return Dropped(i + 1)
-        }
+        if c == 0x07 || c == 0x18 || c == 0x1A { return Dropped(i + 1) }
         if c == 0x1B {
             if i + 1 >= b.Len() {
                 // ST, or an escape that starts something else: the next
@@ -270,14 +254,10 @@ Single(b: []u8, final: bool): Parsed {
     c := b[0]
     if c >= 0x80 {
         (u, n) := Utf8At(b, final)
-        if n == 0 {
-            return Dropped(0)
-        }
+        if n == 0 { return Dropped(0) }
         return KeyOf(n, Key.Char, Cast[char](u), NoMods)
     }
-    if c >= 0x20 && c != 0x7F {
-        return KeyOf(1, Key.Char, char(c), NoMods)
-    }
+    if c >= 0x20 && c != 0x7F { return KeyOf(1, Key.Char, char(c), NoMods) }
     ctrl := Mods(shift: false, alt: false, ctrl: true)
     return match c {
         0x0D { KeyOf(1, Key.Enter, '\0', NoMods) }
@@ -301,19 +281,11 @@ Single(b: []u8, final: bool): Parsed {
 // sequence, a control string (dropped), a key with alt (an escape, then the
 // key), or the escape alone.
 Escaped(b: []u8, final: bool): Parsed {
-    if b.Len() == 1 {
-        return if final { KeyOf(1, Key.Escape, '\0', NoMods) } else { Dropped(0) }
-    }
+    if b.Len() == 1 { return if final { KeyOf(1, Key.Escape, '\0', NoMods) } else { Dropped(0) } }
     d := b[1]
-    if d == b'[' {
-        return Csi(b, final)
-    }
-    if d == b'O' {
-        return Ss3(b, final)
-    }
-    if IsStringStart(d) {
-        return CtlString(b, final)
-    }
+    if d == b'[' { return Csi(b, final) }
+    if d == b'O' { return Ss3(b, final) }
+    if IsStringStart(d) { return CtlString(b, final) }
     if d == 0x1B {
         // Two escapes: alt with a sequence (rxvt's Alt+Up is ESC ESC [ A),
         // the Escape key before a control string, else Alt+Escape. Never
@@ -329,9 +301,7 @@ Escaped(b: []u8, final: bool): Parsed {
             } else {
                 CtlString(b[1..], final)
             }
-            if p.n == 0 {
-                return p
-            }
+            if p.n == 0 { return p }
             if p.n == 1 {
                 // The inner escape began no sequence (final, unfinished):
                 // the outer one is Alt+Escape.
@@ -348,9 +318,7 @@ Escaped(b: []u8, final: bool): Parsed {
         return KeyOf(2, Key.Escape, '\0', AltMods(NoMods))
     }
     p := Single(b[1..], final)
-    if p.n == 0 {
-        return if final { KeyOf(1, Key.Escape, '\0', NoMods) } else { p }
-    }
+    if p.n == 0 { return if final { KeyOf(1, Key.Escape, '\0', NoMods) } else { p } }
     return KeyOf(p.n + 1, p.key, p.ch, AltMods(p.mods))
 }
 
@@ -362,9 +330,7 @@ AltMods(m: Mods): Mods {
 // ModsOf is the modifiers of xterm's parameter m: m - 1 holds shift (1),
 // alt (2) and ctrl (4); meta and super (8 and up) are not kept.
 ModsOf(m: int): Mods {
-    if m <= 1 {
-        return NoMods
-    }
+    if m <= 1 { return NoMods }
     bits := m - 1
     return Mods(shift: bits & 1 != 0, alt: bits & 2 != 0, ctrl: bits & 4 != 0)
 }
@@ -409,13 +375,9 @@ Csi(b: []u8, final: bool): Parsed {
     var sub := 0
     var digits := false
     for {
-        if i >= CsiMax {
-            return Skipping(i, PSkipCsi)
-        }
+        if i >= CsiMax { return Skipping(i, PSkipCsi) }
         if i >= b.Len() {
-            if !final {
-                return Dropped(0)
-            }
+            if !final { return Dropped(0) }
             // ESC [ alone is Alt+[ (an escape before a key adds alt);
             // a longer start of a sequence is the Escape key.
             return if b.Len() == 2 { AltKey(b) } else { KeyOf(1, Key.Escape, '\0', NoMods) }
@@ -450,12 +412,8 @@ Csi(b: []u8, final: bool): Parsed {
         }
         if c >= 0x40 && c <= 0x7E {
             p.count = if digits || field > 0 { field + 1 } else { 0 }
-            if m := Pointer(b, i + 1, &p, c, final) {
-                return m
-            }
-            if k := Kitty(i + 1, &p, c) {
-                return k
-            }
+            if m := Pointer(b, i + 1, &p, c, final) { return m }
+            if k := Kitty(i + 1, &p, c) { return k }
             return CsiFinal(b, i + 1, &p, c)
         }
         if c >= 0x3C && c <= 0x3F {
@@ -475,19 +433,13 @@ Csi(b: []u8, final: bool): Parsed {
 DropTo(b: []u8, i: int, final: bool): Parsed {
     var k := i
     for {
-        if k >= CsiMax {
-            return Skipping(k, PSkipCsi)
-        }
+        if k >= CsiMax { return Skipping(k, PSkipCsi) }
         if k >= b.Len() {
             return if final { KeyOf(1, Key.Escape, '\0', NoMods) } else { Dropped(0) }
         }
         c := b[k]
-        if c >= 0x40 && c <= 0x7E {
-            return Dropped(k + 1)
-        }
-        if c < 0x20 || c > 0x7E {
-            return Dropped(k)
-        }
+        if c >= 0x40 && c <= 0x7E { return Dropped(k + 1) }
+        if c < 0x20 || c > 0x7E { return Dropped(k) }
         k += 1
     }
 }
@@ -500,9 +452,7 @@ Saturate(v: int): int {
 // CsiFinal maps a whole CSI of n bytes, parameters p and final byte f, to
 // its key, or drops it.
 CsiFinal(b: []u8, n: int, p: &Params, f: u8): Parsed {
-    if p.private != 0 {
-        return Dropped(n)
-    }
+    if p.private != 0 { return Dropped(n) }
     mods := if p.count >= 2 { ModsOf(p.v[1]) } else { NoMods }
     key := match f {
         b'A' { Key.Up }
@@ -517,16 +467,12 @@ CsiFinal(b: []u8, n: int, p: &Params, f: u8): Parsed {
         b'R' {
             // CSI 1 ; m R is F3 with modifiers; CSI row ; col R is a cursor
             // position report, which std.term never asks for.
-            if p.count == 2 && p.v[0] != 1 {
-                return Dropped(n)
-            }
+            if p.count == 2 && p.v[0] != 1 { return Dropped(n) }
             Key.F(n: 3)
         }
         b'Z' { return KeyOf(n, Key.Tab, '\0', Mods(shift: true, alt: false, ctrl: false)) }
         b'~' {
-            if p.v[0] == 200 {
-                return Parsed(n, kind: PPaste, key: Key.Char, ..zero)
-            }
+            if p.v[0] == 200 { return Parsed(n, kind: PPaste, key: Key.Char, ..zero) }
             Tilde(p.v[0]) else return Dropped(n)
         }
         _ { return Dropped(n) }
@@ -587,13 +533,9 @@ Utf8At(b: []u8, final: bool): (u: u32, n: int) {
         return (u: 0xFFFD, n: 1)
     }
     for k in 1..need + 1 {
-        if k >= b.Len() {
-            return if final { (u: 0xFFFD, n: k) } else { (u: 0, n: 0) }
-        }
+        if k >= b.Len() { return if final { (u: 0xFFFD, n: k) } else { (u: 0, n: 0) } }
         d := b[k]
-        if d < lo || d > hi {
-            return (u: 0xFFFD, n: k)
-        }
+        if d < lo || d > hi { return (u: 0xFFFD, n: k) }
         lo = 0x80
         hi = 0xBF
         v = (v << 6) | u32(d & 0x3F)

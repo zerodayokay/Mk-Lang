@@ -20,9 +20,7 @@ struct BrPieceSrc {
 
 BrPieceFill(s: mut BrPieceSrc, io: Io, dst: mut []u8): ReadError!int {
     _ = io
-    if s.off >= s.data.Len() {
-        return 0
-    }
+    if s.off >= s.data.Len() { return 0 }
     rem := s.data.Len() - s.off
     var take := if s.step < rem { s.step } else { rem }
     if dst.Len() < take {
@@ -58,14 +56,10 @@ BrReaderDecode(a: &Arena, io: Io, comp: []u8, in_step: int, out_step: int): Erro
     var chunk := try a.Slice[u8](out_step)
     for {
         got := dr.Read(mut chunk[..]) else {
-            if err := dec.Cause() {
-                fail err
-            }
+            if err := dec.Cause() { fail err }
             fail Truncated
         }
-        if got == 0 {
-            return out[0..n]
-        }
+        if got == 0 { return out[0..n] }
         if n + got > out.Len() {
             var nc := out.Len() * 2
             for nc < n + got {
@@ -81,14 +75,10 @@ BrReaderDecode(a: &Arena, io: Io, comp: []u8, in_step: int, out_step: int): Erro
 }
 
 BrEq(got: []u8, want: []u8): bool {
-    if got.Len() != want.Len() {
-        return false
-    }
+    if got.Len() != want.Len() { return false }
     var i := 0
     for i < got.Len() {
-        if got[i] != want[i] {
-            return false
-        }
+        if got[i] != want[i] { return false }
         i += 1
     }
     return true
@@ -364,25 +354,17 @@ BrStreamDecodeLim(
     var rbuf := try a.Slice[u8](if rbuf_len > 0 { rbuf_len } else { 1 })
     var r := (&BrPiecePort).Reader(io, mut src, mut rbuf[..])
     var dec := BrotliDecoder.New(a)
-    if err := dec.Cause() {
-        fail err
-    }
+    if err := dec.Cause() { fail err }
     var out := try a.Slice[u8](256)
     var n := 0
     var chunk := try a.Slice[u8](out_step)
     for {
         got := dec.Read(mut r, mut chunk[..]) else {
-            if err := dec.Cause() {
-                fail err
-            }
+            if err := dec.Cause() { fail err }
             fail Truncated
         }
-        if got == 0 {
-            return out[0..n]
-        }
-        if max_out >= 0 && n + got > max_out {
-            fail TooLarge
-        }
+        if got == 0 { return out[0..n] }
+        if max_out >= 0 && n + got > max_out { fail TooLarge }
         if n + got > out.Len() {
             var nc := out.Len() * 2
             for nc < n + got {

@@ -144,24 +144,16 @@ const Draws0 = RngDrawsOf(0)
 
 RngDrawsEqual(x: &RngDraws, y: &RngDraws): bool {
     for i in 0..16 {
-        if x.u[i] != y.u[i] {
-            return false
-        }
+        if x.u[i] != y.u[i] { return false }
     }
     for i in 0..5 {
-        if x.b[i] != y.b[i] {
-            return false
-        }
+        if x.b[i] != y.b[i] { return false }
     }
     for i in 0..8 {
-        if x.f[i] != y.f[i] {
-            return false
-        }
+        if x.f[i] != y.f[i] { return false }
     }
     for i in 0..21 {
-        if x.fill[i] != y.fill[i] {
-            return false
-        }
+        if x.fill[i] != y.fill[i] { return false }
     }
     return true
 }

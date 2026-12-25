@@ -56,9 +56,7 @@ export Path.Base(&self): Path from self.bytes {
         end -= 1
     }
     if end == r {
-        if r > 0 && PathIsSep(b[r - 1]) {
-            return Path(bytes: b[r - 1..r])
-        }
+        if r > 0 && PathIsSep(b[r - 1]) { return Path(bytes: b[r - 1..r]) }
         return Path(bytes: ".".AsBytes())
     }
     var start := end
@@ -81,17 +79,13 @@ export Path.Parent(&self): ?Path from self.bytes {
     for end > r && PathIsSep(b[end - 1]) {
         end -= 1
     }
-    if end == r {
-        return none
-    }
+    if end == r { return none }
     var s := end
     for s > r && !PathIsSep(b[s - 1]) {
         s -= 1
     }
     if s == r {
-        if r == 0 {
-            return none
-        }
+        if r == 0 { return none }
         return some(Path(bytes: b[0..r]))
     }
     var e := s
@@ -174,14 +168,10 @@ Utf8Subpart(b: []u8, i: int): int {
     n := b.Len()
     var k := 1
     for k <= need {
-        if i + k >= n {
-            return 0 - k
-        }
+        if i + k >= n { return 0 - k }
         d := b[i + k]
         if k == 1 {
-            if d < lo || d > hi {
-                return -1
-            }
+            if d < lo || d > hi { return -1 }
         } else if d < 0x80 || d > 0xBF {
             return 0 - k
         }
@@ -192,29 +182,21 @@ Utf8Subpart(b: []u8, i: int): int {
 
 // PathIsSep: `/`, and `\` on Windows.
 PathIsSep(c: u8): bool {
-    if c == 47 {
-        return true
-    }
+    if c == 47 { return true }
     return Target.os == Os.Windows && c == 92
 }
 
 // PathSep is the separator Join writes: `\` on Windows, `/` elsewhere.
 PathSep(): u8 {
-    if Target.os == Os.Windows {
-        return 92
-    }
+    if Target.os == Os.Windows { return 92 }
     return 47
 }
 
 // PathDriveLen is 2 for a Windows path that starts with a drive `X:`, else 0.
 PathDriveLen(b: []u8): int {
-    if Target.os != Os.Windows || b.Len() < 2 || b[1] != 58 {
-        return 0
-    }
+    if Target.os != Os.Windows || b.Len() < 2 || b[1] != 58 { return 0 }
     c := b[0] | 0x20
-    if c >= 97 && c <= 122 {
-        return 2
-    }
+    if c >= 97 && c <= 122 { return 2 }
     return 0
 }
 

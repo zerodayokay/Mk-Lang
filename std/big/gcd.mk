@@ -238,12 +238,8 @@ Lehmer(
 /// above that, m words in a and at most 3 (m + max(m, 256)) + 2 in a
 /// sub-arena freed before the gcd loop starts.
 export Int.Gcd(&self, a: &Arena, y: &Int): OutOfMemory!Int from a {
-    if CmpVV(self.mag, y.mag) < 0 {
-        return Make(try GcdMag(a, y.mag, self.mag), false)
-    }
-    if self.mag.Len() == 0 {
-        return try ZeroInt(a)
-    }
+    if CmpVV(self.mag, y.mag) < 0 { return Make(try GcdMag(a, y.mag, self.mag), false) }
+    if self.mag.Len() == 0 { return try ZeroInt(a) }
     return Make(try GcdMag(a, self.mag, y.mag), false)
 }
 
@@ -278,9 +274,7 @@ export Int.ModInverse(&self, a: &Arena, m: &Int): OutOfMemory!?Int from a {
     }
     mm := m.mag
     n := mm.Len()
-    if n == 1 && mm[0] == 1 {
-        return some(try ZeroInt(a))
-    }
+    if n == 1 && mm[0] == 1 { return some(try ZeroInt(a)) }
     // r1 = x mod |m|, made non-negative.
     xr := try RemMag(a, self.mag, mm)
     var r1 := xr
@@ -293,9 +287,7 @@ export Int.ModInverse(&self, a: &Arena, m: &Int): OutOfMemory!?Int from a {
     }
     // gcd(m, r1) = t r1 (mod m), t's magnitude and sign from Lehmer.
     (g, t, neg) := try Lehmer(a, mm, r1, true)
-    if g.Len() != 1 || g[0] != 1 {
-        return none
-    }
+    if g.Len() != 1 || g[0] != 1 { return none }
     if neg && t.Len() > 0 {
         w := try a.Slice[u64](n)
         Copy(mut w[..], t)

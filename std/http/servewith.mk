@@ -377,11 +377,9 @@ CallHandler[C: Share, T: Send](
         try f(c, a, io, req, res, link)
         return
     }
-    if g := relay {
-        if k := ch {
-            try g(c, rh, k, a, io, req, res, link)
-            return
-        }
+    if g := relay, k := ch {
+        try g(c, rh, k, a, io, req, res, link)
+        return
     }
     fail Status(code: 500)
 }
@@ -418,9 +416,7 @@ HeadRead(
     var wait := o.keep_alive
     if t := *started {
         left := o.request_header.Nanos() - time.Now(io).Since(t).Nanos()
-        if left <= 0 {
-            return 0
-        }
+        if left <= 0 { return 0 }
         wait = time.Nanos(left)
     }
     var n := 0
@@ -483,9 +479,7 @@ LingerConn(conn: &net.Conn, io: Io) {
     t0 := time.Now(io)
     for total < LingerBytes {
         wait := LingerWait(io, t0)
-        if wait <= 0 {
-            return
-        }
+        if wait <= 0 { return }
         var n := 0
         scope s := io.Scope() {
             s.CancelAfter(core.DurationOf(wait))
@@ -493,9 +487,7 @@ LingerConn(conn: &net.Conn, io: Io) {
                 0
             }
         }
-        if n == 0 {
-            return
-        }
+        if n == 0 { return }
         total += n
     }
 }
@@ -545,9 +537,7 @@ ServeConnLoop[C: Share, T: Send](
         var big := false
         for p.hend < 0 && p.bad < 0 {
             p = HeadScan(&rb, p, e)
-            if p.hend >= 0 || p.bad >= 0 {
-                break
-            }
+            if p.hend >= 0 || p.bad >= 0 { break }
             if p.skipped + (p.scan - p.s) >= limit {
                 ConnErrorReply(conn, io, mut wb, &arena, o.request_header, 431)
                 return
@@ -619,9 +609,7 @@ ServeConnLoop[C: Share, T: Send](
                 }
                 top := if be + HeadBuf > bb.Len() { bb.Len() } else { be + HeadBuf }
                 n := HeadRead(conn, io, mut bb[be..top], o, mut started)
-                if n == 0 {
-                    return
-                }
+                if n == 0 { return }
                 be += n
                 q = HeadScan(bb[..], q, be)
                 if q.hend < 0 && q.bad < 0 && q.skipped + q.scan >= limit {
@@ -706,9 +694,7 @@ ServeConnLoop[C: Share, T: Send](
                 for left > 0 {
                     top := if left > HeadBuf { HeadBuf } else { left }
                     n := BodyRead(conn, io, mut rb[0..top], o)
-                    if n == 0 {
-                        return
-                    }
+                    if n == 0 { return }
                     left -= n
                 }
             }
@@ -759,9 +745,7 @@ ServeConnLoop[C: Share, T: Send](
                     s = 0
                     e = 0
                     n := BodyRead(conn, io, mut rb[0..HeadBuf], o)
-                    if n == 0 {
-                        return
-                    }
+                    if n == 0 { return }
                     e = n
                 }
                 if st.state == CkData {
@@ -811,9 +795,7 @@ ServeConnLoop[C: Share, T: Send](
                     e = 0
                     top := if length - bn > HeadBuf { HeadBuf } else { length - bn }
                     n := BodyRead(conn, io, mut rb[0..top], o)
-                    if n == 0 {
-                        return
-                    }
+                    if n == 0 { return }
                     e = n
                 }
                 if body.Len() == 0 {
@@ -831,9 +813,7 @@ ServeConnLoop[C: Share, T: Send](
                     continue
                 }
                 n := BodyRead(conn, io, mut body[bn..length], o)
-                if n == 0 {
-                    return
-                }
+                if n == 0 { return }
                 bn += n
             }
         }
@@ -984,15 +964,11 @@ ServeConnLoop[C: Share, T: Send](
             }
         }
         res.old = h.minor == 0
-        if !CellSend(conn, io, mut wb, &res, o.request_header) {
-            return
-        }
+        if !CellSend(conn, io, mut wb, &res, o.request_header) { return }
         if need_linger {
             CellLinger(conn, io)
         }
-        if res.close {
-            return
-        }
+        if res.close { return }
         arena.Reset()
     }
 }

@@ -20,27 +20,21 @@ import std.time
 
 RfZero8(d: &[8]u8): bool {
     for i in 0..8 {
-        if d[i] != 0 {
-            return false
-        }
+        if d[i] != 0 { return false }
     }
     return true
 }
 
 RfEq8(a: &[8]u8, b: &[8]u8): bool {
     for i in 0..8 {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
 
 RfSameNonce(a: []u8, b: []u8): bool {
     for i in 1..13 {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }

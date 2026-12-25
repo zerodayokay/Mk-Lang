@@ -118,9 +118,7 @@ export view struct FieldIter {
 export FieldIter.Next(
     mut self,
 ): ?(name: []u8, value: []u8, sensitive: bool, name_index: int) from self.block {
-    if self.i >= self.block.Len() {
-        return none
-    }
+    if self.i >= self.block.Len() { return none }
     self.i += 1
     return some(self.block.Get(self.i - 1))
 }
@@ -143,19 +141,21 @@ impl Sink for FieldBlock {
         }
         // Reserve both parts before changing either logical length. An
         // allocation failure cannot leave orphan bytes behind on retry.
-        try self.bytes.Reserve(a, name.Len() + value.Len())
-        try self.spans.Reserve(a, 1)
-        try self.bytes.Extend(a, name)
-        try self.bytes.Extend(a, value)
-        try self.spans.Push(
-            a,
-            Span(
-                at: Cast[u32](at),
-                name: Cast[u32](name.Len()),
-                value: Cast[u32](value.Len()),
-                never_index,
-                index: Trunc[u8](name_index),
-            ),
-        )
+        try {
+            self.bytes.Reserve(a, name.Len() + value.Len())
+            self.spans.Reserve(a, 1)
+            self.bytes.Extend(a, name)
+            self.bytes.Extend(a, value)
+            self.spans.Push(
+                a,
+                Span(
+                    at: Cast[u32](at),
+                    name: Cast[u32](name.Len()),
+                    value: Cast[u32](value.Len()),
+                    never_index,
+                    index: Trunc[u8](name_index),
+                ),
+            )
+        }
     }
 }

@@ -45,17 +45,11 @@ struct H3Body {
 }
 
 H3BodyFill(m: &Mutex[H3Body], io: Io, dst: mut []u8): ReadError!int {
-    if dst.Len() == 0 {
-        return 0
-    }
+    if dst.Len() == 0 { return 0 }
     var g := m.Lock(io.NoCancel()).Must()
     defer g.Unlock()
-    if g.Ref().failed {
-        fail ReadError
-    }
-    if g.Ref().eof {
-        return 0
-    }
+    if g.Ref().failed { fail ReadError }
+    if g.Ref().eof { return 0 }
     if ex := &g.Ref().stream {
         n := ex.Read(io, dst) else {
             g.Mut().failed = true
@@ -74,9 +68,7 @@ SettleH3(m: &Mutex[H3Body], io: Io): ReadError!void {
     var total := 0
     for total < SettleMax {
         n := try H3BodyFill(m, io, mut buf)
-        if n == 0 {
-            return
-        }
+        if n == 0 { return }
         total += n
     }
 }
@@ -84,11 +76,7 @@ SettleH3(m: &Mutex[H3Body], io: Io): ReadError!void {
 H3BodyOver(m: &Mutex[H3Body], io: Io, limit: i64): bool {
     g := m.Lock(io.NoCancel()).Must()
     defer g.Unlock()
-    if !g.Ref().coded {
-        if len := g.Ref().content_length {
-            return len > limit
-        }
-    }
+    if !g.Ref().coded, len := g.Ref().content_length { return len > limit }
     return false
 }
 
@@ -156,9 +144,7 @@ H3Upload(ex: &h3.Exchange, io: Io, body: []u8, st: mut Stream): Error!void {
                 try CancelCheck(io)
                 fail ReadError
             }
-            if n == 0 && st.len.IsSome() {
-                fail ReadError
-            }
+            if n == 0 && st.len.IsSome() { fail ReadError }
             if n > 0 {
                 st.took = true
             }
@@ -166,9 +152,7 @@ H3Upload(ex: &h3.Exchange, io: Io, body: []u8, st: mut Stream): Error!void {
                 sent += i64(n)
             }
             ex.Write(io, buf[0..n], n == 0) else e fail MapH3Error(e)
-            if n == 0 {
-                return
-            }
+            if n == 0 { return }
         }
     }
     if body.Len() > 0 {
@@ -218,9 +202,7 @@ Client.H3Head(
             }
         }
     }
-    if e := err {
-        fail e
-    }
+    if e := err { fail e }
     list := headers.Done()[..]
     empty_len := if l := len { l == 0 } else { false }
     dec := if method == "HEAD" || status == 204 || status == 304 || empty_len { none } else { Decoder(
@@ -233,9 +215,7 @@ Client.H3Head(
 
 LowerH3Name(a: &Arena, name: str, value: str): Error!str from a {
     b := try a.Slice[u8](name.Len())
-    if !fields.LowerName(name.AsBytes(), value.AsBytes(), mut b[..]) {
-        fail BadRequest(offset: 0)
-    }
+    if !fields.LowerName(name.AsBytes(), value.AsBytes(), mut b[..]) { fail BadRequest(offset: 0) }
     return str.From(b[..]) else fail BadRequest(offset: 0)
 }
 

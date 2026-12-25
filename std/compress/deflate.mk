@@ -153,9 +153,7 @@ Scan(
         repeat = res.repeat
         base = res.base
         e.nsym = res.nsym
-        if res.done {
-            break
-        }
+        if res.done { break }
         FlushBlock(e, out, data, syms[..], emit, false)
     }
     *tbase = base
@@ -252,9 +250,7 @@ WriteStored(e: mut Enc, out: mut []u8, b: []u8, final: bool) {
         (mut out[q + 4..q + 4 + k]).CopyFrom(b[p..p + k])
         e.q = q + 4 + k
         p += k
-        if p == n {
-            return
-        }
+        if p == n { return }
     }
 }
 

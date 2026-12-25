@@ -40,15 +40,11 @@ const BucketBytes: int = 4096 * 64
 EnvInt(sp: *u8, name: str): int {
     var buf: [32]u8 = [0; 32]
     n := sys.GetEnvRaw(sp, name, mut buf)
-    if n <= 0 || n > 32 {
-        return -1
-    }
+    if n <= 0 || n > 32 { return -1 }
     var v := 0
     for i in 0..n {
         d := int(buf[i]) - 48
-        if d < 0 || d > 9 || v > 100_000_000 {
-            return -1
-        }
+        if d < 0 || d > 9 || v > 100_000_000 { return -1 }
         v = v * 10 + d
     }
     return v
@@ -59,13 +55,9 @@ EnvIs(sp: *u8, name: str, want: str): bool {
     var buf: [32]u8 = [0; 32]
     n := sys.GetEnvRaw(sp, name, mut buf)
     w := want.AsBytes()
-    if n != w.Len() {
-        return false
-    }
+    if n != w.Len() { return false }
     for i in 0..n {
-        if buf[i] != w[i] {
-            return false
-        }
+        if buf[i] != w[i] { return false }
     }
     return true
 }

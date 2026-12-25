@@ -59,22 +59,14 @@ struct RuleScan {
 // string is NoRule. O(n); allocates nothing; no recursion.
 ParseRule(s: []u8): ?Rule {
     var r := NoRule()
-    if s.Len() == 0 {
-        return some(r)
-    }
+    if s.Len() == 0 { return some(r) }
     var p := RuleScan(s, i: 0)
-    if !p.Name() {
-        return none
-    }
+    if !p.Name() { return none }
     std := p.Offset(24) else return none
     r.std = Cast[i32](-std)
     r.kind = RuleFixed
-    if p.i == s.Len() {
-        return some(r)
-    }
-    if !p.Name() {
-        return none
-    }
+    if p.i == s.Len() { return some(r) }
+    if !p.Name() { return none }
     r.kind = RuleDst
     r.dst = r.std + 3600
     if p.i < s.Len() && s[p.i] != b',' {
@@ -88,19 +80,13 @@ ParseRule(s: []u8): ?Rule {
         r.end = RuleDate(form: DateMonth, day: 0, month: 11, week: 1, secs: 7200)
         return some(r)
     }
-    if s[p.i] != b',' {
-        return none
-    }
+    if s[p.i] != b',' { return none }
     p.i += 1
     r.start = p.Date() else return none
-    if p.i >= s.Len() || s[p.i] != b',' {
-        return none
-    }
+    if p.i >= s.Len() || s[p.i] != b',' { return none }
     p.i += 1
     r.end = p.Date() else return none
-    if p.i != s.Len() {
-        return none
-    }
+    if p.i != s.Len() { return none }
     return some(r)
 }
 
@@ -112,14 +98,10 @@ RuleScan.Name(mut self): bool {
         var j := self.i + 1
         for j < s.Len() && s[j] != b'>' {
             c := s[j]
-            if !ascii.IsAlpha(c) && !ascii.IsDigit(c) && c != b'+' && c != b'-' {
-                return false
-            }
+            if !ascii.IsAlpha(c) && !ascii.IsDigit(c) && c != b'+' && c != b'-' { return false }
             j += 1
         }
-        if j >= s.Len() || j - self.i - 1 < 3 {
-            return false
-        }
+        if j >= s.Len() || j - self.i - 1 < 3 { return false }
         self.i = j + 1
         return true
     }
@@ -127,9 +109,7 @@ RuleScan.Name(mut self): bool {
     for j < s.Len() && ascii.IsAlpha(s[j]) {
         j += 1
     }
-    if j - self.i < 3 {
-        return false
-    }
+    if j - self.i < 3 { return false }
     self.i = j
     return true
 }
@@ -168,9 +148,7 @@ RuleScan.Num(mut self, lo: int, hi: int, max: int): ?int {
         self.i += 1
         k += 1
     }
-    if k < lo || v > max {
-        return none
-    }
+    if k < lo || v > max { return none }
     return some(v)
 }
 
@@ -178,29 +156,21 @@ RuleScan.Num(mut self, lo: int, hi: int, max: int): ?int {
 // "/time" (RFC 8536: -167 to 167 hours).
 RuleScan.Date(mut self): ?RuleDate {
     s := self.s
-    if self.i >= s.Len() {
-        return none
-    }
+    if self.i >= s.Len() { return none }
     var d := RuleDate(form: DateZero, secs: 7200, ..zero)
     if s[self.i] == b'J' {
         self.i += 1
         n := self.Num(1, 3, 365) else return none
-        if n < 1 {
-            return none
-        }
+        if n < 1 { return none }
         d.form = DateJulian
         d.day = n
     } else if s[self.i] == b'M' {
         self.i += 1
         m := self.Num(1, 2, 12) else return none
-        if m < 1 || self.i >= s.Len() || s[self.i] != b'.' {
-            return none
-        }
+        if m < 1 || self.i >= s.Len() || s[self.i] != b'.' { return none }
         self.i += 1
         w := self.Num(1, 1, 5) else return none
-        if w < 1 || self.i >= s.Len() || s[self.i] != b'.' {
-            return none
-        }
+        if w < 1 || self.i >= s.Len() || s[self.i] != b'.' { return none }
         self.i += 1
         wd := self.Num(1, 1, 6) else return none
         d.form = DateMonth
@@ -226,9 +196,7 @@ DayOfYear(y: i64, d: &RuleDate): i64 {
         n := Cast[i64](d.day - 1)
         return if IsLeap(y) && d.day >= 60 { n + 1 } else { n }
     }
-    if d.form == DateZero {
-        return Cast[i64](d.day)
-    }
+    if d.form == DateZero { return Cast[i64](d.day) }
     // Mm.w.d: weekday d of week w (5 is the last) of month m.
     first := DaysFromCivil(y, d.month, 1)
     wd1 := Weekday(first)
@@ -244,12 +212,8 @@ const MinFullDay: i64 = NoStart / SecondsPerDay
 const MaxFullDay: i64 = NoEnd / SecondsPerDay
 
 SatAddSec(a: i64, b: i64): i64 {
-    if b > 0 && a > NoEnd - b {
-        return NoEnd
-    }
-    if b < 0 && a < NoStart - b {
-        return NoStart
-    }
+    if b > 0 && a > NoEnd - b { return NoEnd }
+    if b < 0 && a < NoStart - b { return NoStart }
     return a + b
 }
 
@@ -259,15 +223,9 @@ SatDayToSec(days: i64, delta_sec: i64): i64 {
     q := FloorDiv(delta_sec, SecondsPerDay)
     r := delta_sec - q * SecondsPerDay
     d := days + q
-    if d > MaxFullDay {
-        return NoEnd
-    }
-    if d < MinFullDay - 1 {
-        return NoStart
-    }
-    if d == MinFullDay - 1 {
-        return SatAddSec(MinFullDay * SecondsPerDay, r - SecondsPerDay)
-    }
+    if d > MaxFullDay { return NoEnd }
+    if d < MinFullDay - 1 { return NoStart }
+    if d == MinFullDay - 1 { return SatAddSec(MinFullDay * SecondsPerDay, r - SecondsPerDay) }
     return SatAddSec(d * SecondsPerDay, r)
 }
 
@@ -275,9 +233,7 @@ SatDayToSec(days: i64, delta_sec: i64): i64 {
 // year: Go's tzset, with the spans clamped to the year and to [NoStart, NoEnd]
 // so that the spans of successive years never overlap or overflow i64.
 Rule.At(&self, u: i64): Period {
-    if self.kind != RuleDst {
-        return Period(start: NoStart, end: NoEnd, off: self.std)
-    }
+    if self.kind != RuleDst { return Period(start: NoStart, end: NoEnd, off: self.std) }
     y := CivilFromDays(FloorDiv(u, SecondsPerDay)).year
     d0 := DaysFromCivil(y, 1, 1)
     d1 := DaysFromCivil(y + 1, 1, 1)
@@ -291,12 +247,8 @@ Rule.At(&self, u: i64): Period {
         Swap(mut s, mut e)
         Swap(mut outer, mut inner)
     }
-    if u < s {
-        return Period(start: abs, end: if s < next { s } else { next }, off: outer)
-    }
-    if u >= e {
-        return Period(start: if e > abs { e } else { abs }, end: next, off: outer)
-    }
+    if u < s { return Period(start: abs, end: if s < next { s } else { next }, off: outer) }
+    if u >= e { return Period(start: if e > abs { e } else { abs }, end: next, off: outer) }
     return Period(
         start: if s > abs { s } else { abs },
         end: if e < next { e } else { next },

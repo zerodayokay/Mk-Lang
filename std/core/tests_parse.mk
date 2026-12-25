@@ -89,9 +89,7 @@ test "ParseFloat round-trips formatted output" (sys: &System) {
         s = s +% 0x9E3779B97F4A7C15
         b := ParseMix(s)
         x := raw.F64From(b)
-        if x != x {
-            continue
-        }
+        if x != x { continue }
         if i % 2 == 0 {
             t := try ar.Fmt("{x}", (x))
             Assert(ParseFloatBits(t, b))

@@ -33,29 +33,21 @@ ParseHost(a: &Arena, input: []u8, opaque: bool): Error|OutOfMemory!HostValue fro
     n := input.Len()
     // Step 1: an IPv6 address in brackets.
     if n > 0 && input[0] == b'[' {
-        if n < 2 || input[n - 1] != b']' {
-            fail BadHost
-        }
+        if n < 2 || input[n - 1] != b']' { fail BadHost }
         pieces := ParseIpv6(input[1..n - 1]) else fail BadHost
         return HostValue.Ipv6(pieces)
     }
     // Step 2: a non-special URL's host is opaque; an empty one is the
     // empty host.
-    if opaque && n == 0 {
-        return HostValue.Empty
-    }
-    if opaque {
-        return HostValue.Opaque(text: try ParseOpaqueHost(a, input))
-    }
+    if opaque && n == 0 { return HostValue.Empty }
+    if opaque { return HostValue.Opaque(text: try ParseOpaqueHost(a, input)) }
     // Steps 4 to 7. A host with no '%', no capital, no byte above 0x7F and
     // no forbidden domain code point is its own percent-decoding and its
     // own domain: one pass over a table decides it, and the passes of the
     // general case below are skipped.
     var domain_bytes: []u8 = input
     if IsPlainDomain(input) {
-        if !IdnaAsciiAllowed(input) {
-            fail IdnaUnsupported
-        }
+        if !IdnaAsciiAllowed(input) { fail IdnaUnsupported }
     } else {
         // Steps 4 and 5: the domain is the percent-decoding of input.
         domain := try PercentDecodeBytes(a, input)
@@ -113,21 +105,15 @@ ParseDomain(a: &Arena, domain: []u8): Error|OutOfMemory![]u8 from a, domain {
     }
     var result: []u8 = domain
     if all_ascii {
-        if !IdnaAsciiAllowed(domain) {
-            fail IdnaUnsupported
-        }
+        if !IdnaAsciiAllowed(domain) { fail IdnaUnsupported }
         result = try LowerAscii(a, domain)
     } else {
         text := str.From(domain) else fail BadHost
         result = try IdnaToAscii(a, text)
     }
-    if result.Len() == 0 {
-        fail BadHost
-    }
+    if result.Len() == 0 { fail BadHost }
     for c in result {
-        if IsClass(c, ForbiddenDomain) {
-            fail BadHost
-        }
+        if IsClass(c, ForbiddenDomain) { fail BadHost }
     }
     return result
 }
@@ -141,9 +127,7 @@ PercentDecodeBytes(a: &Arena, s: []u8): OutOfMemory![]u8 from a, s {
             escapes += 1
         }
     }
-    if escapes == 0 {
-        return s
-    }
+    if escapes == 0 { return s }
     out := try a.Slice[u8](s.Len() - 2 * escapes)
     var i := 0
     var o := 0
@@ -172,9 +156,7 @@ IsEscape(s: []u8, i: int): bool {
 ParseOpaqueHost(a: &Arena, input: []u8): Error|OutOfMemory![]u8 from a, input {
     // Step 1.
     for c in input {
-        if IsClass(c, ForbiddenHost) {
-            fail BadHost
-        }
+        if IsClass(c, ForbiddenHost) { fail BadHost }
     }
     // Step 4; steps 2 and 3 are validation errors only.
     return try Encode(a, input, InC0)
@@ -191,18 +173,14 @@ EndsInNumber(s: []u8): bool {
     }
     // A last label of digits, or "0x" and hex digits, ends in a hex digit
     // or 'x': any other last byte ends no number.
-    if end == 0 || HexValue(s[end - 1]) >= 16 && s[end - 1] | 0x20 != b'x' {
-        return false
-    }
+    if end == 0 || HexValue(s[end - 1]) >= 16 && s[end - 1] | 0x20 != b'x' { return false }
     // Step 4: the last label.
     var start := end
     for start > 0 && s[start - 1] != b'.' {
         start -= 1
     }
     last := s[start..end]
-    if last.Len() == 0 {
-        return false
-    }
+    if last.Len() == 0 { return false }
     // Step 5.
     var digits := true
     for c in last {
@@ -210,17 +188,11 @@ EndsInNumber(s: []u8): bool {
             digits = false
         }
     }
-    if digits {
-        return true
-    }
+    if digits { return true }
     // Step 6: an IPv4 number that is not all digits is "0x" and hex digits.
-    if last.Len() < 2 || last[0] != b'0' || last[1] | 0x20 != b'x' {
-        return false
-    }
+    if last.Len() < 2 || last[0] != b'0' || last[1] | 0x20 != b'x' { return false }
     for c in last[2..] {
-        if HexValue(c) >= 16 {
-            return false
-        }
+        if HexValue(c) >= 16 { return false }
     }
     return true
 }
@@ -233,9 +205,7 @@ const Ipv4Cap: u64 = 0x1_0000_0000
 // Ipv4Cap, or none for failure (the validation flag is not kept).
 ParseIpv4Number(part: []u8): ?u64 {
     // Step 1.
-    if part.Len() == 0 {
-        return none
-    }
+    if part.Len() == 0 { return none }
     // Steps 3 to 5: the radix from the prefix.
     var digits := part
     var radix: u64 = 10
@@ -250,9 +220,7 @@ ParseIpv4Number(part: []u8): ?u64 {
     var v: u64 = 0
     for c in digits {
         d := u64(HexValue(c))
-        if d >= radix {
-            return none
-        }
+        if d >= radix { return none }
         if v < Ipv4Cap {
             v = v * radix + d
         }
@@ -279,32 +247,24 @@ ParseIpv4(s: []u8): ?u32 {
         }
     }
     // Step 4.
-    if count > 4 {
-        return none
-    }
+    if count > 4 { return none }
     // Steps 5 to 7: every part an IPv4 number, all but the last below 256.
     var ipv4: u64 = 0
     var index := 0
     var start := 0
     for k in 0..text.Len() + 1 {
-        if k < text.Len() && text[k] != b'.' {
-            continue
-        }
+        if k < text.Len() && text[k] != b'.' { continue }
         n := ParseIpv4Number(text[start..k]) else return none
         start = k + 1
         index += 1
         if index < count {
-            if n > 255 {
-                return none
-            }
+            if n > 255 { return none }
             // Step 10: n times 256^(3 - counter).
             ipv4 += n << Cast[u64](8 * (4 - index))
             continue
         }
         // Step 8: the last part below 256^(5 - count).
-        if n >= u64(1) << Cast[u64](8 * (5 - count)) {
-            return none
-        }
+        if n >= u64(1) << Cast[u64](8 * (5 - count)) { return none }
         ipv4 += n
     }
     return some(Trunc[u32](ipv4))
@@ -320,9 +280,7 @@ ParseIpv6(s: []u8): ?[8]u16 {
     n := s.Len()
     // Step 5: a leading "::".
     if p < n && s[p] == b':' {
-        if p + 1 >= n || s[p + 1] != b':' {
-            return none
-        }
+        if p + 1 >= n || s[p + 1] != b':' { return none }
         p += 2
         piece += 1
         compress = piece
@@ -330,14 +288,10 @@ ParseIpv6(s: []u8): ?[8]u16 {
     // Step 6.
     for p < n {
         // Step 6.1.
-        if piece == 8 {
-            return none
-        }
+        if piece == 8 { return none }
         // Step 6.2: a "::" in the middle.
         if s[p] == b':' {
-            if compress >= 0 {
-                return none
-            }
+            if compress >= 0 { return none }
             p += 1
             piece += 1
             compress = piece
@@ -353,13 +307,9 @@ ParseIpv6(s: []u8): ?[8]u16 {
         }
         // Step 6.5: an IPv4 address in the last two pieces.
         if p < n && s[p] == b'.' {
-            if length == 0 {
-                return none
-            }
+            if length == 0 { return none }
             p -= length
-            if piece > 6 {
-                return none
-            }
+            if piece > 6 { return none }
             var seen := 0
             for p < n {
                 if seen > 0 {
@@ -369,9 +319,7 @@ ParseIpv6(s: []u8): ?[8]u16 {
                         return none
                     }
                 }
-                if p >= n || !ascii.IsDigit(s[p]) {
-                    return none
-                }
+                if p >= n || !ascii.IsDigit(s[p]) { return none }
                 var v4 := -1
                 for p < n && ascii.IsDigit(s[p]) {
                     d := int(s[p] - b'0')
@@ -382,9 +330,7 @@ ParseIpv6(s: []u8): ?[8]u16 {
                     } else {
                         v4 = v4 * 10 + d
                     }
-                    if v4 > 255 {
-                        return none
-                    }
+                    if v4 > 255 { return none }
                     p += 1
                 }
                 address[piece] = Trunc[u16](int(address[piece]) * 0x100 + v4)
@@ -393,17 +339,13 @@ ParseIpv6(s: []u8): ?[8]u16 {
                     piece += 1
                 }
             }
-            if seen != 4 {
-                return none
-            }
+            if seen != 4 { return none }
             break
         }
         // Step 6.6: a ':' must be followed by more.
         if p < n && s[p] == b':' {
             p += 1
-            if p >= n {
-                return none
-            }
+            if p >= n { return none }
         } else if p < n {
             // Step 6.7.
             return none
@@ -426,9 +368,7 @@ ParseIpv6(s: []u8): ?[8]u16 {
         return some(address)
     }
     // Step 8.
-    if piece != 8 {
-        return none
-    }
+    if piece != 8 { return none }
     return some(address)
 }
 
@@ -442,9 +382,7 @@ PutDecimal(out: mut []u8, o: int, n: u32): int {
         digits[k] = b'0' + Trunc[u8](v % 10)
         k += 1
         v /= 10
-        if v == 0 {
-            break
-        }
+        if v == 0 { break }
     }
     for i in 0..k {
         out[o + i] = digits[k - 1 - i]
@@ -493,9 +431,7 @@ CompressedPiece(pieces: &[8]u16): int {
             found_size += 1
         }
     }
-    if found_size > longest_size {
-        return found
-    }
+    if found_size > longest_size { return found }
     return longest
 }
 
@@ -521,9 +457,7 @@ IpText(h: &HostValue, out: mut []u8): int {
             var o := 1
             var ignore0 := false
             for i in 0..8 {
-                if ignore0 && pieces[i] == 0 {
-                    continue
-                }
+                if ignore0 && pieces[i] == 0 { continue }
                 ignore0 = false
                 if compress == i {
                     if i == 0 {

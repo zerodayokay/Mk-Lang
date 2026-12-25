@@ -61,9 +61,7 @@ export Device.NewShader(
     label: str,
 ): Error!Shader {
     try self.CheckAlive()
-    if code.spirv.Len() == 0 {
-        fail Invalid(misuse: Misuse.MissingSpirv, at: -1)
-    }
+    if code.spirv.Len() == 0 { fail Invalid(misuse: Misuse.MissingSpirv, at: -1) }
     a := self.heap.Alloc()
     refl := try ReflectSpirv(a, code.spirv, stage, entry)
     if refl.uses_draw_parameters && !self.state.Ref().draw_params_ok {
@@ -181,9 +179,7 @@ export Shader.Close(self, dev: mut Device) {
 
 Device.CloseShaderSlot(mut self, slot: u32, gen_: u32) {
     st := self.state.Mut()
-    if !st.shaders.MarkUserClosed(slot, gen_) {
-        return
-    }
+    if !st.shaders.MarkUserClosed(slot, gen_) { return }
     lu := st.shaders.LastUse(slot)
     self.QueueOrRelease(DefShader, slot, lu)
 }
@@ -212,9 +208,7 @@ Device.DestroyShaderSlot(mut self, slot: u32) {
 /// Invalid(StageMismatch), Invalid(LimitExceeded), Invalid(UnsignedDxil).
 /// O(words + decs log decs); allocates nothing.
 export CheckShader(code: ShaderCode, stage: Stage, entry: str): Error!void {
-    if code.spirv.Len() == 0 {
-        fail Invalid(misuse: Misuse.MissingSpirv, at: -1)
-    }
+    if code.spirv.Len() == 0 { fail Invalid(misuse: Misuse.MissingSpirv, at: -1) }
     try CheckSpirv(code.spirv, stage, entry)
     if code.dxil.Len() > 0 {
         try CheckDxil(code.dxil, stage)
@@ -230,9 +224,7 @@ export CheckShader(code: ShaderCode, stage: Stage, entry: str): Error!void {
 /// OutOfMemory.
 /// O(words + decs log decs); frees all temporary scratch before returning.
 export CheckShaderWith(a: &Arena, code: ShaderCode, stage: Stage, entry: str): Error!void {
-    if code.spirv.Len() == 0 {
-        fail Invalid(misuse: Misuse.MissingSpirv, at: -1)
-    }
+    if code.spirv.Len() == 0 { fail Invalid(misuse: Misuse.MissingSpirv, at: -1) }
     try CheckSpirvWith(a, code.spirv, stage, entry)
     if code.dxil.Len() > 0 {
         try CheckDxil(code.dxil, stage)

@@ -243,9 +243,7 @@ CaGateIo(): Io {
 // does not use) only once its cancel word is set.
 CaGateCall(io: Io, a: *core.IoCallArgs): core.IoResult {
     unsafe "a is the caller's record, live until this returns; hold lives in this frame until then" {
-        if (*a).op != core.IoOpCopy {
-            return NativeCall(io, a)
-        }
+        if (*a).op != core.IoOpCopy { return NativeCall(io, a) }
         var hold := CaHold(job: (*a).job)
         (*a).w.a = Trunc[i64](raw.Addr(raw.Of(&hold)))
         (*a).job = CaGateJob
@@ -389,9 +387,7 @@ CaFifoCopy(io: Io, src: str, dst: str, out: &raw.Atomic[u32], done: &raw.Atomic[
 test "RT8-Call-CopyFifo Linux: a CopyFile from a FIFO with no writer waits in its open until a writer comes, then refuses the FIFO; a deadline ends the wait with Canceled; neither makes dst" (sys: &System) {
     // A FIFO in the file system is Linux's; Windows has none, and this
     // block checks nothing there.
-    if Target.os != Os.Linux {
-        return
-    }
+    if Target.os != Os.Linux { return }
     io := sys.io
     var nb: [256]u8 = [0; 256]
     var cb: [256]u8 = [0; 256]

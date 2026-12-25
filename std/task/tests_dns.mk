@@ -56,9 +56,7 @@ DServe(q: []u8, m: mut []u8, tcp: bool, cs: &DCounts): int {
     drops := &cs.drops
     var nb: [256]u8 = [0; 256]
     nm := DnsName(q, 12, mut nb)
-    if nm.next < 0 || nm.next + 4 > q.Len() {
-        return 0
-    }
+    if nm.next < 0 || nm.next + 4 > q.Len() { return 0 }
     name := nb[0..nm.n]
     qt := int(Get16At(q, nm.next))
     qend := nm.next + 4
@@ -106,9 +104,7 @@ DServe(q: []u8, m: mut []u8, tcp: bool, cs: &DCounts): int {
     } else if DIs(name, "servfail.test") {
         flags |= 2
     } else if DIs(name, "drop.test") {
-        if drops.Add(1) < 2 {
-            return 0
-        }
+        if drops.Add(1) < 2 { return 0 }
         if qt == 1 {
             var a3: [4]u8 = [10, 0, 0, 3]
             p = DAnswer(m, p, 12, 1, &a3)
@@ -178,13 +174,9 @@ DUdpServer(io: Io, u: uint, drops: &DCounts) {
     for {
         var from := Zero[core.IoAddr]()
         r := NativeRecvFrom(io, u, mut q, mut from)
-        if r.err != core.SysErr.None {
-            return
-        }
+        if r.err != core.SysErr.None { return }
         n := Trunc[int](r.value)
-        if n < 12 {
-            continue
-        }
+        if n < 12 { continue }
         var nb: [256]u8 = [0; 256]
         nm := DnsName(q[0..n], 12, mut nb)
         if nm.next > 0 && DIs(nb[0..nm.n], "id.test") {
@@ -245,9 +237,7 @@ DHuge(io: Io, c: uint, q: []u8, qend: int, qt: int, short: bool) {
         p = 2 + DAnswer(mut m[2..], p - 2, 12, 1, &a8)
         DPut16(mut m, 8, 1)
     }
-    if !NSendAll(io, c, m[0..p]) {
-        return
-    }
+    if !NSendAll(io, c, m[0..p]) { return }
     var left := 65535 - (p - 2)
     var zero: [4096]u8 = [0; 4096]
     for left > 0 {
@@ -255,9 +245,7 @@ DHuge(io: Io, c: uint, q: []u8, qend: int, qt: int, short: bool) {
         if k > 4096 {
             k = 4096
         }
-        if !NSendAll(io, c, zero[0..k]) {
-            return
-        }
+        if !NSendAll(io, c, zero[0..k]) { return }
         left -= k
     }
 }
@@ -269,9 +257,7 @@ DTcpServer(io: Io, l: uint, drops: &DCounts) {
     var m: [514]u8 = [0; 514]
     for {
         a := NativeAccept(io, l)
-        if a.err != core.SysErr.None {
-            return
-        }
+        if a.err != core.SysErr.None { return }
         c := Trunc[uint](a.value)
         var got := 0
         var want := 2

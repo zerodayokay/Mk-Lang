@@ -92,25 +92,17 @@ Glfw(): *GlfwDispatch {
 }
 
 GlfwLibrary(): sys.OsResult {
-    if Target.os == core.Os.Linux {
-        return sys.DlOpen("libglfw.so.3", 0)
-    }
+    if Target.os == core.Os.Linux { return sys.DlOpen("libglfw.so.3", 0) }
     app := sys.DlOpen("libglfw.3.dylib", 1)
-    if app.err == core.SysErr.None {
-        return app
-    }
+    if app.err == core.SysErr.None { return app }
     system := sys.DlOpen("libglfw.3.dylib", 0)
-    if system.err == core.SysErr.None {
-        return system
-    }
+    if system.err == core.SysErr.None { return system }
     for path in [
         "/opt/homebrew/opt/glfw/lib/libglfw.3.dylib",
         "/usr/local/opt/glfw/lib/libglfw.3.dylib",
     ] {
         r := sys.DlOpen(path, 2)
-        if r.err == core.SysErr.None {
-            return r
-        }
+        if r.err == core.SysErr.None { return r }
     }
     return system
 }
@@ -118,9 +110,7 @@ GlfwLibrary(): sys.OsResult {
 GlfwSymbol(lib: uint, name: str): Unsupported!uint {
     p := sys.DlSymbol(lib, name) else fail Unsupported
     addr := raw.Addr(p)
-    if addr == 0 {
-        fail Unsupported
-    }
+    if addr == 0 { fail Unsupported }
     return addr
 }
 

@@ -48,23 +48,17 @@ Be64(data: []u8, i: int): i64 {
 // ReadHeader reads the header at data[at..]; none when it is short, not
 // TZif, of another version, or counts more than data holds.
 ReadHeader(data: []u8, at: int): ?Tzif {
-    if data.Len() - at < HeaderLen {
-        return none
-    }
+    if data.Len() - at < HeaderLen { return none }
     if data[at] != b'T' || data[at + 1] != b'Z' || data[at + 2] != b'i' || data[at + 3] != b'f' {
         return none
     }
     v := data[at + 4]
-    if v != 0 && v != b'2' && v != b'3' && v != b'4' {
-        return none
-    }
+    if v != 0 && v != b'2' && v != b'3' && v != b'4' { return none }
     var c: [6]int = [0; 6]
     for k in 0..6 {
         n := Be32(data, at + 20 + 4 * k)
         // Every count names at least one byte, so none can exceed data.
-        if Cast[int](n) > data.Len() {
-            return none
-        }
+        if Cast[int](n) > data.Len() { return none }
         c[k] = int(n)
     }
     return some(Tzif(
@@ -92,22 +86,16 @@ Tzif.BlockLen(&self, tb: int): int {
 /// the bytes; allocates the transition table in a.
 export Zone.FromTzif(a: &Arena, name: str, data: []u8): Error|OutOfMemory!Zone from a {
     _ = name
-    if data.Len() > MaxTzif {
-        fail BadData
-    }
+    if data.Len() > MaxTzif { fail BadData }
     h1 := ReadHeader(data, 0) else fail BadData
     if h1.version == 0 {
         end := HeaderLen + h1.BlockLen(4)
-        if end != data.Len() {
-            fail BadData
-        }
+        if end != data.Len() { fail BadData }
         return try ReadBlock(a, data, HeaderLen, &h1, 4, NoRule())
     }
     at := HeaderLen + h1.BlockLen(4)
     h2 := ReadHeader(data, at) else fail BadData
-    if h2.version != h1.version {
-        fail BadData
-    }
+    if h2.version != h1.version { fail BadData }
     body := at + HeaderLen
     foot := body + h2.BlockLen(8)
     // The footer is "\n", the TZ string, "\n", and nothing after it.
@@ -116,9 +104,7 @@ export Zone.FromTzif(a: &Arena, name: str, data: []u8): Error|OutOfMemory!Zone f
     }
     tz := data[foot + 1..data.Len() - 1]
     for c in tz {
-        if c == 0x0A {
-            fail BadData
-        }
+        if c == 0x0A { fail BadData }
     }
     r := ParseRule(tz) else fail BadData
     return try ReadBlock(a, data, body, &h2, 8, r)
@@ -135,15 +121,11 @@ ReadBlock(
     tb: int,
     r: Rule,
 ): Error|OutOfMemory!Zone from a {
-    if h.typecnt < 1 || h.typecnt > 256 || h.charcnt < 1 {
-        fail BadData
-    }
+    if h.typecnt < 1 || h.typecnt > 256 || h.charcnt < 1 { fail BadData }
     if (h.isutcnt != 0 && h.isutcnt != h.typecnt) || (h.isstdcnt != 0 && h.isstdcnt != h.typecnt) {
         fail BadData
     }
-    if data.Len() - at < h.BlockLen(tb) {
-        fail BadData
-    }
+    if data.Len() - at < h.BlockLen(tb) { fail BadData }
     n := h.timecnt
     idx := at + n * tb
     types := idx + n
@@ -152,26 +134,18 @@ ReadBlock(
     for k in 0..h.typecnt {
         p := types + 6 * k
         utoff := Cast[i64](Trunc[i32](Be32(data, p)))
-        if utoff < MinUtoff || utoff > MaxUtoff {
-            fail BadData
-        }
-        if data[p + 4] > 1 || int(data[p + 5]) >= h.charcnt {
-            fail BadData
-        }
+        if utoff < MinUtoff || utoff > MaxUtoff { fail BadData }
+        if data[p + 4] > 1 || int(data[p + 5]) >= h.charcnt { fail BadData }
         offs[k] = Cast[i32](utoff)
     }
     // isstd and isut indicators are 0 or 1, and isut needs isstd.
     ind := types + 6 * h.typecnt + h.charcnt + h.leapcnt * (tb + 4)
     for k in 0..h.isstdcnt {
-        if data[ind + k] > 1 {
-            fail BadData
-        }
+        if data[ind + k] > 1 { fail BadData }
     }
     for k in 0..h.isutcnt {
         u := data[ind + h.isstdcnt + k]
-        if u > 1 || (u == 1 && (h.isstdcnt == 0 || data[ind + k] != 1)) {
-            fail BadData
-        }
+        if u > 1 || (u == 1 && (h.isstdcnt == 0 || data[ind + k] != 1)) { fail BadData }
     }
     trans := try a.Slice[i64](n)
     zoff := try a.Slice[i32](n)
@@ -180,13 +154,9 @@ ReadBlock(
             data,
             at + 8 * i,
         ) } else { Cast[i64](Trunc[i32](Be32(data, at + 4 * i))) }
-        if i > 0 && t <= trans[i - 1] {
-            fail BadData
-        }
+        if i > 0 && t <= trans[i - 1] { fail BadData }
         k := int(data[idx + i])
-        if k >= h.typecnt {
-            fail BadData
-        }
+        if k >= h.typecnt { fail BadData }
         trans[i] = t
         zoff[i] = offs[k]
     }

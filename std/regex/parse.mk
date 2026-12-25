@@ -147,9 +147,7 @@ Parser.Seal(mut self, kind: u8, base: int): OutOfMemory!int {
         // The stack holds the one item pushed since base.
         return self.stack.Pop().Must()
     }
-    if n == 0 {
-        return try self.Node(KEmpty, 0, 0, 0, 0)
-    }
+    if n == 0 { return try self.Node(KEmpty, 0, 0, 0, 0) }
     first := self.kids.Len()
     for i in base..self.stack.Len() {
         try self.kids.Push(self.stack[i])
@@ -177,9 +175,7 @@ Parser.Concat(mut self): Error!int {
     var repeated := false
     for self.pos < self.b.Len() {
         c := self.b[self.pos]
-        if c == b'|' || c == b')' {
-            break
-        }
+        if c == b'|' || c == b')' { break }
         if c == b'*' || c == b'+' || c == b'?' {
             try self.Repeat(base, repeated, 0, 0)
             repeated = true
@@ -207,45 +203,31 @@ Parser.Counts(&self, i: int): (ok: bool, min: int, max: int, end: int) {
     b := self.b
     var j := i + 1
     lo := Int(b, j)
-    if lo.end == j {
-        return no
-    }
+    if lo.end == j { return no }
     j = lo.end
     var hi := lo.n
-    if j >= b.Len() {
-        return no
-    }
+    if j >= b.Len() { return no }
     if b[j] == b',' {
         j += 1
-        if j >= b.Len() {
-            return no
-        }
+        if j >= b.Len() { return no }
         if b[j] == b'}' {
             hi = -1
         } else {
             h := Int(b, j)
-            if h.end == j {
-                return no
-            }
+            if h.end == j { return no }
             j = h.end
             hi = h.n
-            if hi < 0 {
-                return (ok: true, min: -1, max: 0, end: j + 1)
-            }
+            if hi < 0 { return (ok: true, min: -1, max: 0, end: j + 1) }
         }
     }
-    if j >= b.Len() || b[j] != b'}' {
-        return no
-    }
+    if j >= b.Len() || b[j] != b'}' { return no }
     return (ok: true, min: lo.n, max: hi, end: j + 1)
 }
 
 // Int reads a decimal number at i: end == i when there is none (or it has
 // a leading zero); n is -1 past 10^8.
 Int(b: []u8, i: int): (n: int, end: int) {
-    if i >= b.Len() || b[i] < b'0' || b[i] > b'9' {
-        return (n: 0, end: i)
-    }
+    if i >= b.Len() || b[i] < b'0' || b[i] > b'9' { return (n: 0, end: i) }
     if i + 1 < b.Len() && b[i] == b'0' && b[i + 1] >= b'0' && b[i + 1] <= b'9' {
         return (n: 0, end: i)
     }
@@ -290,9 +272,7 @@ Parser.Repeat(mut self, base: int, repeated: bool, cmin: int, cmax: int): Error!
         self.pos += 1
         greedy = !greedy
     }
-    if repeated || self.stack.Len() == base {
-        fail Syntax(offset: start)
-    }
+    if repeated || self.stack.Len() == base { fail Syntax(offset: start) }
     if greedy {
         flags = flags | NGreedy
     }
@@ -317,27 +297,19 @@ RepeatValid(nodes: []Node, kids: []int, i: int, n: int): bool {
     var left := n
     if nd.kind == KRep && nd.flags & NBrace != 0 {
         var m := nd.c
-        if m == 0 {
-            return true
-        }
+        if m == 0 { return true }
         if m < 0 {
             m = nd.b
         }
-        if m > left {
-            return false
-        }
+        if m > left { return false }
         if m > 0 {
             left = left / m
         }
     }
-    if nd.kind == KRep || nd.kind == KCap {
-        return RepeatValid(nodes, kids, nd.a, left)
-    }
+    if nd.kind == KRep || nd.kind == KCap { return RepeatValid(nodes, kids, nd.a, left) }
     if nd.kind == KCat || nd.kind == KAlt {
         for k in nd.a..nd.a + nd.b {
-            if !RepeatValid(nodes, kids, kids[k], left) {
-                return false
-            }
+            if !RepeatValid(nodes, kids, kids[k], left) { return false }
         }
     }
     return true
@@ -392,9 +364,11 @@ Parser.PushAssert(mut self, kind: u8): OutOfMemory!void {
 // orbit as a class.
 Parser.PushLit(mut self, c: u32): OutOfMemory!void {
     if self.flags & FFold != 0 && Folds(c) {
-        try self.tmp.Push(Rr(lo: c, hi: c))
-        try self.FoldTmp(0)
-        try self.PushClass(false)
+        try {
+            self.tmp.Push(Rr(lo: c, hi: c))
+            self.FoldTmp(0)
+            self.PushClass(false)
+        }
         return
     }
     n := try self.Node(KLit, 0, Cast[int](c), 0, 0)
@@ -404,9 +378,7 @@ Parser.PushLit(mut self, c: u32): OutOfMemory!void {
 // Backslash parses an escape outside a class.
 Parser.Backslash(mut self): Error!void {
     start := self.pos
-    if start + 1 >= self.b.Len() {
-        fail Syntax(offset: start)
-    }
+    if start + 1 >= self.b.Len() { fail Syntax(offset: start) }
     d := self.b[start + 1]
     if d == b'A' || d == b'z' || d == b'b' || d == b'B' {
         self.pos += 2
@@ -451,22 +423,24 @@ Parser.Backslash(mut self): Error!void {
 // Perl reads \d \s \w or a negation at i into tmp, folded under (?i), and
 // moves past it; false (and nothing read) when there is none.
 Parser.Perl(mut self, i: int): Error!bool {
-    if i + 1 >= self.b.Len() || self.b[i] != b'\\' {
-        return false
-    }
+    if i + 1 >= self.b.Len() || self.b[i] != b'\\' { return false }
     d := self.b[i + 1]
     base := self.tmp.Len()
     if d == b'd' || d == b'D' {
         try self.tmp.Push(R(b'0', b'9'))
     } else if d == b's' || d == b'S' {
-        try self.tmp.Push(R(b'\t', b'\n'))
-        try self.tmp.Push(R(12, b'\r'))
-        try self.tmp.Push(R(b' ', b' '))
+        try {
+            self.tmp.Push(R(b'\t', b'\n'))
+            self.tmp.Push(R(12, b'\r'))
+            self.tmp.Push(R(b' ', b' '))
+        }
     } else if d == b'w' || d == b'W' {
-        try self.tmp.Push(R(b'0', b'9'))
-        try self.tmp.Push(R(b'A', b'Z'))
-        try self.tmp.Push(R(b'_', b'_'))
-        try self.tmp.Push(R(b'a', b'z'))
+        try {
+            self.tmp.Push(R(b'0', b'9'))
+            self.tmp.Push(R(b'A', b'Z'))
+            self.tmp.Push(R(b'_', b'_'))
+            self.tmp.Push(R(b'a', b'z'))
+        }
     } else {
         return false
     }
@@ -492,14 +466,10 @@ Parser.Group1(mut self, base: int, neg: bool): OutOfMemory!void {
 Parser.Escape(mut self): Error!u32 {
     start := self.pos
     b := self.b
-    if start + 1 >= b.Len() {
-        fail Syntax(offset: start)
-    }
+    if start + 1 >= b.Len() { fail Syntax(offset: start) }
     c := b[start + 1]
     self.pos = start + 2
-    if c < 0x80 && !Alnum(c) {
-        return Cast[u32](c)
-    }
+    if c < 0x80 && !Alnum(c) { return Cast[u32](c) }
     if c >= b'1' && c <= b'7' {
         // A single non-zero digit is a back-reference: refused.
         if self.pos >= b.Len() || b[self.pos] < b'0' || b[self.pos] > b'7' {
@@ -511,75 +481,45 @@ Parser.Escape(mut self): Error!u32 {
         var more := 0
         for more < 2 {
             more += 1
-            if self.pos >= b.Len() || b[self.pos] < b'0' || b[self.pos] > b'7' {
-                break
-            }
+            if self.pos >= b.Len() || b[self.pos] < b'0' || b[self.pos] > b'7' { break }
             r = r * 8 + Cast[u32](b[self.pos] - b'0')
             self.pos += 1
         }
         return r
     }
     if c == b'x' {
-        if self.pos >= b.Len() {
-            fail Syntax(offset: start)
-        }
+        if self.pos >= b.Len() { fail Syntax(offset: start) }
         if b[self.pos] == b'{' {
             self.pos += 1
             var r: u32 = 0
             var digits := 0
             for {
-                if self.pos >= b.Len() {
-                    fail Syntax(offset: start)
-                }
+                if self.pos >= b.Len() { fail Syntax(offset: start) }
                 h := b[self.pos]
                 self.pos += 1
-                if h == b'}' {
-                    break
-                }
+                if h == b'}' { break }
                 v := Hex(h)
-                if v < 0 {
-                    fail Syntax(offset: start)
-                }
+                if v < 0 { fail Syntax(offset: start) }
                 r = r * 16 + Cast[u32](v)
-                if r > MaxRune {
-                    fail Syntax(offset: start)
-                }
+                if r > MaxRune { fail Syntax(offset: start) }
                 digits += 1
             }
-            if digits == 0 {
-                fail Syntax(offset: start)
-            }
+            if digits == 0 { fail Syntax(offset: start) }
             return r
         }
-        if self.pos + 1 >= b.Len() {
-            fail Syntax(offset: start)
-        }
+        if self.pos + 1 >= b.Len() { fail Syntax(offset: start) }
         x := Hex(b[self.pos])
         y := Hex(b[self.pos + 1])
-        if x < 0 || y < 0 {
-            fail Syntax(offset: start)
-        }
+        if x < 0 || y < 0 { fail Syntax(offset: start) }
         self.pos += 2
         return Cast[u32](x * 16 + y)
     }
-    if c == b'a' {
-        return 7
-    }
-    if c == b'f' {
-        return 12
-    }
-    if c == b'n' {
-        return 10
-    }
-    if c == b'r' {
-        return 13
-    }
-    if c == b't' {
-        return 9
-    }
-    if c == b'v' {
-        return 11
-    }
+    if c == b'a' { return 7 }
+    if c == b'f' { return 12 }
+    if c == b'n' { return 10 }
+    if c == b'r' { return 13 }
+    if c == b't' { return 9 }
+    if c == b'v' { return 11 }
     fail Syntax(offset: start)
 }
 
@@ -592,27 +532,17 @@ Word(c: u8): bool {
 }
 
 Hex(c: u8): int {
-    if c >= b'0' && c <= b'9' {
-        return Cast[int](c - b'0')
-    }
-    if c >= b'a' && c <= b'f' {
-        return Cast[int](c - b'a') + 10
-    }
-    if c >= b'A' && c <= b'F' {
-        return Cast[int](c - b'A') + 10
-    }
+    if c >= b'0' && c <= b'9' { return Cast[int](c - b'0') }
+    if c >= b'a' && c <= b'f' { return Cast[int](c - b'a') + 10 }
+    if c >= b'A' && c <= b'F' { return Cast[int](c - b'A') + 10 }
     return -1
 }
 
 // Decode reads the scalar at i of valid UTF-8 b.
 Decode(b: []u8, i: int): (c: u32, n: int) {
     c := b[i]
-    if c < 0x80 {
-        return (c: Cast[u32](c), n: 1)
-    }
-    if c < 0xE0 {
-        return (c: Cast[u32](c & 0x1F) << 6 | Cast[u32](b[i + 1] & 0x3F), n: 2)
-    }
+    if c < 0x80 { return (c: Cast[u32](c), n: 1) }
+    if c < 0xE0 { return (c: Cast[u32](c & 0x1F) << 6 | Cast[u32](b[i + 1] & 0x3F), n: 2) }
     if c < 0xF0 {
         return (
             c: Cast[u32](c & 0x0F) << 12 | Cast[u32](b[i + 1] & 0x3F) << 6 | Cast[u32](b[i + 2] & 0x3F),
@@ -644,13 +574,9 @@ Parser.Group(mut self): Error!void {
             for e < n && b[e] != b'>' {
                 e += 1
             }
-            if e >= n || e == name_at {
-                fail Syntax(offset: start)
-            }
+            if e >= n || e == name_at { fail Syntax(offset: start) }
             for k in name_at..e {
-                if !Word(b[k]) {
-                    fail Syntax(offset: start)
-                }
+                if !Word(b[k]) { fail Syntax(offset: start) }
             }
             name := self.pat[name_at..e]
             self.pos = e + 1
@@ -679,17 +605,13 @@ Parser.Group(mut self): Error!void {
                 continue
             }
             if c == b'-' {
-                if neg {
-                    break
-                }
+                if neg { break }
                 neg = true
                 saw = false
                 continue
             }
             if c == b':' || c == b')' {
-                if neg && !saw {
-                    break
-                }
+                if neg && !saw { break }
                 self.pos = i
                 if c == b')' {
                     self.flags = flags
@@ -725,13 +647,9 @@ Parser.Capture(mut self, start: int, name: str into self): Error!void {
 // Body parses a group's alternation and its ), the group opened at start.
 Parser.Body(mut self, start: int): Error!int {
     self.depth += 1
-    if self.depth > MaxDepth {
-        fail TooLarge
-    }
+    if self.depth > MaxDepth { fail TooLarge }
     inner := try self.Alt()
-    if self.pos >= self.b.Len() || self.b[self.pos] != b')' {
-        fail Syntax(offset: start)
-    }
+    if self.pos >= self.b.Len() || self.b[self.pos] != b')' { fail Syntax(offset: start) }
     self.pos += 1
     self.depth -= 1
     return inner
@@ -750,31 +668,23 @@ Parser.Class(mut self): Error!void {
     }
     var first := true
     for self.pos >= n || b[self.pos] != b']' || first {
-        if self.pos >= n {
-            fail Syntax(offset: start)
-        }
+        if self.pos >= n { fail Syntax(offset: start) }
         first = false
         if self.pos + 2 < n && b[self.pos] == b'[' && b[self.pos + 1] == b':' {
-            if try self.Posix(start) {
-                continue
-            }
+            if try self.Posix(start) { continue }
         }
         if b[self.pos] == b'\\' && self.pos + 1 < n && (b[self.pos + 1] == b'p' || b[self.pos + 1] == b'P') {
             try self.Unicode()
             continue
         }
-        if try self.Perl(self.pos) {
-            continue
-        }
+        if try self.Perl(self.pos) { continue }
         at := self.pos
         lo := try self.ClassChar(start)
         var hi := lo
         if self.pos + 1 < n && b[self.pos] == b'-' && b[self.pos + 1] != b']' {
             self.pos += 1
             hi = try self.ClassChar(start)
-            if hi < lo {
-                fail Syntax(offset: at)
-            }
+            if hi < lo { fail Syntax(offset: at) }
         }
         k := self.tmp.Len()
         try self.tmp.Push(Rr(lo, hi))
@@ -788,12 +698,8 @@ Parser.Class(mut self): Error!void {
 
 // ClassChar reads one scalar in a class, escapes included.
 Parser.ClassChar(mut self, start: int): Error!u32 {
-    if self.pos >= self.b.Len() {
-        fail Syntax(offset: start)
-    }
-    if self.b[self.pos] == b'\\' {
-        return try self.Escape()
-    }
+    if self.pos >= self.b.Len() { fail Syntax(offset: start) }
+    if self.b[self.pos] == b'\\' { return try self.Escape() }
     r := Decode(self.b, self.pos)
     self.pos += r.n
     return r.c
@@ -809,9 +715,7 @@ Parser.Posix(mut self, start: int): Error!bool {
     for e + 1 < b.Len() && !(b[e] == b':' && b[e + 1] == b']') {
         e += 1
     }
-    if e + 1 >= b.Len() {
-        return false
-    }
+    if e + 1 >= b.Len() { return false }
     var k := i + 2
     var neg := false
     if k < e && b[k] == b'^' {
@@ -875,9 +779,7 @@ Parser.Unicode(mut self): Error!void {
     at := self.pos
     var neg := b[at + 1] == b'P'
     i := at + 2
-    if i >= b.Len() {
-        fail Syntax(offset: at)
-    }
+    if i >= b.Len() { fail Syntax(offset: at) }
     var lo := i
     var hi := i
     if b[i] != b'{' {
@@ -888,9 +790,7 @@ Parser.Unicode(mut self): Error!void {
         for e < b.Len() && b[e] != b'}' {
             e += 1
         }
-        if e >= b.Len() {
-            fail Syntax(offset: at)
-        }
+        if e >= b.Len() { fail Syntax(offset: at) }
         lo = i + 1
         hi = e
         self.pos = e + 1
@@ -900,9 +800,7 @@ Parser.Unicode(mut self): Error!void {
         lo += 1
     }
     k := UcdFind(b[lo..hi])
-    if k < 0 {
-        fail Syntax(offset: at)
-    }
+    if k < 0 { fail Syntax(offset: at) }
     base := self.tmp.Len()
     first := Cast[int](UcdStart[k])
     for j in first..first + Cast[int](UcdCount[k]) {
@@ -965,9 +863,7 @@ Parser.PushClass(mut self, neg: bool): OutOfMemory!void {
 // touch.
 Normalize(rs: mut List[Rr], base: int) {
     SortRanges(rs, base)
-    if rs.Len() - base < 2 {
-        return
-    }
+    if rs.Len() - base < 2 { return }
     var w := base
     for i in base + 1..rs.Len() {
         r := rs[i]
@@ -1055,15 +951,11 @@ Sift(rs: mut List[Rr], base: int, i0: int, n: int) {
     var i := i0
     for {
         var c := 2 * i + 1
-        if c >= n {
-            return
-        }
+        if c >= n { return }
         if c + 1 < n && rs[base + c + 1].lo > rs[base + c].lo {
             c += 1
         }
-        if rs[base + c].lo <= rs[base + i].lo {
-            return
-        }
+        if rs[base + c].lo <= rs[base + i].lo { return }
         t := rs[base + i]
         rs[base + i] = rs[base + c]
         rs[base + c] = t

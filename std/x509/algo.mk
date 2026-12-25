@@ -62,9 +62,7 @@ const OidSha512: [9]u8 = [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03]
 SigAlgOf(der: []u8, ai: &El): Malformed!u8 {
     var c := Inside(der, ai)
     oe := try c.Want(6, false)
-    if !OidValid(Content(der, &oe)) {
-        fail Malformed(offset: oe.at)
-    }
+    if !OidValid(Content(der, &oe)) { fail Malformed(offset: oe.at) }
     var params := oe
     var has := false
     if c.More() {
@@ -73,24 +71,12 @@ SigAlgOf(der: []u8, ai: &El): Malformed!u8 {
     }
     try c.Finish()
     o := Content(der, &oe)
-    if Same(o, &OidRsaSha256) {
-        return AlgRsaSha256
-    }
-    if Same(o, &OidRsaSha384) {
-        return AlgRsaSha384
-    }
-    if Same(o, &OidRsaSha512) {
-        return AlgRsaSha512
-    }
-    if Same(o, &OidEcdsaSha256) {
-        return AlgEcdsaSha256
-    }
-    if Same(o, &OidEcdsaSha384) {
-        return AlgEcdsaSha384
-    }
-    if Same(o, &OidEcdsaSha512) {
-        return AlgEcdsaSha512
-    }
+    if Same(o, &OidRsaSha256) { return AlgRsaSha256 }
+    if Same(o, &OidRsaSha384) { return AlgRsaSha384 }
+    if Same(o, &OidRsaSha512) { return AlgRsaSha512 }
+    if Same(o, &OidEcdsaSha256) { return AlgEcdsaSha256 }
+    if Same(o, &OidEcdsaSha384) { return AlgEcdsaSha384 }
+    if Same(o, &OidEcdsaSha512) { return AlgEcdsaSha512 }
     if Same(o, &OidEd25519) {
         // RFC 8410 3: the parameters MUST be absent; Go's
         // getSignatureAlgorithmFromAI makes any other form unknown.
@@ -102,43 +88,29 @@ SigAlgOf(der: []u8, ai: &El): Malformed!u8 {
     ) {
         return AlgWeak
     }
-    if Same(o, &OidRsaPss) && has {
-        return try PssOf(der, &params)
-    }
+    if Same(o, &OidRsaPss) && has { return try PssOf(der, &params) }
     return AlgUnknown
 }
 
 // HashOid is 1, 2 or 3 for the OID of SHA-256, -384 or -512, else 0.
 HashOid(o: []u8): int {
-    if Same(o, &OidSha256) {
-        return 1
-    }
-    if Same(o, &OidSha384) {
-        return 2
-    }
-    if Same(o, &OidSha512) {
-        return 3
-    }
+    if Same(o, &OidSha256) { return 1 }
+    if Same(o, &OidSha384) { return 2 }
+    if Same(o, &OidSha512) { return 3 }
     return 0
 }
 
 // HashAi is HashOid of the AlgorithmIdentifier e, whose parameters must be
 // absent or NULL; 0 for anything else.
 HashAi(der: []u8, e: &El): int {
-    if e.class != 0 || e.tag != 16 || !e.cons {
-        return 0
-    }
+    if e.class != 0 || e.tag != 16 || !e.cons { return 0 }
     var c := Inside(der, e)
     oe := c.Want(6, false) else return 0
     if c.More() {
         p := c.Next() else return 0
-        if p.class != 0 || p.tag != 5 || p.cons || p.end != p.at {
-            return 0
-        }
+        if p.class != 0 || p.tag != 5 || p.cons || p.end != p.at { return 0 }
     }
-    if c.More() {
-        return 0
-    }
+    if c.More() { return 0 }
     return HashOid(Content(der, &oe))
 }
 
@@ -149,28 +121,18 @@ HashAi(der: []u8, e: &El): int {
 // Go's encoding/asn1 fails them, and a primitive [3], which Go skips as
 // absent, is Malformed.
 PssOf(der: []u8, p: &El): Malformed!u8 {
-    if p.class != 0 || p.tag != 16 || !p.cons {
-        return AlgUnknown
-    }
+    if p.class != 0 || p.tag != 16 || !p.cons { return AlgUnknown }
     var c := Inside(der, p)
-    if !c.Peek(2, 0) {
-        return AlgUnknown
-    }
+    if !c.Peek(2, 0) { return AlgUnknown }
     h0 := try c.Next()
-    if !h0.cons {
-        return AlgUnknown
-    }
+    if !h0.cons { return AlgUnknown }
     var hc := Inside(der, &h0)
     ha := try hc.Next()
     try hc.Finish()
     h := HashAi(der, &ha)
-    if h == 0 || !c.Peek(2, 1) {
-        return AlgUnknown
-    }
+    if h == 0 || !c.Peek(2, 1) { return AlgUnknown }
     m0 := try c.Next()
-    if !m0.cons {
-        return AlgUnknown
-    }
+    if !m0.cons { return AlgUnknown }
     var mc := Inside(der, &m0)
     mgf := try mc.Want(16, true)
     try mc.Finish()
@@ -182,35 +144,23 @@ PssOf(der: []u8, p: &El): Malformed!u8 {
         return AlgUnknown
     }
     s0 := try c.Next()
-    if !s0.cons {
-        return AlgUnknown
-    }
+    if !s0.cons { return AlgUnknown }
     var sc := Inside(der, &s0)
     se := try sc.Want(2, false)
     try sc.Finish()
     salt := SmallUint(Content(der, &se))
     if c.Peek(2, 3) {
         t0 := try c.Next()
-        if !t0.cons {
-            fail Malformed(offset: t0.start)
-        }
+        if !t0.cons { fail Malformed(offset: t0.start) }
         var tc := Inside(der, &t0)
         te := try tc.Want(2, false)
         try tc.Finish()
-        if SmallUint(Content(der, &te)) != 1 {
-            return AlgUnknown
-        }
+        if SmallUint(Content(der, &te)) != 1 { return AlgUnknown }
     }
     try c.Finish()
-    if h == 1 && salt == 32 {
-        return AlgPssSha256
-    }
-    if h == 2 && salt == 48 {
-        return AlgPssSha384
-    }
-    if h == 3 && salt == 64 {
-        return AlgPssSha512
-    }
+    if h == 1 && salt == 32 { return AlgPssSha256 }
+    if h == 2 && salt == 48 { return AlgPssSha384 }
+    if h == 3 && salt == 64 { return AlgPssSha512 }
     return AlgUnknown
 }
 

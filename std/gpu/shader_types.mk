@@ -905,7 +905,13 @@ export gpu Workgroup[T].AtomicExchangeAt2[E: Plain](mut self, i: u32, j: u32, va
     Panic("gpu: Workgroup.AtomicExchangeAt2 is device-only")
 }
 
-export gpu Workgroup[T].AtomicCompareExchangeAt2[E: Plain](mut self, i: u32, j: u32, cmp: E, val: E): E {
+export gpu Workgroup[T].AtomicCompareExchangeAt2[E: Plain](
+    mut self,
+    i: u32,
+    j: u32,
+    cmp: E,
+    val: E,
+): E {
     _ = self
     _ = i
     _ = j

@@ -145,9 +145,7 @@ SmReadN(io: Io, r: &PipeReader, b: mut []u8, n: int): int {
     var got := 0
     for got < n {
         k := r.Read(io, mut b[got..n]).Must()
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         got += k
     }
     return got
@@ -158,9 +156,7 @@ SmPtyReadN(io: Io, p: &Pty, b: mut []u8, n: int): int {
     var got := 0
     for got < n {
         k := p.Read(io, mut b[got..n]).Must()
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         got += k
     }
     return got
@@ -173,9 +169,7 @@ SmIdle(io: Io, r: &PipeReader, b: mut []u8, off: int): int {
     var n := off
     for n < b.Len() {
         k := SpCutRead(io, r, mut b[n..], 5)
-        if k == 0 {
-            return n
-        }
+        if k == 0 { return n }
         n += k
     }
     return n
@@ -193,9 +187,7 @@ SmPtyIdle(io: Io, p: &Pty, b: mut []u8, off: int): int {
                 0
             }
         }
-        if k == 0 {
-            return n
-        }
+        if k == 0 { return n }
         n += k
     }
     return n
@@ -363,13 +355,9 @@ SmCutsTo(io: Io, r: &PipeReader, b: mut []u8, n: int): (got: int, cuts: int) {
     var got := 0
     var cuts := 0
     for round in 0..4000 {
-        if got == n {
-            return (got, cuts)
-        }
+        if got == n { return (got, cuts) }
         k := SmCutRead(io, r, mut b[got..n], i64(round % 7))
-        if k == 0 {
-            return (got, cuts)
-        }
+        if k == 0 { return (got, cuts) }
         if k < 0 {
             cuts += 1
         } else {
@@ -384,13 +372,9 @@ SmPtyCutsTo(io: Io, p: &Pty, b: mut []u8, n: int): (got: int, cuts: int) {
     var got := 0
     var cuts := 0
     for round in 0..4000 {
-        if got == n {
-            return (got, cuts)
-        }
+        if got == n { return (got, cuts) }
         k := SmPtyCutRead(io, p, mut b[got..n], i64(round % 7))
-        if k == 0 {
-            return (got, cuts)
-        }
+        if k == 0 { return (got, cuts) }
         if k < 0 {
             cuts += 1
         } else {

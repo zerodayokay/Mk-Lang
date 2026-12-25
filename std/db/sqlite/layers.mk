@@ -56,9 +56,7 @@ LayerEnter(io: Io, vfs_addr: uint, path_addr: uint): Error!*LayerFile {
     } else {
         res = try runtime.Blocking(io, args, LayerJob)
     }
-    if res.rc != sqlite3.SqliteOk {
-        fail Fail(res.rc)
-    }
+    if res.rc != sqlite3.SqliteOk { fail Fail(res.rc) }
     unsafe "LayerJob made the entry, which stays until LayerLeave" {
         return raw.FromAddr[LayerFile](res.layer)
     }
@@ -100,9 +98,7 @@ LayerJob(var args: LayerJobArgs): LayerJobArgs {
 
 // LayerLeave takes f off the list and frees it. Null does nothing.
 LayerLeave(f: *LayerFile) {
-    if raw.IsNull(f) {
-        return
-    }
+    if raw.IsNull(f) { return }
     unsafe "f is on the list, and only its connection's open or close takes it off" {
         rt.Lock(&State.inodes_lock)
         if LayerFiles.Load() == raw.Addr(f) {
@@ -127,18 +123,14 @@ LayerTaken(path: *u8): bool {
     var last: uint = 0
     for LayerFiles.Load() != 0 {
         vfs := LayerAfter(last)
-        if vfs == 0 {
-            break
-        }
+        if vfs == 0 { break }
         last = vfs
         unsafe "a layer stays registered while a file is open through it" {
             layer := raw.FromAddr[sqlite3.Sqlite3Vfs](vfs)
             name := LayerName(layer, path).name
             found := !raw.IsNull(name) && LayerHas(vfs, name)
             FreeLayerName(layer, name)
-            if found {
-                return true
-            }
+            if found { return true }
         }
     }
     return false
@@ -183,9 +175,7 @@ LayerName(vfs: *sqlite3.Sqlite3Vfs, path: *u8): (name: *u8, rc: i32) {
     unsafe "vfs is registered, and full holds the size that it is told" {
         ask := (*vfs).x_full_pathname else return (name: raw.Null[u8](), rc: CodeError)
         full := rt.HeapAlloc(LayerNameBytes(vfs), PtrAlign)
-        if raw.IsNull(full) {
-            return (name: full, rc: CodeNoMem)
-        }
+        if raw.IsNull(full) { return (name: full, rc: CodeNoMem) }
         rc := ask(vfs, path, Trunc[i32](LayerNameBytes(vfs)), full) & PrimaryMask
         if rc != sqlite3.SqliteOk {
             FreeLayerName(vfs, full)
@@ -203,9 +193,7 @@ LayerNameBytes(vfs: *sqlite3.Sqlite3Vfs): int {
 
 // FreeLayerName frees a name from LayerName(vfs, ...). Null does nothing.
 FreeLayerName(vfs: *sqlite3.Sqlite3Vfs, name: *u8) {
-    if raw.IsNull(name) {
-        return
-    }
+    if raw.IsNull(name) { return }
     unsafe "name is LayerName's block for vfs, which stays registered" {
         rt.HeapFree(name, LayerNameBytes(vfs), PtrAlign)
     }
@@ -237,9 +225,7 @@ InodeIs(n: *Inode, f: *LayerFile): bool {
     unsafe "a reference keeps n, f is listed, and path holds n's name and a NUL" {
         len := (*n).len
         path := rt.HeapAlloc(len + 1, PtrAlign)
-        if raw.IsNull(path) {
-            return false
-        }
+        if raw.IsNull(path) { return false }
         raw.Copy(path, InodeName(n), len)
         raw.Write(raw.Offset(path, len), 0)
         name := LayerName((*f).vfs, path).name

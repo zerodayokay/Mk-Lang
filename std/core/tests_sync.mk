@@ -918,9 +918,7 @@ SyncSendRun(c: &Chan[int], io: Io, first: int, n: int) {
 SyncTryNext(c: &Chan[int], io: Io): int {
     for _ in 0..10000 {
         x := SyncTryRecv(c)
-        if x != 0 {
-            return x
-        }
+        if x != 0 { return x }
         io.Sleep(SyncMs(1)) else {}
     }
     return 0
@@ -944,9 +942,7 @@ test "TryRecv takes from parked senders, at capacity 0 and from a full ring, in 
 SyncTryDrain(c: &Chan[int], io: Io, got: &raw.Atomic[i64]) {
     for {
         x := SyncTryRecv(c)
-        if x < 0 {
-            return
-        }
+        if x < 0 { return }
         if x == 0 {
             io.Yield() else {}
         }

@@ -70,9 +70,7 @@ EntryOfScope(r: *ScopeRec): uint {
 // has not passed its Disarm.
 TimerOf(e: uint): *TimerRec {
     unsafe "a live heap entry: a parked task or an armed scope record" {
-        if (e & ScopeTag) != 0 {
-            return raw.Of(&(*raw.FromAddr[ScopeRec](e & ~ScopeTag)).dl)
-        }
+        if (e & ScopeTag) != 0 { return raw.Of(&(*raw.FromAddr[ScopeRec](e & ~ScopeTag)).dl) }
         return raw.Of(&(*raw.FromAddr[Task](e)).timer)
     }
 }
@@ -109,9 +107,7 @@ LockHeapOf(tr: *TimerRec): *Carrier {
         Jitter(JitterTimer)
         unsafe "a started carrier's heap" {
             rt.Lock(&(*h).tlock)
-            if raw.Addr(HeapOf(tr)) == raw.Addr(h) {
-                return h
-            }
+            if raw.Addr(HeapOf(tr)) == raw.Addr(h) { return h }
             rt.Unlock(&(*h).tlock)
         }
     }
@@ -158,9 +154,7 @@ Deadline(h: *Carrier, i: int): i64 {
 // exhausted or full.
 Grow(h: *Carrier): bool {
     unsafe "the timer array, under h's timer lock" {
-        if (*h).cap_timers >= MaxHeapTimers {
-            return false
-        }
+        if (*h).cap_timers >= MaxHeapTimers { return false }
         var n := (*h).cap_timers * 2
         if n < 64 {
             n = 64
@@ -169,9 +163,7 @@ Grow(h: *Carrier): bool {
             n = MaxHeapTimers
         }
         p := raw.PtrCast[u8, uint](rt.HeapAlloc(n * 8, 8))
-        if raw.IsNull(p) {
-            return false
-        }
+        if raw.IsNull(p) { return false }
         if (*h).ntimers > 0 {
             raw.Copy(p, (*h).timers, (*h).ntimers)
         }
@@ -189,9 +181,7 @@ Grow(h: *Carrier): bool {
 SiftUp(h: *Carrier, var i: int) {
     for i > 0 {
         parent := (i - 1) / 2
-        if Deadline(h, parent) <= Deadline(h, i) {
-            break
-        }
+        if Deadline(h, parent) <= Deadline(h, i) { break }
         p := At(h, parent)
         SetAt(h, parent, At(h, i))
         SetAt(h, i, p)
@@ -206,13 +196,9 @@ SiftDown(h: *Carrier, var i: int) {
         n := (*h).ntimers
         for {
             l := 2 * i + 1
-            if l >= n {
-                break
-            }
+            if l >= n { break }
             m := if l + 1 < n && Deadline(h, l + 1) < Deadline(h, l) { l + 1 } else { l }
-            if Deadline(h, i) <= Deadline(h, m) {
-                break
-            }
+            if Deadline(h, i) <= Deadline(h, m) { break }
             x := At(h, m)
             SetAt(h, m, At(h, i))
             SetAt(h, i, x)
@@ -225,9 +211,7 @@ SiftDown(h: *Carrier, var i: int) {
 // writes e's heap part (SetAt).
 Insert(h: *Carrier, e: uint): bool {
     unsafe "the timer heap, under its lock" {
-        if (*h).ntimers == (*h).cap_timers && !Grow(h) {
-            return false
-        }
+        if (*h).ntimers == (*h).cap_timers && !Grow(h) { return false }
         i := (*h).ntimers
         (*h).ntimers += 1
         SetAt(h, i, e)
@@ -243,9 +227,7 @@ RemoveAt(h: *Carrier, i: int) {
     unsafe "the timer heap, under its lock; i < ntimers" {
         (*h).ntimers -= 1
         n := (*h).ntimers
-        if i == n {
-            return
-        }
+        if i == n { return }
         moved := At(h, n)
         SetAt(h, i, moved)
         SiftUp(h, i)
@@ -317,13 +299,9 @@ Earliest(): i64 {
 // read (Go's timer0When).
 FireTimersOn(c: *Carrier): bool {
     due := NextOf(c)
-    if due == MaxDeadline {
-        return false
-    }
+    if due == MaxDeadline { return false }
     now := sys.Now()
-    if due > now {
-        return false
-    }
+    if due > now { return false }
     return FireHeap(c, c, now)
 }
 
@@ -338,14 +316,10 @@ FireOthers(c: *Carrier): bool {
     unsafe "c is the calling thread's carrier" {
         me := int((*c).index)
         for i in 0..n {
-            if i == me {
-                continue
-            }
+            if i == me { continue }
             h := CarrierAt(i)
             due := NextOf(h)
-            if due == MaxDeadline {
-                continue
-            }
+            if due == MaxDeadline { continue }
             if now < 0 {
                 now = sys.Now()
             }
@@ -374,9 +348,7 @@ FireAll(c: *Carrier): bool {
 // dispatch progress so a ready task behind a busy peer can run too.
 FireRotate(c: *Carrier) {
     n := ScanCarriers()
-    if n <= 1 {
-        return
-    }
+    if n <= 1 { return }
     unsafe "c is the calling thread's carrier" {
         var i := ((*c).tturn + 1) % n
         if i == (*c).index {
@@ -386,9 +358,7 @@ FireRotate(c: *Carrier) {
         RotateReady(c, h, n)
         (*c).tturn = i
         due := NextOf(h)
-        if due == MaxDeadline {
-            return
-        }
+        if due == MaxDeadline { return }
         now := sys.Now()
         if due <= now {
             _ = FireHeap(c, h, now)
@@ -436,9 +406,7 @@ FireHeap(c: *Carrier, h: *Carrier, now: i64): bool {
                 list = next
                 any = true
             }
-            if raw.IsNull(fired) {
-                break
-            }
+            if raw.IsNull(fired) { break }
             Jitter(JitterTimer)
             DeadlineFire(fired, h)
             any = true
@@ -480,21 +448,15 @@ ArmIdle(): (timeout: i64, armed: i64) {
         // loaded it before this store, after its timer's PublishNext.
         (*st).need_arm.Store(0)
         d := Earliest()
-        if d == MaxDeadline {
-            return (timeout: -1, armed: MaxDeadline)
-        }
+        if d == MaxDeadline { return (timeout: -1, armed: MaxDeadline) }
         for {
             // Edge: the arm side's argument (PublishNext): this load and
             // the CAS after it follow the scan in S.
             a := (*st).armed_at.Load()
-            if d >= a {
-                return (timeout: -1, armed: MaxDeadline)
-            }
+            if d >= a { return (timeout: -1, armed: MaxDeadline) }
             // Edge: as above; a failed CAS means another idler armed (or
             // disarmed) meanwhile, and the loop compares again.
-            if (*st).armed_at.Cas(a, d) {
-                break
-            }
+            if (*st).armed_at.Cas(a, d) { break }
         }
         var left := d - sys.Now()
         if left < 0 {
@@ -511,9 +473,7 @@ ArmIdle(): (timeout: i64, armed: i64) {
 // work, or wakes an idle one from Found if it does (the hand-off that keeps
 // the timer-owner invariant when this carrier goes on to run tasks).
 DisarmIdle(d: i64) {
-    if d == MaxDeadline {
-        return
-    }
+    if d == MaxDeadline { return }
     st := TS()
     unsafe "the TaskState page Start mapped, which lives until exit" {
         // Edge: the clear comes before the scan in S, and an arm publishes
@@ -577,9 +537,7 @@ SleepForIn(t: *Task, nanos: i64, cancellable: bool): core.SysErr {
     var sc := raw.Null[ScopeRec]()
     if cancellable {
         locked := LockScope(t)
-        if locked.cancelled {
-            return core.SysErr.Canceled
-        }
+        if locked.cancelled { return core.SysErr.Canceled }
         sc = locked.sc
     }
     unsafe "the running task and its carrier's timer heap" {

@@ -111,9 +111,7 @@ HeapPoolGrow[T](p: mut HeapPool[T], a: &Alloc): bool {
     }
     size := SizeOf[HeapSlot[T]]()
     align := AlignOf[HeapSlot[T]]()
-    if c <= p.cap || c > 0x7FFFFFFFFFFFFFFF / size {
-        return false
-    }
+    if c <= p.cap || c > 0x7FFFFFFFFFFFFFFF / size { return false }
     old_size := p.cap * size
     var d := p.slots
     unsafe "grows slots via resize or fresh alloc, copies p.cap initialized slots bitwise, and frees any outgrown block immediately" {
@@ -125,9 +123,7 @@ HeapPoolGrow[T](p: mut HeapPool[T], a: &Alloc): bool {
             align,
         ) {
             q := core.AllocBytes(a, c * size, align)
-            if raw.IsNull(q) {
-                return false
-            }
+            if raw.IsNull(q) { return false }
             d = raw.PtrCast[u8, HeapSlot[T]](q)
             if p.cap > 0 {
                 raw.Copy(d, p.slots, p.cap)
@@ -144,9 +140,7 @@ HeapPoolGrow[T](p: mut HeapPool[T], a: &Alloc): bool {
 }
 
 HeapPoolMatch[T](p: &HeapPool[T], h: Handle[T]): bool {
-    if int(h.idx) >= p.n {
-        return false
-    }
+    if int(h.idx) >= p.n { return false }
     return HeapPoolSlotRef(p.slots, int(h.idx)).ver == h.ver
 }
 
@@ -167,9 +161,7 @@ HeapPoolVacate[T](p: mut HeapPool[T], i: int): ?T {
 }
 
 HeapPoolFreeBuffer[T](slots: *HeapSlot[T], cap: int, a: &Alloc) {
-    if cap == 0 {
-        return
-    }
+    if cap == 0 { return }
     size := SizeOf[HeapSlot[T]]()
     align := AlignOf[HeapSlot[T]]()
     unsafe "slots was allocated from a with cap * size bytes and align" {
@@ -209,9 +201,7 @@ export HeapPool[T].Add(mut self, a: &Alloc, x: T into self): OutOfMemory!Handle[
     }
     if self.n == self.cap {
         HeapOwnerCheck(a, self.owner, "HeapPool.Add")
-        if !HeapPoolGrow(mut *self, a) {
-            fail OutOfMemory
-        }
+        if !HeapPoolGrow(mut *self, a) { fail OutOfMemory }
     }
     i := self.n
     self.n += 1
@@ -227,42 +217,28 @@ export HeapPool[T].Add(mut self, a: &Alloc, x: T into self): OutOfMemory!Handle[
 /// The value h names; none for a stale, foreign or out-of-range handle,
 /// never a panic. O(1).
 export HeapPool[T].Get(&self, h: Handle[T]): ?&T {
-    if !HeapPoolMatch(self, h) {
-        return none
-    }
+    if !HeapPoolMatch(self, h) { return none }
     s := HeapPoolSlotRef(self.slots, int(h.idx))
-    if v := &s.val {
-        return some(v)
-    }
+    if v := &s.val { return some(v) }
     return none
 }
 
 /// The value h names, to update in place; none as Get. O(1).
 export HeapPool[T].GetMut(mut self, h: Handle[T]): ?mut T {
-    if !HeapPoolMatch(&*self, h) {
-        return none
-    }
+    if !HeapPoolMatch(&*self, h) { return none }
     s := HeapPoolSlot(self.slots, int(h.idx))
-    if v := mut s.val {
-        return some(v)
-    }
+    if v := mut s.val { return some(v) }
     return none
 }
 
 /// The values of h and k, both writable; none when h and k name the same
 /// slot or either names no live value of this pool, never a panic. O(1).
 export HeapPool[T].GetPair(mut self, h: Handle[T], k: Handle[T]): ?(a: mut T, b: mut T) from self {
-    if h.idx == k.idx || !HeapPoolMatch(&*self, h) || !HeapPoolMatch(&*self, k) {
-        return none
-    }
+    if h.idx == k.idx || !HeapPoolMatch(&*self, h) || !HeapPoolMatch(&*self, k) { return none }
     unsafe "h.idx != k.idx and both are below n: two distinct initialized slots under the pool's mut loan, so references never alias" {
         sa := mut *raw.Offset(self.slots, int(h.idx))
         sb := mut *raw.Offset(self.slots, int(k.idx))
-        if x := mut sa.val {
-            if y := mut sb.val {
-                return some((a: x, b: y))
-            }
-        }
+        if x := mut sa.val, y := mut sb.val { return some((a: x, b: y)) }
     }
     return none
 }
@@ -286,13 +262,7 @@ export HeapPool[T].GetManyMut3(
         a := mut *raw.Offset(self.slots, int(h.idx))
         b := mut *raw.Offset(self.slots, int(k.idx))
         c := mut *raw.Offset(self.slots, int(m.idx))
-        if x := mut a.val {
-            if y := mut b.val {
-                if z := mut c.val {
-                    return some((a: x, b: y, c: z))
-                }
-            }
-        }
+        if x := mut a.val, y := mut b.val, z := mut c.val { return some((a: x, b: y, c: z)) }
     }
     return none
 }
@@ -304,13 +274,9 @@ export HeapPool[T].GetManyMut[const N: int](mut self, handles: [N]Handle[T]): ?[
     var ptrs: [N]*T = [raw.Null[T](); N]
     for i in 0..N {
         h := handles[i]
-        if !HeapPoolMatch(&*self, h) {
-            return none
-        }
+        if !HeapPoolMatch(&*self, h) { return none }
         for j in 0..i {
-            if handles[j].idx == h.idx {
-                return none
-            }
+            if handles[j].idx == h.idx { return none }
         }
         s := HeapPoolSlot(self.slots, int(h.idx))
         if v := mut s.val {
@@ -328,9 +294,7 @@ export HeapPool[T].GetManyMut[const N: int](mut self, handles: [N]Handle[T]): ?[
 /// Removes h's value from the pool, makes its handles stale and returns it;
 /// none when h names no live value. Works for linear T without dropping. O(1).
 export HeapPool[T].Take(mut self, h: Handle[T]): ?T {
-    if !HeapPoolMatch(&*self, h) {
-        return none
-    }
+    if !HeapPoolMatch(&*self, h) { return none }
     return HeapPoolVacate(mut *self, int(h.idx))
 }
 
@@ -338,17 +302,11 @@ export HeapPool[T].Take(mut self, h: Handle[T]): ?T {
 /// live handle or `(ok: false, value: x)` unchanged when stale so linear
 /// values are never dropped. O(1).
 export HeapPool[T].Replace(mut self, h: Handle[T], x: T into self): (ok: bool, value: T) {
-    if !HeapPoolMatch(&*self, h) {
-        return (ok: false, value: x)
-    }
+    if !HeapPoolMatch(&*self, h) { return (ok: false, value: x) }
     s := HeapPoolSlot(self.slots, int(h.idx))
-    if s.val.IsNone() {
-        return (ok: false, value: x)
-    }
+    if s.val.IsNone() { return (ok: false, value: x) }
     old := Replace(mut s.val, some(x))
-    if v := old {
-        return (ok: true, value: v)
-    }
+    if v := old { return (ok: true, value: v) }
     raw.Fail(8, "HeapPool.Replace: slot unexpectedly empty")
 }
 
@@ -366,12 +324,8 @@ export HeapPool[T].FreeWith(mut self, h: Handle[T], const release: fn(T)): bool 
 /// names no live value. T may not be linear (E0701 at the call; use Take or
 /// FreeWith for linear values). O(1).
 export HeapPool[T].Remove(mut self, h: Handle[T]): bool {
-    if !HeapPoolMatch(&*self, h) {
-        return false
-    }
-    if HeapPoolSlotRef(self.slots, int(h.idx)).val.IsNone() {
-        return false
-    }
+    if !HeapPoolMatch(&*self, h) { return false }
+    if HeapPoolSlotRef(self.slots, int(h.idx)).val.IsNone() { return false }
     if raw.IsLinear[T]() {
         raw.Fail(8, "HeapPool.Remove would drop a linear value")
     }
@@ -442,9 +396,7 @@ export HeapPool[T].Sweep(mut self, const keep: fn(Handle[T], &T): bool): int {
         if v := &s.val {
             drop = !keep(Handle[T](idx: Trunc[u32](i), ver: s.ver), v)
         }
-        if !drop {
-            continue
-        }
+        if !drop { continue }
         if raw.IsLinear[T]() {
             raw.Fail(8, "HeapPool.Sweep would drop a linear value")
         }
@@ -471,9 +423,7 @@ export HeapPool[T].SweepWith(
         if v := &s.val {
             drop = !keep(Handle[T](idx: Trunc[u32](i), ver: s.ver), v)
         }
-        if !drop {
-            continue
-        }
+        if !drop { continue }
         if v := HeapPoolVacate(mut *self, i) {
             release(v)
             removed += 1

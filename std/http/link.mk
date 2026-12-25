@@ -204,9 +204,7 @@ PacedSendHead(p: &Paced, io: Io, parts: [][]u8): WriteError!void {
             failed = true
         }
     }
-    if failed {
-        fail WriteError
-    }
+    if failed { fail WriteError }
 }
 
 // PacePiece is the most bytes one paced write hands the connection: 64
@@ -240,9 +238,7 @@ PacedSend(p: &Paced, io: Io, b: []u8): WriteError!void {
                 failed = true
             }
         }
-        if failed {
-            fail WriteError
-        }
+        if failed { fail WriteError }
         off += k
     }
 }

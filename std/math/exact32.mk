@@ -47,12 +47,8 @@ export CopySignF32(x: f32, sign: f32): f32 {
 export RoundToZeroF32(x: f32): f32 {
     b := x.Bits()
     e := Trunc[int]((b >> 23) & 0xFF) - 127
-    if e >= 23 {
-        return if e == 128 && b & FracMask32 != 0 { NanF32 } else { x }
-    }
-    if e < 0 {
-        return f32.FromBits(b & SignBit32)
-    }
+    if e >= 23 { return if e == 128 && b & FracMask32 != 0 { NanF32 } else { x } }
+    if e < 0 { return f32.FromBits(b & SignBit32) }
     return f32.FromBits(b & ~(FracMask32 >> e))
 }
 
@@ -61,19 +57,13 @@ export RoundToZeroF32(x: f32): f32 {
 export FloorF32(x: f32): f32 {
     var b := x.Bits()
     e := Trunc[int]((b >> 23) & 0xFF) - 127
-    if e >= 23 {
-        return if e == 128 && b & FracMask32 != 0 { NanF32 } else { x }
-    }
+    if e >= 23 { return if e == 128 && b & FracMask32 != 0 { NanF32 } else { x } }
     if e < 0 {
-        if b & AbsMask32 == 0 || b & SignBit32 == 0 {
-            return f32.FromBits(b & SignBit32)
-        }
+        if b & AbsMask32 == 0 || b & SignBit32 == 0 { return f32.FromBits(b & SignBit32) }
         return -1.0
     }
     m := FracMask32 >> e
-    if b & m == 0 {
-        return x
-    }
+    if b & m == 0 { return x }
     if b & SignBit32 != 0 {
         b += m
     }
@@ -85,19 +75,13 @@ export FloorF32(x: f32): f32 {
 export CeilF32(x: f32): f32 {
     var b := x.Bits()
     e := Trunc[int]((b >> 23) & 0xFF) - 127
-    if e >= 23 {
-        return if e == 128 && b & FracMask32 != 0 { NanF32 } else { x }
-    }
+    if e >= 23 { return if e == 128 && b & FracMask32 != 0 { NanF32 } else { x } }
     if e < 0 {
-        if b & AbsMask32 == 0 || b & SignBit32 != 0 {
-            return f32.FromBits(b & SignBit32)
-        }
+        if b & AbsMask32 == 0 || b & SignBit32 != 0 { return f32.FromBits(b & SignBit32) }
         return 1.0
     }
     m := FracMask32 >> e
-    if b & m == 0 {
-        return x
-    }
+    if b & m == 0 { return x }
     if b & SignBit32 == 0 {
         b += m
     }
@@ -109,15 +93,9 @@ export CeilF32(x: f32): f32 {
 export RoundF32(x: f32): f32 {
     var b := x.Bits()
     e := Trunc[int]((b >> 23) & 0xFF) - 127
-    if e >= 23 {
-        return if e == 128 && b & FracMask32 != 0 { NanF32 } else { x }
-    }
-    if e < -1 {
-        return f32.FromBits(b & SignBit32)
-    }
-    if e == -1 {
-        return f32.FromBits(b & SignBit32 | 0x3F800000)
-    }
+    if e >= 23 { return if e == 128 && b & FracMask32 != 0 { NanF32 } else { x } }
+    if e < -1 { return f32.FromBits(b & SignBit32) }
+    if e == -1 { return f32.FromBits(b & SignBit32 | 0x3F800000) }
     b += 0x00400000 >> e
     return f32.FromBits(b & ~(FracMask32 >> e))
 }
@@ -127,16 +105,12 @@ export RoundF32(x: f32): f32 {
 export RoundEvenF32(x: f32): f32 {
     var b := x.Bits()
     e := Trunc[int]((b >> 23) & 0xFF) - 127
-    if e >= 23 {
-        return if e == 128 && b & FracMask32 != 0 { NanF32 } else { x }
-    }
+    if e >= 23 { return if e == 128 && b & FracMask32 != 0 { NanF32 } else { x } }
     if e >= 0 {
         b += (0x003FFFFF + ((b >> (23 - e)) & 1)) >> e
         return f32.FromBits(b & ~(FracMask32 >> e))
     }
-    if e == -1 && b & FracMask32 != 0 {
-        return f32.FromBits(b & SignBit32 | 0x3F800000)
-    }
+    if e == -1 && b & FracMask32 != 0 { return f32.FromBits(b & SignBit32 | 0x3F800000) }
     return f32.FromBits(b & SignBit32)
 }
 
@@ -145,15 +119,9 @@ export RoundEvenF32(x: f32): f32 {
 export FractF32(x: f32): f32 {
     b := x.Bits()
     e := Trunc[int]((b >> 23) & 0xFF) - 127
-    if e == 128 {
-        return NanF32
-    }
-    if e >= 23 {
-        return f32.FromBits(b & SignBit32)
-    }
-    if e < 0 {
-        return x
-    }
+    if e == 128 { return NanF32 }
+    if e >= 23 { return f32.FromBits(b & SignBit32) }
+    if e < 0 { return x }
     return CopySignF32(x - RoundToZeroF32(x), x)
 }
 
@@ -171,13 +139,9 @@ export ModF32(x: f32, y: f32): f32 {
 export FrExpF32(x: f32): (frac: f32, exp: int) {
     var b := x.Bits()
     var e := Trunc[int]((b >> 23) & 0xFF)
-    if e == 0xFF {
-        return (frac: if b & FracMask32 != 0 { NanF32 } else { x }, exp: 0)
-    }
+    if e == 0xFF { return (frac: if b & FracMask32 != 0 { NanF32 } else { x }, exp: 0) }
     if e == 0 {
-        if b & AbsMask32 == 0 {
-            return (frac: x, exp: 0)
-        }
+        if b & AbsMask32 == 0 { return (frac: x, exp: 0) }
         s := raw.Clz64(u64(b & FracMask32)) - 40
         b = b & SignBit32 | (b & FracMask32) << s
         e = 1 - s
@@ -194,13 +158,9 @@ export LdExpF32(frac: f32, exp: int): f32 {
     sign := b & SignBit32
     var e := Trunc[int]((b >> 23) & 0xFF)
     var m := b & FracMask32
-    if e == 0xFF {
-        return if m != 0 { NanF32 } else { frac }
-    }
+    if e == 0xFF { return if m != 0 { NanF32 } else { frac } }
     if e == 0 {
-        if m == 0 {
-            return frac
-        }
+        if m == 0 { return frac }
         s := raw.Clz64(u64(m)) - 40
         m = m << s
         e = 1 - s
@@ -209,16 +169,10 @@ export LdExpF32(frac: f32, exp: int): f32 {
     }
     n := if exp > 1024 { 1024 } else if exp < -1024 { -1024 } else { exp }
     r := e + n
-    if r >= 0xFF {
-        return f32.FromBits(sign | ExpMask32)
-    }
-    if r >= 1 {
-        return f32.FromBits(sign | Trunc[u32](r) << 23 | m & FracMask32)
-    }
+    if r >= 0xFF { return f32.FromBits(sign | ExpMask32) }
+    if r >= 1 { return f32.FromBits(sign | Trunc[u32](r) << 23 | m & FracMask32) }
     s := 1 - r
-    if s > 25 {
-        return f32.FromBits(sign)
-    }
+    if s > 25 { return f32.FromBits(sign) }
     var q := m >> s
     rest := m & ((1 << s) - 1)
     half := Trunc[u32](1) << (s - 1)
@@ -232,19 +186,11 @@ export LdExpF32(frac: f32, exp: int): f32 {
 /// they are equal, Nan's f32 bits when either is a NaN. Exact. O(1);
 /// allocates nothing.
 export NextAfterF32(x: f32, toward: f32): f32 {
-    if IsNanF32(x) || IsNanF32(toward) {
-        return NanF32
-    }
-    if x == toward {
-        return x
-    }
-    if x == 0.0 {
-        return CopySignF32(f32.FromBits(1), toward)
-    }
+    if IsNanF32(x) || IsNanF32(toward) { return NanF32 }
+    if x == toward { return x }
+    if x == 0.0 { return CopySignF32(f32.FromBits(1), toward) }
     b := x.Bits()
-    if (toward > x) == (x > 0.0) {
-        return f32.FromBits(b + 1)
-    }
+    if (toward > x) == (x > 0.0) { return f32.FromBits(b + 1) }
     return f32.FromBits(b - 1)
 }
 
@@ -265,9 +211,7 @@ export SqrtF32(x: f32): f32 {
 // NanF32.
 Narrow(x: f64): f32 {
     a := x.Bits() & AbsMask64
-    if a > ExpMask64 {
-        return NanF32
-    }
+    if a > ExpMask64 { return NanF32 }
     if a >= 0x47EFFFFFF0000000 {
         return f32.FromBits(if x.Bits() & SignBit64 != 0 { 0xFF800000 } else { 0x7F800000 })
     }

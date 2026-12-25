@@ -36,9 +36,7 @@ SsNote(why: u64, i: u64, lo: u64, hi: u64, ssp: u64, me: u64) {
 // stack too.
 SsSizeOk(n: uint): bool {
     size := Trunc[uint](SystemStackSize)
-    if Target.os == Os.Macos {
-        return n >= size && n < size + Trunc[uint](sys.PageSize())
-    }
+    if Target.os == Os.Macos { return n >= size && n < size + Trunc[uint](sys.PageSize()) }
     return n == size
 }
 
@@ -84,9 +82,7 @@ SsCheck(io: Io, bad: &raw.Atomic[u32], seen: &raw.Atomic[u64], read: &raw.Atomic
         if i < 64 {
             for {
                 w := seen.Load()
-                if seen.Cas(w, w | (u64(1) << i)) {
-                    break
-                }
+                if seen.Cas(w, w | (u64(1) << i)) { break }
             }
         }
     }

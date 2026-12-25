@@ -21,9 +21,7 @@ import std.core
 // child_seq-th child (1-based). Root's direct children get 2, 3, ...; deeper
 // descendants get a deterministic FNV hash in the DerivedKeyMask domain.
 DeriveTaskKey(parent_key: u64, child_seq: u64): u64 {
-    if parent_key == RootTaskKey {
-        return RootTaskKey + child_seq
-    }
+    if parent_key == RootTaskKey { return RootTaskKey + child_seq }
     h := FnvU64(FnvU64(TaskKeySeed, parent_key), child_seq)
     return DerivedKeyMask | (h & KeyPayloadMask)
 }
@@ -53,9 +51,7 @@ IsKeyBound(t: &Tape, key: u64, self_ti: int): bool {
     for i in 0..t.task_map.Len() {
         if i != self_ti {
             rec := t.task_map.Get(i)
-            if rec.tag_bound && rec.key == key {
-                return true
-            }
+            if rec.tag_bound && rec.key == key { return true }
         }
     }
     return false
@@ -68,15 +64,9 @@ BindTaggedTaskForOp(t: mut Tape, ti: int, op: u8, full_digest: u64, max_out: int
     base := t.task_map.Get(ti).tag_base
     for i in 0..t.events.Len() {
         ev := t.events.Get(i)
-        if ev.consumed || ev.op == OFire || ev.op == OTaskEnd {
-            continue
-        }
-        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&t, ev.task_key, ti) {
-            continue
-        }
-        if FindNextTaskEvent(&t, ev.task_key) != i {
-            continue
-        }
+        if ev.consumed || ev.op == OFire || ev.op == OTaskEnd { continue }
+        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&t, ev.task_key, ti) { continue }
+        if FindNextTaskEvent(&t, ev.task_key) != i { continue }
         if ev.op == op && ev.digest == full_digest && ev.n <= max_out {
             rec := t.task_map.Mut(ti)
             rec.key = ev.task_key
@@ -94,15 +84,9 @@ BindTaggedTaskForDeadline(t: mut Tape, ti: int, nanos: i64): u64 {
     base := t.task_map.Get(ti).tag_base
     for i in 0..t.events.Len() {
         ev := t.events.Get(i)
-        if ev.consumed || ev.op != ODeadline {
-            continue
-        }
-        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&t, ev.task_key, ti) {
-            continue
-        }
-        if FindNextTaskEvent(&t, ev.task_key) != i {
-            continue
-        }
+        if ev.consumed || ev.op != ODeadline { continue }
+        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&t, ev.task_key, ti) { continue }
+        if FindNextTaskEvent(&t, ev.task_key) != i { continue }
         cand_num := FnvU64(FnvU64(ArmKeySeed, ev.task_key), 1)
         cand_d := FnvU64(FnvU64(FnvI(FnvSeed, nanos), cand_num), 0)
         if ev.digest == cand_d {
@@ -123,12 +107,8 @@ BindTaggedTaskOnExit(t: mut Tape, ti: int) {
     base := t.task_map.Get(ti).tag_base
     for i in 0..t.events.Len() {
         ev := t.events.Get(i)
-        if ev.consumed || ev.op != OTaskEnd {
-            continue
-        }
-        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&t, ev.task_key, ti) {
-            continue
-        }
+        if ev.consumed || ev.op != OTaskEnd { continue }
+        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&t, ev.task_key, ti) { continue }
         if FindNextTaskEvent(&t, ev.task_key) < 0 {
             rec := t.task_map.Mut(ti)
             rec.key = ev.task_key
@@ -141,9 +121,7 @@ BindTaggedTaskOnExit(t: mut Tape, ti: int) {
 // FindTaskRec returns the index of runtime task rt_id in t.task_map, or -1.
 FindTaskRec(t: &Tape, rt_id: u64): int {
     for i in 0..t.task_map.Len() {
-        if t.task_map.Get(i).rt_id == rt_id {
-            return i
-        }
+        if t.task_map.Get(i).rt_id == rt_id { return i }
     }
     return -1
 }
@@ -153,9 +131,7 @@ FindTaskRec(t: &Tape, rt_id: u64): int {
 // deterministic external fallback key.
 EnsureTaskRec(t: mut Tape, rt_id: u64): int {
     i := FindTaskRec(&t, rt_id)
-    if i >= 0 {
-        return i
-    }
+    if i >= 0 { return i }
     var key: u64 = RootTaskKey
     if rt_id > 1 {
         t.ext_task_seq += 1
@@ -221,9 +197,7 @@ RegisterBornTask(t: mut Tape, child_rt_id: u64) {
 // exited, advances any ready OTaskEnd events and wakes barrier waiters.
 RecordTaskEnd(t: mut Tape, slot: int, ended_rt_id: u64) {
     ti := FindTaskRec(&t, ended_rt_id)
-    if ti < 0 {
-        return
-    }
+    if ti < 0 { return }
     if t.replay && !t.task_map.Get(ti).tag_bound && t.task_map.Get(ti).tag_base != 0 {
         BindTaggedTaskOnExit(t, ti)
     }
@@ -251,9 +225,7 @@ RecordTaskEnd(t: mut Tape, slot: int, ended_rt_id: u64) {
 /// O(tasks); allocates at most one entry on the tape's heap.
 export TagTask(io: Io, label: str) {
     e := EnterTape(io)
-    if !e.ok {
-        return
-    }
+    if !e.ok { return }
     t := TapeOf(&e)
     if t.concurrent {
         rt_id := CurrentRuntimeTaskId()

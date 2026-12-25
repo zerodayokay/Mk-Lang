@@ -18,13 +18,9 @@
 // other_len + EntryOverhead, avoiding unbounded stalling on a truncated stream.
 QCheckStringFit(cap: int, other_len: int, raw_len: int, huff: bool): CapacityExceeded!void {
     room := cap - EntryOverhead - other_len
-    if room < 0 {
-        fail CapacityExceeded(size: EntryOverhead + other_len)
-    }
+    if room < 0 { fail CapacityExceeded(size: EntryOverhead + other_len) }
     min_len := if huff { (raw_len * 8) / 30 } else { raw_len }
-    if min_len > room {
-        fail CapacityExceeded(size: EntryOverhead + other_len + min_len)
-    }
+    if min_len > room { fail CapacityExceeded(size: EntryOverhead + other_len + min_len) }
 }
 
 // QReadStrLen reads the Huffman bit and (n)-bit prefix string length at pos,
@@ -37,9 +33,7 @@ QReadStrHead(
     cap: int,
     other_len: int,
 ): QpackError!?(huff: bool, start: int, end: int) {
-    if pos >= b.Len() {
-        return none
-    }
+    if pos >= b.Len() { return none }
     huff := (int(b[pos]) >> n) & 1 == 1
     r := QGetInt(b, pos, n) else e {
         return match e {
@@ -48,9 +42,7 @@ QReadStrHead(
         }
     }
     try QCheckStringFit(cap, other_len, r.value, huff)
-    if r.value > b.Len() - r.next {
-        return none
-    }
+    if r.value > b.Len() - r.next { return none }
     return some((huff, start: r.next, end: r.next + r.value))
 }
 
@@ -69,9 +61,7 @@ QDecodeStr(out: mut []u8, b: []u8, huff: bool, start: int, end: int, err_at: int
 // QDecodedLen validates a string's Huffman encoding (if huff) and returns its
 // decoded byte length.
 QDecodedLen(b: []u8, huff: bool, start: int, end: int, err_at: int): BadHuffman!int {
-    if !huff {
-        return end - start
-    }
+    if !huff { return end - start }
     got := HuffValid(b[start..end]) else fail BadHuffman(offset: err_at)
     return got
 }
@@ -100,25 +90,19 @@ export QDecoder.Instructions(mut self, a: &Alloc, b: []u8): QpackError|OutOfMemo
             var name_len := 0
             var nidx := 0
             if stat {
-                if ni < 0 || ni >= QStaticLen {
-                    fail BadIndex(offset: at, index: ni)
-                }
+                if ni < 0 || ni >= QStaticLen { fail BadIndex(offset: at, index: ni) }
                 name_len = QStaticTable[ni].name.Len()
                 nidx = int(QFirstIndex[ni])
             } else {
                 abs = self.table.inserted - 1 - ni
-                if ni < 0 || !self.table.Has(abs) {
-                    fail BadIndex(offset: at, index: ni)
-                }
+                if ni < 0 || !self.table.Has(abs) { fail BadIndex(offset: at, index: ni) }
                 name_len = self.table.NameLen(abs)
                 nidx = self.table.NameIndex(abs)
             }
             vh := try QReadStrHead(b, r.next, 7, self.table.cap, name_len) else return at
             val_len := try QDecodedLen(b, vh.huff, vh.start, vh.end, r.next)
             need := EntrySize(name_len, val_len)
-            if need > self.table.cap {
-                fail CapacityExceeded(size: need)
-            }
+            if need > self.table.cap { fail CapacityExceeded(size: need) }
             try Grow(mut self.scratch, a, name_len + val_len, self.table.max)
             sc := self.scratch.ItemsMut()
             // Copy name into scratch before Fit evicts, in case abs is evicted.
@@ -149,9 +133,7 @@ export QDecoder.Instructions(mut self, a: &Alloc, b: []u8): QpackError|OutOfMemo
             vh := try QReadStrHead(b, nh.end, 7, self.table.cap, name_len) else return at
             val_len := try QDecodedLen(b, vh.huff, vh.start, vh.end, nh.end)
             need := EntrySize(name_len, val_len)
-            if need > self.table.cap {
-                fail CapacityExceeded(size: need)
-            }
+            if need > self.table.cap { fail CapacityExceeded(size: need) }
             try Grow(mut self.scratch, a, name_len + val_len, self.table.max)
             sc := self.scratch.ItemsMut()
             _ = try QDecodeStr(mut sc[0..name_len], b, nh.huff, nh.start, nh.end, at)
@@ -176,9 +158,7 @@ export QDecoder.Instructions(mut self, a: &Alloc, b: []u8): QpackError|OutOfMemo
                     BadInteger(offset) { fail BadInteger(offset) }
                 }
             }
-            if r.value > self.table.max {
-                fail CapacityExceeded(size: r.value)
-            }
+            if r.value > self.table.max { fail CapacityExceeded(size: r.value) }
             self.table.SetCap(r.value)
             at = r.next
         } else {
@@ -190,15 +170,11 @@ export QDecoder.Instructions(mut self, a: &Alloc, b: []u8): QpackError|OutOfMemo
                 }
             }
             abs := self.table.inserted - 1 - r.value
-            if r.value < 0 || !self.table.Has(abs) {
-                fail BadIndex(offset: at, index: r.value)
-            }
+            if r.value < 0 || !self.table.Has(abs) { fail BadIndex(offset: at, index: r.value) }
             nl := self.table.NameLen(abs)
             vl := self.table.ValueLen(abs)
             need := EntrySize(nl, vl)
-            if need > self.table.cap {
-                fail CapacityExceeded(size: need)
-            }
+            if need > self.table.cap { fail CapacityExceeded(size: need) }
             nidx := self.table.NameIndex(abs)
             try Grow(mut self.scratch, a, nl + vl, self.table.max)
             sc := self.scratch.ItemsMut()
@@ -222,9 +198,7 @@ export QDecoder.Owed(mut self, out: mut []u8): int {
     for self.acks.Len() > 0 {
         ack := self.acks[0]
         need := IntLen(int(ack.stream), 7)
-        if o + need > out.Len() {
-            return o
-        }
+        if o + need > out.Len() { return o }
         o += PutInt(mut out[o..], int(ack.stream), 7, 0x80)
         if ack.ric > self.known_received {
             self.known_received = ack.ric
@@ -234,9 +208,7 @@ export QDecoder.Owed(mut self, out: mut []u8): int {
     for self.cancel_count > 0 {
         sid := self.cancels[self.cancel_head]
         need := IntLen(int(sid), 6)
-        if o + need > out.Len() {
-            return o
-        }
+        if o + need > out.Len() { return o }
         o += PutInt(mut out[o..], int(sid), 6, 0x40)
         self.cancel_head = (self.cancel_head + 1) % self.cancels.Len()
         self.cancel_count -= 1
@@ -244,9 +216,7 @@ export QDecoder.Owed(mut self, out: mut []u8): int {
     if self.table.inserted > self.known_received {
         inc := self.table.inserted - self.known_received
         need := IntLen(inc, 6)
-        if o + need > out.Len() {
-            return o
-        }
+        if o + need > out.Len() { return o }
         o += PutInt(mut out[o..], inc, 6, 0x00)
         self.known_received = self.table.inserted
     }

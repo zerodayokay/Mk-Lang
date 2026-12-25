@@ -38,9 +38,7 @@ PRun(job: fn(*sys.Op), sem: *sys.Sem, pos: i64, cancellable: bool): i64 {
     unsafe "op is in this frame until Blocking returns" {
         op.buf = raw.PtrCast[sys.Sem, u8](sem)
         e := Blocking(job, raw.OfMut(mut op), cancellable)
-        if e == core.SysErr.Canceled {
-            return -2
-        }
+        if e == core.SysErr.Canceled { return -2 }
     }
     return op.res.value
 }
@@ -141,9 +139,7 @@ PPoolIs(queued: u32): bool {
             rt.Lock(&(*st).plock)
             ok := (*st).pthreads == (*st).pmax && (*st).pwaiting == 0 && (*st).pqueued == queued
             rt.Unlock(&(*st).plock)
-            if ok {
-                return true
-            }
+            if ok { return true }
         }
         YieldNow()
     }
@@ -188,9 +184,7 @@ test "RT-Pool-CancelQueued a queued job is removed and returns Canceled; a job i
                 rt.Lock(&(*st).plock)
                 busy := (*st).pqueued == 0 && (*st).pwaiting + 1 <= (*st).pthreads
                 rt.Unlock(&(*st).plock)
-                if busy && CBlocked(RecOf(&s2)) == 1 {
-                    break
-                }
+                if busy && CBlocked(RecOf(&s2)) == 1 { break }
                 YieldNow()
             }
         }

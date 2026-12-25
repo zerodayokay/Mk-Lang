@@ -18,9 +18,7 @@ import std.raw
 // Go's math/bits.Div64). Used only to make a reciprocal and for one-word
 // operands: the reciprocal path, DivRec, is the hot one.
 DivWide(hi: u64, lo: u64, y: u64): (q: u64, r: u64) {
-    if hi == 0 {
-        return (q: lo / y, r: lo % y)
-    }
+    if hi == 0 { return (q: lo / y, r: lo % y) }
     s := raw.Clz64(y)
     d := y << s
     yn1 := d >> 32
@@ -34,9 +32,7 @@ DivWide(hi: u64, lo: u64, y: u64): (q: u64, r: u64) {
     for q1 >= 0x100000000 || q1 *% yn0 > (rhat << 32) +% un1 {
         q1 -= 1
         rhat += yn1
-        if rhat >= 0x100000000 {
-            break
-        }
+        if rhat >= 0x100000000 { break }
     }
     un21 := (un32 << 32) +% un1 -% q1 *% d
     var q0 := un21 / yn1
@@ -44,9 +40,7 @@ DivWide(hi: u64, lo: u64, y: u64): (q: u64, r: u64) {
     for q0 >= 0x100000000 || q0 *% yn0 > (rhat << 32) +% un0 {
         q0 -= 1
         rhat += yn1
-        if rhat >= 0x100000000 {
-            break
-        }
+        if rhat >= 0x100000000 { break }
     }
     return (q: (q1 << 32) +% q0, r: ((un21 << 32) +% un0 -% q0 *% d) >> s)
 }
@@ -169,9 +163,7 @@ DivKnuth(q: mut []u64, u: mut []u64, v: []u64) {
                 qhat -= 1
                 prev := rhat
                 rhat = rhat +% vn1
-                if rhat < prev {
-                    break
-                }
+                if rhat < prev { break }
                 p = raw.Mul128(qhat, vn2)
             }
         }
@@ -248,9 +240,7 @@ QuoRemInto(q: mut []u64, r: mut []u64, x: []u64, y: []u64, s: mut []u64): (lq: i
 // DivInPlace sets z = z / y, y not zero, and returns the remainder.
 DivInPlace(z: mut []u64, y: u64): u64 {
     n := z.Len()
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     s := raw.Clz64(y)
     d := y << s
     m := Reciprocal(d)

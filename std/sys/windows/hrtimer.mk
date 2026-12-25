@@ -92,19 +92,13 @@ HrInit() {
     _ = Wide("ntdll.dll", mut name)
     unsafe "kernel32; the names are NUL-terminated constants" {
         m := GetModuleHandleW(raw.Data(&name))
-        if m == 0 {
-            return
-        }
+        if m == 0 { return }
         c := GetProcAddress(m, raw.StrData("NtCreateWaitCompletionPacket\u{0}"))
         a := GetProcAddress(m, raw.StrData("NtAssociateWaitCompletionPacket\u{0}"))
         x := GetProcAddress(m, raw.StrData("NtCancelWaitCompletionPacket\u{0}"))
-        if raw.IsNull(c) || raw.IsNull(a) || raw.IsNull(x) {
-            return
-        }
+        if raw.IsNull(c) || raw.IsNull(a) || raw.IsNull(x) { return }
         p := Reserve(4096, 4096)
-        if raw.IsNull(p) || !Commit(p, 4096) {
-            return
-        }
+        if raw.IsNull(p) || !Commit(p, 4096) { return }
         Put64(p, HrCreate, u64(raw.Addr(c)))
         Put64(p, HrAssociate, u64(raw.Addr(a)))
         Put64(p, HrCancel, u64(raw.Addr(x)))
@@ -190,9 +184,7 @@ HrArm(ns: i64): (slot: int, fired: bool) {
     // So it takes no slot: PollWait(i64 max) waits on the bound, and a
     // timer is armed only for a wait below HrMaxNs.
     // Edge: HrInit's Store, in PollInit, before any wait.
-    if Hr.page.Load() == 0 || ns >= HrMaxNs {
-        return (slot: -1, fired: false)
-    }
+    if Hr.page.Load() == 0 || ns >= HrMaxNs { return (slot: -1, fired: false) }
     for i in 0..HrSlots {
         s := HrSlot(i)
         b := HrBusy(s)
@@ -201,9 +193,7 @@ HrArm(ns: i64): (slot: int, fired: bool) {
             // Store(0) hands it on (the release/acquire edge of a lock, so
             // the condition and handles written by one taker are seen by
             // the next).
-            if (*b).Load() != 0 || !(*b).Cas(0, 1) {
-                continue
-            }
+            if (*b).Load() != 0 || !(*b).Cas(0, 1) { continue }
             var cond := Get32(s, 4)
             if cond == 0 && HrMake(s) {
                 cond = 1
@@ -268,9 +258,7 @@ HrArm(ns: i64): (slot: int, fired: bool) {
 // has not fired posts nothing; a packet still queued is taken off the
 // port) and the slot is given back.
 HrRelease(i: int) {
-    if i < 0 {
-        return
-    }
+    if i < 0 { return }
     s := HrSlot(i)
     _ = HrUnassociate(s)
     unsafe "the slot's busy word; this thread holds it" {

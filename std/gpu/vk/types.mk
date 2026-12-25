@@ -864,17 +864,9 @@ IsDeviceLostResult(r: vulkan.VkResult): bool {
 }
 
 MapVkError(r: vulkan.VkResult, call: int): Error {
-    if r == vulkan.VkErrorDeviceLost {
-        return DeviceLost(reason: LossUnknown)
-    }
-    if r == vulkan.VkErrorOutOfDeviceMemory {
-        return OutOfDeviceMemory
-    }
-    if r == vulkan.VkErrorOutOfHostMemory {
-        return OutOfMemory
-    }
-    if r == vulkan.VkErrorSurfaceLostKhr {
-        return SurfaceLost
-    }
+    if r == vulkan.VkErrorDeviceLost { return DeviceLost(reason: LossUnknown) }
+    if r == vulkan.VkErrorOutOfDeviceMemory { return OutOfDeviceMemory }
+    if r == vulkan.VkErrorOutOfHostMemory { return OutOfMemory }
+    if r == vulkan.VkErrorSurfaceLostKhr { return SurfaceLost }
     return Driver(code: i64(r), call)
 }

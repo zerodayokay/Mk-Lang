@@ -125,9 +125,7 @@ BidiFind(cps: []u32, c: u32): int {
     for lo < hi {
         mid := (lo + hi) / 2
         v := cps[mid]
-        if v == c {
-            return mid
-        }
+        if v == c { return mid }
         if v < c {
             lo = mid + 1
         } else {
@@ -141,9 +139,7 @@ BidiFind(cps: []u32, c: u32): int {
 // for any other scalar.
 BracketKey(c: u32): u32 {
     i := BidiFind(&BidiBracketCp, c)
-    if i < 0 {
-        return 0
-    }
+    if i < 0 { return 0 }
     keys := &BidiBracketKey
     return keys[i]
 }
@@ -154,9 +150,7 @@ BracketKey(c: u32): u32 {
 /// nothing.
 export Mirror(c: char): ?char {
     i := BidiFind(&BidiMirrorCp, u32(c))
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     to := &BidiMirrorTo
     return some(Cast[char](to[i]))
 }
@@ -164,12 +158,8 @@ export Mirror(c: char): ?char {
 // StrongOf is the strong direction type t counts as in N0 and N1: L, or
 // R for R, EN and AN; BcNone for any other.
 StrongOf(t: u8): u8 {
-    if t == BcL {
-        return BcL
-    }
-    if t == BcR || t == BcEN || t == BcAN {
-        return BcR
-    }
+    if t == BcL { return BcL }
+    if t == BcR || t == BcEN || t == BcAN { return BcR }
     return BcNone
 }
 
@@ -184,22 +174,14 @@ FirstStrong(orig: []u8, link: []int, from: int, inside: bool): u8 {
     var k := from
     for k < m {
         c := orig[k]
-        if c == BcL {
-            return BcL
-        }
-        if c == BcR || c == BcAL {
-            return BcR
-        }
+        if c == BcL { return BcL }
+        if c == BcR || c == BcAL { return BcR }
         if BcHas(BcIsoInit, c) {
-            if link[k] < 0 {
-                return BcNone
-            }
+            if link[k] < 0 { return BcNone }
             k = link[k] + 1
             continue
         }
-        if c == BcB || c == BcPDI && inside {
-            return BcNone
-        }
+        if c == BcB || c == BcPDI && inside { return BcNone }
         k += 1
     }
     return BcNone
@@ -314,9 +296,7 @@ export BidiLevels(a: &Arena, s: str, dir: Direction): OutOfMemory!Levels from a,
     // on each side of it resolves as its own paragraph would.
     var last := -1
     for i in 0..m {
-        if cls[i] == BcBN {
-            continue
-        }
+        if cls[i] == BcBN { continue }
         if last >= 0 && lv[last] == lv[i] && orig[last] != BcB || orig[i] == BcPDI && link[i] >= 0 {
             last = i
             continue
@@ -331,9 +311,7 @@ export BidiLevels(a: &Arena, s: str, dir: Direction): OutOfMemory!Levels from a,
             var x := j
             for x < m {
                 if cls[x] != BcBN {
-                    if lv[x] != level {
-                        break
-                    }
+                    if lv[x] != level { break }
                     sq[count] = x
                     count += 1
                     end = x
@@ -576,15 +554,11 @@ Brackets(
     var depth := 0
     for i in 0..count {
         x := seq[i]
-        if cls[x] != BcON {
-            continue
-        }
+        if cls[x] != BcON { continue }
         c := Decode(b, off[x]).c
         prop := BidiPropOf(c)
         if prop & BidiOpen != 0 {
-            if depth == MaxBrackets {
-                break
-            }
+            if depth == MaxBrackets { break }
             keys[depth] = BracketKey(c)
             at[depth] = i
             depth += 1
@@ -603,9 +577,7 @@ Brackets(
     e := if level & 1 == 0 { BcL } else { BcR }
     for i in 0..count {
         cl := pr[i]
-        if cl < 0 {
-            continue
-        }
+        if cl < 0 { continue }
         var found := BcNone
         for j in i + 1..cl {
             t := StrongOf(cls[seq[j]])
@@ -617,9 +589,7 @@ Brackets(
                 found = t
             }
         }
-        if found == BcNone {
-            continue
-        }
+        if found == BcNone { continue }
         var dir := e
         if found != e {
             // N0 c: the opposite direction inside; the context before the
@@ -645,9 +615,7 @@ Brackets(
 SetBracket(seq: []int, orig: []u8, cls: mut []u8, side: int, dir: u8) {
     cls[seq[side]] = dir
     for j in side + 1..seq.Len() {
-        if orig[seq[j]] != BcNSM {
-            break
-        }
+        if orig[seq[j]] != BcNSM { break }
         cls[seq[j]] = dir
     }
 }
@@ -756,9 +724,7 @@ export Levels.Line(&self, a: &Arena, start: int, end: int): OutOfMemory![]Run fr
     var lo: u8 = 255
     var nr := 0
     for q in 0..len {
-        if q > 0 && lvl[q] == lvl[q - 1] {
-            continue
-        }
+        if q > 0 && lvl[q] == lvl[q - 1] { continue }
         if nr > 0 {
             runs[nr - 1].end = start + q
         }

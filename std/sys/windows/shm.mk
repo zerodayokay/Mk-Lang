@@ -25,9 +25,7 @@ const ShmHandleFlagInherit: u32 = 1
 /// VmShmCreate allocates a pagefile-backed section of size bytes and maps it
 /// read-write. Fails with GetLastError code in err (87 when size <= 0).
 export VmShmCreate(size: int): VmShm {
-    if size <= 0 {
-        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 87)
-    }
+    if size <= 0 { return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 87) }
     usize := Trunc[uint](size)
     hi := Trunc[u32](u64(usize) >> 32)
     lo := Trunc[u32](u64(usize) & 0xFFFF_FFFF)

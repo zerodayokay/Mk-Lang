@@ -145,9 +145,7 @@ PoolEarlyHold(j: *PoolJob) {
     // Edge: the holder set its job's phase to JobInCall under plock before
     // its Cas to 2, so a test that sees 2 knows the job is in its call; the
     // named task stores early_task before its job is queued.
-    if PoolHook.early.Load() != 1 {
-        return
-    }
+    if PoolHook.early.Load() != 1 { return }
     var mine := false
     unsafe "j is the job this pool thread just took; it is live" {
         mine = PoolHook.early_task.Load() == u64(raw.Addr((*j).task))
@@ -276,9 +274,7 @@ BlockingIn(
         job(op)
         return core.SysErr.None
     }
-    if cancellable && Cancelled(t) {
-        return core.SysErr.Canceled
-    }
+    if cancellable && Cancelled(t) { return core.SysErr.Canceled }
     var j := PoolJob(
         job,
         op,
@@ -323,9 +319,7 @@ BlockingIn(
                 Unblock(t)
             }
             (*t).job = raw.Null[u8]()
-            if cancellable && (j.cancel == 1 || Cancelled(t)) {
-                return core.SysErr.Canceled
-            }
+            if cancellable && (j.cancel == 1 || Cancelled(t)) { return core.SysErr.Canceled }
             job(op)
             return core.SysErr.None
         }
@@ -342,9 +336,7 @@ BlockingIn(
             Unblock(t)
         }
         (*t).job = raw.Null[u8]()
-        if j.canceled {
-            return core.SysErr.Canceled
-        }
+        if j.canceled { return core.SysErr.Canceled }
     }
     return core.SysErr.None
 }
@@ -431,9 +423,7 @@ Enqueue(j: *PoolJob): bool {
                     rt.Unlock(&(*st).plock)
                 }
             }
-            if !started {
-                return StartFailed(st, j, slot)
-            }
+            if !started { return StartFailed(st, j, slot) }
         }
         return true
     }
@@ -646,18 +636,14 @@ PoolInterrupt() {
 // ReinterruptNs, one carrier per round (a Cas on the round's clock). With
 // no job listed it costs one atomic load.
 PoolReinterrupt() {
-    if !PoolListed() {
-        return
-    }
+    if !PoolListed() { return }
     st := TS()
     now := Trunc[u64](sys.Now())
     unsafe "the TaskState page Start mapped, which lives until exit" {
         // Edge: the Cas admits one carrier per round; nothing else is
         // published by it (PoolInterrupt reads the list under plock).
         last := (*st).pint_at.Load()
-        if now -% last < Trunc[u64](ReinterruptNs) || !(*st).pint_at.Cas(last, now) {
-            return
-        }
+        if now -% last < Trunc[u64](ReinterruptNs) || !(*st).pint_at.Cas(last, now) { return }
     }
     PoolInterrupt()
 }
@@ -726,9 +712,7 @@ PoolSpinCap(st: *TaskState): u32 {
     unsafe "the TaskState page Start mapped, which lives until exit" {
         // Edge: none; bounded spinner cap derived from carrier count.
         nc := (*st).ncarriers.Load()
-        if nc == 0 {
-            return 1
-        }
+        if nc == 0 { return 1 }
         return if nc < PoolMaxSpinners { nc } else { PoolMaxSpinners }
     }
 }
@@ -736,20 +720,14 @@ PoolSpinCap(st: *TaskState): u32 {
 // PoolSpinEnter claims a spinner slot in pspinning up to PoolSpinCap(st).
 PoolSpinEnter(st: *TaskState): bool {
     unsafe "the TaskState page Start mapped, which lives until exit" {
-        if !(*st).spin {
-            return false
-        }
+        if !(*st).spin { return false }
         cap := PoolSpinCap(st)
         for {
             // Edge: none; pspinning only bounds concurrent spinners (PoolSpin
             // claims nothing).
             cur := (*st).pspinning.Load()
-            if cur >= cap {
-                return false
-            }
-            if (*st).pspinning.Cas(cur, cur + 1) {
-                return true
-            }
+            if cur >= cap { return false }
+            if (*st).pspinning.Cas(cur, cur + 1) { return true }
         }
     }
 }
@@ -772,9 +750,7 @@ PoolSpinEnter(st: *TaskState): bool {
 PoolSpin(st: *TaskState): bool {
     unsafe "the TaskState page Start mapped, which lives until exit" {
         // On one CPU the job's task needs this thread's CPU (TaskState.spin).
-        if !(*st).spin {
-            return false
-        }
+        if !(*st).spin { return false }
     }
     // The clock starts after the first round of loads, so a job already
     // queued costs no clock read (a system call on Linux).
@@ -783,9 +759,7 @@ PoolSpin(st: *TaskState): bool {
         for {
             for _ in 0..PoolSpinCheck {
                 // Edge: none; a hint (Enqueue's store), never a claim.
-                if (*st).pqueued_n.Load() != 0 {
-                    return true
-                }
+                if (*st).pqueued_n.Load() != 0 { return true }
                 atomic.Pause()
             }
             now := sys.Now()
@@ -808,9 +782,7 @@ PoolSpinCount(st: *TaskState, d: u32) {
         live := (*st).pspin_live.Add(d) +% d
         for {
             m := (*st).pspin_max.Load()
-            if live <= m || live > 0x7FFF_FFFF || (*st).pspin_max.Cas(m, live) {
-                break
-            }
+            if live <= m || live > 0x7FFF_FFFF || (*st).pspin_max.Cas(m, live) { break }
         }
     }
 }
@@ -828,9 +800,7 @@ struct WaitSpin {
 // not a wait; after a wait job while fewer than WaitSpinMisses spins in a
 // row missed, else once every WaitSpinProbe-th time (the probe).
 WaitSpinGo(w: mut WaitSpin, after_wait: bool): bool {
-    if !after_wait {
-        return true
-    }
+    if !after_wait { return true }
     if w.misses < WaitSpinMisses || w.skipped >= WaitSpinProbe {
         w.skipped = 0
         return true
@@ -933,9 +903,7 @@ CancelJob(t: *Task): u32 {
     st := TS()
     unsafe "t is on a blocked list whose lock is held; its job is live" {
         j := raw.PtrCast[u8, PoolJob]((*t).job)
-        if raw.IsNull(j) {
-            return CancelNone
-        }
+        if raw.IsNull(j) { return CancelNone }
         rt.Lock(&(*st).plock)
         ph := (*j).phase
         if ph == JobQueued {

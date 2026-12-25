@@ -74,15 +74,11 @@ const ZeroSizeCap: int = 0x4000000000000000
 RingGrow[T](r: mut Ring[T], a: &Alloc, free: bool): bool {
     old := r.cap
     if SizeOf[T]() == 0 {
-        if old != 0 {
-            return false
-        }
+        if old != 0 { return false }
         r.cap = ZeroSizeCap
         return true
     }
-    if old > MaxBytes / 2 {
-        return false
-    }
+    if old > MaxBytes / 2 { return false }
     return RingGrowTo(r, a, free, if old > 0 { old * 2 } else { 4 })
 }
 
@@ -107,9 +103,7 @@ RingGrowTo[T](r: mut Ring[T], a: &Alloc, free: bool, c: int): bool {
         return true
     }
     p := AllocSlots[T](a, c)
-    if raw.IsNull(p) {
-        return false
-    }
+    if raw.IsNull(p) { return false }
     first := if old - r.head < r.n { old - r.head } else { r.n }
     SlotCopy(p, 0, r.ptr, r.head, first)
     SlotCopy(p, first, r.ptr, 0, r.n - first)
@@ -127,9 +121,7 @@ RingGrowTo[T](r: mut Ring[T], a: &Alloc, free: bool, c: int): bool {
 RingFitCap(n: int): int {
     var c := 1
     for c < n {
-        if c > MaxBytes / 2 {
-            return -1
-        }
+        if c > MaxBytes / 2 { return -1 }
         c *= 2
     }
     return c
@@ -140,33 +132,23 @@ RingFitCap(n: int): int {
 // (a zero-size T takes ZeroSizeCap). False when a is out of memory or no
 // capacity holds that many; nothing changed then.
 RingReserve[T](r: mut Ring[T], a: &Alloc, free: bool, n: int): bool {
-    if n <= r.cap - r.n {
-        return true
-    }
-    if n > MaxBytes - r.n {
-        return false
-    }
+    if n <= r.cap - r.n { return true }
+    if n > MaxBytes - r.n { return false }
     need := r.n + n
     if SizeOf[T]() == 0 {
-        if need > ZeroSizeCap {
-            return false
-        }
+        if need > ZeroSizeCap { return false }
         r.cap = ZeroSizeCap
         return true
     }
     c := RingFitCap(need)
-    if c < 0 {
-        return false
-    }
+    if c < 0 { return false }
     return RingGrowTo(r, a, free, c)
 }
 
 // RingShrinks is whether RingShrink changes the buffer: a T with a size,
 // and a fitted capacity (0 when empty) below cap.
 RingShrinks[T](r: &Ring[T]): bool {
-    if SizeOf[T]() == 0 || r.cap == 0 {
-        return false
-    }
+    if SizeOf[T]() == 0 || r.cap == 0 { return false }
     return r.n == 0 || RingFitCap(r.n) < r.cap
 }
 
@@ -211,9 +193,7 @@ RingLinearize[T](r: mut Ring[T]) {
 // anyway. When a cannot help the ring keeps its buffer, with its values at
 // slots 0..n.
 RingShrink[T](r: mut Ring[T], a: &Alloc, free: bool) {
-    if !RingShrinks(&*r) {
-        return
-    }
+    if !RingShrinks(&*r) { return }
     if r.n == 0 {
         if free {
             FreeSlots(a, r.ptr, r.cap)
@@ -231,13 +211,9 @@ RingShrink[T](r: mut Ring[T], a: &Alloc, free: bool) {
         r.cap = c
         return
     }
-    if !free {
-        return
-    }
+    if !free { return }
     p := AllocSlots[T](a, c)
-    if raw.IsNull(p) {
-        return
-    }
+    if raw.IsNull(p) { return }
     SlotCopy(p, 0, r.ptr, 0, r.n)
     FreeSlots(a, r.ptr, r.cap)
     r.ptr = p
@@ -257,9 +233,7 @@ RingPushFront[T](r: mut Ring[T], x: T) {
 }
 
 RingPopFront[T](r: mut Ring[T]): ?T {
-    if r.n == 0 {
-        return none
-    }
+    if r.n == 0 { return none }
     x := SlotRead(r.ptr, r.head)
     r.head = (r.head + 1) & (r.cap - 1)
     r.n -= 1
@@ -267,17 +241,13 @@ RingPopFront[T](r: mut Ring[T]): ?T {
 }
 
 RingPop[T](r: mut Ring[T]): ?T {
-    if r.n == 0 {
-        return none
-    }
+    if r.n == 0 { return none }
     r.n -= 1
     return some(SlotRead(r.ptr, (r.head + r.n) & (r.cap - 1)))
 }
 
 RingGet[T](r: &Ring[T], i: int): ?&T {
-    if i < 0 || i >= r.n {
-        return none
-    }
+    if i < 0 || i >= r.n { return none }
     return some(SlotRef(r.ptr, RingSlot(r, i)))
 }
 
@@ -292,22 +262,14 @@ export Deque[T].New(a: &Arena): Deque[T] {
 /// allocates twice the capacity from the arena and leaves the old buffer
 /// to it. T may not be linear (E0701 at the call, which names HeapDeque).
 export Deque[T].Push(mut self, x: T into self): OutOfMemory!void {
-    if self.r.n == self.r.cap {
-        if !RingGrow(mut self.r, self.alloc, false) {
-            fail OutOfMemory
-        }
-    }
+    if self.r.n == self.r.cap && !RingGrow(mut self.r, self.alloc, false) { fail OutOfMemory }
     RingPush(mut self.r, x)
 }
 
 /// Prepends x at the front, as Push; T may not be linear (E0701 at the
 /// call, which names HeapDeque). Amortized O(1).
 export Deque[T].PushFront(mut self, x: T into self): OutOfMemory!void {
-    if self.r.n == self.r.cap {
-        if !RingGrow(mut self.r, self.alloc, false) {
-            fail OutOfMemory
-        }
-    }
+    if self.r.n == self.r.cap && !RingGrow(mut self.r, self.alloc, false) { fail OutOfMemory }
     RingPushFront(mut self.r, x)
 }
 
@@ -334,9 +296,7 @@ export Deque[T].Get(&self, i: int): ?&T {
 /// The i-th value from the front, writable; none unless 0 <= i < Len().
 /// It never panics, as Slice.GetMut. O(1).
 export Deque[T].GetMut(mut self, i: int): ?mut T {
-    if i < 0 || i >= self.r.n {
-        return none
-    }
+    if i < 0 || i >= self.r.n { return none }
     return some(SlotMut(self.r.ptr, RingSlot(&self.r, i)))
 }
 
@@ -350,9 +310,7 @@ export view struct DequeIter[T] {
 /// The next element reference from front to back, or none after the last.
 /// O(1); allocates nothing.
 export DequeIter[T].Next(mut self): ?&T from self.ring {
-    if self.i >= self.ring.n {
-        return none
-    }
+    if self.i >= self.ring.n { return none }
     v := SlotRef(self.ring.ptr, RingSlot(self.ring, self.i))
     self.i += 1
     return some(v)
@@ -371,9 +329,7 @@ export view struct DequeIterMut[T] {
 /// The next element as `mut T` from front to back, or none after the last.
 /// O(1); allocates nothing.
 export DequeIterMut[T].Next(mut self): ?mut T from self.ptr {
-    if self.left == 0 {
-        return none
-    }
+    if self.left == 0 { return none }
     idx := self.pos
     var nxt := idx + 1
     if nxt == self.cap {
@@ -444,9 +400,7 @@ export Deque[T].WithCapacity(a: &Arena, n: int): OutOfMemory!Deque[T] {
         raw.Fail(2, "Deque.WithCapacity: negative count")
     }
     var d := Deque[T].New(a)
-    if !RingReserve(mut d.r, d.alloc, false, n) {
-        fail OutOfMemory
-    }
+    if !RingReserve(mut d.r, d.alloc, false, n) { fail OutOfMemory }
     return d
 }
 
@@ -468,9 +422,7 @@ export Deque[T].Reserve(mut self, n: int): OutOfMemory!void {
     if n < 0 {
         raw.Fail(2, "Deque.Reserve: negative count")
     }
-    if !RingReserve(mut self.r, self.alloc, false, n) {
-        fail OutOfMemory
-    }
+    if !RingReserve(mut self.r, self.alloc, false, n) { fail OutOfMemory }
 }
 
 /// Gives the spare capacity back to the arena when the buffer is its last
@@ -493,9 +445,7 @@ export HeapDeque[T].New(a: &Alloc): HeapDeque[T] {
 export HeapDeque[T].Push(mut self, a: &Alloc, x: T into self): OutOfMemory!void {
     if self.r.n == self.r.cap {
         OwnerCheck(a, self.owner, "HeapDeque.Push")
-        if !RingGrow(mut self.r, a, true) {
-            fail OutOfMemory
-        }
+        if !RingGrow(mut self.r, a, true) { fail OutOfMemory }
     }
     RingPush(mut self.r, x)
 }
@@ -504,9 +454,7 @@ export HeapDeque[T].Push(mut self, a: &Alloc, x: T into self): OutOfMemory!void 
 export HeapDeque[T].PushFront(mut self, a: &Alloc, x: T into self): OutOfMemory!void {
     if self.r.n == self.r.cap {
         OwnerCheck(a, self.owner, "HeapDeque.PushFront")
-        if !RingGrow(mut self.r, a, true) {
-            fail OutOfMemory
-        }
+        if !RingGrow(mut self.r, a, true) { fail OutOfMemory }
     }
     RingPushFront(mut self.r, x)
 }
@@ -533,9 +481,7 @@ export HeapDeque[T].Get(&self, i: int): ?&T {
 
 /// The i-th value from the front, writable; none unless 0 <= i < Len(). O(1).
 export HeapDeque[T].GetMut(mut self, i: int): ?mut T {
-    if i < 0 || i >= self.r.n {
-        return none
-    }
+    if i < 0 || i >= self.r.n { return none }
     return some(SlotMut(self.r.ptr, RingSlot(&self.r, i)))
 }
 
@@ -585,9 +531,7 @@ export HeapDeque[T].WithCapacity(a: &Alloc, n: int): OutOfMemory!HeapDeque[T] {
         raw.Fail(2, "HeapDeque.WithCapacity: negative count")
     }
     var r := EmptyRing[T]()
-    if !RingReserve(mut r, a, true, n) {
-        fail OutOfMemory
-    }
+    if !RingReserve(mut r, a, true, n) { fail OutOfMemory }
     return HeapDeque[T](r, owner: raw.Of(a), marker: [])
 }
 
@@ -609,13 +553,9 @@ export HeapDeque[T].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void {
     if n < 0 {
         raw.Fail(2, "HeapDeque.Reserve: negative count")
     }
-    if n <= self.r.cap - self.r.n {
-        return
-    }
+    if n <= self.r.cap - self.r.n { return }
     OwnerCheck(a, self.owner, "HeapDeque.Reserve")
-    if !RingReserve(mut self.r, a, true, n) {
-        fail OutOfMemory
-    }
+    if !RingReserve(mut self.r, a, true, n) { fail OutOfMemory }
 }
 
 /// Shrinks the ring to the smallest power of two that holds the values, in
@@ -625,9 +565,7 @@ export HeapDeque[T].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void {
 /// otherwise a must be the allocator given to New (code 12 otherwise).
 /// O(Len()).
 export HeapDeque[T].ShrinkToFit(mut self, a: &Alloc) {
-    if !RingShrinks(&self.r) {
-        return
-    }
+    if !RingShrinks(&self.r) { return }
     OwnerCheck(a, self.owner, "HeapDeque.ShrinkToFit")
     RingShrink(mut self.r, a, true)
 }

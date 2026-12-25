@@ -41,16 +41,10 @@ const NameTooMany: int = 2
 SuffixFold(constraint: []u8, name: []u8): bool {
     lc := constraint.Len()
     ln := name.Len()
-    if lc == 0 {
-        return true
-    }
-    if lc > ln {
-        return false
-    }
+    if lc == 0 { return true }
+    if lc > ln { return false }
     for i in 0..lc {
-        if Lower(constraint[i]) != Lower(name[ln - lc + i]) {
-            return false
-        }
+        if Lower(constraint[i]) != Lower(name[ln - lc + i]) { return false }
     }
     return constraint[0] == b'.' || ln == lc || name[ln - lc - 1] == b'.'
 }
@@ -58,9 +52,7 @@ SuffixFold(constraint: []u8, name: []u8): bool {
 // Parent is s from its first '.' on, empty when s has none.
 Parent(s: []u8): []u8 from s {
     for i in 0..s.Len() {
-        if s[i] == b'.' {
-            return s[i..]
-        }
+        if s[i] == b'.' { return s[i..] }
     }
     return s[0..0]
 }
@@ -68,14 +60,10 @@ Parent(s: []u8): []u8 from s {
 // IpIn is whether address a (4 or 16 bytes) is in range r (8 or 32: an
 // address and its mask), of the same family only.
 IpIn(r: []u8, a: []u8): bool {
-    if r.Len() != 2 * a.Len() {
-        return false
-    }
+    if r.Len() != 2 * a.Len() { return false }
     n := a.Len()
     for i in 0..n {
-        if (a[i] & r[n + i]) != (r[i] & r[n + i]) {
-            return false
-        }
+        if (a[i] & r[n + i]) != (r[i] & r[n + i]) { return false }
     }
     return true
 }
@@ -84,9 +72,7 @@ IpIn(r: []u8, a: []u8): bool {
 // empty): RFC 5280 4.2.1.10 makes a constraint with a leading '.' any host
 // below it, and one without exactly that host.
 HostIn(c: []u8, host: []u8): bool {
-    if c.Len() > 0 && c[0] == b'.' {
-        return host.Len() > c.Len() && SuffixFold(c, host)
-    }
+    if c.Len() > 0 && c[0] == b'.' { return host.Len() > c.Len() && SuffixFold(c, host) }
     return SameFold(c, host)
 }
 
@@ -113,18 +99,12 @@ Constrained(
     for c.More() {
         g := c.Next() else return NameBad
         *budget -= 1
-        if *budget < 0 {
-            return NameTooMany
-        }
-        if g.class != 2 || g.cons {
-            continue
-        }
+        if *budget < 0 { return NameTooMany }
+        if g.class != 2 || g.cons { continue }
         b := Content(san, &g)
         var bad := false
         if g.tag == NameDns {
-            if !DomainValid(b, false) {
-                return NameBad
-            }
+            if !DomainValid(b, false) { return NameBad }
             bad = (p.dns_any && !DnsHeld(
                 plist,
                 p,
@@ -154,9 +134,7 @@ Constrained(
         } else if g.tag == NameUri {
             if p.uri_any || e.uri_any {
                 h := UriHost(b) else return NameBad
-                if IpOf(h).IsSome() || !DomainValid(h, false) {
-                    return NameBad
-                }
+                if IpOf(h).IsSome() || !DomainValid(h, false) { return NameBad }
                 bad = (p.uri_any && !UriHeld(
                     plist,
                     p,
@@ -169,12 +147,8 @@ Constrained(
                 return NameBad
             }
         }
-        if *budget < 0 {
-            return NameTooMany
-        }
-        if bad {
-            return NameBad
-        }
+        if *budget < 0 { return NameTooMany }
+        if bad { return NameBad }
     }
     return NameOk
 }
@@ -197,20 +171,14 @@ IssuerNames(
     elist := ca.Excluded()
     p := try BuildSide(&s, plist, false, budget)
     e := try BuildSide(&s, elist, true, budget)
-    if *budget < 0 {
-        return NameTooMany
-    }
+    if *budget < 0 { return NameTooMany }
     for k in 0..i {
         below := Node(chain, pool, path[k])
         // RFC 5280 6.1.3 (b): a self-issued certificate other than the
         // leaf is not held to the constraints above it.
-        if k > 0 && Same(below.SubjectDer(), below.IssuerDer()) {
-            continue
-        }
+        if k > 0 && Same(below.SubjectDer(), below.IssuerDer()) { continue }
         r := try Constrained(&s, below, &p, plist, &e, elist, budget)
-        if r != NameOk {
-            return r
-        }
+        if r != NameOk { return r }
     }
     return NameOk
 }
@@ -228,9 +196,7 @@ PathNames(
     for i in 1..path.Len() {
         if Node(chain, pool, path[i]).Has(FlagConstraints) {
             r := try IssuerNames(a, chain, pool, path, i, budget)
-            if r != NameOk {
-                return r
-            }
+            if r != NameOk { return r }
         }
     }
     return NameOk

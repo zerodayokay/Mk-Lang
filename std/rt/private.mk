@@ -43,9 +43,7 @@ export HoldDir(io: Io, p: []u8, made: bool): core.IoResult {
     a.w.a = if made { 1 } else { 0 }
     r := Run(io, mut a)
     // An Io that is not native (std.sim) answers with its own runtime handle.
-    if r.err != core.SysErr.None || !core.IsNative(io) {
-        return r
-    }
+    if r.err != core.SysErr.None || !core.IsNative(io) { return r }
     os := Trunc[uint](r.value)
     h := NewHandle(os, false)
     if h == 0 {
@@ -226,9 +224,7 @@ ReachWalk(p: []u8, own: i64): sys.OsResult {
     var n := ReachAbove(p)
     for n > 0 && reach != core.IoReachUnknown {
         r = sys.OthersAt(p[0..n], true)
-        if r.err != core.SysErr.None {
-            return r
-        }
+        if r.err != core.SysErr.None { return r }
         if r.value == core.IoOthersOut {
             reach = if closes { core.IoReachPrivate } else { reach }
         } else if (r.value & core.IoOthersIn) != 0 {
@@ -250,9 +246,7 @@ ReachAbove(p: []u8): int {
     sep := if windows { b'\\' } else { b'/' }
     root := if windows { 3 } else { 1 }
     var n := p.Len()
-    if n <= root {
-        return 0
-    }
+    if n <= root { return 0 }
     n -= 1
     for n > 0 && p[n] != sep {
         n -= 1

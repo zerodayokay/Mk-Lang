@@ -15,13 +15,9 @@ const FFullFsync: i32 = 51
 /// fsync. O(1) system calls besides the device's flush; allocates nothing.
 export DataSync(h: uint): OsResult {
     unsafe "fcntl and fsync pass no memory" {
-        if fcntl(Trunc[i32](h), FFullFsync) == 0 {
-            return Ok(0)
-        }
+        if fcntl(Trunc[i32](h), FFullFsync) == 0 { return Ok(0) }
         e := Errno()
-        if e != 45 && e != 22 && e != 25 {
-            return Fail(e)
-        }
+        if e != 45 && e != 22 && e != 25 { return Fail(e) }
         return Checked(Trunc[int](i64(fsync(Trunc[i32](h)))))
     }
 }

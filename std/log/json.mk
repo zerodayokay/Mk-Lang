@@ -117,9 +117,7 @@ export Logger.WithFormat(self, format: LogFormat): Logger from self {
 /// long messages. Fails with WriteError when w fails. O(output bytes);
 /// allocates nothing.
 export Logger.Json(mut self, level: Level, msg: str, attrs: []Field): WriteError!void {
-    if Rank(level) < Rank(self.level) {
-        return
-    }
+    if Rank(level) < Rank(self.level) { return }
     try JsonFieldsLine(mut self.w, self.clock, self.start, level, msg, attrs)
 }
 
@@ -143,9 +141,7 @@ export Sink.WithClock(self, io: Io): Sink from self {
 /// Dropped when level is below the sink's level. Fails with WriteError as
 /// Sink.Log does. O(record bytes); allocates nothing.
 export Sink.Json(&self, io: Io, level: Level, msg: str, attrs: []Field): WriteError!void {
-    if Rank(level) < Rank(self.least) {
-        return
-    }
+    if Rank(level) < Rank(self.least) { return }
     var buf: [RecordMax]u8 = [0; RecordMax]
     n := FormatSinkJsonFields(mut buf, io, self.timed, self.start, level, msg, attrs)
     e := self.emit
@@ -236,16 +232,20 @@ WriteJsonEscapedBytes(w: mut Writer, b: []u8): WriteError!void {
 
 // WriteJsonQuoted writes s as a quoted, RFC 8259 escaped JSON string.
 WriteJsonQuoted(w: mut Writer, s: str): WriteError!void {
-    try w.Str("\"")
-    try WriteJsonEscapedBytes(w, s.AsBytes())
-    try w.Str("\"")
+    try {
+        w.Str("\"")
+        WriteJsonEscapedBytes(w, s.AsBytes())
+        w.Str("\"")
+    }
 }
 
 // WriteJsonField writes `,"key":value` to w.
 WriteJsonField(w: mut Writer, f: &Field): WriteError!void {
-    try w.Str(",")
-    try WriteJsonQuoted(w, f.key)
-    try w.Str(":")
+    try {
+        w.Str(",")
+        WriteJsonQuoted(w, f.key)
+        w.Str(":")
+    }
     match &f.value {
         .Str(s) {
             try WriteJsonQuoted(w, *s)
@@ -301,20 +301,26 @@ JsonPrintLine[A: Fields[Format] + Plain](
     var lw := (&LinePort).Writer(wio, mut out, mut lb)
     try lw.Str("{")
     if io := clock {
-        try lw.Str("\"ts\":")
-        try StampJson(mut lw, core.IoNow(io).value - start)
-        try lw.Str(",")
+        try {
+            lw.Str("\"ts\":")
+            StampJson(mut lw, core.IoNow(io).value - start)
+            lw.Str(",")
+        }
     }
-    try lw.Str("\"level\":\"")
-    try lw.Str(LevelWord(level))
-    try lw.Str("\",\"msg\":\"")
+    try {
+        lw.Str("\"level\":\"")
+        lw.Str(LevelWord(level))
+        lw.Str("\",\"msg\":\"")
+    }
     var eb: [JsonEscBufLen]u8 = [0; JsonEscBufLen]
     var esc := JsonEscOut(w: mut lw)
     var ew := (&JsonEscPort).Writer(wio, mut esc, mut eb)
-    try Print(mut ew, f, args)
-    try ew.Flush()
-    try lw.Str("\"}\n")
-    try lw.Flush()
+    try {
+        Print(mut ew, f, args)
+        ew.Flush()
+        lw.Str("\"}\n")
+        lw.Flush()
+    }
     if out.n > 0 {
         rest := out.held
         try out.w.Bytes(rest[..out.n])
@@ -336,14 +342,18 @@ JsonFieldsLine(
     var lw := (&LinePort).Writer(wio, mut out, mut lb)
     try lw.Str("{")
     if io := clock {
-        try lw.Str("\"ts\":")
-        try StampJson(mut lw, core.IoNow(io).value - start)
-        try lw.Str(",")
+        try {
+            lw.Str("\"ts\":")
+            StampJson(mut lw, core.IoNow(io).value - start)
+            lw.Str(",")
+        }
     }
-    try lw.Str("\"level\":\"")
-    try lw.Str(LevelWord(level))
-    try lw.Str("\",\"msg\":")
-    try WriteJsonQuoted(mut lw, msg)
+    try {
+        lw.Str("\"level\":\"")
+        lw.Str(LevelWord(level))
+        lw.Str("\",\"msg\":")
+        WriteJsonQuoted(mut lw, msg)
+    }
     for i in 0..attrs.Len() {
         try WriteJsonField(mut lw, &attrs[i])
     }
@@ -386,50 +396,30 @@ JsonBuf.PutStr(mut self, s: str): bool {
 JsonBuf.PutEscaped(mut self, b: []u8): bool {
     var i := 0
     for i < b.Len() {
-        if self.cut {
-            return false
-        }
+        if self.cut { return false }
         c := b[i]
         if NeedsJsonEscape(c) {
-            if !self.PutEscByte(c) {
-                return false
-            }
+            if !self.PutEscByte(c) { return false }
             i += 1
             continue
         }
         // Keep multi-byte UTF-8 scalars whole on truncation.
         clen := if c < AsciiUtf8Mask { 1 } else { LeadLen(c) }
         end := if i + clen <= b.Len() { i + clen } else { b.Len() }
-        if !self.PutBytes(b[i..end]) {
-            return false
-        }
+        if !self.PutBytes(b[i..end]) { return false }
         i = end
     }
     return true
 }
 
 JsonBuf.PutEscByte(mut self, c: u8): bool {
-    if c == AsciiQuote {
-        return self.PutStr("\\\"")
-    }
-    if c == AsciiBackslash {
-        return self.PutStr("\\\\")
-    }
-    if c == AsciiBackspace {
-        return self.PutStr("\\b")
-    }
-    if c == AsciiFormFeed {
-        return self.PutStr("\\f")
-    }
-    if c == AsciiLf {
-        return self.PutStr("\\n")
-    }
-    if c == AsciiCr {
-        return self.PutStr("\\r")
-    }
-    if c == AsciiTab {
-        return self.PutStr("\\t")
-    }
+    if c == AsciiQuote { return self.PutStr("\\\"") }
+    if c == AsciiBackslash { return self.PutStr("\\\\") }
+    if c == AsciiBackspace { return self.PutStr("\\b") }
+    if c == AsciiFormFeed { return self.PutStr("\\f") }
+    if c == AsciiLf { return self.PutStr("\\n") }
+    if c == AsciiCr { return self.PutStr("\\r") }
+    if c == AsciiTab { return self.PutStr("\\t") }
     hex := JsonHexDigits.AsBytes()
     var u: [6]u8 = [
         AsciiBackslash,
@@ -451,9 +441,7 @@ PutStampBuf(jb: mut JsonBuf, nanos: i64): bool {
     var c := core.Capped.New(mut tmp)
     var w := c.Writer()
     secs.Format(mut w) else return false
-    if !jb.PutBytes(c.Bytes()) {
-        return false
-    }
+    if !jb.PutBytes(c.Bytes()) { return false }
     var d: [7]u8 = [0; 7]
     d[0] = AsciiDot
     var k := StampMicroDigits
@@ -472,9 +460,7 @@ JsonBuf.PutTail(mut self, tail: str): int {
 // PutFieldBuf appends `,"key":value` atomically; if it does not fit, rolls back
 // jb.n to safe_end and marks jb.cut.
 PutFieldBuf(jb: mut JsonBuf, f: &Field) {
-    if jb.cut {
-        return
-    }
+    if jb.cut { return }
     safe := jb.n
     var ok := jb.PutStr(",\"") && jb.PutEscaped(f.key.AsBytes()) && jb.PutStr("\":")
     if ok {
@@ -548,16 +534,12 @@ FormatSinkJsonFields(
         return jb.PutTail(JsonTruncTailInStr)
     }
     if !jb.PutStr("\"") {
-        if attrs.Len() == 0 {
-            return jb.PutTail("\"}\n")
-        }
+        if attrs.Len() == 0 { return jb.PutTail("\"}\n") }
         return jb.PutTail(JsonTruncTailInStr)
     }
     for i in 0..attrs.Len() {
         PutFieldBuf(mut jb, &attrs[i])
-        if jb.cut {
-            return jb.PutTail(JsonTruncTailField)
-        }
+        if jb.cut { return jb.PutTail(JsonTruncTailField) }
     }
     return jb.PutTail(JsonCloseObj)
 }

@@ -51,12 +51,8 @@ export Window.New(initial: int): Window {
 /// adding increment would exceed MaxWindow (RFC 9113 6.9.1). O(1); allocates
 /// nothing.
 export Window.Grow(mut self, increment: int): Violation!void {
-    if increment <= 0 {
-        fail Violation(code: ProtocolError, stream: 0)
-    }
-    if increment > MaxWindow - self.avail {
-        fail Violation(code: FlowControlError, stream: 0)
-    }
+    if increment <= 0 { fail Violation(code: ProtocolError, stream: 0) }
+    if increment > MaxWindow - self.avail { fail Violation(code: FlowControlError, stream: 0) }
     self.avail += increment
 }
 
@@ -75,9 +71,7 @@ export Window.Adjust(mut self, delta: int): Violation!void {
 /// Violation(FlowControlError, 0) when n < 0 or n exceeds Avail (RFC 9113
 /// 6.9). O(1); allocates nothing.
 export Window.Take(mut self, n: int): Violation!void {
-    if n < 0 || (n > 0 && n > self.avail) {
-        fail Violation(code: FlowControlError, stream: 0)
-    }
+    if n < 0 || (n > 0 && n > self.avail) { fail Violation(code: FlowControlError, stream: 0) }
     self.avail -= n
 }
 
@@ -199,9 +193,7 @@ export Admission.Return(mut self, reserve: int, admitted: mut []u32): int {
     var count := 0
     for self.head < self.queue.Len() && count < admitted.Len() {
         w := self.queue[self.head]
-        if w.reserve > self.budget - self.used {
-            break
-        }
+        if w.reserve > self.budget - self.used { break }
         self.used += w.reserve
         admitted[count] = w.stream
         count += 1

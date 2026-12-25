@@ -15,15 +15,9 @@ import std.raw
 // SeqLen is the length a UTF-8 sequence led by b has, or 0 for a byte that
 // cannot lead one.
 SeqLen(b: u32): int {
-    if b < 0x80 {
-        return 1
-    }
-    if b >= 0xC2 && b < 0xE0 {
-        return 2
-    }
-    if b >= 0xE0 && b < 0xF0 {
-        return 3
-    }
+    if b < 0x80 { return 1 }
+    if b >= 0xC2 && b < 0xE0 { return 2 }
+    if b >= 0xE0 && b < 0xF0 { return 3 }
     return if b >= 0xF0 && b < 0xF5 { 4 } else { 0 }
 }
 
@@ -31,18 +25,10 @@ SeqLen(b: u32): int {
 // sequence (the ranges of the Unicode table 3-7).
 ContOk(lead: u32, k: int, c: u32): bool {
     if k == 1 {
-        if lead == 0xE0 {
-            return c >= 0xA0 && c < 0xC0
-        }
-        if lead == 0xED {
-            return c >= 0x80 && c < 0xA0
-        }
-        if lead == 0xF0 {
-            return c >= 0x90 && c < 0xC0
-        }
-        if lead == 0xF4 {
-            return c >= 0x80 && c < 0x90
-        }
+        if lead == 0xE0 { return c >= 0xA0 && c < 0xC0 }
+        if lead == 0xED { return c >= 0x80 && c < 0xA0 }
+        if lead == 0xF0 { return c >= 0x90 && c < 0xC0 }
+        if lead == 0xF4 { return c >= 0x80 && c < 0x90 }
     }
     return c >= 0x80 && c < 0xC0
 }
@@ -53,21 +39,13 @@ Decode8(b: *u8, n: int, i: int): (c: u32, w: int) {
     unsafe "b holds n bytes" {
         lead := u32(raw.Read(raw.Offset(b, i)))
         need := SeqLen(lead)
-        if need == 1 {
-            return (c: lead, w: 1)
-        }
-        if need == 0 {
-            return (c: 0xFFFD, w: 1)
-        }
+        if need == 1 { return (c: lead, w: 1) }
+        if need == 0 { return (c: 0xFFFD, w: 1) }
         var c := lead & (0x7F >> Trunc[u32](need))
         for k in 1..need {
-            if i + k >= n {
-                return (c: 0, w: 0)
-            }
+            if i + k >= n { return (c: 0, w: 0) }
             x := u32(raw.Read(raw.Offset(b, i + k)))
-            if !ContOk(lead, k, x) {
-                return (c: 0xFFFD, w: k)
-            }
+            if !ContOk(lead, k, x) { return (c: 0xFFFD, w: k) }
             c = (c << 6) | (x & 0x3F)
         }
         return (c, w: need)
@@ -100,9 +78,7 @@ FlushUnits(h: uint, buf: []u16, n: int): bool {
                 return false
             }
         }
-        if done == 0 {
-            return false
-        }
+        if done == 0 { return false }
         off += int(done)
     }
     return true
@@ -185,29 +161,21 @@ export WriteConsole(h: uint, data: []u8, carry: mut ConsoleCarry): OsResult {
 /// imports them; CONIN$ is opened read-write for the call and closed.
 /// O(n) in units; allocates nothing.
 export ConsoleTestType(units: []u16): int {
-    if units.Len() == 0 || units.Len() > 64 {
-        return -1
-    }
+    if units.Len() == 0 || units.Len() > 64 { return -1 }
     var name: [16]u16 = [0; 16]
     _ = Wide("kernel32.dll", mut name)
     var conin: [8]u16 = [0; 8]
     _ = Wide("CONIN$", mut conin)
     unsafe "kernel32; the entries' types are their documented signatures" {
         m := GetModuleHandleW(raw.Data(&name))
-        if m == 0 {
-            return -1
-        }
+        if m == 0 { return -1 }
         lp := GetProcAddress(m, raw.StrData("GetConsoleProcessList\u{0}"))
         wp := GetProcAddress(m, raw.StrData("WriteConsoleInputW\u{0}"))
-        if raw.IsNull(lp) || raw.IsNull(wp) {
-            return -1
-        }
+        if raw.IsNull(lp) || raw.IsNull(wp) { return -1 }
         var lw := u64(raw.Addr(lp))
         list := raw.Read(raw.PtrCast[u64, fn(*u32, u32): u32](raw.OfMut(mut lw)))
         var pids: [4]u32 = [0; 4]
-        if list(raw.DataMut(mut pids), 4) != 1 {
-            return -1
-        }
+        if list(raw.DataMut(mut pids), 4) != 1 { return -1 }
         h := CreateFileW(
             raw.Data(&conin),
             GenericRead | GenericWrite,
@@ -217,9 +185,7 @@ export ConsoleTestType(units: []u16): int {
             0,
             0,
         )
-        if h == InvalidHandle {
-            return -1
-        }
+        if h == InvalidHandle { return -1 }
         // INPUT_RECORD: EventType 1 (KEY_EVENT) at 0, then KEY_EVENT_RECORD:
         // bKeyDown at 4, wRepeatCount at 8, wVirtualKeyCode at 10,
         // wVirtualScanCode at 12, UnicodeChar at 14, dwControlKeyState at

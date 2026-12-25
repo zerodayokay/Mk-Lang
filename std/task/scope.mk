@@ -99,9 +99,7 @@ LiveWord(r: *ScopeRec): *u32 {
 Cancelled(t: *Task): bool {
     unsafe "the task's inner scope outlives the task's use of it" {
         s := (*t).inner
-        if raw.IsNull(s) {
-            return false
-        }
+        if raw.IsNull(s) { return false }
         // Edge: reads the flag CancelWalk's Swap (or Enter's copy) wrote;
         // a stale 0 is closed by the recheck under the scope's lock
         // (LockScope), which the walk takes after its Swap.
@@ -114,9 +112,7 @@ Cancelled(t: *Task): bool {
 /// O(1): one load of the inner scope's flag, which a cancel sets on every
 /// nested scope, and for a masked io two loads more; allocates nothing.
 export IsCancelled(t: *Task, io: Io): bool {
-    if (core.IoFlags(io) & 1) != 0 && !MaskedPast(t, io) {
-        return false
-    }
+    if (core.IoFlags(io) & 1) != 0 && !MaskedPast(t, io) { return false }
     return Cancelled(t)
 }
 
@@ -131,9 +127,7 @@ export IsCancelled(t: *Task, io: Io): bool {
 /// "RT8-Mask-Before", "RT8-Mask-After", "RT8-Mask-Late",
 /// "RT8-Mask-Nested". O(1).
 export MaskedPast(t: *Task, io: Io): bool {
-    if raw.IsNull(t) {
-        return false
-    }
+    if raw.IsNull(t) { return false }
     unsafe "the task's inner scope outlives the task's use of it" {
         s := (*t).inner
         return !raw.IsNull(s) && PastMask((*s).bdepth, io)
@@ -187,9 +181,7 @@ var DepthHooks: core.DepthHook = core.DepthHook(depth: Depth, mute: HookMute, un
 /// (core.TaskDepth). O(1); allocates nothing.
 export Depth(): u32 {
     t := Current()
-    if raw.IsNull(t) {
-        return 0
-    }
+    if raw.IsNull(t) { return 0 }
     unsafe "the running task's own inner scope" {
         s := (*t).inner
         return if raw.IsNull(s) { 0 } else { (*s).depth }
@@ -312,9 +304,7 @@ export Enter(s: *u8, io: Io, limit: int, stack: StackSize, err_size: int, site: 
 // O(1); allocates nothing.
 RootFor(io: Io): (on: bool, inner: *ScopeRec) {
     t := Current()
-    if raw.IsNull(t) || Cancellable(io) {
-        return (on: false, inner: raw.Null[ScopeRec]())
-    }
+    if raw.IsNull(t) || Cancellable(io) { return (on: false, inner: raw.Null[ScopeRec]()) }
     unsafe "t is the running task; only it reads or writes its inner scope here" {
         inner := (*t).inner
         (*t).inner = raw.Null[ScopeRec]()
@@ -325,9 +315,7 @@ RootFor(io: Io): (on: bool, inner: *ScopeRec) {
 // EndRoot gives the running task back the inner scope RootFor took, after
 // the root scope's Join, which left inner at that scope's parent (null).
 EndRoot(on: bool, inner: *ScopeRec) {
-    if !on {
-        return
-    }
+    if !on { return }
     unsafe "the running task's own field" {
         (*Current()).inner = inner
     }
@@ -372,9 +360,7 @@ export Join(s: &Scope, cancel: bool) {
             // Edge: reads every task end's decrement (TaskEntry); 0 means each
             // ended task's last access to the scope preceded it.
             n := (*r).live.Load()
-            if n == 0 {
-                break
-            }
+            if n == 0 { break }
             // The joined scope for the joiner's leave hook (HookHold).
             me := Current()
             HoldSet(me, r, false)
@@ -499,15 +485,11 @@ export Remaining(s: &Scope): ?core.Duration {
                 }
             }
             p := (*x).parent
-            if raw.IsNull(p) || (*x).bdepth == (*x).depth {
-                break
-            }
+            if raw.IsNull(p) || (*x).bdepth == (*x).depth { break }
             x = p
         }
     }
-    if !any {
-        return none
-    }
+    if !any { return none }
     return some(core.DurationOf(best))
 }
 
@@ -524,9 +506,7 @@ export LimitPassed(s: &Scope): bool {
         at := (*r).dl.deadline
         io := (*r).io
         rt.Unlock(&(*r).lock)
-        if !set {
-            return false
-        }
+        if !set { return false }
         // The clock is read outside the lock, as Remaining's.
         now := core.IoNow(io)
         return now.err == core.SysErr.None && now.value >= at
@@ -679,9 +659,7 @@ CancelWalk(r: *ScopeRec, acc: *CancelLists, deadline: bool): bool {
                     up := (*cur).parent
                     rt.Unlock(&(*cur).lock)
                     down = FirstUncancelled(sib)
-                    if !raw.IsNull(down) {
-                        break
-                    }
+                    if !raw.IsNull(down) { break }
                     cur = up
                 }
             }
@@ -703,9 +681,7 @@ FirstUncancelled(c: *ScopeRec): *ScopeRec {
         // Each CAS counted before it, undone when it fails.
         for !raw.IsNull(x) {
             core.CancelLiveAdd(1)
-            if (*x).cancelled.Cas(0, 1) {
-                break
-            }
+            if (*x).cancelled.Cas(0, 1) { break }
             core.CancelLiveAdd(-1)
             x = (*x).next_sibling
         }
@@ -760,9 +736,7 @@ const WaitKindJob: u32 = 4
 LockScope(t: *Task): (sc: *ScopeRec, cancelled: bool) {
     unsafe "the running task's inner scope outlives its wait" {
         sc := (*t).inner
-        if raw.IsNull(sc) {
-            return (sc, cancelled: false)
-        }
+        if raw.IsNull(sc) { return (sc, cancelled: false) }
         // The window the no-missed-wait invariant closes: a cancel may land between
         // the caller's first check and this lock.
         Jitter(JitterCancel)
@@ -797,9 +771,7 @@ LinkBlocked(sc: *ScopeRec, t: *Task, kind: u32) {
 Unblock(t: *Task) {
     unsafe "t is the running task; blocked_in is the scope it registered with" {
         sc := (*t).blocked_in
-        if raw.IsNull(sc) {
-            return
-        }
+        if raw.IsNull(sc) { return }
         rt.Lock(&(*sc).lock)
         if raw.IsNull((*t).blocked_prev) {
             (*sc).blocked = (*t).blocked_next
@@ -836,13 +808,9 @@ CancelWait(t: *Task): u32 {
     unsafe "t is on the blocked list whose lock is held, so it is still inside its wait" {
         kind := (*t).wait_kind
         if kind == WaitKindWord {
-            if CancelWordWait(t) {
-                return CancelReady
-            }
+            if CancelWordWait(t) { return CancelReady }
         } else if kind == WaitKindTimer {
-            if CancelTimer(t) {
-                return CancelReady
-            }
+            if CancelTimer(t) { return CancelReady }
         } else if kind == WaitKindOp {
             op := (*t).op
             if !raw.IsNull(op) {

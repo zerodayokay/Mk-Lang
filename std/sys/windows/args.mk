@@ -106,16 +106,12 @@ Wide(s: str, buf: mut []u16): int {
         if x < 0x80 {
             c = x
         } else if x >= 0xC2 && x <= 0xDF {
-            if !Cont(b, i + 1, 0x80, 0xBF) {
-                return WideBad
-            }
+            if !Cont(b, i + 1, 0x80, 0xBF) { return WideBad }
             c = ((x & 0x1F) << 6) | (u32(b[i + 1]) & 0x3F)
             w = 2
         } else if x >= 0xE0 && x <= 0xEF {
             lo: u8 = if x == 0xE0 { 0xA0 } else { 0x80 }
-            if !Cont(b, i + 1, lo, 0xBF) || !Cont(b, i + 2, 0x80, 0xBF) {
-                return WideBad
-            }
+            if !Cont(b, i + 1, lo, 0xBF) || !Cont(b, i + 2, 0x80, 0xBF) { return WideBad }
             c = ((x & 0x0F) << 12) | ((u32(b[i + 1]) & 0x3F) << 6) | (u32(b[i + 2]) & 0x3F)
             w = 3
         } else if x >= 0xF0 && x <= 0xF4 {
@@ -134,29 +130,21 @@ Wide(s: str, buf: mut []u16): int {
         } else {
             return WideBad
         }
-        if c == 0 {
-            return -1
-        }
+        if c == 0 { return -1 }
         if c >= 0x10000 {
-            if n + 2 >= buf.Len() {
-                return -1
-            }
+            if n + 2 >= buf.Len() { return -1 }
             d := c - 0x10000
             buf[n] = Trunc[u16](0xD800 + (d >> 10))
             buf[n + 1] = Trunc[u16](0xDC00 + (d & 0x3FF))
             n += 2
         } else {
-            if n + 1 >= buf.Len() {
-                return -1
-            }
+            if n + 1 >= buf.Len() { return -1 }
             buf[n] = Trunc[u16](c)
             n += 1
         }
         i += w
     }
-    if n >= buf.Len() {
-        return -1
-    }
+    if n >= buf.Len() { return -1 }
     buf[n] = 0
     return n + 1
 }
@@ -215,15 +203,11 @@ export ReadArgs(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
             for Unit(p, i) == 0x20 || Unit(p, i) == 0x09 {
                 i += 1
             }
-            if Unit(p, i) == 0 {
-                break
-            }
+            if Unit(p, i) == 0 { break }
             var quoted := false
             for {
                 u := Unit(p, i)
-                if u == 0 || (!quoted && (u == 0x20 || u == 0x09)) {
-                    break
-                }
+                if u == 0 || (!quoted && (u == 0x20 || u == 0x09)) { break }
                 if u == 0x5C {
                     k := Backslashes(p, i)
                     if Unit(p, i + k) == 0x22 {
@@ -271,9 +255,7 @@ export ReadArgs(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
 export ReadEnv(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
     unsafe "kernel32: the block is freed after the copy" {
         block := GetEnvironmentStringsW()
-        if raw.IsNull(block) {
-            return ArgsInfo(count: 0, bytes: 0)
-        }
+        if raw.IsNull(block) { return ArgsInfo(count: 0, bytes: 0) }
         var i := 0
         var n := 0
         var count := 0
@@ -316,22 +298,14 @@ export ReadEnv(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
 /// value; allocates nothing but the pages a long value is read into, given
 /// back before it returns.
 export GetEnvRaw(sp: *u8, name: str, out: mut []u8): int {
-    if !EnvName(name) {
-        return -1
-    }
+    if !EnvName(name) { return -1 }
     var wname: [256]u16 = [0; 256]
-    if Wide(name, mut wname) < 0 {
-        return -1
-    }
+    if Wide(name, mut wname) < 0 { return -1 }
     var value: [1024]u16 = [0; 1024]
     unsafe "kernel32; wname is NUL-terminated and value holds 1,024 units, both in this frame" {
         got := GetEnvironmentVariableW(raw.Data(&wname), raw.DataMut(mut value), 1024)
-        if got == 0 {
-            return if GetLastError() == 203 { -1 } else { 0 }
-        }
-        if got < 1024 {
-            return Narrow(raw.Data(&value), int(got), out, 0)
-        }
+        if got == 0 { return if GetLastError() == 203 { -1 } else { 0 } }
+        if got < 1024 { return Narrow(raw.Data(&value), int(got), out, 0) }
         return EnvLong(raw.Data(&wname), got, out)
     }
 }
@@ -339,13 +313,9 @@ export GetEnvRaw(sp: *u8, name: str, out: mut []u8): int {
 // EnvName says whether name can name a variable: not empty, no NUL, no =.
 EnvName(name: str): bool {
     b := name.AsBytes()
-    if b.Len() == 0 {
-        return false
-    }
+    if b.Len() == 0 { return false }
     for i in 0..b.Len() {
-        if b[i] == 0 || b[i] == 0x3D {
-            return false
-        }
+        if b[i] == 0 || b[i] == 0x3D { return false }
     }
     return true
 }
@@ -359,9 +329,7 @@ EnvName(name: str): bool {
 // size is refused (-1) before anything is mapped.
 EnvLong(wname: *u16, var size: u32, out: mut []u8): int {
     for _ in 0..4 {
-        if size > 32768 {
-            return -1
-        }
+        if size > 32768 { return -1 }
         bytes := PageRound(int(size) * 2)
         p := Reserve(bytes, 4096)
         if raw.IsNull(p) || !Commit(p, bytes) {
@@ -382,9 +350,7 @@ EnvLong(wname: *u16, var size: u32, out: mut []u8): int {
             }
         }
         Release(p, bytes)
-        if n != -2 {
-            return n
-        }
+        if n != -2 { return n }
     }
     return -1
 }
@@ -399,12 +365,8 @@ export ExePath(out: mut []u8): int {
     var path: [1024]u16 = [0; 1024]
     unsafe "kernel32; path holds 1,024 units in this frame, and p 32,768 units it committed" {
         got := GetModuleFileNameW(0, raw.DataMut(mut path), 1024)
-        if got == 0 {
-            return 0
-        }
-        if got < 1024 {
-            return ExeNarrow(raw.Data(&path), got, out)
-        }
+        if got == 0 { return 0 }
+        if got < 1024 { return ExeNarrow(raw.Data(&path), got, out) }
         p := Reserve(65536, 4096)
         if raw.IsNull(p) || !Commit(p, 65536) {
             FreeMap(p, 65536)

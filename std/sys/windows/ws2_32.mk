@@ -122,12 +122,8 @@ WinsockReady(): bool {
         // Edge: the Cas from 0 admits one loader; its Stores of the page and
         // then 2 publish the table; a Load of 2 sees the page.
         s := Winsock.state.Load()
-        if s == 2 {
-            return true
-        }
-        if s == 3 {
-            return false
-        }
+        if s == 2 { return true }
+        if s == 3 { return false }
         // Edge: the Cas from 0 admits one loader.
         if s == 0 && Winsock.state.Cas(0, 1) {
             p := WinsockLoad()
@@ -149,9 +145,7 @@ WinsockReady(): bool {
 Resolve(m: uint, p: *u8, i: int, name: str): bool {
     unsafe "kernel32; name is a NUL-terminated constant, p the table page" {
         f := GetProcAddress(m, raw.StrData(name))
-        if raw.IsNull(f) {
-            return false
-        }
+        if raw.IsNull(f) { return false }
         Put64(p, i * 8, u64(raw.Addr(f)))
         return true
     }
@@ -188,9 +182,7 @@ Extension(p: *u8, s: uint, i: int, d1: u32, d2: u16, d3: u16, d4: u64): bool {
             return false
         }
     }
-    if f == 0 {
-        return false
-    }
+    if f == 0 { return false }
     Put64(p, i * 8, f)
     return true
 }
@@ -201,9 +193,7 @@ Extension(p: *u8, s: uint, i: int, d1: u32, d2: u16, d3: u16, d4: u64): bool {
 // WSAStartup is never undone: sockets live until the process exits.
 WinsockLoad(): *u8 {
     p := Reserve(4096, 4096)
-    if raw.IsNull(p) {
-        return p
-    }
+    if raw.IsNull(p) { return p }
     if !Commit(p, 4096) || !WinsockFill(p) {
         Release(p, 4096)
         return raw.Null[u8]()
@@ -216,9 +206,7 @@ WinsockFill(p: *u8): bool {
     _ = Wide("ws2_32.dll", mut name)
     unsafe "kernel32 and the ws2_32 entries just resolved" {
         m := LoadLibraryExW(raw.Data(&name), 0, 0x800)
-        if m == 0 {
-            return false
-        }
+        if m == 0 { return false }
         if !(Resolve(
             m,
             p,
@@ -274,9 +262,7 @@ WinsockFill(p: *u8): bool {
         // WSADATA is 408 bytes on x64.
         var data: [52]u64 = [0; 52]
         startup := raw.Read(raw.PtrCast[u8, fn(u16, *u8): i32](raw.Offset(p, WsStartup * 8)))
-        if startup(0x0202, raw.PtrCast[u64, u8](raw.DataMut(mut data))) != 0 {
-            return false
-        }
+        if startup(0x0202, raw.PtrCast[u64, u8](raw.DataMut(mut data))) != 0 { return false }
         // The extension functions belong to the provider; any TCP socket
         // finds the Microsoft ones every TCP socket of the process uses.
         sock := raw.Read(raw.PtrCast[
@@ -291,17 +277,13 @@ WinsockFill(p: *u8): bool {
             0,
             WsaFlagOverlapped | WsaFlagNoHandleInherit,
         )
-        if s == InvalidSocket {
-            return false
-        }
+        if s == InvalidSocket { return false }
         ok := (Extension(p, s, WsAcceptEx, 0xB536_7DF1, 0xCBAC, 0x11CF, 0x95CA_0080_5F48_A192)
             && Extension(p, s, WsConnectEx, 0x25A2_07B9, 0xDDF3, 0x4660, 0x8EE9_76E5_8C74_063E)
             && Extension(p, s, WsAcceptAddrs, 0xB536_7DF2, 0xCBAC, 0x11CF, 0x95CA_0080_5F48_A192))
         closer := raw.Read(raw.PtrCast[u8, fn(uint): i32](raw.Offset(p, WsCloseSocket * 8)))
         _ = closer(s)
-        if !ok {
-            return false
-        }
+        if !ok { return false }
     }
     // Edge: the test's Store of noskip, made before the socket is created.
     if AllProvidersIfs(p) && Winsock.noskip.Load() == 0 {
@@ -323,14 +305,10 @@ AllProvidersIfs(p: *u8): bool {
             fn(*i32, *u8, *u32): i32,
         ](raw.Offset(p, WsEnumProtocols * 8)))
         _ = protocols(raw.Null[i32](), raw.Null[u8](), raw.OfMut(mut need))
-        if need == 0 {
-            return false
-        }
+        if need == 0 { return false }
         size := (int(need) + 4095) & ~4095
         b := Reserve(size, 4096)
-        if raw.IsNull(b) {
-            return false
-        }
+        if raw.IsNull(b) { return false }
         if !Commit(b, size) {
             Release(b, size)
             return false
@@ -466,11 +444,7 @@ NewDgram(af: u16): uint {
 
 // OsFamily is the OS family of a SockAddr family, or 0.
 OsFamily(f: u16): u16 {
-    if f == Inet4 {
-        return AfInet
-    }
-    if f == Unix {
-        return AfUnixOs
-    }
+    if f == Inet4 { return AfInet }
+    if f == Unix { return AfUnixOs }
     return if f == Inet6 { AfInet6 } else { 0 }
 }

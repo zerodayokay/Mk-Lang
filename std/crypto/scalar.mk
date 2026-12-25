@@ -165,12 +165,8 @@ ScCanonical(s: &[32]u8): bool {
     var i := 31
     for i >= 0 {
         l := ScL[i]
-        if s[i] < l {
-            return true
-        }
-        if s[i] > l {
-            return false
-        }
+        if s[i] < l { return true }
+        if s[i] > l { return false }
         i -= 1
     }
     return false

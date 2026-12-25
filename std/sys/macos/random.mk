@@ -20,9 +20,7 @@ export Random(buf: mut []u8): bool {
         }
         unsafe "buf holds off + n bytes" {
             if getentropy(raw.Offset(raw.DataMut(buf), off), Trunc[uint](n)) != 0 {
-                if Errno() == 4 {
-                    continue
-                }
+                if Errno() == 4 { continue }
                 return false
             }
         }

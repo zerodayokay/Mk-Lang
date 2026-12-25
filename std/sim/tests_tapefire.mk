@@ -258,9 +258,7 @@ TfRemaining(io: Io): i64 {
 TfNth(log: []u8, op: u8): int {
     var at := 0
     for at + RecordHeader <= log.Len() {
-        if log[at] == op {
-            return at
-        }
+        if log[at] == op { return at }
         at = at + RecordHeader + Cast[int](GetU64(log, at + 33) & 0xFFFF_FFFF)
     }
     return -1
@@ -276,9 +274,7 @@ TfEdited(sys: &System, log: []u8, dl: u64, now: u64): bool {
     }
     d := TfNth(log, ODeadline)
     w := TfNth(log, ONow)
-    if d < 0 || w < 0 {
-        return false
-    }
+    if d < 0 || w < 0 { return false }
     if dl != 0 {
         PutAt(mut b[..], d + 9, dl)
     }

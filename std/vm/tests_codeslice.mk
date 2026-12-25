@@ -42,9 +42,7 @@ AlignedRuns(align: int, v: u8): bool {
     var c := CodeRegion.ReserveAligned(4 * ps, align) else return false
     defer c.Release()
     want := if align < ps { ps } else { align }
-    if c.Entry(0) % Trunc[uint](want) != 0 || c.Size() != 4 * ps {
-        return false
-    }
+    if c.Entry(0) % Trunc[uint](want) != 0 || c.Size() != 4 * ps { return false }
     c.Commit(0, ps) else return false
     c.Commit(3 * ps, ps) else return false
     EmitRet(mut c, 0, v) else return false
@@ -109,9 +107,7 @@ RecycleRuns(c: mut CodeRegion, p: int, keep: int, keepv: u8, rounds: int): bool 
         c.Commit(p * ps, ps) else return false
         unsafe "page p was just committed again: the executable view reads it" {
             for k in [0, 8, ps - 8] {
-                if raw.Read(raw.FromAddr[u64](c.Entry(p * ps + k))) != 0 {
-                    return false
-                }
+                if raw.Read(raw.FromAddr[u64](c.Entry(p * ps + k))) != 0 { return false }
             }
         }
         var w := c.EditRange(p * ps, ps) else return false
@@ -250,18 +246,14 @@ test "VM CodeRegion.Decommit over committed and uncommitted runs, and outside wh
 AllZero(c: mut CodeRegion, offset: int, len: int): bool {
     unsafe "the pages are committed: the executable view reads them" {
         for k in 0..len / 8 {
-            if raw.Read(raw.FromAddr[u64](c.Entry(offset + 8 * k))) != 0 {
-                return false
-            }
+            if raw.Read(raw.FromAddr[u64](c.Entry(offset + 8 * k))) != 0 { return false }
         }
     }
     var w := c.EditRange(offset, len) else return false
     defer w.Done()
     var b := w.Bytes()
     for k in 0..len {
-        if b[k] != 0 {
-            return false
-        }
+        if b[k] != 0 { return false }
     }
     return true
 }

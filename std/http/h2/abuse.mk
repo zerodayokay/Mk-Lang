@@ -100,9 +100,7 @@ export Bucket.Take(mut self, now: time.Instant): bool {
             self.rem_ns = 0
         }
     }
-    if self.tokens <= 0 {
-        return false
-    }
+    if self.tokens <= 0 { return false }
     self.tokens -= 1
     return true
 }
@@ -157,21 +155,15 @@ export Progress.Idle(mut self) {
 /// window and its average throughput since Pending is strictly below floor
 /// bytes per second. O(1); allocates nothing.
 export Progress.Starved(&self, now: time.Instant, window: time.Duration, floor: int): bool {
-    if !self.active || floor <= 0 {
-        return false
-    }
+    if !self.active || floor <= 0 { return false }
     start := self.since else return false
     elapsed := now.Since(start).Nanos()
     win := window.Nanos()
-    if win <= 0 || elapsed < win {
-        return false
-    }
+    if win <= 0 || elapsed < win { return false }
     fl := i64(floor)
     secs := elapsed / NsPerSec
     ns := elapsed % NsPerSec
-    if secs > (MaxI64 / fl) - 1 {
-        return true
-    }
+    if secs > (MaxI64 / fl) - 1 { return true }
     // Compare moved * 1e9 < elapsed * floor without multiplying moved by 1e9:
     // moved < ceil(elapsed * floor / 1e9).
     need := secs * fl + (ns * fl + (NsPerSec - 1)) / NsPerSec
@@ -180,16 +172,12 @@ export Progress.Starved(&self, now: time.Instant, window: time.Duration, floor: 
 
 // Returns when cumulative throughput can next fall below ProgressFloor.
 Progress.NextCheck(&self, now: time.Instant, window: time.Duration): i64 {
-    if !self.active || window.Nanos() <= 0 {
-        return -1
-    }
+    if !self.active || window.Nanos() <= 0 { return -1 }
     start := self.since.Must()
     moved := i64(self.moved)
     floor := i64(ProgressFloor)
     secs := moved / floor
-    if secs >= MaxI64 / NsPerSec {
-        return -1
-    }
+    if secs >= MaxI64 / NsPerSec { return -1 }
     below_floor := secs * NsPerSec + (moved % floor) * NsPerSec / floor + 1
     deadline_ns := if below_floor > window.Nanos() { below_floor } else { window.Nanos() }
     elapsed := now.Since(start).Nanos()

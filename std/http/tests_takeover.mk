@@ -53,9 +53,7 @@ TkClient(io: Io): bool {
         var n := 0
         for n < b.Len() {
             k := c.Read(io, mut b[n..b.Len()]) else break
-            if k == 0 {
-                break
-            }
+            if k == 0 { break }
             n += k
         }
         ok = CtSame(b[0..n], "taken:NEXT")

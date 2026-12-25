@@ -30,9 +30,7 @@ HrOnTime(): bool {
 }
 
 HrAlloc(ctx: *u8, size: int, align: int): *u8 {
-    if !HrOnTime() {
-        return raw.Null[u8]()
-    }
+    if !HrOnTime() { return raw.Null[u8]() }
     unsafe "ctx points to the test's backing arena allocator, live until the window settles" {
         p := core.AllocBytes(&*raw.PtrCast[u8, Alloc](ctx), size, align)
         if !raw.IsNull(p) {
@@ -43,18 +41,14 @@ HrAlloc(ctx: *u8, size: int, align: int): *u8 {
 }
 
 HrResize(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
-    if !HrOnTime() {
-        return false
-    }
+    if !HrOnTime() { return false }
     unsafe "ctx is the live backing allocator that allocated p" {
         return core.ResizeBytes(&*raw.PtrCast[u8, Alloc](ctx), p, old, new, align)
     }
 }
 
 HrFree(ctx: *u8, p: *u8, size: int, align: int) {
-    if !HrOnTime() {
-        return
-    }
+    if !HrOnTime() { return }
     unsafe "ctx is the live backing allocator that allocated p" {
         core.FreeBytes(&*raw.PtrCast[u8, Alloc](ctx), p, size, align)
     }
@@ -85,9 +79,7 @@ HrOptions(title: str): WindowOptions {
 // HrSettle waits until the window thread freed every WindowRec.
 HrSettle(io: Io) {
     for _ in 0..2000 {
-        if LiveWindowRecs.Load(atomic.Acquire) == 0 {
-            return
-        }
+        if LiveWindowRecs.Load(atomic.Acquire) == 0 { return }
         io.Sleep(time.Millis(2)) else return
     }
 }
@@ -116,9 +108,7 @@ HrOpenCanceled(io: Io, wait_us: i64): bool {
 }
 
 test "Close, cancelled Opens and a Surface past Close give every byte back under a racing window thread" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     // Start the window thread and let its one-time state settle first.
     warm := try Open(sys.io, HrOptions("mk-hr-warm"))
     warm.Close()
@@ -179,9 +169,7 @@ HrClipRounds(sys: &System): Error!void {
         got := HrClip(&w, &a, sys.io, if i == 0 { -1 } else { Cast[i64](i - 1) * 100 }) else e {
             match e {
                 Canceled {
-                    if i == 0 {
-                        fail e
-                    }
+                    if i == 0 { fail e }
                     continue
                 }
                 _ { fail e }
@@ -207,9 +195,7 @@ HrClipRounds(sys: &System): Error!void {
 }
 
 test "A clipboard read calls the caller's allocator only before it returns, cancelled or not" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     warm := try Open(sys.io, HrOptions("mk-hr-warm"))
     warm.Close()
     HrSettle(sys.io)
@@ -226,19 +212,13 @@ test "A clipboard read calls the caller's allocator only before it returns, canc
 }
 
 HrText(i: int): str {
-    if i % 3 == 0 {
-        return "preedit-日本"
-    }
-    if i % 3 == 1 {
-        return "commit-😀"
-    }
+    if i % 3 == 0 { return "preedit-日本" }
+    if i % 3 == 1 { return "commit-😀" }
     return "x"
 }
 
 test "Poll keeps each IME text intact until the next IME event and frees every one once" (sys: &System) {
-    if !WindowSupported() {
-        return
-    }
+    if !WindowSupported() { return }
     _ = sys
     base := rt.LiveAllocations()
     tbuf: [255]u8 = [0; 255]

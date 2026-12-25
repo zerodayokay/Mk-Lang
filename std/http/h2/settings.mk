@@ -58,9 +58,7 @@ export const InitialSettings: Settings = Settings(
 /// Violation(FlowControlError, 0) for INITIAL_WINDOW_SIZE above 2^31 - 1.
 /// O(entries); allocates nothing.
 export Settings.Apply(mut self, entries: []u8, from_server: bool): Violation!void {
-    if entries.Len() % 6 != 0 {
-        fail Violation(code: FrameSizeError, stream: 0)
-    }
+    if entries.Len() % 6 != 0 { fail Violation(code: FrameSizeError, stream: 0) }
     var next := *self
     var i := 0
     for i < entries.Len() {
@@ -76,9 +74,7 @@ export Settings.Apply(mut self, entries: []u8, from_server: bool): Violation!voi
         } else if id == SettingMaxConcurrentStreams {
             next.max_streams = some(int(val))
         } else if id == SettingInitialWindowSize {
-            if val > MaxWindowSize {
-                fail Violation(code: FlowControlError, stream: 0)
-            }
+            if val > MaxWindowSize { fail Violation(code: FlowControlError, stream: 0) }
             next.initial_window = int(val)
         } else if id == SettingMaxFrameSize {
             if val < MinFrameSize || val > MaxFrameSize {

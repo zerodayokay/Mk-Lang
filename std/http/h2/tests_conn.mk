@@ -39,9 +39,7 @@ impl fields.Field for TestField {
 
 TestHasHeader(b: &fields.FieldBlock, name: str): bool {
     for f in b.Iter() {
-        if CoreBytesEq(f.name, name.AsBytes()) {
-            return true
-        }
+        if CoreBytesEq(f.name, name.AsBytes()) { return true }
     }
     return false
 }
@@ -137,9 +135,7 @@ TestReadExact(io: Io, peer: &net.Conn, dst: mut []u8): Error!bool {
     var got := 0
     for got < dst.Len() {
         n := try peer.Read(io, mut dst[got..])
-        if n == 0 {
-            return false
-        }
+        if n == 0 { return false }
         got += n
     }
     return true
@@ -148,9 +144,7 @@ TestReadExact(io: Io, peer: &net.Conn, dst: mut []u8): Error!bool {
 TestReadFrame(a: &Alloc, io: Io, peer: &net.Conn): Error!?TestFrame from a {
     var hdr: [9]u8 = [0; 9]
     ok := try TestReadExact(io, peer, mut hdr)
-    if !ok {
-        return none
-    }
+    if !ok { return none }
     h := ParseHeader(&hdr).Must()
     var p := HeapList[u8].New(a)
     onerr p.Free(a)

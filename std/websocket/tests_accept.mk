@@ -130,9 +130,7 @@ AcceptProto(
     var n := 0
     for HeadEnd(buf[0..n], 0).IsNone() {
         k := try c.Read(io, mut buf[n..])
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
     }
     sv.Abandon()
@@ -222,9 +220,7 @@ AcceptPeer(l: &net.Listener, h: &Heap, io: Io, protocols: []str, want: str) {
     }
     for nf < 16 {
         end := LineEnd(hd, at) else break
-        if end == at + 2 {
-            break
-        }
+        if end == at + 2 { break }
         line := hd[at..end - 2]
         at = end
         colon := Colon(line) else break
@@ -352,9 +348,7 @@ AcceptOver(
         var n := 0
         for HeadEnd(buf[0..n], 0).IsNone() {
             k := try c.Read(io, mut buf[n..])
-            if k == 0 {
-                break
-            }
+            if k == 0 { break }
             n += k
         }
         c.Abandon()
@@ -365,9 +359,7 @@ AcceptOver(
     var n := 0
     for HeadEnd(buf[0..n], 0).IsNone() {
         k := try c.Read(io, mut buf[n..])
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
     }
     try c.WriteAll(io, frame)
@@ -440,9 +432,7 @@ test "AcceptWith applies caller Options and rejects an oversized fragmented fram
         var n := 0
         for HeadEnd(buf[0..n], 0).IsNone() {
             k := try c.Read(io, mut buf[n..])
-            if k == 0 {
-                break
-            }
+            if k == 0 { break }
             n += k
         }
         // Fragmented (FIN=0) masked text frame header declaring 120 bytes (> 64),

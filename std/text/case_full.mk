@@ -68,9 +68,7 @@ CaseMapFull(a: &Arena, s: str, upper: bool, locale: CaseLocale): OutOfMemory!str
     b := s.AsBytes()
     n := b.Len()
     if n > 0 && locale == CaseLocale.Default && simd.IsAscii(b) {
-        if upper {
-            return try s.ToUpper(a)
-        }
+        if upper { return try s.ToUpper(a) }
         return try s.ToLower(a)
     }
     var t := Text.New(a)
@@ -93,21 +91,15 @@ CaseMapFull(a: &Arena, s: str, upper: bool, locale: CaseLocale): OutOfMemory!str
         for i < n && b[i] < u8(0x80) {
             byte_val := b[i]
             if upper {
-                if byte_val >= u8(0x61) && byte_val <= u8(0x7A) {
-                    break
-                }
+                if byte_val >= u8(0x61) && byte_val <= u8(0x7A) { break }
             } else {
-                if byte_val >= u8(0x41) && byte_val <= u8(0x5A) {
-                    break
-                }
+                if byte_val >= u8(0x41) && byte_val <= u8(0x5A) { break }
             }
             i += 1
         }
         if i > run_start {
             try t.Push(s[run_start..i])
-            if i >= n {
-                break
-            }
+            if i >= n { break }
         }
         d := Decode(b, i)
         c := d.c
@@ -158,23 +150,29 @@ CaseMapFull(a: &Arena, s: str, upper: bool, locale: CaseLocale): OutOfMemory!str
         }
         if lith {
             if c == u32(0x00CC) {
-                try t.PushChar(Cast[char](u32(0x0069)))
-                try t.PushChar(Cast[char](u32(0x0307)))
-                try t.PushChar(Cast[char](u32(0x0300)))
+                try {
+                    t.PushChar(Cast[char](u32(0x0069)))
+                    t.PushChar(Cast[char](u32(0x0307)))
+                    t.PushChar(Cast[char](u32(0x0300)))
+                }
                 i = next_i
                 continue
             }
             if c == u32(0x00CD) {
-                try t.PushChar(Cast[char](u32(0x0069)))
-                try t.PushChar(Cast[char](u32(0x0307)))
-                try t.PushChar(Cast[char](u32(0x0301)))
+                try {
+                    t.PushChar(Cast[char](u32(0x0069)))
+                    t.PushChar(Cast[char](u32(0x0307)))
+                    t.PushChar(Cast[char](u32(0x0301)))
+                }
                 i = next_i
                 continue
             }
             if c == u32(0x0128) {
-                try t.PushChar(Cast[char](u32(0x0069)))
-                try t.PushChar(Cast[char](u32(0x0307)))
-                try t.PushChar(Cast[char](u32(0x0303)))
+                try {
+                    t.PushChar(Cast[char](u32(0x0069)))
+                    t.PushChar(Cast[char](u32(0x0307)))
+                    t.PushChar(Cast[char](u32(0x0303)))
+                }
                 i = next_i
                 continue
             }
@@ -203,13 +201,9 @@ CaseMapFull(a: &Arena, s: str, upper: bool, locale: CaseLocale): OutOfMemory!str
 }
 
 LookupCaseRule(c: u32): CaseRule {
-    if c > CaseMaxScalar {
-        return Zero()
-    }
+    if c > CaseMaxScalar { return Zero() }
     blk := Cast[int](CasePageIdx[Cast[int](c >> u32(6))])
-    if blk == 0 {
-        return Zero()
-    }
+    if blk == 0 { return Zero() }
     idx := Cast[int](CaseBlocks[blk * 64 + Cast[int](c & u32(63))])
     return CaseRules[idx]
 }
@@ -242,9 +236,7 @@ PrevScalar(b: []u8, pos: int): (c: u32, start: int) {
 
 ScalarCcc(c: u32): int {
     id := NormId(c)
-    if id == 0 {
-        return 0
-    }
+    if id == 0 { return 0 }
     return Cast[int](NormMeta[id]) & 0xFF
 }
 
@@ -263,9 +255,7 @@ IsFinalSigma(b: []u8, pos: int, after: int): bool {
         }
         break
     }
-    if !before_ok {
-        return false
-    }
+    if !before_ok { return false }
     n := b.Len()
     var q := after
     for q < n {
@@ -275,9 +265,7 @@ IsFinalSigma(b: []u8, pos: int, after: int): bool {
             q += d.n
             continue
         }
-        if Has(ch, Property.Cased) {
-            return false
-        }
+        if Has(ch, Property.Cased) { return false }
         break
     }
     return true
@@ -287,13 +275,9 @@ IsAfterSoftDotted(b: []u8, pos: int): bool {
     var p := pos
     for p > 0 {
         prev := PrevScalar(b, p)
-        if Has(Cast[char](prev.c), Property.SoftDotted) {
-            return true
-        }
+        if Has(Cast[char](prev.c), Property.SoftDotted) { return true }
         ccc := ScalarCcc(prev.c)
-        if ccc == 0 || ccc == 230 {
-            return false
-        }
+        if ccc == 0 || ccc == 230 { return false }
         p = prev.start
     }
     return false
@@ -305,12 +289,8 @@ IsMoreAbove(b: []u8, after: int): bool {
     for q < n {
         d := Decode(b, q)
         ccc := ScalarCcc(d.c)
-        if ccc == 230 {
-            return true
-        }
-        if ccc == 0 {
-            return false
-        }
+        if ccc == 230 { return true }
+        if ccc == 0 { return false }
         q += d.n
     }
     return false
@@ -320,13 +300,9 @@ IsAfterI(b: []u8, pos: int): bool {
     var p := pos
     for p > 0 {
         prev := PrevScalar(b, p)
-        if prev.c == u32(0x0049) {
-            return true
-        }
+        if prev.c == u32(0x0049) { return true }
         ccc := ScalarCcc(prev.c)
-        if ccc == 0 || ccc == 230 {
-            return false
-        }
+        if ccc == 0 || ccc == 230 { return false }
         p = prev.start
     }
     return false
@@ -337,13 +313,9 @@ IsNotBeforeDot(b: []u8, after: int): bool {
     var q := after
     for q < n {
         d := Decode(b, q)
-        if d.c == u32(0x0307) {
-            return false
-        }
+        if d.c == u32(0x0307) { return false }
         ccc := ScalarCcc(d.c)
-        if ccc == 0 || ccc == 230 {
-            return true
-        }
+        if ccc == 0 || ccc == 230 { return true }
         q += d.n
     }
     return true

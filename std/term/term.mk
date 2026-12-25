@@ -169,9 +169,7 @@ export Term.Raw(mut self, io: Io): Error!void {
     // The program asks for raw mode: a cut ReadSecret no longer owes the
     // mode before it.
     self.secret_raw = false
-    if self.is_raw {
-        return
-    }
+    if self.is_raw { return }
     try self.SetMode(io, core.IoTermRaw)
     self.is_raw = true
     // After the mode is set, never before: a continue in between misses
@@ -204,9 +202,7 @@ Term.SetMode(mut self, io: Io, mode: i64): Error!void {
     first := self.saved_len == 0 && !rt.IsForeign(self.input)
     if first {
         g := try Check(rt.TermMode(io, self.input, self.out, core.IoTermGet, &empty, mut old))
-        if g <= 0 || g > 64 {
-            fail Device(code: 0)
-        }
+        if g <= 0 || g > 64 { fail Device(code: 0) }
         self.saved = old
         self.saved_len = Trunc[int](g)
         self.Track()
@@ -231,9 +227,7 @@ Term.SetMode(mut self, io: Io, mode: i64): Error!void {
             mut back,
         )
     }
-    if n <= 0 || n > 64 {
-        fail Device(code: 0)
-    }
+    if n <= 0 || n > 64 { fail Device(code: 0) }
     if self.saved_len == 0 {
         self.saved = old
         self.saved_len = Trunc[int](n)
@@ -314,9 +308,7 @@ export Term.Restore(mut self, io: Io): Error!void {
 // on, for Close and the runtime. O(1); allocates nothing.
 Term.MouseOffNow(mut self, io: Io): core.IoResult {
     r := WriteAll(io, self.out, MouseOff.AsBytes())
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     self.mouse = false
     self.mouse_at = 0
     if self.reg >= 0 {
@@ -332,9 +324,7 @@ Term.MouseOffNow(mut self, io: Io): core.IoResult {
 // RestoreMode puts back the saved mode, if any (Restore without its mouse
 // half: ReadSecret's end and Close, which turned capture off already).
 Term.RestoreMode(mut self, io: Io): Error!void {
-    if self.saved_len == 0 {
-        return
-    }
+    if self.saved_len == 0 { return }
     var old: [64]u8 = [0; 64]
     // The raw flag off first, whatever is_raw says (Fill's set again may
     // have failed with the flag still on): once TermSetRaw returns, no
@@ -422,9 +412,7 @@ WriteAll(io: Io, h: uint, b: []u8): core.IoResult {
     var off := 0
     for off < b.Len() {
         r := core.IoWrite(io, h, b[off..], -1)
-        if r.err != core.SysErr.None {
-            return core.IoResult(value: i64(off), err: r.err, os: r.os)
-        }
+        if r.err != core.SysErr.None { return core.IoResult(value: i64(off), err: r.err, os: r.os) }
         if r.value <= 0 || r.value > i64(b.Len() - off) {
             return core.IoResult(value: i64(off), err: core.SysErr.Other, os: 0)
         }
@@ -484,9 +472,7 @@ Term.Note(mut self, alt: bool, alt_at: int, mouse: bool, mouse_at: int, kitty: K
     self.alt = alt
     self.alt_at = alt_at
     self.kitty = kitty
-    if alt == was_alt && mouse == was_mouse && !kitty_moved {
-        return
-    }
+    if alt == was_alt && mouse == was_mouse && !kitty_moved { return }
     // Changed in place while the record is still needed (false: an exit
     // path holds it, the process is ending); made or dropped otherwise.
     if self.reg >= 0 && (self.saved_len > 0 || alt || mouse || kitty.main > 0) {
@@ -525,9 +511,7 @@ DecSets(pattern: []u8, at: int, b: []u8): bool {
     var m := at
     for c in b {
         if m == last {
-            if c == b'h' {
-                return true
-            }
+            if c == b'h' { return true }
             m = 0
         }
         if c == pattern[m] {

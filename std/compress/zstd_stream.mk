@@ -55,9 +55,7 @@ export ZstdEncoder.New(a: &Arena, level: int): OutOfMemory!ZstdEncoder from a {
 }
 
 ZEncWriteHeader(s: mut ZEncState, w: mut Writer): WriteError!void {
-    if s.started {
-        return
-    }
+    if s.started { return }
     var hdr: [6]u8 = [0; 6]
     PutLe32(mut hdr, 0, ZEncMagic)
     hdr[4] = ZFhdChecksum
@@ -70,9 +68,7 @@ ZEncWriteHeader(s: mut ZEncState, w: mut Writer): WriteError!void {
 }
 
 ZEncSlide(s: mut ZEncState, hist: mut []u8, head: mut []u32, chain: mut []u32) {
-    if s.hn <= ZEncWin {
-        return
-    }
+    if s.hn <= ZEncWin { return }
     shift := s.hn - ZEncWin
     MoveDown(hist, shift, ZEncWin)
     s.hn = ZEncWin
@@ -103,9 +99,7 @@ ZEncSlide(s: mut ZEncState, hist: mut []u8, head: mut []u32, chain: mut []u32) {
 /// on every subsequent Write, Flush or Finish.
 export ZstdEncoder.Write(mut self, w: mut Writer, data: []u8): WriteError!void {
     s := mut self.s[0]
-    if s.failed {
-        fail WriteError
-    }
+    if s.failed { fail WriteError }
     ZxUpdate(mut s.xx, data)
     var p := 0
     for p < data.Len() {
@@ -133,9 +127,7 @@ export ZstdEncoder.Write(mut self, w: mut Writer, data: []u8): WriteError!void {
 /// reader can decode everything written so far.
 export ZstdEncoder.Flush(mut self, w: mut Writer): WriteError!void {
     s := mut self.s[0]
-    if s.failed {
-        fail WriteError
-    }
+    if s.failed { fail WriteError }
     try ZEncWriteHeader(s, w)
     if s.done < s.hn {
         n := ZEmitBlockBase(self.hist[..], s.done, s.hn, 0, s.level, false, s.tbase, mut s.rep, mut self.head[..], mut self.chain[..],
@@ -158,9 +150,7 @@ export ZstdEncoder.Flush(mut self, w: mut Writer): WriteError!void {
 /// to Abandon.
 export ZstdEncoder.Finish(self, w: mut Writer): WriteError!void {
     s := mut self.s[0]
-    if s.failed {
-        fail WriteError
-    }
+    if s.failed { fail WriteError }
     try ZEncWriteHeader(s, w)
     n := ZEmitBlockBase(self.hist[..], s.done, s.hn, 0, s.level, true, s.tbase, mut s.rep, mut self.head[..], mut self.chain[..],
         mut self.lit_buf[..], mut self.scratch[..], mut self.seqs[..], mut self.out[..], 0)
@@ -178,9 +168,7 @@ export ZstdEncoder.Finish(self, w: mut Writer): WriteError!void {
 /// advancing the table base to avoid zero-filling match tables.
 export ZstdEncoder.FinishReuse(mut self, w: mut Writer): WriteError!void {
     s := mut self.s[0]
-    if s.failed {
-        fail WriteError
-    }
+    if s.failed { fail WriteError }
     try ZEncWriteHeader(s, w)
     n := ZEmitBlockBase(self.hist[..], s.done, s.hn, 0, s.level, true, s.tbase, mut s.rep, mut self.head[..], mut self.chain[..],
         mut self.lit_buf[..], mut self.scratch[..], mut self.seqs[..], mut self.out[..], 0)

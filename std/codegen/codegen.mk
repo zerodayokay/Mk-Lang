@@ -91,9 +91,7 @@ export IsKeyword(w: str): bool {
         "break", "continue", "defer", "onerr", "fail", "try", "scope", "go", "unsafe", "mut", "fn", "is",
         "requires", "ensures", "invariant", "asm", "become",
         "from", "into", "ends", "fuel", "packed", "self", "result", "fields"] {
-        if k == w {
-            return true
-        }
+        if k == w { return true }
     }
     return false
 }
@@ -105,9 +103,7 @@ export IsKeyword(w: str): bool {
 export SafeIdent(a: &Arena, name: str): OutOfMemory!str from a {
     b := name.AsBytes()
     n := b.Len()
-    if n == 0 {
-        return try a.Dup("__")
-    }
+    if n == 0 { return try a.Dup("__") }
     var t := Text.New(a)
     if b[0] >= 48 && b[0] <= 57 {
         try t.Push("_")
@@ -126,9 +122,7 @@ export SafeIdent(a: &Arena, name: str): OutOfMemory!str from a {
         try t.Push(name[run..n])
     }
     s := t.Str()
-    if s == "_" {
-        return try a.Dup("__")
-    }
+    if s == "_" { return try a.Dup("__") }
     if IsKeyword(s) {
         try t.Push("_")
     }
@@ -143,9 +137,7 @@ export Directive(doc: str, key: str): ?str from doc {
     kb := key.AsBytes()
     dn := db.Len()
     kn := kb.Len()
-    if kn == 0 {
-        return none
-    }
+    if kn == 0 { return none }
     var pos := 0
     for pos < dn {
         var end := pos
@@ -188,9 +180,7 @@ IsSpace(c: u8): bool {
 
 BytesEqualAt(hay: []u8, off: int, needle: []u8): bool {
     for i in 0..needle.Len() {
-        if hay[off + i] != needle[i] {
-            return false
-        }
+        if hay[off + i] != needle[i] { return false }
     }
     return true
 }

@@ -85,9 +85,7 @@ PngForm.Pixels(&self): Pixels {
     if self.color_type == GrayAlphaType || self.color_type == RgbaType || self.holes.Len() > 0 {
         return if is_wide { Pixels.Rgba16 } else { Pixels.Rgba8 }
     }
-    if self.color_type == GrayType {
-        return if is_wide { Pixels.Gray16 } else { Pixels.Gray8 }
-    }
+    if self.color_type == GrayType { return if is_wide { Pixels.Gray16 } else { Pixels.Gray8 } }
     return if is_wide { Pixels.Rgb16 } else { Pixels.Rgb8 }
 }
 
@@ -106,21 +104,13 @@ PngForm.RowBytes(&self, columns: int): int {
 // packed row is never longer than its pixels, and all passes together have
 // fewer than 2 * height + 8 rows, so PackedBytes fits an int as well.
 PngForm.PixelBytes(&self, limits: &DecodeLimits): Error!int {
-    if limits.max_width <= 0 || limits.max_height <= 0 || limits.max_bytes <= 0 {
-        fail TooLarge
-    }
-    if self.width > limits.max_width || self.height > limits.max_height {
-        fail TooLarge
-    }
+    if limits.max_width <= 0 || limits.max_height <= 0 || limits.max_bytes <= 0 { fail TooLarge }
+    if self.width > limits.max_width || self.height > limits.max_height { fail TooLarge }
     row := Cast[i64](self.width) * Cast[i64](BytesPerPixel(self.Pixels()))
     max_i64: i64 = 9223372036854775807
-    if Cast[i64](self.height) > Cast[i64](limits.max_bytes) / row {
-        fail TooLarge
-    }
+    if Cast[i64](self.height) > Cast[i64](limits.max_bytes) / row { fail TooLarge }
     total := row * Cast[i64](self.height)
-    if total > max_i64 - 2 * Cast[i64](self.height) - 8 {
-        fail TooLarge
-    }
+    if total > max_i64 - 2 * Cast[i64](self.height) - 8 { fail TooLarge }
     return int(total)
 }
 
@@ -141,13 +131,9 @@ PngForm.CheckFilters(&self, raw: []u8): Error!void {
     var at := 0
     for pass in self.Passes() {
         columns := pass.Columns(self.width)
-        if columns == 0 {
-            continue
-        }
+        if columns == 0 { continue }
         for _ in 0..pass.Rows(self.height) {
-            if raw[at] > 4 {
-                fail Invalid(why: Why.BadFilter)
-            }
+            if raw[at] > 4 { fail Invalid(why: Why.BadFilter) }
             at += 1 + self.RowBytes(columns)
         }
     }
@@ -160,9 +146,7 @@ PngForm.Unfilter(&self, raw: []u8, rows: mut []u8) {
     var to := 0
     for pass in self.Passes() {
         columns := pass.Columns(self.width)
-        if columns == 0 {
-            continue
-        }
+        if columns == 0 { continue }
         count := pass.Rows(self.height)
         row_bytes := self.RowBytes(columns)
         UnfilterScanlines(
@@ -179,12 +163,8 @@ PngForm.Unfilter(&self, raw: []u8, rows: mut []u8) {
 
 // SampleAt returns sample i of a packed row. The first one has the highest bits.
 SampleAt(row: []u8, i: int, depth: int): int {
-    if depth == 8 {
-        return int(row[i])
-    }
-    if depth == 16 {
-        return (int(row[i * 2]) << 8) | int(row[i * 2 + 1])
-    }
+    if depth == 8 { return int(row[i]) }
+    if depth == 16 { return (int(row[i * 2]) << 8) | int(row[i * 2 + 1]) }
     bit := i * depth
     shift := 8 - depth - bit % 8
     return (int(row[bit / 8]) >> Trunc[u32](shift)) & ((1 << Trunc[u32](depth)) - 1)
@@ -193,15 +173,11 @@ SampleAt(row: []u8, i: int, depth: int): int {
 // CheckPlaces fails when a pixel names a color beyond the end of the palette.
 PngForm.CheckPlaces(&self, rows: []u8): Error!void {
     colors := self.palette.Len() / 3
-    if self.color_type != PaletteType || colors == 1 << Trunc[u32](self.depth) {
-        return
-    }
+    if self.color_type != PaletteType || colors == 1 << Trunc[u32](self.depth) { return }
     var from := 0
     for pass in self.Passes() {
         columns := pass.Columns(self.width)
-        if columns == 0 {
-            continue
-        }
+        if columns == 0 { continue }
         row_bytes := self.RowBytes(columns)
         for _ in 0..pass.Rows(self.height) {
             for x in 0..columns {
@@ -221,9 +197,7 @@ PngForm.Expand(&self, rows: []u8, out: mut []u8) {
     var from := 0
     for pass in self.Passes() {
         columns := pass.Columns(self.width)
-        if columns == 0 {
-            continue
-        }
+        if columns == 0 { continue }
         row_bytes := self.RowBytes(columns)
         for y in 0..pass.Rows(self.height) {
             row := rows[from..from + row_bytes]

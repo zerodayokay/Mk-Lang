@@ -115,25 +115,15 @@ FixedLen(t: &Tree, id: int): int {
     nd := t.nodes[id]
     if nd.kind == KLit {
         c := Cast[u32](nd.a)
-        if c >= 0xD800 && c <= 0xDFFF {
-            return -1
-        }
+        if c >= 0xD800 && c <= 0xDFFF { return -1 }
         return Encode(c).n
     }
-    if nd.kind == KCap {
-        return FixedLen(t, nd.a)
-    }
-    if nd.kind == KAssert {
-        return 0
-    }
+    if nd.kind == KCap { return FixedLen(t, nd.a) }
+    if nd.kind == KAssert { return 0 }
     if nd.kind == KClass {
-        if nd.b <= 0 {
-            return -1
-        }
+        if nd.b <= 0 { return -1 }
         for k in nd.a..nd.a + nd.b {
-            if t.ranges[k].hi >= 0x80 {
-                return -1
-            }
+            if t.ranges[k].hi >= 0x80 { return -1 }
         }
         return 1
     }
@@ -141,33 +131,23 @@ FixedLen(t: &Tree, id: int): int {
         var total := 0
         for k in nd.a..nd.a + nd.b {
             l := FixedLen(t, t.kids[k])
-            if l < 0 || total + l > 1024 {
-                return -1
-            }
+            if l < 0 || total + l > 1024 { return -1 }
             total += l
         }
         return total
     }
     if nd.kind == KAlt {
-        if nd.b <= 0 {
-            return -1
-        }
+        if nd.b <= 0 { return -1 }
         first := FixedLen(t, t.kids[nd.a])
-        if first < 0 {
-            return -1
-        }
+        if first < 0 { return -1 }
         for k in nd.a + 1..nd.a + nd.b {
-            if FixedLen(t, t.kids[k]) != first {
-                return -1
-            }
+            if FixedLen(t, t.kids[k]) != first { return -1 }
         }
         return first
     }
     if nd.kind == KRep && nd.b == nd.c && nd.b >= 0 && nd.b <= 1024 {
         l := FixedLen(t, nd.a)
-        if l < 0 || l * nd.b > 1024 {
-            return -1
-        }
+        if l < 0 || l * nd.b > 1024 { return -1 }
         return l * nd.b
     }
     return -1
@@ -241,23 +221,17 @@ PrefixOf(t: &Tree, i: int, buf: mut List[u8]): OutOfMemory!bool {
     nd := t.nodes[i]
     if nd.kind == KLit {
         c := Cast[u32](nd.a)
-        if c >= 0xD800 && c <= 0xDFFF {
-            return false
-        }
+        if c >= 0xD800 && c <= 0xDFFF { return false }
         e := Encode(c)
         for k in 0..e.n {
             try buf.Push(e.b[k])
         }
         return true
     }
-    if nd.kind == KCap {
-        return try PrefixOf(t, nd.a, buf)
-    }
+    if nd.kind == KCap { return try PrefixOf(t, nd.a, buf) }
     if nd.kind == KCat {
         for k in nd.a..nd.a + nd.b {
-            if !try PrefixOf(t, t.kids[k], buf) {
-                return false
-            }
+            if !try PrefixOf(t, t.kids[k], buf) { return false }
         }
         return true
     }
@@ -269,35 +243,23 @@ PrefixOf(t: &Tree, i: int, buf: mut List[u8]): OutOfMemory!bool {
 ExtractAlt(t: &Tree): PreAlt {
     var nodes: [4]int = [0; 4]
     var nb := 0
-    if !ExpandBranches(t, t.root, mut nodes, mut nb) || nb == 0 {
-        return EmptyPreAlt()
-    }
+    if !ExpandBranches(t, t.root, mut nodes, mut nb) || nb == 0 { return EmptyPreAlt() }
     var alt := EmptyPreAlt()
     var out := 0
     for k in 0..nb {
-        if !ExtractBranch(t, nodes[k], mut alt.br, mut out) {
-            return EmptyPreAlt()
-        }
+        if !ExtractBranch(t, nodes[k], mut alt.br, mut out) { return EmptyPreAlt() }
     }
-    if out == 0 {
-        return EmptyPreAlt()
-    }
+    if out == 0 { return EmptyPreAlt() }
     var max_off: u8 = 0
     var all_one := true
     var any_fold := false
     for k in 0..out {
         br := alt.br[k]
-        if br.len == 0 {
-            return EmptyPreAlt()
-        }
+        if br.len == 0 { return EmptyPreAlt() }
         if br.len == 1 {
             c0 := br.c[0]
-            if c0.fold == 0 && ByteRank(c0.want) > 160 {
-                return EmptyPreAlt()
-            }
-            if c0.fold != 0 && ByteRank(c0.want) > 225 {
-                return EmptyPreAlt()
-            }
+            if c0.fold == 0 && ByteRank(c0.want) > 160 { return EmptyPreAlt() }
+            if c0.fold != 0 && ByteRank(c0.want) > 225 { return EmptyPreAlt() }
         }
         if br.len != 1 || br.c[0].off != 0 || br.c[0].fold != 0 {
             all_one = false
@@ -332,20 +294,14 @@ ExtractAlt(t: &Tree): PreAlt {
 
 ExpandBranches(t: &Tree, id: int, out: mut [4]int, n: mut int): bool {
     nd := t.nodes[id]
-    if nd.kind == KCap {
-        return ExpandBranches(t, nd.a, out, n)
-    }
+    if nd.kind == KCap { return ExpandBranches(t, nd.a, out, n) }
     if nd.kind == KAlt {
         for k in nd.a..nd.a + nd.b {
-            if !ExpandBranches(t, t.kids[k], out, n) {
-                return false
-            }
+            if !ExpandBranches(t, t.kids[k], out, n) { return false }
         }
         return true
     }
-    if *n >= 4 {
-        return false
-    }
+    if *n >= 4 { return false }
     out[*n] = id
     *n += 1
     return true
@@ -364,46 +320,34 @@ ExtractBranch(t: &Tree, raw_id: int, brs: mut [4]PreBranch, out: mut int): bool 
     if nd.kind == KCat && nd.b >= 2 {
         first := t.nodes[UnwrapCap(t, t.kids[nd.a])]
         if first.kind == KRep && first.b == 0 && first.c == 1 {
-            if *out + 2 > 4 {
-                return false
-            }
+            if *out + 2 > 4 { return false }
             var list0: [16]PreCheck = Zero()
             var n0 := 0
             var off0 := 0
             for k in nd.a + 1..nd.a + nd.b {
-                if !CollectChecks(t, t.kids[k], mut off0, mut list0, mut n0) {
-                    break
-                }
+                if !CollectChecks(t, t.kids[k], mut off0, mut list0, mut n0) { break }
             }
             var list1: [16]PreCheck = Zero()
             var n1 := 0
             var off1 := 0
             if CollectChecks(t, first.a, mut off1, mut list1, mut n1) {
                 for k in nd.a + 1..nd.a + nd.b {
-                    if !CollectChecks(t, t.kids[k], mut off1, mut list1, mut n1) {
-                        break
-                    }
+                    if !CollectChecks(t, t.kids[k], mut off1, mut list1, mut n1) { break }
                 }
             }
-            if n0 == 0 || n1 == 0 {
-                return false
-            }
+            if n0 == 0 || n1 == 0 { return false }
             brs[*out] = PickChecks(&list0, n0)
             brs[*out + 1] = PickChecks(&list1, n1)
             *out += 2
             return true
         }
     }
-    if *out >= 4 {
-        return false
-    }
+    if *out >= 4 { return false }
     var list: [16]PreCheck = Zero()
     var n := 0
     var off := 0
     _ = CollectChecks(t, id, mut off, mut list, mut n)
-    if n == 0 {
-        return false
-    }
+    if n == 0 { return false }
     brs[*out] = PickChecks(&list, n)
     *out += 1
     return true
@@ -413,9 +357,7 @@ CollectChecks(t: &Tree, id: int, off: mut int, list: mut [16]PreCheck, n: mut in
     nd := t.nodes[id]
     if nd.kind == KLit {
         c := Cast[u32](nd.a)
-        if c >= 0xD800 && c <= 0xDFFF {
-            return false
-        }
+        if c >= 0xD800 && c <= 0xDFFF { return false }
         e := Encode(c)
         for k in 0..e.n {
             if *off < 256 && *n < 16 {
@@ -426,16 +368,10 @@ CollectChecks(t: &Tree, id: int, off: mut int, list: mut [16]PreCheck, n: mut in
         }
         return true
     }
-    if nd.kind == KCap {
-        return CollectChecks(t, nd.a, off, list, n)
-    }
-    if nd.kind == KAssert {
-        return true
-    }
+    if nd.kind == KCap { return CollectChecks(t, nd.a, off, list, n) }
+    if nd.kind == KAssert { return true }
     if nd.kind == KClass {
-        if nd.b <= 0 {
-            return false
-        }
+        if nd.b <= 0 { return false }
         r0 := t.ranges[nd.a]
         if nd.b == 1 && r0.lo == r0.hi && r0.lo < 0x80 {
             if *off < 256 && *n < 16 {
@@ -457,18 +393,14 @@ CollectChecks(t: &Tree, id: int, off: mut int, list: mut [16]PreCheck, n: mut in
             }
         }
         for k in nd.a..nd.a + nd.b {
-            if t.ranges[k].hi >= 0x80 {
-                return false
-            }
+            if t.ranges[k].hi >= 0x80 { return false }
         }
         *off += 1
         return true
     }
     if nd.kind == KCat {
         for k in nd.a..nd.a + nd.b {
-            if !CollectChecks(t, t.kids[k], off, list, n) {
-                return false
-            }
+            if !CollectChecks(t, t.kids[k], off, list, n) { return false }
         }
         return true
     }
@@ -514,9 +446,7 @@ Regex.Next(&self, s: str, pos: int): ?Hit {
     if self.dfa.ok {
         if self.rdfa.ok || self.fixed_len > 0 {
             e := Scan(&self.dfa, s, pos, false, self.prefix, self.pair, self.alt)
-            if e < 0 {
-                return none
-            }
+            if e < 0 { return none }
             lo := if self.fixed_len > 0 { e - self.fixed_len } else { ScanRev(
                 &self.rdfa,
                 b,
@@ -525,9 +455,7 @@ Regex.Next(&self, s: str, pos: int): ?Hit {
             ) }
             return some(Hit(lo, hi: e, g0: -1, g1: -1))
         }
-        if Scan(&self.dfa, s, pos, true, self.prefix, self.pair, self.alt) < 0 {
-            return none
-        }
+        if Scan(&self.dfa, s, pos, true, self.prefix, self.pair, self.alt) < 0 { return none }
     }
     return Pike(self, b, pos, false, 0, false)
 }
@@ -535,24 +463,16 @@ Regex.Next(&self, s: str, pos: int): ?Hit {
 // Anchored: every match of node i starts at text begin.
 Anchored(t: &Tree, i: int): bool {
     nd := t.nodes[i]
-    if nd.kind == KAssert {
-        return Cast[u8](nd.a) == ABeginText
-    }
-    if nd.kind == KCat {
-        return nd.b > 0 && Anchored(t, t.kids[nd.a])
-    }
-    if nd.kind == KCap {
-        return Anchored(t, nd.a)
-    }
+    if nd.kind == KAssert { return Cast[u8](nd.a) == ABeginText }
+    if nd.kind == KCat { return nd.b > 0 && Anchored(t, t.kids[nd.a]) }
+    if nd.kind == KCap { return Anchored(t, nd.a) }
     return false
 }
 
 /// Reports whether some substring of s matches. O(n) with the DFAs, O(n x
 /// program) with the Pike VM; allocates nothing.
 export Regex.IsMatch(&self, s: str): bool {
-    if self.dfa.ok {
-        return Scan(&self.dfa, s, 0, true, self.prefix, self.pair, self.alt) >= 0
-    }
+    if self.dfa.ok { return Scan(&self.dfa, s, 0, true, self.prefix, self.pair, self.alt) >= 0 }
     return Pike(self, s.AsBytes(), 0, false, 0, true).IsSome()
 }
 
@@ -601,28 +521,18 @@ Regex.Span(&self, b: []u8, m: Match, i: int): ?Match {
     if m.lo < 0 || m.lo > m.hi || m.hi > b.Len() || !Boundary(b, m.lo) || !Boundary(b, m.hi) {
         return none
     }
-    if i == 0 {
-        return some(m)
-    }
-    if i < 0 || i > self.groups {
-        return none
-    }
+    if i == 0 { return some(m) }
+    if i < 0 || i > self.groups { return none }
     // The backtracker on the match's bytes alone (backtrack.mk), else the
     // Pike VM, which may read on to the end of b.
     bt := Back(self, b, m.lo, m.hi, i)
-    if bt.state == BtNone {
-        return none
-    }
+    if bt.state == BtNone { return none }
     if bt.state == BtFound {
-        if bt.hi != m.hi || bt.g0 < 0 || bt.g1 < 0 {
-            return none
-        }
+        if bt.hi != m.hi || bt.g0 < 0 || bt.g1 < 0 { return none }
         return some(Match(lo: bt.g0, hi: bt.g1))
     }
     h := Pike(self, b, m.lo, true, i, false) else return none
-    if h.hi != m.hi || h.g0 < 0 || h.g1 < 0 {
-        return none
-    }
+    if h.hi != m.hi || h.g0 < 0 || h.g1 < 0 { return none }
     return some(Match(lo: h.g0, hi: h.g1))
 }
 
@@ -632,23 +542,15 @@ Boundary(b: []u8, i: int): bool {
 
 // NextScalar is the offset after the scalar at i, or n + 1 at the end.
 NextScalar(b: []u8, i: int): int {
-    if i >= b.Len() {
-        return b.Len() + 1
-    }
+    if i >= b.Len() { return b.Len() + 1 }
     return i + Width(b[i])
 }
 
 // Width is the length of the UTF-8 sequence that lead byte c starts.
 Width(c: u8): int {
-    if c < 0x80 {
-        return 1
-    }
-    if c < 0xE0 {
-        return 2
-    }
-    if c < 0xF0 {
-        return 3
-    }
+    if c < 0x80 { return 1 }
+    if c < 0xE0 { return 2 }
+    if c < 0xF0 { return 3 }
     return 4
 }
 
@@ -739,9 +641,7 @@ HasRef(w: []u8): bool {
             i += 1
             continue
         }
-        if Extract(w, i).ok {
-            return true
-        }
+        if Extract(w, i).ok { return true }
     }
     return false
 }
@@ -749,9 +649,7 @@ HasRef(w: []u8): bool {
 // Ref is group k's span in match m of b: from caps when ok (one pass made
 // them all), else from a pass of its own.
 Regex.Ref(&self, b: []u8, m: Match, k: int, caps: &Caps, ok: bool): ?Match {
-    if ok {
-        return caps.Got(k)
-    }
+    if ok { return caps.Got(k) }
     return self.Span(b, m, k)
 }
 
@@ -814,13 +712,9 @@ Regex.Expand(
 // other scalar by binary search of the L and Nd tables.
 NameScalar(w: []u8, j: int): int {
     c := w[j]
-    if c < 0x80 {
-        return if Word(c) { 1 } else { 0 }
-    }
+    if c < 0x80 { return if Word(c) { 1 } else { 0 } }
     d := Decode(w, j)
-    if InUcd(UcdLetter, d.c) || InUcd(UcdDigit, d.c) {
-        return d.n
-    }
+    if InUcd(UcdLetter, d.c) || InUcd(UcdDigit, d.c) { return d.n }
     return 0
 }
 
@@ -835,19 +729,13 @@ Extract(w: []u8, i: int): (ok: bool, lo: int, hi: int, num: int, rest: int) {
     lo := j
     for j < w.Len() {
         n := NameScalar(w, j)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         j += n
     }
-    if j == lo {
-        return no
-    }
+    if j == lo { return no }
     hi := j
     if brace {
-        if j >= w.Len() || w[j] != b'}' {
-            return no
-        }
+        if j >= w.Len() || w[j] != b'}' { return no }
         j += 1
     }
     var num := 0

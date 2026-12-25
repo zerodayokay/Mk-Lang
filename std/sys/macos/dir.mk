@@ -73,13 +73,9 @@ FsPut(p: *u8, off: int, v: u64) {
 /// buffer).
 export MakeDir(p: str): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "c is NUL-terminated" {
-        if mkdir(raw.Data(&c), 0o777) != 0 {
-            return Fail(Errno())
-        }
+        if mkdir(raw.Data(&c), 0o777) != 0 { return Fail(Errno()) }
     }
     return Ok(0)
 }
@@ -140,13 +136,9 @@ FsDtypeInto(t: u8, io: mut core.IoStat) {
 /// buffer).
 export StatPath(p: str, st: mut core.IoStat): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     var sb: [18]u64 = [0; 18]
-    if PathStat(&c, false, mut sb) != 0 {
-        return Fail(Errno())
-    }
+    if PathStat(&c, false, mut sb) != 0 { return Fail(Errno()) }
     FsStatInto(&sb, st)
     return Ok(0)
 }
@@ -157,9 +149,7 @@ export StatPath(p: str, st: mut core.IoStat): OsResult {
 /// buffer; rt allocates the stream's block).
 export DirOpen(p: str): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     return OpenPath(&c, ORdOnly | ODirectory | OCloExec, 0)
 }
 
@@ -169,9 +159,7 @@ export DirOpen(p: str): OsResult {
 // entry whose d_type is DT_UNKNOWN (a file system without d_type). An
 // empty block (none was made) is left alone. O(1); allocates nothing.
 DirKindOnly(block: mut []u8) {
-    if block.Len() < DirBlockBytes {
-        return
-    }
+    if block.Len() < DirBlockBytes { return }
     unsafe "block holds DirBlockBytes bytes" {
         FsPut(raw.DataMut(block), 24, 1)
     }
@@ -206,18 +194,12 @@ DirKindOnly(block: mut []u8) {
 /// entry (per new DT_UNKNOWN entry for kinds alone); libSystem allocates
 /// the DIR and frees it before the call returns; std allocates nothing.
 export DirFill(h: uint, block: mut []u8): OsResult {
-    if block.Len() < DirBlockBytes {
-        return FailWith(core.SysErr.Other)
-    }
+    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
     unsafe "block holds DirBlockBytes bytes: the head and the records DirFill writes" {
         b := raw.DataMut(block)
         state := FsGet(b, 16)
-        if state == 2 {
-            return Ok(0)
-        }
-        if FsGet(b, 0) < FsGet(b, 8) {
-            return Ok(1)
-        }
+        if state == 2 { return Ok(0) }
+        if FsGet(b, 0) < FsGet(b, 8) { return Ok(1) }
         if state == 1 {
             FsPut(b, 16, 2)
             return Ok(0)
@@ -227,9 +209,7 @@ export DirFill(h: uint, block: mut []u8): OsResult {
         // A duplicate rewound to the start, never openat(h, "."), which a
         // directory that can be read but not searched refuses (EACCES).
         fd := fcntl(Trunc[i32](h), PxFDupFdCloExec, 0)
-        if fd < 0 {
-            return Fail(Errno())
-        }
+        if fd < 0 { return Fail(Errno()) }
         if lseek(fd, 0, 0) < 0 {
             e := Errno()
             _ = lc.CloseFd(fd)
@@ -335,19 +315,13 @@ export DirFill(h: uint, block: mut []u8): OsResult {
 /// needs; the entry stays next. name and st are written only for an entry.
 /// O(len) of the name; allocates nothing.
 export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
-    if block.Len() < DirBlockBytes {
-        return FailWith(core.SysErr.Other)
-    }
+    if block.Len() < DirBlockBytes { return FailWith(core.SysErr.Other) }
     unsafe "block holds DirBlockBytes bytes, laid out by DirFill" {
         b := raw.DataMut(block)
-        if FsGet(b, 16) == 2 {
-            return Ok(0)
-        }
+        if FsGet(b, 16) == 2 { return Ok(0) }
         pos := Trunc[int](FsGet(b, 0))
         fill := Trunc[int](FsGet(b, 8))
-        if pos >= fill {
-            return Ok(-1)
-        }
+        if pos >= fill { return Ok(-1) }
         rec := raw.Offset(b, FsDirHead + pos)
         w := FsGet(rec, 0)
         reclen := Trunc[int](w & 0xFFFF_FFFF)
@@ -358,9 +332,7 @@ export DirNext(block: mut []u8, name: mut []u8, st: mut core.IoStat): OsResult {
             FsPut(b, 0, Cast[u64](fill))
             return FailWith(core.SysErr.Other)
         }
-        if n > name.Len() {
-            return OsResult(value: i64(n), err: core.SysErr.NoSpace, os: 0)
-        }
+        if n > name.Len() { return OsResult(value: i64(n), err: core.SysErr.NoSpace, os: 0) }
         raw.Copy(raw.DataMut(name), raw.Offset(rec, FsRecHead), n)
         st.kind = Trunc[u32](FsGet(rec, 8))
         st.size = Trunc[i64](FsGet(rec, 16))
@@ -378,8 +350,6 @@ FsNanos(sec: i64, ns: i64): i64 {
     if sec >= 9_223_372_036 {
         return if sec == 9_223_372_036 && ns <= 854_775_807 { sec * 1_000_000_000 + ns } else { 0x7FFF_FFFF_FFFF_FFFF }
     }
-    if sec < -9_223_372_036 {
-        return -0x7FFF_FFFF_FFFF_FFFF - 1
-    }
+    if sec < -9_223_372_036 { return -0x7FFF_FFFF_FFFF_FFFF - 1 }
     return sec * 1_000_000_000 + ns
 }

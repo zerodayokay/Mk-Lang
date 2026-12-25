@@ -200,9 +200,7 @@ ExtChanRecvN(io: Io, c: &OffChan, n: int) {
 }
 
 test "Chan lock taken by Main in no scope from an external stack, against two threads" (env: &System) {
-    if !ExtChanArchOk() {
-        return
-    }
+    if !ExtChanArchOk() { return }
     a := env.heap.Alloc()
     // The threads' rounds never run out: they send until Main closes the
     // channel, so they contend for its lock through all of Main's calls.

@@ -32,16 +32,10 @@ import std.url
 export Dial(h: &Heap, a: &Arena, io: Io, u: &url.Url, o: &Options): Error!Conn from h {
     scheme := u.Scheme()
     wss := scheme == "wss"
-    if !wss && scheme != "ws" {
-        fail net.InvalidAddress
-    }
-    if wss && o.secure.IsNone() {
-        fail http.NoSecureTransport
-    }
+    if !wss && scheme != "ws" { fail net.InvalidAddress }
+    if wss && o.secure.IsNone() { fail http.NoSecureTransport }
     host := u.Hostname()
-    if host.Len() == 0 {
-        fail net.InvalidAddress
-    }
+    if host.Len() == 0 { fail net.InvalidAddress }
     try CheckOptions(o)
     var nonce: [16]u8 = [0; 16]
     try io.Random(mut nonce)
@@ -103,13 +97,9 @@ CheckOptions(o: &Options): Handshake!void {
     }
     for i in 0..o.protocols.Len() {
         p := o.protocols[i]
-        if !IsToken(p.AsBytes()) {
-            fail Handshake(status: 0)
-        }
+        if !IsToken(p.AsBytes()) { fail Handshake(status: 0) }
         for j in 0..i {
-            if o.protocols[j] == p {
-                fail Handshake(status: 0)
-            }
+            if o.protocols[j] == p { fail Handshake(status: 0) }
         }
     }
 }
@@ -132,10 +122,12 @@ RequestHead(a: &Arena, u: &url.Url, host: str, key: []u8, o: &Options): OutOfMem
     if p := u.Port() {
         try t.Push(try a.Fmt(":{p}", (p)))
     }
-    try t.Push("\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ")
-    // The key is base64, so it is ASCII.
-    try t.Push(str.From(key) else { "" })
-    try t.Push("\r\nSec-WebSocket-Version: 13\r\n")
+    try {
+        t.Push("\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ")
+        // The key is base64, so it is ASCII.
+        t.Push(str.From(key) else { "" })
+        t.Push("\r\nSec-WebSocket-Version: 13\r\n")
+    }
     if o.protocols.Len() > 0 {
         try t.Push("Sec-WebSocket-Protocol: ")
         for i in 0..o.protocols.Len() {
@@ -150,10 +142,12 @@ RequestHead(a: &Arena, u: &url.Url, host: str, key: []u8, o: &Options): OutOfMem
         try t.Push(DeflateOfferHeader)
     }
     for f in o.headers {
-        try t.Push(f.name)
-        try t.Push(": ")
-        try t.Push(f.value)
-        try t.Push("\r\n")
+        try {
+            t.Push(f.name)
+            t.Push(": ")
+            t.Push(f.value)
+            t.Push("\r\n")
+        }
     }
     try t.Push("\r\n")
     return t.Done().AsBytes()
@@ -226,13 +220,9 @@ ReadReply(
             return res
         }
         scanned = r.have
-        if r.have == ReadAhead {
-            fail TooLarge
-        }
+        if r.have == ReadAhead { fail TooLarge }
         k := try conn.Read(io, mut r.buf[r.have..])
-        if k == 0 {
-            fail Handshake(status: 0)
-        }
+        if k == 0 { fail Handshake(status: 0) }
         r.have += k
     }
 }

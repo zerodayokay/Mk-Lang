@@ -567,9 +567,7 @@ EmitF32(g: mut Gen): Code {
 // Supported reports whether ty has a CSV field form.
 Supported(ty: Type): bool {
     b := Base(ty)
-    if b.Kind() != TypeKind.Scalar {
-        return false
-    }
+    if b.Kind() != TypeKind.Scalar { return false }
     s := b.Text()
     return s == "str" || s == "bool" || IsNumber(b)
 }
@@ -577,25 +575,19 @@ Supported(ty: Type): bool {
 // Base is U of ?U, else ty itself. A ??U is not supported: Supported sees
 // its ?U base.
 Base(ty: Type): Type {
-    if ty.Kind() == TypeKind.Optional {
-        return ty.Elem()
-    }
+    if ty.Kind() == TypeKind.Optional { return ty.Elem() }
     return ty
 }
 
 // IsNumber reports whether ty is an integer type, f32 or f64.
 IsNumber(ty: Type): bool {
-    if ty.Kind() != TypeKind.Scalar {
-        return false
-    }
+    if ty.Kind() != TypeKind.Scalar { return false }
     s := ty.Text()
     return s == "i8" || s == "i16" || s == "i32" || s == "i64" || s == "int" || s == "u8" || s == "u16" || s == "u32" || s == "u64" || s == "uint" || s == "f32" || s == "f64"
 }
 
 // Bool is the literal true or false.
 Bool(b: bool): Code {
-    if b {
-        return quote { true }
-    }
+    if b { return quote { true } }
     return quote { false }
 }

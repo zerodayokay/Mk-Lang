@@ -51,21 +51,15 @@ SameWhenPlain(p: *u16, units: int, at: int): bool {
             var n := 0
             for from + n < units && raw.Read(raw.Offset(p, from + n)) != Utf16Backslash {
                 // No file system has names of more than 255 units.
-                if n == 255 {
-                    return false
-                }
+                if n == 255 { return false }
                 name[3 + n] = raw.Read(raw.Offset(p, from + n))
                 n += 1
             }
             name[3 + n] = 0
             got := GetFullPathNameW(raw.Data(&name), 264, raw.DataMut(mut read), raw.Null[u8]())
-            if int(got) != 3 + n {
-                return false
-            }
+            if int(got) != 3 + n { return false }
             for i in 0..3 + n {
-                if name[i] != read[i] {
-                    return false
-                }
+                if name[i] != read[i] { return false }
             }
             from += n + 1
         }
@@ -95,12 +89,8 @@ StripFinalPrefix(p: *u16, units: int, out: mut []u8): int {
                     p,
                     6,
                 )) == Utf16UpperC && raw.Read(raw.Offset(p, 7)) == Utf16Backslash {
-                if !SameWhenPlain(p, units, WinUncPrefixUnits) {
-                    return Narrowed(p, units, out)
-                }
-                if out.Len() <= WinUncOutPrefixBytes {
-                    return out.Len()
-                }
+                if !SameWhenPlain(p, units, WinUncPrefixUnits) { return Narrowed(p, units, out) }
+                if out.Len() <= WinUncOutPrefixBytes { return out.Len() }
                 out[0] = b'\\'
                 out[1] = b'\\'
                 rest := Narrowed(
@@ -139,14 +129,10 @@ StripFinalPrefix(p: *u16, units: int, out: mut []u8): int {
 /// InvalidPath for an unrepresentable path; any other error is the OS's.
 /// O(path) system calls; allocates pages only for paths over 1,024 UTF-16 units.
 export RealPath(p: []u8, out: mut []u8): OsResult {
-    if p.Len() == 0 {
-        return FailWith(core.SysErr.NotFound)
-    }
+    if p.Len() == 0 { return FailWith(core.SysErr.NotFound) }
     var small: [WinSmallPathUnits]u16 = [0; WinSmallPathUnits]
     wp := WidePath(PathOf(p), mut small)
-    if wp.err != core.SysErr.None {
-        return FailWith(wp.err)
-    }
+    if wp.err != core.SysErr.None { return FailWith(wp.err) }
     var h: uint = InvalidHandle
     unsafe "kernel32; wp.p is NUL-terminated" {
         h = CreateFileW(
@@ -186,17 +172,13 @@ export HandlePath(h: uint, out: mut []u8): OsResult {
             Trunc[u32](WinSmallPathUnits),
             FinalPathNormalizedDos,
         )
-        if n == 0 {
-            return LastCall()
-        }
+        if n == 0 { return LastCall() }
         if int(n) < WinSmallPathUnits {
             return Ok(i64(StripFinalPrefix(raw.Data(&wbuf), int(n), out)))
         }
         var cap := int(n) + 1
         for _ in 0..WinRealPathMaxTries {
-            if cap > MaxPathUnits {
-                return FailWith(core.SysErr.InvalidPath)
-            }
+            if cap > MaxPathUnits { return FailWith(core.SysErr.InvalidPath) }
             bytes := PageRound(cap * SizeOf[u16]())
             m := Reserve(bytes, WinPageAlign)
             if raw.IsNull(m) || !Commit(m, bytes) {

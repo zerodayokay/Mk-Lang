@@ -54,12 +54,8 @@ SignalCode(s: Signal): u32 {
 /// io cannot watch s at all. One runtime call; allocates nothing.
 export WaitSignal(io: Io, s: Signal): Canceled!void {
     r := core.IoSignal(io, SignalCode(s))
-    if r.err == core.SysErr.None {
-        return
-    }
-    if r.err == core.SysErr.Canceled {
-        fail Canceled
-    }
+    if r.err == core.SysErr.None { return }
+    if r.err == core.SysErr.Canceled { fail Canceled }
     raw.Fail(8, "proc.WaitSignal: the runtime cannot watch this signal")
 }
 
@@ -96,15 +92,9 @@ export WaitSignal(io: Io, s: Signal): Canceled!void {
 export Inherited(a: &Alloc, io: Io, into: mut HeapList[net.Passed]): Error!int {
     var ps: [64]rt.Passed = [Zero[rt.Passed](); 64]
     r := rt.InheritedFds(io, mut ps)
-    if r.err == core.SysErr.Unsupported {
-        fail Unsupported
-    }
-    if r.err == core.SysErr.Other && r.os == 0 {
-        fail OutOfMemory
-    }
-    if r.err != core.SysErr.None {
-        fail Os(code: r.os)
-    }
+    if r.err == core.SysErr.Unsupported { fail Unsupported }
+    if r.err == core.SysErr.Other && r.os == 0 { fail OutOfMemory }
+    if r.err != core.SysErr.None { fail Os(code: r.os) }
     k := Trunc[int](r.os)
     for i in 0..k {
         p := net.Passed.Adopt(ps[i])
@@ -154,9 +144,7 @@ const ExePathMax: int = 4096
 /// units or more); allocates the path in a, and a buffer of 4 KiB on Linux,
 /// 96 KiB on Windows, in a sub-arena of a freed before it returns.
 export Executable(a: &Arena, io: Io): Error!str from a {
-    if !core.IsNative(io) {
-        fail Unsupported
-    }
+    if !core.IsNative(io) { fail Unsupported }
     var x := try a.Sub()
     defer x.Free()
     return try a.Dup(try ExeIn(&x))
@@ -169,8 +157,6 @@ ExeIn(x: &Arena): Error!str from x {
     n := if Target.os == core.Os.Windows { CandBytes } else { ExePathMax }
     buf := try x.Slice[u8](n)
     k := sys.ExePath(mut buf[..])
-    if k <= 0 {
-        fail Os(code: 0)
-    }
+    if k <= 0 { fail Os(code: 0) }
     return str.From(buf[0..k]) else fail Os(code: 0)
 }

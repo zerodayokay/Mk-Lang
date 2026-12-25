@@ -102,9 +102,7 @@ export DomValue.Get(&self, key: str): ?&DomValue {
             var i := ms.Len()
             for i > 0 {
                 i -= 1
-                if ms[i].key == key {
-                    return some(&ms[i].value)
-                }
+                if ms[i].key == key { return some(&ms[i].value) }
             }
             return none
         }

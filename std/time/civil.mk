@@ -68,9 +68,7 @@ IsLeap(y: i64): bool {
 
 // DaysIn is the length of month m (1..12) of year y.
 DaysIn(y: i64, m: int): int {
-    if m == 2 {
-        return if IsLeap(y) { 29 } else { 28 }
-    }
+    if m == 2 { return if IsLeap(y) { 29 } else { 28 } }
     return if m == 4 || m == 6 || m == 9 || m == 11 { 30 } else { 31 }
 }
 

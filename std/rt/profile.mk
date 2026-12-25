@@ -96,9 +96,7 @@ ProfLe(w: mut ProfOut, x: u64, size: int) {
 ProfPath(out: mut []u8): int {
     var exe: [4096]u8 = [0; 4096]
     ne := sys.ExePath(mut exe)
-    if ne <= 0 {
-        return 0
-    }
+    if ne <= 0 { return 0 }
     // The executable's file name: after the last separator, less ".exe".
     var slash := -1
     for i in 0..ne {
@@ -118,9 +116,7 @@ ProfPath(out: mut []u8): int {
         n = sys.GetEnvRaw((*R()).init_sp, "MK_PROFILE_DIR", out)
     }
     if n <= 0 || n > out.Len() {
-        if slash < 0 {
-            return 0
-        }
+        if slash < 0 { return 0 }
         // The directory with its separator, so an executable in the root
         // ("/rts", slash 0) keeps "/" rather than becoming relative.
         for i in 0..slash + 1 {
@@ -168,17 +164,13 @@ SiftVPTarget(a: mut []ProfileVPTarget, root: int, limit: int) {
     var i := root
     for {
         left := 2 * i + 1
-        if left >= limit {
-            break
-        }
+        if left >= limit { break }
         var best := left
         right := left + 1
         if right < limit && a[right].addr > a[left].addr {
             best = right
         }
-        if a[i].addr >= a[best].addr {
-            break
-        }
+        if a[i].addr >= a[best].addr { break }
         tmp := a[i]
         a[i] = a[best]
         a[best] = tmp
@@ -190,9 +182,7 @@ SiftVPTarget(a: mut []ProfileVPTarget, root: int, limit: int) {
 // heapsort so no Heap allocation or recursion is needed.
 SortVPTargets(a: mut []ProfileVPTarget) {
     n := a.Len()
-    if n < 2 {
-        return
-    }
+    if n < 2 { return }
     var i := n / 2 - 1
     for i >= 0 {
         SiftVPTarget(a, i, n)
@@ -210,17 +200,13 @@ SortVPTargets(a: mut []ProfileVPTarget) {
 
 // LookupVPGuid binary-searches sorted targets by entry address.
 LookupVPGuid(sorted: []ProfileVPTarget, addr: u64): VPTargetHit {
-    if addr == 0 {
-        return VPTargetHit(guid: 0, ok: false)
-    }
+    if addr == 0 { return VPTargetHit(guid: 0, ok: false) }
     var lo := 0
     var hi := sorted.Len()
     for lo < hi {
         mid := lo + (hi - lo) / 2
         cur := sorted[mid].addr
-        if cur == addr {
-            return VPTargetHit(guid: sorted[mid].guid, ok: true)
-        }
+        if cur == addr { return VPTargetHit(guid: sorted[mid].guid, ok: true) }
         if cur < addr {
             lo = mid + 1
         } else {
@@ -261,18 +247,14 @@ WriteVPSection(w: mut ProfOut, vp_table: []ProfileVPRecord, vp_recs: u32): bool 
     for i in 0..vp_table.Len() {
         rec := vp_table[i]
         num_sites := VPRecordActiveSites(rec)
-        if num_sites == 0 {
-            continue
-        }
+        if num_sites == 0 { continue }
         ProfLe(w, Trunc[u64](rec.rec_idx), 4)
         ProfLe(w, Trunc[u64](num_sites), 4)
         unsafe "rec.slots holds rec.sites * 5 u64 words" {
             for si in 0..Trunc[int](rec.sites) {
                 base := si * 5
                 tot := raw.Read(raw.Offset(rec.slots, base))
-                if tot == 0 {
-                    continue
-                }
+                if tot == 0 { continue }
                 a0 := raw.Read(raw.Offset(rec.slots, base + 1))
                 c0 := raw.Read(raw.Offset(rec.slots, base + 2))
                 a1 := raw.Read(raw.Offset(rec.slots, base + 3))
@@ -351,9 +333,7 @@ WriteVPSection(w: mut ProfOut, vp_table: []ProfileVPRecord, vp_recs: u32): bool 
 /// Cost: O(table bytes) time, one 1 MiB reservation, no Heap allocation.
 export WriteProfile() {
     table := ProfileTable()
-    if table.Len() == 0 {
-        return
-    }
+    if table.Len() == 0 { return }
     var path: [4096]u8 = [0; 4096]
     np := ProfPath(mut path)
     // The temporary name is the path and ".tmp", in the same buffer.
@@ -401,10 +381,8 @@ export WriteProfile() {
                 vp_recs += 1
             }
         }
-        if vp_recs > 0 {
-            if !WriteVPSection(mut w, vp_table, vp_recs) {
-                w.ok = false
-            }
+        if vp_recs > 0 && !WriteVPSection(mut w, vp_table, vp_recs) {
+            w.ok = false
         }
         ProfFlush(mut w)
         c := sys.Close(w.h)

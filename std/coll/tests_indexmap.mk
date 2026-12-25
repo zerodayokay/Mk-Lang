@@ -18,9 +18,7 @@ ImOrder(it: IndexMapIter[int, int], want: []int): bool {
     var i := it
     for k in want {
         e := i.Next() else return false
-        if *e.key != k || *e.value != 10 * k {
-            return false
-        }
+        if *e.key != k || *e.value != 10 * k { return false }
     }
     return i.Next().IsNone()
 }
@@ -292,9 +290,7 @@ test "HeapIndexMap under OutOfMemory keeps the map and hands back k and v" (sys:
     var deep := 0
     for {
         r := ImHeapRun(a, at)
-        if r.fails == 0 {
-            break
-        }
+        if r.fails == 0 { break }
         Assert(r.fails == 1 && r.oom == 1)
         if r.deep > deep {
             deep = r.deep
@@ -354,9 +350,7 @@ test "IndexMap under OutOfMemory keeps the map" (sys: &System) {
     var pages := 0
     for {
         r := ImArenaRun(a, at)
-        if r.fails == 0 {
-            break
-        }
+        if r.fails == 0 { break }
         Assert(r.fails == 1)
         if r.deep == -2 {
             pages += 1

@@ -18,13 +18,9 @@ TbAll(a: &Arena, s: str, sentences: bool): OutOfMemory!List[int] from a {
 
 // TbSame reports whether got holds exactly want, in order.
 TbSame(got: &List[int], want: []int): bool {
-    if got.Len() != want.Len() {
-        return false
-    }
+    if got.Len() != want.Len() { return false }
     for i in 0..want.Len() {
-        if got[i] != want[i] {
-            return false
-        }
+        if got[i] != want[i] { return false }
     }
     return true
 }

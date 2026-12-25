@@ -117,9 +117,7 @@ TmPoint(cr: f64, ci: f64): int {
         ti := (2.0 * zr) * zi + ci
         zr = tr
         zi = ti
-        if zr * zr + zi * zi > 4.0 {
-            break
-        }
+        if zr * zr + zi * zi > 4.0 { break }
         i += 1
     }
     return i
@@ -139,9 +137,7 @@ TmEscape4(cr: Vec[f64, 4], ci: f64): [4]f64 {
         zr = tr
         zi = ti
         active = active & !(zr * zr + zi * zi > Vec[f64, 4].Splat(4.0))
-        if !active.Any() {
-            break
-        }
+        if !active.Any() { break }
         cnt = cnt + active.Select(Vec[f64, 4].Splat(1.0), Vec[f64, 4].Zero())
     }
     return cnt.ToArray()
@@ -160,9 +156,7 @@ TmEscape2(cr: Vec[f64, 2], ci: f64): [2]f64 {
         zr = tr
         zi = ti
         active = active & !(zr * zr + zi * zi > Vec[f64, 2].Splat(4.0))
-        if !active.Any() {
-            break
-        }
+        if !active.Any() { break }
         cnt = cnt + active.Select(Vec[f64, 2].Splat(1.0), Vec[f64, 2].Zero())
     }
     return cnt.ToArray()

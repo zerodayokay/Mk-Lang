@@ -50,34 +50,24 @@ TrailingZeros32(x: u32): int {
 }
 
 TlsfMap(size: u64): (fl: int, sl: int) {
-    if size < u64(TlsfSlCount) {
-        return (fl: 0, sl: Cast[int](size))
-    }
+    if size < u64(TlsfSlCount) { return (fl: 0, sl: Cast[int](size)) }
     msb := FloorLog2U64(size)
     fl := msb - 4 + 1
-    if fl >= TlsfFlMax {
-        return (fl: TlsfFlMax - 1, sl: TlsfSlCount - 1)
-    }
+    if fl >= TlsfFlMax { return (fl: TlsfFlMax - 1, sl: TlsfSlCount - 1) }
     sl := Cast[int]((size >> Cast[u64](msb - 4)) & 15)
     return (fl, sl)
 }
 
 TlsfMapSearch(size: u64): (fl: int, sl: int) {
-    if size < u64(TlsfSlCount) {
-        return (fl: 0, sl: Cast[int](size))
-    }
+    if size < u64(TlsfSlCount) { return (fl: 0, sl: Cast[int](size)) }
     msb := FloorLog2U64(size)
     round := (u64(1) << Cast[u64](msb - 4)) - 1
-    if size <= ~round {
-        return TlsfMap(size + round)
-    }
+    if size <= ~round { return TlsfMap(size + round) }
     return TlsfMap(size)
 }
 
 AlignUpMem(v: u64, align: u64): u64 {
-    if align <= 1 {
-        return v
-    }
+    if align <= 1 { return v }
     m := align - 1
     return (v + m) & ~m
 }
@@ -177,16 +167,12 @@ VkTlsf.RemoveFree(mut self, id: i32) {
 
 VkTlsf.SearchSuitable(&self, size: u64): i32 {
     (fl: fl0, sl: sl0) := TlsfMapSearch(size)
-    if fl0 >= TlsfFlMax {
-        return -1
-    }
+    if fl0 >= TlsfFlMax { return -1 }
     var fl := fl0
     var sl_map := self.sl_bitmap[fl] & (~u16(0) << Cast[u16](sl0))
     if sl_map == 0 {
         fl_map := self.fl_bitmap & (~u32(0) << Cast[u32](fl + 1))
-        if fl_map == 0 {
-            return -1
-        }
+        if fl_map == 0 { return -1 }
         fl = TrailingZeros32(fl_map)
         sl_map = self.sl_bitmap[fl]
     }
@@ -197,9 +183,7 @@ VkTlsf.SearchSuitable(&self, size: u64): i32 {
 VkTlsf.FindAligned(&self, size: u64, align: u64): i32 {
     need := if align <= 1 { size } else { size + (align - 1) }
     cand := self.SearchSuitable(need)
-    if cand >= 0 {
-        return cand
-    }
+    if cand >= 0 { return cand }
     (fl: fl0, sl: sl0) := TlsfMapSearch(size)
     var fl := fl0
     var sl_start := sl0
@@ -212,9 +196,7 @@ VkTlsf.FindAligned(&self, size: u64, align: u64): i32 {
             for cur >= 0 && steps < 16 {
                 off := self.nodes[int(cur)].offset
                 pad := AlignUpMem(off, align) - off
-                if self.nodes[int(cur)].size >= size + pad {
-                    return cur
-                }
+                if self.nodes[int(cur)].size >= size + pad { return cur }
                 cur = self.nodes[int(cur)].next_free
                 steps += 1
             }
@@ -227,14 +209,10 @@ VkTlsf.FindAligned(&self, size: u64, align: u64): i32 {
 }
 
 VkTlsf.Alloc(mut self, a: &Alloc, size: u64, align: u64): OutOfMemory!?(offset: u64, id: i32) {
-    if size == 0 || size > self.free_bytes {
-        return none
-    }
+    if size == 0 || size > self.free_bytes { return none }
     eff_align := if align == 0 { u64(1) } else { align }
     blk := self.FindAligned(size, eff_align)
-    if blk < 0 {
-        return none
-    }
+    if blk < 0 { return none }
     self.RemoveFree(blk)
     off := self.nodes[int(blk)].offset
     blk_size := self.nodes[int(blk)].size
@@ -280,12 +258,8 @@ VkTlsf.Alloc(mut self, a: &Alloc, size: u64, align: u64): OutOfMemory!?(offset: 
 }
 
 VkTlsf.FreeSpan(mut self, a: &Alloc, id: i32) {
-    if id < 0 || int(id) >= self.nodes.Len() {
-        return
-    }
-    if !self.nodes[int(id)].alive || !self.nodes[int(id)].used {
-        return
-    }
+    if id < 0 || int(id) >= self.nodes.Len() { return }
+    if !self.nodes[int(id)].alive || !self.nodes[int(id)].used { return }
     self.nodes[int(id)].used = false
     self.free_bytes += self.nodes[int(id)].size
     var cur := id
@@ -333,9 +307,7 @@ FindMemoryType(
     for i in 0..cnt {
         if (type_bits & (u32(1) << Cast[u32](i))) != 0 {
             f := props.memory_types[i].property_flags
-            if (f & req_flags) == req_flags {
-                return some(Cast[u32](i))
-            }
+            if (f & req_flags) == req_flags { return some(Cast[u32](i)) }
         }
     }
     return none
@@ -397,9 +369,7 @@ AllocRawVkMemory(
 }
 
 FreeRawVkMemory(st: mut VkDeviceState, vkmem: u64) {
-    if vkmem == 0 {
-        return
-    }
+    if vkmem == 0 { return }
     unsafe "st.device and dev_d.vk_free_memory are live" {
         free_fn := st.dev_d.vk_free_memory.Must()
         free_fn(
@@ -436,9 +406,7 @@ MapRawVkMemory(st: mut VkDeviceState, vkmem: u64, size: u64): Error!uint {
 }
 
 UnmapRawVkMemory(st: &VkDeviceState, vkmem: u64) {
-    if vkmem == 0 {
-        return
-    }
+    if vkmem == 0 { return }
     unsafe "st.device and dev_d.vk_unmap_memory are live" {
         st.dev_d.vk_unmap_memory.Must()(
             HandleFrom[vulkan.VkDeviceT](st.device),
@@ -499,9 +467,7 @@ AllocDeviceMem(
 
     for bi in 0..st.mem_blocks.Len() {
         blk := &st.mem_blocks[bi]
-        if !blk.alive || blk.mem_type != mem_type || blk.is_image_block != is_image {
-            continue
-        }
+        if !blk.alive || blk.mem_type != mem_type || blk.is_image_block != is_image { continue }
         tlsf := mut st.tlsf_allocs.ItemsMut()[blk.tlsf_idx]
         match try tlsf.Alloc(a, size, align) {
             some(sp) {

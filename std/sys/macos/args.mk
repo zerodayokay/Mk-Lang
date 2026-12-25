@@ -55,32 +55,18 @@ PutByte(out: mut []u8, n: int, b: u8) {
 // (Unicode table 3-7).
 ContOk(lead: u32, k: int, c: u32): bool {
     if k == 1 {
-        if lead == 0xE0 {
-            return c >= 0xA0 && c < 0xC0
-        }
-        if lead == 0xED {
-            return c >= 0x80 && c < 0xA0
-        }
-        if lead == 0xF0 {
-            return c >= 0x90 && c < 0xC0
-        }
-        if lead == 0xF4 {
-            return c >= 0x80 && c < 0x90
-        }
+        if lead == 0xE0 { return c >= 0xA0 && c < 0xC0 }
+        if lead == 0xED { return c >= 0x80 && c < 0xA0 }
+        if lead == 0xF0 { return c >= 0x90 && c < 0xC0 }
+        if lead == 0xF4 { return c >= 0x80 && c < 0x90 }
     }
     return c >= 0x80 && c < 0xC0
 }
 
 SeqLen(b: u32): int {
-    if b < 0x80 {
-        return 1
-    }
-    if b >= 0xC2 && b < 0xE0 {
-        return 2
-    }
-    if b >= 0xE0 && b < 0xF0 {
-        return 3
-    }
+    if b < 0x80 { return 1 }
+    if b >= 0xC2 && b < 0xE0 { return 2 }
+    if b >= 0xE0 && b < 0xF0 { return 3 }
     return if b >= 0xF0 && b < 0xF5 { 4 } else { 0 }
 }
 
@@ -131,9 +117,7 @@ EndArg(ends: mut []int, count: int, n: int) {
 /// O(n) in the bytes of the command line; allocates nothing (bytes and ends are
 /// the caller's).
 export ReadArgs(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
-    if raw.IsNull(sp) {
-        return ArgsInfo(count: 0, bytes: 0)
-    }
+    if raw.IsNull(sp) { return ArgsInfo(count: 0, bytes: 0) }
     argc := Trunc[int](Word(sp, 0))
     argv := Argv(sp)
     var n := 0
@@ -152,9 +136,7 @@ export ReadArgs(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
 /// O(n) in the bytes of the environment; allocates nothing (bytes and ends are
 /// the caller's).
 export ReadEnv(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
-    if raw.IsNull(sp) {
-        return ArgsInfo(count: 0, bytes: 0)
-    }
+    if raw.IsNull(sp) { return ArgsInfo(count: 0, bytes: 0) }
     envp := Envp(sp)
     var n := 0
     var count := 0
@@ -186,17 +168,11 @@ export ReadEnv(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
 /// (-1, as on Linux and Windows).
 /// O(n) in the bytes of the environment; allocates nothing.
 export GetEnvRaw(sp: *u8, name: str, out: mut []u8): int {
-    if raw.IsNull(sp) {
-        return -1
-    }
+    if raw.IsNull(sp) { return -1 }
     nb := name.AsBytes()
-    if nb.Len() == 0 {
-        return -1
-    }
+    if nb.Len() == 0 { return -1 }
     for j in 0..nb.Len() {
-        if nb[j] == 0 || nb[j] == 0x3D {
-            return -1
-        }
+        if nb[j] == 0 || nb[j] == 0x3D { return -1 }
     }
     envp := Envp(sp)
     var i := 0
@@ -226,14 +202,10 @@ export GetEnvRaw(sp: *u8, name: str, out: mut []u8): int {
 /// failure or when out is too short.
 /// O(1); allocates nothing (out is the caller's).
 export ExePath(out: mut []u8): int {
-    if out.Len() < 2 {
-        return 0
-    }
+    if out.Len() < 2 { return 0 }
     var size: u32 = Trunc[u32](out.Len())
     unsafe "out holds size bytes, which _NSGetExecutablePath fills with a NUL-terminated path" {
-        if _NSGetExecutablePath(raw.DataMut(out), raw.OfMut(mut size)) != 0 {
-            return 0
-        }
+        if _NSGetExecutablePath(raw.DataMut(out), raw.OfMut(mut size)) != 0 { return 0 }
         n := CLen(raw.DataMut(out))
         return if n >= out.Len() { 0 } else { n }
     }
@@ -252,9 +224,7 @@ export ImageBounds(sp: *u8): (lo: uint, hi: uint) {
     var hi: uint = 0
     unsafe "dyld's image 0 is the executable; its mach_header_64 and load commands are mapped" {
         h := _dyld_get_image_header(0)
-        if raw.IsNull(h) {
-            return (lo: 0, hi: 0)
-        }
+        if raw.IsNull(h) { return (lo: 0, hi: 0) }
         ncmds := Trunc[int](raw.Read(raw.PtrCast[u8, u32](raw.Offset(h, 16))))
         // The slide: the header is the start of __TEXT, whose file offset
         // is 0.

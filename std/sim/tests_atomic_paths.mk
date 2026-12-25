@@ -16,9 +16,11 @@ AtomicHostDir(sys: &System): fs.Error|OutOfMemory!str from sys {
     (file, path) := try fs.CreateTemp(sys.arena, sys.io, "", "mk-stage-dir-")
     var f := file
     onerr f.Abandon()
-    try f.Close(sys.io)
-    try fs.Remove(sys.io, path)
-    try fs.MakeDir(sys.io, path)
+    try {
+        f.Close(sys.io)
+        fs.Remove(sys.io, path)
+        fs.MakeDir(sys.io, path)
+    }
     return path
 }
 
@@ -41,9 +43,7 @@ AtomicAbsent(io: Io, path: str): fs.Error!bool {
 }
 
 test "StageAtomic keeps an NTFS short alias private until rename" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     dir := try AtomicHostDir(sys)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
     path := try sys.arena.Fmt("{dir}/TMP-00~1", (dir))
@@ -91,9 +91,7 @@ AtomicPosixRename(io: Io, src: str, dst: str): core.IoResult {
 
 AtomicPosixCall(io: Io, a: *core.IoCallArgs): core.IoResult {
     unsafe "the caller's path bytes remain live until this entry returns" {
-        if (*a).op == core.IoOpPathStyle {
-            return Ok(core.IoPathPosix)
-        }
+        if (*a).op == core.IoOpPathStyle { return Ok(core.IoPathPosix) }
         if (*a).op == core.IoOpDirSync {
             Assert(raw.Str((*a).p, (*a).pn) == "/root")
             return Fail(core.SysErr.Denied)
@@ -178,11 +176,13 @@ test "StageAtomic replays an ordinary path from the original file calls without 
     (file, path: temp) := try fs.CreateTemp(sys.arena, io, "/root", ".tmp-")
     var f := file
     onerr f.Abandon()
-    try f.WriteAll(io, b"finished")
-    try f.SyncData(io)
-    try f.Close(io)
-    try fs.Rename(io, temp, path)
-    try fs.SyncDir(io, "/root")
+    try {
+        f.WriteAll(io, b"finished")
+        f.SyncData(io)
+        f.Close(io)
+        fs.Rename(io, temp, path)
+        fs.SyncDir(io, "/root")
+    }
     replay := try Replayer.New(try rec.Log(sys.arena))
     defer replay.Free()
     AtomicPublished(try AtomicTapeSave(sys.arena, replay.Io(), path))

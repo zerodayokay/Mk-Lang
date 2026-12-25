@@ -36,9 +36,7 @@ FramesRound(
     conn.SendHandles(io, "k".AsBytes(), hs[0..k]) else return 1
     var b: [1]u8 = [0; 1]
     n := cli.RecvHandles(a, io, mut b, got) else { -1 }
-    if n != 1 || got.Len() != k {
-        return 2
-    }
+    if n != 1 || got.Len() != k { return 2 }
     var verdict := 0
     for h in got.Items() {
         if h == v {
@@ -56,9 +54,7 @@ FramesRound(
 }
 
 test "WinPipe frames of 3 and 64 handles arrive whole and leave no handle behind" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]
@@ -110,13 +106,9 @@ FramesBacklog(
     for _ in 0..frames {
         var b: [1]u8 = [0; 1]
         n := cli.RecvHandles(a, io, mut b, got) else { -1 }
-        if n != 1 {
-            return 2
-        }
+        if n != 1 { return 2 }
     }
-    if got.Len() != frames * k {
-        return 3
-    }
+    if got.Len() != frames * k { return 3 }
     var verdict := 0
     for h in got.Items() {
         adopted := sys.VmShmAdopt(h)
@@ -131,9 +123,7 @@ FramesBacklog(
 }
 
 test "WinPipe frames beyond the sender's record are still taken, by frame count and by handle count" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]
@@ -164,9 +154,7 @@ test "WinPipe frames beyond the sender's record are still taken, by frame count 
 }
 
 test "WinPipe sends whose staging fails part way close every copy they made" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]
@@ -231,9 +219,7 @@ FramesRawPull(
 }
 
 test "WinPipe.RecvHandles that wins a token but meets a word naming no handle closes all it took" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     io := sy.io
     a := sy.heap.Alloc()
     var nbuf: [96]u8 = [0; 96]
@@ -292,9 +278,7 @@ test "WinPipe.RecvHandles that wins a token but meets a word naming no handle cl
 }
 
 test "WinPinProcess answers Reset for a PID no process holds" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     gone := sys.WinPinProcess(0xFFFF_FFF8, sys.WinFileTimeNow())
     Assert(gone.err == core.SysErr.Reset && gone.value == 0)
 }

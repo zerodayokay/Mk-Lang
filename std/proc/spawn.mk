@@ -130,33 +130,25 @@ const PassMax: int = 64
 // Listener, on Windows.
 // O(handles); allocates nothing.
 Named(hs: []Pass, out: mut [64]uint): Error!int {
-    if hs.Len() > PassMax {
-        fail Os(code: 0)
-    }
+    if hs.Len() > PassMax { fail Os(code: 0) }
     for i, p in hs {
         h := match p {
             .File(f) { f.IoHandle() }
             .Stream(s) {
-                if Target.os == core.Os.Windows {
-                    fail Unsupported
-                }
+                if Target.os == core.Os.Windows { fail Unsupported }
                 s.IoHandle()
             }
             .Listener(l) {
                 // A Unix-domain listener (port 0): Windows' PassKind cannot
                 // name an AF_UNIX socket's family for the child.
-                if Target.os == core.Os.Windows && l.Port() == 0 {
-                    fail Unsupported
-                }
+                if Target.os == core.Os.Windows && l.Port() == 0 { fail Unsupported }
                 l.IoHandle()
             }
             .Reader(r) { if r.lend { r.h } else { 0 } }
             .Writer(w) { if w.lend { w.h } else { 0 } }
             _ { 0 }
         }
-        if !rt.PassNative(h) {
-            fail Os(code: 0)
-        }
+        if !rt.PassNative(h) { fail Os(code: 0) }
         out[i] = h
     }
     return hs.Len()
@@ -167,17 +159,13 @@ Named(hs: []Pass, out: mut [64]uint): Error!int {
 NamesHandles(v: str): bool {
     n := "MK_HANDLES="
     b := v.AsBytes()
-    if b.Len() < n.Len() {
-        return false
-    }
+    if b.Len() < n.Len() { return false }
     for i, c in n.AsBytes() {
         var x := b[i]
         if Target.os == core.Os.Windows && x >= 97 && x <= 122 {
             x -= 32
         }
-        if x != c {
-            return false
-        }
+        if x != c { return false }
     }
     return true
 }
@@ -185,9 +173,7 @@ NamesHandles(v: str): bool {
 // HasNul: s holds a NUL byte.
 HasNul(s: str): bool {
     for b in s.AsBytes() {
-        if b == 0 {
-            return true
-        }
+        if b == 0 { return true }
     }
     return false
 }
@@ -201,9 +187,7 @@ HasNul(s: str): bool {
 // mode, or a lent stream with no handle (Mode refuses it); for PtyOpen a
 // size outside 1 to 32,767 (SizeOk refuses it first). O(1).
 SpawnCheck(r: core.IoResult): Error!i64 {
-    if r.err == core.SysErr.Other && r.os == 0 {
-        fail OutOfMemory
-    }
+    if r.err == core.SysErr.Other && r.os == 0 { fail OutOfMemory }
     return try Check(r)
 }
 
@@ -214,9 +198,7 @@ SpawnCheck(r: core.IoResult): Error!i64 {
 // on failure only; Canceled, Unsupported and OutOfMemory pass through
 // unchanged.
 DirFailure(io: Io, dir: str, e: Error): Error {
-    if dir.Len() == 0 {
-        return e
-    }
+    if dir.Len() == 0 { return e }
     match e {
         Canceled { return e }
         Unsupported { return e }
@@ -249,30 +231,22 @@ Mode(d: &Stdio, i: int, s: mut core.IoSpawnReq): Error!void {
             // runtime's Other for a missing handle never reaches
             // SpawnCheck, whose Other with code 0 means memory.
             h := f.IoHandle()
-            if h == 0 {
-                fail Os(code: 0)
-            }
+            if h == 0 { fail Os(code: 0) }
             s.stdio[i] = core.IoStdHandle
             s.src[i] = h
         }
         .Reader(r) {
-            if i != 0 || !r.lend {
-                fail Os(code: 0)
-            }
+            if i != 0 || !r.lend { fail Os(code: 0) }
             s.stdio[i] = core.IoStdHandle
             s.src[i] = r.h
         }
         .Writer(w) {
-            if i == 0 || !w.lend {
-                fail Os(code: 0)
-            }
+            if i == 0 || !w.lend { fail Os(code: 0) }
             s.stdio[i] = core.IoStdHandle
             s.src[i] = w.h
         }
         .JoinStdout {
-            if i != 2 {
-                fail Os(code: 0)
-            }
+            if i != 2 { fail Os(code: 0) }
             s.stdio[i] = core.IoStdJoin
         }
     }
@@ -351,28 +325,24 @@ export Spawn(
     io: Io,
     c: &Command,
 ): Error!(child: Child, stdin: ?PipeWriter, stdout: ?PipeReader, stderr: ?PipeReader) {
-    if c.args.Len() == 0 {
-        fail NotFound
-    }
+    if c.args.Len() == 0 { fail NotFound }
     // A NUL in args[0] is refused here, before Windows' search, whose
     // stat would read it as "no such program".
-    if HasNul(c.args[0]) {
-        fail Os(code: 0)
-    }
+    if HasNul(c.args[0]) { fail Os(code: 0) }
     var s := core.IoSpawnReq(
         stdio: [core.IoStdInherit; 3],
         env_mode: core.IoEnvInherit,
         group: c.group,
         ..zero
     )
-    try Mode(&c.stdin, 0, mut s)
-    try Mode(&c.stdout, 1, mut s)
-    try Mode(&c.stderr, 2, mut s)
+    try {
+        Mode(&c.stdin, 0, mut s)
+        Mode(&c.stdout, 1, mut s)
+        Mode(&c.stderr, 2, mut s)
+    }
     if t := c.terminal {
         for i in 0..3 {
-            if s.stdio[i] != core.IoStdInherit {
-                fail Os(code: 0)
-            }
+            if s.stdio[i] != core.IoStdInherit { fail Os(code: 0) }
         }
         s.pty = t.p.term
     }
@@ -389,9 +359,7 @@ export Spawn(
         }
     }
     for v in vars {
-        if NamesHandles(v) {
-            fail Os(code: 0)
-        }
+        if NamesHandles(v) { fail Os(code: 0) }
     }
     var hs: [64]uint = [0; 64]
     nh := try Named(c.handles, mut hs)

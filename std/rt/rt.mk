@@ -80,13 +80,9 @@ export R(): *RtState {
 
 // AllocStatePage maps and initializes a fresh RtState page without publishing it.
 AllocStatePage(sp: *u8): *RtState {
-    if SizeOf[RtState]() > StateBytes {
-        return raw.Null[RtState]()
-    }
+    if SizeOf[RtState]() > StateBytes { return raw.Null[RtState]() }
     p := sys.Reserve(StateBytes, 65536)
-    if raw.IsNull(p) || !sys.Commit(p, StateBytes) {
-        return raw.Null[RtState]()
-    }
+    if raw.IsNull(p) || !sys.Commit(p, StateBytes) { return raw.Null[RtState]() }
     (lo, hi) := sys.ImageBounds(sp)
     // Edge: written once, before any task or fault (FaultSite reads them).
     Rt.image_lo.Store(u64(lo))
@@ -104,9 +100,7 @@ AllocStatePage(sp: *u8): *RtState {
 // called in a sans-runtime library where Start/StartLibrary never ran.
 EnsureState(): *RtState {
     st := R()
-    if !raw.IsNull(st) {
-        return st
-    }
+    if !raw.IsNull(st) { return st }
     return LazyInit()
 }
 
@@ -142,9 +136,7 @@ LazyInit(): *RtState {
 /// O(1): one mapping, kept until exit.
 export Init(sp: *u8): bool {
     st := AllocStatePage(sp)
-    if raw.IsNull(st) {
-        return false
-    }
+    if raw.IsNull(st) { return false }
     // Edge: the page's fields are written before its address is published;
     // R() loads the address after this store.
     Rt.state.Store(u64(raw.Addr(st)))
@@ -232,9 +224,7 @@ export Abandon(h: uint) {
 /// O(1); allocates nothing.
 export SetSysStack(i: int, lo: uint, hi: uint) {
     st := R()
-    if raw.IsNull(st) || i < 0 || i >= 256 || lo < 4096 {
-        return
-    }
+    if raw.IsNull(st) || i < 0 || i >= 256 || lo < 4096 { return }
     unsafe "st is R(), not null, which lives until exit; i is below 256" {
         // Edge: carrier i stores its own entry before its scheduler loop
         // runs on that stack, so a fault on the stack, which the kernel
@@ -256,9 +246,7 @@ export SetSysStack(i: int, lo: uint, hi: uint) {
 /// O(1); allocates nothing.
 export ClearSysStack(i: int) {
     st := R()
-    if raw.IsNull(st) || i < 0 || i >= 256 {
-        return
-    }
+    if raw.IsNull(st) || i < 0 || i >= 256 { return }
     unsafe "st is R(), not null, which lives until exit; i is below 256" {
         // Edge: see SetSysStack; 0 is "none", and lo is the word every
         // reader tests first.
@@ -271,17 +259,13 @@ export ClearSysStack(i: int) {
 // stack (Linux and macOS; see SetSysStack).
 InSysGuard(a: uint): bool {
     st := R()
-    if (Target.os != Os.Linux && Target.os != Os.Macos) || raw.IsNull(st) {
-        return false
-    }
+    if (Target.os != Os.Linux && Target.os != Os.Macos) || raw.IsNull(st) { return false }
     g := Trunc[uint](GuardBytes())
     unsafe "st is R(), not null, which lives until exit" {
         for i in 0..256 {
             // Edge: see SetSysStack; 0 is "none".
             lo := Trunc[uint]((*st).sys_lo[i].Load())
-            if lo != 0 && a < lo && lo - a <= g {
-                return true
-            }
+            if lo != 0 && a < lo && lo - a <= g { return true }
         }
     }
     return false
@@ -294,9 +278,7 @@ InSysGuard(a: uint): bool {
 /// O(256) loads; allocates nothing. Safe in a fault handler.
 export SysStackOf(sp: uint): int {
     st := R()
-    if raw.IsNull(st) {
-        return -1
-    }
+    if raw.IsNull(st) { return -1 }
     unsafe "st is R(), not null, which lives until exit" {
         for i in 0..256 {
             // Edge: see SetSysStack. The calling thread's own entry was
@@ -322,9 +304,7 @@ export SysStackOf(sp: uint): int {
 export SysStackAt(sp: uint): (lo: uint, hi: uint) {
     i := SysStackOf(sp)
     st := R()
-    if i < 0 || raw.IsNull(st) {
-        return (lo: 0, hi: 0)
-    }
+    if i < 0 || raw.IsNull(st) { return (lo: 0, hi: 0) }
     unsafe "st is R(), not null, which lives until exit; i is below 256" {
         // Edge: as SysStackOf: hi between two loads of lo, and a changed lo
         // means the entry moved under the read.

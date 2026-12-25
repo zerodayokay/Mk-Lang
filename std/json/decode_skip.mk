@@ -76,14 +76,10 @@ Decoder.SkipIter(mut self, counts: mut []int): Syntax|Depth|TooManyKeys!void {
     var i := SkipWs(b, self.i)
     for {
         // A value starts at i.
-        if i >= n {
-            fail Syntax(offset: n)
-        }
+        if i >= n { fail Syntax(offset: n) }
         c := b[i]
         if c == 0x7B || c == 0x5B {
-            if self.depth >= self.max_depth {
-                fail Depth(offset: i)
-            }
+            if self.depth >= self.max_depth { fail Depth(offset: i) }
             lvl := self.depth - base
             bit := Cast[u64](1) << Cast[u64](lvl % WordBits)
             if c == 0x7B {
@@ -128,9 +124,7 @@ Decoder.SkipIter(mut self, counts: mut []int): Syntax|Depth|TooManyKeys!void {
                 return
             }
             i = SkipWs(b, i)
-            if i >= n {
-                fail Syntax(offset: n)
-            }
+            if i >= n { fail Syntax(offset: n) }
             lvl := self.depth - base - 1
             is_obj := (objs[lvl / WordBits] >> Cast[u64](lvl % WordBits)) & 1 == 1
             d := b[i]
@@ -163,19 +157,11 @@ Decoder.SkipIter(mut self, counts: mut []int): Syntax|Depth|TooManyKeys!void {
 Decoder.SkipKey(&self, i: int): Syntax!int {
     b := self.text.AsBytes()
     n := b.Len()
-    if i >= n {
-        fail Syntax(offset: n)
-    }
-    if b[i] != 0x22 {
-        fail Syntax(offset: i)
-    }
+    if i >= n { fail Syntax(offset: n) }
+    if b[i] != 0x22 { fail Syntax(offset: i) }
     k := SkipWs(b, try self.SkipStr(i + 1))
-    if k >= n {
-        fail Syntax(offset: n)
-    }
-    if b[k] != 0x3A {
-        fail Syntax(offset: k)
-    }
+    if k >= n { fail Syntax(offset: n) }
+    if b[k] != 0x3A { fail Syntax(offset: k) }
     return SkipWs(b, k + 1)
 }
 
@@ -187,13 +173,9 @@ Decoder.SkipStr(&self, i0: int): Syntax!int {
     n := b.Len()
     var i := NextSpecial(self.text, i0)
     for {
-        if i >= n {
-            fail Syntax(offset: n)
-        }
+        if i >= n { fail Syntax(offset: n) }
         c := b[i]
-        if c == 0x22 {
-            return i + 1
-        }
+        if c == 0x22 { return i + 1 }
         if c != 0x5C {
             // NextSpecial stops only at '"', '\' or a control byte.
             fail Syntax(offset: i)
@@ -221,9 +203,7 @@ Decoder.SkipStrict(mut self, a: &Arena): Error!void {
         var c := try self.BeginArray()
         for {
             more := try self.NextElem(mut c)
-            if !more {
-                return
-            }
+            if !more { return }
             try self.SkipStrict(a)
         }
     }
@@ -243,9 +223,7 @@ Decoder.Track(mut self, a: &Arena into o, o: mut ObjectCursor, key: str): Error!
     escaped := raw != key.Len()
     if !o.spilled && self.nspans < InlineKeys && (!escaped || raw <= InlineEscapedKey) {
         for k in o.base..self.nspans {
-            if try self.SpanIs(k, key, mut buf[..]) {
-                fail DuplicateKey(offset: o.key)
-            }
+            if try self.SpanIs(k, key, mut buf[..]) { fail DuplicateKey(offset: o.key) }
         }
         bit := Cast[u64](1) << Cast[u64](self.nspans)
         self.escaped = if escaped { self.escaped | bit } else { self.escaped & ~bit }
@@ -261,9 +239,7 @@ Decoder.Track(mut self, a: &Arena into o, o: mut ObjectCursor, key: str): Error!
         o.spilled = true
     }
     added := try o.spill.Add(try a.Dup(key))
-    if !added {
-        fail DuplicateKey(offset: o.key)
-    }
+    if !added { fail DuplicateKey(offset: o.key) }
 }
 
 // SpanKey is the key span k of the inline store holds: a view of the text,
@@ -272,9 +248,7 @@ Decoder.Track(mut self, a: &Arena into o, o: mut ObjectCursor, key: str): Error!
 // cannot happen.
 Decoder.SpanKey(&self, k: int, buf: mut []u8): Syntax!str from self.text, buf {
     sp := self.spans[k]
-    if (self.escaped >> Cast[u64](k)) & 1 == 0 {
-        return self.text[sp.start..sp.end]
-    }
+    if (self.escaped >> Cast[u64](k)) & 1 == 0 { return self.text[sp.start..sp.end] }
     dec := kernel.JsonUnescapeStr(
         buf,
         self.text,
@@ -282,9 +256,7 @@ Decoder.SpanKey(&self, k: int, buf: mut []u8): Syntax!str from self.text, buf {
         NextSpecial(self.text, sp.start),
         sp.end,
     )
-    if !dec.ok {
-        fail Syntax(offset: dec.err_off)
-    }
+    if !dec.ok { fail Syntax(offset: dec.err_off) }
     return dec.s
 }
 
@@ -297,9 +269,7 @@ Decoder.SpanIs(&self, k: int, key: str, buf: mut []u8): Syntax!bool {
     if (self.escaped >> Cast[u64](k)) & 1 == 0 {
         return n == key.Len() && self.text[sp.start..sp.end] == key
     }
-    if key.Len() >= n {
-        return false
-    }
+    if key.Len() >= n { return false }
     decoded := try self.SpanKey(k, buf)
     return decoded == key
 }

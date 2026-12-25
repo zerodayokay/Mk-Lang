@@ -52,9 +52,7 @@ MainServiceDue(c: *Carrier): i64 {
 RunMainService(c: *Carrier) {
     // Edge: acquires the hook pointer published by MainThreadService's Cas.
     hook := MainServiceHook.Load()
-    if hook == 0 {
-        return
-    }
+    if hook == 0 { return }
     pending := sys.PollTakeMainWake()
     due := MainServiceDue(c)
     if pending || (due != 0 && sys.Now() >= due) {

@@ -118,16 +118,12 @@ IxHome[K, V](t: &IxTable[K, V], h: u64): int {
 // ends k's probe (-1 when the map has no index yet). The index is never more
 // than half full, so the probe ends.
 IxLookup[K: Eq, V](t: &IxTable[K, V], h: u64, k: &K): (at: int, free: int) {
-    if t.cap == 0 {
-        return (at: -1, free: -1)
-    }
+    if t.cap == 0 { return (at: -1, free: -1) }
     mask := 2 * t.cap - 1
     var i := IxHome(t, h)
     for {
         s := *SlotRef(t.idx, i)
-        if s == 0 {
-            return (at: -1, free: i)
-        }
+        if s == 0 { return (at: -1, free: i) }
         p := int(s) - 1
         if *SlotRef(t.hashes, p) == h && SlotRef(IxKeyAt(t.slots, p), 0).Eq(k) {
             return (at: p, free: -1)
@@ -138,9 +134,7 @@ IxLookup[K: Eq, V](t: &IxTable[K, V], h: u64, k: &K): (at: int, free: int) {
 
 // IxFind is k's position, or -1.
 IxFind[K: Eq, V](t: &IxTable[K, V], h: u64, k: &K): int {
-    if t.live == 0 {
-        return -1
-    }
+    if t.live == 0 { return -1 }
     return IxLookup(t, h, k).at
 }
 
@@ -198,9 +192,7 @@ IxRepack[K, V](t: mut IxTable[K, V], a: &Alloc, free: bool, c: int): bool {
         return true
     }
     hs := AllocSlots[u64](a, c)
-    if raw.IsNull(hs) {
-        return false
-    }
+    if raw.IsNull(hs) { return false }
     ss := AllocSlots[IxSlot[K, V]](a, c)
     if raw.IsNull(ss) {
         if free {
@@ -237,12 +229,8 @@ IxReserveCap[K, V](t: &IxTable[K, V], n: int, op: str): OutOfMemory!int {
     if n < 0 {
         raw.Fail(2, op)
     }
-    if n <= t.cap - t.n {
-        return 0
-    }
-    if n > IxMaxCap - t.live {
-        fail OutOfMemory
-    }
+    if n <= t.cap - t.n { return 0 }
+    if n > IxMaxCap - t.live { fail OutOfMemory }
     var c := if t.cap > 0 { t.cap } else { 4 }
     for c < t.live + n {
         c *= 2
@@ -262,19 +250,13 @@ IxFreeArrays[K, V](t: &IxTable[K, V], a: &Alloc) {
 // slot, the one IxLookup found, while the array has room, else the slot in
 // the rebuilt index. -1 when a is out of memory, with nothing changed.
 IxRoom[K, V](t: mut IxTable[K, V], a: &Alloc, free: bool, h: u64, slot: int): int {
-    if t.n < t.cap {
-        return slot
-    }
+    if t.n < t.cap { return slot }
     var c := t.cap
     if IxAllocates(&*t) {
-        if c == IxMaxCap {
-            return -1
-        }
+        if c == IxMaxCap { return -1 }
         c = if c > 0 { c * 2 } else { 4 }
     }
-    if !IxRepack(t, a, free, c) {
-        return -1
-    }
+    if !IxRepack(t, a, free, c) { return -1 }
     return IxEmptyAt(&*t, h)
 }
 
@@ -311,9 +293,7 @@ IxTake[K, V](t: mut IxTable[K, V], p: int): IxSlot[K, V] {
 IxNext[K, V](t: &IxTable[K, V], i: int): int {
     var p := if i < t.first { t.first } else { i }
     for p < t.n {
-        if *SlotRef(t.hashes, p) != 0 {
-            return p
-        }
+        if *SlotRef(t.hashes, p) != 0 { return p }
         p += 1
     }
     return -1
@@ -342,9 +322,7 @@ export IndexMap[K, V].NewKeyed(a: &Arena, key: HashKey): IndexMap[K, V] {
 /// The value stored for k, or none. Expected O(1); allocates nothing.
 export IndexMap[K, V].Get(&self, k: &K): ?&V {
     p := IxFind(&self.t, IxHash(&self.t, k), k)
-    if p < 0 {
-        return none
-    }
+    if p < 0 { return none }
     return some(SlotRef(IxValAt(self.t.slots, p), 0))
 }
 
@@ -352,9 +330,7 @@ export IndexMap[K, V].Get(&self, k: &K): ?&V {
 /// allocates nothing.
 export IndexMap[K, V].GetMut(mut self, k: &K): ?mut V {
     p := IxFind(&self.t, IxHash(&self.t, k), k)
-    if p < 0 {
-        return none
-    }
+    if p < 0 { return none }
     return some(SlotMut(IxValAt(self.t.slots, p), 0))
 }
 
@@ -379,9 +355,7 @@ export IndexMap[K, V].Set(mut self, k: K into self, v: V into self): OutOfMemory
         return
     }
     slot := IxRoom(mut self.t, self.alloc, false, h, r.free)
-    if slot < 0 {
-        fail OutOfMemory
-    }
+    if slot < 0 { fail OutOfMemory }
     _ = IxPush(mut self.t, h, slot, k, v)
 }
 
@@ -397,9 +371,7 @@ export IndexMap[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMe
         return some(Replace(SlotMut(IxValAt(self.t.slots, r.at), 0), v))
     }
     slot := IxRoom(mut self.t, self.alloc, false, h, r.free)
-    if slot < 0 {
-        fail OutOfMemory
-    }
+    if slot < 0 { fail OutOfMemory }
     _ = IxPush(mut self.t, h, slot, k, v)
     return none
 }
@@ -421,9 +393,7 @@ export IndexMap[K, V].Ensure(
         return SlotMut(IxValAt(self.t.slots, r.at), 0)
     }
     slot := IxRoom(mut self.t, self.alloc, false, h, r.free)
-    if slot < 0 {
-        fail OutOfMemory
-    }
+    if slot < 0 { fail OutOfMemory }
     p := IxPush(mut self.t, h, slot, k, v)
     return SlotMut(IxValAt(self.t.slots, p), 0)
 }
@@ -433,9 +403,7 @@ export IndexMap[K, V].Ensure(
 /// allocates nothing and frees nothing.
 export IndexMap[K, V].Remove(mut self, k: &K): ?V {
     p := IxFind(&self.t, IxHash(&self.t, k), k)
-    if p < 0 {
-        return none
-    }
+    if p < 0 { return none }
     IxSlot(key, value) := IxTake(mut self.t, p)
     Drop(key)
     return some(value)
@@ -459,9 +427,7 @@ export IndexMap[K, V].Cap(&self): int {
 /// stored hashes, expected O(capacity).
 export IndexMap[K, V].Reserve(mut self, n: int): OutOfMemory!void {
     c := try IxReserveCap(&self.t, n, "IndexMap.Reserve: negative count")
-    if c > 0 && !IxRepack(mut self.t, self.alloc, false, c) {
-        fail OutOfMemory
-    }
+    if c > 0 && !IxRepack(mut self.t, self.alloc, false, c) { fail OutOfMemory }
 }
 
 /// An iterator over the entries in insertion order. O(1); a full walk reads
@@ -532,9 +498,7 @@ export HeapIndexMap[K, V].NewKeyed(a: &Alloc, key: HashKey): HeapIndexMap[K, V] 
 /// The value stored for k, or none. Expected O(1); allocates nothing.
 export HeapIndexMap[K, V].Get(&self, k: &K): ?&V {
     p := IxFind(&self.t, IxHash(&self.t, k), k)
-    if p < 0 {
-        return none
-    }
+    if p < 0 { return none }
     return some(SlotRef(IxValAt(self.t.slots, p), 0))
 }
 
@@ -542,9 +506,7 @@ export HeapIndexMap[K, V].Get(&self, k: &K): ?&V {
 /// allocates nothing.
 export HeapIndexMap[K, V].GetMut(mut self, k: &K): ?mut V {
     p := IxFind(&self.t, IxHash(&self.t, k), k)
-    if p < 0 {
-        return none
-    }
+    if p < 0 { return none }
     return some(SlotMut(IxValAt(self.t.slots, p), 0))
 }
 
@@ -583,9 +545,7 @@ export HeapIndexMap[K, V].Set(
         return
     }
     slot := self.Room(a, h, r.free, "HeapIndexMap.Set")
-    if slot < 0 {
-        fail OutOfMemory
-    }
+    if slot < 0 { fail OutOfMemory }
     _ = IxPush(mut self.t, h, slot, k, v)
 }
 
@@ -606,9 +566,7 @@ export HeapIndexMap[K, V].Replace(
         return some(old)
     }
     slot := self.Room(a, h, r.free, "HeapIndexMap.Replace")
-    if slot < 0 {
-        fail OutOfMemory
-    }
+    if slot < 0 { fail OutOfMemory }
     _ = IxPush(mut self.t, h, slot, k, v)
     return none
 }
@@ -630,9 +588,7 @@ export HeapIndexMap[K, V].Ensure(
         return SlotMut(IxValAt(self.t.slots, r.at), 0)
     }
     slot := self.Room(a, h, r.free, "HeapIndexMap.Ensure")
-    if slot < 0 {
-        fail OutOfMemory
-    }
+    if slot < 0 { fail OutOfMemory }
     p := IxPush(mut self.t, h, slot, k, v)
     return SlotMut(IxValAt(self.t.slots, p), 0)
 }
@@ -642,9 +598,7 @@ export HeapIndexMap[K, V].Ensure(
 /// panics (code 8). Expected O(1); allocates nothing and frees nothing.
 export HeapIndexMap[K, V].Remove(mut self, k: &K): ?V {
     p := IxFind(&self.t, IxHash(&self.t, k), k)
-    if p < 0 {
-        return none
-    }
+    if p < 0 { return none }
     if raw.IsLinear[K]() {
         raw.Fail(8, "HeapIndexMap.Remove would drop a linear key")
     }
@@ -673,9 +627,7 @@ export HeapIndexMap[K, V].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void
     if c > self.t.cap {
         OwnerCheck(a, self.owner, "HeapIndexMap.Reserve")
     }
-    if c > 0 && !IxRepack(mut self.t, a, true, c) {
-        fail OutOfMemory
-    }
+    if c > 0 && !IxRepack(mut self.t, a, true, c) { fail OutOfMemory }
 }
 
 /// An iterator over the entries in insertion order. O(1); a full walk as

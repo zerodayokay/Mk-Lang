@@ -85,9 +85,7 @@ export extern MkLibStart(carriers: u32, stack_reserve: u64): i32 {
             }
             return 1
         }
-        if s == LibStopped {
-            return 2
-        }
+        if s == LibStopped { return 2 }
         // Edge: the compare-and-swap admits one starter; the others yield
         // until its Store(LibRunning), after every start step.
         if s == LibNone && Lib.state.Cas(LibNone, LibStarting) {
@@ -114,13 +112,9 @@ export extern MkLibStart(carriers: u32, stack_reserve: u64): i32 {
 export extern MkLibStop(): i32 {
     // Edge: as MkLibStart's loads of the state.
     s := Lib.state.Load()
-    if s == LibNone || s == LibStopped {
-        return 0
-    }
+    if s == LibNone || s == LibStopped { return 0 }
     // Edge: the compare-and-swap orders the stop after every start step.
-    if !Lib.state.Cas(LibRunning, LibStopping) {
-        return 1
-    }
+    if !Lib.state.Cas(LibRunning, LibStopping) { return 1 }
     // Edge: a thunk raises calls before it reads the state (FromCNeeded),
     // so a call either waits for this stop or is counted here. PinThread
     // extends that count through each Thread handle's matching PinJoin.
@@ -301,9 +295,7 @@ StopLibrary() {
 // last check and its sleep cannot sleep through the stop.
 StopDedicated(st: *TaskState) {
     unsafe "the published pin records live through every carrier join" {
-        if raw.IsNull((*st).pins) {
-            return
-        }
+        if raw.IsNull((*st).pins) { return }
         for i in 1..MaxCarriers {
             d := raw.Offset((*st).pins, i)
             // Edge: the final calls decrement follows each pin's creation.
@@ -329,9 +321,7 @@ StopDedicated(st: *TaskState) {
 /// O(1) besides the first start and a stop's wait: two
 /// compares on the stack pointer.
 export FromCNeeded(): bool {
-    if !raw.IsNull(rt.CurrentSlot()) {
-        return false
-    }
+    if !raw.IsNull(rt.CurrentSlot()) { return false }
     // Edge: as MkLibStop's: counted before the state is read, and kept
     // while a stop is in progress, so that stop either read this count
     // (and reverts) or read none and ends in LibStopped.
@@ -515,9 +505,7 @@ SemAt(i: int): &sys.Sem {
 /// the Io to wait, sleep and do I/O with. O(1); allocates nothing.
 export CurrentIo(): ?Io {
     t := Current()
-    if raw.IsNull(t) {
-        return none
-    }
+    if raw.IsNull(t) { return none }
     unsafe "the running task's own record" {
         return some((*t).io)
     }
@@ -527,9 +515,7 @@ export CurrentIo(): ?Io {
 /// none. The scheduler page and heap both live until process exit. O(1).
 export LibraryHeap(): ?&Heap {
     st := TS()
-    if raw.IsNull(st) {
-        return none
-    }
+    if raw.IsNull(st) { return none }
     unsafe "TaskInit publishes this page once, and never frees it" {
         // Edge: LibRunning publishes start. StopLibrary commits to shutdown
         // by setting stopping only after the last call and join.

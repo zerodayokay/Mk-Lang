@@ -41,14 +41,10 @@ RequestedGpuAdapter(): str {
 }
 
 HasNonSoftwareDx(a: &Arena, io: Io): bool {
-    if Target.os != Os.Windows {
-        return false
-    }
+    if Target.os != Os.Windows { return false }
     ads := Adapters(a, io, Backend.D3d12) else return false
     for i in 0..ads.Len() {
-        if ads[i].kind != AdapterKind.Software {
-            return true
-        }
+        if ads[i].kind != AdapterKind.Software { return true }
     }
     return false
 }
@@ -62,17 +58,13 @@ OpenDeviceForKind(heap: &Heap, io: Io, kind: str, dbg: DebugMode): Error!Device 
     var o := DefaultDeviceOptions
     o.debug = dbg
     if kind.Eq(&"warp") {
-        if Target.os != Os.Windows {
-            fail Unsupported
-        }
+        if Target.os != Os.Windows { fail Unsupported }
         o.backend = Backend.D3d12
         o.software = true
         return try Open(heap, io, o)
     }
     if kind.Eq(&"d3d12") {
-        if Target.os != Os.Windows {
-            fail Unsupported
-        }
+        if Target.os != Os.Windows { fail Unsupported }
         o.backend = Backend.D3d12
         o.software = false
         return try Open(heap, io, o)
@@ -88,21 +80,11 @@ OpenDeviceForKind(heap: &Heap, io: Io, kind: str, dbg: DebugMode): Error!Device 
 
 ActiveAdapterKind(a: &Arena, io: Io): ?str {
     req := RequestedGpuAdapter()
-    if req.Eq(&"warp") {
-        return if Target.os == Os.Windows { some("warp") } else { none }
-    }
-    if req.Eq(&"d3d12") {
-        return if HasNonSoftwareDx(a, io) { some("d3d12") } else { none }
-    }
-    if req.Eq(&"vulkan") {
-        return if HasVulkanAdapter(a, io) { some("vulkan") } else { none }
-    }
-    if Target.os == Os.Windows {
-        return some("warp")
-    }
-    if HasVulkanAdapter(a, io) {
-        return some("vulkan")
-    }
+    if req.Eq(&"warp") { return if Target.os == Os.Windows { some("warp") } else { none } }
+    if req.Eq(&"d3d12") { return if HasNonSoftwareDx(a, io) { some("d3d12") } else { none } }
+    if req.Eq(&"vulkan") { return if HasVulkanAdapter(a, io) { some("vulkan") } else { none } }
+    if Target.os == Os.Windows { return some("warp") }
+    if HasVulkanAdapter(a, io) { return some("vulkan") }
     return none
 }
 
@@ -122,9 +104,7 @@ OpenStrict(
     return Open(heap, sys.io, o) else e {
         match e {
             Missing(feature) {
-                if feature != Feature.DebugLayer {
-                    fail e
-                }
+                if feature != Feature.DebugLayer { fail e }
             }
             _ { fail e }
         }

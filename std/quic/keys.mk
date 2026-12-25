@@ -167,9 +167,7 @@ KeyRing.ReinitInitial(mut self, retry_scid: &Cid) {
 
 // Discards Initial keys per RFC 9001 4.9.1. O(1).
 KeyRing.DiscardInitial(mut self) {
-    if self.init_discarded {
-        return
-    }
+    if self.init_discarded { return }
     WipeOptKeys(mut self.init_read)
     WipeOptKeys(mut self.init_write)
     self.init_discarded = true
@@ -177,9 +175,7 @@ KeyRing.DiscardInitial(mut self) {
 
 // Discards Handshake keys per RFC 9001 4.9.2. O(1).
 KeyRing.DiscardHandshake(mut self) {
-    if self.hs_discarded {
-        return
-    }
+    if self.hs_discarded { return }
     WipeOptKeys(mut self.hs_read)
     WipeOptKeys(mut self.hs_write)
     self.hs_discarded = true
@@ -202,9 +198,7 @@ KeyRing.SetIntegLimitForTest(mut self, limit: ?u64) {
 
 // Returns the active AEAD confidentiality packet limit (RFC 9001 5.3, 6.6).
 KeyRing.ConfLimit(&self): u64 {
-    if l := self.conf_limit_override {
-        return l
-    }
+    if l := self.conf_limit_override { return l }
     return match &self.app {
         none { AesGcmConfLimit }
         some(ab) {
@@ -218,9 +212,7 @@ KeyRing.ConfLimit(&self): u64 {
 
 // Returns the active AEAD integrity failure limit (RFC 9001 6.6).
 KeyRing.IntegLimit(&self): u64 {
-    if l := self.integ_limit_override {
-        return l
-    }
+    if l := self.integ_limit_override { return l }
     return match &self.app {
         none { AesGcmIntegLimit }
         some(ab) {
@@ -359,25 +351,15 @@ KeyRing.InstallSecret(
 // When for_limit is true, skips the 3*PTO cooldown SHOULD so confidentiality limits
 // are never exceeded when an update is otherwise legal. O(1).
 KeyRing.CanInitiateUpdate(&self, now: time.Instant, pto: time.Duration, for_limit: bool): bool {
-    if !self.handshake_confirmed {
-        return false
-    }
+    if !self.handshake_confirmed { return false }
     ok_app := match &self.app {
         none { false }
         some(ab) { ab.Ref().app_write_installed && ab.Ref().app_read_installed }
     }
-    if !ok_app {
+    if !ok_app { return false }
+    if self.updates_initiated > 0 && !self.write_phase_acked { return false }
+    if !for_limit, t := self.last_update_acked_at, now.Since(t).Nanos() < 3 * pto.Nanos() {
         return false
-    }
-    if self.updates_initiated > 0 && !self.write_phase_acked {
-        return false
-    }
-    if !for_limit {
-        if t := self.last_update_acked_at {
-            if now.Since(t).Nanos() < 3 * pto.Nanos() {
-                return false
-            }
-        }
     }
     return true
 }
@@ -458,14 +440,12 @@ KeyRing.OnAck1Rtt(mut self, largest_acked: i64, now: time.Instant) {
 // Discards retained previous read keys if 3*PTO has elapsed since the first
 // packet opened in the new phase (RFC 9001 6.5). O(1).
 KeyRing.ExpirePrev(mut self, now: time.Instant) {
-    if t := self.prev_expire_at {
-        if now.Since(t).Nanos() >= 0 {
-            match mut self.app {
-                some(ab) { WipeOptKeys(mut ab.Mut().app_read_prev) }
-                none {}
-            }
-            self.prev_expire_at = none
+    if t := self.prev_expire_at, now.Since(t).Nanos() >= 0 {
+        match mut self.app {
+            some(ab) { WipeOptKeys(mut ab.Mut().app_read_prev) }
+            none {}
         }
+        self.prev_expire_at = none
     }
 }
 
@@ -499,20 +479,18 @@ KeyRing.SealPacket(
     now: time.Instant,
     pto: time.Duration,
 ): Error!int {
-    if space == Space.App {
-        if self.sealed_in_phase >= self.ConfLimit() {
-            if self.CanInitiateUpdate(now, pto, true) {
-                try self.InitiateKeyUpdate(pn, now, pto, true)
-                // Caller must update header's key_phase bit before calling or
-                // rewrite bit 0x04 on out_pkt[0] before header protection!
-                if self.key_phase {
-                    out_pkt[0] = out_pkt[0] | 0x04
-                } else {
-                    out_pkt[0] = out_pkt[0] & 0xfb
-                }
+    if space == Space.App && self.sealed_in_phase >= self.ConfLimit() {
+        if self.CanInitiateUpdate(now, pto, true) {
+            try self.InitiateKeyUpdate(pn, now, pto, true)
+            // Caller must update header's key_phase bit before calling or
+            // rewrite bit 0x04 on out_pkt[0] before header protection!
+            if self.key_phase {
+                out_pkt[0] = out_pkt[0] | 0x04
             } else {
-                fail TransportError(code: ErrAeadLimitReached, frame: 0)
+                out_pkt[0] = out_pkt[0] & 0xfb
             }
+        } else {
+            fail TransportError(code: ErrAeadLimitReached, frame: 0)
         }
     }
     k := match space {
@@ -532,14 +510,10 @@ KeyRing.SealPacket(
         }
     }
     var aad: [256]u8 = [0; 256]
-    if header_len > 256 {
-        fail TransportError(code: ErrInternal, frame: 0)
-    }
+    if header_len > 256 { fail TransportError(code: ErrInternal, frame: 0) }
     (mut aad[0..header_len]).CopyFrom(out_pkt[0..header_len])
     ct_len := Seal(&k, pn, aad[0..header_len], plain, mut out_pkt[header_len..])
-    if ct_len == 0 {
-        fail TransportError(code: ErrInternal, frame: 0)
-    }
+    if ct_len == 0 { fail TransportError(code: ErrInternal, frame: 0) }
     total := header_len + ct_len
     Protect(&k, mut out_pkt[0..total], pn_offset, pn_len)
     if space == Space.App {
@@ -562,15 +536,11 @@ KeyRing.OpenLong(
 ): Error!?(pn: i64, plain_len: int) {
     k := match space {
         .Initial {
-            if self.init_discarded {
-                return none
-            }
+            if self.init_discarded { return none }
             self.init_read else return none
         }
         .Handshake {
-            if self.hs_discarded {
-                return none
-            }
+            if self.hs_discarded { return none }
             self.hs_read else return none
         }
         .App {
@@ -614,9 +584,7 @@ KeyRing.OpenShort(
         none { false }
         some(ab0) { ab0.Ref().app_read_installed }
     }
-    if !read_inst {
-        return none
-    }
+    if !read_inst { return none }
     self.ExpirePrev(now)
     cur := match &self.app {
         none { return none }
@@ -716,9 +684,7 @@ KeyRing.OpenShort(
             opened_old = false
             0
         }
-        if opened_old {
-            fail TransportError(code: ErrKeyUpdate, frame: 0)
-        }
+        if opened_old { fail TransportError(code: ErrKeyUpdate, frame: 0) }
     }
 
     try self.NoteDecryptFailure()

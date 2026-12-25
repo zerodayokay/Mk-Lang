@@ -111,9 +111,7 @@ InBuffer(b: &Fallback, p: *u8): bool {
 // never holds a zero-byte block of this Fallback. Every other size is
 // itself, a negative one too, which inner refuses.
 InnerSize(size: int): int {
-    if size == 0 {
-        return 1
-    }
+    if size == 0 { return 1 }
     return size
 }
 
@@ -123,9 +121,7 @@ FallbackAllocEntry(ctx: *u8, size: int, align: int): *u8 {
     b := FallbackOf(ctx)
     if size > 0 {
         p := FixedAllocEntry(FixedCtx(b), size, align)
-        if !raw.IsNull(p) {
-            return p
-        }
+        if !raw.IsNull(p) { return p }
     }
     return core.AllocBytes(b.inner, InnerSize(size), align)
 }
@@ -135,9 +131,7 @@ FallbackAllocEntry(ctx: *u8, size: int, align: int): *u8 {
 // reach inner, copies, and frees the old block back to the buffer.
 FallbackResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
     b := FallbackOf(ctx)
-    if InBuffer(b, p) {
-        return FixedResizeEntry(FixedCtx(b), p, old, new, align)
-    }
+    if InBuffer(b, p) { return FixedResizeEntry(FixedCtx(b), p, old, new, align) }
     return core.ResizeBytes(b.inner, p, InnerSize(old), InnerSize(new), align)
 }
 

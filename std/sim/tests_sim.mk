@@ -46,9 +46,7 @@ SfName(e: fs.Error | OutOfMemory): str {
             return "Utf8Error"
         }
         fs.Os(code) {
-            if code == 39 {
-                return "NotEmpty"
-            }
+            if code == 39 { return "NotEmpty" }
             return "Os"
         }
         OutOfMemory {
@@ -74,9 +72,11 @@ SnName(e: net.Error): str {
 Put(io: Io, key: str, value: str): fs.Error!void {
     var f := try fs.Create(io, key)
     onerr f.Abandon()
-    try f.WriteAll(io, value.AsBytes())
-    try f.Sync(io)
-    try f.Close(io)
+    try {
+        f.WriteAll(io, value.AsBytes())
+        f.Sync(io)
+        f.Close(io)
+    }
 }
 
 // PutNoSync writes and closes with no sync.
@@ -183,9 +183,11 @@ test "SIM namespace: mkdir, rename over, remove, stat and errors" (sys: &System)
     // the mkdir entry directly, so the block sees the Sim's own answer codes
     Assert(SimMkdir(io, "d").err == core.SysErr.None)
     Assert(SimMkdir(io, "d").err == core.SysErr.Exists)
-    try fs.WriteAll(io, "d/x", "1".AsBytes())
-    try fs.WriteAll(io, "./d//y", "22".AsBytes())
-    try fs.Rename(io, "d/y", "d/x")
+    try {
+        fs.WriteAll(io, "d/x", "1".AsBytes())
+        fs.WriteAll(io, "./d//y", "22".AsBytes())
+        fs.Rename(io, "d/y", "d/x")
+    }
     Assert(try fs.ReadText(sys.arena, io, "d/x") == "22")
     Assert(ReadErr(sys.arena, io, "d/y") == "NotFound")
     Assert(RemoveErr(io, "d") == "NotEmpty")
@@ -599,9 +601,11 @@ test "SIM a directory lists its children once, in creation order" (sys: &System)
     defer s.Free()
     io := s.Io()
     Assert(SimMkdir(io, "d").err == core.SysErr.None)
-    try fs.WriteAll(io, "d/alpha", "1".AsBytes())
-    try fs.WriteAll(io, "d/b", "22".AsBytes())
-    try fs.WriteAll(io, "top", "3".AsBytes())
+    try {
+        fs.WriteAll(io, "d/alpha", "1".AsBytes())
+        fs.WriteAll(io, "d/b", "22".AsBytes())
+        fs.WriteAll(io, "top", "3".AsBytes())
+    }
     d := SimOpenDir(io, "d")
     Assert(d.err == core.SysErr.None)
     h := Cast[uint](d.value)
@@ -641,9 +645,7 @@ test "SIM a close with no Io ends the stream and frees the port" (sys: &System) 
     var n := 0
     for {
         k := try srv.Read(io, mut buf[n..])
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
     }
     Assert(n == 3 && buf[0] == 98 && buf[2] == 101)
@@ -760,9 +762,11 @@ test "SIM a stream of a removed directory lists nothing, not another directory" 
     try fs.MakeDir(io, "d")
     var d := try fs.Dir.Open(io, "d")
     defer d.Close()
-    try fs.Remove(io, "d")
-    try fs.MakeDir(io, "e")
-    try fs.WriteAll(io, "e/x", "1".AsBytes())
+    try {
+        fs.Remove(io, "d")
+        fs.MakeDir(io, "e")
+        fs.WriteAll(io, "e/x", "1".AsBytes())
+    }
     Assert((try d.Next(sys.arena, io)).IsNone())
     var d2 := try fs.Dir.Open(io, "e")
     defer d2.Close()

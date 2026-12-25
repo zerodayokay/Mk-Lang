@@ -57,18 +57,12 @@ TbyValidWords(b: []u8): bool {
         } else {
             return false
         }
-        if i + need >= n {
-            return false
-        }
+        if i + need >= n { return false }
         d := b[i + 1]
-        if d < lo || d > hi {
-            return false
-        }
+        if d < lo || d > hi { return false }
         for k in 2..need + 1 {
             e := b[i + k]
-            if e < 0x80 || e > 0xBF {
-                return false
-            }
+            if e < 0x80 || e > 0xBF { return false }
         }
         i += need + 1
     }
@@ -85,26 +79,18 @@ TbyIndexWords(b: []u8, c: u8, from: int): ?int {
         y := LoadWord(b, i + 8) ^ pat
         mx := (x -% 0x0101010101010101) & ~x & 0x8080808080808080
         my := (y -% 0x0101010101010101) & ~y & 0x8080808080808080
-        if mx != 0 {
-            return some(i + raw.Ctz64(mx) / 8)
-        }
-        if my != 0 {
-            return some(i + 8 + raw.Ctz64(my) / 8)
-        }
+        if mx != 0 { return some(i + raw.Ctz64(mx) / 8) }
+        if my != 0 { return some(i + 8 + raw.Ctz64(my) / 8) }
         i += 16
     }
     for n - i >= 8 {
         x := LoadWord(b, i) ^ pat
         m := (x -% 0x0101010101010101) & ~x & 0x8080808080808080
-        if m != 0 {
-            return some(i + raw.Ctz64(m) / 8)
-        }
+        if m != 0 { return some(i + raw.Ctz64(m) / 8) }
         i += 8
     }
     for i < n {
-        if b[i] == c {
-            return some(i)
-        }
+        if b[i] == c { return some(i) }
         i += 1
     }
     return none
@@ -115,15 +101,11 @@ TbyEqualWords(b: []u8, at: int, p: []u8): bool {
     m := p.Len()
     var j := 0
     for j + 8 <= m {
-        if LoadWord(b, at + j) != LoadWord(p, j) {
-            return false
-        }
+        if LoadWord(b, at + j) != LoadWord(p, j) { return false }
         j += 8
     }
     for j < m {
-        if b[at + j] != p[j] {
-            return false
-        }
+        if b[at + j] != p[j] { return false }
         j += 1
     }
     return true
@@ -134,9 +116,7 @@ TbyEqualWords(b: []u8, at: int, p: []u8): bool {
 TbyFindNaive(b: []u8, p: []u8, from: int): ?int {
     var i := from
     for i + p.Len() <= b.Len() {
-        if TbyEqualWords(b, i, p) {
-            return some(i)
-        }
+        if TbyEqualWords(b, i, p) { return some(i) }
         i += 1
     }
     return none
@@ -145,9 +125,7 @@ TbyFindNaive(b: []u8, p: []u8, from: int): ?int {
 // TbySame reports whether two optional offsets are equal.
 TbySame(x: ?int, y: ?int): bool {
     if a := x {
-        if b := y {
-            return a == b
-        }
+        if b := y { return a == b }
         return false
     }
     return y.IsNone()
@@ -177,12 +155,8 @@ TbyRng.Below(mut self, n: int): int {
 // holds (C0, C1, F5 to FF).
 TbyUtf8Byte(r: mut TbyRng): u8 {
     k := r.Below(8)
-    if k < 3 {
-        return Trunc[u8](0x20 + r.Below(0x5F))
-    }
-    if k < 6 {
-        return Trunc[u8](0x80 + r.Below(0x40))
-    }
+    if k < 3 { return Trunc[u8](0x20 + r.Below(0x5F)) }
+    if k < 6 { return Trunc[u8](0x80 + r.Below(0x40)) }
     return Trunc[u8](0xC0 + r.Below(0x40))
 }
 
@@ -204,32 +178,24 @@ TbyPut(r: mut TbyRng, b: mut []u8, i: int): int {
         v = Trunc[u32](r.Below(0x80))
     }
     if v < 0x80 {
-        if i + 1 > b.Len() {
-            return 0
-        }
+        if i + 1 > b.Len() { return 0 }
         b[i] = Trunc[u8](v)
         return 1
     }
     if v < 0x800 {
-        if i + 2 > b.Len() {
-            return 0
-        }
+        if i + 2 > b.Len() { return 0 }
         b[i] = Trunc[u8](0xC0 | (v >> 6))
         b[i + 1] = Trunc[u8](0x80 | (v & 0x3F))
         return 2
     }
     if v < 0x10000 {
-        if i + 3 > b.Len() {
-            return 0
-        }
+        if i + 3 > b.Len() { return 0 }
         b[i] = Trunc[u8](0xE0 | (v >> 12))
         b[i + 1] = Trunc[u8](0x80 | ((v >> 6) & 0x3F))
         b[i + 2] = Trunc[u8](0x80 | (v & 0x3F))
         return 3
     }
-    if i + 4 > b.Len() {
-        return 0
-    }
+    if i + 4 > b.Len() { return 0 }
     b[i] = Trunc[u8](0xF0 | (v >> 18))
     b[i + 1] = Trunc[u8](0x80 | ((v >> 12) & 0x3F))
     b[i + 2] = Trunc[u8](0x80 | ((v >> 6) & 0x3F))
@@ -373,9 +339,7 @@ test "str.From over runs of two-byte scalars below 256 bytes, with the SWAR form
                             bad += 1
                         }
                         for at in [end, end + 1, end + 8, n - 17, n - 2] {
-                            if at < end || at + 2 > n {
-                                continue
-                            }
+                            if at < end || at + 2 > n { continue }
                             sx := buf[at]
                             sy := buf[at + 1]
                             for x in 0..256 {
@@ -427,9 +391,7 @@ test "IndexByteIn, str.Find of one byte and Slice.Index find what the SWAR form 
         c := Trunc[u8](0x61 + r.Below(alpha + 2))
         b := buf[0..n]
         for from in [0, 1, 7, 8, 15, 16, 17, 31, 32, 33, 48, 63, 64, 65, 255, 256, n - 1, n] {
-            if from < 0 || from > n {
-                continue
-            }
+            if from < 0 || from > n { continue }
             want := TbyIndexWords(b, c, from)
             if want.IsSome() {
                 hits += 1

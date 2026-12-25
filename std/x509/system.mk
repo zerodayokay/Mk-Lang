@@ -90,9 +90,7 @@ export SystemPool(h: &Heap, io: Io): Error!&Pool {
     if Target.os != core.Os.Windows && Target.os != core.Os.Linux && Target.os != core.Os.Macos {
         fail Unsupported
     }
-    if (!core.IsNative(io) && (core.IoFlags(io) & SimBits) != 0) {
-        fail Unsupported
-    }
+    if (!core.IsNative(io) && (core.IoFlags(io) & SimBits) != 0) { fail Unsupported }
     return try CellPool(&SystemCell, h, h.Alloc(), io, "")
 }
 
@@ -193,9 +191,7 @@ MakeCopy(keep: &Alloc, pool: &Pool): ?PoolCopy {
     l := CopyLayout(n, bytes)
     q := core.AllocBytes(keep, l.size, CopyAlign)
     unsafe "q is a fresh block of l.size bytes aligned to CopyAlign; every write is inside it, at CopyLayout's offsets; each reference written points into the block (the DER area, the certificates area)" {
-        if raw.IsNull(q) {
-            return none
-        }
+        if raw.IsNull(q) { return none }
         certs := raw.PtrCast[u8, Certificate](raw.Offset(q, l.certs))
         var at := l.der
         for i in 0..n {
@@ -249,18 +245,14 @@ KeptInBlock(p: &Pool): bool {
     }
     l := CopyLayout(n, bytes)
     base := raw.Addr(raw.Of(p))
-    if n > 0 && raw.Addr(raw.Data(p.certs)) != base + Trunc[uint](l.certs) {
-        return false
-    }
+    if n > 0 && raw.Addr(raw.Data(p.certs)) != base + Trunc[uint](l.certs) { return false }
     lo := base + Trunc[uint](l.der)
     hi := base + Trunc[uint](l.size)
     for i in 0..n {
         d := p.certs[i].data
         if d.Len() > 0 {
             a := raw.Addr(raw.Data(d))
-            if a < lo || a + Trunc[uint](d.Len()) > hi {
-                return false
-            }
+            if a < lo || a + Trunc[uint](d.Len()) > hi { return false }
         }
     }
     return true
@@ -269,9 +261,7 @@ KeptInBlock(p: &Pool): bool {
 // LoadPool is SystemRoots for src "", else the certificates of the PEM
 // file src.
 LoadPool(a: &Arena, io: Io, src: str): Error!Pool from a {
-    if src.Len() == 0 {
-        return try SystemRoots(a, io)
-    }
+    if src.Len() == 0 { return try SystemRoots(a, io) }
     var out := List[Certificate].New(a)
     _ = try AddFile(a, io, src, mut out)
     all := out.Done()

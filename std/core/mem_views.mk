@@ -61,9 +61,7 @@ export Slice[T].SplitAt(mut self, i: int): (left: mut []T, right: mut []T) from 
 export Slice[T].GetPair(mut self, i: int, j: int): ?(a: mut T, b: mut T) from self {
     s := self.ItemsMut()
     n := s.Len()
-    if i == j || i < 0 || i >= n || j < 0 || j >= n {
-        return none
-    }
+    if i == j || i < 0 || i >= n || j < 0 || j >= n { return none }
     p := raw.DataMut(s)
     unsafe "i != j and both are below n: two distinct initialized elements of the mut slice self lends, so the two references never alias; both carry self's loan" {
         return some((a: mut *raw.Offset(p, i), b: mut *raw.Offset(p, j)))
@@ -100,13 +98,9 @@ export Slice[T].GetManyMut[const N: int](mut self, idx: [N]int): ?[N]mut T from 
     unsafe "only distinct in-range elements under self's exclusive loan are lent, in input order" {
         for i in 0..N {
             k := idx[i]
-            if k < 0 || k >= n {
-                return none
-            }
+            if k < 0 || k >= n { return none }
             for j in 0..i {
-                if idx[j] == k {
-                    return none
-                }
+                if idx[j] == k { return none }
             }
             ptrs[i] = raw.Offset(p, k)
         }
@@ -140,9 +134,7 @@ export Slice[T].ChunksMut(mut self, n: int): ChunksMut[T] from self {
 export Chunks[T].Next(mut self): ?[]T from self.xs {
     start := self.pos
     k := self.xs.Len() - start
-    if k <= 0 {
-        return none
-    }
+    if k <= 0 { return none }
     m := if k < self.n { k } else { self.n }
     self.pos = start + m
     return some(self.xs[start..start + m])
@@ -150,9 +142,7 @@ export Chunks[T].Next(mut self): ?[]T from self.xs {
 
 /// The next mut piece, or none after the last. O(1); allocates nothing.
 export ChunksMut[T].Next(mut self): ?mut []T from self.ptr {
-    if self.left == 0 {
-        return none
-    }
+    if self.left == 0 { return none }
     m := if self.left < self.n { self.left } else { self.n }
     p := self.ptr
     unsafe "p holds left initialized elements of the slice whose mut loan this view holds; [p, p + m) is handed out once and ptr moves past it, so no two pieces overlap" {
@@ -171,9 +161,7 @@ export Slice[T].IterMut(mut self): SliceIterMut[T] from self {
 
 /// The next element as `mut T`, or none after the last. O(1); allocates nothing.
 export SliceIterMut[T].Next(mut self): ?mut T from self.ptr {
-    if self.left == 0 {
-        return none
-    }
+    if self.left == 0 { return none }
     p := self.ptr
     unsafe "p holds left initialized elements of the slice whose mut loan this view holds; p is handed out once and ptr moves past it, so no two elements overlap" {
         self.ptr = raw.Offset(p, 1)

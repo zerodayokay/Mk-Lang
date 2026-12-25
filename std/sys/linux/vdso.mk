@@ -178,9 +178,7 @@ VdsoU64(b: []u8, at: u64): u64 {
 // segment, the segment at most VdsoMaxBytes. 0 for anything else. The
 // length may exceed head's. O(program headers); allocates nothing.
 VdsoSpan(head: []u8, machine: u16): int {
-    if !VdsoIn(head, 0, ElfHeaderBytes) {
-        return 0
-    }
+    if !VdsoIn(head, 0, ElfHeaderBytes) { return 0 }
     if VdsoU32(head, 0) != ElfMagic || head[EiClass] != ElfClass64 || head[EiData] != ElfData2Lsb ||
         head[EiVersion] != ElfIdentVersion {
         return 0
@@ -191,16 +189,12 @@ VdsoSpan(head: []u8, machine: u16): int {
     }
     phoff := VdsoU64(head, EhPhoff)
     phnum := VdsoU16(head, EhPhnum)
-    if phnum == 0 || !VdsoIn(head, phoff, phnum * ElfPhdrBytes) {
-        return 0
-    }
+    if phnum == 0 || !VdsoIn(head, phoff, phnum * ElfPhdrBytes) { return 0 }
     for j in 0..Trunc[int](phnum) {
         p := phoff + Cast[u64](j) * ElfPhdrBytes
         if VdsoU32(head, p) == PtLoad && VdsoU64(head, p + PhOffset) == 0 {
             size := VdsoU64(head, p + PhFilesz)
-            if size < phoff + phnum * ElfPhdrBytes || size > VdsoMaxBytes {
-                return 0
-            }
+            if size < phoff + phnum * ElfPhdrBytes || size > VdsoMaxBytes { return 0 }
             return Trunc[int](size)
         }
     }
@@ -210,9 +204,7 @@ VdsoSpan(head: []u8, machine: u16): int {
 // VdsoAt is the offset, in a segment of span bytes at link address vaddr,
 // of link address addr; -1 when it lies outside the segment.
 VdsoAt(addr: u64, vaddr: u64, span: int): int {
-    if addr < vaddr || addr - vaddr >= Cast[u64](span) {
-        return -1
-    }
+    if addr < vaddr || addr - vaddr >= Cast[u64](span) { return -1 }
     return Trunc[int](addr - vaddr)
 }
 
@@ -224,9 +216,7 @@ VdsoAt(addr: u64, vaddr: u64, span: int): int {
 // otherwise. O(segment bytes) at worst; allocates nothing.
 VdsoParse(img: []u8, machine: u16): VdsoTables {
     span := VdsoSpan(img, machine)
-    if span == 0 || span > img.Len() {
-        return VdsoRefused()
-    }
+    if span == 0 || span > img.Len() { return VdsoRefused() }
     b := img[..span]
     phoff := VdsoU64(b, EhPhoff)
     phnum := Trunc[int](VdsoU16(b, EhPhnum))
@@ -247,9 +237,7 @@ VdsoParse(img: []u8, machine: u16): VdsoTables {
             dynsz = VdsoU64(b, p + PhFilesz)
         }
     }
-    if !exec || dynsz < ElfDynBytes || !VdsoIn(b, dyn, dynsz) {
-        return VdsoRefused()
-    }
+    if !exec || dynsz < ElfDynBytes || !VdsoIn(b, dyn, dynsz) { return VdsoRefused() }
     var symtab: u64 = 0
     var strtab: u64 = 0
     var strsz: u64 = 0
@@ -261,12 +249,8 @@ VdsoParse(img: []u8, machine: u16): VdsoTables {
         d := dyn + Cast[u64](k) * ElfDynBytes
         tag := VdsoU64(b, d)
         v := VdsoU64(b, d + DynVal)
-        if tag == DtNull {
-            break
-        }
-        if tag == DtSyment && v != ElfSymBytes {
-            return VdsoRefused()
-        }
+        if tag == DtNull { break }
+        if tag == DtSyment && v != ElfSymBytes { return VdsoRefused() }
         if tag == DtSymtab {
             symtab = v
         } else if tag == DtStrtab {
@@ -285,9 +269,7 @@ VdsoParse(img: []u8, machine: u16): VdsoTables {
     }
     sym := VdsoAt(symtab, vaddr, span)
     strs := VdsoAt(strtab, vaddr, span)
-    if sym < 0 || strs < 0 || !VdsoIn(b, Cast[u64](strs), strsz) {
-        return VdsoRefused()
-    }
+    if sym < 0 || strs < 0 || !VdsoIn(b, Cast[u64](strs), strsz) { return VdsoRefused() }
     count := if hash != 0 {
         VdsoHashCount(b, VdsoAt(hash, vaddr, span))
     } else if gnu != 0 {
@@ -310,9 +292,7 @@ VdsoParse(img: []u8, machine: u16): VdsoTables {
 // VdsoHashCount is the symbol count of the DT_HASH table at off: its nchain
 // word. -1 when the header is outside b.
 VdsoHashCount(b: []u8, off: int): int {
-    if off < 0 || !VdsoIn(b, Cast[u64](off), HashNchain + ElfWordBytes) {
-        return -1
-    }
+    if off < 0 || !VdsoIn(b, Cast[u64](off), HashNchain + ElfWordBytes) { return -1 }
     return Trunc[int](VdsoU32(b, Cast[u64](off) + HashNchain))
 }
 
@@ -321,16 +301,12 @@ VdsoHashCount(b: []u8, off: int): int {
 // word has the end bit; symoffset when every bucket is empty. -1 when a word
 // it needs is outside b or the chain runs off b's end.
 VdsoGnuCount(b: []u8, off: int): int {
-    if off < 0 || !VdsoIn(b, Cast[u64](off), GnuHeaderBytes) {
-        return -1
-    }
+    if off < 0 || !VdsoIn(b, Cast[u64](off), GnuHeaderBytes) { return -1 }
     o := Cast[u64](off)
     nbuckets := VdsoU32(b, o)
     symoffset := VdsoU32(b, o + GnuSymoffset)
     buckets := o + GnuHeaderBytes + VdsoU32(b, o + GnuBloomSize) * GnuBloomBytes
-    if !VdsoIn(b, buckets, nbuckets * ElfWordBytes) {
-        return -1
-    }
+    if !VdsoIn(b, buckets, nbuckets * ElfWordBytes) { return -1 }
     var top: u64 = 0
     for k in 0..Trunc[int](nbuckets) {
         v := VdsoU32(b, buckets + Cast[u64](k) * ElfWordBytes)
@@ -338,9 +314,7 @@ VdsoGnuCount(b: []u8, off: int): int {
             top = v
         }
     }
-    if top < symoffset {
-        return Trunc[int](symoffset)
-    }
+    if top < symoffset { return Trunc[int](symoffset) }
     chain := buckets + nbuckets * ElfWordBytes
     var i := top
     for VdsoIn(b, chain + (i - symoffset) * ElfWordBytes, ElfWordBytes) {
@@ -357,14 +331,10 @@ VdsoGnuCount(b: []u8, off: int): int {
 VdsoStrIs(b: []u8, t: &VdsoTables, at: u64, want: str): bool {
     w := want.AsBytes()
     n := Cast[u64](w.Len())
-    if at >= Cast[u64](t.strsz) || n >= Cast[u64](t.strsz) - at {
-        return false
-    }
+    if at >= Cast[u64](t.strsz) || n >= Cast[u64](t.strsz) - at { return false }
     s := Trunc[int](Cast[u64](t.strs) + at)
     for k in 0..w.Len() {
-        if b[s + k] != w[k] {
-            return false
-        }
+        if b[s + k] != w[k] { return false }
     }
     return b[s + w.Len()] == 0
 }
@@ -375,18 +345,12 @@ VdsoStrIs(b: []u8, t: &VdsoTables, at: u64, want: str): bool {
 // missing, or a symbol of index VER_NDX_GLOBAL or below, is unversioned,
 // which is accepted. The entry walk is bounded by the segment.
 VdsoVersionIs(b: []u8, t: &VdsoTables, i: int, version: str): bool {
-    if t.versym == 0 || t.verdef == 0 {
-        return true
-    }
+    if t.versym == 0 || t.verdef == 0 { return true }
     ver := VdsoU16(b, Cast[u64](t.versym) + Cast[u64](i) * ElfHalfBytes) & VersymIndex
-    if ver <= VerNdxGlobal {
-        return true
-    }
+    if ver <= VerNdxGlobal { return true }
     var d := Cast[u64](t.verdef)
     for _ in 0..Trunc[int](Cast[u64](t.span) / ElfVerdefBytes) {
-        if !VdsoIn(b, d, ElfVerdefBytes) {
-            return false
-        }
+        if !VdsoIn(b, d, ElfVerdefBytes) { return false }
         if (VdsoU16(
             b,
             d + VdFlags,
@@ -395,9 +359,7 @@ VdsoVersionIs(b: []u8, t: &VdsoTables, i: int, version: str): bool {
             return VdsoIn(b, aux, ElfVerdauxBytes) && VdsoStrIs(b, t, VdsoU32(b, aux), version)
         }
         next := VdsoU32(b, d + VdNext)
-        if next == 0 {
-            return false
-        }
+        if next == 0 { return false }
         d += next
     }
     return false
@@ -408,17 +370,13 @@ VdsoVersionIs(b: []u8, t: &VdsoTables, i: int, version: str): bool {
 // and with its value inside the segment, in the image img VdsoParse read t
 // from; -1 when there is none. O(symbols * name); allocates nothing.
 VdsoIndex(img: []u8, t: &VdsoTables, name: str, version: str): int {
-    if t.span == 0 || t.span > img.Len() {
-        return -1
-    }
+    if t.span == 0 || t.span > img.Len() { return -1 }
     b := img[..t.span]
     for i in 1..t.count {
         s := Cast[u64](t.sym) + Cast[u64](i) * ElfSymBytes
         info := u64(b[Trunc[int](s + SymInfo)])
         bind := info >> SymBindShift
-        if (info & SymTypeMask) != SttFunc || (bind != StbGlobal && bind != StbWeak) {
-            continue
-        }
+        if (info & SymTypeMask) != SttFunc || (bind != StbGlobal && bind != StbWeak) { continue }
         shndx := VdsoU16(b, s + SymShndx)
         if shndx == ShnUndef || shndx >= ShnLoReserve || VdsoAt(
             VdsoU64(b, s + SymValue),
@@ -427,9 +385,7 @@ VdsoIndex(img: []u8, t: &VdsoTables, name: str, version: str): int {
         ) < 0 {
             continue
         }
-        if VdsoStrIs(b, t, VdsoU32(b, s), name) && VdsoVersionIs(b, t, i, version) {
-            return i
-        }
+        if VdsoStrIs(b, t, VdsoU32(b, s), name) && VdsoVersionIs(b, t, i, version) { return i }
     }
     return -1
 }
@@ -441,9 +397,7 @@ VdsoIndex(img: []u8, t: &VdsoTables, name: str, version: str): int {
 VdsoSym(img: []u8, base: uint, machine: u16, name: str, version: str): uint {
     t := VdsoParse(img, machine)
     i := VdsoIndex(img, &t, name, version)
-    if i < 0 {
-        return 0
-    }
+    if i < 0 { return 0 }
     value := VdsoU64(img, Cast[u64](t.sym) + Cast[u64](i) * ElfSymBytes + SymValue)
     return base + Trunc[uint](value - t.vaddr)
 }
@@ -455,15 +409,11 @@ VdsoSym(img: []u8, base: uint, machine: u16, name: str, version: str): uint {
 // caller then makes the system call. Reads only the mapped image, so it is
 // async-signal-safe. O(image bytes); allocates nothing.
 VdsoClock(ehdr: uint): uint {
-    if ehdr == 0 || ehdr % Trunc[uint](VdsoHeadBytes) != 0 || Target.arch != Arch.X64 {
-        return 0
-    }
+    if ehdr == 0 || ehdr % Trunc[uint](VdsoHeadBytes) != 0 || Target.arch != Arch.X64 { return 0 }
     unsafe "the kernel maps the vDSO from the page-aligned ehdr for the process's life, at least one page, and VdsoSpan's length is its loadable segment, all mapped" {
         p := raw.FromAddr[u8](ehdr)
         span := VdsoSpan(raw.Slice(p, VdsoHeadBytes), ElfMachineX64)
-        if span == 0 {
-            return 0
-        }
+        if span == 0 { return 0 }
         return VdsoSym(raw.Slice(p, span), ehdr, ElfMachineX64, VdsoClockName, VdsoClockVersion)
     }
 }
@@ -473,18 +423,14 @@ VdsoClock(ehdr: uint): uint {
 // pairs up to AT_NULL); 0 when sp is null or the vector has no such entry.
 // O(n) in the arguments, environment and vector; allocates nothing.
 StackAuxv(sp: *u8, t: uint): uint {
-    if raw.IsNull(sp) {
-        return 0
-    }
+    if raw.IsNull(sp) { return 0 }
     var i := Trunc[int](Word(sp, 0)) + 2
     for Word(sp, i) != 0 {
         i += 1
     }
     i += 1
     for Word(sp, i) != 0 {
-        if Word(sp, i) == t {
-            return Word(sp, i + 1)
-        }
+        if Word(sp, i) == t { return Word(sp, i + 1) }
         i += 2
     }
     return 0

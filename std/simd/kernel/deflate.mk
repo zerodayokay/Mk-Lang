@@ -217,9 +217,7 @@ CommonRaw(dp: *u8, a: int, b: int, max: int): int {
                 dp,
                 a +% k,
             ))) ^ raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(dp, b +% k)))
-            if x != 0 {
-                return k +% (raw.Ctz64(x) >> 3)
-            }
+            if x != 0 { return k +% (raw.Ctz64(x) >> 3) }
             k = k +% 8
         }
         for k < max && raw.Read(raw.Offset(dp, a +% k)) == raw.Read(raw.Offset(dp, b +% k)) {
@@ -307,9 +305,7 @@ export DeflateScanBlock(
                 var hl := DefHashL(cv)
                 s = nexts
                 nexts = s +% 1 +% ((s -% emit) >> DefSkipLog)
-                if nexts > slimit {
-                    break outer
-                }
+                if nexts > slimit { break outer }
                 if nexts - base >= DefRebaseAt {
                     DeflateRebase(st, lt)
                     base += DefRebaseStep
@@ -520,15 +516,11 @@ export DeflateScanBlock(
             repeat = dist
             s = s +% l
             emit = s
-            if nsym >= scaps {
-                return DeflateScanRes(s, emit, repeat, base, nsym, done: false)
-            }
+            if nsym >= scaps { return DeflateScanRes(s, emit, repeat, base, nsym, done: false) }
             if nexts >= s {
                 s = nexts +% 1
             }
-            if s >= slimit {
-                break
-            }
+            if s >= slimit { break }
             var i := nexts +% 1
             for i < s -% 1 {
                 x := raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(dp, i)))

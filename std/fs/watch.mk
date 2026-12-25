@@ -60,18 +60,10 @@ export linear struct Watcher {
 
 // WatchKindOf maps core.IoWatch* codes to WatchKind.
 WatchKindOf(code: i64): WatchKind {
-    if code == i64(core.IoWatchCreate) {
-        return WatchKind.Create
-    }
-    if code == i64(core.IoWatchRemove) {
-        return WatchKind.Remove
-    }
-    if code == i64(core.IoWatchRename) {
-        return WatchKind.Rename
-    }
-    if code == i64(core.IoWatchOverflow) {
-        return WatchKind.Overflow
-    }
+    if code == i64(core.IoWatchCreate) { return WatchKind.Create }
+    if code == i64(core.IoWatchRemove) { return WatchKind.Remove }
+    if code == i64(core.IoWatchRename) { return WatchKind.Rename }
+    if code == i64(core.IoWatchOverflow) { return WatchKind.Overflow }
     return WatchKind.Modify
 }
 
@@ -100,13 +92,9 @@ export Watcher.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!WatchEvent f
     r := rt.WatchNext(io, self.h, mut small, mut w)
     n := try Check(r)
     if w.b == WatchStatusReady {
-        if n < 0 || n > i64(WatchSmallBufBytes) {
-            fail Os(code: 0)
-        }
+        if n < 0 || n > i64(WatchSmallBufBytes) { fail Os(code: 0) }
         len := int(n)
-        if len == 0 {
-            return WatchEvent(kind: WatchKindOf(w.a), path: "")
-        }
+        if len == 0 { return WatchEvent(kind: WatchKindOf(w.a), path: "") }
         out := try a.Slice[u8](len)
         for i in 0..len {
             out[i] = small[i]
@@ -115,16 +103,12 @@ export Watcher.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!WatchEvent f
         return WatchEvent(kind: WatchKindOf(w.a), path: s)
     }
     // Path exceeded small buffer: allocate exact length reported in n and retry.
-    if n <= 0 || n > i64(WatchMaxPathBytes) {
-        fail Os(code: 0)
-    }
+    if n <= 0 || n > i64(WatchMaxPathBytes) { fail Os(code: 0) }
     need := int(n)
     big := try a.Slice[u8](need)
     w = Zero[core.IoWords]()
     m := try Check(rt.WatchNext(io, self.h, big, mut w))
-    if w.b != WatchStatusReady || m < 0 || m > i64(need) {
-        fail Os(code: 0)
-    }
+    if w.b != WatchStatusReady || m < 0 || m > i64(need) { fail Os(code: 0) }
     s := rt.StrFrom(big[0..int(m)]) else fail Utf8Error
     return WatchEvent(kind: WatchKindOf(w.a), path: s)
 }

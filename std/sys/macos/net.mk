@@ -88,9 +88,7 @@ export SocketConnectUdp(h: uint, a: &SockAddr): OsResult {
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
+    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
     unsafe "sa is the encoded address" {
         if connect(Trunc[i32](h), raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
             return ConnectFail(Errno())
@@ -118,12 +116,8 @@ export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsRes
                 return Ok(i64(r))
             }
             e := Errno()
-            if e == 4 {
-                continue
-            }
-            if e == 35 {
-                return Ok(-1)
-            }
+            if e == 4 { continue }
+            if e == 35 { return Ok(-1) }
             return SockFail(e)
         }
     }
@@ -138,9 +132,7 @@ export SocketBind(h: uint, a: &SockAddr): OsResult {
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
+    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
     unsafe "sa is the encoded address" {
         if bind(Trunc[i32](h), raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
             return SockFail(Errno())
@@ -164,9 +156,7 @@ SocketMake(family: u16, kind: i32, async: bool): OsResult {
     }
     unsafe "libSystem calls; zero is a 4-byte option value in this frame" {
         s := socket(af, kind, 0)
-        if s == -1 {
-            return SockFail(Errno())
-        }
+        if s == -1 { return SockFail(Errno()) }
         e := SockSetup(s, async)
         if e != 0 {
             _ = lc.CloseFd(s)
@@ -228,9 +218,7 @@ export SocketListenEx(
     unsafe "sa holds 32 bytes" {
         n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
+    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
     b := if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[i32](backlog) } else { SoMaxConn }
     s := Trunc[i32](h)
     var one: [1]u32 = [1]
@@ -256,9 +244,7 @@ export SocketListenEx(
         if bind(s, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
             return SockFail(Errno())
         }
-        if listen(s, b) == -1 {
-            return SockFail(Errno())
-        }
+        if listen(s, b) == -1 { return SockFail(Errno()) }
     }
     return Ok(0)
 }
@@ -315,24 +301,16 @@ export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): O
 /// peer.
 /// O(1): one to three system calls; allocates nothing.
 export SocketShutdown(h: uint, how: u32): OsResult {
-    if how > 2 {
-        return FailWith(core.SysErr.Other)
-    }
+    if how > 2 { return FailWith(core.SysErr.Other) }
     s := Trunc[i32](h)
     unsafe "shutdown passes no memory; getpeername writes into sa and n, this frame's, of the size n gives" {
-        if shutdown(s, Trunc[i32](how)) == 0 {
-            return Ok(0)
-        }
+        if shutdown(s, Trunc[i32](how)) == 0 { return Ok(0) }
         e := Errno()
-        if e != Enotconn {
-            return SockFail(e)
-        }
+        if e != Enotconn { return SockFail(e) }
         // The write side shut here is the call's success even when the
         // peer's ACK of that FIN, on loopback at once, has already ended
         // the connection, so getpeername would find none.
-        if how == 2 && shutdown(s, 1) == 0 {
-            return Ok(0)
-        }
+        if how == 2 && shutdown(s, 1) == 0 { return Ok(0) }
         var sa: [16]u64 = [0; 16]
         var n: [1]u32 = [128]
         if getpeername(s, raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.DataMut(mut n)) == -1 {
@@ -356,9 +334,7 @@ export SocketShutdownClose(h: uint): OsResult {
     }
     if lc.CloseFd(Trunc[i32](h)) == -1 {
         e := Errno()
-        if e != Eintr {
-            return Fail(e)
-        }
+        if e != Eintr { return Fail(e) }
     }
     return Ok(0)
 }
@@ -372,9 +348,7 @@ export SocketAbortClose(h: uint): OsResult {
     KqDel(h)
     if lc.CloseFd(Trunc[i32](h)) == -1 {
         e := Errno()
-        if e != Eintr {
-            return Fail(e)
-        }
+        if e != Eintr { return Fail(e) }
     }
     return Ok(0)
 }
@@ -420,9 +394,7 @@ export ResolveRaceProbe(rounds: int): u32 {
 // ConnectFail is SockFail for a connect: a reset that answers the SYN
 // (ECONNRESET) is the peer's refusal, as ECONNREFUSED.
 ConnectFail(errno: i64): OsResult {
-    if errno == 54 {
-        return OsResult(value: 0, err: core.SysErr.Refused, os: errno)
-    }
+    if errno == 54 { return OsResult(value: 0, err: core.SysErr.Refused, os: errno) }
     return SockFail(errno)
 }
 
@@ -434,9 +406,7 @@ Swap16(v: u16): u16 {
 // OsAddrLen is the size of the Darwin sockaddr for family (sockaddr_in 16,
 // sockaddr_in6 28), or 0.
 OsAddrLen(family: u16): int {
-    if family == Inet4 {
-        return 16
-    }
+    if family == Inet4 { return 16 }
     return if family == Inet6 { 28 } else { 0 }
 }
 
@@ -446,9 +416,7 @@ OsAddrLen(family: u16): int {
 // sockaddr_in6's flow info at 4 (0), address at 8 and scope id at 24.
 EncodeAddr(a: &SockAddr, p: *u8): int {
     n := OsAddrLen(a.family)
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     unsafe "p holds 28 bytes" {
         raw.Fill(p, 0, 28)
         raw.Write(p, Trunc[u8](n))

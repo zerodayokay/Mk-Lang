@@ -105,9 +105,7 @@ SpHandlesChild(sys: &System, mode: str): never {
 SpNum(b: []u8): int {
     var v := 0
     for x in b {
-        if x < 48 || x > 57 {
-            break
-        }
+        if x < 48 || x > 57 { break }
         v = v * 10 + int(x - 48)
     }
     return v
@@ -247,9 +245,7 @@ test "Command.handles: a Linux child given a connected stream writes through it 
     if sys.args.Len() > 2 {
         SpChild(sys)
     }
-    if SpWin() {
-        return
-    }
+    if SpWin() { return }
     io := sys.io
     tl := net.Listen(io, "127.0.0.1:0").Must()
     var ab: [32]u8 = [0; 32]
@@ -267,9 +263,7 @@ test "Command.handles: a Linux child given a connected stream writes through it 
     var n := 0
     for {
         k := peer.Read(io, mut b[n..]).Must()
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
     }
     Assert(SpText(b[0..n], "from child"))
@@ -284,9 +278,7 @@ test "Command.handles: a Linux child holds its three streams and exactly the han
     }
     // Linux only, as its title says: the child counts its descriptors in
     // /proc/self/fd, which macOS does not have.
-    if SpWin() || Target.os == core.Os.Macos {
-        return
-    }
+    if SpWin() || Target.os == core.Os.Macos { return }
     io := sys.io
     var a: [3]str = [sys.args[0], sys.args[1], "fds"]
     var c := DefaultCommand

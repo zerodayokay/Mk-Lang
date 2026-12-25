@@ -27,13 +27,9 @@ Atan2General(y: f64, x: f64): f64 {
     fx := FrExp(Abs(x))
     fy := FrExp(Abs(y))
     k := fy.exp - fx.exp
-    if k > 60 {
-        return if ynegative { -Pio2Hi } else { Pio2Hi }
-    }
+    if k > 60 { return if ynegative { -Pio2Hi } else { Pio2Hi } }
     if k < -60 {
-        if !xnegative {
-            return y / x
-        }
+        if !xnegative { return y / x }
         return if ynegative { -PiHi } else { PiHi }
     }
     z := Atan2Core(LdExp(fy.frac, k), fx.frac, xnegative).hi

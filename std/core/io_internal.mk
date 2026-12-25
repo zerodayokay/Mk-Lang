@@ -69,9 +69,7 @@ export DepthInit(h: *DepthHook) {
 HookMuteHere(): bool {
     // Edge: as DepthInit's store.
     p := DepthAt.Load()
-    if p == 0 {
-        return false
-    }
+    if p == 0 { return false }
     unsafe "p is the address of std.task's global DepthHook (DepthInit)" {
         f := (*raw.FromAddr[DepthHook](uint(p))).mute
         return f()
@@ -80,9 +78,7 @@ HookMuteHere(): bool {
 
 /// Ends HookMuteHere's mute when on is true. O(1).
 HookUnmuteHere(on: bool) {
-    if !on {
-        return
-    }
+    if !on { return }
     unsafe "std.task's DepthHook was registered: HookMuteHere returned true" {
         f := (*raw.FromAddr[DepthHook](uint(DepthAt.Load()))).unmute
         f(on)
@@ -94,9 +90,7 @@ HookUnmuteHere(on: bool) {
 export TaskDepth(): u32 {
     // Edge: as DepthInit's store.
     p := DepthAt.Load()
-    if p == 0 {
-        return 0
-    }
+    if p == 0 { return 0 }
     unsafe "p is the address of std.task's global DepthHook (DepthInit)" {
         f := (*raw.FromAddr[DepthHook](uint(p))).depth
         return f()
@@ -183,16 +177,12 @@ export ChainState(): u32 {
     } else {
         b1 := Chain.base1.Load()
         o1 := a -% b1
-        if b1 == 0 || o1 >= Chain.size1.Load() {
-            return ChainUnknown
-        }
+        if b1 == 0 || o1 >= Chain.size1.Load() { return ChainUnknown }
         top = b1 + (((o1 >> Chain.shift1.Load()) + 1) << Chain.shift1.Load())
     }
     unsafe "top is the top of the slot this frame is on, whose task record lies task bytes below it (ChainInit); the record's inner scope pointer is the running task's own, and a scope record outlives every task inside it" {
         inner := raw.Read(raw.FromAddr[u64](Trunc[uint](top - Chain.task.Load() + Chain.inner.Load())))
-        if inner == 0 {
-            return 0
-        }
+        if inner == 0 { return 0 }
         // Edge: the cancel flag as std.task's Cancelled reads it: a stale 0
         // is closed by the recheck under the scope's lock that every wait
         // makes, and a cancellation point that misses a store just made
@@ -218,9 +208,7 @@ export IoMasked(io: Io): Io {
 /// past the caller's. Io.NoCancel would instead record the depth at the
 /// forward. O(1); it allocates nothing.
 export IoMaskAs(inner: Io, from: Io): Io {
-    if (from.flags & 1) == 0 {
-        return inner
-    }
+    if (from.flags & 1) == 0 { return inner }
     var d := (from.flags >> MaskDepthShift) & MaskDepthMax
     if (inner.flags & 1) != 0 {
         old := (inner.flags >> MaskDepthShift) & MaskDepthMax
@@ -710,9 +698,7 @@ export IoNow(io: Io): IoResult {
 /// and IoSignalFrom make. One compare and one indirect call here; it
 /// allocates nothing.
 export IoSignal(io: Io, s: u32): IoResult {
-    if s >= IoSigFrom {
-        return IoResult(value: 0, err: SysErr.Other, os: 0)
-    }
+    if s >= IoSigFrom { return IoResult(value: 0, err: SysErr.Other, os: 0) }
     f := IoTab(io).signal
     return f(io, s)
 }
@@ -744,12 +730,8 @@ export const IoSigMarkLow: u64 = 0x3FF_FFFF
 /// the OS refused the watch, Unsupported for Resize and Continue (3 and 4) on
 /// Windows.
 export IoSignalMark(io: Io, s: u32): IoResult {
-    if !IsNative(io) {
-        return IoResult(value: 0, err: SysErr.Unsupported, os: 0)
-    }
-    if s > 15 {
-        return IoResult(value: 0, err: SysErr.Other, os: 0)
-    }
+    if !IsNative(io) { return IoResult(value: 0, err: SysErr.Unsupported, os: 0) }
+    if s > 15 { return IoResult(value: 0, err: SysErr.Other, os: 0) }
     f := IoTab(io).signal
     return f(io, s | IoSigMark)
 }
@@ -765,12 +747,8 @@ export IoSignalMark(io: Io, s: u32): IoResult {
 /// the native table's, as IoSignalMark. The wait is exact while fewer than 1
 /// << 26 deliveries of s come between the mark and the wait.
 export IoSignalFrom(io: Io, s: u32, mark: u64): IoResult {
-    if !IsNative(io) {
-        return IoResult(value: 0, err: SysErr.Unsupported, os: 0)
-    }
-    if s > 15 {
-        return IoResult(value: 0, err: SysErr.Other, os: 0)
-    }
+    if !IsNative(io) { return IoResult(value: 0, err: SysErr.Unsupported, os: 0) }
+    if s > 15 { return IoResult(value: 0, err: SysErr.Other, os: 0) }
     low := Trunc[u32](mark & IoSigMarkLow)
     f := IoTab(io).signal
     return f(io, s | IoSigFrom | (low << 4))
@@ -790,12 +768,8 @@ export IoSignalFrom(io: Io, s: u32, mark: u64): IoResult {
 export IoSleep(io: Io, nanos: i64): IoResult {
     if nanos == 0 && (io.flags & 1) == 0 && IsNative(io) {
         k := ChainState()
-        if k == 0 {
-            return IoResult(value: 0, err: SysErr.None, os: 0)
-        }
-        if k == 1 {
-            return IoResult(value: 0, err: SysErr.Canceled, os: 0)
-        }
+        if k == 0 { return IoResult(value: 0, err: SysErr.None, os: 0) }
+        if k == 1 { return IoResult(value: 0, err: SysErr.Canceled, os: 0) }
     }
     f := IoTab(io).sleep
     return f(io, nanos)
@@ -815,9 +789,7 @@ IoYield(io: Io): IoResult {
 /// work, a due timer, or its cooperative-yield flag set. No-op on a non-native
 /// Io; never fails. O(1); allocates nothing.
 export IoCoopYield(io: Io) {
-    if !IsNative(io) {
-        return
-    }
+    if !IsNative(io) { return }
     _ = IoCall(io, raw.Null[IoCallArgs]())
 }
 
@@ -915,9 +887,7 @@ var Listeners: WakeListenerSet = WakeListenerSet(
 export WakeListen(f: fn(*u32, bool)): bool {
     // Edge: none needed for the claim; the slot is this caller's alone.
     i := Listeners.claimed.Add(1) // the value before the add
-    if i >= Trunc[u32](WakeListenMax) {
-        return false
-    }
+    if i >= Trunc[u32](WakeListenMax) { return false }
     unsafe "slot i is this caller's alone (the claim), and no reader calls it before ready passes it" {
         raw.Write(
             raw.Offset(

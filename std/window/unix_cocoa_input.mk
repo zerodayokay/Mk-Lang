@@ -545,19 +545,11 @@ MacFail(): bool {
 }
 
 EnsureMacApi(): bool {
-    if Target.os != core.Os.Macos {
-        return false
-    }
-    if MacPtr.Load(atomic.Acquire) != 0 {
-        return true
-    }
-    if MacFailed.Load(atomic.Acquire) != 0 {
-        return false
-    }
+    if Target.os != core.Os.Macos { return false }
+    if MacPtr.Load(atomic.Acquire) != 0 { return true }
+    if MacFailed.Load(atomic.Acquire) != 0 { return false }
     lib := sys.DlOpen("/usr/lib/libobjc.A.dylib", 0)
-    if lib.err != core.SysErr.None {
-        return MacFail()
-    }
+    if lib.err != core.SysErr.None { return MacFail() }
     h := Trunc[uint](lib.value)
     s_send := MacSym(h, "objc_msgSend") else return MacFail()
     s_cls := MacSym(h, "objc_getClass") else return MacFail()
@@ -569,9 +561,7 @@ EnsureMacApi(): bool {
     s_stret := GlfwSymbol(h, "objc_msgSend_stret") else { 0 }
     unsafe "libobjc symbols stay loaded in the process" {
         mem := rt.ProcessHeap().Alloc().Bytes(SizeOf[MacApi](), AlignOf[MacApi]())
-        if raw.IsNull(mem) {
-            return MacFail()
-        }
+        if raw.IsNull(mem) { return MacFail() }
         mc := raw.PtrCast[u8, MacApi](mem)
         sel_reg := raw.FnFromAddr[fn(*u8): uint](s_sel)
         raw.Write(mc, MacApi(
@@ -626,15 +616,11 @@ MacFindRecByView(ns_view: uint): *WindowRec {
     unsafe "ns_view is a live GLFWContentView on carrier zero" {
         mc := Mac()
         ns_win := raw.FnFromAddr[fn(uint, uint): uint]((*mc).msg_send)(ns_view, (*mc).sel_window)
-        if ns_win == 0 {
-            return raw.Null[WindowRec]()
-        }
+        if ns_win == 0 { return raw.Null[WindowRec]() }
         var cur := ThreadWinHead.Load(atomic.Relaxed)
         for cur != 0 {
             r := raw.FromAddr[WindowRec](cur)
-            if (*r).unix_ime_ctx == ns_win {
-                return r
-            }
+            if (*r).unix_ime_ctx == ns_win { return r }
             cur = (*r).win_next
         }
         return raw.Null[WindowRec]()
@@ -642,9 +628,7 @@ MacFindRecByView(ns_view: uint): *WindowRec {
 }
 
 MacExtractUtf8(obj: uint): (ptr: *u8, len: int) {
-    if obj == 0 || MacPtr.Load(atomic.Acquire) == 0 {
-        return (ptr: DanglingBytes(), len: 0)
-    }
+    if obj == 0 || MacPtr.Load(atomic.Acquire) == 0 { return (ptr: DanglingBytes(), len: 0) }
     unsafe "obj is an Objective-C NSString or NSAttributedString" {
         mc := Mac()
         var ns_str := obj
@@ -656,15 +640,11 @@ MacExtractUtf8(obj: uint): (ptr: *u8, len: int) {
         if has_string != 0 {
             ns_str = raw.FnFromAddr[fn(uint, uint): uint]((*mc).msg_send)(obj, (*mc).sel_string)
         }
-        if ns_str == 0 {
-            return (ptr: DanglingBytes(), len: 0)
-        }
+        if ns_str == 0 { return (ptr: DanglingBytes(), len: 0) }
         // NSUTF8StringEncoding = 4.
         n := raw.FnFromAddr[fn(uint, uint, u64): uint]((*mc).msg_send)(ns_str, (*mc).sel_len_enc, 4)
         cptr := raw.FnFromAddr[fn(uint, uint): *u8]((*mc).msg_send)(ns_str, (*mc).sel_utf8)
-        if raw.IsNull(cptr) || n == 0 {
-            return (ptr: DanglingBytes(), len: 0)
-        }
+        if raw.IsNull(cptr) || n == 0 { return (ptr: DanglingBytes(), len: 0) }
         return (ptr: cptr, len: Cast[int](n))
     }
 }
@@ -888,9 +868,7 @@ MacMapTouchId(ts: *MacTouchState, identity: uint, phase: TouchPhase): u32 {
 MacDispatchTouchEvent(self_view: uint, ns_event: uint, phase: TouchPhase, ns_phase_mask: u64) {
     unsafe "self_view and ns_event are live Objective-C objects on carrier zero" {
         r := MacFindRecByView(self_view)
-        if raw.IsNull(r) || (*r).unix_touch_aux == 0 {
-            return
-        }
+        if raw.IsNull(r) || (*r).unix_touch_aux == 0 { return }
         mc := Mac()
         ts := raw.FromAddr[MacTouchState]((*r).unix_touch_aux)
         set_obj := raw.FnFromAddr[fn(uint, uint, u64, uint): uint]((*mc).msg_send)(
@@ -899,13 +877,9 @@ MacDispatchTouchEvent(self_view: uint, ns_event: uint, phase: TouchPhase, ns_pha
             ns_phase_mask,
             self_view,
         )
-        if set_obj == 0 {
-            return
-        }
+        if set_obj == 0 { return }
         arr := raw.FnFromAddr[fn(uint, uint): uint]((*mc).msg_send)(set_obj, (*mc).sel_all_objs)
-        if arr == 0 {
-            return
-        }
+        if arr == 0 { return }
         cnt := raw.FnFromAddr[fn(uint, uint): uint]((*mc).msg_send)(arr, (*mc).sel_count)
         bounds := MacMsgRect(self_view, (*mc).sel_bounds)
         flipped := raw.FnFromAddr[fn(uint, uint): u8]((*mc).msg_send)(
@@ -923,9 +897,7 @@ MacDispatchTouchEvent(self_view: uint, ns_event: uint, phase: TouchPhase, ns_pha
                 (*mc).sel_obj_at,
                 Cast[uint](i),
             )
-            if touch_obj == 0 {
-                continue
-            }
+            if touch_obj == 0 { continue }
             ident := raw.FnFromAddr[fn(uint, uint): uint]((*mc).msg_send)(
                 touch_obj,
                 (*mc).sel_identity,
@@ -1005,19 +977,13 @@ MacSwizzleMethod(mc: *MacApi, cls: uint, sel_name: *u8, new_imp: uint, orig_out:
 }
 
 MacInstallSwizzles() {
-    if !EnsureMacApi() {
-        return
-    }
+    if !EnsureMacApi() { return }
     unsafe "installs Objective-C IMP overrides on GLFWContentView on carrier zero" {
         mc := Mac()
-        if (*mc).swizzled {
-            return
-        }
+        if (*mc).swizzled { return }
         (*mc).swizzled = true
         cls := raw.FnFromAddr[fn(*u8): uint]((*mc).get_class)(raw.Data(&MacClsView))
-        if cls == 0 {
-            return
-        }
+        if cls == 0 { return }
         MacSwizzleMethod(
             mc,
             cls,
@@ -1078,18 +1044,12 @@ MacInstallSwizzles() {
 }
 
 MacInitWindow(r: *WindowRec, w: uint) {
-    if Target.os != core.Os.Macos {
-        return
-    }
+    if Target.os != core.Os.Macos { return }
     unsafe "Glfw() is live on carrier zero" {
         g := Glfw()
-        if (*g).get_cocoa_window == 0 || !EnsureMacApi() {
-            return
-        }
+        if (*g).get_cocoa_window == 0 || !EnsureMacApi() { return }
         ns_win := raw.FnFromAddr[fn(uint): uint]((*g).get_cocoa_window)(w)
-        if ns_win == 0 {
-            return
-        }
+        if ns_win == 0 { return }
         MacInstallSwizzles()
         (*r).unix_ime_ctx = ns_win
         ts_ptr := rt.ProcessHeap().Alloc().Bytes(SizeOf[MacTouchState](), AlignOf[MacTouchState]())
@@ -1122,23 +1082,15 @@ MacCleanupWindow(r: *WindowRec) {
 }
 
 MacRefineMonitorInfo(w: uint, scale: mut f32, hz: mut int, mw: mut int, mh: mut int) {
-    if Target.os != core.Os.Macos {
-        return
-    }
+    if Target.os != core.Os.Macos { return }
     unsafe "Glfw() and Mac API run on carrier zero" {
         g := Glfw()
-        if (*g).get_cocoa_window == 0 || !EnsureMacApi() {
-            return
-        }
+        if (*g).get_cocoa_window == 0 || !EnsureMacApi() { return }
         ns_win := raw.FnFromAddr[fn(uint): uint]((*g).get_cocoa_window)(w)
-        if ns_win == 0 {
-            return
-        }
+        if ns_win == 0 { return }
         mc := Mac()
         scr := raw.FnFromAddr[fn(uint, uint): uint]((*mc).msg_send)(ns_win, (*mc).sel_screen)
-        if scr == 0 {
-            return
-        }
+        if scr == 0 { return }
         bs := raw.FnFromAddr[fn(uint, uint): f64]((*mc).msg_send)(scr, (*mc).sel_backing_scale)
         if bs > 0.0 {
             *scale = Cast[f32](bs)

@@ -63,24 +63,16 @@ IsSpecialScheme(scheme: []u8): bool {
 
 // DefaultPort is the default port of scheme, none for a scheme with none.
 DefaultPort(scheme: []u8): ?u16 {
-    if SameText(scheme, "http") || SameText(scheme, "ws") {
-        return some(80)
-    }
-    if SameText(scheme, "https") || SameText(scheme, "wss") {
-        return some(443)
-    }
-    if SameText(scheme, "ftp") {
-        return some(21)
-    }
+    if SameText(scheme, "http") || SameText(scheme, "ws") { return some(80) }
+    if SameText(scheme, "https") || SameText(scheme, "wss") { return some(443) }
+    if SameText(scheme, "ftp") { return some(21) }
     return none
 }
 
 // SamePort is whether two ports, either null, are equal.
 SamePort(x: ?u16, y: ?u16): bool {
     if a := x {
-        if b := y {
-            return a == b
-        }
+        if b := y { return a == b }
         return false
     }
     return y.IsNone()
@@ -283,9 +275,7 @@ Serialize(a: &Arena, url: &Record): OutOfMemory!Url from a {
 SerializeSame(a: &Arena, url: &Record, src: str): OutOfMemory!?Url from a {
     s := src.AsBytes()
     n := s.Len()
-    if url.file || Credentials(url) || url.path.Len() > 0 {
-        return none
-    }
+    if url.file || Credentials(url) || url.path.Len() > 0 { return none }
     scheme_end := url.scheme.Len()
     if scheme_end >= n || s[scheme_end] != b':' || !Same(s[0..scheme_end], url.scheme) {
         return none
@@ -322,33 +312,25 @@ SerializeSame(a: &Arena, url: &Record, src: str): OutOfMemory!?Url from a {
     if url.opaque {
         o += url.opath.Len()
     } else if t := url.tail {
-        if o >= n || s[o] != b'/' {
-            return none
-        }
+        if o >= n || s[o] != b'/' { return none }
         o += 1 + t.Len()
     }
     path_end := o
     var query_start := -1
     var query_end := -1
     if q := url.query {
-        if o >= n || s[o] != b'?' {
-            return none
-        }
+        if o >= n || s[o] != b'?' { return none }
         query_start = o + 1
         query_end = query_start + q.Len()
         o = query_end
     }
     var frag_start := -1
     if f := url.fragment {
-        if o >= n || s[o] != b'#' {
-            return none
-        }
+        if o >= n || s[o] != b'#' { return none }
         frag_start = o + 1
         o = frag_start + f.Len()
     }
-    if o != n {
-        return none
-    }
+    if o != n { return none }
     href := try a.Dup(src)
     host := if h := url.host { some(PublicHost(&h, href[host_start..host_end])) } else { none }
     return some(Url(

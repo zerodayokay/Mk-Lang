@@ -87,9 +87,7 @@ MuxWorkerClaim(io: Io, h: &Heap, s: &MuxSlot, gen_: u64, tears: &raw.Atomic[int]
                 _ = tears.Add(1)
             }
         }
-        if MuxStateOf(s.word.Load()) != MuxLive {
-            break
-        }
+        if MuxStateOf(s.word.Load()) != MuxLive { break }
     }
 }
 
@@ -374,9 +372,7 @@ MuxDriveTask(c: &Client, io: Io) {
 // MuxWaitDriven waits up to 2 s for slot i's driven bit to be want.
 MuxWaitDriven(io: Io, c: &Client, i: int, want: bool): bool {
     for _ in 0..1000 {
-        if MuxDrivenOf(MuxSlotAt(&c.mux, i).word.Load()) == want {
-            return true
-        }
+        if MuxDrivenOf(MuxSlotAt(&c.mux, i).word.Load()) == want { return true }
         io.Sleep(time.Millis(2)) else return false
     }
     return false

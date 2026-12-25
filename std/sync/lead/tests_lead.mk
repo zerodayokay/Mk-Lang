@@ -157,9 +157,7 @@ impl Driven for FakeConn {
         is_lead := g.Mut().tok.Enter(p)
         dl := g.Ref().next_timer
         g.Unlock()
-        if is_lead {
-            return Step.Lead(deadline: dl)
-        }
+        if is_lead { return Step.Lead(deadline: dl) }
         return Step.Wait(deadline: dl)
     }
 
@@ -198,9 +196,7 @@ impl Driven for FakeConn {
             }
             got = n
         }
-        if cancel_err {
-            fail Canceled
-        }
+        if cancel_err { fail Canceled }
         // Dispatch under state lock with nc (L1, L2), after rs has closed.
         var to_notify: [8]bool = [false; 8]
         {

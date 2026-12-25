@@ -66,9 +66,7 @@ Sha1Maj(a: u32, b: mut u32, c: u32, d: u32, e: mut u32, kw: u32) {
 // run as four groups of five renamed rounds; unless the kernel took the
 // blocks.
 Sha1Blocks(h: mut [5]u32, data: []u8) {
-    if kernel.Sha1Blocks(h, data) {
-        return
-    }
+    if kernel.Sha1Blocks(h, data) { return }
     n := data.Len()
     var i := 0
     var w: [80]u32 = [0; 80]
@@ -137,9 +135,7 @@ export Sha1State.Bytes(mut self, data: []u8) {
     if self.n > 0 {
         i = CopyBytes(mut self.buf[self.n..64], data)
         self.n += i
-        if self.n < 64 {
-            return
-        }
+        if self.n < 64 { return }
         Sha1Blocks(mut self.h, &self.buf)
         self.n = 0
     }

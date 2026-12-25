@@ -88,18 +88,10 @@ ZlibFlgBad(cmf: u8, flg: u8): bool {
 // of its deflate stream.
 ZlibHeader(data: []u8): Error!int {
     n := data.Len()
-    if n < 1 {
-        fail Truncated
-    }
-    if ZlibCmfBad(data[0]) {
-        fail Corrupt(offset: 0)
-    }
-    if n < 2 {
-        fail Truncated
-    }
-    if ZlibFlgBad(data[0], data[1]) {
-        fail Corrupt(offset: 1)
-    }
+    if n < 1 { fail Truncated }
+    if ZlibCmfBad(data[0]) { fail Corrupt(offset: 0) }
+    if n < 2 { fail Truncated }
+    if ZlibFlgBad(data[0], data[1]) { fail Corrupt(offset: 1) }
     return 2
 }
 
@@ -135,15 +127,9 @@ export Unzlib(a: &Arena, data: []u8, limit: int): Error![]u8 from a {
     var d := NewDec(q, 0)
     out := try Drive(a, mut d, data, buf, lim)
     end := StreamEnd(&d.c)
-    if n - end < 4 {
-        fail Truncated
-    }
+    if n - end < 4 { fail Truncated }
     op := d.c.op
-    if Be32(data, end) != Adler32(out[0..op]) {
-        fail Corrupt(offset: end)
-    }
-    if end + 4 != n {
-        fail Corrupt(offset: end + 4)
-    }
+    if Be32(data, end) != Adler32(out[0..op]) { fail Corrupt(offset: end) }
+    if end + 4 != n { fail Corrupt(offset: end + 4) }
     return out[0..op]
 }

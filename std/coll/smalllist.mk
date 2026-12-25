@@ -24,16 +24,12 @@ enum InlineBuf[T, const N: int] {
 }
 
 InlinePtr[T, const N: int](b: &InlineBuf[T, N]): *T {
-    if N == 0 || SizeOf[T]() == 0 {
-        return Dangling[T]()
-    }
+    if N == 0 || SizeOf[T]() == 0 { return Dangling[T]() }
     return core.MemByteOffset[InlineBuf[T, N], T](raw.Of(b), AlignOf[T]())
 }
 
 InlinePtrMut[T, const N: int](b: mut InlineBuf[T, N]): *T {
-    if N == 0 || SizeOf[T]() == 0 {
-        return Dangling[T]()
-    }
+    if N == 0 || SizeOf[T]() == 0 { return Dangling[T]() }
     return core.MemByteOffset[InlineBuf[T, N], T](raw.OfMut(b), AlignOf[T]())
 }
 
@@ -46,18 +42,14 @@ SmallEnsure[T, const N: int](
     need: int,
     free_old: bool,
 ): bool {
-    if need <= *cap {
-        return true
-    }
+    if need <= *cap { return true }
     var c := NextCap(*cap, need)
     if c <= N {
         c = N + 1
     }
     if *cap <= N {
         np := AllocSlots[T](a, c)
-        if raw.IsNull(np) {
-            return false
-        }
+        if raw.IsNull(np) { return false }
         if n > 0 {
             SlotCopy(np, 0, InlinePtr(inline), 0, n)
         }
@@ -66,9 +58,7 @@ SmallEnsure[T, const N: int](
         return true
     }
     np := GrowSlots(a, *ptr, n, *cap, c, free_old)
-    if raw.IsNull(np) {
-        return false
-    }
+    if raw.IsNull(np) { return false }
     *ptr = np
     *cap = c
     return true
@@ -84,9 +74,7 @@ export view struct SmallListIter[T] {
 /// The next element reference, or none after the last. O(1); allocates
 /// nothing.
 export SmallListIter[T].Next(mut self): ?&T from self.xs {
-    if self.i >= self.xs.Len() {
-        return none
-    }
+    if self.i >= self.xs.Len() { return none }
     i := self.i
     self.i = i + 1
     return some(&self.xs[i])
@@ -120,30 +108,22 @@ unsafe impl[T: Send, const N: int] Send for HeapSmallList[T, N] {}
 unsafe impl[T: Share, const N: int] Share for HeapSmallList[T, N] {}
 
 SmallBase[T, const N: int](l: &SmallList[T, N]): *T {
-    if l.cap > N {
-        return l.ptr
-    }
+    if l.cap > N { return l.ptr }
     return InlinePtr(&l.inline)
 }
 
 SmallBaseMut[T, const N: int](l: mut SmallList[T, N]): *T {
-    if l.cap > N {
-        return l.ptr
-    }
+    if l.cap > N { return l.ptr }
     return InlinePtrMut(mut l.inline)
 }
 
 HeapSmallBase[T, const N: int](l: &HeapSmallList[T, N]): *T {
-    if l.cap > N {
-        return l.ptr
-    }
+    if l.cap > N { return l.ptr }
     return InlinePtr(&l.inline)
 }
 
 HeapSmallBaseMut[T, const N: int](l: mut HeapSmallList[T, N]): *T {
-    if l.cap > N {
-        return l.ptr
-    }
+    if l.cap > N { return l.ptr }
     return InlinePtrMut(mut l.inline)
 }
 
@@ -183,9 +163,7 @@ export SmallList[T, N].New(a: &Arena): SmallList[T, N] {
 /// passes N. T may not be linear (E0701 at the call). Amortized O(1).
 export SmallList[T, N].Push(mut self, x: T into self): OutOfMemory!void {
     if self.n == self.cap {
-        if self.n == MaxBytes {
-            fail OutOfMemory
-        }
+        if self.n == MaxBytes { fail OutOfMemory }
         if !SmallEnsure(
             mut self.ptr,
             self.n,
@@ -204,26 +182,20 @@ export SmallList[T, N].Push(mut self, x: T into self): OutOfMemory!void {
 
 /// Removes and returns the last element, or none when empty. O(1).
 export SmallList[T, N].Pop(mut self): ?T {
-    if self.n == 0 {
-        return none
-    }
+    if self.n == 0 { return none }
     self.n -= 1
     return some(SlotRead(SmallBaseMut(self), self.n))
 }
 
 /// A shared reference to element i, or none when i is out of range. O(1).
 export SmallList[T, N].Get(&self, i: int): ?&T {
-    if i < 0 || i >= self.n {
-        return none
-    }
+    if i < 0 || i >= self.n { return none }
     return some(SlotRef(SmallBase(self), i))
 }
 
 /// A mutable reference to element i, or none when i is out of range. O(1).
 export SmallList[T, N].GetMut(mut self, i: int): ?mut T {
-    if i < 0 || i >= self.n {
-        return none
-    }
+    if i < 0 || i >= self.n { return none }
     return some(SlotMut(SmallBaseMut(self), i))
 }
 
@@ -246,9 +218,7 @@ export SmallList[T, N].Insert(mut self, i: int, x: T into self): OutOfMemory!voi
         raw.Fail(2, "SmallList.Insert: index out of range")
     }
     if self.n == self.cap {
-        if self.n == MaxBytes {
-            fail OutOfMemory
-        }
+        if self.n == MaxBytes { fail OutOfMemory }
         if !SmallEnsure(
             mut self.ptr,
             self.n,
@@ -287,12 +257,8 @@ export SmallList[T, N].Extend(mut self, xs: []T): OutOfMemory!void *xs into self
         raw.Fail(8, "SmallList.Extend cannot copy linear elements")
     }
     m := xs.Len()
-    if m == 0 {
-        return
-    }
-    if m > MaxBytes - self.n {
-        fail OutOfMemory
-    }
+    if m == 0 { return }
+    if m > MaxBytes - self.n { fail OutOfMemory }
     need := self.n + m
     if !SmallEnsure(mut self.ptr, self.n, mut self.cap, &self.inline, self.alloc, need, false) {
         fail OutOfMemory
@@ -367,9 +333,7 @@ export HeapSmallList[T, N].New(a: &Alloc): HeapSmallList[T, N] {
 export HeapSmallList[T, N].Push(mut self, a: &Alloc, x: T into self): OutOfMemory!void {
     if self.n == self.cap {
         OwnerCheck(a, self.owner, "HeapSmallList.Push")
-        if self.n == MaxBytes {
-            fail OutOfMemory
-        }
+        if self.n == MaxBytes { fail OutOfMemory }
         if !SmallEnsure(mut self.ptr, self.n, mut self.cap, &self.inline, a, self.n + 1, true) {
             fail OutOfMemory
         }
@@ -380,26 +344,20 @@ export HeapSmallList[T, N].Push(mut self, a: &Alloc, x: T into self): OutOfMemor
 
 /// Removes and returns the last element, or none when empty. O(1).
 export HeapSmallList[T, N].Pop(mut self): ?T {
-    if self.n == 0 {
-        return none
-    }
+    if self.n == 0 { return none }
     self.n -= 1
     return some(SlotRead(HeapSmallBaseMut(self), self.n))
 }
 
 /// A shared reference to element i, or none when i is out of range. O(1).
 export HeapSmallList[T, N].Get(&self, i: int): ?&T {
-    if i < 0 || i >= self.n {
-        return none
-    }
+    if i < 0 || i >= self.n { return none }
     return some(SlotRef(HeapSmallBase(self), i))
 }
 
 /// A mutable reference to element i, or none when i is out of range. O(1).
 export HeapSmallList[T, N].GetMut(mut self, i: int): ?mut T {
-    if i < 0 || i >= self.n {
-        return none
-    }
+    if i < 0 || i >= self.n { return none }
     return some(SlotMut(HeapSmallBaseMut(self), i))
 }
 
@@ -438,9 +396,7 @@ export HeapSmallList[T, N].Insert(mut self, a: &Alloc, i: int, x: T into self): 
     }
     if self.n == self.cap {
         OwnerCheck(a, self.owner, "HeapSmallList.Insert")
-        if self.n == MaxBytes {
-            fail OutOfMemory
-        }
+        if self.n == MaxBytes { fail OutOfMemory }
         if !SmallEnsure(mut self.ptr, self.n, mut self.cap, &self.inline, a, self.n + 1, true) {
             fail OutOfMemory
         }
@@ -471,12 +427,8 @@ export HeapSmallList[T, N].Extend(mut self, a: &Alloc, xs: []T): OutOfMemory!voi
         raw.Fail(8, "HeapSmallList.Extend cannot copy linear elements")
     }
     m := xs.Len()
-    if m == 0 {
-        return
-    }
-    if m > MaxBytes - self.n {
-        fail OutOfMemory
-    }
+    if m == 0 { return }
+    if m > MaxBytes - self.n { fail OutOfMemory }
     need := self.n + m
     if need > self.cap {
         OwnerCheck(a, self.owner, "HeapSmallList.Extend")

@@ -63,13 +63,9 @@ FsFailCall(errno: i64): OsResult {
 // does not fit or holds a NUL (InvalidPath). The bytes need not be UTF-8:
 // the kernel takes any bytes but NUL, and the file system judges the rest.
 FsCBytes(p: []u8, buf: mut []u8): bool {
-    if p.Len() + 1 > buf.Len() {
-        return false
-    }
+    if p.Len() + 1 > buf.Len() { return false }
     for i, x in p {
-        if x == 0 {
-            return false
-        }
+        if x == 0 { return false }
         buf[i] = x
     }
     buf[p.Len()] = 0
@@ -81,9 +77,7 @@ FsCBytes(p: []u8, buf: mut []u8): bool {
 /// 2 is Other with no call; a result before 0 is the OS's EINVAL.
 /// O(1): one system call; allocates nothing.
 export Seek(h: uint, off: i64, whence: u32): OsResult {
-    if whence > 2 {
-        return FailWith(core.SysErr.Other)
-    }
+    if whence > 2 { return FailWith(core.SysErr.Other) }
     unsafe "lseek passes no memory" {
         r := lseek(Trunc[i32](h), off, Trunc[i32](whence))
         return if r < 0 { FsFailCall(Errno()) } else { Ok(r) }
@@ -104,9 +98,7 @@ export FileLock(h: uint, exclusive: bool, once: bool): OsResult {
         how = how | FsLockNb
     }
     unsafe "flock passes no memory" {
-        if flock(Trunc[i32](h), how) == 0 {
-            return Ok(1)
-        }
+        if flock(Trunc[i32](h), how) == 0 { return Ok(1) }
     }
     e := Errno()
     return if e == 35 { Ok(0) } else { FsFailCall(e) }
@@ -117,9 +109,7 @@ export FileLock(h: uint, exclusive: bool, once: bool): OsResult {
 /// O(1): one system call; allocates nothing.
 export FileUnlock(h: uint): OsResult {
     unsafe "flock passes no memory" {
-        if flock(Trunc[i32](h), FsLockUn) != 0 {
-            return FsFailCall(Errno())
-        }
+        if flock(Trunc[i32](h), FsLockUn) != 0 { return FsFailCall(Errno()) }
     }
     return Ok(0)
 }
@@ -133,21 +123,15 @@ export FileUnlock(h: uint): OsResult {
 /// reports as a panic (std.rt's mapping table).
 /// O(1): one system call; allocates nothing but the mapping.
 export MapFile(h: uint, off: i64, len: int, w: mut core.IoWords): OsResult {
-    if off < 0 || len <= 0 {
-        return FailWith(core.SysErr.Other)
-    }
+    if off < 0 || len <= 0 { return FailWith(core.SysErr.Other) }
     page := i64(PageSize())
     base := off - (off % page)
     delta := off - base
     total := i64(len) + delta
-    if total < i64(len) {
-        return FailWith(core.SysErr.Other)
-    }
+    if total < i64(len) { return FailWith(core.SysErr.Other) }
     unsafe "mmap makes new pages; nothing of the caller's is passed" {
         p := mmap(raw.Null[u8](), Trunc[uint](total), FsProtRead, MapPrivate, Trunc[i32](h), base)
-        if raw.Addr(p) == MapFailed {
-            return FsFailCall(Errno())
-        }
+        if raw.Addr(p) == MapFailed { return FsFailCall(Errno()) }
         w.c = Trunc[i64](raw.Addr(p))
         w.d = total
         return Ok(Trunc[i64](raw.Addr(p)) + delta)
@@ -159,9 +143,7 @@ export MapFile(h: uint, off: i64, len: int, w: mut core.IoWords): OsResult {
 /// O(1): one system call; allocates nothing.
 export UnmapFile(base: uint, len: int): OsResult {
     unsafe "the caller's mapping, not used after this" {
-        if munmap(raw.FromAddr[u8](base), Trunc[uint](len)) != 0 {
-            return FsFailCall(Errno())
-        }
+        if munmap(raw.FromAddr[u8](base), Trunc[uint](len)) != 0 { return FsFailCall(Errno()) }
     }
     return Ok(0)
 }
@@ -174,13 +156,9 @@ export UnmapFile(base: uint, len: int): OsResult {
 /// stack buffer).
 export StatEx(p: []u8, nofollow: bool, w: mut core.IoWords): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !FsCBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     var sb: [18]u64 = [0; 18]
-    if PathStat(&c, nofollow, mut sb) != 0 {
-        return FsFailCall(Errno())
-    }
+    if PathStat(&c, nofollow, mut sb) != 0 { return FsFailCall(Errno()) }
     var st := Zero[core.IoStat]()
     FsStatInto(&sb, mut st)
     w.a = i64(st.kind)
@@ -198,13 +176,9 @@ export StatEx(p: []u8, nofollow: bool, w: mut core.IoWords): OsResult {
 /// stack buffer).
 export SetModified(p: []u8, nanos: i64): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !FsCBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     var sb: [18]u64 = [0; 18]
-    if PathStat(&c, false, mut sb) != 0 {
-        return FsFailCall(Errno())
-    }
+    if PathStat(&c, false, mut sb) != 0 { return FsFailCall(Errno()) }
     var sec := nanos / 1_000_000_000
     var ns := nanos % 1_000_000_000
     if ns < 0 {
@@ -226,13 +200,9 @@ export SetModified(p: []u8, nanos: i64): OsResult {
 /// stack buffer).
 export SetMode(p: []u8, mode: u32): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !FsCBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "c is NUL-terminated" {
-        if chmod(raw.Data(&c), Trunc[u16](mode & 0o7777)) != 0 {
-            return FsFailCall(Errno())
-        }
+        if chmod(raw.Data(&c), Trunc[u16](mode & 0o7777)) != 0 { return FsFailCall(Errno()) }
     }
     return Ok(0)
 }
@@ -248,9 +218,7 @@ export Symlink(target: []u8, link: []u8): OsResult {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "t and l are NUL-terminated" {
-        if lc.SymlinkPath(raw.Data(&t), raw.Data(&l)) != 0 {
-            return FsFailCall(Errno())
-        }
+        if lc.SymlinkPath(raw.Data(&t), raw.Data(&l)) != 0 { return FsFailCall(Errno()) }
     }
     return Ok(0)
 }
@@ -267,22 +235,14 @@ export Symlink(target: []u8, link: []u8): OsResult {
 export RenameNew(src: []u8, dst: []u8): OsResult {
     var s: [1024]u8 = [0; 1024]
     var d: [1024]u8 = [0; 1024]
-    if !FsCBytes(src, mut s) || !FsCBytes(dst, mut d) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(src, mut s) || !FsCBytes(dst, mut d) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "s and d are NUL-terminated" {
         from := raw.Data(&s)
         to := raw.Data(&d)
-        if IsSameEntry(from, to) {
-            return FsFailCall(17)
-        }
-        if lc.RenameNewPath(from, to) == 0 {
-            return Ok(0)
-        }
+        if IsSameEntry(from, to) { return FsFailCall(17) }
+        if lc.RenameNewPath(from, to) == 0 { return Ok(0) }
         e := Errno()
-        if e != 45 {
-            return FsFailCall(e)
-        }
+        if e != 45 { return FsFailCall(e) }
         if lc.LinkPath(from, to) != 0 {
             l := Errno()
             return if l == 1 { FailWith(core.SysErr.Unsupported) } else { FsFailCall(l) }
@@ -316,13 +276,9 @@ IsSameEntry(a: *u8, b: *u8): bool {
 export Exchange(a: []u8, b: []u8): OsResult {
     var s: [1024]u8 = [0; 1024]
     var d: [1024]u8 = [0; 1024]
-    if !FsCBytes(a, mut s) || !FsCBytes(b, mut d) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(a, mut s) || !FsCBytes(b, mut d) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "s and d are NUL-terminated" {
-        if lc.ExchangePath(raw.Data(&s), raw.Data(&d)) == 0 {
-            return Ok(0)
-        }
+        if lc.ExchangePath(raw.Data(&s), raw.Data(&d)) == 0 { return Ok(0) }
         e := Errno()
         return if e == 45 { FailWith(core.SysErr.Unsupported) } else { FsFailCall(e) }
     }
@@ -342,9 +298,7 @@ export Supersede(held: uint, fresh: uint, aside: []u8, path: []u8): OsResult {
 /// stack buffer).
 export ReadLink(p: []u8, out: mut []u8): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !FsCBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "c is NUL-terminated, out holds out.Len() bytes" {
         r := lc.ReadLinkAt(raw.Data(&c), raw.DataMut(out), Trunc[uint](out.Len()))
         return if r < 0 { FsFailCall(Errno()) } else { Ok(i64(r)) }
@@ -356,9 +310,7 @@ export ReadLink(p: []u8, out: mut []u8): OsResult {
 /// calls again with more room.
 /// O(len) of the path: one call and a scan for its NUL; allocates nothing.
 export Cwd(out: mut []u8): OsResult {
-    if out.Len() == 0 {
-        return Ok(0)
-    }
+    if out.Len() == 0 { return Ok(0) }
     unsafe "out holds out.Len() bytes" {
         p := getcwd(raw.DataMut(out), Trunc[uint](out.Len()))
         if raw.IsNull(p) {
@@ -381,9 +333,7 @@ export Absolute(p: []u8, out: mut []u8): OsResult {
     var n := 0
     if p.Len() == 0 || p[0] != 47 {
         r := Cwd(out)
-        if r.err != core.SysErr.None || r.value >= i64(out.Len()) {
-            return r
-        }
+        if r.err != core.SysErr.None || r.value >= i64(out.Len()) { return r }
         n = Trunc[int](r.value)
         if n == 0 || out[n - 1] != 47 {
             out[n] = 47
@@ -391,9 +341,7 @@ export Absolute(p: []u8, out: mut []u8): OsResult {
         }
     }
     for x in p {
-        if n == out.Len() {
-            return Ok(i64(out.Len()))
-        }
+        if n == out.Len() { return Ok(i64(out.Len())) }
         out[n] = x
         n += 1
     }
@@ -405,20 +353,14 @@ export Absolute(p: []u8, out: mut []u8): OsResult {
 // set).
 FsOpenStop(c: []u8, flags: i32, perm: i32, stop: *u32): OsResult {
     for {
-        if FsStopped(stop) {
-            return FailWith(core.SysErr.Canceled)
-        }
+        if FsStopped(stop) { return FailWith(core.SysErr.Canceled) }
         var fd: i32 = -1
         unsafe "c is a NUL-terminated path in the caller's frame" {
             fd = open(raw.Data(c), flags, perm)
         }
-        if fd >= 0 {
-            return Ok(i64(fd))
-        }
+        if fd >= 0 { return Ok(i64(fd)) }
         e := Errno()
-        if e != 4 {
-            return FsFailCall(e)
-        }
+        if e != 4 { return FsFailCall(e) }
     }
 }
 
@@ -442,13 +384,9 @@ FsOpenStop(c: []u8, flags: i32, perm: i32, stop: *u32): OsResult {
 export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     var a: [1024]u8 = [0; 1024]
     var b: [1024]u8 = [0; 1024]
-    if !FsCBytes(src, mut a) || !FsCBytes(dst, mut b) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(src, mut a) || !FsCBytes(dst, mut b) { return FailWith(core.SysErr.InvalidPath) }
     r := FsOpenStop(&a, ORdOnly | OCloExec, 0, stop)
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     from := Trunc[uint](r.value)
     // Only a regular source is copied, checked on the open descriptor
     // before dst is opened, so a source swapped for a directory or a FIFO
@@ -489,9 +427,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
             unsafe "ftruncate passes no memory" {
                 t = ftruncate(Trunc[i32](to), 0)
             }
-            if t == 0 {
-                break
-            }
+            if t == 0 { break }
             e := Errno()
             if e != 4 {
                 bad = FsFailCall(e)
@@ -507,9 +443,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     res := FsCopyFds(from, to, stop)
     _ = Close(from)
     c := Close(to)
-    if res.err == core.SysErr.None && c.err != core.SysErr.None {
-        return c
-    }
+    if res.err == core.SysErr.None && c.err != core.SysErr.None { return c }
     return res
 }
 
@@ -517,9 +451,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
 // Edge: reads std.task's CancelJob store; a load that misses it is
 // followed by the next step's load, or by the interrupt's EINTR.
 FsStopped(stop: *u32): bool {
-    if raw.IsNull(stop) {
-        return false
-    }
+    if raw.IsNull(stop) { return false }
     unsafe "stop is the live pool job's cancel word" {
         return (*raw.PtrCast[u32, raw.Atomic[u32]](stop)).Load() != 0
     }
@@ -531,23 +463,17 @@ FsCopyFds(from: uint, to: uint, stop: *u32): OsResult {
     var total: i64 = 0
     var buf: [65536]u8 = [0; 65536]
     for {
-        if FsStopped(stop) {
-            return FailWith(core.SysErr.Canceled)
-        }
+        if FsStopped(stop) { return FailWith(core.SysErr.Canceled) }
         var n := 0
         unsafe "buf holds FsCopyBuffer bytes" {
             n = read(Trunc[i32](from), raw.DataMut(mut buf), Trunc[uint](FsCopyBuffer))
         }
         if n < 0 {
             e := Errno()
-            if e == 4 {
-                continue
-            }
+            if e == 4 { continue }
             return FsFailCall(e)
         }
-        if n == 0 {
-            return Ok(total)
-        }
+        if n == 0 { return Ok(total) }
         var done := 0
         for done < n {
             var m := 0
@@ -557,16 +483,12 @@ FsCopyFds(from: uint, to: uint, stop: *u32): OsResult {
             if m < 0 {
                 e := Errno()
                 if e == 4 {
-                    if FsStopped(stop) {
-                        return FailWith(core.SysErr.Canceled)
-                    }
+                    if FsStopped(stop) { return FailWith(core.SysErr.Canceled) }
                     continue
                 }
                 return FsFailCall(e)
             }
-            if m == 0 {
-                return FailWith(core.SysErr.Other)
-            }
+            if m == 0 { return FailWith(core.SysErr.Other) }
             done += m
         }
         total += i64(n)
@@ -576,30 +498,14 @@ FsCopyFds(from: uint, to: uint, stop: *u32): OsResult {
 // FsSockOpt is the level and name of the option opt (core.IoSock*):
 // level 0 for an option this layer does not know.
 FsSockOpt(opt: i64): (level: i32, name: i32) {
-    if opt == core.IoSockNoDelay {
-        return (level: FsIpProtoTcp, name: FsTcpNoDelay)
-    }
-    if opt == core.IoSockKeepAlive {
-        return (level: FsSolSocket, name: FsSoKeepAlive)
-    }
-    if opt == core.IoSockReuseAddr {
-        return (level: FsSolSocket, name: FsSoReuseAddr)
-    }
-    if opt == core.IoSockRecvBuffer {
-        return (level: FsSolSocket, name: FsSoRcvBuf)
-    }
-    if opt == core.IoSockSendBuffer {
-        return (level: FsSolSocket, name: FsSoSndBuf)
-    }
-    if opt == core.IoSockLinger {
-        return (level: FsSolSocket, name: FsSoLingerSec)
-    }
-    if opt == core.IoSockDontFrag {
-        return (level: FsIpProtoIp, name: FsIpDontFrag)
-    }
-    if opt == core.IoSockDontFragV6 {
-        return (level: FsIpProtoIpv6, name: FsIpv6DontFrag)
-    }
+    if opt == core.IoSockNoDelay { return (level: FsIpProtoTcp, name: FsTcpNoDelay) }
+    if opt == core.IoSockKeepAlive { return (level: FsSolSocket, name: FsSoKeepAlive) }
+    if opt == core.IoSockReuseAddr { return (level: FsSolSocket, name: FsSoReuseAddr) }
+    if opt == core.IoSockRecvBuffer { return (level: FsSolSocket, name: FsSoRcvBuf) }
+    if opt == core.IoSockSendBuffer { return (level: FsSolSocket, name: FsSoSndBuf) }
+    if opt == core.IoSockLinger { return (level: FsSolSocket, name: FsSoLingerSec) }
+    if opt == core.IoSockDontFrag { return (level: FsIpProtoIp, name: FsIpDontFrag) }
+    if opt == core.IoSockDontFragV6 { return (level: FsIpProtoIpv6, name: FsIpv6DontFrag) }
     return (level: 0, name: 0)
 }
 
@@ -611,13 +517,9 @@ FsSockOpt(opt: i64): (level: i32, name: i32) {
 /// a value outside an i32, is Other with no call.
 /// O(1): one or two system calls; allocates nothing.
 export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
-    if b < 0 || b > 0x7FFF_FFFF || c < 0 || c > 0x7FFF_FFFF {
-        return FailWith(core.SysErr.Other)
-    }
+    if b < 0 || b > 0x7FFF_FFFF || c < 0 || c > 0x7FFF_FFFF { return FailWith(core.SysErr.Other) }
     o := FsSockOpt(opt)
-    if o.level == 0 {
-        return FailWith(core.SysErr.Other)
-    }
+    if o.level == 0 { return FailWith(core.SysErr.Other) }
     var v: [2]i32 = [Trunc[i32](b), 0]
     var size: u32 = 4
     if opt == core.IoSockLinger {
@@ -656,9 +558,7 @@ export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
 /// O(1): one or two system calls; allocates nothing.
 export SocketOptionGet(h: uint, opt: i64): OsResult {
     o := FsSockOpt(opt)
-    if o.level == 0 {
-        return FailWith(core.SysErr.Other)
-    }
+    if o.level == 0 { return FailWith(core.SysErr.Other) }
     var v: [2]i32 = [0, 0]
     var n: u32 = 8
     unsafe "v holds 8 bytes and n their count" {
@@ -735,12 +635,8 @@ export SocketPeer(h: uint, a: mut SockAddr): OsResult {
     var n: u32 = 128
     unsafe "sa holds 128 bytes, a struct sockaddr_storage" {
         p := raw.PtrCast[u64, u8](raw.DataMut(mut sa))
-        if getpeername(Trunc[i32](h), p, raw.OfMut(mut n)) != 0 {
-            return SockFail(Errno())
-        }
-        if !FsPeerAddr(p, a) {
-            return FailWith(core.SysErr.InvalidAddress)
-        }
+        if getpeername(Trunc[i32](h), p, raw.OfMut(mut n)) != 0 { return SockFail(Errno()) }
+        if !FsPeerAddr(p, a) { return FailWith(core.SysErr.InvalidAddress) }
     }
     return Ok(0)
 }

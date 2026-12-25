@@ -20,9 +20,7 @@ import std.mem
 // slot bytes: Cap is c - c / 8 for a capacity c that is 0 or a power of two
 // from 8.
 CpTableBytes(shown: int, slot: int): int {
-    if shown == 0 {
-        return 0
-    }
+    if shown == 0 { return 0 }
     c := shown * 8 / 7
     return c + 16 + c * slot
 }
@@ -34,12 +32,8 @@ CpSameOrder(a: &HeapMap[int, int], b: &HeapMap[int, int]): bool {
     for {
         p := x.Next()
         q := y.Next()
-        if p.IsNone() || q.IsNone() {
-            return p.IsNone() && q.IsNone()
-        }
-        if *p.Must().key != *q.Must().key {
-            return false
-        }
+        if p.IsNone() || q.IsNone() { return p.IsNone() && q.IsNone() }
+        if *p.Must().key != *q.Must().key { return false }
     }
 }
 
@@ -386,9 +380,11 @@ test "HeapMap.Clear, ShrinkToFit and Reserve keep a NewKeyed map's key" (sys: &S
     Assert(r.Cap() == m.Cap() && u.Cap() == m.Cap())
     for i in 0..100 {
         k := i * 7919 % 1009
-        try m.Set(a, k, i)
-        try r.Set(a, k, i)
-        try u.Set(a, k, i)
+        try {
+            m.Set(a, k, i)
+            r.Set(a, k, i)
+            u.Set(a, k, i)
+        }
     }
     Assert(CpSameOrder(&m, &r) && !CpSameOrder(&m, &u))
     m.ShrinkToFit(a)
@@ -405,9 +401,11 @@ test "HeapMap.Clear, ShrinkToFit and Reserve keep a NewKeyed map's key" (sys: &S
     onerr v.Free(a)
     for i in 0..100 {
         k := i * 7919 % 1009
-        try m.Set(a, k, i)
-        try s.Set(a, k, i)
-        try v.Set(a, k, i)
+        try {
+            m.Set(a, k, i)
+            s.Set(a, k, i)
+            v.Set(a, k, i)
+        }
     }
     Assert(CpSameOrder(&m, &s) && !CpSameOrder(&m, &v))
     m.Free(a)

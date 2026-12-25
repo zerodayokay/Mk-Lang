@@ -47,24 +47,16 @@ Mailbox2821(b: []u8, out: mut []u8): ?Box {
     write := out.Len() > 0
     var i := 0
     var n := 0
-    if b.Len() == 0 {
-        return none
-    }
+    if b.Len() == 0 { return none }
     if b[0] == b'"' {
         i = 1
         for {
-            if i == b.Len() {
-                return none
-            }
+            if i == b.Len() { return none }
             x := b[i]
             i += 1
-            if x == b'"' {
-                break
-            }
+            if x == b'"' { break }
             if x == b'\\' {
-                if i == b.Len() {
-                    return none
-                }
+                if i == b.Len() { return none }
                 y := b[i]
                 if !(y == 11 || y == 12 || (y >= 1 && y <= 9) || (y >= 14 && y <= 127)) {
                     return none
@@ -76,9 +68,7 @@ Mailbox2821(b: []u8, out: mut []u8): ?Box {
                 i += 1
                 continue
             }
-            if !QText(x) {
-                return none
-            }
+            if !QText(x) { return none }
             if write {
                 out[n] = x
             }
@@ -92,9 +82,7 @@ Mailbox2821(b: []u8, out: mut []u8): ?Box {
             if x == b'\\' {
                 // RFC 3696 escapes outside quotes: any byte, taken as is.
                 i += 1
-                if i == b.Len() {
-                    return none
-                }
+                if i == b.Len() { return none }
                 x = b[i]
             } else if !AText(x) {
                 break
@@ -102,9 +90,7 @@ Mailbox2821(b: []u8, out: mut []u8): ?Box {
             if n == 0 {
                 first = x
             }
-            if x == b'.' && prev == b'.' && n > 0 {
-                return none
-            }
+            if x == b'.' && prev == b'.' && n > 0 { return none }
             prev = x
             if write {
                 out[n] = x
@@ -113,18 +99,12 @@ Mailbox2821(b: []u8, out: mut []u8): ?Box {
             i += 1
         }
         // RFC 3696 3: no '.' first, last, or twice in a row.
-        if n == 0 || first == b'.' || prev == b'.' {
-            return none
-        }
+        if n == 0 || first == b'.' || prev == b'.' { return none }
     }
-    if i == b.Len() || b[i] != b'@' {
-        return none
-    }
+    if i == b.Len() || b[i] != b'@' { return none }
     i += 1
     domain := b[i..]
-    if !DomainValid(domain, false) || HasByte(domain, b'@') {
-        return none
-    }
+    if !DomainValid(domain, false) || HasByte(domain, b'@') { return none }
     if write {
         out[n] = b'@'
         for k in 0..domain.Len() {
@@ -166,16 +146,12 @@ NumericLast(host: []u8): bool {
     for start > 0 && host[start - 1] != b'.' {
         start -= 1
     }
-    if start == end {
-        return false
-    }
+    if start == end { return false }
     if end - start >= 2 && host[start] == b'0' && (host[start + 1] == b'x' || host[start + 1] == b'X') {
         return true
     }
     for k in start..end {
-        if host[k] < b'0' || host[k] > b'9' {
-            return false
-        }
+        if host[k] < b'0' || host[k] > b'9' { return false }
     }
     return true
 }
@@ -191,9 +167,7 @@ NumericLast(host: []u8): bool {
 // O(u); allocates nothing.
 UriHost(u: []u8): ?[]u8 from u {
     for x in u {
-        if x < 0x21 || x > 0x7E || x == b'\\' {
-            return none
-        }
+        if x < 0x21 || x > 0x7E || x == b'\\' { return none }
     }
     var i := 0
     for i < u.Len() && u[i] != b':' {
@@ -204,17 +178,13 @@ UriHost(u: []u8): ?[]u8 from u {
         }
         i += 1
     }
-    if i == 0 || i + 3 > u.Len() || u[i + 1] != b'/' || u[i + 2] != b'/' {
-        return none
-    }
+    if i == 0 || i + 3 > u.Len() || u[i + 1] != b'/' || u[i + 2] != b'/' { return none }
     start := i + 3
     var end := start
     var at := -1
     for end < u.Len() && u[end] != b'/' && u[end] != b'?' && u[end] != b'#' {
         if u[end] == b'@' {
-            if at >= 0 {
-                return none
-            }
+            if at >= 0 { return none }
             at = end
         }
         end += 1
@@ -222,27 +192,19 @@ UriHost(u: []u8): ?[]u8 from u {
     var h := start
     if at >= 0 {
         for k in start..at {
-            if !UriByte(u[k]) {
-                return none
-            }
+            if !UriByte(u[k]) { return none }
         }
         h = at + 1
     }
     var stop := h
     for stop < end && u[stop] != b':' {
-        if !HostByte(u[stop]) {
-            return none
-        }
+        if !HostByte(u[stop]) { return none }
         stop += 1
     }
-    if stop == h || NumericLast(u[h..stop]) {
-        return none
-    }
+    if stop == h || NumericLast(u[h..stop]) { return none }
     var k := stop + 1
     for k < end {
-        if u[k] < b'0' || u[k] > b'9' {
-            return none
-        }
+        if u[k] < b'0' || u[k] > b'9' { return none }
         k += 1
     }
     return some(u[h..stop])
@@ -266,9 +228,7 @@ UriNamed(u: []u8): bool {
         }
         i += 1
     }
-    if i == 0 || i + 3 > u.Len() || u[i + 1] != b'/' || u[i + 2] != b'/' {
-        return false
-    }
+    if i == 0 || i + 3 > u.Len() || u[i + 1] != b'/' || u[i + 2] != b'/' { return false }
     var start := i + 3
     var end := start
     for end < u.Len() && u[end] != b'/' && u[end] != b'?' && u[end] != b'#' {
@@ -277,9 +237,7 @@ UriNamed(u: []u8): bool {
         }
         end += 1
     }
-    if start == end || u[start] == b'[' {
-        return false
-    }
+    if start == end || u[start] == b'[' { return false }
     var colons := 0
     var stop := end
     for k in start..end {
@@ -288,8 +246,6 @@ UriNamed(u: []u8): bool {
             stop = k
         }
     }
-    if colons > 1 || stop == start {
-        return false
-    }
+    if colons > 1 || stop == start { return false }
     return IpOf(u[start..stop]).IsNone()
 }

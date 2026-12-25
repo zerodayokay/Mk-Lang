@@ -44,12 +44,8 @@ export str.Has(self, sub: str): bool {
 /// compare. O(prefix.Len()); allocates nothing. Above 16 bytes it compares
 /// with vectors, except on x86_64-freestanding.
 export str.StartsWith(self, prefix: str): bool {
-    if prefix.Len() == 0 {
-        return true
-    }
-    if prefix.Len() > self.Len() {
-        return false
-    }
+    if prefix.Len() == 0 { return true }
+    if prefix.Len() > self.Len() { return false }
     return BytesEqual(self.AsBytes(), 0, prefix.AsBytes())
 }
 
@@ -57,12 +53,8 @@ export str.StartsWith(self, prefix: str): bool {
 /// allocates nothing. Above 16 bytes it compares with vectors, except on
 /// x86_64-freestanding.
 export str.EndsWith(self, suffix: str): bool {
-    if suffix.Len() == 0 {
-        return true
-    }
-    if suffix.Len() > self.Len() {
-        return false
-    }
+    if suffix.Len() == 0 { return true }
+    if suffix.Len() > self.Len() { return false }
     return BytesEqual(self.AsBytes(), self.Len() - suffix.Len(), suffix.AsBytes())
 }
 
@@ -75,9 +67,7 @@ export str.Trim(self): str {
     // word): nothing to trim, so no call of SpaceAt or SpaceBefore. Every
     // ASCII White_Space byte is below 64, AsciiSpace's bits; an ASCII last
     // byte is a whole scalar, so SpaceBefore would look at it alone.
-    if end == 0 {
-        return self
-    }
+    if end == 0 { return self }
     b := self.AsBytes()
     f := b[0]
     l := b[end - 1]
@@ -86,16 +76,12 @@ export str.Trim(self): str {
     }
     for start < end {
         n := SpaceAt(self, start)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         start += n
     }
     for end > start {
         n := SpaceBefore(self, end)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         end -= n
     }
     return SubStrTrusted(self, start, end)
@@ -160,24 +146,14 @@ export FindFrom(s: str, sub: str, from: int): ?int {
     if from < 0 || from > n {
         raw.Fail(2, "FindFrom: start out of range")
     }
-    if m == 0 {
-        return some(from)
-    }
-    if m == 1 {
-        return IndexByteIn(s.AsBytes(), sub.Byte(0), from)
-    }
-    if m > n - from {
-        return none
-    }
+    if m == 0 { return some(from) }
+    if m == 1 { return IndexByteIn(s.AsBytes(), sub.Byte(0), from) }
+    if m > n - from { return none }
     b := s.AsBytes()
     p := sub.AsBytes()
     r := PairFind(b, p, from)
-    if r >= 0 {
-        return some(r)
-    }
-    if r == -1 {
-        return none
-    }
+    if r >= 0 { return some(r) }
+    if r == -1 { return none }
     return TwoWay(b, p, -2 - r)
 }
 
@@ -188,9 +164,7 @@ export FindFrom(s: str, sub: str, from: int): ?int {
 TwoWay(b: []u8, p: []u8, from: int): ?int {
     n := b.Len()
     m := p.Len()
-    if m > n - from {
-        return none
-    }
+    if m > n - from { return none }
     l1 := MaxSuffix(p, false)
     l2 := MaxSuffix(p, true)
     var crit := l1.left
@@ -294,17 +268,11 @@ MaxSuffix(p: []u8, greater: bool): Suffix {
 /// it compares eight bytes at a time at every length, then the tail.
 export BytesEqual(b: []u8, at: int, p: []u8): bool {
     m := p.Len()
-    if m == 0 {
-        return true
-    }
+    if m == 0 { return true }
     if at < 0 || m > b.Len() - at {
         raw.Fail(2, "BytesEqual: index out of range")
     }
-    if Target.os != Os.Freestanding {
-        if m > 16 {
-            return simd.Equal(b[at..at + m], p)
-        }
-    }
+    if Target.os != Os.Freestanding && m > 16 { return simd.Equal(b[at..at + m], p) }
     unsafe "0 <= at and at + m <= b.Len(), and m == p.Len()" {
         bp := raw.Offset(raw.Data(b), at)
         pp := raw.Data(p)
@@ -336,9 +304,7 @@ export BytesEqual(b: []u8, at: int, p: []u8): bool {
         for j +% 8 <= m {
             a0 := raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(bp, j)))
             b0 := raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(pp, j)))
-            if a0 != b0 {
-                return false
-            }
+            if a0 != b0 { return false }
             j = j +% 8
         }
         a1 := raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(bp, m -% 8)))
@@ -354,26 +320,18 @@ export SpaceAt(s: str, i: int): int {
     b := s.AsBytes()
     c := b[i]
     if c < 0x80 {
-        if c < 64 && ((AsciiSpace >> u64(c)) & 1) != 0 {
-            return 1
-        }
+        if c < 64 && ((AsciiSpace >> u64(c)) & 1) != 0 { return 1 }
         return 0
     }
     k := ScalarLen(c)
-    if k > s.Len() - i {
-        return 0
-    }
+    if k > s.Len() - i { return 0 }
     var v := u32(c) & (0x7F >> Trunc[u32](k))
     for j in 1..k {
         v = (v << 6) | (u32(b[i + j]) & 0x3F)
     }
     for r in WhiteSpace {
-        if v < r.lo {
-            return 0
-        }
-        if v <= r.hi {
-            return k
-        }
+        if v < r.lo { return 0 }
+        if v <= r.hi { return k }
     }
     return 0
 }
@@ -387,9 +345,7 @@ export SpaceBefore(s: str, end: int): int {
     for start > 0 && (b[start] & 0xC0) == 0x80 && end - start < 4 {
         start -= 1
     }
-    if SpaceAt(s, start) == end - start {
-        return end - start
-    }
+    if SpaceAt(s, start) == end - start { return end - start }
     return 0
 }
 

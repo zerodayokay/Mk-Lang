@@ -35,9 +35,7 @@ export EcP384Secret.Generate(io: Io): Canceled|Error!EcP384Secret {
     var b: [P384ScalarBytes]u8 = [0; P384ScalarBytes]
     for true {
         try Random(io, mut b)
-        if EcP384Valid(&b) {
-            break
-        }
+        if EcP384Valid(&b) { break }
     }
     s := EcP384Secret(d: b)
     Wipe(mut b)
@@ -48,12 +46,8 @@ export EcP384Secret.Generate(io: Io): Canceled|Error!EcP384Secret {
 /// 2.3.6). Fails with BadLength when b is not 48 bytes, and with BadKey when
 /// the scalar is zero or not below the group order n. O(1); allocates nothing.
 export EcP384Secret.FromBytes(b: []u8): Error!EcP384Secret {
-    if b.Len() != P384ScalarBytes {
-        fail BadLength
-    }
-    if !EcP384Valid(b) {
-        fail BadKey
-    }
+    if b.Len() != P384ScalarBytes { fail BadLength }
+    if !EcP384Valid(b) { fail BadKey }
     var d: [P384ScalarBytes]u8 = [0; P384ScalarBytes]
     (mut d[..]).CopyFrom(b)
     return EcP384Secret(d)
@@ -64,17 +58,11 @@ export EcP384Secret.FromBytes(b: []u8): Error!EcP384Secret {
 /// is shorter, or BadKey after Wipe. Constant time in the secret; allocates
 /// nothing.
 export EcP384Secret.Public(&self, out: mut []u8): Error!int {
-    if out.Len() < P384PublicBytes {
-        fail BadLength
-    }
-    if !EcP384Valid(&self.d) {
-        fail BadKey
-    }
+    if out.Len() < P384PublicBytes { fail BadLength }
+    if !EcP384Valid(&self.d) { fail BadKey }
     g := P384Generator
     p := P384PtMul(&g, &self.d)
-    if !P384PtBytes(&p, mut out[0..P384PublicBytes]) {
-        fail BadKey
-    }
+    if !P384PtBytes(&p, mut out[0..P384PublicBytes]) { fail BadKey }
     return P384PublicBytes
 }
 
@@ -91,18 +79,12 @@ export EcP384Secret.Wipe(mut self) {
 /// peer is not a valid uncompressed P-384 point or secret was wiped. Constant
 /// time in the secret; allocates nothing.
 export EcdhP384(secret: &EcP384Secret, peer: []u8, out: mut []u8): Error!void {
-    if out.Len() != P384ScalarBytes {
-        fail BadLength
-    }
+    if out.Len() != P384ScalarBytes { fail BadLength }
     q := P384PtFromBytes(peer) else fail BadKey
-    if !EcP384Valid(&secret.d) {
-        fail BadKey
-    }
+    if !EcP384Valid(&secret.d) { fail BadKey }
     p := P384PtMul(&q, &secret.d)
     var x: [48]u8 = [0; 48]
-    if !P384PtXBytes(&p, mut x) {
-        fail BadKey
-    }
+    if !P384PtXBytes(&p, mut x) { fail BadKey }
     (mut out[..]).CopyFrom(&x)
     Wipe(mut x)
 }
@@ -141,13 +123,9 @@ export EcdsaP384Sign(
     format: SigFormat,
     out: mut []u8,
 ): Error!int {
-    if digest.Len() == 0 {
-        fail BadLength
-    }
+    if digest.Len() == 0 { fail BadLength }
     d := P384nDecode(&secret.d) else fail BadKey
-    if P384nIsZero(&d) == 1 {
-        fail BadKey
-    }
+    if P384nIsZero(&d) == 1 { fail BadKey }
     e := P384nDigest(digest)
     var m: [48]u8 = [0; 48]
     P384nEncode(&e, mut m)
@@ -159,9 +137,7 @@ export EcdsaP384Sign(
     for true {
         DrbgNext48(mut g, mut kb)
         k := P384nDecode(&kb) else continue
-        if P384nIsZero(&k) == 1 {
-            continue
-        }
+        if P384nIsZero(&k) == 1 { continue }
         rp := P384PtMul(&base, &kb)
         var x: [48]u8 = [0; 48]
         _ = P384PtXBytes(&rp, mut x)
@@ -170,9 +146,7 @@ export EcdsaP384Sign(
         var t := P384nMul(&r, &d)
         t = P384nAdd(&t, &e)
         s = P384nMul(&ki, &t)
-        if P384nIsZero(&r) == 0 && P384nIsZero(&s) == 0 {
-            break
-        }
+        if P384nIsZero(&r) == 0 && P384nIsZero(&s) == 0 { break }
     }
     Wipe(mut kb)
     Wipe(mut g.k)

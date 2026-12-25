@@ -41,9 +41,7 @@ PtAddr(b: mut [32]u8, port: i64): str from b {
         d[n] = Trunc[u8](48 + x % 10)
         n += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..n {
         b[pre.Len() + i] = d[n - 1 - i]
@@ -60,9 +58,7 @@ PtAddr(b: mut [32]u8, port: i64): str from b {
 PtDialWait(io: Io, addr: str): core.IoResult {
     for _ in 0..40 {
         d := core.IoDial(io, addr)
-        if d.err != core.SysErr.AddrInUse {
-            return d
-        }
+        if d.err != core.SysErr.AddrInUse { return d }
         io.NoCancel().Sleep(core.DurationOf(250_000_000)) else {
         }
     }
@@ -159,17 +155,13 @@ PtQuery(io: Io, s: uint, cmd: u8, bad: mut PtBad): i64 {
 // ports.
 PtAsk(io: Io, port: i64, cmd: u8, bad: mut PtBad): i64 {
     s := PtDial(io, port, mut bad)
-    if s == 0 {
-        return 0
-    }
+    if s == 0 { return 0 }
     v := PtQuery(io, s, cmd, mut bad)
     if v != 0 {
         var sink: [16]u8 = [0; 16]
         for {
             r := core.IoRecv(io, s, mut sink)
-            if r.err != core.SysErr.None || r.value <= 0 {
-                break
-            }
+            if r.err != core.SysErr.None || r.value <= 0 { break }
         }
     }
     _ = core.IoClose(io, s)
@@ -209,9 +201,7 @@ PtServe(io: Io, l: uint, id: [8]u8) {
                 var sink: [16]u8 = [0; 16]
                 for {
                     w := core.IoRecv(io, s, mut sink)
-                    if w.err != core.SysErr.None || w.value <= 0 {
-                        break
-                    }
+                    if w.err != core.SysErr.None || w.value <= 0 { break }
                 }
             }
         }
@@ -239,9 +229,7 @@ PtWorker(sys: &System, l: &PtListener): PtStop!void {
 // process exits 0 and the parent restarts it (the backoff block).
 PtOnce(sys: &System, l: &PtListener): PtStop!void {
     a := core.IoAccept(sys.io, l.h)
-    if a.err != core.SysErr.None {
-        fail PtStop
-    }
+    if a.err != core.SysErr.None { fail PtStop }
     s := Trunc[uint](a.value)
     var q: [1]u8 = [0]
     _ = core.IoRecv(sys.io, s, mut q)
@@ -254,9 +242,7 @@ PtOnce(sys: &System, l: &PtListener): PtStop!void {
 // new one on a loopback port the OS picks; port is 0 in a child.
 PtListen(io: Io, port: mut i64): PtListener {
     i := core.IoInherited(io)
-    if i.err == core.SysErr.None {
-        return PtListener(h: Trunc[uint](i.value))
-    }
+    if i.err == core.SysErr.None { return PtListener(h: Trunc[uint](i.value)) }
     Assert(i.err == core.SysErr.NotFound)
     r := core.IoListen(io, "127.0.0.1:0")
     Assert(r.err == core.SysErr.None && r.value != 0 && r.os > 0)
@@ -276,9 +262,7 @@ PtGone(io: Io, l: PtListener, port: i64) {
 // PtHas: x is one of the first n ids.
 PtHas(ids: &[8]i64, n: int, x: i64): bool {
     for i in 0..n {
-        if ids[i] == x {
-            return true
-        }
+        if ids[i] == x { return true }
     }
     return false
 }
@@ -410,14 +394,10 @@ PtCount(io: Io, port: i64, n: mut int, first: bool) {
     for {
         var bad := Zero[PtBad]()
         v := PtAsk(io, port, 105, mut bad)
-        if bad.canceled > 0 {
-            return
-        }
+        if bad.canceled > 0 { return }
         if v > 0 {
             *n += 1
-            if first {
-                return
-            }
+            if first { return }
         }
         // 1 ms between asks: the block needs one served ask, and an
         // unpaced loop made thousands of connections a round.
@@ -530,9 +510,7 @@ const PtLivesEvents: i64 = 18
 PtLives(s: &Scope, io: Io, port: i64, want: int, events: i64, n: mut int, bad: mut PtBad) {
     for *n < want {
         v := PtAsk(io, port, 105, mut bad)
-        if bad.canceled > 0 {
-            return
-        }
+        if bad.canceled > 0 { return }
         if v > 0 {
             *n += 1
         }
@@ -598,9 +576,7 @@ PtBackoffCheck(
     arg: &[SlotTraceMax]i64,
     m: int,
 ): str from a {
-    if m < 18 {
-        return a.Fmt("{m} events, want at least 18", (m)).Must()
-    }
+    if m < 18 { return a.Fmt("{m} events, want at least 18", (m)).Must() }
     if k[0] != SlotStart || k[1] != SlotExited || arg[1] != 0 {
         return "life 1 is not a start and an exit with 0"
     }
@@ -621,9 +597,7 @@ PtBackoffCheck(
                 (r, late),
             ).Must()
         }
-        if j == 5 {
-            break
-        }
+        if j == 5 { break }
         if k[i + 1] != SlotStart || k[i + 2] != SlotExited || arg[i + 2] != 0 {
             l := j + 2
             return a.Fmt("events {i} on are not life {l}'s start and exit with 0", (i, l)).Must()
@@ -706,9 +680,7 @@ PrDec(b: mut [32]u8, pre: str, x: int): str from b {
         d[n] = Trunc[u8](48 + v % 10)
         n += 1
         v = v / 10
-        if v == 0 {
-            break
-        }
+        if v == 0 { break }
     }
     for i in 0..n {
         b[p.Len() + i] = d[n - 1 - i]
@@ -749,21 +721,15 @@ PrAsk(io: Io, port: int, cmd: u8): int {
     var n := 0
     for n < 32 {
         k := c.Read(io, mut got[n..]) else break
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
     }
     c.Close()
     var wb: [32]u8 = [0; 32]
     want := PrDec(mut wb, "", port).AsBytes()
-    if n != want.Len() {
-        return 0
-    }
+    if n != want.Len() { return 0 }
     for i in 0..n {
-        if got[i] != want[i] {
-            return 0
-        }
+        if got[i] != want[i] { return 0 }
     }
     return 1
 }

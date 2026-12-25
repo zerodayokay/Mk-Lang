@@ -183,9 +183,7 @@ SyncDxMessages(a: &Alloc, st: mut DeviceState) {
                 defer ar.Free()
                 ms := d.TakeMessages(&ar) else return
                 for i in 0..ms.Len() {
-                    if st.messages.Len() >= 256 {
-                        break
-                    }
+                    if st.messages.Len() >= 256 { break }
                     m := &ms[i]
                     sev := if m.severity == 2 {
                         Severity.Error
@@ -266,9 +264,7 @@ export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] fr
         var guar: [44]dx.FormatRowCaps = [Zero[dx.FormatRowCaps](); 44]
         BuildFormatTables(mut triples, mut guar)
         dxs := dx.Adapters(a, io, &triples, &guar) else e {
-            if backend == Backend.D3d12 {
-                fail MapDxError(e)
-            }
+            if backend == Backend.D3d12 { fail MapDxError(e) }
             List[dx.AdapterInfo].New(a)
         }
         for i in 0..dxs.Len() {
@@ -298,9 +294,7 @@ export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] fr
     if backend == Backend.Vulkan || backend == Backend.Auto {
         if vk.IsAvailable(io) {
             vk_list := vk.EnumAdapters(a, io) else e {
-                if backend == Backend.Vulkan {
-                    fail MapVkErr(e)
-                }
+                if backend == Backend.Vulkan { fail MapVkErr(e) }
                 List[vk.AdapterDesc].New(a)
             }
             for i in 0..vk_list.Len() {
@@ -310,9 +304,7 @@ export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] fr
             fail Unsupported
         }
     }
-    if out.Len() == 0 {
-        fail Unsupported
-    }
+    if out.Len() == 0 { fail Unsupported }
     return out
 }
 
@@ -493,9 +485,7 @@ ValidateDeviceOptions(o: &DeviceOptions): Error!void {
     if o.frames_in_flight < 1 || o.frames_in_flight > 3 {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
-    if o.descriptors <= 0 {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if o.descriptors <= 0 { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
 }
 
 OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
@@ -507,9 +497,7 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
 
     (has: has_luid, luid: target_luid) := match o.adapter {
         some(aid) {
-            if aid.backend != Backend.D3d12 && aid.backend != Backend.Auto {
-                fail NoAdapter
-            }
+            if aid.backend != Backend.D3d12 && aid.backend != Backend.Auto { fail NoAdapter }
             (has: true, luid: aid.luid)
         }
         none { (has: false, luid: u64(0)) }
@@ -1047,9 +1035,7 @@ Device.CheckAlive(&self): Error!void {
         some(e) { fail e }
         none {}
     }
-    if st.lost {
-        fail DeviceLost(reason: LossReason.Unknown)
-    }
+    if st.lost { fail DeviceLost(reason: LossReason.Unknown) }
 }
 
 Device.SetLost(mut self, reason: LossReason) {
@@ -1063,9 +1049,7 @@ Device.SetLost(mut self, reason: LossReason) {
 
 Device.FlushPreSubmit(mut self): Error!void {
     st := self.state.Mut()
-    if st.pre_submit.IsEmpty() && !st.native.HasPendingPreSubmit() {
-        return
-    }
+    if st.pre_submit.IsEmpty() && !st.native.HasPendingPreSubmit() { return }
     serial := st.serials.Advance()
     a := self.heap.Alloc()
     match mut st.native {
@@ -1100,9 +1084,7 @@ Device.FlushPreSubmit(mut self): Error!void {
 
 // Releases the closed objects that the GPU has finished with, waiting for none.
 Device.ReleaseFinished(mut self) {
-    if self.state.Ref().deferred.Len() == 0 {
-        return
-    }
+    if self.state.Ref().deferred.Len() == 0 { return }
     self.PollFinished()
     self.DrainCompleted()
 }
@@ -1111,9 +1093,7 @@ Device.ReleaseFinished(mut self) {
 // recorded, and nothing more counts as finished then.
 Device.PollFinished(mut self) {
     st := self.state.Mut()
-    if st.lost {
-        return
-    }
+    if st.lost { return }
     done := match mut st.native {
         .Stub(s) {
             s.Completed() else e {
@@ -1171,29 +1151,19 @@ Device.ReleaseDeferredItem(mut self, item: DeferredItem) {
 DecRefReady(st: mut DeviceState, kind: u8, slot: u32): (ready: bool, lu: u64) {
     match kind {
         DefBuffer {
-            if st.buffers.DecRef(slot) {
-                return (ready: true, lu: st.buffers.LastUse(slot))
-            }
+            if st.buffers.DecRef(slot) { return (ready: true, lu: st.buffers.LastUse(slot)) }
         }
         DefTexture {
-            if st.textures.DecRef(slot) {
-                return (ready: true, lu: st.textures.LastUse(slot))
-            }
+            if st.textures.DecRef(slot) { return (ready: true, lu: st.textures.LastUse(slot)) }
         }
         DefView {
-            if st.views.DecRef(slot) {
-                return (ready: true, lu: st.views.LastUse(slot))
-            }
+            if st.views.DecRef(slot) { return (ready: true, lu: st.views.LastUse(slot)) }
         }
         DefSampler {
-            if st.samplers.DecRef(slot) {
-                return (ready: true, lu: st.samplers.LastUse(slot))
-            }
+            if st.samplers.DecRef(slot) { return (ready: true, lu: st.samplers.LastUse(slot)) }
         }
         DefBindGroupLayout {
-            if st.bg_layouts.DecRef(slot) {
-                return (ready: true, lu: st.bg_layouts.LastUse(slot))
-            }
+            if st.bg_layouts.DecRef(slot) { return (ready: true, lu: st.bg_layouts.LastUse(slot)) }
         }
         DefPipelineLayout {
             if st.pipe_layouts.DecRef(slot) {
@@ -1206,14 +1176,10 @@ DecRefReady(st: mut DeviceState, kind: u8, slot: u32): (ready: bool, lu: u64) {
             }
         }
         DefShader {
-            if st.shaders.DecRef(slot) {
-                return (ready: true, lu: st.shaders.LastUse(slot))
-            }
+            if st.shaders.DecRef(slot) { return (ready: true, lu: st.shaders.LastUse(slot)) }
         }
         DefAccel {
-            if st.accels.DecRef(slot) {
-                return (ready: true, lu: st.accels.LastUse(slot))
-            }
+            if st.accels.DecRef(slot) { return (ready: true, lu: st.accels.LastUse(slot)) }
         }
         _ {}
     }
@@ -1221,9 +1187,7 @@ DecRefReady(st: mut DeviceState, kind: u8, slot: u32): (ready: bool, lu: u64) {
 }
 
 Device.DecRefAndQueue(mut self, kind: u8, slot: u32) {
-    if slot == 0 {
-        return
-    }
+    if slot == 0 { return }
     (ready, lu) := DecRefReady(self.state.Mut(), kind, slot)
     if ready {
         self.QueueOrRelease(kind, slot, lu)

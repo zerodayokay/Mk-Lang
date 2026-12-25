@@ -55,9 +55,7 @@ export LineBreaks(s: str): Breaks {
 /// there; none after the last one. O(n) over the whole walk; one call is
 /// O(length to the next opportunity). Allocates nothing.
 export Breaks.Next(mut self): ?(at: int, mandatory: bool) {
-    if self.done {
-        return none
-    }
+    if self.done { return none }
     b := self.text.AsBytes()
     n := b.Len()
     if self.pos == 0 {
@@ -87,9 +85,7 @@ export Breaks.Next(mut self): ?(at: int, mandatory: bool) {
         v := self.Rule(b, k, qr, q)
         self.Push(qr, q)
         self.pos = k
-        if v != LineJoin {
-            return some((at: j, mandatory: v == LineMust))
-        }
+        if v != LineJoin { return some((at: j, mandatory: v == LineMust)) }
     }
     self.done = true
     return some((at: n, mandatory: (LbHard >> self.raw) & 1 == 1))
@@ -209,9 +205,7 @@ LinePropOf(c: u32): u8 {
 // lone CM or ZWJ an AL, with neither flag.
 LineElement(qe: u8): u8 {
     q := qe & 63
-    if q == LbCM || q == LbZWJ {
-        return LbAL
-    }
+    if q == LbCM || q == LbZWJ { return LbAL }
     return qe
 }
 
@@ -230,15 +224,11 @@ LineAhead(b: []u8, k: int, raw: u8): (e: u8, raw: u8, end: int) {
         for j < n {
             r := Decode(b, j)
             q := LinePropOf(r.c) & 63
-            if q != LbCM && q != LbZWJ {
-                break
-            }
+            if q != LbCM && q != LbZWJ { break }
             j += r.n
         }
     }
-    if j >= n {
-        return (e: LbEot, raw: LbEot, end: n)
-    }
+    if j >= n { return (e: LbEot, raw: LbEot, end: n) }
     r := Decode(b, j)
     qe := LinePropOf(r.c)
     return (e: LineElement(qe), raw: qe & 63, end: j + r.n)
@@ -288,43 +278,23 @@ Breaks.Rule(&self, b: []u8, k: int, qr: u8, qe: u8): u8 {
     p := pe & 63
     q := qe & 63
     // LB4, LB5
-    if raw == LbBK || raw == LbLF || raw == LbNL {
-        return LineMust
-    }
-    if raw == LbCR {
-        return if qr == LbLF { LineJoin } else { LineMust }
-    }
+    if raw == LbBK || raw == LbLF || raw == LbNL { return LineMust }
+    if raw == LbCR { return if qr == LbLF { LineJoin } else { LineMust } }
     // LB6, LB7
-    if LbHas(LbHard, q) || q == LbSP || q == LbZW {
-        return LineJoin
-    }
+    if LbHas(LbHard, q) || q == LbSP || q == LbZW { return LineJoin }
     // LB8, LB8a
-    if self.ctx & CtxZw != 0 {
-        return LineMay
-    }
-    if raw == LbZWJ {
-        return LineJoin
-    }
+    if self.ctx & CtxZw != 0 { return LineMay }
+    if raw == LbZWJ { return LineJoin }
     // LB11, LB12, LB12a
-    if q == LbWJ || p == LbWJ || p == LbGL {
-        return LineJoin
-    }
-    if q == LbGL && p != LbSP && p != LbHY && p != LbHH {
-        return LineJoin
-    }
+    if q == LbWJ || p == LbWJ || p == LbGL { return LineJoin }
+    if q == LbGL && p != LbSP && p != LbHY && p != LbHH { return LineJoin }
     // LB13, LB14, LB15a
-    if LbHas(LbCloser, q) || self.ctx & (CtxOp | CtxPi) != 0 {
-        return LineJoin
-    }
+    if LbHas(LbCloser, q) || self.ctx & (CtxOp | CtxPi) != 0 { return LineJoin }
     // LB15b
-    if q == LbQuPf && LbHas(LbAfterPf, LineAhead(b, k, qr).e & 63) {
-        return LineJoin
-    }
+    if q == LbQuPf && LbHas(LbAfterPf, LineAhead(b, k, qr).e & 63) { return LineJoin }
     // LB15c, LB15d
     if q == LbIS {
-        if p == LbSP && LineAhead(b, k, qr).e & 63 == LbNU {
-            return LineMay
-        }
+        if p == LbSP && LineAhead(b, k, qr).e & 63 == LbNU { return LineMay }
         return LineJoin
     }
     // LB16, LB17
@@ -332,22 +302,14 @@ Breaks.Rule(&self, b: []u8, k: int, qr: u8, qe: u8): u8 {
         return LineJoin
     }
     // LB18
-    if p == LbSP {
-        return LineMay
-    }
+    if p == LbSP { return LineMay }
     // LB19
-    if q == LbQU || q == LbQuPf || p == LbQU || p == LbQuPi {
-        return LineJoin
-    }
+    if q == LbQU || q == LbQuPf || p == LbQU || p == LbQuPi { return LineJoin }
     // LB19a
     if LbHas(LbQuAll, q) {
-        if pe & LbEastAsian == 0 {
-            return LineJoin
-        }
+        if pe & LbEastAsian == 0 { return LineJoin }
         next := LineAhead(b, k, qr).e
-        if next == LbEot || next & LbEastAsian == 0 {
-            return LineJoin
-        }
+        if next == LbEot || next & LbEastAsian == 0 { return LineJoin }
     }
     if LbHas(
         LbQuAll,
@@ -356,22 +318,14 @@ Breaks.Rule(&self, b: []u8, k: int, qr: u8, qe: u8): u8 {
         return LineJoin
     }
     // LB20
-    if q == LbCB || p == LbCB {
-        return LineMay
-    }
+    if q == LbCB || p == LbCB { return LineMay }
     // LB20a
     pp := self.pp & 63
     hyphen := p == LbHY || p == LbHH
-    if hyphen && LbHas(LbBeforeHy, pp) && LbHas(LbAlHl, q) {
-        return LineJoin
-    }
+    if hyphen && LbHas(LbBeforeHy, pp) && LbHas(LbAlHl, q) { return LineJoin }
     // LB21, LB21a, LB21b, LB22
-    if LbHas(LbBeforeNo, q) || p == LbBB || q == LbIN {
-        return LineJoin
-    }
-    if hyphen && pp == LbHL && q != LbHL || p == LbSY && q == LbHL {
-        return LineJoin
-    }
+    if LbHas(LbBeforeNo, q) || p == LbBB || q == LbIN { return LineJoin }
+    if hyphen && pp == LbHL && q != LbHL || p == LbSY && q == LbHL { return LineJoin }
     // LB23, LB23a, LB24
     if LbHas(LbAlHl, p) && (q == LbNU || q == LbPR || q == LbPO) || p == LbNU && LbHas(LbAlHl, q) {
         return LineJoin
@@ -380,64 +334,38 @@ Breaks.Rule(&self, b: []u8, k: int, qr: u8, qe: u8): u8 {
         return LineJoin
     }
     prpo := p == LbPR || p == LbPO
-    if prpo && LbHas(LbAlHl, q) {
-        return LineJoin
-    }
+    if prpo && LbHas(LbAlHl, q) { return LineJoin }
     // LB25
     if self.num == NumClose && (q == LbPO || q == LbPR) || self.num == NumIn && (q == LbPO || q == LbPR || q == LbNU) {
         return LineJoin
     }
-    if prpo && q == LbNU || (p == LbHY || p == LbIS) && q == LbNU {
-        return LineJoin
-    }
+    if prpo && q == LbNU || (p == LbHY || p == LbIS) && q == LbNU { return LineJoin }
     if prpo && q == LbOP {
         a := LineAhead(b, k, qr)
-        if a.e & 63 == LbNU {
-            return LineJoin
-        }
-        if a.e & 63 == LbIS && LineAhead(b, a.end, a.raw).e & 63 == LbNU {
-            return LineJoin
-        }
+        if a.e & 63 == LbNU { return LineJoin }
+        if a.e & 63 == LbIS && LineAhead(b, a.end, a.raw).e & 63 == LbNU { return LineJoin }
     }
     // LB26, LB27
-    if p == LbJL && (q == LbJL || q == LbJV || q == LbH2 || q == LbH3) {
-        return LineJoin
-    }
+    if p == LbJL && (q == LbJL || q == LbJV || q == LbH2 || q == LbH3) { return LineJoin }
     if (p == LbJV || p == LbH2) && (q == LbJV || q == LbJT) || (p == LbJT || p == LbH3) && q == LbJT {
         return LineJoin
     }
-    if LbHas(LbKorean, p) && q == LbPO || p == LbPR && LbHas(LbKorean, q) {
-        return LineJoin
-    }
+    if LbHas(LbKorean, p) && q == LbPO || p == LbPR && LbHas(LbKorean, q) { return LineJoin }
     // LB28, LB28a
-    if LbHas(LbAlHl, p) && LbHas(LbAlHl, q) {
-        return LineJoin
-    }
+    if LbHas(LbAlHl, p) && LbHas(LbAlHl, q) { return LineJoin }
     if p == LbAP && LbHas(LbAksara, q) || LbHas(LbAksara, p) && (q == LbVF || q == LbVI) {
         return LineJoin
     }
-    if p == LbVI && LbHas(LbAksara, pp) && (q == LbAK || q == LbDc) {
-        return LineJoin
-    }
+    if p == LbVI && LbHas(LbAksara, pp) && (q == LbAK || q == LbDc) { return LineJoin }
     if LbHas(LbAksara, p) && LbHas(LbAksara, q) && LineAhead(b, k, qr).e & 63 == LbVF {
         return LineJoin
     }
     // LB29, LB30
-    if p == LbIS && LbHas(LbAlHl, q) {
-        return LineJoin
-    }
-    if (LbHas(LbAlHl, p) || p == LbNU) && q == LbOP && qe & LbEastAsian == 0 {
-        return LineJoin
-    }
-    if p == LbCP && pe & LbEastAsian == 0 && (LbHas(LbAlHl, q) || q == LbNU) {
-        return LineJoin
-    }
+    if p == LbIS && LbHas(LbAlHl, q) { return LineJoin }
+    if (LbHas(LbAlHl, p) || p == LbNU) && q == LbOP && qe & LbEastAsian == 0 { return LineJoin }
+    if p == LbCP && pe & LbEastAsian == 0 && (LbHas(LbAlHl, q) || q == LbNU) { return LineJoin }
     // LB30a, LB30b
-    if p == LbRI && q == LbRI && self.ri {
-        return LineJoin
-    }
-    if q == LbEM && (p == LbEB || pe & LbExtPictCn != 0) {
-        return LineJoin
-    }
+    if p == LbRI && q == LbRI && self.ri { return LineJoin }
+    if q == LbEM && (p == LbEB || pe & LbExtPictCn != 0) { return LineJoin }
     return LineMay
 }

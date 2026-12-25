@@ -66,9 +66,7 @@ KeepsOwners(h: uint): bool {
         }
     }
     for x in OwnersKept {
-        if b[0] == x {
-            return true
-        }
+        if b[0] == x { return true }
     }
     return false
 }
@@ -80,9 +78,7 @@ OwnerMode(dir: uint, name: uint, flags: uint, root: bool): OsResult {
     unsafe "system calls; name is NUL-terminated and b holds 256 bytes" {
         q := raw.PtrCast[u64, u8](raw.DataMut(mut b))
         r := Syscall(Nrs().statx, dir, name, flags, StatxOwnerMask, raw.Addr(q), 0)
-        if IsErr(r) {
-            return FailCall(i64(-r))
-        }
+        if IsErr(r) { return FailCall(i64(-r)) }
         uid := Get32(q, 20)
         mine := int(uid) == Syscall(Nrs().geteuid, 0, 0, 0, 0, 0, 0) || (root && uid == 0)
         mode := u32(Get16(q, 28))
@@ -104,9 +100,7 @@ OwnerMode(dir: uint, name: uint, flags: uint, root: bool): OsResult {
 /// buffer).
 export MakePrivateDir(p: []u8): OsResult {
     r := HoldPrivateDir(p)
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     _ = Close(Trunc[uint](r.value))
     return Ok(0)
 }
@@ -116,15 +110,11 @@ export MakePrivateDir(p: []u8): OsResult {
 /// user's and closed to others, whatever somebody put at p in between.
 export HoldPrivateDir(p: []u8): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "system calls; c, empty and link are NUL-terminated, h is closed when it is not returned" {
         at := raw.Addr(raw.Data(&c))
         r := Syscall(Nrs().mkdirat, AtFdcwd, at, uint(OwnerAll), 0, 0, 0)
-        if IsErr(r) {
-            return ResultCall(r)
-        }
+        if IsErr(r) { return ResultCall(r) }
         fd := Syscall(
             Nrs().openat,
             AtFdcwd,
@@ -159,9 +149,7 @@ export HoldPrivateDir(p: []u8): OsResult {
                 (!KeepsOwners(h) || m.os != 0 || (Trunc[u32](m.value) & 0o777) != OwnerAll) {
                 m = FailWith(core.SysErr.Unsupported)
             }
-            if m.err == core.SysErr.None {
-                return Ok(i64(fd))
-            }
+            if m.err == core.SysErr.None { return Ok(i64(fd)) }
             _ = Syscall(Nrs().close, h, 0, 0, 0, 0, 0)
         }
         _ = Syscall(Nrs().unlinkat, AtFdcwd, at, AtRemoveDir, 0, 0, 0)
@@ -177,9 +165,7 @@ export HoldPrivateDir(p: []u8): OsResult {
 /// buffer).
 export HoldDir(p: []u8): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "system call; c is NUL-terminated" {
         return ResultCall(Syscall(
             Nrs().openat,
@@ -201,9 +187,7 @@ export HoldDir(p: []u8): OsResult {
 /// buffer).
 export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !NameAt(name, true) || !CBytes(name, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !NameAt(name, true) || !CBytes(name, mut c) { return FailWith(core.SysErr.InvalidPath) }
     var st := Zero[core.IoStat]()
     unsafe "system calls; c and the empty name are NUL-terminated, h is closed once" {
         fd := Syscall(
@@ -215,9 +199,7 @@ export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
             0,
             0,
         )
-        if IsErr(fd) {
-            return ResultCall(fd)
-        }
+        if IsErr(fd) { return ResultCall(fd) }
         h := Trunc[uint](fd)
         s := StatInto(h, raw.StrData("\u{0}"), AtEmptyName, mut st)
         var r := if IsErr(s) { ResultCall(s) } else { OthersOf(h, p, false) }
@@ -251,14 +233,10 @@ export EntryAt(dir: uint, name: []u8, p: []u8, w: mut core.IoWords): OsResult {
 /// buffer).
 export OthersAt(p: []u8, above: bool): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "system calls; c is NUL-terminated, h is closed once" {
         fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), OPath | OCloExec, 0, 0, 0)
-        if IsErr(fd) {
-            return ResultCall(fd)
-        }
+        if IsErr(fd) { return ResultCall(fd) }
         h := Trunc[uint](fd)
         r := OthersOf(h, p, above)
         _ = Syscall(Nrs().close, h, 0, 0, 0, 0, 0)
@@ -275,17 +253,13 @@ export OthersOf(h: uint, p: []u8, above: bool): OsResult {
         m = OwnerMode(h, raw.Addr(raw.StrData("\u{0}")), AtEmptyName, true)
     }
     kept := KeepsOwners(h)
-    if m.err != core.SysErr.None {
-        return m
-    }
+    if m.err != core.SysErr.None { return m }
     mode := Trunc[u32](m.value)
     foreign := m.os != 0
     // In a sticky directory, as /tmp, each entry is its owner's to rename.
     open := if above { (mode & OthersWrite) != 0 && (mode & StickyBit) == 0 } else { (mode & OthersAny) != 0 }
     others := if foreign || open { core.IoOthersIn } else { 0 }
-    if !kept {
-        return Ok(others | core.IoOthersUnknown | core.IoOthersOwnerUnknown)
-    }
+    if !kept { return Ok(others | core.IoOthersUnknown | core.IoOthersOwnerUnknown) }
     if above {
         return Ok(if !foreign && (mode & OthersPass) == 0 { core.IoOthersOut } else { others })
     }

@@ -77,12 +77,8 @@ Congestion.PacerTokensAt(&self, now_ns: i64, smoothed_rtt_ns: i64): i64 {
         none { return self.pacer_tokens }
         some(t) { t }
     }
-    if now_ns <= last {
-        return self.pacer_tokens
-    }
-    if self.pacer_tokens >= PacerBurstBytes {
-        return PacerBurstBytes
-    }
+    if now_ns <= last { return self.pacer_tokens }
+    if self.pacer_tokens >= PacerBurstBytes { return PacerBurstBytes }
     elapsed_ns := now_ns - last
     rtt_ns := if smoothed_rtt_ns > 1 { smoothed_rtt_ns } else { 1 }
     rate_num := i64(5) * i64(self.cwnd)
@@ -90,9 +86,7 @@ Congestion.PacerTokensAt(&self, now_ns: i64, smoothed_rtt_ns: i64): i64 {
     need := PacerBurstBytes - self.pacer_tokens
     if rtt_ns <= 100_000_000_000_000 {
         time_for_full := (need * rate_den) / rate_num
-        if elapsed_ns >= time_for_full {
-            return PacerBurstBytes
-        }
+        if elapsed_ns >= time_for_full { return PacerBurstBytes }
         added := (elapsed_ns * rate_num) / rate_den
         tok := self.pacer_tokens + added
         return if tok > PacerBurstBytes { PacerBurstBytes } else { tok }
@@ -105,9 +99,7 @@ Congestion.PacerTokensAt(&self, now_ns: i64, smoothed_rtt_ns: i64): i64 {
 // Updates bytes_in_flight and pacer tokens when a packet is sent (RFC 9002 B.4, 7.7).
 // ACK-only packets (in_flight == false) are neither counted nor paced. O(1).
 Congestion.OnSent(mut self, bytes: int, in_flight: bool, now_ns: i64, smoothed_rtt_ns: i64) {
-    if !in_flight {
-        return
-    }
+    if !in_flight { return }
     tok := self.PacerTokensAt(now_ns, smoothed_rtt_ns)
     var next_tok := tok - i64(bytes)
     if next_tok < -PacerBurstBytes {
@@ -123,19 +115,13 @@ Congestion.OnSent(mut self, bytes: int, in_flight: bool, now_ns: i64, smoothed_r
 // in flight, skips window growth when app-limited or still in recovery, and
 // grows cwnd by bytes in slow start or <= MaxDatagramSize per cwnd in CA. O(1).
 Congestion.OnAcked(mut self, bytes: int, sent_ns: i64, in_flight: bool) {
-    if !in_flight {
-        return
-    }
+    if !in_flight { return }
     self.bytes_in_flight -= bytes
     if self.bytes_in_flight < 0 {
         self.bytes_in_flight = 0
     }
-    if self.app_limited {
-        return
-    }
-    if self.InRecovery(sent_ns) {
-        return
-    }
+    if self.app_limited { return }
+    if self.InRecovery(sent_ns) { return }
     self.recovery_start_ns = none
     if self.cwnd < self.ssthresh {
         self.cwnd += bytes
@@ -150,9 +136,7 @@ Congestion.OnAcked(mut self, bytes: int, sent_ns: i64, in_flight: bool) {
 // recovery period (RFC 9002 B.6): halves cwnd (clamped at MinimumWindow) and
 // allows one packet to be sent to speed loss recovery. O(1).
 Congestion.OnCongestionEvent(mut self, sent_ns: i64, now_ns: i64) {
-    if self.InRecovery(sent_ns) {
-        return
-    }
+    if self.InRecovery(sent_ns) { return }
     self.recovery_start_ns = some(now_ns)
     self.ssthresh = self.cwnd / 2
     self.cwnd = if self.ssthresh > MinimumWindow { self.ssthresh } else { MinimumWindow }
@@ -179,27 +163,19 @@ Congestion.RemoveDiscarded(mut self, bytes: int) {
 // Reports whether an in-flight packet of bytes may be sent at now_ns under cwnd
 // (with the single recovery-entry packet exception) and the pacer. O(1).
 Congestion.CanSend(&self, bytes: int, now_ns: i64, smoothed_rtt_ns: i64): bool {
-    if bytes <= 0 {
-        return true
-    }
+    if bytes <= 0 { return true }
     cwnd_ok := self.bytes_in_flight + bytes <= self.cwnd || self.recovery_probe_owed
-    if !cwnd_ok {
-        return false
-    }
+    if !cwnd_ok { return false }
     need := if i64(bytes) < PacerBurstBytes { i64(bytes) } else { PacerBurstBytes }
     return self.PacerTokensAt(now_ns, smoothed_rtt_ns) >= need
 }
 
 // Returns the delay until the pacer allows sending bytes, or none when ready. O(1).
 Congestion.NextPaceDelay(&self, bytes: int, now_ns: i64, smoothed_rtt_ns: i64): ?time.Duration {
-    if bytes <= 0 {
-        return none
-    }
+    if bytes <= 0 { return none }
     need := if i64(bytes) < PacerBurstBytes { i64(bytes) } else { PacerBurstBytes }
     tok := self.PacerTokensAt(now_ns, smoothed_rtt_ns)
-    if tok >= need {
-        return none
-    }
+    if tok >= need { return none }
     deficit := need - tok
     rtt_ns := if smoothed_rtt_ns > 1 { smoothed_rtt_ns } else { 1 }
     rate_num := i64(5) * i64(self.cwnd)

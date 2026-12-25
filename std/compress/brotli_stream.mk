@@ -58,9 +58,7 @@ BrEncStart(s: mut BrEncState, out: mut []u8) {
 }
 
 BrEncSend(s: mut BrEncState, out: []u8, w: mut Writer): WriteError!void {
-    if s.bw.pos == 0 {
-        return
-    }
+    if s.bw.pos == 0 { return }
     w.Bytes(out[0..s.bw.pos]) else {
         s.failed = true
         fail WriteError
@@ -69,9 +67,7 @@ BrEncSend(s: mut BrEncState, out: []u8, w: mut Writer): WriteError!void {
 }
 
 BrEncSlide(s: mut BrEncState, hist: mut []u8, head: mut []u32, chain: mut []u32) {
-    if s.hn <= BrEncBlockMax {
-        return
-    }
+    if s.hn <= BrEncBlockMax { return }
     shift := s.hn - BrEncBlockMax
     MoveDown(hist, shift, BrEncBlockMax)
     s.hn = BrEncBlockMax
@@ -91,9 +87,7 @@ BrEncSlide(s: mut BrEncState, hist: mut []u8, head: mut []u32, chain: mut []u32)
 /// and on every subsequent Write, Flush or Finish.
 export BrotliEncoder.Write(mut self, w: mut Writer, data: []u8): WriteError!void {
     s := mut self.s[0]
-    if s.failed {
-        fail WriteError
-    }
+    if s.failed { fail WriteError }
     var p := 0
     for p < data.Len() {
         hn := s.hn
@@ -118,9 +112,7 @@ export BrotliEncoder.Write(mut self, w: mut Writer, data: []u8): WriteError!void
 /// far, and flushes w.
 export BrotliEncoder.Flush(mut self, w: mut Writer): WriteError!void {
     s := mut self.s[0]
-    if s.failed {
-        fail WriteError
-    }
+    if s.failed { fail WriteError }
     BrEncStart(s, mut self.out[..])
     if s.done < s.hn {
         BrEmitMetaBlock(self.hist[..], s.done, s.hn, 0, s.level, false, mut s.ds, mut self.head[..], mut self.chain[..],
@@ -141,9 +133,7 @@ export BrotliEncoder.Flush(mut self, w: mut Writer): WriteError!void {
 /// caller's to Abandon.
 export BrotliEncoder.Finish(self, w: mut Writer): WriteError!void {
     s := mut self.s[0]
-    if s.failed {
-        fail WriteError
-    }
+    if s.failed { fail WriteError }
     BrEncStart(s, mut self.out[..])
     BrEmitMetaBlock(self.hist[..], s.done, s.hn, 0, s.level, true, mut s.ds, mut self.head[..], mut self.chain[..],
         mut self.lit_buf[..], mut self.scratch[..], mut self.cmds[..], mut s.bw, mut self.out[..])

@@ -64,16 +64,10 @@ export Zone.Fixed(offset_seconds: i32): Zone {
 // OffsetAt is the offset in force at UTC second u. O(log n).
 Zone.OffsetAt(&self, u: i64): i32 {
     n := self.trans.Len()
-    if n == 0 {
-        return if self.rule.kind == RuleNone { self.first } else { self.rule.At(u).off }
-    }
-    if u < self.trans[0] {
-        return self.first
-    }
+    if n == 0 { return if self.rule.kind == RuleNone { self.first } else { self.rule.At(u).off } }
+    if u < self.trans[0] { return self.first }
     i := LastAtOrBefore(self.trans, u)
-    if i == n - 1 && self.rule.kind != RuleNone {
-        return self.rule.At(u).off
-    }
+    if i == n - 1 && self.rule.kind != RuleNone { return self.rule.At(u).off }
     return self.offs[i]
 }
 
@@ -85,9 +79,7 @@ Zone.PeriodAt(&self, u: i64): Period {
 // IndexAt is the index of the last transition at or before UTC second u,
 // -1 when there is none. O(log n).
 Zone.IndexAt(&self, u: i64): int {
-    if self.trans.Len() == 0 || u < self.trans[0] {
-        return -1
-    }
+    if self.trans.Len() == 0 || u < self.trans[0] { return -1 }
     return LastAtOrBefore(self.trans, u)
 }
 
@@ -95,17 +87,11 @@ Zone.IndexAt(&self, u: i64): int {
 Zone.PeriodOf(&self, i: int, u: i64): Period {
     n := self.trans.Len()
     if n == 0 {
-        if self.rule.kind == RuleNone {
-            return Period(start: NoStart, end: NoEnd, off: self.first)
-        }
+        if self.rule.kind == RuleNone { return Period(start: NoStart, end: NoEnd, off: self.first) }
         return self.rule.At(u)
     }
-    if i < 0 {
-        return Period(start: NoStart, end: self.trans[0], off: self.first)
-    }
-    if i < n - 1 {
-        return Period(start: self.trans[i], end: self.trans[i + 1], off: self.offs[i])
-    }
+    if i < 0 { return Period(start: NoStart, end: self.trans[0], off: self.first) }
+    if i < n - 1 { return Period(start: self.trans[i], end: self.trans[i + 1], off: self.offs[i]) }
     if self.rule.kind == RuleNone {
         return Period(start: self.trans[i], end: NoEnd, off: self.offs[i])
     }
@@ -141,12 +127,8 @@ const ResolveWindow: i64 = 2 * 86_400
 // CheckedSubOff computes local - Cast[i64](off), or none if it overflows i64.
 CheckedSubOff(local: i64, off: i32): ?i64 {
     o := Cast[i64](off)
-    if o > 0 && local < NoStart + o {
-        return none
-    }
-    if o < 0 && local > NoEnd + o {
-        return none
-    }
+    if o > 0 && local < NoStart + o { return none }
+    if o < 0 && local > NoEnd + o { return none }
     return some(local - o)
 }
 
@@ -165,28 +147,18 @@ Zone.Resolve(&self, local: i64): Error!i64 {
     var i := self.IndexAt(u)
     for u <= end {
         p := self.PeriodOf(i, u)
-        if c := CheckedSubOff(local, p.off) {
-            if c >= p.start && c < p.end {
-                if found == 0 || c != at {
-                    found += 1
-                    at = c
-                }
-            }
+        if c := CheckedSubOff(local, p.off), c >= p.start && c < p.end && (found == 0 || c != at) {
+            found += 1
+            at = c
         }
-        if p.end == NoEnd {
-            break
-        }
+        if p.end == NoEnd { break }
         u = p.end
         if i < n - 1 && u >= self.trans[i + 1] {
             i += 1
         }
     }
-    if found == 0 {
-        fail Skipped
-    }
-    if found > 1 {
-        fail Repeated
-    }
+    if found == 0 { fail Skipped }
+    if found > 1 { fail Repeated }
     return at
 }
 
@@ -223,20 +195,16 @@ export Zone.ResolveAllSec(&self, local_sec: i64): (count: int, t0: i64, t1: i64)
     var i := self.IndexAt(u)
     for u <= end {
         p := self.PeriodOf(i, u)
-        if c := CheckedSubOff(local_sec, p.off) {
-            if c >= p.start && c < p.end {
-                if count == 0 {
-                    t0 = c
-                    count = 1
-                } else if count == 1 && c != t0 {
-                    t1 = c
-                    count = 2
-                }
+        if c := CheckedSubOff(local_sec, p.off), c >= p.start && c < p.end {
+            if count == 0 {
+                t0 = c
+                count = 1
+            } else if count == 1 && c != t0 {
+                t1 = c
+                count = 2
             }
         }
-        if p.end == NoEnd {
-            break
-        }
+        if p.end == NoEnd { break }
         u = p.end
         if i < n - 1 && u >= self.trans[i + 1] {
             i += 1

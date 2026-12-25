@@ -69,9 +69,7 @@ TextBlock(
         }
         if CmpVV(table[t], q) > 0 {
             t -= 1
-            if t < 0 {
-                break
-            }
+            if t < 0 { break }
         }
         (q: qq, r) := try DivMag(s, q, table[t])
         nd := k << t

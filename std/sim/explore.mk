@@ -20,22 +20,16 @@ ReadSchedule(): SchedulePlan {
     var plan := Zero[SchedulePlan]()
     spec := rt.Env("MK_SIM_PLAN") else return plan
     token := rt.Env("MK_TESTING_EXPECT") else return plan
-    if token.Len() > 64 {
-        return plan
-    }
+    if token.Len() > 64 { return plan }
     var i := -1
     for part in spec.Split(",") {
         var n := 0
         for b in part.AsBytes() {
-            if b < 48 || b > 57 || n > 1000000 {
-                return plan
-            }
+            if b < 48 || b > 57 || n > 1000000 { return plan }
             n = n * 10 + int(b) - 48
         }
         if i < 0 {
-            if n > plan.picks.Len() {
-                return plan
-            }
+            if n > plan.picks.Len() { return plan }
             plan.depth = n
         } else if i < plan.depth {
             plan.picks[i] = n
@@ -62,9 +56,7 @@ ReportChoice(token: str, depth: int, count: int) {
 
 // Every eligible injection consumes an ordinal even when replay omits it.
 SchedulePlan.Inject(mut self): bool {
-    if self.depth == 0 || self.injection >= 64 {
-        return true
-    }
+    if self.depth == 0 || self.injection >= 64 { return true }
     i := self.injection
     self.injection += 1
     token := rt.Env("MK_TESTING_EXPECT") else return true
@@ -74,9 +66,7 @@ SchedulePlan.Inject(mut self): bool {
 
 // Report once per freed world. A missing report is incomplete coverage.
 ReportParticipation(w: &World) {
-    if w.choices.depth == 0 {
-        return
-    }
+    if w.choices.depth == 0 { return }
     token := rt.Env("MK_TESTING_EXPECT") else return
     var buf: [256]u8 = [0; 256]
     var at := rt.Put(mut buf[..], 0, "MK_PARTICIPATION ")
@@ -91,9 +81,7 @@ ReportParticipation(w: &World) {
 
 ScheduleChoice(w: mut World): int {
     best := Best(&w)
-    if best < 0 || w.choices.next >= w.choices.depth {
-        return best
-    }
+    if best < 0 || w.choices.next >= w.choices.depth { return best }
     var count := 1
     var chosen := best
     k := w.choices.next

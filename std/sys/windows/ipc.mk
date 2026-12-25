@@ -30,9 +30,7 @@ const IpcErrIoPending: u32 = 997
 
 // PipeWide validates a `\\.\pipe\<name>` path and converts it to UTF-16.
 PipeWide(name: str, w: mut [260]u16): bool {
-    if name.Len() <= 9 || !name.StartsWith("\\\\.\\pipe\\") {
-        return false
-    }
+    if name.Len() <= 9 || !name.StartsWith("\\\\.\\pipe\\") { return false }
     return Wide(name, w) >= 0
 }
 
@@ -48,15 +46,11 @@ export WinCurrentPid(): OsResult {
 /// names another process: a connected peer's handles move through
 /// WinPinProcess's handle instead (WinPushHandle, WinPullHandle).
 export WinDuplicateHandle(handle: uint, target_pid: u32): OsResult {
-    if handle == 0 || handle == InvalidHandle {
-        return Fail(6)
-    }
+    if handle == 0 || handle == InvalidHandle { return Fail(6) }
     var dup: uint = 0
     unsafe "kernel32 OpenProcess + DuplicateHandle; dup is local" {
         dst := OpenProcess(IpcProcessDupHandle, 0, target_pid)
-        if dst == 0 {
-            return LastError()
-        }
+        if dst == 0 { return LastError() }
         ok := DuplicateHandle(
             GetCurrentProcess(),
             handle,
@@ -68,23 +62,17 @@ export WinDuplicateHandle(handle: uint, target_pid: u32): OsResult {
         )
         e := if ok == 0 { GetLastError() } else { 0 }
         _ = CloseHandle(dst)
-        if ok == 0 {
-            return Fail(e)
-        }
+        if ok == 0 { return Fail(e) }
         return Ok(Trunc[i64](dup))
     }
 }
 
 /// WinCloseRemoteHandle closes remote_handle inside target_pid on rollback paths.
 export WinCloseRemoteHandle(target_pid: u32, remote_handle: uint) {
-    if remote_handle == 0 || remote_handle == InvalidHandle {
-        return
-    }
+    if remote_handle == 0 || remote_handle == InvalidHandle { return }
     unsafe "kernel32 OpenProcess + DuplicateHandle(DUPLICATE_CLOSE_SOURCE)" {
         dst := OpenProcess(IpcProcessDupHandle, 0, target_pid)
-        if dst == 0 {
-            return
-        }
+        if dst == 0 { return }
         _ = DuplicateHandle(dst, remote_handle, 0, raw.Null[uint](), 0, 0, IpcDupCloseSource)
         _ = CloseHandle(dst)
     }
@@ -94,9 +82,7 @@ export WinCloseRemoteHandle(target_pid: u32, remote_handle: uint) {
 // descriptor's address (WinPipeSecurity) or 0 for the default one.
 PipeCreateRaw(name: str, first: bool, sd: uint): OsResult {
     var w: [260]u16 = [0; 260]
-    if !PipeWide(name, mut w) {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
+    if !PipeWide(name, mut w) { return FailWith(core.SysErr.InvalidAddress) }
     flags := IpcPipeAccessDuplex | FlagOverlapped | (if first { IpcFlagFirstPipeInstance } else { 0 })
     // SECURITY_ATTRIBUTES: nLength (24) in the first word, the descriptor in
     // the second, bInheritHandle 0 in the third.
@@ -107,9 +93,7 @@ PipeCreateRaw(name: str, first: bool, sd: uint): OsResult {
             IpcPipeBufBytes, IpcPipeBufBytes, 0, sap)
         if h == InvalidHandle {
             e := GetLastError()
-            if first && e == IpcErrAccessDenied {
-                return FailWith(core.SysErr.AddrInUse)
-            }
+            if first && e == IpcErrAccessDenied { return FailWith(core.SysErr.AddrInUse) }
             return Fail(e)
         }
         return Ok(Trunc[i64](h))
@@ -139,9 +123,7 @@ export WinPipeCreate(name: str, first: bool, sd: uint): OsResult {
 export WinPipeConnectBegin(pipe_h: uint, ov: mut [4]u64): OsResult {
     unsafe "ov is caller-pinned 32-byte OVERLAPPED storage for the duration until WinPipeConnectEnd" {
         ev := CreateEventW(raw.Null[u8](), 1, 0, raw.Null[u16]())
-        if ev == 0 {
-            return LastError()
-        }
+        if ev == 0 { return LastError() }
         ov[0] = 0
         ov[1] = 0
         ov[2] = 0
@@ -150,18 +132,14 @@ export WinPipeConnectBegin(pipe_h: uint, ov: mut [4]u64): OsResult {
         if ConnectNamedPipe(pipe_h, ovp) != 0 {
             _ = CloseHandle(ev)
             ov[3] = 0
-            if !PollAttach(pipe_h) {
-                return LastError()
-            }
+            if !PollAttach(pipe_h) { return LastError() }
             return Ok(1)
         }
         e := GetLastError()
         if e == IpcErrPipeConnected {
             _ = CloseHandle(ev)
             ov[3] = 0
-            if !PollAttach(pipe_h) {
-                return LastError()
-            }
+            if !PollAttach(pipe_h) { return LastError() }
             return Ok(1)
         }
         if e == IpcErrIoPending {
@@ -183,12 +161,8 @@ export WinPipeConnectEnd(pipe_h: uint, ov: mut [4]u64, cancel: bool): OsResult {
             _ = GetOverlappedResult(pipe_h, ovp, raw.OfMut(mut done), 1)
             return FailWith(core.SysErr.Canceled)
         }
-        if GetOverlappedResult(pipe_h, ovp, raw.OfMut(mut done), 1) == 0 {
-            return LastError()
-        }
-        if !PollAttach(pipe_h) {
-            return LastError()
-        }
+        if GetOverlappedResult(pipe_h, ovp, raw.OfMut(mut done), 1) == 0 { return LastError() }
+        if !PollAttach(pipe_h) { return LastError() }
         return Ok(0)
     }
 }
@@ -196,9 +170,7 @@ export WinPipeConnectEnd(pipe_h: uint, ov: mut [4]u64, cancel: bool): OsResult {
 /// WinPipeDialOnce opens a client handle to an existing named pipe and attaches it to IOCP.
 export WinPipeDialOnce(name: str): OsResult {
     var w: [260]u16 = [0; 260]
-    if !PipeWide(name, mut w) {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
+    if !PipeWide(name, mut w) { return FailWith(core.SysErr.InvalidAddress) }
     unsafe "w is a valid NUL-terminated UTF-16 pipe name on the stack" {
         h := CreateFileW(
             raw.Data(&w),
@@ -211,9 +183,7 @@ export WinPipeDialOnce(name: str): OsResult {
         )
         if h == InvalidHandle {
             e := GetLastError()
-            if e == IpcErrFileNotFound {
-                return FailWith(core.SysErr.Refused)
-            }
+            if e == IpcErrFileNotFound { return FailWith(core.SysErr.Refused) }
             if e == IpcErrPipeBusy {
                 return OsResult(value: 0, err: core.SysErr.Other, os: i64(IpcErrPipeBusy))
             }
@@ -237,9 +207,7 @@ export WinPipePeerPid(h: uint, server: bool): OsResult {
         } else {
             GetNamedPipeServerProcessId(h, raw.OfMut(mut pid))
         }
-        if ok == 0 {
-            return LastError()
-        }
+        if ok == 0 { return LastError() }
         return Ok(i64(pid))
     }
 }

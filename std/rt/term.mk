@@ -237,9 +237,7 @@ export TermExitHook() {
 /// restores only through its own Restore and Close). O(TermSlots);
 /// allocates nothing.
 export TermRegister(rec: TermSaved): int {
-    if rec.len < 0 || rec.len > 64 {
-        return -1
-    }
+    if rec.len < 0 || rec.len > 64 { return -1 }
     // Edge: published before any record turns Ready (below), so an exit
     // path that reads a Ready record also reads the hook (TermExitHook).
     // The Cas from 0 also picks the one call that installs the fatal-signal
@@ -260,9 +258,7 @@ export TermRegister(rec: TermSaved): int {
         sys.ThreadYield()
     }
     i := TermClaim()
-    if i < 0 {
-        return -1
-    }
+    if i < 0 { return -1 }
     TermFill(i, rec)
     return i
 }
@@ -454,19 +450,13 @@ TermSetFlag(id: int, bit: u32, on: bool): bool {
 // an exit path's Cas to Restoring), so with only the record's owner
 // changing its flags it is O(1); allocates nothing.
 TermSetBits(id: int, mask: u32, value: u32): bool {
-    if id < 0 || id >= TermSlots {
-        return false
-    }
+    if id < 0 || id >= TermSlots { return false }
     for {
         // Edge: the Load reads the word TermBitsCas expects: the Store of
         // Ready, or the last flag Cas.
         s := Terms.state[id].Load()
-        if (s & TermStateMask) != TermReady {
-            return false
-        }
-        if TermBitsCas(id, s, mask, value) {
-            return true
-        }
+        if (s & TermStateMask) != TermReady { return false }
+        if TermBitsCas(id, s, mask, value) { return true }
     }
 }
 
@@ -497,18 +487,14 @@ TermBitsCas(id: int, s: u32, mask: u32, value: u32): bool {
 /// when id is not a registered record, or an exit path took it first (the
 /// process is ending). O(1); allocates nothing.
 export TermRemove(id: int): bool {
-    if id < 0 || id >= TermSlots {
-        return false
-    }
+    if id < 0 || id >= TermSlots { return false }
     for {
         // Edge: the Load reads the Ready word the Cas expects; the Cas from
         // it is the record's last use here, and a later TermRegister reuses
         // the slot. It fails when a flag Cas or an exit path changed the
         // word; the next Load says which.
         s := Terms.state[id].Load()
-        if (s & TermStateMask) != TermReady {
-            return false
-        }
+        if (s & TermStateMask) != TermReady { return false }
         if Terms.state[id].Cas(s, TermFree) {
             // No continue uses the record's handles once this returns, so
             // std.term may close them (the Continue invariant).
@@ -548,9 +534,7 @@ export TermRestoreAll() {
         if start < 0 {
             start = now
         }
-        if now - start >= TermHoldNs {
-            break
-        }
+        if now - start >= TermHoldNs { break }
         sys.ThreadYield()
     }
     for i in 0..TermSlots {
@@ -561,9 +545,7 @@ export TermRestoreAll() {
             // the record's write before the restore below.
             s := Terms.state[i].Load()
             st := s & TermStateMask
-            if st == TermFree {
-                break
-            }
+            if st == TermFree { break }
             if st == TermReady {
                 // Edge: the Cas from s wins the record against TermRemove,
                 // a flag Cas and other exit paths, and reads the record its
@@ -666,9 +648,7 @@ TermRestoreRec(i: int, s: u32, own: bool) {
 // TermPops writes n kitty pops (KittyPop) to out, at most 16 to a write.
 // O(n); allocates nothing.
 TermPops(out: uint, n: int) {
-    if n <= 0 {
-        return
-    }
+    if n <= 0 { return }
     var b: [64]u8 = [0; 64]
     pop := KittyPop.AsBytes()
     for j in 0..64 {

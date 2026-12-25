@@ -77,9 +77,7 @@ AllocExtraSlots(a: &Alloc, count: int): OutOfMemory!*SlotSlab {
     slot_bytes := count * SizeOf[Slot]()
     unsafe "raw_slots holds count properly aligned Slots and raw_hdr holds one SlotSlab, freshly allocated from a" {
         raw_slots := a.Bytes(slot_bytes, AlignOf[Slot]())
-        if raw.IsNull(raw_slots) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(raw_slots) { fail OutOfMemory }
         raw_hdr := a.Bytes(SizeOf[SlotSlab](), AlignOf[SlotSlab]())
         if raw.IsNull(raw_hdr) {
             a.FreeBytes(raw_slots, slot_bytes, AlignOf[Slot]())
@@ -126,9 +124,7 @@ FreeExtraSlots(a: &Alloc, slab: *SlotSlab) {
 // avoiding zero-filling and copying 8 KiB per HTTP/1.1 exchange.
 AllocLineBuf(a: &Arena): OutOfMemory!*u8 {
     b := core.AllocBytes(a.Alloc(), LineBuf, 1)
-    if raw.IsNull(b) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(b) { fail OutOfMemory }
     return b
 }
 
@@ -157,9 +153,7 @@ LineRbMut(p: *u8): mut []u8 {
 // when the arena cannot grow, and then the caller still owns m.
 PutLine(a: &Arena, m: Mutex[Line] into a): OutOfMemory!&Mutex[Line] from a {
     b := core.AllocBytes(a.Alloc(), SizeOf[Mutex[Line]](), AlignOf[Mutex[Line]]())
-    if raw.IsNull(b) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(b) { fail OutOfMemory }
     unsafe "b is fresh arena memory of one Mutex[Line]'s size and alignment, alive while a is; m's connection is taken out by TakeConn before the arena ends (see above)" {
         p := raw.PtrCast[u8, Mutex[Line]](b)
         raw.Write(p, m)
@@ -174,9 +168,7 @@ PutLine(a: &Arena, m: Mutex[Line] into a): OutOfMemory!&Mutex[Line] from a {
 // when the arena cannot grow, and then the caller still owns m.
 PutH3Body(a: &Arena, m: Mutex[H3Body] into a): OutOfMemory!&Mutex[H3Body] from a {
     b := core.AllocBytes(a.Alloc(), SizeOf[Mutex[H3Body]](), AlignOf[Mutex[H3Body]]())
-    if raw.IsNull(b) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(b) { fail OutOfMemory }
     unsafe "b is fresh arena memory of one Mutex[H3Body]'s size and alignment, alive while a is; m's stream is taken out by ReleaseH3 before the arena ends" {
         p := raw.PtrCast[u8, Mutex[H3Body]](b)
         raw.Write(p, m)

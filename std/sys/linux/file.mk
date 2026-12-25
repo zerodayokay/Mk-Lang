@@ -26,13 +26,9 @@ const MaxIo: int = 0x7FFF_F000
 // not fit.
 CPath(s: str, buf: mut []u8): bool {
     b := s.AsBytes()
-    if b.Len() + 1 > buf.Len() {
-        return false
-    }
+    if b.Len() + 1 > buf.Len() { return false }
     for i, x in b {
-        if x == 0 {
-            return false
-        }
+        if x == 0 { return false }
         buf[i] = x
     }
     buf[b.Len()] = 0
@@ -58,9 +54,7 @@ Stat(h: uint, st: mut [18]u64): bool {
 /// O(1) system calls; allocates nothing.
 export HandleKind(h: uint): u32 {
     var st: [18]u64 = [0; 18]
-    if !Stat(h, mut st) {
-        return 0
-    }
+    if !Stat(h, mut st) { return 0 }
     var mode: u32 = 0
     unsafe "st is a struct stat" {
         mode = raw.Read(raw.PtrCast[
@@ -117,9 +111,7 @@ export ReadSync(h: uint, buf: mut []u8, pos: i64): OsResult {
                 r = Syscall(Nrs().pread64, h, p, Trunc[uint](n), Trunc[uint](pos), 0, 0)
             }
         }
-        if r != Eintr {
-            return if IsErr(r) { IoFail(h, OpRead, i64(-r)) } else { Ok(i64(r)) }
-        }
+        if r != Eintr { return if IsErr(r) { IoFail(h, OpRead, i64(-r)) } else { Ok(i64(r)) } }
     }
 }
 
@@ -141,15 +133,9 @@ export WriteSync(h: uint, data: []u8, pos: i64): OsResult {
                 r = Syscall(Nrs().pwrite64, h, p, Trunc[uint](n), Trunc[uint](pos + i64(off)), 0, 0)
             }
         }
-        if r == Eintr {
-            continue
-        }
-        if IsErr(r) {
-            return IoFail(h, OpWrite, i64(-r))
-        }
-        if r == 0 {
-            return FailWith(core.SysErr.Other)
-        }
+        if r == Eintr { continue }
+        if IsErr(r) { return IoFail(h, OpWrite, i64(-r)) }
+        if r == 0 { return FailWith(core.SysErr.Other) }
         off += r
     }
     return Ok(i64(off))
@@ -255,9 +241,7 @@ OpenPerm(mode: u32): uint {
 /// buffer).
 export OpenFile(path: str, mode: u32, async: bool): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(path, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(path, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "system call; c is a NUL-terminated copy of the path in this frame" {
         return Result(Syscall(
             Nrs().openat,
@@ -281,9 +265,7 @@ export OpenFile(path: str, mode: u32, async: bool): OsResult {
 export Close(h: uint): OsResult {
     unsafe "a system call that passes no memory, only values and handles" {
         r := Syscall(Nrs().close, h, 0, 0, 0, 0, 0)
-        if IsErr(r) && r != -4 {
-            return Result(r)
-        }
+        if IsErr(r) && r != -4 { return Result(r) }
     }
     return Ok(0)
 }
@@ -296,9 +278,7 @@ export FileSize(h: uint): OsResult {
     var st: [18]u64 = [0; 18]
     unsafe "system call; st holds 144 bytes" {
         r := Syscall(Nrs().fstat, h, raw.Addr(raw.DataMut(mut st)), 0, 0, 0, 0)
-        if IsErr(r) {
-            return Fail(i64(-r))
-        }
+        if IsErr(r) { return Fail(i64(-r)) }
         if (Get32(raw.PtrCast[u64, u8](raw.Data(&st)), StatMode()) & 0o170000) == 0o040000 {
             return OsResult(value: 0, err: core.SysErr.IsDirectory, os: 21)
         }
@@ -311,14 +291,10 @@ export FileSize(h: uint): OsResult {
 /// move. A negative size is Other with os 0 and no call.
 /// O(1) system calls; allocates nothing.
 export Truncate(h: uint, size: i64): OsResult {
-    if size < 0 {
-        return OsResult(value: 0, err: core.SysErr.Other, os: 0)
-    }
+    if size < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
     unsafe "a system call that passes no memory, only values and handles" {
         r := Syscall(Nrs().ftruncate, h, Trunc[uint](size), 0, 0, 0, 0)
-        if IsErr(r) {
-            return Result(r)
-        }
+        if IsErr(r) { return Result(r) }
     }
     return Ok(0)
 }
@@ -333,9 +309,7 @@ export FileId(h: uint, out: mut [2]u64): OsResult {
     var st: [18]u64 = [0; 18]
     unsafe "system call; st holds 144 bytes" {
         r := Syscall(Nrs().fstat, h, raw.Addr(raw.DataMut(mut st)), 0, 0, 0, 0)
-        if IsErr(r) {
-            return Result(r)
-        }
+        if IsErr(r) { return Result(r) }
     }
     out[0] = st[0]
     out[1] = st[1]
@@ -383,15 +357,11 @@ LockOp(h: uint, cmd: uint, kind: u64, off: i64, n: i64): int {
 /// Linux locks are advisory: reads and writes of locked bytes still work.
 /// O(1) system calls besides the wait when wait is true; allocates nothing.
 export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResult {
-    if off < 0 || n < 0 {
-        return OsResult(value: 0, err: core.SysErr.Other, os: 0)
-    }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
     kind := if exclusive { FWrlck } else { FRdlck }
     cmd := if wait { FOfdSetlkw } else { FOfdSetlk }
     r := LockOp(h, cmd, kind, off, n)
-    if r == -11 || r == -13 {
-        return Ok(0)
-    }
+    if r == -11 || r == -13 { return Ok(0) }
     return if IsErr(r) { Result(r) } else { Ok(1) }
 }
 
@@ -400,9 +370,7 @@ export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResu
 /// callers unlock exactly what they locked).
 /// O(1): one system call; allocates nothing.
 export UnlockRange(h: uint, off: i64, n: i64): OsResult {
-    if off < 0 || n < 0 {
-        return OsResult(value: 0, err: core.SysErr.Other, os: 0)
-    }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
     r := LockOp(h, FOfdSetlk, FUnlck, off, n)
     return if IsErr(r) { Result(r) } else { Ok(0) }
 }
@@ -412,9 +380,7 @@ export UnlockRange(h: uint, off: i64, n: i64): OsResult {
 export SyncFile(h: uint): OsResult {
     unsafe "a system call that passes no memory, only values and handles" {
         r := Syscall(Nrs().fsync, h, 0, 0, 0, 0, 0)
-        if IsErr(r) {
-            return Result(r)
-        }
+        if IsErr(r) { return Result(r) }
     }
     return Ok(0)
 }
@@ -425,9 +391,7 @@ export SyncFile(h: uint): OsResult {
 export Rename(src: str, dst: str): OsResult {
     var a: [4096]u8 = [0; 4096]
     var b: [4096]u8 = [0; 4096]
-    if !CPath(src, mut a) || !CPath(dst, mut b) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(src, mut a) || !CPath(dst, mut b) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "system call; a and b are NUL-terminated copies of the paths in this frame" {
         r := Syscall(
             Nrs().renameat2,
@@ -438,9 +402,7 @@ export Rename(src: str, dst: str): OsResult {
             0,
             0,
         )
-        if IsErr(r) {
-            return Result(r)
-        }
+        if IsErr(r) { return Result(r) }
     }
     return Ok(0)
 }
@@ -450,18 +412,14 @@ export Rename(src: str, dst: str): OsResult {
 /// buffer).
 export Remove(p: str): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CPath(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     unsafe "system call; c is a NUL-terminated copy of the path in this frame" {
         path := raw.Addr(raw.Data(&c))
         var r := Syscall(Nrs().unlinkat, AtFdcwd, path, 0, 0, 0, 0)
         if r == -21 {
             r = Syscall(Nrs().unlinkat, AtFdcwd, path, AtRemoveDir, 0, 0, 0)
         }
-        if IsErr(r) {
-            return Result(r)
-        }
+        if IsErr(r) { return Result(r) }
     }
     return Ok(0)
 }
@@ -483,23 +441,17 @@ export HandleCount(): int {
     unsafe "system calls; buf holds 4,096 bytes of linux_dirent64 records" {
         fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.StrData("/proc/self/fd\u{0}")), ORdOnly | OCloExec, 0, 0,
             0)
-        if IsErr(fd) {
-            return -1
-        }
+        if IsErr(fd) { return -1 }
         b := raw.PtrCast[u64, u8](raw.DataMut(mut buf))
         var n := 0
         for {
             r := Syscall(Nrs().getdents64, Trunc[uint](fd), raw.Addr(b), 4096, 0, 0, 0)
-            if r == -4 {
-                continue
-            }
+            if r == -4 { continue }
             if IsErr(r) {
                 _ = Close(Trunc[uint](fd))
                 return -1
             }
-            if r == 0 {
-                break
-            }
+            if r == 0 { break }
             var off := 0
             for off < r {
                 // d_reclen at 16, d_name at 19: "." and ".." are not

@@ -71,9 +71,7 @@ export ParseDomWtf8(a: &Arena, text: str into a): Error!DomValueWtf8 from a, tex
     var p := Cursor(i: SkipWs(b, 0), depth: 0)
     v := try ParseDomWtf8Value(a, text, mut p)
     i := SkipWs(b, p.i)
-    if i != b.Len() {
-        fail Syntax(offset: i)
-    }
+    if i != b.Len() { fail Syntax(offset: i) }
     return v
 }
 
@@ -120,9 +118,7 @@ export DomValueWtf8.Get(&self, key: str): ?&DomValueWtf8 {
             var i := ms.Len()
             for i > 0 {
                 i -= 1
-                if ms[i].key.Eq(&k) {
-                    return some(&ms[i].value)
-                }
+                if ms[i].key.Eq(&k) { return some(&ms[i].value) }
             }
             return none
         }
@@ -177,9 +173,7 @@ impl Format for DomValueWtf8 {
                 try w.Str(if *b { "true" } else { "false" })
             }
             .Number(text) {
-                if !ValidNumber(*text) {
-                    fail WriteError
-                }
+                if !ValidNumber(*text) { fail WriteError }
                 try w.Str(*text)
             }
             .Text(s) {
@@ -201,21 +195,15 @@ impl Format for DomValueWtf8 {
 ParseDomWtf8Value(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf8 from a, text {
     b := text.AsBytes()
     i := p.i
-    if i >= b.Len() {
-        fail Syntax(offset: i)
-    }
+    if i >= b.Len() { fail Syntax(offset: i) }
     c := b[i]
     if c == 0x22 {
         p.i = i + 1
         s := try Wtf8ParseStr(a, text, p)
         return DomValueWtf8.Text(s)
     }
-    if c == 0x7B {
-        return try ParseDomWtf8Object(a, text, p)
-    }
-    if c == 0x5B {
-        return try ParseDomWtf8Array(a, text, p)
-    }
+    if c == 0x7B { return try ParseDomWtf8Object(a, text, p) }
+    if c == 0x5B { return try ParseDomWtf8Array(a, text, p) }
     if c == 0x2D || (c -% 0x30) < 10 {
         e := try ScanNumber(b, i)
         p.i = e
@@ -240,9 +228,7 @@ ParseDomWtf8Value(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf
 ParseDomWtf8Array(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf8 from a, text {
     b := text.AsBytes()
     n := b.Len()
-    if p.depth == MaxDepth {
-        fail Depth(offset: p.i)
-    }
+    if p.depth == MaxDepth { fail Depth(offset: p.i) }
     p.depth += 1
     var items := List[DomValueWtf8].New(a)
     var i := SkipWs(b, p.i + 1)
@@ -256,17 +242,13 @@ ParseDomWtf8Array(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf
         v := try ParseDomWtf8Value(a, text, p)
         try items.Push(v)
         i = SkipWs(b, p.i)
-        if i >= n {
-            fail Syntax(offset: n)
-        }
+        if i >= n { fail Syntax(offset: n) }
         c := b[i]
         if c == 0x2C {
             i = SkipWs(b, i + 1)
             continue
         }
-        if c == 0x5D {
-            break
-        }
+        if c == 0x5D { break }
         fail Syntax(offset: i)
     }
     p.i = i + 1
@@ -278,9 +260,7 @@ ParseDomWtf8Array(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf
 ParseDomWtf8Object(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf8 from a, text {
     b := text.AsBytes()
     n := b.Len()
-    if p.depth == MaxDepth {
-        fail Depth(offset: p.i)
-    }
+    if p.depth == MaxDepth { fail Depth(offset: p.i) }
     p.depth += 1
     var members := List[DomMemberWtf8].New(a)
     var i := SkipWs(b, p.i + 1)
@@ -290,36 +270,24 @@ ParseDomWtf8Object(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWt
         return DomValueWtf8.Object(members)
     }
     for {
-        if i >= n {
-            fail Syntax(offset: n)
-        }
-        if b[i] != 0x22 {
-            fail Syntax(offset: i)
-        }
+        if i >= n { fail Syntax(offset: n) }
+        if b[i] != 0x22 { fail Syntax(offset: i) }
         p.i = i + 1
         key := try Wtf8ParseStr(a, text, p)
         i = SkipWs(b, p.i)
-        if i >= n {
-            fail Syntax(offset: n)
-        }
-        if b[i] != 0x3A {
-            fail Syntax(offset: i)
-        }
+        if i >= n { fail Syntax(offset: n) }
+        if b[i] != 0x3A { fail Syntax(offset: i) }
         p.i = SkipWs(b, i + 1)
         v := try ParseDomWtf8Value(a, text, p)
         try members.Push(DomMemberWtf8(key, value: v))
         i = SkipWs(b, p.i)
-        if i >= n {
-            fail Syntax(offset: n)
-        }
+        if i >= n { fail Syntax(offset: n) }
         c := b[i]
         if c == 0x2C {
             i = SkipWs(b, i + 1)
             continue
         }
-        if c == 0x7D {
-            break
-        }
+        if c == 0x7D { break }
         fail Syntax(offset: i)
     }
     p.i = i + 1
@@ -334,17 +302,13 @@ Wtf8ParseStr(a: &Arena, text: str, p: mut Cursor): Error!wtf8.Wtf8 from a, text 
     n := b.Len()
     start := p.i
     i := NextSpecial(text, start)
-    if i >= n {
-        fail Syntax(offset: n)
-    }
+    if i >= n { fail Syntax(offset: n) }
     c := b[i]
     if c == 0x22 {
         p.i = i + 1
         return wtf8.Wtf8.FromStr(text[start..i])
     }
-    if c == 0x5C {
-        return try Wtf8Unescape(a, text, start, i, p)
-    }
+    if c == 0x5C { return try Wtf8Unescape(a, text, start, i, p) }
     fail Syntax(offset: i)
 }
 
@@ -367,13 +331,9 @@ Wtf8Unescape(
     var end := first
     var lone := false
     for {
-        if end >= n {
-            fail Syntax(offset: n)
-        }
+        if end >= n { fail Syntax(offset: n) }
         c := b[end]
-        if c == 0x22 {
-            break
-        }
+        if c == 0x22 { break }
         if c != 0x5C {
             // NextSpecial stops only at '"', '\' or a control byte.
             fail Syntax(offset: end)
@@ -385,9 +345,7 @@ Wtf8Unescape(
     out := try a.Slice[u8](end - start)
     if !lone {
         dec := kernel.JsonUnescapeStr(out, text, start, first, end)
-        if !dec.ok {
-            fail Syntax(offset: dec.err_off)
-        }
+        if !dec.ok { fail Syntax(offset: dec.err_off) }
         p.i = end + 1
         return wtf8.Wtf8.FromStr(dec.s)
     }
@@ -408,31 +366,19 @@ Wtf8Unescape(
 // Syntax at the backslash.
 Wtf8EscapeLen(b: []u8, j: int): Syntax!(n: int, lone: bool) {
     n := b.Len()
-    if j + 1 >= n {
-        fail Syntax(offset: n)
-    }
+    if j + 1 >= n { fail Syntax(offset: n) }
     e := b[j + 1]
     if e == 0x22 || e == 0x5C || e == 0x2F || e == 0x62 || e == 0x66 || e == 0x6E || e == 0x72 || e == 0x74 {
         return (n: 2, lone: false)
     }
-    if e != 0x75 {
-        fail Syntax(offset: j)
-    }
+    if e != 0x75 { fail Syntax(offset: j) }
     cp := Hex4(b, j + 2, n)
-    if cp == -2 {
-        fail Syntax(offset: n)
-    }
-    if cp < 0 {
-        fail Syntax(offset: j)
-    }
-    if cp < 0xD800 || cp > 0xDFFF {
-        return (n: 6, lone: false)
-    }
+    if cp == -2 { fail Syntax(offset: n) }
+    if cp < 0 { fail Syntax(offset: j) }
+    if cp < 0xD800 || cp > 0xDFFF { return (n: 6, lone: false) }
     if cp <= 0xDBFF && j + 7 < n && b[j + 6] == 0x5C && b[j + 7] == 0x75 {
         lo := Hex4(b, j + 8, n)
-        if lo >= 0xDC00 && lo <= 0xDFFF {
-            return (n: 12, lone: false)
-        }
+        if lo >= 0xDC00 && lo <= 0xDFFF { return (n: 12, lone: false) }
     }
     return (n: 6, lone: true)
 }
@@ -480,21 +426,11 @@ Wtf8Decode(out: mut []u8, text: str, start: int, end: int): int {
 // EscapedByte is the byte the two-byte escape \e stands for: e is one of
 // '"', '\', '/', b, f, n, r and t.
 EscapedByte(e: u8): u8 {
-    if e == 0x62 {
-        return 0x08
-    }
-    if e == 0x66 {
-        return 0x0C
-    }
-    if e == 0x6E {
-        return 0x0A
-    }
-    if e == 0x72 {
-        return 0x0D
-    }
-    if e == 0x74 {
-        return 0x09
-    }
+    if e == 0x62 { return 0x08 }
+    if e == 0x66 { return 0x0C }
+    if e == 0x6E { return 0x0A }
+    if e == 0x72 { return 0x0D }
+    if e == 0x74 { return 0x09 }
     return e
 }
 
@@ -508,9 +444,7 @@ Wtf8Emit(v: &DomValueWtf8, o: mut Out, w: mut Writer): WriteError!void {
             try Put(o, w, if *b { "true" } else { "false" })
         }
         .Number(text) {
-            if !ValidNumber(*text) {
-                fail WriteError
-            }
+            if !ValidNumber(*text) { fail WriteError }
             try Put(o, w, *text)
         }
         .Text(s) {
@@ -534,9 +468,11 @@ Wtf8Emit(v: &DomValueWtf8, o: mut Out, w: mut Writer): WriteError!void {
                 if k > 0 {
                     try PutByte(o, w, 0x2C)
                 }
-                try PutWtf8(o, w, ms[k].key)
-                try PutByte(o, w, 0x3A)
-                try Wtf8Emit(&ms[k].value, o, w)
+                try {
+                    PutWtf8(o, w, ms[k].key)
+                    PutByte(o, w, 0x3A)
+                    Wtf8Emit(&ms[k].value, o, w)
+                }
             }
             try PutByte(o, w, 0x7D)
         }
@@ -625,18 +561,14 @@ Wtf8NextSpecial(b: []u8, i0: int): int {
         ].Splat(0x20)) | (v == simd.Vec[u8, 16].Splat(0xED))).Bits()
         for m != 0 {
             j := i +% raw.Ctz64(m)
-            if b[j] != 0xED || b[j +% 1] >= 0xA0 {
-                return j
-            }
+            if b[j] != 0xED || b[j +% 1] >= 0xA0 { return j }
             m = m & (m -% 1)
         }
         i = i +% 16
     }
     for i < n {
         c := b[i]
-        if c == 0x22 || c == 0x5C || c < 0x20 || (c == 0xED && b[i +% 1] >= 0xA0) {
-            return i
-        }
+        if c == 0x22 || c == 0x5C || c < 0x20 || (c == 0xED && b[i +% 1] >= 0xA0) { return i }
         i = i +% 1
     }
     return n

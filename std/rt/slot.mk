@@ -161,9 +161,7 @@ export RegionWordsOf(i: int): core.ChainRegion {
 export SlotOf(p: *u8): *SlotHeader {
     top := SlotTop(raw.Addr(p))
     unsafe "a header address inside a reserved region, or null" {
-        if top == 0 {
-            return raw.Null[SlotHeader]()
-        }
+        if top == 0 { return raw.Null[SlotHeader]() }
         return raw.FromAddr[SlotHeader](top - Trunc[uint](HeaderBytes))
     }
 }
@@ -179,20 +177,12 @@ export CurrentSlot(): *SlotHeader {
     sp := StackPointer()
     top := SlotTop(sp)
     unsafe "a header address inside a reserved region, or null" {
-        if top != 0 {
-            return raw.FromAddr[SlotHeader](top - Trunc[uint](HeaderBytes))
-        }
+        if top != 0 { return raw.FromAddr[SlotHeader](top - Trunc[uint](HeaderBytes)) }
         // Edge: relaxed hint; BindCarrierThread raises CarrierSlots.max via Cas before binding carriers.
-        if CarrierSlots.max.LoadOrd(0) <= 0 {
-            return raw.Null[SlotHeader]()
-        }
+        if CarrierSlots.max.LoadOrd(0) <= 0 { return raw.Null[SlotHeader]() }
         h := ActiveCarrierSlot()
-        if raw.IsNull(h) || (*h).in_c != 0 {
-            return raw.Null[SlotHeader]()
-        }
-        if SysStackOf(sp) >= 0 {
-            return raw.Null[SlotHeader]()
-        }
+        if raw.IsNull(h) || (*h).in_c != 0 { return raw.Null[SlotHeader]() }
+        if SysStackOf(sp) >= 0 { return raw.Null[SlotHeader]() }
         ext := ExtLookup(raw.Addr(h))
         if ext.active && ext.lo != 0 && (sp < ext.lo || sp >= ext.hi) {
             return raw.Null[SlotHeader]()
@@ -284,9 +274,7 @@ AtomicU32At(p: *u32): *raw.Atomic[u32] {
 // CarrierBucketDrop lowers the bucket count of key, a thread id plus 1
 // just cleared from tids, or does nothing for 0.
 CarrierBucketDrop(key: u64) {
-    if key == 0 {
-        return
-    }
+    if key == 0 { return }
     unsafe "bucket_count is fixed static storage updated via atomics" {
         // Edge: seq_cst after the Swap that cleared key, so the count never
         // drops below the bindings still published in tids.
@@ -298,9 +286,7 @@ CarrierBucketDrop(key: u64) {
 /// off-slot runtime lookups resolve this carrier's running task.
 /// O(1); allocates nothing.
 export BindCarrierThread(i: int) {
-    if i < 0 || i >= MaxActiveCarriers {
-        return
-    }
+    if i < 0 || i >= MaxActiveCarriers { return }
     me := sys.ThreadId() +% 1
     b := CarrierTidBucket(me)
     var prev: u64 = 0
@@ -321,21 +307,15 @@ export BindCarrierThread(i: int) {
     for {
         // Edge: seq_cst Cas publishes higher CarrierSlots.max after the tids[i] Swap.
         cur := CarrierSlots.max.LoadOrd(0)
-        if cur >= need {
-            break
-        }
-        if CarrierSlots.max.Cas(cur, need) {
-            break
-        }
+        if cur >= need { break }
+        if CarrierSlots.max.Cas(cur, need) { break }
     }
 }
 
 /// UnbindCarrierThread clears carrier i's OS thread binding when its
 /// thread exits. O(1); allocates nothing.
 export UnbindCarrierThread(i: int) {
-    if i < 0 || i >= MaxActiveCarriers {
-        return
-    }
+    if i < 0 || i >= MaxActiveCarriers { return }
     var prev: u64 = 0
     unsafe "CarrierSlots entry i belongs to the exiting carrier thread" {
         (*AtomicUintAt(raw.Of(&CarrierSlots.slots[i]))).StoreOrd(0, 0)
@@ -350,9 +330,7 @@ export UnbindCarrierThread(i: int) {
 /// header currently executing on carrier i's OS thread.
 /// O(1); allocates nothing.
 export SetCarrierSlot(i: int, h: *SlotHeader) {
-    if i < 0 || i >= MaxActiveCarriers {
-        return
-    }
+    if i < 0 || i >= MaxActiveCarriers { return }
     unsafe "CarrierSlots slot i is written exclusively by carrier i's own OS thread" {
         (*AtomicUintAt(raw.Of(&CarrierSlots.slots[i]))).StoreOrd(raw.Addr(h), 0)
     }
@@ -365,9 +343,7 @@ export SetCarrierSlot(i: int, h: *SlotHeader) {
 /// nothing.
 export ActiveCarrierSlot(): *SlotHeader {
     // Edge: relaxed bound read; calling thread's own carrier was bound before running tasks.
-    if CarrierSlots.max.LoadOrd(0) <= 0 {
-        return raw.Null[SlotHeader]()
-    }
+    if CarrierSlots.max.LoadOrd(0) <= 0 { return raw.Null[SlotHeader]() }
     return ActiveCarrierSlotOf(sys.ThreadId())
 }
 
@@ -379,9 +355,7 @@ export ActiveCarrierSlot(): *SlotHeader {
 export ActiveCarrierSlotOf(tid: u64): *SlotHeader {
     // Edge: relaxed bound read; calling thread's own carrier was bound before running tasks.
     var n := int(CarrierSlots.max.LoadOrd(0))
-    if n <= 0 {
-        return raw.Null[SlotHeader]()
-    }
+    if n <= 0 { return raw.Null[SlotHeader]() }
     if n > MaxActiveCarriers {
         n = MaxActiveCarriers
     }
@@ -396,9 +370,7 @@ export ActiveCarrierSlotOf(tid: u64): *SlotHeader {
         hint := int((*AtomicU32At(raw.Of(&CarrierSlots.bucket_hint[b]))).LoadOrd(0)) - 1
         if hint >= 0 && hint < MaxActiveCarriers && (*AtomicU64At(raw.Of(&CarrierSlots.tids[hint]))).LoadOrd(0) == me {
             s := (*AtomicUintAt(raw.Of(&CarrierSlots.slots[hint]))).LoadOrd(0)
-            if s == 0 {
-                return raw.Null[SlotHeader]()
-            }
+            if s == 0 { return raw.Null[SlotHeader]() }
             return raw.FromAddr[SlotHeader](s)
         }
     }
@@ -406,9 +378,7 @@ export ActiveCarrierSlotOf(tid: u64): *SlotHeader {
         unsafe "CarrierSlots arrays are fixed static storage read via relaxed atomics" {
             if (*AtomicU64At(raw.Of(&CarrierSlots.tids[i]))).LoadOrd(0) == me {
                 s := (*AtomicUintAt(raw.Of(&CarrierSlots.slots[i]))).LoadOrd(0)
-                if s == 0 {
-                    return raw.Null[SlotHeader]()
-                }
+                if s == 0 { return raw.Null[SlotHeader]() }
                 return raw.FromAddr[SlotHeader](s)
             }
         }
@@ -422,18 +392,14 @@ ExtHash(addr: uint): int {
 
 ExtLookup(addr: uint): (active: bool, lo: uint, hi: uint) {
     // Edge: relaxed fast-path count; zero unless a task registered an external stack.
-    if ExtTable.count.LoadOrd(0) == 0 {
-        return (active: false, lo: 0, hi: 0)
-    }
+    if ExtTable.count.LoadOrd(0) == 0 { return (active: false, lo: 0, hi: 0) }
     start := ExtHash(addr)
     for k in 0..ExtTableCap {
         idx := (start + k) & ExtTableMask
         unsafe "ExtTable entries are read lock-free with acquire ordering on slots[idx]" {
             // Edge: acquire load pairs with PushExternalStack's release store of slots[idx].
             s := (*AtomicUintAt(raw.Of(&ExtTable.slots[idx]))).LoadOrd(1)
-            if s == 0 {
-                return (active: false, lo: 0, hi: 0)
-            }
+            if s == 0 { return (active: false, lo: 0, hi: 0) }
             if s == addr {
                 return (
                     active: true,
@@ -457,9 +423,7 @@ export HasExternalStacks(): bool {
 /// previous registration so nested entries restore LIFO.
 /// O(1) expected under ExtTable.lock; allocates nothing.
 export PushExternalStack(h: *SlotHeader, lo: uint, hi: uint): (lo: uint, hi: uint, active: bool) {
-    if raw.IsNull(h) {
-        return (lo: 0, hi: 0, active: false)
-    }
+    if raw.IsNull(h) { return (lo: 0, hi: 0, active: false) }
     addr := raw.Addr(h)
     Lock(&ExtTable.lock)
     start := ExtHash(addr)
@@ -481,9 +445,7 @@ export PushExternalStack(h: *SlotHeader, lo: uint, hi: uint): (lo: uint, hi: uin
                 Unlock(&ExtTable.lock)
                 return (lo: prev_lo, hi: prev_hi, active: true)
             }
-            if s == 0 {
-                break
-            }
+            if s == 0 { break }
         }
         if first_free < 0 {
             Unlock(&ExtTable.lock)
@@ -504,18 +466,14 @@ export PushExternalStack(h: *SlotHeader, lo: uint, hi: uint): (lo: uint, hi: uin
 /// exit, or removes the entry when the outermost registration leaves.
 /// O(1) expected; allocates nothing.
 export PopExternalStack(slot_addr: uint, prev_lo: uint, prev_hi: uint, prev_active: bool) {
-    if slot_addr == 0 {
-        return
-    }
+    if slot_addr == 0 { return }
     Lock(&ExtTable.lock)
     start := ExtHash(slot_addr)
     unsafe "ExtTable.lock serializes writers of ExtTable entries" {
         for k in 0..ExtTableCap {
             idx := (start + k) & ExtTableMask
             s := (*AtomicUintAt(raw.Of(&ExtTable.slots[idx]))).LoadOrd(0)
-            if s == 0 {
-                break
-            }
+            if s == 0 { break }
             if s == slot_addr {
                 dp := raw.PtrCast[u32, u32](raw.Of(&ExtTable.depth[idx]))
                 if prev_active && *dp > 1 {
@@ -554,9 +512,7 @@ export ClearExternalStack(slot_addr: uint) {
 /// ExternalStackAt reports the active external stack registration [lo, hi)
 /// for h when sp lies off h's task slot. O(1) expected; allocates nothing.
 export ExternalStackAt(h: *SlotHeader, sp: uint): (active: bool, lo: uint, hi: uint) {
-    if raw.IsNull(h) || SlotTop(sp) != 0 {
-        return (active: false, lo: 0, hi: 0)
-    }
+    if raw.IsNull(h) || SlotTop(sp) != 0 { return (active: false, lo: 0, hi: 0) }
     return ExtLookup(raw.Addr(h))
 }
 
@@ -564,13 +520,9 @@ export ExternalStackAt(h: *SlotHeader, sp: uint): (active: bool, lo: uint, hi: u
 /// active registered external stack [lo, hi). Lock-free; allocates nothing.
 export IsExternalStackAddr(sp: uint): bool {
     // Edge: relaxed fast-path count; calling thread already owns any active external stack entry.
-    if ExtTable.count.LoadOrd(0) == 0 {
-        return false
-    }
+    if ExtTable.count.LoadOrd(0) == 0 { return false }
     h := ActiveCarrierSlot()
-    if raw.IsNull(h) {
-        return false
-    }
+    if raw.IsNull(h) { return false }
     ext := ExtLookup(raw.Addr(h))
     return ext.active && ext.lo != 0 && sp >= ext.lo && sp < ext.hi
 }

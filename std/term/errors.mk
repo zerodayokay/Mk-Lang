@@ -54,8 +54,6 @@ Check(r: core.IoResult): Error!i64 {
 // keeps Device for it, since TermMode answers a bare Other for a short
 // buffer.
 OpenCheck(r: core.IoResult): Error!i64 {
-    if r.err == core.SysErr.Other && r.os == 0 {
-        fail OutOfMemory
-    }
+    if r.err == core.SysErr.Other && r.os == 0 { fail OutOfMemory }
     return try Check(r)
 }

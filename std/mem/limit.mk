@@ -90,9 +90,7 @@ LimitOf(ctx: *u8): &Limit {
 LimitAllocEntry(ctx: *u8, size: int, align: int): *u8 {
     l := LimitOf(ctx)
     used := l.used.Load()
-    if size < 0 || size > l.max -% used {
-        return raw.Null[u8]()
-    }
+    if size < 0 || size > l.max -% used { return raw.Null[u8]() }
     p := core.AllocBytes(l.inner, size, align)
     if !raw.IsNull(p) {
         l.used.Store(used +% size)
@@ -107,12 +105,8 @@ LimitResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
     l := LimitOf(ctx)
     used := l.used.Load()
     d := new -% old
-    if new < 0 || d > l.max -% used {
-        return false
-    }
-    if !core.ResizeBytes(l.inner, p, old, new, align) {
-        return false
-    }
+    if new < 0 || d > l.max -% used { return false }
+    if !core.ResizeBytes(l.inner, p, old, new, align) { return false }
     l.used.Store(used +% d)
     return true
 }

@@ -67,9 +67,7 @@ export List[T].Push(mut self, x: T into self): OutOfMemory!void {
 /// Removes and returns the last element, or none when the list is empty. O(1);
 /// allocates nothing.
 export List[T].Pop(mut self): ?T {
-    if self.n == 0 {
-        return none
-    }
+    if self.n == 0 { return none }
     self.n -= 1
     return some(SlotRead(self.ptr, self.n)) // slot n held an element
 }
@@ -98,9 +96,7 @@ export List[T].Truncate(mut self, n: int) {
     if n < 0 {
         raw.Fail(2, "List.Truncate: negative length")
     }
-    if n >= self.n {
-        return
-    }
+    if n >= self.n { return }
     if raw.IsLinear[T]() {
         raw.Fail(8, "List.Truncate would drop a linear value")
     }
@@ -142,9 +138,7 @@ export List[T].Resize(mut self, n: int, x: T into self): OutOfMemory!void {
 /// grows into a new one; growth allocates from the arena.
 export List[T].Extend(mut self, xs: []T): OutOfMemory!void *xs into self {
     k := xs.Len()
-    if k == 0 {
-        return
-    }
+    if k == 0 { return }
     if k > self.cap - self.n {
         try self.Grow(self.n + k)
     }
@@ -197,9 +191,7 @@ export List[T].Done(self): mut []T {
 List[T].Grow(mut self, need: int): OutOfMemory!void {
     c := NextCap(self.cap, need)
     p := GrowSlots(self.alloc, self.ptr, self.n, self.cap, c, false)
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     self.ptr = p
     self.cap = c
 }

@@ -39,9 +39,7 @@ export SockWriteVectored(
     start_buf: int,
     start_off: int,
 ): core.IoResult {
-    if !IsNativeSocket(h) {
-        return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
-    }
+    if !IsNativeSocket(h) { return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
     var iov: [128]u64 = [0; 128]
     var n := 0
     var i := start_buf
@@ -57,9 +55,7 @@ export SockWriteVectored(
         i += 1
         off = 0
     }
-    if n == 0 {
-        return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
-    }
+    if n == 0 { return core.IoResult(value: 0, err: core.SysErr.None, os: 0) }
     var a := CallOf(core.IoOpWriteVectored, core.IoRouteSendV, h, UnsupportedCallJob)
     unsafe "iov lives on this stack frame until Run returns" {
         a.p = raw.PtrCast[u64, u8](raw.Data(&iov))
@@ -70,9 +66,7 @@ export SockWriteVectored(
 
 // IsNativeRegularFile reports whether h is a live native regular-file handle.
 IsNativeRegularFile(h: uint): bool {
-    if h == 0 {
-        return false
-    }
+    if h == 0 { return false }
     unsafe "h is a live runtime handle" {
         return (*Rec(h)).kind == 1
     }
@@ -124,9 +118,7 @@ WaitWriteReady(io: Io, h: uint): core.IoResult {
 /// implementations (std.sim, Recorder, Replayer), or filesystems that refuse
 /// sendfile, so callers fall back to IoRead/SendAll. Allocates nothing.
 export SockSendFile(io: Io, sock_h: uint, file_h: uint, off: i64, len: i64): core.IoResult {
-    if Target.os != Os.Linux {
-        return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
-    }
+    if Target.os != Os.Linux { return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0) }
     if !IsNativeSocket(sock_h) || !IsNativeRegularFile(file_h) {
         return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
     }
@@ -161,14 +153,10 @@ export SockSendFile(io: Io, sock_h: uint, file_h: uint, off: i64, len: i64): cor
         }
         if r.value == -1 {
             w := WaitWriteReady(io, sock_h)
-            if w.err != core.SysErr.None {
-                return w
-            }
+            if w.err != core.SysErr.None { return w }
             continue
         }
-        if r.value == 0 {
-            break
-        }
+        if r.value == 0 { break }
         sent += r.value
     }
     return core.IoResult(value: sent, err: core.SysErr.None, os: 0)

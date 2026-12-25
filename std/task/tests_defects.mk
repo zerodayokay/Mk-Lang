@@ -235,9 +235,7 @@ SdProcPath(buf: mut [40]u8, pid: i64): str {
         digits[n] = Trunc[u8](48 + v % 10)
         n += 1
         v = v / 10
-        if v == 0 {
-            break
-        }
+        if v == 0 { break }
     }
     head := "/proc/".AsBytes()
     tail := "/stat".AsBytes()
@@ -402,9 +400,7 @@ SdPtyRun(io: Io, p: &core.IoPty, win: str, lin: str, buf: mut []u8): (n: int, en
         d.CancelAfter(core.DurationOf(10_000 * DlMs))
         for n < buf.Len() {
             g := rt.PtyRead(io, p, mut buf[n..])
-            if g.err != core.SysErr.None {
-                break
-            }
+            if g.err != core.SysErr.None { break }
             if g.value == 0 {
                 end = true
                 break
@@ -446,16 +442,12 @@ SdCutFlood(io: Io, h: uint, sent: mut i64) {
     for {
         w := NativeWrite(io, h, &piece, -1)
         *sent += w.value
-        if w.err != core.SysErr.None {
-            return
-        }
+        if w.err != core.SysErr.None { return }
     }
 }
 
 test "SD8-Spawn-PipeCut a write to a child's stdin pipe cut by a deadline leaves in the pipe exactly the bytes the writes reported (under io_uring)" (sys: &System) {
-    if PWin() {
-        return
-    }
+    if PWin() { return }
     io := sys.io
     var noenv: [1]str = [""]
     var s := CSpec(core.IoStdPipe, core.IoStdPipe, core.IoStdInherit)
@@ -543,9 +535,7 @@ test "SD8-Lock-Waiters 80 tasks wait for one file's lock on their own handles: a
 }
 
 test "SD8-Seek-Stream rt.FileSeek of a socket on the Linux poller is the OS's ESPIPE, never a position kept in its record" (sys: &System) {
-    if Target.os != core.Os.Linux {
-        return
-    }
+    if Target.os != core.Os.Linux { return }
     l := rt.ListenWith(sys.io, "127.0.0.1:0", 0, true)
     Assert(l.err == core.SysErr.None)
     var ab: [32]u8 = [0; 32]
@@ -585,12 +575,8 @@ SdListCount(io: Io, d: uint): int {
     var st := Zero[core.IoStat]()
     for {
         r := NativeReadDir(io, d, mut name, mut st)
-        if r.err != core.SysErr.None {
-            return -1
-        }
-        if r.value == 0 {
-            return n
-        }
+        if r.err != core.SysErr.None { return -1 }
+        if r.value == 0 { return n }
         n += 1
     }
 }
@@ -741,9 +727,7 @@ test "SD8-Whole-Queued a whole-route call queued behind busy pool threads ends a
                 rt.Lock(&(*st).plock)
                 busy := (*st).pqueued == 0 && (*st).pwaiting + 1 <= (*st).pthreads
                 rt.Unlock(&(*st).plock)
-                if busy && CBlocked(RecOf(&s2)) == 1 {
-                    break
-                }
+                if busy && CBlocked(RecOf(&s2)) == 1 { break }
                 YieldNow()
             }
         }

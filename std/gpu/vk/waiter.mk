@@ -93,9 +93,7 @@ StartWaiterThread(a: &Alloc, st: mut VkDeviceState): Error!void {
             raw.Null[vulkan.VkAllocationCallbacks](),
             raw.OfMut(mut tsem),
         )
-        if r1 != vulkan.VkSuccess {
-            fail MapVkError(r1, CallCreateSemaphore)
-        }
+        if r1 != vulkan.VkSuccess { fail MapVkError(r1, CallCreateSemaphore) }
         var csem: vulkan.VkSemaphore = raw.Null[vulkan.VkSemaphoreT]()
         r2 := st.dev_d.vk_create_semaphore.Must()(
             dev,
@@ -183,9 +181,7 @@ StartWaiterThread(a: &Alloc, st: mut VkDeviceState): Error!void {
 }
 
 StopWaiterThread(a: &Alloc, st: mut VkDeviceState) {
-    if st.waiter_ptr == 0 {
-        return
-    }
+    if st.waiter_ptr == 0 { return }
     unsafe "waiter_ptr is a live VkWaiterShared owned by st" {
         sh := raw.FromAddr[VkWaiterShared](st.waiter_ptr)
         (*sh).stop.Store(1)
@@ -221,12 +217,8 @@ StopWaiterThread(a: &Alloc, st: mut VkDeviceState) {
 // when the timeline is past the last serial queued, which only a device that
 // is gone reports, and from then on every time.
 PollCompletedSerial(st: mut VkDeviceState): Error!u64 {
-    if st.lost {
-        fail DeviceLost(reason: st.loss_reason)
-    }
-    if st.waiter_ptr == 0 || st.timeline_sem == 0 {
-        return 0
-    }
+    if st.lost { fail DeviceLost(reason: st.loss_reason) }
+    if st.waiter_ptr == 0 || st.timeline_sem == 0 { return 0 }
     unsafe "waiter_ptr and timeline_sem are live" {
         sh := raw.FromAddr[VkWaiterShared](st.waiter_ptr)
         var val: u64 = 0
@@ -244,20 +236,14 @@ PollCompletedSerial(st: mut VkDeviceState): Error!u64 {
             (*sh).lost.Store(1)
             fail DeviceLost(reason: st.loss_reason)
         }
-        if r != vulkan.VkSuccess {
-            fail MapVkError(r, CallWaitSemaphores)
-        }
+        if r != vulkan.VkSuccess { fail MapVkError(r, CallWaitSemaphores) }
         return val
     }
 }
 
 WaitForSerial(st: mut VkDeviceState, io: Io, serial: u64): Error!void {
-    if (try PollCompletedSerial(st)) >= serial {
-        return
-    }
-    if st.waiter_ptr == 0 {
-        fail DeviceLost(reason: st.loss_reason)
-    }
+    if (try PollCompletedSerial(st)) >= serial { return }
+    if st.waiter_ptr == 0 { fail DeviceLost(reason: st.loss_reason) }
     unsafe "waiter_ptr is a live VkWaiterShared" {
         sh := raw.FromAddr[VkWaiterShared](st.waiter_ptr)
         defer (*sh).target.Store(0)
@@ -276,9 +262,7 @@ WaitForSerial(st: mut VkDeviceState, io: Io, serial: u64): Error!void {
 /// Retargets the waiter thread cleanly to a higher/cancelled target (used by tests).
 export Device.WaiterSetTargetForTest(mut self, target: u64) {
     st := self.state.Mut()
-    if st.waiter_ptr == 0 {
-        return
-    }
+    if st.waiter_ptr == 0 { return }
     unsafe "waiter_ptr is live" {
         sh := raw.FromAddr[VkWaiterShared](st.waiter_ptr)
         (*sh).target.Store(target)

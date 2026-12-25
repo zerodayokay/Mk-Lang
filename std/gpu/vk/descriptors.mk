@@ -169,9 +169,7 @@ export Device.CreateBindGroupLayout(mut self, entries: []BgLayoutEntry, label: s
 
 DestroyBgLayoutRec(a: &Alloc, st: mut VkDeviceState, id: u64) {
     idx := Cast[int](id)
-    if idx <= 0 || idx >= st.bg_layouts.Len() || !st.bg_layouts[idx].alive {
-        return
-    }
+    if idx <= 0 || idx >= st.bg_layouts.Len() || !st.bg_layouts[idx].alive { return }
     st.bg_layouts[idx].alive = false
     unsafe "st.device and pools/layout are live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
@@ -275,9 +273,7 @@ export Device.CreatePipelineLayout(
 
 DestroyPipeLayoutRec(st: mut VkDeviceState, id: u64) {
     idx := Cast[int](id)
-    if idx <= 0 || idx >= st.pipe_layouts.Len() || !st.pipe_layouts[idx].alive {
-        return
-    }
+    if idx <= 0 || idx >= st.pipe_layouts.Len() || !st.pipe_layouts[idx].alive { return }
     rec := st.pipe_layouts[idx]
     st.pipe_layouts[idx].alive = false
     unsafe "st.device and rec.vk_layout are live" {
@@ -299,9 +295,7 @@ export Device.DestroyPipelineLayout(mut self, id: u64) {
 
 AllocDescriptorSetFromLayout(a: &Alloc, st: mut VkDeviceState, lidx: int): Error!u64 {
     bgl := mut st.bg_layouts[lidx]
-    if bgl.free_sets.Len() > 0 {
-        return bgl.free_sets.Pop().Must()
-    }
+    if bgl.free_sets.Len() > 0 { return bgl.free_sets.Pop().Must() }
     var cnt_ubo: u32 = 0
     var cnt_dyn: u32 = 0
     var cnt_sto: u32 = 0
@@ -631,9 +625,7 @@ export Device.CreateBindGroup(
 
 DestroyBindGroupRec(a: &Alloc, st: mut VkDeviceState, id: u64) {
     idx := Cast[int](id)
-    if idx <= 0 || idx >= st.bind_groups.Len() || !st.bind_groups[idx].alive {
-        return
-    }
+    if idx <= 0 || idx >= st.bind_groups.Len() || !st.bind_groups[idx].alive { return }
     lidx := Cast[int](st.bind_groups[idx].layout_id)
     set_h := st.bind_groups[idx].vk_set
     st.bind_groups[idx].alive = false

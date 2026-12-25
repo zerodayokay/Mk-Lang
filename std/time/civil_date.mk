@@ -24,18 +24,14 @@ export const MaxCivilDay: i64 = 784_351_576_776
 /// day is outside 1 to the month's length. O(1), no allocation.
 export CivilDate.New(year: i32, month: int, day: int): OutOfRange!CivilDate {
     y := i64(year)
-    if month < 1 || month > 12 || day < 1 || day > DaysIn(y, month) {
-        fail OutOfRange
-    }
+    if month < 1 || month > 12 || day < 1 || day > DaysIn(y, month) { fail OutOfRange }
     return CivilDate(days: DaysFromCivil(y, month, day))
 }
 
 /// The date a signed number of days from 1970-01-01. OutOfRange below
 /// MinCivilDay or above MaxCivilDay. O(1), no allocation.
 export CivilDate.FromDays(days: i64): OutOfRange!CivilDate {
-    if days < MinCivilDay || days > MaxCivilDay {
-        fail OutOfRange
-    }
+    if days < MinCivilDay || days > MaxCivilDay { fail OutOfRange }
     return CivilDate(days)
 }
 
@@ -67,9 +63,7 @@ export CivilDate.DaysInMonth(self): int {
 /// OutOfRange if the result would leave the i32 years, for any i64 delta.
 /// O(1), no allocation.
 export CivilDate.AddDays(self, delta: i64): OutOfRange!CivilDate {
-    if delta < MinCivilDay - self.days || delta > MaxCivilDay - self.days {
-        fail OutOfRange
-    }
+    if delta < MinCivilDay - self.days || delta > MaxCivilDay - self.days { fail OutOfRange }
     return CivilDate(days: self.days + delta)
 }
 

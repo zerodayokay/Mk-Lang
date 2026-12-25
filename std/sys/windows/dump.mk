@@ -32,13 +32,9 @@ export MiniDump(path: str): i64 {
     name: [12]u16 = [100, 98, 103, 104, 101, 108, 112, 46, 100, 108, 108, 0]
     unsafe "kernel32 and dbghelp; p16 and name are NUL-terminated; the entry's type is its documented signature" {
         m := LoadLibraryExW(raw.Data(&name), 0, LoadSystem32)
-        if m == 0 {
-            return -1
-        }
+        if m == 0 { return -1 }
         e := GetProcAddress(m, raw.StrData("MiniDumpWriteDump\u{0}"))
-        if raw.IsNull(e) {
-            return -1
-        }
+        if raw.IsNull(e) { return -1 }
         var ew := u64(raw.Addr(e))
         write := raw.Read(raw.PtrCast[
             u64,
@@ -53,9 +49,7 @@ export MiniDump(path: str): i64 {
             AttributeNormal,
             0,
         )
-        if h == InvalidHandle {
-            return i64(GetLastError())
-        }
+        if h == InvalidHandle { return i64(GetLastError()) }
         ok := write(
             GetCurrentProcess(),
             GetCurrentProcessId(),

@@ -36,9 +36,11 @@ TrwFill(t: mut Text): WriteError!int {
     f += TrwFails(mut w, &b4)
     f += TrwFails(mut w, &b5)
     f += TrwFails(mut w, &b6)
-    try Print(mut w, " {n} {s}", (n: -42, s: "\u{1F600}"))
-    try w.Bytes("".AsBytes())
-    try w.Flush()
+    try {
+        Print(mut w, " {n} {s}", (n: -42, s: "\u{1F600}"))
+        w.Bytes("".AsBytes())
+        w.Flush()
+    }
     return f
 }
 
@@ -74,9 +76,11 @@ test "an empty write to a process stream or a Text is nothing" (sys: &System) {
     defer ar.Free()
     var t := Text.New(&ar)
     var w := t.Writer()
-    try w.Str("")
-    try w.Str("x")
-    try w.Str("")
+    try {
+        w.Str("")
+        w.Str("x")
+        w.Str("")
+    }
     Assert(t.Str() == "x")
 }
 
@@ -133,9 +137,7 @@ const TrwSrcPort = ReadPortMut[TrwSrc].New(TrwSrcFill)
 // TrwFrom is whether b holds pos, pos + 1, ... (each mod 256).
 TrwFrom(b: []u8, pos: int): bool {
     for i in 0..b.Len() {
-        if b[i] != Trunc[u8](pos + i) {
-            return false
-        }
+        if b[i] != Trunc[u8](pos + i) { return false }
     }
     return true
 }
@@ -252,14 +254,10 @@ TrwReRead(r: mut Reader, dst: mut []u8): ReadError!int {
 // still is.
 TrwNoCanary(b: []u8, m: &TrwReMem): bool {
     for x in b {
-        if x == 0xCC {
-            return false
-        }
+        if x == 0xCC { return false }
     }
     for x in m.canary[..] {
-        if x != 0xCC {
-            return false
-        }
+        if x != 0xCC { return false }
     }
     return true
 }
@@ -489,18 +487,14 @@ TrwEndRead(r: mut Reader, dst: mut []u8): ReadError!int {
             }
             return TrwEndFill(dst, 0x77, 5)
         }
-        if calls == 2 {
-            return TrwEndFill(dst, 0x78, dst.Len())
-        }
+        if calls == 2 { return TrwEndFill(dst, 0x78, dst.Len()) }
         if calls == 3 {
             dst[0] = 0x79
             return 1
         }
         return 0
     }
-    if calls == 1 {
-        return TrwEndFill(dst, 0x61, 8)
-    }
+    if calls == 1 { return TrwEndFill(dst, 0x61, 8) }
     if calls == 2 {
         var big: [16]u8 = [0; 16]
         _ = try r.Read(mut big)
@@ -515,18 +509,14 @@ TrwEndRead(r: mut Reader, dst: mut []u8): ReadError!int {
 // TrwEndLine is r.Line's result as text: the line, "<none>" or "<err>".
 TrwEndLine(r: mut Reader, a: &Arena): str from a {
     l := r.Line(a) else return "<err>"
-    if v := l {
-        return v
-    }
+    if v := l { return v }
     return "<none>"
 }
 
 // TrwNoZ is whether no byte of s is 'Z', the canary of a TrwReMem.
 TrwNoZ(s: str): bool {
     for x in s.AsBytes() {
-        if x == 0x5A {
-            return false
-        }
+        if x == 0x5A { return false }
     }
     return true
 }
@@ -681,9 +671,7 @@ TrwOfSum(b: []u8): int {
     }
     for {
         n := r.Read(mut d[0..3]) else return -1
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         for i in 0..n {
             sum += int(d[i])
         }
@@ -895,27 +883,19 @@ struct TrwUs {
 
 // TrwUsLen and TrwUsByte are text's length and its byte at pos.
 TrwUsLen(text: int): int {
-    if text == 0 {
-        return TrwUntilText.Len()
-    }
+    if text == 0 { return TrwUntilText.Len() }
     return 70
 }
 
 TrwUsByte(text: int, pos: int): u8 {
-    if text == 0 {
-        return TrwUntilText.AsBytes()[pos]
-    }
+    if text == 0 { return TrwUntilText.AsBytes()[pos] }
     return Trunc[u8](pos)
 }
 
 TrwUsFill(s: mut TrwUs, io: Io, dst: mut []u8): ReadError!int {
     s.fills += 1
-    if s.lie > 0 && s.fills == s.lie {
-        return dst.Len() + 1
-    }
-    if s.lie > 0 && s.fills == s.lie * 2 {
-        return -1
-    }
+    if s.lie > 0 && s.fills == s.lie { return dst.Len() + 1 }
+    if s.lie > 0 && s.fills == s.lie * 2 { return -1 }
     if s.fail_at >= 0 && !s.failed && s.next >= s.fail_at {
         s.failed = true
         fail ReadError
@@ -1024,9 +1004,7 @@ TrwUsCalls(h0: u64, r: mut Reader, delim: u8, sched: int, ported: bool): u64 {
         }
         if want > 0 && k == 0 {
             zeros += 1
-            if zeros == 2 {
-                return TrwUsFold(h, i)
-            }
+            if zeros == 2 { return TrwUsFold(h, i) }
         } else if k != 0 {
             zeros = 0
         }

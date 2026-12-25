@@ -83,9 +83,7 @@ export Wait[D: Driven](d: &D, io: Io, p: int): Canceled!void {
                     cancelled = true
                 }
                 WakeNext(d, d.End(nc, p))
-                if cancelled {
-                    fail Canceled
-                }
+                if cancelled { fail Canceled }
             }
             Step.Wait(deadline: dl) {
                 match dl {

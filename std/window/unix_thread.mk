@@ -39,22 +39,14 @@ WindowSupported(): bool {
 }
 
 EnsureUnixWindowThread(io: Io): Error!void {
-    if !core.IsNative(io) {
-        fail Unsupported
-    }
+    if !core.IsNative(io) { fail Unsupported }
     for {
         st := UnixThread.init_state.Load(atomic.Acquire)
-        if st == ThreadReady {
-            return
-        }
-        if st == UnixThreadOutOfMemory {
-            fail OutOfMemory
-        }
+        if st == ThreadReady { return }
+        if st == UnixThreadOutOfMemory { fail OutOfMemory }
         if st == ThreadFailed {
             code := UnixThread.init_err.Load(atomic.Acquire)
-            if code == 0 {
-                fail Unsupported
-            }
+            if code == 0 { fail Unsupported }
             fail Os(code)
         }
         if st == ThreadUnstarted {
@@ -124,9 +116,7 @@ UnixInit(): bool {
 }
 
 UnixWake() {
-    if !UnixThread.bell.Ring() {
-        return
-    }
+    if !UnixThread.bell.Ring() { return }
     if Target.os == core.Os.Macos {
         task.WakeMainThreadService()
     } else if Target.os == core.Os.Linux {
@@ -142,9 +132,7 @@ UnixWake() {
 
 UnixLinuxEntry(arg: *u8) {
     _ = arg
-    if !UnixInit() {
-        return
-    }
+    if !UnixInit() { return }
     for {
         DrainUnixRequests()
         FlushAllWindows()
@@ -167,16 +155,10 @@ UnixLinuxEntry(arg: *u8) {
 }
 
 UnixMacPump(): bool {
-    if UnixThread.init_state.Load(atomic.Acquire) == ThreadStarting && !UnixInit() {
-        return false
-    }
-    if UnixThread.init_state.Load(atomic.Acquire) != ThreadReady {
-        return false
-    }
+    if UnixThread.init_state.Load(atomic.Acquire) == ThreadStarting && !UnixInit() { return false }
+    if UnixThread.init_state.Load(atomic.Acquire) != ThreadReady { return false }
     DrainUnixRequests()
-    if ThreadWinHead.Load(atomic.Relaxed) == 0 {
-        return false
-    }
+    if ThreadWinHead.Load(atomic.Relaxed) == 0 { return false }
     unsafe "carrier zero is the macOS main thread and owns initialized GLFW" {
         (*Glfw()).poll_events()
     }
@@ -188,9 +170,7 @@ DrainUnixRequests() {
     UnixThread.bell.Clear()
     for {
         req := PopReq()
-        if req.addr == 0 {
-            break
-        }
+        if req.addr == 0 { break }
         ProcessUnixRequest(req.addr, req.bits)
         ReleaseWindowRecRef(req.addr)
     }

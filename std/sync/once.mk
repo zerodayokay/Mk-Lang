@@ -72,9 +72,7 @@ export Once[T].New(): Once[T] {
 export Once[T].Get(&self, io: Io, const init: fn(): T): Canceled!&T from self {
     // Acquire edge: a Load that reads 3 reads the runner's Swap(3), so v
     // holds the value (O2).
-    if self.state.Load() == OnceDone {
-        return OnceValue(self)
-    }
+    if self.state.Load() == OnceDone { return OnceValue(self) }
     return try OnceSlow(self, io, init)
 }
 
@@ -97,19 +95,13 @@ OnceSlow[T](o: &Once[T], io: Io, const init: fn(): T): Canceled!&T from o {
         }
         // Acquire edge: as the first Load.
         s := st.Load()
-        if s == OnceDone {
-            return OnceValue(o)
-        }
+        if s == OnceDone { return OnceValue(o) }
         // Orders nothing: announces a waiter to the runner's Swap (O3).
-        if s == OnceRunning && !st.Cas(OnceRunning, OnceWaiting) {
-            continue
-        }
+        if s == OnceRunning && !st.Cas(OnceRunning, OnceWaiting) { continue }
         if core.SyncWait(io, st, OnceWaiting) {
             // Acquire edge: as the first Load; done before the cancel
             // landed, so Get succeeds.
-            if st.Load() == OnceDone {
-                return OnceValue(o)
-            }
+            if st.Load() == OnceDone { return OnceValue(o) }
             fail Canceled
         }
     }

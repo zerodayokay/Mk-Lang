@@ -67,9 +67,7 @@ Corrected(x: f32, r: f32, table: []u64): f32 {
     b := u64(x.Bits())
     for i in 0..table.Len() {
         e := table[i]
-        if e >> 32 == b {
-            return f32.FromBits(Trunc[u32](e))
-        }
+        if e >> 32 == b { return f32.FromBits(Trunc[u32](e)) }
     }
     return r
 }
@@ -139,9 +137,7 @@ export LogF32(x: f32): f32 {
         r2 := r * r
         p := r2 * (LogA2 + r * LogA3 + r2 * (LogA4 + r * LogA5 + r2 * LogA6))
         y := (hi + r) + (lo + p)
-        if Rounds32(y, LogFast32Ulps) {
-            return Cast[f32](y)
-        }
+        if Rounds32(y, LogFast32Ulps) { return Cast[f32](y) }
     }
     return Corrected(x, Narrow(Log(f64(x))), &LogExceptions)
 }
@@ -171,9 +167,7 @@ export SinF32(x: f32): f32 {
         // 2^-120 <= |x| < 2^20: SinCosFast32, when its rounding test passes
         // (fast32.mk).
         y := SinCosFast32(f64(x), false)
-        if Rounds32(y, SinCosFast32Ulps) {
-            return Cast[f32](y)
-        }
+        if Rounds32(y, SinCosFast32Ulps) { return Cast[f32](y) }
     }
     return Corrected(x, Narrow(Sin(f64(x))), &SinExceptions)
 }
@@ -184,9 +178,7 @@ export CosF32(x: f32): f32 {
     if x.Bits() & 0x7FFFFFFF < 0x49800000 {
         // |x| < 2^20: SinCosFast32, when its rounding test passes (fast32.mk).
         y := SinCosFast32(f64(x), true)
-        if Rounds32(y, SinCosFast32Ulps) {
-            return Cast[f32](y)
-        }
+        if Rounds32(y, SinCosFast32Ulps) { return Cast[f32](y) }
     }
     return Corrected(x, Narrow(Cos(f64(x))), &CosExceptions)
 }

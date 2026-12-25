@@ -92,9 +92,7 @@ DefaultParams(client: bool): Params {
 // of val (RFC 9000 7.4, 18.2).
 ReadParamInt(val: []u8): Error!u64 {
     r := ReadVarint(val, 0) else fail TransportError(code: ErrTransportParameter, frame: 0)
-    if r.n != val.Len() {
-        fail TransportError(code: ErrTransportParameter, frame: 0)
-    }
+    if r.n != val.Len() { fail TransportError(code: ErrTransportParameter, frame: 0) }
     return r.v
 }
 
@@ -154,15 +152,11 @@ DecodeParams(b: []u8, from_client: bool): Error!Params {
         id := idr.v
         if id <= ParamRetryScid {
             bit := u32(1) << Trunc[int](id)
-            if (seen & bit) != 0 {
-                fail TransportError(code: ErrTransportParameter, frame: 0)
-            }
+            if (seen & bit) != 0 { fail TransportError(code: ErrTransportParameter, frame: 0) }
             seen = seen | bit
         } else {
             for i in 0..unk_n {
-                if unk[i] == id {
-                    fail TransportError(code: ErrTransportParameter, frame: 0)
-                }
+                if unk[i] == id { fail TransportError(code: ErrTransportParameter, frame: 0) }
             }
             if unk_n < 32 {
                 unk[unk_n] = id
@@ -176,18 +170,14 @@ DecodeParams(b: []u8, from_client: bool): Error!Params {
         }
         match id {
             0x00 {
-                if plen > MaxCidLen {
-                    fail TransportError(code: ErrTransportParameter, frame: 0)
-                }
+                if plen > MaxCidLen { fail TransportError(code: ErrTransportParameter, frame: 0) }
                 p.original_dcid = some(CidFromSlice(val))
             }
             0x01 {
                 p.max_idle_timeout = try ReadParamInt(val)
             }
             0x02 {
-                if plen != 16 {
-                    fail TransportError(code: ErrTransportParameter, frame: 0)
-                }
+                if plen != 16 { fail TransportError(code: ErrTransportParameter, frame: 0) }
                 var tok: [16]u8 = [0; 16]
                 (mut tok[..]).CopyFrom(val)
                 p.stateless_reset_token = some(tok)
@@ -240,9 +230,7 @@ DecodeParams(b: []u8, from_client: bool): Error!Params {
                 p.max_ack_delay = v
             }
             0x0c {
-                if plen != 0 {
-                    fail TransportError(code: ErrTransportParameter, frame: 0)
-                }
+                if plen != 0 { fail TransportError(code: ErrTransportParameter, frame: 0) }
                 p.disable_active_migration = true
             }
             0x0d {
@@ -250,21 +238,15 @@ DecodeParams(b: []u8, from_client: bool): Error!Params {
             }
             0x0e {
                 v := try ReadParamInt(val)
-                if v < 2 {
-                    fail TransportError(code: ErrTransportParameter, frame: 0)
-                }
+                if v < 2 { fail TransportError(code: ErrTransportParameter, frame: 0) }
                 p.active_connection_id_limit = v
             }
             0x0f {
-                if plen > MaxCidLen {
-                    fail TransportError(code: ErrTransportParameter, frame: 0)
-                }
+                if plen > MaxCidLen { fail TransportError(code: ErrTransportParameter, frame: 0) }
                 p.initial_scid = some(CidFromSlice(val))
             }
             _ {
-                if plen > MaxCidLen {
-                    fail TransportError(code: ErrTransportParameter, frame: 0)
-                }
+                if plen > MaxCidLen { fail TransportError(code: ErrTransportParameter, frame: 0) }
                 p.retry_scid = some(CidFromSlice(val))
             }
         }
@@ -275,9 +257,7 @@ DecodeParams(b: []u8, from_client: bool): Error!Params {
 WriteParamBytes(out: mut []u8, pos: mut int, id: u64, val: []u8): bool {
     il := VarintLen(id)
     ll := VarintLen(Trunc[u64](val.Len()))
-    if il == 0 || ll == 0 || out.Len() - *pos < il + ll + val.Len() {
-        return false
-    }
+    if il == 0 || ll == 0 || out.Len() - *pos < il + ll + val.Len() { return false }
     *pos += WriteVarint(mut out[*pos..], id)
     *pos += WriteVarint(mut out[*pos..], Trunc[u64](val.Len()))
     (mut out[*pos..*pos + val.Len()]).CopyFrom(val)
@@ -288,9 +268,7 @@ WriteParamBytes(out: mut []u8, pos: mut int, id: u64, val: []u8): bool {
 WriteParamInt(out: mut []u8, pos: mut int, id: u64, v: u64): bool {
     vl := VarintLen(v)
     il := VarintLen(id)
-    if vl == 0 || il == 0 || out.Len() - *pos < il + 1 + vl {
-        return false
-    }
+    if vl == 0 || il == 0 || out.Len() - *pos < il + 1 + vl { return false }
     *pos += WriteVarint(mut out[*pos..], id)
     *pos += WriteVarint(mut out[*pos..], Trunc[u64](vl))
     *pos += WriteVarint(mut out[*pos..], v)
@@ -305,14 +283,10 @@ EncodeParams(out: mut []u8, p: &Params): int {
     var pos := 0
     if !p.client {
         if cid := &p.original_dcid {
-            if !WriteParamBytes(out, mut pos, ParamOriginalDcid, CidBytes(cid)) {
-                return 0
-            }
+            if !WriteParamBytes(out, mut pos, ParamOriginalDcid, CidBytes(cid)) { return 0 }
         }
         if tok := &p.stateless_reset_token {
-            if !WriteParamBytes(out, mut pos, ParamStatelessResetToken, tok) {
-                return 0
-            }
+            if !WriteParamBytes(out, mut pos, ParamStatelessResetToken, tok) { return 0 }
         }
         if pa := &p.preferred_address {
             var buf: [61]u8 = [0; 61]
@@ -320,9 +294,7 @@ EncodeParams(out: mut []u8, p: &Params): int {
             PutBe16(mut buf, 4, pa.ipv4_port)
             (mut buf[6..22]).CopyFrom(&pa.ipv6)
             PutBe16(mut buf, 22, pa.ipv6_port)
-            if pa.cid.n < 1 || pa.cid.n > MaxCidLen {
-                return 0
-            }
+            if pa.cid.n < 1 || pa.cid.n > MaxCidLen { return 0 }
             buf[24] = Trunc[u8](pa.cid.n)
             (mut buf[25..25 + pa.cid.n]).CopyFrom(pa.cid.b[0..pa.cid.n])
             (mut buf[25 + pa.cid.n..41 + pa.cid.n]).CopyFrom(&pa.reset_token)
@@ -330,24 +302,16 @@ EncodeParams(out: mut []u8, p: &Params): int {
                 return 0
             }
         }
-        if cid := &p.retry_scid {
-            if !WriteParamBytes(out, mut pos, ParamRetryScid, CidBytes(cid)) {
-                return 0
-            }
+        if cid := &p.retry_scid, !WriteParamBytes(out, mut pos, ParamRetryScid, CidBytes(cid)) {
+            return 0
         }
     }
     if p.max_idle_timeout > 0 {
-        if !WriteParamInt(out, mut pos, ParamMaxIdleTimeout, p.max_idle_timeout) {
-            return 0
-        }
+        if !WriteParamInt(out, mut pos, ParamMaxIdleTimeout, p.max_idle_timeout) { return 0 }
     }
-    if !WriteParamInt(out, mut pos, ParamMaxUdpPayloadSize, p.max_udp_payload_size) {
-        return 0
-    }
+    if !WriteParamInt(out, mut pos, ParamMaxUdpPayloadSize, p.max_udp_payload_size) { return 0 }
     if p.initial_max_data > 0 {
-        if !WriteParamInt(out, mut pos, ParamInitialMaxData, p.initial_max_data) {
-            return 0
-        }
+        if !WriteParamInt(out, mut pos, ParamInitialMaxData, p.initial_max_data) { return 0 }
     }
     if p.initial_max_stream_data_bidi_local > 0 {
         if !WriteParamInt(
@@ -389,24 +353,16 @@ EncodeParams(out: mut []u8, p: &Params): int {
             return 0
         }
     }
-    if !WriteParamInt(out, mut pos, ParamAckDelayExponent, p.ack_delay_exponent) {
-        return 0
-    }
-    if !WriteParamInt(out, mut pos, ParamMaxAckDelay, p.max_ack_delay) {
-        return 0
-    }
+    if !WriteParamInt(out, mut pos, ParamAckDelayExponent, p.ack_delay_exponent) { return 0 }
+    if !WriteParamInt(out, mut pos, ParamMaxAckDelay, p.max_ack_delay) { return 0 }
     if p.disable_active_migration {
-        if !WriteParamBytes(out, mut pos, ParamDisableActiveMigration, b"") {
-            return 0
-        }
+        if !WriteParamBytes(out, mut pos, ParamDisableActiveMigration, b"") { return 0 }
     }
     if !WriteParamInt(out, mut pos, ParamActiveConnectionIdLimit, p.active_connection_id_limit) {
         return 0
     }
-    if cid := &p.initial_scid {
-        if !WriteParamBytes(out, mut pos, ParamInitialScid, CidBytes(cid)) {
-            return 0
-        }
+    if cid := &p.initial_scid, !WriteParamBytes(out, mut pos, ParamInitialScid, CidBytes(cid)) {
+        return 0
     }
     return pos
 }

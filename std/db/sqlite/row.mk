@@ -137,9 +137,7 @@ ReadRowLocked(a: &Arena, s: *sqlite3.Sqlite3Stmt): OutOfMemory![]ColumnValue fro
 
 // CopyColumnText copies n bytes at p into a as text: "" for none, or for bytes that are not UTF-8.
 CopyColumnText(a: &Arena, p: *u8, n: i32): OutOfMemory!str from a {
-    if raw.IsNull(p) || n <= 0 {
-        return ""
-    }
+    if raw.IsNull(p) || n <= 0 { return "" }
     unsafe "p holds n bytes of the current row, valid until the next Step" {
         s := str.From(raw.Slice(p, int(n))) else return ""
         return try a.Dup(s)
@@ -149,9 +147,7 @@ CopyColumnText(a: &Arena, p: *u8, n: i32): OutOfMemory!str from a {
 // CopyColumnBlob copies n bytes at p into a.
 CopyColumnBlob(a: &Arena, p: *u8, n: i32): OutOfMemory![]u8 from a {
     var out := List[u8].New(a)
-    if raw.IsNull(p) || n <= 0 {
-        return out.Done()[..]
-    }
+    if raw.IsNull(p) || n <= 0 { return out.Done()[..] }
     unsafe "p holds n bytes of the current row, valid until the next Step" {
         try out.Extend(raw.Slice(p, int(n)))
     }
@@ -212,12 +208,8 @@ Stmt.Exact(&self, col: int, want: ValueKind): Error|WrongType!ExactCell {
         }
     }
     g.Unlock()
-    if out.rc != sqlite3.SqliteOk {
-        fail Fail(out.rc)
-    }
-    if got != want {
-        fail WrongType(col, want, got)
-    }
+    if out.rc != sqlite3.SqliteOk { fail Fail(out.rc) }
+    if got != want { fail WrongType(col, want, got) }
     return out
 }
 
@@ -240,9 +232,7 @@ export Stmt.ExactFloat(&self, col: int): Error|WrongType!f64 {
 /// otherwise as ExactInt does. O(len).
 export Stmt.ExactStr(&self, col: int): Error|WrongType|Utf8Error!str from self {
     cell := try self.Exact(col, ValueKind.Text)
-    if cell.n <= 0 {
-        return ""
-    }
+    if cell.n <= 0 { return "" }
     unsafe "p holds n bytes until the next Step, Reset or Close, all of which take self mut" {
         return try str.From(raw.Slice(cell.p, int(cell.n)))
     }
@@ -252,9 +242,7 @@ export Stmt.ExactStr(&self, col: int): Error|WrongType|Utf8Error!str from self {
 /// empty only for a blob of no bytes. Otherwise fails as ExactInt does. O(1) after SQLite expands a zeroblob.
 export Stmt.ExactBlob(&self, col: int): Error|WrongType![]u8 from self {
     cell := try self.Exact(col, ValueKind.Blob)
-    if cell.n <= 0 {
-        return "".AsBytes()
-    }
+    if cell.n <= 0 { return "".AsBytes() }
     unsafe "p holds n bytes until the next Step, Reset or Close, all of which take self mut" {
         return raw.Slice(cell.p, int(cell.n))
     }

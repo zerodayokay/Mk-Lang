@@ -109,9 +109,7 @@ ProcFinish(op: *Op, have: bool, status: i64) {
                 return
             }
             e := Errno()
-            if e == Eintr {
-                continue
-            }
+            if e == Eintr { continue }
             if have && e == Echild {
                 (*op).res = Ok(ExitCode(status & 0xFFFF_FFFF))
                 return
@@ -133,13 +131,9 @@ ProcExited(pid: u64): bool {
         p := raw.PtrCast[u64, u8](raw.DataMut(mut si))
         for {
             r := waitid(PPid, Trunc[u32](pid), p, WExited | WNoHang | WNoWait)
-            if r == 0 {
-                return Get32(p, 12) != 0
-            }
+            if r == 0 { return Get32(p, 12) != 0 }
             e := Errno()
-            if e != Eintr {
-                return e == Echild
-            }
+            if e != Eintr { return e == Echild }
         }
     }
 }
@@ -165,9 +159,7 @@ ProcSubmit(op: *Op): bool {
         ProcUnlock()
         e := KqChange(Kq(), pid, FiltProc, EvAdd | EvOneShot, NoteExit | NoteExitStatus)
         if e != 0 {
-            if !ProcUnlink(op) {
-                return true
-            }
+            if !ProcUnlink(op) { return true }
             if e == Esrch {
                 ProcFinish(op, false, 0)
             } else {
@@ -223,9 +215,7 @@ ProcEvent(pid: u64, have: bool, status: i64, out: mut []*Op, k: int): int {
     var n := k
     for {
         op := ProcTakePid(pid)
-        if raw.IsNull(op) {
-            return n
-        }
+        if raw.IsNull(op) { return n }
         ProcFinish(op, have, status)
         n = Deliver(op, out, n)
     }

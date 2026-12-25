@@ -77,9 +77,7 @@ PvOpen(tail: str, access: u32): u32 {
             FlagBackupSemantics,
             0,
         )
-        if h == InvalidHandle {
-            return GetLastError()
-        }
+        if h == InvalidHandle { return GetLastError() }
         _ = CloseHandle(h)
     }
     return 0

@@ -67,9 +67,7 @@ WatchStateBytes(): int {
 WatchAllocPage(bytes: int): *u8 {
     sz := PageRound(bytes)
     p := Reserve(sz, PageSize())
-    if raw.IsNull(p) {
-        return raw.Null[u8]()
-    }
+    if raw.IsNull(p) { return raw.Null[u8]() }
     if !Commit(p, sz) {
         Release(p, sz)
         return raw.Null[u8]()
@@ -84,9 +82,7 @@ WatchAddEntry(st: *LinuxWatch, wd: i32, rel: []u8): bool {
             new_cap := if (*st).dirs_cap == 0 { 16 } else { (*st).dirs_cap * 2 }
             new_bytes := PageRound(new_cap * SizeOf[WatchDirEntry]())
             mem := WatchAllocPage(new_bytes)
-            if raw.IsNull(mem) {
-                return false
-            }
+            if raw.IsNull(mem) { return false }
             nd := raw.PtrCast[u8, WatchDirEntry](mem)
             if (*st).dirs_len > 0 {
                 raw.Copy(
@@ -107,9 +103,7 @@ WatchAddEntry(st: *LinuxWatch, wd: i32, rel: []u8): bool {
         if rel.Len() > 0 {
             pbytes = PageRound(rel.Len())
             pmem = WatchAllocPage(pbytes)
-            if raw.IsNull(pmem) {
-                return false
-            }
+            if raw.IsNull(pmem) { return false }
             raw.Copy(pmem, raw.Data(rel), rel.Len())
         }
         slot := raw.Offset((*st).dirs, (*st).dirs_len)
@@ -126,9 +120,7 @@ WatchFindWd(st: *LinuxWatch, wd: i32): int {
     unsafe "st is a live LinuxWatch" {
         for i in 0..(*st).dirs_len {
             e := raw.Read(raw.Offset((*st).dirs, i))
-            if e.wd == wd {
-                return i
-            }
+            if e.wd == wd { return i }
         }
         return -1
     }
@@ -137,9 +129,7 @@ WatchFindWd(st: *LinuxWatch, wd: i32): int {
 WatchDropWd(st: *LinuxWatch, wd: i32) {
     unsafe "st is a live LinuxWatch" {
         idx := WatchFindWd(st, wd)
-        if idx < 0 {
-            return
-        }
+        if idx < 0 { return }
         e := raw.Read(raw.Offset((*st).dirs, idx))
         if !raw.IsNull(e.prefix) {
             Release(e.prefix, e.prefix_bytes)
@@ -156,13 +146,9 @@ WatchDropWd(st: *LinuxWatch, wd: i32) {
 WatchAddDir(st: *LinuxWatch, full_c: *u8, rel: []u8): OsResult {
     unsafe "st is a live LinuxWatch; full_c is NUL-terminated" {
         wd := Syscall(Nrs().inotify_add_watch, (*st).fd, raw.Addr(full_c), InWatchMask, 0, 0, 0)
-        if IsErr(wd) {
-            return ResultCall(wd)
-        }
+        if IsErr(wd) { return ResultCall(wd) }
         wdi := Trunc[i32](wd)
-        if WatchFindWd(st, wdi) >= 0 {
-            return Ok(0)
-        }
+        if WatchFindWd(st, wdi) >= 0 { return Ok(0) }
         if !WatchAddEntry(st, wdi, rel) {
             _ = Syscall(Nrs().inotify_rm_watch, (*st).fd, Trunc[uint](wd), 0, 0, 0, 0)
             return FailWith(core.SysErr.NoSpace)
@@ -176,9 +162,7 @@ WatchAddDir(st: *LinuxWatch, full_c: *u8, rel: []u8): OsResult {
 WatchJoinPath(base: []u8, rel: []u8, out: mut []u8): int {
     need_sep := base.Len() > 0 && base[base.Len() - 1] != b'/' && rel.Len() > 0
     total := base.Len() + (if need_sep { 1 } else { 0 }) + rel.Len()
-    if total + 1 > out.Len() {
-        return -1
-    }
+    if total + 1 > out.Len() { return -1 }
     var o := 0
     for i in 0..base.Len() {
         out[o] = base[i]
@@ -213,27 +197,19 @@ WatchScanSubdirs(st: *LinuxWatch, start_idx: int) {
             ) } else { root[0..0] }
             fl := WatchJoinPath(root, rel, mut full)
             idx += 1
-            if fl < 0 {
-                continue
-            }
+            if fl < 0 { continue }
             dfd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&full)),
                 ORdOnly | ODirectory() | OCloExec, 0, 0, 0)
-            if IsErr(dfd) {
-                continue
-            }
+            if IsErr(dfd) { continue }
             for {
                 n := Syscall(Nrs().getdents64, Trunc[uint](dfd), raw.Addr(raw.DataMut(mut dent)),
                     Trunc[uint](dent.Len()), 0, 0, 0)
-                if n <= 0 {
-                    break
-                }
+                if n <= 0 { break }
                 var pos := 0
                 for pos < n {
                     rec := raw.Offset(raw.Data(&dent), pos)
                     reclen := int(Get16(rec, 16))
-                    if reclen < 24 || pos + reclen > n {
-                        break
-                    }
+                    if reclen < 24 || pos + reclen > n { break }
                     dtype := raw.Read(raw.Offset(rec, 18))
                     nm := raw.Offset(rec, 19)
                     nlen := CNameLen(nm, reclen - 19)
@@ -290,19 +266,13 @@ WatchFreeState(st: *LinuxWatch) {
 /// inotify descriptor for poller readiness waits.
 /// O(subdirs) when recursive, else O(1); allocates page-backed WatchState.
 export WatchOpen(p: []u8, recursive: bool): OsResult {
-    if p.Len() == 0 {
-        return FailWith(core.SysErr.NotFound)
-    }
+    if p.Len() == 0 { return FailWith(core.SysErr.NotFound) }
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !CBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     var target_st := Zero[core.IoStat]()
     unsafe "c is NUL-terminated" {
         sr := StatInto(AtFdcwd, raw.Data(&c), 0, mut target_st)
-        if IsErr(sr) {
-            return ResultCall(sr)
-        }
+        if IsErr(sr) { return ResultCall(sr) }
     }
     is_file := target_st.kind != core.IoKindDir
     var watch_dir: [4096]u8 = [0; 4096]
@@ -332,9 +302,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
             filter_start = cut + 1
             filter_len = p.Len() - filter_start
         }
-        if filter_len == 0 || filter_len > 512 {
-            return FailWith(core.SysErr.InvalidPath)
-        }
+        if filter_len == 0 || filter_len > 512 { return FailWith(core.SysErr.InvalidPath) }
     } else {
         for i in 0..p.Len() {
             watch_dir[i] = p[i]
@@ -345,9 +313,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
     var ifd: int = 0
     unsafe "system call" {
         ifd = Syscall(Nrs().inotify_init1, InNonBlock | InCloExec, 0, 0, 0, 0, 0)
-        if IsErr(ifd) {
-            return ResultCall(ifd)
-        }
+        if IsErr(ifd) { return ResultCall(ifd) }
     }
     mem := WatchAllocPage(WatchStateBytes())
     if raw.IsNull(mem) {
@@ -385,13 +351,9 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
 }
 
 WatchNameEq(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -403,18 +365,10 @@ const LinuxWatchNeedBuf: i64 = 1
 const LinuxWatchWouldBlock: i64 = 2
 
 WatchMapKind(mask: u32): u32 {
-    if (mask & InQOverflow) != 0 {
-        return core.IoWatchOverflow
-    }
-    if (mask & InCreate) != 0 {
-        return core.IoWatchCreate
-    }
-    if (mask & (InMovedFrom | InMovedTo | InMoveSelf)) != 0 {
-        return core.IoWatchRename
-    }
-    if (mask & (InDelete | InDeleteSelf)) != 0 {
-        return core.IoWatchRemove
-    }
+    if (mask & InQOverflow) != 0 { return core.IoWatchOverflow }
+    if (mask & InCreate) != 0 { return core.IoWatchCreate }
+    if (mask & (InMovedFrom | InMovedTo | InMoveSelf)) != 0 { return core.IoWatchRename }
+    if (mask & (InDelete | InDeleteSelf)) != 0 { return core.IoWatchRemove }
     return core.IoWatchModify
 }
 
@@ -426,9 +380,7 @@ WatchMapKind(mask: u32): u32 {
 /// O(1) system calls; allocates pages only when a recursive watch discovers a
 /// new subdirectory.
 export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
-    if state == 0 {
-        return FailWith(core.SysErr.Closed)
-    }
+    if state == 0 { return FailWith(core.SysErr.Closed) }
     unsafe "state is a live LinuxWatch from WatchOpen" {
         st := raw.FromAddr[LinuxWatch](state)
         for {
@@ -445,9 +397,7 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                 if (mask & InIgnored) != 0 {
                     WatchDropWd(st, wd)
                     (*st).buf_pos += step
-                    if (*st).dirs_len == 0 {
-                        return FailWith(core.SysErr.NotFound)
-                    }
+                    if (*st).dirs_len == 0 { return FailWith(core.SysErr.NotFound) }
                     continue
                 }
                 if (mask & InQOverflow) != 0 {
@@ -547,21 +497,15 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
             }
             (*st).buf_pos = 0
             (*st).buf_len = 0
-            if (*st).dirs_len == 0 {
-                return FailWith(core.SysErr.NotFound)
-            }
+            if (*st).dirs_len == 0 { return FailWith(core.SysErr.NotFound) }
             r := Syscall(Nrs().read, (*st).fd, raw.Addr(raw.DataMut(mut (*st).buf)),
                 Trunc[uint]((*st).buf.Len()), 0, 0, 0)
-            if r == Eintr {
-                continue
-            }
+            if r == Eintr { continue }
             if r == LinuxWatchEagain {
                 w.b = LinuxWatchWouldBlock
                 return Ok(0)
             }
-            if IsErr(r) {
-                return ResultCall(r)
-            }
+            if IsErr(r) { return ResultCall(r) }
             if r == 0 {
                 w.b = 2
                 return Ok(0)
@@ -575,20 +519,14 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
 /// off a task stack where the task poller is unavailable).
 /// O(1) system calls; allocates nothing.
 export WatchWaitSync(state: uint): OsResult {
-    if state == 0 {
-        return FailWith(core.SysErr.Closed)
-    }
+    if state == 0 { return FailWith(core.SysErr.Closed) }
     unsafe "state is a live LinuxWatch" {
         st := raw.FromAddr[LinuxWatch](state)
         var pfd: [2]u32 = [Trunc[u32]((*st).fd), 1]
         for {
             r := Syscall(Nrs().ppoll, raw.Addr(raw.DataMut(mut pfd)), 1, 0, 0, 8, 0)
-            if r == Eintr {
-                continue
-            }
-            if IsErr(r) {
-                return ResultCall(r)
-            }
+            if r == Eintr { continue }
+            if IsErr(r) { return ResultCall(r) }
             return Ok(0)
         }
     }
@@ -598,9 +536,7 @@ export WatchWaitSync(state: uint): OsResult {
 /// state. Safe to call with 0.
 /// O(watched subdirs); frees all pages owned by the watcher.
 export WatchClose(state: uint) {
-    if state == 0 {
-        return
-    }
+    if state == 0 { return }
     unsafe "state is a live LinuxWatch from WatchOpen" {
         WatchFreeState(raw.FromAddr[LinuxWatch](state))
     }

@@ -25,17 +25,13 @@ var Signals: SignalState = Zero[SignalState]()
 /// Watching Interrupt also enables Ctrl+C for the process (EnableCtrlC).
 /// O(1) system calls; allocates nothing.
 export SignalWatch(sig: u32): bool {
-    if !InstallWatch(sig) {
-        return false
-    }
+    if !InstallWatch(sig) { return false }
     return if sig == 0 { EnableCtrlC() } else { true }
 }
 
 // InstallWatch marks sig watched and installs the handler once.
 InstallWatch(sig: u32): bool {
-    if sig > 2 {
-        return false
-    }
+    if sig > 2 { return false }
     // watched: a bit set by Cas; the handler reads it on the system's
     // thread, after SetConsoleCtrlHandler (a system call) published the
     // handler, so a watched signal is seen as watched.
@@ -54,9 +50,7 @@ InstallWatch(sig: u32): bool {
         // SetConsoleCtrlHandler publishes the handler, and a Store of 0 lets
         // the next try again.
         st := Signals.installed.Load()
-        if st == 2 {
-            return true
-        }
+        if st == 2 { return true }
         if st == 0 && Signals.installed.Cas(0, 1) {
             _ = TestPoint(1)
             unsafe "kernel32; MkCtrlHandler is a static function, alive for the whole process" {
@@ -91,9 +85,7 @@ InstallWatch(sig: u32): bool {
 EnableCtrlC(): bool {
     for {
         st := Signals.ctrlc.Load()
-        if st == 2 {
-            return true
-        }
+        if st == 2 { return true }
         if st == 0 && Signals.ctrlc.Cas(0, 1) {
             unsafe "kernel32; removing the handler passes no memory" {
                 if SetConsoleCtrlHandler(none, 0) != 0 {
@@ -142,9 +134,7 @@ export Raise(sig: u32): bool {
 MkCtrlHandler(ctrl: u32): i32 {
     sig: u32 = if ctrl == 0 { 0 } else { 1 }
     // Edge: SignalWatch's Cas set the bit before the handler was installed.
-    if (Signals.watched.Load() & (1 << sig)) == 0 {
-        return 0
-    }
+    if (Signals.watched.Load() & (1 << sig)) == 0 { return 0 }
     // Counters: the Add happens before PollWake, and the poller loop's
     // SignalCount load after its wake sees it (all sequentially
     // consistent); nothing else is published by them.
@@ -193,9 +183,7 @@ export TermFatalInstall(restore: fn()) {
 TermCtrlHandler(ctrl: u32): i32 {
     sig: u32 = if ctrl == 0 { 0 } else { 1 }
     // Edge: SignalWatch's Cas set the bit before MkCtrlHandler was installed.
-    if (Signals.watched.Load() & (1 << sig)) != 0 {
-        return 0
-    }
+    if (Signals.watched.Load() & (1 << sig)) != 0 { return 0 }
     // Edge: TermFatalInstall's Store, before this handler was added.
     var w: [1]u64 = [Fatal.Load()]
     if w[0] != 0 {
@@ -213,9 +201,7 @@ TermCtrlHandler(ctrl: u32): i32 {
 /// SIGTERM, for the registry's tests. false for sig above 2.
 /// O(1); allocates nothing.
 export RaiseFatal(sig: u32): bool {
-    if sig > 2 {
-        return false
-    }
+    if sig > 2 { return false }
     ctrl: u32 = if sig == 0 { 0 } else { 2 }
     _ = TermCtrlHandler(ctrl)
     unsafe "a kernel32 call that passes no memory, only values and handles" {

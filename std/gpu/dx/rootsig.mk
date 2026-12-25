@@ -23,9 +23,7 @@ struct CreateRootSigArgs {
 }
 
 CreateRootSigSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live CreateRootSigArgs and params_ptr array on caller frame" {
         p := raw.PtrCast[u8, CreateRootSigArgs](arg)
         var rdesc := Zero[d3d12.D3d12VersionedRootSignatureDesc]()
@@ -76,9 +74,7 @@ CreateRootSigSys(arg: *u8) {
 }
 
 ReleaseRootSigSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to *ID3D12RootSignature" {
         pp := raw.PtrCast[u8, *d3d12.ID3D12RootSignature](arg)
         sig := raw.Read(pp)
@@ -97,9 +93,7 @@ struct CreateNwCmdSigArgs {
 }
 
 CreateNwCmdSigSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live CreateNwCmdSigArgs" {
         p := raw.PtrCast[u8, CreateNwCmdSigArgs](arg)
         var ads: [2]d3d12.D3d12IndirectArgumentDesc = [Zero[d3d12.D3d12IndirectArgumentDesc](); 2]
@@ -129,9 +123,7 @@ CreateNwCmdSigSys(arg: *u8) {
 }
 
 ReleaseCmdSigSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to *ID3D12CommandSignature" {
         pp := raw.PtrCast[u8, *d3d12.ID3D12CommandSignature](arg)
         cs := raw.Read(pp)
@@ -142,12 +134,8 @@ ReleaseCmdSigSys(arg: *u8) {
 }
 
 VisFromFlags(v: bool, f: bool, c: bool): d3d12.D3d12ShaderVisibility {
-    if v && !f && !c {
-        return d3d12.D3d12ShaderVisibilityVertex
-    }
-    if !v && f && !c {
-        return d3d12.D3d12ShaderVisibilityPixel
-    }
+    if v && !f && !c { return d3d12.D3d12ShaderVisibilityVertex }
+    if !v && f && !c { return d3d12.D3d12ShaderVisibilityPixel }
     return d3d12.D3d12ShaderVisibilityAll
 }
 
@@ -213,9 +201,7 @@ BuildRootSigCom(
         var tbl_c := false
         for ei in 0..ents.Len() {
             e := &ents[ei]
-            if e.kind == 3 || (e.kind == 0 && e.dynamic) {
-                continue
-            }
+            if e.kind == 3 || (e.kind == 0 && e.dynamic) { continue }
             rtype := if e.kind == 0 {
                 d3d12.D3d12DescriptorRangeTypeCbv
             } else if (e.kind == 1 || e.kind == 4) && !e.read_only {
@@ -258,9 +244,7 @@ BuildRootSigCom(
         var smp_c := false
         for ei in 0..ents.Len() {
             e := &ents[ei]
-            if e.kind != 3 {
-                continue
-            }
+            if e.kind != 3 { continue }
             ranges[rcount] = d3d12.D3d12DescriptorRange1(
                 range_type: d3d12.D3d12DescriptorRangeTypeSampler,
                 num_descriptors: 1,
@@ -292,9 +276,7 @@ BuildRootSigCom(
         // Dynamic uniform entries as root CBVs.
         for ei in 0..ents.Len() {
             e := &ents[ei]
-            if e.kind != 0 || !e.dynamic {
-                continue
-            }
+            if e.kind != 0 || !e.dynamic { continue }
             dc := slots[gi].dyn_count
             slots[gi].dyn_params[int(dc)] = pcount
             slots[gi].dyn_count = dc + 1
@@ -359,9 +341,7 @@ BuildRootSigCom(
 
 /// Creates a D3D12 1.1 root signature for spec and returns an opaque handle.
 export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
+    if Target.os != Os.Windows { fail Unsupported }
     if self.lost {
         fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateRootSignature, at: -1)
     }
@@ -395,9 +375,7 @@ export Device.EnsureNumWorkgroupsRootSig(
     root_sig_nh: u64,
     spec: &PipeLayoutSpec,
 ): Error!void {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
+    if Target.os != Os.Windows { fail Unsupported }
     if self.lost {
         fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateRootSignature, at: -1)
     }
@@ -407,9 +385,7 @@ export Device.EnsureNumWorkgroupsRootSig(
     var rs_ptr := raw.Null[DxRootSig]()
     unsafe "root_sig_nh is a live DxRootSig record" {
         rs_ptr = raw.FromAddr[DxRootSig](Trunc[uint](root_sig_nh))
-        if !raw.IsNull((*rs_ptr).nw_sig) {
-            return
-        }
+        if !raw.IsNull((*rs_ptr).nw_sig) { return }
     }
     built := try BuildRootSigCom(self, spec, true)
     var cs_args := CreateNwCmdSigArgs(
@@ -435,9 +411,7 @@ export Device.EnsureNumWorkgroupsRootSig(
 
 /// Releases a root signature handle.
 export Device.DestroyRootSignature(mut self, nh: u64) {
-    if Target.os != Os.Windows || nh == 0 {
-        return
-    }
+    if Target.os != Os.Windows || nh == 0 { return }
     a := self.heap.Alloc()
     rec := FreeRec[DxRootSig](a, nh)
     if !raw.IsNull(rec.nw_cmd_sig) {

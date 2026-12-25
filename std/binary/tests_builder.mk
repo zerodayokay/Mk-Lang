@@ -29,17 +29,19 @@ Exhausted(e: Bounds | OutOfMemory): int {
 }
 
 Every(b: mut Builder): Bounds|OutOfMemory!void {
-    try b.PutU8(0xFE)
-    try b.PutI8(-128)
-    try b.PutU16(0x0102)
-    try b.PutI16(-2)
-    try b.PutU32(0x0102_0304)
-    try b.PutI32(-2)
-    try b.PutU64(0x0102_0304_0506_0708)
-    try b.PutI64(-2)
-    try b.PutF32(-1.5)
-    try b.PutF64(-0.0)
-    try b.Bytes(b"end")
+    try {
+        b.PutU8(0xFE)
+        b.PutI8(-128)
+        b.PutU16(0x0102)
+        b.PutI16(-2)
+        b.PutU32(0x0102_0304)
+        b.PutI32(-2)
+        b.PutU64(0x0102_0304_0506_0708)
+        b.PutI64(-2)
+        b.PutF32(-1.5)
+        b.PutF64(-0.0)
+        b.Bytes(b"end")
+    }
 }
 
 const LittleFields: []u8 = b"\xFE\x80\x02\x01\xFE\xFF\x04\x03\x02\x01\xFE\xFF\xFF\xFF\x08\x07\x06\x05\x04\x03\x02\x01\xFE\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\0\xC0\xBF\0\0\0\0\0\0\0\x80end"
@@ -145,9 +147,11 @@ test "binary a refused allocation leaves the builder as it was" (sys: &System) {
 
 test "binary a length and its bytes are written together or not at all" (sys: &System) {
     var b := Builder.New(sys.arena, Big, 1 << 20)
-    try b.SizedU16(b"ab")
-    try b.SizedU32("\u{E9}".AsBytes())
-    try b.SizedU64(b"")
+    try {
+        b.SizedU16(b"ab")
+        b.SizedU32("\u{E9}".AsBytes())
+        b.SizedU64(b"")
+    }
     Assert(simd.Equal(b.AsBytes(), b"\0\x02ab\0\0\0\x02\xC3\xA9\0\0\0\0\0\0\0\0"))
     at := b.Position()
     long := (try sys.arena.Slice[u8](65536))[..]

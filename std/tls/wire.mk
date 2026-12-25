@@ -26,16 +26,12 @@ Cursor.Left(&self): int {
 
 // Cursor.Done fails with Protocol unless every byte was read.
 Cursor.Done(&self): Protocol!void {
-    if self.at != self.b.Len() {
-        fail Protocol
-    }
+    if self.at != self.b.Len() { fail Protocol }
 }
 
 // Cursor.Take is the next n bytes.
 Cursor.Take(mut self, n: int): Protocol![]u8 from self.b {
-    if n < 0 || n > self.Left() {
-        fail Protocol
-    }
+    if n < 0 || n > self.Left() { fail Protocol }
     s := self.b[self.at..self.at + n]
     self.at += n
     return s
@@ -43,9 +39,7 @@ Cursor.Take(mut self, n: int): Protocol![]u8 from self.b {
 
 // Cursor.U8 is the next byte.
 Cursor.U8(mut self): Protocol!u8 {
-    if self.Left() < 1 {
-        fail Protocol
-    }
+    if self.Left() < 1 { fail Protocol }
     v := self.b[self.at]
     self.at += 1
     return v
@@ -53,9 +47,7 @@ Cursor.U8(mut self): Protocol!u8 {
 
 // Cursor.U16 is the next big-endian u16.
 Cursor.U16(mut self): Protocol!u16 {
-    if self.Left() < 2 {
-        fail Protocol
-    }
+    if self.Left() < 2 { fail Protocol }
     v := (u16(self.b[self.at]) << 8) | u16(self.b[self.at + 1])
     self.at += 2
     return v
@@ -63,9 +55,7 @@ Cursor.U16(mut self): Protocol!u16 {
 
 // Cursor.U24 is the next big-endian 24-bit integer.
 Cursor.U24(mut self): Protocol!int {
-    if self.Left() < 3 {
-        fail Protocol
-    }
+    if self.Left() < 3 { fail Protocol }
     v := (int(self.b[self.at]) << 16) | (int(self.b[self.at + 1]) << 8) | int(self.b[self.at + 2])
     self.at += 3
     return v
@@ -73,9 +63,7 @@ Cursor.U24(mut self): Protocol!int {
 
 // Cursor.U32 is the next big-endian u32.
 Cursor.U32(mut self): Protocol!u32 {
-    if self.Left() < 4 {
-        fail Protocol
-    }
+    if self.Left() < 4 { fail Protocol }
     var v: u32 = 0
     for i in 0..4 {
         v = (v << 8) | u32(self.b[self.at + i])
@@ -87,27 +75,21 @@ Cursor.U32(mut self): Protocol!u32 {
 // Cursor.Vec8 is a vector with a one-byte length, of min to max bytes.
 Cursor.Vec8(mut self, min: int, max: int): Protocol![]u8 from self.b {
     n := int(try self.U8())
-    if n < min || n > max {
-        fail Protocol
-    }
+    if n < min || n > max { fail Protocol }
     return try self.Take(n)
 }
 
 // Cursor.Vec16 is a vector with a two-byte length, of min to max bytes.
 Cursor.Vec16(mut self, min: int, max: int): Protocol![]u8 from self.b {
     n := int(try self.U16())
-    if n < min || n > max {
-        fail Protocol
-    }
+    if n < min || n > max { fail Protocol }
     return try self.Take(n)
 }
 
 // Cursor.Vec24 is a vector with a three-byte length, of min to max bytes.
 Cursor.Vec24(mut self, min: int, max: int): Protocol![]u8 from self.b {
     n := try self.U24()
-    if n < min || n > max {
-        fail Protocol
-    }
+    if n < min || n > max { fail Protocol }
     return try self.Take(n)
 }
 
@@ -227,9 +209,7 @@ Out.Open(mut self, n: int): int {
 // Out.Close patches the n-byte length at at (from Open) with the length
 // written since; a length over the field's range sets full.
 Out.Close(mut self, at: int, n: int) {
-    if self.full {
-        return
-    }
+    if self.full { return }
     len := self.at - at - n
     if len >= (1 << (8 * n)) {
         self.full = true

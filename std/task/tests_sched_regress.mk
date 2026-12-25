@@ -165,9 +165,7 @@ test "RT-DeepChain-Join an early exit's Join(s, true) walks 100,000 nested scope
 
 // DbLevel is a chain level whose leaf returns at once.
 DbLevel(io: Io, left: int) {
-    if left == 0 {
-        return
-    }
+    if left == 0 { return }
     scope s := io.Scope() {
         s.go DbLevel(io, left - 1)
     }
@@ -212,9 +210,7 @@ test "RT-Bench-DeepChain building and joining chains of 10,000, 20,000 and 40,00
         b = BenchMin(b, DbChain(sys.io, 2 * k))
         c = BenchMin(c, DbChain(sys.io, 4 * k))
         tries += 1
-        if DbLinear(k, a, c) {
-            break
-        }
+        if DbLinear(k, a, c) { break }
     }
     var out := sys.Stdout()
     BenchLine(mut out, "deepchain-10k-level", k, a)
@@ -257,9 +253,7 @@ test "RT-Bench-SleepDepth 200,000 zero sleeps at depth 1 and at depth 1,000 cost
         a = BenchMin(a, DsAt(sys.io, 1, 200_000))
         b = BenchMin(b, DsAt(sys.io, 1_000, 200_000))
         tries += 1
-        if b / 200_000 <= 2 * (a / 200_000) + 100 {
-            break
-        }
+        if b / 200_000 <= 2 * (a / 200_000) + 100 { break }
     }
     var out := sys.Stdout()
     BenchLine(mut out, "sleep0-depth1", 200_000, a)
@@ -292,9 +286,7 @@ RfEnter(io: Io, done: &raw.Atomic[u32], bad: &raw.Atomic[u32], rounds: &raw.Atom
                 }
             }
         }
-        if stop {
-            return
-        }
+        if stop { return }
         _ = rounds.Add(1)
     }
 }
@@ -326,9 +318,7 @@ test "RT-MN-TimerNoSpuriousWake a lone sleeper's timers wake no carrier that wai
     unsafe "the TaskState page Start mapped, which lives until exit" {
         n = (*TS()).want.Load()
     }
-    if n < 2 {
-        return
-    }
+    if n < 2 { return }
     // Start every carrier, then let them go idle (no timer: no timeout).
     scope s := sys.io.Scope() {
         for _ in 0..n {
@@ -349,9 +339,7 @@ test "RT-MN-TimerNoSpuriousWake a lone sleeper's timers wake no carrier that wai
         if woken < least {
             least = woken
         }
-        if least <= 40 {
-            break
-        }
+        if least <= 40 { break }
     }
     Assert(least <= 40)
 }
@@ -501,9 +489,7 @@ test "RT-MN-ReapClear a carrier that goes idle while a busy poll clears waking i
     unsafe "the TaskState page Start mapped, which lives until exit" {
         n = (*TS()).want.Load()
     }
-    if n < 3 {
-        return
-    }
+    if n < 3 { return }
     // At most 10 rounds or 5 s of them (mk test runs blocks in parallel,
     // and a round that cannot get every carrier costs up to about 5 s).
     var hits := 0
@@ -592,9 +578,7 @@ R5Meet(io: Io, arrived: &raw.Atomic[u32], n: u32) {
     WakeWord(WordOf(arrived), true)
     for {
         v := arrived.Load()
-        if v >= n {
-            return
-        }
+        if v >= n { return }
         _ = WaitWord(WordOf(arrived), v, false)
     }
 }
@@ -864,9 +848,7 @@ BwPair(ws: &BwWords): (i: int, j: int) {
         unsafe "only the address of a live element of ws.w is read; nothing is dereferenced" {
             b = BucketIndex(raw.Addr(raw.Of(&ws.w[k])))
         }
-        if first[b] >= 0 {
-            return (i: int(first[b]), j: k)
-        }
+        if first[b] >= 0 { return (i: int(first[b]), j: k) }
         first[b] = Trunc[i32](k)
     }
     return (i: -1, j: -1)
@@ -961,9 +943,7 @@ test "RT-Bench-CancelWaiters cancelling 5,000 and 20,000 waiters of one word is 
     for _ in 0..5 {
         a = BenchMin(a, CwWaiters(sys.io, 5_000))
         b = BenchMin(b, CwWaiters(sys.io, 20_000))
-        if CwLinear(a, b) {
-            break
-        }
+        if CwLinear(a, b) { break }
     }
     var out := sys.Stdout()
     BenchLine(mut out, "cancel-waiters-5k", 5_000, a)

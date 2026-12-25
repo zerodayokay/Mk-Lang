@@ -68,21 +68,15 @@ Vec[T].Mut(mut self, i: int): mut T {
 // Reserve makes room for at least need values; false when the heap is
 // exhausted or the size would pass MaxVecBytes (nothing changed then).
 Vec[T].Reserve(mut self, need: int): bool {
-    if need <= self.cap {
-        return true
-    }
+    if need <= self.cap { return true }
     var c := if self.cap > 0 { self.cap * 2 } else { 4 }
     if c < need {
         c = need
     }
     size := SizeOf[T]()
-    if size > 0 && c > MaxVecBytes / size {
-        return false
-    }
+    if size > 0 && c > MaxVecBytes / size { return false }
     q := rt.HeapAlloc(c * size, 8)
-    if raw.IsNull(q) {
-        return false
-    }
+    if raw.IsNull(q) { return false }
     unsafe "q is a fresh block of c slots; the old block holds n initialized plain values" {
         nq := raw.PtrCast[u8, T](q)
         if self.n > 0 {
@@ -99,9 +93,7 @@ Vec[T].Reserve(mut self, need: int): bool {
 
 // Push appends x; false when out of memory (nothing changed).
 Vec[T].Push(mut self, x: T): bool {
-    if !self.Reserve(self.n + 1) {
-        return false
-    }
+    if !self.Reserve(self.n + 1) { return false }
     unsafe "n < cap after Reserve" {
         raw.Write(raw.Offset(self.p, self.n), x)
     }
@@ -123,9 +115,7 @@ Vec[T].InsertAt(mut self, i: int, x: T): bool {
     if i < 0 || i > self.n {
         raw.Fail(3, "std.sim: insert out of range")
     }
-    if !self.Reserve(self.n + 1) {
-        return false
-    }
+    if !self.Reserve(self.n + 1) { return false }
     unsafe "n < cap after Reserve; slots i..n move up by one" {
         if i < self.n {
             raw.Move(raw.Offset(self.p, i + 1), raw.Offset(self.p, i), self.n - i)
@@ -151,9 +141,7 @@ Vec[T].RemoveAt(mut self, i: int): T {
 // View is the first n values, alive while self is not changed.
 Vec[T].View(&self): []T {
     unsafe "the first n slots are initialized, and self's block outlives the loan; an empty view uses an aligned dangling pointer, never read" {
-        if self.n == 0 {
-            return raw.Slice(raw.FromAddr[T](Cast[uint](AlignOf[T]())), 0)
-        }
+        if self.n == 0 { return raw.Slice(raw.FromAddr[T](Cast[uint](AlignOf[T]())), 0) }
         return raw.Slice(self.p, self.n)
     }
 }
@@ -171,12 +159,8 @@ Vec[T].Free(mut self) {
 
 // AppendBytes adds data to a byte Vec; false when out of memory.
 AppendBytes(v: mut Vec[u8], data: []u8): bool {
-    if data.Len() == 0 {
-        return true
-    }
-    if !v.Reserve(v.n + data.Len()) {
-        return false
-    }
+    if data.Len() == 0 { return true }
+    if !v.Reserve(v.n + data.Len()) { return false }
     unsafe "n + data.Len() <= cap after Reserve" {
         raw.Copy(raw.Offset(v.p, v.n), raw.Data(data), data.Len())
     }
@@ -190,9 +174,7 @@ Vec[T].DropFront(mut self, k: int) {
     if k < 0 || k > self.n {
         raw.Fail(3, "std.sim: drop out of range")
     }
-    if k == 0 {
-        return
-    }
+    if k == 0 { return }
     unsafe "0 < k <= n; slots k..n move to the start" {
         if k < self.n {
             raw.Move(self.p, raw.Offset(self.p, k), self.n - k)

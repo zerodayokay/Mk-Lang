@@ -121,9 +121,7 @@ Utf8EncodeSlice(src: []u8, dst: mut []u16): int {
             out += 1
             i += 3
         } else if (b0 & 0xF8) == 0xF0 && i + 3 < n {
-            if out + 2 > cap {
-                break
-            }
+            if out + 2 > cap { break }
             cp := ((b0 & 0x07) << 18) | ((u32(src[i + 1]) & 0x3F) << 12) | ((u32(src[i + 2]) & 0x3F) << 6) | (u32(src[i + 3]) & 0x3F)
             v := cp - 0x10000
             dst[out] = Trunc[u16](0xD800 + (v >> 10))
@@ -160,9 +158,7 @@ Utf16NextScalar(src: []u16, i: int): (cp: u32, step: int) {
         }
         return (cp: 0xFFFD, step: 1)
     }
-    if w >= 0xDC00 && w <= 0xDFFF {
-        return (cp: 0xFFFD, step: 1)
-    }
+    if w >= 0xDC00 && w <= 0xDFFF { return (cp: 0xFFFD, step: 1) }
     return (cp: w, step: 1)
 }
 
@@ -171,9 +167,7 @@ Utf8LengthOfUtf16(src: []u16, units: int): int {
     var i := 0
     var bytes := 0
     for i < units {
-        if src[i] == 0 {
-            break
-        }
+        if src[i] == 0 { break }
         s := Utf16NextScalar(src, i)
         bytes += Utf8ScalarBytes(s.cp)
         i += s.step
@@ -186,9 +180,7 @@ Utf16DecodeToUtf8(src: []u16, units: int, dst: mut []u8): int {
     var i := 0
     var out := 0
     for i < units {
-        if src[i] == 0 {
-            break
-        }
+        if src[i] == 0 { break }
         s := Utf16NextScalar(src, i)
         cp := s.cp
         if cp < 0x80 {
@@ -261,14 +253,10 @@ Utf8IdxToUtf16Offset(src: []u8, utf8_idx: int): int {
 
 // ApplyWinImeRect positions both the Win32 IMM32 composition and candidate windows.
 ApplyWinImeRect(r: *WindowRec, hwnd: windows.Hwnd) {
-    if Target.os != core.Os.Windows || raw.IsNull(hwnd) {
-        return
-    }
+    if Target.os != core.Os.Windows || raw.IsNull(hwnd) { return }
     unsafe "hwnd and r are live on the Win32 window thread" {
         himc := windows.ImmGetContext(hwnd)
-        if raw.IsNull(himc) {
-            return
-        }
+        if raw.IsNull(himc) { return }
         x := (*r).ime_x
         y := (*r).ime_y
         w := (*r).ime_w
@@ -291,9 +279,7 @@ ApplyWinImeRect(r: *WindowRec, hwnd: windows.Hwnd) {
 }
 
 HandleWinImeStart(r: *WindowRec, hwnd: windows.Hwnd) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     unsafe "r is a live WindowRec on the Win32 window thread" {
         (*r).ime_composing = true
     }
@@ -312,14 +298,10 @@ HandleWinImeEnd(r: *WindowRec, at_nanos: i64) {
 }
 
 EmitWinImmField(r: *WindowRec, himc: windows.Himc, at_nanos: i64, gcs: u32, tag: u8) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     unsafe "himc is a live IMM32 context on the Win32 window thread" {
         byte_len := windows.ImmGetCompositionStringW(himc, gcs, raw.Null[void](), 0)
-        if byte_len < 0 {
-            return
-        }
+        if byte_len < 0 { return }
         units := int(byte_len / 2)
         if units == 0 {
             if tag == TagImePreedit && (*r).ime_has_preedit {
@@ -331,9 +313,7 @@ EmitWinImmField(r: *WindowRec, himc: windows.Himc, at_nanos: i64, gcs: u32, tag:
         }
         h := rt.ProcessHeap()
         wptr := h.Alloc().Bytes(units * 2, AlignOf[u16]())
-        if raw.IsNull(wptr) {
-            return
-        }
+        if raw.IsNull(wptr) { return }
         defer h.Alloc().FreeBytes(wptr, units * 2, AlignOf[u16]())
         got_bytes := windows.ImmGetCompositionStringW(
             himc,
@@ -341,9 +321,7 @@ EmitWinImmField(r: *WindowRec, himc: windows.Himc, at_nanos: i64, gcs: u32, tag:
             raw.PtrCast[u8, void](wptr),
             Trunc[u32](units * 2),
         )
-        if got_bytes <= 0 {
-            return
-        }
+        if got_bytes <= 0 { return }
         var got_units := int(got_bytes / 2)
         if got_units > units {
             got_units = units
@@ -369,9 +347,7 @@ EmitWinImmField(r: *WindowRec, himc: windows.Himc, at_nanos: i64, gcs: u32, tag:
             return
         }
         uptr := h.Alloc().Bytes(u8_len, 1)
-        if raw.IsNull(uptr) {
-            return
-        }
+        if raw.IsNull(uptr) { return }
         defer h.Alloc().FreeBytes(uptr, u8_len, 1)
         uslice := raw.SliceMut(uptr, u8_len)
         written := Utf16DecodeToUtf8(wslice, got_units, uslice)
@@ -380,36 +356,28 @@ EmitWinImmField(r: *WindowRec, himc: windows.Himc, at_nanos: i64, gcs: u32, tag:
 }
 
 WinReleaseImm(hwnd: windows.Hwnd, himc: windows.Himc) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     unsafe "hwnd and himc are live on the Win32 window thread" {
         _ = windows.ImmReleaseContext(hwnd, himc)
     }
 }
 
 WinCloseClipboard() {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     unsafe "clipboard was opened on the Win32 window thread" {
         _ = windows.CloseClipboard()
     }
 }
 
 WinGlobalUnlock(hg: windows.Hglobal) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     unsafe "hg was locked via GlobalLock" {
         _ = windows.GlobalUnlock(hg)
     }
 }
 
 HandleWinImeComposition(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, lp: windows.Lparam) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     unsafe "hwnd and r are live on the Win32 window thread" {
         if lp == 0 {
             if (*r).ime_has_preedit {
@@ -420,9 +388,7 @@ HandleWinImeComposition(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, lp: wi
             return
         }
         himc := windows.ImmGetContext(hwnd)
-        if raw.IsNull(himc) {
-            return
-        }
+        if raw.IsNull(himc) { return }
         defer WinReleaseImm(hwnd, himc)
         lp_u := Trunc[u64](lp)
         has_result := (lp_u & u64(windows.GcsResultstr)) != 0
@@ -442,9 +408,7 @@ HandleWinImeComposition(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, lp: wi
 // IsTouchPromotedMouse reports whether the current message carries Win32's
 // touch-synthesized mouse signature (MI_WP_SIGNATURE | 0x80).
 IsTouchPromotedMouse(): bool {
-    if Target.os != core.Os.Windows {
-        return false
-    }
+    if Target.os != core.Os.Windows { return false }
     unsafe "GetMessageExtraInfo reads thread-local input metadata" {
         extra := Trunc[u64](windows.GetMessageExtraInfo())
         return (extra & 0xFFFFFF80) == 0xFF515780
@@ -453,9 +417,7 @@ IsTouchPromotedMouse(): bool {
 
 // WinPointerToClient converts screen pixel coordinates into client pixel floats.
 WinPointerToClient(hwnd: windows.Hwnd, sx: i32, sy: i32): (x: f32, y: f32) {
-    if Target.os != core.Os.Windows {
-        return (x: 0.0, y: 0.0)
-    }
+    if Target.os != core.Os.Windows { return (x: 0.0, y: 0.0) }
     var pt := windows.Point(x: sx, y: sy)
     unsafe "hwnd is live on the Win32 window thread" {
         _ = windows.ScreenToClient(hwnd, raw.OfMut(mut pt))
@@ -471,9 +433,7 @@ HandleWinPointerMsg(
     wp: windows.Wparam,
     lp: windows.Lparam,
 ): bool {
-    if Target.os != core.Os.Windows {
-        return false
-    }
+    if Target.os != core.Os.Windows { return false }
     pid := Trunc[u32](wp & 0xFFFF)
     wp_u := u64(wp)
     var sx := Trunc[i32](Trunc[i16](lp & 0xFFFF))
@@ -582,21 +542,15 @@ HandleWinTouchMsg(
     wp: windows.Wparam,
     lp: windows.Lparam,
 ): bool {
-    if Target.os != core.Os.Windows {
-        return false
-    }
+    if Target.os != core.Os.Windows { return false }
     count := int(Trunc[u16](wp & 0xFFFF))
-    if count <= 0 {
-        return false
-    }
+    if count <= 0 { return false }
     unsafe "lp is HTOUCHINPUT for count TOUCHINPUT entries on the Win32 thread" {
         htouch := raw.FromAddr[windows.HtouchinputStruct](Trunc[uint](lp))
         h := rt.ProcessHeap()
         sz := count * SizeOf[windows.Touchinput]()
         buf := h.Alloc().Bytes(sz, AlignOf[windows.Touchinput]())
-        if raw.IsNull(buf) {
-            return false
-        }
+        if raw.IsNull(buf) { return false }
         defer h.Alloc().FreeBytes(buf, sz, AlignOf[windows.Touchinput]())
         tis := raw.PtrCast[u8, windows.Touchinput](buf)
         if windows.GetTouchInputInfo(
@@ -642,18 +596,12 @@ HandleWinTouchMsg(
 
 // OpenWinClipboard retries briefly when another process transiently locks the clipboard.
 OpenWinClipboard(hwnd: windows.Hwnd): i32 {
-    if Target.os != core.Os.Windows {
-        return 0
-    }
+    if Target.os != core.Os.Windows { return 0 }
     unsafe "hwnd is a live Win32 window on the window thread" {
         for attempt in 0..10 {
-            if windows.OpenClipboard(hwnd) != 0 {
-                return 0
-            }
+            if windows.OpenClipboard(hwnd) != 0 { return 0 }
             err := Trunc[i32](windows.GetLastError())
-            if err != 5 || attempt == 9 {
-                return if err != 0 { err } else { 5 }
-            }
+            if err != 5 || attempt == 9 { return if err != 0 { err } else { 5 } }
             windows.Sleep(1)
         }
         return 5
@@ -661,9 +609,7 @@ OpenWinClipboard(hwnd: windows.Hwnd): i32 {
 }
 
 ExecuteWinClipboardGet(r: *WindowRec, p: *RpcPacket, hwnd: windows.Hwnd) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     unsafe "r, p, and hwnd are live on the Win32 window thread" {
         if windows.IsClipboardFormatAvailable(Trunc[u32](windows.CfUnicodetext)) == 0 {
             (*p).out_len = 0
@@ -712,9 +658,7 @@ ExecuteWinClipboardGet(r: *WindowRec, p: *RpcPacket, hwnd: windows.Hwnd) {
 }
 
 ExecuteWinClipboardSet(p: *RpcPacket, hwnd: windows.Hwnd) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     unsafe "p and hwnd are live on the Win32 window thread" {
         err := OpenWinClipboard(hwnd)
         if err != 0 {
@@ -758,9 +702,7 @@ ExecuteWinClipboardSet(p: *RpcPacket, hwnd: windows.Hwnd) {
 }
 
 ExecuteWinMonitorInfo(p: *RpcPacket, hwnd: windows.Hwnd) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     unsafe "p and hwnd are live on the Win32 window thread" {
         var dpi_u := windows.GetDpiForWindow(hwnd)
         if dpi_u == 0 {
@@ -803,9 +745,7 @@ ExecuteWinMonitorInfo(p: *RpcPacket, hwnd: windows.Hwnd) {
 
 // ExecuteWinRpc handles clipboard and monitor RPCs on the Win32 window thread.
 ExecuteWinRpc(r: *WindowRec, p: *RpcPacket) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     unsafe "r and p are live on the Win32 window thread" {
         hwnd := (*r).hwnd
         if raw.IsNull(hwnd) {

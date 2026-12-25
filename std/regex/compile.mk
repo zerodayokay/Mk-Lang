@@ -147,9 +147,7 @@ Hole(i: u32, k: u32): u32 {
 }
 
 Comp.Emit(mut self, op: u8, lo: u8, hi: u8, x: u32, y: u32): Error!u32 {
-    if self.insts.Len() >= MaxInsts {
-        fail TooLarge
-    }
+    if self.insts.Len() >= MaxInsts { fail TooLarge }
     try self.insts.Push(Inst(op, lo, hi, x, y))
     return Trunc[u32](self.insts.Len() - 1)
 }
@@ -157,12 +155,8 @@ Comp.Emit(mut self, op: u8, lo: u8, hi: u8, x: u32, y: u32): Error!u32 {
 Comp.Get(&self, h: u32): u32 {
     i := Cast[int](h >> 2)
     k := h & 3
-    if k == 0 {
-        return self.insts[i].x
-    }
-    if k == 1 {
-        return self.insts[i].y
-    }
+    if k == 0 { return self.insts[i].x }
+    if k == 1 { return self.insts[i].y }
     return self.edges[i].next
 }
 
@@ -190,12 +184,8 @@ Comp.Patch(mut self, f: Frag, to: u32) {
 
 // Join is f's and g's exits as one chain.
 Comp.Join(mut self, f: Frag, g: Frag): (head: u32, tail: u32) {
-    if f.head == NoHole {
-        return (head: g.head, tail: g.tail)
-    }
-    if g.head == NoHole {
-        return (head: f.head, tail: f.tail)
-    }
+    if f.head == NoHole { return (head: g.head, tail: g.tail) }
+    if g.head == NoHole { return (head: f.head, tail: f.tail) }
     self.Set(f.tail, g.head)
     return (head: f.head, tail: g.tail)
 }
@@ -209,23 +199,17 @@ One(i: u32, k: u32, empty: bool): Frag {
 Comp.Node(mut self, i: int): Error!Frag {
     nd := self.nodes[i]
     k := nd.kind
-    if k == KEmpty {
-        return One(try self.Emit(OpNop, 0, 0, NoHole, 0), 0, true)
-    }
+    if k == KEmpty { return One(try self.Emit(OpNop, 0, 0, NoHole, 0), 0, true) }
     if k == KLit {
         var one: [1]Rr = [Rr(lo: Cast[u32](nd.a), hi: Cast[u32](nd.a))]
         return try self.Class(&one)
     }
-    if k == KClass {
-        return try self.Class(self.ranges[nd.a..nd.a + nd.b])
-    }
+    if k == KClass { return try self.Class(self.ranges[nd.a..nd.a + nd.b]) }
     if k == KAssert {
         kind := if self.rev { Mirrored(Cast[u8](nd.a)) } else { Cast[u8](nd.a) }
         return One(try self.Emit(OpAssert, kind, 0, NoHole, 0), 0, true)
     }
-    if k == KCap && self.rev {
-        return try self.Node(nd.a)
-    }
+    if k == KCap && self.rev { return try self.Node(nd.a) }
     if k == KCap {
         s := try self.Emit(OpSave, 0, 0, 0, Cast[u32](2 * nd.b))
         f := try self.Node(nd.a)
@@ -252,26 +236,16 @@ Comp.Node(mut self, i: int): Error!Frag {
         }
         return f
     }
-    if k == KAlt {
-        return try self.Alt(nd.a, nd.b)
-    }
+    if k == KAlt { return try self.Alt(nd.a, nd.b) }
     return try self.Rep(nd.a, nd.b, nd.c, nd.flags & NGreedy != 0)
 }
 
 // Mirrored is assertion kind as the reversed text sees it.
 Mirrored(kind: u8): u8 {
-    if kind == ABeginText {
-        return AEndText
-    }
-    if kind == AEndText {
-        return ABeginText
-    }
-    if kind == ABeginLine {
-        return AEndLine
-    }
-    if kind == AEndLine {
-        return ABeginLine
-    }
+    if kind == ABeginText { return AEndText }
+    if kind == AEndText { return ABeginText }
+    if kind == ABeginLine { return AEndLine }
+    if kind == AEndLine { return ABeginLine }
     return kind
 }
 
@@ -298,9 +272,7 @@ Comp.Alt(mut self, first: int, n: int): Error!Frag {
 // x{0} is empty, x{0,} is x*, x{1,} is x+, x{n,} is n - 1 copies then x+,
 // x{n,m} is n copies then m - n nested optionals, x(x(x)?)?.
 Comp.Rep(mut self, child: int, min: int, max: int, greedy: bool): Error!Frag {
-    if min == 0 && max == 0 {
-        return One(try self.Emit(OpNop, 0, 0, NoHole, 0), 0, true)
-    }
+    if min == 0 && max == 0 { return One(try self.Emit(OpNop, 0, 0, NoHole, 0), 0, true) }
     if max < 0 {
         if min == 0 {
             f := try self.Node(child)
@@ -315,17 +287,13 @@ Comp.Rep(mut self, child: int, min: int, max: int, greedy: bool): Error!Frag {
         p := try self.Plus(g, greedy)
         return self.Cat(pre, p)
     }
-    if max == min {
-        return try self.Copies(child, min)
-    }
+    if max == min { return try self.Copies(child, min) }
     var suffix := try self.Quest(try self.Node(child), greedy)
     for _ in min + 1..max {
         x := try self.Node(child)
         suffix = try self.Quest(self.Cat(x, suffix), greedy)
     }
-    if min == 0 {
-        return suffix
-    }
+    if min == 0 { return suffix }
     pre := try self.Copies(child, min)
     return self.Cat(pre, suffix)
 }
@@ -494,9 +462,7 @@ Comp.ClassRev(mut self, i0: int, e0: int, start: u32): Error!u32 {
         } else if q.n != 1 {
             fail TooLarge
         }
-        if self.rsets.Len() > MaxInsts {
-            fail TooLarge
-        }
+        if self.rsets.Len() > MaxInsts { fail TooLarge }
         k += 1
     }
     // Drop the forward DAG, then emit one instruction per subset but
@@ -519,17 +485,13 @@ Comp.ClassRev(mut self, i0: int, e0: int, start: u32): Error!u32 {
     }
     for r in 0..self.rsets.Len() {
         q := self.rsets[r]
-        if self.RHas(q, entry) {
-            continue
-        }
+        if self.RHas(q, entry) { continue }
         if q.en == 1 {
             e := self.rout[q.eo]
             to := self.rid[Cast[int](e.next)]
             _ = try self.Emit(OpByte, e.lo, e.hi, to, 0)
         } else {
-            if self.edges.Len() + q.en > MaxEdges {
-                fail TooLarge
-            }
+            if self.edges.Len() + q.en > MaxEdges { fail TooLarge }
             first := self.edges.Len()
             for x in q.eo..q.eo + q.en {
                 e := self.rout[x]
@@ -545,36 +507,28 @@ Comp.ClassRev(mut self, i0: int, e0: int, start: u32): Error!u32 {
 // DagPos is the forward position of DAG target t: its state's offset from
 // i0, or f for the class's end.
 DagPos(t: u32, i0: int, f: int): int {
-    if t == ToEnd {
-        return f
-    }
+    if t == ToEnd { return f }
     return Cast[int](t) - i0
 }
 
 // OutN is the number of edges of DAG state s (an OpByte or OpSparse).
 Comp.OutN(&self, s: int): int {
     ins := self.insts[s]
-    if ins.op == OpByte {
-        return 1
-    }
+    if ins.op == OpByte { return 1 }
     return Cast[int](ins.y)
 }
 
 // Out is edge k of DAG state s.
 Comp.Out(&self, s: int, k: int): Edge {
     ins := self.insts[s]
-    if ins.op == OpByte {
-        return Edge(lo: ins.lo, hi: ins.hi, next: ins.x)
-    }
+    if ins.op == OpByte { return Edge(lo: ins.lo, hi: ins.hi, next: ins.x) }
     return self.edges[Cast[int](ins.x) + k]
 }
 
 // RHas: subset q holds position p.
 Comp.RHas(&self, q: RSet, p: u32): bool {
     for j in 0..q.n {
-        if self.rpool[q.off + j] == p {
-            return true
-        }
+        if self.rpool[q.off + j] == p { return true }
     }
     return false
 }
@@ -631,9 +585,7 @@ Comp.RAdd(mut self, p: u32): OutOfMemory!void {
     for i > 0 && self.rcur[i - 1] > p {
         i -= 1
     }
-    if i > 0 && self.rcur[i - 1] == p {
-        return
-    }
+    if i > 0 && self.rcur[i - 1] == p { return }
     try self.rcur.Push(p)
     var j := self.rcur.Len() - 1
     for j > i {
@@ -659,9 +611,7 @@ Comp.RLookup(mut self): OutOfMemory!int {
     var i := Cast[int](h ^ (h >> 15)) & mask
     for {
         v := self.rtab[i]
-        if v == 0 {
-            break
-        }
+        if v == 0 { break }
         k := Cast[int](v) - 1
         q := self.rsets[k]
         if q.h == h && q.n == n {
@@ -672,9 +622,7 @@ Comp.RLookup(mut self): OutOfMemory!int {
                     break
                 }
             }
-            if same {
-                return k
-            }
+            if same { return k }
         }
         i = (i + 1) & mask
     }
@@ -734,9 +682,7 @@ Comp.Build(mut self, i: int, j: int, d: int, i0: int): Error!u32 {
         p := self.pend[base]
         try self.Emit(OpByte, p.lo, p.hi, p.next, 0)
     } else {
-        if self.edges.Len() + n > MaxEdges {
-            fail TooLarge
-        }
+        if self.edges.Len() + n > MaxEdges { fail TooLarge }
         first := self.edges.Len()
         for x in base..base + n {
             try self.edges.Push(self.pend[x])
@@ -757,22 +703,16 @@ Comp.Drop(mut self, base: int) {
 Comp.SameState(&self, s: int, base: int, n: int): bool {
     ins := self.insts[s]
     if ins.op == OpByte {
-        if n != 1 {
-            return false
-        }
+        if n != 1 { return false }
         p := self.pend[base]
         return ins.lo == p.lo && ins.hi == p.hi && ins.x == p.next
     }
-    if ins.op != OpSparse || Cast[int](ins.y) != n {
-        return false
-    }
+    if ins.op != OpSparse || Cast[int](ins.y) != n { return false }
     f := Cast[int](ins.x)
     for x in 0..n {
         a := self.edges[f + x]
         p := self.pend[base + x]
-        if a.lo != p.lo || a.hi != p.hi || a.next != p.next {
-            return false
-        }
+        if a.lo != p.lo || a.hi != p.hi || a.next != p.next { return false }
     }
     return true
 }
@@ -792,12 +732,8 @@ Comp.Utf8Seqs(mut self, rs: []Rr): OutOfMemory!void {
                     cur.hi = 0xD7FF
                     continue
                 }
-                if cur.lo > cur.hi {
-                    break
-                }
-                if try self.SplitLen(mut cur) {
-                    continue
-                }
+                if cur.lo > cur.hi { break }
+                if try self.SplitLen(mut cur) { continue }
                 if cur.hi < 0x80 {
                     var s := Seq(n: 1, ..zero)
                     s.lo[0] = Trunc[u8](cur.lo)
@@ -805,9 +741,7 @@ Comp.Utf8Seqs(mut self, rs: []Rr): OutOfMemory!void {
                     try self.seqs.Push(s)
                     break
                 }
-                if try self.SplitMask(mut cur) {
-                    continue
-                }
+                if try self.SplitMask(mut cur) { continue }
                 a := Encode(cur.lo)
                 b := Encode(cur.hi)
                 var s := Seq(n: a.n, ..zero)

@@ -17,17 +17,11 @@ TwCase(sys: &System, b: []u8): bool {
         failed = true
     }
     valid := ValidUtf8(b)
-    if failed {
-        return !valid && t.Str() == "<"
-    }
-    if !valid || t.Len() != b.Len() + 1 {
-        return false
-    }
+    if failed { return !valid && t.Str() == "<" }
+    if !valid || t.Len() != b.Len() + 1 { return false }
     got := t.Str().AsBytes()
     for i in 0..b.Len() {
-        if got[i + 1] != b[i] {
-            return false
-        }
+        if got[i + 1] != b[i] { return false }
     }
     return true
 }

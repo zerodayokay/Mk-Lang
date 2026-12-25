@@ -14,28 +14,16 @@ UnitOf(u: []u8): ?u64 {
     n := u.Len()
     if n == 1 {
         c := u[0]
-        if c == b's' {
-            return some(1_000_000_000)
-        }
-        if c == b'm' {
-            return some(60_000_000_000)
-        }
-        if c == b'h' {
-            return some(3_600_000_000_000)
-        }
+        if c == b's' { return some(1_000_000_000) }
+        if c == b'm' { return some(60_000_000_000) }
+        if c == b'h' { return some(3_600_000_000_000) }
         return none
     }
     if n == 2 && u[1] == b's' {
         c := u[0]
-        if c == b'n' {
-            return some(1)
-        }
-        if c == b'u' {
-            return some(1000)
-        }
-        if c == b'm' {
-            return some(1_000_000)
-        }
+        if c == b'n' { return some(1) }
+        if c == b'u' { return some(1000) }
+        if c == b'm' { return some(1_000_000) }
         return none
     }
     // U+00B5 MICRO SIGN and U+03BC GREEK SMALL LETTER MU, then 's'.
@@ -62,29 +50,19 @@ export ParseDuration(s: str): ParseError!Duration {
         neg = b[0] == b'-'
         i = 1
     }
-    if b.Len() - i == 1 && b[i] == b'0' {
-        return core.DurationOf(0)
-    }
-    if i == b.Len() {
-        fail ParseError
-    }
+    if b.Len() - i == 1 && b[i] == b'0' { return core.DurationOf(0) }
+    if i == b.Len() { fail ParseError }
     var d: u64 = 0
     for i < b.Len() {
         c := b[i]
-        if c != b'.' && (c < b'0' || c > b'9') {
-            fail ParseError
-        }
+        if c != b'.' && (c < b'0' || c > b'9') { fail ParseError }
         // The integer part; more than 2^63 is out of range.
         var v: u64 = 0
         start := i
         for i < b.Len() && b[i] >= b'0' && b[i] <= b'9' {
-            if v > Half / 10 {
-                fail ParseError
-            }
+            if v > Half / 10 { fail ParseError }
             v = v * 10 + u64(b[i] - b'0')
-            if v > Half {
-                fail ParseError
-            }
+            if v > Half { fail ParseError }
             i += 1
         }
         pre := i != start
@@ -114,34 +92,22 @@ export ParseDuration(s: str): ParseError!Duration {
             }
             post = i != fstart
         }
-        if !pre && !post {
-            fail ParseError
-        }
+        if !pre && !post { fail ParseError }
         ustart := i
         for i < b.Len() && b[i] != b'.' && (b[i] < b'0' || b[i] > b'9') {
             i += 1
         }
         unit := UnitOf(b[ustart..i]) else fail ParseError
-        if v > Half / unit {
-            fail ParseError
-        }
+        if v > Half / unit { fail ParseError }
         v *= unit
         if f > 0 {
             v += Cast[u64](Cast[f64](f) * (Cast[f64](unit) / scale))
-            if v > Half {
-                fail ParseError
-            }
+            if v > Half { fail ParseError }
         }
         d += v
-        if d > Half {
-            fail ParseError
-        }
+        if d > Half { fail ParseError }
     }
-    if neg {
-        return core.DurationOf(0 -% Trunc[i64](d))
-    }
-    if d > Half - 1 {
-        fail ParseError
-    }
+    if neg { return core.DurationOf(0 -% Trunc[i64](d)) }
+    if d > Half - 1 { fail ParseError }
     return core.DurationOf(Trunc[i64](d))
 }

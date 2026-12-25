@@ -73,33 +73,23 @@ MapDepthOps(
     store: u32,
     read_only: bool,
 ): (load: vulkan.VkAttachmentLoadOp, store: vulkan.VkAttachmentStoreOp) {
-    if !read_only {
-        return (load: MapAttachmentLoad(load), store: MapAttachmentStore(store))
-    }
+    if !read_only { return (load: MapAttachmentLoad(load), store: MapAttachmentStore(store)) }
     kept := if load == 2 { 1 } else { load }
     return (load: MapAttachmentLoad(kept), store: vulkan.VkAttachmentStoreOpNone)
 }
 
 CheckBoundGroupsLayouts(st: &VkDeviceState, rs: &ReplayState, op_idx: int) {
-    if !TrackerEnabled() {
-        return
-    }
+    if !TrackerEnabled() { return }
     for gi in 0..4 {
         bg_id := rs.bound_bgs[gi]
-        if bg_id == 0 {
-            continue
-        }
+        if bg_id == 0 { continue }
         bidx := Cast[int](bg_id)
-        if bidx <= 0 || bidx >= st.bind_groups.Len() || !st.bind_groups[bidx].alive {
-            continue
-        }
+        if bidx <= 0 || bidx >= st.bind_groups.Len() || !st.bind_groups[bidx].alive { continue }
         bg := &st.bind_groups[bidx]
         for vi in 0..bg.tex_views.Len() {
             vid := bg.tex_views[vi]
             vidx := Cast[int](vid)
-            if vidx <= 0 || vidx >= st.views.Len() || !st.views[vidx].alive {
-                continue
-            }
+            if vidx <= 0 || vidx >= st.views.Len() || !st.views[vidx].alive { continue }
             v := &st.views[vidx]
             want := if v.is_depth { vulkan.VkImageLayoutDepthStencilReadOnlyOptimal } else { vulkan.VkImageLayoutShaderReadOnlyOptimal }
             TrackCheckTexLayout(
@@ -118,9 +108,7 @@ CheckBoundGroupsLayouts(st: &VkDeviceState, rs: &ReplayState, op_idx: int) {
         for si in 0..bg.sto_views.Len() {
             vid := bg.sto_views[si]
             vidx := Cast[int](vid)
-            if vidx <= 0 || vidx >= st.views.Len() || !st.views[vidx].alive {
-                continue
-            }
+            if vidx <= 0 || vidx >= st.views.Len() || !st.views[vidx].alive { continue }
             v := &st.views[vidx]
             TrackCheckTexLayout(
                 st,
@@ -367,18 +355,14 @@ ReplayStreamChunks(
     unsafe "cmd and all chunk word slices are valid during replay on the system stack" {
         for ci in 0..chunk_ptrs.Len() {
             end_w := chunk_words[ci]
-            if end_w <= 0 {
-                continue
-            }
+            if end_w <= 0 { continue }
             words := raw.Slice(raw.FromAddr[u64](chunk_ptrs[ci]), end_w)
             var wi := 0
             for wi < end_w {
                 w0 := words[wi]
                 op := UnpackOpCode(w0)
                 wlen := UnpackOpWords(w0)
-                if wlen <= 0 || wi + wlen > end_w {
-                    break
-                }
+                if wlen <= 0 || wi + wlen > end_w { break }
                 match op {
                     OpBarrierRef {
                         start_idx := Cast[int](UnpackOpArg(w0))

@@ -55,12 +55,8 @@ export gpu SmoothStep(edge0: f32, edge1: f32, x: f32): f32 {
 }
 
 export gpu Sign(x: f32): f32 {
-    if x > 0.0 {
-        return 1.0
-    }
-    if x < 0.0 {
-        return -1.0
-    }
+    if x > 0.0 { return 1.0 }
+    if x < 0.0 { return -1.0 }
     return 0.0
 }
 
@@ -82,9 +78,7 @@ export gpu Round(x: f32): f32 {
     // ties need adjustment. Adding half before truncating also moves values
     // immediately below a tie, so compare the discarded fraction instead.
     whole := TruncF32(x)
-    if Abs(PreciseSub(x, whole)) >= 0.5 {
-        return whole + Sign(x)
-    }
+    if Abs(PreciseSub(x, whole)) >= 0.5 { return whole + Sign(x) }
     return whole
 }
 
@@ -327,16 +321,12 @@ export gpu ReverseBits(x: u32): u32 {
 }
 
 export gpu FirstBitHigh(x: u32): u32 {
-    if x == 0 {
-        return 0xFFFFFFFF
-    }
+    if x == 0 { return 0xFFFFFFFF }
     return 31 - LeadingZeros(x)
 }
 
 export gpu FirstBitLow(x: u32): u32 {
-    if x == 0 {
-        return 0xFFFFFFFF
-    }
+    if x == 0 { return 0xFFFFFFFF }
     return TrailingZeros(x)
 }
 

@@ -103,9 +103,7 @@ Aead.Wipe(mut self) {
 // the last sequence number, as it is for a TLS 1.2 key, which never moves
 // forward.
 Aead.Limit(&self): u64 {
-    if self.v12 {
-        return 0xffff_ffff_ffff_ffff
-    }
+    if self.v12 { return 0xffff_ffff_ffff_ffff }
     return match self.suite {
         .Aes128Gcm | .Aes256Gcm { 1 << 23 }
         .Chacha20Poly1305 { 0xffff_ffff_ffff_ffff }

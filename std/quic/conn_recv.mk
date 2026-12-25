@@ -84,9 +84,7 @@ HandleLostFrames(e: mut Engine, lost: []SentFrame) {
 // Track enough frame notifications for the entire packet-number space.
 // A grouped ACK may acknowledge or declare loss for several packets.
 GrowFrameScratch(a: &Alloc, out: mut HeapList[SentFrame], n: int): OutOfMemory!void {
-    if out.Len() >= n {
-        return
-    }
+    if out.Len() >= n { return }
     empty: [64]SentFrame = [SentFrame(kind: SentKind.Control(index: 0)); 64]
     for out.Len() < n {
         left := n - out.Len()
@@ -167,9 +165,7 @@ ProcessPostHandshakeCrypto(e: mut Engine): Error!void {
     var tmp: [2048]u8 = [0; 2048]
     for {
         n := e.crypto.Read(Space.App, mut tmp)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         if e.post_hs_buf.Len() + n > CryptoBufferLimit {
             fail TransportError(code: ErrCryptoBufferExceeded, frame: FrameCrypto)
         }
@@ -186,9 +182,7 @@ ProcessPostHandshakeCrypto(e: mut Engine): Error!void {
                 }
             }
         }
-        if consumed == 0 {
-            break
-        }
+        if consumed == 0 { break }
         if consumed >= e.post_hs_buf.Len() {
             e.post_hs_buf.Clear()
         } else {
@@ -224,9 +218,7 @@ ApplyFrames(
         var vit := FrameIter.New(payload, !e.is_server)
         for frame := try vit.Next(mut ranges) {
             leg := IsAllowedHandshakeFrame(&frame)
-            if !leg.ok {
-                fail TransportError(code: ErrProtocolViolation, frame: leg.frame_type)
-            }
+            if !leg.ok { fail TransportError(code: ErrProtocolViolation, frame: leg.frame_type) }
         }
     }
 
@@ -242,9 +234,7 @@ ApplyFrames(
     for frame := try it.Next(mut ranges) {
         if space != Space.App {
             leg := IsAllowedHandshakeFrame(&frame)
-            if !leg.ok {
-                fail TransportError(code: ErrProtocolViolation, frame: leg.frame_type)
-            }
+            if !leg.ok { fail TransportError(code: ErrProtocolViolation, frame: leg.frame_type) }
         }
         match frame {
             .Padding {}
@@ -388,9 +378,7 @@ ApplyFrames(
 // Checks trailing 16 bytes of an unassociated/undecryptable datagram against
 // used peer stateless reset tokens (RFC 9000 10.3.1).
 CheckStatelessReset(e: mut Engine, dgram: []u8, now: time.Instant): bool {
-    if dgram.Len() < MinShortPacketLen {
-        return false
-    }
+    if dgram.Len() < MinShortPacketLen { return false }
     var tail: [16]u8 = [0; 16]
     (mut tail[..]).CopyFrom(dgram[dgram.Len() - 16..dgram.Len()])
     if e.cids.IsResetToken(&tail) {
@@ -406,9 +394,7 @@ CheckStatelessReset(e: mut Engine, dgram: []u8, now: time.Instant): bool {
 VnHasVersion1(versions: []u8): bool {
     var i := 0
     for i + 4 <= versions.Len() {
-        if ReadBe32(versions, i) == Version1 {
-            return true
-        }
+        if ReadBe32(versions, i) == Version1 { return true }
         i += 4
     }
     return false
@@ -417,9 +403,7 @@ VnHasVersion1(versions: []u8): bool {
 // Processes a full received UDP datagram (potentially holding coalesced QUIC
 // packets) under the Engine lock. O(dgram.Len()).
 ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: time.Instant) {
-    if e.abandoned || e.pn_exhausted {
-        return
-    }
+    if e.abandoned || e.pn_exhausted { return }
     if e.is_server {
         // Before its address is validated the server may send the peer three
         // times what it received from that address (RFC 9000 8.1): only a
@@ -442,9 +426,7 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
             _ = e.rec.OnDatagramReceived(now, mut empty)
         }
     }
-    if e.close.phase == ClosePhase.Draining {
-        return
-    }
+    if e.close.phase == ClosePhase.Draining { return }
     if e.close.phase == ClosePhase.Closing {
         if e.close.Answer(&from, dgram.Len(), 64) {
             e.close_reply_owed = true
@@ -468,38 +450,26 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
         first_pkt = false
         match parsed {
             .VersionNeg(dcid, scid, versions) {
-                if e.is_server || !was_first || e.any_pkt_processed {
-                    break
-                }
+                if e.is_server || !was_first || e.any_pkt_processed { break }
                 dc := CidFromSlice(dcid)
                 sc := CidFromSlice(scid)
-                if !CidEqual(&dc, &e.local_scid) || !CidEqual(&sc, e.cids.Current()) {
-                    break
-                }
-                if VnHasVersion1(versions) {
-                    break
-                }
+                if !CidEqual(&dc, &e.local_scid) || !CidEqual(&sc, e.cids.Current()) { break }
+                if VnHasVersion1(versions) { break }
                 e.hs_net_err = some(net.Unsupported)
                 e.pn_exhausted = true
                 e.RecomputeTimer(now)
                 break
             }
             .Retry(dcid, scid, token, tag, packet, ..) {
-                if e.is_server || !was_first || e.retry_received || e.any_pkt_processed {
-                    break
-                }
+                if e.is_server || !was_first || e.retry_received || e.any_pkt_processed { break }
                 if token.Len() == 0 || CidEqual(&scid, &e.orig_dcid) || !CidEqual(
                     &dcid,
                     &e.local_scid,
                 ) {
                     break
                 }
-                if !VerifyRetryTag(&e.orig_dcid, packet, &tag) {
-                    break
-                }
-                if token.Len() > 128 {
-                    break
-                }
+                if !VerifyRetryTag(&e.orig_dcid, packet, &tag) { break }
+                if token.Len() > 128 { break }
                 e.retry_received = true
                 e.retry_scid = some(scid)
                 (mut e.retry_token[0..token.Len()]).CopyFrom(token)
@@ -547,13 +517,9 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                         continue
                     }
                 }
-                if e.peer_scid_locked {
-                    if exp := e.peer_initial_scid {
-                        if !CidEqual(&hdr.scid, &exp) {
-                            pos += pkt_len
-                            continue
-                        }
-                    }
+                if e.peer_scid_locked, exp := e.peer_initial_scid, !CidEqual(&hdr.scid, &exp) {
+                    pos += pkt_len
+                    continue
                 }
                 space := if hdr.kind == PktInitial { Space.Initial } else { Space.Handshake }
                 largest_rx := e.acks.Largest(space) else { -1 }
@@ -576,11 +542,7 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                 }
                 match opened {
                     none {
-                        if was_first {
-                            if CheckStatelessReset(e, dgram[..], now) {
-                                return
-                            }
-                        }
+                        if was_first && CheckStatelessReset(e, dgram[..], now) { return }
                         pos += pkt_len
                         continue
                     }
@@ -672,9 +634,7 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                         break
                     }
                     some(op) {
-                        if e.acks.IsDuplicate(Space.App, op.pn) {
-                            break
-                        }
+                        if e.acks.IsDuplicate(Space.App, op.pn) { break }
                         res := ApplyFrames(
                             e,
                             io,

@@ -27,17 +27,13 @@ ProxyCheck(p: &url.Url): Error!void {
 // ProxyHost is p's host to dial, an IPv6 address without its brackets.
 ProxyHost(p: &url.Url): str from p {
     host := p.Hostname()
-    if host.Len() > 2 && host.Byte(0) == 0x5B {
-        return host[1..host.Len() - 1]
-    }
+    if host.Len() > 2 && host.Byte(0) == 0x5B { return host[1..host.Len() - 1] }
     return host
 }
 
 // ProxyPort is p's port, 80 when it states none.
 ProxyPort(p: &url.Url): int {
-    if x := p.Port() {
-        return int(x)
-    }
+    if x := p.Port() { return int(x) }
     return 80
 }
 
@@ -55,9 +51,7 @@ Reach(
 ): Error!net.Conn from io {
     p := lim.proxy else return try Dial(lim, a, io, host, port, h2)
     c := try Dial(lim, a, io, ProxyHost(p), ProxyPort(p), h2)
-    if !https {
-        return c
-    }
+    if !https { return c }
     Tunnel(a, io, &c, host, port, lim.header_bytes) else e {
         c.Abandon()
         fail e
@@ -86,30 +80,20 @@ Tunnel(a: &Arena, io: Io, c: &net.Conn, host: str, port: int, limit: int): Error
     var p := HeadPos(hend: -1, bad: -1, ..zero)
     for {
         p = HeadScan(b[..], p, e)
-        if p.bad >= 0 {
-            fail BadRequest(offset: p.bad)
-        }
-        if p.hend >= 0 {
-            break
-        }
-        if e >= limit {
-            fail TooLarge
-        }
+        if p.bad >= 0 { fail BadRequest(offset: p.bad) }
+        if p.hend >= 0 { break }
+        if e >= limit { fail TooLarge }
         if e == b.Len() {
             b = try GrowBytes(a, b[0..e], e + 1)
         }
         n := try c.Read(io, mut b[e..b.Len()])
         if n == 0 {
-            if e == 0 {
-                fail Closed
-            }
+            if e == 0 { fail Closed }
             fail BadRequest(offset: e)
         }
         e += n
     }
-    if p.hend > limit {
-        fail TooLarge
-    }
+    if p.hend > limit { fail TooLarge }
     text := rt.StrFrom(b[p.s..p.hend]) else fail BadRequest(offset: p.skipped + Utf8Bad(b[p.s..p.hend]))
     h := try ParseHead(a, text, true, p.skipped)
     if h.status < 200 || h.status > 299 {
@@ -117,7 +101,5 @@ Tunnel(a: &Arena, io: Io, c: &net.Conn, host: str, port: int, limit: int): Error
         // and the connection is closed unread.
         fail ProxyRefused(code: h.status)
     }
-    if e > p.hend {
-        fail BadRequest(offset: p.hend)
-    }
+    if e > p.hend { fail BadRequest(offset: p.hend) }
 }

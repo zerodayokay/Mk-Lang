@@ -70,20 +70,14 @@ const H1ChunkWirePad: i64 = 64
 // trailers/extensions).
 H1ChunkWireBudget(limit: i64, header_limit: int): int {
     max_b := i64(MaxBody)
-    if limit > (max_b - i64(header_limit) - H1ChunkWirePad) / H1ChunkWireFactor {
-        return MaxBody
-    }
+    if limit > (max_b - i64(header_limit) - H1ChunkWirePad) / H1ChunkWireFactor { return MaxBody }
     return int(limit * H1ChunkWireFactor + i64(header_limit) + H1ChunkWirePad)
 }
 
 // ClampBodyLimit clamps a handler-supplied body cap into [0, server_limit].
 ClampBodyLimit(max_bytes: i64, server_limit: i64): i64 {
-    if max_bytes < 0 {
-        return 0
-    }
-    if max_bytes > server_limit {
-        return server_limit
-    }
+    if max_bytes < 0 { return 0 }
+    if max_bytes > server_limit { return server_limit }
     return max_bytes
 }
 
@@ -189,12 +183,8 @@ ReadCellStep(
     } else {
         n = CellRead(cell, io, dst)
     }
-    if n > 0 {
-        return n
-    }
-    if expired {
-        fail time.TimedOut
-    }
+    if n > 0 { return n }
+    if expired { fail time.TimedOut }
     try CancelCheck(io)
     fail ReadError
 }
@@ -230,15 +220,9 @@ H1StreamReadStep(
         st.too_large = true
         fail TooLarge
     }
-    if st.done {
-        return 0
-    }
-    if st.bad {
-        fail BadRequest(offset: 0)
-    }
-    if st.failed {
-        fail ReadError
-    }
+    if st.done { return 0 }
+    if st.bad { fail BadRequest(offset: 0) }
+    if st.failed { fail ReadError }
     if !st.chunked {
         if st.read > st.limit || st.read + i64(st.left) > st.limit {
             st.too_large = true
@@ -344,15 +328,9 @@ H2StreamBodyRead(
         st.too_large = true
         fail TooLarge
     }
-    if st.done {
-        return 0
-    }
-    if st.bad {
-        fail BadRequest(offset: 0)
-    }
-    if st.failed {
-        fail ReadError
-    }
+    if st.done { return 0 }
+    if st.bad { fail BadRequest(offset: 0) }
+    if st.failed { fail ReadError }
     if st.declared >= 0 && st.declared > st.limit {
         st.too_large = true
         fail TooLarge
@@ -419,12 +397,8 @@ H3StreamBodyRead(
         }
         fail TooLarge
     }
-    if st.done {
-        return 0
-    }
-    if st.failed {
-        fail ReadError
-    }
+    if st.done { return 0 }
+    if st.failed { fail ReadError }
     if st.declared >= 0 && st.declared > st.limit {
         st.too_large = true
         ex.StopReading(h3.H3NoError)
@@ -491,21 +465,15 @@ export Link.ReadBody(&self, io: Io, buf: mut []u8): Error!int {
         return 0
     }
     if b := self.h1_body {
-        if cell := self.cell {
-            return try H1StreamRead(cell, b, io, self.pace, buf)
-        }
+        if cell := self.cell { return try H1StreamRead(cell, b, io, self.pace, buf) }
         fail ReadError
     }
     if b := self.h2_body {
-        if t := self.h2 {
-            return try H2StreamBodyRead(t, b, io, self.pace, buf)
-        }
+        if t := self.h2 { return try H2StreamBodyRead(t, b, io, self.pace, buf) }
         fail ReadError
     }
     if b := self.h3_body {
-        if ex := self.h3 {
-            return try H3StreamBodyRead(ex, b, io, self.pace, buf)
-        }
+        if ex := self.h3 { return try H3StreamBodyRead(ex, b, io, self.pace, buf) }
         fail ReadError
     }
     return 0

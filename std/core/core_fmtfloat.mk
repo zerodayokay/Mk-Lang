@@ -293,18 +293,14 @@ export FloatDigits(out: mut []u8, x: f64, mode: int, n: int): (nd: int, dp: int)
     b := raw.F64Bits(x)
     var exp := Trunc[int](b >> 52) & 0x7FF
     var mant := b & 0xFFFFFFFFFFFFF
-    if exp == 0x7FF {
-        return (nd: 0, dp: 0)
-    }
+    if exp == 0x7FF { return (nd: 0, dp: 0) }
     if exp == 0 {
         exp = 1
     } else {
         mant = mant | (Trunc[u64](1) << 52)
     }
     exp -= 1023
-    if mant == 0 {
-        return (nd: 0, dp: 0)
-    }
+    if mant == 0 { return (nd: 0, dp: 0) }
     s := 64 - BitLen64(mant)
     if mode == 0 {
         sd := FpShortest(mant << s, exp - s - 52, 52, -1085)
@@ -347,9 +343,7 @@ export FloatDigits(out: mut []u8, x: f64, mode: int, n: int): (nd: int, dp: int)
         } else {
             FpRound(u)
         }
-        if d == 0 {
-            return (nd: 0, dp: 0)
-        }
+        if d == 0 { return (nd: 0, dp: 0) }
         return FloatDigitsPut(out, d, -p)
     }
     var dec := Decimal.Zero()
@@ -360,9 +354,7 @@ export FloatDigits(out: mut []u8, x: f64, mode: int, n: int): (nd: int, dp: int)
     } else {
         n
     }
-    if at < 0 {
-        return (nd: 0, dp: 0)
-    }
+    if at < 0 { return (nd: 0, dp: 0) }
     if up {
         dec.RoundHalfUp(at)
     } else {

@@ -195,15 +195,11 @@ test "the TZif reader refuses bad data and Load checks names first" (sys: &Syste
 // Digits as one loop for every k: the reference
 // its two- and four-digit forms are held to.
 TdgDigitsLoop(s: []u8, i: int, k: int): ?int {
-    if s.Len() - i < k {
-        return none
-    }
+    if s.Len() - i < k { return none }
     var v := 0
     for j in i..i + k {
         c := s[j]
-        if c < b'0' || c > b'9' {
-            return none
-        }
+        if c < b'0' || c > b'9' { return none }
         v = v * 10 + int(c - b'0')
     }
     return some(v)
@@ -214,9 +210,7 @@ TdgSame(s: []u8, i: int, k: int): bool {
     a := Digits(s, i, k)
     b := TdgDigitsLoop(s, i, k)
     if x := a {
-        if y := b {
-            return x == y
-        }
+        if y := b { return x == y }
         return false
     }
     return b.IsNone()
@@ -307,28 +301,18 @@ TdgRefusesEdits(http: bool, text: str, fixed: int, pad: int): bool {
     var b: [40]u8 = [0; 40]
     bad: [4]u8 = [0x2F, 0x3A, 0x61, 0x20]
     for p in 0..fixed {
-        if t[p] < b'0' || t[p] > b'9' {
-            continue
-        }
+        if t[p] < b'0' || t[p] > b'9' { continue }
         for c in bad {
-            if c == 0x20 && p == pad {
-                continue
-            }
+            if c == 0x20 && p == pad { continue }
             TdgCopy(mut b, t)
             b[p] = c
-            if TdgParsed(http, b[0..n]).IsSome() {
-                return false
-            }
+            if TdgParsed(http, b[0..n]).IsSome() { return false }
         }
         m := TdgDelete(mut b, t, p)
-        if TdgParsed(http, b[0..m]).IsSome() {
-            return false
-        }
+        if TdgParsed(http, b[0..m]).IsSome() { return false }
     }
     for m in 0..n {
-        if TdgParsed(http, t[0..m]).IsSome() {
-            return false
-        }
+        if TdgParsed(http, t[0..m]).IsSome() { return false }
     }
     return true
 }
@@ -355,13 +339,9 @@ TdgRfcMatches(f: [8]int): bool {
         Cast[i64](f[0]),
         f[1],
     ) && f[3] <= 23 && f[4] <= 59 && f[5] <= 59 && f[6] <= 23 && f[7] <= 59
-    if !ok {
-        return got.IsNone()
-    }
+    if !ok { return got.IsNone() }
     want := TdgUnix(f[0], f[1], f[2], f[3], f[4], f[5]) + Cast[i64](f[6] * 3600 + f[7] * 60)
-    if v := got {
-        return v == want
-    }
+    if v := got { return v == want }
     return false
 }
 
@@ -438,13 +418,9 @@ TdgHttpMatches(form: int, f: [5]int): bool {
     }
     got := TdgParsed(true, b[0..t.Len()])
     ok := y >= 1677 && y <= 2261 && f[0] >= 1 && f[0] <= 30 && f[2] <= 23 && f[3] <= 59 && f[4] <= 59
-    if !ok {
-        return got.IsNone()
-    }
+    if !ok { return got.IsNone() }
     want := TdgUnix(y, 11, f[0], f[2], f[3], f[4])
-    if v := got {
-        return v == want
-    }
+    if v := got { return v == want }
     return false
 }
 

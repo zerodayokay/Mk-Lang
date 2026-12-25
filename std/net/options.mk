@@ -88,9 +88,7 @@ export ListenWith(io: Io, addr: str, o: ListenOptions): Error!Listener {
 /// a Recorder's); Os for the OS's refusal. O(1): one system call;
 /// allocates nothing.
 export Stream.SetNoDelay(&self, on: bool): Error!void {
-    if self.kind != StreamTcp {
-        fail Unsupported
-    }
+    if self.kind != StreamTcp { fail Unsupported }
     _ = try Check(rt.SockOption(
         rt.NativeIo(),
         self.h,
@@ -111,9 +109,7 @@ export Stream.SetNoDelay(&self, on: bool): Error!void {
 /// at most 32,767 seconds). O(1): one or two system calls; allocates
 /// nothing.
 export Stream.SetKeepAlive(&self, idle: ?time.Duration): Error!void {
-    if self.kind != StreamTcp {
-        fail Unsupported
-    }
+    if self.kind != StreamTcp { fail Unsupported }
     var on: i64 = 0
     // 0 sets no TCP_KEEPIDLE, and the OS keeps the last one set.
     var secs: i64 = 0
@@ -127,9 +123,7 @@ export Stream.SetKeepAlive(&self, idle: ?time.Duration): Error!void {
 // KeepAliveSeconds is nanos rounded up to whole seconds, 0 (set no idle
 // time) for zero or less; no overflow, since nanos / 1e9 + 1 is far below i64's max.
 KeepAliveSeconds(nanos: i64): i64 {
-    if nanos <= 0 {
-        return 0
-    }
+    if nanos <= 0 { return 0 }
     s := nanos / 1_000_000_000
     return if nanos % 1_000_000_000 == 0 { s } else { s + 1 }
 }
@@ -139,9 +133,7 @@ KeepAliveSeconds(nanos: i64): i64 {
 /// stream; Os for the OS's refusal. O(1): at most two system calls;
 /// allocates nothing.
 export Stream.SetBuffers(&self, recv: int, send: int): Error!void {
-    if self.kind == StreamForeign {
-        fail Unsupported
-    }
+    if self.kind == StreamForeign { fail Unsupported }
     if recv != 0 {
         _ = try Check(rt.SockOption(rt.NativeIo(), self.h, core.IoSockRecvBuffer, i64(recv), 0))
     }
@@ -187,15 +179,11 @@ export Stream.Shutdown(&self, io: Io, how: Shutdown): Error!void {
 /// Addr for a Unix stream, for another Io's stream, and when the OS cannot
 /// tell (the socket was reset). O(1): one system call; allocates nothing.
 export Stream.LocalAddr(&self): Addr {
-    if self.kind != StreamTcp {
-        return ZeroAddr
-    }
+    if self.kind != StreamTcp { return ZeroAddr }
     var ip: [16]u8 = [0; 16]
     var w := Zero[core.IoWords]()
     r := rt.SockAddress(rt.NativeIo(), self.h, false, mut ip, mut w)
-    if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 {
-        return ZeroAddr
-    }
+    if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 { return ZeroAddr }
     return Unmapped(Addr(ip, port: Trunc[u16](w.a), v6: w.b == 1))
 }
 
@@ -206,8 +194,6 @@ export Stream.LocalAddr(&self): Addr {
 /// made. An IPv4 peer of an IPv6 listener is its IPv4 address. O(1);
 /// allocates nothing.
 export Stream.PeerAddr(&self): Addr {
-    if p := self.peer {
-        return p
-    }
+    if p := self.peer { return p }
     return ZeroAddr
 }

@@ -46,13 +46,9 @@ TuLo(v6: bool, p: int): Addr {
 
 // TuSame: equal addresses.
 TuSame(a: &Addr, b: &Addr): bool {
-    if a.port != b.port || a.v6 != b.v6 {
-        return false
-    }
+    if a.port != b.port || a.v6 != b.v6 { return false }
     for k in 0..16 {
-        if a.ip[k] != b.ip[k] {
-            return false
-        }
+        if a.ip[k] != b.ip[k] { return false }
     }
     return true
 }
@@ -489,16 +485,12 @@ TuClientRounds(
         out[2] = Trunc[u8](i >> 8)
         d.Send(io, &out, to) else e {
             _ = bad.Add(1)
-            if TuCode(e) == 1 {
-                return
-            }
+            if TuCode(e) == 1 { return }
             continue
         }
         (n: n, peer: p) := d.Recv(io, mut back) else e {
             _ = bad.Add(1)
-            if TuCode(e) == 1 {
-                return
-            }
+            if TuCode(e) == 1 { return }
             continue
         }
         if n != 3 || back[0] != out[0] || back[1] != out[1] || back[2] != out[2] || !TuSame(
@@ -709,9 +701,7 @@ PutPort(b: mut [32]u8, n: int, p: int): int {
         d[k] = Trunc[u8](48 + x % 10)
         k += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     var m := n
     for k > 0 {
@@ -926,9 +916,7 @@ test "Recv names a link-local peer only in the socket's own zone, and Send addre
 // outcome (success included, the socket closed at once).
 TuListenVerdict(io: Io, s: str): int {
     l := Listen(io, s) else e {
-        if TuCode(e) == 2 {
-            return 2
-        }
+        if TuCode(e) == 2 { return 2 }
         return 0
     }
     l.Close()
@@ -936,9 +924,7 @@ TuListenVerdict(io: Io, s: str): int {
 }
 
 TuBindVerdict(io: Io, s: str): int {
-    if TuBindCode(io, s) == 2 {
-        return 2
-    }
+    if TuBindCode(io, s) == 2 { return 2 }
     return 0
 }
 
@@ -1087,9 +1073,7 @@ TuCanary(io: Io): bool {
     io.NoCancel().Sleep(core.DurationOf(50_000_000)) else {
     }
     for x in c {
-        if x != 0xA5 {
-            return false
-        }
+        if x != 0xA5 { return false }
     }
     return true
 }
@@ -1102,9 +1086,7 @@ TuResolveOnce(ar: &Arena, io: Io, host: str): int {
     _ = Resolve(ar, io, host) else e {
         code = TuResCode(e)
     }
-    if !TuCanary(io) {
-        return 9
-    }
+    if !TuCanary(io) { return 9 }
     return code
 }
 

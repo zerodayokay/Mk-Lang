@@ -19,9 +19,7 @@ import std.simd
 /// validates with std.simd's vector validator, except on
 /// x86_64-freestanding.
 export str.From(bytes: []u8): Utf8Error!str {
-    if !ValidUtf8(bytes) {
-        fail Utf8Error
-    }
+    if !ValidUtf8(bytes) { fail Utf8Error }
     unsafe "bytes is valid UTF-8, checked above; the view shares its memory" {
         return raw.Str(raw.Data(bytes), bytes.Len())
     }
@@ -63,11 +61,7 @@ export str.FromC(p: *u8): str {
 // inputs (TestCore_BytePathsMatchScalar and tests_bytes.mk's blocks).
 ValidUtf8(b: []u8): bool {
     n := b.Len()
-    if Target.os != Os.Freestanding {
-        if n >= 256 {
-            return simd.ValidUtf8(b)
-        }
-    }
+    if Target.os != Os.Freestanding && n >= 256 { return simd.ValidUtf8(b) }
     var i := 0
     for i < n {
         if i + 8 <= n {
@@ -111,14 +105,10 @@ ValidUtf8(b: []u8): bool {
             return false // truncated
         }
         d := b[i + 1]
-        if d < lo || d > hi {
-            return false
-        }
+        if d < lo || d > hi { return false }
         for k in 2..need + 1 {
             e := b[i + k]
-            if e < 0x80 || e > 0xBF {
-                return false
-            }
+            if e < 0x80 || e > 0xBF { return false }
         }
         i += need + 1
     }

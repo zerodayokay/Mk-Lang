@@ -29,17 +29,11 @@ import std.simd.kernel
 // and i the start of a scalar.
 Decode(b: []u8, i: int): (c: u32, n: int) {
     lead := u32(b[i])
-    if lead < 0x80 {
-        return (c: lead, n: 1)
-    }
+    if lead < 0x80 { return (c: lead, n: 1) }
     c1 := u32(b[i + 1]) & 0x3F
-    if lead < 0xE0 {
-        return (c: ((lead & 0x1F) << 6) | c1, n: 2)
-    }
+    if lead < 0xE0 { return (c: ((lead & 0x1F) << 6) | c1, n: 2) }
     c2 := u32(b[i + 2]) & 0x3F
-    if lead < 0xF0 {
-        return (c: ((lead & 0x0F) << 12) | (c1 << 6) | c2, n: 3)
-    }
+    if lead < 0xF0 { return (c: ((lead & 0x0F) << 12) | (c1 << 6) | c2, n: 3) }
     c3 := u32(b[i + 3]) & 0x3F
     return (c: ((lead & 0x07) << 18) | (c1 << 12) | (c2 << 6) | c3, n: 4)
 }
@@ -60,15 +54,9 @@ Count8(m: u64): int {
 
 // Utf8Len is the length of scalar c in UTF-8.
 Utf8Len(c: u32): int {
-    if c < 0x80 {
-        return 1
-    }
-    if c < 0x800 {
-        return 2
-    }
-    if c < 0x10000 {
-        return 3
-    }
+    if c < 0x80 { return 1 }
+    if c < 0x800 { return 2 }
+    if c < 0x10000 { return 3 }
     return 4
 }
 
@@ -378,15 +366,11 @@ export FromUtf16(a: &Arena, units: []u16): Utf8Error|OutOfMemory!str from a {
 // matches or out lacks the room; else some(k).
 Utf8Two16(out: mut []u16, o: int, b: []u8, i: int): ?int {
     // The vector step is not compiled on freestanding (no E1108).
-    if Target.os == Os.Freestanding || o + 8 > out.Len() {
-        return none
-    }
+    if Target.os == Os.Freestanding || o + 8 > out.Len() { return none }
     w := simd.Vec[u8, 16].FromSlice(b, i).Reinterpret[u16, 8]()
     ok := ((w & simd.Vec[u16, 8].Splat(0xC0E0)) == simd.Vec[u16, 8].Splat(0x80C0)).Bits()
     k := raw.Ctz64(~ok)
-    if k == 0 {
-        return none
-    }
+    if k == 0 { return none }
     u := ((w & simd.Vec[u16, 8].Splat(0x1F)) << 6) | ((w >> 8) & simd.Vec[u16, 8].Splat(0x3F))
     u.CopyTo(out, o)
     return some(k)

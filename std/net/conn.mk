@@ -371,9 +371,7 @@ BoxRead[T: Transport + Send + Share](c: &Conn, io: Io, buf: mut []u8): Error!int
             ?T,
             (io: Io, buf: mut []u8, out: mut (n: int, err: ?Error)),
         ]((io, buf, out: mut out), DoBoxRead[T])
-        if e := out.err {
-            fail e
-        }
+        if e := out.err { fail e }
         return out.n
     }
     Panic("net.Conn: a boxed operation on a handle")
@@ -383,9 +381,7 @@ BoxWrite[T: Transport + Send + Share](c: &Conn, io: Io, data: []u8): Error!void 
     if b := &c.box {
         var err: ?Error = none
         b.With[?T, (io: Io, data: []u8, err: mut ?Error)]((io, data, err: mut err), DoBoxWrite[T])
-        if e := err {
-            fail e
-        }
+        if e := err { fail e }
         return
     }
     Panic("net.Conn: a boxed operation on a handle")
@@ -398,9 +394,7 @@ BoxShutdown[T: Transport + Send + Share](c: &Conn, io: Io, how: Shutdown): Error
             ?T,
             (io: Io, how: Shutdown, err: mut ?Error),
         ]((io, how, err: mut err), DoBoxShutdown[T])
-        if e := err {
-            fail e
-        }
+        if e := err { fail e }
         return
     }
     Panic("net.Conn: a boxed operation on a handle")
@@ -421,9 +415,7 @@ BoxClose[T: Transport + Send + Share](c: &Conn, io: Io): Error!void {
     if b := &c.box {
         var err: ?Error = none
         b.With[?T, (io: Io, err: mut ?Error)]((io, err: mut err), DoBoxClose[T])
-        if e := err {
-            fail e
-        }
+        if e := err { fail e }
         return
     }
     Panic("net.Conn: a boxed operation on a handle")
@@ -473,18 +465,14 @@ BoxSetBuffers[T: Transport + BufferedTransport + Send + Share](
             (recv, send, err: mut err),
             DoBoxSetBuffers[T],
         )
-        if e := err {
-            fail e
-        }
+        if e := err { fail e }
         return
     }
     Panic("net.Conn: a boxed operation on a handle")
 }
 
 SockConnSetBuffers(c: &Conn, recv: int, send: int): Error!void {
-    if c.stream_foreign {
-        fail Unsupported
-    }
+    if c.stream_foreign { fail Unsupported }
     if recv != 0 {
         _ = try Check(rt.SockOption(rt.NativeIo(), c.sock, core.IoSockRecvBuffer, i64(recv), 0))
     }

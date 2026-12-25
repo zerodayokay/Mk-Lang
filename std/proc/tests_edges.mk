@@ -19,13 +19,9 @@ import std.time
 // ignoring case.
 SpFoldPrefix(b: []u8, s: str): bool {
     sb := s.AsBytes()
-    if sb.Len() > b.Len() {
-        return false
-    }
+    if sb.Len() > b.Len() { return false }
     for i in 0..sb.Len() {
-        if Fold(b[i]) != Fold(sb[i]) {
-            return false
-        }
+        if Fold(b[i]) != Fold(sb[i]) { return false }
     }
     return true
 }
@@ -34,9 +30,7 @@ SpFoldPrefix(b: []u8, s: str): bool {
 SpLastSep(b: []u8, i: int): int {
     var k := i
     for k >= 0 {
-        if b[k] == 47 || (SpWin() && b[k] == 92) {
-            return k
-        }
+        if b[k] == 47 || (SpWin() && b[k] == 92) { return k }
         k -= 1
     }
     return -1
@@ -103,9 +97,7 @@ test "Linux: 200 Reads waiting on proc.Pipe ends at once start no thread for the
     // false: a pool end, each waiting Read a wait job with a thread of its
     // own), which the 72-waiter block below cannot see on Linux, since
     // wait jobs keep the pool free there too.
-    if SpWin() || Target.os == core.Os.Macos {
-        return
-    }
+    if SpWin() || Target.os == core.Os.Macos { return }
     io := sys.io
     before := SpThreads(sys)
     Assert(before > 0)
@@ -168,9 +160,7 @@ test "72 Reads waiting on proc.Pipe ends at once, more than the blocking pool's 
 test "a Linux child given Stdio.Pipe opens its stdin and stdout again by name (/dev/stdin, /dev/stdout), as an os/exec child does" (sys: &System) {
     // The child's end is a pipe, which open(2)
     // of /dev/stdin takes (a Unix socket's end was ENXIO).
-    if SpWin() {
-        return
-    }
+    if SpWin() { return }
     io := sys.io
     var a: [3]str = ["/bin/sh", "-c", "cat /dev/stdin > /dev/stdout"]
     var c := DefaultCommand
@@ -214,9 +204,7 @@ test "a detached Linux child that ends is reaped with no later Spawn or Detach, 
     }
     // The runtime's reaper thread reaps it; the
     // runtime once reaped only at the next Spawn or Detach.
-    if SpWin() {
-        return
-    }
+    if SpWin() { return }
     io := sys.io
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "0", "0", "0"]
     var c := DefaultCommand
@@ -410,9 +398,7 @@ test "a descriptor a Linux process holds without close-on-exec does not reach th
     }
     // Linux only, as its title says: the child counts its descriptors in
     // /proc/self/fd, which macOS does not have.
-    if SpWin() || Target.os == core.Os.Macos {
-        return
-    }
+    if SpWin() || Target.os == core.Os.Macos { return }
     var f: [3]str = [sys.args[0], sys.args[1], "fds"]
     var c := DefaultCommand
     c.args = &f
@@ -530,14 +516,10 @@ SpWriteAllOf(io: Io, w: &PipeWriter, data: []u8, bad: &raw.Atomic[u32]) {
 
 // SpTwoRuns: b is n bytes of one of A and B, then n of the other.
 SpTwoRuns(b: []u8, n: int): bool {
-    if b.Len() != 2 * n || (b[0] != 65 && b[0] != 66) {
-        return false
-    }
+    if b.Len() != 2 * n || (b[0] != 65 && b[0] != 66) { return false }
     second: u8 = if b[0] == 65 { 66 } else { 65 }
     for i in 0..n {
-        if b[i] != b[0] || b[n + i] != second {
-            return false
-        }
+        if b[i] != b[0] || b[n + i] != second { return false }
     }
     return true
 }
@@ -603,13 +585,9 @@ SpReadUntil(io: Io, r: &PipeReader, buf: mut []u8, want: str, ms: i64): bool {
         s.CancelAfter(time.Millis(ms))
         for k < buf.Len() {
             n := r.Read(io, mut buf[k..]) else return false
-            if n == 0 {
-                return false
-            }
+            if n == 0 { return false }
             k += n
-            if SpHas(buf[0..k], want) {
-                return true
-            }
+            if SpHas(buf[0..k], want) { return true }
         }
     }
     return false
@@ -861,9 +839,7 @@ test "with the blocking pool's 64 threads held by pool calls, Pty.Close returns 
 }
 
 test "Windows' PATH search of a name holds its sub-arena's first chunk, not a 96 KiB candidate buffer, and still finds the program" (sys: &System) {
-    if !SpWin() {
-        return
-    }
+    if !SpWin() { return }
     var x := sys.arena.Sub().Must()
     p := FindWindows(&x, sys.io, "cmd").Must()
     b := p.AsBytes()
@@ -884,9 +860,7 @@ test "Windows' PATH search of a name holds its sub-arena's first chunk, not a 96
 // default of 64 KiB, which can be changed; on macOS it grows from 16 KiB),
 // so the block asserts nothing there.
 test "proc.Pipe holds a 32 KiB WriteAll with no reader waiting on Windows, and the reader then gets every byte" (sys: &System) {
-    if !SpWin() {
-        return
-    }
+    if !SpWin() { return }
     io := sys.io
     (r, w) := Pipe(io).Must()
     var data: [32768]u8 = [0; 32768]
@@ -908,9 +882,7 @@ test "proc.Pipe holds a 32 KiB WriteAll with no reader waiting on Windows, and t
     var n := 0
     for {
         k := r.Read(io, mut got[n..]).Must()
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
     }
     r.Close()

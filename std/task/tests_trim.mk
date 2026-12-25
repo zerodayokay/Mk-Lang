@@ -75,9 +75,7 @@ test "RT14-Trim-Quiet waits for slots between the free and cold stacks" {
 TrimSettled(sys: &System, keep: int, attempts: int): bool {
     for _ in 0..attempts {
         (free, cold, ..) := rt.SlotCounts(rt.ClassDefault)
-        if TrimReady(free, cold, keep) {
-            return true
-        }
+        if TrimReady(free, cold, keep) { return true }
         sys.io.Sleep(core.DurationOf(10_000_000)) else return false
     }
     return false
@@ -235,9 +233,7 @@ RaceSettled(sys: &System, least: int): bool {
         if rt.DevBuild() {
             Assert(made == least)
         }
-        if free <= rt.TrimKeep && made >= least && free + cold == made {
-            return true
-        }
+        if free <= rt.TrimKeep && made >= least && free + cold == made { return true }
         sys.io.Sleep(core.DurationOf(10_000_000)) else return false
     }
     return false

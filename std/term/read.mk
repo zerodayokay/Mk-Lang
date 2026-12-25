@@ -89,9 +89,7 @@ Term.Next(mut self, a: &Arena, io: Io, secret: bool): Error!Event from a {
                 return Event.Resize(cols, rows)
             }
         }
-        if e := try self.Decode(a, secret, false) {
-            return e
-        }
+        if e := try self.Decode(a, secret, false) { return e }
         // More input is needed. Bytes held that could begin a sequence
         // wait for the rest until EscapeWait after they came, counted
         // across calls, so a caller's shorter deadlines cannot hold an
@@ -108,9 +106,7 @@ Term.Next(mut self, a: &Arena, io: Io, secret: bool): Error!Event from a {
             left = EscapeWait - (now - self.held_at)
         }
         if bounded && left <= 0 || !(try self.Fill(io, bounded, left)) {
-            if e := try self.Decode(a, secret, true) {
-                return e
-            }
+            if e := try self.Decode(a, secret, true) { return e }
         }
     }
 }
@@ -124,29 +120,19 @@ Term.Decode(mut self, a: &Arena, secret: bool, final: bool): OutOfMemory!?Event 
     var fin := final
     for {
         if self.pasting {
-            if e := try self.PasteStep(a, secret) {
-                return some(e)
-            }
-            if self.pasting {
-                return none
-            }
+            if e := try self.PasteStep(a, secret) { return some(e) }
+            if self.pasting { return none }
             continue
         }
-        if self.head >= self.tail {
-            return none
-        }
+        if self.head >= self.tail { return none }
         p := Step(self.in_buf[self.head..self.tail], fin, self.skip)
         was := self.skip
         self.skip = SkipOf(p.kind)
-        if p.n == 0 && self.skip == was {
-            return none
-        }
+        if p.n == 0 && self.skip == was { return none }
         if p.n > 0 {
             fin = false
         }
-        if e := self.Take(a, p) {
-            return some(e)
-        }
+        if e := self.Take(a, p) { return some(e) }
     }
 }
 
@@ -176,15 +162,9 @@ Term.Take(mut self, a: &Arena, p: Parsed): ?Event from a {
         self.pasting = true
         return none
     }
-    if p.kind == PKey {
-        return some(Event.Key(key: p.key, ch: p.ch, mods: p.mods))
-    }
-    if p.kind == PMouse {
-        return some(Event.Mouse(button: p.a, row: p.b, col: p.c, mods: p.mods))
-    }
-    if p.kind == PFocus {
-        return some(Event.Focus(on: p.a != 0))
-    }
+    if p.kind == PKey { return some(Event.Key(key: p.key, ch: p.ch, mods: p.mods)) }
+    if p.kind == PMouse { return some(Event.Mouse(button: p.a, row: p.b, col: p.c, mods: p.mods)) }
+    if p.kind == PFocus { return some(Event.Focus(on: p.a != 0)) }
     return none
 }
 
@@ -209,9 +189,7 @@ Term.PasteStep(mut self, a: &Arena, secret: bool): OutOfMemory!?Event from a {
         return some(e)
     }
     self.scan = if held > end.Len() - 1 { held - (end.Len() - 1) } else { 0 }
-    if self.head > 0 || InBytes - self.tail >= Room {
-        return none
-    }
+    if self.head > 0 || InBytes - self.tail >= Room { return none }
     // Full (less than Room left, which a Windows read needs): keep what
     // could be the start of the marker, and a UTF-8 sequence cut short.
     b := self.in_buf[self.head..self.tail]
@@ -253,9 +231,7 @@ Find(b: []u8, n: []u8): ?int {
 FindFrom(b: []u8, from: int, n: []u8): ?int {
     var i := from
     for i + n.Len() <= b.Len() {
-        if b[i] == n[0] && Same(b[i..i + n.Len()], n) {
-            return some(i)
-        }
+        if b[i] == n[0] && Same(b[i..i + n.Len()], n) { return some(i) }
         i += 1
     }
     return none
@@ -264,9 +240,7 @@ FindFrom(b: []u8, from: int, n: []u8): ?int {
 // Compact moves the bytes held to the buffer's start and zeroes the bytes
 // they leave behind.
 Term.Compact(mut self) {
-    if self.head == 0 {
-        return
-    }
+    if self.head == 0 { return }
     n := self.tail - self.head
     for i in 0..n {
         self.in_buf[i] = self.in_buf[self.head + i]
@@ -370,9 +344,7 @@ Term.Fill(mut self, io: Io, bounded: bool, left: i64): Error!bool {
         // The caller's cancel or deadline, or this wait's own bound: std's
         // one check (core.SyncCancel) tells them apart.
         core.SyncCancel(io) else fail Canceled
-        if expired {
-            return false
-        }
+        if expired { return false }
         if !native {
             // The Sim ended the wait with nothing to come: no signal task
             // runs for its terminal, so no wake of this scope's own is
@@ -389,16 +361,12 @@ Term.Fill(mut self, io: Io, bounded: bool, left: i64): Error!bool {
         try self.ReadRecords(io)
     } else {
         n := try Check(rt.TermRead(io, self.input, mut self.in_buf[self.tail..]))
-        if n < 0 || n > i64(InBytes - self.tail) {
-            fail Device(code: 0)
-        }
+        if n < 0 || n > i64(InBytes - self.tail) { fail Device(code: 0) }
         if n == 0 {
             // Ready with nothing to read, again and again: the terminal hung
             // up (a read of it is the end).
             self.empties += 1
-            if self.empties >= 3 {
-                fail Device(code: 5)
-            }
+            if self.empties >= 3 { fail Device(code: 5) }
         } else {
             self.empties = 0
         }
@@ -436,9 +404,7 @@ Term.Between(mut self, io: Io, sized: mut bool): core.IoResult {
         var old: [64]u8 = [0; 64]
         var empty: [0]u8 = []
         r := rt.TermMode(io, self.input, self.out, core.IoTermRaw, &empty, mut old)
-        if r.err != core.SysErr.None {
-            return r
-        }
+        if r.err != core.SysErr.None { return r }
     }
     if self.cols > 0 {
         (cols, rows) := self.Size(io) else {
@@ -459,9 +425,7 @@ var FillPause: raw.Atomic[i64] = raw.Atomic[i64].New(0)
 // Paused sleeps FillPause's milliseconds once, if set; a signal task's
 // cancel ends the sleep.
 Paused(io: Io) {
-    if FillPause.Load() == 0 {
-        return
-    }
+    if FillPause.Load() == 0 { return }
     ms := FillPause.Swap(0)
     io.Sleep(core.DurationOf(ms * 1_000_000)) else {}
 }
@@ -511,9 +475,7 @@ Term.ReadRecords(mut self, io: Io): Error!void {
     for {
         room := RecordsFor(InBytes - self.tail, self.high)
         count := if room < Records { room } else { Records }
-        if count == 0 {
-            return
-        }
+        if count == 0 { return }
         n := try Check(rt.TermRead(io, self.input, mut recs[0..count * RecordBytes]))
         if n < 0 || n > i64(count * RecordBytes) || n % i64(RecordBytes) != 0 {
             kernel.Wipe(mut recs)
@@ -524,9 +486,7 @@ Term.ReadRecords(mut self, io: Io): Error!void {
             self.Record(recs[k * RecordBytes..(k + 1) * RecordBytes])
         }
         kernel.Wipe(mut recs[0..got * RecordBytes])
-        if got < count {
-            return
-        }
+        if got < count { return }
     }
 }
 
@@ -558,9 +518,7 @@ Term.Record(mut self, r: []u8) {
         self.resized = true
         return
     }
-    if kind != 1 {
-        return
-    }
+    if kind != 1 { return }
     down := U16At(r, 4) != 0 || U16At(r, 6) != 0
     unit := u32(U16At(r, 14))
     vk := U16At(r, 10)
@@ -569,9 +527,7 @@ Term.Record(mut self, r: []u8) {
         self.Unit(0)
         return
     }
-    if unit == 0 || !down && vk != 0x12 {
-        return
-    }
+    if unit == 0 || !down && vk != 0x12 { return }
     self.Unit(unit)
 }
 
@@ -776,9 +732,7 @@ Back(b: []u8): int {
     var k := b.Len()
     for k > 0 {
         k -= 1
-        if b[k] & 0xC0 != 0x80 {
-            return k
-        }
+        if b[k] & 0xC0 != 0x80 { return k }
     }
     return 0
 }
@@ -807,9 +761,7 @@ Append(line: mut []u8, n: int, c: char): int {
         b[3] = Trunc[u8](0x80 | (u & 0x3F))
         k = 4
     }
-    if n + k > line.Len() {
-        return n
-    }
+    if n + k > line.Len() { return n }
     for i in 0..k {
         line[n + i] = b[i]
     }
@@ -819,9 +771,7 @@ Append(line: mut []u8, n: int, c: char): int {
 // Same is whether a and b, of one length, hold the same bytes.
 Same(a: []u8, b: []u8): bool {
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }

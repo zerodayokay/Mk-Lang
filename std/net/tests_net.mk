@@ -29,9 +29,7 @@ TnAddr(b: mut [32]u8, port: int): str from b {
         d[n] = Trunc[u8](48 + x % 10)
         n += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..n {
         b[pre.Len() + i] = d[n - 1 - i]
@@ -78,9 +76,7 @@ TnEcho(l: &Listener, io: Io, done: mut int) {
             c.Close()
             return
         }
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         c.WriteAll(io, buf[0..n]) else {
             *done = -3
             c.Close()
@@ -358,9 +354,7 @@ TnAcceptCancel(l: &Listener, io: Io, got: mut int, started: &raw.Atomic[u32]) {
 TnAwaitPending(io: Io, s: &Scope): bool {
     t0 := TuNow()
     for task.OpsInPoller(s) == 0 {
-        if TuNow() - t0 >= 10_000_000_000 {
-            return false
-        }
+        if TuNow() - t0 >= 10_000_000_000 { return false }
         io.NoCancel().Yield() else {
         }
     }
@@ -506,9 +500,7 @@ TnFlightRead(port: int, io: Io, n: int, got: mut int, started: &raw.Atomic[u32])
             c.Close()
             return
         }
-        if m == 0 {
-            break
-        }
+        if m == 0 { break }
         k += m
     }
     c.Close()
@@ -583,9 +575,7 @@ test "IPv6 loopback listens on port 0, dials and echoes" (sys: &System) {
         var got := 0
         for got < 7 {
             n := c.Read(io, mut back[got..]) else break
-            if n == 0 {
-                break
-            }
+            if n == 0 { break }
             got += n
         }
         Assert(got == 7 && back[0] == 0x6F && back[6] == 0x36)
@@ -762,9 +752,11 @@ test "Listener.Addr reports bound IPv4 and IPv6 loopback addresses and Stream.Se
     }
     defer s.Close()
 
-    try c.SetBuffers(32768, 32768)
-    try c.SetBuffers(0, 16384)
-    try s.SetBuffers(16384, 0)
+    try {
+        c.SetBuffers(32768, 32768)
+        c.SetBuffers(0, 16384)
+        s.SetBuffers(16384, 0)
+    }
     var bad := false
     c.SetBuffers(-1, 1024) else err {
         match err {

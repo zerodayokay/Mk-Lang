@@ -160,24 +160,18 @@ TrapEntry(): *u8
 TrapResume(p: *u8): bool {
     // First, so a build with no trapped call folds this to false.
     entry := raw.Addr(TrapEntry())
-    if entry == 0 {
-        return false
-    }
+    if entry == 0 { return false }
     // Edge: FaultHook stored the image bounds before it installed this
     // handler.
     lo := Trunc[uint](Faults.image_lo.Load())
     hi := Trunc[uint](Faults.image_hi.Load())
-    if hi -% lo < 12 {
-        return false
-    }
+    if hi -% lo < 12 { return false }
     unsafe "p is the EXCEPTION_POINTERS the system passed; every byte read lies inside the image" {
         ctx := raw.Read(raw.PtrCast[u8, *u8](raw.Offset(p, 8)))
         pc := raw.Read(raw.PtrCast[u8, uint](raw.Offset(ctx, ContextRip)))
         // pc - 7 to pc + 4 inside the image, in one compare (a pc below
         // lo + 7 wraps to a large distance).
-        if pc -% 7 -% lo >= hi -% lo -% 11 {
-            return false
-        }
+        if pc -% 7 -% lo >= hi -% lo -% 11 { return false }
         if raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.FromAddr[u8](pc))) != 0x40B9_0F67 ||
             raw.Read(raw.FromAddr[u8](pc +% 4)) != TrapCall ||
             raw.ReadUnaligned(raw.PtrCast[
@@ -206,9 +200,7 @@ TrapResume(p: *u8): bool {
                 found = true
             }
         }
-        if !found {
-            return false
-        }
+        if !found { return false }
         raw.Write(raw.PtrCast[u8, uint](raw.Offset(ctx, ContextR10)), callee)
         raw.Write(raw.PtrCast[u8, uint](raw.Offset(ctx, ContextR11)), pc +% 1)
         raw.Write(raw.PtrCast[u8, uint](raw.Offset(ctx, ContextRip)), entry)
@@ -219,9 +211,7 @@ TrapResume(p: *u8): bool {
 // ExternTop is the installed in-extern test of sp, 0 before one is.
 ExternTop(sp: uint): uint {
     // Edge: ExternFaultHook's Store of 1, after the filter's bytes.
-    if Faults.extern_set.Load() != 1 {
-        return 0
-    }
+    if Faults.extern_set.Load() != 1 { return 0 }
     unsafe "the filter word holds a fn value ExternFaultHook wrote" {
         f := raw.Read(raw.PtrCast[raw.Atomic[u64], fn(uint): uint](raw.Of(&Faults.in_extern)))
         return f(sp)
@@ -236,9 +226,7 @@ ExternTop(sp: uint): uint {
 export ImageBounds(sp: *u8): (lo: uint, hi: uint) {
     unsafe "kernel32; the image's own PE headers" {
         base := GetModuleHandleW(raw.Null[u16]())
-        if base == 0 {
-            return (lo: 0, hi: 0)
-        }
+        if base == 0 { return (lo: 0, hi: 0) }
         b := raw.FromAddr[u8](base)
         nt := u32(raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(b, 0x3C))))
         size := raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(b, int(nt) + 0x50)))
@@ -309,19 +297,13 @@ MkVectoredHandler(p: *u8): i32 {
     (code, pc, sp, addr) := Words(p)
     // A trapped call resumes into its callee before any filter or
     // FaultOwner sees it, as the call never reached them (TrapResume).
-    if code == ExceptionIllegalInstruction && TrapResume(p) {
-        return ExceptionContinueExecution
-    }
+    if code == ExceptionIllegalInstruction && TrapResume(p) { return ExceptionContinueExecution }
     if code == ExceptionStackOverflow {
         // A library passes on an overflow that is not Mk's (lib.mk).
-        if LibPassOverflow(pc, sp, ExternTop(sp)) {
-            return ContinueSearch
-        }
+        if LibPassOverflow(pc, sp, ExternTop(sp)) { return ContinueSearch }
         // runtime.AddFaultFilter's filters run first (filter.mk), here in
         // the task's guarantee area.
-        if Filter(p, 1, sp, pc) {
-            return ExceptionContinueExecution
-        }
+        if Filter(p, 1, sp, pc) { return ExceptionContinueExecution }
         // An overflow in the image is reported at the pc FaultOwner gives,
         // as an access fault is: inside a memory function or a stack probe
         // Mk code called (rows with no site), at that Mk caller; in C code
@@ -349,17 +331,13 @@ MkVectoredHandler(p: *u8): i32 {
         // reported as a fault in a code region, exit 101, as on Linux
         // (std.rt's OnFault, kind 4).
         if InCodeRegion(pc) {
-            if Filter(p, kind, addr, pc) {
-                return ExceptionContinueExecution
-            }
+            if Filter(p, kind, addr, pc) { return ExceptionContinueExecution }
             Report(FaultInfo(kind: 4, addr, pc, sp))
         }
         if InImage(pc) {
             at := FaultOwner(p, top)
             if at != 0 {
-                if Filter(p, kind, addr, pc) {
-                    return ExceptionContinueExecution
-                }
+                if Filter(p, kind, addr, pc) { return ExceptionContinueExecution }
                 Report(FaultInfo(kind, addr, pc: at, sp))
             }
         }
@@ -437,9 +415,7 @@ FaultOwner(p: *u8, top: uint): uint {
             at := raw.Read(rip)
             s := raw.Read(rsp)
             // With top 0 this is never true: no stack pointer is 2^64 - 32.
-            if s == top -% 32 {
-                return at
-            }
+            if s == top -% 32 { return at }
             var base: uint = 0
             e := RtlLookupFunctionEntry(at, raw.OfMut(mut base), raw.Null[u8]())
             start := if raw.IsNull(e) { at } else { base +% uint(raw.Read(raw.PtrCast[
@@ -460,9 +436,7 @@ FaultOwner(p: *u8, top: uint): uint {
             }
             // The unwind reads the stack from s: only inside the thread's
             // stack (one compare: s below lo wraps to a large distance).
-            if s -% lo >= room {
-                return 0
-            }
+            if s -% lo >= room { return 0 }
             if raw.IsNull(e) {
                 near = i == 0 && !pass
                 raw.Write(rip, raw.Read(raw.FromAddr[uint](raw.Read(rsp))))
@@ -476,9 +450,7 @@ FaultOwner(p: *u8, top: uint): uint {
                     u8,
                 ](raw.OfMut(mut data)),
                     raw.OfMut(mut frame), raw.Null[u8]())
-                if !raw.IsNull(h) {
-                    return 0
-                }
+                if !raw.IsNull(h) { return 0 }
             }
         }
         return 0
@@ -557,18 +529,12 @@ export FaultOwnerHook(f: fn(uint): bool) {
 // handler: loads, the hook's compares and ThreadMade's scan, no lock, no
 // allocation.
 MkStack(sp: uint, top: uint): bool {
-    if top != 0 {
-        return true
-    }
+    if top != 0 { return true }
     // Edge: FaultOwnerHook's Store of 1, after the hook's bytes.
-    if Faults.own_set.Load() != 1 {
-        return true
-    }
+    if Faults.own_set.Load() != 1 { return true }
     unsafe "the hook word holds the fn FaultOwnerHook wrote before its set word" {
         f := raw.Read(raw.PtrCast[raw.Atomic[u64], fn(uint): bool](raw.Of(&Faults.own)))
-        if f(sp) {
-            return true
-        }
+        if f(sp) { return true }
     }
     return ThreadMade()
 }

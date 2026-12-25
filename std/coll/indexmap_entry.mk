@@ -43,9 +43,7 @@ export IndexMapEntry[K, V].Found(&self): bool {
 
 /// The value, writable in place, or none on a miss. O(1), no allocation.
 export IndexMapEntry[K, V].Value(mut self): ?mut V from self {
-    if self.at < 0 {
-        return none
-    }
+    if self.at < 0 { return none }
     return some(SlotMut(IxValAt(self.map.t.slots, self.at), 0))
 }
 
@@ -67,9 +65,7 @@ export IndexMapEntry[K, V].Insert(
     }
     IxNoLinear[K, V]("IndexMapEntry.Insert of a linear key or value")
     slot := IxRoom(mut self.map.t, self.map.alloc, false, self.hash, self.free)
-    if slot < 0 {
-        fail OutOfMemory
-    }
+    if slot < 0 { fail OutOfMemory }
     self.at = IxPush(mut self.map.t, self.hash, slot, k, v)
     return SlotMut(IxValAt(self.map.t.slots, self.at), 0)
 }
@@ -89,9 +85,7 @@ export HeapIndexMapEntry[K, V].Found(&self): bool {
 
 /// The value, writable in place, or none on a miss. O(1), no allocation.
 export HeapIndexMapEntry[K, V].Value(mut self): ?mut V from self {
-    if self.at < 0 {
-        return none
-    }
+    if self.at < 0 { return none }
     return some(SlotMut(IxValAt(self.map.t.slots, self.at), 0))
 }
 
@@ -113,9 +107,7 @@ export HeapIndexMapEntry[K, V].Insert(
         raw.Fail(8, "HeapIndexMapEntry.Insert of another key")
     }
     slot := self.map.Room(a, self.hash, self.free, "HeapIndexMapEntry.Insert")
-    if slot < 0 {
-        fail OutOfMemory
-    }
+    if slot < 0 { fail OutOfMemory }
     self.at = IxPush(mut self.map.t, self.hash, slot, k, v)
     return SlotMut(IxValAt(self.map.t.slots, self.at), 0)
 }

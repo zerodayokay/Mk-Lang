@@ -108,9 +108,7 @@ export Db.BackupTo(
     path: str,
     opts: &BackupOptions,
 ): Error|fs.Error!void {
-    if opts.step_pages < 1 || opts.max_restarts < 0 {
-        fail Misuse
-    }
+    if opts.step_pages < 1 || opts.max_restarts < 0 { fail Misuse }
     try MustBeFree(a, io, path)
     var no_buffer: [0]u8 = []
     stage := try fs.StageAtomic(a, io, path, mut no_buffer)
@@ -124,9 +122,7 @@ export Db.BackupTo(
         try copy.Exec(io, "PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF")
         pages = try self.CopyPages(io, &copy, opts)
     }
-    if !(try HoldsPages(io, stage.TempPath(), pages)) {
-        fail fs.Unsupported
-    }
+    if !(try HoldsPages(io, stage.TempPath(), pages)) { fail fs.Unsupported }
     try MustBeFree(a, io, path)
     match stage.Commit() {
         .Published {}
@@ -236,15 +232,11 @@ Db.CopyPages(&self, io: Io, copy: &Db, opts: &BackupOptions): Error!i32 {
             // SQLite writes one page for a source that has none.
             return if res.copied > 0 { res.copied } else { 1 }
         }
-        if res.rc != sqlite3.SqliteOk {
-            fail Fail(res.rc)
-        }
+        if res.rc != sqlite3.SqliteOk { fail Fail(res.rc) }
         // A step that did not get further began at the first page again.
         if res.copied <= copied {
             restarts += 1
-            if restarts > opts.max_restarts {
-                fail Busy
-            }
+            if restarts > opts.max_restarts { fail Busy }
         }
         copied = res.copied
         // The lock is free: a task that waits for it goes first.

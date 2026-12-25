@@ -85,9 +85,7 @@ SimServeEchoTask(l: &net.MuxListener, io: Io, failed: &raw.Atomic[u32], done: &r
                 match rn {
                     none { break }
                     some(v) {
-                        if v == 0 {
-                            break
-                        }
+                        if v == 0 { break }
                         total += v
                     }
                 }
@@ -174,9 +172,7 @@ SimClientEchoRun(
                         break
                     }
                     some(v) {
-                        if v == 0 {
-                            break
-                        }
+                        if v == 0 { break }
                         total += v
                     }
                 }

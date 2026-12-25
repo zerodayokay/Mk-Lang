@@ -74,12 +74,8 @@ export Date.Time(self): Time {
         y = -YearLimit
     }
     days := SatAdd(DaysFromCivil(y, m, 1), dd)
-    if days > DayLimit {
-        return Time(nanos: MaxNanos)
-    }
-    if days < -DayLimit {
-        return Time(nanos: MinNanos)
-    }
+    if days > DayLimit { return Time(nanos: MaxNanos) }
+    if days < -DayLimit { return Time(nanos: MinNanos) }
     secs := days * SecondsPerDay + FloorMod(
         hr,
         24,
@@ -152,19 +148,11 @@ export FromDate(
         fail OutOfRange
     }
     local := date.Days() * SecondsPerDay + Cast[i64](hour * 3600 + minute * 60 + second)
-    if local < LocalLow || local > LocalHigh {
-        fail OutOfRange
-    }
+    if local < LocalLow || local > LocalHigh { fail OutOfRange }
     u := try z.Resolve(local)
-    if u > 9_223_372_036 || u < -9_223_372_037 {
-        fail OutOfRange
-    }
+    if u > 9_223_372_036 || u < -9_223_372_037 { fail OutOfRange }
     t := SecondsNanos(u, Cast[i64](nanos))
-    if t == MaxNanos && (u != 9_223_372_036 || nanos != 854_775_807) {
-        fail OutOfRange
-    }
-    if t == MinNanos && (u != -9_223_372_037 || nanos != 145_224_192) {
-        fail OutOfRange
-    }
+    if t == MaxNanos && (u != 9_223_372_036 || nanos != 854_775_807) { fail OutOfRange }
+    if t == MinNanos && (u != -9_223_372_037 || nanos != 145_224_192) { fail OutOfRange }
     return Time(nanos: t)
 }

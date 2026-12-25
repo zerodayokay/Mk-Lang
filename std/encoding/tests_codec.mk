@@ -20,23 +20,13 @@ TxToyDecode(b: []u8, i: int, last: bool, s: u8): (n: int, c: u32, c2: u32, state
         return (n: 1, c: u32(if up { x - 32 } else { x }), c2: NoScalar, state: s)
     }
     if x == 0x81 {
-        if b.Len() - i < 2 {
-            return (n: 0, c: 0, c2: NoScalar, state: s)
-        }
+        if b.Len() - i < 2 { return (n: 0, c: 0, c2: NoScalar, state: s) }
         return (n: 2, c: 0x400 + u32(b[i + 1]), c2: NoScalar, state: s)
     }
-    if x == 0x82 {
-        return (n: 1, c: NoScalar, c2: NoScalar, state: 1 - s)
-    }
-    if x == 0x83 {
-        return (n: 1, c: u32(b'x'), c2: u32(b'y'), state: s)
-    }
-    if x == 0x84 {
-        return (n: 1, c: 0xD800, c2: NoScalar, state: s)
-    }
-    if x == 0x85 {
-        return (n: 0, c: 0, c2: NoScalar, state: s)
-    }
+    if x == 0x82 { return (n: 1, c: NoScalar, c2: NoScalar, state: 1 - s) }
+    if x == 0x83 { return (n: 1, c: u32(b'x'), c2: u32(b'y'), state: s) }
+    if x == 0x84 { return (n: 1, c: 0xD800, c2: NoScalar, state: s) }
+    if x == 0x85 { return (n: 0, c: 0, c2: NoScalar, state: s) }
     return (n: 100, c: u32(b'z'), c2: NoScalar, state: s)
 }
 
@@ -59,9 +49,7 @@ TxToyEncode(c: u32, s: u8, out: mut []u8): (n: int, state: u8) {
         out[1] = Trunc[u8](c - 0x400)
         return (n: 2, state: 1)
     }
-    if c == 0x1F600 {
-        return (n: 9, state: s)
-    }
+    if c == 0x1F600 { return (n: 9, state: s) }
     return (n: -1, state: s)
 }
 

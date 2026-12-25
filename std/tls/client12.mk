@@ -71,9 +71,7 @@ const Downgrade: [7]u8 = [0x44, 0x4f, 0x57, 0x4e, 0x47, 0x52, 0x44]
 // it does only when Config.min_version is Tls12.
 Offers12(m: &Hello): bool {
     for x in m.suites {
-        if Suite12Of(x).IsSome() {
-            return true
-        }
+        if Suite12Of(x).IsSome() { return true }
     }
     return false
 }
@@ -105,18 +103,14 @@ WriteHello12Exts(w: mut Out) {
 // Is12 reports whether the ServerHello sh chose TLS 1.2: legacy_version
 // 0x0303 and no supported_versions (RFC 8446 4.2.1).
 Is12(sh: &ServerHello): Protocol!bool {
-    if sh.version != WireTls12 {
-        return false
-    }
+    if sh.version != WireTls12 { return false }
     return (try FindExt(sh.exts, ExtSupportedVersions)).IsNone()
 }
 
 // HasU8 reports whether list holds v.
 HasU8(list: []u8, v: u8): bool {
     for x in list {
-        if x == v {
-            return true
-        }
+        if x == v { return true }
     }
     return false
 }
@@ -194,9 +188,7 @@ ChosenAlpn12(alert: mut u8, data: []u8, m: &Hello): Protocol![]u8 from data {
         try Bad(alert, AlertIllegalParameter)
     }
     for o in m.alpn {
-        if crypto.Equal(o.AsBytes(), p) {
-            return p
-        }
+        if crypto.Equal(o.AsBytes(), p) { return p }
     }
     try Bad(alert, AlertIllegalParameter)
     fail Protocol
@@ -345,9 +337,7 @@ Hs.Next12(mut self, rd: mut ReadHalf, conn: &net.Conn, io: Io): Error!(ty: u8, n
             if len > max {
                 try Bad(mut self.alert, AlertDecodeError)
             }
-            if self.have >= 4 + len {
-                return (ty: self.buf[0], n: 4 + len)
-            }
+            if self.have >= 4 + len { return (ty: self.buf[0], n: 4 + len) }
         }
         n := try rd.Record(conn, io, mut self.alert)
         at := rd.start
@@ -364,9 +354,7 @@ Hs.Next12(mut self, rd: mut ReadHalf, conn: &net.Conn, io: Io): Error!(ty: u8, n
             (mut rd.plain[0..n]).CopyFrom(rd.buf[at + 5..at + 5 + n])
         }
         rd.Consume(5 + n)
-        if ty == TypeAlert {
-            fail Alert(code: try AlertOf(rd.plain[0..k], mut self.alert))
-        }
+        if ty == TypeAlert { fail Alert(code: try AlertOf(rd.plain[0..k], mut self.alert)) }
         if k == 0 {
             try Bad(mut self.alert, AlertUnexpectedMessage)
         }

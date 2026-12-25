@@ -273,9 +273,11 @@ test "RFC 9114 4.1: 1xx responses before the final are consumed; FIN after a 1xx
     defer fb.Free(sys.heap.Alloc())
     try sex.RequestHead(sys.io, mut fb)
     var link_h: [1]Kv = [Kv(n: "link", v: "</a.css>; rel=preload")]
-    try sex.Respond(sys.io, 103, &link_h, false)
-    try sex.Respond(sys.io, 100, &empty, false)
-    try sex.Respond(sys.io, 200, &empty, true)
+    try {
+        sex.Respond(sys.io, 103, &link_h, false)
+        sex.Respond(sys.io, 100, &empty, false)
+        sex.Respond(sys.io, 200, &empty, true)
+    }
 
     h := try cex.Head(sys.arena, sys.io)
     Assert(h.status == 200 && h.headers.Len() == 0)

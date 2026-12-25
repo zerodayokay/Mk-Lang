@@ -38,16 +38,10 @@ BuildCaseFast(upper: bool): [1920]i32 {
     tab := &CaseTable
     for k in 0..tab.Len() {
         r := tab[k]
-        if r.lo >= 0x800 {
-            break
-        }
-        if r.hi < 0x80 {
-            continue
-        }
+        if r.lo >= 0x800 { break }
+        if r.hi < 0x80 { continue }
         delta := if upper { r.up } else { r.low }
-        if delta == 0 {
-            continue
-        }
+        if delta == 0 { continue }
         start := if r.lo < 0x80 { u32(0x80) } else { r.lo }
         end := if r.hi >= 0x800 { u32(0x7FF) } else { r.hi }
         var v := start
@@ -91,9 +85,7 @@ export str.ToUpper(self, a: &Arena): OutOfMemory!str from a {
 CaseMapped[const upper: bool](s: str, a: &Arena): OutOfMemory!str from a {
     b := s.AsBytes()
     n := b.Len()
-    if n == 0 {
-        return ""
-    }
+    if n == 0 { return "" }
     var t := Text.New(a)
     try t.Reserve(n)
     fast := if upper { &CaseFastUp } else { &CaseFastLow }

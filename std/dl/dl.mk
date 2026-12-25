@@ -82,12 +82,8 @@ export Open(io: Io, name: str, search: Search): Error!Library {
         .Unsupported { fail Unsupported }
         _ {}
     }
-    if r.os == sys.DlInvalid {
-        fail Invalid
-    }
-    if r.os == sys.DlInitFailed {
-        fail InitFailed
-    }
+    if r.os == sys.DlInvalid { fail Invalid }
+    if r.os == sys.DlInitFailed { fail InitFailed }
     fail Os(code: r.os)
 }
 

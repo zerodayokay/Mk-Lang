@@ -67,18 +67,14 @@ export SemWait(s: &Sem, timeout_ns: i64): bool {
         // return; the Load only seeds the Cas.
         v := s.word.Load()
         if v > 0 {
-            if s.word.Cas(v, v - 1) {
-                return true
-            }
+            if s.word.Cas(v, v - 1) { return true }
             continue
         }
         var ts: [2]i64 = [0; 2]
         var tsp: uint = 0
         if deadline >= 0 {
             left := deadline - Now()
-            if left <= 0 {
-                return false
-            }
+            if left <= 0 { return false }
             ts[0] = left / 1_000_000_000
             ts[1] = left % 1_000_000_000
             tsp = raw.Addr(raw.Data(&ts))
@@ -103,9 +99,7 @@ export SemWait(s: &Sem, timeout_ns: i64): bool {
 // i64's largest value (saturated, never overflowing). Now() is never
 // negative, so MaxI64 - now cannot overflow either.
 Deadline(timeout_ns: i64): i64 {
-    if timeout_ns < 0 {
-        return -1
-    }
+    if timeout_ns < 0 { return -1 }
     now := Now()
     return if timeout_ns > MaxI64 - now { -1 } else { now + timeout_ns }
 }
@@ -113,9 +107,7 @@ Deadline(timeout_ns: i64): i64 {
 // Left is the time from now to deadline (Deadline's answer), at least 0;
 // -1 (forever) stays -1.
 Left(deadline: i64): i64 {
-    if deadline < 0 {
-        return -1
-    }
+    if deadline < 0 { return -1 }
     l := deadline - Now()
     return if l < 0 { 0 } else { l }
 }
@@ -130,30 +122,22 @@ Left(deadline: i64): i64 {
 /// FUTEX_WAKE is made.
 /// O(1) system calls; allocates nothing.
 export SemPost(s: &Sem, n: u32) {
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     for {
         // Edge: none for the Load, which only seeds the Cas.
         v := s.word.Load()
-        if v >= MaxSemCount {
-            break
-        }
+        if v >= MaxSemCount { break }
         var add := n
         if add > MaxSemCount - v {
             add = MaxSemCount - v
         }
         // Edge: the Cas that adds is the count's release, which a waiter's Cas
         // that takes it acquires.
-        if s.word.Cas(v, v + add) {
-            break
-        }
+        if s.word.Cas(v, v + add) { break }
     }
     // The poster's half of the Dekker pair (above SemInit): this Load
     // is ordered after the Cas above, and its edge is from SemWait's Add.
-    if s.sleepers.Load() == 0 {
-        return
-    }
+    if s.sleepers.Load() == 0 { return }
     var wake := n
     if wake > MaxSemCount {
         wake = MaxSemCount

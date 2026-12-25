@@ -18,13 +18,9 @@ import std.core
 /// path is copied into a stack buffer).
 export SyncDir(p: []u8): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !FsCBytes(p, mut c) {
-        return FailWith(core.SysErr.InvalidPath)
-    }
+    if !FsCBytes(p, mut c) { return FailWith(core.SysErr.InvalidPath) }
     o := OpenPath(&c, ORdOnly | ODirectory | OCloExec, 0)
-    if o.err != core.SysErr.None {
-        return o
-    }
+    if o.err != core.SysErr.None { return o }
     fd := Trunc[uint](o.value)
     r := DataSync(fd)
     _ = Close(fd)

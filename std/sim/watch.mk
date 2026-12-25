@@ -32,37 +32,27 @@ struct SimWatch {
 // it does not match.
 WatchRelPath(root: []u8, is_file: bool, recursive: bool, changed: []u8, out: mut []u8): int {
     if is_file {
-        if !BytesEq(root, changed) {
-            return -1
-        }
+        if !BytesEq(root, changed) { return -1 }
         pl := ParentLen(changed)
         var start := pl
         if start < changed.Len() && changed[start] == b'/' {
             start += 1
         }
         n := changed.Len() - start
-        if n > out.Len() {
-            return -1
-        }
+        if n > out.Len() { return -1 }
         for i in 0..n {
             out[i] = changed[start + i]
         }
         return n
     }
-    if BytesEq(root, changed) {
-        return 0
-    }
+    if BytesEq(root, changed) { return 0 }
     var rel_start := 0
     if IsRoot(root) {
         if root[0] == b'/' {
-            if changed.Len() <= 1 || changed[0] != b'/' {
-                return -1
-            }
+            if changed.Len() <= 1 || changed[0] != b'/' { return -1 }
             rel_start = 1
         } else {
-            if changed.Len() == 0 || changed[0] == b'/' || IsRoot(changed) {
-                return -1
-            }
+            if changed.Len() == 0 || changed[0] == b'/' || IsRoot(changed) { return -1 }
             rel_start = 0
         }
     } else {
@@ -77,14 +67,10 @@ WatchRelPath(root: []u8, is_file: bool, recursive: bool, changed: []u8, out: mut
     n := changed.Len() - rel_start
     if !recursive {
         for i in 0..n {
-            if changed[rel_start + i] == b'/' {
-                return -1
-            }
+            if changed[rel_start + i] == b'/' { return -1 }
         }
     }
-    if n > out.Len() {
-        return -1
-    }
+    if n > out.Len() { return -1 }
     for i in 0..n {
         out[i] = changed[rel_start + i]
     }
@@ -94,20 +80,14 @@ WatchRelPath(root: []u8, is_file: bool, recursive: bool, changed: []u8, out: mut
 // WatchEmit delivers a deterministic file-system event for the cleaned path p
 // to every matching live watcher and wakes parked waiters if any matched.
 WatchEmit(w: mut World, kind: u32, p: []u8) {
-    if w.watches.Len() == 0 {
-        return
-    }
+    if w.watches.Len() == 0 { return }
     var rel: [4096]u8 = [0; 4096]
     var woke := false
     for i in 0..w.watches.Len() {
         sw := w.watches.Mut(i)
-        if !sw.alive {
-            continue
-        }
+        if !sw.alive { continue }
         n := WatchRelPath(sw.root.View(), sw.is_file, sw.recursive, p, mut rel)
-        if n < 0 {
-            continue
-        }
+        if n < 0 { continue }
         if sw.events.Len() >= SimWatchMaxEvents {
             last := sw.events.Len() - 1
             sw.events.Mut(last).kind = core.IoWatchOverflow
@@ -131,9 +111,7 @@ WatchEmit(w: mut World, kind: u32, p: []u8) {
 }
 
 WatchFreeSlot(sw: mut SimWatch) {
-    if !sw.alive {
-        return
-    }
+    if !sw.alive { return }
     sw.root.Free()
     for i in 0..sw.events.Len() {
         sw.events.Mut(i).path.Free()
@@ -154,9 +132,7 @@ FreeWatches(w: mut World) {
 // WatchCloseHand closes a foreign HWatch handle; returns true if h was one.
 WatchCloseHand(w: mut World, h: uint): bool {
     i := FindHand(&w, h, HWatch)
-    if i < 0 {
-        return false
-    }
+    if i < 0 { return false }
     wi := w.handles.Get(i).obj
     DropHand(w, i)
     if wi >= 0 && wi < w.watches.Len() {
@@ -170,12 +146,8 @@ CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
     s := str.From(p) else return Fail(core.SysErr.Unsupported)
     var e := NoEntry()
     g := Begin(io, FOpen, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
-    if !DiskWait(io, mut e) {
-        return Dead()
-    }
+    if g.err != core.SysErr.None { return g }
+    if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     var buf: [4096]u8 = [0; 4096]
     pl := CleanPath(s, mut buf)
@@ -231,17 +203,13 @@ CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
 // err Canceled: queue empty (caller waits).
 PopWatchEvent(w: mut World, h: uint, out: mut []u8, words: mut core.IoWords): core.IoResult {
     hi := FindHand(&w, h, HWatch)
-    if hi < 0 {
-        return Fail(core.SysErr.Closed)
-    }
+    if hi < 0 { return Fail(core.SysErr.Closed) }
     wi := w.handles.Get(hi).obj
     if wi < 0 || wi >= w.watches.Len() || !w.watches.Get(wi).alive {
         return Fail(core.SysErr.Closed)
     }
     sw := w.watches.Mut(wi)
-    if sw.events.Len() == 0 {
-        return Fail(core.SysErr.Canceled)
-    }
+    if sw.events.Len() == 0 { return Fail(core.SysErr.Canceled) }
     ev := sw.events.Get(0)
     plen := ev.path.Len()
     if plen > out.Len() {
@@ -261,14 +229,10 @@ PopWatchEvent(w: mut World, h: uint, out: mut []u8, words: mut core.IoWords): co
 
 // CallWatchNext waits deterministically for the next event on watch handle h.
 CallWatchNext(io: Io, h: uint, out: mut []u8, words: mut core.IoWords): core.IoResult {
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     var r := PopWatchEvent(WorldOf(&e), h, out, words)
     for r.err == core.SysErr.Canceled && IsHolder(&WorldOf(&e)) {
         var cut: i64 = -1
@@ -286,17 +250,13 @@ CallWatchNext(io: Io, h: uint, out: mut []u8, words: mut core.IoWords): core.IoR
     }
     for r.err == core.SysErr.Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
         st := MainWait(io, mut e, -1)
-        if !e.ok {
-            return Dead()
-        }
+        if !e.ok { return Dead() }
         if Halted(io) {
             Leave(&e)
             return Fail(core.SysErr.Canceled)
         }
         r = PopWatchEvent(WorldOf(&e), h, out, words)
-        if st != core.SysErr.None {
-            break
-        }
+        if st != core.SysErr.None { break }
     }
     if r.err == core.SysErr.Canceled {
         MainAloneCut(WorldOf(&e))

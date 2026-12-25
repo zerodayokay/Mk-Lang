@@ -49,9 +49,7 @@ shader compute(64, 1, 1) DxRqTraceCs(
     outs: StorageMut[0, 2, DxRqOut],
 ) {
     i := gid.X()
-    if i >= rays.Len() {
-        return
-    }
+    if i >= rays.Len() { return }
     ray := rays[i]
     hit := scene.TraceNearest(ray, 0xFF, RayFlagNone)
     any := scene.TraceAny(ray, 0xFF, RayFlagNone)
@@ -110,9 +108,7 @@ shader compute(64, 1, 1) DxRqCandidateCs(
     outs: StorageMut[0, 2, DxRqOut],
 ) {
     i := gid.X()
-    if i >= rays.Len() {
-        return
-    }
+    if i >= rays.Len() { return }
     ray := rays[i]
     var q := RayQuery.TraceInline(scene, RayFlagNoOpaque, 0xFF, ray)
     var seen: u32 = 0
@@ -196,9 +192,7 @@ shader compute(64, 1, 1) DxRqShiftVertsCs(
 ) {
     i := gid.X()
     p := imm.Get()
-    if i >= p.count {
-        return
-    }
+    if i >= p.count { return }
     base := i * 3
     verts[base] = verts[base] + p.dx
     verts[base + 1] = verts[base + 1] + p.dy
@@ -208,9 +202,7 @@ shader compute(64, 1, 1) DxRqShiftVertsCs(
 DxRayHardwareAdapters(sys: &System): List[AdapterInfo] from sys.arena {
     var out := List[AdapterInfo].New(sys.arena)
     kind := ActiveAdapterKind(sys.arena, sys.io) else { "" }
-    if !kind.Eq(&"d3d12") {
-        return out
-    }
+    if !kind.Eq(&"d3d12") { return out }
     all := Adapters(sys.arena, sys.io, Backend.D3d12) else { List[AdapterInfo].New(sys.arena) }
     for i in 0..all.Len() {
         if all[i].kind != AdapterKind.Software && all[i].features.ray_query {
@@ -221,9 +213,7 @@ DxRayHardwareAdapters(sys: &System): List[AdapterInfo] from sys.arena {
 }
 
 test "dx rayquery: WARP reports ray_query false and refuses Open with Missing(RayQuery)" (sys: &System) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     all := try Adapters(sys.arena, sys.io, Backend.D3d12)
     var saw_warp := false
     for i in 0..all.Len() {
@@ -249,9 +239,7 @@ test "dx rayquery: WARP reports ray_query false and refuses Open with Missing(Ra
 
 test "dx rayquery: TraceNearest, TraceAny, transforms, and candidate loop under DebugMode.Strict" (sys: &System) {
     adapters := DxRayHardwareAdapters(sys)
-    if adapters.Len() == 0 {
-        return
-    }
+    if adapters.Len() == 0 { return }
     cs_tr := ShaderOf(DxRqTraceCs)
     cs_cand := ShaderOf(DxRqCandidateCs)
     Assert(cs_tr.uses_ray_query && cs_tr.RequiredFeatures().ray_query)
@@ -413,9 +401,7 @@ test "dx rayquery: TraceNearest, TraceAny, transforms, and candidate loop under 
 
 test "dx rayquery: BLAS update and multi-frame native RayQuery under DebugMode.Strict" (sys: &System) {
     adapters := DxRayHardwareAdapters(sys)
-    if adapters.Len() == 0 {
-        return
-    }
+    if adapters.Len() == 0 { return }
     cs_tr := ShaderOf(DxRqTraceCs)
     cs_sh := ShaderOf(DxRqShiftVertsCs)
 
@@ -529,9 +515,7 @@ test "dx rayquery: BLAS update and multi-frame native RayQuery under DebugMode.S
 
 test "dx rayquery: repeated >4 MiB BuildTopLevel + Abandon reuses staging buffer without leaking" (sys: &System) {
     adapters := DxRayHardwareAdapters(sys)
-    if adapters.Len() == 0 {
-        return
-    }
+    if adapters.Len() == 0 { return }
     var dev := try OpenStrict(sys, sys.heap, adapters[0].id, RayFeatures())
     defer AssertCleanLeaks(sys, dev)
 

@@ -49,9 +49,7 @@ NoSeek(r: IoResult, pos: i64): bool {
 /// calls; it allocates nothing.
 export CursorRead(io: Io, c: mut FileCursor, buf: mut []u8): IoResult {
     r := IoRead(io, c.h, mut buf[..], c.pos)
-    if !NoSeek(r, c.pos) {
-        return r
-    }
+    if !NoSeek(r, c.pos) { return r }
     c.pos = -1
     return IoRead(io, c.h, buf, -1)
 }
@@ -60,9 +58,7 @@ export CursorRead(io: Io, c: mut FileCursor, buf: mut []u8): IoResult {
 /// Std-internal. O(1): one or two IoTable calls; it allocates nothing.
 export CursorPut(io: Io, c: mut FileCursor, data: []u8): IoResult {
     r := IoWrite(io, c.h, data, c.pos)
-    if !NoSeek(r, c.pos) {
-        return r
-    }
+    if !NoSeek(r, c.pos) { return r }
     c.pos = -1
     return IoWrite(io, c.h, data, -1)
 }
@@ -127,9 +123,7 @@ CursorReaderRead(r: mut Reader, buf: mut []u8): ReadError!int {
     unsafe "a cursor reader's ctx is the live FileCursor its loan covers (NewCursorReader)" {
         c := raw.PtrCast[u8, FileCursor](r.ctx)
         res := CursorRead(io, mut *c, buf)
-        if res.err != SysErr.None || res.value < 0 || res.value > i64(buf.Len()) {
-            fail ReadError
-        }
+        if res.err != SysErr.None || res.value < 0 || res.value > i64(buf.Len()) { fail ReadError }
         if (*c).pos >= 0 {
             (*c).pos += res.value
         }
@@ -176,16 +170,12 @@ export ReadToEnd(
 ): OutOfMemory|ReadError![]u8 from a {
     al := a.Alloc()
     p := AllocBytes(al, first, 1)
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     var cap := first
     var got := 0
     for {
         if got == cap {
-            if cap > MaxBytes / 2 || !ResizeBytes(al, p, cap, cap * 2, 1) {
-                break
-            }
+            if cap > MaxBytes / 2 || !ResizeBytes(al, p, cap, cap * 2, 1) { break }
             cap = cap * 2
         }
         n := try ReadSome(io, h, ByteViewMut(ByteAt(p, got), cap - got), bad)

@@ -135,9 +135,7 @@ CountingAllocEntry(ctx: *u8, size: int, align: int): *u8 {
 CountingResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
     c := CountingOf(ctx)
     if new > old { CountAdd(&c.ngrow, 1) }
-    if !core.ResizeBytes(c.inner, p, old, new, align) {
-        return false
-    }
+    if !core.ResizeBytes(c.inner, p, old, new, align) { return false }
     if new > old { CountAdd(&c.granted, new - old) }
     Grow(c, new - old, 0)
     return true

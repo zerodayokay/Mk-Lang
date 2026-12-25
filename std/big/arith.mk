@@ -221,9 +221,7 @@ SubMulVVW(z: mut []u64, x: []u64, w: u64): u64 {
 // shifted out of the top word, in the low s bits.
 ShlVU(z: mut []u64, x: []u64, s: int): u64 {
     n := z.Len()
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     xs := x[..n]
     r := 64 - s
     out := xs[n - 1] >> r
@@ -241,9 +239,7 @@ ShlVU(z: mut []u64, x: []u64, s: int): u64 {
 // bottom word, in the top s bits.
 ShrVU(z: mut []u64, x: []u64, s: int, hi: u64): u64 {
     n := z.Len()
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     xs := x[..n]
     r := 64 - s
     out := xs[0] << r
@@ -265,14 +261,10 @@ Norm(x: []u64): []u64 from x {
 
 // CmpVV orders two normalized magnitudes: -1, 0 or 1.
 CmpVV(x: []u64, y: []u64): int {
-    if x.Len() != y.Len() {
-        return if x.Len() < y.Len() { -1 } else { 1 }
-    }
+    if x.Len() != y.Len() { return if x.Len() < y.Len() { -1 } else { 1 } }
     var i := x.Len() - 1
     for i >= 0 {
-        if x[i] != y[i] {
-            return if x[i] < y[i] { -1 } else { 1 }
-        }
+        if x[i] != y[i] { return if x[i] < y[i] { -1 } else { 1 } }
         i -= 1
     }
     return 0
@@ -309,9 +301,7 @@ MulAddInPlace(z: mut []u64, w: u64, r: u64): u64 {
 // Halve sets z = z >> 1 in place.
 Halve(z: mut []u64) {
     n := z.Len()
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     for i in 0..n - 1 {
         z[i] = (z[i] >> 1) | (z[i + 1] << 63)
     }

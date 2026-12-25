@@ -145,9 +145,7 @@ HostsPath(): str {
 // missing; Canceled when the job was cancelled before it ran.
 HostsLookup(io: Io, path: str, name: []u8, out: mut []core.IoAddr): core.IoResult {
     t := rt.HeapAlloc(HostsBytes, 16)
-    if raw.IsNull(t) {
-        return ErrOf(core.SysErr.Other)
-    }
+    if raw.IsNull(t) { return ErrOf(core.SysErr.Other) }
     var a := HostsArgs(block: t, name: raw.Null[u8](), nlen: name.Len(), out: raw.Null[core.IoAddr](),
         olen: out.Len(), n: 0)
     var op := sys.NewOp(sys.OpOpen, 0)
@@ -159,9 +157,7 @@ HostsLookup(io: Io, path: str, name: []u8, out: mut []core.IoAddr): core.IoResul
     }
     r := OnPool(io, JobHosts, mut op)
     rt.HeapFree(t, HostsBytes, 16)
-    if r.err == core.SysErr.Canceled {
-        return r
-    }
+    if r.err == core.SysErr.Canceled { return r }
     return if r.err != core.SysErr.None { NoErr(0) } else { NoErr(i64(a.n)) }
 }
 
@@ -172,13 +168,9 @@ Lower(c: u8): u8 {
 
 // SameName compares host names in ASCII case-insensitively (RFC 4343).
 SameName(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if Lower(a[i]) != Lower(b[i]) {
-            return false
-        }
+        if Lower(a[i]) != Lower(b[i]) { return false }
     }
     return true
 }
@@ -253,18 +245,12 @@ HostsScan(t: []u8, name: []u8, out: mut []core.IoAddr): int {
 // then asks the nameservers of /etc/resolv.conf (DnsLookup). value the
 // count written; a name with no answer is NotFound.
 NativeResolveAll(io: Io, host: str, out: mut []core.IoAddr): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     b := host.AsBytes()
-    if b.Len() == 0 || b.Len() > 253 {
-        return ErrOf(core.SysErr.InvalidAddress)
-    }
+    if b.Len() == 0 || b.Len() > 253 { return ErrOf(core.SysErr.InvalidAddress) }
     var one := Zero[sys.SockAddr]()
     if ParseHostIp(b, mut one) {
-        if out.Len() == 0 {
-            return NoErr(0)
-        }
+        if out.Len() == 0 { return NoErr(0) }
         out[0] = FromSock(&one)
         return NoErr(1)
     }
@@ -314,9 +300,7 @@ NativeResolveAll(io: Io, host: str, out: mut []core.IoAddr): core.IoResult {
             }
             r = OnPool(io, JobResolveAll, mut op)
         }
-        if r.err != core.SysErr.None {
-            return r
-        }
+        if r.err != core.SysErr.None { return r }
         n := Trunc[int](r.value)
         for i in 0..n {
             out[i] = FromSock(&a.addrs[i])
@@ -324,9 +308,7 @@ NativeResolveAll(io: Io, host: str, out: mut []core.IoAddr): core.IoResult {
         return r
     }
     r := HostsLookup(io, HostsPath(), b, out)
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     n := Trunc[int](r.value)
     if n == 0 {
         // Not in /etc/hosts: the nameservers (io_dns.mk).

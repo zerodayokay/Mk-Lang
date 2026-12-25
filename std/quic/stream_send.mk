@@ -57,9 +57,7 @@ ByteRing.Clear(mut self) {
 // fails is undone, so on OutOfMemory the ring is unchanged.
 ByteRing.Ensure(mut self, a: &Alloc, need: int): OutOfMemory!void {
     cap := self.buf.Len()
-    if need <= cap {
-        return
-    }
+    if need <= cap { return }
     var new_cap := if cap == 0 { 4096 } else { cap * 2 }
     for new_cap < need {
         new_cap *= 2
@@ -93,9 +91,7 @@ ByteRing.Ensure(mut self, a: &Alloc, need: int): OutOfMemory!void {
 
 // Appends src to the tail of the ring. Amortized O(src.Len()).
 ByteRing.Push(mut self, a: &Alloc, src: []u8): OutOfMemory!void {
-    if src.Len() == 0 {
-        return
-    }
+    if src.Len() == 0 { return }
     try self.Ensure(a, self.len + src.Len())
     cap := self.buf.Len()
     tail := (self.head + self.len) % cap
@@ -113,9 +109,7 @@ ByteRing.Push(mut self, a: &Alloc, src: []u8): OutOfMemory!void {
 // Copies dst.Len() bytes starting at relative offset rel into dst. O(dst.Len()).
 ByteRing.CopyAt(&self, rel: int, dst: mut []u8) {
     n := dst.Len()
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     Assert(rel >= 0 && rel + n <= self.len)
     cap := self.buf.Len()
     pos := (self.head + rel) % cap
@@ -132,9 +126,7 @@ ByteRing.CopyAt(&self, rel: int, dst: mut []u8) {
 // Pops n bytes from the front of the ring into dst and returns n. O(n).
 ByteRing.PopInto(mut self, dst: mut []u8): int {
     n := if dst.Len() < self.len { dst.Len() } else { self.len }
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     self.CopyAt(0, mut dst[0..n])
     self.DropFront(n)
     return n
@@ -143,9 +135,7 @@ ByteRing.PopInto(mut self, dst: mut []u8): int {
 // Discards n bytes from the front of the ring. O(1).
 ByteRing.DropFront(mut self, n: int) {
     k := if n > self.len { self.len } else { n }
-    if k <= 0 {
-        return
-    }
+    if k <= 0 { return }
     if k == self.len {
         self.head = 0
         self.len = 0
@@ -158,9 +148,7 @@ ByteRing.DropFront(mut self, n: int) {
 // Merges [lo, hi) into a sorted list of non-overlapping, non-adjacent ByteRanges.
 // On OutOfMemory the list is unchanged.
 MergeRange(a: &Alloc, list: mut HeapList[ByteRange], lo: u64, hi: u64): OutOfMemory!void {
-    if lo >= hi {
-        return
-    }
+    if lo >= hi { return }
     var nlo := lo
     var nhi := hi
     var i := 0
@@ -204,9 +192,7 @@ SubtractFrom(
     lo: u64,
     hi: u64,
 ): OutOfMemory!int {
-    if lo >= hi {
-        return start
-    }
+    if lo >= hi { return start }
     var i := start
     for i < list.Len() {
         r := list[i]
@@ -214,9 +200,7 @@ SubtractFrom(
             i += 1
             continue
         }
-        if r.lo >= hi {
-            break
-        }
+        if r.lo >= hi { break }
         if r.lo < lo && r.hi > hi {
             // Insert the upper half first, so a failed insert changes nothing.
             try list.Insert(a, i + 1, ByteRange(lo: hi, hi: r.hi))
@@ -246,9 +230,7 @@ SubtractFrom(
 SubtractAcked(a: &Alloc, lost: mut HeapList[ByteRange], acked: []ByteRange): OutOfMemory!void {
     var i := 0
     for r in acked {
-        if i == lost.Len() {
-            break
-        }
+        if i == lost.Len() { break }
         i = try SubtractFrom(a, lost, i, r.lo, r.hi)
     }
 }
@@ -383,9 +365,7 @@ StreamSend.NoteBlocked(mut self) {
     if self.state == SendState.ResetSent || self.state == SendState.ResetRecvd || self.state == SendState.DataRecvd {
         return
     }
-    if self.send_offset >= self.write_offset || self.TxAvail() > 0 {
-        return
-    }
+    if self.send_offset >= self.write_offset || self.TxAvail() > 0 { return }
     need := match self.blocked_sent_at {
         none { true }
         some(prev) { prev != self.tx_max_stream_data }
@@ -442,9 +422,7 @@ StreamSend.OnStreamAcked(mut self, a: &Alloc, offset: u64, len: int, fin: bool):
     if self.fin_acked && self.base_offset == self.write_offset {
         self.state = SendState.DataRecvd
     }
-    if failed {
-        fail OutOfMemory
-    }
+    if failed { fail OutOfMemory }
 }
 
 // Processes loss of a STREAM frame [offset, offset + len) + fin.

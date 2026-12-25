@@ -117,9 +117,7 @@ InitialKeys(dcid: &Cid, client: bool): (read: Keys, write: Keys) {
     sk := KeysFrom(Suite.Aes128Gcm, &server_secret).Must()
     crypto.Wipe(mut client_secret)
     crypto.Wipe(mut server_secret)
-    if client {
-        return (read: sk, write: ck)
-    }
+    if client { return (read: sk, write: ck) }
     return (read: ck, write: sk)
 }
 
@@ -227,9 +225,7 @@ MakeNonce(iv: &[12]u8, pn: i64): [12]u8 {
 // O(plain + header); allocates nothing.
 Seal(k: &Keys, pn: i64, header: []u8, plain: []u8, out: mut []u8): int {
     n := plain.Len()
-    if pn < 0 || out.Len() < n + 16 {
-        return 0
-    }
+    if pn < 0 || out.Len() < n + 16 { return 0 }
     nonce := MakeNonce(&k.iv, pn)
     total := n + 16
     match &k.aead {
@@ -255,13 +251,9 @@ Seal(k: &Keys, pn: i64, header: []u8, plain: []u8, out: mut []u8): int {
 // crypto.BadTag without modifying out on error. O(sealed + header);
 // allocates nothing.
 Open(k: &Keys, pn: i64, header: []u8, sealed: []u8, out: mut []u8): Error!int {
-    if pn < 0 || sealed.Len() < 16 {
-        fail crypto.BadLength
-    }
+    if pn < 0 || sealed.Len() < 16 { fail crypto.BadLength }
     n := sealed.Len() - 16
-    if out.Len() < n {
-        fail crypto.BadLength
-    }
+    if out.Len() < n { fail crypto.BadLength }
     nonce := MakeNonce(&k.iv, pn)
     match &k.aead {
         .Aes(g) {
@@ -299,9 +291,7 @@ HpMask(hp: &HeaderKey, sample: &[16]u8): [5]u8 {
 // 5.4.1). Does nothing if bounds do not hold a full 16-byte sample at
 // pn_offset + 4. O(1); allocates nothing.
 Protect(k: &Keys, packet: mut []u8, pn_offset: int, pn_len: int) {
-    if pn_len < 1 || pn_len > 4 || pn_offset < 1 || packet.Len() - pn_offset < 20 {
-        return
-    }
+    if pn_len < 1 || pn_len > 4 || pn_offset < 1 || packet.Len() - pn_offset < 20 { return }
     var sample: [16]u8 = [0; 16]
     (mut sample[..]).CopyFrom(packet[pn_offset + 4..pn_offset + 20])
     mask := HpMask(&k.hp, &sample)
@@ -320,9 +310,7 @@ Protect(k: &Keys, packet: mut []u8, pn_offset: int, pn_len: int) {
 // (1..4), or none if packet is too short to hold the 16-byte sample at
 // pn_offset + 4 (RFC 9001 5.4.1, 5.4.2). O(1); allocates nothing.
 Unprotect(k: &Keys, packet: mut []u8, pn_offset: int): ?int {
-    if pn_offset < 1 || packet.Len() - pn_offset < 20 {
-        return none
-    }
+    if pn_offset < 1 || packet.Len() - pn_offset < 20 { return none }
     var sample: [16]u8 = [0; 16]
     (mut sample[..]).CopyFrom(packet[pn_offset + 4..pn_offset + 20])
     mask := HpMask(&k.hp, &sample)
@@ -343,9 +331,7 @@ Unprotect(k: &Keys, packet: mut []u8, pn_offset: int): ?int {
 // O(retry.Len()); allocates nothing.
 RetryTag(odcid: &Cid, retry: []u8): [16]u8 {
     odcid_len := if odcid.n < 0 { 0 } else if odcid.n > MaxCidLen { MaxCidLen } else { odcid.n }
-    if retry.Len() > 4096 - 1 - odcid_len {
-        return [0; 16]
-    }
+    if retry.Len() > 4096 - 1 - odcid_len { return [0; 16] }
     var aad: [4096]u8 = [0; 4096]
     aad[0] = Trunc[u8](odcid_len)
     (mut aad[1..1 + odcid_len]).CopyFrom(odcid.b[0..odcid_len])

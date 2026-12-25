@@ -109,16 +109,12 @@ Utf16Run(b: []u8, stop: int, last: bool, be: bool, out: mut []u8, write: bool, s
             continue
         }
         st := Utf16Step(b, i, last, be)
-        if st.n == 0 {
-            break
-        }
+        if st.n == 0 { break }
         if st.c == Bad {
             if bad < 0 {
                 bad = i
             }
-            if strict {
-                break
-            }
+            if strict { break }
         }
         o = if write { Put(out, o, st.c) } else { o + Utf8Len(st.c) }
         i += st.n
@@ -186,9 +182,7 @@ PackLengths(): [256]u8 {
 // Unit16Or is the unit at b[i], or 0x10000 (no unit, so Utf16Step decides)
 // when fewer than two bytes remain.
 Unit16Or(b: []u8, i: int, be: bool): u32 {
-    if b.Len() - i < 2 {
-        return 0x10000
-    }
+    if b.Len() - i < 2 { return 0x10000 }
     return Unit16(b, i, be)
 }
 

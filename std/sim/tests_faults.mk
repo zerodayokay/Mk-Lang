@@ -54,15 +54,9 @@ NetWant(f: Fault): str {
 
 // FaultAt is the k-th Fault.
 FaultAt(k: int): Fault {
-    if k == 0 {
-        return Fault.NoSpace
-    }
-    if k == 1 {
-        return Fault.Denied
-    }
-    if k == 2 {
-        return Fault.Reset
-    }
+    if k == 0 { return Fault.NoSpace }
+    if k == 1 { return Fault.Denied }
+    if k == 2 { return Fault.Reset }
     return Fault.Refused
 }
 
@@ -179,9 +173,7 @@ SparseFar(io: Io, f: &fs.File): bool {
     n := f.WriteAt(io, far, "x".AsBytes()) else return false
     var b: [2]u8 = [0; 2]
     m := f.ReadAt(io, far, mut b) else return false
-    if n != 1 || m != 1 || b[0] != b'x' {
-        return false
-    }
+    if n != 1 || m != 1 || b[0] != b'x' { return false }
     k := f.ReadAt(io, far - 1, mut b) else return false
     return k == 2 && b[0] == 0 && b[1] == b'x'
 }
@@ -190,9 +182,7 @@ SparseFar(io: Io, f: &fs.File): bool {
 SparseEdge(io: Io, f: &fs.File, pos: i64): str {
     var eight: [8]u8 = [1; 8]
     n := f.WriteAt(io, pos, &eight) else e return SfName(e)
-    if n == 2 {
-        return "2"
-    }
+    if n == 2 { return "2" }
     return "another count"
 }
 
@@ -286,13 +276,9 @@ ModelCheck(io: Io, m: &FileModel): bool {
         return false
     }
     f.Abandon()
-    if n != m.lsize {
-        return false
-    }
+    if n != m.lsize { return false }
     for k in 0..n {
-        if got[k] != m.live[k] {
-            return false
-        }
+        if got[k] != m.live[k] { return false }
     }
     return true
 }
@@ -309,9 +295,7 @@ ModelStep(io: Io, g: &fs.File, m: mut FileModel, step: int): bool {
             data[k] = Trunc[u8](step + k + 1)
         }
         c := g.WriteAt(io, i64(at), data[0..n]) else return false
-        if c != n {
-            return false
-        }
+        if c != n { return false }
         for k in 0..n {
             m.live[at + k] = data[k]
         }
@@ -367,9 +351,7 @@ ModelLife(io: Io, m: mut FileModel, steps: mut int): bool {
     m.lsize = m.dsize
     for *steps < 400 {
         *steps += 1
-        if ModelNext(mut m.x) % 8 == 0 {
-            break
-        }
+        if ModelNext(mut m.x) % 8 == 0 { break }
         if !ModelStep(io, &g, m, *steps) {
             g.Abandon()
             return false

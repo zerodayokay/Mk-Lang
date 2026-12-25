@@ -32,9 +32,7 @@ JsonSpecialAvx512(b: []u8, start: int): int cpu "avx512bw" {
         for i +% 64 <= n {
             v := raw.Read(raw.PtrCast[u8, Vec[u8, 64]](raw.Offset(bp, i)))
             m := ((v == vq) | (v == vb) | (v < vc)).Bits()
-            if m != 0 {
-                return i +% raw.Ctz64(m)
-            }
+            if m != 0 { return i +% raw.Ctz64(m) }
             i = i +% 64
         }
     }
@@ -52,9 +50,7 @@ JsonSpecialAvx2(b: []u8, start: int): int cpu "avx2" {
         for i +% 32 <= n {
             v := raw.Read(raw.PtrCast[u8, Vec[u8, 32]](raw.Offset(bp, i)))
             m := ((v == vq) | (v == vb) | (v < vc)).Bits()
-            if m != 0 {
-                return i +% raw.Ctz64(m)
-            }
+            if m != 0 { return i +% raw.Ctz64(m) }
             i = i +% 32
         }
     }
@@ -65,25 +61,17 @@ JsonSpecialAvx2(b: []u8, start: int): int cpu "avx2" {
 /// b.Len() when none exists.
 export JsonNextSpecial(b: []u8, from: int): int {
     n := b.Len()
-    if from < 0 {
-        return JsonNextSpecial(b, 0)
-    }
-    if from >= n {
-        return n
-    }
+    if from < 0 { return JsonNextSpecial(b, 0) }
+    if from >= n { return n }
     var i := from
     if Target.os != Os.Freestanding {
         if n -% i >= 64 && Cpu().Has("avx512bw") {
             j := JsonSpecialAvx512(b, i)
-            if j +% 64 <= n {
-                return j
-            }
+            if j +% 64 <= n { return j }
             i = j
         } else if n -% i >= 32 && Cpu().Has("avx2") {
             j := JsonSpecialAvx2(b, i)
-            if j +% 32 <= n {
-                return j
-            }
+            if j +% 32 <= n { return j }
             i = j
         }
     }
@@ -96,34 +84,26 @@ export JsonNextSpecial(b: []u8, from: int): int {
             for i +% 16 <= n {
                 v := raw.Read(raw.PtrCast[u8, Vec[u8, 16]](raw.Offset(bp, i)))
                 m := ((v == vq) | (v == vb) | (v < vc)).Bits()
-                if m != 0 {
-                    return i +% raw.Ctz64(m)
-                }
+                if m != 0 { return i +% raw.Ctz64(m) }
                 i = i +% 16
             }
         } else {
             for i +% 8 <= n {
                 w := raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(bp, i)))
                 m := JsonSpecialWord(w)
-                if m != 0 {
-                    return i +% (raw.Ctz64(m) >> 3)
-                }
+                if m != 0 { return i +% (raw.Ctz64(m) >> 3) }
                 i = i +% 8
             }
         }
         if i +% 8 <= n {
             w := raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(bp, i)))
             m := JsonSpecialWord(w)
-            if m != 0 {
-                return i +% (raw.Ctz64(m) >> 3)
-            }
+            if m != 0 { return i +% (raw.Ctz64(m) >> 3) }
             i = i +% 8
         }
         for i < n {
             c := raw.Read(raw.Offset(bp, i))
-            if c == 0x22 || c == 0x5C || c < 0x20 {
-                return i
-            }
+            if c == 0x22 || c == 0x5C || c < 0x20 { return i }
             i = i +% 1
         }
     }
@@ -132,9 +112,7 @@ export JsonNextSpecial(b: []u8, from: int): int {
 
 JsonHex4Raw(bp: *u8, i: int, end: int): int {
     unsafe "caller guarantees end <= b.Len() and i >= 0" {
-        if i +% 4 > end {
-            return -2
-        }
+        if i +% 4 > end { return -2 }
         var v := 0
         for k in 0..4 {
             c := raw.Read(raw.Offset(bp, i +% k))
@@ -202,9 +180,7 @@ export JsonUnescapeStr(
         for j < end {
             c := raw.Read(raw.Offset(bp, j))
             if c != 0x5C {
-                if c < 0x20 || c == 0x22 {
-                    return (ok: false, err_off: j, s: "")
-                }
+                if c < 0x20 || c == 0x22 { return (ok: false, err_off: j, s: "") }
                 var r := JsonNextSpecial(b, j +% 1)
                 if r > end {
                     r = end
@@ -215,9 +191,7 @@ export JsonUnescapeStr(
                 j = r
                 continue
             }
-            if j +% 1 >= end {
-                return (ok: false, err_off: j, s: "")
-            }
+            if j +% 1 >= end { return (ok: false, err_off: j, s: "") }
             e := raw.Read(raw.Offset(bp, j +% 1))
             d: u8 = if e == 0x22 || e == 0x5C || e == 0x2F {
                 e
@@ -245,9 +219,7 @@ export JsonUnescapeStr(
                         return (ok: false, err_off: j, s: "")
                     }
                     lo := JsonHex4Raw(bp, j +% 8, end)
-                    if lo < 0xDC00 || lo > 0xDFFF {
-                        return (ok: false, err_off: j, s: "")
-                    }
+                    if lo < 0xDC00 || lo > 0xDFFF { return (ok: false, err_off: j, s: "") }
                     cp = 0x10000 +% ((cp -% 0xD800) << 10) +% (lo -% 0xDC00)
                     step = 12
                 }

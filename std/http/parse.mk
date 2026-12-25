@@ -115,9 +115,7 @@ export ReadRequest(a: &Arena, io: Io, r: mut Reader, limit: int): Error!Request 
             body: body[..],
         )
     }
-    if h.length > limit - used {
-        fail TooLarge
-    }
+    if h.length > limit - used { fail TooLarge }
     var length := h.length
     if length < 0 {
         // No Content-Length and no chunked: no body (RFC 9112 6.3 rule 7).
@@ -153,9 +151,7 @@ ReadBody(a: &Arena, io: Io, r: mut Reader, n: int, base: int): Error![]u8 from a
         try CancelCheck(io)
         fail ReadError
     }
-    if got0 == 0 {
-        fail BadRequest(offset: base)
-    }
+    if got0 == 0 { fail BadRequest(offset: base) }
     var b := try a.Slice[u8](n)
     (mut b[0..got0]).CopyFrom(first[0..got0])
     var bn := got0
@@ -164,9 +160,7 @@ ReadBody(a: &Arena, io: Io, r: mut Reader, n: int, base: int): Error![]u8 from a
             try CancelCheck(io)
             fail ReadError
         }
-        if got == 0 {
-            fail BadRequest(offset: base + bn)
-        }
+        if got == 0 { fail BadRequest(offset: base + bn) }
         bn += got
     }
     return b[0..n]
@@ -226,26 +220,20 @@ ReadHead(a: &Arena, io: Io, r: mut Reader, limit: int, base: int): Error!Raw fro
             fail ReadError
         }
         if got == 0 {
-            if n == 0 && skipped == 0 {
-                fail Closed
-            }
+            if n == 0 && skipped == 0 { fail Closed }
             fail BadRequest(offset: base + skipped + n)
         }
         if n == 0 && buf[0] == CR {
             // An empty line before the request line (RFC 9112 2.2); its LF
             // is not counted against the limit, as its CR is.
-            if skipped >= limit {
-                fail TooLarge
-            }
+            if skipped >= limit { fail TooLarge }
             if got == 1 {
                 var one: [1]u8 = [0; 1]
                 got2 := r.Read(mut one) else {
                     try CancelCheck(io)
                     fail ReadError
                 }
-                if got2 == 0 || one[0] != LF {
-                    fail BadRequest(offset: base + skipped + 1)
-                }
+                if got2 == 0 || one[0] != LF { fail BadRequest(offset: base + skipped + 1) }
             } else if buf[1] != LF {
                 fail BadRequest(offset: base + skipped + 1)
             }
@@ -253,17 +241,11 @@ ReadHead(a: &Arena, io: Io, r: mut Reader, limit: int, base: int): Error!Raw fro
             continue
         }
         e := n + got
-        if skipped + e - 1 >= limit {
-            fail TooLarge
-        }
+        if skipped + e - 1 >= limit { fail TooLarge }
         n = e
         if buf[e - 1] == LF {
-            if e < 2 || buf[e - 2] != CR {
-                fail BadRequest(offset: base + skipped + e - 1)
-            }
-            if e >= 4 && buf[e - 3] == LF {
-                break
-            }
+            if e < 2 || buf[e - 2] != CR { fail BadRequest(offset: base + skipped + e - 1) }
+            if e >= 4 && buf[e - 3] == LF { break }
         }
     }
     head := buf[0..n]
@@ -291,9 +273,7 @@ ReadChunked(a: &Arena, io: Io, r: mut Reader, budget: int, base: int): Error![]u
                 try CancelCheck(io)
                 fail ReadError
             }
-            if got == 0 {
-                fail BadRequest(offset: base + st.off)
-            }
+            if got == 0 { fail BadRequest(offset: base + st.off) }
             bn += got
             st.off += got
             st.size -= got
@@ -306,9 +286,7 @@ ReadChunked(a: &Arena, io: Io, r: mut Reader, budget: int, base: int): Error![]u
             try CancelCheck(io)
             fail ReadError
         }
-        if got == 0 {
-            fail BadRequest(offset: base + st.off)
-        }
+        if got == 0 { fail BadRequest(offset: base + st.off) }
         _ = try ChunkStep(mut st, &one, budget, base, budget)
     }
     return body[0..bn]
@@ -322,28 +300,20 @@ ReadChunked(a: &Arena, io: Io, r: mut Reader, budget: int, base: int): Error![]u
 ChunkStep(st: mut Chunk, win: []u8, budget: int, base: int, meta_max: int): Error!int {
     var i := 0
     for i < win.Len() {
-        if st.state == CkData || st.state == CkDone {
-            return i
-        }
+        if st.state == CkData || st.state == CkDone { return i }
         c := win[i]
-        if st.off >= budget {
-            fail TooLarge
-        }
+        if st.off >= budget { fail TooLarge }
         s := st.state
         if s == CkSizeWS || s == CkExt || s >= CkTrailer && s <= CkTrailerLF || s == CkTrailerName {
             st.meta += 1
-            if st.meta > meta_max {
-                fail TooLarge
-            }
+            if st.meta > meta_max { fail TooLarge }
         }
         if s == CkSize {
             d := HexVal(c)
             if d >= 0 {
                 // off + size is what the body will hold when this chunk is
                 // read; refusing it here keeps size * 16 + d below budget.
-                if st.size > (budget - st.off - d) / 16 {
-                    fail TooLarge
-                }
+                if st.size > (budget - st.off - d) / 16 { fail TooLarge }
                 st.size = st.size * 16 + d
                 st.digits += 1
             } else if st.digits == 0 {
@@ -374,27 +344,19 @@ ChunkStep(st: mut Chunk, win: []u8, budget: int, base: int, meta_max: int): Erro
                 fail BadRequest(offset: base + st.off)
             }
         } else if s == CkSizeLF {
-            if c != LF {
-                fail BadRequest(offset: base + st.off)
-            }
+            if c != LF { fail BadRequest(offset: base + st.off) }
             if st.size == 0 {
                 st.state = CkTrailer
             } else {
-                if st.size > budget - st.off - 1 {
-                    fail TooLarge
-                }
+                if st.size > budget - st.off - 1 { fail TooLarge }
                 st.state = CkData
             }
             st.digits = 0
         } else if s == CkDataCR {
-            if c != CR {
-                fail BadRequest(offset: base + st.off)
-            }
+            if c != CR { fail BadRequest(offset: base + st.off) }
             st.state = CkDataLF
         } else if s == CkDataLF {
-            if c != LF {
-                fail BadRequest(offset: base + st.off)
-            }
+            if c != LF { fail BadRequest(offset: base + st.off) }
             st.state = CkSize
             st.size = 0
         } else if s == CkTrailer {
@@ -420,14 +382,10 @@ ChunkStep(st: mut Chunk, win: []u8, budget: int, base: int, meta_max: int): Erro
                 fail BadRequest(offset: base + st.off)
             }
         } else if s == CkTrailerLF {
-            if c != LF {
-                fail BadRequest(offset: base + st.off)
-            }
+            if c != LF { fail BadRequest(offset: base + st.off) }
             st.state = CkTrailer
         } else if s == CkFinalLF {
-            if c != LF {
-                fail BadRequest(offset: base + st.off)
-            }
+            if c != LF { fail BadRequest(offset: base + st.off) }
             st.state = CkDone
         }
         st.off += 1
@@ -453,9 +411,7 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
     if reply {
         minor = try Version(b, 0, base)
         i = 8
-        if i >= n || b[i] != SP {
-            fail BadRequest(offset: base + i)
-        }
+        if i >= n || b[i] != SP { fail BadRequest(offset: base + i) }
         i += 1
         if n - i < 3 || b[i] < 0x31 || b[i] > 0x39 || !ascii.IsDigit(b[i + 1]) || !ascii.IsDigit(b[i + 2]) {
             fail BadRequest(offset: base + i)
@@ -466,9 +422,7 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
             i += 1
             for i < n && b[i] != CR {
                 c := b[i]
-                if c != HTAB && (c < 0x20 || c == 0x7F) {
-                    fail BadRequest(offset: base + i)
-                }
+                if c != HTAB && (c < 0x20 || c == 0x7F) { fail BadRequest(offset: base + i) }
                 i += 1
             }
         }
@@ -477,18 +431,14 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
         for i < n && IsTchar(b[i]) {
             i += 1
         }
-        if i == ms || i >= n || b[i] != SP {
-            fail BadRequest(offset: base + i)
-        }
+        if i == ms || i >= n || b[i] != SP { fail BadRequest(offset: base + i) }
         method = text[ms..i]
         i += 1
         ts := i
         for i < n && b[i] != SP && b[i] != CR && b[i] != LF {
             i += 1
         }
-        if i == ts || i >= n || b[i] != SP {
-            fail BadRequest(offset: base + i)
-        }
+        if i == ts || i >= n || b[i] != SP { fail BadRequest(offset: base + i) }
         tg := try ParseTarget(text, method, ts, i, base)
         path = tg.path
         query = tg.query
@@ -498,9 +448,7 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
         minor = try Version(b, i, base)
         i += 8
     }
-    if i + 1 >= n || b[i] != CR || b[i + 1] != LF {
-        fail BadRequest(offset: base + i)
-    }
+    if i + 1 >= n || b[i] != CR || b[i + 1] != LF { fail BadRequest(offset: base + i) }
     i += 2
     var hs := List[Header].New(a)
     var hosts := 0
@@ -510,13 +458,9 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
     var chunked := false
     var te_at := -1
     for {
-        if i >= n {
-            fail BadRequest(offset: base + n)
-        }
+        if i >= n { fail BadRequest(offset: base + n) }
         if b[i] == CR {
-            if i + 1 >= n || b[i + 1] != LF {
-                fail BadRequest(offset: base + i + 1)
-            }
+            if i + 1 >= n || b[i + 1] != LF { fail BadRequest(offset: base + i + 1) }
             i += 2
             break
         }
@@ -524,9 +468,7 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
         for i < n && IsTchar(b[i]) {
             i += 1
         }
-        if i == ns || i >= n || b[i] != Colon {
-            fail BadRequest(offset: base + i)
-        }
+        if i == ns || i >= n || b[i] != Colon { fail BadRequest(offset: base + i) }
         name := text[ns..i]
         i += 1
         for i < n && (b[i] == SP || b[i] == HTAB) {
@@ -534,41 +476,27 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
         }
         vs := i
         i = FieldEnd(b, i)
-        if i < n && b[i] != CR {
-            fail BadRequest(offset: base + i)
-        }
+        if i < n && b[i] != CR { fail BadRequest(offset: base + i) }
         var ve := i
         for ve > vs && (b[ve - 1] == SP || b[ve - 1] == HTAB) {
             ve -= 1
         }
-        if i + 1 >= n || b[i + 1] != LF {
-            fail BadRequest(offset: base + i + 1)
-        }
+        if i + 1 >= n || b[i + 1] != LF { fail BadRequest(offset: base + i + 1) }
         value := text[vs..ve]
         if EqFold(name, "content-length") {
             v := ParseLength(b[vs..ve])
-            if v == -1 {
-                fail BadRequest(offset: base + vs)
-            }
-            if v == -2 {
-                fail TooLarge
-            }
-            if length >= 0 && length != v {
-                fail BadRequest(offset: base + ns)
-            }
+            if v == -1 { fail BadRequest(offset: base + vs) }
+            if v == -2 { fail TooLarge }
+            if length >= 0 && length != v { fail BadRequest(offset: base + ns) }
             length = v
             len_at = ns
         } else if EqFold(name, "transfer-encoding") {
-            if chunked || !EqFold(value, "chunked") {
-                fail BadRequest(offset: base + vs)
-            }
+            if chunked || !EqFold(value, "chunked") { fail BadRequest(offset: base + vs) }
             chunked = true
             te_at = ns
         } else if EqFold(name, "host") {
             hosts += 1
-            if hosts > 1 && !reply {
-                fail BadRequest(offset: base + ns)
-            }
+            if hosts > 1 && !reply { fail BadRequest(offset: base + ns) }
             if !reply {
                 _ = try CheckAuthority(b, vs, ve, base)
                 if absolute && !EqFold(value, authority) {
@@ -585,17 +513,11 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
         i += 2
     }
     if chunked && length >= 0 {
-        if te_at > len_at {
-            fail BadRequest(offset: base + te_at)
-        }
+        if te_at > len_at { fail BadRequest(offset: base + te_at) }
         fail BadRequest(offset: base + len_at)
     }
-    if chunked && minor == 0 {
-        fail BadRequest(offset: base + te_at)
-    }
-    if !reply && minor == 1 && hosts == 0 {
-        fail BadRequest(offset: base + n - 2)
-    }
+    if chunked && minor == 0 { fail BadRequest(offset: base + te_at) }
+    if !reply && minor == 1 && hosts == 0 { fail BadRequest(offset: base + n - 2) }
     // close wins over keep-alive in any version (RFC 9112 9.3, 9.6): a
     // close option ends the connection; HTTP/1.0 also ends it unless
     // keep-alive is asked for.
@@ -608,9 +530,7 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
 Version(b: []u8, i: int, base: int): Error!int {
     lit := "HTTP/1.".AsBytes()
     for k in 0..7 {
-        if i + k >= b.Len() || b[i + k] != lit[k] {
-            fail BadRequest(offset: base + i + k)
-        }
+        if i + k >= b.Len() || b[i + k] != lit[k] { fail BadRequest(offset: base + i + k) }
     }
     if i + 7 >= b.Len() || b[i + 7] != 0x30 && b[i + 7] != 0x31 {
         fail BadRequest(offset: base + i + 7)
@@ -625,28 +545,20 @@ SchemeEnd(b: []u8, s: int, e: int): int {
     for i < e && (ascii.IsAlpha(b[i]) || i > s && (ascii.IsDigit(b[i]) || b[i] == 0x2B || b[i] == 0x2D || b[i] == 0x2E)) {
         i += 1
     }
-    if i == s || e - i < 3 || b[i] != Colon || b[i + 1] != 0x2F || b[i + 2] != 0x2F {
-        return -1
-    }
+    if i == s || e - i < 3 || b[i] != Colon || b[i + 1] != 0x2F || b[i + 2] != 0x2F { return -1 }
     return i + 3
 }
 
 // ParseLength is a Content-Length value, 1*DIGIT (RFC 9110 8.6): -1 when it
 // is not, -2 when it does not fit an int.
 ParseLength(v: []u8): int {
-    if v.Len() == 0 {
-        return -1
-    }
+    if v.Len() == 0 { return -1 }
     var x := 0
     for i in 0..v.Len() {
         c := v[i]
-        if !ascii.IsDigit(c) {
-            return -1
-        }
+        if !ascii.IsDigit(c) { return -1 }
         d := int(c - 0x30)
-        if x > (9223372036854775807 - d) / 10 {
-            return -2
-        }
+        if x > (9223372036854775807 - d) / 10 { return -2 }
         x = x * 10 + d
     }
     return x
@@ -696,17 +608,13 @@ FieldEnd(b: []u8, i0: int): int {
         for i + 16 <= n {
             v := simd.Vec[u8, 16].FromSlice(b, i)
             m := (((v < sp) & (v != tab)) | (v == del)).Bits()
-            if m != 0 {
-                return i + raw.Ctz64(m)
-            }
+            if m != 0 { return i + raw.Ctz64(m) }
             i += 16
         }
     }
     for i < n {
         c := b[i]
-        if c != HTAB && (c < 0x20 || c == 0x7F) {
-            return i
-        }
+        if c != HTAB && (c < 0x20 || c == 0x7F) { return i }
         i += 1
     }
     return n
@@ -761,13 +669,9 @@ Utf8Bad(b: []u8): int {
         } else {
             return i
         }
-        if i + k >= n || b[i + 1] < lo || b[i + 1] > hi {
-            return i
-        }
+        if i + k >= n || b[i + 1] < lo || b[i + 1] > hi { return i }
         for j in 2..k + 1 {
-            if b[i + j] < 0x80 || b[i + j] > 0xBF {
-                return i
-            }
+            if b[i + j] < 0x80 || b[i + j] > 0xBF { return i }
         }
         i += k + 1
     }
@@ -776,9 +680,7 @@ Utf8Bad(b: []u8): int {
 
 // IsTchar: a token character (RFC 9110 5.6.2).
 IsTchar(c: u8): bool {
-    if ascii.IsAlpha(c) || ascii.IsDigit(c) {
-        return true
-    }
+    if ascii.IsAlpha(c) || ascii.IsDigit(c) { return true }
     return c == 0x21 || c >= 0x23 && c <= 0x27 || c == 0x2A || c == 0x2B || c == 0x2D || c == 0x2E || c == 0x5E || c == 0x5F || c == 0x60 || c == 0x7C || c == 0x7E
 }
 

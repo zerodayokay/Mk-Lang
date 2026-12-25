@@ -33,25 +33,19 @@ TestWakeMainService(arg: *u8) {
 }
 
 test "RT-MainThreadService dispatches on carrier zero and polls while active" (system: &System) {
-    if Target.os != Os.Macos {
-        return
-    }
+    if Target.os != Os.Macos { return }
     WakeMainThreadService()
     Assert(!sys.PollTakeMainWake())
     Assert(MainThreadService(TestMainService))
     for _ in 0..200 {
-        if MainServiceCalls.Load() > 0 {
-            break
-        }
+        if MainServiceCalls.Load() > 0 { break }
         try system.io.Sleep(time.Millis(5))
     }
     Assert(MainServiceCalls.Load() == 1)
     started := sys.ThreadStart(TestWakeMainService, raw.Null[u8](), 1 << 20)
     Assert(started.err == core.SysErr.None)
     for _ in 0..200 {
-        if MainServiceCalls.Load() >= 3 {
-            break
-        }
+        if MainServiceCalls.Load() >= 3 { break }
         try system.io.Sleep(time.Millis(5))
     }
     MainServiceTestArm.Store(0)

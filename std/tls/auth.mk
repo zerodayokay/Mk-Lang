@@ -133,9 +133,7 @@ SelectIdentity(
     for i in 0..total {
         id := IdentAt(c, i)
         sc := SchemeForKey(&id.key, schemes)
-        if sc != 0 {
-            return (ident: i, scheme: sc)
-        }
+        if sc != 0 { return (ident: i, scheme: sc) }
     }
     *alert = AlertHandshakeFailure
     fail Unsupported
@@ -292,18 +290,14 @@ WriteClientAuthFlight(
     var scheme: u16 = 0
     var use_cert := false
     var size := 512 + context.Len()
-    if requested {
-        if cid := &c.client_identity {
-            if cid.chain.Len() > 0 {
-                sc := SchemeForKey(&cid.key, cr_schemes)
-                if sc != 0 {
-                    scheme = sc
-                    use_cert = true
-                    size += MaxSigBytes + 64
-                    for x in cid.chain {
-                        size += 5 + x.Der().Len()
-                    }
-                }
+    if requested, cid := &c.client_identity, cid.chain.Len() > 0 {
+        sc := SchemeForKey(&cid.key, cr_schemes)
+        if sc != 0 {
+            scheme = sc
+            use_cert = true
+            size += MaxSigBytes + 64
+            for x in cid.chain {
+                size += 5 + x.Der().Len()
             }
         }
     }

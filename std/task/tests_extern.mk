@@ -81,23 +81,13 @@ XCall(slot: *ExternSlot, a: uint, b: uint, want: int): int {
         c := (*t).carrier
         e0 := (*c).extern_calls
         r := (*slot).f(a, b, 16)
-        if (*c).extern_calls != e0 + 1 {
-            return -1
-        }
+        if (*c).extern_calls != e0 + 1 { return -1 }
         sp := raw.Addr((*c).sys_stack.sp)
-        if sp < (*c).sys_lo || sp >= (*c).sys_hi || sp & 15 != 0 {
-            return -1
-        }
+        if sp < (*c).sys_lo || sp >= (*c).sys_hi || sp & 15 != 0 { return -1 }
         me := rt.StackPointer()
-        if me >= (*c).sys_lo && me < (*c).sys_hi {
-            return -1
-        }
-        if (*HeaderOf(t)).in_c != 0 {
-            return -1
-        }
-        if (want < 0 && r >= 0) || (want > 0 && r <= 0) || (want == 0 && r != 0) {
-            return -1
-        }
+        if me >= (*c).sys_lo && me < (*c).sys_hi { return -1 }
+        if (*HeaderOf(t)).in_c != 0 { return -1 }
+        if (want < 0 && r >= 0) || (want > 0 && r <= 0) || (want == 0 && r != 0) { return -1 }
         return int((*c).index)
     }
 }
@@ -137,9 +127,7 @@ XWork(io: Io, k: int, bad: &raw.Atomic[u32], seen: &raw.Atomic[u64]) {
                     // Edge: none needed beyond the read-modify-write: the
                     // block reads seen after the scope joins every task.
                     w := seen.Load()
-                    if seen.Cas(w, w | bit) {
-                        break
-                    }
+                    if seen.Cas(w, w | bit) { break }
                 }
             }
             YieldNow()
@@ -207,17 +195,11 @@ XDeep(slot: *ExternSlot, kib: int): int {
         c := (*t).carrier
         e0 := (*c).extern_calls
         r := (*slot).deep(i64(kib))
-        if (*c).extern_calls != e0 + 1 {
-            return -1
-        }
+        if (*c).extern_calls != e0 + 1 { return -1 }
         sp := raw.Addr((*c).sys_stack.sp)
-        if sp < (*c).sys_lo || sp >= (*c).sys_hi || sp & 15 != 0 {
-            return -1
-        }
+        if sp < (*c).sys_lo || sp >= (*c).sys_hi || sp & 15 != 0 { return -1 }
         me := rt.StackPointer()
-        if me >= (*c).sys_lo && me < (*c).sys_hi {
-            return -1
-        }
+        if me >= (*c).sys_lo && me < (*c).sys_hi { return -1 }
         return if (*HeaderOf(t)).in_c != 0 || r != DeepWant(kib) { -1 } else { int((*c).index) }
     }
 }
@@ -233,9 +215,7 @@ XSeen(i: int, bad: &raw.Atomic[u32], seen: &raw.Atomic[u64]) {
         // Edge: none needed beyond the read-modify-write: the block reads
         // seen after the scope joins every task.
         w := seen.Load()
-        if seen.Cas(w, w | bit) {
-            break
-        }
+        if seen.Cas(w, w | bit) { break }
     }
 }
 
@@ -288,9 +268,7 @@ test "RT-Extern-SystemStack an extern using 512 KiB and 7 MiB of stack runs from
 }
 
 test "RT-F21-SystemStackEveryCarrier 64 tasks call a 512 KiB extern on min(carriers, 4) carriers, and a 7 MiB one runs on carrier 0 and another" (sys: &System) {
-    if raw.IsNull(ExternOf()) {
-        return
-    }
+    if raw.IsNull(ExternOf()) { return }
     var want: u32 = 1
     unsafe "the TaskState page Start mapped, which lives until exit" {
         want = (*TS()).want.Load()
@@ -334,9 +312,7 @@ StandInUnblocker(io: Io, ran: &raw.Atomic[u32]) {
 
 test "RT-Extern-MonitorStandIn stuck synchronous extern on all carriers triggers a stand-in to run a waiting task and timer" (sys: &System) {
     slot := ExternOf()
-    if raw.IsNull(slot) {
-        return
-    }
+    if raw.IsNull(slot) { return }
     ran := raw.Atomic[u32].New(0)
     unsafe "slot outlives the test block" {
         (*slot).block_set(0)

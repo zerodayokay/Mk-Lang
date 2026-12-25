@@ -31,9 +31,7 @@ TeBump(arg: *u8) {
 TeAwait(base: u64, n: u64): bool {
     t0 := Now()
     for Te.done.Load() - base < n {
-        if Now() - t0 > 10_000_000_000 {
-            return false
-        }
+        if Now() - t0 > 10_000_000_000 { return false }
         SleepNanos(1_000_000)
     }
     return true
@@ -44,9 +42,7 @@ TeAwait(base: u64, n: u64): bool {
 // thread the runtime starts meanwhile only ends the wait early, and
 // TeSettle measures again.
 TeQuiet(want: u64) {
-    if want == 0 {
-        return
-    }
+    if want == 0 { return }
     t0 := Now()
     for TeThreads() > want && Now() - t0 < 2_000_000_000 {
         SleepNanos(1_000_000)
@@ -65,9 +61,7 @@ TeSettle(before: u64, bound: u64): u64 {
         Assert(TeAwait(base, 1))
         TeQuiet(threads)
         m := TeMapped()
-        if m < before + bound || Now() - t0 > 10_000_000_000 {
-            return m
-        }
+        if m < before + bound || Now() - t0 > 10_000_000_000 { return m }
         SleepNanos(5_000_000)
     }
 }
@@ -78,9 +72,7 @@ TeSettle(before: u64, bound: u64): u64 {
 // thread stack, alternate signal stack, and join record.
 TeMapped(): u64 {
     o := OpenFile("/proc/self/maps", 0, false)
-    if o.err != core.SysErr.None {
-        return 0
-    }
+    if o.err != core.SysErr.None { return 0 }
     var buf: [65536]u8 = [0; 65536]
     var total: u64 = 0
     var lo: u64 = 0
@@ -90,9 +82,7 @@ TeMapped(): u64 {
     var pos: i64 = 0
     for {
         r := ReadSync(Trunc[uint](o.value), mut buf, pos)
-        if r.err != core.SysErr.None || r.value <= 0 {
-            break
-        }
+        if r.err != core.SysErr.None || r.value <= 0 { break }
         n := Trunc[int](r.value)
         pos += r.value
         for i in 0..n {
@@ -128,15 +118,11 @@ TeMapped(): u64 {
 // TeThreads is the Threads line of /proc/self/status; 0 when unread.
 TeThreads(): u64 {
     o := OpenFile("/proc/self/status", 0, false)
-    if o.err != core.SysErr.None {
-        return 0
-    }
+    if o.err != core.SysErr.None { return 0 }
     var buf: [8192]u8 = [0; 8192]
     r := ReadSync(Trunc[uint](o.value), mut buf, 0)
     _ = Close(Trunc[uint](o.value))
-    if r.err != core.SysErr.None || r.value <= 0 {
-        return 0
-    }
+    if r.err != core.SysErr.None || r.value <= 0 { return 0 }
     n := Trunc[int](r.value)
     key := "\nThreads:"
     for i in 0..n - key.Len() {

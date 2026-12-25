@@ -135,18 +135,14 @@ HexDigit(v: u8): u8 {
 /// over the native Io on Windows answers /tmp too, which the real file
 /// system reads as `\tmp` on the working drive.
 export TempDir(a: &Arena, io: Io): Error|OutOfMemory!str from a {
-    if (!core.IsNative(io) && (core.IoFlags(io) & SimBits) != 0) {
-        return "/tmp"
-    }
+    if (!core.IsNative(io) && (core.IoFlags(io) & SimBits) != 0) { return "/tmp" }
     if Target.os != core.Os.Windows {
         t := try EnvIn(a, "TMPDIR")
         return if t.Len() > 0 { t } else { "/tmp" }
     }
     for name in ["TMP", "TEMP", "USERPROFILE", "SystemRoot"] {
         v := try EnvWinDir(a, name)
-        if v.Len() > 0 {
-            return v
-        }
+        if v.Len() > 0 { return v }
     }
     fail NotFound
 }
@@ -158,9 +154,7 @@ EnvWinDir(a: &Arena, name: str): Error|OutOfMemory!str from a {
     v := sys.Env(name) else return ""
     b := v.AsBytes()
     var n := b.Len()
-    if n == 0 {
-        return ""
-    }
+    if n == 0 { return "" }
     for n > 1 && IsSep(b[n - 1], true) && b[n - 2] != 0x3A {
         n -= 1
     }

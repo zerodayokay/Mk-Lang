@@ -206,9 +206,7 @@ FhW(b: *u8, off: int, v: int) {
 // (first levels 0 and 1, one size per list), then, with b the top bit of g,
 // first level b - 3 and the four bits of g below b.
 FhList(g: int): int {
-    if g < 32 {
-        return g
-    }
+    if g < 32 { return g }
     b := 63 - raw.Clz64(Trunc[u64](g))
     return ((b - 3) << 4) + ((g >> (b - 4)) & 15)
 }
@@ -217,9 +215,7 @@ FhList(g: int): int {
 // below 32, where a list holds one size, else the list of g rounded up to
 // the next list boundary.
 FhFit(g: int): int {
-    if g < 32 {
-        return g
-    }
+    if g < 32 { return g }
     b := 63 - raw.Clz64(Trunc[u64](g))
     return FhList(g + (1 << (b - 4)) - 1)
 }
@@ -247,9 +243,7 @@ FhShape(g: int): (fls: int, span: int) {
     var span := 1
     for fls in 1..top + 1 {
         room := g - 1 - ((FhHeads(fls) + 64 * fls) >> 3)
-        if room < 2 {
-            break
-        }
+        if room < 2 { break }
         var n := (8 << fls) - 1
         if room < n {
             n = room
@@ -266,9 +260,7 @@ FhShape(g: int): (fls: int, span: int) {
 // free block from first to last, and the end marker. A buffer too small
 // for that is left untouched.
 FhFormat(h: &FixedHeap) {
-    if h.fls == 0 {
-        return
-    }
+    if h.fls == 0 { return }
     b := h.base
     unsafe "the control words are the 8 * first bytes at the start of the buffer, which New found room for" {
         raw.Fill(b, 0, h.first << 3)
@@ -352,15 +344,11 @@ FhUnlink(h: &FixedHeap, g: int, n: int) {
 FhTake(h: &FixedHeap, i: int): int {
     b := h.base
     var f := i >> 4
-    if f >= h.fls {
-        return 0
-    }
+    if f >= h.fls { return 0 }
     var m := FhR(b, 4 +% (f << 2)) & (-1 << (i & 15))
     if m == 0 {
         fm := FhR(b, 0) & (-1 << ((f +% 1) & 31))
-        if fm == 0 {
-            return 0
-        }
+        if fm == 0 { return 0 }
         f = raw.Ctz64(Trunc[u64](fm))
         m = FhR(b, 4 +% (f << 2))
     }
@@ -384,22 +372,14 @@ FhTake(h: &FixedHeap, i: int): int {
 // rounds up to. Below 32 granules the two lists are one.
 FhFind(h: &FixedHeap, need: int): int {
     g := FhTake(h, FhFit(need))
-    if g != 0 || need < 32 {
-        return g
-    }
+    if g != 0 || need < 32 { return g }
     i := FhList(need)
-    if (i >> 4) >= h.fls {
-        return 0
-    }
+    if (i >> 4) >= h.fls { return 0 }
     b := h.base
     own := FhR(b, h.heads +% (i << 2))
-    if own == 0 {
-        return 0
-    }
+    if own == 0 { return 0 }
     n := FhR(b, (own << 3) +% 4) & FhSize
-    if n < need {
-        return 0
-    }
+    if n < need { return 0 }
     FhUnlink(h, own, n)
     return own
 }
@@ -445,9 +425,7 @@ FixedHeapAllocEntry(ctx: *u8, size: int, align: int): *u8 {
         need = 2
     }
     g := FhFind(h, need)
-    if g == 0 {
-        return raw.Null[u8]()
-    }
+    if g == 0 { return raw.Null[u8]() }
     FhCarve(h, g, FhR(h.base, (g << 3) +% 4) & FhSize, need)
     return FhPayload(h, g)
 }
@@ -473,13 +451,9 @@ FhAllocWide(h: &FixedHeap, size: int, align: int): *u8 {
     }
     ag := align >> 3
     want := need +% ag +% 1
-    if want > h.last -% h.first {
-        return raw.Null[u8]()
-    }
+    if want > h.last -% h.first { return raw.Null[u8]() }
     found := FhFind(h, want)
-    if found == 0 {
-        return raw.Null[u8]()
-    }
+    if found == 0 { return raw.Null[u8]() }
     b := h.base
     var g := found
     var have := FhR(b, (g << 3) +% 4) & FhSize
@@ -511,12 +485,8 @@ FhAllocWide(h: &FixedHeap, size: int, align: int): *u8 {
 FhBlock(h: &FixedHeap, p: *u8): int {
     off := Trunc[int](raw.Addr(p) -% raw.Addr(h.base))
     g := (off >> 3) -% 1
-    if (off & 7) != 0 || Trunc[uint](g -% h.first) >= Trunc[uint](h.last -% h.first) {
-        return 0
-    }
-    if (FhR(h.base, (g << 3) +% 4) & FhFree) != 0 {
-        return 0
-    }
+    if (off & 7) != 0 || Trunc[uint](g -% h.first) >= Trunc[uint](h.last -% h.first) { return 0 }
+    if (FhR(h.base, (g << 3) +% 4) & FhFree) != 0 { return 0 }
     return g
 }
 
@@ -529,9 +499,7 @@ FhBlock(h: &FixedHeap, p: *u8): int {
 FixedHeapResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
     h := FixedHeapOf(ctx)
     g := FhBlock(h, p)
-    if g == 0 || Trunc[uint](new) > Trunc[uint](h.max) {
-        return false
-    }
+    if g == 0 || Trunc[uint](new) > Trunc[uint](h.max) { return false }
     var need := (new +% 15) >> 3
     if need < 2 {
         need = 2
@@ -543,9 +511,7 @@ FixedHeapResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
         nx := g +% cur
         ns := FhR(b, (nx << 3) +% 4)
         if (ns & FhFree) != 0 {
-            if cur +% (ns & FhSize) < need {
-                return false
-            }
+            if cur +% (ns & FhSize) < need { return false }
             FhUnlink(h, nx, ns & FhSize)
             have = cur +% (ns & FhSize)
         } else if need > cur {
@@ -565,9 +531,7 @@ FixedHeapResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
 FixedHeapFreeEntry(ctx: *u8, p: *u8, size: int, align: int) {
     h := FixedHeapOf(ctx)
     g := FhBlock(h, p)
-    if g == 0 {
-        return
-    }
+    if g == 0 { return }
     b := h.base
     var start := g
     var n := FhR(b, (g << 3) +% 4)

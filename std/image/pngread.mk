@@ -20,24 +20,16 @@ ValidChunkType(tag: u32): bool {
     for shift in [24, 16, 8, 0] {
         b := (tag >> Trunc[u32](shift)) & 0xFF
         up := b & 0xDF
-        if up < 0x41 || up > 0x5A {
-            return false
-        }
+        if up < 0x41 || up > 0x5A { return false }
     }
     return true
 }
 
 // ValidIhdrPair reports whether (color_type, bit_depth) is legal per RFC 2083.
 ValidIhdrPair(ctype: u8, depth: u8): bool {
-    if ctype == 0 {
-        return depth == 1 || depth == 2 || depth == 4 || depth == 8 || depth == 16
-    }
-    if ctype == 2 || ctype == 4 || ctype == 6 {
-        return depth == 8 || depth == 16
-    }
-    if ctype == 3 {
-        return depth == 1 || depth == 2 || depth == 4 || depth == 8
-    }
+    if ctype == 0 { return depth == 1 || depth == 2 || depth == 4 || depth == 8 || depth == 16 }
+    if ctype == 2 || ctype == 4 || ctype == 6 { return depth == 8 || depth == 16 }
+    if ctype == 3 { return depth == 1 || depth == 2 || depth == 4 || depth == 8 }
     return false
 }
 
@@ -94,12 +86,8 @@ UnfilterScanlines(raw: []u8, out: mut []u8, height: int, row_bytes: int, bpp: in
 // lengths to concatenate multiple nonempty payloads. Empty chunks cost
 // no metadata. A single nonempty chunk borrows the input directly.
 GatherIdat(tmp: &Arena, bytes: []u8, first: int, total: int): Error![]u8 from tmp, bytes {
-    if total == 0 {
-        return bytes[..0]
-    }
-    if int(Be32(bytes, first)) == total {
-        return bytes[first + 8..first + 8 + total]
-    }
+    if total == 0 { return bytes[..0] }
+    if int(Be32(bytes, first)) == total { return bytes[first + 8..first + 8 + total] }
     buf := try tmp.Slice[u8](total)
     var pos := first
     var off := 0
@@ -123,9 +111,7 @@ InflateRows(tmp: &Arena, idat: []u8, form: &PngForm): Error![]u8 from tmp {
             _ { fail Invalid(why: Why.BadZlib) }
         }
     }
-    if raw.Len() != want {
-        fail Invalid(why: Why.BadZlib)
-    }
+    if raw.Len() != want { fail Invalid(why: Why.BadZlib) }
     try form.CheckFilters(raw)
     return raw
 }
@@ -155,13 +141,9 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
     n := bytes.Len()
     sig_check := if n < 8 { n } else { 8 }
     for i in 0..sig_check {
-        if bytes[i] != PngSig[i] {
-            fail Invalid(why: Why.BadSignature)
-        }
+        if bytes[i] != PngSig[i] { fail Invalid(why: Why.BadSignature) }
     }
-    if n < 8 {
-        fail Invalid(why: Why.Truncated)
-    }
+    if n < 8 { fail Invalid(why: Why.Truncated) }
     var pos := 8
     var seen_ihdr := false
     var seen_plte := false
@@ -183,39 +165,25 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
     var first_idat := 0
 
     for pos < n {
-        if n - pos < 12 {
-            fail Invalid(why: Why.Truncated)
-        }
+        if n - pos < 12 { fail Invalid(why: Why.Truncated) }
         clen64 := Cast[i64](Be32(bytes, pos))
-        if clen64 > 2147483647 {
-            fail Invalid(why: Why.BadChunk)
-        }
+        if clen64 > 2147483647 { fail Invalid(why: Why.BadChunk) }
         rem := Cast[i64](n - pos - 12)
-        if clen64 > rem {
-            fail Invalid(why: Why.Truncated)
-        }
+        if clen64 > rem { fail Invalid(why: Why.Truncated) }
         clen := int(clen64)
         tag := Be32(bytes, pos + 4)
-        if !ValidChunkType(tag) {
-            fail Invalid(why: Why.BadChunk)
-        }
+        if !ValidChunkType(tag) { fail Invalid(why: Why.BadChunk) }
         want_crc := Be32(bytes, pos + 8 + clen)
         got_crc := hash.Crc32(bytes[pos + 4..pos + 8 + clen])
-        if want_crc != got_crc {
-            fail Invalid(why: Why.BadCrc)
-        }
+        if want_crc != got_crc { fail Invalid(why: Why.BadCrc) }
         data_start := pos + 8
         data_end := data_start + clen
         data := bytes[data_start..data_end]
         pos = data_end + 4
 
         if !seen_ihdr {
-            if tag != TagIhdr {
-                fail Invalid(why: Why.BadChunk)
-            }
-            if clen != 13 {
-                fail Invalid(why: Why.BadHeader)
-            }
+            if tag != TagIhdr { fail Invalid(why: Why.BadChunk) }
+            if clen != 13 { fail Invalid(why: Why.BadHeader) }
             w64 := Cast[i64](Be32(data, 0))
             h64 := Cast[i64](Be32(data, 4))
             depth := data[8]
@@ -229,9 +197,7 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
             if comp != 0 || filt != 0 || (interlace != 0 && interlace != 1) {
                 fail Invalid(why: Why.BadHeader)
             }
-            if !ValidIhdrPair(color_type, depth) {
-                fail Invalid(why: Why.BadHeader)
-            }
+            if !ValidIhdrPair(color_type, depth) { fail Invalid(why: Why.BadHeader) }
             form.width = int(w64)
             form.height = int(h64)
             form.color_type = color_type
@@ -246,14 +212,10 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
             if seen_idat || seen_plte || form.color_type == GrayType || form.color_type == GrayAlphaType {
                 fail Invalid(why: Why.BadChunk)
             }
-            if clen == 0 || clen % 3 != 0 || clen > 768 {
-                fail Invalid(why: Why.BadChunk)
-            }
+            if clen == 0 || clen % 3 != 0 || clen > 768 { fail Invalid(why: Why.BadChunk) }
             seen_plte = true
             if form.color_type == PaletteType {
-                if clen > 3 << Trunc[u32](form.depth) {
-                    fail Invalid(why: Why.BadChunk)
-                }
+                if clen > 3 << Trunc[u32](form.depth) { fail Invalid(why: Why.BadChunk) }
                 form.palette = data
             }
         } else if tag == TagTrns && form.color_type != GrayAlphaType && form.color_type != RgbaType {
@@ -271,9 +233,7 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
             }
             total_idat += clen
         } else if tag == TagIend {
-            if clen != 0 || !seen_idat {
-                fail Invalid(why: Why.BadChunk)
-            }
+            if clen != 0 || !seen_idat { fail Invalid(why: Why.BadChunk) }
             seen_iend = true
             break
         } else {
@@ -281,15 +241,11 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
                 ended_idat = true
             }
             // Bit 5 of byte 0 is 0 for critical chunks: any other critical chunk is unsupported.
-            if (tag >> 24) & 0x20 == 0 {
-                fail Unsupported
-            }
+            if (tag >> 24) & 0x20 == 0 { fail Unsupported }
         }
     }
 
-    if !seen_ihdr || !seen_iend || !seen_idat {
-        fail Invalid(why: Why.Truncated)
-    }
+    if !seen_ihdr || !seen_iend || !seen_idat { fail Invalid(why: Why.Truncated) }
 
     pixel_bytes := try form.PixelBytes(&limits)
     idat := try GatherIdat(&tmp, bytes, first_idat, total_idat)

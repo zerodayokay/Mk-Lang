@@ -67,12 +67,8 @@ export StdHandle(i: int): uint {
 export HandleKind(h: uint): u32 {
     unsafe "a kernel32 call that passes no memory, only values and handles" {
         t := GetFileType(h)
-        if t == 1 {
-            return 1
-        }
-        if t == 2 {
-            return 2
-        }
+        if t == 1 { return 1 }
+        if t == 2 { return 2 }
         if t == 3 {
             if GetNamedPipeInfo(
                 h,
@@ -121,9 +117,7 @@ export ReadSync(h: uint, buf: mut []u8, pos: i64): OsResult {
         // A console read that a stray CancelSynchronousIo (or, as Rust reads
         // it, a Ctrl+C) ended with no unit is repeated, as Linux ReadSync
         // repeats EINTR; only ReadOnce reports it (ConsoleRead).
-        if r.err != core.SysErr.Canceled || pos >= 0 || !IsConsole(h) {
-            return r
-        }
+        if r.err != core.SysErr.Canceled || pos >= 0 || !IsConsole(h) { return r }
     }
 }
 
@@ -138,9 +132,7 @@ export ReadOnce(h: uint, buf: mut []u8, pos: i64): OsResult {
     }
     // GetFileType first: it is cheaper than GetConsoleMode, which a pipe or
     // file read would pay on every call (PosCost).
-    if pos < 0 && IsCharDevice(h) && IsConsole(h) {
-        return ConsoleRead(h, buf)
-    }
+    if pos < 0 && IsCharDevice(h) && IsConsole(h) { return ConsoleRead(h, buf) }
     var done: u32 = 0
     var e: u32 = 0
     unsafe "kernel32; buf holds n bytes" {
@@ -171,12 +163,8 @@ export WriteSync(h: uint, data: []u8, pos: i64): OsResult {
     for off < data.Len() {
         p := if pos >= 0 { pos + i64(off) } else { pos }
         r := WriteOnce(h, data[off..], p)
-        if r.err != core.SysErr.None {
-            return r
-        }
-        if r.value == 0 {
-            return FailWith(core.SysErr.Other)
-        }
+        if r.err != core.SysErr.None { return r }
+        if r.value == 0 { return FailWith(core.SysErr.Other) }
         off += Trunc[int](r.value)
     }
     return Ok(i64(off))
@@ -214,9 +202,7 @@ export WriteOnce(h: uint, data: []u8, pos: i64): OsResult {
 /// without saving or restoring the OS file pointer (one ReadFile syscall).
 /// Falls back to ReadOnce on non-positioned calls or overlapped handles.
 export ReadAtDirect(h: uint, buf: mut []u8, pos: i64): OsResult {
-    if pos < 0 {
-        return ReadOnce(h, buf, pos)
-    }
+    if pos < 0 { return ReadOnce(h, buf, pos) }
     var n := buf.Len()
     if n > MaxIo {
         n = MaxIo
@@ -227,12 +213,8 @@ export ReadAtDirect(h: uint, buf: mut []u8, pos: i64): OsResult {
         ovp := raw.PtrCast[u64, u8](raw.DataMut(mut ov))
         if ReadFile(h, raw.DataMut(buf), Trunc[u32](n), raw.OfMut(mut done), ovp) == 0 {
             e := GetLastError()
-            if e == ErrorHandleEof || e == ErrorBrokenPipe {
-                return Ok(0)
-            }
-            if e == WsaIoPending {
-                return ReadOnce(h, buf, pos)
-            }
+            if e == ErrorHandleEof || e == ErrorBrokenPipe { return Ok(0) }
+            if e == WsaIoPending { return ReadOnce(h, buf, pos) }
             return ReadFail(h, e)
         }
     }
@@ -243,9 +225,7 @@ export ReadAtDirect(h: uint, buf: mut []u8, pos: i64): OsResult {
 /// pos >= 0 without saving or restoring the OS file pointer (one WriteFile syscall).
 /// Falls back to WriteOnce on non-positioned calls or overlapped handles.
 export WriteAtDirect(h: uint, data: []u8, pos: i64): OsResult {
-    if pos < 0 {
-        return WriteOnce(h, data, pos)
-    }
+    if pos < 0 { return WriteOnce(h, data, pos) }
     var n := data.Len()
     if n > MaxIo {
         n = MaxIo
@@ -256,9 +236,7 @@ export WriteAtDirect(h: uint, data: []u8, pos: i64): OsResult {
         ovp := raw.PtrCast[u64, u8](raw.DataMut(mut ov))
         if WriteFile(h, raw.Data(data), Trunc[u32](n), raw.OfMut(mut done), ovp) == 0 {
             e := GetLastError()
-            if e == WsaIoPending {
-                return WriteOnce(h, data, pos)
-            }
+            if e == WsaIoPending { return WriteOnce(h, data, pos) }
             return Fail(e)
         }
     }
@@ -289,9 +267,7 @@ PosIo(h: uint, p: *u8, n: u32, pos: i64, write: bool): (err: u32, count: u32) {
         saved := SetFilePointerEx(h, 0, raw.OfMut(mut cur), 1) != 0
         t := EvTake()
         ev := t.ev
-        if ev == 0 {
-            return (err: GetLastError(), count: 0)
-        }
+        if ev == 0 { return (err: GetLastError(), count: 0) }
         var done: u32 = 0
         var ov := Overlapped(pos)
         ov[3] = u64(ev) | 1
@@ -346,9 +322,7 @@ IsDir(w: *u16): bool {
 export OpenFile(path: str, mode: u32, async: bool): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(path, mut small)
-    if w.err != core.SysErr.None {
-        return FailWith(w.err)
-    }
+    if w.err != core.SysErr.None { return FailWith(w.err) }
     var access := GenericRead
     var disposition := OpenExisting
     var flags := AttributeNormal | FlagBackupSemantics
@@ -469,9 +443,7 @@ OpenOptions(mode: u32): (access: u32, disposition: u32, flags: u32) {
 /// O(1): one system call; allocates nothing.
 export Close(h: uint): OsResult {
     unsafe "a kernel32 call that passes no memory, only values and handles" {
-        if CloseHandle(h) == 0 {
-            return LastError()
-        }
+        if CloseHandle(h) == 0 { return LastError() }
     }
     return Ok(0)
 }
@@ -484,9 +456,7 @@ export FileSize(h: uint): OsResult {
     var info: [3]u64 = [0; 3]
     unsafe "kernel32; info is a FILE_STANDARD_INFO (24 bytes): EndOfFile at 8, Directory at 21" {
         b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
-        if GetFileInformationByHandleEx(h, 1, b, 24) == 0 {
-            return LastError()
-        }
+        if GetFileInformationByHandleEx(h, 1, b, 24) == 0 { return LastError() }
         if raw.Read(raw.Offset(b, 21)) != 0 {
             return OsResult(value: 0, err: core.SysErr.IsDirectory, os: 0)
         }
@@ -498,9 +468,7 @@ export FileSize(h: uint): OsResult {
 /// O(1) system calls besides the device's flush; allocates nothing.
 export SyncFile(h: uint): OsResult {
     unsafe "a kernel32 call that passes no memory, only values and handles" {
-        if FlushFileBuffers(h) == 0 {
-            return LastError()
-        }
+        if FlushFileBuffers(h) == 0 { return LastError() }
     }
     return Ok(0)
 }
@@ -512,9 +480,7 @@ export SyncFile(h: uint): OsResult {
 /// with os 0 and no call.
 /// O(1) system calls; allocates nothing.
 export Truncate(h: uint, size: i64): OsResult {
-    if size < 0 {
-        return OsResult(value: 0, err: core.SysErr.Other, os: 0)
-    }
+    if size < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
     var eof := size
     unsafe "kernel32; eof is a FILE_END_OF_FILE_INFO (one LARGE_INTEGER)" {
         if SetFileInformationByHandle(h, 6, raw.PtrCast[i64, u8](raw.OfMut(mut eof)), 8) == 0 {
@@ -536,9 +502,7 @@ export FileId(h: uint, out: mut [2]u64): OsResult {
     var info: [7]u64 = [0; 7]
     unsafe "kernel32; info holds a BY_HANDLE_FILE_INFORMATION (52 of its 56 bytes)" {
         b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
-        if GetFileInformationByHandle(h, b) == 0 {
-            return LastError()
-        }
+        if GetFileInformationByHandle(h, b) == 0 { return LastError() }
         out[0] = u64(Get32(b, 28))
         out[1] = (u64(Get32(b, 44)) << 32) | u64(Get32(b, 48))
     }
@@ -553,9 +517,7 @@ const LockExclusive: u32 = 2
 // whole range from off on (all bits set), POSIX's l_len 0. The callers
 // refused a negative n.
 LockLen(n: i64): (low: u32, high: u32) {
-    if n == 0 {
-        return (low: 0xFFFF_FFFF, high: 0xFFFF_FFFF)
-    }
+    if n == 0 { return (low: 0xFFFF_FFFF, high: 0xFFFF_FFFF) }
     u := Trunc[u64](n)
     return (low: Trunc[u32](u), high: Trunc[u32](u >> 32))
 }
@@ -583,9 +545,7 @@ LockLen(n: i64): (low: u32, high: u32) {
 /// For a synchronous handle (sys.OpenFile with async false).
 /// O(1) system calls besides the wait when wait is true; allocates nothing.
 export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResult {
-    if off < 0 || n < 0 {
-        return OsResult(value: 0, err: core.SysErr.Other, os: 0)
-    }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
     kind: u32 = if exclusive { LockExclusive } else { 0 }
     flags: u32 = if wait { kind } else { kind | LockFailImmediately }
     l := LockLen(n)
@@ -605,9 +565,7 @@ export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResu
 /// call, as on Linux.
 /// O(1): one system call; allocates nothing.
 export UnlockRange(h: uint, off: i64, n: i64): OsResult {
-    if off < 0 || n < 0 {
-        return OsResult(value: 0, err: core.SysErr.Other, os: 0)
-    }
+    if off < 0 || n < 0 { return OsResult(value: 0, err: core.SysErr.Other, os: 0) }
     l := LockLen(n)
     var ov := Overlapped(off)
     unsafe "kernel32; ov is an OVERLAPPED whose offset is off" {
@@ -644,9 +602,7 @@ RenameTo(src: str, dst: str, replace: bool): OsResult {
     var sa: [1024]u16 = [0; 1024]
     var sb: [1024]u16 = [0; 1024]
     a := WidePath(src, mut sa)
-    if a.err != core.SysErr.None {
-        return FailWith(a.err)
-    }
+    if a.err != core.SysErr.None { return FailWith(a.err) }
     b := WidePath(dst, mut sb)
     if b.err != core.SysErr.None {
         FreePath(a)
@@ -669,21 +625,15 @@ RenamePaths(a: *u16, b: *u16, replace: bool): OsResult {
     unsafe "kernel32; a and b are NUL-terminated" {
         h := CreateFileW(a, AccessDelete, ShareAll, raw.Null[u8](), OpenExisting,
             FlagBackupSemantics | FlagOpenReparsePoint, 0)
-        if h == InvalidHandle {
-            return LastError()
-        }
+        if h == InvalidHandle { return LastError() }
         e := if !replace && IsNameOf(b, h) {
             ErrorAlreadyExists
         } else {
             RenameHandle(h, b, replace)
         }
         _ = CloseHandle(h)
-        if e == 0 {
-            return Ok(0)
-        }
-        if !NoSuchRename(e) {
-            return RenameFail(e, b)
-        }
+        if e == 0 { return Ok(0) }
+        if !NoSuchRename(e) { return RenameFail(e, b) }
         if MoveFileExW(a, b, if replace { MoveFileReplaceExisting } else { 0 }) == 0 {
             return RenameFail(GetLastError(), b)
         }
@@ -699,17 +649,13 @@ IsNameOf(b: *u16, h: uint): bool {
     unsafe "kernel32; b is NUL-terminated, and h stays open" {
         at := CreateFileW(b, 0, ShareAll, raw.Null[u8](), OpenExisting,
             FlagBackupSemantics | FlagOpenReparsePoint, 0)
-        if at == InvalidHandle {
-            return false
-        }
+        if at == InvalidHandle { return false }
         var there: [2]u64 = [0; 2]
         var here: [2]u64 = [0; 2]
         that := FileId(at, mut there)
         this := FileId(h, mut here)
         _ = CloseHandle(at)
-        if that.err != core.SysErr.None || this.err != core.SysErr.None {
-            return false
-        }
+        if that.err != core.SysErr.None || this.err != core.SysErr.None { return false }
         return there[0] == here[0] && there[1] == here[1]
     }
 }
@@ -763,9 +709,7 @@ RenameHandle(h: uint, b: *u16, replace: bool): u32 {
 // so both targets give one answer (RenameDir checks it). One attribute
 // read, on this error path only.
 RenameFail(e: u32, b: *u16): OsResult {
-    if e == 5 && IsDir(b) {
-        return OsResult(value: 0, err: core.SysErr.IsDirectory, os: i64(e))
-    }
+    if e == 5 && IsDir(b) { return OsResult(value: 0, err: core.SysErr.IsDirectory, os: i64(e)) }
     return Fail(e)
 }
 
@@ -775,9 +719,7 @@ RenameFail(e: u32, b: *u16): OsResult {
 export Remove(p: str): OsResult {
     var small: [1024]u16 = [0; 1024]
     w := WidePath(p, mut small)
-    if w.err != core.SysErr.None {
-        return FailWith(w.err)
-    }
+    if w.err != core.SysErr.None { return FailWith(w.err) }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
         if DeleteFileW(w.p) == 0 {
@@ -804,9 +746,7 @@ export Remove(p: str): OsResult {
 export HandleCount(): int {
     var n: u32 = 0
     unsafe "kernel32; the pseudo-handle -1 is the current process" {
-        if GetProcessHandleCount(InvalidHandle, raw.OfMut(mut n)) == 0 {
-            return -1
-        }
+        if GetProcessHandleCount(InvalidHandle, raw.OfMut(mut n)) == 0 { return -1 }
     }
     return int(n)
 }
@@ -842,17 +782,11 @@ WidePath(path: str, small: mut []u16): WPath {
     var r := WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: core.SysErr.InvalidPath)
     b := path.AsBytes()
     for x in b {
-        if x == 0 {
-            return r
-        }
+        if x == 0 { return r }
     }
-    if b.Len() >= MaxUnits {
-        return r
-    }
+    if b.Len() >= MaxUnits { return r }
     n := Wide(path, small)
-    if n == WideBad {
-        return r
-    }
+    if n == WideBad { return r }
     if n > 0 && n - 1 < LongPath && ShortFull(small[..]) {
         r.p = raw.DataMut(small)
         r.err = core.SysErr.None
@@ -945,12 +879,8 @@ ShortFull(w: []u16): bool {
     if w.Len() >= 3 {
         a := w[0]
         b := w[1]
-        if (a == 92 || a == 47) && (b == 92 || b == 47) {
-            return true
-        }
-        if a != 92 && a != 47 && a != 0 && b == 58 && (w[2] == 92 || w[2] == 47) {
-            return true
-        }
+        if (a == 92 || a == 47) && (b == 92 || b == 47) { return true }
+        if a != 92 && a != 47 && a != 0 && b == 58 && (w[2] == 92 || w[2] == 47) { return true }
     }
     unsafe "kernel32; w is NUL-terminated (WidePath's Wide), and a zero length writes nothing" {
         need := GetFullPathNameW(raw.Data(w), 0, raw.Null[u16](), raw.Null[u8]())
@@ -967,9 +897,7 @@ FailPath(e: u32): WPath {
 // Verbatim: p starts with \\?\ or \\.\ (a form Windows passes through).
 Verbatim(p: *u16): bool {
     unsafe "p is NUL-terminated: each unit is read only after the one before it is not NUL" {
-        if raw.Read(p) != 92 || raw.Read(raw.Offset(p, 1)) != 92 {
-            return false
-        }
+        if raw.Read(p) != 92 || raw.Read(raw.Offset(p, 1)) != 92 { return false }
         c := raw.Read(raw.Offset(p, 2))
         return (c == 63 || c == 46) && raw.Read(raw.Offset(p, 3)) == 92
     }
@@ -1004,9 +932,7 @@ IsDirHandle(h: uint): bool {
     var info: [5]u64 = [0; 5]
     unsafe "kernel32; info is a FILE_BASIC_INFO (40 bytes)" {
         b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
-        if GetFileInformationByHandleEx(h, 0, b, 40) == 0 {
-            return false
-        }
+        if GetFileInformationByHandleEx(h, 0, b, 40) == 0 { return false }
         return (Get32(b, 32) & AttributeDirectory) != 0
     }
 }
@@ -1032,9 +958,7 @@ export ReOpenSync(h: uint, write: bool): OsResult {
     access := if write { GenericWrite } else { GenericRead }
     unsafe "kernel32; passes only values and a handle" {
         n := ReOpenFile(h, access, ShareAll, 0)
-        if n == InvalidHandle {
-            return LastError()
-        }
+        if n == InvalidHandle { return LastError() }
         return Ok(Trunc[i64](n))
     }
 }

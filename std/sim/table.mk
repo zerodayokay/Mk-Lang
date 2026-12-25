@@ -56,9 +56,7 @@ Begin(io: Io, fk: int, e: mut Entry): core.IoResult {
 // operation. It still counts as a Sim operation, so no crash point moves.
 BeginH(io: Io, fk: int, h: uint, e: mut Entry): core.IoResult {
     *e = Enter(io)
-    if !e.ok {
-        return Dead()
-    }
+    if !e.ok { return Dead() }
     w := WorldOf(&e)
     var k := fk
     if k >= 0 && h != 0 && w.fault[k] != 0 && (FindHand(&w, h, HTerm) >= 0 || IsPipeHand(&w, h)) {
@@ -92,9 +90,7 @@ BeginH(io: Io, fk: int, h: uint, e: mut Entry): core.IoResult {
 Handoff(io: Io, e: mut Entry): core.IoResult {
     w := WorldOf(&e)
     i := FindT(&w, w.holder)
-    if i < 0 || !IsHolder(&w) {
-        return Ok(0)
-    }
+    if i < 0 || !IsHolder(&w) { return Ok(0) }
     w.tasks.Mut(i).state = TReady
     w.events += 1
     if !Block(io, e) {
@@ -166,9 +162,7 @@ Await(io: Io, e: mut Entry, r: core.IoResult, weigh: bool, cut: mut i64): bool {
 // O(tasks) besides the park; allocates nothing.
 NetBlock(io: Io, e: mut Entry, weigh: bool, until: i64, cut: mut i64): core.SysErr {
     *cut = -1
-    if !weigh {
-        return BlockAs(io, e, BNet, 0, until)
-    }
+    if !weigh { return BlockAs(io, e, BNet, 0, until) }
     w := WorldOf(&e)
     i := FindT(&w, w.holder)
     if i >= 0 {
@@ -197,17 +191,11 @@ NoEntry(): Entry {
 SimOpen(io: Io, p: str, mode: u32): core.IoResult {
     // A cancelled scope ends the operation before it starts, as the
     // native entry's Stop does.
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FOpen, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
-    if !DiskWait(io, mut e) {
-        return Dead()
-    }
+    if g.err != core.SysErr.None { return g }
+    if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     r := DiskOpen(w, p, mode)
     WatchSettle(io, mut e)
@@ -220,14 +208,10 @@ SimRead(io: Io, h: uint, buf: mut []u8, pos: i64): core.IoResult {
     // ends the operation before it starts, whether or not it would wait
     // (a write, or a receive that finds bytes, is Canceled natively in a
     // cancelled scope, so it is here too).
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := BeginH(io, FRead, h, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     if FindHand(&WorldOf(&e), h, HTerm) >= 0 {
         // The terminal's input is read by rt.TermWait and rt.TermRead
         // (term.mk), as std.term reads it.
@@ -242,9 +226,7 @@ SimRead(io: Io, h: uint, buf: mut []u8, pos: i64): core.IoResult {
         }
         return r
     }
-    if !DiskWait(io, mut e) {
-        return Dead()
-    }
+    if !DiskWait(io, mut e) { return Dead() }
     r := DiskRead(WorldOf(&e), h, buf, pos)
     Leave(&e)
     return r
@@ -294,9 +276,7 @@ RecvLoop(io: Io, e: mut Entry, h: uint, buf: mut []u8): core.IoResult {
     }
     for r.err == core.SysErr.Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
         st := MainWait(io, e, -1)
-        if !e.ok {
-            return Dead()
-        }
+        if !e.ok { return Dead() }
         if Halted(io) {
             // Woken in a cancelled scope (the cancel itself, or an event
             // after it): Canceled with nothing taken, as a native receive
@@ -322,14 +302,10 @@ SimWrite(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
     // ends the operation before it starts, whether or not it would wait
     // (a write, or a receive that finds bytes, is Canceled natively in a
     // cancelled scope, so it is here too).
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := BeginH(io, FWrite, h, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     var r := Fail(core.SysErr.Closed)
     if FindHand(&WorldOf(&e), h, HTerm) >= 0 {
         // What a program writes to the simulated terminal is discarded,
@@ -337,18 +313,14 @@ SimWrite(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
         Leave(&e)
         return Ok(i64(data.Len()))
     }
-    if IsPipeHand(&WorldOf(&e), h) {
-        return PipeSendLoop(io, mut e, h, data)
-    }
+    if IsPipeHand(&WorldOf(&e), h) { return PipeSendLoop(io, mut e, h, data) }
     if FindHand(&WorldOf(&e), h, HConn) >= 0 {
         w := WorldOf(&e)
         r = NetSend(w, h, data)
         WakeNet(w)
         Settle(io, mut e)
     } else {
-        if !DiskWait(io, mut e) {
-            return Dead()
-        }
+        if !DiskWait(io, mut e) { return Dead() }
         r = DiskWrite(WorldOf(&e), h, data, pos)
         WatchSettle(io, mut e)
     }
@@ -359,9 +331,7 @@ SimWrite(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
 SimSize(io: Io, h: uint): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     w := WorldOf(&e)
     var r := Fail(core.SysErr.Closed)
     if FindHand(&w, h, HFile) >= 0 {
@@ -377,12 +347,8 @@ SimSize(io: Io, h: uint): core.IoResult {
 SimSync(io: Io, h: uint): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FSync, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
-    if !DiskWait(io, mut e) {
-        return Dead()
-    }
+    if g.err != core.SysErr.None { return g }
+    if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     r := DiskSync(w, h)
     Leave(&e)
@@ -392,9 +358,7 @@ SimSync(io: Io, h: uint): core.IoResult {
 SimClose(io: Io, h: uint): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     w := WorldOf(&e)
     r := if !DiskClose(
         w,
@@ -415,9 +379,7 @@ SimClose(io: Io, h: uint): core.IoResult {
 SimShutdown(io: Io, h: uint, how: i64): core.IoResult {
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     w := WorldOf(&e)
     r := NetShutdown(w, h, how)
     WakeNet(w)
@@ -433,17 +395,11 @@ SimRename(io: Io, src: str, dst: str): core.IoResult {
 RenameAs(io: Io, src: str, dst: str, replace: bool): core.IoResult {
     // A cancelled scope ends the operation before it starts, as the
     // native entry's Stop does.
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
-    if !DiskWait(io, mut e) {
-        return Dead()
-    }
+    if g.err != core.SysErr.None { return g }
+    if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     r := DiskRename(w, src, dst, replace)
     WatchSettle(io, mut e)
@@ -454,17 +410,11 @@ RenameAs(io: Io, src: str, dst: str, replace: bool): core.IoResult {
 SimRemove(io: Io, p: str): core.IoResult {
     // A cancelled scope ends the operation before it starts, as the
     // native entry's Stop does.
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
-    if !DiskWait(io, mut e) {
-        return Dead()
-    }
+    if g.err != core.SysErr.None { return g }
+    if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     r := DiskRemove(w, p)
     WatchSettle(io, mut e)
@@ -479,14 +429,10 @@ SimListen(io: Io, addr: str): core.IoResult {
 SimListenWith(io: Io, addr: str, reuse_port: bool): core.IoResult {
     // A cancelled scope ends the operation before it starts, as the
     // native entry's Stop does.
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     r := NetListenWith(WorldOf(&e), addr, reuse_port)
     Leave(&e)
     return r
@@ -495,14 +441,10 @@ SimListenWith(io: Io, addr: str, reuse_port: bool): core.IoResult {
 SimAccept(io: Io, h: uint): core.IoResult {
     // As the native entries' Stop does, a cancelled scope
     // ends the operation before it starts.
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FAccept, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     var r := NetAccept(WorldOf(&e), h)
     for r.err == core.SysErr.Canceled && IsHolder(&WorldOf(&e)) {
         var cut: i64 = -1
@@ -525,18 +467,14 @@ SimAccept(io: Io, h: uint): core.IoResult {
     // waits for data, while a task of the run may still dial.
     for r.err == core.SysErr.Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
         st := MainWait(io, mut e, -1)
-        if !e.ok {
-            return Dead()
-        }
+        if !e.ok { return Dead() }
         if Halted(io) {
             // As RecvLoop's: no connection is taken from the queue.
             Leave(&e)
             return Fail(core.SysErr.Canceled)
         }
         r = NetAccept(WorldOf(&e), h)
-        if st != core.SysErr.None {
-            break
-        }
+        if st != core.SysErr.None { break }
     }
     if r.err == core.SysErr.Canceled {
         MainAloneCut(WorldOf(&e))
@@ -548,14 +486,10 @@ SimAccept(io: Io, h: uint): core.IoResult {
 SimDial(io: Io, addr: str): core.IoResult {
     // A cancelled scope ends the operation before it starts, as the
     // native entry's Stop does.
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FConnect, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     var rtt: i64 = 0
     r := NetDial(WorldOf(&e), addr, mut rtt)
     WakeNet(WorldOf(&e))
@@ -587,14 +521,10 @@ SimRecv(io: Io, h: uint, buf: mut []u8): core.IoResult {
     // ends the operation before it starts, whether or not it would wait
     // (a write, or a receive that finds bytes, is Canceled natively in a
     // cancelled scope, so it is here too).
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := BeginH(io, FRead, h, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     has_buf := WorldOf(&e).net_faults.stream_buffer > 0
     r := RecvLoop(io, mut e, h, buf)
     if has_buf && r.err == core.SysErr.None && r.value > 0 {
@@ -608,14 +538,10 @@ SimSend(io: Io, h: uint, data: []u8): core.IoResult {
     // ends the operation before it starts, whether or not it would wait
     // (a write, or a receive that finds bytes, is Canceled natively in a
     // cancelled scope, so it is here too).
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := BeginH(io, FWrite, h, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     if WorldOf(&e).net_faults.stream_buffer > 0 && FindHand(&WorldOf(&e), h, HConn) >= 0 {
         return PipeSendLoop(io, mut e, h, data)
     }
@@ -632,9 +558,7 @@ SimSend(io: Io, h: uint, data: []u8): core.IoResult {
 // that polls the clock or Expired for a deadline ends.
 SimNow(io: Io): core.IoResult {
     e := Enter(io)
-    if !e.ok {
-        return Dead()
-    }
+    if !e.ok { return Dead() }
     w := WorldOf(&e)
     w.clock += 1_000
     MainAloneFire(w)
@@ -659,9 +583,7 @@ SimSleep(io: Io, nanos: i64): core.IoResult {
     masked_check := nanos == 0 && (core.IoFlags(io) & 1) != 0
     var e := Enter(io)
     if !e.ok {
-        if masked_check && !Halted(io) {
-            return Ok(0)
-        }
+        if masked_check && !Halted(io) { return Ok(0) }
         return Dead()
     }
     w := WorldOf(&e)
@@ -688,9 +610,7 @@ SimSleep(io: Io, nanos: i64): core.IoResult {
         if MainWait(io, mut e, due) != core.SysErr.None {
             r = Dead()
         }
-        if !e.ok {
-            return Dead()
-        }
+        if !e.ok { return Dead() }
         w2 := WorldOf(&e)
         if r.err == core.SysErr.None && w2.clock < due {
             w2.clock = due
@@ -724,13 +644,9 @@ SimSleep(io: Io, nanos: i64): core.IoResult {
 // cancelled scope ends it first, drawing nothing, as the native entry's
 // Stop does (Io.Random is Canceled there).
 SimRandom(io: Io, buf: mut []u8): core.IoResult {
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     e := Enter(io)
-    if !e.ok {
-        return Dead()
-    }
+    if !e.ok { return Dead() }
     w := WorldOf(&e)
     var r := Ok(0)
     if w.dead {
@@ -757,9 +673,7 @@ SimRandom(io: Io, buf: mut []u8): core.IoResult {
 // every task waits.
 SimYield(io: Io): core.IoResult {
     var e := Enter(io)
-    if !e.ok {
-        return Dead()
-    }
+    if !e.ok { return Dead() }
     w := WorldOf(&e)
     if !w.dead && !Halted(io) && !IsHolder(&w) && MainWaits(&w) {
         Leave(&e)
@@ -785,9 +699,7 @@ SimYield(io: Io): core.IoResult {
         if i >= 0 {
             Demote(w, i)
             w.tasks.Mut(i).state = TReady
-            if !Block(io, mut e) {
-                return Dead()
-            }
+            if !Block(io, mut e) { return Dead() }
         }
     }
     Leave(&e)
@@ -800,13 +712,9 @@ SimYield(io: Io): core.IoResult {
 // with nothing else to do deadlocks (Canceled), as before. It is no Sim
 // operation (no crash point or fault), as a sleep is none.
 SimSignal(io: Io, s: u32): core.IoResult {
-    if Halted(io) {
-        return Dead()
-    }
+    if Halted(io) { return Dead() }
     var e := Enter(io)
-    if !e.ok {
-        return Dead()
-    }
+    if !e.ok { return Dead() }
     for {
         w := WorldOf(&e)
         if w.dead {
@@ -826,9 +734,7 @@ SimSignal(io: Io, s: u32): core.IoResult {
             // Asked again from the top when it returns: the run's last task
             // may have ended meanwhile, leaving main alone.
             st := MainWait(io, mut e, -1)
-            if !e.ok {
-                return Dead()
-            }
+            if !e.ok { return Dead() }
             if Halted(io) || st != core.SysErr.None {
                 MainAloneCut(WorldOf(&e))
                 Leave(&e)
@@ -854,9 +760,7 @@ SimSignal(io: Io, s: u32): core.IoResult {
 // until its next leaf.
 SimWait(io: Io, addr: *u32, expected: u32): core.IoResult {
     var e := Enter(io)
-    if !e.ok {
-        return Dead()
-    }
+    if !e.ok { return Dead() }
     // The futex compare, a seq_cst load as the native wait's: the edge is
     // the waker's store before its SimWake, which a later compare sees.
     var cur: u32 = 0
@@ -873,9 +777,7 @@ SimWait(io: Io, addr: *u32, expected: u32): core.IoResult {
         if e.ok {
             Leave(&e)
         }
-        if err != core.SysErr.None {
-            return Dead()
-        }
+        if err != core.SysErr.None { return Dead() }
         return Ok(0)
     }
     if w.tasks.Len() == 0 {
@@ -883,17 +785,13 @@ SimWait(io: Io, addr: *u32, expected: u32): core.IoResult {
         return Dead()
     }
     err := MainWait(io, mut e, -1)
-    if !e.ok {
-        return Dead()
-    }
+    if !e.ok { return Dead() }
     unsafe "addr is the word the caller waits on, live for the call (IoTable.wait)" {
         cur = (*raw.PtrCast[u32, raw.Atomic[u32]](addr)).Load()
     }
     Leave(&e)
     // The word first: a wake that came before a deadlock still counts.
-    if cur != expected {
-        return Ok(0)
-    }
+    if cur != expected { return Ok(0) }
     return core.IoResult(value: 0, err, os: 0)
 }
 
@@ -927,18 +825,12 @@ MainWait(io: Io, e: mut Entry, due: i64): core.SysErr {
         Leave(&e)
         err = task.WaitWord(MainWord(slot), mc, task.Cancellable(io))
         *e = Enter(io)
-        if !e.ok {
-            return core.SysErr.Canceled
-        }
+        if !e.ok { return core.SysErr.Canceled }
         w2 := WorldOf(&e)
-        if err != core.SysErr.None || w2.dlk != dl || !MainWaits(&w2) {
-            break
-        }
+        if err != core.SysErr.None || w2.dlk != dl || !MainWaits(&w2) { break }
         // A return with the word unchanged is spurious, and a sleeper that
         // another waiter's wake bumped before its deadline sleeps on.
-        if MainAtomic(slot).Load() != mc && (due < 0 || w2.clock >= due) {
-            break
-        }
+        if MainAtomic(slot).Load() != mc && (due < 0 || w2.clock >= due) { break }
     }
     // Its turn: the baton is free. A waiter woken while a task holds it
     // (a wake made by the holder, a cancel) waits, pending so that no
@@ -952,18 +844,14 @@ MainWait(io: Io, e: mut Entry, due: i64): core.SysErr {
         Leave(&e)
         _ = task.WaitWord(MainWord(slot), mc, false)
         *e = Enter(io)
-        if !e.ok {
-            return core.SysErr.Canceled
-        }
+        if !e.ok { return core.SysErr.Canceled }
         w3 = WorldOf(&e)
     }
     w3.mwait -= 1
     if w3.dlk != dl && due < 0 {
         err = core.SysErr.Canceled
     }
-    if a == 0 {
-        return err
-    }
+    if a == 0 { return err }
     DropMain(w3, a)
     Leave(&e)
     Owe(io, a)
@@ -985,9 +873,7 @@ MainWaits(w: &World): bool {
 Owe(io: Io, a: uint) {
     owed := task.HookOwe(io)
     var e := Enter(io)
-    if !e.ok {
-        return
-    }
+    if !e.ok { return }
     w := WorldOf(&e)
     if owed && w.hooked && w.tasks.Len() > 0 {
         AddPend(w, a)
@@ -1011,9 +897,7 @@ DropMain(w: mut World, a: uint) {
 // blocked (one, or all), and a native waiter (main) is woken.
 SimWake(io: Io, addr: *u32, all: bool) {
     var e := Enter(io)
-    if !e.ok {
-        return
-    }
+    if !e.ok { return }
     w := WorldOf(&e)
     hooked := w.hooked
     // Under the slot's lock, so a native waiter's mc load precedes the
@@ -1035,17 +919,11 @@ SimWake(io: Io, addr: *u32, all: bool) {
 SimMkdir(io: Io, p: str): core.IoResult {
     // A cancelled scope ends the operation before it starts, as the
     // native entry's Stop does.
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
-    if !DiskWait(io, mut e) {
-        return Dead()
-    }
+    if g.err != core.SysErr.None { return g }
+    if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     r := DiskMkdir(w, p)
     WatchSettle(io, mut e)
@@ -1056,17 +934,11 @@ SimMkdir(io: Io, p: str): core.IoResult {
 SimStat(io: Io, p: str, st: mut core.IoStat): core.IoResult {
     // A cancelled scope ends the operation before it starts, as the
     // native entry's Stop does.
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
-    if !DiskWait(io, mut e) {
-        return Dead()
-    }
+    if g.err != core.SysErr.None { return g }
+    if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     r := DiskStat(w, p, st)
     Leave(&e)
@@ -1076,17 +948,11 @@ SimStat(io: Io, p: str, st: mut core.IoStat): core.IoResult {
 SimOpenDir(io: Io, p: str): core.IoResult {
     // A cancelled scope ends the operation before it starts, as the
     // native entry's Stop does.
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FOpen, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
-    if !DiskWait(io, mut e) {
-        return Dead()
-    }
+    if g.err != core.SysErr.None { return g }
+    if !DiskWait(io, mut e) { return Dead() }
     w := WorldOf(&e)
     r := DiskOpenDir(w, p)
     Leave(&e)
@@ -1096,14 +962,10 @@ SimOpenDir(io: Io, p: str): core.IoResult {
 SimReadDir(io: Io, h: uint, name: mut []u8, st: mut core.IoStat): core.IoResult {
     // The directory fill is a pool operation natively, checked before it
     // starts.
-    if Halted(io) {
-        return Fail(core.SysErr.Canceled)
-    }
+    if Halted(io) { return Fail(core.SysErr.Canceled) }
     var e := NoEntry()
     g := Begin(io, FRead, mut e)
-    if g.err != core.SysErr.None {
-        return g
-    }
+    if g.err != core.SysErr.None { return g }
     r := DiskReadDir(WorldOf(&e), h, name, st)
     Leave(&e)
     return r

@@ -49,9 +49,7 @@ Bits64(p: uint, v: simd.Vec[u8, 16]): u64 {
 /// at s, or null. An n that runs past the object is safe when the object
 /// holds the byte. O(n); allocates nothing.
 export extern memchr(s: *u8, c: i32, n: uint): *u8 {
-    if n == 0 {
-        return raw.Null[u8]()
-    }
+    if n == 0 { return raw.Null[u8]() }
     k := simd.Vec[u8, 16].Splat(Trunc[u8](c))
     a := raw.Addr(s)
     head := a & 15
@@ -62,44 +60,32 @@ export extern memchr(s: *u8, c: i32, n: uint): *u8 {
     var left := n
     if left < 16 - head {
         m = m & ((u64(1) << Trunc[int](left)) - 1)
-        if m == 0 {
-            return raw.Null[u8]()
-        }
+        if m == 0 { return raw.Null[u8]() }
     }
-    if m != 0 {
-        return PtrAt(a + Trunc[uint](raw.Ctz64(m)))
-    }
+    if m != 0 { return PtrAt(a + Trunc[uint](raw.Ctz64(m))) }
     left -= 16 - head
     p += 16
     for left >= 16 && (p & 63) != 0 {
         m = Bits16(p, k)
-        if m != 0 {
-            return PtrAt(p + Trunc[uint](raw.Ctz64(m)))
-        }
+        if m != 0 { return PtrAt(p + Trunc[uint](raw.Ctz64(m))) }
         p += 16
         left -= 16
     }
     for left >= 64 {
         m = Bits64(p, k)
-        if m != 0 {
-            return PtrAt(p + Trunc[uint](raw.Ctz64(m)))
-        }
+        if m != 0 { return PtrAt(p + Trunc[uint](raw.Ctz64(m))) }
         p += 64
         left -= 64
     }
     for left >= 16 {
         m = Bits16(p, k)
-        if m != 0 {
-            return PtrAt(p + Trunc[uint](raw.Ctz64(m)))
-        }
+        if m != 0 { return PtrAt(p + Trunc[uint](raw.Ctz64(m))) }
         p += 16
         left -= 16
     }
     if left > 0 {
         m = Bits16(p, k) & ((u64(1) << Trunc[int](left)) - 1)
-        if m != 0 {
-            return PtrAt(p + Trunc[uint](raw.Ctz64(m)))
-        }
+        if m != 0 { return PtrAt(p + Trunc[uint](raw.Ctz64(m))) }
     }
     return raw.Null[u8]()
 }
@@ -115,22 +101,16 @@ ChrNul(s: *u8, b: u8): uint {
     head := a & 15
     var p := a - head
     m := (Bits16(p, z) | Bits16(p, k)) >> Trunc[int](head)
-    if m != 0 {
-        return a + Trunc[uint](raw.Ctz64(m))
-    }
+    if m != 0 { return a + Trunc[uint](raw.Ctz64(m)) }
     p += 16
     for (p & 63) != 0 {
         q := Bits16(p, z) | Bits16(p, k)
-        if q != 0 {
-            return p + Trunc[uint](raw.Ctz64(q))
-        }
+        if q != 0 { return p + Trunc[uint](raw.Ctz64(q)) }
         p += 16
     }
     for {
         q := Bits64(p, z) | Bits64(p, k)
-        if q != 0 {
-            return p + Trunc[uint](raw.Ctz64(q))
-        }
+        if q != 0 { return p + Trunc[uint](raw.Ctz64(q)) }
         p += 64
     }
 }
@@ -146,22 +126,16 @@ export extern strlen(s: *u8): uint {
     head := a & 15
     var p := a - head
     m := Bits16(p, z) >> Trunc[int](head)
-    if m != 0 {
-        return Trunc[uint](raw.Ctz64(m))
-    }
+    if m != 0 { return Trunc[uint](raw.Ctz64(m)) }
     p += 16
     for (p & 63) != 0 {
         q := Bits16(p, z)
-        if q != 0 {
-            return p - a + Trunc[uint](raw.Ctz64(q))
-        }
+        if q != 0 { return p - a + Trunc[uint](raw.Ctz64(q)) }
         p += 16
     }
     for {
         v := VecAt(p).Min(VecAt(p + 16)).Min(VecAt(p + 32).Min(VecAt(p + 48)))
-        if (v == z).Any() {
-            return p - a + Trunc[uint](raw.Ctz64(Bits64(p, z)))
-        }
+        if (v == z).Any() { return p - a + Trunc[uint](raw.Ctz64(Bits64(p, z))) }
         p += 64
     }
 }
@@ -171,9 +145,7 @@ export extern strlen(s: *u8): uint {
 export extern strchr(s: *u8, c: i32): *u8 {
     b := Trunc[u8](c)
     q := ChrNul(s, b)
-    if At(q) == b {
-        return PtrAt(q)
-    }
+    if At(q) == b { return PtrAt(q) }
     return raw.Null[u8]()
 }
 
@@ -185,12 +157,8 @@ export extern strrchr(s: *u8, c: i32): *u8 {
     a := raw.Addr(s)
     var p := a + strlen(s)
     for {
-        if At(p) == b {
-            return PtrAt(p)
-        }
-        if p == a {
-            return raw.Null[u8]()
-        }
+        if At(p) == b { return PtrAt(p) }
+        if p == a { return raw.Null[u8]() }
         p -= 1
     }
 }
@@ -205,12 +173,8 @@ export extern strcmp(a: *u8, b: *u8): i32 {
     for {
         u := At(x)
         v := At(y)
-        if u != v {
-            return i32(u) - i32(v)
-        }
-        if u == 0 {
-            return 0
-        }
+        if u != v { return i32(u) - i32(v) }
+        if u == 0 { return 0 }
         x += 1
         y += 1
     }
@@ -225,12 +189,8 @@ export extern strncmp(a: *u8, b: *u8, n: uint): i32 {
     for i < n {
         u := At(x + i)
         v := At(y + i)
-        if u != v {
-            return i32(u) - i32(v)
-        }
-        if u == 0 {
-            return 0
-        }
+        if u != v { return i32(u) - i32(v) }
+        if u == 0 { return 0 }
         i += 1
     }
     return 0
@@ -247,9 +207,7 @@ SetOf(a: uint): ByteSet {
     var p := a
     for {
         x := At(p)
-        if x == 0 {
-            return s
-        }
+        if x == 0 { return s }
         s.w[int(x >> 6)] = s.w[int(x >> 6)] | (u64(1) << int(x & 63))
         p += 1
     }
@@ -268,9 +226,7 @@ export extern strspn(s: *u8, set: *u8): uint {
     var p := a
     for {
         x := At(p)
-        if x == 0 || !t.Has(x) {
-            return p - a
-        }
+        if x == 0 || !t.Has(x) { return p - a }
         p += 1
     }
 }
@@ -281,16 +237,12 @@ export extern strspn(s: *u8, set: *u8): uint {
 export extern strcspn(s: *u8, set: *u8): uint {
     a := raw.Addr(s)
     first := At(raw.Addr(set))
-    if first == 0 || At(raw.Addr(set) + 1) == 0 {
-        return ChrNul(s, first) - a
-    }
+    if first == 0 || At(raw.Addr(set) + 1) == 0 { return ChrNul(s, first) - a }
     t := SetOf(raw.Addr(set))
     var p := a
     for {
         x := At(p)
-        if x == 0 || t.Has(x) {
-            return p - a
-        }
+        if x == 0 || t.Has(x) { return p - a }
         p += 1
     }
 }

@@ -18,10 +18,12 @@ TestAdd(h: &Alloc, b: mut FieldBlock, name: str, value: str): OutOfMemory!void {
 TestReqBlock(h: &Alloc): OutOfMemory!FieldBlock {
     var b := FieldBlock.New(h)
     onerr b.Free(h)
-    try TestAdd(h, mut b, ":method", "GET")
-    try TestAdd(h, mut b, ":scheme", "https")
-    try TestAdd(h, mut b, ":authority", "example.com")
-    try TestAdd(h, mut b, ":path", "/index.html")
+    try {
+        TestAdd(h, mut b, ":method", "GET")
+        TestAdd(h, mut b, ":scheme", "https")
+        TestAdd(h, mut b, ":authority", "example.com")
+        TestAdd(h, mut b, ":path", "/index.html")
+    }
     return b
 }
 
@@ -199,9 +201,11 @@ test "RFC 9113 8.3: an undefined, misplaced or wrong-direction pseudo-header is 
     // Pseudo-header after regular field -> PseudoAfter.
     var after := FieldBlock.New(h)
     defer after.Free(h)
-    try TestAdd(h, mut after, ":method", "GET")
-    try TestAdd(h, mut after, "x-one", "1")
-    try TestAdd(h, mut after, ":path", "/")
+    try {
+        TestAdd(h, mut after, ":method", "GET")
+        TestAdd(h, mut after, "x-one", "1")
+        TestAdd(h, mut after, ":path", "/")
+    }
     TestExpectReqErr(&after, Malformed.PseudoAfter)
     // Undefined / wrong-direction pseudo-header -> PseudoUnknown.
     var proto := try TestReqBlock(h)
@@ -244,9 +248,11 @@ test "RFC 9113 8.3.1: a request missing :method, :scheme or :path is malformed" 
     // BadScheme when :scheme is not http or https.
     var b_sch := FieldBlock.New(h)
     defer b_sch.Free(h)
-    try TestAdd(h, mut b_sch, ":method", "GET")
-    try TestAdd(h, mut b_sch, ":scheme", "ftp")
-    try TestAdd(h, mut b_sch, ":path", "/")
+    try {
+        TestAdd(h, mut b_sch, ":method", "GET")
+        TestAdd(h, mut b_sch, ":scheme", "ftp")
+        TestAdd(h, mut b_sch, ":path", "/")
+    }
     TestExpectReqErr(&b_sch, Malformed.BadScheme)
 }
 
@@ -254,28 +260,36 @@ test "RFC 9113 8.3.1: an empty :path, or one not starting with / or *, is malfor
     h := sys.heap.Alloc()
     var b_empty := FieldBlock.New(h)
     defer b_empty.Free(h)
-    try TestAdd(h, mut b_empty, ":method", "GET")
-    try TestAdd(h, mut b_empty, ":scheme", "http")
-    try TestAdd(h, mut b_empty, ":path", "")
+    try {
+        TestAdd(h, mut b_empty, ":method", "GET")
+        TestAdd(h, mut b_empty, ":scheme", "http")
+        TestAdd(h, mut b_empty, ":path", "")
+    }
     TestExpectReqErr(&b_empty, Malformed.BadPath)
     var b_rel := FieldBlock.New(h)
     defer b_rel.Free(h)
-    try TestAdd(h, mut b_rel, ":method", "GET")
-    try TestAdd(h, mut b_rel, ":scheme", "http")
-    try TestAdd(h, mut b_rel, ":path", "index.html")
+    try {
+        TestAdd(h, mut b_rel, ":method", "GET")
+        TestAdd(h, mut b_rel, ":scheme", "http")
+        TestAdd(h, mut b_rel, ":path", "index.html")
+    }
     TestExpectReqErr(&b_rel, Malformed.BadPath)
     var b_star_get := FieldBlock.New(h)
     defer b_star_get.Free(h)
-    try TestAdd(h, mut b_star_get, ":method", "GET")
-    try TestAdd(h, mut b_star_get, ":scheme", "http")
-    try TestAdd(h, mut b_star_get, ":path", "*")
+    try {
+        TestAdd(h, mut b_star_get, ":method", "GET")
+        TestAdd(h, mut b_star_get, ":scheme", "http")
+        TestAdd(h, mut b_star_get, ":path", "*")
+    }
     TestExpectReqErr(&b_star_get, Malformed.BadPath)
     // OPTIONS * is valid.
     var b_opt := FieldBlock.New(h)
     defer b_opt.Free(h)
-    try TestAdd(h, mut b_opt, ":method", "OPTIONS")
-    try TestAdd(h, mut b_opt, ":scheme", "http")
-    try TestAdd(h, mut b_opt, ":path", "*")
+    try {
+        TestAdd(h, mut b_opt, ":method", "OPTIONS")
+        TestAdd(h, mut b_opt, ":scheme", "http")
+        TestAdd(h, mut b_opt, ":path", "*")
+    }
     rh := try CheckRequest(&b_opt)
     Assert(rh.method == "OPTIONS" && rh.path == "*" && !rh.connect)
 }
@@ -284,10 +298,12 @@ test "RFC 9113 8.3.1: an :authority with userinfo is malformed" (sys: &System) {
     h := sys.heap.Alloc()
     var b := FieldBlock.New(h)
     defer b.Free(h)
-    try TestAdd(h, mut b, ":method", "GET")
-    try TestAdd(h, mut b, ":scheme", "https")
-    try TestAdd(h, mut b, ":authority", "user@example.com")
-    try TestAdd(h, mut b, ":path", "/")
+    try {
+        TestAdd(h, mut b, ":method", "GET")
+        TestAdd(h, mut b, ":scheme", "https")
+        TestAdd(h, mut b, ":authority", "user@example.com")
+        TestAdd(h, mut b, ":path", "/")
+    }
     TestExpectReqErr(&b, Malformed.PseudoUnknown)
 }
 
@@ -305,12 +321,14 @@ test "RFC 9113 8.3.1: Host and :authority are compared normalised" (sys: &System
     // Default port for http is 80; IPv6 host case-insensitive.
     var ok_b := FieldBlock.New(h)
     defer ok_b.Free(h)
-    try TestAdd(h, mut ok_b, ":method", "GET")
-    try TestAdd(h, mut ok_b, ":scheme", "http")
-    try TestAdd(h, mut ok_b, ":authority", "[2001:DB8::1]:80")
-    try TestAdd(h, mut ok_b, ":path", "/")
-    try TestAdd(h, mut ok_b, "host", "[2001:db8::1]")
-    _ = try CheckRequest(&ok_b)
+    try {
+        TestAdd(h, mut ok_b, ":method", "GET")
+        TestAdd(h, mut ok_b, ":scheme", "http")
+        TestAdd(h, mut ok_b, ":authority", "[2001:DB8::1]:80")
+        TestAdd(h, mut ok_b, ":path", "/")
+        TestAdd(h, mut ok_b, "host", "[2001:db8::1]")
+        _ = CheckRequest(&ok_b)
+    }
     // Different host or non-default port mismatch -> HostMismatch.
     var bad_host := try TestReqBlock(h)
     defer bad_host.Free(h)
@@ -345,9 +363,11 @@ test "RFC 9113 8.3.2: a response without :status is malformed" (sys: &System) {
     // Valid 200 with repeated equal content-length succeeds; differing content-length fails.
     var good := FieldBlock.New(h)
     defer good.Free(h)
-    try TestAdd(h, mut good, ":status", "200")
-    try TestAdd(h, mut good, "content-length", "42")
-    try TestAdd(h, mut good, "content-length", "42")
+    try {
+        TestAdd(h, mut good, ":status", "200")
+        TestAdd(h, mut good, "content-length", "42")
+        TestAdd(h, mut good, "content-length", "42")
+    }
     r := try CheckResponse(&good)
     cl := r.content_length else { i64(-1) }
     Assert(r.status == 200 && cl == 42)
@@ -377,14 +397,18 @@ test "RFC 9113 8.5: CONNECT with :scheme or :path, or without :authority, is mal
     TestExpectReqErr(&no_auth, Malformed.PseudoMissing)
     var with_scheme := FieldBlock.New(h)
     defer with_scheme.Free(h)
-    try TestAdd(h, mut with_scheme, ":method", "CONNECT")
-    try TestAdd(h, mut with_scheme, ":authority", "a:443")
-    try TestAdd(h, mut with_scheme, ":scheme", "https")
+    try {
+        TestAdd(h, mut with_scheme, ":method", "CONNECT")
+        TestAdd(h, mut with_scheme, ":authority", "a:443")
+        TestAdd(h, mut with_scheme, ":scheme", "https")
+    }
     TestExpectReqErr(&with_scheme, Malformed.PseudoUnknown)
     var with_path := FieldBlock.New(h)
     defer with_path.Free(h)
-    try TestAdd(h, mut with_path, ":method", "CONNECT")
-    try TestAdd(h, mut with_path, ":authority", "a:443")
-    try TestAdd(h, mut with_path, ":path", "/")
+    try {
+        TestAdd(h, mut with_path, ":method", "CONNECT")
+        TestAdd(h, mut with_path, ":authority", "a:443")
+        TestAdd(h, mut with_path, ":path", "/")
+    }
     TestExpectReqErr(&with_path, Malformed.PseudoUnknown)
 }

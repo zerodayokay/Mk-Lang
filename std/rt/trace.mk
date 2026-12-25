@@ -80,13 +80,9 @@ TraceOn() {
 // system stack StartOn records before Main runs, as MagOf finds it), the
 // RtState page's main_trace; else null.
 TraceSlot(): *SlotHeader {
-    if UsesTasks() {
-        return CurrentSlot()
-    }
+    if UsesTasks() { return CurrentSlot() }
     st := R()
-    if raw.IsNull(st) {
-        return raw.Null[SlotHeader]()
-    }
+    if raw.IsNull(st) { return raw.Null[SlotHeader]() }
     sp := StackPointer()
     unsafe "st is the RtState page, mapped for the process" {
         // Edge: StartOn's SetSysStack, on Main's thread before Main ran.
@@ -105,9 +101,7 @@ TraceSlot(): *SlotHeader {
 export noalloc TraceFail(site: &Site) {
     TraceOn()
     h := TraceSlot()
-    if raw.IsNull(h) {
-        return
-    }
+    if raw.IsNull(h) { return }
     unsafe "h is TraceSlot(), not null: the running task's own header, or Main's, which only it writes" {
         (*h).trace_n = 1
         (*h).trace_dropped = 0
@@ -121,9 +115,7 @@ export noalloc TraceFail(site: &Site) {
 export noalloc TraceTry(site: &Site) {
     TraceOn()
     h := TraceSlot()
-    if raw.IsNull(h) {
-        return
-    }
+    if raw.IsNull(h) { return }
     unsafe "h is TraceSlot(), not null: the running task's own header, or Main's, which only it writes" {
         if (*h).trace_n < 12 {
             (*h).trace[int((*h).trace_n)] = raw.Of(site)
@@ -149,9 +141,7 @@ export TraceReset(h: *SlotHeader, site: *Site) {
 // else written in order in pieces, never truncated (as the panic report).
 WriteTrace() {
     h := TraceSlot()
-    if raw.IsNull(h) {
-        return
-    }
+    if raw.IsNull(h) { return }
     unsafe "h is the running task's slot header; its rows are site constants" {
         for i in 0..int((*h).trace_n) {
             s := (*h).trace[i]

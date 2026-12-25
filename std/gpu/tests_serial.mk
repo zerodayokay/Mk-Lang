@@ -19,10 +19,12 @@ test "serial tracker clamp and deferred min-heap ordering" (sys: &System) {
 
     var dq := DeferredQueue.New(a)
     defer dq.Free(a)
-    try dq.Push(a, DeferredItem(serial: 3, kind: DefBuffer, slot: 30))
-    try dq.Push(a, DeferredItem(serial: 1, kind: DefBuffer, slot: 10))
-    try dq.Push(a, DeferredItem(serial: 2, kind: DefTexture, slot: 20))
-    try dq.Push(a, DeferredItem(serial: 2, kind: DefView, slot: 21))
+    try {
+        dq.Push(a, DeferredItem(serial: 3, kind: DefBuffer, slot: 30))
+        dq.Push(a, DeferredItem(serial: 1, kind: DefBuffer, slot: 10))
+        dq.Push(a, DeferredItem(serial: 2, kind: DefTexture, slot: 20))
+        dq.Push(a, DeferredItem(serial: 2, kind: DefView, slot: 21))
+    }
 
     Assert(dq.PopReady(0).IsNone())
     st.Complete(1)

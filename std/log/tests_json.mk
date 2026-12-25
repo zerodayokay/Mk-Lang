@@ -103,10 +103,12 @@ test "JSON escaping prevents injection on quotes, backslashes, newlines and all 
         Field.Str("user", evil),
         Field.Str("k\"\\\n", ctrl_val),
     ]
-    try lg.Json(Level.Info, evil, fs_evil[..])
-    // Also test Print-formatted Logger.Info in Format.Json against injection.
-    try lg.Info("actor={u}", (u: evil))
-    try w.Flush()
+    try {
+        lg.Json(Level.Info, evil, fs_evil[..])
+        // Also test Print-formatted Logger.Info in Format.Json against injection.
+        lg.Info("actor={u}", (u: evil))
+        w.Flush()
+    }
 
     text := t.Done()
     var lines := 0
@@ -183,9 +185,11 @@ test "Logger JSON handles messages well past 4 KiB without truncation or panics"
     var w := t.Writer()
     var lg := Logger.New(mut w, Level.Info).WithFormat(LogFormat.Json)
     extra: [1]Field = [Field.Str("payload", msg)]
-    try lg.Json(Level.Info, msg, extra[..])
-    try lg.Info("{m}", (m: msg))
-    try w.Flush()
+    try {
+        lg.Json(Level.Info, msg, extra[..])
+        lg.Info("{m}", (m: msg))
+        w.Flush()
+    }
 
     text := t.Done()
     var lines := 0

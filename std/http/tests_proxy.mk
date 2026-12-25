@@ -84,9 +84,7 @@ PxHandshake(
 ): net.Error!net.Conn from h, conn {
     // Edge: none needed; the count is read after the client's calls return.
     _ = s.calls.Add(1)
-    if host != s.host {
-        fail net.Refused
-    }
+    if host != s.host { fail net.Refused }
     return conn
 }
 
@@ -98,13 +96,9 @@ PxSecure(s: &PxSec): net.Secure from s {
 // PxStarts: b begins with s.
 PxStarts(b: []u8, s: str): bool {
     sb := s.AsBytes()
-    if b.Len() < sb.Len() {
-        return false
-    }
+    if b.Len() < sb.Len() { return false }
     for i in 0..sb.Len() {
-        if b[i] != sb[i] {
-            return false
-        }
+        if b[i] != sb[i] { return false }
     }
     return true
 }
@@ -120,15 +114,11 @@ PxMiss(io: Io, c: &net.Stream, st: &PxState): bool {
 // PxConnect answers the CONNECT head h by st.mode. True when the tunnel is
 // made and the connection goes on.
 PxConnect(io: Io, c: &net.Stream, st: &PxState, h: []u8): bool {
-    if !CtSame(h, st.want) {
-        return PxMiss(io, c, st)
-    }
+    if !CtSame(h, st.want) { return PxMiss(io, c, st) }
     // Edge: none needed; the count is read after the scope's join.
     _ = st.connects.Add(1)
     m := st.mode
-    if m == PxOk {
-        return CtSend(io, c, "HTTP/1.1 200 Connection established\r\n\r\n")
-    }
+    if m == PxOk { return CtSend(io, c, "HTTP/1.1 200 Connection established\r\n\r\n") }
     if m == PxRefuse {
         _ = CtSend(
             io,
@@ -137,13 +127,9 @@ PxConnect(io: Io, c: &net.Stream, st: &PxState, h: []u8): bool {
         )
         return false
     }
-    if m == PxSlow {
-        return CtNap(io, 100) && CtSend(io, c, "HTTP/1.0 200 OK\r\n\r\n")
-    }
+    if m == PxSlow { return CtNap(io, 100) && CtSend(io, c, "HTTP/1.0 200 OK\r\n\r\n") }
     if m == PxBig {
-        if !CtSend(io, c, "HTTP/1.1 200 OK\r\nX-Big: ") {
-            return false
-        }
+        if !CtSend(io, c, "HTTP/1.1 200 OK\r\nX-Big: ") { return false }
         var xs: [1000]u8 = [120; 1000]
         for _ in 0..2 {
             c.WriteAll(io, &xs) else return false
@@ -164,18 +150,14 @@ PxConnect(io: Io, c: &net.Stream, st: &PxState, h: []u8): bool {
         _ = CtSend(io, c, "HTTP/1.1 403 Forbidden\r\nContent-Length: 6\r\n\r\ndenied")
         return false
     }
-    if m == PxReply {
-        return CtSend(io, c, st.reply) && st.keep
-    }
+    if m == PxReply { return CtSend(io, c, st.reply) && st.keep }
     // PxCut: the connection ends with no reply.
     return false
 }
 
 // PxAnswer answers a request head h that must be want with 200 "ok".
 PxAnswer(io: Io, c: &net.Stream, st: &PxState, h: []u8, want: str): bool {
-    if !CtSame(h, want) {
-        return PxMiss(io, c, st)
-    }
+    if !CtSame(h, want) { return PxMiss(io, c, st) }
     return CtSend(io, c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
 }
 
@@ -280,9 +262,7 @@ PxGet(c: &Client, h: &Heap, io: Io, u: str): int {
     ]
     req := ClientRequest(method: "GET", url: &pu, headers: &hs, body: "".AsBytes())
     r := c.Fetch(&ar, io, &req) else e return PxCode(e)
-    if !CtSame(r.body, "ok") {
-        return -2
-    }
+    if !CtSame(r.body, "ok") { return -2 }
     return r.status
 }
 
@@ -439,18 +419,12 @@ PxFaultOn(io: Io, h: &Heap, listen: str, st: &PxState, ms: i64, hb: int, tunnel:
     }
     c.Close()
     l.Close()
-    if st.bad.Load() != 0 {
-        return -999
-    }
+    if st.bad.Load() != 0 { return -999 }
     if tunnel {
-        if sec.calls.Load() != 1 || st.connects.Load() != 1 {
-            return -999
-        }
+        if sec.calls.Load() != 1 || st.connects.Load() != 1 { return -999 }
         return r
     }
-    if sec.calls.Load() != 0 || kept != 0 {
-        return -999
-    }
+    if sec.calls.Load() != 0 || kept != 0 { return -999 }
     return r
 }
 

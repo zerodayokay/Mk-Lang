@@ -36,9 +36,7 @@ const WsaeAfNoSupport: u32 = 10047
 // UnixWsaFail is WsaFail with the address family's absence as Unsupported.
 UnixWsaFail(): OsResult {
     e := WsaError()
-    if e == WsaeAfNoSupport {
-        return OsResult(value: 0, err: core.SysErr.Unsupported, os: i64(e))
-    }
+    if e == WsaeAfNoSupport { return OsResult(value: 0, err: core.SysErr.Unsupported, os: i64(e)) }
     return Fail(e)
 }
 
@@ -47,16 +45,12 @@ UnixWsaFail(): OsResult {
 // empty, holds a NUL or does not fit sun_path.
 UnixAddr(path: []u8, p: *u8): int {
     n := path.Len()
-    if n == 0 || n >= UnixPathMax {
-        return 0
-    }
+    if n == 0 || n >= UnixPathMax { return 0 }
     unsafe "p holds UnixAddrBytes bytes" {
         raw.Fill(p, 0, UnixAddrBytes)
         Put16(p, 0, AfUnixOs)
         for i, x in path {
-            if x == 0 {
-                return 0
-            }
+            if x == 0 { return 0 }
             raw.Write(raw.Offset(p, 2 + i), x)
         }
     }
@@ -82,16 +76,10 @@ export UnixListen(path: []u8, backlog: int): OsResult {
     unsafe "sa holds UnixAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
-    if !WinsockReady() {
-        return FailWith(core.SysErr.Other)
-    }
+    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if !WinsockReady() { return FailWith(core.SysErr.Other) }
     s := NewSocket(AfUnixOs)
-    if s == InvalidSocket {
-        return UnixWsaFail()
-    }
+    if s == InvalidSocket { return UnixWsaFail() }
     b := if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[i32](backlog) } else { SoMaxConn }
     unsafe "sa is the encoded address" {
         if BindRaw(s, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[i32](n)) != 0 {
@@ -135,22 +123,14 @@ export UnixConnect(path: []u8): OsResult {
     unsafe "sa holds UnixAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
-    if !WinsockReady() {
-        return FailWith(core.SysErr.Other)
-    }
+    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
+    if !WinsockReady() { return FailWith(core.SysErr.Other) }
     s := NewSocket(AfUnixOs)
-    if s == InvalidSocket {
-        return UnixWsaFail()
-    }
+    if s == InvalidSocket { return UnixWsaFail() }
     unsafe "sa is the encoded address" {
         if ConnectRaw(s, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[i32](n)) != 0 {
             e := WsaError()
-            if e == WsaeNoBufs {
-                return UnixClose(s, Ok(-1))
-            }
+            if e == WsaeNoBufs { return UnixClose(s, Ok(-1)) }
             return UnixClose(s, if e == WsaeAfNoSupport {
                 OsResult(value: 0, err: core.SysErr.Unsupported, os: i64(e))
             } else {
@@ -158,8 +138,6 @@ export UnixConnect(path: []u8): OsResult {
             })
         }
     }
-    if !AttachSocket(s) {
-        return UnixClose(s, LastError())
-    }
+    if !AttachSocket(s) { return UnixClose(s, LastError()) }
     return Ok(Trunc[i64](s))
 }

@@ -264,9 +264,7 @@ FNote(what: str, n: i64) {
         d[m] = Trunc[u8](48 + x % 10)
         m += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..m {
         b[k] = d[m - 1 - i]
@@ -377,9 +375,7 @@ test "RT-F13-PoolCancelNoBleed [env MK_TEST_POOL=1] a pool read in its call is i
 test "RT-F13-PoolCancelEarly an interrupt that lands before the call blocks is sent again" (sys: &System) {
     stdin := sys.Env("MK_TEST_STDIN") else { "" }
     src := FSource(sys.io, stdin == "open")
-    if src.h == 0 {
-        return
-    }
+    if src.h == 0 { return }
     // Up to 3 attempts of 20 rounds; every round of every attempt checks
     // the results, and the timing rule must hold in one attempt. A lost
     // re-interrupt blocks the read until the watchdog in any attempt, and a
@@ -423,9 +419,7 @@ test "RT-F13-PoolCancelEarly an interrupt that lands before the call blocks is s
         Assert(FListed() == 0)
         tries += 1
         FNote("f13-early-worst-ns", worst)
-        if over50 <= 1 && worst < 1_000_000_000 {
-            break
-        }
+        if over50 <= 1 && worst < 1_000_000_000 { break }
     }
     // The re-interrupt comes within ReinterruptNs or two of the call's
     // start, so within the 50 ms bound; a loaded machine may miss once.

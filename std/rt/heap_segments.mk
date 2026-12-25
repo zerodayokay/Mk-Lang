@@ -22,9 +22,7 @@ PageAddr(s: *SegHeader, i: int): *u8 {
 // queues, every later one just after it; then on queue SpanAllFree.
 NewSegment(hs: *HeapState): *SegHeader {
     p := sys.Reserve(SegBytes, SegBytes)
-    if raw.IsNull(p) {
-        return raw.Null[SegHeader]()
-    }
+    if raw.IsNull(p) { return raw.Null[SegHeader]() }
     if !sys.Commit(p, HeaderCommit) {
         sys.Release(p, SegBytes)
         return raw.Null[SegHeader]()
@@ -59,9 +57,7 @@ NewSegment(hs: *HeapState): *SegHeader {
 // of run is set exactly when bits i to i + j of f are, so the steps until
 // run is 0 are the longest run's length. O(SpanMaxRun).
 SpanQueueOf(f: u64): int {
-    if f == AllFree {
-        return SpanAllFree
-    }
+    if f == AllFree { return SpanAllFree }
     var run := f
     var n := 0
     for run != 0 && n < SpanMaxRun {
@@ -130,13 +126,9 @@ Requeue(hs: *HeapState, s: *SegHeader) {
 SpanFind(hs: *HeapState, k: int): (s: *SegHeader, i: int) {
     unsafe "the segments of the cache, under its lock" {
         root := (*hs).segs
-        if raw.IsNull(root) {
-            return (s: root, i: -1)
-        }
+        if raw.IsNull(root) { return (s: root, i: -1) }
         m := (*root).queue_mask >> Trunc[u64](k)
-        if m == 0 {
-            return (s: raw.Null[SegHeader](), i: -1)
-        }
+        if m == 0 { return (s: raw.Null[SegHeader](), i: -1) }
         s := (*root).queues[k + raw.Ctz64(m)]
         return (s, i: RunIn((*s).free_pages, k))
     }
@@ -147,9 +139,7 @@ CommitPages(s: *SegHeader, i: int, k: int): bool {
     unsafe "pages of segment s" {
         for j in i..i + k {
             if (*s).pages[j].committed == 0 {
-                if !sys.Commit(PageAddr(s, j), PageBytes) {
-                    return false
-                }
+                if !sys.Commit(PageAddr(s, j), PageBytes) { return false }
                 (*s).pages[j].committed = 1
                 (*s).pages[j].index = Trunc[u16](j)
             }
@@ -166,17 +156,13 @@ CommitPages(s: *SegHeader, i: int, k: int): bool {
 // and the empty ones can stay empty for TrimHeap.
 FindRun(hs: *HeapState, k: int): (s: *SegHeader, i: int) {
     (s, i) := SpanFind(hs, k)
-    if !raw.IsNull(s) {
-        return (s, i)
-    }
+    if !raw.IsNull(s) { return (s, i) }
     unsafe "the cache, under its lock" {
         // Edge: quick relaxed check sweeps remotely freed unowned pages before NewSegment.
         if (*hs).delayed.LoadOrd(0) != 0 {
             DrainGlobalDelayed(hs)
             (s: s2, i: i2) := SpanFind(hs, k)
-            if !raw.IsNull(s2) {
-                return (s: s2, i: i2)
-            }
+            if !raw.IsNull(s2) { return (s: s2, i: i2) }
         }
     }
     n := NewSegment(hs)
@@ -190,9 +176,7 @@ FindRun(hs: *HeapState, k: int): (s: *SegHeader, i: int) {
 RunIn(f: u64, k: int): int {
     var run := f
     for j in 1..k {
-        if run == 0 {
-            return -1
-        }
+        if run == 0 { return -1 }
         run = run & (f >> Trunc[u64](j))
     }
     return if run == 0 { -1 } else { raw.Ctz64(run) }
@@ -201,9 +185,7 @@ RunIn(f: u64, k: int): int {
 // TakePages marks pages [i, i+k) of s used and commits them, and moves s
 // to the span queue of the pages left free.
 TakePages(hs: *HeapState, s: *SegHeader, i: int, k: int): bool {
-    if !CommitPages(s, i, k) {
-        return false
-    }
+    if !CommitPages(s, i, k) { return false }
     unsafe "pages of segment s, under the cache lock" {
         for j in i..i + k {
             (*s).free_pages = (*s).free_pages & ~(Trunc[u64](1) << Trunc[u64](j))
@@ -290,9 +272,7 @@ EmptyAdd(hs: *HeapState, d: int) {
 /// a TakePages committing a page it then drops). The lock is let go between
 /// segments, so an allocation waits for one system call at most.
 export TrimHeap(): bool {
-    if raw.IsNull(R()) {
-        return false
-    }
+    if raw.IsNull(R()) { return false }
     return TrimOn(HS())
 }
 
@@ -309,9 +289,7 @@ TrimOn(hs: *HeapState): bool {
         for _ in 0..TrimHeapBatch {
             // Edge: none needed; a hint, and a missed trim waits for the
             // next idle pass.
-            if (*hs).over.Load() == 0 {
-                return did
-            }
+            if (*hs).over.Load() == 0 { return did }
             Lock(&(*hs).lock)
             s := (*hs).idle_tail
             if (*hs).empty <= TrimKeepSegs || raw.IsNull(s) {
@@ -351,9 +329,7 @@ const TrimHeapBatch: int = 4
 /// pages, for the trim tests.
 /// O(1): one read of the kept count under the cache lock; allocates nothing.
 export HeapEmptySegments(): int {
-    if raw.IsNull(R()) {
-        return 0
-    }
+    if raw.IsNull(R()) { return 0 }
     hs := HS()
     unsafe "the shared cache, under its lock" {
         Lock(&(*hs).lock)
@@ -396,9 +372,7 @@ FreePages(hs: *HeapState, s: *SegHeader, i: int, k: int) {
 LargeAlloc(hs: *HeapState, n: int): *u8 {
     k := (n + PageBytes - 1) / PageBytes
     (s, i) := FindRun(hs, k)
-    if raw.IsNull(s) || !TakePages(hs, s, i, k) {
-        return raw.Null[u8]()
-    }
+    if raw.IsNull(s) || !TakePages(hs, s, i, k) { return raw.Null[u8]() }
     unsafe "the span's pages, under the cache lock" {
         (*s).pages[i].class = SpanHead
         (*s).pages[i].span = Trunc[u16](k)
@@ -427,9 +401,7 @@ HugeAlloc(size: int, align: int): *u8 {
     if align > res_align {
         res_align = align
     }
-    if size > (1 << 46) {
-        return raw.Null[u8]()
-    }
+    if size > (1 << 46) { return raw.Null[u8]() }
     total := (lead + size + PageBytes - 1) / PageBytes * PageBytes
     // The spare part is total * 15 below HugeSpareMax, which the compare
     // keeps from wrapping, else HugeSpareMax; total is under 2^63 - 2^34
@@ -460,9 +432,7 @@ HugeAlloc(size: int, align: int): *u8 {
         extra = 0
         base = sys.Reserve(total, res_align)
     }
-    if raw.IsNull(base) {
-        return base
-    }
+    if raw.IsNull(base) { return base }
     if !sys.Commit(base, total) {
         sys.Release(base, total +% extra)
         unsafe "the RtState page" {
@@ -511,14 +481,10 @@ HugeGrow(h: *SegHeader, p: *u8, new: int): bool {
         // exact.
         base := (*h).base
         lead := Trunc[int](raw.Addr(p) -% base)
-        if new > (*h).bytes -% lead {
-            return false
-        }
+        if new > (*h).bytes -% lead { return false }
         have := lead +% (*h).cap
         want := (lead +% new +% (PageBytes - 1)) & -PageBytes
-        if !sys.Commit(raw.FromAddr[u8](base +% Trunc[uint](have)), want -% have) {
-            return false
-        }
+        if !sys.Commit(raw.FromAddr[u8](base +% Trunc[uint](have)), want -% have) { return false }
         cap := want -% lead
         (*raw.PtrCast[u8, SegHeader](raw.Offset(p, -PageBytes))).cap = cap
         (*raw.FromAddr[SegHeader](base)).cap = cap
@@ -546,9 +512,7 @@ HugeHeader(at: *u8, base: *u8, total: int, cap: int, extra: int) {
 // at p's 4 MiB-aligned base.
 HeaderOf(p: *u8, align: int): *SegHeader {
     unsafe "p is a block this heap returned" {
-        if align >= SegBytes {
-            return raw.PtrCast[u8, SegHeader](raw.Offset(p, -PageBytes))
-        }
+        if align >= SegBytes { return raw.PtrCast[u8, SegHeader](raw.Offset(p, -PageBytes)) }
         return raw.FromAddr[SegHeader](raw.Addr(p) & ~(Trunc[uint](SegBytes) - 1))
     }
 }

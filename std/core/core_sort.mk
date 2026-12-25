@@ -137,9 +137,7 @@ PdqReverse[T](s: mut []T, a: int, b: int) {
 // (idx - 1 + i would give a different permutation from Go's).
 PdqBreakPatterns[T](s: mut []T, a: int, b: int) {
     length := b - a
-    if length < 8 {
-        return
-    }
+    if length < 8 { return }
     var r := Trunc[u64](length)
     modulus := Trunc[u64](1) << BitLen(length)
     idx := a + (length / 4) * 2 - 1
@@ -176,9 +174,7 @@ PdqInsertFrom[T](p: *T, k: int, n: int, const less: fn(&T, &T): bool) {
                 for {
                     raw.Write(raw.Offset(p, j), raw.Read(raw.Offset(p, j - 1)))
                     j -= 1
-                    if j == 0 || !less(&held, &*raw.Offset(p, j - 1)) {
-                        break
-                    }
+                    if j == 0 || !less(&held, &*raw.Offset(p, j - 1)) { break }
                 }
                 raw.Write(raw.Offset(p, j), held)
             }
@@ -216,9 +212,7 @@ PdqSmallRange[T](
     const less: fn(&T, &T): bool,
 ) {
     n := b - a
-    if n < 2 {
-        return
-    }
+    if n < 2 { return }
     if a < 0 || b > s.Len() || k0 < 1 {
         raw.Fail(2, "sort: small range out of bounds")
     }
@@ -231,11 +225,9 @@ PdqSmallRange[T](
                     PdqSort13(p, less)
                     k = 13
                 }
-            } else if n >= 9 {
-                if k < 9 && n - k > 2 {
-                    PdqSort9(p, less)
-                    k = 9
-                }
+            } else if n >= 9 && k < 9 && n - k > 2 {
+                PdqSort9(p, less)
+                k = 9
             }
         }
         PdqInsertFrom(p, k, n, less)
@@ -385,9 +377,7 @@ PdqNine[T](s: mut []T, a: int, length: int, const less: fn(&T, &T): bool): int {
 // Each descent divides n by eight. A signed 64-bit length is below
 // 8^21, so fewer than 21 pending nodes reach the bottom two levels.
 PdqMedSpread[T](s: mut []T, a: int, length: int, const less: fn(&T, &T): bool): int {
-    if length < 512 {
-        return PdqNine(s, a, length, less)
-    }
+    if length < 512 { return PdqNine(s, a, length, less) }
     var pending := Zero[[21]PdqSample]()
     var depth := 0
     var base := a
@@ -401,9 +391,7 @@ PdqMedSpread[T](s: mut []T, a: int, length: int, const less: fn(&T, &T): bool): 
         }
         var index := PdqNine(s, base, n, less)
         for {
-            if depth == 0 {
-                return index
-            }
+            if depth == 0 { return index }
             i := depth - 1
             parent := pending[i]
             n = parent.width
@@ -430,9 +418,7 @@ PdqSiftDown[T](s: mut []T, lo: int, hi: int, first: int, const less: fn(&T, &T):
         if child + 1 < hi && less(&s[first + child], &s[first + child + 1]) {
             child += 1
         }
-        if !less(&s[first + root], &s[first + child]) {
-            return
-        }
+        if !less(&s[first + root], &s[first + child]) { return }
         SwapAt(s, first + root, first + child)
         root = child
     }
@@ -528,19 +514,13 @@ PdqPartialInsertion[T](s: mut []T, a: int, b: int, const less: fn(&T, &T): bool)
         for i < b && !less(&s[i], &s[i - 1]) {
             i += 1
         }
-        if i == b {
-            return true
-        }
-        if b - a < PdqShortestShifting {
-            return false
-        }
+        if i == b { return true }
+        if b - a < PdqShortestShifting { return false }
         SwapAt(s, i, i - 1)
         if i - a >= 2 {
             var j := i - 1
             for j >= 1 {
-                if !less(&s[j], &s[j - 1]) {
-                    break
-                }
+                if !less(&s[j], &s[j - 1]) { break }
                 SwapAt(s, j, j - 1)
                 j -= 1
             }
@@ -548,9 +528,7 @@ PdqPartialInsertion[T](s: mut []T, a: int, b: int, const less: fn(&T, &T): bool)
         if b - i >= 2 {
             var j := i + 1
             for j < b {
-                if !less(&s[j], &s[j - 1]) {
-                    break
-                }
+                if !less(&s[j], &s[j - 1]) { break }
                 SwapAt(s, j, j - 1)
                 j += 1
             }
@@ -625,9 +603,7 @@ PdqPartitionBlock[T](
     if p < 0 || p >= s.Len() || l0 < 0 || l0 > r0 || r0 > s.Len() || (p >= l0 && p < r0) {
         raw.Fail(2, "sort: partition block range out of bounds")
     }
-    if l0 == r0 {
-        return l0
-    }
+    if l0 == r0 { return l0 }
     var off_l: [PdqBlock]u8 = [0; PdqBlock]
     var off_r: [PdqBlock]u8 = [0; PdqBlock]
     unsafe "0 <= p < s.Len(), 0 <= l0 < r0 <= s.Len(), and p is outside l0..r0 (checked above): pv aliases no slot in l0..r0; every block [l, l + len_l) and [r - len_r, r) stays disjoint inside l0..r0, cyclic swaps move distinct initialized slots once each, and tail compaction swaps in-range slots of [l, r)" {
@@ -643,9 +619,7 @@ PdqPartitionBlock[T](
         var len_r := 0
         for {
             unscanned := (r - len_r) - (l + len_l)
-            if unscanned == 0 {
-                break
-            }
+            if unscanned == 0 { break }
             if num_l == 0 && num_r == 0 {
                 if unscanned < 2 * PdqBlock {
                     len_l = unscanned / 2
@@ -865,11 +839,7 @@ Pdq[T](s: mut []T, a0: int, b0: int, limit0: int, const less: fn(&T, &T): bool) 
                 // over TestNearlySortedWithinGo's bound).
                 pivot = PdqMedSpread(s, a, length, less)
             }
-            if balanced && partitioned && hint == 1 {
-                if PdqPartialInsertion(s, a, b, less) {
-                    break
-                }
-            }
+            if balanced && partitioned && hint == 1 && PdqPartialInsertion(s, a, b, less) { break }
             if a > 0 && !less(&s[a - 1], &s[pivot]) {
                 // No element of s[a..b] is less than s[a - 1], which is not
                 // less than the pivot: the elements not greater than the pivot
@@ -909,9 +879,7 @@ Pdq[T](s: mut []T, a0: int, b0: int, limit0: int, const less: fn(&T, &T): bool) 
             balanced = true
             partitioned = true
         }
-        if depth == 0 {
-            return
-        }
+        if depth == 0 { return }
         depth -= 1
         next := pending[depth]
         a = next.a

@@ -28,12 +28,8 @@ Square(x: f64): (hi: f64, lo: f64) {
 export Hypot(x: f64, y: f64): f64 {
     var ux := x.Bits() & AbsMask64
     var uy := y.Bits() & AbsMask64
-    if ux == ExpMask64 || uy == ExpMask64 {
-        return Inf
-    }
-    if ux > ExpMask64 || uy > ExpMask64 {
-        return Nan
-    }
+    if ux == ExpMask64 || uy == ExpMask64 { return Inf }
+    if ux > ExpMask64 || uy > ExpMask64 { return Nan }
     if ux < uy {
         t := ux // swapped by hand: std.math is layer 0, std.core.Swap layer 1
         ux = uy
@@ -43,12 +39,8 @@ export Hypot(x: f64, y: f64): f64 {
     ey := Trunc[int](uy >> 52)
     var a := f64.FromBits(ux)
     var b := f64.FromBits(uy)
-    if uy == 0 {
-        return a
-    }
-    if ex - ey > 64 {
-        return a + b
-    }
+    if uy == 0 { return a }
+    if ex - ey > 64 { return a + b }
     var z := 1.0
     if ex > 0x3FF + 510 {
         z = f64.FromBits(0x6BB0000000000000) // 2^700
@@ -80,12 +72,8 @@ export Cbrt(x: f64): f64 {
     b := x.Bits()
     sign := b & SignBit64
     a := b & AbsMask64
-    if a >= ExpMask64 {
-        return if a > ExpMask64 { Nan } else { x }
-    }
-    if a == 0 {
-        return x
-    }
+    if a >= ExpMask64 { return if a > ExpMask64 { Nan } else { x } }
+    if a == 0 { return x }
     // The estimate: the high word over 3, plus a bias that centres the
     // error (B1 = (1023 - 1023/3 - 0.03306235651) * 2^20; B2 = B1 - 18 * 2^20
     // after scaling a subnormal by 2^54).

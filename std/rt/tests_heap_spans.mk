@@ -85,9 +85,7 @@ HsLongest(f: u64): int {
 // HsQueueRef is the span queue a segment with free map f belongs on, from
 // HsLongest.
 HsQueueRef(f: u64): int {
-    if f == AllFree {
-        return SpanAllFree
-    }
+    if f == AllFree { return SpanAllFree }
     l := HsLongest(f)
     return if l > SpanMaxRun { SpanMaxRun } else { l }
 }
@@ -102,9 +100,7 @@ HsScan(hs: *HeapState, k: int): (s: *SegHeader, i: int, visits: int) {
         for !raw.IsNull(s) {
             visits += 1
             i := RunScan((*s).free_pages, k)
-            if i >= 0 {
-                return (s, i, visits)
-            }
+            if i >= 0 { return (s, i, visits) }
             s = (*s).next
         }
     }
@@ -136,9 +132,7 @@ HsCheck(hs: *HeapState): int {
             s = (*s).next
         }
         Assert((*hs).empty == idle)
-        if raw.IsNull(root) {
-            return 0
-        }
+        if raw.IsNull(root) { return 0 }
         var on := 0
         for q in 0..SpanQueues {
             var c := (*root).queues[q]
@@ -368,9 +362,7 @@ test "RT-HeapSpans-PrivateTrim a private cache trims its own idle list: the firs
         Assert(raw.Same(s0, first))
         for t in 0..36 {
             j := if order == 0 { t } else { 35 - t }
-            if order == 1 && j == 0 {
-                continue
-            }
+            if order == 1 && j == 0 { continue }
             (s, i) := HsSpanOf(ps[j])
             FreePages(raw.OfMut(mut hs), s, i, 16)
         }

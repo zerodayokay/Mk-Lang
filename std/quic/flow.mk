@@ -24,9 +24,7 @@ const CryptoBufferLimit: int = 65_536
 
 // Adds a and b, saturating at MaxOffset.
 SatAddCap(a: u64, b: u64): u64 {
-    if a >= MaxOffset || b > MaxOffset - a {
-        return MaxOffset
-    }
+    if a >= MaxOffset || b > MaxOffset - a { return MaxOffset }
     return a + b
 }
 
@@ -112,18 +110,12 @@ Credit.Admit(mut self, total: u64) {
 Credit.Owed(&self): ?u64 {
     win_target := SatAddCap(self.consumed, self.window)
     target := if self.min_limit > win_target { self.min_limit } else { win_target }
-    if target == 0 {
-        return none
-    }
+    if target == 0 { return none }
     if self.pending_resend {
         return some(if target > self.max_sent { target } else { self.max_sent })
     }
-    if target <= self.max_sent {
-        return none
-    }
-    if self.force_send || target - self.max_sent >= self.window / 2 {
-        return some(target)
-    }
+    if target <= self.max_sent { return none }
+    if self.force_send || target - self.max_sent >= self.window / 2 { return some(target) }
     return none
 }
 
@@ -170,9 +162,7 @@ ConnFlow.New(local_max_data: u64, peer_max_data: u64): ConnFlow {
 // (including RESET_STREAM final sizes, RFC 9000 4.1, 4.5). Fails with
 // TransportError(ErrFlowControl, FrameMaxData) if rx_total + delta > rx_credit.max_sent.
 ConnFlow.AccountRecv(mut self, delta: u64): Error!void {
-    if delta == 0 {
-        return
-    }
+    if delta == 0 { return }
     if delta > self.rx_credit.max_sent - self.rx_total {
         fail TransportError(code: ErrFlowControl, frame: FrameMaxData)
     }
@@ -196,18 +186,14 @@ ConnFlow.OnDataBlocked(mut self, limit: u64) {
 
 // Returns available connection-level send credit in bytes. O(1).
 ConnFlow.TxAvail(&self): u64 {
-    if self.tx_max_data > self.tx_sent {
-        return self.tx_max_data - self.tx_sent
-    }
+    if self.tx_max_data > self.tx_sent { return self.tx_max_data - self.tx_sent }
     return 0
 }
 
 // Marks connection flow control as blocked when a stream has unsent data and
 // tx_avail == 0, queuing DATA_BLOCKED once per blocking limit (RFC 9000 4.1).
 ConnFlow.NoteBlocked(mut self) {
-    if self.TxAvail() > 0 {
-        return
-    }
+    if self.TxAvail() > 0 { return }
     need := match self.blocked_sent_at {
         none { true }
         some(prev) { prev != self.tx_max_data }

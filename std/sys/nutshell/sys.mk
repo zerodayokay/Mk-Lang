@@ -180,8 +180,8 @@ export const Inet6: u16 = 6
 /// O(1); allocates nothing.
 export NewOp(kind: u32, h: uint): Op {
     return Op(
-        kind: kind,
-        h: h,
+        kind,
+        h,
         pos: -1,
         addr: SockAddr(
             family: 0,

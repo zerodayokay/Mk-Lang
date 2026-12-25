@@ -50,14 +50,10 @@ export HuffFastKernel(
     var op := *op_ref
     var bb := *bb_ref
     var nb := *nb_ref
-    if ip < 0 || op < 0 || wbase < 0 || wbase > op || nb >= 64 {
-        return HuffSOk
-    }
+    if ip < 0 || op < 0 || wbase < 0 || wbase > op || nb >= 64 { return HuffSOk }
     nlim := n - 16
     mlim := m - 280
-    if ip > nlim || op > mlim {
-        return HuffSOk
-    }
+    if ip > nlim || op > mlim { return HuffSOk }
     masks := &HuffMasks
     unsafe "entry checks ensure 0 <= ip <= n-16, 0 <= wbase <= op <= m-280, and every load/store stays in bounds" {
         srcp := raw.Data(src)
@@ -271,9 +267,7 @@ export HuffFastKernel(
 /// Copies b[from..from + n] down to b[0..n] using raw.Move (vectorized memmove).
 /// Panics (code 2) if from < 0, n < 0, or from + n > b.Len(). O(n); allocates nothing.
 export MoveDownBytes(b: mut []u8, from: int, n: int) {
-    if n <= 0 || from == 0 {
-        return
-    }
+    if n <= 0 || from == 0 { return }
     if from < 0 || n > b.Len() - from {
         raw.Fail(2, "MoveDownBytes: range out of bounds")
     }

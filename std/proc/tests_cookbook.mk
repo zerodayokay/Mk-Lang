@@ -57,9 +57,7 @@ CbLive(sys: &System, args: []str, input: []u8): Error|WriteError!Status {
         s.go CbForward(io, &child)
         for {
             n := try r.Read(io, mut buf)
-            if n == 0 {
-                break
-            }
+            if n == 0 { break }
             try out.Bytes(buf[..n])
             try out.Flush()
         }
@@ -117,9 +115,7 @@ CbRunFor(a: &Arena, io: Io, args: []str, limit: time.Duration): Error|time.Timed
         s.CancelAfter(limit)
         st := child.Wait(io) else e {
             _ = CbReap(io, child)
-            if s.Expired() {
-                fail time.TimedOut
-            }
+            if s.Expired() { fail time.TimedOut }
             fail e
         }
         return st

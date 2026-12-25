@@ -38,9 +38,7 @@ SpinQueueResize[T](r: mut SpinQueueRing, a: &Alloc, new_cap: int): OutOfMemory!v
     elem_size := SizeOf[T]()
     elem_align := AlignOf[T]()
     if new_cap > 0 && elem_size == 0 {
-        if r.cap >= SpinQueueZstCap {
-            fail OutOfMemory
-        }
+        if r.cap >= SpinQueueZstCap { fail OutOfMemory }
         r.cap = SpinQueueZstCap
         return
     }
@@ -60,9 +58,7 @@ SpinQueueResize[T](r: mut SpinQueueRing, a: &Alloc, new_cap: int): OutOfMemory!v
             return
         }
         new_p := a.Bytes(new_bytes, elem_align)
-        if raw.IsNull(new_p) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(new_p) { fail OutOfMemory }
         if r.len > 0 && r.buf_addr != 0 {
             old_p := raw.FromAddr[u8](r.buf_addr)
             first := if r.head + r.len <= r.cap { r.len } else { r.cap - r.head }
@@ -137,9 +133,7 @@ export SpinQueue[T].Pop(&self): ?T {
     var g := self.inner.Lock()
     defer g.Unlock()
     r := g.Mut()
-    if r.len == 0 {
-        return none
-    }
+    if r.len == 0 { return none }
     return some(SpinQueueReadSlot[T](r))
 }
 

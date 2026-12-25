@@ -136,9 +136,7 @@ ByLabel(label: str): ?encoding.Encoding {
     for hi > lo && Space(b[hi - 1]) {
         hi -= 1
     }
-    if hi - lo > LongestLabel {
-        return none
-    }
+    if hi - lo > LongestLabel { return none }
     var key: [LongestLabel]u8 = [0; LongestLabel]
     for i in lo..hi {
         c := b[i]
@@ -192,17 +190,13 @@ Restore(y: u8, s: u8): Unit {
 
 // Dec2 is the code point at pointer p of a two-byte table, 0 for none.
 Dec2(t: []u8, p: int): u32 {
-    if p < 0 || 2 * p + 1 >= t.Len() {
-        return 0
-    }
+    if p < 0 || 2 * p + 1 >= t.Len() { return 0 }
     return u32(t[2 * p]) | (u32(t[2 * p + 1]) << 8)
 }
 
 // Dec3 is the code point at pointer p of a three-byte table, 0 for none.
 Dec3(t: []u8, p: int): u32 {
-    if p < 0 || 3 * p + 2 >= t.Len() {
-        return 0
-    }
+    if p < 0 || 3 * p + 2 >= t.Len() { return 0 }
     return u32(t[3 * p]) | (u32(t[3 * p + 1]) << 8) | (u32(t[3 * p + 2]) << 16)
 }
 

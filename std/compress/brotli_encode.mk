@@ -49,9 +49,7 @@ BrBitWNew(): BrBitW {
 }
 
 BrBitWAdd(bw: mut BrBitW, out: mut []u8, val: u64, nbits: u64) {
-    if nbits == 0 || bw.full {
-        return
-    }
+    if nbits == 0 || bw.full { return }
     mask := if nbits >= 64 { 0xFFFFFFFFFFFFFFFF } else { (u64(1) << nbits) - 1 }
     bw.acc = bw.acc | ((val & mask) << bw.cnt)
     bw.cnt += nbits
@@ -68,9 +66,7 @@ BrBitWAdd(bw: mut BrBitW, out: mut []u8, val: u64, nbits: u64) {
 }
 
 BrBitWAlign(bw: mut BrBitW, out: mut []u8) {
-    if bw.full || bw.cnt == 0 {
-        return
-    }
+    if bw.full || bw.cnt == 0 { return }
     if bw.pos >= out.Len() {
         bw.full = true
         return
@@ -121,9 +117,7 @@ BrInsertHash(src: []u8, p: int, head: mut []u32, chain: mut []u32) {
 
 // BrInsCode maps insert length n to its RFC 7932 code (0..23), extra value and bits.
 BrInsCode(n: int): (code: int, extra: u32, nb: u8) {
-    if n < 6 {
-        return (code: n, extra: 0, nb: 0)
-    }
+    if n < 6 { return (code: n, extra: 0, nb: 0) }
     var i := 23
     for i > 6 && n < BrInsBase[i] {
         i -= 1
@@ -133,9 +127,7 @@ BrInsCode(n: int): (code: int, extra: u32, nb: u8) {
 
 // BrCopyCode maps copy length n (>= 2) to its RFC 7932 code (0..23), extra value and bits.
 BrCopyCode(n: int): (code: int, extra: u32, nb: u8) {
-    if n < 10 {
-        return (code: n - 2, extra: 0, nb: 0)
-    }
+    if n < 10 { return (code: n - 2, extra: 0, nb: 0) }
     var i := 23
     for i > 8 && n < BrCopyBase[i] {
         i -= 1
@@ -161,9 +153,7 @@ BrEncodeDist(
 ): (zero_dist: bool, dcode: u8, dextra: u32, dnb: u8) {
     last := ds.rb[(ds.idx - 1) & 3]
     if dist == last {
-        if ins_code < 8 && copy_code < 16 {
-            return (zero_dist: true, dcode: 0, dextra: 0, dnb: 0)
-        }
+        if ins_code < 8 && copy_code < 16 { return (zero_dist: true, dcode: 0, dextra: 0, dnb: 0) }
         return (zero_dist: false, dcode: 0, dextra: 0, dnb: 0)
     }
     // Check ring buffer slots 1..3.
@@ -219,42 +209,30 @@ BrBestMatch(
                 if ml > best_ml {
                     best_ml = ml
                     best_dist = rd
-                    if pos + ml == end {
-                        return (ml: best_ml, dist: best_dist)
-                    }
+                    if pos + ml == end { return (ml: best_ml, dist: best_dist) }
                 }
             }
         }
     }
-    if pos + BrEncMinMatch > end {
-        return (ml: best_ml, dist: best_dist)
-    }
+    if pos + BrEncMinMatch > end { return (ml: best_ml, dist: best_dist) }
     h := BrHash4(src, pos)
     var cand_plus := int(head[h])
     var probes := 0
     for cand_plus > 0 && probes < max_probes {
         cand := cand_plus - 1
-        if cand < min_pos || cand >= pos {
-            break
-        }
+        if cand < min_pos || cand >= pos { break }
         d := pos - cand
-        if d > BrEncWin {
-            break
-        }
+        if d > BrEncWin { break }
         if src[cand] == src[pos] && src[cand + 1] == src[pos + 1] && src[cand + 2] == src[pos + 2] && src[cand + 3] == src[pos + 3] {
             ml := ZMatchLen(src, cand, pos, end)
             if ml > best_ml && (ml >= BrEncMinMatch || best_ml == 0) {
                 best_ml = ml
                 best_dist = d
-                if ml >= 128 || pos + ml == end {
-                    break
-                }
+                if ml >= 128 || pos + ml == end { break }
             }
         }
         next_plus := int(chain[cand & BrEncChainMask])
-        if next_plus >= cand_plus {
-            break
-        }
+        if next_plus >= cand_plus { break }
         cand_plus = next_plus
         probes += 1
     }
@@ -600,9 +578,7 @@ BrWritePrefixTree(
     BrBitWAdd(bw, out, 0, 2)
     var space := 32
     for idx in 0..18 {
-        if space <= 0 {
-            break
-        }
+        if space <= 0 { break }
         l := int(cl_lens[BrClOrder[idx]])
         BrBitWAdd(bw, out, BrClVlcBits[l], BrClVlcLen[l])
         if l > 0 {
@@ -747,9 +723,7 @@ BrEmitMetaBlock(
     // Emit commands and literals.
     var lp := 0
     for i in 0..sc.ncmd {
-        if tbw.full {
-            break
-        }
+        if tbw.full { break }
         c := cmds[i]
         iac_i := int(c.iac)
         BrBitWAdd(mut tbw, mut scratch[0..blen], u64(iac_codes[iac_i]), u64(iac_lens[iac_i]))

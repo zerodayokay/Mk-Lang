@@ -80,9 +80,7 @@ export Sanitize(w: mut Writer, s: str): WriteError!void {
     var i := 0
     for i < b.Len() {
         i = Suspect(b, i)
-        if i >= b.Len() {
-            break
-        }
+        if i >= b.Len() { break }
         c := b[i]
         var bad := 0
         if c < 0x20 && c != 0x0A && c != 0x09 || c == 0x7F {
@@ -95,11 +93,9 @@ export Sanitize(w: mut Writer, s: str): WriteError!void {
             continue
         }
         m := i - run
-        if m + 3 > 512 - n {
-            if n > 0 {
-                try w.Bytes(st[0..n])
-                n = 0
-            }
+        if m + 3 > 512 - n && n > 0 {
+            try w.Bytes(st[0..n])
+            n = 0
         }
         if m + 3 > 512 {
             try w.Bytes(b[run..i])
@@ -138,16 +134,12 @@ Suspect(b: []u8, i: int): int {
         v := simd.Vec[u8, 16].FromSlice(b, k)
         keep := (v == lf).Bits() | (v == tab).Bits()
         m := ((v < space).Bits() & ~keep) | (v == del).Bits() | (v == c1).Bits()
-        if m != 0 {
-            return k + math.TrailingZeros64(u64(m))
-        }
+        if m != 0 { return k + math.TrailingZeros64(u64(m)) }
         k += 16
     }
     for k < b.Len() {
         c := b[k]
-        if c < 0x20 && c != 0x0A && c != 0x09 || c == 0x7F || c == 0xC2 {
-            return k
-        }
+        if c < 0x20 && c != 0x0A && c != 0x09 || c == 0x7F || c == 0xC2 { return k }
         k += 1
     }
     return k
@@ -163,12 +155,8 @@ const CoordMax: int = 65_534
 
 // Clamp is v within 0 to CoordMax.
 Clamp(v: int): int {
-    if v < 0 {
-        return 0
-    }
-    if v > CoordMax {
-        return CoordMax
-    }
+    if v < 0 { return 0 }
+    if v > CoordMax { return CoordMax }
     return v
 }
 
@@ -182,9 +170,7 @@ PutNum(b: mut []u8, at: int, v: int): int {
         d[n] = Trunc[u8](48 + x % 10)
         n += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for k in 0..n {
         b[at + k] = d[n - 1 - k]

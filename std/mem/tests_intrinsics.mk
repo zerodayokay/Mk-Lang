@@ -261,9 +261,7 @@ struct BvEmpty {
 BvCompileCheck(): bool {
     a: u32 = 0x1122_3344
     ab := AsBytes(&a)
-    if ab.Len() != 4 || ab[0] != 0x44 || ab[3] != 0x11 {
-        return false
-    }
+    if ab.Len() != 4 || ab[0] != 0x44 || ab[3] != 0x11 { return false }
     arr := [BvPair(a: 0x0102, b: 0x0304), BvPair(a: 0x0506, b: 0x0708)]
     sb := SliceAsBytes(&arr)
     return sb.Len() == 8 && sb[0] == 0x02 && sb[1] == 0x01 && sb[6] == 0x08 && sb[7] == 0x07

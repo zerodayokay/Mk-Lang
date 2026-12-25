@@ -34,9 +34,7 @@ MulEq(z: mut []u64, x: []u64, y: []u64, t: mut []u64, depth: u8) {
 
 // EqScratch is the scratch MulEq needs for two n-word operands at depth.
 EqScratch(n: int, depth: u8): int {
-    if n < ToomWords || depth == 0 {
-        return KaraScratch(n, depth)
-    }
+    if n < ToomWords || depth == 0 { return KaraScratch(n, depth) }
     d := depth - 1
     k := (n + 2) / 3
     r := n - 2 * k

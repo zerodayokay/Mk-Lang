@@ -47,9 +47,7 @@ const GcmMax: int = 68_719_476_704
 /// Expands key, 16 bytes for AES-128 or 32 for AES-256, into an AesGcm.
 /// Fails with BadLength for any other key length. O(1); allocates nothing.
 export AesGcm.New(key: []u8): Error!AesGcm {
-    if key.Len() != 16 && key.Len() != 32 {
-        fail BadLength
-    }
+    if key.Len() != 16 && key.Len() != 32 { fail BadLength }
     var rk: [240]u8 = [0; 240]
     var sk: [240]u8 = [0; 240]
     nr := AesSchedule(key, mut rk, mut sk)
@@ -72,13 +70,9 @@ export AesGcm.New(key: []u8): Error!AesGcm {
 /// plaintexts and lets an attacker forge messages. O(plain + aad);
 /// allocates nothing.
 export AesGcm.Seal(&self, nonce: &[12]u8, aad: []u8, plain: []u8, out: mut []u8): Error!int {
-    if self.nr == 0 {
-        fail BadKey
-    }
+    if self.nr == 0 { fail BadKey }
     n := plain.Len()
-    if n > GcmMax || out.Len() < n + 16 {
-        fail BadLength
-    }
+    if n > GcmMax || out.Len() < n + 16 { fail BadLength }
     j0 := GcmJ0(nonce)
     var ctr := j0
     ctr[15] = 2
@@ -96,21 +90,13 @@ export AesGcm.Seal(&self, nonce: &[12]u8, aad: []u8, plain: []u8, out: mut []u8)
 /// before any byte of out is written. out is unchanged on every failure.
 /// The tag comparison is constant time. O(sealed + aad); allocates nothing.
 export AesGcm.Open(&self, nonce: &[12]u8, aad: []u8, sealed: []u8, out: mut []u8): Error!int {
-    if self.nr == 0 {
-        fail BadKey
-    }
-    if sealed.Len() < 16 {
-        fail BadLength
-    }
+    if self.nr == 0 { fail BadKey }
+    if sealed.Len() < 16 { fail BadLength }
     n := sealed.Len() - 16
-    if n > GcmMax || out.Len() < n {
-        fail BadLength
-    }
+    if n > GcmMax || out.Len() < n { fail BadLength }
     j0 := GcmJ0(nonce)
     tag := self.Tag(&j0, aad, sealed[0..n])
-    if !Equal(&tag, sealed[n..n + 16]) {
-        fail BadTag
-    }
+    if !Equal(&tag, sealed[n..n + 16]) { fail BadTag }
     var ctr := j0
     ctr[15] = 2
     self.Ctr(mut ctr, sealed[0..n], mut out[0..n])
@@ -141,9 +127,7 @@ GcmJ0(nonce: &[12]u8): [16]u8 {
 // AesGcm.Ctr sets dst, src's length, to src XOR the keystream of the
 // counter blocks from counter (GCTR, SP 800-38D section 6.5, with inc32).
 AesGcm.Ctr(&self, counter: mut [16]u8, src: []u8, dst: mut []u8) {
-    if kernel.AesCtr(self.rk[0..16 * (self.nr + 1)], counter, src, dst) {
-        return
-    }
+    if kernel.AesCtr(self.rk[0..16 * (self.nr + 1)], counter, src, dst) { return }
     n := src.Len()
     var cb: [64]u8 = [0; 64]
     var ks: [64]u8 = [0; 64]
@@ -184,9 +168,7 @@ AesGcm.Ghash(&self, y: mut [16]u8, data: []u8) {
     if !(self.ghni && kernel.GhashBlocks(&self.powers, y, data[0..whole])) {
         GhashPortable(&self.h, y, data[0..whole])
     }
-    if whole == data.Len() {
-        return
-    }
+    if whole == data.Len() { return }
     var last: [16]u8 = [0; 16]
     (mut last[0..data.Len() - whole]).CopyFrom(data[whole..data.Len()])
     if !(self.ghni && kernel.GhashBlocks(&self.powers, y, &last)) {

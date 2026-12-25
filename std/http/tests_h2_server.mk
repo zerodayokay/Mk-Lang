@@ -64,16 +64,12 @@ H2SrvFakeNegotiate(
     _ = host
     if !s.choose_h2 {
         for i in 0..offer.Len() {
-            if offer[i] == "http/1.1" {
-                return (conn, chosen: i)
-            }
+            if offer[i] == "http/1.1" { return (conn, chosen: i) }
         }
         return (conn, chosen: -1)
     }
     for i in 0..offer.Len() {
-        if offer[i] == "h2" {
-            return (conn, chosen: i)
-        }
+        if offer[i] == "h2" { return (conn, chosen: i) }
     }
     return (conn, chosen: -1)
 }
@@ -152,23 +148,21 @@ H2SrvBasicHandler(
     } else {
         rec.takeover_nil.Store(1)
     }
-    if cv := req.Header("cookie") {
-        if cv == "a=1; b=2" {
-            rec.cookie_ok.Store(1)
-        }
+    if cv := req.Header("cookie"), cv == "a=1; b=2" {
+        rec.cookie_ok.Store(1)
     }
-    if hv := req.Header("host") {
-        if hv == "example.com" {
-            rec.host_ok.Store(1)
-        }
+    if hv := req.Header("host"), hv == "example.com" {
+        rec.host_ok.Store(1)
     }
     res.code = 200
-    try res.Header("X-Mixed-Case", "val")
-    try res.Header("Connection", "keep-alive")
-    try res.Header("Transfer-Encoding", "chunked")
-    try res.Header("Keep-Alive", "timeout=5")
-    try res.Header("Content-Length", "999")
-    try res.Body("hello-h2".AsBytes())
+    try {
+        res.Header("X-Mixed-Case", "val")
+        res.Header("Connection", "keep-alive")
+        res.Header("Transfer-Encoding", "chunked")
+        res.Header("Keep-Alive", "timeout=5")
+        res.Header("Content-Length", "999")
+        res.Body("hello-h2".AsBytes())
+    }
 }
 
 H2SrvServeTask[C: Share](
@@ -274,9 +268,7 @@ test "ServeOn with TLS ALPN h2 serves HTTP/2, lowercases headers, joins cookies,
             var got := 0
             for {
                 n := cli_box.Ref().Read(sys.io, s, mut buf[got..]).Must()
-                if n == 0 {
-                    break
-                }
+                if n == 0 { break }
                 got += n
             }
             Assert(str.From(buf[0..got]).Must() == "hello-h2")
@@ -424,9 +416,11 @@ H2SrvFlushAndErrorHandler(
     m := mode.Load()
     if req.path == "/flush" {
         res.code = 200
-        try res.Body("part1-".AsBytes())
-        try res.Flush(io, link)
-        try res.Body("part2-".AsBytes())
+        try {
+            res.Body("part1-".AsBytes())
+            res.Flush(io, link)
+            res.Body("part2-".AsBytes())
+        }
         res.Writer().Str("part3") else fail WriteError
         try res.Flush(io, link)
         res.Writer().Str("-end") else fail WriteError
@@ -632,9 +626,7 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
             var pos := 0
             for pos + 9 <= rn {
                 flen := (int(reply[pos]) << 16) | (int(reply[pos + 1]) << 8) | int(reply[pos + 2])
-                if pos + 9 + flen > rn {
-                    break
-                }
+                if pos + 9 + flen > rn { break }
                 ftype := reply[pos + 3]
                 fflags := reply[pos + 4]
                 fstream := (int(reply[pos + 5] & 0x7f) << 24) | (int(reply[pos + 6]) << 16) | (int(reply[pos + 7]) << 8) | int(reply[pos + 8])
@@ -718,14 +710,10 @@ test "ServeOn holds 1000 idle HTTP/2 connections under 128 KiB each and exits cl
                 var g := ready.Lock(sys.io).Must()
                 n := *g.Ref()
                 g.Unlock()
-                if failed.Load() > 0 || n >= target {
-                    break
-                }
+                if failed.Load() > 0 || n >= target { break }
                 sys.io.Sleep(time.Millis(2)) else break
             }
-            if failed.Load() > 0 {
-                break
-            }
+            if failed.Load() > 0 { break }
         }
         Assert(failed.Load() == 0)
         live := rt.LiveAllocations().bytes

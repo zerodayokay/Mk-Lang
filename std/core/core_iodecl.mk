@@ -643,9 +643,7 @@ export CoopTaskAddr(frame_addr: u64): u64 {
     } else {
         b1 := Coop.base1.Load()
         o1 := frame_addr -% b1
-        if b1 == 0 || o1 >= Coop.size1.Load() {
-            return 0
-        }
+        if b1 == 0 || o1 >= Coop.size1.Load() { return 0 }
         top = b1 + (((o1 >> Coop.shift1.Load()) + 1) << Coop.shift1.Load())
     }
     return top - Coop.task.Load()

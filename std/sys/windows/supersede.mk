@@ -26,9 +26,7 @@ export Supersede(held: uint, fresh: uint, aside: []u8, path: []u8): OsResult {
     var sa: [1024]u16 = [0; 1024]
     var sp: [1024]u16 = [0; 1024]
     a := WidePath(PathOf(aside), mut sa)
-    if a.err != core.SysErr.None {
-        return FailWith(a.err)
-    }
+    if a.err != core.SysErr.None { return FailWith(a.err) }
     p := WidePath(PathOf(path), mut sp)
     if p.err != core.SysErr.None {
         FreePath(a)
@@ -63,9 +61,7 @@ SupersedeAt(held: uint, fresh: uint, aside: *u16, path: *u16): OsResult {
     }
     why := RenameFail(placed, path)
     back := RenameHandle(held, path, false)
-    if back == 0 {
-        return why
-    }
+    if back == 0 { return why }
     taken := RenameFail(back, path)
     if taken.err == core.SysErr.Exists || taken.err == core.SysErr.IsDirectory {
         return OsResult(value: core.IoSupersedeKept, err: core.SysErr.Exists, os: taken.os)

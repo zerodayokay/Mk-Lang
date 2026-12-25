@@ -35,9 +35,7 @@ MapResState(s: u16): d3d12.D3d12ResourceStates {
 }
 
 MapResStateFor(s: u16, is_tex: bool): d3d12.D3d12ResourceStates {
-    if s == ResStateCommon || s == ResStatePresent {
-        return d3d12.D3d12ResourceStateCommon
-    }
+    if s == ResStateCommon || s == ResStatePresent { return d3d12.D3d12ResourceStateCommon }
     var out: d3d12.D3d12ResourceStates = 0
     if is_tex {
         if (s & (ResStateShaderRead | ResStateStorageTexRead)) != 0 {
@@ -159,9 +157,7 @@ EmitTransition(
     before: d3d12.D3d12ResourceStates,
     after: d3d12.D3d12ResourceStates,
 ) {
-    if Target.os != Os.Windows || raw.IsNull(res) || before == after {
-        return
-    }
+    if Target.os != Os.Windows || raw.IsNull(res) || before == after { return }
     var b := MakeTransitionBarrier(res, sub, before, after)
     unsafe "cmd is a live recording ID3D12GraphicsCommandList" {
         (*cmd).ResourceBarrier(1, raw.OfMut(mut b))
@@ -169,16 +165,12 @@ EmitTransition(
 }
 
 EmitBarrierBatch(cmd: *d3d12.ID3D12GraphicsCommandList, items: []BarrierSpec) {
-    if Target.os != Os.Windows || items.Len() == 0 {
-        return
-    }
+    if Target.os != Os.Windows || items.Len() == 0 { return }
     var buf: [64]d3d12.D3d12ResourceBarrier = [Zero[d3d12.D3d12ResourceBarrier](); 64]
     var count := 0
     for i in 0..items.Len() {
         it := &items[i]
-        if it.nh == 0 {
-            continue
-        }
+        if it.nh == 0 { continue }
         if !it.is_tex {
             unsafe "it.nh is a live DxBuffer pointer" {
                 bp := raw.FromAddr[DxBuffer](Trunc[uint](it.nh))
@@ -208,9 +200,7 @@ EmitBarrierBatch(cmd: *d3d12.ID3D12GraphicsCommandList, items: []BarrierSpec) {
         }
         before := MapResStateFor(it.old_state, true)
         after := MapResStateFor(it.new_state, true)
-        if before == after {
-            continue
-        }
+        if before == after { continue }
         unsafe "it.nh is a live DxTexture pointer" {
             tp := raw.FromAddr[DxTexture](Trunc[uint](it.nh))
             if it.all_sub {
@@ -224,9 +214,7 @@ EmitBarrierBatch(cmd: *d3d12.ID3D12GraphicsCommandList, items: []BarrierSpec) {
                 total_mips := (*tp).mips
                 total_layers := (*tp).layers
                 for plane in 0..2 {
-                    if (it.plane_mask & Trunc[u8](1 << plane)) == 0 {
-                        continue
-                    }
+                    if (it.plane_mask & Trunc[u8](1 << plane)) == 0 { continue }
                     fm := int(it.first_mip)
                     mc := int(it.mip_count)
                     fl := int(it.first_layer)

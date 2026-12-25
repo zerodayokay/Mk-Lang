@@ -33,9 +33,7 @@ const Carry: u8 = 131
 /// allocates nothing. It uses avx2 or avx512bw when the CPU has them; the
 /// answer never depends on the CPU.
 export ValidUtf8(s: []u8): bool {
-    if Target.os == Os.Freestanding {
-        return ValidUtf8Words(s)
-    }
+    if Target.os == Os.Freestanding { return ValidUtf8Words(s) }
     // Below DispatchMin, an all-ASCII s (a CSV record, a field, a short
     // line: the common case) is valid with no table lookup: the OR of its
     // bytes has no high bit. From 16 bytes the OR is over the 16-byte loads
@@ -52,17 +50,13 @@ export ValidUtf8(s: []u8): bool {
                 any = any | Vec[u8, 16].FromSlice(s, i)
                 i += 16
             }
-            if !(any >= Vec[u8, 16].Splat(0x80)).Any() {
-                return true
-            }
+            if !(any >= Vec[u8, 16].Splat(0x80)).Any() { return true }
         } else {
             var hi: u8 = 0
             for c in s {
                 hi = hi | c
             }
-            if hi < 0x80 {
-                return true
-            }
+            if hi < 0x80 { return true }
         }
     }
     if s.Len() >= WideMin && Cpu().Has("avx512bw") {
@@ -89,9 +83,7 @@ ValidUtf8Avx512(s: []u8): bool cpu "avx512bw" {
 ValidUtf8N[const N: int](s: []u8): bool
     requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
     requires N == 16 || N == 32 || N == 64 {
-    if s.Len() < N {
-        return ValidUtf8Scalar(s)
-    }
+    if s.Len() < N { return ValidUtf8Scalar(s) }
     return Utf8LookupN[N](s, false)
 }
 
@@ -249,9 +241,7 @@ ValidUtf8Scalar(s: []u8): bool {
     var i := 0
     for i < n {
         k := Utf8SeqLen(s, i)
-        if k == 0 {
-            return false
-        }
+        if k == 0 { return false }
         i += k
     }
     return true
@@ -263,9 +253,7 @@ ValidUtf8Scalar(s: []u8): bool {
 Utf8SeqLen(s: []u8, i: int): int {
     n := s.Len()
     c := s[i]
-    if c < 0x80 {
-        return 1
-    }
+    if c < 0x80 { return 1 }
     var need := 0
     var lo: u8 = 0x80
     var hi: u8 = 0xBF
@@ -290,18 +278,12 @@ Utf8SeqLen(s: []u8, i: int): int {
     } else {
         return 0
     }
-    if i + need >= n {
-        return 0
-    }
+    if i + need >= n { return 0 }
     d := s[i + 1]
-    if d < lo || d > hi {
-        return 0
-    }
+    if d < lo || d > hi { return 0 }
     for k in 2..need + 1 {
         e := s[i + k]
-        if e < 0x80 || e > 0xBF {
-            return 0
-        }
+        if e < 0x80 || e > 0xBF { return 0 }
     }
     return need + 1
 }

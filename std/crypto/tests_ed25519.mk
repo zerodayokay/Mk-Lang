@@ -151,9 +151,7 @@ TxEdTorsionSigs(
             sv := ScMulAdd(&k, a, &r)
             (mut sig[32..64]).CopyFrom(&sv)
             var ok := false
-            if !TxEdAgree(public, msg[..], &sig, mut ok) {
-                return false
-            }
+            if !TxEdAgree(public, msg[..], &sig, mut ok) { return false }
             if ok {
                 *good += 1
             } else {

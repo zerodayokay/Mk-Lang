@@ -102,9 +102,7 @@ SqrBasic(z: mut []u64, x: []u64) {
 // beside its recursion where the product needs 12p. So a square never
 // needs more than the product of two n-word operands.
 SqrScratch(n: int, depth: u8): int {
-    if n < KaraSqrWords || depth == 0 {
-        return 0
-    }
+    if n < KaraSqrWords || depth == 0 { return 0 }
     d := depth - 1
     if n < ToomSqrWords {
         m := (n + 1) / 2

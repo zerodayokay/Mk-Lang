@@ -161,9 +161,7 @@ Exchange.DrainSkip(&self, io: Io, es: mut ExState): Error!void {
             mut es.rx_credited,
             mut es.rx_buf,
         )
-        if n == 0 {
-            fail self.sess.RecordFatal(io, H3FrameError)
-        }
+        if n == 0 { fail self.sess.RecordFatal(io, H3FrameError) }
         es.rx_end = n
     }
     es.in_frame = false
@@ -191,9 +189,7 @@ Exchange.ReadExact(&self, io: Io, es: mut ExState, dst: mut []u8): Error!void {
             mut es.rx_credited,
             mut dst[off..],
         )
-        if n == 0 {
-            fail self.sess.RecordFatal(io, H3FrameError)
-        }
+        if n == 0 { fail self.sess.RecordFatal(io, H3FrameError) }
         off += n
     }
 }
@@ -234,9 +230,7 @@ Exchange.NextFrame(&self, io: Io, es: mut ExState): Error!?FrameHeader {
                 }
             }
             if es.rx_fin_seen {
-                if es.rx_end > 0 {
-                    fail self.sess.RecordFatal(io, H3FrameError)
-                }
+                if es.rx_end > 0 { fail self.sess.RecordFatal(io, H3FrameError) }
                 return none
             }
             n := try self.ReadStreamFields(
@@ -247,9 +241,7 @@ Exchange.NextFrame(&self, io: Io, es: mut ExState): Error!?FrameHeader {
                 mut es.rx_buf[es.rx_end..],
             )
             if n == 0 {
-                if es.rx_end > 0 {
-                    fail self.sess.RecordFatal(io, H3FrameError)
-                }
+                if es.rx_end > 0 { fail self.sess.RecordFatal(io, H3FrameError) }
                 return none
             }
             es.rx_end += n
@@ -263,18 +255,12 @@ Exchange.NextFrame(&self, io: Io, es: mut ExState): Error!?FrameHeader {
             fail self.sess.RecordFatal(io, H3FrameUnexpected)
         }
         if fh.kind == FramePushPromise {
-            if self.sess.is_server {
-                fail self.sess.RecordFatal(io, H3FrameUnexpected)
-            }
-            if fh.length == 0 {
-                fail self.sess.RecordFatal(io, H3FrameError)
-            }
+            if self.sess.is_server { fail self.sess.RecordFatal(io, H3FrameUnexpected) }
+            if fh.length == 0 { fail self.sess.RecordFatal(io, H3FrameError) }
             start_total := es.rx_total - i64(es.rx_end - es.rx_pos)
             _ = try self.ReadOneVarint(io, es)
             consumed := (es.rx_total - i64(es.rx_end - es.rx_pos)) - start_total
-            if Cast[u64](consumed) > fh.length {
-                fail self.sess.RecordFatal(io, H3FrameError)
-            }
+            if Cast[u64](consumed) > fh.length { fail self.sess.RecordFatal(io, H3FrameError) }
             fail self.sess.RecordFatal(io, H3IdError)
         }
         if fh.kind != FrameData && fh.kind != FrameHeaders {
@@ -288,16 +274,10 @@ Exchange.NextFrame(&self, io: Io, es: mut ExState): Error!?FrameHeader {
 
 // MaxHeadersWire returns the hard wire limit for a single HEADERS payload.
 MaxHeadersWire(header_bytes: int): u64 {
-    if header_bytes <= 0 {
-        return 65536
-    }
+    if header_bytes <= 0 { return 65536 }
     w := header_bytes * 4 + 16384
-    if w < 65536 {
-        return 65536
-    }
-    if w > 4 * 1024 * 1024 {
-        return 4 * 1024 * 1024
-    }
+    if w < 65536 { return 65536 }
+    if w > 4 * 1024 * 1024 { return 4 * 1024 * 1024 }
     return Cast[u64](w)
 }
 
@@ -353,9 +333,7 @@ Exchange.DecodeQpackBytes(
             }
             hf.QOutcome.Blocked {
                 if is_serving {
-                    if core.SyncWait(io, &self.sess.qpack_epoch, epoch) {
-                        fail Canceled
-                    }
+                    if core.SyncWait(io, &self.sess.qpack_epoch, epoch) { fail Canceled }
                 } else {
                     try self.sess.PollStreams(io, !self.sess.is_server)
                     if self.sess.qpack_epoch.Load() == epoch {
@@ -403,11 +381,7 @@ CheckSectionSize(s: &Session, io: Io, decoded_size: i64): Error!void {
     var g := s.state_mu.Lock(io.NoCancel()).Must()
     lim := g.Ref().peer_settings.max_field_section_size
     g.Unlock()
-    if m := lim {
-        if Cast[u64](decoded_size) > m {
-            fail SendTooLarge
-        }
-    }
+    if m := lim, Cast[u64](decoded_size) > m { fail SendTooLarge }
 }
 
 // WriteHeadersFrame writes an encoded HEADERS frame to stream.
@@ -432,9 +406,11 @@ export Exchange.Open[F: hf.Field](
     headers: []F,
     end: bool,
 ): Error!Exchange from s {
-    try s.Poll(io)
-    try s.CheckFatal(io)
-    try s.FlushOwedQpack(io)
+    try {
+        s.Poll(io)
+        s.CheckFatal(io)
+        s.FlushOwedQpack(io)
+    }
 
     m_bytes := pseudo.method.AsBytes()
     sc_bytes := pseudo.scheme.AsBytes()
@@ -475,10 +451,8 @@ export Exchange.Open[F: hf.Field](
         s.m.Stop(&stream, H3RequestCancelled)
         s.m.Release(stream)
     }
-    if goaway := s.Goaway() {
-        if Unprocessed(stream.Id(), goaway) {
-            fail net.StreamReset(code: H3RequestRejected)
-        }
+    if goaway := s.Goaway(), Unprocessed(stream.Id(), goaway) {
+        fail net.StreamReset(code: H3RequestRejected)
     }
 
     if bound + 16 <= 4096 {
@@ -580,9 +554,7 @@ Exchange.HeadInner(
     too_large: bool,
     stream_code: u64,
 ) from a {
-    if es.rx_state != RxWantHead {
-        fail self.sess.RecordFatal(io, H3InternalError)
-    }
+    if es.rx_state != RxWantHead { fail self.sess.RecordFatal(io, H3InternalError) }
 
     var block := hf.FieldBlock.New(self.sess.heap.Alloc())
     defer block.Free(self.sess.heap.Alloc())
@@ -665,9 +637,7 @@ Exchange.HeadInner(
         var out := List[hf.FieldView].New(a)
         for i in 0..block.Len() {
             t := block.Text(i).Must()
-            if t.name.AsBytes()[0] == b':' {
-                continue
-            }
+            if t.name.AsBytes()[0] == b':' { continue }
             nc := try a.Dup(t.name)
             vc := try a.Dup(t.value)
             try out.Push(hf.FieldView(name: nc, value: vc))
@@ -704,9 +674,7 @@ export Exchange.Head(
     g.Unlock()
     if !r.ok {
         v := self.FailStream(r.stream_code)
-        if r.too_large {
-            fail TooLarge
-        }
+        if r.too_large { fail TooLarge }
         fail v
     }
     return (status: r.status, headers: r.headers, content_length: r.content_length)
@@ -719,20 +687,14 @@ Exchange.RequestHeadInner(
     es: mut ExState,
     block: mut hf.FieldBlock,
 ): Error!(too_large: bool, stream_code: u64) {
-    if es.rx_state != RxWantHead {
-        fail self.sess.RecordFatal(io, H3InternalError)
-    }
+    if es.rx_state != RxWantHead { fail self.sess.RecordFatal(io, H3InternalError) }
     fh := (try self.NextFrame(io, es)) else return (
         too_large: false,
         stream_code: H3RequestIncomplete,
     )
-    if fh.kind == FrameData {
-        fail self.sess.RecordFatal(io, H3FrameUnexpected)
-    }
+    if fh.kind == FrameData { fail self.sess.RecordFatal(io, H3FrameUnexpected) }
     dec := try self.DecodeHeadersPayload(io, es, fh, self.sess.heap.Alloc(), block)
-    if dec.stream_code != 0 {
-        return (too_large: false, stream_code: dec.stream_code)
-    }
+    if dec.stream_code != 0 { return (too_large: false, stream_code: dec.stream_code) }
     if dec.too_large {
         es.rx_state = RxBody
         return (too_large: true, stream_code: 0)
@@ -780,12 +742,8 @@ export Exchange.RequestHead(&self, io: Io, block: mut hf.FieldBlock): Error!void
         fail e
     }
     g.Unlock()
-    if r.too_large {
-        fail TooLarge
-    }
-    if r.stream_code != 0 {
-        fail self.FailStream(r.stream_code)
-    }
+    if r.too_large { fail TooLarge }
+    if r.stream_code != 0 { fail self.FailStream(r.stream_code) }
 }
 
 // ValidateTrailers decodes and checks a trailing HEADERS frame.
@@ -793,12 +751,8 @@ Exchange.ValidateTrailers(&self, io: Io, es: mut ExState, fh: FrameHeader): Erro
     var tblock := hf.FieldBlock.New(self.sess.heap.Alloc())
     defer tblock.Free(self.sess.heap.Alloc())
     dec := try self.DecodeHeadersPayload(io, es, fh, self.sess.heap.Alloc(), mut tblock)
-    if dec.stream_code != 0 {
-        return dec.stream_code
-    }
-    if dec.too_large {
-        return H3MessageError
-    }
+    if dec.stream_code != 0 { return dec.stream_code }
+    if dec.too_large { return H3MessageError }
     hf.CheckTrailers(&tblock) else return H3MessageError
     return 0
 }
@@ -810,18 +764,12 @@ Exchange.ReadInner(
     es: mut ExState,
     buf: mut []u8,
 ): Error!(n: int, stream_code: u64) {
-    if es.rx_state == RxWantHead {
-        fail self.sess.RecordFatal(io, H3InternalError)
-    }
-    if es.rx_state == RxDone {
-        return (n: 0, stream_code: 0)
-    }
+    if es.rx_state == RxWantHead { fail self.sess.RecordFatal(io, H3InternalError) }
+    if es.rx_state == RxDone { return (n: 0, stream_code: 0) }
 
     for {
         if es.data_rem > 0 {
-            if buf.Len() == 0 {
-                return (n: 0, stream_code: 0)
-            }
+            if buf.Len() == 0 { return (n: 0, stream_code: 0) }
             avail := es.rx_end - es.rx_pos
             if avail > 0 {
                 lim := if Cast[u64](buf.Len()) < es.data_rem { buf.Len() } else { Cast[int](es.data_rem) }
@@ -833,12 +781,8 @@ Exchange.ReadInner(
                     es.in_frame = false
                 }
                 es.body_read += i64(take)
-                if !es.body_exempt {
-                    if cl := es.expected_cl {
-                        if es.body_read > cl {
-                            return (n: 0, stream_code: H3MessageError)
-                        }
-                    }
+                if !es.body_exempt, cl := es.expected_cl, es.body_read > cl {
+                    return (n: 0, stream_code: H3MessageError)
                 }
                 return (n: take, stream_code: 0)
             }
@@ -850,50 +794,34 @@ Exchange.ReadInner(
                 mut es.rx_credited,
                 mut buf[0..want],
             )
-            if n == 0 {
-                fail self.sess.RecordFatal(io, H3FrameError)
-            }
+            if n == 0 { fail self.sess.RecordFatal(io, H3FrameError) }
             es.data_rem -= Cast[u64](n)
             if es.data_rem == 0 {
                 es.in_frame = false
             }
             es.body_read += i64(n)
-            if !es.body_exempt {
-                if cl := es.expected_cl {
-                    if es.body_read > cl {
-                        return (n: 0, stream_code: H3MessageError)
-                    }
-                }
+            if !es.body_exempt, cl := es.expected_cl, es.body_read > cl {
+                return (n: 0, stream_code: H3MessageError)
             }
             return (n, stream_code: 0)
         }
 
         fh := (try self.NextFrame(io, es)) else {
             es.rx_state = RxDone
-            if !es.body_exempt {
-                if cl := es.expected_cl {
-                    if es.body_read != cl {
-                        return (n: 0, stream_code: H3MessageError)
-                    }
-                }
+            if !es.body_exempt, cl := es.expected_cl, es.body_read != cl {
+                return (n: 0, stream_code: H3MessageError)
             }
             return (n: 0, stream_code: 0)
         }
 
-        if es.rx_state == RxTrailersDone {
-            fail self.sess.RecordFatal(io, H3FrameUnexpected)
-        }
+        if es.rx_state == RxTrailersDone { fail self.sess.RecordFatal(io, H3FrameUnexpected) }
 
         if fh.kind == FrameData {
             if fh.length == 0 {
                 try self.sess.ChargeFrame(io)
             }
-            if !es.body_exempt {
-                if cl := es.expected_cl {
-                    if fh.length > Cast[u64](cl - es.body_read) {
-                        return (n: 0, stream_code: H3MessageError)
-                    }
-                }
+            if !es.body_exempt, cl := es.expected_cl, fh.length > Cast[u64](cl - es.body_read) {
+                return (n: 0, stream_code: H3MessageError)
             }
             es.data_rem = fh.length
             if es.data_rem == 0 {
@@ -903,9 +831,7 @@ Exchange.ReadInner(
         }
 
         sc := try self.ValidateTrailers(io, es, fh)
-        if sc != 0 {
-            return (n: 0, stream_code: sc)
-        }
+        if sc != 0 { return (n: 0, stream_code: sc) }
         es.rx_state = RxTrailersDone
     }
 }
@@ -923,9 +849,7 @@ export Exchange.Read(&self, io: Io, buf: mut []u8): Error!int {
         fail e
     }
     g.Unlock()
-    if r.stream_code != 0 {
-        fail self.FailStream(r.stream_code)
-    }
+    if r.stream_code != 0 { fail self.FailStream(r.stream_code) }
     return r.n
 }
 
@@ -947,9 +871,7 @@ export Exchange.Respond[F: hf.Field](
     self.FoldEnds(mut g.Mut())
     defer g.Unlock()
     es := g.Mut()
-    if es.tx_final || es.tx_fin {
-        fail Violation(code: H3InternalError, stream: self.stream.Id())
-    }
+    if es.tx_final || es.tx_fin { fail Violation(code: H3InternalError, stream: self.stream.Id()) }
 
     var st_buf: [3]u8 = [
         Trunc[u8](48 + (status / 100)),

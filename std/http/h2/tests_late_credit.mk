@@ -67,9 +67,7 @@ LcReadEcho(a: &Alloc, io: Io, peer: &net.Conn, sid: u32): int {
         }
         fin := tf.stream == sid && (tf.flags & FlagEndStream) != 0 && (tf.kind == TypeData || tf.kind == TypeHeaders)
         tf.Free(a)
-        if fin {
-            return got
-        }
+        if fin { return got }
     }
 }
 
@@ -132,9 +130,7 @@ LcRun(sys: &System, n: int, per: int, extra: int, batch: int): (calm: bool, fini
                 }
                 owed = 0
             }
-            if refused {
-                break
-            }
+            if refused { break }
         }
         if refused {
             calm = FloodSawCalm(a, sys.io, &cli_c)
@@ -150,9 +146,7 @@ LcRun(sys: &System, n: int, per: int, extra: int, batch: int): (calm: bool, fini
                     calm = TestBeU32(tf.payload.Items()[4..8]) == EnhanceYourCalm
                 }
                 tf.Free(a)
-                if pong || calm {
-                    break
-                }
+                if pong || calm { break }
             }
         }
         blk.Free(a)

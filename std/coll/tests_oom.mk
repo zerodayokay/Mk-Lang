@@ -225,9 +225,7 @@ test "HeapBTree.Set under OutOfMemory keeps the tree and hands back k and v" (sy
     var deep := 0
     for {
         r := CoHeapSet(a, at)
-        if r.fails == 0 {
-            break
-        }
+        if r.fails == 0 { break }
         Assert(r.fails == 1 && r.oom == 1)
         if r.deep > deep {
             deep = r.deep
@@ -248,9 +246,7 @@ test "BTree.Set under OutOfMemory keeps the tree" (sys: &System) {
     var pages := 0
     for {
         r := CoArenaSet(a, at)
-        if r.fails == 0 {
-            break
-        }
+        if r.fails == 0 { break }
         Assert(r.fails == 1)
         if r.deep == -2 {
             pages += 1

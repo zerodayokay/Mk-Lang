@@ -630,9 +630,7 @@ const TaStHv = TaHuge(a: 10)
 // except on macOS, where dyld slides the executable by whole pages, so a
 // static keeps at most the OS page (16 KiB on arm64, 4 KiB on x86_64).
 TaStaticAlign(n: uint): uint {
-    if Target.os != Os.Macos {
-        return n
-    }
+    if Target.os != Os.Macos { return n }
     page: uint = if Target.arch == Arch.Arm64 { 16384 } else { 4096 }
     return if n < page { n } else { page }
 }
@@ -727,9 +725,7 @@ TaFillCheck(a: []u8, w: u8, b: mut []u8, v: u8): bool {
         b[i] = v
     }
     for i in 0..a.Len() {
-        if a[i] != w {
-            return false
-        }
+        if a[i] != w { return false }
     }
     return true
 }
@@ -1027,9 +1023,7 @@ TaFrameHeld(ar: &Arena): int {
     during := ArenaHeld(ar)
     ok := s[599_999] == 7 && p[149].a == 9
     f.Free()
-    if !ok || ArenaHeld(ar) != before {
-        return -1
-    }
+    if !ok || ArenaHeld(ar) != before { return -1 }
     return during - before
 }
 
@@ -1071,10 +1065,12 @@ test "Arena.Mark and Rewind restore bump state and free post-mark chunks" (sys: 
     m1 := ar.Mark()
     held1 := ArenaHeld(&ar)
     // Force multiple ordinary, own, and aligned chunks after m1.
-    _ = try ar.Slice[u8](32_768)
-    _ = try ar.Slice[u8](200_000)
-    _ = try ar.Put(TaLine(a: 7))
-    _ = try ar.Slice[TaLine](128)
+    try {
+        _ = ar.Slice[u8](32_768)
+        _ = ar.Slice[u8](200_000)
+        _ = ar.Put(TaLine(a: 7))
+        _ = ar.Slice[TaLine](128)
+    }
     Assert(ArenaHeld(&ar) > held1)
     ar.Rewind(m1)
     Assert(ArenaHeld(&ar) == held1)

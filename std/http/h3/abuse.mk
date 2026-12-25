@@ -36,7 +36,5 @@ Session.ChargeFrame(&self, io: Io): Violation!void {
     var g := self.state_mu.Lock(io.NoCancel()).Must()
     ok := g.Mut().frames.Take(now)
     g.Unlock()
-    if !ok {
-        fail self.RecordFatal(io, H3ExcessiveLoad)
-    }
+    if !ok { fail self.RecordFatal(io, H3ExcessiveLoad) }
 }

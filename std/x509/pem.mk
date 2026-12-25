@@ -41,9 +41,7 @@ PemCertificates(
         b := text[at..].Find(PemBegin) else return
         start := at + b
         e := text[start..].Find(PemEnd) else {
-            if strict {
-                fail Malformed(offset: start)
-            }
+            if strict { fail Malformed(offset: start) }
             return
         }
         var stop := start + e
@@ -60,21 +58,15 @@ PemCertificates(
                 }
                 _ {}
             }
-            if strict {
-                fail Malformed(offset: start + PemWhere(err))
-            }
+            if strict { fail Malformed(offset: start + PemWhere(err)) }
             continue
         }
-        if blocks.Len() != 1 || blocks[0].label != "CERTIFICATE" {
-            continue
-        }
+        if blocks.Len() != 1 || blocks[0].label != "CERTIFICATE" { continue }
         der := blocks[0].der
         copy := try a.Slice[u8](der.Len())
         copy.CopyFrom(der)
         cert := ParseDer(copy[..]) else {
-            if strict {
-                fail Malformed(offset: start)
-            }
+            if strict { fail Malformed(offset: start) }
             continue
         }
         try out.Push(cert)

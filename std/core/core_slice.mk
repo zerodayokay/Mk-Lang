@@ -17,17 +17,13 @@ export nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self
 /// some(&self[i]) when 0 <= i < Len(), else none; never panics. O(1);
 /// allocates nothing.
 export Slice[T].Get(&self, i: int): ?&T {
-    if i < 0 || i >= self.Len() {
-        return none
-    }
+    if i < 0 || i >= self.Len() { return none }
     return some(&self.Items()[i])
 }
 
 /// Element i, writable, when 0 <= i < Len(), else none; never panics. O(1).
 export Slice[T].GetMut(mut self, i: int): ?mut T {
-    if i < 0 || i >= self.Len() {
-        return none
-    }
+    if i < 0 || i >= self.Len() { return none }
     s := self.ItemsMut()
     return some(mut s[i])
 }
@@ -93,13 +89,9 @@ export Slice[T].Has(&self, x: &T): bool {
 /// on x86_64-freestanding.
 export Slice[T].Index(&self, x: &T): ?int {
     s := self.Items()
-    if T is u8 {
-        return IndexByteIn(s, *x, 0)
-    }
+    if T is u8 { return IndexByteIn(s, *x, 0) }
     for i in 0..s.Len() {
-        if s[i].Eq(x) {
-            return some(i)
-        }
+        if s[i].Eq(x) { return some(i) }
     }
     return none
 }
@@ -107,9 +99,7 @@ export Slice[T].Index(&self, x: &T): ?int {
 // SwapAt exchanges s[i] and s[j] bitwise, for any T; both indices are in
 // range (the callers check, or derive them from Len).
 SwapAt[T](s: mut []T, i: int, j: int) {
-    if i == j {
-        return
-    }
+    if i == j { return }
     n := s.Len()
     if i < 0 || i >= n || j < 0 || j >= n {
         raw.Fail(2, "swap: index out of range")

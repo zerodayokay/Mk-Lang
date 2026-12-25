@@ -195,9 +195,7 @@ TS(): *TaskState {
 // foreign thread has none.
 Here(): *Carrier {
     t := Current()
-    if raw.IsNull(t) {
-        return raw.Null[Carrier]()
-    }
+    if raw.IsNull(t) { return raw.Null[Carrier]() }
     unsafe "the running task's carrier does not change while it runs" {
         return (*t).carrier
     }
@@ -260,9 +258,7 @@ ReadySched(c: *Carrier, t: *Task) {
 // global queue, as off any carrier: a pinned carrier never holds a shared
 // task.
 Shared(c: *Carrier): *Carrier {
-    if OnPinned(c) || OnStandIn(c) {
-        return raw.Null[Carrier]()
-    }
+    if OnPinned(c) || OnStandIn(c) { return raw.Null[Carrier]() }
     return c
 }
 
@@ -385,9 +381,7 @@ WakeOne() {
     unsafe "the TaskState page Start mapped, which lives until exit" {
         // Edge: the wake protocol's reads (header): after the push, nspinning
         // then nidle, all seq_cst against the idler's Add and recheck.
-        if (*st).nspinning.Load() != 0 {
-            return
-        }
+        if (*st).nspinning.Load() != 0 { return }
         if (*st).nidle.Load() != 0 {
             // Edge: waking is cleared by every carrier that returns from
             // PollWait (Idle) before it looks for work, so a failed
@@ -487,13 +481,9 @@ RotateReady(c: *Carrier, next: *Carrier, n: u32) {
         // suggests one long dispatch. Even after wrap or a switch here,
         // only the successful deque or runnext claim transfers the task.
         (*c).turn_seq = (*next).sched_seq.Load()
-        if (seen & 1) == 0 || i >= n || i == (*c).index {
-            return
-        }
+        if (seen & 1) == 0 || i >= n || i == (*c).index { return }
         peer := CarrierAt(int(i))
-        if (*peer).sched_seq.Load() != seen {
-            return
-        }
+        if (*peer).sched_seq.Load() != seen { return }
         var t := StealOne(peer)
         if raw.IsNull(t) {
             // Edge: StealNext claims the observed slot by compare-and-swap.
@@ -577,9 +567,7 @@ PollNow(c: *Carrier): int {
     unsafe "the TaskState page Start mapped, which lives until exit" {
         // Edge: none needed; an early out (Await raises npending before its
         // submission, so a completion to reap is counted).
-        if (*TS()).npending.Load() == 0 {
-            return 0
-        }
+        if (*TS()).npending.Load() == 0 { return 0 }
     }
     var done: [64]*sys.Op = [raw.Null[sys.Op](); 64]
     return Reap(c, 0, mut done)
@@ -604,9 +592,7 @@ GlobalBatch(): u32 {
 CanSteal(c: *Carrier): bool {
     st := TS()
     unsafe "the TaskState page Start mapped, which lives until exit" {
-        if (*c).spinning {
-            return true
-        }
+        if (*c).spinning { return true }
         // Edge: none; a throttle (Go's rule), not part of the wake protocol.
         busy := (*st).ncarriers.Load() -% (*st).nidle.Load()
         return 2 * (*st).nspinning.Load() < busy
@@ -643,21 +629,15 @@ const StealNextWait: i64 = 3_000
 StealRounds(c: *Carrier): *Task {
     n := int(ScanCarriers())
     unsafe "carrier records of started carriers" {
-        if n <= 0 || (n <= 1 && (*c).stand_in == 0) {
-            return raw.Null[Task]()
-        }
+        if n <= 0 || (n <= 1 && (*c).stand_in == 0) { return raw.Null[Task]() }
         me := int((*c).index)
         for _ in 0..4 {
             start := Trunc[int](NextRand(c) % Trunc[u64](n))
             for k in 0..n {
                 i := (start + k) % n
-                if i == me {
-                    continue
-                }
+                if i == me { continue }
                 t := StealHalf(c, CarrierAt(i))
-                if !raw.IsNull(t) {
-                    return t
-                }
+                if !raw.IsNull(t) { return t }
             }
         }
         // seen has a word per carrier; n is at most MaxCarriers
@@ -674,9 +654,7 @@ StealRounds(c: *Carrier): *Task {
                 }
             }
         }
-        if !any {
-            return raw.Null[Task]()
-        }
+        if !any { return raw.Null[Task]() }
         t0 := sys.Now()
         // Linger: this search saw a runnext occupied.
         (*c).next_seen_at = t0
@@ -684,20 +662,14 @@ StealRounds(c: *Carrier): *Task {
             for _ in 0..SpinPauseBatch {
                 atomic.Pause()
             }
-            if sys.Now() - t0 >= StealNextWait {
-                break
-            }
+            if sys.Now() - t0 >= StealNextWait { break }
         }
         start := Trunc[int](NextRand(c) % Trunc[u64](n))
         for k in 0..n {
             i := (start + k) % n
-            if i == me {
-                continue
-            }
+            if i == me { continue }
             t := StealNext(CarrierAt(i), seen[i])
-            if !raw.IsNull(t) {
-                return t
-            }
+            if !raw.IsNull(t) { return t }
         }
     }
     return raw.Null[Task]()
@@ -756,14 +728,10 @@ Linger(c: *Carrier): bool {
             // Edge: none; a hint, the pop reads the queue under glock.
             for {
                 for _ in 0..SpinPauseBatch {
-                    if (*TS()).glen.Load() != 0 {
-                        return true
-                    }
+                    if (*TS()).glen.Load() != 0 { return true }
                     atomic.Pause()
                 }
-                if sys.Now() - now >= LingerPause {
-                    break
-                }
+                if sys.Now() - now >= LingerPause { break }
             }
             return true
         }
@@ -810,15 +778,11 @@ AnyWork(): bool {
     unsafe "the TaskState page and the carrier records" {
         // Edge: the idle recheck: these loads follow the idler's
         // nidle Add in S, so a push whose waker read nidle 0 is seen here.
-        if (*st).glen.Load() != 0 {
-            return true
-        }
+        if (*st).glen.Load() != 0 { return true }
         n := int(ScanCarriers())
         for i in 0..n {
             v := CarrierAt(i)
-            if (*v).runnext.Load() != 0 || Size(v) != 0 {
-                return true
-            }
+            if (*v).runnext.Load() != 0 || Size(v) != 0 { return true }
         }
     }
     return false
@@ -892,36 +856,26 @@ FindRunnable(c: *Carrier): *Task {
             Found(c)
             return t
         }
-        if FireTimersOn(c) {
-            continue
-        }
-        if PollNow(c) > 0 {
-            continue
-        }
+        if FireTimersOn(c) { continue }
+        if PollNow(c) > 0 { continue }
         if CanSteal(c) {
             Spin(c)
             // Before it steals tasks, a carrier with nothing to run
             // fires the other heaps' due timers (Go's stealWork).
-            if FireOthers(c) {
-                continue
-            }
+            if FireOthers(c) { continue }
             s := StealRounds(c)
             if !raw.IsNull(s) {
                 Found(c)
                 return s
             }
-            if Linger(c) {
-                continue
-            }
+            if Linger(c) { continue }
         }
         Idle(c)
         // A library's stop (lib.mk): an idle carrier woken after it ends
         // its loop. Only after Idle, so a busy carrier pays nothing.
         unsafe "the TaskState page" {
             // Edge: StopLibrary stores stopping before the wakes it posts.
-            if (*TS()).stopping.Load() != 0 {
-                return raw.Null[Task]()
-            }
+            if (*TS()).stopping.Load() != 0 { return raw.Null[Task]() }
         }
     }
 }
@@ -982,9 +936,7 @@ Run(c: *Carrier) {
 CoopHasWork(c: *Carrier): bool {
     unsafe "c is a committed carrier record" {
         // Edge: none; scheduler readiness hints after task/queue pushes.
-        if (*c).runnext.Load() != 0 || Size(c) != 0 {
-            return true
-        }
+        if (*c).runnext.Load() != 0 || Size(c) != 0 { return true }
         if !raw.IsNull((*c).home) {
             // Edge: pairs with PinSplice's n.Add under PinRec.
             return (*PinOf(c)).n.Load() != 0
@@ -998,13 +950,9 @@ CoopHasWork(c: *Carrier): bool {
 // shared carrier) is due now.
 CoopTimerDue(c: *Carrier): bool {
     due := NextOf(c)
-    if due != MaxDeadline {
-        return sys.Now() >= due
-    }
+    if due != MaxDeadline { return sys.Now() >= due }
     unsafe "c is the running carrier" {
-        if !raw.IsNull((*c).home) {
-            return false
-        }
+        if !raw.IsNull((*c).home) { return false }
     }
     ed := Earliest()
     return ed != MaxDeadline && sys.Now() >= ed
@@ -1012,9 +960,7 @@ CoopTimerDue(c: *Carrier): bool {
 
 // CoopNeedTick reports whether yielding c should also force a timer/poller tick.
 CoopNeedTick(c: *Carrier, check_poll: bool): bool {
-    if CoopTimerDue(c) {
-        return true
-    }
+    if CoopTimerDue(c) { return true }
     if check_poll {
         unsafe "c is the calling task's carrier" {
             if raw.IsNull((*c).home) {
@@ -1056,9 +1002,7 @@ CoopCheck(c: *Carrier): bool {
 CoopPollHit(t: *Task): bool {
     unsafe "t is the running task on its carrier" {
         c := (*t).carrier
-        if raw.IsNull(c) {
-            return false
-        }
+        if raw.IsNull(c) { return false }
         // Edge: cooperative yield hint consumed by CoopCheck if flagged.
         if (*c).coop_yield.Load() == 0 {
             if (*c).coop_budget > 1 {

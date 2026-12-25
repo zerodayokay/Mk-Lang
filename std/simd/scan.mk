@@ -17,9 +17,7 @@ import std.raw
 /// O(n); it allocates nothing. Each step tests four vectors at once, and
 /// the tail is one overlapping load.
 export IsAscii(s: []u8): bool {
-    if Target.os == Os.Freestanding {
-        return IsAsciiScalar(s)
-    }
+    if Target.os == Os.Freestanding { return IsAsciiScalar(s) }
     if s.Len() >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which IsAsciiAvx512's clause names" {
             return IsAsciiAvx512(s)
@@ -44,9 +42,7 @@ IsAsciiAvx512(s: []u8): bool cpu "avx512bw" {
 IsAsciiN[const N: int](s: []u8): bool
     requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 {
     n := s.Len()
-    if n < N {
-        return IsAsciiScalar(s)
-    }
+    if n < N { return IsAsciiScalar(s) }
     high := Vec[u8, N].Splat(0x80)
     var i := 0
     for i + 4 * N <= n {
@@ -56,15 +52,11 @@ IsAsciiN[const N: int](s: []u8): bool
             2 * N,
         ) |
             Vec[u8, N].FromSlice(w, 3 * N)
-        if (v >= high).Any() {
-            return false
-        }
+        if (v >= high).Any() { return false }
         i += 4 * N
     }
     for i + N <= n {
-        if (Vec[u8, N].FromSlice(s, i) >= high).Any() {
-            return false
-        }
+        if (Vec[u8, N].FromSlice(s, i) >= high).Any() { return false }
         i += N
     }
     if i < n {
@@ -77,9 +69,7 @@ IsAsciiN[const N: int](s: []u8): bool
 // IsAsciiScalar is IsAscii one byte at a time.
 IsAsciiScalar(s: []u8): bool {
     for x in s {
-        if x >= 0x80 {
-            return false
-        }
+        if x >= 0x80 { return false }
     }
     return true
 }
@@ -100,9 +90,7 @@ export Utf16Len(s: str): int {
 /// answer on any bytes, so it never depends on the CPU, though on bytes
 /// that are not UTF-8 or WTF-8 it is not a decoder's count.
 export Utf16LenBytes(b: []u8): int {
-    if Target.os == Os.Freestanding {
-        return Utf16LenScalar(b)
-    }
+    if Target.os == Os.Freestanding { return Utf16LenScalar(b) }
     if b.Len() >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which Utf16LenAvx512's clause names" {
             return Utf16LenAvx512(b)
@@ -138,9 +126,7 @@ Utf16LenAvx512(b: []u8): int cpu "avx512bw" {
 Utf16LenN[const N: int](b: []u8): int
     requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 {
     n := b.Len()
-    if n < N {
-        return Utf16LenScalar(b)
-    }
+    if n < N { return Utf16LenScalar(b) }
     c0 := Vec[u8, N].Splat(0xC0)
     x80 := Vec[u8, N].Splat(0x80)
     f0 := Vec[u8, N].Splat(0xF0)
@@ -200,9 +186,7 @@ Utf16LenScalar(b: []u8): int {
 /// Returns the offset of the last byte of s equal to b, or none. O(n); it
 /// allocates nothing. It works as IndexByte does, from the end of s.
 export LastIndexByte(s: []u8, b: u8): ?int {
-    if Target.os == Os.Freestanding {
-        return LastIndexByteScalar(s, b)
-    }
+    if Target.os == Os.Freestanding { return LastIndexByteScalar(s, b) }
     if s.Len() >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which LastIndexByteAvx512's clause names" {
             return LastIndexByteAvx512(s, b)
@@ -227,9 +211,7 @@ LastIndexByteAvx512(s: []u8, b: u8): ?int cpu "avx512bw" {
 LastIndexByteN[const N: int](s: []u8, b: u8): ?int
     requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 {
     n := s.Len()
-    if n < N {
-        return LastIndexByteScalar(s, b)
-    }
+    if n < N { return LastIndexByteScalar(s, b) }
     nd := Vec[u8, N].Splat(b)
     zero := Vec[u8, N].Zero()
     // The bytes from i on were seen and hold no b.
@@ -240,24 +222,18 @@ LastIndexByteN[const N: int](s: []u8, b: u8): ?int
         x1 := Vec[u8, N].FromSlice(w, N) ^ nd
         x2 := Vec[u8, N].FromSlice(w, 2 * N) ^ nd
         x3 := Vec[u8, N].FromSlice(w, 3 * N) ^ nd
-        if (x0.Min(x1).Min(x2.Min(x3)) == zero).Any() {
-            break
-        }
+        if (x0.Min(x1).Min(x2.Min(x3)) == zero).Any() { break }
         i -= 4 * N
     }
     for i >= N {
         m := (Vec[u8, N].FromSlice(s, i - N) == nd).Bits()
-        if m != 0 {
-            return some(i - N + 63 - raw.Clz64(m))
-        }
+        if m != 0 { return some(i - N + 63 - raw.Clz64(m)) }
         i -= N
     }
     if i > 0 {
         // The first N bytes, of which the last N - i were seen.
         m := (Vec[u8, N].FromSlice(s, 0) == nd).Bits() & LowBits(i)
-        if m != 0 {
-            return some(63 - raw.Clz64(m))
-        }
+        if m != 0 { return some(63 - raw.Clz64(m)) }
     }
     return none
 }
@@ -267,9 +243,7 @@ LastIndexByteScalar(s: []u8, b: u8): ?int {
     var i := s.Len()
     for i > 0 {
         i -= 1
-        if s[i] == b {
-            return some(i)
-        }
+        if s[i] == b { return some(i) }
     }
     return none
 }
@@ -285,9 +259,7 @@ LastIndexByteScalar(s: []u8, b: u8): ?int {
 /// Windows file names are converted more leniently: that conversion also
 /// takes a lead and trail surrogate written as two three-byte sequences.
 export ValidWtf8(s: []u8): bool {
-    if Target.os == Os.Freestanding {
-        return ValidWtf8Scalar(s)
-    }
+    if Target.os == Os.Freestanding { return ValidWtf8Scalar(s) }
     if s.Len() >= WideMin && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which ValidWtf8Avx512's clause names" {
             return ValidWtf8Avx512(s)
@@ -312,9 +284,7 @@ ValidWtf8Avx512(s: []u8): bool cpu "avx512bw" {
 ValidWtf8N[const N: int](s: []u8): bool
     requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
     requires N == 16 || N == 32 || N == 64 {
-    if s.Len() < N {
-        return ValidWtf8Scalar(s)
-    }
+    if s.Len() < N { return ValidWtf8Scalar(s) }
     return Utf8LookupN[N](s, true)
 }
 
@@ -334,14 +304,10 @@ ValidWtf8Scalar(s: []u8): bool {
         } else {
             k = Utf8SeqLen(s, i)
         }
-        if k == 0 {
-            return false
-        }
+        if k == 0 { return false }
         is_lead := s[i] == 0xED && s[i + 1] >= 0xA0 && s[i + 1] <= 0xAF
         is_trail := s[i] == 0xED && s[i + 1] >= 0xB0
-        if lead && is_trail {
-            return false
-        }
+        if lead && is_trail { return false }
         lead = is_lead
         i += k
     }
@@ -355,9 +321,7 @@ ValidWtf8Scalar(s: []u8): bool {
 /// O(prefix length); allocates nothing.
 export AsciiCasePrefix[const upper: bool](dst: mut []u8, src: []u8): int {
     n := if dst.Len() < src.Len() { dst.Len() } else { src.Len() }
-    if Target.os == Os.Freestanding || n < 16 {
-        return AsciiCasePrefixScalar[upper](dst, src, n)
-    }
+    if Target.os == Os.Freestanding || n < 16 { return AsciiCasePrefixScalar[upper](dst, src, n) }
     if n >= 128 && Cpu().Has("avx512bw") {
         unsafe "Cpu() reports avx512bw, which AsciiCasePrefixAvx512's clause names" {
             return AsciiCasePrefixAvx512[upper](dst, src, n)
@@ -425,9 +389,7 @@ AsciiCasePrefixN[const N: int, const upper: bool](dst: mut []u8, src: []u8, n: i
     lo_b: u8 = if upper { 0x61 } else { 0x41 }
     for i < n {
         c := src[i]
-        if c >= 0x80 {
-            return i
-        }
+        if c >= 0x80 { return i }
         dst[i] = if c -% lo_b < 26 { c ^ 0x20 } else { c }
         i += 1
     }
@@ -439,9 +401,7 @@ AsciiCasePrefixScalar[const upper: bool](dst: mut []u8, src: []u8, n: int): int 
     var i := 0
     for i < n {
         c := src[i]
-        if c >= 0x80 {
-            return i
-        }
+        if c >= 0x80 { return i }
         dst[i] = if c -% lo_b < 26 { c ^ 0x20 } else { c }
         i += 1
     }

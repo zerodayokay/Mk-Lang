@@ -37,9 +37,7 @@ export linear struct Pty {
 // the bound on both targets), else Os(0). Checked here, before the
 // runtime, so the targets agree (Linux's ioctl takes any u16).
 SizeOk(cols: int, rows: int): Error!void {
-    if cols < 1 || cols > 32_767 || rows < 1 || rows > 32_767 {
-        fail Os(code: 0)
-    }
+    if cols < 1 || cols > 32_767 || rows < 1 || rows > 32_767 { fail Os(code: 0) }
 }
 
 /// A new pseudo-terminal of cols columns by rows rows.
@@ -85,13 +83,9 @@ export Pty.Resize(&self, io: Io, cols: int, rows: int): Error!void {
 /// the process's other blocking calls only past about 1,024 threads in
 /// all.
 export Pty.Read(&self, io: Io, buf: mut []u8): Error!int {
-    if buf.Len() == 0 {
-        return 0
-    }
+    if buf.Len() == 0 { return 0 }
     n := try Check(rt.PtyRead(io, &self.p, buf))
-    if n < 0 || n > i64(buf.Len()) {
-        fail Os(code: 0)
-    }
+    if n < 0 || n > i64(buf.Len()) { fail Os(code: 0) }
     return Trunc[int](n)
 }
 
@@ -116,9 +110,7 @@ export Pty.WriteAll(&self, io: Io, data: []u8): Error!void {
             core.SyncCancel(io) else fail Canceled
         }
         n := try Check(core.IoWrite(io, self.p.write, data[off..], -1))
-        if n <= 0 || n > i64(data.Len() - off) {
-            fail Os(code: 0)
-        }
+        if n <= 0 || n > i64(data.Len() - off) { fail Os(code: 0) }
         off += Trunc[int](n)
     }
 }

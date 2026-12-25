@@ -115,12 +115,8 @@ CloseOnThread(hpc: uint): bool {
 // console stays open until PtyClose.
 ConsoleSettle(c: *Console) {
     unsafe "the caller holds c's lock" {
-        if (*c).closed || !(*c).waited || (*c).live != 0 || (*c).busy != 0 {
-            return
-        }
-        if !CloseOnThread((*c).hpc) {
-            return
-        }
+        if (*c).closed || !(*c).waited || (*c).live != 0 || (*c).busy != 0 { return }
+        if !CloseOnThread((*c).hpc) { return }
         (*c).closed = true
     }
 }
@@ -170,9 +166,7 @@ ConsoleSwap(c: *Console, h: uint, os: uint, uses: int): int {
             return 0
         }
         p := HeapAlloc(SizeOf[Retired](), AlignOf[Retired]())
-        if raw.IsNull(p) {
-            return 0
-        }
+        if raw.IsNull(p) { return 0 }
         n := raw.PtrCast[u8, Retired](p)
         raw.Write(n, Retired(os: old, uses, next: (*c).retired))
         (*c).retired = n
@@ -305,9 +299,7 @@ export PtyOpen(io: Io, cols: int, rows: int, p: mut core.IoPty): core.IoResult {
     a.w.a = i64(cols)
     a.w.b = i64(rows)
     r := Run(io, mut a)
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     if !core.IsNative(io) {
         // A simulated Io answers with its own runtime handles and term
         // (std.sim's pty).
@@ -452,9 +444,7 @@ export PtyClose(io: Io, p: core.IoPty): core.IoResult {
             r = w
         }
     }
-    if Target.os != Os.Windows || sim {
-        return r
-    }
+    if Target.os != Os.Windows || sim { return r }
     c := ConsoleOf(p.term)
     var hpc: uint = 0
     unsafe "c is the live Console of p" {

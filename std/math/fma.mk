@@ -42,12 +42,8 @@ SplitParts(b: u64): Parts {
 
 // ShlWide shifts the 128-bit hi:lo left by n, 0 <= n < 128.
 ShlWide(hi: u64, lo: u64, n: int): (hi: u64, lo: u64) {
-    if n == 0 {
-        return (hi, lo)
-    }
-    if n >= 64 {
-        return (hi: lo << (n - 64), lo: 0)
-    }
+    if n == 0 { return (hi, lo) }
+    if n >= 64 { return (hi: lo << (n - 64), lo: 0) }
     return (hi: hi << n | lo >> (64 - n), lo: lo << n)
 }
 
@@ -55,12 +51,8 @@ ShlWide(hi: u64, lo: u64, n: int): (hi: u64, lo: u64) {
 // shifted out into bit 0, so rounding still sees that the value was above
 // the truncation.
 ShrSticky(hi: u64, lo: u64, n: int): (hi: u64, lo: u64) {
-    if n == 0 {
-        return (hi, lo)
-    }
-    if n >= 128 {
-        return (hi: 0, lo: if hi | lo != 0 { 1 } else { 0 })
-    }
+    if n == 0 { return (hi, lo) }
+    if n >= 128 { return (hi: 0, lo: if hi | lo != 0 { 1 } else { 0 }) }
     if n >= 64 {
         k := n - 64
         lost := hi & ((Trunc[u64](1) << k) - 1) | lo
@@ -174,12 +166,8 @@ FmaInt(x: f64, y: f64, z: f64): f64 {
         return if IsNan(r) { Nan } else { r } // tested on the bits, as Sqrt
     }
     // A zero z keeps the product's sign, which x * y + 0.0 could lose.
-    if z == 0.0 {
-        return x * y
-    }
-    if bz & ExpMask64 == ExpMask64 {
-        return if IsNan(z) { Nan } else { z }
-    }
+    if z == 0.0 { return x * y }
+    if bz & ExpMask64 == ExpMask64 { return if IsNan(z) { Nan } else { z } }
     px := SplitParts(bx)
     py := SplitParts(by)
     pz := SplitParts(bz)

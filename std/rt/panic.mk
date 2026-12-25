@@ -264,9 +264,7 @@ export Digits(buf: mut []u8, at: int, var n: u64): int {
             buf[i] = Trunc[u8](48 + n % 10)
         }
         n = n / 10
-        if n == 0 {
-            return end
-        }
+        if n == 0 { return end }
     }
 }
 

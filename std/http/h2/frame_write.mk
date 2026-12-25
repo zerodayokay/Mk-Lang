@@ -47,9 +47,7 @@ PutSetting(out: mut []u8, id: u16, val: u32) {
 /// nothing.
 export WriteData(out: mut []u8, stream: u32, data: []u8, end: bool): fields.TooSmall!int {
     need := 9 + data.Len()
-    if out.Len() < need {
-        fail fields.TooSmall(need)
-    }
+    if out.Len() < need { fail fields.TooSmall(need) }
     flags := if end { FlagEndStream } else { u8(0) }
     PutFrameHead(out, data.Len(), TypeData, flags, stream)
     (mut out[9..need]).CopyFrom(data)
@@ -67,9 +65,7 @@ export WriteHeadersHead(
     end_headers: bool,
     end_stream: bool,
 ): fields.TooSmall!int {
-    if out.Len() < 9 {
-        fail fields.TooSmall(need: 9)
-    }
+    if out.Len() < 9 { fail fields.TooSmall(need: 9) }
     var flags: u8 = 0
     if end_headers {
         flags = flags | FlagEndHeaders
@@ -90,9 +86,7 @@ export WriteContinuationHead(
     length: int,
     end_headers: bool,
 ): fields.TooSmall!int {
-    if out.Len() < 9 {
-        fail fields.TooSmall(need: 9)
-    }
+    if out.Len() < 9 { fail fields.TooSmall(need: 9) }
     flags := if end_headers { FlagEndHeaders } else { u8(0) }
     PutFrameHead(out, length, TypeContinuation, flags, stream)
     return 9
@@ -102,9 +96,7 @@ export WriteContinuationHead(
 /// returns 13. Errors: fields.TooSmall(13) when out is shorter than 13 bytes.
 /// O(1); allocates nothing.
 export WriteRstStream(out: mut []u8, stream: u32, code: u32): fields.TooSmall!int {
-    if out.Len() < 13 {
-        fail fields.TooSmall(need: 13)
-    }
+    if out.Len() < 13 { fail fields.TooSmall(need: 13) }
     PutFrameHead(out, 4, TypeRstStream, 0, stream)
     PutBeU32(mut out[9..13], code)
     return 13
@@ -137,9 +129,7 @@ export WriteSettings(out: mut []u8, s: &Settings): fields.TooSmall!int {
     }
     plen := count * 6
     need := 9 + plen
-    if out.Len() < need {
-        fail fields.TooSmall(need)
-    }
+    if out.Len() < need { fail fields.TooSmall(need) }
     PutFrameHead(out, plen, TypeSettings, 0, 0)
     var o := 9
     if s.table_bytes != InitialSettings.table_bytes {
@@ -173,9 +163,7 @@ export WriteSettings(out: mut []u8, s: &Settings): fields.TooSmall!int {
 /// returns 9. Errors: fields.TooSmall(9) when out is shorter than 9 bytes. O(1);
 /// allocates nothing.
 export WriteSettingsAck(out: mut []u8): fields.TooSmall!int {
-    if out.Len() < 9 {
-        fail fields.TooSmall(need: 9)
-    }
+    if out.Len() < 9 { fail fields.TooSmall(need: 9) }
     PutFrameHead(out, 0, TypeSettings, FlagAck, 0)
     return 9
 }
@@ -184,9 +172,7 @@ export WriteSettingsAck(out: mut []u8): fields.TooSmall!int {
 /// returns 17. Errors: fields.TooSmall(17) when out is shorter than 17 bytes.
 /// O(1); allocates nothing.
 export WritePing(out: mut []u8, data: &[8]u8, ack: bool): fields.TooSmall!int {
-    if out.Len() < 17 {
-        fail fields.TooSmall(need: 17)
-    }
+    if out.Len() < 17 { fail fields.TooSmall(need: 17) }
     flags := if ack { FlagAck } else { u8(0) }
     PutFrameHead(out, 8, TypePing, flags, 0)
     (mut out[9..17]).CopyFrom(data)
@@ -197,9 +183,7 @@ export WritePing(out: mut []u8, data: &[8]u8, ack: bool): fields.TooSmall!int {
 /// from out[0] and returns 17. Errors: fields.TooSmall(17) when out is
 /// shorter than 17 bytes. O(1); allocates nothing.
 export WriteGoaway(out: mut []u8, last: u32, code: u32): fields.TooSmall!int {
-    if out.Len() < 17 {
-        fail fields.TooSmall(need: 17)
-    }
+    if out.Len() < 17 { fail fields.TooSmall(need: 17) }
     PutFrameHead(out, 8, TypeGoaway, 0, 0)
     PutBeU32(mut out[9..13], last & StreamMask)
     PutBeU32(mut out[13..17], code)
@@ -210,9 +194,7 @@ export WriteGoaway(out: mut []u8, last: u32, code: u32): fields.TooSmall!int {
 /// and returns 13. Errors: fields.TooSmall(13) when out is shorter than 13
 /// bytes. O(1); allocates nothing.
 export WriteWindowUpdate(out: mut []u8, stream: u32, increment: u32): fields.TooSmall!int {
-    if out.Len() < 13 {
-        fail fields.TooSmall(need: 13)
-    }
+    if out.Len() < 13 { fail fields.TooSmall(need: 13) }
     PutFrameHead(out, 4, TypeWindowUpdate, 0, stream)
     PutBeU32(mut out[9..13], increment & StreamMask)
     return 13

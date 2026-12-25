@@ -227,9 +227,7 @@ struct RelCtx {
 RelWake(io: Io, addr: *u32, all: bool) {
     unsafe "ctx is the test's RelCtx while the token's low bits match; this entry holds the slot" {
         c := raw.PtrCast[u8, RelCtx](ForeignContext(io))
-        if raw.IsNull(c) {
-            return
-        }
+        if raw.IsNull(c) { return }
         (*c).entered.Store(1, atomic.SeqCst)
         // Wait (bounded) until Release has begun: the slot's token word
         // changes.

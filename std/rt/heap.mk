@@ -168,9 +168,7 @@ const MagCaps: [32]u8 = [64, 64, 64, 64, 64, 64, 64, 64, 48, 48, 48, 48, 32, 32,
 export MagInit(): bool {
     bytes := MagCarriers * MagClasses * SizeOf[Mag]()
     p := sys.Reserve(bytes, 65536)
-    if raw.IsNull(p) {
-        return false
-    }
+    if raw.IsNull(p) { return false }
     if !sys.Commit(p, bytes) {
         sys.Release(p, bytes)
         return false
@@ -185,14 +183,10 @@ export MagInit(): bool {
 // for a foreign thread, scheduler code, or before MagInit, reusing st.
 CurrentCarrierOn(st: *RtState, hs: *HeapState): int {
     unsafe "the RtState page and the running task's slot header" {
-        if raw.IsNull((*hs).mags) {
-            return -1
-        }
+        if raw.IsNull((*hs).mags) { return -1 }
         if UsesTasks() {
             h := CurrentSlot()
-            if raw.IsNull(h) || (*h).carrier == NoCarrier {
-                return -1
-            }
+            if raw.IsNull(h) || (*h).carrier == NoCarrier { return -1 }
             return int((*h).carrier)
         }
         sp := StackPointer()
@@ -202,9 +196,7 @@ CurrentCarrierOn(st: *RtState, hs: *HeapState): int {
         // it whether it reads the entry, 0 or half of it (hi is stored
         // first, and a hi of 0 matches no stack pointer).
         lo := Trunc[uint]((*st).sys_lo[0].LoadOrd(0))
-        if lo == 0 || sp < lo || sp >= Trunc[uint]((*st).sys_hi[0].LoadOrd(0)) {
-            return -1
-        }
+        if lo == 0 || sp < lo || sp >= Trunc[uint]((*st).sys_hi[0].LoadOrd(0)) { return -1 }
         return 0
     }
 }
@@ -247,9 +239,7 @@ PushDelayedHead(head: *raw.Atomic[uint], m: *PageMeta) {
             (*m).xnext = raw.FromAddr[PageMeta](cur)
             // Edge: release CAS publishes m.xnext before any Swap/Load sees m on head.
             (ok, value: seen) := (*head).CasOrd(cur, raw.Addr(m), 2, 0, true)
-            if ok {
-                return
-            }
+            if ok { return }
             cur = seen
         }
     }
@@ -282,9 +272,7 @@ FreeRemoteChain(hs: *HeapState, m: *PageMeta, head: *u8, tail: *u8) {
                             0,
                             true,
                         )
-                        if ok2 {
-                            break
-                        }
+                        if ok2 { break }
                         cur = seen2
                     }
                 }
@@ -317,9 +305,7 @@ DrainPageXThread(m: *PageMeta, reset_tag: bool) {
             tag := old & DelayMask
             ptr := old & ~DelayMask
             new_tag := if reset_tag { DelayUse } else { tag }
-            if ptr == 0 && (!reset_tag || tag == DelayUse) {
-                return
-            }
+            if ptr == 0 && (!reset_tag || tag == DelayUse) { return }
             // Edge: acq_rel CAS acquires all *p links written by FreeRemote threads.
             (ok, value: seen) := (*m).xthread_free.CasOrd(old, new_tag, 3, 0, true)
             if ok {
@@ -328,9 +314,7 @@ DrainPageXThread(m: *PageMeta, reset_tag: bool) {
             }
             old = seen
         }
-        if raw.IsNull(head) {
-            return
-        }
+        if raw.IsNull(head) { return }
         var tail := head
         var k: u16 = 1
         var next := raw.Read(raw.PtrCast[u8, *u8](tail))
@@ -457,9 +441,7 @@ DrainGlobalDelayed(hs: *HeapState) {
     unsafe "hs.lock is held" {
         for {
             // Edge: relaxed quick check avoids Swap when empty under lock.
-            if (*hs).delayed.LoadOrd(0) == 0 {
-                return
-            }
+            if (*hs).delayed.LoadOrd(0) == 0 { return }
             // Edge: acq_rel Swap takes all pages pushed to hs.delayed.
             var m := raw.FromAddr[PageMeta]((*hs).delayed.SwapOrd(0, 3))
             for !raw.IsNull(m) {
@@ -485,9 +467,7 @@ DrainGlobalDelayed(hs: *HeapState) {
 /// FlushCarrier flushes carrier cid's magazines and drains delayed frees so
 /// idle trims can reclaim empty segments. Called by std.task Idle.
 export FlushCarrier(cid: int) {
-    if raw.IsNull(R()) {
-        return
-    }
+    if raw.IsNull(R()) { return }
     AbandonCarrier(cid)
     hs := HS()
     unsafe "the shared cache, under its lock" {
@@ -503,22 +483,16 @@ export FlushCarrier(cid: int) {
 /// AbandonCarrier flushes carrier cid's magazine blocks back to their pages
 /// via lock-free xthread_free on carrier exit. Allocates nothing.
 export AbandonCarrier(cid: int) {
-    if raw.IsNull(R()) || cid < 0 || cid >= MagCarriers {
-        return
-    }
+    if raw.IsNull(R()) || cid < 0 || cid >= MagCarriers { return }
     hs := HS()
     unsafe "hs.mags has 256 * 32 entries and caller owns carrier cid's exit" {
-        if raw.IsNull((*hs).mags) {
-            return
-        }
+        if raw.IsNull((*hs).mags) { return }
         base := cid * MagClasses
         for ci in 0..MagClasses {
             mg := raw.Offset((*hs).mags, base + ci)
             n := int((*mg).n)
             (*mg).n = 0
-            if n == 0 {
-                continue
-            }
+            if n == 0 { continue }
             items := raw.Of(&(*mg).items[0])
             var cur_m := raw.Null[PageMeta]()
             var run_head := raw.Null[u8]()
@@ -598,18 +572,14 @@ MagAlloc(hs: *HeapState, m: *Mag, ci: int): *u8 {
                     filled = filled +% got
                 }
             }
-            if filled >= half {
-                break
-            }
+            if filled >= half { break }
             nxt := (*pg).next
             ListRemove(hs, ci, pg)
             pg = nxt
         }
         for raw.IsNull(p) || filled < half {
             (s, i: idx) := FindRun(hs, 1)
-            if raw.IsNull(s) || !TakePages(hs, s, idx, 1) {
-                break
-            }
+            if raw.IsNull(s) || !TakePages(hs, s, idx, 1) { break }
             npg := raw.Of(&(*s).pages[idx])
             (*npg).class = Trunc[u16](ci +% 1)
             (*npg).block = Trunc[u16](cls)
@@ -712,9 +682,7 @@ Real(p: *u8): bool {
 // checks it against ClassIndex and the scan for every n.
 SmallClassOf(n: int): int {
     if n <= 128 {
-        if n <= 16 {
-            return 0
-        }
+        if n <= 16 { return 0 }
         return (n -% 1) >> 4
     }
     v := Trunc[u64](n -% 1)
@@ -734,16 +702,12 @@ ClassIndex(n: int, align: int): int {
     if i < 0 {
         i = 0
     }
-    if i > 31 {
-        return 31
-    }
+    if i > 31 { return 31 }
     // A power of two of 16 or less divides every class, so the step below
     // would not move: skip it, and its division by a value only known at
     // run time. Any other align still takes the step (HeapAlloc passes
     // powers of two only, so never 0, which the division traps on).
-    if align >= 1 && align <= 16 && align & (align - 1) == 0 {
-        return i
-    }
+    if align >= 1 && align <= 16 && align & (align - 1) == 0 { return i }
     classes := &Classes
     for i < 31 && classes[i] % align != 0 {
         i += 1
@@ -793,9 +757,7 @@ SmallAllocClaim(hs: *HeapState, ci: int, claim: u32): *u8 {
             pg = nxt
         }
         (s, i) := FindRun(hs, 1)
-        if raw.IsNull(s) || !TakePages(hs, s, i, 1) {
-            return raw.Null[u8]()
-        }
+        if raw.IsNull(s) || !TakePages(hs, s, i, 1) { return raw.Null[u8]() }
         pg = raw.Of(&(*s).pages[i])
         classes := &Classes
         cls := classes[ci]
@@ -831,9 +793,7 @@ AlignOk(align: int): bool {
 /// past 4 KiB) is its own reservation, a few system calls. A new segment is
 /// one 4 MiB reservation.
 export HeapAlloc(var size: int, align: int): *u8 {
-    if !AlignOk(align) {
-        return raw.Null[u8]()
-    }
+    if !AlignOk(align) { return raw.Null[u8]() }
     if size <= 0 {
         if align < SegBytes {
             unsafe "a dangling, aligned, never dereferenced pointer" {
@@ -843,9 +803,7 @@ export HeapAlloc(var size: int, align: int): *u8 {
         size = 1
     }
     st := EnsureState()
-    if align > 4096 || size > LargeMax {
-        return HugeAlloc(size, align)
-    }
+    if align > 4096 || size > LargeMax { return HugeAlloc(size, align) }
     var n := size
     if align > n {
         n = align
@@ -890,17 +848,11 @@ export HeapAlloc(var size: int, align: int): *u8 {
 /// huge block's growth makes a system call, one commit; it moves and
 /// allocates nothing.
 export HeapResize(p: *u8, old: int, new: int, align: int): bool {
-    if new < 0 {
-        return false
-    }
-    if !Real(p) {
-        return new <= 0
-    }
+    if new < 0 { return false }
+    if !Real(p) { return new <= 0 }
     h := HeaderOf(p, align)
     unsafe "h is the header of p's segment or reservation" {
-        if (*h).kind == KindHuge {
-            return new <= (*h).cap || HugeGrow(h, p, new)
-        }
+        if (*h).kind == KindHuge { return new <= (*h).cap || HugeGrow(h, p, new) }
         i := Trunc[int]((raw.Addr(p) & Trunc[uint](SegBytes - 1)) >> 16)
         m := raw.Of(&(*h).pages[i])
         return if (*m).class == SpanHead { new <= int((*m).span) * PageBytes } else { new <= int((*m).block) }
@@ -920,14 +872,10 @@ export HeapResize(p: *u8, old: int, new: int, align: int): bool {
 /// Like HeapFree, it needs p live and the align of its allocation.
 /// O(1); allocates nothing.
 export HeapUsable(p: *u8, align: int): int {
-    if !Real(p) {
-        return 0
-    }
+    if !Real(p) { return 0 }
     h := HeaderOf(p, align)
     unsafe "h is the header of p's segment or reservation, p live" {
-        if (*h).kind == KindHuge {
-            return (*h).cap
-        }
+        if (*h).kind == KindHuge { return (*h).cap }
         i := Trunc[int]((raw.Addr(p) & Trunc[uint](SegBytes - 1)) >> 16)
         m := raw.Of(&(*h).pages[i])
         return if (*m).class == SpanHead { int((*m).span) * PageBytes } else { int((*m).block) }
@@ -945,15 +893,11 @@ export HeapUsable(p: *u8, align: int): int {
 /// Like HeapUsable, it needs p live and the align of its allocation.
 /// O(1); allocates nothing.
 export HeapHeld(p: *u8, align: int): int {
-    if !Real(p) {
-        return 0
-    }
+    if !Real(p) { return 0 }
     n := HeapUsable(p, align)
     h := HeaderOf(p, align)
     unsafe "h is the header of p's segment or reservation, p live" {
-        if (*h).kind == KindHuge {
-            return n + Trunc[int](raw.Addr(p) - (*h).base)
-        }
+        if (*h).kind == KindHuge { return n + Trunc[int](raw.Addr(p) - (*h).base) }
     }
     return n
 }
@@ -969,29 +913,21 @@ export HeapHeld(p: *u8, align: int): int {
 /// 4 MiB (the dangling pointer). RT-Heap-HeldFor checks it against
 /// HeapHeld for every path and alignment. O(1); allocates nothing.
 export HeapBlockFor(size: int, align: int): int {
-    if !AlignOk(align) {
-        return 0
-    }
+    if !AlignOk(align) { return 0 }
     var n := size
     if n <= 0 {
-        if align < SegBytes {
-            return 0
-        }
+        if align < SegBytes { return 0 }
         n = 1
     }
     if align > 4096 || n > LargeMax {
-        if n > (1 << 46) {
-            return 0
-        }
+        if n > (1 << 46) { return 0 }
         lead := if align > PageBytes { align } else { PageBytes }
         return (lead + n + PageBytes - 1) / PageBytes * PageBytes
     }
     if align > n {
         n = align
     }
-    if n > SmallMax {
-        return (n + PageBytes - 1) / PageBytes * PageBytes
-    }
+    if n > SmallMax { return (n + PageBytes - 1) / PageBytes * PageBytes }
     return Classes[ClassIndex(n, align)]
 }
 
@@ -1001,9 +937,7 @@ export HeapBlockFor(size: int, align: int): int {
 /// O(1) for a small block, O(pages) for a large span; a huge block's
 /// reservation is released, one system call.
 export HeapFree(p: *u8, size: int, align: int) {
-    if !Real(p) {
-        return
-    }
+    if !Real(p) { return }
     h := HeaderOf(p, align)
     unsafe "h is the header of p's segment or reservation" {
         if (*h).kind == KindHuge {
@@ -1062,9 +996,7 @@ export ProcessHeap(): &Heap {
 /// check that the heap does not grow across rounds (RT-HeapRemoteFree).
 /// O(s) for the s segments, under the cache lock; allocates nothing.
 export HeapSegments(): int {
-    if raw.IsNull(R()) {
-        return 0
-    }
+    if raw.IsNull(R()) { return 0 }
     hs := HS()
     var n := 0
     unsafe "the shared cache, under its lock" {

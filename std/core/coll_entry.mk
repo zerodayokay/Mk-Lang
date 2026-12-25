@@ -78,9 +78,7 @@ export MapEntry[K, V].Found(&self): bool {
 /// Insert, the inserted value. The value borrows the entry, and so the
 /// map. O(1); allocates nothing.
 export MapEntry[K, V].Value(mut self): ?mut V from self {
-    if self.at < 0 {
-        return none
-    }
+    if self.at < 0 { return none }
     return some(SlotMut(ValueAt(self.map.slots, self.at), 0))
 }
 
@@ -107,9 +105,7 @@ export MapEntry[K, V].Insert(
         raw.Fail(8, "MapEntry.Insert would store a linear value in an arena")
     }
     j := TablePlace(mut *self.map, self.alloc, false, self.hash, self.free)
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(KeyAt(self.map.slots, j), 0, k)
     SlotWrite(ValueAt(self.map.slots, j), 0, v)
     self.at = j
@@ -128,9 +124,7 @@ export Map[K, V].KeyHash(&self, k: &K): u64 {
 /// key's. Expected O(1); allocates nothing and does not hash.
 export Map[K, V].GetHashed(&self, hash: u64, k: &K): ?&V {
     i := TableFind(&self.t, hash, k)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     return some(SlotRef(ValueAt(self.t.slots, i), 0))
 }
 
@@ -159,9 +153,7 @@ export HeapMapEntry[K, V].Found(&self): bool {
 /// Insert, the inserted value. The value borrows the entry, and so the
 /// map. O(1); allocates nothing.
 export HeapMapEntry[K, V].Value(mut self): ?mut V from self {
-    if self.at < 0 {
-        return none
-    }
+    if self.at < 0 { return none }
     return some(SlotMut(ValueAt(self.map.slots, self.at), 0))
 }
 
@@ -189,9 +181,7 @@ export HeapMapEntry[K, V].Insert(
         OwnerCheck(a, self.owner, "HeapMapEntry.Insert")
     }
     j := TablePlace(mut *self.map, a, true, self.hash, self.free)
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(KeyAt(self.map.slots, j), 0, k)
     SlotWrite(ValueAt(self.map.slots, j), 0, v)
     self.at = j
@@ -210,9 +200,7 @@ export HeapMap[K, V].KeyHash(&self, k: &K): u64 {
 /// key's. Expected O(1); allocates nothing and does not hash.
 export HeapMap[K, V].GetHashed(&self, hash: u64, k: &K): ?&V {
     i := TableFind(&self.t, hash, k)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     return some(SlotRef(ValueAt(self.t.slots, i), 0))
 }
 
@@ -242,9 +230,7 @@ export TextMapEntry[V].Found(&self): bool {
 /// Insert, the inserted value. The value borrows the entry, and so the
 /// map. O(1); allocates nothing.
 export TextMapEntry[V].Value(mut self): ?mut V from self {
-    if self.at < 0 {
-        return none
-    }
+    if self.at < 0 { return none }
     return some(SlotMut(ValueAt(self.map.slots, self.at), 0))
 }
 
@@ -270,9 +256,7 @@ export TextMapEntry[V].Insert(mut self, a: &Alloc, v: V into self): OutOfMemory!
         self.probe,
         "TextMapEntry.Insert",
     )
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(ValueAt(self.map.slots, j), 0, v)
     self.at = j
     return SlotMut(ValueAt(self.map.slots, j), 0)
@@ -292,8 +276,6 @@ export TextMap[V].KeyHash(&self, k: str): u64 {
 export TextMap[V].GetHashed(&self, hash: u64, k: str): ?&V {
     key := TextKeyOf[V](k)
     i := TableFind(&self.t, hash, &key)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     return some(SlotRef(ValueAt(self.t.slots, i), 0))
 }

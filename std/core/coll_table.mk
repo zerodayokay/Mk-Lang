@@ -98,49 +98,21 @@ H2(hash: u64): u8 {
 // Hash) runs its Hash impl on a fold Hasher made and finished here, in the
 // caller's pack, so the only calls left are the impl's own.
 HashOf[K: Hash](k: &K): u64 {
-    if K is str {
-        return FoldStr[K](*k)
-    }
-    if K is TextKey {
-        return TextKeyFold[K](k)
-    }
-    if K is int {
-        return FoldU64K[K](Trunc[u64](i64(*k)))
-    }
-    if K is i64 {
-        return FoldU64K[K](Trunc[u64](*k))
-    }
-    if K is i32 {
-        return FoldU64K[K](Trunc[u64](i64(*k)))
-    }
-    if K is i16 {
-        return FoldU64K[K](Trunc[u64](i64(*k)))
-    }
-    if K is i8 {
-        return FoldU64K[K](Trunc[u64](i64(*k)))
-    }
-    if K is u64 {
-        return FoldU64K[K](*k)
-    }
-    if K is uint {
-        return FoldU64K[K](u64(*k))
-    }
-    if K is u32 {
-        return FoldU64K[K](u64(*k))
-    }
-    if K is u16 {
-        return FoldU64K[K](u64(*k))
-    }
-    if K is u8 {
-        return FoldU64K[K](u64(*k))
-    }
-    if K is char {
-        return FoldU64K[K](u64(u32(*k)))
-    }
+    if K is str { return FoldStr[K](*k) }
+    if K is TextKey { return TextKeyFold[K](k) }
+    if K is int { return FoldU64K[K](Trunc[u64](i64(*k))) }
+    if K is i64 { return FoldU64K[K](Trunc[u64](*k)) }
+    if K is i32 { return FoldU64K[K](Trunc[u64](i64(*k))) }
+    if K is i16 { return FoldU64K[K](Trunc[u64](i64(*k))) }
+    if K is i8 { return FoldU64K[K](Trunc[u64](i64(*k))) }
+    if K is u64 { return FoldU64K[K](*k) }
+    if K is uint { return FoldU64K[K](u64(*k)) }
+    if K is u32 { return FoldU64K[K](u64(*k)) }
+    if K is u16 { return FoldU64K[K](u64(*k)) }
+    if K is u8 { return FoldU64K[K](u64(*k)) }
+    if K is char { return FoldU64K[K](u64(u32(*k))) }
     if K is bool {
-        if *k {
-            return FoldU64K[K](1)
-        }
+        if *k { return FoldU64K[K](1) }
         return FoldU64K[K](0)
     }
     var h := Hasher(v0: FoldF0, v2: FoldF4, ..zero)
@@ -153,9 +125,7 @@ HashOf[K: Hash](k: &K): u64 {
 // is this one. keyed never changes after the table is made, so the branch
 // is predicted.
 TableHash[K: Hash, V](t: &Table[K, V], k: &K): u64 {
-    if t.keyed {
-        return HashKeyed(t.k0, t.k1, k)
-    }
+    if t.keyed { return HashKeyed(t.k0, t.k1, k) }
     return HashOf(k)
 }
 
@@ -163,9 +133,7 @@ TableHash[K: Hash, V](t: &Table[K, V], k: &K): u64 {
 /// key is absent. Other std tables use the same specialized paths for
 /// integers and text. One hash, no allocation.
 export MapKeyHash[K: Hash](key: ?HashKey, k: &K): u64 {
-    if seed := key {
-        return HashKeyed(seed.k0, seed.k1, k)
-    }
+    if seed := key { return HashKeyed(seed.k0, seed.k1, k) }
     return HashOf(k)
 }
 
@@ -178,49 +146,21 @@ export MapKeyHash[K: Hash](key: ?HashKey, k: &K): u64 {
 // a constant, the Hash impl path leaves two calls per lookup in release,
 // and SipU64K is inlined.
 HashKeyed[K: Hash](k0: u64, k1: u64, k: &K): u64 {
-    if K is str {
-        return SipStrKeyed(k0, k1, *k)
-    }
-    if K is TextKey {
-        return SipStrKeyed(k0, k1, TextKeyStr[K](k))
-    }
-    if K is int {
-        return SipU64K[K](k0, k1, Trunc[u64](i64(*k)))
-    }
-    if K is i64 {
-        return SipU64K[K](k0, k1, Trunc[u64](*k))
-    }
-    if K is i32 {
-        return SipU64K[K](k0, k1, Trunc[u64](i64(*k)))
-    }
-    if K is u64 {
-        return SipU64K[K](k0, k1, *k)
-    }
-    if K is uint {
-        return SipU64K[K](k0, k1, u64(*k))
-    }
-    if K is u32 {
-        return SipU64K[K](k0, k1, u64(*k))
-    }
-    if K is i16 {
-        return SipU64K[K](k0, k1, Trunc[u64](i64(*k)))
-    }
-    if K is i8 {
-        return SipU64K[K](k0, k1, Trunc[u64](i64(*k)))
-    }
-    if K is u16 {
-        return SipU64K[K](k0, k1, u64(*k))
-    }
-    if K is u8 {
-        return SipU64K[K](k0, k1, u64(*k))
-    }
-    if K is char {
-        return SipU64K[K](k0, k1, u64(u32(*k)))
-    }
+    if K is str { return SipStrKeyed(k0, k1, *k) }
+    if K is TextKey { return SipStrKeyed(k0, k1, TextKeyStr[K](k)) }
+    if K is int { return SipU64K[K](k0, k1, Trunc[u64](i64(*k))) }
+    if K is i64 { return SipU64K[K](k0, k1, Trunc[u64](*k)) }
+    if K is i32 { return SipU64K[K](k0, k1, Trunc[u64](i64(*k))) }
+    if K is u64 { return SipU64K[K](k0, k1, *k) }
+    if K is uint { return SipU64K[K](k0, k1, u64(*k)) }
+    if K is u32 { return SipU64K[K](k0, k1, u64(*k)) }
+    if K is i16 { return SipU64K[K](k0, k1, Trunc[u64](i64(*k))) }
+    if K is i8 { return SipU64K[K](k0, k1, Trunc[u64](i64(*k))) }
+    if K is u16 { return SipU64K[K](k0, k1, u64(*k)) }
+    if K is u8 { return SipU64K[K](k0, k1, u64(*k)) }
+    if K is char { return SipU64K[K](k0, k1, u64(u32(*k))) }
     if K is bool {
-        if *k {
-            return SipU64K[K](k0, k1, 1)
-        }
+        if *k { return SipU64K[K](k0, k1, 1) }
         return SipU64K[K](k0, k1, 0)
     }
     var h := NewHasherKeyed(k0, k1)
@@ -270,12 +210,8 @@ SipU64K[K](k0: u64, k1: u64, x: u64): u64 {
 // str's == lowers to the support pack's memcmp, which reads one byte per
 // step; a TextKey compares its two words first (TextKeyEq).
 KeyEq[K: Eq](a: &K, b: &K): bool {
-    if K is str {
-        return StrEq[K](*a, *b)
-    }
-    if K is TextKey {
-        return TextKeyEq[K](a, b)
-    }
+    if K is str { return StrEq[K](*a, *b) }
+    if K is TextKey { return TextKeyEq[K](a, b) }
     return a.Eq(b)
 }
 
@@ -296,12 +232,8 @@ StrEq[K](a: str, b: str): bool {
 // 16-byte groups at pos, pos + 16, pos + 48, ... modulo cap (triangular);
 // an empty byte in a group ends the probe.
 TableFind[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): int {
-    if t.cap == 0 {
-        return -1
-    }
-    if Target.os != Os.Freestanding {
-        return TableFindSimd(t, hash, k)
-    }
+    if t.cap == 0 { return -1 }
+    if Target.os != Os.Freestanding { return TableFindSimd(t, hash, k) }
     mask := t.cap -% 1
     h2 := H2(hash)
     var pos := H1(hash) & mask
@@ -311,26 +243,18 @@ TableFind[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): int {
         var m := MatchMask(lo, h2)
         for m != 0 {
             i := (pos +% (raw.Ctz64(m) >> 3)) & mask
-            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) {
-                return i
-            }
+            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) { return i }
             m = m & (m -% 1)
         }
-        if t.cap == 8 {
-            return -1
-        }
+        if t.cap == 8 { return -1 }
         hi := GroupAt(t.ctrl, pos +% 8)
         m = MatchMask(hi, h2)
         for m != 0 {
             i := (pos +% 8 +% (raw.Ctz64(m) >> 3)) & mask
-            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) {
-                return i
-            }
+            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) { return i }
             m = m & (m -% 1)
         }
-        if (EmptyMask(lo) | EmptyMask(hi)) != 0 {
-            return -1
-        }
+        if (EmptyMask(lo) | EmptyMask(hi)) != 0 { return -1 }
         stride = stride +% TableGroupWidth
         pos = (pos +% stride) & mask
     }
@@ -347,9 +271,7 @@ TableFindSimd[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): int {
         var m := (g == vh2).Bits()
         for m != 0 {
             i := (pos +% raw.Ctz64(m)) & mask
-            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) {
-                return i
-            }
+            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) { return i }
             m = m & (m -% 1)
             // A match in lanes 8..16 of an eight-slot table repeats a
             // lower lane. Discard those only after a failed comparison,
@@ -358,9 +280,7 @@ TableFindSimd[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): int {
                 m &= 0xff
             }
         }
-        if (g == vemp).Bits() != 0 {
-            return -1
-        }
+        if (g == vemp).Bits() != 0 { return -1 }
         stride = stride +% TableGroupWidth
         pos = (pos +% stride) & mask
     }
@@ -369,21 +289,15 @@ TableFindSimd[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): int {
 // FirstFree is the first empty or deleted slot on hash's probe path; the
 // table has capacity and, by the growth rule, at least one empty slot.
 FirstFree[K, V](t: &Table[K, V], hash: u64): int {
-    if Target.os != Os.Freestanding {
-        return FirstFreeSimd(t, hash)
-    }
+    if Target.os != Os.Freestanding { return FirstFreeSimd(t, hash) }
     mask := t.cap -% 1
     var pos := H1(hash) & mask
     var stride := 0
     for {
         m := FreeMask(GroupAt(t.ctrl, pos))
-        if m != 0 {
-            return (pos +% (raw.Ctz64(m) >> 3)) & mask
-        }
+        if m != 0 { return (pos +% (raw.Ctz64(m) >> 3)) & mask }
         m2 := FreeMask(GroupAt(t.ctrl, pos +% 8))
-        if m2 != 0 {
-            return (pos +% 8 +% (raw.Ctz64(m2) >> 3)) & mask
-        }
+        if m2 != 0 { return (pos +% 8 +% (raw.Ctz64(m2) >> 3)) & mask }
         stride = stride +% TableGroupWidth
         pos = (pos +% stride) & mask
     }
@@ -396,9 +310,7 @@ FirstFreeSimd[K, V](t: &Table[K, V], hash: u64): int {
     var stride := 0
     for {
         m := (GroupAt16(t.ctrl, pos).Reinterpret[i8, 16]() < vzero).Bits()
-        if m != 0 {
-            return (pos +% raw.Ctz64(m)) & mask
-        }
+        if m != 0 { return (pos +% raw.Ctz64(m)) & mask }
         stride = stride +% TableGroupWidth
         pos = (pos +% stride) & mask
     }
@@ -408,12 +320,8 @@ FirstFreeSimd[K, V](t: &Table[K, V], hash: u64): int {
 // to k, or -1; when the key is absent, free is the first empty or deleted
 // slot on its probe path, or -1 at capacity 0.
 TableLookup[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): (at: int, free: int) {
-    if t.cap == 0 {
-        return (at: -1, free: -1)
-    }
-    if Target.os != Os.Freestanding {
-        return TableLookupSimd(t, hash, k)
-    }
+    if t.cap == 0 { return (at: -1, free: -1) }
+    if Target.os != Os.Freestanding { return TableLookupSimd(t, hash, k) }
     mask := t.cap -% 1
     h2 := H2(hash)
     var pos := H1(hash) & mask
@@ -424,23 +332,17 @@ TableLookup[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): (at: int, free:
         var m := MatchMask(lo, h2)
         for m != 0 {
             i := (pos +% (raw.Ctz64(m) >> 3)) & mask
-            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) {
-                return (at: i, free: -1)
-            }
+            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) { return (at: i, free: -1) }
             m = m & (m -% 1)
         }
         // At capacity eight, lo already spans the whole table. At least
         // one slot is free, and hi would include mirrored controls.
-        if t.cap == 8 {
-            return (at: -1, free: (pos +% (raw.Ctz64(FreeMask(lo)) >> 3)) & mask)
-        }
+        if t.cap == 8 { return (at: -1, free: (pos +% (raw.Ctz64(FreeMask(lo)) >> 3)) & mask) }
         hi := GroupAt(t.ctrl, pos +% 8)
         m = MatchMask(hi, h2)
         for m != 0 {
             i := (pos +% 8 +% (raw.Ctz64(m) >> 3)) & mask
-            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) {
-                return (at: i, free: -1)
-            }
+            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) { return (at: i, free: -1) }
             m = m & (m -% 1)
         }
         if free < 0 {
@@ -454,9 +356,7 @@ TableLookup[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): (at: int, free:
                 }
             }
         }
-        if (EmptyMask(lo) | EmptyMask(hi)) != 0 {
-            return (at: -1, free)
-        }
+        if (EmptyMask(lo) | EmptyMask(hi)) != 0 { return (at: -1, free) }
         stride = stride +% TableGroupWidth
         pos = (pos +% stride) & mask
     }
@@ -486,9 +386,7 @@ TableLookupSimd[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): (at: int, f
         var m := (g == vh2).Bits() & candidates
         for m != 0 {
             i := (pos +% raw.Ctz64(m)) & mask
-            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) {
-                return (at: i, free: -1)
-            }
+            if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) { return (at: i, free: -1) }
             m = m & (m -% 1)
         }
         if free < 0 {
@@ -497,9 +395,7 @@ TableLookupSimd[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): (at: int, f
                 free = (pos +% raw.Ctz64(f)) & mask
             }
         }
-        if (g == vemp).Bits() != 0 {
-            return (at: -1, free)
-        }
+        if (g == vemp).Bits() != 0 { return (at: -1, free) }
         stride = stride +% TableGroupWidth
         pos = (pos +% stride) & mask
     }
@@ -513,9 +409,7 @@ TableLookupSimd[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): (at: int, f
 // value in, so on failure the caller still owns them.
 TablePlace[K: Hash + Eq, V](t: mut Table[K, V], a: &Alloc, free: bool, hash: u64, slot: int): int {
     kind := TablePlaceKind(&*t, slot)
-    if kind == PlaceClaim {
-        return TableClaimAt(t, slot, hash)
-    }
+    if kind == PlaceClaim { return TableClaimAt(t, slot, hash) }
     if kind == PlaceRehash {
         TableRehashInPlace(t)
     } else if !TableResize(t, a, free, IntMax(8, t.cap * 2)) {
@@ -538,15 +432,9 @@ const PlaceGrow: int = 2
 // most cap·7/16 used slots rehash in place and more double the capacity
 // (8 from capacity 0).
 TablePlaceKind[K, V](t: &Table[K, V], slot: int): int {
-    if t.cap == 0 {
-        return PlaceGrow
-    }
-    if slot >= 0 && (t.growth > 0 || CtrlAt(t.ctrl, slot) == CtrlDeleted) {
-        return PlaceClaim
-    }
-    if t.used <= t.cap * 7 / 16 {
-        return PlaceRehash
-    }
+    if t.cap == 0 { return PlaceGrow }
+    if slot >= 0 && (t.growth > 0 || CtrlAt(t.ctrl, slot) == CtrlDeleted) { return PlaceClaim }
+    if t.used <= t.cap * 7 / 16 { return PlaceRehash }
     return PlaceGrow
 }
 
@@ -573,9 +461,7 @@ TableReserve[K: Hash + Eq, V](t: mut Table[K, V], a: &Alloc, free: bool, hash: u
     // TablePlaceKind is the one place this is decided: mostly
     // tombstones rehash in place with no allocation; else double.
     kind := TablePlaceKind(&*t, slot)
-    if kind == PlaceClaim {
-        return true
-    }
+    if kind == PlaceClaim { return true }
     if kind == PlaceRehash {
         TableRehashInPlace(t)
         return true
@@ -639,9 +525,7 @@ TableResize[K: Hash + Eq, V](t: mut Table[K, V], a: &Alloc, free: bool, newcap: 
         return false
     }
     ctrl := NewCtrl(a, newcap)
-    if raw.IsNull(ctrl) {
-        return false
-    }
+    if raw.IsNull(ctrl) { return false }
     var slots := Dangling[Slot[K, V]]()
     if size > 0 {
         p := AllocBytes(a, newcap * size, align)
@@ -726,15 +610,11 @@ TableNext[K, V](t: &Table[K, V], i: int): int {
     var j := i
     for t.cap - j >= 8 {
         full := ~GroupAt(t.ctrl, j) & GroupMsb
-        if full != 0 {
-            return j +% (raw.Ctz64(full) >> 3)
-        }
+        if full != 0 { return j +% (raw.Ctz64(full) >> 3) }
         j = j +% 8
     }
     for j < t.cap {
-        if CtrlAt(t.ctrl, j) < CtrlDeleted {
-            return j
-        }
+        if CtrlAt(t.ctrl, j) < CtrlDeleted { return j }
         j = j +% 1
     }
     return -1
@@ -752,9 +632,7 @@ TableLoad(cap: int): int {
 TableCapFor(need: int): int {
     var c := 8
     for TableLoad(c) < need {
-        if c > GrowLimit / 2 {
-            return -1
-        }
+        if c > GrowLimit / 2 { return -1 }
         c *= 2
     }
     return c
@@ -765,9 +643,7 @@ TableCapFor(need: int): int {
 // a rehash in place cannot make the room. A count that overflows grows (and
 // then fails).
 TableReserveGrows[K, V](t: &Table[K, V], n: int): bool {
-    if n <= t.growth {
-        return false
-    }
+    if n <= t.growth { return false }
     return t.cap == 0 || n > TableLoad(t.cap) - t.used
 }
 
@@ -779,20 +655,14 @@ TableReserveGrows[K, V](t: &Table[K, V], n: int): bool {
 // no capacity holds that many, and then the table is unchanged. free is as
 // in TableResize.
 TableReserveFor[K: Hash + Eq, V](t: mut Table[K, V], a: &Alloc, free: bool, n: int): bool {
-    if n <= t.growth {
-        return true
-    }
+    if n <= t.growth { return true }
     if !TableReserveGrows(&*t, n) {
         TableRehashInPlace(t)
         return true
     }
-    if n > GrowLimit - t.used {
-        return false
-    }
+    if n > GrowLimit - t.used { return false }
     c := TableCapFor(t.used + n)
-    if c < 0 {
-        return false
-    }
+    if c < 0 { return false }
     return TableResize(t, a, free, c)
 }
 
@@ -810,9 +680,7 @@ TableClear[K, V](t: mut Table[K, V]) {
 // TableFitCap is the capacity TableShrink gives t: 0 when it is empty, else
 // TableCapFor(used), which is at most cap.
 TableFitCap[K, V](t: &Table[K, V]): int {
-    if t.used == 0 {
-        return 0
-    }
+    if t.used == 0 { return 0 }
     return TableCapFor(t.used)
 }
 
@@ -837,9 +705,7 @@ TableShrink[K: Hash + Eq, V](t: mut Table[K, V], a: &Alloc, free: bool): bool {
         }
         return true
     }
-    if c < t.cap {
-        return TableResize(t, a, free, c)
-    }
+    if c < t.cap { return TableResize(t, a, free, c) }
     if t.growth < TableLoad(t.cap) - t.used {
         TableRehashInPlace(t)
     }
@@ -849,9 +715,7 @@ TableShrink[K: Hash + Eq, V](t: mut Table[K, V], a: &Alloc, free: bool): bool {
 // TableFreeArrays returns a heap table's arrays to a; its keys and values
 // are the caller's.
 TableFreeArrays[K, V](t: &Table[K, V], a: &Alloc) {
-    if t.cap == 0 {
-        return
-    }
+    if t.cap == 0 { return }
     FreeBytes(a, t.ctrl, t.cap + TableGroupWidth, TableGroupWidth)
     FreeSlots(a, t.slots, t.cap)
 }

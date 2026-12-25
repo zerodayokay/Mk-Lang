@@ -220,9 +220,7 @@ EnterSlot(io: Io): TEntry {
     i := Cast[int](f >> 48)
     tok := u64((f >> 1) & uint(TokenMask))
     ticket := SlotTicket(slot: i, generation: tok)
-    if !ticket.Lock(true) {
-        return Zero[TEntry]()
-    }
+    if !ticket.Lock(true) { return Zero[TEntry]() }
     var t := raw.Null[Tape]()
     unsafe "a tape table's Io names a slot whose word holds its live Tape while the token matches" {
         t = raw.FromAddr[Tape](uint(SlotWorld(i)))
@@ -259,9 +257,7 @@ NoMode(): Mode {
 
 ModeOf(io: Io): Mode {
     e := EnterTape(io)
-    if !e.ok {
-        return NoMode()
-    }
+    if !e.ok { return NoMode() }
     t := TapeOf(&e)
     var op_id: u64 = 0
     var task_key: u64 = 0
@@ -287,9 +283,7 @@ ModeOf(io: Io): Mode {
 // consume an operation ID or start sequence in concurrent mode.
 PlainModeOf(io: Io): Mode {
     e := EnterTape(io)
-    if !e.ok {
-        return NoMode()
-    }
+    if !e.ok { return NoMode() }
     t := TapeOf(&e)
     m := Mode(ok: true, replay: t.replay, concurrent: t.concurrent, op_id: 0, task_key: 0, parent_op_id: 0,
         start_seq: 0, inner: core.IoMaskAs(t.inner, io))
@@ -301,9 +295,7 @@ PlainModeOf(io: Io): Mode {
 // whose tasks have not all ended, so they reach the inner Io until they do.
 HookMode(io: Io): Mode {
     e := EnterSlot(io)
-    if !e.ok {
-        return NoMode()
-    }
+    if !e.ok { return NoMode() }
     t := TapeOf(&e)
     m := Mode(ok: true, replay: t.replay, concurrent: t.concurrent, op_id: 0, task_key: 0, parent_op_id: 0,
         start_seq: 0, inner: t.inner)
@@ -320,9 +312,7 @@ HookMode(io: Io): Mode {
 // forwards x to.
 LeaveMode(io: Io, x: u64): Mode {
     e := EnterSlot(io)
-    if !e.ok {
-        return NoMode()
-    }
+    if !e.ok { return NoMode() }
     t := TapeOf(&e)
     fact := x & task.NoteBits
     tid := x & ~task.NoteBits
@@ -386,9 +376,7 @@ Post(io: Io, m: Mode, op: u8, h: uint, d: u64, r: core.IoResult, out: []u8) {
 // OutOfMemory instead of handing out a cut log as if it were whole.
 Post2(io: Io, m: Mode, op: u8, h: uint, d: u64, r: core.IoResult, a: []u8, b: []u8) {
     e := EnterTape(io)
-    if !e.ok {
-        return
-    }
+    if !e.ok { return }
     t := TapeOf(&e)
     // A handle is logged as its number in the recording (1 for the first
     // it made), never as the runtime's record address, so one run's log is
@@ -427,9 +415,7 @@ Post2(io: Io, m: Mode, op: u8, h: uint, d: u64, r: core.IoResult, a: []u8, b: []
 // tape's lock. The whole record is reserved before any byte is appended
 // (Post2).
 Append(t: mut Tape, op: u8, dg: u64, value: i64, err: core.SysErr, os: i64, a: []u8, b: []u8) {
-    if t.diverged {
-        return
-    }
+    if t.diverged { return }
     n := a.Len() + b.Len()
     if !t.log.Reserve(t.log.Len() + RecordHeader + n) {
         t.diverged = true
@@ -466,9 +452,7 @@ LogFires(t: mut Tape, wait: bool) {
         var best := -1
         for i in 0..t.dls.Len() {
             x := t.dls.Get(i)
-            if x.fired || x.arming {
-                continue
-            }
+            if x.fired || x.arming { continue }
             var hit := false
             unsafe "a listed scope record is live until its Join takes it off the list, under the lock the caller holds" {
                 hit = task.DeadlineExpired(raw.FromAddr[u8](x.rec))
@@ -477,9 +461,7 @@ LogFires(t: mut Tape, wait: bool) {
                 best = i
             }
         }
-        if best < 0 {
-            return
-        }
+        if best < 0 { return }
         x := t.dls.Get(best)
         t.dls.Set(best, DlRec(rec: x.rec, num: x.num, at: x.at, fired: true, arming: false))
         var empty: [0]u8 = [0; 0]
@@ -510,18 +492,14 @@ FiresFirst(x: DlRec, y: DlRec): bool {
         dx = task.DeadlineDepth(raw.FromAddr[u8](x.rec))
         dy = task.DeadlineDepth(raw.FromAddr[u8](y.rec))
     }
-    if dx != dy {
-        return dx > dy
-    }
+    if dx != dy { return dx > dy }
     return x.at < y.at || (x.at == y.at && x.num > y.num)
 }
 
 // FindDl is the index of the scope record a in the tape's list, or -1.
 FindDl(t: &Tape, a: uint): int {
     for i in 0..t.dls.Len() {
-        if t.dls.Get(i).rec == a {
-            return i
-        }
+        if t.dls.Get(i).rec == a { return i }
     }
     return -1
 }
@@ -542,13 +520,9 @@ ReplayFires(t: mut Tape, wait: bool) {
     for !t.diverged {
         b := t.log.View()
         at := t.pos
-        if at + RecordHeader > b.Len() || b[at] != OFire {
-            return
-        }
+        if at + RecordHeader > b.Len() || b[at] != OFire { return }
         os := GetU64(b, at + 25)
-        if wait && os == 0 {
-            return
-        }
+        if wait && os == 0 { return }
         num := GetU64(b, at + 9)
         i := FindNum(&t, num)
         if GetU64(b, at + 1) != FireDigest || GetU64(
@@ -576,9 +550,7 @@ ReplayFires(t: mut Tape, wait: bool) {
 // FindNum is the index of the listed scope with arm number num, or -1.
 FindNum(t: &Tape, num: u64): int {
     for i in 0..t.dls.Len() {
-        if t.dls.Get(i).num == num {
-            return i
-        }
+        if t.dls.Get(i).num == num { return i }
     }
     return -1
 }
@@ -597,9 +569,7 @@ MakesHandle(op: u8): bool {
 LogHandle(t: &Tape, h: uint): uint {
     for k in 0..t.hmap.Len() {
         p := t.hmap.Get(k)
-        if p.live == h {
-            return p.rec
-        }
+        if p.live == h { return p.rec }
     }
     return h
 }
@@ -626,9 +596,7 @@ PutAt(b: mut []u8, at: int, x: u64) {
 RecOf(t: &Tape, h: uint): uint {
     for k in 0..t.hmap.Len() {
         p := t.hmap.Get(k)
-        if p.live == h {
-            return p.rec
-        }
+        if p.live == h { return p.rec }
     }
     return h
 }
@@ -673,9 +641,7 @@ TakeV2(
     n: mut int,
 ): core.IoResult {
     e := EnterTape(io)
-    if !e.ok {
-        return Fail(core.SysErr.Canceled)
-    }
+    if !e.ok { return Fail(core.SysErr.Canceled) }
     t := TapeOf(&e)
     if t.concurrent {
         UnlockSlot(e.slot)
@@ -713,9 +679,7 @@ TakeLocked2(
     got: mut int,
 ): core.IoResult {
     *got = 0
-    if t.diverged {
-        return Fail(core.SysErr.Canceled)
-    }
+    if t.diverged { return Fail(core.SysErr.Canceled) }
     b := t.log.View()
     at := t.pos
     if at + RecordHeader > b.Len() {
@@ -806,9 +770,7 @@ ErrOf(c: int): core.SysErr {
 
 // Filled is the part of buf a successful count-returning call wrote.
 Filled(buf: []u8, r: core.IoResult): []u8 {
-    if r.err != core.SysErr.None || r.value <= 0 {
-        return buf[0..0]
-    }
+    if r.err != core.SysErr.None || r.value <= 0 { return buf[0..0] }
     n := if Cast[int](r.value) > buf.Len() { buf.Len() } else { Cast[int](r.value) }
     return buf[0..n]
 }
@@ -831,9 +793,7 @@ NewTapeEx(
     slot: mut int,
 ): OutOfMemory!*Tape {
     p := rt.HeapAlloc(SizeOf[Tape](), AlignOf[Tape]())
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     var t := raw.Null[Tape]()
     unsafe "p is a fresh block of Tape's size" {
         t = raw.PtrCast[u8, Tape](p)
@@ -951,9 +911,7 @@ export Recorder.Log(&self, a: &Arena): OutOfMemory![]u8 from a {
         cut = (*self.t).diverged
     }
     UnlockSlot(self.slot)
-    if cut {
-        fail OutOfMemory
-    }
+    if cut { fail OutOfMemory }
     out := try a.Slice[u8](n)
     if n > 0 {
         LockSlot(self.slot)

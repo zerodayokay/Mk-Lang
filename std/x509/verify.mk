@@ -133,31 +133,17 @@ VerifyChain(
     cached: bool,
     client_auth: bool,
 ): Error!void {
-    if chain.Len() == 0 {
-        fail UnknownAuthority
-    }
+    if chain.Len() == 0 { fail UnknownAuthority }
     leaf := &chain[0]
-    if !client_auth && host.Len() > 0 && !HostMatches(leaf, host) {
-        fail NameMismatch
-    }
-    if leaf.Has(FlagCritical) {
-        fail Unsupported
-    }
-    if leaf.Has(FlagKeyUsage) && (leaf.key_usage & UsageDigitalSignature) == 0 {
-        fail BadUsage
-    }
+    if !client_auth && host.Len() > 0 && !HostMatches(leaf, host) { fail NameMismatch }
+    if leaf.Has(FlagCritical) { fail Unsupported }
+    if leaf.Has(FlagKeyUsage) && (leaf.key_usage & UsageDigitalSignature) == 0 { fail BadUsage }
     need_eku := if client_auth { FlagEkuClient } else { FlagEkuServer }
-    if leaf.Has(FlagEku) && !leaf.Has(need_eku) && !leaf.Has(FlagEkuAny) {
-        fail BadUsage
-    }
+    if leaf.Has(FlagEku) && !leaf.Has(need_eku) && !leaf.Has(FlagEkuAny) { fail BadUsage }
     // RFC 5280 4.2.1.10: only a CA carries name constraints.
-    if leaf.Has(FlagConstraints) && !leaf.Has(FlagCa) {
-        fail BadUsage
-    }
+    if leaf.Has(FlagConstraints) && !leaf.Has(FlagCa) { fail BadUsage }
     if roots.system {
-        if client_auth {
-            fail Unsupported
-        }
+        if client_auth { fail Unsupported }
         // A weak signature is refused on every certificate
         // a path checks. The leaf's is refused here, since a leaf the
         // platform trusts as a root of its store is checked by no path
@@ -165,19 +151,13 @@ VerifyChain(
         // is asked for strong signatures and flags a weak one on the path
         // it builds whatever the machine's settings (Platform), so a weak
         // certificate the path does not use is not refused.
-        if leaf.sig_alg == AlgWeak {
-            fail Unsupported
-        }
+        if leaf.sig_alg == AlgWeak { fail Unsupported }
         try Platform(a, io, chain, now, cached)
         return
     }
-    if TimeBefore(now, leaf.valid_from) || TimeBefore(leaf.valid_to, now) {
-        fail Expired
-    }
+    if TimeBefore(now, leaf.valid_from) || TimeBefore(leaf.valid_to, now) { fail Expired }
     for i in 0..roots.certs.Len() {
-        if Same(roots.certs[i].data, leaf.data) {
-            return
-        }
+        if Same(roots.certs[i].data, leaf.data) { return }
     }
     try BuildPath(a, chain, roots.certs, now, client_auth)
 }
@@ -190,9 +170,7 @@ TimeBefore(a: time.Time, b: time.Time): bool {
 // Node is the certificate id names: 0 to n - 1 the chain's, n on the
 // pool's.
 Node(chain: []Certificate, pool: []Certificate, id: int): &Certificate from chain, pool {
-    if id < chain.Len() {
-        return &chain[id]
-    }
+    if id < chain.Len() { return &chain[id] }
     return &pool[id - chain.Len()]
 }
 
@@ -203,25 +181,13 @@ Node(chain: []Certificate, pool: []Certificate, id: int): &Certificate from chai
 // the required purpose (serverAuth or clientAuth). A root is trusted as a
 // CA by being in the pool.
 IssuerHint(y: &Certificate, root: bool, depth: int, now: time.Time, client_auth: bool): int {
-    if y.Has(FlagCritical) {
-        return HintUnsupported
-    }
-    if TimeBefore(now, y.valid_from) || TimeBefore(y.valid_to, now) {
-        return HintExpired
-    }
-    if !root && (!y.Has(FlagBasic) || !y.Has(FlagCa)) {
-        return HintUsage
-    }
-    if !root && y.Has(FlagKeyUsage) && (y.key_usage & UsageKeyCertSign) == 0 {
-        return HintUsage
-    }
-    if y.Has(FlagBasic) && y.path_len >= 0 && depth > y.path_len {
-        return HintUsage
-    }
+    if y.Has(FlagCritical) { return HintUnsupported }
+    if TimeBefore(now, y.valid_from) || TimeBefore(y.valid_to, now) { return HintExpired }
+    if !root && (!y.Has(FlagBasic) || !y.Has(FlagCa)) { return HintUsage }
+    if !root && y.Has(FlagKeyUsage) && (y.key_usage & UsageKeyCertSign) == 0 { return HintUsage }
+    if y.Has(FlagBasic) && y.path_len >= 0 && depth > y.path_len { return HintUsage }
     need_eku := if client_auth { FlagEkuClient } else { FlagEkuServer }
-    if y.Has(FlagEku) && !y.Has(need_eku) && !y.Has(FlagEkuAny) {
-        return HintUsage
-    }
+    if y.Has(FlagEku) && !y.Has(need_eku) && !y.Has(FlagEkuAny) { return HintUsage }
     return HintNone
 }
 
@@ -256,9 +222,7 @@ BuildPath(
     total := pool.Len() + n - 1
     for {
         if next[depth] == total {
-            if depth == 0 {
-                break
-            }
+            if depth == 0 { break }
             depth -= 1
             continue
         }
@@ -269,26 +233,20 @@ BuildPath(
         root := id >= n
         x := Node(chain, pool, path[depth])
         y := Node(chain, pool, id)
-        if !Same(y.SubjectDer(), x.IssuerDer()) {
-            continue
-        }
+        if !Same(y.SubjectDer(), x.IssuerDer()) { continue }
         var again := false
         for k in 0..depth + 1 {
             if Twin(Node(chain, pool, path[k]), y) {
                 again = true
             }
         }
-        if again {
-            continue
-        }
+        if again { continue }
         h := IssuerHint(y, root, depth, now, client_auth)
         if h != HintNone {
             hint = h
             continue
         }
-        if checks == MaxChecks {
-            fail TooComplex
-        }
+        if checks == MaxChecks { fail TooComplex }
         checks += 1
         CheckSig(x, y) else e {
             hint = match e {
@@ -304,35 +262,19 @@ BuildPath(
         path[depth + 1] = id
         if root {
             r := try PathNames(a, chain, pool, path[0..depth + 2], mut budget)
-            if r == NameTooMany {
-                fail TooComplex
-            }
-            if r == NameOk {
-                return
-            }
+            if r == NameTooMany { fail TooComplex }
+            if r == NameOk { return }
             named = true
             continue
         }
         depth += 1
         next[depth] = 0
     }
-    if named {
-        fail BadUsage
-    }
-    if deep {
-        fail TooComplex
-    }
-    if hint == HintExpired {
-        fail Expired
-    }
-    if hint == HintUsage {
-        fail BadUsage
-    }
-    if hint == HintSignature {
-        fail BadSignature
-    }
-    if hint == HintUnsupported {
-        fail Unsupported
-    }
+    if named { fail BadUsage }
+    if deep { fail TooComplex }
+    if hint == HintExpired { fail Expired }
+    if hint == HintUsage { fail BadUsage }
+    if hint == HintSignature { fail BadSignature }
+    if hint == HintUnsupported { fail Unsupported }
     fail UnknownAuthority
 }

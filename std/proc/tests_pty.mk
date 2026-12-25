@@ -80,9 +80,7 @@ test "Pty.Read after its only child was waited for returns its output, then the 
     // waits at most 60 ticks for the master to read and then discards the
     // output left (XNU's ptsclose and ttyclose), so a read after the wait
     // finds only the end.
-    if Target.os == core.Os.Macos {
-        return
-    }
+    if Target.os == core.Os.Macos { return }
     io := sys.io
     p := Pty.Open(io, 80, 24).Must()
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "5", "0", "0"]
@@ -141,9 +139,7 @@ SpPtyCutToEnd(io: Io, p: &Pty, buf: mut []u8): int {
                 -1
             }
         }
-        if k == 0 {
-            return total
-        }
+        if k == 0 { return total }
         if k > 0 {
             total += k
         }
@@ -274,9 +270,7 @@ test "a Pty read and written by two tasks while a third Spawns on it, each child
     // Windows only: Linux's Pty keeps its one handle. Runs with
     // MK_PROC3_BLOCKED until rt stops closing the handles under a Read or
     // WriteAll.
-    if !SpWin() || !SpRunBlocked(sys) {
-        return
-    }
+    if !SpWin() || !SpRunBlocked(sys) { return }
     io := sys.io
     p := Pty.Open(io, 80, 24).Must()
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "0", "0", "0"]

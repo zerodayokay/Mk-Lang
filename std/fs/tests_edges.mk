@@ -266,9 +266,7 @@ test "RemoveAll returns while another task keeps filling a directory of the tree
 }
 
 test "Walk of a bare drive lists that drive's working directory under paths that name it" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     io := sys.io
     // A directory of the test's own, so the drive's working directory is
     // not its root and holds an entry the walk can name.

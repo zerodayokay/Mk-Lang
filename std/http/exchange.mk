@@ -140,16 +140,12 @@ SettleLine(m: &Mutex[Line], io: Io): ReadError!void {
         defer g.Unlock()
         settled = g.Ref().done || g.Ref().failed || g.Ref().mode == BodyClose
     }
-    if settled {
-        return
-    }
+    if settled { return }
     var buf: [512]u8 = [0; 512]
     var total := 0
     for total < SettleMax {
         k := try LineFill(m, io, mut buf)
-        if k == 0 {
-            return
-        }
+        if k == 0 { return }
         total += k
     }
 }
@@ -188,23 +184,17 @@ export Exchange.Close(self, io: Io): Error!void {
             failed := LineFailed(m, self.io)
             match TakeConnKeep(self.client, m, self.io) {
                 some(conn) {
-                    if e := CloseBounded(conn, io, self.client.limits.close) {
-                        fail e
-                    }
+                    if e := CloseBounded(conn, io, self.client.limits.close) { fail e }
                 }
                 none {}
             }
-            if failed {
-                fail ReadError
-            }
+            if failed { fail ReadError }
         }
         Carrier.H2(m) {
             try CloseH2Exchange(self.client, m, io, self.io)
         }
         Carrier.H3(m) {
-            if self.client.ReleaseH3(m, io, false) {
-                fail ReadError
-            }
+            if self.client.ReleaseH3(m, io, false) { fail ReadError }
         }
     }
     Exchange(..) := self
@@ -372,9 +362,7 @@ CloseBounded(conn: net.Conn, io: Io, limit: time.Duration): ?Error {
     }
     DropConn(left)
     if e := err {
-        if expired {
-            return some(time.TimedOut)
-        }
+        if expired { return some(time.TimedOut) }
         return some(e)
     }
     return none
@@ -418,18 +406,12 @@ const LineReads = core.ReadPort[Mutex[Line]].New(LineFill)
 // checked as ChunkStep checks it, its extensions and trailers bounded by
 // l.meta, the client's header_bytes.
 LineRead(l: mut Line, io: Io, dst: mut []u8): Error!int {
-    if l.failed {
-        fail ReadError
-    }
-    if l.done || dst.Len() == 0 {
-        return 0
-    }
+    if l.failed { fail ReadError }
+    if l.done || dst.Len() == 0 { return 0 }
     if l.mode == BodyLength {
         k := if dst.Len() > l.left { l.left } else { dst.Len() }
         n := try LineTake(l, io, mut dst[0..k])
-        if n == 0 {
-            fail BadRequest(offset: l.left)
-        }
+        if n == 0 { fail BadRequest(offset: l.left) }
         l.left -= n
         if l.left == 0 {
             l.done = true
@@ -451,9 +433,7 @@ LineRead(l: mut Line, io: Io, dst: mut []u8): Error!int {
         if l.ck.state == CkData {
             k := if dst.Len() > l.ck.size { l.ck.size } else { dst.Len() }
             n := try LineTake(l, io, mut dst[0..k])
-            if n == 0 {
-                fail BadRequest(offset: l.ck.off)
-            }
+            if n == 0 { fail BadRequest(offset: l.ck.off) }
             l.ck.size -= n
             l.ck.off += n
             if l.ck.size == 0 {
@@ -496,8 +476,6 @@ LineFillBuf(l: mut Line, io: Io): Error!void {
     l.s = 0
     l.e = 0
     n := try LineConnReadFrom(&l.slot, &l.conn, mut l.fresh, io, LineRbMut(l.rb_ptr))
-    if n == 0 {
-        fail BadRequest(offset: l.ck.off)
-    }
+    if n == 0 { fail BadRequest(offset: l.ck.off) }
     l.e = n
 }

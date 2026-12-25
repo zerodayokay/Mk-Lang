@@ -85,14 +85,10 @@ Cur.Next(mut self): Malformed!El {
 
 // NextDer is Next through std.encoding's reader, for every form.
 Cur.NextDer(mut self): Malformed!El {
-    if self.pos >= self.end {
-        fail Malformed(offset: self.end)
-    }
+    if self.pos >= self.end { fail Malformed(offset: self.end) }
     // X.690 8.1.2.4's high-tag-number form: no X.509 structure has a tag
     // above 30, and Go's cryptobyte reads none.
-    if (self.der[self.pos] & 0x1F) == 0x1F {
-        fail Malformed(offset: self.pos)
-    }
+    if (self.der[self.pos] & 0x1F) == 0x1F { fail Malformed(offset: self.pos) }
     got := encoding.DerRead(self.der[self.pos..self.end]) else e fail Malformed(offset: self.pos + Where(e))
     n := got.value.content.Len()
     at := self.end - got.rest.Len() - n
@@ -127,27 +123,21 @@ Cur.Want(mut self, tag: u32, cons: bool): Malformed!El {
         }
     }
     e := try self.Next()
-    if e.class != 0 || e.tag != tag || e.cons != cons {
-        fail Malformed(offset: e.start)
-    }
+    if e.class != 0 || e.tag != tag || e.cons != cons { fail Malformed(offset: e.start) }
     return e
 }
 
 // Peek is whether the next element has class class and low tag number tag
 // (below 31: every tag std.x509 peeks for).
 Cur.Peek(&self, class: u8, tag: u32): bool {
-    if self.pos >= self.end {
-        return false
-    }
+    if self.pos >= self.end { return false }
     b := self.der[self.pos]
     return (b >> 6) == class && u32(b & 0x1F) == tag
 }
 
 // End fails unless every element was read.
 Cur.Finish(&self): Malformed!void {
-    if self.pos < self.end {
-        fail Malformed(offset: self.pos)
-    }
+    if self.pos < self.end { fail Malformed(offset: self.pos) }
 }
 
 // Content is e's content octets.
@@ -158,17 +148,11 @@ Content(der: []u8, e: &El): []u8 from der {
 // SmallUint is the value of a non-negative minimal INTEGER of at most 8
 // bytes below 2^62, or -1.
 SmallUint(b: []u8): i64 {
-    if b.Len() == 0 || b.Len() > 8 || (b[0] & 0x80) != 0 {
-        return -1
-    }
-    if b.Len() > 1 && b[0] == 0 && (b[1] & 0x80) == 0 {
-        return -1
-    }
+    if b.Len() == 0 || b.Len() > 8 || (b[0] & 0x80) != 0 { return -1 }
+    if b.Len() > 1 && b[0] == 0 && (b[1] & 0x80) == 0 { return -1 }
     var v: i64 = 0
     for x in b {
-        if v >= (1 << 54) {
-            return -1
-        }
+        if v >= (1 << 54) { return -1 }
         v = (v << 8) | i64(x)
     }
     return v
@@ -177,9 +161,7 @@ SmallUint(b: []u8): i64 {
 // MinimalInt is whether b is a minimal two's complement INTEGER (X.690
 // 8.3.2).
 MinimalInt(b: []u8): bool {
-    if b.Len() == 0 {
-        return false
-    }
+    if b.Len() == 0 { return false }
     if b.Len() > 1 && (b[0] == 0 && (b[1] & 0x80) == 0 || b[0] == 0xFF && (b[1] & 0x80) != 0) {
         return false
     }
@@ -217,30 +199,22 @@ ParseDer(der: []u8): Malformed!Certificate {
     alg := try c.Want(16, true)
     sig := try c.Want(3, false)
     try c.Finish()
-    if sig.end == sig.at || der[sig.at] != 0 {
-        fail Malformed(offset: sig.at)
-    }
+    if sig.end == sig.at || der[sig.at] != 0 { fail Malformed(offset: sig.at) }
     var t := Inside(der, &tbs)
     var version := 0
     if t.Peek(2, 0) {
         ve := try t.Next()
-        if !ve.cons {
-            fail Malformed(offset: ve.start)
-        }
+        if !ve.cons { fail Malformed(offset: ve.start) }
         var vc := Inside(der, &ve)
         vi := try vc.Want(2, false)
         try vc.Finish()
         vb := Content(der, &vi)
-        if vb.Len() != 1 || vb[0] > 2 {
-            fail Malformed(offset: vi.at)
-        }
+        if vb.Len() != 1 || vb[0] > 2 { fail Malformed(offset: vi.at) }
         version = int(vb[0])
     }
     serial := try t.Want(2, false)
     sb := Content(der, &serial)
-    if !MinimalInt(sb) || (sb[0] & 0x80) != 0 {
-        fail Malformed(offset: serial.at)
-    }
+    if !MinimalInt(sb) || (sb[0] & 0x80) != 0 { fail Malformed(offset: serial.at) }
     inner := try t.Want(16, true)
     if !Same(der[inner.start..inner.end], der[alg.start..alg.end]) {
         fail Malformed(offset: inner.start)
@@ -266,9 +240,7 @@ ParseDer(der: []u8): Malformed!Certificate {
         for k in 1..3 {
             if t.Peek(2, Cast[u32](k)) {
                 u := try t.Next()
-                if u.cons || !BitsValid(Content(der, &u)) {
-                    fail Malformed(offset: u.start)
-                }
+                if u.cons || !BitsValid(Content(der, &u)) { fail Malformed(offset: u.start) }
             }
         }
     }
@@ -282,9 +254,7 @@ ParseDer(der: []u8): Malformed!Certificate {
     )
     if version == 2 && t.Peek(2, 3) {
         ee := try t.Next()
-        if !ee.cons {
-            fail Malformed(offset: ee.start)
-        }
+        if !ee.cons { fail Malformed(offset: ee.start) }
         var ec := Inside(der, &ee)
         list := try ec.Want(16, true)
         try ec.Finish()
@@ -314,9 +284,7 @@ ParseDer(der: []u8): Malformed!Certificate {
 // of SEQUENCE { OID, value }, each OID minimal with arcs below 2^31 and
 // each value a string Go's parseASN1String takes.
 CheckName(der: []u8, n: &El): Malformed!void {
-    if NameShort(der, n) {
-        return
-    }
+    if NameShort(der, n) { return }
     try CheckNameCur(der, n)
 }
 
@@ -326,16 +294,12 @@ CheckNameCur(der: []u8, n: &El): Malformed!void {
     for rdns.More() {
         set := try rdns.Want(17, true)
         var atvs := Inside(der, &set)
-        if !atvs.More() {
-            fail Malformed(offset: set.start)
-        }
+        if !atvs.More() { fail Malformed(offset: set.start) }
         for atvs.More() {
             atv := try atvs.Want(16, true)
             var parts := Inside(der, &atv)
             oe := try parts.Want(6, false)
-            if !OidValid(Content(der, &oe)) {
-                fail Malformed(offset: oe.at)
-            }
+            if !OidValid(Content(der, &oe)) { fail Malformed(offset: oe.at) }
             ve := try parts.Next()
             if ve.class != 0 || ve.cons || !StringTag(ve.tag) || !StringValid(
                 ve.tag,
@@ -376,9 +340,7 @@ NameShort(der: []u8, n: &El): bool {
                 return false
             }
             v := o + 2 + int(der[o + 1])
-            if !OidValid(der[o + 2..v]) {
-                return false
-            }
+            if !OidValid(der[o + 2..v]) { return false }
             if v + 1 >= atv_end || der[v + 1] >= 0x80 || int(der[v + 1]) != atv_end - v - 2 {
                 return false
             }
@@ -402,18 +364,14 @@ CheckSpki(der: []u8, s: &El): Malformed!void {
     ai := try c.Want(16, true)
     var ac := Inside(der, &ai)
     oe := try ac.Want(6, false)
-    if !OidValid(Content(der, &oe)) {
-        fail Malformed(offset: oe.at)
-    }
+    if !OidValid(Content(der, &oe)) { fail Malformed(offset: oe.at) }
     if ac.More() {
         _ = try ac.Next()
     }
     try ac.Finish()
     key := try c.Want(3, false)
     try c.Finish()
-    if key.end == key.at || der[key.at] != 0 {
-        fail Malformed(offset: key.at)
-    }
+    if key.end == key.at || der[key.at] != 0 { fail Malformed(offset: key.at) }
 }
 
 // TimeOf reads a validity time (RFC 5280 4.1.2.5): UTCTime YYMMDDHHMMSSZ,
@@ -422,18 +380,12 @@ CheckSpki(der: []u8, s: &El): Malformed!void {
 // so 99991231235959Z, RFC 5280's no-expiry value, is the latest Time.
 TimeOf(der: []u8, e: &El): Malformed!time.Time {
     b := Content(der, e)
-    if e.class != 0 || e.cons || (e.tag != 23 && e.tag != 24) {
-        fail Malformed(offset: e.start)
-    }
+    if e.class != 0 || e.cons || (e.tag != 23 && e.tag != 24) { fail Malformed(offset: e.start) }
     long := e.tag == 24
     want := if long { 15 } else { 13 }
-    if b.Len() != want || b[want - 1] != b'Z' {
-        fail Malformed(offset: e.at)
-    }
+    if b.Len() != want || b[want - 1] != b'Z' { fail Malformed(offset: e.at) }
     for i in 0..want - 1 {
-        if b[i] < b'0' || b[i] > b'9' {
-            fail Malformed(offset: e.at + i)
-        }
+        if b[i] < b'0' || b[i] > b'9' { fail Malformed(offset: e.at + i) }
     }
     var y := 0
     var i := 0
@@ -479,9 +431,7 @@ MonthDays(y: int, m: int): int {
         leap := y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
         return if leap { 29 } else { 28 }
     }
-    if m == 4 || m == 6 || m == 9 || m == 11 {
-        return 30
-    }
+    if m == 4 || m == 6 || m == 9 || m == 11 { return 30 }
     return 31
 }
 
@@ -525,9 +475,7 @@ StringValid(tag: u32, b: []u8): bool {
         return true
     }
     if tag == 30 {
-        if b.Len() % 2 != 0 {
-            return false
-        }
+        if b.Len() % 2 != 0 { return false }
         var n := b.Len()
         if n >= 2 && b[n - 1] == 0 && b[n - 2] == 0 {
             n -= 2
@@ -552,9 +500,7 @@ StringValid(tag: u32, b: []u8): bool {
         } else {
             true
         }
-        if !ok {
-            return false
-        }
+        if !ok { return false }
     }
     return true
 }
@@ -563,9 +509,7 @@ StringValid(tag: u32, b: []u8): bool {
 // 11.2): the unused-bit count first, at most 7, 0 when no byte follows,
 // and those bits of the last byte zero.
 BitsValid(b: []u8): bool {
-    if b.Len() == 0 || b[0] > 7 || (b.Len() == 1 && b[0] != 0) {
-        return false
-    }
+    if b.Len() == 0 || b[0] > 7 || (b.Len() == 1 && b[0] != 0) { return false }
     return b.Len() == 1 || (b[b.Len() - 1] & ((u8(1) << b[0]) - 1)) == 0
 }
 
@@ -573,14 +517,10 @@ BitsValid(b: []u8): bool {
 // reads a certificate policy: non-empty, each arc minimal (no leading
 // 0x80), the last byte ending an arc; an arc may be any size.
 OidDerValid(o: []u8): bool {
-    if o.Len() == 0 || (o[o.Len() - 1] & 0x80) != 0 {
-        return false
-    }
+    if o.Len() == 0 || (o[o.Len() - 1] & 0x80) != 0 { return false }
     var start := true
     for x in o {
-        if start && x == 0x80 {
-            return false
-        }
+        if start && x == 0x80 { return false }
         start = (x & 0x80) == 0
     }
     return true
@@ -590,19 +530,13 @@ OidDerValid(o: []u8): bool {
 // non-empty, each arc minimal (no leading 0x80) and below 2^31, the last
 // byte ending an arc.
 OidValid(o: []u8): bool {
-    if o.Len() == 0 || (o[o.Len() - 1] & 0x80) != 0 {
-        return false
-    }
+    if o.Len() == 0 || (o[o.Len() - 1] & 0x80) != 0 { return false }
     var v: u64 = 0
     var start := true
     for x in o {
-        if start && x == 0x80 {
-            return false
-        }
+        if start && x == 0x80 { return false }
         v = (v << 7) | u64(x & 0x7F)
-        if v >= (1 << 31) {
-            return false
-        }
+        if v >= (1 << 31) { return false }
         start = (x & 0x80) == 0
         if start {
             v = 0

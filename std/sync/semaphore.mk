@@ -140,9 +140,7 @@ export Semaphore.AcquirePermit(&self, io: Io, n: int): Canceled!Permit from self
 /// code 8. Takes no Io and never checks cancellation.
 /// O(1) besides contention. Allocates nothing.
 export Semaphore.TryAcquirePermit(&self, n: int): ?Permit from self {
-    if !self.TryAcquire(n) {
-        return none
-    }
+    if !self.TryAcquire(n) { return none }
     return some(Permit(sem: self, n))
 }
 
@@ -177,9 +175,7 @@ export Semaphore.Acquire(&self, io: Io, n: int): Canceled!void {
         }
         return
     }
-    if SemTake(&self.w, n) {
-        return
-    }
+    if SemTake(&self.w, n) { return }
     try SemAcquireSlow(self, io, n)
 }
 
@@ -191,14 +187,10 @@ export Semaphore.Acquire(&self, io: Io, n: int): Canceled!void {
 SemTake(w: &raw.Atomic[int], n: int): bool {
     for {
         v := w.Load()
-        if (v & SemS) != 0 || (v >> 3) < n {
-            return false
-        }
+        if (v & SemS) != 0 || (v >> 3) < n { return false }
         // Edge: the Cas that takes n permits reads the Release's Cas that added
         // them (the acquire edge above).
-        if w.Cas(v, v - n * SemOne) {
-            return true
-        }
+        if w.Cas(v, v - n * SemOne) { return true }
     }
 }
 
@@ -217,12 +209,8 @@ SemAcquireSlow(s: &Semaphore, io: Io, n: int): Canceled!void {
         // A load orders nothing: the Cas that acts on it does (SemTake's
         // acquire edge).
         v := w.Load()
-        if (v & (SemQ | SemS)) != 0 {
-            break
-        }
-        if (v >> 3) >= n && w.Cas(v, v - n * SemOne) {
-            return
-        }
+        if (v & (SemQ | SemS)) != 0 { break }
+        if (v >> 3) >= n && w.Cas(v, v - n * SemOne) { return }
     }
     var cell := WaiterNew(io, n)
     c := raw.OfMut(mut cell)
@@ -300,9 +288,7 @@ SemAcquireSlow(s: &Semaphore, io: Io, n: int): Canceled!void {
         }
         // Woken: given everything in handoff mode (need 0), or popped to
         // retry with W, its need untouched.
-        if WNeed(c) == 0 {
-            return
-        }
+        if WNeed(c) == 0 { return }
         WRearm(c)
         held = true
         starving = SemNow(io) - WSince(c) >= SemStarveNanos
@@ -336,9 +322,7 @@ SemCancel(s: &Semaphore, io: Io, c: *Waiter, n: int): Canceled!void {
     }
     core.SpinUnlock(lk)
     _ = WaitCell(io.NoCancel(), c)
-    if WNeed(c) == 0 {
-        return
-    }
+    if WNeed(c) == 0 { return }
     // Woken to retry, so this task holds W, and leaves: hand it on (S5).
     lk2 := core.SpinLock(&s.q)
     SemClear(&s.w, SemW)
@@ -357,9 +341,7 @@ SemClear(w: &raw.Atomic[int], bits: int) {
         // Edge: a Cas on the value read; holders of the bits take the lock or
         // Cas on w.
         v := w.Load()
-        if (v & bits) == 0 || w.Cas(v, v & ~bits) {
-            return
-        }
+        if (v & bits) == 0 || w.Cas(v, v & ~bits) { return }
     }
 }
 
@@ -374,15 +356,11 @@ SemPassW(s: &Semaphore, lk: *core.SpinCore[WaitQ]): *Waiter {
     w := &s.w
     for {
         v := w.Load()
-        if (v & (SemQ | SemW | SemS)) != SemQ || (v >> 3) == 0 {
-            return raw.Null[Waiter]()
-        }
+        if (v & (SemQ | SemW | SemS)) != SemQ || (v >> 3) == 0 { return raw.Null[Waiter]() }
         // Edge: none beyond atomicity: the Cas that sets W reads every Cas on
         // w before it, so one pop per W (S1, S5); the cell's Swap is the edge
         // to its owner.
-        if w.Cas(v, v | SemW) {
-            break
-        }
+        if w.Cas(v, v | SemW) { break }
     }
     h := QPop(WaitQAt(lk))
     WSetWake(h, raw.Null[Waiter]())
@@ -467,9 +445,7 @@ SemGiveLocked(s: &Semaphore, lk: *core.SpinCore[WaitQ], n: int): *Waiter {
     var last := raw.Null[Waiter]()
     for rem > 0 {
         h := WaitQAt(lk).head
-        if raw.IsNull(h) || !WStarving(h) {
-            break
-        }
+        if raw.IsNull(h) || !WStarving(h) { break }
         need := WNeed(h)
         if need > rem {
             WSetNeed(h, need - rem)
@@ -488,9 +464,7 @@ SemGiveLocked(s: &Semaphore, lk: *core.SpinCore[WaitQ], n: int): *Waiter {
         last = h
     }
     h := WaitQAt(lk).head
-    if !raw.IsNull(h) && WStarving(h) {
-        return first
-    }
+    if !raw.IsNull(h) && WStarving(h) { return first }
     if rem > SemMax {
         raw.Fail(1, "Semaphore.Release: more than 2^60 - 1 permits")
     }

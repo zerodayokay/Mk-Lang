@@ -40,20 +40,14 @@ EnvLive(name: str): bool {
     var buf: [256]u8 = [0; 256]
     n := sys.GetEnvRaw(EnvSp(), name, mut buf)
     got := Env(name)
-    if n < 0 {
-        return got.IsNone()
-    }
+    if n < 0 { return got.IsNone() }
     v := got else return false
-    if v.Len() != n {
-        return false
-    }
+    if v.Len() != n { return false }
     // A longer value (PATH) is compared on its length and first 256 bytes.
     b := v.AsBytes()
     m := if n < 256 { n } else { 256 }
     for i in 0..m {
-        if b[i] != buf[i] {
-            return false
-        }
+        if b[i] != buf[i] { return false }
     }
     return true
 }
@@ -69,9 +63,7 @@ EnvSame(a: ?str, b: ?str): bool {
 // returns the length, or -1 when it does not fit.
 EnvSwap(name: str, buf: mut []u8): int {
     b := name.AsBytes()
-    if b.Len() > buf.Len() {
-        return -1
-    }
+    if b.Len() > buf.Len() { return -1 }
     for i in 0..b.Len() {
         var c := b[i]
         if c >= b'a' && c <= b'z' {

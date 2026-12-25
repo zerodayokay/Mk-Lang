@@ -26,9 +26,7 @@ UxPhase(w: &raw.Atomic[u64], k: int, phase: u64) {
     sh := Trunc[u64](k) * 4
     for {
         old := w.Load()
-        if w.Cas(old, (old & ~(Trunc[u64](15) << sh)) | (phase << sh)) {
-            return
-        }
+        if w.Cas(old, (old & ~(Trunc[u64](15) << sh)) | (phase << sh)) { return }
     }
 }
 
@@ -37,9 +35,7 @@ UxRecvAll(io: Io, s: uint, dst: mut []u8): core.IoResult {
     var got := 0
     for got < dst.Len() {
         r := NativeRecv(io, s, mut dst[got..])
-        if r.err != core.SysErr.None || r.value <= 0 {
-            return r
-        }
+        if r.err != core.SysErr.None || r.value <= 0 { return r }
         got += Trunc[int](r.value)
     }
     return core.IoResult(value: i64(got), err: core.SysErr.None, os: 0)
@@ -51,9 +47,7 @@ UxRecvAll(io: Io, s: uint, dst: mut []u8): core.IoResult {
 UxEcho(io: Io, l: uint, done: &raw.Atomic[u64], ph: &raw.Atomic[u64], k: int) {
     UxPhase(ph, k, 1)
     a := NativeAccept(io, l)
-    if a.err != core.SysErr.None {
-        return
-    }
+    if a.err != core.SysErr.None { return }
     s := Trunc[uint](a.value)
     var hdr: [1]u8 = [0]
     var buf: [256]u8 = [0; 256]
@@ -66,9 +60,7 @@ UxEcho(io: Io, l: uint, done: &raw.Atomic[u64], ph: &raw.Atomic[u64], k: int) {
             UxPhase(ph, k, 7)
             return
         }
-        if hdr[0] == 0 {
-            break
-        }
+        if hdr[0] == 0 { break }
         n := int(hdr[0])
         if n > buf.Len() {
             UxPhase(ph, k, 6)
@@ -115,9 +107,7 @@ UxWatch(
     done: &raw.Atomic[u64],
 ) {
     for _ in 0..200 {
-        if fin.Load() != 0 {
-            return
-        }
+        if fin.Load() != 0 { return }
         io.Sleep(core.DurationOf(100 * DlMs)) else return
     }
     var b: [96]u8 = [32; 96]

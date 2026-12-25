@@ -42,9 +42,7 @@ export File.Seek(mut self, io: Io, pos: i64, from: Whence): Error!i64 {
         .Current { 1 }
         .End { 2 }
     }
-    if self.cur.pos < 0 {
-        return try Check(rt.FileSeek(io, self.cur.h, pos, whence))
-    }
+    if self.cur.pos < 0 { return try Check(rt.FileSeek(io, self.cur.h, pos, whence)) }
     if (self.flags & FileSeeks) == 0 {
         // A pipe or a FIFO opened by path has a position until a
         // positioned read is refused (file.mk); std.rt says which it is.
@@ -63,9 +61,7 @@ export File.Seek(mut self, io: Io, pos: i64, from: Whence): Error!i64 {
     }
     at := base +% pos
     // Signed overflow of base + pos, then a result before 0.
-    if ((base ^ at) & (pos ^ at)) < 0 || at < 0 {
-        fail Os(code: 0)
-    }
+    if ((base ^ at) & (pos ^ at)) < 0 || at < 0 { fail Os(code: 0) }
     self.cur.pos = at
     return at
 }
@@ -86,8 +82,6 @@ export File.Size(&self, io: Io): Error!i64 {
 /// On Windows a file opened under append is Denied, and a file with a live
 /// Mapping cannot shrink (Os(1224)).
 export File.Truncate(mut self, io: Io, size: i64): Error!void {
-    if size < 0 {
-        fail Os(code: 0)
-    }
+    if size < 0 { fail Os(code: 0) }
     _ = try Check(rt.FileTruncate(io, self.cur.h, size))
 }

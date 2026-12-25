@@ -36,9 +36,7 @@ SmServeOne(io: Io, conn: net.Conn, h: &Heap) {
 SmFeed(io: Io, addr: str) {
     c := net.Dial(io, addr) else return
     for _ in 0..4 {
-        if !CtNap(io, 10) || !CtSend(io, &c, "abcd") {
-            break
-        }
+        if !CtNap(io, 10) || !CtSend(io, &c, "abcd") { break }
     }
     c.Close()
 }
@@ -89,9 +87,7 @@ SmStream(c: &Client, h: &Heap, io: Io, st: &net.Stream, u: str): int {
         ex.Abandon()
         return CtCode(e)
     }
-    if !CtSame(got[0..n], "abcdabcdabcdabcd") {
-        return -2
-    }
+    if !CtSame(got[0..n], "abcdabcdabcdabcd") { return -2 }
     return status
 }
 
@@ -136,9 +132,7 @@ SmSweep(io: Io, h: &Heap): bool {
                     "",
                 ) == 200 && n.Load() == before + 1
             }
-            if !ok {
-                break
-            }
+            if !ok { break }
         }
         srv.Cancel()
     }

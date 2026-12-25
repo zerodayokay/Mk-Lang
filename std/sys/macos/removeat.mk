@@ -23,22 +23,12 @@ const FsAtRemoveDir: i32 = 0x80
 /// with none (a whole path) only not empty. false is InvalidPath, refused
 /// before any system call. O(len); allocates nothing.
 export NameAt(name: []u8, dir: bool): bool {
-    if name.Len() == 0 {
-        return false
-    }
-    if !dir {
-        return true
-    }
-    if name.Len() == 1 && name[0] == 46 {
-        return false
-    }
-    if name.Len() == 2 && name[0] == 46 && name[1] == 46 {
-        return false
-    }
+    if name.Len() == 0 { return false }
+    if !dir { return true }
+    if name.Len() == 1 && name[0] == 46 { return false }
+    if name.Len() == 2 && name[0] == 46 && name[1] == 46 { return false }
     for x in name {
-        if x == 47 || x == 0 {
-            return false
-        }
+        if x == 47 || x == 0 { return false }
     }
     return true
 }
@@ -67,9 +57,7 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
     }
     if fd < 0 {
         e := Errno()
-        if e == 62 || e == 20 {
-            return OsResult(value: 0, err: core.SysErr.NotDirectory, os: e)
-        }
+        if e == 62 || e == 20 { return OsResult(value: 0, err: core.SysErr.NotDirectory, os: e) }
         return Fail(e)
     }
     DirKindOnly(fresh)

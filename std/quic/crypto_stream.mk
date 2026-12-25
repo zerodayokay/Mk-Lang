@@ -84,13 +84,9 @@ CryptoStreams.Free(self, a: &Alloc) {
 // 64 KiB past read_offset, or GapLimit if out-of-order segments exceed 32.
 CryptoStreams.OnCrypto(mut self, a: &Alloc, level: Space, offset: u64, data: []u8): Error!void {
     dlen := Cast[u64](data.Len())
-    if dlen > MaxOffset - offset {
-        fail TransportError(code: ErrFrameEncoding, frame: FrameCrypto)
-    }
+    if dlen > MaxOffset - offset { fail TransportError(code: ErrFrameEncoding, frame: FrameCrypto) }
     li := SpaceIndex(level)
-    if self.levels[li].discarded {
-        return
-    }
+    if self.levels[li].discarded { return }
     end := offset + dlen
     if end > self.levels[li].read_offset + Cast[u64](CryptoBufferLimit) {
         fail TransportError(code: ErrCryptoBufferExceeded, frame: FrameCrypto)
@@ -100,9 +96,7 @@ CryptoStreams.OnCrypto(mut self, a: &Alloc, level: Space, offset: u64, data: []u
     }
     ins_lo := if offset > self.levels[li].contig_offset { offset } else { self.levels[li].contig_offset }
     if ins_lo > self.levels[li].contig_offset && ins_lo < end {
-        if self.levels[li].rx_ooo.ProjectedGaps(ins_lo, end) > MaxRecvGaps {
-            fail GapLimit
-        }
+        if self.levels[li].rx_ooo.ProjectedGaps(ins_lo, end) > MaxRecvGaps { fail GapLimit }
         slice := data[Cast[int](ins_lo - offset)..]
         try self.levels[li].rx_ooo.Insert(a, ins_lo, slice)
         return
@@ -132,9 +126,7 @@ CryptoStreams.Read(mut self, level: Space, buf: mut []u8): int {
 // frames. Amortized O(data.Len()).
 CryptoStreams.Queue(mut self, a: &Alloc, level: Space, data: []u8): OutOfMemory!void {
     li := SpaceIndex(level)
-    if self.levels[li].discarded || data.Len() == 0 {
-        return
-    }
+    if self.levels[li].discarded || data.Len() == 0 { return }
     try self.levels[li].tx_ring.Push(a, data)
     self.levels[li].tx_write += Cast[u64](data.Len())
 }
@@ -149,9 +141,7 @@ CryptoStreams.Next(
     frames: mut []SentFrame,
 ): (n: int, frames: int) {
     li := SpaceIndex(level)
-    if self.levels[li].discarded {
-        return (n: 0, frames: 0)
-    }
+    if self.levels[li].discarded { return (n: 0, frames: 0) }
     limit := if max < out.Len() { max } else { out.Len() }
     var off := 0
     var fn_cnt := 0
@@ -160,24 +150,18 @@ CryptoStreams.Next(
         lr := self.levels[li].tx_lost[0]
         avail := Cast[int](lr.hi - lr.lo)
         hdr := CryptoHeaderLen(lr.lo, avail)
-        if off + hdr >= limit {
-            break
-        }
+        if off + hdr >= limit { break }
         room := limit - off - hdr
         var take := if avail < room { avail } else { room }
         if take > 1500 {
             take = 1500
         }
-        if take <= 0 {
-            break
-        }
+        if take <= 0 { break }
         rel := Cast[int](lr.lo - self.levels[li].tx_base)
         var scratch: [1500]u8 = [0; 1500]
         self.levels[li].tx_ring.CopyAt(rel, mut scratch[0..take])
         w := WriteCrypto(mut out[off..limit], lr.lo, scratch[0..take]) else { 0 }
-        if w == 0 {
-            break
-        }
+        if w == 0 { break }
         off += w
         frames[fn_cnt] = SentFrame(kind: SentKind.Crypto(level, offset: lr.lo, len: take))
         fn_cnt += 1
@@ -229,9 +213,7 @@ CryptoStreams.Next(
 // its bytes stay queued as lost and are resent, and the lost ranges never reach
 // below tx_base either way.
 CryptoLevel.OnAckedRange(mut self, a: &Alloc, offset: u64, end: u64): OutOfMemory!void {
-    if self.discarded || end <= self.tx_base {
-        return
-    }
+    if self.discarded || end <= self.tx_base { return }
     lo := if offset > self.tx_base { offset } else { self.tx_base }
     try MergeRange(a, mut self.tx_acked, lo, end)
     var failed := false
@@ -245,18 +227,14 @@ CryptoLevel.OnAckedRange(mut self, a: &Alloc, offset: u64, end: u64): OutOfMemor
         self.tx_base = front.hi
         DropBelow(mut self.tx_lost, self.tx_base)
     }
-    if failed {
-        fail OutOfMemory
-    }
+    if failed { fail OutOfMemory }
 }
 
 // Records loss of [offset, end) at this level. OutOfMemory when the range
 // cannot be recorded: the loss is then not recorded, or it is recorded with
 // some acknowledged bytes in it, which are resent.
 CryptoLevel.OnLostRange(mut self, a: &Alloc, offset: u64, end: u64): OutOfMemory!void {
-    if self.discarded || end <= self.tx_base {
-        return
-    }
+    if self.discarded || end <= self.tx_base { return }
     lo := if offset > self.tx_base { offset } else { self.tx_base }
     try MergeRange(a, mut self.tx_lost, lo, end)
     try SubtractAcked(a, mut self.tx_lost, self.tx_acked.Items())
@@ -303,9 +281,7 @@ CryptoStreams.OnLost(mut self, a: &Alloc, f: &SentFrame) {
 // Drops Initial or Handshake CRYPTO send and receive buffers when that level's
 // keys are discarded (RFC 9000 13.3). O(1).
 CryptoStreams.Discard(mut self, level: Space) {
-    if level == Space.App {
-        return
-    }
+    if level == Space.App { return }
     li := SpaceIndex(level)
     self.levels[li].discarded = true
     self.levels[li].rx_contig.Clear()
@@ -328,9 +304,7 @@ CryptoStreams.UnreadBytes(&self, level: Space): int {
 // Reports whether CRYPTO data or lost CRYPTO ranges are queued to send at level. O(1).
 CryptoStreams.HasPending(&self, level: Space): bool {
     li := SpaceIndex(level)
-    if self.levels[li].discarded {
-        return false
-    }
+    if self.levels[li].discarded { return false }
     return self.levels[li].tx_lost.Len() > 0 || self.levels[li].tx_send < self.levels[li].tx_write
 }
 

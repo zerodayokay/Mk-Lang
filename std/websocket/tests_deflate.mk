@@ -19,9 +19,7 @@ import std.url
 // UpgradeWithExt builds RFC 6455 1.3's headers plus an optional
 // Sec-WebSocket-Extensions header.
 UpgradeWithExt(a: &Arena, ext: str into a): OutOfMemory![]http.Header from a {
-    if ext.Len() == 0 {
-        return try Upgrade(a, "13")
-    }
+    if ext.Len() == 0 { return try Upgrade(a, "13") }
     hs := try a.Put([
         http.Header(name: "Host", value: "server.example.com"),
         http.Header(name: "Upgrade", value: "websocket"),
@@ -39,9 +37,7 @@ DrainHead(a: &Arena, c: &net.Conn, io: Io): Error!str from a {
     var n := 0
     for HeadEnd(buf[0..n], 0).IsNone() {
         k := try c.Read(io, mut buf[n..])
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
     }
     return try a.Dup(str.From(buf[0..n]) else { "?" })
@@ -54,14 +50,10 @@ ReadCloseCode(c: &net.Conn, io: Io): u16 {
     var n := 0
     for n < 4 {
         k := c.Read(io, mut buf[n..]) else return 0
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         n += k
     }
-    if n < 4 || (buf[0] & 0x0F) != OpClose {
-        return 0
-    }
+    if n < 4 || (buf[0] & 0x0F) != OpClose { return 0 }
     return (u16(buf[2]) << 8) | u16(buf[3])
 }
 
@@ -73,9 +65,7 @@ WriteRawFrame(c: &net.Conn, io: Io, b0: u8, payload: []u8, masked: bool, key: [4
     hn := PutHead(mut hdr, b0 & 0x7F, n, masked, key)
     hdr[0] = b0
     try c.WriteAll(io, hdr[0..hn])
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     if !masked {
         try c.WriteAll(io, payload)
         return
@@ -270,14 +260,16 @@ test "permessage-deflate reassembles fragmented compressed messages with interle
         p1 := comp.Len() / 3
         p2 := (comp.Len() * 2) / 3
         key: [4]u8 = [0x11, 0x22, 0x33, 0x44]
-        // Fragment 1: FIN=0, RSV1=1, OpText
-        try WriteRawFrame(&c, io, BitRsv1 | OpText, comp[0..p1], true, key)
-        // Interleaved Ping: FIN=1, RSV1=0, OpPing
-        try WriteRawFrame(&c, io, BitFin | OpPing, "hi".AsBytes(), true, key)
-        // Fragment 2: FIN=0, RSV1=0, OpContinue
-        try WriteRawFrame(&c, io, OpContinue, comp[p1..p2], true, key)
-        // Fragment 3: FIN=1, RSV1=0, OpContinue
-        try WriteRawFrame(&c, io, BitFin | OpContinue, comp[p2..], true, key)
+        try {
+            // Fragment 1: FIN=0, RSV1=1, OpText
+            WriteRawFrame(&c, io, BitRsv1 | OpText, comp[0..p1], true, key)
+            // Interleaved Ping: FIN=1, RSV1=0, OpPing
+            WriteRawFrame(&c, io, BitFin | OpPing, "hi".AsBytes(), true, key)
+            // Fragment 2: FIN=0, RSV1=0, OpContinue
+            WriteRawFrame(&c, io, OpContinue, comp[p1..p2], true, key)
+            // Fragment 3: FIN=1, RSV1=0, OpContinue
+            WriteRawFrame(&c, io, BitFin | OpContinue, comp[p2..], true, key)
+        }
 
         m := try sv.Recv(sys.arena, io)
         Assert(m.kind == Kind.Text && SameBytes(m.data, plain.AsBytes()))
@@ -416,19 +408,21 @@ CheckRsv1Continuation(sys: &System, seed: u64): Error!void {
 }
 
 test "RSV1 without negotiation, RSV1 on control/continuation frames, and corrupt deflate fail with Protocol(1002)" (sys: &System) {
-    // 1) RSV1 set when permessage-deflate was NOT negotiated -> Protocol(1002).
-    try CheckBadSingleFrame(sys, 106, "", false, BitFin | BitRsv1 | OpText, "bad".AsBytes())
-    // 2) RSV1 on Ping control frame even when negotiated -> Protocol(1002).
-    try CheckBadSingleFrame(
-        sys,
-        107,
-        "permessage-deflate",
-        true,
-        BitFin | BitRsv1 | OpPing,
-        "p".AsBytes(),
-    )
-    // 3) RSV1 on continuation frame -> Protocol(1002).
-    try CheckRsv1Continuation(sys, 108)
+    try {
+        // 1) RSV1 set when permessage-deflate was NOT negotiated -> Protocol(1002).
+        CheckBadSingleFrame(sys, 106, "", false, BitFin | BitRsv1 | OpText, "bad".AsBytes())
+        // 2) RSV1 on Ping control frame even when negotiated -> Protocol(1002).
+        CheckBadSingleFrame(
+            sys,
+            107,
+            "permessage-deflate",
+            true,
+            BitFin | BitRsv1 | OpPing,
+            "p".AsBytes(),
+        )
+        // 3) RSV1 on continuation frame -> Protocol(1002).
+        CheckRsv1Continuation(sys, 108)
+    }
     // 4) Corrupt DEFLATE stream -> Protocol(1002).
     corrupt: [4]u8 = [0xFF, 0xFF, 0xFF, 0xFF]
     try CheckBadSingleFrame(

@@ -126,9 +126,7 @@ SharedViewer.View(mut self, sys: &System): Error!u64 {
 // Waits for copy k: every word of it has to be the number of its content.
 SharedViewer.CheckCopy(mut self, sys: &System, k: int): Error!void {
     n := self.numbers[k]
-    if n == 0 {
-        return
-    }
+    if n == 0 { return }
     m := try self.dev.MapRead(sys.io, &self.copies[k], 0, SharedTestBytes)
     defer m.Unmap()
     bytes := m.Bytes()

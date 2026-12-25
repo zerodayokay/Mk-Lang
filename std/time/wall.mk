@@ -51,33 +51,23 @@ export FromUnix(seconds: i64, nanos: i64): Time {
 // fits for every negative s that can reach the range, so the low end needs
 // no special case.
 SecondsNanos(s: i64, ns: i64): i64 {
-    if s > 9_223_372_036 {
-        return MaxNanos
-    }
-    if s < -9_223_372_037 {
-        return MinNanos
-    }
-    if s >= 0 {
-        return SatAdd(s * NanosPerSecond, ns)
-    }
+    if s > 9_223_372_036 { return MaxNanos }
+    if s < -9_223_372_037 { return MinNanos }
+    if s >= 0 { return SatAdd(s * NanosPerSecond, ns) }
     return SatAdd((s + 1) * NanosPerSecond, ns - NanosPerSecond)
 }
 
 // SatAdd is a + b, saturated at the ends of i64.
 SatAdd(a: i64, b: i64): i64 {
     r := a +% b
-    if ((a ^ r) & (b ^ r)) < 0 {
-        return if b > 0 { MaxNanos } else { MinNanos }
-    }
+    if ((a ^ r) & (b ^ r)) < 0 { return if b > 0 { MaxNanos } else { MinNanos } }
     return r
 }
 
 // SatSub is a - b, saturated at the ends of i64.
 SatSub(a: i64, b: i64): i64 {
     r := a -% b
-    if ((a ^ b) & (a ^ r)) < 0 {
-        return if a >= 0 { MaxNanos } else { MinNanos }
-    }
+    if ((a ^ b) & (a ^ r)) < 0 { return if a >= 0 { MaxNanos } else { MinNanos } }
     return r
 }
 

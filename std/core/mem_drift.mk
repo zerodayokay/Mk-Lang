@@ -56,9 +56,7 @@ const DriftStackBytes = 4096
 // as Rust's, or 0 for a zero-size T.
 DriftScratchLen[T](n: int): int {
     size := SizeOfT[T]()
-    if size == 0 {
-        return 0
-    }
+    if size == 0 { return 0 }
     full := DriftFullBytes / size
     m := if n < full { n } else { full }
     h := n - n / 2
@@ -71,9 +69,7 @@ DriftScratchLen[T](n: int): int {
 // above 4,096 bytes).
 DriftStackCap[T](): int {
     size := SizeOfT[T]()
-    if AlignOfT[T]() > 8 || size == 0 || size > DriftStackBytes {
-        return 0
-    }
+    if AlignOfT[T]() > 8 || size == 0 || size > DriftStackBytes { return 0 }
     return DriftStackBytes / size
 }
 
@@ -95,13 +91,9 @@ DriftStable[T](s: mut []T, a: &Alloc, const less: fn(&T, &T): bool): bool {
         DriftOnStack(s, cap, less)
         return true
     }
-    if DriftIn(s, a, cap, less) {
-        return true
-    }
+    if DriftIn(s, a, cap, less) { return true }
     half := n / 2
-    if cap > half && DriftIn(s, a, half, less) {
-        return true
-    }
+    if cap > half && DriftIn(s, a, half, less) { return true }
     return false
 }
 
@@ -146,9 +138,7 @@ DriftOnStack64[T](s: mut []T, cap: int, const less: fn(&T, &T): bool) {
 // with s unchanged, when a cannot give them.
 DriftIn[T](s: mut []T, a: &Alloc, cap: int, const less: fn(&T, &T): bool): bool {
     p := GrowSlots(a, Dangling[T](), 0, 0, cap, false)
-    if raw.IsNull(p) {
-        return false
-    }
+    if raw.IsNull(p) { return false }
     DriftSort(s, p, cap, s.Len() <= 2 * DriftSmall, less)
     FreeSlots(a, p, cap)
     return true
@@ -164,9 +154,7 @@ DriftSorted(r: int): bool {
 }
 
 DriftRun(n: int, sorted: bool): int {
-    if sorted {
-        return n * 2 + 1
-    }
+    if sorted { return n * 2 + 1 }
     return n * 2
 }
 
@@ -191,9 +179,7 @@ DriftDepth(l: int, m: int, r: int, scale: u64): int {
 // is below the next and every depth is at most 64.
 DriftSort[T](s: mut []T, buf: *T, cap: int, eager: bool, const less: fn(&T, &T): bool) {
     n := s.Len()
-    if n < 2 {
-        return
-    }
+    if n < 2 { return }
     if cap < n / 2 {
         raw.Fail(2, "sort: scratch too short")
     }
@@ -220,9 +206,7 @@ DriftSort[T](s: mut []T, buf: *T, cap: int, eager: bool, const less: fn(&T, &T):
         }
         stack[top] = prev * 128 + depth
         top += 1
-        if scan >= n {
-            break
-        }
+        if scan >= n { break }
         scan += DriftRunLen(next)
         prev = next
     }
@@ -264,9 +248,7 @@ DriftCreateRun[T](
             for k < len && !less(&s[at + k], &s[at + k - 1]) {
                 k += 1
             }
-            if k >= good {
-                return DriftRun(k, true)
-            }
+            if k >= good { return DriftRun(k, true) }
         }
     }
     if eager {
@@ -529,9 +511,7 @@ DriftBidi[T](src: *T, n: int, dst: *T, const less: fn(&T, &T): bool): bool {
         l = l +% g
         r = r +% (1 -% g)
     }
-    if l != lb +% 1 || r != rb +% 1 {
-        return false
-    }
+    if l != lb +% 1 || r != rb +% 1 { return false }
     for d in 0..n {
         SlotCopy(SlotAt(dst, d), SlotAt(src, SlotRead(at, d)), 1)
     }
@@ -623,9 +603,7 @@ DriftPartition[T](
     var tslot := -1
     DriftSpan(p, a, k1, pv, left, buf, mut nl, mut r, less)
     for k in [k1, k2] {
-        if k == b {
-            break
-        }
+        if k == b { break }
         if k == pivot {
             r -= 1
             pslot = if left { nl } else { r + nl }
@@ -768,9 +746,7 @@ DriftCopyRev[T](dst: *T, src: *T, n: int) {
 DriftMerge[T](s: mut []T, a: int, m: int, b: int, buf: *T, cap: int, const less: fn(&T, &T): bool) {
     ll := m - a
     rl := b - m
-    if ll <= 0 || rl <= 0 {
-        return
-    }
+    if ll <= 0 || rl <= 0 { return }
     short := if ll < rl { ll } else { rl }
     if a < 0 || b > s.Len() || short > cap {
         raw.Fail(2, "sort: merge range out of bounds")
@@ -806,9 +782,7 @@ DriftMerge[T](s: mut []T, a: int, m: int, b: int, buf: *T, cap: int, const less:
             SlotCopy(SlotAt(p, d), src, 1)
             l -= if x { 1 } else { 0 }
             r -= if x { 0 } else { 1 }
-            if l == a || r == 0 {
-                break
-            }
+            if l == a || r == 0 { break }
         }
         DriftMove(SlotAt(p, l), buf, r) // the last r holes, s[l..l + r]
     }

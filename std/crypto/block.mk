@@ -36,9 +36,7 @@ export struct Aes {
 /// with BadLength for any other key length. Temporary stack copies of key
 /// material are not wiped. O(1); allocates nothing.
 export Aes.New(key: []u8): BadLength!Aes {
-    if key.Len() != 16 && key.Len() != 32 {
-        fail BadLength
-    }
+    if key.Len() != 16 && key.Len() != 32 { fail BadLength }
     var rk: [240]u8 = [0; 240]
     var sk: [240]u8 = [0; 240]
     nr := AesSchedule(key, mut rk, mut sk)
@@ -50,9 +48,7 @@ export Aes.New(key: []u8): BadLength!Aes {
 /// the key and the block. Temporary stack copies of key material are not
 /// wiped. O(1); allocates nothing.
 export Aes.Encrypt(&self, block: &[16]u8): BadKey![16]u8 {
-    if self.nr == 0 {
-        fail BadKey
-    }
+    if self.nr == 0 { fail BadKey }
     return AesBlock(&self.rk, &self.sk, self.nr, block)
 }
 

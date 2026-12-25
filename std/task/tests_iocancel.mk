@@ -89,9 +89,7 @@ XwChild(io: Io): never {
     var n: u64 = 0
     for {
         r := sys.ReadSync(sys.StdHandle(0), mut buf, -1)
-        if r.err != core.SysErr.None || r.value <= 0 {
-            break
-        }
+        if r.err != core.SysErr.None || r.value <= 0 { break }
         n += Trunc[u64](r.value)
         _ = NativeSleep(io, 200_000)
     }
@@ -261,9 +259,7 @@ XrRounds(io: Io, rnd: []u8, base: int, rounds: int): int {
 test "RT-Os-Resolve-Cancel a lookup the system would hold for seconds ends at its cancel" (sys: &System) {
     // Linux answers an .invalid name with no query (RFC 6761), and its
     // nameserver exchange has the Dns-Cancel block.
-    if !PWin() {
-        return
-    }
+    if !PWin() { return }
     var rnd: [24]u8 = [0; 24]
     _ = NativeRandom(sys.io, mut rnd)
     one := raw.Atomic[u32].New(0)

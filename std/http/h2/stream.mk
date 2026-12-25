@@ -57,22 +57,16 @@ ResetSet.New(): ResetSet {
 }
 
 ResetSet.Has(&self, id: u32): bool {
-    if id == 0 {
-        return false
-    }
+    if id == 0 { return false }
     for i in 0..self.len {
         idx := (self.head + i) % 256
-        if self.ids[idx] == id {
-            return true
-        }
+        if self.ids[idx] == id { return true }
     }
     return false
 }
 
 ResetSet.Add(mut self, id: u32) {
-    if id == 0 || self.Has(id) {
-        return
-    }
+    if id == 0 || self.Has(id) { return }
     if self.len < 256 {
         slot := (self.head + self.len) % 256
         self.ids[slot] = id
@@ -100,9 +94,7 @@ LateCredit.New(): LateCredit {
 // Record keeps gate's uncredited octets for the released stream id,
 // dropping the oldest entry when full.
 LateCredit.Record(mut self, id: u32, gate: &UpdateGate) {
-    if id == 0 || gate.unacked == 0 {
-        return
-    }
+    if id == 0 || gate.unacked == 0 { return }
     if self.len < 256 {
         slot := (self.head + self.len) % 256
         self.ids[slot] = id
@@ -119,9 +111,7 @@ LateCredit.Record(mut self, id: u32, gate: &UpdateGate) {
 // stream id as UpdateGate.Charge does: true when it is to be charged, which
 // is always for a stream not recorded.
 LateCredit.Charge(mut self, id: u32, increment: int): bool {
-    if id == 0 {
-        return true
-    }
+    if id == 0 { return true }
     for i in 0..self.len {
         idx := (self.head + i) % 256
         if self.ids[idx] == id {
@@ -363,17 +353,13 @@ StreamTable.MapInsert(mut self, a: &Alloc into self, id: u32, idx: int): OutOfMe
 }
 
 StreamTable.MapRemove(mut self, id: u32) {
-    if self.map.Len() == 0 {
-        return
-    }
+    if self.map.Len() == 0 { return }
     mask := self.map.Len() - 1
     items := self.map.ItemsMut()
     var pos := HashId(id, mask)
     for {
         cur := items[pos].id
-        if cur == IdEmpty {
-            return
-        }
+        if cur == IdEmpty { return }
         if cur == id {
             // Backshift probe chains through the hole without retaining tombstones.
             var hole := pos
@@ -395,29 +381,21 @@ StreamTable.MapRemove(mut self, id: u32) {
 }
 
 StreamTable.Find(&self, id: u32): int {
-    if id == IdEmpty || self.map.Len() == 0 {
-        return -1
-    }
+    if id == IdEmpty || self.map.Len() == 0 { return -1 }
     mask := self.map.Len() - 1
     items := self.map.Items()
     var pos := HashId(id, mask)
     for {
         e := items[pos]
-        if e.id == IdEmpty {
-            return -1
-        }
-        if e.id == id {
-            return e.idx
-        }
+        if e.id == IdEmpty { return -1 }
+        if e.id == id { return e.idx }
         pos = (pos + 1) & mask
     }
 }
 
 StreamTable.Grow(mut self, a: &Alloc into self): OutOfMemory!bool {
     cur := self.slots.Len()
-    if cur >= self.cap_limit {
-        return false
-    }
+    if cur >= self.cap_limit { return false }
     var next := cur * 2
     if next > self.cap_limit {
         next = self.cap_limit
@@ -441,14 +419,10 @@ StreamTable.AllocSlot(
     recv_init: int,
     credit_win: int,
 ): OutOfMemory!?int {
-    if self.active >= self.cap_limit {
-        return none
-    }
+    if self.active >= self.cap_limit { return none }
     if self.free_head < 0 {
         grew := try self.Grow(a)
-        if !grew {
-            return none
-        }
+        if !grew { return none }
     }
     idx := self.free_head
     try self.MapInsert(a, id, idx)
@@ -527,9 +501,7 @@ StreamTable.EndRemote(mut self, idx: int) {
 
 StreamTable.AppendClientData(mut self, heap: &Heap, idx: int, data: []u8): OutOfMemory!void {
     a := heap.Alloc()
-    if data.Len() == 0 {
-        return
-    }
+    if data.Len() == 0 { return }
     var off := 0
     pool := mut self.free_pages
     queue := mut self.slots.ItemsMut()[idx].cli_pages
@@ -596,9 +568,7 @@ StreamTable.ReadClientData(mut self, a: &Alloc, idx: int, dst: mut []u8): int {
 StreamTable.ReleaseSlot(mut self, idx: int, a: &Alloc) {
     pool := mut self.free_pages
     s := mut self.slots.ItemsMut()[idx]
-    if s.state == StIdle {
-        return
-    }
+    if s.state == StIdle { return }
     old_id := s.id
     self.late.Record(old_id, &s.send_gate)
     for s.cli_pages.pages.Len() > 0 {

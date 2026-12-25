@@ -120,12 +120,8 @@ Drbg.Next(mut self, out: mut []u8) {
 
 // NonceHash is the HMAC hash of RFC 6979 for a digest of this length.
 NonceHash(n: int): HashKind {
-    if n == 48 {
-        return HashKind.Sha384
-    }
-    if n == 64 {
-        return HashKind.Sha512
-    }
+    if n == 48 { return HashKind.Sha384 }
+    if n == 64 { return HashKind.Sha512 }
     return HashKind.Sha256
 }
 
@@ -171,18 +167,14 @@ SigEncode(format: SigFormat, r: []u8, s: []u8, out: mut []u8): Error!int {
     return match format {
         .Fixed {
             n := r.Len() + s.Len()
-            if out.Len() < n {
-                fail BadLength
-            }
+            if out.Len() < n { fail BadLength }
             (mut out[0..r.Len()]).CopyFrom(r)
             (mut out[r.Len()..n]).CopyFrom(s)
             n
         }
         .Der {
             body := 4 + DerIntLen(r) + DerIntLen(s)
-            if out.Len() < body + 2 {
-                fail BadLength
-            }
+            if out.Len() < body + 2 { fail BadLength }
             out[0] = 0x30
             out[1] = Trunc[u8](body)
             at := PutDerInt(r, mut out[..], 2)
@@ -196,16 +188,12 @@ SigEncode(format: SigFormat, r: []u8, s: []u8, out: mut []u8): Error!int {
 // that fits out.
 SigInt(v: &encoding.DerValue, out: mut []u8): bool {
     b := v.Integer() else return false
-    if b[0] >= 0x80 {
-        return false
-    }
+    if b[0] >= 0x80 { return false }
     var m := b
     if b.Len() > 1 && b[0] == 0 {
         m = b[1..b.Len()]
     }
-    if m.Len() > out.Len() {
-        return false
-    }
+    if m.Len() > out.Len() { return false }
     for i in 0..out.Len() {
         out[i] = 0
     }
@@ -220,9 +208,7 @@ SigInt(v: &encoding.DerValue, out: mut []u8): bool {
 SigDecode(format: SigFormat, sig: []u8, r: mut []u8, s: mut []u8): bool {
     match format {
         .Fixed {
-            if sig.Len() != r.Len() + s.Len() {
-                return false
-            }
+            if sig.Len() != r.Len() + s.Len() { return false }
             (mut r[..]).CopyFrom(sig[0..r.Len()])
             (mut s[..]).CopyFrom(sig[r.Len()..sig.Len()])
             return true
@@ -238,9 +224,7 @@ SigDecode(format: SigFormat, sig: []u8, r: mut []u8, s: mut []u8): bool {
             second := it.Next() else return false
             sv := second else return false
             third := it.Next() else return false
-            if third.IsSome() {
-                return false
-            }
+            if third.IsSome() { return false }
             return SigInt(&rv, mut r[..]) && SigInt(&sv, mut s[..])
         }
     }
@@ -266,13 +250,9 @@ export EcdsaSign(secret: &EcSecret, digest: []u8, format: SigFormat, out: mut []
             fail BadKey
         }
     }
-    if digest.Len() == 0 {
-        fail BadLength
-    }
+    if digest.Len() == 0 { fail BadLength }
     d := P256nDecode(&secret.d) else fail BadKey
-    if P256nIsZero(&d) == 1 {
-        fail BadKey
-    }
+    if P256nIsZero(&d) == 1 { fail BadKey }
     e := P256nDigest(digest)
     var m: [32]u8 = [0; 32]
     P256nEncode(&e, mut m)
@@ -283,9 +263,7 @@ export EcdsaSign(secret: &EcSecret, digest: []u8, format: SigFormat, out: mut []
     for true {
         g.Next(mut kb)
         k := P256nDecode(&kb) else continue
-        if P256nIsZero(&k) == 1 {
-            continue
-        }
+        if P256nIsZero(&k) == 1 { continue }
         rp := P256PtBaseMul(&kb)
         var x: [32]u8 = [0; 32]
         _ = P256PtXBytes(&rp, mut x)
@@ -294,9 +272,7 @@ export EcdsaSign(secret: &EcSecret, digest: []u8, format: SigFormat, out: mut []
         var t := P256nMul(&r, &d)
         t = P256nAdd(&t, &e)
         s = P256nMul(&ki, &t)
-        if P256nIsZero(&r) == 0 && P256nIsZero(&s) == 0 {
-            break
-        }
+        if P256nIsZero(&r) == 0 && P256nIsZero(&s) == 0 { break }
     }
     Wipe(mut kb)
     Wipe(mut g.k)

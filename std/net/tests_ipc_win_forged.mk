@@ -91,22 +91,16 @@ ForgedRecv(sy: &System, tag: str, fail_at: int): int {
         }
     }
     Assert(forge_err == 0)
-    if !HandleLive(victim) {
-        return 3
-    }
+    if !HandleLive(victim) { return 3 }
     return verdict
 }
 
 test "WinPipe.RecvHandles refuses a forged pushed handle naming a live local handle" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     Assert(ForgedRecv(sy, "forged-push", -1) == 0)
 }
 
 test "WinPipe.RecvHandles never closes a forged handle when the list cannot grow" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     Assert(ForgedRecv(sy, "forged-oom", 0) == 0)
 }

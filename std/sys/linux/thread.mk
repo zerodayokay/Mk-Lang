@@ -75,9 +75,7 @@ const StackTableBytes: int = 16384
 /// or an ending thread); the first call also maps the stack table
 /// (StackSlots entries), kept until exit.
 export ThreadStart(entry: fn(*u8), arg: *u8, stack: int): OsResult {
-    if stack <= 0 || stack > MaxThreadStack {
-        return Fail(22)
-    }
+    if stack <= 0 || stack > MaxThreadStack { return Fail(22) }
     DeadSweep()
     if LibcBuild() {
         // System-libc mode: glibc's pthread_create on a mapping
@@ -89,9 +87,7 @@ export ThreadStart(entry: fn(*u8), arg: *u8, stack: int): OsResult {
     ps := PageSize()
     total := ThreadMapBytes(stack, ps)
     base := Reserve(total, ps)
-    if raw.IsNull(base) {
-        return FailWith(MapError(12))
-    }
+    if raw.IsNull(base) { return FailWith(MapError(12)) }
     unsafe "the mapping is this thread's stack for its whole life" {
         if !Commit(raw.Offset(base, ps), total - ps) {
             Release(base, total)
@@ -170,9 +166,7 @@ DeadPut(rec: uint) {
     unsafe "DeadWord's words" {
         for i in 0..DeadSlots {
             // Edge: seq_cst; the Cas from 0 hands the record to the sweeps.
-            if (*DeadWord(i)).Load() == 0 && (*DeadWord(i)).Cas(0, u64(rec)) {
-                return
-            }
+            if (*DeadWord(i)).Load() == 0 && (*DeadWord(i)).Cas(0, u64(rec)) { return }
         }
     }
 }
@@ -201,16 +195,12 @@ DeadSweep() {
 // has cleared ctid (the thread runs no more on the stack), unmapped from its
 // guard page; in system-libc mode PthreadReap.
 DeadReap(v: uint): bool {
-    if LibcBuild() {
-        return PthreadReap(v)
-    }
+    if LibcBuild() { return PthreadReap(v) }
     unsafe "v is a listed ThreadRec, at the top of a mapping only this sweep unmaps" {
         rec := raw.FromAddr[ThreadRec](v)
         // Edge: the kernel's clear of ctid at the thread's exit comes after
         // the thread's last write, as in ThreadJoin.
-        if (*raw.PtrCast[u32, raw.Atomic[u32]](raw.Of(&(*rec).ctid))).Load() != 0 {
-            return false
-        }
+        if (*raw.PtrCast[u32, raw.Atomic[u32]](raw.Of(&(*rec).ctid))).Load() != 0 { return false }
         lo := (*rec).lo - Trunc[uint](PageSize())
         hi := (*rec).hi
         Release(raw.FromAddr[u8](lo), Trunc[int](hi - lo))
@@ -229,9 +219,7 @@ StackTable(): *u8 {
     var v := Stacks.page.Load()
     if v == 0 {
         p := Reserve(StackTableBytes, PageSize())
-        if raw.IsNull(p) {
-            return p
-        }
+        if raw.IsNull(p) { return p }
         if !Commit(p, StackTableBytes) {
             Release(p, StackTableBytes)
             return raw.Null[u8]()
@@ -264,9 +252,7 @@ StackTid(t: *u8, i: int): *raw.Atomic[u32] {
 // no edge.
 StackClaim(lo: uint, hi: uint): int {
     pg := Stacks.page.Load()
-    if pg == 0 {
-        return -1
-    }
+    if pg == 0 { return -1 }
     unsafe "the stack table page, published before any other thread starts, lives until exit" {
         t := raw.FromAddr[u8](Trunc[uint](pg))
         tid := Trunc[u32](ThreadId())
@@ -286,9 +272,7 @@ RaiseStackHigh(n: u64) {
     // Edge: monotonic high-water mark published after StackPublish; SlowThreadId acquires it.
     for {
         cur := Stacks.high.Load()
-        if cur >= n || Stacks.high.Cas(cur, n) {
-            return
-        }
+        if cur >= n || Stacks.high.Cas(cur, n) { return }
     }
 }
 
@@ -296,9 +280,7 @@ RaiseStackHigh(n: u64) {
 // claimant's Cas that takes it: sequentially consistent; that claimant
 // writes lo and hi only after its Cas).
 StackFree(e: int) {
-    if e < 0 {
-        return
-    }
+    if e < 0 { return }
     unsafe "the stack table page, published before any other thread starts, lives until exit" {
         // Edge: the Cas that published the page, before any other thread
         // started.
@@ -322,9 +304,7 @@ export ThreadInit(): bool {
 // when it could not be mapped or installed (then it is unmapped).
 AltStackInit(): uint {
     p := Reserve(AltStackBytes, PageSize())
-    if raw.IsNull(p) {
-        return 0
-    }
+    if raw.IsNull(p) { return 0 }
     var ss: [3]u64 = [0; 3]
     ss[0] = u64(raw.Addr(p))
     ss[2] = u64(AltStackBytes)
@@ -348,15 +328,11 @@ const SsDisable: u64 = 2
 // this only off that stack (sigaltstack refuses while on it, and the
 // stack then stays mapped).
 AltStackFree(alt: uint) {
-    if alt == 0 {
-        return
-    }
+    if alt == 0 { return }
     var ss: [3]u64 = [0; 3]
     ss[1] = SsDisable
     unsafe "system call; ss is a stack_t" {
-        if IsErr(Syscall(Nrs().sigaltstack, raw.Addr(raw.Data(&ss)), 0, 0, 0, 0, 0)) {
-            return
-        }
+        if IsErr(Syscall(Nrs().sigaltstack, raw.Addr(raw.Data(&ss)), 0, 0, 0, 0, 0)) { return }
         Release(raw.FromAddr[u8](alt), AltStackBytes)
     }
 }
@@ -384,20 +360,14 @@ export StackWords(): [4]u64 {
 ThreadMade(): bool {
     tid := Trunc[u32](ThreadId())
     // Edge: stored at rt.Init on this thread when it is the main one.
-    if tid == Faults.main_tid.Load() {
-        return true
-    }
+    if tid == Faults.main_tid.Load() { return true }
     // Edge: as ThreadStackBounds' Load.
     pg := Stacks.page.Load()
-    if pg == 0 {
-        return false
-    }
+    if pg == 0 { return false }
     unsafe "the published table; a matching owner word is this thread's own write" {
         t := raw.FromAddr[u8](Trunc[uint](pg))
         for i in 0..StackSlots {
-            if (*StackTid(t, i)).Load() == tid {
-                return true
-            }
+            if (*StackTid(t, i)).Load() == tid { return true }
         }
     }
     return false
@@ -412,9 +382,7 @@ export ThreadStackBounds(): (lo: uint, hi: uint) {
     // Edge: as StackTable's Load: the publishing Cas came after the page was
     // filled.
     pg := Stacks.page.Load()
-    if pg == 0 {
-        return (lo: 0, hi: 0)
-    }
+    if pg == 0 { return (lo: 0, hi: 0) }
     unsafe "the published table; entry i's lo and hi are this thread's own writes" {
         t := raw.FromAddr[u8](Trunc[uint](pg))
         tid := Trunc[u32](ThreadId())

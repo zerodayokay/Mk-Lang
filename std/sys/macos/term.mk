@@ -50,9 +50,7 @@ TermSet(h: uint, t: &[9]u64): bool {
                 return true
             }
         }
-        if Errno() != TermEintr {
-            return false
-        }
+        if Errno() != TermEintr { return false }
     }
 }
 
@@ -110,13 +108,9 @@ export TermRawAgain(kind: u32, h: uint) {
         _ = WriteSync(h, TermRawTestMark.AsBytes(), -1)
         return
     }
-    if kind != TermKindTermios || !TermForeground(h) {
-        return
-    }
+    if kind != TermKindTermios || !TermForeground(h) { return }
     var t: [9]u64 = [0; 9]
-    if !TermGet(h, mut t) {
-        return
-    }
+    if !TermGet(h, mut t) { return }
     if TermMakeRaw(mut t) {
         _ = TermSet(h, &t)
     }

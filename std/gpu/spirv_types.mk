@@ -209,9 +209,7 @@ SpvReadStringEnd(b: []u8, word_idx: int, end_word: int): int {
         b1 := (w >> 8) & 0xFF
         b2 := (w >> 16) & 0xFF
         b3 := (w >> 24) & 0xFF
-        if b0 == 0 || b1 == 0 || b2 == 0 || b3 == 0 {
-            return wi + 1
-        }
+        if b0 == 0 || b1 == 0 || b2 == 0 || b3 == 0 { return wi + 1 }
         wi += 1
     }
     return -1
@@ -221,14 +219,10 @@ SpvStringEq(b: []u8, word_idx: int, end_word: int, target: str): bool {
     tb := target.AsBytes()
     tlen := tb.Len()
     max_bytes := (end_word - word_idx) * 4
-    if tlen >= max_bytes {
-        return false
-    }
+    if tlen >= max_bytes { return false }
     base := word_idx * 4
     for i in 0..tlen {
-        if b[base + i] != tb[i] {
-            return false
-        }
+        if b[base + i] != tb[i] { return false }
     }
     return b[base + tlen] == 0
 }
@@ -282,9 +276,7 @@ SpvHasResultId(op: u16): bool {
 SpvResultIdWord(op: u16): int {
     // OpString(7), OpExtInstImport(11), OpType*, OpDecorationGroup(73) have result ID at word 1.
     // OpConstant*(41..52), OpFunction(54), OpVariable(59), OpAccessChain(65..67) have result ID at word 2.
-    if SpvTypeIdWord(op) || op == 7 || op == 11 || op == 73 {
-        return 1
-    }
+    if SpvTypeIdWord(op) || op == 7 || op == 11 || op == 73 { return 1 }
     return 2
 }
 

@@ -79,33 +79,23 @@ HuffDecode(out: mut []u8, src: []u8): ?int {
     cap := out.Len()
     for c in src {
         hi := HuffDec[int((state << 4) | u32(c >> 4))]
-        if hi & HuffFail != 0 {
-            return none
-        }
+        if hi & HuffFail != 0 { return none }
         if hi & HuffEmit != 0 {
-            if o == cap {
-                return none
-            }
+            if o == cap { return none }
             out[o] = Trunc[u8](hi >> 8)
             o += 1
         }
         lo := HuffDec[int(((hi & 0xFF) << 4) | u32(c & 0x0F))]
-        if lo & HuffFail != 0 {
-            return none
-        }
+        if lo & HuffFail != 0 { return none }
         if lo & HuffEmit != 0 {
-            if o == cap {
-                return none
-            }
+            if o == cap { return none }
             out[o] = Trunc[u8](lo >> 8)
             o += 1
         }
         state = lo & 0xFF
         ok = lo & HuffAccept != 0
     }
-    if !ok {
-        return none
-    }
+    if !ok { return none }
     return some(o)
 }
 
@@ -119,15 +109,11 @@ HuffValid(src: []u8): ?int {
     for c in src {
         hi := HuffDec[int((state << 4) | u32(c >> 4))]
         lo := HuffDec[int(((hi & 0xFF) << 4) | u32(c & 0x0F))]
-        if (hi | lo) & HuffFail != 0 {
-            return none
-        }
+        if (hi | lo) & HuffFail != 0 { return none }
         o += int((hi >> 16) & 1) + int((lo >> 16) & 1)
         state = lo & 0xFF
         ok = lo & HuffAccept != 0
     }
-    if !ok {
-        return none
-    }
+    if !ok { return none }
     return some(o)
 }

@@ -31,9 +31,7 @@ TRbRange(p: int, i: int): (off: u64, len: int) {
     }
     if p == 1 {
         // Contained in the first range.
-        if i == 0 {
-            return (off: 1, len: 1000)
-        }
+        if i == 0 { return (off: 1, len: 1000) }
         return (off: Cast[u64](1 + (i * 37) % 900), len: 100)
     }
     if p == 2 {
@@ -48,16 +46,12 @@ TRbRange(p: int, i: int): (off: u64, len: int) {
     }
     if p == 4 {
         // Alternating overlapping ranges that extend a little each time.
-        if i % 2 == 0 {
-            return (off: 1, len: 1000)
-        }
+        if i % 2 == 0 { return (off: 1, len: 1000) }
         return (off: 500, len: 1000 + i % 100)
     }
     // Bridging: thirty disjoint ranges, then ranges joining neighbours.
     k := i % 30
-    if i < 30 {
-        return (off: Cast[u64](1 + 100 * k), len: 10)
-    }
+    if i < 30 { return (off: Cast[u64](1 + 100 * k), len: 10) }
     return (off: Cast[u64](1 + 100 * k), len: 110)
 }
 
@@ -85,13 +79,9 @@ TRbDrainStream(r: mut StreamRecv, at: u64): Error!int {
     var buf: [4096]u8 = [0; 4096]
     var total := 0
     for n := try r.Read(mut buf) {
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         for j in 0..n {
-            if buf[j] != TRbPat(at + Cast[u64](total + j)) {
-                return -1
-            }
+            if buf[j] != TRbPat(at + Cast[u64](total + j)) { return -1 }
         }
         total += n
     }
@@ -104,13 +94,9 @@ TRbDrainCrypto(cs: mut CryptoStreams, level: Space, at: u64): int {
     var total := 0
     for {
         n := cs.Read(level, mut buf)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         for j in 0..n {
-            if buf[j] != TRbPat(at + Cast[u64](total + j)) {
-                return -1
-            }
+            if buf[j] != TRbPat(at + Cast[u64](total + j)) { return -1 }
         }
         total += n
     }
@@ -193,10 +179,12 @@ test "a stream range the reassembly buffer already holds allocates nothing" (sys
     for i in 0..2000 {
         // Exact duplicates, prefixes, suffixes and interior slices of both ranges.
         k := Cast[u64](i % 400)
-        try TRbStream(mut r, a, mut cf, 1, 1000)
-        try TRbStream(mut r, a, mut cf, 1 + k, 600)
-        try TRbStream(mut r, a, mut cf, 2000 + k / 4, 400)
-        try TRbStream(mut r, a, mut cf, 2499, 1)
+        try {
+            TRbStream(mut r, a, mut cf, 1, 1000)
+            TRbStream(mut r, a, mut cf, 1 + k, 600)
+            TRbStream(mut r, a, mut cf, 2000 + k / 4, 400)
+            TRbStream(mut r, a, mut cf, 2499, 1)
+        }
     }
     Assert(f.Requests() == before)
 }
@@ -211,10 +199,12 @@ test "a CRYPTO range the reassembly buffer already holds allocates nothing" (sys
     before := f.Requests()
     for i in 0..2000 {
         k := Cast[u64](i % 400)
-        try TRbCrypto(mut cs, a, Space.Initial, 1, 1000)
-        try TRbCrypto(mut cs, a, Space.Initial, 1 + k, 600)
-        try TRbCrypto(mut cs, a, Space.Initial, 2000 + k / 4, 400)
-        try TRbCrypto(mut cs, a, Space.Initial, 2499, 1)
+        try {
+            TRbCrypto(mut cs, a, Space.Initial, 1, 1000)
+            TRbCrypto(mut cs, a, Space.Initial, 1 + k, 600)
+            TRbCrypto(mut cs, a, Space.Initial, 2000 + k / 4, 400)
+            TRbCrypto(mut cs, a, Space.Initial, 2499, 1)
+        }
     }
     Assert(f.Requests() == before)
 }
@@ -260,12 +250,8 @@ TRbScenario(s: int): (off: u64, len: int) {
         // Disjoint ranges, then ranges merging and bridging them.
         return TRbRange(5, s * 3)
     }
-    if s < 40 {
-        return TRbRange(5, 30 + (s - 12))
-    }
-    if s < 60 {
-        return TRbRange(2, (s - 40) * 50)
-    }
+    if s < 40 { return TRbRange(5, 30 + (s - 12)) }
+    if s < 60 { return TRbRange(2, (s - 40) * 50) }
     if s == 60 {
         // Fills the gap at 0, draining everything into the in-order ring.
         return (off: 0, len: 1)
@@ -396,9 +382,7 @@ test "an in-order frame resent after an allocation failure delivers the out-of-o
         for {
             res := TRbResumeRun(sys.heap.Alloc(), kind, at)
             Assert(res.got == -1 || res.got == 6100)
-            if res.failed == 0 {
-                break
-            }
+            if res.failed == 0 { break }
             at += 1
         }
         Assert(at > 1)
@@ -474,9 +458,7 @@ test "a ring growth that cannot allocate leaves the buffered bytes intact" (sys:
                 if res.big_failed {
                     big_fails += 1
                 }
-                if res.failed == 0 {
-                    break
-                }
+                if res.failed == 0 { break }
                 at += 1
             }
             Assert(at > 2)
@@ -495,9 +477,7 @@ test "every allocation failure in stream reassembly is a clean OutOfMemory, free
         lim := mem.Limit.New(sys.heap.Alloc(), 1 << 20)
         failed := TRbStreamOomRun(lim.Alloc(), at)
         Assert(lim.Bytes() == 0)
-        if failed == 0 {
-            break
-        }
+        if failed == 0 { break }
         at += 1
     }
     Assert(at > 3)
@@ -509,9 +489,7 @@ test "every allocation failure in CRYPTO reassembly is a clean OutOfMemory, free
         lim := mem.Limit.New(sys.heap.Alloc(), 1 << 20)
         failed := TRbCryptoOomRun(lim.Alloc(), at)
         Assert(lim.Bytes() == 0)
-        if failed == 0 {
-            break
-        }
+        if failed == 0 { break }
         at += 1
     }
     Assert(at > 3)

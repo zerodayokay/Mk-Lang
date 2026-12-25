@@ -28,9 +28,7 @@ CpPow2(n: int): int {
 // CpFit is the capacity ShrinkToFit gives n values: 0 when empty, else
 // CpPow2(n).
 CpFit(n: int): int {
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     return CpPow2(n)
 }
 
@@ -308,9 +306,11 @@ test "Deque.Reserve and WithCapacity out of memory leave the deque as it was" (s
     var ar := try Arena.NewIn(f.Alloc())
     defer ar.Free()
     var d := try Deque[int].WithCapacity(&ar, 4)
-    try d.PushFront(-1)
-    try d.Push(0)
-    try d.Push(1)
+    try {
+        d.PushFront(-1)
+        d.Push(0)
+        d.Push(1)
+    }
     var failed := false
     d.Reserve(1 << 20) else {
         failed = true

@@ -20,9 +20,7 @@ IoFmtLo(b: mut [32]u8, port: int): str from b {
         d[n] = Trunc[u8](48 + x % 10)
         n += 1
         x /= 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..n {
         b[pre.Len() + i] = d[n - 1 - i]
@@ -46,9 +44,7 @@ NetWorkload(io: Io): net.Error!i64 {
     var buf: [16]u8 = [0; 16]
     for {
         n := try s.Read(io, mut buf)
-        if n == 0 {
-            break
-        }
+        if n == 0 { break }
         for i in 0..n {
             acc += i64(buf[i])
         }
@@ -287,9 +283,7 @@ test "SIM-NetFaults stream_buffer backpressure blocks writer until reader drains
         var total := 0
         for total < 256 {
             n := try srv.Read(io, mut rbuf)
-            if n == 0 {
-                break
-            }
+            if n == 0 { break }
             for i in 0..n {
                 Assert(rbuf[i] == Trunc[u8](total + i))
             }

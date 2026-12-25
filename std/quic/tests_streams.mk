@@ -12,13 +12,9 @@ T3DummyFrame(): SentFrame {
 }
 
 T3Eq(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -257,10 +253,12 @@ test "RFC 9000 3.3, 3.5, 4.4, 13.3: RESET_STREAM, STOP_SENDING, terminal silence
 
     // Late frames after stream closed and freed are ignored and do not reopen it.
     cli.Release(h, id)
-    try cli.OnStream(h, id, 0, "late".AsBytes(), false)
-    try cli.OnReset(h, id, 1, 5)
-    try cli.OnMaxStreamData(h, id, 999_999)
-    try cli.OnStop(h, id, 1)
+    try {
+        cli.OnStream(h, id, 0, "late".AsBytes(), false)
+        cli.OnReset(h, id, 1, 5)
+        cli.OnMaxStreamData(h, id, 999_999)
+        cli.OnStop(h, id, 1)
+    }
     Assert(cli.Accept(false).IsNone())
 }
 

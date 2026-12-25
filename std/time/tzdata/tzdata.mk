@@ -49,13 +49,9 @@ Find(name: str): ?[]u8 {
 Compare(x: []u8, y: []u8): int {
     n := if x.Len() < y.Len() { x.Len() } else { y.Len() }
     for i in 0..n {
-        if x[i] != y[i] {
-            return if x[i] < y[i] { -1 } else { 1 }
-        }
+        if x[i] != y[i] { return if x[i] < y[i] { -1 } else { 1 } }
     }
-    if x.Len() == y.Len() {
-        return 0
-    }
+    if x.Len() == y.Len() { return 0 }
     return if x.Len() < y.Len() { -1 } else { 1 }
 }
 
@@ -68,13 +64,9 @@ CompareFold(x: []u8, y: []u8): int {
     for i in 0..n {
         lx := LowerByte(x[i])
         ly := LowerByte(y[i])
-        if lx != ly {
-            return if lx < ly { -1 } else { 1 }
-        }
+        if lx != ly { return if lx < ly { -1 } else { 1 } }
     }
-    if x.Len() == y.Len() {
-        return 0
-    }
+    if x.Len() == y.Len() { return 0 }
     return if x.Len() < y.Len() { -1 } else { 1 }
 }
 
@@ -105,9 +97,7 @@ BuildFoldOrder(): [598]u16 {
             cur := order[j]
             cs := if cur == 0 { 0 } else { int(NameEnd[int(cur) - 1]) }
             ce := int(NameEnd[int(cur)])
-            if CompareFold(t[cs..ce], t[ks..ke]) <= 0 {
-                break
-            }
+            if CompareFold(t[cs..ce], t[ks..ke]) <= 0 { break }
             order[j + 1] = cur
             j -= 1
         }

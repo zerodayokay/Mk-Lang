@@ -225,9 +225,7 @@ B64EncBase(dst: mut []u8, data: []u8, url: bool, i0: int, o0: int): (read: int, 
 /// Encodes whole SIMD blocks of data into dst using AVX-512BW, AVX2, or
 /// baseline 128-bit shuffles, returning (read, wrote).
 export Base64EncodeKernel(dst: mut []u8, data: []u8, url: bool): (read: int, wrote: int) {
-    if Target.os == Os.Freestanding {
-        return (read: 0, wrote: 0)
-    }
+    if Target.os == Os.Freestanding { return (read: 0, wrote: 0) }
     var i := 0
     var o := 0
     n := data.Len()
@@ -341,9 +339,7 @@ B64DecAvx512(dst: mut []u8, b: []u8, url: bool): (read: int, wrote: int) cpu "av
             v := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(sp, i)))
             hi := v >> 4
             bad := simd.Lookup16[64](v & nibble, lo_table) & simd.Lookup16[64](hi, hi_table)
-            if bad.ReduceOr() != 0 {
-                break
-            }
+            if bad.ReduceOr() != 0 { break }
             slot := hi +% (v == special).Select(adjust, zero)
             values := v +% simd.Lookup16[64](slot, roll)
             w := values.Reinterpret[u16, 32]()
@@ -392,9 +388,7 @@ B64DecAvx2(
             v := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, i)))
             hi := v >> 4
             bad := simd.Lookup16[32](v & nibble, lo_table) & simd.Lookup16[32](hi, hi_table)
-            if bad.ReduceOr() != 0 {
-                break
-            }
+            if bad.ReduceOr() != 0 { break }
             slot := hi +% (v == special).Select(adjust, zero)
             values := v +% simd.Lookup16[32](slot, roll)
             w := values.Reinterpret[u16, 16]()
@@ -435,9 +429,7 @@ B64DecBase(dst: mut []u8, b: []u8, url: bool, i0: int, o0: int): (read: int, wro
             v := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, i)))
             hi := v >> 4
             bad := simd.Lookup16[16](v & nibble, lo_table) & simd.Lookup16[16](hi, hi_table)
-            if bad.ReduceOr() != 0 {
-                break
-            }
+            if bad.ReduceOr() != 0 { break }
             slot := hi +% (v == special).Select(adjust, zero)
             values := v +% simd.Lookup16[16](slot, roll)
             w := values.Reinterpret[u16, 8]()
@@ -459,9 +451,7 @@ B64DecBase(dst: mut []u8, b: []u8, url: bool, i0: int, o0: int): (read: int, wro
 /// 128-bit shuffles, stopping before any invalid character so the scalar caller
 /// reports the exact first offending offset.
 export Base64DecodeKernel(dst: mut []u8, b: []u8, url: bool): (read: int, wrote: int) {
-    if Target.os == Os.Freestanding {
-        return (read: 0, wrote: 0)
-    }
+    if Target.os == Os.Freestanding { return (read: 0, wrote: 0) }
     var i := 0
     var o := 0
     n := b.Len()

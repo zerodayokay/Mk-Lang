@@ -171,9 +171,7 @@ export Records.Next(mut self): Error!?Record from self {
     }
     for {
         if self.pos == self.end {
-            if self.eof {
-                return try self.AtEnd()
-            }
+            if self.eof { return try self.AtEnd() }
             try self.Fill()
             continue
         }
@@ -218,17 +216,13 @@ export Records.Next(mut self): Error!?Record from self {
                 }
             }
             .Bare {
-                if try self.Bare() {
-                    return some(self.Done())
-                }
+                if try self.Bare() { return some(self.Done()) }
             }
             .Quoted {
                 try self.Quoted()
             }
             .Closed {
-                if r := try self.Closed() {
-                    return some(r)
-                }
+                if r := try self.Closed() { return some(r) }
             }
         }
     }
@@ -317,9 +311,7 @@ Records.Stop(mut self, from: int): ?int {
     // A single available byte has no mask to reuse on the next scan.
     if self.end - from == 1 {
         c := self.buf[from]
-        if c == self.delim || c == self.qb || c == 0x0A {
-            return some(from)
-        }
+        if c == self.delim || c == self.qb || c == 0x0A { return some(from) }
         return none
     }
     var at := from
@@ -328,12 +320,8 @@ Records.Stop(mut self, from: int): ?int {
     }
     for {
         m := self.mask & (~Cast[u64](0) << (at - self.mpos))
-        if m != 0 {
-            return some(self.mpos + raw.Ctz64(m))
-        }
-        if self.mlim >= self.end {
-            return none
-        }
+        if m != 0 { return some(self.mpos + raw.Ctz64(m)) }
+        if self.mlim >= self.end { return none }
         at = self.mlim
         self.Block(at)
     }
@@ -616,9 +604,7 @@ Records.Fail(mut self, kind: u8, line: i64, column: int): Error!void {
 
 // Repeat fails with the recorded error.
 Records.Repeat(&self): Error!void {
-    if self.bad == 1 {
-        fail Quote(line: self.bad_line, column: self.bad_column)
-    }
+    if self.bad == 1 { fail Quote(line: self.bad_line, column: self.bad_column) }
     fail TooLarge(line: self.bad_line)
 }
 
@@ -633,22 +619,16 @@ export Record.Len(&self): int {
 /// Next checked once; else O(field length) for the field's own check;
 /// allocates nothing.
 export Record.Field(&self, i: int): ?str from self {
-    if i < 0 || i >= self.n {
-        return none
-    }
+    if i < 0 || i >= self.n { return none }
     s := GetU32(self.index, 8 * i)
     e := GetU32(self.index, 8 * i + 4)
-    if s == e {
-        return some("")
-    }
+    if s == e { return some("") }
     if t := self.text {
         // In valid UTF-8 an offset is a scalar boundary exactly when its
         // byte is not a continuation byte (or it is the end), and a range
         // between two boundaries is UTF-8: the slice cannot panic, and a
         // field that starts or ends inside a scalar is not UTF-8 alone.
-        if Inside(self.data, s) || Inside(self.data, e) {
-            return none
-        }
+        if Inside(self.data, s) || Inside(self.data, e) { return none }
         return some(t[s..e])
     }
     v := str.From(self.data[s..e]) else return none

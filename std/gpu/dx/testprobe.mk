@@ -32,9 +32,7 @@ export ReadMxcsr(): u32 {
 /// version resource cannot be read. No errors. O(size of the version
 /// resource); allocates that resource and the string in a.
 export WarpDllVersion(a: &Arena, io: Io): str from a {
-    if Target.os != Os.Windows {
-        return ""
-    }
+    if Target.os != Os.Windows { return "" }
     lib := dl.Open(io, "version.dll", dl.Search.System) else return ""
     defer lib.Close(io)
     s_sz := lib.Symbol("GetFileVersionInfoSizeW") else return ""
@@ -54,13 +52,9 @@ export WarpDllVersion(a: &Arena, io: Io): str from a {
         fn_val := raw.FnFromAddr[fn(*u8, *u16, **u8, *u32): i32](raw.Addr(s_val))
         var handle: u32 = 0
         sz := fn_sz(raw.Data(&path_w), raw.OfMut(mut handle))
-        if sz == 0 {
-            return ""
-        }
+        if sz == 0 { return "" }
         var buf := a.Slice[u8](int(sz)) else return ""
-        if fn_get(raw.Data(&path_w), 0, sz, raw.DataMut(buf)) == 0 {
-            return ""
-        }
+        if fn_get(raw.Data(&path_w), 0, sz, raw.DataMut(buf)) == 0 { return "" }
         var info_p: *u8 = raw.Null[u8]()
         var info_len: u32 = 0
         if fn_val(
@@ -72,9 +66,7 @@ export WarpDllVersion(a: &Arena, io: Io): str from a {
             return ""
         }
         sig := raw.Read(raw.PtrCast[u8, u32](info_p))
-        if sig != 0xFEEF04BD {
-            return ""
-        }
+        if sig != 0xFEEF04BD { return "" }
         ms := raw.Read(raw.PtrCast[u8, u32](raw.Offset(info_p, 8)))
         ls := raw.Read(raw.PtrCast[u8, u32](raw.Offset(info_p, 12)))
         return a.Fmt(

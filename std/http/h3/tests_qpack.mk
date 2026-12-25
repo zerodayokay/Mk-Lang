@@ -413,9 +413,7 @@ test "Concurrent Session.Serve and bounded 64-byte PipeMux bulk streaming" (sys:
             var off := 0
             for {
                 n := try sex.Read(sys.io, mut got[off..])
-                if n == 0 {
-                    break
-                }
+                if n == 0 { break }
                 off += n
             }
             Assert(off == 4096)
@@ -433,9 +431,7 @@ test "Concurrent Session.Serve and bounded 64-byte PipeMux bulk streaming" (sys:
                 var boff := 0
                 for {
                     n := try cex.Read(sys.io, mut back[boff..])
-                    if n == 0 {
-                        break
-                    }
+                    if n == 0 { break }
                     boff += n
                 }
                 Assert(boff == 4096)

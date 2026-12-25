@@ -18,9 +18,7 @@ FmaInput(i: int): f64 {
         0xfff0000000000000, 0x7ff8000000000000, 0x0000000000000001, 0x7fefffffffffffff, 0x3cb0000000000000,
         0x3ff0000000000001, 0xbfefffffffffffff, 0x4340000000000000, 0x0010000000000000, 0x3fe0000000000000,
         0xc000000000000000]
-    if i < 16 {
-        return f64.FromBits(edges[i])
-    }
+    if i < 16 { return f64.FromBits(edges[i]) }
     var s: u64 = 0x9e3779b97f4a7c15
     for _ in 0..i {
         s = s *% 6364136223846793005 +% 1442695040888963407

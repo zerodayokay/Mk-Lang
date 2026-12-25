@@ -23,9 +23,7 @@ NAddr(b: mut [32]u8, port: i64): str from b {
         d[n] = Trunc[u8](48 + x % 10)
         n += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..n {
         b[pre.Len() + i] = d[n - 1 - i]
@@ -57,9 +55,7 @@ NSendAll(io: Io, s: uint, data: []u8): bool {
 // done counts the bytes echoed, and 1 << 40 is added on a clean end.
 NEcho(io: Io, l: uint, done: &raw.Atomic[u64]) {
     a := NativeAccept(io, l)
-    if a.err != core.SysErr.None {
-        return
-    }
+    if a.err != core.SysErr.None { return }
     s := Trunc[uint](a.value)
     var buf: [256]u8 = [0; 256]
     for {
@@ -68,9 +64,7 @@ NEcho(io: Io, l: uint, done: &raw.Atomic[u64]) {
             rt.Abandon(s)
             return
         }
-        if r.value == 0 {
-            break
-        }
+        if r.value == 0 { break }
         n := Trunc[int](r.value)
         if !NSendAll(io, s, buf[0..n]) {
             rt.Abandon(s)
@@ -87,9 +81,7 @@ NEcho(io: Io, l: uint, done: &raw.Atomic[u64]) {
 NRoundTrips(io: Io, port: i64, rounds: int, seed: u64): bool {
     var ab: [32]u8 = [0; 32]
     d := NativeDial(io, NAddr(mut ab, port))
-    if d.err != core.SysErr.None {
-        return false
-    }
+    if d.err != core.SysErr.None { return false }
     c := Trunc[uint](d.value)
     var out: [200]u8 = [0; 200]
     var back: [200]u8 = [0; 200]
@@ -343,9 +335,7 @@ test "RT-Net-Leaks failing and cancelled socket entries leave no OS handle behin
         NLeakRound(sys.io, k < 3)
     }
     before := NHandles()
-    if before < 0 {
-        return
-    }
+    if before < 0 { return }
     // 200 rounds without the refused dial (about 2 s each on Windows, which
     // retries the reset SYN). A leak on any path of a round shows as at
     // least 200. What may still appear is bounded: std.sys's lazily made
@@ -379,9 +369,7 @@ NNap(io: Io) {
 NStartCarriers(io: Io) {
     for _ in 0..50 {
         unsafe "the TaskState page Start mapped, which lives until exit" {
-            if (*TS()).ncarriers.Load() >= (*TS()).want.Load() {
-                return
-            }
+            if (*TS()).ncarriers.Load() >= (*TS()).want.Load() { return }
         }
         mask := raw.Atomic[u64].New(0)
         count := raw.Atomic[u32].New(0)
@@ -507,9 +495,7 @@ NNamed(b: mut [32]u8, host: str, port: i64): str from b {
         d[n] = Trunc[u8](48 + x % 10)
         n += 1
         x = x / 10
-        if x == 0 {
-            break
-        }
+        if x == 0 { break }
     }
     for i in 0..n {
         b[pre.Len() + i] = d[n - 1 - i]
@@ -546,9 +532,7 @@ test "RT-15-Resolve a dial by name goes through the resolver on Windows and Linu
 }
 
 test "RT-15-DialAll on Linux a dial by name tries each answer of the resolve entry in order: ::1 is refused, then 127.0.0.1 connects" (sys: &System) {
-    if PWin() {
-        return
-    }
+    if PWin() { return }
     name := "mkx-dial-hosts.txt"
     o := NativeOpen(sys.io, name, 1)
     Assert(o.err == core.SysErr.None)
@@ -586,13 +570,9 @@ NAddrOf(io: Io, h: uint, peer: bool): sys.SockAddr {
 
 // NSameAddr: a and b name the same family, port and address bytes.
 NSameAddr(a: sys.SockAddr, b: sys.SockAddr): bool {
-    if a.family != b.family || a.port != b.port {
-        return false
-    }
+    if a.family != b.family || a.port != b.port { return false }
     for i in 0..16 {
-        if a.addr[i] != b.addr[i] {
-            return false
-        }
+        if a.addr[i] != b.addr[i] { return false }
     }
     return true
 }

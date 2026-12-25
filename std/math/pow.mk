@@ -210,9 +210,7 @@ Parity(y: f64): int {
     if a >= 0x4340000000000000 {
         return 2 // |y| >= 2^53: every such f64 is an even integer
     }
-    if a < 0x3FF0000000000000 || Floor(y) != y {
-        return 0
-    }
+    if a < 0x3FF0000000000000 || Floor(y) != y { return 0 }
     return if Cast[i64](y) & 1 == 1 { 1 } else { 2 }
 }
 
@@ -238,12 +236,8 @@ export Pow(x: f64, y: f64): f64 {
     ay := by & AbsMask64
     xneg := bx & SignBit64 != 0
     yneg := by & SignBit64 != 0
-    if ay == 0 || bx == 0x3FF0000000000000 {
-        return 1.0
-    }
-    if ax > ExpMask64 || ay > ExpMask64 {
-        return Nan
-    }
+    if ay == 0 || bx == 0x3FF0000000000000 { return 1.0 }
+    if ax > ExpMask64 || ay > ExpMask64 { return Nan }
     yisint := if xneg { Parity(y) } else { 0 }
     // Special values of y.
     if ay == ExpMask64 {
@@ -255,15 +249,9 @@ export Pow(x: f64, y: f64): f64 {
         }
         return if yneg { Inf } else { 0.0 } // |x| < 1
     }
-    if ay == 0x3FF0000000000000 {
-        return if yneg { 1.0 / x } else { x }
-    }
-    if by == 0x4000000000000000 {
-        return x * x
-    }
-    if by == 0x3FE0000000000000 && !xneg {
-        return Sqrt(x)
-    }
+    if ay == 0x3FF0000000000000 { return if yneg { 1.0 / x } else { x } }
+    if by == 0x4000000000000000 { return x * x }
+    if by == 0x3FE0000000000000 && !xneg { return Sqrt(x) }
     // Special values of x: +-0, +-inf, +-1.
     if ax == 0 || ax == ExpMask64 || ax == 0x3FF0000000000000 {
         var z := f64.FromBits(ax)
@@ -288,9 +276,7 @@ export Pow(x: f64, y: f64): f64 {
     // where x^y rounds to 1. y is then not an odd integer, so neg is false.
     ty := ay >> 52
     if ty -% 0x3BE >= 0x43E - 0x3BE {
-        if ty < 0x3BE {
-            return if ax > 0x3FF0000000000000 { 1.0 + y } else { 1.0 - y }
-        }
+        if ty < 0x3BE { return if ax > 0x3FF0000000000000 { 1.0 + y } else { 1.0 - y } }
         return if (ax > 0x3FF0000000000000) == !yneg { Inf } else { 0.0 }
     }
     var ix := ax

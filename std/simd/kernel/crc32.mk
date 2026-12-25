@@ -225,13 +225,9 @@ Crc32Wide(c: u32, data: []u8, fold: mut [16]u8): int cpu "sse2, pclmul, aes, avx
 /// from 256 bytes on x86_64 with AVX-512 and VPCLMULQDQ; it allocates
 /// nothing.
 export Crc32Fold(c: u32, data: []u8, fold: mut [16]u8): int {
-    if Target.os == Os.Freestanding || data.Len() < 64 {
-        return 0
-    }
+    if Target.os == Os.Freestanding || data.Len() < 64 { return 0 }
     id := simd.Cpu()
-    if !id.Has("pclmul") || !id.Has("aes") {
-        return 0
-    }
+    if !id.Has("pclmul") || !id.Has("aes") { return 0 }
     var k := 0
     // The arch test leads so that a build for another architecture drops
     // the x86 asm of Crc32Wide at compile time.

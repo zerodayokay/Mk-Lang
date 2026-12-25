@@ -182,20 +182,12 @@ const LogOff: u64 = 0x3FE6000000000000
 /// TestSTDMATH_Edges, largest error 0.500 ulp. O(1); allocates nothing.
 export Log(x: f64): f64 {
     var ix := x.Bits()
-    if ix -% LogNearLo <= LogNearHi - LogNearLo {
-        return LogNear1(x)
-    }
+    if ix -% LogNearLo <= LogNearHi - LogNearLo { return LogNear1(x) }
     if ix -% 0x0010000000000000 >= 0x7FE0000000000000 {
         // x is a zero, subnormal, negative, an infinity or a NaN
-        if ix & AbsMask64 == 0 {
-            return -Inf
-        }
-        if ix == ExpMask64 {
-            return x
-        }
-        if ix & SignBit64 != 0 || ix > ExpMask64 {
-            return Nan
-        }
+        if ix & AbsMask64 == 0 { return -Inf }
+        if ix == ExpMask64 { return x }
+        if ix & SignBit64 != 0 || ix > ExpMask64 { return Nan }
         ix = (x * Two54).Bits() -% 0x0360000000000000 // subnormal: less 54 << 52
     }
     lt := &LogT

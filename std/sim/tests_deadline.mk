@@ -47,9 +47,7 @@ DlFireOnce(a: &Arena, seed: u64): u64 {
     }
     took := time.Now(io).Since(t0).Nanos()
     s.Free()
-    if !cut || !exp || took < 5_500_000 || took > 60_000_000 {
-        return 0
-    }
+    if !cut || !exp || took < 5_500_000 || took > 60_000_000 { return 0 }
     return (n.Load() << 32) ^ d.Load() ^ Cast[u64](took)
 }
 
@@ -112,9 +110,7 @@ DlRaceRun(a: &Arena, seed: u64, us: i64): int {
         e2 = sc.Expired()
     }
     s.Free()
-    if e1 != e2 {
-        return 0
-    }
+    if e1 != e2 { return 0 }
     return if e1 { 1 } else { 2 }
 }
 
@@ -240,9 +236,7 @@ DlRepeatBody(io: Io, c: &Chan[int], out: &raw.Atomic[u64]) {
         top.go DlSendLater(io, c, 5, 41)
         scope d := io.Scope() {
             d.CancelAfter(time.Millis(1))
-            if DlTryRecv(io, c).IsSome() {
-                if bad == 0 { bad = 250 }
-            }
+            if DlTryRecv(io, c).IsSome() && bad == 0 { bad = 250 }
             if !(d.Expired()) && bad == 0 { bad = 252 }
         }
         v := c.Recv(io) else {
@@ -276,9 +270,7 @@ DlRepeatBody(io: Io, c: &Chan[int], out: &raw.Atomic[u64]) {
         }
         scope d3 := io.Scope() {
             d3.CancelAfter(time.Millis(1))
-            if DlTryLock(io, &m) {
-                if bad == 0 { bad = 286 }
-            }
+            if DlTryLock(io, &m) && bad == 0 { bad = 286 }
             if !(d3.Expired()) && bad == 0 { bad = 288 }
         }
         if !(DlTryLock(io, &m)) && bad == 0 { bad = 290 }
@@ -360,9 +352,7 @@ DlReadSide(io: Io): bool {
     var got := 0
     for got < 2 {
         k := DlTryRead(io, &c, mut buf[got..])
-        if k <= 0 {
-            break
-        }
+        if k <= 0 { break }
         got += k
     }
     c.Close()
@@ -706,9 +696,7 @@ MnRun(sys: &System, seed: u64): i64 {
         var got := 0
         for got < 4 {
             k := srv.Read(io, mut b2[got..]) else { 0 }
-            if k == 0 {
-                break
-            }
+            if k == 0 { break }
             got += k
         }
         ok = ok && got == 4 && b2[0] == 108 && b2[3] == 101
@@ -935,9 +923,7 @@ SdAddr(b: mut [32]u8, port: i64): str {
         digits[k] = Trunc[u8](p % 10) + b'0'
         k += 1
         p = p / 10
-        if p == 0 {
-            break
-        }
+        if p == 0 { break }
     }
     for k > 0 {
         k -= 1

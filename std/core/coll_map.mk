@@ -71,9 +71,7 @@ export Map[K, V].NewKeyed(a: &Arena, key: HashKey): Map[K, V] {
 /// The value stored for k, or none. Expected O(1); allocates nothing.
 export Map[K, V].Get(&self, k: &K): ?&V {
     i := TableFind(&self.t, TableHash(&self.t, k), k)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     return some(SlotRef(ValueAt(self.t.slots, i), 0))
 }
 
@@ -81,9 +79,7 @@ export Map[K, V].Get(&self, k: &K): ?&V {
 /// nothing.
 export Map[K, V].GetMut(mut self, k: &K): ?mut V {
     i := TableFind(&self.t, TableHash(&self.t, k), k)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     return some(SlotMut(ValueAt(self.t.slots, i), 0))
 }
 
@@ -106,9 +102,7 @@ export Map[K, V].Set(mut self, k: K into self, v: V into self): OutOfMemory!void
         return
     }
     j := TablePlace(mut self.t, self.alloc, false, hash, r.free)
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(KeyAt(self.t.slots, j), 0, k)
     SlotWrite(ValueAt(self.t.slots, j), 0, v)
 }
@@ -130,9 +124,7 @@ export Map[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMemory!
         return some(Replace(SlotMut(ValueAt(self.t.slots, r.at), 0), v))
     }
     j := TablePlace(mut self.t, self.alloc, false, hash, r.free)
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(KeyAt(self.t.slots, j), 0, k)
     SlotWrite(ValueAt(self.t.slots, j), 0, v)
     return none
@@ -154,9 +146,7 @@ export Map[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!m
         return SlotMut(ValueAt(self.t.slots, r.at), 0)
     }
     j := TablePlace(mut self.t, self.alloc, false, hash, r.free)
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(KeyAt(self.t.slots, j), 0, k)
     SlotWrite(ValueAt(self.t.slots, j), 0, v)
     return SlotMut(ValueAt(self.t.slots, j), 0)
@@ -172,9 +162,7 @@ export Map[K, V].Has(&self, k: &K): bool {
 /// keeps the memory.
 export Map[K, V].Remove(mut self, k: &K): ?V {
     i := TableFind(&self.t, TableHash(&self.t, k), k)
-    if i < 0 {
-        return none
-    }
+    if i < 0 { return none }
     if raw.IsLinear[K]() {
         raw.Fail(8, "Map.Remove would drop a linear value")
     }
@@ -266,9 +254,7 @@ export Set[T].Add(mut self, x: T into self): OutOfMemory!bool {
         return false
     }
     j := TablePlace(mut self.t, self.alloc, false, hash, r.free)
-    if j < 0 {
-        fail OutOfMemory
-    }
+    if j < 0 { fail OutOfMemory }
     SlotWrite(KeyAt(self.t.slots, j), 0, x)
     return true
 }
@@ -283,9 +269,7 @@ export Set[T].Has(&self, x: &T): bool {
 /// keeps the memory.
 export Set[T].Remove(mut self, x: &T): bool {
     i := TableFind(&self.t, TableHash(&self.t, x), x)
-    if i < 0 {
-        return false
-    }
+    if i < 0 { return false }
     if raw.IsLinear[T]() {
         raw.Fail(8, "Set.Remove would drop a linear value")
     }

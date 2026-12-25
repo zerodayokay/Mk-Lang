@@ -280,9 +280,7 @@ PackEventKind(at_nanos: i64, k: EventKind): RawEvent {
 // UnpackImeStr reconstructs a validated UTF-8 str from r.p0 and r.u32_0.
 UnpackImeStr(p0: uint, len_u32: u32): str {
     n := int(len_u32)
-    if p0 == 0 || n <= 0 {
-        return ""
-    }
+    if p0 == 0 || n <= 0 { return "" }
     unsafe "p0 holds n UTF-8 bytes owned by the window or test caller" {
         return str.From(raw.Slice(raw.FromAddr[u8](p0), n)) else { "" }
     }
@@ -291,14 +289,18 @@ UnpackImeStr(p0: uint, len_u32: u32): str {
 // UnpackEventKind decodes r back into an EventKind.
 UnpackEventKind(r: RawEvent): EventKind {
     if r.tag == TagCloseRequested { return EventKind.CloseRequested }
-    if r.tag == TagResized { return EventKind.Resized(
-        width: int(Trunc[i64](r.p0)),
-        height: int(Trunc[i64](r.p1)),
-    ) }
-    if r.tag == TagMoved { return EventKind.Moved(
-        x: int(Trunc[i64](r.p0)),
-        y: int(Trunc[i64](r.p1)),
-    ) }
+    if r.tag == TagResized {
+        return EventKind.Resized(
+            width: int(Trunc[i64](r.p0)),
+            height: int(Trunc[i64](r.p1)),
+        )
+    }
+    if r.tag == TagMoved {
+        return EventKind.Moved(
+            x: int(Trunc[i64](r.p0)),
+            y: int(Trunc[i64](r.p1)),
+        )
+    }
     if r.tag == TagScaleChanged { return EventKind.ScaleChanged(scale: f32.FromBits(r.u32_0)) }
     if r.tag == TagMinimized { return EventKind.Minimized }
     if r.tag == TagRestored { return EventKind.Restored }
@@ -371,9 +373,7 @@ IsHighPriority(tag: u8): bool {
 // IsHighPriorityRaw reports whether ev may enter the upper 25% reserve
 // (touch Begin/End/Cancel are preserved like buttons; Move respects 75%).
 IsHighPriorityRaw(ev: RawEvent): bool {
-    if ev.tag == TagTouch {
-        return ev.b0 != 1
-    }
+    if ev.tag == TagTouch { return ev.b0 != 1 }
     return IsHighPriority(ev.tag)
 }
 
@@ -384,23 +384,15 @@ IsCoalescable(tag: u8): bool {
 
 // IsCoalescableRaw reports whether ev can coalesce in the accumulator.
 IsCoalescableRaw(ev: RawEvent): bool {
-    if ev.tag == TagTouch {
-        return ev.b0 == 1
-    }
+    if ev.tag == TagTouch { return ev.b0 == 1 }
     return IsCoalescable(ev.tag)
 }
 
 // CanCoalesce reports whether prev and next may fold into one queued entry.
 CanCoalesce(prev: RawEvent, next: RawEvent): bool {
-    if prev.tag != next.tag {
-        return false
-    }
-    if prev.tag == TagPointer {
-        return prev.u32_0 == next.u32_0
-    }
-    if prev.tag == TagTouch {
-        return prev.b0 == 1 && next.b0 == 1 && prev.u32_0 == next.u32_0
-    }
+    if prev.tag != next.tag { return false }
+    if prev.tag == TagPointer { return prev.u32_0 == next.u32_0 }
+    if prev.tag == TagTouch { return prev.b0 == 1 && next.b0 == 1 && prev.u32_0 == next.u32_0 }
     return true
 }
 
@@ -466,12 +458,8 @@ Ring.RingPush(&self, ev: RawEvent): bool {
     h := self.head.Load(atomic.Acquire)
     t := self.tail.Load(atomic.Relaxed)
     used := Trunc[int](t -% h)
-    if used >= self.cap {
-        return false
-    }
-    if !IsHighPriorityRaw(ev) && used >= self.reserve_at {
-        return false
-    }
+    if used >= self.cap { return false }
+    if !IsHighPriorityRaw(ev) && used >= self.reserve_at { return false }
     idx := Trunc[int](t & self.mask)
     s := &self.slots.Items()[idx]
     s.w0.Store(Trunc[u64](ev.at_nanos), atomic.Relaxed)
@@ -486,9 +474,7 @@ Ring.RingPush(&self, ev: RawEvent): bool {
 Ring.RingPop(&self): ?RawEvent {
     t := self.tail.Load(atomic.Acquire)
     h := self.head.Load(atomic.Relaxed)
-    if h == t {
-        return none
-    }
+    if h == t { return none }
     idx := Trunc[int](h & self.mask)
     s := &self.slots.Items()[idx]
     w0 := s.w0.Load(atomic.Relaxed)
@@ -524,9 +510,7 @@ AccumulatorNew(): Accumulator {
 
 // FlushDropped attempts to write a Dropped(count) marker before any new event.
 Accumulator.FlushDropped(mut self, r: &Ring): bool {
-    if self.dropped == 0 {
-        return true
-    }
+    if self.dropped == 0 { return true }
     d := RawEvent(
         at_nanos: self.dropped_at,
         tag: TagDropped,
@@ -551,11 +535,9 @@ Accumulator.Flush(mut self, r: &Ring): bool {
             return false
         }
     }
-    if self.has_pending {
-        if r.RingPush(self.pending) {
-            self.has_pending = false
-            wrote = true
-        }
+    if self.has_pending && r.RingPush(self.pending) {
+        self.has_pending = false
+        wrote = true
     }
     return wrote
 }
@@ -613,9 +595,7 @@ Accumulator.RecordOwned(mut self, r: &Ring, ev: RawEvent): (pushed: bool, wrote:
             return (pushed: false, wrote)
         }
     }
-    if r.RingPush(ev) {
-        return (pushed: true, wrote: true)
-    }
+    if r.RingPush(ev) { return (pushed: true, wrote: true) }
     self.Count(ev.at_nanos)
     return (pushed: false, wrote)
 }

@@ -43,9 +43,7 @@ TeHold(arg: *u8) {
 TeAwait(base: u64, n: u64): bool {
     t0 := Now()
     for Te.done.Load() - base < n {
-        if Now() - t0 > 10_000_000_000 {
-            return false
-        }
+        if Now() - t0 > 10_000_000_000 { return false }
         SleepNanos(1_000_000)
     }
     return true

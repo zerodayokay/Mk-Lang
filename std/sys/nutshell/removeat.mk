@@ -12,22 +12,12 @@ export const NotEmptyCode: i64 = 39
 
 /// NameAt has std/sys/linux's contract. O(len); allocates nothing.
 export NameAt(name: []u8, dir: bool): bool {
-    if name.Len() == 0 {
-        return false
-    }
-    if !dir {
-        return true
-    }
-    if name.Len() == 1 && name[0] == 46 {
-        return false
-    }
-    if name.Len() == 2 && name[0] == 46 && name[1] == 46 {
-        return false
-    }
+    if name.Len() == 0 { return false }
+    if !dir { return true }
+    if name.Len() == 1 && name[0] == 46 { return false }
+    if name.Len() == 2 && name[0] == 46 && name[1] == 46 { return false }
     for x in name {
-        if x == 47 || x == 0 {
-            return false
-        }
+        if x == 47 || x == 0 { return false }
     }
     return true
 }

@@ -28,9 +28,7 @@ export Lock(l: &raw.Atomic[u32]) {
     // The spin's plain loads only wait for 0; they order nothing.
     for !l.Cas(0, 1) {
         for _ in 0..spins {
-            if l.Load() == 0 {
-                break
-            }
+            if l.Load() == 0 { break }
         }
         if spins < 64 {
             spins *= 2

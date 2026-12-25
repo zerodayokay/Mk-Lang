@@ -60,9 +60,7 @@ const SpinBackoffMax = 1024
 /// the last SpinUnlock happens before this one.
 export SpinLock[T](c: &SpinCore[T]): *SpinCore[T] {
     w := &c.word
-    if w.Cas(0, 1) {
-        return raw.Of(c)
-    }
+    if w.Cas(0, 1) { return raw.Of(c) }
     var backoff := 1
     var tries := 1
     for {
@@ -82,9 +80,7 @@ export SpinLock[T](c: &SpinCore[T]): *SpinCore[T] {
         }
         // Edge: seq_cst; the Cas from 0 takes the lock and acquires the
         // holder's writes, released by the unlock's store of 0.
-        if w.Cas(0, 1) {
-            return raw.Of(c)
-        }
+        if w.Cas(0, 1) { return raw.Of(c) }
         tries += 1
         if tries >= SpinYieldTries {
             SpinYield()

@@ -22,9 +22,7 @@ NativeNow(io: Io): core.IoResult {
 
 // NativeSleep: the cancellation check comes first, even for nanos <= 0.
 NativeSleep(io: Io, nanos: i64): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     if nanos > 0 {
         // The result is Canceled when the cancel won the race with the
         // timer, else None; level-triggered: the next
@@ -36,9 +34,7 @@ NativeSleep(io: Io, nanos: i64): core.IoResult {
 
 // NativeRandom: an unusable OS source is fatal, std has no error for it.
 NativeRandom(io: Io, buf: mut []u8): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     if !sys.Random(buf) {
         rt.Fatal("cannot read the OS random source")
     }
@@ -48,9 +44,7 @@ NativeRandom(io: Io, buf: mut []u8): core.IoResult {
 // NativeYield: off a task stack it is panic 16, like every suspending
 // entry; YieldNow's MustCurrent raises it.
 NativeYield(io: Io): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     YieldNow()
     return NoErr(0)
 }
@@ -119,9 +113,7 @@ SignalPoll(c: *Carrier) {
     // the count's Add (Add -> PollWake -> PollWait return), so it sees the
     // bit (edge: watch -> poll).
     w := Sig.watched.Load()
-    if w == 0 {
-        return
-    }
+    if w == 0 { return }
     for s in 0..5 {
         if (w & (Trunc[u32](1) << Trunc[u32](s))) != 0 {
             now := SignalNow(s)
@@ -129,9 +121,7 @@ SignalPoll(c: *Carrier) {
                 // Edge: the Cas below orders the publications; this load only picks the
                 // value to compare.
                 seen := Sig.seen[s].Load()
-                if now <= seen {
-                    break
-                }
+                if now <= seen { break }
                 // seq_cst Cas, then the gen Add, then the bucket lock in
                 // WakeWordOn: a waiter that read the old gen either reads the
                 // new one under the bucket lock (WaitWord's recheck) or is
@@ -157,20 +147,14 @@ SignalPoll(c: *Carrier) {
 // SignalMark's or SignalFromMark's, before any of that.
 NativeSignal(io: Io, s: u32): core.IoResult {
     if s >= core.IoSigFrom {
-        if (s & core.IoSigMark) != 0 && (s & core.IoSigFrom) == 0 {
-            return SignalMark(s & 0xF)
-        }
+        if (s & core.IoSigMark) != 0 && (s & core.IoSigFrom) == 0 { return SignalMark(s & 0xF) }
         if (s & core.IoSigMark) == 0 {
             return SignalFromMark(io, s & 0xF, u64((s >> 4) & 0x3FF_FFFF))
         }
     }
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     _ = MustCurrent()
-    if s > 4 {
-        return ErrOf(core.SysErr.Other)
-    }
+    if s > 4 { return ErrOf(core.SysErr.Other) }
     if !SignalWatchOn(s) {
         // Resize and Continue (3, 4) are Linux's (SIGWINCH, SIGCONT); a
         // Windows console reports a resize as an input record.
@@ -192,9 +176,7 @@ NativeSignal(io: Io, s: u32): core.IoResult {
 // later check of its own (Fill's compare, after both, sees a resize that
 // came before the watch).
 SignalMark(s: u32): core.IoResult {
-    if s > 4 {
-        return ErrOf(core.SysErr.Other)
-    }
+    if s > 4 { return ErrOf(core.SysErr.Other) }
     if !SignalWatchOn(s) {
         return ErrOf(if s > 2 { core.SysErr.Unsupported } else { core.SysErr.Other })
     }
@@ -207,13 +189,9 @@ SignalMark(s: u32): core.IoResult {
 // than 1 << 26 deliveries came since, less than 1 << 26 past it, so now
 // minus ((now - low) mod 1 << 26) is the mark itself.
 SignalFromMark(io: Io, s: u32, low: u64): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
+    if Stop(io) { return ErrOf(core.SysErr.Canceled) }
     _ = MustCurrent()
-    if s > 4 {
-        return ErrOf(core.SysErr.Other)
-    }
+    if s > 4 { return ErrOf(core.SysErr.Other) }
     if !SignalWatchOn(s) {
         return ErrOf(if s > 2 { core.SysErr.Unsupported } else { core.SysErr.Other })
     }
@@ -231,9 +209,7 @@ MarkFrom(now: u64, low: u64): u64 {
 // SignalWatchOn installs the OS watch of s (s <= 4) and sets its watched
 // bit; false when the OS refused.
 SignalWatchOn(s: u32): bool {
-    if !sys.SignalWatch(s) {
-        return false
-    }
+    if !sys.SignalWatch(s) { return false }
     bit: u32 = Trunc[u32](1) << s
     // Edge: the bit is set after SignalWatch installed the OS watch, so a
     // SignalPoll that sees the bit polls a counter that is live.
@@ -263,13 +239,9 @@ SignalWaitFrom(i: int, base: u64, cancellable: bool): core.SysErr {
         // -> waiter, through WaitWord's compare under the bucket lock.
         g := Sig.generation[i].Load()
         Jitter(JitterSignal)
-        if SignalNow(i) != base {
-            return core.SysErr.None
-        }
+        if SignalNow(i) != base { return core.SysErr.None }
         e := WaitWord(SigGen(i), g, cancellable)
-        if e == core.SysErr.Canceled {
-            return core.SysErr.Canceled
-        }
+        if e == core.SysErr.Canceled { return core.SysErr.Canceled }
     }
 }
 

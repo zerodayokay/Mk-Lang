@@ -13,9 +13,7 @@ import std.raw
 import std.time
 
 IsNativeWindowAlive(hwnd: uint): bool {
-    if Target.os != core.Os.Windows || hwnd == 0 {
-        return false
-    }
+    if Target.os != core.Os.Windows || hwnd == 0 { return false }
     unsafe "IsWindow probes whether hwnd is an existing Win32 window handle" {
         return windows.IsWindow(raw.FromAddr[windows.HwndStruct](hwnd)) != 0
     }
@@ -30,9 +28,7 @@ WaitEventBounded(io: Io, w: mut Window, ms: i64): Error!Event {
 
 WaitWindowsFreed(io: Io) {
     for _ in 0..200 {
-        if LiveWindowRecs.Load(atomic.Acquire) == 0 {
-            return
-        }
+        if LiveWindowRecs.Load(atomic.Acquire) == 0 { return }
         io.Sleep(time.Millis(5)) else return
     }
 }
@@ -47,9 +43,7 @@ test "InstantFromNanos matches time.Instant layout" (sys: &System) {
 }
 
 test "Hidden window opens, applies setters, resizes and closes cleanly" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     opts := WindowOptions(
         title: "mk-w2-hidden",
         width: 320,
@@ -70,11 +64,13 @@ test "Hidden window opens, applies setters, resizes and closes cleanly" (sys: &S
     Assert(w.Scale() >= 1.0)
     Assert(!w.CloseRequested())
 
-    try w.SetTitle("mk-w2-updated")
-    try w.SetCursor(Cursor.Hand)
-    try w.SetCursorMode(CursorMode.Hidden)
-    try w.SetCursorMode(CursorMode.Normal)
-    try w.SetSize(400, 300)
+    try {
+        w.SetTitle("mk-w2-updated")
+        w.SetCursor(Cursor.Hand)
+        w.SetCursorMode(CursorMode.Hidden)
+        w.SetCursorMode(CursorMode.Normal)
+        w.SetSize(400, 300)
+    }
 
     var got_resize := false
     for _ in 0..8 {
@@ -94,24 +90,22 @@ test "Hidden window opens, applies setters, resizes and closes cleanly" (sys: &S
     Assert(sz2.width == 400 && sz2.height == 300)
 
     // Fullscreen toggle on hidden window and back.
-    try w.SetFullscreen(Fullscreen.Borderless)
-    try w.SetFullscreen(Fullscreen.Windowed)
-    try w.Show(false)
+    try {
+        w.SetFullscreen(Fullscreen.Borderless)
+        w.SetFullscreen(Fullscreen.Windowed)
+        w.Show(false)
+    }
 }
 
 IsShown(hwnd: uint): bool {
-    if Target.os != core.Os.Windows {
-        return false
-    }
+    if Target.os != core.Os.Windows { return false }
     unsafe "IsWindowVisible only looks the handle up" {
         return windows.IsWindowVisible(raw.FromAddr[windows.HwndStruct](hwnd)) != 0
     }
 }
 
 IsForeground(hwnd: uint): bool {
-    if Target.os != core.Os.Windows {
-        return false
-    }
+    if Target.os != core.Os.Windows { return false }
     unsafe "the handle is only compared" {
         return raw.Addr(windows.GetForegroundWindow()) == hwnd
     }
@@ -120,18 +114,14 @@ IsForeground(hwnd: uint): bool {
 // Waits until the window is shown or hidden, at most 2 s.
 WaitShown(io: Io, hwnd: uint, shown: bool) {
     for _ in 0..200 {
-        if IsShown(hwnd) == shown {
-            return
-        }
+        if IsShown(hwnd) == shown { return }
         io.Sleep(time.Millis(10)) else return
     }
     Assert(false)
 }
 
 test "A window opened and shown without the focus is visible and never in the foreground" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     var o := DefaultWindowOptions
     o.title = "mk-w2-no-focus"
     o.width = 64
@@ -164,9 +154,7 @@ test "A window opened and shown without the focus is visible and never in the fo
 }
 
 test "Default size scales 1280x720 and Surface keeps HWND alive past Window.Close" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     opts := WindowOptions(
         title: "mk-w2-surface",
         fullscreen: Fullscreen.Windowed,
@@ -256,9 +244,7 @@ TryOpenCanceled(io: Io): bool {
 }
 
 test "Window and Surface are Send across tasks and Open cancellation is safe" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     // Pre-cancelled scope must return Canceled (or cleanly abandon if raced).
     var cancel_ok := false
     scope sc := sys.io.Scope() {
@@ -300,9 +286,7 @@ WindowReceiverTask(io: Io, ch: &Chan[Window], done: &atomic.Atomic[u32]) {
 }
 
 test "MonitorInfo reports DPI, scale, refresh Hz and resolution" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     w := try Open(sys.io, WindowOptions(
         title: "mk-w2-clip-mon",
         width: 240,
@@ -325,26 +309,18 @@ test "MonitorInfo reports DPI, scale, refresh Hz and resolution" (sys: &System) 
 
 // ClipboardHeld distinguishes clipboard contention from other access errors.
 ClipboardHeld(w: &Window, e: Error): bool {
-    if Target.os != core.Os.Windows {
-        return false
-    }
+    if Target.os != core.Os.Windows { return false }
     match e {
         Os(code) {
-            if code != 5 {
-                return false
-            }
+            if code != 5 { return false }
         }
         _ { return false }
     }
     hwnd := ClipboardTestHwnd(w)
-    if hwnd == 0 {
-        return false
-    }
+    if hwnd == 0 { return false }
     unsafe "w keeps hwnd live, and a successful probe closes on the same thread without suspending" {
         holder := raw.Addr(windows.GetOpenClipboardWindow())
-        if holder != 0 {
-            return holder != hwnd
-        }
+        if holder != 0 { return holder != hwnd }
         // A null holder can mean an open by a thread with no window.
         // Probe with our HWND, not NULL, so the probe cannot reopen that lock.
         if windows.OpenClipboard(raw.FromAddr[windows.HwndStruct](hwnd)) == 0 {
@@ -359,14 +335,10 @@ ClipboardHeld(w: &Window, e: Error): bool {
 // clipboard is free now, one retry distinguishes a vanished lock from a
 // persistent access error.
 ClipboardRetry(w: &Window, e: Error, retried: bool): Error!bool {
-    if ClipboardHeld(w, e) {
-        return false
-    }
+    if ClipboardHeld(w, e) { return false }
     match e {
         Os(code) {
-            if code == 5 && !retried {
-                return true
-            }
+            if code == 5 && !retried { return true }
         }
         _ {}
     }
@@ -377,9 +349,7 @@ ClipboardWrite(w: &Window, io: Io, text: str): Error!bool {
     var retried := false
     for {
         w.SetClipboard(io, text) else e {
-            if !(try ClipboardRetry(w, e, retried)) {
-                return false
-            }
+            if !(try ClipboardRetry(w, e, retried)) { return false }
             retried = true
             continue
         }
@@ -391,9 +361,7 @@ ClipboardRead(w: &Window, a: &Alloc, io: Io): Error!?str from a {
     var retried := false
     for {
         got := w.GetClipboard(a, io) else e {
-            if !(try ClipboardRetry(w, e, retried)) {
-                return none
-            }
+            if !(try ClipboardRetry(w, e, retried)) { return none }
             retried = true
             continue
         }
@@ -415,9 +383,7 @@ ClipboardTestHwnd(w: &Window): uint {
 // live HWND the owner, so a NULL owner means another window replaced the
 // clipboard and closed.
 ClipboardReplaced(w: &Window): bool {
-    if Target.os != core.Os.Windows {
-        return false
-    }
+    if Target.os != core.Os.Windows { return false }
     hwnd := ClipboardTestHwnd(w)
     unsafe "GetClipboardOwner takes no arguments and its result is only compared, never dereferenced" {
         owner := raw.Addr(windows.GetClipboardOwner())
@@ -426,9 +392,7 @@ ClipboardReplaced(w: &Window): bool {
 }
 
 test "Windows clipboard round-trips UTF-8 and empty text" (sys: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     w := try Open(sys.io, HrOptions("mk-clipboard"))
     defer WaitWindowsFreed(sys.io)
     defer w.Close()

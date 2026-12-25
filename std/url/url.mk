@@ -152,18 +152,14 @@ export Url.Path(&self): str from self {
 /// The URL's query without its '?'; "" when it has none. Read its pairs
 /// with ParseQuery. O(1); allocates nothing.
 export Url.Query(&self): str from self {
-    if self.query_start < 0 {
-        return ""
-    }
+    if self.query_start < 0 { return "" }
     return self.serial[self.query_start..self.query_end]
 }
 
 /// The URL's fragment without its '#'; "" when it has none. O(1);
 /// allocates nothing.
 export Url.Fragment(&self): str from self {
-    if self.frag_start < 0 {
-        return ""
-    }
+    if self.frag_start < 0 { return "" }
     return self.serial[self.frag_start..]
 }
 
@@ -189,14 +185,10 @@ export Url.Origin(&self, a: &Arena): OutOfMemory!str from a {
             }
         }
         s := inner.Scheme()
-        if s != "http" && s != "https" {
-            return "null"
-        }
+        if s != "http" && s != "https" { return "null" }
         return try inner.TupleOrigin(a)
     }
-    if !HasTupleOrigin(scheme) {
-        return "null"
-    }
+    if !HasTupleOrigin(scheme) { return "null" }
     return try self.TupleOrigin(a)
 }
 

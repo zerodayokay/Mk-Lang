@@ -35,9 +35,7 @@ const WallStart: i64 = 1_767_225_600_000_000_000
 // (std.task's Join). A dead run arms nothing and answers Canceled.
 SimDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
     var e := Enter(io)
-    if !e.ok {
-        return Dead()
-    }
+    if !e.ok { return Dead() }
     w := WorldOf(&e)
     a := raw.Addr(rec)
     if op == 1 {
@@ -72,9 +70,7 @@ SimDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
 // largest i64 as SimDeadline's arming and the native timer's deadline are,
 // so a sleep of any Duration cannot overflow the clock.
 ClockAfter(w: &World, nanos: i64): i64 {
-    if nanos > 0x7FFF_FFFF_FFFF_FFFE - w.clock {
-        return 0x7FFF_FFFF_FFFF_FFFE
-    }
+    if nanos > 0x7FFF_FFFF_FFFF_FFFE - w.clock { return 0x7FFF_FFFF_FFFF_FFFE }
     return w.clock + nanos
 }
 
@@ -106,9 +102,7 @@ FireDeadlines(w: mut World) {
                 j = i
             }
         }
-        if j < 0 {
-            return
-        }
+        if j < 0 { return }
         if first {
             CutMark(w, -2)
             first = false
@@ -139,13 +133,9 @@ MainAloneFire(w: mut World) {
 // wait cut by its deadline does; with none armed nothing changes. The
 // wait's answer stays Canceled.
 MainAloneCut(w: mut World) {
-    if MainWaits(&w) || IsHolder(&w) {
-        return
-    }
+    if MainWaits(&w) || IsHolder(&w) { return }
     nd := NextDeadline(&w)
-    if nd < 0 {
-        return
-    }
+    if nd < 0 { return }
     if nd > w.clock {
         w.clock = nd
     }
@@ -165,9 +155,7 @@ MainAloneUntil(io: Io, w: mut World, at: i64): bool {
             w.clock = nd
         }
         FireDeadlines(w)
-        if Halted(io) {
-            return true
-        }
+        if Halted(io) { return true }
         nd = NextDeadline(&w)
     }
     return false
@@ -191,9 +179,7 @@ NextDeadline(w: &World): i64 {
 // alone (MainAloneFire).
 SimWall(io: Io): core.IoResult {
     e := Enter(io)
-    if !e.ok {
-        return Dead()
-    }
+    if !e.ok { return Dead() }
     w := WorldOf(&e)
     w.clock += 1_000
     MainAloneFire(w)
@@ -215,14 +201,10 @@ SimWall(io: Io): core.IoResult {
 // a point real time chose; the holder still gets the carrier back.
 SimStdio(io: Io, i: u32, data: []u8): core.IoResult {
     e := Enter(io)
-    if !e.ok {
-        return Dead()
-    }
+    if !e.ok { return Dead() }
     Leave(&e)
     ok := core.StdWriteHere(rt.Proc(), i, rt.DirectIo(), rt.NativeIo(), data)
-    if ok {
-        return Ok(i64(data.Len()))
-    }
+    if ok { return Ok(i64(data.Len())) }
     return core.IoResult(value: 0, err: core.SysErr.Other, os: 0)
 }
 
@@ -239,23 +221,17 @@ SimStdio(io: Io, i: u32, data: []u8): core.IoResult {
 // joins here when a simulated test of std.fs or std.net needs it.
 SimCall(io: Io, a: *core.IoCallArgs): core.IoResult {
     unsafe "a is the caller's record, live until this returns" {
-        if (*a).op == core.IoOpWall {
-            return SimWall(io)
-        }
+        if (*a).op == core.IoOpWall { return SimWall(io) }
         if (*a).op == core.IoOpListen {
             // rt.ListenWith / ListenWithPort: the simulated network has no
             // accept queue to size and no TIME_WAIT, while reuse_port
             // distributes dials across shared listeners on the same port.
             return SimListenWith(io, raw.Str((*a).p, (*a).pn), (*a).w.c != 0)
         }
-        if (*a).op == core.IoOpShutdown {
-            return SimShutdown(io, (*a).h, (*a).w.a)
-        }
+        if (*a).op == core.IoOpShutdown { return SimShutdown(io, (*a).h, (*a).w.a) }
         if (*a).op == core.IoOpUdpConnect {
             if (*a).pn < SizeOf[core.IoAddr]() {
-                if Halted(io) {
-                    return Fail(core.SysErr.Canceled)
-                }
+                if Halted(io) { return Fail(core.SysErr.Canceled) }
                 return Fail(core.SysErr.InvalidAddress)
             }
             to := raw.Read(raw.PtrCast[u8, core.IoAddr]((*a).p))
@@ -272,14 +248,8 @@ SimCall(io: Io, a: *core.IoCallArgs): core.IoResult {
             return r
         }
     }
-    if r := FsCall(io, a) {
-        return r
-    }
-    if r := ProcCall(io, a) {
-        return r
-    }
-    if r := TermCall(io, a) {
-        return r
-    }
+    if r := FsCall(io, a) { return r }
+    if r := ProcCall(io, a) { return r }
+    if r := TermCall(io, a) { return r }
     return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
 }

@@ -69,9 +69,7 @@ const ZeroAddr = Zero[Addr]()
 // an accepted socket whose address the accept could not decode) leaves
 // the peer none.
 NewStream(io: Io, h: uint): Stream {
-    if !rt.IsNativeSocket(h) {
-        return Stream(h, peer: none, kind: StreamForeign, nosh: [])
-    }
+    if !rt.IsNativeSocket(h) { return Stream(h, peer: none, kind: StreamForeign, nosh: []) }
     var ip: [16]u8 = [0; 16]
     var w := Zero[core.IoWords]()
     r := rt.SockAddress(io, h, true, mut ip, mut w)
@@ -111,9 +109,7 @@ Check(r: core.IoResult): Error!i64 {
 // Os(code: 0), as Go's io.Copy reports errInvalidWrite.
 CheckCount(r: core.IoResult, max: int): Error!int {
     n := try Check(r)
-    if n < 0 || n > i64(max) {
-        fail Os(code: 0)
-    }
+    if n < 0 || n > i64(max) { fail Os(code: 0) }
     return int(n)
 }
 
@@ -135,9 +131,7 @@ CheckCount(r: core.IoResult, max: int): Error!int {
 /// cancelled Listen leaves the inherited listener for the next.
 export Listen(io: Io, addr: str): Error!Listener {
     try CancelPoint(io)
-    if l := Inherit(io, PortOf(addr)) {
-        return l
-    }
+    if l := Inherit(io, PortOf(addr)) { return l }
     r := core.IoListen(io, addr)
     h := try Check(r)
     return NewListener(Trunc[uint](h), Trunc[int](r.os), addr, false)
@@ -217,9 +211,7 @@ InheritSettle(io: Io, want: int, i: core.IoResult): ?Listener {
         if TakeStash(want, mut h, mut bound) {
             return some(Listener(h, bound, local: ZeroAddr, kind: StreamTcp, no_delay: false))
         }
-        if !busy {
-            return none
-        }
+        if !busy { return none }
         io.Yield() else return none
     }
 }
@@ -240,9 +232,7 @@ PortOf(addr: str): int {
         i -= 1
     }
     var p: u16 = 0
-    if i < 0 || !ParsePortDigits(b[i + 1..], mut p) {
-        return -1
-    }
+    if i < 0 || !ParsePortDigits(b[i + 1..], mut p) { return -1 }
     return int(p)
 }
 
@@ -271,9 +261,7 @@ var Inherited: InheritedStash = InheritedStash(state: raw.Atomic[u32].New(0), h:
 // be.
 Stash(h: u64, port: u64) {
     // The Cas makes this the only writer of h and port.
-    if !Inherited.state.Cas(StashEmpty, StashFilling) {
-        return
-    }
+    if !Inherited.state.Cas(StashEmpty, StashFilling) { return }
     Inherited.h.Store(h)
     Inherited.port.Store(port)
     // Edge: publishes h and port to the Load of StashHeld in TakeStash
@@ -285,18 +273,12 @@ Stash(h: u64, port: u64) {
 // want (0 matches any port), once; false when none is kept, it was taken,
 // or its port is another.
 TakeStash(want: int, h: mut uint, port: mut int): bool {
-    if want < 0 || Inherited.state.Load() != StashHeld {
-        return false
-    }
+    if want < 0 || Inherited.state.Load() != StashHeld { return false }
     // Edge: the Load above read StashHeld, so h and port are Stash's.
     p := Trunc[int](Inherited.port.Load())
-    if want != 0 && p != want {
-        return false
-    }
+    if want != 0 && p != want { return false }
     // The Cas gives the handle to one Listen; a loser sees StashTaken.
-    if !Inherited.state.Cas(StashHeld, StashTaken) {
-        return false
-    }
+    if !Inherited.state.Cas(StashHeld, StashTaken) { return false }
     *h = Trunc[uint](Inherited.h.Load())
     *port = p
     return true
@@ -347,9 +329,7 @@ impl core.IoHandle for Listener {
 /// it); allocates nothing.
 export Listener.Accept(&self, io: Io): Error!Stream {
     h := Trunc[uint](try Check(core.IoAccept(io, self.h)))
-    if self.kind == StreamUnix {
-        return Stream(h, peer: none, kind: StreamUnix, nosh: [])
-    }
+    if self.kind == StreamUnix { return Stream(h, peer: none, kind: StreamUnix, nosh: []) }
     if self.no_delay {
         _ = rt.SockOption(io, h, core.IoSockNoDelay, 1, 0)
     }
@@ -365,18 +345,12 @@ export Listener.Port(&self): int {
 /// The TCP listener's bound IP and port. Unix-domain listeners report the
 /// zero Addr. O(1); at most one runtime call; allocates nothing.
 export Listener.Addr(&self): Addr {
-    if self.kind != StreamTcp {
-        return ZeroAddr
-    }
-    if !rt.IsNativeSocket(self.h) {
-        return self.local
-    }
+    if self.kind != StreamTcp { return ZeroAddr }
+    if !rt.IsNativeSocket(self.h) { return self.local }
     var ip: [16]u8 = [0; 16]
     var w := Zero[core.IoWords]()
     r := rt.SockAddress(rt.NativeIo(), self.h, false, mut ip, mut w)
-    if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 {
-        return self.local
-    }
+    if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 { return self.local }
     return Unmapped(Addr(ip, port: Trunc[u16](w.a), v6: w.b == 1))
 }
 
@@ -440,9 +414,7 @@ SendAll(io: Io, h: uint, data: []u8): Error!void {
     var off := 0
     for off < data.Len() {
         n := try CheckCount(core.IoSend(io, h, data[off..]), data.Len() - off)
-        if n == 0 {
-            fail Os(code: 0)
-        }
+        if n == 0 { fail Os(code: 0) }
         off += n
     }
 }
@@ -488,13 +460,9 @@ const StreamWriteTable = core.WriterTable(write: SockWrite, flush: SockFlush)
 // A stream reader's read entry: one recv into buf; any net.Error is the
 // Reader's ReadError.
 SockRead(r: mut Reader, buf: mut []u8): ReadError!int {
-    if buf.Len() == 0 {
-        return 0
-    }
+    if buf.Len() == 0 { return 0 }
     res := core.IoRecv(core.ReaderIo(&r), core.ReaderCtx(&r), buf)
-    if res.err != core.SysErr.None || res.value < 0 || res.value > i64(buf.Len()) {
-        fail ReadError
-    }
+    if res.err != core.SysErr.None || res.value < 0 || res.value > i64(buf.Len()) { fail ReadError }
     return int(res.value)
 }
 

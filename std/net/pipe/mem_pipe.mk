@@ -34,9 +34,7 @@ const PipeMaxCount: i64 = 9223372036854775807
 PipeBox[T].New(h: &Heap, x: T): OutOfMemory!PipeBox[T] from h, x {
     size := core.SizeOfT[PipeSlot[T]]()
     q := core.AllocBytes(h.Alloc(), size, core.AlignOfT[PipeSlot[T]]())
-    if raw.IsNull(q) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(q) { fail OutOfMemory }
     p := PipeAt[T](q)
     unsafe "p is a fresh allocation sized and aligned for one PipeSlot, holding no value" {
         raw.Write(p, PipeSlot[T](count: raw.Atomic[i64].New(1), value: x))
@@ -66,9 +64,7 @@ PipeBox[T].Release(self, h: &Heap): ?T {
     unsafe "a zero-length marker holds no value" {
         raw.Forget(marker)
     }
-    if PipeCount(ptr).Add(-1) != 1 {
-        return none
-    }
+    if PipeCount(ptr).Add(-1) != 1 { return none }
     unsafe "last handle: count is zero (release-acquire ordered via Add(-1)), no other reader exists, and value moves into val before freeing the slot" {
         val := raw.Read(raw.Of(PipeVal(ptr)))
         core.FreeBytes(

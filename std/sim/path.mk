@@ -21,9 +21,7 @@ CleanPath(p: str, out: mut []u8): int {
         return 1
     }
     for i in 0..n {
-        if b[i] == 0 {
-            return -1
-        }
+        if b[i] == 0 { return -1 }
     }
     rooted := IsSep(b[0])
     var o := 0
@@ -49,15 +47,11 @@ CleanPath(p: str, out: mut []u8): int {
                 }
             } else if !rooted {
                 if o > 0 {
-                    if o >= out.Len() {
-                        return -1
-                    }
+                    if o >= out.Len() { return -1 }
                     out[o] = b'/'
                     o += 1
                 }
-                if o + 2 > out.Len() {
-                    return -1
-                }
+                if o + 2 > out.Len() { return -1 }
                 out[o] = b'.'
                 out[o + 1] = b'.'
                 o += 2
@@ -65,16 +59,12 @@ CleanPath(p: str, out: mut []u8): int {
             }
         } else {
             if rooted && o != 1 || !rooted && o != 0 {
-                if o >= out.Len() {
-                    return -1
-                }
+                if o >= out.Len() { return -1 }
                 out[o] = b'/'
                 o += 1
             }
             for r < n && !IsSep(b[r]) {
-                if o >= out.Len() {
-                    return -1
-                }
+                if o >= out.Len() { return -1 }
                 out[o] = b[r]
                 o += 1
                 r += 1
@@ -95,23 +85,15 @@ ParentLen(p: []u8): int {
     for i >= 0 && p[i] != b'/' {
         i -= 1
     }
-    if i < 0 {
-        return 0
-    }
-    if i == 0 {
-        return 1
-    }
+    if i < 0 { return 0 }
+    if i == 0 { return 1 }
     return i
 }
 
 BytesEq(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }

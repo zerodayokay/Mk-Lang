@@ -72,184 +72,192 @@ PushHeader(a: &Arena, buf: mut List[u8], ver: u32, bound: u32) {
 
 test "all 23 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
     a := sys.arena
-    try CheckShader(
-        ShaderCode(spirv: try DecodeShader(a, TriVsSpirvZ), dxil: try DecodeShader(a, TriVsDxilZ)),
-        Stage.Vertex,
-        "VsMain",
-    )
-    try CheckShader(
-        ShaderCode(spirv: try DecodeShader(a, TriPsSpirvZ), dxil: try DecodeShader(a, TriPsDxilZ)),
-        Stage.Fragment,
-        "PsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, QuadVsSpirvZ),
-            dxil: try DecodeShader(a, QuadVsDxilZ),
-        ),
-        Stage.Vertex,
-        "VsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, QuadPsSpirvZ),
-            dxil: try DecodeShader(a, QuadPsDxilZ),
-        ),
-        Stage.Fragment,
-        "PsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, TexturedQuadVsSpirvZ),
-            dxil: try DecodeShader(a, TexturedQuadVsDxilZ),
-        ),
-        Stage.Vertex,
-        "VsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, TexturedQuadPsSpirvZ),
-            dxil: try DecodeShader(a, TexturedQuadPsDxilZ),
-        ),
-        Stage.Fragment,
-        "PsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, DepthCubeVsSpirvZ),
-            dxil: try DecodeShader(a, DepthCubeVsDxilZ),
-        ),
-        Stage.Vertex,
-        "VsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, DepthCubePsSpirvZ),
-            dxil: try DecodeShader(a, DepthCubePsDxilZ),
-        ),
-        Stage.Fragment,
-        "PsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, InstancedVsSpirvZ),
-            dxil: try DecodeShader(a, InstancedVsDxilZ),
-        ),
-        Stage.Vertex,
-        "VsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, InstancedPsSpirvZ),
-            dxil: try DecodeShader(a, InstancedPsDxilZ),
-        ),
-        Stage.Fragment,
-        "PsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, BlendMsaaVsSpirvZ),
-            dxil: try DecodeShader(a, BlendMsaaVsDxilZ),
-        ),
-        Stage.Vertex,
-        "VsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, BlendMsaaPsSpirvZ),
-            dxil: try DecodeShader(a, BlendMsaaPsDxilZ),
-        ),
-        Stage.Fragment,
-        "PsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, DepthSampleVsSpirvZ),
-            dxil: try DecodeShader(a, DepthSampleVsDxilZ),
-        ),
-        Stage.Vertex,
-        "VsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, DepthSamplePsSpirvZ),
-            dxil: try DecodeShader(a, DepthSamplePsDxilZ),
-        ),
-        Stage.Fragment,
-        "PsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, DoubleCsSpirvZ),
-            dxil: try DecodeShader(a, DoubleCsDxilZ),
-        ),
-        Stage.Compute,
-        "CsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, PostInvertCsSpirvZ),
-            dxil: try DecodeShader(a, PostInvertCsDxilZ),
-        ),
-        Stage.Compute,
-        "CsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, PrefixSumCsSpirvZ),
-            dxil: try DecodeShader(a, PrefixSumCsDxilZ),
-        ),
-        Stage.Compute,
-        "CsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, PinningIdsVsSpirvZ),
-            dxil: try DecodeShader(a, PinningIdsVsDxilZ),
-        ),
-        Stage.Vertex,
-        "VsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, PinningIdsPsSpirvZ),
-            dxil: try DecodeShader(a, PinningIdsPsDxilZ),
-        ),
-        Stage.Fragment,
-        "PsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, HistogramCsSpirvZ),
-            dxil: try DecodeShader(a, HistogramCsDxilZ),
-        ),
-        Stage.Compute,
-        "CsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, BitonicSortCsSpirvZ),
-            dxil: try DecodeShader(a, BitonicSortCsDxilZ),
-        ),
-        Stage.Compute,
-        "CsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, RayQueryCsSpirvZ),
-            dxil: try DecodeShader(a, RayQueryCsDxilZ),
-        ),
-        Stage.Compute,
-        "CsMain",
-    )
-    try CheckShader(
-        ShaderCode(
-            spirv: try DecodeShader(a, ShiftCsSpirvZ),
-            dxil: try DecodeShader(a, ShiftCsDxilZ),
-        ),
-        Stage.Compute,
-        "CsMain",
-    )
+    try {
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, TriVsSpirvZ),
+                dxil: try DecodeShader(a, TriVsDxilZ),
+            ),
+            Stage.Vertex,
+            "VsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, TriPsSpirvZ),
+                dxil: try DecodeShader(a, TriPsDxilZ),
+            ),
+            Stage.Fragment,
+            "PsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, QuadVsSpirvZ),
+                dxil: try DecodeShader(a, QuadVsDxilZ),
+            ),
+            Stage.Vertex,
+            "VsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, QuadPsSpirvZ),
+                dxil: try DecodeShader(a, QuadPsDxilZ),
+            ),
+            Stage.Fragment,
+            "PsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, TexturedQuadVsSpirvZ),
+                dxil: try DecodeShader(a, TexturedQuadVsDxilZ),
+            ),
+            Stage.Vertex,
+            "VsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, TexturedQuadPsSpirvZ),
+                dxil: try DecodeShader(a, TexturedQuadPsDxilZ),
+            ),
+            Stage.Fragment,
+            "PsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, DepthCubeVsSpirvZ),
+                dxil: try DecodeShader(a, DepthCubeVsDxilZ),
+            ),
+            Stage.Vertex,
+            "VsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, DepthCubePsSpirvZ),
+                dxil: try DecodeShader(a, DepthCubePsDxilZ),
+            ),
+            Stage.Fragment,
+            "PsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, InstancedVsSpirvZ),
+                dxil: try DecodeShader(a, InstancedVsDxilZ),
+            ),
+            Stage.Vertex,
+            "VsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, InstancedPsSpirvZ),
+                dxil: try DecodeShader(a, InstancedPsDxilZ),
+            ),
+            Stage.Fragment,
+            "PsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, BlendMsaaVsSpirvZ),
+                dxil: try DecodeShader(a, BlendMsaaVsDxilZ),
+            ),
+            Stage.Vertex,
+            "VsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, BlendMsaaPsSpirvZ),
+                dxil: try DecodeShader(a, BlendMsaaPsDxilZ),
+            ),
+            Stage.Fragment,
+            "PsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, DepthSampleVsSpirvZ),
+                dxil: try DecodeShader(a, DepthSampleVsDxilZ),
+            ),
+            Stage.Vertex,
+            "VsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, DepthSamplePsSpirvZ),
+                dxil: try DecodeShader(a, DepthSamplePsDxilZ),
+            ),
+            Stage.Fragment,
+            "PsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, DoubleCsSpirvZ),
+                dxil: try DecodeShader(a, DoubleCsDxilZ),
+            ),
+            Stage.Compute,
+            "CsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, PostInvertCsSpirvZ),
+                dxil: try DecodeShader(a, PostInvertCsDxilZ),
+            ),
+            Stage.Compute,
+            "CsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, PrefixSumCsSpirvZ),
+                dxil: try DecodeShader(a, PrefixSumCsDxilZ),
+            ),
+            Stage.Compute,
+            "CsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, PinningIdsVsSpirvZ),
+                dxil: try DecodeShader(a, PinningIdsVsDxilZ),
+            ),
+            Stage.Vertex,
+            "VsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, PinningIdsPsSpirvZ),
+                dxil: try DecodeShader(a, PinningIdsPsDxilZ),
+            ),
+            Stage.Fragment,
+            "PsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, HistogramCsSpirvZ),
+                dxil: try DecodeShader(a, HistogramCsDxilZ),
+            ),
+            Stage.Compute,
+            "CsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, BitonicSortCsSpirvZ),
+                dxil: try DecodeShader(a, BitonicSortCsDxilZ),
+            ),
+            Stage.Compute,
+            "CsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, RayQueryCsSpirvZ),
+                dxil: try DecodeShader(a, RayQueryCsDxilZ),
+            ),
+            Stage.Compute,
+            "CsMain",
+        )
+        CheckShader(
+            ShaderCode(
+                spirv: try DecodeShader(a, ShiftCsSpirvZ),
+                dxil: try DecodeShader(a, ShiftCsDxilZ),
+            ),
+            Stage.Compute,
+            "CsMain",
+        )
+    }
 }
 
 test "spirv hostile header, word-count 0, bounds, unterminated string, and layout order" (sys: &System) {
@@ -708,9 +716,11 @@ test "spirv ray queries: a layout must name the top level where the shader reads
     rays := StorageEntry(1, true, 256)
     hits := StorageEntry(2, false, 256)
     // A buffer for the top level, a top level for a buffer, and neither.
-    try ExpectRayMismatch(sys, mut dev, &cs, &[StorageEntry(0, true, 256), rays, hits], 0)
-    try ExpectRayMismatch(sys, mut dev, &cs, &[top, second, hits], 1)
-    try ExpectRayMismatch(sys, mut dev, &cs, &[rays, hits], 0)
+    try {
+        ExpectRayMismatch(sys, mut dev, &cs, &[StorageEntry(0, true, 256), rays, hits], 0)
+        ExpectRayMismatch(sys, mut dev, &cs, &[top, second, hits], 1)
+        ExpectRayMismatch(sys, mut dev, &cs, &[rays, hits], 0)
+    }
 }
 
 // Builds a valid compute SPIR-V module with `ntypes` types, `nconsts` integer

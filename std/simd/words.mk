@@ -65,17 +65,13 @@ IndexByteWords(s: []u8, b: u8): ?int {
         m0 := FirstZero(Word(s, i) ^ pat)
         m1 := FirstZero(Word(s, i + 8) ^ pat)
         if (m0 | m1) != 0 {
-            if m0 != 0 {
-                return some(i + raw.Ctz64(m0) / 8)
-            }
+            if m0 != 0 { return some(i + raw.Ctz64(m0) / 8) }
             return some(i + 8 + raw.Ctz64(m1) / 8)
         }
         i += 16
     }
     for i < n {
-        if s[i] == b {
-            return some(i)
-        }
+        if s[i] == b { return some(i) }
         i += 1
     }
     return none
@@ -86,21 +82,15 @@ IndexByteWords(s: []u8, b: u8): ?int {
 // built in O(set.Len()), one lookup per byte.
 IndexAnyWords(s: []u8, set: []u8): ?int {
     k := set.Len()
-    if k == 0 {
-        return none
-    }
-    if k == 1 {
-        return IndexByteWords(s, set[0])
-    }
+    if k == 0 { return none }
+    if k == 1 { return IndexByteWords(s, set[0]) }
     var bm: [4]u64 = [0; 4]
     for x in set {
         bm[x >> 6] |= Cast[u64](1) << Cast[int](x & 63)
     }
     for i in 0..s.Len() {
         x := s[i]
-        if (bm[x >> 6] >> Cast[int](x & 63)) & 1 != 0 {
-            return some(i)
-        }
+        if (bm[x >> 6] >> Cast[int](x & 63)) & 1 != 0 { return some(i) }
     }
     return none
 }
@@ -141,23 +131,17 @@ EqualWords(a: []u8, b: []u8): bool {
     n := a.Len()
     if n < 8 {
         for i in 0..n {
-            if a[i] != b[i] {
-                return false
-            }
+            if a[i] != b[i] { return false }
         }
         return true
     }
     var i := 0
     for i + 16 <= n {
-        if ((Word(a, i) ^ Word(b, i)) | (Word(a, i + 8) ^ Word(b, i + 8))) != 0 {
-            return false
-        }
+        if ((Word(a, i) ^ Word(b, i)) | (Word(a, i + 8) ^ Word(b, i + 8))) != 0 { return false }
         i += 16
     }
     if i + 8 <= n {
-        if Word(a, i) != Word(b, i) {
-            return false
-        }
+        if Word(a, i) != Word(b, i) { return false }
         i += 8
     }
     return i == n || Word(a, n - 8) == Word(b, n - 8)
@@ -171,25 +155,19 @@ CompareWords(a: []u8, b: []u8): int {
     m := if b.Len() < a.Len() { b.Len() } else { a.Len() }
     if m < 8 {
         for j in 0..m {
-            if a[j] != b[j] {
-                return ByteOrder(a, b, j)
-            }
+            if a[j] != b[j] { return ByteOrder(a, b, j) }
         }
         return LenOrder(a.Len(), b.Len())
     }
     var i := 0
     for i + 8 <= m {
         d := Word(a, i) ^ Word(b, i)
-        if d != 0 {
-            return ByteOrder(a, b, i + raw.Ctz64(d) / 8)
-        }
+        if d != 0 { return ByteOrder(a, b, i + raw.Ctz64(d) / 8) }
         i += 8
     }
     if i < m {
         d := Word(a, m - 8) ^ Word(b, m - 8)
-        if d != 0 {
-            return ByteOrder(a, b, m - 8 + raw.Ctz64(d) / 8)
-        }
+        if d != 0 { return ByteOrder(a, b, m - 8 + raw.Ctz64(d) / 8) }
     }
     return LenOrder(a.Len(), b.Len())
 }
@@ -214,9 +192,7 @@ ValidUtf8Words(s: []u8): bool {
             continue
         }
         k := Utf8SeqLen(s, i)
-        if k == 0 {
-            return false
-        }
+        if k == 0 { return false }
         i += k
     }
     return true

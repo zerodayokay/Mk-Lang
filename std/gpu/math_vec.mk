@@ -290,9 +290,7 @@ export gpu Vec2f.Normalize(self): Vec2f {
 
 export gpu Vec2f.NormalizeOr(self, fallback: Vec2f): Vec2f {
     sq := self.LengthSq()
-    if sq > 0.0 {
-        return self.MulScalar(InvSqrt(sq))
-    }
+    if sq > 0.0 { return self.MulScalar(InvSqrt(sq)) }
     return fallback
 }
 
@@ -345,9 +343,7 @@ export gpu Vec2f.ToU32(self): Vec2u {
 }
 
 export gpu Vec2f.Get(self, i: u32): f32 {
-    if i == 0 {
-        return self.x
-    }
+    if i == 0 { return self.x }
     return self.y
 }
 
@@ -475,9 +471,7 @@ export gpu Vec3f.Normalize(self): Vec3f {
 
 export gpu Vec3f.NormalizeOr(self, fallback: Vec3f): Vec3f {
     sq := self.LengthSq()
-    if sq > 0.0 {
-        return self.MulScalar(InvSqrt(sq))
-    }
+    if sq > 0.0 { return self.MulScalar(InvSqrt(sq)) }
     return fallback
 }
 
@@ -488,9 +482,7 @@ export gpu Vec3f.Reflect(self, n: Vec3f): Vec3f {
 export gpu Vec3f.Refract(self, n: Vec3f, eta: f32): Vec3f {
     nd := n.Dot(self)
     k := 1.0 - eta * eta * (1.0 - nd * nd)
-    if k < 0.0 {
-        return Vec3f(x: 0.0, y: 0.0, z: 0.0)
-    }
+    if k < 0.0 { return Vec3f(x: 0.0, y: 0.0, z: 0.0) }
     return self.MulScalar(eta).Sub(n.MulScalar(eta * nd + Sqrt(k)))
 }
 
@@ -535,12 +527,8 @@ export gpu Vec3f.ToF16(self): Vec3h {
 }
 
 export gpu Vec3f.Get(self, i: u32): f32 {
-    if i == 0 {
-        return self.x
-    }
-    if i == 1 {
-        return self.y
-    }
+    if i == 0 { return self.x }
+    if i == 1 { return self.y }
     return self.z
 }
 
@@ -703,15 +691,9 @@ export gpu Vec4f.ToF16(self): Vec4h {
 }
 
 export gpu Vec4f.Get(self, i: u32): f32 {
-    if i == 0 {
-        return self.x
-    }
-    if i == 1 {
-        return self.y
-    }
-    if i == 2 {
-        return self.z
-    }
+    if i == 0 { return self.x }
+    if i == 1 { return self.y }
+    if i == 2 { return self.z }
     return self.w
 }
 
@@ -774,9 +756,7 @@ export gpu Vec2i.ToF32(self): Vec2f {
 }
 
 export gpu Vec2i.Get(self, i: u32): i32 {
-    if i == 0 {
-        return self.x
-    }
+    if i == 0 { return self.x }
     return self.y
 }
 
@@ -817,12 +797,8 @@ export gpu Vec3i.ToF32(self): Vec3f {
 }
 
 export gpu Vec3i.Get(self, i: u32): i32 {
-    if i == 0 {
-        return self.x
-    }
-    if i == 1 {
-        return self.y
-    }
+    if i == 0 { return self.x }
+    if i == 1 { return self.y }
     return self.z
 }
 
@@ -861,19 +837,18 @@ export gpu Vec4i.Ne(self, o: Vec4i): bool {
 }
 
 export gpu Vec4i.ToF32(self): Vec4f {
-    return Vec4f(x: Cast[f32](self.x), y: Cast[f32](self.y), z: Cast[f32](self.z), w: Cast[f32](self.w))
+    return Vec4f(
+        x: Cast[f32](self.x),
+        y: Cast[f32](self.y),
+        z: Cast[f32](self.z),
+        w: Cast[f32](self.w),
+    )
 }
 
 export gpu Vec4i.Get(self, i: u32): i32 {
-    if i == 0 {
-        return self.x
-    }
-    if i == 1 {
-        return self.y
-    }
-    if i == 2 {
-        return self.z
-    }
+    if i == 0 { return self.x }
+    if i == 1 { return self.y }
+    if i == 2 { return self.z }
     return self.w
 }
 
@@ -914,9 +889,7 @@ export gpu Vec2u.ToF32(self): Vec2f {
 }
 
 export gpu Vec2u.Get(self, i: u32): u32 {
-    if i == 0 {
-        return self.x
-    }
+    if i == 0 { return self.x }
     return self.y
 }
 
@@ -953,12 +926,8 @@ export gpu Vec3u.ToF32(self): Vec3f {
 }
 
 export gpu Vec3u.Get(self, i: u32): u32 {
-    if i == 0 {
-        return self.x
-    }
-    if i == 1 {
-        return self.y
-    }
+    if i == 0 { return self.x }
+    if i == 1 { return self.y }
     return self.z
 }
 
@@ -993,19 +962,18 @@ export gpu Vec4u.Ne(self, o: Vec4u): bool {
 }
 
 export gpu Vec4u.ToF32(self): Vec4f {
-    return Vec4f(x: Cast[f32](self.x), y: Cast[f32](self.y), z: Cast[f32](self.z), w: Cast[f32](self.w))
+    return Vec4f(
+        x: Cast[f32](self.x),
+        y: Cast[f32](self.y),
+        z: Cast[f32](self.z),
+        w: Cast[f32](self.w),
+    )
 }
 
 export gpu Vec4u.Get(self, i: u32): u32 {
-    if i == 0 {
-        return self.x
-    }
-    if i == 1 {
-        return self.y
-    }
-    if i == 2 {
-        return self.z
-    }
+    if i == 0 { return self.x }
+    if i == 1 { return self.y }
+    if i == 2 { return self.z }
     return self.w
 }
 
@@ -1056,9 +1024,7 @@ export gpu Vec2h.Dot(self, o: Vec2h): F16 {
 }
 
 export gpu Vec2h.Get(self, i: u32): F16 {
-    if i == 0 {
-        return self.x
-    }
+    if i == 0 { return self.x }
     return self.y
 }
 
@@ -1099,12 +1065,8 @@ export gpu Vec3h.MulScalar(self, s: F16): Vec3h {
 }
 
 export gpu Vec3h.Get(self, i: u32): F16 {
-    if i == 0 {
-        return self.x
-    }
-    if i == 1 {
-        return self.y
-    }
+    if i == 0 { return self.x }
+    if i == 1 { return self.y }
     return self.z
 }
 
@@ -1151,15 +1113,9 @@ export gpu Vec4h.Dot(self, o: Vec4h): F16 {
 }
 
 export gpu Vec4h.Get(self, i: u32): F16 {
-    if i == 0 {
-        return self.x
-    }
-    if i == 1 {
-        return self.y
-    }
-    if i == 2 {
-        return self.z
-    }
+    if i == 0 { return self.x }
+    if i == 1 { return self.y }
+    if i == 2 { return self.z }
     return self.w
 }
 
@@ -1198,9 +1154,7 @@ export gpu Vec2b.Not(self): Vec2b {
 }
 
 export gpu Vec2b.Get(self, i: u32): bool {
-    if i == 0 {
-        return self.x
-    }
+    if i == 0 { return self.x }
     return self.y
 }
 
@@ -1233,12 +1187,8 @@ export gpu Vec3b.Not(self): Vec3b {
 }
 
 export gpu Vec3b.Get(self, i: u32): bool {
-    if i == 0 {
-        return self.x
-    }
-    if i == 1 {
-        return self.y
-    }
+    if i == 0 { return self.x }
+    if i == 1 { return self.y }
     return self.z
 }
 
@@ -1273,15 +1223,9 @@ export gpu Vec4b.Not(self): Vec4b {
 }
 
 export gpu Vec4b.Get(self, i: u32): bool {
-    if i == 0 {
-        return self.x
-    }
-    if i == 1 {
-        return self.y
-    }
-    if i == 2 {
-        return self.z
-    }
+    if i == 0 { return self.x }
+    if i == 1 { return self.y }
+    if i == 2 { return self.z }
     return self.w
 }
 

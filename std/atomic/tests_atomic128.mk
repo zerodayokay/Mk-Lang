@@ -300,9 +300,7 @@ A128Inc(io: Io, x: &Atomic128, rounds: int) {
             lo := cur.lo +% 1
             hi := if lo == 0 { cur.hi + 1 } else { cur.hi }
             r := x.CompareExchange(cur.lo, cur.hi, lo, hi, AcqRel, Relaxed)
-            if r.ok {
-                break
-            }
+            if r.ok { break }
             cur = (lo: r.lo, hi: r.hi)
         }
         if i % 97 == 0 {

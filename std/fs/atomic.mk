@@ -77,14 +77,10 @@ AtomicStyle(io: Io, path: str): Error!i64 {
         return if Target.os == core.Os.Windows { core.IoPathWindows } else { core.IoPathPosix }
     }
     b := path.AsBytes()
-    if !path.Has("\\") && !(b.Len() >= 2 && b[1] == b':') {
-        return core.IoPathSim
-    }
+    if !path.Has("\\") && !(b.Len() >= 2 && b[1] == b':') { return core.IoPathSim }
     r := rt.PathStyle(io)
     // A custom table without the query keeps its old path rules.
-    if r.err == core.SysErr.Unsupported {
-        return core.IoPathSim
-    }
+    if r.err == core.SysErr.Unsupported { return core.IoPathSim }
     return try Check(r)
 }
 
@@ -94,9 +90,7 @@ AtomicParent(
     path: str,
 ): Error|OutOfMemory!(dir: str, prefix: str, win: bool) from a, path {
     b := path.AsBytes()
-    if b.Len() == 0 {
-        fail InvalidPath
-    }
+    if b.Len() == 0 { fail InvalidPath }
     style := try AtomicStyle(io, path)
     win := style == core.IoPathWindows
     backslash := style != core.IoPathPosix
@@ -121,9 +115,7 @@ AtomicParent(
     } else {
         path[..start - 1]
     }
-    if start == b.Len() {
-        fail IsDirectory
-    }
+    if start == b.Len() { fail IsDirectory }
     // On Windows the short alias of .tmp-... starts with T, without
     // the leading dot. Use a digit instead for a possible T or t match.
     // Both the long name and its alias then differ from the destination
@@ -152,9 +144,7 @@ export StagedFile.Writer(mut self): Writer from self {
 }
 
 StageWrite(s: mut StageSink, io: Io, data: []u8): WriteError!void {
-    if s.fault.IsSome() {
-        fail WriteError
-    }
+    if s.fault.IsSome() { fail WriteError }
     if data.Len() > s.buf.Len() - s.used {
         try StageFlush(s, io)
         if data.Len() > s.buf.Len() {
@@ -170,9 +160,7 @@ StageWrite(s: mut StageSink, io: Io, data: []u8): WriteError!void {
 }
 
 StageFlush(s: mut StageSink, io: Io): WriteError!void {
-    if s.fault.IsSome() {
-        fail WriteError
-    }
+    if s.fault.IsSome() { fail WriteError }
     if s.used > 0 {
         s.file.WriteAll(io, s.buf[..s.used]) else e {
             s.fault = some(e)
@@ -227,9 +215,7 @@ export StagedFile.CommitNew(self): CommitResult {
 /// itself.
 export StagedFile.CommitIf(self, const check: fn(): Error!bool): ?CommitResult {
     (ready, fault) := Complete(self)
-    if e := fault {
-        return some(CommitResult.Failed(cause: e))
-    }
+    if e := fault { return some(CommitResult.Failed(cause: e)) }
     allowed := check() else e return some(ready.Drop(e))
     if !allowed {
         Remove(ready.io.NoCancel(), ready.temp) else {}
@@ -245,9 +231,7 @@ Publish(
     const rename: fn(Io, str, str): Error!void,
 ): CommitResult {
     (ready, fault) := Complete(stage)
-    if e := fault {
-        return CommitResult.Failed(cause: e)
-    }
+    if e := fault { return CommitResult.Failed(cause: e) }
     return ready.Install(sync_dir, rename)
 }
 
@@ -266,9 +250,7 @@ Complete(stage: StagedFile): (ready: ReadyFile, fault: ?Error) {
     StageSink(file, buf, used, fault) := sink
     ready := ReadyFile(io, path, dir, temp)
     var f := file
-    if e := fault {
-        return (ready, fault: Reject(io, f, temp, e))
-    }
+    if e := fault { return (ready, fault: Reject(io, f, temp, e)) }
     if used > 0 {
         f.WriteAll(io, buf[..used]) else e return (ready, fault: Reject(io, f, temp, e))
     }

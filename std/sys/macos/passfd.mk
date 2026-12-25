@@ -76,9 +76,7 @@ PassMsg(m: *u8, v: *u8, p: *u8, n: int, ctl: *u8, cn: int) {
 /// call; allocates nothing.
 export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
     n := fds.Len()
-    if data.Len() == 0 || n == 0 || n > PassMax {
-        return FailWith(core.SysErr.Other)
-    }
+    if data.Len() == 0 || n == 0 || n > PassMax { return FailWith(core.SysErr.Other) }
     var m: [6]u64 = [0; 6]
     var v: [2]u64 = [0; 2]
     var ctl: [34]u64 = [0; 34]
@@ -95,9 +93,7 @@ export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
             PassCmsgBytes + 4 * n)
         for {
             r := sendmsg(Trunc[i32](fd), mp, PassMsgDontWait)
-            if r >= 0 {
-                return Ok(i64(r))
-            }
+            if r >= 0 { return Ok(i64(r)) }
             e := Errno()
             // Darwin answers EMSGSIZE, not EAGAIN, for a message with
             // descriptors while the buffer is full: a Unix stream's send
@@ -106,12 +102,8 @@ export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
             // caller's checks keep a message's control part (at most 268
             // bytes) far below an empty buffer's mark, so here it is the
             // full buffer, and the caller waits.
-            if e == UxEagain || e == PassEmsgsize {
-                return Ok(-1)
-            }
-            if e != UxEintr {
-                return SockFail(e)
-            }
+            if e == UxEagain || e == PassEmsgsize { return Ok(-1) }
+            if e != UxEintr { return SockFail(e) }
         }
     }
 }
@@ -132,16 +124,12 @@ RecvClosingFds(fd: i32, p: *u8, n: uint, m: *u8, v: *u8): int {
         c := raw.PtrCast[u64, u8](raw.DataMut(mut ctl))
         PassMsg(m, v, p, Trunc[int](n), c, PassCtlBytes)
         r := recvmsg(fd, m, 0)
-        if r < 0 {
-            return r
-        }
+        if r < 0 { return r }
         clen := Trunc[int](u64(UxGet32(m, 40)))
         var off := 0
         for off + PassCmsgBytes <= clen {
             l := Trunc[int](u64(UxGet32(c, off)))
-            if l < PassCmsgBytes || off + l > clen {
-                break
-            }
+            if l < PassCmsgBytes || off + l > clen { break }
             if UxGet32(c, off + 4) == PassSolSocket && UxGet32(c, off + 8) == PassScmRights {
                 for j in 0..(l - PassCmsgBytes) / 4 {
                     _ = lc.CloseFd(Trunc[i32](UxGet32(c, off + PassCmsgBytes + 4 * j)))
@@ -164,9 +152,7 @@ RecvClosingFds(fd: i32, p: *u8, n: uint, m: *u8, v: *u8): int {
 /// system calls besides one fcntl or close per descriptor; allocates
 /// nothing.
 export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
-    if buf.Len() == 0 || fds.Len() < PassMax {
-        return FailWith(core.SysErr.Other)
-    }
+    if buf.Len() == 0 || fds.Len() < PassMax { return FailWith(core.SysErr.Other) }
     var m: [6]u64 = [0; 6]
     var v: [2]u64 = [0; 2]
     var ctl: [34]u64 = [0; 34]
@@ -178,16 +164,10 @@ export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
         var r := 0
         for {
             r = recvmsg(Trunc[i32](fd), mp, PassMsgDontWait)
-            if r >= 0 {
-                break
-            }
+            if r >= 0 { break }
             e := Errno()
-            if e == UxEagain {
-                return Ok(-1)
-            }
-            if e != UxEintr {
-                return SockFail(e)
-            }
+            if e == UxEagain { return Ok(-1) }
+            if e != UxEintr { return SockFail(e) }
         }
         // Every SCM_RIGHTS header the kernel wrote, in order (a stream
         // socket gives one per call; the loop does not rely on it).
@@ -196,9 +176,7 @@ export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
         var off := 0
         for off + PassCmsgBytes <= clen {
             l := Trunc[int](u64(UxGet32(c, off)))
-            if l < PassCmsgBytes || off + l > clen {
-                break
-            }
+            if l < PassCmsgBytes || off + l > clen { break }
             if UxGet32(c, off + 4) == PassSolSocket && UxGet32(c, off + 8) == PassScmRights {
                 for j in 0..(l - PassCmsgBytes) / 4 {
                     d := Trunc[i32](UxGet32(c, off + PassCmsgBytes + 4 * j))
@@ -234,12 +212,8 @@ export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
 /// allocates nothing.
 export PassKind(fd: uint): OsResult {
     var st: [18]u64 = [0; 18]
-    if StatFd(fd, mut st) != 0 {
-        return Fail(PassEbadf)
-    }
-    if HandleKind(fd) != 4 {
-        return Ok(0)
-    }
+    if StatFd(fd, mut st) != 0 { return Fail(PassEbadf) }
+    if HandleKind(fd) != 4 { return Ok(0) }
     h := Trunc[i32](fd)
     var ty: [1]i32 = [0]
     var acc: [1]i32 = [0]
@@ -255,14 +229,10 @@ export PassKind(fd: uint): OsResult {
         ) != 0 {
             return SockFail(Errno())
         }
-        if ty[0] != UxSockStream {
-            return Ok(3)
-        }
+        if ty[0] != UxSockStream { return Ok(3) }
         n[0] = 128
         p := raw.PtrCast[u64, u8](raw.DataMut(mut sa))
-        if getsockname(h, p, raw.DataMut(mut n)) != 0 {
-            return SockFail(Errno())
-        }
+        if getsockname(h, p, raw.DataMut(mut n)) != 0 { return SockFail(Errno()) }
         // sa_len at 0, sa_family at 1, and for IPv4 and IPv6 the port at 2
         // in network order.
         family: u8 = raw.Read(raw.Offset(p, 1))
@@ -278,13 +248,9 @@ export PassKind(fd: uint): OsResult {
             listening = acc[0] != 0
         } else {
             e := Errno()
-            if e != PassEnoprotoopt {
-                return SockFail(e)
-            }
+            if e != PassEnoprotoopt { return SockFail(e) }
             l := PassListening(h, family)
-            if l < 0 {
-                return SockFail(-l)
-            }
+            if l < 0 { return SockFail(-l) }
             listening = l == 1
         }
         kind: i64 = if listening { 2 } else { 1 }
@@ -339,12 +305,8 @@ PassListening(h: i32, family: u8): i64 {
 /// PollAttach'ed. O(1) system calls; allocates nothing.
 export PassReady(fd: uint, socket: bool): OsResult {
     e := UnixReady(Trunc[i32](fd), socket)
-    if e != 0 {
-        return Fail(e)
-    }
-    if socket && !PollAttach(fd) {
-        return Fail(24)
-    }
+    if e != 0 { return Fail(e) }
+    if socket && !PollAttach(fd) { return Fail(24) }
     return Ok(0)
 }
 
@@ -400,15 +362,9 @@ export HandlesValue(sp: *u8, out: mut []uint): int {
     // made before any task existed, so the verdict it published is seen
     // whole.
     s := PassSeal.handles.Load()
-    if s == PassUnsealed {
-        return PassHandlesCheck(sp, PassInheritValue(sp), out)
-    }
-    if s == PassSealNone {
-        return -1
-    }
-    if s == PassSealRefused {
-        return -2
-    }
+    if s == PassUnsealed { return PassHandlesCheck(sp, PassInheritValue(sp), out) }
+    if s == PassSealNone { return -1 }
+    if s == PassSealRefused { return -2 }
     return PassHandlesList(sp, out)
 }
 
@@ -417,18 +373,12 @@ export HandlesValue(sp: *u8, out: mut []uint): int {
 PassInheritValue(sp: *u8): i64 {
     var buf: [24]u8 = [0; 24]
     n := GetEnvRaw(sp, "MK_INHERIT", mut buf)
-    if n <= 0 {
-        return -1
-    }
-    if n > 9 {
-        return -2
-    }
+    if n <= 0 { return -1 }
+    if n > 9 { return -2 }
     var v: i64 = 0
     for i in 0..n {
         c := buf[i]
-        if c < 48 || c > 57 {
-            return -2
-        }
+        if c < 48 || c > 57 { return -2 }
         v = v * 10 + i64(c - 48)
     }
     return v
@@ -440,12 +390,8 @@ PassInheritValue(sp: *u8): i64 {
 PassHandlesList(sp: *u8, out: mut []uint): int {
     var buf: [1536]u8 = [0; 1536]
     n := GetEnvRaw(sp, "MK_HANDLES", mut buf)
-    if n < 0 {
-        return -1
-    }
-    if n > buf.Len() {
-        return -2
-    }
+    if n < 0 { return -1 }
+    if n > buf.Len() { return -2 }
     return PassParseHandles(buf[0..n], 3, out)
 }
 
@@ -457,19 +403,13 @@ PassHandlesList(sp: *u8, out: mut []uint): int {
 // allocates nothing.
 PassHandlesCheck(sp: *u8, inherit: i64, out: mut []uint): int {
     n := PassHandlesList(sp, out)
-    if n < 0 {
-        return n
-    }
+    if n < 0 { return n }
     for i in 0..n {
         d := out[i]
-        if d != Trunc[uint](3 + i) || Trunc[i64](d) == inherit {
-            return -2
-        }
+        if d != Trunc[uint](3 + i) || Trunc[i64](d) == inherit { return -2 }
         unsafe "fcntl passes no memory" {
             f := fcntl(Trunc[i32](d), FGetFd)
-            if f == -1 || (f & 1) != 0 {
-                return -2
-            }
+            if f == -1 || (f & 1) != 0 { return -2 }
         }
     }
     return n
@@ -485,12 +425,8 @@ PassParseHandles(text: []u8, least: u64, out: mut []uint): int {
     var digits := 0
     for i in 0..text.Len() + 1 {
         if i == text.Len() || text[i] == 44 {
-            if i == text.Len() && k == 0 && digits == 0 {
-                return 0
-            }
-            if digits == 0 || v < least || k >= out.Len() {
-                return -2
-            }
+            if i == text.Len() && k == 0 && digits == 0 { return 0 }
+            if digits == 0 || v < least || k >= out.Len() { return -2 }
             out[k] = Trunc[uint](v)
             k += 1
             v = 0
@@ -498,9 +434,7 @@ PassParseHandles(text: []u8, least: u64, out: mut []uint): int {
             continue
         }
         c := text[i]
-        if c < 48 || c > 57 || digits >= 18 {
-            return -2
-        }
+        if c < 48 || c > 57 || digits >= 18 { return -2 }
         v = v * 10 + u64(c - 48)
         digits += 1
     }

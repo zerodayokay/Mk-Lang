@@ -30,9 +30,7 @@ AlignAccelU64(bytes: u64): u64 {
 
 /// Checks whether dev supports DXR Tier 1.1 and exposes ID3D12Device5.
 QueryRayQuerySupport(dev: *d3d12.ID3D12Device): bool {
-    if Target.os != Os.Windows || raw.IsNull(dev) {
-        return false
-    }
+    if Target.os != Os.Windows || raw.IsNull(dev) { return false }
     unsafe "dev is a live ID3D12Device" {
         var o5 := Zero[d3d12.D3d12FeatureDataD3d12Options5]()
         if (*dev).CheckFeatureSupport(
@@ -44,9 +42,7 @@ QueryRayQuerySupport(dev: *d3d12.ID3D12Device): bool {
         }
         var d5_ptr: *void = raw.Null[void]()
         qhr := (*dev).QueryInterface(raw.Of(&d3d12.IidID3D12Device5), raw.OfMut(mut d5_ptr))
-        if qhr < 0 || raw.IsNull(d5_ptr) {
-            return false
-        }
+        if qhr < 0 || raw.IsNull(d5_ptr) { return false }
         d5 := raw.PtrCast[void, d3d12.ID3D12Device5](d5_ptr)
         _ = (*d5).Release()
     }
@@ -63,9 +59,7 @@ AcquireRayInterfaces(
 ): bool {
     *out_dev5 = raw.Null[d3d12.ID3D12Device5]()
     *out_cmd4 = raw.Null[d3d12.ID3D12GraphicsCommandList4]()
-    if Target.os != Os.Windows || raw.IsNull(dev) || raw.IsNull(cmd) {
-        return false
-    }
+    if Target.os != Os.Windows || raw.IsNull(dev) || raw.IsNull(cmd) { return false }
     unsafe "dev and cmd are live ID3D12Device and ID3D12GraphicsCommandList" {
         var d5_ptr: *void = raw.Null[void]()
         if (*dev).QueryInterface(
@@ -90,15 +84,9 @@ AcquireRayInterfaces(
 }
 
 BufferInitState(spec: &BufferSpec): d3d12.D3d12ResourceStates {
-    if spec.accel_store {
-        return d3d12.D3d12ResourceStateRaytracingAccelerationStructure
-    }
-    if spec.map_write {
-        return d3d12.D3d12ResourceStateGenericRead
-    }
-    if spec.map_read {
-        return d3d12.D3d12ResourceStateCopyDest
-    }
+    if spec.accel_store { return d3d12.D3d12ResourceStateRaytracingAccelerationStructure }
+    if spec.map_write { return d3d12.D3d12ResourceStateGenericRead }
+    if spec.map_read { return d3d12.D3d12ResourceStateCopyDest }
     return d3d12.D3d12ResourceStateCommon
 }
 
@@ -156,9 +144,7 @@ struct PrebuildInfoArgs {
 }
 
 PrebuildInfoSys(arg: *u8) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != Os.Windows { return }
     unsafe "arg points to live PrebuildInfoArgs with live ID3D12Device5" {
         p := raw.PtrCast[u8, PrebuildInfoArgs](arg)
         (*(*p).dev5).GetRaytracingAccelerationStructurePrebuildInfo(
@@ -173,12 +159,8 @@ PrebuildInfoSys(arg: *u8) {
 
 /// Queries D3D12 prebuild sizes for a BLAS or TLAS, rounded up to 256-byte alignment.
 export Device.AccelSizes(&self, d: AccelDesc): Error!AccelSizes {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateResource, at: -1)
-    }
+    if Target.os != Os.Windows { fail Unsupported }
+    if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateResource, at: -1) }
     if !self.ray_query || raw.IsNull(self.dev5) {
         fail DxFail(kind: ErrKind.MissingRayQuery, code: 0, call: CallCreateResource, at: -1)
     }
@@ -247,18 +229,12 @@ export Device.CreateAccel(
 ): Error!(id: u64, address: u64) {
     _ = size
     _ = label
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateResource, at: -1)
-    }
+    if Target.os != Os.Windows { fail Unsupported }
+    if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateResource, at: -1) }
     if !self.ray_query || raw.IsNull(self.dev5) {
         fail DxFail(kind: ErrKind.MissingRayQuery, code: 0, call: CallCreateResource, at: -1)
     }
-    if buf_nh == 0 {
-        fail DxFail(kind: ErrKind.Driver, code: 0, call: CallCreateResource, at: -1)
-    }
+    if buf_nh == 0 { fail DxFail(kind: ErrKind.Driver, code: 0, call: CallCreateResource, at: -1) }
     var gpu_va: u64 = 0
     unsafe "buf_nh is a live DxBuffer" {
         bp := raw.FromAddr[DxBuffer](Trunc[uint](buf_nh))
@@ -272,9 +248,7 @@ export Device.CreateAccel(
 
 /// Destroys a D3D12 acceleration structure handle; its backing buffer is closed separately.
 export Device.DestroyAccel(mut self, id: u64) {
-    if Target.os != Os.Windows || id == 0 {
-        return
-    }
+    if Target.os != Os.Windows || id == 0 { return }
     _ = FreeRec[DxAccel](self.heap.Alloc(), id)
     if self.live_native > 0 {
         self.live_native -= 1
@@ -292,19 +266,13 @@ export Device.ReserveGeometries(mut self, n: int): OutOfMemory!void {
 /// Copies 64-byte D3D12_RAYTRACING_INSTANCE_DESC records into the upload ring
 /// aligned to 16 bytes and returns their GPU virtual address.
 export Device.StageInstances(mut self, records: []u8): Error!u64 {
-    if Target.os != Os.Windows {
-        fail Unsupported
-    }
-    if self.lost {
-        fail DxFail(kind: self.loss_reason, code: 0, call: CallMap, at: -1)
-    }
+    if Target.os != Os.Windows { fail Unsupported }
+    if self.lost { fail DxFail(kind: self.loss_reason, code: 0, call: CallMap, at: -1) }
     if !self.ray_query {
         fail DxFail(kind: ErrKind.MissingRayQuery, code: 0, call: CallMap, at: -1)
     }
     n := records.Len()
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     (cpu, off, gpu_va, ..) := try self.AllocUploadSpan(Cast[u64](n), InstanceDescAlignment, true)
     unsafe "cpu points to n writable upload bytes and records has n bytes" {
         raw.Copy(cpu, raw.Data(records), n)
@@ -385,15 +353,11 @@ export Device.LiveNativeForTest(&self): int {
 
 /// Reports whether buffer nh has a pending pre-submit zeroing copy queued.
 export Device.BufferAwaitsZero(&self, nh: u64): bool {
-    if Target.os != Os.Windows || nh == 0 || self.pending_zeros.Len() == 0 {
-        return false
-    }
+    if Target.os != Os.Windows || nh == 0 || self.pending_zeros.Len() == 0 { return false }
     unsafe "nh is a live DxBuffer" {
         res := (*raw.FromAddr[DxBuffer](Trunc[uint](nh))).res
         for i in 0..self.pending_zeros.Len() {
-            if raw.Same(self.pending_zeros[i].res, res) {
-                return true
-            }
+            if raw.Same(self.pending_zeros[i].res, res) { return true }
         }
     }
     return false

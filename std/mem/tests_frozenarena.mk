@@ -128,9 +128,7 @@ struct Change {
 // NextNames copies v's first 8 names and c.extra into a, or refuses: the
 // result borrows a alone.
 NextNames(a: &Arena, v: &Names, c: mut Change): Refused|OutOfMemory!Names from a {
-    if c.refuse {
-        fail Refused(at: v.names.Len())
-    }
+    if c.refuse { fail Refused(at: v.names.Len()) }
     n := if v.names.Len() < 8 { v.names.Len() } else { 8 }
     var seed := Seed(epoch: c.epoch, prev: v.names[..n], extra: c.extra)
     c.built += 1

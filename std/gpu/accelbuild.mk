@@ -171,9 +171,7 @@ export Encoder.BuildTopLevel(
     bstart := now.stream.barriers.Len()
     for i in 0..instances.Len() {
         slot := instances[i].bottom.slot
-        if now.accels.Get(slot).collected == build {
-            continue
-        }
+        if now.accels.Get(slot).collected == build { continue }
         now.accels.GetMut(slot).collected = build
         try now.accels.GetMut(t.slot).bottoms.Push(a, slot)
         now.accels.IncRef(slot)
@@ -242,16 +240,18 @@ Device.NativeStageInstances(mut self): Error!u64 {
 StartBuild(a: &Alloc, st: mut DeviceState, slot: u32): OutOfMemory!void {
     s := mut st.stream
     e := st.accels.GetMut(slot)
-    try s.old_counts.Reserve(a, e.built.Len())
-    try s.old_bottoms.Reserve(a, e.bottoms.Len())
-    try s.builds.Push(a, AccelUndo(
-        slot,
-        old_build: e.build,
-        counts_at: s.old_counts.Len(),
-        bottoms_at: s.old_bottoms.Len(),
-    ))
-    try s.old_counts.Extend(a, e.built.Items())
-    try s.old_bottoms.Extend(a, e.bottoms.Items())
+    try {
+        s.old_counts.Reserve(a, e.built.Len())
+        s.old_bottoms.Reserve(a, e.bottoms.Len())
+        s.builds.Push(a, AccelUndo(
+            slot,
+            old_build: e.build,
+            counts_at: s.old_counts.Len(),
+            bottoms_at: s.old_bottoms.Len(),
+        ))
+        s.old_counts.Extend(a, e.built.Items())
+        s.old_bottoms.Extend(a, e.bottoms.Items())
+    }
     e.built.Clear()
     e.bottoms.Clear()
     st.build_count += 1
@@ -332,17 +332,11 @@ TraceTopLevels(a: &Alloc, st: mut DeviceState): bool {
 
 UntraceableBecause(st: &DeviceState, top: u32): ?Misuse {
     e := st.accels.Get(top)
-    if e.build == 0 {
-        return some(Misuse.NotBuilt)
-    }
+    if e.build == 0 { return some(Misuse.NotBuilt) }
     // Nothing was built since the last look.
-    if e.checked == st.build_count {
-        return none
-    }
+    if e.checked == st.build_count { return none }
     for i in 0..e.bottoms.Len() {
-        if st.accels.Get(e.bottoms[i]).build > e.build {
-            return some(Misuse.StaleTopLevel)
-        }
+        if st.accels.Get(e.bottoms[i]).build > e.build { return some(Misuse.StaleTopLevel) }
     }
     return none
 }
@@ -362,15 +356,9 @@ CheckBottomBuild(
     e := st.accels.Get(b.slot)
     n := geometries.Len()
     if update {
-        if !e.kind.updatable {
-            fail Invalid(misuse: Misuse.NotUpdatable, at: -1)
-        }
-        if e.build == 0 {
-            fail Invalid(misuse: Misuse.NotBuilt, at: -1)
-        }
-        if n != e.built.Len() {
-            fail Invalid(misuse: Misuse.GeometryMismatch, at: -1)
-        }
+        if !e.kind.updatable { fail Invalid(misuse: Misuse.NotUpdatable, at: -1) }
+        if e.build == 0 { fail Invalid(misuse: Misuse.NotBuilt, at: -1) }
+        if n != e.built.Len() { fail Invalid(misuse: Misuse.GeometryMismatch, at: -1) }
     } else if n < 1 || n > e.reserved.Len() {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
@@ -422,24 +410,16 @@ CheckTopBuild(
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     e := st.accels.Get(t.slot)
-    if instances.Len() > e.max_instances {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if instances.Len() > e.max_instances { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
     for i in 0..instances.Len() {
         inst := &instances[i]
         b := inst.bottom
         if b.device != serial || !st.accels.IsLive(b.slot, b.generation) {
             fail Invalid(misuse: Misuse.StaleHandle, at: i)
         }
-        if st.accels.Get(b.slot).build == 0 {
-            fail Invalid(misuse: Misuse.NotBuilt, at: i)
-        }
-        if inst.index > 0xFFFFFF {
-            fail Invalid(misuse: Misuse.LimitExceeded, at: i)
-        }
-        if !IsPlacement(&inst.transform) {
-            fail Invalid(misuse: Misuse.BadTransform, at: i)
-        }
+        if st.accels.Get(b.slot).build == 0 { fail Invalid(misuse: Misuse.NotBuilt, at: i) }
+        if inst.index > 0xFFFFFF { fail Invalid(misuse: Misuse.LimitExceeded, at: i) }
+        if !IsPlacement(&inst.transform) { fail Invalid(misuse: Misuse.BadTransform, at: i) }
     }
     try CheckScratch(st, serial, scratch, scratch_at, e.sizes.build_scratch)
 }
@@ -452,9 +432,7 @@ CheckScratch(
     need: int,
 ): Invalid!void {
     size := try CheckAccelBuffer(st, serial, scratch, true)
-    if at % AccelAlignment != 0 {
-        fail Invalid(misuse: Misuse.AlignmentOffset, at: -1)
-    }
+    if at % AccelAlignment != 0 { fail Invalid(misuse: Misuse.AlignmentOffset, at: -1) }
     if at < 0 || at > size || need > size - at {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
     }
@@ -467,9 +445,7 @@ CheckAccelBuffer(st: &DeviceState, serial: u32, b: &Buffer, scratch: bool): Inva
     }
     e := st.buffers.Get(b.slot)
     ok := if scratch { e.usage.accel_scratch } else { e.usage.accel_input }
-    if !ok {
-        fail Invalid(misuse: Misuse.BadUsage, at: -1)
-    }
+    if !ok { fail Invalid(misuse: Misuse.BadUsage, at: -1) }
     return e.size
 }
 
@@ -477,9 +453,7 @@ CheckAccelBuffer(st: &DeviceState, serial: u32, b: &Buffer, scratch: bool): Inva
 // the inverse. A determinant within the rounding of its own terms counts as 0.
 IsPlacement(m: &[12]f32): bool {
     for i in 0..12 {
-        if !math.IsFiniteF32(m[i]) {
-            return false
-        }
+        if !math.IsFiniteF32(m[i]) { return false }
     }
     var det := 0.0
     var size := 0.0

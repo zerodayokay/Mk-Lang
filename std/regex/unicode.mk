@@ -14,9 +14,7 @@ UcdFind(name: []u8): int {
     var first := true
     for c0 in name {
         var c := c0
-        if c == b'_' || c == b'-' || c == b' ' {
-            continue
-        }
+        if c == b'_' || c == b'-' || c == b' ' { continue }
         if first {
             if c >= b'a' && c <= b'z' {
                 c -= 32
@@ -38,9 +36,7 @@ UcdFind(name: []u8): int {
     for lo < hi {
         mid := lo + (hi - lo) / 2
         c := ByteOrder(UcdNames[mid].AsBytes(), key)
-        if c == 0 {
-            return mid
-        }
+        if c == 0 { return mid }
         if c < 0 {
             lo = mid + 1
         } else {
@@ -54,9 +50,7 @@ UcdFind(name: []u8): int {
 ByteOrder(x: []u8, y: []u8): int {
     n := if y.Len() < x.Len() { y.Len() } else { x.Len() }
     for i in 0..n {
-        if x[i] != y[i] {
-            return Cast[int](x[i]) - Cast[int](y[i])
-        }
+        if x[i] != y[i] { return Cast[int](x[i]) - Cast[int](y[i]) }
     }
     return x.Len() - y.Len()
 }
@@ -89,9 +83,7 @@ FoldAt(c: u32): (i: int, found: bool) {
     for lo < hi {
         mid := lo + (hi - lo) / 2
         k := FoldKeys[mid]
-        if k == c {
-            return (i: mid, found: true)
-        }
+        if k == c { return (i: mid, found: true) }
         if k < c {
             lo = mid + 1
         } else {

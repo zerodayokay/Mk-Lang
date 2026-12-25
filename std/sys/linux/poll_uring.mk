@@ -139,9 +139,7 @@ InitRing(r: *UringRing, idx: int, sq_want: u32, cq_want: u32): bool {
         Put32(pr, 4, cq_want)
         Put32(pr, 8, SetupCqSize | SetupClamp)
         fd := Syscall(Nrs().io_uring_setup, uint(sq_want), raw.Addr(pr), 0, 0, 0, 0)
-        if IsErr(fd) {
-            return false
-        }
+        if IsErr(fd) { return false }
         f := Trunc[uint](fd)
         need := FeatSingleMmap | FeatNoDrop | FeatSubmitStable | FeatRwCurPos | FeatExtArg
         if (Get32(pr, 20) & need) != need {
@@ -200,9 +198,7 @@ UringInit(): bool {
     pp := PP()
     unsafe "system call; the state page" {
         ep := Syscall(Nrs().epoll_create1, EpollCloExec, 0, 0, 0, 0, 0)
-        if IsErr(ep) {
-            return false
-        }
+        if IsErr(ep) { return false }
         ev := Syscall(Nrs().eventfd2, 0, EpollCloExec | EfdNonBlock, 0, 0, 0, 0)
         if IsErr(ev) {
             _ = Syscall(Nrs().close, Trunc[uint](ep), 0, 0, 0, 0, 0)
@@ -260,20 +256,14 @@ UringInit(): bool {
 // ring 0.
 RingFor(carrier: int): *UringRing {
     idx := if carrier <= 0 { 0 } else { carrier % MaxUringRings }
-    if idx == 0 {
-        return RingAt(0)
-    }
+    if idx == 0 { return RingAt(0) }
     pp := PP()
     r := RingAt(idx)
     unsafe "UringInit committed the ring table; state publishes initialization" {
         // Edge: acquires InitRing's stores when state reaches Ready.
         st := (*r).state.Load()
-        if st == UringStateReady {
-            return r
-        }
-        if st == UringStateFailed {
-            return RingAt(0)
-        }
+        if st == UringStateReady { return r }
+        if st == UringStateFailed { return RingAt(0) }
         // Edge: single-winner claim (Empty -> Init) and monotonic ring_max/ring_extra updates.
         if st == UringStateEmpty && (*r).state.Cas(UringStateEmpty, UringStateInit) {
             if InitRing(r, idx, 256, 1024) {
@@ -281,9 +271,7 @@ RingFor(carrier: int): *UringRing {
                 want := Trunc[u32](idx + 1)
                 for {
                     cur := (*pp).ring_max.Load()
-                    if cur >= want || (*pp).ring_max.Cas(cur, want) {
-                        break
-                    }
+                    if cur >= want || (*pp).ring_max.Cas(cur, want) { break }
                 }
                 // Edge: ring fields, epoll registration and ring_max are all
                 // visible before Ready is published.
@@ -306,9 +294,7 @@ RingOf(op: *Op): *UringRing {
     r := RingAt(idx)
     unsafe "UringInit committed the ring table" {
         // Edge: acquires RingFor's Ready publication before returning r.
-        if (*r).state.Load() != UringStateReady {
-            return RingAt(0)
-        }
+        if (*r).state.Load() != UringStateReady { return RingAt(0) }
     }
     return r
 }
@@ -341,9 +327,7 @@ EnterRing(
         for {
             res := Syscall(Nrs().io_uring_enter, (*r).ring_fd, uint(to_submit), uint(min_complete), flags, arg,
                 argsz)
-            if res != -4 {
-                return res
-            }
+            if res != -4 { return res }
         }
     }
 }
@@ -384,9 +368,7 @@ PushRing(r: *UringRing, sqe: *u8) {
     }
     // Test point 9: the SQE stays published and unconsumed, as after an
     // EBUSY or EAGAIN (PushAll).
-    if TestOn(9) {
-        return
-    }
+    if TestOn(9) { return }
     // Submit every published SQE the kernel has not consumed on this ring.
     n := UnsubmittedRing(r)
     if n > 0 {
@@ -613,9 +595,7 @@ SubmitPreparedOn(r: *UringRing, op: *Op, q: *u8) {
 TrySend(op: *Op): bool {
     unsafe "op is the caller's operation, not yet submitted" {
         k := (*op).kind
-        if k != OpSend && k != OpSendV {
-            return false
-        }
+        if k != OpSend && k != OpSendV { return false }
         fd := (*op).h
         for {
             var r := 0
@@ -643,12 +623,8 @@ TrySend(op: *Op): bool {
                     0,
                 )
             }
-            if r == Eintr4 {
-                continue
-            }
-            if r == Eagain {
-                return false
-            }
+            if r == Eintr4 { continue }
+            if r == Eagain { return false }
             (*op).res = if IsErr(r) { IoFail(fd, k, i64(-r)) } else { Ok(i64(r)) }
             return true
         }
@@ -660,9 +636,7 @@ UringSubmitPrepared(r: *UringRing, op: *Op): bool {
     var sqe: [8]u64 = [0; 8]
     unsafe "sqe is a local SQE" {
         q := raw.PtrCast[u64, u8](raw.DataMut(mut sqe))
-        if !Prep(op, q) {
-            return false
-        }
+        if !Prep(op, q) { return false }
         SubmitPreparedOn(r, op, q)
     }
     return true
@@ -671,17 +645,13 @@ UringSubmitPrepared(r: *UringRing, op: *Op): bool {
 // UringSubmitRing starts op on ring r: true when it completes through r, false
 // (res set) when TrySend finished it or it cannot be expressed.
 UringSubmitRing(r: *UringRing, op: *Op): bool {
-    if TrySend(op) {
-        return false
-    }
+    if TrySend(op) { return false }
     return UringSubmitPrepared(r, op)
 }
 
 // UringSubmitOn starts op on carrier's ring.
 UringSubmitOn(op: *Op, carrier: int): bool {
-    if TrySend(op) {
-        return false
-    }
+    if TrySend(op) { return false }
     return UringSubmitPrepared(RingFor(carrier), op)
 }
 
@@ -700,9 +670,7 @@ UringCancel(op: *Op) {
         if TestOn(4) && Hooks.saved.Load() != 0 {
             ud = Hooks.saved.Load()
         }
-        if ud == 0 {
-            return
-        }
+        if ud == 0 { return }
         r := RingOf(op)
         Put64(q, 16, ud)
         PushRing(r, q)
@@ -738,9 +706,7 @@ ResubClaim(op: *Op, res: i32): bool {
         // submission that produced this completion until its submitter
         // releases it, and this Load is after the completion, so 0 here
         // means the release came first (SC order) and op is this reaper's.
-        if (*w).Load() == 0 {
-            return false
-        }
+        if (*w).Load() == 0 { return false }
         Put32(OsArea(op), OsResubRes, Trunc[u32](i64(res)))
         // The result is written before the Cas, and the resubmitter reads
         // it after its own Cas(1, 0) fails on this 2: the handoff's
@@ -779,17 +745,13 @@ ResubmitOn(r: *UringRing, op: *Op, out: mut []*Op, k: int): int {
             // Edge: the Cas(1, 0) hands op to the reapers; it fails on a
             // reaper's Cas(1, 2), after which the result that reaper wrote
             // before its Cas is read here.
-            if (*w).Cas(1, 0) {
-                return k
-            }
+            if (*w).Cas(1, 0) { return k }
             // A reaper met the new CQE while this thread held the word.
             res := Trunc[i32](i64(Get32(OsArea(op), OsResubRes)))
             // Edge: none; op stays this thread's (the reaper left it), and 0
             // marks no step in flight.
             (*w).Store(0)
-            if UringFinish(op, res) {
-                return Deliver(op, out, k)
-            }
+            if UringFinish(op, res) { return Deliver(op, out, k) }
         }
     }
 }
@@ -812,9 +774,7 @@ SharedStep(op: *Op, res: i32): u32 {
         o := OsArea(op)
         st := Get32(o, OsStage)
         if st == 0 {
-            if res < 0 {
-                return 0
-            }
+            if res < 0 { return 0 }
             Put32(o, OsPollMask, Trunc[u32](i64(res)))
             // Edge: none; a cache of the kernel's answer (DontWaitState).
             Put32(o, OsStage, if DontWait.v.Load() == 2 { 2 } else { 1 })
@@ -831,9 +791,7 @@ SharedStep(op: *Op, res: i32): u32 {
                 DontWait.v.Store(2)
             }
         }
-        if res >= 0 {
-            return 0
-        }
+        if res >= 0 { return 0 }
         if e == 11 {
             if (Get32(o, OsPollMask) & (PollHupMask | PollRdHupMask)) != 0 {
                 (*op).res = IoFail((*op).h, OpAccept, 22)
@@ -869,15 +827,11 @@ UringFinish(op: *Op, res: i32): bool {
         k := (*op).kind
         if k == OpAccept && (*op).pos == SharedPort {
             step := SharedStep(op, res)
-            if step != 0 {
-                return step == 1
-            }
+            if step != 0 { return step == 1 }
         }
         if res >= 0 {
-            if k == OpAccept {
-                if !DecodeAddr(raw.Offset(OsArea(op), OsAddr), mut (*op).addr) {
-                    (*op).addr = Zero[SockAddr]()
-                }
+            if k == OpAccept && !DecodeAddr(raw.Offset(OsArea(op), OsAddr), mut (*op).addr) {
+                (*op).addr = Zero[SockAddr]()
             }
             if k == OpRecvFrom {
                 DgramDone(
@@ -988,9 +942,7 @@ UringReapRing(r: *UringRing, out: mut []*Op, k: int, block: bool): int {
     var again: [64]*Op = [raw.Null[Op](); 64]
     var na := 0
     unsafe "r is a ready ring; its CQ is guarded by r.cq_lock" {
-        if !block && RingLoad((*r).cq_head_p) == RingLoad((*r).cq_tail_p) {
-            return n
-        }
+        if !block && RingLoad((*r).cq_head_p) == RingLoad((*r).cq_tail_p) { return n }
         lock := raw.Of(&(*r).cq_lock)
         if block {
             SpinLock(lock)
@@ -1004,9 +956,7 @@ UringReapRing(r: *UringRing, out: mut []*Op, k: int, block: bool): int {
             ud := Get64(c, 0)
             var res := Trunc[i32](i64(Get32(c, 8)))
             head = head +% 1
-            if ud == 0 {
-                continue
-            }
+            if ud == 0 { continue }
             op := raw.FromAddr[Op](Trunc[uint](ud & AddrMask))
             // Test point 5: one op CQE reports EINTR (ResubCancel). A Cas
             // from 0: exactly one CQE is changed.
@@ -1014,9 +964,7 @@ UringReapRing(r: *UringRing, out: mut []*Op, k: int, block: bool): int {
             if TestOn(5) && Hooks.faked.Cas(0, 1) {
                 res = -4
             }
-            if ResubClaim(op, res) {
-                continue
-            }
+            if ResubClaim(op, res) { continue }
             if UringFinish(op, res) {
                 n = Deliver(op, out, n)
             } else {
@@ -1050,13 +998,9 @@ UringReapOn(carrier: int, out: mut []*Op, k: int, block: bool): int {
         hi := int((*pp).ring_max.Load())
         my_idx := int((*me).index)
         for i in 0..hi {
-            if i == my_idx {
-                continue
-            }
+            if i == my_idx { continue }
             r := RingAt(i)
-            if (*r).state.Load() != UringStateReady {
-                continue
-            }
+            if (*r).state.Load() != UringStateReady { continue }
             if RingLoad((*r).cq_head_p) != RingLoad((*r).cq_tail_p) {
                 n = UringReapRing(r, out, n, block)
             }
@@ -1074,9 +1018,7 @@ UringFlushAll() {
         hi := int((*pp).ring_max.Load())
         for i in 0..hi {
             r := RingAt(i)
-            if (*r).state.Load() != UringStateReady {
-                continue
-            }
+            if (*r).state.Load() != UringStateReady { continue }
             u := UnsubmittedRing(r)
             if u > 0 {
                 _ = EnterRing(r, u, 0, 0, 0, 0)
@@ -1131,11 +1073,7 @@ UringWaitOn(carrier: int, timeout_ns: i64, out: mut []*Op): int {
                 }
             }
         }
-        if n > 0 || woke || got == 0 {
-            return n
-        }
-        if timeout_ns >= 0 && Left(deadline) == 0 {
-            return 0
-        }
+        if n > 0 || woke || got == 0 { return n }
+        if timeout_ns >= 0 && Left(deadline) == 0 { return 0 }
     }
 }

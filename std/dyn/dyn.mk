@@ -279,9 +279,7 @@ Refusal(m: Method, allow_mut: bool): str {
     if !allow_mut && r == Receiver.Mut {
         return "dyn.OfShared: a method takes mut self, which a shared reference cannot call"
     }
-    if m.Generic() {
-        return "a method has type parameters, and a fn value needs all of its types"
-    }
+    if m.Generic() { return "a method has type parameters, and a fn value needs all of its types" }
     if m.HasFlows() {
         return "a method declares a flow clause, which cannot be stated over the erased object"
     }
@@ -298,9 +296,7 @@ Refusal(m: Method, allow_mut: bool): str {
         return "a method's name, ignoring case and underscores, is Of, Obj or Table or starts with Adapt, which the generated type already uses (E0206)"
     }
     for p in m.Params() {
-        if p.Const() {
-            return "a method has a const parameter, which a fn value cannot have"
-        }
+        if p.Const() { return "a method has a const parameter, which a fn value cannot have" }
         if HasSelf(p.Type()) {
             return "a method mentions Self, whose type an erased object does not know"
         }
@@ -315,18 +311,12 @@ Refusal(m: Method, allow_mut: bool): str {
 // argument, a record field or a part of a fn type.
 HasSelf(ty: Type): bool {
     k := ty.Kind()
-    if k == TypeKind.SelfType {
-        return true
-    }
+    if k == TypeKind.SelfType { return true }
     if k == TypeKind.Fn {
         for p in ty.FnParams() {
-            if HasSelf(p.Type()) {
-                return true
-            }
+            if HasSelf(p.Type()) { return true }
         }
-        if HasSelf(ty.FnResult()) {
-            return true
-        }
+        if HasSelf(ty.FnResult()) { return true }
         match ty.FnError() {
             some(e) {
                 return HasSelf(e)
@@ -341,17 +331,13 @@ HasSelf(ty: Type): bool {
     }
     if k == TypeKind.Record {
         for f in ty.Fields() {
-            if HasSelf(f.Type()) {
-                return true
-            }
+            if HasSelf(f.Type()) { return true }
         }
         return false
     }
     if k == TypeKind.Struct || k == TypeKind.Enum {
         for a in ty.Args() {
-            if HasSelf(a) {
-                return true
-            }
+            if HasSelf(a) { return true }
         }
     }
     return false
@@ -367,13 +353,9 @@ FoldMatch(name: str, want: str, whole: bool): bool {
     for i in 0..b.Len() {
         c := b[i]
         if c != 95 {
-            if j == w.Len() {
-                return !whole
-            }
+            if j == w.Len() { return !whole }
             l := if c >= 65 && c <= 90 { c + 32 } else { c }
-            if l != w[j] {
-                return false
-            }
+            if l != w[j] { return false }
             j += 1
         }
     }
@@ -416,9 +398,7 @@ Local(g: &Gen, m: Method, base: str): str from g {
                 break
             }
         }
-        if !taken {
-            return cand
-        }
+        if !taken { return cand }
         n += 1
     }
 }

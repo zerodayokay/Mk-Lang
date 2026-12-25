@@ -26,9 +26,7 @@ TfdOff(p: u32): u64 {
 
 // TfdRoot is where a block makes its tree named name.
 TfdRoot(a: &Arena, io: Io, name: str): str from a, name {
-    if Target.os != core.Os.Linux {
-        return name
-    }
+    if Target.os != core.Os.Linux { return name }
     t := TempDir(a, io).Must()
     return a.Fmt("{t}/{name}", (t, name)).Must()
 }

@@ -49,16 +49,10 @@ export RsaPublic.New(modulus: []u8, exponent: u64): Error!RsaPublic from modulus
         i += 1
     }
     n := modulus[i..modulus.Len()]
-    if n.Len() == 0 {
-        fail BadKey
-    }
+    if n.Len() == 0 { fail BadKey }
     bits := RsaBits(n)
-    if bits < 2048 || bits > 8192 || n[n.Len() - 1] & 1 == 0 {
-        fail BadKey
-    }
-    if exponent & 1 == 0 || exponent < 3 || exponent > 0xFFFFFFFF {
-        fail BadKey
-    }
+    if bits < 2048 || bits > 8192 || n[n.Len() - 1] & 1 == 0 { fail BadKey }
+    if exponent & 1 == 0 || exponent < 3 || exponent > 0xFFFFFFFF { fail BadKey }
     return RsaPublic(n, e: exponent)
 }
 
@@ -101,16 +95,12 @@ RsaBit(b: bool): u64 {
 
 // RsaGeq reports whether x (with top word hi above its l limbs) >= n.
 RsaGeq(x: &[128]u64, hi: u64, n: &[128]u64, l: int): bool {
-    if hi != 0 {
-        return true
-    }
+    if hi != 0 { return true }
     xs := x[..l]
     ns := n[..l]
     var i := l - 1
     for i >= 0 {
-        if xs[i] != ns[i] {
-            return xs[i] > ns[i]
-        }
+        if xs[i] != ns[i] { return xs[i] > ns[i] }
         i -= 1
     }
     return true
@@ -194,17 +184,13 @@ RsaDouble(x: mut [128]u64, n: &[128]u64, l: int) {
 // n (RFC 8017 5.2.2's RSAVP1 and 8.2.2 step 1).
 RsaPublicOp(key: &RsaPublic, sig: []u8, out: mut []u8): bool {
     k := key.n.Len()
-    if sig.Len() != k {
-        return false
-    }
+    if sig.Len() != k { return false }
     l := (k + 7) / 8
     var n: [128]u64 = [0; 128]
     RsaFromBytes(key.n, mut n, l)
     var s: [128]u64 = [0; 128]
     RsaFromBytes(sig, mut s, l)
-    if RsaGeq(&s, 0, &n, l) {
-        return false
-    }
+    if RsaGeq(&s, 0, &n, l) { return false }
     // n0 = -n^-1 mod 2^64 by Newton's iteration (each step doubles the
     // correct low bits; n is odd).
     var inv: u64 = 1
@@ -345,14 +331,10 @@ RsaPrefix(h: HashKind): [19]u8 {
 /// operations for a k-byte modulus; allocates nothing.
 export RsaVerifyPkcs1(public: &RsaPublic, h: HashKind, digest: []u8, sig: []u8): bool {
     hl := HashLen(h)
-    if digest.Len() != hl {
-        return false
-    }
+    if digest.Len() != hl { return false }
     k := public.n.Len()
     var em: [1024]u8 = [0; 1024]
-    if !RsaPublicOp(public, sig, mut em[0..k]) {
-        return false
-    }
+    if !RsaPublicOp(public, sig, mut em[0..k]) { return false }
     var want: [1024]u8 = [0; 1024]
     t := 19 + hl
     want[1] = 1
@@ -423,47 +405,33 @@ RsaMgf1Xor(h: HashKind, seed: []u8, db: mut []u8) {
 /// log e) word operations; allocates nothing.
 export RsaVerifyPss(public: &RsaPublic, h: HashKind, digest: []u8, sig: []u8): bool {
     hl := HashLen(h)
-    if digest.Len() != hl {
-        return false
-    }
+    if digest.Len() != hl { return false }
     k := public.n.Len()
     var m: [1024]u8 = [0; 1024]
-    if !RsaPublicOp(public, sig, mut m[0..k]) {
-        return false
-    }
+    if !RsaPublicOp(public, sig, mut m[0..k]) { return false }
     // emBits = modBits - 1; when it is a multiple of 8 the encoded message
     // is one byte shorter than k and the first byte of m must be zero.
     embits := RsaBits(public.n) - 1
     emlen := (embits + 7) / 8
     var at := 0
     if emlen < k {
-        if m[0] != 0 {
-            return false
-        }
+        if m[0] != 0 { return false }
         at = 1
     }
     em := mut m[at..at + emlen]
     sl := hl
-    if emlen < hl + sl + 2 || em[emlen - 1] != 0xBC {
-        return false
-    }
+    if emlen < hl + sl + 2 || em[emlen - 1] != 0xBC { return false }
     dbl := emlen - hl - 1
     zbits := 8 * emlen - embits
-    if zbits > 0 && (em[0] >> Cast[u8](8 - zbits)) != 0 {
-        return false
-    }
+    if zbits > 0 && (em[0] >> Cast[u8](8 - zbits)) != 0 { return false }
     var hh: [64]u8 = [0; 64]
     (mut hh[0..hl]).CopyFrom(em[dbl..dbl + hl])
     RsaMgf1Xor(h, hh[0..hl], mut em[0..dbl])
     em[0] = em[0] & Trunc[u8](0xFF >> zbits)
     for i in 0..dbl - sl - 1 {
-        if em[i] != 0 {
-            return false
-        }
+        if em[i] != 0 { return false }
     }
-    if em[dbl - sl - 1] != 1 {
-        return false
-    }
+    if em[dbl - sl - 1] != 1 { return false }
     var zeros: [8]u8 = [0; 8]
     var hp: [64]u8 = [0; 64]
     RsaHash(h, &zeros, digest, em[dbl - sl..dbl], mut hp)

@@ -28,12 +28,8 @@ Bound[K].Parts(self): (key: ?&K, included: bool) from self {
 // an internal node, so advancing may require descending its right subtree.
 TreeSeek[K: Ord, V](t: &Tree[K, V], k: &K, after: bool): BtPos[K, V] {
     p := TreeLocate(t, k)
-    if p.found && after {
-        return BtStep(p.node, p.idx)
-    }
-    if p.found || raw.IsNull(p.node) {
-        return BtPos[K, V](node: p.node, idx: p.idx)
-    }
+    if p.found && after { return BtStep(p.node, p.idx) }
+    if p.found || raw.IsNull(p.node) { return BtPos[K, V](node: p.node, idx: p.idx) }
     return BtSettle(p.node, p.idx)
 }
 
@@ -47,13 +43,9 @@ TreeSpan[K: Ord, V](
 ): (start: BtPos[K, V], end: BtPos[K, V]) {
     l := lo.Parts()
     h := hi.Parts()
-    if a := l.key {
-        if b := h.key {
-            empty := if l.included && h.included { b.Less(a) } else { !a.Less(b) }
-            if empty {
-                return Zero()
-            }
-        }
+    if a := l.key, b := h.key {
+        empty := if l.included && h.included { b.Less(a) } else { !a.Less(b) }
+        if empty { return Zero() }
     }
     start := if a := l.key { TreeSeek(t, a, !l.included) } else { TreeFirst(t) }
     end := if b := h.key { TreeSeek(t, b, h.included) } else { Zero[BtPos[K, V]]() }

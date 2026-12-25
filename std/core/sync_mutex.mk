@@ -194,12 +194,8 @@ export Mutex[T].Lock(&self, io: Io): Canceled!Guard[T] {
 // a dead run is not a scope cancellation, and Canceled to an unmasked one
 // (SimSleep, TSleep).
 CancelPoint(io: Io): Canceled!void {
-    if CancelClear(io) {
-        return
-    }
-    if IoSleep(io, 0).err == SysErr.Canceled {
-        fail Canceled
-    }
+    if CancelClear(io) { return }
+    if IoSleep(io, 0).err == SysErr.Canceled { fail Canceled }
 }
 
 /// True when io is the native one and no live scope is cancelled, so a
@@ -284,9 +280,7 @@ MutexLockSlow(w: &raw.Atomic[u64], io: Io, clock: bool): Canceled!void {
         s := w.Load()
         if (s & MutexL) == 0 {
             // Acquire edge, as Lock's Cas: it reads the unlock's write.
-            if w.Cas(s, s | MutexL) {
-                return
-            }
+            if w.Cas(s, s | MutexL) { return }
             continue
         }
         if spins > 0 && (s & MutexQ) == 0 {
@@ -308,9 +302,7 @@ MutexLockSlow(w: &raw.Atomic[u64], io: Io, clock: bool): Canceled!void {
         // that last cleared it, so the cells as the last K holder left them
         // are visible. L is set (it was in s) and stays set while K is held
         // (Q1).
-        if !w.Cas(s, s | MutexK) {
-            continue
-        }
+        if !w.Cas(s, s | MutexK) { continue }
         h := MWAt(s & MutexQ)
         nh := if woken {
             MQPushFront(h, c)
@@ -324,12 +316,8 @@ MutexLockSlow(w: &raw.Atomic[u64], io: Io, clock: bool): Canceled!void {
             // store, made under K after everything the popper's critical
             // section wrote (2: the lock's whole history so far).
             st := MWStateAt(c).Load()
-            if st == 2 {
-                return
-            }
-            if st == 1 {
-                break
-            }
+            if st == 2 { return }
+            if st == 1 { break }
             if r.err == SysErr.Canceled {
                 MutexCancel(w, c, io)
                 fail Canceled
@@ -362,9 +350,7 @@ MutexSpinK(w: &raw.Atomic[u64], io: Io) {
     var n := 64
     for {
         // A load orders nothing here: the Cas that takes K does.
-        if (w.Load() & MutexK) == 0 {
-            return
-        }
+        if (w.Load() & MutexK) == 0 { return }
         n -= 1
         if n == 0 {
             _ = IoYield(IoMasked(io))
@@ -406,9 +392,7 @@ MutexReleaseK(w: &raw.Atomic[u64], h: *MutexWaiter, unlock: bool) {
     }
     for {
         s := w.Load()
-        if w.Cas(s, (s & ~clear) | head) {
-            return
-        }
+        if w.Cas(s, (s & ~clear) | head) { return }
     }
 }
 
@@ -418,9 +402,7 @@ MutexReleaseK(w: &raw.Atomic[u64], h: *MutexWaiter, unlock: bool) {
 MutexClearW(w: &raw.Atomic[u64]) {
     for {
         s := w.Load()
-        if (s & MutexW) == 0 || w.Cas(s, s & ~MutexW) {
-            return
-        }
+        if (s & MutexW) == 0 || w.Cas(s, s & ~MutexW) { return }
     }
 }
 
@@ -463,9 +445,7 @@ MutexCancel(w: &raw.Atomic[u64], c: *MutexWaiter, io: Io) {
 MutexWakeIfFree(w: &raw.Atomic[u64], io: Io) {
     // A load orders nothing: the decision is taken again under K.
     s0 := w.Load()
-    if (s0 & MutexL) != 0 || (s0 & MutexQ) == 0 || (s0 & MutexW) != 0 {
-        return
-    }
+    if (s0 & MutexL) != 0 || (s0 & MutexQ) == 0 || (s0 & MutexW) != 0 { return }
     s := MutexTakeK(w, io)
     h := MWAt(s & MutexQ)
     if raw.IsNull(h) || (s & (MutexL | MutexW)) != 0 {
@@ -487,9 +467,7 @@ MutexWakeIfFree(w: &raw.Atomic[u64], io: Io) {
 MutexSetW(w: &raw.Atomic[u64]) {
     for {
         s := w.Load()
-        if w.Cas(s, s | MutexW) {
-            return
-        }
+        if w.Cas(s, s | MutexW) { return }
     }
 }
 
@@ -534,16 +512,10 @@ MutexUnlockSlow(w: &raw.Atomic[u64], io: Io) {
     for {
         // A load orders nothing: the Cas that acts on it does.
         s0 := w.Load()
-        if (s0 & MutexK) != 0 {
-            break
-        }
-        if (s0 & MutexQ) != 0 && ((s0 & MutexW) == 0 || (s0 & MutexS) != 0) {
-            break
-        }
+        if (s0 & MutexK) != 0 { break }
+        if (s0 & MutexQ) != 0 && ((s0 & MutexW) == 0 || (s0 & MutexS) != 0) { break }
         // Release edge: as MutexUnlockWord's Cas, it clears L.
-        if w.Cas(s0, s0 & ~MutexL) {
-            return
-        }
+        if w.Cas(s0, s0 & ~MutexL) { return }
     }
     s := MutexTakeK(w, io)
     h := MWAt(s & MutexQ)
@@ -623,16 +595,12 @@ LockWordSlow(lock: &raw.Atomic[u32], io: Io): Canceled!void {
     var state := SpinWhileHeld(lock)
     // Acquire edge: a Cas(0, 1) reads the 0 the last Swap(0) wrote, so that
     // critical section happens before this one.
-    if state == 0 && lock.Cas(0, 1) {
-        return
-    }
+    if state == 0 && lock.Cas(0, 1) { return }
     for {
         // Acquire edge: a Swap(2) that returns 0 reads the last Swap(0).
         // A Swap(2) that returns 1 or 2 marks the word contended, so the
         // holder's Swap(0) sees 2 and wakes one waiter.
-        if state != 2 && lock.Swap(2) == 0 {
-            return
-        }
+        if state != 2 && lock.Swap(2) == 0 { return }
         if IoWait(io, AtomicWord(lock), 2).err == SysErr.Canceled {
             IoWake(IoMasked(io), AtomicWord(lock), false)
             fail Canceled
@@ -655,9 +623,7 @@ SpinWhileHeld(lock: &raw.Atomic[u32]): u32 {
     var n := MutexSpins
     for {
         s := lock.Load()
-        if s != 1 || n == 0 {
-            return s
-        }
+        if s != 1 || n == 0 { return s }
         n -= 1
     }
 }

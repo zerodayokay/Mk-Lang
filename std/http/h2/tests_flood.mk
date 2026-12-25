@@ -68,9 +68,7 @@ FloodSawCalm(a: &Alloc, io: Io, peer: &net.Conn): bool {
             calm = TestBeU32(tf.payload.Items()[4..8]) == EnhanceYourCalm
         }
         tf.Free(a)
-        if calm {
-            return true
-        }
+        if calm { return true }
     }
 }
 
@@ -161,12 +159,8 @@ FloodPaced413(a: &Alloc, io: Io, peer: &net.Conn): bool {
             is_goaway := tf.kind == TypeGoaway && tf.payload.Len() >= 8
             calm := is_goaway && TestBeU32(tf.payload.Items()[4..8]) == EnhanceYourCalm
             tf.Free(a)
-            if is_goaway {
-                return calm
-            }
-            if is_rst {
-                break
-            }
+            if is_goaway { return calm }
+            if is_rst { break }
         }
     }
     return false
@@ -231,10 +225,8 @@ FloodServerPeer(io: Io, h: &Heap, peer: &net.Conn, kind: int) {
                 blk.Items(),
             )
         }
-    } else if kind == SrvFloodEmptyDataReset {
-        if FloodOpenAndReset(a, io, peer) {
-            FloodRepeat(io, peer, controls, TypeData, FlagEndStream, 1, &empty)
-        }
+    } else if kind == SrvFloodEmptyDataReset && FloodOpenAndReset(a, io, peer) {
+        FloodRepeat(io, peer, controls, TypeData, FlagEndStream, 1, &empty)
     }
 }
 
@@ -260,9 +252,7 @@ FloodFinishOneRequest(a: &Alloc, io: Io, peer: &net.Conn) {
         tf := TestReadFrame(a, io, peer).Must().Must()
         done := tf.stream == 1 && (tf.flags & FlagEndStream) != 0 && (tf.kind == TypeHeaders || tf.kind == TypeData)
         tf.Free(a)
-        if done {
-            return
-        }
+        if done { return }
     }
 }
 
@@ -388,9 +378,7 @@ FloodClientPeer(io: Io, h: &Heap, peer: &net.Conn, kind: int, calm: &Mutex[bool]
         // No SETTINGS ACK: a PUSH_PROMISE stays valid until one arrives.
         var pref: [24]u8 = [0; 24]
         ok := TestReadExact(io, peer, mut pref) else return
-        if !ok {
-            return
-        }
+        if !ok { return }
         rf := TestReadFrame(a, io, peer) else return
         f0 := rf else return
         f0.Free(a)
@@ -398,9 +386,7 @@ FloodClientPeer(io: Io, h: &Heap, peer: &net.Conn, kind: int, calm: &Mutex[bool]
     } else {
         TestHandshakePeer(a, io, peer, 65535, 16)
     }
-    if !FloodAwaitClient(a, io, peer, kind) {
-        return
-    }
+    if !FloodAwaitClient(a, io, peer, kind) { return }
     controls := FloodControlCount()
     if kind == CliFloodUnknown {
         FloodRepeat(io, peer, controls, 0xFA, 0, 0, &empty)
@@ -551,9 +537,7 @@ InterimHead(cli: &Conn, h: &Heap, io: Io): int {
         (status: 0, list: empty_fv[..], content_length: none)
     }
     cli.Release(sr)
-    if code != 0 {
-        return code
-    }
+    if code != 0 { return code }
     return res.status
 }
 

@@ -81,13 +81,9 @@ export ParseFrameHeader(b: []u8): ?FrameHeader {
 /// short. O(1); allocates nothing.
 export WriteFrameHeader(out: mut []u8, kind: u64, length: u64): int {
     n1 := WriteVarint(out, kind)
-    if n1 == 0 {
-        return 0
-    }
+    if n1 == 0 { return 0 }
     n2 := WriteVarint(mut out[n1..], length)
-    if n2 == 0 {
-        return 0
-    }
+    if n2 == 0 { return 0 }
     return n1 + n2
 }
 
@@ -96,9 +92,7 @@ export WriteFrameHeader(out: mut []u8, kind: u64, length: u64): int {
 /// trailing bytes (RFC 9114 7.1, 10.8). O(1); allocates nothing.
 export ParseSingleIdPayload(p: []u8): Violation!u64 {
     r := ReadVarint(p, 0) else fail Violation(code: H3FrameError, stream: -1)
-    if r.n != p.Len() {
-        fail Violation(code: H3FrameError, stream: -1)
-    }
+    if r.n != p.Len() { fail Violation(code: H3FrameError, stream: -1) }
     return r.v
 }
 
@@ -107,13 +101,9 @@ export ParseSingleIdPayload(p: []u8): Violation!u64 {
 /// short. O(1); allocates nothing.
 export WriteSingleIdFrame(out: mut []u8, kind: u64, id: u64): int {
     plen := VarintLen(id)
-    if plen == 0 {
-        return 0
-    }
+    if plen == 0 { return 0 }
     hlen := WriteFrameHeader(out, kind, Cast[u64](plen))
-    if hlen == 0 || out.Len() - hlen < plen {
-        return 0
-    }
+    if hlen == 0 || out.Len() - hlen < plen { return 0 }
     _ = WriteVarint(mut out[hlen..], id)
     return hlen + plen
 }

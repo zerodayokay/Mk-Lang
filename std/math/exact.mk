@@ -68,12 +68,8 @@ export CopySign(x: f64, sign: f64): f64 {
 export RoundToZero(x: f64): f64 {
     b := x.Bits()
     e := Trunc[int]((b >> 52) & 0x7FF) - 1023
-    if e >= 52 {
-        return if e == 1024 && b & FracMask64 != 0 { Nan } else { x }
-    }
-    if e < 0 {
-        return f64.FromBits(b & SignBit64)
-    }
+    if e >= 52 { return if e == 1024 && b & FracMask64 != 0 { Nan } else { x } }
+    if e < 0 { return f64.FromBits(b & SignBit64) }
     return f64.FromBits(b & ~(FracMask64 >> e))
 }
 
@@ -82,19 +78,13 @@ export RoundToZero(x: f64): f64 {
 export Floor(x: f64): f64 {
     var b := x.Bits()
     e := Trunc[int]((b >> 52) & 0x7FF) - 1023
-    if e >= 52 {
-        return if e == 1024 && b & FracMask64 != 0 { Nan } else { x }
-    }
+    if e >= 52 { return if e == 1024 && b & FracMask64 != 0 { Nan } else { x } }
     if e < 0 {
-        if b & AbsMask64 == 0 || b & SignBit64 == 0 {
-            return f64.FromBits(b & SignBit64)
-        }
+        if b & AbsMask64 == 0 || b & SignBit64 == 0 { return f64.FromBits(b & SignBit64) }
         return -1.0
     }
     m := FracMask64 >> e
-    if b & m == 0 {
-        return x
-    }
+    if b & m == 0 { return x }
     if b & SignBit64 != 0 {
         b += m // a carry out of the fraction raises the exponent, as it should
     }
@@ -107,19 +97,13 @@ export Floor(x: f64): f64 {
 export Ceil(x: f64): f64 {
     var b := x.Bits()
     e := Trunc[int]((b >> 52) & 0x7FF) - 1023
-    if e >= 52 {
-        return if e == 1024 && b & FracMask64 != 0 { Nan } else { x }
-    }
+    if e >= 52 { return if e == 1024 && b & FracMask64 != 0 { Nan } else { x } }
     if e < 0 {
-        if b & AbsMask64 == 0 || b & SignBit64 != 0 {
-            return f64.FromBits(b & SignBit64)
-        }
+        if b & AbsMask64 == 0 || b & SignBit64 != 0 { return f64.FromBits(b & SignBit64) }
         return 1.0
     }
     m := FracMask64 >> e
-    if b & m == 0 {
-        return x
-    }
+    if b & m == 0 { return x }
     if b & SignBit64 == 0 {
         b += m
     }
@@ -132,15 +116,9 @@ export Ceil(x: f64): f64 {
 export Round(x: f64): f64 {
     var b := x.Bits()
     e := Trunc[int]((b >> 52) & 0x7FF) - 1023
-    if e >= 52 {
-        return if e == 1024 && b & FracMask64 != 0 { Nan } else { x }
-    }
-    if e < -1 {
-        return f64.FromBits(b & SignBit64)
-    }
-    if e == -1 {
-        return f64.FromBits(b & SignBit64 | 0x3FF0000000000000)
-    }
+    if e >= 52 { return if e == 1024 && b & FracMask64 != 0 { Nan } else { x } }
+    if e < -1 { return f64.FromBits(b & SignBit64) }
+    if e == -1 { return f64.FromBits(b & SignBit64 | 0x3FF0000000000000) }
     b += 0x0008000000000000 >> e
     return f64.FromBits(b & ~(FracMask64 >> e))
 }
@@ -151,17 +129,13 @@ export Round(x: f64): f64 {
 export RoundEven(x: f64): f64 {
     var b := x.Bits()
     e := Trunc[int]((b >> 52) & 0x7FF) - 1023
-    if e >= 52 {
-        return if e == 1024 && b & FracMask64 != 0 { Nan } else { x }
-    }
+    if e >= 52 { return if e == 1024 && b & FracMask64 != 0 { Nan } else { x } }
     if e >= 0 {
         // Half an ulp of the result less one, plus the result's lowest bit.
         b += (0x0007FFFFFFFFFFFF + ((b >> (52 - e)) & 1)) >> e
         return f64.FromBits(b & ~(FracMask64 >> e))
     }
-    if e == -1 && b & FracMask64 != 0 {
-        return f64.FromBits(b & SignBit64 | 0x3FF0000000000000)
-    }
+    if e == -1 && b & FracMask64 != 0 { return f64.FromBits(b & SignBit64 | 0x3FF0000000000000) }
     return f64.FromBits(b & SignBit64)
 }
 
@@ -170,15 +144,9 @@ export RoundEven(x: f64): f64 {
 export Fract(x: f64): f64 {
     b := x.Bits()
     e := Trunc[int]((b >> 52) & 0x7FF) - 1023
-    if e == 1024 {
-        return Nan
-    }
-    if e >= 52 {
-        return f64.FromBits(b & SignBit64)
-    }
-    if e < 0 {
-        return x
-    }
+    if e == 1024 { return Nan }
+    if e >= 52 { return f64.FromBits(b & SignBit64) }
+    if e < 0 { return x }
     return CopySign(x - RoundToZero(x), x)
 }
 
@@ -197,13 +165,9 @@ export Mod(x: f64, y: f64): f64 {
 export FrExp(x: f64): (frac: f64, exp: int) {
     var b := x.Bits()
     var e := Trunc[int]((b >> 52) & 0x7FF)
-    if e == 0x7FF {
-        return (frac: if b & FracMask64 != 0 { Nan } else { x }, exp: 0)
-    }
+    if e == 0x7FF { return (frac: if b & FracMask64 != 0 { Nan } else { x }, exp: 0) }
     if e == 0 {
-        if b & AbsMask64 == 0 {
-            return (frac: x, exp: 0)
-        }
+        if b & AbsMask64 == 0 { return (frac: x, exp: 0) }
         // Subnormal: shift the leading one to bit 52.
         s := raw.Clz64(b & FracMask64) - 11
         b = b & SignBit64 | (b & FracMask64) << s
@@ -225,13 +189,9 @@ export LdExp(frac: f64, exp: int): f64 {
     sign := b & SignBit64
     var e := Trunc[int]((b >> 52) & 0x7FF)
     var m := b & FracMask64
-    if e == 0x7FF {
-        return if m != 0 { Nan } else { frac }
-    }
+    if e == 0x7FF { return if m != 0 { Nan } else { frac } }
     if e == 0 {
-        if m == 0 {
-            return frac
-        }
+        if m == 0 { return frac }
         s := raw.Clz64(m) - 11
         m = m << s
         e = 1 - s
@@ -242,17 +202,11 @@ export LdExp(frac: f64, exp: int): f64 {
     // already an infinity or a zero.
     n := if exp > 4096 { 4096 } else if exp < -4096 { -4096 } else { exp }
     r := e + n
-    if r >= 0x7FF {
-        return f64.FromBits(sign | ExpMask64)
-    }
-    if r >= 1 {
-        return f64.FromBits(sign | Trunc[u64](r) << 52 | m & FracMask64)
-    }
+    if r >= 0x7FF { return f64.FromBits(sign | ExpMask64) }
+    if r >= 1 { return f64.FromBits(sign | Trunc[u64](r) << 52 | m & FracMask64) }
     // Subnormal or zero: shift right by 1 - r, rounding to nearest even.
     s := 1 - r
-    if s > 54 {
-        return f64.FromBits(sign)
-    }
+    if s > 54 { return f64.FromBits(sign) }
     var q := m >> s
     rest := m & ((1 << s) - 1)
     half := Trunc[u64](1) << (s - 1)
@@ -266,18 +220,10 @@ export LdExp(frac: f64, exp: int): f64 {
 /// are equal, Nan when either is a NaN, the least subnormal of toward's
 /// sign from a zero. Exact. O(1); allocates nothing.
 export NextAfter(x: f64, toward: f64): f64 {
-    if IsNan(x) || IsNan(toward) {
-        return Nan
-    }
-    if x == toward {
-        return x
-    }
-    if x == 0.0 {
-        return CopySign(f64.FromBits(1), toward)
-    }
+    if IsNan(x) || IsNan(toward) { return Nan }
+    if x == toward { return x }
+    if x == 0.0 { return CopySign(f64.FromBits(1), toward) }
     b := x.Bits()
-    if (toward > x) == (x > 0.0) {
-        return f64.FromBits(b + 1)
-    }
+    if (toward > x) == (x > 0.0) { return f64.FromBits(b + 1) }
     return f64.FromBits(b - 1)
 }

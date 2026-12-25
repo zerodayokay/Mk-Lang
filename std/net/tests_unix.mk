@@ -18,15 +18,9 @@ import std.time
 
 // UxDir is the directory for socket files.
 UxDir(sys: &System): str from sys {
-    if Target.os == core.Os.Windows {
-        return "."
-    }
+    if Target.os == core.Os.Windows { return "." }
     for name in ["MK_LINUX_TMP", "TEMP", "TMPDIR"] {
-        if d := sys.Env(name) {
-            if d.Len() > 0 {
-                return d
-            }
-        }
+        if d := sys.Env(name), d.Len() > 0 { return d }
     }
     return "/tmp"
 }
@@ -66,9 +60,7 @@ UxReadExact(c: &Stream, io: Io, dst: mut []u8): bool {
     var n := 0
     for n < dst.Len() {
         k := c.Read(io, mut dst[n..]) else return false
-        if k == 0 {
-            return false
-        }
+        if k == 0 { return false }
         n += k
     }
     return true
@@ -79,9 +71,7 @@ UxReadExactConn(c: &Conn, io: Io, dst: mut []u8): bool {
     var n := 0
     for n < dst.Len() {
         k := c.Read(io, mut dst[n..]) else return false
-        if k == 0 {
-            return false
-        }
+        if k == 0 { return false }
         n += k
     }
     return true
@@ -153,9 +143,11 @@ test "A Unix stream echoes through a Conn, half-closes, and has no address or TC
         onerr conn.Abandon()
         Assert(conn.PeerAddr().IsNone())
         var hdr: [1]u8 = [11]
-        try conn.WriteAll(sys.io, &hdr)
-        try conn.WriteAll(sys.io, "hello, unix".AsBytes())
-        try conn.Shutdown(sys.io, Shutdown.Write)
+        try {
+            conn.WriteAll(sys.io, &hdr)
+            conn.WriteAll(sys.io, "hello, unix".AsBytes())
+            conn.Shutdown(sys.io, Shutdown.Write)
+        }
         var rhdr: [1]u8 = [0]
         var n := -1
         // The echo is length-framed and bounded, since Windows' AF_UNIX can
@@ -301,9 +293,7 @@ UxDrainUntil(io: Io, rx: Stream, h: &Heap, n: mut int, z: mut bool, y: mut bool)
     var b: [4096]u8 = [0; 4096]
     for !*y {
         k := rx.RecvHandles(a, io, mut b, mut got) else break
-        if k == 0 {
-            break
-        }
+        if k == 0 { break }
         for x in b[0..k] {
             if x == 0x5A {
                 *z = true
@@ -332,9 +322,7 @@ UxFds(sys: &System): int {
     var n := 0
     for {
         e := d.Next(sys.arena, sys.io).Must()
-        if e.IsNone() {
-            break
-        }
+        if e.IsNone() { break }
         n += 1
     }
     d.Close()
@@ -633,17 +621,13 @@ UxReadySocketLoop(
     for stop.Load(atomic.SeqCst) == 0 {
         a.WriteAll(io, &msg) else break
         try_n := b.Read(io, mut buf) else break
-        if try_n == 0 {
-            break
-        }
+        if try_n == 0 { break }
         _ = count.FetchAdd(1, atomic.Relaxed)
     }
 }
 
 test "Unix stream ready read/write loop yields cleanly under cooperative budget on Dedicated and shared carriers" (sys: &System) {
-    if !core.IsNative(sys.io) {
-        return
-    }
+    if !core.IsNative(sys.io) { return }
     var pb: [256]u8 = [0; 256]
     path := UxPath(sys, mut pb)
     l := ListenUnix(sys.io, path) else e {

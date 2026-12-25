@@ -23,20 +23,14 @@ const SingleFastMin: int = 64
 // Packed is code point m (U+0080 to U+FFFF) as UTF-8, first byte lowest,
 // with its length in the top byte.
 Packed(m: u32): u32 {
-    if m < 0x800 {
-        return 0x02000000 | ((0x80 | (m & 0x3F)) << 8) | (0xC0 | (m >> 6))
-    }
+    if m < 0x800 { return 0x02000000 | ((0x80 | (m & 0x3F)) << 8) | (0xC0 | (m >> 6)) }
     return 0x03000000 | ((0x80 | (m & 0x3F)) << 16) | ((0x80 | ((m >> 6) & 0x3F)) << 8) | (0xE0 | (m >> 12))
 }
 
 // SingleRun is Run for a single-byte encoding with index t.
 SingleRun(t: []u16, b: []u8, stop: int, out: mut []u8, write: bool, strict: bool): Ran {
-    if stop < SingleFastMin {
-        return SingleBytes(t, b, stop, out, write, strict)
-    }
-    if !write {
-        return SingleCount(t, b, stop, out, strict)
-    }
+    if stop < SingleFastMin { return SingleBytes(t, b, stop, out, write, strict) }
+    if !write { return SingleCount(t, b, stop, out, strict) }
     // Each high byte's UTF-8 form, U+FFFD for a byte the index leaves out:
     // the counting pass before this one has reported it, and a strict
     // caller writes only after a count that found none.
@@ -135,9 +129,7 @@ SingleCount(t: []u16, b: []u8, stop: int, out: mut []u8, strict: bool): Ran {
             o += if m >= 0x800 { 2 } else { 1 }
         }
     }
-    if holes {
-        return SingleBytes(t, b, stop, out, false, strict)
-    }
+    if holes { return SingleBytes(t, b, stop, out, false, strict) }
     return (read: stop, wrote: o, bad: -1)
 }
 
@@ -157,9 +149,7 @@ SingleBytes(t: []u16, b: []u8, stop: int, out: mut []u8, write: bool, strict: bo
             if bad < 0 {
                 bad = i
             }
-            if strict {
-                break
-            }
+            if strict { break }
         }
         o = if write { Put(out, o, c) } else { o + Utf8Len(c) }
         i += 1

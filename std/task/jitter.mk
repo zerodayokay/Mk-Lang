@@ -45,14 +45,10 @@ Mix(var z: u64): u64 {
 Jitter(point: u64) {
     st := TS()
     unsafe "the TaskState page; jitter_seed is written once before any thread" {
-        if raw.IsNull(st) || (*st).jitter_seed == 0 {
-            return
-        }
+        if raw.IsNull(st) || (*st).jitter_seed == 0 { return }
         // Edge: none needed; the counter only has to differ between calls.
         x := Mix((*st).jitter.Add(0x9E37_79B9_7F4A_7C15) ^ (*st).jitter_seed ^ point)
-        if x & 7 != 0 {
-            return
-        }
+        if x & 7 != 0 { return }
         if (x >> 3) & 15 == 0 {
             sys.ThreadYield()
             return

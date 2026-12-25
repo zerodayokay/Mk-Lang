@@ -51,17 +51,11 @@ const OvMulOI8: [40]bool = [false, false, true, false, false, false, false, true
 VecOvI8(): bool {
     for i in 0..40 {
         a := AddOverflow[i8](OvAI8[i], OvBI8[i])
-        if a.value != OvAddVI8[i] || a.overflow != OvAddOI8[i] {
-            return false
-        }
+        if a.value != OvAddVI8[i] || a.overflow != OvAddOI8[i] { return false }
         s := SubOverflow[i8](OvAI8[i], OvBI8[i])
-        if s.value != OvSubVI8[i] || s.overflow != OvSubOI8[i] {
-            return false
-        }
+        if s.value != OvSubVI8[i] || s.overflow != OvSubOI8[i] { return false }
         m := MulOverflow[i8](OvAI8[i], OvBI8[i])
-        if m.value != OvMulVI8[i] || m.overflow != OvMulOI8[i] {
-            return false
-        }
+        if m.value != OvMulVI8[i] || m.overflow != OvMulOI8[i] { return false }
     }
     return true
 }
@@ -117,17 +111,11 @@ const OvMulOI16: [40]bool = [false, true, false, false, false, false, false, fal
 VecOvI16(): bool {
     for i in 0..40 {
         a := AddOverflow[i16](OvAI16[i], OvBI16[i])
-        if a.value != OvAddVI16[i] || a.overflow != OvAddOI16[i] {
-            return false
-        }
+        if a.value != OvAddVI16[i] || a.overflow != OvAddOI16[i] { return false }
         s := SubOverflow[i16](OvAI16[i], OvBI16[i])
-        if s.value != OvSubVI16[i] || s.overflow != OvSubOI16[i] {
-            return false
-        }
+        if s.value != OvSubVI16[i] || s.overflow != OvSubOI16[i] { return false }
         m := MulOverflow[i16](OvAI16[i], OvBI16[i])
-        if m.value != OvMulVI16[i] || m.overflow != OvMulOI16[i] {
-            return false
-        }
+        if m.value != OvMulVI16[i] || m.overflow != OvMulOI16[i] { return false }
     }
     return true
 }
@@ -183,17 +171,11 @@ const OvMulOI32: [40]bool = [false, false, false, true, true, false, false, fals
 VecOvI32(): bool {
     for i in 0..40 {
         a := AddOverflow[i32](OvAI32[i], OvBI32[i])
-        if a.value != OvAddVI32[i] || a.overflow != OvAddOI32[i] {
-            return false
-        }
+        if a.value != OvAddVI32[i] || a.overflow != OvAddOI32[i] { return false }
         s := SubOverflow[i32](OvAI32[i], OvBI32[i])
-        if s.value != OvSubVI32[i] || s.overflow != OvSubOI32[i] {
-            return false
-        }
+        if s.value != OvSubVI32[i] || s.overflow != OvSubOI32[i] { return false }
         m := MulOverflow[i32](OvAI32[i], OvBI32[i])
-        if m.value != OvMulVI32[i] || m.overflow != OvMulOI32[i] {
-            return false
-        }
+        if m.value != OvMulVI32[i] || m.overflow != OvMulOI32[i] { return false }
     }
     return true
 }
@@ -249,17 +231,11 @@ const OvMulOI64: [40]bool = [true, false, false, false, false, false, false, fal
 VecOvI64(): bool {
     for i in 0..40 {
         a := AddOverflow[i64](OvAI64[i], OvBI64[i])
-        if a.value != OvAddVI64[i] || a.overflow != OvAddOI64[i] {
-            return false
-        }
+        if a.value != OvAddVI64[i] || a.overflow != OvAddOI64[i] { return false }
         s := SubOverflow[i64](OvAI64[i], OvBI64[i])
-        if s.value != OvSubVI64[i] || s.overflow != OvSubOI64[i] {
-            return false
-        }
+        if s.value != OvSubVI64[i] || s.overflow != OvSubOI64[i] { return false }
         m := MulOverflow[i64](OvAI64[i], OvBI64[i])
-        if m.value != OvMulVI64[i] || m.overflow != OvMulOI64[i] {
-            return false
-        }
+        if m.value != OvMulVI64[i] || m.overflow != OvMulOI64[i] { return false }
     }
     return true
 }
@@ -315,17 +291,11 @@ const OvMulOInt: [40]bool = [false, false, false, true, false, false, false, fal
 VecOvInt(): bool {
     for i in 0..40 {
         a := AddOverflow[int](OvAInt[i], OvBInt[i])
-        if a.value != OvAddVInt[i] || a.overflow != OvAddOInt[i] {
-            return false
-        }
+        if a.value != OvAddVInt[i] || a.overflow != OvAddOInt[i] { return false }
         s := SubOverflow[int](OvAInt[i], OvBInt[i])
-        if s.value != OvSubVInt[i] || s.overflow != OvSubOInt[i] {
-            return false
-        }
+        if s.value != OvSubVInt[i] || s.overflow != OvSubOInt[i] { return false }
         m := MulOverflow[int](OvAInt[i], OvBInt[i])
-        if m.value != OvMulVInt[i] || m.overflow != OvMulOInt[i] {
-            return false
-        }
+        if m.value != OvMulVInt[i] || m.overflow != OvMulOInt[i] { return false }
     }
     return true
 }
@@ -381,17 +351,11 @@ const OvMulOU8: [40]bool = [false, true, false, false, true, true, false, false,
 VecOvU8(): bool {
     for i in 0..40 {
         a := AddOverflow[u8](OvAU8[i], OvBU8[i])
-        if a.value != OvAddVU8[i] || a.overflow != OvAddOU8[i] {
-            return false
-        }
+        if a.value != OvAddVU8[i] || a.overflow != OvAddOU8[i] { return false }
         s := SubOverflow[u8](OvAU8[i], OvBU8[i])
-        if s.value != OvSubVU8[i] || s.overflow != OvSubOU8[i] {
-            return false
-        }
+        if s.value != OvSubVU8[i] || s.overflow != OvSubOU8[i] { return false }
         m := MulOverflow[u8](OvAU8[i], OvBU8[i])
-        if m.value != OvMulVU8[i] || m.overflow != OvMulOU8[i] {
-            return false
-        }
+        if m.value != OvMulVU8[i] || m.overflow != OvMulOU8[i] { return false }
     }
     return true
 }
@@ -447,17 +411,11 @@ const OvMulOU16: [40]bool = [false, true, false, false, false, false, true, true
 VecOvU16(): bool {
     for i in 0..40 {
         a := AddOverflow[u16](OvAU16[i], OvBU16[i])
-        if a.value != OvAddVU16[i] || a.overflow != OvAddOU16[i] {
-            return false
-        }
+        if a.value != OvAddVU16[i] || a.overflow != OvAddOU16[i] { return false }
         s := SubOverflow[u16](OvAU16[i], OvBU16[i])
-        if s.value != OvSubVU16[i] || s.overflow != OvSubOU16[i] {
-            return false
-        }
+        if s.value != OvSubVU16[i] || s.overflow != OvSubOU16[i] { return false }
         m := MulOverflow[u16](OvAU16[i], OvBU16[i])
-        if m.value != OvMulVU16[i] || m.overflow != OvMulOU16[i] {
-            return false
-        }
+        if m.value != OvMulVU16[i] || m.overflow != OvMulOU16[i] { return false }
     }
     return true
 }
@@ -513,17 +471,11 @@ const OvMulOU32: [40]bool = [true, true, false, false, true, false, false, false
 VecOvU32(): bool {
     for i in 0..40 {
         a := AddOverflow[u32](OvAU32[i], OvBU32[i])
-        if a.value != OvAddVU32[i] || a.overflow != OvAddOU32[i] {
-            return false
-        }
+        if a.value != OvAddVU32[i] || a.overflow != OvAddOU32[i] { return false }
         s := SubOverflow[u32](OvAU32[i], OvBU32[i])
-        if s.value != OvSubVU32[i] || s.overflow != OvSubOU32[i] {
-            return false
-        }
+        if s.value != OvSubVU32[i] || s.overflow != OvSubOU32[i] { return false }
         m := MulOverflow[u32](OvAU32[i], OvBU32[i])
-        if m.value != OvMulVU32[i] || m.overflow != OvMulOU32[i] {
-            return false
-        }
+        if m.value != OvMulVU32[i] || m.overflow != OvMulOU32[i] { return false }
     }
     return true
 }
@@ -579,17 +531,11 @@ const OvMulOU64: [40]bool = [true, true, true, false, false, false, false, false
 VecOvU64(): bool {
     for i in 0..40 {
         a := AddOverflow[u64](OvAU64[i], OvBU64[i])
-        if a.value != OvAddVU64[i] || a.overflow != OvAddOU64[i] {
-            return false
-        }
+        if a.value != OvAddVU64[i] || a.overflow != OvAddOU64[i] { return false }
         s := SubOverflow[u64](OvAU64[i], OvBU64[i])
-        if s.value != OvSubVU64[i] || s.overflow != OvSubOU64[i] {
-            return false
-        }
+        if s.value != OvSubVU64[i] || s.overflow != OvSubOU64[i] { return false }
         m := MulOverflow[u64](OvAU64[i], OvBU64[i])
-        if m.value != OvMulVU64[i] || m.overflow != OvMulOU64[i] {
-            return false
-        }
+        if m.value != OvMulVU64[i] || m.overflow != OvMulOU64[i] { return false }
     }
     return true
 }
@@ -645,17 +591,11 @@ const OvMulOUint: [40]bool = [false, false, false, true, false, true, false, fal
 VecOvUint(): bool {
     for i in 0..40 {
         a := AddOverflow[uint](OvAUint[i], OvBUint[i])
-        if a.value != OvAddVUint[i] || a.overflow != OvAddOUint[i] {
-            return false
-        }
+        if a.value != OvAddVUint[i] || a.overflow != OvAddOUint[i] { return false }
         s := SubOverflow[uint](OvAUint[i], OvBUint[i])
-        if s.value != OvSubVUint[i] || s.overflow != OvSubOUint[i] {
-            return false
-        }
+        if s.value != OvSubVUint[i] || s.overflow != OvSubOUint[i] { return false }
         m := MulOverflow[uint](OvAUint[i], OvBUint[i])
-        if m.value != OvMulVUint[i] || m.overflow != OvMulOUint[i] {
-            return false
-        }
+        if m.value != OvMulVUint[i] || m.overflow != OvMulOUint[i] { return false }
     }
     return true
 }
@@ -695,9 +635,7 @@ const WrapOutI: [64]i32 = [0, 0, 0, 0, 1, -1, 1, -1,
 VecWrap(): bool {
     for i in 0..64 {
         x := f64.FromBits(WrapIn[i])
-        if WrapU32(x) != WrapOutU[i] || WrapI32(x) != WrapOutI[i] {
-            return false
-        }
+        if WrapU32(x) != WrapOutU[i] || WrapI32(x) != WrapOutI[i] { return false }
     }
     return true
 }
@@ -1123,21 +1061,13 @@ const BorrowB: [73]u64 = [0x0, 0x1, 0x1, 0x1, 0x1, 0x1, 0x1, 0x0,
 VecWide(): bool {
     for i in 0..73 {
         m := MulWide(WX[i], WY[i])
-        if m.hi != MulHi[i] || m.lo != MulLo[i] {
-            return false
-        }
+        if m.hi != MulHi[i] || m.lo != MulLo[i] { return false }
         d := DivWide(DivHi[i], WY[i], DivD[i])
-        if d.q != DivQ[i] || d.r != DivR[i] {
-            return false
-        }
+        if d.q != DivQ[i] || d.r != DivR[i] { return false }
         c := AddCarry(WX[i], WY[i], WZ[i])
-        if c.sum != CarryS[i] || c.carry != CarryC[i] {
-            return false
-        }
+        if c.sum != CarryS[i] || c.carry != CarryC[i] { return false }
         s := SubBorrow(WX[i], WY[i], WZ[i])
-        if s.diff != BorrowD[i] || s.borrow != BorrowB[i] {
-            return false
-        }
+        if s.diff != BorrowD[i] || s.borrow != BorrowB[i] { return false }
     }
     return true
 }

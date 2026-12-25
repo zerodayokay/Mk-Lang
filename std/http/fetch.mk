@@ -47,14 +47,10 @@ export Fetch(
     body: []u8,
     limit: int,
 ): Error!Reply from a {
-    if !IsToken(method) {
-        fail BadRequest(offset: 0)
-    }
+    if !IsToken(method) { fail BadRequest(offset: 0) }
     u := url.AsBytes()
     k := SchemeEnd(u, 0, u.Len())
-    if k < 0 || !EqFold(url[0..k], "http://") {
-        fail BadRequest(offset: 0)
-    }
+    if k < 0 || !EqFold(url[0..k], "http://") { fail BadRequest(offset: 0) }
     var j := k
     var colon := -1
     for j < u.Len() && u[j] != 0x2F && u[j] != 0x3F && u[j] != 0x23 {
@@ -68,29 +64,21 @@ export Fetch(
         }
         j += 1
     }
-    if j == k {
-        fail BadRequest(offset: k)
-    }
+    if j == k { fail BadRequest(offset: k) }
     auth := url[k..j]
     var dial := auth
     if colon < 0 {
         dial = try a.Fmt("{auth}:80", (auth))
     } else {
-        if colon + 1 == j {
-            fail BadRequest(offset: j)
-        }
+        if colon + 1 == j { fail BadRequest(offset: j) }
         for x in colon + 1..j {
-            if !ascii.IsDigit(u[x]) {
-                fail BadRequest(offset: x)
-            }
+            if !ascii.IsDigit(u[x]) { fail BadRequest(offset: x) }
         }
     }
     var te := j
     for te < u.Len() && u[te] != 0x23 {
         c := u[te]
-        if c <= 0x20 || c >= 0x7F {
-            fail BadRequest(offset: te)
-        }
+        if c <= 0x20 || c >= 0x7F { fail BadRequest(offset: te) }
         te += 1
     }
     path := url[j..te]
@@ -128,9 +116,7 @@ export Fetch(
         h := try ParseHead(a, raw.text, true, consumed + raw.skipped)
         if h.status >= 100 && h.status < 200 && h.status != 101 {
             interim += 1
-            if interim > MaxInterim {
-                fail BadRequest(offset: consumed + raw.skipped)
-            }
+            if interim > MaxInterim { fail BadRequest(offset: consumed + raw.skipped) }
             consumed += raw.skipped + raw.text.Len()
             continue
         }
@@ -144,9 +130,7 @@ export Fetch(
             return Reply(status: h.status, headers: h.headers, body: b)
         }
         if h.length >= 0 {
-            if h.length > budget {
-                fail TooLarge
-            }
+            if h.length > budget { fail TooLarge }
             b := try ReadBody(a, io, mut r, h.length, used)
             return Reply(status: h.status, headers: h.headers, body: b)
         }
@@ -163,9 +147,7 @@ export Fetch(
                     try CancelCheck(io)
                     fail ReadError
                 }
-                if got > 0 {
-                    fail TooLarge
-                }
+                if got > 0 { fail TooLarge }
                 break
             }
             if bn == b.Len() {
@@ -175,9 +157,7 @@ export Fetch(
                 try CancelCheck(io)
                 fail ReadError
             }
-            if got == 0 {
-                break
-            }
+            if got == 0 { break }
             bn += got
         }
         return Reply(status: h.status, headers: h.headers, body: b[0..bn])
@@ -217,7 +197,9 @@ WriteRequest(
         n := body.Len()
         try Print(w, "Content-Length: {n}\r\n", (n))
     }
-    try w.Str("Connection: close\r\n\r\n")
-    try w.Bytes(body)
-    try w.Flush()
+    try {
+        w.Str("Connection: close\r\n\r\n")
+        w.Bytes(body)
+        w.Flush()
+    }
 }

@@ -73,9 +73,7 @@ WithLast(w: u64, last: u64): u64 {
 
 FindOwner(w: u64, owner: u64): ?int {
     for i in 0..SharedTurns {
-        if OwnerOf(w, i) == owner {
-            return some(i)
-        }
+        if OwnerOf(w, i) == owner { return some(i) }
     }
     return none
 }
@@ -91,9 +89,7 @@ Turns.Target(&self): int {
                 (i, next: WithLast(WithOwner(w, i, TurnWriter), NoTurn))
             }
         }
-        if self.word.Ref().Cas(w, next) {
-            return i
-        }
+        if self.word.Ref().Cas(w, next) { return i }
     }
 }
 
@@ -107,9 +103,7 @@ Turns.Publish(&self, i: int): u64 {
             none { w }
         }
         next = WithLast(WithOwner(next, i, TurnNewest), Cast[u64](i)) + (1 << CountShift)
-        if self.word.Ref().Cas(w, next) {
-            return next >> CountShift
-        }
+        if self.word.Ref().Cas(w, next) { return next >> CountShift }
     }
 }
 
@@ -129,9 +123,7 @@ Turns.Return(&self, i: int) {
     for {
         w := self.word.Ref().Load()
         owner := if LastOf(w) == Cast[u64](i) { TurnNewest } else { TurnFree }
-        if self.word.Ref().Cas(w, WithOwner(w, i, owner)) {
-            return
-        }
+        if self.word.Ref().Cas(w, WithOwner(w, i, owner)) { return }
     }
 }
 
@@ -139,12 +131,8 @@ Turns.Return(&self, i: int) {
 Turns.Open(&self): bool {
     for {
         w := self.word.Ref().Load()
-        if (w & TurnReaderOpen) != 0 {
-            return false
-        }
-        if self.word.Ref().Cas(w, w | TurnReaderOpen) {
-            return true
-        }
+        if (w & TurnReaderOpen) != 0 { return false }
+        if self.word.Ref().Cas(w, w | TurnReaderOpen) { return true }
     }
 }
 
@@ -152,18 +140,14 @@ Turns.Open(&self): bool {
 Turns.Shut(&self) {
     for {
         w := self.word.Ref().Load()
-        if self.word.Ref().Cas(w, w & ~TurnReaderOpen) {
-            return
-        }
+        if self.word.Ref().Cas(w, w & ~TurnReaderOpen) { return }
     }
 }
 
 Turns.EndWriter(&self) {
     for {
         w := self.word.Ref().Load()
-        if self.word.Ref().Cas(w, w | TurnWriterEnded) {
-            return
-        }
+        if self.word.Ref().Cas(w, w | TurnWriterEnded) { return }
     }
 }
 

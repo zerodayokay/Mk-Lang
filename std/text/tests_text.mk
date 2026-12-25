@@ -24,9 +24,7 @@ TtPlan(s: str, form: Form): (bytes: int, scalars: int) {
     b := s.AsBytes()
     mask := QcMask(form)
     first := Span(b, 0, mask)
-    if first.stop >= b.Len() {
-        return (bytes: b.Len(), scalars: 0)
-    }
+    if first.stop >= b.Len() { return (bytes: b.Len(), scalars: 0) }
     return Plan(b, first.boundary, mask, form == Form.Nfkc || form == Form.Nfkd)
 }
 

@@ -350,13 +350,9 @@ Engine.AllocCtrl(mut self, kind: ConnCtrlKind): int {
 
 // Takes and frees a negative control-frame tracking index.
 Engine.TakeCtrl(mut self, index: int): ?ConnCtrlKind {
-    if index >= 0 {
-        return none
-    }
+    if index >= 0 { return none }
     slot := -1 - index
-    if slot < 0 || slot >= self.ctrl_recs.Len() || !self.ctrl_recs[slot].live {
-        return none
-    }
+    if slot < 0 || slot >= self.ctrl_recs.Len() || !self.ctrl_recs[slot].live { return none }
     k := self.ctrl_recs[slot].kind
     items := self.ctrl_recs.ItemsMut()
     items[slot].live = false
@@ -390,9 +386,7 @@ Engine.AllocParty(mut self, want: PartyWant): OutOfMemory!int {
 
 // Releases party index p back to the free list. O(1).
 Engine.FreeParty(mut self, p: int) {
-    if p < 0 || p >= self.parties.Len() {
-        return
-    }
+    if p < 0 || p >= self.parties.Len() { return }
     items := self.parties.ItemsMut()
     items[p].want = PartyWant.Free
     items[p].ready = none
@@ -410,12 +404,8 @@ Engine.IsDead(&self): bool {
 
 // Returns the net.Error representing why the connection ended. O(1).
 Engine.ClosedError(&self): net.Error {
-    if e := self.hs_net_err {
-        return e
-    }
-    if e := self.hs_fault {
-        return MapQuicError(&e, false)
-    }
+    if e := self.hs_net_err { return e }
+    if e := self.hs_fault { return MapQuicError(&e, false) }
     if self.close.phase == ClosePhase.Draining {
         return net.MuxClosed(code: self.close.code, app: self.close.app, peer: true)
     }
@@ -451,9 +441,7 @@ Engine.RestartIdleOnRx(mut self, now: time.Instant) {
 
 // Restarts the idle timer on the first ack-eliciting packet sent since last Rx.
 Engine.RestartIdleOnTx(mut self, now: time.Instant) {
-    if self.sent_ae_since_rx {
-        return
-    }
+    if self.sent_ae_since_rx { return }
     self.sent_ae_since_rx = true
     if self.idle_effective_ns <= 0 {
         self.idle_deadline = none
@@ -509,9 +497,7 @@ EarliestInstant(a: ?time.Instant, b: ?time.Instant): ?time.Instant {
 
 // Checks whether party p's condition is currently satisfied (under eng lock).
 Engine.PartyReady(mut self, p: int): bool {
-    if self.IsDead() || self.drive_stop {
-        return true
-    }
+    if self.IsDead() || self.drive_stop { return true }
     want := self.parties[p].want
     return match want {
         .Free { true }
@@ -611,9 +597,7 @@ linear view struct QConn {
 
 // Wakes a single party p using NotifyOne (or NotifyAll if its bucket is shared).
 QConn.WakeParty(&self, p: int, bucket_count: int) {
-    if p < 0 {
-        return
-    }
+    if p < 0 { return }
     b := p % NotifyBuckets
     if bucket_count > 1 {
         self.parties[b].NotifyAll()
@@ -857,13 +841,9 @@ QConn.FinishHandshakeFailure(&self, nc: Io, party: int, err_tls: &tls.Error) {
         if e.hs_net_err.IsNone() {
             e.hs_net_err = some(MapTlsError(err_tls))
         }
-        if e.is_server {
-            if ep := &self.ep {
-                if !e.ep_half_open_cleared {
-                    ep.Ref().DecHalfOpen()
-                    e.ep_half_open_cleared = true
-                }
-            }
+        if e.is_server, ep := &self.ep, !e.ep_half_open_cleared {
+            ep.Ref().DecHalfOpen()
+            e.ep_half_open_cleared = true
         }
         self.WakeSatisfied(e)
     }
@@ -989,9 +969,7 @@ QConn.RunServerHandshake(&self, h: &Heap, io: Io, alpn: []str): net.Error!tls.Qu
 // Ensures the server handshake has completed before accepting/opening streams (3.6.3).
 QConn.EnsureHandshake(&self, io: Io): net.Error!void {
     nc := io.NoCancel()
-    if try self.CheckServerHsFast(nc) {
-        return
-    }
+    if try self.CheckServerHsFast(nc) { return }
     hg := try self.hs_mu.Lock(io)
     defer hg.Unlock()
     prep := try self.PrepareServerHs(nc) else return
@@ -1039,9 +1017,7 @@ QConn.HsRecv(&self, io: Io, party: int, level: Space, buf: mut []u8): net.Error!
     nc := io.NoCancel()
     for {
         n := try self.TryReadCrypto(nc, party, level, buf)
-        if n > 0 {
-            return n
-        }
+        if n > 0 { return n }
         try lead.Wait(self, io, party)
     }
 }

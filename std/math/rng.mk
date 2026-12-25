@@ -120,9 +120,7 @@ RngFromBytes(b: &[32]u8): Rng {
     c := Le64(b, 8)
     d := Le64(b, 16)
     e := Le64(b, 24)
-    if (a | c | d | e) == 0 {
-        return Rng.New(0)
-    }
+    if (a | c | d | e) == 0 { return Rng.New(0) }
     return Rng(s0: a, s1: c, s2: d, s3: e)
 }
 

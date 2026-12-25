@@ -211,9 +211,7 @@ Wrap(
 // (rule Failed). sh is held for a load, so its lock is taken with the
 // cancellation masked.
 State.Check(&self, io: Io): Error!void {
-    if self.failed.Load(atomic.Acquire) == 0 {
-        return
-    }
+    if self.failed.Load(atomic.Acquire) == 0 { return }
     g := self.sh.Lock(io.NoCancel()) else e fail e
     if f := g.Ref().fault {
         g.Unlock()
@@ -308,9 +306,7 @@ State.WriteWithin(&self, conn: &net.Conn, io: Io, op: u8, data: []u8): net.Error
                 Canceled { true }
                 _ { false }
             }
-            if task.LimitHit(&s, canceled) {
-                fail time.TimedOut
-            }
+            if task.LimitHit(&s, canceled) { fail time.TimedOut }
             fail e
         }
     }
@@ -341,9 +337,7 @@ WriteLocked(
     op: u8,
     data: []u8,
 ): net.Error!void {
-    if w.torn {
-        fail Closed
-    }
+    if w.torn { fail Closed }
     WriteBytes(w, client, conn, io, op, data) else e {
         // A failed WriteAll sent an unknown prefix (net.Conn.WriteAll's
         // prefix class); a failed key fetch sent nothing, but the
@@ -385,9 +379,7 @@ WriteBytes(
         try conn.WriteAll(io, w.buf[0..off + k])
         at += k
         off = 0
-        if at >= n {
-            return
-        }
+        if at >= n { return }
     }
 }
 
@@ -410,9 +402,7 @@ State.TakeOwed(&self, io: Io, out: mut [MaxControl]u8): Canceled!int {
 // State.SendOwed sends the owed pong, if one is, the caller holding wl
 // (rules Owed pongs and Replies).
 State.SendOwed(&self, conn: &net.Conn, io: Io): net.Error!void {
-    if self.owed_flag.Load(atomic.SeqCst) == 0 {
-        return
-    }
+    if self.owed_flag.Load(atomic.SeqCst) == 0 { return }
     var p: [MaxControl]u8 = [0; MaxControl]
     n := try self.TakeOwed(io, mut p)
     if n >= 0 {
@@ -422,9 +412,7 @@ State.SendOwed(&self, conn: &net.Conn, io: Io): net.Error!void {
 
 // State.Owes reports whether a pong is owed.
 State.Owes(&self, io: Io): bool {
-    if self.owed_flag.Load(atomic.SeqCst) == 0 {
-        return false
-    }
+    if self.owed_flag.Load(atomic.SeqCst) == 0 { return false }
     o: bool
     {
         g := self.sh.Lock(io.NoCancel()) else return false
@@ -526,9 +514,7 @@ State.Echo(&self, conn: &net.Conn, io: Io, code: u16) {
         }
         g.Mut().close_sent = true
     }
-    if sent {
-        return
-    }
+    if sent { return }
     var body: [2]u8 = [Trunc[u8](code >> 8), Trunc[u8](code)]
     n := if code == CloseNoStatus { 0 } else { 2 }
     scope s := q.Scope() {
@@ -561,9 +547,7 @@ ReadHalf.Fill(mut self, conn: &net.Conn, io: Io): Error!void {
         self.have = rest
     }
     k := try conn.Read(io, mut self.buf[self.have..])
-    if k == 0 {
-        fail PeerClosed(code: CloseAbnormal)
-    }
+    if k == 0 { fail PeerClosed(code: CloseAbnormal) }
     self.have += k
 }
 
@@ -581,14 +565,10 @@ ReadHalf.NextHead(mut self, hv: &State, conn: &net.Conn, io: Io): Error!void {
             hv.frame_bytes,
         ) {
             if !IsControl(x.op) {
-                if (x.op == OpContinue) != (self.msg_op != 0) {
-                    fail Protocol(code: CloseProtocol)
-                }
+                if (x.op == OpContinue) != (self.msg_op != 0) { fail Protocol(code: CloseProtocol) }
                 compressed := if x.op == OpContinue { self.msg_compressed } else { x.rsv1 }
                 lim := if compressed { DeflateWireLimit(hv.message_bytes) } else { hv.message_bytes }
-                if x.len > lim - self.msg.Len() {
-                    fail TooLarge
-                }
+                if x.len > lim - self.msg.Len() { fail TooLarge }
                 if x.op != OpContinue {
                     self.msg_op = x.op
                     self.msg_compressed = x.rsv1
@@ -701,9 +681,7 @@ ReadHalf.Deliver(mut self, h: &Heap, a: &Arena, limit: int): Error!?Message from
     } else {
         self.msg.Clear()
     }
-    if kind == Kind.Text && !simd.ValidUtf8(out) {
-        fail Protocol(code: CloseBadData)
-    }
+    if kind == Kind.Text && !simd.ValidUtf8(out) { fail Protocol(code: CloseBadData) }
     return some(Message(kind, data: out))
 }
 
@@ -746,9 +724,7 @@ ReadHalf.Whole(mut self, h: &Heap, conn: &net.Conn, a: &Arena, io: Io): Error!?M
                     try self.Keep(h, out[0..got])
                     fail e
                 }
-                if k == 0 {
-                    fail PeerClosed(code: CloseAbnormal)
-                }
+                if k == 0 { fail PeerClosed(code: CloseAbnormal) }
                 got += k
                 continue
             }
@@ -768,9 +744,7 @@ ReadHalf.Whole(mut self, h: &Heap, conn: &net.Conn, a: &Arena, io: Io): Error!?M
     self.in_frame = false
     self.msg_op = 0
     kind := KindOf(self.head.op)
-    if kind == Kind.Text && !simd.ValidUtf8(out[..]) {
-        fail Protocol(code: CloseBadData)
-    }
+    if kind == Kind.Text && !simd.ValidUtf8(out[..]) { fail Protocol(code: CloseBadData) }
     return some(Message(kind, data: out[..]))
 }
 
@@ -796,9 +770,7 @@ ReadHalf.Next(
     io: Io,
 ): Error!?Message from a {
     for {
-        if self.ready {
-            return try self.Deliver(h, a, hv.message_bytes)
-        }
+        if self.ready { return try self.Deliver(h, a, hv.message_bytes) }
         if !self.in_frame {
             // A failure stored by another task (a writer's) ends the read
             // before the next frame (rule Failed, RFC 6455 7.1.7).
@@ -897,9 +869,7 @@ export Conn.Recv(&self, a: &Arena, io: Io): Error!Message from a {
 export Conn.Send(&self, io: Io, kind: Kind, data: []u8): Error!void {
     hv := self.box.Ref()
     try hv.Check(io)
-    if kind == Kind.Text && !simd.ValidUtf8(data) {
-        fail Protocol(code: CloseBadData)
-    }
+    if kind == Kind.Text && !simd.ValidUtf8(data) { fail Protocol(code: CloseBadData) }
     op := if kind == Kind.Text { OpText } else { OpBinary }
     if hv.deflate {
         try WriteDeflated(hv, self.heap, &self.conn, io, op, data)
@@ -914,9 +884,7 @@ export Conn.Send(&self, io: Io, kind: Kind, data: []u8): Error!void {
 /// chose none. O(1); allocates nothing.
 export Conn.Protocol(&self): ?str from self {
     p := self.box.Ref().protocol.Items()
-    if p.Len() == 0 {
-        return none
-    }
+    if p.Len() == 0 { return none }
     // A token (ReplyHead or Choose checked it), so it is ASCII.
     name := str.From(p) else return none
     return some(name)
@@ -929,9 +897,7 @@ export Conn.Protocol(&self): ?str from self {
 export Conn.Ping(&self, io: Io, data: []u8): Error!void {
     hv := self.box.Ref()
     try hv.Check(io)
-    if data.Len() > MaxControl {
-        fail TooLarge
-    }
+    if data.Len() > MaxControl { fail TooLarge }
     try hv.Write(&self.conn, io, OpPing, data)
 }
 
@@ -989,12 +955,8 @@ CloseHandshake(hv: &State, conn: &net.Conn, io: Io, body: []u8): Error!void {
 /// failed state, to Abandon (`onerr c.Abandon()` with
 /// `try c.Close(io, code, reason)`). Frees the state; allocates nothing.
 export Conn.Close(self, io: Io, code: u16, reason: str): Error!void {
-    if !SentCode(code) || (code == 0 && reason.Len() > 0) {
-        fail Protocol(code)
-    }
-    if reason.Len() > MaxControl - 2 {
-        fail TooLarge
-    }
+    if !SentCode(code) || (code == 0 && reason.Len() > 0) { fail Protocol(code) }
+    if reason.Len() > MaxControl - 2 { fail TooLarge }
     hv := self.box.Ref()
     if f := hv.Fault(io) {
         match f {

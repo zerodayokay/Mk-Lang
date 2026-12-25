@@ -31,9 +31,7 @@ const Pio2Lo: f64 = f64.FromBits(0x3C91A62633145C07)
 
 // Digit is the 64 bits of 4/pi starting shift bits into FourOverPi[d].
 Digit(d: int, shift: int): u64 {
-    if shift == 0 {
-        return FourOverPi[d]
-    }
+    if shift == 0 { return FourOverPi[d] }
     return FourOverPi[d] << shift | FourOverPi[d + 1] >> (64 - shift)
 }
 

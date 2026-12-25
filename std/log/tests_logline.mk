@@ -27,9 +27,7 @@ const RecPort = core.WritePortMut[Rec].New(RecWrite, RecFlush)
 RecWrite(r: mut Rec, io: Io, b: []u8): WriteError!void {
     _ = io
     r.writes += 1
-    if r.writes == r.fail_at {
-        fail WriteError
-    }
+    if r.writes == r.fail_at { fail WriteError }
     (mut r.buf[r.n..r.n + b.Len()]).CopyFrom(b)
     r.n += b.Len()
     if b.Len() > r.largest {
@@ -189,9 +187,11 @@ struct Flushing {
 
 impl Format for Flushing {
     Format(&self, w: mut Writer): WriteError!void {
-        try w.Str("a")
-        try w.Flush()
-        try w.Str("b")
+        try {
+            w.Str("a")
+            w.Flush()
+            w.Str("b")
+        }
     }
 }
 
@@ -289,13 +289,9 @@ StampedRest(line: str): str from line {
     for k < b.Len() && b[k] >= 0x30 && b[k] <= 0x39 {
         k += 1
     }
-    if k == 0 || k + 8 > b.Len() || b[k] != 0x2E || b[k + 7] != 0x20 {
-        return "bad stamp"
-    }
+    if k == 0 || k + 8 > b.Len() || b[k] != 0x2E || b[k + 7] != 0x20 { return "bad stamp" }
     for j in k + 1..k + 7 {
-        if b[j] < 0x30 || b[j] > 0x39 {
-            return "bad stamp"
-        }
+        if b[j] < 0x30 || b[j] > 0x39 { return "bad stamp" }
     }
     return str.From(b[k + 8..]) else { "bad stamp" }
 }

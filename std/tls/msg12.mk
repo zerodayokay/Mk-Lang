@@ -49,9 +49,7 @@ Certs12.New(list: []u8): Certs12 {
 
 // Certs12.Next is the next ASN.1Cert <1..2^24-1>; none at the end.
 Certs12.Next(mut self): Protocol!?[]u8 from self.c.b {
-    if self.c.Left() == 0 {
-        return none
-    }
+    if self.c.Left() == 0 { return none }
     return some(try self.c.Vec24(1, 16777215))
 }
 
@@ -83,9 +81,7 @@ struct ServerKeyExchange {
 ParseServerKeyExchange(body: []u8): Protocol!ServerKeyExchange from body {
     var c := Cursor.New(body)
     ty := try c.U8()
-    if ty != CurveNamed {
-        fail Protocol
-    }
+    if ty != CurveNamed { fail Protocol }
     curve := try c.U16()
     point := try c.Vec8(1, 255)
     params := body[0..c.at]
@@ -121,9 +117,7 @@ ParseCertificateRequest12(body: []u8): Protocol!CertificateRequest12 from body {
     var c := Cursor.New(body)
     types := try c.Vec8(1, 255)
     schemes := try c.Vec16(2, 65534)
-    if schemes.Len() % 2 != 0 {
-        fail Protocol
-    }
+    if schemes.Len() % 2 != 0 { fail Protocol }
     authorities := try c.Vec16(0, 65535)
     try c.Done()
     return CertificateRequest12(types, schemes, authorities)
@@ -141,9 +135,7 @@ WriteCertificateRequest12(w: mut Out, m: &CertificateRequest12) {
 // ParseServerHelloDone reads a ServerHelloDone body (RFC 5246 7.4.5),
 // which is empty.
 ParseServerHelloDone(body: []u8): Protocol!void {
-    if body.Len() != 0 {
-        fail Protocol
-    }
+    if body.Len() != 0 { fail Protocol }
 }
 
 // WriteServerHelloDone writes the ServerHelloDone message.
@@ -171,9 +163,7 @@ WriteClientKeyExchange(w: mut Out, point: []u8) {
 // ParseHelloRequest reads a HelloRequest body (RFC 5246 7.4.1.1), which is
 // empty. The client refuses it in any case (no renegotiation).
 ParseHelloRequest(body: []u8): Protocol!void {
-    if body.Len() != 0 {
-        fail Protocol
-    }
+    if body.Len() != 0 { fail Protocol }
 }
 
 // ParsePointFormats reads ec_point_formats' data (RFC 8422 5.1.2):
@@ -197,7 +187,5 @@ ParseRenegotiationInfo(data: []u8): Protocol![]u8 from data {
 // ParseEms reads extended_master_secret's data (RFC 7627 5.1), which is
 // empty.
 ParseEms(data: []u8): Protocol!void {
-    if data.Len() != 0 {
-        fail Protocol
-    }
+    if data.Len() != 0 { fail Protocol }
 }

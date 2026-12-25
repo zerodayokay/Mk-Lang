@@ -39,9 +39,7 @@ Digest(h: crypto.HashKind, data: []u8): (sum: [64]u8, n: int) {
 // verification; allocates nothing.
 CheckSig(child: &Certificate, issuer: &Certificate): Unsupported|BadSignature!void {
     code := child.sig_alg
-    if code == AlgWeak || code == AlgUnknown {
-        fail Unsupported
-    }
+    if code == AlgWeak || code == AlgUnknown { fail Unsupported }
     key := crypto.ParsePublicKey(issuer.Spki()) else fail Unsupported
     var ok := false
     match key {
@@ -77,9 +75,7 @@ CheckSig(child: &Certificate, issuer: &Certificate): Unsupported|BadSignature!vo
             }
         }
     }
-    if !ok {
-        fail BadSignature
-    }
+    if !ok { fail BadSignature }
 }
 
 /// The subject's public key, read from the SubjectPublicKeyInfo by

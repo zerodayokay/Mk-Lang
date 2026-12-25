@@ -115,9 +115,7 @@ export Device.NewBindGroupLayoutFrom(
     for i in 0..s.bindings.Len() {
         b := &s.bindings[i]
         if int(b.group) == group {
-            if cnt >= 16 {
-                fail Invalid(misuse: Misuse.LimitExceeded, at: i)
-            }
+            if cnt >= 16 { fail Invalid(misuse: Misuse.LimitExceeded, at: i) }
             entries[cnt] = b.ToLayoutEntry(vis)
             cnt += 1
         }
@@ -141,9 +139,7 @@ export Device.NewTypedBuffer[T: Plain](
     label: str,
 ): Error!TypedBuffer[T] {
     stride := SizeOf[T]()
-    if len <= 0 || stride <= 0 {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    if len <= 0 || stride <= 0 { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
     if len > self.Limits().max_buffer_size / stride {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
@@ -194,9 +190,7 @@ export Device.ReadTyped[T: Plain](
     if elem_offset < 0 || elem_offset > src.len || count > src.len - elem_offset {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
     }
-    if count == 0 {
-        return
-    }
+    if count == 0 { return }
     byte_len := count * src.stride
     var ru := NoBufferUsage
     ru.copy_dst = true
@@ -256,9 +250,7 @@ export Device.NewKernel(
     groups: []&BindGroupLayout,
     label: str,
 ): Error!Kernel {
-    if s.stage != Stage.Compute {
-        fail Invalid(misuse: Misuse.StageMismatch, at: -1)
-    }
+    if s.stage != Stage.Compute { fail Invalid(misuse: Misuse.StageMismatch, at: -1) }
     sh := try self.NewShaderFrom(s, label)
     onerr sh.Close(self)
     pl := try self.NewPipelineLayout(groups, int(s.immediate_size), label)
@@ -294,15 +286,11 @@ export RenderPass.SetImmediateTyped[T: Plain](mut self, v: &T) {
 /// rounding each dimension up by `k.workgroup_size`. Does nothing if any
 /// dimension is <= 0.
 export ComputePass.DispatchFor(mut self, k: &Kernel, nx: int, ny: int, nz: int) {
-    if nx <= 0 || ny <= 0 || nz <= 0 {
-        return
-    }
+    if nx <= 0 || ny <= 0 || nz <= 0 { return }
     wx := int(k.workgroup_size[0])
     wy := int(k.workgroup_size[1])
     wz := int(k.workgroup_size[2])
-    if wx <= 0 || wy <= 0 || wz <= 0 {
-        return
-    }
+    if wx <= 0 || wy <= 0 || wz <= 0 { return }
     gx := (nx - 1) / wx + 1
     gy := (ny - 1) / wy + 1
     gz := (nz - 1) / wz + 1

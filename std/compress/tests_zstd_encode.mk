@@ -20,9 +20,7 @@ ZteDecode(a: &Arena, frame: []u8, use_lazy: bool): Error|ReadError![]u8 from a {
     var chunk: [4096]u8 = [0; 4096]
     for {
         got := try dec.Read(mut src, mut chunk)
-        if got == 0 {
-            return out[0..n]
-        }
+        if got == 0 { return out[0..n] }
         if n + got > out.Len() {
             var nc := out.Len() * 2
             for nc < n + got {
@@ -38,13 +36,9 @@ ZteDecode(a: &Arena, frame: []u8, use_lazy: bool): Error|ReadError![]u8 from a {
 }
 
 ZteEq(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -61,12 +55,14 @@ ZteMakeJson(a: &Arena, target: int): OutOfMemory![]u8 from a {
         region := if idx % 2 == 0 { "us-east-1" } else { "eu-west-1" }
         try t.Push("{\"id\":")
         s := try a.Fmt("{idx}", (idx))
-        try t.Push(s)
-        try t.Push(",\"name\":\"order-record-item\",\"status\":\"")
-        try t.Push(status)
-        try t.Push("\",\"region\":\"")
-        try t.Push(region)
-        try t.Push("\",\"tags\":[\"http\",\"json\",\"zstd\",\"compression\"],\"total\":1995}")
+        try {
+            t.Push(s)
+            t.Push(",\"name\":\"order-record-item\",\"status\":\"")
+            t.Push(status)
+            t.Push("\",\"region\":\"")
+            t.Push(region)
+            t.Push("\",\"tags\":[\"http\",\"json\",\"zstd\",\"compression\"],\"total\":1995}")
+        }
         idx += 1
     }
     try t.Push("]}")

@@ -29,9 +29,7 @@ unsafe impl Share for SharedWord {}
 export SharedWord.New(x: u64): OutOfMemory!SharedWord {
     a := rt.ProcessHeap().Alloc()
     q := core.AllocBytes(a, core.SizeOfT[WordBox](), core.AlignOfT[WordBox]())
-    if raw.IsNull(q) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(q) { fail OutOfMemory }
     unsafe "q is a fresh allocation of one WordBox" {
         box := raw.PtrCast[u8, WordBox](q)
         raw.Write(
@@ -61,9 +59,7 @@ export SharedWord.Ref(&self): &raw.Atomic[u64] from self {
 export SharedWord.Free(self) {
     SharedWord(box) := self
     unsafe "the last handle to go frees the box, after every other is done with it" {
-        if (*box).handles.Add(-1) != 1 {
-            return
-        }
+        if (*box).handles.Add(-1) != 1 { return }
         core.FreeBytes(
             rt.ProcessHeap().Alloc(),
             raw.PtrCast[WordBox, u8](box),

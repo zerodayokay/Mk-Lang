@@ -77,9 +77,7 @@ S9FanJob(op: *sys.Op) {
                     continue
                 }
                 // Edge: SemWait's Cas follows the poster's Store (above).
-                if (*f).done.Load() == 1 {
-                    break
-                }
+                if (*f).done.Load() == 1 { break }
                 // Edge: none; a count read by the block after the jobs.
                 _ = (*f).taken.Add(1)
                 sys.SemPost(&(*f).ack, 1)

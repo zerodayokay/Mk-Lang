@@ -62,9 +62,7 @@ ZxUpdate(x: mut ZxState, data: []u8) {
         (mut x.tail[tn..tn + k]).CopyFrom(data[0..k])
         x.tn = tn + k
         i = k
-        if x.tn < 32 {
-            return
-        }
+        if x.tn < 32 { return }
         t := x.tail
         ZxStripe(x, &t)
         x.tn = 0

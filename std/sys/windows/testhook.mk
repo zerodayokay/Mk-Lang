@@ -101,9 +101,7 @@ var Hooks: HookState = HookState(
 /// rearms its one fake EINTR. For tests only.
 /// O(1); allocates nothing.
 export SysTestHook(point: u32, cb: fn(*u8), arg: *u8, on: bool): u64 {
-    if point == 0 || int(point) >= TestPoints {
-        return 0
-    }
+    if point == 0 || int(point) >= TestPoints { return 0 }
     p := int(point)
     // cb and arg are stored before on's Store(1), and TestPoint reads them
     // after its Load sees 1: the hook's publication edge (sequentially
@@ -141,9 +139,7 @@ TestOn(p: int): bool {
 // TestPoint runs point p's callback when it is on; true when it ran.
 TestPoint(p: int): bool {
     // Edge: on is loaded before cb and arg, which were stored before it.
-    if Hooks.on[p].Load() != 1 {
-        return false
-    }
+    if Hooks.on[p].Load() != 1 { return false }
     var w := Hooks.cb[p].Load()
     unsafe "the hook's words hold a fn(*u8) and its argument" {
         f := raw.Read(raw.PtrCast[u64, fn(*u8)](raw.OfMut(mut w)))

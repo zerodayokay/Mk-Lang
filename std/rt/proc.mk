@@ -126,9 +126,7 @@ PipeEnd(os: uint): uint {
 export PipeOpen(io: Io, ends: mut [2]uint): core.IoResult {
     var a := CallOf(core.IoOpPipe, core.IoRouteInline, 0, PipeJob)
     r := Run(io, mut a)
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     if !core.IsNative(io) {
         // A simulated Io answers with its own runtime handles (std.sim's
         // pipe), which are not OS handles to wrap.
@@ -183,9 +181,7 @@ SpawnJob(a: *core.IoCallArgs) {
         var owned: u32 = 0
         var r := sys.OsResult(value: 0, err: core.SysErr.None, os: 0)
         for i in 0..3 {
-            if (*s).stdio[i] != core.IoStdHandle {
-                continue
-            }
+            if (*s).stdio[i] != core.IoStdHandle { continue }
             rec := Rec((*s).src[i])
             src[i] = (*rec).os
             if Target.os == Os.Windows && (*rec).async && (*rec).kind == KindDiskFile {
@@ -319,9 +315,7 @@ export SpawnNamed(
     term := s.pty
     c := ConsoleOf(term)
     b := ConsoleSpawnBegin(c)
-    if b.err != core.SysErr.None {
-        return core.IoResult(value: 0, err: b.err, os: b.os)
-    }
+    if b.err != core.SysErr.None { return core.IoResult(value: 0, err: b.err, os: b.os) }
     s.pty = Trunc[uint](b.value)
     r := SpawnOn(io, args, env, dir, s, named)
     s.pty = term
@@ -346,9 +340,7 @@ SpawnOn(
     named: []uint,
 ): core.IoResult {
     for i in 0..3 {
-        if s.stdio[i] == core.IoStdHandle && s.src[i] == 0 {
-            return Fail(core.SysErr.Other)
-        }
+        if s.stdio[i] == core.IoStdHandle && s.src[i] == 0 { return Fail(core.SysErr.Other) }
     }
     Reap()
     var a := CallOf(core.IoOpSpawn, core.IoRouteWhole, 0, SpawnJob)
@@ -483,9 +475,7 @@ export ChildSignal(io: Io, h: uint, group: bool, pid: i64, job: uint, sig: u32):
     if IsForeign(h) {
         unsafe "h is the caller's live foreign record; dir is null or its owner's static ForeignOps" {
             ops := (*Rec(h)).dir
-            if raw.IsNull(ops) {
-                return Fail(core.SysErr.Closed)
-            }
+            if raw.IsNull(ops) { return Fail(core.SysErr.Closed) }
             f := (*raw.PtrCast[u8, ForeignOps](ops)).signal
             return f(h, sig)
         }
@@ -555,9 +545,7 @@ DetachJob(a: *core.IoCallArgs) {
 /// epoll set, kept until exit. A child another Io made (KindForeign) is
 /// given up by closing its handle, which tells its owner.
 export ChildDetach(io: Io, h: uint, job: uint): core.IoResult {
-    if IsForeign(h) {
-        return IoOf(CloseRuntimeHandle(h))
-    }
+    if IsForeign(h) { return IoOf(CloseRuntimeHandle(h)) }
     var a := CallOf(core.IoOpDetach, core.IoRouteInline, h, DetachJob)
     a.w.a = Trunc[i64](job)
     r := Run(io, mut a)
@@ -573,9 +561,7 @@ ReaperOn(): bool {
     // its Store of the set, so the caller's Load of the set (DetachJob) after
     // this returns true reads the open set.
     s := Reaper.state.Load()
-    if s == ReaperRunning {
-        return true
-    }
+    if s == ReaperRunning { return true }
     // Edge: the Cas picks the one starter; its Store of the state, after
     // the set's Store, publishes the set to every later Load of Running,
     // and sys.ThreadStart orders both before the reaper thread's start.
@@ -654,9 +640,7 @@ ReaperMain(arg: *u8) {
 Reap() {
     // Edge: none; a racy peek at an empty list, which only skips the lock
     // (a child detached concurrently is reaped by the next Reap).
-    if Detached.head.Load() == 0 {
-        return
-    }
+    if Detached.head.Load() == 0 { return }
     Lock(&Detached.lock)
     // Edge: none; under Detached.lock (DetachedState).
     var prev: u64 = 0
@@ -700,9 +684,7 @@ TermOpenJob(a: *core.IoCallArgs) {
 export TermOpen(io: Io, t: mut [2]uint): core.IoResult {
     var a := CallOf(core.IoOpTermOpen, core.IoRouteInline, 0, TermOpenJob)
     r := Run(io, mut a)
-    if r.err != core.SysErr.None {
-        return r
-    }
+    if r.err != core.SysErr.None { return r }
     if !core.IsNative(io) {
         // A simulated Io answers with its own runtime handles, which are
         // not OS handles to wrap (as PipeOpen's).

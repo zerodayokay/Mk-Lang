@@ -159,9 +159,7 @@ Recovery.SkipPn(mut self, space: Space, pn: i64) {
 
 // Reports whether the peer has completed address validation (RFC 9002 A.8).
 Recovery.PeerCompletedAddressValidation(&self): bool {
-    if self.is_server {
-        return true
-    }
+    if self.is_server { return true }
     return self.received_handshake_ack || self.handshake_confirmed
 }
 
@@ -202,9 +200,7 @@ Recovery.BasePtoNs(&self): i64 {
     shift := if self.pto_count > 30 { 30 } else { self.pto_count }
     if shift > 0 {
         max_base := i64(0x3FFF_FFFF_FFFF_FFFF) >> Cast[u64](shift)
-        if base > max_base {
-            return 0x3FFF_FFFF_FFFF_FFFF
-        }
+        if base > max_base { return 0x3FFF_FFFF_FFFF_FFFF }
         base = base << Cast[u64](shift)
     }
     return base
@@ -223,9 +219,7 @@ Recovery.GetPtoTimeAndSpace(&self, now_ns: i64): (t_ns: ?i64, space: Space, anti
     var earliest: ?i64 = none
     var best := Space.Initial
     for i in 0..3 {
-        if self.spaces[i].ack_eliciting_in_flight == 0 {
-            continue
-        }
+        if self.spaces[i].ack_eliciting_in_flight == 0 { continue }
         sp := IndexToSpace(i)
         var space_dur := dur
         if sp == Space.App {
@@ -341,9 +335,7 @@ Recovery.RecordAckedTime(mut self, sent_ns: i64) {
 Recovery.AckedBetween(&self, t1: i64, t2: i64): bool {
     for i in 0..self.acked_times_len {
         t := self.acked_times_ns[(self.acked_times_head + i) % AckedTimeRingCap]
-        if t > t1 && t < t2 {
-            return true
-        }
+        if t > t1 && t < t2 { return true }
     }
     return false
 }
@@ -403,9 +395,7 @@ Recovery.DetectLost(
 ): (lost: int, pc: bool) {
     si := SpaceIndex(space)
     largest_acked := self.spaces[si].largest_acked
-    if largest_acked < 0 {
-        return (lost: 0, pc: false)
-    }
+    if largest_acked < 0 { return (lost: 0, pc: false) }
     self.spaces[si].loss_time_ns = none
     loss_delay := self.LossDelayNs()
     lost_send_time := now_ns - loss_delay
@@ -422,12 +412,8 @@ Recovery.DetectLost(
     for k in 0..self.spaces[si].pkt_len {
         idx := (self.spaces[si].pkt_head + k) % pcap
         pkt := self.spaces[si].pkts[idx]
-        if pkt.pn > largest_acked {
-            break
-        }
-        if pkt.status != SentActive {
-            continue
-        }
+        if pkt.pn > largest_acked { break }
+        if pkt.status != SentActive { continue }
         if pkt.sent_ns <= lost_send_time || largest_acked >= pkt.pn + PacketThreshold {
             items := self.spaces[si].pkts.ItemsMut()
             items[idx].status = SentLost
@@ -510,9 +496,7 @@ Recovery.OnAck(
     if !self.spaces[si].ValidateRanges(ranges) {
         fail TransportError(code: ErrProtocolViolation, frame: FrameAck)
     }
-    if ranges.Len() == 0 {
-        return (acked: 0, lost: 0)
-    }
+    if ranges.Len() == 0 { return (acked: 0, lost: 0) }
     cap_ranges := if ranges.Len() > 256 { 256 } else { ranges.Len() }
     var ack_largest: i64 = -1
     var acked_n := 0
@@ -541,9 +525,7 @@ Recovery.OnAck(
         self.spaces[si].largest_acked = ack_largest
     }
     self.last_acked_pkts = acked_pkts
-    if acked_pkts == 0 {
-        return (acked: 0, lost: 0)
-    }
+    if acked_pkts == 0 { return (acked: 0, lost: 0) }
     if space == Space.Handshake && !self.is_server {
         self.received_handshake_ack = true
     }
@@ -551,9 +533,7 @@ Recovery.OnAck(
     for k in 0..self.spaces[si].pkt_len {
         idx := (self.spaces[si].pkt_head + k) % pcap
         pkt := self.spaces[si].pkts[idx]
-        if pkt.pn > ack_largest {
-            break
-        }
+        if pkt.pn > ack_largest { break }
         if pkt.status == SentAckedPending {
             self.RecordAckedTime(pkt.sent_ns)
         }
@@ -567,9 +547,7 @@ Recovery.OnAck(
     for k in 0..self.spaces[si].pkt_len {
         idx := (self.spaces[si].pkt_head + k) % pcap
         pkt := self.spaces[si].pkts[idx]
-        if pkt.pn > ack_largest {
-            break
-        }
+        if pkt.pn > ack_largest { break }
         if pkt.status == SentAckedPending {
             items := self.spaces[si].pkts.ItemsMut()
             items[idx].status = SentAcked
@@ -635,9 +613,7 @@ Recovery.OnDatagramReceived(
         self.SetLossDetectionTimer(now_ns)
         match self.timer_ns {
             some(t) {
-                if t <= now_ns {
-                    return self.OnTimeout(now, lost)
-                }
+                if t <= now_ns { return self.OnTimeout(now, lost) }
             }
             none {}
         }
@@ -649,9 +625,7 @@ Recovery.OnDatagramReceived(
 // (RFC 9002 6.2.2, A.11, B.9): removes its bytes from flight, resets
 // pto_count, and rearms the loss/PTO timer. O(1).
 Recovery.Discard(mut self, space: Space) {
-    if space == Space.App {
-        return
-    }
+    if space == Space.App { return }
     si := SpaceIndex(space)
     self.cc.RemoveDiscarded(self.spaces[si].bytes_in_flight)
     self.spaces[si].Clear(false)
@@ -685,9 +659,7 @@ Recovery.ResetForRetry(mut self, now: time.Instant) {
 // Resets congestion control and RTT estimator when a peer migration changes IP
 // address, leaving them intact for a port-only NAT rebind (RFC 9000 9.4). O(1).
 Recovery.OnPathValidated(mut self, ip_changed: bool, now: time.Instant) {
-    if !ip_changed {
-        return
-    }
+    if !ip_changed { return }
     now_ns := self.Ns(now)
     self.last_now_ns = now_ns
     bif := self.cc.bytes_in_flight
@@ -789,8 +761,6 @@ Recovery.IsAntiDeadlock(&self): bool {
 
 Recovery.LargestAcked(&self, space: Space): ?i64 {
     l := self.spaces[SpaceIndex(space)].largest_acked
-    if l < 0 {
-        return none
-    }
+    if l < 0 { return none }
     return some(l)
 }

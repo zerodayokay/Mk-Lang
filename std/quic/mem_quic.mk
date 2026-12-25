@@ -36,9 +36,7 @@ const EpMaxCount: i64 = 9223372036854775807
 EpBox[T].New(h: &Heap, x: T): OutOfMemory!EpBox[T] from h, x {
     size := core.SizeOfT[EpSlot[T]]()
     q := core.AllocBytes(h.Alloc(), size, core.AlignOfT[EpSlot[T]]())
-    if raw.IsNull(q) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(q) { fail OutOfMemory }
     p := EpAt[T](q)
     unsafe "p is a fresh allocation sized and aligned for one EpSlot, holding no value" {
         raw.Write(p, EpSlot[T](count: raw.Atomic[i64].New(1), value: x))
@@ -69,9 +67,7 @@ EpBox[T].Release(self, h: &Heap): ?T {
     unsafe "a zero-length marker holds no value" {
         raw.Forget(marker)
     }
-    if EpCount(ptr).Add(-1) != 1 {
-        return none
-    }
+    if EpCount(ptr).Add(-1) != 1 { return none }
     unsafe "last handle: count is zero (release-acquire ordered via Add(-1)), no other reader exists, and value moves into val before freeing the slot" {
         val := raw.Read(raw.Of(EpVal(ptr)))
         core.FreeBytes(
@@ -123,9 +119,7 @@ QueuedConn.Pack(h: &Heap, q: QConn): OutOfMemory!QueuedConn {
     a := h.Alloc()
     size := core.SizeOfT[QConn]()
     buf := core.AllocBytes(a, size, core.AlignOfT[QConn]())
-    if raw.IsNull(buf) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(buf) { fail OutOfMemory }
     unsafe "buf is a fresh allocation sized and aligned for one QConn" {
         p := raw.PtrCast[u8, QConn](buf)
         raw.Write(p, q)
@@ -163,9 +157,7 @@ unsafe impl Share for PoolChunkBox {}
 PoolChunkBox.NewZero(a: &Alloc): OutOfMemory!PoolChunkBox {
     size := core.SizeOfT[PoolChunk]()
     buf := core.AllocBytes(a, size, core.AlignOfT[PoolChunk]())
-    if raw.IsNull(buf) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(buf) { fail OutOfMemory }
     unsafe "buf is a fresh size-byte allocation for PoolChunk" {
         raw.Fill(buf, 0, size)
         return PoolChunkBox(ptr: raw.PtrCast[u8, PoolChunk](buf))
@@ -209,9 +201,7 @@ unsafe impl[T: Share] Share for PtrBox[T] {}
 PtrBox[T].New(a: &Alloc, val: T): OutOfMemory!PtrBox[T] from val {
     size := core.SizeOfT[T]()
     buf := core.AllocBytes(a, size, core.AlignOfT[T]())
-    if raw.IsNull(buf) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(buf) { fail OutOfMemory }
     unsafe "p is a fresh size/aligned allocation for T" {
         p := raw.PtrCast[u8, T](buf)
         raw.Write(p, val)

@@ -899,9 +899,7 @@ export SharedBytesCopy8(
 ) {
     d := SpanPtr(dst, dst_off, 1, count)
     s := SpanPtr(src, src_off, 1, count)
-    if count == 0 {
-        return
-    }
+    if count == 0 { return }
     if CopyDown(d, s, count) {
         var i := count - 1
         for i >= 0 {
@@ -931,9 +929,7 @@ export SharedBytesCopy16(
 ) {
     d := SpanPtr(dst, dst_off, 2, count)
     s := SpanPtr(src, src_off, 2, count)
-    if count == 0 {
-        return
-    }
+    if count == 0 { return }
     if CopyDown(d, s, count * 2) {
         var i := count - 1
         for i >= 0 {
@@ -963,9 +959,7 @@ export SharedBytesCopy32(
 ) {
     d := SpanPtr(dst, dst_off, 4, count)
     s := SpanPtr(src, src_off, 4, count)
-    if count == 0 {
-        return
-    }
+    if count == 0 { return }
     if CopyDown(d, s, count * 4) {
         var i := count - 1
         for i >= 0 {
@@ -995,9 +989,7 @@ export SharedBytesCopy64(
 ) {
     d := SpanPtr(dst, dst_off, 8, count)
     s := SpanPtr(src, src_off, 8, count)
-    if count == 0 {
-        return
-    }
+    if count == 0 { return }
     if CopyDown(d, s, count * 8) {
         var i := count - 1
         for i >= 0 {

@@ -19,9 +19,7 @@ import std.sys
 // segments, pool-thread stacks) do not move the count. One pass over the
 // file: each line starts with its start address in hex, then '-'.
 GMaps(): int {
-    if Target.os != Os.Linux {
-        return -1
-    }
+    if Target.os != Os.Linux { return -1 }
     r := RegionOf(ClassDefault)
     var lo: u64 = 0
     var hi: u64 = 0
@@ -39,9 +37,7 @@ GMaps(): int {
     for {
         n := sys.ReadSync(h, mut b, -1)
         Assert(n.err == core.SysErr.None)
-        if n.value == 0 {
-            break
-        }
+        if n.value == 0 { break }
         for i in 0..Trunc[int](n.value) {
             c := b[i]
             if c == 10 {

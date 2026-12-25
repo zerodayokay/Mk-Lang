@@ -740,9 +740,7 @@ AllocRecSlot[T](a: &Alloc): OutOfMemory!*T {
     n := if sz > 0 { sz } else { 1 }
     unsafe "returns uninitialized aligned storage for T on a" {
         p := a.Bytes(n, al)
-        if raw.IsNull(p) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(p) { fail OutOfMemory }
         return raw.PtrCast[u8, T](p)
     }
 }
@@ -785,21 +783,11 @@ IsDeviceLostHr(hr: windows.Hresult): bool {
 }
 
 LossKindFromHr(hr: windows.Hresult): ErrKind {
-    if hr == HresultDxgiErrorDeviceHung {
-        return ErrKind.DeviceLostHung
-    }
-    if hr == HresultDxgiErrorDeviceReset {
-        return ErrKind.DeviceLostReset
-    }
-    if hr == HresultDxgiErrorDeviceRemoved {
-        return ErrKind.DeviceLostRemoved
-    }
-    if hr == HresultDxgiErrorDriverInternal {
-        return ErrKind.DeviceLostInternal
-    }
-    if hr == HresultOutOfMemory {
-        return ErrKind.DeviceLostOom
-    }
+    if hr == HresultDxgiErrorDeviceHung { return ErrKind.DeviceLostHung }
+    if hr == HresultDxgiErrorDeviceReset { return ErrKind.DeviceLostReset }
+    if hr == HresultDxgiErrorDeviceRemoved { return ErrKind.DeviceLostRemoved }
+    if hr == HresultDxgiErrorDriverInternal { return ErrKind.DeviceLostInternal }
+    if hr == HresultOutOfMemory { return ErrKind.DeviceLostOom }
     return ErrKind.DeviceLostUnknown
 }
 

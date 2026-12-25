@@ -91,9 +91,7 @@ export Normalize(a: &Arena, s: str, form: Form): OutOfMemory!str from a {
     b := s.AsBytes()
     n := b.Len()
     first := Span(b, 0, mask)
-    if first.stop >= n {
-        return try a.Dup(s)
-    }
+    if first.stop >= n { return try a.Dup(s) }
     plan := Plan(b, first.boundary, mask, compat)
     out := try a.Slice[u8](plan.bytes)
     need := if plan.scalars > LocalChunk { 2 * plan.scalars } else { 0 }
@@ -110,9 +108,7 @@ export Normalize(a: &Arena, s: str, form: Form): OutOfMemory!str from a {
         }
         sp := Span(b, end, mask)
         o = CopyInto(out, o, b[end..sp.boundary])
-        if sp.stop >= n {
-            break
-        }
+        if sp.stop >= n { break }
         pos = sp.boundary
     }
     // out holds runs of s copied between scalar boundaries and normalized
@@ -138,9 +134,7 @@ Plan(b: []u8, start: int, mask: u32, compat: bool): (bytes: int, scalars: int) {
         }
         sp := Span(b, end, mask)
         bytes += sp.boundary - end
-        if sp.stop >= n {
-            break
-        }
+        if sp.stop >= n { break }
         pos = sp.boundary
     }
     return (bytes, scalars: most)
@@ -207,9 +201,7 @@ Span(b: []u8, start: int, mask: u32): (stop: int, boundary: int) {
         }
         m := meta[id]
         ccc := m & 0xFF
-        if (m >> 8) & mask != 0 || (ccc != 0 && ccc < last) {
-            return (stop: i, boundary: bnd)
-        }
+        if (m >> 8) & mask != 0 || (ccc != 0 && ccc < last) { return (stop: i, boundary: bnd) }
         if ccc == 0 {
             bnd = i
         }
@@ -225,18 +217,12 @@ ChunkEnd(b: []u8, pos: int, mask: u32): int {
     meta := &NormMeta
     var i := pos + Decode(b, pos).n
     for i < n {
-        if b[i] < 0x80 {
-            return i
-        }
+        if b[i] < 0x80 { return i }
         r := Decode(b, i)
         id := NormId(r.c)
-        if id == 0 {
-            return i
-        }
+        if id == 0 { return i }
         m := meta[id]
-        if m & 0xFF == 0 && (m >> 8) & mask == 0 {
-            return i
-        }
+        if m & 0xFF == 0 && (m >> 8) & mask == 0 { return i }
         i += r.n
     }
     return n
@@ -410,9 +396,7 @@ CountSort(buf: mut []u32, i: int, j: int, room: int) {
 // scalar of the same or a higher class, or a starter).
 Compose(buf: mut []u32): int {
     n := buf.Len()
-    if n == 0 {
-        return 0
-    }
+    if n == 0 { return 0 }
     var starter := 0
     var has := buf[0] >> 24 == 0
     var last: u32 = if has { 0 } else { 256 }
@@ -447,22 +431,16 @@ ComposePair(a: u32, b: u32): ?u32 {
         return some(a + (b - TBase))
     }
     id := NormId(b)
-    if id == 0 {
-        return none
-    }
+    if id == 0 { return none }
     clen := int(NormMeta[id] >> 25)
-    if clen == 0 {
-        return none
-    }
+    if clen == 0 { return none }
     firsts := &CompFirst
     var lo := Trunc[int]((NormOff[id] >> 32) & 0xFFFF)
     var hi := lo + clen
     for lo < hi {
         mid := (lo + hi) / 2
         f := firsts[mid]
-        if f == a {
-            return some(CompResult[mid])
-        }
+        if f == a { return some(CompResult[mid]) }
         if f < a {
             lo = mid + 1
         } else {

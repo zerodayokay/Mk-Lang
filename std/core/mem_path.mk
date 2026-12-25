@@ -16,12 +16,8 @@ import std.raw
 // give them; for n == 0 the dangling non-null pointer, so an empty Path
 // still has a data pointer and holds no memory.
 PathAlloc(a: &Arena, n: int): *u8 {
-    if n == 0 {
-        return DanglingBytes()
-    }
-    if n > MaxBytes {
-        return raw.Null[u8]()
-    }
+    if n == 0 { return DanglingBytes() }
+    if n > MaxBytes { return raw.Null[u8]() }
     return Bump(a.hdr, n, 1)
 }
 
@@ -30,9 +26,7 @@ PathAlloc(a: &Arena, n: int): *u8 {
 export Path.New(a: &Arena, bytes: []u8): OutOfMemory!Path from a {
     n := bytes.Len()
     p := PathAlloc(a, n)
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     SlotCopy(p, raw.Data(bytes), n) // p is fresh memory for n bytes
     return PathOf(SlotView(p, n))   // in the arena, which outlives the loan on a
 }
@@ -53,21 +47,13 @@ export Path.New(a: &Arena, bytes: []u8): OutOfMemory!Path from a {
 /// is read as a root of separators.
 export Path.Join(&self, a: &Arena, part: str): OutOfMemory!Path from a {
     pb := part.AsBytes()
-    if PathDriveLen(pb) > 0 {
-        return try Path.New(a, pb)
-    }
+    if PathDriveLen(pb) > 0 { return try Path.New(a, pb) }
     if PathRootLen(pb) > 0 {
         d := PathDriveLen(self.bytes)
-        if d == 0 {
-            return try Path.New(a, pb)
-        }
-        if pb.Len() > MaxBytes - d {
-            fail OutOfMemory
-        }
+        if d == 0 { return try Path.New(a, pb) }
+        if pb.Len() > MaxBytes - d { fail OutOfMemory }
         q := PathAlloc(a, d + pb.Len())
-        if raw.IsNull(q) {
-            fail OutOfMemory
-        }
+        if raw.IsNull(q) { fail OutOfMemory }
         SlotCopy(q, raw.Data(self.bytes), d) // q is fresh memory for d + pb.Len() bytes
         SlotCopy(SlotAt(q, d), raw.Data(pb), pb.Len())
         return PathOf(SlotView(q, d + pb.Len()))
@@ -75,14 +61,10 @@ export Path.Join(&self, a: &Arena, part: str): OutOfMemory!Path from a {
     b := self.bytes
     m := b.Len()
     sep := if m > 0 && pb.Len() > 0 && !PathIsSep(b[m - 1]) && !(m == 2 && PathDriveLen(b) == 2) { 1 } else { 0 }
-    if pb.Len() > MaxBytes - m - sep {
-        fail OutOfMemory
-    }
+    if pb.Len() > MaxBytes - m - sep { fail OutOfMemory }
     n := m + sep + pb.Len()
     p := PathAlloc(a, n)
-    if raw.IsNull(p) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(p) { fail OutOfMemory }
     SlotCopy(p, raw.Data(b), m) // p is fresh memory for n bytes
     if sep == 1 {
         SlotWrite(p, m, PathSep())

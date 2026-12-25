@@ -150,9 +150,7 @@ struct FrameBytes {
 // the first error in b.err; after an error it stages nothing.
 CopyFrame(v: &FrameBytes, side: int, b: mut Batch) *b into b {
     _ = side
-    if b.err.IsSome() {
-        return
-    }
+    if b.err.IsSome() { return }
     b.Bytes(v.wire) else e {
         b.err = some(e)
     }
@@ -177,9 +175,7 @@ Batch.Source(mut self, src: &Source): net.Error!void {
     if fs := src.frames {
         for i in 0..fs.Len() {
             fs[i].box.With(0, self, CopyFrame)
-            if e := self.err {
-                fail e
-            }
+            if e := self.err { fail e }
         }
     }
     try self.Flush()
@@ -195,9 +191,7 @@ SourceLocked(
     io: Io,
     src: &Source,
 ): net.Error!void {
-    if w.torn {
-        fail Closed
-    }
+    if w.torn { fail Closed }
     var b := Batch(w, fill: 0, client, conn, io, err: none)
     b.Source(src) else e {
         b.w.torn = true
@@ -268,14 +262,10 @@ export Conn.SendMany(&self, io: Io, kind: Kind, msgs: [][]u8): Error!void {
     try hv.Check(io)
     if kind == Kind.Text {
         for m in msgs {
-            if !simd.ValidUtf8(m) {
-                fail Protocol(code: CloseBadData)
-            }
+            if !simd.ValidUtf8(m) { fail Protocol(code: CloseBadData) }
         }
     }
-    if msgs.Len() == 0 {
-        return
-    }
+    if msgs.Len() == 0 { return }
     op := OpOf(kind)
     if !hv.deflate {
         try hv.WriteMany(&self.conn, io, &Source(op, msgs, frames: none))
@@ -350,9 +340,7 @@ EncodeFrame(h: &Heap, op: u8, data: []u8): OutOfMemory!ServerFrame {
 /// hold the frame. O(data); allocates one box on h and an arena of at
 /// least 4 KiB that holds the frame.
 export FrameServer(h: &Heap, kind: Kind, data: []u8): Protocol|OutOfMemory!ServerFrame {
-    if kind == Kind.Text && !simd.ValidUtf8(data) {
-        fail Protocol(code: CloseBadData)
-    }
+    if kind == Kind.Text && !simd.ValidUtf8(data) { fail Protocol(code: CloseBadData) }
     return try EncodeFrame(h, OpOf(kind), data)
 }
 
@@ -368,9 +356,7 @@ export FrameServerDeflated(
     kind: Kind,
     data: []u8,
 ): Protocol|OutOfMemory!ServerFrame {
-    if kind == Kind.Text && !simd.ValidUtf8(data) {
-        fail Protocol(code: CloseBadData)
-    }
+    if kind == Kind.Text && !simd.ValidUtf8(data) { fail Protocol(code: CloseBadData) }
     var scratch := try Arena.New(h)
     defer scratch.Free()
     z := try DeflateMessage(&scratch, io, data)
@@ -462,16 +448,10 @@ export Conn.PermessageDeflate(&self): bool {
 export Conn.SendFramed(&self, io: Io, frames: []ServerFrame): Error!void {
     hv := self.box.Ref()
     try hv.Check(io)
-    if hv.client {
-        fail Protocol(code: CloseProtocol)
-    }
+    if hv.client { fail Protocol(code: CloseProtocol) }
     for i in 0..frames.Len() {
-        if frames[i].deflated && !hv.deflate {
-            fail Protocol(code: CloseProtocol)
-        }
+        if frames[i].deflated && !hv.deflate { fail Protocol(code: CloseProtocol) }
     }
-    if frames.Len() == 0 {
-        return
-    }
+    if frames.Len() == 0 { return }
     try hv.WriteMany(&self.conn, io, &Source(op: 0, msgs: NoMsgs, frames: some(frames)))
 }

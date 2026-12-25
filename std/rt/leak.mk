@@ -41,9 +41,7 @@ export LiveAllocations(): (count: int, bytes: int) {
 export KeptForever(a: &core.Alloc, blocks: int, bytes: int) {
     // Edge: counting is stored once, by TrackLeaks before the test's tasks
     // exist (a spawn publishes it through the run queues), and never again.
-    if !raw.Same(raw.Of(a), raw.Of(ProcessHeap().Alloc())) || Rt.counting.Load() != 1 {
-        return
-    }
+    if !raw.Same(raw.Of(a), raw.Of(ProcessHeap().Alloc())) || Rt.counting.Load() != 1 { return }
     // Edge: none needed; counters summed at Finish, after every task ended
     // (as CountingAlloc's).
     _ = Rt.live_count.Add(-i64(blocks))

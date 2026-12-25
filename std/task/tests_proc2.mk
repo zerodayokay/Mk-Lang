@@ -14,13 +14,9 @@ import std.sys
 PSame(a: str, b: str): bool {
     x := a.AsBytes()
     y := b.AsBytes()
-    if x.Len() != y.Len() {
-        return false
-    }
+    if x.Len() != y.Len() { return false }
     for i in 0..x.Len() {
-        if x[i] != y[i] {
-            return false
-        }
+        if x[i] != y[i] { return false }
     }
     return true
 }
@@ -43,9 +39,7 @@ PSh(io: Io, c: str): i64 {
 }
 
 test "RT-Os-Proc-SigPipe a child starts with SIGPIPE at its default, not the runtime's ignore" (sys: &System) {
-    if PWin() {
-        return
-    }
+    if PWin() { return }
     // The runtime ignores SIGPIPE (FaultHook); an ignored signal would
     // survive execve, and a non-interactive shell could not undo it.
     Assert(PSh(sys.io, "kill -PIPE $$; exit 0") == -13)
@@ -61,9 +55,7 @@ test "RT-Os-Proc-FdLimit a child starts with the descriptor limit this process i
     // attribute for a resource limit and runs nothing in the child before
     // exec, so the child gets the raised limit (std/sys/macos/poll.mk's
     // RaiseFdLimit says so).
-    if PWin() || Target.os == core.Os.Macos {
-        return
-    }
+    if PWin() || Target.os == core.Os.Macos { return }
     // PollInit raises this process's soft RLIMIT_NOFILE to its hard limit,
     // and a child must get back the soft limit this process started with.
     // The block starts itself again under a known soft limit, 512, set by
@@ -111,9 +103,7 @@ PWriteUntil(io: Io, h: uint): core.SysErr {
     var b: [8192]u8 = [120; 8192]
     for _ in 0..128 {
         r := NativeWrite(io, h, &b, -1)
-        if r.err != core.SysErr.None {
-            return r.err
-        }
+        if r.err != core.SysErr.None { return r.err }
     }
     return core.SysErr.None
 }
@@ -216,9 +206,7 @@ PBat(io: Io, prog: str, arg: str, out: mut [512]u8): (code: i64, n: int) {
 }
 
 test "RT-Os-Proc-Bat a batch file's arguments cannot end cmd.exe's quoting" (sys: &System) {
-    if !PWin() {
-        return
-    }
+    if !PWin() { return }
     // The script echoes %1 as cmd passed it (quoted where needed), so the
     // argument comes back whole and nothing it holds runs.
     PWriteFile(sys.io, "mkx-bat-t.bat", "@echo {%1}\r\n")
@@ -245,9 +233,7 @@ test "RT-Os-Proc-Bat a batch file's arguments cannot end cmd.exe's quoting" (sys
 }
 
 test "RT-Os-Proc-PathDot an empty or relative PATH entry never finds a program in the current directory" (sys: &System) {
-    if PWin() {
-        return
-    }
+    if PWin() { return }
     if sys.args.Len() >= 3 && PSame(sys.args[2], "path-child") {
         // The child runs under the PATH env gave it: mkx-pathdot is in the
         // current directory only.
@@ -295,9 +281,7 @@ test "RT-Os-Proc-PathDot an empty or relative PATH entry never finds a program i
 }
 
 test "RT-Os-Dir-NoSearch a directory that can be read but not searched still lists its entries" (sys: &System) {
-    if PWin() {
-        return
-    }
+    if PWin() { return }
     d := "/tmp/mkx-nosearch"
     Assert(PSh(
         sys.io,
@@ -313,9 +297,7 @@ test "RT-Os-Dir-NoSearch a directory that can be read but not searched still lis
     for _ in 0..10 {
         r := NativeReadDir(sys.io, h, mut buf, mut st)
         Assert(r.err == core.SysErr.None)
-        if r.value == 0 {
-            break
-        }
+        if r.value == 0 { break }
         if st.kind == core.IoKindFile {
             files += 1
         } else if st.kind == core.IoKindDir {
@@ -352,9 +334,7 @@ PWatch(io: Io, progress: &raw.Atomic[u32]) {
     var still := 0
     for {
         r := NativeSleep(io, 1_000_000_000)
-        if r.err != core.SysErr.None {
-            return
-        }
+        if r.err != core.SysErr.None { return }
         now := progress.Load()
         if now != last {
             last = now
@@ -415,9 +395,7 @@ test "RT-Os-Spawn-ExitCancel a child's exit races a cancel of its procwait, 100 
     scope w := sys.io.Scope() {
         w.go PWatch(sys.io, &progress)
         for round in 0..100 {
-            if round >= 20 && NativeNow(sys.io).value - start > 30_000_000_000 {
-                break
-            }
+            if round >= 20 && NativeNow(sys.io).value - start > 30_000_000_000 { break }
             var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdNull)
             r := PShell(sys.io, "exit 7", mut c)
             Assert(r.err == core.SysErr.None)

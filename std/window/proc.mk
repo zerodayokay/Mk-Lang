@@ -18,9 +18,7 @@ import std.sys
 
 // ReadMods snapshots modifier key state via GetKeyState on the window thread.
 ReadMods(): Mods {
-    if Target.os != core.Os.Windows {
-        return Zero[Mods]()
-    }
+    if Target.os != core.Os.Windows { return Zero[Mods]() }
     unsafe "GetKeyState reads thread message key state without pointers" {
         shift := windows.GetKeyState(windows.VkShift) < 0
         ctrl := windows.GetKeyState(windows.VkControl) < 0
@@ -33,9 +31,7 @@ ReadMods(): Mods {
 // SetHeldKey updates the atomic 256-bit held-keys bitmap for k.
 SetHeldKey(r: *WindowRec, k: Key, down: bool) {
     c := KeyCode(k)
-    if c <= 0 || c >= 256 {
-        return
-    }
+    if c <= 0 || c >= 256 { return }
     w := c >> 6
     bit := u64(1) << Trunc[u64](c & 63)
     unsafe "r is a live WindowRec on the window thread" {
@@ -50,9 +46,7 @@ SetHeldKey(r: *WindowRec, k: Key, down: bool) {
 // SetHeldButton updates the atomic held-buttons mask for b.
 SetHeldButton(r: *WindowRec, b: Button, down: bool) {
     c := ButtonCode(b)
-    if c < 0 || c >= 8 {
-        return
-    }
+    if c < 0 || c >= 8 { return }
     bit := u8(1) << Trunc[u8](c)
     unsafe "r is a live WindowRec on the window thread" {
         if down {
@@ -79,10 +73,8 @@ EmitEvent(r: *WindowRec, at_nanos: i64, kind: EventKind, flush_now: bool) {
     raw_ev := PackEventKind(at_nanos, kind)
     unsafe "r is a live WindowRec on the window thread" {
         var wrote := (*r).acc.Record(&(*r).ring, raw_ev)
-        if flush_now {
-            if (*r).acc.Flush(&(*r).ring) {
-                wrote = true
-            }
+        if flush_now && (*r).acc.Flush(&(*r).ring) {
+            wrote = true
         }
         if wrote {
             (*r).event_waker.Wake()
@@ -92,9 +84,7 @@ EmitEvent(r: *WindowRec, at_nanos: i64, kind: EventKind, flush_now: bool) {
 
 // HandleKeyMessage translates WM_KEYDOWN/UP/SYSKEY into EventKind.Key.
 HandleKeyMessage(r: *WindowRec, at_nanos: i64, msg: u32, wp: windows.Wparam, lp: windows.Lparam) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     down := msg == Trunc[u32](windows.WmKeydown) || msg == Trunc[u32](windows.WmSyskeydown)
     vk := Trunc[u32](wp & 0xFFFF)
     lp_u := Trunc[u64](lp)
@@ -144,16 +134,12 @@ HandleCharMessage(r: *WindowRec, at_nanos: i64, wp: windows.Wparam) {
         if code >= 0xDC00 && code <= 0xDFFF {
             hi := (*r).high_surrogate
             (*r).high_surrogate = 0
-            if hi == 0 {
-                return
-            }
+            if hi == 0 { return }
             cp = 0x10000 + ((hi - 0xD800) << 10) + (code - 0xDC00)
         } else {
             (*r).high_surrogate = 0
             // Filter out ASCII and C1 control characters per EventKind.Text spec.
-            if cp < 0x20 || cp == 0x7F || (cp >= 0x80 && cp <= 0x9F) {
-                return
-            }
+            if cp < 0x20 || cp == 0x7F || (cp >= 0x80 && cp <= 0x9F) { return }
         }
         EmitEvent(r, at_nanos, EventKind.Text(ch: Cast[char](cp)), true)
     }
@@ -168,9 +154,7 @@ HandleMouseButton(
     down: bool,
     lp: windows.Lparam,
 ) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     x := Cast[f32](int(Trunc[i16](lp & 0xFFFF)))
     y := Cast[f32](int(Trunc[i16]((lp >> 16) & 0xFFFF)))
     bc := ButtonCode(b)
@@ -184,10 +168,8 @@ HandleMouseButton(
             }
         } else {
             (*r).buttons_down_mask = prev & (bit ^ 0xFF)
-            if (*r).buttons_down_mask == 0 {
-                if raw.Same(windows.GetCapture(), hwnd) {
-                    _ = windows.ReleaseCapture()
-                }
+            if (*r).buttons_down_mask == 0 && raw.Same(windows.GetCapture(), hwnd) {
+                _ = windows.ReleaseCapture()
             }
         }
     }
@@ -197,14 +179,10 @@ HandleMouseButton(
 
 // AppWndProc handles all Win32 messages for windows owned by std.window.
 AppWndProc(hwnd: windows.Hwnd, msg: u32, wp: windows.Wparam, lp: windows.Lparam): windows.Lresult {
-    if Target.os != core.Os.Windows {
-        return 0
-    }
+    if Target.os != core.Os.Windows { return 0 }
     unsafe "GWLP_USERDATA holds the live WindowRec address while the window is open" {
         ud := windows.GetWindowLongPtrW(hwnd, windows.GwlpUserdata)
-        if ud == 0 {
-            return windows.DefWindowProcW(hwnd, msg, wp, lp)
-        }
+        if ud == 0 { return windows.DefWindowProcW(hwnd, msg, wp, lp) }
         r := raw.FromAddr[WindowRec](Trunc[uint](ud))
         at_nanos := sys.Now()
 
@@ -318,21 +296,15 @@ AppWndProc(hwnd: windows.Hwnd, msg: u32, wp: windows.Wparam, lp: windows.Lparam)
             return 0
         }
         if msg == Trunc[u32](windows.WmPointerdown) || msg == Trunc[u32](windows.WmPointerup) || msg == Trunc[u32](windows.WmPointerupdate) || msg == Trunc[u32](windows.WmPointerenter) || msg == Trunc[u32](windows.WmPointerleave) || msg == 0x024C {
-            if HandleWinPointerMsg(r, hwnd, at_nanos, msg, wp, lp) {
-                return 0
-            }
+            if HandleWinPointerMsg(r, hwnd, at_nanos, msg, wp, lp) { return 0 }
             return windows.DefWindowProcW(hwnd, msg, wp, lp)
         }
         if msg == Trunc[u32](windows.WmTouch) {
-            if HandleWinTouchMsg(r, hwnd, at_nanos, wp, lp) {
-                return 0
-            }
+            if HandleWinTouchMsg(r, hwnd, at_nanos, wp, lp) { return 0 }
             return windows.DefWindowProcW(hwnd, msg, wp, lp)
         }
         if msg == Trunc[u32](windows.WmMousemove) {
-            if IsTouchPromotedMouse() {
-                return 0
-            }
+            if IsTouchPromotedMouse() { return 0 }
             if !(*r).hovering {
                 (*r).hovering = true
                 var tme := Zero[windows.TagTrackmouseevent]()
@@ -353,60 +325,44 @@ AppWndProc(hwnd: windows.Hwnd, msg: u32, wp: windows.Wparam, lp: windows.Lparam)
             return 0
         }
         if msg == Trunc[u32](windows.WmLbuttondown) {
-            if IsTouchPromotedMouse() {
-                return 0
-            }
+            if IsTouchPromotedMouse() { return 0 }
             HandleMouseButton(r, hwnd, at_nanos, Button.Left, true, lp)
             return 0
         }
         if msg == Trunc[u32](windows.WmLbuttonup) {
-            if IsTouchPromotedMouse() {
-                return 0
-            }
+            if IsTouchPromotedMouse() { return 0 }
             HandleMouseButton(r, hwnd, at_nanos, Button.Left, false, lp)
             return 0
         }
         if msg == Trunc[u32](windows.WmRbuttondown) {
-            if IsTouchPromotedMouse() {
-                return 0
-            }
+            if IsTouchPromotedMouse() { return 0 }
             HandleMouseButton(r, hwnd, at_nanos, Button.Right, true, lp)
             return 0
         }
         if msg == Trunc[u32](windows.WmRbuttonup) {
-            if IsTouchPromotedMouse() {
-                return 0
-            }
+            if IsTouchPromotedMouse() { return 0 }
             HandleMouseButton(r, hwnd, at_nanos, Button.Right, false, lp)
             return 0
         }
         if msg == Trunc[u32](windows.WmMbuttondown) {
-            if IsTouchPromotedMouse() {
-                return 0
-            }
+            if IsTouchPromotedMouse() { return 0 }
             HandleMouseButton(r, hwnd, at_nanos, Button.Middle, true, lp)
             return 0
         }
         if msg == Trunc[u32](windows.WmMbuttonup) {
-            if IsTouchPromotedMouse() {
-                return 0
-            }
+            if IsTouchPromotedMouse() { return 0 }
             HandleMouseButton(r, hwnd, at_nanos, Button.Middle, false, lp)
             return 0
         }
         if msg == Trunc[u32](windows.WmXbuttondown) {
-            if IsTouchPromotedMouse() {
-                return 0
-            }
+            if IsTouchPromotedMouse() { return 0 }
             xbtn := Trunc[int]((wp >> 16) & 0xFFFF)
             b := if xbtn == int(windows.Xbutton1) { Button.Back } else { Button.Forward }
             HandleMouseButton(r, hwnd, at_nanos, b, true, lp)
             return 1
         }
         if msg == Trunc[u32](windows.WmXbuttonup) {
-            if IsTouchPromotedMouse() {
-                return 0
-            }
+            if IsTouchPromotedMouse() { return 0 }
             xbtn := Trunc[int]((wp >> 16) & 0xFFFF)
             b := if xbtn == int(windows.Xbutton1) { Button.Back } else { Button.Forward }
             HandleMouseButton(r, hwnd, at_nanos, b, false, lp)
@@ -445,15 +401,13 @@ AppWndProc(hwnd: windows.Hwnd, msg: u32, wp: windows.Wparam, lp: windows.Lparam)
             FlushWindow(Trunc[uint](ud))
             return 0
         }
-        if msg == Trunc[u32](windows.WmSetcursor) {
-            if int(lp & 0xFFFF) == int(windows.Htclient) {
-                if (*r).cursor_mode == CursorMode.Hidden {
-                    _ = windows.SetCursor(raw.Null[windows.HiconStruct]())
-                } else {
-                    _ = windows.SetCursor((*r).hcursor)
-                }
-                return 1
+        if msg == Trunc[u32](windows.WmSetcursor) && int(lp & 0xFFFF) == int(windows.Htclient) {
+            if (*r).cursor_mode == CursorMode.Hidden {
+                _ = windows.SetCursor(raw.Null[windows.HiconStruct]())
+            } else {
+                _ = windows.SetCursor((*r).hcursor)
             }
+            return 1
         }
         return windows.DefWindowProcW(hwnd, msg, wp, lp)
     }

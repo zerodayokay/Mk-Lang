@@ -56,9 +56,7 @@ TaFzLAlloc(ctx: *u8, size: int, align: int): *u8 {
     unsafe "ctx is the test's live TaFzLedger" {
         l := raw.PtrCast[u8, TaFzLedger](ctx)
         p := AllocBytes(&*(*l).inner, size, align)
-        if raw.IsNull(p) {
-            return p
-        }
+        if raw.IsNull(p) { return p }
         if (*l).n == 1024 {
             (*l).bad += 1000
             return p
@@ -114,9 +112,7 @@ const TaFzLTable = AllocTable(alloc: TaFzLAlloc, resize: TaFzLResize, free: TaFz
 TaFzHas(l: *TaFzLedger, p: *u8, size: int, align: int): bool {
     unsafe "l is the test's live TaFzLedger" {
         for i in 0..(*l).n {
-            if raw.Same((*l).p[i], p) {
-                return (*l).size[i] == size && (*l).align[i] == align
-            }
+            if raw.Same((*l).p[i], p) { return (*l).size[i] == size && (*l).align[i] == align }
         }
     }
     return false
@@ -168,9 +164,7 @@ TaFzOk(sp: *TaFzState): bool {
 // TaFzCheck samples every held block: its first and last byte and every
 // 509th must still be its tag.
 TaFzCheck(sp: *TaFzState) {
-    if !TaFzOk(sp) {
-        return
-    }
+    if !TaFzOk(sp) { return }
     unsafe "sp is the test's live state; its blocks are live" {
         for i in 0..(*sp).n {
             p := (*sp).p[i]
@@ -196,9 +190,7 @@ TaFzCheck(sp: *TaFzState) {
 // the current free bytes in one listed chunk; and, for the root, every
 // chunk a live ledger block of its size and alignment.
 TaFzHdr(sp: *TaFzState, a: &Arena, root: bool) {
-    if !TaFzOk(sp) {
-        return
-    }
+    if !TaFzOk(sp) { return }
     unsafe "a's header is live" {
         h := a.hdr
         var c := (*h).chunks
@@ -311,13 +303,9 @@ TaFzDrop(sp: *TaFzState, owner: int) {
 TaFzRoom(a: &Arena, align: int): int {
     unsafe "a's header is live" {
         h := a.hdr
-        if align <= ChunkAlign {
-            return int((*h).size) - AlignUp((*h).used, align)
-        }
+        if align <= ChunkAlign { return int((*h).size) - AlignUp((*h).used, align) }
         c := (*h).chunks
-        if !IsAlignedCur(c) || align > (1 << ChunkShift(c)) {
-            return -1
-        }
+        if !IsAlignedCur(c) || align > (1 << ChunkShift(c)) { return -1 }
         ac := raw.PtrCast[Chunk, AlignedChunk](c)
         return ((*ac).size & SizeMask()) - AlignUp((*ac).used, align)
     }
@@ -328,15 +316,11 @@ TaFzRoom(a: &Arena, align: int): int {
 // can fill it to its end: the shape a returned chunk must not take).
 TaFzAlign(sp: *TaFzState, a: &Arena): int {
     k := TaFzRand(sp, 3)
-    if k == 0 {
-        return 1 << TaFzRand(sp, 4)
-    }
+    if k == 0 { return 1 << TaFzRand(sp, 4) }
     if k == 2 {
         unsafe "a's header is live" {
             c := (*a.hdr).chunks
-            if IsAlignedCur(c) {
-                return 1 << ChunkShift(c)
-            }
+            if IsAlignedCur(c) { return 1 << ChunkShift(c) }
         }
     }
     return 1 << (4 + TaFzRand(sp, 13))
@@ -348,29 +332,17 @@ TaFzAlign(sp: *TaFzState, a: &Arena): int {
 // its own, on either side of the 512 KiB line).
 TaFzSize(sp: *TaFzState, a: &Arena, align: int): int {
     cls := TaFzRand(sp, 100)
-    if cls < 8 {
-        return 0
-    }
-    if cls < 34 {
-        return TaFzRand(sp, 200)
-    }
-    if cls < 48 {
-        return TaFzRand(sp, 9000)
-    }
-    if cls < 58 {
-        return 4096 << TaFzRand(sp, 9)
-    }
+    if cls < 8 { return 0 }
+    if cls < 34 { return TaFzRand(sp, 200) }
+    if cls < 48 { return TaFzRand(sp, 9000) }
+    if cls < 58 { return 4096 << TaFzRand(sp, 9) }
     r := TaFzRoom(a, align)
     if cls < 76 {
-        if r >= 0 {
-            return r
-        }
+        if r >= 0 { return r }
         return TaFzRand(sp, 5000)
     }
     if cls < 90 {
-        if r >= 0 {
-            return r + 1 + TaFzRand(sp, 100)
-        }
+        if r >= 0 { return r + 1 + TaFzRand(sp, 100) }
         return TaFzRand(sp, 5000)
     }
     return 500000 + TaFzRand(sp, 700000)
@@ -380,9 +352,7 @@ TaFzSize(sp: *TaFzState, a: &Arena, align: int): int {
 // free of one of its blocks (the last or any), a resize of its last block
 // to its chunk's end, or, on the root, a typed value.
 TaFzOp(sp: *TaFzState, a: &Arena, owner: int, isroot: bool) {
-    if !TaFzOk(sp) {
-        return
-    }
+    if !TaFzOk(sp) { return }
     op := TaFzRand(sp, 100)
     unsafe "sp is the test's live state" {
         (*sp).ops += 1
@@ -394,9 +364,7 @@ TaFzOp(sp: *TaFzState, a: &Arena, owner: int, isroot: bool) {
         if op < 42 {
             align := TaFzAlign(sp, a)
             size := TaFzSize(sp, a, align)
-            if size > 1200000 {
-                return
-            }
+            if size > 1200000 { return }
             p := AllocBytes(a.Alloc(), size, align)
             if raw.IsNull(p) {
                 TaFzBad(sp, 30)
@@ -414,14 +382,10 @@ TaFzOp(sp: *TaFzState, a: &Arena, owner: int, isroot: bool) {
             for i >= 0 && ((*sp).owner[i] != owner || (*sp).typed[i]) {
                 i -= 1
             }
-            if i < 0 {
-                return
-            }
+            if i < 0 { return }
             old := (*sp).size[i]
             al := (*sp).align[i]
-            if TaFzRoom(a, al) < 0 {
-                return
-            }
+            if TaFzRoom(a, al) < 0 { return }
             // To its chunk's end from the block's end, and one byte either
             // side: only the last block, the one that ends where the free
             // bytes start, resizes in place.
@@ -446,9 +410,7 @@ TaFzOp(sp: *TaFzState, a: &Arena, owner: int, isroot: bool) {
             }
             return
         }
-        if !isroot {
-            return
-        }
+        if !isroot { return }
         TaFzTyped(sp, a, owner)
     }
 }
@@ -462,9 +424,7 @@ TaFzFreeOne(sp: *TaFzState, owner: int, last: bool) {
                 cand += 1
             }
         }
-        if cand == 0 {
-            return
-        }
+        if cand == 0 { return }
         var pick := cand - 1
         if !last {
             pick = TaFzRand(sp, cand)
@@ -709,15 +669,9 @@ TaFzRun(sys: &System, seed: u64, line: bool, rounds: int, steps: int, stats: mut
         stats[1] += (*sp).frees
         stats[2] += (*sp).rets
         stats[3] += (*sp).arets
-        if (*sp).bad != 0 {
-            return (*sp).bad
-        }
-        if (*lp).bad != 0 {
-            return 50
-        }
-        if (*lp).n != 0 || (*lp).allocs != (*lp).frees {
-            return 51
-        }
+        if (*sp).bad != 0 { return (*sp).bad }
+        if (*lp).bad != 0 { return 50 }
+        if (*lp).n != 0 || (*lp).allocs != (*lp).frees { return 51 }
     }
     return 0
 }

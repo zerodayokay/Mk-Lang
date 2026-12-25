@@ -50,16 +50,12 @@ UnixFail(errno: i64): OsResult {
 // empty, holds a NUL or does not fit sun_path.
 UnixAddr(path: []u8, p: *u8): int {
     n := path.Len()
-    if n == 0 || n >= UnixPathMax {
-        return 0
-    }
+    if n == 0 || n >= UnixPathMax { return 0 }
     unsafe "p holds UnixAddrBytes bytes" {
         raw.Fill(p, 0, UnixAddrBytes)
         Put16(p, 0, Trunc[u16](AfUnix))
         for i, x in path {
-            if x == 0 {
-                return 0
-            }
+            if x == 0 { return 0 }
             raw.Write(raw.Offset(p, 2 + i), x)
         }
     }
@@ -97,21 +93,15 @@ export UnixListen(path: []u8, backlog: int): OsResult {
     unsafe "sa holds UnixAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
+    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
     epoll := !IsUring()
     s := UnixSocket(epoll)
-    if s.err != core.SysErr.None {
-        return s
-    }
+    if s.err != core.SysErr.None { return s }
     fd := Trunc[uint](s.value)
     b := if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[uint](backlog) } else { SoMaxConn }
     unsafe "system calls; sa is the encoded address" {
         r := Syscall(Nrs().bind, fd, raw.Addr(raw.Data(&sa)), Trunc[uint](n), 0, 0, 0)
-        if IsErr(r) {
-            return UnixClose(fd, UnixFail(i64(-r)))
-        }
+        if IsErr(r) { return UnixClose(fd, UnixFail(i64(-r))) }
         r2 := Syscall(Nrs().listen, fd, b, 0, 0, 0, 0)
         if IsErr(r2) {
             failed := UnixClose(fd, UnixFail(i64(-r2)))
@@ -136,9 +126,7 @@ export UnixUnbind(path: []u8) {
     var sa: [14]u64 = [0; 14]
     unsafe "sa holds UnixAddrBytes bytes; sun_path starts at byte 2 and ends in a NUL (UnixAddr refuses 108 bytes)" {
         p := raw.PtrCast[u64, u8](raw.DataMut(mut sa))
-        if UnixAddr(path, p) == 0 {
-            return
-        }
+        if UnixAddr(path, p) == 0 { return }
         _ = Syscall(Nrs().unlinkat, AtFdcwd, raw.Addr(p) + 2, 0, 0, 0, 0)
     }
 }
@@ -157,13 +145,9 @@ export UnixConnect(path: []u8): OsResult {
     unsafe "sa holds UnixAddrBytes bytes" {
         n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
-    if n == 0 {
-        return FailWith(core.SysErr.InvalidAddress)
-    }
+    if n == 0 { return FailWith(core.SysErr.InvalidAddress) }
     s := UnixSocket(true)
-    if s.err != core.SysErr.None {
-        return s
-    }
+    if s.err != core.SysErr.None { return s }
     fd := Trunc[uint](s.value)
     unsafe "system calls; sa is the encoded address" {
         r := Syscall(Nrs().connect, fd, raw.Addr(raw.Data(&sa)), Trunc[uint](n), 0, 0, 0)
@@ -172,20 +156,14 @@ export UnixConnect(path: []u8): OsResult {
             // A Unix connect is never in progress: EAGAIN is a full
             // backlog, and EINTR left no connection behind (the socket is
             // closed either way).
-            if e == UnixEagain || e == UnixEintr {
-                return UnixClose(fd, Ok(-1))
-            }
+            if e == UnixEagain || e == UnixEintr { return UnixClose(fd, Ok(-1)) }
             return UnixClose(fd, UnixFail(e))
         }
         if IsUring() {
             fl := Syscall(Nrs().fcntl, fd, FGetFl, 0, 0, 0, 0)
-            if IsErr(fl) {
-                return UnixClose(fd, Fail(i64(-fl)))
-            }
+            if IsErr(fl) { return UnixClose(fd, Fail(i64(-fl))) }
             r2 := Syscall(Nrs().fcntl, fd, FSetFl, Trunc[uint](fl) & ~ONonBlock, 0, 0, 0)
-            if IsErr(r2) {
-                return UnixClose(fd, Fail(i64(-r2)))
-            }
+            if IsErr(r2) { return UnixClose(fd, Fail(i64(-r2))) }
         } else if !EpollAdd(fd) {
             return UnixClose(fd, Fail(24))
         }
@@ -250,9 +228,7 @@ PassMsg(m: *u8, v: *u8, p: *u8, n: int, ctl: *u8, cn: int) {
 /// nothing.
 export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
     n := fds.Len()
-    if data.Len() == 0 || n == 0 || n > PassMax {
-        return FailWith(core.SysErr.Other)
-    }
+    if data.Len() == 0 || n == 0 || n > PassMax { return FailWith(core.SysErr.Other) }
     var m: [7]u64 = [0; 7]
     var v: [2]u64 = [0; 2]
     var ctl: [34]u64 = [0; 34]
@@ -269,16 +245,10 @@ export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
             (16 + 4 * n + 7) / 8 * 8)
         for {
             r := Syscall(NrSendmsg(), fd, raw.Addr(mp), MsgDontWait | MsgNoSignal, 0, 0, 0)
-            if !IsErr(r) {
-                return Ok(i64(r))
-            }
+            if !IsErr(r) { return Ok(i64(r)) }
             e := i64(-r)
-            if e == UnixEagain {
-                return Ok(-1)
-            }
-            if e != UnixEintr {
-                return SockFail(e)
-            }
+            if e == UnixEagain { return Ok(-1) }
+            if e != UnixEintr { return SockFail(e) }
         }
     }
 }
@@ -294,9 +264,7 @@ export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
 /// are consumed. O(1) system calls besides those closes; allocates
 /// nothing.
 export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
-    if buf.Len() == 0 || fds.Len() < PassMax {
-        return FailWith(core.SysErr.Other)
-    }
+    if buf.Len() == 0 || fds.Len() < PassMax { return FailWith(core.SysErr.Other) }
     var m: [7]u64 = [0; 7]
     var v: [2]u64 = [0; 2]
     var ctl: [34]u64 = [0; 34]
@@ -308,16 +276,10 @@ export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
         var r := 0
         for {
             r = Syscall(NrRecvmsg(), fd, raw.Addr(mp), MsgDontWait | MsgCmsgCloexec, 0, 0, 0)
-            if !IsErr(r) {
-                break
-            }
+            if !IsErr(r) { break }
             e := i64(-r)
-            if e == UnixEagain {
-                return Ok(-1)
-            }
-            if e != UnixEintr {
-                return SockFail(e)
-            }
+            if e == UnixEagain { return Ok(-1) }
+            if e != UnixEintr { return SockFail(e) }
         }
         // Every SCM_RIGHTS header the kernel wrote, in order (a stream
         // socket gives one per call; the loop does not rely on it).
@@ -326,9 +288,7 @@ export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
         var off := 0
         for off + 16 <= clen {
             l := Trunc[int](Get64(c, off))
-            if l < 16 || off + l > clen {
-                break
-            }
+            if l < 16 || off + l > clen { break }
             if Get32(c, off + 8) == Trunc[u32](SolSocket) && Get32(c, off + 12) == ScmRights {
                 for j in 0..(l - 16) / 4 {
                     d := uint(Get32(c, off + 16 + 4 * j))
@@ -361,12 +321,8 @@ export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
 /// system calls; allocates nothing.
 export PassKind(fd: uint): OsResult {
     var st: [18]u64 = [0; 18]
-    if !Stat(fd, mut st) {
-        return Fail(9)
-    }
-    if HandleKind(fd) != 4 {
-        return Ok(0)
-    }
+    if !Stat(fd, mut st) { return Fail(9) }
+    if HandleKind(fd) != 4 { return Ok(0) }
     var ty: [1]i32 = [0]
     var acc: [1]i32 = [0]
     var sa: [4]u64 = [0; 4]
@@ -374,33 +330,23 @@ export PassKind(fd: uint): OsResult {
     unsafe "system calls; ty, acc, n and sa are this frame's" {
         r := Syscall(Nrs().getsockopt, fd, SolSocket, SoType, raw.Addr(raw.DataMut(mut ty)),
             raw.Addr(raw.DataMut(mut n)), 0)
-        if IsErr(r) {
-            return SockFail(i64(-r))
-        }
-        if ty[0] != 1 {
-            return Ok(3)
-        }
+        if IsErr(r) { return SockFail(i64(-r)) }
+        if ty[0] != 1 { return Ok(3) }
         n[0] = 4
         r2 := Syscall(Nrs().getsockopt, fd, SolSocket, SoAcceptConn, raw.Addr(raw.DataMut(mut acc)),
             raw.Addr(raw.DataMut(mut n)), 0)
-        if IsErr(r2) {
-            return SockFail(i64(-r2))
-        }
+        if IsErr(r2) { return SockFail(i64(-r2)) }
         kind: i64 = if acc[0] != 0 { 2 } else { 1 }
         n[0] = 32
         r3 := Syscall(Nrs().getsockname, fd, raw.Addr(raw.DataMut(mut sa)), raw.Addr(raw.DataMut(mut n)), 0,
             0, 0)
-        if IsErr(r3) {
-            return SockFail(i64(-r3))
-        }
+        if IsErr(r3) { return SockFail(i64(-r3)) }
         p := raw.PtrCast[u64, u8](raw.Data(&sa))
         if raw.Read(raw.PtrCast[u8, u16](p)) == Trunc[u16](AfUnix) {
             return OsResult(value: kind, err: core.SysErr.None, os: i64(Unix))
         }
         var a := Zero[SockAddr]()
-        if !DecodeAddr(p, mut a) {
-            return Ok(3)
-        }
+        if !DecodeAddr(p, mut a) { return Ok(3) }
         return OsResult(value: kind, err: core.SysErr.None, os: i64(a.family) | (i64(a.port) << 16))
     }
 }
@@ -413,23 +359,13 @@ export PassKind(fd: uint): OsResult {
 export PassReady(fd: uint, socket: bool): OsResult {
     unsafe "a system call that passes no memory, only values and handles" {
         c := Syscall(Nrs().fcntl, fd, FSetFd, 1, 0, 0, 0)
-        if IsErr(c) {
-            return Result(c)
-        }
-        if !socket || IsUring() {
-            return Ok(0)
-        }
+        if IsErr(c) { return Result(c) }
+        if !socket || IsUring() { return Ok(0) }
         fl := Syscall(Nrs().fcntl, fd, FGetFl, 0, 0, 0, 0)
-        if IsErr(fl) {
-            return Result(fl)
-        }
+        if IsErr(fl) { return Result(fl) }
         nb := Syscall(Nrs().fcntl, fd, FSetFl, Trunc[uint](fl) | ONonBlock, 0, 0, 0)
-        if IsErr(nb) {
-            return Result(nb)
-        }
+        if IsErr(nb) { return Result(nb) }
     }
-    if !EpollAdd(fd) {
-        return Fail(24)
-    }
+    if !EpollAdd(fd) { return Fail(24) }
     return Ok(0)
 }

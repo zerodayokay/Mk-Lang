@@ -104,9 +104,7 @@ TsRun(a: &Arena, seed: u64, cut: i64): (events: str, run: str, cuts: int) from a
     var since := 0
     var quit := false
     for _ in 0..1000 {
-        if quit {
-            break
-        }
+        if quit { break }
         var line := ""
         scope sc := io.Scope() {
             if cut > 0 {
@@ -185,9 +183,7 @@ TsCrashes(a: &Arena): str from a {
         var n := 0
         var done := false
         for _ in 0..1000 {
-            if done {
-                break
-            }
+            if done { break }
             scope sc := io.Scope() {
                 sc.CancelAfter(time.Millis(1))
                 ev := t.Read(a, io) else e {
@@ -288,9 +284,7 @@ TsSecret(a: &Arena, seed: u64): (line: str, cuts: int) from a {
                 done = true
             }
         }
-        if done {
-            break
-        }
+        if done { break }
     }
     // The line was wiped once it was returned, and the mode put back.
     Assert(t.secret_len == 0 && !t.is_raw)

@@ -14,9 +14,7 @@
 import std.core
 import std.sys
 test "WinClaim succeeds once per token across its handles and WinClaimTaken sees it" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     r := sys.WinClaimNew()
     Assert(r.err == core.SysErr.None && r.value != 0)
     p := Trunc[uint](r.value)
@@ -51,9 +49,7 @@ test "WinClaim succeeds once per token across its handles and WinClaimTaken sees
 }
 
 test "WinPipePeerGone sees the peer hang up, with or without unread bytes" (sy: &System) {
-    if Target.os != core.Os.Windows {
-        return
-    }
+    if Target.os != core.Os.Windows { return }
     io := sy.io
     var nbuf: [96]u8 = [0; 96]
     pname := IpcTestPipeName(mut nbuf, "claim-gone")
@@ -85,9 +81,7 @@ test "WinPipePeerGone sees the peer hang up, with or without unread bytes" (sy: 
 }
 
 test "the claim-token entries answer Unsupported off Windows" (sy: &System) {
-    if Target.os == core.Os.Windows {
-        return
-    }
+    if Target.os == core.Os.Windows { return }
     Assert(sys.WinClaimNew().err == core.SysErr.Unsupported)
     Assert(sys.WinClaim(1).err == core.SysErr.Unsupported)
     Assert(!sys.WinClaimTaken(1))

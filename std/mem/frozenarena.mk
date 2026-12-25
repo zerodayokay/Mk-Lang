@@ -209,9 +209,7 @@ export FrozenArena[Root].Free(self): bool {
     // The decrement is a release of this handle's reads, and the one that
     // finds 1 (the last) an acquire of every other handle's: the ordering
     // edge that lets the last Free drop what other tasks read.
-    if ArenaCountAt(ptr).Add(-1) != 1 {
-        return false
-    }
+    if ArenaCountAt(ptr).Add(-1) != 1 { return false }
     unsafe "the last handle: the value is initialized and not linear (NewArenaBox checked), and no other handle reaches it" {
         raw.Forget(raw.Read(raw.Of(&(*ptr).value)))
     }
@@ -261,9 +259,7 @@ NewArenaBox[Root](h: &Heap): OutOfMemory!*ArenaBox[Root] {
         raw.Fail(8, "FrozenArena of a linear value: the last Free would drop it unended")
     }
     q := core.AllocBytes(h.Alloc(), core.SizeOfT[ArenaBox[Root]](), core.AlignOfT[ArenaBox[Root]]())
-    if raw.IsNull(q) {
-        fail OutOfMemory
-    }
+    if raw.IsNull(q) { fail OutOfMemory }
     p := ArenaBoxAt[Root](q)
     arena := core.HeapArena.New(h) else {
         core.FreeBytes(

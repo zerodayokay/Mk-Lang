@@ -22,9 +22,7 @@ const GoldenMsaaScene: int = 4
 // Reports whether the scene idx should run on dev: MSAA needs standard sample
 // locations for its result to be comparable, which Vulkan reports per device.
 SceneComparable(dev: &Device, idx: int): bool {
-    if idx != GoldenMsaaScene || dev.Backend() != Backend.Vulkan {
-        return true
-    }
+    if idx != GoldenMsaaScene || dev.Backend() != Backend.Vulkan { return true }
     return dev.state.Ref().standard_sample_locations
 }
 

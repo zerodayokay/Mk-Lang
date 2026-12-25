@@ -28,9 +28,7 @@ export Encoder.ComputePass(mut self, label: str): ComputePass from self {
 /// Binds a compute pipeline. O(1).
 export ComputePass.SetPipeline(mut self, p: &ComputePipeline) {
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     if p.device != self.enc.dev.serial || !st.compute_pipes.IsLive(p.slot, p.generation) {
         st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
         return
@@ -43,9 +41,7 @@ export ComputePass.SetPipeline(mut self, p: &ComputePipeline) {
     uses_nw := ce.uses_num_workgroups
     st.compute_pipes.StampUse(p.slot, st.serials.next)
     sh := mut st.pass_shadow
-    if sh.pipeline_slot == p.slot {
-        return
-    }
+    if sh.pipeline_slot == p.slot { return }
     old_layout := sh.layout_slot
     old_uses_nw := sh.pipeline_uses_nw
 
@@ -81,12 +77,8 @@ export ComputePass.SetImmediates(mut self, offset: int, data: []u8) {
 }
 
 BoundTexOverlaps(a: &BoundTexRec, b: &BoundTexRec): bool {
-    if a.tex_slot == 0 || a.tex_slot != b.tex_slot {
-        return false
-    }
-    if (a.plane_mask & b.plane_mask) == 0 {
-        return false
-    }
+    if a.tex_slot == 0 || a.tex_slot != b.tex_slot { return false }
+    if (a.plane_mask & b.plane_mask) == 0 { return false }
     return RangesOverlap(a.first_mip, a.mip_count, b.first_mip, b.mip_count) && RangesOverlap(
         a.first_layer,
         a.layer_count,
@@ -98,13 +90,9 @@ BoundTexOverlaps(a: &BoundTexRec, b: &BoundTexRec): bool {
 ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
     a := self.enc.dev.heap.Alloc()
     st := self.enc.dev.state.Mut()
-    if !CheckGroupsBound(st) {
-        return false
-    }
+    if !CheckGroupsBound(st) { return false }
     bstart := st.stream.barriers.Len()
-    if !TraceTopLevels(a, st) {
-        return false
-    }
+    if !TraceTopLevels(a, st) { return false }
     sh := mut st.pass_shadow
     var w_slots: [64]u32 = [0; 64]
     var w_count := 0
@@ -308,9 +296,7 @@ ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
         }
     }
     if (sh.dirty & DirtyImmediates) != 0 {
-        if !EmitImmediatesRecord(a, &sh, mut st.stream, mut st.chunk_pool, 1) {
-            return false
-        }
+        if !EmitImmediatesRecord(a, &sh, mut st.stream, mut st.chunk_pool, 1) { return false }
     }
     sh.dirty = 0
     self.dirty = 0
@@ -323,17 +309,13 @@ ComputePass.PrepareDispatch(mut self, indirect_slot: u32): bool {
 export ComputePass.Dispatch(mut self, x: int, y: int, z: int) {
     a := self.enc.dev.heap.Alloc()
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     lim := st.limits
     if x < 0 || y < 0 || z < 0 || x > lim.max_workgroups_per_dimension || y > lim.max_workgroups_per_dimension || z > lim.max_workgroups_per_dimension {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
         return
     }
-    if !self.PrepareDispatch(0) {
-        return
-    }
+    if !self.PrepareDispatch(0) { return }
     st2 := self.enc.dev.state.Mut()
     _ = st2.stream.Write3(
         a,
@@ -352,9 +334,7 @@ export ComputePass.Dispatch(mut self, x: int, y: int, z: int) {
 export ComputePass.DispatchIndirect(mut self, args: &Buffer, offset: int) {
     a := self.enc.dev.heap.Alloc()
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     if args.device != self.enc.dev.serial || !st.buffers.IsLive(args.slot, args.generation) {
         st.stream.RecordError(Misuse.StaleHandle, st.stream.cmd_count)
         return
@@ -376,9 +356,7 @@ export ComputePass.DispatchIndirect(mut self, args: &Buffer, offset: int) {
         return
     }
     nh := be.native_handle
-    if !self.PrepareDispatch(args.slot) {
-        return
-    }
+    if !self.PrepareDispatch(args.slot) { return }
     st2 := self.enc.dev.state.Mut()
     _ = st2.stream.Write3(
         a,
@@ -399,9 +377,7 @@ export ComputePass.PushDebugGroup(mut self, label: str) {
 /// Closes the innermost debug group. O(1).
 export ComputePass.PopDebugGroup(mut self) {
     st := self.enc.dev.state.Mut()
-    if st.stream.HasError() {
-        return
-    }
+    if st.stream.HasError() { return }
     if st.stream.debug_depth <= st.stream.pass_debug_base {
         st.stream.RecordError(Misuse.DebugGroupUnbalanced, st.stream.cmd_count)
         return

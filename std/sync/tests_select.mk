@@ -687,9 +687,7 @@ SelWorker(
 ) {
     for {
         i := Select(io, (jobs, quit)) else return
-        if i != 0 {
-            return
-        }
+        if i != 0 { return }
         x := jobs.Recv(io) else return
         _ = sum.Add(i64(x))
         _ = got.Add(1)

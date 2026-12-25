@@ -152,7 +152,7 @@ RecordLive(native: Io, a: &Arena into a): OutOfMemory!(log: []u8, order: u64) fr
         s.go FastTask(io, &ord, TagB)
     }
     log := try rec.Log(a)
-    return (log: log, order: PackOrder(&ord))
+    return (log, order: PackOrder(&ord))
 }
 
 // EnterSlowTask raises entered, then does what SlowTask does.
@@ -264,9 +264,7 @@ ReadExact(s: &net.Stream, io: Io, out: mut []u8, want: int): int {
     var got := 0
     for got < want {
         k := s.Read(io, mut out[got..want]) else return got
-        if k == 0 {
-            return got
-        }
+        if k == 0 { return got }
         got += k
     }
     return got
@@ -278,9 +276,7 @@ MixedServer(l: &net.Listener, io: Io, m: &Mutex[HeapList[u8]], h: &Heap) {
     defer conn.Close()
     var buf: [8]u8 = [0; 8]
     n := ReadExact(&conn, io, mut buf, 8)
-    if n != 8 {
-        return
-    }
+    if n != 8 { return }
     conn.WriteAll(io, buf[0..n]) else return
     var g := m.Lock(io.NoCancel()) else return
     g.Mut().Push(h.Alloc(), TagServer) else {}

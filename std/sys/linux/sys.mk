@@ -209,9 +209,7 @@ export PageSize(): int {
     // Edge: none needed: every store writes the same value (the kernel's
     // page size), so any non-zero load is it.
     v := Pages.size.Load()
-    if v != 0 {
-        return Trunc[int](v)
-    }
+    if v != 0 { return Trunc[int](v) }
     ps := PageFind()
     if ps == 0 {
         // Nothing could be read or mapped: the smallest page any Linux
@@ -252,9 +250,7 @@ AuxvPageSize(words: []u64): int {
     var i := 0
     for i + 1 < words.Len() {
         t := words[i]
-        if t == AtNull {
-            return 0
-        }
+        if t == AtNull { return 0 }
         if t == AtPagesz {
             v := words[i + 1]
             return if PageValid(v) { Trunc[int](v) } else { 0 }
@@ -293,12 +289,8 @@ PageFind(): int {
                     0,
                     0,
                 )
-                if n == -4 {
-                    continue
-                }
-                if IsErr(n) || n == 0 {
-                    break
-                }
+                if n == -4 { continue }
+                if IsErr(n) || n == 0 { break }
                 got += Trunc[int](n)
             }
             _ = Syscall(Nrs().close, fd, 0, 0, 0, 0, 0)
@@ -316,9 +308,7 @@ PageFind(): int {
 // when it cannot be mapped.
 PageProbe(): int {
     p := Map(raw.Null[u8](), 2 * PageMax, ProtNone, MapPrivate | MapAnonymous | MapNoReserve)
-    if raw.IsNull(p) {
-        return 0
-    }
+    if raw.IsNull(p) { return 0 }
     var found := 0
     var s := 4096
     for found == 0 && s <= PageMax {
@@ -382,9 +372,7 @@ export CpuCount(): int {
     var mask: [128]u64 = [0; 128]
     unsafe "system call; mask holds 1,024 bytes" {
         r := Syscall(Nrs().sched_getaffinity, 0, 1024, raw.Addr(raw.DataMut(mut mask)), 0, 0, 0)
-        if r <= 0 {
-            return 1
-        }
+        if r <= 0 { return 1 }
     }
     var n := 0
     for w in mask {
@@ -473,9 +461,7 @@ IoFail(h: uint, kind: u32, errno: i64): OsResult {
 // connect as ECONNRESET where epoll's SO_ERROR says ECONNREFUSED (WSL
 // kernel); both must give Refused.
 ConnectFail(errno: i64): OsResult {
-    if errno == 104 {
-        return OsResult(value: 0, err: core.SysErr.Refused, os: errno)
-    }
+    if errno == 104 { return OsResult(value: 0, err: core.SysErr.Refused, os: errno) }
     return SockFail(errno)
 }
 

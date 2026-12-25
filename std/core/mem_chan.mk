@@ -99,9 +99,7 @@ struct SelQ {
 // (the caller checked).
 ChanAlloc[T](a: &Alloc, capacity: int): *ChanState[T] {
     sp := AllocBytes(a, SizeOfT[ChanState[T]](), AlignOfT[ChanState[T]]())
-    if raw.IsNull(sp) {
-        return raw.Null[ChanState[T]]()
-    }
+    if raw.IsNull(sp) { return raw.Null[ChanState[T]]() }
     var buf := raw.Null[T]()
     if capacity > 0 {
         size := SizeOfT[T]()
@@ -424,9 +422,7 @@ MQPopFront(h: *MutexWaiter): *MutexWaiter {
 }
 
 MQUnlink(h: *MutexWaiter, w: *MutexWaiter): *MutexWaiter {
-    if raw.Same(h, w) {
-        return MQPopFront(h)
-    }
+    if raw.Same(h, w) { return MQPopFront(h) }
     unsafe "h and w are live queued cells, w not the head; the queue bit is held" {
         p := (*w).prev
         n := (*w).next
@@ -504,14 +500,10 @@ SelCellPut(c: *SelCell, x: SelCell) {
 ChanCoopHit(): bool {
     var here: u64 = 0
     t := CoopTaskAddr(u64(raw.Addr(raw.Of(&here))))
-    if t == 0 {
-        return false
-    }
+    if t == 0 { return false }
     unsafe "t is a valid Task on this stack slot; CoopInit published carrier, budget and yield offsets" {
         c := raw.Read(raw.FromAddr[u64](Trunc[uint](t + CoopCarrierOff())))
-        if c == 0 {
-            return false
-        }
+        if c == 0 { return false }
         // Edge: seq_cst cooperative yield hint; carrier code stores 1 to ask
         // the current task to yield, ordering no payload beyond the flag.
         if (*raw.FromAddr[raw.Atomic[u32]](Trunc[uint](c + CoopYieldOff()))).Load() != 0 {

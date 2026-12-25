@@ -36,9 +36,7 @@ SoRound(io: Io, h: &Heap, l: &net.Listener, addr: str, k: int): int {
         top.Cancel()
     }
     // Edge: the scope's join orders SoServe's Store before this Load.
-    if out.Load() != 1 {
-        return -1
-    }
+    if out.Load() != 1 { return -1 }
     return ok
 }
 

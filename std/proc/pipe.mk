@@ -95,17 +95,11 @@ export Pipe(io: Io): Error!(r: PipeReader, w: PipeWriter) {
 /// 1,024 may wait at once, less the threads other blocking calls hold;
 /// past that, the process's other blocking calls queue behind them.
 export PipeReader.Read(&self, io: Io, buf: mut []u8): Error!int {
-    if buf.Len() == 0 {
-        return 0
-    }
+    if buf.Len() == 0 { return 0 }
     r := core.IoRead(io, self.h, buf, -1)
-    if r.err == core.SysErr.Closed {
-        return 0
-    }
+    if r.err == core.SysErr.Closed { return 0 }
     n := try Check(r)
-    if n < 0 || n > i64(buf.Len()) {
-        fail Os(code: 0)
-    }
+    if n < 0 || n > i64(buf.Len()) { fail Os(code: 0) }
     return Trunc[int](n)
 }
 
@@ -170,9 +164,7 @@ export PipeWriter.WriteAll(&self, io: Io, data: []u8): Error!void {
             fail Os(code: if Target.os == core.Os.Windows { 232 } else { 32 })
         }
         n := try Check(r)
-        if n <= 0 || n > i64(data.Len() - off) {
-            fail Os(code: 0)
-        }
+        if n <= 0 || n > i64(data.Len() - off) { fail Os(code: 0) }
         off += Trunc[int](n)
     }
 }

@@ -46,9 +46,7 @@ export const PassListener: u32 = 2
 /// simulated Io's record), which a send or a spawn may pass on. O(1);
 /// allocates nothing.
 export PassNative(h: uint): bool {
-    if h == 0 {
-        return false
-    }
+    if h == 0 { return false }
     unsafe "h is a runtime handle: every handle a safe program holds is a live record" {
         return (*Rec(h)).kind != KindForeign
     }
@@ -95,18 +93,12 @@ export PassAlone(h: uint) {
 /// nothing.
 export PassOn(h: uint) {
     PassShared(h)
-    if Target.os != Os.Linux {
-        return
-    }
+    if Target.os != Os.Linux { return }
     unsafe "h is the caller's live handle; a write happens only while no other task passes it on (PassShared)" {
         r := Rec(h)
-        if (*r).kind != KindSocket || (*r).pos == sys.SharedPort {
-            return
-        }
+        if (*r).kind != KindSocket || (*r).pos == sys.SharedPort { return }
         k := sys.PassKind((*r).os)
-        if k.err != core.SysErr.None || k.value != i64(PassListener) {
-            return
-        }
+        if k.err != core.SysErr.None || k.value != i64(PassListener) { return }
         s := sys.ShareListener((*r).os)
         if s.err == core.SysErr.None {
             (*r).pos = s.os
@@ -125,18 +117,12 @@ export PassOn(h: uint) {
 /// O(1) system calls per try; waits on the poller for writability when the
 /// socket buffer is full; allocates nothing.
 export SendFds(io: Io, h: uint, data: []u8, hs: []uint): core.IoResult {
-    if !core.IsNative(io) || !PassNative(h) || !IsUnix(h) {
-        return Fail(core.SysErr.Unsupported)
-    }
-    if data.Len() == 0 || hs.Len() == 0 || hs.Len() > sys.PassMax {
-        return Fail(core.SysErr.Other)
-    }
+    if !core.IsNative(io) || !PassNative(h) || !IsUnix(h) { return Fail(core.SysErr.Unsupported) }
+    if data.Len() == 0 || hs.Len() == 0 || hs.Len() > sys.PassMax { return Fail(core.SysErr.Other) }
     core.SyncCancel(io) else return Fail(core.SysErr.Canceled)
     var fds: [64]uint = [0; 64]
     for i, x in hs {
-        if !PassNative(x) {
-            return Fail(core.SysErr.Other)
-        }
+        if !PassNative(x) { return Fail(core.SysErr.Other) }
         unsafe "x is the caller's live handle" {
             fds[i] = (*Rec(x)).os
         }
@@ -147,9 +133,7 @@ export SendFds(io: Io, h: uint, data: []u8, hs: []uint): core.IoResult {
     }
     for {
         r := sys.UnixSendFds(os, data, fds[0..hs.Len()])
-        if r.err != core.SysErr.None {
-            return IoOf(r)
-        }
+        if r.err != core.SysErr.None { return IoOf(r) }
         if r.value >= 0 {
             for x in hs {
                 PassOn(x)
@@ -157,9 +141,7 @@ export SendFds(io: Io, h: uint, data: []u8, hs: []uint): core.IoResult {
             return IoOf(r)
         }
         w := ReadyHandle(io, h, core.IoReadyWrite)
-        if w.err != core.SysErr.None {
-            return w
-        }
+        if w.err != core.SysErr.None { return w }
     }
 }
 
@@ -177,12 +159,8 @@ export SendFds(io: Io, h: uint, data: []u8, hs: []uint): core.IoResult {
 /// calls per try besides the handles' adoption; allocates one runtime
 /// record per handle received.
 export RecvFds(io: Io, h: uint, buf: mut []u8, out: mut []Passed): core.IoResult {
-    if !core.IsNative(io) || !PassNative(h) || !IsUnix(h) {
-        return Fail(core.SysErr.Unsupported)
-    }
-    if buf.Len() == 0 || out.Len() < sys.PassMax {
-        return Fail(core.SysErr.Other)
-    }
+    if !core.IsNative(io) || !PassNative(h) || !IsUnix(h) { return Fail(core.SysErr.Unsupported) }
+    if buf.Len() == 0 || out.Len() < sys.PassMax { return Fail(core.SysErr.Other) }
     core.SyncCancel(io) else return Fail(core.SysErr.Canceled)
     var os: uint = 0
     unsafe "h is the caller's live handle" {
@@ -191,21 +169,15 @@ export RecvFds(io: Io, h: uint, buf: mut []u8, out: mut []Passed): core.IoResult
     var fds: [64]uint = [0; 64]
     for {
         r := sys.UnixRecvFds(os, buf, mut fds)
-        if r.err != core.SysErr.None {
-            return IoOf(r)
-        }
+        if r.err != core.SysErr.None { return IoOf(r) }
         if r.value >= 0 {
             n := Trunc[int](r.os)
             a := AdoptAll(fds[0..n], out, true)
-            if a.err != core.SysErr.None {
-                return a
-            }
+            if a.err != core.SysErr.None { return a }
             return core.IoResult(value: r.value, err: core.SysErr.None, os: r.os)
         }
         w := TermWait(io, h)
-        if w.err != core.SysErr.None {
-            return w
-        }
+        if w.err != core.SysErr.None { return w }
     }
 }
 
@@ -248,18 +220,14 @@ AdoptAll(fds: []uint, out: mut []Passed, received: bool): core.IoResult {
 /// allocates one runtime record.
 Adopt(os: uint, p: mut Passed): (r: sys.OsResult, typed: bool) {
     k := sys.PassKind(os)
-    if k.err != core.SysErr.None {
-        return (r: k, typed: false)
-    }
+    if k.err != core.SysErr.None { return (r: k, typed: false) }
     kind := Trunc[u32](k.value)
     if kind > PassListener {
         return (r: sys.OsResult(value: 0, err: core.SysErr.Unsupported, os: 0), typed: true)
     }
     sock := kind != PassFile
     ready := sys.PassReady(os, sock)
-    if ready.err != core.SysErr.None {
-        return (r: ready, typed: true)
-    }
+    if ready.err != core.SysErr.None { return (r: ready, typed: true) }
     family := Trunc[u16](k.os & 0xFFFF)
     var h: uint = 0
     if !sock {
@@ -314,29 +282,19 @@ var Handed: InheritState = InheritState(taken: raw.Atomic[u32].New(0))
 /// one runtime record per handle.
 export InheritedFds(io: Io, out: mut []Passed): core.IoResult {
     empty := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
-    if !core.IsNative(io) || out.Len() < sys.PassMax {
-        return empty
-    }
+    if !core.IsNative(io) || out.Len() < sys.PassMax { return empty }
     // Edge: the Cas from 0 lets one caller take the inherited handles; the
     // Load only skips the Cas once they are taken, and orders nothing.
-    if Handed.taken.Load() != 0 || !Handed.taken.Cas(0, 1) {
-        return empty
-    }
+    if Handed.taken.Load() != 0 || !Handed.taken.Cas(0, 1) { return empty }
     var sp := raw.Null[u8]()
     unsafe "the RtState page Init mapped, which lives until exit; init_sp is set once at start" {
         sp = (*R()).init_sp
     }
     var fds: [64]uint = [0; 64]
     n := sys.HandlesValue(sp, mut fds)
-    if n == -1 {
-        return empty
-    }
-    if n < 0 {
-        return core.IoResult(value: 0, err: core.SysErr.Other, os: 22)
-    }
+    if n == -1 { return empty }
+    if n < 0 { return core.IoResult(value: 0, err: core.SysErr.Other, os: 22) }
     a := AdoptAll(fds[0..n], out, false)
-    if a.err != core.SysErr.None {
-        return a
-    }
+    if a.err != core.SysErr.None { return a }
     return core.IoResult(value: 0, err: core.SysErr.None, os: i64(n))
 }

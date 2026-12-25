@@ -76,18 +76,12 @@ export WaitWord(addr: *u32, expected: u32, cancellable: bool): core.SysErr {
 
 // WaitWordIn is WaitWord between the task's hooks (hooks.mk).
 WaitWordIn(t: *Task, addr: *u32, expected: u32, cancellable: bool): core.SysErr {
-    if cancellable && Cancelled(t) {
-        return core.SysErr.Canceled
-    }
-    if AtomicAt(addr) != expected {
-        return core.SysErr.None
-    }
+    if cancellable && Cancelled(t) { return core.SysErr.Canceled }
+    if AtomicAt(addr) != expected { return core.SysErr.None }
     var sc := raw.Null[ScopeRec]()
     if cancellable {
         locked := LockScope(t)
-        if locked.cancelled {
-            return core.SysErr.Canceled
-        }
+        if locked.cancelled { return core.SysErr.Canceled }
         sc = locked.sc
     }
     b := BucketOf(addr)
@@ -196,9 +190,7 @@ WakeWordOn(c: *Carrier, addr: *u32, all: bool) {
     // (WaitWord runs only on a task), and the bucket table does not exist
     // yet: a Main that never made a task frees a Sim.
     // The state word is stored once, by Start, before any task runs.
-    if Sched.state.Load() == 0 {
-        return
-    }
+    if Sched.state.Load() == 0 { return }
     b := BucketOf(addr)
     var woken := raw.Null[Task]()
     unsafe "the bucket's list, under its lock" {
@@ -213,9 +205,7 @@ WakeWordOn(c: *Carrier, addr: *u32, all: bool) {
                 (*t).wait.state = WaitWoken
                 (*t).link = woken
                 woken = t
-                if !all {
-                    break
-                }
+                if !all { break }
             }
             t = next
         }
